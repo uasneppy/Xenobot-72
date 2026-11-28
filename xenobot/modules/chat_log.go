@@ -197,6 +197,13 @@ func chatLogZRevRange(ctx context.Context, client *redis.Client, chatID, start, 
 // triggering message is never duplicated, and dropping entries older than chatLogRecentMaxAge. It
 // returns up to limit matching entries ordered oldest-first, or (nil, nil) when none match.
 func chatLogRecentThread(ctx context.Context, client *redis.Client, chatID, threadID, beforeMsgID int64, limit int) ([]chatLogEntry, error) {
+	return chatLogRecentThreadWithin(ctx, client, chatID, threadID, beforeMsgID, limit, chatLogRecentMaxAge)
+}
+
+// chatLogRecentThreadWithin is chatLogRecentThread with the age cutoff as a parameter: maxAge 0 keeps
+// entries of any age (the log's own 7 day expiry still applies). The style statistics use it, because the
+// 3 hour cutoff is for "recent chatter" and a group's style is stable.
+func chatLogRecentThreadWithin(ctx context.Context, client *redis.Client, chatID, threadID, beforeMsgID int64, limit int, maxAge time.Duration) ([]chatLogEntry, error) {
 	if client == nil || limit <= 0 {
 		return nil, nil
 	}
@@ -208,8 +215,8 @@ func chatLogRecentThread(ctx context.Context, client *redis.Client, chatID, thre
 		return nil, err
 	}
 	oldest := int64(0)
-	if chatLogRecentMaxAge > 0 {
-		oldest = time.Now().Add(-chatLogRecentMaxAge).Unix()
+	if maxAge > 0 {
+		oldest = time.Now().Add(-maxAge).Unix()
 	}
 	entries := make([]chatLogEntry, 0, min(limit, len(raw)))
 	for _, item := range raw {

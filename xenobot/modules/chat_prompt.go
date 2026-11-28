@@ -275,10 +275,12 @@ func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambi
 	user := func(notes []string) string {
 		return chatprompt.UserWithMemory(job.memoryNotes, chatprompt.UserWithMedia(ambient, history, job.quoted, job.turn, media.Files, notes))
 	}
+	voice := chatVoiceOf(ctx, job.chatID, job.threadID)
 	req := chatRequest{
 		Static: chatprompt.Static(),
 		Dynamic: chatprompt.Dynamic(chatprompt.Chat{
 			Title: job.chatTitle, Language: language, Date: date, BotUsername: botUsername,
+			Tone: voice.Tone, Card: voice.Card, Style: voice.Style,
 		}),
 		User:        user(media.mediaNotes(job.audioSeen)),
 		Attachments: media.Attachments,

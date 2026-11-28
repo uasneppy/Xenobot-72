@@ -50,6 +50,12 @@ func presenceUserCooldownKey(chatID, userID int64) string {
 	return presenceChatTag(chatID) + "cd:u:" + strconv.FormatInt(userID, 10)
 }
 
+// presenceStyleKey holds the cached style statistics of one thread of a group (numbers only, never text),
+// 30 minutes. Thread 0 is the group outside any forum topic.
+func presenceStyleKey(chatID, threadID int64) string {
+	return presenceChatTag(chatID) + "style:" + strconv.FormatInt(threadID, 10)
+}
+
 // presenceConsensusUsersKey holds the Redis SET of distinct non-bot user IDs who reacted with emoji
 // on msgID. Hex-encoding the UTF-8 emoji avoids colons or whitespace issues in Redis keys.
 func presenceConsensusUsersKey(chatID, msgID int64, emoji string) string {
