@@ -224,8 +224,10 @@ returns without a line at the first failure:
    the transcript as the user text;
 5. `chatConverse` with lane `chime` and a `ChimeMaxTokens` high enough that thinking cannot eat the
    answer (the `TestToyTokenFloors` rule);
-6. the answer is a strict one-key JSON object (`ParseChimeJSON`, stdlib leaf): `{"say": "..."}`, an
-   empty or null `say` is silence, anything else is no answer;
+6. the answer is a strict JSON object (`ParseChimeJSON`, stdlib leaf): `{"score": 1-5, "say": "..."}`.
+   Go speaks only when `score` is at least the dial's bar (Rare 5, Sometimes 4, Often 3; see the
+   research note below); an empty or null `say`, or a lower score, is silence, and anything else is
+   no answer;
 7. a silent answer counts as `silent` and gives the chat and sender cooldowns back: silence is the
    expected answer, and it must not start a 90-minute quiet period. The gap counter stays reset, so the
    next try needs another gap's worth of messages and a group's provider calls stay bounded. A provider
@@ -287,6 +289,16 @@ recent messages of the group to the provider also when it was not addressed, and
 card is sent as typed. The limits table rows are raised as needed. `make generate-docs` regenerates
 `docs/.../commands/chat/index.md`; `AGENTS.md` gets a Phase 37 bullet (zero drains, zero groups, the
 keys, the guards) in the same commit.
+
+## Research note (added after approval, 2026-11-28)
+
+"Proactive Conversational Agents with Inner Thoughts" (Liu et al., CHI 2025, arXiv 2501.00383) models
+an agent's motivation to speak on a 1 to 5 scale from relevance, an information gap, expected impact,
+urgency, coherence, originality, balance and dynamics, speaks only above a threshold, and keeps a
+higher threshold for taking a turn that belongs to someone else. Participants found excess,
+long unrequested questions, off-topic remarks and talking over others annoying. The design adopts the
+scale as `score`, with the dial setting the bar, and keeps the two-person exchange guard as the
+Go-level stand-in for "someone else's turn". This is the only change after approval.
 
 ## Decisions I made (please check these)
 
