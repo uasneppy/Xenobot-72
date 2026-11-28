@@ -5,6 +5,7 @@ package backup
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -375,4 +376,81 @@ func TestBackupPresencePersonality(t *testing.T) {
 	assert.Equal(t, presence.ReactFreqNormal, after.ReactFreqOf(presence.KindText))
 	assert.Empty(t, after.TopicList())
 	assert.Empty(t, after.BotNameList())
+}
+
+func TestBackupPresenceSpeaking(t *testing.T) {
+	skipIfNoDb(t)
+	utilscache.SetupTestMemoryMarshaler(t)
+	ctx := context.Background()
+	srcChat := time.Now().UnixNano()
+	dstChat := srcChat + 1
+	plainChat := srcChat + 2
+	for _, c := range []int64{srcChat, dstChat, plainChat} {
+		require.NoError(t, chats.EnsureChatInDb(c, fmt.Sprintf("presence_speaking_%d", c)))
+	}
+	t.Cleanup(func() {
+		for _, c := range []int64{srcChat, dstChat, plainChat} {
+			cleanupBackupChat(t, c)
+		}
+	})
+
+	require.NoError(t, db.DB.Create(&models.ChatPresence{
+		ChatID: srcChat, ConsensusThreshold: 3, AIReactMode: presence.AIReactModeOff, ArchiveThreshold: 5,
+		ArchiveEmojiMode: presence.ArchiveEmojiModePositive, ArchiveDelivery: presence.ArchiveDeliveryCopy,
+		ChimeMode: presence.ChimeModeOften, Tone: presence.TonePlayful, VoiceMatch: true,
+		ChimeTopics: "football\ncooking", CharacterCard: "We love football. No politics.",
+	}).Error)
+	exported, err := ExportChatData(srcChat, "src", 1, []string{BackupModulePresence})
+	require.NoError(t, err)
+	raw, err := exported.ToJSON()
+	require.NoError(t, err)
+	decoded, err := BackupFormatFromJSON(raw)
+	require.NoError(t, err)
+	_, err = ImportChatDataReport(dstChat, decoded, []string{BackupModulePresence})
+	require.NoError(t, err)
+	got, err := presence.Get(ctx, dstChat)
+	require.NoError(t, err)
+	assert.Equal(t, presence.ChimeModeOften, got.ChimeMode)
+	assert.Equal(t, presence.TonePlayful, got.Tone)
+	assert.True(t, got.VoiceMatch)
+	assert.Equal(t, []string{"football", "cooking"}, got.ChimeTopicList())
+	assert.Equal(t, "We love football. No politics.", got.CharacterCard)
+
+	// A chat that never set them exports none of the new keys, so an old file and a new default file match.
+	require.NoError(t, db.DB.Create(&models.ChatPresence{
+		ChatID: plainChat, ConsensusThreshold: 3, AIReactMode: presence.AIReactModeOff, ArchiveThreshold: 5,
+		ArchiveEmojiMode: presence.ArchiveEmojiModePositive, ArchiveDelivery: presence.ArchiveDeliveryCopy,
+	}).Error)
+	plain, err := ExportChatData(plainChat, "plain", 1, []string{BackupModulePresence})
+	require.NoError(t, err)
+	plainRaw, err := plain.ToJSON()
+	require.NoError(t, err)
+	for _, key := range []string{"chime_mode", "\"tone\"", "voice_match", "chime_topics", "character_card"} {
+		assert.NotContains(t, string(plainRaw), key)
+	}
+
+	// A tampered file cannot put an unvalidated value in the table: a mode and tone out of range read as
+	// off, markup topics are dropped, and the card is cleaned (control characters out) or dropped when too long.
+	tampered := func(card string) map[string]interface{} {
+		return map[string]interface{}{"settings": map[string]interface{}{
+			"consensus_threshold": 3, "ai_react_mode": "off", "archive_threshold": 5, "archive_emoji_mode": "positive",
+			"archive_delivery": "copy", "chime_mode": 9, "tone": 9, "chime_topics": "<b>x</b>", "character_card": card,
+		}}
+	}
+	decoded.Data[BackupModulePresence] = tampered("be‮ kind\x00")
+	_, err = ImportChatDataReport(dstChat, decoded, []string{BackupModulePresence})
+	require.NoError(t, err)
+	after, err := presence.GetFresh(ctx, dstChat)
+	require.NoError(t, err)
+	assert.Equal(t, presence.ChimeModeOff, after.ChimeMode)
+	assert.Equal(t, presence.ToneDeadpan, after.Tone)
+	assert.Empty(t, after.ChimeTopicList())
+	assert.Equal(t, "be kind", after.CharacterCard)
+
+	decoded.Data[BackupModulePresence] = tampered(strings.Repeat("x", presence.MaxCardRunes+1))
+	_, err = ImportChatDataReport(dstChat, decoded, []string{BackupModulePresence})
+	require.NoError(t, err)
+	after, err = presence.GetFresh(ctx, dstChat)
+	require.NoError(t, err)
+	assert.Empty(t, after.CharacterCard, "a card over the limit is not stored")
 }

@@ -83,6 +83,16 @@ func NormalizeCharacterCard(raw string) (string, error) {
 	return card, nil
 }
 
+// normalizedCard returns stored cleaned by NormalizeCharacterCard, or "" when it does not pass: an
+// imported or hand-written card never reaches the table unvalidated.
+func normalizedCard(stored string) string {
+	card, err := NormalizeCharacterCard(stored)
+	if err != nil {
+		return ""
+	}
+	return card
+}
+
 // SetChimeMode writes the chime-in mode with a column-targeted upsert and drops the cache key.
 func SetChimeMode(ctx context.Context, chatID int64, mode int, by int64) error {
 	if !ValidChimeMode(mode) {

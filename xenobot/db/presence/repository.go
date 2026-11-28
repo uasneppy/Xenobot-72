@@ -504,6 +504,11 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		ReactPhotoFreq:     int16(norm.ReactPhotoFreq),   // #nosec G115 -- normalized to 0..3
 		ReactTopics:        normalizedStoredList(norm.ReactTopics, NormalizeTopics),
 		BotNames:           normalizedStoredList(norm.BotNames, NormalizeBotNames),
+		ChimeMode:          int16(norm.ChimeMode), // #nosec G115 -- normalized to 0..3
+		Tone:               int16(norm.Tone),      // #nosec G115 -- normalized to 0..3
+		VoiceMatch:         norm.VoiceMatch,
+		ChimeTopics:        normalizedStoredList(norm.ChimeTopics, NormalizeTopics),
+		CharacterCard:      normalizedCard(norm.CharacterCard),
 		UpdatedBy:          by,
 		UpdatedAt:          time.Now(),
 	}
@@ -527,6 +532,11 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		"react_photo_freq",
 		"react_topics",
 		"bot_names",
+		"chime_mode",
+		"tone",
+		"voice_match",
+		"chime_topics",
+		"character_card",
 	}
 	if err := upsertColumnsTx(tx, row, portableCols); err != nil {
 		return false, err

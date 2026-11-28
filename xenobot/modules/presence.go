@@ -247,6 +247,11 @@ var presenceWrites = struct {
 	ReactFreq          func(ctx context.Context, chatID int64, kind string, freq int, by int64) error
 	ReactTopics        func(ctx context.Context, chatID int64, raw string, by int64) error
 	BotNames           func(ctx context.Context, chatID int64, raw string, by int64) error
+	ChimeMode          func(ctx context.Context, chatID int64, mode int, by int64) error
+	Tone               func(ctx context.Context, chatID int64, tone int, by int64) error
+	VoiceMatch         func(ctx context.Context, chatID int64, on bool, by int64) error
+	ChimeTopics        func(ctx context.Context, chatID int64, raw string, by int64) error
+	CharacterCard      func(ctx context.Context, chatID int64, raw string, by int64) error
 }{
 	ConsensusEnabled:   presence.SetConsensusEnabled,
 	ConsensusThreshold: presence.SetConsensusThreshold,
@@ -267,6 +272,11 @@ var presenceWrites = struct {
 	ReactFreq:          presence.SetReactFreq,
 	ReactTopics:        presence.SetReactTopics,
 	BotNames:           presence.SetBotNames,
+	ChimeMode:          presence.SetChimeMode,
+	Tone:               presence.SetTone,
+	VoiceMatch:         presence.SetVoiceMatch,
+	ChimeTopics:        presence.SetChimeTopics,
+	CharacterCard:      presence.SetCharacterCard,
 }
 
 // presenceReadFresh reads a chat's Interactive Presence settings straight from PostgreSQL after a
@@ -497,6 +507,68 @@ func applyPresenceBotNames(ctx context.Context, chatID int64, raw string, by int
 	}
 	if err := presenceWrites.BotNames(ctx, chatID, raw, by); err != nil {
 		log.WithField("chat_id", chatID).Warn("[Presence] saving bot_names failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceChimeMode stores how often the bot speaks up unprompted (presence.ChimeModeOff to
+// ChimeModeOften), rejecting any other value with zero database calls.
+func applyPresenceChimeMode(ctx context.Context, chatID int64, mode int, by int64) presenceApplyResult {
+	if !presence.ValidChimeMode(mode) {
+		return presenceApplyResult{Outcome: presenceInvalidValue}
+	}
+	if err := presenceWrites.ChimeMode(ctx, chatID, mode, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving chime_mode failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceTone stores the group's tone (presence.ToneDeadpan to ToneFormal), rejecting any other
+// value with zero database calls.
+func applyPresenceTone(ctx context.Context, chatID int64, tone int, by int64) presenceApplyResult {
+	if !presence.ValidTone(tone) {
+		return presenceApplyResult{Outcome: presenceInvalidValue}
+	}
+	if err := presenceWrites.Tone(ctx, chatID, tone, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving tone failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceVoiceMatch toggles group voice matching for chatID and reads back the stored row.
+func applyPresenceVoiceMatch(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	if err := presenceWrites.VoiceMatch(ctx, chatID, on, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving voice_match failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceChimeTopics stores the topics the bot speaks up about (raw is a typed list; empty
+// clears it), with the same refusals as applyPresenceReactTopics.
+func applyPresenceChimeTopics(ctx context.Context, chatID int64, raw string, by int64) presenceApplyResult {
+	if _, err := presence.NormalizeTopics(raw); err != nil {
+		return presenceApplyResult{Outcome: presenceInvalidValue, Err: err}
+	}
+	if err := presenceWrites.ChimeTopics(ctx, chatID, raw, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving chime_topics failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceCharacterCard stores the group's character card (raw is typed text; empty clears it). A
+// card over presence.MaxCardRunes is an invalid value with nothing written and presence.ErrListTooLong as
+// the returned Err.
+func applyPresenceCharacterCard(ctx context.Context, chatID int64, raw string, by int64) presenceApplyResult {
+	if _, err := presence.NormalizeCharacterCard(raw); err != nil {
+		return presenceApplyResult{Outcome: presenceInvalidValue, Err: err}
+	}
+	if err := presenceWrites.CharacterCard(ctx, chatID, raw, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving character_card failed")
 		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
 	}
 	return presenceReadBack(ctx, chatID)

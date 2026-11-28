@@ -258,6 +258,12 @@ type PresencePortableBackup struct {
 	ReactPhotoFreq   int    `json:"react_photo_freq,omitempty"`
 	ReactTopics      string `json:"react_topics,omitempty"`
 	BotNames         string `json:"bot_names,omitempty"`
+	// The speaking fields (Phase 37) are omitted at their defaults for the same reason.
+	ChimeMode     int    `json:"chime_mode,omitempty"`
+	Tone          int    `json:"tone,omitempty"`
+	VoiceMatch    bool   `json:"voice_match,omitempty"`
+	ChimeTopics   string `json:"chime_topics,omitempty"`
+	CharacterCard string `json:"character_card,omitempty"`
 }
 
 type PresenceBackup = SettingBackup[PresencePortableBackup]
