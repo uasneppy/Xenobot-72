@@ -210,6 +210,27 @@ func TestChimeRelease(t *testing.T) {
 	chimeReleaseCooldowns(client, chatID, 7) // a failing Redis: a no-op, never a panic
 }
 
+func TestChimeReleaseChatCooldown(t *testing.T) {
+	mr, client := withChatRedis(t)
+	chatID := uniqueModuleChatID()
+	if err := mr.Set(presenceChimeChatCooldownKey(chatID), "1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := mr.Set(presenceChimeUserCooldownKey(chatID, 7), "1"); err != nil {
+		t.Fatal(err)
+	}
+	chimeReleaseChatCooldown(client, chatID)
+	if mr.Exists(presenceChimeChatCooldownKey(chatID)) {
+		t.Error("the chat cooldown must be deleted")
+	}
+	if !mr.Exists(presenceChimeUserCooldownKey(chatID, 7)) {
+		t.Error("a sender's cooldown is not the question job's to give back")
+	}
+	chimeReleaseChatCooldown(nil, chatID)
+	mr.Close()
+	chimeReleaseChatCooldown(client, chatID)
+}
+
 func TestChimeTakeChatCooldown(t *testing.T) {
 	ctx := context.Background()
 	mr, client := withChatRedis(t)

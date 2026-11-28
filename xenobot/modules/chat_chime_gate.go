@@ -123,6 +123,19 @@ func chimeReleaseCooldowns(client *redis.Client, chatID, userID int64) {
 	}
 }
 
+// chimeReleaseChatCooldown gives back the chat cooldown alone: a question job took it at fire time and
+// never started a sender cooldown, so a sender's own cooldown is not its to delete.
+func chimeReleaseChatCooldown(client *redis.Client, chatID int64) {
+	if client == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	if err := client.Del(ctx, presenceChimeChatCooldownKey(chatID)).Err(); err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Chime] chat cooldown release failed: %s", chatRedisErrClass(err))
+	}
+}
+
 // chimeTakeChatCooldown starts the chat-wide quiet period for a trigger that does not pass the gate (the
 // unanswered-question timer) and reports whether it was free. No client or a Redis error is a no.
 func chimeTakeChatCooldown(ctx context.Context, client *redis.Client, chatID int64, p chimeProfile) bool {

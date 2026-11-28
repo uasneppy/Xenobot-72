@@ -104,6 +104,8 @@ func chatWatch(b *gotgbot.Bot, ctx *ext.Context) {
 			}
 		}
 	}
+	// The chime-in and the reaction have independent gates: one message may get an emoji and a line.
+	chatChimeWatch(b, ctx)
 	chatReactWatch(b, ctx)
 }
 
