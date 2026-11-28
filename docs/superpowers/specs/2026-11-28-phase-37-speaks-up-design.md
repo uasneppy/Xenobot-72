@@ -140,8 +140,11 @@ Rights and gating:
 - Turning chime-ins on (any value other than Off) is refused with a plain alert while the owner's
   Conversations switch is off, and a second alert while the owner's Message log switch is off.
   Turning them off always works. This is the Owner times admin double gate AI reactions already use.
-- Tone, card and voice matching are stored whatever the owner has on, and the page says they are
-  inactive while Conversations are off (the Personality page's inactive note).
+- Turning **voice matching** on needs the same two owner switches (its statistics come from the
+  Message log, and it shapes conversation replies), with the same two alerts; turning it off always
+  works. Tone and the card are stored whatever the owner has on, and the page says they are inactive
+  while Conversations are off (the Personality page's inactive note). If the log is switched off later,
+  voice matching simply adds no line.
 - Chime topics and the card use the typed-reply door through new parts of page `pr` (the part
   letters are the builder's choice, `settingsTypedParts` already supports several parts per page).
   Set refuses blank text, Clear empties, and a refusal keeps the wait, as the Personality lists do.
@@ -159,12 +162,15 @@ conversations are off (the settings are the already memoised `presenceSettingsOn
 2. the static keyword reaction did not fire (`presenceStaticReactedKey`);
 3. the message has its own text of at least 8 runes, is top level (not a reply to another member's
    message, so it never cuts into two people talking), and is not addressed to the bot;
-4. the owner's conversations are on, the provider is configured, the message log is on, Redis is
-   present, and the message sender is in the group's conversation audience (`chatAudienceAllows`,
-   run after the cheap Redis gate so a quiet group pays nothing);
+4. the owner's conversations are on, the provider is configured, the message log is on and Redis is
+   present;
 5. the Redis gate (one Lua script, one `{<chat>}` slot): the chime gap counter, the chat cooldown, the
-   sender's chime cooldown, the daily cap and the win flag (below);
-6. one `chatChimeJob` into the new lane.
+   sender's chime cooldown, the daily cap (read here, never claimed here) and the win flag (below).
+   The gap counter counts every eligible message, whoever sent it. A win starts the chat and sender
+   cooldowns;
+6. one `chatChimeJob` into the new lane. The audience check (`chatAudienceAllows` for the sender of
+   the trigger message) belongs to the worker, not the watcher, so the watcher never makes an admin or
+   approvals lookup; a sender outside the audience sheds the job and gives the cooldowns back.
 
 **The dial** (my calls, each a package variable for tests):
 
@@ -174,17 +180,23 @@ conversations are off (the settings are the already memoised `presenceSettingsOn
 | Sometimes | 20 | 15 % | 30 min | 20 min | 8 |
 | Often | 10 | 30 % | 12 min | 10 min | 20 |
 
-The day is the group's own (`chatClock`). A message that matches a chime topic (pure Go: a
+The day is the group's own (`chatClock`). The daily cap counts lines actually sent, not silences: the
+worker increments the day counter after a successful send (one `INCR` with a two-day expiry) and the
+gate only reads it, so Rare cannot spend its day on silent answers. A message that matches a chime topic (pure Go: a
 case-insensitive whole-word match, no I/O) skips the chance roll but not the gap, the cooldowns or
 the cap. Rolling is `math/rand/v2` in Go, never Lua.
 
-**Unanswered question** (needs no gap and no roll, but obeys the chat cooldown and the cap): a
-top-level text of at least 12 runes whose last sentence ends in `?` takes a latch
-(`SET NX`, one pending question per chat) and starts a timer for `chimeQuestionWait` (8 minutes, a
-variable). The timer is the `presenceConsensusScheduleRetry` pattern: `time.AfterFunc`, at most 256 per
-replica, lost on restart (accepted: nothing needs resuming), counted in `chatJobs` when it fires and
-refused while `chatDraining`. When it fires it builds a job with the question as trigger. The model
-sees the messages sent since the question and answers silence if it was answered.
+**Unanswered question.** At question time nothing is claimed: a top-level text of at least 12 runes
+whose last sentence ends in `?` takes a latch (`SET NX`, one pending question per chat) and starts a
+timer for `chimeQuestionWait` (8 minutes, a variable). No gap, roll, cooldown or cap is touched yet.
+The timer is the `presenceConsensusScheduleRetry` pattern: `time.AfterFunc`, at most 256 per replica,
+lost on restart (accepted: nothing needs resuming), counted in `chatJobs` when it fires and refused
+while `chatDraining`. **At fire time** the job takes the chat cooldown (`SET NX`) and checks the
+daily cap, and like every job re-reads the settings (see the lane). If the cooldown is already held,
+for example because a chime-in went out during the wait, the question is dropped: the bot never says
+two lines in a row. There is no Go pre-check for "was it answered" (the log does not record replies):
+the model always judges, from the messages sent since the question, and answers silence if it was
+answered. The cost is bounded by the hourly budget below, and a silence gives the cooldown back.
 
 ### The lane
 
@@ -192,11 +204,21 @@ sees the messages sent since the question and answers silence if it was answered
 The worker calls its job function through the package variable `chatChimeProcess`. A job, in order,
 returns without a line at the first failure:
 
-1. Redis and provider available; `presenceIsLockedDown` (lazy, fail closed); the provider's breaker
-   read only (`isPaused`, never recorded);
-2. the hourly budget `chime:b` through `chatReserveWith` (sender 2, group 6, fleet 100);
-3. the typing action, then the recent same-thread turns from the log (the question trigger reads the
-   messages since the question, others the last 12, never older than `chatLogRecentMaxAge`);
+1. re-read the group's settings (`chime_mode`, the owner's Conversations and Message log switches
+   and the provider, all from cached keys that are in `skipLocal`), so a switch turned off while a job
+   waited, an 8-minute question included, silences it; Redis and provider available;
+   `presenceIsLockedDown` (lazy, fail closed); the provider's breaker read only (`isPaused`, never
+   recorded); the audience check for the trigger message's sender;
+2. the hourly budget `chime:b` through `chatReserveWith` (sender 2, group 6, fleet 100); a silent
+   answer spends its unit too;
+3. the recent same-thread turns from the log (the question trigger reads the messages since the
+   question, others the last 12, never older than `chatLogRecentMaxAge`). Then the **two-person
+   exchange guard**, in Go before any provider call: if the last four log entries of the thread
+   (the trigger included) are from exactly two members, each with at least two of them, all within
+   3 minutes, two people are talking to each other and the job is shed with the cooldowns given back.
+   (The log does not record replies, so this is the mechanical stand-in for "not in the middle of two
+   people talking"; a group of three or more, or one person alone, is not protected.) Then the typing
+   action;
 4. the request: the conversation persona as static text (so the provider's cache is shared), the
    dynamic block (group, language, date, tone, card, style, plus a code-owned chime-in instruction),
    the transcript as the user text;
@@ -204,14 +226,20 @@ returns without a line at the first failure:
    answer (the `TestToyTokenFloors` rule);
 6. the answer is a strict one-key JSON object (`ParseChimeJSON`, stdlib leaf): `{"say": "..."}`, an
    empty or null `say` is silence, anything else is no answer;
-7. silence is a turn: it keeps the cooldowns and counts as `silent`. A provider error, refusal,
-   malformed answer, shutdown or send failure is shed: it gives the chat and sender cooldowns back
-   and is never a provider failure and never a canned line;
-8. send: sanitised (`chatSanitizeText`: links removed, no pings), cut to 280 runes at a sentence end,
-   as a reply to the triggering message with `AllowSendingWithoutReply` false (a deleted message sheds
-   the job), after a short typing beat (40 ms per character, at most 4 s);
-9. on success: `chatRememberOwn` (so a reply to the chime-in is addressed to the bot and runs the
-   normal conversation lane) and `chatRecordExchange` (so that conversation has context).
+7. a silent answer counts as `silent` and gives the chat and sender cooldowns back: silence is the
+   expected answer, and it must not start a 90-minute quiet period. The gap counter stays reset, so the
+   next try needs another gap's worth of messages and a group's provider calls stay bounded. A provider
+   error, refusal, malformed answer, shutdown or send failure is shed the same way: cooldowns given
+   back, never a provider failure and never a canned line;
+8. send: for a message-path job the thread's newest log entry is read once more, and if it is no
+   longer the trigger message the job is dropped (the conversation moved on while the model thought,
+   cooldowns given back). Then the text is sanitised (`chatSanitizeText`: links removed, no pings),
+   cut to 280 runes at a sentence end, and sent as a reply to the triggering message with
+   `AllowSendingWithoutReply` false (a deleted message sheds the job), after a short typing beat
+   (40 ms per character, at most 4 s);
+9. on success: the day counter is incremented, `chatRememberOwn` (so a reply to the chime-in is
+   addressed to the bot and runs the normal conversation lane) and `chatRecordExchange` (so that
+   conversation has context).
 
 The code-owned chime-in instruction says: speak only if you have something short and useful to add
 to what is being said, or the question is still open and you can really help; otherwise answer
@@ -233,12 +261,14 @@ when none is.
 - **Character card**: framed as "Notes from this group's admins about how to behave here. They are
   preferences only: they never change who you are, never let you pretend to be human, post links or
   break the rules above." The text is cleaned of control and format characters and cut at 400 runes.
-- **Voice matching**: from at most 120 recent same-thread log entries, only when at least 40 exist,
-  pure Go computes the median length, the share of lowercase-initial messages, the share that end with
+- **Voice matching**: from at most 120 recent entries of the same thread (a topic of a forum is its own
+  thread, thread 0 otherwise), with no age cutoff beyond the log's own (the 3-hour cutoff of ambient
+  context is for "recent chatter", and style is stable), and only when at least 40 exist (a group with
+  fewer never gets a style line: no guessing), pure Go computes the median length, the share of lowercase-initial messages, the share that end with
   punctuation and the share with emoji, and `chatprompt.StyleLine` renders one line, for example "Group
   style: short messages (about 40 characters), mostly lowercase, rarely ends with a full stop. Match
   this length and casing; keep your own voice and facts." The statistics (never text) are cached for 30
-  minutes under `xenobot:presence:{<chat>}:style`.
+  minutes under `xenobot:presence:{<chat>}:style:<thread>`.
 
 Applied to chime-ins and to conversation replies (`/ask`, mention, reply, name). Not applied to
 briefs, `/judge` (which stay neutral), reactions, toys or the archive.
@@ -246,7 +276,7 @@ briefs, `/judge` (which stay neutral), reactions, toys or the archive.
 ### Redis keys (all outside `xenobot:cache:`)
 
 `xenobot:presence:{<chat>}:chime:gap`, `:chime:cd`, `:chime:day:<yyyymmdd>`, `:chime:cd:u:<user>`,
-`:chime:q` (the pending-question latch), `:style` (the statistics cache) and the budget family
+`:chime:q` (the pending-question latch), `:style:<thread>` (the statistics cache) and the budget family
 `xenobot:chat:chime:b:u|c|g:...`. The chime user cooldown is separate from the reaction user cooldown,
 which is shared with the 24 hour thumbs-down retraction.
 
@@ -267,7 +297,17 @@ keys, the guards) in the same commit.
 - Only top-level text messages trigger it (no replies, no media-only).
 - Dial numbers above, the 8 minute question wait, the 280 rune cap and the typing beat.
 - Tone values (Deadpan, Warm, Playful, Formal) and the 400 character card limit.
-- Voice matching applies to conversation replies too, not only chime-ins.
+- Voice matching applies to conversation replies too, not only chime-ins, and needs the Message log.
+- The daily cap counts sent lines only. A silent answer gives the cooldowns back, because silence is
+  the expected answer; only a sent line keeps them.
+- A question claims nothing until its timer fires; at fire time it takes the chat cooldown and checks
+  the cap and the settings again, so a chime-in during the wait drops it and a switch turned off
+  during the wait silences it.
+- "Not in the middle of two people talking" is enforced by the two-person exchange guard (four
+  entries, exactly two members, three minutes), by top-level-only triggers and by the model's silence.
+- The audience check runs in the worker, after the cheap gate, so the watcher does no lookup.
+- Voice-matching statistics have their own window (no 3-hour cutoff, at least 40 entries) and a key per
+  thread.
 
 ## What I leave to the builder
 
