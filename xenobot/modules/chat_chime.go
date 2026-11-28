@@ -193,6 +193,10 @@ func chatChimeWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	if client == nil {
 		return
 	}
+	// A question nobody answers may get a chime-in after a wait. Nothing is claimed for it yet.
+	if chimeIsQuestion(text) {
+		chimeScheduleQuestion(b, msg, userID)
+	}
 	// A topic of the group skips the chance roll but never the gap, the cooldowns or the cap.
 	win := 0
 	if chimeTopicHit(text, pres.ChimeTopicList()) || chatReactRoll(profile.chancePct) {
