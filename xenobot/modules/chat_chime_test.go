@@ -43,6 +43,15 @@ func newChimeEnv(t *testing.T, mode int) *chimeEnv {
 	if err := presence.SetChimeMode(context.Background(), env.chatID, mode, 1); err != nil {
 		t.Fatalf("SetChimeMode: %v", err)
 	}
+	withChimeRuntime(t)
+	return &chimeEnv{env}
+}
+
+// withChimeRuntime gives a test the chime lane's fast settings: every roll is won, the gap is one message, the
+// typing beat is zero, the daily cap is 8 and each dial setting keeps its real score bar and cooldowns; the
+// budgets, the Staff Group answer and the lockdown answer are restored afterwards.
+func withChimeRuntime(t *testing.T) {
+	t.Helper()
 	profiles := make(map[int]chimeProfile, len(chimeProfiles))
 	for m, p := range chimeProfiles {
 		p.minGap, p.chancePct, p.dailyCap = 1, 100, 8
@@ -56,7 +65,6 @@ func newChimeEnv(t *testing.T, mode int) *chimeEnv {
 	chatSwap(t, &chatChimeGlobalHourlyBudget, chatChimeGlobalHourlyBudget)
 	chatSwap(t, &presenceStaffLookup, func(int64) *models.StaffGroup { return nil })
 	chatSwap(t, &presenceLockdownLookup, func(int64) (*models.ChatLockdown, error) { return nil, nil })
-	return &chimeEnv{env}
 }
 
 // watch runs one message through the chime watcher alone, with the update's own data map.
