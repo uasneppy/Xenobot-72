@@ -69,9 +69,10 @@ func settingsPresenceValidFreq(v string) bool {
 	return len(v) == 1 && v[0] >= '0' && v[0] <= '3'
 }
 
-// settingsPresenceValidPart accepts exactly one of the two typed parts.
+// settingsPresenceValidPart accepts exactly one of the typed parts of the two sub-pages that share the edit,
+// clear and cancel actions: the Personality page's topics and names, the Speaking up page's chime topics and card.
 func settingsPresenceValidPart(t string) bool {
-	return t == settingsPresencePartTopics || t == settingsPresencePartNames
+	return t == settingsPresencePartTopics || t == settingsPresencePartNames || settingsPresenceSpeakingPart(t)
 }
 
 func settingsPresencePartFields(fields map[string]string) bool {
@@ -200,6 +201,10 @@ func renderSettingsPresencePersonality(v settingsView, stored presence.Settings,
 	}
 	listRow(settingsPresencePartTopics, "settings_btn_pf_topics")
 	listRow(settingsPresencePartNames, "settings_btn_pf_names")
+	// The Speaking up sub-page (Phase 37) opens from one full-width row of its own.
+	if speaking, ok := k.button(settingsText(v.Tr, "settings_btn_pf_speaking"), map[string]string{"a": settingsActPresenceSpeaking}); ok {
+		k.row(speaking)
+	}
 
 	var nav []gotgbot.InlineKeyboardButton
 	if back, ok := k.button(settingsText(v.Tr, "settings_btn_back"), map[string]string{
@@ -328,7 +333,11 @@ func settingsPresenceRunPersonalityEdit(p *settingsPress) *settingsScreen {
 		p.answer(settingsText(p.tr, "settings_edit_unavailable"), true)
 		return nil
 	}
-	screen := renderSettingsPresencePersonalityPrompt(p.view(), part, until, settingsEditWaitReplaced(previous, p.group.Id, settingsPagePresence, part))
+	replaced := settingsEditWaitReplaced(previous, p.group.Id, settingsPagePresence, part)
+	if settingsPresenceSpeakingPart(part) {
+		return settingsPresenceSpeakingEditPrompt(p, part, until, replaced)
+	}
+	screen := renderSettingsPresencePersonalityPrompt(p.view(), part, until, replaced)
 	return &screen
 }
 
@@ -352,6 +361,9 @@ func settingsPresenceRunPersonalityCancel(p *settingsPress) *settingsScreen {
 	default:
 		p.answer(settingsText(p.tr, "settings_edit_prompt_stale"), true)
 	}
+	if settingsPresenceSpeakingPart(p.fields["t"]) {
+		return settingsPresenceSpeakingRedraw(p, notice)
+	}
 	return settingsPresencePersonalityRedraw(p, notice)
 }
 
@@ -361,6 +373,9 @@ func settingsPresenceRunPersonalityClear(p *settingsPress) *settingsScreen {
 		return nil
 	}
 	part := p.fields["t"]
+	if settingsPresenceSpeakingPart(part) {
+		return settingsPresenceSpeakingClear(p, part)
+	}
 	stored, err := settingsPresenceReadSettings(p.group.Id)
 	if err != nil {
 		log.Warnf("[Settings] the presence setting of chat %d could not be read: %v", p.group.Id, err)
