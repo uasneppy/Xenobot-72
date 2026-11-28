@@ -56,6 +56,35 @@ func presenceStyleKey(chatID, threadID int64) string {
 	return presenceChatTag(chatID) + "style:" + strconv.FormatInt(threadID, 10)
 }
 
+// The chime-in keys (Phase 37) share the {<chatID>} hash tag so one Lua script reads and writes the gap
+// counter, both cooldowns and the day counter in one slot.
+
+// presenceChimeGapKey holds the per-chat count of member messages since the last chime-in.
+func presenceChimeGapKey(chatID int64) string {
+	return presenceChatTag(chatID) + "chime:gap"
+}
+
+// presenceChimeChatCooldownKey holds the chat-wide quiet period after a chime-in.
+func presenceChimeChatCooldownKey(chatID int64) string {
+	return presenceChatTag(chatID) + "chime:cd:chat"
+}
+
+// presenceChimeUserCooldownKey holds the quiet period after a chime-in to one member's message. It is the
+// chime's own key: unlike the thumbs-down retraction cooldown it is never shared.
+func presenceChimeUserCooldownKey(chatID, userID int64) string {
+	return presenceChatTag(chatID) + "chime:cd:u:" + strconv.FormatInt(userID, 10)
+}
+
+// presenceChimeDayKey counts the chime-ins a chat has had on one local day (yyyymmdd in the chat's zone).
+func presenceChimeDayKey(chatID int64, day string) string {
+	return presenceChatTag(chatID) + "chime:day:" + day
+}
+
+// presenceChimeQuestionKey is the one-pending-question latch of a chat.
+func presenceChimeQuestionKey(chatID int64) string {
+	return presenceChatTag(chatID) + "chime:q"
+}
+
 // presenceConsensusUsersKey holds the Redis SET of distinct non-bot user IDs who reacted with emoji
 // on msgID. Hex-encoding the UTF-8 emoji avoids colons or whitespace issues in Redis keys.
 func presenceConsensusUsersKey(chatID, msgID int64, emoji string) string {
