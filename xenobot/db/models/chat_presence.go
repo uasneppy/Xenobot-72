@@ -35,6 +35,11 @@ type ChatPresence struct {
 	ReactPhotoFreq     int16     `gorm:"column:react_photo_freq;not null;check:chk_chat_presence_react_photo_freq,react_photo_freq BETWEEN 0 AND 3" json:"react_photo_freq"`
 	ReactTopics        string    `gorm:"column:react_topics;not null;type:text;check:chk_chat_presence_react_topics,length(react_topics) <= 400" json:"react_topics"`
 	BotNames           string    `gorm:"column:bot_names;not null;type:text;check:chk_chat_presence_bot_names,length(bot_names) <= 400" json:"bot_names"`
+	ChimeMode          int16     `gorm:"column:chime_mode;not null;check:chk_chat_presence_chime_mode,chime_mode BETWEEN 0 AND 3" json:"chime_mode"`
+	Tone               int16     `gorm:"column:tone;not null;check:chk_chat_presence_tone,tone BETWEEN 0 AND 3" json:"tone"`
+	VoiceMatch         bool      `gorm:"column:voice_match;not null" json:"voice_match"`
+	ChimeTopics        string    `gorm:"column:chime_topics;not null;type:text;check:chk_chat_presence_chime_topics,length(chime_topics) <= 400" json:"chime_topics"`
+	CharacterCard      string    `gorm:"column:character_card;not null;type:text;check:chk_chat_presence_character_card,length(character_card) <= 400" json:"character_card"`
 	UpdatedBy          int64     `gorm:"column:updated_by;not null" json:"updated_by"`
 	UpdatedAt          time.Time `gorm:"column:updated_at" json:"updated_at,omitempty"`
 }

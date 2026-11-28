@@ -79,6 +79,16 @@ type Settings struct {
 	ReactTopics string `msgpack:"rtp"`
 	// BotNames are extra names the bot answers to under name addressing, one per line.
 	BotNames string `msgpack:"bn"`
+	// ChimeMode is how often the bot speaks up unprompted: ChimeModeOff (0, the default), Rare, Sometimes or Often.
+	ChimeMode int `msgpack:"cm"`
+	// Tone is the tone the bot uses in this group: ToneDeadpan (0, the persona as it is), Warm, Playful or Formal.
+	Tone int `msgpack:"tn"`
+	// VoiceMatch makes the bot follow the group's own message length and casing.
+	VoiceMatch bool `msgpack:"vm"`
+	// ChimeTopics are the topics the bot speaks up about, one per line; empty is none.
+	ChimeTopics string `msgpack:"cpt"`
+	// CharacterCard is a short note from the group's admins about how the bot should behave there.
+	CharacterCard string `msgpack:"cc"`
 }
 
 // Defaults returns the settings of a chat with no row: Emoji Consensus off with threshold 3,
@@ -178,6 +188,8 @@ func normalizeSettings(s Settings) Settings {
 	s.ReactTextFreq = normalizeReactFreq(s.ReactTextFreq)
 	s.ReactStickerFreq = normalizeReactFreq(s.ReactStickerFreq)
 	s.ReactPhotoFreq = normalizeReactFreq(s.ReactPhotoFreq)
+	s.ChimeMode = normalizeChimeMode(s.ChimeMode)
+	s.Tone = normalizeTone(s.Tone)
 	return s
 }
 
@@ -233,6 +245,11 @@ func GetFresh(ctx context.Context, chatID int64) (Settings, error) {
 		ReactPhotoFreq:     int(row.ReactPhotoFreq),
 		ReactTopics:        row.ReactTopics,
 		BotNames:           row.BotNames,
+		ChimeMode:          int(row.ChimeMode),
+		Tone:               int(row.Tone),
+		VoiceMatch:         row.VoiceMatch,
+		ChimeTopics:        row.ChimeTopics,
+		CharacterCard:      row.CharacterCard,
 	}), nil
 }
 
@@ -552,6 +569,11 @@ func defaultRow(chatID, by int64) *models.ChatPresence {
 		ReactTextFreq:      int16(d.ReactTextFreq),    // #nosec G115 -- ReactFreqNormal is 0
 		ReactStickerFreq:   int16(d.ReactStickerFreq), // #nosec G115 -- ReactFreqNormal is 0
 		ReactPhotoFreq:     int16(d.ReactPhotoFreq),   // #nosec G115 -- ReactFreqNormal is 0
+		ChimeMode:          int16(d.ChimeMode),        // #nosec G115 -- ChimeModeOff is 0
+		Tone:               int16(d.Tone),             // #nosec G115 -- ToneDeadpan is 0
+		VoiceMatch:         d.VoiceMatch,
+		ChimeTopics:        d.ChimeTopics,
+		CharacterCard:      d.CharacterCard,
 		UpdatedBy:          by,
 		UpdatedAt:          time.Now(),
 	}
