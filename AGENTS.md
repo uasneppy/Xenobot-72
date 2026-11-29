@@ -6475,7 +6475,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `thinkingConfig.thinkingLevel` `low` and nothing else, and the four classic `safetySettings` at `BLOCK_ONLY_HIGH`. Its
   parser accepts enum values in any case and both blocked-prompt shapes (no candidates or an empty list with
   `promptFeedback.blockReason`, refused); `STOP` joins non-thought parts, `MAX_TOKENS` keeps non-blank text, `SAFETY`,
-  `PROHIBITED_CONTENT`, `BLOCKLIST`, `SPII` and `RECITATION` are refused, a blank `STOP` or `MAX_TOKENS` answer (thinking used the whole
+  `PROHIBITED_CONTENT`, `BLOCKLIST`, `SPII`, `RECITATION` and the content-driven `LANGUAGE`, `OTHER`, `IMAGE_SAFETY`,
+  `IMAGE_PROHIBITED_CONTENT`, `IMAGE_RECITATION` and `IMAGE_OTHER` are refused (an answer, never a breaker failure, UTL-08;
+  `MALFORMED_FUNCTION_CALL` and unknown reasons stay no reply), a blank `STOP` or `MAX_TOKENS` answer (thinking used the whole
   budget) is a `*gemini.EmptyAnswerError` (wraps `ErrEmptyAnswer`, so also `ErrNoReply`, and keeps the finish reason and thought tokens),
   anything else wraps `gemini.ErrNoReply`. A transport failure (reset, TLS, dropped body; never a context error) is retried once after
   500 ms, in the Gemini and Featherless clients. Its
