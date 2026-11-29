@@ -9,8 +9,10 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // testPageTables builds a complete string table for every page language from PageKeys.
@@ -339,5 +341,27 @@ func TestPageLanguagesMatchScript(t *testing.T) {
 	}
 	if strings.Join(got, ",") != strings.Join(PageLanguages, ",") {
 		t.Fatalf("LANGS = %v, PageLanguages = %v: the lists must be the same", got, PageLanguages)
+	}
+}
+
+// TestPageVerifyTimeoutOutlastsTheServer holds UTL-09: the page waits longer for a
+// verify answer than the server can take to send one, and the server's write
+// deadline covers its own worst case, so a slow pass is never cut off on either
+// side and followed by a dead-end "invalid" on the member's retry.
+func TestPageVerifyTimeoutOutlastsTheServer(t *testing.T) {
+	worst := botRightsTimeout + SiteverifyTimeout + passWorkTimeout
+	if verifyWriteDeadline <= worst {
+		t.Fatalf("verifyWriteDeadline = %v, want more than the worst case %v", verifyWriteDeadline, worst)
+	}
+	m := regexp.MustCompile(`(?m)^\s*var VERIFY_TIMEOUT_MS = (\d+);`).FindStringSubmatch(pageHTML)
+	if m == nil {
+		t.Fatal("the page script has no VERIFY_TIMEOUT_MS")
+	}
+	ms, err := strconv.Atoi(m[1])
+	if err != nil {
+		t.Fatalf("VERIFY_TIMEOUT_MS = %q: %v", m[1], err)
+	}
+	if page := time.Duration(ms) * time.Millisecond; page < verifyWriteDeadline+2*time.Second {
+		t.Fatalf("VERIFY_TIMEOUT_MS = %v, want at least 2 s more than the server's %v", page, verifyWriteDeadline)
 	}
 }

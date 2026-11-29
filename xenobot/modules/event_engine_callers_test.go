@@ -208,7 +208,7 @@ var eventEngineNeverRoots = []string{
 	"moduleStruct.staffActionCancel",
 	"moduleStruct.staffUndoAsk",
 	"moduleStruct.staffUndoConfirm",
-	"startStaffRun",
+	"startJoinedStaffRun",
 	"runStaffActionInGroup",
 	"sendStaffLogPost",
 	"buildStaffPanel",

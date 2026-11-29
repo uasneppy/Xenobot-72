@@ -167,6 +167,11 @@ func (p *TelegramPacer) wait(ctx context.Context) error {
 	}
 	delay, ok := p.reserve(ctx)
 	if !ok {
+		// A reservation cut off by the caller's own context is not a Redis
+		// failure: return the context's error and take no local slot.
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		delay = p.reserveLocal()
 	}
 	if delay > p.opts.MaxWait {
@@ -202,6 +207,12 @@ func (p *TelegramPacer) reserve(ctx context.Context) (time.Duration, bool) {
 		[]string{p.opts.NextKey, p.opts.BlockKey},
 		max(p.opts.Interval.Milliseconds(), 1), pacerKeySlackMs, p.opts.MaxWait.Milliseconds()).Int64()
 	if err != nil {
+		// The caller's context ended during the round trip (a job budget, a
+		// shutdown, a flight timeout): Redis did nothing wrong, so the pacer must
+		// not fall back to its local interval, which ignores the shared block.
+		if ctx.Err() != nil {
+			return 0, false
+		}
 		p.warnRedisDown(err)
 		return 0, false
 	}

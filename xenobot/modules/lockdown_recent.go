@@ -11,6 +11,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 )
 
@@ -36,12 +37,36 @@ const (
 // lockdownRecentJoin is one remembered join. At is the sorted-set score, not part of
 // the stored member.
 type lockdownRecentJoin struct {
-	UserID   int64     `json:"i"`
-	Name     string    `json:"n,omitempty"`
-	Username string    `json:"u,omitempty"`
-	Bot      bool      `json:"b,omitempty"`
-	Link     string    `json:"l,omitempty"`
-	At       time.Time `json:"-"`
+	UserID   int64  `json:"i"`
+	Name     string `json:"n,omitempty"`
+	Username string `json:"u,omitempty"`
+	Bot      bool   `json:"b,omitempty"`
+	Link     string `json:"l,omitempty"`
+	// AdminAdded is true when the join was performed by the anonymous admin or by a live
+	// human creator or administrator other than the member (lockdownRecentAdminAdded). Such
+	// a join is not saved as a pre-lockdown burst row, so "Ban N recent joiners" never
+	// offers it. An entry written before the field existed reads false.
+	AdminAdded bool      `json:"x,omitempty"`
+	At         time.Time `json:"-"`
+}
+
+// lockdownRecentAdminAdded reports whether a join was let in by an admin: performed by
+// the anonymous admin, or by a live creator or administrator who is neither the member,
+// the bot itself nor a bot account. These are the joins decideLockdownJoin exempts and
+// raidJoinCounts does not count; like raidJoinCounts it covers a bot account an admin
+// added. It reads the performer status the caller already has and never asks Telegram,
+// so a join whose performer was not looked up (or whose lookup failed) is not admin-added.
+func lockdownRecentAdminAdded(in lockdownJoinInput) bool {
+	switch {
+	case in.MemberID == in.BotID, in.Path == models.JoinPathRequest, in.PerformerID == in.MemberID:
+		return false
+	case in.PerformerAnonymousAdmin:
+		return true
+	case in.PerformerID == 0, in.PerformerID == in.BotID, in.PerformerIsBot:
+		return false
+	}
+	return in.PerformerStatus == gotgbot.ChatMemberStatusCreator ||
+		in.PerformerStatus == gotgbot.ChatMemberStatusAdministrator
 }
 
 // lockdownRecentKey is the Redis key of a chat's recent-joins tracker, a sorted set
@@ -154,6 +179,8 @@ func readLockdownRecentJoins(chatID int64, from, to time.Time) ([]lockdownRecent
 			kept.Username = join.Username
 		}
 		kept.Bot = kept.Bot || join.Bot
+		// Either delivery of one join may carry the admin's performer; it wins.
+		kept.AdminAdded = kept.AdminAdded || join.AdminAdded
 	}
 
 	joins := make([]lockdownRecentJoin, 0, len(byUser))
@@ -176,19 +203,21 @@ func readLockdownRecentJoins(chatID int64, from, to time.Time) ([]lockdownRecent
 }
 
 // lockdownMemberJoins is the tracker entry for the user of a chat_member join, with
-// the invite link Telegram reported when there was one. The bot's own join is not
-// tracked, so it returns nothing for it.
-func lockdownMemberJoins(b *gotgbot.Bot, update *gotgbot.ChatMemberUpdated) []lockdownRecentJoin {
+// the invite link Telegram reported when there was one and adminAdded as the caller
+// judged it (lockdownRecentAdminAdded). The bot's own join is not tracked, so it returns
+// nothing for it.
+func lockdownMemberJoins(b *gotgbot.Bot, update *gotgbot.ChatMemberUpdated, adminAdded bool) []lockdownRecentJoin {
 	user := update.NewChatMember.MergeChatMember().User
 	if user.Id == b.Id {
 		return nil
 	}
 	join := lockdownRecentJoin{
-		UserID:   user.Id,
-		Name:     user.FirstName,
-		Username: user.Username,
-		Bot:      user.IsBot,
-		At:       time.Now(),
+		UserID:     user.Id,
+		Name:       user.FirstName,
+		Username:   user.Username,
+		Bot:        user.IsBot,
+		AdminAdded: adminAdded,
+		At:         time.Now(),
 	}
 	if update.InviteLink != nil {
 		join.Link = update.InviteLink.InviteLink
@@ -197,21 +226,25 @@ func lockdownMemberJoins(b *gotgbot.Bot, update *gotgbot.ChatMemberUpdated) []lo
 }
 
 // lockdownMessageJoins is the tracker entries for every user a new_chat_members
-// service message names except the bot itself. The service message carries no invite
-// link.
-func lockdownMessageJoins(b *gotgbot.Bot, members []gotgbot.User) []lockdownRecentJoin {
+// service message names except the bot itself. inputs are the guard's inputs of the same
+// users in the same order (lockdownMessageJoinInputs, with the performer status filled
+// when it was looked up), from which each entry's AdminAdded is judged; an input missing
+// for a user leaves it false. The service message carries no invite link.
+func lockdownMessageJoins(b *gotgbot.Bot, members []gotgbot.User, inputs []lockdownJoinInput) []lockdownRecentJoin {
 	now := time.Now()
 	joins := make([]lockdownRecentJoin, 0, len(members))
-	for _, user := range members {
+	for i, user := range members {
 		if user.Id == b.Id {
 			continue
 		}
+		adminAdded := i < len(inputs) && inputs[i].MemberID == user.Id && lockdownRecentAdminAdded(inputs[i])
 		joins = append(joins, lockdownRecentJoin{
-			UserID:   user.Id,
-			Name:     user.FirstName,
-			Username: user.Username,
-			Bot:      user.IsBot,
-			At:       now,
+			UserID:     user.Id,
+			Name:       user.FirstName,
+			Username:   user.Username,
+			Bot:        user.IsBot,
+			AdminAdded: adminAdded,
+			At:         now,
 		})
 	}
 	return joins

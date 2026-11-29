@@ -109,3 +109,47 @@ func TestCountJoinersWithDetail(t *testing.T) {
 		t.Errorf("CountJoinersWithDetail for another state = %d, %v, want 0, nil", none, err)
 	}
 }
+
+// TestFinishLiftWaitsForBanFailed proves a lift never finishes past a ban_failed row
+// that is not a join request (LKR-02): such a row can be written after the lift cycle
+// ran RouteUncertainBans, and its ban may have landed, so the lift waits for the next
+// cycle to route it to the live-checked unban. A join request's decline_failed row,
+// and a ban_failed join request row that the route never moves, do not hold it open.
+func TestFinishLiftWaitsForBanFailed(t *testing.T) {
+	chat := uniqueLockdownChatID(t)
+	cleanupLockdowns(t, chat)
+	ld := mustStart(t, chat)
+
+	failedRec := newJoinRecord(ld, 921)
+	failedRec.State = models.JoinerStateBanFailed
+	failed := mustRecord(t, failedRec)
+	requestRec := newJoinRecord(ld, 922)
+	requestRec.Path = models.JoinPathRequest
+	requestRec.State = models.JoinerStateBanFailed
+	mustRecord(t, requestRec)
+	declineRec := newJoinRecord(ld, 923)
+	declineRec.Path = models.JoinPathRequest
+	declineRec.State = models.JoinerStateDeclineFailed
+	mustRecord(t, declineRec)
+
+	if won, err := BeginLift(ld.ID, 1, "Admin", false); err != nil || !won {
+		t.Fatalf("BeginLift = %v, %v", won, err)
+	}
+	if done, err := FinishLift(ld.ID); err != nil || done {
+		t.Fatalf("FinishLift with a ban_failed row = %v, %v, want false, nil", done, err)
+	}
+
+	if routed, err := RouteUncertainBans(ld.ID); err != nil || routed != 1 {
+		t.Fatalf("RouteUncertainBans = %d, %v, want 1, nil", routed, err)
+	}
+	if row := readJoiner(t, failed.ID); row.State != models.JoinerStateBanned {
+		t.Fatalf("routed row state = %q, want banned", row.State)
+	}
+	if err := db.DB.Model(&models.LockdownJoiner{}).Where("id = ?", failed.ID).
+		UpdateColumn("state", models.JoinerStateUnbanned).Error; err != nil {
+		t.Fatalf("finish the unban of joiner %d: %v", failed.ID, err)
+	}
+	if done, err := FinishLift(ld.ID); err != nil || !done {
+		t.Fatalf("FinishLift once the row was unbanned = %v, %v, want true, nil", done, err)
+	}
+}

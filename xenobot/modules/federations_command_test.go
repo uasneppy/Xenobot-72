@@ -403,13 +403,71 @@ func TestFedSubscribeLogExportAndDelete(t *testing.T) {
 	if err := federationsModule.delFed(bot, newModuleMessageContext(bot, pm, owner, "/delfed")); err != ext.EndGroups {
 		t.Fatalf("delFed: %v", err)
 	}
-	data := encodeCallbackData(fedCallbackNamespace, map[string]string{"a": "del"})
+	data := fedDelfedButtonData(t, client)
 	cb := newModuleCallbackContext(bot, pm, owner, data)
 	if err := federationsModule.fedCallback(bot, cb); err != ext.EndGroups {
 		t.Fatalf("fedCallback del: %v", err)
 	}
 	if federations.GetFed(fed.FedID) != nil {
 		t.Fatal("expected federation to be deleted")
+	}
+}
+
+// fedDelfedButtonData is the callback data of the Delete button on the last /delfed prompt the
+// bot sent, so a test presses the button the bot drew.
+func fedDelfedButtonData(t *testing.T, client *moduleBotClient) string {
+	t.Helper()
+	sends := client.callsFor("sendMessage")
+	for i := len(sends) - 1; i >= 0; i-- {
+		raw, err := json.Marshal(sends[i].Params["reply_markup"])
+		if err != nil {
+			continue
+		}
+		var markup gotgbot.InlineKeyboardMarkup
+		if json.Unmarshal(raw, &markup) != nil {
+			continue
+		}
+		for _, row := range markup.InlineKeyboard {
+			for _, button := range row {
+				if decoded, ok := decodeCallbackData(button.CallbackData, fedCallbackNamespace); ok && decoded.Fields["a"] == "del" {
+					return button.CallbackData
+				}
+			}
+		}
+	}
+	t.Fatal("no /delfed Delete button was sent")
+	return ""
+}
+
+// TestDelfedStaleButtonDeletesNothing pins MAL-09: the Delete button names the federation it was
+// drawn for, so a button left from a federation that is gone never deletes the owner's new one,
+// and a button with no federation (an older build's) is stale too.
+func TestDelfedStaleButtonDeletesNothing(t *testing.T) {
+	client := newModuleBotClient()
+	bot := newModuleTestBot(client)
+	ownerID := uniquePositiveUserID()
+	owner := gotgbot.User{Id: ownerID, FirstName: "Owner"}
+	pm := gotgbot.Chat{Id: ownerID, Type: "private"}
+
+	old, err := federations.CreateFederation(ownerID, "Old Fed")
+	require.NoError(t, err)
+	if err := federationsModule.delFed(bot, newModuleMessageContext(bot, pm, owner, "/delfed")); err != ext.EndGroups {
+		t.Fatalf("delFed: %v", err)
+	}
+	staleData := fedDelfedButtonData(t, client)
+	require.NoError(t, federations.DeleteFederation(old.FedID))
+
+	fresh, err := federations.CreateFederation(ownerID, "New Fed")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = federations.DeleteFederation(fresh.FedID) })
+
+	for _, data := range []string{staleData, encodeCallbackData(fedCallbackNamespace, map[string]string{"a": "del"})} {
+		if err := federationsModule.fedCallback(bot, newModuleCallbackContext(bot, pm, owner, data)); err != ext.EndGroups {
+			t.Fatalf("fedCallback: %v", err)
+		}
+		if federations.GetFed(fresh.FedID) == nil {
+			t.Fatalf("a stale Delete button %q deleted the owner's new federation", data)
+		}
 	}
 }
 

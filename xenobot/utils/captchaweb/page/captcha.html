@@ -239,7 +239,9 @@ h1 {
   var TELEGRAM_WAIT_MS = 8000;
   var TELEGRAM_POLL_MS = 250;
   var TURNSTILE_WAIT_MS = 10000;
-  var VERIFY_TIMEOUT_MS = 12000;
+  // Longer than the server's worst case for one verify (verifyWriteDeadline, 30 s), so the
+  // page never gives up on an answer that is still coming.
+  var VERIFY_TIMEOUT_MS = 35000;
   var CLOSE_DELAY_MS = 2000;
   var COMPACT_BELOW_PX = 300;
   var MIN_CONTRAST = 4.5;

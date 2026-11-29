@@ -221,3 +221,35 @@ func TestDisableSameCommandTwice(t *testing.T) {
 		t.Fatalf("DisableCMD() twice: command %q appears %d times, want 1; list: %v", cmd, count, cmds)
 	}
 }
+
+// TestDisableCommandFlipsAStoredFalseRow proves that DisableCMD disables a command whose row exists with
+// disabled false (an imported row), where ON CONFLICT DO NOTHING left it enabled (DB-06).
+func TestDisableCommandFlipsAStoredFalseRow(t *testing.T) {
+	skipIfNoDb(t)
+
+	chatID := time.Now().UnixNano()
+	cmd := "rules"
+	t.Cleanup(func() {
+		db.DB.Where("chat_id = ?", chatID).Delete(&models.DisableSettings{})
+		invalidateDisabledCommandsCache(chatID)
+	})
+	if err := db.DB.Model(&models.DisableSettings{}).Create(map[string]any{
+		"chat_id": chatID, "command": cmd, "disabled": false,
+	}).Error; err != nil {
+		t.Fatalf("seed row: %v", err)
+	}
+	if slices.Contains(GetChatDisabledCMDs(chatID), cmd) {
+		t.Fatal("the seeded row should read as not disabled")
+	}
+	if err := DisableCMD(chatID, cmd); err != nil {
+		t.Fatalf("DisableCMD() error = %v", err)
+	}
+	if !slices.Contains(GetChatDisabledCMDs(chatID), cmd) {
+		t.Fatalf("command %q not disabled after DisableCMD", cmd)
+	}
+	var n int64
+	db.DB.Model(&models.DisableSettings{}).Where("chat_id = ?", chatID).Count(&n)
+	if n != 1 {
+		t.Fatalf("rows = %d, want 1", n)
+	}
+}

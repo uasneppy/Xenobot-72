@@ -435,6 +435,22 @@ func TestChatAskCommand(t *testing.T) {
 	}
 }
 
+// TestChatAskReplyAfterCommandDeleted holds CHT-01: the command deletion removes /ask right after
+// its handler returns, before the provider answers, so the reply goes out without its target.
+func TestChatAskReplyAfterCommandDeleted(t *testing.T) {
+	env := newChatEnv(t)
+	cmd := env.message(env.member("Gale"), "/ask what is a ration?")
+	cmd.Entities = []gotgbot.MessageEntity{{Type: "bot_command", Offset: 0, Length: 4}}
+	env.markDeleted(cmd.MessageId) // as CommandDeletionProcessor leaves it before the worker sends
+	env.deliver(cmd)
+	if sends := env.sends(); len(sends) != 1 || sends[0] != chatFakeDefaultReply {
+		t.Fatalf("/ask sends = %q, want the provider's reply although the command is gone", sends)
+	}
+	if got := env.client.callsFor("sendMessage (refused)"); len(got) != 0 {
+		t.Fatalf("refused sends = %d, want none", len(got))
+	}
+}
+
 func chatTopicMsg(env *chatEnv, from *gotgbot.User, threadID int64, text string) *gotgbot.Message {
 	msg := env.message(from, text)
 	if threadID > 0 {

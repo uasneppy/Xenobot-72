@@ -1015,6 +1015,9 @@ func TestSharedBackupApplyHelpers(t *testing.T) {
 		assert.Equal(t, 1, sendErrRes.ModuleCount)
 		assert.NotNil(t, sendErrRes.Backup)
 		delete(client.errors, "sendDocument")
+		// MAL-06: the failed delivery gave the cooldown back, so the retry is not rate limited.
+		retryAfterFail := applyBackupExport(bot, tr, chatID, "Shared Export Group", userID, []string{"notes"})
+		assert.Equal(t, backupExportSent, retryAfterFail.Outcome)
 
 		// 5. Empty exported module data returns backupExportNoModules.
 		origExport := backupExportChatData
@@ -1463,4 +1466,24 @@ func TestSettingsBackupRedisTokens(t *testing.T) {
 		assert.ErrorIs(t, err, errSettingsCopyNoRedis)
 		assert.False(t, found)
 	})
+}
+
+// TestExportHandlerReportsUndeliveredFile pins MAL-06: when the document upload to the admin's
+// private chat fails (not a 403), /export says the export failed, never that the file is above.
+func TestExportHandlerReportsUndeliveredFile(t *testing.T) {
+	withRealLocales(t)
+	tr := i18n.MustNewTranslator("en")
+	owner := gotgbot.User{Id: 777000, FirstName: "Telegram"}
+	chat := phase30NewEnglishChat(t, "Export Failure Group")
+	require.NoError(t, notes.AddNote(chat.Id, "welcome", "hello", "", nil, db.TEXT, false, false, false, true, false, false))
+	client := phase30NewBackupClient(gotgbot.User{Id: 50302, FirstName: "Moderator"})
+	client.errors["sendDocument"] = errors.New("upload timeout")
+	bot := newModuleTestBot(client)
+
+	require.ErrorIs(t, backupModule.exportHandler(bot, newModuleMessageContext(bot, chat, owner, "/export notes")), ext.EndGroups)
+
+	failed, _ := tr.GetString("backup_export_failed")
+	sends := client.callsFor("sendMessage")
+	require.NotEmpty(t, sends)
+	assert.Equal(t, failed, fmt.Sprint(sends[len(sends)-1].Params["text"]))
 }

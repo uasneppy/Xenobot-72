@@ -39,7 +39,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   unfinished group is recorded `fail_interrupted`. An undo Confirm joins `staffActionRunsWG` (`joinStaffRuns`) before it
   claims, so `StopStaffActions` waits for a Confirm that has already claimed, and its run gives the claim back when the
   shutdown cut every group off before its write. Once `StopStaffActions` has cancelled the run context an undo Confirm
-  claims nothing and aborts its card with the restart text (`staff_undo_abort_restarting`).
+  claims nothing and aborts its card with the restart text (`staff_undo_abort_restarting`). A staff action Confirm joins it
+  the same way before it creates the audit record, and once `StopStaffActions` has cancelled the run context it records
+  nothing and aborts its card with `staff_act_abort_restarting` (`TestStaffActionConfirmAfterStop`).
 - `StopMemberReqJobs` is the drain of the member requirement enforcement jobs, registered after DB-close through
   `RegisterMemberReqDrain` in `main.go` right before `RegisterStaffActionsDrain`. Its wait is `memberReqStopWait` (2 s)
   plus `shutdownDrainGrace` (1 s), 3 s in all. It sets `memberReqDraining` (a late message starts no job), cancels the
@@ -55,7 +57,15 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   database close included, are cut, and the process exits with code 1 inside `stop_grace_period: 75s`, before SIGKILL; in
   polling mode the updater's extra 10 s moves the cut earlier. This worst case costs no correctness, because every hold
   resumes from the database and a job cut off leaves a pending hold that a reclaim retries after `memberreq.StaleClaim`
-  (the member is punished once and their notice comes late at worst). The pause latch of the per-chat punishment cap
+  (the member is punished once and their notice comes late at worst). A mute whose notice the shutdown cut off lifts
+  nothing (MRD-01: `memberReqAnnounce` sees the cancelled root and leaves the hold punished with `notice_msg_id` 0); such
+  a hold is recovered by the startup pass (`StartMemberReqRecovery`, called in `postInit` after `StartDeletionWorker`: one
+  `time.AfterFunc` of `memberReqOrphanPassDelay`, 6 minutes, that then starts one enforcement job counted in
+  `memberReqJobs`, refused while `memberReqDraining` and derived from `memberReqContext()`, so it adds no drain, handler
+  or second). The pass (`memberReqRecoverOrphans`) lists punished mute holds with no notice older than
+  `memberReqOrphanAge` (5 minutes, longer than any live job can still be posting), at most `memberReqOrphanBatch` (50)
+  per listing and 20 listings, claims each with `memberreq.ClaimOrphanMuteHold` (one conditional update, one winner
+  across replicas) and runs `memberReqUndeliveredMute` on it, so the member's next message starts a fresh episode. The pause latch of the per-chat punishment cap
   (`xenobot:memberreq:{<chat>}:paused`) is a Redis key with its own expiry, so a shutdown cut short neither ends a pause nor
   starts one. The lookups of
   the photo and channel rules derive from `memberReqContext()`, so `StopMemberReqJobs` ends them too (a job inside a lookup returns at once when the root is cancelled, leaving no hold, notice
@@ -91,7 +101,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   for good (a late update is shed, never started; nothing resets it), cancels the pool's root context first
   (`aispamContext`: every TypeSafe call of a check derives from it, so all of them abort at once, and a check cut off or
   dropped from the queue counts as shed, never as a provider failure or a breaker count), then waits at most
-  `aispamDrainTimeout` (9 s, under the handler's 10 s) for the workers. A lockdown start an AI verdict asks for is
+  `aispamDrainTimeout` (9 s, under the handler's 10 s) for the workers, counted in `aispamInFlight`, a `raidPostTracker` and
+  never a `sync.WaitGroup`, because a late update may start a count while the drain waits (LKR-06). The chat description
+  lookup derives from `aispamContext()` too, so the drain cuts it short (LKR-08). `/aispam` skips only a command name this bot
+  registers (`helpers.IsBotCommand`), so a spammer's `/x link` is judged (LKR-03). A lockdown start an AI verdict asks for is
   refused once `raidAIDraining` is set (`raidAIFireAsync` counts the start in `raidAIFires` before it reads the flag), so
   no start begins behind `StopRaidAI`'s back. Tests wait for checks with `waitAISpamChecks`, which closes and cancels
   nothing, and a test that runs the drain restores the pool with `restoreAISpamPool` (`TestShutdownDrainsAISpamChecks`).
@@ -281,7 +294,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   is that decision for a raw command that judges its own sender.
 - The `StaffActions` module (priority 65) registers raw interceptors, built through `helpers.NewBotCommand`, at group 0 ahead of Bans (70)
   and Mutes (80), looping over a table so the docs generator skips them. Outside a Staff Group they return
-  `ext.ContinueGroups` with no reply, write or Telegram call. They are a documented exception to the `WrapCommand`
+  `ext.ContinueGroups` with no reply, write or Telegram call. When the cached Staff Group gate cannot be read
+  (`staff.GetStaffGroupE` returns an error) the interceptor answers `staff_act_abort_check_failed` and ends the update
+  instead of falling through to the per-group command (STF-07). They are a documented exception to the `WrapCommand`
   rule, because `BuildCommandContext` replies to sender-less updates, and they have no anonymous-admin re-entry.
 - Handler methods use value receivers on `moduleStruct`.
 - The bot's name in visible text is Xenobot-72, written in Latin letters in every language and never declined. Identifiers
@@ -908,7 +923,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   byte-identical (every Phase 11 and 12 door test passes unedited). `authorize(right)` is the shared judgement: the live
   `getChatMember` of the sender, the owner gate, the bot's first half (`settingsRightBotFirst`), the member's part
   (`settingsRightRefusalFor`), the bot's second half (`settingsRightBotAfter(..., true)`, which names `chat_status_bot_restrict_group_error`
-  for a typed reply, U-9) and a live `getChat`. The old Rules bot check is the same call in the second half. A bot half that the
+  for a typed reply, U-9) and a live `getChat`. After `authorize` the door re-evaluates the owning page's `Hidden` hook against
+  the live group (`pageGone`) in the editor branch (a hooked definition names its page through `settingsEditPageDef.OwnerPage`,
+  `h` for every event message definition), the single-value typed branch and the list branch; a page now hidden (a group made a
+  Staff Group during the wait) ends the wait with `common_callback_invalid_request` and stores nothing (SET-05). The Blocked
+  sources page is left to its own handler, which answers `staff_unset_not_staff`. The old Rules bot check is the same call in the second half. A bot half that the
   commands' cached predicate refuses is classified by `botCheck`, one live `getChatMember` of the bot: a definite answer that the bot
   lacks the right (not an administrator, or without `can_restrict_members` for the blacklist), or a Telegram client error, ends the wait
   with the refusal; a 429, a 5xx, a timeout or a live record that shows the bot can keeps it with `settings_check_failed`. The list
@@ -923,7 +942,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   on the wait), so the next message is read as the keyword again, and an error is `settings_check_failed` with the wait kept. An accepted step 1 is one
   `settingsInputAdvance` (the normalised entry in `w`, this message's ID in `q`, a new nonce, ten fresh minutes: a lost advance, from a second
   delivery, a Cancel or a newer Add, sends nothing), then the step-2 prompt is sent as a reply to the step-1 message and recorded as `m`
-  (`settingsInputSetPrompt`; the send has its own 10 s bound and the record its own detached context, so a slow send never leaves `m` unrecorded) and the step-1 prompt is edited to `settings_entries_step_done` with no keyboard. Step 2 ignores with no reply a message
+  (`settingsInputSetPrompt`; the send has its own 10 s bound and the record its own detached context, so a slow send never leaves `m` unrecorded) and the step-1 prompt is edited to `settings_entries_step_done` with no keyboard. When the step-2 prompt cannot be sent, the advanced wait is ended instead (`settings_check_failed`, a blank line and `settings_edit_wait_stopped`, best effort) and the step-1 prompt is edited to `settings_edit_prompt_closed` with no keyboard, so the add starts over (SET-03). Step 2 ignores with no reply a message
   whose ID is not greater than `q` (U-11: a redelivered keyword message is never stored as the content), extracts the content with
   `content.ExtractTypedNoteOrFilter(msg, w, IsFilter, the sender's language)` (a refusal is `DataType == -1`, which the commands read the same way,
   because the result is created holding the "needs content" text and never cleared; the wait stays with `w`), runs `Check` again (a refusal now ends
@@ -1690,23 +1709,38 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   delivers `.json` only to `query.From.Id`), `bi` (opens private `.json` document wait registered on
   `settingsTypedPages[settingsPageBackup]`, part `i`, `CancelCode` `bl`, `Right` `settingsRightOwnerBotAdmin`, `WaitEndedKey`
   `settings_bkp_import_wait_ended`, keeping the wait alive on plain text or invalid/corrupt files), `bl` (cancels active wait, `t=i`,
-  `settingsRightAdmin`), `bj` (Import confirm Yes, `k` 16-char base64url token, `settingsRightOwnerBotAdmin`, peeks user/chat binding
-  before atomic Lua `GET+DEL` + `AcquireImport` + `applyBackupImport` / `formatBackupImportSuccess`, which appends
+  `settingsRightAdmin`), `bj` (Import confirm Yes, `k` 16-char base64url token, `settingsRightOwnerBotAdmin`, peeks user/chat binding,
+  re-verifies fresh non-Staff-Group status and takes `AcquireImport` before the atomic Lua `GET+DEL` (a rate-limited Yes keeps the
+  card and its parsed backup; a cooldown taken for a card already gone at the consume is given back through `ReleaseImport`, SET-02),
+  then `applyBackupImport` / `formatBackupImportSuccess`, which appends
   `backup_import_archive_skipped` when `ImportReport.ArchiveChannelSkipped` is true), `bq` (Reset confirm ask, `m`,
   `settingsRightOwnerBotAdmin`, refuses `m=0` with `settings_bkp_pick_one`, stores one-time Redis reset token), and `bu` (Reset confirm
-  Yes, `k`, `settingsRightOwnerBotAdmin`, peeks user/chat binding before atomic Lua `GET+DEL` + `AcquireReset` + `applyBackupReset` /
+  Yes, `k`, `settingsRightOwnerBotAdmin`, peeks user/chat binding, re-verifies fresh non-Staff-Group status and takes `AcquireReset` before the atomic Lua `GET+DEL` (a rate-limited Yes keeps the card; a cooldown taken for a card gone at the consume is given back through `ReleaseReset`), then `applyBackupReset` /
   `formatBackupResetSuccess`). Both `/export`, `/import`, `/reset` and the Backup page call the shared apply helpers in
   `xenobot/modules/backup.go` (`applyBackupExport`, `downloadAndParseBackupFile`, `applyBackupImport`, `formatBackupImportSuccess`,
   `applyBackupReset`, `formatBackupResetSuccess`) and share `BackupRateLimiter`. With `ba` registered at `Order` 83, Main has 30
   registered pages total (`settingsMainOwnerRows = 17`, Staff Group Main hides `ba` too so `staffOwnerRows = settingsMainOwnerRows - 4`
   and Staff Group Main state lines = `len(settingsMainTitleKeys) - 7`).
+- Every presence and chat Staff Group gate (`presenceIsStaffGroup`: reactions, the archive, chime-ins, toys, memories, ambient
+  context, the PM brief) fails closed: a failed lookup (`staff.GetStaffGroupE`'s error) reads as a Staff Group (CHT-06). The
+  Highlights Archive claims its own copy when the archive is a topic of the same group, so the copy is never archived again
+  (CHT-02). The AI reaction lane reads the palette, and chime-ins read the thread guards, before any hourly budget is spent
+  (CHT-03, CHT-05); the ✍ PM brief reads the log before it takes the member's cooldown (CHT-07). `/ask` and `/xeno` allow a
+  missing reply target, because the Commands deletion rule removes the command before the provider answers (CHT-01). Member
+  text reaches a prompt with reply tags defanged (`chatprompt.NeutralizeReplyTags`, applied by `Clean`, `CleanFileContent` and
+  the brief transcript), so a planted `<reply>` can never replace a brief or verdict (CHT-04).
 - **Presence** (`presence.go`, `presence_react_api.go`, `presence_reactions.go`, `settings_presence.go`, Phase 31, PRES-01..03, PRES-05,
   REACT-04..05): admin-configurable social reaction settings live in `chat_presence` (migration `20261127120000_add_chat_presence.sql`,
   `xenobot/db/presence/`, `skipLocal` cache key `chat_presence:<chat>`, no GORM `default:` tags on booleans so Go `false` always persists
   explicitly, column-targeted upserts, strictly separate from Owner-only AI consent in `chat_conversations`). Operational Redis state
   lives under `xenobot:presence:{<chat>}:*` outside `xenobot:cache:` (`bot_react:<msgID>` 24 h JSON, `cons:u:<msgID>:<emoji_hex>` 48 h
   distinct-member SETs, `cons:cd` chat cooldown, `cons:done:<msgID>` 48 h once-only latch, `cd:u:<userID>` 24 h user cooldown), while
-  per-chat `AvailableReactions` is cached 20 min under `xenobot:cache:avail_react:<chat>`. Setting reactions uses `IsBig: false` on a
+  per-chat `AvailableReactions` is cached 20 min under `xenobot:cache:avail_react:<chat>`. gotgbot reads `available_reactions: []`
+  (reactions turned off) as nil, which the palette takes for "all allowed", so a `setMessageReaction` that Telegram refuses with a 400
+  naming `REACTION_INVALID` (`presenceReactionRefused`, by code first) stores the negative fact `{All: false, Allowed: nil}` in that same
+  key for its normal TTL (`presenceStoreNoReactions`, CHT-03) instead of evicting it: every caller reads an empty non-All palette as "no
+  reaction possible", so the AI lane sheds before its budget and the provider, Emoji Consensus claims nothing, the cat-sticker roll does
+  nothing and `/inspect` posts its verdict with no reaction, with no `getChat` and no refused set until the entry expires. Setting reactions uses `IsBig: false` on a
   dedicated `presenceReactionPacer` (never `chatPacer`, never tripping `chatBreakers` on Telegram `400`s); clearing a reaction on `👎`
   retraction MUST send explicit non-nil `[]gotgbot.ReactionType{}` (`"reaction":[]` on the wire). `👎` retraction checks `bot_react` in
   Redis before any Telegram call, authorizes the message author, a live group admin, or an anonymous group admin (`mru.User == nil &&
@@ -2732,6 +2766,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 ## Permissions
 
 - `xenobot/utils/chat_status` predicates return bools and never reply; use `PermissionResponder` to message.
+  The `CanUser*` right predicates (`hasUserPermission`) grant a right only to the creator or to an administrator holding the
+  flag; a restricted member's merged `can_change_info`, `can_pin_messages` and `can_invite_users` never count (UTL-01).
   `helpers.CheckFunc` replies and is valid only inside `WrapCommand`.
 - `IsUserAdmin` returns false for channel and non-positive IDs. Never pass a chat ID as a user ID.
 - `*ForUpdate` predicates are memoised per update. Watchers only, never after a state change in the same update.
@@ -2915,6 +2951,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - `GetFromCacheOrLoad` has an in-process layer (`CACHE_LOCAL_TTL`, default 10 s) in front of Redis. `DeleteCache`
   evicts it on this replica only; list freshness-critical keys in `skipLocal` (`xenobot/db/cache/local.go`). Tests that
   write rows directly must call `cache.ResetLocalForTest()` or `DeleteCache` before reading through the cache.
+  `fed_admins:<fed>` (the federation admin list that gates `/fban`) is in `skipLocal` (DB-10). A write never decides
+  "already stored, nothing to write" from a cached read, which can be stale on another replica: it reads fresh, or writes the
+  same value again (DB-01). A cache loader never turns a database error into a cached default: the notes settings loader
+  returns the error and its caller reads an unreadable private-notes switch as private (DB-05).
 - Two packages are named `cache`; the loader and generation guards are in `xenobot/db/cache`, not `xenobot/utils/cache`.
 - Accepted limit (review item I9, owner decision): the generation guard is per process. A load on replica A that read
   the database before replica B's write and `DeleteCache` can still `SET` the old value into Redis after B's `DEL`,
@@ -2968,7 +3008,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   is the conditional update of `staff_actions.undo_started_at` (`ClaimUndo`), not the card, which expires. The claim is
   given back by `ReleaseUndo` (one conditional update scoped to that claim's `undo_by` and `undo_started_at`, which also
   clears the groups' undo columns) when no group of the run reached its Telegram write (`staffGroupResult.Reached`, set
-  once `executeStaffUndoCall` returned, whatever it returned, and for every group `sweepPending` swept after a panic,
+  once `executeStaffUndoCall` returned, whatever it returned except a `staffStateChangedError` from the check right before the
+  write, which sent nothing, and for every group `sweepPending` swept after a panic,
   which may have reached its write before it was lost), and kept once any group did.
 - `xenobot:staff:lock:target:<id>` is the per-target fan-out lock: `SET NX` with the card token as value and a 30-minute
   TTL, taken at Confirm, renewed every 10 minutes (`staffTargetLockRenewEvery`) by the run's coordinator through a
@@ -2985,9 +3026,16 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   join time in unix milliseconds, written by both group `-7` join handlers (`lockdownOnJoinMember`,
   `lockdownOnJoinMessage`) for every supergroup join before they read the lockdown, whether or not one is active. Join
   requests and the bot's own join are not tracked. A member is compact JSON (`i` id, `n` name, `u` username, `b` bot,
-  `l` invite link; the chat_member path carries the link, the service message does not), so the two deliveries of one
-  join are merged by user ID at read time (`readLockdownRecentJoins`, behind the `lockdownRecentLookup` seam: earliest
-  time wins, a non-empty link, name or username fills in). One pipelined round trip under 250 ms
+  `l` invite link; the chat_member path carries the link, the service message does not; `x` true when an admin performed
+  the join, LKR-07), so the two deliveries of one join are merged by user ID at read time (`readLockdownRecentJoins`,
+  behind the `lockdownRecentLookup` seam: earliest time wins, a non-empty link, name or username fills in, and an `x` on
+  either delivery wins). `x` is `lockdownRecentAdminAdded`: the join was performed by the anonymous admin, or by a live
+  creator or administrator who is neither the member, the bot nor a bot account (a bot account an admin added included,
+  as `raidJoinCounts` does not count it). It reads only the performer status the raid counter's one live lookup already
+  read (`raidMemberJoinPerformer`, `raidMessageJoinsPerformer`, shared with the counter and the guard, so the handlers now
+  make that lookup before the tracker write and add no Telegram call); with every raid trigger off, no Redis or a failed
+  lookup there is no status and `x` stays false. An entry an earlier build wrote has no `x` and reads not admin-added.
+  One pipelined round trip under 250 ms
   (`lockdownRecentTimeout`) adds, trims to 10 minutes, keeps the newest 500 (`lockdownRecentCap`) and sets a 700 s TTL.
   It is empty without Redis and is never a ban decision. The joins of the 10 minutes before the lock are saved with the
   lockdown's alert (`chat_lockdown_burst`); a flood lockdown also saves its flooders there (`xenobot:raid:{<chat>}:flooders`
@@ -3047,6 +3095,17 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   two budgets are package variables only so a test can make them small. A Redis error on any of these keys is no verdict:
   the image is not sent, never an unbounded call. The all-groups key has no `{chat}` hash tag, so it is only ever used in
   single-key commands, never in a multi-key script.
+- The raid-only text checks' hourly budgets (`raid_ai_text_budget.go`, LKR-08) are the text twin of the image budgets, with
+  keys of their own so neither starves the other: `xenobot:raid:{<chat>}:tbu:<user>:<yyyymmddhh>` (10 TypeSafe calls per
+  account per group, `raidAITextUserHourlyBudget`), `xenobot:raid:{<chat>}:tb:<yyyymmddhh>` (200 per group,
+  `raidAITextChatHourlyBudget`) and `xenobot:raid:aitextbudget:<yyyymmddhh>` (1000 in all, `raidAITextGlobalHourlyBudget`,
+  no hash tag, single-key commands only). `raidAIReserveTextBudget` takes one unit of each in that order through the
+  stateless `raidAIBudgetTake` (shared with the image path through `raidAIReserveUnits`), after the `/aispam` breaker
+  check and before the TypeSafe call, so a paused chat spends nothing, an account over its own budget spends neither shared
+  unit and a group over its own never spends the fleet's. A refusal is `RaidAIStats.Capped`, a Redis error or no client
+  `Shed`, both no verdict; the unit is reserved before the call, so a failed call still spends it. The three numbers are
+  package variables only so a test can make them small. Only the raid-only path (`raidAIProcessText`) is budgeted: a text
+  `/aispam` judges never reaches it and has no raid budget.
 - `xenobot:raid:{<chat>}:flooders` is the flood alert's snapshot (`raid_flood.go`, D-17). When a flood trigger fires,
   `raidFire` calls `raidSnapshotFlooders` after the latch, the active check and the quiet period and before
   `startLockdownRow`: one Lua script (`raidFloodersScript`) replaces the key with the newest accounts of `:fa` (at most
@@ -3225,6 +3284,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `expireCaptchaAttempt` when `handleCaptchaTimeout` claimed an attempt whose answer is reserved (the timer, the cleanup
   tick and a late check all go through it). Errors are configuration faults (`Verdict.ConfigError`), backend and Redis
   errors and a failed unmute; a Cloudflare 5xx or a network fault is a retry only.
+- `captcha_muted_users.mute_until` (migration 20261205120000, `BIGINT NOT NULL DEFAULT 0`) is the captcha failure mute's
+  end-date marker: the mute is sent with `until_date = mute_until`, and the unmute worker and `/captcha off` read the member
+  live and lift the restriction only while `captchaScheduleOwnsMute` holds (restricted with that end date, or with no end date
+  for a row whose marker is 0: the challenge-mute retry and rows written before the column). A banned, departed or otherwise
+  restricted member is never restricted and the row is dropped. `CreateMutedUser` clears the marker; `CreateMutedUserWithMarker`
+  sets it (MAL-02).
 - `captcha_settings.captcha_mode` is `math`, `text` or `turnstile` under `chk_captcha_mode` (migration 20261030120000).
   That migration drops `chk_captcha_mode` and the legacy inline column check of 20250807103246 (PostgreSQL named it
   `captcha_settings_captcha_mode_check`, and no later migration removed it, so every database the chain built had two
@@ -3287,8 +3352,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   the guard never needs Redis, and the pacer falls back to one replica's interval. Nothing but a confirmed
   `/unlockdown` ever ends a lockdown: no TTL, timer, Redis expiry, restart, worker cycle or expired ban lifts one, and
   `BeginLift` is reached only through `lockdownBeginLift` in `liftLockdownRow`, the one lift path shared by `/unlockdown`
-  (`applyLockdownLift`), the alert's Lift Confirm and the settings menu's Lift Yes (`applyLockdownLift`) (restore the
-  stored permissions, then one conditional record, then `FinishLift`). The lift notice of every door is the group's
+  (`applyLockdownLift`), the alert's Lift Confirm and the settings menu's Lift Yes (`applyLockdownLift`) (re-read the
+  lockdown, restore the stored permissions only while it is still active, then one conditional record, then `FinishLift`; a
+  lift that restored and then lost the record re-locks a newer confirmed lockdown, and a start whose confirmation write failed
+  twice still runs the lifted-during-the-lock check, LKR-05). The lift notice of every door is the group's
   `locklift` event message (Phase 25, the Event messages bullet), or today's `lockdown_lifted` notice when none is stored:
   `/unlockdown` replies through `postLockdownLiftReplyEvent`, and the alert's Lift and the settings menu's Lift from a private
   menu go through `lockdownAnnounceLift`, which wakes the worker first and then posts through `postLockdownLiftEvent`
@@ -3313,7 +3380,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - `chat_lockdown_burst` (migration 20261011130000) holds one row per account of a lockdown's burst, unique on
   `(lockdown_id, user_id)`. It is read fresh, never cached (so no `DeleteCache` applies), and never part of
   backup/export/import/reset. The tracker's pre-lockdown snapshot (source `pre`, the joins in
-  `(locked_at - lockdownRecentWindow, locked_at]` read through `lockdownRecentLookup`) is saved there by
+  `(locked_at - lockdownRecentWindow, locked_at]` read through `lockdownRecentLookup`, minus every entry whose `x` says an
+  admin added it, LKR-07: those are skipped, not saved, so they are neither in the alert's sample and before count nor
+  ever queued by "Ban N recent joiners") is saved there by
   `lockdown.BeginAlert`, in the transaction that decides the alert (`AlertPlan.Burst`, `ON CONFLICT DO NOTHING`, only
   for the winner), so the alert, the Ban button and the reminders never need Redis afterwards. A failed tracker read or
   no Redis saves nothing and the alert still posts (before count 0). The alert lists up to `lockdownAlertSampleMax` (10)
@@ -3358,8 +3427,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   created with limit 3; an existing row has only those two columns updated, so a concurrent `SetWarnLimit` is never clobbered) and drops
   `warn_settings:<chat>`; the two-argument `warns.SetWarnMode` is that write with seconds 0. `antiflood.SetFloodActionContext(ctx,
   chat, mode, secs)` (plan 26-04) writes `action` and `action_secs` through `upsertChatField` (only those two columns, so a concurrent
-  limit or delete write is never clobbered; a missing row is created with the model's limit 5, D-27), writes nothing when the cached
-  settings already hold both values, and drops `antiflood:<chat>`; `SetFloodModeContext` and `SetFloodMode` are that write with
+  limit or delete write is never clobbered; a missing row is created with the model's limit 5, D-27), writes nothing when the stored
+  settings, read fresh (never the cache, which can be stale on another replica, DB-01; `SetFloodContext` and
+  `SetFloodMsgDelContext` likewise), already hold both values, and drops `antiflood:<chat>` either way; `SetFloodModeContext` and `SetFloodMode` are that write with
   seconds 0. `GetAntifloodSettingsContext`'s explicit `Select` reads `action_secs` (`TestSetFloodActionDuration`).
   `blacklists.SetBlacklistActionTimedContext(ctx, chat, action, secs)` (plan 26-05) is one `UPDATE` of `action` (lower-cased) and
   `action_secs` on every word of the chat, returns the rows matched and drops `blacklist:<chat>`; `AddBlacklistTimedContext(ctx,
@@ -3716,9 +3786,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   64-bit integer IDs) and `settingsBackupResetRecord` (`u`, `c`, `m`), written via `SET NX` with TTL `settingsCardLifetime` (5 minutes)
   using 12-byte `crypto/rand` unpadded base64url tokens (16 chars, 96-bit entropy, never logged). On `bj` / `bu`, the handler peeks the
   record with `GET` to verify `u == presser.Id && c == groupID` (so wrong-user or wrong-chat presses answer
-  `common_callback_invalid_request` without burning the real owner's card), re-verifies fresh non-Staff-Group status, and then
-  atomically consumes the key via `settingsCopyConsumeScript` (Lua `GET` + `DEL`) before checking `AcquireImport` / `AcquireReset` and
-  applying the import or reset. Both fail closed (`settings_bkp_unavailable` when Redis is nil, `settings_card_expired` on
+  `common_callback_invalid_request` without burning the real owner's card), re-verifies fresh non-Staff-Group status, then takes
+  `AcquireImport` / `AcquireReset` (a refusal keeps the card) and only then atomically consumes the key via `settingsCopyConsumeScript`
+  (Lua `GET` + `DEL`) before applying the import or reset. Both fail closed (`settings_bkp_unavailable` when Redis is nil, `settings_card_expired` on
   missing/expired/replayed tokens) and sit outside the `xenobot:cache:` prefix so `CLEAR_CACHE_ON_STARTUP` keeps them.
 - `xenobot:aispam:notice:{<chat>}:u:<user>` and `xenobot:aispam:notice:{<chat>}:m:<unix minute>` are the caps of the AI spam notice
   (`aispam_notice.go`, Phase 24, EVT-05, D-22): one Lua script (`aispamNoticeScript`, under `raidRedisTimeout`, the chat ID a
@@ -3767,7 +3837,15 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   target's link alone (`/reset` still clears it). Imported filters, blacklist words and notes get the commands' checks
   (`content.KeywordTooBroad`, at most `content.ListKeywordMaxRunes` code points, `content.NoteNameInvalid`, every button
   link `content.ValidButtonURL`), are stored lower-cased, a repeat after lower-casing keeps the first, and every entry left
-  out is counted in `ImportReport.Skipped`. `ImportChatDataReport` returns the report and the `/import` confirmation
+  out is counted in `ImportReport.Skipped`. Imported reactions get the Reactions page's limits too (DB-06): the keyword
+  trimmed and lower-cased, at most `reactions.MaxKeywordRunes` (100) code points, an emoji of `reactions.SupportedEmoji` after
+  U+FE0F is stripped (the set lives in `xenobot/db/reactions`, which `xenobot/modules` reads as `supportedReactionEmoji`, because
+  backup cannot import modules), the first row of each keyword and at most `reactions.MaxPerChat` (100) rows; approvals, locks
+  and disabled commands keep the first row of each unique key (user, lock type, command), so a repeat no longer aborts the whole
+  import; every row left out is counted. A disabled-command row whose `disabled` key is omitted (the export omits it exactly when
+  false) imports as not disabled, and `disabling.DisableCMD` sets `disabled = true` on an existing row (`ON CONFLICT DO UPDATE`),
+  so `/disable` works on it (`TestImportReactionsTakeTheCommandsLimits`, `TestImportDropsDuplicateKeys`,
+  `TestDisableAfterImportOfAnEnabledRow`, `TestDisableCommandFlipsAStoredFalseRow`). `ImportChatDataReport` returns the report and the `/import` confirmation
   adds `backup_import_skipped_entries` and `backup_import_log_skipped` to its success message
   (`TestGreetingsBackupDropsLastMessageIDs`, `TestImportNeverTakesTheLogChannel`, `TestImportSkipsInvalidListEntries`,
   `TestBackupConfirmImportReportsWhatItLeftOut`). The warns export (Phase 26 plan 26-06, D-37, `exportedWarns`) carries what
@@ -4021,7 +4099,20 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `staff_role_exclusivity_guard()` in place so both fresh installs and upgraded databases use `'xenobot:staff_role:'`.
 - Name new files with a timestamp greater than every existing one; order is plain filename sort.
 - Each file runs in one transaction: no top-level `BEGIN`/`COMMIT`/`ROLLBACK`, no `CREATE INDEX CONCURRENTLY`.
-- Change `xenobot/db/migrations/runner.go` and `scripts/migrate_psql.sh` together; both appliers must agree.
+- Change `xenobot/db/migrations/runner.go` and `scripts/migrate_psql.sh` (with `scripts/migrate_psql_rules.pl`, which must sit
+  beside it) together; both appliers must agree (DB-09). Both strip a top-level `BEGIN` or `COMMIT` and refuse a top-level
+  `START TRANSACTION`, `END`, `ROLLBACK` or `ABORT` (the script through `migrate_psql_rules.pl check`, which blanks comments,
+  quoted strings and dollar-quoted bodies first, so a PL/pgSQL `END;` passes). Both wrap only the `ALTER TABLE ... ADD
+  CONSTRAINT` statements of one rule in the `duplicate_object` DO block: a statement that starts at the beginning of a line with
+  `ALTER TABLE <name> ADD CONSTRAINT <name>` (any letter case, not indented, no `ONLY`), up to its first semicolon, outside any
+  comment, quoted string or dollar-quoted block (`addConstraintMatches` and `wrapAddConstraints` in the runner, `migrate_psql_rules.pl
+  wrap` in the script). Anything else that must tolerate an existing constraint is a hand-written DO block. The script cleans
+  its files into a temp dir in every mode (`MIGRATIONS_DIR`, `scripts/migrations/` or `migrations/`) and takes checksums from
+  the source files. `TestAddConstraintRuleMatchesPsql` runs the Perl rule on every file in `migrations/` and holds it to the
+  runner's matches and rewrite byte for byte, and `TestPsqlScriptRefusesTransactionStatements` holds the two refusals equal
+  (both need `perl`, which every CI runner has; a missing `perl` fails them).
+- The runner takes the advisory lock that serializes replicas on one dedicated `*sql.Conn` held for the whole run and releases
+  it on that same connection (DB-03), and cleans `MIGRATIONS_PATH` once, so `./migrations` or `migrations/` works (DB-08).
 
 ## Adding a module
 
@@ -4072,7 +4163,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `" (no messages shown)"` (the model answers "not enough shown to judge"), and anyone beyond the 40 is named in the closing
   `judge_unscored_note` line, and an answer longer than 5 parts ends with the cut mark `[…]`, so nobody is silently left out of a
   verdict (the cut tail itself is not delivered, a stated limit).
-- Antiflood counters are in-process (per replica). The raid detection counters (`xenobot:raid:*`) are Redis-only: without
+- Antiflood counters are in-process (per replica). An album counts as one message: its first item is counted and the
+  later items of the same media group from the same sender within 30 s are skipped (`antifloodAlbumSeen`, an in-process
+  table of at most 10,000 albums), MAL-10; every album item used to be skipped, so albums never counted. The raid detection counters (`xenobot:raid:*`) are Redis-only: without
   Redis the automatic triggers do nothing, and `/lockdown` still works.
 - The warn commands and the warn limit count only the warns that count (warn expiry, Phase 26 plan 26-06, D-35, D-36):
   `applyWarn` records through `warns.WarnUserAt(ctx, user, chat, reason, punishNow())` and compares the counted number it returns
@@ -4364,8 +4457,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `memberreq.StaleClaim` are the held path with no Telegram call, and after it one winner reclaims the hold and retries;
   a warn that fails is the same backoff. An unknown answer (a 5xx, a timeout, a dropped connection) of a mute is checked
   with one live `getChatMember` against the stored marker (`memberReqSendFailed`): the marker present counts the mute as
-  applied, absent backs off, an unreadable record leaves the hold pending, and a kick or ban with an unknown answer
-  leaves it pending with no notice. A reclaimed pending mute hold whose old marker is still live on the member adopts it
+  applied, absent backs off, and an unreadable record (the check runs on a context of its own, `memberReqUndeliveredTimeout`)
+  lifts the mute the way an undelivered notice is lifted (`memberReqUndeliveredMute`) and leaves a pending backoff hold, because a
+  muted member could never send the message whose reclaim would retry it (MRD-01). A kick or ban with an unknown answer leaves the
+  hold pending with no notice and reports `memberReqNotApplied` with `Unconfirmed` set, after which the join entry welcomes
+  nobody (MRD-03). An AI breach also voids a baseline equal to the breaching names (`memberReqAIVoidBaseline`, value `void`,
+  expiry kept, never deleted), so the marker's expiry can never leave spam names read as accepted (MRD-02). A reclaimed pending mute hold whose old marker is still live on the member adopts it
   (`memberReqLiveMarker`) instead of muting twice. One notice per episode is a new message in the group's language,
   sent after the punishment took effect, with the member's mention (`memberReqMention`, the one helper of the notices and
   of the "I fixed it" edit, which strips the bidirectional controls U+061C, U+200E, U+200F, U+202A to U+202E and U+2066 to
@@ -4393,9 +4490,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   from the tap (see "Scheduling the bot's own messages" under Subsystem traps). A mute notice is never dropped by pacing: every
   requirement notice (the custom message, the default and the pause notice) is sent through one paced retry loop,
   `memberReqNoticeSend`, which waits `memberReqNoticeRateLimitWait` and sends again whenever the pacer gives up on a mute
-  notice, until its context or `memberReqMuteNoticeBudget` ends, and retries every send that failed otherwise once (a notice
-  without a button is not retried after `ErrRateLimited`); a custom message still refused after its retry is replaced by the
-  default, so a refusal costs at most four requests. A mute whose notice (custom and default) still cannot be delivered is never left in place
+  notice, until its context or `memberReqMuteNoticeBudget` ends, and retries a send once only after a definite refusal
+  (`isTelegramClientError`, a 4xx other than 429; a notice without a button is not retried after `ErrRateLimited`); a
+  timeout, a transport error or a 5xx is never retried, because Telegram may already have posted it and a second copy
+  would stay unscheduled with a live button (MRD-04): the send is reported failed, and for a mute notice the undelivered
+  path below lifts the mute. A custom message still refused after its retry is replaced by the default, so a refusal
+  costs at most four requests. A mute whose notice (custom and default) still cannot be delivered is never left in place
   without its button: `memberReqUndeliveredMute` first makes one paced live `getChatMember` (`memberReqLiveMember`) and
   lifts only while `isMemberReqMute` still holds for the hold's marker, because a notice that waits out a rate limit can
   take up to 5 minutes and an admin may have restricted, unmuted or banned the member, or the member left, meanwhile:
@@ -4409,7 +4509,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   member's first message after `StaleClaim` starts the episode again with a fresh notice; it logs one Warn with the chat
   and user IDs only, and a failed revert is logged at Error. Accepted limit: when Telegram also refuses the lift, the
   mute stays and the hold stays punished with one Warn saying the mute could not be lifted; it takes two refusals in a
-  row, and the rejoin reset or an admin's `/unmute` followed by a clean message still ends it. Every requirement unmute
+  row, and the rejoin reset or an admin's `/unmute` followed by a clean message still ends it. A notice that failed
+  while the jobs' root context is cancelled (a shutdown) lifts nothing and leaves the punished hold with no notice ID for
+  the startup recovery pass (see the `StopMemberReqJobs` bullet), so a shutdown neither frees members nor races the
+  database close. Every requirement unmute
   takes its permissions only from `resolveUnmutePermissionsWithLockdown`. Delete messages (`memberReqDeleteMessage`, one
   paced `deleteMessage`, only for a message case with a message ID, never for a join or a clean member) deletes the
   violating message after the punishment whatever became of it (it took effect, was refused or unknown, or another
@@ -5025,7 +5128,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   and `settings_lockdown.go: settingsLockdownLiftYes`). It
   then walks from each never-reach root (`runLockdownCycle`, `raidWarnCannotLock`, `lockdownPostInlineTally`, the alert's Lift ask,
   Ban, Revoke and Cancel handlers, `handleStaffAction`, `staffActionConfirm`, `staffActionCancel`, `staffUndoAsk`,
-  `staffUndoConfirm`, `startStaffRun`, `runStaffActionInGroup`, `sendStaffLogPost`, `buildStaffPanel`, `SendCaptcha` and
+  `staffUndoConfirm`, `startJoinedStaffRun`, `runStaffActionInGroup`, `sendStaffLogPost`, `buildStaffPanel`, `SendCaptcha` and
   `aispamMirrorDeletion`; each must exist), following the same-package functions a body names, called or used as a value, and the
   methods it names on its own receiver, function literals included, and fails when an engine entry or an adapter is reachable.
   `eventEngineRootStops` names, per root, the functions the walk does not enter because what lies behind them is a different,
@@ -5242,6 +5345,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   shares `sendDeepLinkNote` (the admin-only check and the send) with the old `note_` handler, which stays for buttons
   already posted. An entry cached by an earlier build has no ID and falls back to the name form until `notes_list` is
   dropped. Note names in the two HTML lists are escaped.
+- `SendCaptcha` reads the joiner's live record first: a joiner restricted below the group's defaults by someone other than the
+  captcha (not a pending attempt, a retry row, or a failure mute ending at its marker) gets no challenge, no mute and no unmute
+  (`errCaptchaJoinerRestricted`, handled as captcha off), because a restriction survives a leave and the pass would replace it
+  (MAL-01). A read that fails sends nothing. A captcha settings read error at the join hands the join to the challenge, whose own
+  read decides; it never welcomes unchallenged (MAL-05).
 - Captcha allows one attempt per `(user, chat)`; group `-10` records each content message of the pending user
   (`stored_messages`), deletes it and ends the update. Nothing is replayed: a pass posts one summary of how many
   messages of which types were removed (`captcha_stored_messages_summary`), a failure counts them in its notice, and the
@@ -5302,7 +5410,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`ActionApplied`, the notice is posted); with the member still there, a definite refusal (a Telegram 4xx other than
   429, or a mute whose unmute could not be stored) releases and unmutes them; any other answer (a 429, a 5xx, a timeout)
   or an unreadable record leaves the member muted, schedules the 24 hour fallback unmute in `captcha_muted_users` (the
-  unmute worker reads the live member before it restricts) and logs one Warn by IDs. A failed kick is never retried and
+  unmute worker reads the live member before it restricts; the failure mute itself carries the marker `until_date`, so Telegram also
+  lifts it at 24 h) and logs one Warn by IDs. A failed kick is never retried and
   a failed ban is never followed by a member-removing unban. A not-applied outcome is answered with the neutral
   `invalid` and no action, never `failed` or `expired` with a removal text, the replay marker stores the same `invalid`,
   and the handler logs `outcome=<result> applied=false` at Warn and counts an error (WR-07).
@@ -5328,7 +5437,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   ending on a dead `invalid` screen (WR-02). A replica that crashes between the consume and a re-arm
   loses that member's challenge until the group's time limit ends the attempt (accepted).
   The verify route (`Handler.Verify`, `POST /captcha/verify`) refuses cheapest first: the handler's own write deadline is
-  extended to 20 s (the HTTP server's `WriteTimeout` is 10 s, shorter than a siteverify call plus a pass), then a method
+  extended to `verifyWriteDeadline`, 30 s (the bot-rights check 3 s + siteverify 5 s + the detached pass work 20 s + 2 s of
+  overhead; the HTTP server's `WriteTimeout` is 10 s), and the page's `VERIFY_TIMEOUT_MS` (35 s) waits longer than that, so neither
+  side gives up on a slow pass (UTL-09), then a method
   other than POST gets 405 with `Allow: POST` (the handler checks it itself, see the mounting above; it is not counted in
   the stats), then a handler that is not ready answers 503 retry, then the
   address window, then the body: `Content-Type` must be `application/json` (415), at most 16 KiB (413), no unknown field
@@ -5421,7 +5532,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   joiner already kicked on another end date (an admin's or a staff `/ban` placed after the guard recorded them) is
   moved to `kept` with no ban call, because `banChatMember` on a kicked user would replace that ban's end date with the
   marker and the lift would then remove it; one kicked on the row's own `ban_until` is the lockdown's ban whose answer
-  was lost and is recorded `banned`; an unreadable status is a failed call and never a ban. A failed record write lets the joiner in, still muted by the locked default permissions, because an
+  was lost and is recorded `banned`; an unreadable status is a failed call and never a ban. In the same unit, right before
+  the ban, it reads the lockdown again: one no longer active (a lift started while the row waited for a pacer slot) sends
+  no ban and puts the row back to pending with no attempt, for the lift to cancel (LKR-04). A person who sent a join request
+  and then joins through an ordinary invite link while the request is still open is banned: the join turns the request row
+  into a join row (`lockdown.ConvertRequestJoin`), and a decline in flight puts a converted row back to pending
+  (`lockdown.MoveRequestJoiner`), LKR-01. A failed record write lets the joiner in, still muted by the locked default permissions, because an
   unrecorded ban would never be lifted.
 - The lockdown guard handles the other join paths in the same group `-7`: the `new_chat_members` service message
   (`lockdownOnJoinMessage`, registered with `SetAllowBot` because a bot or an anonymous admin can add users; a
@@ -5556,7 +5672,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   panics, per job too. A full queue or a draining process sheds the job (`raidAIShed`); the in-flight count is a
   `raidPostTracker` (`raidAIJobs`), taken before `raidAIDraining` is read, never a `sync.WaitGroup`. A raid-only text job
   reports a spam verdict (`aispamIsDelete`) to `raidAIRecordVerdict` and nothing else; a slow, failing or paused
-  provider is no verdict. The worker that reports the tipping verdict hands the lockdown start to `raidAIFireAsync` and
+  provider is no verdict. Before its TypeSafe call a raid-only text job reserves a unit of the hourly text budgets (10 per
+  account per group, 200 per group, 1000 in all, LKR-08, see the Data section); a refusal is `Capped`, a Redis error
+  `Shed`, both no verdict. The worker that reports the tipping verdict hands the lockdown start to `raidAIFireAsync` and
   moves on (above). Every provider call derives from `raidAIContext()`, which `StopRaidAI` cancels at shutdown (see
   Startup and shutdown). Tests that call `StopRaidAI` must restore the pool afterwards (`restoreRaidAIPool`), because a
   drain sets the draining flag and cancels the context for good.
@@ -5642,7 +5760,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   marker ban, keeps a ban of another date, and cancels the row when the member carries no ban at all, so a ban that
   never landed is not counted as kept (`TestLockdownLiftChecksBansWhoseAnswerFailed`). The other joiners still pending
   when the lift starts are cancelled and never banned. Rows are handled in the order they were recorded, and the tally is posted once, by the
-  replica whose `FinishLift` conditional update won; a lockdown with nothing to report posts none. When the lift itself
+  replica whose `FinishLift` conditional update won (`FinishLift` treats a non-request `ban_failed` row as unfinished, so a
+  ban whose failure was recorded after the lift routed uncertain bans is still routed to the live-checked unban, LKR-02); a lockdown with nothing to report posts none. When the lift itself
   wins `FinishLift` (nothing was left for the worker, e.g. only kept bans), the caller (`/unlockdown`, the alert's Lift
   Confirm, the settings menu's Lift Yes) posts that same tally after its own announcement through
   `lockdownPostInlineTally` (`TestLockdownInlineLiftPostsTally`).
@@ -5724,7 +5843,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   bans with empty options (no end date, no `revoke_messages`) through `lockdownPaced`, in `lockdownResponseBanOne` only.
   A live creator or administrator, an approved user, the bot itself and a joiner recorded exempt (let in by an admin,
   D-22: skipped `let_in` from a fresh read, with no Telegram call, also when the row turned exempt after the run was
-  queued) are never banned, and a ban someone else placed is never shortened (a kicked account is banned again only when
+  queued) are never banned; a join an admin performed in the 10 minutes before the lock never becomes a burst row at
+  all (the tracker's `x`, LKR-07), so it is never in N or the queue. A ban someone else placed is never shortened (a kicked account is banned again only when
   it is under the lockdown's own ban, which the new ban upgrades). The joiner row is claimed to acting before the
   call and moved to `kept` with detail `response_ban` after it, so the worker's marker ban and the lift's unban never
   touch it; on a skip, a failure or a rate limit the joiner row goes back to the state and detail it came from, and a
@@ -5846,7 +5966,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   logged the same way, as `#STAFF_UNDO` through the shared `sendStaffLogPost`: one post per group where the undo
   succeeded, sent after that group's undo result is stored, naming the presser (not the original issuer), the target
   and what was undone, never the Staff Group; skipped and failed groups get no post.
-- Every staff run goes through `startStaffRun` with a `staffRunSpec`. Its coordinator goroutine is the only writer of
+- Every staff run registers with `joinStaffRuns` and starts through `startJoinedStaffRun` with a `staffRunSpec`. A panic in the
+  coordinator's progress loop is recovered inside it, and the coordinator still waits for the fan-out, renewing the target lock,
+  before it releases the lock (`TestStaffRunCoordinatorPanicKeepsTargetLock`). Its coordinator goroutine is the only writer of
   the run's message, and the per-group hooks (record result, log post) run in the worker after `progress.set`.
 - Staff `/ban`, `/mute`, `/kick`, `/unban` and `/unmute` never lift a ban by accident. `restrictChatMember` and
   `unbanChatMember` replace the target's status server-side, so per group the target's live status decides the call:
@@ -5854,11 +5976,17 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   member-removing unban (`only_if_banned=false`) is only `/kick` on a current member, and every `/unban` sends
   `only_if_banned=true`. A kicked target skips mute, kick and unmute as "not in group". The decision lives in
   `decideStaffAction` alone; `executeStaffCall` switches only on its verdict. Keep new actions inside that table.
-  Because a mute and a kick replace the target's status, `executeStaffCall` reads the target live once more inside
-  their paced unit, right before the write (so a retry after a 429 wait reads again), and decides again with
-  `decideStaffAction` (`staffRedecide`): when the fresh verdict is no longer that call (the target was banned or left
-  meanwhile) nothing is sent and the group gets the fresh verdict's reason (`staffStateChangedError`,
-  `TestStaffActionRereadsBeforeWrite`).
+  Because a mute, a kick and an unmute replace the target's status, and a timed ban replaces a ban's end date,
+  `executeStaffCall` reads the target live once more inside their paced unit, right before the write
+  (`staffActionWriteCheck` run by `executeStaffWrite`; so a retry after a 429 wait reads again), and decides again with
+  `decideStaffAction` (`staffRedecide`, and `staffRedecideBan` for a timed ban, which repeats the lockdown-ban lookup and
+  fails the group closed when it cannot be read; a permanent ban needs no second read): when the fresh verdict is no longer
+  that call nothing is sent and the group gets the fresh verdict's reason (`staffStateChangedError`,
+  `TestStaffActionRereadsBeforeWrite`, `TestStaffActionUnmuteRereadsBeforeWrite`, `TestStaffActionTimedBanRereadsBeforeWrite`).
+  Every undo call likewise re-reads the target inside its paced unit and runs `decideStaffUndo` again at the first decision's
+  clock (`staffUndoWriteCheck`); a changed state skips the group as `skip_changed_since`, not reached, so the claim can be given
+  back (`TestStaffUndoRereadsBeforeWrite`). `/unlinkstaff` tells only the group's live creator whether the group is linked;
+  anyone else gets `staff_unlink_refuse_not_owner` (or `staff_check_failed` when the owner lookup fails) whatever the link state.
   Its one exception to "a ban never shortens a ban" is a lockdown's own ban: for a staff ban (`/ban`, `/tban`) on a
   kicked target with an end date, `runStaffActionInGroup` asks `staffLockdownBanLookup` (`lockdown.HasJoinerBanFresh`
   on the live `until_date`) and sets `staffTargetState.LockdownBan`, and `decideStaffBan` then sends the ban even when
@@ -5878,7 +6006,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   the ban ends (owner decision S3-ban, `TestStaffActionTimedBanOverLongerRestriction`). Nothing re-applies it; staff
   who want it back restrict the member again after the ban, or ban for good. Undo decisions live in `decideStaffUndo` alone, beside `decideStaffAction`, and `executeStaffUndoCall` switches only
   on its verdict. Its one exception to the never-lift rule, a restrict or ban sent to a kicked or left target, is
-  allowed only when the live state equals what the staff action left behind. An undo touches only groups where the
+  allowed only when the live state equals what the staff action left behind. For an unmute that means the member is in
+  the group, gone, or restricted for good with exactly the set a staff unmute gives there now (a paced `getChat` plus
+  `resolveUnmutePermissions`, `staffUnmutePermsLookup`, read only for that case; a failed read fails the group closed), so a
+  later admin's timed or narrower restriction is never replaced (STF-04). An undo touches only groups where the
   action was applied, rechecks each one live for the presser (creator, or administrator with `can_restrict_members`,
   through `staffGroupPrechecks` with the presser as actor), and its result is a new summary replying to the original.
 - The Undo button exists only on the final summary of a finished, finalized record, for ban, mute, unban and unmute
@@ -6034,7 +6165,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   a real press of the button reaches the write through the `languageWrites` seam that `applyGroupLanguage` owns, so the page and
   the buttons can never accept or refuse different things). A code outside the eight
   (`uk en es fr hi ru pt id`) is refused before any write; `lang.ChangeGroupLanguage` drops `chat_lang`, `chat_settings` and
-  `chat` after a write and returns early, with no write and no drop, for the code that is already stored. The page reads
+  `chat` after a write, and writes even the code its cached chat row already shows, because that row can be stale on another
+replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   through `lang.LoadGroupLanguageContext`, the `chat_lang` key and loader the bot's own group updates read, with its error
   returned and no row created (a missing row or an empty value reads `uk`). None of the three keys is in `skipLocal`: another
   replica can answer in the old language for up to `CACHE_LOCAL_TTL`, exactly as after `/lang`.
@@ -6402,7 +6534,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `thinkingConfig.thinkingLevel` `low` and nothing else, and the four classic `safetySettings` at `BLOCK_ONLY_HIGH`. Its
   parser accepts enum values in any case and both blocked-prompt shapes (no candidates or an empty list with
   `promptFeedback.blockReason`, refused); `STOP` joins non-thought parts, `MAX_TOKENS` keeps non-blank text, `SAFETY`,
-  `PROHIBITED_CONTENT`, `BLOCKLIST`, `SPII` and `RECITATION` are refused, a blank `STOP` or `MAX_TOKENS` answer (thinking used the whole
+  `PROHIBITED_CONTENT`, `BLOCKLIST`, `SPII`, `RECITATION` and the content-driven `LANGUAGE`, `OTHER`, `IMAGE_SAFETY`,
+  `IMAGE_PROHIBITED_CONTENT`, `IMAGE_RECITATION` and `IMAGE_OTHER` are refused (an answer, never a breaker failure, UTL-08;
+  `MALFORMED_FUNCTION_CALL` and unknown reasons stay no reply), a blank `STOP` or `MAX_TOKENS` answer (thinking used the whole
   budget) is a `*gemini.EmptyAnswerError` (wraps `ErrEmptyAnswer`, so also `ErrNoReply`, and keeps the finish reason and thought tokens),
   anything else wraps `gemini.ErrNoReply`. A transport failure (reset, TLS, dropped body; never a context error) is retried once after
   500 ms, in the Gemini and Featherless clients. Its
@@ -6499,7 +6633,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `FEATHERLESS_API_KEY` and `FEATHERLESS_MODEL` are set), `"anthropic"`, or `"featherless"`, shared by raid image checks — which
   also inspect uncompressed image documents in `raid_ai_media.go` — and the AI spam-name rule through `moderationAIProvider()`); `DEFAULT_TIMEZONE=Europe/Kyiv` (the zone every group without a choice shows times in; an invalid
   name stops startup; the zone database is embedded through `time/tzdata`, imported in `xenobot/config` so it is ready before
-  the config reads the variable); `REDIS_DB=1`; `ENABLE_AISPAM=true` (the global AI kill switch, text, images and the AI spam-name rule; the text checks are inert without `TYPESAFE_API_KEY`); when neither Anthropic nor Featherless AI moderation is configured,
+  the config reads the variable); `REDIS_DB=1`; `REDIS_ADDRESS` falls back to `localhost:6379` (`config.DefaultRedisAddress`) when neither it nor a parsable `REDIS_URL` is set, with one startup warning, and an unparsable `REDIS_URL` is logged only through `config.RedactURL`, never verbatim (UTL-05, UTL-06); `ENABLE_AISPAM=true` (the global AI kill switch, text, images and the AI spam-name rule; the text checks are inert without `TYPESAFE_API_KEY`); when neither Anthropic nor Featherless AI moderation is configured,
   no raid image check and no AI name check run and no image or name leaves the server, and `ANTHROPIC_MODEL` must be a model that
   accepts a forced tool call (a Haiku-class model: the names request and the image request both force the call) and falls back to `claude.DefaultModel`
   (with a warning) when empty or not a valid model name; because the bot reads the standard `ANTHROPIC_API_KEY` name, a
@@ -6613,7 +6747,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   commit after the text changes, and `.planning/quick/261118-p4r-formatting-rest/golden_text_only.py <base>` proves
   that against the commit before it every request kept its method, chat, reply parameters, keyboard callback data and
   every other field, only the message text and button labels changed and `parse_mode` changed only from Markdown to
-  HTML; the stored-row assertions of those tests were not touched. The rule stands again from that commit on. The other
+  HTML; the stored-row assertions of those tests were not touched. The rule stands again from that commit on. A second
+  exception, dated 2026-11-29: the owner approved re-recording exactly one case, `TestLegacyWarnSettingsRequests`'s
+  `mode_unknown_unescaped` (renamed `mode_unknown_escaped`), for MMZ-06: `/setwarnmode` now escapes the unknown word it
+  echoes, so only that case's text changed. The other
   Phase 12 families are `TestGreetOnce*` (`greet_once_test.go`),
   `TestGreetingsMediaBelow*` (`greetings_media_below_test.go`), `TestRules*` in `rules_media_send_test.go`,
   `TestSettingsEditMediaBelow*`, `TestSettings*MediaBelow`, `TestSettings*Once`, `TestSettingsEditSwitchGrid` and
@@ -6653,6 +6790,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   written), `TestRequirementHoldClaimConcurrent` (of 16 concurrent claims of one `(chat_id, user_id)` exactly one wins, and of
   16 concurrent reclaims of one stale pending hold exactly one wins) and `TestRequirementHolds` (the take, restore, clean and
   clear semantics); all three also run on SQLite in `make test`, and `xenobot/db/memberreq/testmain_test.go` migrates both models.
+  `TestOrphanMuteHolds` and `TestOrphanMuteHoldClaimConcurrent` (MRD-01) hold the orphan mute listing and its claim (of 16
+  concurrent claims of one hold exactly one wins); both also run on SQLite.
   `TestChatRequirementsSettings` covers every rule column (the photo and channel since Phase 14, the AI rule since Phase 15:
   eight in all, CHECKs refusing 5 and -1 on every rule's column, writes of different rules never clobbering each other, an
   old row or previous-build cached value reading the new rules off). The Phase 14 guarantee is `TestMemberRequirementLookupMigrationDefaults`

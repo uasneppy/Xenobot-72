@@ -3,6 +3,7 @@ package disabling
 import (
 	"context"
 	"slices"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm/clause"
@@ -19,9 +20,12 @@ func DisableCMD(chatID int64, cmd string) error {
 		Disabled: true,
 	}
 
+	// An existing row is set disabled again: a row stored with disabled false (an imported export row omits
+	// the omitempty key exactly when it is false) would otherwise never be disabled while /disable says it
+	// was (DB-06).
 	err := db.DB.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "chat_id"}, {Name: "command"}},
-		DoNothing: true,
+		DoUpdates: clause.Assignments(map[string]any{"disabled": true, "updated_at": time.Now()}),
 	}).Create(disableSetting).Error
 	if err != nil {
 		log.Errorf("[Database][DisableCMD]: %v", err)

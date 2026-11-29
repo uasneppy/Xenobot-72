@@ -308,8 +308,10 @@ func TestMemberReqAINewMember(t *testing.T) {
 			t.Errorf("hold = %+v, want a punished AI hold", hold)
 		}
 		mreqAIWantMarker(t, env.chat.Id, member.Id, true)
-		if value, _, _ := mreqAIBaselineOf(t, env.chat.Id, member.Id); value != hash {
-			t.Errorf("baseline = %q, want it unchanged by a breach", value)
+		// MRD-02: the breach voids a baseline equal to the names it judged, so the marker's
+		// expiry can never leave those names read as accepted.
+		if value, _, _ := mreqAIBaselineOf(t, env.chat.Id, member.Id); value != memberReqAIBaselineVoid {
+			t.Errorf("baseline = %q, want %q after a breach on the same names", value, memberReqAIBaselineVoid)
 		}
 	})
 

@@ -540,3 +540,40 @@ func TestTelegramPacerRetryAfterOverflow(t *testing.T) {
 		t.Fatalf("second pacer invocations = %d, want 0", refused.count())
 	}
 }
+
+// TestTelegramPacerCallerCancelIsNotRedisDown holds UTL-03: a reservation cut off
+// by the caller's own context must not put the pacer on its local interval,
+// which would ignore the fleet-wide block for the next few seconds.
+func TestTelegramPacerCallerCancelIsNotRedisDown(t *testing.T) {
+	mr := newPacerRedis(t)
+	opts := pacerOpts(t)
+	opts.Interval = time.Millisecond
+	opts.MaxWait = time.Second
+	pacer := NewTelegramPacer(opts)
+	// A fleet-wide flood block far longer than MaxWait.
+	if err := mr.Set(opts.BlockKey, "1"); err != nil {
+		t.Fatalf("set block: %v", err)
+	}
+	mr.SetTTL(opts.BlockKey, time.Minute)
+
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, ok := pacer.reserve(cancelled); ok {
+		t.Fatalf("reserve() with a cancelled context reported a slot")
+	}
+	if pacer.redisBackedOff() {
+		t.Fatalf("a caller's cancelled context put the pacer on its local interval")
+	}
+
+	var calls callLog
+	err := pacer.Do(context.Background(), func(context.Context) error {
+		calls.record()
+		return nil
+	})
+	if !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("Do() error = %v, want ErrRateLimited from the shared block", err)
+	}
+	if calls.count() != 0 {
+		t.Fatalf("invocations = %d, want 0 behind the shared block", calls.count())
+	}
+}

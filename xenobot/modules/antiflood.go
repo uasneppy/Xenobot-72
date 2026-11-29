@@ -256,9 +256,6 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.ContinueGroups
 	}
 	msg := ctx.EffectiveMessage
-	if msg.MediaGroupId != "" {
-		return ext.ContinueGroups
-	}
 
 	chatId := chat.Id
 	// Cheapest discriminator first: an unconfigured chat (Limit == 0) pays only
@@ -269,6 +266,13 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	userId := user.Id()
+
+	// An album counts once: its first item is a message like any other, and the rest of
+	// the same media group are skipped (MAL-10). Every item used to be skipped, so albums
+	// never counted at all.
+	if msg.MediaGroupId != "" && antifloodAlbumSeen(chatId, userId, msg.MediaGroupId, time.Now()) {
+		return ext.ContinueGroups
+	}
 
 	if antifloodModule.userIsFloodExempt(b, chatId, userId) {
 		return ext.ContinueGroups
@@ -832,4 +836,42 @@ func LoadAntiflood(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandler(helpers.NewBotCommand("flood", antifloodModule.flood))
 	helpers.AddCmdToDisableable("flood")
 	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, antifloodModule.checkFlood), antifloodModule.handlerGroup)
+}
+
+// antifloodAlbumWindow is how long the later items of one album are recognised as part of it,
+// and antifloodAlbumMax bounds the in-process table of albums seen (per replica, like the
+// flood counters themselves).
+const (
+	antifloodAlbumWindow = 30 * time.Second
+	antifloodAlbumMax    = 10000
+)
+
+var (
+	antifloodAlbumsMu sync.Mutex
+	antifloodAlbums   = map[string]time.Time{}
+)
+
+// antifloodAlbumSeen reports whether an item of this (chat, sender, media group) was already
+// counted within antifloodAlbumWindow, and records the album when it was not. A full table
+// forgets its expired entries and, when none can be forgotten, counts the item (the strict
+// direction).
+func antifloodAlbumSeen(chatID, userID int64, group string, now time.Time) bool {
+	key := fmt.Sprintf("%d:%d:%s", chatID, userID, group)
+	antifloodAlbumsMu.Lock()
+	defer antifloodAlbumsMu.Unlock()
+	if expiry, ok := antifloodAlbums[key]; ok && now.Before(expiry) {
+		return true
+	}
+	if len(antifloodAlbums) >= antifloodAlbumMax {
+		for k, expiry := range antifloodAlbums {
+			if !now.Before(expiry) {
+				delete(antifloodAlbums, k)
+			}
+		}
+		if len(antifloodAlbums) >= antifloodAlbumMax {
+			return false
+		}
+	}
+	antifloodAlbums[key] = now.Add(antifloodAlbumWindow)
+	return false
 }

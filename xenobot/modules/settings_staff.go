@@ -47,12 +47,31 @@ func init() {
 		MainState: settingsStaffMainState,
 		Open:      settingsStaffOpen,
 		Actions: map[string]settingsPageAction{
-			settingsStaffActLink:      {Fields: []string{"s"}, Right: settingsRightAdmin, Run: settingsStaffLinkRun},
+			settingsStaffActLink:      {Fields: []string{"s"}, Validate: settingsStaffLinkFields, Right: settingsRightAdmin, Run: settingsStaffLinkRun},
 			settingsStaffActUnlinkAsk: {Right: settingsRightAdmin, Run: settingsStaffUnlinkAsk},
-			settingsStaffActUnlinkYes: {Fields: []string{"e", "l"}, Right: settingsRightAdmin, Run: settingsStaffUnlinkYes},
-			settingsStaffActPage:      {Fields: []string{"v"}, Right: settingsRightAdmin, Run: settingsStaffPage},
+			settingsStaffActUnlinkYes: {Fields: []string{"e", "l"}, Validate: settingsCardYesFields("l"), Right: settingsRightAdmin, Run: settingsStaffUnlinkYes},
+			settingsStaffActPage:      {Fields: []string{"v"}, Validate: settingsStaffPageFields, Right: settingsRightAdmin, Run: settingsStaffPage},
 		},
 	})
+}
+
+// settingsStaffLinkFields is the step-1 check of lk: no s (the /linkstaff flow), or an s that
+// is a positive staff_groups row ID of at most 10 digits. Anything else is an invalid request
+// before any lookup; settingsStaffPick checks it again.
+func settingsStaffLinkFields(fields map[string]string) bool {
+	raw, picked := fields["s"]
+	if !picked {
+		return true
+	}
+	id, ok := settingsParseNumber(raw, 10)
+	return ok && id > 0
+}
+
+// settingsStaffPageFields is the step-1 check of pg: v a page number of at most 3 digits, so
+// a forged pager never rebuilds the panel. settingsStaffPage checks it again.
+func settingsStaffPageFields(fields map[string]string) bool {
+	_, ok := settingsParseNumber(fields["v"], 3)
+	return ok
 }
 
 // settingsStaffMainState is the Staff Group button's state: how many groups are linked when

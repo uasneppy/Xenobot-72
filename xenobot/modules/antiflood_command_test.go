@@ -547,3 +547,60 @@ func TestUpdateFloodWithSettingsReplacesIdleCounter(t *testing.T) {
 		t.Fatalf("follow-up = punish:%v state:%#v, want punish false count 2", punish, state)
 	}
 }
+
+// TestAntifloodCountsAlbumsOnce holds MAL-10: each album counts as one message, so a run of
+// albums reaches the flood limit while the items of one album never do on their own.
+func TestAntifloodCountsAlbumsOnce(t *testing.T) {
+	setup := func(t *testing.T) (*moduleBotClient, *gotgbot.Bot, gotgbot.Chat, gotgbot.User) {
+		resetAntifloodState(t)
+		client := newModuleBotClient()
+		bot := newModuleTestBot(client)
+		chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Flood Chat"}
+		member := gotgbot.User{Id: 61, FirstName: "Flooder"}
+		seedCallbackAdmins(t, chat.Id, gotgbot.MergedChatMember{
+			Status:             "administrator",
+			User:               gotgbot.User{Id: 999, IsBot: true, FirstName: "Xenobot-72"},
+			CanRestrictMembers: true,
+		})
+		if err := antiflood.SetFlood(chat.Id, 2); err != nil {
+			t.Fatalf("SetFlood() error = %v", err)
+		}
+		if err := antiflood.SetFloodMode(chat.Id, "ban"); err != nil {
+			t.Fatalf("SetFloodMode() error = %v", err)
+		}
+		return client, bot, chat, member
+	}
+	send := func(t *testing.T, bot *gotgbot.Bot, chat gotgbot.Chat, member gotgbot.User, msgID int64, group string) {
+		t.Helper()
+		ctx := newModuleMessageContext(bot, chat, member, "photo")
+		ctx.EffectiveMessage.MessageId = msgID
+		ctx.EffectiveMessage.MediaGroupId = group
+		if err := antifloodModule.checkFlood(bot, ctx); err != ext.ContinueGroups {
+			t.Fatalf("checkFlood error = %v, want ContinueGroups", err)
+		}
+	}
+
+	t.Run("one album counts once", func(t *testing.T) {
+		client, bot, chat, member := setup(t)
+		group := fmt.Sprintf("album-one-%d", chat.Id)
+		for i := int64(0); i < 8; i++ {
+			send(t, bot, chat, member, 300+i, group)
+		}
+		if calls := client.callsFor("banChatMember"); len(calls) != 0 {
+			t.Fatalf("banChatMember calls = %d, want none for one album", len(calls))
+		}
+	})
+
+	t.Run("a run of albums floods", func(t *testing.T) {
+		client, bot, chat, member := setup(t)
+		for a := int64(0); a < 3; a++ {
+			group := fmt.Sprintf("album-%d-%d", a, chat.Id)
+			for i := int64(0); i < 4; i++ {
+				send(t, bot, chat, member, 400+a*10+i, group)
+			}
+		}
+		if calls := client.callsFor("banChatMember"); len(calls) == 0 {
+			t.Fatal("banChatMember was never called: albums still bypass antiflood")
+		}
+	})
+}

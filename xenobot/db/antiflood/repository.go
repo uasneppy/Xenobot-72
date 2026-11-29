@@ -47,12 +47,15 @@ func SetFlood(chatID int64, limit int) error {
 }
 
 func SetFloodContext(ctx context.Context, chatID int64, limit int) error {
-	floodSrc, err := GetAntifloodSettingsCachedContext(ctx, chatID)
+	// The "already stored" shortcut reads fresh: a cached value can be stale (another replica's
+	// local layer, or the I9 race), and deciding a no-op from it would lose the write.
+	floodSrc, err := GetAntifloodSettingsContext(ctx, chatID)
 	if err != nil {
 		return err
 	}
 
 	if floodSrc.Limit == limit {
+		cache.DeleteCache(cache.CacheKey("antiflood", chatID))
 		return nil
 	}
 
@@ -77,15 +80,16 @@ func SetFloodModeContext(ctx context.Context, chatID int64, mode string) error {
 
 // SetFloodActionContext stores the flood action and its duration in seconds (action_secs, 0 for a
 // plain action) in one write of only those two columns, so a concurrent limit or delete write is never
-// clobbered. It writes nothing when the cached settings already hold both values; otherwise the write
+// clobbered. It writes nothing when the stored settings, read fresh, already hold both values; otherwise the write
 // creates a missing row (with the model's flood_limit default of 5, D-27) and drops antiflood:<chat>.
 // The database check refuses an action or seconds outside the stored ones.
 func SetFloodActionContext(ctx context.Context, chatID int64, mode string, secs int) error {
-	floodSrc, err := GetAntifloodSettingsCachedContext(ctx, chatID)
+	floodSrc, err := GetAntifloodSettingsContext(ctx, chatID)
 	if err != nil {
 		return err
 	}
 	if floodSrc.Action == mode && floodSrc.ActionSecs == secs {
+		cache.DeleteCache(cache.CacheKey("antiflood", chatID))
 		return nil
 	}
 	updates := map[string]any{
@@ -157,11 +161,12 @@ func SetFloodMsgDel(chatID int64, val bool) error {
 }
 
 func SetFloodMsgDelContext(ctx context.Context, chatID int64, val bool) error {
-	floodSrc, err := GetAntifloodSettingsCachedContext(ctx, chatID)
+	floodSrc, err := GetAntifloodSettingsContext(ctx, chatID)
 	if err != nil {
 		return err
 	}
 	if floodSrc.DeleteAntifloodMessage == val {
+		cache.DeleteCache(cache.CacheKey("antiflood", chatID))
 		return nil
 	}
 	updates := map[string]any{

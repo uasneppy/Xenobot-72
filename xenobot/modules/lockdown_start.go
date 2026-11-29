@@ -165,14 +165,17 @@ func startLockdownRow(ctx context.Context, b *gotgbot.Bot, p lockdownStartParams
 		res.Outcome = lockdownStartLockFailed
 		return res
 	}
-	confirmed, err := lockdown.ConfirmLocked(row.ID)
+	confirmed, err := lockdownConfirmLocked(row.ID)
 	if err != nil {
-		confirmed, err = lockdown.ConfirmLocked(row.ID)
+		confirmed, err = lockdownConfirmLocked(row.ID)
 		if err != nil {
 			log.Errorf("[Lockdown] lockdown %d of chat %d is locked but not confirmed: %v", row.ID, chat.Id, err)
 		}
 	}
-	if err == nil && !confirmed {
+	// A confirmation that failed twice says nothing about the row, so the lifted-meanwhile
+	// check runs then too (LKR-05): it reads the row fresh and only acts on one that is
+	// lifting or lifted, which an /unlockdown during the lock call may have made it.
+	if !confirmed {
 		if lifted, ok := lockdownLiftedDuringLock(ctx, b, row); ok {
 			res.Outcome = lockdownStartLiftedMeanwhile
 			res.Row = lifted
@@ -187,6 +190,10 @@ func startLockdownRow(ctx context.Context, b *gotgbot.Bot, p lockdownStartParams
 	res.Row = row
 	return res
 }
+
+// lockdownConfirmLocked is lockdown.ConfirmLocked, a seam so a test can make the
+// confirmation fail.
+var lockdownConfirmLocked = lockdown.ConfirmLocked
 
 // lockdownLiftedDuringLock handles a lock whose confirmation matched no row. An
 // /unlockdown of the unconfirmed row may have restored the stored permissions and

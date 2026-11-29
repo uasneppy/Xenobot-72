@@ -2,6 +2,7 @@ package claude
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -114,15 +115,18 @@ func parseRetryAfter(value string) time.Duration {
 	if value == "" {
 		return 0
 	}
-	if seconds, err := strconv.Atoi(value); err == nil {
+	if seconds, err := strconv.ParseInt(value, 10, 64); err == nil {
 		if seconds <= 0 {
 			return 0
 		}
-		delay := time.Duration(seconds) * time.Second
-		if delay > maxParsedDelay || delay < 0 {
+		// Compare before multiplying: a large value would wrap time.Duration
+		// into a small or negative delay.
+		if seconds >= int64(maxParsedDelay/time.Second) {
 			return maxParsedDelay
 		}
-		return delay
+		return time.Duration(seconds) * time.Second
+	} else if errors.Is(err, strconv.ErrRange) && seconds > 0 {
+		return maxParsedDelay
 	}
 	if at, err := http.ParseTime(value); err == nil {
 		if wait := time.Until(at); wait > 0 {

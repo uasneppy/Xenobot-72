@@ -26,12 +26,18 @@ const (
 	// or an expiry. It runs detached from the request, so a client that disconnects never
 	// abandons an unmute or a kick.
 	passWorkTimeout = 20 * time.Second
-	// verifyWriteDeadline replaces the server's 10 s write timeout, which is shorter than a
-	// siteverify call plus the Telegram calls of a pass.
-	verifyWriteDeadline = 20 * time.Second
 	// botRightsTimeout bounds the live check of the bot's own Restrict right that runs
 	// before any Cloudflare call.
 	botRightsTimeout = 3 * time.Second
+	// verifyOverheadAllowance covers the rest of one verify: the Redis abuse windows, the
+	// challenge claim, the attempt read and the done marker.
+	verifyOverheadAllowance = 2 * time.Second
+	// verifyWriteDeadline replaces the server's 10 s write timeout with the worst case of one
+	// verify: the bot-rights check, a siteverify call and the detached pass work, plus the
+	// overhead. A deadline shorter than that would lose the answer of a slow pass, and the
+	// page's own timeout (VERIFY_TIMEOUT_MS in the page) waits longer than this deadline, so
+	// it never gives up on an answer that is still coming (UTL-09).
+	verifyWriteDeadline = botRightsTimeout + SiteverifyTimeout + passWorkTimeout + verifyOverheadAllowance
 	// verifyMaxInFlight is how many verify requests hold a slot at once on one replica; a slot
 	// is taken after the body is read and the initData is verified, and the next request
 	// is answered 503 retry without claiming the challenge or touching the backend.
@@ -361,7 +367,7 @@ func decodeVerifyRequest(w http.ResponseWriter, r *http.Request) (verifyRequest,
 // network or configuration fault, a bot that cannot restrict, or a Backend error before
 // anything was claimed (D-21).
 func (h *Handler) Verify(w http.ResponseWriter, r *http.Request) {
-	// The server's write timeout is shorter than a siteverify call plus a pass. The error is
+	// The server's write timeout is shorter than the worst case of one verify. The error is
 	// ignored: a recorder or a wrapped writer may not support deadlines.
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(verifyWriteDeadline))
 

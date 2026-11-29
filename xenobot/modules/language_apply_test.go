@@ -119,7 +119,9 @@ func TestApplyGroupLanguage(t *testing.T) {
 		}
 	})
 
-	t.Run("the stored code again writes nothing and drops nothing", func(t *testing.T) {
+	t.Run("the stored code again is written again and refreshes the keys", func(t *testing.T) {
+		// DB-01: the cached chat row can be stale on another replica, so the code it shows is
+		// written again (harmless) and the keys are dropped, never skipped on a cached read.
 		chatID := newChat(t)
 		if err := lang.ChangeGroupLanguage(chatID, "es"); err != nil {
 			t.Fatalf("seed: %v", err)
@@ -130,8 +132,8 @@ func TestApplyGroupLanguage(t *testing.T) {
 			t.Fatalf("outcome %v, err %v; want langApplied", result.Outcome, result.Err)
 		}
 		for key, dropped := range languageApplyDropped(t, chatID) {
-			if dropped {
-				t.Errorf("cache key %s was dropped by a no-op write", key)
+			if !dropped {
+				t.Errorf("cache key %s was kept by a write of the stored code", key)
 			}
 		}
 		if got := languageApplyStored(t, chatID); got != "es" {

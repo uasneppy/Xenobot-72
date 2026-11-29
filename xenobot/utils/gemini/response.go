@@ -74,13 +74,23 @@ type responseBody struct {
 	ModelVersion string `json:"modelVersion"`
 }
 
-// refusedFinish are the finish reasons that mean the answer was blocked.
+// refusedFinish are the finish reasons that mean the answer was blocked or
+// stopped because of what was asked: a refusal, never a provider failure, so
+// members cannot pause a group's conversations by sending content the model
+// ends with LANGUAGE or OTHER (UTL-08). MALFORMED_FUNCTION_CALL and reasons
+// not listed here stay no reply.
 var refusedFinish = map[string]bool{
-	"SAFETY":             true,
-	"PROHIBITED_CONTENT": true,
-	"BLOCKLIST":          true,
-	"SPII":               true,
-	"RECITATION":         true,
+	"SAFETY":                   true,
+	"PROHIBITED_CONTENT":       true,
+	"BLOCKLIST":                true,
+	"SPII":                     true,
+	"RECITATION":               true,
+	"LANGUAGE":                 true,
+	"OTHER":                    true,
+	"IMAGE_SAFETY":             true,
+	"IMAGE_PROHIBITED_CONTENT": true,
+	"IMAGE_RECITATION":         true,
+	"IMAGE_OTHER":              true,
 }
 
 // parseReply reads one answer. It is tolerant of letter case in the enum

@@ -202,7 +202,8 @@ func lockdownAlertDestinations(ld *models.ChatLockdown) ([]models.ChatLockdownAl
 // nothing later needs Redis. Joins after locked_at are the lockdown's own joiner rows.
 // The tracker is best effort: without Redis it returns nothing, and a failed read is
 // logged at warn and treated as empty, because the alert must still post. The bot's
-// own ID is skipped.
+// own ID is skipped, and so is every join the tracker noted as performed by an admin
+// (lockdownRecentJoin.AdminAdded), the joins the guard would have let in.
 //
 // For a lockdown the flood trigger started it adds the flooding accounts too (D-17): the
 // recently joined accounts that posted in the flood window, saved at the moment the
@@ -229,6 +230,11 @@ func lockdownBurstSnapshot(b *gotgbot.Bot, ld *models.ChatLockdown) []models.Cha
 	rows := make([]models.ChatLockdownBurst, 0, len(joins))
 	for _, join := range joins {
 		if b != nil && join.UserID == b.Id {
+			continue
+		}
+		if join.AdminAdded {
+			// An admin let this account in (LKR-07): it is no raider, so it is neither listed
+			// in the alert's sample and counts nor queued by "Ban N recent joiners".
 			continue
 		}
 		joinedAt := join.At.UTC()

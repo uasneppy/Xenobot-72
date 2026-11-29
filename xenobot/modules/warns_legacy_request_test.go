@@ -42,7 +42,7 @@ const (
 	goldenWarnModeMute           = "{\"chat_id\":<chat>,\"link_preview_options\":{\"is_disabled\":true},\"parse_mode\":\"HTML\",\"reply_parameters\":{\"message_id\":101,\"allow_sending_without_reply\":true},\"text\":\"Процедуру оновлено. Дія при ліміті: mute.\"}"
 	goldenWarnModeTban           = "{\"chat_id\":<chat>,\"link_preview_options\":{\"is_disabled\":true},\"parse_mode\":\"HTML\",\"reply_parameters\":{\"message_id\":101,\"allow_sending_without_reply\":true},\"text\":\"Невідомий тип «tban». Використайте один із: ban/kick/mute.\"}"
 	goldenWarnModeXyz            = "{\"chat_id\":<chat>,\"link_preview_options\":{\"is_disabled\":true},\"parse_mode\":\"HTML\",\"reply_parameters\":{\"message_id\":101,\"allow_sending_without_reply\":true},\"text\":\"Невідомий тип «xyz». Використайте один із: ban/kick/mute.\"}"
-	goldenWarnModeAmpersand      = "{\"chat_id\":<chat>,\"link_preview_options\":{\"is_disabled\":true},\"parse_mode\":\"HTML\",\"reply_parameters\":{\"message_id\":101,\"allow_sending_without_reply\":true},\"text\":\"Невідомий тип «a\\u0026b\\u003cc». Використайте один із: ban/kick/mute.\"}"
+	goldenWarnModeAmpersand      = "{\"chat_id\":<chat>,\"link_preview_options\":{\"is_disabled\":true},\"parse_mode\":\"HTML\",\"reply_parameters\":{\"message_id\":101,\"allow_sending_without_reply\":true},\"text\":\"Невідомий тип «a\\u0026amp;b\\u0026lt;c». Використайте один із: ban/kick/mute.\"}"
 	goldenWarnSaveFailedHTML     = "{\"chat_id\":<chat>,\"link_preview_options\":{\"is_disabled\":true},\"parse_mode\":\"HTML\",\"reply_parameters\":{\"message_id\":101,\"allow_sending_without_reply\":true},\"text\":\"Збій: не вдалося зберегти налаштування. Спробуйте ще раз.\"}"
 	goldenWarnModeNotAdmin       = "{\"chat_id\":<chat>,\"link_preview_options\":{\"is_disabled\":true},\"parse_mode\":\"HTML\",\"reply_parameters\":{\"message_id\":101,\"allow_sending_without_reply\":true},\"text\":\"Доступ заборонено. Для цього потрібно бути адміном.\"}"
 	goldenWarnModeBotNotAdmin    = "{\"chat_id\":<chat>,\"link_preview_options\":{\"is_disabled\":true},\"parse_mode\":\"HTML\",\"reply_parameters\":{\"message_id\":101,\"allow_sending_without_reply\":true},\"text\":\"Я не адмін у цьому чаті.\"}"
@@ -156,7 +156,7 @@ func TestLegacyWarnSettingsRequests(t *testing.T) {
 		{name: "mode_ban_keeps_limit", text: "/setwarnmode ban", from: admin, seed: &models.WarnSettings{WarnLimit: 9, WarnMode: "mute"}, golden: goldenWarnModeBan, want: warnGoldenRow{true, 9, "ban"}},
 		{name: "mode_tban_unknown", text: "/setwarnmode tban", from: admin, golden: goldenWarnModeTban},
 		{name: "mode_xyz_unknown", text: "/setwarnmode xyz", from: admin, seed: seeded, golden: goldenWarnModeXyz, want: warnGoldenRow{true, 3, "ban"}},
-		{name: "mode_unknown_unescaped", text: "/setwarnmode a&b<c", from: admin, golden: goldenWarnModeAmpersand},
+		{name: "mode_unknown_escaped", text: "/setwarnmode a&b<c", from: admin, golden: goldenWarnModeAmpersand},
 		{name: "mode_save_failed", text: "/setwarnmode kick", from: admin, seed: seeded, failWrite: true, golden: goldenWarnSaveFailedHTML, want: warnGoldenRow{true, 3, "ban"}},
 		{name: "mode_not_admin", text: "/setwarnmode ban", from: member, golden: goldenWarnModeNotAdmin},
 		{name: "mode_bot_not_admin", text: "/setwarnmode ban", from: admin, notAdminBot: true, golden: goldenWarnModeBotNotAdmin},

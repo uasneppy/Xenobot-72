@@ -275,6 +275,61 @@ func ReclaimJoin(id uint, fromStates []string, notAfter time.Time, rec JoinRecor
 	return result.RowsAffected == 1, nil
 }
 
+// ConvertRequestJoin turns a join request row that is still open (pending, or acting
+// while its decline is in flight) into the member or service join rec describes, in one
+// conditional update, so a person who requested to join and then came in through an
+// ordinary invite link is banned instead of having only their request declined (LKR-01).
+// The state is left as it is: a pending row is banned by the worker's next pass, and an
+// acting row is put back to pending by the decline that holds it (MoveRequestJoiner), as
+// its join_path is no longer request. It reports whether this call converted the row.
+func ConvertRequestJoin(id uint, rec JoinRecord) (bool, error) {
+	result := db.DB.Model(&models.LockdownJoiner{}).
+		Where("id = ? AND join_path = ? AND state IN ?", id, models.JoinPathRequest,
+			[]string{models.JoinerStatePending, models.JoinerStateActing}).
+		Updates(map[string]any{
+			"join_path":        rec.Path,
+			"ban_until":        rec.BanUntil,
+			"performer_id":     rec.PerformerID,
+			"invite_link":      rec.InviteLink,
+			"via_join_request": rec.ViaJoinRequest,
+			"join_msg_id":      rec.JoinMsgID,
+			"first_name":       rec.FirstName,
+			"username":         rec.Username,
+			"attempts":         0,
+			"detail":           "",
+			"updated_at":       now(),
+		})
+	if result.Error != nil {
+		log.Errorf("[Lockdown] ConvertRequestJoin: %v", result.Error)
+		return false, xenoerrors.Wrapf(result.Error, "convert join request row %d", id)
+	}
+	return result.RowsAffected == 1, nil
+}
+
+// MoveRequestJoiner is MoveJoiner for a join request's decline: it moves the row only
+// while it is still a join request. A row ConvertRequestJoin turned into a join while its
+// decline was in flight is not moved and reports false, and the caller puts it back to
+// pending so the worker bans it.
+func MoveRequestJoiner(id uint, from, to, detail string, countAttempt bool) (bool, error) {
+	updates := map[string]any{
+		"state":      to,
+		"detail":     detail,
+		"claimed_at": nil,
+		"updated_at": now(),
+	}
+	if countAttempt {
+		updates["attempts"] = gorm.Expr("attempts + 1")
+	}
+	result := db.DB.Model(&models.LockdownJoiner{}).
+		Where("id = ? AND state = ? AND join_path = ?", id, from, models.JoinPathRequest).
+		Updates(updates)
+	if result.Error != nil {
+		log.Errorf("[Lockdown] MoveRequestJoiner: %v", result.Error)
+		return false, xenoerrors.Wrapf(result.Error, "move join request row %d from %s to %s", id, from, to)
+	}
+	return result.RowsAffected == 1, nil
+}
+
 // SetJoinMsg records the ID of the join service message on a row that has none yet.
 // The first message wins. updated_at is left alone: a second delivery of a join does
 // not open a new dedupe window.

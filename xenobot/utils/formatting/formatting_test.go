@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"gorm.io/driver/sqlite"
@@ -417,5 +419,40 @@ func TestFormattingRulesButtonMediaOnly(t *testing.T) {
 	_, buttons := FormattingReplacer(bot, mediaOnly, user, "Hi {rules}", nil)
 	if len(buttons) != 1 || buttons[0].Url != "https://t.me/FormatBot?start=rules_-100779" {
 		t.Fatalf("buttons for media-only rules = %#v, want the rules button", buttons)
+	}
+}
+
+// TestSplitMessageCountsUTF16 holds UTL-07: Telegram's 4096 limit counts UTF-16
+// code units, so every emoji counts twice and no part may pass the limit in
+// those units, also when one line alone is too long.
+func TestSplitMessageCountsUTF16(t *testing.T) {
+	t.Parallel()
+
+	units := func(s string) int { return len(utf16.Encode([]rune(s))) }
+	emojiLine := strings.Repeat("😀", 1500) // 3000 UTF-16 units, 1500 runes
+	cases := map[string]string{
+		"emoji lines":            strings.Repeat(emojiLine+"\n", 4),
+		"one long emoji line":    strings.Repeat("😀", MaxMessageLength),
+		"mixed long single line": strings.Repeat("a😀", MaxMessageLength),
+		"under the rune limit":   strings.Repeat("😀", MaxMessageLength/2+10),
+	}
+	for name, input := range cases {
+		parts := SplitMessage(input)
+		if len(parts) < 2 {
+			t.Errorf("%s: SplitMessage() returned %d part(s), want a split", name, len(parts))
+		}
+		joined := ""
+		for i, part := range parts {
+			if n := units(part); n > MaxMessageLength {
+				t.Errorf("%s: part %d is %d UTF-16 units, over %d", name, i, n, MaxMessageLength)
+			}
+			if !utf8.ValidString(part) {
+				t.Errorf("%s: part %d cuts a character", name, i)
+			}
+			joined += part
+		}
+		if strings.TrimRight(joined, "\n") != strings.TrimRight(input, "\n") {
+			t.Errorf("%s: parts do not rejoin to the input", name)
+		}
 	}
 }

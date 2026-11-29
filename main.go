@@ -522,6 +522,7 @@ func postInit(b *gotgbot.Bot, d *ext.Dispatcher, username string, mode string) {
 	modules.StartAdminIndexSweeper(b)
 	modules.StartLockdownWorker(b)
 	modules.StartDeletionWorker(b)
+	modules.StartMemberReqRecovery(b)
 	log.Infof("[Modules] Loaded modules: %s", xenobot.ListModules())
 
 	config.AppConfig.WorkingMode = mode

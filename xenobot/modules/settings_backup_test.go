@@ -1130,6 +1130,72 @@ func TestSettingsBackupPage(t *testing.T) {
 		}
 	})
 
+	t.Run("rate_limited_yes_keeps_the_card", func(t *testing.T) {
+		// SET-02: a Yes that meets the backup rate limiter is refused before the one-time card is
+		// consumed, so the uploaded backup (or the reset card) survives for a press after the
+		// cooldown, instead of being destroyed by a refused press.
+		env := newPhase28SettingsEnv(t)
+		owner := env.newOwner(env.chat)
+		cleanupBackupPageChat(t, env.chat.Id)
+		backupSeedSampleData(t, env.chat, owner.Id)
+
+		sampleBkp := backup.NewBackupFormat(env.chat.Id, env.chat.Title, owner.Id, []string{backup.BackupModuleRules})
+		sampleBkp.Data[backup.BackupModuleRules] = map[string]any{
+			"settings": map[string]any{"rules": "Imported after the cooldown"},
+		}
+		impToken, err := settingsBackupPutImportToken(context.Background(), settingsBackupImportRecord{
+			UserID:  owner.Id,
+			ChatID:  env.chat.Id,
+			Modules: []string{backup.BackupModuleRules},
+			Backup:  sampleBkp,
+		})
+		require.NoError(t, err)
+		rstToken, err := settingsBackupPutResetToken(context.Background(), settingsBackupResetRecord{
+			UserID:  owner.Id,
+			ChatID:  env.chat.Id,
+			Modules: []string{backup.BackupModuleRules},
+		})
+		require.NoError(t, err)
+
+		limiter := ratelimit.GetBackupRateLimiter()
+		if ok, _ := limiter.AcquireImport(env.chat.Id); !ok {
+			t.Fatal("could not take the import cooldown for the test")
+		}
+		if ok, _ := limiter.AcquireReset(env.chat.Id); !ok {
+			t.Fatal("could not take the reset cooldown for the test")
+		}
+
+		privMsg := env.updateID()
+		for _, tc := range []struct{ act, tok, key, limited string }{
+			{settingsActBackupImportYes, impToken, settingsBackupImportTokenKey(impToken), "backup_import_rate_limited"},
+			{settingsActBackupResetYes, rstToken, settingsBackupResetTokenKey(rstToken), "backup_reset_rate_limited"},
+		} {
+			env.pressPrivate(owner, privMsg, env.privateFields(env.chat.Id, "a", tc.act, "k", tc.tok))
+			text, _ := env.lastEdit(owner.Id, privMsg)
+			if !strings.Contains(text, staffMarker(tc.limited)) {
+				t.Errorf("rate-limited %s redraw missing %s:\n%s", tc.act, tc.limited, text)
+			}
+			if !env.redis.Exists(tc.key) {
+				t.Errorf("rate-limited %s consumed its one-time card %q", tc.act, tc.key)
+			}
+		}
+		if got := rules.GetChatRulesInfo(env.chat.Id).Rules; got != "Group rules line" {
+			t.Fatalf("rate-limited presses changed the rules: %q", got)
+		}
+
+		// Once the cooldown is over, the very same card still works.
+		limiter.ReleaseImport(env.chat.Id)
+		env.pressPrivate(owner, privMsg, env.privateFields(env.chat.Id, "a", settingsActBackupImportYes, "k", impToken))
+		if got := rules.GetChatRulesInfo(env.chat.Id).Rules; got != "Imported after the cooldown" {
+			t.Fatalf("import after the cooldown did not apply: rules = %q", got)
+		}
+		limiter.ReleaseReset(env.chat.Id)
+		env.pressPrivate(owner, privMsg, env.privateFields(env.chat.Id, "a", settingsActBackupResetYes, "k", rstToken))
+		if got := rules.GetChatRulesInfo(env.chat.Id).Rules; got != "" {
+			t.Fatalf("reset after the cooldown did not apply: rules = %q", got)
+		}
+	})
+
 	t.Run("worst_case_64_byte_callbacks", func(t *testing.T) {
 		minChat := strconv.FormatInt(math.MinInt64, 10)
 		cases := []struct {

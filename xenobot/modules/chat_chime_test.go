@@ -587,6 +587,12 @@ func TestChimeTwoPersonExchange(t *testing.T) {
 			t.Error("the provider was called for two people talking to each other")
 		}
 		env.wantQuiet(bob.Id, "a two-person exchange")
+		// CHT-05: the guard runs before the hourly budgets are taken, so the shed job spent none.
+		for _, key := range env.mr.Keys() {
+			if strings.HasPrefix(key, chatKeyPrefix+"chime:b:") {
+				t.Errorf("budget key %s written for a job shed before the provider", key)
+			}
+		}
 	})
 }
 

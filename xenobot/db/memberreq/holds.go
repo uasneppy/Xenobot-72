@@ -83,13 +83,14 @@ func ReclaimStaleHold(ctx context.Context, fresh *models.ChatRequirementHold) (w
 }
 
 // updateHold runs one UPDATE of values on the hold with this ID, narrowed by where. It
-// returns how many rows matched, so a caller can tell "changed" from "nothing to change".
-func updateHold(ctx context.Context, id int64, where string, values map[string]any, what string) (bool, error) {
+// returns how many rows matched, so a caller can tell "changed" from "nothing to change". args
+// are the values of where's placeholders.
+func updateHold(ctx context.Context, id int64, where string, values map[string]any, what string, args ...any) (bool, error) {
 	conn, err := holdsDB(ctx, what)
 	if err != nil {
 		return false, err
 	}
-	result := conn.Model(&models.ChatRequirementHold{}).Where("id = ? AND "+where, id).Updates(values)
+	result := conn.Model(&models.ChatRequirementHold{}).Where("id = ? AND "+where, append([]any{id}, args...)...).Updates(values)
 	if result.Error != nil {
 		return false, xenoerrors.Wrapf(result.Error, "%s of hold %d", what, id)
 	}
@@ -251,4 +252,34 @@ func GetHoldFresh(ctx context.Context, chatID, userID int64) (*models.ChatRequir
 // there is none.
 func GetHoldByIDFresh(ctx context.Context, id int64) (*models.ChatRequirementHold, error) {
 	return firstHold(ctx, "read requirement hold by ID", "id = ?", id)
+}
+
+// ListOrphanMuteHolds returns at most limit mute holds that were confirmed punished before
+// `before` and carry no stored notice (notice_msg_id 0), oldest ID first. Such a hold is a mute
+// whose notice never went out, most often because a shutdown cut the job off between the mute
+// and its notice (MRD-01): the member carries the marker with no "I fixed it" button and, being
+// muted, cannot send the message that would start a new episode. The caller claims each row
+// with ClaimOrphanMuteHold before it acts.
+func ListOrphanMuteHolds(ctx context.Context, before time.Time, limit int) ([]models.ChatRequirementHold, error) {
+	conn, err := holdsDB(ctx, "list orphan requirement mute holds")
+	if err != nil {
+		return nil, err
+	}
+	var rows []models.ChatRequirementHold
+	if err := conn.Where("action = ? AND notice_msg_id = 0 AND punished_at IS NOT NULL AND punished_at < ?",
+		models.RequirementActionMute, before).Order("id").Limit(limit).Find(&rows).Error; err != nil {
+		return nil, xenoerrors.Wrap(err, "list orphan requirement mute holds")
+	}
+	return rows, nil
+}
+
+// ClaimOrphanMuteHold claims one hold ListOrphanMuteHolds returned, with one conditional UPDATE
+// that stamps punished_at with now only while the hold is still a punished mute with no notice
+// and punished_at is still before `before`. Of any number of concurrent claims of one hold, on
+// one replica or several, exactly one gets won true; the stamp takes the row out of every later
+// listing until it is old enough again, so a claimer that dies half way is retried by a later
+// pass and never by a concurrent one.
+func ClaimOrphanMuteHold(ctx context.Context, id int64, before time.Time) (bool, error) {
+	return updateHold(ctx, id, "action = ? AND notice_msg_id = 0 AND punished_at IS NOT NULL AND punished_at < ?",
+		map[string]any{"punished_at": time.Now()}, "claim orphan requirement mute hold", models.RequirementActionMute, before)
 }
