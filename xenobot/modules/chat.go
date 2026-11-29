@@ -133,6 +133,9 @@ func (moduleStruct) ask(c *helpers.CommandContext) error {
 	}
 	text := strings.TrimSpace(chatprompt.StripMention(chatCommandArgument(chatMessageText(msg)), c.Bot.Username))
 	job := chatJobOf(c.Bot, msg, userID, provider)
+	// The command is the reply target, and the command deletion removes it right after this handler
+	// returns, long before the provider answers: the reply (and any canned line) must still go out.
+	job.allowMissingReply = true
 	if text == "" && len(job.media) == 0 {
 		chatReplyText(c, "chat_ask_usage")
 		return ext.EndGroups
