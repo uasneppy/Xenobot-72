@@ -2449,9 +2449,16 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   join time in unix milliseconds, written by both group `-7` join handlers (`lockdownOnJoinMember`,
   `lockdownOnJoinMessage`) for every supergroup join before they read the lockdown, whether or not one is active. Join
   requests and the bot's own join are not tracked. A member is compact JSON (`i` id, `n` name, `u` username, `b` bot,
-  `l` invite link; the chat_member path carries the link, the service message does not), so the two deliveries of one
-  join are merged by user ID at read time (`readLockdownRecentJoins`, behind the `lockdownRecentLookup` seam: earliest
-  time wins, a non-empty link, name or username fills in). One pipelined round trip under 250 ms
+  `l` invite link; the chat_member path carries the link, the service message does not; `x` true when an admin performed
+  the join, LKR-07), so the two deliveries of one join are merged by user ID at read time (`readLockdownRecentJoins`,
+  behind the `lockdownRecentLookup` seam: earliest time wins, a non-empty link, name or username fills in, and an `x` on
+  either delivery wins). `x` is `lockdownRecentAdminAdded`: the join was performed by the anonymous admin, or by a live
+  creator or administrator who is neither the member, the bot nor a bot account (a bot account an admin added included,
+  as `raidJoinCounts` does not count it). It reads only the performer status the raid counter's one live lookup already
+  read (`raidMemberJoinPerformer`, `raidMessageJoinsPerformer`, shared with the counter and the guard, so the handlers now
+  make that lookup before the tracker write and add no Telegram call); with every raid trigger off, no Redis or a failed
+  lookup there is no status and `x` stays false. An entry an earlier build wrote has no `x` and reads not admin-added.
+  One pipelined round trip under 250 ms
   (`lockdownRecentTimeout`) adds, trims to 10 minutes, keeps the newest 500 (`lockdownRecentCap`) and sets a 700 s TTL.
   It is empty without Redis and is never a ban decision. The joins of the 10 minutes before the lock are saved with the
   lockdown's alert (`chat_lockdown_burst`); a flood lockdown also saves its flooders there (`xenobot:raid:{<chat>}:flooders`
@@ -2777,7 +2784,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - `chat_lockdown_burst` (migration 20261011130000) holds one row per account of a lockdown's burst, unique on
   `(lockdown_id, user_id)`. It is read fresh, never cached (so no `DeleteCache` applies), and never part of
   backup/export/import/reset. The tracker's pre-lockdown snapshot (source `pre`, the joins in
-  `(locked_at - lockdownRecentWindow, locked_at]` read through `lockdownRecentLookup`) is saved there by
+  `(locked_at - lockdownRecentWindow, locked_at]` read through `lockdownRecentLookup`, minus every entry whose `x` says an
+  admin added it, LKR-07: those are skipped, not saved, so they are neither in the alert's sample and before count nor
+  ever queued by "Ban N recent joiners") is saved there by
   `lockdown.BeginAlert`, in the transaction that decides the alert (`AlertPlan.Burst`, `ON CONFLICT DO NOTHING`, only
   for the winner), so the alert, the Ban button and the reminders never need Redis afterwards. A failed tracker read or
   no Redis saves nothing and the alert still posts (before count 0). The alert lists up to `lockdownAlertSampleMax` (10)
@@ -5117,7 +5126,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   bans with empty options (no end date, no `revoke_messages`) through `lockdownPaced`, in `lockdownResponseBanOne` only.
   A live creator or administrator, an approved user, the bot itself and a joiner recorded exempt (let in by an admin,
   D-22: skipped `let_in` from a fresh read, with no Telegram call, also when the row turned exempt after the run was
-  queued) are never banned, and a ban someone else placed is never shortened (a kicked account is banned again only when
+  queued) are never banned; a join an admin performed in the 10 minutes before the lock never becomes a burst row at
+  all (the tracker's `x`, LKR-07), so it is never in N or the queue. A ban someone else placed is never shortened (a kicked account is banned again only when
   it is under the lockdown's own ban, which the new ban upgrades). The joiner row is claimed to acting before the
   call and moved to `kept` with detail `response_ban` after it, so the worker's marker ban and the lift's unban never
   touch it; on a skip, a failure or a rate limit the joiner row goes back to the state and detail it came from, and a
