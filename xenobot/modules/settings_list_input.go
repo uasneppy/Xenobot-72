@@ -432,14 +432,22 @@ func (r *settingsInputReply) listStepOne(def settingsListDef, part settingsListP
 	// so a slow send (a pacer wait, a slow Bot API) never leaves the step-2 prompt unrecorded and its Cancel dead.
 	id := r.sendWithin(screen.Text, &screen.Keyboard, true, settingsListStepSendTimeout)
 	if id == 0 {
-		log.Warnf("[Settings] the step-2 prompt of user %d could not be sent", r.user.Id)
-	} else {
-		promptCtx, promptCancel := context.WithTimeout(context.WithoutCancel(ctx), settingsInputRedisTimeout)
-		if err := settingsInputSetPrompt(promptCtx, r.user.Id, nonce, id); err != nil {
-			log.Warnf("[Settings] recording the step-2 prompt of user %d failed: %v", r.user.Id, err)
-		}
-		promptCancel()
+		// No step-2 prompt reached the owner, so nothing on screen says the next message would be read as the
+		// content and no Cancel button could end the wait (the step-1 Cancel names the step-1 part). The advanced
+		// wait is ended instead of left silent (SET-03): the owner is told, best effort, and the step-1 prompt is
+		// closed with no keyboard, so they start the add over.
+		log.Warnf("[Settings] the step-2 prompt of user %d could not be sent; the wait is ended", r.user.Id)
+		r.wait.Page = def.Key
+		r.wait.Part = part.Next
+		r.end("settings_check_failed")
+		r.editPrompt("settings_edit_prompt_closed")
+		return
 	}
+	promptCtx, promptCancel := context.WithTimeout(context.WithoutCancel(ctx), settingsInputRedisTimeout)
+	if err := settingsInputSetPrompt(promptCtx, r.user.Id, nonce, id); err != nil {
+		log.Warnf("[Settings] recording the step-2 prompt of user %d failed: %v", r.user.Id, err)
+	}
+	promptCancel()
 	r.editPrompt("settings_entries_step_done")
 }
 
