@@ -738,6 +738,9 @@ var aispamDescriptions = struct {
 	entries map[int64]aispamChatDescriptionEntry
 }{entries: make(map[int64]aispamChatDescriptionEntry)}
 
+// aispamDescriptionTimeout bounds the getChat that reads a chat's description.
+const aispamDescriptionTimeout = 5 * time.Second
+
 func aispamChatDescription(b *gotgbot.Bot, chatID int64) string {
 	now := time.Now()
 
@@ -748,10 +751,19 @@ func aispamChatDescription(b *gotgbot.Bot, chatID int64) string {
 		return entry.description
 	}
 
+	// The lookup derives from the pool's context, so the shutdown drain cuts it short like
+	// every provider call of a check (LKR-08), and is bounded on its own.
+	root := aispamContext()
+	callCtx, cancel := context.WithTimeout(root, aispamDescriptionTimeout)
+	defer cancel()
 	description := ""
-	if chat, err := b.GetChat(chatID, nil); err == nil && chat != nil {
+	if chat, err := b.GetChatWithContext(callCtx, chatID, nil); err == nil && chat != nil {
 		description = chat.Description
 	} else if err != nil {
+		if root.Err() != nil {
+			// Cut off by the shutdown: nothing is known, so nothing is cached.
+			return ""
+		}
 		log.WithFields(log.Fields{"chat_id": chatID, "error": err}).Debug("[AISpam] chat description unavailable")
 	}
 
