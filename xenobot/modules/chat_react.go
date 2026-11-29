@@ -560,18 +560,19 @@ func chatReactProcessJob(job chatReactJob) {
 		chatReactShedCount.Add(1)
 		return
 	}
+	// The palette is read before any budget is spent (CHT-03): a chat that allows no emoji the
+	// model may pick ends the job with no call, and must not burn the fleet-wide hourly units.
+	palette, ok := presenceAllowedPalette(ctx, job.bot, job.chatID)
+	if !ok || len(palette) == 0 {
+		chatReactShedCount.Add(1)
+		return
+	}
 	switch chatReserveWith(client, job.chatID, job.userID, "react:b",
 		chatReactUserHourlyBudget, chatReactChatHourlyBudget, chatReactGlobalHourlyBudget) {
 	case chatBudgetCapped:
 		chatReactCappedCount.Add(1)
 		return
 	case chatBudgetFault:
-		chatReactShedCount.Add(1)
-		return
-	}
-
-	palette, ok := presenceAllowedPalette(ctx, job.bot, job.chatID)
-	if !ok || len(palette) == 0 {
 		chatReactShedCount.Add(1)
 		return
 	}
