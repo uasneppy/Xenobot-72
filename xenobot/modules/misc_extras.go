@@ -118,7 +118,9 @@ func (moduleStruct) zombies(b *gotgbot.Bot, ctx *ext.Context) error {
 			continue
 		}
 		merged := member.MergeChatMember()
-		if !isDeletedAccount(merged.User.FirstName) {
+		// An administrator is never kicked, and a gone account is judged by the one test the
+		// settings gate uses: the deleted name with no last name and no username.
+		if merged.Status == "creator" || merged.Status == "administrator" || !settingsCreatorGone(merged.User) {
 			continue
 		}
 		if err := kickMember(b, chat.Id, userID); err != nil {
