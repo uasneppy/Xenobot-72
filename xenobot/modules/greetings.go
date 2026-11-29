@@ -999,7 +999,9 @@ func (moduleStruct) newMember(bot *gotgbot.Bot, ctx *ext.Context) error {
 	captchaSettings, err := captcha.GetCaptchaSettingsContext(tracing.UpdateContext(ctx), chat.Id)
 	if err != nil {
 		log.Errorf("[Greetings][newMember] Failed to get captcha settings for chat %d: %v", chat.Id, err)
-		captchaSettings = &db.CaptchaSettings{Enabled: false}
+		// Fail closed (MAL-05): the join is handed to the challenge, whose own settings read
+		// decides; a group whose captcha is off still gets the welcome through ErrChallengeDisabled.
+		captchaSettings = &db.CaptchaSettings{Enabled: true}
 	}
 	if err := processSingleNewMember(bot, &chatCopy, threadID, newMember, captchaSettings != nil && captchaSettings.Enabled, memberReqJoinDate(ctx.ChatMember.Date)); err != nil {
 		return err
@@ -1144,7 +1146,8 @@ func (moduleStruct) cleanService(bot *gotgbot.Bot, ctx *ext.Context) error {
 		captchaSettings, err := captcha.GetCaptchaSettingsContext(tracing.UpdateContext(ctx), chat.Id)
 		if err != nil {
 			log.Errorf("[Greetings][cleanService] Failed to get captcha settings for chat %d: %v", chat.Id, err)
-			captchaSettings = &db.CaptchaSettings{Enabled: false}
+			// Fail closed (MAL-05), as in newMember: SendCaptcha's own read decides.
+			captchaSettings = &db.CaptchaSettings{Enabled: true}
 		}
 		captchaEnabled := captchaSettings != nil && captchaSettings.Enabled
 
