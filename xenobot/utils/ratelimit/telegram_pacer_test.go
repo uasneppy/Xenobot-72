@@ -551,7 +551,9 @@ func TestTelegramPacerCallerCancelIsNotRedisDown(t *testing.T) {
 	opts.MaxWait = time.Second
 	pacer := NewTelegramPacer(opts)
 	// A fleet-wide flood block far longer than MaxWait.
-	mr.Set(opts.BlockKey, "1")
+	if err := mr.Set(opts.BlockKey, "1"); err != nil {
+		t.Fatalf("set block: %v", err)
+	}
 	mr.SetTTL(opts.BlockKey, time.Minute)
 
 	cancelled, cancel := context.WithCancel(context.Background())
