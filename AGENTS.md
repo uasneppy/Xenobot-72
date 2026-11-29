@@ -57,7 +57,15 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   database close included, are cut, and the process exits with code 1 inside `stop_grace_period: 75s`, before SIGKILL; in
   polling mode the updater's extra 10 s moves the cut earlier. This worst case costs no correctness, because every hold
   resumes from the database and a job cut off leaves a pending hold that a reclaim retries after `memberreq.StaleClaim`
-  (the member is punished once and their notice comes late at worst). The pause latch of the per-chat punishment cap
+  (the member is punished once and their notice comes late at worst). A mute whose notice the shutdown cut off lifts
+  nothing (MRD-01: `memberReqAnnounce` sees the cancelled root and leaves the hold punished with `notice_msg_id` 0); such
+  a hold is recovered by the startup pass (`StartMemberReqRecovery`, called in `postInit` after `StartDeletionWorker`: one
+  `time.AfterFunc` of `memberReqOrphanPassDelay`, 6 minutes, that then starts one enforcement job counted in
+  `memberReqJobs`, refused while `memberReqDraining` and derived from `memberReqContext()`, so it adds no drain, handler
+  or second). The pass (`memberReqRecoverOrphans`) lists punished mute holds with no notice older than
+  `memberReqOrphanAge` (5 minutes, longer than any live job can still be posting), at most `memberReqOrphanBatch` (50)
+  per listing and 20 listings, claims each with `memberreq.ClaimOrphanMuteHold` (one conditional update, one winner
+  across replicas) and runs `memberReqUndeliveredMute` on it, so the member's next message starts a fresh episode. The pause latch of the per-chat punishment cap
   (`xenobot:memberreq:{<chat>}:paused`) is a Redis key with its own expiry, so a shutdown cut short neither ends a pause nor
   starts one. The lookups of
   the photo and channel rules derive from `memberReqContext()`, so `StopMemberReqJobs` ends them too (a job inside a lookup returns at once when the root is cancelled, leaving no hold, notice
@@ -4454,7 +4462,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   member's first message after `StaleClaim` starts the episode again with a fresh notice; it logs one Warn with the chat
   and user IDs only, and a failed revert is logged at Error. Accepted limit: when Telegram also refuses the lift, the
   mute stays and the hold stays punished with one Warn saying the mute could not be lifted; it takes two refusals in a
-  row, and the rejoin reset or an admin's `/unmute` followed by a clean message still ends it. Every requirement unmute
+  row, and the rejoin reset or an admin's `/unmute` followed by a clean message still ends it. A notice that failed
+  while the jobs' root context is cancelled (a shutdown) lifts nothing and leaves the punished hold with no notice ID for
+  the startup recovery pass (see the `StopMemberReqJobs` bullet), so a shutdown neither frees members nor races the
+  database close. Every requirement unmute
   takes its permissions only from `resolveUnmutePermissionsWithLockdown`. Delete messages (`memberReqDeleteMessage`, one
   paced `deleteMessage`, only for a message case with a message ID, never for a join or a clean member) deletes the
   violating message after the punishment whatever became of it (it took effect, was refused or unknown, or another
@@ -6721,6 +6732,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   written), `TestRequirementHoldClaimConcurrent` (of 16 concurrent claims of one `(chat_id, user_id)` exactly one wins, and of
   16 concurrent reclaims of one stale pending hold exactly one wins) and `TestRequirementHolds` (the take, restore, clean and
   clear semantics); all three also run on SQLite in `make test`, and `xenobot/db/memberreq/testmain_test.go` migrates both models.
+  `TestOrphanMuteHolds` and `TestOrphanMuteHoldClaimConcurrent` (MRD-01) hold the orphan mute listing and its claim (of 16
+  concurrent claims of one hold exactly one wins); both also run on SQLite.
   `TestChatRequirementsSettings` covers every rule column (the photo and channel since Phase 14, the AI rule since Phase 15:
   eight in all, CHECKs refusing 5 and -1 on every rule's column, writes of different rules never clobbering each other, an
   old row or previous-build cached value reading the new rules off). The Phase 14 guarantee is `TestMemberRequirementLookupMigrationDefaults`
