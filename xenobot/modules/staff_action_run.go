@@ -256,7 +256,7 @@ func pendingResults(links []models.StaffGroupLink) []staffGroupResult {
 	return results
 }
 
-// staffRunSpec describes one staff run for startStaffRun: the card it belongs to,
+// staffRunSpec describes one staff run for startJoinedStaffRun: the card it belongs to,
 // the groups it visits, the message it keeps up to date, and the functions that do
 // the per-group work and render the text. Phase 2's action run is the first spec;
 // the undo run is another. Everything else (the one writer of the message, the
@@ -300,12 +300,6 @@ type staffRunSpec struct {
 func joinStaffRuns() context.Context {
 	staffActionRunsWG.Add(1)
 	return staffActionsContext()
-}
-
-// startStaffRun registers spec with the shutdown drain and runs it, for a caller
-// that has nothing to do between the two.
-func startStaffRun(b *gotgbot.Bot, spec staffRunSpec) {
-	startJoinedStaffRun(b, joinStaffRuns(), spec)
 }
 
 // startJoinedStaffRun runs spec in the background: it fans out over spec.Links, keeps
@@ -420,15 +414,17 @@ func startJoinedStaffRun(b *gotgbot.Bot, ctx context.Context, spec staffRunSpec)
 
 // startStaffActionRun runs a confirmed staff action as the first staffRunSpec: each
 // group goes through the per-group check chain, its result is recorded and, when
-// the action was applied there, posted to the group's log channel.
+// the action was applied there, posted to the group's log channel. ctx is the context
+// joinStaffRuns returned for this run; the run owns that registration from here.
 func startStaffActionRun(
 	b *gotgbot.Bot,
+	ctx context.Context,
 	card *staffActionCard,
 	links []models.StaffGroupLink,
 	newUntil int64,
 	chatID, msgID int64,
 ) {
-	startStaffRun(b, staffRunSpec{
+	startJoinedStaffRun(b, ctx, staffRunSpec{
 		Card:   card,
 		Links:  links,
 		ChatID: chatID,

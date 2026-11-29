@@ -897,6 +897,25 @@ func (m moduleStruct) staffActionConfirm(
 		newUntil = until
 	}
 
+	// The run joins the shutdown drain before the record is created, like an undo's
+	// Confirm, so a StopStaffActions that starts from here on waits for it. The
+	// registration is given back here on every path that does not start the run; the
+	// started run's coordinator owns the Done.
+	runCtx := joinStaffRuns()
+	defer func() {
+		if !runStarted {
+			staffActionRunsWG.Done()
+		}
+	}()
+	// Once the shutdown cancelled the run context the action would only be cut off in
+	// every group, so nothing is recorded and the issuer is told to run it again
+	// (STF-06).
+	if runCtx.Err() != nil {
+		text, _ := staffTr.GetString("staff_act_abort_restarting")
+		abortStaffActionCard(b, staffTr, card, staffChat.Id, msgID, text)
+		return ext.EndGroups
+	}
+
 	// The audit record exists before the first write call: an action is never applied
 	// without one (STAFF-10). Every check that can still end the card has passed, and
 	// a record that cannot be stored ends the card with no write in any group.
@@ -914,6 +933,6 @@ func (m moduleStruct) staffActionConfirm(
 		log.Warnf("[StaffActions] edit card %s into summary: %v", card.Token, err)
 	}
 	runStarted = true
-	startStaffActionRun(b, card, links, newUntil, staffChat.Id, msgID)
+	startStaffActionRun(b, runCtx, card, links, newUntil, staffChat.Id, msgID)
 	return ext.EndGroups
 }
