@@ -187,6 +187,11 @@ func formatFedBanJSONL(bans []models.FederationBan) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// refuseTelegramFileRedirect stops a Telegram file download at its first redirect.
+func refuseTelegramFileRedirect(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
+}
+
 func downloadTelegramFile(b *gotgbot.Bot, fileID string) ([]byte, error) {
 	if b == nil || fileID == "" {
 		return nil, fmt.Errorf("missing file")
@@ -195,13 +200,14 @@ func downloadTelegramFile(b *gotgbot.Bot, fileID string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// No error below wraps a URL error: the download URL holds the bot token (MAL-08).
 	baseURL, err := url.Parse(backupDownloadBaseURL)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("telegram file download: bad base URL")
 	}
 	downloadURL, err := url.Parse(fmt.Sprintf("%s%s/%s", backupDownloadBaseURL, b.Token, file.FilePath))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("telegram file download: bad file path")
 	}
 	if downloadURL.Scheme != baseURL.Scheme || downloadURL.Host != baseURL.Host {
 		return nil, fmt.Errorf("unexpected download host")
@@ -210,11 +216,16 @@ func downloadTelegramFile(b *gotgbot.Bot, fileID string) ([]byte, error) {
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL.String(), nil)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("telegram file download: build request")
 	}
-	resp, err := backupDownloadHTTPClient.Do(req)
+	// A redirect is never followed, whatever client is installed, so the token never goes to
+	// another host; it is a failed download (its 3xx status is refused below).
+	client := *backupDownloadHTTPClient
+	client.CheckRedirect = refuseTelegramFileRedirect
+	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		_, dlErr := telegramDownloadDoErr(ctx, err)
+		return nil, dlErr
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {

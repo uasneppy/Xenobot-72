@@ -603,7 +603,12 @@ func disableCaptchaForChat(bot *gotgbot.Bot, chatID int64) error {
 		return err
 	}
 
-	usersToRestore := make(map[int64]struct{}, len(attempts)+len(mutedUsers))
+	// usersToRestore maps a member to the marker of the captcha mute on them: 0 for the challenge
+	// mute (no end date), else the failure mute's until_date (MAL-02).
+	usersToRestore := make(map[int64]int64, len(attempts)+len(mutedUsers))
+	for _, user := range mutedUsers {
+		usersToRestore[user.UserID] = user.MuteUntil
+	}
 	var cleanupErr error
 	for _, attempt := range attempts {
 		claimed, err := captcha.ReleaseCaptchaAttemptAtomic(attempt.ID, attempt.UserID, chatID)
@@ -619,17 +624,53 @@ func disableCaptchaForChat(bot *gotgbot.Bot, chatID int64) error {
 				cleanupErr = errors.Join(cleanupErr, err)
 			}
 		}
-		usersToRestore[attempt.UserID] = struct{}{}
+		// A pending attempt means the challenge mute, which replaced any earlier captcha mute.
+		usersToRestore[attempt.UserID] = 0
 	}
-	for _, user := range mutedUsers {
-		usersToRestore[user.UserID] = struct{}{}
-	}
-	for userID := range usersToRestore {
+	for userID, marker := range usersToRestore {
+		// The schedule is a snapshot, as for the unmute worker (C3): a restrict on a banned
+		// member would replace the ban, and one on a member someone else restricted since would
+		// replace that restriction, so the member is read live first.
+		member, liveErr := bot.GetChatMember(chatID, userID, nil)
+		if liveErr != nil {
+			// The schedule stays (the release wrote a due-now row for an attempt), so the unmute
+			// worker tries again later.
+			cleanupErr = errors.Join(cleanupErr, fmt.Errorf("read user %d: %w", userID, liveErr))
+			continue
+		}
+		if !captchaScheduleOwnsMute(member.MergeChatMember(), marker) {
+			if err := captcha.DeleteMutedUser(userID, chatID); err != nil {
+				cleanupErr = errors.Join(cleanupErr, err)
+			}
+			continue
+		}
 		if err := restoreCaptchaPermissions(bot, chatID, userID); err != nil {
 			cleanupErr = errors.Join(cleanupErr, err)
 		}
 	}
 	return cleanupErr
+}
+
+// captchaScheduleOwnsMute reports whether a captcha unmute schedule may still lift the live
+// member's restriction (MAL-02). A member who is no longer in the group (left, kicked) is never
+// restricted, because that would replace a ban. A plain member has nothing to replace. A
+// restricted member is the captcha's only while the restriction is the captcha's own: with a
+// marker, its end date must be that marker (restrictChatMember replaces the whole restriction, so
+// an admin's mute placed since has another end date); without one (the challenge mute, and rows
+// from before the marker existed) the restriction must have no end date, because a timed
+// restriction is never the challenge mute.
+func captchaScheduleOwnsMute(live gotgbot.MergedChatMember, marker int64) bool {
+	switch live.Status {
+	case gotgbot.ChatMemberStatusMember:
+		return true
+	case gotgbot.ChatMemberStatusRestricted:
+		if marker != 0 {
+			return memberReqUntilMatches(live.UntilDate, marker)
+		}
+		return live.UntilDate == 0
+	default:
+		return false
+	}
 }
 
 func (moduleStruct) captchaModeCommand(bot *gotgbot.Bot, ctx *ext.Context) error {
@@ -1284,6 +1325,22 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 		}
 	}
 
+	// A restriction survives a leave, so a member someone else restricted can rejoin and meet the
+	// captcha. Its mute and the unmute after a pass (or a rollback) would replace that restriction
+	// with the group's defaults, so such a joiner is left as they are and gets no challenge
+	// (MAL-01), as memberReqMuteOverRestriction does for the requirement mute.
+	if live := userMember.MergeChatMember(); live.Status == gotgbot.ChatMemberStatusRestricted {
+		othersRestriction, checkErr := captchaJoinerRestrictedByOthers(bot, chat.Id, userID, live)
+		if checkErr != nil {
+			log.Warnf("[Captcha] Could not tell whose restriction is on joiner %d in chat %d, so no captcha is sent: %v", userID, chat.Id, checkErr)
+			return fmt.Errorf("read the joiner's restriction: %w", checkErr)
+		}
+		if othersRestriction {
+			log.Infof("[Captcha] Joiner %d in chat %d is already restricted by someone else, so no captcha is sent", userID, chat.Id)
+			return errCaptchaJoinerRestricted
+		}
+	}
+
 	validatedUser := userMember.GetUser()
 	validatedUserName := userName
 	if validatedUser.FirstName != "" {
@@ -1401,6 +1458,42 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 	scheduleCaptchaTimeout(bot, preAttempt)
 
 	return nil
+}
+
+// errCaptchaJoinerRestricted is a join SendCaptcha left alone because someone other than the
+// captcha restricted the joiner (MAL-01): the join is handled as if the captcha were off.
+var errCaptchaJoinerRestricted = errors.New("joiner already restricted by someone else")
+
+// captchaJoinerRestrictedByOthers reports whether a restricted joiner's live restriction was placed
+// by someone other than the captcha and takes a right away from the group's defaults (the
+// permissions a captcha unmute would write). The captcha's own mutes are a pending attempt's
+// challenge mute (no end date), a scheduled retry of its unmute (no end date) and a failure mute
+// whose end date is its stored marker. Any read that fails is an error, so nothing is muted or
+// unmuted on a guess.
+func captchaJoinerRestrictedByOthers(bot *gotgbot.Bot, chatID, userID int64, live gotgbot.MergedChatMember) (bool, error) {
+	attempt, err := captcha.GetCaptchaAttemptIncludingExpired(userID, chatID)
+	if err != nil {
+		return false, err
+	}
+	if attempt != nil && live.UntilDate == 0 {
+		return false, nil
+	}
+	row, err := captcha.GetMutedUser(userID, chatID)
+	if err != nil {
+		return false, err
+	}
+	if row != nil && captchaScheduleOwnsMute(live, row.MuteUntil) {
+		return false, nil
+	}
+	chat, err := bot.GetChat(chatID, nil)
+	if err != nil {
+		return false, err
+	}
+	perms, err := resolveUnmutePermissions(chat)
+	if err != nil {
+		return false, err
+	}
+	return memberReqRestrictedBelow(live, perms), nil
 }
 
 // captchaChallengeText is the welcome text of a math or text captcha: the image keys when
@@ -1643,7 +1736,7 @@ func settleFailedCaptchaAction(bot *gotgbot.Bot, chatID, userID int64, action st
 		removed := status == "left" || status == "kicked"
 		switch {
 		case action == "mute" && status == "restricted" && !member.MergeChatMember().CanSendMessages:
-			if err := captcha.CreateMutedUser(userID, chatID, time.Now().Add(captchaFailureMuteSpan)); err != nil {
+			if err := captcha.CreateMutedUserWithMarker(userID, chatID, time.Now().Add(captchaFailureMuteSpan), member.MergeChatMember().UntilDate); err != nil {
 				log.Errorf("[Captcha] Failed to schedule the unmute of user %d in chat %d: %v", userID, chatID, err)
 			}
 			return true
@@ -1681,11 +1774,14 @@ func executeCaptchaFailureAction(bot *gotgbot.Bot, chatID, userID int64, action 
 			return fmt.Errorf("ban: %w", err)
 		}
 	case "mute":
+		// The mute ends at its own until_date, the marker the unmute paths match before they lift
+		// it, so a restriction someone else places afterwards is never replaced (MAL-02).
 		unmuteAt := time.Now().Add(captchaFailureMuteSpan)
-		if err := captcha.CreateMutedUser(userID, chatID, unmuteAt); err != nil {
+		marker := unmuteAt.Unix()
+		if err := captcha.CreateMutedUserWithMarker(userID, chatID, unmuteAt, marker); err != nil {
 			return fmt.Errorf("%w: %w", errCaptchaMuteNotStored, err)
 		}
-		if _, muteErr := bot.RestrictChatMember(chatID, userID, MutedPermissions, nil); muteErr != nil {
+		if _, muteErr := bot.RestrictChatMember(chatID, userID, MutedPermissions, &gotgbot.RestrictChatMemberOpts{UntilDate: marker}); muteErr != nil {
 			return errors.Join(fmt.Errorf("mute: %w", muteErr), captcha.DeleteMutedUser(userID, chatID))
 		}
 		log.Infof("User %d muted in chat %d, will be unmuted at %s", userID, chatID, unmuteAt.Format(time.RFC3339))
@@ -2392,8 +2488,9 @@ func unmuteExpiredCaptchaUsers(bot *gotgbot.Bot) {
 			log.Warnf("[CaptchaUnmute] Could not read user %d in chat %d (will retry): %v", user.UserID, user.ChatID, liveErr)
 			continue
 		}
-		if status := member.GetStatus(); status != "member" && status != "restricted" {
-			log.Infof("[CaptchaUnmute] User %d in chat %d is %s, removing from muted list", user.UserID, user.ChatID, status)
+		if !captchaScheduleOwnsMute(member.MergeChatMember(), user.MuteUntil) {
+			log.Infof("[CaptchaUnmute] User %d in chat %d is %s and no longer under the captcha's mute, removing from muted list",
+				user.UserID, user.ChatID, member.GetStatus())
 			if _, deleteErr := captcha.DeleteMutedUserIfUnchanged(user.ID, user.UnmuteAt); deleteErr != nil {
 				log.Errorf("[CaptchaUnmute] Failed to delete schedule %d: %v", user.ID, deleteErr)
 			}

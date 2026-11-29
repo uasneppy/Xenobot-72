@@ -54,10 +54,14 @@ func (StoredMessages) TableName() string {
 }
 
 type CaptchaMutedUsers struct {
-	ID        uint      `gorm:"primaryKey;autoIncrement" json:"-"`
-	UserID    int64     `gorm:"column:user_id;not null;uniqueIndex:uk_captcha_muted_user_chat" json:"user_id,omitempty"`
-	ChatID    int64     `gorm:"column:chat_id;not null;uniqueIndex:uk_captcha_muted_user_chat;index:idx_captcha_muted_users_chat_id" json:"chat_id,omitempty"`
-	UnmuteAt  time.Time `gorm:"column:unmute_at;not null;index:idx_captcha_unmute_at" json:"unmute_at,omitempty"`
+	ID       uint      `gorm:"primaryKey;autoIncrement" json:"-"`
+	UserID   int64     `gorm:"column:user_id;not null;uniqueIndex:uk_captcha_muted_user_chat" json:"user_id,omitempty"`
+	ChatID   int64     `gorm:"column:chat_id;not null;uniqueIndex:uk_captcha_muted_user_chat;index:idx_captcha_muted_users_chat_id" json:"chat_id,omitempty"`
+	UnmuteAt time.Time `gorm:"column:unmute_at;not null;index:idx_captcha_unmute_at" json:"unmute_at,omitempty"`
+	// MuteUntil is the until_date (unix seconds) the captcha's failure mute was sent with, the
+	// marker that proves a live restriction is still the captcha's own (MAL-02). Zero means no
+	// marker: the retry of the challenge mute's unmute, which has no end date.
+	MuteUntil int64     `gorm:"column:mute_until;not null;default:0" json:"mute_until,omitempty"`
 	CreatedAt time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at,omitempty"`
 }
 

@@ -355,8 +355,10 @@ func (m moduleStruct) listApprovedUsers(b *gotgbot.Bot, ctx *ext.Context) error 
 	defer func() { _ = openedFile.Close() }()
 
 	text, _ := tr.GetString(strings.ToLower(m.moduleName) + "_approved_list_file_caption")
+	// The file answers the chat the command came from, like the inline list: through a PM
+	// connection chat is the group, and its members must not receive the reasons (MAL-04).
 	_, err = b.SendDocument(
-		chat.Id,
+		msg.Chat.Id,
 		gotgbot.InputFileByReader("approved_users.txt", openedFile),
 		&gotgbot.SendDocumentOpts{
 			Caption: func() string { return fmt.Sprintf(text, html.EscapeString(chat.Title)) }(),
@@ -459,7 +461,7 @@ func (m moduleStruct) unapproveAllCallback(b *gotgbot.Bot, ctx *ext.Context) err
 				"chatId": query.Message.GetChat().Id,
 				"error":  err,
 			}).Error("Failed to remove all approved users")
-			helpText, _ = tr.GetString(strings.ToLower(m.moduleName)+"_unapproveall_error", i18n.TranslationParams{"error": err.Error()})
+			helpText, _ = tr.GetString(strings.ToLower(m.moduleName)+"_unapproveall_error", i18n.TranslationParams{"error": html.EscapeString(err.Error())})
 		} else {
 			helpText, _ = tr.GetString(strings.ToLower(m.moduleName) + "_unapproveall_done")
 		}

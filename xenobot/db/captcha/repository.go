@@ -447,7 +447,7 @@ func deleteCaptchaAttemptAtomic(
 			return err
 		}
 		if scheduleUnmute {
-			return createMutedUser(tx, userID, chatID, time.Now().UTC())
+			return createMutedUser(tx, userID, chatID, time.Now().UTC(), 0)
 		}
 		return nil
 	})
@@ -640,19 +640,28 @@ func DeleteCaptchaAttemptsByIDs(ids []uint) (int64, error) {
 	return deleted, nil
 }
 
+// CreateMutedUser schedules the unmute of a captcha mute that has no end date marker (the
+// challenge mute). A row already there is overwritten, its marker cleared.
 func CreateMutedUser(userID, chatID int64, unmuteAt time.Time) error {
-	return createMutedUser(db.DB, userID, chatID, unmuteAt)
+	return createMutedUser(db.DB, userID, chatID, unmuteAt, 0)
 }
 
-func createMutedUser(database *gorm.DB, userID, chatID int64, unmuteAt time.Time) error {
+// CreateMutedUserWithMarker schedules the unmute of the captcha's failure mute, sent with
+// until_date = muteUntil, the marker the unmute paths match before they lift it.
+func CreateMutedUserWithMarker(userID, chatID int64, unmuteAt time.Time, muteUntil int64) error {
+	return createMutedUser(db.DB, userID, chatID, unmuteAt, muteUntil)
+}
+
+func createMutedUser(database *gorm.DB, userID, chatID int64, unmuteAt time.Time, muteUntil int64) error {
 	mutedUser := &models.CaptchaMutedUsers{
-		UserID:   userID,
-		ChatID:   chatID,
-		UnmuteAt: unmuteAt,
+		UserID:    userID,
+		ChatID:    chatID,
+		UnmuteAt:  unmuteAt,
+		MuteUntil: muteUntil,
 	}
 	return database.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "user_id"}, {Name: "chat_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"unmute_at"}),
+		DoUpdates: clause.AssignmentColumns([]string{"unmute_at", "mute_until"}),
 	}).Create(mutedUser).Error
 }
 
