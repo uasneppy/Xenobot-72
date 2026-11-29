@@ -429,6 +429,8 @@ func applyBackupExport(b *gotgbot.Bot, tr *i18n.Translator, chatID int64, chatTi
 	}
 	if err != nil {
 		log.Errorf("[Backup] Failed to send document: %v", err)
+		// No file reached the admin, so the cooldown slot is given back for a retry (MAL-06).
+		limiter.ReleaseExport(chatID)
 		return backupExportResult{
 			Outcome:     backupExportSendFailed,
 			ModuleCount: len(bkp.Data),
@@ -502,9 +504,8 @@ func (m moduleStruct) exportHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		text, _ := tr.GetString("backup_export_start_bot")
 		_, _ = msg.Reply(b, text, formatting.Shtml())
 	case backupExportSendFailed:
-		text, _ := tr.GetString("backup_export_success_text", i18n.TranslationParams{
-			"modules": fmt.Sprintf("%d", res.ModuleCount),
-		})
+		// No file was delivered, so the admin is told so, never that the export succeeded (MAL-06).
+		text, _ := tr.GetString("backup_export_failed")
 		_, _ = msg.Reply(b, text, formatting.Shtml())
 	case backupExportSent:
 	}
