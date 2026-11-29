@@ -38,15 +38,9 @@ var reactionsModule = moduleStruct{
 	handlerGroup: 8,
 }
 
-var supportedReactionEmoji = []string{
-	"❤", "👍", "👎", "🔥", "🥰", "👏", "😁", "🤔", "🤯", "😱", "🤬", "😢",
-	"🎉", "🤩", "🤮", "💩", "🙏", "👌", "🕊", "🤡", "🥱", "🥴", "😍", "🐳",
-	"❤‍🔥", "🌚", "🌭", "💯", "🤣", "⚡", "🍌", "🏆", "💔", "🤨", "😐", "🍓",
-	"🍾", "💋", "🖕", "😈", "😴", "😭", "🤓", "👻", "👨‍💻", "👀", "🎃", "🙈",
-	"😇", "😨", "🤝", "✍", "🤗", "🫡", "🎅", "🎄", "☃", "💅", "🤪", "🗿",
-	"🆒", "💘", "🙉", "🦄", "😘", "💊", "🙊", "😎", "👾", "🤷‍♂", "🤷",
-	"🤷‍♀", "😡",
-}
+// supportedReactionEmoji are Telegram's standard reaction emoji (without U+FE0F). The set lives in
+// xenobot/db/reactions so the backup import checks the same set.
+var supportedReactionEmoji = reactions.SupportedEmoji
 
 func LoadReactions(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandler(helpers.NewBotCommand("addreaction", reactionsModule.addReaction))
@@ -732,12 +726,12 @@ type reactionAddResult struct {
 
 // normaliseReactionEmoji is the emoji as the reaction is stored: trimmed, with every U+FE0F stripped.
 func normaliseReactionEmoji(raw string) string {
-	return strings.ReplaceAll(strings.TrimSpace(raw), "\ufe0f", "")
+	return reactions.NormaliseEmoji(raw)
 }
 
 // reactionsCapMax is the most reactions one chat can have. It is a soft cap read before the insert, so two
 // concurrent adds can pass it by one. Replacing the emoji of an existing keyword is allowed at the cap.
-const reactionsCapMax = 100
+const reactionsCapMax = reactions.MaxPerChat
 
 // applyReactionAdd stores one reaction of a chat: the one write path of /addreaction and of the Reactions page.
 // The emoji must be one of Telegram's reactions (supportedReactionEmoji, after U+FE0F is stripped). With

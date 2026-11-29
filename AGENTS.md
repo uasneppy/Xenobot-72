@@ -3809,7 +3809,15 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   target's link alone (`/reset` still clears it). Imported filters, blacklist words and notes get the commands' checks
   (`content.KeywordTooBroad`, at most `content.ListKeywordMaxRunes` code points, `content.NoteNameInvalid`, every button
   link `content.ValidButtonURL`), are stored lower-cased, a repeat after lower-casing keeps the first, and every entry left
-  out is counted in `ImportReport.Skipped`. `ImportChatDataReport` returns the report and the `/import` confirmation
+  out is counted in `ImportReport.Skipped`. Imported reactions get the Reactions page's limits too (DB-06): the keyword
+  trimmed and lower-cased, at most `reactions.MaxKeywordRunes` (100) code points, an emoji of `reactions.SupportedEmoji` after
+  U+FE0F is stripped (the set lives in `xenobot/db/reactions`, which `xenobot/modules` reads as `supportedReactionEmoji`, because
+  backup cannot import modules), the first row of each keyword and at most `reactions.MaxPerChat` (100) rows; approvals, locks
+  and disabled commands keep the first row of each unique key (user, lock type, command), so a repeat no longer aborts the whole
+  import; every row left out is counted. A disabled-command row whose `disabled` key is omitted (the export omits it exactly when
+  false) imports as not disabled, and `disabling.DisableCMD` sets `disabled = true` on an existing row (`ON CONFLICT DO UPDATE`),
+  so `/disable` works on it (`TestImportReactionsTakeTheCommandsLimits`, `TestImportDropsDuplicateKeys`,
+  `TestDisableAfterImportOfAnEnabledRow`, `TestDisableCommandFlipsAStoredFalseRow`). `ImportChatDataReport` returns the report and the `/import` confirmation
   adds `backup_import_skipped_entries` and `backup_import_log_skipped` to its success message
   (`TestGreetingsBackupDropsLastMessageIDs`, `TestImportNeverTakesTheLogChannel`, `TestImportSkipsInvalidListEntries`,
   `TestBackupConfirmImportReportsWhatItLeftOut`). The warns export (Phase 26 plan 26-06, D-37, `exportedWarns`) carries what
