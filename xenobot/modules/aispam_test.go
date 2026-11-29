@@ -801,13 +801,8 @@ func TestAISpamBreakerPrunesStale(t *testing.T) {
 // its deletions without sleeping. Unlike the shutdown drain it neither closes the queue nor
 // cancels the checks, so the next test can still queue one.
 func waitAISpamChecks() {
-	done := make(chan struct{})
-	go func() {
-		aispamInFlight.Wait()
-		close(done)
-	}()
 	select {
-	case <-done:
+	case <-aispamInFlight.idleChan():
 	case <-time.After(30 * time.Second):
 	}
 }

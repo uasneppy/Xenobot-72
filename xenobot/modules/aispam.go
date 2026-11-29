@@ -431,9 +431,13 @@ func aispamMirrorDeletion(task aispamTask, verdict *aispamVerdict) {
 var (
 	aispamWorkersOnce sync.Once
 	aispamQueue       chan aispamTask
-	aispamInFlight    sync.WaitGroup
-	// aispamDraining is set before the shutdown drain so a late update cannot
-	// Add to the WaitGroup after Wait has seen zero.
+	// aispamInFlight counts the checks queued or running. It is a raidPostTracker, not a
+	// sync.WaitGroup, because a late update can start a count while the shutdown drain is
+	// already waiting: a WaitGroup forbids an Add from zero concurrent with Wait and can
+	// panic in Done (LKR-06), while the tracker allows it.
+	aispamInFlight raidPostTracker
+	// aispamDraining is set before the shutdown drain so a late update is shed instead of
+	// started once the drain is waiting.
 	aispamDraining atomic.Bool
 )
 
@@ -480,7 +484,7 @@ func aispamWorker() {
 
 	for task := range aispamQueue {
 		func() {
-			defer aispamInFlight.Done()
+			defer aispamInFlight.finish()
 			defer error_handling.RecoverFromPanic("processAISpam", "aispam")
 			processAISpam(task)
 		}()
@@ -497,9 +501,9 @@ func aispamEnqueue(task aispamTask) bool {
 	// The counter is bumped before the drain flag is read. A check counted here
 	// is therefore either waited for by DrainAISpamChecks, or observes the flag
 	// and is shed without any work: nothing can start after the drain returns.
-	aispamInFlight.Add(1)
+	aispamInFlight.start()
 	if aispamDraining.Load() {
-		aispamInFlight.Done()
+		aispamInFlight.finish()
 		aispamShed.Add(1)
 		return false
 	}
@@ -508,7 +512,7 @@ func aispamEnqueue(task aispamTask) bool {
 	case aispamQueue <- task:
 		return true
 	default:
-		aispamInFlight.Done()
+		aispamInFlight.finish()
 		aispamShed.Add(1)
 		log.WithFields(log.Fields{
 			"chat_id": task.chatID,
@@ -533,14 +537,8 @@ func DrainAISpamChecks() {
 	aispamDraining.Store(true)
 	aispamCancel()
 
-	done := make(chan struct{})
-	go func() {
-		aispamInFlight.Wait()
-		close(done)
-	}()
-
 	select {
-	case <-done:
+	case <-aispamInFlight.idleChan():
 	case <-time.After(aispamDrainTimeout):
 		log.Warn("[AISpam] shutdown drain timed out with checks still in flight")
 	}
