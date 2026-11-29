@@ -3,6 +3,7 @@ package migrations
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -54,11 +55,16 @@ func (m *MigrationRunner) RunMigrations() error {
 	// on another connection and silently return false, and a recycled connection would drop the
 	// lock mid-run.
 	if m.db != nil && m.db.Name() == "postgres" {
-		release, err := m.acquireMigrationLock()
+		conn, release, err := m.lockMigrations()
 		if err != nil {
 			return err
 		}
 		defer release()
+		// Every query of the run goes through the connection that holds the lock, so a pool of
+		// one connection (DB_MAX_OPEN_CONNS=1) does not wait for a second one for ever.
+		pooled := m.db
+		m.db = bindToConn(m.db, conn)
+		defer func() { m.db = pooled }()
 	}
 
 	if err := m.ensureMigrationsTable(); err != nil {
@@ -89,20 +95,34 @@ const (
 // acquireMigrationLock takes the migration lock on a dedicated connection and returns the function
 // that releases it on that same connection and closes it.
 func (m *MigrationRunner) acquireMigrationLock() (func(), error) {
+	_, release, err := m.lockMigrations()
+	return release, err
+}
+
+// bindToConn returns a session of db whose every statement, transactions included, runs on conn.
+func bindToConn(db *gorm.DB, conn *sql.Conn) *gorm.DB {
+	bound := db.Session(&gorm.Session{})
+	bound.Statement.ConnPool = conn
+	return bound
+}
+
+// lockMigrations takes the migration lock on a dedicated connection and returns that connection
+// and the function that releases the lock on it and closes it.
+func (m *MigrationRunner) lockMigrations() (*sql.Conn, func(), error) {
 	sqlDB, err := m.db.DB()
 	if err != nil {
-		return nil, fmt.Errorf("failed to get the database handle for the migration lock: %w", err)
+		return nil, nil, fmt.Errorf("failed to get the database handle for the migration lock: %w", err)
 	}
 	ctx := context.Background()
 	conn, err := sqlDB.Conn(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open a connection for the migration lock: %w", err)
+		return nil, nil, fmt.Errorf("failed to open a connection for the migration lock: %w", err)
 	}
 	if _, err := conn.ExecContext(ctx, migrationLockSQL); err != nil {
 		_ = conn.Close()
-		return nil, fmt.Errorf("failed to acquire migration lock: %w", err)
+		return nil, nil, fmt.Errorf("failed to acquire migration lock: %w", err)
 	}
-	return func() {
+	return conn, func() {
 		var released bool
 		if err := conn.QueryRowContext(ctx, migrationUnlockSQL).Scan(&released); err != nil {
 			log.Warnf("[Migrations] Failed to release migration lock: %v", err)
