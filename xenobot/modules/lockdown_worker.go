@@ -375,24 +375,24 @@ func lockdownDeclineOne(ctx context.Context, b *gotgbot.Bot, row models.Lockdown
 	})
 
 	if isJoinRequestGone(err) {
-		moveLockdownJoiner(row.ID, models.JoinerStateActing, models.JoinerStateDeclined, "", false)
+		moveDeclinedJoiner(row.ID, models.JoinerStateActing, models.JoinerStateDeclined, "", false)
 		return true
 	}
 	switch lockdownClassify(ctx, err) {
 	case lockdownCallDone:
-		moveLockdownJoiner(row.ID, models.JoinerStateActing, models.JoinerStateDeclined, "", false)
+		moveDeclinedJoiner(row.ID, models.JoinerStateActing, models.JoinerStateDeclined, "", false)
 		return true
 	case lockdownCallRetryFree:
-		moveLockdownJoiner(row.ID, models.JoinerStateActing, models.JoinerStatePending, "", false)
+		moveDeclinedJoiner(row.ID, models.JoinerStateActing, models.JoinerStatePending, "", false)
 		return false
 	}
 
 	log.Warnf("[Lockdown] decline of the join request of user %d in chat %d failed: %v", row.UserID, row.ChatID, err)
 	if row.Attempts+1 >= lockdownMaxAttempts {
-		moveLockdownJoiner(row.ID, models.JoinerStateActing, models.JoinerStateDeclineFailed, telegramErrorDetail(err), true)
+		moveDeclinedJoiner(row.ID, models.JoinerStateActing, models.JoinerStateDeclineFailed, telegramErrorDetail(err), true)
 		return true
 	}
-	moveLockdownJoiner(row.ID, models.JoinerStateActing, models.JoinerStatePending, telegramErrorDetail(err), true)
+	moveDeclinedJoiner(row.ID, models.JoinerStateActing, models.JoinerStatePending, telegramErrorDetail(err), true)
 	return false
 }
 
@@ -757,6 +757,21 @@ func lockdownPostTally(ctx context.Context, b *gotgbot.Bot, ld models.ChatLockdo
 
 // moveLockdownJoiner moves a row and logs a failed write; the row then stays in its
 // claimed state until the stale-claim release returns it lockdownStaleClaim later.
+// moveDeclinedJoiner records the outcome of a join request's decline. When the row was
+// turned into a join while the decline was in flight (the person came in through an
+// ordinary invite link, LKR-01), it is no longer a request and is put back to pending
+// with no attempt counted, so the worker bans the joiner.
+func moveDeclinedJoiner(id uint, from, to, detail string, countAttempt bool) {
+	moved, err := lockdown.MoveRequestJoiner(id, from, to, detail, countAttempt)
+	if err != nil {
+		log.Errorf("[Lockdown] join request row %d could not move from %s to %s: %v", id, from, to, err)
+		return
+	}
+	if !moved {
+		moveLockdownJoiner(id, from, models.JoinerStatePending, "", false)
+	}
+}
+
 func moveLockdownJoiner(id uint, from, to, detail string, countAttempt bool) {
 	if _, err := lockdown.MoveJoiner(id, from, to, detail, countAttempt); err != nil {
 		log.Errorf("[Lockdown] joiner row %d could not move from %s to %s: %v", id, from, to, err)
