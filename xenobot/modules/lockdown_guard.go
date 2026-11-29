@@ -523,8 +523,14 @@ func lockdownExistingJoin(ld *models.ChatLockdown, row *models.LockdownJoiner, r
 	fresh := !row.UpdatedAt.Before(now.Add(-lockdownJoinDedupeWindow))
 	finished := slices.Contains(lockdownReclaimStates, row.State)
 
-	if row.JoinPath == models.JoinPathRequest && rec.Path != models.JoinPathRequest && finished {
-		return lockdownReclaim(ld, row, rec, verdict, now)
+	if row.JoinPath == models.JoinPathRequest && rec.Path != models.JoinPathRequest {
+		if finished {
+			return lockdownReclaim(ld, row, rec, verdict, now)
+		}
+		// The person requested to join and then came in through an ordinary invite link
+		// while the request was still open: the join is a different event, never a second
+		// delivery of the request (LKR-01).
+		return lockdownConvertRequest(ld, row, rec)
 	}
 	if row.State == models.JoinerStateExempt && fresh {
 		return true, true
@@ -551,6 +557,24 @@ func lockdownExistingJoin(ld *models.ChatLockdown, row *models.LockdownJoiner, r
 		return false, true
 	}
 	return lockdownReclaim(ld, row, rec, verdict, now.Add(-lockdownJoinDedupeWindow))
+}
+
+// lockdownConvertRequest turns an open join request row into the join rec describes,
+// so the worker bans the joiner. A join performed by an admin who let the person in is
+// exempt only through the chat_member path's own rule once the row is a join, so the
+// joiner is held (never let in) here. done false means the row changed meanwhile and the
+// caller should look at it again.
+func lockdownConvertRequest(ld *models.ChatLockdown, row *models.LockdownJoiner, rec lockdown.JoinRecord) (letIn, done bool) {
+	converted, err := lockdown.ConvertRequestJoin(row.ID, rec)
+	if err != nil {
+		// Fail open, like a failed insert: a ban the lift cannot find is never undone.
+		log.Errorf("[Lockdown] join request row %d could not be converted for user %d, letting them in: %v", row.ID, rec.UserID, err)
+		return true, true
+	}
+	if !converted {
+		return false, false
+	}
+	return lockdownPendingHeld(ld, row.ID, rec.UserID, true), true
 }
 
 // lockdownReclaim takes a finished row back for a new join. notAfter is the cut-off

@@ -223,8 +223,9 @@ func aispamEligible(botUsername string, chat *gotgbot.Chat, msg *gotgbot.Message
 }
 
 // aispamIsCommandForBot reports whether the message is one of this bot's own
-// commands: a bare /command, or /command@thisbot. A slash-prefixed message
-// aimed at another bot is not ours, and is still judged.
+// commands: a bare /command, or /command@thisbot, whose name this bot registers. A
+// slash-prefixed message aimed at another bot, or naming no command of this bot
+// (`/x scam link`), is not ours, and is still judged (LKR-03).
 func aispamIsCommandForBot(text, botUsername string) bool {
 	fields := strings.Fields(text)
 	if len(fields) == 0 {
@@ -233,6 +234,9 @@ func aispamIsCommandForBot(text, botUsername string) bool {
 
 	name, addressedTo, addressed := strings.Cut(fields[0], "@")
 	if len(name) < 2 || name[0] != '/' {
+		return false
+	}
+	if !helpers.IsBotCommand(name[1:]) {
 		return false
 	}
 	if !addressed {
@@ -431,9 +435,13 @@ func aispamMirrorDeletion(task aispamTask, verdict *aispamVerdict) {
 var (
 	aispamWorkersOnce sync.Once
 	aispamQueue       chan aispamTask
-	aispamInFlight    sync.WaitGroup
-	// aispamDraining is set before the shutdown drain so a late update cannot
-	// Add to the WaitGroup after Wait has seen zero.
+	// aispamInFlight counts the checks queued or running. It is a raidPostTracker, not a
+	// sync.WaitGroup, because a late update can start a count while the shutdown drain is
+	// already waiting: a WaitGroup forbids an Add from zero concurrent with Wait and can
+	// panic in Done (LKR-06), while the tracker allows it.
+	aispamInFlight raidPostTracker
+	// aispamDraining is set before the shutdown drain so a late update is shed instead of
+	// started once the drain is waiting.
 	aispamDraining atomic.Bool
 )
 
@@ -480,7 +488,7 @@ func aispamWorker() {
 
 	for task := range aispamQueue {
 		func() {
-			defer aispamInFlight.Done()
+			defer aispamInFlight.finish()
 			defer error_handling.RecoverFromPanic("processAISpam", "aispam")
 			processAISpam(task)
 		}()
@@ -497,9 +505,9 @@ func aispamEnqueue(task aispamTask) bool {
 	// The counter is bumped before the drain flag is read. A check counted here
 	// is therefore either waited for by DrainAISpamChecks, or observes the flag
 	// and is shed without any work: nothing can start after the drain returns.
-	aispamInFlight.Add(1)
+	aispamInFlight.start()
 	if aispamDraining.Load() {
-		aispamInFlight.Done()
+		aispamInFlight.finish()
 		aispamShed.Add(1)
 		return false
 	}
@@ -508,7 +516,7 @@ func aispamEnqueue(task aispamTask) bool {
 	case aispamQueue <- task:
 		return true
 	default:
-		aispamInFlight.Done()
+		aispamInFlight.finish()
 		aispamShed.Add(1)
 		log.WithFields(log.Fields{
 			"chat_id": task.chatID,
@@ -533,14 +541,8 @@ func DrainAISpamChecks() {
 	aispamDraining.Store(true)
 	aispamCancel()
 
-	done := make(chan struct{})
-	go func() {
-		aispamInFlight.Wait()
-		close(done)
-	}()
-
 	select {
-	case <-done:
+	case <-aispamInFlight.idleChan():
 	case <-time.After(aispamDrainTimeout):
 		log.Warn("[AISpam] shutdown drain timed out with checks still in flight")
 	}
@@ -736,6 +738,9 @@ var aispamDescriptions = struct {
 	entries map[int64]aispamChatDescriptionEntry
 }{entries: make(map[int64]aispamChatDescriptionEntry)}
 
+// aispamDescriptionTimeout bounds the getChat that reads a chat's description.
+const aispamDescriptionTimeout = 5 * time.Second
+
 func aispamChatDescription(b *gotgbot.Bot, chatID int64) string {
 	now := time.Now()
 
@@ -746,10 +751,19 @@ func aispamChatDescription(b *gotgbot.Bot, chatID int64) string {
 		return entry.description
 	}
 
+	// The lookup derives from the pool's context, so the shutdown drain cuts it short like
+	// every provider call of a check (LKR-08), and is bounded on its own.
+	root := aispamContext()
+	callCtx, cancel := context.WithTimeout(root, aispamDescriptionTimeout)
+	defer cancel()
 	description := ""
-	if chat, err := b.GetChat(chatID, nil); err == nil && chat != nil {
+	if chat, err := b.GetChatWithContext(callCtx, chatID, nil); err == nil && chat != nil {
 		description = chat.Description
 	} else if err != nil {
+		if root.Err() != nil {
+			// Cut off by the shutdown: nothing is known, so nothing is cached.
+			return ""
+		}
 		log.WithFields(log.Fields{"chat_id": chatID, "error": err}).Debug("[AISpam] chat description unavailable")
 	}
 
