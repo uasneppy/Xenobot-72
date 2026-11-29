@@ -89,7 +89,7 @@ var (
 	errSettingsBackupPayloadTooLarge = errors.New("backup settings: pending import payload exceeds size limit")
 
 	backupDownloadBaseURL     = "https://api.telegram.org/file/bot"
-	backupDownloadHTTPClient  = &http.Client{}
+	backupDownloadHTTPClient  = &http.Client{CheckRedirect: refuseTelegramFileRedirect}
 	backupExportChatData      = backup.ExportChatData
 	settingsBackupRedisClient = settingsCopyDefaultRedis
 )
