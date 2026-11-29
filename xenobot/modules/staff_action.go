@@ -88,7 +88,17 @@ func LoadStaffActions(dispatcher *ext.Dispatcher) {
 // staffActionEntry is the interceptor of one command.
 func staffActionEntry(spec staffCommandSpec) handlers.Response {
 	return func(b *gotgbot.Bot, ctx *ext.Context) error {
-		if !isStaffChatCached(ctx.EffectiveChat) {
+		isStaff, err := isStaffChatCached(ctx.EffectiveChat)
+		if err != nil {
+			// The gate could not be read. Falling through would let the per-group
+			// command act in the chat itself, which may be a Staff Group (a staff
+			// /ban would ban the target in the Staff Group), so the command is refused
+			// (STF-07).
+			text, _ := ctxTr(ctx).GetString("staff_act_abort_check_failed")
+			replyStaffAction(b, ctx.EffectiveMessage, text)
+			return ext.EndGroups
+		}
+		if !isStaff {
 			return ext.ContinueGroups
 		}
 		return staffModule.handleStaffAction(b, ctx, spec)
@@ -97,12 +107,17 @@ func staffActionEntry(spec staffCommandSpec) handlers.Response {
 
 // isStaffChatCached is the cheap gate: a group or supergroup the cached lookup
 // knows as a Staff Group. It can be stale, so handleStaffAction confirms with a
-// fresh read before doing anything.
-func isStaffChatCached(chat *gotgbot.Chat) bool {
+// fresh read before doing anything. A failed lookup in a group is an error, never
+// "not a Staff Group".
+func isStaffChatCached(chat *gotgbot.Chat) (bool, error) {
 	if chat == nil || (chat.Type != "group" && chat.Type != "supergroup") {
-		return false
+		return false, nil
 	}
-	return staff.GetStaffGroup(chat.Id) != nil
+	group, err := staff.GetStaffGroupE(chat.Id)
+	if err != nil {
+		return false, err
+	}
+	return group != nil, nil
 }
 
 // replyStaffAction replies to the command message in HTML and logs a failure.
