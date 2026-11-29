@@ -1325,6 +1325,22 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 		}
 	}
 
+	// A restriction survives a leave, so a member someone else restricted can rejoin and meet the
+	// captcha. Its mute and the unmute after a pass (or a rollback) would replace that restriction
+	// with the group's defaults, so such a joiner is left as they are and gets no challenge
+	// (MAL-01), as memberReqMuteOverRestriction does for the requirement mute.
+	if live := userMember.MergeChatMember(); live.Status == gotgbot.ChatMemberStatusRestricted {
+		othersRestriction, checkErr := captchaJoinerRestrictedByOthers(bot, chat.Id, userID, live)
+		if checkErr != nil {
+			log.Warnf("[Captcha] Could not tell whose restriction is on joiner %d in chat %d, so no captcha is sent: %v", userID, chat.Id, checkErr)
+			return fmt.Errorf("read the joiner's restriction: %w", checkErr)
+		}
+		if othersRestriction {
+			log.Infof("[Captcha] Joiner %d in chat %d is already restricted by someone else, so no captcha is sent", userID, chat.Id)
+			return errCaptchaJoinerRestricted
+		}
+	}
+
 	validatedUser := userMember.GetUser()
 	validatedUserName := userName
 	if validatedUser.FirstName != "" {
@@ -1442,6 +1458,42 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 	scheduleCaptchaTimeout(bot, preAttempt)
 
 	return nil
+}
+
+// errCaptchaJoinerRestricted is a join SendCaptcha left alone because someone other than the
+// captcha restricted the joiner (MAL-01): the join is handled as if the captcha were off.
+var errCaptchaJoinerRestricted = errors.New("joiner already restricted by someone else")
+
+// captchaJoinerRestrictedByOthers reports whether a restricted joiner's live restriction was placed
+// by someone other than the captcha and takes a right away from the group's defaults (the
+// permissions a captcha unmute would write). The captcha's own mutes are a pending attempt's
+// challenge mute (no end date), a scheduled retry of its unmute (no end date) and a failure mute
+// whose end date is its stored marker. Any read that fails is an error, so nothing is muted or
+// unmuted on a guess.
+func captchaJoinerRestrictedByOthers(bot *gotgbot.Bot, chatID, userID int64, live gotgbot.MergedChatMember) (bool, error) {
+	attempt, err := captcha.GetCaptchaAttemptIncludingExpired(userID, chatID)
+	if err != nil {
+		return false, err
+	}
+	if attempt != nil && live.UntilDate == 0 {
+		return false, nil
+	}
+	row, err := captcha.GetMutedUser(userID, chatID)
+	if err != nil {
+		return false, err
+	}
+	if row != nil && captchaScheduleOwnsMute(live, row.MuteUntil) {
+		return false, nil
+	}
+	chat, err := bot.GetChat(chatID, nil)
+	if err != nil {
+		return false, err
+	}
+	perms, err := resolveUnmutePermissions(chat)
+	if err != nil {
+		return false, err
+	}
+	return memberReqRestrictedBelow(live, perms), nil
 }
 
 // captchaChallengeText is the welcome text of a math or text captcha: the image keys when
