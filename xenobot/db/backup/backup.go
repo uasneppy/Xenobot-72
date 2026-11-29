@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -563,21 +565,21 @@ func importModuleData(tx *gorm.DB, chatID int64, module string, data interface{}
 	case BackupModuleAntiraid:
 		return importAntiraid(tx, chatID, data)
 	case BackupModuleApprovals:
-		return importApprovals(tx, chatID, data)
+		return importApprovals(tx, chatID, data, report)
 	case BackupModuleCaptcha:
 		return importCaptcha(tx, chatID, data)
 	case BackupModuleConnections:
 		return importConnections(tx, chatID, data)
 	case BackupModuleDisabling:
-		return importDisabling(tx, chatID, data)
+		return importDisabling(tx, chatID, data, report)
 	case BackupModuleGreetings:
 		return importGreetings(tx, chatID, data)
 	case BackupModuleLocks:
-		return importLocks(tx, chatID, data)
+		return importLocks(tx, chatID, data, report)
 	case BackupModulePins:
 		return importPins(tx, chatID, data)
 	case BackupModuleReactions:
-		return importReactions(tx, chatID, data)
+		return importReactions(tx, chatID, data, report)
 	case BackupModuleReports:
 		return importReports(tx, chatID, data)
 	case BackupModuleRules:
@@ -700,7 +702,7 @@ func importAntiraid(tx *gorm.DB, chatID int64, payload interface{}) ([]string, e
 	return []string{cacheKey("antiraid", chatID)}, nil
 }
 
-func importApprovals(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
+func importApprovals(tx *gorm.DB, chatID int64, payload interface{}, report *ImportReport) ([]string, error) {
 	var data ApprovalsBackup
 	if err := decodeModuleData(payload, BackupModuleApprovals, &data); err != nil {
 		return nil, err
@@ -711,6 +713,10 @@ func importApprovals(tx *gorm.DB, chatID int64, payload interface{}) ([]string, 
 		}
 		data.ApprovedUsers[i].ChatID = chatID
 	}
+	// A user listed twice would hit the unique key and abort the whole import (DB-06): keep the first.
+	data.ApprovedUsers = keepValidEntries(data.ApprovedUsers, report, func(a *models.ApprovedUsers) (string, bool) {
+		return strconv.FormatInt(a.UserID, 10), true
+	})
 	if err := replaceChatRows(tx, chatID, data.ApprovedUsers); err != nil {
 		return nil, err
 	}
@@ -773,7 +779,7 @@ func importConnections(tx *gorm.DB, chatID int64, payload interface{}) ([]string
 	return nil, replaceChatSetting(tx, chatID, data.Settings)
 }
 
-func importDisabling(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) { //nolint:dupl // module-specific schema
+func importDisabling(tx *gorm.DB, chatID int64, payload interface{}, report *ImportReport) ([]string, error) { //nolint:dupl // module-specific schema
 	var data DisablingBackup
 	if err := decodeModuleData(payload, BackupModuleDisabling, &data); err != nil {
 		return nil, err
@@ -787,6 +793,10 @@ func importDisabling(tx *gorm.DB, chatID int64, payload interface{}) ([]string, 
 		}
 		data.Commands[i].ChatId = chatID
 	}
+	// A command listed twice would hit the unique key and abort the whole import (DB-06): keep the first.
+	data.Commands = keepValidEntries(data.Commands, report, func(c *models.DisableSettings) (string, bool) {
+		return c.Command, true
+	})
 	if err := replaceChatSetting(tx, chatID, data.ChatSettings); err != nil {
 		return nil, err
 	}
@@ -847,7 +857,7 @@ func importGreetings(tx *gorm.DB, chatID int64, payload interface{}) ([]string, 
 	return []string{cacheKey("greetings", chatID)}, nil
 }
 
-func importLocks(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) { //nolint:dupl // module-specific schema
+func importLocks(tx *gorm.DB, chatID int64, payload interface{}, report *ImportReport) ([]string, error) { //nolint:dupl // module-specific schema
 	var data LocksBackup
 	if err := decodeModuleData(payload, BackupModuleLocks, &data); err != nil {
 		return nil, err
@@ -858,6 +868,10 @@ func importLocks(tx *gorm.DB, chatID int64, payload interface{}) ([]string, erro
 		}
 		data.Locks[i].ChatId = chatID
 	}
+	// A lock type listed twice would hit the unique key and abort the whole import (DB-06): keep the first.
+	data.Locks = keepValidEntries(data.Locks, report, func(l *models.LockSettings) (string, bool) {
+		return l.LockType, true
+	})
 	if err := replaceChatRows(tx, chatID, data.Locks); err != nil {
 		return nil, err
 	}
@@ -905,7 +919,7 @@ func importPins(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error
 	return nil, replaceChatSetting(tx, chatID, data.Settings)
 }
 
-func importReactions(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
+func importReactions(tx *gorm.DB, chatID int64, payload interface{}, report *ImportReport) ([]string, error) {
 	var data ReactionsBackup
 	if err := decodeModuleData(payload, BackupModuleReactions, &data); err != nil {
 		return nil, err
@@ -922,6 +936,19 @@ func importReactions(tx *gorm.DB, chatID int64, payload interface{}) ([]string, 
 		if !reactions.ValidCooldownSecs(data.Reactions[i].CooldownSecs) {
 			data.Reactions[i].CooldownSecs = 0
 		}
+	}
+	// The commands' limits (DB-06): the keyword lower-cased and at most reactions.MaxKeywordRunes code points,
+	// an emoji Telegram takes as a reaction, one row per keyword (the first) and at most reactions.MaxPerChat.
+	data.Reactions = keepValidEntries(data.Reactions, report, func(r *models.Reactions) (string, bool) {
+		r.Keyword = strings.ToLower(strings.TrimSpace(r.Keyword))
+		r.Emoji = reactions.NormaliseEmoji(r.Emoji)
+		return r.Keyword, r.Keyword != "" &&
+			utf8.RuneCountInString(r.Keyword) <= reactions.MaxKeywordRunes &&
+			slices.Contains(reactions.SupportedEmoji, r.Emoji)
+	})
+	if len(data.Reactions) > reactions.MaxPerChat {
+		report.Skipped += len(data.Reactions) - reactions.MaxPerChat
+		data.Reactions = data.Reactions[:reactions.MaxPerChat]
 	}
 	if err := replaceChatRows(tx, chatID, data.Reactions); err != nil {
 		return nil, err

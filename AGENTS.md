@@ -1735,7 +1735,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   explicitly, column-targeted upserts, strictly separate from Owner-only AI consent in `chat_conversations`). Operational Redis state
   lives under `xenobot:presence:{<chat>}:*` outside `xenobot:cache:` (`bot_react:<msgID>` 24 h JSON, `cons:u:<msgID>:<emoji_hex>` 48 h
   distinct-member SETs, `cons:cd` chat cooldown, `cons:done:<msgID>` 48 h once-only latch, `cd:u:<userID>` 24 h user cooldown), while
-  per-chat `AvailableReactions` is cached 20 min under `xenobot:cache:avail_react:<chat>`. Setting reactions uses `IsBig: false` on a
+  per-chat `AvailableReactions` is cached 20 min under `xenobot:cache:avail_react:<chat>`. gotgbot reads `available_reactions: []`
+  (reactions turned off) as nil, which the palette takes for "all allowed", so a `setMessageReaction` that Telegram refuses with a 400
+  naming `REACTION_INVALID` (`presenceReactionRefused`, by code first) stores the negative fact `{All: false, Allowed: nil}` in that same
+  key for its normal TTL (`presenceStoreNoReactions`, CHT-03) instead of evicting it: every caller reads an empty non-All palette as "no
+  reaction possible", so the AI lane sheds before its budget and the provider, Emoji Consensus claims nothing, the cat-sticker roll does
+  nothing and `/inspect` posts its verdict with no reaction, with no `getChat` and no refused set until the entry expires. Setting reactions uses `IsBig: false` on a
   dedicated `presenceReactionPacer` (never `chatPacer`, never tripping `chatBreakers` on Telegram `400`s); clearing a reaction on `👎`
   retraction MUST send explicit non-nil `[]gotgbot.ReactionType{}` (`"reaction":[]` on the wire). `👎` retraction checks `bot_react` in
   Redis before any Telegram call, authorizes the message author, a live group admin, or an anonymous group admin (`mru.User == nil &&
@@ -3832,7 +3837,15 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   target's link alone (`/reset` still clears it). Imported filters, blacklist words and notes get the commands' checks
   (`content.KeywordTooBroad`, at most `content.ListKeywordMaxRunes` code points, `content.NoteNameInvalid`, every button
   link `content.ValidButtonURL`), are stored lower-cased, a repeat after lower-casing keeps the first, and every entry left
-  out is counted in `ImportReport.Skipped`. `ImportChatDataReport` returns the report and the `/import` confirmation
+  out is counted in `ImportReport.Skipped`. Imported reactions get the Reactions page's limits too (DB-06): the keyword
+  trimmed and lower-cased, at most `reactions.MaxKeywordRunes` (100) code points, an emoji of `reactions.SupportedEmoji` after
+  U+FE0F is stripped (the set lives in `xenobot/db/reactions`, which `xenobot/modules` reads as `supportedReactionEmoji`, because
+  backup cannot import modules), the first row of each keyword and at most `reactions.MaxPerChat` (100) rows; approvals, locks
+  and disabled commands keep the first row of each unique key (user, lock type, command), so a repeat no longer aborts the whole
+  import; every row left out is counted. A disabled-command row whose `disabled` key is omitted (the export omits it exactly when
+  false) imports as not disabled, and `disabling.DisableCMD` sets `disabled = true` on an existing row (`ON CONFLICT DO UPDATE`),
+  so `/disable` works on it (`TestImportReactionsTakeTheCommandsLimits`, `TestImportDropsDuplicateKeys`,
+  `TestDisableAfterImportOfAnEnabledRow`, `TestDisableCommandFlipsAStoredFalseRow`). `ImportChatDataReport` returns the report and the `/import` confirmation
   adds `backup_import_skipped_entries` and `backup_import_log_skipped` to its success message
   (`TestGreetingsBackupDropsLastMessageIDs`, `TestImportNeverTakesTheLogChannel`, `TestImportSkipsInvalidListEntries`,
   `TestBackupConfirmImportReportsWhatItLeftOut`). The warns export (Phase 26 plan 26-06, D-37, `exportedWarns`) carries what
@@ -4086,9 +4099,18 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `staff_role_exclusivity_guard()` in place so both fresh installs and upgraded databases use `'xenobot:staff_role:'`.
 - Name new files with a timestamp greater than every existing one; order is plain filename sort.
 - Each file runs in one transaction: no top-level `BEGIN`/`COMMIT`/`ROLLBACK`, no `CREATE INDEX CONCURRENTLY`.
-- Change `xenobot/db/migrations/runner.go` and `scripts/migrate_psql.sh` together; both appliers must agree. Both strip a
-  top-level `BEGIN` or `COMMIT`; the runner refuses a top-level `START TRANSACTION`, `END`, `ROLLBACK` or `ABORT` (the script
-  refuses `ROLLBACK` and, reading line by line, cannot tell a top-level `END` from a PL/pgSQL one), DB-09.
+- Change `xenobot/db/migrations/runner.go` and `scripts/migrate_psql.sh` (with `scripts/migrate_psql_rules.pl`, which must sit
+  beside it) together; both appliers must agree (DB-09). Both strip a top-level `BEGIN` or `COMMIT` and refuse a top-level
+  `START TRANSACTION`, `END`, `ROLLBACK` or `ABORT` (the script through `migrate_psql_rules.pl check`, which blanks comments,
+  quoted strings and dollar-quoted bodies first, so a PL/pgSQL `END;` passes). Both wrap only the `ALTER TABLE ... ADD
+  CONSTRAINT` statements of one rule in the `duplicate_object` DO block: a statement that starts at the beginning of a line with
+  `ALTER TABLE <name> ADD CONSTRAINT <name>` (any letter case, not indented, no `ONLY`), up to its first semicolon, outside any
+  comment, quoted string or dollar-quoted block (`addConstraintMatches` and `wrapAddConstraints` in the runner, `migrate_psql_rules.pl
+  wrap` in the script). Anything else that must tolerate an existing constraint is a hand-written DO block. The script cleans
+  its files into a temp dir in every mode (`MIGRATIONS_DIR`, `scripts/migrations/` or `migrations/`) and takes checksums from
+  the source files. `TestAddConstraintRuleMatchesPsql` runs the Perl rule on every file in `migrations/` and holds it to the
+  runner's matches and rewrite byte for byte, and `TestPsqlScriptRefusesTransactionStatements` holds the two refusals equal
+  (both need `perl`, which every CI runner has; a missing `perl` fails them).
 - The runner takes the advisory lock that serializes replicas on one dedicated `*sql.Conn` held for the whole run and releases
   it on that same connection (DB-03), and cleans `MIGRATIONS_PATH` once, so `./migrations` or `migrations/` works (DB-08).
 
@@ -6512,7 +6534,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `thinkingConfig.thinkingLevel` `low` and nothing else, and the four classic `safetySettings` at `BLOCK_ONLY_HIGH`. Its
   parser accepts enum values in any case and both blocked-prompt shapes (no candidates or an empty list with
   `promptFeedback.blockReason`, refused); `STOP` joins non-thought parts, `MAX_TOKENS` keeps non-blank text, `SAFETY`,
-  `PROHIBITED_CONTENT`, `BLOCKLIST`, `SPII` and `RECITATION` are refused, a blank `STOP` or `MAX_TOKENS` answer (thinking used the whole
+  `PROHIBITED_CONTENT`, `BLOCKLIST`, `SPII`, `RECITATION` and the content-driven `LANGUAGE`, `OTHER`, `IMAGE_SAFETY`,
+  `IMAGE_PROHIBITED_CONTENT`, `IMAGE_RECITATION` and `IMAGE_OTHER` are refused (an answer, never a breaker failure, UTL-08;
+  `MALFORMED_FUNCTION_CALL` and unknown reasons stay no reply), a blank `STOP` or `MAX_TOKENS` answer (thinking used the whole
   budget) is a `*gemini.EmptyAnswerError` (wraps `ErrEmptyAnswer`, so also `ErrNoReply`, and keeps the finish reason and thought tokens),
   anything else wraps `gemini.ErrNoReply`. A transport failure (reset, TLS, dropped body; never a context error) is retried once after
   500 ms, in the Gemini and Featherless clients. Its
