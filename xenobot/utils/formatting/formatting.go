@@ -5,13 +5,11 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"html"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf16"
-	"unicode/utf8"
 
 	tgmd2html "github.com/PaulSonOfLars/gotg_md2html"
 
@@ -94,9 +92,13 @@ func Shtml() *gotgbot.SendMessageOpts {
 	}
 }
 
+// SplitMessage cuts msg into parts that each fit Telegram's message limit of
+// MaxMessageLength UTF-16 code units (an emoji or any other astral character
+// counts twice), at line breaks where it can and inside a line that is too long
+// on its own, never inside a character.
 func SplitMessage(msg string) []string {
-	totalRunes := utf8.RuneCountInString(msg)
-	if totalRunes <= MaxMessageLength {
+	total := utf16Len(msg)
+	if total <= MaxMessageLength {
 		return []string{msg}
 	}
 
@@ -105,36 +107,34 @@ func SplitMessage(msg string) []string {
 		lines = lines[:len(lines)-1]
 	}
 
-	result := make([]string, 0, totalRunes/MaxMessageLength+1)
+	result := make([]string, 0, total/MaxMessageLength+1)
 
 	smallMsg := ""
-	smallMsgRunes := 0
+	smallMsgUnits := 0
 
 	for _, line := range lines {
-		lineRunes := utf8.RuneCountInString(line)
-		potentialRunes := smallMsgRunes + lineRunes + 1
+		lineUnits := utf16Len(line)
+		potentialUnits := smallMsgUnits + lineUnits + 1
 
-		if potentialRunes <= MaxMessageLength {
+		if potentialUnits <= MaxMessageLength {
 			smallMsg += line + "\n"
-			smallMsgRunes = potentialRunes
+			smallMsgUnits = potentialUnits
 			continue
 		}
 
-		if lineRunes > MaxMessageLength {
+		if lineUnits > MaxMessageLength {
 			if smallMsg != "" {
 				result = append(result, smallMsg)
 				smallMsg = ""
-				smallMsgRunes = 0
+				smallMsgUnits = 0
 			}
-			for chunk := range slices.Chunk([]rune(line), MaxMessageLength) {
-				result = append(result, string(chunk))
-			}
+			result = append(result, splitUTF16(line, MaxMessageLength)...)
 		} else {
 			if smallMsg != "" {
 				result = append(result, smallMsg)
 			}
 			smallMsg = line + "\n"
-			smallMsgRunes = lineRunes + 1
+			smallMsgUnits = lineUnits + 1
 		}
 	}
 
@@ -143,6 +143,34 @@ func SplitMessage(msg string) []string {
 	}
 
 	return result
+}
+
+// utf16Len is the length of s in UTF-16 code units, the unit Telegram counts.
+func utf16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		n += utf16.RuneLen(r)
+	}
+	return n
+}
+
+// splitUTF16 cuts s into pieces of at most limit UTF-16 code units, never inside
+// a character.
+func splitUTF16(s string, limit int) []string {
+	var parts []string
+	start, units := 0, 0
+	for i, r := range s {
+		w := utf16.RuneLen(r)
+		if units+w > limit {
+			parts = append(parts, s[start:i])
+			start, units = i, 0
+		}
+		units += w
+	}
+	if start < len(s) {
+		parts = append(parts, s[start:])
+	}
+	return parts
 }
 
 func MentionHtml(userId int64, name string) string {

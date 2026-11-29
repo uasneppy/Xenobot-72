@@ -145,7 +145,9 @@ func newRedisOptions(cfg *config.Config) (*redis.Options, error) {
 
 	options, err := redis.ParseURL(cfg.RedisURL)
 	if err != nil {
-		return nil, fmt.Errorf("parse REDIS_URL: %w", err)
+		// The parse error embeds the raw URL, password included, so it is never
+		// wrapped: only a redacted form of the URL is reported.
+		return nil, fmt.Errorf("parse REDIS_URL %q (credentials redacted) failed", config.RedactURL(cfg.RedisURL))
 	}
 	if os.Getenv("REDIS_PASSWORD") != "" {
 		options.Password = cfg.RedisPassword
