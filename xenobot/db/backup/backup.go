@@ -613,6 +613,10 @@ func importListModule(tx *gorm.DB, chatID int64, module string, data interface{}
 	return keys, true, err
 }
 
+// adminBlacklistModes are the blacklist actions the admin module's legacy mode may set on every
+// word: the plain actions, which need no duration.
+var adminBlacklistModes = map[string]bool{"warn": true, "mute": true, "kick": true, "ban": true, "none": true}
+
 func importAdmin(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
 	var data AdminBackup
 	if err := decodeModuleData(payload, BackupModuleAdmin, &data); err != nil {
@@ -644,10 +648,13 @@ func importAdmin(tx *gorm.DB, chatID int64, payload interface{}) ([]string, erro
 	if err := replaceChatSetting(tx, chatID, data.ConnectionSettings); err != nil {
 		return nil, fmt.Errorf("restore connection settings: %w", err)
 	}
-	if data.BlacklistMode != "" {
+	// The admin module's blacklist mode is a legacy one-value summary of the words' actions. It is
+	// applied only when it is a plain action, together with seconds 0 (DB-04): a timed mode carries no
+	// duration here, and writing tmute or tban with 0 seconds would leave every word inert.
+	if mode := strings.ToLower(strings.TrimSpace(data.BlacklistMode)); adminBlacklistModes[mode] {
 		if err := tx.Model(&models.BlacklistSettings{}).
 			Where("chat_id = ?", chatID).
-			Update("action", data.BlacklistMode).Error; err != nil {
+			Updates(map[string]any{"action": mode, "action_secs": 0}).Error; err != nil {
 			return nil, fmt.Errorf("restore blacklist mode: %w", err)
 		}
 	}
@@ -830,6 +837,9 @@ func importGreetings(tx *gorm.DB, chatID int64, payload interface{}) ([]string, 
 			data.Settings.GoodbyeSettings = &models.GoodbyeSettings{}
 		}
 		dropGreetingMessageIDs(data.Settings)
+		// A button link the editor and the commands refuse is left out (DB-06).
+		data.Settings.WelcomeSettings.Button = keepValidButtons(data.Settings.WelcomeSettings.Button)
+		data.Settings.GoodbyeSettings.Button = keepValidButtons(data.Settings.GoodbyeSettings.Button)
 	}
 	if err := replaceChatSetting(tx, chatID, data.Settings); err != nil {
 		return nil, err
@@ -941,6 +951,8 @@ func importRules(tx *gorm.DB, chatID int64, payload interface{}) ([]string, erro
 	}
 	if data.Settings != nil {
 		data.Settings.ChatId = chatID
+		// A button link the editor and the commands refuse is left out (DB-06).
+		data.Settings.Buttons = keepValidButtons(data.Settings.Buttons)
 	}
 	return nil, replaceChatSetting(tx, chatID, data.Settings)
 }
@@ -955,6 +967,11 @@ func importWarns(tx *gorm.DB, chatID int64, payload interface{}, preserveLegacyO
 		data.WarnSettings.ChatId = chatID
 		if data.WarnSettings.WarnLimit <= 0 {
 			return nil, fmt.Errorf("invalid warn limit %d", data.WarnSettings.WarnLimit)
+		}
+		// /setwarnlimit and the Warnings page accept 1 to 100; a larger imported limit is stored as
+		// 100 (DB-06).
+		if data.WarnSettings.WarnLimit > maxImportedWarnLimit {
+			data.WarnSettings.WarnLimit = maxImportedWarnLimit
 		}
 		// An export without a mode (the field is omitempty) or with an empty one is stored as mute,
 		// the warn module's default: an empty mode applies nothing at the limit.
@@ -1146,7 +1163,7 @@ func clearAdmin(tx *gorm.DB, chatID int64) ([]string, error) {
 	}
 	if err := tx.Model(&models.BlacklistSettings{}).
 		Where("chat_id = ?", chatID).
-		Update("action", "warn").Error; err != nil {
+		Updates(map[string]any{"action": "warn", "action_secs": 0}).Error; err != nil {
 		return nil, err
 	}
 	return []string{
@@ -1341,6 +1358,20 @@ func importLogChannels(tx *gorm.DB, chatID int64, payload interface{}, report *I
 // most content.ListKeywordMaxRunes code points.
 func validListKeyword(word string) bool {
 	return !content.KeywordTooBroad(word) && utf8.RuneCountInString(word) <= content.ListKeywordMaxRunes
+}
+
+// maxImportedWarnLimit is the largest warn limit the commands and the Warnings page accept.
+const maxImportedWarnLimit = 100
+
+// keepValidButtons returns the buttons whose link may be stored (content.ValidButtonURL), in order.
+func keepValidButtons(buttons models.ButtonArray) models.ButtonArray {
+	kept := make(models.ButtonArray, 0, len(buttons))
+	for _, button := range buttons {
+		if content.ValidButtonURL(button.Url) {
+			kept = append(kept, button)
+		}
+	}
+	return kept
 }
 
 // validButtonLinks reports whether every button link may be stored (content.ValidButtonURL).

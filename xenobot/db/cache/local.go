@@ -62,6 +62,7 @@ var (
 	chatAdvancedThresholdsPrefix = CacheKey("chat_advanced_thresholds") + ":"
 	chatPresencePrefix           = CacheKey("chat_presence") + ":"
 	reactionRulesPrefix          = CacheKey("reaction_rules") + ":"
+	fedAdminsPrefix              = CacheKey("fed_admins") + ":"
 )
 
 // skipLocal reports whether key must never be served from process memory.
@@ -119,6 +120,9 @@ func skipLocal(key string) bool {
 	//
 	// The reaction_rules key holds per-rule static reaction options: option edits in private
 	// settings must reach every replica on the next message, not after CACHE_LOCAL_TTL seconds.
+	//
+	// The fed_admins key is the federation admin list that gates /fban and /unfban: a demoted
+	// federation admin must lose that power on every replica at once (DB-10).
 	return strings.HasPrefix(key, captchaPendingPrefix) ||
 		strings.HasPrefix(key, staffGroupPrefix) ||
 		strings.HasPrefix(key, staffLinkOfPrefix) ||
@@ -133,7 +137,8 @@ func skipLocal(key string) bool {
 		strings.HasPrefix(key, chatReasonShortcutsPrefix) ||
 		strings.HasPrefix(key, chatAdvancedThresholdsPrefix) ||
 		strings.HasPrefix(key, chatPresencePrefix) ||
-		strings.HasPrefix(key, reactionRulesPrefix)
+		strings.HasPrefix(key, reactionRulesPrefix) ||
+		strings.HasPrefix(key, fedAdminsPrefix)
 }
 
 func localSettings() (ttl, size int) {

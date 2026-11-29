@@ -1,6 +1,7 @@
 package migrations
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -37,7 +38,9 @@ func (SchemaMigration) TableName() string {
 func NewMigrationRunner(db *gorm.DB) *MigrationRunner {
 	return &MigrationRunner{
 		db:             db,
-		migrationsPath: config.AppConfig.MigrationsPath,
+		// Cleaned once (DB-08): filepath.Join cleans the listed files, so a configured path such as
+		// "./migrations" would never be a prefix of them and every pending migration was refused.
+		migrationsPath: filepath.Clean(config.AppConfig.MigrationsPath),
 	}
 }
 
@@ -46,15 +49,16 @@ func (m *MigrationRunner) RunMigrations() error {
 
 	// Serialize concurrent runners (rolling replicas share one Postgres): without
 	// this, two instances can each pass isMigrationApplied then both apply.
+	// A session advisory lock belongs to one connection, so it is taken and released on a
+	// dedicated *sql.Conn held for the whole run (DB-03): through the pool, the unlock could run
+	// on another connection and silently return false, and a recycled connection would drop the
+	// lock mid-run.
 	if m.db != nil && m.db.Name() == "postgres" {
-		if err := m.db.Exec("SELECT pg_advisory_lock(hashtextextended('xenobot:schema_migrations', 0))").Error; err != nil {
-			return fmt.Errorf("failed to acquire migration lock: %w", err)
+		release, err := m.acquireMigrationLock()
+		if err != nil {
+			return err
 		}
-		defer func() {
-			if err := m.db.Exec("SELECT pg_advisory_unlock(hashtextextended('xenobot:schema_migrations', 0))").Error; err != nil {
-				log.Warnf("[Migrations] Failed to release migration lock: %v", err)
-			}
-		}()
+		defer release()
 	}
 
 	if err := m.ensureMigrationsTable(); err != nil {
@@ -73,6 +77,40 @@ func (m *MigrationRunner) RunMigrations() error {
 	log.Infof("[Migrations] Found %d migration files", len(files))
 
 	return m.runMigrationFiles(files)
+}
+
+// migrationLockSQL and migrationUnlockSQL take and give back the session lock that serializes
+// concurrent runners.
+const (
+	migrationLockSQL   = "SELECT pg_advisory_lock(hashtextextended('xenobot:schema_migrations', 0))"
+	migrationUnlockSQL = "SELECT pg_advisory_unlock(hashtextextended('xenobot:schema_migrations', 0))"
+)
+
+// acquireMigrationLock takes the migration lock on a dedicated connection and returns the function
+// that releases it on that same connection and closes it.
+func (m *MigrationRunner) acquireMigrationLock() (func(), error) {
+	sqlDB, err := m.db.DB()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get the database handle for the migration lock: %w", err)
+	}
+	ctx := context.Background()
+	conn, err := sqlDB.Conn(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open a connection for the migration lock: %w", err)
+	}
+	if _, err := conn.ExecContext(ctx, migrationLockSQL); err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("failed to acquire migration lock: %w", err)
+	}
+	return func() {
+		var released bool
+		if err := conn.QueryRowContext(ctx, migrationUnlockSQL).Scan(&released); err != nil {
+			log.Warnf("[Migrations] Failed to release migration lock: %v", err)
+		} else if !released {
+			log.Warn("[Migrations] The migration lock was not held by this connection when it was released")
+		}
+		_ = conn.Close()
+	}, nil
 }
 
 // runMigrationFiles verifies every applied file against its stored checksum and applies the
@@ -386,26 +424,7 @@ func (m *MigrationRunner) splitSQLStatements(sql string) []string {
 }
 
 func isTransactionControlStatement(stmt string) bool {
-	stmt = strings.TrimSpace(stmt)
-	for {
-		switch {
-		case strings.HasPrefix(stmt, "--"):
-			if newline := strings.IndexByte(stmt, '\n'); newline >= 0 {
-				stmt = strings.TrimSpace(stmt[newline+1:])
-				continue
-			}
-			return false
-		case strings.HasPrefix(stmt, "/*"):
-			if end := strings.Index(stmt[2:], "*/"); end >= 0 {
-				stmt = strings.TrimSpace(stmt[end+4:])
-				continue
-			}
-			return false
-		}
-		break
-	}
-
-	switch strings.ToUpper(strings.Join(strings.Fields(stmt), " ")) {
+	switch transactionStatementWord(stmt) {
 	case "BEGIN", "BEGIN WORK", "BEGIN TRANSACTION",
 		"START TRANSACTION",
 		"COMMIT", "COMMIT WORK", "COMMIT TRANSACTION",
@@ -416,14 +435,62 @@ func isTransactionControlStatement(stmt string) bool {
 	}
 }
 
-func (m *MigrationRunner) applyMigration(filepath, version string) error {
+// isRefusedTransactionStatement reports a top-level transaction statement a migration file may
+// not hold (DB-09). scripts/migrate_psql.sh strips only top-level BEGIN and COMMIT and refuses
+// ROLLBACK; it reads the file line by line and cannot tell a top-level END from the end of a
+// PL/pgSQL block, so START TRANSACTION and END would reach psql and end its transaction early.
+// The runner refuses all three, so a file both appliers accept is applied the same way.
+func isRefusedTransactionStatement(stmt string) bool {
+	switch transactionStatementWord(stmt) {
+	case "START TRANSACTION",
+		"END", "END WORK", "END TRANSACTION",
+		"ROLLBACK", "ROLLBACK WORK", "ROLLBACK TRANSACTION",
+		"ABORT", "ABORT WORK", "ABORT TRANSACTION":
+		return true
+	default:
+		return false
+	}
+}
+
+// transactionStatementWord is stmt with its leading comments removed, its words joined by one
+// space and upper-cased.
+func transactionStatementWord(stmt string) string {
+	stmt = strings.TrimSpace(stmt)
+	for {
+		switch {
+		case strings.HasPrefix(stmt, "--"):
+			if newline := strings.IndexByte(stmt, '\n'); newline >= 0 {
+				stmt = strings.TrimSpace(stmt[newline+1:])
+				continue
+			}
+			return ""
+		case strings.HasPrefix(stmt, "/*"):
+			if end := strings.Index(stmt[2:], "*/"); end >= 0 {
+				stmt = strings.TrimSpace(stmt[end+4:])
+				continue
+			}
+			return ""
+		}
+		break
+	}
+	return strings.ToUpper(strings.Join(strings.Fields(stmt), " "))
+}
+
+// validateMigrationPath refuses a file that is not a clean path inside the migrations directory.
+func (m *MigrationRunner) validateMigrationPath(filepath string) error {
 	if !strings.HasPrefix(filepath, m.migrationsPath) {
 		return fmt.Errorf("invalid migration file path: %s", filepath)
 	}
-
 	cleanPath := path.Clean(filepath)
 	if cleanPath != filepath || strings.Contains(filepath, "..") {
 		return fmt.Errorf("potentially unsafe migration file path: %s", filepath)
+	}
+	return nil
+}
+
+func (m *MigrationRunner) applyMigration(filepath, version string) error {
+	if err := m.validateMigrationPath(filepath); err != nil {
+		return err
 	}
 
 	content, err := os.ReadFile(filepath) // #nosec G304 - path validation performed above
@@ -434,6 +501,11 @@ func (m *MigrationRunner) applyMigration(filepath, version string) error {
 	sql := cleanSupabaseSQL(string(content))
 
 	statements := m.splitSQLStatements(sql)
+	for _, stmt := range statements {
+		if isRefusedTransactionStatement(stmt) {
+			return fmt.Errorf("migration %s holds a top-level %s, which is not allowed in a migration", version, transactionStatementWord(stmt))
+		}
+	}
 	statements = slices.DeleteFunc(statements, isTransactionControlStatement)
 	if len(statements) == 0 {
 		log.Warnf("[Migrations] No statements found in migration %s", version)
