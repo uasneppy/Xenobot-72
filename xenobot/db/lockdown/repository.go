@@ -272,15 +272,23 @@ func BeginLift(id uint, by int64, byName string, manualChange bool) (bool, error
 }
 
 // FinishLift marks a lifting lockdown lifted. It matches only while no joiner row of
-// the lockdown is pending, acting, banned or unbanning, in one conditional update,
-// and reports whether this call finished it. false with no error means the lockdown
-// is not lifting or still has joiners to handle.
+// the lockdown is pending, acting, banned or unbanning, and no row that is not a join
+// request is ban_failed, in one conditional update, and reports whether this call
+// finished it. false with no error means the lockdown is not lifting or still has
+// joiners to handle. A ban_failed row may carry a ban that landed although its
+// answer was a failure; it can be written after a lift cycle ran RouteUncertainBans
+// (a ban on another replica, a response ban's restore), so the lift waits for the
+// next cycle to route it to the live-checked unban instead of finishing past it. The
+// join_path test mirrors RouteUncertainBans, so a row the lift never routes can never
+// hold the lift open.
 func FinishLift(id uint) (bool, error) {
 	stamp := now()
 	result := db.DB.Model(&models.ChatLockdown{}).
 		Where("id = ? AND state = ? AND NOT EXISTS ("+
-			"SELECT 1 FROM chat_lockdown_joiners WHERE lockdown_id = ? AND state IN ?)",
-			id, models.LockdownStateLifting, id, unfinishedJoinerStates).
+			"SELECT 1 FROM chat_lockdown_joiners WHERE lockdown_id = ? AND "+
+			"(state IN ? OR (state = ? AND join_path <> ?)))",
+			id, models.LockdownStateLifting, id, unfinishedJoinerStates,
+			models.JoinerStateBanFailed, models.JoinPathRequest).
 		Updates(map[string]any{
 			"state":      models.LockdownStateLifted,
 			"lifted_at":  stamp,
