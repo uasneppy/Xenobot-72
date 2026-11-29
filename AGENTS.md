@@ -195,6 +195,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`chatMemoryQueue`, one worker, capacity 16, started inside `chatEnsureWorkers()`) shares `chatJobs`, `chatDraining` and
   `chatContext()` under `StopChat`, so a note cut off at shutdown is simply not written and nothing needs resuming, keeping the
   `70 s` webhook worst case and `stop_grace_period: 75s` unchanged (`TestShutdownEndsChatMemory`).
+- Phase 37's chime-ins add zero shutdown drains, zero handler groups, zero commands and zero `main.go` changes: the lane
+  (`chatChimeQueue`, one worker, capacity 8, started inside `chatEnsureWorkers()`) and the question timer
+  (`chimeQuestionFire`) share `chatJobs`, `chatDraining` and `chatContext()` under `StopChat`, so a line cut off at shutdown is
+  simply not posted, a question timer that fires while the process drains queues no job, and nothing needs
+  resuming, keeping the `70 s` webhook worst case and `stop_grace_period: 75s` unchanged (`TestShutdownEndsChatChime`).
 - Deploy manifests set `AUTO_MIGRATE=true`; the code default is `false`. Never call `gorm.AutoMigrate` in production code.
 - The Turnstile web captcha is configured in `main` (`registerCaptchaWeb`) when `config.AppConfig.CaptchaWebConfigured()`
   holds: all four of `CAPTCHA_WEB_BASE_URL`, `TELEGRAM_MINI_APP_SHORT_NAME`, `TURNSTILE_SITE_KEY` and
@@ -725,6 +730,99 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `TestApplyChatMemories` and `TestSettingsChatMemories` hold it; `TestParseMemoryJSON`, `TestMemoryPrompts` and `TestMemorySection`
   (`xenobot/utils/chatprompt`), `TestNormalize` and `TestMemberMemoryStorage` (`xenobot/db/membermem`),
   `TestMemberMemoriesMigrationStatements` and `TestChatMemoriesStayOutOfBackup` complete it.
+- Chime-ins and tone (Phase 37, `chat_chime.go`, `chat_chime_gate.go`, `chat_chime_question.go`, `chat_style.go`,
+  `xenobot/utils/chatprompt/chime.go`, `xenobot/db/presence/speaking.go`, `settings_presence_speaking.go`): a group's admins can let the
+  bot add one unprompted line to a conversation it was not addressed in. Off by default (`chat_presence.chime_mode` 0). It needs the
+  owner's Conversations and Message log switches and a configured provider, and is never run in a Staff Group. The watcher
+  (`chatChimeWatch`) is called from the conversation watcher at group `13` for a message that was not addressed to the bot (no new
+  group; it runs just before `chatReactWatch`, whose gate is independent, so one message may get an emoji and a line, except that a
+  message a static or cat-sticker reaction already took, `presenceStaticReactedKey`, starts no chime-in) and recovers its own panics.
+  It starts no job for a message that is not a top-level text of at least 8 runes (a reply, a forward and a media-only message never
+  trigger) and makes no Redis call when the dial is Off (`TestChimeWatchMakesNoRedisCallWhenOff`). The dial (`presence.ChimeModeRare`,
+  `Sometimes`, `Often`) picks one `chimeProfiles` row: gap in messages (40/20/10), chance in percent (8/15/30; a topic hit from the
+  group's own `chime_topics` list skips the roll, never the gate), daily cap (3/8/20), score bar (5/4/3), chat cooldown (90/30/12 min)
+  and sender cooldown (60/20/10 min). One Lua script (`chimeGateScript`, the chat ID a hash tag) counts the gap, checks both cooldowns
+  and the day counter without incrementing it, and on a pass resets the gap and starts both cooldowns; the audience check, the Staff
+  Group and lockdown answers, the breaker (read-only: a chime-in never trips it), the hourly budgets `chime:b` (2 per member, 6 per
+  group, 100 in all through `chatReserveWith`), the message log and the provider call all run in the worker, never in the watcher.
+  The model answers `{"score": 1..5, "say": "..."}` (`chatprompt.ParseChimeJSON`, `ChimeMaxTokens` 2000) and Go applies the dial's
+  bar, so an empty `say` or a score under the bar is silence. A line is cut at 280 runes (`chatFilterReplyMax`), link-filtered like
+  every reply, and sent only if the trigger is still the newest message of its thread (`chimeThreadNewestIs`), the day's cap is
+  still open and a typing beat of 40 ms a character up to 4 s has run; it is a reply to the triggering message with
+  `AllowSendingWithoutReply` false, and a deleted target sheds the job. A message from two people talking is never joined: the last
+  four thread entries holding exactly two members with at least two lines each within 3 minutes silence the job
+  (`chimeTwoPersonExchange`). The day counter counts lines sent (`chimeCountSent`, 48 h expiry, `chimeDayOf` the group's own day);
+  a job that ends in silence, a shed, a failed send or a cap hit gives the cooldowns it took back (`chimeReleaseCooldowns`: both for a message job, the
+  chat cooldown alone for a question job, which never started the sender's), so silence, the expected answer, costs the chat nothing. A line sent is recorded in the conversation transcript and the `mine` set
+  (`chatRecordExchange`), so a reply to it is an address and gets a normal conversation reply. The lane never calls
+  `chatRecordFailure` (a provider error, an empty or unreadable answer and a refusal are shed, never a failure of the group's
+  breaker), never posts a canned line and never sends a Telegram message other than the typing action and the reply: fail closed on
+  any doubt. The unanswered-question trigger (`chimeIsQuestion`: a text of at least 12 runes whose last sentence ends in `?` or `？`, a
+  trailing `?!` or a closing quote or bracket after it included) takes a per-chat latch (`xenobot:presence:{<chat>}:chime:q`) and starts an in-process timer of 8 minutes
+  (`chimeQuestionWait`, at most 256 pending timers per replica, `chimeQuestionPending`); the question claims no gap, cooldown or cap
+  until the timer fires, when `chimeQuestionFire` releases the latch, reads the settings again (a dial switched Off or the log turned
+  off during the wait silences it), takes the chat cooldown (a chime-in that spoke in the meantime drops the question: the bot never
+  says two lines in a row), checks the cap and queues a question job that sees every message said since. The request shows the thread's logged messages merged, by message ID, with the bot's own earlier lines of that
+  thread (`chimeConversation`: a transcript reply counts when the member message it answered is in the thread's log), so the model can
+  avoid repeating itself; a question request splits what came before the question from `[Messages sent since the question, oldest
+  first]` (or `[No message has been sent since the question]`), the section the model judges "answered or not" by. A trigger the log never
+  stores (for example only zero-width characters) costs a provider call and is then shed, because the stale check needs the trigger in
+  the log. Tone (Deadpan, Warm, Playful,
+  Formal, `presence.Tone*`) and the admins' character card (at most 400 runes, `NormalizeCharacterCard`, sent as typed and framed as
+  untrusted text by `chatprompt.CardBlock`) reach the dynamic block of every chime-in and, with the same code-owned framing, of every
+  conversation reply (`chatVoiceOf`, in `chatBuildRequest`); the static persona text and its prompt cache are unchanged. Voice matching
+  (`chat_presence.voice_match`, off by default, needs the Message log) adds one computed line about how the group writes
+  (`chatStyleLine`: only counts and shares such as message length, lowercase starts and emoji use, never message text, from a window
+  of its own with no 3 hour cutoff and at least 40 entries per thread, cached 30 minutes under `xenobot:presence:{<chat>}:style:<thread>`).
+  Member memories never reach this lane (`TestChimeGuards` scans `chat_chime*.go` for `UserWithMemory`, `MemorySection`, `memoryNotes`,
+  `chatMemory*`, `chatRecordFailure`, `chatSayGated` and every `.SendMessage*`; the worker calls its job through the package variable
+  `chatChimeProcess`, as `TestCommandRepliesStayInsideTheHandler` needs). The private Speaking up page (page `pr` action `ps`, controls
+  `cn` dial, `tn` tone, `vm` voice matching, typed parts `h` topics and `d` card on the existing door, `WaitEndedKey`
+  `settings_ps_wait_ended`, rows `[1 1 1 2 2 2]`, reached from a full-width row of the Personality page) keeps `len(settingsPages) == 31`
+  and `settingsMainOwnerRows == 17`; turning the dial or voice matching on needs the owner's Conversations switch (`settings_ps_need_owner`) and then
+  the Message log (`settings_ps_need_log`), while an admin can always turn the dial, voice matching or a list Off or clear it (with an owner switch off the drawn dial button
+  leads straight to Off, because a step between two live settings is an enabling step). Counters
+  (sent, silent, shed, capped, questions) are in memory per replica and appended to the developer `/stats` (`chatChimeStatsSection`).
+  Logs carry chat and user IDs, the provider's status and error class only, never a message, a name, the card or a reply
+  (`TestChimeLogsCarryIDsOnly`). `settings_chat_data_notice` and `chat_help_msg` say, in all 8 languages, that with chime-ins on the
+  group's latest messages go to the provider also when the bot was not addressed and that a tone or card the admins set goes with every
+  conversation reply and chime-in as typed (whitespace tidied). Provisional owner
+  decisions, each reversible in one commit:
+  - **P37-01 (Message log required):** chime-ins and voice matching need the owner's Message log switch, because the question
+    trigger and the context read the group's recent messages. This ties the feature to a switch that stores message text.
+  - **P37-02 (own topics, no memories):** chime-ins keep their own topic list (`chime_topics`, the Personality list's rules) and never
+    read member memories.
+  - **P37-03 (trigger and reply shape):** only top-level text messages of at least 8 runes trigger, and the line is a reply to the
+    triggering message so it is clear whom it answers.
+  - **P37-04 (numbers):** the dial profiles above, the 8 minute question wait, the 280 rune cap, the typing beat of 40 ms a character
+    up to 4 s, and `chat_presence.tone` values 0 to 3 with the 400 rune card.
+  - **P37-05 (voice matching scope):** it applies to conversation replies as well as chime-ins, and needs the Message log.
+  - **P37-06 (counting and timing):** the daily cap counts sent lines only, a silent answer gives the cooldowns back, a question
+    claims nothing until its timer fires, and "not in the middle of two people talking" is enforced by the two-person exchange guard,
+    by top-level-only triggers and by the model's silence.
+  - **P37-07 (where the checks run):** the audience check runs in the worker after the cheap gate, so the watcher does no lookup, and
+    the style statistics have their own window and a key per thread.
+  Research note: the design follows "Proactive Conversational Agents with Inner Thoughts" (Liu et al., CHI 2025, arXiv 2501.00383): the
+  model's `score` of 1 to 5 stands for the paper's motivation scale, the dial sets the bar a line must reach, and the two-person
+  exchange guard is the Go-level stand-in for "someone else's turn". `TestChimeProfiles`, `TestChimeKeys`, `TestChimeGate`,
+  `TestChimeRelease`, `TestChimeReleaseChatCooldown`, `TestChimeTakeChatCooldown`, `TestChimeCapAndCount`, `TestChimeDayOf`,
+  `TestChimeTopicHit` (`chat_chime_gate_test.go`), `TestChimeWatchEligibility`, `TestChimeProcess`, `TestChimeShedsBeforeTheProvider`,
+  `TestChimeTwoPersonExchange`, `TestChimeTypingBeat`, `TestChatFilterReplyMax`, `TestChimeNeverEndsUpdate`, `TestShutdownEndsChatChime`
+  and `TestChimeLogsCarryIDsOnly` (`chat_chime_test.go`), `TestChimeIsQuestion`, `TestChimeQuestionFlow` and
+  `TestChimeQuestionSilentAnswerGivesTheCooldownBack` (`chat_chime_question_test.go`), `TestChimeGuards` and `TestChimeGuardsGuardFails`
+  (`chat_chime_guard_test.go`), `TestChatStyleStats`, `TestChatLogRecentThreadWithin`, `TestChatStyleLine` and `TestChatBuildRequestVoice`
+  (`chat_style_test.go`), `TestSettingsSpeaking`, `TestSettingsSpeakingGates`, `TestSettingsSpeakingTyped`, `TestSettingsSpeakingForged`,
+  `TestSettingsAuthoritySpeaking`, `TestSettingsDriftSpeaking`, `TestSettingsSpeakingStaffGroup`, `TestSettingsSpeakingCallbackBytes`,
+  `TestSettingsSpeakingPageFitsEveryLocale` and `TestPhase37Codes` (`settings_presence_speaking_test.go`), `TestSpeakingSettings`
+  (`xenobot/db/presence`), `TestToneLine`, `TestCardBlock`, `TestStyleLine`, `TestParseChimeJSON`, `TestChimePrompts`,
+  `TestDynamicUnchangedWithoutVoice` and `TestDynamicWithVoice` (`xenobot/utils/chatprompt`) and `TestChimeRequestConversation` (`chat_chime_test.go`), `TestChimeUserSinceTheQuestion` (`xenobot/utils/chatprompt`),
+  `TestSettingsSpeakingDialOffFromTheDrawnButton` and `TestChimeEndToEnd`
+  (`chat_chime_e2e_test.go`: the owner and an admin work the private menu with real button presses, an unanswered question gets one
+  line after the timer, a reply to it is a normal conversation reply, the dial or the log switched off during the wait posts nothing,
+  a second replica never posts a second line in one cooldown, a flood of messages posts one line and the daily cap holds; the fake
+  provider answers after 40 ms because the log watcher records the trigger just after the chime watcher queues its job) hold it. The
+  `chime_` toolkit is `chat_chime_test.go`: `newChimeEnv` and `withChimeRuntime` (every roll won, the gap one message, the typing beat
+  zero, each dial keeping its real bar and cooldowns).
 - The web captcha adds no handler group: its routes are HTTP routes on the bot's server, not dispatcher handlers.
 - The Settings module (priority 239, `settings.go`) adds one handler group, `1`, for the typed-reply door below; its other entry points are `/settings`, the callbacks and the deep link. `/settings` goes through `helpers.WrapCommand`
   with `settingsDesc.RequiredChecks` of `requireSettingsAccess()` alone (`settings_gate.go`: a private chat passes at
@@ -3762,6 +3860,20 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   The table is never part of backup, export, import or reset (`TestChatMemoriesStayOutOfBackup`). Its Redis companions sit outside
   the cache prefix: `xenobot:chat:{<chat>}:mem:cd:<user>` (the writer's per-member cooldown) and `xenobot:chat:mem:b:u:<chat>:<user>:<hour>`,
   `:c:<chat>:<hour>` and `:g:<hour>` (its hourly budgets).
+- Chime-ins (Phase 37) add five columns to `chat_presence` (migration 20261204120000, each `ADD COLUMN IF NOT EXISTS`, `NOT NULL` with a
+  zero default and its CHECK inline, no GORM `default:` tag, msgpack tags so an older cached value reads Off): `chime_mode` (`SMALLINT`,
+  `chk_chat_presence_chime_mode` 0 to 3: Off, Rare, Sometimes, Often), `tone` (`SMALLINT`, `chk_chat_presence_tone` 0 to 3: Deadpan, Warm,
+  Playful, Formal), `voice_match` (`BOOLEAN`), `chime_topics` (`TEXT`, `chk_chat_presence_chime_topics` at most 400 characters, one entry per
+  line, the Personality list's rules) and `character_card` (`TEXT`, `chk_chat_presence_character_card` at most 400 characters, normalised by
+  `presence.NormalizeCharacterCard`). They are written by column-targeted upserts (`SetChimeMode`, `SetTone`, `SetVoiceMatch`,
+  `SetChimeTopics`, `SetCharacterCard`) behind `applyPresenceChimeMode`, `applyPresenceTone`, `applyPresenceVoiceMatch`,
+  `applyPresenceChimeTopics` and `applyPresenceCharacterCard`, drop `chat_presence:<chat>` (in `skipLocal`), travel in `BackupModulePresence`
+  (`PresencePortableBackup`, imports normalise again) and are left out of `xenobot/modules/copy_settings.go`. The operational keys sit
+  outside the `xenobot:cache:` prefix and share the `{<chat>}` hash tag so one script reads and writes them: `xenobot:presence:{<chat>}:chime:gap`
+  (the message counter, 6 h expiry renewed by every message, reset by a pass), `:chime:cd:chat` and `:chime:cd:u:<user>` (the cooldowns),
+  `:chime:day:<day>` (lines sent that day, `INCR` after a send, 48 h expiry, day by the group's zone), `:chime:q` (the question latch,
+  the wait plus 2 minutes) and `:style:<thread>` (the voice-matching style line's statistics, 30 minutes); the hourly budgets are
+  `xenobot:chat:chime:b:u|c|g:...` through `chatReserveWith`. `CLEAR_CACHE_ON_STARTUP` keeps them all and no Redis makes the lane inert.
 - `chat_event_messages` (migration 20261120110000) holds a group's custom event messages, one row per `(chat_id, event,
   dest)` under the inline primary key `pk_chat_event_messages`: `text`, `file_id` and `media_type` (one media item, 0 for
   none, the `db.*` media constants the greetings and rules rows use), `buttons` (jsonb, `'[]'` for none,

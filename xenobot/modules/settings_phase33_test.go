@@ -23,6 +23,8 @@ func settingsPhase33Codes() []settingsPhase33Code {
 		{settingsActPresencePersonalityEdit, settingsPagePresence, []string{"t", settingsPresencePartTopics}},
 		{settingsActPresencePersonalityClear, settingsPagePresence, []string{"t", settingsPresencePartNames}},
 		{settingsActPresencePersonalityCancel, settingsPagePresence, []string{"t", settingsPresencePartTopics}},
+		// Phase 37: the Speaking up sub-page (its typed parts reuse the three actions above).
+		{settingsActPresenceSpeaking, settingsPagePresence, nil},
 	}
 }
 
@@ -93,6 +95,9 @@ func TestPhase33Codes(t *testing.T) {
 		settingsPresenceControlReactText,
 		settingsPresenceControlReactSticker,
 		settingsPresenceControlReactPhoto,
+		settingsPresenceControlChime,
+		settingsPresenceControlTone,
+		settingsPresenceControlVoice,
 	} {
 		if _, ok := prPage.Controls[ctrl]; !ok {
 			t.Errorf("control %q missing from page %q Controls", ctrl, settingsPagePresence)

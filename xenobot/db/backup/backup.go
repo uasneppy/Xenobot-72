@@ -1453,6 +1453,11 @@ func exportPresenceData(chatID int64) (*PresenceBackup, error) {
 			ReactPhotoFreq:     int(row.ReactPhotoFreq),
 			ReactTopics:        row.ReactTopics,
 			BotNames:           row.BotNames,
+			ChimeMode:          int(row.ChimeMode),
+			Tone:               int(row.Tone),
+			VoiceMatch:         row.VoiceMatch,
+			ChimeTopics:        row.ChimeTopics,
+			CharacterCard:      row.CharacterCard,
 		},
 	}, nil
 }
@@ -1491,6 +1496,11 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 		ReactPhotoFreq:     data.Settings.ReactPhotoFreq,
 		ReactTopics:        data.Settings.ReactTopics,
 		BotNames:           data.Settings.BotNames,
+		ChimeMode:          data.Settings.ChimeMode,
+		Tone:               data.Settings.Tone,
+		VoiceMatch:         data.Settings.VoiceMatch,
+		ChimeTopics:        data.Settings.ChimeTopics,
+		CharacterCard:      data.Settings.CharacterCard,
 	}
 	archiveSkipped, err := presence.ReplacePortableTx(tx, chatID, s, 0)
 	if err != nil {

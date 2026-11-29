@@ -62,6 +62,12 @@ type Chat struct {
 	Date string
 	// BotUsername is the bot's Telegram username, without the @.
 	BotUsername string
+	// Tone is the group's tone (see ToneLine); 0 adds nothing.
+	Tone int
+	// Card is the group's character card as stored (see CardBlock); blank adds nothing.
+	Card string
+	// Style is the group's style line (see StyleLine, already code-owned text); blank adds nothing.
+	Style string
 }
 
 // Static returns the static system text, the same bytes for every chat.
@@ -87,6 +93,17 @@ func Dynamic(c Chat) string {
 	}
 	if user := Clean(c.BotUsername, 32); user != "" {
 		lines = append(lines, "Your Telegram username: "+user)
+	}
+	// The code-owned lines come first and the admins' card last, so the card can never sit between
+	// them and the end of the block.
+	if tone := ToneLine(c.Tone); tone != "" {
+		lines = append(lines, tone)
+	}
+	if style := Clean(c.Style, 400); style != "" {
+		lines = append(lines, style)
+	}
+	if card := CardBlock(c.Card); card != "" {
+		lines = append(lines, card)
 	}
 	return strings.Join(lines, "\n")
 }

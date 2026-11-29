@@ -151,7 +151,7 @@ func chatStatsSection() string {
 	return fmt.Sprintf(
 		"\n    <b>Conversations:</b> answered %d, refused %d, failed %d, shed %d, capped %d",
 		chatAnsweredCount.Load(), chatRefusedCount.Load(), chatFailedCount.Load(), chatShedCount.Load(), chatCappedCount.Load(),
-	) + chatBriefStatsSection() + chatReactStatsSection() + chatToysStatsSection() + chatMemoryStatsSection()
+	) + chatBriefStatsSection() + chatReactStatsSection() + chatChimeStatsSection() + chatToysStatsSection() + chatMemoryStatsSection()
 }
 
 func chatEnsureWorkers() {
@@ -163,6 +163,7 @@ func chatEnsureWorkers() {
 		}
 		chatBriefEnsureWorkers()
 		chatPresenceEnsureWorkers()
+		chatChimeEnsureWorkers()
 		chatToysEnsureWorkers()
 		chatMemoryEnsureWorkers()
 	})

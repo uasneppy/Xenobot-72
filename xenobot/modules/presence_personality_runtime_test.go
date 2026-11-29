@@ -274,8 +274,10 @@ func TestChatWatchSharesPresenceReads(t *testing.T) {
 	env.mu.Unlock()
 	measure("vocative group, plain text", env.message(alice, "just chatting"), 1, 1)
 	env.provider.script(chatAnswerText("Notice. Acknowledged."))
-	// (An answered message costs one more Staff Group lookup, the reply job's own ambient-context check.)
-	measure("custom name", env.message(alice, "Spike, status?"), 1, 2)
+	// (An answered message costs one more Staff Group lookup, the reply job's own ambient-context check,
+	// and one more cached presence settings read, the reply job's own voice (tone, card, style). Neither is
+	// the watcher's: every unaddressed row of this test is unchanged.)
+	measure("custom name", env.message(alice, "Spike, status?"), 2, 2)
 	// A sticker has no text: the reaction watcher alone asks, once.
 	sticker := env.message(alice, "")
 	sticker.Sticker = &gotgbot.Sticker{FileId: "s", FileUniqueId: "us", Emoji: "😀"}

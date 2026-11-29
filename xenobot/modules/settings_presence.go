@@ -260,15 +260,17 @@ func init() {
 	})
 }
 
-// settingsPresenceMergeControls adds the Personality sub-page's frequency controls to the page's own.
+// settingsPresenceMergeControls adds the Personality and Speaking up sub-pages' controls to the page's own.
 func settingsPresenceMergeControls(own map[string]settingsControl) map[string]settingsControl {
 	maps.Copy(own, settingsPresencePersonalityControls())
+	maps.Copy(own, settingsPresenceSpeakingControls())
 	return own
 }
 
-// settingsPresenceMergeActions adds the Personality sub-page's actions to the page's own.
+// settingsPresenceMergeActions adds the Personality and Speaking up sub-pages' actions to the page's own.
 func settingsPresenceMergeActions(own map[string]settingsPageAction) map[string]settingsPageAction {
 	maps.Copy(own, settingsPresencePersonalityActions())
+	maps.Copy(own, settingsPresenceSpeakingActions())
 	return own
 }
 
@@ -412,7 +414,7 @@ func settingsPresenceStaffGate(p *settingsPress) bool {
 }
 
 // settingsPresenceMainState reports the Main status block summary: Off when all active Presence
-// features are off, or "{n} on" when 1..10 features are active (counting AI-backed features only
+// features are off, or "{n} on" when 1..11 features are active (counting AI-backed features only
 // when their Owner-controlled Conversations / Message log gates are enabled and configured, and
 // Highlights Archive only when enabled with a linked target chat).
 func settingsPresenceMainState(_ *gotgbot.Bot, tr *i18n.Translator, group *gotgbot.Chat) (string, bool) {
@@ -433,7 +435,7 @@ func settingsPresenceMainState(_ *gotgbot.Bot, tr *i18n.Translator, group *gotgb
 func settingsPresenceCountActive(groupID int64, stored presence.Settings) int {
 	aiReactOn := settingsPresenceNormalizeAIReactMode(stored.AIReactMode) != presence.AIReactModeOff
 	var convUnlocked, logUnlocked bool
-	if aiReactOn || stored.AmbientContext || stored.VocativeEnabled || stored.PMBriefReact || stored.ReferendumEnabled || stored.InspectEnabled {
+	if aiReactOn || stored.AmbientContext || stored.VocativeEnabled || stored.PMBriefReact || stored.ReferendumEnabled || stored.InspectEnabled || stored.ChimeMode != presence.ChimeModeOff {
 		if cu, lu, lockErr := settingsPresenceChatLocks(groupID); lockErr == nil {
 			convUnlocked, logUnlocked = cu, lu
 		}
@@ -450,6 +452,7 @@ func settingsPresenceCountActive(groupID int64, stored presence.Settings) int {
 		stored.PMBriefReact && logUnlocked,
 		stored.ReferendumEnabled && convUnlocked,
 		stored.InspectEnabled && convUnlocked,
+		stored.ChimeMode != presence.ChimeModeOff && convUnlocked && logUnlocked,
 	} {
 		if on {
 			active++

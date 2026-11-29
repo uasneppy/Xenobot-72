@@ -631,7 +631,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_chat_not_set_up":        {100, 140},
 	"settings_chat_provider_missing":  {120, 170},
 	"settings_chat_hint":              {120, 170},
-	"settings_chat_data_notice":       {840, 960},
+	"settings_chat_data_notice":       {1160, 1360},
 	"settings_chat_confirm":           {50, 70},
 	"settings_btn_chat_toggle":        {30, 40},
 	"settings_btn_chat_everyone":      {20, 20},
@@ -1029,6 +1029,37 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_pf_refuse_blank":          {68, 82},
 	"settings_pf_inactive_note":         {156, 172},
 	"settings_pf_wait_ended":            {80, 94},
+	"settings_ps_title":                 {14, 20},
+	"settings_ps_intro":                 {158, 194},
+	"settings_ps_chime_line":            {20, 24},
+	"settings_ps_tone_line":             {14, 14},
+	"settings_ps_voice_line":            {26, 34},
+	"settings_ps_topics_line":           {26, 32},
+	"settings_ps_card_line":             {24, 30},
+	"settings_ps_chime_off":             {6, 10},
+	"settings_ps_chime_rare":            {6, 8},
+	"settings_ps_chime_sometimes":       {12, 10},
+	"settings_ps_chime_often":           {8, 10},
+	"settings_ps_tone_deadpan":          {10, 18},
+	"settings_ps_tone_warm":             {6, 12},
+	"settings_ps_tone_playful":          {10, 14},
+	"settings_ps_tone_formal":           {8, 14},
+	"settings_ps_hint":                  {244, 286},
+	"settings_ps_inactive_note":         {142, 190},
+	"settings_btn_ps_chime":             {22, 26},
+	"settings_btn_ps_tone":              {16, 16},
+	"settings_btn_ps_voice":             {28, 30},
+	"settings_btn_ps_topics":            {14, 18},
+	"settings_btn_ps_card":              {12, 20},
+	"settings_btn_pf_speaking":          {16, 22},
+	"settings_ps_need_owner":            {62, 82},
+	"settings_ps_need_log":              {60, 88},
+	"settings_ps_wait_topics":           {184, 200},
+	"settings_ps_wait_card":             {240, 284},
+	"settings_ps_refuse_card_long":      {50, 62},
+	"settings_ps_saved_card":            {24, 34},
+	"settings_ps_cleared_card":          {26, 30},
+	"settings_ps_wait_ended":            {70, 90},
 	"settings_pc_title":                 {24, 36},
 	"settings_pc_intro":                 {180, 240},
 	"settings_pc_ambient_line":          {36, 48},
@@ -1086,6 +1117,9 @@ var settingsAlertKeys = []string{
 	// Room & Catch-Up Owner-lock refusal alerts (Phase 34, CHAT-02, CHAT-05).
 	"settings_pc_need_owner_conv_log",
 	"settings_pc_need_owner_log",
+	// Speaking up Owner-lock refusal alerts (Phase 37).
+	"settings_ps_need_owner",
+	"settings_ps_need_log",
 }
 
 // settingsAlertMaxRunes is the length Telegram allows an alert.
@@ -1409,6 +1443,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 		// sub-page's two-column list buttons.
 		"settings_btn_pr_room", "settings_btn_pr_personality",
 		"settings_btn_pf_topics", "settings_btn_pf_names", "settings_btn_pf_clear",
+		// The Speaking up sub-page's two-column list buttons and the Personality page's new row (Phase 37).
+		"settings_btn_ps_topics", "settings_btn_ps_card", "settings_btn_pf_speaking",
 	}
 	// The Backup page's 21 exportable module cells (Phase 30, updated Phase 33 with presence): each is drawn with
 	// ✅ or ⬜ plus a space and its human-readable backup_module_<name> label (<= 20 code points).
@@ -1611,6 +1647,31 @@ func TestSettingsLabelLengths(t *testing.T) {
 					rendered := strings.ReplaceAll(template, "{freq}", word)
 					if runes := utf8.RuneCountInString(rendered); runes > accessToggle {
 						t.Errorf("%s: frequency button %q (%s) has %d characters, ceiling %d", lang, rendered, key, runes, accessToggle)
+					}
+				}
+			}
+
+			// The Speaking up sub-page's cycle buttons (Phase 37): each is drawn with every word of its cycle in place
+			// of its placeholder, at most the full-width ceiling, and the words of a cycle are distinct plain words.
+			for _, cycle := range []struct {
+				button, param string
+				words         []string
+			}{
+				{"settings_btn_ps_chime", "{mode}", []string{"settings_ps_chime_off", "settings_ps_chime_rare", "settings_ps_chime_sometimes", "settings_ps_chime_often"}},
+				{"settings_btn_ps_tone", "{tone}", []string{"settings_ps_tone_deadpan", "settings_ps_tone_warm", "settings_ps_tone_playful", "settings_ps_tone_formal"}},
+				{"settings_btn_ps_voice", "{state}", []string{"common_status_on", "common_status_off"}},
+			} {
+				seen := make([]string, 0, len(cycle.words))
+				template := settingsLocaleString(t, lang, data, cycle.button)
+				for _, wordKey := range cycle.words {
+					word := settingsLocaleString(t, lang, data, wordKey)
+					if strings.TrimSpace(word) == "" || slices.Contains(seen, word) {
+						t.Errorf("%s: %s is empty or repeats another word of its cycle: %q", lang, wordKey, word)
+					}
+					seen = append(seen, word)
+					rendered := strings.ReplaceAll(template, cycle.param, word)
+					if runes := utf8.RuneCountInString(rendered); runes > accessToggle {
+						t.Errorf("%s: cycle button %q (%s) has %d characters, ceiling %d", lang, rendered, cycle.button, runes, accessToggle)
 					}
 				}
 			}

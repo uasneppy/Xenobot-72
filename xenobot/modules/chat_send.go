@@ -68,15 +68,19 @@ func chatSanitizeText(text string) string {
 }
 
 // chatFilterReply makes a conversation reply safe to post: leaked reasoning is removed, the text is
-// sanitized and cut to
-// chatReplyMaxRunes at the last sentence end before the cap. It returns "" for a text that is
-// blank after filtering, which is never sent.
+// sanitized and cut to chatReplyMaxRunes at the last sentence end before the cap. It returns "" for a
+// text that is blank after filtering, which is never sent.
 func chatFilterReply(text string) string {
+	return chatFilterReplyMax(text, chatReplyMaxRunes)
+}
+
+// chatFilterReplyMax is chatFilterReply with the cap as a parameter: a chime-in line is cut at 280 runes.
+func chatFilterReplyMax(text string, maxRunes int) string {
 	text = chatSanitizeText(chatStripReasoning(text))
-	if utf8.RuneCountInString(text) <= chatReplyMaxRunes {
+	if utf8.RuneCountInString(text) <= maxRunes {
 		return text
 	}
-	runes := []rune(text)[:chatReplyMaxRunes]
+	runes := []rune(text)[:maxRunes]
 	cut := -1
 	for i := len(runes) - 1; i > 0; i-- {
 		if strings.ContainsRune(".!?…", runes[i]) {
@@ -85,7 +89,7 @@ func chatFilterReply(text string) string {
 		}
 	}
 	if cut <= 0 {
-		return strings.TrimSpace(string(runes[:chatReplyMaxRunes-1])) + "…"
+		return strings.TrimSpace(string(runes[:maxRunes-1])) + "…"
 	}
 	return strings.TrimSpace(string(runes[:cut]))
 }

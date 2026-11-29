@@ -79,6 +79,28 @@ func chatReadHistoryWithIDs(ctx context.Context, client *redis.Client, chatID in
 	return turns, ids
 }
 
+// chatReadHistoryEntries returns the chat's transcript entries, oldest first, with their roles and message IDs.
+// A Redis error or an entry that does not parse is left out: the reader then has less context, never none.
+func chatReadHistoryEntries(ctx context.Context, client *redis.Client, chatID int64) []chatHistoryEntry {
+	if client == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	raw, err := client.LRange(ctx, chatHistoryKey(chatID), 0, chatHistoryMax-1).Result()
+	if err != nil {
+		return nil
+	}
+	entries := make([]chatHistoryEntry, 0, len(raw))
+	for i := len(raw) - 1; i >= 0; i-- {
+		var entry chatHistoryEntry
+		if json.Unmarshal([]byte(raw[i]), &entry) == nil {
+			entries = append(entries, entry)
+		}
+	}
+	return entries
+}
+
 // chatRecordExchange stores one answered exchange: the member's line and the bot's reply in the
 // transcript, and the reply's message ID in the set of the feature's own messages, in one
 // transaction. It is best effort: a failure costs the next reply some context.
