@@ -781,3 +781,35 @@ func TestRedactURL(t *testing.T) {
 		}
 	}
 }
+
+// TestRedisDefaultAddressIsAnnounced holds UTL-06: the localhost default is
+// kept for deployments that rely on it, but applying it logs a warning instead
+// of passing silently.
+func TestRedisDefaultAddressIsAnnounced(t *testing.T) {
+	warnings := func(cfg *Config) int {
+		hook := logrustest.NewGlobal()
+		defer hook.Reset()
+		cfg.setDefaults()
+		n := 0
+		for _, entry := range hook.AllEntries() {
+			if strings.Contains(entry.Message, "REDIS_ADDRESS") && strings.Contains(entry.Message, DefaultRedisAddress) {
+				n++
+			}
+		}
+		return n
+	}
+
+	cfg := &Config{}
+	if got := warnings(cfg); got != 1 {
+		t.Fatalf("warnings with no Redis address = %d, want 1", got)
+	}
+	if cfg.RedisAddress != DefaultRedisAddress {
+		t.Fatalf("RedisAddress = %q, want the default %q", cfg.RedisAddress, DefaultRedisAddress)
+	}
+	if got := warnings(&Config{RedisAddress: "redis:6379"}); got != 0 {
+		t.Fatalf("warnings with REDIS_ADDRESS set = %d, want 0", got)
+	}
+	if got := warnings(&Config{DisableCache: true}); got != 0 {
+		t.Fatalf("warnings with the cache disabled = %d, want 0", got)
+	}
+}

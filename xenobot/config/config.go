@@ -41,6 +41,10 @@ func isCliModeActive() bool {
 	return false
 }
 
+// DefaultRedisAddress is the Redis address used when neither REDIS_ADDRESS nor
+// a parsable REDIS_URL is set; setDefaults logs a warning when it applies it.
+const DefaultRedisAddress = "localhost:6379"
+
 // REDIS_URL format: redis://user:password@host:port (standard Redis URL format)
 func getRedisAddress() string {
 	if addr := os.Getenv("REDIS_ADDRESS"); addr != "" {
@@ -416,6 +420,8 @@ func ValidateConfig(cfg *Config) error {
 	if cfg.DatabaseURL == "" {
 		return fmt.Errorf("DATABASE_URL is required")
 	}
+	// LoadConfig applies DefaultRedisAddress (with a warning) before it calls
+	// this, so the check guards direct callers of ValidateConfig.
 	if !cfg.DisableCache && cfg.RedisAddress == "" {
 		return fmt.Errorf("REDIS_ADDRESS or REDIS_URL is required")
 	}
@@ -601,7 +607,13 @@ func (cfg *Config) setDefaults() {
 		cfg.WorkingMode = "worker"
 	}
 	if cfg.RedisAddress == "" {
-		cfg.RedisAddress = "localhost:6379"
+		// Kept for deployments that rely on a local Redis, but said aloud: a bot
+		// that silently joins the wrong Redis splits its locks, pacers and
+		// captcha challenges from the rest of the fleet.
+		cfg.RedisAddress = DefaultRedisAddress
+		if !cfg.DisableCache {
+			log.Warnf("[Config] Neither REDIS_ADDRESS nor a parsable REDIS_URL is set; using the default %s", DefaultRedisAddress)
+		}
 	}
 	if cfg.RedisDB == 0 && os.Getenv("REDIS_DB") != "0" {
 		cfg.RedisDB = 1
