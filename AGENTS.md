@@ -2518,6 +2518,17 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   two budgets are package variables only so a test can make them small. A Redis error on any of these keys is no verdict:
   the image is not sent, never an unbounded call. The all-groups key has no `{chat}` hash tag, so it is only ever used in
   single-key commands, never in a multi-key script.
+- The raid-only text checks' hourly budgets (`raid_ai_text_budget.go`, LKR-08) are the text twin of the image budgets, with
+  keys of their own so neither starves the other: `xenobot:raid:{<chat>}:tbu:<user>:<yyyymmddhh>` (10 TypeSafe calls per
+  account per group, `raidAITextUserHourlyBudget`), `xenobot:raid:{<chat>}:tb:<yyyymmddhh>` (200 per group,
+  `raidAITextChatHourlyBudget`) and `xenobot:raid:aitextbudget:<yyyymmddhh>` (1000 in all, `raidAITextGlobalHourlyBudget`,
+  no hash tag, single-key commands only). `raidAIReserveTextBudget` takes one unit of each in that order through the
+  stateless `raidAIBudgetTake` (shared with the image path through `raidAIReserveUnits`), after the `/aispam` breaker
+  check and before the TypeSafe call, so a paused chat spends nothing, an account over its own budget spends neither shared
+  unit and a group over its own never spends the fleet's. A refusal is `RaidAIStats.Capped`, a Redis error or no client
+  `Shed`, both no verdict; the unit is reserved before the call, so a failed call still spends it. The three numbers are
+  package variables only so a test can make them small. Only the raid-only path (`raidAIProcessText`) is budgeted: a text
+  `/aispam` judges never reaches it and has no raid budget.
 - `xenobot:raid:{<chat>}:flooders` is the flood alert's snapshot (`raid_flood.go`, D-17). When a flood trigger fires,
   `raidFire` calls `raidSnapshotFlooders` after the latch, the active check and the quiet period and before
   `startLockdownRow`: one Lua script (`raidFloodersScript`) replaces the key with the newest accounts of `:fa` (at most
@@ -4958,7 +4969,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   panics, per job too. A full queue or a draining process sheds the job (`raidAIShed`); the in-flight count is a
   `raidPostTracker` (`raidAIJobs`), taken before `raidAIDraining` is read, never a `sync.WaitGroup`. A raid-only text job
   reports a spam verdict (`aispamIsDelete`) to `raidAIRecordVerdict` and nothing else; a slow, failing or paused
-  provider is no verdict. The worker that reports the tipping verdict hands the lockdown start to `raidAIFireAsync` and
+  provider is no verdict. Before its TypeSafe call a raid-only text job reserves a unit of the hourly text budgets (10 per
+  account per group, 200 per group, 1000 in all, LKR-08, see the Data section); a refusal is `Capped`, a Redis error
+  `Shed`, both no verdict. The worker that reports the tipping verdict hands the lockdown start to `raidAIFireAsync` and
   moves on (above). Every provider call derives from `raidAIContext()`, which `StopRaidAI` cancels at shutdown (see
   Startup and shutdown). Tests that call `StopRaidAI` must restore the pool afterwards (`restoreRaidAIPool`), because a
   drain sets the draining flag and cancels the context for good.

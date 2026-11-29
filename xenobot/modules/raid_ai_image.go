@@ -315,28 +315,11 @@ func raidAIBudgetTake(client *redis.Client, key string, limit int64) (bool, erro
 // spends neither shared unit, and a chat over its own never spends the fleet's.
 func raidAIReserveBudget(client *redis.Client, chatID, userID int64) bool {
 	stamp := raidAIHourStamp(raidNow())
-	budgets := []struct {
-		key   string
-		limit int64
-	}{
+	return raidAIReserveUnits(client, chatID, "image", []raidAIBudget{
 		{raidKey(chatID, raidPartAIUserBudget+":"+strconv.FormatInt(userID, 10)+":"+stamp), raidAIUserHourlyBudget},
 		{raidKey(chatID, raidPartAIBudget+":"+stamp), raidAIChatHourlyBudget},
 		{raidAIGlobalBudgetPrefix + stamp, raidAIGlobalHourlyBudget},
-	}
-	for _, budget := range budgets {
-		allowed, err := raidAIBudgetTake(client, budget.key, budget.limit)
-		if err != nil {
-			raidAIShed.Add(1)
-			log.Debugf("[RaidDetection] AI image budget for chat %d could not be counted, no verdict: %v", chatID, err)
-			return false
-		}
-		if !allowed {
-			raidAICapped.Add(1)
-			log.Debugf("[RaidDetection] AI image budget used up for chat %d, no verdict", chatID)
-			return false
-		}
-	}
-	return true
+	})
 }
 
 // raidAIImageVerdict is the step after the cheap guards: the verdict cache, the budgets, then
