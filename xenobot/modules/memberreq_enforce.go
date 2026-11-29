@@ -574,13 +574,24 @@ func memberReqApplyStep(ctx context.Context, b *gotgbot.Bot, c memberReqCase, tr
 // (memberReqPostEventNotice, so a group's custom requirement message applies) and stores its
 // message ID on the hold; a Silent notice posts nothing and stores no ID.
 // A failure is logged by IDs only and the punishment stays, except for a mute: a mute whose
-// notice could not be delivered even after its retry is lifted again (memberReqUndeliveredMute),
+// notice could not be delivered (refused after its one retry, or a send whose outcome is unknown,
+// which is never repeated) is lifted again (memberReqUndeliveredMute),
 // because no member may be left muted without the button. It reports whether such a lift
-// happened (Q4), so the caller counts the punishment as not applied.
+// happened (Q4), so the caller counts the punishment as not applied. While the jobs' root
+// context is cancelled (a shutdown) nothing is lifted: the punished hold with no notice ID is
+// left for the recovery pass of the next start (MRD-01).
 func memberReqAnnounce(ctx context.Context, b *gotgbot.Bot, c memberReqCase, tr *i18n.Translator, user gotgbot.User, hold *models.ChatRequirementHold, warn *warnApplyResult) (lifted bool) {
 	msgID, err := memberReqPostEventNotice(ctx, b, c, tr, user, hold, warn)
 	if err != nil {
 		if hold.Action == models.RequirementActionMute {
+			if memberReqContext().Err() != nil {
+				// A shutdown cut the notice off (MRD-01). A lift now would race the drain and the
+				// database close: the hold stays punished with no notice ID, and the recovery pass
+				// of the next start (memberReqRecoverOrphans) lifts it and turns it back to pending.
+				log.Warnf("[MemberReq] the mute notice for user %d in chat %d was cut off by the shutdown; the recovery pass of the next start lifts the mute",
+					c.User.Id, c.Chat.Id)
+				return false
+			}
 			return memberReqUndeliveredMute(ctx, b, c, hold)
 		}
 		log.Warnf("[MemberReq] the notice for user %d in chat %d was not delivered: %s", c.User.Id, c.Chat.Id, memberReqErrText(err))

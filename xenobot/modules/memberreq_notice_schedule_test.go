@@ -3,7 +3,6 @@
 package modules
 
 import (
-	"errors"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -244,8 +243,8 @@ func TestMemberReqMuteNoticeAtCap(t *testing.T) {
 		env.setRule(deletion.KindBotAuto, 600)
 		env.mreqRules(map[memberreq.Rule]int{memberreq.RuleLastName: models.RequirementActionMute})
 		member := env.mreqMember("Alex", "", "alex")
-		// The notice is tried twice (the retry every notice gets), and both fail.
-		env.fake.script("sendMessage", env.chat.Id, errors.New("send failed"), errors.New("send failed"))
+		// The notice is refused twice (a refusal gets one retry), so both sends fail.
+		env.fake.script("sendMessage", env.chat.Id, mreqRefusals(2)...)
 
 		env.mreqEnforce(env.mreqCase(member))
 
@@ -260,7 +259,8 @@ func TestMemberReqMuteNoticeAtCap(t *testing.T) {
 		env.setRule(deletion.KindBotAuto, 600)
 		env.mreqRules(map[memberreq.Rule]int{memberreq.RuleLastName: models.RequirementActionMute})
 		member := env.mreqMember("Alex", "", "alex")
-		env.fake.script("sendMessage", env.chat.Id, errors.New("send failed"))
+		// A definite refusal is the one failure a notice is sent again after (MRD-04).
+		env.fake.script("sendMessage", env.chat.Id, mreqRefusals(1)...)
 		// The message that finally went out is dated 30 s before the clock.
 		env.sentBack.Store(30)
 

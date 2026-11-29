@@ -282,9 +282,12 @@ func memberReqPostNotice(ctx context.Context, b *gotgbot.Bot, chatID int64, text
 //
 // A notice that carries the button (a mute) is never dropped by pacing: when the pacer gives
 // up with ratelimit.ErrRateLimited it waits memberReqNoticeRateLimitWait and tries again until
-// the context or memberReqMuteNoticeBudget ends. Any other failure (a Telegram refusal, a
-// timeout) is tried again once, for every notice; a notice without a button is not retried
-// after ErrRateLimited, because nobody is waiting on it.
+// the context or memberReqMuteNoticeBudget ends. A definite Telegram refusal (a 4xx other than
+// 429, isTelegramClientError) is tried again once, for every notice. A timeout, a transport error
+// or a 5xx is never retried (MRD-04): Telegram may already have posted the message, and a second
+// copy would stay in the group unscheduled with a live button; the send is reported failed, so a
+// mute notice goes to the undelivered path, which lifts the mute. A notice without a button is not
+// retried after ErrRateLimited, because nobody is waiting on it.
 func memberReqNoticeSend(ctx context.Context, withButton bool, send func(context.Context) (*gotgbot.Message, error)) (*gotgbot.Message, error) {
 	if withButton {
 		var cancel context.CancelFunc
@@ -307,7 +310,7 @@ func memberReqNoticeSend(ctx context.Context, withButton bool, send func(context
 			if !memberReqSleep(ctx, memberReqNoticeRateLimitWait) {
 				return nil, err
 			}
-		case errors.Is(err, ratelimit.ErrRateLimited), retried:
+		case errors.Is(err, ratelimit.ErrRateLimited), retried, !isTelegramClientError(err):
 			return nil, err
 		default:
 			retried = true
@@ -461,7 +464,7 @@ func memberReqSleep(ctx context.Context, d time.Duration) bool {
 
 // memberReqUndeliveredMute is the rule that no member is left muted without the notice that
 // carries their "I fixed it" button (UI-SPEC section 7): when the mute notice still could not
-// be delivered after its retry, the mute is lifted through the shared unmute code (so an
+// be delivered (memberReqNoticeSend gave up), the mute is lifted through the shared unmute code (so an
 // active lockdown's stored permissions apply) and the hold goes back to a pending backoff row,
 // so the member's next message within memberreq.StaleClaim adds nothing and the first one
 // after it starts the episode again with a fresh notice. It runs on a context that survives

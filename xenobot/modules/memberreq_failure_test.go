@@ -559,6 +559,40 @@ func TestMemberReqMuteNoticeRetry(t *testing.T) {
 		}
 	})
 
+	t.Run("a mute notice whose answer was lost is not sent twice and the mute is lifted (MRD-04)", func(t *testing.T) {
+		env := newMemberReqEnv(t)
+		member := env.mreqMember("Alex", "", "alex")
+		env.mreqRules(map[memberreq.Rule]int{memberreq.RuleLastName: models.RequirementActionMute})
+		env.fake.setChatPermsRaw(env.chat.Id, `{"can_send_messages":true}`)
+		env.loseAnswers("sendMessage", 1)
+
+		env.mreqEnforce(env.mreqCase(member))
+		if n := len(env.calls("sendMessage")); n != 1 {
+			t.Errorf("sendMessage calls = %d, want one: a send whose outcome is unknown is never repeated", n)
+		}
+		if n := len(env.calls("restrictChatMember")); n != 2 {
+			t.Errorf("restrictChatMember calls = %d, want the mute and its lift", n)
+		}
+		if hold := env.mreqHold(member.Id); hold == nil || hold.PunishedAt != nil {
+			t.Errorf("hold = %+v, want a pending backoff row", hold)
+		}
+	})
+
+	t.Run("a notice without a button that failed with a 5xx is not retried (MRD-04)", func(t *testing.T) {
+		env := newMemberReqEnv(t)
+		member := env.mreqMember("Alex", "", "alex")
+		env.mreqRules(map[memberreq.Rule]int{memberreq.RuleLastName: models.RequirementActionBan})
+		env.fake.script("sendMessage", env.chat.Id, staffFakeError(502, "Bad Gateway"))
+
+		env.mreqEnforce(env.mreqCase(member))
+		if n := len(env.calls("sendMessage")); n != 1 {
+			t.Errorf("sendMessage calls = %d, want one", n)
+		}
+		if hold := env.mreqHold(member.Id); hold == nil || hold.PunishedAt == nil {
+			t.Errorf("hold = %+v, want the ban to stand", hold)
+		}
+	})
+
 	t.Run("a notice without a button refused twice is logged and changes no punishment", func(t *testing.T) {
 		env := newMemberReqEnv(t)
 		member := env.mreqMember("Alex", "", "alex")
