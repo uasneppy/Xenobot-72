@@ -1,0 +1,86 @@
+//go:build testtools
+
+package modules
+
+import (
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/PaulSonOfLars/gotgbot/v2"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+)
+
+// changeTargetBeforeWrite makes the target's live state in group become m right
+// before the run's write in that group: the fresh link read (staffLinkStillCurrent)
+// is the last step before a staff action's or an undo's write, after the read the
+// verdict was made on. It changes the state once and is undone when the test ends.
+func changeTargetBeforeWrite(t *testing.T, env *staffActionEnv, group int64, m staffFakeMember) {
+	t.Helper()
+	previous := staffLinkCurrentLookup
+	var once sync.Once
+	staffLinkCurrentLookup = func(groupChatID int64) (*models.StaffGroupLink, error) {
+		if groupChatID == group {
+			once.Do(func() { env.fake.setMember(group, staffTestTarget, m) })
+		}
+		return previous(groupChatID)
+	}
+	t.Cleanup(func() { staffLinkCurrentLookup = previous })
+}
+
+// TestStaffActionUnmuteRereadsBeforeWrite: a muted target banned between the read the
+// verdict was made on and the write is not unmuted, because restrictChatMember would
+// replace the ban with a restriction (STF-01).
+func TestStaffActionUnmuteRereadsBeforeWrite(t *testing.T) {
+	env := newStaffActionEnv(t, 2)
+	g1, g2 := env.groups[0], env.groups[1]
+	for _, group := range env.groups {
+		env.fake.setMember(group, staffTestTarget, staffFakeMember{Status: gotgbot.ChatMemberStatusRestricted, IsMember: true})
+	}
+	banUntil := time.Now().Add(72 * time.Hour).Unix()
+	changeTargetBeforeWrite(t, env, g1, staffFakeMember{Status: gotgbot.ChatMemberStatusKicked, UntilDate: banUntil})
+
+	summary, _ := env.runStaffCommand("/unmute 4242")
+
+	if calls := env.callsTo("restrictChatMember", g1); len(calls) != 0 {
+		t.Fatalf("restrictChatMember calls in group A = %+v, want none for a target banned before the write", calls)
+	}
+	if m := wantMember(t, env.fake, g1, staffTestTarget, gotgbot.ChatMemberStatusKicked); m.UntilDate != banUntil {
+		t.Fatalf("ban end = %d, want the ban left at %d", m.UntilDate, banUntil)
+	}
+	wantSkippedLine(t, summary, "Group A", "staff_act_skip_not_in_group")
+	if calls := env.callsTo("restrictChatMember", g2); len(calls) != 1 {
+		t.Fatalf("restrictChatMember calls in group B = %d, want the unmute sent", len(calls))
+	}
+	wantDoneLine(t, summary, "Group B")
+}
+
+// TestStaffUndoMuteRereadsBeforeWrite: the undo of a staff mute over a member lifts
+// the mute with an unmute. A target banned since the undo's read is left banned, and
+// the group, which never reached its write, gives the undo claim back (STF-01).
+func TestStaffUndoMuteRereadsBeforeWrite(t *testing.T) {
+	env := newStaffActionEnv(t, 1)
+	group := env.groups[0]
+	presser := env.undoPresser("Bob")
+	env.fake.setMember(group, staffTestTarget, staffFakeMember{Status: gotgbot.ChatMemberStatusMember})
+	msgID, action := env.ranStaffCommand("/mute 4242")
+	wantMember(t, env.fake, group, staffTestTarget, gotgbot.ChatMemberStatusRestricted)
+	restricts := len(env.callsTo("restrictChatMember", group))
+
+	banUntil := time.Now().Add(72 * time.Hour).Unix()
+	changeTargetBeforeWrite(t, env, group, staffFakeMember{Status: gotgbot.ChatMemberStatusKicked, UntilDate: banUntil})
+	cardMsgID := env.runUndo(presser, msgID, action.ID)
+
+	if got := len(env.callsTo("restrictChatMember", group)); got != restricts {
+		t.Fatalf("the undo sent %d restrictChatMember call(s) to a target banned before its write, want none", got-restricts)
+	}
+	if m := wantMember(t, env.fake, group, staffTestTarget, gotgbot.ChatMemberStatusKicked); m.UntilDate != banUntil {
+		t.Fatalf("ban end = %d, want the ban left at %d", m.UntilDate, banUntil)
+	}
+	if line := summaryLine(t, env.lastEditText(env.staffChat, cardMsgID), "Group A"); !strings.HasPrefix(line, "⏭ Group A") {
+		t.Fatalf("undo line for Group A = %q, want it skipped", line)
+	}
+	wantUndoClaimGivenBack(t, msgID)
+}

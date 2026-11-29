@@ -44,7 +44,7 @@ const staffUntilMinLead = 35 * time.Second
 // under staffUntilMinLead away (or past), so nobody is restricted for good.
 var errStaffTimeRanOut = errors.New("the staff action's end date is too close to send")
 
-// staffStateChangedError is returned instead of a mute or kick when the target's
+// staffStateChangedError is returned instead of a write when the target's
 // live state, read again inside the write's paced unit, no longer gets that call
 // from decideStaffAction. Reason is the verdict the new state gets.
 type staffStateChangedError struct {
@@ -56,8 +56,8 @@ func (e *staffStateChangedError) Error() string {
 }
 
 // staffRedecide reads the target live and decides again, inside the paced unit of a
-// mute or kick, right before the write. Both calls replace the target's status, so a
-// target banned since the first read would be unbanned by them (S1). It returns nil
+// mute, kick or unmute, right before the write. Those calls replace the target's status,
+// so a target banned since the first read would be unbanned by them (S1). It returns nil
 // only when the fresh verdict is still the call about to be made.
 func staffRedecide(
 	callCtx context.Context,
@@ -734,16 +734,61 @@ func staffIssuerSkipReason(m gotgbot.MergedChatMember) staffReason {
 	return staffReasonSkipIssuerNotAdmin
 }
 
-// executeStaffCall makes the one write call a verdict asks for. The verdict's
-// Call is the only thing that selects the Telegram method, so the decision table
-// in decideStaffAction stays the single place that keeps a restrict or a
-// member-removing unban away from a banned target.
+// staffWriteCheck runs inside a write's paced unit, right before the Telegram write,
+// so after the slot wait and again on every retry after a 429. A non-nil error stops
+// the write: a *staffStateChangedError when the target's live state no longer gets
+// that call, or the error of the fresh read. nil means no check.
+type staffWriteCheck func(callCtx context.Context) error
+
+// staffRedecideCheck is the staffWriteCheck of a staff action call that replaces the
+// target's status: it reads the target again and decides again (staffRedecide).
+func staffRedecideCheck(b *gotgbot.Bot, groupID, targetID int64, kind staffActionKind, want staffAPICall, newUntil int64) staffWriteCheck {
+	return func(callCtx context.Context) error {
+		return staffRedecide(callCtx, b, groupID, targetID, kind, want, newUntil)
+	}
+}
+
+// staffActionWriteCheck is the check a staff action's call gets before its write. A
+// mute, a kick and an unmute replace the target's status, so a target banned since
+// the first read would be unbanned by them (S1, STF-01); each re-reads and decides
+// again.
+func staffActionWriteCheck(b *gotgbot.Bot, groupID, targetID int64, verdict staffVerdict, newUntil int64) staffWriteCheck {
+	switch verdict.Call {
+	case staffCallMute:
+		return staffRedecideCheck(b, groupID, targetID, staffKindMute, staffCallMute, newUntil)
+	case staffCallKick:
+		return staffRedecideCheck(b, groupID, targetID, staffKindKick, staffCallKick, 0)
+	case staffCallUnmute:
+		return staffRedecideCheck(b, groupID, targetID, staffKindUnmute, staffCallUnmute, 0)
+	}
+	return nil
+}
+
+// executeStaffCall makes the one write call a staff action's verdict asks for, with
+// the action's own check before the write (staffActionWriteCheck).
 func executeStaffCall(
 	ctx context.Context,
 	b *gotgbot.Bot,
 	groupID, targetID int64,
 	verdict staffVerdict,
 	newUntil int64,
+) error {
+	return executeStaffWrite(ctx, b, groupID, targetID, verdict, newUntil,
+		staffActionWriteCheck(b, groupID, targetID, verdict, newUntil))
+}
+
+// executeStaffWrite makes the one write call a verdict asks for. The verdict's
+// Call is the only thing that selects the Telegram method, so the decision table
+// in decideStaffAction stays the single place that keeps a restrict or a
+// member-removing unban away from a banned target. check, when set, runs inside
+// the write's paced unit right before the write.
+func executeStaffWrite(
+	ctx context.Context,
+	b *gotgbot.Bot,
+	groupID, targetID int64,
+	verdict staffVerdict,
+	newUntil int64,
+	check staffWriteCheck,
 ) error {
 	// Each Telegram call is one paced unit with its own timeout. The closure is the
 	// same on every retry, so a retried call carries identical parameters,
@@ -755,6 +800,12 @@ func executeStaffCall(
 			return call(callCtx)
 		})
 	}
+	recheck := func(callCtx context.Context) error {
+		if check == nil {
+			return nil
+		}
+		return check(callCtx)
+	}
 	switch verdict.Call {
 	case staffCallBan:
 		return paced(func(callCtx context.Context) error {
@@ -762,6 +813,9 @@ func executeStaffCall(
 			// retry after a 429: an end date that is now under 35 s away is not sent.
 			if staffUntilTooClose(newUntil) {
 				return errStaffTimeRanOut
+			}
+			if err := recheck(callCtx); err != nil {
+				return err
 			}
 			_, err := b.BanChatMemberWithContext(callCtx, groupID, targetID, &gotgbot.BanChatMemberOpts{UntilDate: newUntil})
 			return err
@@ -771,7 +825,7 @@ func executeStaffCall(
 			if staffUntilTooClose(newUntil) {
 				return errStaffTimeRanOut
 			}
-			if err := staffRedecide(callCtx, b, groupID, targetID, staffKindMute, staffCallMute, newUntil); err != nil {
+			if err := recheck(callCtx); err != nil {
 				return err
 			}
 			_, err := b.RestrictChatMemberWithContext(callCtx, groupID, targetID, MutedPermissions,
@@ -782,7 +836,7 @@ func executeStaffCall(
 		// The same call per-group /kick makes: it removes a current member without
 		// leaving a ban, so they can rejoin.
 		return paced(func(callCtx context.Context) error {
-			if err := staffRedecide(callCtx, b, groupID, targetID, staffKindKick, staffCallKick, 0); err != nil {
+			if err := recheck(callCtx); err != nil {
 				return err
 			}
 			_, err := b.UnbanChatMemberWithContext(callCtx, groupID, targetID, &gotgbot.UnbanChatMemberOpts{OnlyIfBanned: false})
@@ -790,6 +844,9 @@ func executeStaffCall(
 		})
 	case staffCallUnban:
 		return paced(func(callCtx context.Context) error {
+			if err := recheck(callCtx); err != nil {
+				return err
+			}
 			_, err := b.UnbanChatMemberWithContext(callCtx, groupID, targetID, &gotgbot.UnbanChatMemberOpts{OnlyIfBanned: true})
 			return err
 		})
@@ -812,7 +869,12 @@ func executeStaffCall(
 		if err != nil {
 			return err
 		}
+		// The restrict replaces the target's status, so it is checked again in its own
+		// paced unit: a target banned during the two slot waits is never unbanned by it.
 		return paced(func(callCtx context.Context) error {
+			if err := recheck(callCtx); err != nil {
+				return err
+			}
 			_, err := b.RestrictChatMemberWithContext(callCtx, groupID, targetID, perms, nil)
 			return err
 		})

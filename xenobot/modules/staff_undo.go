@@ -782,14 +782,21 @@ func runStaffUndoInGroup(
 	if reason := staffLinkStillCurrent(link); reason != "" {
 		return result(reason, "")
 	}
-	// From here the write call has been made, whatever it returns: the group counts as
-	// reached, so the run keeps its undo claim (D-09).
+	// From here the write call has been made, whatever it returns, unless the check
+	// right before it found the target's state changed: the group counts as reached,
+	// so the run keeps its undo claim (D-09).
 	reached := func(reason staffReason, detail string) staffGroupResult {
 		res := result(reason, detail)
 		res.Reached = true
 		return res
 	}
 	if err := executeStaffUndoCall(ctx, b, link.GroupChatID, card.Target, verdict); err != nil {
+		// The target's state changed before the write, which was never sent: the group
+		// did not reach its write, so the claim can still be given back.
+		var changed *staffStateChangedError
+		if errors.As(err, &changed) {
+			return result(changed.Reason, "")
+		}
 		log.Warnf("[StaffActions] undo of %s in group %d: %v", card.UndoKind, link.GroupChatID, err)
 		reason, detail := classifyStaffFailure(ctx, b, link.GroupChatID, err)
 		return reached(reason, detail)
