@@ -1,10 +1,12 @@
 package modules
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -332,7 +334,7 @@ func chatChimeDecide(ctx, root context.Context, client *redis.Client, job chatCh
 	if chimeTwoPersonExchange(entries, chimeNow()) {
 		return "", chatAnswer{}, chimeShedBecause("two members are talking to each other")
 	}
-	request := chatChimeRequest(ctx, job, entries)
+	request := chatChimeRequest(ctx, job, entries, chatReadHistoryEntries(ctx, client, job.chatID))
 
 	answer, err := chatConverse(ctx, root, chatCall{Lane: "chime", ChatID: job.chatID}, job.provider, request)
 	if err != nil {
@@ -463,19 +465,11 @@ func chimeThreadNewestIs(ctx context.Context, client *redis.Client, job chatChim
 // chatChimeRequest assembles the three strings of a chime-in request: the conversation persona as the
 // static text (so the provider's prompt cache is shared), the group's dynamic block with the tone, the
 // style and the admins' card and the code-owned chime-in instruction, and the thread as the user text.
-func chatChimeRequest(ctx context.Context, job chatChimeJob, entries []chatLogEntry) chatRequest {
+func chatChimeRequest(ctx context.Context, job chatChimeJob, entries []chatLogEntry, transcript []chatHistoryEntry) chatRequest {
 	_, language := chatLanguageName(ctx, job.chatID)
 	date := chimeNow().In(chatClock(ctx, job.chatID)).Format("2006-01-02")
 	voice := chatVoiceOf(ctx, job.chatID, job.threadID)
-	history := make([]chatprompt.Turn, 0, len(entries))
-	for _, entry := range entries {
-		if entry.MessageID == job.messageID {
-			continue
-		}
-		if turn, ok := chimeTurnOf(entry); ok {
-			history = append(history, turn)
-		}
-	}
+	before, since := chimeConversation(job, entries, transcript)
 	minutes := 0
 	if job.kind == chatprompt.ChimeQuestion && !job.askedAt.IsZero() {
 		minutes = int(chimeNow().Sub(job.askedAt).Minutes())
@@ -486,9 +480,53 @@ func chatChimeRequest(ctx context.Context, job chatChimeJob, entries []chatLogEn
 			Title: job.chatTitle, Language: language, Date: date, BotUsername: job.bot.Username,
 			Tone: voice.Tone, Card: voice.Card, Style: voice.Style,
 		}, job.kind),
-		User:      chatprompt.ChimeUser(history, job.turn, job.kind, minutes),
+		User:      chatprompt.ChimeUser(before, since, job.turn, job.kind, minutes),
 		MaxTokens: chatprompt.ChimeMaxTokens,
 	}
+}
+
+// chimeLine is one line of the conversation a chime-in request shows, with the message ID it is ordered by.
+type chimeLine struct {
+	id   int64
+	turn chatprompt.Turn
+}
+
+// chimeConversation builds the conversation the model judges by: the thread's logged members' messages and
+// the bot's own earlier lines of this thread, in the order Telegram numbered them. A bot line belongs to the
+// thread when the member message it answered is one of the thread's logged messages (the transcript stores
+// each exchange as that member line followed by the bot's reply), and it is shown only from the oldest
+// logged message on, so another topic's lines and old ones never appear. For a question, what was sent
+// after the question is returned apart, so the model can tell an answer already given from one still
+// missing; for a message everything is "before" (the trigger itself is the request's own section).
+func chimeConversation(job chatChimeJob, entries []chatLogEntry, transcript []chatHistoryEntry) (before, since []chatprompt.Turn) {
+	lines := make([]chimeLine, 0, len(entries)+len(transcript))
+	inThread := make(map[int64]bool, len(entries))
+	oldest := int64(math.MaxInt64)
+	for _, entry := range entries {
+		inThread[entry.MessageID] = true
+		oldest = min(oldest, entry.MessageID)
+		if entry.MessageID == job.messageID {
+			continue
+		}
+		if turn, ok := chimeTurnOf(entry); ok {
+			lines = append(lines, chimeLine{id: entry.MessageID, turn: turn})
+		}
+	}
+	for i, h := range transcript {
+		if h.Role != "b" || h.MessageID <= oldest || i == 0 || transcript[i-1].Role != "u" || !inThread[transcript[i-1].MessageID] {
+			continue
+		}
+		lines = append(lines, chimeLine{id: h.MessageID, turn: chatprompt.Turn{Text: h.Text, Bot: true}})
+	}
+	slices.SortStableFunc(lines, func(a, b chimeLine) int { return cmp.Compare(a.id, b.id) })
+	for _, l := range lines {
+		if job.kind == chatprompt.ChimeQuestion && l.id > job.messageID {
+			since = append(since, l.turn)
+		} else {
+			before = append(before, l.turn)
+		}
+	}
+	return before, since
 }
 
 // chimeTurnOf turns a log entry into a transcript line; an entry with no text and no media tag has none.

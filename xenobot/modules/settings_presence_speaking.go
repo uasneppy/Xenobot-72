@@ -150,17 +150,23 @@ func renderSettingsPresenceSpeaking(v settingsView, stored presence.Settings, co
 	body = append(body, "", settingsText(v.Tr, "settings_ps_hint"))
 
 	k := newSettingsKeyboard(v)
-	cycle := func(control, labelKey, param, word string, current int) {
+	cycle := func(control, labelKey, param, word string, target int) {
 		label := settingsText(v.Tr, labelKey, i18n.TranslationParams{param: word})
 		if button, ok := k.button(label, map[string]string{
 			"a": settingsActSet, "p": settingsPagePresence, "t": control,
-			"v": strconv.Itoa(settingsPresenceNextCycle(current)),
+			"v": strconv.Itoa(target),
 		}); ok {
 			k.row(button)
 		}
 	}
-	cycle(settingsPresenceControlChime, "settings_btn_ps_chime", "mode", modeWord, mode)
-	cycle(settingsPresenceControlTone, "settings_btn_ps_tone", "tone", toneWord, tone)
+	// Any step of the dial between two live settings is an enabling step and is refused while an owner switch
+	// is off, so with one off and the dial still on, the button leads straight to Off: Off always works.
+	dialTarget := settingsPresenceNextCycle(mode)
+	if (!convUnlocked || !logUnlocked) && mode != presence.ChimeModeOff {
+		dialTarget = presence.ChimeModeOff
+	}
+	cycle(settingsPresenceControlChime, "settings_btn_ps_chime", "mode", modeWord, dialTarget)
+	cycle(settingsPresenceControlTone, "settings_btn_ps_tone", "tone", toneWord, settingsPresenceNextCycle(tone))
 	voiceLabel := settingsText(v.Tr, "settings_btn_ps_voice", i18n.TranslationParams{"state": voiceState})
 	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlVoice, voiceLabel, stored.VoiceMatch)...)
 	listRow := func(part, setKey string) {

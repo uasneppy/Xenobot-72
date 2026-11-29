@@ -736,3 +736,122 @@ func TestChimeLogsCarryIDsOnly(t *testing.T) {
 		t.Fatal("no [Chime] line was logged, so the sweep proves nothing")
 	}
 }
+
+// chimeRecordExchange stores one exchange the bot had in the conversation transcript, as the lane and the
+// conversation both do after a reply: the member's line and the bot's reply, the reply with its own message ID.
+func chimeRecordExchange(t *testing.T, env *chimeEnv, memberID int64, name, text string, botID int64, botText string) {
+	t.Helper()
+	now := time.Now().Unix()
+	if err := chatRecordExchange(env.rc, env.chatID,
+		chatHistoryEntry{Name: name, Text: text, MessageID: memberID, At: now},
+		chatHistoryEntry{Text: botText, MessageID: botID, At: now}); err != nil {
+		t.Fatalf("chatRecordExchange: %v", err)
+	}
+}
+
+// TestChimeRequestConversation: the chime request shows the conversation the model must judge by. A question
+// job separates the messages before the question from those sent since, and both kinds of job show the bot's
+// own earlier lines of this thread as the bot's (so it can avoid repeating itself and can see that it already
+// answered), never a line of another topic.
+func TestChimeRequestConversation(t *testing.T) {
+	logEntry := func(t *testing.T, env *chimeEnv, id int64, userID int64, name, text string, threadID int64) {
+		t.Helper()
+		if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{MessageID: id, UserID: userID, Name: name, Text: text, Thread: threadID, At: time.Now().Unix() - 300}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertOrder := func(t *testing.T, user string, order ...string) {
+		t.Helper()
+		last := -1
+		for _, want := range order {
+			at := strings.Index(user, want)
+			if at < 0 {
+				t.Fatalf("the request is missing %q:\n%s", want, user)
+			}
+			if at < last {
+				t.Errorf("%q is out of order in:\n%s", want, user)
+			}
+			last = at
+		}
+	}
+
+	t.Run("a question job tells before from since and shows the bot's lines of the thread only", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		alice, bob, dave := env.member("Alice"), env.member("Bob"), env.member("Dave")
+		q := env.message(alice, "anyone know a good lift schedule?")
+		id := q.MessageId
+		logEntry(t, env, id-3, dave.Id, "Dave", "the lift is slow today", 0)
+		logEntry(t, env, id, alice.Id, "Alice", q.Text, 0)
+		logEntry(t, env, id+5, bob.Id, "Bob", "try the east stairs", 0)
+		chimeRecordExchange(t, env, id-3, "Dave", "@bot which lift", id-2, "Level four is quicker.")
+		chimeRecordExchange(t, env, id+5, "Bob", "@bot are the stairs open", id+6, "The east stairs are closed.")
+		// An exchange in another topic: its member message is not in this thread's log, so the line must not appear.
+		chimeRecordExchange(t, env, id+7, "Eve", "@bot something else", id+8, "OTHER TOPIC LINE")
+		job := env.job(q, chatprompt.ChimeQuestion, presence.ChimeModeSometimes)
+		job.askedAt, job.chatCooldownTaken = time.Now().Add(-9*time.Minute), true
+		if err := env.mr.Set(presenceChimeChatCooldownKey(env.chatID), "1"); err != nil {
+			t.Fatal(err)
+		}
+		env.provider.script(chatAnswerText(`{"score":4,"say":""}`))
+		chatChimeProcessJob(job)
+		calls := env.provider.calls()
+		if len(calls) != 1 {
+			t.Fatalf("provider calls = %d, want 1", len(calls))
+		}
+		user := calls[0].User
+		assertOrder(t, user,
+			"[Recent conversation in this topic, oldest first]",
+			"Dave: the lift is slow today",
+			"Xenobot-72: Level four is quicker.",
+			"[A question asked 9 minutes ago that may still be unanswered]",
+			"Alice: anyone know a good lift schedule?",
+			"[Messages sent since the question, oldest first]",
+			"Bob: try the east stairs",
+			"Xenobot-72: The east stairs are closed.",
+		)
+		if strings.Contains(user, "OTHER TOPIC LINE") {
+			t.Errorf("a bot line of another topic reached this thread's request:\n%s", user)
+		}
+	})
+
+	t.Run("a question nobody has answered says that nothing was sent since", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		alice, dave := env.member("Alice"), env.member("Dave")
+		q := env.message(alice, "anyone know a good lift schedule?")
+		logEntry(t, env, q.MessageId-3, dave.Id, "Dave", "the lift is slow today", 0)
+		logEntry(t, env, q.MessageId, alice.Id, "Alice", q.Text, 0)
+		job := env.job(q, chatprompt.ChimeQuestion, presence.ChimeModeSometimes)
+		job.askedAt, job.chatCooldownTaken = time.Now().Add(-9*time.Minute), true
+		if err := env.mr.Set(presenceChimeChatCooldownKey(env.chatID), "1"); err != nil {
+			t.Fatal(err)
+		}
+		env.provider.script(chatAnswerText(`{"score":4,"say":""}`))
+		chatChimeProcessJob(job)
+		user := env.provider.calls()[0].User
+		assertOrder(t, user, "Dave: the lift is slow today", "Alice: anyone know a good lift schedule?", "[No message has been sent since the question]")
+	})
+
+	t.Run("a message job sees the bot's own earlier line before the trigger", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		alice, dave := env.member("Alice"), env.member("Dave")
+		msg := env.message(alice, chimeEligibleText)
+		id := msg.MessageId
+		logEntry(t, env, id-4, dave.Id, "Dave", "which lift is the quick one", 0)
+		chimeRecordExchange(t, env, id-4, "Dave", "@bot which lift", id-3, "Level four is the quick one.")
+		logEntry(t, env, id-2, dave.Id, "Dave", "thanks, and the schedule", 0)
+		job := env.job(msg, chatprompt.ChimeMessage, presence.ChimeModeSometimes)
+		env.provider.script(chatAnswerText(`{"score":4,"say":""}`))
+		chatChimeProcessJob(job)
+		user := env.provider.calls()[0].User
+		assertOrder(t, user,
+			"Dave: which lift is the quick one",
+			"Xenobot-72: Level four is the quick one.",
+			"Dave: thanks, and the schedule",
+			"[The latest message, which you may react to]",
+			"Alice: "+chimeEligibleText,
+		)
+		if strings.Contains(user, "since the question") {
+			t.Errorf("a message request carries the question sections:\n%s", user)
+		}
+	})
+}

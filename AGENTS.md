@@ -752,8 +752,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `AllowSendingWithoutReply` false, and a deleted target sheds the job. A message from two people talking is never joined: the last
   four thread entries holding exactly two members with at least two lines each within 3 minutes silence the job
   (`chimeTwoPersonExchange`). The day counter counts lines sent (`chimeCountSent`, 48 h expiry, `chimeDayOf` the group's own day);
-  a job that ends in silence, a shed, a failed send or a cap hit gives both cooldowns back (`chimeReleaseCooldowns`), so silence,
-  the expected answer, costs the chat nothing. A line sent is recorded in the conversation transcript and the `mine` set
+  a job that ends in silence, a shed, a failed send or a cap hit gives the cooldowns it took back (`chimeReleaseCooldowns`: both for a message job, the
+  chat cooldown alone for a question job, which never started the sender's), so silence, the expected answer, costs the chat nothing. A line sent is recorded in the conversation transcript and the `mine` set
   (`chatRecordExchange`), so a reply to it is an address and gets a normal conversation reply. The lane never calls
   `chatRecordFailure` (a provider error, an empty or unreadable answer and a refusal are shed, never a failure of the group's
   breaker), never posts a canned line and never sends a Telegram message other than the typing action and the reply: fail closed on
@@ -762,7 +762,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`chimeQuestionWait`, at most 256 pending timers per replica, `chimeQuestionPending`); the question claims no gap, cooldown or cap
   until the timer fires, when `chimeQuestionFire` releases the latch, reads the settings again (a dial switched Off or the log turned
   off during the wait silences it), takes the chat cooldown (a chime-in that spoke in the meantime drops the question: the bot never
-  says two lines in a row), checks the cap and queues a question job that sees every message said since. Tone (Deadpan, Warm, Playful,
+  says two lines in a row), checks the cap and queues a question job that sees every message said since. The request shows the thread's logged messages merged, by message ID, with the bot's own earlier lines of that
+  thread (`chimeConversation`: a transcript reply counts when the member message it answered is in the thread's log), so the model can
+  avoid repeating itself; a question request splits what came before the question from `[Messages sent since the question, oldest
+  first]` (or `[No message has been sent since the question]`), the section the model judges "answered or not" by. A trigger the log never
+  stores (for example only zero-width characters) costs a provider call and is then shed, because the stale check needs the trigger in
+  the log. Tone (Deadpan, Warm, Playful,
   Formal, `presence.Tone*`) and the admins' character card (at most 400 runes, `NormalizeCharacterCard`, sent as typed and framed as
   untrusted text by `chatprompt.CardBlock`) reach the dynamic block of every chime-in and, with the same code-owned framing, of every
   conversation reply (`chatVoiceOf`, in `chatBuildRequest`); the static persona text and its prompt cache are unchanged. Voice matching
@@ -775,11 +780,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `cn` dial, `tn` tone, `vm` voice matching, typed parts `h` topics and `d` card on the existing door, `WaitEndedKey`
   `settings_ps_wait_ended`, rows `[1 1 1 2 2 2]`, reached from a full-width row of the Personality page) keeps `len(settingsPages) == 31`
   and `settingsMainOwnerRows == 17`; turning the dial or voice matching on needs the owner's Conversations switch (`settings_ps_need_owner`) and then
-  the Message log (`settings_ps_need_log`), while an admin can always turn the dial, voice matching or a list Off or clear it. Counters
+  the Message log (`settings_ps_need_log`), while an admin can always turn the dial, voice matching or a list Off or clear it (with an owner switch off the drawn dial button
+  leads straight to Off, because a step between two live settings is an enabling step). Counters
   (sent, silent, shed, capped, questions) are in memory per replica and appended to the developer `/stats` (`chatChimeStatsSection`).
   Logs carry chat and user IDs, the provider's status and error class only, never a message, a name, the card or a reply
   (`TestChimeLogsCarryIDsOnly`). `settings_chat_data_notice` and `chat_help_msg` say, in all 8 languages, that with chime-ins on the
-  group's latest messages go to the provider also when the bot was not addressed and that the card is sent as typed. Provisional owner
+  group's latest messages go to the provider also when the bot was not addressed and that a tone or card the admins set goes with every
+  conversation reply and chime-in as typed (whitespace tidied). Provisional owner
   decisions, each reversible in one commit:
   - **P37-01 (Message log required):** chime-ins and voice matching need the owner's Message log switch, because the question
     trigger and the context read the group's recent messages. This ties the feature to a switch that stores message text.
@@ -808,7 +815,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `TestSettingsAuthoritySpeaking`, `TestSettingsDriftSpeaking`, `TestSettingsSpeakingStaffGroup`, `TestSettingsSpeakingCallbackBytes`,
   `TestSettingsSpeakingPageFitsEveryLocale` and `TestPhase37Codes` (`settings_presence_speaking_test.go`), `TestSpeakingSettings`
   (`xenobot/db/presence`), `TestToneLine`, `TestCardBlock`, `TestStyleLine`, `TestParseChimeJSON`, `TestChimePrompts`,
-  `TestDynamicUnchangedWithoutVoice` and `TestDynamicWithVoice` (`xenobot/utils/chatprompt`) and `TestChimeEndToEnd`
+  `TestDynamicUnchangedWithoutVoice` and `TestDynamicWithVoice` (`xenobot/utils/chatprompt`) and `TestChimeRequestConversation` (`chat_chime_test.go`), `TestChimeUserSinceTheQuestion` (`xenobot/utils/chatprompt`),
+  `TestSettingsSpeakingDialOffFromTheDrawnButton` and `TestChimeEndToEnd`
   (`chat_chime_e2e_test.go`: the owner and an admin work the private menu with real button presses, an unanswered question gets one
   line after the timer, a reply to it is a normal conversation reply, the dial or the log switched off during the wait posts nothing,
   a second replica never posts a second line in one cooldown, a flood of messages posts one line and the daily cap holds; the fake

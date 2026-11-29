@@ -13,6 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/PaulSonOfLars/gotgbot/v2"
+
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
@@ -793,4 +795,60 @@ func TestPhase37Codes(t *testing.T) {
 			t.Errorf("settingsPresenceValidPart(%q) = true", bad)
 		}
 	}
+}
+
+// TestSettingsSpeakingDialOffFromTheDrawnButton: the dial is one cycle button, so "Off always works" holds
+// only if the button the page draws leads to Off whenever the owner's switches are closed: with chime-ins
+// stored Rare or Sometimes and a switch off, the drawn press must write Off and never be refused as an
+// enabling step (the review found it drew Sometimes and Often, both refused).
+func TestSettingsSpeakingDialOffFromTheDrawnButton(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		conv, log bool
+		stored    int
+	}{
+		{"log off, Rare", true, false, presence.ChimeModeRare},
+		{"log off, Sometimes", true, false, presence.ChimeModeSometimes},
+		{"conversations off, Rare", false, true, presence.ChimeModeRare},
+		{"conversations off, Sometimes", false, true, presence.ChimeModeSometimes},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env, m := settingsSpeakingMenu(t, tc.conv, tc.log)
+			if err := presence.SetChimeMode(context.Background(), env.chat.Id, tc.stored, 1); err != nil {
+				t.Fatal(err)
+			}
+			m.press("a", settingsActPresenceSpeaking)
+			_, keyboard := m.last()
+			var dial *gotgbot.InlineKeyboardButton
+			for _, button := range settingsAllButtons(keyboard) {
+				if settingsButtonFields(t, button)["t"] == settingsPresenceControlChime {
+					dial = &button
+				}
+			}
+			if dial == nil {
+				t.Fatal("the page draws no dial button")
+			}
+			if got := settingsButtonFields(t, *dial)["v"]; got != "0" {
+				t.Fatalf("with a switch off and the dial stored at %d the drawn button targets %s, want 0 (Off)", tc.stored, got)
+			}
+			m.tap(*dial)
+			if got := settingsPresenceStored(t, env.chat.Id).ChimeMode; got != presence.ChimeModeOff {
+				t.Errorf("the drawn button left the dial at %d, want Off", got)
+			}
+		})
+	}
+
+	t.Run("with both switches on the button still steps up the dial", func(t *testing.T) {
+		env, m := settingsSpeakingMenu(t, true, true)
+		if err := presence.SetChimeMode(context.Background(), env.chat.Id, presence.ChimeModeRare, 1); err != nil {
+			t.Fatal(err)
+		}
+		m.press("a", settingsActPresenceSpeaking)
+		_, keyboard := m.last()
+		for _, button := range settingsAllButtons(keyboard) {
+			if f := settingsButtonFields(t, button); f["t"] == settingsPresenceControlChime && f["v"] != "2" {
+				t.Errorf("both switches on: the dial button targets %s, want 2 (Sometimes)", f["v"])
+			}
+		}
+	})
 }
