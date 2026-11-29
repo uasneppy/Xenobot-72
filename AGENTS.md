@@ -4071,9 +4071,18 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `staff_role_exclusivity_guard()` in place so both fresh installs and upgraded databases use `'xenobot:staff_role:'`.
 - Name new files with a timestamp greater than every existing one; order is plain filename sort.
 - Each file runs in one transaction: no top-level `BEGIN`/`COMMIT`/`ROLLBACK`, no `CREATE INDEX CONCURRENTLY`.
-- Change `xenobot/db/migrations/runner.go` and `scripts/migrate_psql.sh` together; both appliers must agree. Both strip a
-  top-level `BEGIN` or `COMMIT`; the runner refuses a top-level `START TRANSACTION`, `END`, `ROLLBACK` or `ABORT` (the script
-  refuses `ROLLBACK` and, reading line by line, cannot tell a top-level `END` from a PL/pgSQL one), DB-09.
+- Change `xenobot/db/migrations/runner.go` and `scripts/migrate_psql.sh` (with `scripts/migrate_psql_rules.pl`, which must sit
+  beside it) together; both appliers must agree (DB-09). Both strip a top-level `BEGIN` or `COMMIT` and refuse a top-level
+  `START TRANSACTION`, `END`, `ROLLBACK` or `ABORT` (the script through `migrate_psql_rules.pl check`, which blanks comments,
+  quoted strings and dollar-quoted bodies first, so a PL/pgSQL `END;` passes). Both wrap only the `ALTER TABLE ... ADD
+  CONSTRAINT` statements of one rule in the `duplicate_object` DO block: a statement that starts at the beginning of a line with
+  `ALTER TABLE <name> ADD CONSTRAINT <name>` (any letter case, not indented, no `ONLY`), up to its first semicolon, outside any
+  comment, quoted string or dollar-quoted block (`addConstraintMatches` and `wrapAddConstraints` in the runner, `migrate_psql_rules.pl
+  wrap` in the script). Anything else that must tolerate an existing constraint is a hand-written DO block. The script cleans
+  its files into a temp dir in every mode (`MIGRATIONS_DIR`, `scripts/migrations/` or `migrations/`) and takes checksums from
+  the source files. `TestAddConstraintRuleMatchesPsql` runs the Perl rule on every file in `migrations/` and holds it to the
+  runner's matches and rewrite byte for byte, and `TestPsqlScriptRefusesTransactionStatements` holds the two refusals equal
+  (both need `perl`, which every CI runner has; a missing `perl` fails them).
 - The runner takes the advisory lock that serializes replicas on one dedicated `*sql.Conn` held for the whole run and releases
   it on that same connection (DB-03), and cleans `MIGRATIONS_PATH` once, so `./migrations` or `migrations/` works (DB-08).
 

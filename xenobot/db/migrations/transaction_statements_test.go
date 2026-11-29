@@ -7,7 +7,7 @@ import (
 )
 
 // TestRefusedTransactionStatements holds DB-09: the runner refuses a top-level START TRANSACTION,
-// END or ROLLBACK, which scripts/migrate_psql.sh would pass to psql (or refuses itself), while a
+// END or ROLLBACK, which scripts/migrate_psql.sh refuses as well, while a
 // PL/pgSQL END inside a function body is untouched and no applied migration file holds a refused
 // statement.
 func TestRefusedTransactionStatements(t *testing.T) {

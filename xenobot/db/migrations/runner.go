@@ -458,10 +458,10 @@ func isTransactionControlStatement(stmt string) bool {
 }
 
 // isRefusedTransactionStatement reports a top-level transaction statement a migration file may
-// not hold (DB-09). scripts/migrate_psql.sh strips only top-level BEGIN and COMMIT and refuses
-// ROLLBACK; it reads the file line by line and cannot tell a top-level END from the end of a
-// PL/pgSQL block, so START TRANSACTION and END would reach psql and end its transaction early.
-// The runner refuses all three, so a file both appliers accept is applied the same way.
+// not hold (DB-09): inside one transaction it would end that transaction half way through the
+// file. scripts/migrate_psql.sh refuses the same set through migrate_psql_rules.pl check
+// (TestPsqlScriptRefusesTransactionStatements), so a file both appliers accept is applied the
+// same way.
 func isRefusedTransactionStatement(stmt string) bool {
 	switch transactionStatementWord(stmt) {
 	case "START TRANSACTION",
@@ -648,57 +648,8 @@ EXCEPTION
 END $$;`, typeName, enumValues)
 	})
 
-	// Make ALTER TABLE ADD CONSTRAINT idempotent — wrap in a DO block that only
-	// ignores a constraint which already exists. Every other error must abort the
-	// migration so a broken schema is never recorded as applied.
-	// Skips ALTER TABLE statements already inside dollar-quoted blocks
-	// (e.g., hand-written DO $$ blocks in migration files) to avoid
-	// creating nested DO blocks that PostgreSQL cannot parse.
-	addConstraintPattern := regexp.MustCompile(`(?is)alter\s+table\s+(?:only\s+)?([\"']?[^\"'\s]+[\"']?)\s+add\s+constraint\s+([\"']?[^\"'\s]+[\"']?)\s+(.+?);`)
-
-	// Find dollar-quote block boundaries so we can skip matches inside them.
-	dollarBlocks := findDollarQuoteBlocks(cleaned)
-
-	allMatches := addConstraintPattern.FindAllStringSubmatchIndex(cleaned, -1)
-	if len(allMatches) > 0 {
-		var result strings.Builder
-		lastEnd := 0
-		for _, matchIdx := range allMatches {
-			matchStart := matchIdx[0]
-			matchEnd := matchIdx[1]
-
-			insideBlock := false
-			for _, block := range dollarBlocks {
-				if matchStart >= block.start && matchEnd <= block.end {
-					insideBlock = true
-					break
-				}
-			}
-
-			result.WriteString(cleaned[lastEnd:matchStart])
-
-			if insideBlock {
-				result.WriteString(cleaned[matchStart:matchEnd])
-			} else {
-				submatches := addConstraintPattern.FindStringSubmatch(cleaned[matchStart:matchEnd])
-				if len(submatches) >= 4 {
-					tableName := submatches[1]
-					constraintName := submatches[2]
-					constraintDef := strings.TrimSuffix(submatches[3], ";")
-					fmt.Fprintf(&result, `DO $$ BEGIN
-    ALTER TABLE %s ADD CONSTRAINT %s %s;
-EXCEPTION
-    WHEN duplicate_object THEN NULL;
-END $$;`, tableName, constraintName, constraintDef)
-				} else {
-					result.WriteString(cleaned[matchStart:matchEnd])
-				}
-			}
-			lastEnd = matchEnd
-		}
-		result.WriteString(cleaned[lastEnd:])
-		cleaned = result.String()
-	}
+	// Make ALTER TABLE ADD CONSTRAINT idempotent (wrapAddConstraints).
+	cleaned = wrapAddConstraints(cleaned)
 
 	// One legacy migration dynamically drops every index before dropping its
 	// table, including the constraint-owned primary-key index. PostgreSQL requires
@@ -773,6 +724,122 @@ END;`)
 	}
 
 	return strings.Join(nonEmptyLines, "\n")
+}
+
+// addConstraintRule is the one rule of which ALTER TABLE ... ADD CONSTRAINT statements both appliers
+// make tolerant of a constraint that already exists (DB-09): a statement that starts at the beginning
+// of a line with ALTER TABLE <name> ADD CONSTRAINT <name>, in any letter case, not indented, without
+// ONLY, up to its first semicolon, and not inside a comment, a quoted string or a dollar-quoted block.
+// scripts/migrate_psql_rules.pl applies the same pattern with the same exclusions; the test
+// TestAddConstraintRuleMatchesPsql holds the two to the same statements for every file in migrations/.
+var addConstraintRule = regexp.MustCompile(`(?i)\AALTER\s+TABLE\s+(\S+)\s+ADD\s+CONSTRAINT\s+(\S+)\s+([^;]+);`)
+
+// addConstraintMatches returns the submatch indexes of every statement addConstraintRule wraps in sql,
+// in order. It scans left to right exactly as the alternation of the psql rule does: a comment, a
+// quoted string or a dollar-quoted block is skipped whole, a rule match at the start of a line is taken
+// whole, and anything else moves one byte on.
+func addConstraintMatches(sql string) [][]int {
+	var out [][]int
+	for i := 0; i < len(sql); {
+		if i == 0 || sql[i-1] == '\n' {
+			if loc := addConstraintRule.FindStringSubmatchIndex(sql[i:]); loc != nil {
+				for k := range loc {
+					if loc[k] >= 0 {
+						loc[k] += i
+					}
+				}
+				out = append(out, loc)
+				i = loc[1]
+				continue
+			}
+		}
+		if end := sqlOpaqueEnd(sql, i); end > i {
+			i = end
+			continue
+		}
+		i++
+	}
+	return out
+}
+
+// wrapAddConstraints wraps each statement addConstraintMatches finds in a DO block that ignores only a
+// constraint which already exists. Every other error must abort the migration so a broken schema is
+// never recorded as applied.
+func wrapAddConstraints(sql string) string {
+	matches := addConstraintMatches(sql)
+	if len(matches) == 0 {
+		return sql
+	}
+	var result strings.Builder
+	lastEnd := 0
+	for _, m := range matches {
+		result.WriteString(sql[lastEnd:m[0]])
+		fmt.Fprintf(&result, `DO $$ BEGIN
+    ALTER TABLE %s ADD CONSTRAINT %s %s;
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;`, sql[m[2]:m[3]], sql[m[4]:m[5]], sql[m[6]:m[7]])
+		lastEnd = m[1]
+	}
+	result.WriteString(sql[lastEnd:])
+	return result.String()
+}
+
+// sqlOpaqueEnd returns the end of the line comment, block comment, single- or double-quoted string or
+// dollar-quoted block ($tag$...$tag$, the tag of ASCII letters, digits and underscores) that starts at
+// sql[i], or -1 when none that is closed starts there.
+func sqlOpaqueEnd(sql string, i int) int {
+	switch {
+	case strings.HasPrefix(sql[i:], "--"):
+		if nl := strings.IndexByte(sql[i:], '\n'); nl >= 0 {
+			return i + nl
+		}
+		return len(sql)
+	case strings.HasPrefix(sql[i:], "/*"):
+		if end := strings.Index(sql[i+2:], "*/"); end >= 0 {
+			return i + 2 + end + 2
+		}
+		return -1
+	case sql[i] == '\'' || sql[i] == '"':
+		return quotedEnd(sql, i)
+	case sql[i] == '$':
+		return dollarQuotedEnd(sql, i)
+	}
+	return -1
+}
+
+// quotedEnd returns the end of the string quoted by sql[i] (a doubled quote is part of it), or -1
+// when it is not closed.
+func quotedEnd(sql string, i int) int {
+	q := sql[i]
+	for j := i + 1; j < len(sql); j++ {
+		if sql[j] != q {
+			continue
+		}
+		if j+1 < len(sql) && sql[j+1] == q {
+			j++
+			continue
+		}
+		return j + 1
+	}
+	return -1
+}
+
+// dollarQuotedEnd returns the end of the dollar-quoted block opened at sql[i], or -1 when sql[i] does
+// not open one that is closed.
+func dollarQuotedEnd(sql string, i int) int {
+	j := i + 1
+	for j < len(sql) && (sql[j] == '_' || sql[j] >= 'a' && sql[j] <= 'z' || sql[j] >= 'A' && sql[j] <= 'Z' || sql[j] >= '0' && sql[j] <= '9') {
+		j++
+	}
+	if j >= len(sql) || sql[j] != '$' {
+		return -1
+	}
+	tag := sql[i : j+1]
+	if end := strings.Index(sql[j+1:], tag); end >= 0 {
+		return j + 1 + end + len(tag)
+	}
+	return -1
 }
 
 type dqBlock struct {
