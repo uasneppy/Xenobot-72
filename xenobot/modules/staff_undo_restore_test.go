@@ -421,7 +421,7 @@ func TestStaffUndoRestoreTimeRanOut(t *testing.T) {
 		Perms:        gotgbot.ChatPermissions{CanSendMessages: true},
 	}
 
-	err := executeStaffUndoCall(t.Context(), env.bot, group, staffTestTarget, verdict)
+	err := executeStaffUndoCall(t.Context(), env.bot, group, staffTestTarget, verdict, nil)
 
 	if !errors.Is(err, errStaffTimeRanOut) {
 		t.Fatalf("executeStaffUndoCall = %v, want errStaffTimeRanOut", err)

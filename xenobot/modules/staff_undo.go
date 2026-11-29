@@ -770,9 +770,9 @@ func runStaffUndoInGroup(
 	if t.Row.AppliedAt != nil {
 		appliedAt = t.Row.AppliedAt.Unix()
 	}
-	verdict := decideStaffUndo(card.UndoKind, prior,
-		staffAppliedState{Until: a.UntilDate, AppliedAt: appliedAt},
-		staffTargetStateFrom(target), time.Now().Unix())
+	applied := staffAppliedState{Until: a.UntilDate, AppliedAt: appliedAt}
+	now := time.Now().Unix()
+	verdict := decideStaffUndo(card.UndoKind, prior, applied, staffTargetStateFrom(target), now)
 	if verdict.Call == staffCallNone {
 		return result(verdict.Reason, "")
 	}
@@ -790,7 +790,8 @@ func runStaffUndoInGroup(
 		res.Reached = true
 		return res
 	}
-	if err := executeStaffUndoCall(ctx, b, link.GroupChatID, card.Target, verdict); err != nil {
+	check := staffUndoWriteCheck(b, link.GroupChatID, card.Target, card.UndoKind, prior, applied, verdict, now)
+	if err := executeStaffUndoCall(ctx, b, link.GroupChatID, card.Target, verdict, check); err != nil {
 		// The target's state changed before the write, which was never sent: the group
 		// did not reach its write, so the claim can still be given back.
 		var changed *staffStateChangedError
@@ -804,25 +805,62 @@ func runStaffUndoInGroup(
 	return reached(verdict.Reason, "")
 }
 
+// staffUndoWriteCheck is the check an undo's call gets inside its paced unit, right
+// before the write. Undo may act only on exactly the state the staff action left
+// (D-04), and its re-ban, unban and restore may reach a kicked or left target only
+// because of that equality, so the target is read again and decideStaffUndo runs
+// again on the fresh state: a ban, unban or restriction someone placed since the
+// first read (during the link read or the pacer waits) is never replaced or lifted
+// (STF-03). It decides at the first decision's clock (now), so only the live state can
+// change the answer; a different fresh verdict is a *staffStateChangedError with its
+// reason.
+func staffUndoWriteCheck(
+	b *gotgbot.Bot,
+	groupID, targetID int64,
+	orig staffActionKind,
+	prior staffPriorState,
+	applied staffAppliedState,
+	verdict staffUndoVerdict,
+	now int64,
+) staffWriteCheck {
+	return func(callCtx context.Context) error {
+		member, err := b.GetChatMemberWithContext(callCtx, groupID, targetID, nil)
+		if err != nil {
+			return err
+		}
+		if member == nil {
+			return errors.New("getChatMember returned no member")
+		}
+		fresh := decideStaffUndo(orig, prior, applied, staffTargetStateFrom(member.MergeChatMember()), now)
+		if fresh.Call != verdict.Call || fresh.Until != verdict.Until {
+			return &staffStateChangedError{Reason: fresh.Reason}
+		}
+		return nil
+	}
+}
+
 // executeStaffUndoCall makes the one write call an undo verdict asks for. Like
 // executeStaffCall it switches only on the verdict, so decideStaffUndo stays the one
-// place undo calls are chosen: a ban, unban or unmute goes through executeStaffCall
+// place undo calls are chosen: a ban, unban or unmute goes through executeStaffWrite
 // and a restore is one restrictChatMember with the recorded permissions, sent with
 // use_independent_chat_permissions so Telegram stores exactly that set. Every call is
-// paced and has its own timeout.
+// paced, has its own timeout and runs check (staffUndoWriteCheck) right before its
+// write.
 func executeStaffUndoCall(
 	ctx context.Context,
 	b *gotgbot.Bot,
 	groupID, targetID int64,
 	v staffUndoVerdict,
+	check staffWriteCheck,
 ) error {
 	switch v.Call {
 	case staffCallBan:
 		// Not a staff action's ban: an undo's re-ban puts a shorter ban back over the
-		// staff's own on purpose, so the action's never-shorten check does not apply.
-		return executeStaffWrite(ctx, b, groupID, targetID, v.staffVerdict, v.Until, nil)
+		// staff's own on purpose, so the undo's own check runs, not the action's
+		// never-shorten one.
+		return executeStaffWrite(ctx, b, groupID, targetID, v.staffVerdict, v.Until, check)
 	case staffCallUnban, staffCallUnmute:
-		return executeStaffCall(ctx, b, groupID, targetID, v.staffVerdict, 0)
+		return executeStaffWrite(ctx, b, groupID, targetID, v.staffVerdict, 0, check)
 	case staffCallRestore:
 		return staffPaced(ctx, func(ctx context.Context) error {
 			// The same guard as a staff ban or mute, inside the paced unit: a recorded end
@@ -832,6 +870,11 @@ func executeStaffUndoCall(
 			}
 			callCtx, cancel := context.WithTimeout(ctx, staffActionCallTimeout)
 			defer cancel()
+			if check != nil {
+				if err := check(callCtx); err != nil {
+					return err
+				}
+			}
 			_, err := b.RestrictChatMemberWithContext(callCtx, groupID, targetID, v.Perms,
 				&gotgbot.RestrictChatMemberOpts{UseIndependentChatPermissions: true, UntilDate: v.Until})
 			return err

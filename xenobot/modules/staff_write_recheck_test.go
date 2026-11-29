@@ -149,3 +149,58 @@ func TestStaffActionTimedBanRereadsBeforeWrite(t *testing.T) {
 		wantDoneLine(t, summary, "Group A")
 	})
 }
+
+// TestStaffUndoRereadsBeforeWrite: an undo acts only on exactly the state the staff
+// action left (D-04), and that is checked again right before its write. A ban a group
+// admin placed between the undo's read and its write is never lifted, shortened or
+// replaced by a restriction, and the group, which did not reach its write, gives the
+// undo claim back (STF-03).
+func TestStaffUndoRereadsBeforeWrite(t *testing.T) {
+	cases := []struct {
+		name    string
+		command string
+		prior   func() staffFakeMember
+	}{
+		// The undo would unban with only_if_banned, lifting the admin's ban.
+		{name: "unban over a member", command: "/ban 4242", prior: func() staffFakeMember {
+			return staffFakeMember{Status: gotgbot.ChatMemberStatusMember}
+		}},
+		// The undo would re-ban with the prior 2 hours, shortening the admin's ban.
+		{name: "re-ban of a shorter ban", command: "/tban 4242 1d", prior: func() staffFakeMember {
+			return staffFakeMember{Status: gotgbot.ChatMemberStatusKicked, UntilDate: time.Now().Add(2 * time.Hour).Unix()}
+		}},
+		// The undo would restore the prior restriction over the admin's ban.
+		{name: "restore of a restriction", command: "/ban 4242", prior: func() staffFakeMember {
+			perms := restrictedPerms(func(p *gotgbot.ChatPermissions) { p.CanSendMessages = true })
+			return staffFakeMember{
+				Status: gotgbot.ChatMemberStatusRestricted, IsMember: true, CanSendMessages: true,
+				UntilDate: time.Now().Add(time.Hour).Unix(), Perms: &perms,
+			}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newStaffActionEnv(t, 1)
+			group := env.groups[0]
+			presser := env.undoPresser("Bob")
+			env.fake.setMember(group, staffTestTarget, tc.prior())
+			msgID, action := env.ranStaffCommand(tc.command)
+			wantMember(t, env.fake, group, staffTestTarget, gotgbot.ChatMemberStatusKicked)
+			before := env.writeCounts(group)
+
+			// The admin's own ban ends on a date the staff action never sent.
+			adminUntil := time.Now().Add(30 * 24 * time.Hour).Unix()
+			changeTargetBeforeWrite(t, env, group, staffFakeMember{Status: gotgbot.ChatMemberStatusKicked, UntilDate: adminUntil})
+			cardMsgID := env.runUndo(presser, msgID, action.ID)
+
+			if after := env.writeCounts(group); after[group] != before[group] {
+				t.Fatalf("the undo sent %d write call(s) after the admin's ban, want none", after[group]-before[group])
+			}
+			if m := wantMember(t, env.fake, group, staffTestTarget, gotgbot.ChatMemberStatusKicked); m.UntilDate != adminUntil {
+				t.Fatalf("ban end = %d, want the admin's ban left at %d", m.UntilDate, adminUntil)
+			}
+			wantUndoLine(t, env.lastEditText(env.staffChat, cardMsgID), "Group A", "⏭ Group A", "staff_undo_skip_changed_since")
+			wantUndoClaimGivenBack(t, msgID)
+		})
+	}
+}
