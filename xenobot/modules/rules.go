@@ -335,7 +335,7 @@ func (m moduleStruct) sendRules(bot *gotgbot.Bot, ctx *ext.Context) error {
 		rulesBtn   string
 	)
 
-	if reply := msg.ReplyToMessage; reply != nil {
+	if reply := extraction.ReplyTarget(msg); reply != nil {
 		replyMsgId = reply.MessageId
 	} else {
 		replyMsgId = msg.MessageId
@@ -490,7 +490,7 @@ func (m moduleStruct) rulesBtn(bot *gotgbot.Bot, ctx *ext.Context) error {
 			text = fmt.Sprintf(temp4, m.defaultRulesBtn)
 		} else {
 			temp5, _ := tr.GetString("rules_button_current")
-			text = fmt.Sprintf(temp5, customRulesBtn)
+			text = fmt.Sprintf(temp5, html.EscapeString(customRulesBtn))
 		}
 	}
 

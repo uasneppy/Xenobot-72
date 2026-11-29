@@ -175,7 +175,7 @@ func TestPurgeFromToDeletesMarkedRange(t *testing.T) {
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Purge Chat"}
 	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
-	delMsgs.Delete(chat.Id)
+	delMsgs.Delete(purgeMark(chat.Id, admin.Id))
 
 	missingFromCtx := newPurgeReplyContext(bot, chat, admin, "/purgeto", 210, 208)
 	if err := purgesModule.purgeTo(bot, missingFromCtx); err != ext.EndGroups {
@@ -186,7 +186,7 @@ func TestPurgeFromToDeletesMarkedRange(t *testing.T) {
 	if err := purgesModule.purgeFrom(bot, fromCtx); err != ext.EndGroups {
 		t.Fatalf("purgeFrom error = %v, want EndGroups", err)
 	}
-	if stored, ok := delMsgs.Load(chat.Id); !ok {
+	if stored, ok := delMsgs.Load(purgeMark(chat.Id, admin.Id)); !ok {
 		t.Fatalf("stored purge marker missing, want 215")
 	} else {
 		var sid int64
@@ -207,7 +207,7 @@ func TestPurgeFromToDeletesMarkedRange(t *testing.T) {
 	if err := purgesModule.purgeTo(bot, toCtx); err != ext.EndGroups {
 		t.Fatalf("purgeTo error = %v, want EndGroups", err)
 	}
-	if _, ok := delMsgs.Load(chat.Id); ok {
+	if _, ok := delMsgs.Load(purgeMark(chat.Id, admin.Id)); ok {
 		t.Fatal("purge marker was not cleared after purgeTo")
 	}
 	if calls := client.callsFor("deleteMessage"); len(calls) < 6 {
@@ -220,7 +220,7 @@ func TestPurgeFromToValidationBranches(t *testing.T) {
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Purge Chat"}
 	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
-	delMsgs.Delete(chat.Id)
+	delMsgs.Delete(purgeMark(chat.Id, admin.Id))
 
 	noFromReplyCtx := newModuleMessageContext(bot, chat, admin, "/purgefrom")
 	if err := purgesModule.purgeFrom(bot, noFromReplyCtx); err != ext.EndGroups {
@@ -232,21 +232,21 @@ func TestPurgeFromToValidationBranches(t *testing.T) {
 		t.Fatalf("purgeTo no reply error = %v, want EndGroups", err)
 	}
 
-	delMsgs.Store(chat.Id, int64(300))
+	delMsgs.Store(purgeMark(chat.Id, admin.Id), int64(300))
 	sameMessageCtx := newPurgeReplyContext(bot, chat, admin, "/purgeto", 310, 300)
 	if err := purgesModule.purgeTo(bot, sameMessageCtx); err != ext.EndGroups {
 		t.Fatalf("purgeTo same message error = %v, want EndGroups", err)
 	}
 
-	delMsgs.Store(chat.Id, int64(1))
+	delMsgs.Store(purgeMark(chat.Id, admin.Id), int64(1))
 	overLimitCtx := newPurgeReplyContext(bot, chat, admin, "/purgeto", 2100, 1002)
 	if err := purgesModule.purgeTo(bot, overLimitCtx); err != ext.EndGroups {
 		t.Fatalf("purgeTo over limit error = %v, want EndGroups", err)
 	}
-	if _, ok := delMsgs.Load(chat.Id); !ok {
+	if _, ok := delMsgs.Load(purgeMark(chat.Id, admin.Id)); !ok {
 		t.Fatal("purge marker was deleted for rejected over-limit purgeto")
 	}
-	delMsgs.Delete(chat.Id)
+	delMsgs.Delete(purgeMark(chat.Id, admin.Id))
 
 	if calls := client.callsFor("sendMessage"); len(calls) != 4 {
 		t.Fatalf("sendMessage calls = %d, want one validation reply per branch", len(calls))

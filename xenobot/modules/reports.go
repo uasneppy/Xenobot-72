@@ -584,6 +584,17 @@ func (moduleStruct) markResolvedButtonHandler(b *gotgbot.Bot, ctx *ext.Context) 
 		}
 	}
 
+	// The target comes from callback data, which Telegram does not authenticate, and a card
+	// can outlive a promotion: refuse the bot, an administrator and the Telegram service
+	// identities exactly as /kick and /ban do.
+	if action == "kick" || action == "ban" {
+		if userId == b.Id || chat_status.IsUserBanProtected(b, ctx, chat, userId) {
+			text, _ := tr.GetString("common_cannot_target_admin")
+			_, _ = query.Answer(b, &gotgbot.AnswerCallbackQueryOpts{Text: text, ShowAlert: true})
+			return ext.EndGroups
+		}
+	}
+
 	if action == "kick" {
 		if state := readLiveTarget(b, chat.Id, userId); state != liveTargetInChat {
 			answerLiveTargetRefusal(b, query, tr, state)

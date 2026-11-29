@@ -726,6 +726,20 @@ func (m moduleStruct) noteOverWriteHandler(b *gotgbot.Bot, ctx *ext.Context) err
 		return ext.EndGroups
 	}
 
+	// Only the admin who made the card may use it. Another admin's tap is refused before the
+	// card is consumed, so the creator can still press it (the private path does the same).
+	if (action == "yes" || action == "no") && token != "" {
+		if card, err := getOverwriteCache[overwriteNote](noteOverwriteCacheKey(token)); err == nil && card != nil &&
+			card.UserID != 0 && card.UserID != user.Id {
+			helpText, _ = tr.GetString("notes_overwrite_cancelled")
+			if _, err := query.Answer(b, &gotgbot.AnswerCallbackQueryOpts{Text: helpText}); err != nil {
+				log.Error(err)
+				return err
+			}
+			return ext.EndGroups
+		}
+	}
+
 	switch action {
 	case "no":
 		if token != "" {
@@ -1015,7 +1029,7 @@ func (m moduleStruct) getNotes(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	var replyMsgId int64
 
-	if reply := msg.ReplyToMessage; reply != nil {
+	if reply := extraction.ReplyTarget(msg); reply != nil {
 		replyMsgId = reply.MessageId
 	} else {
 		replyMsgId = msg.MessageId

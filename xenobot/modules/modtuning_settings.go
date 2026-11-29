@@ -207,9 +207,16 @@ func manualDefaultUntil(secs int) (int64, bool) {
 	if secs == 0 || !punishDurationValid(secs) {
 		return 0, false
 	}
-	until, ok := punishUntil(punishNow(), secs)
+	now := punishNow()
+	until, ok := punishUntil(now, secs)
 	if !ok || punishUntilTooClose(until) {
 		return 0, false
+	}
+	// Telegram reads an until_date more than 366 days away as permanent, so the end is held
+	// under that limit exactly as applyTimedPunishment holds it: a timed default can never
+	// become permanent through a clock skew.
+	if maxUntil := now.Unix() + int64(punishMaxSecs) - int64(punishMaxMargin/time.Second); until > maxUntil {
+		until = maxUntil
 	}
 	return until, true
 }

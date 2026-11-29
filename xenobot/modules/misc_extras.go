@@ -18,6 +18,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/tracing"
 )
@@ -63,13 +64,14 @@ func (moduleStruct) stickerID(b *gotgbot.Bot, ctx *ext.Context) error {
 	if chat_status.CheckDisabledCmd(b, msg, "stickerid") {
 		return ext.EndGroups
 	}
-	if msg == nil || msg.ReplyToMessage == nil || msg.ReplyToMessage.Sticker == nil {
+	reply := extraction.ReplyTarget(msg)
+	if reply == nil || reply.Sticker == nil {
 		text, _ := tr.GetString("misc_stickerid_need_sticker")
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
 	text, _ := tr.GetString("misc_stickerid_result", i18n.TranslationParams{
-		"id": html.EscapeString(msg.ReplyToMessage.Sticker.FileId),
+		"id": html.EscapeString(reply.Sticker.FileId),
 	})
 	replyHTML(b, msg, text)
 	return ext.EndGroups
@@ -116,7 +118,9 @@ func (moduleStruct) zombies(b *gotgbot.Bot, ctx *ext.Context) error {
 			continue
 		}
 		merged := member.MergeChatMember()
-		if !isDeletedAccount(merged.User.FirstName) {
+		// An administrator is never kicked, and a gone account is judged by the one test the
+		// settings gate uses: the deleted name with no last name and no username.
+		if merged.Status == "creator" || merged.Status == "administrator" || !settingsCreatorGone(merged.User) {
 			continue
 		}
 		if err := kickMember(b, chat.Id, userID); err != nil {
@@ -295,8 +299,9 @@ func lookupUrbanDictionary(query string) (string, error) {
 	entry := payload.List[0]
 	def := strings.ReplaceAll(entry.Definition, "[", "")
 	def = strings.ReplaceAll(def, "]", "")
-	if len(def) > 700 {
-		def = def[:700] + "…"
+	// Cut by runes: a byte cut can split a character and Telegram refuses invalid UTF-8.
+	if r := []rune(def); len(r) > 700 {
+		def = string(r[:700]) + "…"
 	}
 	return fmt.Sprintf(
 		"<b>%s</b>\n%s",
