@@ -61,6 +61,24 @@ func settingsCardObjectID(fields map[string]string, key string) (id int64, ok bo
 	return settingsCardNumber(fields[key])
 }
 
+// settingsCardExpiryField is the step-1 check of a Yes that carries only e: a positive 63-bit
+// number in digits only, so a bad e is an invalid request before any lookup.
+func settingsCardExpiryField(fields map[string]string) bool {
+	_, ok := settingsCardNumber(fields["e"])
+	return ok
+}
+
+// settingsCardYesFields is the step-1 check of a Yes that carries e and the ID of the object the
+// card was drawn for under key: both positive 63-bit numbers in digits only, so a missing or bad
+// field is an invalid request before any lookup. The action's Run reads both again.
+func settingsCardYesFields(key string) func(map[string]string) bool {
+	return func(fields map[string]string) bool {
+		_, eOK := settingsCardNumber(fields["e"])
+		_, idOK := settingsCardObjectID(fields, key)
+		return eOK && idOK
+	}
+}
+
 // settingsCardRows adds the card's rows: Yes, carrying yes plus a fresh expiry, and No, which
 // returns to page noPage, then the navigation row.
 func settingsCardRows(k *settingsKeyboard, yes map[string]string, noPage string) {

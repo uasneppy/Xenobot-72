@@ -41,7 +41,7 @@ func init() {
 			settingsAccessControlSwitch: {Right: settingsRightOwner, Set: settingsAccessSet},
 		},
 		Actions: map[string]settingsPageAction{
-			settingsActAccessYes: {Fields: []string{"e"}, Right: settingsRightOwner, Run: settingsAccessYes},
+			settingsActAccessYes: {Fields: []string{"e"}, Validate: settingsCardExpiryField, Right: settingsRightOwner, Run: settingsAccessYes},
 		},
 	})
 }

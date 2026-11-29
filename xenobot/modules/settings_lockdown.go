@@ -40,7 +40,7 @@ func init() {
 		Open:      settingsLockdownOpen,
 		Actions: map[string]settingsPageAction{
 			settingsActLiftAsk: {Right: settingsRightRestrict, Run: settingsLockdownLiftAsk},
-			settingsActLiftYes: {Fields: []string{"e", "r"}, Right: settingsRightRestrict, Run: settingsLockdownLiftYes},
+			settingsActLiftYes: {Fields: []string{"e", "r"}, Validate: settingsCardYesFields("r"), Right: settingsRightRestrict, Run: settingsLockdownLiftYes},
 		},
 		Controls: map[string]settingsControl{
 			settingsTriggerJoins: {Right: settingsRightRestrict, Set: settingsLockdownSetTrigger(autoTriggerJoins)},
