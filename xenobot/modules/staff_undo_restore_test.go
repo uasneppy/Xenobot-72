@@ -3,6 +3,7 @@
 package modules
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -429,4 +430,55 @@ func TestStaffUndoRestoreTimeRanOut(t *testing.T) {
 	if calls := env.callsTo("restrictChatMember", group); len(calls) != 0 {
 		t.Fatalf("restrictChatMember calls = %+v, want none for an end date 10 s away", calls)
 	}
+}
+
+// TestStaffUndoUnmuteKeepsLaterRestriction holds STF-04: after a staff unmute, an admin's
+// later restriction that still lets the member send is not the unmute's result, so the undo
+// leaves it alone, and a group whose unmute permissions cannot be read fails closed.
+func TestStaffUndoUnmuteKeepsLaterRestriction(t *testing.T) {
+	setup := func(t *testing.T) (*staffActionEnv, int64, int64, *models.StaffAction, gotgbot.User) {
+		env := newStaffActionEnv(t, 1)
+		group := env.groups[0]
+		perms := restrictedPerms(func(p *gotgbot.ChatPermissions) {})
+		env.fake.setMember(group, staffTestTarget, staffFakeMember{
+			Status: gotgbot.ChatMemberStatusRestricted, IsMember: true, UntilDate: time.Now().Unix() + 5400, Perms: &perms,
+		})
+		msgID, action := env.ranStaffCommand("/unmute 4242")
+		return env, group, msgID, action, env.undoPresser("Bob")
+	}
+
+	t.Run("later partial restriction", func(t *testing.T) {
+		env, group, msgID, action, presser := setup(t)
+		later := gotgbot.ChatPermissions{CanSendMessages: true}
+		env.fake.setMember(group, staffTestTarget, staffFakeMember{
+			Status: gotgbot.ChatMemberStatusRestricted, IsMember: true, Perms: &later,
+		})
+		before := env.writeCounts(group)
+
+		cardMsgID := env.runUndo(presser, msgID, action.ID)
+
+		if after := env.writeCounts(group); after[group] != before[group] {
+			t.Fatalf("group got %d write calls during the undo, want none", after[group]-before[group])
+		}
+		wantUndoLine(t, env.lastEditText(env.staffChat, cardMsgID), "Group A", "⏭ Group A", "staff_undo_skip_changed_since")
+	})
+
+	t.Run("unmute permissions unreadable", func(t *testing.T) {
+		env, group, msgID, action, presser := setup(t)
+		orig := staffUnmutePermsLookup
+		staffUnmutePermsLookup = func(context.Context, *gotgbot.Bot, int64) (gotgbot.ChatPermissions, error) {
+			return gotgbot.ChatPermissions{}, errors.New("getChat failed")
+		}
+		t.Cleanup(func() { staffUnmutePermsLookup = orig })
+		before := env.writeCounts(group)
+
+		cardMsgID := env.runUndo(presser, msgID, action.ID)
+
+		if after := env.writeCounts(group); after[group] != before[group] {
+			t.Fatalf("group got %d write calls during the undo, want none", after[group]-before[group])
+		}
+		// Nothing was written, so the claim is given back and the summary reports the
+		// group failed.
+		wantUndoLine(t, env.lastEditText(env.staffChat, cardMsgID), "Group A", "❌ Group A", "staff_act_fail_internal")
+	})
 }

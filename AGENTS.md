@@ -5945,7 +5945,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   the ban ends (owner decision S3-ban, `TestStaffActionTimedBanOverLongerRestriction`). Nothing re-applies it; staff
   who want it back restrict the member again after the ban, or ban for good. Undo decisions live in `decideStaffUndo` alone, beside `decideStaffAction`, and `executeStaffUndoCall` switches only
   on its verdict. Its one exception to the never-lift rule, a restrict or ban sent to a kicked or left target, is
-  allowed only when the live state equals what the staff action left behind. An undo touches only groups where the
+  allowed only when the live state equals what the staff action left behind. For an unmute that means the member is in
+  the group, gone, or restricted for good with exactly the set a staff unmute gives there now (a paced `getChat` plus
+  `resolveUnmutePermissions`, `staffUnmutePermsLookup`, read only for that case; a failed read fails the group closed), so a
+  later admin's timed or narrower restriction is never replaced (STF-04). An undo touches only groups where the
   action was applied, rechecks each one live for the presser (creator, or administrator with `can_restrict_members`,
   through `staffGroupPrechecks` with the presser as actor), and its result is a new summary replying to the original.
 - The Undo button exists only on the final summary of a finished, finalized record, for ban, mute, unban and unmute

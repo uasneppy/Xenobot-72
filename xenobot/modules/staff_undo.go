@@ -771,6 +771,17 @@ func runStaffUndoInGroup(
 		appliedAt = t.Row.AppliedAt.Unix()
 	}
 	applied := staffAppliedState{Until: a.UntilDate, AppliedAt: appliedAt}
+	// The undo of an unmute accepts a restricted target only when its rights are exactly
+	// the set the unmute gives now (STF-04), so that set is read for it alone. A failed
+	// read fails the group closed.
+	if card.UndoKind == staffKindUnmute && target.Status == gotgbot.ChatMemberStatusRestricted {
+		perms, err := staffUnmutePermsLookup(ctx, b, link.GroupChatID)
+		if err != nil {
+			log.Errorf("[StaffActions] unmute permissions of group %d for an undo: %v", link.GroupChatID, err)
+			return result(staffReasonFailInternal, "")
+		}
+		applied.UnmutePerms = &perms
+	}
 	now := time.Now().Unix()
 	verdict := decideStaffUndo(card.UndoKind, prior, applied, staffTargetStateFrom(target), now)
 	if verdict.Call == staffCallNone {
@@ -881,4 +892,20 @@ func executeStaffUndoCall(
 		})
 	}
 	return fmt.Errorf("staff undo cannot make call %d", v.Call)
+}
+
+// staffUnmutePermsLookup reads the permissions a staff unmute gives in a group now: a paced
+// getChat and resolveUnmutePermissions, as executeStaffCall's unmute does. It is a package
+// variable so tests can make it fail.
+var staffUnmutePermsLookup = func(ctx context.Context, b *gotgbot.Bot, groupID int64) (gotgbot.ChatPermissions, error) {
+	var info *gotgbot.ChatFullInfo
+	err := staffPaced(ctx, func(callCtx context.Context) error {
+		var err error
+		info, err = b.GetChatWithContext(callCtx, groupID, nil)
+		return err
+	})
+	if err != nil {
+		return gotgbot.ChatPermissions{}, err
+	}
+	return resolveUnmutePermissions(info)
 }

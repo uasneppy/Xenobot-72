@@ -37,26 +37,26 @@ const (
 type staffReason string
 
 const (
-	staffReasonBanned             staffReason = "banned"
-	staffReasonBannedNotInGroup   staffReason = "banned_not_in_group"
+	staffReasonBanned           staffReason = "banned"
+	staffReasonBannedNotInGroup staffReason = "banned_not_in_group"
 	// staffReasonBannedRestrictionLost: a timed ban was sent to a target restricted until
 	// later or for good; the ban replaces that restriction, so it will not come back when
 	// the ban ends (owner decision S3-ban). The summary says so.
 	staffReasonBannedRestrictionLost staffReason = "banned_restriction_lost"
-	staffReasonMuted              staffReason = "muted"
-	staffReasonKicked             staffReason = "kicked"
-	staffReasonUnbanned           staffReason = "unbanned"
-	staffReasonUnmuted            staffReason = "unmuted"
-	staffReasonSkipIssuerNotAdmin staffReason = "skip_issuer_not_admin"
-	staffReasonSkipIssuerNoRight  staffReason = "skip_issuer_no_right"
-	staffReasonSkipTargetAdmin    staffReason = "skip_target_admin"
-	staffReasonSkipTargetBot      staffReason = "skip_target_bot"
-	staffReasonSkipTargetService  staffReason = "skip_target_service"
-	staffReasonSkipAlreadyBanned  staffReason = "skip_already_banned"
-	staffReasonSkipNotInGroup     staffReason = "skip_not_in_group"
-	staffReasonSkipAlreadyMuted   staffReason = "skip_already_muted"
-	staffReasonSkipNotBanned      staffReason = "skip_not_banned"
-	staffReasonSkipNotMuted       staffReason = "skip_not_muted"
+	staffReasonMuted                 staffReason = "muted"
+	staffReasonKicked                staffReason = "kicked"
+	staffReasonUnbanned              staffReason = "unbanned"
+	staffReasonUnmuted               staffReason = "unmuted"
+	staffReasonSkipIssuerNotAdmin    staffReason = "skip_issuer_not_admin"
+	staffReasonSkipIssuerNoRight     staffReason = "skip_issuer_no_right"
+	staffReasonSkipTargetAdmin       staffReason = "skip_target_admin"
+	staffReasonSkipTargetBot         staffReason = "skip_target_bot"
+	staffReasonSkipTargetService     staffReason = "skip_target_service"
+	staffReasonSkipAlreadyBanned     staffReason = "skip_already_banned"
+	staffReasonSkipNotInGroup        staffReason = "skip_not_in_group"
+	staffReasonSkipAlreadyMuted      staffReason = "skip_already_muted"
+	staffReasonSkipNotBanned         staffReason = "skip_not_banned"
+	staffReasonSkipNotMuted          staffReason = "skip_not_muted"
 	// staffReasonSkipRestrictedLonger: the target is restricted (not muted) until a
 	// later date or for good, and a mute would replace that restriction with a shorter one.
 	staffReasonSkipRestrictedLonger staffReason = "skip_restricted_longer"
@@ -127,6 +127,9 @@ type staffTargetState struct {
 	// when it ends sooner, or the lockdown's lift would lift the staff ban too (D-05).
 	// It is set only for a staff ban on a kicked target with an end date.
 	LockdownBan bool
+	// Perms are a restricted member's own rights, compared by an unmute's undo with the
+	// permissions the unmute applied (STF-04).
+	Perms gotgbot.ChatPermissions
 }
 
 // staffTargetStateFrom reads the fields the decision table needs from a merged
@@ -137,6 +140,7 @@ func staffTargetStateFrom(m gotgbot.MergedChatMember) staffTargetState {
 	case gotgbot.ChatMemberStatusRestricted:
 		st.IsMember = m.IsMember
 		st.Muted = !m.CanSendMessages
+		st.Perms = staffMemberPerms(m)
 	case gotgbot.ChatMemberStatusMember, gotgbot.ChatMemberStatusAdministrator, gotgbot.ChatMemberStatusCreator:
 		st.IsMember = true
 	}
@@ -347,6 +351,9 @@ type staffAppliedState struct {
 	Until int64
 	// AppliedAt is when the group's write was recorded, as a Unix time.
 	AppliedAt int64
+	// UnmutePerms are the permissions a staff unmute gives in the group now, read for the
+	// undo of an unmute whose target is restricted; nil when they were not read (STF-04).
+	UnmutePerms *gotgbot.ChatPermissions
 }
 
 // staffUndoVerdict is the decision for one group's undo. It embeds staffVerdict
@@ -413,7 +420,11 @@ func staffUndoLeftBehind(orig staffActionKind, applied staffAppliedState, live s
 		case gotgbot.ChatMemberStatusMember, gotgbot.ChatMemberStatusLeft:
 			return true
 		case gotgbot.ChatMemberStatusRestricted:
-			return !live.Muted
+			// The unmute sends the group's unmute permissions with no end date, so only a
+			// permanent restriction with exactly that set is its own result; a timed or
+			// narrower restriction is a later admin's (STF-04).
+			return !live.Muted && live.Until == 0 && applied.UnmutePerms != nil &&
+				staffSamePerms(live.Perms, *applied.UnmutePerms)
 		}
 	}
 	return false
@@ -540,3 +551,39 @@ func decideStaffUndoMute(prior staffPriorState, now int64) staffUndoVerdict {
 // staffServiceUserIDs are Telegram's own accounts: the service account, the
 // anonymous-admin placeholder and the replies bot. They are never a target.
 var staffServiceUserIDs = map[int64]bool{777000: true, 1087968824: true, 136817688: true}
+
+// staffMemberPerms reads a restricted member's own rights as a permission set.
+func staffMemberPerms(m gotgbot.MergedChatMember) gotgbot.ChatPermissions {
+	return gotgbot.ChatPermissions{
+		CanSendMessages:       m.CanSendMessages,
+		CanSendAudios:         m.CanSendAudios,
+		CanSendDocuments:      m.CanSendDocuments,
+		CanSendPhotos:         m.CanSendPhotos,
+		CanSendVideos:         m.CanSendVideos,
+		CanSendVideoNotes:     m.CanSendVideoNotes,
+		CanSendVoiceNotes:     m.CanSendVoiceNotes,
+		CanSendPolls:          m.CanSendPolls,
+		CanSendOtherMessages:  m.CanSendOtherMessages,
+		CanAddWebPagePreviews: m.CanAddWebPagePreviews,
+		CanChangeInfo:         m.CanChangeInfo,
+		CanInviteUsers:        m.CanInviteUsers,
+		CanPinMessages:        m.CanPinMessages,
+	}
+}
+
+// staffSamePerms compares the plain rights of two permission sets.
+func staffSamePerms(a, b gotgbot.ChatPermissions) bool {
+	return a.CanSendMessages == b.CanSendMessages &&
+		a.CanSendAudios == b.CanSendAudios &&
+		a.CanSendDocuments == b.CanSendDocuments &&
+		a.CanSendPhotos == b.CanSendPhotos &&
+		a.CanSendVideos == b.CanSendVideos &&
+		a.CanSendVideoNotes == b.CanSendVideoNotes &&
+		a.CanSendVoiceNotes == b.CanSendVoiceNotes &&
+		a.CanSendPolls == b.CanSendPolls &&
+		a.CanSendOtherMessages == b.CanSendOtherMessages &&
+		a.CanAddWebPagePreviews == b.CanAddWebPagePreviews &&
+		a.CanChangeInfo == b.CanChangeInfo &&
+		a.CanInviteUsers == b.CanInviteUsers &&
+		a.CanPinMessages == b.CanPinMessages
+}
