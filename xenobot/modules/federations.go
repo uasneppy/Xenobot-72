@@ -156,7 +156,9 @@ func (moduleStruct) delFed(b *gotgbot.Bot, ctx *ext.Context) error {
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
-	data := encodeCallbackData(fedCallbackNamespace, map[string]string{"a": "del"})
+	// The button names the federation it was drawn for, so a stale button can never delete a
+	// federation the owner made later (MAL-09).
+	data := encodeCallbackData(fedCallbackNamespace, map[string]string{"a": "del", "f": fed.FedID})
 	cancel := encodeCallbackData(fedCallbackNamespace, map[string]string{"a": "noop"})
 	confirm, _ := tr.GetString("feds_delfed_confirm", i18n.TranslationParams{
 		"name": html.EscapeString(fed.Name),
@@ -1317,6 +1319,10 @@ func (moduleStruct) fedCallback(b *gotgbot.Bot, ctx *ext.Context) error {
 		fed := federations.GetFedByOwner(query.From.Id)
 		if fed == nil {
 			_, _ = query.Answer(b, &gotgbot.AnswerCallbackQueryOpts{Text: trS(tr, "feds_callback_denied"), ShowAlert: true})
+			return ext.EndGroups
+		}
+		if want := decoded.Fields["f"]; want == "" || want != fed.FedID {
+			_, _ = query.Answer(b, &gotgbot.AnswerCallbackQueryOpts{Text: trS(tr, "feds_callback_stale")})
 			return ext.EndGroups
 		}
 		if err := federations.DeleteFederation(fed.FedID); err != nil {
