@@ -338,45 +338,64 @@ func startJoinedStaffRun(b *gotgbot.Bot, ctx context.Context, spec staffRunSpec)
 		// the summary is delivered.
 		lockRenew := time.NewTicker(staffTargetLockRenewEvery)
 		defer lockRenew.Stop()
-	progressLoop:
-		for {
+		renewLock := func() {
+			held, err := renewStaffTargetLock(card.Target, card.Token)
+			if err != nil {
+				log.Warnf("[StaffActions] renew target lock %d for card %s: %v", card.Target, card.Token, err)
+			} else if !held {
+				log.Warnf("[StaffActions] target lock %d is no longer held by card %s", card.Target, card.Token)
+			}
+		}
+		// A panic in the progress loop (a render or an edit) is recovered here, not by
+		// the coordinator's own recover, so the steps below still run.
+		func() {
+			defer error_handling.RecoverFromPanic("staffActionProgress", "StaffActions")
+		progressLoop:
+			for {
+				select {
+				case <-fanOutDone:
+					break progressLoop
+				case <-lockRenew.C:
+					renewLock()
+				case <-ticker.C:
+					// Inside a hold the tick is skipped before the snapshot, so the changes
+					// stay marked and the newest results go out on the first tick after it.
+					if time.Now().Before(editHoldUntil) {
+						continue
+					}
+					snapshot, dirty := progress.snapshot()
+					if !dirty {
+						continue
+					}
+					text, _ := spec.Render(tr, snapshot, false)
+					err := editStaffActionMessage(b, spec.ChatID, spec.MsgID, text)
+					if err == nil {
+						continue
+					}
+					// A failed progress edit is skipped; the next tick or the final summary
+					// carries the same information. A 429 also holds the card and keeps
+					// the snapshot marked as unsent. Any other error is not re-marked, so
+					// a deleted card is not edited on every tick.
+					if hold, limited := staffRetryAfterHold(err); limited {
+						editHoldUntil = time.Now().Add(hold)
+						progress.markDirty()
+						log.Warnf("[StaffActions] progress edit of card %s rate limited, holding edits for %s: %v",
+							card.Token, hold, err)
+						continue
+					}
+					log.Warnf("[StaffActions] progress edit of card %s: %v", card.Token, err)
+				}
+			}
+		}()
+		// After a recovered panic the fan-out may still be writing to the groups. It is
+		// waited for, with the lock still renewed, so the deferred release never frees
+		// the target while writes go on (STF-07); on the normal path it is already done.
+		for waiting := true; waiting; {
 			select {
 			case <-fanOutDone:
-				break progressLoop
+				waiting = false
 			case <-lockRenew.C:
-				held, err := renewStaffTargetLock(card.Target, card.Token)
-				if err != nil {
-					log.Warnf("[StaffActions] renew target lock %d for card %s: %v", card.Target, card.Token, err)
-				} else if !held {
-					log.Warnf("[StaffActions] target lock %d is no longer held by card %s", card.Target, card.Token)
-				}
-			case <-ticker.C:
-				// Inside a hold the tick is skipped before the snapshot, so the changes
-				// stay marked and the newest results go out on the first tick after it.
-				if time.Now().Before(editHoldUntil) {
-					continue
-				}
-				snapshot, dirty := progress.snapshot()
-				if !dirty {
-					continue
-				}
-				text, _ := spec.Render(tr, snapshot, false)
-				err := editStaffActionMessage(b, spec.ChatID, spec.MsgID, text)
-				if err == nil {
-					continue
-				}
-				// A failed progress edit is skipped; the next tick or the final summary
-				// carries the same information. A 429 also holds the card and keeps
-				// the snapshot marked as unsent. Any other error is not re-marked, so
-				// a deleted card is not edited on every tick.
-				if hold, limited := staffRetryAfterHold(err); limited {
-					editHoldUntil = time.Now().Add(hold)
-					progress.markDirty()
-					log.Warnf("[StaffActions] progress edit of card %s rate limited, holding edits for %s: %v",
-						card.Token, hold, err)
-					continue
-				}
-				log.Warnf("[StaffActions] progress edit of card %s: %v", card.Token, err)
+				renewLock()
 			}
 		}
 		ticker.Stop()
