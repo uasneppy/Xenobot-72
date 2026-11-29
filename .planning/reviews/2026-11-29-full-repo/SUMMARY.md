@@ -23,7 +23,7 @@ Reports: `REVIEW-settings.md`, `REVIEW-chat-event.md`, `REVIEW-staff.md`,
 | Modules m-z | 13 | 12 (MMZ-02 through UTL-01) | 0 | MMZ-06 |
 | DB layer | 11 | 8 (DB-06 in part) | DB-02, DB-11 | DB-06 rest, DB-09 ADD CONSTRAINT wrapping |
 | Utils, config, i18n | 9 | 8 | 0 | UTL-08 |
-| **Total** | **74** | **63** (+10 in the second pass) | **3** | **1 item** (MMZ-06) |
+| **Total** | **74** | **63** (+11 in the second pass) | **3** | **0** |
 
 ## Highest-impact fixes
 
@@ -75,11 +75,9 @@ The owner asked for all of them to be fixed. Each has a test that fails without 
 - **UTL-08**: Gemini's content-driven finish reasons (`LANGUAGE`, `OTHER`, the `IMAGE_*` safety
   reasons) are refusals, so they no longer trip the group's provider breaker.
 
-Still open:
-
-- **MMZ-06**: the fix is one line, but it changes the expected reply of the golden case
-  `mode_unknown_unescaped` in `TestLegacyWarnSettingsRequests`, which AGENTS.md forbids without the
-  owner's explicit approval for that case.
+- **MMZ-06**: `/setwarnmode` escapes the unknown word it echoes. The owner approved re-recording
+  exactly one golden case for it (`TestLegacyWarnSettingsRequests` `mode_unknown_unescaped`, now
+  `mode_unknown_escaped`); no other golden changed.
 
 ## Behaviour changes worth knowing
 
