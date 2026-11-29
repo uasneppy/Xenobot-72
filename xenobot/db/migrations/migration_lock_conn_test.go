@@ -48,4 +48,11 @@ func TestMigrationsRunOnTheLockConnection(t *testing.T) {
 	if !migrationApplied(t, runner, "20990101000000_t.sql") {
 		t.Fatal("the migration was not recorded")
 	}
+
+	// The original handle must still use the pool once the lock connection is closed.
+	_ = conn.Close()
+	var n int64
+	if err := database.Raw("SELECT COUNT(*) FROM lock_conn_probe").Scan(&n).Error; err != nil {
+		t.Fatalf("the pooled handle was left on the closed lock connection: %v", err)
+	}
 }

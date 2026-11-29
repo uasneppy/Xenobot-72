@@ -101,7 +101,9 @@ func (m *MigrationRunner) acquireMigrationLock() (func(), error) {
 
 // bindToConn returns a session of db whose every statement, transactions included, runs on conn.
 func bindToConn(db *gorm.DB, conn *sql.Conn) *gorm.DB {
-	bound := db.Session(&gorm.Session{})
+	// A context makes Session clone the statement; without one the session shares db's
+	// statement, and setting its pool would point db itself at conn after the run closes it.
+	bound := db.Session(&gorm.Session{Context: context.Background()})
 	bound.Statement.ConnPool = conn
 	return bound
 }
