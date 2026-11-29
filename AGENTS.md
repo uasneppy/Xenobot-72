@@ -6747,7 +6747,10 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   commit after the text changes, and `.planning/quick/261118-p4r-formatting-rest/golden_text_only.py <base>` proves
   that against the commit before it every request kept its method, chat, reply parameters, keyboard callback data and
   every other field, only the message text and button labels changed and `parse_mode` changed only from Markdown to
-  HTML; the stored-row assertions of those tests were not touched. The rule stands again from that commit on. The other
+  HTML; the stored-row assertions of those tests were not touched. The rule stands again from that commit on. A second
+  exception, dated 2026-11-29: the owner approved re-recording exactly one case, `TestLegacyWarnSettingsRequests`'s
+  `mode_unknown_unescaped` (renamed `mode_unknown_escaped`), for MMZ-06: `/setwarnmode` now escapes the unknown word it
+  echoes, so only that case's text changed. The other
   Phase 12 families are `TestGreetOnce*` (`greet_once_test.go`),
   `TestGreetingsMediaBelow*` (`greetings_media_below_test.go`), `TestRules*` in `rules_media_send_test.go`,
   `TestSettingsEditMediaBelow*`, `TestSettings*MediaBelow`, `TestSettings*Once`, `TestSettingsEditSwitchGrid` and

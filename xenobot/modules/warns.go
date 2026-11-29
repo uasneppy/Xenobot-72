@@ -214,7 +214,8 @@ func (moduleStruct) setWarnMode(b *gotgbot.Bot, ctx *ext.Context) error {
 			return ext.EndGroups
 		case warnSettingsUnknownMode:
 			temp, _ := tr.GetString(result.Key)
-			replyText = fmt.Sprintf(temp, args[0])
+			// The word is escaped: the reply is HTML and the word is what the admin typed (MMZ-06).
+			replyText = fmt.Sprintf(temp, html.EscapeString(args[0]))
 		case warnSettingsBadDuration:
 			replyText, _ = tr.GetString(result.Key)
 		default:
