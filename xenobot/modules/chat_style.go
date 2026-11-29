@@ -28,15 +28,18 @@ const (
 	chatStyleCacheTTL = 30 * time.Minute
 )
 
-// chatVoice is what a group's settings add to the dynamic block of a request.
+// chatVoice is what a group's settings add to the dynamic block of a request. Style is the chime-in line
+// (length, casing, emoji) and ReplyStyle the conversation reply's (a lean on length in sentences only,
+// chatprompt.ReplyStyleLine), both drawn from one read of the group's statistics.
 type chatVoice struct {
-	Tone  int
-	Card  string
-	Style string
+	Tone       int
+	Card       string
+	Style      string
+	ReplyStyle string
 }
 
 // chatVoiceOf reads the group's tone, card and (when voice matching is on and the owner's Message log
-// is on) style line. Any read error is the zero voice: the request is then exactly today's.
+// is on) style lines. Any read error is the zero voice: the request is then exactly today's.
 func chatVoiceOf(ctx context.Context, chatID, threadID int64) chatVoice {
 	readCtx, cancel := context.WithTimeout(ctx, chatWatchTimeout)
 	defer cancel()
@@ -48,19 +51,26 @@ func chatVoiceOf(ctx context.Context, chatID, threadID int64) chatVoice {
 	voice := chatVoice{Tone: pres.Tone, Card: pres.CharacterCard}
 	if pres.VoiceMatch {
 		if conv, err := chatSettingsLookup(readCtx, chatID); err == nil && conv.Enabled && conv.LogEnabled {
-			voice.Style = chatStyleLine(ctx, chatRedisClient(), chatID, threadID)
+			stats := chatStyleStats(ctx, chatRedisClient(), chatID, threadID)
+			voice.Style, voice.ReplyStyle = chatprompt.StyleLine(stats), chatprompt.ReplyStyleLine(stats)
 		}
 	}
 	return voice
 }
 
-// chatStyleLine returns the group's style line for one thread, or "" when there are too few logged
-// messages to judge from, there is no Redis or any Redis call fails. A judged style is cached for
-// chatStyleCacheTTL under the thread's own key; a sample too small is not, so the line appears as soon as
-// the 40th message is logged.
+// chatStyleLine returns the group's chime-in style line for one thread, or "" when there are too few logged
+// messages to judge from, there is no Redis or any Redis call fails.
 func chatStyleLine(ctx context.Context, client *redis.Client, chatID, threadID int64) string {
+	return chatprompt.StyleLine(chatStyleStats(ctx, client, chatID, threadID))
+}
+
+// chatStyleStats returns the group's style statistics for one thread, the zero value when there are too few
+// logged messages to judge from, there is no Redis or any Redis call fails. Judged statistics are cached for
+// chatStyleCacheTTL under the thread's own key; a sample too small is not, so a line appears as soon as the
+// 40th message is logged.
+func chatStyleStats(ctx context.Context, client *redis.Client, chatID, threadID int64) chatprompt.StyleStats {
 	if client == nil {
-		return ""
+		return chatprompt.StyleStats{}
 	}
 	key := presenceStyleKey(chatID, threadID)
 	getCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
@@ -69,21 +79,20 @@ func chatStyleLine(ctx context.Context, client *redis.Client, chatID, threadID i
 	if err == nil {
 		var stats chatprompt.StyleStats
 		if json.Unmarshal([]byte(cached), &stats) == nil {
-			return chatprompt.StyleLine(stats)
+			return stats
 		}
 	} else if err != redis.Nil {
 		log.WithField("chat_id", chatID).Debugf("[Chat] the style cache could not be read: %s", chatRedisErrClass(err))
-		return ""
+		return chatprompt.StyleStats{}
 	}
 	entries, err := chatLogRecentThreadWithin(ctx, client, chatID, threadID, math.MaxInt64, chatStyleScanLimit, 0)
 	if err != nil {
 		log.WithField("chat_id", chatID).Debugf("[Chat] the log could not be read for the style: %s", chatRedisErrClass(err))
-		return ""
+		return chatprompt.StyleStats{}
 	}
 	stats := chatStyleStatsOf(entries)
-	line := chatprompt.StyleLine(stats)
-	if line == "" {
-		return ""
+	if chatprompt.StyleLine(stats) == "" {
+		return chatprompt.StyleStats{}
 	}
 	if raw, err := json.Marshal(stats); err == nil {
 		setCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
@@ -92,7 +101,7 @@ func chatStyleLine(ctx context.Context, client *redis.Client, chatID, threadID i
 		}
 		cancel()
 	}
-	return line
+	return stats
 }
 
 // chatStyleStatsOf computes the style statistics of log entries. Only entries with text count; the

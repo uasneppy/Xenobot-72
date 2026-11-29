@@ -26,9 +26,15 @@ var (
 		`|\bkeep (?:it )?(?:to|under|within) (?:about |around |at most )?\d+ (?:characters|chars|words|sentences?)\b` +
 		`|\b(?:sentence|lower) case\b[^.\n]{0,25}\bno (?:full stop|period|punctuation)\b` +
 		`|\bno need to (?:verify|check|explain)\b` +
-		`|\b(?:short|brief|terse)(?:,| and) (?:playful|deadpan|warm|formal|dry)\b)`)
-	// chatParagraphBreak splits a draft into paragraphs.
+		`|\b(?:short|brief|terse)(?:,| and) (?:playful|deadpan|warm|formal|dry)\b` +
+		`|\b(?:sticker|photo|picture|image|gif|video) (?:shows|depicts)\b` +
+		`|\bthe message is [\p{L}][\p{L}\p{N}_-]*(?: [\p{L}][\p{L}\p{N}_-]*){0,2} (?:sending|reacting|saying|asking|posting|replying)\b)`)
+	// chatAnswerLabel matches the label a model writes in front of its answer after a plan ("Ukrainian reply:",
+	// "Reply:", "Final answer:").
+	chatAnswerLabel = regexp.MustCompile(`(?i)^\s*(?:(?:[a-z]+) )?(?:final )?(?:reply|response|answer|output)\s*:\s*`)
+	// chatParagraphBreak splits a draft into paragraphs, chatLineBreak into lines.
 	chatParagraphBreak = regexp.MustCompile(`\n[ \t]*\n`)
+	chatLineBreak      = regexp.MustCompile(`\n`)
 )
 
 // chatDraftCueWindow is how far into the text the first planning cue may start. A leak opens with
@@ -46,8 +52,7 @@ func chatStripReasoning(text string) string {
 	if len(locs) > 0 {
 		draftEnd = locs[len(locs)-1][0]
 	}
-	cues := chatDraftCue.FindAllStringIndex(text[:draftEnd], -1)
-	if len(cues) < 2 || cues[0][0] > chatDraftCueWindow {
+	if !chatDraftShown(text[:draftEnd]) {
 		return text
 	}
 	if len(locs) == 0 {
@@ -57,20 +62,38 @@ func chatStripReasoning(text string) string {
 	return strings.TrimSpace(strings.Trim(answer, "\"“”"))
 }
 
-// chatAnswerAfterDraft recovers the answer of a leaked draft that has no "Final:" marker: the
-// paragraphs after the last paragraph that shows a planning cue. A draft with nothing after its last
-// planning paragraph has no answer and gives "", which is never sent.
+// chatDraftShown reports whether a text opens like a leaked planning draft: at least two distinct planning
+// cues, the first within chatDraftCueWindow of the start.
+func chatDraftShown(text string) bool {
+	cues := chatDraftCue.FindAllStringIndex(text, -1)
+	return len(cues) >= 2 && cues[0][0] <= chatDraftCueWindow
+}
+
+// chatAnswerAfterDraft recovers the answer of a leaked draft that has no "Final:" marker: the paragraphs
+// after the last paragraph that shows a planning cue, or, when the draft and the answer are split by one
+// line break only, the lines after the last such line. A label the model put in front of its answer ("Ukrainian
+// reply:") is dropped. A draft with nothing after its last planning paragraph has no answer and gives "",
+// which is never sent.
 func chatAnswerAfterDraft(text string) string {
-	paragraphs := chatParagraphBreak.Split(text, -1)
-	last := -1
-	for i, p := range paragraphs {
-		if chatDraftCue.MatchString(p) {
-			last = i
+	for _, split := range []struct {
+		pattern *regexp.Regexp
+		joiner  string
+	}{{chatParagraphBreak, "\n\n"}, {chatLineBreak, "\n"}} {
+		parts := split.pattern.Split(text, -1)
+		last := -1
+		for i, p := range parts {
+			if chatDraftCue.MatchString(p) {
+				last = i
+			}
+		}
+		if last < 0 || last == len(parts)-1 {
+			continue
+		}
+		answer := strings.TrimSpace(strings.Join(parts[last+1:], split.joiner))
+		answer = strings.TrimSpace(chatAnswerLabel.ReplaceAllString(answer, ""))
+		if answer = strings.TrimSpace(strings.Trim(answer, "\"“”")); answer != "" {
+			return answer
 		}
 	}
-	if last < 0 || last == len(paragraphs)-1 {
-		return ""
-	}
-	answer := strings.TrimSpace(strings.Join(paragraphs[last+1:], "\n\n"))
-	return strings.TrimSpace(strings.Trim(answer, "\"“”"))
+	return ""
 }

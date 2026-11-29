@@ -101,7 +101,30 @@ func StyleLine(s StyleStats) string {
 	if s.EmojiShare >= 0.15 {
 		parts = append(parts, fmt.Sprintf("emoji in about 1 of %d messages", int(1/s.EmojiShare+0.5)))
 	}
-	return "Group style: " + strings.Join(parts, ", ") + ". Match this length and casing; keep your own voice and facts."
+	return "Group style: " + strings.Join(parts, ", ") + ". Match this length and casing; keep your own voice and facts, and your rules come first."
+}
+
+// ReplyStyleLine is the style line of a conversation reply. The reply keeps the announcer voice of persona.md
+// (full declarative sentences, its own casing and punctuation, no decorative emoji), so the group's style
+// reaches it only as a lean on length, in sentences and never in characters: toward one or two short
+// sentences in a group of very short messages, a little more room in a group of long ones, and nothing for a
+// group in between (the persona's own length applies). It never mentions casing, punctuation or emoji, and
+// it says the persona comes first. Under MinStyleEntries messages it is "". A line that told a reply to
+// match "about 20 characters, sentence case, no full stop" flattened the persona into 20-character lines.
+func ReplyStyleLine(s StyleStats) string {
+	if s.Entries < MinStyleEntries || s.MedianRunes <= 0 {
+		return ""
+	}
+	var lean string
+	switch {
+	case s.MedianRunes < 30:
+		lean = "members here write very short messages. Lean toward one or two short sentences."
+	case s.MedianRunes >= 80:
+		lean = "members here write longer messages. A reply may run a little longer, still short for a chat."
+	default:
+		return ""
+	}
+	return "Group style: " + lean + " Your announcer voice, your full sentences and your rules come first; this never changes them."
 }
 
 // ChimeTrigger says what made the bot consider speaking.

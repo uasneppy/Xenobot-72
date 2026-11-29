@@ -73,7 +73,7 @@ func TestStyleLine(t *testing.T) {
 		t.Errorf("39 entries gave %q, want no line", got)
 	}
 	got := StyleLine(stats)
-	for _, want := range []string{"Group style:", "about 40 characters", "lowercase", "full stop", "keep your own voice"} {
+	for _, want := range []string{"Group style:", "about 40 characters", "lowercase", "full stop", "keep your own voice", "rules come first"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("StyleLine is missing %q:\n%s", want, got)
 		}
@@ -89,6 +89,38 @@ func TestStyleLine(t *testing.T) {
 	got = StyleLine(stats)
 	if !strings.Contains(got, "sentence case") || strings.Contains(got, "full stop") || !strings.Contains(got, "about 120 characters") {
 		t.Errorf("a sentence-case group with long messages:\n%s", got)
+	}
+}
+
+// TestReplyStyleLine: a conversation reply keeps the announcer voice of persona.md (full sentences, its own
+// casing and punctuation, no decorative emoji), so the group's style reaches it only as a lean toward one
+// or two short sentences in a group of very short messages, or a little more room in a group of long ones,
+// never as a character count, casing or punctuation to copy. Nothing is said for a group in between.
+func TestReplyStyleLine(t *testing.T) {
+	if got := ReplyStyleLine(StyleStats{Entries: 39, MedianRunes: 15}); got != "" {
+		t.Errorf("39 entries gave %q, want no line", got)
+	}
+	short := ReplyStyleLine(StyleStats{Entries: 120, MedianRunes: 15, LowerShare: 0.1, PunctShare: 0.1, EmojiShare: 0.4})
+	for _, want := range []string{"Group style:", "very short messages", "one or two short sentences", "announcer voice", "come first"} {
+		if !strings.Contains(short, want) {
+			t.Errorf("the very-short-group line is missing %q:\n%s", want, short)
+		}
+	}
+	long := ReplyStyleLine(StyleStats{Entries: 120, MedianRunes: 120})
+	for _, want := range []string{"Group style:", "longer messages", "come first"} {
+		if !strings.Contains(long, want) {
+			t.Errorf("the long-group line is missing %q:\n%s", want, long)
+		}
+	}
+	if got := ReplyStyleLine(StyleStats{Entries: 120, MedianRunes: 50}); got != "" {
+		t.Errorf("a group in between gave %q, want the persona's own length", got)
+	}
+	for name, line := range map[string]string{"short": short, "long": long} {
+		for _, forbidden := range []string{"character", "casing", "lowercase", "sentence case", "full stop", "emoji", "match this"} {
+			if strings.Contains(strings.ToLower(line), forbidden) {
+				t.Errorf("the %s-group line carries %q: a reply must never be told to copy it:\n%s", name, forbidden, line)
+			}
+		}
 	}
 }
 

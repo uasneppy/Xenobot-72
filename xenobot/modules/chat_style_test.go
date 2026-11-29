@@ -193,6 +193,19 @@ func TestChatBuildRequestVoice(t *testing.T) {
 			t.Errorf("the dynamic block is missing %q:\n%s", want, req.Dynamic)
 		}
 	}
+	// The group's style reaches a conversation reply as a lean toward short sentences only: never a
+	// character count, casing or punctuation to copy, which is what flattened the announcer persona into
+	// 20-character lines (the root cause of the character loss of v3.4.0), and the persona's rules win.
+	for _, want := range []string{"one or two short sentences", "announcer voice"} {
+		if !strings.Contains(req.Dynamic, want) {
+			t.Errorf("the conversation style line is missing %q:\n%s", want, req.Dynamic)
+		}
+	}
+	for _, forbidden := range []string{"characters", "casing", "lowercase", "full stop", "sentence case"} {
+		if strings.Contains(req.Dynamic, forbidden) {
+			t.Errorf("a conversation reply was told to copy the group's %q:\n%s", forbidden, req.Dynamic)
+		}
+	}
 
 	// Voice matching needs the owner's Message log: with it off there is no style line, the rest stays.
 	chatSwap(t, &chatSettingsLookup, func(context.Context, int64) (chatconv.Settings, error) {
