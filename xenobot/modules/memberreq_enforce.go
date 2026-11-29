@@ -485,9 +485,10 @@ func memberReqBackoff(ctx context.Context, c memberReqCase, hold *models.ChatReq
 
 // memberReqSendFailed decides what a punishment call that did not answer success means (research
 // S-05). A definite refusal backs the hold off with no notice. Any other answer of a mute is
-// checked with one live getChatMember against the stored marker: present means the mute took
-// effect (the answer was lost), absent backs off, and an unreadable record leaves the hold
-// pending for the reclaim, which checks the marker first. A kick or ban with an unknown answer
+// checked with one live getChatMember, on a context of its own, against the stored marker:
+// present means the mute took effect (the answer was lost), absent backs off, and an unreadable
+// record lifts the mute like an undelivered notice does (a muted member could never send the
+// message that would reclaim the hold) and leaves a pending backoff hold. A kick or ban with an unknown answer
 // leaves the hold pending and posts nothing. It returns the outcome only when the punishment
 // proved applied.
 func memberReqSendFailed(ctx context.Context, b *gotgbot.Bot, c memberReqCase, hold *models.ChatRequirementHold, applied memberReqOutcome, err error) memberReqOutcome {
@@ -496,10 +497,18 @@ func memberReqSendFailed(ctx context.Context, b *gotgbot.Bot, c memberReqCase, h
 	case memberReqRefused(err):
 		memberReqBackoff(ctx, c, hold)
 	case hold.Action == models.RequirementActionMute:
-		live, liveErr := memberReqLiveMember(ctx, b, c.Chat.Id, c.User.Id)
+		// The check runs on a context of its own (MRD-01): the job's context may be the very
+		// thing that cut the mute call off, and a muted member cannot send the message whose
+		// reclaim would retry a pending hold.
+		checkCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), memberReqUndeliveredTimeout)
+		defer cancel()
+		live, liveErr := memberReqLiveMember(checkCtx, b, c.Chat.Id, c.User.Id)
 		switch {
 		case liveErr != nil:
+			// A mute that may have landed, on a member who then can never trigger the reclaim:
+			// lift it the way an undelivered notice is lifted, and leave a pending backoff hold.
 			log.Warnf("[MemberReq] the mute of user %d in chat %d could not be verified: %s", c.User.Id, c.Chat.Id, memberReqErrText(liveErr))
+			memberReqUndeliveredMute(ctx, b, c, hold)
 		case isMemberReqMute(live, hold.MuteUntil):
 			memberReqMarkPunished(ctx, c, hold)
 			return applied
