@@ -223,8 +223,9 @@ func aispamEligible(botUsername string, chat *gotgbot.Chat, msg *gotgbot.Message
 }
 
 // aispamIsCommandForBot reports whether the message is one of this bot's own
-// commands: a bare /command, or /command@thisbot. A slash-prefixed message
-// aimed at another bot is not ours, and is still judged.
+// commands: a bare /command, or /command@thisbot, whose name this bot registers. A
+// slash-prefixed message aimed at another bot, or naming no command of this bot
+// (`/x scam link`), is not ours, and is still judged (LKR-03).
 func aispamIsCommandForBot(text, botUsername string) bool {
 	fields := strings.Fields(text)
 	if len(fields) == 0 {
@@ -233,6 +234,9 @@ func aispamIsCommandForBot(text, botUsername string) bool {
 
 	name, addressedTo, addressed := strings.Cut(fields[0], "@")
 	if len(name) < 2 || name[0] != '/' {
+		return false
+	}
+	if !helpers.IsBotCommand(name[1:]) {
 		return false
 	}
 	if !addressed {
