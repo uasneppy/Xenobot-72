@@ -424,26 +424,7 @@ func (m *MigrationRunner) splitSQLStatements(sql string) []string {
 }
 
 func isTransactionControlStatement(stmt string) bool {
-	stmt = strings.TrimSpace(stmt)
-	for {
-		switch {
-		case strings.HasPrefix(stmt, "--"):
-			if newline := strings.IndexByte(stmt, '\n'); newline >= 0 {
-				stmt = strings.TrimSpace(stmt[newline+1:])
-				continue
-			}
-			return false
-		case strings.HasPrefix(stmt, "/*"):
-			if end := strings.Index(stmt[2:], "*/"); end >= 0 {
-				stmt = strings.TrimSpace(stmt[end+4:])
-				continue
-			}
-			return false
-		}
-		break
-	}
-
-	switch strings.ToUpper(strings.Join(strings.Fields(stmt), " ")) {
+	switch transactionStatementWord(stmt) {
 	case "BEGIN", "BEGIN WORK", "BEGIN TRANSACTION",
 		"START TRANSACTION",
 		"COMMIT", "COMMIT WORK", "COMMIT TRANSACTION",
@@ -452,6 +433,47 @@ func isTransactionControlStatement(stmt string) bool {
 	default:
 		return false
 	}
+}
+
+// isRefusedTransactionStatement reports a top-level transaction statement a migration file may
+// not hold (DB-09). scripts/migrate_psql.sh strips only top-level BEGIN and COMMIT and refuses
+// ROLLBACK; it reads the file line by line and cannot tell a top-level END from the end of a
+// PL/pgSQL block, so START TRANSACTION and END would reach psql and end its transaction early.
+// The runner refuses all three, so a file both appliers accept is applied the same way.
+func isRefusedTransactionStatement(stmt string) bool {
+	switch transactionStatementWord(stmt) {
+	case "START TRANSACTION",
+		"END", "END WORK", "END TRANSACTION",
+		"ROLLBACK", "ROLLBACK WORK", "ROLLBACK TRANSACTION",
+		"ABORT", "ABORT WORK", "ABORT TRANSACTION":
+		return true
+	default:
+		return false
+	}
+}
+
+// transactionStatementWord is stmt with its leading comments removed, its words joined by one
+// space and upper-cased.
+func transactionStatementWord(stmt string) string {
+	stmt = strings.TrimSpace(stmt)
+	for {
+		switch {
+		case strings.HasPrefix(stmt, "--"):
+			if newline := strings.IndexByte(stmt, '\n'); newline >= 0 {
+				stmt = strings.TrimSpace(stmt[newline+1:])
+				continue
+			}
+			return ""
+		case strings.HasPrefix(stmt, "/*"):
+			if end := strings.Index(stmt[2:], "*/"); end >= 0 {
+				stmt = strings.TrimSpace(stmt[end+4:])
+				continue
+			}
+			return ""
+		}
+		break
+	}
+	return strings.ToUpper(strings.Join(strings.Fields(stmt), " "))
 }
 
 // validateMigrationPath refuses a file that is not a clean path inside the migrations directory.
@@ -479,6 +501,11 @@ func (m *MigrationRunner) applyMigration(filepath, version string) error {
 	sql := cleanSupabaseSQL(string(content))
 
 	statements := m.splitSQLStatements(sql)
+	for _, stmt := range statements {
+		if isRefusedTransactionStatement(stmt) {
+			return fmt.Errorf("migration %s holds a top-level %s, which is not allowed in a migration", version, transactionStatementWord(stmt))
+		}
+	}
 	statements = slices.DeleteFunc(statements, isTransactionControlStatement)
 	if len(statements) == 0 {
 		log.Warnf("[Migrations] No statements found in migration %s", version)
