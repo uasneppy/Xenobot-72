@@ -21,6 +21,9 @@ func TestExtractReply(t *testing.T) {
 		{"no tag leaves the text alone", "Зафіксовано.", "Зафіксовано.", false},
 		{"a closing tag alone is no block", "plan</reply> answer", "plan</reply> answer", false},
 		{"a block opened after an unclosed one starts over", "<reply>half <reply>whole</reply>", "whole", true},
+		{"spaces inside the tags", "plan\n< reply >Так.</ reply >", "Так.", true},
+		{"an attribute on the opening tag", "plan\n<reply lang=\"uk\">Так.</reply>", "Так.", true},
+		{"a self-closing tag is no block", "plan <reply/> answer", "plan <reply/> answer", false},
 	}
 	for _, tc := range cases {
 		got, found := ExtractReply(tc.in)
@@ -57,8 +60,29 @@ func TestReplyNoteEndsEveryPlainTextPrompt(t *testing.T) {
 	}
 }
 
+// TestStripReplyTags: the model is told to emit the tags, so a stray one (a closing tag it never opened,
+// a spaced or self-closing form) must never reach a member as text.
+func TestStripReplyTags(t *testing.T) {
+	cases := []struct{ name, in, want string }{
+		{"a closing tag it never opened", "Фото схоже на правду.</reply>", "Фото схоже на правду."},
+		{"an opening tag it never closed", "<reply>Фото схоже на правду.", "Фото схоже на правду."},
+		{"a closing tag in the middle", "plan</reply> answer", "plan answer"},
+		{"spaced tags", "< reply >Так.</ reply >", "Так."},
+		{"an attribute", "<reply lang=\"uk\">Так.", "Так."},
+		{"a self-closing tag", "Так.<reply/>", "Так."},
+		{"upper case", "Так.</REPLY>", "Так."},
+		{"a word that only starts like the tag stays", "<replyto>x</replyto> and a reply", "<replyto>x</replyto> and a reply"},
+		{"no tag, no change", "Зафіксовано.", "Зафіксовано."},
+	}
+	for _, tc := range cases {
+		if got := StripReplyTags(tc.in); got != tc.want {
+			t.Errorf("%s: StripReplyTags(%q) = %q, want %q", tc.name, tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestReplyNoteSaysWhatItDoes(t *testing.T) {
-	for _, want := range []string{ReplyOpen, ReplyClose, "discarded"} {
+	for _, want := range []string{ReplyOpen, ReplyClose, "discarded", "removed before anyone sees"} {
 		if !strings.Contains(ReplyNote, want) {
 			t.Errorf("the reply note does not mention %q: %s", want, ReplyNote)
 		}

@@ -97,8 +97,10 @@ func chatConverse(ctx, root context.Context, call chatCall, provider string, req
 	if err == nil {
 		// The reply channel (chatprompt.ReplyNote): a plain-text request asked for its final message between
 		// tags, so a plan the model wrote outside them never leaves this function. An answer with no tags, a
-		// JSON object for instance, is returned as it came.
+		// JSON object for instance, is returned as it came, and any tag the model left unmatched is removed
+		// so none is ever shown.
 		answer.Text, _ = chatprompt.ExtractReply(answer.Text)
+		answer.Text = chatprompt.StripReplyTags(answer.Text)
 	}
 	return answer, err
 }

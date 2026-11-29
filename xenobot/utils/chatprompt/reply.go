@@ -20,12 +20,17 @@ const (
 	// conversation reply, a brief, a verdict and a tie-breaker ruling. It is the same bytes for every chat
 	// and names no one.
 	ReplyNote = "Put only your final message between " + ReplyOpen + " and " + ReplyClose +
-		". Write no plan, notes or draft, inside or outside the tags; anything outside the tags is discarded."
+		"; the tags are removed before anyone sees it, so write the message itself as plain text with no other markup. " +
+		"Write no plan, notes or draft, inside or outside the tags; anything outside the tags is discarded."
 )
 
 var (
-	replyOpenPattern  = regexp.MustCompile(`(?i)` + regexp.QuoteMeta(ReplyOpen))
-	replyClosePattern = regexp.MustCompile(`(?i)` + regexp.QuoteMeta(ReplyClose))
+	// replyOpenPattern matches an opening tag as a model may write it: any letter case, spaces inside the
+	// brackets and attributes (a self-closing "<reply/>" is no opening tag). replyClosePattern is the
+	// closing tag, replyAnyPattern every form of either, a self-closing one included.
+	replyOpenPattern  = regexp.MustCompile(`(?i)<\s*reply(?:\s[^<>/]*)?>`)
+	replyClosePattern = regexp.MustCompile(`(?i)<\s*/\s*reply\s*>`)
+	replyAnyPattern   = regexp.MustCompile(`(?i)<\s*/?\s*reply(?:[\s/][^<>]*)?>`)
 )
 
 // ExtractReply returns the final message of an answer that uses the reply tags and whether it did. The
@@ -44,4 +49,11 @@ func ExtractReply(text string) (string, bool) {
 		rest = rest[:loc[0]]
 	}
 	return strings.TrimSpace(rest), true
+}
+
+// StripReplyTags removes every reply tag left in a text and trims it. The model is told to write the tags,
+// so a stray one (a closing tag it never opened, a spaced or self-closing form) would otherwise reach a
+// member as visible text. Text with no tag comes back trimmed and otherwise unchanged.
+func StripReplyTags(text string) string {
+	return strings.TrimSpace(replyAnyPattern.ReplaceAllString(text, ""))
 }

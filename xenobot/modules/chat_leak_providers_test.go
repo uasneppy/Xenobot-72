@@ -52,6 +52,8 @@ func TestChatReasoningNeverReachesTheGroup(t *testing.T) {
 		{"the model puts its answer in the reply tags", styleLinePlan + "\n\n<reply>" + final + "</reply>"},
 		{"the model answers in the tags after two drafts", "Draft: " + styleLinePlan + "\n<reply>Чернетка.</reply>\n" + styleLinePlan + "\n\n<reply>" + final + "</reply>\n\nDone."},
 		{"the model ignores the tags", styleLinePlan + "\n\n" + final},
+		{"the model closes a tag it never opened", styleLinePlan + "\n\n" + final + "</reply>"},
+		{"the model opens a tag it never closes", styleLinePlan + "\n\n<reply>" + final},
 	}
 	providers := []string{chatconv.ProviderAnthropic, chatconv.ProviderGoogle, chatconv.ProviderFeatherless}
 	for _, sc := range scenarios {
@@ -85,6 +87,8 @@ func TestChatReasoningNeverReachesTheGroup(t *testing.T) {
 				env.deliver(env.mention(env.member("Huntress"), "is that true?"))
 				if got := env.sends(); len(got) != 1 || got[0] != final {
 					t.Errorf("%s: the group saw %q, want only %q", provider, got, final)
+				} else if strings.ContainsAny(got[0], "<>") {
+					t.Errorf("%s: the group saw a tag in %q", provider, got[0])
 				}
 			}
 			if len(standIn.bodies) != len(providers) {
@@ -114,6 +118,8 @@ func TestChatConverseKeepsOnlyTheReplyChannel(t *testing.T) {
 		{"tagged answer", "Plan: summarise in eight lines.\n<reply>Alex asked about rules.</reply>", "Alex asked about rules."},
 		{"tags the model never closed", "plan <reply>Alex asked about rules.", "Alex asked about rules."},
 		{"an empty tagged answer is empty", "plan <reply></reply>", ""},
+		{"a closing tag it never opened", "Alex asked about rules.</reply>", "Alex asked about rules."},
+		{"a self-closing tag", "Alex asked <reply/> about rules.", "Alex asked  about rules."},
 		{"no tags", "Alex asked about rules.", "Alex asked about rules."},
 		{"a JSON answer", `{"score":3,"say":"hello"}`, `{"score":3,"say":"hello"}`},
 	}
