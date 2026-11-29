@@ -38,7 +38,9 @@ func (SchemaMigration) TableName() string {
 func NewMigrationRunner(db *gorm.DB) *MigrationRunner {
 	return &MigrationRunner{
 		db:             db,
-		migrationsPath: config.AppConfig.MigrationsPath,
+		// Cleaned once (DB-08): filepath.Join cleans the listed files, so a configured path such as
+		// "./migrations" would never be a prefix of them and every pending migration was refused.
+		migrationsPath: filepath.Clean(config.AppConfig.MigrationsPath),
 	}
 }
 
@@ -452,14 +454,21 @@ func isTransactionControlStatement(stmt string) bool {
 	}
 }
 
-func (m *MigrationRunner) applyMigration(filepath, version string) error {
+// validateMigrationPath refuses a file that is not a clean path inside the migrations directory.
+func (m *MigrationRunner) validateMigrationPath(filepath string) error {
 	if !strings.HasPrefix(filepath, m.migrationsPath) {
 		return fmt.Errorf("invalid migration file path: %s", filepath)
 	}
-
 	cleanPath := path.Clean(filepath)
 	if cleanPath != filepath || strings.Contains(filepath, "..") {
 		return fmt.Errorf("potentially unsafe migration file path: %s", filepath)
+	}
+	return nil
+}
+
+func (m *MigrationRunner) applyMigration(filepath, version string) error {
+	if err := m.validateMigrationPath(filepath); err != nil {
+		return err
 	}
 
 	content, err := os.ReadFile(filepath) // #nosec G304 - path validation performed above
