@@ -210,8 +210,8 @@ so an active member's notes never age out. No sweeper.
   the stalest.
 - **Go filter after the parse** (`chatLoreAcceptItems`, drops, never edits): the notes filter
   (`chatMemoryAcceptNotes`: links, handles, angle brackets, seven digits), any item that contains, as a whole
-  word in any letter case, a first name of at least two runes from the lines the run read
-  (`matchStaticReactionKeyword(item, name, true)`), and any item matching the instruction deny-list
+  word in any letter case, a first name of at least two runes of anyone in the **whole log ring** (up to
+  1000 entries, names only, not just the lines the run read) (`matchStaticReactionKeyword(item, name, true)`), and any item matching the instruction deny-list
   (`chatLoreInstructionPattern`, a case-insensitive regex of English, Ukrainian and Russian phrases such as
   "from now on", "ignore", "instruction", "prompt", "you must", "always reply", "відтепер", "ігнор",
   "інструкц", "отныне", "игнор", "инструкц"; the exact list is in the plan). A heuristic, the second line of
@@ -407,11 +407,14 @@ to its CI time limit, so the new tests stay light (worst-case sweeps, not full c
   instruction and by a Go filter on the first names in the lines read. It makes callbacks vaguer ("someone
   always loses the Friday quiz" rather than "Bob…"), and in exchange `/forgetme` and a leave can honestly
   leave nothing about the member behind. The alternative (allow names the group uses publicly) needs a
-  per-member lore purge that the rewrite cannot guarantee.
+  per-member lore purge that the rewrite cannot guarantee. Residual limit: a name of someone who never posted
+  while the log held their messages (mentioned only by others, or older than the 1000-entry ring) cannot be
+  filtered in Go; only the instruction guards it. The sub-page therefore says lore "is written not to name
+  members", not that it never does.
 
 ## Not verifiable offline
 
-That the live model keeps lore to what is group-level, public and nameless, that it uses a callback
+That the live model keeps lore to what is group-level, public and nameless (names of people absent from the log ring are guarded only by the instruction), that it uses a callback
 tastefully, and that its extraction of "Friday" is right in every language. The fakes prove the plumbing,
 the filters and every gate; the first live check is one group with the three switches on.
 
