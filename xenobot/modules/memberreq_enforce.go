@@ -111,12 +111,18 @@ const (
 	// memberReqNotApplied: this call won the claim but the punishment did not take effect,
 	// so the hold stays pending and nothing was posted.
 	memberReqNotApplied
+	// memberReqUnconfirmed: a kick or ban whose answer was unknown, so it may have landed. It
+	// never leaves memberReqPunish, which reports it as memberReqNotApplied with Unconfirmed set.
+	memberReqUnconfirmed
 )
 
 // memberReqResult is the outcome and the hold it concerns (nil when there is none).
 type memberReqResult struct {
 	Outcome memberReqOutcome
 	Hold    *models.ChatRequirementHold
+	// Unconfirmed is set with memberReqNotApplied when a kick or ban's answer was unknown: the
+	// member may already be gone, so the join entry welcomes nobody (MRD-03).
+	Unconfirmed bool
 }
 
 var (
@@ -515,6 +521,9 @@ func memberReqSendFailed(ctx context.Context, b *gotgbot.Bot, c memberReqCase, h
 		default:
 			memberReqBackoff(ctx, c, hold)
 		}
+	default:
+		// A kick or a ban whose answer was unknown: it may have landed.
+		return memberReqUnconfirmed
 	}
 	return memberReqNotApplied
 }
@@ -594,6 +603,9 @@ func memberReqAnnounce(ctx context.Context, b *gotgbot.Bot, c memberReqCase, tr 
 func memberReqPunish(ctx context.Context, b *gotgbot.Bot, c memberReqCase, user gotgbot.User, hold *models.ChatRequirementHold, alreadyMuted bool) memberReqResult {
 	tr := memberReqTranslator(ctx, c.Chat.Id)
 	outcome, warn := memberReqApplyStep(ctx, b, c, tr, hold, alreadyMuted)
+	if outcome == memberReqUnconfirmed {
+		return memberReqResult{Outcome: memberReqNotApplied, Hold: hold, Unconfirmed: true}
+	}
 	if outcome == memberReqNotApplied {
 		return memberReqResult{Outcome: outcome, Hold: hold}
 	}
