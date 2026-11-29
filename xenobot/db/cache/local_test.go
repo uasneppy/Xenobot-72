@@ -434,3 +434,15 @@ func TestLoadedValueRoundTripsThroughRedis(t *testing.T) {
 		t.Fatalf("loader calls = %d, want 1", n)
 	}
 }
+
+// TestSkipLocalFedAdminsKey pins DB-10: the federation admin list that gates /fban is never served
+// from the local layer, so a demoted federation admin loses /fban on every replica at once, and a
+// key that only starts with the same letters is not caught.
+func TestSkipLocalFedAdminsKey(t *testing.T) {
+	if !skipLocal(CacheKey("fed_admins", "c9b1f7e2-fed")) {
+		t.Error("the fed_admins key is served from the local layer")
+	}
+	if skipLocal(CacheKey("fed_adminsx", "c9b1f7e2-fed")) {
+		t.Error("a fed_adminsx key matched the fed_admins prefix")
+	}
+}
