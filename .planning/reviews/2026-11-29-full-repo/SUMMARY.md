@@ -23,7 +23,7 @@ Reports: `REVIEW-settings.md`, `REVIEW-chat-event.md`, `REVIEW-staff.md`,
 | Modules m-z | 13 | 12 (MMZ-02 through UTL-01) | 0 | MMZ-06 |
 | DB layer | 11 | 8 (DB-06 in part) | DB-02, DB-11 | DB-06 rest, DB-09 ADD CONSTRAINT wrapping |
 | Utils, config, i18n | 9 | 8 | 0 | UTL-08 |
-| **Total** | **74** | **63** | **3** | **12 items** |
+| **Total** | **74** | **63** (+10 in the second pass) | **3** | **1 item** (MMZ-06) |
 
 ## Highest-impact fixes
 
@@ -46,30 +46,40 @@ Reports: `REVIEW-settings.md`, `REVIEW-chat-event.md`, `REVIEW-staff.md`,
 - **CHT-01**: `/ask` never answered in groups with the Commands deletion rule on, though each
   attempt still spent a paid provider call.
 
-## Left for the owner (not changed)
+## Owner-decision items, fixed in a second pass
 
-- **STF-04**: undo of an unmute cannot tell a later admin's permanent partial restriction from the
-  unmute's own result without storing the applied permissions (schema change) or re-deriving the
-  defaults, which is unreliable.
-- **MRD-01 path 2**: a shutdown that cancels a mute notice in flight starts a lift on a 30 s detached
-  context while the drain waits 2 s. Either the member is freed or the process exits first and leaves
-  a punished hold with no notice. A fix needs a sweeper or a startup recovery of punished mute holds
-  that have no notice.
-- **MRD-04**: the mute notice is retried once after a timeout, which can post two notices. AGENTS.md
-  documents the retry-once behaviour.
-- **LKR-07**: "Ban N recent joiners" can ban members an admin added in the 10 minutes before the
-  lock (the tracker does not record who added them).
-- **LKR-08 (budget)**: raid-only TypeSafe text checks have no hourly budget, unlike image checks.
-- **CHT-03 part 2**: gotgbot decodes `available_reactions: []` (reactions off) as "all allowed".
-  This depends on Telegram's wire behaviour, which should be confirmed first.
-- **MAL-10**: antiflood skips every album item, so albums can flood unchecked.
-- **MMZ-06**: `/setwarnmode <x` echoes the word unescaped; a golden pins this behaviour.
-- **DB-06 (rest)**: reaction validation and cap on import, duplicate rows failing a whole import,
-  and pre-column disabled-command rows.
-- **DB-09 (rest)**: the Go runner and `scripts/migrate_psql.sh` wrap different `ADD CONSTRAINT`
-  statements in the duplicate-tolerant block. No existing file is affected.
-- **UTL-08**: Gemini finish reasons outside the refusal set count as provider failures, so a member
-  might trip a group's 5-minute pause. This depends on what the deployed model emits.
+The owner asked for all of them to be fixed. Each has a test that fails without its fix.
+
+- **STF-04**: undo of a staff unmute acts on a restricted member only when the restriction is
+  permanent and exactly the set a staff unmute gives in that group now (read by a paced `getChat`).
+  A later admin's timed or narrower restriction is left alone. No schema change.
+- **MRD-01 path 2**: a shutdown that cuts off a mute notice no longer lifts the mute. A startup
+  pass, 6 minutes after start, finds punished mute holds with no notice older than 5 minutes,
+  claims each with one conditional update and runs the existing lift. No new shutdown drain.
+- **MRD-04**: a requirement notice is retried only after a definite refusal (a 4xx other than
+  429), so a timed-out send never posts a second notice.
+- **LKR-07**: the pre-lockdown join tracker marks joins an admin performed (no extra Telegram
+  call), and "Ban N recent joiners" leaves them out.
+- **LKR-08 (budget)**: raid-only TypeSafe text checks have hourly budgets of 10 per account per
+  group, 200 per group and 1000 fleet-wide, separate from the image budgets.
+- **CHT-03 part 2**: a `REACTION_INVALID` refusal caches a "no reactions" palette for 20 minutes
+  instead of evicting it, so the AI lane and consensus stop retrying. `/inspect` still posts
+  its text verdict.
+- **MAL-10**: antiflood counts each album as one message.
+- **DB-06 (rest)**: imported reactions get the commands' limits (case, length, supported emoji,
+  100 per group); duplicate approvals, locks and disabled commands are dropped and counted
+  instead of failing the import; `/disable` now flips a stored `disabled = false` row.
+- **DB-09 (rest)**: the Go runner and `scripts/migrate_psql.sh` share one `ADD CONSTRAINT` rule
+  and one transaction-statement rule (the script's rules live in `scripts/migrate_psql_rules.pl`);
+  a test runs the Perl rule over every migration file and compares it with the Go runner.
+- **UTL-08**: Gemini's content-driven finish reasons (`LANGUAGE`, `OTHER`, the `IMAGE_*` safety
+  reasons) are refusals, so they no longer trip the group's provider breaker.
+
+Still open:
+
+- **MMZ-06**: the fix is one line, but it changes the expected reply of the golden case
+  `mode_unknown_unescaped` in `TestLegacyWarnSettingsRequests`, which AGENTS.md forbids without the
+  owner's explicit approval for that case.
 
 ## Behaviour changes worth knowing
 
