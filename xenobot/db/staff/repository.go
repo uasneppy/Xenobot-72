@@ -116,8 +116,27 @@ func GetStaffGroup(chatID int64) *models.StaffGroup {
 // value for "no row", which isMissing recognises, and returns nil for it and for
 // a failed load (logged).
 func getCachedRow[T any](prefix, query string, chatID int64, isMissing func(*T) bool) *T {
-	if chatID == 0 {
+	row, err := getCachedRowChecked(prefix, query, chatID, isMissing)
+	if err != nil {
+		log.Errorf("[Staff] cached lookup %s for chat %d: %v", prefix, chatID, err)
 		return nil
+	}
+	return row
+}
+
+// GetStaffGroupChecked is GetStaffGroup with the load's error returned instead of read as
+// "not a Staff Group", for a gate that must fail closed when the answer is unknown. It
+// shares GetStaffGroup's cache key.
+func GetStaffGroupChecked(chatID int64) (*models.StaffGroup, error) {
+	return getCachedRowChecked(cachePrefixStaffGroup, "chat_id = ?", chatID, func(row *models.StaffGroup) bool {
+		return row.ChatID == 0
+	})
+}
+
+// getCachedRowChecked is getCachedRow returning the load's error.
+func getCachedRowChecked[T any](prefix, query string, chatID int64, isMissing func(*T) bool) (*T, error) {
+	if chatID == 0 {
+		return nil, nil
 	}
 	result, err := cache.GetFromCacheOrLoad(
 		context.Background(),
@@ -138,13 +157,12 @@ func getCachedRow[T any](prefix, query string, chatID int64, isMissing func(*T) 
 		},
 	)
 	if err != nil {
-		log.Errorf("[Staff] cached lookup %s for chat %d: %v", prefix, chatID, err)
-		return nil
+		return nil, xenoerrors.Wrapf(err, "cached lookup %s for chat %d", prefix, chatID)
 	}
 	if isMissing(&result) {
-		return nil
+		return nil, nil
 	}
-	return &result
+	return &result, nil
 }
 
 // CountLinksByStaffFresh counts the groups linked to the Staff Group staffChatID
