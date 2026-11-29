@@ -808,7 +808,7 @@ func TestChatReactProvidersAndNonTrippingShedding(t *testing.T) {
 			env.deliver(env.message(alice, fmt.Sprintf("shed case %d", i)))
 		}
 
-		// Telegram 400 REACTION_INVALID sheds cleanly and evicts avail_react cache.
+		// Telegram 400 REACTION_INVALID sheds cleanly and stores a negative avail_react fact.
 		env.mu.Lock()
 		env.reactErr = "Bad Request: REACTION_INVALID"
 		env.mu.Unlock()
@@ -817,6 +817,16 @@ func TestChatReactProvidersAndNonTrippingShedding(t *testing.T) {
 		env.mu.Lock()
 		env.reactErr = ""
 		env.mu.Unlock()
+
+		// The refusal stored a negative palette fact (CHT-03): the next message sheds before the
+		// budget and the provider call until the entry expires.
+		callsAfterInvalid := len(env.provider.calls())
+		env.deliver(env.message(alice, "after reactions turned off"))
+		if got := len(env.provider.calls()); got != callsAfterInvalid {
+			t.Fatalf("provider called after REACTION_INVALID: %d extra calls", got-callsAfterInvalid)
+		}
+		shedBefore++
+		cache.DeleteCache(presenceAvailReactKey(env.chatID))
 
 		if chatReactNoneCount.Load() != noneBefore+2 {
 			t.Errorf("chatReactNoneCount = %d, want %d", chatReactNoneCount.Load(), noneBefore+2)

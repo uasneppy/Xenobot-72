@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -201,10 +202,39 @@ func presenceExtendUserCooldown(ctx context.Context, client *redis.Client, chatI
 	}
 }
 
+// presenceReactionRefused reports whether Telegram refused setMessageReaction because the chat does
+// not take that reaction: a 400 whose description names REACTION_INVALID. It is read by code first,
+// like the other classifiers of this package.
+func presenceReactionRefused(err error) bool {
+	var tgErr *gotgbot.TelegramError
+	if !errors.As(err, &tgErr) || tgErr == nil || tgErr.Code != 400 {
+		return false
+	}
+	return strings.Contains(strings.ToUpper(tgErr.Description), "REACTION_INVALID")
+}
+
+// presenceStoreNoReactions replaces the chat's cached palette with the negative fact "no reaction
+// can be set here" for the palette's normal TTL (CHT-03). gotgbot reads available_reactions: []
+// (reactions turned off) as nil, which presenceAllowedPalette takes for "all allowed"; evicting the
+// key on the refusal only made every later job repeat getChat and a refused set. With the fact
+// cached, the AI lane, Emoji Consensus, the cat-sticker roll and /inspect's reaction shed with no
+// provider call and no Telegram request until the entry expires and is read fresh.
+func presenceStoreNoReactions(ctx context.Context, chatID int64) {
+	key := presenceAvailReactKey(chatID)
+	cache.DeleteCache(key)
+	storeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatRedisTimeout)
+	defer cancel()
+	if _, err := cache.GetFromCacheOrLoad(storeCtx, key, presenceAvailReactTTL, func(context.Context) (presenceAvailReactions, error) {
+		return presenceAvailReactions{All: false, Allowed: nil}, nil
+	}); err != nil {
+		log.WithField("chat_id", chatID).Debug("[Presence] storing the no-reactions palette failed")
+	}
+}
+
 // presenceSetReaction normalizes rawEmoji (stripping U+FE0F), validates it against
 // supportedReactionEmoji and the chat's cached AvailableReactions, sends IsBig: false through
 // presenceReactionPacer, and records 24h bot_react metadata on success. Telegram 400 errors are
-// shed silently at Debug (evicting avail_react on REACTION_INVALID) without touching chatBreakers.
+// shed silently at Debug (a REACTION_INVALID refusal stores the negative palette fact) without touching chatBreakers.
 func presenceSetReaction(ctx context.Context, b *gotgbot.Bot, chatID, msgID, authorID int64, rawEmoji, source string) bool {
 	if b == nil {
 		return false
@@ -224,8 +254,8 @@ func presenceSetReaction(ctx context.Context, b *gotgbot.Bot, chatID, msgID, aut
 		return callErr
 	})
 	if err != nil {
-		if strings.Contains(err.Error(), "REACTION_INVALID") {
-			cache.DeleteCache(presenceAvailReactKey(chatID))
+		if presenceReactionRefused(err) {
+			presenceStoreNoReactions(ctx, chatID)
 		}
 		log.WithField("chat_id", chatID).Debugf("[Presence] setMessageReaction failed: %s", chatSendErrClass(err))
 		return false

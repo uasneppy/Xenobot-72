@@ -1727,7 +1727,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   explicitly, column-targeted upserts, strictly separate from Owner-only AI consent in `chat_conversations`). Operational Redis state
   lives under `xenobot:presence:{<chat>}:*` outside `xenobot:cache:` (`bot_react:<msgID>` 24 h JSON, `cons:u:<msgID>:<emoji_hex>` 48 h
   distinct-member SETs, `cons:cd` chat cooldown, `cons:done:<msgID>` 48 h once-only latch, `cd:u:<userID>` 24 h user cooldown), while
-  per-chat `AvailableReactions` is cached 20 min under `xenobot:cache:avail_react:<chat>`. Setting reactions uses `IsBig: false` on a
+  per-chat `AvailableReactions` is cached 20 min under `xenobot:cache:avail_react:<chat>`. gotgbot reads `available_reactions: []`
+  (reactions turned off) as nil, which the palette takes for "all allowed", so a `setMessageReaction` that Telegram refuses with a 400
+  naming `REACTION_INVALID` (`presenceReactionRefused`, by code first) stores the negative fact `{All: false, Allowed: nil}` in that same
+  key for its normal TTL (`presenceStoreNoReactions`, CHT-03) instead of evicting it: every caller reads an empty non-All palette as "no
+  reaction possible", so the AI lane sheds before its budget and the provider, Emoji Consensus claims nothing, the cat-sticker roll does
+  nothing and `/inspect` posts its verdict with no reaction, with no `getChat` and no refused set until the entry expires. Setting reactions uses `IsBig: false` on a
   dedicated `presenceReactionPacer` (never `chatPacer`, never tripping `chatBreakers` on Telegram `400`s); clearing a reaction on `👎`
   retraction MUST send explicit non-nil `[]gotgbot.ReactionType{}` (`"reaction":[]` on the wire). `👎` retraction checks `bot_react` in
   Redis before any Telegram call, authorizes the message author, a live group admin, or an anonymous group admin (`mru.User == nil &&
