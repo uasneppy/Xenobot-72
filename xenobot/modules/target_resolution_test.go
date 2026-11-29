@@ -146,7 +146,7 @@ func TestForumTopicImplicitReplyIsNoTarget(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Forum", IsForum: true}
-			t.Cleanup(func() { delMsgs.Delete(chat.Id) })
+			t.Cleanup(func() { delMsgs.Delete(purgeMark(chat.Id, admin.Id)) })
 
 			client := newModuleBotClient()
 			bot := newModuleTestBot(client)
@@ -161,7 +161,7 @@ func TestForumTopicImplicitReplyIsNoTarget(t *testing.T) {
 			if calls := client.callsFor("sendMessage"); len(calls) != 1 {
 				t.Fatalf("%s implicit sendMessage calls = %d, want one refusal", tc.text, len(calls))
 			}
-			if _, marked := delMsgs.Load(chat.Id); marked {
+			if purgeMarkedInChat(chat.Id) {
 				t.Fatalf("%s marked the topic's creation message for a purge", tc.text)
 			}
 			if tc.acts == "" {

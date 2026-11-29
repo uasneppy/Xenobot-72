@@ -31,6 +31,17 @@ type delMsgEntry struct {
 	msgID     int64
 }
 
+// purgeMarkKey keys a /purgefrom mark by chat and admin, so two admins cleaning up at
+// once each keep their own mark and /purgeto only ever uses the caller's own.
+type purgeMarkKey struct {
+	chatID int64
+	userID int64
+}
+
+func purgeMark(chatID, userID int64) purgeMarkKey {
+	return purgeMarkKey{chatID: chatID, userID: userID}
+}
+
 var (
 	purgesModule = moduleStruct{moduleName: "Purges"}
 	delMsgs      = sync.Map{}
@@ -313,7 +324,8 @@ func (moduleStruct) purgeFrom(bot *gotgbot.Bot, ctx *ext.Context) error {
 
 	if reply := extraction.ReplyTarget(msg); reply != nil {
 		TodelId := reply.MessageId
-		if existing, ok := delMsgs.Load(chat.Id); ok {
+		mark := purgeMark(chat.Id, user.Id)
+		if existing, ok := delMsgs.Load(mark); ok {
 			if entry, ok := existing.(delMsgEntry); ok && entry.msgID == TodelId {
 				tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 				text, _ := tr.GetString("purges_message_marked")
@@ -345,14 +357,14 @@ func (moduleStruct) purgeFrom(bot *gotgbot.Bot, ctx *ext.Context) error {
 			log.Error(err)
 			return err
 		}
-		delMsgs.Store(chat.Id, delMsgEntry{userID: user.Id, timestamp: time.Now(), msgID: TodelId})
+		delMsgs.Store(mark, delMsgEntry{userID: user.Id, timestamp: time.Now(), msgID: TodelId})
 
 		go func(chatId, toDelId int64, msgToDelete *gotgbot.Message) {
 			defer error_handling.RecoverFromPanic("purgeFromCleanup", "purges")
 			time.Sleep(30 * time.Second)
-			if existingId, ok := delMsgs.Load(chatId); ok {
+			if existingId, ok := delMsgs.Load(mark); ok {
 				if entry, ok := existingId.(delMsgEntry); ok && entry.msgID == toDelId {
-					delMsgs.Delete(chatId)
+					delMsgs.Delete(mark)
 				}
 			}
 			_, err := msgToDelete.Delete(bot, nil)
@@ -376,7 +388,8 @@ func (moduleStruct) purgeFrom(bot *gotgbot.Bot, ctx *ext.Context) error {
 }
 
 func (m moduleStruct) purgeTo(bot *gotgbot.Bot, ctx *ext.Context) error {
-	if _, ok := checkPurgePermissions(bot, ctx); !ok {
+	user, ok := checkPurgePermissions(bot, ctx)
+	if !ok {
 		return ext.EndGroups
 	}
 
@@ -385,7 +398,8 @@ func (m moduleStruct) purgeTo(bot *gotgbot.Bot, ctx *ext.Context) error {
 	args := ctx.Args()[1:]
 
 	if reply := extraction.ReplyTarget(msg); reply != nil {
-		msgIdInterface, ok := delMsgs.Load(chat.Id)
+		mark := purgeMark(chat.Id, user.Id)
+		msgIdInterface, ok := delMsgs.Load(mark)
 		msgId := int64(0)
 		if ok {
 			if entry, ok := msgIdInterface.(delMsgEntry); ok {
@@ -432,7 +446,7 @@ func (m moduleStruct) purgeTo(bot *gotgbot.Bot, ctx *ext.Context) error {
 			return ext.EndGroups
 		}
 
-		delMsgs.Delete(chat.Id)
+		delMsgs.Delete(mark)
 
 		purge := m.purgeMsgs(bot, chat, true, startId, endId)
 		if err := helpers.DeleteMessageWithErrorHandling(bot, chat.Id, msg.MessageId); err != nil {
