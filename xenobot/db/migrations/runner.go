@@ -38,7 +38,7 @@ func (SchemaMigration) TableName() string {
 
 func NewMigrationRunner(db *gorm.DB) *MigrationRunner {
 	return &MigrationRunner{
-		db:             db,
+		db: db,
 		// Cleaned once (DB-08): filepath.Join cleans the listed files, so a configured path such as
 		// "./migrations" would never be a prefix of them and every pending migration was refused.
 		migrationsPath: filepath.Clean(config.AppConfig.MigrationsPath),
