@@ -406,11 +406,11 @@ func lockdownDeclineOne(ctx context.Context, b *gotgbot.Bot, row models.Lockdown
 // banned. A status that cannot be read is a failed call, never a ban. It reports whether
 // the row reached a final state for this stage.
 func lockdownBanOne(ctx context.Context, b *gotgbot.Bot, row models.LockdownJoiner) bool {
-	var deliberate bool
+	var deliberate, ended bool
 	err := lockdownPaced(ctx, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
 		defer cancel()
-		deliberate = false
+		deliberate, ended = false, false
 		live, lookupErr := b.GetChatMemberWithContext(call, row.ChatID, row.UserID, nil)
 		if lookupErr != nil {
 			return lookupErr
@@ -422,12 +422,30 @@ func lockdownBanOne(ctx context.Context, b *gotgbot.Bot, row models.LockdownJoin
 			deliberate = !isLockdownBan(member, row.BanUntil)
 			return nil
 		}
+		// The row was claimed before this unit waited for its slot, which can take up to a
+		// minute during a raid. A lift that started in that wait must not get a new ban
+		// (LKR-04), so the lockdown is read once more right before the call, as
+		// lockdownResponseBanOne does. An unreadable lockdown fails the call.
+		current, readErr := lockdown.GetFresh(row.LockdownID)
+		if readErr != nil {
+			return readErr
+		}
+		if current == nil || current.State != models.LockdownStateActive {
+			ended = true
+			return nil
+		}
 		_, banErr := b.BanChatMemberWithContext(call, row.ChatID, row.UserID, &gotgbot.BanChatMemberOpts{UntilDate: row.BanUntil})
 		return banErr
 	})
 
 	switch lockdownClassify(ctx, err) {
 	case lockdownCallDone:
+		if ended {
+			// No ban was sent: the row goes back to pending with no attempt counted, and
+			// the lift cancels it.
+			moveLockdownJoiner(row.ID, models.JoinerStateActing, models.JoinerStatePending, "", false)
+			return true
+		}
 		if deliberate {
 			moveLockdownJoiner(row.ID, models.JoinerStateActing, models.JoinerStateKept, "", false)
 			return true
