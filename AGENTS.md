@@ -3013,9 +3013,16 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   join time in unix milliseconds, written by both group `-7` join handlers (`lockdownOnJoinMember`,
   `lockdownOnJoinMessage`) for every supergroup join before they read the lockdown, whether or not one is active. Join
   requests and the bot's own join are not tracked. A member is compact JSON (`i` id, `n` name, `u` username, `b` bot,
-  `l` invite link; the chat_member path carries the link, the service message does not), so the two deliveries of one
-  join are merged by user ID at read time (`readLockdownRecentJoins`, behind the `lockdownRecentLookup` seam: earliest
-  time wins, a non-empty link, name or username fills in). One pipelined round trip under 250 ms
+  `l` invite link; the chat_member path carries the link, the service message does not; `x` true when an admin performed
+  the join, LKR-07), so the two deliveries of one join are merged by user ID at read time (`readLockdownRecentJoins`,
+  behind the `lockdownRecentLookup` seam: earliest time wins, a non-empty link, name or username fills in, and an `x` on
+  either delivery wins). `x` is `lockdownRecentAdminAdded`: the join was performed by the anonymous admin, or by a live
+  creator or administrator who is neither the member, the bot nor a bot account (a bot account an admin added included,
+  as `raidJoinCounts` does not count it). It reads only the performer status the raid counter's one live lookup already
+  read (`raidMemberJoinPerformer`, `raidMessageJoinsPerformer`, shared with the counter and the guard, so the handlers now
+  make that lookup before the tracker write and add no Telegram call); with every raid trigger off, no Redis or a failed
+  lookup there is no status and `x` stays false. An entry an earlier build wrote has no `x` and reads not admin-added.
+  One pipelined round trip under 250 ms
   (`lockdownRecentTimeout`) adds, trims to 10 minutes, keeps the newest 500 (`lockdownRecentCap`) and sets a 700 s TTL.
   It is empty without Redis and is never a ban decision. The joins of the 10 minutes before the lock are saved with the
   lockdown's alert (`chat_lockdown_burst`); a flood lockdown also saves its flooders there (`xenobot:raid:{<chat>}:flooders`
@@ -3075,6 +3082,17 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   two budgets are package variables only so a test can make them small. A Redis error on any of these keys is no verdict:
   the image is not sent, never an unbounded call. The all-groups key has no `{chat}` hash tag, so it is only ever used in
   single-key commands, never in a multi-key script.
+- The raid-only text checks' hourly budgets (`raid_ai_text_budget.go`, LKR-08) are the text twin of the image budgets, with
+  keys of their own so neither starves the other: `xenobot:raid:{<chat>}:tbu:<user>:<yyyymmddhh>` (10 TypeSafe calls per
+  account per group, `raidAITextUserHourlyBudget`), `xenobot:raid:{<chat>}:tb:<yyyymmddhh>` (200 per group,
+  `raidAITextChatHourlyBudget`) and `xenobot:raid:aitextbudget:<yyyymmddhh>` (1000 in all, `raidAITextGlobalHourlyBudget`,
+  no hash tag, single-key commands only). `raidAIReserveTextBudget` takes one unit of each in that order through the
+  stateless `raidAIBudgetTake` (shared with the image path through `raidAIReserveUnits`), after the `/aispam` breaker
+  check and before the TypeSafe call, so a paused chat spends nothing, an account over its own budget spends neither shared
+  unit and a group over its own never spends the fleet's. A refusal is `RaidAIStats.Capped`, a Redis error or no client
+  `Shed`, both no verdict; the unit is reserved before the call, so a failed call still spends it. The three numbers are
+  package variables only so a test can make them small. Only the raid-only path (`raidAIProcessText`) is budgeted: a text
+  `/aispam` judges never reaches it and has no raid budget.
 - `xenobot:raid:{<chat>}:flooders` is the flood alert's snapshot (`raid_flood.go`, D-17). When a flood trigger fires,
   `raidFire` calls `raidSnapshotFlooders` after the latch, the active check and the quiet period and before
   `startLockdownRow`: one Lua script (`raidFloodersScript`) replaces the key with the newest accounts of `:fa` (at most
@@ -3349,7 +3367,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - `chat_lockdown_burst` (migration 20261011130000) holds one row per account of a lockdown's burst, unique on
   `(lockdown_id, user_id)`. It is read fresh, never cached (so no `DeleteCache` applies), and never part of
   backup/export/import/reset. The tracker's pre-lockdown snapshot (source `pre`, the joins in
-  `(locked_at - lockdownRecentWindow, locked_at]` read through `lockdownRecentLookup`) is saved there by
+  `(locked_at - lockdownRecentWindow, locked_at]` read through `lockdownRecentLookup`, minus every entry whose `x` says an
+  admin added it, LKR-07: those are skipped, not saved, so they are neither in the alert's sample and before count nor
+  ever queued by "Ban N recent joiners") is saved there by
   `lockdown.BeginAlert`, in the transaction that decides the alert (`AlertPlan.Burst`, `ON CONFLICT DO NOTHING`, only
   for the winner), so the alert, the Ban button and the reminders never need Redis afterwards. A failed tracker read or
   no Redis saves nothing and the alert still posts (before count 0). The alert lists up to `lockdownAlertSampleMax` (10)
@@ -5616,7 +5636,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   panics, per job too. A full queue or a draining process sheds the job (`raidAIShed`); the in-flight count is a
   `raidPostTracker` (`raidAIJobs`), taken before `raidAIDraining` is read, never a `sync.WaitGroup`. A raid-only text job
   reports a spam verdict (`aispamIsDelete`) to `raidAIRecordVerdict` and nothing else; a slow, failing or paused
-  provider is no verdict. The worker that reports the tipping verdict hands the lockdown start to `raidAIFireAsync` and
+  provider is no verdict. Before its TypeSafe call a raid-only text job reserves a unit of the hourly text budgets (10 per
+  account per group, 200 per group, 1000 in all, LKR-08, see the Data section); a refusal is `Capped`, a Redis error
+  `Shed`, both no verdict. The worker that reports the tipping verdict hands the lockdown start to `raidAIFireAsync` and
   moves on (above). Every provider call derives from `raidAIContext()`, which `StopRaidAI` cancels at shutdown (see
   Startup and shutdown). Tests that call `StopRaidAI` must restore the pool afterwards (`restoreRaidAIPool`), because a
   drain sets the draining flag and cancels the context for good.
@@ -5785,7 +5807,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   bans with empty options (no end date, no `revoke_messages`) through `lockdownPaced`, in `lockdownResponseBanOne` only.
   A live creator or administrator, an approved user, the bot itself and a joiner recorded exempt (let in by an admin,
   D-22: skipped `let_in` from a fresh read, with no Telegram call, also when the row turned exempt after the run was
-  queued) are never banned, and a ban someone else placed is never shortened (a kicked account is banned again only when
+  queued) are never banned; a join an admin performed in the 10 minutes before the lock never becomes a burst row at
+  all (the tracker's `x`, LKR-07), so it is never in N or the queue. A ban someone else placed is never shortened (a kicked account is banned again only when
   it is under the lockdown's own ban, which the new ban upgrades). The joiner row is claimed to acting before the
   call and moved to `kept` with detail `response_ban` after it, so the worker's marker ban and the lift's unban never
   touch it; on a skip, a failure or a rate limit the joiner row goes back to the state and detail it came from, and a

@@ -170,12 +170,17 @@ func (m moduleStruct) lockdownOnJoinMember(b *gotgbot.Bot, ctx *ext.Context) err
 		return ext.ContinueGroups
 	}
 
-	// Best effort and first: the tracker never decides or delays what the guard does.
-	trackLockdownRecentJoins(chat.Id, lockdownMemberJoins(b, update))
+	// The raid counter's one live lookup of the performer, when it counts joins at all. The
+	// tracker, the counter and the guard below share it, so a join costs at most one.
+	raidSettings, input, raidLooked := raidMemberJoinPerformer(b, chat, update)
+
+	// Best effort and before the count: the tracker never decides or delays what the guard
+	// does. It notes a join an admin performed, so "Ban N recent joiners" leaves it alone.
+	trackLockdownRecentJoins(chat.Id, lockdownMemberJoins(b, update, lockdownRecentAdminAdded(input)))
 
 	// Best effort and before the lockdown is read, so the join that tips the threshold is
-	// handled by the lockdown it starts. It shares the one performer lookup it made.
-	raidStatus, raidLooked := raidCountMemberJoin(b, chat, update)
+	// handled by the lockdown it starts.
+	raidCountMemberJoin(b, chat, raidSettings, input)
 
 	active, err := lockdownActiveLookup(chat.Id)
 	if err != nil {
@@ -188,12 +193,9 @@ func (m moduleStruct) lockdownOnJoinMember(b *gotgbot.Bot, ctx *ext.Context) err
 	}
 
 	member := update.NewChatMember.MergeChatMember().User
-	input := lockdownMemberJoinInput(b, update)
-	if raidLooked {
-		// The raid counter already asked Telegram about this performer; a failed lookup
-		// left the status empty, which is never exempt.
-		input.PerformerStatus = raidStatus
-	} else if lockdownNeedsPerformerLookup(input) {
+	// When the raid counter already asked Telegram about this performer, input carries
+	// that answer; a failed lookup left the status empty, which is never exempt.
+	if !raidLooked && lockdownNeedsPerformerLookup(input) {
 		// A failed lookup leaves the status empty, which is never exempt.
 		if live, lookupErr := lockdownLiveMember(b, chat.Id, update.From.Id); lookupErr != nil {
 			log.Warnf("[Lockdown] join guard could not check performer %d in chat %d: %v", update.From.Id, chat.Id, lookupErr)
@@ -242,12 +244,17 @@ func (m moduleStruct) lockdownOnJoinMessage(b *gotgbot.Bot, ctx *ext.Context) er
 		return ext.ContinueGroups
 	}
 
-	// Best effort and first: the tracker never decides or delays what the guard does.
-	trackLockdownRecentJoins(chat.Id, lockdownMessageJoins(b, msg.NewChatMembers))
+	// The raid counter's one live lookup of the message's performer, when it counts joins
+	// at all. The tracker, the counter and the guard below share it.
+	raidSettings, inputs, performerID, raidLooked := raidMessageJoinsPerformer(b, chat, msg)
+
+	// Best effort and before the count: the tracker never decides or delays what the guard
+	// does. It notes the joins an admin performed, so "Ban N recent joiners" leaves them alone.
+	trackLockdownRecentJoins(chat.Id, lockdownMessageJoins(b, msg.NewChatMembers, inputs))
 
 	// Best effort and before the lockdown is read, so the join that tips the threshold is
-	// handled by the lockdown it starts. It shares the one performer lookup it made.
-	raidStatus, raidLooked := raidCountMessageJoins(b, chat, msg)
+	// handled by the lockdown it starts.
+	raidCountMessageJoins(b, chat, raidSettings, inputs)
 
 	active, err := lockdownActiveLookup(chat.Id)
 	if err != nil {
@@ -260,14 +267,9 @@ func (m moduleStruct) lockdownOnJoinMessage(b *gotgbot.Bot, ctx *ext.Context) er
 	}
 
 	members := append([]gotgbot.User(nil), msg.NewChatMembers...)
-	inputs, performerID := lockdownMessageJoinInputs(b, chat, msg)
-	if raidLooked {
-		// The raid counter already asked Telegram about this performer; a failed lookup
-		// left the status empty, which is never exempt.
-		for i := range inputs {
-			inputs[i].PerformerStatus = raidStatus
-		}
-	} else {
+	// When the raid counter already asked Telegram about this performer, inputs carry
+	// that answer; a failed lookup left the status empty, which is never exempt.
+	if !raidLooked {
 		needsLookup := false
 		for _, input := range inputs {
 			needsLookup = needsLookup || lockdownNeedsPerformerLookup(input)
