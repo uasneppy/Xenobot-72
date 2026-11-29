@@ -572,6 +572,25 @@ type lockdownLiftResult struct {
 	Unbanning int64
 }
 
+// lockdownRelockAfterLostLift repairs the narrow window left after the re-read in
+// liftLockdownRow: this call restored row's permissions and then lost the record to
+// another lift, and a newer lockdown of the chat may already be confirmed in between.
+// The restore would have unlocked the group under it, so its locked permissions are sent
+// again. Best effort: a failed read or call is only logged.
+func lockdownRelockAfterLostLift(ctx context.Context, b *gotgbot.Bot, row *models.ChatLockdown) {
+	active, err := lockdown.GetActiveFresh(row.ChatID)
+	if err != nil {
+		log.Warnf("[Lockdown] active lockdown of chat %d could not be read after a lost lift: %v", row.ChatID, err)
+		return
+	}
+	if active == nil || active.ID == row.ID || active.LockedAt == nil || active.LockedPermissions == "" {
+		return
+	}
+	if err := setLockdownPermissions(ctx, b, active.ChatID, active.LockedPermissions); err != nil {
+		log.Warnf("[Lockdown] lockdown %d of chat %d could not be locked again after a lost lift: %v", active.ID, active.ChatID, err)
+	}
+}
+
 // liftLockdownRow lifts the lockdown of row for the actor. It is the only caller of the
 // lockdownBeginLift seam, shared by /unlockdown and the alert's Lift Confirm. The order
 // is the safety property: it sends the stored raw permissions back first, and only when
@@ -598,6 +617,20 @@ func liftLockdownRow(ctx context.Context, b *gotgbot.Bot, row *models.ChatLockdo
 		}
 	}
 
+	// The caller read row before the authority checks and the comparison above. Another
+	// admin may have lifted it meanwhile and a new lockdown started; restoring this row's
+	// permissions then would unlock the group under the new lockdown (LKR-05). So it is
+	// read again right before the restore: a lockdown no longer active sends nothing and
+	// is a lost lift, and an unreadable one changes nothing.
+	current, err := lockdown.GetFresh(row.ID)
+	if err != nil {
+		log.Warnf("[Lockdown] lockdown %d could not be re-read before the restore: %v", row.ID, err)
+		return lockdownLiftResult{Outcome: lockdownLiftRestoreFailed, ManualChange: manualChange}
+	}
+	if current == nil || current.State != models.LockdownStateActive {
+		return lockdownLiftResult{Outcome: lockdownLiftLost, ManualChange: manualChange}
+	}
+
 	// Restore first. A refusal leaves the lockdown active and unbans nobody.
 	if err := setLockdownPermissions(ctx, b, row.ChatID, row.PrePermissions); err != nil {
 		log.Warnf("[Lockdown] restore for chat %d failed: %v", row.ChatID, err)
@@ -610,6 +643,7 @@ func liftLockdownRow(ctx context.Context, b *gotgbot.Bot, row *models.ChatLockdo
 		return lockdownLiftResult{Outcome: lockdownLiftRecordFailed, ManualChange: manualChange}
 	}
 	if !won {
+		lockdownRelockAfterLostLift(ctx, b, row)
 		return lockdownLiftResult{Outcome: lockdownLiftLost, ManualChange: manualChange}
 	}
 	res := lockdownLiftResult{Outcome: lockdownLiftDone, ManualChange: manualChange}
