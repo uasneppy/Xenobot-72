@@ -474,6 +474,37 @@ func memberReqAIRecord(ctx context.Context, chatID, userID int64, hash string, v
 		memberReqAIRecordPass(ctx, chatID, userID, hash)
 	case memberReqBreach:
 		memberReqAIMark(ctx, chatID, userID)
+		memberReqAIVoidBaseline(ctx, chatID, userID, hash)
+	}
+}
+
+// memberReqAIBaselineVoid is the value a baseline takes when the names it accepted were judged
+// spam: no names hash ever equals it, so the member is judged again, never satisfied by it.
+const memberReqAIBaselineVoid = "void"
+
+// memberReqAIVoidScript replaces the baseline with memberReqAIBaselineVoid, keeping its expiry,
+// only while it still equals the breaching names hash.
+var memberReqAIVoidScript = redis.NewScript(`
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL')
+  return 1
+end
+return 0`)
+
+// memberReqAIVoidBaseline voids a baseline equal to names just judged spam (MRD-02). The marker
+// lives 30 days and the baseline 180: a rejoiner, a held release or "I fixed it" can meet a breach on
+// names equal to an older baseline, and once the marker expired the watcher would read that baseline
+// as accepted and never judge those names again. A baseline is never deleted here, because a member
+// with neither a baseline nor a marker is baselined with no call. Best effort, logged by IDs only.
+func memberReqAIVoidBaseline(ctx context.Context, chatID, userID int64, hash string) {
+	client := memberReqRedisClient()
+	if client == nil || hash == "" {
+		return
+	}
+	writeCtx, cancel := context.WithTimeout(ctx, raidRedisTimeout)
+	defer cancel()
+	if err := memberReqAIVoidScript.Run(writeCtx, client, []string{memberReqAIBaselineKey(chatID, userID)}, hash, memberReqAIBaselineVoid).Err(); err != nil {
+		log.Debugf("[MemberReq] the AI baseline of user %d in chat %d was not voided: %s", userID, chatID, memberReqErrText(err))
 	}
 }
 
