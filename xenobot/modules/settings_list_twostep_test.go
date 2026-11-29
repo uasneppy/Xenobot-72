@@ -473,3 +473,36 @@ func TestSettingsListTwoStepSlowPrompt(t *testing.T) {
 		t.Errorf("the step-1 prompt reads %q, want settings_entries_step_done", closed)
 	}
 }
+
+// TestSettingsListTwoStepPromptNotSent holds SET-03: when the step-2 prompt of a two-step add cannot be sent, the
+// advanced wait is ended instead of left silent with no Cancel. The owner is told the wait stopped, the step-1 prompt
+// is closed with no keyboard, and the next ordinary private message is not stored as the content.
+func TestSettingsListTwoStepPromptNotSent(t *testing.T) {
+	e := newSettingsListTwoStepEnv(t)
+	m := e.begin()
+
+	e.fake.script("sendMessage", e.user.Id, staffFakeError(500, "Internal Server Error"))
+	sentBefore := e.sent()
+	e.say("price list")
+
+	if e.redis.Exists(settingsInputKey(e.user.Id)) {
+		t.Errorf("the wait survived a step-2 prompt that was never sent: t=%q w=%q", e.field("t"), e.field("w"))
+	}
+	if e.redis.Exists(settingsInputDoneKey(e.user.Id)) {
+		t.Error("the marker survived, so the next message would get a wait-ended note")
+	}
+	e.reply(sentBefore, "settings_check_failed", "settings_edit_wait_stopped")
+	closed, keyboard := m.last()
+	if !strings.Contains(closed, staffMarker("settings_edit_prompt_closed")) || len(keyboard) != 0 {
+		t.Errorf("the step-1 prompt = %q with %d rows, want settings_edit_prompt_closed and no keyboard", closed, len(keyboard))
+	}
+
+	afterEnd := e.sent()
+	e.say("an ordinary private message")
+	if len(e.store.applies) != 0 {
+		t.Errorf("the next message was stored as the content: %+v", e.store.applies)
+	}
+	if got := e.sent(); got != afterEnd {
+		t.Errorf("the bot answered an ordinary message after the wait ended (%d replies)", got-afterEnd)
+	}
+}

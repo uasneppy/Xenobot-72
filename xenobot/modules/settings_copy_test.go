@@ -321,6 +321,39 @@ func TestSettingsCopyPage(t *testing.T) {
 		}
 	})
 
+	t.Run("staff_lookup_failure_is_cannot_open_never_a_staff_target", func(t *testing.T) {
+		// SET-04: a failed Staff Group batch read is the cannot-open edit, never a picker that lists Staff Groups.
+		env := newPhase28SettingsEnv(t)
+		owner := env.newOwner(env.chat)
+		cleanupCopyPageChat(t, env.chat.Id)
+		settingsHubSeedGroup(t, env.chat, "Source Group", settingsHubCreator(owner))
+		target := env.addChat()
+		cleanupCopyPageChat(t, target.Id)
+		settingsHubSeedGroup(t, target, "Plain Group", settingsHubCreator(owner))
+		staffChat := env.addChat()
+		cleanupCopyPageChat(t, staffChat.Id)
+		settingsHubSeedGroup(t, staffChat, "Staff HQ", settingsHubCreator(owner))
+		copySeedStaffGroup(t, staffChat.Id, owner.Id)
+
+		origBatch := settingsCopyStaffBatchLookup
+		settingsCopyStaffBatchLookup = func(context.Context, []int64) (map[int64]bool, error) {
+			return nil, fmt.Errorf("connection reset by peer")
+		}
+		t.Cleanup(func() { settingsCopyStaffBatchLookup = origBatch })
+
+		privMsg := env.updateID()
+		env.pressPrivate(owner, privMsg, env.privateFields(env.chat.Id, "a", settingsActOpen, "p", settingsPageCopy))
+		text, kb := env.lastEdit(owner.Id, privMsg)
+		if !strings.Contains(text, staffMarker("settings_cannot_open")) {
+			t.Errorf("picker with a failed Staff Group read = %q, want the cannot-open edit", text)
+		}
+		for _, btn := range settingsAllButtons(kb) {
+			if f := settingsButtonFields(t, btn); f["a"] == settingsActCopyPick && f["t"] == strconv.FormatInt(staffChat.Id, 10) {
+				t.Error("picker offered a Staff Group as a target after a failed Staff Group read")
+			}
+		}
+	})
+
 	t.Run("confirm_card_names_all_areas_and_executes_copy", func(t *testing.T) {
 		ctx := context.Background()
 		env := newPhase28SettingsEnv(t)

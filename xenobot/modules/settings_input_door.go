@@ -225,7 +225,7 @@ func (r *settingsInputReply) run() {
 	// authority and slash checks.
 	if typed, ok := settingsTypedLookup(r.wait.Page, r.wait.Part); ok {
 		r.typed = &typed
-		if !r.authorize(typed.Right) || r.refuseSlash() {
+		if !r.authorize(typed.Right) || r.pageGone(r.wait.Page) || r.refuseSlash() {
 			return
 		}
 		typed.Typed(r)
@@ -238,6 +238,9 @@ func (r *settingsInputReply) run() {
 	}
 	r.def = def
 	if !r.authorize(def.EditRight) {
+		return
+	}
+	if r.pageGone(def.ownerPage()) {
 		return
 	}
 	if r.refuseSlash() {
@@ -280,6 +283,25 @@ func (r *settingsInputReply) run() {
 	log.Infof("[Settings] user %d saved the typed %s of the %s page of chat %d", r.user.Id, r.wait.Part, def.Key, r.wait.GroupID)
 	r.saved(verdict)
 	r.closePrompt()
+}
+
+// pageGone judges again, after authorize read the group live, whether the page the wait belongs to still
+// exists for the group: its Hidden hook (a page hidden in a Staff Group reads the Staff Group row fresh). A
+// press of a hidden page is refused by pageHidden; a wait made before the group became a Staff Group must not
+// store a row the page cannot show, so a hidden page ends the wait with nothing stored and returns true
+// (SET-05).
+func (r *settingsInputReply) pageGone(pageKey string) bool {
+	pg, ok := settingsPageByKey(pageKey)
+	if !ok || pg.Hidden == nil {
+		return false
+	}
+	group := r.group
+	if !pg.Hidden(&group) {
+		return false
+	}
+	log.Infof("[Settings] the %s page of chat %d is hidden there now; the typed reply of user %d stored nothing", pageKey, r.wait.GroupID, r.user.Id)
+	r.end("common_callback_invalid_request")
+	return true
 }
 
 // authorize makes the live checks of a press, in order: the sender's member record, the owner

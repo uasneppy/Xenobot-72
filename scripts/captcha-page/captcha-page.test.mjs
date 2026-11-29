@@ -577,7 +577,8 @@ test('boot: network errors, timeouts and widget problems are a retry, never a fa
   slow.boot();
   await slow.loadTurnstile();
   slow.calls.render[0].options.callback(WIDGET_TOKEN);
-  slow.advance(11999);
+  // VERIFY_TIMEOUT_MS outlasts the server's 30 s worst case for one verify (UTL-09)
+  slow.advance(34999);
   assert.equal(slow.els.headline.textContent, 'PT captcha_web_verifying_title');
   slow.advance(1);
   assert.equal(slow.calls.abort, 1);

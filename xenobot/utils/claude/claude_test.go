@@ -989,3 +989,22 @@ func TestClaudeGetModel(t *testing.T) {
 		}
 	})
 }
+
+// TestParseRetryAfterNeverWraps holds UTL-04: an absurd retry-after is clamped
+// to the cap before it is multiplied, so it can never wrap time.Duration into a
+// short or negative delay.
+func TestParseRetryAfterNeverWraps(t *testing.T) {
+	for _, value := range []string{"18446744074", "9223372036854775807", "99999999999999999999999", "86400", "999999"} {
+		if d := parseRetryAfter(value); d != maxParsedDelay {
+			t.Errorf("parseRetryAfter(%q) = %v, want %v", value, d, maxParsedDelay)
+		}
+	}
+	if d := parseRetryAfter("30"); d != 30*time.Second {
+		t.Errorf("parseRetryAfter(30) = %v, want 30s", d)
+	}
+	for _, value := range []string{"0", "-5", "-99999999999999999999999", "", "soon"} {
+		if d := parseRetryAfter(value); d != 0 {
+			t.Errorf("parseRetryAfter(%q) = %v, want 0", value, d)
+		}
+	}
+}
