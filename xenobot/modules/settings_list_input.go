@@ -277,6 +277,11 @@ func (r *settingsInputReply) runList(def settingsListDef, part settingsListPart)
 	if !r.authorize(def.Right) {
 		return
 	}
+	// The Blocked sources page exists only for a Staff Group; its own typed handler answers a Staff Group unset
+	// meanwhile with staff_unset_not_staff, so the door's generic check is left to it.
+	if def.Key != settingsPageFwdBlock && r.pageGone(def.Key) {
+		return
+	}
 	if r.refuseSlash() {
 		return
 	}

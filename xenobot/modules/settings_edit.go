@@ -118,6 +118,18 @@ type settingsEditPageDef struct {
 	// Hooks are the definition's own load, remove, write, draw and preview; nil for the three built-in
 	// pages, which the editor serves through their commands' apply functions.
 	Hooks *settingsEditHooks
+	// OwnerPage is the key of the settings page a hooked definition belongs to (the Messages page h for
+	// every event message), whose Hidden the typed-reply door judges again before it stores anything. Empty
+	// means Key itself (the three built-in pages).
+	OwnerPage string
+}
+
+// ownerPage is the key of the settings page the definition belongs to.
+func (d settingsEditPageDef) ownerPage() string {
+	if d.OwnerPage != "" {
+		return d.OwnerPage
+	}
+	return d.Key
 }
 
 // settingsEditHooks are the places where the editor serves a message a page defines through its own

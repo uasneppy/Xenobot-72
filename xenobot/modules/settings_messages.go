@@ -448,6 +448,7 @@ func settingsMsgPMWaitPage(ev settingsMsgEvent) string {
 func settingsMsgEditDef(fam settingsMsgFamily, ev settingsMsgEvent) settingsEditPageDef {
 	def := settingsMsgEditCodes
 	def.Key, def.Kind, def.Icon, def.TitleKey = settingsMsgWaitPage(ev), settingsEditEvent, ev.Icon, "settings_page_msgs"
+	def.OwnerPage = settingsPageMessages
 	def.Parts = settingsMsgPartsOf(fam)
 	def.Fields = map[string]string{settingsMsgEventField: ev.Code}
 	def.ReservedButtons = ev.ReservedButtons
@@ -472,6 +473,7 @@ func settingsMsgEditDef(fam settingsMsgFamily, ev settingsMsgEvent) settingsEdit
 func settingsMsgPMEditDef(fam settingsMsgFamily, ev settingsMsgEvent) settingsEditPageDef {
 	def := settingsMsgEditCodes
 	def.Key, def.Kind, def.Icon, def.TitleKey = settingsMsgPMWaitPage(ev), settingsEditEvent, settingsMsgPMIcon, "settings_msg_pm_title"
+	def.OwnerPage = settingsPageMessages
 	def.Parts = []settingsEditPart{settingsMsgTextPart(fam), settingsEditMediaPart, settingsEditButtonsPart}
 	def.Fields = map[string]string{settingsMsgEventField: ev.Code, settingsMsgDestField: settingsMsgDestPMCode}
 	if ev.Key == eventmsg.EventBan || ev.Key == eventmsg.EventTimedBan || ev.Key == eventmsg.EventReqBan {
