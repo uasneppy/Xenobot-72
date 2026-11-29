@@ -130,9 +130,10 @@ func ChangeUserLanguage(UserID int64, lang string) error {
 		cache.DeleteCache(cache.CacheKey("user", UserID))
 		log.Infof("[Database] ChangeUserLanguage: created new user %d with language %s", UserID, lang)
 		return nil
-	} else if userc.Language == lang {
-		return nil
 	}
+	// No "already this language" shortcut: userc comes from a cache that can be stale on another
+	// replica, and a skipped write would leave the database on the old language (DB-01). Writing the
+	// same value again is harmless and drops the keys.
 
 	err := db.UpdateRecord(&models.User{}, models.User{UserId: UserID}, models.User{Language: lang})
 	if err != nil {
@@ -163,9 +164,10 @@ func ChangeGroupLanguage(GroupID int64, lang string) error {
 		cache.DeleteCache(cache.CacheKey("chat", GroupID))
 		log.Infof("[Database] ChangeGroupLanguage: created new chat %d with language %s", GroupID, lang)
 		return nil
-	} else if groupc.Language == lang {
-		return nil
 	}
+	// No "already this language" shortcut: groupc comes from a cache that can be stale on another
+	// replica (chat_settings is not in skipLocal), and a skipped write would leave the database on
+	// the old language (DB-01). Writing the same value again is harmless and drops the keys.
 
 	err := db.UpdateRecord(&models.Chat{}, models.Chat{ChatId: GroupID}, models.Chat{Language: lang})
 	if err != nil {
