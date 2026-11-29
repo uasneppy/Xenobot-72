@@ -35,4 +35,3 @@ func TestMigrationRunnerAcceptsAnUncleanPath(t *testing.T) {
 		}
 	}
 }
-
