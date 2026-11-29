@@ -4113,7 +4113,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `" (no messages shown)"` (the model answers "not enough shown to judge"), and anyone beyond the 40 is named in the closing
   `judge_unscored_note` line, and an answer longer than 5 parts ends with the cut mark `[…]`, so nobody is silently left out of a
   verdict (the cut tail itself is not delivered, a stated limit).
-- Antiflood counters are in-process (per replica). The raid detection counters (`xenobot:raid:*`) are Redis-only: without
+- Antiflood counters are in-process (per replica). An album counts as one message: its first item is counted and the
+  later items of the same media group from the same sender within 30 s are skipped (`antifloodAlbumSeen`, an in-process
+  table of at most 10,000 albums), MAL-10; every album item used to be skipped, so albums never counted. The raid detection counters (`xenobot:raid:*`) are Redis-only: without
   Redis the automatic triggers do nothing, and `/lockdown` still works.
 - The warn commands and the warn limit count only the warns that count (warn expiry, Phase 26 plan 26-06, D-35, D-36):
   `applyWarn` records through `warns.WarnUserAt(ctx, user, chat, reason, punishNow())` and compares the counted number it returns
