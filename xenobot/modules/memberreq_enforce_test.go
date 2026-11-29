@@ -883,12 +883,25 @@ func TestMemberReqMuteNeverReplacesRestriction(t *testing.T) {
 		env := newMemberReqEnv(t)
 		member := env.mreqMember("Alex", "", "alex")
 		env.mreqRules(map[memberreq.Rule]int{memberreq.RuleLastName: models.RequirementActionMute})
-		env.loseAnswers("restrictChatMember", 1)
-		env.fake.script("getChatMember", env.chat.Id, nil, staffFakeError(502, "Bad Gateway"))
-		if got := env.mreqEnforce(env.mreqCase(member)); got.Outcome != memberReqNotApplied {
-			t.Fatalf("first case = %+v, want NotApplied", got)
-		}
+		// The mute lands and every write that would mark the hold punished fails, as a crash
+		// between the restrict and the mark would leave it: a pending hold whose marker is
+		// live on the member.
+		real := memberReqMarkHold
+		var failing atomic.Bool
+		failing.Store(true)
+		mreqSwap(t, &memberReqMarkHold, func(ctx context.Context, id int64) (bool, error) {
+			if failing.Load() {
+				return false, errors.New("database blip")
+			}
+			return real(ctx, id)
+		})
+		mreqSwap(t, &memberReqMarkRetryWait, time.Millisecond)
+		env.mreqEnforce(env.mreqCase(member))
 		first := env.mreqHold(member.Id)
+		if first == nil || first.PunishedAt != nil {
+			t.Fatalf("hold = %+v, want a pending hold", first)
+		}
+		failing.Store(false)
 		time.Sleep(80 * time.Millisecond)
 
 		got := env.mreqEnforce(env.mreqCase(member))

@@ -587,14 +587,17 @@ func presenceHandlePMBrief(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.Mes
 	if !chatAudienceAllows(ctx, b, conv.Audience, mru.Chat.Id, mru.User.Id) {
 		return
 	}
+	// The logged message is resolved before the cooldown is taken (CHT-07): a reaction on a
+	// message the log does not hold is a silent miss and must not block the member's next
+	// valid reaction for the cooldown.
+	entry, found, err := chatLogEntryAt(ctx, client, mru.Chat.Id, mru.MessageId)
+	if err != nil || !found {
+		return
+	}
 	rCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
 	defer cancel()
 	claimed, err := client.SetNX(rCtx, presencePMBriefCooldownKey(mru.Chat.Id, mru.User.Id), "1", presencePMBriefCooldown).Result()
 	if err != nil || !claimed {
-		return
-	}
-	entry, found, err := chatLogEntryAt(ctx, client, mru.Chat.Id, mru.MessageId)
-	if err != nil || !found {
 		return
 	}
 	chatBriefEnqueue(chatBriefJob{

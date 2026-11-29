@@ -421,8 +421,12 @@ func presenceHandleArchive(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.Mes
 func presenceArchiveDeliverAndSettle(ctx context.Context, client *redis.Client, b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated, settings presence.Settings) {
 	deliverCtx, cancel := context.WithTimeout(chatContext(), presenceArchiveDeliverTimeout)
 	defer cancel()
-	err := presenceDeliverArchive(deliverCtx, b, mru, settings)
-	if err == nil || isTelegramClientError(err) {
+	copyID, err := presenceDeliverArchive(deliverCtx, b, mru, settings)
+	if err == nil {
+		presenceArchiveClaimOwnCopy(ctx, mru.Chat.Id, copyID, settings)
+		return
+	}
+	if isTelegramClientError(err) {
 		return
 	}
 	chatID, msgID := mru.Chat.Id, mru.MessageId
@@ -449,9 +453,26 @@ func presenceArchiveJumpURL(chat *gotgbot.Chat, msgID int64) string {
 	return ""
 }
 
-func presenceDeliverArchive(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated, settings presence.Settings) error {
+// presenceArchiveClaimOwnCopy claims the bot's own copy when the archive is a topic of the
+// same group (CHT-02): the copy is then a message of the archived chat, and without the
+// claim enough reactions on it would archive it again, with no end. Best effort: a failed
+// claim is only logged.
+func presenceArchiveClaimOwnCopy(ctx context.Context, chatID, copyID int64, settings presence.Settings) {
+	if copyID <= 0 || settings.ArchiveChatID != chatID {
+		return
+	}
+	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatRedisTimeout)
+	defer cancel()
+	if _, err := presenceArchiveClaim(claimCtx, chatID, copyID); err != nil {
+		log.WithField("chat_id", chatID).Debug("[Presence] archive copy claim failed")
+	}
+}
+
+// presenceDeliverArchive copies or forwards the message to the archive and returns the ID
+// of the message it posted there.
+func presenceDeliverArchive(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated, settings presence.Settings) (int64, error) {
 	if b == nil || mru == nil {
-		return nil
+		return 0, nil
 	}
 	chatID, msgID := mru.Chat.Id, mru.MessageId
 	if settings.ArchiveDelivery == presence.ArchiveDeliveryForward {
@@ -459,14 +480,18 @@ func presenceDeliverArchive(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.Me
 		if settings.ArchiveThreadID > 0 {
 			opts = &gotgbot.ForwardMessageOpts{MessageThreadId: settings.ArchiveThreadID}
 		}
+		var posted int64
 		err := presencePaced(ctx, func(callCtx context.Context) error {
-			_, callErr := b.ForwardMessageWithContext(callCtx, settings.ArchiveChatID, chatID, msgID, opts)
+			sent, callErr := b.ForwardMessageWithContext(callCtx, settings.ArchiveChatID, chatID, msgID, opts)
+			if callErr == nil && sent != nil {
+				posted = sent.MessageId
+			}
 			return callErr
 		})
 		if err != nil {
 			log.WithField("chat_id", chatID).Debugf("[Presence] archive forward failed: %s", chatSendErrClass(err))
 		}
-		return err
+		return posted, err
 	}
 
 	jumpURL := presenceArchiveJumpURL(&mru.Chat, msgID)
@@ -488,12 +513,16 @@ func presenceDeliverArchive(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.Me
 			}
 		}
 	}
+	var posted int64
 	err := presencePaced(ctx, func(callCtx context.Context) error {
-		_, callErr := b.CopyMessageWithContext(callCtx, settings.ArchiveChatID, chatID, msgID, opts)
+		sent, callErr := b.CopyMessageWithContext(callCtx, settings.ArchiveChatID, chatID, msgID, opts)
+		if callErr == nil && sent != nil {
+			posted = sent.MessageId
+		}
 		return callErr
 	})
 	if err != nil {
 		log.WithField("chat_id", chatID).Debugf("[Presence] archive copy failed: %s", chatSendErrClass(err))
 	}
-	return err
+	return posted, err
 }

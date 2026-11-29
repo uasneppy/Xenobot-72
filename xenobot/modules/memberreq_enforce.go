@@ -111,12 +111,18 @@ const (
 	// memberReqNotApplied: this call won the claim but the punishment did not take effect,
 	// so the hold stays pending and nothing was posted.
 	memberReqNotApplied
+	// memberReqUnconfirmed: a kick or ban whose answer was unknown, so it may have landed. It
+	// never leaves memberReqPunish, which reports it as memberReqNotApplied with Unconfirmed set.
+	memberReqUnconfirmed
 )
 
 // memberReqResult is the outcome and the hold it concerns (nil when there is none).
 type memberReqResult struct {
 	Outcome memberReqOutcome
 	Hold    *models.ChatRequirementHold
+	// Unconfirmed is set with memberReqNotApplied when a kick or ban's answer was unknown: the
+	// member may already be gone, so the join entry welcomes nobody (MRD-03).
+	Unconfirmed bool
 }
 
 var (
@@ -485,9 +491,10 @@ func memberReqBackoff(ctx context.Context, c memberReqCase, hold *models.ChatReq
 
 // memberReqSendFailed decides what a punishment call that did not answer success means (research
 // S-05). A definite refusal backs the hold off with no notice. Any other answer of a mute is
-// checked with one live getChatMember against the stored marker: present means the mute took
-// effect (the answer was lost), absent backs off, and an unreadable record leaves the hold
-// pending for the reclaim, which checks the marker first. A kick or ban with an unknown answer
+// checked with one live getChatMember, on a context of its own, against the stored marker:
+// present means the mute took effect (the answer was lost), absent backs off, and an unreadable
+// record lifts the mute like an undelivered notice does (a muted member could never send the
+// message that would reclaim the hold) and leaves a pending backoff hold. A kick or ban with an unknown answer
 // leaves the hold pending and posts nothing. It returns the outcome only when the punishment
 // proved applied.
 func memberReqSendFailed(ctx context.Context, b *gotgbot.Bot, c memberReqCase, hold *models.ChatRequirementHold, applied memberReqOutcome, err error) memberReqOutcome {
@@ -496,16 +503,27 @@ func memberReqSendFailed(ctx context.Context, b *gotgbot.Bot, c memberReqCase, h
 	case memberReqRefused(err):
 		memberReqBackoff(ctx, c, hold)
 	case hold.Action == models.RequirementActionMute:
-		live, liveErr := memberReqLiveMember(ctx, b, c.Chat.Id, c.User.Id)
+		// The check runs on a context of its own (MRD-01): the job's context may be the very
+		// thing that cut the mute call off, and a muted member cannot send the message whose
+		// reclaim would retry a pending hold.
+		checkCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), memberReqUndeliveredTimeout)
+		defer cancel()
+		live, liveErr := memberReqLiveMember(checkCtx, b, c.Chat.Id, c.User.Id)
 		switch {
 		case liveErr != nil:
+			// A mute that may have landed, on a member who then can never trigger the reclaim:
+			// lift it the way an undelivered notice is lifted, and leave a pending backoff hold.
 			log.Warnf("[MemberReq] the mute of user %d in chat %d could not be verified: %s", c.User.Id, c.Chat.Id, memberReqErrText(liveErr))
+			memberReqUndeliveredMute(ctx, b, c, hold)
 		case isMemberReqMute(live, hold.MuteUntil):
 			memberReqMarkPunished(ctx, c, hold)
 			return applied
 		default:
 			memberReqBackoff(ctx, c, hold)
 		}
+	default:
+		// A kick or a ban whose answer was unknown: it may have landed.
+		return memberReqUnconfirmed
 	}
 	return memberReqNotApplied
 }
@@ -585,6 +603,9 @@ func memberReqAnnounce(ctx context.Context, b *gotgbot.Bot, c memberReqCase, tr 
 func memberReqPunish(ctx context.Context, b *gotgbot.Bot, c memberReqCase, user gotgbot.User, hold *models.ChatRequirementHold, alreadyMuted bool) memberReqResult {
 	tr := memberReqTranslator(ctx, c.Chat.Id)
 	outcome, warn := memberReqApplyStep(ctx, b, c, tr, hold, alreadyMuted)
+	if outcome == memberReqUnconfirmed {
+		return memberReqResult{Outcome: memberReqNotApplied, Hold: hold, Unconfirmed: true}
+	}
 	if outcome == memberReqNotApplied {
 		return memberReqResult{Outcome: outcome, Hold: hold}
 	}

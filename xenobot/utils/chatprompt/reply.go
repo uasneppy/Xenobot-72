@@ -57,3 +57,17 @@ func ExtractReply(text string) (string, bool) {
 func StripReplyTags(text string) string {
 	return strings.TrimSpace(replyAnyPattern.ReplaceAllString(text, ""))
 }
+
+// NeutralizeReplyTags defangs every reply tag in member-written text before it is placed in a
+// prompt, by swapping the tag's angle brackets for the single guillemets ‹ and ›. The runtime keeps
+// only the text after the last opening tag in the model's answer (ExtractReply), so a member who
+// writes "<reply>" into a message the model may quote could otherwise replace a brief or a verdict
+// with text of their own (CHT-04). Text with no tag comes back unchanged.
+func NeutralizeReplyTags(text string) string {
+	if !strings.Contains(text, "<") {
+		return text
+	}
+	return replyAnyPattern.ReplaceAllStringFunc(text, func(tag string) string {
+		return strings.NewReplacer("<", "‹", ">", "›").Replace(tag)
+	})
+}

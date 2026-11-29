@@ -635,6 +635,18 @@ func TestChatReactContextVisionAndFeatherlessFallback(t *testing.T) {
 		env.convSettings.Provider = chatconv.ProviderAnthropic
 		env.mu.Unlock()
 
+		// CHT-03: the job ends at the palette with no budget spent, so the group's hourly
+		// counter is exactly where it was before the custom-only photo.
+		groupUnits := func() string {
+			for _, key := range env.mr.Keys() {
+				if strings.HasPrefix(key, chatKeyPrefix+"react:b:c:"+strconv.FormatInt(env.chatID, 10)+":") {
+					v, _ := env.mr.Get(key)
+					return v
+				}
+			}
+			return ""
+		}
+		unitsBefore := groupUnits()
 		shedBefore := chatReactShedCount.Load()
 		dlBeforeCustom := env.downloads()
 		callsBeforeCustom := len(env.provider.calls())
@@ -647,6 +659,9 @@ func TestChatReactContextVisionAndFeatherlessFallback(t *testing.T) {
 		}
 		if chatReactShedCount.Load() != shedBefore+1 {
 			t.Fatalf("custom-only shed count = %d, want %d", chatReactShedCount.Load(), shedBefore+1)
+		}
+		if got := groupUnits(); got != unitsBefore {
+			t.Fatalf("group react budget = %q after the custom-only photo, want %q: budget spent with no call", got, unitsBefore)
 		}
 	})
 }

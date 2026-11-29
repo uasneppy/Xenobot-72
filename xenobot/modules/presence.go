@@ -12,6 +12,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lockdown"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
@@ -156,7 +157,7 @@ func presenceToyUserCooldownKey(chatID, userID int64) string {
 // Shared safety gate seams (PRES-02). Package variables only so tests can inject fixtures/errors.
 var (
 	// presenceStaffLookup is the cached skipLocal Staff Group gate for hot paths.
-	presenceStaffLookup = staff.GetStaffGroup
+	presenceStaffLookup = presenceStaffGroupOrUnknown
 	// presenceLockdownLookup reads active lockdowns straight from PostgreSQL and MUST be invoked
 	// lazily only when an action is about to fire.
 	presenceLockdownLookup = lockdown.GetActiveFresh
@@ -168,7 +169,27 @@ func presenceChatTypeAllowed(chat *gotgbot.Chat) bool {
 	return chat != nil && (chat.Type == "group" || chat.Type == "supergroup")
 }
 
-// presenceIsStaffGroup reports whether chatID is registered as a Staff Group.
+// presenceUnknownStaffGroup stands in for a Staff Group whose lookup failed, so every gate
+// that asks presenceStaffLookup fails closed: an unreadable answer is never read as "not a
+// Staff Group" (CHT-06).
+var presenceUnknownStaffGroup = &models.StaffGroup{}
+
+// presenceStaffChecked is staff.GetStaffGroupE, a seam so a test can make it fail.
+var presenceStaffChecked = staff.GetStaffGroupE
+
+// presenceStaffGroupOrUnknown is the default presenceStaffLookup: the cached Staff Group
+// gate, with a failed load answered as presenceUnknownStaffGroup.
+func presenceStaffGroupOrUnknown(chatID int64) *models.StaffGroup {
+	row, err := presenceStaffChecked(chatID)
+	if err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] Staff Group lookup failed; treating the chat as a Staff Group")
+		return presenceUnknownStaffGroup
+	}
+	return row
+}
+
+// presenceIsStaffGroup reports whether chatID is registered as a Staff Group, or could not
+// be told apart from one.
 func presenceIsStaffGroup(chatID int64) bool {
 	return presenceStaffLookup(chatID) != nil
 }
