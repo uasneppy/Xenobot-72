@@ -4446,9 +4446,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   from the tap (see "Scheduling the bot's own messages" under Subsystem traps). A mute notice is never dropped by pacing: every
   requirement notice (the custom message, the default and the pause notice) is sent through one paced retry loop,
   `memberReqNoticeSend`, which waits `memberReqNoticeRateLimitWait` and sends again whenever the pacer gives up on a mute
-  notice, until its context or `memberReqMuteNoticeBudget` ends, and retries every send that failed otherwise once (a notice
-  without a button is not retried after `ErrRateLimited`); a custom message still refused after its retry is replaced by the
-  default, so a refusal costs at most four requests. A mute whose notice (custom and default) still cannot be delivered is never left in place
+  notice, until its context or `memberReqMuteNoticeBudget` ends, and retries a send once only after a definite refusal
+  (`isTelegramClientError`, a 4xx other than 429; a notice without a button is not retried after `ErrRateLimited`); a
+  timeout, a transport error or a 5xx is never retried, because Telegram may already have posted it and a second copy
+  would stay unscheduled with a live button (MRD-04): the send is reported failed, and for a mute notice the undelivered
+  path below lifts the mute. A custom message still refused after its retry is replaced by the default, so a refusal
+  costs at most four requests. A mute whose notice (custom and default) still cannot be delivered is never left in place
   without its button: `memberReqUndeliveredMute` first makes one paced live `getChatMember` (`memberReqLiveMember`) and
   lifts only while `isMemberReqMute` still holds for the hold's marker, because a notice that waits out a rate limit can
   take up to 5 minutes and an admin may have restricted, unmuted or banned the member, or the member left, meanwhile:
