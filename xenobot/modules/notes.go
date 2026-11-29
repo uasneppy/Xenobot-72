@@ -1015,7 +1015,7 @@ func (m moduleStruct) getNotes(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	var replyMsgId int64
 
-	if reply := msg.ReplyToMessage; reply != nil {
+	if reply := extraction.ReplyTarget(msg); reply != nil {
 		replyMsgId = reply.MessageId
 	} else {
 		replyMsgId = msg.MessageId

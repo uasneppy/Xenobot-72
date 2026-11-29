@@ -77,7 +77,7 @@ func (moduleStruct) echomsg(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 
-	replyMsg := msg.ReplyToMessage
+	replyMsg := extraction.ReplyTarget(msg)
 	if replyMsg == nil {
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 		text, _ := tr.GetString("misc_reply_to_someone")

@@ -18,6 +18,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/tracing"
 )
@@ -63,13 +64,14 @@ func (moduleStruct) stickerID(b *gotgbot.Bot, ctx *ext.Context) error {
 	if chat_status.CheckDisabledCmd(b, msg, "stickerid") {
 		return ext.EndGroups
 	}
-	if msg == nil || msg.ReplyToMessage == nil || msg.ReplyToMessage.Sticker == nil {
+	reply := extraction.ReplyTarget(msg)
+	if reply == nil || reply.Sticker == nil {
 		text, _ := tr.GetString("misc_stickerid_need_sticker")
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
 	text, _ := tr.GetString("misc_stickerid_result", i18n.TranslationParams{
-		"id": html.EscapeString(msg.ReplyToMessage.Sticker.FileId),
+		"id": html.EscapeString(reply.Sticker.FileId),
 	})
 	replyHTML(b, msg, text)
 	return ext.EndGroups
