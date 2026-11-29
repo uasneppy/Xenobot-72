@@ -54,11 +54,30 @@ func getRedisAddress() string {
 
 	parsed, err := url.Parse(redisURL)
 	if err != nil {
-		log.Warnf("Failed to parse REDIS_URL: %v", err)
+		// The parse error embeds the whole raw URL, password included, and no
+		// secret is registered with logredact yet: log only a redacted form.
+		log.Warnf("Failed to parse REDIS_URL %q (credentials redacted)", RedactURL(redisURL))
 		return ""
 	}
 
 	return parsed.Host
+}
+
+// RedactURL returns raw with everything between the scheme and the last '@'
+// replaced by "[REDACTED]", so a URL that may carry credentials can be logged.
+// It works on text that url.Parse refuses (a password holding '/' or a space),
+// because it never parses: it keeps the scheme and what follows the last '@'.
+// A value with no '@' carries no userinfo and is returned unchanged.
+func RedactURL(raw string) string {
+	at := strings.LastIndex(raw, "@")
+	if at < 0 {
+		return raw
+	}
+	prefix := ""
+	if i := strings.Index(raw[:at], "://"); i >= 0 {
+		prefix = raw[:i+3]
+	}
+	return prefix + "[REDACTED]" + raw[at:]
 }
 
 func getRedisURL() string {

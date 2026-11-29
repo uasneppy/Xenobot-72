@@ -735,3 +735,49 @@ func TestValidLangCodesAlwaysOfferDefault(t *testing.T) {
 		t.Errorf("ValidLangCodes = %v, want [uk en]", got)
 	}
 }
+
+// TestRedisURLParseFailureNeverLogsThePassword holds UTL-05: a REDIS_URL that
+// url.Parse refuses is logged in a redacted form. The password holds a slash and
+// a space, which the structural logredact pattern does not catch.
+func TestRedisURLParseFailureNeverLogsThePassword(t *testing.T) {
+	const password = "pa/ss w0rd-s3cret"
+	hook := logrustest.NewGlobal()
+	defer hook.Reset()
+	t.Setenv("REDIS_ADDRESS", "")
+	t.Setenv("REDIS_PASSWORD", "")
+	t.Setenv("REDIS_URL", "redis://default:"+password+"@redis:63 79")
+
+	if got := getRedisAddress(); got != "" {
+		t.Fatalf("getRedisAddress() = %q, want empty on a parse failure", got)
+	}
+	warned := false
+	for _, entry := range hook.AllEntries() {
+		line := entry.Message
+		for _, value := range entry.Data {
+			line += fmt.Sprint(value)
+		}
+		if strings.Contains(line, "s3cret") || strings.Contains(line, "pa/ss") {
+			t.Fatalf("log line carries the password: %q", line)
+		}
+		if strings.Contains(line, "REDIS_URL") && strings.Contains(line, "[REDACTED]@redis:63 79") {
+			warned = true
+		}
+	}
+	if !warned {
+		t.Fatal("no redacted REDIS_URL warning was logged")
+	}
+}
+
+func TestRedactURL(t *testing.T) {
+	for raw, want := range map[string]string{
+		"redis://user:secret@host:6379/0": "redis://[REDACTED]@host:6379/0",
+		"redis://:p@ss/w rd@host:6379":    "redis://[REDACTED]@host:6379",
+		"redis://host:6379":               "redis://host:6379",
+		"user:secret@host":                "[REDACTED]@host",
+		"":                                "",
+	} {
+		if got := RedactURL(raw); got != want {
+			t.Errorf("RedactURL(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}
