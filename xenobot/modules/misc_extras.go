@@ -297,8 +297,9 @@ func lookupUrbanDictionary(query string) (string, error) {
 	entry := payload.List[0]
 	def := strings.ReplaceAll(entry.Definition, "[", "")
 	def = strings.ReplaceAll(def, "]", "")
-	if len(def) > 700 {
-		def = def[:700] + "…"
+	// Cut by runes: a byte cut can split a character and Telegram refuses invalid UTF-8.
+	if r := []rune(def); len(r) > 700 {
+		def = string(r[:700]) + "…"
 	}
 	return fmt.Sprintf(
 		"<b>%s</b>\n%s",
