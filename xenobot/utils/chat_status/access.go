@@ -32,7 +32,18 @@ func hasUserPermission(
 		return false
 	}
 
-	return requiredField(&userMember) || userMember.Status == "creator"
+	// A right is an administrator's right: the creator holds every one, an administrator
+	// only the ones Telegram granted. A restricted member's merged record also carries
+	// can_change_info, can_pin_messages and can_invite_users (what the restriction still
+	// lets them do), which is never an administrator's right.
+	switch userMember.Status {
+	case "creator":
+		return true
+	case "administrator":
+		return requiredField(&userMember)
+	default:
+		return false
+	}
 }
 
 func CanUserChangeInfo(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userId int64) bool {

@@ -37,6 +37,8 @@ func (chatStatusBotClient) RequestWithContext(_ context.Context, _ string, metho
 			return json.RawMessage(`{"status":"restricted","user":{"id":15,"is_bot":false,"first_name":"Restricted Member"},"is_member":true}`), nil
 		case "16":
 			return json.RawMessage(`{"status":"restricted","user":{"id":16,"is_bot":false,"first_name":"Former Restricted Member"},"is_member":false}`), nil
+		case "17":
+			return json.RawMessage(`{"status":"restricted","user":{"id":17,"is_bot":false,"first_name":"Restricted With Rights"},"is_member":true,"can_send_messages":true,"can_change_info":true,"can_invite_users":true,"can_pin_messages":true,"can_manage_topics":true}`), nil
 		default:
 			return json.RawMessage(`{"status":"member","user":{"id":42,"is_bot":false,"first_name":"Member"}}`), nil
 		}
@@ -331,6 +333,33 @@ func TestPermissionHelpersAllowCreatorWithoutSpecificFlags(t *testing.T) {
 	}
 	if !RequireUserOwner(bot, ctx, chat, 12) {
 		t.Fatal("RequireUserOwner() = false, want true for creator")
+	}
+}
+
+// TestPermissionHelpersRejectRestrictedMemberFlags proves that a restricted member whose
+// restriction still lets them change info, pin and invite (gotgbot merges those member
+// permissions into the same fields an administrator's rights use) holds no admin right.
+func TestPermissionHelpersRejectRestrictedMemberFlags(t *testing.T) {
+	bot := newChatStatusBot(999)
+	chat := &gotgbot.Chat{Id: -1001, Type: "supergroup", Title: "Permission Chat"}
+	ctx := makeCtxWithMessage("supergroup")
+
+	tests := []struct {
+		name string
+		fn   func() bool
+	}{
+		{name: "change info", fn: func() bool { return CanUserChangeInfo(bot, ctx, chat, 17) }},
+		{name: "pin", fn: func() bool { return CanUserPin(bot, ctx, chat, 17) }},
+		{name: "invite", fn: func() bool { return CanUserInvite(bot, ctx, chat, 17) }},
+		{name: "restrict", fn: func() bool { return CanUserRestrict(bot, ctx, chat, 17) }},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.fn() {
+				t.Fatalf("%s permission = true, want false for a restricted non-admin", tt.name)
+			}
+		})
 	}
 }
 
