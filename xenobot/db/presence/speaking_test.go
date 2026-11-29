@@ -106,7 +106,7 @@ func TestSpeakingSettings(t *testing.T) {
 	})
 
 	t.Run("a card is cleaned of control and format characters and white space is collapsed", func(t *testing.T) {
-		got, err := NormalizeCharacterCard("a‮b\x00  c\n\n d\t\te")
+		got, err := NormalizeCharacterCard("a\u202eb\x00  c\n\n d\t\te")
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -150,31 +150,42 @@ func chatChimeRelease(client *redis.Client, job chatChimeJob) {
 	chimeReleaseCooldowns(client, job.chatID, job.userID)
 }
 
+// chatChimeCandidate judges a message from the message alone, with no Redis and no database read beyond the
+// shared presence gate: the server can converse, no static reaction took the message, the sender and the chat
+// are allowed, and the message is a top-level text with words of its own. A reply to another member would
+// cut into their exchange, a forward is not the member's voice, and media is a later phase.
+func chatChimeCandidate(b *gotgbot.Bot, ctx *ext.Context) (userID int64, text string, ok bool) {
+	if !chatAnyProviderConfigured() {
+		return 0, "", false
+	}
+	if ctx != nil && ctx.Data != nil {
+		if reacted, _ := ctx.Data[presenceStaticReactedKey].(bool); reacted {
+			return 0, "", false
+		}
+	}
+	userID, allowed := presenceMessageAllowed(b, ctx)
+	if !allowed {
+		return 0, "", false
+	}
+	msg := ctx.EffectiveMessage
+	text = strings.TrimSpace(msg.Text)
+	if utf8.RuneCountInString(text) < chatChimeMinRunes || msg.ForwardOrigin != nil || extraction.ReplyTarget(msg) != nil {
+		return 0, "", false
+	}
+	return userID, text, true
+}
+
 // chatChimeWatch is the message path. It runs after the conversation watcher's own branches and before
 // the reaction watcher, with the cheapest checks first and no operational Redis I/O while chime-ins are
 // off or the owner's conversations are off. It makes no provider call and sends nothing.
 func chatChimeWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	defer error_handling.RecoverFromPanic("chatChimeWatch", "Chat")
-	if !chatAnyProviderConfigured() {
-		return
-	}
-	if ctx != nil && ctx.Data != nil {
-		if reacted, _ := ctx.Data[presenceStaticReactedKey].(bool); reacted {
-			return
-		}
-	}
-	userID, ok := presenceMessageAllowed(b, ctx)
+	userID, text, ok := chatChimeCandidate(b, ctx)
 	if !ok {
 		return
 	}
 	msg := ctx.EffectiveMessage
 	chat := ctx.EffectiveChat
-	// Only a top-level message with text of its own: a reply to another member would cut into their
-	// exchange, a forward is not the member's voice, and media is a later phase.
-	text := strings.TrimSpace(msg.Text)
-	if utf8.RuneCountInString(text) < chatChimeMinRunes || msg.ForwardOrigin != nil || extraction.ReplyTarget(msg) != nil {
-		return
-	}
 	pres, err := presenceSettingsOnce(ctx, chat.Id, chatWatchTimeout)
 	if err != nil || !presence.ValidChimeMode(pres.ChimeMode) || pres.ChimeMode == presence.ChimeModeOff {
 		return
@@ -219,6 +230,142 @@ func chatChimeWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	}
 }
 
+// chimeEnd is how a step of a chime-in job ended it.
+type chimeEnd int
+
+const (
+	chimeContinue chimeEnd = iota
+	// chimeShed is a job that could not or must not go on (the log line names why).
+	chimeShed
+	// chimeCapped is a job that met the day's cap or an hourly budget.
+	chimeCapped
+	// chimeSilent is a model that chose not to speak.
+	chimeSilent
+)
+
+// chimeVerdict is a step's answer: go on, or end the job in one of the ways above.
+type chimeVerdict struct {
+	end chimeEnd
+	why string
+}
+
+func (v chimeVerdict) done() bool { return v.end != chimeContinue }
+
+// count books the end of a job. A shed logs its reason with the chat and user IDs and nothing else.
+func (v chimeVerdict) count(fields log.Fields) {
+	switch v.end {
+	case chimeCapped:
+		chatChimeCappedCount.Add(1)
+	case chimeSilent:
+		chatChimeSilentCount.Add(1)
+	case chimeShed:
+		chatChimeShedCount.Add(1)
+		log.WithFields(fields).Debugf("[Chime] shed: %s", v.why)
+	}
+}
+
+func chimeShedBecause(why string) chimeVerdict { return chimeVerdict{end: chimeShed, why: why} }
+
+// chatChimeSettings re-reads the group's settings for a job: a switch turned off while the job waited (an 8
+// minute question included) silences it, and the dial's bar is the current one. It fills in the job's provider
+// and mode.
+func chatChimeSettings(ctx context.Context, job *chatChimeJob) (chimeProfile, chimeVerdict) {
+	pres, err := presenceSettingsGet(ctx, job.chatID)
+	if err != nil || !presence.ValidChimeMode(pres.ChimeMode) || pres.ChimeMode == presence.ChimeModeOff {
+		return chimeProfile{}, chimeShedBecause("chime-ins off or unreadable")
+	}
+	profile, ok := chimeProfiles[pres.ChimeMode]
+	if !ok {
+		return chimeProfile{}, chimeShedBecause("no profile")
+	}
+	conv, err := chatSettingsLookup(ctx, job.chatID)
+	if err != nil || !conv.Enabled || !conv.LogEnabled || !chatProviderConfigured(conv.Provider) {
+		return chimeProfile{}, chimeShedBecause("conversations or the log off, or unreadable")
+	}
+	job.provider, job.mode = conv.Provider, pres.ChimeMode
+	if presenceIsStaffGroup(job.chatID) {
+		return chimeProfile{}, chimeShedBecause("staff group")
+	}
+	if presenceIsLockedDown(job.chatID) {
+		return chimeProfile{}, chimeShedBecause("lockdown")
+	}
+	// The breaker is read, never recorded: an unprompted feature must not trip the conversation's.
+	if chatBreaker(job.provider).isPaused(job.chatID, raidNow()) {
+		return chimeProfile{}, chimeShedBecause("provider paused")
+	}
+	if !chatAudienceAllows(ctx, job.bot, conv.Audience, job.chatID, job.userID) {
+		return chimeProfile{}, chimeShedBecause("audience")
+	}
+	return profile, chimeVerdict{}
+}
+
+// chatChimeAdmit runs every check a job needs before it may spend a model call: the settings, the day's cap
+// and the hourly budgets. It returns the dial's profile and the group's day.
+func chatChimeAdmit(ctx context.Context, client *redis.Client, job *chatChimeJob) (chimeProfile, string, chimeVerdict) {
+	profile, v := chatChimeSettings(ctx, job)
+	if v.done() {
+		return profile, "", v
+	}
+	day := chimeDayOf(ctx, job.chatID)
+	if chimeCapReached(ctx, client, job.chatID, profile, day) {
+		return profile, day, chimeVerdict{end: chimeCapped}
+	}
+	switch chatReserveWith(client, job.chatID, job.userID, "chime:b",
+		chatChimeUserHourlyBudget, chatChimeChatHourlyBudget, chatChimeGlobalHourlyBudget) {
+	case chatBudgetCapped:
+		return profile, day, chimeVerdict{end: chimeCapped}
+	case chatBudgetFault:
+		return profile, day, chimeShedBecause("budget counter")
+	}
+	return profile, day, chimeVerdict{}
+}
+
+// chatChimeDecide reads the thread, asks the model and returns the line to post: the guards that need the
+// thread, the request, the model's answer and the dial's bar, the filter, the stale check and the cap once
+// more right before the send. A model that stays silent, or whose answer is not a line worth posting, ends
+// the job here.
+func chatChimeDecide(ctx, root context.Context, client *redis.Client, job chatChimeJob, profile chimeProfile, day string) (string, chatAnswer, chimeVerdict) {
+	entries, err := chatChimeEntries(ctx, client, job)
+	if err != nil {
+		return "", chatAnswer{}, chimeShedBecause("log unreadable: " + chatRedisErrClass(err))
+	}
+	if chimeTwoPersonExchange(entries, chimeNow()) {
+		return "", chatAnswer{}, chimeShedBecause("two members are talking to each other")
+	}
+	request := chatChimeRequest(ctx, job, entries)
+
+	answer, err := chatConverse(ctx, root, chatCall{Lane: "chime", ChatID: job.chatID}, job.provider, request)
+	if err != nil {
+		if root.Err() != nil || errors.Is(err, context.Canceled) {
+			return "", answer, chimeShedBecause("shutdown")
+		}
+		return "", answer, chimeShedBecause("provider error: " + chatErrorClass(err))
+	}
+	if answer.Outcome == chatRefused {
+		return "", answer, chimeShedBecause("refused")
+	}
+	parsed, status := chatprompt.ParseChimeJSON(answer.Text)
+	switch {
+	case status == chatprompt.ChimeParseError:
+		return "", answer, chimeShedBecause("unreadable answer")
+	case status == chatprompt.ChimeParseSilent || parsed.Score < profile.scoreBar:
+		return "", answer, chimeVerdict{end: chimeSilent}
+	}
+	text := chatFilterReplyMax(parsed.Say, chatprompt.ChimeMaxRunes)
+	if text == "" {
+		return "", answer, chimeShedBecause("blank after filtering")
+	}
+	if job.kind == chatprompt.ChimeMessage && !chimeThreadNewestIs(ctx, client, job) {
+		return "", answer, chimeShedBecause("the conversation moved on")
+	}
+	// The day's cap again right before the send: a question timer and the message path can both be in
+	// flight, and the cap counts lines sent.
+	if chimeCapReached(ctx, client, job.chatID, profile, day) {
+		return "", answer, chimeVerdict{end: chimeCapped}
+	}
+	return text, answer, chimeVerdict{}
+}
+
 // chatChimeProcessJob runs one chime-in job under chatContext(). Every step that cannot be answered, and
 // every answer that is not a line worth posting, ends the job with nothing sent and the cooldowns the
 // trigger started given back: silence is the expected outcome and must not start a quiet period.
@@ -235,111 +382,23 @@ func chatChimeProcessJob(job chatChimeJob) {
 			chatChimeRelease(client, job)
 		}
 	}()
-	shed := func(why string) {
-		chatChimeShedCount.Add(1)
-		log.WithFields(fields).Debugf("[Chime] shed: %s", why)
+	ended := func(v chimeVerdict) bool {
+		if v.done() {
+			v.count(fields)
+		}
+		return v.done()
 	}
 
 	if client == nil {
-		shed("no redis")
+		ended(chimeShedBecause("no redis"))
 		return
 	}
-	// The settings are read again: a switch turned off while the job waited (an 8 minute question
-	// included) silences it, and the dial's bar is the current one.
-	pres, err := presenceSettingsGet(ctx, job.chatID)
-	if err != nil || !presence.ValidChimeMode(pres.ChimeMode) || pres.ChimeMode == presence.ChimeModeOff {
-		shed("chime-ins off or unreadable")
+	profile, day, v := chatChimeAdmit(ctx, client, &job)
+	if ended(v) {
 		return
 	}
-	profile, ok := chimeProfiles[pres.ChimeMode]
-	if !ok {
-		shed("no profile")
-		return
-	}
-	conv, err := chatSettingsLookup(ctx, job.chatID)
-	if err != nil || !conv.Enabled || !conv.LogEnabled || !chatProviderConfigured(conv.Provider) {
-		shed("conversations or the log off, or unreadable")
-		return
-	}
-	job.provider, job.mode = conv.Provider, pres.ChimeMode
-	if presenceIsStaffGroup(job.chatID) {
-		shed("staff group")
-		return
-	}
-	if presenceIsLockedDown(job.chatID) {
-		shed("lockdown")
-		return
-	}
-	// The breaker is read, never recorded: an unprompted feature must not trip the conversation's.
-	if chatBreaker(job.provider).isPaused(job.chatID, raidNow()) {
-		shed("provider paused")
-		return
-	}
-	if !chatAudienceAllows(ctx, job.bot, conv.Audience, job.chatID, job.userID) {
-		shed("audience")
-		return
-	}
-	day := chimeDayOf(ctx, job.chatID)
-	if chimeCapReached(ctx, client, job.chatID, profile, day) {
-		chatChimeCappedCount.Add(1)
-		return
-	}
-	switch chatReserveWith(client, job.chatID, job.userID, "chime:b",
-		chatChimeUserHourlyBudget, chatChimeChatHourlyBudget, chatChimeGlobalHourlyBudget) {
-	case chatBudgetCapped:
-		chatChimeCappedCount.Add(1)
-		return
-	case chatBudgetFault:
-		shed("budget counter")
-		return
-	}
-
-	entries, err := chatChimeEntries(ctx, client, job)
-	if err != nil {
-		shed("log unreadable: " + chatRedisErrClass(err))
-		return
-	}
-	if chimeTwoPersonExchange(entries, chimeNow()) {
-		shed("two members are talking to each other")
-		return
-	}
-	request := chatChimeRequest(ctx, job, entries)
-
-	answer, err := chatConverse(ctx, root, chatCall{Lane: "chime", ChatID: job.chatID}, job.provider, request)
-	if err != nil {
-		if root.Err() != nil || errors.Is(err, context.Canceled) {
-			shed("shutdown")
-			return
-		}
-		shed("provider error: " + chatErrorClass(err))
-		return
-	}
-	if answer.Outcome == chatRefused {
-		shed("refused")
-		return
-	}
-	parsed, status := chatprompt.ParseChimeJSON(answer.Text)
-	switch {
-	case status == chatprompt.ChimeParseError:
-		shed("unreadable answer")
-		return
-	case status == chatprompt.ChimeParseSilent || parsed.Score < profile.scoreBar:
-		chatChimeSilentCount.Add(1)
-		return
-	}
-	text := chatFilterReplyMax(parsed.Say, chatprompt.ChimeMaxRunes)
-	if text == "" {
-		shed("blank after filtering")
-		return
-	}
-	if job.kind == chatprompt.ChimeMessage && !chimeThreadNewestIs(ctx, client, job) {
-		shed("the conversation moved on")
-		return
-	}
-	// The day's cap again right before the send: a question timer and the message path can both be in
-	// flight, and the cap counts lines sent.
-	if chimeCapReached(ctx, client, job.chatID, profile, day) {
-		chatChimeCappedCount.Add(1)
+	text, answer, v := chatChimeDecide(ctx, root, client, job, profile, day)
+	if ended(v) {
 		return
 	}
 	sendJob := chatJob{bot: job.bot, chatID: job.chatID, userID: job.userID, messageID: job.messageID, threadID: job.threadID}
@@ -347,16 +406,16 @@ func chatChimeProcessJob(job chatChimeJob) {
 	// indicator that ends in nothing is the one thing this lane must not do.
 	chatSendTyping(ctx, job.bot, sendJob)
 	if !chimeWait(ctx, chimeTypingBeat(text)) {
-		shed("shutdown")
+		ended(chimeShedBecause("shutdown"))
 		return
 	}
 	sent, err := chatSendReply(ctx, job.bot, sendJob, text)
 	if err != nil {
 		if chatReplyTargetGone(err) {
-			shed("the message was deleted before the line")
+			ended(chimeShedBecause("the message was deleted before the line"))
 			return
 		}
-		shed("send failed: " + chatSendErrClass(err))
+		ended(chimeShedBecause("send failed: " + chatSendErrClass(err)))
 		return
 	}
 	posted = true

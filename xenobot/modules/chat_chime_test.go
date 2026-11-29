@@ -375,7 +375,7 @@ func TestChimeProcess(t *testing.T) {
 		if utf8.RuneCountInString(got) > chatprompt.ChimeMaxRunes || !strings.HasSuffix(got, ".") {
 			t.Errorf("sent %d runes ending %q, want at most 280 cut at a sentence end", utf8.RuneCountInString(got), got[max(0, len(got)-10):])
 		}
-		if strings.Contains(got, "https://") || !strings.Contains(got, chatLinkRemoved) || !strings.Contains(got, "@​bob") {
+		if strings.Contains(got, "https://") || !strings.Contains(got, chatLinkRemoved) || !strings.Contains(got, "@\u200bbob") {
 			t.Errorf("link or ping not neutralised: %q", got[:60])
 		}
 	})

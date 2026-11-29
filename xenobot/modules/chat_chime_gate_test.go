@@ -28,12 +28,12 @@ func TestChimeProfiles(t *testing.T) {
 		t.Error("Off must have no profile: a chat that is Off never reaches the gate")
 	}
 	rare, some, often := chimeProfiles[presence.ChimeModeRare], chimeProfiles[presence.ChimeModeSometimes], chimeProfiles[presence.ChimeModeOften]
-	if !(rare.minGap > some.minGap && some.minGap > often.minGap) ||
-		!(rare.chancePct < some.chancePct && some.chancePct < often.chancePct) ||
-		!(rare.dailyCap < some.dailyCap && some.dailyCap < often.dailyCap) ||
-		!(rare.scoreBar > some.scoreBar && some.scoreBar > often.scoreBar) ||
-		!(rare.chatCooldown > some.chatCooldown && some.chatCooldown > often.chatCooldown) ||
-		!(rare.userCooldown > some.userCooldown && some.userCooldown > often.userCooldown) {
+	if rare.minGap <= some.minGap || some.minGap <= often.minGap ||
+		rare.chancePct >= some.chancePct || some.chancePct >= often.chancePct ||
+		rare.dailyCap >= some.dailyCap || some.dailyCap >= often.dailyCap ||
+		rare.scoreBar <= some.scoreBar || some.scoreBar <= often.scoreBar ||
+		rare.chatCooldown <= some.chatCooldown || some.chatCooldown <= often.chatCooldown ||
+		rare.userCooldown <= some.userCooldown || some.userCooldown <= often.userCooldown {
 		t.Error("the dial must be monotonic: a chattier setting has a smaller gap, cooldowns and bar and a bigger chance and cap")
 	}
 }

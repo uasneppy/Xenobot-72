@@ -437,7 +437,7 @@ func TestBackupPresenceSpeaking(t *testing.T) {
 			"archive_delivery": "copy", "chime_mode": 9, "tone": 9, "chime_topics": "<b>x</b>", "character_card": card,
 		}}
 	}
-	decoded.Data[BackupModulePresence] = tampered("be‮ kind\x00")
+	decoded.Data[BackupModulePresence] = tampered("be\u202e kind\x00")
 	_, err = ImportChatDataReport(dstChat, decoded, []string{BackupModulePresence})
 	require.NoError(t, err)
 	after, err := presence.GetFresh(ctx, dstChat)
