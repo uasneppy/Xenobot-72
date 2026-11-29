@@ -75,6 +75,18 @@ func (r *BackupRateLimiter) AcquireReset(chatID int64) (bool, time.Duration) {
 	return r.acquireOperation(resetRatePrefix+strconv.FormatInt(chatID, 10), DefaultResetCooldown)
 }
 
+// ReleaseImport gives back the import cooldown of chatID, for an import that was never run (its
+// confirm card was gone by the time it was claimed).
+func (r *BackupRateLimiter) ReleaseImport(chatID int64) {
+	r.releaseOperation(importRatePrefix + strconv.FormatInt(chatID, 10))
+}
+
+// ReleaseReset gives back the reset cooldown of chatID, for a reset that was never run (its
+// confirm card was gone by the time it was claimed).
+func (r *BackupRateLimiter) ReleaseReset(chatID int64) {
+	r.releaseOperation(resetRatePrefix + strconv.FormatInt(chatID, 10))
+}
+
 func (r *BackupRateLimiter) acquireOperation(cacheKey string, cooldown time.Duration) (bool, time.Duration) {
 	if client := cache.GetRedisClient(); client != nil {
 		acquired, err := client.SetNX(cache.Context, cacheKey, time.Now().Unix(), cooldown).Result()

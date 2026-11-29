@@ -386,14 +386,27 @@ func settingsBackupHandleCardReadErr(p *settingsPress, kind, step string, err er
 	p.answer(settingsText(p.tr, "settings_check_failed"), true)
 }
 
+// settingsBackupLimit is the backup rate limiter step a confirm card's Yes takes before it consumes
+// the card: acquire takes the operation's cooldown, release gives it back when the card was gone
+// after all, and limitedKey is the refusal's text, filled with the time left.
+type settingsBackupLimit struct {
+	acquire    func(chatID int64) (bool, time.Duration)
+	release    func(chatID int64)
+	limitedKey string
+}
+
 // settingsBackupClaimCard peeks a pending Redis confirm card, verifies caller/chat binding before
 // consuming (so cross-user or cross-chat presses never invalidate the real owner's card), runs
-// fresh Staff Group refusal, and consumes the card atomically via Lua GET+DEL.
+// fresh Staff Group refusal, takes the operation's rate limit and only then consumes the card
+// atomically via Lua GET+DEL. A rate-limited Yes therefore keeps the card (and an uploaded backup)
+// for a later press, and a cooldown taken for a card that was gone at the consume is given back
+// (SET-02).
 func settingsBackupClaimCard[T any](
 	p *settingsPress,
 	kind string,
 	peek, consume func(context.Context, string) (T, bool, error),
 	valid func(T) bool,
+	limit settingsBackupLimit,
 ) (T, bool, *settingsScreen) {
 	var zero T
 	token := p.fields["k"]
@@ -415,12 +428,21 @@ func settingsBackupClaimCard[T any](
 	if !settingsBackupVerifyNonStaff(p) {
 		return zero, false, nil
 	}
+	if allowed, cooldown := limit.acquire(p.group.Id); !allowed {
+		notice := settingsNoticeWarn(settingsText(p.tr, limit.limitedKey, i18n.TranslationParams{
+			"time": ratelimit.FormatCooldown(cooldown),
+		}))
+		screen := renderSettingsBackup(p.view(), settingsBackupAllMask, notice)
+		return zero, false, &screen
+	}
 	consumed, found, err := consume(context.Background(), token)
 	if err != nil {
+		limit.release(p.group.Id)
 		settingsBackupHandleCardReadErr(p, kind, "consume", err)
 		return zero, false, nil
 	}
 	if !found {
+		limit.release(p.group.Id)
 		expired := settingsText(p.tr, "settings_card_expired")
 		p.answer(expired, true)
 		screen := renderSettingsBackup(p.view(), settingsBackupAllMask, settingsNoticeWarn(expired))
@@ -433,8 +455,8 @@ func settingsBackupClaimCard[T any](
 	return consumed, true, nil
 }
 
-// settingsBackupRunImportYes serves bj: claims the one-time Redis import card atomically via Lua
-// GET+DEL, checks AcquireImport, runs applyBackupImport, and redraws page ba.
+// settingsBackupRunImportYes serves bj: takes AcquireImport, then claims the one-time Redis import
+// card atomically via Lua GET+DEL, runs applyBackupImport, and redraws page ba.
 func settingsBackupRunImportYes(p *settingsPress) *settingsScreen {
 	consumed, ok, fallback := settingsBackupClaimCard(
 		p,
@@ -444,17 +466,14 @@ func settingsBackupRunImportYes(p *settingsPress) *settingsScreen {
 		func(rec settingsBackupImportRecord) bool {
 			return rec.UserID == p.query.From.Id && rec.ChatID == p.group.Id && rec.Backup != nil && len(rec.Modules) > 0
 		},
+		settingsBackupLimit{
+			acquire:    ratelimit.GetBackupRateLimiter().AcquireImport,
+			release:    ratelimit.GetBackupRateLimiter().ReleaseImport,
+			limitedKey: "backup_import_rate_limited",
+		},
 	)
 	if !ok {
 		return fallback
-	}
-	limiter := ratelimit.GetBackupRateLimiter()
-	if allowed, cooldown := limiter.AcquireImport(p.group.Id); !allowed {
-		notice := settingsNoticeWarn(settingsText(p.tr, "backup_import_rate_limited", i18n.TranslationParams{
-			"time": ratelimit.FormatCooldown(cooldown),
-		}))
-		screen := renderSettingsBackup(p.view(), settingsBackupAllMask, notice)
-		return &screen
 	}
 	report, err := applyBackupImport(p.group.Id, consumed.Backup, consumed.Modules)
 	if err != nil {
@@ -498,8 +517,8 @@ func settingsBackupRunResetAsk(p *settingsPress) *settingsScreen {
 	return &screen
 }
 
-// settingsBackupRunResetYes serves bu: claims the one-time Redis reset card atomically via Lua
-// GET+DEL, checks AcquireReset, runs applyBackupReset, and redraws page ba.
+// settingsBackupRunResetYes serves bu: takes AcquireReset, then claims the one-time Redis reset
+// card atomically via Lua GET+DEL, runs applyBackupReset, and redraws page ba.
 func settingsBackupRunResetYes(p *settingsPress) *settingsScreen {
 	consumed, ok, fallback := settingsBackupClaimCard(
 		p,
@@ -509,17 +528,14 @@ func settingsBackupRunResetYes(p *settingsPress) *settingsScreen {
 		func(rec settingsBackupResetRecord) bool {
 			return rec.UserID == p.query.From.Id && rec.ChatID == p.group.Id && len(rec.Modules) > 0
 		},
+		settingsBackupLimit{
+			acquire:    ratelimit.GetBackupRateLimiter().AcquireReset,
+			release:    ratelimit.GetBackupRateLimiter().ReleaseReset,
+			limitedKey: "backup_reset_rate_limited",
+		},
 	)
 	if !ok {
 		return fallback
-	}
-	limiter := ratelimit.GetBackupRateLimiter()
-	if allowed, cooldown := limiter.AcquireReset(p.group.Id); !allowed {
-		notice := settingsNoticeWarn(settingsText(p.tr, "backup_reset_rate_limited", i18n.TranslationParams{
-			"time": ratelimit.FormatCooldown(cooldown),
-		}))
-		screen := renderSettingsBackup(p.view(), settingsBackupAllMask, notice)
-		return &screen
 	}
 	if err := applyBackupReset(p.group.Id, consumed.Modules); err != nil {
 		notice := settingsNoticeWarn(settingsBackupFormatFailNotice(p.tr, "backup_reset_failed"))
