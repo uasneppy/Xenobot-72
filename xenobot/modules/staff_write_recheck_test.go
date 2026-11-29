@@ -3,6 +3,7 @@
 package modules
 
 import (
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -83,4 +84,68 @@ func TestStaffUndoMuteRereadsBeforeWrite(t *testing.T) {
 		t.Fatalf("undo line for Group A = %q, want it skipped", line)
 	}
 	wantUndoClaimGivenBack(t, msgID)
+}
+
+// TestStaffActionTimedBanRereadsBeforeWrite: a timed staff ban never shortens a ban a
+// group admin placed between the read the verdict was made on and the write, because
+// banChatMember with an end date replaces the current ban's end date (STF-02). A
+// permanent staff ban needs no second read.
+func TestStaffActionTimedBanRereadsBeforeWrite(t *testing.T) {
+	cases := []struct {
+		name  string
+		until func() int64
+	}{
+		{name: "permanent ban placed", until: func() int64 { return 0 }},
+		{name: "longer ban placed", until: func() int64 { return time.Now().Add(30 * 24 * time.Hour).Unix() }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newStaffActionEnv(t, 1)
+			group := env.groups[0]
+			env.fake.setMember(group, staffTestTarget, staffFakeMember{Status: gotgbot.ChatMemberStatusMember})
+			banUntil := tc.until()
+			changeTargetBeforeWrite(t, env, group, staffFakeMember{Status: gotgbot.ChatMemberStatusKicked, UntilDate: banUntil})
+
+			summary, _ := env.runStaffCommand("/tban 4242 1d")
+
+			if calls := env.callsTo("banChatMember", group); len(calls) != 0 {
+				t.Fatalf("banChatMember calls = %+v, want none: the ban placed meanwhile ends later", calls)
+			}
+			if m := wantMember(t, env.fake, group, staffTestTarget, gotgbot.ChatMemberStatusKicked); m.UntilDate != banUntil {
+				t.Fatalf("ban end = %d, want the admin's ban left at %d", m.UntilDate, banUntil)
+			}
+			wantSkippedLine(t, summary, "Group A", "staff_act_skip_already_banned")
+		})
+	}
+
+	t.Run("lockdown lookup fails", func(t *testing.T) {
+		env := newStaffActionEnv(t, 1)
+		group := env.groups[0]
+		env.fake.setMember(group, staffTestTarget, staffFakeMember{Status: gotgbot.ChatMemberStatusMember})
+		banUntil := time.Now().Add(time.Hour).Unix()
+		changeTargetBeforeWrite(t, env, group, staffFakeMember{Status: gotgbot.ChatMemberStatusKicked, UntilDate: banUntil})
+		previous := staffLockdownBanLookup
+		staffLockdownBanLookup = func(int64, int64, int64) (bool, error) { return false, errors.New("lockdown table unreachable") }
+		t.Cleanup(func() { staffLockdownBanLookup = previous })
+
+		summary, _ := env.runStaffCommand("/tban 4242 1d")
+
+		if calls := env.callsTo("banChatMember", group); len(calls) != 0 {
+			t.Fatalf("banChatMember calls = %+v, want none when the lockdown lookup failed", calls)
+		}
+		wantFailedLine(t, summary, "Group A", "staff_act_fail_internal")
+	})
+
+	t.Run("permanent staff ban reads once", func(t *testing.T) {
+		env := newStaffActionEnv(t, 1)
+		group := env.groups[0]
+		env.fake.setMember(group, staffTestTarget, staffFakeMember{Status: gotgbot.ChatMemberStatusMember})
+
+		summary, _ := env.runStaffCommand("/ban 4242")
+
+		if got := env.memberLookups(group, staffTestTarget); got != 1 {
+			t.Fatalf("target lookups = %d, want 1: a permanent ban shortens nothing", got)
+		}
+		wantDoneLine(t, summary, "Group A")
+	})
 }

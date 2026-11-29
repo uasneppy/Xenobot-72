@@ -760,6 +760,44 @@ func staffActionWriteCheck(b *gotgbot.Bot, groupID, targetID int64, verdict staf
 		return staffRedecideCheck(b, groupID, targetID, staffKindKick, staffCallKick, 0)
 	case staffCallUnmute:
 		return staffRedecideCheck(b, groupID, targetID, staffKindUnmute, staffCallUnmute, 0)
+	case staffCallBan:
+		// banChatMember with an end date replaces the end date of a ban placed since
+		// the first read, so a timed ban decides again and never shortens it (STF-02).
+		// A permanent ban cannot shorten anything and needs no read.
+		if newUntil == 0 {
+			return nil
+		}
+		return func(callCtx context.Context) error {
+			return staffRedecideBan(callCtx, b, groupID, targetID, newUntil)
+		}
+	}
+	return nil
+}
+
+// staffRedecideBan is staffRedecide for a timed staff ban: a fresh ban with an end
+// date meets the lockdown lookup again, exactly as the first read did, and a failed
+// lookup fails the group closed with no write.
+func staffRedecideBan(callCtx context.Context, b *gotgbot.Bot, groupID, targetID, newUntil int64) error {
+	member, err := b.GetChatMemberWithContext(callCtx, groupID, targetID, nil)
+	if err != nil {
+		return err
+	}
+	if member == nil {
+		return errors.New("getChatMember returned no member")
+	}
+	state := staffTargetStateFrom(member.MergeChatMember())
+	if state.Status == gotgbot.ChatMemberStatusKicked && state.Until != 0 {
+		isLockdownBan, err := staffLockdownBanLookup(groupID, targetID, state.Until)
+		if err != nil {
+			log.Errorf("[StaffActions] lockdown ban lookup in group %d before the write: %v", groupID, err)
+			// Not a state change, but the same outcome: no write, and the group reads
+			// as an internal failure.
+			return &staffStateChangedError{Reason: staffReasonFailInternal}
+		}
+		state.LockdownBan = isLockdownBan
+	}
+	if verdict := decideStaffAction(staffKindBan, state, newUntil); verdict.Call != staffCallBan {
+		return &staffStateChangedError{Reason: verdict.Reason}
 	}
 	return nil
 }

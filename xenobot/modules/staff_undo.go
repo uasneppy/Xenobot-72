@@ -818,7 +818,9 @@ func executeStaffUndoCall(
 ) error {
 	switch v.Call {
 	case staffCallBan:
-		return executeStaffCall(ctx, b, groupID, targetID, v.staffVerdict, v.Until)
+		// Not a staff action's ban: an undo's re-ban puts a shorter ban back over the
+		// staff's own on purpose, so the action's never-shorten check does not apply.
+		return executeStaffWrite(ctx, b, groupID, targetID, v.staffVerdict, v.Until, nil)
 	case staffCallUnban, staffCallUnmute:
 		return executeStaffCall(ctx, b, groupID, targetID, v.staffVerdict, 0)
 	case staffCallRestore:
