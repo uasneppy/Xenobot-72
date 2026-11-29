@@ -10,6 +10,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/featherless"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/gemini"
@@ -93,6 +94,14 @@ func chatConverse(ctx, root context.Context, call chatCall, provider string, req
 		answer.TextOnly = err == nil
 	}
 	chatLogCall(call, provider, time.Since(start), answer, err)
+	if err == nil {
+		// The reply channel (chatprompt.ReplyNote): a plain-text request asked for its final message between
+		// tags, so a plan the model wrote outside them never leaves this function. An answer with no tags, a
+		// JSON object for instance, is returned as it came, and any tag the model left unmatched is removed
+		// so none is ever shown.
+		answer.Text, _ = chatprompt.ExtractReply(answer.Text)
+		answer.Text = chatprompt.StripReplyTags(answer.Text)
+	}
 	return answer, err
 }
 

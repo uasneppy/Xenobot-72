@@ -71,10 +71,13 @@ func chatReadHistoryWithIDs(ctx context.Context, client *redis.Client, chatID in
 		if json.Unmarshal([]byte(raw[i]), &entry) != nil {
 			continue
 		}
-		turns = append(turns, chatprompt.Turn{Name: entry.Name, Text: entry.Text, Bot: entry.Role == "b"})
 		if entry.MessageID > 0 {
 			ids[entry.MessageID] = true
 		}
+		if chatHistoryEntryIsDraft(entry) {
+			continue
+		}
+		turns = append(turns, chatprompt.Turn{Name: entry.Name, Text: entry.Text, Bot: entry.Role == "b"})
 	}
 	return turns, ids
 }
@@ -94,11 +97,19 @@ func chatReadHistoryEntries(ctx context.Context, client *redis.Client, chatID in
 	entries := make([]chatHistoryEntry, 0, len(raw))
 	for i := len(raw) - 1; i >= 0; i-- {
 		var entry chatHistoryEntry
-		if json.Unmarshal([]byte(raw[i]), &entry) == nil {
+		if json.Unmarshal([]byte(raw[i]), &entry) == nil && !chatHistoryEntryIsDraft(entry) {
 			entries = append(entries, entry)
 		}
 	}
 	return entries
+}
+
+// chatHistoryEntryIsDraft reports whether a transcript entry is one of the bot's own replies that holds a
+// leaked planning draft, stored before the reply channel and the wider leak filter existed. Shown again as
+// the bot's earlier turn it teaches the next reply to plan in the open, so the readers leave it out. Only
+// the bot's turns are judged: a member who quotes planning words is never dropped.
+func chatHistoryEntryIsDraft(entry chatHistoryEntry) bool {
+	return entry.Role == "b" && chatDraftShown(entry.Text)
 }
 
 // chatRecordExchange stores one answered exchange: the member's line and the bot's reply in the

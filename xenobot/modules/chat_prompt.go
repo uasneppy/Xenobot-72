@@ -280,7 +280,7 @@ func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambi
 		Static: chatprompt.Static(),
 		Dynamic: chatprompt.Dynamic(chatprompt.Chat{
 			Title: job.chatTitle, Language: language, Date: date, BotUsername: botUsername,
-			Tone: voice.Tone, Card: voice.Card, Style: voice.Style,
+			Tone: voice.Tone, Card: voice.Card, Style: voice.ReplyStyle,
 		}),
 		User:        user(media.mediaNotes(job.audioSeen)),
 		Attachments: media.Attachments,

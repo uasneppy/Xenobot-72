@@ -543,7 +543,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   ID, `TestChatProvidersRequest`, `TestChatMediaRecognitionAllProviders` (its per-provider "GIF, video and round video message" subtests), `TestChatExtractFrameRefs`, `TestChatMessageHasPicture`, `TestChatFrameNotes`, and `TestFrameNote`, `TestMediaNotesInPrompts`, `TestMediaNoteCannotBeForged` in `xenobot/utils/chatprompt`), the provider call behind `chatProvider` (three
   adapters, `chatAnthropicProvider` over `claude.Client.Converse`, `chatGeminiProvider` over `gemini.Client.Generate`, and
   `chatFeatherlessProvider` over `featherless.Client.Converse`, so the
-  runtime never branches on the provider), the output filter (`chatFilterReply`: leaked reasoning is removed first by `chatStripReasoning`, which acts only when the text shows at least two planning cues, the first within `chatDraftCueWindow` (240 bytes) of the start, and never on a brief, verdict or poll text (`chatSanitizeText` is links and handles only); link-like tokens become `[link removed]`, a
+  runtime never branches on the provider), the reply channel (every plain-text request, that is a conversation reply, the three briefs and a tie-breaker ruling, ends its user text with `chatprompt.ReplyNote`: the final message goes between `<reply>` and `</reply>`, and `chatConverse`, the one place every lane's provider call returns through, keeps only the last tagged block through `chatprompt.ExtractReply`, so a plan the model wrote outside the tags never leaves it, whichever provider answered; an answer with no tag, a JSON object for instance, is untouched, a stray tag the model left unmatched is removed by `chatprompt.StripReplyTags` so none is ever shown, and the JSON lanes never carry the note; the text blocks of one Claude answer are still joined with no separator, because a block can end mid-sentence (`TestConverseStopReasons`), so the channel, not a paragraph break, is what separates a plan from the answer) and the output filter (`chatFilterReply`: for a model that ignored the tags, leaked reasoning is removed first by `chatStripReasoning`, which acts only when the text shows at least two planning cues, the first within `chatDraftCueWindow` (240 bytes) of the start, and never on a brief, verdict or poll text (`chatSanitizeText` is links and handles only); the cues include the dynamic block restated as a plan ("Reply in Ukrainian, short, playful, deadpan. Keep to about 20 characters, sentence case, no full stop." is what a group's tone and style line produced, `TestChatReasoningNeverReachesTheGroup`), and a leaked plan with no "Final:" marker gives the paragraphs (or, with one line break only, the lines) after its last planning paragraph without a label such as "Ukrainian reply:", or nothing when none follow (`chatAnswerAfterDraft`; the cues also know a plan that describes the sticker or photo it was sent); the transcript readers leave out a bot turn that still holds a leaked plan from before the guards (`chatHistoryEntryIsDraft`), so an old leak is never shown to the model as its own earlier turn; link-like tokens become `[link removed]`, a
   zero-width space follows every `@` that starts a username, a hard cap of 1,200 runes at the last sentence end; blank is never
   sent), the reply and the record of the exchange. The reply is plain text, link previews off, a reply to the addressed message
   sent through the feature's own pacer (`chatPacer`, `xenobot:chat:pace:*`), and never sent without its reply target
@@ -772,8 +772,15 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   untrusted text by `chatprompt.CardBlock`) reach the dynamic block of every chime-in and, with the same code-owned framing, of every
   conversation reply (`chatVoiceOf`, in `chatBuildRequest`); the static persona text and its prompt cache are unchanged. Voice matching
   (`chat_presence.voice_match`, off by default, needs the Message log) adds one computed line about how the group writes
-  (`chatStyleLine`: only counts and shares such as message length, lowercase starts and emoji use, never message text, from a window
-  of its own with no 3 hour cutoff and at least 40 entries per thread, cached 30 minutes under `xenobot:presence:{<chat>}:style:<thread>`).
+  (`chatStyleStats`: only counts and shares such as message length, lowercase starts and emoji use, never message text, from a window
+  of its own with no 3 hour cutoff and at least 40 entries per thread, cached 30 minutes under `xenobot:presence:{<chat>}:style:<thread>`;
+  the same statistics make two lines, `chatprompt.StyleLine` for a chime-in, which is a short line spoken as a member, and
+  `chatprompt.ReplyStyleLine` for a conversation reply: the reply keeps the announcer voice of `persona.md`, so the group's style reaches it
+  only as a lean on length in sentences, toward one or two short sentences in a group whose median message is under 30 characters and a
+  little more room above 80, nothing in between, never a character count, casing, punctuation or emoji, and with a sentence saying the
+  persona's voice and rules come first; the first release told a reply to "match this length and casing" with "about 20 characters,
+  sentence case, no full stop", and the model flattened the persona into 20-character lines, `TestReplyStyleLine`,
+  `TestChatBuildRequestVoice`).
   Member memories never reach this lane (`TestChimeGuards` scans `chat_chime*.go` for `UserWithMemory`, `MemorySection`, `memoryNotes`,
   `chatMemory*`, `chatRecordFailure`, `chatSayGated` and every `.SendMessage*`; the worker calls its job through the package variable
   `chatChimeProcess`, as `TestCommandRepliesStayInsideTheHandler` needs). The private Speaking up page (page `pr` action `ps`, controls
@@ -796,7 +803,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     triggering message so it is clear whom it answers.
   - **P37-04 (numbers):** the dial profiles above, the 8 minute question wait, the 280 rune cap, the typing beat of 40 ms a character
     up to 4 s, and `chat_presence.tone` values 0 to 3 with the 400 rune card.
-  - **P37-05 (voice matching scope):** it applies to conversation replies as well as chime-ins, and needs the Message log.
+  - **P37-05 (voice matching scope):** it applies to conversation replies as well as chime-ins, and needs the Message log. Revised after the
+    character loss of v3.4.0: a conversation reply gets the persona-safe length lean (`ReplyStyleLine`) only; the casing, punctuation and emoji
+    of the group are matched by chime-ins alone, and every voice line says the persona's rules come first.
   - **P37-06 (counting and timing):** the daily cap counts sent lines only, a silent answer gives the cooldowns back, a question
     claims nothing until its timer fires, and "not in the middle of two people talking" is enforced by the two-person exchange guard,
     by top-level-only triggers and by the model's silence.
