@@ -16,6 +16,9 @@ import (
 //go:embed persona.md
 var personaMD string
 
+//go:embed persona_uk.md
+var personaUKMD string
+
 //go:embed archive.md
 var archiveMD string
 
@@ -26,9 +29,24 @@ const separator = "\n\n---\n\n"
 // without its leading source comment.
 var staticText = strings.TrimSpace(personaMD) + separator + stripLeadingComment(archiveMD)
 
+// staticTextUK is the Ukrainian variant: the Ukrainian persona (with Ukrainian example lines, which
+// pull a model's style harder than a rule does) followed by the same archive.
+var staticTextUK = strings.TrimSpace(personaUKMD) + separator + stripLeadingComment(archiveMD)
+
 // StaticSystemText returns the persona followed by the archive. It returns the
 // same string on every call.
 func StaticSystemText() string {
+	return staticText
+}
+
+// StaticSystemTextFor returns the static text for a group language code ("uk" is the Ukrainian
+// variant, any other code the default one). It is chosen by the group's stored language, a stable
+// setting, never by the message, and each variant is the same bytes on every call, so a provider
+// caches one text per language.
+func StaticSystemTextFor(code string) string {
+	if strings.EqualFold(strings.TrimSpace(code), "uk") {
+		return staticTextUK
+	}
 	return staticText
 }
 

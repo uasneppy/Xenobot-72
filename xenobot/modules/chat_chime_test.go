@@ -281,7 +281,7 @@ func TestChimeProcess(t *testing.T) {
 		if len(calls) != 1 {
 			t.Fatalf("provider calls = %d, want 1", len(calls))
 		}
-		if calls[0].Static != chatprompt.Static() || calls[0].MaxTokens != chatprompt.ChimeMaxTokens {
+		if calls[0].Static != chatprompt.StaticFor("uk") || calls[0].MaxTokens != chatprompt.ChimeMaxTokens {
 			t.Error("a chime-in request must use the conversation persona as its static text and the chime token cap")
 		}
 		if !strings.Contains(calls[0].Dynamic, "unprompted chance to speak up") || !strings.Contains(calls[0].User, chimeEligibleText) {

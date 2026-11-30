@@ -6573,6 +6573,20 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   no web address (it names the places to read and watch), and the content tests hold the text to 6,000 to 12,000 tokens
   by a runes/4 count, keep the exact canon numbers, the Contradictions and Not on record sections, and assert the
   Xenobot-72 identity is present with no legacy project names.
+- Conversation reply language (Phase 38, `xenobot/utils/xenopersona/persona_uk.md`, `chatprompt.StaticFor`, `chat_language.go`). The language is an
+  instruction chosen by the group's stored language (`lang.GetGroupLanguage`), never a guess about the message. (1) `chatprompt.Dynamic` adds
+  `ReplyLanguageLine` ("Reply language: reply in Ukrainian (Українська). ...") beside the old `Group language:` label, and `chatBuildRequest` and
+  `chatChimeRequest` end the user turn with `ReplyLanguageReminder`, the last line, after `ReplyNote`. (2) `StaticFor("uk")` returns the Ukrainian persona
+  (`persona_uk.md`, Ukrainian example lines) plus the same English archive; every other code gets `persona.md`, whose Language section now says to follow
+  the "Reply language" line. Each variant is the same bytes for every chat of that language, so the provider caches one text per language; `persona.md`
+  and `persona_uk.md` must change together. (3) After a conversation answer, `chatScriptMismatch` (Cyrillic against Latin letters, at least 12 letters,
+  `uk` and `ru` expect Cyrillic, `en es fr pt id` expect Latin, other languages are never judged) triggers one retry with `chatLanguageRetryNote`, unless
+  the member's message names a language or a translation (`chatExplicitLanguageRequest`, deliberately wide). The retry is the one extra provider call the
+  guard makes, spends no budget unit and is not a breaker failure; a failed or empty retry leaves the first answer. Stated limit: the check cannot tell
+  Ukrainian from Russian. (4) `chatDropForeignBotTurns` removes the bot's own transcript lines in the other script before the request is built, so old
+  replies in another language never teach the next one; members' lines are kept. No new goroutine, drain, key or handler group; the 70 s worst-case
+  shutdown figure is unchanged. `TestChatScriptMismatch`, `TestChatExplicitLanguageRequest`, `TestChatDropForeignBotTurns`,
+  `TestChatWithLanguageRetryKeepsReminderLast`, `TestStaticSystemTextForPicksByLanguage` and `TestReplyLanguageInstruction` hold it.
 - A missing i18n key returns `""` with an error callers ignore; a typo'd key in Go ships an empty message. Copy key
   names from `locales/en.yml`. `locales/config.yml` is the help alt-name pseudo-locale, not a language.
 - Ukrainian and English texts follow the style guide and glossary in `docs/src/content/docs/contributing/locale-style.md`
