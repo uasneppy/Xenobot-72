@@ -145,3 +145,28 @@ func TestCleanFileContent(t *testing.T) {
 		t.Errorf("CleanFileContent(cut trims trailing) = %q, want %q", got, "abc")
 	}
 }
+
+func TestReplyLanguageInstruction(t *testing.T) {
+	if got := ReplyLanguageName("uk", "Українська"); got != "Ukrainian (Українська)" {
+		t.Errorf("ReplyLanguageName = %q", got)
+	}
+	if got := ReplyLanguageName("en", "English"); got != "English" {
+		t.Errorf("ReplyLanguageName(en) = %q", got)
+	}
+	if got := ReplyLanguageName("xx", "Own"); got != "Own" {
+		t.Errorf("ReplyLanguageName(xx) = %q", got)
+	}
+	dyn := Dynamic(Chat{Title: "T", Language: "Українська", Date: "2026-11-30", ReplyLanguage: "Ukrainian (Українська)"})
+	if !strings.Contains(dyn, "Reply language: reply in Ukrainian (Українська).") || !strings.Contains(dyn, "Group language: Українська") {
+		t.Errorf("dynamic block lacks the instruction or the label: %q", dyn)
+	}
+	if strings.Contains(Dynamic(Chat{Title: "T", Language: "x", Date: "d"}), "Reply language") {
+		t.Error("an instruction was added with no reply language")
+	}
+	if got := ReplyLanguageReminder("Ukrainian"); !strings.HasPrefix(got, "Reply language: Ukrainian") || ReplyLanguageReminder("") != "" {
+		t.Errorf("ReplyLanguageReminder = %q", got)
+	}
+	if StaticFor("uk") == StaticFor("en") || StaticFor("en") != Static() {
+		t.Error("StaticFor does not pick the variant by code")
+	}
+}

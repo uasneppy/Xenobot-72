@@ -475,7 +475,8 @@ func chimeThreadNewestIs(ctx context.Context, client *redis.Client, job chatChim
 // static text (so the provider's prompt cache is shared), the group's dynamic block with the tone, the
 // style and the admins' card and the code-owned chime-in instruction, and the thread as the user text.
 func chatChimeRequest(ctx context.Context, job chatChimeJob, entries []chatLogEntry, transcript []chatHistoryEntry) chatRequest {
-	_, language := chatLanguageName(ctx, job.chatID)
+	code, language := chatLanguageName(ctx, job.chatID)
+	replyLanguage := chatprompt.ReplyLanguageName(code, language)
 	date := chimeNow().In(chatClock(ctx, job.chatID)).Format("2006-01-02")
 	voice := chatVoiceOf(ctx, job.chatID, job.threadID)
 	before, since := chimeConversation(job, entries, transcript)
@@ -483,13 +484,17 @@ func chatChimeRequest(ctx context.Context, job chatChimeJob, entries []chatLogEn
 	if job.kind == chatprompt.ChimeQuestion && !job.askedAt.IsZero() {
 		minutes = int(chimeNow().Sub(job.askedAt).Minutes())
 	}
+	user := chatprompt.ChimeUser(before, since, job.turn, job.kind, minutes)
+	if reminder := chatprompt.ReplyLanguageReminder(replyLanguage); reminder != "" {
+		user += "\n\n" + reminder
+	}
 	return chatRequest{
-		Static: chatprompt.Static(),
+		Static: chatprompt.StaticFor(code),
 		Dynamic: chatprompt.ChimeDynamic(chatprompt.Chat{
 			Title: job.chatTitle, Language: language, Date: date, BotUsername: job.bot.Username,
-			Tone: voice.Tone, Card: voice.Card, Style: voice.Style,
+			Tone: voice.Tone, Card: voice.Card, Style: voice.Style, ReplyLanguage: replyLanguage,
 		}, job.kind),
-		User:      chatprompt.ChimeUser(before, since, job.turn, job.kind, minutes),
+		User:      user,
 		MaxTokens: chatprompt.ChimeMaxTokens,
 	}
 }

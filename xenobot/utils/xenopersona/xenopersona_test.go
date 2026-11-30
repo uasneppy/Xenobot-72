@@ -114,3 +114,49 @@ func TestArchiveWritesNoAddress(t *testing.T) {
 		t.Errorf("the static text contains an address: %q", m)
 	}
 }
+
+// TestStaticSystemTextForPicksByLanguage proves the Ukrainian variant is selected by the group's
+// language code alone, is stable, shares the archive and writes its example lines in Ukrainian.
+func TestStaticSystemTextForPicksByLanguage(t *testing.T) {
+	uk := StaticSystemTextFor("uk")
+	if uk != StaticSystemTextFor(" UK ") {
+		t.Error("the code is not matched without regard to case and spaces")
+	}
+	for _, code := range []string{"", "en", "ru", "xx"} {
+		if StaticSystemTextFor(code) != StaticSystemText() {
+			t.Errorf("code %q did not get the default text", code)
+		}
+	}
+	if uk == StaticSystemText() {
+		t.Fatal("the Ukrainian variant is the default text")
+	}
+	if !strings.HasPrefix(uk, strings.TrimSpace(personaUKMD)+separator) {
+		t.Error("the Ukrainian text does not start with the Ukrainian persona")
+	}
+	if !strings.HasSuffix(uk, strings.TrimSpace(archiveMD[strings.Index(archiveMD, "-->")+3:])) {
+		t.Error("the Ukrainian text does not end with the archive")
+	}
+	for _, want := range []string{"Запит відхилено.", "Xenobot-72", "364,117", "Reply language"} {
+		if !strings.Contains(uk, want) {
+			t.Errorf("the Ukrainian text lacks %q", want)
+		}
+	}
+	if strings.Contains(strings.TrimSpace(personaUKMD), "Request denied.") {
+		t.Error("an English example line is in the Ukrainian persona")
+	}
+}
+
+// TestUkrainianPersonaHasNothingThatVaries keeps per-chat values out of the second cached text and
+// holds its size in the same band as the default one.
+func TestUkrainianPersonaHasNothingThatVaries(t *testing.T) {
+	text := StaticSystemTextFor("uk")
+	if regexp.MustCompile(`\{\{|\{[A-Za-z_][A-Za-z0-9_]*\}`).MatchString(text) {
+		t.Error("a template placeholder is in the Ukrainian text")
+	}
+	if regexp.MustCompile(`\b20[2-9][0-9]-[01][0-9]-[0-3][0-9]\b`).MatchString(strings.TrimSpace(personaUKMD)) {
+		t.Error("a date is in the Ukrainian persona")
+	}
+	if tokens := utf8.RuneCountInString(text) / 4; tokens < 6000 || tokens > 12000 {
+		t.Errorf("Ukrainian static text is about %d tokens, want 6,000 to 12,000", tokens)
+	}
+}

@@ -270,17 +270,22 @@ func chatLanguageName(ctx context.Context, chatID int64) (code, name string) {
 // ambient topic chatter, the transcript, the quoted message, the message to answer and any
 // attached text files. No user ID, username or chat ID is in any of them.
 func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambient, history []chatprompt.Turn, media chatDownloadedMedia) chatRequest {
-	_, language := chatLanguageName(ctx, job.chatID)
+	code, language := chatLanguageName(ctx, job.chatID)
+	replyLanguage := chatprompt.ReplyLanguageName(code, language)
 	date := time.Now().In(chatClock(ctx, job.chatID)).Format("2006-01-02")
 	user := func(notes []string) string {
-		return chatprompt.UserWithMemory(job.memoryNotes, chatprompt.UserWithMedia(ambient, history, job.quoted, job.turn, media.Files, notes))
+		text := chatprompt.UserWithMemory(job.memoryNotes, chatprompt.UserWithMedia(ambient, history, job.quoted, job.turn, media.Files, notes))
+		if reminder := chatprompt.ReplyLanguageReminder(replyLanguage); reminder != "" {
+			text += "\n\n" + reminder
+		}
+		return text
 	}
 	voice := chatVoiceOf(ctx, job.chatID, job.threadID)
 	req := chatRequest{
-		Static: chatprompt.Static(),
+		Static: chatprompt.StaticFor(code),
 		Dynamic: chatprompt.Dynamic(chatprompt.Chat{
 			Title: job.chatTitle, Language: language, Date: date, BotUsername: botUsername,
-			Tone: voice.Tone, Card: voice.Card, Style: voice.ReplyStyle,
+			Tone: voice.Tone, Card: voice.Card, Style: voice.ReplyStyle, ReplyLanguage: replyLanguage,
 		}),
 		User:        user(media.mediaNotes(job.audioSeen)),
 		Attachments: media.Attachments,
