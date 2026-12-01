@@ -242,6 +242,50 @@ func Complete(ctx context.Context, id int64, token string) error {
 	return nil
 }
 
+// Take deletes the row only while it still carries token in state acting, and reports whether it did. The
+// worker takes a row right before it sends the line: the row is gone before the line goes out, so nothing
+// that happens after the send (a failed write, a crash) can make the bot ask twice, and a delete, a forget or
+// a stale release that removed or took the row first means nothing is sent.
+func Take(ctx context.Context, id int64, token string) (bool, error) {
+	if err := checkToken(token); err != nil {
+		return false, err
+	}
+	if db.DB == nil {
+		return false, xenoerrors.Wrap(errNoDatabase, "take a follow-up")
+	}
+	res := db.DB.WithContext(ctx).
+		Where("id = ? AND claim_token = ? AND state = ?", id, token, models.ChatFollowupActing).
+		Delete(&models.ChatFollowup{})
+	if res.Error != nil {
+		return false, xenoerrors.Wrap(res.Error, "take a follow-up")
+	}
+	return res.RowsAffected == 1, nil
+}
+
+// Restore puts a taken row back as pending, due at dueAt (UTC, whole seconds), with its ID, message, topic,
+// text, day, attempts and created_at unchanged and no claim. It is only for a row whose send never happened
+// (a rate limit). It skips the caps, because it gives back the slot the row held a moment earlier, and it
+// writes nothing when the ID or a row of the same member and day exists by now (ON CONFLICT DO NOTHING). It
+// reports whether it wrote.
+func Restore(ctx context.Context, row models.ChatFollowup, dueAt time.Time) (bool, error) {
+	if row.ID <= 0 || dueAt.IsZero() {
+		return false, ErrInvalidEntry
+	}
+	if db.DB == nil {
+		return false, xenoerrors.Wrap(errNoDatabase, "restore a follow-up")
+	}
+	back := models.ChatFollowup{
+		ID: row.ID, ChatID: row.ChatID, UserID: row.UserID, MessageID: row.MessageID, ThreadID: row.ThreadID,
+		What: row.What, EventOn: row.EventOn, DueAt: utcSecond(dueAt), State: models.ChatFollowupPending,
+		Attempts: row.Attempts, CreatedAt: row.CreatedAt,
+	}
+	res := db.DB.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&back)
+	if res.Error != nil {
+		return false, xenoerrors.Wrapf(res.Error, "restore a follow-up of chat %d", row.ChatID)
+	}
+	return res.RowsAffected == 1, nil
+}
+
 // Release returns the row, while it still carries token in state acting, to pending with the token and
 // the claim time cleared and due_at moved to dueAt (UTC, whole seconds) on every release. With
 // countAttempt it also adds one attempt, and deletes the row instead when its counted attempts would
