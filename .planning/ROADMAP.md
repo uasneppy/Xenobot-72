@@ -137,7 +137,7 @@ Full phase details, success criteria, verification, security audits (`SECURED`),
   3. A member who leaves the group, is kicked or types `/forgetme` leaves no notes and no open follow-ups behind in that group, and `/forgetme` says so; notes idle for 180 days expire; the owner turning Memories or Conversations off deletes the group's follow-ups, turning Conversations or the Message log off deletes its lore, and an admin turning Lore or Follow-ups off deletes that data without it resurfacing on the next On.
   4. From the private Settings, a group's admin opens the "Remembers" sub-page from the Personality page, switches Lore and Follow-ups (refused until the owner's switches allow it, while Off always works), sees how many lore items and follow-ups are kept, reads the lore items read-only and clears the lore behind a two-tap card that a lore run already in flight never undoes; the sub-page is private only, hidden in a Staff Group and fits all 8 locales within the 64-byte callback and eight-row limits.
   5. Every new setting is off by default and, with Lore and Follow-ups off or no lore stored, every provider request is byte-identical to today's; without Redis lore stays inert and follow-ups wait without being lost or sent; logs carry only chat and user IDs, error classes and counts; the new tables stay out of backup, export, import, reset and Copy Settings; and no new shutdown drain, handler group or command exists.
-**Plans**: 7/19 plans executed (one per Opus task, Tasks 6 and 7 merged; serial waves 1-19 because executors share one working tree)
+**Plans**: 8/19 plans executed (one per Opus task, Tasks 6 and 7 merged; serial waves 1-19 because executors share one working tree)
 
 Plans:
 - [x] 38-01-PLAN.md — migration, models and test-harness registration (Opus Task 1)
@@ -147,7 +147,7 @@ Plans:
 - [x] 38-05-PLAN.md — member notes idle expiry (Task 5)
 - [x] 38-06-PLAN.md — lore and follow-up prompts in chatprompt (Tasks 6 and 7)
 - [x] 38-07-PLAN.md — lore callbacks in replies and chime-ins (Task 8)
-- [ ] 38-08-PLAN.md — lore gate in the log watcher (Task 9)
+- [x] 38-08-PLAN.md — lore gate in the log watcher (Task 9)
 - [ ] 38-09-PLAN.md — lore lane and job (Task 10)
 - [ ] 38-10-PLAN.md — follow-up extraction in the notes writer (Task 11)
 - [ ] 38-11-PLAN.md — follow-up worker (Task 12)
@@ -192,6 +192,6 @@ Phases execute in numeric order: 38 → 39 → 40 (36 and 37 are already shipped
 |-------|-----------|----------------|--------|-----------|
 | 36. Member Memory Notes | v1.4 | Built outside GSD | Complete | 2026-11-28 |
 | 37. Speaks Up | v1.4 | Built outside GSD | Complete | 2026-11-29 |
-| 38. Remembers | v1.4 | 7/19 | In Progress | - |
+| 38. Remembers | v1.4 | 8/19 | In Progress | - |
 | 39. Shows Up | v1.4 | 0/TBD | Not started | - |
 | 40. Bigger Bets | v1.4 | 0/TBD | Not started | - |
