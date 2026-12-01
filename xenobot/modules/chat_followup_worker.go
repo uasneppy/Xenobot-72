@@ -442,20 +442,25 @@ func (r *followupRun) checkBreakerAndBudgets() followupVerdict {
 // request builds the one provider request: the shared persona text, the group's usual dynamic block with
 // the follow-up instruction, and the plan as an untrusted note.
 func (r *followupRun) request() chatRequest {
-	_, language := chatLanguageName(r.ctx, r.row.ChatID)
+	code, language := chatLanguageName(r.ctx, r.row.ChatID)
+	replyLanguage := chatprompt.ReplyLanguageName(code, language)
 	title := ""
 	if chat, err := chats.GetChatBasicInfoCachedContext(r.ctx, r.row.ChatID); err == nil && chat != nil {
 		title = chat.ChatName
 	}
 	voice := chatVoiceOf(r.ctx, r.row.ChatID, r.row.ThreadID)
 	today := r.local().Format(followupDayLayout)
+	user := chatprompt.FollowupUser(r.row.What, r.row.EventOn, today)
+	if reminder := chatprompt.ReplyLanguageReminder(replyLanguage); reminder != "" {
+		user += "\n\n" + reminder
+	}
 	return chatRequest{
-		Static: chatprompt.Static(),
+		Static: chatprompt.StaticFor(code),
 		Dynamic: chatprompt.FollowupDynamic(chatprompt.Chat{
 			Title: title, Language: language, Date: today, BotUsername: r.b.Username,
-			Tone: voice.Tone, Card: voice.Card,
+			Tone: voice.Tone, Card: voice.Card, ReplyLanguage: replyLanguage,
 		}),
-		User:      chatprompt.FollowupUser(r.row.What, r.row.EventOn, today),
+		User:      user,
 		MaxTokens: chatprompt.FollowupMaxTokens,
 	}
 }

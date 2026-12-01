@@ -258,12 +258,18 @@ func TestFollowupWorkerSends(t *testing.T) {
 	call := calls[0]
 	instruction := chatprompt.FollowupDynamic(chatprompt.Chat{})
 	instruction = instruction[strings.LastIndex(instruction, "\n\n"):]
+	code, own := chatLanguageName(context.Background(), row.ChatID)
+	replyLanguage := chatprompt.ReplyLanguageName(code, own)
 	switch {
-	case call.Static != chatprompt.Static():
-		t.Error("the static text is not the shared persona text")
+	case call.Static != chatprompt.StaticFor(code):
+		t.Error("the static text is not the shared persona text of the group's language")
+	case !strings.Contains(call.Dynamic, chatprompt.ReplyLanguageLine(replyLanguage)):
+		t.Errorf("the dynamic text lacks the reply language instruction:\n%s", call.Dynamic)
+	case !strings.HasSuffix(call.User, chatprompt.ReplyLanguageReminder(replyLanguage)):
+		t.Errorf("the user text does not end with the reply language reminder:\n%s", call.User)
 	case !strings.HasSuffix(call.Dynamic, instruction):
 		t.Errorf("the dynamic text does not end with the follow-up instruction:\n%s", call.Dynamic)
-	case !strings.Contains(call.User, row.What) || !strings.HasSuffix(call.User, chatprompt.ReplyNote):
+	case !strings.Contains(call.User, row.What) || !strings.Contains(call.User, chatprompt.ReplyNote):
 		t.Errorf("the user text lacks the plan or the reply note:\n%s", call.User)
 	case call.MaxTokens != chatprompt.FollowupMaxTokens:
 		t.Errorf("max tokens = %d", call.MaxTokens)
