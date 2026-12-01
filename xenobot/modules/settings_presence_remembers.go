@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"html"
 	"strconv"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -32,10 +33,17 @@ const (
 	settingsActPresenceLoreClearAsk = "pq"
 	// settingsActPresenceLoreClearYes is the card's Yes (field e, the expiry minute).
 	settingsActPresenceLoreClearYes = "pj"
+	// settingsActPresenceLoreView is the read-only lore list (P38-07, field v, the page); it writes nothing.
+	settingsActPresenceLoreView = "pl"
 
 	// settingsPresenceControlLore and settingsPresenceControlFollowups are the two switches (tg only).
 	settingsPresenceControlLore      = "lo"
 	settingsPresenceControlFollowups = "fu"
+
+	// settingsLoreViewPerPage is how many lore items the read-only view draws a page.
+	settingsLoreViewPerPage = 6
+	// settingsLoreViewItemRunes is the longest an item is drawn, in runes; a longer one is cut and ends in an ellipsis.
+	settingsLoreViewItemRunes = 100
 )
 
 // settingsRemembersLoreRead and settingsRemembersFollowupCount are the page's reads of the stored data,
@@ -71,6 +79,14 @@ func settingsPresenceRemembersActions() map[string]settingsPageAction {
 				return private(f) && ok
 			},
 			Run: settingsPresenceRunLoreClearYes,
+		},
+		settingsActPresenceLoreView: {
+			Fields: []string{"v"}, Right: settingsRightAdmin,
+			Validate: func(f map[string]string) bool {
+				_, ok := settingsParseNumber(f["v"], 1)
+				return private(f) && ok
+			},
+			Run: settingsPresenceRunLoreView,
 		},
 	}
 }
@@ -119,6 +135,10 @@ func renderSettingsPresenceRemembers(v settingsView, stored presence.Settings, s
 		if clear, ok := k.button(settingsText(v.Tr, "settings_btn_pm_clear"), map[string]string{"a": settingsActPresenceLoreClearAsk}); ok {
 			k.row(clear)
 		}
+		// P38-07: the read-only list sits under Clear, only while lore holds items.
+		if view, ok := k.button(settingsText(v.Tr, "settings_btn_pm_view"), map[string]string{"a": settingsActPresenceLoreView, "v": "1"}); ok {
+			k.row(view)
+		}
 	}
 	var nav []gotgbot.InlineKeyboardButton
 	if back, ok := k.button(settingsText(v.Tr, "settings_btn_back"), map[string]string{"a": settingsActPresencePersonality}); ok {
@@ -129,6 +149,59 @@ func renderSettingsPresenceRemembers(v settingsView, stored presence.Settings, s
 	}
 	k.row(nav...)
 	return k.screen(settingsCompose(v, "settings_pm_title", body, notice, false))
+}
+
+// settingsLoreViewPages is the number of pages of n items (at least one).
+func settingsLoreViewPages(n int) int {
+	return max(1, (n+settingsLoreViewPerPage-1)/settingsLoreViewPerPage)
+}
+
+// settingsLoreViewItem draws one item: cut at settingsLoreViewItemRunes with an ellipsis, and only then
+// HTML-escaped, because the text is written by a model from the group's messages.
+func settingsLoreViewItem(item string) string {
+	if runes := []rune(item); len(runes) > settingsLoreViewItemRunes {
+		return html.EscapeString(string(runes[:settingsLoreViewItemRunes])) + "…"
+	}
+	return html.EscapeString(item)
+}
+
+// renderSettingsPresenceLoreView draws one page of the read-only lore list: the intro, the numbered items of
+// the page, the page line when there are several pages, Prev and Next, then Back to the sub-page and Close.
+// The page is clamped to 1..pages. It is pure and writes nothing.
+func renderSettingsPresenceLoreView(v settingsView, items []string, page int) settingsScreen {
+	pages := settingsLoreViewPages(len(items))
+	page = min(max(page, 1), pages)
+	body := []string{settingsText(v.Tr, "settings_pm_view_intro"), ""}
+	first := (page - 1) * settingsLoreViewPerPage
+	for i := first; i < min(first+settingsLoreViewPerPage, len(items)); i++ {
+		body = append(body, strconv.Itoa(i+1)+". "+settingsLoreViewItem(items[i]))
+	}
+	if pages > 1 {
+		body = append(body, "", settingsText(v.Tr, "staff_panel_page", i18n.TranslationParams{"page": page, "pages": pages}))
+	}
+
+	k := newSettingsKeyboard(v)
+	var pager []gotgbot.InlineKeyboardButton
+	if page > 1 {
+		if prev, ok := k.button(settingsText(v.Tr, "staff_panel_prev"), map[string]string{"a": settingsActPresenceLoreView, "v": strconv.Itoa(page - 1)}); ok {
+			pager = append(pager, prev)
+		}
+	}
+	if page < pages {
+		if next, ok := k.button(settingsText(v.Tr, "staff_panel_next"), map[string]string{"a": settingsActPresenceLoreView, "v": strconv.Itoa(page + 1)}); ok {
+			pager = append(pager, next)
+		}
+	}
+	k.row(pager...)
+	var nav []gotgbot.InlineKeyboardButton
+	if back, ok := k.button(settingsText(v.Tr, "settings_btn_back"), map[string]string{"a": settingsActPresenceRemembers}); ok {
+		nav = append(nav, back)
+	}
+	if closeBtn, ok := k.button(settingsText(v.Tr, "settings_btn_close"), map[string]string{"a": settingsActClose}); ok {
+		nav = append(nav, closeBtn)
+	}
+	k.row(nav...)
+	return k.screen(settingsCompose(v, "settings_pm_title", body, "", false))
 }
 
 // renderSettingsPresenceLoreClearCard draws the Clear lore card: the question, Yes carrying the expiry and
@@ -354,4 +427,26 @@ func settingsPresenceRunLoreClearYes(p *settingsPress) *settingsScreen {
 	}
 	log.Infof("[Settings] user %d cleared the lore of chat %d", p.query.From.Id, p.group.Id)
 	return settingsRemembersDraw(p, nil, settingsNoticeOK(settingsText(p.tr, "settings_pm_cleared")))
+}
+
+// settingsPresenceRunLoreView draws one page of the read-only lore list. The page is clamped, so a press past
+// the end shows the last page; with no lore stored (a stale press) it draws the sub-page. It writes nothing.
+func settingsPresenceRunLoreView(p *settingsPress) *settingsScreen {
+	if settingsPresenceGroupRefused(p) || settingsPresenceStaffGate(p) {
+		return nil
+	}
+	page, _ := settingsParseNumber(p.fields["v"], 1)
+	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
+	defer cancel()
+	lore, err := settingsRemembersLoreRead(ctx, p.group.Id)
+	if err != nil {
+		log.WithField("chat_id", p.group.Id).Warn("[Settings] the group lore could not be read for the lore list")
+		p.cannotOpen()
+		return nil
+	}
+	if len(lore.Items) == 0 {
+		return settingsRemembersDraw(p, nil, "")
+	}
+	screen := renderSettingsPresenceLoreView(p.view(), lore.Items, page)
+	return &screen
 }

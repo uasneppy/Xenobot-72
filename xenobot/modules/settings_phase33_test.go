@@ -29,6 +29,8 @@ func settingsPhase33Codes() []settingsPhase33Code {
 		{settingsActPresenceRemembers, settingsPagePresence, nil},
 		{settingsActPresenceLoreClearAsk, settingsPagePresence, nil},
 		{settingsActPresenceLoreClearYes, settingsPagePresence, []string{"e", "1"}},
+		// Phase 38 (P38-07): the read-only lore list.
+		{settingsActPresenceLoreView, settingsPagePresence, []string{"v", "1"}},
 	}
 }
 

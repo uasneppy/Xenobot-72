@@ -4006,6 +4006,8 @@ settings_pm_need_memories: "Pemilik grup harus mengaktifkan Memori di pengaturan
 settings_pm_inactive_note: "Lore memerlukan pemilik grup mengaktifkan Percakapan dan Log pesan; tindak lanjut memerlukan Percakapan dan Memori. Sampai saat itu saklar ini tidak berfungsi."
 settings_pm_notice: "Lore disusun dari log pesan beberapa kali sehari: pesan terbaru (nama depan dan teks, tanpa ID atau nama pengguna) dikirim ke penyedia AI grup, dan lore ditulis tanpa menyebut nama anggota. Tindak lanjut hanya dibuat dari pesan yang dikirim anggota kepada saya. Tindak lanjut seorang anggota hilang saat dia keluar atau mengetik /forgetme; lore milik grup dan tetap ada sampai admin menghapusnya."
 settings_pm_hint: "Mematikan lore menghapusnya; mematikan tindak lanjut menghapus yang menunggu. Tindak lanjut adalah satu baris keesokan harinya antara 09:00 dan 21:00, sebagai balasan pesan anggota."
+settings_btn_pm_view: "📜 Lihat lore"
+settings_pm_view_intro: "Yang saya ingat tentang grup ini:"
 settings_ps_saved_card: "Kartu karakter disimpan."
 settings_ps_cleared_card: "Kartu karakter dihapus."
 settings_ps_wait_ended: "Penantian berakhir dan tidak ada yang berubah. Buka Angkat Bicara dan coba lagi."

@@ -4011,6 +4011,8 @@ settings_pm_need_memories: "El dueño del grupo debe activar Memoria en los ajus
 settings_pm_inactive_note: "El lore necesita que el dueño del grupo active Conversaciones y Registro de mensajes; los seguimientos, Conversaciones y Memoria. Hasta entonces estos interruptores no hacen nada."
 settings_pm_notice: "El lore se escribe a partir del registro de mensajes unas veces al día: los mensajes más recientes (nombres de pila y texto, sin IDs ni nombres de usuario) van al proveedor de IA del grupo, y el lore se redacta sin nombrar a los miembros. Los seguimientos se crean solo a partir de un mensaje que un miembro me envió. Los seguimientos de un miembro se borran cuando sale o escribe /forgetme; el lore pertenece al grupo y se queda hasta que un admin lo borre."
 settings_pm_hint: "Desactivar el lore lo borra; desactivar los seguimientos borra los que esperan. Un seguimiento es una línea al día siguiente entre las 09:00 y las 21:00, como respuesta al mensaje del miembro."
+settings_btn_pm_view: "📜 Ver el lore"
+settings_pm_view_intro: "Esto es lo que recuerdo de este grupo:"
 settings_ps_saved_card: "Tarjeta de carácter guardada."
 settings_ps_cleared_card: "Tarjeta de carácter borrada."
 settings_ps_wait_ended: "La espera terminó y no cambió nada. Abre Tomar la palabra e inténtalo de nuevo."

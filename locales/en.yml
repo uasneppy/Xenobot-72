@@ -2771,6 +2771,8 @@ settings_pm_need_memories: "The group owner must enable Memory in settings first
 settings_pm_inactive_note: "Lore needs the group owner to enable Conversations and Message log; follow-ups need Conversations and Memory. Until then these switches do nothing."
 settings_pm_notice: "Lore is written from the message log a few times a day: the newest messages (first names and text, no IDs or usernames) go to the group's AI provider, and the lore is written not to name members. Follow-ups are made only from a message a member sent to me. A member's follow-ups go when they leave or type /forgetme; lore belongs to the group and stays until an admin clears it."
 settings_pm_hint: "Turning lore off deletes it; turning follow-ups off deletes the waiting ones. A follow-up is one line the next day between 09:00 and 21:00, as a reply to the member's message."
+settings_btn_pm_view: "📜 Show lore"
+settings_pm_view_intro: "What I keep about this group:"
 settings_ps_saved_card: "Character card saved."
 settings_ps_cleared_card: "Character card cleared."
 settings_ps_wait_ended: "The wait ended and nothing changed. Open Speaking up and try again."

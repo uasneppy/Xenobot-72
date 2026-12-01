@@ -3949,6 +3949,8 @@ settings_pm_need_memories: "Le propriétaire du groupe doit d'abord activer Mém
 settings_pm_inactive_note: "Le lore exige que le propriétaire du groupe active Conversations et Journal des messages ; les relances, Conversations et Mémoire. D'ici là, ces interrupteurs ne font rien."
 settings_pm_notice: "Le lore est rédigé à partir du journal des messages quelques fois par jour : les derniers messages (prénoms et texte, sans ID ni nom d'utilisateur) vont au fournisseur d'IA du groupe, et le lore est rédigé sans nommer les membres. Les relances ne viennent que d'un message qu'un membre m'a envoyé. Les relances d'un membre disparaissent quand il quitte le groupe ou écrit /forgetme ; le lore appartient au groupe et reste jusqu'à ce qu'un admin l'efface."
 settings_pm_hint: "Désactiver le lore le supprime ; désactiver les relances supprime celles en attente. Une relance est une ligne le lendemain entre 09:00 et 21:00, en réponse au message du membre."
+settings_btn_pm_view: "📜 Voir le lore"
+settings_pm_view_intro: "Ce que je retiens de ce groupe :"
 settings_ps_saved_card: "Fiche de caractère enregistrée."
 settings_ps_cleared_card: "Fiche de caractère effacée."
 settings_ps_wait_ended: "L'attente est terminée et rien n'a changé. Ouvrez Prendre la parole et réessayez."

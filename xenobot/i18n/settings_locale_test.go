@@ -1062,6 +1062,8 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_btn_pm_followups":         {28, 36},
 	"settings_btn_pm_clear":             {20, 28},
 	"settings_pm_clear_ask":             {130, 170},
+	"settings_btn_pm_view":              {20, 28},
+	"settings_pm_view_intro":            {40, 56},
 	"settings_pm_cleared":               {24, 34},
 	"settings_pm_need_memories":         {60, 90},
 	"settings_pm_inactive_note":         {180, 240},
@@ -1465,7 +1467,7 @@ func TestSettingsLabelLengths(t *testing.T) {
 		// The Speaking up sub-page's two-column list buttons and the Personality page's new row (Phase 37).
 		"settings_btn_ps_topics", "settings_btn_ps_card", "settings_btn_pf_speaking",
 		// The Personality page's Remembers row and the sub-page's Clear lore button (Phase 38).
-		"settings_btn_pf_remembers", "settings_btn_pm_clear",
+		"settings_btn_pf_remembers", "settings_btn_pm_clear", "settings_btn_pm_view",
 	}
 	// The Backup page's 21 exportable module cells (Phase 30, updated Phase 33 with presence): each is drawn with
 	// ✅ or ⬜ plus a space and its human-readable backup_module_<name> label (<= 20 code points).

@@ -68,8 +68,8 @@ func settingsRemembersLoreItems(t *testing.T, chatID int64) int {
 }
 
 // TestSettingsRemembers: the Personality page has a full-width Remembers row and eight rows; the sub-page
-// draws both state lines, the counts, the notice and the hint with rows [1 1 2], or [1 1 1 2] with lore
-// stored; Back returns to the Personality page; opening writes nothing.
+// draws both state lines, the counts, the notice and the hint with rows [1 1 2], or [1 1 1 1 2] with lore
+// stored (Clear, then the read-only Show lore row of P38-07); Back returns to the Personality page; opening writes nothing.
 func TestSettingsRemembers(t *testing.T) {
 	t.Run("the Personality row opens the sub-page and opening writes nothing", func(t *testing.T) {
 		env, m := newSettingsPersonalityEnv(t)
@@ -110,13 +110,13 @@ func TestSettingsRemembers(t *testing.T) {
 		}
 	})
 
-	t.Run("lore stored adds the Clear row", func(t *testing.T) {
+	t.Run("lore stored adds the Clear and Show lore rows", func(t *testing.T) {
 		env, m := settingsRemembersMenu(t, true, true, true)
 		settingsRemembersSeedLore(t, env.chat.Id, "Fridays are quiz night", "The cat is called Pixel")
 		m.press("a", settingsActPresenceRemembers)
 		_, keyboard := m.last()
-		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 2}) {
-			t.Errorf("row widths = %v, want [1 1 1 2] with lore stored", widths)
+		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 2}) {
+			t.Errorf("row widths = %v, want [1 1 1 1 2] with lore stored", widths)
 		}
 		if _, ok := settingsButtonByMarker(keyboard, "settings_btn_pm_clear"); !ok {
 			t.Error("no Clear lore button with lore stored")
