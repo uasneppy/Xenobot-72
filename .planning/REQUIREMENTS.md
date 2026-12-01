@@ -26,7 +26,7 @@ Milestone goal: the bot feels like a real member of a group. Phases 36 and 37 we
 
 ### Dated follow-ups (Phase 38)
 
-- [ ] **FUP-01**: With follow-ups on and the owner's Memories switch on, a dated plan of the member's own, stated in a message addressed to the bot (an exam, a trip, an event, a launch or deadline), is stored durably, bounded per member and per group, one per member per day, and never for health, money, law, relationships, family, politics, religion, a job search or another person.
+- [x] **FUP-01**: With follow-ups on and the owner's Memories switch on, a dated plan of the member's own, stated in a message addressed to the bot (an exam, a trip, an event, a launch or deadline), is stored durably, bounded per member and per group, one per member per day, and never for health, money, law, relationships, family, politics, religion, a job search or another person.
 - [ ] **FUP-02**: The bot asks once how it went: the day after the event, in the group's waking hours in its own time zone, as a reply to the message that created it, never with an @-mention, and never after the member left, typed `/forgetme`, or a switch was turned off.
 - [x] **FUP-03**: Follow-ups survive restarts and a second replica (conditional claims, stale-claim release), join `StopChat` with no new drain, and a failed provider call, a send of unknown outcome or a cancelled shutdown never causes a second question or a canned error line.
 
@@ -37,7 +37,7 @@ Milestone goal: the bot feels like a real member of a group. Phases 36 and 37 we
 
 ### Settings and safety (Phase 38)
 
-- [ ] **SET-01**: A private Settings sub-page `pm` (from the Personality page) holds the Lore and Follow-ups switches, the Clear lore card, counts and the read-only lore list, behind the existing Owner and admin rights, `PrivateOnly`, hidden in a Staff Group, and fits 8 locales within the callback and row limits.
+- [x] **SET-01**: A private Settings sub-page `pm` (from the Personality page) holds the Lore and Follow-ups switches, the Clear lore card, counts and the read-only lore list, behind the existing Owner and admin rights, `PrivateOnly`, hidden in a Staff Group, and fits 8 locales within the callback and row limits.
 - [x] **SAFE-01**: Logs carry chat and user IDs, error classes and counts only; the new tables stay out of backup, export, import, reset and Copy Settings; there is no new handler group, shutdown drain or command; every new setting is off by default.
 
 ### Shows up (Phase 39, intent; refined by its own research and design)
@@ -84,12 +84,12 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LORE-02 | Phase 38 | Pending |
 | LORE-03 | Phase 38 | Pending |
 | LORE-04 | Phase 38 | Pending |
-| FUP-01 | Phase 38 | Pending |
+| FUP-01 | Phase 38 | Complete |
 | FUP-02 | Phase 38 | Pending |
 | FUP-03 | Phase 38 | Complete |
 | RET-01 | Phase 38 | Pending |
 | RET-02 | Phase 38 | Pending |
-| SET-01 | Phase 38 | Pending |
+| SET-01 | Phase 38 | Complete |
 | SAFE-01 | Phase 38 | Complete |
 | SHOW-01 | Phase 39 | Pending |
 | SHOW-02 | Phase 39 | Pending |
