@@ -2,15 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.4
 milestone_name: A Real Member
-status: planning
-last_updated: "2026-12-01T17:47:14.672Z"
+current_phase: 38
+current_phase_name: Remembers
+status: executing
+stopped_at: v1.4 roadmap created — Phase 38 (Remembers) ready to plan
+last_updated: "2026-12-01T18:29:09.074Z"
 last_activity: 2026-12-01
+last_activity_desc: Phase 38 execution started
+state_head: c6a63cc4814fd75607b922397b700109db3e2596
 progress:
   total_phases: 5
   completed_phases: 2
-  total_plans: 0
+  total_plans: 19
   completed_plans: 0
-  percent: 40
+  percent: 0
 ---
 
 # Project State
@@ -21,16 +26,16 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 See: .planning/ROADMAP.md (v1.4 A Real Member — Phases 36–40; 36–37 shipped outside GSD, 38–40 planned)
 
 **Core value:** My trusted staff can protect every one of my communities from one place. We act on a bad actor across all groups at once, and the bot never lets anyone act in a group where they aren't an admin.
-**Current focus:** Phase 38 — Remembers (v3.5.0; design owner-approved 2026-12-01, ready to plan)
+**Current focus:** Phase 38 — Remembers
 
 ## Current Position
 
-Phase: 38 of 40 (Remembers) — v1.4 phase 3 of 5; Phases 36 and 37 shipped outside GSD
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-01 — v1.4 roadmap created (Phases 36–40; 36 and 37 recorded complete, 38 ready to plan)
+Phase: 38 (Remembers) — EXECUTING
+Plan: 1 of 19
+Status: Executing Phase 38
+Last activity: 2026-12-01 — Phase 38 execution started
 
-Progress: [████░░░░░░] 40% (2 of 5 v1.4 phases complete; no GSD plans yet)
+Progress: [░░░░░░░░░░] 0% (2 of 5 v1.4 phases complete; no GSD plans yet)
 
 
 ## Performance Metrics
