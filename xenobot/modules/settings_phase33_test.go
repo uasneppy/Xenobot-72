@@ -25,6 +25,10 @@ func settingsPhase33Codes() []settingsPhase33Code {
 		{settingsActPresencePersonalityCancel, settingsPagePresence, []string{"t", settingsPresencePartTopics}},
 		// Phase 37: the Speaking up sub-page (its typed parts reuse the three actions above).
 		{settingsActPresenceSpeaking, settingsPagePresence, nil},
+		// Phase 38: the Remembers sub-page.
+		{settingsActPresenceRemembers, settingsPagePresence, nil},
+		{settingsActPresenceLoreClearAsk, settingsPagePresence, nil},
+		{settingsActPresenceLoreClearYes, settingsPagePresence, []string{"e", "1"}},
 	}
 }
 

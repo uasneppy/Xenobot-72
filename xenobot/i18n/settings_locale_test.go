@@ -1052,6 +1052,21 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_btn_ps_topics":            {14, 18},
 	"settings_btn_ps_card":              {12, 20},
 	"settings_btn_pf_speaking":          {16, 22},
+	"settings_btn_pf_remembers":         {16, 24},
+	"settings_pm_title":                 {14, 20},
+	"settings_pm_intro":                 {170, 230},
+	"settings_pm_lore_line":             {26, 34},
+	"settings_pm_followups_line":        {26, 34},
+	"settings_pm_counts":                {70, 90},
+	"settings_btn_pm_lore":              {24, 30},
+	"settings_btn_pm_followups":         {28, 36},
+	"settings_btn_pm_clear":             {20, 28},
+	"settings_pm_clear_ask":             {130, 170},
+	"settings_pm_cleared":               {24, 34},
+	"settings_pm_need_memories":         {60, 90},
+	"settings_pm_inactive_note":         {180, 240},
+	"settings_pm_notice":                {420, 540},
+	"settings_pm_hint":                  {200, 260},
 	"settings_ps_need_owner":            {62, 82},
 	"settings_ps_need_log":              {60, 88},
 	"settings_ps_wait_topics":           {184, 200},
@@ -1120,6 +1135,8 @@ var settingsAlertKeys = []string{
 	// Speaking up Owner-lock refusal alerts (Phase 37).
 	"settings_ps_need_owner",
 	"settings_ps_need_log",
+	// The Remembers sub-page's Memory refusal alert (Phase 38).
+	"settings_pm_need_memories",
 }
 
 // settingsAlertMaxRunes is the length Telegram allows an alert.
@@ -1395,6 +1412,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_rct_wb", "settings_btn_rct_cap",
 		"settings_btn_pc_ambient", "settings_btn_pc_vocative", "settings_btn_pc_pmbrief",
 		"settings_btn_pc_referendum", "settings_btn_pc_inspect",
+		// The Remembers sub-page's two switches (Phase 38).
+		"settings_btn_pm_lore", "settings_btn_pm_followups",
 	}
 	// The full-width toggles that carry the state icon alone in place of {state} (Phase 21, plan 21-07: an event
 	// screen's Silent switch).
@@ -1445,6 +1464,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_pf_topics", "settings_btn_pf_names", "settings_btn_pf_clear",
 		// The Speaking up sub-page's two-column list buttons and the Personality page's new row (Phase 37).
 		"settings_btn_ps_topics", "settings_btn_ps_card", "settings_btn_pf_speaking",
+		// The Personality page's Remembers row and the sub-page's Clear lore button (Phase 38).
+		"settings_btn_pf_remembers", "settings_btn_pm_clear",
 	}
 	// The Backup page's 21 exportable module cells (Phase 30, updated Phase 33 with presence): each is drawn with
 	// ✅ or ⬜ plus a space and its human-readable backup_module_<name> label (<= 20 code points).

@@ -260,17 +260,19 @@ func init() {
 	})
 }
 
-// settingsPresenceMergeControls adds the Personality and Speaking up sub-pages' controls to the page's own.
+// settingsPresenceMergeControls adds the Personality, Speaking up and Remembers sub-pages' controls to the page's own.
 func settingsPresenceMergeControls(own map[string]settingsControl) map[string]settingsControl {
 	maps.Copy(own, settingsPresencePersonalityControls())
 	maps.Copy(own, settingsPresenceSpeakingControls())
+	maps.Copy(own, settingsPresenceRemembersControls())
 	return own
 }
 
-// settingsPresenceMergeActions adds the Personality and Speaking up sub-pages' actions to the page's own.
+// settingsPresenceMergeActions adds the Personality, Speaking up and Remembers sub-pages' actions to the page's own.
 func settingsPresenceMergeActions(own map[string]settingsPageAction) map[string]settingsPageAction {
 	maps.Copy(own, settingsPresencePersonalityActions())
 	maps.Copy(own, settingsPresenceSpeakingActions())
+	maps.Copy(own, settingsPresenceRemembersActions())
 	return own
 }
 

@@ -67,8 +67,8 @@ func TestSettingsSpeaking(t *testing.T) {
 		if !containsMarker(text, "settings_pf_intro") {
 			t.Fatalf("not the Personality page:\n%s", text)
 		}
-		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 2, 2, 1, 2}) {
-			t.Errorf("Personality row widths = %v, want [1 1 1 2 2 1 2]: one new full-width row before the navigation row", widths)
+		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 2, 2, 1, 1, 2}) {
+			t.Errorf("Personality row widths = %v, want [1 1 1 2 2 1 1 2]: the Speaking up and Remembers rows before the navigation row", widths)
 		}
 		button, ok := m.markedButton("settings_btn_pf_speaking")
 		if !ok {

@@ -205,6 +205,10 @@ func renderSettingsPresencePersonality(v settingsView, stored presence.Settings,
 	if speaking, ok := k.button(settingsText(v.Tr, "settings_btn_pf_speaking"), map[string]string{"a": settingsActPresenceSpeaking}); ok {
 		k.row(speaking)
 	}
+	// The Remembers sub-page (Phase 38) opens from one more full-width row.
+	if remembers, ok := k.button(settingsText(v.Tr, "settings_btn_pf_remembers"), map[string]string{"a": settingsActPresenceRemembers}); ok {
+		k.row(remembers)
+	}
 
 	var nav []gotgbot.InlineKeyboardButton
 	if back, ok := k.button(settingsText(v.Tr, "settings_btn_back"), map[string]string{
