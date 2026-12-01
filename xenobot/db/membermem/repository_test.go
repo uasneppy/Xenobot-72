@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 )
 
 func TestNormalize(t *testing.T) {
@@ -142,4 +145,100 @@ func TestMemberMemoryReplaceIf(t *testing.T) {
 	}
 	do("empty list deletes a matching row", []string{"One"}, nil, true, "")
 	t.Cleanup(func() { _ = DeleteChat(context.Background(), chat) })
+}
+
+// TestMemberMemoryIdle: notes idle for IdleExpiry (180 days) read as absent and can be replaced by a
+// writer that read "none"; Touch keeps an active member's notes alive; Delete still removes a stale row.
+func TestMemberMemoryIdle(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	chat := time.Now().UnixNano()%1_000_000_000*-1 - 5
+	t.Cleanup(func() { _ = DeleteChat(context.Background(), chat) })
+	insert := func(user int64, notes string, age time.Duration) {
+		t.Helper()
+		row := &models.ChatMemberMemory{ChatID: chat, UserID: user, Notes: notes, UpdatedAt: time.Now().Add(-age)}
+		if err := db.DB.WithContext(ctx).Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(user int64) string {
+		t.Helper()
+		got, err := Get(ctx, chat, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(got, "|")
+	}
+	day := 24 * time.Hour
+
+	// A stale row reads as absent and a writer that read "none" replaces it.
+	insert(7201, "Stale note", 181*day)
+	if got := read(7201); got != "" {
+		t.Fatalf("stale row: Get returned %q, want none", got)
+	}
+	applied, err := ReplaceIf(ctx, chat, 7201, nil, []string{"new"})
+	if err != nil || !applied {
+		t.Fatalf("stale row: ReplaceIf(nil) applied=%v err=%v, want applied", applied, err)
+	}
+	if got := read(7201); got != "new" {
+		t.Fatalf("stale row replaced: Get returned %q, want new", got)
+	}
+
+	// A stale row that the writer read as "none" and then empties is deleted.
+	insert(7202, "Stale note", 200*day)
+	applied, err = ReplaceIf(ctx, chat, 7202, nil, nil)
+	if err != nil || !applied {
+		t.Fatalf("stale row: ReplaceIf(nil, nil) applied=%v err=%v, want applied", applied, err)
+	}
+	var left int64
+	if err := db.DB.WithContext(ctx).Model(&models.ChatMemberMemory{}).Where("chat_id = ? AND user_id = ?", chat, 7202).Count(&left).Error; err != nil || left != 0 {
+		t.Fatalf("stale row after an empty replace: count=%d err=%v, want 0", left, err)
+	}
+
+	// A stale row is never overwritten by a writer that expected notes.
+	insert(7203, "Stale note", 181*day)
+	applied, err = ReplaceIf(ctx, chat, 7203, []string{"Stale note"}, []string{"Overwrite"})
+	if err != nil || applied {
+		t.Fatalf("stale row: ReplaceIf(expected notes) applied=%v err=%v, want not applied", applied, err)
+	}
+
+	// A row at 179 days is live.
+	insert(7204, "Fresh note", 179*day)
+	if got := read(7204); got != "Fresh note" {
+		t.Fatalf("179-day row: Get returned %q", got)
+	}
+	applied, err = ReplaceIf(ctx, chat, 7204, nil, []string{"Other"})
+	if err != nil || applied {
+		t.Fatalf("179-day row: ReplaceIf(nil) applied=%v err=%v, want not applied", applied, err)
+	}
+	if got := read(7204); got != "Fresh note" {
+		t.Fatalf("179-day row changed: %q", got)
+	}
+
+	// Touch moves updated_at of an existing row to now.
+	if err := Touch(ctx, chat, 7204); err != nil {
+		t.Fatal(err)
+	}
+	var row models.ChatMemberMemory
+	if err := db.DB.WithContext(ctx).Where("chat_id = ? AND user_id = ?", chat, 7204).Take(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(row.UpdatedAt); d < -time.Second || d > time.Second {
+		t.Fatalf("Touch: updated_at is %v away from now, want within a second", d)
+	}
+
+	// Touch of a missing row is no error and creates nothing.
+	if err := Touch(ctx, chat, 7299); err != nil {
+		t.Fatalf("Touch of a missing row: %v", err)
+	}
+	if err := db.DB.WithContext(ctx).Model(&models.ChatMemberMemory{}).Where("chat_id = ? AND user_id = ?", chat, 7299).Count(&left).Error; err != nil || left != 0 {
+		t.Fatalf("Touch of a missing row created %d rows (err=%v)", left, err)
+	}
+
+	// Delete still removes a stale row.
+	insert(7205, "Stale note", 300*day)
+	deleted, err := Delete(ctx, chat, 7205)
+	if err != nil || !deleted {
+		t.Fatalf("Delete of a stale row: deleted=%v err=%v", deleted, err)
+	}
 }

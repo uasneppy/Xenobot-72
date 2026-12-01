@@ -31,7 +31,18 @@ const (
 	MaxNoteRunes = 200
 )
 
+// IdleExpiry is how long a member's notes may sit untouched before they read as absent (owner decision
+// P38-01). The expiry is lazy: Get and ReplaceIf treat a row idle for this long as missing, the next
+// writer run overwrites or deletes it, and Touch keeps the notes of an active member alive. No sweeper
+// runs.
+var IdleExpiry = 180 * 24 * time.Hour
+
 var errNoDatabase = errors.New("database not initialized")
+
+// stale reports whether a row has been idle for IdleExpiry.
+func stale(row *models.ChatMemberMemory) bool {
+	return row.UpdatedAt.Before(time.Now().Add(-IdleExpiry))
+}
 
 // Normalize cleans a list of notes: each note has control and format characters dropped and its white
 // space collapsed, a note that is empty or longer than MaxNoteRunes is dropped, repeats that differ only
@@ -74,7 +85,7 @@ func Clean(s string) string {
 }
 
 // Get returns the member's notes in this group, fresh from the database (none for a member with no
-// row). It creates nothing and returns its error.
+// row, or whose row has been idle for IdleExpiry). It creates nothing and returns its error.
 func Get(ctx context.Context, chatID, userID int64) ([]string, error) {
 	if db.DB == nil {
 		return nil, xenoerrors.Wrap(errNoDatabase, "read member memories")
@@ -87,7 +98,24 @@ func Get(ctx context.Context, chatID, userID int64) ([]string, error) {
 	if err != nil {
 		return nil, xenoerrors.Wrapf(err, "read the memories of member %d in chat %d", userID, chatID)
 	}
+	if stale(&row) {
+		return nil, nil
+	}
 	return split(row.Notes), nil
+}
+
+// Touch moves the updated_at of the member's existing row to now, so notes of a member who is still
+// active never reach IdleExpiry. A member with no row is no error and creates nothing.
+func Touch(ctx context.Context, chatID, userID int64) error {
+	if db.DB == nil {
+		return xenoerrors.Wrap(errNoDatabase, "touch member memories")
+	}
+	err := db.DB.WithContext(ctx).Model(&models.ChatMemberMemory{}).
+		Where("chat_id = ? AND user_id = ?", chatID, userID).Update("updated_at", time.Now()).Error
+	if err != nil {
+		return xenoerrors.Wrapf(err, "touch the memories of member %d in chat %d", userID, chatID)
+	}
+	return nil
 }
 
 // Replace stores the member's whole list of notes in this group (normalised first) with one upsert; an
@@ -117,7 +145,8 @@ func Replace(ctx context.Context, chatID, userID int64, notes []string) ([]strin
 // with the row locked, so a list the member deleted meanwhile (their /forgetme, the owner turning the
 // feature off) is never brought back by a writer that read it before the delete: a row that is gone
 // while expected holds notes, or whose notes changed, writes nothing. An empty list deletes the row (only
-// while it still matches).
+// while it still matches). A row idle for IdleExpiry counts as absent: a writer that read none replaces
+// or deletes it, and one that expected notes writes nothing.
 func ReplaceIf(ctx context.Context, chatID, userID int64, expected, notes []string) (bool, error) {
 	if db.DB == nil {
 		return false, xenoerrors.Wrap(errNoDatabase, "write member memories")
@@ -129,10 +158,28 @@ func ReplaceIf(ctx context.Context, chatID, userID int64, expected, notes []stri
 		var row models.ChatMemberMemory
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("chat_id = ? AND user_id = ?", chatID, userID).Take(&row).Error
+		missing := errors.Is(err, gorm.ErrRecordNotFound)
 		switch {
-		case errors.Is(err, gorm.ErrRecordNotFound):
+		case err != nil && !missing:
+			return err
+		case missing || stale(&row):
 			if len(want) > 0 {
-				return nil // the notes the caller saw were deleted: write nothing
+				return nil // the notes the caller saw were deleted or expired: write nothing
+			}
+			if !missing {
+				// A stale row is still in the table: overwrite it, or delete it when nothing is kept.
+				var res *gorm.DB
+				if len(kept) == 0 {
+					res = tx.Where("chat_id = ? AND user_id = ?", chatID, userID).Delete(&models.ChatMemberMemory{})
+				} else {
+					res = tx.Model(&models.ChatMemberMemory{}).Where("chat_id = ? AND user_id = ?", chatID, userID).
+						Updates(map[string]any{"notes": strings.Join(kept, "\n"), "updated_at": time.Now()})
+				}
+				if res.Error != nil {
+					return res.Error
+				}
+				applied = true
+				return nil
 			}
 			if len(kept) == 0 {
 				applied = true
@@ -146,8 +193,6 @@ func ReplaceIf(ctx context.Context, chatID, userID int64, expected, notes []stri
 			}
 			applied = res.RowsAffected == 1
 			return nil
-		case err != nil:
-			return err
 		}
 		if !slices.Equal(split(row.Notes), want) {
 			return nil // someone else changed them since the caller read them
