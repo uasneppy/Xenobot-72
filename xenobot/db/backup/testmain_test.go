@@ -83,6 +83,8 @@ func TestMain(m *testing.M) {
 			&models.LogChannel{},
 			&models.ChatConversation{},
 			&models.ChatMemberMemory{},
+			&models.ChatGroupLore{},
+			&models.ChatFollowup{},
 			&models.ChatEscalation{},
 			&models.ChatOffence{},
 			&models.ChatManualDefaults{},

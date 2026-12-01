@@ -379,6 +379,8 @@ func TestMain(m *testing.M) {
 		&models.ChatTimezone{},
 		&models.ChatConversation{},
 		&models.ChatMemberMemory{},
+		&models.ChatGroupLore{},
+		&models.ChatFollowup{},
 		&models.ChatPresence{},
 		&models.ChatPresenceArchived{},
 		&models.GreetedMember{},

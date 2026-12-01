@@ -40,6 +40,8 @@ type ChatPresence struct {
 	VoiceMatch         bool      `gorm:"column:voice_match;not null" json:"voice_match"`
 	ChimeTopics        string    `gorm:"column:chime_topics;not null;type:text;check:chk_chat_presence_chime_topics,length(chime_topics) <= 400" json:"chime_topics"`
 	CharacterCard      string    `gorm:"column:character_card;not null;type:text;check:chk_chat_presence_character_card,length(character_card) <= 400" json:"character_card"`
+	LoreEnabled        bool      `gorm:"column:lore_enabled;not null" json:"lore_enabled"`
+	FollowupsEnabled   bool      `gorm:"column:followups_enabled;not null" json:"followups_enabled"`
 	UpdatedBy          int64     `gorm:"column:updated_by;not null" json:"updated_by"`
 	UpdatedAt          time.Time `gorm:"column:updated_at" json:"updated_at,omitempty"`
 }
