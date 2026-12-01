@@ -213,6 +213,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`chimeQuestionFire`) share `chatJobs`, `chatDraining` and `chatContext()` under `StopChat`, so a line cut off at shutdown is
   simply not posted, a question timer that fires while the process drains queues no job, and nothing needs
   resuming, keeping the `70 s` webhook worst case and `stop_grace_period: 75s` unchanged (`TestShutdownEndsChatChime`).
+- Phase 38's follow-up loop (`StartFollowupWorker`, `chat_followup_worker.go`) is started in `postInit` right after `StartDeletionWorker`; its context derives from `chatContext()`, so `StopChat`'s cancel ends it, and every row it processes is counted in `chatJobs` (refused while `chatDraining`), its record writes running on `context.WithoutCancel` with a 5 s bound. The lore lane (`chatLoreQueue`, one worker, capacity 4, inside `chatEnsureWorkers()`) shares the same three. Zero new drains, handler registrations or allowance: the `70 s` webhook worst case and `stop_grace_period: 75s` are unchanged; a row cut off stays claimed until the 10-minute stale release (`TestShutdownEndsFollowups`, `TestShutdownEndsChatLore`).
 - Deploy manifests set `AUTO_MIGRATE=true`; the code default is `false`. Never call `gorm.AutoMigrate` in production code.
 - The Turnstile web captcha is configured in `main` (`registerCaptchaWeb`) when `config.AppConfig.CaptchaWebConfigured()`
   holds: all four of `CAPTCHA_WEB_BASE_URL`, `TELEGRAM_MINI_APP_SHORT_NAME`, `TURNSTILE_SITE_KEY` and

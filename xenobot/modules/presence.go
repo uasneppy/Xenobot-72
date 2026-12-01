@@ -99,6 +99,19 @@ func presenceLoreDayKey(chatID int64, day string) string {
 	return presenceChatTag(chatID) + "lore:day:" + day
 }
 
+// The follow-up worker's keys (Phase 38) share the {<chatID>} hash tag so one Lua script reads the day
+// counter and takes the gap in one slot.
+
+// presenceFollowupGapKey holds the quiet period after a follow-up line was posted in a chat.
+func presenceFollowupGapKey(chatID int64) string {
+	return presenceChatTag(chatID) + "fu:gap"
+}
+
+// presenceFollowupDayKey counts the follow-up lines a chat has had on one local day (yyyymmdd in the chat's zone).
+func presenceFollowupDayKey(chatID int64, day string) string {
+	return presenceChatTag(chatID) + "fu:day:" + day
+}
+
 // presenceChimeQuestionKey is the one-pending-question latch of a chat.
 func presenceChimeQuestionKey(chatID int64) string {
 	return presenceChatTag(chatID) + "chime:q"
