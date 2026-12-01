@@ -67,7 +67,7 @@ status: complete
 
 **1. [Rule 3 - Blocking] dupl lint on ParseLoreJSON.** golangci-lint's `dupl` flagged `ParseLoreJSON` as a clone of `ParseMemoryJSON` (the plan requires mirroring it and forbids touching `memory.go`). My first lint run was masked by a pipe to `tail`, so the first commit was created before I saw the finding; I added `//nolint:dupl // mirrors ParseMemoryJSON on purpose; memory.go stays byte for byte as it is`, re-ran lint (0 issues) and amended that still-local commit (`10bf70f`, formerly `1d730a4`). Nothing was pushed.
 
-**2. [Rule 3 - Blocking] staticcheck ST1018 in followup_test.go.** A raw string literal in the test held a literal U+202E character; replaced by an interpreted string carrying the JSON escape `‮`, same input to the parser. Fixed before the task 2 commit.
+**2. [Rule 3 - Blocking] staticcheck ST1018 in followup_test.go.** A raw string literal in the test held a literal U+202E character; replaced by an interpreted string carrying the JSON escape `\u202e`, same input to the parser. Fixed before the task 2 commit.
 
 No behavior or verbatim-text deviations.
 
