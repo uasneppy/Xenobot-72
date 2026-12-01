@@ -746,9 +746,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     `RequireGroup`; a `sender_chat`, an anonymous admin or a bot gets nothing) whatever the owner's switches say. It deletes the
     sender's own notes and follow-ups of this group (both deletes are always tried; `chatFollowupsDeleteMember`) and answers
     `chat_forgetme_done` when either existed, `chat_forgetme_nothing` when neither did and `chat_forgetme_failed` when either delete
-    fails. Group lore names nobody and is not touched. The disclosure is `settings_chat_memory_notice` on page `p` and a paragraph
+    fails. Before the deletes it writes the member's forget marker (`chatMarkForgotten`, Phase 38 review CR-01), so a notes writer queued or running across the command writes nothing back: the writer reads the marker at its start, again right before it writes (it refuses when the marker is at or after the source message's Telegram date, `chatMemoryTask.sentAt`, or cannot be read) and once more after it wrote, deleting the member's notes and follow-ups again when the marker is there (`TestChatMemoryForgetRace`). Group lore names nobody and is not touched. The disclosure is `settings_chat_memory_notice` on page `p` and a paragraph
     of `chat_help_msg` in all 8 languages.
-  - **P38-01 (retention):** a member's notes and follow-ups in a group are deleted when the bot sees them leave (`leftMember` for a `chat_member` leave or kick, `cleanService` for a `left_chat_member` service message, both through `chatForgetMember`), notes expire after 180 idle days (`membermem.IdleExpiry`, lazy in `Get` and `ReplaceIf`, refreshed by `Touch` when the writer finds them unchanged), and `/forgetme` deletes both. A leave neither path sees (a restricted member leaving, hidden join messages with a non-admin bot) is not seen.
+  - **P38-01 (retention):** a member's notes and follow-ups in a group are deleted when the bot sees them leave (`leftMember` for a `chat_member` leave or kick, `cleanService` for a `left_chat_member` service message, both through `chatForgetMember`), notes expire after 180 idle days (`membermem.IdleExpiry`, lazy in `Get` and `ReplaceIf`, refreshed by `Touch` when the writer finds them unchanged), and `/forgetme` deletes both. A leave neither path sees (a restricted member leaving, hidden join messages with a non-admin bot) is not seen. In a group whose memories are on, a seen leave writes the same forget marker before its deletes (`chatForgetMemberAt`, with the leave's Telegram date), so the writer treats a leave like a `/forgetme`.
   `TestChatMemoryWriterAndPrompt`, `TestChatMemoryNotOffered`, `TestChatMemoryFailuresChangeNothing`, `TestChatMemoryAcceptNotes`,
   `TestChatMemoryLogsCarryIDsOnly`, `TestShutdownEndsChatMemory`, `TestChatMemoryGuards`, `TestForgetMeCommand`,
   `TestApplyChatMemories` and `TestSettingsChatMemories` hold it; `TestParseMemoryJSON`, `TestMemoryPrompts` and `TestMemorySection`
@@ -3958,7 +3958,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   a group's. A note is plain text: `membermem.Clean` drops control, format and private-use characters and collapses white space.
   The table is never part of backup, export, import or reset (`TestChatMemoriesStayOutOfBackup`). Its Redis companions sit outside
   the cache prefix: `xenobot:chat:{<chat>}:mem:cd:<user>` (the writer's per-member cooldown) and `xenobot:chat:mem:b:u:<chat>:<user>:<hour>`,
-  `:c:<chat>:<hour>` and `:g:<hour>` (its hourly budgets).
+  `:c:<chat>:<hour>` and `:g:<hour>` (its hourly budgets), and `xenobot:chat:{<chat>}:forgot:<user>` (the forget marker: decimal unix seconds, the later of the server clock and the forget event's Telegram date; written before the deletes by `/forgetme` always and by a seen leave while the group's memories are on; it lives `chatFollowupHorizonDays` + `followupOverdueDays` + 2 days, 65 today, longer than any follow-up row can wait, and is never deleted early; without a Redis client it is not written, because no writer or worker runs without one).
 - Chime-ins (Phase 37) add five columns to `chat_presence` (migration 20261204120000, each `ADD COLUMN IF NOT EXISTS`, `NOT NULL` with a
   zero default and its CHECK inline, no GORM `default:` tag, msgpack tags so an older cached value reads Off): `chime_mode` (`SMALLINT`,
   `chk_chat_presence_chime_mode` 0 to 3: Off, Rare, Sometimes, Often), `tone` (`SMALLINT`, `chk_chat_presence_tone` 0 to 3: Deadpan, Warm,
@@ -8089,7 +8089,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   (`chat_memory_followup_test.go`), `TestFollowupWorkerSends`, `TestFollowupWorkerWindow`, `TestFollowupWorkerDrops`,
   `TestFollowupWorkerDefers`, `TestFollowupWorkerForgetDuringCall`, `TestFollowupWorkerTwoReplicas`, `TestFollowupWorkerNoRedis`,
   `TestFollowupWorkerStale` and `TestShutdownEndsFollowups` (`chat_followup_worker_test.go`), `TestChatForgetMember`
-  (`chat_forget_test.go`) with the extended `TestForgetMeCommand` and `TestApplyChatMemories` (`chat_memory_test.go`) and `TestApplyChatLog`
+  (`chat_forget_test.go`), `TestChatMemoryForgetRace` (`chat_forget_race_test.go`) with the extended `TestForgetMeCommand` and `TestApplyChatMemories` (`chat_memory_test.go`) and `TestApplyChatLog`
   (`chat_settings_test.go`), `TestApplyPresenceRemembers`
   (`presence_remembers_test.go`), the sub-page's `TestSettingsRemembers`, `TestSettingsRememberGates`, `TestSettingsRememberClear`,
   `TestSettingsRemembersForged`, `TestSettingsAuthorityRemembers`, `TestSettingsRemembersStaffGroup`, `TestSettingsRemembersCallbackBytes`,

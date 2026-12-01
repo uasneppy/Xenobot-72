@@ -233,6 +233,7 @@ func chatJobOf(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, provider stri
 		chatTitle: msg.Chat.Title,
 		userID:    userID,
 		messageID: msg.MessageId,
+		sentAt:    msg.Date,
 		provider:  provider,
 		hasText:   hasText,
 		turn: chatprompt.Turn{

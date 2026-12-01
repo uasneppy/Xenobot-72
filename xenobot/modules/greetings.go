@@ -1033,7 +1033,7 @@ func (moduleStruct) leftMember(bot *gotgbot.Bot, ctx *ext.Context) error {
 	// What the conversation feature kept about the member in this group (notes, follow-ups) goes with them
 	// (Phase 38 retention). It logs its own failures by IDs and never blocks the goodbye below.
 	forgetCtx, forgetCancel := context.WithTimeout(tracing.UpdateContext(ctx), chatForgetTimeout)
-	chatForgetMember(forgetCtx, chat.Id, leftMember.Id)
+	chatForgetMemberAt(forgetCtx, chat.Id, leftMember.Id, ctx.ChatMember.Date)
 	forgetCancel()
 
 	captchaAttempt, err := captcha.GetCaptchaAttemptIncludingExpired(leftMember.Id, chat.Id)
@@ -1177,7 +1177,7 @@ func (moduleStruct) cleanService(bot *gotgbot.Bot, ctx *ext.Context) error {
 	// sees) forgets their notes and follow-ups here too; a bot's leave and the bot's own are not a member's.
 	if left := msg.LeftChatMember; left != nil && !left.IsBot && left.Id != bot.Id {
 		forgetCtx, forgetCancel := context.WithTimeout(tracing.UpdateContext(ctx), chatForgetTimeout)
-		chatForgetMember(forgetCtx, chat.Id, left.Id)
+		chatForgetMemberAt(forgetCtx, chat.Id, left.Id, msg.Date)
 		forgetCancel()
 	}
 

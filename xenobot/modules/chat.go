@@ -180,6 +180,8 @@ func (moduleStruct) forgetMe(c *helpers.CommandContext) error {
 	defer cancel()
 	// Both deletes are tried whatever the other did: a member who asked to be forgotten is forgotten as far
 	// as the database allows, and the answer is honest about a failure.
+	// The forget marker goes first: a notes writer queued or running across this command then writes nothing back (review CR-01).
+	chatMarkForgotten(ctx, chat.Id, userID, c.Msg.Date)
 	notesRemoved, notesErr := membermem.Delete(ctx, chat.Id, userID)
 	followupsRemoved, followupErr := chatFollowupsDeleteMember(ctx, chat.Id, userID)
 	switch {

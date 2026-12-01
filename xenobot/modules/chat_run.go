@@ -56,11 +56,13 @@ var (
 // chatJob is one addressed message waiting for its reply. It holds the speaker's first name and
 // text for the prompt, and IDs only for Telegram and the guards.
 type chatJob struct {
-	bot             *gotgbot.Bot
-	chatID          int64
-	chatTitle       string
-	userID          int64
-	messageID       int64
+	bot       *gotgbot.Bot
+	chatID    int64
+	chatTitle string
+	userID    int64
+	messageID int64
+	// sentAt is the addressed message's Telegram date (unix seconds); the notes writer compares it with the member's forget marker.
+	sentAt          int64
 	quotedMessageID int64
 	threadID        int64
 	provider        string

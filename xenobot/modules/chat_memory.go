@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
@@ -95,6 +97,8 @@ type chatMemoryTask struct {
 	chatID, userID int64
 	messageID      int64
 	threadID       int64
+	// sentAt is the source message's Telegram date; a forget marker at or after it stops the job.
+	sentAt         int64
 	provider       string
 	message, reply string
 }
@@ -236,6 +240,16 @@ func chatMemoryNotesFor(ctx context.Context, chatID, userID int64) []string {
 // member's data past the member. A failed delete is logged by IDs and never returned, so it can never block
 // the goodbye or any other work of the leave; each delete is tried whatever the other did.
 func chatForgetMember(ctx context.Context, chatID, userID int64) {
+	chatForgetMemberAt(ctx, chatID, userID, 0)
+}
+
+// chatForgetMemberAt is chatForgetMember with the leave's Telegram date (0 when unknown). In a group whose
+// memories are on it first writes the member's forget marker, so a notes writer queued or running across the
+// leave writes nothing back and the follow-up worker drops what the deletes below could not remove.
+func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
+	if chatMemoriesOn(ctx, chatID) {
+		chatMarkForgotten(ctx, chatID, userID, at)
+	}
 	fields := log.Fields{"chat_id": chatID, "user_id": userID}
 	if _, err := membermem.Delete(ctx, chatID, userID); err != nil {
 		log.WithFields(fields).Warn("[Chat] the notes of a leaving member could not be deleted")
@@ -243,6 +257,80 @@ func chatForgetMember(ctx context.Context, chatID, userID int64) {
 	if _, err := chatFollowupsDeleteMember(ctx, chatID, userID); err != nil {
 		log.WithFields(fields).Warn("[Chat] the follow-ups of a leaving member could not be deleted")
 	}
+}
+
+// chatForgetKey is the forget marker of one member in one group (Phase 38 review CR-01): the unix second at
+// which the member was forgotten (/forgetme, or a leave the bot saw).
+func chatForgetKey(chatID, userID int64) string {
+	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:forgot:" + strconv.FormatInt(userID, 10)
+}
+
+// chatForgetMarkerTTL is how long a forget marker lives: longer than any follow-up row can wait for its
+// delivery (the horizon, the days a row stays askable after its event, and two days of margin), so the
+// follow-up worker still sees the marker when a row the forget could not delete comes due.
+func chatForgetMarkerTTL() time.Duration {
+	return time.Duration(chatFollowupHorizonDays+followupOverdueDays+2) * 24 * time.Hour
+}
+
+// chatMarkForgotten records that the member was forgotten, at the later of now and at (the forget event's
+// Telegram date, 0 when unknown). It runs BEFORE the deletes it guards: a writer that writes after the
+// deletes then always sees the marker in its check after the write. Without a Redis client nothing is
+// written, because no writer and no worker run without one. A failed write is logged by IDs.
+func chatMarkForgotten(ctx context.Context, chatID, userID, at int64) {
+	client := chatRedisClient()
+	if client == nil {
+		return
+	}
+	setCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	if err := client.Set(setCtx, chatForgetKey(chatID, userID), max(time.Now().Unix(), at), chatForgetMarkerTTL()).Err(); err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Warnf("[Chat] the forget marker could not be written: %s", chatRedisErrClass(err))
+	}
+}
+
+// chatForgottenAt returns the member's forget marker, 0 when there is none, or the read error.
+func chatForgottenAt(ctx context.Context, client *redis.Client, chatID, userID int64) (int64, error) {
+	getCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	at, err := client.Get(getCtx, chatForgetKey(chatID, userID)).Int64()
+	if errors.Is(err, redis.Nil) {
+		return 0, nil
+	}
+	return at, err
+}
+
+// chatMemoryForgotten reports whether the member was forgotten at or after the task's source message. A
+// marker that cannot be read counts as forgotten: an unknown answer never writes.
+func chatMemoryForgotten(ctx context.Context, client *redis.Client, task chatMemoryTask) bool {
+	at, err := chatForgottenAt(ctx, client, task.chatID, task.userID)
+	if err != nil {
+		log.WithFields(log.Fields{"chat_id": task.chatID, "user_id": task.userID}).Debugf("[Chat] the forget marker could not be read: %s", chatRedisErrClass(err))
+		return true
+	}
+	return at > 0 && at >= task.sentAt
+}
+
+// chatMemoryUndoIfForgotten runs after the writer wrote. When the member was forgotten at or after the
+// task's source message (a /forgetme or a leave that landed between the check before the write and the
+// write), it deletes the member's notes and follow-ups of the group again, so nothing written from a message
+// sent before the forget survives. Only a marker it read deletes: a read error deletes nothing, because the
+// check before the write passed. It runs on a context a cancelled job cannot cut short.
+func chatMemoryUndoIfForgotten(ctx context.Context, client *redis.Client, task chatMemoryTask) {
+	record, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatForgetTimeout)
+	defer cancel()
+	at, err := chatForgottenAt(record, client, task.chatID, task.userID)
+	if err != nil || at == 0 || at < task.sentAt {
+		return
+	}
+	fields := log.Fields{"chat_id": task.chatID, "user_id": task.userID}
+	if _, err := membermem.Delete(record, task.chatID, task.userID); err != nil {
+		log.WithFields(fields).Warn("[Chat] notes written across a forget could not be deleted")
+	}
+	if _, err := chatFollowupsDeleteMember(record, task.chatID, task.userID); err != nil {
+		log.WithFields(fields).Warn("[Chat] follow-ups written across a forget could not be deleted")
+	}
+	chatMemoryShedCount.Add(1)
+	log.WithFields(fields).Debug("[Chat] the member was forgotten during the update; what it wrote was deleted")
 }
 
 // chatMemoryOfferHook is how chatProcessJob offers a finished exchange to the writer lane. It is set in
@@ -259,7 +347,7 @@ func chatMemoryOffer(job chatJob, reply string) {
 		return
 	}
 	chatMemoryEnqueue(chatMemoryTask{
-		chatID: job.chatID, userID: job.userID, messageID: job.messageID, threadID: job.threadID,
+		chatID: job.chatID, userID: job.userID, messageID: job.messageID, threadID: job.threadID, sentAt: job.sentAt,
 		provider: job.provider, message: job.turn.Text, reply: reply,
 	})
 }
@@ -297,6 +385,10 @@ func chatMemoryProcessTask(task chatMemoryTask) {
 
 	client := chatRedisClient()
 	if client == nil || !chatProviderConfigured(task.provider) || !chatMemoriesOn(ctx, task.chatID) {
+		chatMemoryShedCount.Add(1)
+		return
+	}
+	if chatMemoryForgotten(ctx, client, task) {
 		chatMemoryShedCount.Add(1)
 		return
 	}
@@ -380,6 +472,10 @@ func chatMemoryProcessTask(task chatMemoryTask) {
 			return
 		}
 	}
+	if chatMemoryForgotten(ctx, client, task) {
+		chatMemoryShedCount.Add(1)
+		return
+	}
 	// The owner may have turned the feature off while the provider was thinking: read the switch from the
 	// database now, and write nothing when it is off.
 	if fresh, err := chatMemorySettingsFresh(ctx, task.chatID); err != nil || !fresh.Enabled || !fresh.MemoriesEnabled {
@@ -389,6 +485,7 @@ func chatMemoryProcessTask(task chatMemoryTask) {
 	if unchanged {
 		chatMemoryUnchangedCount.Add(1)
 		chatFollowupStoreFresh(ctx, task, items, now, loc)
+		chatMemoryUndoIfForgotten(ctx, client, task)
 		return
 	}
 	// The write is compare-and-swap against the list this run read: a /forgetme (or any other change) that
@@ -409,6 +506,7 @@ func chatMemoryProcessTask(task chatMemoryTask) {
 	if withFollowups {
 		chatFollowupStoreFresh(ctx, task, items, now, loc)
 	}
+	chatMemoryUndoIfForgotten(ctx, client, task)
 }
 
 // chatFollowupStoreFresh stores the follow-ups after one more fresh read of the admins' Follow-ups switch,
