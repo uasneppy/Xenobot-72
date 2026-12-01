@@ -5,16 +5,16 @@ milestone_name: A Real Member
 current_phase: 38
 current_phase_name: Remembers
 status: executing
-stopped_at: Completed 38-13-PLAN.md
-last_updated: "2026-12-01T20:21:30.872Z"
+stopped_at: Completed 38-14-PLAN.md
+last_updated: "2026-12-01T20:31:40.617Z"
 last_activity: 2026-12-01
 last_activity_desc: Phase 38 execution started
-state_head: 8559afe7ca2a9ae289f3c6c3b4d83b9893e003f2
+state_head: ded442f8dd58ed10ba9fa217b36e0dd4ac926227
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 19
-  completed_plans: 13
+  completed_plans: 14
   percent: 40
 ---
 
@@ -31,7 +31,7 @@ See: .planning/ROADMAP.md (v1.4 A Real Member — Phases 36–40; 36–37 shippe
 ## Current Position
 
 Phase: 38 (Remembers) — EXECUTING
-Plan: 14 of 19
+Plan: 15 of 19
 Status: Ready to execute
 Last activity: 2026-12-01 — Phase 38 execution started
 
@@ -255,6 +255,7 @@ Progress: [████░░░░░░] 40% (2 of 5 v1.4 phases complete; no 
 | Phase 38 P11 | 35m | 2 tasks | 6 files |
 | Phase 38 P12 | 35min | 3 tasks | 19 files |
 | Phase 38 P13 | 40min | 2 tasks | 17 files |
+| Phase 38 P14 | 20min | 2 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -417,6 +418,7 @@ Recent decisions affecting current work:
 - [Phase 33]: Refreshed ph in place when tapping the center value button of the ah stepper (a=ph) while reusing settingsStepperRow
 - [Phase 33]: Validated ph/pu action-code uniqueness against settingsCoreActions and other pages' Actions without colliding on settingsLockRows control codes
 - [Phase 33]: Updated hardcoded 20-module / fffff literals in settings_backup_test.go, settings_phase30_test.go, and phase30_e2e_test.go to 21-module dynamic/0x1fffff equivalents
+- [Phase 38]: 38-14: the lore view numbers items by global position, cuts at 100 runes then escapes, and a stale press with no lore draws the sub-page
 
 ### Pending Todos
 
@@ -565,8 +567,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-01T20:21:30.778Z
-Stopped at: Completed 38-13-PLAN.md
+Last session: 2026-12-01T20:31:40.544Z
+Stopped at: Completed 38-14-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
