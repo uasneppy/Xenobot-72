@@ -182,6 +182,22 @@ func chatLogSince(ctx context.Context, client *redis.Client, chatID, fromID int6
 	return entries, nil
 }
 
+// chatLogNewestID returns the newest message ID in the group's log ring (its highest score), or 0 for an
+// empty ring. A Clear of the group's lore stores it as the last log ID, so a lore run that read the ring
+// before the Clear can never write.
+func chatLogNewestID(ctx context.Context, client *redis.Client, chatID int64) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, chatLogReadTimeout)
+	defer cancel()
+	top, err := client.ZRevRangeWithScores(ctx, chatLogKey(chatID), 0, 0).Result()
+	if err != nil {
+		return 0, err
+	}
+	if len(top) == 0 {
+		return 0, nil
+	}
+	return int64(top[0].Score), nil
+}
+
 func chatLogZRevRange(ctx context.Context, client *redis.Client, chatID, start, stop int64) ([]string, error) {
 	return client.ZRangeArgs(ctx, redis.ZRangeArgs{
 		Key:   chatLogKey(chatID),
