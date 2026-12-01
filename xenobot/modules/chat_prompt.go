@@ -273,7 +273,7 @@ func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambi
 	_, language := chatLanguageName(ctx, job.chatID)
 	date := time.Now().In(chatClock(ctx, job.chatID)).Format("2006-01-02")
 	user := func(notes []string) string {
-		return chatprompt.UserWithMemory(job.memoryNotes, chatprompt.UserWithMedia(ambient, history, job.quoted, job.turn, media.Files, notes))
+		return chatprompt.UserWithLore(job.lore, chatprompt.UserWithMemory(job.memoryNotes, chatprompt.UserWithMedia(ambient, history, job.quoted, job.turn, media.Files, notes)))
 	}
 	voice := chatVoiceOf(ctx, job.chatID, job.threadID)
 	req := chatRequest{

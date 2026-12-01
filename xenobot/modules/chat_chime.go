@@ -480,7 +480,7 @@ func chatChimeRequest(ctx context.Context, job chatChimeJob, entries []chatLogEn
 			Title: job.chatTitle, Language: language, Date: date, BotUsername: job.bot.Username,
 			Tone: voice.Tone, Card: voice.Card, Style: voice.Style,
 		}, job.kind),
-		User:      chatprompt.ChimeUser(before, since, job.turn, job.kind, minutes),
+		User:      chatprompt.UserWithLore(chatLoreFor(ctx, job.chatID), chatprompt.ChimeUser(before, since, job.turn, job.kind, minutes)),
 		MaxTokens: chatprompt.ChimeMaxTokens,
 	}
 }

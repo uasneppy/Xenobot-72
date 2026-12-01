@@ -78,6 +78,9 @@ type chatJob struct {
 	// memoryNotes are the speaker's own notes of this group, read by chatProcessJob when the owner has
 	// memories on; the request builder puts them in the user text.
 	memoryNotes []string
+	// lore is the group's lore items, read by chatProcessJob when the group has lore switched on; the
+	// request builder puts them first in the user text as untrusted background.
+	lore []string
 }
 
 var (
@@ -300,6 +303,7 @@ func chatProcessJob(job chatJob) {
 	if memories {
 		job.memoryNotes = chatMemoryNotesFor(ctx, job.chatID, job.userID)
 	}
+	job.lore = chatLoreFor(ctx, job.chatID)
 	chatSendTyping(ctx, job.bot, job)
 	history, historyIDs := chatReadHistoryWithIDs(ctx, client, job.chatID)
 	ambient := chatAmbientContextTurns(ctx, client, job, historyIDs)
