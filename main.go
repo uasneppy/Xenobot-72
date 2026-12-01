@@ -59,7 +59,7 @@ func main() {
 	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "-version" || os.Args[1] == "-v") {
 		version := config.AppConfig.BotVersion
 		if version == "" {
-			version = "v3.4.0"
+			version = "v3.4.3"
 		}
 		fmt.Println(version)
 		os.Exit(0)
@@ -522,6 +522,7 @@ func postInit(b *gotgbot.Bot, d *ext.Dispatcher, username string, mode string) {
 	modules.StartAdminIndexSweeper(b)
 	modules.StartLockdownWorker(b)
 	modules.StartDeletionWorker(b)
+	modules.StartMemberReqRecovery(b)
 	log.Infof("[Modules] Loaded modules: %s", xenobot.ListModules())
 
 	config.AppConfig.WorkingMode = mode

@@ -44,7 +44,7 @@ const staffUntilMinLead = 35 * time.Second
 // under staffUntilMinLead away (or past), so nobody is restricted for good.
 var errStaffTimeRanOut = errors.New("the staff action's end date is too close to send")
 
-// staffStateChangedError is returned instead of a mute or kick when the target's
+// staffStateChangedError is returned instead of a write when the target's
 // live state, read again inside the write's paced unit, no longer gets that call
 // from decideStaffAction. Reason is the verdict the new state gets.
 type staffStateChangedError struct {
@@ -56,8 +56,8 @@ func (e *staffStateChangedError) Error() string {
 }
 
 // staffRedecide reads the target live and decides again, inside the paced unit of a
-// mute or kick, right before the write. Both calls replace the target's status, so a
-// target banned since the first read would be unbanned by them (S1). It returns nil
+// mute, kick or unmute, right before the write. Those calls replace the target's status,
+// so a target banned since the first read would be unbanned by them (S1). It returns nil
 // only when the fresh verdict is still the call about to be made.
 func staffRedecide(
 	callCtx context.Context,
@@ -256,7 +256,7 @@ func pendingResults(links []models.StaffGroupLink) []staffGroupResult {
 	return results
 }
 
-// staffRunSpec describes one staff run for startStaffRun: the card it belongs to,
+// staffRunSpec describes one staff run for startJoinedStaffRun: the card it belongs to,
 // the groups it visits, the message it keeps up to date, and the functions that do
 // the per-group work and render the text. Phase 2's action run is the first spec;
 // the undo run is another. Everything else (the one writer of the message, the
@@ -302,12 +302,6 @@ func joinStaffRuns() context.Context {
 	return staffActionsContext()
 }
 
-// startStaffRun registers spec with the shutdown drain and runs it, for a caller
-// that has nothing to do between the two.
-func startStaffRun(b *gotgbot.Bot, spec staffRunSpec) {
-	startJoinedStaffRun(b, joinStaffRuns(), spec)
-}
-
 // startJoinedStaffRun runs spec in the background: it fans out over spec.Links, keeps
 // the message current, then puts the final summary on it and marks the card done. One
 // coordinator goroutine per run is the only writer of the message. ctx is the context
@@ -344,45 +338,64 @@ func startJoinedStaffRun(b *gotgbot.Bot, ctx context.Context, spec staffRunSpec)
 		// the summary is delivered.
 		lockRenew := time.NewTicker(staffTargetLockRenewEvery)
 		defer lockRenew.Stop()
-	progressLoop:
-		for {
+		renewLock := func() {
+			held, err := renewStaffTargetLock(card.Target, card.Token)
+			if err != nil {
+				log.Warnf("[StaffActions] renew target lock %d for card %s: %v", card.Target, card.Token, err)
+			} else if !held {
+				log.Warnf("[StaffActions] target lock %d is no longer held by card %s", card.Target, card.Token)
+			}
+		}
+		// A panic in the progress loop (a render or an edit) is recovered here, not by
+		// the coordinator's own recover, so the steps below still run.
+		func() {
+			defer error_handling.RecoverFromPanic("staffActionProgress", "StaffActions")
+		progressLoop:
+			for {
+				select {
+				case <-fanOutDone:
+					break progressLoop
+				case <-lockRenew.C:
+					renewLock()
+				case <-ticker.C:
+					// Inside a hold the tick is skipped before the snapshot, so the changes
+					// stay marked and the newest results go out on the first tick after it.
+					if time.Now().Before(editHoldUntil) {
+						continue
+					}
+					snapshot, dirty := progress.snapshot()
+					if !dirty {
+						continue
+					}
+					text, _ := spec.Render(tr, snapshot, false)
+					err := editStaffActionMessage(b, spec.ChatID, spec.MsgID, text)
+					if err == nil {
+						continue
+					}
+					// A failed progress edit is skipped; the next tick or the final summary
+					// carries the same information. A 429 also holds the card and keeps
+					// the snapshot marked as unsent. Any other error is not re-marked, so
+					// a deleted card is not edited on every tick.
+					if hold, limited := staffRetryAfterHold(err); limited {
+						editHoldUntil = time.Now().Add(hold)
+						progress.markDirty()
+						log.Warnf("[StaffActions] progress edit of card %s rate limited, holding edits for %s: %v",
+							card.Token, hold, err)
+						continue
+					}
+					log.Warnf("[StaffActions] progress edit of card %s: %v", card.Token, err)
+				}
+			}
+		}()
+		// After a recovered panic the fan-out may still be writing to the groups. It is
+		// waited for, with the lock still renewed, so the deferred release never frees
+		// the target while writes go on (STF-07); on the normal path it is already done.
+		for waiting := true; waiting; {
 			select {
 			case <-fanOutDone:
-				break progressLoop
+				waiting = false
 			case <-lockRenew.C:
-				held, err := renewStaffTargetLock(card.Target, card.Token)
-				if err != nil {
-					log.Warnf("[StaffActions] renew target lock %d for card %s: %v", card.Target, card.Token, err)
-				} else if !held {
-					log.Warnf("[StaffActions] target lock %d is no longer held by card %s", card.Target, card.Token)
-				}
-			case <-ticker.C:
-				// Inside a hold the tick is skipped before the snapshot, so the changes
-				// stay marked and the newest results go out on the first tick after it.
-				if time.Now().Before(editHoldUntil) {
-					continue
-				}
-				snapshot, dirty := progress.snapshot()
-				if !dirty {
-					continue
-				}
-				text, _ := spec.Render(tr, snapshot, false)
-				err := editStaffActionMessage(b, spec.ChatID, spec.MsgID, text)
-				if err == nil {
-					continue
-				}
-				// A failed progress edit is skipped; the next tick or the final summary
-				// carries the same information. A 429 also holds the card and keeps
-				// the snapshot marked as unsent. Any other error is not re-marked, so
-				// a deleted card is not edited on every tick.
-				if hold, limited := staffRetryAfterHold(err); limited {
-					editHoldUntil = time.Now().Add(hold)
-					progress.markDirty()
-					log.Warnf("[StaffActions] progress edit of card %s rate limited, holding edits for %s: %v",
-						card.Token, hold, err)
-					continue
-				}
-				log.Warnf("[StaffActions] progress edit of card %s: %v", card.Token, err)
+				renewLock()
 			}
 		}
 		ticker.Stop()
@@ -420,15 +433,17 @@ func startJoinedStaffRun(b *gotgbot.Bot, ctx context.Context, spec staffRunSpec)
 
 // startStaffActionRun runs a confirmed staff action as the first staffRunSpec: each
 // group goes through the per-group check chain, its result is recorded and, when
-// the action was applied there, posted to the group's log channel.
+// the action was applied there, posted to the group's log channel. ctx is the context
+// joinStaffRuns returned for this run; the run owns that registration from here.
 func startStaffActionRun(
 	b *gotgbot.Bot,
+	ctx context.Context,
 	card *staffActionCard,
 	links []models.StaffGroupLink,
 	newUntil int64,
 	chatID, msgID int64,
 ) {
-	startStaffRun(b, staffRunSpec{
+	startJoinedStaffRun(b, ctx, staffRunSpec{
 		Card:   card,
 		Links:  links,
 		ChatID: chatID,
@@ -734,16 +749,99 @@ func staffIssuerSkipReason(m gotgbot.MergedChatMember) staffReason {
 	return staffReasonSkipIssuerNotAdmin
 }
 
-// executeStaffCall makes the one write call a verdict asks for. The verdict's
-// Call is the only thing that selects the Telegram method, so the decision table
-// in decideStaffAction stays the single place that keeps a restrict or a
-// member-removing unban away from a banned target.
+// staffWriteCheck runs inside a write's paced unit, right before the Telegram write,
+// so after the slot wait and again on every retry after a 429. A non-nil error stops
+// the write: a *staffStateChangedError when the target's live state no longer gets
+// that call, or the error of the fresh read. nil means no check.
+type staffWriteCheck func(callCtx context.Context) error
+
+// staffRedecideCheck is the staffWriteCheck of a staff action call that replaces the
+// target's status: it reads the target again and decides again (staffRedecide).
+func staffRedecideCheck(b *gotgbot.Bot, groupID, targetID int64, kind staffActionKind, want staffAPICall, newUntil int64) staffWriteCheck {
+	return func(callCtx context.Context) error {
+		return staffRedecide(callCtx, b, groupID, targetID, kind, want, newUntil)
+	}
+}
+
+// staffActionWriteCheck is the check a staff action's call gets before its write. A
+// mute, a kick and an unmute replace the target's status, so a target banned since
+// the first read would be unbanned by them (S1, STF-01); each re-reads and decides
+// again.
+func staffActionWriteCheck(b *gotgbot.Bot, groupID, targetID int64, verdict staffVerdict, newUntil int64) staffWriteCheck {
+	switch verdict.Call {
+	case staffCallMute:
+		return staffRedecideCheck(b, groupID, targetID, staffKindMute, staffCallMute, newUntil)
+	case staffCallKick:
+		return staffRedecideCheck(b, groupID, targetID, staffKindKick, staffCallKick, 0)
+	case staffCallUnmute:
+		return staffRedecideCheck(b, groupID, targetID, staffKindUnmute, staffCallUnmute, 0)
+	case staffCallBan:
+		// banChatMember with an end date replaces the end date of a ban placed since
+		// the first read, so a timed ban decides again and never shortens it (STF-02).
+		// A permanent ban cannot shorten anything and needs no read.
+		if newUntil == 0 {
+			return nil
+		}
+		return func(callCtx context.Context) error {
+			return staffRedecideBan(callCtx, b, groupID, targetID, newUntil)
+		}
+	}
+	return nil
+}
+
+// staffRedecideBan is staffRedecide for a timed staff ban: a fresh ban with an end
+// date meets the lockdown lookup again, exactly as the first read did, and a failed
+// lookup fails the group closed with no write.
+func staffRedecideBan(callCtx context.Context, b *gotgbot.Bot, groupID, targetID, newUntil int64) error {
+	member, err := b.GetChatMemberWithContext(callCtx, groupID, targetID, nil)
+	if err != nil {
+		return err
+	}
+	if member == nil {
+		return errors.New("getChatMember returned no member")
+	}
+	state := staffTargetStateFrom(member.MergeChatMember())
+	if state.Status == gotgbot.ChatMemberStatusKicked && state.Until != 0 {
+		isLockdownBan, err := staffLockdownBanLookup(groupID, targetID, state.Until)
+		if err != nil {
+			log.Errorf("[StaffActions] lockdown ban lookup in group %d before the write: %v", groupID, err)
+			// Not a state change, but the same outcome: no write, and the group reads
+			// as an internal failure.
+			return &staffStateChangedError{Reason: staffReasonFailInternal}
+		}
+		state.LockdownBan = isLockdownBan
+	}
+	if verdict := decideStaffAction(staffKindBan, state, newUntil); verdict.Call != staffCallBan {
+		return &staffStateChangedError{Reason: verdict.Reason}
+	}
+	return nil
+}
+
+// executeStaffCall makes the one write call a staff action's verdict asks for, with
+// the action's own check before the write (staffActionWriteCheck).
 func executeStaffCall(
 	ctx context.Context,
 	b *gotgbot.Bot,
 	groupID, targetID int64,
 	verdict staffVerdict,
 	newUntil int64,
+) error {
+	return executeStaffWrite(ctx, b, groupID, targetID, verdict, newUntil,
+		staffActionWriteCheck(b, groupID, targetID, verdict, newUntil))
+}
+
+// executeStaffWrite makes the one write call a verdict asks for. The verdict's
+// Call is the only thing that selects the Telegram method, so the decision table
+// in decideStaffAction stays the single place that keeps a restrict or a
+// member-removing unban away from a banned target. check, when set, runs inside
+// the write's paced unit right before the write.
+func executeStaffWrite(
+	ctx context.Context,
+	b *gotgbot.Bot,
+	groupID, targetID int64,
+	verdict staffVerdict,
+	newUntil int64,
+	check staffWriteCheck,
 ) error {
 	// Each Telegram call is one paced unit with its own timeout. The closure is the
 	// same on every retry, so a retried call carries identical parameters,
@@ -755,6 +853,12 @@ func executeStaffCall(
 			return call(callCtx)
 		})
 	}
+	recheck := func(callCtx context.Context) error {
+		if check == nil {
+			return nil
+		}
+		return check(callCtx)
+	}
 	switch verdict.Call {
 	case staffCallBan:
 		return paced(func(callCtx context.Context) error {
@@ -762,6 +866,9 @@ func executeStaffCall(
 			// retry after a 429: an end date that is now under 35 s away is not sent.
 			if staffUntilTooClose(newUntil) {
 				return errStaffTimeRanOut
+			}
+			if err := recheck(callCtx); err != nil {
+				return err
 			}
 			_, err := b.BanChatMemberWithContext(callCtx, groupID, targetID, &gotgbot.BanChatMemberOpts{UntilDate: newUntil})
 			return err
@@ -771,7 +878,7 @@ func executeStaffCall(
 			if staffUntilTooClose(newUntil) {
 				return errStaffTimeRanOut
 			}
-			if err := staffRedecide(callCtx, b, groupID, targetID, staffKindMute, staffCallMute, newUntil); err != nil {
+			if err := recheck(callCtx); err != nil {
 				return err
 			}
 			_, err := b.RestrictChatMemberWithContext(callCtx, groupID, targetID, MutedPermissions,
@@ -782,7 +889,7 @@ func executeStaffCall(
 		// The same call per-group /kick makes: it removes a current member without
 		// leaving a ban, so they can rejoin.
 		return paced(func(callCtx context.Context) error {
-			if err := staffRedecide(callCtx, b, groupID, targetID, staffKindKick, staffCallKick, 0); err != nil {
+			if err := recheck(callCtx); err != nil {
 				return err
 			}
 			_, err := b.UnbanChatMemberWithContext(callCtx, groupID, targetID, &gotgbot.UnbanChatMemberOpts{OnlyIfBanned: false})
@@ -790,6 +897,9 @@ func executeStaffCall(
 		})
 	case staffCallUnban:
 		return paced(func(callCtx context.Context) error {
+			if err := recheck(callCtx); err != nil {
+				return err
+			}
 			_, err := b.UnbanChatMemberWithContext(callCtx, groupID, targetID, &gotgbot.UnbanChatMemberOpts{OnlyIfBanned: true})
 			return err
 		})
@@ -812,7 +922,12 @@ func executeStaffCall(
 		if err != nil {
 			return err
 		}
+		// The restrict replaces the target's status, so it is checked again in its own
+		// paced unit: a target banned during the two slot waits is never unbanned by it.
 		return paced(func(callCtx context.Context) error {
+			if err := recheck(callCtx); err != nil {
+				return err
+			}
 			_, err := b.RestrictChatMemberWithContext(callCtx, groupID, targetID, perms, nil)
 			return err
 		})

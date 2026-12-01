@@ -312,6 +312,7 @@ func TestPresenceReactAPI(t *testing.T) {
 
 		var (
 			getChatCalls atomic.Int32
+			setCalls     atomic.Int32
 			reactErrDesc atomic.Value
 		)
 		reactErrDesc.Store("Bad Request: REACTION_INVALID")
@@ -323,6 +324,7 @@ func TestPresenceReactAPI(t *testing.T) {
 				getChatCalls.Add(1)
 				_, _ = w.Write([]byte(`{"ok":true,"result":{"id":-100777012,"type":"supergroup"}}`))
 			case "/bottest/setMessageReaction":
+				setCalls.Add(1)
 				w.WriteHeader(http.StatusBadRequest)
 				desc := reactErrDesc.Load().(string)
 				resp, _ := json.Marshal(map[string]any{
@@ -336,7 +338,9 @@ func TestPresenceReactAPI(t *testing.T) {
 			}
 		})
 
-		// 1. REACTION_INVALID invalidates avail_react cache, returns false, writes no bot_react, leaves breakers clean.
+		// 1. REACTION_INVALID returns false, writes no bot_react, leaves breakers clean, and stores a
+		// negative palette fact (CHT-03): reactions are off in this chat, so the next attempts make no
+		// getChat and no setMessageReaction until the cache entry expires.
 		if ok := presenceSetReaction(context.Background(), bot, chatID, msgID, 12, "🔥", "cons"); ok {
 			t.Fatal("REACTION_INVALID: got true, want false")
 		}
@@ -346,22 +350,34 @@ func TestPresenceReactAPI(t *testing.T) {
 		if got := getChatCalls.Load(); got != 1 {
 			t.Fatalf("getChat calls after 1st attempt = %d, want 1", got)
 		}
+		if palette, ok := presenceAllowedPalette(context.Background(), bot, chatID); ok || len(palette) != 0 {
+			t.Fatalf("palette after REACTION_INVALID = (%v, %v), want (nil, false)", palette, ok)
+		}
+		for i := range 3 {
+			if ok := presenceSetReaction(context.Background(), bot, chatID, msgID+1+int64(i), 12, "🔥", "cons"); ok {
+				t.Fatal("attempt after REACTION_INVALID: got true, want false")
+			}
+		}
+		if got := getChatCalls.Load(); got != 1 {
+			t.Fatalf("getChat calls after the negative palette fact = %d, want 1 (cached)", got)
+		}
+		if got := setCalls.Load(); got != 1 {
+			t.Fatalf("setMessageReaction calls after the negative palette fact = %d, want 1", got)
+		}
 
-		// Because REACTION_INVALID evicted avail_react, a second attempt must re-fetch getChat.
+		// 2. Another 400 (MESSAGE_ID_INVALID) in another chat keeps the positive palette cached.
+		const otherChat int64 = -100777013
 		reactErrDesc.Store("Bad Request: MESSAGE_ID_INVALID")
-		if ok := presenceSetReaction(context.Background(), bot, chatID, msgID+1, 12, "🔥", "cons"); ok {
-			t.Fatal("MESSAGE_ID_INVALID: got true, want false")
-		}
-		if got := getChatCalls.Load(); got != 2 {
-			t.Fatalf("getChat calls after REACTION_INVALID eviction = %d, want 2", got)
-		}
-
-		// MESSAGE_ID_INVALID must NOT evict avail_react, so a third attempt hits cache (still 2 getChat calls).
-		if ok := presenceSetReaction(context.Background(), bot, chatID, msgID+2, 12, "🔥", "cons"); ok {
-			t.Fatal("2nd MESSAGE_ID_INVALID: got true, want false")
+		for i := range 2 {
+			if ok := presenceSetReaction(context.Background(), bot, otherChat, msgID+int64(i), 12, "🔥", "cons"); ok {
+				t.Fatal("MESSAGE_ID_INVALID: got true, want false")
+			}
 		}
 		if got := getChatCalls.Load(); got != 2 {
 			t.Fatalf("getChat calls after MESSAGE_ID_INVALID = %d, want 2 (cache kept)", got)
+		}
+		if palette, ok := presenceAllowedPalette(context.Background(), bot, otherChat); !ok || len(palette) == 0 {
+			t.Fatalf("palette after MESSAGE_ID_INVALID = (%v, %v), want all allowed", palette, ok)
 		}
 
 		assertChatBreakersClean(t)
@@ -681,4 +697,24 @@ func TestPresenceAllowedPalette(t *testing.T) {
 		}
 		assertChatBreakersClean(t)
 	})
+}
+
+func TestPresenceReactionRefused(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"400 REACTION_INVALID", &gotgbot.TelegramError{Code: 400, Description: "Bad Request: REACTION_INVALID"}, true},
+		{"400 lower case", &gotgbot.TelegramError{Code: 400, Description: "Bad Request: reaction_invalid"}, true},
+		{"400 other", &gotgbot.TelegramError{Code: 400, Description: "Bad Request: MESSAGE_ID_INVALID"}, false},
+		{"429 naming it", &gotgbot.TelegramError{Code: 429, Description: "REACTION_INVALID"}, false},
+		{"plain error", io.EOF, false},
+		{"nil", nil, false},
+	}
+	for _, tc := range cases {
+		if got := presenceReactionRefused(tc.err); got != tc.want {
+			t.Errorf("%s: presenceReactionRefused = %v, want %v", tc.name, got, tc.want)
+		}
+	}
 }

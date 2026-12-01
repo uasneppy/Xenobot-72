@@ -301,8 +301,8 @@ func chatChimeSettings(ctx context.Context, job *chatChimeJob) (chimeProfile, ch
 	return profile, chimeVerdict{}
 }
 
-// chatChimeAdmit runs every check a job needs before it may spend a model call: the settings, the day's cap
-// and the hourly budgets. It returns the dial's profile and the group's day.
+// chatChimeAdmit runs the checks a job needs before it reads the thread: the settings and the day's cap.
+// The hourly budgets are taken later, by chatChimeReserve, once the thread guards passed. It returns the dial's profile and the group's day.
 func chatChimeAdmit(ctx context.Context, client *redis.Client, job *chatChimeJob) (chimeProfile, string, chimeVerdict) {
 	profile, v := chatChimeSettings(ctx, job)
 	if v.done() {
@@ -312,14 +312,20 @@ func chatChimeAdmit(ctx context.Context, client *redis.Client, job *chatChimeJob
 	if chimeCapReached(ctx, client, job.chatID, profile, day) {
 		return profile, day, chimeVerdict{end: chimeCapped}
 	}
+	return profile, day, chimeVerdict{}
+}
+
+// chatChimeReserve takes the job's hourly budget units. It runs right before the model call,
+// after every guard that can end the job without one (CHT-05), so a shed job spends nothing.
+func chatChimeReserve(client *redis.Client, job chatChimeJob) chimeVerdict {
 	switch chatReserveWith(client, job.chatID, job.userID, "chime:b",
 		chatChimeUserHourlyBudget, chatChimeChatHourlyBudget, chatChimeGlobalHourlyBudget) {
 	case chatBudgetCapped:
-		return profile, day, chimeVerdict{end: chimeCapped}
+		return chimeVerdict{end: chimeCapped}
 	case chatBudgetFault:
-		return profile, day, chimeShedBecause("budget counter")
+		return chimeShedBecause("budget counter")
 	}
-	return profile, day, chimeVerdict{}
+	return chimeVerdict{}
 }
 
 // chatChimeDecide reads the thread, asks the model and returns the line to post: the guards that need the
@@ -333,6 +339,9 @@ func chatChimeDecide(ctx, root context.Context, client *redis.Client, job chatCh
 	}
 	if chimeTwoPersonExchange(entries, chimeNow()) {
 		return "", chatAnswer{}, chimeShedBecause("two members are talking to each other")
+	}
+	if v := chatChimeReserve(client, job); v.done() {
+		return "", chatAnswer{}, v
 	}
 	request := chatChimeRequest(ctx, job, entries, chatReadHistoryEntries(ctx, client, job.chatID))
 
@@ -466,7 +475,8 @@ func chimeThreadNewestIs(ctx context.Context, client *redis.Client, job chatChim
 // static text (so the provider's prompt cache is shared), the group's dynamic block with the tone, the
 // style and the admins' card and the code-owned chime-in instruction, and the thread as the user text.
 func chatChimeRequest(ctx context.Context, job chatChimeJob, entries []chatLogEntry, transcript []chatHistoryEntry) chatRequest {
-	_, language := chatLanguageName(ctx, job.chatID)
+	code, language := chatLanguageName(ctx, job.chatID)
+	replyLanguage := chatprompt.ReplyLanguageName(code, language)
 	date := chimeNow().In(chatClock(ctx, job.chatID)).Format("2006-01-02")
 	voice := chatVoiceOf(ctx, job.chatID, job.threadID)
 	before, since := chimeConversation(job, entries, transcript)
@@ -474,13 +484,17 @@ func chatChimeRequest(ctx context.Context, job chatChimeJob, entries []chatLogEn
 	if job.kind == chatprompt.ChimeQuestion && !job.askedAt.IsZero() {
 		minutes = int(chimeNow().Sub(job.askedAt).Minutes())
 	}
+	user := chatprompt.UserWithLore(chatLoreFor(ctx, job.chatID), chatprompt.ChimeUser(before, since, job.turn, job.kind, minutes))
+	if reminder := chatprompt.ReplyLanguageReminder(replyLanguage); reminder != "" {
+		user += "\n\n" + reminder
+	}
 	return chatRequest{
-		Static: chatprompt.Static(),
+		Static: chatprompt.StaticFor(code),
 		Dynamic: chatprompt.ChimeDynamic(chatprompt.Chat{
 			Title: job.chatTitle, Language: language, Date: date, BotUsername: job.bot.Username,
-			Tone: voice.Tone, Card: voice.Card, Style: voice.Style,
+			Tone: voice.Tone, Card: voice.Card, Style: voice.Style, ReplyLanguage: replyLanguage,
 		}, job.kind),
-		User:      chatprompt.UserWithLore(chatLoreFor(ctx, job.chatID), chatprompt.ChimeUser(before, since, job.turn, job.kind, minutes)),
+		User:      user,
 		MaxTokens: chatprompt.ChimeMaxTokens,
 	}
 }

@@ -311,21 +311,17 @@ func SetArchiveEnabled(ctx context.Context, chatID int64, enabled bool, by int64
 		row.ArchiveEnabled = false
 		return upsertColumns(ctx, row, []string{"archive_enabled"})
 	}
-	err := db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var current models.ChatPresence
-		err := tx.Where("chat_id = ?", chatID).Take(&current).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && current.ArchiveChatID == 0) {
-			return ErrInvalidValue
-		}
-		if err != nil {
-			return xenoerrors.Wrapf(err, "read the presence setting of chat %d", chatID)
-		}
-		row := defaultRow(chatID, by)
-		row.ArchiveEnabled = true
-		return upsertColumnsTx(tx, row, []string{"archive_enabled"})
-	})
-	if err != nil {
-		return err
+	// One conditional update (DB-07): the check that a target is linked and the switch are a single
+	// statement, so an unset that lands between a read and a write can never leave the archive on
+	// with no destination.
+	res := db.DB.WithContext(ctx).Model(&models.ChatPresence{}).
+		Where("chat_id = ? AND archive_chat_id <> 0", chatID).
+		Updates(map[string]any{"archive_enabled": true, "updated_by": by, "updated_at": time.Now().UTC()})
+	if res.Error != nil {
+		return xenoerrors.Wrapf(res.Error, "enable the archive of chat %d", chatID)
+	}
+	if res.RowsAffected == 0 {
+		return ErrInvalidValue
 	}
 	cache.DeleteCache(CacheKey(chatID))
 	return nil

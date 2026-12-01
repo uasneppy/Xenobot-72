@@ -285,7 +285,9 @@ func settingsCopyLoadCandidates(ctx context.Context, userID, sourceChatID int64)
 	if len(candidateIDs) > 0 {
 		var staffErr error
 		staffIDs, staffErr = settingsCopyStaffBatchLookup(readCtx, candidateIDs)
-		if staffErr != nil && readCtx.Err() != nil {
+		// Any failed read is returned (SET-04): with no answer a Staff Group cannot be told apart, and the
+		// picker must never list one as a target, so the page shows the cannot-open edit instead.
+		if staffErr != nil {
 			return nil, staffErr
 		}
 	}

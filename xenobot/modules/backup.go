@@ -89,7 +89,7 @@ var (
 	errSettingsBackupPayloadTooLarge = errors.New("backup settings: pending import payload exceeds size limit")
 
 	backupDownloadBaseURL     = "https://api.telegram.org/file/bot"
-	backupDownloadHTTPClient  = &http.Client{}
+	backupDownloadHTTPClient  = &http.Client{CheckRedirect: refuseTelegramFileRedirect}
 	backupExportChatData      = backup.ExportChatData
 	settingsBackupRedisClient = settingsCopyDefaultRedis
 )
@@ -429,6 +429,8 @@ func applyBackupExport(b *gotgbot.Bot, tr *i18n.Translator, chatID int64, chatTi
 	}
 	if err != nil {
 		log.Errorf("[Backup] Failed to send document: %v", err)
+		// No file reached the admin, so the cooldown slot is given back for a retry (MAL-06).
+		limiter.ReleaseExport(chatID)
 		return backupExportResult{
 			Outcome:     backupExportSendFailed,
 			ModuleCount: len(bkp.Data),
@@ -502,9 +504,8 @@ func (m moduleStruct) exportHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		text, _ := tr.GetString("backup_export_start_bot")
 		_, _ = msg.Reply(b, text, formatting.Shtml())
 	case backupExportSendFailed:
-		text, _ := tr.GetString("backup_export_success_text", i18n.TranslationParams{
-			"modules": fmt.Sprintf("%d", res.ModuleCount),
-		})
+		// No file was delivered, so the admin is told so, never that the export succeeded (MAL-06).
+		text, _ := tr.GetString("backup_export_failed")
 		_, _ = msg.Reply(b, text, formatting.Shtml())
 	case backupExportSent:
 	}
@@ -678,7 +679,7 @@ func (m moduleStruct) importHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 	token, err := storePendingImport(chat.Id, bkp, importModules)
 	if err != nil {
 		log.Errorf("[Backup] Failed to store pending import: %v", err)
-		text, _ := tr.GetString("backup_import_failed", i18n.TranslationParams{"error": err.Error()})
+		text, _ := tr.GetString("backup_import_failed", i18n.TranslationParams{"error": html.EscapeString(err.Error())})
 		_, _ = msg.Reply(b, text, formatting.Shtml())
 		return ext.EndGroups
 	}
@@ -758,7 +759,7 @@ func (m moduleStruct) resetHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 	token, err := storePendingReset(chat.Id, resetModules)
 	if err != nil {
 		log.Errorf("[Backup] Failed to store pending reset: %v", err)
-		text, _ := tr.GetString("backup_reset_failed", i18n.TranslationParams{"error": err.Error()})
+		text, _ := tr.GetString("backup_reset_failed", i18n.TranslationParams{"error": html.EscapeString(err.Error())})
 		_, _ = msg.Reply(b, text, formatting.Shtml())
 		return ext.EndGroups
 	}
@@ -888,7 +889,7 @@ func (m moduleStruct) handleConfirmImport(b *gotgbot.Bot, ctx *ext.Context, tr *
 	report, err := applyBackupImport(chat.Id, bkp, modules)
 	if err != nil {
 		text, _ := tr.GetString("backup_import_failed", i18n.TranslationParams{
-			"error": err.Error(),
+			"error": html.EscapeString(err.Error()),
 		})
 		_, _ = b.SendMessage(chat.Id, text, formatting.Shtml())
 		return ext.EndGroups
@@ -963,7 +964,7 @@ func (m moduleStruct) handleConfirmReset(b *gotgbot.Bot, ctx *ext.Context, tr *i
 
 	if err := applyBackupReset(chat.Id, modules); err != nil {
 		text, _ := tr.GetString("backup_reset_failed", i18n.TranslationParams{
-			"error": err.Error(),
+			"error": html.EscapeString(err.Error()),
 		})
 		_, _ = b.SendMessage(chat.Id, text, formatting.Shtml())
 		return ext.EndGroups

@@ -147,6 +147,7 @@ func withChatRuntime(t *testing.T) {
 	chatSwap(t, &chatMemoryGlobalHourlyBudget, chatMemoryGlobalHourlyBudget)
 	chatSwap(t, &chatMemorySettingsFresh, chatMemorySettingsFresh)
 	chatSwap(t, &chatNotesDeleteChat, chatNotesDeleteChat)
+	chatSwap(t, &chatLanguageGuard, false)
 	t.Cleanup(chatJobs.wait)
 }
 

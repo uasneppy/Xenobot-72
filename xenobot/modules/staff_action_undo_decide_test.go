@@ -253,14 +253,32 @@ func TestStaffUndoDecisionTable(t *testing.T) {
 
 	t.Run("unmute", func(t *testing.T) {
 		allOff := &gotgbot.ChatPermissions{}
+		unmuteSet := gotgbot.ChatPermissions{CanSendMessages: true, CanSendPhotos: true, CanSendPolls: true, CanInviteUsers: true}
+		unmuteApplied := staffAppliedState{UnmutePerms: &unmuteSet}
+		unmuteLeft := func(until int64, perms gotgbot.ChatPermissions) staffTargetState {
+			st := staffState(gotgbot.ChatMemberStatusRestricted, true, false, until)
+			st.Perms = perms
+			return st
+		}
 		runUndoRows(t, []undoRow{
 			{name: "live member", kind: staffKindUnmute, prior: priorRestricted(undoNow+3600, allOff), applied: noUntil, live: member,
 				wantCall: staffCallRestore, wantWhy: staffReasonUndoneRestrictionRestored, wantUntil: undoNow + 3600, wantPerms: allOff},
 			{name: "live left", kind: staffKindUnmute, prior: priorRestricted(undoNow+3600, allOff), applied: noUntil, live: left,
 				wantCall: staffCallRestore, wantWhy: staffReasonUndoneRestrictionRestored, wantUntil: undoNow + 3600, wantPerms: allOff},
-			{name: "live restricted but able to send", kind: staffKindUnmute, prior: priorRestricted(undoNow+3600, allOff), applied: noUntil,
-				live:     staffState(gotgbot.ChatMemberStatusRestricted, true, false, 0),
+			{name: "live restricted to exactly the unmute's set", kind: staffKindUnmute, prior: priorRestricted(undoNow+3600, allOff), applied: unmuteApplied,
+				live:     unmuteLeft(0, unmuteSet),
 				wantCall: staffCallRestore, wantWhy: staffReasonUndoneRestrictionRestored, wantUntil: undoNow + 3600, wantPerms: allOff},
+			// STF-04: a later admin's restriction that still lets the member send is not the
+			// unmute's result and is left alone.
+			{name: "later timed restriction", kind: staffKindUnmute, prior: priorRestricted(undoNow+3600, allOff), applied: unmuteApplied,
+				live:     unmuteLeft(undoNow+7200, unmuteSet),
+				wantCall: staffCallNone, wantWhy: staffReasonSkipChangedSince},
+			{name: "later partial restriction", kind: staffKindUnmute, prior: priorRestricted(undoNow+3600, allOff), applied: unmuteApplied,
+				live:     unmuteLeft(0, gotgbot.ChatPermissions{CanSendMessages: true}),
+				wantCall: staffCallNone, wantWhy: staffReasonSkipChangedSince},
+			{name: "restricted with the unmute's set not read", kind: staffKindUnmute, prior: priorRestricted(undoNow+3600, allOff), applied: noUntil,
+				live:     unmuteLeft(0, unmuteSet),
+				wantCall: staffCallNone, wantWhy: staffReasonSkipChangedSince},
 			{name: "prior permanent partial restriction", kind: staffKindUnmute, prior: priorRestricted(0, partialPerms()), applied: noUntil, live: member,
 				wantCall: staffCallRestore, wantWhy: staffReasonUndoneRestrictionRestored, wantUntil: 0, wantPerms: partialPerms()},
 			{name: "muted again since", kind: staffKindUnmute, prior: priorRestricted(undoNow+3600, allOff), applied: noUntil, live: mutedIn(0),

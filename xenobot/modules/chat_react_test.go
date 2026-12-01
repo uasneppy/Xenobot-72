@@ -635,6 +635,18 @@ func TestChatReactContextVisionAndFeatherlessFallback(t *testing.T) {
 		env.convSettings.Provider = chatconv.ProviderAnthropic
 		env.mu.Unlock()
 
+		// CHT-03: the job ends at the palette with no budget spent, so the group's hourly
+		// counter is exactly where it was before the custom-only photo.
+		groupUnits := func() string {
+			for _, key := range env.mr.Keys() {
+				if strings.HasPrefix(key, chatKeyPrefix+"react:b:c:"+strconv.FormatInt(env.chatID, 10)+":") {
+					v, _ := env.mr.Get(key)
+					return v
+				}
+			}
+			return ""
+		}
+		unitsBefore := groupUnits()
 		shedBefore := chatReactShedCount.Load()
 		dlBeforeCustom := env.downloads()
 		callsBeforeCustom := len(env.provider.calls())
@@ -647,6 +659,9 @@ func TestChatReactContextVisionAndFeatherlessFallback(t *testing.T) {
 		}
 		if chatReactShedCount.Load() != shedBefore+1 {
 			t.Fatalf("custom-only shed count = %d, want %d", chatReactShedCount.Load(), shedBefore+1)
+		}
+		if got := groupUnits(); got != unitsBefore {
+			t.Fatalf("group react budget = %q after the custom-only photo, want %q: budget spent with no call", got, unitsBefore)
 		}
 	})
 }
@@ -793,7 +808,7 @@ func TestChatReactProvidersAndNonTrippingShedding(t *testing.T) {
 			env.deliver(env.message(alice, fmt.Sprintf("shed case %d", i)))
 		}
 
-		// Telegram 400 REACTION_INVALID sheds cleanly and evicts avail_react cache.
+		// Telegram 400 REACTION_INVALID sheds cleanly and stores a negative avail_react fact.
 		env.mu.Lock()
 		env.reactErr = "Bad Request: REACTION_INVALID"
 		env.mu.Unlock()
@@ -802,6 +817,16 @@ func TestChatReactProvidersAndNonTrippingShedding(t *testing.T) {
 		env.mu.Lock()
 		env.reactErr = ""
 		env.mu.Unlock()
+
+		// The refusal stored a negative palette fact (CHT-03): the next message sheds before the
+		// budget and the provider call until the entry expires.
+		callsAfterInvalid := len(env.provider.calls())
+		env.deliver(env.message(alice, "after reactions turned off"))
+		if got := len(env.provider.calls()); got != callsAfterInvalid {
+			t.Fatalf("provider called after REACTION_INVALID: %d extra calls", got-callsAfterInvalid)
+		}
+		shedBefore++
+		cache.DeleteCache(presenceAvailReactKey(env.chatID))
 
 		if chatReactNoneCount.Load() != noneBefore+2 {
 			t.Errorf("chatReactNoneCount = %d, want %d", chatReactNoneCount.Load(), noneBefore+2)

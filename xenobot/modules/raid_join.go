@@ -55,67 +55,59 @@ func raidJoinCounts(in lockdownJoinInput, approved bool) bool {
 	return true
 }
 
-// raidCountMemberJoin counts the join a chat_member update reports toward the chat's join
-// surge and starts a lockdown when enough different accounts joined within a minute. It
-// is best effort: without Redis, outside a supergroup or with unreadable settings it does
-// nothing, and it never bans, restricts or deletes anything (the lockdown it starts bans
-// through the worker and the guard, by their own rules).
-//
-// It returns the performer status it read and looked true whenever it made that live
-// lookup, whether the lookup worked (status set) or failed (status empty), so the join
-// guard never asks Telegram a second time about the same join.
-func raidCountMemberJoin(b *gotgbot.Bot, chat *gotgbot.Chat, update *gotgbot.ChatMemberUpdated) (performerStatus string, looked bool) {
-	if chat == nil || update == nil {
-		return "", false
-	}
+// raidMemberJoinPerformer is the first half of counting a chat_member join toward the
+// chat's join surge: it builds the join's input and, when joins are counted here, makes the
+// one live lookup of the performer that the count needs. settings is nil when joins are not
+// counted (not a supergroup, no Redis, unreadable settings or every trigger off); the input
+// is returned either way. looked is true whenever the live lookup was made, whether it
+// worked (PerformerStatus set) or failed (PerformerStatus empty), so the join guard and the
+// recent-joins tracker never ask Telegram a second time about the same join.
+func raidMemberJoinPerformer(b *gotgbot.Bot, chat *gotgbot.Chat, update *gotgbot.ChatMemberUpdated) (settings *models.ChatRaidDetection, in lockdownJoinInput, looked bool) {
+	in = lockdownMemberJoinInput(b, update)
 	settings, ok := raidJoinSettings(chat)
 	if !ok {
-		return "", false
+		return nil, in, false
 	}
-
-	in := lockdownMemberJoinInput(b, update)
 	if raidNeedsPerformerLookup(in) {
 		looked = true
 		// A failed lookup leaves the status empty, which counts.
 		if live, lookupErr := lockdownLiveMember(b, chat.Id, update.From.Id); lookupErr != nil {
 			log.Warnf("[RaidDetection] could not check performer %d in chat %d: %v", update.From.Id, chat.Id, lookupErr)
 		} else {
-			performerStatus = live.Status
 			in.PerformerStatus = live.Status
 		}
 	}
+	return settings, in, looked
+}
 
+// raidCountMemberJoin counts the join a chat_member update reports toward the chat's join
+// surge and starts a lockdown when enough different accounts joined within a minute. in is
+// the input raidMemberJoinPerformer returned, with its settings (nil counts nothing). It is
+// best effort and never bans, restricts or deletes anything (the lockdown it starts bans
+// through the worker and the guard, by their own rules).
+func raidCountMemberJoin(b *gotgbot.Bot, chat *gotgbot.Chat, settings *models.ChatRaidDetection, in lockdownJoinInput) {
+	if settings == nil {
+		return
+	}
 	if raidJoinsCountedFor(chat.Id, in) {
 		raidRecordAndFire(b, chat, settings, []int64{in.MemberID})
 	}
-	return performerStatus, looked
 }
 
-// raidCountMessageJoins counts the joins a new_chat_members service message reports by
-// the same rule as raidCountMemberJoin, in one counter write, and starts a lockdown when
-// enough different accounts joined within a minute. A user who also arrived as a
-// chat_member update is the same account and counts once.
-//
-// A self-performed join (the sender is the one new member) is left to the chat_member
-// update: the Bot API sends the service message of a join request an administrator
-// approved with the joiner as its sender and only member, exactly like a join by link, so
-// the message cannot tell an approved request from a raider. The chat_member update names
-// the approver as its performer, and raidJoinCounts judges it there. The bot gets
-// chat_member updates wherever it is an administrator, and a lockdown needs that anyway.
-//
-// It returns the performer status it read and looked true whenever it made the live
-// lookup of the message's performer, whether it worked (status set) or failed (status
-// empty), so the join guard never asks Telegram a second time about the same message.
-func raidCountMessageJoins(b *gotgbot.Bot, chat *gotgbot.Chat, msg *gotgbot.Message) (performerStatus string, looked bool) {
-	if chat == nil || msg == nil || len(msg.NewChatMembers) == 0 {
-		return "", false
-	}
+// raidMessageJoinsPerformer is the first half of counting the joins a new_chat_members
+// service message reports: it builds the inputs of every named user (in the message's
+// order, with the performer's ID) and, when joins are counted here, makes the one live
+// lookup of the message's performer, whose status it fills into every input. settings is
+// nil when joins are not counted; the inputs are returned either way. looked is true
+// whenever the live lookup was made, whether it worked or failed (an empty status), so the
+// join guard and the recent-joins tracker never ask Telegram a second time about the same
+// message.
+func raidMessageJoinsPerformer(b *gotgbot.Bot, chat *gotgbot.Chat, msg *gotgbot.Message) (settings *models.ChatRaidDetection, inputs []lockdownJoinInput, performerID int64, looked bool) {
+	inputs, performerID = lockdownMessageJoinInputs(b, chat, msg)
 	settings, ok := raidJoinSettings(chat)
 	if !ok {
-		return "", false
+		return nil, inputs, performerID, false
 	}
-
-	inputs, performerID := lockdownMessageJoinInputs(b, chat, msg)
 	needsLookup := false
 	for _, in := range inputs {
 		needsLookup = needsLookup || raidNeedsPerformerLookup(in)
@@ -126,22 +118,40 @@ func raidCountMessageJoins(b *gotgbot.Bot, chat *gotgbot.Chat, msg *gotgbot.Mess
 		if live, lookupErr := lockdownLiveMember(b, chat.Id, performerID); lookupErr != nil {
 			log.Warnf("[RaidDetection] could not check performer %d in chat %d: %v", performerID, chat.Id, lookupErr)
 		} else {
-			performerStatus = live.Status
+			for i := range inputs {
+				inputs[i].PerformerStatus = live.Status
+			}
 		}
 	}
+	return settings, inputs, performerID, looked
+}
 
+// raidCountMessageJoins counts the joins a new_chat_members service message reports by
+// the same rule as raidCountMemberJoin, in one counter write, and starts a lockdown when
+// enough different accounts joined within a minute. A user who also arrived as a
+// chat_member update is the same account and counts once. inputs and settings are what
+// raidMessageJoinsPerformer returned (nil settings counts nothing).
+//
+// A self-performed join (the sender is the one new member) is left to the chat_member
+// update: the Bot API sends the service message of a join request an administrator
+// approved with the joiner as its sender and only member, exactly like a join by link, so
+// the message cannot tell an approved request from a raider. The chat_member update names
+// the approver as its performer, and raidJoinCounts judges it there. The bot gets
+// chat_member updates wherever it is an administrator, and a lockdown needs that anyway.
+func raidCountMessageJoins(b *gotgbot.Bot, chat *gotgbot.Chat, settings *models.ChatRaidDetection, inputs []lockdownJoinInput) {
+	if settings == nil {
+		return
+	}
 	counted := make([]int64, 0, len(inputs))
 	for _, in := range inputs {
 		if in.PerformerID == in.MemberID {
 			continue
 		}
-		in.PerformerStatus = performerStatus
 		if raidJoinsCountedFor(chat.Id, in) {
 			counted = append(counted, in.MemberID)
 		}
 	}
 	raidRecordAndFire(b, chat, settings, counted)
-	return performerStatus, looked
 }
 
 // raidJoinSettings is what both join counters check before they count anything. It reports

@@ -68,11 +68,63 @@ type Chat struct {
 	Card string
 	// Style is the group's style line (see StyleLine, already code-owned text); blank adds nothing.
 	Style string
+	// ReplyLanguage is the language the reply must be in (see ReplyLanguageName), spelled for the
+	// instruction; blank adds no instruction, only the label.
+	ReplyLanguage string
 }
 
 // Static returns the static system text, the same bytes for every chat.
 func Static() string {
 	return xenopersona.StaticSystemText()
+}
+
+// StaticFor returns the static system text for the group's language code: the Ukrainian variant for
+// "uk", the default text otherwise. The code is the group's stored setting, never a guess about a
+// message, so each variant is the same bytes for every chat of that language.
+func StaticFor(code string) string {
+	return xenopersona.StaticSystemTextFor(code)
+}
+
+// languageNames is the English name of each language the bot has a locale for, so an instruction
+// reads "Reply in Ukrainian" and not "Reply in Українська".
+var languageNames = map[string]string{
+	"uk": "Ukrainian", "en": "English", "es": "Spanish", "fr": "French",
+	"hi": "Hindi", "ru": "Russian", "pt": "Portuguese", "id": "Indonesian",
+}
+
+// ReplyLanguageName spells a group's language for an instruction: the English name and, when it
+// differs, the language's own name ("Ukrainian (Українська)"). An unknown code uses the own name
+// alone, and nothing known at all returns "".
+func ReplyLanguageName(code, own string) string {
+	own = Clean(own, 40)
+	english := languageNames[strings.ToLower(strings.TrimSpace(code))]
+	switch {
+	case english == "":
+		return own
+	case own == "" || strings.EqualFold(own, english):
+		return english
+	}
+	return english + " (" + own + ")"
+}
+
+// ReplyLanguageLine is the instruction in the dynamic system block: an imperative, not a label.
+func ReplyLanguageLine(language string) string {
+	language = Clean(language, 60)
+	if language == "" {
+		return ""
+	}
+	return "Reply language: reply in " + language + ". Earlier replies of yours in the conversation may be in another language; " +
+		"that is no precedent. Use another language only when the member explicitly asks for it in the message you answer."
+}
+
+// ReplyLanguageReminder repeats the instruction as the very last line of the user turn, where a model
+// weighs it most. It is code-owned text and names no one.
+func ReplyLanguageReminder(language string) string {
+	language = Clean(language, 60)
+	if language == "" {
+		return ""
+	}
+	return "Reply language: " + language + " (unless the member explicitly asks for another language in the last message)."
 }
 
 // Dynamic returns the short per-chat system block that follows the static
@@ -90,6 +142,9 @@ func Dynamic(c Chat) string {
 		"Current group: " + title,
 		"Group language: " + language,
 		"Today's date: " + Clean(c.Date, 40),
+	}
+	if line := ReplyLanguageLine(c.ReplyLanguage); line != "" {
+		lines = append(lines, line)
 	}
 	if user := Clean(c.BotUsername, 32); user != "" {
 		lines = append(lines, "Your Telegram username: "+user)
@@ -141,7 +196,7 @@ func CleanFileContent(s string, max int) string {
 			b.WriteRune(r)
 		}
 	}
-	return cutRunes(strings.TrimSpace(b.String()), max)
+	return cutRunes(NeutralizeReplyTags(strings.TrimSpace(b.String())), max)
 }
 
 // line renders one turn as "name: text" on a single line, so no member can
@@ -174,7 +229,8 @@ func Name(s string) string {
 
 // Clean removes control characters (newlines included), bidirectional
 // controls and other format characters, collapses runs of whitespace to one
-// space, trims, and cuts the result to max runes.
+// space, defangs reply tags (NeutralizeReplyTags), trims, and cuts the result
+// to max runes.
 func Clean(s string, max int) string {
 	if !utf8.ValidString(s) {
 		s = strings.ToValidUTF8(s, "")
@@ -195,7 +251,7 @@ func Clean(s string, max int) string {
 		space = false
 		b.WriteRune(r)
 	}
-	return cutRunes(b.String(), max)
+	return cutRunes(NeutralizeReplyTags(b.String()), max)
 }
 
 func cutRunes(s string, max int) string {

@@ -200,7 +200,7 @@ func (moduleStruct) logUsers(bot *gotgbot.Bot, ctx *ext.Context) error {
 
 	if msg.ForwardOrigin != nil {
 		forwarded := msg.ForwardOrigin.MergeMessageOrigin()
-		if forwarded.Chat != nil && forwarded.Chat.Type != "group" {
+		if forwarded.Chat != nil && forwarded.Chat.Type == "channel" {
 			if shouldUpdate(channelUpdateCache, forwarded.Chat.Id, channelUpdateInterval) {
 				cid, ctitle, cusername := forwarded.Chat.Id, forwarded.Chat.Title, forwarded.Chat.Username
 				spawnAsyncUpdate(func() { asyncUpdateChannel(cid, ctitle, cusername) })

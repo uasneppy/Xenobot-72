@@ -305,7 +305,9 @@ func chatProcessJob(job chatJob) {
 	}
 	job.lore = chatLoreFor(ctx, job.chatID)
 	chatSendTyping(ctx, job.bot, job)
+	languageCode, languageOwn := chatLanguageName(ctx, job.chatID)
 	history, historyIDs := chatReadHistoryWithIDs(ctx, client, job.chatID)
+	history = chatDropForeignBotTurns(history, languageCode)
 	ambient := chatAmbientContextTurns(ctx, client, job, historyIDs)
 	var media chatDownloadedMedia
 	if len(job.media) > 0 {
@@ -353,6 +355,21 @@ func chatProcessJob(job chatJob) {
 	}
 
 	text := chatFilterReply(answer.Text)
+	if text != "" && chatLanguageGuard && chatScriptMismatch(languageCode, text) && !chatExplicitLanguageRequest(job.turn.Text) {
+		// The model answered in the wrong script for the group's language: one retry with a stronger
+		// instruction, the only extra provider call the language guard ever makes. A failed or empty
+		// retry leaves the first answer.
+		replyLanguage := chatprompt.ReplyLanguageName(languageCode, languageOwn)
+		log.WithFields(fields).Debug("[Chat] the reply was in the wrong script for the group's language, retrying once")
+		retry, retryErr := chatConverse(ctx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, chatWithLanguageRetry(request, replyLanguage))
+		if retryErr == nil && retry.Outcome != chatRefused {
+			if retried := chatFilterReply(retry.Text); retried != "" {
+				text = retried
+				answer.InputTokens += retry.InputTokens
+				answer.OutputTokens += retry.OutputTokens
+			}
+		}
+	}
 	if text == "" {
 		chatFailedCount.Add(1)
 		chatSayGated(ctx, job.bot, client, job, chatSaidMalfunction, "chat_reply_malfunction", chatMalfunctionGate)

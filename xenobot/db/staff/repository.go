@@ -106,18 +106,31 @@ func CreateStaffGroup(chatID, ownerUserID int64, title string) (created bool, er
 // sentinel is cached for "not found", so CreateStaffGroup must invalidate.
 // Never use it as an authority read; use GetStaffGroupFresh for that.
 func GetStaffGroup(chatID int64) *models.StaffGroup {
-	return getCachedRow(cachePrefixStaffGroup, "chat_id = ?", chatID, func(row *models.StaffGroup) bool {
+	row, _ := GetStaffGroupE(chatID)
+	return row
+}
+
+// GetStaffGroupE is GetStaffGroup that tells "not a Staff Group" (nil, nil) apart
+// from a lookup that failed (nil and the error, which is also logged), for a gate
+// that must not read a fault as "not a Staff Group". It reads the same cache key.
+func GetStaffGroupE(chatID int64) (*models.StaffGroup, error) {
+	return getCachedRowE(cachePrefixStaffGroup, "chat_id = ?", chatID, func(row *models.StaffGroup) bool {
 		return row.ChatID == 0
 	})
 }
 
-// getCachedRow is the cached gate behind GetStaffGroup and GetLinkOfGroup. query
-// is a constant condition with one placeholder for chatID. It caches the zero
-// value for "no row", which isMissing recognises, and returns nil for it and for
-// a failed load (logged).
+// getCachedRow is the cached gate behind GetLinkOfGroup. query is a constant
+// condition with one placeholder for chatID. It caches the zero value for "no row",
+// which isMissing recognises, and returns nil for it and for a failed load (logged).
 func getCachedRow[T any](prefix, query string, chatID int64, isMissing func(*T) bool) *T {
+	row, _ := getCachedRowE(prefix, query, chatID, isMissing)
+	return row
+}
+
+// getCachedRowE is getCachedRow that also returns the error of a failed load.
+func getCachedRowE[T any](prefix, query string, chatID int64, isMissing func(*T) bool) (*T, error) {
 	if chatID == 0 {
-		return nil
+		return nil, nil
 	}
 	result, err := cache.GetFromCacheOrLoad(
 		context.Background(),
@@ -139,12 +152,12 @@ func getCachedRow[T any](prefix, query string, chatID int64, isMissing func(*T) 
 	)
 	if err != nil {
 		log.Errorf("[Staff] cached lookup %s for chat %d: %v", prefix, chatID, err)
-		return nil
+		return nil, xenoerrors.Wrapf(err, "cached lookup %s for chat %d", prefix, chatID)
 	}
 	if isMissing(&result) {
-		return nil
+		return nil, nil
 	}
-	return &result
+	return &result, nil
 }
 
 // CountLinksByStaffFresh counts the groups linked to the Staff Group staffChatID

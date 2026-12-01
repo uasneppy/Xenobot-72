@@ -41,6 +41,10 @@ func isCliModeActive() bool {
 	return false
 }
 
+// DefaultRedisAddress is the Redis address used when neither REDIS_ADDRESS nor
+// a parsable REDIS_URL is set; setDefaults logs a warning when it applies it.
+const DefaultRedisAddress = "localhost:6379"
+
 // REDIS_URL format: redis://user:password@host:port (standard Redis URL format)
 func getRedisAddress() string {
 	if addr := os.Getenv("REDIS_ADDRESS"); addr != "" {
@@ -54,11 +58,30 @@ func getRedisAddress() string {
 
 	parsed, err := url.Parse(redisURL)
 	if err != nil {
-		log.Warnf("Failed to parse REDIS_URL: %v", err)
+		// The parse error embeds the whole raw URL, password included, and no
+		// secret is registered with logredact yet: log only a redacted form.
+		log.Warnf("Failed to parse REDIS_URL %q (credentials redacted)", RedactURL(redisURL))
 		return ""
 	}
 
 	return parsed.Host
+}
+
+// RedactURL returns raw with everything between the scheme and the last '@'
+// replaced by "[REDACTED]", so a URL that may carry credentials can be logged.
+// It works on text that url.Parse refuses (a password holding '/' or a space),
+// because it never parses: it keeps the scheme and what follows the last '@'.
+// A value with no '@' carries no userinfo and is returned unchanged.
+func RedactURL(raw string) string {
+	at := strings.LastIndex(raw, "@")
+	if at < 0 {
+		return raw
+	}
+	prefix := ""
+	if i := strings.Index(raw[:at], "://"); i >= 0 {
+		prefix = raw[:i+3]
+	}
+	return prefix + "[REDACTED]" + raw[at:]
 }
 
 func getRedisURL() string {
@@ -397,6 +420,8 @@ func ValidateConfig(cfg *Config) error {
 	if cfg.DatabaseURL == "" {
 		return fmt.Errorf("DATABASE_URL is required")
 	}
+	// LoadConfig applies DefaultRedisAddress (with a warning) before it calls
+	// this, so the check guards direct callers of ValidateConfig.
 	if !cfg.DisableCache && cfg.RedisAddress == "" {
 		return fmt.Errorf("REDIS_ADDRESS or REDIS_URL is required")
 	}
@@ -455,7 +480,7 @@ func LoadConfig() (*Config, error) {
 
 	cfg := &Config{
 		BotToken:    os.Getenv("BOT_TOKEN"),
-		BotVersion:  "3.4.0",
+		BotVersion:  "3.4.3",
 		ApiServer:   os.Getenv("API_SERVER"),
 		WorkingMode: "worker",
 		Debug:       typeConvertor{str: os.Getenv("DEBUG")}.Bool(),
@@ -582,7 +607,13 @@ func (cfg *Config) setDefaults() {
 		cfg.WorkingMode = "worker"
 	}
 	if cfg.RedisAddress == "" {
-		cfg.RedisAddress = "localhost:6379"
+		// Kept for deployments that rely on a local Redis, but said aloud: a bot
+		// that silently joins the wrong Redis splits its locks, pacers and
+		// captcha challenges from the rest of the fleet.
+		cfg.RedisAddress = DefaultRedisAddress
+		if !cfg.DisableCache {
+			log.Warnf("[Config] Neither REDIS_ADDRESS nor a parsable REDIS_URL is set; using the default %s", DefaultRedisAddress)
+		}
 	}
 	if cfg.RedisDB == 0 && os.Getenv("REDIS_DB") != "0" {
 		cfg.RedisDB = 1

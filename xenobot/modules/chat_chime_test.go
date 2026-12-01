@@ -281,7 +281,7 @@ func TestChimeProcess(t *testing.T) {
 		if len(calls) != 1 {
 			t.Fatalf("provider calls = %d, want 1", len(calls))
 		}
-		if calls[0].Static != chatprompt.Static() || calls[0].MaxTokens != chatprompt.ChimeMaxTokens {
+		if calls[0].Static != chatprompt.StaticFor("uk") || calls[0].MaxTokens != chatprompt.ChimeMaxTokens {
 			t.Error("a chime-in request must use the conversation persona as its static text and the chime token cap")
 		}
 		if !strings.Contains(calls[0].Dynamic, "unprompted chance to speak up") || !strings.Contains(calls[0].User, chimeEligibleText) {
@@ -587,6 +587,12 @@ func TestChimeTwoPersonExchange(t *testing.T) {
 			t.Error("the provider was called for two people talking to each other")
 		}
 		env.wantQuiet(bob.Id, "a two-person exchange")
+		// CHT-05: the guard runs before the hourly budgets are taken, so the shed job spent none.
+		for _, key := range env.mr.Keys() {
+			if strings.HasPrefix(key, chatKeyPrefix+"chime:b:") {
+				t.Errorf("budget key %s written for a job shed before the provider", key)
+			}
+		}
 	})
 }
 

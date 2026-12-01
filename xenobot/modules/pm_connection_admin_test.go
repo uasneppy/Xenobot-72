@@ -13,6 +13,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/approvals"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/connections"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/greetings"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/locks"
@@ -203,4 +204,27 @@ func TestConnectedAdminCommandsInPrivateChat(t *testing.T) {
 			t.Fatalf("group warn mode = %q, want kick", got.WarnMode)
 		}
 	})
+}
+
+// TestConnectedApprovedListStaysPrivate pins MAL-04: /approved through a PM connection with more
+// approvals than fit inline sends the file to the private chat the command came from, never to
+// the connected group, whose members must not see the approval reasons.
+func TestConnectedApprovedListStaysPrivate(t *testing.T) {
+	env := newPMConnEnv(t)
+	for i := 0; i < approvedUsersInlineLimit+1; i++ {
+		if err := approvals.AddApprovedUser(env.group.Id, int64(20_000+i), env.admin.Id, "private reason"); err != nil {
+			t.Fatalf("AddApprovedUser() error = %v", err)
+		}
+	}
+	t.Cleanup(func() { _ = approvals.RemoveAllApprovedUsers(env.group.Id) })
+
+	env.inPrivate(env.admin, "/approved", approvalsModule.listApprovedUsers)
+
+	docs := env.client.callsFor("sendDocument")
+	if len(docs) != 1 {
+		t.Fatalf("sendDocument calls = %d, want the large-list file", len(docs))
+	}
+	if got := staffParamInt(docs[0].Params, "chat_id"); got != env.admin.Id {
+		t.Fatalf("the approved list file went to chat %d, want the private chat %d", got, env.admin.Id)
+	}
 }

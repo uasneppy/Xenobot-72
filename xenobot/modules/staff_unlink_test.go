@@ -182,6 +182,8 @@ func TestUnlinkStaffRefusals(t *testing.T) {
 		withShortSelfDelete(t)
 		env := newUnlinkEnv(t)
 		unlinked := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Free"}
+		// Only the group's own creator is told it is not linked (STF-05).
+		env.client.setCreator(unlinked.Id, env.ownerID)
 
 		env.send(t, unlinked, env.ownerID)
 
@@ -299,6 +301,62 @@ func TestUnlinkStaffStrangerNeverPostsInStaffGroup(t *testing.T) {
 	}
 	env.wantLinked(t, env.groupID)
 	env.wantLinked(t, env.otherID)
+}
+
+// TestUnlinkStaffDoesNotRevealLink: a member who is not the group's creator learns
+// nothing about whether the group is linked to a Staff Group, because the reply is
+// posted in the group itself (STF-05). A linked and an unlinked group give them the
+// same answer, also when the group's owner cannot be checked.
+func TestUnlinkStaffDoesNotRevealLink(t *testing.T) {
+	answer := func(t *testing.T, failOwnerCheck bool, linked bool) string {
+		t.Helper()
+		env := newUnlinkEnv(t)
+		chat := env.groupChat()
+		if !linked {
+			chat = gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Free"}
+			env.client.setCreator(chat.Id, env.ownerID)
+			staffCleanup(t, chat.Id)
+		}
+		if failOwnerCheck {
+			env.client.setFailure("getChatAdministrators", chat.Id, errors.New("telegram unreachable"))
+			env.client.setFailure("getChatAdministrators", env.staffID, errors.New("telegram unreachable"))
+		}
+
+		env.send(t, chat, unlinkStrangerID)
+
+		replies := textsToChat(env.client, chat.Id)
+		if len(replies) != 1 {
+			t.Fatalf("replies in the group = %q, want exactly one", replies)
+		}
+		if inStaff := callsToChat(env.client, "sendMessage", env.staffID); len(inStaff) != 0 {
+			t.Fatalf("%d messages were sent to the Staff Group, want none", len(inStaff))
+		}
+		if linked {
+			env.wantLinked(t, env.groupID)
+		}
+		return replies[0]
+	}
+
+	for _, tc := range []struct {
+		name string
+		fail bool
+		key  string
+	}{
+		{name: "owner known", fail: false, key: "staff_unlink_refuse_not_owner"},
+		{name: "owner check fails", fail: true, key: "staff_check_failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withShortSelfDelete(t)
+			linked := answer(t, tc.fail, true)
+			unlinked := answer(t, tc.fail, false)
+			if linked != unlinked {
+				t.Fatalf("a non-creator got %q in a linked group and %q in an unlinked one, want the same answer", linked, unlinked)
+			}
+			if !strings.Contains(linked, staffMarker(tc.key)) {
+				t.Fatalf("answer = %q, want %s", linked, tc.key)
+			}
+		})
+	}
 }
 
 func TestStaffUnlinkRefusalTextSplicesTitleAfterTranslation(t *testing.T) {

@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
@@ -41,5 +42,23 @@ func TestNewRedisOptionsUsesDirectConfiguration(t *testing.T) {
 	}
 	if options.Addr != "redis:6379" || options.Password != "secret" || options.DB != 0 {
 		t.Fatalf("options = %#v", options)
+	}
+}
+
+// TestNewRedisOptionsNeverEchoesTheURL holds UTL-05: an unparsable REDIS_URL is
+// reported in a redacted form, never with its password.
+func TestNewRedisOptionsNeverEchoesTheURL(t *testing.T) {
+	const password = "pa/ss w0rd-s3cret"
+	_, err := newRedisOptions(&config.Config{
+		RedisURL: "redis://default:" + password + "@redis:63 79",
+	})
+	if err == nil {
+		t.Fatal("newRedisOptions() accepted an unparsable REDIS_URL")
+	}
+	if strings.Contains(err.Error(), password) || strings.Contains(err.Error(), "s3cret") {
+		t.Fatalf("error carries the password: %v", err)
+	}
+	if !strings.Contains(err.Error(), "[REDACTED]@redis:63 79") {
+		t.Fatalf("error = %v, want the redacted URL", err)
 	}
 }

@@ -410,7 +410,8 @@ var (
 	raidAIKept    atomic.Int64
 	raidAIShed    atomic.Int64
 	raidAIFailed  atomic.Int64
-	// raidAICapped counts the image checks an hourly budget refused (D-20).
+	// raidAICapped counts the image (D-20) and raid-only text (LKR-08) checks an hourly
+	// budget refused.
 	raidAICapped atomic.Int64
 	// raidAICached counts the image checks that cost no provider call: a verdict served from
 	// the cache, a photo dropped by the album gate or a check skipped for the fire latch.
@@ -434,8 +435,9 @@ type RaidAIStats struct {
 	// verdict and is counted apart from Failed, so an owner can see how many images the
 	// provider declines to judge.
 	Blocked int64
-	// Capped is the image checks an hourly provider budget refused (20 per account in a group,
-	// 150 per group, 500 in all). A capped check is no verdict and costs nothing.
+	// Capped is the checks an hourly provider budget refused: an image check (20 per account in
+	// a group, 150 per group, 500 in all) or a raid-only text check (10 per account in a group,
+	// 200 per group, 1000 in all). A capped check is no verdict and costs nothing.
 	Capped int64
 	// Cached is the image checks that needed no provider call: the image's verdict was cached,
 	// the photo belonged to an album already judged, or a lockdown was being started.
@@ -585,6 +587,12 @@ func raidAIStateOf(job raidAIJob) raidAIState {
 func raidAIProcessText(job raidAIJob) {
 	if aispamBreakerPaused(job.chat.Id) {
 		raidAIShed.Add(1)
+		return
+	}
+	// The breaker comes before the budget, so a paused chat spends no unit. The hourly text
+	// budgets (LKR-08) bound what a raid of fresh accounts can make TypeSafe cost; a refusal
+	// is capped and a Redis error shed, both no verdict.
+	if !raidAIReserveTextBudget(raidRedis(), job.chat.Id, job.userID) {
 		return
 	}
 

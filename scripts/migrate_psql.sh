@@ -36,10 +36,16 @@ DB_SSLMODE="${PSQL_DB_SSLMODE:-prefer}"
 # Priority:
 # 1) Respect MIGRATIONS_DIR if provided
 # 2) Use local migrations directory relative to this script (rare)
-# 3) Auto-clean from migrations/ into a temp dir
+# 3) Use migrations/
+# Whichever is used, its files are cleaned into a temp dir first, so the shared rules of
+# migrate_psql_rules.pl apply in every mode, as xenobot/db/migrations/runner.go applies them to every
+# file (DB-09). Checksums are always taken from the source files.
 
 DEFAULT_MIGRATIONS_DIR="$SCRIPT_DIR/migrations"
 SRC_MIGRATIONS_DIR="$SCRIPT_DIR/../migrations"
+# The ADD CONSTRAINT rewrite and the transaction statement check xenobot/db/migrations/runner.go shares
+# (TestAddConstraintRuleMatchesPsql and TestPsqlScriptRefusesTransactionStatements hold them equal).
+RULES_SCRIPT="$SCRIPT_DIR/migrate_psql_rules.pl"
 AUTO_TEMP_DIR=""
 SOURCE_MIGRATIONS_DIR=""
 
@@ -63,7 +69,7 @@ prepare_clean_migrations_from_supabase() {
     filename=$(basename "$file")
     [[ "$filename" == *.rollback.sql ]] && continue
     # Remove Supabase-specific GRANT statements and make DDL idempotent
-    # Use perl -0777 for multi-line matching (ALTER TABLE...ADD CONSTRAINT can span lines)
+    # Use perl -0777 for multi-line matching (CREATE TRIGGER can span lines)
     sed -E '/(grant|GRANT).*(anon|authenticated|service_role)/d' "$file" \
       | sed 's/ with schema "extensions"//g' \
       | perl -pe "s/.*create extension.*($supabase_extensions).*/-- SKIPPED: Supabase-only extension/gi" \
@@ -72,7 +78,7 @@ prepare_clean_migrations_from_supabase() {
       | perl -pe 's/create\s+table\s+(?!if\s+not\s+exists)/CREATE TABLE IF NOT EXISTS /gi' \
       | perl -pe 's/create\s+unique\s+index\s+(?!if\s+not\s+exists)/CREATE UNIQUE INDEX IF NOT EXISTS /gi' \
       | perl -pe 's/create\s+index\s+(?!if\s+not\s+exists)/CREATE INDEX IF NOT EXISTS /gi' \
-      | perl -0777 -pe 's/^ALTER\s+TABLE\s+(\S+)\s+ADD\s+CONSTRAINT\s+(\S+)\s+([^;]+);/DO \$\$ BEGIN ALTER TABLE $1 ADD CONSTRAINT $2 $3; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$;/gims' \
+      | perl "$RULES_SCRIPT" wrap \
       | perl -0777 -pe 's/CREATE\s+TRIGGER\s+(\w+)\s+(BEFORE|AFTER|INSTEAD\s+OF)\s+(\w+)\s+ON\s+(\S+)\s+FOR\s+EACH\s+(\w+)\s+EXECUTE\s+(FUNCTION|PROCEDURE)\s+([^;]+);/DO \$\$ BEGIN CREATE TRIGGER $1 $2 $3 ON $4 FOR EACH $5 EXECUTE $6 $7; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$;/gis' \
       | perl -pe "s/EXECUTE\s+'DROP INDEX IF EXISTS '\s*\|\|\s*(\S+);/BEGIN EXECUTE 'DROP INDEX IF EXISTS ' || \$1; EXCEPTION WHEN dependent_objects_still_exist THEN NULL; END;/gi" \
       > "$dest_dir/$filename"
@@ -82,20 +88,28 @@ prepare_clean_migrations_from_supabase() {
 if [[ -n "${MIGRATIONS_DIR:-}" ]]; then
   SOURCE_MIGRATIONS_DIR="$MIGRATIONS_DIR"
 elif [[ -d "$DEFAULT_MIGRATIONS_DIR" ]]; then
-  MIGRATIONS_DIR="$DEFAULT_MIGRATIONS_DIR"
   SOURCE_MIGRATIONS_DIR="$DEFAULT_MIGRATIONS_DIR"
 elif [[ -d "$SRC_MIGRATIONS_DIR" ]]; then
-  AUTO_TEMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/xenobot-migrations.XXXXXX")
-  trap cleanup_temp_dir EXIT
-  echo -e "${BLUE}No local migrations found. Auto-preparing from migrations/...${NC}"
-  prepare_clean_migrations_from_supabase "$SRC_MIGRATIONS_DIR" "$AUTO_TEMP_DIR"
-  MIGRATIONS_DIR="$AUTO_TEMP_DIR"
   SOURCE_MIGRATIONS_DIR="$SRC_MIGRATIONS_DIR"
 else
   echo -e "${RED}Error: Could not locate migrations.${NC}"
   echo -e "${YELLOW}Ensure migrations/ exists, or set MIGRATIONS_DIR to a directory with .sql files.${NC}"
   exit 1
 fi
+if [[ ! -d "$SOURCE_MIGRATIONS_DIR" ]]; then
+  echo -e "${RED}Error: Migrations directory not found: $SOURCE_MIGRATIONS_DIR${NC}"
+  echo -e "${YELLOW}Ensure migrations/ exists, or set MIGRATIONS_DIR to a directory with .sql files${NC}"
+  exit 1
+fi
+if [[ ! -f "$RULES_SCRIPT" ]]; then
+  echo -e "${RED}Error: $RULES_SCRIPT is missing; it must sit beside this script.${NC}"
+  exit 1
+fi
+AUTO_TEMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/xenobot-migrations.XXXXXX")
+trap cleanup_temp_dir EXIT
+echo -e "${BLUE}Preparing migrations from ${SOURCE_MIGRATIONS_DIR}...${NC}"
+prepare_clean_migrations_from_supabase "$SOURCE_MIGRATIONS_DIR" "$AUTO_TEMP_DIR"
+MIGRATIONS_DIR="$AUTO_TEMP_DIR"
 
 print_color() {
   local color=$1; shift
@@ -164,9 +178,11 @@ apply_migration() {
   checksum=$(file_checksum "$SOURCE_MIGRATIONS_DIR/$version") || return 1
   execution_file=$(mktemp) || return 1
 
-  if grep -Eiq '^[[:space:]]*ROLLBACK([[:space:]]+(WORK|TRANSACTION))?[[:space:]]*;' "$migration_file"; then
+  # A top-level START TRANSACTION, END, ROLLBACK or ABORT is refused, as the Go runner refuses it:
+  # inside --single-transaction it would end the transaction half way through the file.
+  if ! perl "$RULES_SCRIPT" check < "$migration_file"; then
     rm -f "$execution_file"
-    print_color "$RED" "    ✗ Top-level ROLLBACK is not allowed in a migration"
+    print_color "$RED" "    ✗ ${version} holds a transaction statement that is not allowed in a migration"
     return 1
   fi
 

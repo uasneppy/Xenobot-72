@@ -1074,6 +1074,36 @@ func TestPresencePMBriefReaction(t *testing.T) {
 		}
 	})
 
+	t.Run("a miss on an unlogged message takes no cooldown", func(t *testing.T) {
+		// CHT-07: the log is read before the cooldown, so a reaction on a message the log
+		// does not hold leaves the member free to react again at once.
+		env, provider := setupPMBrief(t, true, true, chatconv.AudienceEveryone, 0)
+		seedTopicTalk(t, env.rc)
+		provider.script(chatAnswerText("Brief after a miss."))
+
+		env.dispatchReaction(&gotgbot.MessageReactionUpdated{
+			Chat:        groupChat,
+			MessageId:   msgID + 900,
+			User:        &gotgbot.User{Id: userID, FirstName: "Reader"},
+			NewReaction: emojiReactions("✍"),
+		})
+		chatJobs.wait()
+		if len(provider.calls()) != 0 {
+			t.Fatalf("provider calls after a miss = %d, want 0", len(provider.calls()))
+		}
+
+		env.dispatchReaction(&gotgbot.MessageReactionUpdated{
+			Chat:        groupChat,
+			MessageId:   msgID,
+			User:        &gotgbot.User{Id: userID, FirstName: "Reader"},
+			NewReaction: emojiReactions("✍"),
+		})
+		chatJobs.wait()
+		if len(provider.calls()) != 1 {
+			t.Fatalf("provider calls after the miss and a valid reaction = %d, want 1: the miss took the cooldown", len(provider.calls()))
+		}
+	})
+
 	t.Run("403 PM blocked posts zero group messages or typing", func(t *testing.T) {
 		env, provider := setupPMBrief(t, true, true, chatconv.AudienceEveryone, userID)
 		seedTopicTalk(t, env.rc)

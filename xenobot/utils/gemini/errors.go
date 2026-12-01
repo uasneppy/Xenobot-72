@@ -2,6 +2,7 @@ package gemini
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -144,12 +145,17 @@ func parseDelay(value string) time.Duration {
 
 // parseRetryAfter reads a retry-after header given in seconds.
 func parseRetryAfter(value string) time.Duration {
-	seconds, err := strconv.Atoi(strings.TrimSpace(value))
+	seconds, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+	if errors.Is(err, strconv.ErrRange) && seconds > 0 {
+		return maxParsedDelay
+	}
 	if err != nil || seconds <= 0 {
 		return 0
 	}
-	if d := time.Duration(seconds) * time.Second; d < maxParsedDelay {
-		return d
+	// Compare before multiplying: a large value would wrap time.Duration into a
+	// small or negative delay.
+	if seconds >= int64(maxParsedDelay/time.Second) {
+		return maxParsedDelay
 	}
-	return maxParsedDelay
+	return time.Duration(seconds) * time.Second
 }

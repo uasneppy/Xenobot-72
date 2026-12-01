@@ -1,7 +1,9 @@
 package migrations
 
 import (
+	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -36,8 +38,10 @@ func (SchemaMigration) TableName() string {
 
 func NewMigrationRunner(db *gorm.DB) *MigrationRunner {
 	return &MigrationRunner{
-		db:             db,
-		migrationsPath: config.AppConfig.MigrationsPath,
+		db: db,
+		// Cleaned once (DB-08): filepath.Join cleans the listed files, so a configured path such as
+		// "./migrations" would never be a prefix of them and every pending migration was refused.
+		migrationsPath: filepath.Clean(config.AppConfig.MigrationsPath),
 	}
 }
 
@@ -46,15 +50,21 @@ func (m *MigrationRunner) RunMigrations() error {
 
 	// Serialize concurrent runners (rolling replicas share one Postgres): without
 	// this, two instances can each pass isMigrationApplied then both apply.
+	// A session advisory lock belongs to one connection, so it is taken and released on a
+	// dedicated *sql.Conn held for the whole run (DB-03): through the pool, the unlock could run
+	// on another connection and silently return false, and a recycled connection would drop the
+	// lock mid-run.
 	if m.db != nil && m.db.Name() == "postgres" {
-		if err := m.db.Exec("SELECT pg_advisory_lock(hashtextextended('xenobot:schema_migrations', 0))").Error; err != nil {
-			return fmt.Errorf("failed to acquire migration lock: %w", err)
+		conn, release, err := m.lockMigrations()
+		if err != nil {
+			return err
 		}
-		defer func() {
-			if err := m.db.Exec("SELECT pg_advisory_unlock(hashtextextended('xenobot:schema_migrations', 0))").Error; err != nil {
-				log.Warnf("[Migrations] Failed to release migration lock: %v", err)
-			}
-		}()
+		defer release()
+		// Every query of the run goes through the connection that holds the lock, so a pool of
+		// one connection (DB_MAX_OPEN_CONNS=1) does not wait for a second one for ever.
+		pooled := m.db
+		m.db = bindToConn(m.db, conn)
+		defer func() { m.db = pooled }()
 	}
 
 	if err := m.ensureMigrationsTable(); err != nil {
@@ -73,6 +83,56 @@ func (m *MigrationRunner) RunMigrations() error {
 	log.Infof("[Migrations] Found %d migration files", len(files))
 
 	return m.runMigrationFiles(files)
+}
+
+// migrationLockSQL and migrationUnlockSQL take and give back the session lock that serializes
+// concurrent runners.
+const (
+	migrationLockSQL   = "SELECT pg_advisory_lock(hashtextextended('xenobot:schema_migrations', 0))"
+	migrationUnlockSQL = "SELECT pg_advisory_unlock(hashtextextended('xenobot:schema_migrations', 0))"
+)
+
+// acquireMigrationLock takes the migration lock on a dedicated connection and returns the function
+// that releases it on that same connection and closes it.
+func (m *MigrationRunner) acquireMigrationLock() (func(), error) {
+	_, release, err := m.lockMigrations()
+	return release, err
+}
+
+// bindToConn returns a session of db whose every statement, transactions included, runs on conn.
+func bindToConn(db *gorm.DB, conn *sql.Conn) *gorm.DB {
+	// A context makes Session clone the statement; without one the session shares db's
+	// statement, and setting its pool would point db itself at conn after the run closes it.
+	bound := db.Session(&gorm.Session{Context: context.Background()})
+	bound.Statement.ConnPool = conn
+	return bound
+}
+
+// lockMigrations takes the migration lock on a dedicated connection and returns that connection
+// and the function that releases the lock on it and closes it.
+func (m *MigrationRunner) lockMigrations() (*sql.Conn, func(), error) {
+	sqlDB, err := m.db.DB()
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to get the database handle for the migration lock: %w", err)
+	}
+	ctx := context.Background()
+	conn, err := sqlDB.Conn(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to open a connection for the migration lock: %w", err)
+	}
+	if _, err := conn.ExecContext(ctx, migrationLockSQL); err != nil {
+		_ = conn.Close()
+		return nil, nil, fmt.Errorf("failed to acquire migration lock: %w", err)
+	}
+	return conn, func() {
+		var released bool
+		if err := conn.QueryRowContext(ctx, migrationUnlockSQL).Scan(&released); err != nil {
+			log.Warnf("[Migrations] Failed to release migration lock: %v", err)
+		} else if !released {
+			log.Warn("[Migrations] The migration lock was not held by this connection when it was released")
+		}
+		_ = conn.Close()
+	}, nil
 }
 
 // runMigrationFiles verifies every applied file against its stored checksum and applies the
@@ -386,26 +446,7 @@ func (m *MigrationRunner) splitSQLStatements(sql string) []string {
 }
 
 func isTransactionControlStatement(stmt string) bool {
-	stmt = strings.TrimSpace(stmt)
-	for {
-		switch {
-		case strings.HasPrefix(stmt, "--"):
-			if newline := strings.IndexByte(stmt, '\n'); newline >= 0 {
-				stmt = strings.TrimSpace(stmt[newline+1:])
-				continue
-			}
-			return false
-		case strings.HasPrefix(stmt, "/*"):
-			if end := strings.Index(stmt[2:], "*/"); end >= 0 {
-				stmt = strings.TrimSpace(stmt[end+4:])
-				continue
-			}
-			return false
-		}
-		break
-	}
-
-	switch strings.ToUpper(strings.Join(strings.Fields(stmt), " ")) {
+	switch transactionStatementWord(stmt) {
 	case "BEGIN", "BEGIN WORK", "BEGIN TRANSACTION",
 		"START TRANSACTION",
 		"COMMIT", "COMMIT WORK", "COMMIT TRANSACTION",
@@ -416,14 +457,62 @@ func isTransactionControlStatement(stmt string) bool {
 	}
 }
 
-func (m *MigrationRunner) applyMigration(filepath, version string) error {
+// isRefusedTransactionStatement reports a top-level transaction statement a migration file may
+// not hold (DB-09): inside one transaction it would end that transaction half way through the
+// file. scripts/migrate_psql.sh refuses the same set through migrate_psql_rules.pl check
+// (TestPsqlScriptRefusesTransactionStatements), so a file both appliers accept is applied the
+// same way.
+func isRefusedTransactionStatement(stmt string) bool {
+	switch transactionStatementWord(stmt) {
+	case "START TRANSACTION",
+		"END", "END WORK", "END TRANSACTION",
+		"ROLLBACK", "ROLLBACK WORK", "ROLLBACK TRANSACTION",
+		"ABORT", "ABORT WORK", "ABORT TRANSACTION":
+		return true
+	default:
+		return false
+	}
+}
+
+// transactionStatementWord is stmt with its leading comments removed, its words joined by one
+// space and upper-cased.
+func transactionStatementWord(stmt string) string {
+	stmt = strings.TrimSpace(stmt)
+	for {
+		switch {
+		case strings.HasPrefix(stmt, "--"):
+			if newline := strings.IndexByte(stmt, '\n'); newline >= 0 {
+				stmt = strings.TrimSpace(stmt[newline+1:])
+				continue
+			}
+			return ""
+		case strings.HasPrefix(stmt, "/*"):
+			if end := strings.Index(stmt[2:], "*/"); end >= 0 {
+				stmt = strings.TrimSpace(stmt[end+4:])
+				continue
+			}
+			return ""
+		}
+		break
+	}
+	return strings.ToUpper(strings.Join(strings.Fields(stmt), " "))
+}
+
+// validateMigrationPath refuses a file that is not a clean path inside the migrations directory.
+func (m *MigrationRunner) validateMigrationPath(filepath string) error {
 	if !strings.HasPrefix(filepath, m.migrationsPath) {
 		return fmt.Errorf("invalid migration file path: %s", filepath)
 	}
-
 	cleanPath := path.Clean(filepath)
 	if cleanPath != filepath || strings.Contains(filepath, "..") {
 		return fmt.Errorf("potentially unsafe migration file path: %s", filepath)
+	}
+	return nil
+}
+
+func (m *MigrationRunner) applyMigration(filepath, version string) error {
+	if err := m.validateMigrationPath(filepath); err != nil {
+		return err
 	}
 
 	content, err := os.ReadFile(filepath) // #nosec G304 - path validation performed above
@@ -434,6 +523,11 @@ func (m *MigrationRunner) applyMigration(filepath, version string) error {
 	sql := cleanSupabaseSQL(string(content))
 
 	statements := m.splitSQLStatements(sql)
+	for _, stmt := range statements {
+		if isRefusedTransactionStatement(stmt) {
+			return fmt.Errorf("migration %s holds a top-level %s, which is not allowed in a migration", version, transactionStatementWord(stmt))
+		}
+	}
 	statements = slices.DeleteFunc(statements, isTransactionControlStatement)
 	if len(statements) == 0 {
 		log.Warnf("[Migrations] No statements found in migration %s", version)
@@ -554,57 +648,8 @@ EXCEPTION
 END $$;`, typeName, enumValues)
 	})
 
-	// Make ALTER TABLE ADD CONSTRAINT idempotent — wrap in a DO block that only
-	// ignores a constraint which already exists. Every other error must abort the
-	// migration so a broken schema is never recorded as applied.
-	// Skips ALTER TABLE statements already inside dollar-quoted blocks
-	// (e.g., hand-written DO $$ blocks in migration files) to avoid
-	// creating nested DO blocks that PostgreSQL cannot parse.
-	addConstraintPattern := regexp.MustCompile(`(?is)alter\s+table\s+(?:only\s+)?([\"']?[^\"'\s]+[\"']?)\s+add\s+constraint\s+([\"']?[^\"'\s]+[\"']?)\s+(.+?);`)
-
-	// Find dollar-quote block boundaries so we can skip matches inside them.
-	dollarBlocks := findDollarQuoteBlocks(cleaned)
-
-	allMatches := addConstraintPattern.FindAllStringSubmatchIndex(cleaned, -1)
-	if len(allMatches) > 0 {
-		var result strings.Builder
-		lastEnd := 0
-		for _, matchIdx := range allMatches {
-			matchStart := matchIdx[0]
-			matchEnd := matchIdx[1]
-
-			insideBlock := false
-			for _, block := range dollarBlocks {
-				if matchStart >= block.start && matchEnd <= block.end {
-					insideBlock = true
-					break
-				}
-			}
-
-			result.WriteString(cleaned[lastEnd:matchStart])
-
-			if insideBlock {
-				result.WriteString(cleaned[matchStart:matchEnd])
-			} else {
-				submatches := addConstraintPattern.FindStringSubmatch(cleaned[matchStart:matchEnd])
-				if len(submatches) >= 4 {
-					tableName := submatches[1]
-					constraintName := submatches[2]
-					constraintDef := strings.TrimSuffix(submatches[3], ";")
-					fmt.Fprintf(&result, `DO $$ BEGIN
-    ALTER TABLE %s ADD CONSTRAINT %s %s;
-EXCEPTION
-    WHEN duplicate_object THEN NULL;
-END $$;`, tableName, constraintName, constraintDef)
-				} else {
-					result.WriteString(cleaned[matchStart:matchEnd])
-				}
-			}
-			lastEnd = matchEnd
-		}
-		result.WriteString(cleaned[lastEnd:])
-		cleaned = result.String()
-	}
+	// Make ALTER TABLE ADD CONSTRAINT idempotent (wrapAddConstraints).
+	cleaned = wrapAddConstraints(cleaned)
 
 	// One legacy migration dynamically drops every index before dropping its
 	// table, including the constraint-owned primary-key index. PostgreSQL requires
@@ -679,6 +724,122 @@ END;`)
 	}
 
 	return strings.Join(nonEmptyLines, "\n")
+}
+
+// addConstraintRule is the one rule of which ALTER TABLE ... ADD CONSTRAINT statements both appliers
+// make tolerant of a constraint that already exists (DB-09): a statement that starts at the beginning
+// of a line with ALTER TABLE <name> ADD CONSTRAINT <name>, in any letter case, not indented, without
+// ONLY, up to its first semicolon, and not inside a comment, a quoted string or a dollar-quoted block.
+// scripts/migrate_psql_rules.pl applies the same pattern with the same exclusions; the test
+// TestAddConstraintRuleMatchesPsql holds the two to the same statements for every file in migrations/.
+var addConstraintRule = regexp.MustCompile(`(?i)\AALTER\s+TABLE\s+(\S+)\s+ADD\s+CONSTRAINT\s+(\S+)\s+([^;]+);`)
+
+// addConstraintMatches returns the submatch indexes of every statement addConstraintRule wraps in sql,
+// in order. It scans left to right exactly as the alternation of the psql rule does: a comment, a
+// quoted string or a dollar-quoted block is skipped whole, a rule match at the start of a line is taken
+// whole, and anything else moves one byte on.
+func addConstraintMatches(sql string) [][]int {
+	var out [][]int
+	for i := 0; i < len(sql); {
+		if i == 0 || sql[i-1] == '\n' {
+			if loc := addConstraintRule.FindStringSubmatchIndex(sql[i:]); loc != nil {
+				for k := range loc {
+					if loc[k] >= 0 {
+						loc[k] += i
+					}
+				}
+				out = append(out, loc)
+				i = loc[1]
+				continue
+			}
+		}
+		if end := sqlOpaqueEnd(sql, i); end > i {
+			i = end
+			continue
+		}
+		i++
+	}
+	return out
+}
+
+// wrapAddConstraints wraps each statement addConstraintMatches finds in a DO block that ignores only a
+// constraint which already exists. Every other error must abort the migration so a broken schema is
+// never recorded as applied.
+func wrapAddConstraints(sql string) string {
+	matches := addConstraintMatches(sql)
+	if len(matches) == 0 {
+		return sql
+	}
+	var result strings.Builder
+	lastEnd := 0
+	for _, m := range matches {
+		result.WriteString(sql[lastEnd:m[0]])
+		fmt.Fprintf(&result, `DO $$ BEGIN
+    ALTER TABLE %s ADD CONSTRAINT %s %s;
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;`, sql[m[2]:m[3]], sql[m[4]:m[5]], sql[m[6]:m[7]])
+		lastEnd = m[1]
+	}
+	result.WriteString(sql[lastEnd:])
+	return result.String()
+}
+
+// sqlOpaqueEnd returns the end of the line comment, block comment, single- or double-quoted string or
+// dollar-quoted block ($tag$...$tag$, the tag of ASCII letters, digits and underscores) that starts at
+// sql[i], or -1 when none that is closed starts there.
+func sqlOpaqueEnd(sql string, i int) int {
+	switch {
+	case strings.HasPrefix(sql[i:], "--"):
+		if nl := strings.IndexByte(sql[i:], '\n'); nl >= 0 {
+			return i + nl
+		}
+		return len(sql)
+	case strings.HasPrefix(sql[i:], "/*"):
+		if end := strings.Index(sql[i+2:], "*/"); end >= 0 {
+			return i + 2 + end + 2
+		}
+		return -1
+	case sql[i] == '\'' || sql[i] == '"':
+		return quotedEnd(sql, i)
+	case sql[i] == '$':
+		return dollarQuotedEnd(sql, i)
+	}
+	return -1
+}
+
+// quotedEnd returns the end of the string quoted by sql[i] (a doubled quote is part of it), or -1
+// when it is not closed.
+func quotedEnd(sql string, i int) int {
+	q := sql[i]
+	for j := i + 1; j < len(sql); j++ {
+		if sql[j] != q {
+			continue
+		}
+		if j+1 < len(sql) && sql[j+1] == q {
+			j++
+			continue
+		}
+		return j + 1
+	}
+	return -1
+}
+
+// dollarQuotedEnd returns the end of the dollar-quoted block opened at sql[i], or -1 when sql[i] does
+// not open one that is closed.
+func dollarQuotedEnd(sql string, i int) int {
+	j := i + 1
+	for j < len(sql) && (sql[j] == '_' || sql[j] >= 'a' && sql[j] <= 'z' || sql[j] >= 'A' && sql[j] <= 'Z' || sql[j] >= '0' && sql[j] <= '9') {
+		j++
+	}
+	if j >= len(sql) || sql[j] != '$' {
+		return -1
+	}
+	tag := sql[i : j+1]
+	if end := strings.Index(sql[j+1:], tag); end >= 0 {
+		return j + 1 + end + len(tag)
+	}
+	return -1
 }
 
 type dqBlock struct {

@@ -272,7 +272,11 @@ func TestMemberReqPunishUnknown(t *testing.T) {
 		}
 	})
 
-	t.Run("a mute applied with its answer lost is never applied twice by the reclaim", func(t *testing.T) {
+	t.Run("a mute applied with its answer lost and no verification is lifted, never left without a notice", func(t *testing.T) {
+		// MRD-01: the muted member could never send the message whose reclaim would retry a
+		// pending hold, so a mute that may have landed and cannot be verified is lifted (the
+		// undelivered-notice path), the hold is a pending backoff, and the member's next
+		// message mutes once more with its notice.
 		mreqShortenStale(t, 50*time.Millisecond)
 		env := newMemberReqEnv(t)
 		member := env.mreqMember("Alex", "", "alex")
@@ -283,9 +287,15 @@ func TestMemberReqPunishUnknown(t *testing.T) {
 		if got := env.mreqEnforce(env.mreqCase(member)); got.Outcome != memberReqNotApplied {
 			t.Fatalf("outcome = %+v, want NotApplied (the verification failed)", got)
 		}
+		if n := len(env.calls("restrictChatMember")); n != 2 {
+			t.Fatalf("restrict calls = %d, want the mute and its lift", n)
+		}
 		first := env.mreqHold(member.Id)
 		if first == nil || first.PunishedAt != nil {
 			t.Fatalf("hold = %+v, want a pending hold", first)
+		}
+		if n := len(env.mreqNotices()); n != 0 {
+			t.Errorf("notices = %d, want none yet", n)
 		}
 
 		time.Sleep(80 * time.Millisecond)
@@ -293,15 +303,11 @@ func TestMemberReqPunishUnknown(t *testing.T) {
 		if retried.Outcome != memberReqMuted {
 			t.Fatalf("reclaim = %+v, want Muted", retried)
 		}
-		if n := len(env.calls("restrictChatMember")); n != 1 {
-			t.Errorf("restrict calls = %d, want only the first (the live marker was found)", n)
+		if n := len(env.calls("restrictChatMember")); n != 3 {
+			t.Errorf("restrict calls = %d, want the mute, the lift and one new mute", n)
 		}
-		hold := env.mreqHold(member.Id)
-		if hold == nil || hold.PunishedAt == nil {
+		if hold := env.mreqHold(member.Id); hold == nil || hold.PunishedAt == nil {
 			t.Fatalf("hold after the reclaim = %+v, want punished", hold)
-		}
-		if hold.MuteUntil != first.MuteUntil {
-			t.Errorf("mute_until = %d, want the marker %d that is live", hold.MuteUntil, first.MuteUntil)
 		}
 		if n := len(env.mreqNotices()); n != 1 {
 			t.Errorf("notices = %d, want one", n)
@@ -550,6 +556,40 @@ func TestMemberReqMuteNoticeRetry(t *testing.T) {
 		}
 		if n := len(env.calls("restrictChatMember")); n != 1 {
 			t.Errorf("restrictChatMember calls = %d, want only the mute", n)
+		}
+	})
+
+	t.Run("a mute notice whose answer was lost is not sent twice and the mute is lifted (MRD-04)", func(t *testing.T) {
+		env := newMemberReqEnv(t)
+		member := env.mreqMember("Alex", "", "alex")
+		env.mreqRules(map[memberreq.Rule]int{memberreq.RuleLastName: models.RequirementActionMute})
+		env.fake.setChatPermsRaw(env.chat.Id, `{"can_send_messages":true}`)
+		env.loseAnswers("sendMessage", 1)
+
+		env.mreqEnforce(env.mreqCase(member))
+		if n := len(env.calls("sendMessage")); n != 1 {
+			t.Errorf("sendMessage calls = %d, want one: a send whose outcome is unknown is never repeated", n)
+		}
+		if n := len(env.calls("restrictChatMember")); n != 2 {
+			t.Errorf("restrictChatMember calls = %d, want the mute and its lift", n)
+		}
+		if hold := env.mreqHold(member.Id); hold == nil || hold.PunishedAt != nil {
+			t.Errorf("hold = %+v, want a pending backoff row", hold)
+		}
+	})
+
+	t.Run("a notice without a button that failed with a 5xx is not retried (MRD-04)", func(t *testing.T) {
+		env := newMemberReqEnv(t)
+		member := env.mreqMember("Alex", "", "alex")
+		env.mreqRules(map[memberreq.Rule]int{memberreq.RuleLastName: models.RequirementActionBan})
+		env.fake.script("sendMessage", env.chat.Id, staffFakeError(502, "Bad Gateway"))
+
+		env.mreqEnforce(env.mreqCase(member))
+		if n := len(env.calls("sendMessage")); n != 1 {
+			t.Errorf("sendMessage calls = %d, want one", n)
+		}
+		if hold := env.mreqHold(member.Id); hold == nil || hold.PunishedAt == nil {
+			t.Errorf("hold = %+v, want the ban to stand", hold)
 		}
 	})
 

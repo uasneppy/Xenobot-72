@@ -74,11 +74,29 @@ func finishExtract(result *ExtractResult, buttons []tgmd2html.ButtonV2, isFilter
 	}
 }
 
+// withRealReply returns msg with ReplyToMessage cleared when it is not a real reply: in a forum
+// supergroup Telegram sets reply_to_message to the topic's forum_topic_created service message
+// (or the thread root) on every topic message that is not an explicit reply. It mirrors
+// extraction.ReplyTarget, which this leaf package cannot import (UTL-02).
+func withRealReply(msg *gotgbot.Message) *gotgbot.Message {
+	if msg == nil || msg.ReplyToMessage == nil {
+		return msg
+	}
+	reply := msg.ReplyToMessage
+	if reply.ForumTopicCreated == nil && (!msg.IsTopicMessage || msg.MessageThreadId == 0 || msg.MessageThreadId != reply.MessageId) {
+		return msg
+	}
+	scoped := *msg
+	scoped.ReplyToMessage = nil
+	return &scoped
+}
+
 //nolint:dupl // ExtractNoteAndFilter shares media detection logic with ExtractWelcome
 func ExtractNoteAndFilter(msg *gotgbot.Message, isFilter bool, language string) ExtractResult {
 	if msg == nil {
 		return invalidMessageResult(language)
 	}
+	msg = withRealReply(msg)
 
 	var (
 		rawText string
@@ -186,6 +204,7 @@ func extractMediaFromReply(replyMsg *gotgbot.Message) (fileid string, dataType i
 }
 
 func ExtractWelcome(msg *gotgbot.Message, greetingType string, language string) WelcomeResult {
+	msg = withRealReply(msg)
 	var result WelcomeResult
 	result.DataType = -1
 	tr := i18n.MustNewTranslator(language)
@@ -324,6 +343,7 @@ func preFixes(buttons []tgmd2html.ButtonV2, defaultNameButton string, text *stri
 }
 
 func setRawText(msg *gotgbot.Message, args []string, rawText *string) {
+	msg = withRealReply(msg)
 	replyMsg := msg.ReplyToMessage
 	if replyMsg == nil {
 		if msg.Text == "" && msg.Caption != "" {

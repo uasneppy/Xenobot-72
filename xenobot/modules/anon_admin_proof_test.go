@@ -205,16 +205,16 @@ func TestAnonAdminReentryKickAndPurge(t *testing.T) {
 	t.Run("purgefrom", func(t *testing.T) {
 		env, creator, _ := newAnonBanEnv(t)
 		LoadPurges(env.dispatcher)
-		delMsgs.Delete(env.chat.Id)
-		t.Cleanup(func() { delMsgs.Delete(env.chat.Id) })
+		delMsgs.Delete(purgeMark(env.chat.Id, creator.Id))
+		t.Cleanup(func() { delMsgs.Delete(purgeMark(env.chat.Id, creator.Id)) })
 		reply := &gotgbot.Message{MessageId: 34, Date: 1, Chat: env.chat, Text: "first"}
 		env.sendAnonymousMessage("/purgefrom", reply)
 		env.proofButton()
-		if _, ok := delMsgs.Load(env.chat.Id); ok {
+		if purgeMarkedInChat(env.chat.Id) {
 			t.Fatal("purgefrom marked a message before the proof")
 		}
 		env.tapProof(creator)
-		stored, ok := delMsgs.Load(env.chat.Id)
+		stored, ok := delMsgs.Load(purgeMark(env.chat.Id, creator.Id))
 		entry, isEntry := stored.(delMsgEntry)
 		if !ok || !isEntry || entry.msgID != reply.MessageId || entry.userID != creator.Id {
 			t.Fatalf("purge marker = %#v, want message %d marked by the tapper %d", stored, reply.MessageId, creator.Id)
@@ -224,16 +224,16 @@ func TestAnonAdminReentryKickAndPurge(t *testing.T) {
 	t.Run("purgeto", func(t *testing.T) {
 		env, creator, _ := newAnonBanEnv(t)
 		LoadPurges(env.dispatcher)
-		delMsgs.Store(env.chat.Id, delMsgEntry{userID: creator.Id, msgID: 30})
-		t.Cleanup(func() { delMsgs.Delete(env.chat.Id) })
+		delMsgs.Store(purgeMark(env.chat.Id, creator.Id), delMsgEntry{userID: creator.Id, msgID: 30})
+		t.Cleanup(func() { delMsgs.Delete(purgeMark(env.chat.Id, creator.Id)) })
 		reply := &gotgbot.Message{MessageId: 32, Date: 1, Chat: env.chat, Text: "last"}
 		env.sendAnonymousMessage("/purgeto", reply)
 		env.proofButton()
-		if _, ok := delMsgs.Load(env.chat.Id); !ok {
+		if _, ok := delMsgs.Load(purgeMark(env.chat.Id, creator.Id)); !ok {
 			t.Fatal("purgeto ran before the proof")
 		}
 		env.tapProof(creator)
-		if _, ok := delMsgs.Load(env.chat.Id); ok {
+		if _, ok := delMsgs.Load(purgeMark(env.chat.Id, creator.Id)); ok {
 			t.Fatal("the purge marker is still set after the proof: purgeto did not run")
 		}
 	})

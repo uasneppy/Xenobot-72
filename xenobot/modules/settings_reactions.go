@@ -32,7 +32,7 @@ const (
 	// settingsActReactionsSetOpt applies one per-rule option (fields r, k, v).
 	settingsActReactionsSetOpt = "xs"
 	// settingsReactionKeywordMax is the longest keyword the page accepts, in code points.
-	settingsReactionKeywordMax = 100
+	settingsReactionKeywordMax = reactions.MaxKeywordRunes
 	// settingsReactionExamples are the valid emoji the refusal of an unsupported one names.
 	settingsReactionExamples = "👍 ❤ 🔥 🎉 😁 🤔 👏 🙏"
 )

@@ -119,9 +119,20 @@ func memberReqJoinThenWelcome(bot *gotgbot.Bot, ctx *ext.Context, user gotgbot.U
 	switch result.Outcome {
 	case memberReqRemoved, memberReqMuted:
 		return nil
+	case memberReqNotApplied:
+		if result.Unconfirmed {
+			// A kick or ban whose answer was unknown may have removed the member: no welcome,
+			// and no Greet once claim used up on someone who may be gone (MRD-03).
+			return nil
+		}
 	case memberReqHeld:
 		if memberReqPunishedMute(result.Hold) {
 			memberReqHoldWelcome(runCtx, chat.Id, user.Id, result.Hold)
+			return nil
+		}
+		if result.Hold != nil && result.Hold.PunishedAt == nil {
+			// Another run holds this membership's claim and is punishing the member right now:
+			// whatever it does decides, so this delivery welcomes nobody (MRD-03).
 			return nil
 		}
 	}

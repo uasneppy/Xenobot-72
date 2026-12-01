@@ -35,14 +35,17 @@ func getNotesSettingsContext(ctx context.Context, chatID int64) *models.NotesSet
 				log.Errorf("[Database][getNotesSettings]: %d - %v", chatID, err)
 			}
 		} else if err != nil {
-			log.Errorf("[Database] getNotesSettings: %v - %d", err, chatID)
-			return models.NotesSettings{ChatId: chatID, Private: false}, nil
+			// Returned, never cached (DB-05): a cached default would post a group's private notes
+			// publicly for the cache's whole TTL.
+			return models.NotesSettings{}, err
 		}
 		return *noteSrc, nil
 	})
 	if err != nil {
+		// Unknown fails toward private: a note is sent behind the private button rather than posted
+		// in the group when the switch cannot be read (DB-05).
 		log.Errorf("[Database][getNotesSettings]: cache load error %d - %v", chatID, err)
-		return &models.NotesSettings{ChatId: chatID, Private: false}
+		return &models.NotesSettings{ChatId: chatID, Private: true}
 	}
 	return &settingsVal
 }

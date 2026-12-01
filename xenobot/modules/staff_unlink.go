@@ -170,17 +170,36 @@ func (moduleStruct) unlinkStaff(c *helpers.CommandContext) error {
 		replySelfDeleting(c.Bot, c.Msg, staffUnlinkRefusalText(c.Tr, staffUnlinkAnonymous, ""))
 		return ext.EndGroups
 	}
+	// Whether the group is linked is told only to its live creator (STF-05): the reply
+	// is posted in the group, where every member reads it, and the linked group must
+	// keep no trace of its Staff Group. Anyone not proven the group's creator gets one
+	// answer that does not depend on the link, linked or not.
+	groupOwner, _, ownerErr := chat_status.CheckOwner(c.Bot, c.Chat.Id, c.User.Id)
+	neutral := staffUnlinkNotStaffOwner
+	if groupOwner == chat_status.OwnerUnknown {
+		log.Warnf("[Staff] unlink: owner check for group %d failed: %v", c.Chat.Id, ownerErr)
+		neutral = staffUnlinkCheckFailedInPlace
+	}
 	link, err := staff.GetLinkOfGroupFresh(c.Chat.Id)
 	if err != nil {
 		replySelfDeleting(c.Bot, c.Msg, staffUnlinkRefusalText(c.Tr, staffUnlinkCheckFailedInPlace, ""))
 		return ext.EndGroups
 	}
 	if link == nil {
-		replySelfDeleting(c.Bot, c.Msg, staffUnlinkRefusalText(c.Tr, staffUnlinkNotLinked, ""))
+		refusal := staffUnlinkNotLinked
+		if groupOwner != chat_status.OwnerMatch {
+			refusal = neutral
+		}
+		replySelfDeleting(c.Bot, c.Msg, staffUnlinkRefusalText(c.Tr, refusal, ""))
 		return ext.EndGroups
 	}
 
 	refusal, verifiedStaffOwner := runUnlinkGroup(c.Bot, c.User, *link)
+	// A refusal shown in the group, before the sender was proven the Staff Group's
+	// creator, is the same neutral answer an unlinked group gives a non-creator.
+	if groupOwner != chat_status.OwnerMatch && !verifiedStaffOwner && refusal != staffUnlinkOK && refusal != staffUnlinkGone {
+		refusal = neutral
+	}
 	deliverUnlinkRefusal(c.Bot, c, *link, refusal, verifiedStaffOwner)
 	return ext.EndGroups
 }
