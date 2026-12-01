@@ -48,3 +48,12 @@ Plans run serially, one per wave, in this order: 38-20 -> 38-21 -> 38-22 -> 38-2
 - Not run: the whole `./xenobot/modules` package and PostgreSQL.
 - Plan fix after the clone run: the `gofmt -l <directory>` gates were self-failing at HEAD, because about a dozen untouched modules files and about thirty db files are listed (import order). The gates now name only each task's files, and they forbid `gofmt -w` on a directory.
 - Owner note: `chatMemoryProcessTask` rises from gocyclo 27 to 29 with 38-20's two checks. CI's only-new-issues reports it at the unchanged declaration line, so it stays quiet. The gocyclo count over the touched packages (modules, backup, followup, grouplore, membermem) stays at 48, so no new function crosses 20.
+
+## Plan-check outcome (Opus, 38-REVIEW-FIX-PLAN-CHECK.md)
+
+Verdict: no blockers, one warning, plans executable as written. Orchestrator rulings:
+
+- WARNING (38-24 task 1 used a real model name as test data): fixed in the plan, the rewritten test uses the neutral value `test-owner/test-model` (matches `featherless.ValidModel`). The page never shows the model name, so the measured lengths do not change.
+- INFO (38-20 clock skew, the marker is the later of server time and the Telegram date): accepted. The window is seconds, never the 65-day TTL.
+- INFO (id/uk/ru margins of 53/93/108 units): accepted, the extended fit test covers every page state; tracked as a follow-up, not a blocker.
+- SAFE-01 wording to apply when requirements are marked complete after verification: "The new tables (`chat_group_lore`, `chat_followups`) are never exported, imported or copied by Copy Settings; a presence `/reset` deletes them and an import that writes a Remembers switch off, or turns it on from off, deletes or empties that switch's data, exactly as turning the switch off on the Settings page does."
