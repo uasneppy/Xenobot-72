@@ -40,9 +40,13 @@ var (
 	// followupProcess handles one claimed row; a variable so the goroutine reaches the send only through it
 	// (TestCommandRepliesStayInsideTheHandler) and a test can install a gated one.
 	followupProcess = followupProcessRow
-	// followupComplete deletes a claimed row; every delete of a claimed row goes through it, so a test can
-	// make one fail.
+	// followupComplete deletes a claimed row that is dropped before its take; a variable so a test can make
+	// one fail.
 	followupComplete = followup.Complete
+	// followupTake deletes a claimed row right before its send and reports whether it did; followupRestore
+	// puts a taken row back after a send that never happened. Variables so a test can make them fail.
+	followupTake    = followup.Take
+	followupRestore = followup.Restore
 
 	// followupTick is the time between two cycles, followupBatch the rows one cycle claims,
 	// followupStaleClaim the age after which a claim belongs to a worker that stopped (above the worst
@@ -275,6 +279,7 @@ type followupRun struct {
 	loc      *time.Location
 	conv     chatconv.Settings
 	gapTaken bool
+	taken    bool // the row was deleted by followupTake: finish restores it instead of releasing it
 }
 
 func (r *followupRun) local() time.Time { return followupNow().In(r.loc) }
@@ -502,24 +507,28 @@ func (r *followupRun) ask() (string, followupVerdict) {
 	return text, followupVerdict{}
 }
 
-// deliver re-checks the claim and posts the line as a reply to the member's own message. A /forgetme, a
-// leave or an Off that landed during the call deleted the row: nothing is sent. A deleted source message
-// retracts the follow-up. A rate limit gives the row back; any other failure, an unknown outcome included,
-// deletes it, because a lost follow-up is better than a second one.
+// deliver takes the row and posts the line as a reply to the member's own message. The take deletes the row
+// before the send, so nothing that happens after the send (a failed write, a crash) can make the bot ask
+// twice, and a /forgetme, a leave, an Off or a stale release that removed or took the row during the provider
+// call means nothing is sent. A deleted source message retracts the follow-up; a rate limit, which sends
+// nothing, puts the row back; any other failure, an unknown outcome included, leaves it deleted, because a
+// lost follow-up is better than a second one.
 func (r *followupRun) deliver(text string) followupVerdict {
 	// A forget that landed during the provider call and whose delete failed is still honoured here.
 	if v := r.checkForgotten(); v.end != followupGo {
 		return v
 	}
 	record, cancel := followupRecordContext(r.ctx)
-	held, err := followup.StillHeld(record, r.row.ID, r.token)
+	taken, err := followupTake(record, r.row.ID, r.token)
 	cancel()
 	switch {
 	case err != nil:
-		return followupVerdict{end: followupDefer, due: followupNow().Add(followupBusyWait), gapBack: true, why: "claim unreadable"}
-	case !held:
+		log.WithFields(r.fields()).Warn("[Followup] the row could not be taken for the send")
+		return followupVerdict{end: followupDefer, due: followupNow().Add(followupBusyWait), gapBack: true, why: "take failed"}
+	case !taken:
 		return followupVerdict{end: followupGone, why: "no longer held"}
 	}
+	r.taken = true
 	job := chatJob{bot: r.b, chatID: r.row.ChatID, userID: r.row.UserID, messageID: r.row.MessageID, threadID: r.row.ThreadID}
 	sent, err := chatSendReply(r.ctx, r.b, job, text)
 	switch {
@@ -540,9 +549,10 @@ func followupIsTooManyRequests(err error) bool {
 	return errors.As(err, &tgErr) && tgErr.Code == 429
 }
 
-// afterSend books a posted line: the day is counted, the line's ID is remembered so a reply to it is a normal
-// conversation, and the row is completed. It runs on a context a shutdown cannot cancel, because the line is
-// already out. The line is not written into the transcript: there is no member line to pair it with.
+// afterSend books a posted line: the day is counted and the line's ID is remembered so a reply to it is a
+// normal conversation. The row was already taken before the send. It runs on a context a shutdown cannot
+// cancel, because the line is already out. The line is not written into the transcript: there is no member
+// line to pair it with.
 func (r *followupRun) afterSend(sent *gotgbot.Message) {
 	record, cancel := followupRecordContext(r.ctx)
 	defer cancel()
@@ -557,9 +567,6 @@ func (r *followupRun) afterSend(sent *gotgbot.Message) {
 		if err := chatRememberOwn(r.client, r.row.ChatID, sent.MessageId); err != nil {
 			log.WithFields(r.fields()).Debugf("[Followup] the line could not be remembered: %s", chatRedisErrClass(err))
 		}
-	}
-	if err := followupComplete(record, r.row.ID, r.token); err != nil {
-		log.WithFields(r.fields()).Warn("[Followup] a posted row could not be completed")
 	}
 	followupSentCount.Add(1)
 }
@@ -580,12 +587,18 @@ func (r *followupRun) finish(v followupVerdict) {
 	var err error
 	switch v.end {
 	case followupDrop:
-		err = followupComplete(record, r.row.ID, r.token)
+		if !r.taken {
+			err = followupComplete(record, r.row.ID, r.token)
+		}
 		followupDroppedCount.Add(1)
 	case followupGone:
 		followupDroppedCount.Add(1)
 	case followupDefer:
-		err = followup.Release(record, r.row.ID, r.token, false, followupMaxAttempts, v.due)
+		if r.taken {
+			err = r.restore(record, v.due)
+		} else {
+			err = followup.Release(record, r.row.ID, r.token, false, followupMaxAttempts, v.due)
+		}
 		followupDeferredCount.Add(1)
 	case followupRetry:
 		err = followup.Release(record, r.row.ID, r.token, true, followupMaxAttempts, followupNow().Add(followupRetryWait))
@@ -596,4 +609,14 @@ func (r *followupRun) finish(v followupVerdict) {
 		return
 	}
 	log.WithFields(r.fields()).Debugf("[Followup] %s", v.why)
+}
+
+// restore puts a taken row back as pending, due at due: the send that followed the take never happened. A
+// row of the same member and day stored meanwhile wins, and the follow-up is then dropped.
+func (r *followupRun) restore(record context.Context, due time.Time) error {
+	restored, err := followupRestore(record, r.row, due)
+	if err == nil && !restored {
+		log.WithFields(r.fields()).Debug("[Followup] a taken row could not be put back; the follow-up is dropped")
+	}
+	return err
 }

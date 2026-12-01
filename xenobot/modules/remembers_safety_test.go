@@ -263,15 +263,15 @@ func TestRemembersLogsCarryIDsOnly(t *testing.T) {
 			<-done
 			remembersWantLine(t, hook.since(mark), env.chatID, "no longer held")
 		})
-		t.Run("complete fails after the send", func(t *testing.T) {
-			chatSwap(t, &followupComplete, func(context.Context, int64, string) error {
-				return errors.New(remembersSentinelError + " complete")
+		t.Run("the take fails before the send", func(t *testing.T) {
+			chatSwap(t, &followupTake, func(context.Context, int64, string) (bool, error) {
+				return false, errors.New(remembersSentinelError + " take")
 			})
 			seed(t, 805)
 			mark := hook.mark()
 			env.script(chatAnswerText(followupTestReply))
 			env.cycle()
-			remembersWantLine(t, hook.since(mark), env.chatID, "a posted row could not be completed")
+			remembersWantLine(t, hook.since(mark), env.chatID, "could not be taken for the send")
 		})
 		t.Run("complete fails on a drop", func(t *testing.T) {
 			chatSwap(t, &followupComplete, func(context.Context, int64, string) error {

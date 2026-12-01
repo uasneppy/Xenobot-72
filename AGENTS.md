@@ -213,7 +213,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`chimeQuestionFire`) share `chatJobs`, `chatDraining` and `chatContext()` under `StopChat`, so a line cut off at shutdown is
   simply not posted, a question timer that fires while the process drains queues no job, and nothing needs
   resuming, keeping the `70 s` webhook worst case and `stop_grace_period: 75s` unchanged (`TestShutdownEndsChatChime`).
-- Phase 38's follow-up loop (`StartFollowupWorker`, `chat_followup_worker.go`) is started in `postInit` right after `StartDeletionWorker`; its context derives from `chatContext()`, so `StopChat`'s cancel ends it, and every row it processes is counted in `chatJobs` (refused while `chatDraining`), its record writes running on `context.WithoutCancel` with a 5 s bound. The lore lane (`chatLoreQueue`, one worker, capacity 4, inside `chatEnsureWorkers()`) shares the same three. Zero new drains, handler registrations or allowance: the `70 s` webhook worst case and `stop_grace_period: 75s` are unchanged; a row cut off stays claimed until the 10-minute stale release (`TestShutdownEndsFollowups`, `TestShutdownEndsChatLore`).
+- Phase 38's follow-up loop (`StartFollowupWorker`, `chat_followup_worker.go`) is started in `postInit` right after `StartDeletionWorker`; its context derives from `chatContext()`, so `StopChat`'s cancel ends it, and every row it processes is counted in `chatJobs` (refused while `chatDraining`), its record writes running on `context.WithoutCancel` with a 5 s bound. The lore lane (`chatLoreQueue`, one worker, capacity 4, inside `chatEnsureWorkers()`) shares the same three. Zero new drains, handler registrations or allowance: the `70 s` webhook worst case and `stop_grace_period: 75s` are unchanged; a row cut off before its take stays claimed until the 10-minute stale release, and one cut off after its take is gone and never asked (review WR-02) (`TestShutdownEndsFollowups`, `TestShutdownEndsChatLore`).
 - Deploy manifests set `AUTO_MIGRATE=true`; the code default is `false`. Never call `gorm.AutoMigrate` in production code.
 - The Turnstile web captcha is configured in `main` (`registerCaptchaWeb`) when `config.AppConfig.CaptchaWebConfigured()`
   holds: all four of `CAPTCHA_WEB_BASE_URL`, `TELEGRAM_MINI_APP_SHORT_NAME`, `TURNSTILE_SITE_KEY` and
@@ -4001,7 +4001,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`ErrInvalidEntry`) or a database fault is the error. `ClaimDue` is one conditional `UPDATE ... WHERE id IN (SELECT ... ORDER BY due_at, id
   LIMIT ?) AND state = 'pending'` read back by a 32-hex token (`NewClaimToken`), so of several replicas each row has one winner
   (`TestFollowupClaimOneWinner`); `StillHeld`, `Complete` and `Release` act only on the row that still carries the caller's token in state
-  `acting`; `Release` always moves `due_at` (so even an uncounted release, a 429 or a shutdown, spaces the next try) and a counted one
+  `acting`. `Take` deletes the row only for its holder and reports whether it did: the worker takes a row right before its send and sends only when the take deleted it, so a failed write or a crash after the send can never make the bot ask twice and a forget, an Off or a stale release that removed or took the row during the provider call means nothing is sent (review WR-02, `TestFollowupWorkerNeverTwice`, `TestFollowupTakeAndRestore`); `Restore` puts a taken row back as pending with its ID, `created_at` and attempts, skipping the caps and writing nothing on a conflict, only after a 429 or a pacer refusal (which send nothing); a take that fails releases the row free, and every other send failure, an unknown outcome included, leaves it deleted; `Release` always moves `due_at` (so even an uncounted release, a 429 or a shutdown, spaces the next try) and a counted one
   deletes the row on the third failure; `ReleaseStale` returns acting rows claimed more than 10 minutes ago (`followupStaleClaim`) to
   pending with no attempt; `DeleteMember` removes a member's pending and acting rows in one chat, `DeleteChat` a group's, and
   `CountChat` counts both states. The worker drops a row created at or before the member's forget marker (`xenobot:chat:{<chat>}:forgot:<user>`, read before the provider call and again right before the send, `followupRun.checkForgotten`, `TestFollowupWorkerForgottenMember`), so a `/forgetme` or a seen leave whose delete failed is still honoured; a marker that cannot be read makes the row wait. The worker, the delivery rules and the shutdown behaviour are described under "Startup and shutdown"
@@ -8079,7 +8079,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   author, not measured on a live group (P38-08). Schema and repository suites: `TestRemembersMigrationStatements` (database-free) and
   `TestRemembersMigrationDefaults` (PostgreSQL only, skips locally) in `xenobot/db/migrations`, `TestGroupLoreReplaceIf` and
   `TestGroupLoreClearAndDelete` (`xenobot/db/grouplore`), `TestFollowupAdd`, `TestFollowupClaimOneWinner`, `TestFollowupReleaseAndStale` and
-  `TestFollowupDeletes` (`xenobot/db/followup`), `TestRemembersSettings` and `TestRemembersSettingsOldCache` (`xenobot/db/presence`),
+  `TestFollowupDeletes` and `TestFollowupTakeAndRestore` (`xenobot/db/followup`), `TestRemembersSettings` and `TestRemembersSettingsOldCache` (`xenobot/db/presence`),
   `TestBackupPresenceRemembers` (`xenobot/db/backup`, with `TestAllModulesRoundTripEveryMeaningfulField` unchanged) and `TestMemberMemoryIdle`
   (`xenobot/db/membermem`). The leaf prompts are held by `TestLorePrompts`, `TestParseLoreJSON`, `TestLoreSection`,
   `TestMemoryFollowupPrompts`, `TestParseMemoryJSONWithFollowups` and `TestFollowupPrompts` (`xenobot/utils/chatprompt`, with
@@ -8088,7 +8088,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `TestChatLoreGuards` and `TestShutdownEndsChatLore` (`chat_lore_test.go`), `TestChatMemoryFollowupExtraction`
   (`chat_memory_followup_test.go`), `TestFollowupWorkerSends`, `TestFollowupWorkerWindow`, `TestFollowupWorkerDrops`,
   `TestFollowupWorkerDefers`, `TestFollowupWorkerForgetDuringCall`, `TestFollowupWorkerTwoReplicas`, `TestFollowupWorkerNoRedis`,
-  `TestFollowupWorkerStale` and `TestShutdownEndsFollowups` (`chat_followup_worker_test.go`), `TestFollowupWorkerForgottenMember` (`chat_forget_race_test.go`), `TestChatForgetMember`
+  `TestFollowupWorkerStale` and `TestShutdownEndsFollowups` (`chat_followup_worker_test.go`), `TestFollowupWorkerForgottenMember` (`chat_forget_race_test.go`), `TestFollowupWorkerNeverTwice` and `TestFollowupWorkerTakeFails` (`chat_followup_take_test.go`), `TestChatForgetMember`
   (`chat_forget_test.go`), `TestChatMemoryForgetRace` (`chat_forget_race_test.go`) with the extended `TestForgetMeCommand` and `TestApplyChatMemories` (`chat_memory_test.go`) and `TestApplyChatLog`
   (`chat_settings_test.go`), `TestApplyPresenceRemembers`
   (`presence_remembers_test.go`), the sub-page's `TestSettingsRemembers`, `TestSettingsRememberGates`, `TestSettingsRememberClear`,
