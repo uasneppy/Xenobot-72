@@ -137,7 +137,7 @@ Full phase details, success criteria, verification, security audits (`SECURED`),
   3. A member who leaves the group, is kicked or types `/forgetme` leaves no notes and no open follow-ups behind in that group, and `/forgetme` says so; notes idle for 180 days expire; the owner turning Memories or Conversations off deletes the group's follow-ups, turning Conversations or the Message log off deletes its lore, and an admin turning Lore or Follow-ups off deletes that data without it resurfacing on the next On.
   4. From the private Settings, a group's admin opens the "Remembers" sub-page from the Personality page, switches Lore and Follow-ups (refused until the owner's switches allow it, while Off always works), sees how many lore items and follow-ups are kept, reads the lore items read-only and clears the lore behind a two-tap card that a lore run already in flight never undoes; the sub-page is private only, hidden in a Staff Group and fits all 8 locales within the 64-byte callback and eight-row limits.
   5. Every new setting is off by default and, with Lore and Follow-ups off or no lore stored, every provider request is byte-identical to today's; without Redis lore stays inert and follow-ups wait without being lost or sent; logs carry only chat and user IDs, error classes and counts; the new tables stay out of backup, export, import, reset and Copy Settings; and no new shutdown drain, handler group or command exists.
-**Plans**: 14/19 plans executed (one per Opus task, Tasks 6 and 7 merged; serial waves 1-19 because executors share one working tree)
+**Plans**: 15/19 plans executed (one per Opus task, Tasks 6 and 7 merged; serial waves 1-19 because executors share one working tree)
 
 Plans:
 - [x] 38-01-PLAN.md — migration, models and test-harness registration (Opus Task 1)
@@ -154,7 +154,7 @@ Plans:
 - [x] 38-12-PLAN.md — retention hooks (Task 13)
 - [x] 38-13-PLAN.md — Remembers settings sub-page (Task 14)
 - [x] 38-14-PLAN.md — read-only lore list, P38-07, revertible alone (Task 15)
-- [ ] 38-15-PLAN.md — owner disclosure on the Conversations page (Task 16)
+- [x] 38-15-PLAN.md — owner disclosure on the Conversations page (Task 16)
 - [ ] 38-16-PLAN.md — safety sweeps and mutation checks (Task 17)
 - [ ] 38-17-PLAN.md — end-to-end proof (Task 18)
 - [ ] 38-18-PLAN.md — AGENTS.md roll-up, Makefile, full verification (Task 19)
@@ -192,6 +192,6 @@ Phases execute in numeric order: 38 → 39 → 40 (36 and 37 are already shipped
 |-------|-----------|----------------|--------|-----------|
 | 36. Member Memory Notes | v1.4 | Built outside GSD | Complete | 2026-11-28 |
 | 37. Speaks Up | v1.4 | Built outside GSD | Complete | 2026-11-29 |
-| 38. Remembers | v1.4 | 14/19 | In Progress | - |
+| 38. Remembers | v1.4 | 15/19 | In Progress | - |
 | 39. Shows Up | v1.4 | 0/TBD | Not started | - |
 | 40. Bigger Bets | v1.4 | 0/TBD | Not started | - |
