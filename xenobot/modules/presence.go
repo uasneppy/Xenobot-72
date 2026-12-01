@@ -80,6 +80,24 @@ func presenceChimeDayKey(chatID int64, day string) string {
 	return presenceChatTag(chatID) + "chime:day:" + day
 }
 
+// The lore gate keys (Phase 38) share the {<chatID>} hash tag so one Lua script reads and writes the message
+// counter, the cooldown and the day counter in one slot.
+
+// presenceLoreCountKey holds the per-chat count of logged messages since the last lore run.
+func presenceLoreCountKey(chatID int64) string {
+	return presenceChatTag(chatID) + "lore:n"
+}
+
+// presenceLoreCooldownKey holds the quiet period after a lore run.
+func presenceLoreCooldownKey(chatID int64) string {
+	return presenceChatTag(chatID) + "lore:cd"
+}
+
+// presenceLoreDayKey counts the lore runs a chat has had on one local day (yyyymmdd in the chat's zone).
+func presenceLoreDayKey(chatID int64, day string) string {
+	return presenceChatTag(chatID) + "lore:day:" + day
+}
+
 // presenceChimeQuestionKey is the one-pending-question latch of a chat.
 func presenceChimeQuestionKey(chatID int64) string {
 	return presenceChatTag(chatID) + "chime:q"

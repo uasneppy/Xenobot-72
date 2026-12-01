@@ -453,6 +453,10 @@ func chatLogWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	}
 	if err != nil {
 		log.WithField("chat_id", chat.Id).Debugf("[Chat] the message log could not be written: %s", chatRedisErrClass(err))
+		return
+	}
+	if ctx.EditedMessage == nil {
+		chatLoreAfterLog(ctx, chat.Id, settings, client)
 	}
 }
 

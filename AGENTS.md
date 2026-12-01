@@ -237,7 +237,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   opt-in vocative prefix addressing via `chatprompt.ParseVocativePrefix` mutually exclusively with `chatReactWatch`, which
   respects `ctx.Data[presenceStaticReactedKey]` and performs zero operational Redis I/O when `EnableChat` is false or
   `chat_presence.ai_react_mode == "off"`; see the `Chat` and `Presence` bullets) · `14` message log watcher (the Chat
-  module, the only handler of the group; sees new messages and edits of real members, ends no update; see the `Chat` bullet).
+  module, the only handler of the group; sees new messages and edits of real members, ends no update; after recording a new message it runs the lore gate (Phase 38), see the `Chat` bullet).
 - gotgbot stops a group at the first matching handler. Watchers return `ext.ContinueGroups`; commands return
   `ext.EndGroups`. A group-0 watcher returning `nil` silently kills every later group-0 handler.
 - Modules register in `init()` via `RegisterLegacyModule(name, priority, load)`. Use a unique name; duplicates are
@@ -585,7 +585,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   group 0 and never arrives); `raidFloodSenderCounts` and not a bot; an entry to keep (a cleaned first name, the text or caption cut to
   400 runes, a media tag; nothing is stored when both text and tag are empty); the cached setting with `LogEnabled` and the stored
   provider configured (an error stores nothing); Redis; then `chatLogEdit` for an edit and `chatLogRecord` for a new message. A Redis
-  error is one Debug line with the chat ID and the error class. The log is described under the conversation Redis keys; `/unrollshort`
+  error is one Debug line with the chat ID and the error class. After recording a new message (never an edit, and only after a
+  successful write) it runs the lore gate (Phase 38, `chatLoreAfterLog` in `chat_lore.go`): only with the owner's Conversations and
+  Message log switches on, the chat no Staff Group and the admins' Lore switch on, one Lua script (`chatLoreGateScript`) over
+  `xenobot:presence:{<chat>}:lore:n`, `:lore:cd` and `:lore:day:<day>` lets a lore run through after 150 counted messages, outside a
+  6 hour cooldown and under 3 runs a local day, and resets the counter, starts the cooldown and counts the day before any job exists.
+  With lore off the watcher makes no Redis call for lore, without Redis nothing happens, and the gate adds no handler group, drain or
+  command and still ends no update. The log is described under the conversation Redis keys; `/unrollshort`
   and the other briefs are described in their own bullet below the Chat bullets.
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
