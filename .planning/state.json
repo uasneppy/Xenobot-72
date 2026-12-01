@@ -1,8 +1,158 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v1.3 — Interactive Presence",
+  "milestone": "v1.4",
   "phases": [
+    {
+      "number": "1",
+      "name": "Staff Group Links",
+      "status": "complete"
+    },
+    {
+      "number": "2",
+      "name": "Staff Actions Across Groups",
+      "status": "complete"
+    },
+    {
+      "number": "3",
+      "name": "Staff Audit and Undo",
+      "status": "complete"
+    },
+    {
+      "number": "4",
+      "name": "Manual Lockdown",
+      "status": "complete"
+    },
+    {
+      "number": "5",
+      "name": "Lockdown Alerts and Response",
+      "status": "complete"
+    },
+    {
+      "number": "6",
+      "name": "Automatic Raid Detection",
+      "status": "complete"
+    },
+    {
+      "number": "7",
+      "name": "AI-Assisted Raid Detection",
+      "status": "complete"
+    },
+    {
+      "number": "8",
+      "name": "Turnstile Web Captcha",
+      "status": "complete"
+    },
+    {
+      "number": "9",
+      "name": "Settings Menu",
+      "status": "complete"
+    },
+    {
+      "number": "10",
+      "name": "PM Settings Hub and Owner Gate",
+      "status": "complete"
+    },
+    {
+      "number": "11",
+      "name": "Message Editor",
+      "status": "complete"
+    },
+    {
+      "number": "12",
+      "name": "Rules Media, Media Under Text and Greet Once",
+      "status": "complete"
+    },
+    {
+      "number": "13",
+      "name": "Member Requirements",
+      "status": "complete"
+    },
+    {
+      "number": "14",
+      "name": "Profile Photo and Channel Rules",
+      "status": "complete"
+    },
+    {
+      "number": "15",
+      "name": "AI Spam-Name Check",
+      "status": "complete"
+    },
+    {
+      "number": "16",
+      "name": "Scheduled Deletion of Service and Bot Messages",
+      "status": "complete"
+    },
+    {
+      "number": "17",
+      "name": "Command, Edit and Self-Destruct Deletion",
+      "status": "complete"
+    },
+    {
+      "number": "18",
+      "name": "Remaining Settings Pages",
+      "status": "complete"
+    },
+    {
+      "number": "19",
+      "name": "Blacklist, Filter and Note Pages",
+      "status": "complete"
+    },
+    {
+      "number": "20",
+      "name": "Conversations",
+      "status": "complete"
+    },
+    {
+      "number": "21",
+      "name": "Message Engine, Messages Page and Manual Punishments",
+      "status": "complete"
+    },
+    {
+      "number": "22",
+      "name": "PM Copies",
+      "status": "complete"
+    },
+    {
+      "number": "23",
+      "name": "Warn, Flood, Blacklist and Forward Blocklist Messages",
+      "status": "complete"
+    },
+    {
+      "number": "24",
+      "name": "Captcha, AI Spam and Member Requirement Notices",
+      "status": "complete"
+    },
+    {
+      "number": "25",
+      "name": "Lockdown Messages",
+      "status": "complete"
+    },
+    {
+      "number": "26",
+      "name": "Timed Punishments, Escalation and Warn Expiry",
+      "status": "complete"
+    },
+    {
+      "number": "27",
+      "name": "Manual Command Defaults, Reason Shortcuts and Appeal Button",
+      "status": "complete"
+    },
+    {
+      "number": "28",
+      "name": "Advanced Thresholds",
+      "status": "complete"
+    },
+    {
+      "number": "29",
+      "name": "Plain Tone and Copy Settings",
+      "status": "complete"
+    },
+    {
+      "number": "30",
+      "name": "Backup Page and Custom Messages in Backups",
+      "status": "complete"
+    },
     {
       "number": "31",
       "name": "Presence Foundation, Settings Page and Zero-AI Social Reactions",
@@ -30,9 +180,9 @@
     }
   ],
   "next": {
-    "command": "/gsd-progress",
-    "label": "Show progress",
-    "reason": "Unsure of state — showing progress"
+    "command": "/gsd-discuss-phase",
+    "label": "Discuss the first phase",
+    "reason": "Project initialized — plan your first phase"
   },
-  "updated_at": "2026-11-27T13:31:38.563Z"
+  "updated_at": "2026-12-01T17:39:54.820Z"
 }

@@ -1,39 +1,35 @@
 ---
 gsd_state_version: "1.0"
-milestone: v1.3
-milestone_name: Interactive Presence
-status: Awaiting next milestone
-stopped_at: Phase 35 complete — all phases complete
-last_updated: "2026-11-27T13:31:38.544Z"
-last_activity: 2026-11-27
-last_activity_desc: Milestone v1.3 completed and archived
-state_head: 6ff22ff0b2068c4220784ab88ca7e40ad3bd7caa
+milestone: v1.4
+milestone_name: A Real Member
+status: planning
+last_updated: "2026-12-01T17:39:54.811Z"
+last_activity: 2026-12-01
 progress:
-  total_phases: 5
-  completed_phases: 5
-  total_plans: 34
-  completed_plans: 34
-  percent: 100
-current_phase: 35
-current_phase_name: Interactive Group Toys
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-26)
-See: .planning/ROADMAP.md (v1.3 Interactive Presence — Phases 31–35)
+See: .planning/PROJECT.md (updated 2026-12-01)
+See: .planning/ROADMAP.md (v1.4 A Real Member — Phases 36–40; 36–37 shipped outside GSD, 38–40 planned)
 
 **Core value:** My trusted staff can protect every one of my communities from one place. We act on a bad actor across all groups at once, and the bot never lets anyone act in a group where they aren't an admin.
-**Current focus:** Milestone v1.3 Interactive Presence — Phase 35 (Interactive Group Toys)
+**Current focus:** Milestone v1.4 A Real Member — defining requirements, then Phase 38 (Remembers)
 
 ## Current Position
 
-Phase: Milestone v1.3 complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-11-27 — Milestone v1.3 completed and archived
+Status: Defining requirements
+Last activity: 2026-12-01 — Milestone v1.4 started
+
 
 ## Performance Metrics
 
