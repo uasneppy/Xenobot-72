@@ -1,6 +1,6 @@
 # Phase 38: Remembers (design)
 
-Status: draft for approval, reviewed against the code on 2026-11-29 (see "Review notes (Opus)" at the end).
+Status: owner-approved on 2026-12-01 (including P38-07 and P38-09 as recommended), reviewed against the code on 2026-11-29 (see "Review notes (Opus)" at the end).
 Nothing is built. Written 2026-11-29 for the repository owner.
 Release target: v3.5.0 (its own PR, then a separate version-bump PR, as for v3.4.0).
 Implementation plan: `docs/superpowers/plans/2026-11-29-phase-38-remembers.md`.
@@ -399,11 +399,11 @@ to its CI time limit, so the new tests stay light (worst-case sweeps, not full c
   follow-up is dropped, never posted without its target; an unknown send outcome drops the row (never twice).
 - **P38-06 (callbacks):** lore reaches conversation replies and chime-ins, in the user text; member notes
   still reach conversation replies only.
-- **P38-07 (visibility, open for the owner):** whether admins can read the lore items on the sub-page
+- **P38-07 (visibility, approved by the owner 2026-12-01):** whether admins can read the lore items on the sub-page
   (recommended and planned as its own droppable task: yes, read-only, 6 a page) or see only the count.
 - **P38-08 (numbers):** every number above (cadence, caps, window, budgets, 180 days, 3-day overdue, 60-day
   horizon, stale claim) is a package variable or constant chosen by me, not measured on a live group.
-- **P38-09 (lore names nobody, open for the owner):** lore never names or describes a member, enforced by the
+- **P38-09 (lore names nobody, approved by the owner 2026-12-01):** lore never names or describes a member, enforced by the
   instruction and by a Go filter on the first names in the lines read. It makes callbacks vaguer ("someone
   always loses the Friday quiz" rather than "Bob…"), and in exchange `/forgetme` and a leave can honestly
   leave nothing about the member behind. The alternative (allow names the group uses publicly) needs a
@@ -461,5 +461,5 @@ Verified against the code on 2026-11-29. Changes to the draft, with reasons:
 19. **New owner decision P38-09** (lore names nobody) and the per-row worker order spelled out (lockdown,
     window, member check, audience, gap, cap, budgets).
 
-Owner decisions to confirm: **P38-07** (admins may read lore items; planned as Task 15, droppable without
+Owner decisions (confirmed 2026-12-01): **P38-07** (admins may read lore items; planned as Task 15, droppable without
 touching any other task) and **P38-09** (lore never names a member). The rest are reversible defaults.
