@@ -15,6 +15,8 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reactions"
@@ -1564,6 +1566,9 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 		LoreEnabled:        data.Settings.LoreEnabled,
 		FollowupsEnabled:   data.Settings.FollowupsEnabled,
 	}
+	if err := importRemembersData(tx, chatID, s.LoreEnabled, s.FollowupsEnabled); err != nil {
+		return nil, err
+	}
 	archiveSkipped, err := presence.ReplacePortableTx(tx, chatID, s, 0)
 	if err != nil {
 		return nil, err
@@ -1578,5 +1583,41 @@ func clearPresence(tx *gorm.DB, chatID int64) ([]string, error) {
 	if err := presence.ClearTx(tx, chatID); err != nil {
 		return nil, err
 	}
+	// The reset turns both Remembers switches off, and turning a switch off deletes its data (review WR-03).
+	if err := grouplore.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	if err := followup.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
 	return []string{presence.CacheKey(chatID)}, nil
+}
+
+// importRemembersData keeps the lore and follow-up data in step with the Remembers switches an import is
+// about to write (review WR-03), as the Settings page does: a switch the import turns on from off starts
+// clean (lore emptied with its last read log ID kept, so the next run reads no older message; follow-ups
+// deleted), a switch it writes off deletes its data, and a switch that stays on keeps it. The stored switches
+// are read inside the import's transaction.
+func importRemembersData(tx *gorm.DB, chatID int64, lore, followups bool) error {
+	var stored models.ChatPresence
+	err := tx.Select("lore_enabled", "followups_enabled").Where("chat_id = ?", chatID).Take(&stored).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	switch {
+	case !lore:
+		if err := grouplore.DeleteChatTx(tx, chatID); err != nil {
+			return err
+		}
+	case !stored.LoreEnabled:
+		if err := grouplore.ClearTx(tx, chatID, 0); err != nil {
+			return err
+		}
+	}
+	if !followups || !stored.FollowupsEnabled {
+		if err := followup.DeleteChatTx(tx, chatID); err != nil {
+			return err
+		}
+	}
+	return nil
 }

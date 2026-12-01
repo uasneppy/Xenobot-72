@@ -3,8 +3,9 @@
 // claims a due row with one conditional update and finishes it by its claim token, so a restart, a
 // second replica or a shutdown can never make the bot ask twice.
 //
-// Every read and write is a fresh query: nothing here is cached, and the table is never part of a
-// backup, an export, an import or a reset. No error or log line built here carries a row's text.
+// Every read and write is a fresh query: nothing here is cached. The table is never exported or imported;
+// a presence reset, or an import that writes the Follow-ups switch off or turns it on from off, deletes a
+// group's rows (DeleteChatTx). No error or log line built here carries a row's text.
 package followup
 
 import (
@@ -367,7 +368,15 @@ func DeleteChat(ctx context.Context, chatID int64) error {
 	if db.DB == nil {
 		return xenoerrors.Wrap(errNoDatabase, "delete the follow-ups of a chat")
 	}
-	if err := db.DB.WithContext(ctx).Where("chat_id = ?", chatID).Delete(&models.ChatFollowup{}).Error; err != nil {
+	return DeleteChatTx(db.DB.WithContext(ctx), chatID)
+}
+
+// DeleteChatTx is DeleteChat inside the caller's transaction (a presence reset or import, review WR-03).
+func DeleteChatTx(tx *gorm.DB, chatID int64) error {
+	if tx == nil {
+		return xenoerrors.Wrap(errNoDatabase, "delete the follow-ups of a chat")
+	}
+	if err := tx.Where("chat_id = ?", chatID).Delete(&models.ChatFollowup{}).Error; err != nil {
 		return xenoerrors.Wrapf(err, "delete the follow-ups of chat %d", chatID)
 	}
 	return nil

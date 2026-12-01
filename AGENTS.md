@@ -3983,7 +3983,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   an admin's Clear or an Off that lands while the provider is thinking is never undone (`TestChatLoreJob`'s clear and switch-off cases,
   `TestGroupLoreReplaceIf`); `grouplore.Clear(chatID, lastLogID)` empties the items and moves `last_log_id` forward only (a `CASE`
   upsert, monotonic), so a run in flight that read an older ID cannot apply after it; `DeleteChat` removes a group's row. The table is
-  never part of backup, export, import, reset or Copy Settings (`xenobot/modules/copy_settings.go` is untouched). The lore reaches
+  never exported or imported and never part of Copy Settings (`xenobot/modules/copy_settings.go` is untouched); a `/reset` of the presence module deletes the group's row with the switch, an import that turns the Lore switch on from off empties it (`grouplore.ClearTx`, `last_log_id` kept, so the next run reads no older message) and one that writes it off deletes it (`grouplore.DeleteChatTx`), in the backup's transaction (review WR-03, `TestBackupPresenceRemembersData`). The lore reaches
   conversation replies and chime-ins only, in the user text behind an untrusted-background header (`chatprompt.UserWithLore`, P38-06),
   and never the provider's cached Static or Dynamic parts.
 - `chat_followups` (same migration, Phase 38) holds one dated follow-up: `id` (`BIGSERIAL`), `chat_id`, `user_id`, `message_id` (the member's
@@ -3994,7 +3994,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`chk_chat_followups_attempts` at least 0) and `created_at`. `uk_chat_followups_member_day` on `(chat_id, user_id, event_on)` makes a
   repeat of one plan, however worded, one row; the partial indexes are `idx_chat_followups_due (due_at) WHERE state = 'pending'` and
   `idx_chat_followups_acting (claimed_at) WHERE state = 'acting'`. No foreign key, read fresh, never cached, never part of backup,
-  export, import, reset or Copy Settings. `followup.Add` checks the caps inside one insert transaction (at most
+  export or import and never part of Copy Settings; a `/reset` of the presence module deletes the group's rows, and so does an import that writes the Follow-ups switch off or turns it on from off (`followup.DeleteChatTx`, in the backup's transaction, review WR-03). `followup.Add` checks the caps inside one insert transaction (at most
   `MaxOpenPerMember` 3 open rows per member and `MaxOpenPerChat` 20 per group, pending and acting counted, a soft cap read before the
   insert, then `ON CONFLICT DO NOTHING`); `Add` returns `(AddResult, error)`: a cap or a repeat comes back as a typed `AddResult` (`Added`, `Duplicate`,
   `MemberCapped`, `ChatCapped`) and not as an error, so a refused plan is counted and dropped, while an invalid entry
@@ -4011,7 +4011,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (a value an older build cached decodes both off), written by the column-targeted `presence.SetLoreEnabled` and `SetFollowupsEnabled`
   behind `applyPresenceLoreEnabled` and `applyPresenceFollowupsEnabled`, which turning On clears leftovers first and Off clears after
   (through the shared `applyPresenceDataSwitch`), and carried by `BackupModulePresence` in `PresencePortableBackup` as `lore_enabled` and
-  `followups_enabled` with `omitempty`, so a group that never set them exports today's file (`TestBackupPresenceRemembers`). Follow-ups
+  `followups_enabled` with `omitempty`, so a group that never set them exports today's file (`TestBackupPresenceRemembers`); `clearPresence` and `importPresence` keep the lore and follow-up data in step with the switches as the page does, a switch that stays on across an import keeping its data (`importRemembersData`, review WR-03, `TestBackupPresenceRemembersData`). Follow-ups
   need the owner's Conversations and Memories switches and the admins' Follow-ups switch (`chatFollowupsOn`, `TestChatFollowupsOn`); lore
   needs the owner's Conversations and Message log switches and the admins' Lore switch (`chatLoreFor`); both default off and neither is
   ever run in a Staff Group (P38-04). `membermem` gains a lazy 180-day idle expiry (`membermem.IdleExpiry`: `Get` returns no notes for
@@ -8080,7 +8080,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `TestRemembersMigrationDefaults` (PostgreSQL only, skips locally) in `xenobot/db/migrations`, `TestGroupLoreReplaceIf` and
   `TestGroupLoreClearAndDelete` (`xenobot/db/grouplore`), `TestFollowupAdd`, `TestFollowupClaimOneWinner`, `TestFollowupReleaseAndStale` and
   `TestFollowupDeletes` and `TestFollowupTakeAndRestore` (`xenobot/db/followup`), `TestRemembersSettings` and `TestRemembersSettingsOldCache` (`xenobot/db/presence`),
-  `TestBackupPresenceRemembers` (`xenobot/db/backup`, with `TestAllModulesRoundTripEveryMeaningfulField` unchanged) and `TestMemberMemoryIdle`
+  `TestBackupPresenceRemembers` and `TestBackupPresenceRemembersData` (`xenobot/db/backup`, with `TestAllModulesRoundTripEveryMeaningfulField` unchanged) and `TestMemberMemoryIdle`
   (`xenobot/db/membermem`). The leaf prompts are held by `TestLorePrompts`, `TestParseLoreJSON`, `TestLoreSection`,
   `TestMemoryFollowupPrompts`, `TestParseMemoryJSONWithFollowups` and `TestFollowupPrompts` (`xenobot/utils/chatprompt`, with
   `TestChatpromptPackageIsLeaf`). Runtime suites in `xenobot/modules`: `TestChatBuildRequestLore` and `TestChimeRequestLore`

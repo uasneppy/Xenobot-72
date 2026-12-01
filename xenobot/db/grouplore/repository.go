@@ -3,7 +3,8 @@
 // reads across groups.
 //
 // The row is read fresh and never cached, so an admin's Clear is seen by every replica at the next
-// read, and the table is never part of a backup, an export, an import or a reset.
+// read. The table is never exported or imported; a presence reset, or an import that writes the Lore switch
+// off, deletes the row (DeleteChatTx), and an import that turns it on from off empties it (ClearTx).
 package grouplore
 
 import (
@@ -133,8 +134,16 @@ func Clear(ctx context.Context, chatID int64, lastLogID int64) error {
 	if db.DB == nil {
 		return xenoerrors.Wrap(errNoDatabase, "clear group lore")
 	}
+	return ClearTx(db.DB.WithContext(ctx), chatID, lastLogID)
+}
+
+// ClearTx is Clear inside the caller's transaction (a presence import, review WR-03).
+func ClearTx(tx *gorm.DB, chatID int64, lastLogID int64) error {
+	if tx == nil {
+		return xenoerrors.Wrap(errNoDatabase, "clear group lore")
+	}
 	now := time.Now()
-	err := db.DB.WithContext(ctx).Clauses(clause.OnConflict{
+	err := tx.Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "chat_id"}},
 		DoUpdates: clause.Assignments(map[string]any{
 			"items":      "",
@@ -154,7 +163,15 @@ func DeleteChat(ctx context.Context, chatID int64) error {
 	if db.DB == nil {
 		return xenoerrors.Wrap(errNoDatabase, "delete group lore")
 	}
-	if err := db.DB.WithContext(ctx).Where("chat_id = ?", chatID).Delete(&models.ChatGroupLore{}).Error; err != nil {
+	return DeleteChatTx(db.DB.WithContext(ctx), chatID)
+}
+
+// DeleteChatTx is DeleteChat inside the caller's transaction (a presence reset or import, review WR-03).
+func DeleteChatTx(tx *gorm.DB, chatID int64) error {
+	if tx == nil {
+		return xenoerrors.Wrap(errNoDatabase, "delete group lore")
+	}
+	if err := tx.Where("chat_id = ?", chatID).Delete(&models.ChatGroupLore{}).Error; err != nil {
 		return xenoerrors.Wrapf(err, "delete the lore of chat %d", chatID)
 	}
 	return nil
