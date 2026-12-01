@@ -3973,6 +3973,61 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `:chime:day:<day>` (lines sent that day, `INCR` after a send, 48 h expiry, day by the group's zone), `:chime:q` (the question latch,
   the wait plus 2 minutes) and `:style:<thread>` (the voice-matching style line's statistics, 30 minutes); the hourly budgets are
   `xenobot:chat:chime:b:u|c|g:...` through `chatReserveWith`. `CLEAR_CACHE_ON_STARTUP` keeps them all and no Redis makes the lane inert.
+- `chat_group_lore` (migration 20261205120000, Phase 38) is one group's lore, the group-level running jokes and facts the lore lane writes from
+  the Message log: `chat_id` (primary key `pk_chat_group_lore`), `items` (`TEXT NOT NULL DEFAULT ''`, one item per line,
+  `chk_chat_group_lore_items` at most 4000 characters: 20 items of at most 160 runes, `grouplore.MaxItems` and `MaxItemRunes`),
+  `last_log_id` (`BIGINT NOT NULL DEFAULT 0`, the highest log message ID the last applied run read) and `updated_at`, no foreign key
+  and no `default:` tag in `models.ChatGroupLore`. It is read fresh (`grouplore.Get`, `Lore{}` for a chat with no row, creates nothing) and
+  never cached, so no key needs dropping and every replica sees a Clear at once. `grouplore.ReplaceIf` is a compare-and-swap in one
+  transaction with the row locked: it writes only while the stored items **and** the stored `last_log_id` are still what the run read, so
+  an admin's Clear or an Off that lands while the provider is thinking is never undone (`TestChatLoreJob`'s clear and switch-off cases,
+  `TestGroupLoreReplaceIf`); `grouplore.Clear(chatID, lastLogID)` empties the items and moves `last_log_id` forward only (a `CASE`
+  upsert, monotonic), so a run in flight that read an older ID cannot apply after it; `DeleteChat` removes a group's row. The table is
+  never part of backup, export, import, reset or Copy Settings (`xenobot/modules/copy_settings.go` is untouched). The lore reaches
+  conversation replies and chime-ins only, in the user text behind an untrusted-background header (`chatprompt.UserWithLore`, P38-06),
+  and never the provider's cached Static or Dynamic parts.
+- `chat_followups` (same migration, Phase 38) holds one dated follow-up: `id` (`BIGSERIAL`), `chat_id`, `user_id`, `message_id` (the member's
+  own message the line replies to), `thread_id` (`NOT NULL DEFAULT 0`), `what` (`chk_chat_followups_what` 1 to 200 characters, written
+  by the code at 1 to `followup.MaxWhatRunes` 120 runes), `event_on` (`VARCHAR(10)`, `YYYY-MM-DD`, `chk_chat_followups_event_on` length
+  10, text and not `DATE` so SQLite and PostgreSQL compare it alike), `due_at` (the day after the event at 10:00 in the group's zone,
+  computed in Go), `state` (`pending` or `acting`, `chk_chat_followups_state`), `claim_token` (`VARCHAR(32)`), `claimed_at`, `attempts`
+  (`chk_chat_followups_attempts` at least 0) and `created_at`. `uk_chat_followups_member_day` on `(chat_id, user_id, event_on)` makes a
+  repeat of one plan, however worded, one row; the partial indexes are `idx_chat_followups_due (due_at) WHERE state = 'pending'` and
+  `idx_chat_followups_acting (claimed_at) WHERE state = 'acting'`. No foreign key, read fresh, never cached, never part of backup,
+  export, import, reset or Copy Settings. `followup.Add` checks the caps inside one insert transaction (at most
+  `MaxOpenPerMember` 3 open rows per member and `MaxOpenPerChat` 20 per group, pending and acting counted, a soft cap read before the
+  insert, then `ON CONFLICT DO NOTHING`); `Add` returns `(AddResult, error)`: a cap or a repeat comes back as a typed `AddResult` (`Added`, `Duplicate`,
+  `MemberCapped`, `ChatCapped`) and not as an error, so a refused plan is counted and dropped, while an invalid entry
+  (`ErrInvalidEntry`) or a database fault is the error. `ClaimDue` is one conditional `UPDATE ... WHERE id IN (SELECT ... ORDER BY due_at, id
+  LIMIT ?) AND state = 'pending'` read back by a 32-hex token (`NewClaimToken`), so of several replicas each row has one winner
+  (`TestFollowupClaimOneWinner`); `StillHeld`, `Complete` and `Release` act only on the row that still carries the caller's token in state
+  `acting`; `Release` always moves `due_at` (so even an uncounted release, a 429 or a shutdown, spaces the next try) and a counted one
+  deletes the row on the third failure; `ReleaseStale` returns acting rows claimed more than 10 minutes ago (`followupStaleClaim`) to
+  pending with no attempt; `DeleteMember` removes a member's pending and acting rows in one chat, `DeleteChat` a group's, and
+  `CountChat` counts both states. The worker, the delivery rules and the shutdown behaviour are described under "Startup and shutdown"
+  (Phase 38 follow-up loop) and the retention rules under P38-01.
+- Phase 38 adds two columns to `chat_presence` (the same migration, `ADD COLUMN IF NOT EXISTS`, `BOOLEAN NOT NULL DEFAULT FALSE`, no GORM
+  `default:` tag so a Go `false` is written): `lore_enabled` and `followups_enabled`, the admins' two switches, msgpack tags `lo` and `fu`
+  (a value an older build cached decodes both off), written by the column-targeted `presence.SetLoreEnabled` and `SetFollowupsEnabled`
+  behind `applyPresenceLoreEnabled` and `applyPresenceFollowupsEnabled`, which turning On clears leftovers first and Off clears after
+  (through the shared `applyPresenceDataSwitch`), and carried by `BackupModulePresence` in `PresencePortableBackup` as `lore_enabled` and
+  `followups_enabled` with `omitempty`, so a group that never set them exports today's file (`TestBackupPresenceRemembers`). Follow-ups
+  need the owner's Conversations and Memories switches and the admins' Follow-ups switch (`chatFollowupsOn`, `TestChatFollowupsOn`); lore
+  needs the owner's Conversations and Message log switches and the admins' Lore switch (`chatLoreFor`); both default off and neither is
+  ever run in a Staff Group (P38-04). `membermem` gains a lazy 180-day idle expiry (`membermem.IdleExpiry`: `Get` returns no notes for
+  a row not updated for that long and `ReplaceIf` treats it as absent) and `membermem.Touch`, which the notes writer calls when its run
+  finds the notes unchanged, so an active member's notes never age out (`TestMemberMemoryIdle`); there is no sweeper.
+- The Phase 38 Redis keys (outside the `xenobot:cache:` prefix, sharing the `{<chat>}` hash tag of the presence family so one script reads and
+  writes each group, kept by `CLEAR_CACHE_ON_STARTUP`; no Redis makes both lanes inert): `xenobot:presence:{<chat>}:lore:n` (the lore gate's
+  message counter, counted by the message log watcher after a new message is recorded, reset by a pass), `:lore:cd` (the 6 hour cooldown)
+  and `:lore:day:<day>` (runs started that day, day by the group's zone, 3 at most), so a lore run starts only after
+  `chatLoreThreshold` 150 counted messages, outside `chatLoreCooldown` and under `chatLoreDayCap` (one Lua script, `chatLoreGateScript`,
+  `TestChatLoreGate`); `:fu:gap` (the 30 minute quiet period after a follow-up line) and `:fu:day:<day>` (lines sent that local day, `INCR`
+  after a send plus `EXPIRE` 172800, `followupDayCap` 3), checked by `followupGateScript`; and the hourly budget families through
+  `chatReserveWith`: `lore:b` (`xenobot:chat:lore:b:u|c|g:...`, 2 runs per group per hour and 40 in all, `chatLoreChatHourlyBudget` and
+  `chatLoreGlobalHourlyBudget`; the lane has no member, so `chatReserveWith` is called with user ID 0 and the group's limit in the user slot) and `fu:b` (`xenobot:chat:fu:b:u|c|g:...`, 1 per
+  member, 4 per group and 60 in all, `followupUserHourlyBudget`, `followupChatHourlyBudget`, `followupGlobalHourlyBudget`). Every number
+  is a package variable chosen without measuring a live group (P38-08).
 - `chat_event_messages` (migration 20261120110000) holds a group's custom event messages, one row per `(chat_id, event,
   dest)` under the inline primary key `pk_chat_event_messages`: `text`, `file_id` and `media_type` (one media item, 0 for
   none, the `db.*` media constants the greetings and rules rows use), `buttons` (jsonb, `'[]'` for none,
@@ -8017,6 +8072,49 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   - **P30-04 (Stateless 20-Module Bitmask Selector):** The private Backup page `ba` opens with all 20 modules selected (`m=fffff`) and
     toggles individual modules, Select all (`m=fffff`), or Clear (`m=0`) statelessly via a canonical lowercase hex bitmask in callback
     data (`bv`), requiring at least one selected module before Export (`be`) or Reset (`bq`).
+- Phase 38 test families (Remembers: group lore, dated follow-ups, retention and the Remembers sub-page; LORE-01 to LORE-04, FUP-01 to FUP-03,
+  RET-01, RET-02, SET-01, SAFE-01). The decisions P38-01 to P38-09 (retention, lore source, follow-up scope, consent, delivery, callbacks,
+  lore visibility, numbers, lore names nobody) are recorded in `docs/superpowers/specs/2026-11-29-phase-38-remembers-design.md`; P38-01 is
+  also in the Chat bullets above (it replaced P36-06), and every number named there is a package variable or constant chosen by the
+  author, not measured on a live group (P38-08). Schema and repository suites: `TestRemembersMigrationStatements` (database-free) and
+  `TestRemembersMigrationDefaults` (PostgreSQL only, skips locally) in `xenobot/db/migrations`, `TestGroupLoreReplaceIf` and
+  `TestGroupLoreClearAndDelete` (`xenobot/db/grouplore`), `TestFollowupAdd`, `TestFollowupClaimOneWinner`, `TestFollowupReleaseAndStale` and
+  `TestFollowupDeletes` (`xenobot/db/followup`), `TestRemembersSettings` and `TestRemembersSettingsOldCache` (`xenobot/db/presence`),
+  `TestBackupPresenceRemembers` (`xenobot/db/backup`, with `TestAllModulesRoundTripEveryMeaningfulField` unchanged) and `TestMemberMemoryIdle`
+  (`xenobot/db/membermem`). The leaf prompts are held by `TestLorePrompts`, `TestParseLoreJSON`, `TestLoreSection`,
+  `TestMemoryFollowupPrompts`, `TestParseMemoryJSONWithFollowups` and `TestFollowupPrompts` (`xenobot/utils/chatprompt`, with
+  `TestChatpromptPackageIsLeaf`). Runtime suites in `xenobot/modules`: `TestChatBuildRequestLore` and `TestChimeRequestLore`
+  (`chat_lore_callback_test.go`), `TestChatLoreGate` (`chat_lore_gate_test.go`), `TestChatLoreJob`, `TestChatLoreAcceptItems`,
+  `TestChatLoreGuards` and `TestShutdownEndsChatLore` (`chat_lore_test.go`), `TestChatMemoryFollowupExtraction`
+  (`chat_memory_followup_test.go`), `TestFollowupWorkerSends`, `TestFollowupWorkerWindow`, `TestFollowupWorkerDrops`,
+  `TestFollowupWorkerDefers`, `TestFollowupWorkerForgetDuringCall`, `TestFollowupWorkerTwoReplicas`, `TestFollowupWorkerNoRedis`,
+  `TestFollowupWorkerStale` and `TestShutdownEndsFollowups` (`chat_followup_worker_test.go`), `TestChatForgetMember`
+  (`chat_forget_test.go`) with the extended `TestForgetMeCommand` and `TestApplyChatMemories` (`chat_memory_test.go`) and `TestApplyChatLog`
+  (`chat_settings_test.go`), `TestApplyPresenceRemembers`
+  (`presence_remembers_test.go`), the sub-page's `TestSettingsRemembers`, `TestSettingsRememberGates`, `TestSettingsRememberClear`,
+  `TestSettingsRemembersForged`, `TestSettingsAuthorityRemembers`, `TestSettingsRemembersStaffGroup`, `TestSettingsRemembersCallbackBytes`,
+  `TestSettingsRemembersPageFitsEveryLocale` and `TestPhase38Codes` (`settings_presence_remembers_test.go`) with the read-only lore list's
+  `TestSettingsRemembersLoreView`, `TestSettingsRemembersLoreViewFits` and `TestPhase38ViewCode`
+  (`settings_presence_remembers_view_test.go`; `TestPhase33Codes` carries the `pm`, `pq`, `pj` and `pl` rows), the safety sweeps
+  `TestRemembersLogsCarryIDsOnly`, `TestRemembersRequestIsMinimal` and `TestChatFollowupsOn` (`remembers_safety_test.go`), and
+  `TestRemembersEndToEnd` (`remembers_e2e_test.go`), and in `xenobot/i18n` the limits rows of `settings_locale_test.go` for the 17 Remembers
+  keys and the two disclosure keys, while `TestSettingsChatPageFitsEveryLocale` (`xenobot/modules`) holds the Conversations page under 3800 units. Toolkits:
+  `newChatLoreEnv`, `chatLoreSeed`, `chatLoreStored` and `chatLoreFailures` (the lore lane over `newChatEnv`, `chatLoreMinEntries` swapped
+  small through `chatSwap`), `newChatFollowupEnv` (the notes writer with the follow-up switch), `newFollowupEnv` and `followupSeed` (the
+  worker: a settable `followupNow` clock and zone, miniredis, a scripted provider, a `followupClient` that fails `getChatMember` and
+  `sendMessage` on demand, and `cycle()`, which runs `runFollowupCycle` once), `settingsRemembersMenu` (the private Remembers
+  menu with Conversations, Message log and Memories preset) and `newRemembersE2E` (the settings environment and the chat environment over
+  one group and one clock). `main_test.go` stops the follow-up loop through `StopFollowupWorkerForTest` (`chat_followup_worker_testtools.go`, build tag `testtools`)
+  and a test that cancels the pool restores it (`restoreChatPool`, `followupRestorePool`); a test that swaps `followupNow`, `chatMemoryNow`,
+  `chatFollowupAdd`, `chatLoreRead` or a limit restores it in `t.Cleanup`. Hygiene: fresh chat and user IDs, the `chat_group_lore` and
+  `chat_followups` rows and the `xenobot:presence:{<chat>}:lore:*` and `:fu:*` keys removed in `t.Cleanup`, no `t.Parallel`, no real provider,
+  no `t.Skip`; keep a new case light, because `xenobot/modules` is near its CI time limit. `TestChatMemoryGuards` still forbids every
+  Telegram identifier in `chat_memory.go` and `TestChatLoreGuards` every Telegram send, `chatRecordFailure(`, `UserWithMemory(`, `MemorySection(` and
+  `memoryNotes` in `chat_lore.go` and any `UserWithLore(` or `LoreSection(` outside the conversation and chime-in prompt builders and the lore lane. PostgreSQL integrity: `make test-postgres-integrity` runs
+  `TestRemembersMigrationDefaults` (the statements run twice, the defaults read zero, `23505` and `23514` name the right constraints),
+  `TestFollowupClaimOneWinner` (eight concurrent `ClaimDue` callers win disjoint rows: the conditional claim, run on PostgreSQL only) and
+  `TestGroupLoreReplaceIf` (concurrent compare-and-swap writers: only one applies) over `./xenobot/db/migrations`, `./xenobot/db/grouplore`
+  and `./xenobot/db/followup`; the last two also run on SQLite in `make test` without their concurrency subtests.
 
 ## Commits
 
