@@ -3,14 +3,14 @@ gsd_state_version: "1.0"
 milestone: v1.4
 milestone_name: A Real Member
 status: planning
-last_updated: "2026-12-01T17:39:54.811Z"
+last_updated: "2026-12-01T17:47:14.672Z"
 last_activity: 2026-12-01
 progress:
-  total_phases: 0
-  completed_phases: 0
+  total_phases: 5
+  completed_phases: 2
   total_plans: 0
   completed_plans: 0
-  percent: 0
+  percent: 40
 ---
 
 # Project State
@@ -21,14 +21,16 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 See: .planning/ROADMAP.md (v1.4 A Real Member — Phases 36–40; 36–37 shipped outside GSD, 38–40 planned)
 
 **Core value:** My trusted staff can protect every one of my communities from one place. We act on a bad actor across all groups at once, and the bot never lets anyone act in a group where they aren't an admin.
-**Current focus:** Milestone v1.4 A Real Member — defining requirements, then Phase 38 (Remembers)
+**Current focus:** Phase 38 — Remembers (v3.5.0; design owner-approved 2026-12-01, ready to plan)
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-01 — Milestone v1.4 started
+Phase: 38 of 40 (Remembers) — v1.4 phase 3 of 5; Phases 36 and 37 shipped outside GSD
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-01 — v1.4 roadmap created (Phases 36–40; 36 and 37 recorded complete, 38 ready to plan)
+
+Progress: [████░░░░░░] 40% (2 of 5 v1.4 phases complete; no GSD plans yet)
 
 
 ## Performance Metrics
@@ -244,6 +246,9 @@ Last activity: 2026-12-01 — Milestone v1.4 started
 Decisions are logged in the PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
+- [v1.4 Roadmap]: Five phases (36–40) keep the numbers `AGENTS.md` uses. Phase 36 (member memory notes, MEMO-01, first in release v3.2.0) and Phase 37 (speaks up, SPEAK-01..03, release v3.4.0 with the v3.4.1 voice fix) were built outside GSD and are recorded complete with no phase directory or GSD plans; their contracts are in `AGENTS.md`.
+- [v1.4 Roadmap]: Phase 38 Remembers (v3.5.0) holds all 11 pending design requirements (LORE-01..04, FUP-01..03, RET-01..02, SET-01, SAFE-01) with 5 success criteria derived from the owner-approved design (`docs/superpowers/specs/2026-11-29-phase-38-remembers-design.md`); its plans come from `/gsd-plan-phase 38` over the design and the 20-task plan (`docs/superpowers/plans/2026-11-29-phase-38-remembers.md`). No new shutdown drain, handler group or command.
+- [v1.4 Roadmap]: Phases 39 Shows Up (v3.6.0, SHOW-01..03) and 40 Bigger Bets (v3.7.0, BIG-01..03) are intent only; each starts with its own research and an owner-approved design before any plan. Dependencies are strictly sequential (38 → 39 → 40), one phase at a time by owner rule.
 - [v1.3 Roadmap]: Five focused phases (31–35) calibrated for `granularity: "fine"` across 23 requirements: Presence Foundation, Settings Page & Zero-AI Social Reactions (31), Contextual AI Emoji Reactions (32), Smarter Static Reactions, Highlights Archive & Backup Parity (33), Room-Aware Conversations & Frictionless Catch-Up (34), and Interactive Group Toys (35).
 - [v1.3 Roadmap]: Zero new external Go dependencies, zero new message handler groups, and zero new shutdown drains (`chatPresenceQueue` joins `StopChat` under `chatJobs`/`chatContext()`, keeping the 70 s worst case and `stop_grace_period: 75s` unchanged).
 - [v1.3 Roadmap]: `PRES-04` (Owner×Admin runtime double-gating) sits in Phase 32 where the first AI interactive feature ships, while Phase 31 delivers the `chat_presence` schema, `pr` private Settings page, `AvailableReactions`-safe reaction API, and zero-AI Emoji Consensus + `👎` Retraction independently verifiable without AI keys.
@@ -402,6 +407,8 @@ None yet.
 
 ### Blockers/Concerns
 
+- [v1.4 Roadmap]: Owner decisions for Phase 38 (approved 2026-12-01 with the design, as recommended): P38-07 (admins may read the lore items, planned as droppable Task 15; if it is dropped, LORE-04 and SET-01 must be reworded) and P38-09 (lore never names a member). Every Phase 38 number is provisional (P38-08). Not verifiable offline: that the live model keeps lore public and nameless, uses callbacks tastefully and resolves dates like "Friday" in every language.
+- [v1.4 Roadmap]: `gsd-tools query roadmap.analyze` reads Phases 36 and 37 as a `checkbox_conflict` (checked in ROADMAP.md, no phase directory on disk), so it reports 0 completed phases and `next_phase: 36`, and `.planning/state.json` still lists phases only up to 35. Plan with an explicit `/gsd-plan-phase 38`.
 - [v1.3 Roadmap]: Planning items to settle per phase: (a) Phase 31 — confirm whether anonymous group admins (`mru.User == nil && mru.ActorChat.Id == mru.Chat.Id`) can trigger `👎` retraction, and note rolling-deploy webhook rule (all v1.2 replicas must stop before final `getWebhookInfo` verification of `"message_reaction"`); (b) Phase 33 — confirm Highlights delivery default (`CopyMessage` with `t.me/c/` jump button vs `ForwardMessage` toggle on sub-page `ph`); (c) Phase 35 — validate whether `MaxTokens = 512` or `768` is safer for multi-field localized `/referendum` & `/inspect` JSON across Claude, Gemini, and Featherless reasoning models.
 - [v1.2 Roadmap]: Open owner questions: (a) does a lift from a settings menu opened in the group also post the custom lifted message, or does it keep redrawing the menu only (Phase 25, EVT-08); (b) does `{percent}` join the placeholder set for the flood trigger (Phase 25, EVT-07); (c) which automatic sources join the escalation ladder, and where offence counts live (Phase 26); (d) which commands "reason required" covers, and whether the silent and delete-first variants get the default duration (Phase 27); (e) whether an empty source entry clears the target's custom message on copy (Phase 29); (f) whether `/reset` of all modules clears custom messages once they are a backup module, and whether tuning values join the backup (Phase 30).
 - [v1.2 Roadmap]: Technical risks to settle in discussion: how an event, a destination and a part fit the editor's wait hash and the 64-byte callbacks (21); the Details button's short-lived record and deep link (22); `warns_users` has no time per warn, so warn expiry needs a migration (26); hot-path reads and Lua script windows for the Advanced thresholds (28); the command's pending import and reset live in one replica's memory, so the page's cards need another home (30). No research was run for v1.2; `research/SUMMARY.md` is stale v1.1 research.
@@ -541,11 +548,11 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-27T13:21:31.499Z
-Stopped at: Phase 35 complete — all phases complete
+Last session: 2026-12-01T17:47:14.672Z
+Stopped at: v1.4 roadmap created — Phase 38 (Remembers) ready to plan
 Resume file: None
 
 ## Operator Next Steps
 
-
-- Start the next milestone with /gsd-new-milestone
+- Plan Phase 38 (Remembers) with `/gsd-plan-phase 38` from the owner-approved design (`docs/superpowers/specs/2026-11-29-phase-38-remembers-design.md`) and the 20-task plan (`docs/superpowers/plans/2026-11-29-phase-38-remembers.md`); discuss is skipped (`skip_discuss: true`).
+- P38-07 (read-only lore list) and P38-09 (lore names nobody) were approved by the owner on 2026-12-01 together with the Phase 38 design.
