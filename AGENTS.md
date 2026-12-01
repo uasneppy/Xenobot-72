@@ -722,8 +722,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   - **P36-02 (switch and deletion):** the toggle is one tap with no card, needs a configured provider (as the Message log does) and
     shares its row with the Presence shortcut (`[✅ Memory | ✨ Presence →]`, so page `p` keeps its 8-row budget). Off, and turning
     conversations off, delete every member's notes of the chat (`applyChatMemories`, `applyChatEnabled`, seam `chatNotesDeleteChat`);
-    a failed delete is a failed save (the owner is told and presses Off again), and conversations Off leaves the memories switch as
-    the owner set it. A writer that already passed its checks can write once after Off (it re-reads the switch from the database right
+    since Phase 38 both also delete the chat's follow-ups (`chatFollowupsDeleteChat`) and conversations Off the group lore too
+    (`chatLoreDeleteChat`); a failed delete is a failed save (the owner is told and presses Off again), and conversations Off leaves
+    the memories switch as the owner set it. A writer that already passed its checks can write once after Off (it re-reads the switch from the database right
     before the write, `chatMemorySettingsFresh`, which shrinks the window to one statement): the row is unread while the switch is off
     and the next Off deletes it.
   - **P36-03 (writer):** after a reply was sent and recorded, `chatMemoryOffer` queues one job for a message with text of at least 25
@@ -743,10 +744,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     a message under the threshold or inside the cooldown makes no call.
   - **P36-05 (/forgetme):** every member may run `/forgetme` (`helpers.WrapCommand`, `Disableable`, checks its own name,
     `RequireGroup`; a `sender_chat`, an anonymous admin or a bot gets nothing) whatever the owner's switches say. It deletes the
-    sender's own notes of this group and answers `chat_forgetme_done`, `chat_forgetme_nothing` or `chat_forgetme_failed`.
-  - **P36-06 (retention, open for the owner):** there is no expiry timer and nothing deletes a member's notes when they leave the
-    group; they stay until the member's `/forgetme` or the owner's Off. The disclosure is `settings_chat_memory_notice` on page `p`
-    and a paragraph of `chat_help_msg` in all 8 languages.
+    sender's own notes and follow-ups of this group (both deletes are always tried; `chatFollowupsDeleteMember`) and answers
+    `chat_forgetme_done` when either existed, `chat_forgetme_nothing` when neither did and `chat_forgetme_failed` when either delete
+    fails. Group lore names nobody and is not touched. The disclosure is `settings_chat_memory_notice` on page `p` and a paragraph
+    of `chat_help_msg` in all 8 languages.
+  - **P38-01 (retention):** a member's notes and follow-ups in a group are deleted when the bot sees them leave (`leftMember` for a `chat_member` leave or kick, `cleanService` for a `left_chat_member` service message, both through `chatForgetMember`), notes expire after 180 idle days (`membermem.IdleExpiry`, lazy in `Get` and `ReplaceIf`, refreshed by `Touch` when the writer finds them unchanged), and `/forgetme` deletes both. A leave neither path sees (a restricted member leaving, hidden join messages with a non-admin bot) is not seen.
   `TestChatMemoryWriterAndPrompt`, `TestChatMemoryNotOffered`, `TestChatMemoryFailuresChangeNothing`, `TestChatMemoryAcceptNotes`,
   `TestChatMemoryLogsCarryIDsOnly`, `TestShutdownEndsChatMemory`, `TestChatMemoryGuards`, `TestForgetMeCommand`,
   `TestApplyChatMemories` and `TestSettingsChatMemories` hold it; `TestParseMemoryJSON`, `TestMemoryPrompts` and `TestMemorySection`
@@ -3941,7 +3943,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `chatconv.SetLogEnabled` is a column-targeted upsert like the others and drops the key; `applyChatLog(ctx, chat, on, by)` writes it
   through the `chatConvWrites.LogEnabled` seam, judges no person's rights and, on a successful Off, deletes the chat's ring
   `xenobot:chat:{<chat>}:log` (`chatWipeLog`, best effort, no-op without Redis; `chatWipeMemory` and `chatWipeLog` share
-  `chatWipeKeys`); On deletes nothing. Neither column is part of backup, export, import or reset.
+  `chatWipeKeys`) and, since Phase 38, the chat's group lore (`chatLoreDeleteChat`), so Off can now fail after its write: a failed
+  lore delete is `chatSaveFailed`; On deletes nothing. Since Phase 38 Conversations Off also deletes the chat's follow-ups and lore
+  and Memories Off also deletes its follow-ups, each a failed save when the delete fails. Neither column is part of backup, export, import or reset.
 - `chat_member_memories` (migration 20261203120000, Phase 36) holds the notes the conversation feature keeps about one member of one
   group: `chat_id` and `user_id` (primary key `pk_chat_member_memories` on both), `notes` (`TEXT NOT NULL`, the notes joined by new
   lines, `chk_chat_member_memories_notes` at most 2500 characters: 12 notes of 200 plus the separators) and `updated_at`, no foreign

@@ -44,6 +44,8 @@ const (
 	chatMemoryMinRunes = 25
 	// chatMemoryReadTimeout bounds the read of a member's notes before a reply.
 	chatMemoryReadTimeout = 2 * time.Second
+	// chatForgetTimeout bounds the deletes of one leaving member's data.
+	chatForgetTimeout = 5 * time.Second
 	// chatMemoryBudgetFamily is the budget family of the writer (xenobot:chat:mem:b:...).
 	chatMemoryBudgetFamily = "mem:b"
 	// followupDueHour is the hour of the day, in the group's zone, a follow-up is asked about: the day after
@@ -226,6 +228,21 @@ func chatMemoryNotesFor(ctx context.Context, chatID, userID int64) []string {
 		return nil
 	}
 	return notes
+}
+
+// chatForgetMember deletes everything the conversation feature keeps about one member in one group: the
+// member's notes and the member's follow-ups, pending and acting alike (a worker that holds one finds it gone
+// at its next check). It runs when the bot sees the member leave or be removed, and nowhere else keeps a
+// member's data past the member. A failed delete is logged by IDs and never returned, so it can never block
+// the goodbye or any other work of the leave; each delete is tried whatever the other did.
+func chatForgetMember(ctx context.Context, chatID, userID int64) {
+	fields := log.Fields{"chat_id": chatID, "user_id": userID}
+	if _, err := membermem.Delete(ctx, chatID, userID); err != nil {
+		log.WithFields(fields).Warn("[Chat] the notes of a leaving member could not be deleted")
+	}
+	if _, err := chatFollowupsDeleteMember(ctx, chatID, userID); err != nil {
+		log.WithFields(fields).Warn("[Chat] the follow-ups of a leaving member could not be deleted")
+	}
 }
 
 // chatMemoryOfferHook is how chatProcessJob offers a finished exchange to the writer lane. It is set in

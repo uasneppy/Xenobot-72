@@ -15,6 +15,8 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
@@ -471,6 +473,48 @@ func TestForgetMeCommand(t *testing.T) {
 	if len(env.sends()) != sent {
 		t.Error("a bot got an answer")
 	}
+
+	// Phase 38: the follow-ups of the member go with the notes, and "nothing" means neither existed.
+	forget := func(env *chatEnv, from *gotgbot.User) []string {
+		msg := env.message(from, "/forgetme")
+		msg.Entities = []gotgbot.MessageEntity{{Type: "bot_command", Offset: 0, Length: int64(len("/forgetme"))}}
+		env.deliver(msg)
+		return env.sends()
+	}
+	t.Run("only follow-ups", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		carol := env.member("Carol")
+		forgetSeedFollowup(t, env.chatID, carol.Id, 21, "2026-12-02", false)
+		forgetSeedFollowup(t, env.chatID, carol.Id, 22, "2026-12-03", true)
+		sends := forget(env, carol)
+		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_done") {
+			t.Fatalf("/forgetme with only follow-ups answered %q", sends)
+		}
+		if n := forgetFollowupCount(t, env.chatID, carol.Id); n != 0 {
+			t.Errorf("follow-ups remain: %d", n)
+		}
+	})
+	t.Run("neither", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		dave := env.member("Dave")
+		sends := forget(env, dave)
+		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_nothing") {
+			t.Fatalf("/forgetme with neither answered %q", sends)
+		}
+	})
+	t.Run("a failed follow-up delete", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		erin := env.member("Erin")
+		chatMemorySeed(t, env.chatID, erin.Id, "Has a parrot")
+		forgetSeedFollowup(t, env.chatID, erin.Id, 23, "2026-12-02", false)
+		chatSwap(t, &chatFollowupsDeleteMember, func(context.Context, int64, int64) (int64, error) {
+			return 0, errors.New("db down")
+		})
+		sends := forget(env, erin)
+		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_failed") {
+			t.Fatalf("/forgetme with a failing follow-up delete answered %q", sends)
+		}
+	})
 }
 
 // TestApplyChatMemories: On writes only the switch, Off deletes the group's notes (and only its own) and a
@@ -526,6 +570,65 @@ func TestApplyChatMemories(t *testing.T) {
 	chatSwap(t, &chatNotesDeleteChat, func(context.Context, int64) error { return errors.New("db down") })
 	if res := applyChatEnabled(ctx, chatID, false, 1); res.Outcome != chatSaveFailed {
 		t.Fatalf("conversations Off with a failing delete = %+v, want a failed save", res)
+	}
+	chatSwap(t, &chatNotesDeleteChat, membermem.DeleteChat)
+
+	// Phase 38: Memories Off also deletes the group's follow-ups (and only its own); a failed follow-up
+	// delete is a failed save; On deletes nothing.
+	t.Cleanup(func() {
+		_ = followup.DeleteChat(ctx, chatID)
+		_ = followup.DeleteChat(ctx, otherChat)
+		_ = grouplore.DeleteChat(ctx, chatID)
+	})
+	forgetSeedFollowup(t, chatID, 41, 31, "2026-12-02", false)
+	forgetSeedFollowup(t, otherChat, 41, 32, "2026-12-02", false)
+	if res := applyChatMemories(ctx, chatID, true, 1); res.Outcome != chatApplied {
+		t.Fatalf("On = %+v", res)
+	}
+	if n := forgetFollowupCount(t, chatID, 41); n != 1 {
+		t.Fatalf("turning memories on deleted follow-ups: %d", n)
+	}
+	chatSwap(t, &chatFollowupsDeleteChat, func(context.Context, int64) error { return errors.New("db down") })
+	if res := applyChatMemories(ctx, chatID, false, 1); res.Outcome != chatSaveFailed {
+		t.Fatalf("Off with a failing follow-up delete = %+v, want a failed save", res)
+	}
+	chatSwap(t, &chatFollowupsDeleteChat, followup.DeleteChat)
+	if res := applyChatMemories(ctx, chatID, false, 1); res.Outcome != chatApplied {
+		t.Fatalf("Off = %+v", res)
+	}
+	if n := forgetFollowupCount(t, chatID, 41); n != 0 {
+		t.Errorf("Off left %d follow-ups", n)
+	}
+	if n := forgetFollowupCount(t, otherChat, 41); n != 1 {
+		t.Errorf("Off deleted another group's follow-ups: %d", n)
+	}
+
+	// Conversations Off deletes the follow-ups and the lore as well; a failure of either is a failed save.
+	forgetSeedFollowup(t, chatID, 42, 33, "2026-12-02", false)
+	if _, err := grouplore.ReplaceIf(ctx, chatID, grouplore.Lore{}, []string{"Fridays are quiz night"}, 1); err != nil {
+		t.Fatalf("seed lore: %v", err)
+	}
+	chatSwap(t, &chatLoreDeleteChat, func(context.Context, int64) error { return errors.New("db down") })
+	if res := applyChatEnabled(ctx, chatID, false, 1); res.Outcome != chatSaveFailed {
+		t.Fatalf("conversations Off with a failing lore delete = %+v, want a failed save", res)
+	}
+	chatSwap(t, &chatLoreDeleteChat, grouplore.DeleteChat)
+	chatSwap(t, &chatFollowupsDeleteChat, func(context.Context, int64) error { return errors.New("db down") })
+	if res := applyChatEnabled(ctx, chatID, false, 1); res.Outcome != chatSaveFailed {
+		t.Fatalf("conversations Off with a failing follow-up delete = %+v, want a failed save", res)
+	}
+	chatSwap(t, &chatFollowupsDeleteChat, followup.DeleteChat)
+	if res := applyChatEnabled(ctx, chatID, false, 1); res.Outcome != chatApplied {
+		t.Fatalf("conversations Off = %+v", res)
+	}
+	if n := forgetFollowupCount(t, chatID, 42); n != 0 {
+		t.Errorf("conversations Off left %d follow-ups", n)
+	}
+	if lore, err := grouplore.Get(ctx, chatID); err != nil || len(lore.Items) != 0 {
+		t.Errorf("conversations Off left lore %+v (%v)", lore, err)
+	}
+	if n := forgetFollowupCount(t, otherChat, 41); n != 1 {
+		t.Errorf("conversations Off deleted another group's follow-ups: %d", n)
 	}
 }
 

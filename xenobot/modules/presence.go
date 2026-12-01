@@ -667,18 +667,39 @@ func applyPresenceCharacterCard(ctx context.Context, chatID int64, raw string, b
 
 // applyPresenceLoreEnabled toggles the group's shared lore for chatID and reads back the stored row.
 func applyPresenceLoreEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
-	if err := presenceWrites.LoreEnabled(ctx, chatID, on, by); err != nil {
-		log.WithField("chat_id", chatID).Warn("[Presence] saving lore_enabled failed")
-		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
-	}
-	return presenceReadBack(ctx, chatID)
+	return applyPresenceDataSwitch(ctx, chatID, on, by, "lore_enabled", presenceWrites.LoreEnabled, chatLoreClearChat)
 }
 
 // applyPresenceFollowupsEnabled toggles dated follow-ups for chatID and reads back the stored row.
 func applyPresenceFollowupsEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
-	if err := presenceWrites.FollowupsEnabled(ctx, chatID, on, by); err != nil {
-		log.WithField("chat_id", chatID).Warn("[Presence] saving followups_enabled failed")
+	return applyPresenceDataSwitch(ctx, chatID, on, by, "followups_enabled", presenceWrites.FollowupsEnabled, chatFollowupsDeleteChat)
+}
+
+// applyPresenceDataSwitch writes an admin switch that owns stored data (the group lore, the follow-ups) and
+// keeps the data and the switch in step (Phase 38 retention). Turning it on clears leftovers first, so a
+// writer that passed its checks just before an Off and wrote once afterwards can never resurface; nothing is
+// written when the clear fails. Turning it off writes the switch first and then clears, so a failed clear
+// still leaves the lane stopped. Every failure is presenceSaveFailed and logs the chat ID and the switch only.
+func applyPresenceDataSwitch(
+	ctx context.Context, chatID int64, on bool, by int64, name string,
+	write func(context.Context, int64, bool, int64) error, wipe func(context.Context, int64) error,
+) presenceApplyResult {
+	fields := log.Fields{"chat_id": chatID, "switch": name}
+	if on {
+		if err := wipe(ctx, chatID); err != nil {
+			log.WithFields(fields).Warn("[Presence] clearing the leftovers before turning a switch on failed")
+			return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+		}
+	}
+	if err := write(ctx, chatID, on, by); err != nil {
+		log.WithFields(fields).Warn("[Presence] saving a switch failed")
 		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	if !on {
+		if err := wipe(ctx, chatID); err != nil {
+			log.WithFields(fields).Warn("[Presence] deleting the data after turning a switch off failed")
+			return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+		}
 	}
 	return presenceReadBack(ctx, chatID)
 }

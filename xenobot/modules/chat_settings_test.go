@@ -13,6 +13,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 )
 
@@ -164,6 +165,49 @@ func TestApplyChatLog(t *testing.T) {
 		}
 		if !mr.Exists(chatLogKey(chatID)) {
 			t.Error("a failed write deleted the log")
+		}
+	})
+
+	// Phase 38: the group lore is built from the Message log, so Off deletes it with the ring. This makes Off
+	// able to fail after its write (new behaviour): a lore that could not be deleted is a failed save, so the
+	// owner is told and presses Off again. On deletes nothing.
+	t.Run("off deletes the lore and a failed lore delete is a failed save", func(t *testing.T) {
+		chatID, otherChat := uniqueModuleChatID(), uniqueModuleChatID()
+		chatConvCleanup(t, chatID)
+		withChatRedis(t)
+		t.Cleanup(func() {
+			_ = grouplore.DeleteChat(ctx, chatID)
+			_ = grouplore.DeleteChat(ctx, otherChat)
+		})
+		seed := func(id int64) {
+			t.Helper()
+			if _, err := grouplore.ReplaceIf(ctx, id, grouplore.Lore{}, []string{"Fridays are quiz night"}, 1); err != nil {
+				t.Fatalf("seed lore: %v", err)
+			}
+		}
+		seed(chatID)
+		seed(otherChat)
+
+		if r := applyChatLog(ctx, chatID, true, 5); r.Outcome != chatApplied {
+			t.Fatalf("on: %+v", r)
+		}
+		if got, err := grouplore.Get(ctx, chatID); err != nil || len(got.Items) != 1 {
+			t.Fatalf("on touched the lore: %+v (%v)", got, err)
+		}
+
+		chatSwap(t, &chatLoreDeleteChat, func(context.Context, int64) error { return errors.New("db down") })
+		if r := applyChatLog(ctx, chatID, false, 5); r.Outcome != chatSaveFailed || r.Err == nil {
+			t.Fatalf("off with a failing lore delete = %+v, want a failed save", r)
+		}
+		chatSwap(t, &chatLoreDeleteChat, grouplore.DeleteChat)
+		if r := applyChatLog(ctx, chatID, false, 5); r.Outcome != chatApplied || r.Settings == nil || r.Settings.LogEnabled {
+			t.Fatalf("off: %+v", r)
+		}
+		if got, err := grouplore.Get(ctx, chatID); err != nil || len(got.Items) != 0 {
+			t.Errorf("off left lore: %+v (%v)", got, err)
+		}
+		if got, err := grouplore.Get(ctx, otherChat); err != nil || len(got.Items) != 1 {
+			t.Errorf("off deleted another group's lore: %+v (%v)", got, err)
 		}
 	})
 }

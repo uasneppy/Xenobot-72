@@ -164,8 +164,9 @@ func chatCommandArgument(text string) string {
 	return strings.TrimSpace(text[i:])
 }
 
-// forgetMe answers /forgetme: it deletes the sender's own notes of this group, nobody else's, and says
-// whether there were any. Anonymous admins, channels and bots get nothing, as for /ask.
+// forgetMe answers /forgetme: it deletes the sender's own notes and follow-ups of this group, nobody else's,
+// and says whether there were any; either delete failing is chat_forgetme_failed. Anonymous admins, channels
+// and bots get nothing, as for /ask.
 func (moduleStruct) forgetMe(c *helpers.CommandContext) error {
 	chat := c.Chat
 	if chat.Type != "group" && chat.Type != "supergroup" {
@@ -177,12 +178,15 @@ func (moduleStruct) forgetMe(c *helpers.CommandContext) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), chatMemoryReadTimeout)
 	defer cancel()
-	removed, err := membermem.Delete(ctx, chat.Id, userID)
+	// Both deletes are tried whatever the other did: a member who asked to be forgotten is forgotten as far
+	// as the database allows, and the answer is honest about a failure.
+	notesRemoved, notesErr := membermem.Delete(ctx, chat.Id, userID)
+	followupsRemoved, followupErr := chatFollowupsDeleteMember(ctx, chat.Id, userID)
 	switch {
-	case err != nil:
-		log.WithFields(log.Fields{"chat_id": chat.Id, "user_id": userID}).Warn("[Chat] /forgetme could not delete the member notes")
+	case notesErr != nil || followupErr != nil:
+		log.WithFields(log.Fields{"chat_id": chat.Id, "user_id": userID}).Warn("[Chat] /forgetme could not delete everything it keeps about the member")
 		chatReplyText(c, "chat_forgetme_failed")
-	case removed:
+	case notesRemoved || followupsRemoved > 0:
 		chatReplyText(c, "chat_forgetme_done")
 	default:
 		chatReplyText(c, "chat_forgetme_nothing")

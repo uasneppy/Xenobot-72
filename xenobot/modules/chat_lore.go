@@ -293,6 +293,9 @@ func chatLoreNamesMember(item string, names []string) bool {
 	return false
 }
 
+// chatLoreClearChat is how the admin switch clears the lore; a variable only so a test can make it fail.
+var chatLoreClearChat = chatLoreClear
+
 // chatLoreClear empties the group's lore and stores the newest logged message ID as the last one read, so a
 // run that read the lore before the Clear writes nothing. Without Redis, or when the ring cannot be read, the
 // stored last ID is not raised (0): the list is still emptied.
