@@ -89,6 +89,10 @@ type Settings struct {
 	ChimeTopics string `msgpack:"cpt"`
 	// CharacterCard is a short note from the group's admins about how the bot should behave there.
 	CharacterCard string `msgpack:"cc"`
+	// LoreEnabled lets the group's admins keep shared lore the bot knows about the group.
+	LoreEnabled bool `msgpack:"lo"`
+	// FollowupsEnabled lets the bot remember a member's dated plan and follow up on it.
+	FollowupsEnabled bool `msgpack:"fu"`
 }
 
 // Defaults returns the settings of a chat with no row: Emoji Consensus off with threshold 3,
@@ -250,6 +254,8 @@ func GetFresh(ctx context.Context, chatID int64) (Settings, error) {
 		VoiceMatch:         row.VoiceMatch,
 		ChimeTopics:        row.ChimeTopics,
 		CharacterCard:      row.CharacterCard,
+		LoreEnabled:        row.LoreEnabled,
+		FollowupsEnabled:   row.FollowupsEnabled,
 	}), nil
 }
 
@@ -509,6 +515,8 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		VoiceMatch:         norm.VoiceMatch,
 		ChimeTopics:        normalizedStoredList(norm.ChimeTopics, NormalizeTopics),
 		CharacterCard:      normalizedCard(norm.CharacterCard),
+		LoreEnabled:        norm.LoreEnabled,
+		FollowupsEnabled:   norm.FollowupsEnabled,
 		UpdatedBy:          by,
 		UpdatedAt:          time.Now(),
 	}
@@ -537,6 +545,8 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		"voice_match",
 		"chime_topics",
 		"character_card",
+		"lore_enabled",
+		"followups_enabled",
 	}
 	if err := upsertColumnsTx(tx, row, portableCols); err != nil {
 		return false, err

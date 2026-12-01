@@ -1458,6 +1458,8 @@ func exportPresenceData(chatID int64) (*PresenceBackup, error) {
 			VoiceMatch:         row.VoiceMatch,
 			ChimeTopics:        row.ChimeTopics,
 			CharacterCard:      row.CharacterCard,
+			LoreEnabled:        row.LoreEnabled,
+			FollowupsEnabled:   row.FollowupsEnabled,
 		},
 	}, nil
 }
@@ -1501,6 +1503,8 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 		VoiceMatch:         data.Settings.VoiceMatch,
 		ChimeTopics:        data.Settings.ChimeTopics,
 		CharacterCard:      data.Settings.CharacterCard,
+		LoreEnabled:        data.Settings.LoreEnabled,
+		FollowupsEnabled:   data.Settings.FollowupsEnabled,
 	}
 	archiveSkipped, err := presence.ReplacePortableTx(tx, chatID, s, 0)
 	if err != nil {

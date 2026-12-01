@@ -264,6 +264,9 @@ type PresencePortableBackup struct {
 	VoiceMatch    bool   `json:"voice_match,omitempty"`
 	ChimeTopics   string `json:"chime_topics,omitempty"`
 	CharacterCard string `json:"character_card,omitempty"`
+	// The two Remembers switches (Phase 38) are omitted when off; only the booleans travel, never lore or follow-ups.
+	LoreEnabled      bool `json:"lore_enabled,omitempty"`
+	FollowupsEnabled bool `json:"followups_enabled,omitempty"`
 }
 
 type PresenceBackup = SettingBackup[PresencePortableBackup]

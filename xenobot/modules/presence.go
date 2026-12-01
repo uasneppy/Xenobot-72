@@ -287,6 +287,8 @@ var presenceWrites = struct {
 	VoiceMatch         func(ctx context.Context, chatID int64, on bool, by int64) error
 	ChimeTopics        func(ctx context.Context, chatID int64, raw string, by int64) error
 	CharacterCard      func(ctx context.Context, chatID int64, raw string, by int64) error
+	LoreEnabled        func(ctx context.Context, chatID int64, on bool, by int64) error
+	FollowupsEnabled   func(ctx context.Context, chatID int64, on bool, by int64) error
 }{
 	ConsensusEnabled:   presence.SetConsensusEnabled,
 	ConsensusThreshold: presence.SetConsensusThreshold,
@@ -312,6 +314,8 @@ var presenceWrites = struct {
 	VoiceMatch:         presence.SetVoiceMatch,
 	ChimeTopics:        presence.SetChimeTopics,
 	CharacterCard:      presence.SetCharacterCard,
+	LoreEnabled:        presence.SetLoreEnabled,
+	FollowupsEnabled:   presence.SetFollowupsEnabled,
 }
 
 // presenceReadFresh reads a chat's Interactive Presence settings straight from PostgreSQL after a
@@ -604,6 +608,24 @@ func applyPresenceCharacterCard(ctx context.Context, chatID int64, raw string, b
 	}
 	if err := presenceWrites.CharacterCard(ctx, chatID, raw, by); err != nil {
 		log.WithField("chat_id", chatID).Warn("[Presence] saving character_card failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceLoreEnabled toggles the group's shared lore for chatID and reads back the stored row.
+func applyPresenceLoreEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	if err := presenceWrites.LoreEnabled(ctx, chatID, on, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving lore_enabled failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceFollowupsEnabled toggles dated follow-ups for chatID and reads back the stored row.
+func applyPresenceFollowupsEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	if err := presenceWrites.FollowupsEnabled(ctx, chatID, on, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving followups_enabled failed")
 		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
 	}
 	return presenceReadBack(ctx, chatID)
