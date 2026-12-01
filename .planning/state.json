@@ -16,7 +16,7 @@
     {
       "number": "38",
       "name": "Remembers",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "39",
@@ -32,7 +32,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 3 of 5 · 0% · executing"
+    "reason": "Phase 3 of 5 · 5% · executing"
   },
-  "updated_at": "2026-12-01T18:29:09.111Z"
+  "updated_at": "2026-12-01T18:34:35.062Z"
 }

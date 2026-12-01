@@ -19,7 +19,7 @@ Milestone goal: the bot feels like a real member of a group. Phases 36 and 37 we
 
 ### Group lore (Phase 38)
 
-- [ ] **LORE-01**: An admin can turn per-group lore on once the owner's Conversations and Message log are on; lore is written from the group's message log by a rare, budgeted lane (never per message) and does nothing without Redis.
+- [x] **LORE-01**: An admin can turn per-group lore on once the owner's Conversations and Message log are on; lore is written from the group's message log by a rare, budgeted lane (never per message) and does nothing without Redis.
 - [ ] **LORE-02**: Lore keeps only group-level, public items (running jokes, nicknames the group itself uses, shared events and plans, group decisions) and never a member's private fact, a name, a link, a handle, an ID or an instruction for the bot.
 - [ ] **LORE-03**: Lore reaches conversation replies and chime-ins as untrusted background in the user text that the model may use once and never announces; with lore off or empty every request is byte-identical to today's.
 - [ ] **LORE-04**: A group's admins can read the lore items (read-only) and clear the lore from the private Settings, and a clear is never undone by a lore run that was already in flight.
@@ -28,7 +28,7 @@ Milestone goal: the bot feels like a real member of a group. Phases 36 and 37 we
 
 - [ ] **FUP-01**: With follow-ups on and the owner's Memories switch on, a dated plan of the member's own, stated in a message addressed to the bot (an exam, a trip, an event, a launch or deadline), is stored durably, bounded per member and per group, one per member per day, and never for health, money, law, relationships, family, politics, religion, a job search or another person.
 - [ ] **FUP-02**: The bot asks once how it went: the day after the event, in the group's waking hours in its own time zone, as a reply to the message that created it, never with an @-mention, and never after the member left, typed `/forgetme`, or a switch was turned off.
-- [ ] **FUP-03**: Follow-ups survive restarts and a second replica (conditional claims, stale-claim release), join `StopChat` with no new drain, and a failed provider call, a send of unknown outcome or a cancelled shutdown never causes a second question or a canned error line.
+- [x] **FUP-03**: Follow-ups survive restarts and a second replica (conditional claims, stale-claim release), join `StopChat` with no new drain, and a failed provider call, a send of unknown outcome or a cancelled shutdown never causes a second question or a canned error line.
 
 ### Retention and member control (Phase 38)
 
@@ -38,7 +38,7 @@ Milestone goal: the bot feels like a real member of a group. Phases 36 and 37 we
 ### Settings and safety (Phase 38)
 
 - [ ] **SET-01**: A private Settings sub-page `pm` (from the Personality page) holds the Lore and Follow-ups switches, the Clear lore card, counts and the read-only lore list, behind the existing Owner and admin rights, `PrivateOnly`, hidden in a Staff Group, and fits 8 locales within the callback and row limits.
-- [ ] **SAFE-01**: Logs carry chat and user IDs, error classes and counts only; the new tables stay out of backup, export, import, reset and Copy Settings; there is no new handler group, shutdown drain or command; every new setting is off by default.
+- [x] **SAFE-01**: Logs carry chat and user IDs, error classes and counts only; the new tables stay out of backup, export, import, reset and Copy Settings; there is no new handler group, shutdown drain or command; every new setting is off by default.
 
 ### Shows up (Phase 39, intent; refined by its own research and design)
 
@@ -80,17 +80,17 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SPEAK-01 | Phase 37 | Complete |
 | SPEAK-02 | Phase 37 | Complete |
 | SPEAK-03 | Phase 37 | Complete |
-| LORE-01 | Phase 38 | Pending |
+| LORE-01 | Phase 38 | Complete |
 | LORE-02 | Phase 38 | Pending |
 | LORE-03 | Phase 38 | Pending |
 | LORE-04 | Phase 38 | Pending |
 | FUP-01 | Phase 38 | Pending |
 | FUP-02 | Phase 38 | Pending |
-| FUP-03 | Phase 38 | Pending |
+| FUP-03 | Phase 38 | Complete |
 | RET-01 | Phase 38 | Pending |
 | RET-02 | Phase 38 | Pending |
 | SET-01 | Phase 38 | Pending |
-| SAFE-01 | Phase 38 | Pending |
+| SAFE-01 | Phase 38 | Complete |
 | SHOW-01 | Phase 39 | Pending |
 | SHOW-02 | Phase 39 | Pending |
 | SHOW-03 | Phase 39 | Pending |
