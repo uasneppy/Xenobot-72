@@ -33,7 +33,7 @@ const (
 
 // IdleExpiry is how long a member's notes may sit untouched before they read as absent (owner decision
 // P38-01). The expiry is lazy: Get and ReplaceIf treat a row idle for this long as missing, the next
-// writer run overwrites or deletes it, and Touch keeps the notes of an active member alive. No sweeper
+// writer run overwrites or deletes it, and Touch keeps the notes of an active member alive and never revives a row already past the expiry. No sweeper
 // runs.
 var IdleExpiry = 180 * 24 * time.Hour
 
@@ -104,14 +104,17 @@ func Get(ctx context.Context, chatID, userID int64) ([]string, error) {
 	return split(row.Notes), nil
 }
 
-// Touch moves the updated_at of the member's existing row to now, so notes of a member who is still
-// active never reach IdleExpiry. A member with no row is no error and creates nothing.
+// Touch moves the updated_at of the member's existing live row to now, so notes of a member who is still
+// active never reach IdleExpiry. A row already idle for IdleExpiry is left as it is: Get reads it as absent,
+// and a touch must never bring expired notes back. A member with no row is no error and creates nothing.
 func Touch(ctx context.Context, chatID, userID int64) error {
 	if db.DB == nil {
 		return xenoerrors.Wrap(errNoDatabase, "touch member memories")
 	}
+	now := time.Now()
 	err := db.DB.WithContext(ctx).Model(&models.ChatMemberMemory{}).
-		Where("chat_id = ? AND user_id = ?", chatID, userID).Update("updated_at", time.Now()).Error
+		Where("chat_id = ? AND user_id = ? AND updated_at >= ?", chatID, userID, now.Add(-IdleExpiry)).
+		Update("updated_at", now).Error
 	if err != nil {
 		return xenoerrors.Wrapf(err, "touch the memories of member %d in chat %d", userID, chatID)
 	}

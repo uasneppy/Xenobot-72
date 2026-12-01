@@ -242,3 +242,29 @@ func TestMemberMemoryIdle(t *testing.T) {
 		t.Fatalf("Delete of a stale row: deleted=%v err=%v", deleted, err)
 	}
 }
+
+// TestMemberMemoryTouchStale: Touch never brings back notes past IdleExpiry (review WR-01): a row idle for
+// 181 days still reads as none after Touch, and its updated_at does not move.
+func TestMemberMemoryTouchStale(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	chat := time.Now().UnixNano()%1_000_000_000*-1 - 7
+	t.Cleanup(func() { _ = DeleteChat(context.Background(), chat) })
+	old := time.Now().Add(-181 * 24 * time.Hour)
+	if err := db.DB.WithContext(ctx).Create(&models.ChatMemberMemory{ChatID: chat, UserID: 7401, Notes: "Old secret note", UpdatedAt: old}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := Touch(ctx, chat, 7401); err != nil {
+		t.Fatalf("Touch of a stale row: %v", err)
+	}
+	if got, err := Get(ctx, chat, 7401); err != nil || len(got) != 0 {
+		t.Fatalf("after Touch a stale row reads %q (err %v), want none", got, err)
+	}
+	var row models.ChatMemberMemory
+	if err := db.DB.WithContext(ctx).Where("chat_id = ? AND user_id = ?", chat, 7401).Take(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.UpdatedAt.After(old.Add(time.Hour)) {
+		t.Errorf("Touch moved a stale row's updated_at to %v", row.UpdatedAt)
+	}
+}
