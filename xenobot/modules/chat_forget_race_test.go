@@ -4,6 +4,7 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -116,5 +117,65 @@ func TestChatMemoryForgetRace(t *testing.T) {
 		if rows := chatFollowupRows(t, env.chatID); len(rows) != 1 {
 			t.Errorf("follow-up rows after a later message = %d, want 1", len(rows))
 		}
+	})
+}
+
+// TestFollowupWorkerForgottenMember: a row created at or before the member's forget marker is never asked
+// about, also when the forget's delete failed, whether the forget came before the cycle or during the
+// provider call (review CR-01); a row created after the marker is asked. Each subtest has its own env: the
+// env's helpers fail through the t the env was built with.
+func TestFollowupWorkerForgottenMember(t *testing.T) {
+	failDeletes := func(t *testing.T) {
+		chatSwap(t, &chatFollowupsDeleteMember, func(context.Context, int64, int64) (int64, error) {
+			return 0, errors.New("db down")
+		})
+	}
+
+	t.Run("a forget whose delete failed, before the cycle", func(t *testing.T) {
+		env := newFollowupEnv(t)
+		alice := env.member("Alice")
+		followupSeed(t, env, alice.Id, 780, "2026-11-30")
+		failDeletes(t)
+		chatForgetMember(context.Background(), env.chatID, alice.Id)
+		env.script(chatAnswerText(followupTestReply))
+		env.cycle()
+		if calls := env.provider.calls(); len(calls) != 0 {
+			t.Errorf("the provider was asked about a forgotten member's plan (%d calls)", len(calls))
+		}
+		env.wantNoSend("forgotten before the cycle")
+		env.wantGone("forgotten before the cycle")
+	})
+	t.Run("a forget whose delete failed, during the provider call", func(t *testing.T) {
+		env := newFollowupEnv(t)
+		alice := env.member("Alice")
+		followupSeed(t, env, alice.Id, 781, "2026-11-30")
+		failDeletes(t)
+		started, release := make(chan struct{}), make(chan struct{})
+		env.script(followupGated(started, release, followupTestReply))
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			env.cycle()
+		}()
+		<-started
+		chatForgetMember(context.Background(), env.chatID, alice.Id)
+		close(release)
+		<-done
+		env.wantNoSend("forgotten during the call")
+		env.wantGone("forgotten during the call")
+	})
+	t.Run("a row created after the marker is asked", func(t *testing.T) {
+		env := newFollowupEnv(t)
+		alice := env.member("Alice")
+		if err := env.rc.Set(context.Background(), chatForgetKey(env.chatID, alice.Id), time.Now().Add(-time.Hour).Unix(), time.Hour).Err(); err != nil {
+			t.Fatal(err)
+		}
+		followupSeed(t, env, alice.Id, 782, "2026-11-30")
+		env.script(chatAnswerText(followupTestReply))
+		env.cycle()
+		if sends := env.sends(); len(sends) != 1 {
+			t.Fatalf("sends = %q, want the one line", sends)
+		}
+		env.wantGone("after the line")
 	})
 }

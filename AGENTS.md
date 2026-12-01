@@ -4004,7 +4004,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `acting`; `Release` always moves `due_at` (so even an uncounted release, a 429 or a shutdown, spaces the next try) and a counted one
   deletes the row on the third failure; `ReleaseStale` returns acting rows claimed more than 10 minutes ago (`followupStaleClaim`) to
   pending with no attempt; `DeleteMember` removes a member's pending and acting rows in one chat, `DeleteChat` a group's, and
-  `CountChat` counts both states. The worker, the delivery rules and the shutdown behaviour are described under "Startup and shutdown"
+  `CountChat` counts both states. The worker drops a row created at or before the member's forget marker (`xenobot:chat:{<chat>}:forgot:<user>`, read before the provider call and again right before the send, `followupRun.checkForgotten`, `TestFollowupWorkerForgottenMember`), so a `/forgetme` or a seen leave whose delete failed is still honoured; a marker that cannot be read makes the row wait. The worker, the delivery rules and the shutdown behaviour are described under "Startup and shutdown"
   (Phase 38 follow-up loop) and the retention rules under P38-01.
 - Phase 38 adds two columns to `chat_presence` (the same migration, `ADD COLUMN IF NOT EXISTS`, `BOOLEAN NOT NULL DEFAULT FALSE`, no GORM
   `default:` tag so a Go `false` is written): `lore_enabled` and `followups_enabled`, the admins' two switches, msgpack tags `lo` and `fu`
@@ -8088,7 +8088,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `TestChatLoreGuards` and `TestShutdownEndsChatLore` (`chat_lore_test.go`), `TestChatMemoryFollowupExtraction`
   (`chat_memory_followup_test.go`), `TestFollowupWorkerSends`, `TestFollowupWorkerWindow`, `TestFollowupWorkerDrops`,
   `TestFollowupWorkerDefers`, `TestFollowupWorkerForgetDuringCall`, `TestFollowupWorkerTwoReplicas`, `TestFollowupWorkerNoRedis`,
-  `TestFollowupWorkerStale` and `TestShutdownEndsFollowups` (`chat_followup_worker_test.go`), `TestChatForgetMember`
+  `TestFollowupWorkerStale` and `TestShutdownEndsFollowups` (`chat_followup_worker_test.go`), `TestFollowupWorkerForgottenMember` (`chat_forget_race_test.go`), `TestChatForgetMember`
   (`chat_forget_test.go`), `TestChatMemoryForgetRace` (`chat_forget_race_test.go`) with the extended `TestForgetMeCommand` and `TestApplyChatMemories` (`chat_memory_test.go`) and `TestApplyChatLog`
   (`chat_settings_test.go`), `TestApplyPresenceRemembers`
   (`presence_remembers_test.go`), the sub-page's `TestSettingsRemembers`, `TestSettingsRememberGates`, `TestSettingsRememberClear`,
