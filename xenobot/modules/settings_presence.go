@@ -260,17 +260,23 @@ func init() {
 	})
 }
 
-// settingsPresenceMergeControls adds the Personality and Speaking up sub-pages' controls to the page's own.
+// settingsPresenceMergeControls adds the Personality, Speaking up, Remembers and Gestures sub-pages' controls to
+// the page's own.
 func settingsPresenceMergeControls(own map[string]settingsControl) map[string]settingsControl {
 	maps.Copy(own, settingsPresencePersonalityControls())
 	maps.Copy(own, settingsPresenceSpeakingControls())
+	maps.Copy(own, settingsPresenceRemembersControls())
+	maps.Copy(own, settingsPresenceGesturesControls())
 	return own
 }
 
-// settingsPresenceMergeActions adds the Personality and Speaking up sub-pages' actions to the page's own.
+// settingsPresenceMergeActions adds the Personality, Speaking up, Remembers and Gestures sub-pages' actions to the
+// page's own.
 func settingsPresenceMergeActions(own map[string]settingsPageAction) map[string]settingsPageAction {
 	maps.Copy(own, settingsPresencePersonalityActions())
 	maps.Copy(own, settingsPresenceSpeakingActions())
+	maps.Copy(own, settingsPresenceRemembersActions())
+	maps.Copy(own, settingsPresenceGesturesActions())
 	return own
 }
 
@@ -559,9 +565,16 @@ func renderSettingsPresence(v settingsView, stored presence.Settings, convUnlock
 	k.row(settingsPresenceAIReactRow(k, aiMode)...)
 	catLabel := settingsText(v.Tr, "settings_btn_pr_cat", i18n.TranslationParams{"state": catState})
 	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlCatSticker, catLabel, stored.CatStickerEnabled)...)
+	// The archive row is two half-width cells (Phase 39): the Highlights Archive and the Gestures sub-page, so
+	// the page keeps its eight rows.
+	var archiveRow []gotgbot.InlineKeyboardButton
 	if archBtn, ok := k.button(settingsText(v.Tr, "settings_btn_pr_archive"), map[string]string{"a": settingsActPresenceHighlights}); ok {
-		k.row(archBtn)
+		archiveRow = append(archiveRow, archBtn)
 	}
+	if gesturesBtn, ok := k.button(settingsText(v.Tr, "settings_btn_pr_gestures"), map[string]string{"a": settingsActPresenceGestures}); ok {
+		archiveRow = append(archiveRow, gesturesBtn)
+	}
+	k.row(archiveRow...)
 	var roomRow []gotgbot.InlineKeyboardButton
 	if roomBtn, ok := k.button(settingsText(v.Tr, "settings_btn_pr_room"), map[string]string{"a": settingsActPresenceRoom}); ok {
 		roomRow = append(roomRow, roomBtn)

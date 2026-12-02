@@ -274,13 +274,13 @@ func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambi
 	replyLanguage := chatprompt.ReplyLanguageName(code, language)
 	date := time.Now().In(chatClock(ctx, job.chatID)).Format("2006-01-02")
 	user := func(notes []string) string {
-		text := chatprompt.UserWithMemory(job.memoryNotes, chatprompt.UserWithMedia(ambient, history, job.quoted, job.turn, media.Files, notes))
+		text := chatprompt.UserWithLore(job.lore, chatprompt.UserWithMemory(job.memoryNotes, chatprompt.UserWithMedia(ambient, history, job.quoted, job.turn, media.Files, notes)))
 		if reminder := chatprompt.ReplyLanguageReminder(replyLanguage); reminder != "" {
 			text += "\n\n" + reminder
 		}
 		return text
 	}
-	voice := chatVoiceOf(ctx, job.chatID, job.threadID)
+	voice := chatVoiceOfJob(ctx, job)
 	req := chatRequest{
 		Static: chatprompt.StaticFor(code),
 		Dynamic: chatprompt.Dynamic(chatprompt.Chat{

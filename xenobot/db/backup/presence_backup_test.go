@@ -454,3 +454,53 @@ func TestBackupPresenceSpeaking(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, after.CharacterCard, "a card over the limit is not stored")
 }
+
+func TestBackupPresenceRemembers(t *testing.T) {
+	skipIfNoDb(t)
+	utilscache.SetupTestMemoryMarshaler(t)
+	ctx := context.Background()
+	srcChat := time.Now().UnixNano()
+	dstChat := srcChat + 1
+	plainChat := srcChat + 2
+	for _, c := range []int64{srcChat, dstChat, plainChat} {
+		require.NoError(t, chats.EnsureChatInDb(c, fmt.Sprintf("presence_remembers_%d", c)))
+	}
+	t.Cleanup(func() {
+		for _, c := range []int64{srcChat, dstChat, plainChat} {
+			cleanupBackupChat(t, c)
+		}
+	})
+
+	require.NoError(t, db.DB.Create(&models.ChatPresence{
+		ChatID: srcChat, ConsensusThreshold: 3, AIReactMode: presence.AIReactModeOff, ArchiveThreshold: 5,
+		ArchiveEmojiMode: presence.ArchiveEmojiModePositive, ArchiveDelivery: presence.ArchiveDeliveryCopy,
+		LoreEnabled: true, FollowupsEnabled: true,
+	}).Error)
+	exported, err := ExportChatData(srcChat, "src", 1, []string{BackupModulePresence})
+	require.NoError(t, err)
+	raw, err := exported.ToJSON()
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), "lore_enabled")
+	assert.Contains(t, string(raw), "followups_enabled")
+	decoded, err := BackupFormatFromJSON(raw)
+	require.NoError(t, err)
+	_, err = ImportChatDataReport(dstChat, decoded, []string{BackupModulePresence})
+	require.NoError(t, err)
+	got, err := presence.GetFresh(ctx, dstChat)
+	require.NoError(t, err)
+	assert.True(t, got.LoreEnabled)
+	assert.True(t, got.FollowupsEnabled)
+
+	// A chat that never set them exports neither key, so an old file and a new default file match.
+	require.NoError(t, db.DB.Create(&models.ChatPresence{
+		ChatID: plainChat, ConsensusThreshold: 3, AIReactMode: presence.AIReactModeOff, ArchiveThreshold: 5,
+		ArchiveEmojiMode: presence.ArchiveEmojiModePositive, ArchiveDelivery: presence.ArchiveDeliveryCopy,
+	}).Error)
+	plain, err := ExportChatData(plainChat, "plain", 1, []string{BackupModulePresence})
+	require.NoError(t, err)
+	plainRaw, err := plain.ToJSON()
+	require.NoError(t, err)
+	for _, key := range []string{"lore_enabled", "followups_enabled"} {
+		assert.NotContains(t, string(plainRaw), key)
+	}
+}

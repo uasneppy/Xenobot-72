@@ -12,9 +12,10 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lockdown"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
 )
 
@@ -79,6 +80,37 @@ func presenceChimeUserCooldownKey(chatID, userID int64) string {
 // presenceChimeDayKey counts the chime-ins a chat has had on one local day (yyyymmdd in the chat's zone).
 func presenceChimeDayKey(chatID int64, day string) string {
 	return presenceChatTag(chatID) + "chime:day:" + day
+}
+
+// The lore gate keys (Phase 38) share the {<chatID>} hash tag so one Lua script reads and writes the message
+// counter, the cooldown and the day counter in one slot.
+
+// presenceLoreCountKey holds the per-chat count of logged messages since the last lore run.
+func presenceLoreCountKey(chatID int64) string {
+	return presenceChatTag(chatID) + "lore:n"
+}
+
+// presenceLoreCooldownKey holds the quiet period after a lore run.
+func presenceLoreCooldownKey(chatID int64) string {
+	return presenceChatTag(chatID) + "lore:cd"
+}
+
+// presenceLoreDayKey counts the lore runs a chat has had on one local day (yyyymmdd in the chat's zone).
+func presenceLoreDayKey(chatID int64, day string) string {
+	return presenceChatTag(chatID) + "lore:day:" + day
+}
+
+// The follow-up worker's keys (Phase 38) share the {<chatID>} hash tag so one Lua script reads the day
+// counter and takes the gap in one slot.
+
+// presenceFollowupGapKey holds the quiet period after a follow-up line was posted in a chat.
+func presenceFollowupGapKey(chatID int64) string {
+	return presenceChatTag(chatID) + "fu:gap"
+}
+
+// presenceFollowupDayKey counts the follow-up lines a chat has had on one local day (yyyymmdd in the chat's zone).
+func presenceFollowupDayKey(chatID int64, day string) string {
+	return presenceChatTag(chatID) + "fu:day:" + day
 }
 
 // presenceChimeQuestionKey is the one-pending-question latch of a chat.
@@ -237,6 +269,19 @@ func presenceSettingsOnce(ctx *ext.Context, chatID int64, timeout time.Duration)
 	return settings, err
 }
 
+// presenceSettingsPeek returns the chat's presence settings when a watcher of this update already read them, and
+// false when none did or that read failed. It never reads (P39-16).
+func presenceSettingsPeek(ctx *ext.Context) (presence.Settings, bool) {
+	if ctx == nil || ctx.Data == nil {
+		return presence.Settings{}, false
+	}
+	memo, ok := ctx.Data[presenceSettingsMemoKey].(presenceSettingsMemo)
+	if !ok || memo.err != nil {
+		return presence.Settings{}, false
+	}
+	return memo.settings, true
+}
+
 // presenceIsLockedDown checks whether chatID has an active lockdown in PostgreSQL. It fails closed
 // (returns true) on any database error so Interactive Presence stays silent during outages.
 func presenceIsLockedDown(chatID int64) bool {
@@ -308,6 +353,14 @@ var presenceWrites = struct {
 	VoiceMatch         func(ctx context.Context, chatID int64, on bool, by int64) error
 	ChimeTopics        func(ctx context.Context, chatID int64, raw string, by int64) error
 	CharacterCard      func(ctx context.Context, chatID int64, raw string, by int64) error
+	LoreEnabled        func(ctx context.Context, chatID int64, on bool, by int64) error
+	FollowupsEnabled   func(ctx context.Context, chatID int64, on bool, by int64) error
+	ReactTranslate     func(ctx context.Context, chatID int64, on bool, by int64) error
+	ReactRemind        func(ctx context.Context, chatID int64, on bool, by int64) error
+	ReactHighlight     func(ctx context.Context, chatID int64, on bool, by int64) error
+	MediaBanter        func(ctx context.Context, chatID int64, on bool, by int64) error
+	RitualMorning      func(ctx context.Context, chatID int64, on bool, by int64) error
+	RitualNight        func(ctx context.Context, chatID int64, on bool, by int64) error
 }{
 	ConsensusEnabled:   presence.SetConsensusEnabled,
 	ConsensusThreshold: presence.SetConsensusThreshold,
@@ -333,7 +386,19 @@ var presenceWrites = struct {
 	VoiceMatch:         presence.SetVoiceMatch,
 	ChimeTopics:        presence.SetChimeTopics,
 	CharacterCard:      presence.SetCharacterCard,
+	LoreEnabled:        presence.SetLoreEnabled,
+	FollowupsEnabled:   presence.SetFollowupsEnabled,
+	ReactTranslate:     presence.SetReactTranslate,
+	ReactRemind:        presence.SetReactRemind,
+	ReactHighlight:     presence.SetReactHighlight,
+	MediaBanter:        presence.SetMediaBanter,
+	RitualMorning:      presence.SetRitualMorning,
+	RitualNight:        presence.SetRitualNight,
 }
+
+// chatRemindersDeleteChat deletes every reminder of a chat (Phase 39); a variable only so a test can make the
+// delete fail.
+var chatRemindersDeleteChat = reminder.DeleteChat
 
 // presenceReadFresh reads a chat's Interactive Presence settings straight from PostgreSQL after a
 // write; a variable only so tests can make read-back fail.
@@ -626,6 +691,91 @@ func applyPresenceCharacterCard(ctx context.Context, chatID int64, raw string, b
 	if err := presenceWrites.CharacterCard(ctx, chatID, raw, by); err != nil {
 		log.WithField("chat_id", chatID).Warn("[Presence] saving character_card failed")
 		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceLoreEnabled toggles the group's shared lore for chatID and reads back the stored row.
+func applyPresenceLoreEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceDataSwitch(ctx, chatID, on, by, "lore_enabled", presenceWrites.LoreEnabled, chatLoreClearChat)
+}
+
+// applyPresenceFollowupsEnabled toggles dated follow-ups for chatID and reads back the stored row.
+func applyPresenceFollowupsEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceDataSwitch(ctx, chatID, on, by, "followups_enabled", presenceWrites.FollowupsEnabled, chatFollowupsDeleteChat)
+}
+
+// applyPresenceReactTranslate toggles the translate reaction command for chatID and reads back the stored row.
+func applyPresenceReactTranslate(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "react_translate", presenceWrites.ReactTranslate)
+}
+
+// applyPresenceReactRemind toggles the remind reaction command for chatID and reads back the stored row. It owns
+// the group's reminders: On deletes leftovers first and Off deletes them after the switch is written (Phase 39,
+// through applyPresenceDataSwitch).
+func applyPresenceReactRemind(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceDataSwitch(ctx, chatID, on, by, "react_remind", presenceWrites.ReactRemind, chatRemindersDeleteChat)
+}
+
+// applyPresenceReactHighlight toggles the highlight reaction command for chatID and reads back the stored row.
+func applyPresenceReactHighlight(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "react_highlight", presenceWrites.ReactHighlight)
+}
+
+// applyPresenceMediaBanter toggles the sticker and GIF answers for chatID and reads back the stored row. Off keeps
+// the stickers and GIFs the admins added.
+func applyPresenceMediaBanter(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "media_banter", presenceWrites.MediaBanter)
+}
+
+// applyPresenceRitualMorning toggles the daily morning line for chatID and reads back the stored row.
+func applyPresenceRitualMorning(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "ritual_morning", presenceWrites.RitualMorning)
+}
+
+// applyPresenceRitualNight toggles the daily night line for chatID and reads back the stored row.
+func applyPresenceRitualNight(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "ritual_night", presenceWrites.RitualNight)
+}
+
+// applyPresenceSwitch writes an admin switch that owns no stored data and reads back the stored row. A failed
+// write is presenceSaveFailed and logs the chat ID and the switch only.
+func applyPresenceSwitch(
+	ctx context.Context, chatID int64, on bool, by int64, name string,
+	write func(context.Context, int64, bool, int64) error,
+) presenceApplyResult {
+	if err := write(ctx, chatID, on, by); err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "switch": name}).Warn("[Presence] saving a switch failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceDataSwitch writes an admin switch that owns stored data (lore, follow-ups, reminders) and
+// keeps the data and the switch in step (Phase 38 retention). Turning it on clears leftovers first, so a
+// writer that passed its checks just before an Off and wrote once afterwards can never resurface; nothing is
+// written when the clear fails. Turning it off writes the switch first and then clears, so a failed clear
+// still leaves the lane stopped. Every failure is presenceSaveFailed and logs the chat ID and the switch only.
+func applyPresenceDataSwitch(
+	ctx context.Context, chatID int64, on bool, by int64, name string,
+	write func(context.Context, int64, bool, int64) error, wipe func(context.Context, int64) error,
+) presenceApplyResult {
+	fields := log.Fields{"chat_id": chatID, "switch": name}
+	if on {
+		if err := wipe(ctx, chatID); err != nil {
+			log.WithFields(fields).Warn("[Presence] clearing the leftovers before turning a switch on failed")
+			return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+		}
+	}
+	if err := write(ctx, chatID, on, by); err != nil {
+		log.WithFields(fields).Warn("[Presence] saving a switch failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	if !on {
+		if err := wipe(ctx, chatID); err != nil {
+			log.WithFields(fields).Warn("[Presence] deleting the data after turning a switch off failed")
+			return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+		}
 	}
 	return presenceReadBack(ctx, chatID)
 }

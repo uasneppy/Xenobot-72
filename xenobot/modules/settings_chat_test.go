@@ -549,31 +549,62 @@ func TestSettingsChatCallbackBytes(t *testing.T) {
 }
 
 func TestSettingsChatPageFitsEveryLocale(t *testing.T) {
-	withChatProviders(t, true, true, true)
-	withChatFeatherless(t, "chat-test-featherless-value", "Qwen/Qwen3-32B")
 	withRealLocales(t)
 	title := strings.Repeat("&<ж😀", 16)
-	for _, code := range []string{"uk", "en", "es", "fr", "hi", "id", "pt", "ru"} {
-		t.Run(code, func(t *testing.T) {
-			tr := i18n.MustNewTranslator(code)
-			notice := settingsNoticeWarn(settingsText(tr, "common_settings_save_failed"))
-			view := settingsView{Tr: tr, Private: true, OwnerKey: "c", OwnerValue: "-1001234567890", GroupID: -1001234567890, GroupTitle: title, OpenerName: "N", Owner: true}
-			screens := []settingsScreen{renderSettingsChatCard(view, chatconv.ProviderAnthropic)}
-			for _, to := range []int{chatconv.JudgeToGroup, chatconv.JudgeToPrivate, chatconv.JudgeToStaff} {
-				stored := chatconv.Settings{Enabled: true, Provider: chatconv.ProviderGoogle, Audience: 1, LogEnabled: true, JudgeTo: to}
-				screens = append(screens, renderSettingsChat(view, stored, notice))
+	// Every stored state (three providers, every Conversations, Message log and Memories mask, both audiences
+	// and every /judge destination) under every server setup the page draws differently: all providers set
+	// up, the stored provider missing (its 🚫 line) and none set up (the other 🚫 line). Review WR-04.
+	setups := []struct {
+		name                  string
+		anthropic, google, fl bool
+		stored                []string
+	}{
+		{"all providers", true, true, true, chatProviders},
+		// Anthropic's name is the longest, so a missing stored provider and no provider at all are measured with it.
+		{"stored provider missing", false, true, true, []string{chatconv.ProviderAnthropic}},
+		{"none set up", false, false, false, []string{chatconv.ProviderAnthropic}},
+	}
+	for _, setup := range setups {
+		t.Run(setup.name, func(t *testing.T) {
+			withChatProviders(t, true, setup.anthropic, setup.google)
+			if setup.fl {
+				withChatFeatherless(t, "chat-test-featherless-value", "test-owner/test-model")
 			}
-			for _, screen := range screens {
-				if rows := len(screen.Keyboard.InlineKeyboard); rows > 8 {
-					t.Errorf("the page has %d rows, want at most 8", rows)
-				}
-				if got := panelUTF16Len(screen.Text); got > 3800 {
-					t.Errorf("a screen is %d UTF-16 units, want at most 3800", got)
-				}
-				for _, button := range settingsAllButtons(screen.Keyboard.InlineKeyboard) {
-					if n := utf8.RuneCountInString(button.Text); n == 0 || n > 40 {
-						t.Errorf("button %q is %d code points", button.Text, n)
+			for _, code := range []string{"uk", "en", "es", "fr", "hi", "id", "pt", "ru"} {
+				tr := i18n.MustNewTranslator(code)
+				notice := settingsNoticeWarn(settingsText(tr, "common_settings_save_failed"))
+				view := settingsView{Tr: tr, Private: true, OwnerKey: "c", OwnerValue: "-1001234567890", GroupID: -1001234567890, GroupTitle: title, OpenerName: "N", Owner: true}
+				worst, worstState := 0, ""
+				for _, provider := range setup.stored {
+					screens := map[string]settingsScreen{provider + " card": renderSettingsChatCard(view, provider)}
+					for mask := 0; mask < 8; mask++ {
+						for _, audience := range []int{chatconv.AudienceEveryone, chatconv.AudienceAdminsApproved} {
+							for _, to := range []int{chatconv.JudgeToGroup, chatconv.JudgeToPrivate, chatconv.JudgeToStaff} {
+								stored := chatconv.Settings{
+									Enabled: mask&1 != 0, LogEnabled: mask&2 != 0, MemoriesEnabled: mask&4 != 0,
+									Provider: provider, Audience: audience, JudgeTo: to,
+								}
+								label := fmt.Sprintf("%s on=%t log=%t memories=%t audience=%d judge=%d", provider, stored.Enabled, stored.LogEnabled, stored.MemoriesEnabled, audience, to)
+								screens[label] = renderSettingsChat(view, stored, notice)
+							}
+						}
 					}
+					for label, screen := range screens {
+						if rows := len(screen.Keyboard.InlineKeyboard); rows > 8 {
+							t.Errorf("%s %s: the page has %d rows, want at most 8", code, label, rows)
+						}
+						if got := panelUTF16Len(screen.Text); got > worst {
+							worst, worstState = got, label
+						}
+						for _, button := range settingsAllButtons(screen.Keyboard.InlineKeyboard) {
+							if n := utf8.RuneCountInString(button.Text); n == 0 || n > 40 {
+								t.Errorf("%s %s: button %q is %d code points", code, label, button.Text, n)
+							}
+						}
+					}
+				}
+				if worst > 3800 {
+					t.Errorf("%s: the longest screen is %d UTF-16 units (%s), want at most 3800", code, worst, worstState)
 				}
 			}
 		})

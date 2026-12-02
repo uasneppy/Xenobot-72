@@ -7,8 +7,10 @@ import "time"
 // ConsensusThreshold=3, RetractEnabled=true, AIReactMode="off", CatStickerEnabled=false,
 // ArchiveEnabled=false, ArchiveChatID=0, ArchiveThreadID=0, ArchiveThreshold=5,
 // ArchiveEmojiMode="positive", ArchiveDelivery="copy", AmbientContext=false,
-// VocativeEnabled=false, PMBriefReact=false, ReferendumEnabled=false, and InspectEnabled=false.
-// It is read through the
+// VocativeEnabled=false, PMBriefReact=false, ReferendumEnabled=false, and InspectEnabled=false; the
+// Phase 39 switches ReactTranslate, ReactRemind, ReactHighlight, MediaBanter, RitualMorning and
+// RitualNight are false too, and the partial index idx_chat_presence_rituals over the groups with a
+// ritual on lives in the migration only. It is read through the
 // skipLocal cache key chat_presence:<chat> (see xenobot/db/presence).
 // All booleans carry NO GORM default: tag so a Go false is always written explicitly on
 // Create and Save.
@@ -40,6 +42,14 @@ type ChatPresence struct {
 	VoiceMatch         bool      `gorm:"column:voice_match;not null" json:"voice_match"`
 	ChimeTopics        string    `gorm:"column:chime_topics;not null;type:text;check:chk_chat_presence_chime_topics,length(chime_topics) <= 400" json:"chime_topics"`
 	CharacterCard      string    `gorm:"column:character_card;not null;type:text;check:chk_chat_presence_character_card,length(character_card) <= 400" json:"character_card"`
+	LoreEnabled        bool      `gorm:"column:lore_enabled;not null" json:"lore_enabled"`
+	FollowupsEnabled   bool      `gorm:"column:followups_enabled;not null" json:"followups_enabled"`
+	ReactTranslate     bool      `gorm:"column:react_translate;not null" json:"react_translate"`
+	ReactRemind        bool      `gorm:"column:react_remind;not null" json:"react_remind"`
+	ReactHighlight     bool      `gorm:"column:react_highlight;not null" json:"react_highlight"`
+	MediaBanter        bool      `gorm:"column:media_banter;not null" json:"media_banter"`
+	RitualMorning      bool      `gorm:"column:ritual_morning;not null" json:"ritual_morning"`
+	RitualNight        bool      `gorm:"column:ritual_night;not null" json:"ritual_night"`
 	UpdatedBy          int64     `gorm:"column:updated_by;not null" json:"updated_by"`
 	UpdatedAt          time.Time `gorm:"column:updated_at" json:"updated_at,omitempty"`
 }

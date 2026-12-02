@@ -11,6 +11,8 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 )
@@ -140,6 +142,14 @@ var chatConvWrites = struct {
 // delete fail.
 var chatNotesDeleteChat = membermem.DeleteChat
 
+// chatLoreDeleteChat deletes a chat's group lore, chatFollowupsDeleteChat every follow-up of a chat and
+// chatFollowupsDeleteMember one member's follow-ups; variables only so a test can make a delete fail.
+var (
+	chatLoreDeleteChat        = grouplore.DeleteChat
+	chatFollowupsDeleteChat   = followup.DeleteChat
+	chatFollowupsDeleteMember = followup.DeleteMember
+)
+
 // chatConvRead reads the setting back after a write; a variable so a test can make it fail.
 var chatConvRead = chatconv.GetFresh
 
@@ -178,6 +188,16 @@ func applyChatEnabled(ctx context.Context, chatID int64, enabled bool, by int64)
 		// Member notes exist only while conversations are on: they go with the switch.
 		if err := chatNotesDeleteChat(ctx, chatID); err != nil {
 			log.Warnf("[Chat] deleting the member notes of chat %d failed: %v", chatID, err)
+			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
+		}
+		// The follow-ups and the group lore go with the switch too (Phase 38): nothing the feature kept
+		// about the group or its members outlives conversations being turned off.
+		if err := chatFollowupsDeleteChat(ctx, chatID); err != nil {
+			log.Warnf("[Chat] deleting the follow-ups of chat %d failed: %v", chatID, err)
+			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
+		}
+		if err := chatLoreDeleteChat(ctx, chatID); err != nil {
+			log.Warnf("[Chat] deleting the lore of chat %d failed: %v", chatID, err)
 			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
 		}
 	}
@@ -222,7 +242,9 @@ func applyChatJudgeTo(ctx context.Context, chatID int64, to int, by int64) chatA
 }
 
 // applyChatLog switches a chat's Message log on or off. It judges no person's rights. Turning it
-// off deletes the stored log at once; turning it on deletes nothing.
+// off deletes the stored log at once; turning it on deletes nothing. The group lore is built from the log,
+// so Off deletes it too (Phase 38): a failed lore delete is a failed save, so the owner is told and presses
+// Off again (Off could not fail after its write before).
 func applyChatLog(ctx context.Context, chatID int64, on bool, by int64) chatApplyResult {
 	if err := chatConvWrites.LogEnabled(ctx, chatID, on, by); err != nil {
 		log.Warnf("[Chat] saving the message log switch of chat %d failed: %v", chatID, err)
@@ -230,13 +252,17 @@ func applyChatLog(ctx context.Context, chatID int64, on bool, by int64) chatAppl
 	}
 	if !on {
 		chatWipeLog(chatID)
+		if err := chatLoreDeleteChat(ctx, chatID); err != nil {
+			log.Warnf("[Chat] deleting the lore of chat %d failed: %v", chatID, err)
+			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
+		}
 	}
 	return chatReadBack(ctx, chatID)
 }
 
 // applyChatMemories switches a chat's per-member memories on or off. It judges no person's rights.
-// Turning it off deletes every member's notes of the chat at once (a failed delete is a failed save, so
-// the owner is told and presses Off again); turning it on deletes nothing.
+// Turning it off deletes every member's notes and follow-ups of the chat at once (a failed delete is a
+// failed save, so the owner is told and presses Off again); turning it on deletes nothing.
 func applyChatMemories(ctx context.Context, chatID int64, on bool, by int64) chatApplyResult {
 	if err := chatConvWrites.MemoriesEnabled(ctx, chatID, on, by); err != nil {
 		log.Warnf("[Chat] saving the memories switch of chat %d failed: %v", chatID, err)
@@ -245,6 +271,10 @@ func applyChatMemories(ctx context.Context, chatID int64, on bool, by int64) cha
 	if !on {
 		if err := chatNotesDeleteChat(ctx, chatID); err != nil {
 			log.Warnf("[Chat] deleting the member notes of chat %d failed: %v", chatID, err)
+			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
+		}
+		if err := chatFollowupsDeleteChat(ctx, chatID); err != nil {
+			log.Warnf("[Chat] deleting the follow-ups of chat %d failed: %v", chatID, err)
 			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
 		}
 	}

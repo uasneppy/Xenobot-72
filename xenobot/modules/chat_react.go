@@ -123,6 +123,9 @@ type chatReactJob struct {
 	// limit. A NONE answer to a topic-limited job is an off-topic message, not a turn: the job gives
 	// its cooldowns back, so the next message is tried, within the hourly budgets.
 	topics []string
+	// excluded are the reaction-command emoji whose switch is on (showsUpExcluded): the palette leaves them out, so the
+	// bot never sets 🤓, 🫡 or 🏆 itself while a member could mean it as a command (SHOW-01d). Nil excludes nothing.
+	excluded map[string]struct{}
 }
 
 // chatReactKindOf is the kind of message a reaction frequency is set for.
@@ -452,6 +455,7 @@ func chatReactWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	job := chatReactBuildJob(b, msg, chat, userID, conv, text, mediaRef, hasMedia)
 	job.userCooldownSecs = chatReactCooldownSecs(profile.userCooldown)
 	job.topics = pres.TopicList()
+	job.excluded = showsUpExcluded(pres)
 	if !chatPresenceEnqueue(job) {
 		chatReactReleaseCooldowns(client, job)
 	}
@@ -563,6 +567,7 @@ func chatReactProcessJob(job chatReactJob) {
 	// The palette is read before any budget is spent (CHT-03): a chat that allows no emoji the
 	// model may pick ends the job with no call, and must not burn the fleet-wide hourly units.
 	palette, ok := presenceAllowedPalette(ctx, job.bot, job.chatID)
+	palette = showsUpWithout(palette, job.excluded)
 	if !ok || len(palette) == 0 {
 		chatReactShedCount.Add(1)
 		return

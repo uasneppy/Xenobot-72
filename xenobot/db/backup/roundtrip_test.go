@@ -171,6 +171,9 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 		PMBriefReact:       true,
 		ReferendumEnabled:  true,
 		InspectEnabled:     false,
+		ReactTranslate:     true,
+		ReactHighlight:     true,
+		RitualNight:        true,
 	}).Error)
 	require.NoError(t, db.DB.Create(&models.ChatPresence{
 		ChatID:             dstChat,
@@ -190,6 +193,9 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 		PMBriefReact:       false,
 		ReferendumEnabled:  false,
 		InspectEnabled:     true,
+		ReactRemind:        true,
+		MediaBanter:        true,
+		RitualMorning:      true,
 	}).Error)
 
 	// Existing destination data must be replaced, not merged.
@@ -451,6 +457,13 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	require.NotNil(t, dstPresenceRow)
 	assert.Equal(t, dstArchiveChatID, dstPresenceRow.ArchiveChatID, "destination archive_chat_id must be preserved")
 	assert.Equal(t, int64(88), dstPresenceRow.ArchiveThreadID, "destination archive_thread_id must be preserved")
+	// The six Shows Up switches (Phase 39) are replaced by the source's, like every portable field.
+	assert.True(t, dstPresenceRow.ReactTranslate)
+	assert.False(t, dstPresenceRow.ReactRemind)
+	assert.True(t, dstPresenceRow.ReactHighlight)
+	assert.False(t, dstPresenceRow.MediaBanter)
+	assert.False(t, dstPresenceRow.RitualMorning)
+	assert.True(t, dstPresenceRow.RitualNight)
 }
 
 func TestExportChatDataReturnsDatabaseErrors(t *testing.T) {

@@ -15,7 +15,7 @@ In a group whose owner turned conversations on, I answer members who talk to me.
 - /unrolllong `[<N|me|2h>] [pm]` — gives a detailed brief of the same stretch.
 - /referendum `[<topic>]` — opens a short group poll on the topic, replied debate, or recent thread.
 - /inspect — gives a deadpan inspection verdict on the replied message, photo, GIF, video, voice message (Google only), or sticker.
-- /forgetme — deletes the notes I keep about you in this group.
+- /forgetme — deletes your notes, follow-ups and reminders in this group.
 
 **Admin commands**
 - /judge `[group|pm|staff]` — gives an AI opinion of who was at fault, from the message you reply to until now, with a score for each person. `group` posts it in the group, `pm` sends it to your private chat, `staff` to the Staff Group; with no word it goes where the owner chose in /settings.

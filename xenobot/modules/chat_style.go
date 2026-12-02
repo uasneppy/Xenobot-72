@@ -13,6 +13,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 )
 
@@ -44,6 +45,23 @@ func chatVoiceOf(ctx context.Context, chatID, threadID int64) chatVoice {
 	readCtx, cancel := context.WithTimeout(ctx, chatWatchTimeout)
 	defer cancel()
 	pres, err := presenceSettingsGet(readCtx, chatID)
+	return chatVoiceFrom(readCtx, ctx, chatID, threadID, pres, err)
+}
+
+// chatVoiceOfJob is chatVoiceOf for a conversation job: it reuses the job's presence read when the job made one
+// (chatJobPresence), so an answered message costs the reads it cost before the answer-in-kind branch existed.
+func chatVoiceOfJob(ctx context.Context, job chatJob) chatVoice {
+	if job.pres == nil {
+		return chatVoiceOf(ctx, job.chatID, job.threadID)
+	}
+	readCtx, cancel := context.WithTimeout(ctx, chatWatchTimeout)
+	defer cancel()
+	return chatVoiceFrom(readCtx, ctx, job.chatID, job.threadID, job.pres.settings, job.pres.err)
+}
+
+// chatVoiceFrom is the voice of settings already read (err is the read's error): readCtx bounds the setting read of
+// voice matching and ctx the style statistics.
+func chatVoiceFrom(readCtx, ctx context.Context, chatID, threadID int64, pres presence.Settings, err error) chatVoice {
 	if err != nil {
 		log.WithField("chat_id", chatID).Debug("[Chat] the group's voice could not be read, using the default")
 		return chatVoice{}

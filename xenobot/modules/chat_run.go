@@ -14,6 +14,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 )
@@ -56,11 +57,13 @@ var (
 // chatJob is one addressed message waiting for its reply. It holds the speaker's first name and
 // text for the prompt, and IDs only for Telegram and the guards.
 type chatJob struct {
-	bot             *gotgbot.Bot
-	chatID          int64
-	chatTitle       string
-	userID          int64
-	messageID       int64
+	bot       *gotgbot.Bot
+	chatID    int64
+	chatTitle string
+	userID    int64
+	messageID int64
+	// sentAt is the addressed message's Telegram date (unix seconds); the notes writer compares it with the member's forget marker.
+	sentAt          int64
 	quotedMessageID int64
 	threadID        int64
 	provider        string
@@ -78,6 +81,15 @@ type chatJob struct {
 	// memoryNotes are the speaker's own notes of this group, read by chatProcessJob when the owner has
 	// memories on; the request builder puts them in the user text.
 	memoryNotes []string
+	// lore is the group's lore items, read by chatProcessJob when the group has lore switched on; the
+	// request builder puts them first in the user text as untrusted background.
+	lore []string
+	// banterKind is "sticker" or "gif" for a bare sticker or GIF that replies to the bot (Phase 39, P39-11), else
+	// empty: only then does the job try an answer in kind.
+	banterKind string
+	// pres is the job's one read of the group's presence settings, made by chatJobPresence; request building reuses
+	// it, so the answer-in-kind branch adds no read.
+	pres *presenceSettingsMemo
 }
 
 var (
@@ -151,7 +163,7 @@ func chatStatsSection() string {
 	return fmt.Sprintf(
 		"\n    <b>Conversations:</b> answered %d, refused %d, failed %d, shed %d, capped %d",
 		chatAnsweredCount.Load(), chatRefusedCount.Load(), chatFailedCount.Load(), chatShedCount.Load(), chatCappedCount.Load(),
-	) + chatBriefStatsSection() + chatReactStatsSection() + chatChimeStatsSection() + chatToysStatsSection() + chatMemoryStatsSection()
+	) + chatBriefStatsSection() + chatReactStatsSection() + chatChimeStatsSection() + chatToysStatsSection() + chatMemoryStatsSection() + chatLoreStatsSection() + followupStatsSection()
 }
 
 func chatEnsureWorkers() {
@@ -166,6 +178,9 @@ func chatEnsureWorkers() {
 		chatChimeEnsureWorkers()
 		chatToysEnsureWorkers()
 		chatMemoryEnsureWorkers()
+		chatLoreEnsureWorkers()
+		chatTranslateEnsureWorkers()
+		chatRitualEnsureWorkers()
 	})
 }
 
@@ -241,17 +256,12 @@ func chatReserve(client *redis.Client, chatID, userID int64) chatBudgetResult {
 
 // chatReserveWith is chatReserve for one family of budgets (b for conversations, brief:b for
 // briefs) with its own limits.
-func chatReserveWith(client *redis.Client, chatID, userID int64, family string, userLimit, chatLimit, globalLimit int64) chatBudgetResult {
-	stamp := raidAIHourStamp(raidNow())
-	chat := strconv.FormatInt(chatID, 10)
-	steps := [...]struct {
-		key   string
-		limit int64
-	}{
-		{chatKeyPrefix + family + ":u:" + chat + ":" + strconv.FormatInt(userID, 10) + ":" + stamp, userLimit},
-		{chatKeyPrefix + family + ":c:" + chat + ":" + stamp, chatLimit},
-		{chatKeyPrefix + family + ":g:" + stamp, globalLimit},
-	}
+type chatBudgetStep struct {
+	key   string
+	limit int64
+}
+
+func chatReserveSteps(client *redis.Client, steps []chatBudgetStep) chatBudgetResult {
 	for _, step := range steps {
 		allowed, err := raidAIBudgetTake(client, step.key, step.limit)
 		if err != nil {
@@ -262,6 +272,25 @@ func chatReserveWith(client *redis.Client, chatID, userID int64, family string, 
 		}
 	}
 	return chatBudgetReserved
+}
+
+func chatReserveWith(client *redis.Client, chatID, userID int64, family string, userLimit, chatLimit, globalLimit int64) chatBudgetResult {
+	stamp := raidAIHourStamp(raidNow())
+	chat := strconv.FormatInt(chatID, 10)
+	return chatReserveSteps(client, []chatBudgetStep{
+		{chatKeyPrefix + family + ":u:" + chat + ":" + strconv.FormatInt(userID, 10) + ":" + stamp, userLimit},
+		{chatKeyPrefix + family + ":c:" + chat + ":" + stamp, chatLimit},
+		{chatKeyPrefix + family + ":g:" + stamp, globalLimit},
+	})
+}
+
+func chatReserveChat(client *redis.Client, chatID int64, family string, chatLimit, globalLimit int64) chatBudgetResult {
+	stamp := raidAIHourStamp(raidNow())
+	chat := strconv.FormatInt(chatID, 10)
+	return chatReserveSteps(client, []chatBudgetStep{
+		{chatKeyPrefix + family + ":c:" + chat + ":" + stamp, chatLimit},
+		{chatKeyPrefix + family + ":g:" + stamp, globalLimit},
+	})
 }
 
 // chatProcessJob prepares and sends one reply.
@@ -278,6 +307,11 @@ func chatProcessJob(job chatJob) {
 	}
 	if !chatTakeCooldown(ctx, client, job.chatID, job.userID) {
 		chatShedCount.Add(1)
+		return
+	}
+	// A bare sticker or GIF reply may be answered in kind (P39-11): before the breaker and the budgets, so it costs no
+	// provider unit; the branch reports whether the job is over.
+	if job.banterKind != "" && showsUpBanter(ctx, root, client, &job) {
 		return
 	}
 	breaker := chatBreaker(job.provider)
@@ -300,6 +334,7 @@ func chatProcessJob(job chatJob) {
 	if memories {
 		job.memoryNotes = chatMemoryNotesFor(ctx, job.chatID, job.userID)
 	}
+	job.lore = chatLoreFor(ctx, job.chatID)
 	chatSendTyping(ctx, job.bot, job)
 	languageCode, languageOwn := chatLanguageName(ctx, job.chatID)
 	history, historyIDs := chatReadHistoryWithIDs(ctx, client, job.chatID)
@@ -318,6 +353,9 @@ func chatProcessJob(job chatJob) {
 			return
 		}
 	}
+	// The reply's voice reads the group's presence settings here, once per job (reused by request building), so the
+	// rituals' note of a member's message below costs no read of its own.
+	_, _ = chatJobPresence(ctx, &job)
 	request := chatBuildRequest(ctx, job, job.bot.Username, ambient, history, media)
 	answer, err := chatConverse(ctx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, request)
 	if err != nil {
@@ -393,6 +431,23 @@ func chatProcessJob(job chatJob) {
 	if memories {
 		chatMemoryOfferHook(job, text)
 	}
+}
+
+// chatJobPresence returns the group's presence settings for a job, read once and kept on the job (an error is kept
+// too), so the answer-in-kind branch and request building share one read. On that read it also notes the member's
+// addressed message for the rituals' silent-group check while a ritual is on (P39-16): the watcher stops before its
+// own note for an addressed message.
+func chatJobPresence(ctx context.Context, job *chatJob) (presence.Settings, error) {
+	if job.pres == nil {
+		readCtx, cancel := context.WithTimeout(ctx, chatWatchTimeout)
+		settings, err := presenceSettingsGet(readCtx, job.chatID)
+		cancel()
+		job.pres = &presenceSettingsMemo{settings: settings, err: err}
+		if err == nil && (settings.RitualMorning || settings.RitualNight) {
+			showsUpNoteSeen(ctx, chatRedisClient(), job.chatID)
+		}
+	}
+	return job.pres.settings, job.pres.err
 }
 
 // chatAmbientContextTurns returns recent same-thread room chatter when both Owner

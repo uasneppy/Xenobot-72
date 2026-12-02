@@ -83,6 +83,9 @@ func TestMain(m *testing.M) {
 			&models.LogChannel{},
 			&models.ChatConversation{},
 			&models.ChatMemberMemory{},
+			&models.ChatGroupLore{},
+			&models.ChatFollowup{},
+			&models.ChatReminder{},
 			&models.ChatEscalation{},
 			&models.ChatOffence{},
 			&models.ChatManualDefaults{},
@@ -90,6 +93,7 @@ func TestMain(m *testing.M) {
 			&models.ChatAdvancedThresholds{},
 			&models.ChatPresence{},
 			&models.ChatPresenceArchived{},
+			&models.ChatPresenceMedia{},
 		)
 		if err != nil {
 			fmt.Printf("AutoMigrate failed: %v\n", err)

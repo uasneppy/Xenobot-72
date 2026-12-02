@@ -25,6 +25,19 @@ func settingsPhase33Codes() []settingsPhase33Code {
 		{settingsActPresencePersonalityCancel, settingsPagePresence, []string{"t", settingsPresencePartTopics}},
 		// Phase 37: the Speaking up sub-page (its typed parts reuse the three actions above).
 		{settingsActPresenceSpeaking, settingsPagePresence, nil},
+		// Phase 38: the Remembers sub-page.
+		{settingsActPresenceRemembers, settingsPagePresence, nil},
+		{settingsActPresenceLoreClearAsk, settingsPagePresence, nil},
+		{settingsActPresenceLoreClearYes, settingsPagePresence, []string{"e", "1"}},
+		// Phase 38 (P38-07): the read-only lore list.
+		{settingsActPresenceLoreView, settingsPagePresence, []string{"v", "1"}},
+		// Phase 39: the Gestures sub-page.
+		{settingsActPresenceGestures, settingsPagePresence, nil},
+		// Phase 39: the media screen of the Gestures sub-page and its typed add.
+		{settingsActPresenceMedia, settingsPagePresence, nil},
+		{settingsActPresenceMediaAdd, settingsPagePresence, nil},
+		{settingsActPresenceMediaCancel, settingsPagePresence, []string{"t", settingsPresencePartMedia}},
+		{settingsActPresenceMediaRemove, settingsPagePresence, []string{"r", "1"}},
 	}
 }
 
@@ -98,6 +111,12 @@ func TestPhase33Codes(t *testing.T) {
 		settingsPresenceControlChime,
 		settingsPresenceControlTone,
 		settingsPresenceControlVoice,
+		settingsPresenceControlTranslate,
+		settingsPresenceControlRemind,
+		settingsPresenceControlHighlight,
+		settingsPresenceControlMedia,
+		settingsPresenceControlMorning,
+		settingsPresenceControlNight,
 	} {
 		if _, ok := prPage.Controls[ctrl]; !ok {
 			t.Errorf("control %q missing from page %q Controls", ctrl, settingsPagePresence)

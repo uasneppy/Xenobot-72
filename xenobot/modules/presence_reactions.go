@@ -250,12 +250,30 @@ func presenceDispatchReaction(runCtx context.Context, b *gotgbot.Bot, mru *gotgb
 		presenceHandleRetract(stepCtx, b, mru)
 		cancel()
 	}
+	// The highlight runs before the anonymous return (an anonymous admin may highlight) and before the archive's vote
+	// path, with which it shares the claim (P39-03, P39-09).
+	if settings.ReactHighlight && slices.Contains(added, showsUpCmdHighlight) {
+		stepCtx, cancel := presenceStepContext()
+		showsUpHandleHighlight(stepCtx, b, mru, settings)
+		cancel()
+	}
 	if mru.User == nil {
 		return
 	}
-	if settings.ConsensusEnabled {
+	if settings.ReactTranslate && slices.Contains(added, showsUpCmdTranslate) {
 		stepCtx, cancel := presenceStepContext()
-		presenceHandleConsensus(stepCtx, b, mru, settings.ConsensusThreshold, added, removed, updateID)
+		showsUpHandleTranslate(stepCtx, b, mru)
+		cancel()
+	}
+	// Remind runs on its own context from chatContext(), not a 3 s step: an add is a stamp, a paced getChat, an
+	// insert and a paced private send (P39-06); a removal is a stamp and a delete (P39-08).
+	if settings.ReactRemind && (slices.Contains(added, showsUpCmdRemind) || slices.Contains(removed, showsUpCmdRemind)) {
+		showsUpHandleRemind(b, mru, slices.Contains(added, showsUpCmdRemind), updateID)
+	}
+	if settings.ConsensusEnabled {
+		excluded := showsUpExcluded(settings)
+		stepCtx, cancel := presenceStepContext()
+		presenceHandleConsensus(stepCtx, b, mru, settings.ConsensusThreshold, showsUpWithout(added, excluded), showsUpWithout(removed, excluded), updateID)
 		cancel()
 	}
 	if settings.ArchiveEnabled && settings.ArchiveChatID != 0 {
@@ -490,7 +508,8 @@ func presenceConsensusRetry(b *gotgbot.Bot, chatID, msgID int64, emojis []string
 		threshold = settings.ConsensusThreshold
 	}
 	var crossed []string
-	for _, emoji := range emojis {
+	// A command emoji whose switch was turned on while the retry waited is never mirrored (SHOW-01d).
+	for _, emoji := range showsUpWithout(emojis, showsUpExcluded(settings)) {
 		rCtx, rCancel := context.WithTimeout(ctx, chatRedisTimeout)
 		count, err := client.SCard(rCtx, presenceConsensusUsersKey(chatID, msgID, emoji)).Result()
 		rCancel()

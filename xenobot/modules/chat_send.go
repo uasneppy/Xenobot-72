@@ -44,6 +44,20 @@ func chatPaced(ctx context.Context, call func(context.Context) error) error {
 	})
 }
 
+// showsUpPaced runs chatPaced and reports whether the Telegram request was actually issued (not stopped in the pacer
+// wait by a deadline/rate-limit before calling Telegram, nor answered with a 429 retry_after).
+func showsUpPaced(ctx context.Context, call func(context.Context) error) (err error, issued bool) {
+	err = chatPaced(ctx, func(c context.Context) error {
+		issued = true
+		callErr := call(c)
+		if _, limited := ratelimit.RetryAfterSeconds(callErr); limited {
+			issued = false
+		}
+		return callErr
+	})
+	return err, issued
+}
+
 // chatReplyMaxRunes is the hard cap of a reply; the persona asks for far less.
 const chatReplyMaxRunes = 1200
 
@@ -101,8 +115,15 @@ func chatFilterReplyMax(text string, maxRunes int) string {
 // its sender deleted, makes Telegram refuse the reply, and the bot then stays silent
 // (chatReplyTargetGone).
 func chatSendReply(ctx context.Context, b *gotgbot.Bot, job chatJob, text string) (*gotgbot.Message, error) {
+	sent, _, err := chatSendReplyIssued(ctx, b, job, text)
+	return sent, err
+}
+
+// chatSendReplyIssued is chatSendReply that also reports whether the send request was actually issued through the
+// pacer.
+func chatSendReplyIssued(ctx context.Context, b *gotgbot.Bot, job chatJob, text string) (*gotgbot.Message, bool, error) {
 	var sent *gotgbot.Message
-	err := chatPaced(ctx, func(callCtx context.Context) error {
+	err, issued := showsUpPaced(ctx, func(callCtx context.Context) error {
 		msg, err := b.SendMessageWithContext(callCtx, job.chatID, text, &gotgbot.SendMessageOpts{
 			MessageThreadId:    job.threadID,
 			LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
@@ -114,7 +135,7 @@ func chatSendReply(ctx context.Context, b *gotgbot.Bot, job chatJob, text string
 		sent = msg
 		return err
 	})
-	return sent, err
+	return sent, issued, err
 }
 
 // chatSendTyping shows "typing" in the chat once, best effort.

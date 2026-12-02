@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -11,10 +12,14 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 )
@@ -42,8 +47,13 @@ const (
 	chatMemoryMinRunes = 25
 	// chatMemoryReadTimeout bounds the read of a member's notes before a reply.
 	chatMemoryReadTimeout = 2 * time.Second
+	// chatForgetTimeout bounds the deletes of one leaving member's data.
+	chatForgetTimeout = 5 * time.Second
 	// chatMemoryBudgetFamily is the budget family of the writer (xenobot:chat:mem:b:...).
 	chatMemoryBudgetFamily = "mem:b"
+	// followupDueHour is the hour of the day, in the group's zone, a follow-up is asked about: the day after
+	// the event, in the morning.
+	followupDueHour = 10
 )
 
 var (
@@ -64,18 +74,32 @@ var (
 	// chatMemorySettingsFresh reads the group's switch from the database right before a write, so a switch
 	// turned off a moment ago is honoured on every replica. A variable only so a test can swap it.
 	chatMemorySettingsFresh = chatconv.GetFresh
+	// chatMemoryNow is the writer's clock, a variable only so a test can fix the day.
+	chatMemoryNow = time.Now
+	// chatFollowupAdd stores one follow-up, a variable only so a test can swap it.
+	chatFollowupAdd = followup.Add
+	// chatFollowupHorizonDays is how many days ahead a follow-up's day may lie. A variable only so a test
+	// can change it.
+	chatFollowupHorizonDays = 60
 
 	chatMemoryWrittenCount   atomic.Int64
 	chatMemoryUnchangedCount atomic.Int64
 	chatMemoryFailedCount    atomic.Int64
 	chatMemoryShedCount      atomic.Int64
 	chatMemoryCappedCount    atomic.Int64
+
+	chatFollowupStoredCount  atomic.Int64
+	chatFollowupRefusedCount atomic.Int64
 )
 
 // chatMemoryTask is one writer job: the member and group by ID, the provider to ask, the member's own
 // message and the bot's reply. It holds no name and no username, and no Telegram client.
 type chatMemoryTask struct {
 	chatID, userID int64
+	messageID      int64
+	threadID       int64
+	// sentAt is the source message's Telegram date; a forget marker at or after it stops the job.
+	sentAt         int64
 	provider       string
 	message, reply string
 }
@@ -147,6 +171,58 @@ func chatMemoriesOn(ctx context.Context, chatID int64) bool {
 	return !presenceIsStaffGroup(chatID)
 }
 
+// chatFollowupsOn reports whether the writer may also extract dated follow-ups: the owner's Memories
+// switch is on (chatMemoriesOn) and the group's admins turned Follow-ups on. An unreadable setting is off.
+func chatFollowupsOn(ctx context.Context, chatID int64) bool {
+	if !chatMemoriesOn(ctx, chatID) {
+		return false
+	}
+	pres, err := presenceSettingsGet(ctx, chatID)
+	return err == nil && pres.FollowupsEnabled
+}
+
+// chatFollowupDue is when a follow-up for the given day is asked about: the day after, at followupDueHour
+// in the group's zone. Go computes it, never the model.
+func chatFollowupDue(eventOn time.Time, loc *time.Location) time.Time {
+	return time.Date(eventOn.Year(), eventOn.Month(), eventOn.Day()+1, followupDueHour, 0, 0, 0, loc)
+}
+
+// chatFollowupStore stores the follow-ups of one writer answer that pass Go's rules: a real day from today
+// to today plus chatFollowupHorizonDays in the group's zone, and a phrase the notes filter keeps whole.
+// Everything else, and every cap, is counted and logged by IDs only. It writes nothing for an item it
+// refuses and never fails the writer job.
+func chatFollowupStore(ctx context.Context, task chatMemoryTask, items []chatprompt.FollowupItem, now time.Time, loc *time.Location) {
+	fields := log.Fields{"chat_id": task.chatID, "user_id": task.userID}
+	local := now.In(loc)
+	today := local.Format("2006-01-02")
+	last := time.Date(local.Year(), local.Month(), local.Day()+chatFollowupHorizonDays, 0, 0, 0, 0, loc).Format("2006-01-02")
+	for _, item := range items {
+		day, err := time.ParseInLocation("2006-01-02", item.Date, loc)
+		if err != nil || item.Date < today || item.Date > last {
+			chatFollowupRefusedCount.Add(1)
+			continue
+		}
+		if kept := chatMemoryAcceptNotes([]string{item.What}); len(kept) != 1 || kept[0] != item.What {
+			chatFollowupRefusedCount.Add(1)
+			continue
+		}
+		result, err := chatFollowupAdd(ctx, followup.Entry{
+			ChatID: task.chatID, UserID: task.userID, MessageID: task.messageID, ThreadID: task.threadID,
+			What: item.What, EventOn: item.Date, DueAt: chatFollowupDue(day, loc),
+		})
+		switch {
+		case err != nil:
+			chatFollowupRefusedCount.Add(1)
+			log.WithFields(fields).Warn("[Chat] a follow-up could not be stored")
+		case result != followup.Added:
+			chatFollowupRefusedCount.Add(1)
+			log.WithFields(fields).Debugf("[Chat] a follow-up was not stored (result %d)", int(result))
+		default:
+			chatFollowupStoredCount.Add(1)
+		}
+	}
+}
+
 // chatMemoryNotesFor reads the speaker's notes for a reply: fresh, this group only, none on any error.
 func chatMemoryNotesFor(ctx context.Context, chatID, userID int64) []string {
 	readCtx, cancel := context.WithTimeout(ctx, chatMemoryReadTimeout)
@@ -157,6 +233,121 @@ func chatMemoryNotesFor(ctx context.Context, chatID, userID int64) []string {
 		return nil
 	}
 	return notes
+}
+
+// chatForgetMember deletes everything the conversation feature keeps about one member in one group: the
+// member's notes and the member's follow-ups, pending and acting alike (a worker that holds one finds it gone
+// at its next check). It runs when the bot sees the member leave or be removed, and nowhere else keeps a
+// member's data past the member. A failed delete is logged by IDs and never returned, so it can never block
+// the goodbye or any other work of the leave; each delete is tried whatever the other did.
+func chatForgetMember(ctx context.Context, chatID, userID int64) {
+	chatForgetMemberAt(ctx, chatID, userID, 0)
+}
+
+// chatRemindersDeleteMember deletes one member's reminders of one group (Phase 39), pending and acting alike; a
+// variable only so a test can make the delete fail.
+var chatRemindersDeleteMember = reminder.DeleteMember
+
+// chatForgetMemberAt is chatForgetMember with the leave's Telegram date (0 when unknown). In a group whose
+// memories are on, or whose Remind switch is on (P39-19), it first writes the member's forget marker, so a notes
+// writer queued or running across the leave writes nothing back and the follow-up and reminder workers drop what
+// the deletes below could not remove. The member's reminders of the group are deleted with the notes and the
+// follow-ups.
+func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
+	if chatMemoriesOn(ctx, chatID) || chatRemindOn(ctx, chatID) {
+		chatMarkForgotten(ctx, chatID, userID, at)
+	}
+	fields := log.Fields{"chat_id": chatID, "user_id": userID}
+	if _, err := membermem.Delete(ctx, chatID, userID); err != nil {
+		log.WithFields(fields).Warn("[Chat] the notes of a leaving member could not be deleted")
+	}
+	if _, err := chatFollowupsDeleteMember(ctx, chatID, userID); err != nil {
+		log.WithFields(fields).Warn("[Chat] the follow-ups of a leaving member could not be deleted")
+	}
+	if _, err := chatRemindersDeleteMember(ctx, chatID, userID); err != nil {
+		log.WithFields(fields).Warn("[Chat] the reminders of a leaving member could not be deleted")
+	}
+}
+
+// chatRemindOn reports whether the group's admins turned Remind on, which widens the forget marker of a seen leave
+// (P39-19). A setting that cannot be read counts as on: the marker only ever stops a send.
+func chatRemindOn(ctx context.Context, chatID int64) bool {
+	settings, err := presenceSettingsGet(ctx, chatID)
+	return err != nil || settings.ReactRemind
+}
+
+// chatForgetKey is the forget marker of one member in one group (Phase 38 review CR-01): the unix second at
+// which the member was forgotten (/forgetme, or a leave the bot saw).
+func chatForgetKey(chatID, userID int64) string {
+	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:forgot:" + strconv.FormatInt(userID, 10)
+}
+
+// chatForgetMarkerTTL is how long a forget marker lives: longer than any follow-up row can wait for its
+// delivery (the horizon, the days a row stays askable after its event, and two days of margin), so the
+// follow-up worker still sees the marker when a row the forget could not delete comes due.
+func chatForgetMarkerTTL() time.Duration {
+	return time.Duration(chatFollowupHorizonDays+followupOverdueDays+2) * 24 * time.Hour
+}
+
+// chatMarkForgotten records that the member was forgotten, at the later of now and at (the forget event's
+// Telegram date, 0 when unknown). It runs BEFORE the deletes it guards: a writer that writes after the
+// deletes then always sees the marker in its check after the write. Without a Redis client nothing is
+// written, because no writer and no worker run without one. A failed write is logged by IDs.
+func chatMarkForgotten(ctx context.Context, chatID, userID, at int64) {
+	client := chatRedisClient()
+	if client == nil {
+		return
+	}
+	setCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	if err := client.Set(setCtx, chatForgetKey(chatID, userID), max(time.Now().Unix(), at), chatForgetMarkerTTL()).Err(); err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Warnf("[Chat] the forget marker could not be written: %s", chatRedisErrClass(err))
+	}
+}
+
+// chatForgottenAt returns the member's forget marker, 0 when there is none, or the read error.
+func chatForgottenAt(ctx context.Context, client *redis.Client, chatID, userID int64) (int64, error) {
+	getCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	at, err := client.Get(getCtx, chatForgetKey(chatID, userID)).Int64()
+	if errors.Is(err, redis.Nil) {
+		return 0, nil
+	}
+	return at, err
+}
+
+// chatMemoryForgotten reports whether the member was forgotten at or after the task's source message. A
+// marker that cannot be read counts as forgotten: an unknown answer never writes.
+func chatMemoryForgotten(ctx context.Context, client *redis.Client, task chatMemoryTask) bool {
+	at, err := chatForgottenAt(ctx, client, task.chatID, task.userID)
+	if err != nil {
+		log.WithFields(log.Fields{"chat_id": task.chatID, "user_id": task.userID}).Debugf("[Chat] the forget marker could not be read: %s", chatRedisErrClass(err))
+		return true
+	}
+	return at > 0 && at >= task.sentAt
+}
+
+// chatMemoryUndoIfForgotten runs after the writer wrote. When the member was forgotten at or after the
+// task's source message (a /forgetme or a leave that landed between the check before the write and the
+// write), it deletes the member's notes and follow-ups of the group again, so nothing written from a message
+// sent before the forget survives. Only a marker it read deletes: a read error deletes nothing, because the
+// check before the write passed. It runs on a context a cancelled job cannot cut short.
+func chatMemoryUndoIfForgotten(ctx context.Context, client *redis.Client, task chatMemoryTask) {
+	record, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatForgetTimeout)
+	defer cancel()
+	at, err := chatForgottenAt(record, client, task.chatID, task.userID)
+	if err != nil || at == 0 || at < task.sentAt {
+		return
+	}
+	fields := log.Fields{"chat_id": task.chatID, "user_id": task.userID}
+	if _, err := membermem.Delete(record, task.chatID, task.userID); err != nil {
+		log.WithFields(fields).Warn("[Chat] notes written across a forget could not be deleted")
+	}
+	if _, err := chatFollowupsDeleteMember(record, task.chatID, task.userID); err != nil {
+		log.WithFields(fields).Warn("[Chat] follow-ups written across a forget could not be deleted")
+	}
+	chatMemoryShedCount.Add(1)
+	log.WithFields(fields).Debug("[Chat] the member was forgotten during the update; what it wrote was deleted")
 }
 
 // chatMemoryOfferHook is how chatProcessJob offers a finished exchange to the writer lane. It is set in
@@ -173,7 +364,8 @@ func chatMemoryOffer(job chatJob, reply string) {
 		return
 	}
 	chatMemoryEnqueue(chatMemoryTask{
-		chatID: job.chatID, userID: job.userID, provider: job.provider, message: job.turn.Text, reply: reply,
+		chatID: job.chatID, userID: job.userID, messageID: job.messageID, threadID: job.threadID, sentAt: job.sentAt,
+		provider: job.provider, message: job.turn.Text, reply: reply,
 	})
 }
 
@@ -213,6 +405,10 @@ func chatMemoryProcessTask(task chatMemoryTask) {
 		chatMemoryShedCount.Add(1)
 		return
 	}
+	if chatMemoryForgotten(ctx, client, task) {
+		chatMemoryShedCount.Add(1)
+		return
+	}
 	if chatBreaker(task.provider).isPaused(task.chatID, raidNow()) {
 		chatMemoryShedCount.Add(1)
 		return
@@ -238,12 +434,19 @@ func chatMemoryProcessTask(task chatMemoryTask) {
 		log.WithFields(fields).Debug("[Chat] the member notes could not be read for an update")
 		return
 	}
-	date := time.Now().In(chatClock(ctx, task.chatID)).Format("2006-01-02")
+	withFollowups := chatFollowupsOn(ctx, task.chatID)
+	loc := chatClock(ctx, task.chatID)
+	now := chatMemoryNow()
 	request := chatRequest{
 		Static:    chatprompt.MemoryStatic(),
-		Dynamic:   "Today's date: " + date + ".",
+		Dynamic:   "Today's date: " + now.In(loc).Format("2006-01-02") + ".",
 		User:      chatprompt.MemoryUser(existing, task.message, task.reply),
 		MaxTokens: chatprompt.MemoryMaxTokens,
+	}
+	if withFollowups {
+		request.Static = chatprompt.MemoryStaticWithFollowups()
+		request.Dynamic = "Today's date: " + now.In(loc).Format("2006-01-02 (Monday)") + "."
+		request.MaxTokens = chatprompt.MemoryFollowupMaxTokens
 	}
 	answer, err := chatConverse(ctx, root, chatCall{Lane: "memory", ChatID: task.chatID}, task.provider, request)
 	if err != nil {
@@ -259,21 +462,47 @@ func chatMemoryProcessTask(task chatMemoryTask) {
 		chatMemoryUnchangedCount.Add(1)
 		return
 	}
-	parsed, ok := chatprompt.ParseMemoryJSON(answer.Text)
+	var (
+		parsed []string
+		items  []chatprompt.FollowupItem
+		ok     bool
+	)
+	if withFollowups {
+		parsed, items, ok = chatprompt.ParseMemoryJSONWithFollowups(answer.Text)
+	} else {
+		parsed, ok = chatprompt.ParseMemoryJSON(answer.Text)
+	}
 	if !ok {
 		chatMemoryFailedCount.Add(1)
 		log.WithFields(fields).Debug("[Chat] the memory update was not a notes object")
 		return
 	}
 	notes := chatMemoryAcceptNotes(parsed)
-	if slices.Equal(notes, existing) {
-		chatMemoryUnchangedCount.Add(1)
+	unchanged := slices.Equal(notes, existing)
+	if unchanged {
+		// An answer that confirms the stored notes still shows the member is active: keep them from ageing out.
+		if err := membermem.Touch(ctx, task.chatID, task.userID); err != nil {
+			log.WithFields(fields).Debug("[Chat] the member notes could not be touched")
+		}
+		if !withFollowups || len(items) == 0 {
+			chatMemoryUnchangedCount.Add(1)
+			return
+		}
+	}
+	if chatMemoryForgotten(ctx, client, task) {
+		chatMemoryShedCount.Add(1)
 		return
 	}
 	// The owner may have turned the feature off while the provider was thinking: read the switch from the
 	// database now, and write nothing when it is off.
 	if fresh, err := chatMemorySettingsFresh(ctx, task.chatID); err != nil || !fresh.Enabled || !fresh.MemoriesEnabled {
 		chatMemoryShedCount.Add(1)
+		return
+	}
+	if unchanged {
+		chatMemoryUnchangedCount.Add(1)
+		chatFollowupStoreFresh(ctx, task, items, now, loc)
+		chatMemoryUndoIfForgotten(ctx, client, task)
 		return
 	}
 	// The write is compare-and-swap against the list this run read: a /forgetme (or any other change) that
@@ -291,4 +520,22 @@ func chatMemoryProcessTask(task chatMemoryTask) {
 		return
 	}
 	chatMemoryWrittenCount.Add(1)
+	if withFollowups {
+		chatFollowupStoreFresh(ctx, task, items, now, loc)
+	}
+	chatMemoryUndoIfForgotten(ctx, client, task)
+}
+
+// chatFollowupStoreFresh stores the follow-ups after one more fresh read of the admins' Follow-ups switch,
+// so a switch turned off while the provider was thinking is honoured. The owner's switch was read fresh by
+// the caller.
+func chatFollowupStoreFresh(ctx context.Context, task chatMemoryTask, items []chatprompt.FollowupItem, now time.Time, loc *time.Location) {
+	if len(items) == 0 {
+		return
+	}
+	if pres, err := presence.GetFresh(ctx, task.chatID); err != nil || !pres.FollowupsEnabled {
+		chatFollowupRefusedCount.Add(int64(len(items)))
+		return
+	}
+	chatFollowupStore(ctx, task, items, now, loc)
 }

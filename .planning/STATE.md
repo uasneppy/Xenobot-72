@@ -1,39 +1,42 @@
 ---
 gsd_state_version: "1.0"
-milestone: v1.3
-milestone_name: Interactive Presence
-status: Awaiting next milestone
-stopped_at: Phase 35 complete — all phases complete
-last_updated: "2026-11-27T13:31:38.544Z"
-last_activity: 2026-11-27
-last_activity_desc: Milestone v1.3 completed and archived
-state_head: 6ff22ff0b2068c4220784ab88ca7e40ad3bd7caa
+milestone: v1.4
+milestone_name: A Real Member
+current_phase: 39
+current_phase_name: Shows Up
+status: complete
+stopped_at: Verified Phase 39 (`39-VERIFICATION.md`)
+last_updated: "2026-12-02T19:55:00Z"
+last_activity: 2026-12-02
+last_activity_desc: Phase 39 complete — verified 14/14 truths (human_needed live checks)
+state_head: c613154
 progress:
   total_phases: 5
-  completed_phases: 5
-  total_plans: 34
-  completed_plans: 34
-  percent: 100
-current_phase: 35
-current_phase_name: Interactive Group Toys
+  completed_phases: 4
+  total_plans: 48
+  completed_plans: 48
+  percent: 80
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-26)
-See: .planning/ROADMAP.md (v1.3 Interactive Presence — Phases 31–35)
+See: .planning/PROJECT.md (updated 2026-12-01)
+See: .planning/ROADMAP.md (v1.4 A Real Member — Phases 36–40; 36–37 shipped outside GSD, 38–40 planned)
 
 **Core value:** My trusted staff can protect every one of my communities from one place. We act on a bad actor across all groups at once, and the bot never lets anyone act in a group where they aren't an admin.
-**Current focus:** Milestone v1.3 Interactive Presence — Phase 35 (Interactive Group Toys)
+**Current focus:** Phase 39 — Shows Up (Complete; ready for REL-2 merge & release)
 
 ## Current Position
 
-Phase: Milestone v1.3 complete
-Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-11-27 — Milestone v1.3 completed and archived
+Phase: 39 (Shows Up) — COMPLETE
+Plan: 24 of 24
+Status: Verified (14/14 truths, status human_needed for live Telegram/LLM checks)
+Last activity: 2026-12-02 — Phase 39 verified complete
+
+Progress: [████████░░] 80% (4 of 5 v1.4 phases complete)
+
 
 ## Performance Metrics
 
@@ -240,6 +243,45 @@ Last activity: 2026-11-27 — Milestone v1.3 completed and archived
 | Phase 33 P07 | 6 min | 2 tasks | 3 files |
 | Phase 33 P08 | 5 min | 3 tasks | 9 files |
 | Phase 35 P07 | 3 min | 3 tasks | 3 files |
+| Phase 38 P01 | 25min | 2 tasks | 9 files |
+| Phase 38 P02 | 25min | 2 tasks | 8 files |
+| Phase 38 P04 | 12min | 2 tasks | 2 files |
+| Phase 38 P05 | 10min | 2 tasks | 2 files |
+| Phase 38 P06 | 12min | 2 tasks | 4 files |
+| Phase 38 P07 | 12min | 2 tasks | 5 files |
+| Phase 38 P08 | 12min | 2 tasks | 5 files |
+| Phase 38 P09 | 30min | 2 tasks | 4 files |
+| Phase 38 P10 | 25min | 2 tasks | 2 files |
+| Phase 38 P11 | 35m | 2 tasks | 6 files |
+| Phase 38 P12 | 35min | 3 tasks | 19 files |
+| Phase 38 P13 | 40min | 2 tasks | 17 files |
+| Phase 38 P14 | 20min | 2 tasks | 13 files |
+| Phase 38 P15 | 20min | 2 tasks | 9 files |
+| Phase 38 P16 | 1h | 3 tasks | 1 files |
+| Phase 38 P17 | 30min | 2 tasks | 1 files |
+| Phase 38 P18 | 75min | 3 tasks | 2 files |
+| Phase 38 P19 | 10min | 2 tasks | 0 files |
+| Phase 38 P21 | 10min | 1 tasks | 4 files |
+| Phase 38 P23 | 10min | 1 tasks | 5 files |
+| Phase 38 P24 | 15min | 1 tasks | 5 files |
+| Phase 39 P02 | 10min | 1 tasks | 4 files |
+| Phase 39 P03 | 10min | 1 tasks | 7 files |
+| Phase 39 P04 | 10min | 1 tasks | 6 files |
+| Phase 39 P05 | 15min | 1 tasks | 3 files |
+| Phase 39 P06 | 10m | 1 tasks | 3 files |
+| Phase 39 P07 | 25min | 1 tasks | 14 files |
+| Phase 39 P08 | 30min | 1 tasks | 15 files |
+| Phase 39 P09 | 25min | 1 tasks | 6 files |
+| Phase 39 P10 | 25m | 1 tasks | 14 files |
+| Phase 39 P11 | 35min | 1 tasks | 13 files |
+| Phase 39 P12 | 35min | 1 tasks | 6 files |
+| Phase 39 P13 | 25m | 1 tasks | 13 files |
+| Phase 39 P14 | 30min | 1 tasks | 7 files |
+| Phase 39 P15 | 40min | 1 tasks | 7 files |
+| Phase 39 P16 | 15min | 1 tasks | 13 files |
+| Phase 39 P17 | 25min | 1 tasks | 2 files |
+| Phase 39 P18 | 20min | 1 tasks | 2 files |
+| Phase 39 P19 | 20min | 2 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -248,6 +290,9 @@ Last activity: 2026-11-27 — Milestone v1.3 completed and archived
 Decisions are logged in the PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
+- [v1.4 Roadmap]: Five phases (36–40) keep the numbers `AGENTS.md` uses. Phase 36 (member memory notes, MEMO-01, first in release v3.2.0) and Phase 37 (speaks up, SPEAK-01..03, release v3.4.0 with the v3.4.1 voice fix) were built outside GSD and are recorded complete with no phase directory or GSD plans; their contracts are in `AGENTS.md`.
+- [v1.4 Roadmap]: Phase 38 Remembers (v3.5.0) holds all 11 pending design requirements (LORE-01..04, FUP-01..03, RET-01..02, SET-01, SAFE-01) with 5 success criteria derived from the owner-approved design (`docs/superpowers/specs/2026-11-29-phase-38-remembers-design.md`); its plans come from `/gsd-plan-phase 38` over the design and the 20-task plan (`docs/superpowers/plans/2026-11-29-phase-38-remembers.md`). No new shutdown drain, handler group or command.
+- [v1.4 Roadmap]: Phases 39 Shows Up (v3.6.0, SHOW-01..03) and 40 Bigger Bets (v3.7.0, BIG-01..03) are intent only; each starts with its own research and an owner-approved design before any plan. Dependencies are strictly sequential (38 → 39 → 40), one phase at a time by owner rule.
 - [v1.3 Roadmap]: Five focused phases (31–35) calibrated for `granularity: "fine"` across 23 requirements: Presence Foundation, Settings Page & Zero-AI Social Reactions (31), Contextual AI Emoji Reactions (32), Smarter Static Reactions, Highlights Archive & Backup Parity (33), Room-Aware Conversations & Frictionless Catch-Up (34), and Interactive Group Toys (35).
 - [v1.3 Roadmap]: Zero new external Go dependencies, zero new message handler groups, and zero new shutdown drains (`chatPresenceQueue` joins `StopChat` under `chatJobs`/`chatContext()`, keeping the 70 s worst case and `stop_grace_period: 75s` unchanged).
 - [v1.3 Roadmap]: `PRES-04` (Owner×Admin runtime double-gating) sits in Phase 32 where the first AI interactive feature ships, while Phase 31 delivers the `chat_presence` schema, `pr` private Settings page, `AvailableReactions`-safe reaction API, and zero-AI Emoji Consensus + `👎` Retraction independently verifiable without AI keys.
@@ -399,6 +444,8 @@ Recent decisions affecting current work:
 - [Phase 33]: Refreshed ph in place when tapping the center value button of the ah stepper (a=ph) while reusing settingsStepperRow
 - [Phase 33]: Validated ph/pu action-code uniqueness against settingsCoreActions and other pages' Actions without colliding on settingsLockRows control codes
 - [Phase 33]: Updated hardcoded 20-module / fffff literals in settings_backup_test.go, settings_phase30_test.go, and phase30_e2e_test.go to 21-module dynamic/0x1fffff equivalents
+- [Phase 38]: 38-14: the lore view numbers items by global position, cuts at 100 runes then escapes, and a stale press with no lore draws the sub-page
+- [Phase 38]: 38-18: AGENTS.md Testing names come from the code; a missing covdata in the sandbox toolchain was repaired outside the repo
 
 ### Pending Todos
 
@@ -406,6 +453,8 @@ None yet.
 
 ### Blockers/Concerns
 
+- [v1.4 Roadmap]: Owner decisions for Phase 38 (approved 2026-12-01 with the design, as recommended): P38-07 (admins may read the lore items, planned as droppable Task 15; if it is dropped, LORE-04 and SET-01 must be reworded) and P38-09 (lore never names a member). Every Phase 38 number is provisional (P38-08). Not verifiable offline: that the live model keeps lore public and nameless, uses callbacks tastefully and resolves dates like "Friday" in every language.
+- [v1.4 Roadmap]: `gsd-tools query roadmap.analyze` reads Phases 36 and 37 as a `checkbox_conflict` (checked in ROADMAP.md, no phase directory on disk), so it reports 0 completed phases and `next_phase: 36`, and `.planning/state.json` still lists phases only up to 35. Plan with an explicit `/gsd-plan-phase 38`.
 - [v1.3 Roadmap]: Planning items to settle per phase: (a) Phase 31 — confirm whether anonymous group admins (`mru.User == nil && mru.ActorChat.Id == mru.Chat.Id`) can trigger `👎` retraction, and note rolling-deploy webhook rule (all v1.2 replicas must stop before final `getWebhookInfo` verification of `"message_reaction"`); (b) Phase 33 — confirm Highlights delivery default (`CopyMessage` with `t.me/c/` jump button vs `ForwardMessage` toggle on sub-page `ph`); (c) Phase 35 — validate whether `MaxTokens = 512` or `768` is safer for multi-field localized `/referendum` & `/inspect` JSON across Claude, Gemini, and Featherless reasoning models.
 - [v1.2 Roadmap]: Open owner questions: (a) does a lift from a settings menu opened in the group also post the custom lifted message, or does it keep redrawing the menu only (Phase 25, EVT-08); (b) does `{percent}` join the placeholder set for the flood trigger (Phase 25, EVT-07); (c) which automatic sources join the escalation ladder, and where offence counts live (Phase 26); (d) which commands "reason required" covers, and whether the silent and delete-first variants get the default duration (Phase 27); (e) whether an empty source entry clears the target's custom message on copy (Phase 29); (f) whether `/reset` of all modules clears custom messages once they are a backup module, and whether tuning values join the backup (Phase 30).
 - [v1.2 Roadmap]: Technical risks to settle in discussion: how an event, a destination and a part fit the editor's wait hash and the 64-byte callbacks (21); the Details button's short-lived record and deep link (22); `warns_users` has no time per warn, so warn expiry needs a migration (26); hot-path reads and Lua script windows for the Advanced thresholds (28); the command's pending import and reset live in one replica's memory, so the page's cards need another home (30). No research was run for v1.2; `research/SUMMARY.md` is stale v1.1 research.
@@ -545,11 +594,11 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-27T13:21:31.499Z
-Stopped at: Phase 35 complete — all phases complete
+Last session: 2026-12-02T11:32:43.550Z
+Stopped at: Completed 39-19-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
 
-
-- Start the next milestone with /gsd-new-milestone
+- Plan Phase 38 (Remembers) with `/gsd-plan-phase 38` from the owner-approved design (`docs/superpowers/specs/2026-11-29-phase-38-remembers-design.md`) and the 20-task plan (`docs/superpowers/plans/2026-11-29-phase-38-remembers.md`); discuss is skipped (`skip_discuss: true`).
+- P38-07 (read-only lore list) and P38-09 (lore names nobody) were approved by the owner on 2026-12-01 together with the Phase 38 design.

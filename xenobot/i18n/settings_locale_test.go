@@ -631,7 +631,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_chat_not_set_up":        {100, 140},
 	"settings_chat_provider_missing":  {120, 170},
 	"settings_chat_hint":              {120, 170},
-	"settings_chat_data_notice":       {1160, 1360},
+	"settings_chat_data_notice":       {1400, 1620},
 	"settings_chat_confirm":           {50, 70},
 	"settings_btn_chat_toggle":        {30, 40},
 	"settings_btn_chat_everyone":      {20, 20},
@@ -639,7 +639,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_chat_log_status":        {30, 40},
 	"settings_chat_memory_status":     {30, 36},
 	"settings_btn_chat_memory":        {20, 20},
-	"settings_chat_memory_notice":     {548, 564},
+	"settings_chat_memory_notice":     {800, 900},
 	"settings_btn_chat_log":           {30, 40},
 	"settings_chat_log_notice":        {640, 800},
 	"settings_chat_judge_line":        {50, 70},
@@ -959,7 +959,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_pr_cat_line":          {36, 48},
 	"settings_btn_pr_cat":           {28, 36},
 	"settings_pr_archive_line":      {36, 52},
-	"settings_btn_pr_archive":       {30, 40},
+	"settings_btn_pr_archive":       {14, 18},
 	"settings_ph_title":             {24, 36},
 	"settings_ph_intro":             {220, 300},
 	"settings_ph_status_line":       {24, 34},
@@ -1052,6 +1052,23 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_btn_ps_topics":            {14, 18},
 	"settings_btn_ps_card":              {12, 20},
 	"settings_btn_pf_speaking":          {16, 22},
+	"settings_btn_pf_remembers":         {16, 24},
+	"settings_pm_title":                 {14, 20},
+	"settings_pm_intro":                 {170, 230},
+	"settings_pm_lore_line":             {26, 34},
+	"settings_pm_followups_line":        {26, 34},
+	"settings_pm_counts":                {70, 90},
+	"settings_btn_pm_lore":              {24, 30},
+	"settings_btn_pm_followups":         {28, 36},
+	"settings_btn_pm_clear":             {20, 28},
+	"settings_pm_clear_ask":             {130, 170},
+	"settings_btn_pm_view":              {20, 28},
+	"settings_pm_view_intro":            {40, 56},
+	"settings_pm_cleared":               {24, 34},
+	"settings_pm_need_memories":         {60, 90},
+	"settings_pm_inactive_note":         {180, 240},
+	"settings_pm_notice":                {420, 540},
+	"settings_pm_hint":                  {200, 260},
 	"settings_ps_need_owner":            {62, 82},
 	"settings_ps_need_log":              {60, 88},
 	"settings_ps_wait_topics":           {184, 200},
@@ -1078,6 +1095,45 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_pc_inspect_line":    {36, 48},
 	"settings_btn_pc_referendum":  {28, 36},
 	"settings_btn_pc_inspect":     {28, 36},
+
+	// Shows Up: the Gestures sub-page (Phase 39, P39-20).
+	"settings_btn_pr_gestures":       {14, 18},
+	"settings_pa_title":              {12, 16},
+	"settings_pa_intro":              {320, 360},
+	"settings_pa_translate_line":     {24, 28},
+	"settings_pa_remind_line":        {24, 28},
+	"settings_pa_highlight_line":     {24, 30},
+	"settings_pa_media_line":         {48, 52},
+	"settings_pa_morning_line":       {26, 34},
+	"settings_pa_night_line":         {24, 32},
+	"settings_pa_inactive_translate": {110, 130},
+	"settings_pa_inactive_highlight": {110, 120},
+	"settings_pa_inactive_ai":        {130, 160},
+	"settings_pa_admin_note":         {130, 150},
+	"settings_pa_notice":             {440, 490},
+	"settings_pa_hint":               {280, 310},
+	"settings_btn_pa_translate":      {24, 28},
+	"settings_btn_pa_remind":         {24, 28},
+	"settings_btn_pa_highlight":      {24, 30},
+	"settings_btn_pa_media":          {30, 32},
+	"settings_btn_pa_morning":        {22, 24},
+	"settings_btn_pa_night":          {20, 22},
+
+	// Shows Up: the media screen of the Gestures sub-page and its typed add (Phase 39, P39-10, P39-20).
+	"settings_btn_pa_media_list": {30, 36},
+	"settings_pa_wait_ended":     {70, 90},
+	"settings_pe_title":          {20, 20},
+	"settings_pe_intro":          {150, 180},
+	"settings_pe_empty":          {30, 40},
+	"settings_pe_item_sticker":   {22, 24},
+	"settings_pe_item_gif":       {10, 10},
+	"settings_btn_pe_add":        {26, 30},
+	"settings_pe_wait":           {120, 150},
+	"settings_pe_saved":          {48, 64},
+	"settings_pe_refuse_kind":    {84, 100},
+	"settings_pe_refuse_full":    {84, 96},
+	"settings_pe_refuse_exists":  {48, 52},
+	"settings_pe_removed":        {40, 50},
 }
 
 // settingsAlertKeys are shown as answerCallbackQuery alerts: plain text, no tag, at most
@@ -1120,6 +1176,8 @@ var settingsAlertKeys = []string{
 	// Speaking up Owner-lock refusal alerts (Phase 37).
 	"settings_ps_need_owner",
 	"settings_ps_need_log",
+	// The Remembers sub-page's Memory refusal alert (Phase 38).
+	"settings_pm_need_memories",
 }
 
 // settingsAlertMaxRunes is the length Telegram allows an alert.
@@ -1395,6 +1453,11 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_rct_wb", "settings_btn_rct_cap",
 		"settings_btn_pc_ambient", "settings_btn_pc_vocative", "settings_btn_pc_pmbrief",
 		"settings_btn_pc_referendum", "settings_btn_pc_inspect",
+		// The Remembers sub-page's two switches (Phase 38).
+		"settings_btn_pm_lore", "settings_btn_pm_followups",
+		// The Gestures sub-page's six switches (Phase 39).
+		"settings_btn_pa_translate", "settings_btn_pa_remind", "settings_btn_pa_highlight",
+		"settings_btn_pa_media", "settings_btn_pa_morning", "settings_btn_pa_night",
 	}
 	// The full-width toggles that carry the state icon alone in place of {state} (Phase 21, plan 21-07: an event
 	// screen's Silent switch).
@@ -1409,7 +1472,9 @@ func TestSettingsLabelLengths(t *testing.T) {
 	// opens the private copy), at most 40 code points.
 	fullWidthLabels := []string{
 		"settings_btn_msg_pm_open", "settings_btn_moddef_dur_off", "settings_btn_chat_presence",
-		"settings_btn_pr_archive", "settings_btn_ph_unlink",
+		"settings_btn_ph_unlink",
+		// The Gestures sub-page's media row and the media screen's Add button (Phase 39).
+		"settings_btn_pa_media_list", "settings_btn_pe_add",
 	}
 	// The editor's two-column buttons (UI-SPEC rows 28 to 38): at most 20 code points as
 	// written, icon included.
@@ -1445,6 +1510,11 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_pf_topics", "settings_btn_pf_names", "settings_btn_pf_clear",
 		// The Speaking up sub-page's two-column list buttons and the Personality page's new row (Phase 37).
 		"settings_btn_ps_topics", "settings_btn_ps_card", "settings_btn_pf_speaking",
+		// The Personality page's Remembers row and the sub-page's Clear lore button (Phase 38).
+		"settings_btn_pf_remembers", "settings_btn_pm_clear", "settings_btn_pm_view",
+		// The Presence page's archive row became two half-width cells (Phase 39): the shortened archive
+		// button and the Gestures button.
+		"settings_btn_pr_archive", "settings_btn_pr_gestures",
 	}
 	// The Backup page's 21 exportable module cells (Phase 30, updated Phase 33 with presence): each is drawn with
 	// ✅ or ⬜ plus a space and its human-readable backup_module_<name> label (<= 20 code points).

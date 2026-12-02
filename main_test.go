@@ -123,6 +123,8 @@ func TestPostInitSetsCommandsAndStartupMessage(t *testing.T) {
 		modules.StopStaffSweeper()
 		modules.StopCaptchaLifecycle()
 		modules.StopLockdownWorker()
+		modules.StopFollowupWorkerForTest()
+		modules.StopShowsUpWorkerForTest()
 		db.DB = previousDB
 	})
 

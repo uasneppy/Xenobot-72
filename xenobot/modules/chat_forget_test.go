@@ -1,0 +1,353 @@
+//go:build testtools
+
+package modules
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/sirupsen/logrus"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/cache"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/greetings"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
+)
+
+// forgetSeedFollowup stores one open follow-up of a member, acting (claimed by a worker) when acting is
+// true, and removes the chat's follow-ups at the end of the test.
+func forgetSeedFollowup(t *testing.T, chatID, userID, msgID int64, eventOn string, acting bool) {
+	t.Helper()
+	t.Cleanup(func() { _ = followup.DeleteChat(context.Background(), chatID) })
+	res, err := followup.Add(context.Background(), followup.Entry{
+		ChatID: chatID, UserID: userID, MessageID: msgID, What: "has an exam", EventOn: eventOn,
+		DueAt: time.Now().Add(-time.Hour),
+	})
+	if err != nil || res != followup.Added {
+		t.Fatalf("followup.Add = %v, %v", res, err)
+	}
+	if !acting {
+		return
+	}
+	err = db.DB.Model(&models.ChatFollowup{}).
+		Where("chat_id = ? AND user_id = ? AND message_id = ?", chatID, userID, msgID).
+		Updates(map[string]any{"state": "acting", "claim_token": "forget-test-token", "claimed_at": time.Now()}).Error
+	if err != nil {
+		t.Fatalf("mark the follow-up acting: %v", err)
+	}
+}
+
+// forgetFollowupCount is how many follow-ups (any state) a member has in a chat.
+func forgetFollowupCount(t *testing.T, chatID, userID int64) int64 {
+	t.Helper()
+	var n int64
+	if err := db.DB.Model(&models.ChatFollowup{}).Where("chat_id = ? AND user_id = ?", chatID, userID).Count(&n).Error; err != nil {
+		t.Fatalf("count follow-ups: %v", err)
+	}
+	return n
+}
+
+// forgetSeedReminder stores one reminder of a member (Phase 39), acting (claimed by a worker) when acting is true,
+// and removes the chat's reminders at the end of the test.
+func forgetSeedReminder(t *testing.T, chatID, userID, msgID int64, acting bool) {
+	t.Helper()
+	t.Cleanup(func() { _ = reminder.DeleteChat(context.Background(), chatID) })
+	res, err := reminder.Add(context.Background(), reminder.Entry{ChatID: chatID, UserID: userID, MessageID: msgID, DueAt: time.Now().Add(time.Hour)})
+	if err != nil || res != reminder.Added {
+		t.Fatalf("reminder.Add = %v, %v", res, err)
+	}
+	if !acting {
+		return
+	}
+	err = db.DB.Model(&models.ChatReminder{}).
+		Where("chat_id = ? AND user_id = ? AND message_id = ?", chatID, userID, msgID).
+		Updates(map[string]any{"state": models.ChatReminderActing, "claim_token": "forget-test-token", "claimed_at": time.Now()}).Error
+	if err != nil {
+		t.Fatalf("mark the reminder acting: %v", err)
+	}
+}
+
+// forgetReminderCount is how many reminders (any state) a member has in a chat.
+func forgetReminderCount(t *testing.T, chatID, userID int64) int64 {
+	t.Helper()
+	var n int64
+	if err := db.DB.Model(&models.ChatReminder{}).Where("chat_id = ? AND user_id = ?", chatID, userID).Count(&n).Error; err != nil {
+		t.Fatalf("count reminders: %v", err)
+	}
+	return n
+}
+
+// forgetEnv is a conversation group with the greetings module loaded and a goodbye text stored, with
+// notes and follow-ups of Alice and Bob in it and of Alice in another group.
+type forgetEnv struct {
+	*chatEnv
+	alice, bob *gotgbot.User
+	otherChat  int64
+}
+
+func newForgetEnv(t *testing.T) *forgetEnv {
+	t.Helper()
+	env := newChatMemoryEnv(t)
+	LoadGreetings(env.dispatcher)
+	if err := greetings.SetGoodbyeText(env.chatID, "Goodbye {first}", "", nil, db.TEXT); err != nil {
+		t.Fatalf("SetGoodbyeText: %v", err)
+	}
+	f := &forgetEnv{chatEnv: env, alice: env.member("Alice"), bob: env.member("Bob"), otherChat: uniqueModuleChatID()}
+	t.Cleanup(func() { _ = membermem.DeleteChat(context.Background(), f.otherChat) })
+	chatMemorySeed(t, env.chatID, f.alice.Id, "Has two cats")
+	chatMemorySeed(t, env.chatID, f.bob.Id, "Plays chess")
+	chatMemorySeed(t, f.otherChat, f.alice.Id, "Collects stamps")
+	forgetSeedFollowup(t, env.chatID, f.alice.Id, 11, "2026-12-02", false)
+	forgetSeedFollowup(t, env.chatID, f.alice.Id, 12, "2026-12-03", true)
+	forgetSeedFollowup(t, env.chatID, f.bob.Id, 13, "2026-12-02", false)
+	forgetSeedFollowup(t, f.otherChat, f.alice.Id, 14, "2026-12-02", false)
+	// Phase 39: reminders of Alice (one pending, one claimed by a worker) and Bob, and of Alice in the other group.
+	forgetSeedReminder(t, env.chatID, f.alice.Id, 31, false)
+	forgetSeedReminder(t, env.chatID, f.alice.Id, 32, true)
+	forgetSeedReminder(t, env.chatID, f.bob.Id, 33, false)
+	forgetSeedReminder(t, f.otherChat, f.alice.Id, 34, false)
+	return f
+}
+
+// leave delivers a chat_member update that takes the member from member to the given status.
+func (f *forgetEnv) leave(member *gotgbot.User, status gotgbot.ChatMember) {
+	f.t.Helper()
+	f.nextUpdate++
+	update := &gotgbot.Update{UpdateId: f.nextUpdate, ChatMember: &gotgbot.ChatMemberUpdated{
+		Chat:          gotgbot.Chat{Id: f.chatID, Type: "supergroup", Title: "Facility 7"},
+		From:          gotgbot.User{Id: 777000, FirstName: "Telegram"},
+		Date:          time.Now().Unix(),
+		OldChatMember: gotgbot.ChatMemberMember{User: *member},
+		NewChatMember: status,
+	}}
+	if err := f.dispatcher.ProcessUpdate(f.bot, update, nil); err != nil {
+		f.t.Fatalf("ProcessUpdate: %v", err)
+	}
+}
+
+// want checks who still has what: Alice's data of the group is gone, everything else is untouched.
+func (f *forgetEnv) want(t *testing.T) {
+	t.Helper()
+	if got := chatMemoryNotes(t, f.chatID, f.alice.Id); len(got) != 0 {
+		t.Errorf("Alice's notes remain: %q", got)
+	}
+	if n := forgetFollowupCount(t, f.chatID, f.alice.Id); n != 0 {
+		t.Errorf("Alice has %d follow-ups left (pending and acting alike must go)", n)
+	}
+	if got := chatMemoryNotes(t, f.chatID, f.bob.Id); len(got) != 1 {
+		t.Errorf("Bob's notes changed: %q", got)
+	}
+	if n := forgetFollowupCount(t, f.chatID, f.bob.Id); n != 1 {
+		t.Errorf("Bob's follow-ups = %d, want 1", n)
+	}
+	if got := chatMemoryNotes(t, f.otherChat, f.alice.Id); len(got) != 1 {
+		t.Errorf("Alice's notes of another group changed: %q", got)
+	}
+	if n := forgetFollowupCount(t, f.otherChat, f.alice.Id); n != 1 {
+		t.Errorf("Alice's follow-ups of another group = %d, want 1", n)
+	}
+	if n := forgetReminderCount(t, f.chatID, f.alice.Id); n != 0 {
+		t.Errorf("Alice has %d reminders left (pending and acting alike must go)", n)
+	}
+	if n := forgetReminderCount(t, f.chatID, f.bob.Id); n != 1 {
+		t.Errorf("Bob's reminders = %d, want 1", n)
+	}
+	if n := forgetReminderCount(t, f.otherChat, f.alice.Id); n != 1 {
+		t.Errorf("Alice's reminders of another group = %d, want 1", n)
+	}
+}
+
+func forgetSentGoodbye(f *forgetEnv) bool {
+	for _, text := range f.sends() {
+		if strings.Contains(text, "Goodbye") {
+			return true
+		}
+	}
+	return false
+}
+
+// TestChatForgetMember: a member who leaves or is kicked, seen as a chat_member update or as a
+// left_chat_member service message, leaves no notes or follow-ups in that group, and only in that
+// group; a failed delete is logged by IDs and never blocks the goodbye.
+func TestChatForgetMember(t *testing.T) {
+	t.Run("a leave", func(t *testing.T) {
+		f := newForgetEnv(t)
+		f.leave(f.alice, gotgbot.ChatMemberLeft{User: *f.alice})
+		f.want(t)
+		if !forgetSentGoodbye(f) {
+			t.Errorf("no goodbye after the leave: %q", f.sends())
+		}
+	})
+
+	t.Run("a kick", func(t *testing.T) {
+		f := newForgetEnv(t)
+		f.leave(f.alice, gotgbot.ChatMemberBanned{User: *f.alice})
+		f.want(t)
+	})
+
+	t.Run("a service message", func(t *testing.T) {
+		f := newForgetEnv(t)
+		msg := f.message(f.alice, "")
+		msg.LeftChatMember = f.alice
+		f.deliver(msg)
+		f.want(t)
+	})
+
+	t.Run("a bot that leaves is not a member", func(t *testing.T) {
+		f := newForgetEnv(t)
+		robot := f.member("Robot")
+		robot.IsBot = true
+		forgetSeedFollowup(t, f.chatID, robot.Id, 15, "2026-12-02", false)
+		msg := f.message(f.alice, "")
+		msg.LeftChatMember = robot
+		f.deliver(msg)
+		if n := forgetFollowupCount(t, f.chatID, robot.Id); n != 1 {
+			t.Errorf("a bot's leave deleted its rows: %d", n)
+		}
+		if n := forgetFollowupCount(t, f.chatID, f.alice.Id); n != 2 {
+			t.Errorf("the sender of a bot's leave lost follow-ups: %d", n)
+		}
+		if n := forgetReminderCount(t, f.chatID, f.alice.Id); n != 2 {
+			t.Errorf("the sender of a bot's leave lost reminders: %d", n)
+		}
+	})
+
+	t.Run("a failed delete is logged by IDs and the goodbye still goes", func(t *testing.T) {
+		f := newForgetEnv(t)
+		chatSwap(t, &chatFollowupsDeleteMember, func(context.Context, int64, int64) (int64, error) {
+			return 0, errors.New("sentinelerror db down")
+		})
+		var lines []string
+		hook := &chatMemoryLogHook{lines: &lines}
+		logrus.AddHook(hook)
+		prev := logrus.GetLevel()
+		logrus.SetLevel(logrus.DebugLevel)
+		t.Cleanup(func() { logrus.SetLevel(prev); hook.off.Store(true) })
+
+		f.leave(f.alice, gotgbot.ChatMemberLeft{User: *f.alice})
+		hook.off.Store(true)
+
+		if !forgetSentGoodbye(f) {
+			t.Errorf("the failed delete blocked the goodbye: %q", f.sends())
+		}
+		if got := chatMemoryNotes(t, f.chatID, f.alice.Id); len(got) != 0 {
+			t.Errorf("the failed follow-up delete stopped the notes delete: %q", got)
+		}
+		if n := forgetFollowupCount(t, f.chatID, f.alice.Id); n != 2 {
+			t.Errorf("follow-ups = %d, want the 2 that could not be deleted", n)
+		}
+		if n := forgetReminderCount(t, f.chatID, f.alice.Id); n != 0 {
+			t.Errorf("the failed follow-up delete stopped the reminder delete: %d left", n)
+		}
+		var forgetLines []string
+		for _, line := range lines {
+			if strings.Contains(line, "leaving member") {
+				forgetLines = append(forgetLines, line)
+			}
+		}
+		if len(forgetLines) != 1 {
+			t.Fatalf("log lines about the failed delete = %d, want 1: %q", len(forgetLines), forgetLines)
+		}
+		line := forgetLines[0]
+		if strings.Contains(line, "sentinelerror") || strings.Contains(line, "Alice") {
+			t.Errorf("the line holds the error text or a name: %s", line)
+		}
+		if !strings.Contains(line, "chat_id") || !strings.Contains(line, "user_id") {
+			t.Errorf("the line lacks the IDs: %s", line)
+		}
+	})
+
+	t.Run("a failed reminder delete is logged by IDs and the goodbye still goes", func(t *testing.T) {
+		f := newForgetEnv(t)
+		chatSwap(t, &chatRemindersDeleteMember, func(context.Context, int64, int64) (int64, error) {
+			return 0, errors.New("sentinelerror db down")
+		})
+		var lines []string
+		hook := &chatMemoryLogHook{lines: &lines}
+		logrus.AddHook(hook)
+		prev := logrus.GetLevel()
+		logrus.SetLevel(logrus.DebugLevel)
+		t.Cleanup(func() { logrus.SetLevel(prev); hook.off.Store(true) })
+
+		f.leave(f.alice, gotgbot.ChatMemberLeft{User: *f.alice})
+		hook.off.Store(true)
+
+		if !forgetSentGoodbye(f) {
+			t.Errorf("the failed reminder delete blocked the goodbye: %q", f.sends())
+		}
+		if got := chatMemoryNotes(t, f.chatID, f.alice.Id); len(got) != 0 {
+			t.Errorf("the failed reminder delete stopped the notes delete: %q", got)
+		}
+		if n := forgetFollowupCount(t, f.chatID, f.alice.Id); n != 0 {
+			t.Errorf("the failed reminder delete stopped the follow-up delete: %d left", n)
+		}
+		if n := forgetReminderCount(t, f.chatID, f.alice.Id); n != 2 {
+			t.Errorf("reminders = %d, want the 2 that could not be deleted", n)
+		}
+		var reminderLines []string
+		for _, line := range lines {
+			if strings.Contains(line, "reminders of a leaving member") {
+				reminderLines = append(reminderLines, line)
+			}
+		}
+		if len(reminderLines) != 1 {
+			t.Fatalf("log lines about the failed reminder delete = %d, want 1: %q", len(reminderLines), reminderLines)
+		}
+		if line := reminderLines[0]; strings.Contains(line, "sentinelerror") || strings.Contains(line, "Alice") ||
+			!strings.Contains(line, "chat_id") || !strings.Contains(line, "user_id") {
+			t.Errorf("the line holds the error text or a name, or lacks the IDs: %s", line)
+		}
+	})
+
+	t.Run("a leave writes the forget marker when memories or Remind are on", func(t *testing.T) {
+		f := newForgetEnv(t)
+		ctx := context.Background()
+		if err := chatconv.SetMemoriesEnabled(ctx, f.chatID, false, 1); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			db.DB.Where("chat_id = ?", f.chatID).Delete(&models.ChatPresence{})
+			cache.DeleteCache(presence.CacheKey(f.chatID))
+		})
+		marker := func(userID int64) int64 {
+			t.Helper()
+			at, err := chatForgottenAt(ctx, f.rc, f.chatID, userID)
+			if err != nil {
+				t.Fatalf("chatForgottenAt: %v", err)
+			}
+			return at
+		}
+
+		// Memories and Remind both off: no marker, as before Phase 39.
+		f.leave(f.bob, gotgbot.ChatMemberLeft{User: *f.bob})
+		if at := marker(f.bob.Id); at != 0 {
+			t.Fatalf("a leave with memories and Remind off wrote a marker: %d", at)
+		}
+		// Remind on: the marker is written.
+		if err := presence.SetReactRemind(ctx, f.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		f.leave(f.alice, gotgbot.ChatMemberLeft{User: *f.alice})
+		if at := marker(f.alice.Id); at == 0 {
+			t.Fatal("a leave with Remind on wrote no forget marker")
+		}
+		// A Remind switch that cannot be read counts as on.
+		carol := f.member("Carol")
+		chatSwap(t, &presenceSettingsGet, func(context.Context, int64) (presence.Settings, error) {
+			return presence.Settings{}, errors.New("db down")
+		})
+		f.leave(carol, gotgbot.ChatMemberLeft{User: *carol})
+		if at := marker(carol.Id); at == 0 {
+			t.Fatal("a leave with an unreadable Remind switch wrote no forget marker")
+		}
+	})
+}

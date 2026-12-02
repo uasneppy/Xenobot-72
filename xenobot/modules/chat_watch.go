@@ -107,6 +107,9 @@ func chatWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	// The chime-in and the reaction have independent gates: one message may get an emoji and a line.
 	chatChimeWatch(b, ctx)
 	chatReactWatch(b, ctx)
+	// The rituals' note of a member's message (P39-16): only through the memo the reaction watcher filled, and only
+	// while a ritual is on.
+	showsUpSeenWatch(ctx, chat.Id)
 }
 
 // chatGate is what the group's settings and the server say about one addressed message.
@@ -233,6 +236,7 @@ func chatJobOf(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, provider stri
 		chatTitle: msg.Chat.Title,
 		userID:    userID,
 		messageID: msg.MessageId,
+		sentAt:    msg.Date,
 		provider:  provider,
 		hasText:   hasText,
 		turn: chatprompt.Turn{
@@ -243,6 +247,7 @@ func chatJobOf(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, provider stri
 	if msg.IsTopicMessage {
 		job.threadID = msg.MessageThreadId
 	}
+	job.banterKind = showsUpBanterKindOf(b, msg)
 	if chatMessageHasAudio(msg) {
 		job.audioSeen++
 	}

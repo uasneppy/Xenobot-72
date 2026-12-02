@@ -1,38 +1,38 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v1.3 — Interactive Presence",
+  "milestone": "v1.4 — A Real Member",
   "phases": [
     {
-      "number": "31",
-      "name": "Presence Foundation, Settings Page and Zero-AI Social Reactions",
+      "number": "36",
+      "name": "Member Memory Notes",
       "status": "complete"
     },
     {
-      "number": "32",
-      "name": "Contextual AI Emoji Reactions",
+      "number": "37",
+      "name": "Speaks Up",
       "status": "complete"
     },
     {
-      "number": "33",
-      "name": "Smarter Static Reactions, Highlights Archive and Backup Parity",
+      "number": "38",
+      "name": "Remembers",
       "status": "complete"
     },
     {
-      "number": "34",
-      "name": "Room-Aware Conversations and Frictionless Catch-Up",
+      "number": "39",
+      "name": "Shows Up",
       "status": "complete"
     },
     {
-      "number": "35",
-      "name": "Interactive Group Toys",
-      "status": "complete"
+      "number": "40",
+      "name": "Bigger Bets",
+      "status": "pending"
     }
   ],
   "next": {
-    "command": "/gsd-progress",
-    "label": "Show progress",
-    "reason": "Unsure of state — showing progress"
+    "command": "/gsd-discuss-phase 40",
+    "label": "Phase 39 complete (4 of 5 · 80%) — ready for merge/release",
+    "reason": "Phase 39 verified (`39-VERIFICATION.md`, `SHOW-01..03` complete)"
   },
-  "updated_at": "2026-11-27T13:31:38.563Z"
+  "updated_at": "2026-12-02T19:55:00Z"
 }

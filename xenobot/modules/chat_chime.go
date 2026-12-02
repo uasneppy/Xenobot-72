@@ -484,7 +484,7 @@ func chatChimeRequest(ctx context.Context, job chatChimeJob, entries []chatLogEn
 	if job.kind == chatprompt.ChimeQuestion && !job.askedAt.IsZero() {
 		minutes = int(chimeNow().Sub(job.askedAt).Minutes())
 	}
-	user := chatprompt.ChimeUser(before, since, job.turn, job.kind, minutes)
+	user := chatprompt.UserWithLore(chatLoreFor(ctx, job.chatID), chatprompt.ChimeUser(before, since, job.turn, job.kind, minutes))
 	if reminder := chatprompt.ReplyLanguageReminder(replyLanguage); reminder != "" {
 		user += "\n\n" + reminder
 	}

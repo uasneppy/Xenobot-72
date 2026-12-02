@@ -28,6 +28,19 @@ Previously shipped in **v1.2 Conversations, Custom Messages and Tuning (2026-11-
 - **Plain tone & copy settings (Phase 29):** per-group neutral default texts in all 8 languages and a live-checked, confirmed copy of messages and tuning between two groups the user manages.
 - **Backup page & custom messages in backups (Phase 30):** private-only Backup page (export, import, reset behind two-tap cards on the existing command paths) and custom messages inside `/export` and `/import` with editor-equivalent validation.
 
+## Current Milestone: v1.4 A Real Member
+
+**Goal:** The bot feels like a real member of a group: it remembers what the group shared and what a person said was coming, shows up in the group's own ways, and takes a few bigger swings. Releases v3.5.0 to v3.7.0, one phase per release.
+
+**Target features:**
+- **Phase 38 Remembers (v3.5.0):** per-group lore written from the message log, lore callbacks in conversation replies and chime-ins, dated follow-ups made by the member notes writer and delivered once by a PostgreSQL-backed worker, retention rules (delete on leave, idle expiry, `/forgetme`, owner switches), a private Settings sub-page. Design owner-approved 2026-12-01: `docs/superpowers/specs/2026-11-29-phase-38-remembers-design.md`.
+- **Phase 39 Shows up (v3.6.0, intent only):** reactions as commands (🌐 translate, 🔔 remind me, 📌 highlight), stickers and GIFs the bot sends itself, timezone rituals.
+- **Phase 40 Bigger bets (v3.7.0, intent only):** voice replies (text-to-speech), small games, an AI welcome.
+
+**Working rules (owner):** research, planning, review and verification run on Opus 5.5 and execution on Sonnet 5.5 (`models` map in `.planning/config.json`); plans are written in detail for a Sonnet executor; one phase at a time; the owner approves each phase design before any build; PRs are drafts, the owner merges and pushes tags.
+
+**Note:** Phases 36 (per-member memory notes) and 37 (chime-ins, tone, character card, voice matching) were built outside GSD and are recorded as shipped so phase numbers match `AGENTS.md`; their contracts live in `AGENTS.md` and `docs/superpowers/specs/2026-11-28-phase-37-speaks-up-design.md`.
+
 ## Requirements
 
 ### Validated
@@ -103,13 +116,18 @@ Previously shipped in **v1.2 Conversations, Custom Messages and Tuning (2026-11-
 - ✓ Playful `/inspect` (member sibling to `/judge` + matching `bot_react`-tracked reaction emoji) — v1.3 (Phase 35)
 - ✓ Admin toggles for interactive AI features (once Owner enables AI/Conversations for the group) and independent admin config for zero-AI features, with `BackupModulePresence` parity (leaving `copy_settings.go` untouched and `chat_conversations` excluded) — v1.3 (Phases 31–35)
 
+- ✓ Per-member memory notes in the conversation lane (up to 12 short notes per member per group, owner switch, `/forgetme`) — Phase 36 (built outside GSD, see `AGENTS.md`)
+- ✓ Chime-ins (unprompted, budgeted, off by default), per-group tone, admin character card and voice matching — Phase 37, v3.4.0 (built outside GSD; reply channel and persona-safe voice fix in v3.4.1)
+
 (Live Telegram checks of v1.1, v1.2 Phases 21–27, and v1.3 Phases 31–35 are deferred; the code is verified and the checklists are in STATE.md / each VERIFICATION.md.)
 
 ### Active
 
-<!-- Next milestone scope to be defined via /gsd-new-milestone. -->
+<!-- Milestone v1.4 scope. Requirement IDs are defined in .planning/REQUIREMENTS.md. -->
 
-(No active milestone — run `/gsd-new-milestone` to define the next milestone's requirements.)
+- [ ] **Remembers (Phase 38):** per-group lore, lore callbacks, dated follow-ups, retention rules and a private Settings sub-page (`pm`), all off by default behind the existing Owner and admin consent.
+- [ ] **Shows up (Phase 39):** reactions as commands (translate, remind, highlight), bot-sent stickers and GIFs, timezone rituals.
+- [ ] **Bigger bets (Phase 40):** voice replies, small games, an AI welcome.
 
 v1.0, v1.1, v1.2, and v1.3 deferred live checks remain in STATE.md.
 
@@ -274,4 +292,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-27 after v1.3 milestone*
+*Last updated: 2026-12-01 after starting milestone v1.4*
