@@ -530,6 +530,12 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		CharacterCard:      normalizedCard(norm.CharacterCard),
 		LoreEnabled:        norm.LoreEnabled,
 		FollowupsEnabled:   norm.FollowupsEnabled,
+		ReactTranslate:     norm.ReactTranslate,
+		ReactRemind:        norm.ReactRemind,
+		ReactHighlight:     norm.ReactHighlight,
+		MediaBanter:        norm.MediaBanter,
+		RitualMorning:      norm.RitualMorning,
+		RitualNight:        norm.RitualNight,
 		UpdatedBy:          by,
 		UpdatedAt:          time.Now(),
 	}
@@ -560,6 +566,12 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		"character_card",
 		"lore_enabled",
 		"followups_enabled",
+		"react_translate",
+		"react_remind",
+		"react_highlight",
+		"media_banter",
+		"ritual_morning",
+		"ritual_night",
 	}
 	if err := upsertColumnsTx(tx, row, portableCols); err != nil {
 		return false, err

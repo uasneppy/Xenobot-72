@@ -267,6 +267,14 @@ type PresencePortableBackup struct {
 	// The two Remembers switches (Phase 38) are omitted when off; only the booleans travel, never lore or follow-ups.
 	LoreEnabled      bool `json:"lore_enabled,omitempty"`
 	FollowupsEnabled bool `json:"followups_enabled,omitempty"`
+	// The six Shows Up switches (Phase 39) are omitted when off; only the booleans travel, never a reminder
+	// or a sticker or GIF the admins added.
+	ReactTranslate bool `json:"react_translate,omitempty"`
+	ReactRemind    bool `json:"react_remind,omitempty"`
+	ReactHighlight bool `json:"react_highlight,omitempty"`
+	MediaBanter    bool `json:"media_banter,omitempty"`
+	RitualMorning  bool `json:"ritual_morning,omitempty"`
+	RitualNight    bool `json:"ritual_night,omitempty"`
 }
 
 type PresenceBackup = SettingBackup[PresencePortableBackup]

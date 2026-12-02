@@ -20,6 +20,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reactions"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/content"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -1520,6 +1521,12 @@ func exportPresenceData(chatID int64) (*PresenceBackup, error) {
 			CharacterCard:      row.CharacterCard,
 			LoreEnabled:        row.LoreEnabled,
 			FollowupsEnabled:   row.FollowupsEnabled,
+			ReactTranslate:     row.ReactTranslate,
+			ReactRemind:        row.ReactRemind,
+			ReactHighlight:     row.ReactHighlight,
+			MediaBanter:        row.MediaBanter,
+			RitualMorning:      row.RitualMorning,
+			RitualNight:        row.RitualNight,
 		},
 	}, nil
 }
@@ -1565,8 +1572,17 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 		CharacterCard:      data.Settings.CharacterCard,
 		LoreEnabled:        data.Settings.LoreEnabled,
 		FollowupsEnabled:   data.Settings.FollowupsEnabled,
+		ReactTranslate:     data.Settings.ReactTranslate,
+		ReactRemind:        data.Settings.ReactRemind,
+		ReactHighlight:     data.Settings.ReactHighlight,
+		MediaBanter:        data.Settings.MediaBanter,
+		RitualMorning:      data.Settings.RitualMorning,
+		RitualNight:        data.Settings.RitualNight,
 	}
 	if err := importRemembersData(tx, chatID, s.LoreEnabled, s.FollowupsEnabled); err != nil {
+		return nil, err
+	}
+	if err := importShowsUpData(tx, chatID, s.ReactRemind); err != nil {
 		return nil, err
 	}
 	archiveSkipped, err := presence.ReplacePortableTx(tx, chatID, s, 0)
@@ -1588,6 +1604,14 @@ func clearPresence(tx *gorm.DB, chatID int64) ([]string, error) {
 		return nil, err
 	}
 	if err := followup.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	// The reset turns the Remind switch off, which deletes the group's reminders, and leaves the presence
+	// module empty, so the stickers and GIFs the admins added go too (Phase 39).
+	if err := reminder.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	if err := presence.DeleteMediaChatTx(tx, chatID); err != nil {
 		return nil, err
 	}
 	return []string{presence.CacheKey(chatID)}, nil
@@ -1618,6 +1642,22 @@ func importRemembersData(tx *gorm.DB, chatID int64, lore, followups bool) error 
 		if err := followup.DeleteChatTx(tx, chatID); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// importShowsUpData keeps the reminders in step with the Remind switch an import is about to write (Phase 39,
+// as importRemembersData does for the Remembers switches): an import that writes Remind off, or turns it on
+// from off, deletes the group's reminders; one that keeps it on keeps them. The stored switch is read inside
+// the import's transaction. The stickers and GIFs are never touched by an import.
+func importShowsUpData(tx *gorm.DB, chatID int64, remind bool) error {
+	var stored models.ChatPresence
+	err := tx.Select("react_remind").Where("chat_id = ?", chatID).Take(&stored).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	if !remind || !stored.ReactRemind {
+		return reminder.DeleteChatTx(tx, chatID)
 	}
 	return nil
 }
