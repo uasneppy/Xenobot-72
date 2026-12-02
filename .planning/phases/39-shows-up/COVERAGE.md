@@ -437,3 +437,372 @@ Every batch B or C edit must check again that its `old_string` occurs exactly on
   starts again from it after a short page.
 - The ROADMAP's Phase 39 "Plans: TBD" line was not edited by batch A. The orchestrator or batch C updates it once
   all plans exist.
+
+# Batch B1 (plans 39-07 to 39-10 = design tasks 7 to 10)
+
+Status: written plan by plan; a plan is listed here only once its file exists in the phase directory and its replay
+passed. The planner replayed each batch B1 plan on a scratch clone that already held the end state of plans 39-01 to
+39-06 (the batch A replay, checked block for block against the committed batch A plan files), in order:
+
+- each red step failed for its stated reason and each green step passed;
+- `gofmt -l` on the plan's own Go files printed nothing (other files of `xenobot/modules` that `gofmt -l` lists were
+  already unformatted at HEAD);
+- `golangci-lint run --new-from-rev=42af151` (origin/main) printed `0 issues.`;
+- `make check-translations` and `make check-docs` passed for every plan that touches a locale or a command;
+- every AGENTS.md anchor was checked to occur exactly once at its point of the sequence;
+- each rendered plan was applied mechanically, as its text says, to a fresh clone of the 39-06 state (plus the earlier
+  B1 plans), and the result was byte-identical to the replayed commit.
+
+## Plans (batch B1)
+
+| Plan | Wave | Design task | Commit subject | Depends on |
+|------|------|-------------|----------------|------------|
+| 39-07 | 7 | 7 Gestures sub-page | `feat(showsup): Gestures settings sub-page for the Shows Up switches` | 39-01 to 39-06 |
+| 39-08 | 8 | 8 media screen and typed add | `feat(showsup): sticker and GIF list on the Gestures media screen` | 39-07 |
+| 39-09 | 9 | 9 reaction routing and exclusions | `feat(showsup): route the reaction commands and archive an admin's highlight` | 39-08 |
+| 39-10 | 10 | 10 translate lane | `feat(showsup): translate a logged message on a member's 🤓 reaction` | 39-09 |
+
+## API declaration (state after plan 39-07)
+
+### `xenobot/modules/settings_presence_gestures.go` (new, 39-07)
+
+- Constants: `settingsActPresenceGestures = "pa"`; the six controls of page `pr`:
+
+  | Constant | Code | Switch | Apply function (39-06) | Gate when turning on |
+  |----------|------|--------|------------------------|----------------------|
+  | `settingsPresenceControlTranslate` | `tw` | `react_translate` | `applyPresenceReactTranslate` | `settingsGesturesGateConvLog` |
+  | `settingsPresenceControlRemind` | `rq` | `react_remind` | `applyPresenceReactRemind` | `settingsGesturesGateNone` |
+  | `settingsPresenceControlHighlight` | `hg` | `react_highlight` | `applyPresenceReactHighlight` | `settingsGesturesGateArchive` |
+  | `settingsPresenceControlMedia` | `mz` | `media_banter` | `applyPresenceMediaBanter` | `settingsGesturesGateConv` |
+  | `settingsPresenceControlMorning` | `rn` | `ritual_morning` | `applyPresenceRitualMorning` | `settingsGesturesGateConv` |
+  | `settingsPresenceControlNight` | `rg` | `ritual_night` | `applyPresenceRitualNight` | `settingsGesturesGateConv` |
+
+- `var settingsGesturesMediaList = presence.ListMedia`: the page's fresh read of the media list (a test seam).
+- `type settingsGesturesGate int` with `settingsGesturesGateNone`, `settingsGesturesGateConv`,
+  `settingsGesturesGateConvLog`, `settingsGesturesGateArchive`.
+- `type settingsGesturesSwitch struct { control, lineKey, buttonKey string; gate settingsGesturesGate; read func(presence.Settings) bool; apply func(context.Context, int64, bool, int64) presenceApplyResult }`.
+- `func settingsGesturesSwitches() []settingsGesturesSwitch`: the table, in page order `tw rq hg mz rn rg`.
+- `type settingsGesturesState struct { MediaItems int; ConvUnlocked, LogUnlocked bool }`.
+- `func settingsPresenceGesturesActions() map[string]settingsPageAction`: `pa` only (`settingsRightAdmin`, `Validate`
+  requires `c`). Plan 39-08 extends it with the media actions.
+- `func settingsPresenceGesturesControls() map[string]settingsControl`: the six controls (`settingsRightChangeInfo`,
+  `Actions: []string{settingsActToggle}`, `Validate: settingsEditSwitchValue`).
+- `func settingsGesturesInactive(stored presence.Settings, st settingsGesturesState) []string`: the note keys
+  `settings_pa_inactive_translate` (translate on, Conversations or Message log locked),
+  `settings_pa_inactive_highlight` (highlight on, the archive not both linked and on), `settings_pa_inactive_ai`
+  (stickers and GIFs or a daily line on, Conversations locked).
+- `func renderSettingsPresenceGestures(v settingsView, stored presence.Settings, st settingsGesturesState, notice string) settingsScreen`:
+  pure; after 39-07 the keyboard is six full-width toggles and `[Back (a=op p=pr) | Close]`, 7 rows.
+- `func settingsGesturesRow(p *settingsPress, stored *presence.Settings) (presence.Settings, bool)`,
+  `func settingsGesturesDraw(p *settingsPress, stored *presence.Settings, notice string) *settingsScreen` (reads the
+  media list and the owner locks for view; a read error is the cannot-open edit),
+  `func settingsPresenceRunGestures(p *settingsPress) *settingsScreen`,
+  `func settingsGesturesGateOpen(p *settingsPress, gate settingsGesturesGate, stored presence.Settings) bool`,
+  `func settingsPresenceSetGesture(sw settingsGesturesSwitch) func(*settingsPress, string) *settingsScreen`.
+
+### `xenobot/modules/settings_presence.go` (39-07)
+
+- `settingsPresenceMergeControls` and `settingsPresenceMergeActions` copy the Gestures controls and actions.
+- `renderSettingsPresence`: the archive row is `[settings_btn_pr_archive (a=ph) | settings_btn_pr_gestures (a=pa)]`;
+  page `pr` keeps 8 rows.
+
+### Locale keys after 39-07
+
+- New in all 8 files (21), inserted right after `settings_btn_pm_view` in this order: `settings_btn_pr_gestures`,
+  `settings_pa_title`, `settings_pa_intro`, `settings_pa_translate_line`, `settings_pa_remind_line`,
+  `settings_pa_highlight_line`, `settings_pa_media_line` (`{state}`, `{count}`), `settings_pa_morning_line`,
+  `settings_pa_night_line`, `settings_pa_inactive_translate`, `settings_pa_inactive_highlight`,
+  `settings_pa_inactive_ai`, `settings_pa_admin_note`, `settings_pa_notice`, `settings_pa_hint`,
+  `settings_btn_pa_translate`, `settings_btn_pa_remind`, `settings_btn_pa_highlight`, `settings_btn_pa_media`,
+  `settings_btn_pa_morning`, `settings_btn_pa_night` (each button `{state}`).
+- Edited: `settings_btn_pr_archive` (en `📌 Archive →`, uk `📌 Архів →`); its `settingsLocaleLimits` row is `{14, 18}`
+  and it sits in the two-column list of `TestSettingsLabelLengths` with `settings_btn_pr_gestures`.
+- The last key of the inserted block is `settings_btn_pa_night`, a stable anchor for 39-08's keys.
+
+### Tests and test helpers after 39-07 (names later plans must not redeclare in `xenobot/modules`)
+
+- Tests: `TestSettingsGestures`, `TestSettingsGesturesGates`, `TestSettingsGesturesForged`,
+  `TestSettingsAuthorityGestures`, `TestSettingsGesturesStaffGroup`, `TestSettingsGesturesCallbackBytes`,
+  `TestSettingsGesturesPageFitsEveryLocale`, `TestPhase39Codes` (`settings_presence_gestures_test.go`);
+  `TestPhase33Codes` lists `pa` and the six controls.
+- Helpers: `settingsGesturesMenu(t, conv, log bool) (*settingsListEnv, *settingsBlacklistMenu)`,
+  `settingsGesturesToggle(control, v string) []string`, `settingsGesturesLinkArchive(t, chatID)`,
+  `settingsGesturesAllOn() presence.Settings`, `settingsGesturesCombos() []presence.Settings`.
+- Exact shapes plan 39-08 changes on purpose (feature growth, the eighth row): `TestSettingsGestures` expects row widths
+  `[1 1 1 1 1 1 2]`, and `TestSettingsGesturesPageFitsEveryLocale` expects exactly 7 rows on the sub-page.
+
+### Departures and refinements in 39-07 (no design value changed)
+
+1. The design's eighth Gestures row (`[📎 Manage stickers & GIFs →]`, action `pe`) and its two keys
+   (`settings_btn_pa_media_list`, `settings_pa_wait_ended`) are added by plan 39-08 with the media screen they open.
+2. Highlight's gate is a linked archive (`ArchiveChatID != 0`, `settings_ph_need_target`), its inactive note shows while
+   the archive is not both linked and on.
+3. The page draws the owner locks through `settingsPresenceChatLocksForView` (a read error draws them locked); a switch
+   being turned on reads them through `settingsPresenceChatLocks`, and a read error is the cannot-open edit.
+4. `TestSettingsGesturesPageFitsEveryLocale` sweeps the 64 combinations in the longest state plus one all-unlocked
+   pass, in the private view only.
+
+## AGENTS.md anchors after plan 39-07
+
+Each line below occurs exactly once after plan 39-07 (checked with `grep -cF` on the replayed AGENTS.md).
+
+The Presence bullet's Gestures sentence (P39-20) ends:
+
+```text
+all 64 stored combinations in the longest state, and `TestPhase39Codes`).
+```
+
+The Testing bullet "Phase 39 test families" ends:
+
+```text
+`TestPhase33Codes` lists `pa` and the six controls.
+```
+
+The batch A anchors of the Data bullets (the six `chat_presence` columns, `chat_reminders`, `chat_presence_media`) and of
+the chatprompt Go-rules bullet are unchanged by 39-07.
+
+## API declaration (state after plan 39-08)
+
+### `xenobot/modules/settings_presence_media.go` (new, 39-08)
+
+- Constants: `settingsActPresenceMedia = "pe"` (open the media screen), `settingsActPresenceMediaAdd = "pd"`,
+  `settingsActPresenceMediaCancel = "pz"` (field `t` = `g`), `settingsActPresenceMediaRemove = "pn"` (field `r`, the
+  row ID), `settingsPresencePartMedia = "g"` (the typed part on page `pr`), `settingsMediaDeletePerRow = 5`.
+- Seams: `var settingsMediaAdd = presence.AddMedia`, `var settingsMediaDelete = presence.DeleteMediaByID`.
+- `func settingsPresenceMediaActions() map[string]settingsPageAction`: `pe` and `pz` need `settingsRightAdmin`, `pd`
+  and `pn` `settingsRightChangeInfo`; every `Validate` requires the private owner field `c`; `pn` reads `r` through
+  `settingsListParseID`.
+- `init()` registers `settingsTypedParts[settingsTypedPartKey("pr", "g")]`: `Part` `g`, `CancelCode` `pz`, `Right`
+  `settingsRightChangeInfo`, `Typed` `settingsPresenceTypedMedia`, `WaitEndedKey` `settings_pa_wait_ended`.
+- `func renderSettingsPresenceMedia(v settingsView, items []models.ChatPresenceMedia, notice string) settingsScreen`:
+  pure; the intro (`{max}`), one numbered line per item (a sticker's emoji escaped), `[➕ Add]` while
+  `len(items) < presence.MaxMedia`, `🗑 N` buttons five to a row (a row ID over 17 digits gets no button and counts in
+  `Omitted`), `[Back (a=pa) | Close]`; at most 4 rows.
+- `func renderSettingsPresenceMediaPrompt(v settingsView, until time.Time, replaced bool) settingsScreen` and
+  `func settingsMediaCancelRow(k *settingsKeyboard, v settingsView) []gotgbot.InlineKeyboardButton` (one row).
+- `func settingsMediaRead(p *settingsPress) ([]models.ChatPresenceMedia, bool)`,
+  `func settingsMediaDraw(p *settingsPress, notice string) *settingsScreen`,
+  `func settingsPresenceRunMedia`, `settingsPresenceRunMediaAdd`, `settingsPresenceRunMediaCancel`,
+  `settingsPresenceRunMediaRemove` (each `func(p *settingsPress) *settingsScreen`).
+- `func settingsMediaItemOf(msg *gotgbot.Message, by int64) (presence.MediaItem, bool)`: a regular sticker
+  (`gotgbot.StickerTypeRegular`, its emoji as the label) or an animation; anything else, and an empty or over-long file
+  ID, is false.
+- `func settingsPresenceTypedMedia(r *settingsInputReply)` and `func settingsMediaSendSaved(r *settingsInputReply)`.
+
+### `xenobot/modules/settings_presence_gestures.go` (39-08)
+
+- `settingsPresenceGesturesActions` also copies `settingsPresenceMediaActions`.
+- `renderSettingsPresenceGestures`: an eighth row, full width, `settings_btn_pa_media_list` (`a=pe`), right above the
+  navigation row: widths `[1 1 1 1 1 1 1 2]`.
+
+### Locale keys after 39-08
+
+- New in all 8 files (14), inserted right after `settings_btn_pa_night` in this order: `settings_btn_pa_media_list`,
+  `settings_pa_wait_ended`, `settings_pe_title`, `settings_pe_intro` (`{max}`), `settings_pe_empty`,
+  `settings_pe_item_sticker` (`{n}`, `{emoji}`), `settings_pe_item_gif` (`{n}`), `settings_btn_pe_add`,
+  `settings_pe_wait`, `settings_pe_saved`, `settings_pe_refuse_kind`, `settings_pe_refuse_full` (`{max}`),
+  `settings_pe_refuse_exists`, `settings_pe_removed`. The last key of the block is `settings_pe_removed`.
+- `settings_btn_pa_media_list` and `settings_btn_pe_add` are in the full-width list of `TestSettingsLabelLengths`; all
+  14 have `settingsLocaleLimits` rows.
+
+### Tests and test helpers after 39-08
+
+- Test: `TestSettingsGesturesMedia` (`settings_presence_media_test.go`, nine subtests). Plan 39-07's tests now expect
+  the eighth row, the media screen's sizes (largest button a delete, exactly 53 bytes) and the four codes.
+- Helpers: `settingsMediaWorstItems(n int) []models.ChatPresenceMedia`, `settingsMediaSticker(unique, emoji string)
+  gotgbot.Message`, `settingsMediaGIF(unique string) gotgbot.Message`, `settingsMediaSay(env, m, msg) []string`,
+  `settingsMediaStored(t, chatID) []models.ChatPresenceMedia`, `settingsMediaSeed(t, chatID, unique)`,
+  `settingsMediaWait(t, env, m)`, `settingsMediaWant(t, replies, key)`.
+
+### Departures and refinements in 39-08 (no design value changed)
+
+1. The typed handler's Staff Group answer is `common_callback_invalid_request`, not the design's
+   `staff_unset_not_staff` (whose text says the group is not a Staff Group, false here, and names one); the Personality
+   and Speaking up handlers answer the same way.
+2. Managing the list needs no owner consent (only turning Stickers and GIFs on does, plan 39-07).
+3. A duplicate gives the claim back and keeps the wait; a list filled meanwhile finishes the wait with
+   `settings_pe_refuse_full` and closes the prompt; a stale Add on a full list writes no wait.
+4. A delete is idempotent and answers `settings_pe_removed` only when a row went.
+5. The prompt's Cancel row is built by `settingsMediaCancelRow`, because an inline copy duplicated
+   `renderSettingsTimezonePrompt` and `dupl` reported it.
+
+## AGENTS.md anchors after plan 39-08
+
+Each line below occurs exactly once after plan 39-08.
+
+The Presence bullet's media-screen sentence (appended after the 39-07 Gestures anchor) ends:
+
+```text
+chat ID and a 17-digit row ID, and no line logs a file ID (`TestSettingsGesturesMedia`).
+```
+
+The Testing bullet "Phase 39 test families" ends:
+
+```text
+`TestPhase33Codes` lists `pe`, `pd`, `pz` and `pn`.
+```
+
+The 39-07 anchor `all 64 stored combinations in the longest state, and `TestPhase39Codes`).` still occurs once (the
+media sentence follows it on the same line); the 39-07 Testing anchor (`... lists `pa` and the six controls.`) also
+still occurs once, with the 39-08 sentence after it.
+
+## API declaration (state after plan 39-09)
+
+### `xenobot/modules/showsup_reactions.go` (new, 39-09)
+
+- Constants `showsUpCmdTranslate = "🤓"`, `showsUpCmdRemind = "🫡"`, `showsUpCmdHighlight = "🏆"`.
+- `type showsUpCommand struct { emoji string; on func(presence.Settings) bool; archiveVote bool }`;
+  `var showsUpCommands` = translate, remind, highlight (only highlight has `archiveVote` true).
+- `func showsUpExcluded(s presence.Settings) map[string]struct{}`: every command emoji whose switch is on (nil when
+  none): Emoji Consensus and the AI reaction palette leave them out.
+- `func showsUpArchiveExcluded(s presence.Settings) map[string]struct{}`: the same without `archiveVote` commands
+  (🤓 and 🫡 only): the archive count leaves them out.
+- `func showsUpCommandSet(s presence.Settings, keep func(showsUpCommand) bool) map[string]struct{}`.
+- `func showsUpWithout(emojis []string, excluded map[string]struct{}) []string`: returns `emojis` itself when nothing
+  is excluded.
+- `func showsUpHandleHighlight(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated, settings presence.Settings)`.
+
+### `xenobot/modules/presence_reactions.go` (39-09)
+
+- `presenceDispatchReaction` order after 39-09: retraction; highlight (`settings.ReactHighlight` and 🏆 in `added`);
+  `if mru.User == nil { return }`; consensus with `showsUpWithout(added, excluded)` and
+  `showsUpWithout(removed, excluded)`, `excluded := showsUpExcluded(settings)`; archive; ✍ PM brief.
+  Plan 39-10 inserts translate and plan 39-11 remind right after the `mru.User == nil` return, translate first.
+- `presenceConsensusRetry` loops over `showsUpWithout(emojis, showsUpExcluded(settings))`.
+
+### `xenobot/modules/presence_archive.go` (39-09)
+
+- `func presenceArchiveFilterEmojis(emojis []string, mode string, excluded map[string]struct{}) []string` and
+  `func presenceArchiveOp(mru *gotgbot.MessageReactionUpdated, mode string, excluded map[string]struct{}) string`.
+- `presenceArchiveTrackAndCheck` returns only whether this add reached the threshold.
+- `func presenceArchiveClaimAndDeliver(ctx context.Context, client *redis.Client, b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated, settings presence.Settings)`:
+  latch and lockdown check, durable claim, latch set, delivery for the winner. Used by `presenceHandleArchive` and
+  `showsUpHandleHighlight`.
+
+### `xenobot/modules/chat_react.go` (39-09)
+
+- `chatReactJob.excluded map[string]struct{}`, set in `chatReactWatch` (`showsUpExcluded(pres)`), applied in
+  `chatReactProcessJob` right after `presenceAllowedPalette`.
+
+### Tests and test helpers after 39-09
+
+- Tests: `TestShowsUpDispatchOrder` (2 subtests), `TestShowsUpExclusions` (5), `TestShowsUpHighlight` (4)
+  (`xenobot/modules/showsup_reactions_test.go`). Plan 39-10 leaves this file untouched: the anonymous 🤓 case is a row
+  of `TestShowsUpTranslate`.
+- Helpers: `const showsUpArchiveTarget int64 = -100999000339`, `showsUpArchiveSettings(t, translate, remind, highlight bool)`,
+  `showsUpAdmins(t, ids ...int64)`, `showsUpArchiveChat(t) gotgbot.Chat`,
+  `showsUpReactAs(env *archiveReactionEnv, chat gotgbot.Chat, msgID int64, actor *gotgbot.Chat, emojis ...string)`.
+
+### Departures and refinements in 39-09 (no design value changed)
+
+1. 🏆 joins the consensus and AI-palette exclusions while Highlight is on (P39-03 names "its emoji" for every command);
+   only the archive count keeps a member's 🏆 as a vote.
+2. `presenceConsensusRetry` also filters, so a switch turned on during the consensus cooldown is honoured.
+3. The highlight branch repeats the vote path's defensive checks (chat type, bot, Staff Group of the group and the
+   destination, Redis); a member's 🏆 with Highlight on costs one cached admin check.
+4. A code block of a rendered plan always ends at a line end (the planner's render now asserts it), because a block
+   that ended mid-line could not be applied byte for byte.
+
+## AGENTS.md anchors after plan 39-09
+
+Each line below occurs exactly once after plan 39-09.
+
+The Presence bullet's reaction-command sentence (appended after the 39-08 media anchor, same line) ends:
+
+```text
+claims it first. It adds no goroutine, Redis key, drain or handler group (`TestShowsUpDispatchOrder`, `TestShowsUpExclusions`, `TestShowsUpHighlight`).
+```
+
+The Testing bullet "Phase 39 test families" ends:
+
+```text
+`showsUpArchiveChat`, `showsUpReactAs`).
+```
+
+The 39-08 anchors still occur once each, with the 39-09 sentences after them.
+
+## API declaration (state after plan 39-10)
+
+### `xenobot/modules/showsup_translate.go` (new, 39-10)
+
+- Constants `chatTranslateQueueCapacity = 16`, `chatTranslateWorkerCount = 1`, `chatTranslateBudgetFamily = "tl:b"`,
+  `chatTranslateLane = "translate"`, `showsUpTranslateMinLetters = 2`.
+- Variables `showsUpTranslateCooldown = 30 * time.Second`, `showsUpTranslateLatchTTL = 24 * time.Hour`,
+  `chatTranslateUserHourlyBudget int64 = 3`, `chatTranslateChatHourlyBudget int64 = 15`,
+  `chatTranslateGlobalHourlyBudget int64 = 200`, `chatTranslateQueue chan chatTranslateTask`,
+  `chatTranslateProcess = chatTranslateProcessTask`.
+- Counters (`atomic.Int64`, for design task 16's `/stats` section): `chatTranslateDoneCount`, `chatTranslateSameCount`,
+  `chatTranslateShedCount`, `chatTranslateCappedCount`, `chatTranslateFailedCount`.
+- `type chatTranslateTask struct { bot *gotgbot.Bot; chatID, userID, messageID, threadID int64; provider, text string }`.
+- Redis keys: `showsUpTranslateLatchKey(chatID, msgID int64) string` = `xenobot:presence:{<chat>}:tl:<msg>` (24 h) and
+  `showsUpTranslateCooldownKey(chatID, userID int64) string` = `xenobot:presence:{<chat>}:tl:u:<user>` (30 s); budget
+  keys `xenobot:chat:tl:b:u|c|g:...` through `chatReserveWith`.
+- `func showsUpTake(ctx context.Context, client *redis.Client, key string, ttl time.Duration) bool` (`SET NX`; a Redis
+  error is not taken): a shared helper later plans may reuse.
+- `func showsUpTranslatable(text string) bool`, `func showsUpHandleTranslate(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated)`,
+  `func chatTranslateReleaseLatch(client *redis.Client, task chatTranslateTask)`, `func chatTranslateEnsureWorkers()`,
+  `func chatTranslateWorker()`, `func chatTranslateEnqueue(task chatTranslateTask) bool`,
+  `func chatTranslateProcessTask(task chatTranslateTask)`,
+  `func chatTranslateSend(ctx context.Context, client *redis.Client, task chatTranslateTask, language, translated string)`.
+
+### Other code after 39-10
+
+- `presenceDispatchReaction`: retraction; highlight; anonymous return; **translate** (`settings.ReactTranslate` and 🤓
+  in `added`, `showsUpHandleTranslate(stepCtx, b, mru)` on a `presenceStepContext`); consensus; archive; ✍ PM brief.
+  Plan 39-11 inserts remind right after the translate block.
+- `chatEnsureWorkers` ends with `chatLoreEnsureWorkers()` then `chatTranslateEnsureWorkers()`; design task 15 adds the
+  ritual lane after it.
+
+### Locale keys after 39-10
+
+- New in all 8 files (2), inserted right after `settings_pe_removed`: `showsup_translate_header` and
+  `showsup_translate_header_cut` (each `{language}`, plain text). The last key of the block is
+  `showsup_translate_header_cut`, a stable anchor for later `showsup_` keys.
+- `xenobot/i18n/showsup_locale_test.go` holds `showsUpLocaleLimits` (two rows: `{40, 50}` and `{70, 80}`),
+  `showsUpPlainKeys` (the keys sent with no parse mode) and `TestShowsUpLocaleKeys`; every later `showsup_` key adds a row
+  (and, if it is sent as plain text, joins `showsUpPlainKeys`).
+
+### Tests and test helpers after 39-10
+
+- Tests: `TestShowsUpTranslate` (7 subtests) and `TestShutdownEndsChatTranslate` (`xenobot/modules/showsup_translate_test.go`),
+  `TestShowsUpLocaleKeys` (`xenobot/i18n/showsup_locale_test.go`).
+- Helpers (package `modules`): `newShowsUpTranslateEnv(t) *chatReactEnv` (the AI reaction environment plus
+  `LoadPresence`, the log and Translate on, consensus and retraction off, `chatAudienceAdmin` false),
+  `showsUpTranslateSeed(t, env, msgID, text)`, `showsUpTranslateReact(t, env, msgID, user, oldEmojis, newEmojis)` (a nil
+  user is an anonymous admin; waits for `chatJobs`), `showsUpTranslateHeader(t, env, key) string`,
+  `var showsUpZeroWidthSpace`. Package `i18n`: `showsUpKeyPrefix`, `showsUpLimit`, `showsUpLocaleLimits`,
+  `showsUpPlainKeys`.
+
+### Departures and refinements in 39-10 (no design value changed)
+
+1. `showsUpLocaleLimits` and `TestShowsUpLocaleKeys` are created here, with the first `showsup_` keys, not in design
+   task 17 (which adds the later rows and the fit sweeps).
+2. `TestShutdownEndsChatTranslate` is added beside `TestShowsUpTranslate` (AGENTS.md proves every `StopChat` lane).
+3. The header names the group language by its own name; the seven other languages use a bracketed form with no
+   grammatical case.
+4. A send refused with a 4xx other than 429 keeps the latch; a 429, a pacer refusal, a 5xx or a transport error gives
+   it back.
+5. A refusal is counted as failed (the five counters of P39-23).
+6. `TestShowsUpDispatchOrder` is not extended; the anonymous 🤓 case is a row of `TestShowsUpTranslate`.
+
+## AGENTS.md anchors after plan 39-10
+
+Each line below occurs exactly once after plan 39-10.
+
+Startup and shutdown, the new bullet after the Phase 38 follow-up loop bullet, ends:
+
+```text
+worst case and `stop_grace_period: 75s` are unchanged (`TestShutdownEndsChatTranslate`).
+```
+
+The Presence bullet's translate sentence (after the 39-09 anchor, same line) ends:
+
+```text
+never called) and no canned line is posted (`TestShowsUpTranslate`, `TestShutdownEndsChatTranslate`).
+```
+
+The Testing bullet "Phase 39 test families" ends:
+
+```text
+`showsup_` keys of the locale files, so a plan that adds a `showsup_` key adds its row.
+```
