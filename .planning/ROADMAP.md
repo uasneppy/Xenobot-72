@@ -181,7 +181,7 @@ Plans:
 - [x] 39-02-PLAN.md
 - [x] 39-03-PLAN.md
 - [x] 39-04-PLAN.md
-- [ ] 39-05-PLAN.md
+- [x] 39-05-PLAN.md
 - [ ] 39-06-PLAN.md
 - [ ] 39-07-PLAN.md
 - [ ] 39-08-PLAN.md
@@ -212,5 +212,5 @@ Phases execute in numeric order: 38 → 39 → 40 (36 and 37 are already shipped
 | 36. Member Memory Notes | v1.4 | Built outside GSD | Complete | 2026-11-28 |
 | 37. Speaks Up | v1.4 | Built outside GSD | Complete | 2026-11-29 |
 | 38. Remembers | v1.4 | 24/24 | Complete | 2026-12-02 |
-| 39. Shows Up | v1.4 | 4/14 | In Progress | - |
+| 39. Shows Up | v1.4 | 5/14 | In Progress | - |
 | 40. Bigger Bets | v1.4 | 0/TBD | Not started | - |
