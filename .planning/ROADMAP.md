@@ -177,7 +177,7 @@ Plans:
   3. A group can switch on timezone rituals (for example a morning and a night line) that arrive in the group's own time zone and stay quiet by default.
 **Plans**: TBD (after the phase's research and owner-approved design)
 - [ ] 39-19-PLAN.md
-- [ ] 39-18-PLAN.md
+- [x] 39-18-PLAN.md
 - [x] 39-17-PLAN.md
 - [x] 39-16-PLAN.md
 - [x] 39-15-PLAN.md
@@ -217,5 +217,5 @@ Phases execute in numeric order: 38 → 39 → 40 (36 and 37 are already shipped
 | 36. Member Memory Notes | v1.4 | Built outside GSD | Complete | 2026-11-28 |
 | 37. Speaks Up | v1.4 | Built outside GSD | Complete | 2026-11-29 |
 | 38. Remembers | v1.4 | 24/24 | Complete | 2026-12-02 |
-| 39. Shows Up | v1.4 | 17/19 | In Progress | - |
+| 39. Shows Up | v1.4 | 18/19 | In Progress | - |
 | 40. Bigger Bets | v1.4 | 0/TBD | Not started | - |
