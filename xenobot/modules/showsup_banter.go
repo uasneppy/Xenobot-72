@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math/rand/v2"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -157,6 +158,11 @@ func showsUpBanter(ctx, root context.Context, client *redis.Client, job *chatJob
 		}
 		log.WithFields(fields).Debug("[Chat] a sticker or GIF of the list was refused and deleted")
 		return false
+	case showsUpBanterChatRefused(err):
+		showsUpBanterMissedCount.Add(1)
+		showsUpBanterGiveBack(client, job.chatID)
+		log.WithFields(fields).Debugf("[Chat] the answer in kind was refused by the chat, keeping the list: %s", chatSendErrClass(err))
+		return false
 	}
 	chatFailedCount.Add(1)
 	log.WithFields(fields).Warnf("[Chat] the answer in kind could not be sent: %s", chatSendErrClass(err))
@@ -241,9 +247,25 @@ func showsUpBanterSend(ctx context.Context, job *chatJob, item models.ChatPresen
 	return sent, err
 }
 
-// showsUpBanterRefused reports a 400 that is not about the reply target: the stored file ID is stale or refused
-// (P39-12).
+// showsUpBanterRefused reports a 400 whose description names a stale or invalid file, so only a bad file_id is
+// removed from the group's list (WR-05).
 func showsUpBanterRefused(err error) bool {
+	var tgErr *gotgbot.TelegramError
+	if !errors.As(err, &tgErr) || tgErr.Code != 400 {
+		return false
+	}
+	desc := strings.ToLower(tgErr.Description)
+	for _, marker := range []string{"wrong file", "file_id", "file id", "invalid file", "sticker_"} {
+		if strings.Contains(desc, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// showsUpBanterChatRefused reports any other 400 on the banter send (e.g. missing sticker/GIF rights in the chat):
+// nothing was sent, so the cooldown is returned and the text reply follows, while the list stays untouched.
+func showsUpBanterChatRefused(err error) bool {
 	var tgErr *gotgbot.TelegramError
 	return errors.As(err, &tgErr) && tgErr.Code == 400
 }

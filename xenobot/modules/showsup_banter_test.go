@@ -302,6 +302,30 @@ func TestShowsUpBanter(t *testing.T) {
 		}
 	})
 
+	t.Run("a chat-rights 400 keeps the item, gives the cooldown back, and falls through to text", func(t *testing.T) {
+		env := newShowsUpBanterEnv(t)
+		env.add(showsUpBanterSticker, "st-a")
+		env.banter.fail(showsUpBanterErr(400, "Bad Request: not enough rights to send stickers to the chat"))
+		droppedBefore := showsUpBanterDroppedCount.Load()
+		missedBefore := showsUpBanterMissedCount.Load()
+		env.deliver(env.replyWith(env.member("Alice"), showsUpBanterSticker))
+		if items := env.items(); len(items) != 1 {
+			t.Fatalf("chat-rights 400 dropped an item: %+v", items)
+		}
+		if got := len(env.provider.calls()); got != 1 || len(env.sends()) != 1 {
+			t.Fatalf("provider calls %d, text sends %q: want the normal reply after a chat-rights 400", got, env.sends())
+		}
+		if env.cooldownHeld() || env.dayCount() != "" {
+			t.Fatalf("cooldown held %v, day %q after a chat-rights 400: want both free", env.cooldownHeld(), env.dayCount())
+		}
+		if got := showsUpBanterDroppedCount.Load() - droppedBefore; got != 0 {
+			t.Fatalf("dropped counter moved by %d, want 0", got)
+		}
+		if got := showsUpBanterMissedCount.Load() - missedBefore; got != 1 {
+			t.Fatalf("missed counter moved by %d, want 1", got)
+		}
+	})
+
 	t.Run("a deleted reply target sends nothing at all", func(t *testing.T) {
 		env := newShowsUpBanterEnv(t)
 		env.add(showsUpBanterSticker, "st-a")
