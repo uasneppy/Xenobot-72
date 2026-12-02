@@ -176,9 +176,10 @@ Plans:
   2. The bot sometimes sends a sticker or GIF of its own, rarely, in character and within strict budgets, and never in a group that has not opted in.
   3. A group can switch on timezone rituals (for example a morning and a night line) that arrive in the group's own time zone and stay quiet by default.
 **Plans**: TBD (after the phase's research and owner-approved design)
+- [ ] 39-14-PLAN.md
 - [x] 39-01-PLAN.md
 - [x] 39-02-PLAN.md
-- [ ] 39-03-PLAN.md
+- [x] 39-03-PLAN.md
 - [ ] 39-04-PLAN.md
 - [ ] 39-05-PLAN.md
 - [ ] 39-06-PLAN.md
@@ -211,5 +212,5 @@ Phases execute in numeric order: 38 → 39 → 40 (36 and 37 are already shipped
 | 36. Member Memory Notes | v1.4 | Built outside GSD | Complete | 2026-11-28 |
 | 37. Speaks Up | v1.4 | Built outside GSD | Complete | 2026-11-29 |
 | 38. Remembers | v1.4 | 24/24 | Complete | 2026-12-02 |
-| 39. Shows Up | v1.4 | 2/13 | In Progress | - |
+| 39. Shows Up | v1.4 | 3/14 | In Progress | - |
 | 40. Bigger Bets | v1.4 | 0/TBD | Not started | - |
