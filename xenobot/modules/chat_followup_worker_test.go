@@ -357,6 +357,21 @@ func TestFollowupWorkerWindow(t *testing.T) {
 			t.Errorf("due = %s (UTC %s), want 10:00 EDT = 14:00 UTC", due.In(newYork), due.UTC())
 		}
 	})
+	t.Run("crossing 21:00 during the provider call defers to tomorrow morning", func(t *testing.T) {
+		env.reset()
+		env.at(time.Date(2026, 12, 1, 20, 59, 50, 0, auckland), "Pacific/Auckland")
+		followupSeed(t, env, alice.Id, 703, "2026-11-30")
+		env.provider.script(func(ctx context.Context, req chatRequest) (chatAnswer, error) {
+			env.at(time.Date(2026, 12, 1, 21, 0, 15, 0, auckland), "Pacific/Auckland")
+			return chatAnswerText("<reply>How did it go?</reply>")(ctx, req)
+		})
+		env.cycle()
+		if len(env.provider.calls()) != 1 {
+			t.Fatalf("provider calls = %d, want 1", len(env.provider.calls()))
+		}
+		env.wantNoSend("window closed during provider call")
+		env.wantPending("after 21:00", 0, time.Date(2026, 12, 2, 10, 0, 0, 0, auckland))
+	})
 }
 
 // TestFollowupWorkerDrops: every reason a follow-up must not be asked deletes the row and sends nothing.

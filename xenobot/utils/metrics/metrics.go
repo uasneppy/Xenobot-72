@@ -52,6 +52,13 @@ var (
 		Name: "xenobot_cache_local_misses_total",
 		Help: "Read-through cache lookups that missed the in-process layer.",
 	})
+
+	// ShowsUpEvents counts Shows Up feature outcomes (translate, remind, banter, ritual).
+	// Labels are strictly low-cardinality ("feature", "outcome") and never carry IDs or keys.
+	ShowsUpEvents = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "xenobot_showsup_events_total",
+		Help: "Shows Up feature outcomes by feature and outcome.",
+	}, []string{"feature", "outcome"})
 )
 
 // RedisHook is a go-redis hook that counts every command, including each

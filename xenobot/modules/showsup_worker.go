@@ -446,18 +446,18 @@ func (j *showsUpRemindJob) end(result showsUpRemindStep) {
 	var err error
 	switch result.outcome {
 	case showsUpRemindDone:
-		showsUpRemindSentCount.Add(1)
+		showsUpCount(&showsUpRemindSentCount, "remind", "sent")
 	case showsUpRemindDrop:
 		if !j.taken {
 			_, err = showsUpRemindTake(record, j.row.ID, j.token)
 		}
-		showsUpRemindDroppedCount.Add(1)
+		showsUpCount(&showsUpRemindDroppedCount, "remind", "dropped")
 	case showsUpRemindLost:
-		showsUpRemindDroppedCount.Add(1)
+		showsUpCount(&showsUpRemindDroppedCount, "remind", "dropped")
 	case showsUpRemindLater:
 		if j.taken {
 			if cancelled, cErr := showsUpRemindIsCancelled(record, j.client, j.row.ChatID, j.row.MessageID, j.row.UserID); cErr == nil && cancelled {
-				showsUpRemindDroppedCount.Add(1)
+				showsUpCount(&showsUpRemindDroppedCount, "remind", "dropped")
 				log.WithFields(j.fields()).Debug("[Presence] taken reminder was cancelled, not restored")
 				return
 			}
@@ -468,7 +468,7 @@ func (j *showsUpRemindJob) end(result showsUpRemindStep) {
 		} else {
 			err = reminder.Release(record, j.row.ID, j.token, false, 1, result.due)
 		}
-		showsUpRemindDeferredCount.Add(1)
+		showsUpCount(&showsUpRemindDeferredCount, "remind", "deferred")
 	}
 	if err != nil {
 		log.WithFields(j.fields()).Warnf("[Presence] %s: the reminder could not be updated", result.why)

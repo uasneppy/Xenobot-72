@@ -107,6 +107,16 @@ func Add(ctx context.Context, e Entry) (AddResult, error) {
 	}
 	result := Added
 	err := db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var existing int64
+		if err := tx.Model(&models.ChatReminder{}).
+			Where("chat_id = ? AND user_id = ? AND message_id = ?", e.ChatID, e.UserID, e.MessageID).
+			Count(&existing).Error; err != nil {
+			return err
+		}
+		if existing > 0 {
+			result = Duplicate
+			return nil
+		}
 		var member int64
 		if err := tx.Model(&models.ChatReminder{}).
 			Where("chat_id = ? AND user_id = ?", e.ChatID, e.UserID).Count(&member).Error; err != nil {

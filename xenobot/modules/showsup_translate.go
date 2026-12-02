@@ -168,7 +168,7 @@ func chatTranslateWorker() {
 			defer chatJobs.finish()
 			defer error_handling.RecoverFromPanic("chatTranslateProcess", "Chat")
 			if chatContext().Err() != nil {
-				chatTranslateShedCount.Add(1)
+				showsUpCount(&chatTranslateShedCount, "translate", "shed")
 				chatTranslateReleaseLatch(chatRedisClient(), task)
 				return
 			}
@@ -184,7 +184,7 @@ func chatTranslateEnqueue(task chatTranslateTask) bool {
 	chatJobs.start()
 	if chatDraining.Load() {
 		chatJobs.finish()
-		chatTranslateShedCount.Add(1)
+		showsUpCount(&chatTranslateShedCount, "translate", "shed")
 		return false
 	}
 	select {
@@ -192,7 +192,7 @@ func chatTranslateEnqueue(task chatTranslateTask) bool {
 		return true
 	default:
 		chatJobs.finish()
-		chatTranslateShedCount.Add(1)
+		showsUpCount(&chatTranslateShedCount, "translate", "shed")
 		log.WithField("chat_id", task.chatID).Debug("[Chat] translate queue full, job shed")
 		return false
 	}
@@ -210,18 +210,18 @@ func chatTranslateProcessTask(task chatTranslateTask) {
 
 	client := chatRedisClient()
 	if client == nil || !chatProviderConfigured(task.provider) || chatBreaker(task.provider).isPaused(task.chatID, raidNow()) {
-		chatTranslateShedCount.Add(1)
+		showsUpCount(&chatTranslateShedCount, "translate", "shed")
 		chatTranslateReleaseLatch(client, task)
 		return
 	}
 	switch chatReserveWith(client, task.chatID, task.userID, chatTranslateBudgetFamily,
 		chatTranslateUserHourlyBudget, chatTranslateChatHourlyBudget, chatTranslateGlobalHourlyBudget) {
 	case chatBudgetCapped:
-		chatTranslateCappedCount.Add(1)
+		showsUpCount(&chatTranslateCappedCount, "translate", "capped")
 		chatTranslateReleaseLatch(client, task)
 		return
 	case chatBudgetFault:
-		chatTranslateShedCount.Add(1)
+		showsUpCount(&chatTranslateShedCount, "translate", "shed")
 		chatTranslateReleaseLatch(client, task)
 		return
 	}
@@ -235,28 +235,33 @@ func chatTranslateProcessTask(task chatTranslateTask) {
 	answer, err := chatConverse(ctx, root, chatCall{Lane: chatTranslateLane, ChatID: task.chatID}, task.provider, req)
 	if err != nil {
 		if root.Err() != nil || ctx.Err() != nil {
-			chatTranslateShedCount.Add(1)
+			showsUpCount(&chatTranslateShedCount, "translate", "shed")
 		} else {
-			chatTranslateFailedCount.Add(1)
+			showsUpCount(&chatTranslateFailedCount, "translate", "failed")
 			log.WithFields(fields).Debugf("[Chat] the translation failed: %s", chatErrorClass(err))
 		}
 		chatTranslateReleaseLatch(client, task)
 		return
 	}
 	if answer.Outcome == chatRefused {
-		chatTranslateFailedCount.Add(1)
+		showsUpCount(&chatTranslateFailedCount, "translate", "failed")
 		return
 	}
 	translated, same := chatprompt.ParseTranslate(answer.Text)
 	if same {
-		chatTranslateSameCount.Add(1)
+		showsUpCount(&chatTranslateSameCount, "translate", "same")
 		return
 	}
 	if translated = chatFilterReplyMax(translated, chatprompt.TranslateMaxRunes); translated == "" {
-		chatTranslateFailedCount.Add(1)
+		showsUpCount(&chatTranslateFailedCount, "translate", "failed")
 		return
 	}
 	chatTranslateSend(ctx, client, task, language, translated)
+}
+
+// showsUpTranslateReplyText formats a translation under its header line. Shared with TestShowsUpTextsFitEveryLocale.
+func showsUpTranslateReplyText(header, translated string) string {
+	return header + "\n" + translated
 }
 
 // chatTranslateSend posts the translation as a plain reply to the logged message, never without its target (a deleted
@@ -269,20 +274,20 @@ func chatTranslateSend(ctx context.Context, client *redis.Client, task chatTrans
 	}
 	header := chatCannedTextWith(task.chatID, key, i18n.TranslationParams{"language": language})
 	if header == "" {
-		chatTranslateFailedCount.Add(1)
+		showsUpCount(&chatTranslateFailedCount, "translate", "failed")
 		return
 	}
 	job := chatJob{bot: task.bot, chatID: task.chatID, userID: task.userID, messageID: task.messageID, threadID: task.threadID}
-	sent, issued, err := chatSendReplyIssued(ctx, task.bot, job, header+"\n"+translated)
+	sent, issued, err := chatSendReplyIssued(ctx, task.bot, job, showsUpTranslateReplyText(header, translated))
 	if err != nil {
-		chatTranslateFailedCount.Add(1)
+		showsUpCount(&chatTranslateFailedCount, "translate", "failed")
 		log.WithFields(log.Fields{"chat_id": task.chatID, "user_id": task.userID}).Debugf("[Chat] the translation was not sent: %s", chatSendErrClass(err))
 		if !issued || showsUpRateLimited(err) {
 			chatTranslateReleaseLatch(client, task)
 		}
 		return
 	}
-	chatTranslateDoneCount.Add(1)
+	showsUpCount(&chatTranslateDoneCount, "translate", "done")
 	if sent != nil {
 		if err := chatRememberOwn(client, task.chatID, sent.MessageId); err != nil {
 			log.WithField("chat_id", task.chatID).Debugf("[Chat] translate reply not remembered: %s", chatRedisErrClass(err))

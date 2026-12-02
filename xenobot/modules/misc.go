@@ -403,6 +403,7 @@ func (moduleStruct) translate(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 	req, err := httpClient.Get(fmt.Sprintf("https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=%s&q=%s", url.QueryEscape(toLang), url.QueryEscape(strings.TrimSpace(origText))))
 	if err != nil {
+		log.WithFields(log.Fields{"chat_id": msg.Chat.Id}).Debugf("[Misc] translation request failed: %T", err)
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 		text, _ := tr.GetString("misc_translation_error")
 		_, _ = msg.Reply(b, text, nil)
@@ -411,23 +412,24 @@ func (moduleStruct) translate(b *gotgbot.Bot, ctx *ext.Context) error {
 	defer func(Body io.ReadCloser) {
 		err = Body.Close()
 		if err != nil {
-			log.Error(err)
+			log.WithField("chat_id", msg.Chat.Id).Debugf("[Misc] translation response close failed: %T", err)
 		}
 	}(req.Body)
 	all, err := io.ReadAll(io.LimitReader(req.Body, 1*1024*1024))
 	if err != nil {
+		log.WithFields(log.Fields{"chat_id": msg.Chat.Id, "status_code": req.StatusCode}).Debugf("[Misc] translation response read failed: %T", err)
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 		text, _ := tr.GetString("misc_translate_read_error")
-		_, _ = msg.Reply(b, text+": "+err.Error(), nil)
+		_, _ = msg.Reply(b, text, nil)
 		return ext.EndGroups
 	}
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	detectedLang, translatedText, parseErr := parseTranslateResponse(all)
 	if parseErr != nil {
 		log.WithFields(log.Fields{
-			"error":       parseErr,
-			"target_lang": toLang,
-			"response":    string(all),
+			"chat_id":      msg.Chat.Id,
+			"status_code":  req.StatusCode,
+			"response_len": len(all),
 		}).Warn("[Misc] Failed to parse translation response")
 		text, _ := tr.GetString("misc_translate_parse_error")
 		_, _ = msg.Reply(b, text, formatting.Shtml())

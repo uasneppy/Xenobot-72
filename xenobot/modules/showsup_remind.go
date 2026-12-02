@@ -222,7 +222,7 @@ func showsUpRemindCreate(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.Messa
 	}
 	if !showsUpRemindStampHeld(ctx, client, chatID, msgID, userID, updateID) {
 		if showsUpRemindDelete(ctx, chatID, userID, msgID) {
-			showsUpRemindCancelledCount.Add(1)
+			showsUpCount(&showsUpRemindCancelledCount, "remind", "cancelled")
 		}
 		return
 	}
@@ -241,7 +241,7 @@ func showsUpRemindCancel(ctx context.Context, mru *gotgbot.MessageReactionUpdate
 		}
 	}
 	if showsUpRemindDelete(ctx, chatID, userID, msgID) {
-		showsUpRemindCancelledCount.Add(1)
+		showsUpCount(&showsUpRemindCancelledCount, "remind", "cancelled")
 	}
 }
 
@@ -378,13 +378,13 @@ func showsUpRemindConfirm(ctx context.Context, b *gotgbot.Bot, chatID, userID, m
 	fields := log.Fields{"chat_id": chatID, "user_id": userID}
 	switch {
 	case err == nil:
-		showsUpRemindMadeCount.Add(1)
+		showsUpCount(&showsUpRemindMadeCount, "remind", "made")
 	case settingsEditIsForbidden(err) || !issued || showsUpRateLimited(err):
 		showsUpRemindDelete(ctx, chatID, userID, msgID)
-		showsUpRemindDroppedCount.Add(1)
+		showsUpCount(&showsUpRemindDroppedCount, "remind", "dropped")
 		log.WithFields(fields).Debugf("[Presence] the reminder confirmation was refused, the reminder is dropped: %s", chatSendErrClass(err))
 	default:
-		showsUpRemindMadeCount.Add(1)
+		showsUpCount(&showsUpRemindMadeCount, "remind", "made")
 		log.WithFields(fields).Debugf("[Presence] the reminder confirmation may not have arrived, the reminder is kept: %s", chatSendErrClass(err))
 	}
 }

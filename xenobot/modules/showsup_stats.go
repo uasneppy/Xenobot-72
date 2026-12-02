@@ -4,13 +4,22 @@ import (
 	"fmt"
 	"html"
 	"strings"
+	"sync/atomic"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/metrics"
 )
 
 // showsUpStatsFallbackHeading is the heading of the Shows Up section when the developer's language has no text for
 // showsup_stats_heading.
 const showsUpStatsFallbackHeading = "Gestures:"
+
+// showsUpCount increments an in-process Shows Up counter and mirrors it into the low-cardinality Prometheus metric
+// xenobot_showsup_events_total{feature,outcome}.
+func showsUpCount(counter *atomic.Int64, feature, outcome string) {
+	counter.Add(1)
+	metrics.ShowsUpEvents.WithLabelValues(feature, outcome).Inc()
+}
 
 // chatShowsUpStatsSection is the Shows Up part of the developer /stats (P39-23): the counters of the translate lane,
 // the reminders, the answers in kind and the rituals, numbers of this replica since its last restart, no text and no
