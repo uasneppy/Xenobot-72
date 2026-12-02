@@ -1118,6 +1118,22 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_btn_pa_media":          {30, 32},
 	"settings_btn_pa_morning":        {22, 24},
 	"settings_btn_pa_night":          {20, 22},
+
+	// Shows Up: the media screen of the Gestures sub-page and its typed add (Phase 39, P39-10, P39-20).
+	"settings_btn_pa_media_list": {30, 36},
+	"settings_pa_wait_ended":     {70, 90},
+	"settings_pe_title":          {20, 20},
+	"settings_pe_intro":          {150, 180},
+	"settings_pe_empty":          {30, 40},
+	"settings_pe_item_sticker":   {22, 24},
+	"settings_pe_item_gif":       {10, 10},
+	"settings_btn_pe_add":        {26, 30},
+	"settings_pe_wait":           {120, 150},
+	"settings_pe_saved":          {48, 64},
+	"settings_pe_refuse_kind":    {84, 100},
+	"settings_pe_refuse_full":    {84, 96},
+	"settings_pe_refuse_exists":  {48, 52},
+	"settings_pe_removed":        {40, 50},
 }
 
 // settingsAlertKeys are shown as answerCallbackQuery alerts: plain text, no tag, at most
@@ -1457,6 +1473,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 	fullWidthLabels := []string{
 		"settings_btn_msg_pm_open", "settings_btn_moddef_dur_off", "settings_btn_chat_presence",
 		"settings_btn_ph_unlink",
+		// The Gestures sub-page's media row and the media screen's Add button (Phase 39).
+		"settings_btn_pa_media_list", "settings_btn_pe_add",
 	}
 	// The editor's two-column buttons (UI-SPEC rows 28 to 38): at most 20 code points as
 	// written, icon included.

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
@@ -99,8 +100,8 @@ func TestSettingsGestures(t *testing.T) {
 				t.Errorf("the sub-page lacks %s:\n%s", key, text)
 			}
 		}
-		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 1, 1, 2}) {
-			t.Errorf("row widths = %v, want [1 1 1 1 1 1 2]", widths)
+		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 1, 1, 1, 2}) {
+			t.Errorf("row widths = %v, want [1 1 1 1 1 1 1 2] (Phase 39 plan 08 added the media row)", widths)
 		}
 		back, ok := settingsButtonByMarker(keyboard, "settings_btn_back")
 		if fields := settingsButtonFields(t, back); !ok || fields["a"] != settingsActOpen || fields["p"] != settingsPagePresence {
@@ -420,9 +421,13 @@ func TestSettingsGesturesCallbackBytes(t *testing.T) {
 	tr := i18n.MustNewTranslator("en")
 	for viewName, v := range settingsBlacklistWorstViews(tr) {
 		screens := map[string]settingsScreen{
-			"all off":  renderSettingsPresenceGestures(v, presence.Settings{}, settingsGesturesState{}, ""),
-			"all on":   renderSettingsPresenceGestures(v, settingsGesturesAllOn(), settingsGesturesState{MediaItems: presence.MaxMedia}, ""),
-			"presence": renderSettingsPresence(v, presence.Settings{}, true, ""),
+			"all off":     renderSettingsPresenceGestures(v, presence.Settings{}, settingsGesturesState{}, ""),
+			"all on":      renderSettingsPresenceGestures(v, settingsGesturesAllOn(), settingsGesturesState{MediaItems: presence.MaxMedia}, ""),
+			"presence":    renderSettingsPresence(v, presence.Settings{}, true, ""),
+			"media empty": renderSettingsPresenceMedia(v, nil, ""),
+			"media nine":  renderSettingsPresenceMedia(v, settingsMediaWorstItems(presence.MaxMedia-1), ""),
+			"media full":  renderSettingsPresenceMedia(v, settingsMediaWorstItems(presence.MaxMedia), ""),
+			"prompt":      renderSettingsPresenceMediaPrompt(v, time.Now(), true),
 		}
 		for name, screen := range screens {
 			if screen.Omitted != 0 {
@@ -434,6 +439,19 @@ func TestSettingsGesturesCallbackBytes(t *testing.T) {
 				}
 			}
 		}
+		if viewName != "private" {
+			continue
+		}
+		// The largest button is a delete (pn) at a 14-character chat ID and a 17-digit row ID.
+		largest := 0
+		for _, button := range settingsAllButtons(screens["media nine"].Keyboard.InlineKeyboard) {
+			if settingsButtonFields(t, button)["a"] == settingsActPresenceMediaRemove {
+				largest = max(largest, len(button.CallbackData))
+			}
+		}
+		if largest != 53 {
+			t.Errorf("the largest pn button is %d bytes, want 53", largest)
+		}
 	}
 }
 
@@ -442,7 +460,8 @@ func TestSettingsGesturesCallbackBytes(t *testing.T) {
 // inactive note a combination can show is shown, the media count at the cap, the save-failed notice and a 64-rune
 // title), once more with every switch on and everything unlocked, and the Presence page in its stored states, in all 8
 // languages: each fits 3800 UTF-16 units, two-column cells are at most 20 code points and full-width buttons at most
-// 40. The sub-page has exactly 7 rows and the Presence page 8.
+// 40. The sub-page has exactly 8 rows and the Presence page 8. The media screen (empty, nine and ten items with
+// 16-ampersand labels, under the full-list notice) and its prompt fit the same limits.
 func TestSettingsGesturesPageFitsEveryLocale(t *testing.T) {
 	withRealLocales(t)
 	check := func(t *testing.T, code, name string, screen settingsScreen, wantRows int) {
@@ -474,10 +493,15 @@ func TestSettingsGesturesPageFitsEveryLocale(t *testing.T) {
 		v.GroupTitle = strings.Repeat("Ж", 64)
 		locked := settingsGesturesState{MediaItems: presence.MaxMedia}
 		for i, stored := range settingsGesturesCombos() {
-			check(t, code, fmt.Sprintf("combo %d", i), renderSettingsPresenceGestures(v, stored, locked, warn), 7)
+			check(t, code, fmt.Sprintf("combo %d", i), renderSettingsPresenceGestures(v, stored, locked, warn), 8)
 		}
 		check(t, code, "unlocked", renderSettingsPresenceGestures(v, unlocked,
-			settingsGesturesState{MediaItems: presence.MaxMedia, ConvUnlocked: true, LogUnlocked: true}, warn), 7)
+			settingsGesturesState{MediaItems: presence.MaxMedia, ConvUnlocked: true, LogUnlocked: true}, warn), 8)
+		full := settingsNoticeWarn(settingsText(tr, "settings_pe_refuse_full", i18n.TranslationParams{"max": presence.MaxMedia}))
+		for n, rows := range map[int]int{0: 2, presence.MaxMedia - 1: 4, presence.MaxMedia: 3} {
+			check(t, code, fmt.Sprintf("media %d", n), renderSettingsPresenceMedia(v, settingsMediaWorstItems(n), full), rows)
+		}
+		check(t, code, "prompt", renderSettingsPresenceMediaPrompt(v, time.Now(), true), 1)
 		for _, convUnlocked := range []bool{false, true} {
 			stored := presence.Settings{ConsensusEnabled: true, RetractEnabled: true, CatStickerEnabled: true, AIReactMode: presence.AIReactModeMedium}
 			check(t, code, "presence", renderSettingsPresence(v, stored, convUnlocked, warn), 8)
@@ -495,7 +519,11 @@ func TestPhase39Codes(t *testing.T) {
 		t.Errorf("settingsMainOwnerRows = %d, want 17", settingsMainOwnerRows)
 	}
 	pr, _ := settingsPageByKey(settingsPagePresence)
-	for code, right := range map[string]settingsRight{settingsActPresenceGestures: settingsRightAdmin} {
+	for code, right := range map[string]settingsRight{
+		settingsActPresenceGestures: settingsRightAdmin, settingsActPresenceMedia: settingsRightAdmin,
+		settingsActPresenceMediaAdd: settingsRightChangeInfo, settingsActPresenceMediaCancel: settingsRightAdmin,
+		settingsActPresenceMediaRemove: settingsRightChangeInfo,
+	} {
 		entry, ok := settingsActions[code]
 		if !ok || entry.pageKey != settingsPagePresence {
 			t.Errorf("code %q maps to %+v (registered %v), want page %q", code, entry, ok, settingsPagePresence)
@@ -517,6 +545,19 @@ func TestPhase39Codes(t *testing.T) {
 	}
 	if settingsActPresenceGestures != "pa" {
 		t.Errorf("the Gestures action code = %q, want pa", settingsActPresenceGestures)
+	}
+	for got, want := range map[string]string{
+		settingsActPresenceMedia: "pe", settingsActPresenceMediaAdd: "pd",
+		settingsActPresenceMediaCancel: "pz", settingsActPresenceMediaRemove: "pn",
+	} {
+		if got != want {
+			t.Errorf("a media action code = %q, want %q", got, want)
+		}
+	}
+	typed, ok := settingsTypedLookup(settingsPagePresence, settingsPresencePartMedia)
+	if !ok || settingsPresencePartMedia != "g" || typed.Part != "g" || typed.CancelCode != settingsActPresenceMediaCancel ||
+		typed.Right != settingsRightChangeInfo || typed.WaitEndedKey != "settings_pa_wait_ended" || typed.Typed == nil {
+		t.Errorf("the media wait is registered as %+v (found %v), want part g, Cancel pz, settingsRightChangeInfo and settings_pa_wait_ended", typed, ok)
 	}
 	want := []string{"tw", "rq", "hg", "mz", "rn", "rg"}
 	var got []string

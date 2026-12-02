@@ -33,6 +33,11 @@ func settingsPhase33Codes() []settingsPhase33Code {
 		{settingsActPresenceLoreView, settingsPagePresence, []string{"v", "1"}},
 		// Phase 39: the Gestures sub-page.
 		{settingsActPresenceGestures, settingsPagePresence, nil},
+		// Phase 39: the media screen of the Gestures sub-page and its typed add.
+		{settingsActPresenceMedia, settingsPagePresence, nil},
+		{settingsActPresenceMediaAdd, settingsPagePresence, nil},
+		{settingsActPresenceMediaCancel, settingsPagePresence, []string{"t", settingsPresencePartMedia}},
+		{settingsActPresenceMediaRemove, settingsPagePresence, []string{"r", "1"}},
 	}
 }
 

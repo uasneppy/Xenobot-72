@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"maps"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	log "github.com/sirupsen/logrus"
@@ -90,14 +91,17 @@ type settingsGesturesState struct {
 	LogUnlocked  bool
 }
 
-// settingsPresenceGesturesActions is the page action set the Presence page registers for the sub-page.
+// settingsPresenceGesturesActions is the page action set the Presence page registers for the sub-page and its
+// media screen.
 func settingsPresenceGesturesActions() map[string]settingsPageAction {
-	return map[string]settingsPageAction{
+	actions := map[string]settingsPageAction{
 		settingsActPresenceGestures: {
 			Right: settingsRightAdmin, Validate: func(f map[string]string) bool { return f["c"] != "" },
 			Run: settingsPresenceRunGestures,
 		},
 	}
+	maps.Copy(actions, settingsPresenceMediaActions())
+	return actions
 }
 
 // settingsPresenceGesturesControls are the six switches, built from the table.
@@ -157,6 +161,9 @@ func renderSettingsPresenceGestures(v settingsView, stored presence.Settings, st
 		on := sw.read(stored)
 		label := settingsText(v.Tr, sw.buttonKey, i18n.TranslationParams{"state": settingsStateWord(v.Tr, on)})
 		k.row(settingsToggleButton(k, settingsPagePresence, sw.control, label, on)...)
+	}
+	if manage, ok := k.button(settingsText(v.Tr, "settings_btn_pa_media_list"), map[string]string{"a": settingsActPresenceMedia}); ok {
+		k.row(manage)
 	}
 	var nav []gotgbot.InlineKeyboardButton
 	if back, ok := k.button(settingsText(v.Tr, "settings_btn_back"), map[string]string{
