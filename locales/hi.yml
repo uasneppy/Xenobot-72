@@ -3770,6 +3770,7 @@ showsup_translate_header_cut: "🤓 अनुवाद ({language}, पहले
 showsup_remind_confirm: "🫡 नोट कर लिया: {group} के इस संदेश की याद मैं {date} को {time} ({zone}) पर दिलाऊँगा।"
 showsup_remind_line: "⏰ {group} में आपने जो याद दिलाने को कहा था, वह यह है।"
 showsup_remind_button: "↗ ग्रुप में खोलें"
+showsup_stats_heading: "इशारे (रिएक्शन कमांड, स्टिकर और GIF, अभिवादन):"
 settings_pm_view_intro: "इस ग्रुप के बारे में मैं यह याद रखता हूँ:"
 settings_ps_saved_card: "स्वभाव कार्ड सहेजा गया।"
 settings_ps_cleared_card: "स्वभाव कार्ड साफ़ किया गया।"

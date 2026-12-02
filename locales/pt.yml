@@ -4038,6 +4038,7 @@ showsup_translate_header_cut: "🤓 Tradução ({language}, primeiros 400 caract
 showsup_remind_confirm: "🫡 Anotado: vou lembrar você desta mensagem de {group} em {date} às {time} ({zone})."
 showsup_remind_line: "⏰ O lembrete que você pediu em {group}."
 showsup_remind_button: "↗ Abrir no grupo"
+showsup_stats_heading: "Gestos (comandos por reação, stickers e GIFs, saudações):"
 settings_pm_view_intro: "O que guardo sobre este grupo:"
 settings_ps_saved_card: "Cartão de caráter salvo."
 settings_ps_cleared_card: "Cartão de caráter limpo."

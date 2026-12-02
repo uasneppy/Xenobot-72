@@ -1,0 +1,38 @@
+package modules
+
+import (
+	"fmt"
+	"html"
+	"strings"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+)
+
+// showsUpStatsFallbackHeading is the heading of the Shows Up section when the developer's language has no text for
+// showsup_stats_heading.
+const showsUpStatsFallbackHeading = "Gestures:"
+
+// chatShowsUpStatsSection is the Shows Up part of the developer /stats (P39-23): the counters of the translate lane,
+// the reminders, the answers in kind and the rituals, numbers of this replica since its last restart, no text and no
+// ID. Its heading is in the developer's language (showsup_stats_heading), escaped; the labels are English, like every
+// other line of /stats. getStats appends it right after the conversation section, whose last line is the follow-ups'.
+func chatShowsUpStatsSection(tr *i18n.Translator) string {
+	heading := showsUpStatsFallbackHeading
+	if tr != nil {
+		if text, err := tr.GetString("showsup_stats_heading"); err == nil && strings.TrimSpace(text) != "" {
+			heading = strings.TrimSpace(text)
+		}
+	}
+	return "\n    <b>" + html.EscapeString(heading) + "</b>" +
+		fmt.Sprintf("\n        translate: done %d, same %d, shed %d, capped %d, failed %d",
+			chatTranslateDoneCount.Load(), chatTranslateSameCount.Load(), chatTranslateShedCount.Load(),
+			chatTranslateCappedCount.Load(), chatTranslateFailedCount.Load()) +
+		fmt.Sprintf("\n        reminders: made %d, sent %d, dropped %d, deferred %d, cancelled %d",
+			showsUpRemindMadeCount.Load(), showsUpRemindSentCount.Load(), showsUpRemindDroppedCount.Load(),
+			showsUpRemindDeferredCount.Load(), showsUpRemindCancelledCount.Load()) +
+		fmt.Sprintf("\n        stickers and GIFs: sent %d, missed %d, dropped %d",
+			showsUpBanterSentCount.Load(), showsUpBanterMissedCount.Load(), showsUpBanterDroppedCount.Load()) +
+		fmt.Sprintf("\n        rituals: sent %d, silent %d, skipped %d, failed %d",
+			showsUpRitualSentCount.Load(), showsUpRitualSilentCount.Load(), showsUpRitualSkippedCount.Load(),
+			showsUpRitualFailedCount.Load())
+}

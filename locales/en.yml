@@ -2812,6 +2812,7 @@ showsup_translate_header_cut: "🤓 Translation into {language} (first 400 chara
 showsup_remind_confirm: "🫡 Noted: I will remind you about this message in {group} on {date} at {time} ({zone})."
 showsup_remind_line: "⏰ The reminder you asked for in {group}."
 showsup_remind_button: "↗ Open in the group"
+showsup_stats_heading: "Gestures (reaction commands, stickers and GIFs, greetings):"
 settings_pm_view_intro: "What I keep about this group:"
 settings_ps_saved_card: "Character card saved."
 settings_ps_cleared_card: "Character card cleared."

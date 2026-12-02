@@ -31,12 +31,15 @@ var showsUpLocaleLimits = map[string]showsUpLimit{
 	"showsup_remind_confirm": {100, 120},
 	"showsup_remind_line":    {50, 70},
 	"showsup_remind_button":  {24, 28},
+	// The heading of the developer /stats section; the code escapes it into a bold tag, so it holds no markup.
+	"showsup_stats_heading": {64, 72},
 }
 
 // showsUpPlainKeys are the showsup_ keys sent with no parse mode: they may hold no tag and no entity.
 var showsUpPlainKeys = []string{
 	"showsup_translate_header", "showsup_translate_header_cut",
 	"showsup_remind_confirm", "showsup_remind_line", "showsup_remind_button",
+	"showsup_stats_heading",
 }
 
 // TestShowsUpLocaleKeys checks every showsup_ key in all 8 locales: present and not blank, within its ceiling, no

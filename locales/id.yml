@@ -4047,6 +4047,7 @@ showsup_translate_header_cut: "🤓 Terjemahan ({language}, 400 karakter pertama
 showsup_remind_confirm: "🫡 Dicatat: saya akan mengingatkan Anda tentang pesan ini di {group} pada {date} pukul {time} ({zone})."
 showsup_remind_line: "⏰ Pengingat yang Anda minta di {group}."
 showsup_remind_button: "↗ Buka di grup"
+showsup_stats_heading: "Gestur (perintah reaksi, stiker dan GIF, sapaan):"
 settings_pm_view_intro: "Yang saya ingat tentang grup ini:"
 settings_ps_saved_card: "Kartu karakter disimpan."
 settings_ps_cleared_card: "Kartu karakter dihapus."

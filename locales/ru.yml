@@ -3862,6 +3862,7 @@ showsup_translate_header_cut: "🤓 Перевод ({language}, первые 400
 showsup_remind_confirm: "🫡 Записал: напомню вам об этом сообщении из группы {group} {date} в {time} ({zone})."
 showsup_remind_line: "⏰ Напоминание, о котором вы просили в группе {group}."
 showsup_remind_button: "↗ Открыть в группе"
+showsup_stats_heading: "Жесты (команды реакциями, стикеры и GIF, приветствия):"
 settings_pm_view_intro: "Что я помню об этой группе:"
 settings_ps_saved_card: "Карточка характера сохранена."
 settings_ps_cleared_card: "Карточка характера очищена."
