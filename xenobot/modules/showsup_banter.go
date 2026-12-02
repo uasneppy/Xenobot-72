@@ -1,0 +1,270 @@
+package modules
+
+import (
+	"context"
+	"errors"
+	"math/rand/v2"
+	"sync/atomic"
+	"time"
+
+	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/redis/go-redis/v9"
+	log "github.com/sirupsen/logrus"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
+)
+
+// Stickers and GIFs (Phase 39, SHOW-02, P39-11, P39-12). A member who answers the bot with a bare sticker or GIF (a
+// reply to a message the conversation feature sent, with no caption) sometimes gets a sticker or GIF of the group's
+// own list back instead of a text reply. The branch runs inside the conversation job, after the member's cooldown and
+// before the breaker and the budgets, so an answer in kind costs no provider unit; it is deterministic (a roll, a chat
+// cooldown, a daily cap, never the same item twice in a row) and no AI picks the item. A miss, and every failure that
+// sent nothing, falls through to the normal text reply.
+
+const (
+	// showsUpBanterSticker and showsUpBanterGIF are the two kinds of a member's message the branch answers; they equal
+	// the kinds of the media list.
+	showsUpBanterSticker = models.ChatPresenceMediaSticker
+	showsUpBanterGIF     = models.ChatPresenceMediaGIF
+)
+
+var (
+	// showsUpBanterChance is the chance, in percent, that an answer in kind is tried when the gate is open, and
+	// showsUpBanterRoll the roll (a variable so a test can fix it).
+	showsUpBanterChance = 50
+	showsUpBanterRoll   = func() bool {
+		return showsUpBanterChance > 0 && rand.IntN(100) < showsUpBanterChance // #nosec G404 -- non-cryptographic banter sampling
+	}
+	// showsUpBanterPick picks an index below n (a variable so a test can fix it).
+	showsUpBanterPick = func(n int) int {
+		return rand.IntN(n) // #nosec G404 -- non-cryptographic item choice
+	}
+	// showsUpBanterCooldown is the least time between two answers in kind in a group, showsUpBanterDayCap the most a
+	// group gets in its own day, showsUpBanterDayTTL how long a day count lives and showsUpBanterLastTTL how long the
+	// last item sent is remembered. Package variables only so a test can shrink them.
+	showsUpBanterCooldown = 10 * time.Minute
+	showsUpBanterDayCap   = 6
+	showsUpBanterDayTTL   = 48 * time.Hour
+	showsUpBanterLastTTL  = 7 * 24 * time.Hour
+	// showsUpBanterMedia reads a group's list fresh and showsUpBanterDelete deletes one stale item; variables so a test
+	// can make them fail.
+	showsUpBanterMedia  = presence.ListMedia
+	showsUpBanterDelete = presence.DeleteMediaByID
+
+	// The media counters (P39-23), in memory per replica: an item sent, an answer in kind that fell through to the text
+	// reply (the gate closed, the roll lost or a rate limit), and a stale item deleted after a 400.
+	showsUpBanterSentCount    atomic.Int64
+	showsUpBanterMissedCount  atomic.Int64
+	showsUpBanterDroppedCount atomic.Int64
+)
+
+// showsUpBanterGateScript checks the chat cooldown and the day count of the answers in kind, takes the cooldown on a
+// go, and returns the last item sent, in one step. KEYS[1] the cooldown, KEYS[2] the day count, KEYS[3] the last item
+// (all of one {<chat>} slot); ARGV[1] the cooldown in seconds, ARGV[2] the day cap. It answers {1, last} on a go and
+// {0, last} otherwise; the day is counted only after a send.
+var showsUpBanterGateScript = redis.NewScript(`
+local last = redis.call('GET', KEYS[3]) or ''
+if redis.call('EXISTS', KEYS[1]) == 1 then return {0, last} end
+local d = tonumber(redis.call('GET', KEYS[2]) or '0') or 0
+if d >= tonumber(ARGV[2]) then return {0, last} end
+redis.call('SET', KEYS[1], '1', 'EX', ARGV[1])
+return {1, last}
+`)
+
+func showsUpBanterCooldownKey(chatID int64) string { return presenceChatTag(chatID) + "mb:cd" }
+
+func showsUpBanterDayKey(chatID int64, day string) string {
+	return presenceChatTag(chatID) + "mb:day:" + day
+}
+
+func showsUpBanterLastKey(chatID int64) string { return presenceChatTag(chatID) + "mb:last" }
+
+// showsUpBanterKindOf is the kind of a member's message the branch may answer in kind: a sticker, or a GIF with no
+// caption, that replies to one of the bot's messages; "" for anything else.
+func showsUpBanterKindOf(b *gotgbot.Bot, msg *gotgbot.Message) string {
+	if b == nil || msg == nil || msg.Caption != "" {
+		return ""
+	}
+	reply := extraction.ReplyTarget(msg)
+	if reply == nil || reply.From == nil || reply.From.Id != b.Id {
+		return ""
+	}
+	switch {
+	case msg.Sticker != nil:
+		return showsUpBanterSticker
+	case msg.Animation != nil:
+		return showsUpBanterGIF
+	}
+	return ""
+}
+
+// showsUpBanter is the answer-in-kind branch of a conversation job (P39-11). It reports whether the job is over: true
+// after a sent item, a deleted reply target or a send whose outcome is unknown (never twice), false when the normal
+// text reply follows (banter off, no item, the gate closed, the roll lost, a stale item or a rate limit). It makes the
+// job's one presence settings read, which request building then reuses.
+func showsUpBanter(ctx, root context.Context, client *redis.Client, job *chatJob) bool {
+	settings, err := chatJobPresence(ctx, job)
+	if err != nil || !settings.MediaBanter || presenceIsStaffGroup(job.chatID) || presenceIsLockedDown(job.chatID) {
+		return false
+	}
+	fields := log.Fields{"chat_id": job.chatID, "user_id": job.userID}
+	items, err := showsUpBanterMedia(ctx, job.chatID)
+	if err != nil {
+		log.WithFields(fields).Debug("[Chat] the sticker and GIF list could not be read")
+		return false
+	}
+	if len(items) == 0 {
+		return false
+	}
+	open, last := showsUpBanterGate(ctx, client, job.chatID)
+	if !open {
+		showsUpBanterMissedCount.Add(1)
+		return false
+	}
+	if !showsUpBanterRoll() {
+		showsUpBanterMissedCount.Add(1)
+		showsUpBanterGiveBack(client, job.chatID)
+		return false
+	}
+	item := showsUpBanterChoose(items, job.banterKind, last)
+	sent, err := showsUpBanterSend(ctx, job, item)
+	switch {
+	case err == nil:
+		showsUpBanterSentCount.Add(1)
+		showsUpBanterRecord(ctx, client, job.chatID, item, sent)
+		return true
+	case root.Err() != nil:
+		chatShedCount.Add(1)
+		return true
+	case chatReplyTargetGone(err):
+		chatShedCount.Add(1)
+		showsUpBanterGiveBack(client, job.chatID)
+		log.WithFields(fields).Debug("[Chat] the addressed message was deleted before the answer in kind, nothing sent")
+		return true
+	case showsUpRateLimited(err):
+		showsUpBanterMissedCount.Add(1)
+		showsUpBanterGiveBack(client, job.chatID)
+		return false
+	case showsUpBanterRefused(err):
+		showsUpBanterDroppedCount.Add(1)
+		showsUpBanterGiveBack(client, job.chatID)
+		record, cancel := showsUpRecordContext(ctx)
+		defer cancel()
+		if _, delErr := showsUpBanterDelete(record, job.chatID, item.ID); delErr != nil {
+			log.WithFields(fields).Debug("[Chat] a refused sticker or GIF could not be deleted from the list")
+		}
+		log.WithFields(fields).Debug("[Chat] a sticker or GIF of the list was refused and deleted")
+		return false
+	}
+	chatFailedCount.Add(1)
+	log.WithFields(fields).Warnf("[Chat] the answer in kind could not be sent: %s", chatSendErrClass(err))
+	return true
+}
+
+// showsUpBanterGate runs the gate script: whether the cooldown is free and the day's cap not reached (the cooldown is
+// then taken), and the last item sent. No client or a Redis error is a no.
+func showsUpBanterGate(ctx context.Context, client *redis.Client, chatID int64) (bool, string) {
+	if client == nil {
+		return false, ""
+	}
+	rCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	day := chimeDayOf(ctx, chatID)
+	answer, err := showsUpBanterGateScript.Run(rCtx, client,
+		[]string{showsUpBanterCooldownKey(chatID), showsUpBanterDayKey(chatID, day), showsUpBanterLastKey(chatID)},
+		int(showsUpBanterCooldown.Seconds()), showsUpBanterDayCap).Slice()
+	if err != nil || len(answer) != 2 {
+		log.WithField("chat_id", chatID).Debugf("[Chat] the answer-in-kind gate failed: %s", chatRedisErrClass(err))
+		return false, ""
+	}
+	won, _ := answer[0].(int64)
+	last, _ := answer[1].(string)
+	return won == 1, last
+}
+
+// showsUpBanterGiveBack gives the chat cooldown back after a try that sent nothing. Best effort, on its own context.
+func showsUpBanterGiveBack(client *redis.Client, chatID int64) {
+	if client == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	if err := client.Del(ctx, showsUpBanterCooldownKey(chatID)).Err(); err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Chat] the answer-in-kind cooldown could not be given back: %s", chatRedisErrClass(err))
+	}
+}
+
+// showsUpBanterChoose picks the item to send: one of the member's kind when the list has any, else any item, and never
+// the last item sent when another is there to choose.
+func showsUpBanterChoose(items []models.ChatPresenceMedia, kind, last string) models.ChatPresenceMedia {
+	pool := make([]models.ChatPresenceMedia, 0, len(items))
+	for _, item := range items {
+		if item.Kind == kind {
+			pool = append(pool, item)
+		}
+	}
+	if len(pool) == 0 {
+		pool = items
+	}
+	if len(pool) > 1 && last != "" {
+		fresh := make([]models.ChatPresenceMedia, 0, len(pool))
+		for _, item := range pool {
+			if item.FileUniqueID != last {
+				fresh = append(fresh, item)
+			}
+		}
+		if len(fresh) > 0 {
+			pool = fresh
+		}
+	}
+	return pool[showsUpBanterPick(len(pool))]
+}
+
+// showsUpBanterSend sends the item as a reply to the member's message, in its topic, never without its reply target,
+// through the conversation pacer.
+func showsUpBanterSend(ctx context.Context, job *chatJob, item models.ChatPresenceMedia) (*gotgbot.Message, error) {
+	reply := &gotgbot.ReplyParameters{MessageId: job.messageID, AllowSendingWithoutReply: false}
+	var sent *gotgbot.Message
+	err := chatPaced(ctx, func(callCtx context.Context) error {
+		var sendErr error
+		if item.Kind == showsUpBanterGIF {
+			sent, sendErr = job.bot.SendAnimationWithContext(callCtx, job.chatID, gotgbot.InputFileByID(item.FileID),
+				&gotgbot.SendAnimationOpts{MessageThreadId: job.threadID, ReplyParameters: reply})
+			return sendErr
+		}
+		sent, sendErr = job.bot.SendStickerWithContext(callCtx, job.chatID, gotgbot.InputFileByID(item.FileID),
+			&gotgbot.SendStickerOpts{MessageThreadId: job.threadID, ReplyParameters: reply})
+		return sendErr
+	})
+	return sent, err
+}
+
+// showsUpBanterRefused reports a 400 that is not about the reply target: the stored file ID is stale or refused
+// (P39-12).
+func showsUpBanterRefused(err error) bool {
+	var tgErr *gotgbot.TelegramError
+	return errors.As(err, &tgErr) && tgErr.Code == 400
+}
+
+// showsUpBanterRecord books a sent item: the day count, the last item and the sent message among the feature's own, so
+// a reply to it continues the conversation. Best effort.
+func showsUpBanterRecord(ctx context.Context, client *redis.Client, chatID int64, item models.ChatPresenceMedia, sent *gotgbot.Message) {
+	record, cancel := showsUpRecordContext(ctx)
+	defer cancel()
+	day := chimeDayOf(record, chatID)
+	pipe := client.TxPipeline()
+	pipe.Incr(record, showsUpBanterDayKey(chatID, day))
+	pipe.Expire(record, showsUpBanterDayKey(chatID, day), showsUpBanterDayTTL)
+	pipe.Set(record, showsUpBanterLastKey(chatID), item.FileUniqueID, showsUpBanterLastTTL)
+	if _, err := pipe.Exec(record); err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Chat] the answer in kind could not be counted: %s", chatRedisErrClass(err))
+	}
+	if sent == nil {
+		return
+	}
+	if err := chatRememberOwn(client, chatID, sent.MessageId); err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Chat] the answer in kind could not be remembered: %s", chatRedisErrClass(err))
+	}
+}

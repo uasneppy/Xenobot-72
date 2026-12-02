@@ -244,6 +244,7 @@ func chatJobOf(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, provider stri
 	if msg.IsTopicMessage {
 		job.threadID = msg.MessageThreadId
 	}
+	job.banterKind = showsUpBanterKindOf(b, msg)
 	if chatMessageHasAudio(msg) {
 		job.audioSeen++
 	}

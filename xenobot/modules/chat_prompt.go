@@ -280,7 +280,7 @@ func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambi
 		}
 		return text
 	}
-	voice := chatVoiceOf(ctx, job.chatID, job.threadID)
+	voice := chatVoiceOfJob(ctx, job)
 	req := chatRequest{
 		Static: chatprompt.StaticFor(code),
 		Dynamic: chatprompt.Dynamic(chatprompt.Chat{

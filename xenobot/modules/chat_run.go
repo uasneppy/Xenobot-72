@@ -14,6 +14,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 )
@@ -83,6 +84,12 @@ type chatJob struct {
 	// lore is the group's lore items, read by chatProcessJob when the group has lore switched on; the
 	// request builder puts them first in the user text as untrusted background.
 	lore []string
+	// banterKind is "sticker" or "gif" for a bare sticker or GIF that replies to the bot (Phase 39, P39-11), else
+	// empty: only then does the job try an answer in kind.
+	banterKind string
+	// pres is the job's one read of the group's presence settings, made by chatJobPresence; request building reuses
+	// it, so the answer-in-kind branch adds no read.
+	pres *presenceSettingsMemo
 }
 
 var (
@@ -287,6 +294,11 @@ func chatProcessJob(job chatJob) {
 		chatShedCount.Add(1)
 		return
 	}
+	// A bare sticker or GIF reply may be answered in kind (P39-11): before the breaker and the budgets, so it costs no
+	// provider unit; the branch reports whether the job is over.
+	if job.banterKind != "" && showsUpBanter(ctx, root, client, &job) {
+		return
+	}
 	breaker := chatBreaker(job.provider)
 	if breaker.isPaused(job.chatID, raidNow()) {
 		chatShedCount.Add(1)
@@ -401,6 +413,18 @@ func chatProcessJob(job chatJob) {
 	if memories {
 		chatMemoryOfferHook(job, text)
 	}
+}
+
+// chatJobPresence returns the group's presence settings for a job, read once and kept on the job (an error is kept
+// too), so the answer-in-kind branch and request building share one read.
+func chatJobPresence(ctx context.Context, job *chatJob) (presence.Settings, error) {
+	if job.pres == nil {
+		readCtx, cancel := context.WithTimeout(ctx, chatWatchTimeout)
+		settings, err := presenceSettingsGet(readCtx, job.chatID)
+		cancel()
+		job.pres = &presenceSettingsMemo{settings: settings, err: err}
+	}
+	return job.pres.settings, job.pres.err
 }
 
 // chatAmbientContextTurns returns recent same-thread room chatter when both Owner
