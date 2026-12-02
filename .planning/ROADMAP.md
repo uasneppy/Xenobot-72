@@ -193,7 +193,7 @@ Plans:
 - [x] 39-09-PLAN.md
 - [x] 39-10-PLAN.md
 - [x] 39-11-PLAN.md
-- [ ] 39-12-PLAN.md
+- [x] 39-12-PLAN.md
 - [ ] 39-13-PLAN.md
 
 ### Phase 40: Bigger Bets
@@ -217,5 +217,5 @@ Phases execute in numeric order: 38 → 39 → 40 (36 and 37 are already shipped
 | 36. Member Memory Notes | v1.4 | Built outside GSD | Complete | 2026-11-28 |
 | 37. Speaks Up | v1.4 | Built outside GSD | Complete | 2026-11-29 |
 | 38. Remembers | v1.4 | 24/24 | Complete | 2026-12-02 |
-| 39. Shows Up | v1.4 | 11/19 | In Progress | - |
+| 39. Shows Up | v1.4 | 12/19 | In Progress | - |
 | 40. Bigger Bets | v1.4 | 0/TBD | Not started | - |
