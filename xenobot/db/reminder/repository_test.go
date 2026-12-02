@@ -164,6 +164,7 @@ func TestReminderAdd(t *testing.T) {
 		for msg := int64(1); msg <= MaxOpenPerMember; msg++ {
 			mustAdd(t, ctx, entryFor(chatID, 5, msg, due), Added)
 		}
+		mustAdd(t, ctx, entryFor(chatID, 5, MaxOpenPerMember, due), Duplicate)
 		mustAdd(t, ctx, entryFor(chatID, 5, 99, due), MemberCapped)
 		mustAdd(t, ctx, entryFor(chatID, 6, 99, due), Added)
 		if rows := storedRows(t, chatID); len(rows) != MaxOpenPerMember+1 {

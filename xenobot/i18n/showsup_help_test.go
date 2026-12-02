@@ -66,8 +66,8 @@ func TestShowsUpHelpTexts(t *testing.T) {
 		}
 		if total := lockdownHelpLength(help); total > lockdownHelpTelegramLimit {
 			t.Errorf("%s: chat_help_msg is %d UTF-16 units, over Telegram's %d", lang, total, lockdownHelpTelegramLimit)
-		} else if lang == "es" && total > lockdownHelpTelegramLimit-100 {
-			t.Errorf("es: chat_help_msg is %d UTF-16 units, want <= %d (>= 100 units headroom)", total, lockdownHelpTelegramLimit-100)
+		} else if total > lockdownHelpTelegramLimit-100 {
+			t.Errorf("%s: chat_help_msg is %d UTF-16 units, want <= %d (>= 100 units headroom)", lang, total, lockdownHelpTelegramLimit-100)
 		}
 	}
 }

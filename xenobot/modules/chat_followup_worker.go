@@ -514,6 +514,9 @@ func (r *followupRun) ask() (string, followupVerdict) {
 // nothing, puts the row back; any other failure, an unknown outcome included, leaves it deleted, because a
 // lost follow-up is better than a second one.
 func (r *followupRun) deliver(text string) followupVerdict {
+	if hour := r.local().Hour(); hour < followupWindowStart || hour >= followupWindowEnd {
+		return followupVerdict{end: followupDefer, due: followupNextTen(followupNow(), r.loc), gapBack: true, why: "outside the window"}
+	}
 	// A forget that landed during the provider call and whose delete failed is still honoured here.
 	if v := r.checkForgotten(); v.end != followupGo {
 		return v

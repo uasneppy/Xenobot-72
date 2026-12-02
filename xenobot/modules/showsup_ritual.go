@@ -266,9 +266,9 @@ func showsUpRitualOffer(ctx context.Context, b *gotgbot.Bot, client *redis.Clien
 	}
 	switch {
 	case !showsUpRitualHeard(ctx, client, chatID, now):
-		showsUpRitualSilentCount.Add(1)
+		showsUpCount(&showsUpRitualSilentCount, "ritual", "silent")
 	case presenceIsStaffGroup(chatID) || presenceIsLockedDown(chatID):
-		showsUpRitualSkippedCount.Add(1)
+		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
 	case chatRitualEnqueue(task):
 		return true
 	}
@@ -317,7 +317,7 @@ func chatRitualWorker() {
 			defer showsUpRitualUnqueue(task.key())
 			defer error_handling.RecoverFromPanic("chatRitualProcess", "Chat")
 			if chatContext().Err() != nil {
-				showsUpRitualSkippedCount.Add(1)
+				showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
 				return
 			}
 			chatRitualProcess(task)
@@ -331,7 +331,7 @@ func chatRitualEnqueue(task chatRitualTask) bool {
 	chatJobs.start()
 	if chatDraining.Load() {
 		chatJobs.finish()
-		showsUpRitualSkippedCount.Add(1)
+		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
 		return false
 	}
 	select {
@@ -339,7 +339,7 @@ func chatRitualEnqueue(task chatRitualTask) bool {
 		return true
 	default:
 		chatJobs.finish()
-		showsUpRitualSkippedCount.Add(1)
+		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
 		log.WithField("chat_id", task.chatID).Debug("[Chat] ritual queue full, the group waits for the next tick")
 		return false
 	}
@@ -367,7 +367,7 @@ func chatRitualProcessTask(task chatRitualTask) {
 	defer cancel()
 	client := chatRedisClient()
 	if client == nil {
-		showsUpRitualSkippedCount.Add(1)
+		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
 		return
 	}
 	end, why := chatRitualRun(ctx, root, client, task)
@@ -386,7 +386,7 @@ func chatRitualProcessTask(task chatRitualTask) {
 func chatRitualRun(ctx, root context.Context, client *redis.Client, task chatRitualTask) (showsUpRitualEnd, string) {
 	day, due := showsUpRitualDue(showsUpNow(), chatClock(ctx, task.chatID), task.kind, task.chatID)
 	if !due || day != task.day {
-		showsUpRitualSkippedCount.Add(1)
+		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
 		return showsUpRitualLost, "outside window"
 	}
 	if !showsUpTake(ctx, client, showsUpRitualClaimKey(task.chatID, task.kind, task.day), showsUpRitualClaimTTL) {
@@ -394,36 +394,36 @@ func chatRitualRun(ctx, root context.Context, client *redis.Client, task chatRit
 	}
 	provider, why := chatRitualAllowed(ctx, client, task)
 	if why == "silent" {
-		showsUpRitualSilentCount.Add(1)
+		showsUpCount(&showsUpRitualSilentCount, "ritual", "silent")
 		return showsUpRitualGiveBack, why
 	}
 	if why != "" {
-		showsUpRitualSkippedCount.Add(1)
+		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
 		return showsUpRitualGiveBack, why
 	}
 	if tries, err := showsUpRitualCountTry(ctx, client, task); err != nil {
-		showsUpRitualFailedCount.Add(1)
+		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
 		return showsUpRitualGiveBack, "try count failed"
 	} else if tries > int64(showsUpRitualMaxTries) {
-		showsUpRitualSkippedCount.Add(1)
+		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
 		return showsUpRitualKeep, "the day's tries are used up"
 	}
 	if chatBreaker(provider).isPaused(task.chatID, raidNow()) {
-		showsUpRitualFailedCount.Add(1)
+		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
 		return showsUpRitualGiveBack, "provider paused"
 	}
 	if chatReserveChat(client, task.chatID, chatRitualBudgetFamily,
 		chatRitualChatHourlyBudget, chatRitualGlobalHourlyBudget) != chatBudgetReserved {
-		showsUpRitualFailedCount.Add(1)
+		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
 		return showsUpRitualGiveBack, "budget"
 	}
 	answer, err := chatConverse(ctx, root, chatCall{Lane: chatRitualLane, ChatID: task.chatID}, provider, chatRitualRequest(ctx, task))
 	if err != nil {
 		if root.Err() != nil || errors.Is(err, context.Canceled) {
-			showsUpRitualSkippedCount.Add(1)
+			showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
 			return showsUpRitualGiveBack, "shutdown"
 		}
-		showsUpRitualFailedCount.Add(1)
+		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
 		return showsUpRitualGiveBack, "provider error " + chatErrorClass(err)
 	}
 	text := ""
@@ -431,7 +431,7 @@ func chatRitualRun(ctx, root context.Context, client *redis.Client, task chatRit
 		text = chatFilterReplyMax(answer.Text, chatprompt.RitualMaxRunes)
 	}
 	if text == "" {
-		showsUpRitualFailedCount.Add(1)
+		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
 		return showsUpRitualGiveBack, "no line"
 	}
 	return chatRitualSend(ctx, root, client, task, text)
@@ -523,17 +523,17 @@ func chatRitualSend(ctx, root context.Context, client *redis.Client, task chatRi
 	switch {
 	case err == nil:
 	case !issued && root.Err() != nil:
-		showsUpRitualSkippedCount.Add(1)
+		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
 		return showsUpRitualGiveBack, "shutdown"
 	case !issued || (root.Err() == nil && showsUpRateLimited(err)):
-		showsUpRitualFailedCount.Add(1)
+		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
 		return showsUpRitualGiveBack, "rate limited"
 	default:
-		showsUpRitualFailedCount.Add(1)
+		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
 		log.WithField("chat_id", task.chatID).Warnf("[Chat] the ritual line could not be sent: %s", chatSendErrClass(err))
 		return showsUpRitualKeep, "send outcome unknown"
 	}
-	showsUpRitualSentCount.Add(1)
+	showsUpCount(&showsUpRitualSentCount, "ritual", "sent")
 	record, cancel := showsUpRecordContext(ctx)
 	defer cancel()
 	if err := client.Set(record, showsUpRitualLastKey(task.chatID), showsUpNow().Unix(), showsUpRitualLastTTL).Err(); err != nil {

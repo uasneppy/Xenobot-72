@@ -17,6 +17,9 @@ func TestAdminImportBlacklistModeStaysEffective(t *testing.T) {
 	t.Cleanup(func() {
 		db.DB.Where("chat_id = ?", chatID).Delete(&models.BlacklistSettings{})
 	})
+	if err := db.DB.Create(&models.Chat{ChatId: chatID, ChatName: "t"}).Error; err == nil {
+		t.Cleanup(func() { db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}) })
+	}
 	seed := func(t *testing.T) {
 		t.Helper()
 		db.DB.Where("chat_id = ?", chatID).Delete(&models.BlacklistSettings{})

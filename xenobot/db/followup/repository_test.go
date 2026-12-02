@@ -122,6 +122,7 @@ func TestFollowupAdd(t *testing.T) {
 		for _, day := range []string{"2026-12-03", "2026-12-04", "2026-12-05"} {
 			mustAdd(t, ctx, entryFor(chatID, 5, day, due), Added)
 		}
+		mustAdd(t, ctx, entryFor(chatID, 5, "2026-12-05", due), Duplicate)
 		mustAdd(t, ctx, entryFor(chatID, 5, "2026-12-06", due), MemberCapped)
 		mustAdd(t, ctx, entryFor(chatID, 6, "2026-12-06", due), Added)
 		if rows := storedRows(t, chatID); len(rows) != 4 {

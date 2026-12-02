@@ -121,11 +121,11 @@ func showsUpBanter(ctx, root context.Context, client *redis.Client, job *chatJob
 	}
 	open, last := showsUpBanterGate(ctx, client, job.chatID)
 	if !open {
-		showsUpBanterMissedCount.Add(1)
+		showsUpCount(&showsUpBanterMissedCount, "banter", "missed")
 		return false
 	}
 	if !showsUpBanterRoll() {
-		showsUpBanterMissedCount.Add(1)
+		showsUpCount(&showsUpBanterMissedCount, "banter", "missed")
 		showsUpBanterGiveBack(client, job.chatID)
 		return false
 	}
@@ -133,7 +133,7 @@ func showsUpBanter(ctx, root context.Context, client *redis.Client, job *chatJob
 	sent, err := showsUpBanterSend(ctx, job, item)
 	switch {
 	case err == nil:
-		showsUpBanterSentCount.Add(1)
+		showsUpCount(&showsUpBanterSentCount, "banter", "sent")
 		showsUpBanterRecord(ctx, client, job.chatID, item, sent)
 		return true
 	case root.Err() != nil:
@@ -145,11 +145,11 @@ func showsUpBanter(ctx, root context.Context, client *redis.Client, job *chatJob
 		log.WithFields(fields).Debug("[Chat] the addressed message was deleted before the answer in kind, nothing sent")
 		return true
 	case showsUpRateLimited(err):
-		showsUpBanterMissedCount.Add(1)
+		showsUpCount(&showsUpBanterMissedCount, "banter", "missed")
 		showsUpBanterGiveBack(client, job.chatID)
 		return false
 	case showsUpBanterRefused(err):
-		showsUpBanterDroppedCount.Add(1)
+		showsUpCount(&showsUpBanterDroppedCount, "banter", "dropped")
 		showsUpBanterGiveBack(client, job.chatID)
 		record, cancel := showsUpRecordContext(ctx)
 		defer cancel()
@@ -159,7 +159,7 @@ func showsUpBanter(ctx, root context.Context, client *redis.Client, job *chatJob
 		log.WithFields(fields).Debug("[Chat] a sticker or GIF of the list was refused and deleted")
 		return false
 	case showsUpBanterChatRefused(err):
-		showsUpBanterMissedCount.Add(1)
+		showsUpCount(&showsUpBanterMissedCount, "banter", "missed")
 		showsUpBanterGiveBack(client, job.chatID)
 		log.WithFields(fields).Debugf("[Chat] the answer in kind was refused by the chat, keeping the list: %s", chatSendErrClass(err))
 		return false

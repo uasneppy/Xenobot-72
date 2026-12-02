@@ -7,11 +7,15 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
+
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/metrics"
 )
 
 // TestShowsUpStats: the developer /stats carries the Shows Up counters (P39-23) under a heading in the developer's
-// language, right after the conversation section's follow-up line and before the web captcha's section, numbers only.
+// language, right after the conversation section's follow-up line and before the web captcha's section, numbers only,
+// and Shows Up counter increments mirror into Prometheus.
 func TestShowsUpStats(t *testing.T) {
 	withRealLocales(t)
 	counters := []*atomic.Int64{
@@ -59,6 +63,18 @@ func TestShowsUpStats(t *testing.T) {
 		}
 		if web := strings.Index(text, captchaWebStatsSection()); web < at+len(section) {
 			t.Fatalf("the web captcha section does not follow the Shows Up section:\n%s", text)
+		}
+	})
+
+	t.Run("counters mirror into Prometheus metrics", func(t *testing.T) {
+		beforeMetric := testutil.ToFloat64(metrics.ShowsUpEvents.WithLabelValues("translate", "done"))
+		beforeAtomic := chatTranslateDoneCount.Load()
+		showsUpCount(&chatTranslateDoneCount, "translate", "done")
+		if got := chatTranslateDoneCount.Load(); got != beforeAtomic+1 {
+			t.Fatalf("atomic count = %d, want %d", got, beforeAtomic+1)
+		}
+		if got := testutil.ToFloat64(metrics.ShowsUpEvents.WithLabelValues("translate", "done")); got != beforeMetric+1 {
+			t.Fatalf("Prometheus metric = %v, want %v", got, beforeMetric+1)
 		}
 	})
 }

@@ -266,7 +266,7 @@ func TestShowsUpTextsFitEveryLocale(t *testing.T) {
 			return value
 		}
 		messages := map[string]string{
-			"translation": text("showsup_translate_header_cut", i18n.TranslationParams{"language": language}) + "\n" + wide,
+			"translation": showsUpTranslateReplyText(text("showsup_translate_header_cut", i18n.TranslationParams{"language": language}), wide),
 			"confirmation": text("showsup_remind_confirm", i18n.TranslationParams{
 				"group": title, "date": "2026-12-31", "time": "10:00", "zone": "UTC+14:00",
 			}),
