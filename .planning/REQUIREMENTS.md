@@ -42,9 +42,9 @@ Milestone goal: the bot feels like a real member of a group. Phases 36 and 37 we
 
 ### Shows up (Phase 39, intent; refined by its own research and design)
 
-- [ ] **SHOW-01**: Members can use chosen reactions as commands on a message (🤓 translate, 🫡 remind me, 🏆 highlight: Telegram's reaction list has no 🌐, 🔔 or 📌, see the Phase 39 design), opt-in per group and with the same consent and cost guards as the other presence features.
-- [ ] **SHOW-02**: The bot can send stickers and GIFs itself, rarely and in character, within strict budgets.
-- [ ] **SHOW-03**: The bot can keep timezone rituals in a group's own zone (for example a morning and night line), opt-in and quiet by default.
+- [x] **SHOW-01**: Members can use chosen reactions as commands on a message (🤓 translate, 🫡 remind me, 🏆 highlight: Telegram's reaction list has no 🌐, 🔔 or 📌, see the Phase 39 design), opt-in per group and with the same consent and cost guards as the other presence features.
+- [x] **SHOW-02**: The bot can send stickers and GIFs itself, rarely and in character, within strict budgets.
+- [x] **SHOW-03**: The bot can keep timezone rituals in a group's own zone (for example a morning and night line), opt-in and quiet by default.
 
 ### Bigger bets (Phase 40, intent; refined by its own research and design)
 
@@ -91,15 +91,15 @@ Which phases cover which requirements. Updated during roadmap creation.
 | RET-02 | Phase 38 | Complete |
 | SET-01 | Phase 38 | Complete |
 | SAFE-01 | Phase 38 | Complete |
-| SHOW-01 | Phase 39 | Pending |
-| SHOW-02 | Phase 39 | Pending |
-| SHOW-03 | Phase 39 | Pending |
+| SHOW-01 | Phase 39 | Complete |
+| SHOW-02 | Phase 39 | Complete |
+| SHOW-03 | Phase 39 | Complete |
 | BIG-01 | Phase 40 | Pending |
 | BIG-02 | Phase 40 | Pending |
 | BIG-03 | Phase 40 | Pending |
 
 **Coverage:**
-- v1.4 requirements: 21 total (4 already satisfied, 17 pending)
+- v1.4 requirements: 21 total (18 complete, 3 pending)
 - Mapped to phases: 21
 - Unmapped: 0 ✓
 

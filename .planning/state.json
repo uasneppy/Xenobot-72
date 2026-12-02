@@ -21,7 +21,7 @@
     {
       "number": "39",
       "name": "Shows Up",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "40",
@@ -30,9 +30,9 @@
     }
   ],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 4 of 5 · 60% · ready to verify"
+    "command": "/gsd-discuss-phase 40",
+    "label": "Phase 39 complete (4 of 5 · 80%) — ready for merge/release",
+    "reason": "Phase 39 verified (`39-VERIFICATION.md`, `SHOW-01..03` complete)"
   },
-  "updated_at": "2026-12-02T11:32:42.702Z"
+  "updated_at": "2026-12-02T19:55:00Z"
 }

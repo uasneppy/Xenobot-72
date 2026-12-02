@@ -4,18 +4,18 @@ milestone: v1.4
 milestone_name: A Real Member
 current_phase: 39
 current_phase_name: Shows Up
-status: verifying
-stopped_at: Completed 39-24-PLAN.md (review-fix batch 39-20..39-24)
-last_updated: "2026-12-02T19:50:00Z"
+status: complete
+stopped_at: Verified Phase 39 (`39-VERIFICATION.md`)
+last_updated: "2026-12-02T19:55:00Z"
 last_activity: 2026-12-02
-last_activity_desc: Phase 39 review-fix batch complete — ready for verification
-state_head: 5497e5c
+last_activity_desc: Phase 39 complete — verified 14/14 truths (human_needed live checks)
+state_head: c613154
 progress:
   total_phases: 5
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 48
   completed_plans: 48
-  percent: 60
+  percent: 80
 ---
 
 # Project State
@@ -26,16 +26,16 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 See: .planning/ROADMAP.md (v1.4 A Real Member — Phases 36–40; 36–37 shipped outside GSD, 38–40 planned)
 
 **Core value:** My trusted staff can protect every one of my communities from one place. We act on a bad actor across all groups at once, and the bot never lets anyone act in a group where they aren't an admin.
-**Current focus:** Phase 39 — Shows Up
+**Current focus:** Phase 39 — Shows Up (Complete; ready for REL-2 merge & release)
 
 ## Current Position
 
-Phase: 39 (Shows Up) — VERIFYING
+Phase: 39 (Shows Up) — COMPLETE
 Plan: 24 of 24
-Status: Review-fix batch complete — verifying Phase 39
-Last activity: 2026-12-02 — Completed 39-20..39-24 review-fix batch
+Status: Verified (14/14 truths, status human_needed for live Telegram/LLM checks)
+Last activity: 2026-12-02 — Phase 39 verified complete
 
-Progress: [██████░░░░] 60% (3 of 5 v1.4 phases complete)
+Progress: [████████░░] 80% (4 of 5 v1.4 phases complete)
 
 
 ## Performance Metrics

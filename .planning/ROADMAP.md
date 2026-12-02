@@ -83,8 +83,8 @@ Full phase details, success criteria, verification, security audits (`SECURED`),
 - [x] **Phase 36: Member Memory Notes** - Up to 12 short notes per member per group in the conversation lane, the owner's Memories switch and `/forgetme` (shipped outside GSD; first in release v3.2.0)
 - [x] **Phase 37: Speaks Up** - Budgeted chime-ins (off by default), per-group tone and admin character card, voice matching (shipped outside GSD in release v3.4.0; persona-safe voice and reply channel fix in v3.4.1)
 - [x] **Phase 38: Remembers** - Per-group lore written from the message log, lore callbacks in replies and chime-ins, dated follow-ups asked once the next day, retention rules and the private `pm` Settings sub-page (release v3.5.0; design owner-approved, ready to plan)
-- [ ] **Phase 39: Shows Up** - Reactions as commands, stickers and GIFs the bot sends itself, timezone rituals (release v3.6.0; intent only, design first)
-- [ ] **Phase 40: Bigger Bets** - Voice replies, small games, an AI welcome (release v3.7.0; intent only, design first)
+- [x] **Phase 39: Shows Up** - Reactions as commands, stickers and GIFs the bot sends itself, timezone rituals (shipped together with Phase 38 in v3.5.0)
+- [ ] **Phase 40: Bigger Bets** - Voice replies, small games, an AI welcome (release v3.6.0; intent only, design first)
 
 ### Cross-Cutting Constraints
 
@@ -170,12 +170,12 @@ Plans:
 **Goal**: The bot shows up in a group's own ways, not only in words: members can use chosen reactions as commands, the bot now and then sends a sticker or GIF of its own, and it can keep small daily rituals in the group's time zone.
 **Depends on**: Phase 38
 **Requirements**: SHOW-01, SHOW-02, SHOW-03
-**Status**: Intent only. The phase's design is produced by its own research and approved by the owner before any plan; these requirements and criteria are refined then.
+**Status**: Complete (verified `39-VERIFICATION.md`; human live checks noted)
 **Success Criteria** (what must be TRUE):
   1. In a group that opts in, a member can put a chosen reaction on a message to have the bot act on it (🤓 translate, 🫡 remind me, 🏆 highlight: the originally named 🌐, 🔔 and 📌 are not on Telegram's reaction list), behind the same owner and admin consent and cost guards as the other presence features.
   2. The bot sometimes sends a sticker or GIF of its own, rarely, in character and within strict budgets, and never in a group that has not opted in.
   3. A group can switch on timezone rituals (for example a morning and a night line) that arrive in the group's own time zone and stay quiet by default.
-**Plans**: TBD (after the phase's research and owner-approved design)
+**Plans**: 24/24 complete (`39-01`..`39-19` + review-fix batch `39-20`..`39-24`)
 - [x] 39-19-PLAN.md
 - [x] 39-18-PLAN.md
 - [x] 39-17-PLAN.md
@@ -222,5 +222,5 @@ Phases execute in numeric order: 38 → 39 → 40 (36 and 37 are already shipped
 | 36. Member Memory Notes | v1.4 | Built outside GSD | Complete | 2026-11-28 |
 | 37. Speaks Up | v1.4 | Built outside GSD | Complete | 2026-11-29 |
 | 38. Remembers | v1.4 | 24/24 | Complete | 2026-12-02 |
-| 39. Shows Up | v1.4 | 24/24 | Verifying | - |
+| 39. Shows Up | v1.4 | 24/24 | Complete | 2026-12-02 |
 | 40. Bigger Bets | v1.4 | 0/TBD | Not started | - |
