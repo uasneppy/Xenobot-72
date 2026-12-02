@@ -47,6 +47,7 @@ var (
 	showsUpRemindMinLead       = 6 * time.Hour
 	showsUpRemindCreateTimeout = 12 * time.Second
 	showsUpRemindStampTTL      = 10 * time.Minute
+	showsUpRemindCancelTTL     = time.Hour
 	// showsUpRemindAdd stores a reminder and showsUpRemindDeleteOne deletes one; variables only so a test can run a
 	// removal between the insert and the re-check, or make a delete fail.
 	showsUpRemindAdd       = reminder.Add
@@ -60,19 +61,31 @@ var (
 	showsUpRemindDroppedCount   atomic.Int64
 )
 
-// showsUpRemindStampScript is the strict compare-and-set of an emoji's stamp (P39-08). KEYS: the stamp. ARGV: the
-// update ID, the TTL in seconds. It writes the stamp and answers 1 only when the update is newer than the stored stamp,
-// else 0 (stale), so an older update never overwrites a newer one and a redelivered update is stale.
+// showsUpRemindStampScript is the strict compare-and-set of an emoji's stamp (P39-08) plus the cancel tombstone
+// (WR-01). KEYS: the stamp, the cancel tombstone. ARGV: the update ID, the stamp TTL in seconds, "1" on removal or "0"
+// on add, the cancel tombstone TTL in seconds. It writes the stamp and answers 1 only when the update is newer than the
+// stored stamp, else 0 (stale), atomically setting the tombstone on a removal and clearing it on a newer add.
 var showsUpRemindStampScript = redis.NewScript(`
 local cur = tonumber(redis.call('GET', KEYS[1]) or '0') or 0
 if tonumber(ARGV[1]) <= cur then return 0 end
 redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+if ARGV[3] == '1' then
+	redis.call('SET', KEYS[2], '1', 'EX', ARGV[4])
+else
+	redis.call('DEL', KEYS[2])
+end
 return 1
 `)
 
 // showsUpRemindStampKey is the stamp of one member's remind emoji on one message.
 func showsUpRemindStampKey(chatID, msgID, userID int64) string {
 	return presenceChatTag(chatID) + "rmd:s:" + strconv.FormatInt(msgID, 10) + ":" + strconv.FormatInt(userID, 10)
+}
+
+// showsUpRemindCancelKey is the durable cancel tombstone written when a member removes 🫡, so a rate-limited forward
+// never restores the row and any restored row drops before Take (WR-01).
+func showsUpRemindCancelKey(chatID, msgID, userID int64) string {
+	return presenceChatTag(chatID) + "rmd:x:" + strconv.FormatInt(msgID, 10) + ":" + strconv.FormatInt(userID, 10)
 }
 
 // showsUpRecordContext is the context of a reminder row write: it survives a cancelled run and is bounded.
@@ -158,7 +171,7 @@ func showsUpRemindCreate(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.Messa
 	if err != nil || !chatAudienceAllows(ctx, b, conv.Audience, chatID, userID) {
 		return
 	}
-	if ok, err := showsUpRemindStamp(ctx, client, chatID, msgID, userID, updateID); !ok {
+	if ok, err := showsUpRemindStamp(ctx, client, chatID, msgID, userID, updateID, false); !ok {
 		if err != nil {
 			log.WithFields(fields).Debugf("[Presence] the remind stamp could not be written: %s", chatRedisErrClass(err))
 		}
@@ -200,13 +213,13 @@ func showsUpRemindCreate(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.Messa
 	showsUpRemindConfirm(ctx, b, chatID, userID, msgID, text)
 }
 
-// showsUpRemindCancel is the removal path (P39-08): the stamp, then the delete. A stale stamp (a newer add holds it)
-// deletes nothing. Without Redis, or when the stamp cannot be written, the removal is honoured anyway: a reminder the
-// member may have cancelled is never kept on a guess.
+// showsUpRemindCancel is the removal path (P39-08): the stamp and cancel tombstone, then the delete. A stale stamp (a
+// newer add holds it) deletes nothing. Without Redis, or when the stamp cannot be written, the removal is honoured
+// anyway: a reminder the member may have cancelled is never kept on a guess.
 func showsUpRemindCancel(ctx context.Context, mru *gotgbot.MessageReactionUpdated, updateID int64) {
 	chatID, userID, msgID := mru.Chat.Id, mru.User.Id, mru.MessageId
 	if client := presenceRedisClient(); client != nil {
-		ok, err := showsUpRemindStamp(ctx, client, chatID, msgID, userID, updateID)
+		ok, err := showsUpRemindStamp(ctx, client, chatID, msgID, userID, updateID, true)
 		if err == nil && !ok {
 			return
 		}
@@ -216,19 +229,42 @@ func showsUpRemindCancel(ctx context.Context, mru *gotgbot.MessageReactionUpdate
 	}
 }
 
-// showsUpRemindStamp applies the strict stamp of this update; an update without an ID (only in tests) skips it.
-func showsUpRemindStamp(ctx context.Context, client *redis.Client, chatID, msgID, userID, updateID int64) (bool, error) {
-	if updateID == 0 {
-		return true, nil
-	}
+// showsUpRemindStamp applies the strict stamp of this update and atomically updates the cancel tombstone (set on
+// removal, cleared on add); an update without an ID (only in tests) still updates the tombstone directly.
+func showsUpRemindStamp(ctx context.Context, client *redis.Client, chatID, msgID, userID, updateID int64, cancelMark bool) (bool, error) {
 	rCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
 	defer cancel()
-	applied, err := showsUpRemindStampScript.Run(rCtx, client, []string{showsUpRemindStampKey(chatID, msgID, userID)},
-		updateID, int64(showsUpRemindStampTTL.Seconds())).Int()
+	cancelKey := showsUpRemindCancelKey(chatID, msgID, userID)
+	if updateID == 0 {
+		if cancelMark {
+			_ = client.Set(rCtx, cancelKey, "1", showsUpRemindCancelTTL).Err()
+		} else {
+			_ = client.Del(rCtx, cancelKey).Err()
+		}
+		return true, nil
+	}
+	mode := "0"
+	if cancelMark {
+		mode = "1"
+	}
+	applied, err := showsUpRemindStampScript.Run(rCtx, client,
+		[]string{showsUpRemindStampKey(chatID, msgID, userID), cancelKey},
+		updateID, int64(showsUpRemindStampTTL.Seconds()), mode, int64(showsUpRemindCancelTTL.Seconds())).Int()
 	if err != nil {
 		return false, err
 	}
 	return applied == 1, nil
+}
+
+// showsUpRemindIsCancelled reports whether a member removed 🫡 within the cancel tombstone window.
+func showsUpRemindIsCancelled(ctx context.Context, client *redis.Client, chatID, msgID, userID int64) (bool, error) {
+	if client == nil {
+		return false, nil
+	}
+	rCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	n, err := client.Exists(rCtx, showsUpRemindCancelKey(chatID, msgID, userID)).Result()
+	return n > 0, err
 }
 
 // showsUpRemindStampHeld reports whether the stamp still names this update after the insert. A newer removal, a read

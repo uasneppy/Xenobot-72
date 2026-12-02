@@ -33,6 +33,7 @@ type showsUpWorkerClient struct {
 	memberErr  error
 	forwardErr error
 	onMember   func(ctx context.Context)
+	onForward  func(ctx context.Context)
 	forwards   []map[string]any
 }
 
@@ -54,14 +55,20 @@ func (c *showsUpWorkerClient) RequestWithContext(ctx context.Context, token, met
 		}
 	case "forwardMessage":
 		c.mu.Lock()
-		defer c.mu.Unlock()
+		hook := c.onForward
+		c.onForward = nil
 		copied := make(map[string]any, len(params))
 		for key, value := range params {
 			copied[key] = value
 		}
 		c.forwards = append(c.forwards, copied)
-		if c.forwardErr != nil {
-			return nil, c.forwardErr
+		err := c.forwardErr
+		c.mu.Unlock()
+		if hook != nil {
+			hook(ctx)
+		}
+		if err != nil {
+			return nil, err
 		}
 		return json.RawMessage(fmt.Sprintf(`{"message_id":%d,"date":1,"chat":{"id":%v,"type":"private"}}`, 7000+len(c.forwards), params["chat_id"])), nil
 	}
@@ -358,6 +365,11 @@ func TestShowsUpWorkerDefers(t *testing.T) {
 				return presence.Settings{}, errors.New("db down")
 			})
 		}, false},
+		{"staff group lookup unreadable", func(t *testing.T) {
+			chatSwap(t, &presenceStaffChecked, func(int64) (*models.StaffGroup, error) {
+				return nil, errors.New("db down")
+			})
+		}, false},
 		{"forward rate limited (429)", func(*testing.T) {
 			env.worker.set(nil, &gotgbot.TelegramError{Method: "forwardMessage", Code: 429, Description: "Too Many Requests"}, nil)
 		}, true},
@@ -435,6 +447,55 @@ func TestShowsUpWorkerForgetDuringSend(t *testing.T) {
 		env.cycle()
 		env.wantNothingSent(t, carol.Id, 0, "take failed")
 		env.wantPending(t, carol.Id, env.clock().Add(10*time.Minute), "take failed")
+	})
+}
+
+// TestShowsUpWorkerCancelDuringForward: a 🫡 removed while a rate-limited forward is in flight sets the cancel
+// tombstone so Restore is skipped and nothing is sent later, a restored row with the tombstone drops before Take, and
+// a newer 🫡 add clears the tombstone.
+func TestShowsUpWorkerCancelDuringForward(t *testing.T) {
+	t.Run("removal during a rate-limited forward prevents restore and later delivery", func(t *testing.T) {
+		env := newShowsUpWorkerEnv(t)
+		alice := env.member("Alice")
+		env.seed(alice.Id, 981)
+		env.worker.mu.Lock()
+		env.worker.forwardErr = &gotgbot.TelegramError{Method: "forwardMessage", Code: 429, Description: "Too Many Requests"}
+		env.worker.onForward = func(context.Context) {
+			env.untap(alice, 981)
+		}
+		env.worker.mu.Unlock()
+		env.cycle()
+		if rows := env.memberRows(alice.Id); len(rows) != 0 {
+			t.Fatalf("the cancelled reminder was restored: %+v", rows)
+		}
+		env.worker.set(nil, nil, nil)
+		env.at(env.clock().Add(showsUpRemindBusyWait+time.Minute), "Europe/Kyiv")
+		if claimed := env.cycle(); claimed != 0 || env.worker.forwardCount() != 1 {
+			t.Fatalf("after cancel and 429: claimed %d, forwards %d, want 0 and 1", claimed, env.worker.forwardCount())
+		}
+	})
+
+	t.Run("cancel tombstone drops a restored row and a newer add clears it", func(t *testing.T) {
+		env := newShowsUpWorkerEnv(t)
+		bob := env.member("Bob")
+		env.untap(bob, 982)
+		env.seed(bob.Id, 982)
+		env.cycle()
+		if rows := env.memberRows(bob.Id); len(rows) != 0 || env.worker.forwardCount() != 0 {
+			t.Fatalf("restored row with cancel tombstone: rows %+v, forwards %d; want 0 and 0", rows, env.worker.forwardCount())
+		}
+
+		carol := env.member("Carol")
+		env.at(showsUpRemindDefaultNow(t), "Europe/Kyiv")
+		env.tap(carol, 983)
+		env.untap(carol, 983)
+		env.tap(carol, 983)
+		env.fake.setStatus(carol.Id, "member")
+		env.at(showsUpWorkerDefaultNow(t), "Europe/Kyiv")
+		env.cycle()
+		if env.worker.forwardCount() != 1 {
+			t.Fatalf("after cancel then re-add: forwards = %d, want 1", env.worker.forwardCount())
+		}
 	})
 }
 

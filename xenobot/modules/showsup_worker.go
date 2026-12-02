@@ -254,7 +254,7 @@ func showsUpRemindProcessRow(b *gotgbot.Bot, row models.ChatReminder, token stri
 	}
 	job.loc = chatClock(ctx, row.ChatID)
 	steps := []func() showsUpRemindStep{
-		job.overdue, job.group, job.window, job.forgotten, job.member, job.forgotten,
+		job.overdue, job.group, job.window, job.forgotten, job.cancelled, job.member, job.forgotten, job.cancelled,
 	}
 	for _, step := range steps {
 		if result := step(); result.outcome != showsUpRemindNext {
@@ -275,10 +275,13 @@ func (j *showsUpRemindJob) overdue() showsUpRemindStep {
 	return showsUpRemindStep{}
 }
 
-// group drops a reminder of a Staff Group (an unreadable answer counts as one) or of a group whose Remind switch is
-// off, read fresh; a switch that cannot be read waits.
+// group drops a reminder of a Staff Group or of a group whose Remind switch is off, read fresh; an unreadable answer
+// for either waits (WR-02).
 func (j *showsUpRemindJob) group() showsUpRemindStep {
-	if presenceIsStaffGroup(j.row.ChatID) {
+	switch row := presenceStaffLookup(j.row.ChatID); {
+	case row == presenceUnknownStaffGroup:
+		return j.busy("staff group unreadable")
+	case row != nil:
 		return showsUpRemindDropStep("staff group")
 	}
 	settings, err := showsUpRemindSwitch(j.ctx, j.row.ChatID)
@@ -309,6 +312,19 @@ func (j *showsUpRemindJob) forgotten() showsUpRemindStep {
 		return j.busy("forget marker unreadable")
 	case at > 0 && j.row.CreatedAt.Unix() <= at:
 		return showsUpRemindDropStep("member forgotten")
+	}
+	return showsUpRemindStep{}
+}
+
+// cancelled drops a reminder whose 🫡 cancel tombstone is set (a removal while a forward was taken or a delete that
+// raced Restore); an unreadable tombstone waits.
+func (j *showsUpRemindJob) cancelled() showsUpRemindStep {
+	cancelled, err := showsUpRemindIsCancelled(j.ctx, j.client, j.row.ChatID, j.row.MessageID, j.row.UserID)
+	switch {
+	case err != nil:
+		return j.busy("cancel marker unreadable")
+	case cancelled:
+		return showsUpRemindDropStep("reminder cancelled")
 	}
 	return showsUpRemindStep{}
 }
@@ -438,6 +454,11 @@ func (j *showsUpRemindJob) end(result showsUpRemindStep) {
 		showsUpRemindDroppedCount.Add(1)
 	case showsUpRemindLater:
 		if j.taken {
+			if cancelled, cErr := showsUpRemindIsCancelled(record, j.client, j.row.ChatID, j.row.MessageID, j.row.UserID); cErr == nil && cancelled {
+				showsUpRemindDroppedCount.Add(1)
+				log.WithFields(j.fields()).Debug("[Presence] taken reminder was cancelled, not restored")
+				return
+			}
 			var restored bool
 			if restored, err = reminder.Restore(record, j.row, result.due); err == nil && !restored {
 				log.WithFields(j.fields()).Debug("[Presence] a taken reminder could not be put back; it is dropped")
