@@ -1523,14 +1523,14 @@ Covers every in-scope finding from `39-REVIEW.md` (WR-01..WR-05 and IN-01, IN-02
 
 | Finding | Summary | Plan | Status |
 |---|---|---|---|
-| WR-01 | Cancel tombstone `rmd:x:<msg>:<user>` (1h TTL) written atomically on cancel, cleared on newer add, checked before `member`, before `Take`, and before `Restore` | 39-20 | PLANNED |
-| WR-02 | Transient Staff Group error (`presenceUnknownStaffGroup`) defers 10 min instead of dropping claimed reminders | 39-20 | PLANNED |
-| WR-03 | `showsUpPaced` tracks whether the Telegram call was actually issued; `!issued` treated like a rate limit at forward, remind confirmation, and ritual send | 39-21 | PLANNED |
-| IN-01 | `chatTranslateSend` keeps the per-message latch on an unknown send outcome and releases it only on `!issued` or `showsUpRateLimited(err)` | 39-21 | PLANNED |
-| WR-04 | Cache `HasProtectedContent` (`rmd:pc`, 10 min) and enforce an hourly add budget (`rmd:b`: 10/member, 200/group, 2000/global) before the stamp (Ruling departing from P39-06 'no cooldown') | 39-22 | PLANNED |
-| WR-05 | Delete banter item only on file-error 400s; non-file 400s keep the item, return the cooldown, and fall through to text reply | 39-23 | PLANNED |
-| IN-02 | Ritual job re-checks its window (`showsUpRitualDue`) before taking the daily claim | 39-24 | PLANNED |
-| IN-03 | `showsUpRitualNextPage` wraps and re-lists from `RitualCursorStart` in the same tick when an exact page multiple returns empty | 39-24 | PLANNED |
-| IN-05 | Spanish `chat_help_msg` shortened to leave >= 100 UTF-16 units headroom below 4096 | 39-24 | PLANNED |
-| IN-08 | `showsup_ritual.go` reserves only group and global budget units (`chatReserveChat`) instead of double-counting user ID 0 | 39-24 | PLANNED |
+| WR-01 | Cancel tombstone `rmd:x:<msg>:<user>` (1h TTL) written atomically on cancel, cleared on newer add, checked before `member`, before `Take`, and before `Restore` | 39-20 | DONE |
+| WR-02 | Transient Staff Group error (`presenceUnknownStaffGroup`) defers 10 min instead of dropping claimed reminders | 39-20 | DONE |
+| WR-03 | `showsUpPaced` tracks whether the Telegram call was actually issued; `!issued` treated like a rate limit at forward, remind confirmation, and ritual send | 39-21 | DONE |
+| IN-01 | `chatTranslateSend` keeps the per-message latch on an unknown send outcome and releases it only on `!issued` or `showsUpRateLimited(err)` | 39-21 | DONE |
+| WR-04 | Cache `HasProtectedContent` (`rmd:pc`, 10 min) and enforce an hourly add budget (`rmd:b`: 10/member, 200/group, 2000/global) before the stamp (Ruling departing from P39-06 'no cooldown') | 39-22 | DONE |
+| WR-05 | Delete banter item only on file-error 400s; non-file 400s keep the item, return the cooldown, and fall through to text reply | 39-23 | DONE |
+| IN-02 | Ritual job re-checks its window (`showsUpRitualDue`) before taking the daily claim | 39-24 | DONE |
+| IN-03 | `showsUpRitualNextPage` wraps and re-lists from `RitualCursorStart` in the same tick when an exact page multiple returns empty | 39-24 | DONE |
+| IN-05 | Spanish `chat_help_msg` shortened to leave >= 100 UTF-16 units headroom below 4096 | 39-24 | DONE |
+| IN-08 | `showsup_ritual.go` reserves only group and global budget units (`chatReserveChat`) instead of double-counting user ID 0 | 39-24 | DONE |
 

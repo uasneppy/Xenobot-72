@@ -195,6 +195,11 @@ Plans:
 - [x] 39-11-PLAN.md
 - [x] 39-12-PLAN.md
 - [x] 39-13-PLAN.md
+- [x] 39-20-PLAN.md
+- [x] 39-21-PLAN.md
+- [x] 39-22-PLAN.md
+- [x] 39-23-PLAN.md
+- [x] 39-24-PLAN.md
 
 ### Phase 40: Bigger Bets
 **Goal**: The bot takes a few bigger swings at being a member: it can answer with its own voice, play small games with members, and welcome a newcomer in its own words.
@@ -217,5 +222,5 @@ Phases execute in numeric order: 38 → 39 → 40 (36 and 37 are already shipped
 | 36. Member Memory Notes | v1.4 | Built outside GSD | Complete | 2026-11-28 |
 | 37. Speaks Up | v1.4 | Built outside GSD | Complete | 2026-11-29 |
 | 38. Remembers | v1.4 | 24/24 | Complete | 2026-12-02 |
-| 39. Shows Up | v1.4 | 19/19 | In Progress | - |
+| 39. Shows Up | v1.4 | 24/24 | Verifying | - |
 | 40. Bigger Bets | v1.4 | 0/TBD | Not started | - |
