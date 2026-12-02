@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v1.4
 milestone_name: A Real Member
-current_phase: 38
-current_phase_name: Remembers
-status: phase_complete
+current_phase: 39
+current_phase_name: Shows Up
+status: executing
 stopped_at: Phase 38 verified (human_needed live checks only); ship next, then Phase 39 research and design
-last_updated: "2026-12-02T00:02:40.338Z"
+last_updated: "2026-12-02T00:40:04.956Z"
 last_activity: 2026-12-02
-last_activity_desc: Phase 38 verified, requirements marked complete
-state_head: 2fb0932c3bac79a627a8633ad8ca5b433927f0b7
+last_activity_desc: Phase 39 execution started
+state_head: b763759b15db1df47d4c18d25567f3404d4cf0e7
 progress:
   total_phases: 5
   completed_phases: 3
@@ -26,16 +26,16 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 See: .planning/ROADMAP.md (v1.4 A Real Member — Phases 36–40; 36–37 shipped outside GSD, 38–40 planned)
 
 **Core value:** My trusted staff can protect every one of my communities from one place. We act on a bad actor across all groups at once, and the bot never lets anyone act in a group where they aren't an admin.
-**Current focus:** Phase 38 — Remembers is built, reviewed, fixed and verified (live Telegram checks listed in 38-VERIFICATION.md are the owner's); Phase 39 — Shows Up is next
+**Current focus:** Phase 39 — Shows Up
 
 ## Current Position
 
-Phase: 38 (Remembers) — EXECUTING
-Plan: 19 of 19
-Status: Phase complete — ready for verification
-Last activity: 2026-12-01 — Phase 38 execution started
+Phase: 39 (Shows Up) — EXECUTING
+Plan: 1 of 19
+Status: Executing Phase 39
+Last activity: 2026-12-02 — Phase 39 execution started
 
-Progress: [████░░░░░░] 40% (2 of 5 v1.4 phases complete; no GSD plans yet)
+Progress: [██████░░░░] 60% (2 of 5 v1.4 phases complete; no GSD plans yet)
 
 
 ## Performance Metrics
