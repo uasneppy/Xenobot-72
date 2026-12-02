@@ -93,6 +93,17 @@ type Settings struct {
 	LoreEnabled bool `msgpack:"lo"`
 	// FollowupsEnabled lets the bot remember a member's dated plan and follow up on it.
 	FollowupsEnabled bool `msgpack:"fu"`
+	// ReactTranslate makes a member's translate reaction ask for a translation of the message (Phase 39).
+	ReactTranslate bool `msgpack:"xt"`
+	// ReactRemind makes a member's remind reaction save a private reminder of the message (Phase 39).
+	ReactRemind bool `msgpack:"xr"`
+	// ReactHighlight makes an admin's highlight reaction send the message to the Highlights Archive (Phase 39).
+	ReactHighlight bool `msgpack:"xh"`
+	// MediaBanter lets the bot answer a member's sticker or GIF with one the admins added (Phase 39).
+	MediaBanter bool `msgpack:"xm"`
+	// RitualMorning and RitualNight are the daily morning and night lines in the group's zone (Phase 39).
+	RitualMorning bool `msgpack:"xa"`
+	RitualNight   bool `msgpack:"xn"`
 }
 
 // Defaults returns the settings of a chat with no row: Emoji Consensus off with threshold 3,
@@ -256,6 +267,12 @@ func GetFresh(ctx context.Context, chatID int64) (Settings, error) {
 		CharacterCard:      row.CharacterCard,
 		LoreEnabled:        row.LoreEnabled,
 		FollowupsEnabled:   row.FollowupsEnabled,
+		ReactTranslate:     row.ReactTranslate,
+		ReactRemind:        row.ReactRemind,
+		ReactHighlight:     row.ReactHighlight,
+		MediaBanter:        row.MediaBanter,
+		RitualMorning:      row.RitualMorning,
+		RitualNight:        row.RitualNight,
 	}), nil
 }
 
