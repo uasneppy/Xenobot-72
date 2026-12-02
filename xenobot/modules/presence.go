@@ -12,9 +12,10 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lockdown"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
 )
 
@@ -341,6 +342,12 @@ var presenceWrites = struct {
 	CharacterCard      func(ctx context.Context, chatID int64, raw string, by int64) error
 	LoreEnabled        func(ctx context.Context, chatID int64, on bool, by int64) error
 	FollowupsEnabled   func(ctx context.Context, chatID int64, on bool, by int64) error
+	ReactTranslate     func(ctx context.Context, chatID int64, on bool, by int64) error
+	ReactRemind        func(ctx context.Context, chatID int64, on bool, by int64) error
+	ReactHighlight     func(ctx context.Context, chatID int64, on bool, by int64) error
+	MediaBanter        func(ctx context.Context, chatID int64, on bool, by int64) error
+	RitualMorning      func(ctx context.Context, chatID int64, on bool, by int64) error
+	RitualNight        func(ctx context.Context, chatID int64, on bool, by int64) error
 }{
 	ConsensusEnabled:   presence.SetConsensusEnabled,
 	ConsensusThreshold: presence.SetConsensusThreshold,
@@ -368,7 +375,17 @@ var presenceWrites = struct {
 	CharacterCard:      presence.SetCharacterCard,
 	LoreEnabled:        presence.SetLoreEnabled,
 	FollowupsEnabled:   presence.SetFollowupsEnabled,
+	ReactTranslate:     presence.SetReactTranslate,
+	ReactRemind:        presence.SetReactRemind,
+	ReactHighlight:     presence.SetReactHighlight,
+	MediaBanter:        presence.SetMediaBanter,
+	RitualMorning:      presence.SetRitualMorning,
+	RitualNight:        presence.SetRitualNight,
 }
+
+// chatRemindersDeleteChat deletes every reminder of a chat (Phase 39); a variable only so a test can make the
+// delete fail.
+var chatRemindersDeleteChat = reminder.DeleteChat
 
 // presenceReadFresh reads a chat's Interactive Presence settings straight from PostgreSQL after a
 // write; a variable only so tests can make read-back fail.
@@ -675,7 +692,53 @@ func applyPresenceFollowupsEnabled(ctx context.Context, chatID int64, on bool, b
 	return applyPresenceDataSwitch(ctx, chatID, on, by, "followups_enabled", presenceWrites.FollowupsEnabled, chatFollowupsDeleteChat)
 }
 
-// applyPresenceDataSwitch writes an admin switch that owns stored data (the group lore, the follow-ups) and
+// applyPresenceReactTranslate toggles the translate reaction command for chatID and reads back the stored row.
+func applyPresenceReactTranslate(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "react_translate", presenceWrites.ReactTranslate)
+}
+
+// applyPresenceReactRemind toggles the remind reaction command for chatID and reads back the stored row. It owns
+// the group's reminders: On deletes leftovers first and Off deletes them after the switch is written (Phase 39,
+// through applyPresenceDataSwitch).
+func applyPresenceReactRemind(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceDataSwitch(ctx, chatID, on, by, "react_remind", presenceWrites.ReactRemind, chatRemindersDeleteChat)
+}
+
+// applyPresenceReactHighlight toggles the highlight reaction command for chatID and reads back the stored row.
+func applyPresenceReactHighlight(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "react_highlight", presenceWrites.ReactHighlight)
+}
+
+// applyPresenceMediaBanter toggles the sticker and GIF answers for chatID and reads back the stored row. Off keeps
+// the stickers and GIFs the admins added.
+func applyPresenceMediaBanter(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "media_banter", presenceWrites.MediaBanter)
+}
+
+// applyPresenceRitualMorning toggles the daily morning line for chatID and reads back the stored row.
+func applyPresenceRitualMorning(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "ritual_morning", presenceWrites.RitualMorning)
+}
+
+// applyPresenceRitualNight toggles the daily night line for chatID and reads back the stored row.
+func applyPresenceRitualNight(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "ritual_night", presenceWrites.RitualNight)
+}
+
+// applyPresenceSwitch writes an admin switch that owns no stored data and reads back the stored row. A failed
+// write is presenceSaveFailed and logs the chat ID and the switch only.
+func applyPresenceSwitch(
+	ctx context.Context, chatID int64, on bool, by int64, name string,
+	write func(context.Context, int64, bool, int64) error,
+) presenceApplyResult {
+	if err := write(ctx, chatID, on, by); err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "switch": name}).Warn("[Presence] saving a switch failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceDataSwitch writes an admin switch that owns stored data (lore, follow-ups, reminders) and
 // keeps the data and the switch in step (Phase 38 retention). Turning it on clears leftovers first, so a
 // writer that passed its checks just before an Off and wrote once afterwards can never resurface; nothing is
 // written when the clear fails. Turning it off writes the switch first and then clears, so a failed clear
