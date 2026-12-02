@@ -19,26 +19,26 @@ Milestone goal: the bot feels like a real member of a group. Phases 36 and 37 we
 
 ### Group lore (Phase 38)
 
-- [ ] **LORE-01**: An admin can turn per-group lore on once the owner's Conversations and Message log are on; lore is written from the group's message log by a rare, budgeted lane (never per message) and does nothing without Redis.
-- [ ] **LORE-02**: Lore keeps only group-level, public items (running jokes, nicknames the group itself uses, shared events and plans, group decisions) and never a member's private fact, a name, a link, a handle, an ID or an instruction for the bot.
-- [ ] **LORE-03**: Lore reaches conversation replies and chime-ins as untrusted background in the user text that the model may use once and never announces; with lore off or empty every request is byte-identical to today's.
-- [ ] **LORE-04**: A group's admins can read the lore items (read-only) and clear the lore from the private Settings, and a clear is never undone by a lore run that was already in flight.
+- [x] **LORE-01**: An admin can turn per-group lore on once the owner's Conversations and Message log are on; lore is written from the group's message log by a rare, budgeted lane (never per message) and does nothing without Redis.
+- [x] **LORE-02**: Lore keeps only group-level, public items (running jokes, nicknames the group itself uses, shared events and plans, group decisions) and never a member's private fact, a name, a link, a handle, an ID or an instruction for the bot.
+- [x] **LORE-03**: Lore reaches conversation replies and chime-ins as untrusted background in the user text that the model may use once and never announces; with lore off or empty every request is byte-identical to today's.
+- [x] **LORE-04**: A group's admins can read the lore items (read-only) and clear the lore from the private Settings, and a clear is never undone by a lore run that was already in flight.
 
 ### Dated follow-ups (Phase 38)
 
-- [ ] **FUP-01**: With follow-ups on and the owner's Memories switch on, a dated plan of the member's own, stated in a message addressed to the bot (an exam, a trip, an event, a launch or deadline), is stored durably, bounded per member and per group, one per member per day, and never for health, money, law, relationships, family, politics, religion, a job search or another person.
-- [ ] **FUP-02**: The bot asks once how it went: the day after the event, in the group's waking hours in its own time zone, as a reply to the message that created it, never with an @-mention, and never after the member left, typed `/forgetme`, or a switch was turned off.
-- [ ] **FUP-03**: Follow-ups survive restarts and a second replica (conditional claims, stale-claim release), join `StopChat` with no new drain, and a failed provider call, a send of unknown outcome or a cancelled shutdown never causes a second question or a canned error line.
+- [x] **FUP-01**: With follow-ups on and the owner's Memories switch on, a dated plan of the member's own, stated in a message addressed to the bot (an exam, a trip, an event, a launch or deadline), is stored durably, bounded per member and per group, one per member per day, and never for health, money, law, relationships, family, politics, religion, a job search or another person.
+- [x] **FUP-02**: The bot asks once how it went: the day after the event, in the group's waking hours in its own time zone, as a reply to the message that created it, never with an @-mention, and never after the member left, typed `/forgetme`, or a switch was turned off.
+- [x] **FUP-03**: Follow-ups survive restarts and a second replica (conditional claims, stale-claim release), join `StopChat` with no new drain, and a failed provider call, a send of unknown outcome or a cancelled shutdown never causes a second question or a canned error line.
 
 ### Retention and member control (Phase 38)
 
-- [ ] **RET-01**: A member's notes and open follow-ups in a group are deleted when the bot sees them leave, and notes expire after 180 idle days.
-- [ ] **RET-02**: `/forgetme` also deletes the sender's open follow-ups and says so; the owner turning off Memories or Conversations deletes follow-ups, turning off the Message log or Conversations deletes lore, and an admin turning lore or follow-ups off deletes their data.
+- [x] **RET-01**: A member's notes and open follow-ups in a group are deleted when the bot sees them leave, and notes expire after 180 idle days.
+- [x] **RET-02**: `/forgetme` also deletes the sender's open follow-ups and says so; the owner turning off Memories or Conversations deletes follow-ups, turning off the Message log or Conversations deletes lore, and an admin turning lore or follow-ups off deletes their data.
 
 ### Settings and safety (Phase 38)
 
-- [ ] **SET-01**: A private Settings sub-page `pm` (from the Personality page) holds the Lore and Follow-ups switches, the Clear lore card, counts and the read-only lore list, behind the existing Owner and admin rights, `PrivateOnly`, hidden in a Staff Group, and fits 8 locales within the callback and row limits.
-- [ ] **SAFE-01**: Logs carry chat and user IDs, error classes and counts only; the new tables stay out of backup, export, import, reset and Copy Settings; there is no new handler group, shutdown drain or command; every new setting is off by default.
+- [x] **SET-01**: A private Settings sub-page `pm` (from the Personality page) holds the Lore and Follow-ups switches, the Clear lore card, counts and the read-only lore list, behind the existing Owner and admin rights, `PrivateOnly`, hidden in a Staff Group, and fits 8 locales within the callback and row limits.
+- [x] **SAFE-01**: Logs carry chat and user IDs, error classes and counts only; the new tables (`chat_group_lore`, `chat_followups`) are never exported, imported or copied by Copy Settings, a presence `/reset` deletes them and an import that writes a Remembers switch off, or turns it on from off, deletes or empties that switch's data, exactly as turning the switch off on the Settings page does; there is no new handler group, shutdown drain or command; every new setting is off by default.
 
 ### Shows up (Phase 39, intent; refined by its own research and design)
 
@@ -80,17 +80,17 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SPEAK-01 | Phase 37 | Complete |
 | SPEAK-02 | Phase 37 | Complete |
 | SPEAK-03 | Phase 37 | Complete |
-| LORE-01 | Phase 38 | Pending |
-| LORE-02 | Phase 38 | Pending |
-| LORE-03 | Phase 38 | Pending |
-| LORE-04 | Phase 38 | Pending |
-| FUP-01 | Phase 38 | Pending |
-| FUP-02 | Phase 38 | Pending |
-| FUP-03 | Phase 38 | Pending |
-| RET-01 | Phase 38 | Pending |
-| RET-02 | Phase 38 | Pending |
-| SET-01 | Phase 38 | Pending |
-| SAFE-01 | Phase 38 | Pending |
+| LORE-01 | Phase 38 | Complete |
+| LORE-02 | Phase 38 | Complete |
+| LORE-03 | Phase 38 | Complete |
+| LORE-04 | Phase 38 | Complete |
+| FUP-01 | Phase 38 | Complete |
+| FUP-02 | Phase 38 | Complete |
+| FUP-03 | Phase 38 | Complete |
+| RET-01 | Phase 38 | Complete |
+| RET-02 | Phase 38 | Complete |
+| SET-01 | Phase 38 | Complete |
+| SAFE-01 | Phase 38 | Complete |
 | SHOW-01 | Phase 39 | Pending |
 | SHOW-02 | Phase 39 | Pending |
 | SHOW-03 | Phase 39 | Pending |

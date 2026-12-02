@@ -6,7 +6,7 @@
 - ✅ **v1.1 PM Settings Hub & Member Screening** — Phases 10–19 (shipped 2026-11-13, archived in `milestones/v1.1-ROADMAP.md`; owner live Telegram checks deferred, see `STATE.md`)
 - ✅ **v1.2 Conversations, Custom Messages and Tuning** — Phases 20–30 (shipped 2026-11-24, archived in `milestones/v1.2-ROADMAP.md`; live Telegram checks for Phases 21–27 deferred, see `STATE.md`)
 - ✅ **v1.3 Interactive Presence** — Phases 31–35 (shipped 2026-11-27, archived in `milestones/v1.3-ROADMAP.md`; live Telegram checks deferred, see `v1.3-MILESTONE-AUDIT.md`)
-- 🚧 **v1.4 A Real Member** — Phases 36–40 (in progress; Phases 36 and 37 shipped outside GSD, Phase 38 is next, releases v3.5.0 to v3.7.0)
+- 🚧 **v1.4 A Real Member** — Phases 36–40 (in progress; Phases 36 and 37 shipped outside GSD, Phase 38 is built and verified, Phase 39 is next, releases v3.5.0 to v3.7.0)
 
 ## Phases
 
@@ -82,7 +82,7 @@ Full phase details, success criteria, verification, security audits (`SECURED`),
 
 - [x] **Phase 36: Member Memory Notes** - Up to 12 short notes per member per group in the conversation lane, the owner's Memories switch and `/forgetme` (shipped outside GSD; first in release v3.2.0)
 - [x] **Phase 37: Speaks Up** - Budgeted chime-ins (off by default), per-group tone and admin character card, voice matching (shipped outside GSD in release v3.4.0; persona-safe voice and reply channel fix in v3.4.1)
-- [ ] **Phase 38: Remembers** - Per-group lore written from the message log, lore callbacks in replies and chime-ins, dated follow-ups asked once the next day, retention rules and the private `pm` Settings sub-page (release v3.5.0; design owner-approved, ready to plan)
+- [x] **Phase 38: Remembers** - Per-group lore written from the message log, lore callbacks in replies and chime-ins, dated follow-ups asked once the next day, retention rules and the private `pm` Settings sub-page (release v3.5.0; design owner-approved, ready to plan)
 - [ ] **Phase 39: Shows Up** - Reactions as commands, stickers and GIFs the bot sends itself, timezone rituals (release v3.6.0; intent only, design first)
 - [ ] **Phase 40: Bigger Bets** - Voice replies, small games, an AI welcome (release v3.7.0; intent only, design first)
 
@@ -125,7 +125,7 @@ Full phase details, success criteria, verification, security audits (`SECURED`),
 **Requirements**: LORE-01, LORE-02, LORE-03, LORE-04, FUP-01, FUP-02, FUP-03, RET-01, RET-02, SET-01, SAFE-01
 **Design**: `docs/superpowers/specs/2026-11-29-phase-38-remembers-design.md` (owner-approved 2026-12-01; the design wins on any detail). Implementation plan source: `docs/superpowers/plans/2026-11-29-phase-38-remembers.md` (20 tasks).
 **Planning notes**:
-- Data: migration `20261205120000_add_remembers.sql` adds `chat_group_lore`, `chat_followups` (unique per member per event day, partial due and acting indexes) and the `chat_presence` switches `lore_enabled` and `followups_enabled` (msgpack `lo`, `fu`, which an older cached value decodes as off). The new tables are read fresh, never cached, and stay out of backup, export, import, reset and Copy Settings (`xenobot/modules/copy_settings.go` untouched); `PresencePortableBackup` carries the two switches with `omitempty`.
+- Data: migration `20261205120000_add_remembers.sql` adds `chat_group_lore`, `chat_followups` (unique per member per event day, partial due and acting indexes) and the `chat_presence` switches `lore_enabled` and `followups_enabled` (msgpack `lo`, `fu`, which an older cached value decodes as off). The new tables are read fresh, never cached, and are never exported, imported or copied by Copy Settings (`xenobot/modules/copy_settings.go` untouched), while a presence `/reset` deletes them and an import that writes a Remembers switch off, or turns it on from off, deletes or empties that switch's data (review WR-03); `PresencePortableBackup` carries the two switches with `omitempty`.
 - Runtime: the lore lane (queue of 4, one worker) starts inside `chatEnsureWorkers()`, and the follow-up loop is `StartFollowupWorker(b)` in `postInit` right after `StartDeletionWorker`; both join `StopChat`, and their job functions are package variables (`chatLoreProcess`, `followupProcess`) so `TestCommandRepliesStayInsideTheHandler` keeps an empty allow-list. The lore gate is a step at the end of `chatLogWatch` (group 14) and shares group 13's presence memo; neither lane ever writes the provider breaker.
 - Prompts: lore goes only in the user text (`UserWithLore`), never in `Static` or `Dynamic`; follow-up extraction rides the Phase 36 writer's one call (no second call), with the weekday added to its dynamic text only when follow-ups are on.
 - Settings: sub-page `pm` opened from the Personality page (`pf` becomes `[1 1 1 2 2 1 1 2]`, eight rows; correct the stale `[1 1 1 2 2 2]` line in `AGENTS.md` in the same commit), controls `lo` and `fu` on page `pr`, actions `pm`, `pq`, `pj`, `pl`; `len(settingsPages) == 31` and `settingsMainOwnerRows == 17` stay. `chat_help_msg` cannot grow (Spanish is at 4087 of 4096), so the disclosure goes on the Settings notices and the `/forgetme` answer.
@@ -136,7 +136,7 @@ Full phase details, success criteria, verification, security audits (`SECURED`),
   2. When a member of a group with the owner's Conversations and Memories and the admins' Follow-ups switched on tells the bot, in a message addressed to it, about a dated plan of their own (an exam, a trip, an event, a launch or a deadline), the plan is stored durably (at most 3 open per member and 20 per group, one per member per event day) and they get exactly one in-character question about how it went, the day after the event, between 09:00 and 21:00 in the group's own time zone, as a reply to their original message and without an @-mention; nothing is asked about health, money, law, relationships, family, politics, religion, a job search, another person or a vague date, nothing after the source message was deleted, and never a second time after a restart, on a second replica, after a failed provider call, a send of unknown outcome or a shutdown.
   3. A member who leaves the group, is kicked or types `/forgetme` leaves no notes and no open follow-ups behind in that group, and `/forgetme` says so; notes idle for 180 days expire; the owner turning Memories or Conversations off deletes the group's follow-ups, turning Conversations or the Message log off deletes its lore, and an admin turning Lore or Follow-ups off deletes that data without it resurfacing on the next On.
   4. From the private Settings, a group's admin opens the "Remembers" sub-page from the Personality page, switches Lore and Follow-ups (refused until the owner's switches allow it, while Off always works), sees how many lore items and follow-ups are kept, reads the lore items read-only and clears the lore behind a two-tap card that a lore run already in flight never undoes; the sub-page is private only, hidden in a Staff Group and fits all 8 locales within the 64-byte callback and eight-row limits.
-  5. Every new setting is off by default and, with Lore and Follow-ups off or no lore stored, every provider request is byte-identical to today's; without Redis lore stays inert and follow-ups wait without being lost or sent; logs carry only chat and user IDs, error classes and counts; the new tables stay out of backup, export, import, reset and Copy Settings; and no new shutdown drain, handler group or command exists.
+  5. Every new setting is off by default and, with Lore and Follow-ups off or no lore stored, every provider request is byte-identical to today's; without Redis lore stays inert and follow-ups wait without being lost or sent; logs carry only chat and user IDs, error classes and counts; the new tables are never exported, imported or copied by Copy Settings (a presence `/reset` and a switch-changing import delete or empty them, as switching off does); and no new shutdown drain, handler group or command exists.
 **Plans**: 24/24 plans executed (one per Opus task, Tasks 6 and 7 merged; serial waves 1-19 because executors share one working tree)
 
 Plans:
@@ -197,6 +197,6 @@ Phases execute in numeric order: 38 → 39 → 40 (36 and 37 are already shipped
 |-------|-----------|----------------|--------|-----------|
 | 36. Member Memory Notes | v1.4 | Built outside GSD | Complete | 2026-11-28 |
 | 37. Speaks Up | v1.4 | Built outside GSD | Complete | 2026-11-29 |
-| 38. Remembers | v1.4 | 24/24 | In Progress | - |
+| 38. Remembers | v1.4 | 24/24 | Complete | 2026-12-02 |
 | 39. Shows Up | v1.4 | 0/TBD | Not started | - |
 | 40. Bigger Bets | v1.4 | 0/TBD | Not started | - |

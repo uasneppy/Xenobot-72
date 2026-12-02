@@ -463,3 +463,13 @@ Verified against the code on 2026-11-29. Changes to the draft, with reasons:
 
 Owner decisions (confirmed 2026-12-01): **P38-07** (admins may read lore items; planned as Task 15, droppable without
 touching any other task) and **P38-09** (lore never names a member). The rest are reversible defaults.
+
+## Post-review amendments (2026-12-02)
+
+The Opus code review of the built phase (`.planning/phases/38-remembers/38-REVIEW.md`) changed these points of the design; the code and AGENTS.md are the current truth:
+
+- Follow-up delivery takes the row (`followup.Take`) right before the send instead of `StillHeld` then `Complete` after it, and puts it back (`followup.Restore`) only when Telegram refused with a 429 or the pacer declined, so a fault after the send can never make the bot ask twice (WR-02).
+- `/forgetme` and a seen leave write a forget marker (`xenobot:chat:{<chat>}:forgot:<user>`, 65 days); the notes writer and the follow-up worker refuse to act on anything created before it (CR-01). `membermem.Touch` no longer revives a row past the 180-day idle expiry (WR-01).
+- A presence `/reset` deletes the lore and follow-ups, and an import that writes a Remembers switch off, or turns it on from off, deletes or empties that switch's data; the two tables are still never exported or imported (WR-03).
+- The lore list view (`pl`) has pages 1 to 9, not 1 to 4.
+- The Conversations page texts of fr, es and pt were shortened so every stored state fits the 3800-unit cap (WR-04).
