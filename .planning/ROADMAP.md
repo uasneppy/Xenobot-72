@@ -172,7 +172,7 @@ Plans:
 **Requirements**: SHOW-01, SHOW-02, SHOW-03
 **Status**: Intent only. The phase's design is produced by its own research and approved by the owner before any plan; these requirements and criteria are refined then.
 **Success Criteria** (what must be TRUE):
-  1. In a group that opts in, a member can put a chosen reaction on a message to have the bot act on it (🌐 translate, 🔔 remind me, 📌 highlight), behind the same owner and admin consent and cost guards as the other presence features.
+  1. In a group that opts in, a member can put a chosen reaction on a message to have the bot act on it (🤓 translate, 🫡 remind me, 🏆 highlight: the originally named 🌐, 🔔 and 📌 are not on Telegram's reaction list), behind the same owner and admin consent and cost guards as the other presence features.
   2. The bot sometimes sends a sticker or GIF of its own, rarely, in character and within strict budgets, and never in a group that has not opted in.
   3. A group can switch on timezone rituals (for example a morning and a night line) that arrive in the group's own time zone and stay quiet by default.
 **Plans**: TBD (after the phase's research and owner-approved design)

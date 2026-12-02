@@ -42,7 +42,7 @@ Milestone goal: the bot feels like a real member of a group. Phases 36 and 37 we
 
 ### Shows up (Phase 39, intent; refined by its own research and design)
 
-- [ ] **SHOW-01**: Members can use chosen reactions as commands on a message (🌐 translate, 🔔 remind me, 📌 highlight), opt-in per group and with the same consent and cost guards as the other presence features.
+- [ ] **SHOW-01**: Members can use chosen reactions as commands on a message (🤓 translate, 🫡 remind me, 🏆 highlight: Telegram's reaction list has no 🌐, 🔔 or 📌, see the Phase 39 design), opt-in per group and with the same consent and cost guards as the other presence features.
 - [ ] **SHOW-02**: The bot can send stickers and GIFs itself, rarely and in character, within strict budgets.
 - [ ] **SHOW-03**: The bot can keep timezone rituals in a group's own zone (for example a morning and night line), opt-in and quiet by default.
 
