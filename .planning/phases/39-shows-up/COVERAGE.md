@@ -1120,6 +1120,7 @@ passed. The planner replayed each batch C plan on a scratch clone that already h
 |------|------|-------------|----------------|------------|
 | 39-14 | 14 | 14 Media banter | `feat(showsup): answer a sticker or GIF with one of the group's own` | 39-03, 39-08, 39-13 |
 | 39-15 | 15 | 15 Rituals | `feat(showsup): a quiet morning and night line in the group's own zone` | 39-03, 39-04, 39-08, 39-12, 39-14 |
+| 39-16 | 16 | 16 Stats | `feat(showsup): show the Shows Up counters in the developer /stats` | 39-10, 39-11, 39-12, 39-14, 39-15 |
 
 ## API declaration (state after plan 39-14)
 
@@ -1291,4 +1292,57 @@ The Testing bullet "Phase 39 test families" ends:
 
 ```text
 and Kyiv's two DST days).
+```
+
+## API declaration (state after plan 39-16)
+
+### `xenobot/modules/showsup_stats.go` (new, 39-16)
+
+- `const showsUpStatsFallbackHeading = "Gestures:"`.
+- `func chatShowsUpStatsSection(tr *i18n.Translator) string`: a bold heading (`showsup_stats_heading` in the
+  developer's language, escaped; the fallback for a nil translator or an empty text) and four lines of numbers: translate
+  done, same, shed, capped, failed; reminders made, sent, dropped, deferred, cancelled; stickers and GIFs sent, missed,
+  dropped; rituals sent, silent, skipped, failed.
+
+### Other code after 39-16
+
+- `devs.go`: `getStats` builds `devs.LoadAllStats() + raidAIStatsSection() + chatShowsUpStatsSection(tr) +
+  captchaWebStatsSection()`.
+- Locale key `showsup_stats_heading` (8 files, no placeholder, no markup); `showsUpLocaleLimits` row `{64, 72}` and a place
+  in `showsUpPlainKeys` (`xenobot/i18n/showsup_locale_test.go`). The table now covers every `showsup_` key of the design.
+
+### Tests and test helpers after 39-16 (names later plans must not redeclare in `xenobot/modules`)
+
+- Test: `TestShowsUpStats` (2 subtests, `xenobot/modules/showsup_stats_test.go`). No new helper.
+
+### Departures and refinements in 39-16 (no design value changed)
+
+1. The design names `chatShowsUpStatsSection()` with no argument; a heading from a locale key needs the developer's
+   translator, so the function takes `tr *i18n.Translator`, and `getStats` (which holds that translator) appends it right
+   after `raidAIStatsSection()` (whose last line is the Phase 38 follow-ups') instead of inside `chatStatsSection`, which
+   is unchanged.
+2. The heading text names the page and the three features and carries its own colon; the line labels are English like
+   every other line of `/stats`. The limits `{64, 72}` and the texts are mine (measured: en 59, longest other 63 in fr).
+
+## AGENTS.md anchors after plan 39-16
+
+Each line below occurs exactly once after plan 39-16.
+
+The Presence bullet's stats sentence (after the 39-15 ritual anchor, same line) ends:
+
+```text
+other line of `/stats` (`TestShowsUpStats`).
+```
+
+The web captcha `/stats` bullet now reads (two wrapped lines):
+
+```text
+- The developer `/stats` also gets the web captcha's counters: `getStats` appends `captchaWebStatsSection` after
+  `raidAIStatsSection` and, since Phase 39, the Shows Up section (`chatShowsUpStatsSection`) (issued,
+```
+
+The Testing bullet "Phase 39 test families" ends:
+
+```text
+`ownerStatsText`); `showsUpLocaleLimits` has the `showsup_stats_heading` row, a plain key.
 ```
