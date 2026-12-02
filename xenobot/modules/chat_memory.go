@@ -19,6 +19,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 )
@@ -243,11 +244,17 @@ func chatForgetMember(ctx context.Context, chatID, userID int64) {
 	chatForgetMemberAt(ctx, chatID, userID, 0)
 }
 
+// chatRemindersDeleteMember deletes one member's reminders of one group (Phase 39), pending and acting alike; a
+// variable only so a test can make the delete fail.
+var chatRemindersDeleteMember = reminder.DeleteMember
+
 // chatForgetMemberAt is chatForgetMember with the leave's Telegram date (0 when unknown). In a group whose
-// memories are on it first writes the member's forget marker, so a notes writer queued or running across the
-// leave writes nothing back and the follow-up worker drops what the deletes below could not remove.
+// memories are on, or whose Remind switch is on (P39-19), it first writes the member's forget marker, so a notes
+// writer queued or running across the leave writes nothing back and the follow-up and reminder workers drop what
+// the deletes below could not remove. The member's reminders of the group are deleted with the notes and the
+// follow-ups.
 func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
-	if chatMemoriesOn(ctx, chatID) {
+	if chatMemoriesOn(ctx, chatID) || chatRemindOn(ctx, chatID) {
 		chatMarkForgotten(ctx, chatID, userID, at)
 	}
 	fields := log.Fields{"chat_id": chatID, "user_id": userID}
@@ -257,6 +264,16 @@ func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
 	if _, err := chatFollowupsDeleteMember(ctx, chatID, userID); err != nil {
 		log.WithFields(fields).Warn("[Chat] the follow-ups of a leaving member could not be deleted")
 	}
+	if _, err := chatRemindersDeleteMember(ctx, chatID, userID); err != nil {
+		log.WithFields(fields).Warn("[Chat] the reminders of a leaving member could not be deleted")
+	}
+}
+
+// chatRemindOn reports whether the group's admins turned Remind on, which widens the forget marker of a seen leave
+// (P39-19). A setting that cannot be read counts as on: the marker only ever stops a send.
+func chatRemindOn(ctx context.Context, chatID int64) bool {
+	settings, err := presenceSettingsGet(ctx, chatID)
+	return err != nil || settings.ReactRemind
 }
 
 // chatForgetKey is the forget marker of one member in one group (Phase 38 review CR-01): the unix second at

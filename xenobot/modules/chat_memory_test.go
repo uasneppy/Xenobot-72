@@ -515,6 +515,34 @@ func TestForgetMeCommand(t *testing.T) {
 			t.Fatalf("/forgetme with a failing follow-up delete answered %q", sends)
 		}
 	})
+
+	// Phase 39: the member's reminders go with the notes and the follow-ups, and count for "done".
+	t.Run("only reminders", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		frank := env.member("Frank")
+		forgetSeedReminder(t, env.chatID, frank.Id, 24, false)
+		forgetSeedReminder(t, env.chatID, frank.Id, 25, true)
+		sends := forget(env, frank)
+		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_done") {
+			t.Fatalf("/forgetme with only reminders answered %q", sends)
+		}
+		if n := forgetReminderCount(t, env.chatID, frank.Id); n != 0 {
+			t.Errorf("reminders remain: %d", n)
+		}
+	})
+	t.Run("a failed reminder delete", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		grace := env.member("Grace")
+		chatMemorySeed(t, env.chatID, grace.Id, "Has a garden")
+		forgetSeedReminder(t, env.chatID, grace.Id, 26, false)
+		chatSwap(t, &chatRemindersDeleteMember, func(context.Context, int64, int64) (int64, error) {
+			return 0, errors.New("db down")
+		})
+		sends := forget(env, grace)
+		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_failed") {
+			t.Fatalf("/forgetme with a failing reminder delete answered %q", sends)
+		}
+	})
 }
 
 // TestApplyChatMemories: On writes only the switch, Off deletes the group's notes (and only its own) and a

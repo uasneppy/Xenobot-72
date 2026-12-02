@@ -164,8 +164,8 @@ func chatCommandArgument(text string) string {
 	return strings.TrimSpace(text[i:])
 }
 
-// forgetMe answers /forgetme: it deletes the sender's own notes and follow-ups of this group, nobody else's,
-// and says whether there were any; either delete failing is chat_forgetme_failed. Anonymous admins, channels
+// forgetMe answers /forgetme: it deletes the sender's own notes, follow-ups and reminders of this group, nobody
+// else's, and says whether there were any; any delete failing is chat_forgetme_failed. Anonymous admins, channels
 // and bots get nothing, as for /ask.
 func (moduleStruct) forgetMe(c *helpers.CommandContext) error {
 	chat := c.Chat
@@ -178,17 +178,19 @@ func (moduleStruct) forgetMe(c *helpers.CommandContext) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), chatMemoryReadTimeout)
 	defer cancel()
-	// Both deletes are tried whatever the other did: a member who asked to be forgotten is forgotten as far
+	// Every delete is tried whatever the others did: a member who asked to be forgotten is forgotten as far
 	// as the database allows, and the answer is honest about a failure.
-	// The forget marker goes first: a notes writer queued or running across this command then writes nothing back (review CR-01).
+	// The forget marker goes first: a notes writer queued or running across this command then writes nothing back (review CR-01),
+	// and the follow-up and reminder workers drop a row a delete below could not reach.
 	chatMarkForgotten(ctx, chat.Id, userID, c.Msg.Date)
 	notesRemoved, notesErr := membermem.Delete(ctx, chat.Id, userID)
 	followupsRemoved, followupErr := chatFollowupsDeleteMember(ctx, chat.Id, userID)
+	remindersRemoved, remindErr := chatRemindersDeleteMember(ctx, chat.Id, userID)
 	switch {
-	case notesErr != nil || followupErr != nil:
+	case notesErr != nil || followupErr != nil || remindErr != nil:
 		log.WithFields(log.Fields{"chat_id": chat.Id, "user_id": userID}).Warn("[Chat] /forgetme could not delete everything it keeps about the member")
 		chatReplyText(c, "chat_forgetme_failed")
-	case notesRemoved || followupsRemoved > 0:
+	case notesRemoved || followupsRemoved > 0 || remindersRemoved > 0:
 		chatReplyText(c, "chat_forgetme_done")
 	default:
 		chatReplyText(c, "chat_forgetme_nothing")
