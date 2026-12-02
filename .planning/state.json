@@ -21,7 +21,7 @@
     {
       "number": "39",
       "name": "Shows Up",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "40",
@@ -34,5 +34,5 @@
     "label": "Advance to the next step",
     "reason": "Phase 4 of 5 · 60% · executing"
   },
-  "updated_at": "2026-12-02T00:40:04.994Z"
+  "updated_at": "2026-12-02T06:28:19.863Z"
 }
