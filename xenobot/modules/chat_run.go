@@ -172,6 +172,7 @@ func chatEnsureWorkers() {
 		chatToysEnsureWorkers()
 		chatMemoryEnsureWorkers()
 		chatLoreEnsureWorkers()
+		chatTranslateEnsureWorkers()
 	})
 }
 

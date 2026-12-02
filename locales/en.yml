@@ -2807,6 +2807,8 @@ settings_pe_refuse_kind: "That is not a sticker or GIF I can use. Send one regul
 settings_pe_refuse_full: "The list is full: {max} stickers and GIFs. Remove one before you add another."
 settings_pe_refuse_exists: "That sticker or GIF is already on the list."
 settings_pe_removed: "Removed. I no longer answer with it."
+showsup_translate_header: "🤓 Translation into {language}:"
+showsup_translate_header_cut: "🤓 Translation into {language} (first 400 characters):"
 settings_pm_view_intro: "What I keep about this group:"
 settings_ps_saved_card: "Character card saved."
 settings_ps_cleared_card: "Character card cleared."

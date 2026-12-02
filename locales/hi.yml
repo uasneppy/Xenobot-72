@@ -3765,6 +3765,8 @@ settings_pe_refuse_kind: "यह ऐसा स्टिकर या GIF नह�
 settings_pe_refuse_full: "सूची भर गई है: {max} स्टिकर और GIF। दूसरा जोड़ने से पहले एक हटाएँ।"
 settings_pe_refuse_exists: "यह स्टिकर या GIF पहले से सूची में है।"
 settings_pe_removed: "हटा दिया गया। अब मैं इससे जवाब नहीं देता।"
+showsup_translate_header: "🤓 अनुवाद ({language}):"
+showsup_translate_header_cut: "🤓 अनुवाद ({language}, पहले 400 अक्षर):"
 settings_pm_view_intro: "इस ग्रुप के बारे में मैं यह याद रखता हूँ:"
 settings_ps_saved_card: "स्वभाव कार्ड सहेजा गया।"
 settings_ps_cleared_card: "स्वभाव कार्ड साफ़ किया गया।"

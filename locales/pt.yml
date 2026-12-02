@@ -4033,6 +4033,8 @@ settings_pe_refuse_kind: "Isso não é um sticker nem um GIF que eu possa usar. 
 settings_pe_refuse_full: "A lista está cheia: {max} stickers e GIFs. Remova um antes de adicionar outro."
 settings_pe_refuse_exists: "Esse sticker ou GIF já está na lista."
 settings_pe_removed: "Removido. Não respondo mais com ele."
+showsup_translate_header: "🤓 Tradução ({language}):"
+showsup_translate_header_cut: "🤓 Tradução ({language}, primeiros 400 caracteres):"
 settings_pm_view_intro: "O que guardo sobre este grupo:"
 settings_ps_saved_card: "Cartão de caráter salvo."
 settings_ps_cleared_card: "Cartão de caráter limpo."

@@ -2771,6 +2771,8 @@ settings_pe_refuse_kind: "Це не стікер і не GIF, які я можу
 settings_pe_refuse_full: "Список заповнено: {max} стікерів і GIF. Видаліть один, перш ніж додати інший."
 settings_pe_refuse_exists: "Цей стікер або GIF уже є у списку."
 settings_pe_removed: "Видалено. Більше я ним не відповідаю."
+showsup_translate_header: "🤓 Переклад ({language}):"
+showsup_translate_header_cut: "🤓 Переклад ({language}, перші 400 символів):"
 settings_pm_view_intro: "Що я пам'ятаю про цю групу:"
 settings_ps_saved_card: "Картку характеру збережено."
 settings_ps_cleared_card: "Картку характеру очищено."

@@ -260,6 +260,11 @@ func presenceDispatchReaction(runCtx context.Context, b *gotgbot.Bot, mru *gotgb
 	if mru.User == nil {
 		return
 	}
+	if settings.ReactTranslate && slices.Contains(added, showsUpCmdTranslate) {
+		stepCtx, cancel := presenceStepContext()
+		showsUpHandleTranslate(stepCtx, b, mru)
+		cancel()
+	}
 	if settings.ConsensusEnabled {
 		excluded := showsUpExcluded(settings)
 		stepCtx, cancel := presenceStepContext()
