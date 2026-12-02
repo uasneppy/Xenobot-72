@@ -394,6 +394,26 @@ func TestShowsUpRitual(t *testing.T) {
 		}
 	})
 
+	t.Run("a send deadline inside pacer wait gives the claim back", func(t *testing.T) {
+		env := newShowsUpRitualEnv(t)
+		env.heard()
+		env.provider.script(func(ctx context.Context, req chatRequest) (chatAnswer, error) {
+			showsUpBlockPacerOnce(t)
+			return chatAnswerText("<reply>Good morning.</reply>")(ctx, req)
+		})
+		day := env.clock().In(chatClockOf(env.chatID)).Format("20060102")
+		task := chatRitualTask{bot: env.bot, chatID: env.chatID, kind: chatprompt.RitualMorning, day: day}
+		ctx, cancel := context.WithTimeout(chatContext(), 150*time.Millisecond)
+		defer cancel()
+		end, why := chatRitualRun(ctx, chatContext(), env.rc, task)
+		if end != showsUpRitualGiveBack {
+			t.Fatalf("chatRitualRun = (%v, %q), want showsUpRitualGiveBack after never-issued pacer deadline", end, why)
+		}
+		if len(env.lines()) != 0 {
+			t.Fatalf("ritual lines = %d, want 0", len(env.lines()))
+		}
+	})
+
 	t.Run("nothing in a Staff Group, during a lockdown, with the switch or Conversations off", func(t *testing.T) {
 		for name, setup := range map[string]func(t *testing.T, e *showsUpRitualEnv){
 			"staff group": func(t *testing.T, e *showsUpRitualEnv) {

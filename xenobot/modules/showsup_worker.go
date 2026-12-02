@@ -388,7 +388,7 @@ func (j *showsUpRemindJob) forward() showsUpRemindStep {
 	}
 	j.taken = true
 	var copied *gotgbot.Message
-	err = chatPaced(j.ctx, func(callCtx context.Context) error {
+	err, issued := showsUpPaced(j.ctx, func(callCtx context.Context) error {
 		var forwardErr error
 		copied, forwardErr = j.b.ForwardMessageWithContext(callCtx, j.row.UserID, j.row.ChatID, j.row.MessageID, nil)
 		return forwardErr
@@ -397,7 +397,9 @@ func (j *showsUpRemindJob) forward() showsUpRemindStep {
 	case err == nil:
 		j.line(copied)
 		return showsUpRemindStep{outcome: showsUpRemindDone, why: "forwarded"}
-	case showsUpRateLimited(err):
+	case !issued && j.root.Err() != nil:
+		return showsUpRemindStep{outcome: showsUpRemindLater, due: j.row.DueAt, why: "shutdown"}
+	case !issued || showsUpRateLimited(err):
 		return j.busy("rate limited")
 	}
 	log.WithFields(j.fields()).Debugf("[Presence] the reminder forward failed: %s", chatSendErrClass(err))

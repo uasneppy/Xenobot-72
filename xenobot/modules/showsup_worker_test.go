@@ -373,6 +373,12 @@ func TestShowsUpWorkerDefers(t *testing.T) {
 		{"forward rate limited (429)", func(*testing.T) {
 			env.worker.set(nil, &gotgbot.TelegramError{Method: "forwardMessage", Code: 429, Description: "Too Many Requests"}, nil)
 		}, true},
+		{"forward deadline inside pacer wait", func(t *testing.T) {
+			chatSwap(t, &showsUpRemindJobTimeout, 150*time.Millisecond)
+			env.worker.set(nil, nil, func(context.Context) {
+				showsUpBlockPacerOnce(t)
+			})
+		}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Cleanup(func() { env.worker.set(nil, nil, nil) })

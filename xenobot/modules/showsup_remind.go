@@ -313,7 +313,7 @@ func showsUpRemindConfirm(ctx context.Context, b *gotgbot.Bot, chatID, userID, m
 	if markup := showsUpRemindKeyboard(chatID, msgID); markup != nil {
 		opts.ReplyMarkup = *markup
 	}
-	err := chatPaced(ctx, func(callCtx context.Context) error {
+	err, issued := showsUpPaced(ctx, func(callCtx context.Context) error {
 		_, sendErr := b.SendMessageWithContext(callCtx, userID, text, opts)
 		return sendErr
 	})
@@ -321,7 +321,7 @@ func showsUpRemindConfirm(ctx context.Context, b *gotgbot.Bot, chatID, userID, m
 	switch {
 	case err == nil:
 		showsUpRemindMadeCount.Add(1)
-	case settingsEditIsForbidden(err) || showsUpRateLimited(err):
+	case settingsEditIsForbidden(err) || !issued || showsUpRateLimited(err):
 		showsUpRemindDelete(ctx, chatID, userID, msgID)
 		showsUpRemindDroppedCount.Add(1)
 		log.WithFields(fields).Debugf("[Presence] the reminder confirmation was refused, the reminder is dropped: %s", chatSendErrClass(err))

@@ -273,11 +273,11 @@ func chatTranslateSend(ctx context.Context, client *redis.Client, task chatTrans
 		return
 	}
 	job := chatJob{bot: task.bot, chatID: task.chatID, userID: task.userID, messageID: task.messageID, threadID: task.threadID}
-	sent, err := chatSendReply(ctx, task.bot, job, header+"\n"+translated)
+	sent, issued, err := chatSendReplyIssued(ctx, task.bot, job, header+"\n"+translated)
 	if err != nil {
 		chatTranslateFailedCount.Add(1)
 		log.WithFields(log.Fields{"chat_id": task.chatID, "user_id": task.userID}).Debugf("[Chat] the translation was not sent: %s", chatSendErrClass(err))
-		if !isTelegramClientError(err) {
+		if !issued || showsUpRateLimited(err) {
 			chatTranslateReleaseLatch(client, task)
 		}
 		return

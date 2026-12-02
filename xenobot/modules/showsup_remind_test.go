@@ -22,6 +22,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/ratelimit"
 )
 
 // showsUpRemindClient sits between the bot and the chat environment's Telegram fake: it answers getChat with the
@@ -232,6 +233,18 @@ func showsUpRemindButtons(t *testing.T, params map[string]any) [][]gotgbot.Inlin
 	return markup.InlineKeyboard
 }
 
+// showsUpBlockPacerOnce swaps chatPacer to a pacer with a 500 ms interval and takes one slot, so the very next
+// chatPaced call sleeps 500 ms inside wait() and hits a 150 ms caller deadline before invoking Telegram.
+func showsUpBlockPacerOnce(t *testing.T) {
+	t.Helper()
+	p := ratelimit.NewTelegramPacer(ratelimit.TelegramPacerOptions{
+		NextKey: "xenobot:chat:pace:test:next", BlockKey: "xenobot:chat:pace:test:block",
+		Interval: 500 * time.Millisecond, MaxRetries: 1, MaxWait: time.Second, RetryAfterUnit: 5 * time.Millisecond,
+	})
+	chatSwap(t, &chatPacer, p)
+	_ = p.Do(context.Background(), func(context.Context) error { return nil })
+}
+
 func TestShowsUpRemindCreate(t *testing.T) {
 	t.Run("a tap stores one reminder and confirms it in private, with the jump button", func(t *testing.T) {
 		env := newShowsUpRemindEnv(t)
@@ -376,6 +389,29 @@ func TestShowsUpRemindCreate(t *testing.T) {
 			if rows := env.memberRows(member.Id); len(rows) != 1 {
 				t.Errorf("case %d: reminders = %+v, want the one kept", i, rows)
 			}
+		}
+	})
+
+	t.Run("a confirmation deadline inside pacer wait deletes the unconfirmed row", func(t *testing.T) {
+		env := newShowsUpRemindEnv(t)
+		chatSwap(t, &showsUpRemindCreateTimeout, 150*time.Millisecond)
+		chatSwap(t, &showsUpRemindAdd, func(ctx context.Context, e reminder.Entry) (reminder.AddResult, error) {
+			res, err := reminder.Add(ctx, e)
+			showsUpBlockPacerOnce(t)
+			return res, err
+		})
+		member := env.member("PacerTimeout")
+		dropped := showsUpRemindDroppedCount.Load()
+		_, before := env.remind.counts()
+		env.tap(member, 529)
+		if rows := env.memberRows(member.Id); len(rows) != 0 {
+			t.Fatalf("the unconfirmed row was kept after a never-issued pacer deadline: %+v", rows)
+		}
+		if _, after := env.remind.counts(); after != before {
+			t.Fatalf("sendMessage was invoked %d times despite never-issued deadline", after-before)
+		}
+		if got := showsUpRemindDroppedCount.Load() - dropped; got != 1 {
+			t.Fatalf("dropped counter moved by %d, want 1", got)
 		}
 	})
 

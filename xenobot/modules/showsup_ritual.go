@@ -497,7 +497,7 @@ func chatRitualRequest(ctx context.Context, task chatRitualTask) chatRequest {
 // back; any other failure, a shutdown cut included, keeps it, because the line may have been sent.
 func chatRitualSend(ctx, root context.Context, client *redis.Client, task chatRitualTask, text string) (showsUpRitualEnd, string) {
 	var sent *gotgbot.Message
-	err := chatPaced(ctx, func(callCtx context.Context) error {
+	err, issued := showsUpPaced(ctx, func(callCtx context.Context) error {
 		var sendErr error
 		sent, sendErr = task.bot.SendMessageWithContext(callCtx, task.chatID, text, &gotgbot.SendMessageOpts{
 			DisableNotification: true,
@@ -507,7 +507,10 @@ func chatRitualSend(ctx, root context.Context, client *redis.Client, task chatRi
 	})
 	switch {
 	case err == nil:
-	case root.Err() == nil && showsUpRateLimited(err):
+	case !issued && root.Err() != nil:
+		showsUpRitualSkippedCount.Add(1)
+		return showsUpRitualGiveBack, "shutdown"
+	case !issued || (root.Err() == nil && showsUpRateLimited(err)):
 		showsUpRitualFailedCount.Add(1)
 		return showsUpRitualGiveBack, "rate limited"
 	default:

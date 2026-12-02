@@ -21,6 +21,20 @@ import (
 // showsUpZeroWidthSpace is U+200B, the character the output filter puts after an @ that starts a handle.
 var showsUpZeroWidthSpace = string(rune(0x200b))
 
+type showsUpTranslateFailClient struct {
+	gotgbot.BotClient
+	sendErr func() error
+}
+
+func (c *showsUpTranslateFailClient) RequestWithContext(ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts) (json.RawMessage, error) {
+	if method == "sendMessage" && c.sendErr != nil {
+		if err := c.sendErr(); err != nil {
+			return nil, err
+		}
+	}
+	return c.BotClient.RequestWithContext(ctx, token, method, params, opts)
+}
+
 // newShowsUpTranslateEnv is the AI reaction environment with the reaction handler loaded, the owner's Conversations
 // and Message log on, the admins' Translate switch on and every other reaction feature off.
 func newShowsUpTranslateEnv(t *testing.T) *chatReactEnv {
@@ -208,6 +222,32 @@ func TestShowsUpTranslate(t *testing.T) {
 		sends := env.callsFor("sendMessage")
 		if len(sends) != 1 || !strings.HasPrefix(sends[0].Params["text"], showsUpTranslateHeader(t, env, "showsup_translate_header_cut")+"\n") {
 			t.Fatalf("sends = %+v, want the cut header", sends)
+		}
+	})
+
+	t.Run("an issued unknown send outcome keeps the latch, while a never-issued pacer deadline gives it back", func(t *testing.T) {
+		env := newShowsUpTranslateEnv(t)
+		var sendErr error
+		origClient := env.bot.BotClient
+		env.bot.BotClient = &showsUpTranslateFailClient{BotClient: origClient, sendErr: func() error { return sendErr }}
+		t.Cleanup(func() { env.bot.BotClient = origClient })
+
+		showsUpTranslateSeed(t, env, 545, "Bonjour mes amis")
+		env.provider.script(chatAnswerText("<reply>Hello friends</reply>"))
+		sendErr = &gotgbot.TelegramError{Method: "sendMessage", Code: 500, Description: "Internal Server Error"}
+		showsUpTranslateReact(t, env, 545, member(61), nil, tap)
+		if !env.mr.Exists(showsUpTranslateLatchKey(env.chatID, 545)) {
+			t.Fatal("an issued 500 send error released the latch")
+		}
+
+		sendErr = nil
+		_ = env.mr.Set(showsUpTranslateLatchKey(env.chatID, 546), "1")
+		showsUpBlockPacerOnce(t)
+		ctx, cancel := context.WithTimeout(chatContext(), 150*time.Millisecond)
+		defer cancel()
+		chatTranslateSend(ctx, env.rc, chatTranslateTask{bot: env.bot, chatID: env.chatID, userID: 62, messageID: 546, text: "Guten Abend zusammen"}, "English", "Good evening all")
+		if env.mr.Exists(showsUpTranslateLatchKey(env.chatID, 546)) {
+			t.Fatal("a never-issued pacer deadline kept the latch")
 		}
 	})
 
