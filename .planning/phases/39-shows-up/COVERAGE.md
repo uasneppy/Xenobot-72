@@ -1097,3 +1097,104 @@ The Testing bullet "Phase 39 test families" ends:
 
 Still unique from earlier plans and unchanged by 39-13: the 39-12 anchors of the Shows Up loop's Startup bullet and of
 the Presence bullet's delivery sentence.
+
+# Batch C (plans 39-14 to 39-19 = design tasks 14 to 19)
+
+Status: written plan by plan; a plan is listed here only once its file exists in the phase directory and its replay
+passed. The planner replayed each batch C plan on a scratch clone that already held the end state of plans 39-01 to
+39-13 (the batch A, B1 and B2 replays), in order:
+
+- each red step failed for its stated reason and each green step passed;
+- `gofmt -l` on the plan's own Go files printed nothing;
+- `golangci-lint run --new-from-rev=42af151` (origin/main) printed `0 issues.`;
+- `make check-translations` and `make check-docs` passed for every plan that touches a locale;
+- every AGENTS.md anchor was checked to occur exactly once at its point of the sequence;
+- each rendered plan was applied mechanically, as its text says, to a fresh clone of the previous state, and the result
+  was byte-identical to the replayed commit (`diff -rq`, no `.git`);
+- the mutation checks each plan lists failed exactly in the subtest it names;
+- `gsd_run query verify.plan-structure` and `gsd_run query frontmatter.validate --schema plan` reported `valid: true`.
+
+## Plans (batch C)
+
+| Plan | Wave | Design task | Commit subject | Depends on |
+|------|------|-------------|----------------|------------|
+| 39-14 | 14 | 14 Media banter | `feat(showsup): answer a sticker or GIF with one of the group's own` | 39-03, 39-08, 39-13 |
+
+## API declaration (state after plan 39-14)
+
+### `xenobot/modules/showsup_banter.go` (new, 39-14)
+
+- Constants `showsUpBanterSticker` (= `models.ChatPresenceMediaSticker`), `showsUpBanterGIF` (= `models.ChatPresenceMediaGIF`).
+- Variables `showsUpBanterChance = 50`, `showsUpBanterRoll` (func() bool), `showsUpBanterPick` (func(n int) int),
+  `showsUpBanterCooldown = 10 * time.Minute`, `showsUpBanterDayCap = 6`, `showsUpBanterDayTTL = 48 * time.Hour`,
+  `showsUpBanterLastTTL = 7 * 24 * time.Hour`, the seams `showsUpBanterMedia = presence.ListMedia` and
+  `showsUpBanterDelete = presence.DeleteMediaByID`, `showsUpBanterGateScript` (`*redis.Script`).
+- Counters (`atomic.Int64`, P39-23, for design task 16): `showsUpBanterSentCount`, `showsUpBanterMissedCount` (the gate
+  closed, the roll lost or a rate limit: the text reply followed), `showsUpBanterDroppedCount` (a stale item deleted).
+- Redis keys: `showsUpBanterCooldownKey(chatID) string` = `xenobot:presence:{<chat>}:mb:cd` (10 minutes),
+  `showsUpBanterDayKey(chatID, day) string` = `:mb:day:<yyyymmdd>` (48 hours, counted after a send),
+  `showsUpBanterLastKey(chatID) string` = `:mb:last` (7 days).
+- `func showsUpBanterKindOf(b *gotgbot.Bot, msg *gotgbot.Message) string`: `sticker` or `gif` for a captionless sticker
+  or GIF replying to one of the bot's messages, else "".
+- `func showsUpBanter(ctx, root context.Context, client *redis.Client, job *chatJob) bool` (true: the job is over),
+  `showsUpBanterGate(ctx, client, chatID) (bool, string)`, `showsUpBanterGiveBack(client, chatID)`,
+  `showsUpBanterChoose(items []models.ChatPresenceMedia, kind, last string) models.ChatPresenceMedia`,
+  `showsUpBanterSend(ctx, job *chatJob, item) (*gotgbot.Message, error)`, `showsUpBanterRefused(err error) bool`,
+  `showsUpBanterRecord(ctx, client, chatID, item, sent *gotgbot.Message)`.
+
+### Other code after 39-14
+
+- `chat_run.go`: `chatJob.banterKind string`, `chatJob.pres *presenceSettingsMemo`,
+  `func chatJobPresence(ctx context.Context, job *chatJob) (presence.Settings, error)` (one read kept on the job; plan
+  39-15 adds the rituals' seen note to it); `chatProcessJob` runs `showsUpBanter` right after `chatTakeCooldown` and before
+  the breaker.
+- `chat_watch.go`: `chatJobOf` sets `job.banterKind = showsUpBanterKindOf(b, msg)`.
+- `chat_style.go`: `chatVoiceOf` keeps its signature and delegates to
+  `func chatVoiceFrom(readCtx, ctx context.Context, chatID, threadID int64, pres presence.Settings, err error) chatVoice`;
+  `func chatVoiceOfJob(ctx context.Context, job chatJob) chatVoice` reuses `job.pres`.
+- `chat_prompt.go`: `chatBuildRequest` takes its voice from `chatVoiceOfJob(ctx, job)`.
+
+### Tests and test helpers after 39-14 (names later plans must not redeclare in `xenobot/modules`)
+
+- Test: `TestShowsUpBanter` (8 subtests, `xenobot/modules/showsup_banter_test.go`).
+- Helpers: `showsUpBanterClient` (type; methods `fail(errs ...error)`, `sent() []showsUpBanterSent`), `showsUpBanterSent`
+  (type), `showsUpBanterEnv` (type over `*chatEnv`; methods `banterOn`, `add(kind, unique)`, `items`, `replyWith(from,
+  kind)`, `next`, `cooldownHeld`, `dayCount`, `methods`), `newShowsUpBanterEnv(t)`, `showsUpBanterErr(code, description)`.
+
+### Departures and refinements in 39-14 (no design value changed)
+
+1. The design's "the job's one presence settings read ... handed to request building (`chatVoiceOf`)" is a read kept on
+   the job (`chatJob.pres`, `chatJobPresence`) and `chatVoiceOfJob`; `chatVoiceOf` keeps its signature for the chime-in and
+   follow-up lanes. The baseline of one read for an answered bare sticker reply was measured on the untouched code with a
+   throwaway probe and is pinned by the switched-off subtest.
+2. `showsUpBanterKindOf` also checks that the message replies to the bot (the only way a captionless sticker or GIF is
+   addressed), so a mention-addressed message is never answered in kind.
+3. The gate script returns `:mb:last` as well; the day count and `:mb:last` are written after a send in one transaction.
+4. A 403 and any error that is not a deleted target, a 400 or a 429/pacer refusal is the design's unknown outcome: the
+   cooldown is kept and the job stops (counted in `chatFailedCount`, one Warn line by class); a shutdown during the send
+   also keeps the cooldown.
+5. "byte for byte as today" is held by the five unedited conversation tests plus the switched-off subtest, which compares
+   the provider request with `chatBuildRequest` of the same job carrying no read of its own and pins the Telegram methods
+   `[sendChatAction sendMessage]`.
+
+## AGENTS.md anchors after plan 39-14
+
+Each line below occurs exactly once after plan 39-14.
+
+Startup and shutdown, the Shows Up loop bullet (39-12) now ends:
+
+```text
+shutdown keeps its cooldown, so it is never sent twice (`TestShowsUpBanter`).
+```
+
+The Presence bullet's Stickers and GIFs sentence (after the 39-12 delivery anchor, same line) ends:
+
+```text
+line logs a file ID (`TestShowsUpBanter`).
+```
+
+The Testing bullet "Phase 39 test families" ends:
+
+```text
+before the branch existed) and today's provider request (`chatBuildRequest` of the same job with no read of its own).
+```
