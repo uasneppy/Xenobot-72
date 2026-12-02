@@ -31,6 +31,8 @@ func settingsPhase33Codes() []settingsPhase33Code {
 		{settingsActPresenceLoreClearYes, settingsPagePresence, []string{"e", "1"}},
 		// Phase 38 (P38-07): the read-only lore list.
 		{settingsActPresenceLoreView, settingsPagePresence, []string{"v", "1"}},
+		// Phase 39: the Gestures sub-page.
+		{settingsActPresenceGestures, settingsPagePresence, nil},
 	}
 }
 
@@ -104,6 +106,12 @@ func TestPhase33Codes(t *testing.T) {
 		settingsPresenceControlChime,
 		settingsPresenceControlTone,
 		settingsPresenceControlVoice,
+		settingsPresenceControlTranslate,
+		settingsPresenceControlRemind,
+		settingsPresenceControlHighlight,
+		settingsPresenceControlMedia,
+		settingsPresenceControlMorning,
+		settingsPresenceControlNight,
 	} {
 		if _, ok := prPage.Controls[ctrl]; !ok {
 			t.Errorf("control %q missing from page %q Controls", ctrl, settingsPagePresence)

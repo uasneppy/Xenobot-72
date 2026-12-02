@@ -959,7 +959,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_pr_cat_line":          {36, 48},
 	"settings_btn_pr_cat":           {28, 36},
 	"settings_pr_archive_line":      {36, 52},
-	"settings_btn_pr_archive":       {30, 40},
+	"settings_btn_pr_archive":       {14, 18},
 	"settings_ph_title":             {24, 36},
 	"settings_ph_intro":             {220, 300},
 	"settings_ph_status_line":       {24, 34},
@@ -1095,6 +1095,29 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_pc_inspect_line":    {36, 48},
 	"settings_btn_pc_referendum":  {28, 36},
 	"settings_btn_pc_inspect":     {28, 36},
+
+	// Shows Up: the Gestures sub-page (Phase 39, P39-20).
+	"settings_btn_pr_gestures":       {14, 18},
+	"settings_pa_title":              {12, 16},
+	"settings_pa_intro":              {320, 360},
+	"settings_pa_translate_line":     {24, 28},
+	"settings_pa_remind_line":        {24, 28},
+	"settings_pa_highlight_line":     {24, 30},
+	"settings_pa_media_line":         {48, 52},
+	"settings_pa_morning_line":       {26, 34},
+	"settings_pa_night_line":         {24, 32},
+	"settings_pa_inactive_translate": {110, 130},
+	"settings_pa_inactive_highlight": {110, 120},
+	"settings_pa_inactive_ai":        {130, 160},
+	"settings_pa_admin_note":         {130, 150},
+	"settings_pa_notice":             {440, 490},
+	"settings_pa_hint":               {280, 310},
+	"settings_btn_pa_translate":      {24, 28},
+	"settings_btn_pa_remind":         {24, 28},
+	"settings_btn_pa_highlight":      {24, 30},
+	"settings_btn_pa_media":          {30, 32},
+	"settings_btn_pa_morning":        {22, 24},
+	"settings_btn_pa_night":          {20, 22},
 }
 
 // settingsAlertKeys are shown as answerCallbackQuery alerts: plain text, no tag, at most
@@ -1416,6 +1439,9 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_pc_referendum", "settings_btn_pc_inspect",
 		// The Remembers sub-page's two switches (Phase 38).
 		"settings_btn_pm_lore", "settings_btn_pm_followups",
+		// The Gestures sub-page's six switches (Phase 39).
+		"settings_btn_pa_translate", "settings_btn_pa_remind", "settings_btn_pa_highlight",
+		"settings_btn_pa_media", "settings_btn_pa_morning", "settings_btn_pa_night",
 	}
 	// The full-width toggles that carry the state icon alone in place of {state} (Phase 21, plan 21-07: an event
 	// screen's Silent switch).
@@ -1430,7 +1456,7 @@ func TestSettingsLabelLengths(t *testing.T) {
 	// opens the private copy), at most 40 code points.
 	fullWidthLabels := []string{
 		"settings_btn_msg_pm_open", "settings_btn_moddef_dur_off", "settings_btn_chat_presence",
-		"settings_btn_pr_archive", "settings_btn_ph_unlink",
+		"settings_btn_ph_unlink",
 	}
 	// The editor's two-column buttons (UI-SPEC rows 28 to 38): at most 20 code points as
 	// written, icon included.
@@ -1468,6 +1494,9 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_ps_topics", "settings_btn_ps_card", "settings_btn_pf_speaking",
 		// The Personality page's Remembers row and the sub-page's Clear lore button (Phase 38).
 		"settings_btn_pf_remembers", "settings_btn_pm_clear", "settings_btn_pm_view",
+		// The Presence page's archive row became two half-width cells (Phase 39): the shortened archive
+		// button and the Gestures button.
+		"settings_btn_pr_archive", "settings_btn_pr_gestures",
 	}
 	// The Backup page's 21 exportable module cells (Phase 30, updated Phase 33 with presence): each is drawn with
 	// ✅ or ⬜ plus a space and its human-readable backup_module_<name> label (<= 20 code points).
