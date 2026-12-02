@@ -1,0 +1,39 @@
+# Phase 39 review-fix batch: plan check (39-20 .. 39-24)
+
+Checked against HEAD 53f5169. Plans are complete files (no truncation), but each is a sketch (~90-115 lines), not an executor-ready plan.
+
+## Verdict per plan
+| Plan | Findings | Verdict |
+|---|---|---|
+| 39-20 | WR-01, WR-02 | ISSUES (logic sound; tests/AGENTS/commit not specified) |
+| 39-21 | WR-03, IN-01 | ISSUES (logic sound; RED test recipe wrong-shaped) |
+| 39-22 | WR-04 | ISSUES (changes existing assertion; Fatalf message and a loop test's meaning drift) |
+| 39-23 | WR-05 | ISSUES (minor; name mismatch, AGENTS text) |
+| 39-24 | IN-02, IN-03, IN-05, IN-08 | ISSUES (IN-05 has no exact text; unresolved "Wait:" note) |
+
+Counts: 3 BLOCKER, 9 WARNING, 4 INFO.
+
+## BLOCKERS
+B1 (all plans, dependency_correctness). Every plan says `wave: 1` while 21..24 carry `depends_on` on the previous plan; 20, 21, 22 all edit `showsup_remind.go`, 20/21 edit `showsup_worker.go`, and all five edit AGENTS.md. A wave-parallel executor would run them concurrently on the same files. Fix: waves 1..5 matching the chain (or say "sequential only").
+B2 (39-24 IN-05). No replacement text and no measured length. Measured from real locales/es.yml: es `chat_help_msg` = 4093 UTF-16 units (tags stripped, entities unescaped, `lockdownHelpLength` method, xenobot/i18n/lockdown_locale_test.go:213); a >=100 margin needs >= 97 units removed. The plan offers only "shorten one/two phrases (for example ...)" and contains an unresolved planner note ("Wait: let's check if any other language is near 4096 too ...", 39-24 §3). Fix: give the exact old/new Spanish sentence(s), the resulting count (<= 3996), and decide the test bound (es only vs all). Note fr = 4076 and id = 4063 are also under 100 headroom (not in review scope; record as deferred or include).
+B3 (all plans, hygiene vs owner rule). No plan has a commit step: no explicit `git add <paths>`, no trailer lines (`Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`, `Claude-Session: https://claude.ai/code/session_012Ap7wQDAjhNSk7pEoQmRPJ`), no lint step (`~/go/bin/golangci-lint run --new-from-rev=origin/main ./xenobot/...`), no wide final run. Tests are described in prose ("Test WR-01: (a)...") without test/subtest names, setup calls and exact assertions; AGENTS.md edits give no Find/Replace text. Under the owner's "executor must never guess" rule this is blocking. Fix: add per plan a Task list with exact subtest names inside existing funcs, setup, assertions, Find/Replace for AGENTS.md, and a final commit task; 39-24 should also name the wide run (`go test -tags testtools -race -count=1 ./xenobot/modules ./xenobot/i18n ./xenobot/db/...` or `make test`).
+
+## WARNINGS
+W1 (39-21 WR-03 tests). "Set xenobot:chat:pace:block with a short timeout" does not produce the bug path: a block beyond MaxWait (30 s, chat_send.go:27-32) returns `ErrRateLimited` from `wait` (telegram_pacer.go:177-179), which is already handled as a rate limit today, so the test would be GREEN before the fix. The RED case needs a block < MaxWait but > the caller's remaining deadline (e.g. swap chatPacer for a pacer with MaxWait 1 h via `chatSwap`, set block 5 s, and shrink `showsUpRemindJobTimeout` (worker.go:54) / `showsUpRemindCreateTimeout` (remind.go:48) to ~200 ms; ritual: derive a short ctx). Name the swaps.
+W2 (39-22). Changing TestShowsUpRemindCancel showsup_remind_test.go:571 from 2 to 1 is the narrowest edit and justified (bob's add caches rmd:pc, alice's add then hits it; the redelivery guard stays via private==2), but the plan must also rewrite the Fatalf text at :572 ("want 2 and 2").
+W3 (39-22). "a protected chat or a getChat that fails" (showsup_remind_test.go:382-404) reuses one env: case 1 (protected) caches rmd:pc=1, so case 2 ("getChat failed") never calls getChat after the change and silently stops testing that path while still passing. Plan must give each case its own env (or DEL the key) — the narrowest non-weakening edit — and say so.
+W4 (39-24 IN-03 test). `showsUpRitualPage = 1` with "1 group in the DB" is not isolated: xenobot/modules tests share one database (AGENTS Testing), other tests' ritual rows can appear first. Specify: call `showsUpRitualNextPage` directly with cursor set to the env chat's ID (exact-multiple page) and assert the same call returns a non-empty list from RitualCursorStart, or filter by env.chatID.
+W5 (39-20). WR-01 tests (a)/(b)/(c) unnamed; (a) needs a hook to untap during the forward (e.g. the worker fake's forward callback) — not specified. Also say which counter the not-restored path bumps (plan says Dropped; Cancelled may be truer) and assert it.
+W6 (39-23). must_haves artifact names `showsUpBanterClientRefused`, code snippet names `showsUpBanterChatRefused`. Pick one. Markers verified against existing tests: "wrong file identifier" (showsup_banter_test.go:288) and "Bad Request: wrong file " (showsup_safety_test.go:137) still match "wrong file", so those tests stay green.
+W7 (all, AGENTS anchors). Anchors exist but no exact text: "any other 400 deletes the item" occurs once; "there is no per-member cooldown, so cancelling and adding again makes a new reminder" once; "2 per group an hour and 300 in all" occurs twice (plan 24 must say which); "rmd:s:<msg>:<user>" twice. Give Find/Replace with the unique occurrence.
+W8 (39-22 WR-04 cache-hit title). The cached-"0" path takes the title from `mru.Chat.Title` instead of getChat; tests use the same "Facility 7" for both (showsup_remind_test.go:51,139), so a title mismatch would not be caught. Acceptable, but the plan should state it and assert the second confirmation's full text equals `showsUpRemindConfirmText(t,"Facility 7",...)`.
+W9 (gocyclo risk). showsUpRemindCreate (+2 branches), showsUpBanter (+1 case), chatRitualRun (+1) grow; gocyclo min 20 is enforced on new issues. Plans run no lint. Add the lint step (B3) and an extraction fallback if it trips.
+
+## INFO
+I1 Code anchors all exist with the assumed signatures: showsUpRemindStampScript (remind.go:66), showsUpRemindStamp (:220; callers :161, :209 only), showsUpRemindChat (:248), showsUpRemindConfirm (:275), steps slice/end() (worker.go:256-258, :425), presenceStaffLookup var + presenceUnknownStaffGroup + presenceStaffChecked (presence.go:207-226), chatPaced (chat_send.go:39), chatSendReply (:103; other callers unaffected by a delegating refactor), chatTranslateSend (translate.go:265), chatRitualRun (:376), chatRitualSend (:498), showsUpRitualNextPage (:224), showsUpRitualDue (:134), chatReserveWith (chat_run.go:259), chatRitualTask.day (:94).
+I2 Lua: two KEYS both built with presenceChatTag → same `{chat}` hash slot; stale branch (`<= cur → 0`) unchanged. showsUpPaced logic verified against TelegramPacer.Do (telegram_pacer.go:140-160): issued is reset to true on each re-entry, false after a retry_after 429, false if `wait` never ran the call; no double-send path (unknown outcome keeps row/claim/latch). IN-01 change does not break existing translate tests (none assert latch release on a send 5xx).
+I3 `(err error, issued bool)` violates Go convention (error last). A probe with golangci-lint on this config reported 0 issues, so not a lint failure; consider `(issued bool, err error)`.
+I4 WR-02: `presenceStaffChecked` swap only reaches the worker if `presenceStaffLookup` is the default `presenceStaffGroupOrUnknown`; TestShowsUpWorkerDrops' "a Staff Group" swaps presenceStaffLookup (worker_test.go:305) and stays green. IN-05: generated docs read only en.yml, so check-docs is unaffected by es.
+
+## Checks done
+Read all 5 plans, the review, COVERAGE review-fix section; grepped every referenced symbol/test; read the pacer, worker, remind, ritual, translate, banter, chat_run code; measured chat_help_msg UTF-16 length for all 8 locales; probed lint on a throwaway worktree (removed). Not replayed: the plans' code edits/tests themselves (plans lack exact test code to replay).
