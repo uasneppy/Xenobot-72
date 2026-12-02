@@ -11,6 +11,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
@@ -36,6 +37,8 @@ const (
 	// showsUpSupergroupBase is the chat ID at or below which a chat is a supergroup (the Bot API ranges); only such a
 	// chat has a t.me/c/ link.
 	showsUpSupergroupBase int64 = -1000000000000
+	// chatRemindBudgetFamily is the hourly add budget family (xenobot:chat:rmd:b:..., WR-04).
+	chatRemindBudgetFamily = "rmd:b"
 )
 
 var (
@@ -48,6 +51,12 @@ var (
 	showsUpRemindCreateTimeout = 12 * time.Second
 	showsUpRemindStampTTL      = 10 * time.Minute
 	showsUpRemindCancelTTL     = time.Hour
+	showsUpRemindProtectedTTL  = 10 * time.Minute
+	// chatRemindUserHourlyBudget, chatRemindChatHourlyBudget and chatRemindGlobalHourlyBudget bound 🫡 adds per
+	// member, per group and fleet-wide in one UTC hour (WR-04, departing from P39-06 'no cooldown').
+	chatRemindUserHourlyBudget   int64 = 10
+	chatRemindChatHourlyBudget   int64 = 200
+	chatRemindGlobalHourlyBudget int64 = 2000
 	// showsUpRemindAdd stores a reminder and showsUpRemindDeleteOne deletes one; variables only so a test can run a
 	// removal between the insert and the re-check, or make a delete fail.
 	showsUpRemindAdd       = reminder.Add
@@ -86,6 +95,12 @@ func showsUpRemindStampKey(chatID, msgID, userID int64) string {
 // never restores the row and any restored row drops before Take (WR-01).
 func showsUpRemindCancelKey(chatID, msgID, userID int64) string {
 	return presenceChatTag(chatID) + "rmd:x:" + strconv.FormatInt(msgID, 10) + ":" + strconv.FormatInt(userID, 10)
+}
+
+// showsUpRemindProtectedKey caches whether a group has protected content for 10 minutes so repeated 🫡 adds avoid
+// calling getChat through the fleet-wide conversation pacer (WR-04).
+func showsUpRemindProtectedKey(chatID int64) string {
+	return presenceChatTag(chatID) + "rmd:pc"
 }
 
 // showsUpRecordContext is the context of a reminder row write: it survives a cancelled run and is bounded.
@@ -171,23 +186,24 @@ func showsUpRemindCreate(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.Messa
 	if err != nil || !chatAudienceAllows(ctx, b, conv.Audience, chatID, userID) {
 		return
 	}
+	if chatReserveWith(client, chatID, userID, chatRemindBudgetFamily,
+		chatRemindUserHourlyBudget, chatRemindChatHourlyBudget, chatRemindGlobalHourlyBudget) != chatBudgetReserved {
+		return
+	}
 	if ok, err := showsUpRemindStamp(ctx, client, chatID, msgID, userID, updateID, false); !ok {
 		if err != nil {
 			log.WithFields(fields).Debugf("[Presence] the remind stamp could not be written: %s", chatRedisErrClass(err))
 		}
 		return
 	}
-	chat, err := showsUpRemindChat(ctx, b, chatID)
-	if err != nil || chat == nil || chat.HasProtectedContent {
-		if err != nil {
-			log.WithFields(fields).Debugf("[Presence] the chat could not be read for a reminder: %s", chatSendErrClass(err))
-		}
+	title, ok := showsUpRemindProtectedAndTitle(ctx, b, client, mru, fields)
+	if !ok {
 		return
 	}
 	loc := chatClock(ctx, chatID)
 	due := showsUpRemindDue(showsUpNow(), loc)
 	text := chatCannedTextWith(chatID, "showsup_remind_confirm", i18n.TranslationParams{
-		"group": showsUpRemindTitle(chat.Title, chatID),
+		"group": showsUpRemindTitle(title, chatID),
 		"date":  formatChatDate(due, loc),
 		"time":  due.In(loc).Format("15:04"),
 		"zone":  timezoneLabelAt(due, loc),
@@ -277,6 +293,48 @@ func showsUpRemindStampHeld(ctx context.Context, client *redis.Client, chatID, m
 	defer cancel()
 	stamp, err := client.Get(rCtx, showsUpRemindStampKey(chatID, msgID, userID)).Int64()
 	return err == nil && stamp == updateID
+}
+
+// showsUpRemindProtectedAndTitle checks whether the chat has protected content (cached 10 minutes in rmd:pc so
+// repeated adds avoid calling getChat through chatPacer, WR-04) and returns the group's title when reminders are allowed.
+func showsUpRemindProtectedAndTitle(ctx context.Context, b *gotgbot.Bot, client *redis.Client, mru *gotgbot.MessageReactionUpdated, fields log.Fields) (string, bool) {
+	chatID := mru.Chat.Id
+	key := showsUpRemindProtectedKey(chatID)
+	rCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	cached, cacheErr := client.Get(rCtx, key).Result()
+	cancel()
+	if cacheErr == nil {
+		if cached == "1" {
+			return "", false
+		}
+		if cached == "0" {
+			if mru.Chat.Title != "" {
+				return mru.Chat.Title, true
+			}
+			if row, err := chats.GetChatBasicInfoCachedContext(ctx, chatID); err == nil && row != nil {
+				return row.ChatName, true
+			}
+			return "", true
+		}
+	}
+	chat, err := showsUpRemindChat(ctx, b, chatID)
+	if err != nil || chat == nil {
+		if err != nil {
+			log.WithFields(fields).Debugf("[Presence] the chat could not be read for a reminder: %s", chatSendErrClass(err))
+		}
+		return "", false
+	}
+	val := "0"
+	if chat.HasProtectedContent {
+		val = "1"
+	}
+	setCtx, setCancel := context.WithTimeout(ctx, chatRedisTimeout)
+	_ = client.Set(setCtx, key, val, showsUpRemindProtectedTTL).Err()
+	setCancel()
+	if chat.HasProtectedContent {
+		return "", false
+	}
+	return chat.Title, true
 }
 
 // showsUpRemindChat reads the group once through the conversation pacer: its title and whether its messages are

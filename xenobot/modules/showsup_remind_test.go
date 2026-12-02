@@ -604,8 +604,9 @@ func TestShowsUpRemindCancel(t *testing.T) {
 		if rows := env.memberRows(alice.Id); len(rows) != 1 {
 			t.Fatalf("reminders = %d, want the one", len(rows))
 		}
-		if getChats, private := env.remind.counts(); getChats != 2 || private != 2 {
-			t.Fatalf("a redelivered add reached Telegram again: getChat %d, private sends %d, want 2 and 2", getChats, private)
+		if getChats, private := env.remind.counts(); getChats != 1 || private != 2 {
+			// newerAdd cached rmd:pc, so again sends the 2nd private confirmation without a 2nd getChat.
+			t.Fatalf("a redelivered add reached Telegram again: getChat %d, private sends %d, want 1 and 2", getChats, private)
 		}
 	})
 
@@ -631,6 +632,57 @@ func TestShowsUpRemindCancel(t *testing.T) {
 		env.untap(alice, 841)
 		if rows := env.memberRows(alice.Id); len(rows) != 0 {
 			t.Fatalf("the removal without Redis left the reminder: %+v", rows)
+		}
+	})
+}
+
+// TestShowsUpRemindBudgetAndProtectedCache holds WR-04: HasProtectedContent is cached per group for 10 minutes so
+// repeated adds skip getChat, and an hourly per-member add budget (10) sheds repeated add/remove cycles without
+// blocking removals.
+func TestShowsUpRemindBudgetAndProtectedCache(t *testing.T) {
+	t.Run("protected-content flag is cached for both unprotected and protected chats", func(t *testing.T) {
+		env := newShowsUpRemindEnv(t)
+		alice, bob := env.member("Alice"), env.member("Bob")
+		env.tap(alice, 591)
+		env.tap(bob, 592)
+		if getChats, private := env.remind.counts(); getChats != 1 || private != 2 {
+			t.Fatalf("unprotected cache: getChats %d, private %d; want 1 and 2", getChats, private)
+		}
+
+		prot := newShowsUpRemindEnv(t)
+		prot.remind.set(true, nil, nil)
+		prot.tap(prot.member("Carol"), 593)
+		prot.tap(prot.member("Dan"), 594)
+		if getChats, private := prot.remind.counts(); getChats != 1 || private != 0 {
+			t.Fatalf("protected cache: getChats %d, private %d; want 1 and 0", getChats, private)
+		}
+		if rows := showsUpRemindRows(t, prot.chatID); len(rows) != 0 {
+			t.Fatalf("protected cache stored %+v", rows)
+		}
+	})
+
+	t.Run("hourly per-member add budget sheds the 11th add without blocking cancel", func(t *testing.T) {
+		env := newShowsUpRemindEnv(t)
+		alice := env.member("Alice")
+		for i := range 9 {
+			msgID := int64(850 + i)
+			env.tap(alice, msgID)
+			env.untap(alice, msgID)
+		}
+		env.tap(alice, 860) // 10th add, kept
+		if len(env.memberRows(alice.Id)) != 1 || len(env.privateSends(alice.Id)) != 10 {
+			t.Fatalf("first 10 adds: rows %d, sends %d; want 1 and 10", len(env.memberRows(alice.Id)), len(env.privateSends(alice.Id)))
+		}
+		env.tap(alice, 861) // 11th add: shed silently
+		if rows := env.memberRows(alice.Id); len(rows) != 1 || rows[0].MessageID != 860 {
+			t.Fatalf("11th add was not shed: %+v", rows)
+		}
+		if got := len(env.privateSends(alice.Id)); got != 10 {
+			t.Fatalf("11th add sent a confirmation: %d", got)
+		}
+		env.untap(alice, 860) // cancel still deletes even when add budget is exhausted
+		if rows := env.memberRows(alice.Id); len(rows) != 0 {
+			t.Fatalf("removal over add budget left the reminder: %+v", rows)
 		}
 	})
 }
