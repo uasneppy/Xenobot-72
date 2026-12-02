@@ -180,6 +180,7 @@ func chatEnsureWorkers() {
 		chatMemoryEnsureWorkers()
 		chatLoreEnsureWorkers()
 		chatTranslateEnsureWorkers()
+		chatRitualEnsureWorkers()
 	})
 }
 
@@ -338,6 +339,9 @@ func chatProcessJob(job chatJob) {
 			return
 		}
 	}
+	// The reply's voice reads the group's presence settings here, once per job (reused by request building), so the
+	// rituals' note of a member's message below costs no read of its own.
+	_, _ = chatJobPresence(ctx, &job)
 	request := chatBuildRequest(ctx, job, job.bot.Username, ambient, history, media)
 	answer, err := chatConverse(ctx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, request)
 	if err != nil {
@@ -416,13 +420,18 @@ func chatProcessJob(job chatJob) {
 }
 
 // chatJobPresence returns the group's presence settings for a job, read once and kept on the job (an error is kept
-// too), so the answer-in-kind branch and request building share one read.
+// too), so the answer-in-kind branch and request building share one read. On that read it also notes the member's
+// addressed message for the rituals' silent-group check while a ritual is on (P39-16): the watcher stops before its
+// own note for an addressed message.
 func chatJobPresence(ctx context.Context, job *chatJob) (presence.Settings, error) {
 	if job.pres == nil {
 		readCtx, cancel := context.WithTimeout(ctx, chatWatchTimeout)
 		settings, err := presenceSettingsGet(readCtx, job.chatID)
 		cancel()
 		job.pres = &presenceSettingsMemo{settings: settings, err: err}
+		if err == nil && (settings.RitualMorning || settings.RitualNight) {
+			showsUpNoteSeen(ctx, chatRedisClient(), job.chatID)
+		}
 	}
 	return job.pres.settings, job.pres.err
 }

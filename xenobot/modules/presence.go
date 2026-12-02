@@ -269,6 +269,19 @@ func presenceSettingsOnce(ctx *ext.Context, chatID int64, timeout time.Duration)
 	return settings, err
 }
 
+// presenceSettingsPeek returns the chat's presence settings when a watcher of this update already read them, and
+// false when none did or that read failed. It never reads (P39-16).
+func presenceSettingsPeek(ctx *ext.Context) (presence.Settings, bool) {
+	if ctx == nil || ctx.Data == nil {
+		return presence.Settings{}, false
+	}
+	memo, ok := ctx.Data[presenceSettingsMemoKey].(presenceSettingsMemo)
+	if !ok || memo.err != nil {
+		return presence.Settings{}, false
+	}
+	return memo.settings, true
+}
+
 // presenceIsLockedDown checks whether chatID has an active lockdown in PostgreSQL. It fails closed
 // (returns true) on any database error so Interactive Presence stays silent during outages.
 func presenceIsLockedDown(chatID int64) bool {

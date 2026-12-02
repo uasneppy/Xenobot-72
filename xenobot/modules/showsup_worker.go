@@ -24,8 +24,8 @@ import (
 // before the forward, so a restart, a second replica, a shutdown or a failed write can lose a reminder but never send
 // it twice, and a /forgetme, a leave, a removed reaction or an Off that deleted or took the row first means nothing is
 // sent. The loop adds no shutdown drain: its context is the conversation pool's, every row it handles is counted in
-// chatJobs, and its row writes run on a context a shutdown cannot cancel. It needs no provider. Design task 15 adds
-// the ritual cycle to showsUpTick.
+// chatJobs, and its row writes run on a context a shutdown cannot cancel. It needs no provider. Each tick also runs
+// the ritual cycle (showsup_ritual.go), which hands the due morning and night lines to the ritual lane and needs one.
 
 var (
 	showsUpWorkerMu sync.Mutex
@@ -107,9 +107,10 @@ func showsUpWorkerRunning() bool {
 	}
 }
 
-// showsUpTickOnce is one tick of the loop: the reminder cycle (design task 15 adds the ritual cycle here).
+// showsUpTickOnce is one tick of the loop: the reminder cycle, then the ritual cycle.
 func showsUpTickOnce(ctx context.Context, b *gotgbot.Bot) {
 	runShowsUpRemindCycle(ctx, b)
+	runShowsUpRitualCycle(ctx, b)
 }
 
 // runShowsUpRemindCycle releases the stale claims, then claims the due reminders and handles them one after another
