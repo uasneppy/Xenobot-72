@@ -8098,7 +8098,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   (`settings_presence_remembers_view_test.go`; `TestPhase33Codes` carries the `pm`, `pq`, `pj` and `pl` rows), the safety sweeps
   `TestRemembersLogsCarryIDsOnly`, `TestRemembersRequestIsMinimal` and `TestChatFollowupsOn` (`remembers_safety_test.go`), and
   `TestRemembersEndToEnd` (`remembers_e2e_test.go`), and in `xenobot/i18n` the limits rows of `settings_locale_test.go` for the 17 Remembers
-  keys and the two disclosure keys, while `TestSettingsChatPageFitsEveryLocale` (`xenobot/modules`) holds the Conversations page under 3800 units. Toolkits:
+  keys and the two disclosure keys, while `TestSettingsChatPageFitsEveryLocale` (`xenobot/modules`) holds the Conversations page under 3800 units in every stored state (three providers, every Conversations, Message log and Memories mask, both audiences, every /judge destination) with all providers set up, with the stored provider missing and with none set up (review WR-04). Toolkits:
   `newChatLoreEnv`, `chatLoreSeed`, `chatLoreStored` and `chatLoreFailures` (the lore lane over `newChatEnv`, `chatLoreMinEntries` swapped
   small through `chatSwap`), `newChatFollowupEnv` (the notes writer with the follow-up switch), `newFollowupEnv` and `followupSeed` (the
   worker: a settable `followupNow` clock and zone, miniredis, a scripted provider, a `followupClient` that fails `getChatMember` and
