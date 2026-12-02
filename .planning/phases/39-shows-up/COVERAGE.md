@@ -1119,6 +1119,7 @@ passed. The planner replayed each batch C plan on a scratch clone that already h
 | Plan | Wave | Design task | Commit subject | Depends on |
 |------|------|-------------|----------------|------------|
 | 39-14 | 14 | 14 Media banter | `feat(showsup): answer a sticker or GIF with one of the group's own` | 39-03, 39-08, 39-13 |
+| 39-15 | 15 | 15 Rituals | `feat(showsup): a quiet morning and night line in the group's own zone` | 39-03, 39-04, 39-08, 39-12, 39-14 |
 
 ## API declaration (state after plan 39-14)
 
@@ -1197,4 +1198,97 @@ The Testing bullet "Phase 39 test families" ends:
 
 ```text
 before the branch existed) and today's provider request (`chatBuildRequest` of the same job with no read of its own).
+```
+
+## API declaration (state after plan 39-15)
+
+### `xenobot/modules/showsup_ritual.go` (new, 39-15)
+
+- Constants `chatRitualQueueCapacity = 64`, `chatRitualWorkerCount = 2`, `chatRitualBudgetFamily = "rit:b"`,
+  `chatRitualLane = "ritual"`.
+- Variables `showsUpRitualMorningHour = 9`, `showsUpRitualNightHour = 22`, `showsUpRitualWindow = 15 * time.Minute`,
+  `showsUpRitualClaimTTL = 36 * time.Hour`, `showsUpRitualMaxTries = 3`, `showsUpRitualSeenWithin = 24 * time.Hour`,
+  `showsUpRitualSeenTTL = 36 * time.Hour`, `showsUpRitualLastTTL = 72 * time.Hour`, `showsUpRitualPage = 500`,
+  `chatRitualChatHourlyBudget int64 = 2`, `chatRitualGlobalHourlyBudget int64 = 300`, the seams
+  `showsUpRitualOwner = chatconv.GetFresh` and `showsUpRitualSwitch = presence.GetFresh`, `chatRitualQueue`
+  (`chan chatRitualTask`), `chatRitualProcess = chatRitualProcessTask`, `showsUpRitualMu`, `showsUpRitualCursor`
+  (starts at `presence.RitualCursorStart`) and `showsUpRitualQueued` (`map[string]struct{}`).
+- Counters (`atomic.Int64`, P39-23, for design task 16): `showsUpRitualSentCount`, `showsUpRitualSilentCount`,
+  `showsUpRitualSkippedCount`, `showsUpRitualFailedCount`.
+- Type `chatRitualTask{bot *gotgbot.Bot; chatID int64; kind, day string}` with `key() string`; type `showsUpRitualEnd`
+  (`showsUpRitualLost`, `showsUpRitualGiveBack`, `showsUpRitualKeep`).
+- Redis keys: `showsUpSeenKey(chatID) string` = `xenobot:presence:{<chat>}:seen` (unix seconds, 36 hours),
+  `showsUpRitualLastKey(chatID) string` = `:rit:last` (72 hours), `showsUpRitualClaimKey(chatID, kind, day) string` =
+  `:rit:<kind>:<yyyymmdd>` (36 hours), `showsUpRitualTryKey(chatID, kind, day) string` = `:rit:try:<kind>:<yyyymmdd>`;
+  hourly budgets `xenobot:chat:rit:b:u|c|g:...` through `chatReserveWith`.
+- `func showsUpRitualOffset(chatID int64) int` (0..29), `func showsUpRitualSlot(local time.Time, kind string, chatID int64)
+  (time.Time, bool)` (false for a wall clock a DST gap moved), `func showsUpRitualDue(now time.Time, loc *time.Location,
+  kind string, chatID int64) (string, bool)` (the group's day, inside `[slot, slot+15m)`).
+- `func showsUpNoteSeen(ctx, client, chatID)`, `func showsUpSeenWatch(ctx *ext.Context, chatID int64)` (peeks at the memo,
+  never reads), `func showsUpRitualHeard(ctx, client, chatID, now) bool`.
+- `func runShowsUpRitualCycle(ctx context.Context, b *gotgbot.Bot) int` (rituals handed), `showsUpRitualKinds`,
+  `showsUpRitualNextPage`, `showsUpRitualOffer`, `showsUpRitualClaimed`, `showsUpRitualQueue`, `showsUpRitualUnqueue`.
+- The lane: `chatRitualEnsureWorkers()`, `chatRitualWorker()`, `chatRitualEnqueue(task) bool`,
+  `chatRitualProcessTask(task)`, `chatRitualRun(ctx, root, client, task) (showsUpRitualEnd, string)`,
+  `chatRitualAllowed(ctx, client, task) (string, string)`, `showsUpRitualCountTry`, `chatRitualRequest(ctx, task)
+  chatRequest`, `chatRitualSend(ctx, root, client, task, text) (showsUpRitualEnd, string)`.
+
+### Other code after 39-15
+
+- `chat_run.go`: `chatEnsureWorkers` calls `chatRitualEnsureWorkers()` after `chatTranslateEnsureWorkers()`;
+  `chatProcessJob` calls `chatJobPresence` right before `chatBuildRequest`; `chatJobPresence` notes the message
+  (`showsUpNoteSeen`) when its read succeeded and a ritual is on.
+- `presence.go`: `func presenceSettingsPeek(ctx *ext.Context) (presence.Settings, bool)` (the memo, never a read).
+- `chat_watch.go`: `chatWatch` ends with `showsUpSeenWatch(ctx, chat.Id)`.
+- `showsup_worker.go`: `showsUpTickOnce` runs `runShowsUpRemindCycle` then `runShowsUpRitualCycle`.
+
+### Tests and test helpers after 39-15 (names later plans must not redeclare in `xenobot/modules`)
+
+- Tests: `TestShowsUpRitual` (10 subtests), `TestShowsUpSeenWatch` (3 subtests), `TestShutdownEndsChatRitual`
+  (`xenobot/modules/showsup_ritual_test.go`).
+- Helpers: `showsUpRitualEnv` (type over `*chatEnv`; methods `clock`, `at(now)`, `heard`, `cycle`, `lines`,
+  `claimKey(kind)`, `tries(kind)`), `newShowsUpRitualEnv(t)` (the morning ritual on, the group named "Facility 7"),
+  `showsUpRitualMorningAt(t, chatID, zone, year, month, day, after)`.
+
+### Departures and refinements in 39-15 (no design value changed)
+
+1. The offset is `((chatID % 30) + 30) % 30`, because Go's `%` of a negative group ID is negative or zero.
+2. The design's "a slot that `time.Date` normalised out of a gap never matches" does not hold by itself: `time.Date`
+   moves 22:10 on 2026-09-05 in Pacific/Easter to 21:10 at the old offset. `showsUpRitualSlot` reports a slot whose wall
+   clock is not the asked hour and minute as missing, so the night line is skipped that day. The 2026 transitions of
+   Pacific/Easter and Europe/Kyiv were read from the embedded zone database.
+3. The try count is incremented in the job after the claim and the job's own checks, right before the breaker; every
+   give-back before it is free, and a job whose count passes 3 keeps the claim (the day is given up).
+4. The budget call copies the lore lane's shape: `chatReserveWith(client, chatID, 0, "rit:b", 2, 2, 300)`.
+5. The in-process queued set is keyed by chat, kind and day and dropped by the worker's deferred unqueue.
+6. The cycle needs a configured provider and Redis; with neither it returns at once (the root package's postInit test).
+7. The conversation job's note of an addressed message is made on its one presence read (`chatJobPresence` right before
+   request building), so an answered message still costs one read; `TestChatWatchSharesPresenceReads` is unedited.
+8. The weekday is folded into the dynamic block's date (`2026-12-02 (Wednesday)`, batch A departure 14); the title is the
+   chats table's cached one; the voice is tone and card only.
+9. `TestShutdownEndsChatRitual` is added beside the design's two tests, because every `StopChat` lane has its own shutdown
+   test in AGENTS.md.
+10. Numbers that are mine: the 500-group page per tick, the 36-hour seen expiry, the 72-hour expiry of `:rit:last` and the
+    36-hour claim expiry (the design names none of them).
+
+## AGENTS.md anchors after plan 39-15
+
+Each line below occurs exactly once after plan 39-15.
+
+Startup and shutdown, the Shows Up loop bullet now ends:
+
+```text
+and `stop_grace_period: 75s` are unchanged (`TestShutdownEndsChatRitual`).
+```
+
+The Presence bullet's ritual sentence (after the 39-14 Stickers and GIFs anchor, same line) ends:
+
+```text
+(`TestShowsUpRitual`, `TestShowsUpSeenWatch`, with `TestChatWatchSharesPresenceReads` unedited).
+```
+
+The Testing bullet "Phase 39 test families" ends:
+
+```text
+and Kyiv's two DST days).
 ```
