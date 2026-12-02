@@ -1121,6 +1121,7 @@ passed. The planner replayed each batch C plan on a scratch clone that already h
 | 39-14 | 14 | 14 Media banter | `feat(showsup): answer a sticker or GIF with one of the group's own` | 39-03, 39-08, 39-13 |
 | 39-15 | 15 | 15 Rituals | `feat(showsup): a quiet morning and night line in the group's own zone` | 39-03, 39-04, 39-08, 39-12, 39-14 |
 | 39-16 | 16 | 16 Stats | `feat(showsup): show the Shows Up counters in the developer /stats` | 39-10, 39-11, 39-12, 39-14, 39-15 |
+| 39-17 | 17 | 17 Safety sweeps | `test(showsup): logs carry IDs only and requests carry no IDs` | 39-10, 39-11, 39-12, 39-14, 39-15, 39-16 |
 
 ## API declaration (state after plan 39-14)
 
@@ -1345,4 +1346,38 @@ The Testing bullet "Phase 39 test families" ends:
 
 ```text
 `ownerStatsText`); `showsUpLocaleLimits` has the `showsup_stats_heading` row, a plain key.
+```
+
+## API declaration (state after plan 39-17)
+
+No production code changes. New test file `xenobot/modules/showsup_safety_test.go`:
+
+- Tests: `TestShowsUpLogsCarryIDsOnly` (4 subtests: translate, remind and its delivery, stickers and GIFs, rituals),
+  `TestShowsUpRequestIsMinimal` (2 subtests: translate, rituals on all three providers), `TestShowsUpTextsFitEveryLocale`.
+- Helpers (names later plans must not redeclare): the constants `showsUpSentinelText`, `showsUpSentinelTranslation`,
+  `showsUpSentinelRitual`, `showsUpSentinelTitle`, `showsUpSentinelName`, `showsUpSentinelFileID`,
+  `showsUpSentinelUnique`, `showsUpSentinelError`; `showsUpLogLines(t) *[]string`, `showsUpWantLines(t, lines,
+  fragments...)`.
+
+### Departures and refinements in 39-17 (no design value changed)
+
+1. The sweeps guard code that exists, so they pass at once and the plan has no red run (as plan 38-16's sweeps did);
+   nine guard mutations (six log lines, two requests, one title cap) each make exactly the named subtest fail.
+2. The design's "the locale fit tables (`showsUpLocaleLimits`)" adds no row here: the table already covers every
+   `showsup_` key after plan 39-16 (enforced by `TestShowsUpLocaleKeys`). The plan adds `TestShowsUpTextsFitEveryLocale`,
+   the fit of the rendered messages (a 1200-rune translation of two-unit runes under the cut header, a confirmation and a
+   delivery line with a 64-rune title) to 4096 UTF-16 units in all 8 languages.
+3. The request sweep configures Featherless (`withChatFeatherless`) and raises the ritual budget for its one subtest
+   (three calls of one group in one hour pass the budget of two); the models are `test-model` and `test-owner/test-model`.
+4. A Telegram error's description and a provider error's text are sentinels too, so a line that logged an error instead
+   of its class would fail.
+
+## AGENTS.md anchors after plan 39-17
+
+Each line below occurs exactly once after plan 39-17.
+
+The Testing bullet "Phase 39 test families" ends:
+
+```text
+reminder's confirmation and its delivery line with a 64-rune title to 4096 UTF-16 units in all 8 languages.
 ```
