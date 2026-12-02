@@ -256,17 +256,12 @@ func chatReserve(client *redis.Client, chatID, userID int64) chatBudgetResult {
 
 // chatReserveWith is chatReserve for one family of budgets (b for conversations, brief:b for
 // briefs) with its own limits.
-func chatReserveWith(client *redis.Client, chatID, userID int64, family string, userLimit, chatLimit, globalLimit int64) chatBudgetResult {
-	stamp := raidAIHourStamp(raidNow())
-	chat := strconv.FormatInt(chatID, 10)
-	steps := [...]struct {
-		key   string
-		limit int64
-	}{
-		{chatKeyPrefix + family + ":u:" + chat + ":" + strconv.FormatInt(userID, 10) + ":" + stamp, userLimit},
-		{chatKeyPrefix + family + ":c:" + chat + ":" + stamp, chatLimit},
-		{chatKeyPrefix + family + ":g:" + stamp, globalLimit},
-	}
+type chatBudgetStep struct {
+	key   string
+	limit int64
+}
+
+func chatReserveSteps(client *redis.Client, steps []chatBudgetStep) chatBudgetResult {
 	for _, step := range steps {
 		allowed, err := raidAIBudgetTake(client, step.key, step.limit)
 		if err != nil {
@@ -277,6 +272,25 @@ func chatReserveWith(client *redis.Client, chatID, userID int64, family string, 
 		}
 	}
 	return chatBudgetReserved
+}
+
+func chatReserveWith(client *redis.Client, chatID, userID int64, family string, userLimit, chatLimit, globalLimit int64) chatBudgetResult {
+	stamp := raidAIHourStamp(raidNow())
+	chat := strconv.FormatInt(chatID, 10)
+	return chatReserveSteps(client, []chatBudgetStep{
+		{chatKeyPrefix + family + ":u:" + chat + ":" + strconv.FormatInt(userID, 10) + ":" + stamp, userLimit},
+		{chatKeyPrefix + family + ":c:" + chat + ":" + stamp, chatLimit},
+		{chatKeyPrefix + family + ":g:" + stamp, globalLimit},
+	})
+}
+
+func chatReserveChat(client *redis.Client, chatID int64, family string, chatLimit, globalLimit int64) chatBudgetResult {
+	stamp := raidAIHourStamp(raidNow())
+	chat := strconv.FormatInt(chatID, 10)
+	return chatReserveSteps(client, []chatBudgetStep{
+		{chatKeyPrefix + family + ":c:" + chat + ":" + stamp, chatLimit},
+		{chatKeyPrefix + family + ":g:" + stamp, globalLimit},
+	})
 }
 
 // chatProcessJob prepares and sends one reply.

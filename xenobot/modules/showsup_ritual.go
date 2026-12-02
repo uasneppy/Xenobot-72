@@ -59,7 +59,7 @@ var (
 	showsUpRitualLastTTL    = 72 * time.Hour
 	// showsUpRitualPage is how many groups one tick lists.
 	showsUpRitualPage = 500
-	// chatRitualChatHourlyBudget is the ritual calls one group may cost in one UTC hour (the user slot, with user ID 0)
+	// chatRitualChatHourlyBudget is the ritual calls one group may cost in one UTC hour
 	// and chatRitualGlobalHourlyBudget those of the whole bot.
 	chatRitualChatHourlyBudget   int64 = 2
 	chatRitualGlobalHourlyBudget int64 = 300
@@ -220,7 +220,7 @@ func showsUpRitualKinds(group presence.RitualChat) []string {
 }
 
 // showsUpRitualNextPage reads the groups with a ritual on after the cursor and moves it; a short page starts the next
-// tick from the beginning again. A read that fails lists nothing.
+// tick from the beginning again, and an empty tail page after a full page wraps in the same tick. A read that fails lists nothing.
 func showsUpRitualNextPage(ctx context.Context) []presence.RitualChat {
 	showsUpRitualMu.Lock()
 	after := showsUpRitualCursor
@@ -231,6 +231,16 @@ func showsUpRitualNextPage(ctx context.Context) []presence.RitualChat {
 	if err != nil {
 		log.Debug("[Presence] the groups with a ritual on could not be listed")
 		return nil
+	}
+	if len(groups) == 0 && after != presence.RitualCursorStart {
+		groups, err = presence.ListRitualChats(readCtx, presence.RitualCursorStart, showsUpRitualPage)
+		if err != nil {
+			showsUpRitualMu.Lock()
+			showsUpRitualCursor = presence.RitualCursorStart
+			showsUpRitualMu.Unlock()
+			log.Debug("[Presence] the groups with a ritual on could not be listed")
+			return nil
+		}
 	}
 	showsUpRitualMu.Lock()
 	if len(groups) < showsUpRitualPage {
@@ -374,6 +384,11 @@ func chatRitualProcessTask(task chatRitualTask) {
 
 // chatRitualRun is the ritual job's steps; it reports how the claim ends and why, and counts the outcome.
 func chatRitualRun(ctx, root context.Context, client *redis.Client, task chatRitualTask) (showsUpRitualEnd, string) {
+	day, due := showsUpRitualDue(showsUpNow(), chatClock(ctx, task.chatID), task.kind, task.chatID)
+	if !due || day != task.day {
+		showsUpRitualSkippedCount.Add(1)
+		return showsUpRitualLost, "outside window"
+	}
 	if !showsUpTake(ctx, client, showsUpRitualClaimKey(task.chatID, task.kind, task.day), showsUpRitualClaimTTL) {
 		return showsUpRitualLost, "claimed elsewhere"
 	}
@@ -397,8 +412,8 @@ func chatRitualRun(ctx, root context.Context, client *redis.Client, task chatRit
 		showsUpRitualFailedCount.Add(1)
 		return showsUpRitualGiveBack, "provider paused"
 	}
-	if chatReserveWith(client, task.chatID, 0, chatRitualBudgetFamily,
-		chatRitualChatHourlyBudget, chatRitualChatHourlyBudget, chatRitualGlobalHourlyBudget) != chatBudgetReserved {
+	if chatReserveChat(client, task.chatID, chatRitualBudgetFamily,
+		chatRitualChatHourlyBudget, chatRitualGlobalHourlyBudget) != chatBudgetReserved {
 		showsUpRitualFailedCount.Add(1)
 		return showsUpRitualGiveBack, "budget"
 	}

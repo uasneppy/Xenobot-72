@@ -443,6 +443,62 @@ func TestShowsUpRitual(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("a queued ritual whose window closed or local day changed before it ran is skipped without claiming", func(t *testing.T) {
+		env := newShowsUpRitualEnv(t)
+		env.heard()
+		day := env.clock().In(chatClockOf(env.chatID)).Format("20060102")
+		env.at(env.clock().Add(showsUpRitualWindow + time.Minute))
+		skippedBefore := showsUpRitualSkippedCount.Load()
+		chatRitualProcess(chatRitualTask{bot: env.bot, chatID: env.chatID, kind: chatprompt.RitualMorning, day: day})
+		if len(env.lines()) != 0 || len(env.provider.calls()) != 0 || env.mr.Exists(env.claimKey(chatprompt.RitualMorning)) || env.tries(chatprompt.RitualMorning) != "" {
+			t.Fatalf("stale window ran: lines %d, provider %d, claim %v, tries %q",
+				len(env.lines()), len(env.provider.calls()), env.mr.Exists(env.claimKey(chatprompt.RitualMorning)), env.tries(chatprompt.RitualMorning))
+		}
+		if got := showsUpRitualSkippedCount.Load() - skippedBefore; got != 1 {
+			t.Fatalf("skipped counter moved by %d, want 1", got)
+		}
+	})
+
+	t.Run("exact-multiple page wraps in the same tick without returning empty", func(t *testing.T) {
+		env := newShowsUpRitualEnv(t)
+		chatSwap(t, &showsUpRitualPage, 1)
+		first := showsUpRitualNextPage(chatContext())
+		if len(first) != 1 || first[0].ChatID != env.chatID {
+			t.Fatalf("first page = %+v, want [%d]", first, env.chatID)
+		}
+		second := showsUpRitualNextPage(chatContext())
+		if len(second) != 1 || second[0].ChatID != env.chatID {
+			t.Fatalf("wrapped page = %+v, want [%d] in the same tick", second, env.chatID)
+		}
+	})
+
+	t.Run("a ritual reserves only group and global budgets without a user slot", func(t *testing.T) {
+		env := newShowsUpRitualEnv(t)
+		env.heard()
+		env.cycle()
+		if len(env.lines()) != 1 {
+			t.Fatalf("ritual lines = %d, want 1", len(env.lines()))
+		}
+		userPrefix := chatKeyPrefix + chatRitualBudgetFamily + ":u:"
+		chatPrefix := chatKeyPrefix + chatRitualBudgetFamily + ":c:"
+		globalPrefix := chatKeyPrefix + chatRitualBudgetFamily + ":g:"
+		var sawChat, sawGlobal bool
+		for _, k := range env.mr.Keys() {
+			if strings.HasPrefix(k, userPrefix) {
+				t.Fatalf("unexpected ritual user budget key %s", k)
+			}
+			if strings.HasPrefix(k, chatPrefix) {
+				sawChat = true
+			}
+			if strings.HasPrefix(k, globalPrefix) {
+				sawGlobal = true
+			}
+		}
+		if !sawChat || !sawGlobal {
+			t.Fatalf("missing ritual budget keys: chat=%v global=%v", sawChat, sawGlobal)
+		}
+	})
 }
 
 // TestShowsUpSeenWatch: the conversation watcher notes a member's message for the rituals only through the update's
