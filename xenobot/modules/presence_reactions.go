@@ -250,12 +250,20 @@ func presenceDispatchReaction(runCtx context.Context, b *gotgbot.Bot, mru *gotgb
 		presenceHandleRetract(stepCtx, b, mru)
 		cancel()
 	}
+	// The highlight runs before the anonymous return (an anonymous admin may highlight) and before the archive's vote
+	// path, with which it shares the claim (P39-03, P39-09).
+	if settings.ReactHighlight && slices.Contains(added, showsUpCmdHighlight) {
+		stepCtx, cancel := presenceStepContext()
+		showsUpHandleHighlight(stepCtx, b, mru, settings)
+		cancel()
+	}
 	if mru.User == nil {
 		return
 	}
 	if settings.ConsensusEnabled {
+		excluded := showsUpExcluded(settings)
 		stepCtx, cancel := presenceStepContext()
-		presenceHandleConsensus(stepCtx, b, mru, settings.ConsensusThreshold, added, removed, updateID)
+		presenceHandleConsensus(stepCtx, b, mru, settings.ConsensusThreshold, showsUpWithout(added, excluded), showsUpWithout(removed, excluded), updateID)
 		cancel()
 	}
 	if settings.ArchiveEnabled && settings.ArchiveChatID != 0 {
@@ -490,7 +498,8 @@ func presenceConsensusRetry(b *gotgbot.Bot, chatID, msgID int64, emojis []string
 		threshold = settings.ConsensusThreshold
 	}
 	var crossed []string
-	for _, emoji := range emojis {
+	// A command emoji whose switch was turned on while the retry waited is never mirrored (SHOW-01d).
+	for _, emoji := range showsUpWithout(emojis, showsUpExcluded(settings)) {
 		rCtx, rCancel := context.WithTimeout(ctx, chatRedisTimeout)
 		count, err := client.SCard(rCtx, presenceConsensusUsersKey(chatID, msgID, emoji)).Result()
 		rCancel()

@@ -291,7 +291,10 @@ func normalizeArchiveEmojiMode(mode string) string {
 	return presence.ArchiveEmojiModePositive
 }
 
-func presenceArchiveFilterEmojis(emojis []string, mode string) []string {
+// presenceArchiveFilterEmojis keeps the emoji that count as archive votes: never a hostile one, only a positive one in
+// the positive mode, and never one of excluded (the command emoji whose reaction is no vote while its switch is on,
+// showsUpArchiveExcluded; nil excludes nothing).
+func presenceArchiveFilterEmojis(emojis []string, mode string, excluded map[string]struct{}) []string {
 	if len(emojis) == 0 {
 		return nil
 	}
@@ -299,6 +302,9 @@ func presenceArchiveFilterEmojis(emojis []string, mode string) []string {
 	var out []string
 	for _, emoji := range emojis {
 		if _, hostile := presenceConsensusHostile[emoji]; hostile {
+			continue
+		}
+		if _, skip := excluded[emoji]; skip {
 			continue
 		}
 		if positiveOnly {
@@ -321,12 +327,12 @@ func presenceArchiveAuthorID(ctx context.Context, client *redis.Client, chatID, 
 	return 0
 }
 
-func presenceArchiveOp(mru *gotgbot.MessageReactionUpdated, mode string) string {
-	if len(presenceArchiveFilterEmojis(presenceStandardEmojis(mru.NewReaction), mode)) > 0 {
+func presenceArchiveOp(mru *gotgbot.MessageReactionUpdated, mode string, excluded map[string]struct{}) string {
+	if len(presenceArchiveFilterEmojis(presenceStandardEmojis(mru.NewReaction), mode, excluded)) > 0 {
 		return "add"
 	}
 	_, removed := presenceDiffReactions(mru.OldReaction, mru.NewReaction)
-	if len(presenceArchiveFilterEmojis(removed, mode)) > 0 {
+	if len(presenceArchiveFilterEmojis(removed, mode, excluded)) > 0 {
 		return "rem"
 	}
 	return ""
@@ -339,6 +345,8 @@ func presenceArchiveAlreadyDone(ctx context.Context, client *redis.Client, doneK
 	return err == nil && exists > 0
 }
 
+// presenceArchiveTrackAndCheck applies one member's add or remove to the message's reactor set and reports whether
+// this add brought the count to the archive threshold.
 func presenceArchiveTrackAndCheck(ctx context.Context, client *redis.Client, mru *gotgbot.MessageReactionUpdated, settings presence.Settings, op string, updateID int64) bool {
 	chatID, msgID := mru.Chat.Id, mru.MessageId
 	setTTLSecs := max(int(presenceArchiveSetTTL.Seconds()), 1)
@@ -361,28 +369,37 @@ func presenceArchiveTrackAndCheck(ctx context.Context, client *redis.Client, mru
 	if !presence.ValidArchiveThreshold(threshold) {
 		threshold = presence.DefaultArchiveThreshold
 	}
-	if count < 0 || op != "add" || count < int64(threshold) { // count < 0: a newer update of this user was applied
-		return false
-	}
+	return count >= 0 && op == "add" && count >= int64(threshold) // count < 0: a newer update of this user was applied
+}
+
+// presenceArchiveClaimAndDeliver archives a message at most once (P39-09): it stops when the fast Redis latch is set
+// or the chat is locked down (fail closed), claims (chat_id, message_id) in PostgreSQL (one winner across replicas and
+// restarts), sets the latch whatever the claim answered, and delivers only when this caller won the claim. The vote
+// path of the archive and the highlight command both end here, so whichever claims first archives the message.
+func presenceArchiveClaimAndDeliver(ctx context.Context, client *redis.Client, b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated, settings presence.Settings) {
+	chatID, msgID := mru.Chat.Id, mru.MessageId
 	doneKey := presenceArchiveDoneKey(chatID, msgID)
 	if presenceArchiveAlreadyDone(ctx, client, doneKey) || presenceIsLockedDown(chatID) {
-		return false
+		return
 	}
 	claimed, err := presenceArchiveClaim(ctx, chatID, msgID)
 	if err != nil {
 		log.WithField("chat_id", chatID).Debug("[Presence] archive claim failed")
-		return false
+		return
 	}
 	wCtx, wCancel := context.WithTimeout(ctx, chatRedisTimeout)
 	_ = client.Set(wCtx, doneKey, "1", presenceArchiveDoneTTL).Err()
 	wCancel()
-	return claimed
+	if claimed {
+		presenceArchiveDeliverAndSettle(ctx, client, b, mru, settings)
+	}
 }
 
 // presenceHandleArchive tracks distinct non-bot, non-author member reactions on msgID for
 // Highlights Archive (COMM-04). When the distinct count reaches settings.ArchiveThreshold, it checks
 // the fast Redis latch, lazily verifies active lockdown status (fail-closed), claims (chat_id,
-// message_id) once in PostgreSQL, and delivers the highlight via CopyMessage or ForwardMessage.
+// message_id) once in PostgreSQL, and delivers the highlight via CopyMessage or ForwardMessage. A command emoji whose
+// switch is on is no vote (🤓 and 🫡, showsUpArchiveExcluded); a member's 🏆 stays one (P39-09).
 func presenceHandleArchive(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated, settings presence.Settings, updateID int64) {
 	if b == nil || mru == nil || mru.User == nil || mru.User.IsBot || !presenceChatTypeAllowed(&mru.Chat) {
 		return
@@ -401,14 +418,14 @@ func presenceHandleArchive(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.Mes
 	if authorID := presenceArchiveAuthorID(ctx, client, chatID, msgID); authorID != 0 && mru.User.Id == authorID {
 		return
 	}
-	op := presenceArchiveOp(mru, normalizeArchiveEmojiMode(settings.ArchiveEmojiMode))
+	op := presenceArchiveOp(mru, normalizeArchiveEmojiMode(settings.ArchiveEmojiMode), showsUpArchiveExcluded(settings))
 	if op == "" || ctx.Err() != nil {
 		return
 	}
 	if !presenceArchiveTrackAndCheck(ctx, client, mru, settings, op, updateID) {
 		return
 	}
-	presenceArchiveDeliverAndSettle(ctx, client, b, mru, settings)
+	presenceArchiveClaimAndDeliver(ctx, client, b, mru, settings)
 }
 
 // presenceArchiveDeliverAndSettle delivers a highlight whose claim this caller holds, on its own
