@@ -806,3 +806,294 @@ The Testing bullet "Phase 39 test families" ends:
 ```text
 `showsup_` keys of the locale files, so a plan that adds a `showsup_` key adds its row.
 ```
+
+# Batch B2 (plans 39-11 to 39-13 = design tasks 11 to 13)
+
+Status: written plan by plan; a plan is listed here only once its file exists in the phase directory and its replay
+passed. The planner replayed each batch B2 plan on a scratch clone that already held the end state of plans 39-01 to
+39-10 (the batch A and B1 replays), in order:
+
+- each red step failed for its stated reason and each green step passed;
+- `gofmt -l` on the plan's own Go files printed nothing;
+- `golangci-lint run --new-from-rev=42af151` (origin/main) printed `0 issues.`;
+- `make check-translations` and `make check-docs` passed for every plan that touches a locale;
+- every AGENTS.md anchor was checked to occur exactly once at its point of the sequence;
+- each rendered plan was applied mechanically, as its text says, to a fresh clone of the previous state, and the result
+  was byte-identical to the replayed commit;
+- the mutation checks each plan lists failed exactly in the subtest it names.
+
+## Plans (batch B2)
+
+| Plan | Wave | Design task | Commit subject | Depends on |
+|------|------|-------------|----------------|------------|
+| 39-11 | 11 | 11 remind creation and cancel | `feat(showsup): remind a member in private on their 🫡 reaction` | 39-02, 39-09, 39-10 |
+| 39-12 | 12 | 12 worker and delivery | `feat(showsup): deliver a member's reminder in private the next morning` | 39-02, 39-11 |
+| 39-13 | 13 | 13 retention | `feat(showsup): a leave and /forgetme delete a member's reminders` | 39-02, 39-12 |
+
+## API declaration (state after plan 39-11)
+
+### `xenobot/modules/showsup_remind.go` (new, 39-11)
+
+- Constants `showsUpRemindDueHour = 10`, `showsUpRecordTimeout = 5 * time.Second`, `showsUpTitleRunes = 64`,
+  `showsUpSupergroupBase int64 = -1000000000000`.
+- Variables `showsUpNow = time.Now` (the clock of the Shows Up features; plan 39-12 and later plans read it),
+  `showsUpRemindMinLead = 6 * time.Hour`, `showsUpRemindCreateTimeout = 12 * time.Second`,
+  `showsUpRemindStampTTL = 10 * time.Minute`, the seams `showsUpRemindAdd = reminder.Add` and
+  `showsUpRemindDeleteOne = reminder.DeleteOne`.
+- Counters (`atomic.Int64`, P39-23, for design task 16): `showsUpRemindMadeCount`, `showsUpRemindCancelledCount`,
+  `showsUpRemindDroppedCount` (the worker of plan 39-12 counts its drops here too).
+- Redis key `showsUpRemindStampKey(chatID, msgID, userID int64) string` = `xenobot:presence:{<chat>}:rmd:s:<msg>:<user>`
+  (10 minutes), written only by `showsUpRemindStampScript` (strict: an update equal to or older than the stored stamp is
+  stale).
+- Shared helpers later plans reuse: `showsUpRecordContext(ctx) (context.Context, context.CancelFunc)` (WithoutCancel, 5 s),
+  `showsUpJumpURL(chatID, msgID int64) string` (`t.me/c/` for a supergroup ID at or below -1000000000000, else ""),
+  `showsUpRemindTitle(title string, chatID int64) string` (`chatprompt.Clean(title, 64)` or the chat ID),
+  `showsUpRemindKeyboard(chatID, msgID int64) *gotgbot.InlineKeyboardMarkup` (the `showsup_remind_button` URL button, nil
+  without a link), `showsUpRateLimited(err error) bool` (`ratelimit.ErrRateLimited` or a Telegram 429).
+- `func showsUpRemindDue(now time.Time, loc *time.Location) time.Time`: the next 10:00 of the zone at least six hours away.
+- `func showsUpHandleRemind(b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated, added bool, updateID int64)` (its own
+  12 s context from `chatContext()`), `showsUpRemindCreate(ctx, b, mru, updateID)`, `showsUpRemindCancel(ctx, mru,
+  updateID)`, `showsUpRemindStamp(ctx, client, chatID, msgID, userID, updateID) (bool, error)`,
+  `showsUpRemindStampHeld(ctx, client, chatID, msgID, userID, updateID) bool`, `showsUpRemindChat(ctx, b, chatID)
+  (*gotgbot.ChatFullInfo, error)`, `showsUpRemindDelete(ctx, chatID, userID, msgID int64) bool`,
+  `showsUpRemindConfirm(ctx, b, chatID, userID, msgID int64, text string)`.
+
+### Other code after 39-11
+
+- `presenceDispatchReaction`: retraction; highlight; anonymous return; translate; **remind**
+  (`settings.ReactRemind` and 🫡 in `added` or `removed`: `showsUpHandleRemind(b, mru, slices.Contains(added,
+  showsUpCmdRemind), updateID)`); consensus; archive; ✍ PM brief.
+
+### Locale keys after 39-11
+
+- New in all 8 files (3), inserted right after `showsup_translate_header_cut`: `showsup_remind_confirm` (`{group}`,
+  `{date}`, `{time}`, `{zone}`), `showsup_remind_line` (`{group}`, sent by plan 39-12), `showsup_remind_button`. All three
+  are plain text (in `showsUpPlainKeys`); their `showsUpLocaleLimits` rows are `{100, 120}`, `{50, 70}` and `{24, 28}`.
+  The last key of the block is `showsup_remind_button`, a stable anchor for later `showsup_` keys.
+
+### Tests and test helpers after 39-11 (names later plans must not redeclare in `xenobot/modules`)
+
+- Tests: `TestShowsUpRemindCreate` (7 subtests) and `TestShowsUpRemindCancel` (5) (`xenobot/modules/showsup_remind_test.go`).
+- Helpers: `showsUpRemindClient` (type: `getChat` with the protected flag or an error, private sends refused with a
+  scripted error; methods `set(protected bool, getChatErr, privateErr error)`, `counts() (getChats, private int)`),
+  `showsUpRemindEnv` (type over `*chatEnv`; methods `clock`, `at(now, zone)`, `reaction(user, msgID, old, new)
+  *gotgbot.Update`, `process(u)` (never waits for `chatJobs`), `tap`, `untap`, `memberRows(userID)`,
+  `privateSends(userID) []map[string]any`), `newShowsUpRemindEnv(t)` (the chat env plus `LoadPresence`, Remind on,
+  `showsUpNow` and the zone settable), `showsUpRemindDefaultNow(t)` (08:00 Tuesday 2026-12-01, Europe/Kyiv),
+  `showsUpRemindRows(t, chatID)`, `showsUpRemindConfirmText(t, group, date, clock, zone)`, `showsUpRemindButtons(t, params)`.
+
+### Departures and refinements in 39-11 (no design value changed)
+
+1. The gate order is Redis, the lockdown, then the Conversations settings for the audience (an unreadable setting stores
+   nothing).
+2. The stamp script treats an equal update ID as stale, so a redelivered add makes no second `getChat`.
+3. A removal is honoured without Redis and when its stamp cannot be written; a re-check that cannot read the stamp
+   deletes the row; a stale removal deletes nothing.
+4. A cap or a repeat is silent (no new locale text).
+5. The confirmation and the delivery line are plain text in the group's language; the title is `chatprompt.Clean(title,
+   64)` or the chat ID. The confirmation follows the style guide's colon rule ("🫡 Noted: I will remind you ...").
+6. The text and keyboard are built before the insert; the deletes after a refused confirmation and the re-check's delete
+   run on `showsUpRecordContext`; a send cut by a shutdown keeps the row (unknown).
+7. `thread_id` is 0.
+8. `showsup_remind_line` is added here with the other two keys; plan 39-12 sends it.
+9. Only the three counters the creation moves exist after 39-11; plan 39-12 adds sent and deferred.
+10. Accepted limit: a removal that lands after the re-check and before the confirmation leaves a confirmation of a
+    reminder that no longer exists.
+11. `/forgetme` already writes the forget marker unconditionally (`chat.go`, Phase 38 review CR-01), so P39-19's widened
+    marker condition concerns only `chatForgetMemberAt` (plan 39-13).
+
+## AGENTS.md anchors after plan 39-11
+
+Each line below occurs exactly once after plan 39-11.
+
+Startup and shutdown, the Phase 39 translate bullet (with the remind sentence appended), ends:
+
+```text
+and adds no drain, handler registration or allowance (`TestShowsUpRemindCreate`).
+```
+
+The Presence bullet's remind sentence (after the 39-10 translate anchor, same line) ends:
+
+```text
+cannot be written (`TestShowsUpRemindCreate`, `TestShowsUpRemindCancel`).
+```
+
+The Testing bullet "Phase 39 test families" ends:
+
+```text
+never wait for `chatJobs` there, which would deadlock on the outer handler's count.
+```
+
+## API declaration (state after plan 39-12)
+
+### `xenobot/modules/showsup_worker.go` (new, 39-12)
+
+- `func StartShowsUpWorker(b *gotgbot.Bot)`: one tick at once, then one per `showsUpTick` until `chatContext()` ends; a
+  second call while a loop runs starts nothing (`showsUpWorkerRunning() bool`, guarded by `showsUpWorkerMu` and the
+  channel `showsUpWorkerDone`, closed when the loop ended). No stop function: `StopChat` ends the loop.
+- `func showsUpTickOnce(ctx context.Context, b *gotgbot.Bot)`: today only `runShowsUpRemindCycle`; **design task 15 adds
+  the ritual cycle here**.
+- `func runShowsUpRemindCycle(ctx context.Context, b *gotgbot.Bot) int` (rows handled; no provider gate; no Redis: 0),
+  `showsUpRemindReleaseStale(ctx, start) bool`, `showsUpRemindClaim(ctx, start, token) []models.ChatReminder`,
+  `showsUpHandleRow(ctx, b, row, token, start)` (cycle guard, `chatJobs`, `chatDraining`),
+  `showsUpRemindGiveBack(ctx, row, token, due)`, `showsUpRemindNextTen(now, loc) time.Time`.
+- Variables: `showsUpRemindProcess = showsUpRemindProcessRow` (the goroutine reaches the sends only through it), the seams
+  `showsUpRemindTake = reminder.Take` and `showsUpRemindSwitch = presence.GetFresh`; `showsUpTick = time.Minute`,
+  `showsUpRemindBatch = 10`, `showsUpRemindStaleClaim = 10 * time.Minute`, `showsUpRemindCycleGuard = 4 * time.Minute`,
+  `showsUpRemindJobTimeout = 30 * time.Second`, `showsUpRemindBusyWait = 10 * time.Minute`, `showsUpRemindOverdueDays = 2`,
+  `showsUpRemindWindowStart = 9`, `showsUpRemindWindowEnd = 21`; counters `showsUpRemindSentCount` and
+  `showsUpRemindDeferredCount` (`atomic.Int64`; drops count in 39-11's `showsUpRemindDroppedCount`).
+- Types: `showsUpRemindOutcome` (`showsUpRemindNext`, `showsUpRemindDrop`, `showsUpRemindLost`, `showsUpRemindLater`,
+  `showsUpRemindDone`), `showsUpRemindStep{outcome, due, why}`, `showsUpRemindJob` (pointer methods `now`, `busy`,
+  `overdue`, `group`, `window`, `forgotten`, `member`, `forward`, `line`, `fields`, `end`), `showsUpRemindDropStep(why)`,
+  `showsUpRemindMemberStep(merged gotgbot.MergedChatMember)`. Step order: overdue, group, window, forgotten, member,
+  forgotten again, then the forward (take first, then `ForwardMessageWithContext`, then the line).
+
+### `xenobot/modules/showsup_worker_testtools.go` (new, 39-12, build tag `testtools`)
+
+- `func StopShowsUpWorkerForTest()`: cancels the pool, waits for the loop, restores the pool (as
+  `StopFollowupWorkerForTest`).
+
+### Other code after 39-12
+
+- `main.go`: `modules.StartShowsUpWorker(b)` right after `modules.StartFollowupWorker(b)` (the only line added; `main.go`
+  stays as it was at HEAD otherwise, gofmt-dirty line included). `main_test.go`: `modules.StopShowsUpWorkerForTest()`
+  right after `modules.StopFollowupWorkerForTest()`.
+
+### Locale keys after 39-12
+
+- None added; `showsup_remind_line` (added by 39-11) is sent here.
+
+### Tests and test helpers after 39-12 (names later plans must not redeclare in `xenobot/modules`)
+
+- Tests (`xenobot/modules/showsup_worker_test.go`): `TestShowsUpWorkerSends`, `TestShowsUpWorkerWindow` (6 subtests),
+  `TestShowsUpWorkerDrops` (10), `TestShowsUpWorkerDefers` (4), `TestShowsUpWorkerForgetDuringSend` (3),
+  `TestShowsUpWorkerTwoReplicas`, `TestShowsUpWorkerStale`, `TestShutdownEndsShowsUp`.
+- Helpers: `showsUpWorkerClient` (type: answers `forwardMessage` itself, scripted member and forward errors, an
+  `onMember` hook; methods `set(memberErr, forwardErr error, onMember func(ctx context.Context))`, `forwardCount() int`,
+  `lastForward() map[string]any`), `showsUpWorkerEnv` (type; methods `seed(userID, msgID)`, `seedIn(chatID, userID, msgID,
+  due)`, `cycle() int`, `wantNothingSent(t, userID, before, why)`, `wantPending(t, userID, want, why)`),
+  `newShowsUpWorkerEnv(t)` (group "Facility 7"), `showsUpWorkerDefaultNow(t)`, `showsUpRemindLineText(t, group)`.
+
+### Departures and refinements in 39-12 (no design value changed)
+
+1. No `chatAnyProviderConfigured()` gate (a reminder needs no provider); the root package's postInit test therefore runs
+   a cycle on its SQLite handle with no `chat_reminders` table, which logs one debug line, and `main_test.go` stops the
+   loop before it restores `db.DB`.
+2. The tick function is `showsUpTickOnce`, which design task 15 extends with the ritual cycle; the interval is `showsUpTick`.
+3. `showsUpRemindJobTimeout` (30 s) and the 4-minute cycle guard are the planner's numbers, sized to end a cycle inside
+   the 10-minute stale release.
+4. The forget marker is read twice (after the window and right before the take), as the follow-up worker does.
+5. Every drop is the token-checked `reminder.Take`; a take error at the forward gives the row back free for ten minutes
+   and sends nothing; a drop whose take fails stays claimed until the stale release.
+6. An unknown member status gives the row back for ten minutes; a member read cut by a shutdown gives it back unchanged.
+7. `reminder.Release` is always uncounted (`maxAttempts` 1 is inert).
+8. The delivery line uses `AllowSendingWithoutReply` true and the chats table's cached title (or the chat ID).
+9. A rate-limited forward whose row cannot be restored (a newer row exists) is dropped with a debug line.
+10. `main.go` is not gofmt-clean at HEAD; the plan adds one line and never formats it.
+
+## AGENTS.md anchors after plan 39-12
+
+Each line below occurs exactly once after plan 39-12.
+
+Startup and shutdown: the 39-11 translate bullet still ends with its 39-11 anchor (unchanged, still unique); right after
+it a new bullet (the Shows Up loop) ends:
+
+```text
+before it restores `db.DB` (`TestShutdownEndsShowsUp`).
+```
+
+The Presence bullet's delivery sentence (appended on the same line after the 39-11 remind sentence, whose 39-11 anchor
+is still unique but no longer ends the line) ends:
+
+```text
+`TestShowsUpWorkerStale`, `TestShutdownEndsShowsUp`).
+```
+
+The Testing bullet "Phase 39 test families" ends:
+
+```text
+`main_test.go` stops the loop through `StopShowsUpWorkerForTest`.
+```
+
+## API declaration (state after plan 39-13, the end of batch B2)
+
+### `xenobot/modules/chat_memory.go` (39-13)
+
+- `var chatRemindersDeleteMember = reminder.DeleteMember` (a seam: one member's reminders of one group, pending and
+  acting alike; returns `(int64, error)`).
+- `func chatRemindOn(ctx context.Context, chatID int64) bool`: `presenceSettingsGet` (cached); an error counts as on.
+- `chatForgetMemberAt(ctx, chatID, userID, at)`: writes the forget marker when `chatMemoriesOn(ctx, chatID) ||
+  chatRemindOn(ctx, chatID)`, then deletes notes, follow-ups and reminders, each tried whatever the others did; a failed
+  reminder delete is the Warn line `[Chat] the reminders of a leaving member could not be deleted` with `chat_id` and
+  `user_id` only.
+
+### `xenobot/modules/chat.go` (39-13)
+
+- `forgetMe`: the forget marker first (unchanged: every group), then three deletes (notes, follow-ups, reminders through
+  `chatRemindersDeleteMember(ctx, chat.Id, userID)`); `chat_forgetme_failed` when any delete fails,
+  `chat_forgetme_done` when any of the three removed something, else `chat_forgetme_nothing`.
+
+### Locale keys after 39-13
+
+- Edited in all 8 files (2): `chat_forgetme_done` and `chat_forgetme_nothing` name reminders (no placeholder, as before);
+  `chat_forgetme_failed` is unchanged. No new key.
+
+### Tests and test helpers after 39-13 (names later plans must not redeclare in `xenobot/modules`)
+
+- `xenobot/modules/chat_forget_test.go`: helpers `forgetSeedReminder(t, chatID, userID, msgID int64, acting bool)` and
+  `forgetReminderCount(t, chatID, userID int64) int64`; `newForgetEnv` now also seeds four reminders (Alice 31 pending and
+  32 acting, Bob 33, Alice 34 in the other group) and `want` checks them; new subtests of `TestChatForgetMember`:
+  `a failed reminder delete is logged by IDs and the goodbye still goes`, `a leave writes the forget marker when memories
+  or Remind are on` (7 subtests in all).
+- `xenobot/modules/chat_memory_test.go`: new subtests of `TestForgetMeCommand`: `only reminders`, `a failed reminder
+  delete` (5 subtests in all). Every earlier assertion of both tests is unchanged; the diff of the two test files only adds
+  lines.
+
+### Departures and refinements in 39-13 (no design value changed)
+
+1. `/forgetme` already writes the forget marker in every group (Phase 38 review CR-01), so P39-19's widened condition
+   applies only to `chatForgetMemberAt`; `forgetMe`'s marker line is unchanged.
+2. An unreadable Remind switch counts as on for the marker (the marker only ever stops a send).
+3. The seam `chatRemindersDeleteMember` lives in `chat_memory.go` beside `chatForgetMemberAt` (the follow-up seam lives in
+   `chat_settings.go`); both callers use it.
+4. The reminder delete of a leave runs after the notes and follow-up deletes, whatever they did; the existing
+   failed-delete subtest's count of "leaving member" lines is still one, because its reminder delete succeeds.
+5. `chat_forgetme_failed` keeps its text (P39-22 edits only the two other keys); the `/forgetme` keys have no limits
+   table, `TestLocaleStyle` and the placeholder guard hold them. Spanish uses "recordatorios" for reminders and keeps
+   "recordatorios de seguimiento" for follow-ups.
+6. Note for batch C (help task): the `chat_help_msg` line "/forgetme — deletes the notes I keep about you in this
+   group." already omitted follow-ups (since Phase 38) and now also omits reminders; P39-22 edits only the two answer
+   keys, so 39-13 leaves it. The Gestures notice (`settings_pa_notice`) and the Remembers and memory notices enumerate
+   nothing `/forgetme` would now miss (checked after 39-13).
+
+## AGENTS.md anchors after plan 39-13 (for batch C)
+
+Each line below occurs exactly once after plan 39-13.
+
+The Chat bullets' P36-05 (/forgetme) paragraph: its edited third line starts with (unique):
+
+```text
+    `chat_forgetme_failed` when any delete fails (both texts name reminders since Phase 39).
+```
+
+The P38-01 retention paragraph ends:
+
+```text
+`/forgetme` already wrote the marker in every group, so its marker is unchanged.
+```
+
+The `chat_reminders` Data bullet's retention sentence ends:
+
+```text
+A seen leave and `/forgetme` delete one member's rows of the group (`chatRemindersDeleteMember`, P39-19).
+```
+
+The Testing bullet "Phase 39 test families" ends:
+
+```text
+`a leave writes the forget marker when memories or Remind are on`, `only reminders` and `a failed reminder delete`).
+```
+
+Still unique from earlier plans and unchanged by 39-13: the 39-12 anchors of the Shows Up loop's Startup bullet and of
+the Presence bullet's delivery sentence.
