@@ -27,10 +27,17 @@ var showsUpLocaleLimits = map[string]showsUpLimit{
 	// The translation header is sent as plain text, so it holds no markup at all.
 	"showsup_translate_header":     {40, 50},
 	"showsup_translate_header_cut": {70, 80},
+	// The reminder's private confirmation, its delivery line and the label of their jump button are plain text too.
+	"showsup_remind_confirm": {100, 120},
+	"showsup_remind_line":    {50, 70},
+	"showsup_remind_button":  {24, 28},
 }
 
 // showsUpPlainKeys are the showsup_ keys sent with no parse mode: they may hold no tag and no entity.
-var showsUpPlainKeys = []string{"showsup_translate_header", "showsup_translate_header_cut"}
+var showsUpPlainKeys = []string{
+	"showsup_translate_header", "showsup_translate_header_cut",
+	"showsup_remind_confirm", "showsup_remind_line", "showsup_remind_button",
+}
 
 // TestShowsUpLocaleKeys checks every showsup_ key in all 8 locales: present and not blank, within its ceiling, no
 // markup other than b, i and code tags (none at all in a plain key), no printf verb, and the placeholders of en.yml.

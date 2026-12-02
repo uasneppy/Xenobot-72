@@ -265,6 +265,11 @@ func presenceDispatchReaction(runCtx context.Context, b *gotgbot.Bot, mru *gotgb
 		showsUpHandleTranslate(stepCtx, b, mru)
 		cancel()
 	}
+	// Remind runs on its own context from chatContext(), not a 3 s step: an add is a stamp, a paced getChat, an
+	// insert and a paced private send (P39-06); a removal is a stamp and a delete (P39-08).
+	if settings.ReactRemind && (slices.Contains(added, showsUpCmdRemind) || slices.Contains(removed, showsUpCmdRemind)) {
+		showsUpHandleRemind(b, mru, slices.Contains(added, showsUpCmdRemind), updateID)
+	}
 	if settings.ConsensusEnabled {
 		excluded := showsUpExcluded(settings)
 		stepCtx, cancel := presenceStepContext()
