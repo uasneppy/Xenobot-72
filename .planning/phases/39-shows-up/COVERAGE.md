@@ -1,7 +1,9 @@
 # Phase 39 (Shows Up): coverage and API declaration
 
-Status: batch A planned (plans 39-01 to 39-06 = design tasks 1 to 6). Batch B (tasks 7 to 13) and batch C
-(tasks 14 to 19) are not planned yet. They build on the declarations below.
+Status: all three batches are planned. Batch A is plans 39-01 to 39-06 (design tasks 1 to 6), batch B plans 39-07
+to 39-13 (tasks 7 to 13) and batch C plans 39-14 to 39-19 (tasks 14 to 19); each batch's section says how its plans
+were replayed, and the "Coverage check (all batches)" at the end maps SHOW-01 to SHOW-03 and the 19 design tasks to
+the plans. The declarations below build on one another in plan order.
 
 Source of truth: `docs/superpowers/specs/2026-12-02-phase-39-shows-up-design.md` (P39-01 to P39-25, Data model,
 Review notes). The planner replayed every batch A plan in order on a fresh clone of HEAD 39e77a2:
@@ -1122,6 +1124,8 @@ passed. The planner replayed each batch C plan on a scratch clone that already h
 | 39-15 | 15 | 15 Rituals | `feat(showsup): a quiet morning and night line in the group's own zone` | 39-03, 39-04, 39-08, 39-12, 39-14 |
 | 39-16 | 16 | 16 Stats | `feat(showsup): show the Shows Up counters in the developer /stats` | 39-10, 39-11, 39-12, 39-14, 39-15 |
 | 39-17 | 17 | 17 Safety sweeps | `test(showsup): logs carry IDs only and requests carry no IDs` | 39-10, 39-11, 39-12, 39-14, 39-15, 39-16 |
+| 39-18 | 18 | 18 End to end | `test(showsup): the whole phase end to end through the dispatcher` | 39-07, 39-08, 39-09, 39-10, 39-11, 39-12, 39-14, 39-15, 39-17 |
+| 39-19 | 19 | 19 Docs and rules | `fix(showsup): the help names the reaction commands and what /forgetme deletes`, then `docs(agents): roll up the Phase 39 handler groups and Redis keys` | 39-07, 39-13, 39-18 |
 
 ## API declaration (state after plan 39-14)
 
@@ -1381,3 +1385,134 @@ The Testing bullet "Phase 39 test families" ends:
 ```text
 reminder's confirmation and its delivery line with a 64-rune title to 4096 UTF-16 units in all 8 languages.
 ```
+
+## API declaration (state after plan 39-18)
+
+No production code changes. New test file `xenobot/modules/showsup_e2e_test.go`:
+
+- Test: `TestShowsUpEndToEnd` (5 subtests: a member's 🤓 translates a logged message once; a 🫡 confirms in private
+  and is delivered the next morning while a removed 🫡 never is; an admin's 🏆 copies the message to the linked
+  Highlights Archive once; a sticker reply to the bot is answered with the sticker the owner added; a morning line
+  follows a member's message once though a second replica runs its loop).
+- Helpers (names later plans must not redeclare): `showsUpE2EClient` (with `callsFor`), `showsUpE2E` (with `clock`,
+  `at`, `tap`, `tapMarked`, `controlTap`, `react`, `privateSends`), `newShowsUpE2E(t, menu, controls...)` and
+  `showsUpE2EHeader(t, e)`.
+
+### Departures and refinements in 39-18 (no design value changed)
+
+1. The design names only the file and the test. The five subtests (one path per feature, one environment each, about
+   3 s in all) are the planner's choice, kept light because `xenobot/modules` is near its CI time limit; the night
+   line, a GIF and the refusals stay with the unit tests of plans 39-10 to 39-15.
+2. Every switch is set by a press of a drawn button; the only fixture writes are the linked Highlights Archive
+   (`settingsGesturesLinkArchive`, as plan 39-07's tests do), the group's title in the chats table and the Telegram
+   fake's member statuses.
+3. The test wraps the conversation environment's Telegram fake (`showsUpE2EClient`), because the module fake answers
+   `true` to a method it does not know: the wrapper answers the group's `getChat` and records `forwardMessage`,
+   `copyMessage`, `sendSticker` and `sendAnimation`.
+4. The ritual subtest proves the day's claim, not only the silent check: a member speaks again inside the window, the
+   test asserts the group is heard, and only then a second replica's loop runs and must hand nothing. A first draft
+   stopped the replica at the silent check and passed for that wrong reason. Six guard mutations each fail exactly the
+   named subtest; the emoji is 🫡 for remind throughout.
+
+## AGENTS.md anchors after plan 39-18
+
+Each line below occurs exactly once after plan 39-18.
+
+The Testing bullet "Phase 39 test families" ends:
+
+```text
+added on the media screen, with no provider call; and a morning line follows a member's message once, while a second replica's loop in the same window finds the day claimed.
+```
+
+## API declaration (state after plan 39-19)
+
+No production Go code changes. New test file `xenobot/i18n/showsup_help_test.go`:
+
+- Test: `TestShowsUpHelpTexts` (one loop over `staffLocales`, no subtests).
+- Helper (a name later plans must not redeclare in `xenobot/i18n`): the table `showsUpForgetMeWords`
+  (`map[string][]string`, one row per language).
+
+Locale texts edited in all 8 files (no key added or removed):
+
+- `chat_help_msg`: the `/forgetme` bullet now names notes, follow-ups and reminders, in the words of
+  `chat_forgetme_done`. In English: "• /forgetme — deletes your notes, follow-ups and reminders in this group."
+- `presence_help_msg`: one line appended to its Notes, naming the Gestures page of /settings, 🤓, 🫡 and 🏆 with their
+  limits, the answers in kind, the morning and night lines, and the owner's Conversations.
+- Measured lengths after the edits (UTF-16 units, the help tests' rule): `chat_help_msg` at most 4093 (es) of 4096,
+  `presence_help_msg` at most 1416 (fr).
+
+Generated pages: `docs/src/content/docs/commands/chat/index.md` and `docs/src/content/docs/commands/presence/index.md`
+(by `make generate-docs`).
+
+### Departures and refinements in 39-19 (no design value changed)
+
+1. The Makefile is not edited. Plans 39-01 to 39-03 already put the three Phase 39 PostgreSQL tests and the
+   `./xenobot/db/reminder` package in `test-postgres-integrity` (batch A departure 2); task 2 only checks them as a
+   precondition.
+2. Of the AGENTS.md parts design task 19 names, Startup (no drain), Settings (`pa`) and Testing (the families and the
+   PostgreSQL names) were already complete after plan 39-18. Plan 39-19 adds only what was missing: the reaction route
+   at handler group 0, the answer-in-kind mark and the seen note at group 13, a compact Data bullet of the Phase 39
+   Redis keys (pointing to the `Presence` bullet, as the Phase 38 keys bullet does), and the help test's sentence.
+3. The `/forgetme` line of `chat_help_msg` is reworded inside its bullet, closing B2 departure 6. P39-22 lists only the
+   two answer keys, and the design forbids a new paragraph in `chat_help_msg`; a reworded bullet adds no paragraph.
+   Spanish says "del grupo" instead of "en este grupo" to stay inside 4096 units (4093 measured).
+4. The Presence help gains one Notes line in all 8 languages. The design does not name the Presence help; the planner
+   added it because the help is where a member learns the commands and the design's first risk is that 🫡 is used
+   socially. The line states only what the code does.
+5. A new guard, `TestShowsUpHelpTexts`, pins the facts of both help edits (not their wording) and their fit; it fails
+   with 48 lines before the edits. The design names no test for task 19.
+6. `make generate-docs` changed nothing before the plan (no drift) and exactly the two command pages after it.
+
+## AGENTS.md anchors after plan 39-19
+
+Each line below occurs exactly once after plan 39-19.
+
+The Testing bullet "Phase 39 test families" ends:
+
+```text
+(`showsUpForgetMeWords`, one row per language), each help within 4096 UTF-16 units in all 8 languages.
+```
+
+The Data bullet of the Phase 39 Redis keys ends:
+
+```text
+kind or ritual starts; a removed 🫡 still deletes its reminder, and the reminder cycle claims no row, so every reminder waits in PostgreSQL until Redis is back.
+```
+
+## Coverage check (all batches)
+
+Every design task and every requirement of Phase 39 has a plan; no item is unplanned and none is deferred.
+
+| Design task | Plan | Design task | Plan |
+|-------------|------|-------------|------|
+| 1 Migration and models | 39-01 | 11 Remind creation and cancel | 39-11 |
+| 2 Reminder repository | 39-02 | 12 Worker and delivery | 39-12 |
+| 3 Presence settings and media repository | 39-03 | 13 Retention | 39-13 |
+| 4 Backup and reset parity | 39-04 | 14 Media banter | 39-14 |
+| 5 Prompts | 39-05 | 15 Rituals | 39-15 |
+| 6 Apply helpers | 39-06 | 16 Stats | 39-16 |
+| 7 Gestures sub-page | 39-07 | 17 Safety sweeps | 39-17 |
+| 8 Media screen and typed add | 39-08 | 18 End to end | 39-18 |
+| 9 Reaction routing and exclusions | 39-09 | 19 Docs and rules | 39-19 |
+| 10 Translate lane | 39-10 | | |
+
+| Source | ID | Item | Plans | Status |
+|--------|----|------|-------|--------|
+| GOAL | — | Members use reactions as commands, the bot answers a sticker or GIF in kind, daily lines in the group's zone | 39-01 to 39-19 | COVERED |
+| REQ | SHOW-01 | Reactions as commands (🤓 translate, 🫡 remind, 🏆 highlight) | 39-01 to 39-06 (data, repository, switches, prompt), 39-07 (page), 39-09 (routing, highlight), 39-10 (translate), 39-11 (remind and cancel), 39-12 (delivery), 39-13 (retention), 39-16 (stats), 39-17 (sweeps), 39-18 (end to end), 39-19 (help) | COVERED |
+| REQ | SHOW-02 | Stickers and GIFs | 39-01, 39-03, 39-04, 39-06 (table, repository, reset, switch), 39-07 and 39-08 (page and media screen), 39-14 (answers in kind), 39-16, 39-17, 39-18, 39-19 | COVERED |
+| REQ | SHOW-03 | Timezone rituals | 39-01, 39-03, 39-04, 39-05, 39-06 (columns, listing, prompt, switches), 39-07 (page and gates), 39-12 (the loop the ritual cycle runs in), 39-15 (rituals and the seen note), 39-16, 39-17, 39-18, 39-19 | COVERED |
+| CONTEXT | P39-01 to P39-03 | The emoji, triggers and routing | 39-09 (39-10 and 39-11 add their branches) | COVERED |
+| CONTEXT | P39-04, P39-05 | Translate and its contexts | 39-05 (prompt), 39-10 (lane) | COVERED |
+| CONTEXT | P39-06 to P39-08 | Remind creation, delivery, cancel | 39-02, 39-11, 39-12 | COVERED |
+| CONTEXT | P39-09 | Highlight | 39-07 (switch gate), 39-09 | COVERED |
+| CONTEXT | P39-10 to P39-12 | The list, answers in kind, stale media | 39-03, 39-08, 39-14 | COVERED |
+| CONTEXT | P39-13 to P39-17 | Rituals: what, consent, schedule, silent skip, lane | 39-03, 39-05, 39-07 (consent gate), 39-12 (loop), 39-15 | COVERED |
+| CONTEXT | P39-18 | Shutdown | 39-10, 39-11, 39-12, 39-14, 39-15 (each proves no drain is added) | COVERED |
+| CONTEXT | P39-19 | Retention | 39-04, 39-06, 39-13 | COVERED |
+| CONTEXT | P39-20 | Settings | 39-07, 39-08 | COVERED |
+| CONTEXT | P39-21 | Disclosure | 39-07 (`settings_pa_notice`), 39-19 (the Presence help for members) | COVERED |
+| CONTEXT | P39-22 | Locale keys | 39-07, 39-08, 39-10, 39-11, 39-13, 39-16 | COVERED |
+| CONTEXT | P39-23 | Observability | 39-10, 39-11, 39-12, 39-14, 39-15 (counters), 39-16 (the `/stats` section) | COVERED |
+| CONTEXT | P39-24 | Logs | 39-17 (sweep), each lane plan | COVERED |
+| CONTEXT | P39-25 | Numbers | every plan that names one (package variables or constants) | COVERED |
