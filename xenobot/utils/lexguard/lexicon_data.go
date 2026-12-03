@@ -1,12 +1,16 @@
 package lexguard
 
-import "regexp"
+import (
+	"regexp"
+	"slices"
+)
 
 type prefixStemSpec struct {
 	stem           string
 	category       Category
 	safeCheck      bool
 	hardcoreRepeat bool
+	skipPrefixes   []string
 }
 
 var tierAPrefixes = []string{
@@ -26,7 +30,7 @@ var tierAPrefixStems = []prefixStemSpec{
 	{stem: "хую", category: CategoryProfanity, safeCheck: true},
 	{stem: "єба", category: CategoryProfanity, safeCheck: true, hardcoreRepeat: true},
 	{stem: "їба", category: CategoryProfanity, safeCheck: true, hardcoreRepeat: true},
-	{stem: "еба", category: CategoryProfanity, safeCheck: true, hardcoreRepeat: true},
+	{stem: "еба", category: CategoryProfanity, safeCheck: true, hardcoreRepeat: true, skipPrefixes: []string{"с", "в"}},
 	{stem: "йоба", category: CategoryProfanity, safeCheck: true, hardcoreRepeat: true},
 	{stem: "їб", category: CategoryProfanity, safeCheck: true, hardcoreRepeat: true},
 	{stem: "йоб", category: CategoryProfanity, safeCheck: true, hardcoreRepeat: true},
@@ -38,8 +42,8 @@ var tierAPrefixStems = []prefixStemSpec{
 	{stem: "дебіл", category: CategoryInsults, safeCheck: true},
 
 	// Category 5: Sexual vulgarity
-	{stem: "траха", category: CategoryVulgarSexual, safeCheck: true},
-	{stem: "трахну", category: CategoryVulgarSexual, safeCheck: true},
+	{stem: "траха", category: CategoryVulgarSexual, safeCheck: true, skipPrefixes: []string{"с", "в"}},
+	{stem: "трахну", category: CategoryVulgarSexual, safeCheck: true, skipPrefixes: []string{"с", "в"}},
 	{stem: "дроч", category: CategoryVulgarSexual, safeCheck: true},
 }
 
@@ -465,7 +469,20 @@ var tierALeftAnchoredRules = []ruleEntry{
 	{Pattern: " tranny", Category: CategoryDiscriminatory, Tier: TierA},
 
 	// Category 9: Aggressive single-word stems
-	{Pattern: " кончен", Category: CategoryAggressivePhrases, Tier: TierA},
+	{Pattern: " кончений", Category: CategoryAggressivePhrases, Tier: TierA},
+	{Pattern: " кончене", Category: CategoryAggressivePhrases, Tier: TierA},
+	{Pattern: " кончена", Category: CategoryAggressivePhrases, Tier: TierA},
+	{Pattern: " кончені", Category: CategoryAggressivePhrases, Tier: TierA},
+	{Pattern: " конченого", Category: CategoryAggressivePhrases, Tier: TierA},
+	{Pattern: " конченому", Category: CategoryAggressivePhrases, Tier: TierA},
+	{Pattern: " конченим", Category: CategoryAggressivePhrases, Tier: TierA},
+	{Pattern: " конченый", Category: CategoryAggressivePhrases, Tier: TierA},
+	{Pattern: " конченая", Category: CategoryAggressivePhrases, Tier: TierA},
+	{Pattern: " конченые", Category: CategoryAggressivePhrases, Tier: TierA},
+	{Pattern: " конченым", Category: CategoryAggressivePhrases, Tier: TierA},
+	{Pattern: " конченых", Category: CategoryAggressivePhrases, Tier: TierA},
+	{Pattern: " конченой", Category: CategoryAggressivePhrases, Tier: TierA},
+	{Pattern: " конченую", Category: CategoryAggressivePhrases, Tier: TierA},
 	{Pattern: " заткнис", Category: CategoryAggressivePhrases, Tier: TierA},
 	{Pattern: " з'їбис", Category: CategoryAggressivePhrases, Tier: TierA},
 	{Pattern: " від'єбис", Category: CategoryAggressivePhrases, Tier: TierA},
@@ -622,7 +639,7 @@ var tierBWordGroups = []ruleGroup{
 	{
 		category: CategoryAggressivePhrases,
 		entries: []string{
-			"конч", "кончита", "подавися",
+			"конч", "конча", "кончита", "подавися",
 		},
 	},
 	{
@@ -920,7 +937,7 @@ var safeWordsList = []string{
 
 var safePrefixes = []string{
 	"сучасн", "мудр", "мандр", "мандат", "мандарин",
-	"команд", "ожида", "suspicious",
+	"команд", "ожида", "suspicious", "scunthorpe",
 	"здебільш", "раху", "страхув", "потріб", "канібал",
 	"конфігур", "фігур", "канальн", "законч", "оконч",
 	"лиссабон", "человек", "вікіпеді",
@@ -940,6 +957,9 @@ func buildLexiconRules() []ruleEntry {
 func appendPrefixExpandedRules(dst []ruleEntry, specs []prefixStemSpec, prefixes []string) []ruleEntry {
 	for _, spec := range specs {
 		for _, pfx := range prefixes {
+			if slices.Contains(spec.skipPrefixes, pfx) {
+				continue
+			}
 			dst = append(dst, ruleEntry{
 				Pattern:        " " + pfx + spec.stem,
 				Category:       spec.category,
