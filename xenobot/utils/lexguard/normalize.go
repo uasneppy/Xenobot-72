@@ -267,7 +267,7 @@ func buildViews(raw string) normalizedViews {
 	tokensA := collectViewATokens(canon)
 	viewA := joinPaddedTokens(tokensA)
 
-	tokensB, coalesced := collectViewBTokens(canon)
+	tokensB, coalesced, spacedSuspicious := collectViewBTokens(canon)
 	var viewB []byte
 	if coalesced {
 		viewB = joinPaddedTokens(tokensB)
@@ -280,13 +280,18 @@ func buildViews(raw string) normalizedViews {
 		repeatSource = append(repeatSource, tokensB...)
 	}
 
+	suspicious := extractSuspiciousTokens(canon)
+	if len(spacedSuspicious) > 0 {
+		suspicious = append(suspicious, spacedSuspicious...)
+	}
+
 	return normalizedViews{
 		viewA:         viewA,
 		viewB:         viewB,
 		viewC:         collapseRuns(repeatSource, 3, 1),
 		viewCDouble:   collapseRuns(repeatSource, 3, 2),
 		viewCHardcore: collapseRuns(repeatSource, 2, 1),
-		suspicious:    extractSuspiciousTokens(canon),
+		suspicious:    suspicious,
 	}
 }
 
@@ -518,11 +523,14 @@ func foldToLatinRune(r rune) rune {
 }
 
 // collectViewBTokens coalesces single-rune alphanumeric sequences separated by
-// intra-token separators (run >= 2) or spaces (run >= 3).
-func collectViewBTokens(canon string) ([]string, bool) {
+// intra-token separators (run >= 2) or spaces (run >= 3), and also collects
+// spaced leetspeak/masked obfuscation candidates (e.g. "x 0 й", "х * й", "f * c k").
+func collectViewBTokens(canon string) ([]string, bool, []string) {
 	fields := strings.Fields(canon)
 	var out []string
+	var spacedSuspicious []string
 	var singleRun []string
+	var maskedRun []string
 	coalesced := false
 
 	flushRun := func() {
@@ -535,12 +543,27 @@ func collectViewBTokens(canon string) ([]string, bool) {
 				out = appendFoldedSegment(out, ch)
 			}
 		}
+		for len(maskedRun) > 0 && isMaskRunField(maskedRun[len(maskedRun)-1]) {
+			maskedRun = maskedRun[:len(maskedRun)-1]
+		}
+		if len(maskedRun) >= 3 && hasAnyLetterSlice(maskedRun) {
+			joined := strings.Join(maskedRun, "")
+			if isSuspiciousToken(joined) {
+				spacedSuspicious = append(spacedSuspicious, joined)
+			}
+		}
 		singleRun = singleRun[:0]
+		maskedRun = maskedRun[:0]
 	}
 
 	for _, field := range fields {
-		if single, ok := singleLetterField(field); ok {
+		if single, ok := singleAlnumField(field); ok {
 			singleRun = append(singleRun, single)
+			maskedRun = append(maskedRun, single)
+			continue
+		}
+		if isMaskRunField(field) && len(maskedRun) > 0 {
+			maskedRun = append(maskedRun, field)
 			continue
 		}
 		if isSeparatorOnlyField(field) && len(singleRun) > 0 {
@@ -556,12 +579,15 @@ func collectViewBTokens(canon string) ([]string, bool) {
 		}
 	}
 	flushRun()
-	return out, coalesced
+	return out, coalesced, spacedSuspicious
 }
 
-func singleLetterField(field string) (string, bool) {
+func singleAlnumField(field string) (string, bool) {
 	if isFormatPlaceholder(field) {
 		return "", false
+	}
+	if len(field) == 1 && field[0] >= '0' && field[0] <= '9' {
+		return field, true
 	}
 	trimmed := strings.TrimFunc(field, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
@@ -574,6 +600,21 @@ func singleLetterField(field string) (string, bool) {
 		return "", false
 	}
 	return trimmed, true
+}
+
+func isMaskRunField(field string) bool {
+	n := utf8.RuneCountInString(field)
+	if n < 1 || n > 3 {
+		return false
+	}
+	for _, r := range field {
+		switch r {
+		case '*', '#', '$', '!', '?', '@', '.', '_', '-':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func isFormatPlaceholder(field string) bool {
