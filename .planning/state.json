@@ -6,7 +6,7 @@
     {
       "number": "40",
       "name": "Deterministic Lexical Guard Core",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "41",
@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-resume-work",
-    "label": "Resume work",
-    "reason": "Work is paused — pick up where you left off"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 1 of 4 · 0% · executing"
   },
-  "updated_at": "2026-12-03T15:21:34.983Z"
+  "updated_at": "2026-12-03T15:36:25.954Z"
 }
