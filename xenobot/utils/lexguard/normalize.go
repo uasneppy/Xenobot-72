@@ -79,14 +79,15 @@ func containsASCIIFold(s, sub string) bool {
 	return false
 }
 
-// dropInvisible drops control (Cc), format (Cf), default-ignorable runes,
-// and the Braille blank (U+2800), mapping whitespace to ASCII space.
+// dropInvisible drops control (Cc), format (Cf), enclosing mark (Me),
+// default-ignorable runes, and the Braille blank (U+2800), mapping whitespace to ASCII space.
 func dropInvisible(s string) string {
 	return strings.Map(func(r rune) rune {
 		switch {
 		case unicode.IsSpace(r):
 			return ' '
 		case unicode.Is(unicode.Cc, r), unicode.Is(unicode.Cf, r),
+			unicode.Is(unicode.Me, r),
 			unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r), r == brailleBlank:
 			return -1
 		}
