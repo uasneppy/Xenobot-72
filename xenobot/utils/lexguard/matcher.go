@@ -96,43 +96,48 @@ func compileEngine(rules []ruleEntry, masked []*maskedSpec, safeWords map[string
 // matchViews checks all normalized views and suspicious tokens in priority order,
 // fast-failing on the first unexcused violation.
 func (e *matcherEngine) matchViews(views normalizedViews) (Result, bool) {
-	if res, ok := e.matchBuffer(e.masterAC, e.ruleMeta, views.viewA, true); ok {
-		return res, true
-	}
-	if res, ok := e.matchBuffer(e.masterAC, e.ruleMeta, views.viewB, true); ok {
-		return res, true
-	}
-	if res, ok := e.matchBuffer(e.masterAC, e.ruleMeta, views.viewC, true); ok {
-		return res, true
-	}
-	if res, ok := e.matchBuffer(e.masterAC, e.ruleMeta, views.viewCDouble, true); ok {
-		return res, true
-	}
-	if res, ok := e.matchBuffer(e.hardcoreAC, e.hardcoreMeta, views.viewCHardcore, true); ok {
-		return res, true
-	}
-	return e.matchMaskedTokens(views.suspicious)
+	res, _, ok := e.evalViews(views, false)
+	return res, ok
 }
 
 func (e *matcherEngine) inspectViews(views normalizedViews) []hit {
-	var out []hit
-	out = e.inspectBuffer(e.masterAC, e.ruleMeta, views.viewA, true, out)
-	out = e.inspectBuffer(e.masterAC, e.ruleMeta, views.viewB, true, out)
-	out = e.inspectBuffer(e.masterAC, e.ruleMeta, views.viewC, true, out)
-	out = e.inspectBuffer(e.masterAC, e.ruleMeta, views.viewCDouble, true, out)
-	out = e.inspectBuffer(e.hardcoreAC, e.hardcoreMeta, views.viewCHardcore, true, out)
-	out = e.inspectMaskedTokens(views.suspicious, out)
-	return out
+	_, hits, _ := e.evalViews(views, true)
+	return hits
 }
 
-// matchBuffer runs Stage-1 zero-alloc Contains before Stage-2 MatchThreadSafe
+func (e *matcherEngine) evalViews(views normalizedViews, collectAll bool) (Result, []hit, bool) {
+	stages := [...]struct {
+		ac   *ahocorasick.Matcher
+		meta []ruleEntry
+		buf  []byte
+	}{
+		{e.masterAC, e.ruleMeta, views.viewA},
+		{e.masterAC, e.ruleMeta, views.viewB},
+		{e.masterAC, e.ruleMeta, views.viewC},
+		{e.masterAC, e.ruleMeta, views.viewCDouble},
+		{e.hardcoreAC, e.hardcoreMeta, views.viewCHardcore},
+	}
+
+	var out []hit
+	for _, st := range stages {
+		var res Result
+		var ok bool
+		res, out, ok = e.scanBuffer(st.ac, st.meta, st.buf, true, collectAll, out)
+		if ok {
+			return res, nil, true
+		}
+	}
+	return e.scanMaskedTokens(views.suspicious, collectAll, out)
+}
+
+// scanBuffer runs Stage-1 zero-alloc Contains before Stage-2 MatchThreadSafe
 // metadata lookup and safe-word verification. Never calls (*Matcher).Match.
-func (e *matcherEngine) matchBuffer(ac *ahocorasick.Matcher, meta []ruleEntry, buf []byte, verifySafe bool) (Result, bool) {
+func (e *matcherEngine) scanBuffer(ac *ahocorasick.Matcher, meta []ruleEntry, buf []byte, verifySafe, collectAll bool, out []hit) (Result, []hit, bool) {
 	if ac == nil || len(meta) == 0 || len(buf) == 0 {
-		return Result{}, false
+		return Result{}, out, false
 	}
 	if !ac.Contains(buf) {
-		return Result{}, false
+		return Result{}, out, false
 	}
 
 	hits := ac.MatchThreadSafe(buf)
@@ -141,67 +146,28 @@ func (e *matcherEngine) matchBuffer(ac *ahocorasick.Matcher, meta []ruleEntry, b
 			continue
 		}
 		entry := meta[idx]
-		if !verifySafe || !entry.SafeCheck || e.hasUnsafeMatchingToken(buf, entry) {
+		if verifySafe && entry.SafeCheck && !e.hasUnsafeMatchingToken(buf, entry) {
+			continue
+		}
+		if !collectAll {
 			return Result{
 				Blocked:  true,
 				Category: entry.Category,
 				Tier:     entry.Tier,
-			}, true
+			}, nil, true
 		}
+		out = append(out, hit{
+			Category:  entry.Category,
+			Tier:      entry.Tier,
+			RuleIndex: idx,
+		})
 	}
-	return Result{}, false
+	return Result{}, out, false
 }
 
-func (e *matcherEngine) inspectBuffer(ac *ahocorasick.Matcher, meta []ruleEntry, buf []byte, verifySafe bool, out []hit) []hit {
-	if ac == nil || len(meta) == 0 || len(buf) == 0 {
-		return out
-	}
-	if !ac.Contains(buf) {
-		return out
-	}
-
-	hits := ac.MatchThreadSafe(buf)
-	for _, idx := range hits {
-		if idx < 0 || idx >= len(meta) {
-			continue
-		}
-		entry := meta[idx]
-		if !verifySafe || !entry.SafeCheck || e.hasUnsafeMatchingToken(buf, entry) {
-			out = append(out, hit{
-				Category:  entry.Category,
-				Tier:      entry.Tier,
-				RuleIndex: idx,
-			})
-		}
-	}
-	return out
-}
-
-func (e *matcherEngine) matchMaskedTokens(tokens []string) (Result, bool) {
+func (e *matcherEngine) scanMaskedTokens(tokens []string, collectAll bool, out []hit) (Result, []hit, bool) {
 	if len(tokens) == 0 || len(e.masked) == 0 {
-		return Result{}, false
-	}
-	for _, tok := range tokens {
-		cand := strings.TrimLeft(tok, "@")
-		if cand == "" || e.isSafeToken([]byte(cand)) {
-			continue
-		}
-		for _, spec := range e.masked {
-			if spec.Pattern.MatchString(cand) {
-				return Result{
-					Blocked:  true,
-					Category: spec.Category,
-					Tier:     spec.Tier,
-				}, true
-			}
-		}
-	}
-	return Result{}, false
-}
-
-func (e *matcherEngine) inspectMaskedTokens(tokens []string, out []hit) []hit {
-	if len(tokens) == 0 || len(e.masked) == 0 {
-		return out
+		return Result{}, out, false
 	}
 	for _, tok := range tokens {
 		cand := strings.TrimLeft(tok, "@")
@@ -209,16 +175,24 @@ func (e *matcherEngine) inspectMaskedTokens(tokens []string, out []hit) []hit {
 			continue
 		}
 		for i, spec := range e.masked {
-			if spec.Pattern.MatchString(cand) {
-				out = append(out, hit{
-					Category:  spec.Category,
-					Tier:      spec.Tier,
-					RuleIndex: -1 - i,
-				})
+			if !spec.Pattern.MatchString(cand) {
+				continue
 			}
+			if !collectAll {
+				return Result{
+					Blocked:  true,
+					Category: spec.Category,
+					Tier:     spec.Tier,
+				}, nil, true
+			}
+			out = append(out, hit{
+				Category:  spec.Category,
+				Tier:      spec.Tier,
+				RuleIndex: -1 - i,
+			})
 		}
 	}
-	return out
+	return Result{}, out, false
 }
 
 // hasUnsafeMatchingToken scans every match of meta.Pattern in space-padded buf and
