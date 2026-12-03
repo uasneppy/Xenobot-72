@@ -1,38 +1,33 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v1.5",
+  "milestone": "v1.5 — AI Guardrails, Anti-Hallucination & Authority Control",
   "phases": [
     {
-      "number": "36",
-      "name": "Member Memory Notes",
-      "status": "complete"
-    },
-    {
-      "number": "37",
-      "name": "Speaks Up",
-      "status": "complete"
-    },
-    {
-      "number": "38",
-      "name": "Remembers",
-      "status": "complete"
-    },
-    {
-      "number": "39",
-      "name": "Shows Up",
-      "status": "complete"
-    },
-    {
       "number": "40",
-      "name": "Bigger Bets",
+      "name": "Deterministic Lexical Guard Core",
+      "status": "pending"
+    },
+    {
+      "number": "41",
+      "name": "System Prompts, Anti-Hallucination & Context Hygiene",
+      "status": "pending"
+    },
+    {
+      "number": "42",
+      "name": "Post-Generation Output Guard & Breaker-Safe Retry Pipeline",
+      "status": "pending"
+    },
+    {
+      "number": "43",
+      "name": "Two-Level LLM Authority, Injection Defense & Private Settings UI",
       "status": "pending"
     }
   ],
   "next": {
-    "command": "$gsd-resume-work",
-    "label": "Resume work",
-    "reason": "Work is paused — pick up where you left off"
+    "command": "$gsd-discuss-phase 40",
+    "label": "Discuss Phase 40: Deterministic Lexical Guard Core",
+    "reason": "Milestone v1.5 roadmap ready (Phases 40–43)"
   },
-  "updated_at": "2026-12-03T13:37:07.917Z"
+  "updated_at": "2026-12-03T14:25:30Z"
 }

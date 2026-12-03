@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v1.5
 milestone_name: AI Guardrails, Anti-Hallucination & Authority Control
 status: planning
-last_updated: "2026-12-03T13:37:07.913Z"
+last_updated: "2026-12-03T14:22:00Z"
 last_activity: 2026-12-03
 progress:
-  total_phases: 0
+  total_phases: 4
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -17,19 +17,20 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-01)
-See: .planning/ROADMAP.md (v1.4 A Real Member — Phases 36–40; 36–37 shipped outside GSD, 38–40 planned)
+See: .planning/PROJECT.md (updated 2026-12-03)
+See: .planning/ROADMAP.md (v1.5 AI Guardrails, Anti-Hallucination & Authority Control — Phases 40–43)
 
 **Core value:** My trusted staff can protect every one of my communities from one place. We act on a bad actor across all groups at once, and the bot never lets anyone act in a group where they aren't an admin.
-**Current focus:** Phase 39 — Shows Up (Complete; ready for REL-2 merge & release)
+**Current focus:** Phase 40 — Deterministic Lexical Guard Core (Ready to plan)
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-03 — Milestone v1.5 started
+Phase: 40 of 43 (Deterministic Lexical Guard Core) — Phase 1 of 4 in v1.5
+Plan: 0 of TBD in current phase
+Status: Ready to plan
+Last activity: 2026-12-03 — Roadmap created for Milestone v1.5 (Phases 40–43, 18/18 requirements mapped)
 
+Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
@@ -283,9 +284,13 @@ Last activity: 2026-12-03 — Milestone v1.5 started
 Decisions are logged in the PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
+- [v1.5 Roadmap]: Four sequential phases continuing from v1.4 Phase 39 (`phase_naming: "sequential"`): Phase 40 Deterministic Lexical Guard Core (`LEX-01..04`), Phase 41 System Prompts, Anti-Hallucination & Context Hygiene (`HYG-01..03`, `HALL-01..03`), Phase 42 Post-Generation Output Guard & Breaker-Safe Retry Pipeline (`GUARD-01..03`), and Phase 43 Two-Level LLM Authority, Injection Defense & Private Settings UI (`AUTH-01..05`). 18/18 requirements mapped.
+- [v1.5 Roadmap]: Zero new Go module dependencies; new pure leaf package `xenobot/utils/lexguard` uses only stdlib, `golang.org/x/text`, and `github.com/cloudflare/ahocorasick` (`(*Matcher).Contains` zero-alloc read-only path), holding 100% of all 12 categories from `.planning/notes/v1.5-forbidden-lexicon.md`.
+- [v1.5 Roadmap]: Prompt vs. Go enforcement split — system prompts (`xenopersona` + compact `chatprompt` lanes) embed a compact structured 12-category policy preserving `<= 12,000` token bounds (and `ReactionStatic < 3,000` bytes), while `lexguard` enforces 100% of the verbatim lexicon deterministically; zero new shutdown drains in `StopChat`, and guard drops never trip `chatBreakers`.
+- [v1.5 Roadmap]: Authority defaults on `chat_conversations` — Access modes `0=All`, `1=Admins+Approved`, `2=AdminsOnly`, `3=OwnerOnly`; Directive Trust in `All` mode defaults to `0=Admins+Owner` (rolling-deploy zero-value safe), toggleable to `1=OwnerOnly`, excluded from `db/backup` and `copy_settings.go`.
 - [v1.4 Roadmap]: Five phases (36–40) keep the numbers `AGENTS.md` uses. Phase 36 (member memory notes, MEMO-01, first in release v3.2.0) and Phase 37 (speaks up, SPEAK-01..03, release v3.4.0 with the v3.4.1 voice fix) were built outside GSD and are recorded complete with no phase directory or GSD plans; their contracts are in `AGENTS.md`.
 - [v1.4 Roadmap]: Phase 38 Remembers (v3.5.0) holds all 11 pending design requirements (LORE-01..04, FUP-01..03, RET-01..02, SET-01, SAFE-01) with 5 success criteria derived from the owner-approved design (`docs/superpowers/specs/2026-11-29-phase-38-remembers-design.md`); its plans come from `/gsd-plan-phase 38` over the design and the 20-task plan (`docs/superpowers/plans/2026-11-29-phase-38-remembers.md`). No new shutdown drain, handler group or command.
-- [v1.4 Roadmap]: Phases 39 Shows Up (v3.6.0, SHOW-01..03) and 40 Bigger Bets (v3.7.0, BIG-01..03) are intent only; each starts with its own research and an owner-approved design before any plan. Dependencies are strictly sequential (38 → 39 → 40), one phase at a time by owner rule.
+- [v1.4 Roadmap]: Phases 39 Shows Up (v3.6.0, SHOW-01..03) and 40 Bigger Bets (v3.7.0, BIG-01..03) are intent only; each starts with its own research and an owner-approved design before any plan. Dependencies are strictly sequential (38 → 39 → 40), one phase at a time by owner rule. *(Bigger Bets deferred when v1.5 opened.)*
 - [v1.3 Roadmap]: Five focused phases (31–35) calibrated for `granularity: "fine"` across 23 requirements: Presence Foundation, Settings Page & Zero-AI Social Reactions (31), Contextual AI Emoji Reactions (32), Smarter Static Reactions, Highlights Archive & Backup Parity (33), Room-Aware Conversations & Frictionless Catch-Up (34), and Interactive Group Toys (35).
 - [v1.3 Roadmap]: Zero new external Go dependencies, zero new message handler groups, and zero new shutdown drains (`chatPresenceQueue` joins `StopChat` under `chatJobs`/`chatContext()`, keeping the 70 s worst case and `stop_grace_period: 75s` unchanged).
 - [v1.3 Roadmap]: `PRES-04` (Owner×Admin runtime double-gating) sits in Phase 32 where the first AI interactive feature ships, while Phase 31 delivers the `chat_presence` schema, `pr` private Settings page, `AvailableReactions`-safe reaction API, and zero-AI Emoji Consensus + `👎` Retraction independently verifiable without AI keys.
@@ -446,6 +451,9 @@ None yet.
 
 ### Blockers/Concerns
 
+- [v1.5 Roadmap]: Phase 41 research flag — confirm with owner during `discuss-phase` / `plan-phase` whether `xenopersona` embeds compact structured 12-category rules within `<= 12,000` tokens (keeping `lexguard` as the 100% verbatim source) or embeds `.planning/notes/v1.5-forbidden-lexicon.md` verbatim with a bumped token ceiling.
+- [v1.5 Roadmap]: Phase 43 research flag — check exact `chatAudienceAllows` semantics in `chat_watch.go` during Phase 43 planning so v1.4 replicas cannot fail open on `Audience = 2/3` during a rolling deploy, and confirm whether `AdminsOnly`/`OwnerOnly` pauses background `chatChimeWatch`/`chatReactWatch` on non-eligible senders.
+- [v1.5 Roadmap]: Live PostgreSQL (`make test-postgres-integrity` for Phase 43 `chat_conversations` migration) and live Telegram / provider verification (Cyrillic BPE token counts on `/unrolllong`, `getChatMember` rate limits, `SenderChat` anonymous-admin proof taps) remain owner-environment runs alongside CI unit tests.
 - [v1.4 Roadmap]: Owner decisions for Phase 38 (approved 2026-12-01 with the design, as recommended): P38-07 (admins may read the lore items, planned as droppable Task 15; if it is dropped, LORE-04 and SET-01 must be reworded) and P38-09 (lore never names a member). Every Phase 38 number is provisional (P38-08). Not verifiable offline: that the live model keeps lore public and nameless, uses callbacks tastefully and resolves dates like "Friday" in every language.
 - [v1.4 Roadmap]: `gsd-tools query roadmap.analyze` reads Phases 36 and 37 as a `checkbox_conflict` (checked in ROADMAP.md, no phase directory on disk), so it reports 0 completed phases and `next_phase: 36`, and `.planning/state.json` still lists phases only up to 35. Plan with an explicit `/gsd-plan-phase 38`.
 - [v1.3 Roadmap]: Planning items to settle per phase: (a) Phase 31 — confirm whether anonymous group admins (`mru.User == nil && mru.ActorChat.Id == mru.Chat.Id`) can trigger `👎` retraction, and note rolling-deploy webhook rule (all v1.2 replicas must stop before final `getWebhookInfo` verification of `"message_reaction"`); (b) Phase 33 — confirm Highlights delivery default (`CopyMessage` with `t.me/c/` jump button vs `ForwardMessage` toggle on sub-page `ph`); (c) Phase 35 — validate whether `MaxTokens = 512` or `768` is safer for multi-field localized `/referendum` & `/inspect` JSON across Claude, Gemini, and Featherless reasoning models.
@@ -587,11 +595,11 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-02T11:32:43.550Z
-Stopped at: Completed 39-19-PLAN.md
+Last session: 2026-12-03T14:22:00Z
+Stopped at: Created Milestone v1.5 roadmap (Phases 40–43)
 Resume file: None
 
 ## Operator Next Steps
 
-- Plan Phase 38 (Remembers) with `/gsd-plan-phase 38` from the owner-approved design (`docs/superpowers/specs/2026-11-29-phase-38-remembers-design.md`) and the 20-task plan (`docs/superpowers/plans/2026-11-29-phase-38-remembers.md`); discuss is skipped (`skip_discuss: true`).
-- P38-07 (read-only lore list) and P38-09 (lore names nobody) were approved by the owner on 2026-12-01 together with the Phase 38 design.
+- Review `.planning/ROADMAP.md`, `.planning/STATE.md`, and `.planning/REQUIREMENTS.md` (`18/18` requirements mapped across Phases 40–43).
+- Plan Phase 40 (Deterministic Lexical Guard Core) with `/gsd-plan-phase 40` once the roadmap is approved.

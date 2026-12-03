@@ -69,12 +69,30 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| LEX-01 | Phase 40 | Pending |
+| LEX-02 | Phase 40 | Pending |
+| LEX-03 | Phase 40 | Pending |
+| LEX-04 | Phase 40 | Pending |
+| HYG-01 | Phase 41 | Pending |
+| HYG-02 | Phase 41 | Pending |
+| HYG-03 | Phase 41 | Pending |
+| HALL-01 | Phase 41 | Pending |
+| HALL-02 | Phase 41 | Pending |
+| HALL-03 | Phase 41 | Pending |
+| GUARD-01 | Phase 42 | Pending |
+| GUARD-02 | Phase 42 | Pending |
+| GUARD-03 | Phase 42 | Pending |
+| AUTH-01 | Phase 43 | Pending |
+| AUTH-02 | Phase 43 | Pending |
+| AUTH-03 | Phase 43 | Pending |
+| AUTH-04 | Phase 43 | Pending |
+| AUTH-05 | Phase 43 | Pending |
 
 **Coverage:**
 - v1.5 requirements: 18 total
-- Mapped to phases: 0 (pending roadmap)
-- Unmapped: 18
+- Mapped to phases: 18
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-12-03*
-*Last updated: 2026-12-03 for milestone v1.5*
+*Last updated: 2026-12-03 after Milestone v1.5 roadmap creation*
