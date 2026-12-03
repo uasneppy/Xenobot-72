@@ -14,8 +14,8 @@ func Check(text string) Result {
 	if strings.TrimSpace(text) == "" {
 		return Result{}
 	}
-	buf := tracerPadBuffer(text)
-	if res, ok := engine.matchBuffer(engine.masterAC, engine.ruleMeta, buf, true); ok {
+	views := buildViews(text)
+	if res, ok := engine.matchViews(views); ok {
 		return res
 	}
 	return Result{}
@@ -38,15 +38,6 @@ func inspectAll(text string) []hit {
 	if strings.TrimSpace(text) == "" {
 		return nil
 	}
-	buf := tracerPadBuffer(text)
-	return engine.inspectBuffer(engine.masterAC, engine.ruleMeta, buf, true, nil)
-}
-
-func tracerPadBuffer(text string) []byte {
-	lower := strings.ToLower(strings.TrimSpace(text))
-	buf := make([]byte, 0, len(lower)+2)
-	buf = append(buf, ' ')
-	buf = append(buf, lower...)
-	buf = append(buf, ' ')
-	return buf
+	views := buildViews(text)
+	return engine.inspectViews(views)
 }

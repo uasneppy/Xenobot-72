@@ -90,6 +90,38 @@ func compileEngine(rules []ruleEntry, masked []*maskedSpec, safeWords map[string
 	return eng
 }
 
+// matchViews checks all normalized views and suspicious tokens in priority order,
+// fast-failing on the first unexcused violation.
+func (e *matcherEngine) matchViews(views normalizedViews) (Result, bool) {
+	if res, ok := e.matchBuffer(e.masterAC, e.ruleMeta, views.viewA, true); ok {
+		return res, true
+	}
+	if res, ok := e.matchBuffer(e.masterAC, e.ruleMeta, views.viewB, true); ok {
+		return res, true
+	}
+	if res, ok := e.matchBuffer(e.masterAC, e.ruleMeta, views.viewC, true); ok {
+		return res, true
+	}
+	if res, ok := e.matchBuffer(e.masterAC, e.ruleMeta, views.viewCDouble, true); ok {
+		return res, true
+	}
+	if res, ok := e.matchBuffer(e.hardcoreAC, e.hardcoreMeta, views.viewCHardcore, true); ok {
+		return res, true
+	}
+	return e.matchMaskedTokens(views.suspicious)
+}
+
+func (e *matcherEngine) inspectViews(views normalizedViews) []hit {
+	var out []hit
+	out = e.inspectBuffer(e.masterAC, e.ruleMeta, views.viewA, true, out)
+	out = e.inspectBuffer(e.masterAC, e.ruleMeta, views.viewB, true, out)
+	out = e.inspectBuffer(e.masterAC, e.ruleMeta, views.viewC, true, out)
+	out = e.inspectBuffer(e.masterAC, e.ruleMeta, views.viewCDouble, true, out)
+	out = e.inspectBuffer(e.hardcoreAC, e.hardcoreMeta, views.viewCHardcore, true, out)
+	out = e.inspectMaskedTokens(views.suspicious, out)
+	return out
+}
+
 // matchBuffer runs Stage-1 zero-alloc Contains before Stage-2 MatchThreadSafe
 // metadata lookup and safe-word verification. Never calls (*Matcher).Match.
 func (e *matcherEngine) matchBuffer(ac *ahocorasick.Matcher, meta []ruleEntry, buf []byte, verifySafe bool) (Result, bool) {
