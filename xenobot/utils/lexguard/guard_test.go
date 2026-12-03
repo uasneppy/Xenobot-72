@@ -402,6 +402,8 @@ func TestAll12Categories(t *testing.T) {
 		{name: "cat2 shkonka", input: "шконка", want: Result{Blocked: true, Category: CategoryPrisonJargon, Tier: TierA}},
 		{name: "cat2 parasha", input: "параша", want: Result{Blocked: true, Category: CategoryPrisonJargon, Tier: TierB}},
 		{name: "cat2 musora", input: "мусора", want: Result{Blocked: true, Category: CategoryPrisonJargon, Tier: TierB}},
+		{name: "cat2 polozhenets uk", input: "положенець", want: Result{Blocked: true, Category: CategoryPrisonJargon, Tier: TierB}},
+		{name: "cat2 zhyty po ponyattyakh", input: "жити по поняттях", want: Result{Blocked: true, Category: CategoryPrisonJargon, Tier: TierC}},
 
 		// Category 3: Gopnik slang
 		{name: "cat3 patsan", input: "пацан", want: Result{Blocked: true, Category: CategoryGopnikSlang, Tier: TierA}},

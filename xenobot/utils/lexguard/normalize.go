@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	brailleBlank       = 0x2800
+	brailleBlank        = 0x2800
 	maxPooledScratchCap = 64 * 1024
 )
 
