@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v1.4 — A Real Member",
+  "milestone": "v1.5",
   "phases": [
     {
       "number": "36",
@@ -30,9 +30,9 @@
     }
   ],
   "next": {
-    "command": "/gsd-discuss-phase 40",
-    "label": "Phase 39 complete (4 of 5 · 80%) — ready for merge/release",
-    "reason": "Phase 39 verified (`39-VERIFICATION.md`, `SHOW-01..03` complete)"
+    "command": "$gsd-resume-work",
+    "label": "Resume work",
+    "reason": "Work is paused — pick up where you left off"
   },
-  "updated_at": "2026-12-02T19:55:00Z"
+  "updated_at": "2026-12-03T13:37:07.917Z"
 }
