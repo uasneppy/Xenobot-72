@@ -132,7 +132,11 @@ Phases 36–37 shipped outside GSD (`v3.2.0`–`v3.4.1`); Phases 38–39 shipped
   2. `TranslateStatic` (`🤓` translate) and `chatBriefInstruction` (`/unroll*`, `/judge`) translate and summarize toxic source messages neutrally or euphemistically without reproducing verbatim slurs or profanity.
   3. Deterministic `lexguard` write-time and read-time hygiene drops violating entries from `chatMemoryAcceptNotes`, `chatFollowupStore`, `chatLoreAcceptItems`, and `db/presence` fields (`CharacterCard`, `ChimeTopics`, `ReactTopics`, `BotNames`), while `ambient` room context and `CardBlock` carry explicit understand-without-imitating framing.
   4. Prompts across conversation, chime-in, brief, memory, lore, and follow-up lanes forbid fabricating member quotes, events, memories, or group lore absent from supplied context; an embedded code-owned Xenobot-72 capability/command/settings fact sheet prevents inventing non-existent commands (verified by an automated drift test against `DefaultHelpRegistry()`); and `# Two kinds of question` in `persona.md` and `persona_uk.md` enforces honest uncertainty ("don't know / not sure") on unknown real-world facts.
-**Plans**: TBD
+**Plans**: 3 plans
+Plans:
+- [ ] 41-01-PLAN.md — `xenopersona` policy, anti-hallucination (`HALL-01..03`), `archive.md` trimming, and code-owned Xenobot-72 fact sheet + `DefaultHelpRegistry()` drift test (`HYG-01`, `HALL-01..03`, wave 1)
+- [ ] 41-02-PLAN.md — shared compact `chatprompt` guardrails, non-imitating `ambient`/`CardBlock`/`Memory`/`Lore` framing, and neutral/euphemistic `TranslateStatic` & `chatBriefInstruction` alignment (`HYG-01`, `HYG-02`, `HYG-03`, `HALL-01`, wave 2)
+- [ ] 41-03-PLAN.md — deterministic write-time & read-time `lexguard` storage hygiene in `db/presence`, `chat_memory.go`, `chat_lore.go`, and `chat_followup_worker.go` with `-race` verification (`HYG-03`, wave 3)
 
 ### Phase 42: Post-Generation Output Guard & Breaker-Safe Retry Pipeline
 **Goal**: No violating AI output reaches Telegram from any outbound AI lane: violations trigger at most one silent retry within existing job deadlines and otherwise drop silently without tripping circuit breakers or corrupting worker state.
@@ -164,6 +168,6 @@ Phases execute in numeric order: 40 → 41 → 42 → 43
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 40. Deterministic Lexical Guard Core | v1.5 | 3/3 | Complete    | 2026-12-03 |
-| 41. System Prompts, Anti-Hallucination & Context Hygiene | v1.5 | 0/TBD | Not started | - |
+| 41. System Prompts, Anti-Hallucination & Context Hygiene | v1.5 | 0/3 | Planned | - |
 | 42. Post-Generation Output Guard & Breaker-Safe Retry Pipeline | v1.5 | 0/TBD | Not started | - |
 | 43. Two-Level LLM Authority, Injection Defense & Private Settings UI | v1.5 | 0/TBD | Not started | - |
