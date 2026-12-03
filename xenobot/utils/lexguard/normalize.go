@@ -20,7 +20,7 @@ const (
 var (
 	// telegramBlockHTMLRe matches block-level Telegram HTML tags replaced with a space
 	// so adjacent words across paragraph/line boundaries do not fuse.
-	telegramBlockHTMLRe = regexp.MustCompile(`(?i)</?(?:pre|blockquote|p|br|div)(?:\s[^>]*)?>`)
+	telegramBlockHTMLRe = regexp.MustCompile(`(?i)</?(?:pre|blockquote|p|br|div)(?:\s[^>]*)?/?>`)
 
 	// telegramInlineHTMLRe matches inline Telegram HTML tags from a closed allowlist
 	// replaced with "" so split-tag obfuscation (e.g. <b>х</b><b>у</b><b>й</b>) collapses,
