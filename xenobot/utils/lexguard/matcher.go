@@ -182,11 +182,12 @@ func (e *matcherEngine) matchMaskedTokens(tokens []string) (Result, bool) {
 		return Result{}, false
 	}
 	for _, tok := range tokens {
-		if e.isSafeToken([]byte(tok)) {
+		cand := strings.TrimLeft(tok, "@")
+		if cand == "" || e.isSafeToken([]byte(cand)) {
 			continue
 		}
 		for _, spec := range e.masked {
-			if spec.Pattern.MatchString(tok) {
+			if spec.Pattern.MatchString(cand) {
 				return Result{
 					Blocked:  true,
 					Category: spec.Category,
@@ -203,11 +204,12 @@ func (e *matcherEngine) inspectMaskedTokens(tokens []string, out []hit) []hit {
 		return out
 	}
 	for _, tok := range tokens {
-		if e.isSafeToken([]byte(tok)) {
+		cand := strings.TrimLeft(tok, "@")
+		if cand == "" || e.isSafeToken([]byte(cand)) {
 			continue
 		}
 		for i, spec := range e.masked {
-			if spec.Pattern.MatchString(tok) {
+			if spec.Pattern.MatchString(cand) {
 				out = append(out, hit{
 					Category:  spec.Category,
 					Tier:      spec.Tier,
