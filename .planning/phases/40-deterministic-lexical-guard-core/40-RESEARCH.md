@@ -432,12 +432,11 @@ func matchBuffer(buf []byte, verifySafeWords bool) (Result, bool) {
 | A1 | `Check` achieves `0 B/op` on clean ASCII/Cyrillic messages <= 512 bytes when using stack/`sync.Pool` byte buffers and `norm.NFKC.IsNormalString` fast-path checks. | Summary / Pattern 1 | Minor heap allocations (1–2 small allocs) on normal text; easily verified and tuned directly via `go test -bench=. -benchmem` in `bench_test.go`. |
 | A2 | Collapsing `>= 2` identical letters to `1` on hardcore Tier A roots (`ххууйй`→`хуй`) introduces zero false positives across all 11 shipped prose files. | Normalization Pattern | False positive in `corpus_test.go`; if any collision appears during Phase 40 test execution, restrict `>= 2→1` collapse to the subset of Tier A roots verified clean by `corpus_test.go`. |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Exact prefix+root expansion list for Category 1/4/5/6/8:**
-   - What we know: Left-anchored `" <prefix><root>"` eliminates `рахуй`, `відмахуйся`, `треба`, `роблять`, `здебільшого`, `локдаун`, `потрібно`, `канібалізм`, `канального`, `закончилось`.
-   - What's unclear: Whether any uncommon prefix+root pair (e.g. `під-` + `...`) touches an obscure clean Ukrainian/Russian word not in the 11 shipped files.
-   - Recommendation: Build the prefix×root expansion explicitly in `lexicon_data.go` with a dedicated `safeWords` table and test against a broad UK/RU/EN normal-prose corpus (news, tech, medical, culinary, Telegram moderation sentences) in `corpus_test.go`.
+1. **Exact prefix+root expansion list for Category 1/4/5/6/8 — RESOLVED:**
+   - What we know: Left-anchored `" <prefix><root>"` eliminates `рахуй`, `відмахуйся`, `треба`, `роблять`, `здебільшого`, `локдаун`, `потрібно`, `канібалізм`, `канального`, `закончилось`. Live scan also confirmed `" суч"` collides with `сучасною` (`persona_uk.md:30`), `"жид"`/`"spic"` unanchored collide with `ожида*` (`locales/ru.yml`) and `suspicious` (`locales/en.yml:1612`), and `"манд"`/`"муд"` collide with `мандат`/`мандрівка`/`мудрий`.
+   - Resolution: Use explicit `tierAPrefixStems` with safe stems (`сучар`, `сучк`, `сучий`, `сучонок`, `сученя`, `мудак`, `мудило`, `мудень`, `мудо`, `манда`, `мандюк`, `мандоха`) and explicit hard-sign variants (`отъеб`, `съеб`, `разъеб`, `въеб`, `подъеб`), place short/ambiguous slurs (`" жид "`, `" жиди "`, `" жидів "`, `" spic "`, `" spics "`, standalone `" сука "` + inflections) on Tier B whole-word boundaries, keep `SafeCheck` + `safePrefixes`/`safeWords` guards in `lexicon_data.go`, and verify against all 11 shipped prose files + broad UK/RU/EN normal-prose corpus in `corpus_test.go`.
 
 ## Environment Availability
 

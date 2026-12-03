@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-discuss-phase 40",
-    "label": "Discuss Phase 40: Deterministic Lexical Guard Core",
-    "reason": "Milestone v1.5 roadmap ready (Phases 40–43)"
+    "command": "$gsd-resume-work",
+    "label": "Resume work",
+    "reason": "Work is paused — pick up where you left off"
   },
-  "updated_at": "2026-12-03T14:25:30Z"
+  "updated_at": "2026-12-03T15:21:34.983Z"
 }
