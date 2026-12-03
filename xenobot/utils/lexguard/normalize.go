@@ -338,9 +338,18 @@ func appendFoldedSegment(tokens []string, seg string) []string {
 		return tokens
 	}
 	if strings.IndexByte(seg, '@') >= 0 {
-		return appendAtTokens(tokens, seg)
+		tokens = appendAtTokens(tokens, seg)
+	} else {
+		tokens = appendFoldedPair(tokens, seg)
 	}
-	return appendFoldedPair(tokens, seg)
+	if strings.ContainsAny(seg, "!$@") {
+		if parts := splitAlnumParts(seg); len(parts) >= 2 {
+			for _, part := range parts {
+				tokens = appendFoldedPair(tokens, part)
+			}
+		}
+	}
+	return tokens
 }
 
 func appendAtTokens(tokens []string, seg string) []string {
@@ -727,6 +736,25 @@ func extractSuspiciousTokens(canon string) []string {
 		}
 		if isSuspiciousToken(tok) {
 			out = append(out, tok)
+		}
+		if strings.ContainsAny(tok, "!$@") {
+			out = appendSplitSuspiciousParts(out, tok)
+		}
+	}
+	return out
+}
+
+func appendSplitSuspiciousParts(out []string, tok string) []string {
+	parts := strings.FieldsFunc(tok, func(r rune) bool {
+		return r == '!' || r == '$' || r == '@'
+	})
+	if len(parts) < 2 {
+		return out
+	}
+	for _, part := range parts {
+		part = strings.Trim(part, `.,!?:;"'()[]{}«»*_~`)
+		if part != "" && isSuspiciousToken(part) {
+			out = append(out, part)
 		}
 	}
 	return out
