@@ -97,7 +97,6 @@ func chimeScheduleQuestion(b *gotgbot.Bot, msg *gotgbot.Message, userID int64) {
 		name = msg.From.FirstName
 	}
 	time.AfterFunc(chimeQuestionWait, func() {
-		chimeQuestionPending.Add(-1)
 		chimeQuestionFire(b, chatID, userID, messageID, threadID, text, name, title, asked)
 	})
 }
@@ -106,9 +105,10 @@ func chimeScheduleQuestion(b *gotgbot.Bot, msg *gotgbot.Message, userID int64) {
 // takes the chat cooldown, checks the cap and queues a question job. Every refusal ends it with nothing
 // held.
 func chimeQuestionFire(b *gotgbot.Bot, chatID, userID, messageID, threadID int64, text, name, title string, asked time.Time) {
-	defer error_handling.RecoverFromPanic("chimeQuestionFire", "Chat")
 	chatJobs.start()
 	defer chatJobs.finish()
+	defer error_handling.RecoverFromPanic("chimeQuestionFire", "Chat")
+	chimeQuestionPending.Add(-1)
 	if chatDraining.Load() {
 		return
 	}
