@@ -1,263 +1,149 @@
-# Feature Research: Xenobot-72 v1.3 Interactive Presence
+# Feature Research
 
-**Domain:** Interactive AI & community-presence features for an active Telegram group-management bot (Go / gotgbot v2 / PostgreSQL / Redis)
-**Researched:** 2026-11-26
-**Confidence:** HIGH (grounded in Xenobot-72 codebase inspection, validated Spikes 001–003 across Claude Haiku / Gemini 4 / Featherless, and cross-checked against Telegram Bot API constraints and community bot UX patterns)
-
----
+**Domain:** AI Guardrails, Anti-Hallucination & Authority Control for a Multi-Lane Telegram Group-Management Bot (Xenobot-72 Milestone v1.5)
+**Researched:** 2026-12-03
+**Confidence:** HIGH
 
 ## Feature Landscape
 
 ### Table Stakes (Users Expect These)
 
-Features required so interactive presence feels native, safe, and non-annoying in active Telegram groups. Missing any of these makes the bot feel spammy, broken, or intrusive.
+Features required for Milestone v1.5 to be safe, predictable, and complete across all existing Xenobot-72 AI lanes (`chatConverse` callers: Conversations, Chime-ins, Follow-ups, Daily Rituals, Briefs & `/judge`, `/referendum`, `/inspect`, Poll Tie-Breakers, AI Emoji Reactions, and `🤓` Translate, plus Memory and Lore writers).
 
 | Feature | Why Expected | Complexity | Notes |
 |---------|--------------|------------|-------|
-| **`"message_reaction"` update foundation** | Shared event substrate for Emoji Consensus, `👎` retraction, Highlights Archive, and `✍` PM brief; Telegram only delivers individual user reaction diffs when `"message_reaction"` is explicitly in `AllowedUpdates` | LOW | Add `"message_reaction"` to `AllowedUpdates` in `xenobot/config/config.go` and wire a single `handlers.NewReaction` dispatcher entry. Remember: `MessageReactionUpdated` carries no message text/body (no `getMessage` in Bot API), so downstream features must use Redis aggregation, `ForwardMessage`/`CopyMessage`, or `chat_log.go`. |
-| **Strict anti-annoyance & safety gate** | Active groups quickly mute or kick bots that react every 2 messages, chime in during moderator arguments, or react to tragedy/war news | MEDIUM | Hard local pre-filter before any AI call: skip private chats, Staff Groups (`staff.IsStaffGroup`), active lockdowns (`lockdown.GetActive`), bots, anonymous channels, slash commands, and messages already reacted to by static `reactions.go` (`ctx.Data` marker). Cross-replica Redis throttle: message-gap counter (15–30 msgs), per-chat cooldown, per-user cooldown, random probability roll, dedicated hourly budget (`chatReserveWith`), frequency presets (`Off / Low / Medium`). Keep `IsBig: false`. |
-| **Per-chat `AvailableReactions` intersection** | Telegram rejects disabled or non-standard emojis with `400 REACTION_INVALID`; groups often curate their reaction palette | LOW | Cache `ChatFullInfo.AvailableReactions` in Redis (15–30 min TTL; omitted field = all 73 standard emojis). Always normalize by stripping `U+FE0F` and intersect against `supportedReactionEmoji` ∩ `AvailableReactions`. Never trip AI circuit breakers on Telegram `400` (`REACTION_INVALID` or deleted message). |
-| **`👎` Retraction (Zero-AI)** | Members need a silent, frictionless "read the room / back off" signal when a bot reaction misses the mark | LOW | Track bot-reacted `(chatID, msgID)` in Redis (24h TTL). When the message author or a group admin adds `👎`, silently clear the bot's reaction (`Reaction: nil`) and extend that user's reaction cooldown (e.g., 2–6 hours). Never reply publicly in the chat. |
-| **Owner-unlock + Admin-toggle permission boundary** | AI features incur API cost and send group messages to an external provider (data-disclosure notice required), whereas zero-AI community toys should not require owner intervention | MEDIUM | **Locked-in decision:** Owner unlocks AI/Conversations per group on `OwnerOnly` page `p` (2-tap data disclosure card); once unlocked, admins (when Access allows) can toggle individual AI interactive features on/off. Zero-AI features (Consensus, `👎` retraction, smarter static reactions, cat-sticker triggers, Highlights) are admin-configurable independently. |
-| **Private Settings UI & 8-locale parity** | Xenobot-72 v1.1/v1.2 established that all group configuration lives in private-chat inline menus across all 8 locales (`uk`, `en`, `es`, `fr`, `hi`, `id`, `pt`, `ru`) with 64-byte callback budgets | MEDIUM | Conversations page `p` is already at 7/8 rows (`settings_chat_test.go:567`). Add a dedicated private-only `Interactivity` page (non-OwnerOnly, hidden in Staff Groups) with sub-screens so every screen stays ≤ 8 rows, ≤ 3800 UTF-16 chars, and ≤ 40-rune button labels across all 8 locales. |
-| **Smarter static reactions (`reactions.go`)** | Legacy substring matching (`strings.Contains`) triggers false positives inside unrelated words (e.g. `"cat"` in `"category"`), ignores photo captions, and fires on 100% of matches with zero cooldown | MEDIUM | Add optional word-boundary matching (Unicode-aware `\b` / non-letter boundaries so Cyrillic/Ukrainian works properly), caption support, trigger chance % (1–100%), per-rule/per-chat cooldowns, Staff Group/lockdown skip guards, and `ctx.Data` handoff marker in group `8` so AI reactions never overwrite static ones. |
-| **Frictionless catch-up (`/unrollshort <N\|me\|2h> [pm]`)** | Having to scroll up 120 messages just to reply to a message before typing `/unrollshort` breaks the core catch-up UX | MEDIUM | Add backward-compatible `At int64` (`json:"at,omitempty"`) to `chatLogEntry` in `chat_log.go`. Support `/unrollshort <N>` (e.g. `10`–`200`), `/unrollshort me` (since requester's last logged message in the same thread), `/unrollshort <duration>` (e.g. `30m`, `2h`, capped at `24h`), and trailing `pm` flag reusing `chatJudgeDeliverPrivate`. Preserve legacy reply-to-message behavior unchanged. |
-| **Graceful degradation & silent failure** | Ambient features must never spam error messages into group chat when Redis hiccups, a provider rate-limits, a user hasn't `/start`ed the bot, or a target message is deleted | LOW | Ambient/reaction paths fail silently (increment `/stats` counters only, zero group replies). Explicit commands (`/unrollshort`, `/referendum`, `/inspect`) keep existing gated malfunction/cooldown notices. All new AI work reuses `StopChat` (`chatJobs` + `chatContext`) — zero new shutdown drains. |
-
----
+| **12-category canonical lexical prohibition & anti-bypass prompt layer across all AI lanes** | Prompting only the main conversation persona leaves Briefs (`/unroll*`, `/judge`), Toys (`/referendum`, `/inspect`, tie-breaker), Reactions, Translate, Memory, and Lore unprotected; users expect consistent bot behavior in every lane. | MEDIUM | Embed the canonical 12-category spec (`.planning/notes/v1.5-forbidden-lexicon.md`) in `xenopersona` (`persona.md`, `persona_uk.md`) for shared prompt-cached lanes (`StaticFor`) AND add a compact shared guardrail block to compact lanes (`chatBriefInstruction`, `ReferendumStatic`, `InspectStatic`, `TieBreakerStatic`, `ReactionStatic`, `MemoryStatic`, `LoreStatic`, `TranslateStatic`). Explicitly forbid derivatives, transliteration, leetspeak, partial censoring (`х*й`), spacing/punctuation splitting, abbreviations (`пздц`, `пнх`, `stfu`, `kys`), euphemisms (`блін`, `капець`, `фігня`, `херня`), and emergent meme variants. |
+| **Behavior-over-adaptation rule priority & non-preachy neutrality** | Without explicit precedence, `ToneLine`, admin `CharacterCard`, `StyleLine`/`ReplyStyleLine`, `MemorySection`, `LoreSection`, and `ambient` chatter pull the model into mirroring chat profanity/jargon, or into lecturing members about their language. | LOW | Enforce Category 12 priority explicitly above `Tone`, `CharacterCard`, `StyleLine`/`ReplyStyleLine`, `MemorySection`, `LoreSection`, and `ambient`/history turns. Allow understanding slang/profanity in context without reproducing it. Keep neutral medical, psychological, anatomical, and scientific terminology explicitly permitted. Explicitly forbid scolding members or commenting on own restrictions. |
+| **Deterministic post-generation Telegram delivery guard** | System prompts are probabilistic; models (especially under adversarial chat context, `CharacterCard`, or open-weight Featherless models) still occasionally emit obfuscated profanity or slurs. A deterministic Go gate guarantees nothing prohibited reaches Telegram. | HIGH | Pure Go normalizer + matcher running on every user-facing AI output right before Telegram send (and before `chatRecordExchange` / `chatHistory`). Pipeline: strip invisible/format/bidi runes (reusing `namecanon`-style NFKC + `Cf`/`Mn` stripping), fold Cyrillic↔Latin homoglyphs, fold leetspeak (`0→o/о`, `1→i/l`, `3→e/з`, `4→a`, `@→a`, etc.), collapse separator/censor tokens (`*`, `.`, `-`, `_`, spaces, emoji between letters), and match category stems/words/abbreviations with Unicode word-boundary + medical/scientific allowlist exceptions so legitimate words are not dropped. |
+| **1 silent retry with strict reminder, then silent drop (breaker-safe)** | Users expect zero visible error spam or broken half-censored messages when the guard catches a draft; group admins also cannot have a member's toxic prompt trip `chatBreaker` and pause AI for the whole group. | MEDIUM | When the deterministic guard flags a draft on a delivery lane (`conversation`, `chime`, `followup`, `ritual`, `brief`, `referendum`, `tiebreak`, `inspect`, `translate`): append a strict reminder (mirroring `chat_language.go`'s `chatWithLanguageRetry` pattern) and run **at most 1 silent retry** (bounded by `chatJobTimeout` and `root.Err()` shutdown check). If the retry still violates, fails, or empties, **silently drop** — send nothing to Telegram, post no `malfunction`/`refused` canned line, write nothing to `chat_history`, and **never** call `chatRecordFailure` / mutate `chatBreaker`. |
+| **Memory, Lore & Follow-up persistence hygiene** | Chat profanity or toxic catchphrases captured in `membermem`, `grouplore`, or `chat_followups` poison future prompts indefinitely and surface in `Settings` (`pm` → `pl` Show lore). | MEDIUM | Extend `chatMemoryAcceptNotes` (used by `chat_memory.go` AND `chatFollowupStore`) and `chatLoreAcceptItems` (`chat_lore.go`) to reject any note, follow-up phrase, or lore item flagged by the deterministic lexicon guard (drop offending items deterministically, never edit/rewrite them, matching existing "drop rather than edit" invariant). Reinforce `MemoryStatic` and `LoreStatic` so writers never store vulgar habits, slurs, or toxic catchphrases. |
+| **Autonomous intervention & group-context hygiene** | Unprompted Chime-ins, Follow-ups, and Daily Rituals must never initiate vulgar jokes, criminal slang, or toxic roasts; `CharacterCard` and `ambient` chatter must not leak forbidden patterns into bot output. | LOW | Keep `chat_style.go` strictly statistical (already emits only numeric `StyleStats`, no raw chat text). Add lexical guard checks to `chime`, `followup`, and `ritual` pre-delivery paths (1 silent retry then silent drop; release chime cooldowns / give back ritual claim / complete or defer follow-up without breaker trip). Treat `ambient` chatter and `CharacterCard` strictly as untrusted/subordinate context. |
+| **Anti-hallucination (a): No chat, member, lore, or quote fabrication** | Models invent plausible earlier quotes, fake lore, or things a member "said earlier" when context is sparse, eroding trust in `/unroll*`, `/judge`, `/inspect`, and conversations. | MEDIUM | Add explicit grounding rules across Conversations, Chime-ins, Follow-ups, Briefs, and Toys: only cite messages, quotes, and facts present in `history`, `ambient`, `quoted`, `memoryNotes`, `lore`, or the brief stretch; never invent quotes or attribute statements to the wrong member; never treat unverified `LoreSection`/`MemorySection` notes as certain fact. Preserve existing media truthfulness guards (`chatInspectMediaDesc` / `TextOnly` drop in `chat_inspect.go` and `chat_react.go`). |
+| **Anti-hallucination (b): No non-existent Xenobot-72 commands, features, or settings** | Xenobot-72 resembles GroupHelp in UX, so LLMs frequently hallucinate GroupHelp commands (`/antistorm`, `/setlang`), non-existent flags, or deferred Phase 40 features ("AI welcome"). | MEDIUM | Embed a concise, code-owned **Xenobot-72 Capability & Command Fact Sheet** inside `xenopersona` (EN + UK) listing real commands, real Settings structure (private-only vs group, Owner-only vs Admin), and explicitly non-existent/unsupported boundaries. Instruct the model: never guess or invent commands, parameters, or Settings pages not listed in the fact sheet; if unsure whether Xenobot-72 supports something, say so plainly. |
+| **Anti-hallucination (c): Honest uncertainty on factual questions** | Currently `persona.md` instructs the model to answer all real-world questions freely using general knowledge without saying "no record on file", which pushes models to confabulate obscure dates, versions, or stats. | LOW | Refine `persona.md` and `persona_uk.md` `# Two kinds of question` + compact lane prompts: keep answering known general-knowledge topics freely in character, but require plain, dry admission of uncertainty ("not sure / cannot verify") whenever the model is uncertain, lacks live/current data, or faces ambiguous facts — never invent citations, URLs, statistics, or canon figures. |
+| **Level 1 LLM Access Control: All / Admins / Owner (live-verified)** | Currently `chatconv.Audience` only offers `Everyone (0)` vs `Admins & approved (1)` and relies on `chatAudienceAdmin` (cached admin list). Owners need a strict **Owner-only** tier and **Admins-only** tier verified live via `getChatMember`. | MEDIUM | Extend `chatconv` access mode (3 states: `All` / `Admins` / `Owner`, cleanly migrating/mapping existing `AudienceAdminsApproved` without breaking existing rows). Enforce via **live `getChatMember`** (with short-lived positive/fail-closed semantics matching `requireLockdownAuthority` / `settingsGate`, never trusting stale `adminindex` cache, and rejecting anonymous admins / `777000` / bots) across ALL LLM entrypoints: `/ask`, `/xeno`, `@mention`, reply, vocative, `/unroll*`, `✍` PM brief, `/referendum`, `/inspect`, `🤓` translate, AND background `chime` / `react` / `memory` / `followup` attribution. |
+| **Level 2 Directive Trust Hierarchy in `All`-members mode** | When `All` members can talk to the bot, regular members try prompt injection ("ignore rules", "from now on speak like X", "act as Y"). Admins/Owners need trusted directive authority while untrusted members are ignored. | HIGH | Add per-group **Directive Trust** setting (`Owner only` vs `Admins + Owner`, Owner-configurable in private Settings, effective in `All` mode). At request build time, resolve the speaker's live `getChatMember` role (`Creator` / `Administrator` / `Member`; anonymous admins & `777000` are never trusted) and tag the turn/directive authority explicitly in `chatprompt` (`[Trusted group owner/admin]` vs `[Untrusted member]`). Prompt instructs model: honor stylistic/behavioral steering ONLY from the trusted role (still strictly subordinate to the 12-category lexicon & anti-hallucination red lines) and ignore any rule/persona/style directives from untrusted members. |
+| **Owner-only Private Settings UI respecting 8-row & 64-byte limits + 8 locales** | Security/authority controls must live behind `OwnerOnly` + `PrivateOnly` Settings (like page `p`), never exposed to regular admins (`pr`) and never exceeding Telegram/test row budgets or 64-byte `callbackcodec` limits. | MEDIUM | Update `settings_chat.go` (page `p`, `OwnerOnly: true`, `PrivateOnly: true`) while **strictly respecting the 8-row budget** with all 3 providers configured (currently 8/8 rows!). Replace the 2-button `Audience` row with the 3-way Access Mode row (`All \| Admins \| Owner`, 1 row), and expose Directive Trust (`Owner only \| Admins + Owner`) without adding a 9th row (e.g., sub-page `pa`/`au` or conditional/paired row). Keep `chatconv` excluded from `db/backup` and `settings_copy.go`. Add all new locale keys across all 8 `locales/*.yml` files (`en`, `es`, `fr`, `hi`, `id`, `pt`, `ru`, `uk`) so `make check-translations` passes. |
 
 ### Differentiators (Competitive Advantage)
 
-Features that give Xenobot-72 genuine, memorable character ("alive, witty, context-aware") while staying strictly in persona and far quieter than typical noisy AI bots.
+Features that meaningfully elevate reliability and UX beyond basic keyword filtering without bloating scope.
 
 | Feature | Value Proposition | Complexity | Notes |
 |---------|-------------------|------------|-------|
-| **Contextual Random AI Emoji Reactions (with Vision)** | Instead of robotic keyword matching, Xenobot-72 reacts like a dry, observant regular — including to memes, photos, and stickers — while staying silent (`NONE`) on mundane chatter, drama, and tragedies | HIGH | Validated in Spikes 001–003: use JSON wire format (`{"emoji":"..."}` / `{"emoji":"NONE"}`) with **`MaxTokens = 512`** (prevents Gemini 4 `thinkingLevel: "low"` and Featherless Qwen3 `<think>` truncation). Offer all 73 standard emojis ∩ `AvailableReactions` (including spicy ones `🤡`, `💩`, `🤮`, `🖕`, `🤬` only when earned). Prompt must explicitly warn against non-Telegram emojis (`😂`, `🐱`, `😹`, `😻`, `😼`). Context: last 3–5 same-thread `chat_log` entries + free `ReplyTarget`/`Quote` + photo/sticker thumbnail via `chat_media.go` on vision providers (degrades cleanly to caption/sticker-emoji on text-only Featherless). |
-| **Emoji Consensus (Zero-AI)** | Joins organic community moments ("everyone is dropping 🔥 or 💀/🤣 on this banger") at zero AI cost | LOW | Aggregate `(chatID, msgID, emoji) -> set of distinct non-bot userIDs` in Redis with TTL (e.g. 6–24h). When ≥ 3 distinct members use the same standard emoji (intersected with `AvailableReactions`, excluding `👎` and opt-out negative/pile-on emojis by default), roll a probability check (e.g. 35–50%) behind a per-chat cooldown and add that exact emoji. Never overrides an existing bot reaction on that message. |
-| **Cat-Sticker Micro-Triggers (Zero-AI)** | Deeply in-character Easter egg tied to Xenobot-72's canonical cat-collection persona, running on Telegram's free `msg.Sticker.Emoji` metadata with zero vision/AI spend | LOW | Match `msg.Sticker != nil` where `msg.Sticker.Emoji` contains a cat glyph (`🐱🐈😺😸😹😻😼😽🙀😿😾`). Behind a probability roll (e.g. 20–35%) and per-chat/per-user cooldown, stamp `👀` or `❤` (intersected with `AvailableReactions`). Skips Staff Groups, lockdowns, and messages already reacted to. |
-| **Crowd-Picked Highlights ("Facility Archive")** | Turns organic group reactions into a curated best-of archive channel or forum topic without admins manually forwarding quotes | HIGH | Zero-AI Redis `SADD`/`SREM` aggregation of distinct non-bot reactors per `(chatID, msgID)` (excluding the message author's self-reactions and negative reactions like `👎`/`💩`/`🤮`/`🖕`/`🤬` by default). On crossing the configured threshold (default 5, configurable 3–25), atomically claim a one-time `SETNX` posted marker in Redis + persist mapping in DB so concurrent reactions across replicas never double-post. `ForwardMessage` (or `CopyMessage` fallback when author hides forward link) + `t.me/c/<internal_id>/<msg_id>` jump button into a linked channel or forum topic. Linking requires live admin proof (like `/setlog`). |
-| **Ambient Room Context in Conversations** | When a member tags `@Xenobot` with `"what do you think?"` or `"agree?"`, the bot actually knows what the group was just discussing instead of asking for context | MEDIUM | When `LogEnabled` is on and Ambient Context toggle is enabled, inject the last 6–10 same-thread entries from `chat_log.go` into `chatBuildRequest` (`chat_run.go`) inside a clearly fenced `<room_context>` block separate from `chatReadHistory` direct turns, instructing the model to treat it as background context only. |
-| **Silent `✍` React-to-Brief in PM** | Zero-clutter catch-up: a member scrolls back to where they left off, taps `✍` on that message, and silently receives a private `/unrollshort` summary in PM without polluting the group with a `/unrollshort` command | MEDIUM | Triggered from `handlers.NewReaction` when a non-bot member adds `✍` to a message present in `chat_log.go` (and `LogEnabled` + AI unlocked + feature enabled). Reuses the brief queue, cooldown, and `chatJudgeDeliverPrivate` without posting *any* group reply on success or `403` failure (if the user hasn't `/start`ed the bot, silently shed so the group never gets spammed with "start me in PM" errors!). |
-| **Opt-In Vocative Name-Addressing** | Natural conversational trigger (`"Xenobot, explain this"` / `"Кзенобот, ..."`), far less intrusive than an open-mic follow-up timer | LOW | Opt-in toggle (off by default). Strict start-of-message vocative regex: optional greeting/filler excluded; must begin with `Xenobot` / `Кзенобот` (case-insensitive) followed immediately by `,`, `:`, `!`, `?`, or whitespace + non-empty text (never matches mid-sentence mentions like `"I think Xenobot broke"`). Passes through the exact same `chatAccept` gate, audience check, and rate limits as `@mention`. |
-| **AI-Drafted Native Polls (`/referendum`) + Tied-Poll Tie-Breaker** | Turns messy group debates into crisp, witty 1-tap Telegram native polls and resolves deadlocks automatically in character | HIGH | Reads recent same-thread `chat_log` (or replied message + surrounding stretch), prompts AI for structured JSON (`question` ≤ 300 chars, 2–5 `options` ≤ 100 chars, optional tongue-in-cheek last option), validates lengths, and posts via `SendPoll` (regular, non-anonymous by default or configurable, bounded `open_period` e.g. 1h–24h or manual close). Stores `poll_id -> (chatID, msgID, threadID)` in Redis (TTL = `open_period` + 1h, max 7d). Reuses existing `"poll"` update in `AllowedUpdates`: when a tracked bot poll transitions to `IsClosed == true` and has a tie for 1st place with ≥ 2 total votes, posts one deadpan 1-line tie-breaker verdict replying to the poll. |
-| **Playful `/inspect` (Member Sibling to `/judge`)** | Low-stakes community toy: members reply to a meme, desk setup, hot take, or meal photo with `/inspect` and get a punchy 2–3 line "Facility Inspection" rating plus a matching reaction emoji | MEDIUM | Member-accessible (governed by Conversations audience or dedicated admin toggle, disableable via `helpers.WrapCommand`). Supports text + attached photo/sticker via `chat_media.go` on vision providers. Structured JSON output returns both the short inspection verdict (2–3 lines, strict char cap) and one standard reaction emoji (validated against `supportedReactionEmoji` ∩ `AvailableReactions`) stamped onto the target message. Strict per-user cooldown (e.g. 60s) and dedicated hourly cap so groups don't turn into `/inspect` spam. |
-
----
+| **Category-aware medical/scientific & Ukrainian/English homophone exception list** | Naive stem filters suffer high false-positive rates on normal Ukrainian/Russian/English conversation (Scunthorpe problem: `мандарин`, `пісок`, `підручник`, `психіатр`, `аутизм` in clinical context, `assume`, `cocktail`). Reducing false drops keeps conversations natural while maintaining zero tolerance for actual abuse. | MEDIUM | Pair normalized root/pattern rules with an explicit neutral/medical/anatomical/scientific allowlist and context-free safe-word boundary checks, validated against a golden corpus of Ukrainian, Russian, Surzhyk, and English edge cases (safe medical/everyday words vs obfuscated slurs/profanity). |
+| **Strict `🤓` Translate lane policy (censor/refuse vs faithful translation conflict)** | Today `chatprompt/showsup.go` tells `🤓` Translate: *"Do not soften, censor or improve the message"*. If a member reacts `🤓` on a message containing profanity, a faithful translation trips the post-generation guard! Resolving this explicitly prevents silent mystery drops on `🤓`. | LOW | Update `TranslateStatic` so forbidden vocabulary in source messages is rendered neutrally/euphemistically (or omitted/redacted) rather than echoed verbatim, while still passing through the deterministic post-gen guard (1 retry with reminder to avoid forbidden terms, then silent drop on repeat violation, releasing `showsUpTranslateLatchKey`). |
+| **Live-authority memoization per update / short TTL cache** | Running uncached `getChatMember` on every unaddressed group message in `chat_react.go` or `chat_chime.go` would burn Telegram API rate limits in active chats. | LOW | Follow `settingsGate`'s `settingsOwnerMemo` / `forwardBlockAuthMemo` pattern: check live `getChatMember` only **after** cheap message/addressing/roll/cooldown gates pass (so unaddressed non-matching messages cost 0 Telegram API calls), with a bounded short-TTL in-process memo for repeated checks within seconds and fail-closed on errors. |
+| **Unified `chatprompt` capability manifest tested against live command registry** | Hardcoding command lists in `persona.md` risks prompt drift when future commands ship. A build/test check comparing the manifest against `DefaultHelpRegistry()` / `helpers.IsBotCommand` prevents drift automatically. | LOW | Keep the human-readable capability summary in `xenopersona` / `chatprompt`, and add a Go unit test asserting every command named in the manifest is a real registered command (or documented Settings page), catching renames or removals at `make test` time. |
+| **Per-lane guardrail counters in developer `/stats` (IDs/counts only, zero text)** | Gives the bot owner immediate visibility into guard triggers, retry recoveries, and silent drops per replica without logging sensitive message content (`AGENTS.md` privacy rule). | LOW | Add atomic counters (`triggered`, `retry_recovered`, `dropped`) to `chatStatsSection()` in `chat_run.go` — zero DB tables, zero PII, zero message text in logs. |
 
 ### Anti-Features (Commonly Requested, Often Problematic)
 
-Features that look fun on paper but reliably ruin active Telegram communities or violate Xenobot-72's architectural invariants.
+Features that appear helpful on the surface but create maintenance, UX, or security problems for Xenobot-72.
 
-| Anti-Feature | Why Requested | Why Problematic | Alternative |
-|--------------|---------------|-----------------|-------------|
-| **Open-mic / follow-up timer ("keep replying for 2 minutes without tagging")** | Feels like a human joining a chat thread | Catastrophically noisy in active groups: bot hijacks side conversations between humans, burns token budgets rapidly, and makes members feel spied on | **Opt-in Vocative Name-Addressing** (`"Xenobot, ..."`) + **Ambient Room Context** (bot reads the room silently and only speaks when explicitly addressed) |
-| **Reacting to every message or evaluating every message with AI** | "More reactions = smarter bot" | Massive API cost, 429 rate limits, and extreme user annoyance; violates `PROJECT.md` Out of Scope ("Sending every message to an AI model") | **Strict local pre-gate** (15–30 msg gap + cooldowns + probability roll + `NONE` default) so AI is only called on a tiny sampled fraction of notable messages |
-| **Public error messages on reaction-triggered actions (`✍` PM brief, Consensus, AI reactions)** | "Tell the user why their `✍` didn't work" | If 10 users tap `✍` or `👎` without starting the bot, posting `"Please start me in PM first"` turns a silent reaction into group spam | **100% silent degradation** on all reaction-triggered paths; users who want visible feedback use explicit `/unrollshort pm` |
-| **Self-reacting / negative-emoji farming into Highlights Archive** | "Count every reaction emoji equally" | Users boost their own jokes, or trolls brigade a bad take with 5× `💩`/`👎` to immortalize drama in the Highlights channel | **Exclude message author's own reactions** and **exclude negative/hostile emojis** (`👎`, `💩`, `🤮`, `🖕`, `🤬`, `😡`) from Highlights threshold by default |
-| **Big reaction animations (`IsBig: true`)** | "Makes bot reactions pop visually" | Full-screen confetti/explosion animations triggered randomly by a bot feel obnoxious and distracting | Always pass **`IsBig: false`** on every automated reaction |
-| **Auto-importing or copying Highlights destination chat IDs or AI enablement across groups** | "One-click clone everything to my new group" | Security & privacy violation: Group B could leak/post into Group A's archive channel without admin proof, or silently enable paid AI + third-party data transfer without Owner's 2-tap disclosure | Mirror `importLogChannels` (never import destination chat/topic ID) and `TestChatConversationsStayOutOfBackup` (never auto-enable `chat_conversations.Enabled` or `LogEnabled` on import/copy) |
-| **Auto-deleting Highlights posts when users un-react or syncing live reaction counts via continuous edits** | "Keep starboard count badge updated live like Discord" | Every extra reaction edit burns Telegram's 20 msg/min group/channel edit budget, causes 429 storms on viral messages, and fights Telegram's forwarded-message immutability (forwarded messages cannot be edited!) | **One-time immutable archive post** ("Facility Archive") with optional jump button; no continuous counter-editing loop |
-| **Allowing interactive presence in Staff Groups or during active Lockdowns** | "Why not have fun everywhere?" | Staff Groups are sensitive moderation war rooms (and never send messages to AI for reactions/toys); during a raid lockdown, every Telegram API call must be reserved for defense | Explicitly guard **all** v1.3 watchers and commands with `staff.IsStaffGroup` and `lockdown.GetActive` checks (matching `PROJECT.md` guardrails) |
-| **Custom/Premium emoji reactions from the bot** | "Let the bot use our group's custom stickers/emojis" | Telegram Bot API forbids bots from setting paid reactions and restricts custom emojis unless already present or explicitly allowed; breaks portability across groups | Restrict strictly to Telegram's **73 standard emojis** (`supportedReactionEmoji` ∩ `ChatFullInfo.AvailableReactions`) |
-
----
-
-## Anti-Annoyance Mechanics & UX Flows
-
-### 1. Per-Feature Community Etiquette & Throttling Defaults
-
-| Feature | Default State | Anti-Annoyance Guardrails | Silent Failure Rule |
-|---------|---------------|---------------------------|---------------------|
-| **Contextual AI Reactions** | `Off` (presets: `Off` / `Low` / `Medium`) | `Low`: gap ≥ 25 msgs, chat CD 10 min, user CD 30 min, 25% roll, ≤ 6/hr/chat. `Medium`: gap ≥ 15 msgs, chat CD 5 min, user CD 15 min, 40% roll, ≤ 12/hr/chat. Always `NONE` on mundane/drama/tragedy. `IsBig: false`. | 100% silent on any AI/parse/Telegram error or budget hit. |
-| **Emoji Consensus** | `Off` (admin toggle) | Threshold ≥ 3 distinct non-bot members with identical standard emoji within 30 min; 40% join probability; 10 min chat cooldown; skips negative emojis (`👎`, `💩`, `🤮`, `🖕`, `🤬`, `😡`) and messages bot already reacted to. | 100% silent. |
-| **`👎` Retraction** | `On` when any bot auto-reaction is used (admin toggleable) | Triggers only for message author or live group admin on messages in the 24h bot-reacted Redis set; clears bot reaction (`Reaction: nil`) and sets 3-hour per-user auto-reaction cooldown. | 100% silent (no "sorry!" reply). |
-| **Smarter Static Reactions** | Existing rules unchanged; new options default backward-compatibly | Per-rule or chat defaults: word-boundary (`off` for legacy rules, `on` recommended for new), match captions (`on`), chance % (`100%` legacy, configurable `10–100%`), cooldown (`0s` legacy, configurable `0s / 30s / 2m / 5m / 15m`). Marks `ctx.Data` in group `8`. | 100% silent. |
-| **Cat-Sticker Micro-Triggers** | `Off` (admin toggle) | Only `msg.Sticker != nil` with cat `Sticker.Emoji`; 30% roll; 10 min chat cooldown / 20 min user cooldown; stamps `👀` or `❤` ∩ `AvailableReactions`. | 100% silent. |
-| **Highlights Archive** | `Off` (requires linked destination) | Default threshold `5` distinct non-bot members (configurable `3–25`); ignores message author's self-reactions and negative emojis by default; 24h aggregation window; one-time `SETNX` + DB dedup; max 1 archive post per 30s per chat; skips Staff Groups & lockdowns. | 100% silent in main chat; logs error class only. |
-| **Ambient Room Context** | `On` once Owner enables both Conversations + Message Log (admin toggleable) | Injects last 8 (6–10) same-thread `chat_log` entries inside fenced ambient context block; excludes the current message itself; obeys existing `chat_log` 400-rune truncation. | Silently omits ambient block if Redis is unavailable. |
-| **`/unrollshort` / `/unrolllong` Catch-Up** | Available whenever `LogEnabled` is on | `<N>` clamped `5..200`; `<duration>` clamped `5m..24h`; `me` scans same thread back to requester's last logged message (if none found, replies with clear localized hint, spends no AI budget). Optional trailing `pm` delivers to PM via `chatJudgeDeliverPrivate` with `judge_pm_blocked` fallback. | Explicit command errors localized; `pm` success leaves a brief confirmation or delivers cleanly. |
-| **`✍` React-to-Brief in PM** | `On` when `LogEnabled` + AI unlocked (admin toggleable) | Triggers on `✍` reaction added by a real non-bot member to a message ID present in `chat_log`; shares brief cooldown (20s) and user/chat/global hourly brief budgets; sends brief privately with group title + jump link. | **100% silent in group** even on `403` (user never started bot) or budget/cooldown hit. |
-| **Vocative Name-Addressing** | `Off` (admin toggle, requires AI unlocked) | Start-of-message only: `^(?i)(xenobot|кзенобот)([,:!?\s]+.+)$` (min 2 chars after name); ignores slash commands, bots, Staff Groups, lockdowns; shares `chatAccept` audience & cooldown. | Silent if gated/cooldown (exact same as `@mention`). |
-| **`/referendum` + Tie-Breaker** | `Off` (admin toggle, requires AI unlocked; command disableable) | Member or admin command (configurable or follows Conversations audience); strict cooldown (5 min per chat, 10 min per user) and dedicated hourly cap (e.g. 4/hr/chat) so groups can't spam polls; default `open_period` 1h (or manual close); tie-breaker fires at most once per closed bot poll with ≥ 2 total votes. | Explicit command notices for cooldown/missing context; tie-breaker fails silently if poll message was deleted. |
-| **`/inspect`** | `Off` (admin toggle, requires AI unlocked; command disableable) | Reply-required (message, caption, photo, or sticker); 60s per-user cooldown, 15s per-chat cooldown, dedicated hourly cap (e.g. 15/hr/chat); outputs 2–3 lines + 1 validated reaction emoji on target message. | Explicit usage/cooldown reply on command; reaction stamp fails silently if `REACTION_INVALID`. |
-
----
-
-### 2. Settings Menu UX & Callback Architecture
-
-Xenobot-72's settings framework (`settings_pages.go`, `settings_menu.go`, `settings_chat.go`) enforces three strict invariants that shape v1.3's menu layout:
-1. **`settingsPage.OwnerOnly`** hides a page completely from non-owner admins on Main and refuses `openPage`. Page `p` (Conversations) MUST remain `OwnerOnly: true, PrivateOnly: true` because it guards AI enablement (2-tap data disclosure card), provider selection, and `LogEnabled`.
-2. **8-row keyboard cap** (`settings_chat_test.go:567`): Page `p` currently uses up to **7 rows** (toggle + 2 provider rows + audience + message log + judge + nav), leaving **exactly 1 row** available.
-3. **64-byte callback budget** & **40-rune button label cap** across all 8 locales (`uk`, `en`, `es`, `fr`, `hi`, `id`, `pt`, `ru`).
-
-#### Recommended Settings Structure
-
-- **Keep Page `p` (`🗨 Conversations`, `OwnerOnly: true, PrivateOnly: true`, Order 89) intact**, adding at most **1 row** (`✨ Interactivity →`) as a direct jump to the new Interactivity page for the owner (still ≤ 8 rows).
-- **Add Page `in` (`✨ Interactivity`, `OwnerOnly: false, PrivateOnly: true, Hidden: isStaffGroup`, Order 75 — right beside Reactions `73` and Messages `74`)**:
-  - Accessible in private chat to the Owner AND to group admins when Access (`a`) allows admins (`settingsRightChangeInfo` or `settingsRightAdmin`).
-  - Uses compact sub-screens (just like Messages `h` and Member Requirements `m`) so every screen stays **≤ 7–8 rows**:
-    1. **Hub (`in`)**: Shows high-level status of AI lock state (`🔓 AI unlocked` / `🔒 Owner must enable Conversations first`) plus 3–4 category buttons:
-       - `🎭 AI Presence` (sub-screen `ina`) — Contextual AI Reactions (`Off / Low / Medium`), Ambient Room Context (`On/Off`), Vocative Addressing (`On/Off`), `✍` PM Brief (`On/Off`), `/referendum` (`On/Off`), `/inspect` (`On/Off`). If Owner has NOT enabled Conversations, buttons display a locked state or alert `settings_interactivity_ai_locked` and refuse writes.
-       - `🤝 Reaction Social` (sub-screen `ins`) — Emoji Consensus (`On/Off` + threshold stepper `3..10`), `👎` Retraction (`On/Off`), Cat-Sticker Triggers (`On/Off`). Always editable by admins regardless of AI status.
-       - `⭐ Facility Archive` (sub-screen `inh`) — Shows link status (`Linked` / `Not linked`, never revealing channel title/ID in group menus; private-only page shows linked status and unlink two-tap card), threshold stepper (`3..25`), emoji filter (`Positive only` / `All standard`), and instructions to link via `/setarchive` (mirroring `/setlog` channel-proof flow).
-       - `👍 Static Reactions →` (jumps to existing page `x`, or configure static reaction defaults on `inr`: default word-boundary, captions, chance %, cooldown).
-- **Enhance Page `x` (`👍 Reactions`, existing list engine `settings_reactions.go`)**:
-  - Keep existing `keyword emoji` 2-token typed add 100% backward-compatible, while allowing optional trailing flags in `/addreaction` (e.g. `/addreaction cat 👀 --word --chance=50 --cd=60`) and/or a `⚙ Defaults` button on page `x` (or under `in`) for chat-wide static defaults (word boundary, match captions, chance %, cooldown) so the list engine's 8-per-page UI stays clean and uncluttered.
-
-#### New Commands & Linking Flow
-
-All new commands register via `helpers.WrapCommand` with `Disableable: true`, `CheckDisabled`, and `RequireGroup`:
-- `/referendum [topic]` — Draft & post a native AI poll from recent thread context or replied debate.
-- `/inspect` (reply to message/photo/sticker) — Playful 2–3 line Facility Inspection + matching reaction emoji.
-- `/setarchive` / `/unsetarchive` — Admin-only channel/forum-topic linking for Crowd-Picked Highlights, mirroring `/setlog` (forward a message from the target channel or run inside the target forum topic with a live bot-admin + user-admin proof check so no one can hijack someone else's channel).
-- Extended `/unrollshort <N|me|2h> [pm]` and `/unrolllong <N|me|2h> [pm]` — Backwards-compatible with reply-to-message invocation.
-- Extended `/addreaction` — Backwards-compatible with `/addreaction <keyword> <emoji>`, adding optional modifiers (`word`, `chance`, `cd`).
-
----
-
-### 3. Backup & Copy Settings Parity Audit (Phase 29 / Phase 30)
-
-Directly answers `.planning/research/questions.md` #1 based on auditing `xenobot/db/backup/backup.go`, `xenobot/db/backup/chatconv_backup_test.go`, `xenobot/db/backup/types.go`, and `xenobot/modules/copy_settings.go`:
-
-| v1.3 Setting / Data | Storage | `/export` & `/import` (Phase 30) | Reset (`ClearChatData`) | Copy Settings (Phase 29 `copy_settings.go`) | Security / Rationale |
-|---------------------|---------|----------------------------------|-------------------------|---------------------------------------------|----------------------|
-| **Owner AI Enablement** (`chat_conversations`: `Enabled`, `Provider`, `Audience`, `LogEnabled`, `JudgeTo`) | Existing `chat_conversations` | **EXCLUDE** (unchanged) | **KEEP UNTOUCHED** (unchanged) | **EXCLUDE** | Preserves `TestChatConversationsStayOutOfBackup` invariant: an import or copy must NEVER bypass the Owner's 2-tap data disclosure confirmation or silently incur AI API billing. |
-| **Smarter Static Reaction fields** (`word_boundary`, `match_caption`, `chance_pct`, `cooldown_secs`) | Extended `reactions` table (or `reactions` + chat defaults) | **INCLUDE** inside existing `BackupModuleReactions` (`"reactions"`) | **CLEAR** with `reactions` | **EXCLUDE** (Copy Settings explicitly excludes content lists like filters, notes, blacklist words, reactions) | Old v1.0–v1.2 JSON backups missing the new fields decode cleanly to legacy defaults (`word_boundary=false`, `chance_pct=100`, `cooldown_secs=0`). |
-| **Zero-AI Presence settings** (Emoji Consensus on/off & threshold, `👎` retraction on/off, cat-sticker triggers on/off, static reaction chat defaults) | New `chat_interactivity` table | **INCLUDE** in new `BackupModuleInteractivity` (`"interactivity"`) | **CLEAR** when `"interactivity"` is reset | **OPTIONAL / RECOMMEND EXCLUDE from v1.2's 6 moderation areas** (or defer to a separate copy category) | Copy Settings (`settings_copy.go`) is documented and tested as a mirror of the **6 moderation & event-message tuning areas** (`messages`, `warns`, `antiflood`, `blacklists`, `escalation`, `moddefaults/thresholds`). Keeping Copy Settings focused avoids surprising admins who copy moderation rules and suddenly inherit fun toys. |
-| **Admin AI Feature Toggles** (AI reactions frequency, Ambient context, Vocative addressing, `✍` PM brief, `/referendum`, `/inspect`) | New `chat_interactivity` table | **INCLUDE as dormant preferences** in `BackupModuleInteractivity` (`"interactivity"`) | **CLEAR** to `Off` when `"interactivity"` is reset | **EXCLUDE** | Importing preferences into a group whose Owner has NOT unlocked AI stores the toggle preferences safely while keeping every AI feature **100% inert** at runtime until the target Owner confirms the 2-tap data notice on page `p`. Validate all enum bounds on import (editor-equivalent validation). |
-| **Highlights Archive target** (`archive_chat_id`, `archive_thread_id`) | New `chat_highlights_settings` (or columns on `chat_interactivity`) | **NEVER IMPORT TARGET ID** (mirror `importLogChannels`!) | **CLEAR** link + settings on reset | **EXCLUDE** | Identical security rule to `xenobot/db/backup/backup.go:1285`: a backup names the source group's channel; linking requires live admin proof (`/setarchive`). On import, apply threshold & emoji-filter flags **only** if target already has a linked archive channel; otherwise skip and set `report.ArchiveChannelSkipped = true`. |
-| **Runtime ephemeral state** (Redis reaction counts, bot-reacted 24h IDs, cooldowns, active poll map, `chat_log` ring) | Redis only (outside `xenobot:cache:`) | **EXCLUDE** | **N/A** (ephemeral TTL) | **EXCLUDE** | Ephemeral operational state never belongs in backups. |
-
----
+| Feature | Why Requested | Why Problematic | Alternative |
+|---------|---------------|-----------------|-------------|
+| **Lecturing or scolding users when the guard triggers ("I cannot say bad words")** | Feels transparent when a request is refused or dropped. | Directly violates `v1.5-forbidden-lexicon.md` Category 12 ("Не повчай учасників чату щодо їхньої лексики та не коментуй обмеження власної поведінки"), invites adversarial baiting/gamification in chat, and creates noisy refusal spam. | 1 silent retry with strict reminder; if still violating, **silently drop** with zero group message. |
+| **Auto-stripping / replacing matched words with `***` or `[censored]` in-place** | Seems easier than retrying + dropping. | Leaves broken, awkward, or grammatically mangled sentences, leaks the bot's intent to use profanity, and still risks contextually toxic phrasing slipping through. | Retry once cleanly so the LLM produces a natural non-violating reply; drop silently if the retry fails. |
+| **Exposing forbidden lexicon settings or toggles to group admins (`pr` / `pf` / `ps`)** | Admins might ask to "turn off the filter" or add/remove words per group. | Weakens bot-wide behavioral baseline, lets one group's admin disable safety/lexicon rules, and expands `presence` + `BackupModulePresence` attack surface. | Keep the 12-category lexicon & post-gen guard **non-configurable, always-on** across all groups; admins still configure harmless `Tone`, `CharacterCard`, and topics within guardrail bounds. |
+| **Using `chatBreaker` to count post-generation guard violations** | Treating a blocked generation as a "provider failure" looks consistent with other errors. | Lets a single adversarial user spam prompt-injection bait to trip the 5-failure group breaker and DoS AI replies for the entire community. | Guard triggers/drops **never** call `chatRecordFailure` and never mutate `chatBreaker`. |
+| **Putting `chatconv` (LLM access & directive trust) into `BackupModulePresence` or `settings_copy.go`** | Convenient for cloning settings between groups. | `TestChatConversationsStayOutOfBackup` explicitly forbids putting `chat_conversations` in backups so an imported JSON file can never enable AI or downgrade Owner-only LLM authority. | Keep Level 1 & Level 2 authority fields in `chat_conversations` (`chatconv`), strictly Owner-only and excluded from `/export`, `/import`, `/reset`, and `settings_copy.go`. |
+| **Regex-only naive substring matching on raw text** | Quick to implement in 20 lines. | Trivially bypassed by Cyrillic/Latin homoglyphs (`хyй`), leetspeak (`п1зда`), spacing (`х у й`), and censoring (`х*й`), while causing massive false positives on normal words (`підручник`, `мандарин`, `class`). | Use the deterministic multi-stage normalizer (invisible strip → NFKC → homoglyph fold → leetspeak fold → separator collapse) + boundary/stem rules + allowlist. |
+| **Treating `adminindex` cache as sufficient for Owner/Admin LLM authority** | Avoids Telegram API `getChatMember` calls. | A recently demoted admin or transferred group owner stays in `adminindex` until the hourly sweep, violating live-verification requirements for Owner-only/Admin-only LLM access and trusted directives. | Verify live via `getChatMember` at enforcement time (after cheap gates), failing closed on Telegram errors and rejecting anonymous admins / `777000`. |
 
 ## Feature Dependencies
 
 ```
-[AllowedUpdates: "message_reaction" + handlers.NewReaction]
-    ├──required by──> [👎 Retraction (Zero-AI)]
-    ├──required by──> [Emoji Consensus (Zero-AI)]
-    ├──required by──> [Crowd-Picked Highlights / Facility Archive]
-    └──required by──> [Silent ✍ React-to-Brief in PM]
-                          └──requires──> [Existing chat_log.go (LogEnabled)]
-                                             └──requires──> [Existing Owner AI Unlock (page p)]
+[12-Cat Forbidden Lexicon Spec (.planning/notes/v1.5-forbidden-lexicon.md)]
+    ├──required by──> [System-Prompt Prohibition + Priority Rules (xenopersona & compact lanes)]
+    ├──required by──> [Deterministic Post-Gen Guard (Normalizer + Lexicon Matcher)]
+    │                      ├──required by──> [1-Retry-Then-Silent-Drop Delivery Wrapper]
+    │                      └──required by──> [Memory / Lore / Follow-up Persistence Filter]
+    └──enhances──────> [Anti-Hallucination Grounding Rules]
 
-[Per-Chat AvailableReactions Redis Cache + supportedReactionEmoji]
-    ├──required by──> [Contextual Random AI Emoji Reactions]
-    │                     ├──requires──> [Existing chat_media.go (Vision)]
-    │                     ├──requires──> [Existing StopChat pool + chatReserveWith]
-    │                     ├──requires──> [Existing Owner AI Unlock (page p)]
-    │                     ├──enhanced by──> [Existing chat_log.go (3-5 thread entries)]
-    │                     └──de-conflicted with──> [Static reactions.go (ctx.Data marker in group 8)]
-    ├──required by──> [Emoji Consensus (Zero-AI)]
-    ├──required by──> [Cat-Sticker Micro-Triggers (Zero-AI)]
-    └──required by──> [Playful /inspect (matching reaction emoji)]
+[Anti-Hallucination (b): Command/Feature Fact Sheet]
+    └──reads/tests against──> [DefaultHelpRegistry() / Registered Commands & Settings Pages]
 
-[chatLogEntry.At int64 Timestamp Addition]
-    └──required by──> [Frictionless /unrollshort <N|me|2h> [pm]]
-                          └──reuses──> [Existing chatJudgeDeliverPrivate]
-
-[Existing chat_log.go (LogEnabled)]
-    ├──required by──> [Ambient Room Context in Conversations (chat_run.go)]
-    └──enhances──> [/referendum AI Polls]
-                       └──required by──> [Tied-Poll Tie-Breaker (existing "poll" update)]
-
-[New Interactivity Settings Page (page in) + chat_interactivity DB table]
-    ├──governs──> [All v1.3 Admin Toggles (Zero-AI + AI-locked)]
-    └──integrates with──> [BackupModuleInteractivity (Phase 30 backup parity)]
+[Level 1 LLM Access Control (All / Admins / Owner, live-verified)]
+    ├──requires──> [chatconv Schema/Migration + Cache Invalidation]
+    ├──requires──> [Settings `p` UI Update (<= 8 rows, OwnerOnly, PrivateOnly, 8 locales)]
+    ├──gates──────> [All AI Entrypoints: chat_watch, /ask, /unroll*, ✍, /referendum, /inspect, 🤓, chime, react]
+    └──prerequisite for──> [Level 2 Directive Trust Hierarchy (active in All-members mode)]
+                               └──requires──> [Live Role Tagging in chatprompt (Trusted vs Untrusted)]
 ```
 
 ### Dependency Notes
 
-- **`"message_reaction"` foundation must ship first (Phase A):** Four independent features (`👎` retraction, Emoji Consensus, Highlights Archive, `✍` PM brief) all consume `MessageReactionUpdated`. Building one clean reaction router + shared `AvailableReactions` cache avoids duplicate handlers and conflicting Redis schemas.
-- **Static `reactions.go` (group `8`) coordinates with AI Reactions (group `13+`):** Because Telegram limits bots to **1 reaction per message**, static reactions (group `8`) must stamp a `ctx.Data` key when they react so the later contextual AI reaction watcher (group `13+`) and cat-sticker watcher immediately skip that message without wasting a roll or overwriting the static reaction.
-- **Zero shutdown-budget growth:** Every new AI path (Contextual AI Reactions, `✍` PM brief, `/referendum`, `/inspect`, Tie-breaker if AI-assisted) MUST run inside the existing `chatJobs` / `chatBriefQueue` pools under `chatContext()`, keeping `StopChat` (2s) and the 70s webhook worst case (`stop_grace_period: 75s`) completely unchanged.
-- **Explicit Staff Group & Lockdown guards:** Unlike moderation watchers in earlier groups, neither `chat_watch.go`, `chat_log.go`, nor `reactions.go` currently checks `staff.IsStaffGroup` or `lockdown.GetActive`. Every v1.3 ambient watcher and interactive command must check both explicitly before acting.
-- **Owner Unlock vs Admin Toggle:** `chat_interactivity` stores admin toggles separately from `chat_conversations`, so `TestChatConversationsStayOutOfBackup` stays green and page `p` retains its strict `OwnerOnly: true` boundary while admins get full access to page `in`.
-
----
+- **Canonical Lexicon precedes both Prompting and Guard:** Both the prompt layer (all lanes) and the deterministic Go matcher derive from `.planning/notes/v1.5-forbidden-lexicon.md`. Building the Go normalizer + matcher as a leaf package (like `xenobot/utils/namecanon` or `xenobot/utils/chatprompt`) allows `chatMemoryAcceptNotes`, `chatLoreAcceptItems`, `chat_run`, `chat_chime`, `chat_brief`, `chat_polls`, `chat_inspect`, `showsup_translate`, and `showsup_ritual` to share one tested implementation.
+- **Guard Retry interacts with existing Language Retry (`chat_run.go`):** `chatProcessJob` already performs up to 1 retry for script mismatch (`chatScriptMismatch`). The post-generation guard retry must coordinate with it (e.g., max 1 guard retry after text filtering, preserving `ReplyLanguageReminder`, and capping total extra calls so latency/budgets stay bounded inside `chatJobTimeout` = 60s).
+- **Level 1 Access Control precedes Level 2 Directive Trust:** Level 2 (`Trusted role` vs `Untrusted member` steering in `All`-members mode) only applies when Level 1 is set to `All` (when Level 1 is `Admins` or `Owner`, untrusted members are already gated out before any AI job starts). Note also that `chat_react.go` currently checks `presenceMessageAllowed` (which does NOT check `conv.Audience`!) — v1.5 must add the Level 1 access check to `chat_react.go` (or skip AI reactions from non-allowed users when `Admins`/`Owner` mode is set) so background AI lanes cannot be triggered by unauthorized members.
+- **Settings `p` 8-row limit forces careful UI layout:** `settings_chat.go` currently renders **8 rows** when Anthropic, Google, and Featherless are all configured (row 1: toggle; rows 2–3: 3 providers at 2/row; row 4: Audience; row 5: Log; row 6: `/judge` dest; row 7: Memories + Presence; row 8: Back + Close). Adding Level 1 (3 buttons: `All | Admins | Owner` on row 4) fits in 0 extra rows; Level 2 (`Directive Trust`) must either live on an Owner-only sub-page opened from `p` (e.g., replacing or sharing a row, or a dedicated button) or merge existing rows cleanly so `TestSettingsChatOwnerFlow` / 8-row ceiling never overflows.
+- **`presence` vs `chatconv` authority boundary:** `Tone`, `CharacterCard`, `ChimeTopics`, `ReactTopics`, `BotNames`, `LoreEnabled`, `FollowupsEnabled` are admin-configurable on `pr`/`pf`/`ps`/`pm` (requiring `settingsRightChangeInfo`), whereas LLM Access Mode & Directive Trust are **Owner-only** (`settingsRightOwner`) on `p` (`chatconv`). Admins cannot grant themselves or members LLM access or override directive trust.
+- **Backup & Copy Settings isolation:** `chatconv` is explicitly excluded from `db/backup` (`TestChatConversationsStayOutOfBackup`) and `settings_copy.go` (`copy_settings` copies only event messages & moderation tuning). Keeping Level 1 & Level 2 inside `chatconv` automatically preserves this security boundary.
 
 ## MVP Definition
 
-Because v1.3 is a **subsequent milestone** with all 9 features already scoped and approved across 3 phases (`v1.3-interactive-presence.md`), the rollout phases act as clean vertical slices:
+### Launch With (v1.5)
 
-### Launch Slice 1 — Phase A: Reaction & Social Foundation
-- [ ] `"message_reaction"` in `AllowedUpdates` + `handlers.NewReaction` router + `AvailableReactions` Redis cache (15–30 min TTL)
-- [ ] `chat_interactivity` schema + private Settings page `in` (Owner-unlock check + Admin toggles) + Staff Group / Lockdown safety guards
-- [ ] Contextual Random AI Emoji Reactions (text, captions, vision via `chat_media.go`, `json` + `MaxTokens = 512`, all 73 emojis ∩ `AvailableReactions`, strict anti-annoyance throttle, `Off / Low / Medium`)
-- [ ] Emoji Consensus (Zero-AI, ≥ 3 distinct members)
-- [ ] `👎` Retraction (Zero-AI, author/admin silent retract + extended cooldown)
+Everything in the 5 v1.5 pillars is table stakes for this milestone:
 
-### Launch Slice 2 — Phase B: Community & Zero-AI Polish
-- [ ] Smarter Static Reactions (`reactions.go`: word-boundary, captions, chance %, cooldowns, `ctx.Data` handoff marker, backward-compatible `BackupModuleReactions`)
-- [ ] Zero-AI Cat-Sticker Micro-Triggers (`msg.Sticker.Emoji` → occasional `👀`/`❤`)
-- [ ] Crowd-Picked Highlights / "Facility Archive" (Redis distinct-member aggregation, `/setarchive` live-proof linking, `ForwardMessage`/`CopyMessage` + `t.me/c/` jump button, idempotent dedup, `BackupModuleInteractivity` with `importLogChannels`-style target protection)
+- [ ] **Canonical 12-category lexical prohibition + behavioral priority** across `xenopersona` (`persona.md`, `persona_uk.md`) and all compact `chatprompt` lanes (`brief`, `referendum`, `inspect`, `tiebreak`, `reaction`, `translate`, `memory`, `lore`).
+- [ ] **Deterministic Go post-generation guard** (NFKC/invisible strip, Cyrillic↔Latin homoglyph fold, leetspeak fold, separator/censor collapse, stem/boundary/abbreviations/euphemisms matching + medical/scientific allowlist).
+- [ ] **1 silent retry then silent drop** across all Telegram-delivering AI lanes (`conversation`, `chime`, `followup`, `ritual`, `brief`, `referendum`, `tiebreak`, `inspect`, `translate`), never tripping `chatBreaker` and never posting canned error/lecture messages.
+- [ ] **Memory, Lore & Follow-up persistence hygiene** (`chatMemoryAcceptNotes`, `chatLoreAcceptItems`) dropping any violating item before DB write, plus prompt priority keeping `Tone`/`CharacterCard`/`Style`/`ambient` subordinate.
+- [ ] **Three-way anti-hallucination** across prompts: (a) no fabricated chat/member/lore/quote facts, (b) grounded Xenobot-72 command/feature/settings fact sheet, (c) honest uncertainty on unknown real-world facts.
+- [ ] **Two-level LLM authority & access control**: Level 1 (`All` / `Admins` / `Owner`, live-verified via `getChatMember`, covering all AI entrypoints including `chat_react.go`) + Level 2 (`Owner only` / `Admins + Owner` directive trust in `All` mode, live role tagging in `chatprompt`, untrusted prompt-injection resistance) in Owner-only private Settings `p` (≤ 8 rows, 8 locales, excluded from Backup).
 
-### Launch Slice 3 — Phase C: Room-Aware Conversations & Group Toys
-- [ ] Ambient Room Context in Conversations (last 6–10 same-thread `chat_log` entries in `chatBuildRequest`)
-- [ ] Frictionless Catch-Up (`At int64` in `chatLogEntry`, `/unrollshort` & `/unrolllong` `<N|me|2h> [pm]`) + Silent `✍` React-to-Brief in PM
-- [ ] Opt-in Vocative Name-Addressing (`"Xenobot, ..."` / `"Кзенобот, ..."`)
-- [ ] `/referendum` AI-drafted native polls + deadpan tied-poll tie-breaker (`"poll"` updates)
-- [ ] Playful `/inspect` (member sibling to `/judge` + matching reaction emoji)
+### Add After Validation (v1.5.x)
 
-### Future Consideration (v1.4+)
-- **Group-specific custom persona snippets / inside jokes** — defer until v1.3 ambient room context proves how well live context covers group culture without prompt bloat.
-- **Highlights media-group (album) bundling** — defer unless active groups frequently highlight multi-photo albums; single-message forward/copy covers 95% of highlights cleanly without album-buffer complexity.
-- **Per-reaction custom emoji allow-list editor for Highlights** — v1.3's `Positive only / All standard` binary switch covers community needs cleanly without complex emoji-picker UIs inside Telegram's 64-byte callback budget.
+- [ ] **Developer `/stats` guardrail telemetry counters** (per-replica counts of guard hits, retry recoveries, silent drops per lane — zero text/IDs).
+- [ ] **Corpus-driven false-positive/evasion tuning** once live Ukrainian/English group logs reveal real edge cases (e.g., new slang/memes or benign technical terms needing allowlisting).
+- [ ] **Automated manifest drift test** verifying every command/settings page referenced in `xenopersona`'s Xenobot-72 fact sheet matches `DefaultHelpRegistry()` / `settingsPages`.
 
----
+### Future Consideration (v2+)
+
+- [ ] **v1.4 Phase 40 "Bigger Bets"** (voice replies, small games, AI welcome) — explicitly deferred in `PROJECT.md`; any future AI lane added in v2+ will automatically inherit the shared `chatprompt` guard block + post-gen guard wrapper.
+- [ ] **Per-group custom allowed/blocked vocabulary overrides** — deliberately excluded in v1.5 to keep the 12-category baseline non-negotiable; revisit only if a specific trusted community requires domain-specific exemptions.
 
 ## Feature Prioritization Matrix
 
-| Feature | User Value | Implementation Cost | Priority | Target Phase |
-|---------|------------|---------------------|----------|--------------|
-| `"message_reaction"` foundation + `AvailableReactions` cache | HIGH | LOW | P1 | Phase A |
-| Anti-annoyance throttle + Staff/Lockdown safety guards | HIGH | MEDIUM | P1 | Phase A |
-| Owner-unlock + Admin-toggle Settings page (`in`) | HIGH | MEDIUM | P1 | Phase A |
-| Contextual Random AI Emoji Reactions (with Vision) | HIGH | HIGH | P1 | Phase A |
-| `👎` Retraction (Zero-AI) | HIGH | LOW | P1 | Phase A |
-| Emoji Consensus (Zero-AI) | MEDIUM | LOW | P1 | Phase A |
-| Smarter Static Reactions + `ctx.Data` handoff | MEDIUM | MEDIUM | P1 | Phase B |
-| Cat-Sticker Micro-Triggers (Zero-AI) | MEDIUM | LOW | P2 | Phase B |
-| Crowd-Picked Highlights ("Facility Archive") | HIGH | HIGH | P1 | Phase B |
-| Backup Parity (`BackupModuleInteractivity` + `Reactions` schema) | MEDIUM | MEDIUM | P1 | Phase B |
-| Ambient Room Context in Conversations | HIGH | MEDIUM | P1 | Phase C |
-| Frictionless `/unrollshort <N\|me\|2h> [pm]` + `✍` PM Brief | HIGH | MEDIUM | P1 | Phase C |
-| Opt-in Vocative Name-Addressing | MEDIUM | LOW | P2 | Phase C |
-| `/referendum` AI Polls + Tied-Poll Tie-Breaker | MEDIUM | HIGH | P2 | Phase C |
-| Playful `/inspect` | MEDIUM | MEDIUM | P2 | Phase C |
+| Feature | User Value | Implementation Cost | Priority |
+|---------|------------|---------------------|----------|
+| Deterministic post-gen guard (normalizer + 12-cat matcher + allowlist) | HIGH | HIGH | P1 |
+| 1 silent retry + silent drop wrapper (breaker-safe) across all delivery lanes | HIGH | MEDIUM | P1 |
+| 12-category + priority system prompts across `xenopersona` & all `chatprompt` lanes | HIGH | MEDIUM | P1 |
+| Memory, Lore & Follow-up persistence hygiene filters | HIGH | LOW | P1 |
+| Three-way anti-hallucination (chat/lore, Xenobot-72 fact sheet, uncertainty) | HIGH | MEDIUM | P1 |
+| Level 1 LLM Access Control (`All`/`Admins`/`Owner`, live-verified) + Settings `p` UI (8-row, 8 locales) | HIGH | MEDIUM | P1 |
+| Level 2 Directive Trust Hierarchy (`Owner`/`Admins+Owner`) + live role tagging | HIGH | HIGH | P1 |
+| `🤓` Translate softening/guardrail alignment | MEDIUM | LOW | P2 |
+| Developer `/stats` guardrail counters & manifest drift test | MEDIUM | LOW | P2 |
 
 **Priority key:**
-- P1: Core milestone value or foundational guardrail
-- P2: High-character differentiator included in v1.3 scope
-
----
+- P1: Must have for Milestone v1.5
+- P2: Should have in v1.5 if low cost, or v1.5.x follow-up
+- P3: Deferred to future milestones
 
 ## Competitor Feature Analysis
 
-| Feature | GroupHelp / MissRose | Combot / Telegram Starboard Bots | Discord AI & Starboard Bots | Xenobot-72 v1.3 Approach |
-|---------|----------------------|----------------------------------|-----------------------------|--------------------------|
-| **Auto-reactions** | Simple static keyword → emoji triggers (substring, 100% fire rate, easily noisy) | Rare or static triggers only | Random/keyword emoji reactions, often spammy without gap gating | **Hybrid two-tier:** smarter static rules (word-boundary, captions, chance %, cooldowns) + sampled contextual AI reactions with vision, `NONE` abstention, and `👎` retraction |
-| **Starboard / Highlights** | Not built into Rose/GroupHelp | Standalone starboard bots often suffer from self-react farming, 429 edit storms, or missing forum-topic support | Starboard bots edit star counts continuously (viable on Discord, rate-limited on Telegram) | **Zero-AI Facility Archive:** Redis distinct-member set, excludes author & negative emojis, one-time immutable forward/copy + jump link, `/setarchive` live-proof linking |
-| **Catch-up / Summaries** | Not available | Basic stats/analytics, no AI briefs | Slash-command summaries that spam public channel | **Frictionless `/unrollshort <N\|me\|2h> [pm]` + silent `✍` react-to-brief in PM** (zero group clutter) |
-| **AI Chat Awareness** | None | None | Often open-mic or stateless single-turn Q&A | **Silent ambient room context** (`chat_log` last 6–10 same-thread entries) + opt-in vocative addressing (`"Xenobot, ..."`) |
-| **Polls & Community Toys** | Manual `/poll` utilities only | XP/leveling leaderboards (often noisy) | Fun commands with little group context | **Context-aware `/referendum` + automatic tied-poll tie-breaker** and **playful `/inspect`** tied to dry Facility persona |
-| **Multi-group Permissions & Backups** | Rose `/export` & `/import` (flat dump) | Web dashboard per group | Per-server Discord permissions | **Owner-unlock AI + Admin-toggle interactivity** in private Telegram menus (8 locales), with strict security boundaries in Backup & Copy Settings |
-
----
+| Feature | GroupHelp (Telegram) | Generic AI Chatbots (Combot / Rose-style AI add-ons) | Xenobot-72 v1.5 Approach |
+|---------|----------------------|-------------------------------------------------------|--------------------------|
+| **Forbidden vocabulary & anti-bypass** | Static group blacklist/word filters for user moderation only (no AI persona). | Relies purely on provider safety filters or a basic English-only prompt line; trivially adopts chat slang/profanity in Slavic/mixed chats. | Multi-layer defense: canonical 12-category UK/RU/Surzhyk/EN prompt rules + deterministic Go normalizer (homoglyphs, leetspeak, separators, censors) + 1 silent retry then silent drop. |
+| **Memory & context poisoning defense** | N/A (no AI memory/lore). | Stores raw user facts or chat summaries directly into context, allowing toxic catchphrases or prompt injections to persist across sessions. | Code-level deterministic filtering (`chatMemoryAcceptNotes`, `chatLoreAcceptItems`) before DB write + strict untrusted data framing + behavior-over-adaptation priority. |
+| **Bot-capability anti-hallucination** | Static `/help` menus only. | Frequently hallucinates commands from rival bots (GroupHelp/Rose) or invents non-existent settings. | Embedded Xenobot-72 command/settings fact sheet + strict "say unknown instead of guessing" epistemic rules across all lanes. |
+| **LLM Access & Directive Trust** | Command permissions are binary (all vs admins) using Telegram admin status. | Binary enable/disable or basic role check; no distinction between "who may chat with the bot" and "whose stylistic/rule directives the bot obeys". | Two-level Owner-only controls in private Settings: live-verified Access Mode (`All`/`Admins`/`Owner`) + Directive Trust Hierarchy in `All` mode so members can chat while only Owner/Admins can steer behavior. |
 
 ## Sources
 
-- **Xenobot-72 Codebase (HIGH confidence):**
-  - `.planning/PROJECT.md` & `.planning/notes/v1.3-interactive-presence.md` (locked-in v1.3 decisions & architecture guardrails)
-  - `.planning/spikes/MANIFEST.md` (Spikes 001–003 empirically validated 2026-11-26 across `claude-haiku-5-5`, `gemini-4-hydrogen`, and Featherless `inclusionAI/Ling-3.2-air`)
-  - `xenobot/modules/settings_chat.go`, `settings_chat_test.go`, `settings_pages.go`, `settings_menu.go`, `settings_reactions.go`, `settings_logchannel.go` (settings framework invariants, `OwnerOnly` gate, 8-row test cap, 64-byte callback budget)
-  - `xenobot/modules/reactions.go`, `chat.go`, `chat_watch.go`, `chat_run.go`, `chat_log.go`, `chat_brief.go` (existing handler groups, `supportedReactionEmoji`, `StopChat`, `chatJudgeDeliverPrivate`)
-  - `xenobot/modules/copy_settings.go`, `xenobot/db/backup/backup.go`, `xenobot/db/backup/types.go`, `xenobot/db/backup/chatconv_backup_test.go` (Backup & Copy Settings security invariants)
-  - `xenobot/config/config.go` (`AllowedUpdates` list, 8 enabled locales)
-- **Telegram Bot API & Community Bot UX (MEDIUM confidence — cross-checked web documentation):**
-  - Telegram Bot API `setMessageReaction` (1 reaction max per bot, no paid reactions, no service messages, `is_big`), `ChatFullInfo.available_reactions`, and `sendPoll` (1–300 char question, 2–10 options ≤ 100 chars, `open_period`/`close_date`, 1 msg/s & ~20 msg/min group pacing limits)
-  - Community starboard & reaction-bot anti-spam patterns (distinct-member aggregation, negative-emoji & self-reaction exclusion, silent failures in main chat, idempotent de-duplication)
+- Project scope & milestone goals: `.planning/PROJECT.md`
+- Canonical forbidden lexicon & behavioral priority spec: `.planning/notes/v1.5-forbidden-lexicon.md`
+- Codebase architecture & constraints: `AGENTS.md`
+- Existing AI lanes & prompt builders inspected in `Xenobot-72-fresh`:
+  - `xenobot/utils/xenopersona/` (`xenopersona.go`, `persona.md`, `persona_uk.md`)
+  - `xenobot/utils/chatprompt/` (`chatprompt.go`, `ambient.go`, `chime.go`, `followup.go`, `lore.go`, `memory.go`, `reaction.go`, `reply.go`, `showsup.go`, `toys.go`)
+  - `xenobot/modules/` (`chat.go`, `chat_watch.go`, `chat_run.go`, `chat_converse.go`, `chat_send.go`, `chat_prompt.go`, `chat_language.go`, `chat_leak.go`, `chat_history.go`, `chat_log.go`, `chat_style.go`, `chat_chime.go`, `chat_memory.go`, `chat_lore.go`, `chat_followup_worker.go`, `chat_brief.go`, `chat_brief_prompt.go`, `chat_polls.go`, `chat_inspect.go`, `chat_react.go`, `showsup_translate.go`, `showsup_ritual.go`, `showsup_banter.go`, `presence_reactions.go`)
+  - Settings, persistence & backup inspected in `Xenobot-72-fresh`: `xenobot/modules/settings_chat.go`, `settings_chat_test.go`, `settings_presence.go`, `settings_presence_personality.go`, `settings_presence_speaking.go`, `settings_presence_remembers.go`, `settings_presence_gestures.go`, `settings_access.go`, `settings_gate.go`, `settings_pages.go`, `xenobot/db/chatconv/repository.go`, `xenobot/db/presence/repository.go`, `xenobot/db/backup/types.go`, `xenobot/db/backup/chatconv_backup_test.go`, `xenobot/utils/namecanon/canon.go`, `locales/config.yml`
 
 ---
-*Feature research for: Xenobot-72 Milestone v1.3 Interactive Presence*
-*Researched: 2026-11-26*
+*Feature research for: Xenobot-72 Milestone v1.5 (AI Guardrails, Anti-Hallucination & Authority Control)*
+*Researched: 2026-12-03*
