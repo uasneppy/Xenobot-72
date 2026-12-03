@@ -470,7 +470,7 @@ func appendFoldedSegmentBytes(dst, seg []byte, sc *checkScratch) []byte {
 	} else {
 		dst = appendFoldedPairBytes(dst, seg, sc)
 	}
-	if bytes.IndexAny(seg, "!$@") >= 0 {
+	if bytes.ContainsAny(seg, "!$@") {
 		sc.partSpans = collectAlnumSpans(seg, sc.partSpans[:0])
 		if len(sc.partSpans) >= 2 {
 			for _, sp := range sc.partSpans {
@@ -619,7 +619,7 @@ func isHexLiteralBytes(tok []byte) bool {
 	}
 	for i := 2; i < len(tok); i++ {
 		c := tok[i]
-		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 			return false
 		}
 	}
@@ -1116,7 +1116,7 @@ func collectFieldSuspicious(field []byte, sc *checkScratch) {
 	if isSuspiciousTokenBytes(tok) {
 		sc.suspicious = append(sc.suspicious, string(tok))
 	}
-	if bytes.IndexAny(tok, "!$@") >= 0 {
+	if bytes.ContainsAny(tok, "!$@") {
 		collectSplitSuspicious(tok, sc)
 	}
 }
