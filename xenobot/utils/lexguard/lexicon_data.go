@@ -456,6 +456,7 @@ var tierALeftAnchoredRules = []ruleEntry{
 	{Pattern: " педрил", Category: CategoryDiscriminatory, Tier: TierA},
 	{Pattern: " педріл", Category: CategoryDiscriminatory, Tier: TierA},
 	{Pattern: " гомік", Category: CategoryDiscriminatory, Tier: TierA},
+	{Pattern: " гомик", Category: CategoryDiscriminatory, Tier: TierA},
 	{Pattern: " задньопривідн", Category: CategoryDiscriminatory, Tier: TierA},
 	{Pattern: " заднеприводн", Category: CategoryDiscriminatory, Tier: TierA},
 	{Pattern: " петушар", Category: CategoryDiscriminatory, Tier: TierA},
@@ -480,6 +481,7 @@ var tierALeftAnchoredRules = []ruleEntry{
 	{Pattern: " pajeet", Category: CategoryDiscriminatory, Tier: TierA},
 	{Pattern: " raghead", Category: CategoryDiscriminatory, Tier: TierA},
 	{Pattern: " tranny", Category: CategoryDiscriminatory, Tier: TierA},
+	{Pattern: " trannies", Category: CategoryDiscriminatory, Tier: TierA},
 
 	// Category 9: Aggressive single-word stems
 	{Pattern: " кончений", Category: CategoryAggressivePhrases, Tier: TierA},
@@ -507,7 +509,8 @@ var tierALeftAnchoredRules = []ruleEntry{
 	{Pattern: " випиляйс", Category: CategoryAggressivePhrases, Tier: TierA},
 
 	// Category 10: English profanity stems
-	{Pattern: " shitty", Category: CategoryEnglishProfanity, Tier: TierA},
+	{Pattern: " shitt", Category: CategoryEnglishProfanity, Tier: TierA},
+	{Pattern: " shitstorm", Category: CategoryEnglishProfanity, Tier: TierA},
 	{Pattern: " bullshit", Category: CategoryEnglishProfanity, Tier: TierA},
 	{Pattern: " horseshit", Category: CategoryEnglishProfanity, Tier: TierA},
 	{Pattern: " dipshit", Category: CategoryEnglishProfanity, Tier: TierA},
@@ -679,10 +682,11 @@ var tierBWordGroups = []ruleGroup{
 			"блін", "бліна", "капець", "капєц", "триндець", "триндіти", "триндиш", "триндить",
 			"піпець", "пєсєц", "піпєц",
 			"фігня", "фігню", "фігні", "фігнею", "фіг", "нафіг", "пофіг",
-			"херня", "херні", "херню", "хєрня", "хєрні", "хєрню", "нахрін", "похрін",
+			"херня", "херні", "херню", "херней", "херне", "херни",
+			"хєрня", "хєрні", "хєрню", "нахрін", "похрін", "нахрен", "похрен",
 
 			// Explicit curated Latin transliterations (D-07)
-			"hui", "huy", "khuy", "khui", "huilo", "huylo", "huinya", "huynya",
+			"hui", "huy", "khuy", "khui", "xui", "xyi", "xuy", "huilo", "huylo", "huinya", "huynya",
 			"nahuy", "nahui", "nakhuy", "nakhui", "pohuy", "pohui", "pokhuy",
 			"nihuya", "nikhuya", "dohuya", "dokhuya", "ohuyenno", "ahuyenno",
 			"pizda", "pizdu", "pizdy", "pizde", "pizdec", "pizdets", "pizdyuk", "pizdet", "pizdit",
