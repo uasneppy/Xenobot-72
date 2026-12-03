@@ -25,6 +25,7 @@ var tierAPrefixStems = []prefixStemSpec{
 	// Category 1: Profanity stems with verbal/adjectival prefixes
 	{stem: "хуй", category: CategoryProfanity, safeCheck: true, hardcoreRepeat: true},
 	{stem: "хує", category: CategoryProfanity, safeCheck: true, hardcoreRepeat: true},
+	{stem: "хуе", category: CategoryProfanity, safeCheck: true, hardcoreRepeat: true},
 	{stem: "хуї", category: CategoryProfanity, safeCheck: true, hardcoreRepeat: true},
 	{stem: "хуя", category: CategoryProfanity, safeCheck: true, hardcoreRepeat: true},
 	{stem: "хую", category: CategoryProfanity, safeCheck: true},
@@ -40,6 +41,7 @@ var tierAPrefixStems = []prefixStemSpec{
 
 	// Category 4: Insults
 	{stem: "дебіл", category: CategoryInsults, safeCheck: true},
+	{stem: "дебил", category: CategoryInsults, safeCheck: true},
 
 	// Category 5: Sexual vulgarity
 	{stem: "траха", category: CategoryVulgarSexual, safeCheck: true, skipPrefixes: []string{"с", "в"}},
@@ -90,11 +92,13 @@ var tierAUnanchoredRules = []ruleEntry{
 
 var tierALeftAnchoredRules = []ruleEntry{
 	// Category 1: Explicit Russian/Surzhyk еб/ъ/суч/муд/манд left-anchored stems
+	{Pattern: " єбе", Category: CategoryProfanity, Tier: TierA, SafeCheck: true, HardcoreRepeat: true},
 	{Pattern: " єбл", Category: CategoryProfanity, Tier: TierA, HardcoreRepeat: true},
 	{Pattern: " єбу", Category: CategoryProfanity, Tier: TierA, HardcoreRepeat: true},
 	{Pattern: " єбо", Category: CategoryProfanity, Tier: TierA, HardcoreRepeat: true},
 	{Pattern: " єбну", Category: CategoryProfanity, Tier: TierA, HardcoreRepeat: true},
 	{Pattern: " єбт", Category: CategoryProfanity, Tier: TierA, HardcoreRepeat: true},
+	{Pattern: " ебе", Category: CategoryProfanity, Tier: TierA, SafeCheck: true, HardcoreRepeat: true},
 	{Pattern: " еблан", Category: CategoryProfanity, Tier: TierA, HardcoreRepeat: true},
 	{Pattern: " ебуч", Category: CategoryProfanity, Tier: TierA, HardcoreRepeat: true},
 	{Pattern: " ебот", Category: CategoryProfanity, Tier: TierA, HardcoreRepeat: true},
@@ -224,10 +228,13 @@ var tierALeftAnchoredRules = []ruleEntry{
 	// Category 4: Unambiguous insults
 	{Pattern: " дибіл", Category: CategoryInsults, Tier: TierA},
 	{Pattern: " ідіот", Category: CategoryInsults, Tier: TierA},
+	{Pattern: " идиот", Category: CategoryInsults, Tier: TierA},
 	{Pattern: " кретин", Category: CategoryInsults, Tier: TierA},
 	{Pattern: " дегенерат", Category: CategoryInsults, Tier: TierA},
 	{Pattern: " імбецил", Category: CategoryInsults, Tier: TierA},
+	{Pattern: " имбецил", Category: CategoryInsults, Tier: TierA},
 	{Pattern: " олігофрен", Category: CategoryInsults, Tier: TierA},
+	{Pattern: " олигофрен", Category: CategoryInsults, Tier: TierA},
 	{Pattern: " дауніт", Category: CategoryInsults, Tier: TierA},
 	{Pattern: " шизік", Category: CategoryInsults, Tier: TierA},
 	{Pattern: " шизик", Category: CategoryInsults, Tier: TierA},
@@ -302,9 +309,13 @@ var tierALeftAnchoredRules = []ruleEntry{
 	{Pattern: " гунит", Category: CategoryVulgarSexual, Tier: TierA},
 	{Pattern: " гуниш", Category: CategoryVulgarSexual, Tier: TierA},
 	{Pattern: " пісюн", Category: CategoryVulgarSexual, Tier: TierA},
+	{Pattern: " писюн", Category: CategoryVulgarSexual, Tier: TierA},
 	{Pattern: " піськ", Category: CategoryVulgarSexual, Tier: TierA},
+	{Pattern: " письк", Category: CategoryVulgarSexual, Tier: TierA},
 	{Pattern: " піпіськ", Category: CategoryVulgarSexual, Tier: TierA},
+	{Pattern: " пиписьк", Category: CategoryVulgarSexual, Tier: TierA},
 	{Pattern: " пісечк", Category: CategoryVulgarSexual, Tier: TierA},
+	{Pattern: " писечк", Category: CategoryVulgarSexual, Tier: TierA},
 	{Pattern: " членяр", Category: CategoryVulgarSexual, Tier: TierA},
 	{Pattern: " пердак", Category: CategoryVulgarSexual, Tier: TierA},
 	{Pattern: " срака", Category: CategoryVulgarSexual, Tier: TierA},
@@ -314,6 +325,7 @@ var tierALeftAnchoredRules = []ruleEntry{
 	{Pattern: " жопи", Category: CategoryVulgarSexual, Tier: TierA},
 	{Pattern: " жопу", Category: CategoryVulgarSexual, Tier: TierA},
 	{Pattern: " жопі", Category: CategoryVulgarSexual, Tier: TierA},
+	{Pattern: " жопе", Category: CategoryVulgarSexual, Tier: TierA},
 	{Pattern: " жопою", Category: CategoryVulgarSexual, Tier: TierA},
 	{Pattern: " жопой", Category: CategoryVulgarSexual, Tier: TierA},
 	{Pattern: " жопень", Category: CategoryVulgarSexual, Tier: TierA},
@@ -388,6 +400,7 @@ var tierALeftAnchoredRules = []ruleEntry{
 
 	// Category 7: Unambiguous toxic internet slang stems
 	{Pattern: " крінж", Category: CategoryToxicInternetSlang, Tier: TierA},
+	{Pattern: " кринж", Category: CategoryToxicInternetSlang, Tier: TierA},
 	{Pattern: " зашквар", Category: CategoryToxicInternetSlang, Tier: TierA},
 	{Pattern: " рофл", Category: CategoryToxicInternetSlang, Tier: TierA},
 	{Pattern: " лулз", Category: CategoryToxicInternetSlang, Tier: TierA},
