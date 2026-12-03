@@ -2,9 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v1.5
 milestone_name: AI Guardrails, Anti-Hallucination & Authority Control
+current_phase: 40
+current_phase_name: Phase 1 of 4 in v1.5
 status: planning
-last_updated: "2026-12-03T14:22:00Z"
+stopped_at: Phase 40 context gathered
+last_updated: "2026-12-03T14:48:15.843Z"
 last_activity: 2026-12-03
+last_activity_desc: Roadmap created for Milestone v1.5 (Phases 40–43, 18/18 requirements mapped)
+state_head: 57dcde2efed965c10895d3e341f3d3146f3ab248
 progress:
   total_phases: 4
   completed_phases: 0
@@ -595,9 +600,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-03T14:22:00Z
-Stopped at: Created Milestone v1.5 roadmap (Phases 40–43)
-Resume file: None
+Last session: 2026-12-03T14:48:15.820Z
+Stopped at: Phase 40 context gathered
+Resume file: .planning/phases/40-deterministic-lexical-guard-core/40-CONTEXT.md
 
 ## Operator Next Steps
 
