@@ -1,16 +1,21 @@
 package lexguard
 
 import (
+	"bytes"
 	"html"
 	"regexp"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 )
 
-const brailleBlank = 0x2800
+const (
+	brailleBlank       = 0x2800
+	maxPooledScratchCap = 64 * 1024
+)
 
 var (
 	// telegramBlockHTMLRe matches block-level Telegram HTML tags replaced with a space
@@ -35,6 +40,59 @@ type normalizedViews struct {
 	viewCDouble   []byte
 	viewCHardcore []byte
 	suspicious    []string
+}
+
+type checkScratch struct {
+	buf1       []byte
+	buf2       []byte
+	canonBuf   []byte
+	viewA      []byte
+	viewB      []byte
+	viewC      []byte
+	viewCDbl   []byte
+	viewCHard  []byte
+	tmpTok1    []byte
+	tmpTok2    []byte
+	tmpTok3    []byte
+	tmpTok4    []byte
+	tmpTok5    []byte
+	chunkBuf   []byte
+	partSpans  [][2]int
+	runAlnum   [][]byte
+	runMask    [][]byte
+	chunkRun   [][]byte
+	suspicious []string
+	normIter   norm.Iter
+}
+
+var scratchPool = sync.Pool{
+	New: func() any {
+		return &checkScratch{}
+	},
+}
+
+func getScratch() *checkScratch {
+	sc := scratchPool.Get().(*checkScratch)
+	sc.suspicious = sc.suspicious[:0]
+	sc.runAlnum = sc.runAlnum[:0]
+	sc.runMask = sc.runMask[:0]
+	sc.chunkRun = sc.chunkRun[:0]
+	return sc
+}
+
+func putScratch(sc *checkScratch) {
+	if cap(sc.canonBuf) > maxPooledScratchCap ||
+		cap(sc.buf1) > maxPooledScratchCap ||
+		cap(sc.buf2) > maxPooledScratchCap ||
+		cap(sc.viewA) > maxPooledScratchCap ||
+		cap(sc.viewB) > maxPooledScratchCap {
+		return
+	}
+	clear(sc.suspicious)
+	clear(sc.runAlnum)
+	clear(sc.runMask)
+	clear(sc.chunkRun)
+	scratchPool.Put(sc)
 }
 
 // stripHTMLAndURLs strips Telegram HTML tags (block to space, inline to empty),
@@ -79,20 +137,41 @@ func containsASCIIFold(s, sub string) bool {
 	return false
 }
 
-// dropInvisible drops control (Cc), format (Cf), enclosing mark (Me),
-// default-ignorable runes, and the Braille blank (U+2800), mapping whitespace to ASCII space.
-func dropInvisible(s string) string {
-	return strings.Map(func(r rune) rune {
-		switch {
-		case unicode.IsSpace(r):
-			return ' '
-		case unicode.Is(unicode.Cc, r), unicode.Is(unicode.Cf, r),
-			unicode.Is(unicode.Me, r),
-			unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r), r == brailleBlank:
-			return -1
+func isDroppedInvisible(r rune) bool {
+	return unicode.Is(unicode.Cc, r) ||
+		unicode.Is(unicode.Cf, r) ||
+		unicode.Is(unicode.Me, r) ||
+		unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) ||
+		r == brailleBlank
+}
+
+// dropInvisibleBytesInto copies src into dst while dropping control (Cc),
+// format (Cf), enclosing mark (Me), default-ignorable runes, and the Braille
+// blank (U+2800), mapping whitespace to ASCII space.
+func dropInvisibleBytesInto(src, dst []byte) []byte {
+	for i := 0; i < len(src); {
+		b := src[i]
+		if b < utf8.RuneSelf {
+			switch {
+			case b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == '\v' || b == '\f':
+				dst = append(dst, ' ')
+			case b < 0x20 || b == 0x7f:
+				// drop Cc control bytes
+			default:
+				dst = append(dst, b)
+			}
+			i++
+			continue
 		}
-		return r
-	}, s)
+		r, size := utf8.DecodeRune(src[i:])
+		if unicode.IsSpace(r) {
+			dst = append(dst, ' ')
+		} else if !isDroppedInvisible(r) {
+			dst = utf8.AppendRune(dst, r)
+		}
+		i += size
+	}
+	return dst
 }
 
 // canonicalizeText removes invisible runes before and after NFKC, lowercases,
@@ -100,74 +179,106 @@ func dropInvisible(s string) string {
 // precomposed й and ї regardless of Zalgo mark CCC ordering, and elides
 // intra-word apostrophes.
 func canonicalizeText(s string) string {
-	s = dropInvisible(s)
-	if !norm.NFKC.IsNormalString(s) {
-		s = norm.NFKC.String(s)
-	}
-	s = dropInvisible(s)
-	s = lowerAndFoldYo(s)
-	if !isPureASCII(s) {
-		s = stripCombiningMn(s)
-	}
-	return elideIntraWordApostrophes(s)
+	var sc checkScratch
+	return string(canonicalizeInto(s, &sc))
 }
 
-func lowerAndFoldYo(s string) string {
-	return strings.Map(func(r rune) rune {
+func canonicalizeInto(s string, sc *checkScratch) []byte {
+	sc.buf1 = append(sc.buf1[:0], s...)
+	sc.buf2 = dropInvisibleBytesInto(sc.buf1, sc.buf2[:0])
+	buf := sc.buf2
+
+	if !norm.NFKC.IsNormal(buf) {
+		sc.buf1 = norm.NFKC.Append(sc.buf1[:0], buf...)
+		sc.buf2 = dropInvisibleBytesInto(sc.buf1, sc.buf2[:0])
+		buf = sc.buf2
+	}
+
+	sc.buf1 = lowerAndFoldYoBytes(buf, sc.buf1[:0])
+	buf = sc.buf1
+
+	if hasStrippableMarks(buf) {
+		sc.buf2 = stripCombiningMnBytes(buf, sc.buf2[:0], &sc.normIter)
+		buf = sc.buf2
+	}
+
+	if hasAnyApostrophe(buf) {
+		sc.canonBuf = elideIntraWordApostrophesBytes(buf, sc.canonBuf[:0])
+		buf = sc.canonBuf
+	}
+	return buf
+}
+
+func lowerAndFoldYoBytes(src, dst []byte) []byte {
+	for i := 0; i < len(src); {
+		b := src[i]
+		if b < utf8.RuneSelf {
+			if b >= 'A' && b <= 'Z' {
+				b += 'a' - 'A'
+			}
+			dst = append(dst, b)
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRune(src[i:])
 		r = unicode.ToLower(r)
 		if r == 'ё' {
-			return 'е'
+			r = 'е'
 		}
-		return r
-	}, s)
-}
-
-func isPureASCII(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if s[i] >= utf8.RuneSelf {
-			return false
-		}
+		dst = utf8.AppendRune(dst, r)
+		i += size
 	}
-	return true
+	return dst
 }
 
-func stripCombiningMn(s string) string {
-	var b strings.Builder
-	b.Grow(len(s))
+func hasStrippableMarks(buf []byte) bool {
+	for i := 0; i < len(buf); {
+		b := buf[i]
+		if b < utf8.RuneSelf {
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRune(buf[i:])
+		if (r >= 0x0430 && r <= 0x044F) || r == 'і' || r == 'ї' || r == 'є' || r == 'ґ' ||
+			r == '—' || r == '–' || r == '«' || r == '»' || r == '№' {
+			i += size
+			continue
+		}
+		return true
+	}
+	return false
+}
 
-	var iter norm.Iter
-	iter.InitString(norm.NFD, s)
+func stripCombiningMnBytes(src, dst []byte, iter *norm.Iter) []byte {
+	iter.Init(norm.NFD, src)
 	for !iter.Done() {
-		stripClusterMn(iter.Next(), &b)
+		dst = stripClusterMnBytes(iter.Next(), dst)
 	}
-	out := b.String()
-	if !norm.NFC.IsNormalString(out) {
-		out = norm.NFC.String(out)
+	if !norm.NFC.IsNormal(dst) {
+		dst = norm.NFC.Bytes(dst)
 	}
-	return out
+	return dst
 }
 
-func stripClusterMn(cluster []byte, b *strings.Builder) {
+func stripClusterMnBytes(cluster, dst []byte) []byte {
 	if len(cluster) == 0 {
-		return
+		return dst
 	}
 	base, baseLen := utf8.DecodeRune(cluster)
 	rest := cluster[baseLen:]
 
 	if base == 'и' && clusterContainsRune(rest, '\u0306') {
-		b.WriteRune('й')
-		writeNonMn(rest, b)
-		return
+		dst = utf8.AppendRune(dst, 'й')
+		return appendNonMn(rest, dst)
 	}
 	if base == 'і' && clusterContainsRune(rest, '\u0308') {
-		b.WriteRune('ї')
-		writeNonMn(rest, b)
-		return
+		dst = utf8.AppendRune(dst, 'ї')
+		return appendNonMn(rest, dst)
 	}
 	if !unicode.Is(unicode.Mn, base) {
-		b.WriteRune(base)
+		dst = utf8.AppendRune(dst, base)
 	}
-	writeNonMn(rest, b)
+	return appendNonMn(rest, dst)
 }
 
 func clusterContainsRune(buf []byte, target rune) bool {
@@ -181,41 +292,54 @@ func clusterContainsRune(buf []byte, target rune) bool {
 	return false
 }
 
-func writeNonMn(buf []byte, b *strings.Builder) {
+func appendNonMn(buf, dst []byte) []byte {
 	for len(buf) > 0 {
 		r, size := utf8.DecodeRune(buf)
 		if !unicode.Is(unicode.Mn, r) {
-			b.WriteRune(r)
+			dst = utf8.AppendRune(dst, r)
 		}
 		buf = buf[size:]
 	}
+	return dst
 }
 
 func isApostropheRune(r rune) bool {
 	return r == '\'' || r == '\u2019' || r == '\u02BC' || r == '`' || r == '\u2018'
 }
 
-func elideIntraWordApostrophes(s string) string {
-	if !strings.ContainsAny(s, "'\u2019\u02BC`\u2018") {
-		return s
+func hasAnyApostrophe(buf []byte) bool {
+	for i := 0; i < len(buf); i++ {
+		b := buf[i]
+		if b == '\'' || b == '`' {
+			return true
+		}
+		if b >= utf8.RuneSelf {
+			r, size := utf8.DecodeRune(buf[i:])
+			if isApostropheRune(r) {
+				return true
+			}
+			i += size - 1
+		}
 	}
-	var b strings.Builder
-	b.Grow(len(s))
+	return false
+}
+
+func elideIntraWordApostrophesBytes(src, dst []byte) []byte {
 	var prev rune
-	for i := 0; i < len(s); {
-		r, size := utf8.DecodeRuneInString(s[i:])
+	for i := 0; i < len(src); {
+		r, size := utf8.DecodeRune(src[i:])
 		if isApostropheRune(r) && prev != 0 && unicode.IsLetter(prev) {
-			next, _ := utf8.DecodeRuneInString(s[i+size:])
+			next, _ := utf8.DecodeRune(src[i+size:])
 			if next != utf8.RuneError && unicode.IsLetter(next) {
 				i += size
 				continue
 			}
 		}
-		b.WriteRune(r)
+		dst = utf8.AppendRune(dst, r)
 		prev = r
 		i += size
 	}
-	return b.String()
+	return dst
 }
 
 // normalizePattern canonicalizes a lexicon pattern at compile time, replacing
@@ -259,144 +383,194 @@ func normalizePattern(pattern string) string {
 }
 
 func buildViews(raw string) normalizedViews {
+	var sc checkScratch
+	return buildViewsWithScratch(raw, &sc)
+}
+
+func buildViewsWithScratch(raw string, sc *checkScratch) normalizedViews {
 	pre := stripHTMLAndURLs(raw)
-	canon := canonicalizeText(pre)
-	if strings.TrimSpace(canon) == "" {
+	canon := canonicalizeInto(pre, sc)
+	if len(bytes.TrimSpace(canon)) == 0 {
 		return normalizedViews{}
 	}
 
-	tokensA := collectViewATokens(canon)
-	viewA := joinPaddedTokens(tokensA)
-
-	tokensB, coalesced, spacedSuspicious := collectViewBTokens(canon)
-	var viewB []byte
-	if coalesced {
-		viewB = joinPaddedTokens(tokensB)
+	sc.viewA = append(sc.viewA[:0], ' ')
+	sc.viewA = collectViewATokensInto(canon, sc.viewA, sc)
+	if len(sc.viewA) <= 1 {
+		sc.viewA = nil
 	}
 
-	repeatSource := tokensA
-	if coalesced {
-		repeatSource = make([]string, 0, len(tokensA)+len(tokensB))
-		repeatSource = append(repeatSource, tokensA...)
-		repeatSource = append(repeatSource, tokensB...)
+	viewB, coalesced := collectViewBAndSuspicious(canon, sc)
+	if !coalesced {
+		viewB = nil
 	}
 
-	suspicious := extractSuspiciousTokens(canon)
-	if len(spacedSuspicious) > 0 {
-		suspicious = append(suspicious, spacedSuspicious...)
-	}
+	sc.viewC = collapseRunsBytes(sc.viewA, viewB, 3, 1, sc.viewC)
+	sc.viewCDbl = collapseRunsBytes(sc.viewA, viewB, 3, 2, sc.viewCDbl)
+	sc.viewCHard = collapseRunsBytes(sc.viewA, viewB, 2, 1, sc.viewCHard)
 
 	return normalizedViews{
-		viewA:         viewA,
+		viewA:         sc.viewA,
 		viewB:         viewB,
-		viewC:         collapseRuns(repeatSource, 3, 1),
-		viewCDouble:   collapseRuns(repeatSource, 3, 2),
-		viewCHardcore: collapseRuns(repeatSource, 2, 1),
-		suspicious:    suspicious,
+		viewC:         sc.viewC,
+		viewCDouble:   sc.viewCDbl,
+		viewCHardcore: sc.viewCHard,
+		suspicious:    sc.suspicious,
 	}
-}
-
-func joinPaddedTokens(tokens []string) []byte {
-	if len(tokens) == 0 {
-		return nil
-	}
-	size := 1
-	for _, tok := range tokens {
-		size += len(tok) + 1
-	}
-	buf := make([]byte, 0, size)
-	buf = append(buf, ' ')
-	for _, tok := range tokens {
-		buf = append(buf, tok...)
-		buf = append(buf, ' ')
-	}
-	return buf
 }
 
 func isTokenRune(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '@' || r == '$' || r == '!'
 }
 
-func collectViewATokens(canon string) []string {
-	var tokens []string
+func collectViewATokensInto(canon, dst []byte, sc *checkScratch) []byte {
 	start := -1
-	for i, r := range canon {
+	for i := 0; i < len(canon); {
+		b := canon[i]
+		if b < utf8.RuneSelf {
+			if isASCIIAlnum(b) || b == '@' || b == '$' || b == '!' {
+				if start < 0 {
+					start = i
+				}
+			} else if start >= 0 {
+				dst = appendFoldedSegmentBytes(dst, canon[start:i], sc)
+				start = -1
+			}
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRune(canon[i:])
 		if isTokenRune(r) {
 			if start < 0 {
 				start = i
 			}
-			continue
-		}
-		if start >= 0 {
-			tokens = appendFoldedSegment(tokens, canon[start:i])
+		} else if start >= 0 {
+			dst = appendFoldedSegmentBytes(dst, canon[start:i], sc)
 			start = -1
 		}
+		i += size
 	}
 	if start >= 0 {
-		tokens = appendFoldedSegment(tokens, canon[start:])
+		dst = appendFoldedSegmentBytes(dst, canon[start:], sc)
 	}
-	return tokens
+	return dst
 }
 
-func appendFoldedSegment(tokens []string, seg string) []string {
-	seg = strings.Trim(seg, "!")
-	if seg == "" {
-		return tokens
+func isASCIIAlnum(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+}
+
+func appendFoldedSegmentBytes(dst, seg []byte, sc *checkScratch) []byte {
+	seg = bytes.Trim(seg, "!")
+	if len(seg) == 0 {
+		return dst
 	}
-	if strings.IndexByte(seg, '@') >= 0 {
-		tokens = appendAtTokens(tokens, seg)
+	if bytes.IndexByte(seg, '@') >= 0 {
+		dst = appendAtTokensBytes(dst, seg, sc)
 	} else {
-		tokens = appendFoldedPair(tokens, seg)
+		dst = appendFoldedPairBytes(dst, seg, sc)
 	}
-	if strings.ContainsAny(seg, "!$@") {
-		if parts := splitAlnumParts(seg); len(parts) >= 2 {
-			for _, part := range parts {
-				tokens = appendFoldedPair(tokens, part)
+	if bytes.IndexAny(seg, "!$@") >= 0 {
+		sc.partSpans = collectAlnumSpans(seg, sc.partSpans[:0])
+		if len(sc.partSpans) >= 2 {
+			for _, sp := range sc.partSpans {
+				dst = appendFoldedPairBytes(dst, seg[sp[0]:sp[1]], sc)
 			}
 		}
 	}
-	return tokens
+	return dst
 }
 
-func appendAtTokens(tokens []string, seg string) []string {
-	stripped := strings.ReplaceAll(seg, "@", "")
-	if stripped != "" {
-		tokens = appendFoldedPair(tokens, stripped)
+func appendAtTokensBytes(dst, seg []byte, sc *checkScratch) []byte {
+	sc.tmpTok3 = stripByteInto(seg, '@', sc.tmpTok3[:0])
+	if len(sc.tmpTok3) > 0 {
+		dst = appendFoldedPairBytes(dst, sc.tmpTok3, sc)
 	}
-	if shouldEmitAtAsA(seg) {
-		replaced := strings.ReplaceAll(seg, "@", "a")
-		if replaced != stripped {
-			tokens = appendFoldedPair(tokens, replaced)
+	if shouldEmitAtAsABytes(seg) {
+		sc.tmpTok4 = replaceByteInto(seg, '@', 'a', sc.tmpTok4[:0])
+		if !bytes.Equal(sc.tmpTok4, sc.tmpTok3) {
+			dst = appendFoldedPairBytes(dst, sc.tmpTok4, sc)
 		}
 	}
-	return tokens
+	return dst
 }
 
-func shouldEmitAtAsA(seg string) bool {
-	if !strings.HasPrefix(seg, "@") {
+func stripByteInto(src []byte, drop byte, dst []byte) []byte {
+	for _, b := range src {
+		if b != drop {
+			dst = append(dst, b)
+		}
+	}
+	return dst
+}
+
+func replaceByteInto(src []byte, oldB, newB byte, dst []byte) []byte {
+	for _, b := range src {
+		if b == oldB {
+			dst = append(dst, newB)
+		} else {
+			dst = append(dst, b)
+		}
+	}
+	return dst
+}
+
+func shouldEmitAtAsABytes(seg []byte) bool {
+	if len(seg) == 0 || seg[0] != '@' {
 		return true
 	}
 	rest := seg[1:]
-	if strings.HasPrefix(rest, "ss") {
+	if bytes.HasPrefix(rest, []byte("ss")) {
 		return true
 	}
-	for _, r := range rest {
-		if unicode.IsDigit(r) || r == '$' || r == '!' || r == '@' {
+	for _, b := range rest {
+		if (b >= '0' && b <= '9') || b == '$' || b == '!' || b == '@' {
 			return true
 		}
 	}
 	return false
 }
 
-func appendFoldedPair(tokens []string, tok string) []string {
-	primary, secondary := foldMixedToken(tok)
-	if primary != "" {
-		tokens = append(tokens, primary)
+func needsMixedFold(p scriptProfile) bool {
+	if !p.hasCyrillic && !p.hasLatin && !p.hasGreek {
+		return false
 	}
-	if secondary != "" && secondary != primary {
-		tokens = append(tokens, secondary)
+	if p.hasGreek || p.hasDigit || p.hasLeetSym {
+		return true
 	}
-	return tokens
+	return p.hasCyrillic && p.hasLatin
+}
+
+func appendFoldedPairBytes(dst, tok []byte, sc *checkScratch) []byte {
+	if len(tok) == 0 {
+		return dst
+	}
+	if isHexLiteralBytes(tok) || !needsMixedFold(classifyTokenBytes(tok)) {
+		dst = append(dst, tok...)
+		return append(dst, ' ')
+	}
+	p := classifyTokenBytes(tok)
+	if p.hasCyrillic {
+		sc.tmpTok1 = mapBytesRunes(tok, foldToCyrillicRune, sc.tmpTok1[:0])
+		dst = appendTokenSpace(dst, sc.tmpTok1)
+		if p.hasLatin {
+			sc.tmpTok2 = mapBytesRunes(tok, foldToLatinRune, sc.tmpTok2[:0])
+			if !bytes.Equal(sc.tmpTok2, sc.tmpTok1) {
+				dst = appendTokenSpace(dst, sc.tmpTok2)
+			}
+		}
+		return dst
+	}
+	sc.tmpTok1 = mapBytesRunes(tok, foldToLatinRune, sc.tmpTok1[:0])
+	return appendTokenSpace(dst, sc.tmpTok1)
+}
+
+func appendTokenSpace(dst, tok []byte) []byte {
+	if len(tok) == 0 {
+		return dst
+	}
+	dst = append(dst, tok...)
+	return append(dst, ' ')
 }
 
 type scriptProfile struct {
@@ -407,9 +581,23 @@ type scriptProfile struct {
 	hasLeetSym  bool
 }
 
-func classifyToken(tok string) scriptProfile {
+func classifyTokenBytes(tok []byte) scriptProfile {
 	var p scriptProfile
-	for _, r := range tok {
+	for i := 0; i < len(tok); {
+		b := tok[i]
+		if b < utf8.RuneSelf {
+			switch {
+			case (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z'):
+				p.hasLatin = true
+			case b >= '0' && b <= '9':
+				p.hasDigit = true
+			case b == '$' || b == '!' || b == '@':
+				p.hasLeetSym = true
+			}
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRune(tok[i:])
 		switch {
 		case unicode.Is(unicode.Cyrillic, r):
 			p.hasCyrillic = true
@@ -417,62 +605,34 @@ func classifyToken(tok string) scriptProfile {
 			p.hasLatin = true
 		case unicode.Is(unicode.Greek, r):
 			p.hasGreek = true
-		case r >= '0' && r <= '9':
+		case unicode.IsDigit(r):
 			p.hasDigit = true
-		case r == '$' || r == '!' || r == '@':
-			p.hasLeetSym = true
 		}
+		i += size
 	}
 	return p
 }
 
-func isHexLiteral(tok string) bool {
-	if !strings.HasPrefix(tok, "0x") || len(tok) <= 2 {
+func isHexLiteralBytes(tok []byte) bool {
+	if len(tok) <= 2 || tok[0] != '0' || tok[1] != 'x' {
 		return false
 	}
 	for i := 2; i < len(tok); i++ {
 		c := tok[i]
-		isHex := (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')
-		if !isHex {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
 			return false
 		}
 	}
 	return true
 }
 
-func foldMixedToken(tok string) (string, string) {
-	if tok == "" || isHexLiteral(tok) {
-		return tok, ""
+func mapBytesRunes(src []byte, fn func(rune) rune, dst []byte) []byte {
+	for i := 0; i < len(src); {
+		r, size := utf8.DecodeRune(src[i:])
+		dst = utf8.AppendRune(dst, fn(r))
+		i += size
 	}
-	p := classifyToken(tok)
-	hasLetter := p.hasCyrillic || p.hasLatin || p.hasGreek
-	if !hasLetter {
-		return tok, ""
-	}
-	if p.hasCyrillic && !p.hasLatin && !p.hasGreek && !p.hasDigit && !p.hasLeetSym {
-		return tok, ""
-	}
-	if p.hasLatin && !p.hasCyrillic && !p.hasGreek && !p.hasDigit && !p.hasLeetSym {
-		return tok, ""
-	}
-	if p.hasCyrillic {
-		cyr := mapStringRunes(tok, foldToCyrillicRune)
-		var lat string
-		if p.hasLatin {
-			lat = mapStringRunes(tok, foldToLatinRune)
-		}
-		return cyr, lat
-	}
-	return mapStringRunes(tok, foldToLatinRune), ""
-}
-
-func mapStringRunes(s string, fn func(rune) rune) string {
-	var b strings.Builder
-	b.Grow(len(s))
-	for _, r := range s {
-		b.WriteRune(fn(r))
-	}
-	return b.String()
+	return dst
 }
 
 var toCyrillicMap = map[rune]rune{
@@ -523,93 +683,174 @@ func foldToLatinRune(r rune) rune {
 	return r
 }
 
-// collectViewBTokens coalesces single-rune alphanumeric sequences separated by
-// intra-token separators (run >= 2) or spaces (run >= 3), and also collects
-// spaced leetspeak/masked obfuscation candidates (e.g. "x 0 й", "х * й", "f * c k").
-func collectViewBTokens(canon string) ([]string, bool, []string) {
-	fields := strings.Fields(canon)
-	var out []string
-	var spacedSuspicious []string
-	var singleRun []string
-	var maskedRun []string
-	coalesced := false
-
-	flushRun := func() {
-		if len(singleRun) >= 3 && hasAnyLetterSlice(singleRun) {
-			joined := strings.Join(singleRun, "")
-			out = appendFoldedSegment(out, joined)
-			coalesced = true
-		} else {
-			for _, ch := range singleRun {
-				out = appendFoldedSegment(out, ch)
-			}
-		}
-		for len(maskedRun) > 0 && isMaskRunField(maskedRun[len(maskedRun)-1]) {
-			maskedRun = maskedRun[:len(maskedRun)-1]
-		}
-		if len(maskedRun) >= 3 && hasAnyLetterSlice(maskedRun) {
-			joined := strings.Join(maskedRun, "")
-			if isSuspiciousToken(joined) {
-				spacedSuspicious = append(spacedSuspicious, joined)
-			}
-		}
-		singleRun = singleRun[:0]
-		maskedRun = maskedRun[:0]
+func nextSpaceField(buf []byte, pos int) ([]byte, int) {
+	for pos < len(buf) && buf[pos] == ' ' {
+		pos++
 	}
-
-	for _, field := range fields {
-		if single, ok := singleAlnumField(field); ok {
-			singleRun = append(singleRun, single)
-			maskedRun = append(maskedRun, single)
-			continue
-		}
-		if isMaskRunField(field) && len(maskedRun) > 0 {
-			maskedRun = append(maskedRun, field)
-			continue
-		}
-		if isSeparatorOnlyField(field) && len(singleRun) > 0 {
-			continue
-		}
-		flushRun()
-		merged, didCoalesce := coalesceIntraChunk(field)
-		if didCoalesce {
-			coalesced = true
-			out = append(out, collectViewATokens(merged)...)
-		} else {
-			out = append(out, collectViewATokens(field)...)
-		}
+	if pos >= len(buf) {
+		return nil, pos
 	}
-	flushRun()
-	return out, coalesced, spacedSuspicious
+	end := pos
+	for end < len(buf) && buf[end] != ' ' {
+		end++
+	}
+	return buf[pos:end], end
 }
 
-func singleAlnumField(field string) (string, bool) {
-	if isFormatPlaceholder(field) {
-		return "", false
+// collectViewBAndSuspicious scans whitespace-delimited fields in canon once to
+// extract suspicious masked/leetspeak tokens and detect spaced or intra-chunk
+// coalescing; viewB is only materialized if coalescing actually occurs.
+func collectViewBAndSuspicious(canon []byte, sc *checkScratch) ([]byte, bool) {
+	sc.runAlnum = sc.runAlnum[:0]
+	sc.runMask = sc.runMask[:0]
+	hasCoalescing := false
+
+	for pos := 0; pos < len(canon); {
+		field, nextPos := nextSpaceField(canon, pos)
+		pos = nextPos
+		if len(field) == 0 {
+			break
+		}
+		collectFieldSuspicious(field, sc)
+
+		if single, ok := singleAlnumFieldBytes(field); ok {
+			sc.runAlnum = append(sc.runAlnum, single)
+			sc.runMask = append(sc.runMask, single)
+			continue
+		}
+		if isMaskRunFieldBytes(field) && len(sc.runMask) > 0 {
+			sc.runMask = append(sc.runMask, field)
+			continue
+		}
+		if isSeparatorOnlyFieldBytes(field) && len(sc.runAlnum) > 0 {
+			continue
+		}
+		if flushSpacedCheck(sc) {
+			hasCoalescing = true
+		}
+		if !hasCoalescing && needsCoalesceIntraChunkBytes(field, sc) {
+			hasCoalescing = true
+		}
+	}
+	if flushSpacedCheck(sc) {
+		hasCoalescing = true
+	}
+	if !hasCoalescing {
+		return nil, false
+	}
+	return buildViewBBytes(canon, sc), true
+}
+
+func flushSpacedCheck(sc *checkScratch) bool {
+	coalesced := len(sc.runAlnum) >= 3 && hasAnyLetterByteSlices(sc.runAlnum)
+	for len(sc.runMask) > 0 && isMaskRunFieldBytes(sc.runMask[len(sc.runMask)-1]) {
+		sc.runMask = sc.runMask[:len(sc.runMask)-1]
+	}
+	if len(sc.runMask) >= 3 && hasAnyLetterByteSlices(sc.runMask) {
+		sc.tmpTok1 = sc.tmpTok1[:0]
+		for _, item := range sc.runMask {
+			sc.tmpTok1 = append(sc.tmpTok1, item...)
+		}
+		if isSuspiciousTokenBytes(sc.tmpTok1) {
+			sc.suspicious = append(sc.suspicious, string(sc.tmpTok1))
+		}
+	}
+	sc.runAlnum = sc.runAlnum[:0]
+	sc.runMask = sc.runMask[:0]
+	return coalesced
+}
+
+func buildViewBBytes(canon []byte, sc *checkScratch) []byte {
+	sc.viewB = append(sc.viewB[:0], ' ')
+	sc.runAlnum = sc.runAlnum[:0]
+
+	flush := func() {
+		if len(sc.runAlnum) >= 3 && hasAnyLetterByteSlices(sc.runAlnum) {
+			sc.tmpTok5 = sc.tmpTok5[:0]
+			for _, item := range sc.runAlnum {
+				sc.tmpTok5 = append(sc.tmpTok5, item...)
+			}
+			sc.viewB = appendFoldedSegmentBytes(sc.viewB, sc.tmpTok5, sc)
+		} else {
+			for _, ch := range sc.runAlnum {
+				sc.viewB = appendFoldedSegmentBytes(sc.viewB, ch, sc)
+			}
+		}
+		sc.runAlnum = sc.runAlnum[:0]
+	}
+
+	for pos := 0; pos < len(canon); {
+		field, nextPos := nextSpaceField(canon, pos)
+		pos = nextPos
+		if len(field) == 0 {
+			break
+		}
+		if single, ok := singleAlnumFieldBytes(field); ok {
+			sc.runAlnum = append(sc.runAlnum, single)
+			continue
+		}
+		if isSeparatorOnlyFieldBytes(field) && len(sc.runAlnum) > 0 {
+			continue
+		}
+		flush()
+		if merged, ok := coalesceIntraChunkBytes(field, sc); ok {
+			sc.viewB = collectViewATokensInto(merged, sc.viewB, sc)
+		} else {
+			sc.viewB = collectViewATokensInto(field, sc.viewB, sc)
+		}
+	}
+	flush()
+	if len(sc.viewB) <= 1 {
+		return nil
+	}
+	return sc.viewB
+}
+
+func singleAlnumFieldBytes(field []byte) ([]byte, bool) {
+	if isFormatPlaceholderBytes(field) {
+		return nil, false
 	}
 	if len(field) == 1 && field[0] >= '0' && field[0] <= '9' {
 		return field, true
 	}
-	trimmed := strings.TrimFunc(field, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
-	})
-	if utf8.RuneCountInString(trimmed) != 1 {
-		return "", false
+	trimmed := trimNonAlnumBytes(field)
+	if utf8.RuneCount(trimmed) != 1 {
+		return nil, false
 	}
-	r, _ := utf8.DecodeRuneInString(trimmed)
+	r, _ := utf8.DecodeRune(trimmed)
 	if !unicode.IsLetter(r) {
-		return "", false
+		return nil, false
 	}
 	return trimmed, true
 }
 
-func isMaskRunField(field string) bool {
-	n := utf8.RuneCountInString(field)
+func trimNonAlnumBytes(field []byte) []byte {
+	start := 0
+	for start < len(field) {
+		r, size := utf8.DecodeRune(field[start:])
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			break
+		}
+		start += size
+	}
+	end := len(field)
+	for end > start {
+		r, size := utf8.DecodeLastRune(field[start:end])
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			break
+		}
+		end -= size
+	}
+	return field[start:end]
+}
+
+func isMaskRunFieldBytes(field []byte) bool {
+	n := utf8.RuneCount(field)
 	if n < 1 || n > 3 {
 		return false
 	}
-	for _, r := range field {
-		switch r {
+	for _, b := range field {
+		switch b {
 		case '*', '#', '$', '!', '?', '@', '.', '_', '-':
 		default:
 			return false
@@ -618,201 +859,316 @@ func isMaskRunField(field string) bool {
 	return true
 }
 
-func isFormatPlaceholder(field string) bool {
-	core := strings.Trim(field, "()[]{}.,!?:;\"'«»*_~")
+func isFormatPlaceholderBytes(field []byte) bool {
+	core := bytes.Trim(field, "()[]{}.,!?:;\"'«»*_~")
 	if len(core) != 2 || core[0] != '%' {
 		return false
 	}
-	return strings.ContainsRune("sdvfqxtpbcogeXUT", rune(core[1]))
+	return strings.IndexByte("sdvfqxtpbcogeXUT", core[1]) >= 0
 }
 
-func isSeparatorOnlyField(field string) bool {
-	for _, r := range field {
+func isSeparatorOnlyFieldBytes(field []byte) bool {
+	for i := 0; i < len(field); {
+		r, size := utf8.DecodeRune(field[i:])
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			return false
 		}
+		i += size
 	}
-	return field != ""
+	return len(field) > 0
 }
 
-func hasAnyLetterSlice(parts []string) bool {
+func hasAnyLetterByteSlices(parts [][]byte) bool {
 	for _, p := range parts {
-		for _, r := range p {
+		for i := 0; i < len(p); {
+			r, size := utf8.DecodeRune(p[i:])
 			if unicode.IsLetter(r) {
 				return true
 			}
+			i += size
 		}
 	}
 	return false
 }
 
-func coalesceIntraChunk(chunk string) (string, bool) {
-	parts := splitAlnumParts(chunk)
-	if len(parts) < 2 {
-		return "", false
+func needsCoalesceIntraChunkBytes(chunk []byte, sc *checkScratch) bool {
+	sc.partSpans = collectAlnumSpans(chunk, sc.partSpans[:0])
+	if len(sc.partSpans) < 2 {
+		return false
 	}
-	var b strings.Builder
-	var run []string
+	runCount := 0
+	hasLetter := false
+	for _, sp := range sc.partSpans {
+		part := chunk[sp[0]:sp[1]]
+		if utf8.RuneCount(part) == 1 {
+			runCount++
+			r, _ := utf8.DecodeRune(part)
+			if unicode.IsLetter(r) {
+				hasLetter = true
+			}
+			if runCount >= 2 && hasLetter {
+				return true
+			}
+		} else {
+			runCount = 0
+			hasLetter = false
+		}
+	}
+	return false
+}
+
+func coalesceIntraChunkBytes(chunk []byte, sc *checkScratch) ([]byte, bool) {
+	sc.partSpans = collectAlnumSpans(chunk, sc.partSpans[:0])
+	if len(sc.partSpans) < 2 {
+		return nil, false
+	}
+	sc.chunkBuf = sc.chunkBuf[:0]
+	sc.chunkRun = sc.chunkRun[:0]
 	didCoalesce := false
 
 	flush := func() {
-		if len(run) >= 2 && hasAnyLetterSlice(run) {
-			for _, item := range run {
-				b.WriteString(item)
+		if len(sc.chunkRun) >= 2 && hasAnyLetterByteSlices(sc.chunkRun) {
+			for _, item := range sc.chunkRun {
+				sc.chunkBuf = append(sc.chunkBuf, item...)
 			}
 			didCoalesce = true
 		} else {
-			for idx, item := range run {
+			for idx, item := range sc.chunkRun {
 				if idx > 0 {
-					b.WriteByte(' ')
+					sc.chunkBuf = append(sc.chunkBuf, ' ')
 				}
-				b.WriteString(item)
+				sc.chunkBuf = append(sc.chunkBuf, item...)
 			}
 		}
-		run = run[:0]
+		sc.chunkRun = sc.chunkRun[:0]
 	}
 
-	for _, part := range parts {
-		if utf8.RuneCountInString(part) == 1 {
-			run = append(run, part)
+	for _, sp := range sc.partSpans {
+		part := chunk[sp[0]:sp[1]]
+		if utf8.RuneCount(part) == 1 {
+			sc.chunkRun = append(sc.chunkRun, part)
 			continue
 		}
 		flush()
-		if b.Len() > 0 {
-			b.WriteByte(' ')
+		if len(sc.chunkBuf) > 0 {
+			sc.chunkBuf = append(sc.chunkBuf, ' ')
 		}
-		b.WriteString(part)
+		sc.chunkBuf = append(sc.chunkBuf, part...)
 	}
 	flush()
 	if !didCoalesce {
-		return "", false
+		return nil, false
 	}
-	return b.String(), true
+	return sc.chunkBuf, true
 }
 
-func splitAlnumParts(chunk string) []string {
-	var parts []string
+func collectAlnumSpans(chunk []byte, spans [][2]int) [][2]int {
 	start := -1
-	for i, r := range chunk {
+	for i := 0; i < len(chunk); {
+		b := chunk[i]
+		if b < utf8.RuneSelf {
+			if isASCIIAlnum(b) {
+				if start < 0 {
+					start = i
+				}
+			} else if start >= 0 {
+				spans = append(spans, [2]int{start, i})
+				start = -1
+			}
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRune(chunk[i:])
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			if start < 0 {
 				start = i
 			}
-			continue
-		}
-		if start >= 0 {
-			parts = append(parts, chunk[start:i])
+		} else if start >= 0 {
+			spans = append(spans, [2]int{start, i})
 			start = -1
 		}
+		i += size
 	}
 	if start >= 0 {
-		parts = append(parts, chunk[start:])
+		spans = append(spans, [2]int{start, len(chunk)})
 	}
-	return parts
+	return spans
 }
 
-func collapseRuns(tokens []string, minRun, keepCount int) []byte {
-	if len(tokens) == 0 {
+func collapseRunsBytes(viewA, viewB []byte, minRun, keepCount int, dst []byte) []byte {
+	if !hasRepeatedLetterRunBytes(viewA, minRun) && !hasRepeatedLetterRunBytes(viewB, minRun) {
 		return nil
 	}
-	anyChanged := false
-	collapsed := make([]string, 0, len(tokens))
-	for _, tok := range tokens {
-		out, changed := collapseTokenRuns(tok, minRun, keepCount)
-		if changed {
-			anyChanged = true
-		}
-		collapsed = append(collapsed, out)
-	}
-	if !anyChanged {
+	dst = append(dst[:0], ' ')
+	dst = appendCollapsedViewBytes(dst, viewA, minRun, keepCount)
+	dst = appendCollapsedViewBytes(dst, viewB, minRun, keepCount)
+	if len(dst) <= 1 {
 		return nil
 	}
-	return joinPaddedTokens(collapsed)
+	return dst
 }
 
-func collapseTokenRuns(tok string, minRun, keepCount int) (string, bool) {
-	var b strings.Builder
-	changed := false
+func hasRepeatedLetterRunBytes(buf []byte, minRun int) bool {
+	if len(buf) == 0 {
+		return false
+	}
 	var prev rune
 	runLen := 0
+	for i := 0; i < len(buf); {
+		b := buf[i]
+		if b < utf8.RuneSelf {
+			if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') {
+				if rune(b) == prev {
+					runLen++
+					if runLen >= minRun {
+						return true
+					}
+				} else {
+					prev = rune(b)
+					runLen = 1
+				}
+			} else {
+				prev = 0
+				runLen = 0
+			}
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRune(buf[i:])
+		if unicode.IsLetter(r) {
+			if r == prev {
+				runLen++
+				if runLen >= minRun {
+					return true
+				}
+			} else {
+				prev = r
+				runLen = 1
+			}
+		} else {
+			prev = 0
+			runLen = 0
+		}
+		i += size
+	}
+	return false
+}
 
-	flushRun := func() {
+func appendCollapsedViewBytes(dst, view []byte, minRun, keepCount int) []byte {
+	trimmed := bytes.TrimSpace(view)
+	if len(trimmed) == 0 {
+		return dst
+	}
+	var prev rune
+	runLen := 0
+	flush := func() {
 		if runLen == 0 {
 			return
 		}
 		emitCount := runLen
 		if runLen >= minRun {
 			emitCount = keepCount
-			changed = true
 		}
 		for i := 0; i < emitCount; i++ {
-			b.WriteRune(prev)
+			dst = utf8.AppendRune(dst, prev)
 		}
+		runLen = 0
+		prev = 0
 	}
-
-	for _, r := range tok {
+	for i := 0; i < len(trimmed); {
+		r, size := utf8.DecodeRune(trimmed[i:])
 		if r == prev && unicode.IsLetter(r) {
 			runLen++
-			continue
+		} else {
+			flush()
+			prev = r
+			runLen = 1
 		}
-		flushRun()
-		prev = r
-		runLen = 1
+		i += size
 	}
-	flushRun()
-	if !changed {
-		return tok, false
-	}
-	return b.String(), true
+	flush()
+	return append(dst, ' ')
 }
+
+const suspiciousTrimCutset = `.,!?:;"'()[]{}«»*_~`
 
 // extractSuspiciousTokens strips outer Markdown/punctuation wrappers and keeps
 // only tokens that mix at least one letter with at least one intra-token mask
 // character or digit.
 func extractSuspiciousTokens(canon string) []string {
-	var out []string
-	for _, field := range strings.Fields(canon) {
-		tok := strings.Trim(field, `.,!?:;"'()[]{}«»*_~`)
-		if tok == "" {
+	var sc checkScratch
+	for pos := 0; pos < len(canon); {
+		field, nextPos := nextSpaceField([]byte(canon), pos)
+		pos = nextPos
+		if len(field) == 0 {
+			break
+		}
+		collectFieldSuspicious(field, &sc)
+	}
+	return sc.suspicious
+}
+
+func collectFieldSuspicious(field []byte, sc *checkScratch) {
+	tok := bytes.Trim(field, suspiciousTrimCutset)
+	if len(tok) == 0 {
+		return
+	}
+	if isSuspiciousTokenBytes(tok) {
+		sc.suspicious = append(sc.suspicious, string(tok))
+	}
+	if bytes.IndexAny(tok, "!$@") >= 0 {
+		collectSplitSuspicious(tok, sc)
+	}
+}
+
+func collectSplitSuspicious(tok []byte, sc *checkScratch) {
+	sc.partSpans = sc.partSpans[:0]
+	start := 0
+	for i := 0; i <= len(tok); i++ {
+		if i < len(tok) && tok[i] != '!' && tok[i] != '$' && tok[i] != '@' {
 			continue
 		}
-		if isSuspiciousToken(tok) {
-			out = append(out, tok)
+		raw := tok[start:i]
+		trimmedLeft := bytes.TrimLeft(raw, suspiciousTrimCutset)
+		part := bytes.TrimRight(trimmedLeft, suspiciousTrimCutset)
+		if len(part) > 0 {
+			pStart := start + (len(raw) - len(trimmedLeft))
+			sc.partSpans = append(sc.partSpans, [2]int{pStart, pStart + len(part)})
 		}
-		if strings.ContainsAny(tok, "!$@") {
-			out = appendSplitSuspiciousParts(out, tok)
+		start = i + 1
+	}
+	if len(sc.partSpans) < 2 {
+		return
+	}
+	for _, sp := range sc.partSpans {
+		part := tok[sp[0]:sp[1]]
+		if isSuspiciousTokenBytes(part) {
+			sc.suspicious = append(sc.suspicious, string(part))
 		}
 	}
-	return out
 }
 
-func appendSplitSuspiciousParts(out []string, tok string) []string {
-	parts := strings.FieldsFunc(tok, func(r rune) bool {
-		return r == '!' || r == '$' || r == '@'
-	})
-	if len(parts) < 2 {
-		return out
-	}
-	for _, part := range parts {
-		part = strings.Trim(part, `.,!?:;"'()[]{}«»*_~`)
-		if part != "" && isSuspiciousToken(part) {
-			out = append(out, part)
-		}
-	}
-	return out
-}
-
-func isSuspiciousToken(tok string) bool {
+func isSuspiciousTokenBytes(tok []byte) bool {
 	hasLetter := false
 	hasMask := false
-	for i, r := range tok {
-		if unicode.IsLetter(r) {
-			hasLetter = true
+	for i := 0; i < len(tok); {
+		b := tok[i]
+		if b < utf8.RuneSelf {
+			if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') {
+				hasLetter = true
+			} else if isMaskOrDigit(rune(b), i > 0) {
+				hasMask = true
+			}
+			i++
 			continue
 		}
-		if isMaskOrDigit(r, i > 0) {
+		r, size := utf8.DecodeRune(tok[i:])
+		if unicode.IsLetter(r) {
+			hasLetter = true
+		} else if isMaskOrDigit(r, i > 0) {
 			hasMask = true
 		}
+		i += size
 	}
 	return hasLetter && hasMask
 }

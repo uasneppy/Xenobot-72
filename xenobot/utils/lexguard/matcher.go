@@ -23,13 +23,13 @@ type maskedSpec struct {
 }
 
 type matcherEngine struct {
-	masterAC     *ahocorasick.Matcher
-	hardcoreAC   *ahocorasick.Matcher
-	ruleMeta     []ruleEntry
-	hardcoreMeta []ruleEntry
-	masked       []*maskedSpec
-	safeWords    map[string]struct{}
-	safePrefixes []string
+	masterAC        *ahocorasick.Matcher
+	hardcoreAC      *ahocorasick.Matcher
+	ruleMeta        []ruleEntry
+	hardcoreMeta    []ruleEntry
+	masked          []*maskedSpec
+	safeWords       map[string]struct{}
+	safePrefixBytes [][]byte
 }
 
 var engine matcherEngine
@@ -44,10 +44,14 @@ func init() {
 }
 
 func compileEngine(rules []ruleEntry, masked []*maskedSpec, safeWords map[string]struct{}, safePrefixes []string) matcherEngine {
+	prefixBytes := make([][]byte, len(safePrefixes))
+	for i, p := range safePrefixes {
+		prefixBytes[i] = []byte(p)
+	}
 	eng := matcherEngine{
-		masked:       masked,
-		safeWords:    safeWords,
-		safePrefixes: safePrefixes,
+		masked:          masked,
+		safeWords:       safeWords,
+		safePrefixBytes: prefixBytes,
 	}
 
 	if len(rules) > 0 {
@@ -95,17 +99,17 @@ func compileEngine(rules []ruleEntry, masked []*maskedSpec, safeWords map[string
 
 // matchViews checks all normalized views and suspicious tokens in priority order,
 // fast-failing on the first unexcused violation.
-func (e *matcherEngine) matchViews(views normalizedViews) (Result, bool) {
+func (e *matcherEngine) matchViews(views *normalizedViews) (Result, bool) {
 	res, _, ok := e.evalViews(views, false)
 	return res, ok
 }
 
-func (e *matcherEngine) inspectViews(views normalizedViews) []hit {
+func (e *matcherEngine) inspectViews(views *normalizedViews) []hit {
 	_, hits, _ := e.evalViews(views, true)
 	return hits
 }
 
-func (e *matcherEngine) evalViews(views normalizedViews, collectAll bool) (Result, []hit, bool) {
+func (e *matcherEngine) evalViews(views *normalizedViews, collectAll bool) (Result, []hit, bool) {
 	stages := [...]struct {
 		ac   *ahocorasick.Matcher
 		meta []ruleEntry
@@ -244,8 +248,8 @@ func (e *matcherEngine) isSafeToken(tok []byte) bool {
 			return true
 		}
 	}
-	for _, prefix := range e.safePrefixes {
-		if strings.HasPrefix(string(tok), prefix) {
+	for _, prefix := range e.safePrefixBytes {
+		if bytes.HasPrefix(tok, prefix) {
 			return true
 		}
 	}

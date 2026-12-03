@@ -14,8 +14,10 @@ func Check(text string) Result {
 	if strings.TrimSpace(text) == "" {
 		return Result{}
 	}
-	views := buildViews(text)
-	if res, ok := engine.matchViews(views); ok {
+	sc := getScratch()
+	defer putScratch(sc)
+	views := buildViewsWithScratch(text, sc)
+	if res, ok := engine.matchViews(&views); ok {
 		return res
 	}
 	return Result{}
@@ -39,5 +41,5 @@ func inspectAll(text string) []hit {
 		return nil
 	}
 	views := buildViews(text)
-	return engine.inspectViews(views)
+	return engine.inspectViews(&views)
 }
