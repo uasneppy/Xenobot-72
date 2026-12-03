@@ -551,6 +551,9 @@ func collectViewBTokens(canon string) ([]string, bool) {
 }
 
 func singleLetterField(field string) (string, bool) {
+	if isFormatPlaceholder(field) {
+		return "", false
+	}
 	trimmed := strings.TrimFunc(field, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	})
@@ -562,6 +565,14 @@ func singleLetterField(field string) (string, bool) {
 		return "", false
 	}
 	return trimmed, true
+}
+
+func isFormatPlaceholder(field string) bool {
+	core := strings.Trim(field, "()[]{}.,!?:;\"'«»*_~")
+	if len(core) != 2 || core[0] != '%' {
+		return false
+	}
+	return strings.ContainsRune("sdvfqxtpbcogeXUT", rune(core[1]))
 }
 
 func isSeparatorOnlyField(field string) bool {
