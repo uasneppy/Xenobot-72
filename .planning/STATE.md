@@ -4,17 +4,17 @@ milestone: v1.5
 milestone_name: AI Guardrails, Anti-Hallucination & Authority Control
 current_phase: 40
 current_phase_name: Deterministic Lexical Guard Core
-status: executing
-stopped_at: Completed 40-02-PLAN.md
-last_updated: "2026-12-03T15:36:25.932Z"
+status: verifying
+stopped_at: Completed 40-03-PLAN.md
+last_updated: "2026-12-03T15:41:21.238Z"
 last_activity: 2026-12-03
 last_activity_desc: Roadmap created for Milestone v1.5 (Phases 40–43, 18/18 requirements mapped)
-state_head: 2cfe0911229a5c908c9ecd36e310965ddb68459e
+state_head: e4ccf76a04be3a8fb881601054e08a9d6b12b06e
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 3
-  completed_plans: 2
+  completed_plans: 3
   percent: 0
 ---
 
@@ -32,7 +32,7 @@ See: .planning/ROADMAP.md (v1.5 AI Guardrails, Anti-Hallucination & Authority Co
 
 Phase: 40 (Deterministic Lexical Guard Core) — Executing
 Plan: 3 of 3 in current phase
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-03 — Roadmap created for Milestone v1.5 (Phases 40–43, 18/18 requirements mapped)
 
 Progress: [░░░░░░░░░░] 0%
@@ -282,6 +282,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 39 P18 | 20min | 1 tasks | 2 files |
 | Phase 39 P19 | 20min | 2 tasks | 12 files |
 | Phase 40 P02 | 8min | 2 tasks | 3 files |
+| Phase 40 P03 | 4min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -453,6 +454,7 @@ Recent decisions affecting current work:
 - [Phase 40]: Separated nonEmptyPrefixStems for bare єб so Tier B єбн is not shadowed by Tier A єб
 - [Phase 40]: Placed опущений on Tier B strict whole-word boundaries so пропущено never collides
 - [Phase 40]: Canonicalized safeWords keys at init via canonicalizeText for exact runtime view parity
+- [Phase 40]: Excluded printf format placeholders (%s, %d, etc.) in singleLetterField instead of weakening Tier B 'ass' or altering shipped es.yml/fr.yml templates
 
 ### Pending Todos
 
@@ -604,8 +606,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-03T15:36:10.922Z
-Stopped at: Completed 40-02-PLAN.md
+Last session: 2026-12-03T15:41:21.217Z
+Stopped at: Completed 40-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

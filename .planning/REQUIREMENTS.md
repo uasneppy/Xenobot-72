@@ -17,7 +17,7 @@
 - [x] **LEX-01**: Pure leaf package `xenobot/utils/lexguard` (only Go stdlib + `golang.org/x/text` + `github.com/cloudflare/ahocorasick`, verified by `leaf_test.go`) encodes 100% of all 12 categories from `.planning/notes/v1.5-forbidden-lexicon.md` with no truncated or dropped entries.
 - [x] **LEX-02**: `lexguard` normalizer strips invisible/bidi/zero-width runes, applies NFKC and combining-mark stripping, coalesces spaced/punctuated obfuscations (`х у й`, `п.и.з.д.а`), folds script-scoped Cyrillic↔Latin homoglyphs and leetspeak (`x0й`, `п1зда`, `eб4ть`), and detects partially censored tokens (`х*й`, `п*зда`, `єб*ть`).
 - [x] **LEX-03**: Tiered matcher (`ahocorasick.Contains` fast path, small compiled RE2 set for masked forms, strict Unicode word boundaries for short abbreviations like `хз`/`бл`/`ор`/`нах`/`сук`) enforces a safe-word allowlist covering Section 12 neutral medical/anatomical/scientific terms and UK/RU/EN Scunthorpe collisions (`страхування`, `команда`, `художник`, `новинах`, `document`, `assume`).
-- [ ] **LEX-04**: Automated golden test suite proves zero false positives across Xenobot-72's own shipped prose (`persona.md`, `persona_uk.md`, `archive.md`, and all 8 `locales/*.yml`) and verified detection across a multilingual UK/RU/Surzhyk/EN adversarial corpus under `-race`.
+- [x] **LEX-04**: Automated golden test suite proves zero false positives across Xenobot-72's own shipped prose (`persona.md`, `persona_uk.md`, `archive.md`, and all 8 `locales/*.yml`) and verified detection across a multilingual UK/RU/Surzhyk/EN adversarial corpus under `-race`.
 
 ### System Prompts & Context/Storage Hygiene
 
@@ -72,7 +72,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LEX-01 | Phase 40 | Complete |
 | LEX-02 | Phase 40 | Complete |
 | LEX-03 | Phase 40 | Complete |
-| LEX-04 | Phase 40 | Pending |
+| LEX-04 | Phase 40 | Complete |
 | HYG-01 | Phase 41 | Pending |
 | HYG-02 | Phase 41 | Pending |
 | HYG-03 | Phase 41 | Pending |
