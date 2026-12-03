@@ -138,6 +138,9 @@ func TestPreprocessHTMLURLAndMentions(t *testing.T) {
 		if got := stripHTMLAndURLs("<p>привіт</p><br>світ"); got != " привіт  світ" {
 			t.Errorf("block HTML tag strip = %q, want %q", got, " привіт  світ")
 		}
+		if got := stripHTMLAndURLs("<p>привіт</p><br/>світ"); got != " привіт  світ" {
+			t.Errorf("self-closing <br/> strip = %q, want %q", got, " привіт  світ")
+		}
 		if got := stripHTMLAndURLs("Привіт <текст> та <N|me|2h>"); got != "Привіт <текст> та <N|me|2h>" {
 			t.Errorf("placeholders altered: %q", got)
 		}
@@ -188,6 +191,12 @@ func TestUnicodeCanonicalizationAndClusterSafeMn(t *testing.T) {
 		}
 		if got := Check("х\u200bу\u202eй"); !got.Blocked {
 			t.Errorf("ZWSP+RLO bypass not blocked: %+v", got)
+		}
+		if got := canonicalizeText("х\u20ddуй"); got != "хуй" {
+			t.Errorf("U+20DD enclosing mark: canonicalizeText = %q, want %q", got, "хуй")
+		}
+		if got := Check("х\u20ddуй"); !got.Blocked {
+			t.Errorf("U+20DD enclosing mark bypass not blocked: %+v", got)
 		}
 	})
 
@@ -286,13 +295,18 @@ func TestMultiViewNormalizerAndAntiBypass(t *testing.T) {
 
 	t.Run("View B single-letter coalescing", func(t *testing.T) {
 		t.Parallel()
-		for _, obf := range []string{"п.и.з.д.а", "х🔥у🔥й", "х 🔥 у 🔥 й", "х у й"} {
+		for _, obf := range []string{
+			"п.и.з.д.а", "х🔥у🔥й", "х 🔥 у 🔥 й", "х у й",
+			"п 1 з д а", "x 0 й", "s h 1 t", "х * й", "п * з д а", "f * c k",
+		} {
 			if got := Check(obf); !got.Blocked {
 				t.Errorf("coalescing %q not blocked: %+v", obf, got)
 			}
 		}
-		if got := Check("я і ти"); got.Blocked {
-			t.Errorf("2-word single-letter phrase falsely blocked: %+v", got)
+		for _, safe := range []string{"я і ти", "2 0 2 6", "1 2 3 4"} {
+			if got := Check(safe); got.Blocked {
+				t.Errorf("safe spaced phrase %q falsely blocked: %+v", safe, got)
+			}
 		}
 		if got := string(buildViews("х.з").viewB); got != " хз " {
 			t.Errorf("viewB(х.з) = %q, want %q", got, " хз ")
@@ -622,9 +636,12 @@ func TestMaskedAndLeetspeakTokens(t *testing.T) {
 	t.Parallel()
 
 	blocked := []string{
-		"х*й", "п*зда", "єб*ть", "бл*ть",
-		"x0й", "п1зда", "eб4ть",
-		"f*ck", "sh*t", "b*tch", "c*nt",
+		"х*й", "п*зда", "пиз*а", "су*а", "е*ать", "єб*ть", "бл*ть",
+		"x0й", "x0y", "п1зда", "eб4ть",
+		"f*ck", "f***ing", "f*ckers", "sh*t", "b*tch", "c*nt",
+		"@f*ck", "@х*й", "@п*зда",
+		"Ой!Блять", "ти!дебіл", "oh!shit", "ти!чмо", "привіт!хуй", "привіт@хуй", "ти$дебіл",
+		"привіт!х*й", "привіт@х*й",
 	}
 	for _, s := range blocked {
 		s := s
@@ -636,7 +653,7 @@ func TestMaskedAndLeetspeakTokens(t *testing.T) {
 		})
 	}
 
-	safe := []string{"*рахуй*", "_код_", "455", "0x0e"}
+	safe := []string{"*рахуй*", "_код_", "455", "0x0e", "sl0t", "sl0ts", "Ой!Привіт", "test@example.com"}
 	for _, s := range safe {
 		s := s
 		t.Run("safe/"+s, func(t *testing.T) {
