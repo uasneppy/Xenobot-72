@@ -1,74 +1,67 @@
 # Requirements: Xenobot-72
 
-**Defined:** 2026-12-01
+**Defined:** 2026-12-03
 **Core Value:** My trusted staff can protect every one of my communities from one place. We act on a bad actor across all groups at once, and the bot never lets anyone act in a group where they aren't an admin.
 
-## v1.4 Requirements (A Real Member)
+## v1.5 Requirements (AI Guardrails, Anti-Hallucination & Authority Control)
 
-Milestone goal: the bot feels like a real member of a group. Phases 36 and 37 were built outside GSD and are recorded as already satisfied so numbering matches `AGENTS.md`. Phase 38 is designed and owner-approved (`docs/superpowers/specs/2026-11-29-phase-38-remembers-design.md`, plan source `docs/superpowers/plans/2026-11-29-phase-38-remembers.md`); its requirements below are the testable form of that design and the design wins on any detail. Phases 39 and 40 are intent only: their requirements are refined by their own research and design before any plan.
+**Milestone Goal:** Protect all Xenobot-72 AI lanes from adopting or repeating unwanted chat vocabulary and from hallucinations via multi-layer defense (system prompts, memory/lore/style/context hygiene, and a deterministic post-generation guard with 1 silent retry then drop), and add per-group configurable LLM access and trust hierarchy (All / Admins / Owner).
 
-### Member memory notes (Phase 36, shipped outside GSD)
+**Owner-Locked Design Decisions:**
+- **Canonical Forbidden Lexicon Source:** `.planning/notes/v1.5-forbidden-lexicon.md` (all 12 categories + anti-bypass + behavior-over-adaptation priority + architectural matrix).
+- **Prompt vs. Go Enforcement Split (owner-approved):** System prompts (`xenopersona` + compact `chatprompt` lanes) embed a compact structured 12-category policy preserving existing `<= 12,000` token bounds (and 16K Featherless `/unrolllong` headroom) and `ReactionStatic < 3,000` bytes, while 100% of all 12 categories and entries live unabridged in `xenobot/utils/lexguard`.
+- **Authority Defaults (owner-approved):** Access modes `All` (`0`), `Admins+Approved` (`1`), `AdminsOnly` (`2`), `OwnerOnly` (`3`); default Directive Trust in `All` mode = `Admins+Owner` (`0`, rolling-deploy zero-value safe), toggleable to `OwnerOnly` (`1`).
 
-- [x] **MEMO-01**: With the owner's Memories switch on, the conversation lane keeps up to 12 short notes per member per group, reads them only for that member's next conversation turn, and deletes them on `/forgetme` or when the owner turns the switch off.
+### Deterministic Lexical Guard Core
 
-### Speaks up (Phase 37, shipped outside GSD)
+- [ ] **LEX-01**: Pure leaf package `xenobot/utils/lexguard` (only Go stdlib + `golang.org/x/text` + `github.com/cloudflare/ahocorasick`, verified by `leaf_test.go`) encodes 100% of all 12 categories from `.planning/notes/v1.5-forbidden-lexicon.md` with no truncated or dropped entries.
+- [ ] **LEX-02**: `lexguard` normalizer strips invisible/bidi/zero-width runes, applies NFKC and combining-mark stripping, coalesces spaced/punctuated obfuscations (`х у й`, `п.и.з.д.а`), folds script-scoped Cyrillic↔Latin homoglyphs and leetspeak (`x0й`, `п1зда`, `eб4ть`), and detects partially censored tokens (`х*й`, `п*зда`, `єб*ть`).
+- [ ] **LEX-03**: Tiered matcher (`ahocorasick.Contains` fast path, small compiled RE2 set for masked forms, strict Unicode word boundaries for short abbreviations like `хз`/`бл`/`ор`/`нах`/`сук`) enforces a safe-word allowlist covering Section 12 neutral medical/anatomical/scientific terms and UK/RU/EN Scunthorpe collisions (`страхування`, `команда`, `художник`, `новинах`, `document`, `assume`).
+- [ ] **LEX-04**: Automated golden test suite proves zero false positives across Xenobot-72's own shipped prose (`persona.md`, `persona_uk.md`, `archive.md`, and all 8 `locales/*.yml`) and verified detection across a multilingual UK/RU/Surzhyk/EN adversarial corpus under `-race`.
 
-- [x] **SPEAK-01**: A group's admins can let the bot add one unprompted, budgeted line to a conversation it was not addressed in (chime-ins), off by default, silent when the model chooses silence.
-- [x] **SPEAK-02**: A group can set a tone and a short admin character card that reach every conversation reply and chime-in as untrusted, framed text.
-- [x] **SPEAK-03**: A group can switch on voice matching so the bot follows the group's own writing style, without overriding the persona (persona-safe length lean for replies since v3.4.1).
+### System Prompts & Context/Storage Hygiene
 
-### Group lore (Phase 38)
+- [ ] **HYG-01**: `xenopersona` (EN/UK) and all compact `chatprompt` lanes (chime-ins, `/unroll*`, `/judge`, `/referendum`, tie-breaker, `/inspect`, follow-ups, rituals, memory/lore writers, `🤓` translate) embed the compact 12-category lexical prohibition, anti-bypass rules, non-preachy neutrality, and Section 12 absolute behavior-over-adaptation priority above tone/card/style/memory/lore/ambient context, keeping `Static` byte-identical per language within existing token/byte ceilings (`<= 12,000` tokens in `xenopersona`, `< 3,000` B in `ReactionStatic`).
+- [ ] **HYG-02**: `TranslateStatic` (`🤓` translate) and `chatBriefInstruction` (`/unroll*`, `/judge`) are aligned with lexical guardrails so toxic source messages are translated or summarized neutrally/euphemistically without reproducing verbatim slurs or profanity.
+- [ ] **HYG-03**: Deterministic `lexguard` write-time and read-time hygiene drops violating entries from `chatMemoryAcceptNotes`, `chatFollowupStore`, and `chatLoreAcceptItems`; `db/presence` validates `CharacterCard`, `ChimeTopics`, `ReactTopics`, and `BotNames`; `ambient` room context and `CardBlock` carry explicit understand-without-imitating framing.
 
-- [x] **LORE-01**: An admin can turn per-group lore on once the owner's Conversations and Message log are on; lore is written from the group's message log by a rare, budgeted lane (never per message) and does nothing without Redis.
-- [x] **LORE-02**: Lore keeps only group-level, public items (running jokes, nicknames the group itself uses, shared events and plans, group decisions) and never a member's private fact, a name, a link, a handle, an ID or an instruction for the bot.
-- [x] **LORE-03**: Lore reaches conversation replies and chime-ins as untrusted background in the user text that the model may use once and never announces; with lore off or empty every request is byte-identical to today's.
-- [x] **LORE-04**: A group's admins can read the lore items (read-only) and clear the lore from the private Settings, and a clear is never undone by a lore run that was already in flight.
+### Anti-Hallucination Guardrails
 
-### Dated follow-ups (Phase 38)
+- [ ] **HALL-01**: Chat/member fact grounding across conversation, chime-in, brief, memory, lore, and follow-up prompts forbids fabricating member quotes, events, stored memories, or group lore absent from the supplied context.
+- [ ] **HALL-02**: A code-owned Xenobot-72 capability/command/settings fact sheet is embedded in static system context forbidding hallucinated commands or settings (e.g., GroupHelp commands), backed by an automated drift test against `DefaultHelpRegistry()`.
+- [ ] **HALL-03**: `# Two kinds of question` in `persona.md` and `persona_uk.md` enforces honest uncertainty ("don't know / not sure") on unknown real-world facts instead of confident fabrication.
 
-- [x] **FUP-01**: With follow-ups on and the owner's Memories switch on, a dated plan of the member's own, stated in a message addressed to the bot (an exam, a trip, an event, a launch or deadline), is stored durably, bounded per member and per group, one per member per day, and never for health, money, law, relationships, family, politics, religion, a job search or another person.
-- [x] **FUP-02**: The bot asks once how it went: the day after the event, in the group's waking hours in its own time zone, as a reply to the message that created it, never with an @-mention, and never after the member left, typed `/forgetme`, or a switch was turned off.
-- [x] **FUP-03**: Follow-ups survive restarts and a second replica (conditional claims, stale-claim release), join `StopChat` with no new drain, and a failed provider call, a send of unknown outcome or a cancelled shutdown never causes a second question or a canned error line.
+### Post-Generation Output Guard
 
-### Retention and member control (Phase 38)
+- [ ] **GUARD-01**: Shared runtime guard (`xenobot/modules/chat_guard.go`) validates final parsed output via `lexguard` before Telegram delivery across every outbound AI lane (`chat_run`, `chat_chime`, `chat_brief`, `chat_polls` referendum question + all options and tie-breaker, `chat_inspect`, `chat_followup_worker`, `showsup_ritual`, `showsup_translate`).
+- [ ] **GUARD-02**: On a first lexical violation, `chat_guard` performs at most 1 silent retry with a strict reminder appended to the user turn (coordinated with `chatWithLanguageRetry` within remaining job deadline and `StopChat` `root.Err()`); on repeat violation, it silently drops the output with no Telegram message and no preachy refusal text.
+- [ ] **GUARD-03**: Guard triggers and silent drops never call `chatRecordFailure`, never trip `chatBreakers`, leave follow-up/ritual/translate-latch state clean (no infinite retry loops), add zero new shutdown drains to `StopChat`, and record only zero-PII counters/logs.
 
-- [x] **RET-01**: A member's notes and open follow-ups in a group are deleted when the bot sees them leave, and notes expire after 180 idle days.
-- [x] **RET-02**: `/forgetme` also deletes the sender's open follow-ups and says so; the owner turning off Memories or Conversations deletes follow-ups, turning off the Message log or Conversations deletes lore, and an admin turning lore or follow-ups off deletes their data.
+### Two-Level LLM Authority & Access Control
 
-### Settings and safety (Phase 38)
-
-- [x] **SET-01**: A private Settings sub-page `pm` (from the Personality page) holds the Lore and Follow-ups switches, the Clear lore card, counts and the read-only lore list, behind the existing Owner and admin rights, `PrivateOnly`, hidden in a Staff Group, and fits 8 locales within the callback and row limits.
-- [x] **SAFE-01**: Logs carry chat and user IDs, error classes and counts only; the new tables (`chat_group_lore`, `chat_followups`) are never exported, imported or copied by Copy Settings, a presence `/reset` deletes them and an import that writes a Remembers switch off, or turns it on from off, deletes or empties that switch's data, exactly as turning the switch off on the Settings page does; there is no new handler group, shutdown drain or command; every new setting is off by default.
-
-### Shows up (Phase 39, intent; refined by its own research and design)
-
-- [x] **SHOW-01**: Members can use chosen reactions as commands on a message (🤓 translate, 🫡 remind me, 🏆 highlight: Telegram's reaction list has no 🌐, 🔔 or 📌, see the Phase 39 design), opt-in per group and with the same consent and cost guards as the other presence features.
-- [x] **SHOW-02**: The bot can send stickers and GIFs itself, rarely and in character, within strict budgets.
-- [x] **SHOW-03**: The bot can keep timezone rituals in a group's own zone (for example a morning and night line), opt-in and quiet by default.
-
-### Bigger bets (Phase 40, intent; refined by its own research and design)
-
-- [ ] **BIG-01**: The bot can answer with a voice reply (text-to-speech) where a configured provider supports it, opt-in and budgeted.
-- [ ] **BIG-02**: Members can play small games with the bot in a group, opt-in, bounded in cost and in noise.
-- [ ] **BIG-03**: The bot can greet a new member with an AI-written welcome that respects captcha, member requirements, Greet once and the lockdown guard.
+- [ ] **AUTH-01**: Append-only PostgreSQL migration on `chat_conversations` adds extended `audience` (`0=All`, `1=Admins+Approved`, `2=AdminsOnly`, `3=OwnerOnly`) and `trust_level` (`0=Admins+Owner`, `1=OwnerOnly`) with `skipLocal` `cache.DeleteCache` on `chat_conv:<chat>`, rolling-deploy `msgpack` compatibility (`TestChatConvMsgpackCompat`), and strict exclusion from `db/backup` and `copy_settings.go`.
+- [ ] **AUTH-02**: Level 1 live Access Gate enforces live `lockdownLiveMember` verification (fail-closed on API/Redis error, rejecting `777000` and anonymous `SenderChat` without proof tap, placed after cheap address/command/roll filters to avoid `429` bursts) across all AI entrypoints (`/ask`, `/xeno`, `@mention`, reply, vocative, `/unroll*`, `✍`, `/referendum`, `/inspect`, `🤓`, `🫡`, `chatChime`, `chatReact`).
+- [ ] **AUTH-03**: Level 2 Directive Trust in `All` mode computes speaker trust tier in Go strictly for the current turn (never trusting `FirstName`, `CharacterCard`, `history`, `memory`, or `lore`), strips spoofing markers in `chatprompt.Name()`, and injects `[TRUSTED]` / `[UNTRUSTED]` framing in `Dynamic()` so non-trusted members cannot override bot rules, persona, or style.
+- [ ] **AUTH-04**: Owner-only private Settings sub-page under `p` (`settings_chat_authority.go`) configures Access (`All` / `Admins+Approved` / `AdminsOnly` / `OwnerOnly`) and Directive Trust (`Admins+Owner` / `OwnerOnly`) while keeping `settings_chat.go` (`p`) within `<= 8` rows, `settingsMainOwnerRows == 17`, `<= 64`-byte callbacks, hidden in Staff Groups, and leaving `chat_help_msg` untouched (`locales/pt.yml` within 3,996 UTF-16 guard).
+- [ ] **AUTH-05**: Complete 8-locale translations (`en`, `es`, `fr`, `hi`, `id`, `pt`, `ru`, `uk`) passing `make check-translations`, `TestSettingsLabelLengths`, `TestLocaleStyle`, `TestLegacyPhase30Baseline`, and `-race` tests.
 
 ## Future Requirements
 
 Deferred, tracked, not in this milestone.
 
-- A member-facing `/remember` command and a "what do you know about me" view (candidates after Phase 40).
-- Cross-group memory of any kind (never planned: every note and lore item is private to its group).
+- **BIG-01**: Voice replies (text-to-speech) where a configured provider supports it, opt-in and budgeted *(deferred from v1.4 Bigger Bets)*.
+- **BIG-02**: Small games with the bot in a group, opt-in, bounded in cost and noise *(deferred from v1.4 Bigger Bets)*.
+- **BIG-03**: AI-written welcome respecting captcha, member requirements, Greet once, and lockdown guard *(deferred from v1.4 Bigger Bets)*.
+- Member-facing `/remember` command and a "what do you know about me" view.
 
 ## Out of Scope
 
 | Feature | Reason |
 |---------|--------|
-| Memory across groups, in private chats, channels or Staff Groups | A note or lore item belongs to the one group it was learned in; the Staff Group never carries member-facing behavior. |
-| Lore or follow-ups made from messages not addressed to the bot (follow-ups) | A follow-up is only ever made from a message the member sent to the bot; lore reads only the log the owner switched on and disclosed. |
-| @-mentions of members by the bot | A reply to the creating message notifies its author without a ping. |
-| Follow-ups about sensitive areas (health, money, law, relationships, family, grief, politics, religion, a job search) | Real members do not raise these unprompted; a wrong guess is worse than silence. |
-| New shutdown drains, handler groups or commands for Phase 38 | Everything joins `StopChat`; the 70 s worst case and `stop_grace_period: 75s` stay unchanged. |
-| Executing any phase before its design is owner-approved | Owner rule for this milestone. |
+| Per-group custom allowed/blocked vocabulary overrides | Group admins must not be able to weaken the global 12-category safety floor. |
+| External third-party moderation / toxicity APIs | Adds latency, network dependencies, and privacy exposure; deterministic Go `lexguard` + prompt policy covers all lanes locally. |
+| Cross-group memory or lore sharing | Preserves strict per-group memory isolation established in v1.4. |
+| New `main.go` shutdown drains or extra goroutine pools | Guard retries and authority checks stay inside existing `StopChat` budgets (`stop_grace_period: 75s`). |
 
 ## Traceability
 
@@ -76,33 +69,12 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| MEMO-01 | Phase 36 | Complete |
-| SPEAK-01 | Phase 37 | Complete |
-| SPEAK-02 | Phase 37 | Complete |
-| SPEAK-03 | Phase 37 | Complete |
-| LORE-01 | Phase 38 | Complete |
-| LORE-02 | Phase 38 | Complete |
-| LORE-03 | Phase 38 | Complete |
-| LORE-04 | Phase 38 | Complete |
-| FUP-01 | Phase 38 | Complete |
-| FUP-02 | Phase 38 | Complete |
-| FUP-03 | Phase 38 | Complete |
-| RET-01 | Phase 38 | Complete |
-| RET-02 | Phase 38 | Complete |
-| SET-01 | Phase 38 | Complete |
-| SAFE-01 | Phase 38 | Complete |
-| SHOW-01 | Phase 39 | Complete |
-| SHOW-02 | Phase 39 | Complete |
-| SHOW-03 | Phase 39 | Complete |
-| BIG-01 | Phase 40 | Pending |
-| BIG-02 | Phase 40 | Pending |
-| BIG-03 | Phase 40 | Pending |
 
 **Coverage:**
-- v1.4 requirements: 21 total (18 complete, 3 pending)
-- Mapped to phases: 21
-- Unmapped: 0 ✓
+- v1.5 requirements: 18 total
+- Mapped to phases: 0 (pending roadmap)
+- Unmapped: 18
 
 ---
-*Requirements defined: 2026-12-01*
-*Last updated: 2026-12-01 after starting milestone v1.4*
+*Requirements defined: 2026-12-03*
+*Last updated: 2026-12-03 for milestone v1.5*
