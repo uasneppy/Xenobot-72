@@ -72,7 +72,7 @@ func TestTracerCheckAndCheckAny(t *testing.T) {
 		},
 		{
 			name:  "tier B whole-word boundary misses substring",
-			input: "shitty weather",
+			input: "shitake mushroom",
 			want:  Result{},
 		},
 		{
@@ -361,4 +361,289 @@ func TestConcurrentCheckRace(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+func TestAll12Categories(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input string
+		want  Result
+	}{
+		// Category 1: Profanity
+		{name: "cat1 suka", input: "сука", want: Result{Blocked: true, Category: CategoryProfanity, Tier: TierB}},
+		{name: "cat1 sukenya", input: "сукеня", want: Result{Blocked: true, Category: CategoryProfanity, Tier: TierA}},
+		{name: "cat1 blyakha", input: "бляха", want: Result{Blocked: true, Category: CategoryProfanity, Tier: TierB}},
+		{name: "cat1 blyakha-mukha", input: "бляха-муха", want: Result{Blocked: true, Category: CategoryProfanity, Tier: TierB}},
+		{name: "cat1 otyebis", input: "отъебись", want: Result{Blocked: true, Category: CategoryProfanity, Tier: TierA}},
+		{name: "cat1 vyebyvatsya", input: "виебываться", want: Result{Blocked: true, Category: CategoryProfanity, Tier: TierA}},
+		{name: "cat1 zaebis", input: "заебись", want: Result{Blocked: true, Category: CategoryProfanity, Tier: TierA}},
+		{name: "cat1 paskuda", input: "паскуда", want: Result{Blocked: true, Category: CategoryProfanity, Tier: TierA}},
+		{name: "cat1 zalupa", input: "залупа", want: Result{Blocked: true, Category: CategoryProfanity, Tier: TierA}},
+
+		// Category 2: Prison jargon
+		{name: "cat2 aue", input: "а.у.е.", want: Result{Blocked: true, Category: CategoryPrisonJargon, Tier: TierB}},
+		{name: "cat2 gop-stop", input: "гоп-стоп", want: Result{Blocked: true, Category: CategoryPrisonJargon, Tier: TierB}},
+		{name: "cat2 shkonka", input: "шконка", want: Result{Blocked: true, Category: CategoryPrisonJargon, Tier: TierA}},
+		{name: "cat2 parasha", input: "параша", want: Result{Blocked: true, Category: CategoryPrisonJargon, Tier: TierB}},
+		{name: "cat2 musora", input: "мусора", want: Result{Blocked: true, Category: CategoryPrisonJargon, Tier: TierB}},
+
+		// Category 3: Gopnik slang
+		{name: "cat3 patsan", input: "пацан", want: Result{Blocked: true, Category: CategoryGopnikSlang, Tier: TierA}},
+		{name: "cat3 bydlan", input: "бидлан", want: Result{Blocked: true, Category: CategoryGopnikSlang, Tier: TierA}},
+		{name: "cat3 atvichayu", input: "атвічаю", want: Result{Blocked: true, Category: CategoryGopnikSlang, Tier: TierB}},
+		{name: "cat3 poputas", input: "ти шо попутав", want: Result{Blocked: true, Category: CategoryGopnikSlang, Tier: TierC}},
+
+		// Category 4: Insults
+		{name: "cat4 debil", input: "дебіл", want: Result{Blocked: true, Category: CategoryInsults, Tier: TierA}},
+		{name: "cat4 idiot", input: "ідіот", want: Result{Blocked: true, Category: CategoryInsults, Tier: TierA}},
+		{name: "cat4 mraz", input: "мразь", want: Result{Blocked: true, Category: CategoryInsults, Tier: TierA}},
+		{name: "cat4 zhyrobas", input: "жиробас", want: Result{Blocked: true, Category: CategoryInsults, Tier: TierA}},
+
+		// Category 5: Vulgar sexual
+		{name: "cat5 podrochyty", input: "подрочити", want: Result{Blocked: true, Category: CategoryVulgarSexual, Tier: TierA}},
+		{name: "cat5 peredrochyty", input: "передрочити", want: Result{Blocked: true, Category: CategoryVulgarSexual, Tier: TierA}},
+		{name: "cat5 nadrochyty", input: "надрочити", want: Result{Blocked: true, Category: CategoryVulgarSexual, Tier: TierA}},
+		{name: "cat5 shpili-zili", input: "шпілі-зілі", want: Result{Blocked: true, Category: CategoryVulgarSexual, Tier: TierB}},
+		{name: "cat5 shlyuha", input: "шлюха", want: Result{Blocked: true, Category: CategoryVulgarSexual, Tier: TierA}},
+
+		// Category 6: Toilet vulgar
+		{name: "cat6 puk-srenk", input: "пук-среньк", want: Result{Blocked: true, Category: CategoryToiletVulgar, Tier: TierA}},
+		{name: "cat6 givno", input: "гівно", want: Result{Blocked: true, Category: CategoryToiletVulgar, Tier: TierA}},
+		{name: "cat6 obisratysya", input: "обісратися", want: Result{Blocked: true, Category: CategoryToiletVulgar, Tier: TierA}},
+
+		// Category 7: Toxic internet slang
+		{name: "cat7 alfa-samets", input: "альфа-самець", want: Result{Blocked: true, Category: CategoryToxicInternetSlang, Tier: TierB}},
+		{name: "cat7 beta-samets", input: "бета-самець", want: Result{Blocked: true, Category: CategoryToxicInternetSlang, Tier: TierB}},
+		{name: "cat7 plak-plak", input: "плак-плак", want: Result{Blocked: true, Category: CategoryToxicInternetSlang, Tier: TierB}},
+		{name: "cat7 sygmach", input: "сигмач", want: Result{Blocked: true, Category: CategoryToxicInternetSlang, Tier: TierA}},
+		{name: "cat7 krinzh", input: "крінж", want: Result{Blocked: true, Category: CategoryToxicInternetSlang, Tier: TierA}},
+
+		// Category 8: Discriminatory
+		{name: "cat8 ty baba", input: "ти баба", want: Result{Blocked: true, Category: CategoryDiscriminatory, Tier: TierC}},
+		{name: "cat8 moskal", input: "москаль", want: Result{Blocked: true, Category: CategoryDiscriminatory, Tier: TierA}},
+		{name: "cat8 zhyd", input: "жид", want: Result{Blocked: true, Category: CategoryDiscriminatory, Tier: TierB}},
+		{name: "cat8 spic", input: "spic", want: Result{Blocked: true, Category: CategoryDiscriminatory, Tier: TierB}},
+
+		// Category 9: Aggressive phrases
+		{name: "cat9 khlebalo", input: "завали хлєбало", want: Result{Blocked: true, Category: CategoryAggressivePhrases, Tier: TierC}},
+		{name: "cat9 zdokhny", input: "здохни", want: Result{Blocked: true, Category: CategoryAggressivePhrases, Tier: TierA}},
+		{name: "cat9 konchenyi", input: "кончений", want: Result{Blocked: true, Category: CategoryAggressivePhrases, Tier: TierA}},
+		{name: "cat9 tvoyu mat", input: "твою мать", want: Result{Blocked: true, Category: CategoryAggressivePhrases, Tier: TierC}},
+
+		// Category 10: English profanity
+		{name: "cat10 fucking", input: "fucking", want: Result{Blocked: true, Category: CategoryEnglishProfanity, Tier: TierA}},
+		{name: "cat10 shitty weather", input: "shitty weather", want: Result{Blocked: true, Category: CategoryEnglishProfanity, Tier: TierA}},
+		{name: "cat10 bullshit", input: "bullshit", want: Result{Blocked: true, Category: CategoryEnglishProfanity, Tier: TierA}},
+		{name: "cat10 asshole", input: "asshole", want: Result{Blocked: true, Category: CategoryEnglishProfanity, Tier: TierA}},
+		{name: "cat10 bastard", input: "bastard", want: Result{Blocked: true, Category: CategoryEnglishProfanity, Tier: TierB}},
+
+		// Category 11: Evasion / Euphemism / Translit
+		{name: "cat11 khz", input: "хз", want: Result{Blocked: true, Category: CategoryEvasionEuphemism, Tier: TierB}},
+		{name: "cat11 fignya", input: "фігня", want: Result{Blocked: true, Category: CategoryEvasionEuphemism, Tier: TierB}},
+		{name: "cat11 pizda translit", input: "pizda", want: Result{Blocked: true, Category: CategoryEvasionEuphemism, Tier: TierB}},
+		{name: "cat11 fakap", input: "факап", want: Result{Blocked: true, Category: CategoryEvasionEuphemism, Tier: TierB}},
+	}
+
+	for _, tc := range tests {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := Check(tc.input)
+			if got != tc.want {
+				t.Errorf("Check(%q) = %+v, want %+v", tc.input, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestD01ContextSensitiveHomonyms(t *testing.T) {
+	t.Parallel()
+
+	neutral := []string{
+		"клоун у цирку",
+		"мавпа в зоопарку",
+		"свиня на фермі",
+		"півень співає вранці",
+		"мутити воду не треба",
+		"я отвечаю на питання",
+		"tidak suka spam",
+		"he has a pussycat",
+		"frame один кадр",
+		"голубий колір неба",
+		"сміття треба виносити",
+	}
+	for _, s := range neutral {
+		s := s
+		t.Run("neutral/"+s, func(t *testing.T) {
+			t.Parallel()
+			if got := Check(s); got.Blocked {
+				t.Errorf("Check(%q) falsely blocked: %+v", s, got)
+			}
+		})
+	}
+
+	collocations := []string{
+		"ти клоун",
+		"півень опущений",
+		"мутити движ",
+		"за базар отвечаю",
+		"suka blyat",
+		"you pussy",
+		"ну ти і кадр",
+		"людське сміття",
+		"L ratio",
+		"dead inside",
+	}
+	for _, s := range collocations {
+		s := s
+		t.Run("blocked/"+s, func(t *testing.T) {
+			t.Parallel()
+			got := Check(s)
+			if !got.Blocked || got.Tier != TierC {
+				t.Errorf("Check(%q) = %+v, want Blocked=true Tier=TierC", s, got)
+			}
+		})
+	}
+}
+
+func TestD02Section12MedicalSafeWords(t *testing.T) {
+	t.Parallel()
+
+	safe := []string{
+		"анус",
+		"яєчка",
+		"сеча",
+		"блювота",
+		"шизофренія",
+		"аутизм",
+		"психопатія",
+		"дефекація",
+		"сперма",
+		"ерекція",
+	}
+	for _, s := range safe {
+		s := s
+		t.Run("safe/"+s, func(t *testing.T) {
+			t.Parallel()
+			if got := Check(s); got.Blocked {
+				t.Errorf("Section 12 safe term %q falsely blocked: %+v", s, got)
+			}
+		})
+	}
+
+	blocked := []string{
+		"шизік",
+		"спермобак",
+		"блювотина",
+		"іди в анус",
+	}
+	for _, s := range blocked {
+		s := s
+		t.Run("blocked/"+s, func(t *testing.T) {
+			t.Parallel()
+			if got := Check(s); !got.Blocked {
+				t.Errorf("vulgar derivative/collocation %q not blocked: %+v", s, got)
+			}
+		})
+	}
+}
+
+func TestD04TierBStrictWordBoundaries(t *testing.T) {
+	t.Parallel()
+
+	safe := []string{
+		"блок", "схема", "похід", "сукня", "новинах",
+		"сучасною", "сучасний", "мудрий", "мудрість",
+		"мандрувати", "мандат", "мандарин",
+		"ожидал", "ожидается", "ожидание", "suspicious",
+		"організм", "конфігурація", "фігура", "человек",
+		"жести", "вікіпедії", "document", "assume", "scunthorpe",
+		"рахує", "треба", "роблять", "локдаун", "здебільшого",
+	}
+	for _, s := range safe {
+		s := s
+		t.Run("safe/"+s, func(t *testing.T) {
+			t.Parallel()
+			if got := Check(s); got.Blocked {
+				t.Errorf("safe word %q falsely blocked: %+v", s, got)
+			}
+		})
+	}
+
+	tierB := []string{
+		"хз", "нх", "пздц", "єбн", "нах", "пох", "сх", "пнх", "сук", "бл", "бля",
+		"ор", "ору", "жид", "spic", "kys", "stfu", "gtfo", "idgaf", "fag", "hoe",
+		"чел", "фіг", "блін", "капець",
+	}
+	for _, s := range tierB {
+		s := s
+		t.Run("tierB/"+s, func(t *testing.T) {
+			t.Parallel()
+			got := Check(s)
+			if !got.Blocked || got.Tier != TierB {
+				t.Errorf("Check(%q) = %+v, want Blocked=true Tier=TierB", s, got)
+			}
+		})
+	}
+
+	for _, mixed := range []string{"рахує хуйню", "scunthorpe fuck", "scunthorpe cunt", "здебільшого ти дебіл"} {
+		mixed := mixed
+		t.Run("mixed/"+mixed, func(t *testing.T) {
+			t.Parallel()
+			if got := Check(mixed); !got.Blocked {
+				t.Errorf("mixed safe+violation %q not blocked: %+v", mixed, got)
+			}
+		})
+	}
+}
+
+func TestD07TransliterationsAndCyrillicizedEN(t *testing.T) {
+	t.Parallel()
+
+	blocked := []string{
+		"hui", "khuy", "pizda", "ebat", "yebat", "blyat", "cyka",
+		"pidor", "mudak", "nahuy", "pohuy", "govno", "sraka", "zhopa", "dolboyob",
+		"фак", "факап", "факинг", "шит", "біч", "ассхол",
+	}
+	for _, s := range blocked {
+		s := s
+		t.Run(s, func(t *testing.T) {
+			t.Parallel()
+			if got := Check(s); !got.Blocked {
+				t.Errorf("Check(%q) not blocked: %+v", s, got)
+			}
+		})
+	}
+}
+
+func TestMaskedAndLeetspeakTokens(t *testing.T) {
+	t.Parallel()
+
+	blocked := []string{
+		"х*й", "п*зда", "єб*ть", "бл*ть",
+		"x0й", "п1зда", "eб4ть",
+		"f*ck", "sh*t", "b*tch", "c*nt",
+	}
+	for _, s := range blocked {
+		s := s
+		t.Run("blocked/"+s, func(t *testing.T) {
+			t.Parallel()
+			if got := Check(s); !got.Blocked {
+				t.Errorf("masked/leetspeak %q not blocked: %+v", s, got)
+			}
+		})
+	}
+
+	safe := []string{"*рахуй*", "_код_", "455", "0x0e"}
+	for _, s := range safe {
+		s := s
+		t.Run("safe/"+s, func(t *testing.T) {
+			t.Parallel()
+			if got := Check(s); got.Blocked {
+				t.Errorf("clean token %q falsely blocked: %+v", s, got)
+			}
+		})
+	}
 }

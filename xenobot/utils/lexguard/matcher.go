@@ -36,23 +36,11 @@ var engine matcherEngine
 
 func init() {
 	engine = compileEngine(
-		tracerRules(),
-		nil,
-		nil,
-		nil,
+		buildLexiconRules(),
+		buildMaskedSpecs(),
+		buildSafeWords(),
+		safePrefixes,
 	)
-}
-
-// tracerRules seeds a minimal end-to-end rule set for the leaf tracer slice.
-// Plan 02 replaces these with the full 12-category lexicon in lexicon_data.go.
-func tracerRules() []ruleEntry {
-	return []ruleEntry{
-		{Pattern: " хуй", Category: CategoryProfanity, Tier: TierA, HardcoreRepeat: true},
-		{Pattern: " пизд", Category: CategoryProfanity, Tier: TierA, HardcoreRepeat: true},
-		{Pattern: " shit ", Category: CategoryEnglishProfanity, Tier: TierB},
-		{Pattern: " hui ", Category: CategoryEvasionEuphemism, Tier: TierB},
-		{Pattern: " suka blyat ", Category: CategoryEvasionEuphemism, Tier: TierC},
-	}
 }
 
 func compileEngine(rules []ruleEntry, masked []*maskedSpec, safeWords map[string]struct{}, safePrefixes []string) matcherEngine {
@@ -63,16 +51,31 @@ func compileEngine(rules []ruleEntry, masked []*maskedSpec, safeWords map[string
 	}
 
 	if len(rules) > 0 {
-		masterPatterns := make([]string, 0, len(rules))
+		seen := make(map[string]int, len(rules))
 		eng.ruleMeta = make([]ruleEntry, 0, len(rules))
-
-		var hardcorePatterns []string
 		for _, r := range rules {
-			if r.Pattern == "" {
+			pat := normalizePattern(r.Pattern)
+			if pat == "" {
 				continue
 			}
-			masterPatterns = append(masterPatterns, r.Pattern)
+			if idx, ok := seen[pat]; ok {
+				if r.HardcoreRepeat {
+					eng.ruleMeta[idx].HardcoreRepeat = true
+				}
+				if r.SafeCheck {
+					eng.ruleMeta[idx].SafeCheck = true
+				}
+				continue
+			}
+			r.Pattern = pat
+			seen[pat] = len(eng.ruleMeta)
 			eng.ruleMeta = append(eng.ruleMeta, r)
+		}
+
+		masterPatterns := make([]string, len(eng.ruleMeta))
+		var hardcorePatterns []string
+		for i, r := range eng.ruleMeta {
+			masterPatterns[i] = r.Pattern
 			if r.HardcoreRepeat {
 				hardcorePatterns = append(hardcorePatterns, r.Pattern)
 				eng.hardcoreMeta = append(eng.hardcoreMeta, r)
@@ -138,7 +141,7 @@ func (e *matcherEngine) matchBuffer(ac *ahocorasick.Matcher, meta []ruleEntry, b
 			continue
 		}
 		entry := meta[idx]
-		if !verifySafe || !entry.SafeCheck || e.hasUnsafeOccurrence(buf, entry.Pattern) {
+		if !verifySafe || !entry.SafeCheck || e.hasUnsafeMatchingToken(buf, entry) {
 			return Result{
 				Blocked:  true,
 				Category: entry.Category,
@@ -163,7 +166,7 @@ func (e *matcherEngine) inspectBuffer(ac *ahocorasick.Matcher, meta []ruleEntry,
 			continue
 		}
 		entry := meta[idx]
-		if !verifySafe || !entry.SafeCheck || e.hasUnsafeOccurrence(buf, entry.Pattern) {
+		if !verifySafe || !entry.SafeCheck || e.hasUnsafeMatchingToken(buf, entry) {
 			out = append(out, hit{
 				Category:  entry.Category,
 				Tier:      entry.Tier,
@@ -216,10 +219,10 @@ func (e *matcherEngine) inspectMaskedTokens(tokens []string, out []hit) []hit {
 	return out
 }
 
-// hasUnsafeOccurrence scans every match of pattern in space-padded buf and
+// hasUnsafeMatchingToken scans every match of meta.Pattern in space-padded buf and
 // returns true if at least one matching token is not excused by safeWords/safePrefixes.
-func (e *matcherEngine) hasUnsafeOccurrence(buf []byte, pattern string) bool {
-	pat := []byte(pattern)
+func (e *matcherEngine) hasUnsafeMatchingToken(buf []byte, meta ruleEntry) bool {
+	pat := []byte(meta.Pattern)
 	if len(pat) == 0 {
 		return false
 	}

@@ -980,7 +980,7 @@ func buildMaskedSpecs() []*maskedSpec {
 func buildSafeWords() map[string]struct{} {
 	out := make(map[string]struct{}, len(safeWordsList))
 	for _, w := range safeWordsList {
-		out[w] = struct{}{}
+		out[canonicalizeText(w)] = struct{}{}
 	}
 	return out
 }
