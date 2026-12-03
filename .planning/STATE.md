@@ -5,16 +5,16 @@ milestone_name: AI Guardrails, Anti-Hallucination & Authority Control
 current_phase: 40
 current_phase_name: Deterministic Lexical Guard Core
 status: executing
-stopped_at: Phase 40 context gathered
-last_updated: "2026-12-03T15:21:34.959Z"
+stopped_at: Completed 40-02-PLAN.md
+last_updated: "2026-12-03T15:36:25.932Z"
 last_activity: 2026-12-03
 last_activity_desc: Roadmap created for Milestone v1.5 (Phases 40–43, 18/18 requirements mapped)
-state_head: a892faf4dc85d2bfc78a33f763936a44074d4f45
+state_head: 2cfe0911229a5c908c9ecd36e310965ddb68459e
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 3
-  completed_plans: 0
+  completed_plans: 2
   percent: 0
 ---
 
@@ -30,8 +30,8 @@ See: .planning/ROADMAP.md (v1.5 AI Guardrails, Anti-Hallucination & Authority Co
 
 ## Current Position
 
-Phase: 40 (Deterministic Lexical Guard Core) — READY TO EXECUTE
-Plan: 0 of TBD in current phase
+Phase: 40 (Deterministic Lexical Guard Core) — Executing
+Plan: 3 of 3 in current phase
 Status: Ready to execute
 Last activity: 2026-12-03 — Roadmap created for Milestone v1.5 (Phases 40–43, 18/18 requirements mapped)
 
@@ -281,6 +281,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 39 P17 | 25min | 1 tasks | 2 files |
 | Phase 39 P18 | 20min | 1 tasks | 2 files |
 | Phase 39 P19 | 20min | 2 tasks | 12 files |
+| Phase 40 P02 | 8min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -449,6 +450,9 @@ Recent decisions affecting current work:
 - [Phase 33]: Updated hardcoded 20-module / fffff literals in settings_backup_test.go, settings_phase30_test.go, and phase30_e2e_test.go to 21-module dynamic/0x1fffff equivalents
 - [Phase 38]: 38-14: the lore view numbers items by global position, cuts at 100 runes then escapes, and a stale press with no lore draws the sub-page
 - [Phase 38]: 38-18: AGENTS.md Testing names come from the code; a missing covdata in the sandbox toolchain was repaired outside the repo
+- [Phase 40]: Separated nonEmptyPrefixStems for bare єб so Tier B єбн is not shadowed by Tier A єб
+- [Phase 40]: Placed опущений on Tier B strict whole-word boundaries so пропущено never collides
+- [Phase 40]: Canonicalized safeWords keys at init via canonicalizeText for exact runtime view parity
 
 ### Pending Todos
 
@@ -600,9 +604,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-03T14:48:15.820Z
-Stopped at: Phase 40 context gathered
-Resume file: .planning/phases/40-deterministic-lexical-guard-core/40-CONTEXT.md
+Last session: 2026-12-03T15:36:10.922Z
+Stopped at: Completed 40-02-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
