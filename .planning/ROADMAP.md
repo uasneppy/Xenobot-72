@@ -93,7 +93,7 @@ Phases 36–37 shipped outside GSD (`v3.2.0`–`v3.4.1`); Phases 38–39 shipped
 - Integer phases (40–43) continue sequentially from v1.4's completed Phase 39 (`phase_naming: "sequential"`).
 - Decimal phases (e.g., 40.1, 41.1): Urgent insertions (marked with INSERTED).
 
-- [ ] **Phase 40: Deterministic Lexical Guard Core** - Pure leaf normalizer and 12-category matcher in `xenobot/utils/lexguard` with Scunthorpe allowlist and multilingual golden corpus
+- [x] **Phase 40: Deterministic Lexical Guard Core** - Pure leaf normalizer and 12-category matcher in `xenobot/utils/lexguard` with Scunthorpe allowlist and multilingual golden corpus (completed 2026-12-03)
 - [ ] **Phase 41: System Prompts, Anti-Hallucination & Context Hygiene** - 12-category lexical rules, 3-scope anti-hallucination, Xenobot-72 fact sheet, and deterministic write/read storage hygiene across prompts, memory, lore, follow-ups, and presence
 - [ ] **Phase 42: Post-Generation Output Guard & Breaker-Safe Retry Pipeline** - Shared post-parse Telegram output guard across all AI delivery lanes with 1 silent retry then silent drop and zero breaker pollution
 - [ ] **Phase 43: Two-Level LLM Authority, Injection Defense & Private Settings UI** - Extended `chat_conversations` schema, live authority gate across all AI entrypoints, directive trust framing in All mode, owner-only private Settings sub-page, and 8-locale parity
@@ -116,7 +116,7 @@ Phases 36–37 shipped outside GSD (`v3.2.0`–`v3.4.1`); Phases 38–39 shipped
   2. `lexguard` normalizes invisible, bidi, and zero-width runes, applies NFKC and combining-mark stripping, coalesces spaced or punctuated obfuscations (`х у й`, `п.и.з.д.а`), folds script-scoped Cyrillic↔Latin homoglyphs and leetspeak (`x0й`, `п1зда`, `eб4ть`), and detects partially censored tokens (`х*й`, `п*зда`, `єб*ть`).
   3. Tiered matching (`ahocorasick.Contains` fast path, small linear-time RE2 masked set, and strict Unicode word boundaries for short abbreviations like `хз`, `бл`, `ор`, `нах`, `сук`) enforces a safe-word allowlist that passes Section 12 neutral medical/anatomical/scientific terms and UK/RU/EN Scunthorpe collisions (`страхування`, `команда`, `художник`, `новинах`, `document`, `assume`) without false positives.
   4. Automated golden tests under `-race` verify zero false positives across Xenobot-72's shipped prose (`persona.md`, `persona_uk.md`, `archive.md`, and all 8 `locales/*.yml`) and verified detection across a multilingual UK/RU/Surzhyk/EN adversarial corpus.
-**Plans**: 3/3 plans executed
+**Plans**: 3/3 plans complete
 - [x] 40-01-PLAN.md
 - [x] 40-02-PLAN.md
 - [x] 40-03-PLAN.md
@@ -163,7 +163,7 @@ Phases execute in numeric order: 40 → 41 → 42 → 43
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 40. Deterministic Lexical Guard Core | v1.5 | 3/3 | In Progress | - |
+| 40. Deterministic Lexical Guard Core | v1.5 | 3/3 | Complete    | 2026-12-03 |
 | 41. System Prompts, Anti-Hallucination & Context Hygiene | v1.5 | 0/TBD | Not started | - |
 | 42. Post-Generation Output Guard & Breaker-Safe Retry Pipeline | v1.5 | 0/TBD | Not started | - |
 | 43. Two-Level LLM Authority, Injection Defense & Private Settings UI | v1.5 | 0/TBD | Not started | - |
