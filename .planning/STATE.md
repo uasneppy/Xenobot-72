@@ -4,17 +4,17 @@ milestone: v1.5
 milestone_name: AI Guardrails, Anti-Hallucination & Authority Control
 current_phase: 42
 current_phase_name: Post-Generation Output Guard & Breaker-Safe Retry Pipeline
-status: planning
-stopped_at: Phase 41 complete, ready to plan Phase 42
-last_updated: "2026-12-04T14:39:49.005Z"
+status: executing
+stopped_at: Completed 42-01-PLAN.md
+last_updated: "2026-12-04T15:14:15.050Z"
 last_activity: 2026-12-04
-last_activity_desc: Phase 41 complete, transitioned to Phase 42
-state_head: c4dc164a59ac3415bee9c860e3336ead1b9826de
+last_activity_desc: Completed 42-01-PLAN.md (Wave 1 guard core + conversation & chime lanes)
+state_head: 4e0d1dde2891838a93a911a02d398bbf45d52d31
 progress:
   total_phases: 4
   completed_phases: 2
-  total_plans: 6
-  completed_plans: 6
+  total_plans: 9
+  completed_plans: 7
   percent: 50
 ---
 
@@ -31,9 +31,9 @@ See: .planning/ROADMAP.md (v1.5 AI Guardrails, Anti-Hallucination & Authority Co
 ## Current Position
 
 Phase: 42 — Post-Generation Output Guard & Breaker-Safe Retry Pipeline
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-04 — Phase 41 complete, transitioned to Phase 42
+Plan: 2 of 3
+Status: Executing Phase 42
+Last activity: 2026-12-04 — Completed 42-01-PLAN.md
 
 Progress: [█████░░░░░] 50%
 
@@ -288,6 +288,7 @@ Progress: [█████░░░░░] 50%
 | Phase 41 P01 | 8 min | 2 tasks | 8 files |
 | Phase 41 P02 | 8 min | 3 tasks | 22 files |
 | Phase 41 P03 | 13min | 3 tasks | 21 files |
+| Phase 42 P01 | 10min | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -465,6 +466,7 @@ Recent decisions affecting current work:
 - [Phase 41]: Kept guardrails.go stdlib-only, brace-free, and trigger-word-free; trimmed compact guardrails so chatBriefLong stays at 1,556 B (< 1,600 B) and chatBriefJudge at 2,185 B (< 2,400 B)
 - [Phase 41]: Removed middle-finger and swearing emojis from ReactionStatic SPICY EMOJIS examples while preserving ReactionStatic at 2,306 B (< 3,000 B)
 - [Phase 41]: Defined presence.ErrLexicalViolation mapped to 8-locale settings_pf_refuse_lexical; shared chatFilterLexClean preserves raw existing slices for CAS ReplaceIf; followupRun.checkHygiene drops dirty rows before timing/member/gate/budget/AI calls
+- [Phase 42]: 42-01: chatGuardEnforce[T] in chat_guard.go uses 12s chatGuardMinRetryRemaining, zero chatRecordFailure, and immutable Static/Dynamic request cloning; chat_run.go coordinates via activeReq and chat_chime.go checks JSON Say before typing/stale checks keeping posted=false on drop
 
 ### Pending Todos
 
@@ -616,8 +618,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-04T14:13:42.084Z
-Stopped at: Phase 41 complete, ready to plan Phase 42
+Last session: 2026-12-04T15:14:14.936Z
+Stopped at: Completed 42-01-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
