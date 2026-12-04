@@ -4,17 +4,17 @@ milestone: v1.5
 milestone_name: AI Guardrails, Anti-Hallucination & Authority Control
 current_phase: 41
 current_phase_name: System Prompts, Anti-Hallucination & Context Hygiene
-status: executing
-stopped_at: Completed 41-02-PLAN.md
-last_updated: "2026-12-04T13:59:52.882Z"
+status: verifying
+stopped_at: Completed 41-03-PLAN.md
+last_updated: "2026-12-04T14:13:42.185Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 40 complete, transitioned to Phase 41
-state_head: c0748c6ba401fe40071f5a935a3e7b6a470f64c9
+state_head: 866cd388898c7d2ed7d15f0d84b96bdaac2b5b9a
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 6
-  completed_plans: 5
+  completed_plans: 6
   percent: 25
 ---
 
@@ -32,7 +32,7 @@ See: .planning/ROADMAP.md (v1.5 AI Guardrails, Anti-Hallucination & Authority Co
 
 Phase: 41 — System Prompts, Anti-Hallucination & Context Hygiene
 Plan: 3 of 3
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-03 — Phase 40 complete, transitioned to Phase 41
 
 Progress: [███░░░░░░░] 25%
@@ -286,6 +286,7 @@ Progress: [███░░░░░░░] 25%
 | Phase 40 P03 | 4min | 2 tasks | 3 files |
 | Phase 41 P01 | 8 min | 2 tasks | 8 files |
 | Phase 41 P02 | 8 min | 3 tasks | 22 files |
+| Phase 41 P03 | 13min | 3 tasks | 21 files |
 
 ## Accumulated Context
 
@@ -462,6 +463,7 @@ Recent decisions affecting current work:
 - [Phase 41]: Inserted FactSheetText() between persona and archive in StaticSystemText/StaticSystemTextFor to preserve prefix/suffix cache invariants
 - [Phase 41]: Kept guardrails.go stdlib-only, brace-free, and trigger-word-free; trimmed compact guardrails so chatBriefLong stays at 1,556 B (< 1,600 B) and chatBriefJudge at 2,185 B (< 2,400 B)
 - [Phase 41]: Removed middle-finger and swearing emojis from ReactionStatic SPICY EMOJIS examples while preserving ReactionStatic at 2,306 B (< 3,000 B)
+- [Phase 41]: Defined presence.ErrLexicalViolation mapped to 8-locale settings_pf_refuse_lexical; shared chatFilterLexClean preserves raw existing slices for CAS ReplaceIf; followupRun.checkHygiene drops dirty rows before timing/member/gate/budget/AI calls
 
 ### Pending Todos
 
@@ -613,8 +615,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-04T13:59:52.785Z
-Stopped at: Completed 41-02-PLAN.md
+Last session: 2026-12-04T14:13:42.084Z
+Stopped at: Completed 41-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
