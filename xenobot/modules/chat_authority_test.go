@@ -4,6 +4,7 @@ package modules
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync/atomic"
@@ -28,7 +29,7 @@ func TestChatAuthorityLiveAccessGate(t *testing.T) {
 		anonGroupChat := int64(-100777)
 
 		var liveCalls atomic.Int64
-		chatSwap(t, &chatLiveMemberRole, func(_ *gotgbot.Bot, _ int64, userID int64) (chatMemberRole, error) {
+		chatSwap(t, &chatLiveMemberRole, func(_ context.Context, _ *gotgbot.Bot, _ int64, userID int64) (chatMemberRole, error) {
 			liveCalls.Add(1)
 			switch userID {
 			case ownerID:
@@ -86,8 +87,9 @@ func TestChatAuthorityLiveAccessGate(t *testing.T) {
 		}
 
 		// Service/anonymous SenderChat rejection even in AudienceEveryone.
-		if allowed, trusted := chatResolveTurnAuthority(ctx, bot, chatconv.Settings{Audience: chatconv.AudienceEveryone}, anonGroupChat, 777000); allowed || trusted {
-			t.Errorf("service user 777000 got (%v, %v), want (false, false)", allowed, trusted)
+		authority, allowed := chatResolveTurnAuthority(ctx, bot, chatconv.Settings{Audience: chatconv.AudienceEveryone}, anonGroupChat, 777000)
+		if allowed || chatSpeakerTrusted(ctx, bot, anonGroupChat, 777000, authority) {
+			t.Errorf("service user 777000 got access %v or trust, want neither", allowed)
 		}
 		// Anonymous ActorChat reaction rejected by chatReactionSenderAllowed.
 		if _, ok := chatReactionSenderAllowed(&gotgbot.MessageReactionUpdated{
@@ -209,88 +211,160 @@ func TestChatAuthorityLiveAccessGate(t *testing.T) {
 		}
 	})
 
-	t.Run("toys translate remind chime and react honor OwnerOnly and live gates", func(t *testing.T) {
+	// One subtest per door, so one environment's swapped seams never reach another's. Each refuses an
+	// administrator under Owner only and then admits the owner, so a door that stopped asking, or one that
+	// the test never reaches, fails.
+	t.Run("referendum", func(t *testing.T) {
+		env := newChatPollEnv(t)
+		admin, owner := env.member("Admin"), env.member("Owner")
+		env.mu.Lock()
+		env.convSettings.Audience = chatconv.AudienceOwnerOnly
+		env.presSettings.ReferendumEnabled = true
+		env.mu.Unlock()
+		chatOwnerAndAdmins(t, owner.Id)
+		env.deliverMessage(env.referendumCmd(admin, 0, "best snack", nil))
+		chatWantProviderCalls(t, env.provider, 0, "an administrator's /referendum")
+		env.deliverMessage(env.referendumCmd(owner, 0, "best snack", nil))
+		chatWantProviderCalls(t, env.provider, 1, "the owner's /referendum")
+	})
+
+	t.Run("inspect", func(t *testing.T) {
+		env := newChatInspectEnv(t)
+		admin, owner := env.member("Admin"), env.member("Owner")
+		env.mu.Lock()
+		env.convSettings.Audience = chatconv.AudienceOwnerOnly
+		env.mu.Unlock()
+		chatOwnerAndAdmins(t, owner.Id)
+		target := env.message(env.member("Author"), 0, "I never said that")
+		env.deliverMessage(env.inspectCmd(admin, 0, target))
+		chatWantProviderCalls(t, env.provider, 0, "an administrator's /inspect")
+		env.deliverMessage(env.inspectCmd(owner, 0, target))
+		chatWantProviderCalls(t, env.provider, 1, "the owner's /inspect")
+	})
+
+	t.Run("AI reactions", func(t *testing.T) {
+		env := newChatReactEnv(t)
+		admin, owner := env.member("Admin"), env.member("Owner")
+		env.mu.Lock()
+		env.convSettings.Audience = chatconv.AudienceOwnerOnly
+		env.mu.Unlock()
+		chatOwnerAndAdmins(t, owner.Id)
+		watch := func(from *gotgbot.User) {
+			chatReactWatch(env.bot, ext.NewContext(env.bot, &gotgbot.Update{UpdateId: 2, Message: env.message(from, "great news today")}, map[string]any{}))
+			chatJobs.wait()
+		}
+		watch(admin)
+		chatWantProviderCalls(t, env.provider, 0, "an AI reaction to an administrator")
+		watch(owner)
+		chatWantProviderCalls(t, env.provider, 1, "an AI reaction to the owner")
+	})
+
+	t.Run("translate", func(t *testing.T) {
+		env := newShowsUpTranslateEnv(t)
+		admin, owner := env.member("Admin"), env.member("Owner")
+		env.mu.Lock()
+		env.convSettings.Audience = chatconv.AudienceOwnerOnly
+		env.mu.Unlock()
+		chatOwnerAndAdmins(t, owner.Id)
+		showsUpTranslateSeed(t, env, 77, "Hola amigos, buenas tardes")
+		showsUpTranslateSeed(t, env, 78, "Hola amigos, buenas noches")
+		showsUpTranslateReact(t, env, 77, admin, nil, []string{showsUpCmdTranslate})
+		chatWantProviderCalls(t, env.provider, 0, "an administrator's translate reaction")
+		showsUpTranslateReact(t, env, 78, owner, nil, []string{showsUpCmdTranslate})
+		chatWantProviderCalls(t, env.provider, 1, "the owner's translate reaction")
+	})
+
+	t.Run("chime-in", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		admin, owner := env.member("Admin"), env.member("Owner")
+		if err := chatconv.SetAudience(context.Background(), env.chatID, chatconv.AudienceOwnerOnly, owner.Id); err != nil {
+			t.Fatal(err)
+		}
+		chatOwnerAndAdmins(t, owner.Id)
+		env.watch(env.message(admin, "hello everyone out there"), nil)
+		chatWantProviderCalls(t, env.provider, 0, "a chime-in on an administrator's message")
+		env.watch(env.message(owner, "hello everyone out there"), nil)
+		chatWantProviderCalls(t, env.provider, 1, "a chime-in on the owner's message")
+	})
+
+	t.Run("PM brief", func(t *testing.T) {
 		ctx := context.Background()
-		pEnv := newChatPollEnv(t)
-		admin := &gotgbot.User{Id: 3001, FirstName: "Admin"}
-		owner := &gotgbot.User{Id: 3002, FirstName: "Owner"}
-		pEnv.mu.Lock()
-		pEnv.convSettings.Audience = chatconv.AudienceOwnerOnly
-		pEnv.presSettings.ReferendumEnabled = true
-		pEnv.mu.Unlock()
-		chatSwap(t, &chatLiveMemberRole, func(_ *gotgbot.Bot, _ int64, userID int64) (chatMemberRole, error) {
-			if userID == owner.Id {
-				return chatRoleOwner, nil
-			}
-			return chatRoleAdmin, nil
-		})
-		cmd := &gotgbot.Message{
-			MessageId: 10, Date: time.Now().Unix(), From: admin, Text: "/referendum best snack",
-			Entities: []gotgbot.MessageEntity{{Type: "bot_command", Offset: 0, Length: 11}},
-			Chat:     gotgbot.Chat{Id: pEnv.chatID, Type: "supergroup", Title: "Facility 7"},
-		}
-		if err := pEnv.dispatcher.ProcessUpdate(pEnv.bot, &gotgbot.Update{UpdateId: 1, Message: cmd}, nil); err != nil {
+		env := newChatEnv(t)
+		presenceCleanup(t, env.chatID)
+		chatLogTurnOn(t, env)
+		LoadPresence(env.dispatcher)
+		admin, owner := env.member("Admin"), env.member("Owner")
+		if err := presence.SetPMBriefReact(ctx, env.chatID, true, owner.Id); err != nil {
 			t.Fatal(err)
 		}
-		chatJobs.wait()
-		if len(pEnv.provider.calls()) != 0 {
-			t.Fatalf("admin /referendum in OwnerOnly called provider")
-		}
-
-		// chatReactWatch in OwnerOnly skips getChatMember in AudienceEveryone and denies admin in OwnerOnly.
-		rEnv := newChatReactEnv(t)
-		rEnv.mu.Lock()
-		rEnv.convSettings.Audience = chatconv.AudienceOwnerOnly
-		rEnv.mu.Unlock()
-		chatSwap(t, &chatLiveMemberRole, func(_ *gotgbot.Bot, _ int64, userID int64) (chatMemberRole, error) {
-			if userID == owner.Id {
-				return chatRoleOwner, nil
-			}
-			return chatRoleAdmin, nil
-		})
-		msg := &gotgbot.Message{
-			MessageId: 50, Date: time.Now().Unix(), From: admin, Text: "great news today",
-			Chat: gotgbot.Chat{Id: rEnv.chatID, Type: "supergroup", Title: "Facility 7"},
-		}
-		chatReactWatch(rEnv.bot, ext.NewContext(rEnv.bot, &gotgbot.Update{UpdateId: 2, Message: msg}, map[string]any{}))
-		chatJobs.wait()
-		if len(rEnv.provider.calls()) != 0 {
-			t.Fatalf("admin chatReactWatch in OwnerOnly called provider")
-		}
-
-		// Translate (🤓) honors OwnerOnly.
-		tEnv := newShowsUpTranslateEnv(t)
-		tEnv.mu.Lock()
-		tEnv.convSettings.Audience = chatconv.AudienceOwnerOnly
-		tEnv.mu.Unlock()
-		chatSwap(t, &chatLiveMemberRole, func(_ *gotgbot.Bot, _ int64, userID int64) (chatMemberRole, error) {
-			if userID == owner.Id {
-				return chatRoleOwner, nil
-			}
-			return chatRoleAdmin, nil
-		})
-		showsUpTranslateSeed(t, tEnv, 77, "Hola amigos, buenas tardes")
-		showsUpTranslateReact(t, tEnv, 77, admin, nil, []string{"🤓"})
-		if len(tEnv.provider.calls()) != 0 {
-			t.Fatalf("admin 🤓 translate in OwnerOnly called provider")
-		}
-
-		// Chime rejects admin in OwnerOnly.
-		cEnv := newChimeEnv(t, presence.ChimeModeOften)
-		if err := chatconv.SetAudience(ctx, cEnv.chatID, chatconv.AudienceOwnerOnly, owner.Id); err != nil {
+		if err := chatconv.SetAudience(ctx, env.chatID, chatconv.AudienceOwnerOnly, owner.Id); err != nil {
 			t.Fatal(err)
 		}
-		chatSwap(t, &chatLiveMemberRole, func(_ *gotgbot.Bot, _ int64, userID int64) (chatMemberRole, error) {
-			if userID == owner.Id {
-				return chatRoleOwner, nil
+		chatOwnerAndAdmins(t, owner.Id)
+		seed := env.message(owner, "context message")
+		env.deliver(seed)
+		react := func(updateID, messageID int64, from *gotgbot.User) {
+			t.Helper()
+			if err := env.dispatcher.ProcessUpdate(env.bot, &gotgbot.Update{UpdateId: updateID, MessageReaction: &gotgbot.MessageReactionUpdated{
+				Chat:      gotgbot.Chat{Id: env.chatID, Type: "supergroup", Title: "Facility 7"},
+				MessageId: messageID, User: from, NewReaction: emojiReactions("✍"),
+			}}, nil); err != nil {
+				t.Fatal(err)
 			}
-			return chatRoleAdmin, nil
+			chatJobs.wait()
+		}
+		lookups := 0
+		inner := chatLiveMemberRole
+		chatSwap(t, &chatLiveMemberRole, func(ctx context.Context, b *gotgbot.Bot, chatID, userID int64) (chatMemberRole, error) {
+			lookups++
+			return inner(ctx, b, chatID, userID)
 		})
-		cEnv.watch(cEnv.message(admin, "hello everyone"), nil)
-		if len(cEnv.provider.calls()) != 0 {
-			t.Fatalf("admin chime in OwnerOnly called provider")
+		react(9001, 999999, admin)
+		if lookups != 0 {
+			t.Fatalf("a reaction on an unlogged message made %d lookups, want 0", lookups)
+		}
+		react(9002, seed.MessageId, admin)
+		chatWantProviderCalls(t, env.provider, 0, "an administrator's PM brief")
+		env.provider.script(chatAnswerText("<reply>A short brief.</reply>"))
+		react(9003, seed.MessageId, owner)
+		chatWantProviderCalls(t, env.provider, 1, "the owner's PM brief")
+	})
+
+	t.Run("remind", func(t *testing.T) {
+		env := newShowsUpRemindEnv(t)
+		admin, owner := env.member("Admin"), env.member("Owner")
+		if err := chatconv.SetAudience(context.Background(), env.chatID, chatconv.AudienceOwnerOnly, owner.Id); err != nil {
+			t.Fatal(err)
+		}
+		chatOwnerAndAdmins(t, owner.Id)
+		env.tap(admin, 501)
+		if rows := env.memberRows(admin.Id); len(rows) != 0 {
+			t.Fatalf("an administrator's reminder was stored under Owner only: %+v", rows)
+		}
+		env.tap(owner, 502)
+		if rows := env.memberRows(owner.Id); len(rows) != 1 {
+			t.Fatalf("the owner's reminders = %+v, want one", rows)
 		}
 	})
+}
+
+// chatOwnerAndAdmins answers every live lookup of the test: ownerID is the creator, everyone else an
+// administrator.
+func chatOwnerAndAdmins(t *testing.T, ownerID int64) {
+	t.Helper()
+	chatSwap(t, &chatLiveMemberRole, func(_ context.Context, _ *gotgbot.Bot, _ int64, userID int64) (chatMemberRole, error) {
+		if userID == ownerID {
+			return chatRoleOwner, nil
+		}
+		return chatRoleAdmin, nil
+	})
+}
+
+func chatWantProviderCalls(t *testing.T, provider *chatFakeProvider, want int, what string) {
+	t.Helper()
+	if got := len(provider.calls()); got != want {
+		t.Fatalf("after %s: %d provider calls, want %d", what, got, want)
+	}
 }
 
 func TestChatAuthorityDirectiveTrust(t *testing.T) {
@@ -311,15 +385,15 @@ func TestChatAuthorityDirectiveTrust(t *testing.T) {
 	}
 
 	// Default TrustAdminsOwner (0): owner and admin -> [TRUSTED], ordinary member + lookup err -> [UNTRUSTED].
-	env.provider.script(chatAnswerText("Reply 1."), chatAnswerText("Reply 2."), chatAnswerText("Reply 3."), chatAnswerText("Reply 4."))
+	env.provider.script(chatAnswerText("Reply 1."), chatAnswerText("Reply 2."), chatAnswerText("Reply 3."))
 
 	// Swap chatLiveMemberRole so errMember returns an error while owner/admin/spoofMember read from fake.
 	origRole := chatLiveMemberRole
-	chatSwap(t, &chatLiveMemberRole, func(b *gotgbot.Bot, chatID, userID int64) (chatMemberRole, error) {
+	chatSwap(t, &chatLiveMemberRole, func(ctx context.Context, b *gotgbot.Bot, chatID, userID int64) (chatMemberRole, error) {
 		if userID == errMember.Id {
 			return chatRoleNone, errors.New("telegram down")
 		}
-		return origRole(b, chatID, userID)
+		return origRole(ctx, b, chatID, userID)
 	})
 
 	env.deliver(env.mention(admin, "greet politely"))
@@ -332,12 +406,16 @@ func TestChatAuthorityDirectiveTrust(t *testing.T) {
 	}
 	// Advance past per-user cooldown on admin by switching chat or resetting cooldown keys.
 	_ = env.rc.Del(ctx, chatCooldownKey(env.chatID, admin.Id)).Err()
-	env.provider.script(chatAnswerText("Reply 5."))
+	env.provider.script(chatAnswerText("Reply 4."), chatAnswerText("Reply 5."))
 	env.deliver(env.mention(admin, "now greet differently"))
+	env.deliver(env.mention(owner, "greet me by name"))
 
 	calls := env.provider.calls()
-	if len(calls) != 4 {
-		t.Fatalf("provider calls = %d, want 4", len(calls))
+	if len(calls) != 5 {
+		t.Fatalf("provider calls = %d, want 5", len(calls))
+	}
+	if !strings.Contains(calls[4].Dynamic, "[TRUSTED]") || strings.Contains(calls[4].Dynamic, "[UNTRUSTED]") {
+		t.Errorf("the owner under TrustOwnerOnly should be [TRUSTED]:\n%s", calls[4].Dynamic)
 	}
 
 	static0 := calls[0].Static
@@ -369,4 +447,120 @@ func TestChatAuthorityDirectiveTrust(t *testing.T) {
 	if idxTrust < 0 || idxCard < 0 || idxTrust > idxCard {
 		t.Errorf("SpeakerTrustLine must precede CardBlock:\n%s", calls[1].Dynamic)
 	}
+}
+
+// authorityMemberClient answers every request with err, or waits for the caller's context, and counts.
+type authorityMemberClient struct {
+	gotgbot.BotClient
+	err   error
+	calls atomic.Int32
+}
+
+func (c *authorityMemberClient) RequestWithContext(ctx context.Context, _, _ string, _ map[string]any, _ *gotgbot.RequestOpts) (json.RawMessage, error) {
+	c.calls.Add(1)
+	if c.err != nil {
+		return nil, c.err
+	}
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// chatRoleClock forgets every remembered answer and gives the test the memory's clock.
+func chatRoleClock(t *testing.T) *time.Time {
+	t.Helper()
+	forget := func() {
+		chatRoleMemo.Lock()
+		defer chatRoleMemo.Unlock()
+		clear(chatRoleMemo.seen)
+	}
+	forget()
+	t.Cleanup(forget)
+	now := time.Now()
+	chatSwap(t, &chatRoleNow, func() time.Time { return now })
+	return &now
+}
+
+// TestChatAuthorityBoundsLookups: a member cannot make the bot ask Telegram about them without limit.
+func TestChatAuthorityBoundsLookups(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("where everyone may talk a flood of mentions costs the lookup of the one answered turn", func(t *testing.T) {
+		env := newChatEnv(t)
+		chatRoleClock(t)
+		member := env.member("Plain")
+		env.fake.setStatus(member.Id, "member")
+		env.provider.script(chatAnswerText("Hello."))
+		before := len(env.client.callsFor("getChatMember"))
+		for range 20 {
+			env.deliver(env.mention(member, "hello"))
+		}
+		if got := len(env.client.callsFor("getChatMember")) - before; got != 1 || len(env.provider.calls()) != 1 {
+			t.Fatalf("20 mentions made %d getChatMember calls and %d provider calls, want 1 and 1", got, len(env.provider.calls()))
+		}
+	})
+
+	t.Run("a refused member is remembered for a short while, an administrator never", func(t *testing.T) {
+		env := newChatEnv(t)
+		now := chatRoleClock(t)
+		if err := chatconv.SetAudience(ctx, env.chatID, chatconv.AudienceAdminsOnly, 1); err != nil {
+			t.Fatal(err)
+		}
+		member := env.member("Plain")
+		env.fake.setStatus(member.Id, "member")
+		lookups := func() int { return len(env.client.callsFor("getChatMember")) }
+		before := lookups()
+		for range 20 {
+			env.deliver(env.mention(member, "hello"))
+		}
+		if got := lookups() - before; got != 1 || len(env.provider.calls()) != 0 {
+			t.Fatalf("20 refused mentions made %d getChatMember calls and %d provider calls, want 1 and 0", got, len(env.provider.calls()))
+		}
+		allows := func() bool {
+			return chatAudienceAllows(ctx, env.bot, chatconv.AudienceAdminsOnly, env.chatID, member.Id)
+		}
+		env.fake.setStatus(member.Id, "administrator")
+		*now = now.Add(chatRoleMemoTTL)
+		if !allows() {
+			t.Fatal("a promotion is not seen once the memory ended")
+		}
+		env.fake.setStatus(member.Id, "member")
+		if allows() {
+			t.Fatal("a demotion did not act at the very next check")
+		}
+	})
+
+	t.Run("a failed lookup is remembered more briefly", func(t *testing.T) {
+		now := chatRoleClock(t)
+		client := &authorityMemberClient{err: errors.New("telegram down")}
+		bot := &gotgbot.Bot{Token: "1:t", BotClient: client}
+		for range 5 {
+			if chatAudienceAllows(ctx, bot, chatconv.AudienceOwnerOnly, -100500, 4242) {
+				t.Fatal("a failed lookup admitted a member")
+			}
+		}
+		if got := client.calls.Load(); got != 1 {
+			t.Fatalf("5 checks during a fault made %d lookups, want 1", got)
+		}
+		*now = now.Add(chatRoleErrorMemoTTL)
+		chatAudienceAllows(ctx, bot, chatconv.AudienceOwnerOnly, -100500, 4242)
+		if got := client.calls.Load(); got != 2 {
+			t.Fatalf("after the memory of a fault ended: %d lookups, want 2", got)
+		}
+	})
+
+	t.Run("the lookup ends with its caller's context and a given-up call is not remembered", func(t *testing.T) {
+		chatRoleClock(t)
+		client := &authorityMemberClient{}
+		bot := &gotgbot.Bot{Token: "1:t", BotClient: client}
+		cancelled, cancel := context.WithCancel(ctx)
+		cancel()
+		for range 2 {
+			if _, err := chatLiveMemberRole(cancelled, bot, -100501, 4343); !errors.Is(err, context.Canceled) {
+				t.Fatalf("a cancelled lookup returned %v", err)
+			}
+		}
+		if got := client.calls.Load(); got != 2 {
+			t.Fatalf("lookups = %d, want both cancelled calls made", got)
+		}
+	})
 }

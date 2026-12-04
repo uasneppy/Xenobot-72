@@ -134,7 +134,6 @@ func newFollowupEnv(t *testing.T) *followupEnv {
 		defer env.mu.Unlock()
 		return env.zone, nil
 	})
-	chatSwap(t, &chatLiveMemberRole, func(*gotgbot.Bot, int64, int64) (chatMemberRole, error) { return chatRoleMember, nil })
 	chatSwap(t, &followupUserHourlyBudget, followupUserHourlyBudget)
 	chatSwap(t, &followupTick, followupTick)
 	env.reset()
@@ -473,6 +472,17 @@ func TestFollowupWorkerDefers(t *testing.T) {
 		env.wantNoSend("member 500")
 		env.wantPending("member 500", 0, plus(followupBusyWait))
 	})
+	t.Run("approvals unreadable", func(t *testing.T) {
+		env.reset()
+		if err := chatconv.SetAudience(ctx, env.chatID, chatconv.AudienceAdminsApproved, 1); err != nil {
+			t.Fatal(err)
+		}
+		chatSwap(t, &chatAudienceApproved, func(context.Context, int64, int64) (bool, error) { return false, errors.New("db down") })
+		followupSeed(t, env, alice.Id, 728, eventOn)
+		env.cycle()
+		env.wantNoSend("approvals unreadable")
+		env.wantPending("approvals unreadable", 0, plus(followupBusyWait))
+	})
 	t.Run("day cap reached", func(t *testing.T) {
 		env.reset()
 		followupSeed(t, env, alice.Id, 722, eventOn)
@@ -569,6 +579,25 @@ func TestFollowupWorkerDefers(t *testing.T) {
 		}
 		if failures := chatLoreFailures(chatconv.ProviderAnthropic, env.chatID); failures != 0 {
 			t.Errorf("breaker failures = %d", failures)
+		}
+	})
+	// Last: it delivers a line, which the cases above would count.
+	t.Run("a restricted audience judges the member record the worker already read", func(t *testing.T) {
+		env.reset()
+		if err := chatconv.SetAudience(ctx, env.chatID, chatconv.AudienceAdminsOnly, 1); err != nil {
+			t.Fatal(err)
+		}
+		// A second, separate lookup that fails must not cost an administrator their follow-up.
+		chatSwap(t, &chatLiveMemberRole, func(context.Context, *gotgbot.Bot, int64, int64) (chatMemberRole, error) {
+			return chatRoleNone, errors.New("telegram down")
+		})
+		followupSeed(t, env, alice.Id, 729, eventOn)
+		env.fake.setStatus(alice.Id, "administrator")
+		env.script(chatAnswerText(followupTestReply))
+		env.cycle()
+		env.wantGone("administrator under Admins only")
+		if sends := env.sends(); len(sends) != 1 {
+			t.Fatalf("delivered = %q, want the follow-up", sends)
 		}
 	})
 }

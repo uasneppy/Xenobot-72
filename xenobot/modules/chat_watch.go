@@ -60,12 +60,12 @@ func chatWatch(b *gotgbot.Bot, ctx *ext.Context) {
 		return
 	}
 	if addressed, _ := chatAddressed(b, msg); addressed {
-		gate, provider, trusted := chatAccept(b, chat.Id, userID)
+		gate, provider, authority := chatAccept(b, chat.Id, userID)
 		if gate != chatGateOpen {
 			return
 		}
 		job := chatJobOf(b, msg, userID, provider)
-		job.speakerTrusted = trusted
+		job.authority = authority
 		chatEnqueue(job)
 		return
 	}
@@ -78,10 +78,10 @@ func chatWatch(b *gotgbot.Bot, ctx *ext.Context) {
 			pres, err := presenceSettingsOnce(ctx, chat.Id, chatWatchTimeout)
 			if err == nil && pres.VocativeEnabled {
 				if stripped, isVocative := chatprompt.ParseVocativePrefix(text, b.FirstName, pres.BotNameList()...); isVocative {
-					gate, provider, trusted := chatAccept(b, chat.Id, userID)
+					gate, provider, authority := chatAccept(b, chat.Id, userID)
 					if gate == chatGateOpen {
 						job := chatJobOf(b, msg, userID, provider)
-						job.speakerTrusted = trusted
+						job.authority = authority
 						stripped = strings.TrimSpace(stripped)
 						job.hasText = stripped != ""
 						if !job.hasText {
@@ -118,29 +118,30 @@ const (
 )
 
 // chatAccept applies the checks after the address: the server can converse, the cached setting
-// (an error answers nothing), the switch and its provider, Redis, and two-level authority.
-func chatAccept(b *gotgbot.Bot, chatID, userID int64) (chatGate, string, bool) {
+// (an error answers nothing), the switch and its provider, Redis, and the audience.
+func chatAccept(b *gotgbot.Bot, chatID, userID int64) (chatGate, string, chatTurnAuthority) {
+	var none chatTurnAuthority
 	if !chatAnyProviderConfigured() {
-		return chatGateOff, "", false
+		return chatGateOff, "", none
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), chatWatchTimeout)
 	defer cancel()
 	settings, err := chatSettingsLookup(ctx, chatID)
 	if err != nil {
 		log.WithField("chat_id", chatID).Debug("[Chat] the conversation setting could not be read, no reply")
-		return chatGateSilent, "", false
+		return chatGateSilent, "", none
 	}
 	if !settings.Enabled || !chatProviderConfigured(settings.Provider) {
-		return chatGateOff, "", false
+		return chatGateOff, "", none
 	}
 	if chatRedisClient() == nil {
-		return chatGateSilent, "", false
+		return chatGateSilent, "", none
 	}
-	allowed, trusted := chatResolveTurnAuthority(ctx, b, settings, chatID, userID)
+	authority, allowed := chatResolveTurnAuthority(ctx, b, settings, chatID, userID)
 	if !allowed {
-		return chatGateSilent, "", false
+		return chatGateSilent, "", none
 	}
-	return chatGateOpen, settings.Provider, trusted
+	return chatGateOpen, settings.Provider, authority
 }
 
 // chatAddressed reports whether the message is addressed to the bot: a mention (pure), else a

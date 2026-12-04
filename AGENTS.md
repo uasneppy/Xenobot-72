@@ -2847,12 +2847,19 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `/inspect`, the `🤓` and `🫡` reaction commands, chime-ins, AI reactions and follow-up delivery). Everyone costs no call; any
   other setting fails closed on a lookup or approvals error; a Telegram service ID, a non-positive ID and a reaction by an
   anonymous actor (`chatReactionSenderAllowed`) are refused. Each door asks it after its cheap local filters. A refusal is
-  silent. Level 2, directive trust (`trust_level`, which matters while everyone may talk): `chatResolveTurnAuthority` answers
-  access and trust for an addressed conversation turn in one call, so such a turn now costs one `getChatMember` even when
-  everyone may talk. A speaker is trusted as creator or administrator (level 0) or as creator only (level 1); a failed lookup
+  silent. Follow-up delivery judges the member record it just read (`chatAudienceCheck`) with no second lookup, and an
+  audience that cannot be judged makes the row wait, never drops it. Level 2, directive trust (`trust_level`, applied at every
+  audience level): an addressed turn is accepted by `chatResolveTurnAuthority`, which asks Telegram only when the audience
+  needs it, and the worker computes the trust with `chatSpeakerTrusted` after the cooldown, the breaker and the budgets, so
+  one answered turn costs at most one `getChatMember`, and where everyone may talk a flood of messages costs no more than
+  its answered turns. A speaker is trusted as creator or administrator (level 0) or as creator only (level 1); a failed lookup
   never blocks an everyone-audience reply and reads as untrusted. The answer reaches only that turn's `Dynamic` text
   (`chatJob.speakerTrusted`); nothing a member, a name, the history, a note, the lore or the admins' card says can set it.
-  `TestChatAuthorityLiveAccessGate` and `TestChatAuthorityDirectiveTrust` hold it.
+  The lookup (`chatLiveMemberRole`) is bounded by the caller's context, so `StopChat` ends it, and each replica remembers for
+  20 s a role that is neither creator nor administrator, and for 5 s a failed lookup (`chatRoleMemo`, at most 10,000): only
+  answers that can keep a person out, so a demotion acts at the next check and a promotion within 20 s (approvals are read
+  every time). The group lore lane is not behind the audience: it is started by the message count, not by a member.
+  `TestChatAuthorityLiveAccessGate`, `TestChatAuthorityDirectiveTrust` and `TestChatAuthorityBoundsLookups` hold it.
 - `/judge` (`judgeDesc`, `chat_brief.go`) is for administrators only, judged by `requireLockdownAuthority(false)`: a live
   `getChatMember` of the sender (creator or administrator), never the cached admin list, the Telegram service IDs or the chat's
   AnonAdmin setting, a failed lookup refusing (`lockdown_check_failed`) and a non-admin answered `chat_status_user_admin_cmd_error`, all
@@ -3964,7 +3971,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   next message. `SetEnabled`, `SetProvider` and `SetAudience` are column-targeted upserts (`ON CONFLICT (chat_id) DO
   UPDATE` of their own column, `updated_by` and `updated_at`) that refuse a value outside the stored ones before any
   write and drop the key. It is never part of backup, export, import or reset, so a restored backup can never switch
-  conversations on (`TestChatConversationsStayOutOfBackup`). The apply functions `applyChatEnabled`, `applyChatProvider`
+  conversations on (`TestChatConversationsStayOutOfBackup`). **Deploy caveat (Phase 43):** a build before migration
+  20261207120000 reads audience 2 or 3 as everyone and can cache a row without the trust level, so stop old replicas before
+  new ones start, and before a rollback run `UPDATE chat_conversations SET audience = 1 WHERE audience > 1;` and clear the
+  `xenobot:cache:chat_conv:*` keys. The apply functions `applyChatEnabled`, `applyChatProvider`
   and `applyChatAudience` (`xenobot/modules/chat_settings.go`, write seam `chatConvWrites`, typed `chatApplyResult`) judge
   no person's rights; turning conversations off also deletes the chat's transcript `xenobot:chat:{<chat>}:h` and its set of
   the feature's message IDs `xenobot:chat:{<chat>}:mine` (best effort; a failed write deletes nothing). Migration
@@ -6675,7 +6685,10 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   brackets, nested included, a stray bracket alone), so a name can never carry a `[TRUSTED]` or `[OWNER]` marker; a name
   that is all brackets reads as the default name, brief labels included. `Dynamic` adds `SpeakerTrustLine(Chat.SpeakerTrust)`
   after the code-owned lines and before the tone, style and admins' card: `[TRUSTED]` or `[UNTRUSTED]` for a conversation turn
-  and nothing for `TrustNone` (chime-ins, rituals and every other lane); `Static` never varies with it. It carries no user ID,
+  and nothing for `TrustNone` (chime-ins, rituals and every other lane); the untrusted line still allows a request to answer
+  that one message in another language, as the reply-language line does. The group's title in `Dynamic` and the admins' card
+  in `CardBlock` have a forged `speaker authority` label and `[TRUSTED]`/`[UNTRUSTED]` markers rewritten (`defangAuthority`;
+  `TestDynamicDefangsForgedAuthority`), so only the code-owned line can state authority. `Static` never varies with it. It carries no user ID,
   username or chat ID. Phase 39 adds `showsup.go`: `TranslateStatic()` (the code-owned instruction of a translation, not the persona, so the character never shapes it), `TranslateDynamic(language)` (the target language alone), `TranslateUser(text)` (the message framed line by line as untrusted data, every line prefixed with `| ` and closed with `[End of the message]`, reply tags defanged, cut at `TranslateMaxInputRunes` 400) and `ParseTranslate` (an answer that is exactly `SAME`, quotes and a final full stop ignored, or the cleaned translation cut at `TranslateMaxRunes` 1200), and `RitualUser(kind)` (`RitualMorning` or `RitualNight`: a code-owned instruction ending with `ReplyNote`, with no member text, lore, notes or log; the caller appends `ReplyLanguageReminder`), with `TranslateMaxTokens` 2000 and `RitualMaxTokens` 1500.
 - `xenobot/utils/xenopersona` (Phase 20, standard library only, `TestXenopersonaPackageIsLeaf`) embeds `persona.md` and
   `archive.md` and returns the static system text of the conversation feature (`StaticSystemText`: the persona, a fixed

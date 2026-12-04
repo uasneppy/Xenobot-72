@@ -492,7 +492,7 @@ func TestShowsUpRemindCreate(t *testing.T) {
 					t.Fatal(err)
 				}
 				t.Cleanup(func() { _ = chatconv.SetAudience(ctx, env.chatID, chatconv.AudienceEveryone, 1) })
-				chatSwap(t, &chatLiveMemberRole, func(*gotgbot.Bot, int64, int64) (chatMemberRole, error) { return chatRoleMember, nil })
+				chatSwap(t, &chatLiveMemberRole, func(context.Context, *gotgbot.Bot, int64, int64) (chatMemberRole, error) { return chatRoleMember, nil })
 			}},
 			{"no Redis", nil, func(t *testing.T) {
 				chatSwap(t, &chatRedisClient, func() *redis.Client { return nil })

@@ -13,7 +13,7 @@ type ChatConversation struct {
 	Enabled  bool   `gorm:"column:enabled;not null" json:"enabled"`
 	Provider string `gorm:"column:provider;not null;size:16;check:chk_chat_conversations_provider,provider IN ('anthropic', 'google', 'featherless')" json:"provider"`
 	Audience int16  `gorm:"column:audience;not null;check:chk_chat_conversations_audience,audience BETWEEN 0 AND 3" json:"audience"`
-	// TrustLevel is who may steer bot behavior/directives when Audience is Everyone (0 = admins and owner, 1 = owner only).
+	// TrustLevel is who may steer bot behavior/directives among those the audience lets talk (0 = admins and owner, 1 = owner only).
 	TrustLevel int16 `gorm:"column:trust_level;not null;check:chk_chat_conversations_trust_level,trust_level BETWEEN 0 AND 1" json:"trust_level"`
 	LogEnabled bool  `gorm:"column:log_enabled;not null" json:"log_enabled"`
 	JudgeTo    int16 `gorm:"column:judge_to;not null;check:chk_chat_conversations_judge_to,judge_to BETWEEN 0 AND 2" json:"judge_to"`

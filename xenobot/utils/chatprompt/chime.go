@@ -58,7 +58,7 @@ func CardBlock(card string) string {
 	if cleaned == "" {
 		return ""
 	}
-	return cardFraming + "\n" + cleaned
+	return cardFraming + "\n" + defangAuthority(cleaned)
 }
 
 // StyleStats describes how a group writes: only numbers, never text.

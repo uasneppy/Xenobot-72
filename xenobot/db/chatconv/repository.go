@@ -28,7 +28,8 @@ const (
 	AudienceAdminsOnly     = 2
 	AudienceOwnerOnly      = 3
 
-	// TrustAdminsOwner and TrustOwnerOnly are the stored directive trust values when Audience is Everyone.
+	// TrustAdminsOwner and TrustOwnerOnly are the stored directive trust values: whose instructions the bot
+	// follows among those the audience lets talk.
 	TrustAdminsOwner = 0
 	TrustOwnerOnly   = 1
 
@@ -62,7 +63,7 @@ type Settings struct {
 	// MemoriesEnabled is the owner's per-member memories switch. A value an older build cached has
 	// no field and decodes to off.
 	MemoriesEnabled bool `msgpack:"m"`
-	// TrustLevel controls who may steer bot directives in Everyone mode (TrustAdminsOwner or
+	// TrustLevel controls who may steer bot directives at every audience level (TrustAdminsOwner or
 	// TrustOwnerOnly). A value an older build cached has no field and decodes to TrustAdminsOwner (0).
 	TrustLevel int `msgpack:"t"`
 }

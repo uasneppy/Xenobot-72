@@ -90,7 +90,9 @@ type chatJob struct {
 	// pres is the job's one read of the group's presence settings, made by chatJobPresence; request building reuses
 	// it, so the answer-in-kind branch adds no read.
 	pres *presenceSettingsMemo
-	// speakerTrusted is computed strictly in Go for the current turn via chatResolveTurnAuthority.
+	// authority is what accepting the turn learned about its speaker, and speakerTrusted the directive
+	// trust the worker computes from it, strictly in Go and for the current turn only.
+	authority      chatTurnAuthority
 	speakerTrusted bool
 }
 
@@ -331,6 +333,10 @@ func chatProcessJob(job chatJob) {
 		chatShedCount.Add(1)
 		return
 	}
+
+	// Directive trust is judged here, after the cooldown and the budgets, so where everyone may talk a
+	// flood of messages never becomes a flood of lookups.
+	job.speakerTrusted = chatSpeakerTrusted(ctx, job.bot, job.chatID, job.userID, job.authority)
 
 	memories := chatMemoriesOn(ctx, job.chatID)
 	if memories {

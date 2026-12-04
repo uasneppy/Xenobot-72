@@ -426,7 +426,14 @@ func (r *followupRun) checkMember() followupVerdict {
 	default:
 		return followupDeferred(followupNow().Add(followupBusyWait), "member status unknown")
 	}
-	if !chatAudienceAllows(r.ctx, r.b, r.conv.Audience, r.row.ChatID, r.row.UserID) {
+	// The record just read is the live one, so the audience is judged from it and no second lookup is made.
+	allowed, err := chatAudienceCheck(r.ctx, r.conv.Audience, r.row.ChatID, r.row.UserID, chatRoleFromMember(merged))
+	switch {
+	case err != nil && r.root.Err() != nil:
+		return r.shutdown()
+	case err != nil:
+		return followupDeferred(followupNow().Add(followupBusyWait), "audience unreadable")
+	case !allowed:
 		return followupDropped("audience")
 	}
 	return followupVerdict{}
