@@ -163,7 +163,7 @@ func chatStatsSection() string {
 	return fmt.Sprintf(
 		"\n    <b>Conversations:</b> answered %d, refused %d, failed %d, shed %d, capped %d",
 		chatAnsweredCount.Load(), chatRefusedCount.Load(), chatFailedCount.Load(), chatShedCount.Load(), chatCappedCount.Load(),
-	) + chatBriefStatsSection() + chatReactStatsSection() + chatChimeStatsSection() + chatToysStatsSection() + chatMemoryStatsSection() + chatLoreStatsSection() + followupStatsSection()
+	) + chatBriefStatsSection() + chatReactStatsSection() + chatChimeStatsSection() + chatToysStatsSection() + chatMemoryStatsSection() + chatLoreStatsSection() + followupStatsSection() + chatGuardStatsSection()
 }
 
 func chatEnsureWorkers() {
@@ -388,23 +388,14 @@ func chatProcessJob(job chatJob) {
 		return
 	}
 
-	text := chatFilterReply(answer.Text)
-	if text != "" && chatLanguageGuard && chatScriptMismatch(languageCode, text) && !chatExplicitLanguageRequest(job.turn.Text) {
-		// The model answered in the wrong script for the group's language: one retry with a stronger
-		// instruction, the only extra provider call the language guard ever makes. A failed or empty
-		// retry leaves the first answer.
-		replyLanguage := chatprompt.ReplyLanguageName(languageCode, languageOwn)
-		log.WithFields(fields).Debug("[Chat] the reply was in the wrong script for the group's language, retrying once")
-		retry, retryErr := chatConverse(ctx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, chatWithLanguageRetry(request, replyLanguage))
-		if retryErr == nil && retry.Outcome != chatRefused {
-			if retried := chatFilterReply(retry.Text); retried != "" {
-				text = retried
-				answer.InputTokens += retry.InputTokens
-				answer.OutputTokens += retry.OutputTokens
-			}
-		}
-	}
-	if text == "" {
+	text, outcome := chatRunPrepareReply(ctx, root, job, fields, languageCode, languageOwn, request, &answer)
+	switch outcome {
+	case chatRunShed:
+		chatShedCount.Add(1)
+		return
+	case chatRunDropped:
+		return
+	case chatRunMalfunction:
 		chatFailedCount.Add(1)
 		chatSayGated(ctx, job.bot, client, job, chatSaidMalfunction, "chat_reply_malfunction", chatMalfunctionGate)
 		return
@@ -431,6 +422,60 @@ func chatProcessJob(job chatJob) {
 	if memories {
 		chatMemoryOfferHook(job, text)
 	}
+}
+
+type chatRunOutcome int
+
+const (
+	chatRunSend chatRunOutcome = iota
+	chatRunMalfunction
+	chatRunDropped
+	chatRunShed
+)
+
+// chatRunPrepareReply filters the initial answer, applies the optional language retry, and runs
+// the post-generation lexical guard using activeReq so any lexical retry preserves the language cue.
+func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fields, languageCode, languageOwn string, request chatRequest, answer *chatAnswer) (string, chatRunOutcome) {
+	text := chatFilterReply(answer.Text)
+	activeReq := request
+	if text != "" && chatLanguageGuard && chatScriptMismatch(languageCode, text) && !chatExplicitLanguageRequest(job.turn.Text) {
+		// The model answered in the wrong script for the group's language: one retry with a stronger
+		// instruction, the only extra provider call the language guard ever makes. A failed or empty
+		// retry leaves the first answer.
+		replyLanguage := chatprompt.ReplyLanguageName(languageCode, languageOwn)
+		log.WithFields(fields).Debug("[Chat] the reply was in the wrong script for the group's language, retrying once")
+		langReq := chatWithLanguageRetry(request, replyLanguage)
+		retry, retryErr := chatConverse(ctx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, langReq)
+		if retryErr == nil && retry.Outcome != chatRefused {
+			if retried := chatFilterReply(retry.Text); retried != "" {
+				text = retried
+				activeReq = langReq
+				answer.InputTokens += retry.InputTokens
+				answer.OutputTokens += retry.OutputTokens
+			}
+		}
+	}
+	if text == "" {
+		return "", chatRunMalfunction
+	}
+	guarded, retryAns, status := chatGuardEnforce(ctx, root, chatGuardSpec[string]{
+		Lane:     "conversation",
+		ChatID:   job.chatID,
+		Provider: job.provider,
+		Req:      activeReq,
+		Initial:  text,
+		Texts:    []string{text},
+		Parse:    chatGuardParsePlain(func(a chatAnswer) string { return chatFilterReply(a.Text) }),
+	})
+	switch status {
+	case chatGuardShutdown:
+		return "", chatRunShed
+	case chatGuardDropped, chatGuardSilent:
+		return "", chatRunDropped
+	}
+	answer.InputTokens += retryAns.InputTokens
+	answer.OutputTokens += retryAns.OutputTokens
+	return guarded, chatRunSend
 }
 
 // chatJobPresence returns the group's presence settings for a job, read once and kept on the job (an error is kept
