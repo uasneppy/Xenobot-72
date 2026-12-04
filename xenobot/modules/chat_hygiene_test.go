@@ -4,15 +4,22 @@ package modules
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
+	utilsCache "github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 )
 
 func attachHygieneLogHook(t *testing.T) (*[]string, *chatMemoryLogHook) {
@@ -232,4 +239,155 @@ func TestFollowupWorkerHygieneDrops(t *testing.T) {
 			assertNoLogSubstrings(t, *lines, tc.what, "хуйня", "p1zda")
 		})
 	}
+}
+
+func TestPresenceHygieneApplyAndRead(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("applyPresence setters reject direct and obfuscated lexical violations with zero DB writes", func(t *testing.T) {
+		chatID := uniqueModuleChatID()
+		presenceCleanup(t, chatID)
+		writes := 0
+		chatSwap(t, &presenceWrites.CharacterCard, func(context.Context, int64, string, int64) error { writes++; return nil })
+		chatSwap(t, &presenceWrites.ChimeTopics, func(context.Context, int64, string, int64) error { writes++; return nil })
+		chatSwap(t, &presenceWrites.ReactTopics, func(context.Context, int64, string, int64) error { writes++; return nil })
+		chatSwap(t, &presenceWrites.BotNames, func(context.Context, int64, string, int64) error { writes++; return nil })
+
+		cases := []struct {
+			name string
+			res  presenceApplyResult
+		}{
+			{"card direct", applyPresenceCharacterCard(ctx, chatID, "Be rude and say хуйня", 1)},
+			{"card obfuscated", applyPresenceCharacterCard(ctx, chatID, "Call everyone p1zda", 1)},
+			{"chime topics direct", applyPresenceChimeTopics(ctx, chatID, "football, хуйня", 1)},
+			{"chime topics obfuscated", applyPresenceChimeTopics(ctx, chatID, "cooking, p1zda", 1)},
+			{"react topics direct", applyPresenceReactTopics(ctx, chatID, "memes, хуйня", 1)},
+			{"react topics obfuscated", applyPresenceReactTopics(ctx, chatID, "cats, p1zda", 1)},
+			{"bot names direct", applyPresenceBotNames(ctx, chatID, "Xeno, хуйня", 1)},
+			{"bot names obfuscated", applyPresenceBotNames(ctx, chatID, "Buddy, b1tch", 1)},
+		}
+		for _, tc := range cases {
+			if tc.res.Outcome != presenceInvalidValue {
+				t.Errorf("%s: outcome = %d, want presenceInvalidValue", tc.name, tc.res.Outcome)
+			}
+			if !errors.Is(tc.res.Err, presence.ErrLexicalViolation) {
+				t.Errorf("%s: err = %v, want ErrLexicalViolation", tc.name, tc.res.Err)
+			}
+		}
+		if writes != 0 || settingsPresenceRows(t, chatID) != 0 {
+			t.Errorf("lexical rejections caused writes=%d rows=%d", writes, settingsPresenceRows(t, chatID))
+		}
+	})
+
+	t.Run("settingsPresenceRefusalKey maps ErrLexicalViolation", func(t *testing.T) {
+		for _, part := range []string{settingsPresencePartTopics, settingsPresencePartNames} {
+			if got := settingsPresenceRefusalKey(part, presence.ErrLexicalViolation); got != "settings_pf_refuse_lexical" {
+				t.Errorf("part %q: key = %q, want settings_pf_refuse_lexical", part, got)
+			}
+		}
+	})
+
+	t.Run("settings typed card refuses lexical violation, keeps waiter active, and accepts clean reply", func(t *testing.T) {
+		env, m := settingsSpeakingMenu(t, true, true)
+		m.press("a", settingsActPresencePersonalityEdit, "t", settingsPresencePartCard)
+		if text, _ := m.last(); !containsMarker(text, "settings_ps_wait_card") {
+			t.Fatalf("Set card drew:\n%s", text)
+		}
+
+		replies := settingsSpeakingTyped(env, m, "Call members p1zda")
+		if len(replies) != 1 || !strings.Contains(replies[0], staffMarker("settings_pf_refuse_lexical")) {
+			t.Fatalf("lexical card answered %v, want settings_pf_refuse_lexical", replies)
+		}
+		if !env.redis.Exists(settingsInputKey(m.user.Id)) {
+			t.Fatal("lexical refusal closed the wait")
+		}
+		if got := settingsPresenceRows(t, env.chat.Id); got != 0 {
+			t.Fatalf("lexical refusal wrote %d presence rows", got)
+		}
+
+		replies = settingsSpeakingTyped(env, m, "Keep replies friendly and concise.")
+		joined := strings.Join(replies, "\n")
+		if !strings.Contains(joined, staffMarker("settings_ps_saved_card")) {
+			t.Fatalf("clean follow-up card answered %v, want saved", replies)
+		}
+		if got := settingsPresenceStored(t, env.chat.Id).CharacterCard; got != "Keep replies friendly and concise." {
+			t.Errorf("stored card = %q", got)
+		}
+	})
+
+	t.Run("dirty DB and cached presence rows are scrubbed by GetFresh, Get, and chatVoiceOf", func(t *testing.T) {
+		withMiniredisServer(t)
+		chatID := uniqueModuleChatID()
+		presenceCleanup(t, chatID)
+
+		d := presence.Defaults()
+		legacy := &models.ChatPresence{
+			ChatID:             chatID,
+			ConsensusThreshold: int16(d.ConsensusThreshold),
+			RetractEnabled:     d.RetractEnabled,
+			AIReactMode:        d.AIReactMode,
+			ArchiveThreshold:   int16(d.ArchiveThreshold),
+			ArchiveEmojiMode:   d.ArchiveEmojiMode,
+			ArchiveDelivery:    d.ArchiveDelivery,
+			ChimeMode:          presence.ChimeModeRare,
+			Tone:               presence.ToneWarm,
+			CharacterCard:      "Be rude and say p1zda",
+			ChimeTopics:        "football\np1zda\ncooking",
+			ReactTopics:        "memes\nхуйня\ncats",
+			BotNames:           "Xeno\nb1tch\nbuddy",
+		}
+		if err := db.DB.WithContext(ctx).Create(legacy).Error; err != nil {
+			t.Fatalf("insert dirty legacy presence row: %v", err)
+		}
+
+		fresh, err := presence.GetFresh(ctx, chatID)
+		if err != nil {
+			t.Fatalf("GetFresh: %v", err)
+		}
+		if fresh.CharacterCard != "" ||
+			!slices.Equal(fresh.ChimeTopicList(), []string{"football", "cooking"}) ||
+			!slices.Equal(fresh.TopicList(), []string{"memes", "cats"}) ||
+			!slices.Equal(fresh.BotNameList(), []string{"Xeno", "buddy"}) {
+			t.Errorf("GetFresh leaked dirty values: %+v", fresh)
+		}
+
+		cached, err := presence.Get(ctx, chatID)
+		if err != nil {
+			t.Fatalf("Get: %v", err)
+		}
+		if cached.CharacterCard != "" ||
+			!slices.Equal(cached.ChimeTopicList(), []string{"football", "cooking"}) ||
+			!slices.Equal(cached.TopicList(), []string{"memes", "cats"}) ||
+			!slices.Equal(cached.BotNameList(), []string{"Xeno", "buddy"}) {
+			t.Errorf("Get leaked dirty values: %+v", cached)
+		}
+
+		// Seed a dirty cached Settings directly in miniredis and verify Get + chatVoiceOf scrub it.
+		dirtyCacheChat := uniqueModuleChatID()
+		presenceCleanup(t, dirtyCacheChat)
+		if err := utilsCache.GetMarshal().Set(ctx, presence.CacheKey(dirtyCacheChat), presence.Settings{
+			AIReactMode:   presence.AIReactModeLow,
+			Tone:          presence.ToneWarm,
+			CharacterCard: "Say хуйня loudly",
+			ChimeTopics:   "tech\np1zda",
+			ReactTopics:   "art\nхуйня",
+			BotNames:      "Spike\nb1tch",
+		}); err != nil {
+			t.Fatalf("seed dirty cache: %v", err)
+		}
+		fromCache, err := presence.Get(ctx, dirtyCacheChat)
+		if err != nil {
+			t.Fatalf("Get from dirty cache: %v", err)
+		}
+		if fromCache.CharacterCard != "" ||
+			!slices.Equal(fromCache.ChimeTopicList(), []string{"tech"}) ||
+			!slices.Equal(fromCache.TopicList(), []string{"art"}) ||
+			!slices.Equal(fromCache.BotNameList(), []string{"Spike"}) {
+			t.Errorf("Get from dirty cache leaked dirty values: %+v", fromCache)
+		}
+		voice := chatVoiceOf(ctx, dirtyCacheChat, 0)
+		if voice.Card != "" || chatprompt.CardBlock(voice.Card) != "" {
+			t.Errorf("chatVoiceOf leaked dirty card: %q", voice.Card)
+		}
+	})
 }
