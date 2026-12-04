@@ -4,12 +4,12 @@ milestone: v1.5
 milestone_name: AI Guardrails, Anti-Hallucination & Authority Control
 current_phase: 43
 current_phase_name: Two-Level LLM Authority, Injection Defense & Private Settings UI
-status: planning
-stopped_at: Phase 42 complete, ready to plan Phase 43
-last_updated: "2026-12-04T19:09:47.396Z"
+status: verifying
+stopped_at: Phase 43 built and committed, verification human_needed
+last_updated: "2026-12-04T20:57:34.000Z"
 last_activity: 2026-12-04
-last_activity_desc: Phase 42 complete, transitioned to Phase 43
-state_head: 2058363060514096dfc741f09b22ee051ac2b738
+last_activity_desc: Phase 43 built, reviewed and verified locally; waiting on owner decisions and CI
+state_head: 284676f19e4caa601740d85025afc4d4fba61c01
 progress:
   total_phases: 4
   completed_phases: 3
@@ -26,14 +26,14 @@ See: .planning/PROJECT.md (updated 2026-12-03)
 See: .planning/ROADMAP.md (v1.5 AI Guardrails, Anti-Hallucination & Authority Control — Phases 40–43)
 
 **Core value:** My trusted staff can protect every one of my communities from one place. We act on a bad actor across all groups at once, and the bot never lets anyone act in a group where they aren't an admin.
-**Current focus:** Phase 40 — Deterministic Lexical Guard Core (Ready to plan)
+**Current focus:** Phase 43 — awaiting owner decisions (WR-07, WR-03), CI and a live check
 
 ## Current Position
 
 Phase: 43 — Two-Level LLM Authority, Injection Defense & Private Settings UI
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-04 — Phase 42 complete, transitioned to Phase 43
+Plan: Built directly from the pause checkpoint (no PLAN files)
+Status: Verification human_needed (43-VERIFICATION.md)
+Last activity: 2026-12-04 — Waves 2 and 3 committed, review findings fixed, local verification run
 
 Progress: [████████░░] 75%
 
@@ -624,11 +624,14 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-04T15:42:06.151Z
-Stopped at: Phase 42 complete, ready to plan Phase 43
-Resume file: None
+Last session: 2026-12-04T20:57:34Z
+Stopped at: Phase 43 built and committed, verification human_needed
+Resume file: .planning/phases/43-two-level-llm-authority-injection-defense-private-settings-ui/43-VERIFICATION.md
 
 ## Operator Next Steps
 
-- Review `.planning/ROADMAP.md`, `.planning/STATE.md`, and `.planning/REQUIREMENTS.md` (`18/18` requirements mapped across Phases 40–43).
-- Plan Phase 40 (Deterministic Lexical Guard Core) with `/gsd-plan-phase 40` once the roadmap is approved.
+- Decide Phase 43 WR-07: offer the AI access choices in Staff Groups too, or accept their removal (`43-REVIEW-FIX.md`).
+- Accept the deploy and rollback order of WR-03 before the next deploy.
+- Push the branch so CI runs the PostgreSQL integrity tests and the coverage threshold.
+- Before merging, clear the older uncommitted Wave 2 copy in the main checkout.
+- Then run the live check, `/gsd-verify-work 43`, and `/gsd-complete-milestone` for v1.5.
