@@ -4,17 +4,17 @@ milestone: v1.5
 milestone_name: AI Guardrails, Anti-Hallucination & Authority Control
 current_phase: 41
 current_phase_name: System Prompts, Anti-Hallucination & Context Hygiene
-status: planning
-stopped_at: Phase 40 complete, ready to plan Phase 41
-last_updated: "2026-12-03T18:14:41.863Z"
+status: executing
+stopped_at: Completed 41-01-PLAN.md
+last_updated: "2026-12-04T13:50:49.354Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 40 complete, transitioned to Phase 41
-state_head: 0e304afe19d364977c46b132eb51ef050bcc7c5f
+state_head: e83f1fea9a74d71ad9cd4043109bffaf302e8f13
 progress:
   total_phases: 4
   completed_phases: 1
-  total_plans: 3
-  completed_plans: 3
+  total_plans: 6
+  completed_plans: 4
   percent: 25
 ---
 
@@ -31,8 +31,8 @@ See: .planning/ROADMAP.md (v1.5 AI Guardrails, Anti-Hallucination & Authority Co
 ## Current Position
 
 Phase: 41 — System Prompts, Anti-Hallucination & Context Hygiene
-Plan: Not started
-Status: Ready to plan
+Plan: 2 of 3
+Status: Ready to execute
 Last activity: 2026-12-03 — Phase 40 complete, transitioned to Phase 41
 
 Progress: [███░░░░░░░] 25%
@@ -284,6 +284,7 @@ Progress: [███░░░░░░░] 25%
 | Phase 39 P19 | 20min | 2 tasks | 12 files |
 | Phase 40 P02 | 8min | 2 tasks | 3 files |
 | Phase 40 P03 | 4min | 2 tasks | 3 files |
+| Phase 41 P01 | 8 min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -456,6 +457,8 @@ Recent decisions affecting current work:
 - [Phase 40]: Placed опущений on Tier B strict whole-word boundaries so пропущено never collides
 - [Phase 40]: Canonicalized safeWords keys at init via canonicalizeText for exact runtime view parity
 - [Phase 40]: Excluded printf format placeholders (%s, %d, etc.) in singleLetterField instead of weakening Tier B 'ass' or altering shipped es.yml/fr.yml templates
+- [Phase 41]: Compiled xenopersona FactSheet via package-level var before staticText/staticTextUK assembly
+- [Phase 41]: Inserted FactSheetText() between persona and archive in StaticSystemText/StaticSystemTextFor to preserve prefix/suffix cache invariants
 
 ### Pending Todos
 
@@ -607,8 +610,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-03T15:41:21.217Z
-Stopped at: Phase 40 complete, ready to plan Phase 41
+Last session: 2026-12-04T13:50:41.149Z
+Stopped at: Completed 41-01-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

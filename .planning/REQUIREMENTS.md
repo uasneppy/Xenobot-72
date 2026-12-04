@@ -21,15 +21,15 @@
 
 ### System Prompts & Context/Storage Hygiene
 
-- [ ] **HYG-01**: `xenopersona` (EN/UK) and all compact `chatprompt` lanes (chime-ins, `/unroll*`, `/judge`, `/referendum`, tie-breaker, `/inspect`, follow-ups, rituals, memory/lore writers, `🤓` translate) embed the compact 12-category lexical prohibition, anti-bypass rules, non-preachy neutrality, and Section 12 absolute behavior-over-adaptation priority above tone/card/style/memory/lore/ambient context, keeping `Static` byte-identical per language within existing token/byte ceilings (`<= 12,000` tokens in `xenopersona`, `< 3,000` B in `ReactionStatic`).
+- [x] **HYG-01**: `xenopersona` (EN/UK) and all compact `chatprompt` lanes (chime-ins, `/unroll*`, `/judge`, `/referendum`, tie-breaker, `/inspect`, follow-ups, rituals, memory/lore writers, `🤓` translate) embed the compact 12-category lexical prohibition, anti-bypass rules, non-preachy neutrality, and Section 12 absolute behavior-over-adaptation priority above tone/card/style/memory/lore/ambient context, keeping `Static` byte-identical per language within existing token/byte ceilings (`<= 12,000` tokens in `xenopersona`, `< 3,000` B in `ReactionStatic`).
 - [ ] **HYG-02**: `TranslateStatic` (`🤓` translate) and `chatBriefInstruction` (`/unroll*`, `/judge`) are aligned with lexical guardrails so toxic source messages are translated or summarized neutrally/euphemistically without reproducing verbatim slurs or profanity.
 - [ ] **HYG-03**: Deterministic `lexguard` write-time and read-time hygiene drops violating entries from `chatMemoryAcceptNotes`, `chatFollowupStore`, and `chatLoreAcceptItems`; `db/presence` validates `CharacterCard`, `ChimeTopics`, `ReactTopics`, and `BotNames`; `ambient` room context and `CardBlock` carry explicit understand-without-imitating framing.
 
 ### Anti-Hallucination Guardrails
 
-- [ ] **HALL-01**: Chat/member fact grounding across conversation, chime-in, brief, memory, lore, and follow-up prompts forbids fabricating member quotes, events, stored memories, or group lore absent from the supplied context.
-- [ ] **HALL-02**: A code-owned Xenobot-72 capability/command/settings fact sheet is embedded in static system context forbidding hallucinated commands or settings (e.g., GroupHelp commands), backed by an automated drift test against `DefaultHelpRegistry()`.
-- [ ] **HALL-03**: `# Two kinds of question` in `persona.md` and `persona_uk.md` enforces honest uncertainty ("don't know / not sure") on unknown real-world facts instead of confident fabrication.
+- [x] **HALL-01**: Chat/member fact grounding across conversation, chime-in, brief, memory, lore, and follow-up prompts forbids fabricating member quotes, events, stored memories, or group lore absent from the supplied context.
+- [x] **HALL-02**: A code-owned Xenobot-72 capability/command/settings fact sheet is embedded in static system context forbidding hallucinated commands or settings (e.g., GroupHelp commands), backed by an automated drift test against `DefaultHelpRegistry()`.
+- [x] **HALL-03**: `# Two kinds of question` in `persona.md` and `persona_uk.md` enforces honest uncertainty ("don't know / not sure") on unknown real-world facts instead of confident fabrication.
 
 ### Post-Generation Output Guard
 
@@ -73,12 +73,12 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LEX-02 | Phase 40 | Complete |
 | LEX-03 | Phase 40 | Complete |
 | LEX-04 | Phase 40 | Complete |
-| HYG-01 | Phase 41 | Pending |
+| HYG-01 | Phase 41 | Complete |
 | HYG-02 | Phase 41 | Pending |
 | HYG-03 | Phase 41 | Pending |
-| HALL-01 | Phase 41 | Pending |
-| HALL-02 | Phase 41 | Pending |
-| HALL-03 | Phase 41 | Pending |
+| HALL-01 | Phase 41 | Complete |
+| HALL-02 | Phase 41 | Complete |
+| HALL-03 | Phase 41 | Complete |
 | GUARD-01 | Phase 42 | Pending |
 | GUARD-02 | Phase 42 | Pending |
 | GUARD-03 | Phase 42 | Pending |
