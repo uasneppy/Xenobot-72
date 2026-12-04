@@ -387,9 +387,11 @@ func TestSettingsStaffPrivacy(t *testing.T) {
 				// drawn for the private menu the page exists in; none may name the Staff Group.
 				for _, on := range []bool{false, true} {
 					for _, provider := range chatProviders {
-						for audience := 0; audience <= 1; audience++ {
-							stored := chatconv.Settings{Enabled: on, Provider: provider, Audience: audience}
-							screens[fmt.Sprintf("conversations %t %s %d", on, provider, audience)] = renderSettingsChat(privateView, stored,
+						for audience := chatconv.AudienceEveryone; audience <= chatconv.AudienceOwnerOnly; audience++ {
+							stored := chatconv.Settings{Enabled: on, Provider: provider, Audience: audience, TrustLevel: audience % 2}
+							screens[fmt.Sprintf("conversations %t %s %d", on, provider, audience)] = renderSettingsChat(privateView, stored, true,
+								settingsNoticeWarn(settingsText(tr, "common_settings_save_failed")))
+							screens[fmt.Sprintf("access and trust %t %s %d", on, provider, audience)] = renderSettingsChatAuthority(privateView, stored,
 								settingsNoticeWarn(settingsText(tr, "common_settings_save_failed")))
 						}
 					}

@@ -2377,12 +2377,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   chat's transcript and its set of the feature's message IDs), On writes nothing and draws the shared two-tap card
   (`settings_chat_confirm` and the data notice naming the provider), whose Yes is the page action `py` (`e`; the expiry
   check, then the provider check again, then the write); `m` the provider (`st` only, `v` `a` Anthropic, `g` Google, or `f` Featherless AI,
-  through `applyChatProvider`; provider buttons wrap up to 2 per row so the page stays within the 8-row private budget); `w` who may talk (`st` only, `v` `e` everyone or `a` administrators and approved members,
-  through `applyChatAudience`). A provider this server cannot run (`chatProviderConfigured`: `ENABLE_CHAT` on and
+  through `applyChatProvider`; provider buttons wrap up to 2 per row so the page stays within the 8-row private budget). Who may
+  use the AI features and whose instructions count are on the Access & trust sub-page (below). A provider this server cannot run (`chatProviderConfigured`: `ENABLE_CHAT` on and
   `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or `FEATHERLESS_API_KEY` + explicit `CHAT_FEATHERLESS_MODEL` set) is refused before any write with the alert `settings_chat_not_set_up` (no
   provider at all) or `settings_chat_provider_missing` and the page is redrawn; a press of the stored value writes nothing.
   The page reads through `chatconv.GetFresh` (a failed read is the cannot-open edit, the unknown mark on Main) and draws
-  the switch, the provider, the audience, the data notice of the stored provider and the hint; its button sizes and its
+  the switch, the provider, the audience and trust lines, the data notice of the stored provider and the hint; its button sizes and its
   length in 8 languages are held by `TestSettingsChatCallbackBytes` and `TestSettingsChatPageFitsEveryLocale`. There is no
   command, so the page carries a drift test (`TestSettingsDriftChat`) and its own authority tests
   (`TestSettingsChatAuthority`: a non-owner administrator, a gated one and a group menu are all refused with nothing
@@ -2399,7 +2399,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   log, and that the messages from the replied-to one to now go to the provider with first names, the group's title and language and
   today's date when a member runs `/unrollshort` or `/unrolllong` or an admin `/judge`, never user IDs, account usernames or anything
   from other groups, and that text members type is sent as written. The keyboard gains one full-width toggle row (`settings_btn_chat_log`, `settingsToggleButton`) directly after the
-  audience row and before the navigation row, drawn when any provider is configured or the log is stored on (so Off is always
+  Access & trust row and before the navigation row, drawn when any provider is configured or the log is stored on (so Off is always
   reachable); every earlier row keeps its order. `settingsChatSetLog` writes Off at once through `applyChatLog` (which deletes the
   stored ring) and On in ONE tap with no card, after a live read of the stored setting: a provider this server cannot run is refused
   with `settingsChatUnavailable` before any write, a log already on redraws without a write. Main's state line is unchanged and
@@ -2417,6 +2417,20 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   audience choice) writes nothing for the stored value and otherwise calls `applyChatJudgeTo`. It needs no provider. `TestSettingsChatJudge`
   holds it, with the judge cases of `TestSettingsDriftChat`, `TestSettingsChatCallbackBytes` and `TestSettingsChatPageFitsEveryLocale`
   (all three stored values, at most 8 rows).
+  Phase 43 moved the audience choice to the Access & trust sub-page (`settings_chat_authority.go`), a page action of `p`
+  (`pt`, `settingsActChatAuthority`; `pa` is the Presence page's Gestures action) opened by one full-width row that took the old
+  audience row's place, so the page keeps its eight rows. Controls `w` (access, `st` only, `v` `e` everyone, `a` admins and
+  approved, `d` admins only, `o` owner only, through `applyChatAudience`) and `tr` (directive trust, `st` only, `v` `a` admins and
+  owner or `o` owner only, through `applyChatTrustLevel`, write seam `chatConvWrites.TrustLevel`) have the owner's right and need
+  no provider. The sub-page draws the intro, the audience and trust lines and the hint over rows `[2 2 2 2]` (four access
+  choices, two trust choices, Back to `p` and Close), the stored choice of each control marked; the trust level is offered
+  whatever the access level, because the gate applies it at every level. A Staff Group is not offered the row, and `pt`, `w`
+  and `tr` there are the invalid-request alert before the setting is read; a Staff Group row that cannot be read
+  (`settingsChatStaffLookup`) hides the row and refuses those presses with the cannot-open edit (`settingsChatAuthorityRefused`,
+  after the group-menu refusal). The page itself is not `Hidden` in a Staff Group. A press of the stored value writes nothing,
+  a failed write redraws the stored state with `common_settings_save_failed`. `TestSettingsChatAuthorityPage`,
+  `TestSettingsChatAuthorityWrites`, `TestSettingsChatAuthorityForged`, `TestSettingsChatAuthorityPageFitsEveryLocale` and
+  `TestApplyChatTrustLevel` hold it.
 - The Timezone page (`settings_timezone.go`, page `z`, `Order` 87 with key `z`, so it sorts right after Language; icon 🕒,
   `settings_page_tz`; plan of 2026-11-18, Part 3) and `/timezone` (`timezone.go`, `helpers.WrapCommand` with `RequireGroup`
   and `RequireUserAdmin`, anonymous-admin re-entry, not `Disableable`) write through one apply function, `applyTimezone`

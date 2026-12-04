@@ -161,14 +161,22 @@ func TestSettingsChatOwnerFlow(t *testing.T) {
 	if !strings.Contains(text, "Featherless AI") {
 		t.Errorf("the data notice does not name Featherless AI: %q", text)
 	}
-	admins, ok := settingsChatFind(t, keyboard, func(f map[string]string) bool { return f["t"] == settingsChatControlAudience && f["v"] == "a" })
+	authority, ok := settingsChatFind(t, keyboard, func(f map[string]string) bool { return f["a"] == settingsActChatAuthority })
 	if !ok {
-		t.Fatal("no audience button")
+		t.Fatal("no Access & trust row")
 	}
-	env.pressRaw(private, owner, msgID, admins.CallbackData)
+	env.pressRaw(private, owner, msgID, authority.CallbackData)
+	_, keyboard = env.lastEdit(owner.Id, msgID)
+	env.pressRaw(private, owner, msgID, settingsChatAuthorityButton(t, keyboard, settingsChatControlAudience, "a").CallbackData)
 	if got := settingsChatStored(t, env.chat.Id); got.Audience != chatconv.AudienceAdminsApproved {
 		t.Fatalf("after audience: %+v", got)
 	}
+	_, keyboard = env.lastEdit(owner.Id, msgID)
+	back, ok := settingsChatFind(t, keyboard, func(f map[string]string) bool { return f["a"] == settingsActOpen && f["p"] == settingsPageChat })
+	if !ok {
+		t.Fatal("no Back to the Conversations page")
+	}
+	env.pressRaw(private, owner, msgID, back.CallbackData)
 
 	_, keyboard = env.lastEdit(owner.Id, msgID)
 	off, _ := settingsChatFind(t, keyboard, func(f map[string]string) bool { return f["a"] == "tg" && f["t"] == settingsChatControlSwitch })
@@ -532,7 +540,7 @@ func TestSettingsChatCallbackBytes(t *testing.T) {
 		for _, provider := range chatProviders {
 			for _, to := range []int{chatconv.JudgeToGroup, chatconv.JudgeToPrivate, chatconv.JudgeToStaff} {
 				stored := chatconv.Settings{Enabled: on, Provider: provider, Audience: 1, LogEnabled: on, JudgeTo: to}
-				screens[fmt.Sprintf("page %t %s %d", on, provider, to)] = renderSettingsChat(view, stored, "")
+				screens[fmt.Sprintf("page %t %s %d", on, provider, to)] = renderSettingsChat(view, stored, true, "")
 			}
 		}
 	}
@@ -578,14 +586,15 @@ func TestSettingsChatPageFitsEveryLocale(t *testing.T) {
 				for _, provider := range setup.stored {
 					screens := map[string]settingsScreen{provider + " card": renderSettingsChatCard(view, provider)}
 					for mask := 0; mask < 8; mask++ {
-						for _, audience := range []int{chatconv.AudienceEveryone, chatconv.AudienceAdminsApproved} {
+						for _, audience := range []int{chatconv.AudienceEveryone, chatconv.AudienceAdminsApproved, chatconv.AudienceAdminsOnly, chatconv.AudienceOwnerOnly} {
 							for _, to := range []int{chatconv.JudgeToGroup, chatconv.JudgeToPrivate, chatconv.JudgeToStaff} {
 								stored := chatconv.Settings{
 									Enabled: mask&1 != 0, LogEnabled: mask&2 != 0, MemoriesEnabled: mask&4 != 0,
 									Provider: provider, Audience: audience, JudgeTo: to,
 								}
 								label := fmt.Sprintf("%s on=%t log=%t memories=%t audience=%d judge=%d", provider, stored.Enabled, stored.LogEnabled, stored.MemoriesEnabled, audience, to)
-								screens[label] = renderSettingsChat(view, stored, notice)
+								stored.TrustLevel = audience % 2
+								screens[label] = renderSettingsChat(view, stored, true, notice)
 							}
 						}
 					}
