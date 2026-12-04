@@ -1143,3 +1143,121 @@ func TestChatGuardFollowupLane(t *testing.T) {
 		assertChatBreakersClean(t)
 	})
 }
+
+func TestChatGuardRitualLane(t *testing.T) {
+	t.Run("1-retry recovery sends clean ritual line preserving Static and Dynamic", func(t *testing.T) {
+		env := newShowsUpRitualEnv(t)
+		env.heard()
+		env.provider.script(
+			chatAnswerText("<reply>Доброго ранку, це хуйня.</reply>"),
+			chatAnswerText("<reply>Good morning, Facility 7.</reply>"),
+		)
+		if got := env.cycle(); got != 1 {
+			t.Fatalf("handed %d rituals, want 1", got)
+		}
+		lines := env.lines()
+		if len(lines) != 1 || lines[0]["text"] != "Good morning, Facility 7." {
+			t.Fatalf("ritual lines = %+v, want [Good morning, Facility 7.]", lines)
+		}
+		calls := env.provider.calls()
+		if len(calls) != 2 {
+			t.Fatalf("provider calls = %d, want 2", len(calls))
+		}
+		if calls[1].Static != calls[0].Static || calls[1].Dynamic != calls[0].Dynamic {
+			t.Error("ritual guard retry mutated Static or Dynamic prefix")
+		}
+		if !strings.Contains(calls[1].User, "unacceptable language") || !strings.HasSuffix(calls[1].User, chatprompt.ReplyNote) {
+			t.Errorf("ritual retry User missing guard cue or ReplyNote:\n%s", calls[1].User)
+		}
+		if !env.mr.Exists(env.claimKey(chatprompt.RitualMorning)) {
+			t.Error("day claim missing after recovered ritual")
+		}
+		if !env.mr.Exists(showsUpRitualLastKey(env.chatID)) {
+			t.Error("rit:last missing after recovered ritual")
+		}
+		assertChatBreakersClean(t)
+	})
+
+	t.Run("repeat violation keeps claim without rit:last and does not loop on next 1-minute ticks", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			retry func(context.Context, chatRequest) (chatAnswer, error)
+		}{
+			{name: "repeat violation", retry: chatAnswerText("<reply>Друга p1zda лінія.</reply>")},
+			{name: "retry error", retry: chatAnswerErr(&claude.HTTPError{Status: 500, Type: "api_error"})},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				env := newShowsUpRitualEnv(t)
+				env.heard()
+				droppedBefore := chatGuardDroppedCount.Load()
+				failedBefore := showsUpRitualFailedCount.Load()
+
+				env.provider.script(chatAnswerText("<reply>Перша хуйня лінія.</reply>"), tc.retry)
+				if got := env.cycle(); got != 1 {
+					t.Fatalf("%s: handed %d rituals, want 1", tc.name, got)
+				}
+				if len(env.lines()) != 0 {
+					t.Fatalf("%s: ritual lines = %+v, want 0", tc.name, env.lines())
+				}
+				if !env.mr.Exists(env.claimKey(chatprompt.RitualMorning)) {
+					t.Errorf("%s: claimKey must stay held (showsUpRitualKeep) to prevent 1-min tick spin", tc.name)
+				}
+				if env.mr.Exists(showsUpRitualLastKey(env.chatID)) {
+					t.Errorf("%s: rit:last must remain unset on drop", tc.name)
+				}
+				if chatGuardDroppedCount.Load() != droppedBefore+1 {
+					t.Errorf("%s: chatGuardDroppedCount did not increment", tc.name)
+				}
+				if showsUpRitualFailedCount.Load() != failedBefore+1 {
+					t.Errorf("%s: showsUpRitualFailedCount did not increment", tc.name)
+				}
+
+				callsAfterDrop := len(env.provider.calls())
+				env.at(env.clock().Add(time.Minute))
+				if got := env.cycle(); got != 0 || len(env.provider.calls()) != callsAfterDrop {
+					t.Fatalf("%s: next 1-min tick handed=%d calls=%d, want 0 and %d",
+						tc.name, got, len(env.provider.calls()), callsAfterDrop)
+				}
+				assertChatBreakersClean(t)
+			})
+		}
+	})
+
+	t.Run("StopChat during ritual guard retry gives claim back cleanly", func(t *testing.T) {
+		env := newShowsUpRitualEnv(t)
+		chatSwap(t, &chatStopWait, 2*time.Second)
+		restoreChatPool(t)
+		env.heard()
+		day := env.clock().In(chatClockOf(env.chatID)).Format("20060102")
+		task := chatRitualTask{bot: env.bot, chatID: env.chatID, kind: chatprompt.RitualMorning, day: day}
+		retryStarted := make(chan struct{})
+		env.provider.script(
+			chatAnswerText("<reply>Перша хуйня лінія.</reply>"),
+			func(ctx context.Context, _ chatRequest) (chatAnswer, error) {
+				close(retryStarted)
+				<-ctx.Done()
+				return chatAnswer{}, ctx.Err()
+			},
+		)
+
+		if !chatRitualEnqueue(task) {
+			t.Fatal("the ritual job was not queued")
+		}
+		select {
+		case <-retryStarted:
+		case <-time.After(3 * time.Second):
+			t.Fatal("ritual guard retry did not start")
+		}
+		if !StopChat() {
+			t.Fatal("StopChat timed out")
+		}
+
+		if got := len(env.lines()); got != 0 {
+			t.Fatalf("cut-off ritual guard retry sent %d lines", got)
+		}
+		if env.mr.Exists(env.claimKey(chatprompt.RitualMorning)) {
+			t.Fatal("shutdown during ritual guard retry kept the day's claim")
+		}
+		assertChatBreakersClean(t)
+	})
+}
