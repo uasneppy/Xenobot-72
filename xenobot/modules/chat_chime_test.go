@@ -484,14 +484,14 @@ func TestChimeShedsBeforeTheProvider(t *testing.T) {
 			if err := chatconv.SetAudience(context.Background(), env.chatID, chatconv.AudienceAdminsApproved, 1); err != nil {
 				t.Fatal(err)
 			}
-			chatSwap(t, &chatAudienceAdmin, func(*gotgbot.Bot, int64, int64) bool { return false })
+			chatSwap(t, &chatLiveMemberRole, func(context.Context, *gotgbot.Bot, int64, int64) (chatMemberRole, error) { return chatRoleMember, nil })
 			chatSwap(t, &chatAudienceApproved, func(context.Context, int64, int64) (bool, error) { return false, nil })
 		}},
 		{"an audience that cannot be read", func(t *testing.T, env *chimeEnv) {
 			if err := chatconv.SetAudience(context.Background(), env.chatID, chatconv.AudienceAdminsApproved, 1); err != nil {
 				t.Fatal(err)
 			}
-			chatSwap(t, &chatAudienceAdmin, func(*gotgbot.Bot, int64, int64) bool { return false })
+			chatSwap(t, &chatLiveMemberRole, func(context.Context, *gotgbot.Bot, int64, int64) (chatMemberRole, error) { return chatRoleMember, nil })
 			chatSwap(t, &chatAudienceApproved, func(context.Context, int64, int64) (bool, error) { return false, errors.New("down") })
 		}},
 		{"a Staff Group", func(t *testing.T, env *chimeEnv) {

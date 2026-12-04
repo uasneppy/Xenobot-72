@@ -128,6 +128,8 @@ var chatConvWrites = struct {
 	JudgeTo func(ctx context.Context, chatID int64, to int, by int64) error
 	// MemoriesEnabled writes the per-member memories switch.
 	MemoriesEnabled func(ctx context.Context, chatID int64, on bool, by int64) error
+	// TrustLevel writes whose instructions the bot follows.
+	TrustLevel func(ctx context.Context, chatID int64, level int, by int64) error
 }{
 	Enabled:  chatconv.SetEnabled,
 	Provider: chatconv.SetProvider,
@@ -136,6 +138,7 @@ var chatConvWrites = struct {
 	LogEnabled:      chatconv.SetLogEnabled,
 	JudgeTo:         chatconv.SetJudgeTo,
 	MemoriesEnabled: chatconv.SetMemoriesEnabled,
+	TrustLevel:      chatconv.SetTrustLevel,
 }
 
 // chatNotesDeleteChat deletes every member's notes of a chat; a variable only so a test can make the
@@ -216,13 +219,26 @@ func applyChatProvider(ctx context.Context, chatID int64, provider string, by in
 	return chatReadBack(ctx, chatID)
 }
 
-// applyChatAudience stores who may talk to the bot in a chat.
+// applyChatAudience stores who may use the AI features in a chat.
 func applyChatAudience(ctx context.Context, chatID int64, audience int, by int64) chatApplyResult {
 	if !chatconv.ValidAudience(audience) {
 		return chatApplyResult{Outcome: chatInvalidValue}
 	}
 	if err := chatConvWrites.Audience(ctx, chatID, audience, by); err != nil {
 		log.Warnf("[Chat] saving the audience of chat %d failed: %v", chatID, err)
+		return chatApplyResult{Outcome: chatSaveFailed, Err: err}
+	}
+	return chatReadBack(ctx, chatID)
+}
+
+// applyChatTrustLevel stores whose instructions the bot follows in a chat: chatconv.TrustAdminsOwner
+// or TrustOwnerOnly. It judges no person's rights.
+func applyChatTrustLevel(ctx context.Context, chatID int64, level int, by int64) chatApplyResult {
+	if !chatconv.ValidTrustLevel(level) {
+		return chatApplyResult{Outcome: chatInvalidValue}
+	}
+	if err := chatConvWrites.TrustLevel(ctx, chatID, level, by); err != nil {
+		log.Warnf("[Chat] saving the trust level of chat %d failed: %v", chatID, err)
 		return chatApplyResult{Outcome: chatSaveFailed, Err: err}
 	}
 	return chatReadBack(ctx, chatID)

@@ -140,14 +140,15 @@ func containsASCIIFold(s, sub string) bool {
 func isDroppedInvisible(r rune) bool {
 	return unicode.Is(unicode.Cc, r) ||
 		unicode.Is(unicode.Cf, r) ||
+		unicode.Is(unicode.Co, r) ||
 		unicode.Is(unicode.Me, r) ||
 		unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) ||
 		r == brailleBlank
 }
 
 // dropInvisibleBytesInto copies src into dst while dropping control (Cc),
-// format (Cf), enclosing mark (Me), default-ignorable runes, and the Braille
-// blank (U+2800), mapping whitespace to ASCII space.
+// format (Cf), private-use (Co), enclosing mark (Me), default-ignorable runes,
+// and the Braille blank (U+2800), mapping whitespace to ASCII space.
 func dropInvisibleBytesInto(src, dst []byte) []byte {
 	for i := 0; i < len(src); {
 		b := src[i]

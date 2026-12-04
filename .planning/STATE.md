@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.5
 milestone_name: AI Guardrails, Anti-Hallucination & Authority Control
-current_phase: 41
-current_phase_name: System Prompts, Anti-Hallucination & Context Hygiene
-status: planning
-stopped_at: Phase 40 complete, ready to plan Phase 41
-last_updated: "2026-12-03T18:14:41.863Z"
-last_activity: 2026-12-03
-last_activity_desc: Phase 40 complete, transitioned to Phase 41
-state_head: 0e304afe19d364977c46b132eb51ef050bcc7c5f
+current_phase: 43
+current_phase_name: Two-Level LLM Authority, Injection Defense & Private Settings UI
+status: verifying
+stopped_at: Phase 43 built and committed, verification human_needed
+last_updated: "2026-12-04T21:10:35.000Z"
+last_activity: 2026-12-04
+last_activity_desc: Phase 43 Staff Group access page restored; waiting on CI, WR-03 acceptance and a live check
+state_head: 653ffb2bdf345c10d3c04a26e24d73b297b10f6c
 progress:
   total_phases: 4
-  completed_phases: 1
-  total_plans: 3
-  completed_plans: 3
-  percent: 25
+  completed_phases: 3
+  total_plans: 9
+  completed_plans: 9
+  percent: 75
 ---
 
 # Project State
@@ -26,21 +26,21 @@ See: .planning/PROJECT.md (updated 2026-12-03)
 See: .planning/ROADMAP.md (v1.5 AI Guardrails, Anti-Hallucination & Authority Control — Phases 40–43)
 
 **Core value:** My trusted staff can protect every one of my communities from one place. We act on a bad actor across all groups at once, and the bot never lets anyone act in a group where they aren't an admin.
-**Current focus:** Phase 40 — Deterministic Lexical Guard Core (Ready to plan)
+**Current focus:** Phase 43 — awaiting CI, acceptance of WR-03 and a live check
 
 ## Current Position
 
-Phase: 41 — System Prompts, Anti-Hallucination & Context Hygiene
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-03 — Phase 40 complete, transitioned to Phase 41
+Phase: 43 — Two-Level LLM Authority, Injection Defense & Private Settings UI
+Plan: Built directly from the pause checkpoint (no PLAN files)
+Status: Verification human_needed (43-VERIFICATION.md)
+Last activity: 2026-12-04 — Staff Groups get the Access & trust page (owner decision on WR-07); full test run repeated
 
-Progress: [███░░░░░░░] 25%
+Progress: [████████░░] 75%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 168
+- Total plans completed: 174
 - Average duration: -
 - Total execution time: 0.0 hours
 
@@ -67,6 +67,8 @@ Progress: [███░░░░░░░] 25%
 | 34 | 8 | - | - |
 | 35 | 7 | - | - |
 | 40 | 3 | - | - |
+| 41 | 3 | - | - |
+| 42 | 3 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -284,6 +286,12 @@ Progress: [███░░░░░░░] 25%
 | Phase 39 P19 | 20min | 2 tasks | 12 files |
 | Phase 40 P02 | 8min | 2 tasks | 3 files |
 | Phase 40 P03 | 4min | 2 tasks | 3 files |
+| Phase 41 P01 | 8 min | 2 tasks | 8 files |
+| Phase 41 P02 | 8 min | 3 tasks | 22 files |
+| Phase 41 P03 | 13min | 3 tasks | 21 files |
+| Phase 42 P01 | 10min | 3 tasks | 4 files |
+| Phase 42 P02 | 7min | 3 tasks | 4 files |
+| Phase 42 P03 | 18min | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -456,6 +464,15 @@ Recent decisions affecting current work:
 - [Phase 40]: Placed опущений on Tier B strict whole-word boundaries so пропущено never collides
 - [Phase 40]: Canonicalized safeWords keys at init via canonicalizeText for exact runtime view parity
 - [Phase 40]: Excluded printf format placeholders (%s, %d, etc.) in singleLetterField instead of weakening Tier B 'ass' or altering shipped es.yml/fr.yml templates
+- [Phase 41]: Compiled xenopersona FactSheet via package-level var before staticText/staticTextUK assembly
+- [Phase 41]: Inserted FactSheetText() between persona and archive in StaticSystemText/StaticSystemTextFor to preserve prefix/suffix cache invariants
+- [Phase 41]: Kept guardrails.go stdlib-only, brace-free, and trigger-word-free; trimmed compact guardrails so chatBriefLong stays at 1,556 B (< 1,600 B) and chatBriefJudge at 2,185 B (< 2,400 B)
+- [Phase 41]: Removed middle-finger and swearing emojis from ReactionStatic SPICY EMOJIS examples while preserving ReactionStatic at 2,306 B (< 3,000 B)
+- [Phase 41]: Defined presence.ErrLexicalViolation mapped to 8-locale settings_pf_refuse_lexical; shared chatFilterLexClean preserves raw existing slices for CAS ReplaceIf; followupRun.checkHygiene drops dirty rows before timing/member/gate/budget/AI calls
+- [Phase 42]: 42-01: chatGuardEnforce[T] in chat_guard.go uses 12s chatGuardMinRetryRemaining, zero chatRecordFailure, and immutable Static/Dynamic request cloning; chat_run.go coordinates via activeReq and chat_chime.go checks JSON Say before typing/stale checks keeping posted=false on drop
+- [Phase 42]: 42-02: Wired chatGuardEnforce into chat_brief.go (pre-HTML parts), chat_polls.go (/referendum Question+Options JSONMode + Tie-Breaker chatTieDrop suppressing referendum_tiebreaker_fallback), and chat_inspect.go (JSONMode preserving Attachments, rejecting TextOnly, aborting before reaction/bot_react)
+- [Phase 42]: Extracted chatRitualGuardLine and chatTranslateGuardText helpers while preserving chatRitualRun signature
+- [Phase 42]: Marked GUARD-01..03 complete in REQUIREMENTS.md after wiring all 8 outbound AI lanes
 
 ### Pending Todos
 
@@ -607,11 +624,13 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-03T15:41:21.217Z
-Stopped at: Phase 40 complete, ready to plan Phase 41
-Resume file: None
+Last session: 2026-12-04T21:10:35Z
+Stopped at: Phase 43 built and committed, verification human_needed
+Resume file: .planning/phases/43-two-level-llm-authority-injection-defense-private-settings-ui/43-VERIFICATION.md
 
 ## Operator Next Steps
 
-- Review `.planning/ROADMAP.md`, `.planning/STATE.md`, and `.planning/REQUIREMENTS.md` (`18/18` requirements mapped across Phases 40–43).
-- Plan Phase 40 (Deterministic Lexical Guard Core) with `/gsd-plan-phase 40` once the roadmap is approved.
+- Accept the deploy and rollback order of WR-03 before the next deploy.
+- Open a pull request for the pushed branch so CI runs the PostgreSQL integrity tests and the coverage threshold.
+- Before merging, clear the older uncommitted Wave 2 copy in the main checkout.
+- Then run the live check, `/gsd-verify-work 43`, and `/gsd-complete-milestone` for v1.5.

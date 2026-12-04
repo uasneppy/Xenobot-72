@@ -16,9 +16,11 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
 // Group lore callbacks (Phase 38). With the owner's Conversations and Message log switches on and the
@@ -54,7 +56,7 @@ func chatLoreFor(ctx context.Context, chatID int64) []string {
 		log.WithField("chat_id", chatID).Debug("[Chat] the group lore could not be read")
 		return nil
 	}
-	return lore.Items
+	return chatFilterLexClean(lore.Items)
 }
 
 // The lore gate (Phase 38). Lore is written on a slow cadence, never per message: the message log watcher
@@ -269,16 +271,20 @@ func chatLoreSwitchesOn(ctx context.Context, chatID int64,
 func chatLoreAcceptItems(items, names []string) []string {
 	kept := make([]string, 0, len(items))
 	for _, item := range items {
-		if chatSanitizeText(item) != item || strings.ContainsAny(item, "@<>") {
+		cleaned := membermem.Clean(item)
+		if cleaned == "" || cleaned != item || chatSanitizeText(cleaned) != cleaned || strings.ContainsAny(cleaned, "@<>") {
 			continue
 		}
-		if len(chatMemoryDigits.FindAllString(item, -1)) >= 7 {
+		if len(chatMemoryDigits.FindAllString(cleaned, -1)) >= 7 {
 			continue
 		}
-		if chatLoreNamesMember(item, names) || chatLoreInstructionPattern.MatchString(item) {
+		if chatLoreNamesMember(cleaned, names) || chatLoreInstructionPattern.MatchString(cleaned) {
 			continue
 		}
-		kept = append(kept, item)
+		if lexguard.Check(cleaned).Blocked {
+			continue
+		}
+		kept = append(kept, cleaned)
 	}
 	return grouplore.Normalize(kept)
 }
@@ -399,7 +405,7 @@ func chatLorePrepare(ctx context.Context, client *redis.Client, task chatLoreTas
 	request := chatRequest{
 		Static:    chatprompt.LoreStatic(),
 		Dynamic:   "Group language: " + language + "\nToday's date: " + date + ".",
-		User:      chatprompt.LoreUser(existing.Items, turns),
+		User:      chatprompt.LoreUser(chatFilterLexClean(existing.Items), turns),
 		MaxTokens: chatprompt.LoreMaxTokens,
 	}
 	return chatLoreRun{existing: existing, highestID: highestID, request: request, names: names}, true

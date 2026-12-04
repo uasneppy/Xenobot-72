@@ -143,9 +143,9 @@ type chatBriefGate struct {
 }
 
 // chatBriefGateOf applies the checks in order: the server can run conversations at all, the cached
-// setting (an error answers nothing), the log switch, the stored provider and Redis (no Redis
-// answers nothing). It judges no person's rights: a brief is for everyone.
-func chatBriefGateOf(chatID int64) chatBriefGate {
+// setting (an error answers nothing), the log switch, the stored provider, Redis (no Redis answers
+// nothing), and live Audience membership (placed after cheap config/log/Redis checks).
+func chatBriefGateOf(b *gotgbot.Bot, chatID, userID int64) chatBriefGate {
 	if !chatAnyProviderConfigured() {
 		return chatBriefGate{replyKey: "brief_unavailable"}
 	}
@@ -162,6 +162,8 @@ func chatBriefGateOf(chatID int64) chatBriefGate {
 	case !chatProviderConfigured(settings.Provider):
 		return chatBriefGate{replyKey: "brief_unavailable"}
 	case chatRedisClient() == nil:
+		return chatBriefGate{}
+	case !chatAudienceAllows(ctx, b, settings.Audience, chatID, userID):
 		return chatBriefGate{}
 	}
 	return chatBriefGate{provider: settings.Provider, judgeTo: settings.JudgeTo, open: true}
@@ -257,7 +259,7 @@ func chatBriefPrepare(c *helpers.CommandContext, kind chatBriefKind, usageKey st
 			return chatBriefJob{}, chatBriefGate{}, false
 		}
 	}
-	gate := chatBriefGateOf(chat.Id)
+	gate := chatBriefGateOf(c.Bot, chat.Id, userID)
 	if !gate.open {
 		if gate.replyKey != "" {
 			chatReplyText(c, gate.replyKey)
@@ -542,13 +544,40 @@ func chatBriefProcessJob(job chatBriefJob) {
 		return
 	}
 	breaker.clear(job.chatID)
-	chatBriefFinish(ctx, job, client, stretch, answer)
+	chatBriefFinish(ctx, root, job, client, stretch, request, answer)
+}
+
+func chatBriefExtractParts(answer chatAnswer) []string {
+	text := chatSanitizeText(answer.Text)
+	if text != "" && answer.Outcome == chatTruncated {
+		text += "…"
+	}
+	return chatBriefParts(text, chatBriefPartUnits)
+}
+
+func chatBriefGuardParts(ctx, root context.Context, job chatBriefJob, request chatRequest, parts []string) ([]string, chatAnswer, chatGuardStatus) {
+	return chatGuardEnforce(ctx, root, chatGuardSpec[[]string]{
+		Lane:     "brief",
+		ChatID:   job.chatID,
+		Provider: job.provider,
+		Req:      request,
+		Initial:  parts,
+		Texts:    parts,
+		JSONMode: false,
+		Parse: func(retryAns chatAnswer) ([]string, []string, chatGuardParseOutcome) {
+			p := chatBriefExtractParts(retryAns)
+			if len(p) == 0 {
+				return nil, nil, chatGuardParseFailed
+			}
+			return p, p, chatGuardParsed
+		},
+	})
 }
 
 // chatBriefFinish turns the provider's answer into messages and delivers them: a refusal answers
-// brief_refused, a blank answer brief_malfunction, and anything else is split, escaped, framed by
-// the kind's header and closing block and sent to the job's destination.
-func chatBriefFinish(ctx context.Context, job chatBriefJob, client *redis.Client, stretch []chatLogEntry, answer chatAnswer) {
+// brief_refused, a blank answer brief_malfunction, and anything else is split, guarded, escaped,
+// framed by the kind's header and closing block and sent to the job's destination.
+func chatBriefFinish(ctx, root context.Context, job chatBriefJob, client *redis.Client, stretch []chatLogEntry, request chatRequest, answer chatAnswer) {
 	chat := job.asChat()
 	if answer.Outcome == chatRefused {
 		chatBriefRefusedCount.Add(1)
@@ -557,11 +586,7 @@ func chatBriefFinish(ctx context.Context, job chatBriefJob, client *redis.Client
 		}
 		return
 	}
-	text := chatSanitizeText(answer.Text)
-	if text != "" && answer.Outcome == chatTruncated {
-		text += "…"
-	}
-	parts := chatBriefParts(text, chatBriefPartUnits)
+	parts := chatBriefExtractParts(answer)
 	if len(parts) == 0 {
 		chatBriefFailedCount.Add(1)
 		if !job.silentPM {
@@ -569,6 +594,17 @@ func chatBriefFinish(ctx context.Context, job chatBriefJob, client *redis.Client
 		}
 		return
 	}
+	guarded, retryAns, guardStatus := chatBriefGuardParts(ctx, root, job, request, parts)
+	switch guardStatus {
+	case chatGuardShutdown:
+		chatBriefShedCount.Add(1)
+		return
+	case chatGuardDropped:
+		return
+	}
+	parts = guarded
+	answer.InputTokens += retryAns.InputTokens
+	answer.OutputTokens += retryAns.OutputTokens
 	for i := range parts {
 		parts[i] = html.EscapeString(parts[i])
 	}

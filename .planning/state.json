@@ -11,12 +11,12 @@
     {
       "number": "41",
       "name": "System Prompts, Anti-Hallucination & Context Hygiene",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "42",
       "name": "Post-Generation Output Guard & Breaker-Safe Retry Pipeline",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "43",
@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-plan-phase 41",
-    "label": "Plan Phase 41: System Prompts, Anti-Hallucination & Context Hygiene",
-    "reason": "Phase 40 complete and verified (40-VERIFICATION.md)"
+    "command": "$gsd-verify-work 43",
+    "label": "Verify Phase 43",
+    "reason": "Built and committed; waiting on CI, acceptance of WR-03 and a live check"
   },
-  "updated_at": "2026-12-03T18:14:41.890Z"
+  "updated_at": "2026-12-04T21:10:35.000Z"
 }

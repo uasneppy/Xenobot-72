@@ -3,10 +3,12 @@ package modules
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
 func briefTestEntries() []chatLogEntry {
@@ -82,7 +84,10 @@ func TestChatBriefPrompt(t *testing.T) {
 				t.Errorf("label of %d is %q", id, label)
 			}
 		}
-		if labels[7774001] != "Alice I" || labels[7774002] != "(note)" || labels[7774003] != chatprompt.DefaultName {
+		// A bracketed part of a name is dropped whole (it could pose as an authority marker), so "[note]" is
+		// left with nothing, like ":", and the two share the default name, numbered.
+		if labels[7774001] != "Alice I" || labels[7774002] != chatprompt.DefaultName+" #1" ||
+			labels[7774003] != chatprompt.DefaultName+" #2" {
 			t.Errorf("labels %v", labels)
 		}
 	})
@@ -183,6 +188,59 @@ func TestChatBriefPrompt(t *testing.T) {
 		}
 		if !strings.Contains(judge.Dynamic, "People on the roster: 4") {
 			t.Errorf("the verdict's dynamic text %q does not count the roster", judge.Dynamic)
+		}
+	})
+
+	t.Run("all brief instructions stay within byte ceilings, embed guardrails, and pass lexguard", func(t *testing.T) {
+		ceilings := []struct {
+			name    string
+			kind    chatBriefKind
+			maxByte int
+		}{
+			{name: "short", kind: chatBriefShort, maxByte: 1600},
+			{name: "long", kind: chatBriefLong, maxByte: 1600},
+			{name: "judge", kind: chatBriefJudge, maxByte: 2400},
+		}
+		for _, tc := range ceilings {
+			inst := chatBriefInstruction(tc.kind)
+			if len(inst) >= tc.maxByte {
+				t.Errorf("%s instruction length = %d bytes, want < %d", tc.name, len(inst), tc.maxByte)
+			}
+			for _, want := range []string{chatprompt.CompactLexiconRule, chatprompt.CompactNeutralReportRule, chatprompt.CompactNoFabricationRule} {
+				if !strings.Contains(inst, want) {
+					t.Errorf("%s instruction missing guardrail %q", tc.name, want)
+				}
+			}
+			if res := lexguard.Check(inst); res.Blocked {
+				t.Errorf("%s instruction tripped lexguard: cat=%s tier=%s", tc.name, res.Category, res.Tier)
+			}
+		}
+	})
+
+	t.Run("long brief at 30k transcript cap stays under 16K combined tokens", func(t *testing.T) {
+		var capped []chatLogEntry
+		for i := range 250 {
+			capped = append(capped, chatLogEntry{
+				MessageID: int64(9000 + i),
+				UserID:    int64(7775000 + i%5),
+				Name:      "Member",
+				Text:      strings.Repeat("word ", 26),
+			})
+		}
+		req := chatBriefRequest(chatBriefLong, capped, "Facility 7", "English", "2026-12-04")
+		if req.Static != chatBriefInstruction(chatBriefLong) {
+			t.Fatal("long brief request Static does not match chatBriefInstruction(chatBriefLong)")
+		}
+		if req.MaxTokens != 3000 {
+			t.Fatalf("long brief MaxTokens = %d, want 3000", req.MaxTokens)
+		}
+		userRunes := utf8.RuneCountInString(req.User)
+		if userRunes > chatBriefMaxInputRunes+1000 {
+			t.Fatalf("long brief user runes = %d, exceeded 30k transcript cap plus framing", userRunes)
+		}
+		combinedTokens := (utf8.RuneCountInString(req.Static)+utf8.RuneCountInString(req.Dynamic)+userRunes)/4 + req.MaxTokens
+		if combinedTokens >= 16000 {
+			t.Fatalf("combined prompt+output estimate = %d tokens, want < 16000", combinedTokens)
 		}
 	})
 

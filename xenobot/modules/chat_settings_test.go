@@ -212,6 +212,33 @@ func TestApplyChatLog(t *testing.T) {
 	})
 }
 
+func TestApplyChatTrustLevel(t *testing.T) {
+	ctx := context.Background()
+	chatID := uniqueModuleChatID()
+	chatConvCleanup(t, chatID)
+
+	for _, level := range []int{chatconv.TrustOwnerOnly, chatconv.TrustAdminsOwner, chatconv.TrustOwnerOnly} {
+		if r := applyChatTrustLevel(ctx, chatID, level, 5); r.Outcome != chatApplied || r.Settings == nil || r.Settings.TrustLevel != level {
+			t.Fatalf("trust level %d: %+v", level, r)
+		}
+	}
+	// A value outside the stored ones writes nothing; the stored one stays.
+	for _, level := range []int{-1, 2} {
+		if r := applyChatTrustLevel(ctx, chatID, level, 5); r.Outcome != chatInvalidValue {
+			t.Errorf("an invalid trust level %d: %+v", level, r)
+		}
+	}
+	if got, _ := chatconv.GetFresh(ctx, chatID); got.TrustLevel != chatconv.TrustOwnerOnly || got.Audience != chatconv.AudienceEveryone {
+		t.Errorf("the stored setting = %+v, want owner-only trust and an everyone audience", got)
+	}
+	previous := chatConvWrites.TrustLevel
+	chatConvWrites.TrustLevel = func(context.Context, int64, int, int64) error { return errors.New("db down") }
+	t.Cleanup(func() { chatConvWrites.TrustLevel = previous })
+	if r := applyChatTrustLevel(ctx, chatID, chatconv.TrustAdminsOwner, 5); r.Outcome != chatSaveFailed || r.Err == nil {
+		t.Fatalf("a failed write: %+v", r)
+	}
+}
+
 func TestApplyChatJudgeTo(t *testing.T) {
 	ctx := context.Background()
 	chatID := uniqueModuleChatID()

@@ -112,7 +112,12 @@ var lockdownCurrentLookup = lockdown.GetCurrentFresh
 
 // lockdownLiveMember asks Telegram, live and uncached, for one member of a group.
 func lockdownLiveMember(b *gotgbot.Bot, chatID, userID int64) (gotgbot.MergedChatMember, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), lockdownLiveCheckTimeout)
+	return lockdownLiveMemberContext(context.Background(), b, chatID, userID)
+}
+
+// lockdownLiveMemberContext is lockdownLiveMember bounded by the caller's context as well.
+func lockdownLiveMemberContext(parent context.Context, b *gotgbot.Bot, chatID, userID int64) (gotgbot.MergedChatMember, error) {
+	ctx, cancel := context.WithTimeout(parent, lockdownLiveCheckTimeout)
 	defer cancel()
 
 	member, err := b.GetChatMemberWithContext(ctx, chatID, userID, nil)

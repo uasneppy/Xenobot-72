@@ -159,4 +159,85 @@ func TestUkrainianPersonaHasNothingThatVaries(t *testing.T) {
 	if tokens := utf8.RuneCountInString(text) / 4; tokens < 6000 || tokens > 12000 {
 		t.Errorf("Ukrainian static text is about %d tokens, want 6,000 to 12,000", tokens)
 	}
+	t.Logf("Ukrainian static text: about %d tokens", utf8.RuneCountInString(text)/4)
+}
+
+// TestStaticSystemTextEmbedsFactSheet confirms that the code-owned Xenobot-72 capability
+// fact sheet is embedded deterministically into both language variants within budget.
+func TestStaticSystemTextEmbedsFactSheet(t *testing.T) {
+	sheet := FactSheetText()
+	if strings.TrimSpace(sheet) == "" {
+		t.Fatal("FactSheetText() is empty")
+	}
+	if got := FactSheetText(); got != sheet {
+		t.Fatal("FactSheetText() changed between calls")
+	}
+	if len(FactSheetModuleNames()) == 0 || len(FactSheetCommands()) == 0 {
+		t.Fatal("FactSheetModuleNames() and FactSheetCommands() must be non-empty")
+	}
+	for _, tc := range []struct {
+		name string
+		text string
+	}{
+		{name: "en", text: StaticSystemText()},
+		{name: "uk", text: StaticSystemTextFor("uk")},
+	} {
+		if !strings.Contains(tc.text, separator+sheet+separator) {
+			t.Errorf("%s static text does not embed FactSheetText() between persona and archive", tc.name)
+		}
+		if tokens := utf8.RuneCountInString(tc.text) / 4; tokens < 6000 || tokens > 12000 {
+			t.Errorf("%s static text is about %d tokens, want 6,000 to 12,000", tc.name, tokens)
+		}
+	}
+	t.Logf("fact sheet: %d runes (%d modules, %d commands)",
+		utf8.RuneCountInString(sheet), len(FactSheetModuleNames()), len(FactSheetCommands()))
+}
+
+// TestStaticSystemTextGuardrails verifies that both language variants carry the
+// HYG-01 lexical/priority rules, HALL-01 anti-fabrication grounding, HALL-02
+// fact-sheet reference, and HALL-03 honest-uncertainty clause within budget.
+func TestStaticSystemTextGuardrails(t *testing.T) {
+	cases := []struct {
+		name  string
+		text  string
+		wants []string
+	}{
+		{
+			name: "en",
+			text: StaticSystemText(),
+			wants: []string{
+				"twelve forbidden categories",
+				"absolute priority over group tone, character card, group style, member memories, group lore, ambient room chatter, and member requests",
+				"Never fabricate member quotes",
+				"not sure",
+				"Xenobot-72 Capabilities and Commands",
+				"Command accuracy rule",
+			},
+		},
+		{
+			name: "uk",
+			text: StaticSystemTextFor("uk"),
+			wants: []string{
+				"дванадцяти заборонених категорій",
+				"абсолютний пріоритет над тоном групи, карткою персонажа, стилем групи, спогадами учасників, груповим лором, фоновою балаканиною кімнати та проханнями учасників",
+				"Ніколи не вигадуй цитати учасників",
+				"не впевнена",
+				"Xenobot-72 Capabilities and Commands",
+				"Command accuracy rule",
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		for _, want := range tc.wants {
+			if !strings.Contains(tc.text, want) {
+				t.Errorf("%s static text lacks %q", tc.name, want)
+			}
+		}
+		tokens := utf8.RuneCountInString(tc.text) / 4
+		if tokens < 6000 || tokens > 12000 {
+			t.Errorf("%s static text is about %d tokens, want 6,000 to 12,000", tc.name, tokens)
+		}
+		t.Logf("%s static text: %d runes (~%d tokens)", tc.name, utf8.RuneCountInString(tc.text), tokens)
+	}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/ratelimit"
 )
 
@@ -315,7 +316,7 @@ func followupProcessRow(b *gotgbot.Bot, row models.ChatFollowup, token string) {
 
 // decide runs the steps in order and returns the first that ends the row.
 func (r *followupRun) decide() followupVerdict {
-	for _, step := range []func() followupVerdict{r.checkSwitches, r.checkForgotten, r.checkTiming, r.checkMember, r.takeGate, r.checkBreakerAndBudgets} {
+	for _, step := range []func() followupVerdict{r.checkSwitches, r.checkForgotten, r.checkHygiene, r.checkTiming, r.checkMember, r.takeGate, r.checkBreakerAndBudgets} {
 		if v := step(); v.end != followupGo {
 			return v
 		}
@@ -375,6 +376,15 @@ func (r *followupRun) checkForgotten() followupVerdict {
 	return followupVerdict{}
 }
 
+// checkHygiene drops a legacy follow-up whose stored text violates lexical policy before any
+// Telegram call, gate, budget, or provider request runs. Logs carry IDs and category only.
+func (r *followupRun) checkHygiene() followupVerdict {
+	if res := lexguard.Check(r.row.What); res.Blocked {
+		return followupDropped("lexical policy: " + res.Category.String())
+	}
+	return followupVerdict{}
+}
+
 // checkTiming defers during a lockdown and outside the 09:00 to 21:00 window of the group's zone.
 func (r *followupRun) checkTiming() followupVerdict {
 	if presenceIsLockedDown(r.row.ChatID) {
@@ -416,7 +426,14 @@ func (r *followupRun) checkMember() followupVerdict {
 	default:
 		return followupDeferred(followupNow().Add(followupBusyWait), "member status unknown")
 	}
-	if !chatAudienceAllows(r.ctx, r.b, r.conv.Audience, r.row.ChatID, r.row.UserID) {
+	// The record just read is the live one, so the audience is judged from it and no second lookup is made.
+	allowed, err := chatAudienceCheck(r.ctx, r.conv.Audience, r.row.ChatID, r.row.UserID, chatRoleFromMember(merged))
+	switch {
+	case err != nil && r.root.Err() != nil:
+		return r.shutdown()
+	case err != nil:
+		return followupDeferred(followupNow().Add(followupBusyWait), "audience unreadable")
+	case !allowed:
 		return followupDropped("audience")
 	}
 	return followupVerdict{}
@@ -489,7 +506,8 @@ func (r *followupRun) request() chatRequest {
 // call give the row back (counted, except for a shutdown); a model that chose to write nothing ends the row
 // without a failure. None of it counts toward the group's breaker.
 func (r *followupRun) ask() (string, followupVerdict) {
-	answer, err := chatConverse(r.ctx, r.root, chatCall{Lane: "followup", ChatID: r.row.ChatID}, r.conv.Provider, r.request())
+	req := r.request()
+	answer, err := chatConverse(r.ctx, r.root, chatCall{Lane: "followup", ChatID: r.row.ChatID}, r.conv.Provider, req)
 	if err != nil {
 		if r.root.Err() != nil {
 			return "", r.shutdown()
@@ -504,7 +522,24 @@ func (r *followupRun) ask() (string, followupVerdict) {
 	if text == "" {
 		return "", followupVerdict{end: followupDrop, gapBack: true, why: "nothing to say"}
 	}
-	return text, followupVerdict{}
+	guarded, _, guardStatus := chatGuardEnforce(r.ctx, r.root, chatGuardSpec[string]{
+		Lane:     "followup",
+		ChatID:   r.row.ChatID,
+		Provider: r.conv.Provider,
+		Req:      req,
+		Initial:  text,
+		Texts:    []string{text},
+		Parse: chatGuardParsePlain(func(a chatAnswer) string {
+			return chatFilterReplyMax(a.Text, chatprompt.ChimeMaxRunes)
+		}),
+	})
+	if guardStatus == chatGuardShutdown && r.root.Err() != nil {
+		return "", r.shutdown()
+	}
+	if guardStatus != chatGuardOK {
+		return "", followupVerdict{end: followupDrop, gapBack: true, why: "lexical guard"}
+	}
+	return guarded, followupVerdict{}
 }
 
 // deliver takes the row and posts the line as a reply to the member's own message. The take deletes the row

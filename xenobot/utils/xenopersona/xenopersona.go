@@ -25,13 +25,13 @@ var archiveMD string
 // separator joins the persona and the archive.
 const separator = "\n\n---\n\n"
 
-// staticText is built once: the persona, the separator, then the archive
+// staticText is built once: the persona, the fact sheet, then the archive
 // without its leading source comment.
-var staticText = strings.TrimSpace(personaMD) + separator + stripLeadingComment(archiveMD)
+var staticText = strings.TrimSpace(personaMD) + separator + FactSheetText() + separator + stripLeadingComment(archiveMD)
 
 // staticTextUK is the Ukrainian variant: the Ukrainian persona (with Ukrainian example lines, which
-// pull a model's style harder than a rule does) followed by the same archive.
-var staticTextUK = strings.TrimSpace(personaUKMD) + separator + stripLeadingComment(archiveMD)
+// pull a model's style harder than a rule does) followed by the same fact sheet and archive.
+var staticTextUK = strings.TrimSpace(personaUKMD) + separator + FactSheetText() + separator + stripLeadingComment(archiveMD)
 
 // StaticSystemText returns the persona followed by the archive. It returns the
 // same string on every call.

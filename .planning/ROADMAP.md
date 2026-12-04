@@ -94,8 +94,8 @@ Phases 36–37 shipped outside GSD (`v3.2.0`–`v3.4.1`); Phases 38–39 shipped
 - Decimal phases (e.g., 40.1, 41.1): Urgent insertions (marked with INSERTED).
 
 - [x] **Phase 40: Deterministic Lexical Guard Core** - Pure leaf normalizer and 12-category matcher in `xenobot/utils/lexguard` with Scunthorpe allowlist and multilingual golden corpus (completed 2026-12-03)
-- [ ] **Phase 41: System Prompts, Anti-Hallucination & Context Hygiene** - 12-category lexical rules, 3-scope anti-hallucination, Xenobot-72 fact sheet, and deterministic write/read storage hygiene across prompts, memory, lore, follow-ups, and presence
-- [ ] **Phase 42: Post-Generation Output Guard & Breaker-Safe Retry Pipeline** - Shared post-parse Telegram output guard across all AI delivery lanes with 1 silent retry then silent drop and zero breaker pollution
+- [x] **Phase 41: System Prompts, Anti-Hallucination & Context Hygiene** - 12-category lexical rules, 3-scope anti-hallucination, Xenobot-72 fact sheet, and deterministic write/read storage hygiene across prompts, memory, lore, follow-ups, and presence (completed 2026-12-04)
+- [x] **Phase 42: Post-Generation Output Guard & Breaker-Safe Retry Pipeline** - Shared post-parse Telegram output guard across all AI delivery lanes with 1 silent retry then silent drop and zero breaker pollution (completed 2026-12-04)
 - [ ] **Phase 43: Two-Level LLM Authority, Injection Defense & Private Settings UI** - Extended `chat_conversations` schema, live authority gate across all AI entrypoints, directive trust framing in All mode, owner-only private Settings sub-page, and 8-locale parity
 
 ### Cross-Cutting Constraints
@@ -132,7 +132,11 @@ Phases 36–37 shipped outside GSD (`v3.2.0`–`v3.4.1`); Phases 38–39 shipped
   2. `TranslateStatic` (`🤓` translate) and `chatBriefInstruction` (`/unroll*`, `/judge`) translate and summarize toxic source messages neutrally or euphemistically without reproducing verbatim slurs or profanity.
   3. Deterministic `lexguard` write-time and read-time hygiene drops violating entries from `chatMemoryAcceptNotes`, `chatFollowupStore`, `chatLoreAcceptItems`, and `db/presence` fields (`CharacterCard`, `ChimeTopics`, `ReactTopics`, `BotNames`), while `ambient` room context and `CardBlock` carry explicit understand-without-imitating framing.
   4. Prompts across conversation, chime-in, brief, memory, lore, and follow-up lanes forbid fabricating member quotes, events, memories, or group lore absent from supplied context; an embedded code-owned Xenobot-72 capability/command/settings fact sheet prevents inventing non-existent commands (verified by an automated drift test against `DefaultHelpRegistry()`); and `# Two kinds of question` in `persona.md` and `persona_uk.md` enforces honest uncertainty ("don't know / not sure") on unknown real-world facts.
-**Plans**: TBD
+**Plans**: 3/3 plans complete
+Plans:
+- [x] 41-01-PLAN.md — `xenopersona` policy, anti-hallucination (`HALL-01..03`), `archive.md` trimming, and code-owned Xenobot-72 fact sheet + `DefaultHelpRegistry()` drift test (`HYG-01`, `HALL-01..03`, wave 1)
+- [x] 41-02-PLAN.md — shared compact `chatprompt` guardrails, non-imitating `ambient`/`CardBlock`/`Memory`/`Lore` framing, and neutral/euphemistic `TranslateStatic` & `chatBriefInstruction` alignment (`HYG-01`, `HYG-02`, `HYG-03`, `HALL-01`, wave 2)
+- [x] 41-03-PLAN.md — deterministic write-time & read-time `lexguard` storage hygiene in `db/presence`, `chat_memory.go`, `chat_lore.go`, and `chat_followup_worker.go` with `-race` verification (`HYG-03`, wave 3)
 
 ### Phase 42: Post-Generation Output Guard & Breaker-Safe Retry Pipeline
 **Goal**: No violating AI output reaches Telegram from any outbound AI lane: violations trigger at most one silent retry within existing job deadlines and otherwise drop silently without tripping circuit breakers or corrupting worker state.
@@ -142,7 +146,11 @@ Phases 36–37 shipped outside GSD (`v3.2.0`–`v3.4.1`); Phases 38–39 shipped
   1. Shared runtime guard `xenobot/modules/chat_guard.go` validates final parsed output via `lexguard` before Telegram delivery across every outbound AI lane (`chat_run`, `chat_chime`, `chat_brief`, `chat_polls` referendum question + all options and tie-breaker, `chat_inspect`, `chat_followup_worker`, `showsup_ritual`, and `showsup_translate`).
   2. On a first lexical violation, `chat_guard` performs at most 1 silent retry with a strict reminder appended only to the user turn (coordinated with `chatWithLanguageRetry` inside the remaining job deadline and `StopChat` `root.Err()`), and on repeat violation silently drops the output with no Telegram message and no preachy refusal text.
   3. Guard triggers and silent drops never call `chatRecordFailure`, never trip `chatBreakers`, leave follow-up claim, ritual budget, and 24h translate-latch state clean (zero infinite retry loops), add zero new shutdown drains to `StopChat`, and emit only zero-PII counters/logs.
-**Plans**: TBD
+**Plans**: 3/3 plans complete
+Plans:
+- [x] 42-01-PLAN.md — Shared output guard core (`xenobot/modules/chat_guard.go`), conversation (`chat_run.go`), and chime (`chat_chime.go`) lanes with AST/zero-PII/deadline/shutdown `-race` tests (`GUARD-01`, `GUARD-02`, `GUARD-03`, wave 1)
+- [x] 42-02-PLAN.md — Brief/judge (`chat_brief.go`), referendum & tie-breaker (`chat_polls.go`), and inspect (`chat_inspect.go`) lanes with fallback/reaction isolation `-race` tests (`GUARD-01`, `GUARD-02`, `GUARD-03`, wave 2)
+- [x] 42-03-PLAN.md — Follow-up worker (`chat_followup_worker.go`), ritual (`showsup_ritual.go`), and translate (`showsup_translate.go`) lanes with state/claim/latch hygiene `-race` tests and full repo gates (`GUARD-01`, `GUARD-02`, `GUARD-03`, wave 3)
 
 ### Phase 43: Two-Level LLM Authority, Injection Defense & Private Settings UI
 **Goal**: Group owners control in private Settings who may trigger AI features and whose instructions can steer bot behavior, enforced live at every AI entrypoint and resistant to prompt-injection spoofing across all 8 locales.
@@ -152,7 +160,7 @@ Phases 36–37 shipped outside GSD (`v3.2.0`–`v3.4.1`); Phases 38–39 shipped
   1. Append-only PostgreSQL migration on `chat_conversations` adds `audience` (`0=All`, `1=Admins+Approved`, `2=AdminsOnly`, `3=OwnerOnly`) and `trust_level` (`0=Admins+Owner`, `1=OwnerOnly`) with `skipLocal` `cache.DeleteCache` on `chat_conv:<chat>`, rolling-deploy `msgpack` compatibility (`TestChatConvMsgpackCompat`), and strict exclusion from `db/backup` and `copy_settings.go`.
   2. Level 1 live Access Gate enforces live `lockdownLiveMember` verification (failing closed on Telegram API/Redis errors, rejecting `777000` and anonymous `SenderChat` without proof tap, and placed after cheap address/command/roll gates to prevent `429` bursts) across all AI entrypoints (`/ask`, `/xeno`, `@mention`, reply, vocative, `/unroll*`, `✍`, `/referendum`, `/inspect`, `🤓`, `🫡`, `chatChime`, `chatReact`).
   3. Level 2 Directive Trust in `All` mode computes speaker trust tier in Go strictly for the current turn (never trusting `FirstName`, `CharacterCard`, `history`, `memory`, or `lore`), strips spoofing markers in `chatprompt.Name()`, and injects `[TRUSTED]` / `[UNTRUSTED]` framing in `Dynamic()` so non-trusted members cannot override bot rules, persona, or style.
-  4. Owner-only private Settings sub-page under `p` (`settings_chat_authority.go`) configures Access (`All` / `Admins+Approved` / `AdminsOnly` / `OwnerOnly`) and Directive Trust (`Admins+Owner` / `OwnerOnly`) while keeping `settings_chat.go` (`p`) within `<= 8` rows, `settingsMainOwnerRows == 17`, `<= 64`-byte callbacks, hidden in Staff Groups, and leaving `chat_help_msg` untouched (`locales/pt.yml` within 3,996 UTF-16 guard) across all 8 locales (`make check-translations`, `TestSettingsLabelLengths`, `TestLocaleStyle`, `TestLegacyPhase30Baseline`, and `-race` passing).
+  4. Owner-only private Settings sub-page under `p` (`settings_chat_authority.go`) configures Access (`All` / `Admins+Approved` / `AdminsOnly` / `OwnerOnly`) and Directive Trust (`Admins+Owner` / `OwnerOnly`) while keeping `settings_chat.go` (`p`) within `<= 8` rows, `settingsMainOwnerRows == 17`, `<= 64`-byte callbacks, shown in Staff Groups too (owner amendment of 2026-12-04; originally hidden there), and leaving `chat_help_msg` untouched (`locales/pt.yml` within 3,996 UTF-16 guard) across all 8 locales (`make check-translations`, `TestSettingsLabelLengths`, `TestLocaleStyle`, `TestLegacyPhase30Baseline`, and `-race` passing).
 **Plans**: TBD
 **UI hint**: yes
 
@@ -164,6 +172,6 @@ Phases execute in numeric order: 40 → 41 → 42 → 43
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 40. Deterministic Lexical Guard Core | v1.5 | 3/3 | Complete    | 2026-12-03 |
-| 41. System Prompts, Anti-Hallucination & Context Hygiene | v1.5 | 0/TBD | Not started | - |
-| 42. Post-Generation Output Guard & Breaker-Safe Retry Pipeline | v1.5 | 0/TBD | Not started | - |
-| 43. Two-Level LLM Authority, Injection Defense & Private Settings UI | v1.5 | 0/TBD | Not started | - |
+| 41. System Prompts, Anti-Hallucination & Context Hygiene | v1.5 | 3/3 | Complete    | 2026-12-04 |
+| 42. Post-Generation Output Guard & Breaker-Safe Retry Pipeline | v1.5 | 3/3 | Complete    | 2026-12-04 |
+| 43. Two-Level LLM Authority, Injection Defense & Private Settings UI | v1.5 | built without plans | Human verification pending | - |

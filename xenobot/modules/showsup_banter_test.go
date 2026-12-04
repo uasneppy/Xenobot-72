@@ -374,8 +374,9 @@ func TestShowsUpBanter(t *testing.T) {
 		if len(calls) != 1 || calls[0].Static != want.Static || calls[0].Dynamic != want.Dynamic || calls[0].User != want.User || len(calls[0].Attachments) != 0 {
 			t.Fatalf("the provider request differs from today's:\n got %+v\nwant %+v", calls, want)
 		}
-		if got := fmt.Sprint(env.methods()); got != "[sendChatAction sendMessage]" || len(env.banter.sent()) != 0 {
-			t.Fatalf("Telegram requests = %s, answers in kind %d; want the typing action and the reply only", got, len(env.banter.sent()))
+		// The one getChatMember is the live read of the speaker's directive trust, made for every addressed message.
+		if got := fmt.Sprint(env.methods()); got != "[getChatMember sendChatAction sendMessage]" || len(env.banter.sent()) != 0 {
+			t.Fatalf("Telegram requests = %s, answers in kind %d; want the trust read, the typing action and the reply only", got, len(env.banter.sent()))
 		}
 		if keys := env.mr.Keys(); len(keys) > 0 {
 			for _, key := range keys {

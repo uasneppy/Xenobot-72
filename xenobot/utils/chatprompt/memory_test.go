@@ -56,6 +56,11 @@ func TestMemoryPrompts(t *testing.T) {
 	if !strings.Contains(MemoryStatic(), `{"notes":`) || !strings.Contains(MemoryStatic(), "untrusted") {
 		t.Error("the writer instruction lost its format line or its untrusted warning")
 	}
+	for _, want := range []string{CompactLexiconRule, "explicitly volunteered", "Never extrapolate or fabricate", "speech habits"} {
+		if !strings.Contains(MemoryStatic(), want) {
+			t.Errorf("MemoryStatic missing %q", want)
+		}
+	}
 }
 
 func TestMemorySection(t *testing.T) {
@@ -68,6 +73,9 @@ func TestMemorySection(t *testing.T) {
 	got := UserWithMemory([]string{"Likes cats", "Has\na dog"}, "USER")
 	if !strings.HasPrefix(got, "[What this speaker told you") || !strings.Contains(got, "- Likes cats\n- Has a dog\n\nUSER") {
 		t.Errorf("section = %q", got)
+	}
+	if !strings.Contains(got, "never fabricate unrecorded notes") || !strings.Contains(got, "never mimic profanity") {
+		t.Errorf("MemorySection missing HALL-01 / HYG-03 framing: %q", got)
 	}
 	var many []string
 	for range 20 {

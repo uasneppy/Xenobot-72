@@ -416,6 +416,8 @@ func settingsPresenceRefusalKey(part string, err error) string {
 		return prefix + "many"
 	case errors.Is(err, presence.ErrListTooLong):
 		return prefix + "long"
+	case errors.Is(err, presence.ErrLexicalViolation):
+		return "settings_pf_refuse_lexical"
 	}
 	return prefix + "invalid"
 }

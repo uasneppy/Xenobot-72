@@ -308,8 +308,48 @@ func chatInspectProcess(job chatInspectJob) {
 		chatSayGated(ctx, job.bot, client, job.asChat(), chatInspectSaidMalfunction, "inspect_malfunction", chatMalfunctionGate)
 		return
 	}
+	guarded, guardStatus := chatInspectGuardVerdict(ctx, root, job, palette, req, parsed, verdict)
+	switch guardStatus {
+	case chatGuardShutdown:
+		chatToyShedCount.Add(1)
+		return
+	case chatGuardDropped:
+		return
+	}
 
-	chatInspectSendVerdict(ctx, root, job, parsed, verdict)
+	chatInspectSendVerdict(ctx, root, job, guarded.parsed, guarded.verdict)
+}
+
+type chatInspectVerdict struct {
+	parsed  chatprompt.InspectResult
+	verdict string
+}
+
+func chatInspectGuardVerdict(ctx, root context.Context, job chatInspectJob, palette []string, req chatRequest, parsed chatprompt.InspectResult, verdict string) (chatInspectVerdict, chatGuardStatus) {
+	guarded, _, status := chatGuardEnforce(ctx, root, chatGuardSpec[chatInspectVerdict]{
+		Lane:     "inspect",
+		ChatID:   job.chatID,
+		Provider: job.provider,
+		Req:      req,
+		Initial:  chatInspectVerdict{parsed: parsed, verdict: verdict},
+		Texts:    []string{verdict},
+		JSONMode: true,
+		Parse: func(retryAns chatAnswer) (chatInspectVerdict, []string, chatGuardParseOutcome) {
+			if retryAns.TextOnly {
+				return chatInspectVerdict{}, nil, chatGuardParseFailed
+			}
+			p, ok := chatprompt.ParseInspectJSON(retryAns.Text, palette)
+			if !ok {
+				return chatInspectVerdict{}, nil, chatGuardParseFailed
+			}
+			v := chatCutRunes(chatSanitizeText(p.Verdict), chatprompt.InspectVerdictMaxRunes)
+			if v == "" {
+				return chatInspectVerdict{}, nil, chatGuardParseFailed
+			}
+			return chatInspectVerdict{parsed: p, verdict: v}, []string{v}, chatGuardParsed
+		},
+	})
+	return guarded, status
 }
 
 func chatInspectReserve(ctx context.Context, client *redis.Client, job chatInspectJob) bool {

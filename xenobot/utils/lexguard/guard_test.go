@@ -182,7 +182,7 @@ func TestUnicodeCanonicalizationAndClusterSafeMn(t *testing.T) {
 			0x061C, 0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E,
 			0x2066, 0x2067, 0x2068, 0x2069, 0x200B, 0x200C, 0x200D, 0xFEFF,
 			0x00AD, 0x2060, 0x0000, 0x0007, 0x007F, 0x009B, 0x115F, 0x1160,
-			0x3164, 0xFFA0, 0x034F, 0x2800,
+			0x3164, 0xFFA0, 0x034F, 0x2800, 0xE000,
 		}
 		for _, r := range dropped {
 			if got := canonicalizeText("х" + string(r) + "уй"); got != "хуй" {
@@ -191,6 +191,12 @@ func TestUnicodeCanonicalizationAndClusterSafeMn(t *testing.T) {
 		}
 		if got := Check("х\u200bу\u202eй"); !got.Blocked {
 			t.Errorf("ZWSP+RLO bypass not blocked: %+v", got)
+		}
+		if got := Check("ху\uE000йня"); !got.Blocked {
+			t.Errorf("PUA unicode.Co Cyrillic bypass not blocked: %+v", got)
+		}
+		if got := Check("pi\uE000zda"); !got.Blocked {
+			t.Errorf("PUA unicode.Co Latin bypass not blocked: %+v", got)
 		}
 		if got := canonicalizeText("х\u20ddуй"); got != "хуй" {
 			t.Errorf("U+20DD enclosing mark: canonicalizeText = %q, want %q", got, "хуй")

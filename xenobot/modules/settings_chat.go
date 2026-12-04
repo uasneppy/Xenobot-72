@@ -11,7 +11,8 @@ import (
 )
 
 // The Conversations page (page p, Phase 20) is where a group's owner turns Xenobot-72's
-// conversations on or off, picks the provider and says who may talk to the bot. It is drawn and
+// conversations on or off, picks the provider and, on its Access & trust sub-page
+// (settings_chat_authority.go), says who may use the AI features. It is drawn and
 // opened only for the live creator (OwnerOnly) and only in the bot's private chat (PrivateOnly):
 // in a menu opened in the group the owner sees the framework's note and no page code runs, and
 // every control and action refuses a press from a group menu again before any read or write.
@@ -28,7 +29,8 @@ const (
 	settingsChatControlSwitch = "e"
 	// settingsChatControlProvider is the provider choice (st only, v a, g or f).
 	settingsChatControlProvider = "m"
-	// settingsChatControlAudience is the audience choice (st only, v e or a).
+	// settingsChatControlAudience is the audience choice of the Access & trust sub-page (st only, v e,
+	// a, d or o).
 	settingsChatControlAudience = "w"
 	// settingsChatControlLog is the Message log toggle (tg only, v 0 or 1).
 	settingsChatControlLog = "l"
@@ -46,9 +48,6 @@ var settingsChatProviderCodes = map[string]string{
 	"g": chatconv.ProviderGoogle,
 	"f": chatconv.ProviderFeatherless,
 }
-
-// settingsChatAudienceCodes maps a button's v to the stored audience.
-var settingsChatAudienceCodes = map[string]int{"e": chatconv.AudienceEveryone, "a": chatconv.AudienceAdminsApproved}
 
 // settingsChatJudgeCodes maps a button's v to the stored /judge destination: the group, the admin's
 // private chat and the linked Staff Group.
@@ -96,6 +95,10 @@ func init() {
 				Right: settingsRightOwner, Set: settingsChatSetAudience,
 				Actions: []string{settingsActSet}, Validate: func(v string) bool { _, ok := settingsChatAudienceCodes[v]; return ok },
 			},
+			settingsChatControlTrust: {
+				Right: settingsRightOwner, Set: settingsChatSetTrust,
+				Actions: []string{settingsActSet}, Validate: func(v string) bool { _, ok := settingsChatTrustCodes[v]; return ok },
+			},
 			settingsChatControlLog: {
 				Right: settingsRightOwner, Set: settingsChatSetLog,
 				Actions: []string{settingsActToggle}, Validate: settingsEditSwitchValue,
@@ -116,6 +119,12 @@ func init() {
 				// press is an invalid request before any lookup.
 				Validate: func(fields map[string]string) bool { return fields["c"] != "" && fields["e"] != "" },
 				Run:      settingsChatYes,
+			},
+			settingsActChatAuthority: {
+				Right: settingsRightOwner,
+				// The owner field c exists only on a private menu's buttons.
+				Validate: func(fields map[string]string) bool { return fields["c"] != "" },
+				Run:      settingsChatRunAuthority,
 			},
 		},
 	})
@@ -158,18 +167,14 @@ func settingsChatDataNotice(tr *i18n.Translator, provider string) string {
 // chatProviderConfigured, which reads config.AppConfig only. The page names no Staff Group, no
 // member and no count.
 func renderSettingsChat(v settingsView, stored chatconv.Settings, notice string) settingsScreen {
-	audienceKey := "settings_chat_audience_everyone"
-	if stored.Audience == chatconv.AudienceAdminsApproved {
-		audienceKey = "settings_chat_audience_admins"
-	}
 	state := settingsStateWord(v.Tr, stored.Enabled)
 	body := []string{
 		settingsText(v.Tr, "settings_chat_intro"),
 		"",
 		settingsText(v.Tr, "settings_chat_status", i18n.TranslationParams{"state": state}),
 		settingsText(v.Tr, "settings_chat_provider_line", i18n.TranslationParams{"provider": chatProviderName(stored.Provider)}),
-		settingsText(v.Tr, "settings_chat_audience_line", i18n.TranslationParams{"audience": settingsText(v.Tr, audienceKey)}),
 	}
+	body = append(body, settingsChatAuthorityLines(v.Tr, stored)...)
 	logState := settingsStateWord(v.Tr, stored.LogEnabled)
 	body = append(body, settingsText(v.Tr, "settings_chat_log_status", i18n.TranslationParams{"state": logState}),
 		settingsText(v.Tr, "settings_chat_memory_status", i18n.TranslationParams{"state": settingsStateWord(v.Tr, stored.MemoriesEnabled)}),
@@ -209,17 +214,9 @@ func renderSettingsChat(v settingsView, stored chatconv.Settings, notice string)
 		end := min(i+2, len(providers))
 		k.row(providers[i:end]...)
 	}
-	var audience []gotgbot.InlineKeyboardButton
-	for _, choice := range []struct{ code, key string }{{"e", "settings_btn_chat_everyone"}, {"a", "settings_btn_chat_admins"}} {
-		label := settingsText(v.Tr, choice.key)
-		if settingsChatAudienceCodes[choice.code] == stored.Audience {
-			label = settingsSelectedPrefix + label
-		}
-		if button, ok := k.button(label, map[string]string{"a": settingsActSet, "p": settingsPageChat, "t": settingsChatControlAudience, "v": choice.code}); ok {
-			audience = append(audience, button)
-		}
+	if button, ok := k.button(settingsText(v.Tr, "settings_btn_chat_authority"), map[string]string{"a": settingsActChatAuthority}); ok {
+		k.row(button)
 	}
-	k.row(audience...)
 	if anyConfigured || stored.LogEnabled {
 		label := settingsText(v.Tr, "settings_btn_chat_log", i18n.TranslationParams{"state": logState})
 		k.row(settingsToggleButton(k, settingsPageChat, settingsChatControlLog, label, stored.LogEnabled)...)
@@ -395,15 +392,6 @@ func settingsChatSetProvider(p *settingsPress, value string) *settingsScreen {
 	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
 	defer cancel()
 	return settingsChatFromResult(p, applyChatProvider(ctx, p.group.Id, provider, p.query.From.Id))
-}
-
-// settingsChatSetAudience stores who may talk to the bot; the stored value writes nothing.
-func settingsChatSetAudience(p *settingsPress, value string) *settingsScreen {
-	audience := settingsChatAudienceCodes[value]
-	return settingsChatSetStored(p, func(stored chatconv.Settings) bool { return stored.Audience == audience },
-		func(ctx context.Context) chatApplyResult {
-			return applyChatAudience(ctx, p.group.Id, audience, p.query.From.Id)
-		})
 }
 
 // settingsChatSetStored is the shared body of a choice that needs no provider: a group menu is

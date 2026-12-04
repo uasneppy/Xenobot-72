@@ -118,7 +118,7 @@ func TestChatConversationMigrationDefaults(t *testing.T) {
 	}
 	for _, tc := range []struct{ name, stmt, constraint string }{
 		{"provider openai", `UPDATE chat_conversations SET provider = 'openai' WHERE chat_id = ?`, "chk_chat_conversations_provider"},
-		{"audience 2", `UPDATE chat_conversations SET audience = 2 WHERE chat_id = ?`, "chk_chat_conversations_audience"},
+		{"audience 4", `UPDATE chat_conversations SET audience = 4 WHERE chat_id = ?`, "chk_chat_conversations_audience"},
 	} {
 		if err := tx.Exec("SAVEPOINT refused").Error; err != nil {
 			t.Fatal(err)

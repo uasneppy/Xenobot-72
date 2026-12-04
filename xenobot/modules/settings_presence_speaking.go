@@ -410,6 +410,9 @@ func settingsPresenceTypedCard(r *settingsInputReply) {
 	case errors.Is(err, presence.ErrListTooLong):
 		r.refuse(r.text("settings_ps_refuse_card_long", i18n.TranslationParams{"max": presence.MaxCardRunes}))
 		return
+	case errors.Is(err, presence.ErrLexicalViolation):
+		r.refuse(r.text("settings_pf_refuse_lexical"))
+		return
 	case err != nil || card == "":
 		r.refuse(r.text("settings_pf_refuse_blank"))
 		return

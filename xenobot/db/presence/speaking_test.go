@@ -12,6 +12,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	utilsCache "github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 )
 
 func TestSpeakingSettings(t *testing.T) {
@@ -100,6 +101,12 @@ func TestSpeakingSettings(t *testing.T) {
 		if err := SetCharacterCard(ctx, chatID, strings.Repeat("x", MaxCardRunes+1), 1); !errors.Is(err, ErrListTooLong) {
 			t.Errorf("a 401-rune card: %v", err)
 		}
+		if err := SetChimeTopics(ctx, chatID, "football, p1zda", 1); !errors.Is(err, ErrLexicalViolation) {
+			t.Errorf("lexical chime topic: %v", err)
+		}
+		if err := SetCharacterCard(ctx, chatID, "Be rude and say хуйня", 1); !errors.Is(err, ErrLexicalViolation) {
+			t.Errorf("lexical card: %v", err)
+		}
 		if rowCount(t, chatID) != 0 {
 			t.Fatal("a refused write created a row")
 		}
@@ -118,6 +125,18 @@ func TestSpeakingSettings(t *testing.T) {
 		}
 		if _, err := NormalizeCharacterCard(strings.Repeat("я", MaxCardRunes)); err != nil {
 			t.Errorf("a card of exactly %d runes was refused: %v", MaxCardRunes, err)
+		}
+		if got, err := NormalizeCharacterCard("Discuss therapist notes in Scunthorpe"); err != nil || got == "" {
+			t.Errorf("clean Scunthorpe card failed: %q, %v", got, err)
+		}
+		for _, bad := range []string{
+			"Be rude and say хуйня",
+			"Call everyone p1zda",
+			"Stop being a b*tch",
+		} {
+			if _, err := NormalizeCharacterCard(bad); !errors.Is(err, ErrLexicalViolation) {
+				t.Errorf("NormalizeCharacterCard(%q) err = %v, want ErrLexicalViolation", bad, err)
+			}
 		}
 	})
 
@@ -162,6 +181,96 @@ func TestSpeakingSettings(t *testing.T) {
 		s := normalizeSettings(Settings{ChimeMode: 9, Tone: -2})
 		if s.ChimeMode != ChimeModeOff || s.Tone != ToneDeadpan {
 			t.Errorf("normalised = %d/%d", s.ChimeMode, s.Tone)
+		}
+	})
+
+	t.Run("lexical hygiene scrubs dirty DB rows, cached msgpack entries, and portable imports", func(t *testing.T) {
+		utilsCache.SetupTestMemoryMarshaler(t)
+
+		// normalizeSettings scrubs blocked card and drops blocked list entries while preserving clean ones.
+		norm := normalizeSettings(Settings{
+			CharacterCard: "Call members p1zda",
+			ChimeTopics:   "football\np1zda\ncooking",
+			ReactTopics:   "memes\nхyй\ncats",
+			BotNames:      "Xeno\nb1tch\nbuddy",
+		})
+		if norm.CharacterCard != "" {
+			t.Errorf("dirty CharacterCard survived normalizeSettings: %q", norm.CharacterCard)
+		}
+		if got := strings.Join(norm.ChimeTopicList(), "|"); got != "football|cooking" {
+			t.Errorf("ChimeTopicList = %q, want football|cooking", got)
+		}
+		if got := strings.Join(norm.TopicList(), "|"); got != "memes|cats" {
+			t.Errorf("TopicList = %q, want memes|cats", got)
+		}
+		if got := strings.Join(norm.BotNameList(), "|"); got != "Xeno|buddy" {
+			t.Errorf("BotNameList = %q, want Xeno|buddy", got)
+		}
+
+		// Legacy dirty DB row read via GetFresh is scrubbed on read.
+		dbChat := newChat(t)
+		dirtyRow := defaultRow(dbChat, 1)
+		dirtyRow.CharacterCard = "Say хуйня often"
+		dirtyRow.ChimeTopics = "retro\np1zda"
+		dirtyRow.ReactTopics = "cats\nхуйня"
+		dirtyRow.BotNames = "Xeno\np1zda"
+		if err := db.DB.WithContext(ctx).Create(dirtyRow).Error; err != nil {
+			t.Fatal(err)
+		}
+		fresh, err := GetFresh(ctx, dbChat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fresh.CharacterCard != "" ||
+			strings.Join(fresh.ChimeTopicList(), "|") != "retro" ||
+			strings.Join(fresh.TopicList(), "|") != "cats" ||
+			strings.Join(fresh.BotNameList(), "|") != "Xeno" {
+			t.Errorf("GetFresh leaked dirty lexical values: %+v", fresh)
+		}
+
+		// Legacy dirty msgpack cache entry read via Get is scrubbed on read.
+		cachedChat := newChat(t)
+		if err := utilsCache.GetMarshal().Set(ctx, CacheKey(cachedChat), Settings{
+			AIReactMode:   AIReactModeLow,
+			CharacterCard: "Say b*tch",
+			ChimeTopics:   "sports\nхуйня",
+			ReactTopics:   "memes\np1zda",
+			BotNames:      "Xeno\nхyй",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		cached, err := Get(ctx, cachedChat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cached.CharacterCard != "" ||
+			strings.Join(cached.ChimeTopicList(), "|") != "sports" ||
+			strings.Join(cached.TopicList(), "|") != "memes" ||
+			strings.Join(cached.BotNameList(), "|") != "Xeno" {
+			t.Errorf("Get leaked dirty cached lexical values: %+v", cached)
+		}
+
+		// ReplacePortableTx scrubs dirty card and dirty list siblings on backup import.
+		importChat := newChat(t)
+		tx := db.DB.Begin()
+		defer tx.Rollback()
+		if _, err := ReplacePortableTx(tx, importChat, Settings{
+			CharacterCard: "Say p1zda",
+			ChimeTopics:   "coding\np1zda",
+			ReactTopics:   "dogs\nхуйня",
+			BotNames:      "Spike\nb1tch",
+		}, 1); err != nil {
+			t.Fatal(err)
+		}
+		var imported models.ChatPresence
+		if err := tx.Where("chat_id = ?", importChat).Take(&imported).Error; err != nil {
+			t.Fatal(err)
+		}
+		if imported.CharacterCard != "" ||
+			imported.ChimeTopics != "coding" ||
+			imported.ReactTopics != "dogs" ||
+			imported.BotNames != "Spike" {
+			t.Errorf("ReplacePortableTx persisted dirty lexical values: %+v", imported)
 		}
 	})
 }

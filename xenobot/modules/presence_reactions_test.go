@@ -1203,7 +1203,7 @@ func TestPresencePMBriefReaction(t *testing.T) {
 		// AudienceAdminsApproved rejects non-approved non-admin user
 		env, provider = setupPMBrief(t, true, true, chatconv.AudienceAdminsApproved, 0)
 		seedTopicTalk(t, env.rc)
-		chatSwap(t, &chatAudienceAdmin, func(*gotgbot.Bot, int64, int64) bool { return false })
+		chatSwap(t, &chatLiveMemberRole, func(context.Context, *gotgbot.Bot, int64, int64) (chatMemberRole, error) { return chatRoleMember, nil })
 		chatSwap(t, &chatAudienceApproved, func(context.Context, int64, int64) (bool, error) { return false, nil })
 		env.dispatchReaction(&gotgbot.MessageReactionUpdated{
 			Chat: groupChat, MessageId: msgID, User: &gotgbot.User{Id: userID + 4, FirstName: "U"}, NewReaction: emojiReactions("✍"),

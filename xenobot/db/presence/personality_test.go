@@ -29,6 +29,11 @@ func TestNormalizeTopics(t *testing.T) {
 		{"a long topic", strings.Repeat("x", MaxTopicRunes+1), nil, ErrListTooLong},
 		{"markup is refused", "memes, <b>cats</b>", nil, ErrListInvalid},
 		{"template braces are refused", "{admin}", nil, ErrListInvalid},
+		{"clean scunthorpe and medical words allowed", "scunthorpe, therapist, analysis", []string{"scunthorpe", "therapist", "analysis"}, nil},
+		{"direct forbidden topic refused", "memes, хуйня", nil, ErrLexicalViolation},
+		{"obfuscated p1zda topic refused", "p1zda", nil, ErrLexicalViolation},
+		{"homoglyph topic refused", "хyй", nil, ErrLexicalViolation},
+		{"spaced topic refused", "f u c k", nil, ErrLexicalViolation},
 	}
 	for _, tc := range cases {
 		got, err := NormalizeTopics(tc.in)
@@ -59,6 +64,10 @@ func TestNormalizeBotNames(t *testing.T) {
 		{"one character is too short", "x", nil, ErrListInvalid},
 		{"too long", strings.Repeat("x", MaxBotNameRunes+1), nil, ErrListTooLong},
 		{"nine names", "n1,n2,n3,n4,n5,n6,n7,n8,n9", nil, ErrListTooMany},
+		{"direct forbidden name refused", "Xeno, хуйня", nil, ErrLexicalViolation},
+		{"obfuscated p1zda name refused", "p1zda", nil, ErrLexicalViolation},
+		{"homoglyph name refused", "хyй", nil, ErrLexicalViolation},
+		{"leetspeak name refused", "b1tch", nil, ErrLexicalViolation},
 	}
 	for _, tc := range cases {
 		got, err := NormalizeBotNames(tc.in)
@@ -154,6 +163,12 @@ func TestPersonalitySettings(t *testing.T) {
 		if err := SetBotNames(ctx, chatID, "/x", 1); !errors.Is(err, ErrListInvalid) {
 			t.Errorf("slash name: %v", err)
 		}
+		if err := SetReactTopics(ctx, chatID, "memes, p1zda", 1); !errors.Is(err, ErrLexicalViolation) {
+			t.Errorf("lexical topic: %v", err)
+		}
+		if err := SetBotNames(ctx, chatID, "p1zda", 1); !errors.Is(err, ErrLexicalViolation) {
+			t.Errorf("lexical name: %v", err)
+		}
 		if rowCount(t, chatID) != 0 {
 			t.Fatal("a refused write created a row")
 		}
@@ -190,5 +205,36 @@ func TestPersonalitySettings(t *testing.T) {
 		if row.ReactTextFreq != 0 || row.ReactTopics != "" || row.BotNames != "" {
 			t.Errorf("imported junk reached the table: %+v", row)
 		}
+
+		// Clean siblings survive when a dirty lexical entry sits next to them on import.
+		mixedChat := newChat(t)
+		mixed := Defaults()
+		mixed.ReactTopics = "memes\np1zda"
+		mixed.BotNames = "Xeno\nхуйня"
+		if _, err := ReplacePortableTx(tx, mixedChat, mixed, 1); err != nil {
+			t.Fatal(err)
+		}
+		var mixedRow models.ChatPresence
+		if err := tx.Where("chat_id = ?", mixedChat).Take(&mixedRow).Error; err != nil {
+			t.Fatal(err)
+		}
+		if mixedRow.ReactTopics != "memes" || mixedRow.BotNames != "Xeno" {
+			t.Errorf("mixed import kept dirty or dropped clean: topics=%q names=%q", mixedRow.ReactTopics, mixedRow.BotNames)
+		}
 	})
+}
+
+func TestSplitStoredList(t *testing.T) {
+	stored := strings.Join([]string{
+		"  me\u200bmes  ",
+		"\uE000\u200b",
+		"pi\uE000zda",
+		"ху\x00йня",
+		"office   drama",
+	}, "\n")
+	got := splitStoredList(stored)
+	want := "memes|office drama"
+	if strings.Join(got, "|") != want {
+		t.Errorf("splitStoredList = %q, want %q", got, want)
+	}
 }

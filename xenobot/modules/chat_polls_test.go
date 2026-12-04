@@ -118,10 +118,13 @@ func newChatPollEnv(t *testing.T) *chatPollEnv {
 		defer env.mu.Unlock()
 		return env.presSettings, nil
 	})
-	chatSwap(t, &chatAudienceAdmin, func(_ *gotgbot.Bot, _ int64, userID int64) bool {
+	chatSwap(t, &chatLiveMemberRole, func(_ context.Context, _ *gotgbot.Bot, _ int64, userID int64) (chatMemberRole, error) {
 		env.mu.Lock()
 		defer env.mu.Unlock()
-		return env.admins[userID]
+		if env.admins[userID] {
+			return chatRoleAdmin, nil
+		}
+		return chatRoleMember, nil
 	})
 	chatSwap(t, &chatAudienceApproved, func(_ context.Context, _ int64, userID int64) (bool, error) {
 		env.mu.Lock()

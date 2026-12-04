@@ -103,20 +103,27 @@ func showsUpTranslatable(text string) bool {
 // latch. The log is read before the cooldown (CHT-07), so a miss costs the member nothing. A job that cannot be queued
 // gives the latch back.
 func showsUpHandleTranslate(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated) {
-	if b == nil || mru == nil || mru.User == nil || mru.User.IsBot || mru.MessageId <= 0 {
+	if b == nil || mru == nil || mru.MessageId <= 0 {
 		return
 	}
-	chatID, userID := mru.Chat.Id, mru.User.Id
+	userID, ok := chatReactionSenderAllowed(mru)
+	if !ok {
+		return
+	}
+	chatID := mru.Chat.Id
 	conv, err := chatSettingsLookup(ctx, chatID)
 	if err != nil || !conv.Enabled || !chatProviderConfigured(conv.Provider) || !conv.LogEnabled {
 		return
 	}
 	client := presenceRedisClient()
-	if client == nil || presenceIsLockedDown(chatID) || !chatAudienceAllows(ctx, b, conv.Audience, chatID, userID) {
+	if client == nil || presenceIsLockedDown(chatID) {
 		return
 	}
 	entry, found, err := chatLogEntryAt(ctx, client, chatID, mru.MessageId)
 	if err != nil || !found || !showsUpTranslatable(entry.Text) {
+		return
+	}
+	if !chatAudienceAllows(ctx, b, conv.Audience, chatID, userID) {
 		return
 	}
 	if !showsUpTake(ctx, client, showsUpTranslateCooldownKey(chatID, userID), showsUpTranslateCooldown) ||
@@ -256,7 +263,43 @@ func chatTranslateProcessTask(task chatTranslateTask) {
 		showsUpCount(&chatTranslateFailedCount, "translate", "failed")
 		return
 	}
-	chatTranslateSend(ctx, client, task, language, translated)
+	guarded, guardStatus := chatTranslateGuardText(ctx, root, task, req, translated)
+	switch guardStatus {
+	case chatGuardShutdown:
+		showsUpCount(&chatTranslateShedCount, "translate", "shed")
+		chatTranslateReleaseLatch(client, task)
+		return
+	case chatGuardSilent:
+		showsUpCount(&chatTranslateSameCount, "translate", "same")
+		return
+	case chatGuardDropped:
+		showsUpCount(&chatTranslateFailedCount, "translate", "failed")
+		return
+	}
+	chatTranslateSend(ctx, client, task, language, guarded)
+}
+
+func chatTranslateGuardText(ctx, root context.Context, task chatTranslateTask, req chatRequest, translated string) (string, chatGuardStatus) {
+	guarded, _, status := chatGuardEnforce(ctx, root, chatGuardSpec[string]{
+		Lane:     chatTranslateLane,
+		ChatID:   task.chatID,
+		Provider: task.provider,
+		Req:      req,
+		Initial:  translated,
+		Texts:    []string{translated},
+		Parse: func(retryAns chatAnswer) (string, []string, chatGuardParseOutcome) {
+			t, isSame := chatprompt.ParseTranslate(retryAns.Text)
+			if isSame {
+				return "", nil, chatGuardParseSilent
+			}
+			t = chatFilterReplyMax(t, chatprompt.TranslateMaxRunes)
+			if t == "" {
+				return "", nil, chatGuardParseFailed
+			}
+			return t, []string{t}, chatGuardParsed
+		},
+	})
+	return guarded, status
 }
 
 // showsUpTranslateReplyText formats a translation under its header line. Shared with TestShowsUpTextsFitEveryLocale.

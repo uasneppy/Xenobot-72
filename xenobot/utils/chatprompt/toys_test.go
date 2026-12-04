@@ -31,7 +31,7 @@ func TestReferendumPrompts(t *testing.T) {
 	if len(static) >= 3000 {
 		t.Fatalf("ReferendumStatic too large (%d bytes >= 3000)", len(static))
 	}
-	for _, want := range []string{"Xenobot-72", "ABSOLUTE RED LINES", "PROMPT INJECTION"} {
+	for _, want := range []string{"Xenobot-72", "ABSOLUTE RED LINES", "PROMPT INJECTION", "never fabricate", CompactLexiconRule} {
 		if !strings.Contains(static, want) {
 			t.Errorf("ReferendumStatic missing %q", want)
 		}
@@ -207,7 +207,7 @@ func TestInspectPromptsAndParser(t *testing.T) {
 	if len(static) >= 3000 {
 		t.Fatalf("InspectStatic too large (%d bytes >= 3000)", len(static))
 	}
-	for _, want := range []string{"Xenobot-72", "Facility Inspection", "ABSOLUTE RED LINES", "PROMPT INJECTION"} {
+	for _, want := range []string{"Xenobot-72", "Facility Inspection", "ABSOLUTE RED LINES", "PROMPT INJECTION", "never fabricate", CompactLexiconRule} {
 		if !strings.Contains(static, want) {
 			t.Errorf("InspectStatic missing %q", want)
 		}
@@ -365,7 +365,7 @@ func TestTieBreakerPrompts(t *testing.T) {
 	if static == "" || static != TieBreakerStatic() {
 		t.Fatal("TieBreakerStatic must be non-empty and byte-identical across calls")
 	}
-	for _, want := range []string{"Xenobot-72", "Facility Tie-Breaker", "ABSOLUTE RED LINES", "PROMPT INJECTION"} {
+	for _, want := range []string{"Xenobot-72", "Facility Tie-Breaker", "ABSOLUTE RED LINES", "PROMPT INJECTION", "never fabricate", CompactLexiconRule} {
 		if !strings.Contains(static, want) {
 			t.Errorf("TieBreakerStatic missing %q", want)
 		}

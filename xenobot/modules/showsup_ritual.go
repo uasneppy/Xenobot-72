@@ -417,7 +417,8 @@ func chatRitualRun(ctx, root context.Context, client *redis.Client, task chatRit
 		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
 		return showsUpRitualGiveBack, "budget"
 	}
-	answer, err := chatConverse(ctx, root, chatCall{Lane: chatRitualLane, ChatID: task.chatID}, provider, chatRitualRequest(ctx, task))
+	req := chatRitualRequest(ctx, task)
+	answer, err := chatConverse(ctx, root, chatCall{Lane: chatRitualLane, ChatID: task.chatID}, provider, req)
 	if err != nil {
 		if root.Err() != nil || errors.Is(err, context.Canceled) {
 			showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
@@ -434,7 +435,34 @@ func chatRitualRun(ctx, root context.Context, client *redis.Client, task chatRit
 		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
 		return showsUpRitualGiveBack, "no line"
 	}
-	return chatRitualSend(ctx, root, client, task, text)
+	guarded, end, why := chatRitualGuardLine(ctx, root, task, provider, req, text)
+	if why != "" {
+		return end, why
+	}
+	return chatRitualSend(ctx, root, client, task, guarded)
+}
+
+func chatRitualGuardLine(ctx, root context.Context, task chatRitualTask, provider string, req chatRequest, text string) (string, showsUpRitualEnd, string) {
+	guarded, _, status := chatGuardEnforce(ctx, root, chatGuardSpec[string]{
+		Lane:     chatRitualLane,
+		ChatID:   task.chatID,
+		Provider: provider,
+		Req:      req,
+		Initial:  text,
+		Texts:    []string{text},
+		Parse: chatGuardParsePlain(func(a chatAnswer) string {
+			return chatFilterReplyMax(a.Text, chatprompt.RitualMaxRunes)
+		}),
+	})
+	switch status {
+	case chatGuardShutdown:
+		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
+		return "", showsUpRitualGiveBack, "shutdown"
+	case chatGuardDropped:
+		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
+		return "", showsUpRitualKeep, "lexical guard"
+	}
+	return guarded, showsUpRitualKeep, ""
 }
 
 // chatRitualAllowed runs the job's own checks after the claim: no Staff Group and no lockdown (both fail closed), the
