@@ -45,8 +45,8 @@ const (
 
 var (
 	// Toy cooldown and hourly budget caps; package variables only so tests can adjust them.
-	chatToyChatCooldown       = 30 * time.Second
-	chatToyUserCooldown       = 20 * time.Second
+	chatToyChatCooldown             = 30 * time.Second
+	chatToyUserCooldown             = 20 * time.Second
 	chatToyUserHourlyBudget   int64 = 6
 	chatToyChatHourlyBudget   int64 = 30
 	chatToyGlobalHourlyBudget int64 = 300
@@ -400,8 +400,47 @@ func chatReferendumProcess(job chatReferendumJob) {
 		chatSayGated(ctx, job.bot, client, job.asChat(), chatReferendumSaidMalfunction, "referendum_malfunction", chatMalfunctionGate)
 		return
 	}
+	guarded, guardStatus := chatReferendumGuardDraft(ctx, root, job, req, sanitized)
+	switch guardStatus {
+	case chatGuardShutdown:
+		chatToyShedCount.Add(1)
+		return
+	case chatGuardDropped:
+		return
+	}
 
-	chatReferendumSendPoll(ctx, root, client, job, langCode, sanitized)
+	chatReferendumSendPoll(ctx, root, client, job, langCode, guarded)
+}
+
+func chatReferendumTexts(d chatprompt.ReferendumDraft) []string {
+	texts := make([]string, 0, 1+len(d.Options))
+	texts = append(texts, d.Question)
+	texts = append(texts, d.Options...)
+	return texts
+}
+
+func chatReferendumGuardDraft(ctx, root context.Context, job chatReferendumJob, req chatRequest, sanitized chatprompt.ReferendumDraft) (chatprompt.ReferendumDraft, chatGuardStatus) {
+	guarded, _, status := chatGuardEnforce(ctx, root, chatGuardSpec[chatprompt.ReferendumDraft]{
+		Lane:     "referendum",
+		ChatID:   job.chatID,
+		Provider: job.provider,
+		Req:      req,
+		Initial:  sanitized,
+		Texts:    chatReferendumTexts(sanitized),
+		JSONMode: true,
+		Parse: func(retryAns chatAnswer) (chatprompt.ReferendumDraft, []string, chatGuardParseOutcome) {
+			draft, ok := chatprompt.ParseReferendumJSON(retryAns.Text)
+			if !ok {
+				return chatprompt.ReferendumDraft{}, nil, chatGuardParseFailed
+			}
+			clean, ok := chatSanitizeReferendumDraft(draft)
+			if !ok {
+				return chatprompt.ReferendumDraft{}, nil, chatGuardParseFailed
+			}
+			return clean, chatReferendumTexts(clean), chatGuardParsed
+		},
+	})
+	return guarded, status
 }
 
 func chatReferendumReserve(ctx context.Context, client *redis.Client, job chatReferendumJob) bool {
@@ -579,11 +618,11 @@ func chatHandlePollUpdate(runCtx context.Context, b *gotgbot.Bot, ctx *ext.Conte
 	if langCode == "" {
 		langCode = lang.GetGroupLanguage(runCtx, meta.ChatID)
 	}
-	verdictHTML, aborted := chatPollTieBreakerVerdict(runCtx, meta, p, tiedOptions, maxVotes, langCode)
-	if aborted || runCtx.Err() != nil || chatContext().Err() != nil {
+	verdictHTML, outcome := chatPollTieBreakerVerdict(runCtx, meta, p, tiedOptions, maxVotes, langCode)
+	if outcome == chatTieShutdown || outcome == chatTieDrop || runCtx.Err() != nil || chatContext().Err() != nil {
 		return
 	}
-	if verdictHTML == "" {
+	if outcome == chatTieFallback || verdictHTML == "" {
 		verdictHTML = chatCannedTextWithLang(langCode, "referendum_tiebreaker_fallback")
 		if verdictHTML == "" {
 			return
@@ -671,14 +710,23 @@ func chatPollSendTieBreaker(runCtx context.Context, b *gotgbot.Bot, meta chatPol
 	chatPollTiesBrokenCount.Add(1)
 }
 
-func chatPollTieBreakerVerdict(runCtx context.Context, meta chatPollMeta, p *gotgbot.Poll, tiedOptions []string, maxVotes int64, langCode string) (string, bool) {
+type chatTieOutcome uint8
+
+const (
+	chatTieSend chatTieOutcome = iota
+	chatTieFallback
+	chatTieDrop
+	chatTieShutdown
+)
+
+func chatPollTieBreakerVerdict(runCtx context.Context, meta chatPollMeta, p *gotgbot.Poll, tiedOptions []string, maxVotes int64, langCode string) (string, chatTieOutcome) {
 	conv, convErr := chatSettingsLookup(runCtx, meta.ChatID)
 	pres, presErr := presenceSettingsGet(runCtx, meta.ChatID)
 	if convErr != nil || presErr != nil || !conv.Enabled || !chatProviderConfigured(conv.Provider) || !pres.ReferendumEnabled {
-		return "", false
+		return "", chatTieFallback
 	}
 	if chatBreaker(conv.Provider).isPaused(meta.ChatID, raidNow()) {
-		return "", false
+		return "", chatTieFallback
 	}
 	question := meta.Question
 	if strings.TrimSpace(p.Question) != "" {
@@ -693,20 +741,38 @@ func chatPollTieBreakerVerdict(runCtx context.Context, meta chatPollMeta, p *got
 	answer, err := chatConverse(runCtx, chatContext(), chatCall{Lane: "tiebreak", ChatID: meta.ChatID}, conv.Provider, req)
 	if err != nil {
 		if chatContext().Err() != nil || errors.Is(err, context.Canceled) {
-			return "", true
+			return "", chatTieShutdown
 		}
 		log.WithField("chat_id", meta.ChatID).Debugf("[Chat] poll tie-breaker AI error, using fallback: %s", chatErrorClass(err))
-		return "", false
+		return "", chatTieFallback
 	}
 	chatBreaker(conv.Provider).clear(meta.ChatID)
 	if answer.Outcome == chatRefused {
-		return "", false
+		return "", chatTieFallback
 	}
 	cleaned := chatFilterReply(chatprompt.ParseTieBreakerText(answer.Text))
 	if cleaned == "" {
-		return "", false
+		return "", chatTieFallback
 	}
-	return html.EscapeString(cleaned), false
+	guarded, _, guardStatus := chatGuardEnforce(runCtx, chatContext(), chatGuardSpec[string]{
+		Lane:     "tiebreak",
+		ChatID:   meta.ChatID,
+		Provider: conv.Provider,
+		Req:      req,
+		Initial:  cleaned,
+		Texts:    []string{cleaned},
+		JSONMode: false,
+		Parse: chatGuardParsePlain(func(a chatAnswer) string {
+			return chatFilterReply(chatprompt.ParseTieBreakerText(a.Text))
+		}),
+	})
+	switch guardStatus {
+	case chatGuardShutdown:
+		return "", chatTieShutdown
+	case chatGuardDropped:
+		return "", chatTieDrop
+	}
+	return html.EscapeString(guarded), chatTieSend
 }
 
 func chatLanguageDisplayName(code string) string {

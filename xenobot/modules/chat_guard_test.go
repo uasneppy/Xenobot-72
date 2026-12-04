@@ -4,6 +4,7 @@ package modules
 
 import (
 	"context"
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -774,5 +775,148 @@ func TestChatGuardBriefLane(t *testing.T) {
 			t.Fatalf("group sends = %q, want 0", got)
 		}
 		assertChatBreakersClean(t)
+	})
+}
+
+func TestChatGuardPollLanes(t *testing.T) {
+	t.Run("referendum dirty option recovers on 1 JSON retry and repeat violation drops silently", func(t *testing.T) {
+		env := newChatPollEnv(t)
+		chatSwap(t, &chatToyChatCooldown, 0)
+		chatSwap(t, &chatToyUserCooldown, 0)
+		alice := env.member("Alice")
+
+		// 1. Question is clean, Option #2 has obfuscated violation -> 1 JSON retry -> clean poll posted.
+		env.provider.script(
+			chatAnswerText(`{"question":"What should we serve for lunch?","options":["Tempe","Це ху\uE000йня"]}`),
+			chatAnswerText(`{"question":"What should we serve for lunch?","options":["Tempe","Soup"]}`),
+		)
+		env.deliverMessage(env.referendumCmd(alice, 0, "lunch menu", nil))
+
+		if got := len(env.callsFor("sendPoll")); got != 1 {
+			t.Fatalf("sendPoll calls = %d, want 1", got)
+		}
+		calls := env.provider.calls()
+		if len(calls) != 2 {
+			t.Fatalf("provider calls = %d, want 2", len(calls))
+		}
+		if calls[1].Static != calls[0].Static || calls[1].Dynamic != calls[0].Dynamic {
+			t.Error("referendum guard retry mutated Static or Dynamic prefix")
+		}
+		if !strings.Contains(calls[1].User, "JSON") || strings.Contains(calls[1].User, "<reply>") {
+			t.Errorf("referendum retry User must preserve JSON contract without <reply>:\n%s", calls[1].User)
+		}
+		assertChatBreakersClean(t)
+
+		// 2. Repeat violation in Question or Option -> 0 sendPoll, 0 sendMessage, 0 presencePollKey.
+		for _, pair := range [][2]string{
+			{`{"question":"Clean Q?","options":["Clean A","Перша хуйня"]}`, `{"question":"Clean Q?","options":["Clean A","Друга p1zda"]}`},
+			{`{"question":"Це хуйня?","options":["Yes","No"]}`, `{"question":"Still blyat?","options":["Yes","No"]}`},
+		} {
+			for _, k := range env.mr.Keys() {
+				if strings.HasPrefix(k, presencePollKey("")) {
+					env.mr.Del(k)
+				}
+			}
+			pollsBefore := len(env.callsFor("sendPoll"))
+			msgsBefore := len(env.callsFor("sendMessage"))
+			droppedBefore := chatGuardDroppedCount.Load()
+			env.provider.script(chatAnswerText(pair[0]), chatAnswerText(pair[1]))
+			env.deliverMessage(env.referendumCmd(alice, 0, "topic", nil))
+
+			if len(env.callsFor("sendPoll")) != pollsBefore {
+				t.Errorf("sendPoll called on repeat violation drop")
+			}
+			if len(env.callsFor("sendMessage")) != msgsBefore {
+				t.Errorf("sendMessage called on repeat violation drop (must suppress referendum_malfunction)")
+			}
+			for _, k := range env.mr.Keys() {
+				if strings.HasPrefix(k, presencePollKey("")) {
+					t.Errorf("presencePollKey %q written on drop", k)
+				}
+			}
+			if chatGuardDroppedCount.Load() != droppedBefore+1 {
+				t.Errorf("chatGuardDroppedCount did not increment on referendum drop")
+			}
+			assertChatBreakersClean(t)
+		}
+	})
+
+	t.Run("tie-breaker recovers with HTML escaping and repeat drop suppresses fallback while keeping claim", func(t *testing.T) {
+		env := newChatPollEnv(t)
+		seedPollMeta := func(pollID string, msgID int64) {
+			raw, err := json.Marshal(chatPollMeta{
+				ChatID:    env.chatID,
+				MessageID: msgID,
+				ThreadID:  11,
+				Lang:      "en",
+				Question:  "Coffee or Tea?",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := env.mr.Set(presencePollKey(pollID), string(raw)); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		// 1. Violation -> 1 plain-text retry -> clean escaped tie-breaker sent.
+		seedPollMeta("poll-guard-recover", 901)
+		env.provider.script(
+			chatAnswerText("Перша хуйня постанова."),
+			chatAnswerText("Tea wins <decisively> & cleanly."),
+		)
+		env.deliverPoll(&gotgbot.Poll{
+			Id: "poll-guard-recover", IsClosed: true, TotalVoterCount: 4,
+			Options: []gotgbot.PollOption{{Text: "Coffee", VoterCount: 2}, {Text: "Tea", VoterCount: 2}},
+		})
+		msgs := env.callsFor("sendMessage")
+		if len(msgs) != 1 {
+			t.Fatalf("sendMessage calls = %d, want 1", len(msgs))
+		}
+		if text := unquoteWireParam(msgs[0].Params["text"]); !strings.Contains(text, "Tea wins &lt;decisively&gt; &amp; cleanly.") {
+			t.Errorf("tie-breaker body = %q", text)
+		}
+		calls := env.provider.calls()
+		if len(calls) != 2 || !strings.HasSuffix(calls[1].User, chatprompt.ReplyNote) {
+			t.Errorf("tie-breaker retry calls=%d missing ReplyNote", len(calls))
+		}
+
+		// 2. Repeat violation and retry error -> zero sendMessage (NO Deadlock recorded!), claim retained, duplicate ignored.
+		for _, tc := range []struct {
+			pollID string
+			msgID  int64
+			retry  func(context.Context, chatRequest) (chatAnswer, error)
+		}{
+			{pollID: "poll-guard-drop", msgID: 902, retry: chatAnswerText("Друга p1zda постанова.")},
+			{pollID: "poll-guard-err", msgID: 903, retry: chatAnswerErr(&claude.HTTPError{Status: 500, Type: "api_error"})},
+		} {
+			seedPollMeta(tc.pollID, tc.msgID)
+			msgsBefore := len(env.callsFor("sendMessage"))
+			droppedBefore := chatGuardDroppedCount.Load()
+			env.provider.script(chatAnswerText("Перша хуйня постанова."), tc.retry)
+
+			poll := &gotgbot.Poll{
+				Id: tc.pollID, IsClosed: true, TotalVoterCount: 4,
+				Options: []gotgbot.PollOption{{Text: "Coffee", VoterCount: 2}, {Text: "Tea", VoterCount: 2}},
+			}
+			env.deliverPoll(poll)
+
+			if len(env.callsFor("sendMessage")) != msgsBefore {
+				t.Fatalf("%s: tie-breaker drop sent message (must suppress referendum_tiebreaker_fallback)", tc.pollID)
+			}
+			if !env.mr.Exists(presencePollTieKey(tc.pollID)) {
+				t.Errorf("%s: presencePollTieKey must remain held on guard drop", tc.pollID)
+			}
+			if chatGuardDroppedCount.Load() != droppedBefore+1 {
+				t.Errorf("%s: chatGuardDroppedCount did not increment", tc.pollID)
+			}
+
+			aiBefore := len(env.provider.calls())
+			env.deliverPoll(poll)
+			if len(env.provider.calls()) != aiBefore {
+				t.Errorf("%s: duplicate poll update made %d extra AI calls, want 0", tc.pollID, len(env.provider.calls())-aiBefore)
+			}
+			assertChatBreakersClean(t)
+		}
 	})
 }
