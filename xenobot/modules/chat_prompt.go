@@ -281,11 +281,16 @@ func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambi
 		return text
 	}
 	voice := chatVoiceOfJob(ctx, job)
+	trust := chatprompt.TrustUntrusted
+	if job.speakerTrusted {
+		trust = chatprompt.TrustTrusted
+	}
 	req := chatRequest{
 		Static: chatprompt.StaticFor(code),
 		Dynamic: chatprompt.Dynamic(chatprompt.Chat{
 			Title: job.chatTitle, Language: language, Date: date, BotUsername: botUsername,
 			Tone: voice.Tone, Card: voice.Card, Style: voice.ReplyStyle, ReplyLanguage: replyLanguage,
+			SpeakerTrust: trust,
 		}),
 		User:        user(media.mediaNotes(job.audioSeen)),
 		Attachments: media.Attachments,

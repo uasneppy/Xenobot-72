@@ -167,7 +167,12 @@ func TestChatWatcherAudience(t *testing.T) {
 		t.Fatalf("SetAudience: %v", err)
 	}
 	plain, admin, approved, unknown := env.member("Plain"), env.member("Admin"), env.member("Approved"), env.member("Unknown")
-	chatSwap(t, &chatAudienceAdmin, func(_ *gotgbot.Bot, _ int64, userID int64) bool { return userID == admin.Id })
+	chatSwap(t, &chatLiveMemberRole, func(_ *gotgbot.Bot, _ int64, userID int64) (chatMemberRole, error) {
+		if userID == admin.Id {
+			return chatRoleAdmin, nil
+		}
+		return chatRoleMember, nil
+	})
 	chatSwap(t, &chatAudienceApproved, func(_ context.Context, _ int64, userID int64) (bool, error) {
 		if userID == unknown.Id {
 			return false, errors.New("approvals down")
@@ -676,7 +681,7 @@ func TestChatVocativeAddressing(t *testing.T) {
 
 	// 4. AudienceAdminsApproved: non-approved member is silently ignored and does NOT trigger AI reaction.
 	conv.Audience = chatconv.AudienceAdminsApproved
-	chatSwap(t, &chatAudienceAdmin, func(*gotgbot.Bot, int64, int64) bool { return false })
+	chatSwap(t, &chatLiveMemberRole, func(*gotgbot.Bot, int64, int64) (chatMemberRole, error) { return chatRoleMember, nil })
 	chatSwap(t, &chatAudienceApproved, func(context.Context, int64, int64) (bool, error) { return false, nil })
 	env.mr.FastForward(time.Second)
 	env.deliver(env.message(plain, "Xenobot, hi"))

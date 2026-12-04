@@ -123,7 +123,7 @@ func (moduleStruct) ask(c *helpers.CommandContext) error {
 	if !ok || c.User.IsBot {
 		return ext.EndGroups
 	}
-	gate, provider := chatAccept(c.Bot, chat.Id, userID)
+	gate, provider, trusted := chatAccept(c.Bot, chat.Id, userID)
 	switch gate {
 	case chatGateOff:
 		chatReplyText(c, "chat_off_hint")
@@ -133,6 +133,7 @@ func (moduleStruct) ask(c *helpers.CommandContext) error {
 	}
 	text := strings.TrimSpace(chatprompt.StripMention(chatCommandArgument(chatMessageText(msg)), c.Bot.Username))
 	job := chatJobOf(c.Bot, msg, userID, provider)
+	job.speakerTrusted = trusted
 	// The command is the reply target, and the command deletion removes it right after this handler
 	// returns, long before the provider answers: the reply (and any canned line) must still go out.
 	job.allowMissingReply = true

@@ -122,10 +122,13 @@ func newChatInspectEnv(t *testing.T) *chatInspectEnv {
 		defer env.mu.Unlock()
 		return env.presSettings, nil
 	})
-	chatSwap(t, &chatAudienceAdmin, func(_ *gotgbot.Bot, _ int64, userID int64) bool {
+	chatSwap(t, &chatLiveMemberRole, func(_ *gotgbot.Bot, _ int64, userID int64) (chatMemberRole, error) {
 		env.mu.Lock()
 		defer env.mu.Unlock()
-		return env.admins[userID]
+		if env.admins[userID] {
+			return chatRoleAdmin, nil
+		}
+		return chatRoleMember, nil
 	})
 	chatSwap(t, &presenceIsAdmin, func(_ *gotgbot.Bot, _ int64, userID int64) bool {
 		env.mu.Lock()

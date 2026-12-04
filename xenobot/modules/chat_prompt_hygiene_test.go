@@ -93,6 +93,8 @@ func TestPromptHygieneZeroFalsePositives(t *testing.T) {
 		{name: "chatBriefShort", text: chatBriefInstruction(chatBriefShort)},
 		{name: "chatBriefLong", text: chatBriefInstruction(chatBriefLong)},
 		{name: "chatBriefJudge", text: chatBriefInstruction(chatBriefJudge)},
+		{name: "Dynamic(TrustTrusted)", text: chatprompt.Dynamic(func() chatprompt.Chat { tc := c; tc.SpeakerTrust = chatprompt.TrustTrusted; return tc }())},
+		{name: "Dynamic(TrustUntrusted)", text: chatprompt.Dynamic(func() chatprompt.Chat { tc := c; tc.SpeakerTrust = chatprompt.TrustUntrusted; return tc }())},
 	}
 
 	for _, tc := range samples {

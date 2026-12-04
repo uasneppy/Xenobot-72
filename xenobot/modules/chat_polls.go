@@ -211,9 +211,6 @@ func chatToyGateOf(b *gotgbot.Bot, chatID, userID int64, kind chatToyKind) chatT
 		log.WithField("chat_id", chatID).Debug("[Presence] presence settings lookup failed, toy skipped")
 		return chatToyGate{}
 	}
-	if !chatAudienceAllows(ctx, b, conv.Audience, chatID, userID) {
-		return chatToyGate{}
-	}
 	if !conv.Enabled || !chatToyFeatureEnabled(pres, kind) {
 		return chatToyGate{replyKey: offKey}
 	}
@@ -221,6 +218,9 @@ func chatToyGateOf(b *gotgbot.Bot, chatID, userID int64, kind chatToyKind) chatT
 		return chatToyGate{replyKey: unavailKey}
 	}
 	if presenceRedisClient() == nil {
+		return chatToyGate{}
+	}
+	if !chatAudienceAllows(ctx, b, conv.Audience, chatID, userID) {
 		return chatToyGate{}
 	}
 	return chatToyGate{provider: conv.Provider, logEnabled: conv.LogEnabled, open: true}

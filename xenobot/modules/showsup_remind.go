@@ -159,7 +159,10 @@ func showsUpRateLimited(err error) bool {
 // switch is on (P39-06, P39-08). It runs on its own context derived from chatContext(), never on the reaction step's
 // shorter one, so StopChat still ends it.
 func showsUpHandleRemind(b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated, added bool, updateID int64) {
-	if b == nil || mru == nil || mru.User == nil || mru.User.IsBot || mru.MessageId <= 0 {
+	if b == nil || mru == nil || mru.MessageId <= 0 {
+		return
+	}
+	if _, ok := chatReactionSenderAllowed(mru); !ok {
 		return
 	}
 	ctx, cancel := context.WithTimeout(chatContext(), showsUpRemindCreateTimeout)

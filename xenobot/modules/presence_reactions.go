@@ -589,7 +589,11 @@ func presencePMBriefCooldownKey(chatID, userID int64) string {
 // lazy fail-closed lockdown check, Audience gate, per-user Redis cooldown, and logged message
 // resolution before queueing a silent PM brief under StopChat. Posts zero group messages.
 func presenceHandlePMBrief(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated) {
-	if mru == nil || mru.User == nil || !chatAnyProviderConfigured() {
+	if b == nil || !chatAnyProviderConfigured() {
+		return
+	}
+	userID, ok := chatReactionSenderAllowed(mru)
+	if !ok {
 		return
 	}
 	client := presenceRedisClient()
@@ -603,19 +607,18 @@ func presenceHandlePMBrief(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.Mes
 	if presenceIsLockedDown(mru.Chat.Id) {
 		return
 	}
-	if !chatAudienceAllows(ctx, b, conv.Audience, mru.Chat.Id, mru.User.Id) {
-		return
-	}
-	// The logged message is resolved before the cooldown is taken (CHT-07): a reaction on a
-	// message the log does not hold is a silent miss and must not block the member's next
-	// valid reaction for the cooldown.
+	// The logged message is resolved before the live audience check and cooldown (CHT-07): a
+	// reaction on a message the log does not hold is a silent miss that costs no getChatMember call.
 	entry, found, err := chatLogEntryAt(ctx, client, mru.Chat.Id, mru.MessageId)
 	if err != nil || !found {
 		return
 	}
+	if !chatAudienceAllows(ctx, b, conv.Audience, mru.Chat.Id, userID) {
+		return
+	}
 	rCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
 	defer cancel()
-	claimed, err := client.SetNX(rCtx, presencePMBriefCooldownKey(mru.Chat.Id, mru.User.Id), "1", presencePMBriefCooldown).Result()
+	claimed, err := client.SetNX(rCtx, presencePMBriefCooldownKey(mru.Chat.Id, userID), "1", presencePMBriefCooldown).Result()
 	if err != nil || !claimed {
 		return
 	}
@@ -623,7 +626,7 @@ func presenceHandlePMBrief(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.Mes
 		bot:       b,
 		chatID:    mru.Chat.Id,
 		chatTitle: mru.Chat.Title,
-		userID:    mru.User.Id,
+		userID:    userID,
 		messageID: mru.MessageId,
 		threadID:  entry.Thread,
 		fromID:    mru.MessageId,

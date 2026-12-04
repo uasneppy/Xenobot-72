@@ -84,7 +84,10 @@ func TestChatBriefPrompt(t *testing.T) {
 				t.Errorf("label of %d is %q", id, label)
 			}
 		}
-		if labels[7774001] != "Alice I" || labels[7774002] != "(note)" || labels[7774003] != chatprompt.DefaultName {
+		// A bracketed part of a name is dropped whole (it could pose as an authority marker), so "[note]" is
+		// left with nothing, like ":", and the two share the default name, numbered.
+		if labels[7774001] != "Alice I" || labels[7774002] != chatprompt.DefaultName+" #1" ||
+			labels[7774003] != chatprompt.DefaultName+" #2" {
 			t.Errorf("labels %v", labels)
 		}
 	})

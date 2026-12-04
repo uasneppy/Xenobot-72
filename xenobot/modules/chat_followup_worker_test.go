@@ -134,7 +134,7 @@ func newFollowupEnv(t *testing.T) *followupEnv {
 		defer env.mu.Unlock()
 		return env.zone, nil
 	})
-	chatSwap(t, &chatAudienceAdmin, func(*gotgbot.Bot, int64, int64) bool { return false })
+	chatSwap(t, &chatLiveMemberRole, func(*gotgbot.Bot, int64, int64) (chatMemberRole, error) { return chatRoleMember, nil })
 	chatSwap(t, &followupUserHourlyBudget, followupUserHourlyBudget)
 	chatSwap(t, &followupTick, followupTick)
 	env.reset()

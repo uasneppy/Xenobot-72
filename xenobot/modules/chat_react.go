@@ -452,8 +452,14 @@ func chatReactWatch(b *gotgbot.Bot, ctx *ext.Context) {
 		return
 	}
 
+	userCooldownSecs := chatReactCooldownSecs(profile.userCooldown)
+	if conv.Audience != chatconv.AudienceEveryone && !chatAudienceAllows(lookupCtx, b, conv.Audience, chat.Id, userID) {
+		chatReactReleaseCooldowns(client, chatReactJob{chatID: chat.Id, userID: userID, userCooldownSecs: userCooldownSecs})
+		return
+	}
+
 	job := chatReactBuildJob(b, msg, chat, userID, conv, text, mediaRef, hasMedia)
-	job.userCooldownSecs = chatReactCooldownSecs(profile.userCooldown)
+	job.userCooldownSecs = userCooldownSecs
 	job.topics = pres.TopicList()
 	job.excluded = showsUpExcluded(pres)
 	if !chatPresenceEnqueue(job) {

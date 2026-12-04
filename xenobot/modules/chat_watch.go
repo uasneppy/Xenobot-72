@@ -11,9 +11,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/uasneppy/Xenobot-72/xenobot/db/approvals"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
@@ -37,16 +35,6 @@ const chatWatchTimeout = 3 * time.Second
 // chatSettingsLookup reads a chat's conversation setting through the cache. A variable only so a
 // test can make it fail.
 var chatSettingsLookup = chatconv.Get
-
-// chatAudienceAdmin reports whether the sender is an administrator of the chat. A failed lookup is
-// "no", which is the safe direction for this feature: unknown never answers. A variable only so a
-// test can swap it.
-var chatAudienceAdmin = func(b *gotgbot.Bot, chatID, userID int64) bool {
-	return chat_status.IsUserAdmin(b, chatID, userID)
-}
-
-// chatAudienceApproved reads the approvals; an error is returned for the caller to read as "no".
-var chatAudienceApproved = approvals.IsUserApprovedContext
 
 // chatWatcher is the handler of group 13.
 func (moduleStruct) chatWatcher(b *gotgbot.Bot, ctx *ext.Context) (result error) {
@@ -72,11 +60,13 @@ func chatWatch(b *gotgbot.Bot, ctx *ext.Context) {
 		return
 	}
 	if addressed, _ := chatAddressed(b, msg); addressed {
-		gate, provider := chatAccept(b, chat.Id, userID)
+		gate, provider, trusted := chatAccept(b, chat.Id, userID)
 		if gate != chatGateOpen {
 			return
 		}
-		chatEnqueue(chatJobOf(b, msg, userID, provider))
+		job := chatJobOf(b, msg, userID, provider)
+		job.speakerTrusted = trusted
+		chatEnqueue(job)
 		return
 	}
 	if msg.ForwardOrigin == nil && chatAnyProviderConfigured() {
@@ -88,9 +78,10 @@ func chatWatch(b *gotgbot.Bot, ctx *ext.Context) {
 			pres, err := presenceSettingsOnce(ctx, chat.Id, chatWatchTimeout)
 			if err == nil && pres.VocativeEnabled {
 				if stripped, isVocative := chatprompt.ParseVocativePrefix(text, b.FirstName, pres.BotNameList()...); isVocative {
-					gate, provider := chatAccept(b, chat.Id, userID)
+					gate, provider, trusted := chatAccept(b, chat.Id, userID)
 					if gate == chatGateOpen {
 						job := chatJobOf(b, msg, userID, provider)
+						job.speakerTrusted = trusted
 						stripped = strings.TrimSpace(stripped)
 						job.hasText = stripped != ""
 						if !job.hasText {
@@ -127,28 +118,29 @@ const (
 )
 
 // chatAccept applies the checks after the address: the server can converse, the cached setting
-// (an error answers nothing), the switch and its provider, Redis, and the audience.
-func chatAccept(b *gotgbot.Bot, chatID, userID int64) (chatGate, string) {
+// (an error answers nothing), the switch and its provider, Redis, and two-level authority.
+func chatAccept(b *gotgbot.Bot, chatID, userID int64) (chatGate, string, bool) {
 	if !chatAnyProviderConfigured() {
-		return chatGateOff, ""
+		return chatGateOff, "", false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), chatWatchTimeout)
 	defer cancel()
 	settings, err := chatSettingsLookup(ctx, chatID)
 	if err != nil {
 		log.WithField("chat_id", chatID).Debug("[Chat] the conversation setting could not be read, no reply")
-		return chatGateSilent, ""
+		return chatGateSilent, "", false
 	}
 	if !settings.Enabled || !chatProviderConfigured(settings.Provider) {
-		return chatGateOff, ""
+		return chatGateOff, "", false
 	}
 	if chatRedisClient() == nil {
-		return chatGateSilent, ""
+		return chatGateSilent, "", false
 	}
-	if !chatAudienceAllows(ctx, b, settings.Audience, chatID, userID) {
-		return chatGateSilent, ""
+	allowed, trusted := chatResolveTurnAuthority(ctx, b, settings, chatID, userID)
+	if !allowed {
+		return chatGateSilent, "", false
 	}
-	return chatGateOpen, settings.Provider
+	return chatGateOpen, settings.Provider, trusted
 }
 
 // chatAddressed reports whether the message is addressed to the bot: a mention (pure), else a
@@ -194,23 +186,6 @@ func chatMentionsBot(b *gotgbot.Bot, msg *gotgbot.Message) bool {
 		return false
 	}
 	return check(msg.Text, msg.Entities) || check(msg.Caption, msg.CaptionEntities)
-}
-
-// chatAudienceAllows applies the group's audience: everyone, or administrators and approved
-// members. A failed admin or approvals read means no reply.
-func chatAudienceAllows(ctx context.Context, b *gotgbot.Bot, audience int, chatID, userID int64) bool {
-	if audience != chatconv.AudienceAdminsApproved {
-		return true
-	}
-	if chatAudienceAdmin(b, chatID, userID) {
-		return true
-	}
-	approved, err := chatAudienceApproved(ctx, chatID, userID)
-	if err != nil {
-		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Debug("[Chat] the approvals could not be read, no reply")
-		return false
-	}
-	return approved
 }
 
 // chatMessageText is the text or the caption of a message.

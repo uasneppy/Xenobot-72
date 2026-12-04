@@ -90,6 +90,8 @@ type chatJob struct {
 	// pres is the job's one read of the group's presence settings, made by chatJobPresence; request building reuses
 	// it, so the answer-in-kind branch adds no read.
 	pres *presenceSettingsMemo
+	// speakerTrusted is computed strictly in Go for the current turn via chatResolveTurnAuthority.
+	speakerTrusted bool
 }
 
 var (

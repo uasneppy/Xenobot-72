@@ -47,7 +47,7 @@ func newShowsUpTranslateEnv(t *testing.T) *chatReactEnv {
 	env.presSettings.RetractEnabled = false
 	env.presSettings.ReactTranslate = true
 	env.mu.Unlock()
-	chatSwap(t, &chatAudienceAdmin, func(*gotgbot.Bot, int64, int64) bool { return false })
+	chatSwap(t, &chatLiveMemberRole, func(*gotgbot.Bot, int64, int64) (chatMemberRole, error) { return chatRoleMember, nil })
 	return env
 }
 

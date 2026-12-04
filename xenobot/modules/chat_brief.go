@@ -143,9 +143,9 @@ type chatBriefGate struct {
 }
 
 // chatBriefGateOf applies the checks in order: the server can run conversations at all, the cached
-// setting (an error answers nothing), the log switch, the stored provider and Redis (no Redis
-// answers nothing). It judges no person's rights: a brief is for everyone.
-func chatBriefGateOf(chatID int64) chatBriefGate {
+// setting (an error answers nothing), the log switch, the stored provider, Redis (no Redis answers
+// nothing), and live Audience membership (placed after cheap config/log/Redis checks).
+func chatBriefGateOf(b *gotgbot.Bot, chatID, userID int64) chatBriefGate {
 	if !chatAnyProviderConfigured() {
 		return chatBriefGate{replyKey: "brief_unavailable"}
 	}
@@ -162,6 +162,8 @@ func chatBriefGateOf(chatID int64) chatBriefGate {
 	case !chatProviderConfigured(settings.Provider):
 		return chatBriefGate{replyKey: "brief_unavailable"}
 	case chatRedisClient() == nil:
+		return chatBriefGate{}
+	case !chatAudienceAllows(ctx, b, settings.Audience, chatID, userID):
 		return chatBriefGate{}
 	}
 	return chatBriefGate{provider: settings.Provider, judgeTo: settings.JudgeTo, open: true}
@@ -257,7 +259,7 @@ func chatBriefPrepare(c *helpers.CommandContext, kind chatBriefKind, usageKey st
 			return chatBriefJob{}, chatBriefGate{}, false
 		}
 	}
-	gate := chatBriefGateOf(chat.Id)
+	gate := chatBriefGateOf(c.Bot, chat.Id, userID)
 	if !gate.open {
 		if gate.replyKey != "" {
 			chatReplyText(c, gate.replyKey)
