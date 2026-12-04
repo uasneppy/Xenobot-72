@@ -62,7 +62,7 @@ func TestUser(t *testing.T) {
 func TestName(t *testing.T) {
 	cases := map[string]string{
 		"":                      DefaultName,
-		"  \u200f ":                  DefaultName,
+		"  \u200f ":             DefaultName,
 		"Олена":                 "Олена",
 		"Xenobot-72":            "Xenobot-72 (member)",
 		"real XENOBOT-72 here":  "real XENOBOT-72 here (member)",
