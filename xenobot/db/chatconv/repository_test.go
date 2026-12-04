@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vmihailenco/msgpack/v5"
+
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
@@ -214,6 +216,37 @@ func TestChatConversationSettings(t *testing.T) {
 		}
 	})
 
+	t.Run("audience 0..3 and trust_level 0..1 are stored independently", func(t *testing.T) {
+		chatID := newChat(t)
+		if err := SetProvider(ctx, chatID, ProviderGoogle, 7); err != nil {
+			t.Fatal(err)
+		}
+		for _, aud := range []int{AudienceEveryone, AudienceAdminsApproved, AudienceAdminsOnly, AudienceOwnerOnly} {
+			if err := SetAudience(ctx, chatID, aud, 11); err != nil {
+				t.Fatalf("SetAudience(%d): %v", aud, err)
+			}
+			got, err := Get(ctx, chatID)
+			if err != nil || got.Audience != aud || got.TrustLevel != TrustAdminsOwner {
+				t.Fatalf("after SetAudience(%d): %+v, %v", aud, got, err)
+			}
+			if fresh, _ := GetFresh(ctx, chatID); fresh.Audience != aud {
+				t.Fatalf("GetFresh audience = %d, want %d", fresh.Audience, aud)
+			}
+		}
+		for _, lvl := range []int{TrustOwnerOnly, TrustAdminsOwner} {
+			if err := SetTrustLevel(ctx, chatID, lvl, 12); err != nil {
+				t.Fatalf("SetTrustLevel(%d): %v", lvl, err)
+			}
+			got, err := Get(ctx, chatID)
+			if err != nil || got.TrustLevel != lvl || got.Audience != AudienceOwnerOnly {
+				t.Fatalf("after SetTrustLevel(%d): %+v, %v", lvl, got, err)
+			}
+			if fresh, _ := GetFresh(ctx, chatID); fresh.TrustLevel != lvl {
+				t.Fatalf("GetFresh trust_level = %d, want %d", fresh.TrustLevel, lvl)
+			}
+		}
+	})
+
 	t.Run("an invalid value writes nothing", func(t *testing.T) {
 		chatID := newChat(t)
 		if err := SetJudgeTo(ctx, chatID, 3, 1); !errors.Is(err, ErrInvalidValue) {
@@ -225,8 +258,15 @@ func TestChatConversationSettings(t *testing.T) {
 		if err := SetProvider(ctx, chatID, "openai", 1); !errors.Is(err, ErrInvalidValue) {
 			t.Errorf("provider: %v", err)
 		}
-		if err := SetAudience(ctx, chatID, 2, 1); !errors.Is(err, ErrInvalidValue) {
-			t.Errorf("audience: %v", err)
+		for _, badAud := range []int{-1, 4} {
+			if err := SetAudience(ctx, chatID, badAud, 1); !errors.Is(err, ErrInvalidValue) {
+				t.Errorf("audience %d: %v", badAud, err)
+			}
+		}
+		for _, badTrust := range []int{-1, 2} {
+			if err := SetTrustLevel(ctx, chatID, badTrust, 1); !errors.Is(err, ErrInvalidValue) {
+				t.Errorf("trust_level %d: %v", badTrust, err)
+			}
 		}
 		if rowCount(t, chatID) != 0 {
 			t.Fatal("an invalid value wrote a row")
@@ -239,9 +279,13 @@ func TestChatConversationSettings(t *testing.T) {
 		if err := db.DB.Create(bad).Error; err == nil {
 			t.Error("a provider outside the check was stored")
 		}
-		bad = &models.ChatConversation{ChatID: chatID, Provider: ProviderAnthropic, Audience: 2}
+		bad = &models.ChatConversation{ChatID: chatID, Provider: ProviderAnthropic, Audience: 4}
 		if err := db.DB.Create(bad).Error; err == nil {
 			t.Error("an audience outside the check was stored")
+		}
+		bad = &models.ChatConversation{ChatID: chatID, Provider: ProviderAnthropic, TrustLevel: 2}
+		if err := db.DB.Create(bad).Error; err == nil {
+			t.Error("a trust_level outside the check was stored")
 		}
 		bad = &models.ChatConversation{ChatID: chatID, Provider: ProviderAnthropic, JudgeTo: 3}
 		if err := db.DB.Create(bad).Error; err == nil {
@@ -249,4 +293,66 @@ func TestChatConversationSettings(t *testing.T) {
 		}
 	})
 
+}
+
+// TestChatConvMsgpackCompat proves rolling-deploy compatibility: payloads cached without msgpack:"t"
+// decode with TrustLevel == TrustAdminsOwner (0), and updated payloads round-trip cleanly.
+func TestChatConvMsgpackCompat(t *testing.T) {
+	type legacySettings struct {
+		Enabled         bool   `msgpack:"e"`
+		Provider        string `msgpack:"p"`
+		Audience        int    `msgpack:"a"`
+		LogEnabled      bool   `msgpack:"l"`
+		JudgeTo         int    `msgpack:"j"`
+		MemoriesEnabled bool   `msgpack:"m"`
+	}
+	legacy := legacySettings{
+		Enabled:         true,
+		Provider:        ProviderFeatherless,
+		Audience:        AudienceAdminsApproved,
+		LogEnabled:      true,
+		JudgeTo:         JudgeToStaff,
+		MemoriesEnabled: true,
+	}
+	raw, err := msgpack.Marshal(legacy)
+	if err != nil {
+		t.Fatalf("marshal legacy: %v", err)
+	}
+	var decoded Settings
+	if err := msgpack.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("unmarshal legacy into current Settings: %v", err)
+	}
+	wantLegacy := Settings{
+		Enabled:         true,
+		Provider:        ProviderFeatherless,
+		Audience:        AudienceAdminsApproved,
+		LogEnabled:      true,
+		JudgeTo:         JudgeToStaff,
+		MemoriesEnabled: true,
+		TrustLevel:      TrustAdminsOwner,
+	}
+	if decoded != wantLegacy {
+		t.Fatalf("legacy decoded = %+v, want %+v", decoded, wantLegacy)
+	}
+
+	full := Settings{
+		Enabled:         true,
+		Provider:        ProviderGoogle,
+		Audience:        AudienceOwnerOnly,
+		LogEnabled:      true,
+		JudgeTo:         JudgeToPrivate,
+		MemoriesEnabled: true,
+		TrustLevel:      TrustOwnerOnly,
+	}
+	fullRaw, err := msgpack.Marshal(full)
+	if err != nil {
+		t.Fatalf("marshal full: %v", err)
+	}
+	var fullDecoded Settings
+	if err := msgpack.Unmarshal(fullRaw, &fullDecoded); err != nil {
+		t.Fatalf("unmarshal full: %v", err)
+	}
+	if fullDecoded != full {
+		t.Fatalf("full decoded = %+v, want %+v", fullDecoded, full)
+	}
 }

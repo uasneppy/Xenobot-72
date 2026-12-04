@@ -21,9 +21,16 @@ const (
 	ProviderGoogle      = "google"
 	ProviderFeatherless = "featherless"
 
-	// AudienceEveryone and AudienceAdminsApproved are the stored audience values.
+	// AudienceEveryone, AudienceAdminsApproved, AudienceAdminsOnly and AudienceOwnerOnly are the
+	// stored audience values.
 	AudienceEveryone       = 0
 	AudienceAdminsApproved = 1
+	AudienceAdminsOnly     = 2
+	AudienceOwnerOnly      = 3
+
+	// TrustAdminsOwner and TrustOwnerOnly are the stored directive trust values when Audience is Everyone.
+	TrustAdminsOwner = 0
+	TrustOwnerOnly   = 1
 
 	// JudgeToGroup, JudgeToPrivate and JudgeToStaff are the stored destinations of a /judge verdict:
 	// the group, the admin's own private chat and the linked Staff Group.
@@ -55,6 +62,9 @@ type Settings struct {
 	// MemoriesEnabled is the owner's per-member memories switch. A value an older build cached has
 	// no field and decodes to off.
 	MemoriesEnabled bool `msgpack:"m"`
+	// TrustLevel controls who may steer bot directives in Everyone mode (TrustAdminsOwner or
+	// TrustOwnerOnly). A value an older build cached has no field and decodes to TrustAdminsOwner (0).
+	TrustLevel int `msgpack:"t"`
 }
 
 // Defaults is the setting of a chat with no row: off, Anthropic, everyone.
@@ -69,7 +79,12 @@ func ValidProvider(p string) bool {
 
 // ValidAudience reports whether a is a stored audience value.
 func ValidAudience(a int) bool {
-	return a == AudienceEveryone || a == AudienceAdminsApproved
+	return a >= AudienceEveryone && a <= AudienceOwnerOnly
+}
+
+// ValidTrustLevel reports whether level is a stored directive trust level.
+func ValidTrustLevel(level int) bool {
+	return level >= TrustAdminsOwner && level <= TrustOwnerOnly
 }
 
 // ValidJudgeTo reports whether to is a stored /judge destination.
@@ -103,7 +118,15 @@ func GetFresh(ctx context.Context, chatID int64) (Settings, error) {
 	if err != nil {
 		return Settings{}, xenoerrors.Wrapf(err, "read the conversation setting of chat %d", chatID)
 	}
-	return Settings{Enabled: row.Enabled, Provider: row.Provider, Audience: int(row.Audience), LogEnabled: row.LogEnabled, JudgeTo: int(row.JudgeTo), MemoriesEnabled: row.MemoriesEnabled}, nil
+	return Settings{
+		Enabled:         row.Enabled,
+		Provider:        row.Provider,
+		Audience:        int(row.Audience),
+		LogEnabled:      row.LogEnabled,
+		JudgeTo:         int(row.JudgeTo),
+		MemoriesEnabled: row.MemoriesEnabled,
+		TrustLevel:      int(row.TrustLevel),
+	}, nil
 }
 
 // SetEnabled writes the on/off switch with one column-targeted upsert and drops the key.
@@ -129,8 +152,18 @@ func SetAudience(ctx context.Context, chatID int64, audience int, by int64) erro
 		return ErrInvalidValue
 	}
 	row := defaultRow(chatID, by)
-	row.Audience = int16(audience) // #nosec G115 -- validated as 0 or 1
+	row.Audience = int16(audience) // #nosec G115 -- validated as 0 to 3
 	return upsert(ctx, row, "audience")
+}
+
+// SetTrustLevel writes the directive trust level, refusing a value outside 0..1 before any write.
+func SetTrustLevel(ctx context.Context, chatID int64, level int, by int64) error {
+	if !ValidTrustLevel(level) {
+		return ErrInvalidValue
+	}
+	row := defaultRow(chatID, by)
+	row.TrustLevel = int16(level) // #nosec G115 -- validated as 0 or 1
+	return upsert(ctx, row, "trust_level")
 }
 
 // SetLogEnabled writes the Message log switch with one column-targeted upsert and drops the key.
