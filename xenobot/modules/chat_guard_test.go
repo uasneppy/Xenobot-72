@@ -4,15 +4,24 @@ package modules
 
 import (
 	"context"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"net/http"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/PaulSonOfLars/gotgbot/v2"
+	log "github.com/sirupsen/logrus"
+
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/featherless"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
@@ -370,4 +379,222 @@ func TestChatGuardChimeLane(t *testing.T) {
 			t.Errorf("sends = %q, want 0", sends)
 		}
 	})
+}
+
+func TestChatGuardZeroPIIAndNoBreakerPollution(t *testing.T) {
+	hook := mreqLogCapture(t)
+	const (
+		secretName   = "QuasimodoSentinel"
+		secretPrompt = "zebra-secret-user-prompt-token"
+		draft1       = "Перша хуйня відповідь."
+		draft2       = "Друга p1zda відповідь."
+		draftObf1    = "Ось ху\uE000йня обфускована."
+		draftObf2    = "Spaced f u c k та хyй відповідь."
+		draftChime1  = "Чим не хуйня репліка."
+		draftChime2  = "Друга pi\uE000zda репліка."
+	)
+
+	// 1. Conversation retry recovery.
+	env := newChatEnv(t)
+	alice := env.member(secretName)
+	env.provider.script(
+		chatAnswerText(draft1),
+		chatAnswerText("Ось чиста відповідь для учасника."),
+	)
+	env.deliver(env.mention(alice, secretPrompt))
+
+	// 2. Conversation repeat drop with obfuscated leetspeak/homoglyph/spaced inputs.
+	env.provider.script(
+		chatAnswerText(draftObf1),
+		chatAnswerText(draftObf2),
+	)
+	env.deliver(env.mention(alice, secretPrompt))
+
+	// 3. Conversation guard retry HTTP 500 error (must never pollute chatBreakers).
+	env.provider.script(
+		chatAnswerText(draft2),
+		chatAnswerErr(&claude.HTTPError{Status: 500, Type: "api_error", Message: "provider-secret-err"}),
+	)
+	env.deliver(env.mention(alice, secretPrompt))
+
+	// 4. Chime repeat drop.
+	cenv := newChimeEnv(t, presence.ChimeModeSometimes)
+	calice := cenv.member(secretName)
+	cenv.provider.script(
+		chatAnswerText(`{"score":5,"say":"`+draftChime1+`"}`),
+		chatAnswerText(`{"score":5,"say":"`+draftChime2+`"}`),
+	)
+	cenv.deliver(cenv.message(calice, chimeEligibleText+" "+secretPrompt))
+
+	assertChatBreakersClean(t)
+
+	var guardLines []string
+	for _, line := range mreqLogLines(hook) {
+		for _, forbidden := range []string{
+			secretName, secretPrompt, draft1, draft2, draftObf1, draftObf2,
+			draftChime1, draftChime2, "хуйня", "p1zda", "pi\uE000zda", "f u c k", "хyй",
+		} {
+			if strings.Contains(line, forbidden) {
+				t.Fatalf("debug log leaked PII/draft %q: %s", forbidden, line)
+			}
+		}
+		if strings.Contains(line, "[Chat] lexical output guard") {
+			guardLines = append(guardLines, line)
+		}
+	}
+	if len(guardLines) < 4 {
+		t.Fatalf("captured %d guard log lines, want >= 4", len(guardLines))
+	}
+	for _, line := range guardLines {
+		for _, key := range []string{"lane=", "chat_id=", "category=", "tier=", "outcome="} {
+			if !strings.Contains(line, key) {
+				t.Errorf("guard log line missing %q: %s", key, line)
+			}
+		}
+	}
+	if stats := chatStatsSection(); !strings.Contains(stats, "<b>Output guard:</b> retried ") {
+		t.Errorf("chatStatsSection missing Output guard line:\n%s", stats)
+	}
+}
+
+func TestChatGuardBudgetAndShutdown(t *testing.T) {
+	t.Run("UserNoMedia preserves lexical guard reminder on Featherless vision fallback", func(t *testing.T) {
+		withChatRuntime(t)
+		withChatProviders(t, false, false, true)
+		fake := &chatFakeProvider{}
+		chatSwap(t, &chatProviderOf, func(string) chatProvider { return fake })
+
+		req := chatRequest{
+			Static:      "STATIC_BYTES",
+			Dynamic:     "DYNAMIC_BYTES",
+			User:        "USER_WITH_IMAGE",
+			UserNoMedia: "USER_WITHOUT_IMAGE",
+			Attachments: []chatAttachment{{MIMEType: "image/jpeg", Data: []byte{0xff, 0xd8, 0xff}}},
+		}
+		fake.script(
+			chatAnswerErr(&featherless.HTTPError{Status: http.StatusBadRequest}),
+			chatAnswerText("Clean no-media reply."),
+		)
+		ans := chatAnswer{Text: "Перша хуйня відповідь."}
+		job := chatJob{chatID: -2001, provider: chatconv.ProviderFeatherless, turn: chatprompt.Turn{Text: "describe"}}
+		text, outcome := chatRunPrepareReply(context.Background(), context.Background(), job, log.Fields{"chat_id": job.chatID}, "en", "English", req, &ans)
+		if outcome != chatRunSend || text != "Clean no-media reply." {
+			t.Fatalf("outcome=%v text=%q, want (chatRunSend, Clean no-media reply.)", outcome, text)
+		}
+		calls := fake.calls()
+		if len(calls) != 2 {
+			t.Fatalf("provider calls = %d, want 2 (vision reject + no-media fallback)", len(calls))
+		}
+		if len(calls[1].Attachments) != 0 {
+			t.Errorf("fallback call kept attachments: %d", len(calls[1].Attachments))
+		}
+		if !strings.HasPrefix(calls[1].User, "USER_WITHOUT_IMAGE\n\n") || !strings.Contains(calls[1].User, "unacceptable language") {
+			t.Errorf("fallback User lost UserNoMedia or guard reminder:\n%s", calls[1].User)
+		}
+		if calls[1].Static != req.Static || calls[1].Dynamic != req.Dynamic {
+			t.Error("fallback mutated Static or Dynamic")
+		}
+	})
+
+	t.Run("tight deadline inside chat_run skips retry and drops silently", func(t *testing.T) {
+		env := newChatEnv(t)
+		alice := env.member("Alice")
+		chatSwap(t, &chatGuardMinRetryRemaining, 2*time.Minute)
+		droppedBefore := chatGuardDroppedCount.Load()
+		failedBefore := chatFailedCount.Load()
+
+		env.provider.script(chatAnswerText("Перша хуйня відповідь."))
+		env.deliver(env.mention(alice, "перевір бюджет"))
+
+		if sends := env.sends(); len(sends) != 0 {
+			t.Fatalf("sends = %q, want 0", sends)
+		}
+		if calls := env.provider.calls(); len(calls) != 1 {
+			t.Fatalf("provider calls = %d, want 1 (retry skipped)", len(calls))
+		}
+		if chatGuardDroppedCount.Load() != droppedBefore+1 {
+			t.Error("tight deadline in chat_run did not increment chatGuardDroppedCount")
+		}
+		if chatFailedCount.Load() != failedBefore {
+			t.Error("tight deadline drop incremented chatFailedCount")
+		}
+		assertChatBreakersClean(t)
+	})
+
+	t.Run("StopChat cancels in-flight guard retry as shutdown without failed or drop count", func(t *testing.T) {
+		env := newChatEnv(t)
+		restoreChatPool(t)
+		alice := env.member("Alice")
+		shedBefore := chatShedCount.Load()
+		failedBefore := chatFailedCount.Load()
+		droppedBefore := chatGuardDroppedCount.Load()
+		retryStarted := make(chan struct{})
+
+		env.provider.script(
+			chatAnswerText("Перша хуйня відповідь."),
+			func(ctx context.Context, _ chatRequest) (chatAnswer, error) {
+				close(retryStarted)
+				<-ctx.Done()
+				return chatAnswer{}, ctx.Err()
+			},
+		)
+
+		env.nextUpdate++
+		msg := env.mention(alice, "перевір зупинку")
+		if err := env.dispatcher.ProcessUpdate(env.bot, &gotgbot.Update{UpdateId: env.nextUpdate, Message: msg}, nil); err != nil {
+			t.Fatalf("ProcessUpdate: %v", err)
+		}
+		<-retryStarted
+		if !StopChat() {
+			t.Fatal("StopChat timed out")
+		}
+
+		if sends := env.sends(); len(sends) != 0 {
+			t.Fatalf("sends = %q, want 0", sends)
+		}
+		if chatShedCount.Load() != shedBefore+1 {
+			t.Errorf("chatShedCount = %d, want %d", chatShedCount.Load(), shedBefore+1)
+		}
+		if chatFailedCount.Load() != failedBefore {
+			t.Errorf("chatFailedCount changed: %d -> %d", failedBefore, chatFailedCount.Load())
+		}
+		if chatGuardDroppedCount.Load() != droppedBefore {
+			t.Errorf("chatGuardDroppedCount changed on shutdown: %d -> %d", droppedBefore, chatGuardDroppedCount.Load())
+		}
+		assertChatBreakersClean(t)
+	})
+}
+
+func TestChatGuardASTSafety(t *testing.T) {
+	raw, err := os.ReadFile("chat_guard.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := parser.ParseFile(token.NewFileSet(), "chat_guard.go", raw, 0)
+	if err != nil {
+		t.Fatalf("parse chat_guard.go: %v", err)
+	}
+	forbidden := map[string]bool{
+		"chatRecordFailure": true,
+		"chatSayGated":      true,
+	}
+	var violations []string
+	ast.Inspect(file, func(n ast.Node) bool {
+		switch node := n.(type) {
+		case *ast.GoStmt:
+			violations = append(violations, "go statement")
+		case *ast.Ident:
+			if forbidden[node.Name] {
+				violations = append(violations, node.Name)
+			}
+		case *ast.SelectorExpr:
+			if strings.HasPrefix(node.Sel.Name, "SendMessage") || strings.HasPrefix(node.Sel.Name, "SendPoll") {
+				violations = append(violations, "."+node.Sel.Name)
+			}
+		}
+		return true
+	})
+	if len(violations) > 0 {
+		t.Fatalf("chat_guard.go contains forbidden AST constructs: %v", violations)
+	}
 }
