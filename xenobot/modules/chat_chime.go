@@ -366,6 +366,12 @@ func chatChimeDecide(ctx, root context.Context, client *redis.Client, job chatCh
 	if text == "" {
 		return "", answer, chimeShedBecause("blank after filtering")
 	}
+	text, retryAns, v := chatChimeGuardSay(ctx, root, job, profile, request, text)
+	if v.done() {
+		return "", answer, v
+	}
+	answer.InputTokens += retryAns.InputTokens
+	answer.OutputTokens += retryAns.OutputTokens
 	if job.kind == chatprompt.ChimeMessage && !chimeThreadNewestIs(ctx, client, job) {
 		return "", answer, chimeShedBecause("the conversation moved on")
 	}
@@ -375,6 +381,43 @@ func chatChimeDecide(ctx, root context.Context, client *redis.Client, job chatCh
 		return "", answer, chimeVerdict{end: chimeCapped}
 	}
 	return text, answer, chimeVerdict{}
+}
+
+// chatChimeGuardSay checks a parsed chime line via the shared lexical output guard in JSON mode
+// before typing or stale checks run, keeping cooldowns releasable on drop or silence.
+func chatChimeGuardSay(ctx, root context.Context, job chatChimeJob, profile chimeProfile, request chatRequest, text string) (string, chatAnswer, chimeVerdict) {
+	guarded, retryAns, status := chatGuardEnforce(ctx, root, chatGuardSpec[string]{
+		Lane:     "chime",
+		ChatID:   job.chatID,
+		Provider: job.provider,
+		Req:      request,
+		Initial:  text,
+		Texts:    []string{text},
+		JSONMode: true,
+		Parse: func(ans chatAnswer) (string, []string, chatGuardParseOutcome) {
+			p, parseStatus := chatprompt.ParseChimeJSON(ans.Text)
+			switch {
+			case parseStatus == chatprompt.ChimeParseError:
+				return "", nil, chatGuardParseFailed
+			case parseStatus == chatprompt.ChimeParseSilent || p.Score < profile.scoreBar:
+				return "", nil, chatGuardParseSilent
+			}
+			cleaned := chatFilterReplyMax(p.Say, chatprompt.ChimeMaxRunes)
+			if cleaned == "" {
+				return "", nil, chatGuardParseFailed
+			}
+			return cleaned, []string{cleaned}, chatGuardParsed
+		},
+	})
+	switch status {
+	case chatGuardShutdown:
+		return "", chatAnswer{}, chimeShedBecause("shutdown")
+	case chatGuardSilent:
+		return "", chatAnswer{}, chimeVerdict{end: chimeSilent}
+	case chatGuardDropped:
+		return "", chatAnswer{}, chimeShedBecause("lexical policy")
+	}
+	return guarded, retryAns, chimeVerdict{}
 }
 
 // chatChimeProcessJob runs one chime-in job under chatContext(). Every step that cannot be answered, and

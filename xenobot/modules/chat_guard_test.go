@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
@@ -252,6 +253,121 @@ func TestChatGuardConversationLane(t *testing.T) {
 		}
 		if calls[2].Static != calls[0].Static || calls[2].Dynamic != calls[0].Dynamic {
 			t.Error("coordinated guard retry mutated Static or Dynamic")
+		}
+	})
+}
+
+func TestChatGuardChimeLane(t *testing.T) {
+	t.Run("1-retry JSON recovery posts clean chime and preserves JSON contract", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		alice := env.member("Alice")
+		env.provider.script(
+			chatAnswerText(`{"score":5,"say":"Це хуйня повна."}`),
+			chatAnswerText(`{"score":5,"say":"Clean chime."}`),
+		)
+		env.deliver(env.message(alice, chimeEligibleText))
+
+		if sends := env.sends(); len(sends) != 1 || sends[0] != "Clean chime." {
+			t.Fatalf("sends = %q, want [Clean chime.]", sends)
+		}
+		calls := env.provider.calls()
+		if len(calls) != 2 {
+			t.Fatalf("provider calls = %d, want 2", len(calls))
+		}
+		if calls[1].Static != calls[0].Static || calls[1].Dynamic != calls[0].Dynamic {
+			t.Error("chime guard retry mutated Static or Dynamic")
+		}
+		if !strings.Contains(calls[1].User, "JSON") || strings.Contains(calls[1].User, "<reply>") {
+			t.Errorf("chime retry User must preserve JSON contract without <reply>:\n%s", calls[1].User)
+		}
+		assertChatBreakersClean(t)
+	})
+
+	t.Run("repeat violation, retry error, and malformed retry drop silently without typing or breaker failure", func(t *testing.T) {
+		steps := []struct {
+			name string
+			step func(context.Context, chatRequest) (chatAnswer, error)
+		}{
+			{name: "repeat violation", step: chatAnswerText(`{"score":5,"say":"Друга p1zda репліка."}`)},
+			{name: "retry error", step: chatAnswerErr(&claude.HTTPError{Status: 500, Type: "api_error"})},
+			{name: "malformed json", step: chatAnswerText("not valid json")},
+		}
+		for _, tc := range steps {
+			env := newChimeEnv(t, presence.ChimeModeSometimes)
+			alice := env.member("Alice")
+			sentBefore := chatChimeSentCount.Load()
+			droppedBefore := chatGuardDroppedCount.Load()
+			env.provider.script(
+				chatAnswerText(`{"score":5,"say":"Перша хуйня репліка."}`),
+				tc.step,
+			)
+			env.deliver(env.message(alice, chimeEligibleText))
+			env.wantQuiet(alice.Id, tc.name)
+			if typing := env.client.callsFor("sendChatAction"); len(typing) != 0 {
+				t.Errorf("%s: sendChatAction calls = %d, want 0", tc.name, len(typing))
+			}
+			if chatChimeSentCount.Load() != sentBefore {
+				t.Errorf("%s: chatChimeSentCount incremented", tc.name)
+			}
+			if chatGuardDroppedCount.Load() != droppedBefore+1 {
+				t.Errorf("%s: chatGuardDroppedCount did not increment", tc.name)
+			}
+			assertChatBreakersClean(t)
+		}
+	})
+
+	t.Run("retry opting out as silent or below scoreBar ends as chimeSilent and releases cooldowns", func(t *testing.T) {
+		for _, retryJSON := range []string{`{"score":1,"say":""}`, `{"score":2,"say":"Clean low score."}`} {
+			env := newChimeEnv(t, presence.ChimeModeSometimes)
+			alice := env.member("Alice")
+			silentBefore := chatChimeSilentCount.Load()
+			env.provider.script(
+				chatAnswerText(`{"score":5,"say":"Перша хуйня репліка."}`),
+				chatAnswerText(retryJSON),
+			)
+			env.deliver(env.message(alice, chimeEligibleText))
+			env.wantQuiet(alice.Id, retryJSON)
+			if typing := env.client.callsFor("sendChatAction"); len(typing) != 0 {
+				t.Errorf("%s: sendChatAction calls = %d, want 0", retryJSON, len(typing))
+			}
+			if chatChimeSilentCount.Load() != silentBefore+1 {
+				t.Errorf("%s: chatChimeSilentCount = %d, want %d", retryJSON, chatChimeSilentCount.Load(), silentBefore+1)
+			}
+		}
+	})
+
+	t.Run("question chime drop releases chat cooldown cleanly", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		t.Cleanup(func() {
+			for chimeQuestionPending.Load() != 0 {
+				time.Sleep(5 * time.Millisecond)
+			}
+			chatJobs.wait()
+		})
+		chatSwap(t, &chatReactRoll, func(int) bool { return false })
+		chatSwap(t, &chimeQuestionWait, 30*time.Millisecond)
+		droppedBefore := chatGuardDroppedCount.Load()
+		env.provider.script(
+			chatAnswerText(`{"score":5,"say":"Перша хуйня відповідь."}`),
+			chatAnswerText(`{"score":5,"say":"Друга p1zda відповідь."}`),
+		)
+		env.deliver(env.message(env.member("Alice"), "anyone know a good lift schedule?"))
+		deadline := time.Now().Add(2 * time.Second)
+		for chatGuardDroppedCount.Load() == droppedBefore {
+			if time.Now().After(deadline) {
+				t.Fatal("question chime drop did not finish in time")
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		chatJobs.wait()
+		if len(env.provider.calls()) != 2 {
+			t.Errorf("provider calls = %d, want 2", len(env.provider.calls()))
+		}
+		if env.mr.Exists(presenceChimeChatCooldownKey(env.chatID)) {
+			t.Error("dropped question chime must release chat cooldown")
+		}
+		if sends := env.sends(); len(sends) != 0 {
+			t.Errorf("sends = %q, want 0", sends)
 		}
 	})
 }
