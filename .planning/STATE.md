@@ -5,16 +5,16 @@ milestone_name: AI Guardrails, Anti-Hallucination & Authority Control
 current_phase: 41
 current_phase_name: System Prompts, Anti-Hallucination & Context Hygiene
 status: executing
-stopped_at: Completed 41-01-PLAN.md
-last_updated: "2026-12-04T13:50:49.354Z"
+stopped_at: Completed 41-02-PLAN.md
+last_updated: "2026-12-04T13:59:52.882Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 40 complete, transitioned to Phase 41
-state_head: e83f1fea9a74d71ad9cd4043109bffaf302e8f13
+state_head: c0748c6ba401fe40071f5a935a3e7b6a470f64c9
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 6
-  completed_plans: 4
+  completed_plans: 5
   percent: 25
 ---
 
@@ -31,7 +31,7 @@ See: .planning/ROADMAP.md (v1.5 AI Guardrails, Anti-Hallucination & Authority Co
 ## Current Position
 
 Phase: 41 — System Prompts, Anti-Hallucination & Context Hygiene
-Plan: 2 of 3
+Plan: 3 of 3
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 40 complete, transitioned to Phase 41
 
@@ -285,6 +285,7 @@ Progress: [███░░░░░░░] 25%
 | Phase 40 P02 | 8min | 2 tasks | 3 files |
 | Phase 40 P03 | 4min | 2 tasks | 3 files |
 | Phase 41 P01 | 8 min | 2 tasks | 8 files |
+| Phase 41 P02 | 8 min | 3 tasks | 22 files |
 
 ## Accumulated Context
 
@@ -459,6 +460,8 @@ Recent decisions affecting current work:
 - [Phase 40]: Excluded printf format placeholders (%s, %d, etc.) in singleLetterField instead of weakening Tier B 'ass' or altering shipped es.yml/fr.yml templates
 - [Phase 41]: Compiled xenopersona FactSheet via package-level var before staticText/staticTextUK assembly
 - [Phase 41]: Inserted FactSheetText() between persona and archive in StaticSystemText/StaticSystemTextFor to preserve prefix/suffix cache invariants
+- [Phase 41]: Kept guardrails.go stdlib-only, brace-free, and trigger-word-free; trimmed compact guardrails so chatBriefLong stays at 1,556 B (< 1,600 B) and chatBriefJudge at 2,185 B (< 2,400 B)
+- [Phase 41]: Removed middle-finger and swearing emojis from ReactionStatic SPICY EMOJIS examples while preserving ReactionStatic at 2,306 B (< 3,000 B)
 
 ### Pending Todos
 
@@ -610,8 +613,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-04T13:50:41.149Z
-Stopped at: Completed 41-01-PLAN.md
+Last session: 2026-12-04T13:59:52.785Z
+Stopped at: Completed 41-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
