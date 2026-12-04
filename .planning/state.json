@@ -11,7 +11,7 @@
     {
       "number": "41",
       "name": "System Prompts, Anti-Hallucination & Context Hygiene",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "42",
@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-plan-phase 41",
-    "label": "Plan Phase 41: System Prompts, Anti-Hallucination & Context Hygiene",
-    "reason": "Phase 40 complete and verified (40-VERIFICATION.md)"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 2 of 4 · 25% · executing"
   },
-  "updated_at": "2026-12-03T18:14:41.890Z"
+  "updated_at": "2026-12-04T13:50:49.378Z"
 }
