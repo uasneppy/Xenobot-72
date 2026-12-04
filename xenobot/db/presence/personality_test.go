@@ -223,3 +223,18 @@ func TestPersonalitySettings(t *testing.T) {
 		}
 	})
 }
+
+func TestSplitStoredList(t *testing.T) {
+	stored := strings.Join([]string{
+		"  me\u200bmes  ",
+		"\uE000\u200b",
+		"pi\uE000zda",
+		"ху\x00йня",
+		"office   drama",
+	}, "\n")
+	got := splitStoredList(stored)
+	want := "memes|office drama"
+	if strings.Join(got, "|") != want {
+		t.Errorf("splitStoredList = %q, want %q", got, want)
+	}
+}

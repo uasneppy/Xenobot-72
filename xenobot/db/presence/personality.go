@@ -91,7 +91,8 @@ func splitStoredList(stored string) []string {
 	parts := strings.Split(stored, "\n")
 	out := make([]string, 0, len(parts))
 	for _, p := range parts {
-		if p = strings.TrimSpace(p); p != "" && !lexguard.Check(p).Blocked {
+		p = cleanListEntry(p)
+		if p != "" && !lexguard.Check(p).Blocked {
 			out = append(out, p)
 		}
 	}
