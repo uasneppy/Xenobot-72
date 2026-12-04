@@ -531,7 +531,7 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		Tone:               int16(norm.Tone),      // #nosec G115 -- normalized to 0..3
 		VoiceMatch:         norm.VoiceMatch,
 		ChimeTopics:        normalizedStoredList(norm.ChimeTopics, NormalizeTopics),
-		CharacterCard:      normalizedCard(norm.CharacterCard),
+		CharacterCard:      norm.CharacterCard,
 		LoreEnabled:        norm.LoreEnabled,
 		FollowupsEnabled:   norm.FollowupsEnabled,
 		ReactTranslate:     norm.ReactTranslate,
