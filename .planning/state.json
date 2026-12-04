@@ -11,7 +11,7 @@
     {
       "number": "41",
       "name": "System Prompts, Anti-Hallucination & Context Hygiene",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "42",
@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 2 of 4 · 25% · ready to verify"
+    "command": "$gsd-resume-work",
+    "label": "Resume work",
+    "reason": "Work is paused — pick up where you left off"
   },
-  "updated_at": "2026-12-04T14:13:41.253Z"
+  "updated_at": "2026-12-04T14:39:49.026Z"
 }

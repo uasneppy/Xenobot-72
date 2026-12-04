@@ -94,7 +94,7 @@ Phases 36–37 shipped outside GSD (`v3.2.0`–`v3.4.1`); Phases 38–39 shipped
 - Decimal phases (e.g., 40.1, 41.1): Urgent insertions (marked with INSERTED).
 
 - [x] **Phase 40: Deterministic Lexical Guard Core** - Pure leaf normalizer and 12-category matcher in `xenobot/utils/lexguard` with Scunthorpe allowlist and multilingual golden corpus (completed 2026-12-03)
-- [ ] **Phase 41: System Prompts, Anti-Hallucination & Context Hygiene** - 12-category lexical rules, 3-scope anti-hallucination, Xenobot-72 fact sheet, and deterministic write/read storage hygiene across prompts, memory, lore, follow-ups, and presence
+- [x] **Phase 41: System Prompts, Anti-Hallucination & Context Hygiene** - 12-category lexical rules, 3-scope anti-hallucination, Xenobot-72 fact sheet, and deterministic write/read storage hygiene across prompts, memory, lore, follow-ups, and presence (completed 2026-12-04)
 - [ ] **Phase 42: Post-Generation Output Guard & Breaker-Safe Retry Pipeline** - Shared post-parse Telegram output guard across all AI delivery lanes with 1 silent retry then silent drop and zero breaker pollution
 - [ ] **Phase 43: Two-Level LLM Authority, Injection Defense & Private Settings UI** - Extended `chat_conversations` schema, live authority gate across all AI entrypoints, directive trust framing in All mode, owner-only private Settings sub-page, and 8-locale parity
 
@@ -132,7 +132,7 @@ Phases 36–37 shipped outside GSD (`v3.2.0`–`v3.4.1`); Phases 38–39 shipped
   2. `TranslateStatic` (`🤓` translate) and `chatBriefInstruction` (`/unroll*`, `/judge`) translate and summarize toxic source messages neutrally or euphemistically without reproducing verbatim slurs or profanity.
   3. Deterministic `lexguard` write-time and read-time hygiene drops violating entries from `chatMemoryAcceptNotes`, `chatFollowupStore`, `chatLoreAcceptItems`, and `db/presence` fields (`CharacterCard`, `ChimeTopics`, `ReactTopics`, `BotNames`), while `ambient` room context and `CardBlock` carry explicit understand-without-imitating framing.
   4. Prompts across conversation, chime-in, brief, memory, lore, and follow-up lanes forbid fabricating member quotes, events, memories, or group lore absent from supplied context; an embedded code-owned Xenobot-72 capability/command/settings fact sheet prevents inventing non-existent commands (verified by an automated drift test against `DefaultHelpRegistry()`); and `# Two kinds of question` in `persona.md` and `persona_uk.md` enforces honest uncertainty ("don't know / not sure") on unknown real-world facts.
-**Plans**: 3/3 plans executed
+**Plans**: 3/3 plans complete
 Plans:
 - [x] 41-01-PLAN.md — `xenopersona` policy, anti-hallucination (`HALL-01..03`), `archive.md` trimming, and code-owned Xenobot-72 fact sheet + `DefaultHelpRegistry()` drift test (`HYG-01`, `HALL-01..03`, wave 1)
 - [x] 41-02-PLAN.md — shared compact `chatprompt` guardrails, non-imitating `ambient`/`CardBlock`/`Memory`/`Lore` framing, and neutral/euphemistic `TranslateStatic` & `chatBriefInstruction` alignment (`HYG-01`, `HYG-02`, `HYG-03`, `HALL-01`, wave 2)
@@ -168,6 +168,6 @@ Phases execute in numeric order: 40 → 41 → 42 → 43
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 40. Deterministic Lexical Guard Core | v1.5 | 3/3 | Complete    | 2026-12-03 |
-| 41. System Prompts, Anti-Hallucination & Context Hygiene | v1.5 | 3/3 | In Progress | - |
+| 41. System Prompts, Anti-Hallucination & Context Hygiene | v1.5 | 3/3 | Complete    | 2026-12-04 |
 | 42. Post-Generation Output Guard & Breaker-Safe Retry Pipeline | v1.5 | 0/TBD | Not started | - |
 | 43. Two-Level LLM Authority, Injection Defense & Private Settings UI | v1.5 | 0/TBD | Not started | - |
