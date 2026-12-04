@@ -598,3 +598,181 @@ func TestChatGuardASTSafety(t *testing.T) {
 		t.Fatalf("chat_guard.go contains forbidden AST constructs: %v", violations)
 	}
 }
+
+func TestChatGuardBriefLane(t *testing.T) {
+	t.Run("unrollshort 1-retry recovery escapes HTML and repeat violation drops silently", func(t *testing.T) {
+		env := newChatEnv(t)
+		chatLogTurnOn(t, env)
+		chatSwap(t, &chatBriefUserHourlyBudget, int64(100))
+		alice, bob, carol, dave := env.member("Alice"), env.member("Bob"), env.member("Carol"), env.member("Dave")
+		msgs := briefTalk(env, alice, bob, carol)
+
+		// 1. Violation -> 1 silent retry -> clean retry HTML-escaped and delivered.
+		env.provider.script(
+			chatAnswerText("Bob & Carol argued: це хуйня повна."),
+			chatAnswerText("Bob & Carol discussed lift <maintenance>."),
+		)
+		env.deliver(env.briefCommand(dave, msgs[1]))
+		env.mr.FastForward(chatBriefCooldown + time.Second)
+
+		sends := env.sends()
+		if len(sends) != 1 {
+			t.Fatalf("sends = %q, want 1 recovered brief", sends)
+		}
+		if !strings.Contains(sends[0], "Bob &amp; Carol discussed lift &lt;maintenance&gt;.") {
+			t.Errorf("recovered brief missing escaped body: %q", sends[0])
+		}
+		if !strings.Contains(sends[0], chatCanned(t, "brief_header_short")) {
+			t.Errorf("recovered brief missing header: %q", sends[0])
+		}
+		calls := env.provider.calls()
+		if len(calls) != 2 {
+			t.Fatalf("provider calls = %d, want 2", len(calls))
+		}
+		if calls[1].Static != calls[0].Static || calls[1].Dynamic != calls[0].Dynamic {
+			t.Error("brief guard retry mutated Static or Dynamic prefix")
+		}
+		if !strings.Contains(calls[1].User, "unacceptable language") || !strings.HasSuffix(calls[1].User, chatprompt.ReplyNote) {
+			t.Errorf("brief retry User missing lexical cue or ReplyNote:\n%s", calls[1].User)
+		}
+
+		// 2. Repeat violation -> silent drop (zero sends, no brief_malfunction).
+		droppedBefore := chatGuardDroppedCount.Load()
+		failedBefore := chatBriefFailedCount.Load()
+		env.provider.script(
+			chatAnswerText("Перша хуйня відповідь."),
+			chatAnswerText("Друга p1zda відповідь."),
+		)
+		env.deliver(env.briefCommand(dave, msgs[1]))
+		if got := env.sends(); len(got) != 1 {
+			t.Fatalf("sends after repeat drop = %q, want still 1 (no brief_malfunction)", got)
+		}
+		if chatGuardDroppedCount.Load() != droppedBefore+1 {
+			t.Errorf("chatGuardDroppedCount = %d, want %d", chatGuardDroppedCount.Load(), droppedBefore+1)
+		}
+		if chatBriefFailedCount.Load() != failedBefore {
+			t.Errorf("chatBriefFailedCount incremented on guard drop")
+		}
+		assertChatBreakersClean(t)
+	})
+
+	t.Run("unrolllong repeat violation in part 2 drops entire brief without sending part 1", func(t *testing.T) {
+		env := newChatEnv(t)
+		chatLogTurnOn(t, env)
+		alice, bob, carol, dave := env.member("Alice"), env.member("Bob"), env.member("Carol"), env.member("Dave")
+		msgs := briefTalk(env, alice, bob, carol)
+
+		cleanPart1 := strings.Repeat("Clean summary line for part one.\n", 100) // > 3000 units -> splits into 2 parts
+		dirtyPart2 := cleanPart1 + "Part two leaks хуйня."
+		stillDirtyPart2 := cleanPart1 + "Part two leaks p1zda."
+		if parts := chatBriefParts(dirtyPart2, chatBriefPartUnits); len(parts) < 2 {
+			t.Fatalf("test fixture did not split into >=2 parts: got %d", len(parts))
+		}
+
+		env.provider.script(
+			chatAnswerText(dirtyPart2),
+			chatAnswerText(stillDirtyPart2),
+		)
+		env.deliver(env.commandMessage(dave, "/unrolllong", msgs[1]))
+
+		if sends := env.sends(); len(sends) != 0 {
+			t.Fatalf("unrolllong part-2 repeat violation leaked %d messages: %q", len(sends), sends)
+		}
+		if calls := env.provider.calls(); len(calls) != 2 {
+			t.Fatalf("provider calls = %d, want 2", len(calls))
+		}
+		assertChatBreakersClean(t)
+	})
+
+	t.Run("judge staff and judge pm repeat violations drop silently with zero notes", func(t *testing.T) {
+		env := newChatEnv(t)
+		chatLogTurnOn(t, env)
+		chatSwap(t, &chatBriefUserHourlyBudget, int64(100))
+		alice, bob, carol := env.member("Alice"), env.member("Bob"), env.member("Carol")
+		msgs := briefTalk(env, alice, bob, carol)
+		admin := env.judgeAdmin("Ada")
+		staffChat, _ := judgeLinkStaff(t, env, "Staff HQ")
+
+		env.provider.script(
+			chatAnswerText("Bob: 8/10, це хуйня."),
+			chatAnswerText("Bob: 8/10, still p1zda."),
+		)
+		env.judge(admin, "/judge staff", msgs[1])
+
+		if got := env.sendsTo(staffChat); len(got) != 0 {
+			t.Fatalf("Staff Group received %q on drop", got)
+		}
+		if got := env.sendsTo(env.chatID); len(got) != 0 {
+			t.Fatalf("group received %q on /judge staff drop (must suppress judge_note_staff)", got)
+		}
+
+		env.provider.script(
+			chatAnswerText("Bob: 8/10, це хуйня."),
+			chatAnswerText("Bob: 8/10, still blyat."),
+		)
+		env.judge(admin, "/judge pm", msgs[1])
+
+		if got := env.sendsTo(admin.Id); len(got) != 0 {
+			t.Fatalf("PM received %q on drop", got)
+		}
+		if got := env.sendsTo(env.chatID); len(got) != 0 {
+			t.Fatalf("group received %q on /judge pm drop (must suppress judge_note_pm)", got)
+		}
+		assertChatBreakersClean(t)
+	})
+
+	t.Run("silent PM brief recovers on clean retry and drops silently on repeat violation", func(t *testing.T) {
+		env := newChatEnv(t)
+		chatLogTurnOn(t, env)
+		chatSwap(t, &chatBriefUserHourlyBudget, int64(100))
+		alice, bob, carol := env.member("Alice"), env.member("Bob"), env.member("Carol")
+		msgs := briefTalk(env, alice, bob, carol)
+		reader := env.member("Reader")
+
+		// 1. Clean retry -> PM delivered, zero group messages.
+		env.provider.script(
+			chatAnswerText("Перша хуйня відповідь."),
+			chatAnswerText("Alice & Bob discussed the stuck lift."),
+		)
+		if !chatBriefEnqueue(chatBriefJob{
+			bot: env.bot, chatID: env.chatID, chatTitle: "Room", userID: reader.Id,
+			messageID: msgs[1].MessageId, fromID: msgs[1].MessageId,
+			provider: chatconv.ProviderAnthropic, kind: chatBriefShort,
+			dest: chatconv.JudgeToPrivate, silentPM: true,
+		}) {
+			t.Fatal("chatBriefEnqueue failed")
+		}
+		chatJobs.wait()
+
+		if got := env.sendsTo(reader.Id); len(got) != 1 || !strings.Contains(got[0], "Alice &amp; Bob discussed the stuck lift.") {
+			t.Fatalf("PM sends after recovery = %q", got)
+		}
+		if got := env.sendsTo(env.chatID); len(got) != 0 {
+			t.Fatalf("group sends = %q, want 0 for silentPM", got)
+		}
+
+		// 2. Repeat violation -> zero PM sends, zero group sends.
+		env.mr.FastForward(chatBriefCooldown + time.Second)
+		env.provider.script(
+			chatAnswerText("Перша хуйня відповідь."),
+			chatAnswerText("Друга p1zda відповідь."),
+		)
+		if !chatBriefEnqueue(chatBriefJob{
+			bot: env.bot, chatID: env.chatID, chatTitle: "Room", userID: reader.Id,
+			messageID: msgs[1].MessageId, fromID: msgs[1].MessageId,
+			provider: chatconv.ProviderAnthropic, kind: chatBriefShort,
+			dest: chatconv.JudgeToPrivate, silentPM: true,
+		}) {
+			t.Fatal("chatBriefEnqueue failed")
+		}
+		chatJobs.wait()
+
+		if got := env.sendsTo(reader.Id); len(got) != 1 {
+			t.Fatalf("PM sends after repeat drop = %q, want still 1", got)
+		}
+		if got := env.sendsTo(env.chatID); len(got) != 0 {
+			t.Fatalf("group sends = %q, want 0", got)
+		}
+		assertChatBreakersClean(t)
+	})
+}
