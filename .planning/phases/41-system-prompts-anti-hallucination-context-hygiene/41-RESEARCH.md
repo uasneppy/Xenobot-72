@@ -424,11 +424,11 @@ LoadAllModules(ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1}))
 | A1 | Exact final byte/rune lengths of newly written compact lexical policy (~1,000–1,450 runes) and `FactSheet` (~1,300–1,700 runes), and resulting trimmed `archive.md` size (~34,300–35,000 runes). | `Detailed Findings §1–2` | Moderate — executor must tune prose length while verifying `TestStaticSystemTextSize` (`6000..12000`) and `TestUkrainianPersonaHasNothingThatVaries` stay comfortably below `12,000` tokens. |
 | A2 | Whether `reactionStaticPrompt` (`reaction.go:55`) should drop `🖕`/`🤬` from `SPICY EMOJIS` examples alongside adding the compact lexical policy. | `Detailed Findings §3` | Low — easily confirmed/adjusted cleanly during Phase 41 implementation and verified alongside `TestReactionPrompts` (`< 3,000` B). |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Dedicated `presence.ErrLexicalViolation` vs reusing `ErrListInvalid`:**
-   - What we know: Reusing `ErrListInvalid` requires modifying `settingsPresenceTypedCard` (`settings_presence_speaking.go:413`) anyway because it currently treats `ErrListInvalid` as `"blank"`, and `settings_pf_refuse_topics_invalid` / `settings_pf_refuse_names_invalid` currently blame brackets/characters in 8 locales.
-   - Recommendation: Add `ErrLexicalViolation = errors.New("presence: prohibited wording")` in `xenobot/db/presence` + **1 shared locale key** (`settings_presence_refuse_lexical`) across all 8 `locales/*.yml` files, so `/settings` refusal feedback stays clear without touching existing `ErrListInvalid` unit tests. Wait — remember `make check-translations` validates 8-locale completeness! Verify all 8 locales if adding a key.
+1. **RESOLVED — Dedicated `presence.ErrLexicalViolation` vs reusing `ErrListInvalid`:**
+   - **Decision:** Introduce dedicated `ErrLexicalViolation = errors.New("presence: prohibited wording")` in `xenobot/db/presence` (returned by `NormalizeTopics`, `NormalizeBotNames`, and `NormalizeCharacterCard` on `lexguard.Check` hits) and map it in `settingsPresenceTypedCard` (`settings_presence_speaking.go:408-416`) and `settingsPresenceRefusalKey` (`settings_presence_personality.go:409-421`) to one shared 8-locale key `settings_pf_refuse_lexical` (validated by `make check-translations`, `TestSettingsLabelLengths`, `TestLocaleStyle`, and `TestShippedProseZeroFalsePositives`). This prevents Pitfall 6 (where a blocked CharacterCard would falsely answer `"Nothing to save..."` and blocked topics/names would falsely blame brackets/characters) while keeping `ErrListInvalid` semantics intact.
+   - Register the new key in `settingsLocaleLimits` and run `TestSettingsLocaleKeys`, `TestSettingsLabelLengths`, and `TestLocaleStyle` in `./xenobot/i18n`. The keys test checks exact coverage of the limits table in each locale.
 
 ## Environment Availability
 
