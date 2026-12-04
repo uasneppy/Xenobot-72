@@ -1024,3 +1024,122 @@ func TestChatGuardInspectLane(t *testing.T) {
 		assertChatBreakersClean(t)
 	})
 }
+
+func TestChatGuardFollowupLane(t *testing.T) {
+	t.Run("1-retry recovery delivers clean follow-up preserving Static and Dynamic", func(t *testing.T) {
+		env := newFollowupEnv(t)
+		alice := env.member("Alice")
+		followupSeed(t, env, alice.Id, 777, "2026-11-30")
+		env.script(
+			chatAnswerText("<reply>Перша хуйня лінія.</reply>"),
+			chatAnswerText("<reply>How did the exam go?</reply>"),
+		)
+
+		if claimed := env.cycle(); claimed != 1 {
+			t.Fatalf("claimed = %d, want 1", claimed)
+		}
+		sends := env.sends()
+		if len(sends) != 1 || sends[0] != "How did the exam go?" {
+			t.Fatalf("sends = %q, want [How did the exam go?]", sends)
+		}
+		calls := env.provider.calls()
+		if len(calls) != 2 {
+			t.Fatalf("provider calls = %d, want 2", len(calls))
+		}
+		if calls[1].Static != calls[0].Static || calls[1].Dynamic != calls[0].Dynamic {
+			t.Error("follow-up guard retry mutated Static or Dynamic prefix")
+		}
+		if !strings.Contains(calls[1].User, "unacceptable language") || !strings.HasSuffix(calls[1].User, chatprompt.ReplyNote) {
+			t.Errorf("follow-up retry User missing guard cue or ReplyNote:\n%s", calls[1].User)
+		}
+		env.wantGone("after recovered follow-up")
+		assertChatBreakersClean(t)
+	})
+
+	t.Run("repeat violation and retry error complete row cleanly, release gap key, and do not loop", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			msgID int64
+			retry func(context.Context, chatRequest) (chatAnswer, error)
+		}{
+			{name: "repeat violation", msgID: 778, retry: chatAnswerText("<reply>Друга p1zda лінія.</reply>")},
+			{name: "retry error", msgID: 779, retry: chatAnswerErr(&claude.HTTPError{Status: 500, Type: "api_error"})},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				env := newFollowupEnv(t)
+				alice := env.member("Alice")
+				followupSeed(t, env, alice.Id, tc.msgID, "2026-11-30")
+				guardDroppedBefore := chatGuardDroppedCount.Load()
+				followupDroppedBefore := followupDroppedCount.Load()
+				followupFailedBefore := followupFailedCount.Load()
+
+				env.script(chatAnswerText("<reply>Перша хуйня лінія.</reply>"), tc.retry)
+				if claimed := env.cycle(); claimed != 1 {
+					t.Fatalf("claimed = %d, want 1", claimed)
+				}
+
+				env.wantNoSend(tc.name)
+				env.wantGone(tc.name)
+				if env.gapKeyExists() {
+					t.Errorf("%s: presenceFollowupGapKey remained set after drop", tc.name)
+				}
+				if chatGuardDroppedCount.Load() != guardDroppedBefore+1 {
+					t.Errorf("%s: chatGuardDroppedCount did not increment", tc.name)
+				}
+				if followupDroppedCount.Load() != followupDroppedBefore+1 {
+					t.Errorf("%s: followupDroppedCount did not increment", tc.name)
+				}
+				if followupFailedCount.Load() != followupFailedBefore {
+					t.Errorf("%s: followupFailedCount incremented on guard drop", tc.name)
+				}
+
+				// Next cycle must find zero rows and make zero provider calls (no infinite retry loop).
+				callsBefore := len(env.provider.calls())
+				if claimed := env.cycle(); claimed != 0 || len(env.provider.calls()) != callsBefore {
+					t.Fatalf("%s: second cycle claimed=%d calls=%d, want 0 and %d",
+						tc.name, claimed, len(env.provider.calls()), callsBefore)
+				}
+				assertChatBreakersClean(t)
+			})
+		}
+	})
+
+	t.Run("StopChat during guard retry defers row cleanly and releases gap key", func(t *testing.T) {
+		env := newFollowupEnv(t)
+		chatSwap(t, &chatStopWait, 2*time.Second)
+		restoreChatPool(t)
+		alice := env.member("Alice")
+		row := followupSeed(t, env, alice.Id, 780, "2026-11-30")
+		retryStarted := make(chan struct{})
+		env.script(
+			chatAnswerText("<reply>Перша хуйня лінія.</reply>"),
+			func(ctx context.Context, _ chatRequest) (chatAnswer, error) {
+				close(retryStarted)
+				<-ctx.Done()
+				return chatAnswer{}, ctx.Err()
+			},
+		)
+
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			env.cycle()
+		}()
+		select {
+		case <-retryStarted:
+		case <-time.After(3 * time.Second):
+			t.Fatal("follow-up guard retry did not start")
+		}
+		if !StopChat() {
+			t.Fatal("StopChat timed out")
+		}
+		<-done
+
+		env.wantNoSend("shutdown during follow-up guard retry")
+		env.wantPending("shutdown during follow-up guard retry", 0, row.DueAt)
+		if env.gapKeyExists() {
+			t.Error("presenceFollowupGapKey remained set after shutdown during guard retry")
+		}
+		assertChatBreakersClean(t)
+	})
+}

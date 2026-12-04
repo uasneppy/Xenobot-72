@@ -499,7 +499,8 @@ func (r *followupRun) request() chatRequest {
 // call give the row back (counted, except for a shutdown); a model that chose to write nothing ends the row
 // without a failure. None of it counts toward the group's breaker.
 func (r *followupRun) ask() (string, followupVerdict) {
-	answer, err := chatConverse(r.ctx, r.root, chatCall{Lane: "followup", ChatID: r.row.ChatID}, r.conv.Provider, r.request())
+	req := r.request()
+	answer, err := chatConverse(r.ctx, r.root, chatCall{Lane: "followup", ChatID: r.row.ChatID}, r.conv.Provider, req)
 	if err != nil {
 		if r.root.Err() != nil {
 			return "", r.shutdown()
@@ -514,7 +515,24 @@ func (r *followupRun) ask() (string, followupVerdict) {
 	if text == "" {
 		return "", followupVerdict{end: followupDrop, gapBack: true, why: "nothing to say"}
 	}
-	return text, followupVerdict{}
+	guarded, _, guardStatus := chatGuardEnforce(r.ctx, r.root, chatGuardSpec[string]{
+		Lane:     "followup",
+		ChatID:   r.row.ChatID,
+		Provider: r.conv.Provider,
+		Req:      req,
+		Initial:  text,
+		Texts:    []string{text},
+		Parse: chatGuardParsePlain(func(a chatAnswer) string {
+			return chatFilterReplyMax(a.Text, chatprompt.ChimeMaxRunes)
+		}),
+	})
+	if guardStatus == chatGuardShutdown && r.root.Err() != nil {
+		return "", r.shutdown()
+	}
+	if guardStatus != chatGuardOK {
+		return "", followupVerdict{end: followupDrop, gapBack: true, why: "lexical guard"}
+	}
+	return guarded, followupVerdict{}
 }
 
 // deliver takes the row and posts the line as a reply to the member's own message. The take deletes the row
