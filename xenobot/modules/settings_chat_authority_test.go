@@ -13,7 +13,6 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
-	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
@@ -149,6 +148,41 @@ func TestSettingsChatAuthorityWrites(t *testing.T) {
 	}
 }
 
+// A Staff Group's conversations run like any group's, so its owner gets the same sub-page: both
+// choices can be set, also on a Staff Group that was restricted before, and no screen names it.
+func TestSettingsChatAuthorityStaffGroup(t *testing.T) {
+	withChatProviders(t, true, true, true)
+	env := settingsChatEnv(t)
+	owner := env.newOwner(env.chat)
+	staffCleanup(t, env.chat.Id)
+	if _, err := staff.CreateStaffGroup(env.chat.Id, owner.Id, "Staff HQ"); err != nil {
+		t.Fatal(err)
+	}
+	if err := chatconv.SetAudience(context.Background(), env.chat.Id, chatconv.AudienceAdminsApproved, owner.Id); err != nil {
+		t.Fatal(err)
+	}
+
+	msgID := settingsChatAuthorityOpen(t, env, owner)
+	text, keyboard := env.lastEdit(owner.Id, msgID)
+	if !strings.Contains(text, staffMarker("settings_chat_auth_intro")) || strings.Contains(text, "Staff HQ") {
+		t.Fatalf("the sub-page of a Staff Group = %q", text)
+	}
+	for _, choice := range [][2]string{
+		{settingsChatControlAudience, "e"},
+		{settingsChatControlAudience, "o"},
+		{settingsChatControlTrust, "o"},
+	} {
+		env.pressRaw(settingsPrivateChat(owner), owner, msgID, settingsChatAuthorityButton(t, keyboard, choice[0], choice[1]).CallbackData)
+		_, keyboard = env.lastEdit(owner.Id, msgID)
+		if label := settingsChatAuthorityButton(t, keyboard, choice[0], choice[1]).Text; !strings.HasPrefix(label, settingsSelectedPrefix) {
+			t.Errorf("the choice t=%s v=%s is not marked: %q", choice[0], choice[1], label)
+		}
+	}
+	if got := settingsChatStored(t, env.chat.Id); got.Audience != chatconv.AudienceOwnerOnly || got.TrustLevel != chatconv.TrustOwnerOnly {
+		t.Fatalf("a Staff Group stored audience %d trust %d, want owner only for both", got.Audience, got.TrustLevel)
+	}
+}
+
 func TestSettingsChatAuthorityForged(t *testing.T) {
 	withChatProviders(t, true, true, true)
 
@@ -199,54 +233,6 @@ func TestSettingsChatAuthorityForged(t *testing.T) {
 		}
 		if settingsChatRows(t, env.chat.Id) != 0 {
 			t.Fatal("a refused press wrote a row")
-		}
-	})
-
-	t.Run("a Staff Group", func(t *testing.T) {
-		env := settingsChatEnv(t)
-		owner := env.newOwner(env.chat)
-		staffCleanup(t, env.chat.Id)
-		if _, err := staff.CreateStaffGroup(env.chat.Id, owner.Id, "Staff HQ"); err != nil {
-			t.Fatal(err)
-		}
-		msgID := settingsChatOpenPrivate(t, env, owner)
-		text, keyboard := env.lastEdit(owner.Id, msgID)
-		if !strings.Contains(text, staffMarker("settings_chat_intro")) {
-			t.Fatalf("the Conversations page of a Staff Group did not open: %q", text)
-		}
-		if _, ok := settingsChatFind(t, keyboard, func(f map[string]string) bool { return f["a"] == settingsActChatAuthority }); ok {
-			t.Error("a Staff Group is offered the Access & trust row")
-		}
-		private := func(kv ...string) map[string]string { return env.privateFields(env.chat.Id, kv...) }
-		for _, fields := range forged(env, private) {
-			env.pressPrivate(owner, msgID, fields)
-			if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("common_callback_invalid_request")) {
-				t.Errorf("a Staff Group press %v answered %q (alert %v)", fields, answer, alert)
-			}
-		}
-		if settingsChatRows(t, env.chat.Id) != 0 {
-			t.Fatal("a Staff Group press wrote a row")
-		}
-	})
-
-	t.Run("an unreadable Staff Group row", func(t *testing.T) {
-		env := settingsChatEnv(t)
-		owner := env.newOwner(env.chat)
-		mreqSwap(t, &settingsChatStaffLookup, func(int64) (*models.StaffGroup, error) { return nil, errors.New("db down") })
-		msgID := settingsChatOpenPrivate(t, env, owner)
-		if _, keyboard := env.lastEdit(owner.Id, msgID); len(keyboard) > 0 {
-			if _, ok := settingsChatFind(t, keyboard, func(f map[string]string) bool { return f["a"] == settingsActChatAuthority }); ok {
-				t.Error("the row is offered although the Staff Group row cannot be read")
-			}
-		}
-		for _, fields := range forged(env, func(kv ...string) map[string]string { return env.privateFields(env.chat.Id, kv...) }) {
-			env.pressPrivate(owner, msgID, fields)
-			if text, _ := env.lastEdit(owner.Id, msgID); !strings.Contains(text, staffMarker("settings_cannot_open")) {
-				t.Errorf("a press %v with an unreadable row drew %q", fields, text)
-			}
-		}
-		if settingsChatRows(t, env.chat.Id) != 0 {
-			t.Fatal("a press with an unreadable Staff Group row wrote")
 		}
 	})
 }

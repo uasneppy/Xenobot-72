@@ -540,7 +540,7 @@ func TestSettingsChatCallbackBytes(t *testing.T) {
 		for _, provider := range chatProviders {
 			for _, to := range []int{chatconv.JudgeToGroup, chatconv.JudgeToPrivate, chatconv.JudgeToStaff} {
 				stored := chatconv.Settings{Enabled: on, Provider: provider, Audience: 1, LogEnabled: on, JudgeTo: to}
-				screens[fmt.Sprintf("page %t %s %d", on, provider, to)] = renderSettingsChat(view, stored, true, "")
+				screens[fmt.Sprintf("page %t %s %d", on, provider, to)] = renderSettingsChat(view, stored, "")
 			}
 		}
 	}
@@ -594,7 +594,7 @@ func TestSettingsChatPageFitsEveryLocale(t *testing.T) {
 								}
 								label := fmt.Sprintf("%s on=%t log=%t memories=%t audience=%d judge=%d", provider, stored.Enabled, stored.LogEnabled, stored.MemoriesEnabled, audience, to)
 								stored.TrustLevel = audience % 2
-								screens[label] = renderSettingsChat(view, stored, true, notice)
+								screens[label] = renderSettingsChat(view, stored, notice)
 							}
 						}
 					}

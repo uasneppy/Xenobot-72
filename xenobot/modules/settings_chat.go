@@ -155,17 +155,7 @@ func settingsChatOpen(p *settingsPress, notice string) (settingsScreen, error) {
 	if err != nil {
 		return settingsScreen{}, err
 	}
-	return settingsChatPageScreen(p, stored, notice), nil
-}
-
-// settingsChatPageScreen draws the page for p's group. The Access & trust row is left out of a Staff
-// Group and of a group whose Staff Group row cannot be read.
-func settingsChatPageScreen(p *settingsPress, stored chatconv.Settings, notice string) settingsScreen {
-	row, err := settingsChatStaffLookup(p.group.Id)
-	if err != nil {
-		log.Warnf("[Settings] the Staff Group row of chat %d could not be read for the Conversations page: %v", p.group.Id, err)
-	}
-	return renderSettingsChat(p.view(), stored, err == nil && row == nil, notice)
+	return renderSettingsChat(p.view(), stored, notice), nil
 }
 
 // settingsChatDataNotice is the data notice for provider, the same text on the page and the card.
@@ -173,10 +163,10 @@ func settingsChatDataNotice(tr *i18n.Translator, provider string) string {
 	return settingsText(tr, "settings_chat_data_notice", i18n.TranslationParams{"provider": chatProviderName(provider)})
 }
 
-// renderSettingsChat draws the page; authority adds the row of the Access & trust sub-page. It is
-// pure: the server's configuration is read through chatProviderConfigured, which reads
-// config.AppConfig only. The page names no Staff Group, no member and no count.
-func renderSettingsChat(v settingsView, stored chatconv.Settings, authority bool, notice string) settingsScreen {
+// renderSettingsChat draws the page. It is pure: the server's configuration is read through
+// chatProviderConfigured, which reads config.AppConfig only. The page names no Staff Group, no
+// member and no count.
+func renderSettingsChat(v settingsView, stored chatconv.Settings, notice string) settingsScreen {
 	state := settingsStateWord(v.Tr, stored.Enabled)
 	body := []string{
 		settingsText(v.Tr, "settings_chat_intro"),
@@ -224,10 +214,8 @@ func renderSettingsChat(v settingsView, stored chatconv.Settings, authority bool
 		end := min(i+2, len(providers))
 		k.row(providers[i:end]...)
 	}
-	if authority {
-		if button, ok := k.button(settingsText(v.Tr, "settings_btn_chat_authority"), map[string]string{"a": settingsActChatAuthority}); ok {
-			k.row(button)
-		}
+	if button, ok := k.button(settingsText(v.Tr, "settings_btn_chat_authority"), map[string]string{"a": settingsActChatAuthority}); ok {
+		k.row(button)
 	}
 	if anyConfigured || stored.LogEnabled {
 		label := settingsText(v.Tr, "settings_btn_chat_log", i18n.TranslationParams{"state": logState})
@@ -296,7 +284,7 @@ func settingsChatRedraw(p *settingsPress, notice string) *settingsScreen {
 		p.cannotOpen()
 		return nil
 	}
-	screen := settingsChatPageScreen(p, stored, notice)
+	screen := renderSettingsChat(p.view(), stored, notice)
 	return &screen
 }
 
@@ -309,7 +297,7 @@ func settingsChatFromResult(p *settingsPress, result chatApplyResult) *settingsS
 	if result.Settings == nil {
 		return settingsChatRedraw(p, "")
 	}
-	screen := settingsChatPageScreen(p, *result.Settings, "")
+	screen := renderSettingsChat(p.view(), *result.Settings, "")
 	return &screen
 }
 
@@ -348,7 +336,7 @@ func settingsChatSetEnabled(p *settingsPress, value string) *settingsScreen {
 		return settingsChatUnavailable(p)
 	}
 	if stored.Enabled {
-		screen := settingsChatPageScreen(p, stored, "")
+		screen := renderSettingsChat(p.view(), stored, "")
 		return &screen
 	}
 	screen := renderSettingsChatCard(p.view(), stored.Provider)
@@ -398,7 +386,7 @@ func settingsChatSetProvider(p *settingsPress, value string) *settingsScreen {
 		return nil
 	}
 	if stored.Provider == provider {
-		screen := settingsChatPageScreen(p, stored, "")
+		screen := renderSettingsChat(p.view(), stored, "")
 		return &screen
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
@@ -419,7 +407,7 @@ func settingsChatSetStored(p *settingsPress, same func(chatconv.Settings) bool, 
 		return nil
 	}
 	if same(stored) {
-		screen := settingsChatPageScreen(p, stored, "")
+		screen := renderSettingsChat(p.view(), stored, "")
 		return &screen
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
@@ -450,7 +438,7 @@ func settingsChatSetSwitch(p *settingsPress, value string, isOn func(chatconv.Se
 		return settingsChatUnavailable(p)
 	}
 	if isOn(stored) {
-		screen := settingsChatPageScreen(p, stored, "")
+		screen := renderSettingsChat(p.view(), stored, "")
 		return &screen
 	}
 	return settingsChatFromResult(p, apply(ctx, p.group.Id, true, p.query.From.Id))

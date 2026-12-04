@@ -7,16 +7,14 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
-	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
 // The Access & trust sub-page (Phase 43, AUTH-04) of the Conversations page: who may use the AI
 // features of a group (chat_conversations.audience) and whose instructions the bot follows
 // (chat_conversations.trust_level). It is a page action of p, so it is the owner's alone and exists
-// only in the bot's private chat, like the page. A Staff Group is never offered its row, and a press
-// that reaches the sub-page or one of its controls there is refused before the setting is read; a
-// Staff Group row that cannot be read refuses too.
+// only in the bot's private chat, like the page. A Staff Group gets it too, because conversations run
+// there like in any group.
 
 const (
 	// settingsActChatAuthority opens the sub-page (a page action of p, no field but the owner's c).
@@ -33,10 +31,6 @@ var settingsChatAudienceCodes = map[string]int{
 
 // settingsChatTrustCodes maps a button's v to the stored directive trust level.
 var settingsChatTrustCodes = map[string]int{"a": chatconv.TrustAdminsOwner, "o": chatconv.TrustOwnerOnly}
-
-// settingsChatStaffLookup reads a group's Staff Group row fresh; a variable only so a test can swap
-// it.
-var settingsChatStaffLookup = staff.GetStaffGroupFresh
 
 // settingsChatAudienceKey is the name key of a stored audience. A value outside the stored ones lets
 // nobody in, so it reads as the narrowest.
@@ -115,26 +109,6 @@ func renderSettingsChatAuthority(v settingsView, stored chatconv.Settings, notic
 	return k.screen(settingsCompose(v, "settings_page_chat_authority", body, notice, false))
 }
 
-// settingsChatAuthorityRefused refuses a press from a menu opened in the group, then a Staff Group's
-// press, both with the invalid-request alert and before the setting is read. A Staff Group row that
-// cannot be read is the cannot-open edit.
-func settingsChatAuthorityRefused(p *settingsPress) bool {
-	if settingsChatGroupRefused(p) {
-		return true
-	}
-	row, err := settingsChatStaffLookup(p.group.Id)
-	switch {
-	case err != nil:
-		log.Warnf("[Settings] the Staff Group row of chat %d could not be read for the Access & trust page: %v", p.group.Id, err)
-		p.cannotOpen()
-		return true
-	case row != nil:
-		p.answer(settingsText(p.tr, "common_callback_invalid_request"), true)
-		return true
-	}
-	return false
-}
-
 // settingsChatAuthorityRedraw reads the setting and draws the sub-page; a read error is the
 // cannot-open edit.
 func settingsChatAuthorityRedraw(p *settingsPress, notice string) *settingsScreen {
@@ -150,7 +124,7 @@ func settingsChatAuthorityRedraw(p *settingsPress, notice string) *settingsScree
 
 // settingsChatRunAuthority serves the row of the Conversations page that opens the sub-page.
 func settingsChatRunAuthority(p *settingsPress) *settingsScreen {
-	if settingsChatAuthorityRefused(p) {
+	if settingsChatGroupRefused(p) {
 		return nil
 	}
 	return settingsChatAuthorityRedraw(p, "")
@@ -159,7 +133,7 @@ func settingsChatRunAuthority(p *settingsPress) *settingsScreen {
 // settingsChatAuthorityStore is the body of both choices: a press of the stored value writes nothing,
 // anything else is written through apply, and the sub-page is redrawn from a fresh read.
 func settingsChatAuthorityStore(p *settingsPress, same func(chatconv.Settings) bool, apply func(context.Context) chatApplyResult) *settingsScreen {
-	if settingsChatAuthorityRefused(p) {
+	if settingsChatGroupRefused(p) {
 		return nil
 	}
 	stored, err := settingsChatReadSettings(p.group.Id)

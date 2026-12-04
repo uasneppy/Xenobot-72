@@ -389,7 +389,7 @@ func TestSettingsStaffPrivacy(t *testing.T) {
 					for _, provider := range chatProviders {
 						for audience := chatconv.AudienceEveryone; audience <= chatconv.AudienceOwnerOnly; audience++ {
 							stored := chatconv.Settings{Enabled: on, Provider: provider, Audience: audience, TrustLevel: audience % 2}
-							screens[fmt.Sprintf("conversations %t %s %d", on, provider, audience)] = renderSettingsChat(privateView, stored, true,
+							screens[fmt.Sprintf("conversations %t %s %d", on, provider, audience)] = renderSettingsChat(privateView, stored,
 								settingsNoticeWarn(settingsText(tr, "common_settings_save_failed")))
 							screens[fmt.Sprintf("access and trust %t %s %d", on, provider, audience)] = renderSettingsChatAuthority(privateView, stored,
 								settingsNoticeWarn(settingsText(tr, "common_settings_save_failed")))

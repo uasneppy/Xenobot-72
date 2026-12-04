@@ -2424,13 +2424,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   owner or `o` owner only, through `applyChatTrustLevel`, write seam `chatConvWrites.TrustLevel`) have the owner's right and need
   no provider. The sub-page draws the intro, the audience and trust lines and the hint over rows `[2 2 2 2]` (four access
   choices, two trust choices, Back to `p` and Close), the stored choice of each control marked; the trust level is offered
-  whatever the access level, because the gate applies it at every level. A Staff Group is not offered the row, and `pt`, `w`
-  and `tr` there are the invalid-request alert before the setting is read; a Staff Group row that cannot be read
-  (`settingsChatStaffLookup`) hides the row and refuses those presses with the cannot-open edit (`settingsChatAuthorityRefused`,
-  after the group-menu refusal). The page itself is not `Hidden` in a Staff Group. A press of the stored value writes nothing,
+  whatever the access level, because the gate applies it at every level. A Staff Group gets the same row, sub-page and
+  controls as any group and the page makes no Staff Group read (owner decision of 2026-12-04 on review WR-07, which replaces
+  D-04's hiding there: conversations run in a Staff Group, so who may use them must stay settable). A press from a group
+  menu is refused first. A press of the stored value writes nothing,
   a failed write redraws the stored state with `common_settings_save_failed`. `TestSettingsChatAuthorityPage`,
-  `TestSettingsChatAuthorityWrites`, `TestSettingsChatAuthorityForged`, `TestSettingsChatAuthorityPageFitsEveryLocale` and
-  `TestApplyChatTrustLevel` hold it.
+  `TestSettingsChatAuthorityWrites`, `TestSettingsChatAuthorityStaffGroup`, `TestSettingsChatAuthorityForged`,
+  `TestSettingsChatAuthorityPageFitsEveryLocale` and `TestApplyChatTrustLevel` hold it.
 - The Timezone page (`settings_timezone.go`, page `z`, `Order` 87 with key `z`, so it sorts right after Language; icon 🕒,
   `settings_page_tz`; plan of 2026-11-18, Part 3) and `/timezone` (`timezone.go`, `helpers.WrapCommand` with `RequireGroup`
   and `RequireUserAdmin`, anonymous-admin re-entry, not `Disableable`) write through one apply function, `applyTimezone`
