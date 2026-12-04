@@ -6,10 +6,10 @@ current_phase: 43
 current_phase_name: Two-Level LLM Authority, Injection Defense & Private Settings UI
 status: verifying
 stopped_at: Phase 43 built and committed, verification human_needed
-last_updated: "2026-12-04T20:57:34.000Z"
+last_updated: "2026-12-04T21:10:35.000Z"
 last_activity: 2026-12-04
-last_activity_desc: Phase 43 built, reviewed and verified locally; waiting on owner decisions and CI
-state_head: 284676f19e4caa601740d85025afc4d4fba61c01
+last_activity_desc: Phase 43 Staff Group access page restored; waiting on CI, WR-03 acceptance and a live check
+state_head: 653ffb2bdf345c10d3c04a26e24d73b297b10f6c
 progress:
   total_phases: 4
   completed_phases: 3
@@ -26,14 +26,14 @@ See: .planning/PROJECT.md (updated 2026-12-03)
 See: .planning/ROADMAP.md (v1.5 AI Guardrails, Anti-Hallucination & Authority Control — Phases 40–43)
 
 **Core value:** My trusted staff can protect every one of my communities from one place. We act on a bad actor across all groups at once, and the bot never lets anyone act in a group where they aren't an admin.
-**Current focus:** Phase 43 — awaiting owner decisions (WR-07, WR-03), CI and a live check
+**Current focus:** Phase 43 — awaiting CI, acceptance of WR-03 and a live check
 
 ## Current Position
 
 Phase: 43 — Two-Level LLM Authority, Injection Defense & Private Settings UI
 Plan: Built directly from the pause checkpoint (no PLAN files)
 Status: Verification human_needed (43-VERIFICATION.md)
-Last activity: 2026-12-04 — Waves 2 and 3 committed, review findings fixed, local verification run
+Last activity: 2026-12-04 — Staff Groups get the Access & trust page (owner decision on WR-07); full test run repeated
 
 Progress: [████████░░] 75%
 
@@ -624,14 +624,13 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-04T20:57:34Z
+Last session: 2026-12-04T21:10:35Z
 Stopped at: Phase 43 built and committed, verification human_needed
 Resume file: .planning/phases/43-two-level-llm-authority-injection-defense-private-settings-ui/43-VERIFICATION.md
 
 ## Operator Next Steps
 
-- Decide Phase 43 WR-07: offer the AI access choices in Staff Groups too, or accept their removal (`43-REVIEW-FIX.md`).
 - Accept the deploy and rollback order of WR-03 before the next deploy.
-- Push the branch so CI runs the PostgreSQL integrity tests and the coverage threshold.
+- Open a pull request for the pushed branch so CI runs the PostgreSQL integrity tests and the coverage threshold.
 - Before merging, clear the older uncommitted Wave 2 copy in the main checkout.
 - Then run the live check, `/gsd-verify-work 43`, and `/gsd-complete-milestone` for v1.5.

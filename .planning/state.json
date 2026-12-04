@@ -27,7 +27,7 @@
   "next": {
     "command": "$gsd-verify-work 43",
     "label": "Verify Phase 43",
-    "reason": "Built and committed; waiting on owner decisions, CI and a live check"
+    "reason": "Built and committed; waiting on CI, acceptance of WR-03 and a live check"
   },
-  "updated_at": "2026-12-04T20:57:34.000Z"
+  "updated_at": "2026-12-04T21:10:35.000Z"
 }

@@ -4,11 +4,11 @@ fixed_at: 2026-12-04
 review_path: .planning/phases/43-two-level-llm-authority-injection-defense-private-settings-ui/43-REVIEW.md
 iteration: 1
 findings_in_scope: 12
-fixed: 7
+fixed: 8
 documented: 1
-owner_decision: 1
+owner_decision: 0
 left_as_is: 3
-status: owner_decision_pending
+status: fixed_wr03_awaiting_acceptance
 ---
 
 # Phase 43: Code Review Fix Report
@@ -24,14 +24,11 @@ status: owner_decision_pending
 | WR-05 the untrusted line contradicted the reply-language line | One-off language requests carved out; the page hint no longer mentions language (8 locales) | `TestDynamicDefangsForgedAuthority` |
 | WR-06 parts of the authority tests proved nothing | One subtest per door, each with an owner-allowed control; owner trust under owner-only asserted | Mutation check: removing the chime, PM brief, remind, translate, toy or AI reaction gate, the owner's trust or the memory each fails a test |
 | IN-01 comments said trust applies only where everyone may talk | Go comments and AGENTS.md say it applies at every level (the applied migration's comment is left unedited) | — |
+| WR-07 Staff Groups lost the audience control they had | Owner decision of 2026-12-04: "restore them". A Staff Group gets the same Access & trust row and sub-page as any group, the trust choice included; the Staff Group read and its refusals are gone. This replaces D-04's hiding in Staff Groups | `TestSettingsChatAuthorityStaffGroup` (failed before the change) |
 
 ## Documented, needs the owner's acceptance
 
 - **WR-03** A build before migration `20261207120000` reads audience 2 or 3 as everyone and can cache a row without the trust level. AGENTS.md now says: stop old replicas before new ones start; before a rollback run `UPDATE chat_conversations SET audience = 1 WHERE audience > 1;` and clear `xenobot:cache:chat_conv:*`.
-
-## Owner decision pending
-
-- **WR-07** A Staff Group could set the audience before this phase and cannot now: the only control is on the sub-page that D-04 hides there. Conversations still run in a Staff Group. Either offer the access choices there too, or accept the removal.
 
 ## Left as is
 
