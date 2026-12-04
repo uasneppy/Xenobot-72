@@ -33,9 +33,9 @@
 
 ### Post-Generation Output Guard
 
-- [ ] **GUARD-01**: Shared runtime guard (`xenobot/modules/chat_guard.go`) validates final parsed output via `lexguard` before Telegram delivery across every outbound AI lane (`chat_run`, `chat_chime`, `chat_brief`, `chat_polls` referendum question + all options and tie-breaker, `chat_inspect`, `chat_followup_worker`, `showsup_ritual`, `showsup_translate`).
-- [ ] **GUARD-02**: On a first lexical violation, `chat_guard` performs at most 1 silent retry with a strict reminder appended to the user turn (coordinated with `chatWithLanguageRetry` within remaining job deadline and `StopChat` `root.Err()`); on repeat violation, it silently drops the output with no Telegram message and no preachy refusal text.
-- [ ] **GUARD-03**: Guard triggers and silent drops never call `chatRecordFailure`, never trip `chatBreakers`, leave follow-up/ritual/translate-latch state clean (no infinite retry loops), add zero new shutdown drains to `StopChat`, and record only zero-PII counters/logs.
+- [x] **GUARD-01**: Shared runtime guard (`xenobot/modules/chat_guard.go`) validates final parsed output via `lexguard` before Telegram delivery across every outbound AI lane (`chat_run`, `chat_chime`, `chat_brief`, `chat_polls` referendum question + all options and tie-breaker, `chat_inspect`, `chat_followup_worker`, `showsup_ritual`, `showsup_translate`).
+- [x] **GUARD-02**: On a first lexical violation, `chat_guard` performs at most 1 silent retry with a strict reminder appended to the user turn (coordinated with `chatWithLanguageRetry` within remaining job deadline and `StopChat` `root.Err()`); on repeat violation, it silently drops the output with no Telegram message and no preachy refusal text.
+- [x] **GUARD-03**: Guard triggers and silent drops never call `chatRecordFailure`, never trip `chatBreakers`, leave follow-up/ritual/translate-latch state clean (no infinite retry loops), add zero new shutdown drains to `StopChat`, and record only zero-PII counters/logs.
 
 ### Two-Level LLM Authority & Access Control
 
@@ -79,9 +79,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | HALL-01 | Phase 41 | Complete |
 | HALL-02 | Phase 41 | Complete |
 | HALL-03 | Phase 41 | Complete |
-| GUARD-01 | Phase 42 | Pending |
-| GUARD-02 | Phase 42 | Pending |
-| GUARD-03 | Phase 42 | Pending |
+| GUARD-01 | Phase 42 | Complete |
+| GUARD-02 | Phase 42 | Complete |
+| GUARD-03 | Phase 42 | Complete |
 | AUTH-01 | Phase 43 | Pending |
 | AUTH-02 | Phase 43 | Pending |
 | AUTH-03 | Phase 43 | Pending |
