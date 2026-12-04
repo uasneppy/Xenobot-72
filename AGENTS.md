@@ -6640,17 +6640,17 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   contains Xenobot-72 is shown as `(member)`. It carries no user ID, username or chat ID. Phase 39 adds `showsup.go`: `TranslateStatic()` (the code-owned instruction of a translation, not the persona, so the character never shapes it), `TranslateDynamic(language)` (the target language alone), `TranslateUser(text)` (the message framed line by line as untrusted data, every line prefixed with `| ` and closed with `[End of the message]`, reply tags defanged, cut at `TranslateMaxInputRunes` 400) and `ParseTranslate` (an answer that is exactly `SAME`, quotes and a final full stop ignored, or the cleaned translation cut at `TranslateMaxRunes` 1200), and `RitualUser(kind)` (`RitualMorning` or `RitualNight`: a code-owned instruction ending with `ReplyNote`, with no member text, lore, notes or log; the caller appends `ReplyLanguageReminder`), with `TranslateMaxTokens` 2000 and `RitualMaxTokens` 1500.
 - `xenobot/utils/xenopersona` (Phase 20, standard library only, `TestXenopersonaPackageIsLeaf`) embeds `persona.md` and
   `archive.md` and returns the static system text of the conversation feature (`StaticSystemText`: the persona, a fixed
-  separator, the archive without its leading source comment), the same bytes for every chat and user so a provider can
-  cache it. Nothing that varies (a date, a chat title, a name, a username) may go into either file; that belongs in the
-  dynamic system text. `archive.md` holds the verified series canon facts (names, dates and numbers). The archive writes
+  separator, the code-owned `FactSheetText()` capability/command/settings inventory from `factsheet.go`, a fixed separator, and the archive without its leading source comment), the same bytes for every chat and user so a provider can
+  cache it. Nothing that varies (a date, a chat title, a name, a username) may go into either file or `factsheet.go`; that belongs in the
+  dynamic system text. `archive.md` holds the verified series canon facts (names, dates and numbers). The archive and fact sheet write
   no web address (it names the places to read and watch), and the content tests hold the text to 6,000 to 12,000 tokens
   by a runes/4 count, keep the exact canon numbers, the Contradictions and Not on record sections, and assert the
-  Xenobot-72 identity is present with no legacy project names.
+  Xenobot-72 identity is present with no legacy project names; `TestXenopersonaFactSheetMatchesRegistry` in `xenobot/modules` keeps the fact sheet synchronized with `DefaultHelpRegistry()` and `helpers.IsBotCommand`.
 - Conversation reply language (Phase 38, `xenobot/utils/xenopersona/persona_uk.md`, `chatprompt.StaticFor`, `chat_language.go`). The language is an
   instruction chosen by the group's stored language (`lang.GetGroupLanguage`), never a guess about the message. (1) `chatprompt.Dynamic` adds
   `ReplyLanguageLine` ("Reply language: reply in Ukrainian (Українська). ...") beside the old `Group language:` label, and `chatBuildRequest` and
   `chatChimeRequest` end the user turn with `ReplyLanguageReminder`, the last line, after `ReplyNote`. (2) `StaticFor("uk")` returns the Ukrainian persona
-  (`persona_uk.md`, Ukrainian example lines) plus the same English archive; every other code gets `persona.md`, whose Language section now says to follow
+  (`persona_uk.md`, Ukrainian example lines) followed by the fixed `FactSheetText()` and the same English archive; every other code gets `persona.md`, whose Language section now says to follow
   the "Reply language" line. Each variant is the same bytes for every chat of that language, so the provider caches one text per language; `persona.md`
   and `persona_uk.md` must change together. (3) After a conversation answer, `chatScriptMismatch` (Cyrillic against Latin letters, at least 12 letters,
   `uk` and `ru` expect Cyrillic, `en es fr pt id` expect Latin, other languages are never judged) triggers one retry with `chatLanguageRetryNote`, unless

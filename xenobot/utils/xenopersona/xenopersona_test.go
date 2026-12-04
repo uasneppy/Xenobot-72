@@ -159,4 +159,36 @@ func TestUkrainianPersonaHasNothingThatVaries(t *testing.T) {
 	if tokens := utf8.RuneCountInString(text) / 4; tokens < 6000 || tokens > 12000 {
 		t.Errorf("Ukrainian static text is about %d tokens, want 6,000 to 12,000", tokens)
 	}
+	t.Logf("Ukrainian static text: about %d tokens", utf8.RuneCountInString(text)/4)
+}
+
+// TestStaticSystemTextEmbedsFactSheet confirms that the code-owned Xenobot-72 capability
+// fact sheet is embedded deterministically into both language variants within budget.
+func TestStaticSystemTextEmbedsFactSheet(t *testing.T) {
+	sheet := FactSheetText()
+	if strings.TrimSpace(sheet) == "" {
+		t.Fatal("FactSheetText() is empty")
+	}
+	if got := FactSheetText(); got != sheet {
+		t.Fatal("FactSheetText() changed between calls")
+	}
+	if len(FactSheetModuleNames()) == 0 || len(FactSheetCommands()) == 0 {
+		t.Fatal("FactSheetModuleNames() and FactSheetCommands() must be non-empty")
+	}
+	for _, tc := range []struct {
+		name string
+		text string
+	}{
+		{name: "en", text: StaticSystemText()},
+		{name: "uk", text: StaticSystemTextFor("uk")},
+	} {
+		if !strings.Contains(tc.text, separator+sheet+separator) {
+			t.Errorf("%s static text does not embed FactSheetText() between persona and archive", tc.name)
+		}
+		if tokens := utf8.RuneCountInString(tc.text) / 4; tokens < 6000 || tokens > 12000 {
+			t.Errorf("%s static text is about %d tokens, want 6,000 to 12,000", tc.name, tokens)
+		}
+	}
+	t.Logf("fact sheet: %d runes (%d modules, %d commands)",
+		utf8.RuneCountInString(sheet), len(FactSheetModuleNames()), len(FactSheetCommands()))
 }
