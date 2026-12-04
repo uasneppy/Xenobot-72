@@ -920,3 +920,107 @@ func TestChatGuardPollLanes(t *testing.T) {
 		}
 	})
 }
+
+func TestChatGuardInspectLane(t *testing.T) {
+	t.Run("recovers on clean JSON retry keeping Attachments and drops silently on TextOnly or repeat violation with zero reaction leak", func(t *testing.T) {
+		env := newChatInspectEnv(t)
+		chatSwap(t, &chatToyUserCooldown, 0)
+		alice := env.member("Alice")
+		bob := env.member("Bob")
+
+		env.mu.Lock()
+		env.files["files/p800"] = raidAITestJPEG("inspect-photo")
+		env.mu.Unlock()
+
+		photoTarget := env.message(bob, 0, "")
+		photoTarget.Caption = "inspect this photo"
+		photoTarget.Photo = photoSizes()
+
+		// 1. 1st JSON verdict violates lexguard -> retry keeps Attachments and JSON contract -> clean verdict + 🔥 reaction posted.
+		env.provider.script(
+			chatAnswerText(`{"verdict":"Це хуйня повна.","emoji":"🔥"}`),
+			chatAnswerText(`{"verdict":"Tape looks compliant.","emoji":"🔥"}`),
+		)
+		env.deliverMessage(env.inspectCmd(alice, 0, photoTarget))
+
+		calls := env.provider.calls()
+		if len(calls) != 2 {
+			t.Fatalf("provider calls = %d, want 2", len(calls))
+		}
+		if len(calls[1].Attachments) != 1 || calls[1].Attachments[0].MIMEType != "image/jpeg" {
+			t.Fatalf("inspect guard retry lost Attachments: %+v", calls[1].Attachments)
+		}
+		if calls[1].Static != calls[0].Static || calls[1].Dynamic != calls[0].Dynamic {
+			t.Error("inspect guard retry mutated Static or Dynamic prefix")
+		}
+		if !strings.Contains(calls[1].User, "JSON") || strings.Contains(calls[1].User, "<reply>") {
+			t.Errorf("inspect retry User must preserve JSON contract without <reply>:\n%s", calls[1].User)
+		}
+		if got := len(env.callsFor("sendMessage")); got != 1 {
+			t.Fatalf("sendMessage calls = %d, want 1", got)
+		}
+		if got := len(env.callsFor("setMessageReaction")); got != 1 {
+			t.Fatalf("setMessageReaction calls = %d, want 1", got)
+		}
+		if !env.mr.Exists(presenceBotReactKey(env.chatID, photoTarget.MessageId)) {
+			t.Error("bot_react key missing after clean inspect recovery")
+		}
+		assertChatBreakersClean(t)
+
+		// 2. 1st JSON verdict violates lexguard, retry returns TextOnly: true -> dropped silently (no text, no reaction, no bot_react).
+		photoTarget2 := env.message(bob, 0, "")
+		photoTarget2.Caption = "second photo"
+		photoTarget2.Photo = photoSizes()
+		droppedBefore := chatGuardDroppedCount.Load()
+		failedBefore := chatToyFailedCount.Load()
+		env.provider.script(
+			chatAnswerText(`{"verdict":"Це хуйня повна.","emoji":"🔥"}`),
+			func(context.Context, chatRequest) (chatAnswer, error) {
+				return chatAnswer{Text: `{"verdict":"Clean blind verdict.","emoji":"🔥"}`, TextOnly: true}, nil
+			},
+		)
+		env.deliverMessage(env.inspectCmd(alice, 0, photoTarget2))
+
+		if got := len(env.callsFor("sendMessage")); got != 1 {
+			t.Fatalf("TextOnly retry leaked sendMessage (total=%d, want 1)", got)
+		}
+		if got := len(env.callsFor("setMessageReaction")); got != 1 {
+			t.Fatalf("TextOnly retry leaked setMessageReaction (total=%d, want 1)", got)
+		}
+		if env.mr.Exists(presenceBotReactKey(env.chatID, photoTarget2.MessageId)) {
+			t.Error("TextOnly retry wrote bot_react key")
+		}
+		if chatGuardDroppedCount.Load() != droppedBefore+1 {
+			t.Errorf("chatGuardDroppedCount did not increment on TextOnly retry drop")
+		}
+		if chatToyFailedCount.Load() != failedBefore {
+			t.Errorf("chatToyFailedCount incremented on TextOnly retry drop")
+		}
+		assertChatBreakersClean(t)
+
+		// 3. Repeat violation with valid emoji -> dropped silently (no inspect_malfunction, no setMessageReaction, no bot_react).
+		photoTarget3 := env.message(bob, 0, "")
+		photoTarget3.Caption = "third photo"
+		photoTarget3.Photo = photoSizes()
+		droppedBefore = chatGuardDroppedCount.Load()
+		env.provider.script(
+			chatAnswerText(`{"verdict":"Перша хуйня відповідь.","emoji":"🔥"}`),
+			chatAnswerText(`{"verdict":"Друга p1zda відповідь.","emoji":"🔥"}`),
+		)
+		env.deliverMessage(env.inspectCmd(alice, 0, photoTarget3))
+
+		if got := len(env.callsFor("sendMessage")); got != 1 {
+			t.Fatalf("repeat violation leaked sendMessage/inspect_malfunction (total=%d, want 1)", got)
+		}
+		if got := len(env.callsFor("setMessageReaction")); got != 1 {
+			t.Fatalf("repeat violation leaked setMessageReaction (total=%d, want 1)", got)
+		}
+		if env.mr.Exists(presenceBotReactKey(env.chatID, photoTarget3.MessageId)) {
+			t.Error("repeat violation wrote bot_react key")
+		}
+		if chatGuardDroppedCount.Load() != droppedBefore+1 {
+			t.Errorf("chatGuardDroppedCount did not increment on repeat violation drop")
+		}
+		assertChatBreakersClean(t)
+	})
+}
