@@ -564,6 +564,50 @@ func TestChatGuardBudgetAndShutdown(t *testing.T) {
 		}
 		assertChatBreakersClean(t)
 	})
+
+	t.Run("StopChat cancels in-flight language retry as shutdown without failed or drop count", func(t *testing.T) {
+		env := newChatEnv(t)
+		restoreChatPool(t)
+		chatSwap(t, &chatLanguageGuard, true)
+		alice := env.member("Alice")
+		shedBefore := chatShedCount.Load()
+		failedBefore := chatFailedCount.Load()
+		droppedBefore := chatGuardDroppedCount.Load()
+		retryStarted := make(chan struct{})
+
+		env.provider.script(
+			chatAnswerText("Request denied. This is a clean English reply."),
+			func(ctx context.Context, _ chatRequest) (chatAnswer, error) {
+				close(retryStarted)
+				<-ctx.Done()
+				return chatAnswer{}, ctx.Err()
+			},
+		)
+
+		env.nextUpdate++
+		msg := env.mention(alice, "що таке темпе?")
+		if err := env.dispatcher.ProcessUpdate(env.bot, &gotgbot.Update{UpdateId: env.nextUpdate, Message: msg}, nil); err != nil {
+			t.Fatalf("ProcessUpdate: %v", err)
+		}
+		<-retryStarted
+		if !StopChat() {
+			t.Fatal("StopChat timed out")
+		}
+
+		if sends := env.sends(); len(sends) != 0 {
+			t.Fatalf("sends = %q, want 0", sends)
+		}
+		if chatShedCount.Load() != shedBefore+1 {
+			t.Errorf("chatShedCount = %d, want %d", chatShedCount.Load(), shedBefore+1)
+		}
+		if chatFailedCount.Load() != failedBefore {
+			t.Errorf("chatFailedCount changed: %d -> %d", failedBefore, chatFailedCount.Load())
+		}
+		if chatGuardDroppedCount.Load() != droppedBefore {
+			t.Errorf("chatGuardDroppedCount changed on shutdown: %d -> %d", droppedBefore, chatGuardDroppedCount.Load())
+		}
+		assertChatBreakersClean(t)
+	})
 }
 
 func TestChatGuardASTSafety(t *testing.T) {

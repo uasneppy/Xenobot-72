@@ -446,6 +446,9 @@ func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fiel
 		log.WithFields(fields).Debug("[Chat] the reply was in the wrong script for the group's language, retrying once")
 		langReq := chatWithLanguageRetry(request, replyLanguage)
 		retry, retryErr := chatConverse(ctx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, langReq)
+		if chatGuardIsShutdown(ctx, root, retryErr) {
+			return "", chatRunShed
+		}
 		if retryErr == nil && retry.Outcome != chatRefused {
 			if retried := chatFilterReply(retry.Text); retried != "" {
 				text = retried
@@ -470,7 +473,7 @@ func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fiel
 	switch status {
 	case chatGuardShutdown:
 		return "", chatRunShed
-	case chatGuardDropped, chatGuardSilent:
+	case chatGuardDropped:
 		return "", chatRunDropped
 	}
 	answer.InputTokens += retryAns.InputTokens
