@@ -16,6 +16,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
@@ -270,19 +271,20 @@ func chatLoreSwitchesOn(ctx context.Context, chatID int64,
 func chatLoreAcceptItems(items, names []string) []string {
 	kept := make([]string, 0, len(items))
 	for _, item := range items {
-		if chatSanitizeText(item) != item || strings.ContainsAny(item, "@<>") {
+		cleaned := membermem.Clean(item)
+		if cleaned == "" || cleaned != item || chatSanitizeText(cleaned) != cleaned || strings.ContainsAny(cleaned, "@<>") {
 			continue
 		}
-		if len(chatMemoryDigits.FindAllString(item, -1)) >= 7 {
+		if len(chatMemoryDigits.FindAllString(cleaned, -1)) >= 7 {
 			continue
 		}
-		if chatLoreNamesMember(item, names) || chatLoreInstructionPattern.MatchString(item) {
+		if chatLoreNamesMember(cleaned, names) || chatLoreInstructionPattern.MatchString(cleaned) {
 			continue
 		}
-		if lexguard.Check(item).Blocked {
+		if lexguard.Check(cleaned).Blocked {
 			continue
 		}
-		kept = append(kept, item)
+		kept = append(kept, cleaned)
 	}
 	return grouplore.Normalize(kept)
 }

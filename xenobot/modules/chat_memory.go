@@ -394,16 +394,17 @@ var (
 func chatMemoryAcceptNotes(notes []string) []string {
 	kept := make([]string, 0, len(notes))
 	for _, note := range notes {
-		if chatSanitizeText(note) != note || strings.ContainsAny(note, "@<>") {
+		cleaned := membermem.Clean(note)
+		if cleaned == "" || cleaned != note || chatSanitizeText(cleaned) != cleaned || strings.ContainsAny(cleaned, "@<>") {
 			continue
 		}
-		if len(chatMemoryDigits.FindAllString(note, -1)) >= 7 {
+		if len(chatMemoryDigits.FindAllString(cleaned, -1)) >= 7 {
 			continue
 		}
-		if lexguard.Check(note).Blocked {
+		if lexguard.Check(cleaned).Blocked {
 			continue
 		}
-		kept = append(kept, note)
+		kept = append(kept, cleaned)
 	}
 	return membermem.Normalize(kept)
 }

@@ -52,7 +52,9 @@ func TestChatMemoryHygieneWriteAndRead(t *testing.T) {
 		in := []string{
 			"Has two cats",
 			"Says хуйня all day",
+			"Says ху\uE000йня with PUA",
 			"Uses p1zda slang",
+			"Uses pi\uE000zda PUA slang",
 			"Spaced f u c k note",
 			"Homoglyph хyй token",
 			"Lives in Scunthorpe",
@@ -141,7 +143,9 @@ func TestChatLoreHygieneWriteAndRead(t *testing.T) {
 		in := []string{
 			"Fridays are quiz night",
 			"Everyone says хуйня",
+			"Everyone says ху\uE000йня",
 			"Club motto has p1zda",
+			"Club motto has pi\uE000zda",
 			"Therapist jokes are banned",
 		}
 		got := chatLoreAcceptItems(in, nil)
