@@ -1261,3 +1261,214 @@ func TestChatGuardRitualLane(t *testing.T) {
 		assertChatBreakersClean(t)
 	})
 }
+
+func TestChatGuardTranslateLane(t *testing.T) {
+	tap := []string{showsUpCmdTranslate}
+	member := func(id int64) *gotgbot.User { return &gotgbot.User{Id: id, FirstName: "Member"} }
+
+	t.Run("SAME initial response and clean initial translation bypass guard with 1 provider call", func(t *testing.T) {
+		env := newShowsUpTranslateEnv(t)
+		showsUpTranslateSeed(t, env, 601, "Привіт усім, як справи?")
+		env.provider.script(chatAnswerText("<reply>SAME.</reply>"))
+		showsUpTranslateReact(t, env, 601, member(101), nil, tap)
+
+		if len(env.provider.calls()) != 1 {
+			t.Fatalf("SAME provider calls = %d, want 1", len(env.provider.calls()))
+		}
+		if len(env.callsFor("sendMessage")) != 0 {
+			t.Fatalf("SAME sent %d messages, want 0", len(env.callsFor("sendMessage")))
+		}
+		if !env.mr.Exists(showsUpTranslateLatchKey(env.chatID, 601)) {
+			t.Error("SAME dropped latch")
+		}
+
+		showsUpTranslateSeed(t, env, 602, "Guten Morgen zusammen")
+		env.provider.script(chatAnswerText("<reply>Good morning everyone</reply>"))
+		showsUpTranslateReact(t, env, 602, member(102), nil, tap)
+
+		if len(env.provider.calls()) != 2 {
+			t.Fatalf("total provider calls = %d, want 2", len(env.provider.calls()))
+		}
+		sends := env.callsFor("sendMessage")
+		want := showsUpTranslateHeader(t, env, "showsup_translate_header") + "\nGood morning everyone"
+		if len(sends) != 1 || sends[0].Params["text"] != want {
+			t.Fatalf("sends = %+v, want %q", sends, want)
+		}
+		assertChatBreakersClean(t)
+	})
+
+	t.Run("1-retry recovery sends framed clean translation and retry returning SAME keeps latch without send", func(t *testing.T) {
+		env := newShowsUpTranslateEnv(t)
+		showsUpTranslateSeed(t, env, 603, "Guten Morgen zusammen")
+		env.provider.script(
+			chatAnswerText("<reply>Доброго ранку, це хуйня.</reply>"),
+			chatAnswerText("<reply>Good morning everyone.</reply>"),
+		)
+		showsUpTranslateReact(t, env, 603, member(103), nil, tap)
+
+		calls := env.provider.calls()
+		if len(calls) != 2 {
+			t.Fatalf("provider calls = %d, want 2", len(calls))
+		}
+		if calls[1].Static != calls[0].Static || calls[1].Dynamic != calls[0].Dynamic {
+			t.Error("translate guard retry mutated Static or Dynamic prefix")
+		}
+		if !strings.Contains(calls[1].User, "unacceptable language") || !strings.HasSuffix(calls[1].User, chatprompt.ReplyNote) {
+			t.Errorf("translate retry User missing guard cue or ReplyNote:\n%s", calls[1].User)
+		}
+		sends := env.callsFor("sendMessage")
+		want := showsUpTranslateHeader(t, env, "showsup_translate_header") + "\nGood morning everyone."
+		if len(sends) != 1 || sends[0].Params["text"] != want {
+			t.Fatalf("sends = %+v, want %q", sends, want)
+		}
+
+		// Retry returning SAME increments chatTranslateSameCount, sends nothing, and keeps latch.
+		sameBefore := chatTranslateSameCount.Load()
+		showsUpTranslateSeed(t, env, 604, "Доброго ранку всім")
+		env.provider.script(
+			chatAnswerText("<reply>Перша хуйня відповідь.</reply>"),
+			chatAnswerText("<reply>SAME.</reply>"),
+		)
+		showsUpTranslateReact(t, env, 604, member(104), nil, tap)
+
+		if len(env.provider.calls()) != 4 {
+			t.Fatalf("total provider calls = %d, want 4", len(env.provider.calls()))
+		}
+		if len(env.callsFor("sendMessage")) != 1 {
+			t.Fatalf("sendMessage count changed after retry SAME: %d", len(env.callsFor("sendMessage")))
+		}
+		if chatTranslateSameCount.Load() != sameBefore+1 {
+			t.Errorf("chatTranslateSameCount = %d, want %d", chatTranslateSameCount.Load(), sameBefore+1)
+		}
+		if !env.mr.Exists(showsUpTranslateLatchKey(env.chatID, 604)) {
+			t.Error("retry SAME released latch")
+		}
+		assertChatBreakersClean(t)
+	})
+
+	t.Run("repeat violation, retry error, and tight deadline retain 24h latch without spin or PII logs", func(t *testing.T) {
+		for _, tc := range []struct {
+			name      string
+			msgID     int64
+			tight     bool
+			wantCalls int
+			script    []func(context.Context, chatRequest) (chatAnswer, error)
+		}{
+			{
+				name:      "repeat violation",
+				msgID:     605,
+				wantCalls: 2,
+				script: []func(context.Context, chatRequest) (chatAnswer, error){
+					chatAnswerText("<reply>Перша хуйня відповідь.</reply>"),
+					chatAnswerText("<reply>Друга p1zda відповідь.</reply>"),
+				},
+			},
+			{
+				name:      "retry error",
+				msgID:     606,
+				wantCalls: 2,
+				script: []func(context.Context, chatRequest) (chatAnswer, error){
+					chatAnswerText("<reply>Перша хуйня відповідь.</reply>"),
+					chatAnswerErr(&claude.HTTPError{Status: 500, Type: "api_error"}),
+				},
+			},
+			{
+				name:      "tight deadline",
+				msgID:     607,
+				tight:     true,
+				wantCalls: 1,
+				script: []func(context.Context, chatRequest) (chatAnswer, error){
+					chatAnswerText("<reply>Перша хуйня відповідь.</reply>"),
+				},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				hook := mreqLogCapture(t)
+				env := newShowsUpTranslateEnv(t)
+				if tc.tight {
+					chatSwap(t, &chatGuardMinRetryRemaining, 2*time.Minute)
+				}
+				const secretSource = "secret-source-toxic-phrase-991"
+				showsUpTranslateSeed(t, env, tc.msgID, secretSource)
+				droppedBefore := chatGuardDroppedCount.Load()
+				failedBefore := chatTranslateFailedCount.Load()
+
+				env.provider.script(tc.script...)
+				showsUpTranslateReact(t, env, tc.msgID, member(110), nil, tap)
+
+				if len(env.provider.calls()) != tc.wantCalls {
+					t.Fatalf("%s: provider calls = %d, want %d", tc.name, len(env.provider.calls()), tc.wantCalls)
+				}
+				if len(env.callsFor("sendMessage")) != 0 {
+					t.Fatalf("%s: sent %d messages, want 0", tc.name, len(env.callsFor("sendMessage")))
+				}
+				if !env.mr.Exists(showsUpTranslateLatchKey(env.chatID, tc.msgID)) {
+					t.Errorf("%s: showsUpTranslateLatchKey released on guard drop (allows reaction DoS)", tc.name)
+				}
+				if chatGuardDroppedCount.Load() != droppedBefore+1 {
+					t.Errorf("%s: chatGuardDroppedCount did not increment", tc.name)
+				}
+				if chatTranslateFailedCount.Load() != failedBefore+1 {
+					t.Errorf("%s: chatTranslateFailedCount did not increment", tc.name)
+				}
+
+				// Second member tapping 🤓 on the same message must trigger 0 provider calls.
+				showsUpTranslateReact(t, env, tc.msgID, member(111), nil, tap)
+				if len(env.provider.calls()) != tc.wantCalls {
+					t.Fatalf("%s: second member tap caused %d calls (reaction spin!)", tc.name, len(env.provider.calls()))
+				}
+				assertChatBreakersClean(t)
+
+				for _, line := range mreqLogLines(hook) {
+					for _, secret := range []string{secretSource, "хуйня", "p1zda"} {
+						if strings.Contains(line, secret) {
+							t.Fatalf("%s: log leaked %q: %s", tc.name, secret, line)
+						}
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("StopChat during translate guard retry releases 24h latch cleanly", func(t *testing.T) {
+		env := newShowsUpTranslateEnv(t)
+		chatSwap(t, &chatStopWait, 2*time.Second)
+		restoreChatPool(t)
+		retryStarted := make(chan struct{})
+		env.provider.script(
+			chatAnswerText("<reply>Перша хуйня відповідь.</reply>"),
+			func(ctx context.Context, _ chatRequest) (chatAnswer, error) {
+				close(retryStarted)
+				<-ctx.Done()
+				return chatAnswer{}, ctx.Err()
+			},
+		)
+
+		task := chatTranslateTask{
+			bot: env.bot, chatID: env.chatID, userID: 120, messageID: 608,
+			provider: chatconv.ProviderAnthropic, text: "Guten Abend",
+		}
+		if err := env.rc.Set(context.Background(), showsUpTranslateLatchKey(env.chatID, 608), "1", time.Hour).Err(); err != nil {
+			t.Fatal(err)
+		}
+		if !chatTranslateEnqueue(task) {
+			t.Fatal("the translate job was not queued")
+		}
+		select {
+		case <-retryStarted:
+		case <-time.After(3 * time.Second):
+			t.Fatal("translate guard retry did not start")
+		}
+		if !StopChat() {
+			t.Fatal("StopChat timed out")
+		}
+
+		if got := len(env.callsFor("sendMessage")); got != 0 {
+			t.Fatalf("cut-off translate guard retry sent %d messages", got)
+		}
+		if env.mr.Exists(showsUpTranslateLatchKey(env.chatID, 608)) {
+			t.Fatal("shutdown during translate guard retry kept the latch")
+		}
+		assertChatBreakersClean(t)
+	})
+}

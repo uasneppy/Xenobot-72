@@ -256,7 +256,43 @@ func chatTranslateProcessTask(task chatTranslateTask) {
 		showsUpCount(&chatTranslateFailedCount, "translate", "failed")
 		return
 	}
-	chatTranslateSend(ctx, client, task, language, translated)
+	guarded, guardStatus := chatTranslateGuardText(ctx, root, task, req, translated)
+	switch guardStatus {
+	case chatGuardShutdown:
+		showsUpCount(&chatTranslateShedCount, "translate", "shed")
+		chatTranslateReleaseLatch(client, task)
+		return
+	case chatGuardSilent:
+		showsUpCount(&chatTranslateSameCount, "translate", "same")
+		return
+	case chatGuardDropped:
+		showsUpCount(&chatTranslateFailedCount, "translate", "failed")
+		return
+	}
+	chatTranslateSend(ctx, client, task, language, guarded)
+}
+
+func chatTranslateGuardText(ctx, root context.Context, task chatTranslateTask, req chatRequest, translated string) (string, chatGuardStatus) {
+	guarded, _, status := chatGuardEnforce(ctx, root, chatGuardSpec[string]{
+		Lane:     chatTranslateLane,
+		ChatID:   task.chatID,
+		Provider: task.provider,
+		Req:      req,
+		Initial:  translated,
+		Texts:    []string{translated},
+		Parse: func(retryAns chatAnswer) (string, []string, chatGuardParseOutcome) {
+			t, isSame := chatprompt.ParseTranslate(retryAns.Text)
+			if isSame {
+				return "", nil, chatGuardParseSilent
+			}
+			t = chatFilterReplyMax(t, chatprompt.TranslateMaxRunes)
+			if t == "" {
+				return "", nil, chatGuardParseFailed
+			}
+			return t, []string{t}, chatGuardParsed
+		},
+	})
+	return guarded, status
 }
 
 // showsUpTranslateReplyText formats a translation under its header line. Shared with TestShowsUpTextsFitEveryLocale.
