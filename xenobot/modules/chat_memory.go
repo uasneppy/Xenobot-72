@@ -22,6 +22,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
 // Per-member memories (Phase 36). With the group owner's Memories switch on (and conversations on), the
@@ -223,6 +224,19 @@ func chatFollowupStore(ctx context.Context, task chatMemoryTask, items []chatpro
 	}
 }
 
+// chatFilterLexClean returns the subset of items passing lexguard.Check, preserving order and
+// returning nil when empty or when every item is blocked.
+func chatFilterLexClean(items []string) []string {
+	var clean []string
+	for _, item := range items {
+		if lexguard.Check(item).Blocked {
+			continue
+		}
+		clean = append(clean, item)
+	}
+	return clean
+}
+
 // chatMemoryNotesFor reads the speaker's notes for a reply: fresh, this group only, none on any error.
 func chatMemoryNotesFor(ctx context.Context, chatID, userID int64) []string {
 	readCtx, cancel := context.WithTimeout(ctx, chatMemoryReadTimeout)
@@ -232,7 +246,7 @@ func chatMemoryNotesFor(ctx context.Context, chatID, userID int64) []string {
 		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Debug("[Chat] the member notes could not be read")
 		return nil
 	}
-	return notes
+	return chatFilterLexClean(notes)
 }
 
 // chatForgetMember deletes everything the conversation feature keeps about one member in one group: the
@@ -386,6 +400,9 @@ func chatMemoryAcceptNotes(notes []string) []string {
 		if len(chatMemoryDigits.FindAllString(note, -1)) >= 7 {
 			continue
 		}
+		if lexguard.Check(note).Blocked {
+			continue
+		}
 		kept = append(kept, note)
 	}
 	return membermem.Normalize(kept)
@@ -440,7 +457,7 @@ func chatMemoryProcessTask(task chatMemoryTask) {
 	request := chatRequest{
 		Static:    chatprompt.MemoryStatic(),
 		Dynamic:   "Today's date: " + now.In(loc).Format("2006-01-02") + ".",
-		User:      chatprompt.MemoryUser(existing, task.message, task.reply),
+		User:      chatprompt.MemoryUser(chatFilterLexClean(existing), task.message, task.reply),
 		MaxTokens: chatprompt.MemoryMaxTokens,
 	}
 	if withFollowups {

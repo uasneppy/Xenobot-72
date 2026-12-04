@@ -19,6 +19,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/ratelimit"
 )
 
@@ -315,7 +316,7 @@ func followupProcessRow(b *gotgbot.Bot, row models.ChatFollowup, token string) {
 
 // decide runs the steps in order and returns the first that ends the row.
 func (r *followupRun) decide() followupVerdict {
-	for _, step := range []func() followupVerdict{r.checkSwitches, r.checkForgotten, r.checkTiming, r.checkMember, r.takeGate, r.checkBreakerAndBudgets} {
+	for _, step := range []func() followupVerdict{r.checkSwitches, r.checkForgotten, r.checkHygiene, r.checkTiming, r.checkMember, r.takeGate, r.checkBreakerAndBudgets} {
 		if v := step(); v.end != followupGo {
 			return v
 		}
@@ -371,6 +372,15 @@ func (r *followupRun) checkForgotten() followupVerdict {
 		return followupVerdict{end: followupDefer, due: followupNow().Add(followupBusyWait), gapBack: true, why: "forget marker unreadable"}
 	case at > 0 && r.row.CreatedAt.Unix() <= at:
 		return followupVerdict{end: followupDrop, gapBack: true, why: "member forgotten"}
+	}
+	return followupVerdict{}
+}
+
+// checkHygiene drops a legacy follow-up whose stored text violates lexical policy before any
+// Telegram call, gate, budget, or provider request runs. Logs carry IDs and category only.
+func (r *followupRun) checkHygiene() followupVerdict {
+	if res := lexguard.Check(r.row.What); res.Blocked {
+		return followupDropped("lexical policy: " + res.Category.String())
 	}
 	return followupVerdict{}
 }

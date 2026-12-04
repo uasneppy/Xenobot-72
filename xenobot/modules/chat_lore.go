@@ -19,6 +19,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
 // Group lore callbacks (Phase 38). With the owner's Conversations and Message log switches on and the
@@ -54,7 +55,7 @@ func chatLoreFor(ctx context.Context, chatID int64) []string {
 		log.WithField("chat_id", chatID).Debug("[Chat] the group lore could not be read")
 		return nil
 	}
-	return lore.Items
+	return chatFilterLexClean(lore.Items)
 }
 
 // The lore gate (Phase 38). Lore is written on a slow cadence, never per message: the message log watcher
@@ -278,6 +279,9 @@ func chatLoreAcceptItems(items, names []string) []string {
 		if chatLoreNamesMember(item, names) || chatLoreInstructionPattern.MatchString(item) {
 			continue
 		}
+		if lexguard.Check(item).Blocked {
+			continue
+		}
 		kept = append(kept, item)
 	}
 	return grouplore.Normalize(kept)
@@ -399,7 +403,7 @@ func chatLorePrepare(ctx context.Context, client *redis.Client, task chatLoreTas
 	request := chatRequest{
 		Static:    chatprompt.LoreStatic(),
 		Dynamic:   "Group language: " + language + "\nToday's date: " + date + ".",
-		User:      chatprompt.LoreUser(existing.Items, turns),
+		User:      chatprompt.LoreUser(chatFilterLexClean(existing.Items), turns),
 		MaxTokens: chatprompt.LoreMaxTokens,
 	}
 	return chatLoreRun{existing: existing, highestID: highestID, request: request, names: names}, true
