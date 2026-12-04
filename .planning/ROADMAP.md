@@ -146,7 +146,11 @@ Plans:
   1. Shared runtime guard `xenobot/modules/chat_guard.go` validates final parsed output via `lexguard` before Telegram delivery across every outbound AI lane (`chat_run`, `chat_chime`, `chat_brief`, `chat_polls` referendum question + all options and tie-breaker, `chat_inspect`, `chat_followup_worker`, `showsup_ritual`, and `showsup_translate`).
   2. On a first lexical violation, `chat_guard` performs at most 1 silent retry with a strict reminder appended only to the user turn (coordinated with `chatWithLanguageRetry` inside the remaining job deadline and `StopChat` `root.Err()`), and on repeat violation silently drops the output with no Telegram message and no preachy refusal text.
   3. Guard triggers and silent drops never call `chatRecordFailure`, never trip `chatBreakers`, leave follow-up claim, ritual budget, and 24h translate-latch state clean (zero infinite retry loops), add zero new shutdown drains to `StopChat`, and emit only zero-PII counters/logs.
-**Plans**: TBD
+**Plans**: 3 plans
+Plans:
+- [ ] 42-01-PLAN.md — Shared output guard core (`xenobot/modules/chat_guard.go`), conversation (`chat_run.go`), and chime (`chat_chime.go`) lanes with AST/zero-PII/deadline/shutdown `-race` tests (`GUARD-01`, `GUARD-02`, `GUARD-03`, wave 1)
+- [ ] 42-02-PLAN.md — Brief/judge (`chat_brief.go`), referendum & tie-breaker (`chat_polls.go`), and inspect (`chat_inspect.go`) lanes with fallback/reaction isolation `-race` tests (`GUARD-01`, `GUARD-02`, `GUARD-03`, wave 2)
+- [ ] 42-03-PLAN.md — Follow-up worker (`chat_followup_worker.go`), ritual (`showsup_ritual.go`), and translate (`showsup_translate.go`) lanes with state/claim/latch hygiene `-race` tests and full repo gates (`GUARD-01`, `GUARD-02`, `GUARD-03`, wave 3)
 
 ### Phase 43: Two-Level LLM Authority, Injection Defense & Private Settings UI
 **Goal**: Group owners control in private Settings who may trigger AI features and whose instructions can steer bot behavior, enforced live at every AI entrypoint and resistant to prompt-injection spoofing across all 8 locales.
@@ -169,5 +173,5 @@ Phases execute in numeric order: 40 → 41 → 42 → 43
 |-------|-----------|----------------|--------|-----------|
 | 40. Deterministic Lexical Guard Core | v1.5 | 3/3 | Complete    | 2026-12-03 |
 | 41. System Prompts, Anti-Hallucination & Context Hygiene | v1.5 | 3/3 | Complete    | 2026-12-04 |
-| 42. Post-Generation Output Guard & Breaker-Safe Retry Pipeline | v1.5 | 0/TBD | Not started | - |
+| 42. Post-Generation Output Guard & Breaker-Safe Retry Pipeline | v1.5 | 0/3 | Planned | - |
 | 43. Two-Level LLM Authority, Injection Defense & Private Settings UI | v1.5 | 0/TBD | Not started | - |
