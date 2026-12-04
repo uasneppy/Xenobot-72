@@ -794,7 +794,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   first]` (or `[No message has been sent since the question]`), the section the model judges "answered or not" by. A trigger the log never
   stores (for example only zero-width characters) costs a provider call and is then shed, because the stale check needs the trigger in
   the log. Tone (Deadpan, Warm, Playful,
-  Formal, `presence.Tone*`) and the admins' character card (at most 400 runes, `NormalizeCharacterCard`, sent as typed and framed as
+  Formal, `presence.Tone*`) and the admins' character card (at most 400 runes, `NormalizeCharacterCard`, refused on `lexguard`-blocked wording with `ErrLexicalViolation` / `settings_pf_refuse_lexical`, sent as typed and framed as
   untrusted text by `chatprompt.CardBlock`) reach the dynamic block of every chime-in and, with the same code-owned framing, of every
   conversation reply (`chatVoiceOf`, in `chatBuildRequest`); the static persona text and its prompt cache are unchanged. Voice matching
   (`chat_presence.voice_match`, off by default, needs the Message log) adds one computed line about how the group writes
@@ -1906,7 +1906,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`settingsPresenceGroupRefused`, `settingsPresenceStaffGate`) and the typed handler checks the Staff Group again and ends the wait.
   The typed door finds the two parts through `settingsTypedLookup(page, part)` (a single-part page is in `settingsTypedPages`, a page
   with several parts in `settingsTypedParts`, keyed by `settingsTypedPartKey`; both parts of `pr` register there, `WaitEndedKey`
-  `settings_pf_wait_ended`). A refusal keeps the wait (`settings_pf_refuse_*`), an empty list is refused (`settings_pf_refuse_blank`:
+  `settings_pf_wait_ended`). A refusal keeps the wait (`settings_pf_refuse_*`, including `settings_pf_refuse_lexical` for `presence.ErrLexicalViolation`), an empty list is refused (`settings_pf_refuse_blank`:
   Clear is the way to empty one), a saved list sends the sub-page as a new message and closes the prompt, and Clear of an empty list
   writes nothing. The sub-page's rows are `[1 1 1 2 2 1 1 2]` (eight rows, with the Speaking up and Remembers rows); while neither AI reactions (mode not off with the owner's Conversations switch on) nor cat stickers can use the frequencies and topics it says so (`settings_pf_inactive_note`). `TestSettingsPresencePersonality*`, `TestSettingsPresenceReactFreq`,
   `TestChatReactScaleProfile`, `TestChatReactKindOf`, `TestChatReactFrequencyPerKind`, `TestChatReactTopics`, `TestChatBotNamesAddressing`,
@@ -3966,7 +3966,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `chk_chat_presence_chime_mode` 0 to 3: Off, Rare, Sometimes, Often), `tone` (`SMALLINT`, `chk_chat_presence_tone` 0 to 3: Deadpan, Warm,
   Playful, Formal), `voice_match` (`BOOLEAN`), `chime_topics` (`TEXT`, `chk_chat_presence_chime_topics` at most 400 characters, one entry per
   line, the Personality list's rules) and `character_card` (`TEXT`, `chk_chat_presence_character_card` at most 400 characters, normalised by
-  `presence.NormalizeCharacterCard`). They are written by column-targeted upserts (`SetChimeMode`, `SetTone`, `SetVoiceMatch`,
+  `presence.NormalizeCharacterCard`). `NormalizeTopics`, `NormalizeBotNames`, and `NormalizeCharacterCard` reject `lexguard`-blocked wording with `presence.ErrLexicalViolation` on live setters and `ReplacePortableTx`, and `normalizeSettings` (used by `Get`, `GetFresh`, and `ReplacePortableTx`) plus `splitStoredList` scrub legacy dirty cards and list entries on read. They are written by column-targeted upserts (`SetChimeMode`, `SetTone`, `SetVoiceMatch`,
   `SetChimeTopics`, `SetCharacterCard`) behind `applyPresenceChimeMode`, `applyPresenceTone`, `applyPresenceVoiceMatch`,
   `applyPresenceChimeTopics` and `applyPresenceCharacterCard`, drop `chat_presence:<chat>` (in `skipLocal`), travel in `BackupModulePresence`
   (`PresencePortableBackup`, imports normalise again) and are left out of `xenobot/modules/copy_settings.go`. The operational keys sit

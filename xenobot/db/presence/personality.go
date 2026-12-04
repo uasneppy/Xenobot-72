@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
 // Reaction frequency of one kind of message (text, sticker, photo). Zero is the value a chat has
@@ -42,6 +44,8 @@ var (
 	// ErrListInvalid is returned for an entry with a character the list does not allow, or one that
 	// is too short.
 	ErrListInvalid = errors.New("presence: invalid entry")
+	// ErrLexicalViolation is returned when an entry contains wording blocked by lexical policy.
+	ErrLexicalViolation = errors.New("presence: prohibited wording")
 )
 
 // ValidReactFreq reports whether n is a stored frequency.
@@ -87,11 +91,15 @@ func splitStoredList(stored string) []string {
 	parts := strings.Split(stored, "\n")
 	out := make([]string, 0, len(parts))
 	for _, p := range parts {
-		if p = strings.TrimSpace(p); p != "" {
+		if p = strings.TrimSpace(p); p != "" && !lexguard.Check(p).Blocked {
 			out = append(out, p)
 		}
 	}
 	return out
+}
+
+func filterCleanStoredList(stored string) string {
+	return strings.Join(splitStoredList(stored), "\n")
 }
 
 // splitInputList splits a typed list on newlines, commas, semicolons and the CJK and Arabic commas.
@@ -145,7 +153,7 @@ func dedupeFold(list []string) []string {
 // NormalizeTopics reads a typed topic list (separated by commas, semicolons or new lines) into at most
 // MaxReactTopics topics of at most MaxTopicRunes each, without repeats. A topic may hold words and
 // spaces but no angle brackets, braces or backticks (it is shown to a model, so it stays plain). It
-// returns the list, or one of ErrListTooMany, ErrListTooLong and ErrListInvalid.
+// returns the list, or one of ErrListTooMany, ErrListTooLong, ErrListInvalid, and ErrLexicalViolation.
 func NormalizeTopics(raw string) ([]string, error) {
 	list := dedupeFold(splitInputList(raw))
 	if len(list) > MaxReactTopics {
@@ -158,6 +166,9 @@ func NormalizeTopics(raw string) ([]string, error) {
 		if strings.ContainsAny(t, "<>{}`[]\\|") {
 			return nil, ErrListInvalid
 		}
+		if lexguard.Check(t).Blocked {
+			return nil, ErrLexicalViolation
+		}
 	}
 	return list, nil
 }
@@ -165,6 +176,7 @@ func NormalizeTopics(raw string) ([]string, error) {
 // NormalizeBotNames reads a typed list of extra names the bot answers to: at most MaxBotNames names of
 // MaxBotNameRunes runes at most, each one word of letters, digits, hyphen, underscore or apostrophe
 // (the name must start with a letter or digit, so it can never start with / or @), without repeats.
+// It returns ErrLexicalViolation when any entry contains wording blocked by lexical policy.
 func NormalizeBotNames(raw string) ([]string, error) {
 	list := dedupeFold(splitInputList(raw))
 	if len(list) > MaxBotNames {
@@ -186,6 +198,9 @@ func NormalizeBotNames(raw string) ([]string, error) {
 			if !ok {
 				return nil, ErrListInvalid
 			}
+		}
+		if lexguard.Check(n).Blocked {
+			return nil, ErrLexicalViolation
 		}
 	}
 	return list, nil

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
 // Speaking settings (Phase 37): how often the bot speaks up unprompted, its tone, whether it follows
@@ -63,8 +65,9 @@ func (s Settings) ChimeTopicList() []string { return splitStoredList(s.ChimeTopi
 
 // NormalizeCharacterCard cleans a typed character card: control, format and private-use characters are
 // dropped and every run of white space becomes one space, so the card is one plain line. A blank card is
-// valid and means no card. It returns ErrListTooLong for a card of more than MaxCardRunes runes. The card
-// is shown to a model, so it is only ever stored through this function.
+// valid and means no card. It returns ErrListTooLong for a card of more than MaxCardRunes runes, and
+// ErrLexicalViolation when the card contains wording blocked by lexical policy. The card is shown to a
+// model, so it is only ever stored through this function.
 func NormalizeCharacterCard(raw string) (string, error) {
 	var b strings.Builder
 	for _, r := range raw {
@@ -79,6 +82,9 @@ func NormalizeCharacterCard(raw string) (string, error) {
 	card := strings.Join(strings.Fields(b.String()), " ")
 	if utf8.RuneCountInString(card) > MaxCardRunes {
 		return "", ErrListTooLong
+	}
+	if lexguard.Check(card).Blocked {
+		return "", ErrLexicalViolation
 	}
 	return card, nil
 }

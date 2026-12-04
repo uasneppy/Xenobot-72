@@ -1027,6 +1027,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_pf_refuse_names_long":     {58, 66},
 	"settings_pf_refuse_names_invalid":  {144, 160},
 	"settings_pf_refuse_blank":          {68, 82},
+	"settings_pf_refuse_lexical":        {68, 82},
 	"settings_pf_inactive_note":         {156, 172},
 	"settings_pf_wait_ended":            {80, 94},
 	"settings_ps_title":                 {14, 20},

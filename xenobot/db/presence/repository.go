@@ -203,8 +203,12 @@ func normalizeSettings(s Settings) Settings {
 	s.ReactTextFreq = normalizeReactFreq(s.ReactTextFreq)
 	s.ReactStickerFreq = normalizeReactFreq(s.ReactStickerFreq)
 	s.ReactPhotoFreq = normalizeReactFreq(s.ReactPhotoFreq)
+	s.ReactTopics = filterCleanStoredList(s.ReactTopics)
+	s.BotNames = filterCleanStoredList(s.BotNames)
 	s.ChimeMode = normalizeChimeMode(s.ChimeMode)
 	s.Tone = normalizeTone(s.Tone)
+	s.ChimeTopics = filterCleanStoredList(s.ChimeTopics)
+	s.CharacterCard = normalizedCard(s.CharacterCard)
 	return s
 }
 
