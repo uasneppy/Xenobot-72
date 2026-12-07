@@ -9,13 +9,14 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
 // A group's conversation memory, all in Redis (xenobot:chat:*), outside the xenobot:cache: prefix so
 // CLEAR_CACHE_ON_STARTUP keeps it, and deleted when the owner turns conversations off
 // (applyChatEnabled). It holds only what was addressed to the bot and the bot's own replies: the
-// transcript keeps the newest 12 lines for 2 hours, the set of the feature's message IDs the
-// newest 200 for 24 hours. It holds no user ID or username.
+// transcript keeps the newest 12 lines per topic for 2 hours, the set of the feature's message IDs
+// the newest 200 for 24 hours. It holds no user ID or username.
 
 const (
 	// chatRedisTimeout bounds one Redis round trip of the conversation feature.
@@ -24,6 +25,8 @@ const (
 	chatHistoryMax = 12
 	// chatHistoryTTL is how long the transcript lives after its last line.
 	chatHistoryTTL = 2 * time.Hour
+	// chatHistoryThreadsTTL is how long the tracked topic-ID set lives, outliving 2h topic keys.
+	chatHistoryThreadsTTL = chatHistoryTTL + time.Hour
 	// chatHistoryTextRunes is how much of a line's text the transcript keeps.
 	chatHistoryTextRunes = 600
 	// chatMineMax is how many of the feature's message IDs a chat keeps.
@@ -44,22 +47,33 @@ type chatHistoryEntry struct {
 	At        int64 `json:"at"`
 }
 
-// chatReadHistory returns the chat's recent conversation, oldest first. A Redis error or an entry
-// that does not parse is left out: the reply then has less context, never none.
+// chatReadHistory returns the chat's recent General conversation, oldest first. A Redis error or an
+// entry that does not parse is left out: the reply then has less context, never none.
 func chatReadHistory(ctx context.Context, client *redis.Client, chatID int64) []chatprompt.Turn {
-	turns, _ := chatReadHistoryWithIDs(ctx, client, chatID)
+	return chatReadHistoryThread(ctx, client, chatID, 0)
+}
+
+// chatReadHistoryThread returns a topic's recent conversation, oldest first.
+func chatReadHistoryThread(ctx context.Context, client *redis.Client, chatID, threadID int64) []chatprompt.Turn {
+	turns, _ := chatReadHistoryWithIDsThread(ctx, client, chatID, threadID)
 	return turns
 }
 
-// chatReadHistoryWithIDs returns the chat's recent conversation oldest first together with the set
-// of decoded MessageIDs (> 0) so ambient room context can deduplicate against prior turns.
+// chatReadHistoryWithIDs returns the chat's recent General conversation oldest first together with
+// the set of decoded MessageIDs (> 0) so ambient room context can deduplicate against prior turns.
 func chatReadHistoryWithIDs(ctx context.Context, client *redis.Client, chatID int64) ([]chatprompt.Turn, map[int64]bool) {
+	return chatReadHistoryWithIDsThread(ctx, client, chatID, 0)
+}
+
+// chatReadHistoryWithIDsThread returns a topic's recent conversation oldest first together with the
+// set of decoded MessageIDs (> 0).
+func chatReadHistoryWithIDsThread(ctx context.Context, client *redis.Client, chatID, threadID int64) ([]chatprompt.Turn, map[int64]bool) {
 	if client == nil {
 		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
 	defer cancel()
-	raw, err := client.LRange(ctx, chatHistoryKey(chatID), 0, chatHistoryMax-1).Result()
+	raw, err := client.LRange(ctx, chatHistoryThreadKey(chatID, threadID), 0, chatHistoryMax-1).Result()
 	if err != nil {
 		return nil, nil
 	}
@@ -82,15 +96,21 @@ func chatReadHistoryWithIDs(ctx context.Context, client *redis.Client, chatID in
 	return turns, ids
 }
 
-// chatReadHistoryEntries returns the chat's transcript entries, oldest first, with their roles and message IDs.
-// A Redis error or an entry that does not parse is left out: the reader then has less context, never none.
+// chatReadHistoryEntries returns the chat's General transcript entries, oldest first, with their
+// roles and message IDs.
 func chatReadHistoryEntries(ctx context.Context, client *redis.Client, chatID int64) []chatHistoryEntry {
+	return chatReadHistoryEntriesThread(ctx, client, chatID, 0)
+}
+
+// chatReadHistoryEntriesThread returns a topic's transcript entries, oldest first, with their roles
+// and message IDs. A Redis error or an entry that does not parse is left out.
+func chatReadHistoryEntriesThread(ctx context.Context, client *redis.Client, chatID, threadID int64) []chatHistoryEntry {
 	if client == nil {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
 	defer cancel()
-	raw, err := client.LRange(ctx, chatHistoryKey(chatID), 0, chatHistoryMax-1).Result()
+	raw, err := client.LRange(ctx, chatHistoryThreadKey(chatID, threadID), 0, chatHistoryMax-1).Result()
 	if err != nil {
 		return nil
 	}
@@ -112,10 +132,14 @@ func chatHistoryEntryIsDraft(entry chatHistoryEntry) bool {
 	return entry.Role == "b" && chatDraftShown(entry.Text)
 }
 
-// chatRecordExchange stores one answered exchange: the member's line and the bot's reply in the
-// transcript, and the reply's message ID in the set of the feature's own messages, in one
-// transaction. It is best effort: a failure costs the next reply some context.
+// chatRecordExchange stores one answered General exchange in the transcript and reply ID set.
 func chatRecordExchange(client *redis.Client, chatID int64, member chatHistoryEntry, reply chatHistoryEntry) error {
+	return chatRecordExchangeThread(client, chatID, 0, member, reply)
+}
+
+// chatRecordExchangeThread stores one answered exchange in the topic-scoped transcript and the
+// reply's message ID in the set of the feature's own messages, in one transaction.
+func chatRecordExchangeThread(client *redis.Client, chatID, threadID int64, member chatHistoryEntry, reply chatHistoryEntry) error {
 	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
 	defer cancel()
 	member.Role, reply.Role = "u", "b"
@@ -130,12 +154,57 @@ func chatRecordExchange(client *redis.Client, chatID int64, member chatHistoryEn
 	if err != nil {
 		return err
 	}
-	historyKey, mineKey := chatHistoryKey(chatID), chatMineKey(chatID)
+	historyKey, mineKey := chatHistoryThreadKey(chatID, threadID), chatMineKey(chatID)
 	_, err = client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
 		pipe.LPush(ctx, historyKey, memberJSON, replyJSON)
 		pipe.LTrim(ctx, historyKey, 0, chatHistoryMax-1)
 		pipe.Expire(ctx, historyKey, chatHistoryTTL)
+		if threadID > 0 {
+			threadsKey := chatHistoryThreadsKey(chatID)
+			pipe.SAdd(ctx, threadsKey, strconv.FormatInt(threadID, 10))
+			pipe.Expire(ctx, threadsKey, chatHistoryThreadsTTL)
+		}
 		chatRememberOwnPipe(ctx, pipe, mineKey, reply.MessageID)
+		return nil
+	})
+	return err
+}
+
+// chatRecordBotTurn atomically records a standalone companion bot message in :mine and, when its
+// cleaned, lexguard-safe text is non-empty, appends it as a bot turn in the topic's transcript.
+func chatRecordBotTurn(client *redis.Client, chatID, threadID int64, reply chatHistoryEntry) error {
+	if client == nil || reply.MessageID <= 0 {
+		return nil
+	}
+	reply.Role = "b"
+	reply.Name = ""
+	reply.Text = chatprompt.Clean(reply.Text, chatHistoryTextRunes)
+	if reply.Text != "" && lexguard.Check(reply.Text).Blocked {
+		reply.Text = ""
+	}
+	var replyJSON []byte
+	if reply.Text != "" {
+		var err error
+		replyJSON, err = json.Marshal(reply)
+		if err != nil {
+			return err
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	historyKey, mineKey := chatHistoryThreadKey(chatID, threadID), chatMineKey(chatID)
+	_, err := client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+		chatRememberOwnPipe(ctx, pipe, mineKey, reply.MessageID)
+		if len(replyJSON) > 0 {
+			pipe.LPush(ctx, historyKey, replyJSON)
+			pipe.LTrim(ctx, historyKey, 0, chatHistoryMax-1)
+			pipe.Expire(ctx, historyKey, chatHistoryTTL)
+			if threadID > 0 {
+				threadsKey := chatHistoryThreadsKey(chatID)
+				pipe.SAdd(ctx, threadsKey, strconv.FormatInt(threadID, 10))
+				pipe.Expire(ctx, threadsKey, chatHistoryThreadsTTL)
+			}
+		}
 		return nil
 	})
 	return err

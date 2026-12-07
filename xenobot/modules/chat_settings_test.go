@@ -267,3 +267,94 @@ func TestApplyChatJudgeTo(t *testing.T) {
 		t.Fatalf("a failed write: %+v", r)
 	}
 }
+
+func TestChatWipeMemoryTopics(t *testing.T) {
+	t.Run("wipes General, tracked topics, :ht, and :mine while sparing other chats", func(t *testing.T) {
+		mr, client := withChatRedis(t)
+		chatID := uniqueModuleChatID()
+		otherChat := chatID - 1
+
+		if err := chatRecordExchangeThread(client, chatID, 0,
+			chatHistoryEntry{Name: "Alice", Text: "general q", MessageID: 10},
+			chatHistoryEntry{Text: "general a", MessageID: 11}); err != nil {
+			t.Fatal(err)
+		}
+		if err := chatRecordExchangeThread(client, chatID, 10,
+			chatHistoryEntry{Name: "Bob", Text: "topic 10 q", MessageID: 12},
+			chatHistoryEntry{Text: "topic 10 a", MessageID: 13}); err != nil {
+			t.Fatal(err)
+		}
+		if err := chatRecordExchangeThread(client, chatID, 20,
+			chatHistoryEntry{Name: "Carol", Text: "topic 20 q", MessageID: 14},
+			chatHistoryEntry{Text: "topic 20 a", MessageID: 15}); err != nil {
+			t.Fatal(err)
+		}
+		if err := chatRecordExchangeThread(client, otherChat, 0,
+			chatHistoryEntry{Name: "Dan", Text: "other general", MessageID: 20},
+			chatHistoryEntry{Text: "other general a", MessageID: 21}); err != nil {
+			t.Fatal(err)
+		}
+		if err := chatRecordExchangeThread(client, otherChat, 10,
+			chatHistoryEntry{Name: "Eve", Text: "other topic 10", MessageID: 22},
+			chatHistoryEntry{Text: "other topic 10 a", MessageID: 23}); err != nil {
+			t.Fatal(err)
+		}
+
+		for _, key := range []string{
+			chatHistoryKey(chatID),
+			chatHistoryThreadKey(chatID, 10),
+			chatHistoryThreadKey(chatID, 20),
+			chatHistoryThreadsKey(chatID),
+			chatMineKey(chatID),
+		} {
+			if !mr.Exists(key) {
+				t.Fatalf("expected key %s to exist before wipe", key)
+			}
+		}
+
+		chatWipeMemory(chatID)
+
+		for _, key := range []string{
+			chatHistoryKey(chatID),
+			chatHistoryThreadKey(chatID, 10),
+			chatHistoryThreadKey(chatID, 20),
+			chatHistoryThreadsKey(chatID),
+			chatMineKey(chatID),
+		} {
+			if mr.Exists(key) {
+				t.Errorf("key %s survived chatWipeMemory", key)
+			}
+		}
+		for _, key := range []string{
+			chatHistoryKey(otherChat),
+			chatHistoryThreadKey(otherChat, 10),
+			chatHistoryThreadsKey(otherChat),
+			chatMineKey(otherChat),
+		} {
+			if !mr.Exists(key) {
+				t.Errorf("other chat key %s was deleted by chatWipeMemory", key)
+			}
+		}
+	})
+
+	t.Run("empty :ht fallback still deletes :h, :mine, and :ht", func(t *testing.T) {
+		mr, _ := withChatRedis(t)
+		chatID := uniqueModuleChatID()
+		_ = mr.Set(chatHistoryKey(chatID), "legacy-general")
+		_ = mr.Set(chatMineKey(chatID), "legacy-mine")
+		_, _ = mr.SAdd(chatHistoryThreadsKey(chatID), "not-an-int")
+
+		chatWipeMemory(chatID)
+
+		if mr.Exists(chatHistoryKey(chatID)) || mr.Exists(chatMineKey(chatID)) || mr.Exists(chatHistoryThreadsKey(chatID)) {
+			t.Error("fallback wipe left :h, :mine, or :ht behind")
+		}
+	})
+
+	t.Run("nil client is a no-op", func(t *testing.T) {
+		previous := chatRedisClient
+		chatRedisClient = func() *redis.Client { return nil }
+		t.Cleanup(func() { chatRedisClient = previous })
+		chatWipeMemory(uniqueModuleChatID())
+	})
+}

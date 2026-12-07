@@ -345,7 +345,7 @@ func chatProcessJob(job chatJob) {
 	job.lore = chatLoreFor(ctx, job.chatID)
 	chatSendTyping(ctx, job.bot, job)
 	languageCode, languageOwn := chatLanguageName(ctx, job.chatID)
-	history, historyIDs := chatReadHistoryWithIDs(ctx, client, job.chatID)
+	history, historyIDs := chatReadHistoryWithIDsThread(ctx, client, job.chatID, job.threadID)
 	history = chatDropForeignBotTurns(history, languageCode)
 	ambient := chatAmbientContextTurns(ctx, client, job, historyIDs)
 	var media chatDownloadedMedia
@@ -423,7 +423,7 @@ func chatProcessJob(job chatJob) {
 	now := time.Now().Unix()
 	member := chatHistoryEntry{Name: job.turn.Name, Text: job.turn.Text, MessageID: job.messageID, At: now}
 	reply := chatHistoryEntry{Text: text, MessageID: sent.MessageId, At: now}
-	if err := chatRecordExchange(client, job.chatID, member, reply); err != nil {
+	if err := chatRecordExchangeThread(client, job.chatID, job.threadID, member, reply); err != nil {
 		log.WithFields(fields).Debug("[Chat] the exchange could not be recorded")
 	}
 	log.WithFields(fields).Debugf("[Chat] answered (%d input, %d output tokens)", answer.InputTokens, answer.OutputTokens)

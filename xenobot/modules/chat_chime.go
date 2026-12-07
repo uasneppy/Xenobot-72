@@ -343,7 +343,7 @@ func chatChimeDecide(ctx, root context.Context, client *redis.Client, job chatCh
 	if v := chatChimeReserve(client, job); v.done() {
 		return "", chatAnswer{}, v
 	}
-	request := chatChimeRequest(ctx, job, entries, chatReadHistoryEntries(ctx, client, job.chatID))
+	request := chatChimeRequest(ctx, job, entries, chatReadHistoryEntriesThread(ctx, client, job.chatID, job.threadID))
 
 	answer, err := chatConverse(ctx, root, chatCall{Lane: "chime", ChatID: job.chatID}, job.provider, request)
 	if err != nil {
@@ -480,7 +480,7 @@ func chatChimeProcessJob(job chatChimeJob) {
 	now := time.Now().Unix()
 	member := chatHistoryEntry{Name: job.turn.Name, Text: job.turn.Text, MessageID: job.messageID, At: now}
 	reply := chatHistoryEntry{Text: text, MessageID: sent.MessageId, At: now}
-	if err := chatRecordExchange(client, job.chatID, member, reply); err != nil {
+	if err := chatRecordExchangeThread(client, job.chatID, job.threadID, member, reply); err != nil {
 		log.WithFields(fields).Debug("[Chime] the exchange could not be recorded")
 	}
 	log.WithFields(fields).Debugf("[Chime] posted (%d input, %d output tokens)", answer.InputTokens, answer.OutputTokens)

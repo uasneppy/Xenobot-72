@@ -704,3 +704,57 @@ func TestChatVocativeAddressing(t *testing.T) {
 		t.Fatalf("staff group reactJobs = %d, want still 2", got)
 	}
 }
+
+// TestChatTopicHistoryIsolation holds CONT-02: rolling Redis history isolates (chatID, threadID)
+// across Topic 10, Topic 20, and General (0), and disabling Conversations wipes every topic key.
+func TestChatTopicHistoryIsolation(t *testing.T) {
+	env := newChatEnv(t)
+	chatSwap(t, &chatCooldown, time.Millisecond)
+	alice, bob, carol := env.member("Alice"), env.member("Bob"), env.member("Carol")
+
+	env.provider.script(
+		chatAnswerText("Topic10-Reply1"),
+		chatAnswerText("Topic20-Reply1"),
+		chatAnswerText("General-Reply1"),
+		chatAnswerText("Topic10-Reply2"),
+	)
+
+	env.deliver(chatTopicMention(env, alice, 10, "topic ten question"))
+	env.mr.FastForward(time.Second)
+	env.deliver(chatTopicMention(env, bob, 20, "topic twenty question"))
+	env.mr.FastForward(time.Second)
+	env.deliver(chatTopicMention(env, carol, 0, "general question"))
+	env.mr.FastForward(time.Second)
+	env.deliver(chatTopicMention(env, alice, 10, "topic ten followup"))
+
+	calls := env.provider.calls()
+	if len(calls) != 4 {
+		t.Fatalf("provider calls = %d, want 4", len(calls))
+	}
+	user := calls[3].User
+	if !strings.Contains(user, "[Recent conversation, oldest first]") ||
+		!strings.Contains(user, "Alice: topic ten question") ||
+		!strings.Contains(user, "Xenobot-72: Topic10-Reply1") {
+		t.Fatalf("Topic 10 follow-up missing Topic 10 history:\n%s", user)
+	}
+	for _, leaked := range []string{"topic twenty question", "Topic20-Reply1", "general question", "General-Reply1"} {
+		if strings.Contains(user, leaked) {
+			t.Fatalf("Topic 10 follow-up leaked %q from another thread:\n%s", leaked, user)
+		}
+	}
+
+	if res := applyChatEnabled(context.Background(), env.chatID, false, 1); res.Outcome != chatApplied {
+		t.Fatalf("applyChatEnabled(false) = %+v", res)
+	}
+	for _, key := range []string{
+		chatHistoryKey(env.chatID),
+		chatHistoryThreadKey(env.chatID, 10),
+		chatHistoryThreadKey(env.chatID, 20),
+		chatHistoryThreadsKey(env.chatID),
+		chatMineKey(env.chatID),
+	} {
+		if env.mr.Exists(key) {
+			t.Errorf("key %s remained after disabling Conversations", key)
+		}
+	}
+}

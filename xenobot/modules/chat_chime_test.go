@@ -861,3 +861,76 @@ func TestChimeRequestConversation(t *testing.T) {
 		}
 	})
 }
+
+func TestChimeTopicHistoryIsolation(t *testing.T) {
+	env := newChimeEnv(t, presence.ChimeModeSometimes)
+	alice, bob := env.member("Alice"), env.member("Bob")
+
+	// Seed Topic 10 and Topic 20 message logs plus Topic 10 / Topic 20 / General transcript exchanges,
+	// and a standalone bot turn from chatRecordBotTurn in Topic 10.
+	base := env.message(alice, "").MessageId
+	if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{
+		MessageID: base + 1, UserID: bob.Id, Name: "Bob", Text: "topic 10 prior msg", Thread: 10, At: time.Now().Unix() - 120,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{
+		MessageID: base + 2, UserID: bob.Id, Name: "Bob", Text: "topic 20 prior msg", Thread: 20, At: time.Now().Unix() - 110,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+	if err := chatRecordExchangeThread(env.rc, env.chatID, 10,
+		chatHistoryEntry{Name: "Bob", Text: "topic 10 prior msg", MessageID: base + 1, At: now},
+		chatHistoryEntry{Text: "Topic10-Bot-Reply", MessageID: base + 10, At: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := chatRecordExchangeThread(env.rc, env.chatID, 20,
+		chatHistoryEntry{Name: "Bob", Text: "topic 20 prior msg", MessageID: base + 2, At: now},
+		chatHistoryEntry{Text: "Topic20-Bot-Reply", MessageID: base + 11, At: now}); err != nil {
+		t.Fatal(err)
+	}
+	// Standalone bot turn without a preceding user turn in inThread must be skipped harmlessly.
+	if err := chatRecordBotTurn(env.rc, env.chatID, 10, chatHistoryEntry{Text: "Standalone-Bot-Verdict", MessageID: base + 12, At: now}); err != nil {
+		t.Fatal(err)
+	}
+
+	msg := env.message(alice, chimeEligibleText)
+	msg.MessageId = base + 20
+	msg.IsTopicMessage, msg.MessageThreadId = true, 10
+	if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{
+		MessageID: msg.MessageId, UserID: alice.Id, Name: "Alice", Text: msg.Text, Thread: 10, At: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	job := env.job(msg, chatprompt.ChimeMessage, presence.ChimeModeSometimes)
+
+	env.provider.script(chatAnswerText(chimeSayGood))
+	chatChimeProcessJob(job)
+
+	calls := env.provider.calls()
+	if len(calls) != 1 {
+		t.Fatalf("provider calls = %d, want 1", len(calls))
+	}
+	user := calls[0].User
+	if !strings.Contains(user, "Xenobot-72: Topic10-Bot-Reply") {
+		t.Fatalf("chime request missing Topic 10 bot reply:\n%s", user)
+	}
+	if strings.Contains(user, "Topic20-Bot-Reply") {
+		t.Fatalf("chime request leaked Topic 20 bot reply:\n%s", user)
+	}
+	if strings.Contains(user, "Standalone-Bot-Verdict") {
+		t.Fatalf("chimeConversation unexpectedly included standalone bot turn without user turn:\n%s", user)
+	}
+
+	// Verify chime-in recorded its exchange into Topic 10's :h:10, not General :h or Topic 20 :h:20.
+	if turns10 := chatReadHistoryThread(context.Background(), env.rc, env.chatID, 10); len(turns10) == 0 || turns10[len(turns10)-1].Text != chimeSayGoodText {
+		t.Fatalf("Topic 10 history = %+v, want final chime turn", turns10)
+	}
+	if turns0 := chatReadHistoryThread(context.Background(), env.rc, env.chatID, 0); len(turns0) != 0 {
+		t.Fatalf("General history polluted by Topic 10 chime: %+v", turns0)
+	}
+	if turns20 := chatReadHistoryThread(context.Background(), env.rc, env.chatID, 20); len(turns20) != 2 {
+		t.Fatalf("Topic 20 history length = %d, want still 2", len(turns20))
+	}
+}
