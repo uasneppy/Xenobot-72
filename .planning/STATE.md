@@ -3,14 +3,14 @@ gsd_state_version: "1.0"
 milestone: v1.6
 milestone_name: Community Companion
 status: planning
-last_updated: "2026-12-07T19:05:00Z"
+last_updated: "2026-12-07T20:18:00Z"
 last_activity: 2026-12-07
 progress:
   total_phases: 4
-  completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
-  percent: 0
+  completed_phases: 1
+  total_plans: 2
+  completed_plans: 2
+  percent: 25
 ---
 
 # Project State
@@ -21,21 +21,21 @@ See: .planning/PROJECT.md (updated 2026-12-07)
 See: .planning/ROADMAP.md (v1.6 Community Companion — Phases 44–47)
 
 **Core value:** My trusted staff can protect every one of my communities from one place. We act on a bad actor across all groups at once, and the bot never lets anyone act in a group where they aren't an admin.
-**Current focus:** Phase 44 — Continuity & Persona Polish (Ready to plan)
+**Current focus:** Phase 45 — Natural Presence Upgrade (Ready to plan)
 
 ## Current Position
 
-Phase: 44 of 47 (Continuity & Persona Polish) — Phase 1 of 4 in v1.6
+Phase: 45 of 47 (Natural Presence Upgrade) — Phase 2 of 4 in v1.6
 Plan: 0 of TBD in current phase
 Status: Ready to plan
-Last activity: 2026-12-07 — Roadmap created for Milestone v1.6 (Phases 44–47, 16/16 requirements mapped)
+Last activity: 2026-12-07 — Phase 44 verified and complete (`44-VERIFICATION.md`, `CONT-01..04` satisfied)
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [███░░░░░░░] 25%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 174
+- Total plans completed: 176
 - Average duration: -
 - Total execution time: 0.0 hours
 
@@ -64,6 +64,7 @@ Progress: [░░░░░░░░░░] 0%
 | 40 | 3 | - | - |
 | 41 | 3 | - | - |
 | 42 | 3 | - | - |
+| 44 | 2 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -287,6 +288,8 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 42 P01 | 10min | 3 tasks | 4 files |
 | Phase 42 P02 | 7min | 3 tasks | 4 files |
 | Phase 42 P03 | 18min | 3 tasks | 4 files |
+| Phase 44 P01 | 28min | 3 tasks | 22 files |
+| Phase 44 P02 | 20min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -295,6 +298,7 @@ Progress: [░░░░░░░░░░] 0%
 Decisions are logged in the PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
+- [Phase 44]: Verified complete (`44-VERIFICATION.md`, `CONT-01..04`): topic history isolates under `:h:<threadID>` + `:ht` (3h TTL) with single-slot `chatWipeMemory`; `chatJobOf` remains deterministic (zero Redis) while `chatProcessJob` deduplicates `historyIDs[job.quotedMessageID]`; `chatRecordBotTurn` records unescaped plain text across `/inspect`, tie-breakers, follow-ups, rituals, and banter while PM/Staff briefs stay isolated; small-group lore gate uses `:lore:last` (`presenceLoreLastRunKey`, 7d TTL) and `chatLoreWipe` preserves `:lore:day:<day>`; EN/UK empathy gear-shift stays `<= 12,000` tokens (`uk` 1,523 runes headroom).
 - [v1.6 Roadmap]: Four sequential phases continuing from v1.5 Phase 43 (`phase_naming: "sequential"`): Phase 44 Continuity & Persona Polish (`CONT-01..04`), Phase 45 Natural Presence Upgrade (`FLOW-01`, `CHIME-01`, `BANTR-01`, `RIT-01..02`), Phase 46 Deeper Memory, Recognition & Transparency (`MEM-01..03`), and Phase 47 Feature Discoverability, Birthdays, Milestones & Full Parity (`DISC-01`, `MIL-01..03`). 16/16 requirements mapped.
 - [v1.6 Roadmap]: Zero new external dependencies, zero new `main.go` shutdown drains, zero new handler groups, and zero new top-level settings pages (`len(settingsPages) == 31`, `settingsMainOwnerRows == 17`, `pr` `8/8` `kb[1]` untouched); all async jobs run inside `StopChat` (`chatJobs`/`chatDraining`/`chatContext()`) and `StartShowsUpWorker`, keeping the `70 s` webhook worst-case shutdown inside `stop_grace_period: 75s`.
 - [v1.6 Roadmap]: Collision-free UI & storage contracts — `cb` (`settingsActPresenceCommunity`) replaces `pg` (taken in `settings_staff.go`) off `pc`; sticker/GIF mood tags reuse `ChatPresenceMedia.Label` (`Sticker.Emoji` fallback); forum topic history isolates on `:h:<threadID>` + `:ht` while keeping `threadID <= 0` on `:h`; rolling-deploy-safe `presence.Settings` msgpack tags (`af`, `rcm`, `cmd`, `rmh`, `rnh`, `rtid`, `wd`, `wy`, `wh`, `rm`, `bd`, `bh`, `ms`, `wb`) with `copy_settings.go` untouched.
@@ -626,12 +630,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-07T19:05:00Z
-Stopped at: Created Milestone v1.6 roadmap (Phases 44–47)
+Last session: 2026-12-07T20:18:00Z
+Stopped at: Verified and completed Phase 44 (Continuity & Persona Polish); ready to plan Phase 45
 Resume file: None
 
 ## Operator Next Steps
 
-- Review `.planning/ROADMAP.md`, `.planning/STATE.md`, and `.planning/REQUIREMENTS.md` (`16/16` requirements mapped across Phases 44–47).
-- Plan Phase 44 (Continuity & Persona Polish) with `/gsd-plan-phase 44` once the roadmap is approved.
+- Phase 44 verified complete (`44-VERIFICATION.md`, `4/4` success criteria, `CONT-01..04` complete; non-blocking Medium/Low follow-ups recorded: `chatJobOf` `gocyclo` refactor on next `chat_watch.go` touch and removing duplicated `## Commits` tail at `AGENTS.md:8187-8191`).
+- Plan Phase 45 (Natural Presence Upgrade) with `/gsd-plan-phase 45`.
 - Deferred v1.5 Phase 43 items (CI `test-postgres-integrity`, `WR-03` deploy order acceptance, and live Telegram check) remain recorded in `.planning/milestones/v1.5-phases/43-two-level-llm-authority-injection-defense-private-settings-ui/43-VERIFICATION.md`.

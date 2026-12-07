@@ -106,7 +106,7 @@ Full phase details, success criteria, verification, and plan lists: [milestones/
 - Integer phases (44–47) continue sequentially from v1.5's completed Phase 43 (`phase_naming: "sequential"`).
 - Decimal phases (e.g., 44.1, 45.1): Urgent insertions (marked with INSERTED).
 
-- [ ] **Phase 44: Continuity & Persona Polish** - Zero-migration reply-to-bot continuity across all companion producers, forum topic-isolated rolling history, EN/UK empathy warmth gear-shift (`<= 12k` tokens), and 24h + `>= 30`-message small-group lore cadence fallback
+- [x] **Phase 44: Continuity & Persona Polish** - Zero-migration reply-to-bot continuity across all companion producers, forum topic-isolated rolling history, EN/UK empathy warmth gear-shift (`<= 12k` tokens), and 24h + `>= 30`-message small-group lore cadence fallback (completed 2026-12-07)
 - [ ] **Phase 45: Natural Presence Upgrade** - Migration `20261208120000_add_companion_presence_upgrade.sql`, opt-in active-floor continuation window (`af` on `pc`), vision-aware photo/meme/caption chime-ins (`cm` on `ps`), mood-aware sticker/GIF banter (`md`/`pp` on `pe`), lore-aware configurable-hour/topic rituals (`/setritual`/`/unsetritual`, `pi` sub-page off `pa`, `rh`/`nh`/`po`), and Weekly Facility Digest (`wd`/`wy`/`wh` on `pi`)
 - [ ] **Phase 46: Deeper Memory, Recognition & Transparency** - Chime-ins reading triggering member's `lexguard`-cleaned notes, PM-delivered `/memories` self-inspection and hash-CAS pruning (`mem|v1`, live `GetChatMember`, compacted `chat_help_msg <= 3,996` UTF-16, `factsheet.go` sync), and opt-in room-life memory & follow-up capture (`rm` on `pm`) with strict `/forgetme` & leave cleanup
 - [ ] **Phase 47: Feature Discoverability, Birthdays, Milestones & Full Parity** - Migration `20261209120000_add_birthdays_and_milestones.sql`, dynamic `/features` card, opt-in MM-DD `/birthday` (`bdy|v1`) with once-per-year waking-hour greeting and full retention cleanup, round member-count milestones (`ms`) and returning-regular welcome-back (`wb`), `cb` Community & Birthdays sub-page off `pc`, and complete 8-locale/docs/fact-sheet/backup/`AGENTS.md` parity
@@ -134,9 +134,9 @@ Full phase details, success criteria, verification, and plan lists: [milestones/
   2. Rolling Redis conversation history is strictly isolated per `(chatID, threadID)` (`:h` for `threadID <= 0`, `:h:<threadID>` for `threadID > 0`, tracked in `:ht`), never leaking turns across forum topics, and disabling Conversations deletes `:h`, `:mine`, `:ht`, and all tracked `:h:<threadID>` keys atomically in one `{<chatID>}` Redis pipeline.
   3. Genuine member distress, grief, illness, or heartfelt milestones in both English and Ukrainian trigger the compact in-character empathy gear-shift—dropping facility sarcasm and joke deflection for quiet, unadorned steadiness—while `StaticSystemText()` and `StaticSystemTextFor("uk")` both stay `<= 12,000` tokens with all `# Canon rules`, anti-hallucination rules, and zero dynamic state unchanged.
   4. Smaller opted-in groups trigger lore extraction via `chatLoreGateScript` on either `>= 150` accumulated logged messages OR `>= 30` messages after `>= 24h` since the window's first counted message (`:lore:since`), reacting solely on `chatLogRecord` inside the existing `6h` cooldown, `3/day` cap, `chatGuardEnforce`, and `lexguard` hygiene.
-**Plans**: 2 plans
-- [ ] `44-01-PLAN.md` — Reply-to-bot continuity across all companion producers & topic-isolated rolling history (`CONT-01`, `CONT-02`)
-- [ ] `44-02-PLAN.md` — Compact EN/UK empathy warmth gear-shift, small-group lore cadence fallback, and `AGENTS.md` sync (`CONT-03`, `CONT-04`)
+**Plans**: 2/2 plans complete
+- [x] `44-01-PLAN.md` — Reply-to-bot continuity across all companion producers & topic-isolated rolling history (`CONT-01`, `CONT-02`)
+- [x] `44-02-PLAN.md` — Compact EN/UK empathy warmth gear-shift, small-group lore cadence fallback, and `AGENTS.md` sync (`CONT-03`, `CONT-04`)
 
 ### Phase 45: Natural Presence Upgrade
 **Goal**: Opted-in communities get natural multi-turn floor flow, vision-aware meme chime-ins, mood-matched sticker/GIF banter, configurable lore-aware rituals, and an optional Weekly Facility Digest inside existing `StopChat`, `BackupModulePresence`, and `pr` sub-page bounds.
@@ -195,7 +195,7 @@ Phases execute in numeric order: 44 → 45 → 46 → 47
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 44. Continuity & Persona Polish | v1.6 | 0/2 | Planned | - |
+| 44. Continuity & Persona Polish | v1.6 | 2/2 | Complete | 2026-12-07 |
 | 45. Natural Presence Upgrade | v1.6 | 0/TBD | Not started | - |
 | 46. Deeper Memory, Recognition & Transparency | v1.6 | 0/TBD | Not started | - |
 | 47. Feature Discoverability, Birthdays, Milestones & Full Parity | v1.6 | 0/TBD | Not started | - |

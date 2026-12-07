@@ -16,10 +16,10 @@
 
 ### Continuity & Persona Polish
 
-- [ ] **CONT-01**: Replying to any companion-authored bot message (conversation reply, chime-in, dated follow-up, morning/night ritual, Weekly Facility Digest, sticker/GIF banter, translation, `/referendum` poll, tie-breaker, `/inspect` verdict, or >2h/>12-turn older bot turn) resolves `chatIsOwnMessage` (`chatRememberOwn`) and reconstructs sanitized `Quoted` context (including quoted sticker/GIF/photo media when current message has none), deduplicated against `historyIDs`, using `Turn{Bot: true, Name: ""}` (zero double-prefixing), and records autonomous companion turns via `chatRecordBotTurn` while preserving `chatAccept`, `chatAudienceAllows`, Staff Group, and Lockdown gates.
-- [ ] **CONT-02**: Rolling conversation history in Redis is isolated per `(chatID, threadID)` so forum topics never leak turns across threads: `threadID <= 0` remains on `xenobot:chat:{<chatID>}:h`, `threadID > 0` writes to `xenobot:chat:{<chatID>}:h:<threadID>`, active thread IDs are tracked in `xenobot:chat:{<chatID>}:ht` (`3h` TTL), and `chatWipeMemory` deletes `:h`, `:mine`, `:ht`, and every tracked `:h:<threadID>` key atomically in one `{<chatID>}` slot pipeline.
-- [ ] **CONT-03**: `persona.md` (`en`) and `persona_uk.md` (`uk`) add a compact, in-character empathy and warmth gear-shift directive (dropping facility sarcasm/deflection for quiet, non-preachy steadiness during genuine member distress, grief, illness, or heartfelt moments) while preserving all `# Canon rules`, anti-hallucination guarantees, zero dynamic state, and `<= 12,000` tokens across both `StaticSystemText()` and `StaticSystemTextFor("uk")` (`xenopersona_test.go`).
-- [ ] **CONT-04**: `chatLoreGateScript` (`chat_lore.go`) triggers shared lore extraction on either `>= 150` accumulated logged messages OR `>= 30` messages after `>= 24h` since the first counted message in the current window (`:lore:since` in `{<chatID>}` slot), remaining strictly reactive on `chatLogRecord` (zero idle DB sweeps), bounded by the existing `6h` cooldown and `3/day` cap, and protected by `chatGuardEnforce` and `lexguard`.
+- [x] **CONT-01**: Replying to any companion-authored bot message (conversation reply, chime-in, dated follow-up, morning/night ritual, Weekly Facility Digest, sticker/GIF banter, translation, `/referendum` poll, tie-breaker, `/inspect` verdict, or >2h/>12-turn older bot turn) resolves `chatIsOwnMessage` (`chatRememberOwn`) and reconstructs sanitized `Quoted` context (including quoted sticker/GIF/photo media when current message has none), deduplicated against `historyIDs`, using `Turn{Bot: true, Name: ""}` (zero double-prefixing), and records autonomous companion turns via `chatRecordBotTurn` while preserving `chatAccept`, `chatAudienceAllows`, Staff Group, and Lockdown gates.
+- [x] **CONT-02**: Rolling conversation history in Redis is isolated per `(chatID, threadID)` so forum topics never leak turns across threads: `threadID <= 0` remains on `xenobot:chat:{<chatID>}:h`, `threadID > 0` writes to `xenobot:chat:{<chatID>}:h:<threadID>`, active thread IDs are tracked in `xenobot:chat:{<chatID>}:ht` (`3h` TTL), and `chatWipeMemory` deletes `:h`, `:mine`, `:ht`, and every tracked `:h:<threadID>` key atomically in one `{<chatID>}` slot pipeline.
+- [x] **CONT-03**: `persona.md` (`en`) and `persona_uk.md` (`uk`) add a compact, in-character empathy and warmth gear-shift directive (dropping facility sarcasm/deflection for quiet, non-preachy steadiness during genuine member distress, grief, illness, or heartfelt moments) while preserving all `# Canon rules`, anti-hallucination guarantees, zero dynamic state, and `<= 12,000` tokens across both `StaticSystemText()` and `StaticSystemTextFor("uk")` (`xenopersona_test.go`).
+- [x] **CONT-04**: `chatLoreGateScript` (`chat_lore.go`) triggers shared lore extraction on either `>= 150` accumulated logged messages OR `>= 30` messages after `>= 24h` since the first counted message in the current window (`:lore:since` in `{<chatID>}` slot), remaining strictly reactive on `chatLogRecord` (zero idle DB sweeps), bounded by the existing `6h` cooldown and `3/day` cap, and protected by `chatGuardEnforce` and `lexguard`.
 
 ### Natural Presence Upgrade
 
@@ -66,10 +66,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| CONT-01 | Phase 44 | Pending |
-| CONT-02 | Phase 44 | Pending |
-| CONT-03 | Phase 44 | Pending |
-| CONT-04 | Phase 44 | Pending |
+| CONT-01 | Phase 44 | Complete |
+| CONT-02 | Phase 44 | Complete |
+| CONT-03 | Phase 44 | Complete |
+| CONT-04 | Phase 44 | Complete |
 | FLOW-01 | Phase 45 | Pending |
 | CHIME-01 | Phase 45 | Pending |
 | BANTR-01 | Phase 45 | Pending |
