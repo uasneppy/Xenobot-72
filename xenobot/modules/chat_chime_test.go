@@ -268,8 +268,11 @@ func TestChimeProcess(t *testing.T) {
 		if !chatIsOwnMessage(env.rc, env.chatID, chimeSentMessageID) {
 			t.Error("the chime-in's message ID was not remembered, so a reply to it would not be addressed to the bot")
 		}
-		if turns := chatReadHistory(context.Background(), env.rc, env.chatID); len(turns) != 2 || !turns[1].Bot || turns[1].Text != chimeSayGoodText {
-			t.Errorf("transcript = %+v, want the member's line and the bot's line", turns)
+		if turns := chatReadHistoryThread(context.Background(), env.rc, env.chatID, 77); len(turns) != 2 || !turns[1].Bot || turns[1].Text != chimeSayGoodText {
+			t.Errorf("topic 77 transcript = %+v, want the member's line and the bot's line", turns)
+		}
+		if turns := chatReadHistory(context.Background(), env.rc, env.chatID); len(turns) != 0 {
+			t.Errorf("general transcript = %+v, want empty for topic 77 chime-in", turns)
 		}
 		bob := env.member("Bob")
 		replyMsg := env.message(bob, "thanks, which lift is that")
