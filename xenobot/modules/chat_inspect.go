@@ -5,6 +5,7 @@ import (
 	"errors"
 	"html"
 	"strings"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -398,8 +399,10 @@ func chatInspectSendVerdict(ctx, root context.Context, job chatInspectJob, parse
 	if header := chatCannedText(job.chatID, "inspect_header"); header != "" {
 		body = header + "\n" + body
 	}
+	var sent *gotgbot.Message
 	err := chatPaced(ctx, func(callCtx context.Context) error {
-		_, sendErr := job.bot.SendMessageWithContext(callCtx, job.chatID, body, &gotgbot.SendMessageOpts{
+		var sendErr error
+		sent, sendErr = job.bot.SendMessageWithContext(callCtx, job.chatID, body, &gotgbot.SendMessageOpts{
 			ParseMode:          "HTML",
 			MessageThreadId:    job.threadID,
 			LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
@@ -420,6 +423,15 @@ func chatInspectSendVerdict(ctx, root context.Context, job chatInspectJob, parse
 		return
 	}
 	chatToyAnsweredCount.Add(1)
+	if sent != nil {
+		if rErr := chatRecordBotTurn(chatRedisClient(), job.chatID, job.threadID, chatHistoryEntry{
+			Text:      verdict,
+			MessageID: sent.MessageId,
+			At:        time.Now().Unix(),
+		}); rErr != nil {
+			log.WithFields(log.Fields{"chat_id": job.chatID, "user_id": job.userID}).Debugf("[Chat] inspect verdict could not be recorded: %s", chatRedisErrClass(rErr))
+		}
+	}
 
 	if parsed.EmojiValid && parsed.Emoji != "" {
 		presenceSetReaction(ctx, job.bot, job.chatID, job.targetMsgID, job.targetAuthorID, parsed.Emoji, "inspect")

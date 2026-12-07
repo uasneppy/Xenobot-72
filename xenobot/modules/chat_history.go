@@ -211,8 +211,11 @@ func chatRecordBotTurn(client *redis.Client, chatID, threadID int64, reply chatH
 }
 
 // chatRememberOwn records a message the feature sent that is not an answered exchange (the canned
-// refusal), so a reply to it is still an address.
+// refusal, /referendum poll, or group brief), so a reply to it is still an address.
 func chatRememberOwn(client *redis.Client, chatID, messageID int64) error {
+	if client == nil || messageID <= 0 {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
 	defer cancel()
 	key := chatMineKey(chatID)

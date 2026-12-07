@@ -696,12 +696,23 @@ func chatJudgeUnscoredNames(chatID int64, unscored []string) string {
 // command (allowed to survive its deletion), later ones as plain messages in the same topic. A send
 // error is counted and logged by class only, and stops the rest.
 func chatBriefDeliver(ctx context.Context, job chatBriefJob, messages []string) {
-	if err := chatBriefSendAll(ctx, job, job.chatID, job.threadID, true, messages); err != nil {
+	sentMsgs, err := chatBriefSendAll(ctx, job, job.chatID, job.threadID, true, messages)
+	if err != nil {
 		chatBriefFailedCount.Add(1)
 		log.WithFields(log.Fields{"chat_id": job.chatID, "user_id": job.userID}).Warnf("[Chat] the brief could not be sent: %s", chatSendErrClass(err))
 		return
 	}
 	chatBriefAnsweredCount.Add(1)
+	if client := chatRedisClient(); client != nil {
+		for _, m := range sentMsgs {
+			if m == nil {
+				continue
+			}
+			if rErr := chatRememberOwn(client, job.chatID, m.MessageId); rErr != nil {
+				log.WithFields(log.Fields{"chat_id": job.chatID, "user_id": job.userID}).Debugf("[Chat] brief own message record failed: %s", chatRedisErrClass(rErr))
+			}
+		}
+	}
 }
 
 // chatDeliverPrivate sends a brief or verdict to the requester's own private chat (the user ID
@@ -710,7 +721,7 @@ func chatBriefDeliver(ctx context.Context, job chatBriefJob, messages []string) 
 // brief_malfunction, and a delivered message leaves one note in the group. When silent is true
 // (✍ PM brief), all group-facing notices are suppressed on both success and failure.
 func chatDeliverPrivate(ctx context.Context, job chatBriefJob, client *redis.Client, messages []string, silent bool) {
-	err := chatBriefSendAll(ctx, job, job.userID, 0, false, messages)
+	_, err := chatBriefSendAll(ctx, job, job.userID, 0, false, messages)
 	switch {
 	case err == nil:
 		chatBriefAnsweredCount.Add(1)
@@ -760,7 +771,7 @@ func chatJudgeDeliverStaff(ctx context.Context, job chatBriefJob, messages []str
 		chatBriefSay(ctx, job, "judge_no_staff")
 		return
 	}
-	if err := chatBriefSendAll(ctx, job, link.StaffChatID, 0, false, messages); err != nil {
+	if _, err := chatBriefSendAll(ctx, job, link.StaffChatID, 0, false, messages); err != nil {
 		chatBriefFailedCount.Add(1)
 		log.WithFields(log.Fields{"chat_id": job.chatID, "user_id": job.userID}).Warnf("[Chat] the verdict could not be sent to the Staff Group: %s", chatSendErrClass(err))
 		chatBriefSay(ctx, job, "judge_staff_send_failed")
@@ -772,17 +783,22 @@ func chatJudgeDeliverStaff(ctx context.Context, job chatBriefJob, messages []str
 
 // chatBriefSendAll posts the messages in order to one chat and stops at the first error. Only the
 // first message of a reply goes as a reply to the command.
-func chatBriefSendAll(ctx context.Context, job chatBriefJob, chatID, threadID int64, asReply bool, messages []string) error {
+func chatBriefSendAll(ctx context.Context, job chatBriefJob, chatID, threadID int64, asReply bool, messages []string) ([]*gotgbot.Message, error) {
+	sentMsgs := make([]*gotgbot.Message, 0, len(messages))
 	for i, text := range messages {
-		if err := chatBriefSend(ctx, job, chatID, threadID, text, asReply && i == 0); err != nil {
-			return err
+		sent, err := chatBriefSend(ctx, job, chatID, threadID, text, asReply && i == 0)
+		if err != nil {
+			return sentMsgs, err
+		}
+		if sent != nil {
+			sentMsgs = append(sentMsgs, sent)
 		}
 	}
-	return nil
+	return sentMsgs, nil
 }
 
 // chatBriefSend posts one HTML message of a brief with link previews off.
-func chatBriefSend(ctx context.Context, job chatBriefJob, chatID, threadID int64, text string, asReply bool) error {
+func chatBriefSend(ctx context.Context, job chatBriefJob, chatID, threadID int64, text string, asReply bool) (*gotgbot.Message, error) {
 	opts := &gotgbot.SendMessageOpts{
 		ParseMode:          "HTML",
 		MessageThreadId:    threadID,
@@ -791,8 +807,11 @@ func chatBriefSend(ctx context.Context, job chatBriefJob, chatID, threadID int64
 	if asReply {
 		opts.ReplyParameters = &gotgbot.ReplyParameters{MessageId: job.messageID, AllowSendingWithoutReply: true}
 	}
-	return chatPaced(ctx, func(callCtx context.Context) error {
-		_, err := job.bot.SendMessageWithContext(callCtx, chatID, text, opts)
-		return err
+	var sent *gotgbot.Message
+	err := chatPaced(ctx, func(callCtx context.Context) error {
+		var sendErr error
+		sent, sendErr = job.bot.SendMessageWithContext(callCtx, chatID, text, opts)
+		return sendErr
 	})
+	return sent, err
 }

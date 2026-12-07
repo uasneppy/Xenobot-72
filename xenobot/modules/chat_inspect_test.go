@@ -544,6 +544,19 @@ func TestInspectVisionAndRetraction(t *testing.T) {
 			strings.Contains(verdictText, "https://bad.example") {
 			t.Fatalf("unexpected sanitized verdict HTML: %q", verdictText)
 		}
+		if _, zErr := env.rc.ZScore(context.Background(), chatMineKey(env.chatID), "9501").Result(); zErr != nil {
+			t.Errorf("inspect verdict not recorded in :mine: %v", zErr)
+		}
+		entries12 := chatReadHistoryEntriesThread(context.Background(), env.rc, env.chatID, 12)
+		if len(entries12) != 1 || entries12[0].Role != "b" || entries12[0].MessageID != 9501 ||
+			!strings.Contains(entries12[0].Text, "Containment breach <level 2>") ||
+			strings.Contains(entries12[0].Text, "&lt;") ||
+			strings.Contains(entries12[0].Text, chatCanned(t, "inspect_header")) {
+			t.Fatalf("topic 12 inspect history = %+v, want unescaped plain verdict without HTML header", entries12)
+		}
+		if len(chatReadHistoryEntriesThread(context.Background(), env.rc, env.chatID, 0)) != 0 {
+			t.Fatal("topic 12 inspect verdict leaked into General :h")
+		}
 
 		reacts := env.callsFor("setMessageReaction")
 		if len(reacts) != 1 {

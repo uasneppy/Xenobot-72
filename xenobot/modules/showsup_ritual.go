@@ -568,7 +568,11 @@ func chatRitualSend(ctx, root context.Context, client *redis.Client, task chatRi
 		log.WithField("chat_id", task.chatID).Debugf("[Chat] the time of the ritual line could not be stored: %s", chatRedisErrClass(err))
 	}
 	if sent != nil {
-		if err := chatRememberOwn(client, task.chatID, sent.MessageId); err != nil {
+		if err := chatRecordBotTurn(client, task.chatID, 0, chatHistoryEntry{
+			Text:      text,
+			MessageID: sent.MessageId,
+			At:        showsUpNow().Unix(),
+		}); err != nil {
 			log.WithField("chat_id", task.chatID).Debugf("[Chat] the ritual line could not be remembered: %s", chatRedisErrClass(err))
 		}
 	}

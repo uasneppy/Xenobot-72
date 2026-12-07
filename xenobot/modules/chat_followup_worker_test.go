@@ -300,8 +300,12 @@ func TestFollowupWorkerSends(t *testing.T) {
 	if _, err := env.rc.ZScore(ctx, chatMineKey(env.chatID), "9001").Result(); err != nil {
 		t.Errorf("the sent line is not in the mine set: %v", err)
 	}
+	turns := chatReadHistoryThread(ctx, env.rc, env.chatID, followupTestThread)
+	if len(turns) != 1 || !turns[0].Bot || turns[0].Text != "How did the exam go?" {
+		t.Errorf("topic %d transcript = %+v, want one bot turn with follow-up text", followupTestThread, turns)
+	}
 	if n := env.rc.LLen(ctx, chatHistoryKey(env.chatID)).Val(); n != 0 {
-		t.Errorf("the transcript holds %d entries, want none", n)
+		t.Errorf("General transcript holds %d entries, want none", n)
 	}
 	if got := env.rc.Get(ctx, presenceFollowupDayKey(env.chatID, "20261201")).Val(); got != "1" {
 		t.Errorf("day key = %q, want 1", got)

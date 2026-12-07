@@ -228,6 +228,10 @@ func TestShowsUpRitual(t *testing.T) {
 		if !chatIsOwnMessage(env.rc, env.chatID, 9001) {
 			t.Fatal("the ritual line is not among the feature's own messages")
 		}
+		entries := chatReadHistoryEntriesThread(context.Background(), env.rc, env.chatID, 0)
+		if len(entries) != 1 || entries[0].Role != "b" || entries[0].MessageID != 9001 || entries[0].Text != "Good morning, Facility 7. Systems nominal ☀️" {
+			t.Fatalf("ritual transcript = %+v, want one bot turn with ritual text", entries)
+		}
 		if got := showsUpRitualSentCount.Load() - sentBefore; got != 1 {
 			t.Fatalf("sent counter moved by %d, want 1", got)
 		}

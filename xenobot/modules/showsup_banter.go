@@ -14,6 +14,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 )
 
@@ -134,7 +135,7 @@ func showsUpBanter(ctx, root context.Context, client *redis.Client, job *chatJob
 	switch {
 	case err == nil:
 		showsUpCount(&showsUpBanterSentCount, "banter", "sent")
-		showsUpBanterRecord(ctx, client, job.chatID, item, sent)
+		showsUpBanterRecord(ctx, client, job.chatID, job.threadID, item, sent)
 		return true
 	case root.Err() != nil:
 		chatShedCount.Add(1)
@@ -270,9 +271,20 @@ func showsUpBanterChatRefused(err error) bool {
 	return errors.As(err, &tgErr) && tgErr.Code == 400
 }
 
-// showsUpBanterRecord books a sent item: the day count, the last item and the sent message among the feature's own, so
-// a reply to it continues the conversation. Best effort.
-func showsUpBanterRecord(ctx context.Context, client *redis.Client, chatID int64, item models.ChatPresenceMedia, sent *gotgbot.Message) {
+// showsUpBanterHistoryLabel returns the compact transcript label for a sent banter item.
+func showsUpBanterHistoryLabel(item models.ChatPresenceMedia) string {
+	if item.Kind == showsUpBanterGIF {
+		return "[GIF]"
+	}
+	if label := chatprompt.Clean(item.Label, 8); label != "" {
+		return "[sticker " + label + "]"
+	}
+	return "[sticker]"
+}
+
+// showsUpBanterRecord books a sent item: the day count, the last item, and the sent message among
+// the feature's own and the topic's rolling transcript so a reply to it keeps context. Best effort.
+func showsUpBanterRecord(ctx context.Context, client *redis.Client, chatID, threadID int64, item models.ChatPresenceMedia, sent *gotgbot.Message) {
 	record, cancel := showsUpRecordContext(ctx)
 	defer cancel()
 	day := chimeDayOf(record, chatID)
@@ -286,7 +298,11 @@ func showsUpBanterRecord(ctx context.Context, client *redis.Client, chatID int64
 	if sent == nil {
 		return
 	}
-	if err := chatRememberOwn(client, chatID, sent.MessageId); err != nil {
+	if err := chatRecordBotTurn(client, chatID, threadID, chatHistoryEntry{
+		Text:      showsUpBanterHistoryLabel(item),
+		MessageID: sent.MessageId,
+		At:        time.Now().Unix(),
+	}); err != nil {
 		log.WithField("chat_id", chatID).Debugf("[Chat] the answer in kind could not be remembered: %s", chatRedisErrClass(err))
 	}
 }

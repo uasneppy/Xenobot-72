@@ -143,6 +143,9 @@ func TestChatJudge(t *testing.T) {
 				t.Errorf("the verdict %q lacks %q", sent[0], want)
 			}
 		}
+		if _, err := env.rc.ZScore(ctx, chatMineKey(env.chatID), "9001").Result(); err != nil {
+			t.Errorf("group /judge verdict not recorded in :mine: %v", err)
+		}
 	})
 
 	t.Run("an unknown or extra argument answers the usage and spends nothing", func(t *testing.T) {
@@ -159,6 +162,7 @@ func TestChatJudge(t *testing.T) {
 	})
 
 	t.Run("pm goes to the requester's own chat with the group and the requester named", func(t *testing.T) {
+		env.mr.Del(chatMineKey(env.chatID))
 		groupBefore := len(env.sendsTo(env.chatID))
 		env.judge(admin, "/judge PM", msgs[1])
 		private := env.sendsTo(admin.Id)
@@ -167,6 +171,9 @@ func TestChatJudge(t *testing.T) {
 		}
 		if got := env.sendsTo(env.chatID)[groupBefore:]; len(got) != 1 || got[0] != chatCanned(t, "judge_note_pm") {
 			t.Fatalf("group sends %q, want the pm note", got)
+		}
+		if env.mr.Exists(chatMineKey(env.chatID)) {
+			t.Fatal("PM /judge verdict must not record into source group :mine")
 		}
 	})
 
@@ -245,6 +252,9 @@ func TestChatJudgeStaff(t *testing.T) {
 		if strings.Contains(text, "Secret") || strings.Contains(text, strconv.FormatInt(staffChat, 10)) {
 			t.Fatalf("the group note names the Staff Group: %q", text)
 		}
+	}
+	if env.mr.Exists(chatMineKey(env.chatID)) || env.mr.Exists(chatMineKey(staffChat)) {
+		t.Fatal("Staff /judge verdict must not record into source group or staff group :mine")
 	}
 
 	t.Run("a link removed between the handler and the send answers no staff and sends nothing", func(t *testing.T) {

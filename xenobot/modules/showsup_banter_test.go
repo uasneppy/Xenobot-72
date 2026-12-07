@@ -209,6 +209,9 @@ func TestShowsUpBanter(t *testing.T) {
 		if !chatIsOwnMessage(env.rc, env.chatID, 7101) {
 			t.Fatal("the sent sticker is not among the feature's own messages, so a reply to it would not be a conversation")
 		}
+		if entries := chatReadHistoryEntriesThread(context.Background(), env.rc, env.chatID, 0); len(entries) != 1 || entries[0].Role != "b" || entries[0].MessageID != 7101 || entries[0].Text != "[sticker]" {
+			t.Fatalf("sticker banter transcript = %+v, want one [sticker] bot turn", entries)
+		}
 		if got := showsUpBanterSentCount.Load() - sentBefore; got != 1 {
 			t.Fatalf("sent counter moved by %d, want 1", got)
 		}
@@ -219,10 +222,18 @@ func TestShowsUpBanter(t *testing.T) {
 		env.add(showsUpBanterSticker, "st-a")
 		env.add(showsUpBanterGIF, "gif-a")
 		alice, bob := env.member("Alice"), env.member("Bob")
-		env.deliver(env.replyWith(alice, showsUpBanterGIF))
+		gifMsg := env.replyWith(alice, showsUpBanterGIF)
+		gifMsg.IsTopicMessage, gifMsg.MessageThreadId = true, 55
+		env.deliver(gifMsg)
 		sends := env.banter.sent()
 		if len(sends) != 1 || sends[0].method != "sendAnimation" || sends[0].file != "file-gif-a" {
 			t.Fatalf("answer to a GIF = %+v, want one sendAnimation of file-gif-a", sends)
+		}
+		if entries := chatReadHistoryEntriesThread(context.Background(), env.rc, env.chatID, 55); len(entries) != 1 || entries[0].Role != "b" || entries[0].MessageID != 7101 || entries[0].Text != "[GIF]" {
+			t.Fatalf("topic 55 GIF banter transcript = %+v, want one [GIF] bot turn", entries)
+		}
+		if len(chatReadHistoryEntriesThread(context.Background(), env.rc, env.chatID, 0)) != 0 {
+			t.Fatal("topic 55 GIF banter leaked into General :h")
 		}
 
 		only := newShowsUpBanterEnv(t)
