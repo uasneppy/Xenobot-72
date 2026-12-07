@@ -152,7 +152,11 @@ Full phase details, success criteria, verification, and plan lists: [milestones/
   2. When `chime_media` (`cm` on `ps`) is enabled alongside Conversations, Message Log, and Chime-ins, non-spoiler photos, static stickers, video/GIF preview frames, and `>= 8`-rune captions trigger vision-aware chime-ins downloaded via `chatDownloadMedia` only after gate/cooldown/budget reservation (plus a per-chat vision cooldown), aborting cleanly without hallucinating when a text-only provider cannot read a captionless image and passing `chatGuardEnforce`.
   3. Admins tag stickers and GIFs on `pe` via `Sticker.Emoji`, upload captions, or the 1-row `pp` mood bar reusing `ChatPresenceMedia.Label` (`lexguard`-scrubbed on write and read) so banter matches mood clusters with same-kind fallback at zero LLM cost, while opt-in `chime_media_drop` (`md` on `pe`) lets chime-ins optionally drop a matched sticker/GIF (`[[MEDIA:<mood>]]` stripped before `chatGuardEnforce`, rate-limited by `showsUpBanterGate`) and records continuity metadata.
   4. Admins configure Morning (`5..12`) and Night (`18..23`) hours, bind or unlink a ritual forum topic (`/setritual`, `/unsetritual`, and `po` on `pi`, self-healing to `0` on deleted topics), and toggle Weekly Facility Digest (`wd`/`wy`/`wh` on `pi`, consolidated off `pa`) across all 8 locales with `BackupModulePresence` parity; rituals inject `chat_group_lore` + `ChimeTopics`, and Weekly Facility Digest runs at most once per local ISO week (`>= 20` weekly entries, `DisableNotification: true`) inside `StartShowsUpWorker` / `StopChat` through `chatGuardEnforce`.
-**Plans**: TBD
+**Plans**: 0/4 plans complete
+- [ ] `45-01-PLAN.md` — Migration `20261208120000`, `db/presence` setters & msgpack compat, `presence.go` apply helpers, and `BackupModulePresence` parity (`FLOW-01`, `CHIME-01`, `BANTR-01`, `RIT-01`, `RIT-02`)
+- [ ] `45-02-PLAN.md` — Opt-in active-floor continuation window and vision-aware photo/meme/caption chime-ins (`FLOW-01`, `CHIME-01`)
+- [ ] `45-03-PLAN.md` — Mood-aware sticker/GIF banter, configurable lore-aware rituals + `/setritual`/`/unsetritual`, and Weekly Facility Digest (`BANTR-01`, `RIT-01`, `RIT-02`)
+- [ ] `45-04-PLAN.md` — Private Settings UI (`pc`, `ps`, `pe`, `pa`→`pi`), 8 locales, Fact Sheet, docs, and `AGENTS.md` sync (`FLOW-01`, `CHIME-01`, `BANTR-01`, `RIT-01`, `RIT-02`)
 **UI hint**: yes
 
 ### Phase 46: Deeper Memory, Recognition & Transparency

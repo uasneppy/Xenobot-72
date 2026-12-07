@@ -8188,9 +8188,3 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
 
 - Use Conventional Commits. The changelog drops `docs:`/`test:`/`chore:`/`ci:`/`deps:`, so user-visible changes need
   `feat:` or `fix:`.
- 8 languages.
-
-## Commits
-
-- Use Conventional Commits. The changelog drops `docs:`/`test:`/`chore:`/`ci:`/`deps:`, so user-visible changes need
-  `feat:` or `fix:`.
