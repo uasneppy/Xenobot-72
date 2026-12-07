@@ -15,6 +15,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
 // The conversation watcher (Phase 20). It answers only a message addressed to the bot (a mention
@@ -249,6 +250,33 @@ func chatJobOf(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, provider stri
 			}
 			if ref, ok := chatExtractMediaRef(reply); ok && chatRefSendable(ref, provider) {
 				job.media = append(job.media, ref)
+			}
+		} else {
+			job.quotedFromBot = true
+			quotedText := strings.TrimSpace(chatMessageText(reply))
+			if quotedText == "" && reply.Poll != nil {
+				if q := strings.TrimSpace(reply.Poll.Question); q != "" {
+					quotedText = "[Poll] " + q
+				}
+			}
+			if quotedText == "" {
+				quotedText = chatMediaLabel(reply)
+			}
+			quotedText = chatprompt.Clean(quotedText, chatprompt.MaxQuotedRunes)
+			if quotedText != "" && lexguard.Check(quotedText).Blocked {
+				quotedText = ""
+			}
+			if quotedText != "" {
+				quoted := chatprompt.Turn{Bot: true, Name: "", Text: quotedText}
+				job.quoted = &quoted
+			}
+			if len(job.media) == 0 && job.audioSeen == 0 {
+				if chatMessageHasAudio(reply) {
+					job.audioSeen++
+				}
+				if ref, ok := chatExtractMediaRef(reply); ok && chatRefSendable(ref, provider) {
+					job.media = append(job.media, ref)
+				}
 			}
 		}
 	}

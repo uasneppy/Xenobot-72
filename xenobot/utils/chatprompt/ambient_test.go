@@ -79,6 +79,29 @@ func TestUserWithAmbient(t *testing.T) {
 	if onlyAmbient != wantOnlyAmbient {
 		t.Fatalf("UserWithAmbient(no history) =\n%s\n\nwant\n%s", onlyAmbient, wantOnlyAmbient)
 	}
+
+	t.Run("quoted Turn{Bot: true} renders Xenobot-72 without double-prefixing", func(t *testing.T) {
+		botQuoted := &Turn{Bot: true, Name: "ignored", Text: "Scheduled check complete."}
+		gotUser := User(nil, botQuoted, msg)
+		gotAmb := UserWithAmbient(nil, nil, botQuoted, msg, nil)
+		const wantBlock = "[The message the speaker is replying to, for context]\nXenobot-72: Scheduled check complete.\n\n"
+		for _, tc := range []struct {
+			name, got string
+		}{
+			{"User", gotUser},
+			{"UserWithAmbient", gotAmb},
+		} {
+			if !strings.Contains(tc.got, wantBlock) {
+				t.Errorf("%s missing expected quoted bot block %q:\n%s", tc.name, wantBlock, tc.got)
+			}
+			if strings.Contains(tc.got, "Xenobot-72: Xenobot-72:") || strings.Contains(tc.got, "Xenobot-72 (member):") {
+				t.Errorf("%s double-prefixed or mislabeled bot quote:\n%s", tc.name, tc.got)
+			}
+		}
+		if gotUser != gotAmb {
+			t.Errorf("User and UserWithAmbient differed on quoted Turn{Bot: true}:\nUser:\n%s\nUserWithAmbient:\n%s", gotUser, gotAmb)
+		}
+	})
 }
 
 func TestParseVocativePrefix(t *testing.T) {

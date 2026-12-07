@@ -65,6 +65,7 @@ type chatJob struct {
 	// sentAt is the addressed message's Telegram date (unix seconds); the notes writer compares it with the member's forget marker.
 	sentAt          int64
 	quotedMessageID int64
+	quotedFromBot   bool
 	threadID        int64
 	provider        string
 	turn            chatprompt.Turn
@@ -346,6 +347,9 @@ func chatProcessJob(job chatJob) {
 	chatSendTyping(ctx, job.bot, job)
 	languageCode, languageOwn := chatLanguageName(ctx, job.chatID)
 	history, historyIDs := chatReadHistoryWithIDsThread(ctx, client, job.chatID, job.threadID)
+	if job.quotedFromBot && job.quotedMessageID > 0 && historyIDs[job.quotedMessageID] {
+		job.quoted = nil
+	}
 	history = chatDropForeignBotTurns(history, languageCode)
 	ambient := chatAmbientContextTurns(ctx, client, job, historyIDs)
 	var media chatDownloadedMedia
