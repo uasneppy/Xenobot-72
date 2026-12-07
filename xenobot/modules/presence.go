@@ -366,6 +366,15 @@ var presenceWrites = struct {
 	MediaBanter        func(ctx context.Context, chatID int64, on bool, by int64) error
 	RitualMorning      func(ctx context.Context, chatID int64, on bool, by int64) error
 	RitualNight        func(ctx context.Context, chatID int64, on bool, by int64) error
+	ActiveFloor        func(ctx context.Context, chatID int64, on bool, by int64) error
+	ChimeMedia         func(ctx context.Context, chatID int64, on bool, by int64) error
+	ChimeMediaDrop     func(ctx context.Context, chatID int64, on bool, by int64) error
+	RitualMorningHour  func(ctx context.Context, chatID int64, hour int, by int64) error
+	RitualNightHour    func(ctx context.Context, chatID int64, hour int, by int64) error
+	RitualThreadID     func(ctx context.Context, chatID, threadID, by int64) error
+	WeeklyDigest       func(ctx context.Context, chatID int64, on bool, by int64) error
+	DigestWeekday      func(ctx context.Context, chatID int64, weekday int, by int64) error
+	DigestHour         func(ctx context.Context, chatID int64, hour int, by int64) error
 }{
 	ConsensusEnabled:   presence.SetConsensusEnabled,
 	ConsensusThreshold: presence.SetConsensusThreshold,
@@ -399,6 +408,15 @@ var presenceWrites = struct {
 	MediaBanter:        presence.SetMediaBanter,
 	RitualMorning:      presence.SetRitualMorning,
 	RitualNight:        presence.SetRitualNight,
+	ActiveFloor:        presence.SetActiveFloor,
+	ChimeMedia:         presence.SetChimeMedia,
+	ChimeMediaDrop:     presence.SetChimeMediaDrop,
+	RitualMorningHour:  presence.SetRitualMorningHour,
+	RitualNightHour:    presence.SetRitualNightHour,
+	RitualThreadID:     presence.SetRitualThreadID,
+	WeeklyDigest:       presence.SetWeeklyDigest,
+	DigestWeekday:      presence.SetDigestWeekday,
+	DigestHour:         presence.SetDigestHour,
 }
 
 // chatRemindersDeleteChat deletes every reminder of a chat (Phase 39); a variable only so a test can make the
@@ -741,6 +759,86 @@ func applyPresenceRitualMorning(ctx context.Context, chatID int64, on bool, by i
 // applyPresenceRitualNight toggles the daily night line for chatID and reads back the stored row.
 func applyPresenceRitualNight(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
 	return applyPresenceSwitch(ctx, chatID, on, by, "ritual_night", presenceWrites.RitualNight)
+}
+
+// applyPresenceActiveFloor toggles the 60s active-floor conversation window for chatID and reads back the stored row.
+func applyPresenceActiveFloor(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "active_floor", presenceWrites.ActiveFloor)
+}
+
+// applyPresenceChimeMedia toggles vision-aware chime-ins for chatID and reads back the stored row.
+func applyPresenceChimeMedia(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "chime_media", presenceWrites.ChimeMedia)
+}
+
+// applyPresenceChimeMediaDrop toggles optional [[MEDIA:<mood>]] sticker/GIF drops on chime-ins for chatID.
+func applyPresenceChimeMediaDrop(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "chime_media_drop", presenceWrites.ChimeMediaDrop)
+}
+
+// applyPresenceRitualMorningHour stores the configured morning ritual hour (5..12) for chatID.
+func applyPresenceRitualMorningHour(ctx context.Context, chatID int64, hour int, by int64) presenceApplyResult {
+	if !presence.ValidRitualMorningHour(hour) {
+		return presenceApplyResult{Outcome: presenceInvalidValue}
+	}
+	if err := presenceWrites.RitualMorningHour(ctx, chatID, hour, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving ritual_morning_hour failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceRitualNightHour stores the configured night ritual hour (18..23) for chatID.
+func applyPresenceRitualNightHour(ctx context.Context, chatID int64, hour int, by int64) presenceApplyResult {
+	if !presence.ValidRitualNightHour(hour) {
+		return presenceApplyResult{Outcome: presenceInvalidValue}
+	}
+	if err := presenceWrites.RitualNightHour(ctx, chatID, hour, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving ritual_night_hour failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceRitualThreadID stores the dedicated ritual/digest forum thread ID (>= 0) for chatID.
+func applyPresenceRitualThreadID(ctx context.Context, chatID, threadID, by int64) presenceApplyResult {
+	if !presence.ValidRitualThreadID(threadID) {
+		return presenceApplyResult{Outcome: presenceInvalidValue}
+	}
+	if err := presenceWrites.RitualThreadID(ctx, chatID, threadID, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving ritual_thread_id failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceWeeklyDigest toggles Weekly Facility Digest for chatID and reads back the stored row.
+func applyPresenceWeeklyDigest(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "weekly_digest", presenceWrites.WeeklyDigest)
+}
+
+// applyPresenceDigestWeekday stores the configured Weekly Facility Digest weekday (0..6) for chatID.
+func applyPresenceDigestWeekday(ctx context.Context, chatID int64, weekday int, by int64) presenceApplyResult {
+	if !presence.ValidDigestWeekday(weekday) {
+		return presenceApplyResult{Outcome: presenceInvalidValue}
+	}
+	if err := presenceWrites.DigestWeekday(ctx, chatID, weekday, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving digest_weekday failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceDigestHour stores the configured Weekly Facility Digest hour ({9,12,18,20,21}) for chatID.
+func applyPresenceDigestHour(ctx context.Context, chatID int64, hour int, by int64) presenceApplyResult {
+	if !presence.IsValidDigestHour(hour) {
+		return presenceApplyResult{Outcome: presenceInvalidValue}
+	}
+	if err := presenceWrites.DigestHour(ctx, chatID, hour, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving digest_hour failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
 }
 
 // applyPresenceSwitch writes an admin switch that owns no stored data and reads back the stored row. A failed

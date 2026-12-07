@@ -61,6 +61,11 @@ func TestChatPresenceSettings(t *testing.T) {
 			PMBriefReact:       false,
 			ReferendumEnabled:  false,
 			InspectEnabled:     false,
+			RitualMorningHour:  DefaultRitualMorningHour,
+			RitualNightHour:    DefaultRitualNightHour,
+			RitualThreadID:     0,
+			DigestWeekday:      DefaultDigestWeekday,
+			DigestHour:         DefaultDigestHour,
 		}
 		if Defaults() != want {
 			t.Fatalf("Defaults() = %+v, want %+v", Defaults(), want)
@@ -557,6 +562,10 @@ func TestChatPresenceSettings(t *testing.T) {
 			PMBriefReact:       false,
 			ReferendumEnabled:  false,
 			InspectEnabled:     false,
+			RitualMorningHour:  DefaultRitualMorningHour,
+			RitualNightHour:    DefaultRitualNightHour,
+			DigestWeekday:      DefaultDigestWeekday,
+			DigestHour:         DefaultDigestHour,
 		}
 		if got, err := Get(ctx, chatID); err != nil || got != want {
 			t.Fatalf("pre-Phase-33 cached Get = %+v, %v, want %+v", got, err, want)
@@ -693,6 +702,10 @@ func TestChatPresenceSettings(t *testing.T) {
 			PMBriefReact:       false,
 			ReferendumEnabled:  false,
 			InspectEnabled:     false,
+			RitualMorningHour:  DefaultRitualMorningHour,
+			RitualNightHour:    DefaultRitualNightHour,
+			DigestWeekday:      DefaultDigestWeekday,
+			DigestHour:         DefaultDigestHour,
 		}
 		if got, err := Get(ctx, chatID); err != nil || got != want {
 			t.Fatalf("pre-Phase-34 cached Get = %+v, %v, want %+v", got, err, want)
@@ -831,6 +844,10 @@ func TestChatPresenceSettings(t *testing.T) {
 			PMBriefReact:       true,
 			ReferendumEnabled:  false,
 			InspectEnabled:     false,
+			RitualMorningHour:  DefaultRitualMorningHour,
+			RitualNightHour:    DefaultRitualNightHour,
+			DigestWeekday:      DefaultDigestWeekday,
+			DigestHour:         DefaultDigestHour,
 		}
 		if got, err := Get(ctx, chatID); err != nil || got != want {
 			t.Fatalf("pre-Phase-35 cached Get = %+v, %v, want %+v", got, err, want)
@@ -861,7 +878,7 @@ func TestChatPresenceSettings(t *testing.T) {
 		}
 	})
 
-	t.Run("ReplacePortableTx and ClearTx preserve archive target and skip unlinked archiving", func(t *testing.T) {
+	t.Run("ReplacePortableTx and ClearTx preserve archive and ritual targets and skip unlinked archiving", func(t *testing.T) {
 		utilsCache.SetupTestMemoryMarshaler(t)
 
 		// Target without archive target: ArchiveEnabled=true is forced false and archiveSkipped=true.
@@ -886,6 +903,15 @@ func TestChatPresenceSettings(t *testing.T) {
 				PMBriefReact:       true,
 				ReferendumEnabled:  true,
 				InspectEnabled:     true,
+				ActiveFloor:        true,
+				ChimeMedia:         true,
+				ChimeMediaDrop:     true,
+				RitualMorningHour:  99, // normalizes to 9
+				RitualNightHour:    1,  // normalizes to 22
+				RitualThreadID:     42, // must be ignored/stripped
+				WeeklyDigest:       true,
+				DigestWeekday:      9,  // normalizes to 0
+				DigestHour:         15, // normalizes to 20
 			}, 50)
 			return txErr
 		})
@@ -916,14 +942,26 @@ func TestChatPresenceSettings(t *testing.T) {
 			PMBriefReact:       true,
 			ReferendumEnabled:  true,
 			InspectEnabled:     true,
+			ActiveFloor:        true,
+			ChimeMedia:         true,
+			ChimeMediaDrop:     true,
+			RitualMorningHour:  DefaultRitualMorningHour,
+			RitualNightHour:    DefaultRitualNightHour,
+			RitualThreadID:     0,
+			WeeklyDigest:       true,
+			DigestWeekday:      DefaultDigestWeekday,
+			DigestHour:         DefaultDigestHour,
 		}
 		if gotUnlinked != wantUnlinked {
 			t.Fatalf("unlinked after ReplacePortableTx = %+v, want %+v", gotUnlinked, wantUnlinked)
 		}
 
-		// Target with existing archive target preserves archive_chat_id and archive_thread_id.
+		// Target with existing archive target and ritual thread preserves archive_chat_id, archive_thread_id, and ritual_thread_id.
 		linkedChat := newChat(t)
 		if err := SetArchiveTarget(ctx, linkedChat, -100777666, 12, 51); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetRitualThreadID(ctx, linkedChat, 333, 51); err != nil {
 			t.Fatal(err)
 		}
 		if err := SetVocativeEnabled(ctx, linkedChat, true, 51); err != nil {
@@ -951,6 +989,15 @@ func TestChatPresenceSettings(t *testing.T) {
 				PMBriefReact:       true,
 				ReferendumEnabled:  false, // must overwrite existing true with false
 				InspectEnabled:     true,
+				ActiveFloor:        true,
+				ChimeMedia:         false,
+				ChimeMediaDrop:     true,
+				RitualMorningHour:  7,
+				RitualNightHour:    23,
+				RitualThreadID:     999, // must NOT overwrite existing 333
+				WeeklyDigest:       true,
+				DigestWeekday:      4,
+				DigestHour:         18,
 			}, 52)
 			return txErr
 		})
@@ -981,6 +1028,15 @@ func TestChatPresenceSettings(t *testing.T) {
 			PMBriefReact:       true,
 			ReferendumEnabled:  false,
 			InspectEnabled:     true,
+			ActiveFloor:        true,
+			ChimeMedia:         false,
+			ChimeMediaDrop:     true,
+			RitualMorningHour:  7,
+			RitualNightHour:    23,
+			RitualThreadID:     333,
+			WeeklyDigest:       true,
+			DigestWeekday:      4,
+			DigestHour:         18,
 		}
 		if gotLinked != wantLinked {
 			t.Fatalf("linked after ReplacePortableTx = %+v, want %+v", gotLinked, wantLinked)
@@ -1003,4 +1059,139 @@ func TestChatPresenceSettings(t *testing.T) {
 			t.Fatalf("after ClearTx: GetFresh = %+v, want Defaults() %+v", afterClear, Defaults())
 		}
 	})
+
+	t.Run("SetActiveFloor, SetChimeMedia, SetChimeMediaDrop preserve unrelated columns and explicit false", func(t *testing.T) {
+		utilsCache.SetupTestMemoryMarshaler(t)
+		chatID := newChat(t)
+		if err := SetRetractEnabled(ctx, chatID, false, 80); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Get(ctx, chatID); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetActiveFloor(ctx, chatID, true, 81); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetChimeMedia(ctx, chatID, true, 82); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetChimeMediaDrop(ctx, chatID, true, 83); err != nil {
+			t.Fatal(err)
+		}
+		want := Defaults()
+		want.RetractEnabled = false
+		want.ActiveFloor = true
+		want.ChimeMedia = true
+		want.ChimeMediaDrop = true
+		if got, err := Get(ctx, chatID); err != nil || got != want {
+			t.Fatalf("after Phase 45 switches on: Get = %+v, %v, want %+v", got, err, want)
+		}
+
+		if err := SetChimeMedia(ctx, chatID, false, 84); err != nil {
+			t.Fatal(err)
+		}
+		want.ChimeMedia = false
+		if got, err := GetFresh(ctx, chatID); err != nil || got != want {
+			t.Fatalf("after SetChimeMedia(false): GetFresh = %+v, %v, want %+v", got, err, want)
+		}
+	})
 }
+
+func TestPresenceMsgpackOldCache(t *testing.T) {
+	utilsCache.SetupTestMemoryMarshaler(t)
+	ctx := context.Background()
+
+	// Pre-v1.6 Settings struct lacking the 9 Phase 45 fields (af, rcm, cmd, rmh, rnh, rtid, wd, wy, wh).
+	type preV16Settings struct {
+		ConsensusEnabled   bool   `msgpack:"ce"`
+		ConsensusThreshold int    `msgpack:"ct"`
+		RetractEnabled     bool   `msgpack:"re"`
+		AIReactMode        string `msgpack:"ar"`
+		CatStickerEnabled  bool   `msgpack:"cs"`
+		ArchiveEnabled     bool   `msgpack:"ae"`
+		ArchiveChatID      int64  `msgpack:"ac"`
+		ArchiveThreadID    int64  `msgpack:"at"`
+		ArchiveThreshold   int    `msgpack:"ah"`
+		ArchiveEmojiMode   string `msgpack:"am"`
+		ArchiveDelivery    string `msgpack:"ad"`
+		AmbientContext     bool   `msgpack:"ax"`
+		VocativeEnabled    bool   `msgpack:"ve"`
+		PMBriefReact       bool   `msgpack:"pb"`
+		ReferendumEnabled  bool   `msgpack:"rf"`
+		InspectEnabled     bool   `msgpack:"in"`
+		ReactTextFreq      int    `msgpack:"rt"`
+		ReactStickerFreq   int    `msgpack:"rs"`
+		ReactPhotoFreq     int    `msgpack:"rp"`
+		ReactTopics        string `msgpack:"rtp"`
+		BotNames           string `msgpack:"bn"`
+		ChimeMode          int    `msgpack:"cm"`
+		Tone               int    `msgpack:"tn"`
+		VoiceMatch         bool   `msgpack:"vm"`
+		ChimeTopics        string `msgpack:"cpt"`
+		CharacterCard      string `msgpack:"cc"`
+		LoreEnabled        bool   `msgpack:"lo"`
+		FollowupsEnabled   bool   `msgpack:"fu"`
+		ReactTranslate     bool   `msgpack:"xt"`
+		ReactRemind        bool   `msgpack:"xr"`
+		ReactHighlight     bool   `msgpack:"xh"`
+		MediaBanter        bool   `msgpack:"xm"`
+		RitualMorning      bool   `msgpack:"xa"`
+		RitualNight        bool   `msgpack:"xn"`
+	}
+
+	chatID := newChat(t)
+	if err := utilsCache.GetMarshal().Set(ctx, CacheKey(chatID), preV16Settings{
+		ConsensusEnabled:   true,
+		ConsensusThreshold: 5,
+		RetractEnabled:     false,
+		AIReactMode:        AIReactModeMedium,
+		LoreEnabled:        true,
+		MediaBanter:        true,
+		RitualMorning:      true,
+	}); err != nil {
+		t.Fatalf("seed pre-v1.6 cache: %v", err)
+	}
+
+	got, err := Get(ctx, chatID)
+	if err != nil {
+		t.Fatalf("Get(pre-v1.6 cache): %v", err)
+	}
+	if got.ActiveFloor || got.ChimeMedia || got.ChimeMediaDrop || got.WeeklyDigest || got.RitualThreadID != 0 {
+		t.Errorf("expected Phase 45 bools false and RitualThreadID 0, got %+v", got)
+	}
+	if got.RitualMorningHour != 9 || got.RitualNightHour != 22 || got.DigestWeekday != 0 || got.DigestHour != 20 {
+		t.Errorf("expected normalized Phase 45 defaults (9, 22, 0, 20), got (%d, %d, %d, %d)",
+			got.RitualMorningHour, got.RitualNightHour, got.DigestWeekday, got.DigestHour)
+	}
+	if !got.ConsensusEnabled || got.ConsensusThreshold != 5 || got.RetractEnabled ||
+		got.AIReactMode != AIReactModeMedium || !got.LoreEnabled || !got.MediaBanter || !got.RitualMorning {
+		t.Errorf("pre-v1.6 fields mutated during decode: %+v", got)
+	}
+
+	// Explicit false booleans and Sunday (DigestWeekday=0) survive cache round-trip intact.
+	sundayChat := newChat(t)
+	if err := utilsCache.GetMarshal().Set(ctx, CacheKey(sundayChat), Settings{
+		RetractEnabled:    false,
+		ActiveFloor:       false,
+		ChimeMedia:        false,
+		ChimeMediaDrop:    false,
+		RitualMorningHour: 7,
+		RitualNightHour:   23,
+		RitualThreadID:    88,
+		WeeklyDigest:      true,
+		DigestWeekday:     0,
+		DigestHour:        12,
+	}); err != nil {
+		t.Fatalf("seed Sunday cache: %v", err)
+	}
+	gotSun, err := Get(ctx, sundayChat)
+	if err != nil {
+		t.Fatalf("Get(Sunday cache): %v", err)
+	}
+	if gotSun.RetractEnabled || gotSun.ActiveFloor || gotSun.ChimeMedia || gotSun.ChimeMediaDrop ||
+		!gotSun.WeeklyDigest || gotSun.DigestWeekday != 0 || gotSun.DigestHour != 12 ||
+		gotSun.RitualMorningHour != 7 || gotSun.RitualNightHour != 23 || gotSun.RitualThreadID != 88 {
+		t.Errorf("Sunday/explicit-false cache round-trip mismatch: %+v", gotSun)
+	}
+}
+

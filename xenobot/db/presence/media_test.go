@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
@@ -184,6 +185,60 @@ func TestPresenceMedia(t *testing.T) {
 		}
 		if err := DeleteMediaChatTx(nil, chatB); err == nil {
 			t.Fatal("DeleteMediaChatTx(nil) returned no error")
+		}
+	})
+
+	t.Run("CleanMediaLabel and chat-scoped SetMediaLabel", func(t *testing.T) {
+		if got := CleanMediaLabel("  😂\u202e\x00  " + strings.Repeat("я", MaxMediaLabelRunes+4)); utf8.RuneCountInString(got) > MaxMediaLabelRunes {
+			t.Fatalf("CleanMediaLabel exceeded cap: %q", got)
+		}
+		if got := CleanMediaLabel("p1zda"); got != "" {
+			t.Fatalf("CleanMediaLabel did not scrub blocked wording: %q", got)
+		}
+
+		chatA, chatB := mediaChat(t), mediaChat(t)
+		mustAddMedia(t, ctx, chatA, MediaItem{Kind: MediaKindGIF, FileID: "file-g1", FileUniqueID: "g1", AddedBy: 7}, MediaAdded)
+		mustAddMedia(t, ctx, chatB, MediaItem{Kind: MediaKindSticker, FileID: "file-s2", FileUniqueID: "s2", Label: "❤️", AddedBy: 8}, MediaAdded)
+
+		rowsA, err := ListMedia(ctx, chatA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		idA := rowsA[0].ID
+
+		if ok, err := SetMediaLabel(ctx, 0, idA, "hype"); ok || !errors.Is(err, ErrInvalidValue) {
+			t.Fatalf("SetMediaLabel(chat=0) = %v, %v, want (false, ErrInvalidValue)", ok, err)
+		}
+		if ok, err := SetMediaLabel(ctx, chatA, 0, "hype"); ok || !errors.Is(err, ErrInvalidValue) {
+			t.Fatalf("SetMediaLabel(id=0) = %v, %v, want (false, ErrInvalidValue)", ok, err)
+		}
+		// Cross-chat update must return false and leave chatA untouched.
+		if ok, err := SetMediaLabel(ctx, chatB, idA, "hype"); err != nil || ok {
+			t.Fatalf("SetMediaLabel(wrong chat) = %v, %v, want (false, nil)", ok, err)
+		}
+		rowsA, _ = ListMedia(ctx, chatA)
+		if rowsA[0].Label != "" {
+			t.Fatalf("wrong-chat SetMediaLabel mutated chatA: %q", rowsA[0].Label)
+		}
+
+		if ok, err := SetMediaLabel(ctx, chatA, idA, "  hype\u202e  "); err != nil || !ok {
+			t.Fatalf("SetMediaLabel(chatA, hype) = %v, %v, want (true, nil)", ok, err)
+		}
+		rowsA, _ = ListMedia(ctx, chatA)
+		if rowsA[0].Label != "hype" {
+			t.Fatalf("chatA label = %q, want %q", rowsA[0].Label, "hype")
+		}
+		// Clearing back to empty string must persist "".
+		if ok, err := SetMediaLabel(ctx, chatA, idA, ""); err != nil || !ok {
+			t.Fatalf("SetMediaLabel(chatA, empty) = %v, %v, want (true, nil)", ok, err)
+		}
+		rowsA, _ = ListMedia(ctx, chatA)
+		if rowsA[0].Label != "" {
+			t.Fatalf("chatA cleared label = %q, want empty", rowsA[0].Label)
+		}
+		rowsB, _ := ListMedia(ctx, chatB)
+		if rowsB[0].Label != "❤️" {
+			t.Fatalf("chatB label = %q, want ❤️", rowsB[0].Label)
 		}
 	})
 }

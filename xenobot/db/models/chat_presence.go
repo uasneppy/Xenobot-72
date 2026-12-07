@@ -50,6 +50,15 @@ type ChatPresence struct {
 	MediaBanter        bool      `gorm:"column:media_banter;not null" json:"media_banter"`
 	RitualMorning      bool      `gorm:"column:ritual_morning;not null" json:"ritual_morning"`
 	RitualNight        bool      `gorm:"column:ritual_night;not null" json:"ritual_night"`
+	ActiveFloor        bool      `gorm:"column:active_floor;not null" json:"active_floor"`
+	ChimeMedia         bool      `gorm:"column:chime_media;not null" json:"chime_media"`
+	ChimeMediaDrop     bool      `gorm:"column:chime_media_drop;not null" json:"chime_media_drop"`
+	RitualMorningHour  int16     `gorm:"column:ritual_morning_hour;not null" json:"ritual_morning_hour"`
+	RitualNightHour    int16     `gorm:"column:ritual_night_hour;not null" json:"ritual_night_hour"`
+	RitualThreadID     int64     `gorm:"column:ritual_thread_id;not null" json:"ritual_thread_id"`
+	WeeklyDigest       bool      `gorm:"column:weekly_digest;not null" json:"weekly_digest"`
+	DigestWeekday      int16     `gorm:"column:digest_weekday;not null" json:"digest_weekday"`
+	DigestHour         int16     `gorm:"column:digest_hour;not null" json:"digest_hour"`
 	UpdatedBy          int64     `gorm:"column:updated_by;not null" json:"updated_by"`
 	UpdatedAt          time.Time `gorm:"column:updated_at" json:"updated_at,omitempty"`
 }

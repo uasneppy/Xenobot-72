@@ -149,3 +149,25 @@ func SetCharacterCard(ctx context.Context, chatID int64, raw string, by int64) e
 	row.CharacterCard = card
 	return upsertColumns(ctx, row, []string{"character_card"})
 }
+
+// SetActiveFloor writes active_floor with a column-targeted upsert and drops the cache key.
+func SetActiveFloor(ctx context.Context, chatID int64, on bool, by int64) error {
+	row := defaultRow(chatID, by)
+	row.ActiveFloor = on
+	return upsertColumns(ctx, row, []string{"active_floor"})
+}
+
+// SetChimeMedia writes chime_media with a column-targeted upsert and drops the cache key.
+func SetChimeMedia(ctx context.Context, chatID int64, on bool, by int64) error {
+	row := defaultRow(chatID, by)
+	row.ChimeMedia = on
+	return upsertColumns(ctx, row, []string{"chime_media"})
+}
+
+// SetChimeMediaDrop writes chime_media_drop with a column-targeted upsert and drops the cache key.
+func SetChimeMediaDrop(ctx context.Context, chatID int64, on bool, by int64) error {
+	row := defaultRow(chatID, by)
+	row.ChimeMediaDrop = on
+	return upsertColumns(ctx, row, []string{"chime_media_drop"})
+}
+
