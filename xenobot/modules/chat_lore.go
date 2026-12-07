@@ -72,12 +72,17 @@ type chatLoreTask struct {
 // record the offers.
 var chatLoreOffer = chatLoreEnqueue
 
-// chatLoreThreshold is the number of counted messages before a run may start, chatLoreCooldown the quiet
-// period after a run and chatLoreDayCap the runs a chat may have on one local day. Variables only for tests.
+// chatLoreThreshold is the number of counted messages before a run may start, chatLoreSmallThreshold and
+// chatLoreSmallAge are the small-group fallback (30 messages after 24h since :lore:last), chatLoreCooldown
+// the quiet period after a run, chatLoreDayCap the runs a chat may have on one local day and chatLoreNow
+// the clock used by the gate. Variables only for tests.
 var (
-	chatLoreThreshold int64 = 150
-	chatLoreCooldown        = 6 * time.Hour
-	chatLoreDayCap    int64 = 3
+	chatLoreThreshold      int64 = 150
+	chatLoreSmallThreshold int64 = 30
+	chatLoreSmallAge             = 24 * time.Hour
+	chatLoreCooldown             = 6 * time.Hour
+	chatLoreDayCap         int64 = 3
+	chatLoreNow                  = raidNow
 )
 
 const (
@@ -85,14 +90,26 @@ const (
 	chatLoreDayTTL   = 48 * time.Hour
 )
 
-// chatLoreGateScript counts one message and answers 1 only for the one call that may start a run: the count
-// is at the threshold, no cooldown runs and the day's cap is open. It resets the counter, starts the cooldown
-// and counts the day before any job exists, so a failed job never loops.
-// KEYS: count, cooldown, day. ARGV: threshold, cooldown seconds, day cap, count TTL seconds, day TTL seconds.
+// chatLoreGateScript counts one message and answers 1 only for the one call that may start a run: either the
+// count reached the busy threshold or both the small-group count and age since :lore:last were met, while no
+// cooldown runs and the day's cap is open. It initializes :lore:last on the first counted message, refreshes
+// its TTL, and resets the counter, starts the cooldown, updates :lore:last and counts the day before any job
+// exists, so a failed job never loops.
+// KEYS: count, cooldown, day, last.
+// ARGV: threshold, cooldown seconds, day cap, count TTL seconds, day TTL seconds, smallThreshold, smallAge seconds, nowUnix.
 var chatLoreGateScript = redis.NewScript(`
 local n = redis.call('INCR', KEYS[1])
 redis.call('EXPIRE', KEYS[1], ARGV[4])
-if n < tonumber(ARGV[1]) then return 0 end
+local now = tonumber(ARGV[8])
+local last = tonumber(redis.call('GET', KEYS[4]) or '0')
+if last <= 0 then
+	redis.call('SET', KEYS[4], tostring(now), 'EX', ARGV[4])
+	last = now
+else
+	redis.call('EXPIRE', KEYS[4], ARGV[4])
+end
+local dueSmall = (n >= tonumber(ARGV[6])) and ((now - last) >= tonumber(ARGV[7]))
+if n < tonumber(ARGV[1]) and not dueSmall then return 0 end
 if redis.call('EXISTS', KEYS[2]) == 1 then return 0 end
 local d = tonumber(redis.call('GET', KEYS[3]) or '0')
 if d >= tonumber(ARGV[3]) then return 0 end
@@ -100,6 +117,7 @@ redis.call('SET', KEYS[2], '1', 'EX', ARGV[2])
 redis.call('INCR', KEYS[3])
 redis.call('EXPIRE', KEYS[3], ARGV[5])
 redis.call('SET', KEYS[1], '0', 'EX', ARGV[4])
+redis.call('SET', KEYS[4], tostring(now), 'EX', ARGV[4])
 return 1
 `)
 
@@ -115,8 +133,10 @@ func chatLoreGate(ctx context.Context, client *redis.Client, chatID int64) bool 
 		presenceLoreCountKey(chatID),
 		presenceLoreCooldownKey(chatID),
 		presenceLoreDayKey(chatID, chimeDayOf(ctx, chatID)),
+		presenceLoreLastRunKey(chatID),
 	}, strconv.FormatInt(chatLoreThreshold, 10), int64(chatLoreCooldown.Seconds()), strconv.FormatInt(chatLoreDayCap, 10),
-		int64(chatLoreCountTTL.Seconds()), int64(chatLoreDayTTL.Seconds())).Int()
+		int64(chatLoreCountTTL.Seconds()), int64(chatLoreDayTTL.Seconds()),
+		strconv.FormatInt(chatLoreSmallThreshold, 10), int64(chatLoreSmallAge.Seconds()), chatLoreNow().Unix()).Int()
 	if err != nil {
 		log.WithField("chat_id", chatID).Debugf("[Chat] lore gate failed: %s", chatRedisErrClass(err))
 		return false
@@ -302,9 +322,30 @@ func chatLoreNamesMember(item string, names []string) bool {
 // chatLoreClearChat is how the admin switch clears the lore; a variable only so a test can make it fail.
 var chatLoreClearChat = chatLoreClear
 
-// chatLoreClear empties the group's lore and stores the newest logged message ID as the last one read, so a
-// run that read the lore before the Clear writes nothing. Without Redis, or when the ring cannot be read, the
-// stored last ID is not raised (0): the list is still emptied.
+// chatLoreWipe deletes a chat's lore gate counter, cooldown, and last-run timestamp best effort.
+// Without Redis it is a no-op; failures are debug-logged by ID and error class only.
+func chatLoreWipe(ctx context.Context, chatID int64) {
+	client := chatRedisClient()
+	if client == nil {
+		return
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	runCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	if err := client.Del(runCtx,
+		presenceLoreCountKey(chatID),
+		presenceLoreCooldownKey(chatID),
+		presenceLoreLastRunKey(chatID),
+	).Err(); err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Chat] lore gate wipe failed: %s", chatRedisErrClass(err))
+	}
+}
+
+// chatLoreClear empties the group's lore, stores the newest logged message ID as the last one read so a
+// run that read the lore before the Clear writes nothing, and best-effort clears the lore gate keys. Without
+// Redis, or when the ring cannot be read, the stored last ID is not raised (0): the list is still emptied.
 func chatLoreClear(ctx context.Context, chatID int64) error {
 	var newest int64
 	if client := chatRedisClient(); client != nil {
@@ -315,7 +356,11 @@ func chatLoreClear(ctx context.Context, chatID int64) error {
 			newest = id
 		}
 	}
-	return grouplore.Clear(ctx, chatID, newest)
+	if err := grouplore.Clear(ctx, chatID, newest); err != nil {
+		return err
+	}
+	chatLoreWipe(ctx, chatID)
+	return nil
 }
 
 // chatLoreTurns turns the log entries above the last one read into the transcript of a request: the newest

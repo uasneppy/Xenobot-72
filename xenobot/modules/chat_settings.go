@@ -344,12 +344,14 @@ func chatWipeMemory(chatID int64) {
 		}
 	}
 	chatWipeKeys(chatID, "conversation memory", keys...)
+	chatLoreWipe(context.Background(), chatID)
 }
 
-// chatWipeLog deletes a chat's message log. It is best effort: without Redis there is nothing to
-// delete, and a failed delete leaves a key that expires after its idle time.
+// chatWipeLog deletes a chat's message log and best-effort clears lore gate keys. It is best effort:
+// without Redis there is nothing to delete, and a failed delete leaves keys that expire after their idle time.
 func chatWipeLog(chatID int64) {
 	chatWipeKeys(chatID, "message log", chatLogKey(chatID))
+	chatLoreWipe(context.Background(), chatID)
 }
 
 func chatWipeKeys(chatID int64, what string, keys ...string) {
