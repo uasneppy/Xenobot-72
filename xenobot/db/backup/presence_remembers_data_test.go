@@ -42,6 +42,8 @@ func TestBackupPresenceRemembersData(t *testing.T) {
 			ChatID: c, ConsensusThreshold: 3, AIReactMode: presence.AIReactModeOff, ArchiveThreshold: 5,
 			ArchiveEmojiMode: presence.ArchiveEmojiModePositive, ArchiveDelivery: presence.ArchiveDeliveryCopy,
 			LoreEnabled: lore, FollowupsEnabled: followups,
+			RitualMorningHour: presence.DefaultRitualMorningHour, RitualNightHour: presence.DefaultRitualNightHour,
+			DigestHour: presence.DefaultDigestHour,
 		}).Error)
 		return c
 	}

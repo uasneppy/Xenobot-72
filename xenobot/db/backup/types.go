@@ -275,6 +275,16 @@ type PresencePortableBackup struct {
 	MediaBanter    bool `json:"media_banter,omitempty"`
 	RitualMorning  bool `json:"ritual_morning,omitempty"`
 	RitualNight    bool `json:"ritual_night,omitempty"`
+	// Phase 45 (Natural Presence Upgrade): omitted at defaults so plain-chat exports stay byte-compatible.
+	// ritual_thread_id is excluded like archive_chat_id and archive_thread_id.
+	ActiveFloor       bool `json:"active_floor,omitempty"`
+	ChimeMedia        bool `json:"chime_media,omitempty"`
+	ChimeMediaDrop    bool `json:"chime_media_drop,omitempty"`
+	RitualMorningHour int  `json:"ritual_morning_hour,omitempty"`
+	RitualNightHour   int  `json:"ritual_night_hour,omitempty"`
+	WeeklyDigest      bool `json:"weekly_digest,omitempty"`
+	DigestWeekday     int  `json:"digest_weekday,omitempty"`
+	DigestHour        int  `json:"digest_hour,omitempty"`
 }
 
 type PresenceBackup = SettingBackup[PresencePortableBackup]

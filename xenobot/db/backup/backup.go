@@ -1493,6 +1493,16 @@ func exportPresenceData(chatID int64) (*PresenceBackup, error) {
 	if row == nil {
 		return &PresenceBackup{}, nil
 	}
+	var morningHour, nightHour, digestHour int
+	if int(row.RitualMorningHour) != presence.DefaultRitualMorningHour && presence.ValidRitualMorningHour(int(row.RitualMorningHour)) {
+		morningHour = int(row.RitualMorningHour)
+	}
+	if int(row.RitualNightHour) != presence.DefaultRitualNightHour && presence.ValidRitualNightHour(int(row.RitualNightHour)) {
+		nightHour = int(row.RitualNightHour)
+	}
+	if int(row.DigestHour) != presence.DefaultDigestHour && presence.IsValidDigestHour(int(row.DigestHour)) {
+		digestHour = int(row.DigestHour)
+	}
 	return &PresenceBackup{
 		Settings: &PresencePortableBackup{
 			ConsensusEnabled:   row.ConsensusEnabled,
@@ -1527,12 +1537,20 @@ func exportPresenceData(chatID int64) (*PresenceBackup, error) {
 			MediaBanter:        row.MediaBanter,
 			RitualMorning:      row.RitualMorning,
 			RitualNight:        row.RitualNight,
+			ActiveFloor:        row.ActiveFloor,
+			ChimeMedia:         row.ChimeMedia,
+			ChimeMediaDrop:     row.ChimeMediaDrop,
+			RitualMorningHour:  morningHour,
+			RitualNightHour:    nightHour,
+			WeeklyDigest:       row.WeeklyDigest,
+			DigestWeekday:      int(row.DigestWeekday),
+			DigestHour:         digestHour,
 		},
 	}, nil
 }
 
 // importPresence restores portable chat_presence settings without ever importing
-// archive_chat_id or archive_thread_id. When the imported settings enable archiving
+// archive_chat_id, archive_thread_id, or ritual_thread_id. When the imported settings enable archiving
 // and the target chat has no /setarchive target, archive_enabled is forced false and
 // report.ArchiveChannelSkipped is set.
 func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *ImportReport) ([]string, error) {
@@ -1542,6 +1560,22 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 	}
 	if data.Settings == nil {
 		return nil, nil
+	}
+	morningHour := data.Settings.RitualMorningHour
+	if morningHour == 0 || !presence.ValidRitualMorningHour(morningHour) {
+		morningHour = presence.DefaultRitualMorningHour
+	}
+	nightHour := data.Settings.RitualNightHour
+	if nightHour == 0 || !presence.ValidRitualNightHour(nightHour) {
+		nightHour = presence.DefaultRitualNightHour
+	}
+	digestWeekday := data.Settings.DigestWeekday
+	if !presence.ValidDigestWeekday(digestWeekday) {
+		digestWeekday = presence.DefaultDigestWeekday
+	}
+	digestHour := data.Settings.DigestHour
+	if digestHour == 0 || !presence.IsValidDigestHour(digestHour) {
+		digestHour = presence.DefaultDigestHour
 	}
 	s := presence.Settings{
 		ConsensusEnabled:   data.Settings.ConsensusEnabled,
@@ -1578,6 +1612,15 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 		MediaBanter:        data.Settings.MediaBanter,
 		RitualMorning:      data.Settings.RitualMorning,
 		RitualNight:        data.Settings.RitualNight,
+		ActiveFloor:        data.Settings.ActiveFloor,
+		ChimeMedia:         data.Settings.ChimeMedia,
+		ChimeMediaDrop:     data.Settings.ChimeMediaDrop,
+		RitualMorningHour:  morningHour,
+		RitualNightHour:    nightHour,
+		RitualThreadID:     0,
+		WeeklyDigest:       data.Settings.WeeklyDigest,
+		DigestWeekday:      digestWeekday,
+		DigestHour:         digestHour,
 	}
 	if err := importRemembersData(tx, chatID, s.LoreEnabled, s.FollowupsEnabled); err != nil {
 		return nil, err
