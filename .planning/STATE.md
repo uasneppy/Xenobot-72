@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v1.6
 milestone_name: Community Companion
 status: planning
-last_updated: "2026-12-07T18:44:28.089Z"
+last_updated: "2026-12-07T19:05:00Z"
 last_activity: 2026-12-07
 progress:
-  total_phases: 0
+  total_phases: 4
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -17,18 +17,20 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-03)
-See: .planning/ROADMAP.md (v1.5 AI Guardrails, Anti-Hallucination & Authority Control — Phases 40–43)
+See: .planning/PROJECT.md (updated 2026-12-07)
+See: .planning/ROADMAP.md (v1.6 Community Companion — Phases 44–47)
 
 **Core value:** My trusted staff can protect every one of my communities from one place. We act on a bad actor across all groups at once, and the bot never lets anyone act in a group where they aren't an admin.
-**Current focus:** Phase 43 — awaiting CI, acceptance of WR-03 and a live check
+**Current focus:** Phase 44 — Continuity & Persona Polish (Ready to plan)
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-07 — Milestone v1.6 started
+Phase: 44 of 47 (Continuity & Persona Polish) — Phase 1 of 4 in v1.6
+Plan: 0 of TBD in current phase
+Status: Ready to plan
+Last activity: 2026-12-07 — Roadmap created for Milestone v1.6 (Phases 44–47, 16/16 requirements mapped)
+
+Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
@@ -293,6 +295,10 @@ Last activity: 2026-12-07 — Milestone v1.6 started
 Decisions are logged in the PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
+- [v1.6 Roadmap]: Four sequential phases continuing from v1.5 Phase 43 (`phase_naming: "sequential"`): Phase 44 Continuity & Persona Polish (`CONT-01..04`), Phase 45 Natural Presence Upgrade (`FLOW-01`, `CHIME-01`, `BANTR-01`, `RIT-01..02`), Phase 46 Deeper Memory, Recognition & Transparency (`MEM-01..03`), and Phase 47 Feature Discoverability, Birthdays, Milestones & Full Parity (`DISC-01`, `MIL-01..03`). 16/16 requirements mapped.
+- [v1.6 Roadmap]: Zero new external dependencies, zero new `main.go` shutdown drains, zero new handler groups, and zero new top-level settings pages (`len(settingsPages) == 31`, `settingsMainOwnerRows == 17`, `pr` `8/8` `kb[1]` untouched); all async jobs run inside `StopChat` (`chatJobs`/`chatDraining`/`chatContext()`) and `StartShowsUpWorker`, keeping the `70 s` webhook worst-case shutdown inside `stop_grace_period: 75s`.
+- [v1.6 Roadmap]: Collision-free UI & storage contracts — `cb` (`settingsActPresenceCommunity`) replaces `pg` (taken in `settings_staff.go`) off `pc`; sticker/GIF mood tags reuse `ChatPresenceMedia.Label` (`Sticker.Emoji` fallback); forum topic history isolates on `:h:<threadID>` + `:ht` while keeping `threadID <= 0` on `:h`; rolling-deploy-safe `presence.Settings` msgpack tags (`af`, `rcm`, `cmd`, `rmh`, `rnh`, `rtid`, `wd`, `wy`, `wh`, `rm`, `bd`, `bh`, `ms`, `wb`) with `copy_settings.go` untouched.
+- [v1.6 Roadmap]: Strict prompt, locale, and privacy bounds — `xenopersona <= 12,000` tokens (`en`/`uk`), `chat_help_msg <= 3,996` UTF-16 across all 8 locales (compacting `pt.yml` before `/memories`), all outbound AI lanes guarded by `chatGuardEnforce` + `lexguard` + Phase 43 authority gates, and personal/runtime tables excluded from Backup and wiped on leave, `/forgetme`, switch-off, and Backup reset.
 - [v1.5 Roadmap]: Four sequential phases continuing from v1.4 Phase 39 (`phase_naming: "sequential"`): Phase 40 Deterministic Lexical Guard Core (`LEX-01..04`), Phase 41 System Prompts, Anti-Hallucination & Context Hygiene (`HYG-01..03`, `HALL-01..03`), Phase 42 Post-Generation Output Guard & Breaker-Safe Retry Pipeline (`GUARD-01..03`), and Phase 43 Two-Level LLM Authority, Injection Defense & Private Settings UI (`AUTH-01..05`). 18/18 requirements mapped.
 - [v1.5 Roadmap]: Zero new Go module dependencies; new pure leaf package `xenobot/utils/lexguard` uses only stdlib, `golang.org/x/text`, and `github.com/cloudflare/ahocorasick` (`(*Matcher).Contains` zero-alloc read-only path), holding 100% of all 12 categories from `.planning/notes/v1.5-forbidden-lexicon.md`.
 - [v1.5 Roadmap]: Prompt vs. Go enforcement split — system prompts (`xenopersona` + compact `chatprompt` lanes) embed a compact structured 12-category policy preserving `<= 12,000` token bounds (and `ReactionStatic < 3,000` bytes), while `lexguard` enforces 100% of the verbatim lexicon deterministically; zero new shutdown drains in `StopChat`, and guard drops never trip `chatBreakers`.
@@ -473,6 +479,9 @@ None yet.
 
 ### Blockers/Concerns
 
+- [v1.6 Roadmap]: Phase 45 planning check — verify live/fixture `chatProviderSupportsVision` behavior for `chime_media` across Claude/Gemini and Featherless text-only vs vision models so captionless images abort cleanly without hallucinating.
+- [v1.6 Roadmap]: Phase 46 budget margin — `pt.yml` `chat_help_msg` sits at `3979/3996` UTF-16 units (`17` left) and `persona_uk.md` has `~1,895` runes (`~474` tokens) below `12,000`; compact prose carefully and verify immediately via `TestShowsUpHelpTexts` and `TestStaticSystemTextSize`.
+- [v1.6 Roadmap]: SQL migrations `20261208120000` (Phase 45), `20261208130000` (Phase 46 `room_memory_enabled` + `idx_chat_member_memories_user`), and `20261209120000` (Phase 47) plus new Postgres integrity tests must be registered in `Makefile` `test-postgres-integrity` alongside deferred live Telegram walkthroughs.
 - [v1.5 Roadmap]: Phase 41 research flag — confirm with owner during `discuss-phase` / `plan-phase` whether `xenopersona` embeds compact structured 12-category rules within `<= 12,000` tokens (keeping `lexguard` as the 100% verbatim source) or embeds `.planning/notes/v1.5-forbidden-lexicon.md` verbatim with a bumped token ceiling.
 - [v1.5 Roadmap]: Phase 43 research flag — check exact `chatAudienceAllows` semantics in `chat_watch.go` during Phase 43 planning so v1.4 replicas cannot fail open on `Audience = 2/3` during a rolling deploy, and confirm whether `AdminsOnly`/`OwnerOnly` pauses background `chatChimeWatch`/`chatReactWatch` on non-eligible senders.
 - [v1.5 Roadmap]: Live PostgreSQL (`make test-postgres-integrity` for Phase 43 `chat_conversations` migration) and live Telegram / provider verification (Cyrillic BPE token counts on `/unrolllong`, `getChatMember` rate limits, `SenderChat` anonymous-admin proof taps) remain owner-environment runs alongside CI unit tests.
@@ -617,13 +626,12 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-04T21:10:35Z
-Stopped at: Phase 43 built and committed, verification human_needed
-Resume file: .planning/phases/43-two-level-llm-authority-injection-defense-private-settings-ui/43-VERIFICATION.md
+Last session: 2026-12-07T19:05:00Z
+Stopped at: Created Milestone v1.6 roadmap (Phases 44–47)
+Resume file: None
 
 ## Operator Next Steps
 
-- Accept the deploy and rollback order of WR-03 before the next deploy.
-- Open a pull request for the pushed branch so CI runs the PostgreSQL integrity tests and the coverage threshold.
-- Before merging, clear the older uncommitted Wave 2 copy in the main checkout.
-- Then run the live check, `/gsd-verify-work 43`, and `/gsd-complete-milestone` for v1.5.
+- Review `.planning/ROADMAP.md`, `.planning/STATE.md`, and `.planning/REQUIREMENTS.md` (`16/16` requirements mapped across Phases 44–47).
+- Plan Phase 44 (Continuity & Persona Polish) with `/gsd-plan-phase 44` once the roadmap is approved.
+- Deferred v1.5 Phase 43 items (CI `test-postgres-integrity`, `WR-03` deploy order acceptance, and live Telegram check) remain recorded in `.planning/milestones/v1.5-phases/43-two-level-llm-authority-injection-defense-private-settings-ui/43-VERIFICATION.md`.

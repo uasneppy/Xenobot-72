@@ -62,32 +62,32 @@ Deferred, tracked, not in this milestone.
 
 ## Traceability
 
-Which phases cover which requirements. Ready to be populated during roadmap creation.
+Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| CONT-01 | TBD | Pending |
-| CONT-02 | TBD | Pending |
-| CONT-03 | TBD | Pending |
-| CONT-04 | TBD | Pending |
-| FLOW-01 | TBD | Pending |
-| CHIME-01 | TBD | Pending |
-| BANTR-01 | TBD | Pending |
-| RIT-01 | TBD | Pending |
-| RIT-02 | TBD | Pending |
-| MEM-01 | TBD | Pending |
-| MEM-02 | TBD | Pending |
-| MEM-03 | TBD | Pending |
-| DISC-01 | TBD | Pending |
-| MIL-01 | TBD | Pending |
-| MIL-02 | TBD | Pending |
-| MIL-03 | TBD | Pending |
+| CONT-01 | Phase 44 | Pending |
+| CONT-02 | Phase 44 | Pending |
+| CONT-03 | Phase 44 | Pending |
+| CONT-04 | Phase 44 | Pending |
+| FLOW-01 | Phase 45 | Pending |
+| CHIME-01 | Phase 45 | Pending |
+| BANTR-01 | Phase 45 | Pending |
+| RIT-01 | Phase 45 | Pending |
+| RIT-02 | Phase 45 | Pending |
+| MEM-01 | Phase 46 | Pending |
+| MEM-02 | Phase 46 | Pending |
+| MEM-03 | Phase 46 | Pending |
+| DISC-01 | Phase 47 | Pending |
+| MIL-01 | Phase 47 | Pending |
+| MIL-02 | Phase 47 | Pending |
+| MIL-03 | Phase 47 | Pending |
 
 **Coverage:**
 - v1.6 requirements: 16 total
-- Mapped to phases: 0 (ready for roadmap creation)
-- Unmapped: 16
+- Mapped to phases: 16
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-12-07*
-*Last updated: 2026-12-07 after Milestone v1.6 research synthesis*
+*Last updated: 2026-12-07 after Milestone v1.6 roadmap creation*
