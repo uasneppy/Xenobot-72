@@ -1,49 +1,46 @@
 # Requirements: Xenobot-72
 
-**Defined:** 2026-12-03
+**Defined:** 2026-12-07
 **Core Value:** My trusted staff can protect every one of my communities from one place. We act on a bad actor across all groups at once, and the bot never lets anyone act in a group where they aren't an admin.
 
-## v1.5 Requirements (AI Guardrails, Anti-Hallucination & Authority Control)
+## v1.6 Requirements (Community Companion)
 
-**Milestone Goal:** Protect all Xenobot-72 AI lanes from adopting or repeating unwanted chat vocabulary and from hallucinations via multi-layer defense (system prompts, memory/lore/style/context hygiene, and a deterministic post-generation guard with 1 silent retry then drop), and add per-group configurable LLM access and trust hierarchy (All / Admins / Owner).
+**Milestone Goal:** Make Xenobot-72 feel genuinely like an active member of every opted-in community and a warm, perceptive companion to everyone—closing continuity seams, upgrading presence and media-aware banter, deepening memory transparency and rituals, adding dynamic feature discoverability, and celebrating opt-in member birthdays and community milestones.
 
-**Owner-Locked Design Decisions:**
-- **Canonical Forbidden Lexicon Source:** `.planning/notes/v1.5-forbidden-lexicon.md` (all 12 categories + anti-bypass + behavior-over-adaptation priority + architectural matrix).
-- **Prompt vs. Go Enforcement Split (owner-approved):** System prompts (`xenopersona` + compact `chatprompt` lanes) embed a compact structured 12-category policy preserving existing `<= 12,000` token bounds (and 16K Featherless `/unrolllong` headroom) and `ReactionStatic < 3,000` bytes, while 100% of all 12 categories and entries live unabridged in `xenobot/utils/lexguard`.
-- **Authority Defaults (owner-approved):** Access modes `All` (`0`), `Admins+Approved` (`1`), `AdminsOnly` (`2`), `OwnerOnly` (`3`); default Directive Trust in `All` mode = `Admins+Owner` (`0`, rolling-deploy zero-value safe), toggleable to `OwnerOnly` (`1`).
+**Reconciled Architectural & UX Decisions:**
+- **Zero New Shutdown Drains & Handler Groups:** All background tasks, media downloads, digests, birthday checks, milestones, and ambient captures run inside `StopChat` (`chatJobs`/`chatDraining`/`chatContext()`) and `StartShowsUpWorker`, keeping the `70 s` webhook shutdown worst case and `stop_grace_period: 75s` unchanged and using existing handler groups (`0`, `8`, `13`, `14`).
+- **Settings Surface & Collision-Free Callbacks:** Preserve `len(settingsPages) == 31`, `settingsMainOwnerRows == 17`, and `pr` (`8/8` rows, `kb[1]`) untouched. Mount all new admin controls inside existing `pr` sub-pages (`pc`, `ps`, `pm`, `pa`->`pi`, `pe`, and `cb` off `pc` — using collision-free action code `cb` rather than `pg`, which is taken by `settings_staff.go`) with `<= 64`-byte callbacks and rolling-deploy-safe `presence.Settings` `msgpack` tags.
+- **Media Mood Storage & History Keys:** Reuse `ChatPresenceMedia.Label` (`size:16`) for sticker/GIF mood tags (`Sticker.Emoji` fallback), keep `threadID <= 0` on `xenobot:chat:{<chatID>}:h`, isolate `threadID > 0` on `xenobot:chat:{<chatID>}:h:<threadID>`, and track thread IDs in `:ht` SET for cluster-safe `chatWipeMemory`.
+- **Budget & Locale Parity:** Keep `xenopersona` `<= 12,000` tokens in both `en` and `uk`, `chat_help_msg <= 3,996` UTF-16 units across all 8 verified locales (`uk`, `en`, `es`, `fr`, `hi`, `id`, `pt`, `ru`), `/memories` in `chat_help_msg` (`pt.yml` compacted), and `/features`, `/birthday`, `/setritual`, `/unsetritual` in `presence_help_msg`.
+- **Guardrails & Privacy Boundary:** All generative lanes pass `lexguard` write/read hygiene, `chatGuardEnforce` (1 silent retry then silent drop, zero `chatRecordFailure`), and Phase 43 `audience`/`trust_level` + Staff/Lockdown gates; `copy_settings.go` stays untouched; personal tables (`chat_member_birthdays`, `chat_member_activity`, `chat_milestones`, `chat_member_memories`, `chat_group_lore`, `chat_followups`, `chat_reminders`, `chat_presence_media`) never export/import and wipe cleanly on leave, `/forgetme`, switch-off, and Backup reset.
 
-### Deterministic Lexical Guard Core
+### Continuity & Persona Polish
 
-- [x] **LEX-01**: Pure leaf package `xenobot/utils/lexguard` (only Go stdlib + `golang.org/x/text` + `github.com/cloudflare/ahocorasick`, verified by `leaf_test.go`) encodes 100% of all 12 categories from `.planning/notes/v1.5-forbidden-lexicon.md` with no truncated or dropped entries.
-- [x] **LEX-02**: `lexguard` normalizer strips invisible/bidi/zero-width runes, applies NFKC and combining-mark stripping, coalesces spaced/punctuated obfuscations (`х у й`, `п.и.з.д.а`), folds script-scoped Cyrillic↔Latin homoglyphs and leetspeak (`x0й`, `п1зда`, `eб4ть`), and detects partially censored tokens (`х*й`, `п*зда`, `єб*ть`).
-- [x] **LEX-03**: Tiered matcher (`ahocorasick.Contains` fast path, small compiled RE2 set for masked forms, strict Unicode word boundaries for short abbreviations like `хз`/`бл`/`ор`/`нах`/`сук`) enforces a safe-word allowlist covering Section 12 neutral medical/anatomical/scientific terms and UK/RU/EN Scunthorpe collisions (`страхування`, `команда`, `художник`, `новинах`, `document`, `assume`).
-- [x] **LEX-04**: Automated golden test suite proves zero false positives across Xenobot-72's own shipped prose (`persona.md`, `persona_uk.md`, `archive.md`, and all 8 `locales/*.yml`) and verified detection across a multilingual UK/RU/Surzhyk/EN adversarial corpus under `-race`.
+- [ ] **CONT-01**: Replying to any companion-authored bot message (conversation reply, chime-in, dated follow-up, morning/night ritual, Weekly Facility Digest, sticker/GIF banter, translation, `/referendum` poll, tie-breaker, `/inspect` verdict, or >2h/>12-turn older bot turn) resolves `chatIsOwnMessage` (`chatRememberOwn`) and reconstructs sanitized `Quoted` context (including quoted sticker/GIF/photo media when current message has none), deduplicated against `historyIDs`, using `Turn{Bot: true, Name: ""}` (zero double-prefixing), and records autonomous companion turns via `chatRecordBotTurn` while preserving `chatAccept`, `chatAudienceAllows`, Staff Group, and Lockdown gates.
+- [ ] **CONT-02**: Rolling conversation history in Redis is isolated per `(chatID, threadID)` so forum topics never leak turns across threads: `threadID <= 0` remains on `xenobot:chat:{<chatID>}:h`, `threadID > 0` writes to `xenobot:chat:{<chatID>}:h:<threadID>`, active thread IDs are tracked in `xenobot:chat:{<chatID>}:ht` (`3h` TTL), and `chatWipeMemory` deletes `:h`, `:mine`, `:ht`, and every tracked `:h:<threadID>` key atomically in one `{<chatID>}` slot pipeline.
+- [ ] **CONT-03**: `persona.md` (`en`) and `persona_uk.md` (`uk`) add a compact, in-character empathy and warmth gear-shift directive (dropping facility sarcasm/deflection for quiet, non-preachy steadiness during genuine member distress, grief, illness, or heartfelt moments) while preserving all `# Canon rules`, anti-hallucination guarantees, zero dynamic state, and `<= 12,000` tokens across both `StaticSystemText()` and `StaticSystemTextFor("uk")` (`xenopersona_test.go`).
+- [ ] **CONT-04**: `chatLoreGateScript` (`chat_lore.go`) triggers shared lore extraction on either `>= 150` accumulated logged messages OR `>= 30` messages after `>= 24h` since the first counted message in the current window (`:lore:since` in `{<chatID>}` slot), remaining strictly reactive on `chatLogRecord` (zero idle DB sweeps), bounded by the existing `6h` cooldown and `3/day` cap, and protected by `chatGuardEnforce` and `lexguard`.
 
-### System Prompts & Context/Storage Hygiene
+### Natural Presence Upgrade
 
-- [x] **HYG-01**: `xenopersona` (EN/UK) and all compact `chatprompt` lanes (chime-ins, `/unroll*`, `/judge`, `/referendum`, tie-breaker, `/inspect`, follow-ups, rituals, memory/lore writers, `🤓` translate) embed the compact 12-category lexical prohibition, anti-bypass rules, non-preachy neutrality, and Section 12 absolute behavior-over-adaptation priority above tone/card/style/memory/lore/ambient context, keeping `Static` byte-identical per language within existing token/byte ceilings (`<= 12,000` tokens in `xenopersona`, `< 3,000` B in `ReactionStatic`).
-- [x] **HYG-02**: `TranslateStatic` (`🤓` translate) and `chatBriefInstruction` (`/unroll*`, `/judge`) are aligned with lexical guardrails so toxic source messages are translated or summarized neutrally/euphemistically without reproducing verbatim slurs or profanity.
-- [x] **HYG-03**: Deterministic `lexguard` write-time and read-time hygiene drops violating entries from `chatMemoryAcceptNotes`, `chatFollowupStore`, and `chatLoreAcceptItems`; `db/presence` validates `CharacterCard`, `ChimeTopics`, `ReactTopics`, and `BotNames`; `ambient` room context and `CardBlock` carry explicit understand-without-imitating framing.
+- [ ] **FLOW-01**: An opt-in active-floor conversation window (`active_floor` on `chat_presence`, default `false`, `af` toggle on `pc`, gated on Owner `Conversations` + `!StaffGroup` + `!Lockdown`) arms a `45–60s` per-`(chatID, threadID)` Redis window (`xenobot:presence:{<chatID>}:floor:<threadID>`) after direct bot replies; evaluates cheap sender/message/forward/command flags, cached `ActiveFloor`, Redis floor presence, and `!replyToOtherHuman` **before** calling `chatAudienceAllows` (`GetChatMember` 429 prevention); caps consecutive unaddressed turns, closes early on human-to-human exchanges, supports a `[SILENCE]` LLM bailout without tripping breakers or recording `:h`, and runs inside `StopChat`.
+- [ ] **CHIME-01**: Vision-aware photo, meme, and caption chime-ins (`chime_media` on `chat_presence`, default `false`, `cm` toggle on `ps`, gated on Owner `Conversations` + `LogEnabled` + `ChimeMode > Off` + `!StaffGroup` + `!Lockdown`) admit non-spoiler photos, static stickers, video/GIF preview frames, and `>= 8`-rune media captions in `chatChimeCandidate`; download media via `chatDownloadMedia` bounded by `chatMediaMaxBytes` and `chatContext()` only after gate/cooldown/budget reservation (plus a per-chat vision cooldown); abort cleanly without hallucinating when a text-only provider cannot read a captionless image; and pass `chatGuardEnforce`.
+- [ ] **BANTR-01**: Mood-aware sticker/GIF banter reuses `ChatPresenceMedia.Label` (`size:16`, auto-populated from `msg.Sticker.Emoji`, optional upload caption emoji, or 1-row `pp` mood bar on `pe`, `lexguard`-scrubbed on write and read) to prioritize matching mood clusters at zero LLM cost with same-kind fallback; plus opt-in `chime_media_drop` (`md` toggle on `pe`, default `false`) lets chime-ins optionally emit a `[[MEDIA:<mood>]]` tag (stripped before `chatGuardEnforce`) that sends a matched sticker/GIF behind `showsUpBanterGate` cooldown/daily cap and records `chatRememberOwn` + `chatRecordBotTurn`.
+- [ ] **RIT-01**: Configurable-hour, topic-aware, and lore-aware rituals consolidate Morning/Night switches (`rn`, `rg`) from `pa` onto sub-page `pi` (keeping `pr` `8/8` untouched and shrinking `pa` to `7/8`), add `ritual_morning_hour` (`5..12`, default `9`, `rh`), `ritual_night_hour` (`18..23`, default `22`, `nh`), `ritual_thread_id` (default `0`, configured via admin `/setritual` / `/unsetritual` + `po` unlink button on `pi`, self-healing to `0` on deleted forum topic), inject untrusted `chat_group_lore` + `ChimeTopics` context into `chatRitualRequest`, pass `chatGuardEnforce`, and run inside `StartShowsUpWorker` / `StopChat`.
+- [ ] **RIT-02**: Optional Weekly Facility Digest (`weekly_digest` default `false` `wd`, `digest_weekday` `0..6` default `0` Sun `wy`, `digest_hour` `{9,12,18,20,21}` default `20` `wh` on `pi`, gated on Owner `Conversations` + `LogEnabled` + `!StaffGroup` + `!Lockdown`) posts at most once per local ISO week (`:dig:<yyyyWww>` cross-replica claim + `dig:b` budget) inside `StartShowsUpWorker` / `StopChat` when `>= 20` weekly logged entries exist, summarizing themes/lore/highlights/upcoming birthdays (if `BirthdaysEnabled`) cleanly through `chatGuardEnforce` into `ritual_thread_id` with `DisableNotification: true`.
 
-### Anti-Hallucination Guardrails
+### Deeper Memory, Recognition & Transparency
 
-- [x] **HALL-01**: Chat/member fact grounding across conversation, chime-in, brief, memory, lore, and follow-up prompts forbids fabricating member quotes, events, stored memories, or group lore absent from the supplied context.
-- [x] **HALL-02**: A code-owned Xenobot-72 capability/command/settings fact sheet is embedded in static system context forbidding hallucinated commands or settings (e.g., GroupHelp commands), backed by an automated drift test against `DefaultHelpRegistry()`.
-- [x] **HALL-03**: `# Two kinds of question` in `persona.md` and `persona_uk.md` enforces honest uncertainty ("don't know / not sure") on unknown real-world facts instead of confident fabrication.
+- [ ] **MEM-01**: When Owner `MemoriesEnabled` is true and `!chatIsForgotten`, `chatChimeProcessJob` reads the triggering member's notes fresh via `chatMemoryNotesFor`, scrubs via `chatFilterLexClean`, injects them via untrusted `chatprompt.UserWithMemory` framing (keeping requests byte-identical when `MemoriesEnabled` is off or notes are empty), and enforces `chatGuardEnforce` on the chime output.
+- [ ] **MEM-02**: PM-delivered `/memories` (`helpers.WrapCommand` `Disableable: true`, registered in `factsheet.go` + `AltHelpOptions["Chat"]`, with `chat_factsheet_test.go:98` updated and `chat_help_msg` compacted to `<= 3,996` UTF-16 units across all 8 locales including `pt.yml`) never prints member notes in groups (sending to PM or replying with inline `?start=mem_<chatID>` deep link); verifies live active `GetChatMember` membership per group before listing or pruning; renders `1..12` notes with `mem|v1` callbacks (`<= 64` bytes, `query.From.Id` verified); deletes individual notes atomically by content hash via `membermem.ReplaceIf` / `DeleteNoteAt` (`FOR UPDATE` CAS); clears a group's notes via `chatForgetMemberAt`; and logs zero PII.
+- [ ] **MEM-03**: Lightweight room-life memory and follow-up capture triggers `chatMemoryOfferHook` after chime-ins (when `MemoriesEnabled` is on) and adds opt-in `room_memory_enabled` (`rm` toggle on `pm`, default `false`, gated on Owner `Conversations` + `LogEnabled` + `MemoriesEnabled` + `!StaffGroup` + `!Lockdown`) evaluating substantive unaddressed member chatter (`>= 20–35` runes, non-forward, passing `chatAudienceAllows`, per-chat `3m` + per-member `15–60m` + bounded hourly ambient caps) via `chatMemoryQueue` under `StopChat` while enforcing `chatForgottenAt`, `lexguard`, PII regex scrubbing, and immediate deletion on leave/`/forgetme`/PM `/memories` Clear All.
 
-### Post-Generation Output Guard
+### Feature Discoverability & Community Milestones
 
-- [x] **GUARD-01**: Shared runtime guard (`xenobot/modules/chat_guard.go`) validates final parsed output via `lexguard` before Telegram delivery across every outbound AI lane (`chat_run`, `chat_chime`, `chat_brief`, `chat_polls` referendum question + all options and tie-breaker, `chat_inspect`, `chat_followup_worker`, `showsup_ritual`, `showsup_translate`).
-- [x] **GUARD-02**: On a first lexical violation, `chat_guard` performs at most 1 silent retry with a strict reminder appended to the user turn (coordinated with `chatWithLanguageRetry` within remaining job deadline and `StopChat` `root.Err()`); on repeat violation, it silently drops the output with no Telegram message and no preachy refusal text.
-- [x] **GUARD-03**: Guard triggers and silent drops never call `chatRecordFailure`, never trip `chatBreakers`, leave follow-up/ritual/translate-latch state clean (no infinite retry loops), add zero new shutdown drains to `StopChat`, and record only zero-PII counters/logs.
-
-### Two-Level LLM Authority & Access Control
-
-- [ ] **AUTH-01**: Append-only PostgreSQL migration on `chat_conversations` adds extended `audience` (`0=All`, `1=Admins+Approved`, `2=AdminsOnly`, `3=OwnerOnly`) and `trust_level` (`0=Admins+Owner`, `1=OwnerOnly`) with `skipLocal` `cache.DeleteCache` on `chat_conv:<chat>`, rolling-deploy `msgpack` compatibility (`TestChatConvMsgpackCompat`), and strict exclusion from `db/backup` and `copy_settings.go`.
-- [ ] **AUTH-02**: Level 1 live Access Gate enforces live `lockdownLiveMember` verification (fail-closed on API/Redis error, rejecting `777000` and anonymous `SenderChat` without proof tap, placed after cheap address/command/roll filters to avoid `429` bursts) across all AI entrypoints (`/ask`, `/xeno`, `@mention`, reply, vocative, `/unroll*`, `✍`, `/referendum`, `/inspect`, `🤓`, `🫡`, `chatChime`, `chatReact`).
-- [ ] **AUTH-03**: Level 2 Directive Trust in `All` mode computes speaker trust tier in Go strictly for the current turn (never trusting `FirstName`, `CharacterCard`, `history`, `memory`, or `lore`), strips spoofing markers in `chatprompt.Name()`, and injects `[TRUSTED]` / `[UNTRUSTED]` framing in `Dynamic()` so non-trusted members cannot override bot rules, persona, or style.
-- [ ] **AUTH-04**: Owner-only private Settings sub-page under `p` (`settings_chat_authority.go`) configures Access (`All` / `Admins+Approved` / `AdminsOnly` / `OwnerOnly`) and Directive Trust (`Admins+Owner` / `OwnerOnly`) while keeping `settings_chat.go` (`p`) within `<= 8` rows, `settingsMainOwnerRows == 17`, `<= 64`-byte callbacks, shown in Staff Groups too (owner amendment of 2026-12-04; originally hidden there), and leaving `chat_help_msg` untouched (`locales/pt.yml` within 3,996 UTF-16 guard).
-- [ ] **AUTH-05**: Complete 8-locale translations (`en`, `es`, `fr`, `hi`, `id`, `pt`, `ru`, `uk`) passing `make check-translations`, `TestSettingsLabelLengths`, `TestLocaleStyle`, `TestLegacyPhase30Baseline`, and `-race` tests.
+- [ ] **DISC-01**: Dynamic `/features` command (`helpers.WrapCommand` `Disableable: true`, documented in `presence_help_msg` and `factsheet.go`) evaluates live cached `chatconv.Get`, `presence.Get`, `reactions`, `greetings`, and `disabling` state synchronously inside the command handler (`2s` context, `15s` per-chat reply cooldown) to display only companion features currently active in that group (never exposing disabled features, private Archive IDs, or Staff Group internals), refuses Staff Groups neutrally, and instructs PM callers to run it inside a group.
+- [ ] **MIL-01**: Opt-in member birthdays (`birthdays_enabled` `bd` default `false`, `birthday_hour` `6..12` default `9` `bh` on sub-page `cb` off `pc`) provide `/birthday` (view/inline `bdy|v1` remove `<= 64B`, set unambiguous date discarding any year and rejecting ambiguous `DD/MM` vs `MM/DD`, `Feb 29` celebrated `Feb 28` in non-leap years, `off`/`clear`/`remove`), persist solely `(chat_id, user_id, birth_month, birth_day, last_greeted_year)` in `chat_member_birthdays` with zero birth year/age PII, post at most one consolidated deterministic 8-locale waking-hour greeting per `(chatID, local_YYYY-MM-DD)` inside `StartShowsUpWorker` / `StopChat` behind Redis + atomic Postgres year claims, live `GetChatMember`, `!StaffGroup`, `!Lockdown`, and `!chatIsForgotten` checks, and delete rows immediately on leave, `/forgetme`, turning Birthdays off, or Backup reset.
+- [ ] **MIL-02**: Community milestones and returning-regular welcomes (`milestones_enabled` `ms` and `welcome_back_enabled` `wb` on sub-page `cb` off `pc`, default `false`, deterministic zero-AI 8-locale templates) celebrate round member counts (`50, 100, 250, 500, 1000, ...`) via `chatRitualQueue` after non-locked real human joins behind a `60s` Redis `GetChatMemberCount` throttle and monotonic `chat_milestones` high-water claim, and welcome returning regulars via `chat_member_activity` behind a `6h–24h` Redis `:act:seen` throttle (zero DB hot-path writes when off or already seen), firing only for established regulars (`active_buckets >= 5` / `active_days >= 10`) after `>= 21–30d` quiet gap with per-member `>= 60d` and per-chat cooldowns, never in Staff Groups/Lockdowns/captcha-pending/addressed turns, and wiping cleanly in `chatForgetMemberAt`, switch-off, and `clearPresence`.
+- [ ] **MIL-03**: Complete 8-locale UI and help parity (`uk`, `en`, `es`, `fr`, `hi`, `id`, `pt`, `ru`) passing `make check-translations`, `TestSettingsLabelLengths`, `settingsAlertKeys`, `TestShowsUpHelpTexts`, and `TestChatBriefLocaleKeys`; `BackupModulePresence` round-trip parity (`omitempty` defaults, `RitualThreadID` stripped on export and zeroed on import, PII/runtime tables excluded, `copy_settings.go` untouched); rolling-deploy `OldCache` `msgpack` compatibility tests; `xenopersona/factsheet.go` + `DefaultHelpRegistry` sync; SQLite + PostgreSQL migration parity registered in `test-postgres-integrity`; single-line `Test*` signatures (`make test-shard-check`); and `AGENTS.md` + `make generate-docs` (`make check-docs`) sync.
 
 ## Future Requirements
 
@@ -52,47 +49,45 @@ Deferred, tracked, not in this milestone.
 - **BIG-01**: Voice replies (text-to-speech) where a configured provider supports it, opt-in and budgeted *(deferred from v1.4 Bigger Bets)*.
 - **BIG-02**: Small games with the bot in a group, opt-in, bounded in cost and noise *(deferred from v1.4 Bigger Bets)*.
 - **BIG-03**: AI-written welcome respecting captcha, member requirements, Greet once, and lockdown guard *(deferred from v1.4 Bigger Bets)*.
-- Member-facing `/remember` command and a "what do you know about me" view.
 
 ## Out of Scope
 
 | Feature | Reason |
 |---------|--------|
-| Per-group custom allowed/blocked vocabulary overrides | Group admins must not be able to weaken the global 12-category safety floor. |
-| External third-party moderation / toxicity APIs | Adds latency, network dependencies, and privacy exposure; deterministic Go `lexguard` + prompt policy covers all lanes locally. |
-| Cross-group memory or lore sharing | Preserves strict per-group memory isolation established in v1.4. |
-| New `main.go` shutdown drains or extra goroutine pools | Guard retries and authority checks stay inside existing `StopChat` budgets (`stop_grace_period: 75s`). |
+| Adding a 32nd top-level settings page or modifying `pr`'s `8/8` row layout | Preserves `settingsPages == 31`, `settingsMainOwnerRows == 17`, and `settings_presence_test.go` `kb[1]` layout contracts |
+| Storing member birth years, ages, or global cross-group birthdays/activity | Minimizes PII and enforces strict per-group `(chat_id, user_id)` isolation and `/forgetme`/leave deletion |
+| Exporting personal tables or `RitualThreadID` in Backup or touching `copy_settings.go` | Preserves cross-group privacy, Backup byte-compatibility when off, and `TestCopySettingsMirrorAndExclusions` |
+| Adding new `main.go` shutdown drains or background goroutine pools | Webhook worst-case shutdown sits at `70 s` inside `stop_grace_period: 75s`; all v1.6 lanes join `StopChat` and `StartShowsUpWorker` |
+| Per-group custom lexicon overrides or unguarded LLM outputs | Preserves v1.5 `lexguard` floor, `chatGuardEnforce` 1-retry/silent-drop, and Phase 43 `audience`/`trust_level` controls |
 
 ## Traceability
 
-Which phases cover which requirements. Updated during roadmap creation.
+Which phases cover which requirements. Ready to be populated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| LEX-01 | Phase 40 | Complete |
-| LEX-02 | Phase 40 | Complete |
-| LEX-03 | Phase 40 | Complete |
-| LEX-04 | Phase 40 | Complete |
-| HYG-01 | Phase 41 | Complete |
-| HYG-02 | Phase 41 | Complete |
-| HYG-03 | Phase 41 | Complete |
-| HALL-01 | Phase 41 | Complete |
-| HALL-02 | Phase 41 | Complete |
-| HALL-03 | Phase 41 | Complete |
-| GUARD-01 | Phase 42 | Complete |
-| GUARD-02 | Phase 42 | Complete |
-| GUARD-03 | Phase 42 | Complete |
-| AUTH-01 | Phase 43 | Pending |
-| AUTH-02 | Phase 43 | Pending |
-| AUTH-03 | Phase 43 | Pending |
-| AUTH-04 | Phase 43 | Pending |
-| AUTH-05 | Phase 43 | Pending |
+| CONT-01 | TBD | Pending |
+| CONT-02 | TBD | Pending |
+| CONT-03 | TBD | Pending |
+| CONT-04 | TBD | Pending |
+| FLOW-01 | TBD | Pending |
+| CHIME-01 | TBD | Pending |
+| BANTR-01 | TBD | Pending |
+| RIT-01 | TBD | Pending |
+| RIT-02 | TBD | Pending |
+| MEM-01 | TBD | Pending |
+| MEM-02 | TBD | Pending |
+| MEM-03 | TBD | Pending |
+| DISC-01 | TBD | Pending |
+| MIL-01 | TBD | Pending |
+| MIL-02 | TBD | Pending |
+| MIL-03 | TBD | Pending |
 
 **Coverage:**
-- v1.5 requirements: 18 total
-- Mapped to phases: 18
-- Unmapped: 0
+- v1.6 requirements: 16 total
+- Mapped to phases: 0 (ready for roadmap creation)
+- Unmapped: 16
 
 ---
-*Requirements defined: 2026-12-03*
-*Last updated: 2026-12-03 after Milestone v1.5 roadmap creation*
+*Requirements defined: 2026-12-07*
+*Last updated: 2026-12-07 after Milestone v1.6 research synthesis*
