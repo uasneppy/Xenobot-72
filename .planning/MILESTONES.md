@@ -39,3 +39,25 @@
 - Synced generated command docs with `/referendum` and `/inspect`, added `TestChatPresenceToysMigrationDefaults` to `Makefile`, documented all Phase 35 invariants in `AGENTS.md`, and passed the full build, translation, docs, lint, shard-check, and `-race` test gate with `copy_settings.go` untouched.
 
 ---
+
+## v1.4 A Real Member (Shipped: 2026-12-02, releases v3.2.0–v3.5.1)
+
+**Phases completed:** 4 phases (36–39; Phases 36–37 shipped outside GSD, Phases 38–39 via GSD)
+
+**Key accomplishments:**
+- Per-member memory notes (up to 12 short notes per member per group, `/forgetme`, owner Memories switch).
+- Budgeted chime-ins, unanswered-question rescue, per-group tone, admin character card, and persona-safe voice matching.
+- Group lore notebook (`chat_group_lore`), lore callbacks in replies/chime-ins, durable next-day dated follow-ups (`chat_followups`), retention hooks, and private `pm` Settings sub-page.
+- Reaction-commands (`🤓` translate, `🫡` remind me, `🏆` highlight), sticker/GIF answer-in-kind banter, and morning/night timezone rituals.
+
+---
+
+## v1.5 AI Guardrails, Anti-Hallucination & Authority Control (Shipped: 2026-12-06, release v3.7.0)
+
+**Phases completed:** 4 phases (40–43)
+
+**Key accomplishments:**
+- Pure leaf `xenobot/utils/lexguard` normalizer and 12-category forbidden lexicon matcher with Scunthorpe allowlist.
+- System-prompt lexical rules, 3-scope anti-hallucination, code-owned Xenobot-72 capability fact sheet, and write/read storage hygiene across memory, lore, follow-ups, and presence.
+- Shared post-generation output guard (`chat_guard.go`) across every outbound AI lane with 1 silent retry then silent drop and zero breaker pollution.
+- Two-level LLM authority & access control (`audience` 0..3 and `trust_level` 0..1) enforced live across all AI entrypoints, `[TRUSTED]`/`[UNTRUSTED]` turn framing, and owner-only private Settings sub-page.

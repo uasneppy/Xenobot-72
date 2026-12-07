@@ -10,7 +10,9 @@ My trusted staff can protect every one of my communities from one place. We act 
 
 ## Current State
 
-**Shipped: v1.4 A Real Member (Phases 36–39, releases v3.2.0–v3.5.1).** Phases 36–37 shipped outside GSD (`v3.2.0`–`v3.4.1`) and Phases 38–39 shipped through GSD in `v3.5.0`–`v3.5.1`. Phase 40 (*Bigger Bets*: voice replies, small games, AI welcome) was deferred to a future milestone when Milestone v1.5 opened.
+**Shipped: v1.5 AI Guardrails, Anti-Hallucination & Authority Control (Phases 40–43, release v3.7.0).** Delivered `xenobot/utils/lexguard` 12-category lexical core, system-prompt anti-hallucination and Xenobot-72 fact sheet, write/read storage hygiene, shared post-generation output guard (`chat_guard.go`) with 1 silent retry then drop across all AI lanes, and two-level per-group LLM access (`audience`) and directive trust (`trust_level`) controls.
+
+**Shipped: v1.4 A Real Member (Phases 36–39, releases v3.2.0–v3.5.1).** Phases 36–37 shipped outside GSD (`v3.2.0`–`v3.4.1`) and Phases 38–39 shipped through GSD in `v3.5.0`–`v3.5.1`. Phase 40 (*Bigger Bets*: voice replies, small games, AI welcome) remains deferred.
 
 **Previously shipped: v1.3 Interactive Presence (2026-11-27).** Five phases (31 to 35), 34 plans, 23 requirements (`PRES-01..05`, `REACT-01..05`, `COMM-01..05`, `CHAT-01..05`, `TOYS-01..03`). All 5 phases are verified `passed`, security-audited (`SECURED`, 0 open threats across 81 checks), and cross-phase integration-checked (`23/23` wired); `make lint`, `make check-translations`, `make check-docs`, `make test-shard-check`, and `-race` package suites pass. Live Telegram group walkthroughs and opt-in PostgreSQL `make test-postgres-integrity` remain deferred to owner deployment.
 
@@ -30,18 +32,17 @@ Previously shipped in **v1.2 Conversations, Custom Messages and Tuning (2026-11-
 - **Plain tone & copy settings (Phase 29):** per-group neutral default texts in all 8 languages and a live-checked, confirmed copy of messages and tuning between two groups the user manages.
 - **Backup page & custom messages in backups (Phase 30):** private-only Backup page (export, import, reset behind two-tap cards on the existing command paths) and custom messages inside `/export` and `/import` with editor-equivalent validation.
 
-## Current Milestone: v1.5 AI Guardrails, Anti-Hallucination & Authority Control
+## Current Milestone: v1.6 Community Companion
 
-**Goal:** Protect all Xenobot-72 AI lanes from adopting or repeating unwanted chat vocabulary and from hallucinations via multi-layer defense (system prompts, memory/lore/style/context hygiene, and a deterministic post-generation guard with 1 silent retry then drop), and add per-group configurable LLM access and trust hierarchy (All / Admins / Owner).
+**Goal:** Make Xenobot-72 feel genuinely like an active member of every opted-in community and a warm, perceptive companion to everyone—closing continuity seams, making presence and banter natural and media-aware, deepening memory transparency and rituals, adding dynamic feature discoverability, and celebrating opt-in member birthdays and community milestones.
 
 **Target features:**
-- **System-prompt lexical prohibition & anti-bypass (all 12 categories):** embed the full forbidden lexicon, bypass-prevention rules, and behavior-over-adaptation priority (canonical source: `.planning/notes/v1.5-forbidden-lexicon.md`) across all AI lanes (conversations, chime-ins, `/unroll*`, `/referendum`, `/inspect`, follow-ups, memory/lore writers).
-- **Memory, lore, style & context hygiene:** prevent unwanted vocabulary or toxic speech habits from entering or persisting in Member Memory Notes, Group Lore, Character Card / Group Style, Room Context, or autonomous interventions (understand context without imitating).
-- **Deterministic post-generation Telegram guard:** programmatic Go check before sending any AI output to Telegram, normalizing Cyrillic/Latin homoglyphs, leetspeak, partial censoring, separators, and derivatives; on trigger, perform 1 silent retry with a strict reminder, and silently drop if still violating (never tripping the provider breaker).
-- **Anti-hallucination guardrails (all 3 scopes):** forbid fabricating chat facts/quotes/member memories/lore, forbid inventing non-existent Xenobot-72 commands/features/settings, and enforce honest uncertainty ("don't know / not sure") instead of confident factual fabrications.
-- **Two-level LLM authority & access control (per-group private Settings):** configurable LLM access scope (All members / Group admins only / Owner only, live-verified) plus directive trust hierarchy in All-members mode (only the chosen trusted role can steer bot rules/style; non-trusted prompt-injection attempts are ignored).
+- **Continuity & Persona Polish:** Fix reply-to-bot continuity (follow-ups, rituals, banter, and older bot messages populate quoted context instead of answering blind), isolate rolling conversation history per forum topic `(chatID, threadID)`, add an explicit in-character empathy/warmth gear-shift in `persona.md` and `persona_uk.md`, and add a time-based lore cadence fallback for smaller groups (150 messages OR 24h with ≥ 30 messages).
+- **Natural Presence Upgrade:** Opt-in short "active floor" conversation window (45–60s same-thread continuation without reply-swipe/`@mention`), vision-aware photo/meme/caption chime-ins, mood-aware sticker/GIF banter (using emoji/mood tags + optional chime-in drop), and lore-aware configurable-hour/topic rituals plus optional Weekly Facility Digest.
+- **Deeper Memory, Recognition & Transparency:** Let chime-ins read the triggering member's notes (when Memories are on), give members a PM-delivered `/memories` (self-inspection & pruning alongside `/forgetme`), and support opt-in/lightweight room-life memory & follow-up capture so quiet regulars who speak to the group are recognized safely.
+- **Feature Discoverability & Community Milestones:** Dynamic `/features` card inside groups listing only companion features currently enabled in that group, plus opt-in member birthdays (self-managed, deleted on leave/`/forgetme`) and community milestones (round member counts and welcoming back returning regulars).
 
-**Note:** v1.4 Phase 40 (*Bigger Bets*: voice replies, small games, AI welcome) is deferred to a future milestone.
+**Note:** v1.4 deferred Bigger Bets (*voice replies, small games, AI welcome*) remain deferred to a future milestone.
 
 ## Requirements
 
@@ -123,21 +124,22 @@ Previously shipped in **v1.2 Conversations, Custom Messages and Tuning (2026-11-
 - ✓ Remembers: per-group lore written from the message log, lore callbacks in replies and chime-ins, dated follow-ups delivered once the next day, retention rules, and private `pm` Settings sub-page — Phase 38, v3.5.0
 - ✓ Shows Up: reactions as commands (`🌐` translate, `🔔` remind me, `📌` highlight), bot-sent stickers and GIFs, and timezone rituals — Phase 39, v3.5.0/v3.5.1
 
-(Live Telegram checks of v1.1, v1.2 Phases 21–27, v1.3 Phases 31–35, and v1.4 Phases 38–39 are deferred; the code is verified and the checklists are in STATE.md / each VERIFICATION.md.)
+- ✓ v1.5 AI Guardrails, Anti-Hallucination & Authority Control (Phases 40–43, v3.7.0): `lexguard` 12-category lexical core, system-prompt rules + fact sheet + anti-hallucination, storage hygiene, shared post-generation output guard (`chat_guard.go`) with 1 silent retry then drop, and two-level LLM authority & access control (`audience` 0..3, `trust_level` 0..1)
+
+(Live Telegram checks of v1.1, v1.2 Phases 21–27, v1.3 Phases 31–35, v1.4 Phases 38–39, and v1.5 Phase 43 are deferred; the code is verified and the checklists are in STATE.md / each VERIFICATION.md.)
 
 ### Active
 
-<!-- Milestone v1.5 scope. Requirement IDs will be defined in .planning/REQUIREMENTS.md; canonical forbidden lexicon lives in .planning/notes/v1.5-forbidden-lexicon.md. -->
+<!-- Milestone v1.6 scope. Requirement IDs will be defined in .planning/REQUIREMENTS.md. -->
 
-- [ ] **System-prompt lexical prohibition & anti-bypass (all 12 categories):** forbid adopting or imitating unwanted vocabulary, derivatives, obfuscations, and euphemisms across all AI lanes, prioritizing behavioral rules over chat-style adaptation.
-- [ ] **Memory, lore, style & context hygiene:** keep Member Memory Notes, Group Lore, Character Card / Group Style, Room Context, and autonomous interventions free from repeating or solidifying forbidden vocabulary and toxic habits.
-- [ ] **Deterministic post-generation Telegram guard:** programmatic Go output filter with homoglyph/leetspeak/separator/derivative normalization, performing 1 silent retry on violation and silently dropping on repeat violation without tripping the provider breaker.
-- [ ] **Anti-hallucination guardrails (all 3 scopes):** prevent fabricating chat facts/quotes/memories/lore, inventing non-existent Xenobot-72 commands/features/settings, and guessing confidently instead of admitting uncertainty.
-- [ ] **Two-level LLM authority & access control:** per-group private Settings controls for who can invoke LLM features (All / Admins / Owner, live-checked) and directive trust hierarchy ignoring non-trusted prompt-injection attempts when All-members mode is active.
+- [ ] **Continuity & Persona Polish:** Reply-to-bot continuity for follow-ups/rituals/banter/older bot messages, forum topic-isolated rolling conversation history, in-character empathy/warmth gear-shift in EN/UK personas, and time-based lore cadence fallback for smaller groups.
+- [ ] **Natural Presence Upgrade:** Opt-in active-floor conversation window, vision-aware photo/meme/caption chime-ins, mood-aware sticker/GIF banter (+ optional chime-in drop), and lore-aware configurable-hour/topic rituals + Weekly Facility Digest.
+- [ ] **Deeper Memory, Recognition & Transparency:** Chime-in access to triggering member's notes, PM-delivered member self-inspection & note pruning (`/memories`), and lightweight opt-in/room-life memory & follow-up capture.
+- [ ] **Feature Discoverability & Community Milestones:** Dynamic group `/features` card showing only enabled companion features, plus opt-in member birthdays and community milestones (round member counts & returning-regular welcomes).
 
 *(Deferred from v1.4: Bigger Bets — voice replies, small games, AI welcome — remains deferred to a future milestone.)*
 
-v1.0, v1.1, v1.2, v1.3, and v1.4 deferred live checks remain in STATE.md.
+v1.0, v1.1, v1.2, v1.3, v1.4, and v1.5 deferred live checks remain in STATE.md.
 
 ### Out of Scope
 
@@ -300,4 +302,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-03 after starting milestone v1.5*
+*Last updated: 2026-12-07 after starting milestone v1.6*

@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v1.5 — AI Guardrails, Anti-Hallucination & Authority Control",
+  "milestone": "v1.6",
   "phases": [
     {
       "number": "40",
@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-verify-work 43",
-    "label": "Verify Phase 43",
-    "reason": "Built and committed; waiting on CI, acceptance of WR-03 and a live check"
+    "command": "/gsd-discuss-phase",
+    "label": "Discuss the first phase",
+    "reason": "Project initialized — plan your first phase"
   },
-  "updated_at": "2026-12-04T21:10:35.000Z"
+  "updated_at": "2026-12-07T18:44:28.103Z"
 }

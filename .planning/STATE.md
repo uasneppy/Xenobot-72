@@ -1,21 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: v1.5
-milestone_name: AI Guardrails, Anti-Hallucination & Authority Control
-current_phase: 43
-current_phase_name: Two-Level LLM Authority, Injection Defense & Private Settings UI
-status: verifying
-stopped_at: Phase 43 built and committed, verification human_needed
-last_updated: "2026-12-04T21:10:35.000Z"
-last_activity: 2026-12-04
-last_activity_desc: Phase 43 Staff Group access page restored; waiting on CI, WR-03 acceptance and a live check
-state_head: 653ffb2bdf345c10d3c04a26e24d73b297b10f6c
+milestone: v1.6
+milestone_name: Community Companion
+status: planning
+last_updated: "2026-12-07T18:44:28.089Z"
+last_activity: 2026-12-07
 progress:
-  total_phases: 4
-  completed_phases: 3
-  total_plans: 9
-  completed_plans: 9
-  percent: 75
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -30,12 +25,10 @@ See: .planning/ROADMAP.md (v1.5 AI Guardrails, Anti-Hallucination & Authority Co
 
 ## Current Position
 
-Phase: 43 — Two-Level LLM Authority, Injection Defense & Private Settings UI
-Plan: Built directly from the pause checkpoint (no PLAN files)
-Status: Verification human_needed (43-VERIFICATION.md)
-Last activity: 2026-12-04 — Staff Groups get the Access & trust page (owner decision on WR-07); full test run repeated
-
-Progress: [████████░░] 75%
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-12-07 — Milestone v1.6 started
 
 ## Performance Metrics
 
