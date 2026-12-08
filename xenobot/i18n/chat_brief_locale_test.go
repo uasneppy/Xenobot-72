@@ -160,14 +160,14 @@ func TestChatKeyLiteralsExist(t *testing.T) {
 
 // TestChatHelpFitsOneMessage holds chat_help_msg in every language to one Telegram message and to the
 // commands and facts it must name: /ask, /xeno, /unrollshort, /unrolllong, /judge with its three
-// destinations, /settings, and the 1000 messages the log keeps.
+// destinations, /settings, /memories, and the 1000 messages the log keeps.
 func TestChatHelpFitsOneMessage(t *testing.T) {
 	for _, lang := range staffLocales {
 		help, _ := loadStaffLocale(t, lang)["chat_help_msg"].(string)
 		if total := lockdownHelpLength(help); total > lockdownHelpTelegramLimit {
 			t.Errorf("%s: chat_help_msg is %d UTF-16 units, over Telegram's %d", lang, total, lockdownHelpTelegramLimit)
 		}
-		for _, want := range []string{"/ask", "/xeno", "/unrollshort", "/unrolllong", "/judge", "/settings", "1000", "<code>group</code>", "<code>pm</code>", "<code>staff</code>"} {
+		for _, want := range []string{"/ask", "/xeno", "/unrollshort", "/unrolllong", "/judge", "/settings", "/memories", "1000", "<code>group</code>", "<code>pm</code>", "<code>staff</code>"} {
 			if !strings.Contains(help, want) {
 				t.Errorf("%s: chat_help_msg does not name %s", lang, want)
 			}

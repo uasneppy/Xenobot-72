@@ -14,16 +14,19 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
-// The Remembers sub-page (page pr, sub-page pm, Phase 38) is where a group's admins switch on the two things
-// the bot may remember about the group: its shared lore and dated follow-ups. Like the Personality and
+// The Remembers sub-page (page pr, sub-page pm, Phase 38) is where a group's admins switch on the things
+// the bot may remember about the group: its shared lore, dated follow-ups and (Phase 46, MEM-03) room-life
+// memory of what members say in the room. Like the Personality and
 // Speaking up sub-pages it is an action of the Presence page (private only, hidden in a Staff Group), so it
 // adds no page, Main cell or row to Presence; it opens from one full-width row of the Personality page.
-// The two switches are controls that send the absolute target (tg only, v 0 or 1). Clear lore is a
+// The three switches are controls that send the absolute target (tg only, v 0 or 1). Clear lore is a
 // two-tap card: pq asks, pj confirms, and both need the private owner field c in step 1.
 //
 // Turning lore on needs the owner's Conversations and Message log switches, turning follow-ups on the
-// owner's Conversations and Memory switches (the owner x admin double gate of the other presence
-// features); turning either off, and Clear, always work. Turning a switch on clears leftovers first (the
+// owner's Conversations and Memory switches, turning room memory on all three (the owner x admin double
+// gate of the other presence features); turning any off, and Clear, always work. Turning room memory off
+// only stops new captures: the notes already kept stay until the member (or the owner's Memories switch)
+// removes them. Turning a switch on clears leftovers first (the
 // apply functions do that), so data written by a run that outlived an earlier Off never resurfaces.
 
 const (
@@ -36,9 +39,11 @@ const (
 	// settingsActPresenceLoreView is the read-only lore list (P38-07, field v, the page); it writes nothing.
 	settingsActPresenceLoreView = "pl"
 
-	// settingsPresenceControlLore and settingsPresenceControlFollowups are the two switches (tg only).
-	settingsPresenceControlLore      = "lo"
-	settingsPresenceControlFollowups = "fu"
+	// settingsPresenceControlLore, settingsPresenceControlFollowups and settingsPresenceControlRoomMemory are the
+	// three switches (tg only).
+	settingsPresenceControlLore       = "lo"
+	settingsPresenceControlFollowups  = "fu"
+	settingsPresenceControlRoomMemory = "rm"
 
 	// settingsLoreViewPerPage is how many lore items the read-only view draws a page.
 	settingsLoreViewPerPage = 6
@@ -60,6 +65,7 @@ type settingsRemembersState struct {
 	Followups         int64
 	LoreUnlocked      bool
 	FollowupsUnlocked bool
+	RoomUnlocked      bool
 }
 
 // settingsPresenceRemembersActions is the page action set the Presence page registers for the sub-page.
@@ -91,7 +97,7 @@ func settingsPresenceRemembersActions() map[string]settingsPageAction {
 	}
 }
 
-// settingsPresenceRemembersControls are the lore and follow-ups switches.
+// settingsPresenceRemembersControls are the lore, follow-ups and room memory switches.
 func settingsPresenceRemembersControls() map[string]settingsControl {
 	return map[string]settingsControl{
 		settingsPresenceControlLore: {
@@ -102,6 +108,10 @@ func settingsPresenceRemembersControls() map[string]settingsControl {
 			Right: settingsRightChangeInfo, Set: settingsPresenceSetFollowups,
 			Actions: []string{settingsActToggle}, Validate: settingsEditSwitchValue,
 		},
+		settingsPresenceControlRoomMemory: {
+			Right: settingsRightChangeInfo, Set: settingsPresenceSetRoomMemory,
+			Actions: []string{settingsActToggle}, Validate: settingsEditSwitchValue,
+		},
 	}
 }
 
@@ -109,11 +119,13 @@ func settingsPresenceRemembersControls() map[string]settingsControl {
 func renderSettingsPresenceRemembers(v settingsView, stored presence.Settings, st settingsRemembersState, notice string) settingsScreen {
 	loreState := settingsStateWord(v.Tr, stored.LoreEnabled)
 	followState := settingsStateWord(v.Tr, stored.FollowupsEnabled)
+	roomState := settingsStateWord(v.Tr, stored.RoomMemoryEnabled)
 	body := []string{
 		settingsText(v.Tr, "settings_pm_intro"),
 		"",
 		settingsText(v.Tr, "settings_pm_lore_line", i18n.TranslationParams{"state": loreState}),
 		settingsText(v.Tr, "settings_pm_followups_line", i18n.TranslationParams{"state": followState}),
+		settingsText(v.Tr, "settings_pm_room_line", i18n.TranslationParams{"state": roomState}),
 		settingsText(v.Tr, "settings_pm_counts", i18n.TranslationParams{
 			"lore": strconv.Itoa(st.LoreItems), "followups": strconv.FormatInt(st.Followups, 10),
 		}),
@@ -121,7 +133,7 @@ func renderSettingsPresenceRemembers(v settingsView, stored presence.Settings, s
 	// Say so when a switch cannot act (an owner switch it needs is off), so a setting is never stored and
 	// silently ignored.
 	if (stored.LoreEnabled && !st.LoreUnlocked) || (stored.FollowupsEnabled && !st.FollowupsUnlocked) ||
-		(!st.LoreUnlocked && !st.FollowupsUnlocked) {
+		(stored.RoomMemoryEnabled && !st.RoomUnlocked) || (!st.LoreUnlocked && !st.FollowupsUnlocked) {
 		body = append(body, "", settingsText(v.Tr, "settings_pm_inactive_note"))
 	}
 	body = append(body, "", settingsText(v.Tr, "settings_pm_notice"), "", settingsText(v.Tr, "settings_pm_hint"))
@@ -131,6 +143,8 @@ func renderSettingsPresenceRemembers(v settingsView, stored presence.Settings, s
 		settingsText(v.Tr, "settings_btn_pm_lore", i18n.TranslationParams{"state": loreState}), stored.LoreEnabled)...)
 	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlFollowups,
 		settingsText(v.Tr, "settings_btn_pm_followups", i18n.TranslationParams{"state": followState}), stored.FollowupsEnabled)...)
+	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlRoomMemory,
+		settingsText(v.Tr, "settings_btn_pm_room", i18n.TranslationParams{"state": roomState}), stored.RoomMemoryEnabled)...)
 	if st.LoreItems > 0 {
 		if clear, ok := k.button(settingsText(v.Tr, "settings_btn_pm_clear"), map[string]string{"a": settingsActPresenceLoreClearAsk}); ok {
 			k.row(clear)
@@ -213,19 +227,20 @@ func renderSettingsPresenceLoreClearCard(v settingsView) settingsScreen {
 }
 
 // settingsRemembersViewLocks reports whether each switch can act: lore needs the owner's Conversations and
-// Message log, follow-ups Conversations and Memory, each with a configured provider. A transient read error
-// degrades to false, false (the page then shows its inactive note); enabling still fails closed.
-func settingsRemembersViewLocks(chatID int64) (loreUnlocked, followupsUnlocked bool) {
+// Message log, follow-ups Conversations and Memory, room memory all three, each with a configured provider. A
+// transient read error degrades to false (the page then shows its inactive note); enabling still fails closed.
+func settingsRemembersViewLocks(chatID int64) (loreUnlocked, followupsUnlocked, roomUnlocked bool) {
 	if !chatAnyProviderConfigured() {
-		return false, false
+		return false, false, false
 	}
 	conv, err := settingsPresenceReadChat(chatID)
 	if err != nil {
 		log.WithField("chat_id", chatID).Warn("[Settings] reading conversation state for the Remembers page failed")
-		return false, false
+		return false, false, false
 	}
 	providerOK := chatProviderConfigured(conv.Provider)
-	return conv.Enabled && conv.LogEnabled && providerOK, conv.Enabled && conv.MemoriesEnabled && providerOK
+	return conv.Enabled && conv.LogEnabled && providerOK, conv.Enabled && conv.MemoriesEnabled && providerOK,
+		conv.Enabled && conv.LogEnabled && conv.MemoriesEnabled && providerOK
 }
 
 // settingsRemembersDraw reads the lore and the follow-up count and draws the page. A read error is the
@@ -257,10 +272,10 @@ func settingsRemembersDraw(p *settingsPress, stored *presence.Settings, notice s
 		p.cannotOpen()
 		return nil
 	}
-	loreUnlocked, followupsUnlocked := settingsRemembersViewLocks(p.group.Id)
+	loreUnlocked, followupsUnlocked, roomUnlocked := settingsRemembersViewLocks(p.group.Id)
 	screen := renderSettingsPresenceRemembers(p.view(), row, settingsRemembersState{
 		LoreItems: len(lore.Items), Followups: waiting,
-		LoreUnlocked: loreUnlocked, FollowupsUnlocked: followupsUnlocked,
+		LoreUnlocked: loreUnlocked, FollowupsUnlocked: followupsUnlocked, RoomUnlocked: roomUnlocked,
 	}, notice)
 	return &screen
 }
@@ -308,6 +323,34 @@ func settingsRemembersFollowupsGate(p *settingsPress) bool {
 	switch {
 	case !conv.Enabled || !chatProviderConfigured(conv.Provider):
 		p.answer(settingsText(p.tr, "settings_ps_need_owner"), true)
+		return false
+	case !conv.MemoriesEnabled:
+		p.answer(settingsText(p.tr, "settings_pm_need_memories"), true)
+		return false
+	}
+	return true
+}
+
+// settingsRemembersRoomGate judges the owner x admin gate of turning room memory on (MEM-03): Conversations
+// first, then the Message log, then Memory. A refusal answers its plain alert; owner switches that cannot be
+// read fail closed.
+func settingsRemembersRoomGate(p *settingsPress) bool {
+	if !chatAnyProviderConfigured() {
+		p.answer(settingsText(p.tr, "settings_ps_need_owner"), true)
+		return false
+	}
+	conv, err := settingsPresenceReadChat(p.group.Id)
+	if err != nil {
+		log.WithField("chat_id", p.group.Id).Warn("[Settings] conversation lookup failed when enabling room memory")
+		p.cannotOpen()
+		return false
+	}
+	switch {
+	case !conv.Enabled || !chatProviderConfigured(conv.Provider):
+		p.answer(settingsText(p.tr, "settings_ps_need_owner"), true)
+		return false
+	case !conv.LogEnabled:
+		p.answer(settingsText(p.tr, "settings_ps_need_log"), true)
 		return false
 	case !conv.MemoriesEnabled:
 		p.answer(settingsText(p.tr, "settings_pm_need_memories"), true)
@@ -364,6 +407,16 @@ func settingsPresenceSetFollowups(p *settingsPress, value string) *settingsScree
 		func(s presence.Settings) bool { return s.FollowupsEnabled == on },
 		func(ctx context.Context) presenceApplyResult {
 			return applyPresenceFollowupsEnabled(ctx, p.group.Id, on, p.query.From.Id)
+		})
+}
+
+// settingsPresenceSetRoomMemory is the room memory switch. Off only stops new captures: it deletes no note.
+func settingsPresenceSetRoomMemory(p *settingsPress, value string) *settingsScreen {
+	on := value == "1"
+	return settingsRemembersSet(p, on, settingsRemembersRoomGate,
+		func(s presence.Settings) bool { return s.RoomMemoryEnabled == on },
+		func(ctx context.Context) presenceApplyResult {
+			return applyPresenceRoomMemoryEnabled(ctx, p.group.Id, on, p.query.From.Id)
 		})
 }
 
