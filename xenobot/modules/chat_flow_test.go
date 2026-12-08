@@ -236,6 +236,50 @@ func TestChatFlowActiveFloorLifecycle(t *testing.T) {
 			t.Fatalf("unaddressed message entered after early floor close (%d calls)", len(env.provider.calls()))
 		}
 	})
+
+	t.Run("a human-to-human reply during an in-flight floor turn keeps the floor closed", func(t *testing.T) {
+		env := newChatFlowEnv(t)
+		alice, bob, carol := env.member("Alice"), env.member("Bob"), env.member("Carol")
+		floorKey := presenceActiveFloorKey(env.chatID, 0)
+		burstKey := presenceActiveFloorBurstKey(env.chatID, 0)
+
+		env.deliver(env.mention(alice, "status?"))
+		if !env.mr.Exists(floorKey) {
+			t.Fatal("floor did not open after mention")
+		}
+		env.mr.FastForward(time.Second)
+
+		// Bob's unaddressed follow-up enters the floor. While its provider call is in flight, Carol
+		// replies to Alice through the real dispatcher, which closes the floor.
+		env.provider.script(func(context.Context, chatRequest) (chatAnswer, error) {
+			side := env.message(carol, "Alice, did you restart the pump?")
+			side.ReplyToMessage = &gotgbot.Message{MessageId: 400, Date: side.Date, Chat: side.Chat, From: alice, Text: "hi"}
+			env.nextUpdate++
+			if err := env.dispatcher.ProcessUpdate(env.bot, &gotgbot.Update{UpdateId: env.nextUpdate, Message: side}, nil); err != nil {
+				t.Errorf("ProcessUpdate (side reply): %v", err)
+			}
+			if env.mr.Exists(floorKey) {
+				t.Error("the side reply did not close the floor while the turn was in flight")
+			}
+			return chatAnswer{Text: "Holding steady."}, nil
+		})
+		env.deliver(env.message(bob, "is it still climbing?"))
+
+		// The turn was admitted before the floor closed, so its reply is still sent...
+		if sends := env.sends(); len(sends) != 2 || sends[1] != "Holding steady." {
+			t.Fatalf("sends = %q, want the in-flight turn's reply", sends)
+		}
+		// ...but it must not reopen the floor or hand out a fresh burst allowance.
+		if env.mr.Exists(floorKey) || env.mr.Exists(burstKey) {
+			t.Fatal("an older floor turn reopened the floor a human-to-human reply had closed")
+		}
+		env.mr.FastForward(time.Second)
+		before := len(env.provider.calls())
+		env.deliver(env.message(carol, "wait what happened?"))
+		if len(env.provider.calls()) != before {
+			t.Fatalf("unaddressed message entered after the floor stayed closed (%d calls, want %d)", len(env.provider.calls()), before)
+		}
+	})
 }
 
 func TestChatFlowZeroGetChatMemberWhenIdle(t *testing.T) {

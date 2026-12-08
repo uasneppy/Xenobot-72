@@ -313,8 +313,11 @@ func chatIsSilenceReply(text string) bool {
 }
 
 // chatArmActiveFloor opens or refreshes the 60s active-floor window for (chatID, threadID) using
-// chatContext() so StopChat never writes floor state during shutdown.
-func chatArmActiveFloor(ctx context.Context, chatID, threadID int64) {
+// chatContext() so StopChat never writes floor state during shutdown. A turn that continues an open
+// floor passes refreshOnly: it extends the window only while the floor key still exists (SET ... XX),
+// so a human-to-human reply that closed the floor while this turn's provider call was in flight
+// stays closed instead of being reopened by the older turn. An addressed turn opens the floor.
+func chatArmActiveFloor(ctx context.Context, chatID, threadID int64, refreshOnly bool) {
 	root := chatContext()
 	if root.Err() != nil {
 		return
@@ -325,7 +328,18 @@ func chatArmActiveFloor(ctx context.Context, chatID, threadID int64) {
 	}
 	rCtx, cancel := context.WithTimeout(root, chatRedisTimeout)
 	defer cancel()
-	if err := client.Set(rCtx, presenceActiveFloorKey(chatID, threadID), "1", chatActiveFloorTTL).Err(); err != nil {
+	key := presenceActiveFloorKey(chatID, threadID)
+	var err error
+	if refreshOnly {
+		err = client.SetXX(rCtx, key, "1", chatActiveFloorTTL).Err()
+		if errors.Is(err, redis.Nil) {
+			// The floor was closed meanwhile: nothing to extend, and nothing to log.
+			err = nil
+		}
+	} else {
+		err = client.Set(rCtx, key, "1", chatActiveFloorTTL).Err()
+	}
+	if err != nil {
 		log.WithFields(log.Fields{"chat_id": chatID, "thread_id": threadID}).Debugf("[Chat] active floor arm failed: %s", chatRedisErrClass(err))
 	}
 }
@@ -560,7 +574,7 @@ func chatFinishSendAndRecord(ctx context.Context, client *redis.Client, job chat
 	if err := chatRecordExchangeThread(client, job.chatID, job.threadID, member, reply); err != nil {
 		log.WithFields(fields).Debug("[Chat] the exchange could not be recorded")
 	} else if job.pres != nil && job.pres.err == nil && job.pres.settings.ActiveFloor {
-		chatArmActiveFloor(ctx, job.chatID, job.threadID)
+		chatArmActiveFloor(ctx, job.chatID, job.threadID, job.activeFloor)
 		if !job.activeFloor {
 			chatResetActiveFloorBurst(ctx, job.chatID, job.threadID)
 		}
