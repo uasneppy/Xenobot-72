@@ -184,6 +184,10 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 		DigestWeekday:      3,
 		DigestHour:         18,
 		RoomMemoryEnabled:  true,
+		BirthdaysEnabled:   true,
+		BirthdayHour:       11,
+		MilestonesEnabled:  true,
+		WelcomeBackEnabled: true,
 	}).Error)
 	require.NoError(t, db.DB.Create(&models.ChatPresence{
 		ChatID:             dstChat,
@@ -211,6 +215,7 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 		RitualThreadID:     88,
 		DigestWeekday:      5,
 		DigestHour:         12,
+		BirthdayHour:       7,
 	}).Error)
 
 	// Existing destination data must be replaced, not merged.
@@ -476,6 +481,11 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	assert.Equal(t, 3, presenceData.Settings.DigestWeekday)
 	assert.Equal(t, 18, presenceData.Settings.DigestHour)
 	assert.True(t, presenceData.Settings.RoomMemoryEnabled)
+	// The three Phase 47 switches and the birthday hour are replaced by the source's like every portable field.
+	assert.True(t, presenceData.Settings.BirthdaysEnabled)
+	assert.True(t, presenceData.Settings.MilestonesEnabled)
+	assert.True(t, presenceData.Settings.WelcomeBackEnabled)
+	assert.Equal(t, 11, presenceData.Settings.BirthdayHour)
 
 	dstPresenceRow, err := findChatSetting[models.ChatPresence](dstChat)
 	require.NoError(t, err)

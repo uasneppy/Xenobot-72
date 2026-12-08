@@ -287,6 +287,13 @@ type PresencePortableBackup struct {
 	DigestHour        int  `json:"digest_hour,omitempty"`
 	// Phase 46: opt-in room-life memory switch; omitted when off so older exports stay byte-compatible.
 	RoomMemoryEnabled bool `json:"room_memory_enabled,omitempty"`
+	// Phase 47: birthday, milestone and welcome-back switches and the birthday hour; all omitted at their
+	// defaults (off, hour 9) so an untouched group exports today's file. No birthday, milestone or activity row
+	// is ever exported.
+	BirthdaysEnabled   bool `json:"birthdays_enabled,omitempty"`
+	BirthdayHour       int  `json:"birthday_hour,omitempty"`
+	MilestonesEnabled  bool `json:"milestones_enabled,omitempty"`
+	WelcomeBackEnabled bool `json:"welcome_back_enabled,omitempty"`
 }
 
 type PresenceBackup = SettingBackup[PresencePortableBackup]
