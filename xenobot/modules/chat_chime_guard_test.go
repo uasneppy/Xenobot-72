@@ -19,8 +19,10 @@ import (
 //
 // Since Phase 46 (MEM-01) the chime-in request builder, chat_chime.go alone, may carry the triggering
 // speaker's own notes: it may name UserWithMemory, memoryNotes and the two reads that fill them
-// (chatMemoriesOn, chatMemoryNotesFor). Everything else of the memory writer (chatMemoryOffer, the queue,
-// MemorySection) stays forbidden there, and the other chime files may name none of it.
+// (chatMemoriesOn, chatMemoryNotesFor). Since MEM-03 it may also hand a posted exchange to the writer lane
+// through the one hook the conversation lane uses (chatMemoryOfferHook). Everything else of the memory writer
+// (chatMemoryOffer, the queue, MemorySection) stays forbidden there, and the other chime files may name none
+// of it.
 // chimeMemoryReaderFile is the one chime source file allowed to read and pass the speaker's notes.
 const chimeMemoryReaderFile = "chat_chime.go"
 
@@ -33,7 +35,7 @@ func chimeGuardViolations(t *testing.T, name, src string) []string {
 	forbidden := map[string]bool{"UserWithMemory": true, "MemorySection": true, "memoryNotes": true, "chatRecordFailure": true, "chatSayGated": true}
 	allowedHere := map[string]bool{}
 	if name == chimeMemoryReaderFile {
-		for _, ok := range []string{"UserWithMemory", "memoryNotes", "chatMemoriesOn", "chatMemoryNotesFor"} {
+		for _, ok := range []string{"UserWithMemory", "memoryNotes", "chatMemoriesOn", "chatMemoryNotesFor", "chatMemoryOfferHook"} {
 			allowedHere[ok] = true
 		}
 	}
@@ -118,6 +120,13 @@ func f() {
 	}
 	if got := chimeGuardViolations(t, "chat_chime_other.go", reader); len(got) == 0 {
 		t.Error("another chime file passed the speaker's notes unflagged")
+	}
+	hook := "package modules\nfunc f() { chatMemoryOfferHook(job, \"\") }"
+	if got := chimeGuardViolations(t, chimeMemoryReaderFile, hook); len(got) != 0 {
+		t.Errorf("%s was flagged for the offer hook it is allowed: %v", chimeMemoryReaderFile, got)
+	}
+	if got := chimeGuardViolations(t, "chat_chime_other.go", hook); len(got) == 0 {
+		t.Error("another chime file named the offer hook unflagged")
 	}
 	writer := "package modules\nfunc f() { _ = chatMemoryOffer; _ = chatprompt.MemorySection(nil) }"
 	got := chimeGuardViolations(t, chimeMemoryReaderFile, writer)

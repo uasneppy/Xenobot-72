@@ -331,6 +331,22 @@ func chatChimeMemoryNotes(ctx context.Context, client *redis.Client, job chatChi
 	return chatMemoryNotesFor(ctx, job.chatID, job.userID)
 }
 
+// chatChimeOfferTimeout bounds the read of the owner's Memories switch before a posted chime-in is offered to
+// the memory writer.
+const chatChimeOfferTimeout = 2 * time.Second
+
+// chatChimeOfferMemory hands a posted chime-in exchange to the memory writer lane (MEM-03) while the owner's
+// Memories switch is on (chatMemoriesOn: conversations on, no Staff Group), exactly as a reply to an addressed
+// message is. The writer's own guards (the forget marker, the breaker, the cooldown, the budgets and the fresh
+// switches) run in its lane, which is joined to StopChat; a chime-in with the switch off offers nothing.
+func chatChimeOfferMemory(ctx context.Context, sendJob chatJob, reply string) {
+	readCtx, cancel := context.WithTimeout(ctx, chatChimeOfferTimeout)
+	defer cancel()
+	if chatMemoriesOn(readCtx, sendJob.chatID) {
+		chatMemoryOfferHook(sendJob, reply)
+	}
+}
+
 func chatChimeRollWin(cand chatChimeCand, topics []string, chancePct int) (int, []string) {
 	if cand.media != nil {
 		matched := chimeMatchedTopics(cand.caption, topics)
@@ -653,7 +669,12 @@ func chatChimeProcessJob(job chatChimeJob) {
 	if ended(v) {
 		return
 	}
-	sendJob := chatJob{bot: job.bot, chatID: job.chatID, userID: job.userID, messageID: job.messageID, threadID: job.threadID}
+	sendJob := chatJob{
+		bot: job.bot, chatID: job.chatID, userID: job.userID, messageID: job.messageID, threadID: job.threadID,
+		sentAt: job.sentAt, provider: job.provider, turn: job.turn,
+		// A question job carries its asker's text without the media flag a message job sets.
+		hasText: job.hasText || job.kind == chatprompt.ChimeQuestion,
+	}
 	// "Typing" is shown only once the model chose to speak: most jobs end in silence, and a typing
 	// indicator that ends in nothing is the one thing this lane must not do.
 	chatSendTyping(ctx, job.bot, sendJob)
@@ -681,6 +702,7 @@ func chatChimeProcessJob(job chatChimeJob) {
 	if err := chatRecordExchangeThread(client, job.chatID, job.threadID, member, reply); err != nil {
 		log.WithFields(fields).Debug("[Chime] the exchange could not be recorded")
 	}
+	chatChimeOfferMemory(record, sendJob, out.Text)
 	if job.banterDrop && out.Mood != "" && len(dropItems) > 0 {
 		replyTarget := sent.MessageId
 		if replyTarget == 0 {

@@ -161,6 +161,9 @@ func TestChimeEndToEnd(t *testing.T) {
 	start := time.Now()
 	chatSwap(t, &chimeNow, func() time.Time { return start })
 	alice := env.member("Alice")
+	// This test counts the provider's calls per chime-in: the memory writer a posted chime-in feeds (MEM-03) has its
+	// own tests (TestChimeMemoriesHook), so its lane is switched to a no-op here.
+	chatSwap(t, &chatMemoryProcess, func(chatMemoryTask) {})
 	if err := chatconv.SetMemoriesEnabled(ctx, env.chatID, true, 1); err != nil {
 		t.Fatal(err)
 	}

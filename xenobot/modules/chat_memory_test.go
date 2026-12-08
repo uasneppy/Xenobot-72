@@ -308,6 +308,10 @@ func TestChatMemoryAcceptNotes(t *testing.T) {
 		"Uses <b>bold</b> a lot",
 		"Has 3 cats and 2 dogs",
 		"likes hiking",
+		"Reads docs at WWW.EXAMPLE.ORG daily",
+		"Hangs out at T.ME/beeclub",
+		"Opens tg://resolve links",
+		"Mail me at bob at example dot com @ home",
 	}
 	got := chatMemoryAcceptNotes(in)
 	if strings.Join(got, "|") != "Likes hiking|Has 3 cats and 2 dogs" {

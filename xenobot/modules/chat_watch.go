@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -97,6 +98,45 @@ func chatWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	// The rituals' note of a member's message (P39-16): only through the memo the reaction watcher filled, and only
 	// while a ritual is on.
 	showsUpSeenWatch(ctx, chat.Id)
+	// Ambient room-life memory (MEM-03): opt-in behind the owner's three switches and the admins' room switch.
+	chatMemoryWatchRoom(b, ctx, userID)
+}
+
+// chatMemoryWatchRoom offers one unaddressed room message to the memory writer (MEM-03). It captures only when,
+// checked cheapest first: the server can converse and is not draining; the message is not a forward, not taken
+// by an active-floor turn (which offers itself) and holds at least chatMemoryRoomMinRunes of text; the group is
+// no Staff Group (the memoised answer, which fails closed) and the admins' room switch is on (the update's
+// memoised read, so a group with it off costs no read, Redis call or Telegram call of its own); the group is not
+// locked down; the owner's Conversations, Message log and Memories switches are on with a configured provider;
+// the provider's breaker is running; neither ambient cooldown runs; and the sender passes the group's AI audience
+// (the one possible Telegram lookup, made last so a cooling member costs none). It never calls a provider and
+// sends nothing: the capture is one job of the writer lane, joined to StopChat, and ends no update.
+func chatMemoryWatchRoom(b *gotgbot.Bot, ctx *ext.Context, userID int64) {
+	msg, chat := ctx.EffectiveMessage, ctx.EffectiveChat
+	text := strings.TrimSpace(chatMessageText(msg))
+	if msg.ForwardOrigin != nil || utf8.RuneCountInString(text) < chatMemoryRoomMinRunes || !chatAnyProviderConfigured() || chatDraining.Load() {
+		return
+	}
+	if taken, _ := ctx.Data[chatActiveFloorEnqueuedKey].(bool); taken || presenceIsStaffGroupMemo(ctx, chat.Id) {
+		return
+	}
+	pres, err := presenceSettingsOnce(ctx, chat.Id, chatWatchTimeout)
+	if err != nil || !pres.RoomMemoryEnabled || presenceIsLockedDown(chat.Id) {
+		return
+	}
+	client := chatRedisClient()
+	readCtx, cancel := context.WithTimeout(context.Background(), chatWatchTimeout)
+	defer cancel()
+	conv, err := chatSettingsLookup(readCtx, chat.Id)
+	if err != nil || !conv.Enabled || !conv.LogEnabled || !conv.MemoriesEnabled || !chatProviderConfigured(conv.Provider) ||
+		chatBreaker(conv.Provider).isPaused(chat.Id, raidNow()) || chatMemoryRoomCooling(client, chat.Id, userID) ||
+		!chatAudienceAllows(readCtx, b, conv.Audience, chat.Id, userID) {
+		return
+	}
+	chatMemoryOfferRoom(client, chatMemoryTask{
+		chatID: chat.Id, userID: userID, messageID: msg.MessageId, threadID: chatMessageThreadID(msg), sentAt: msg.Date,
+		provider: conv.Provider, message: text,
+	})
 }
 
 func chatTryVocative(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {

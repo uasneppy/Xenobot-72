@@ -1532,3 +1532,102 @@ func TestChimeMemoryOffOrForgotten(t *testing.T) {
 		}
 	})
 }
+
+// TestChimeMemoriesHook (MEM-03): a chime-in that was posted is offered to the memory writer lane while the
+// owner's Memories switch is on, exactly as a reply to an addressed message is; with the switch off, for a
+// member forgotten at or after the trigger, and for a chime-in that stays silent, nothing is offered.
+func TestChimeMemoriesHook(t *testing.T) {
+	const note = "Asks about the lift schedule"
+	script := func(env *chimeEnv) {
+		env.provider.script(chatAnswerText(chimeSayGood), chatAnswerText(`{"notes":["`+note+`"]}`))
+	}
+
+	t.Run("a posted chime-in feeds the writer", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		alice := env.member("Alice")
+		script(env)
+		env.deliver(env.message(alice, chimeEligibleText))
+		calls := env.provider.calls()
+		if len(calls) != 2 {
+			t.Fatalf("provider calls = %d, want the chime-in and the writer", len(calls))
+		}
+		writer := calls[1]
+		if writer.Static != chatprompt.MemoryStatic() {
+			t.Error("the second call is not the memory writer")
+		}
+		for _, want := range []string{chimeEligibleText, chimeSayGoodText} {
+			if !strings.Contains(writer.User, want) {
+				t.Errorf("the writer's user text lacks %q:\n%s", want, writer.User)
+			}
+		}
+		if strings.Contains(writer.User, "Ambient room message") {
+			t.Error("a chime-in exchange has a reply: it must not be framed as an ambient message")
+		}
+		if got := chatMemoryNotes(t, env.chatID, alice.Id); strings.Join(got, "|") != note {
+			t.Errorf("notes = %q", got)
+		}
+	})
+
+	t.Run("a posted question chime-in feeds the writer too", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		alice := env.member("Alice")
+		q := env.message(alice, "anyone know a good lift schedule for the weekend?")
+		job := env.job(q, chatprompt.ChimeQuestion, presence.ChimeModeSometimes)
+		job.askedAt, job.chatCooldownTaken, job.sentAt = time.Now().Add(-9*time.Minute), true, q.Date
+		if err := env.mr.Set(presenceChimeChatCooldownKey(env.chatID), "1"); err != nil {
+			t.Fatal(err)
+		}
+		script(env)
+		chatChimeProcessJob(job)
+		chatJobs.wait()
+		if got := chatMemoryNotes(t, env.chatID, alice.Id); strings.Join(got, "|") != note {
+			t.Errorf("notes = %q, want the asker's note from the posted question chime-in", got)
+		}
+	})
+
+	t.Run("a silent chime-in offers nothing", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		alice := env.member("Alice")
+		env.provider.script(chatAnswerText(`{"score":4,"say":""}`))
+		env.deliver(env.message(alice, chimeEligibleText))
+		if got := len(env.provider.calls()); got != 1 {
+			t.Fatalf("provider calls = %d, want only the chime-in", got)
+		}
+	})
+
+	t.Run("switch off", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		alice := env.member("Alice")
+		script(env)
+		env.deliver(env.message(alice, chimeEligibleText))
+		if got := len(env.provider.calls()); got != 1 {
+			t.Fatalf("provider calls = %d, want only the chime-in with the Memories switch off", got)
+		}
+	})
+
+	t.Run("a forgotten speaker is not written", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		alice := env.member("Alice")
+		chatMarkForgotten(context.Background(), env.chatID, alice.Id, time.Now().Unix()+60)
+		script(env)
+		env.deliver(env.message(alice, chimeEligibleText))
+		if got := chatMemoryNotes(t, env.chatID, alice.Id); len(got) != 0 {
+			t.Errorf("a forgotten member got notes from a chime-in: %q", got)
+		}
+	})
+
+	t.Run("a short trigger is not offered", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		alice := env.member("Alice")
+		script(env)
+		env.deliver(env.message(alice, "which lift is quick"))
+		if got := len(env.provider.calls()); got != 1 {
+			t.Fatalf("provider calls = %d, want only the chime-in for a message too short to hold a fact", got)
+		}
+	})
+}

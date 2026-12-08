@@ -55,6 +55,12 @@ const (
 	// followupDueHour is the hour of the day, in the group's zone, a follow-up is asked about: the day after
 	// the event, in the morning.
 	followupDueHour = 10
+	// chatMemoryRoomMinRunes is the shortest ambient room message (MEM-03) worth a writer call.
+	chatMemoryRoomMinRunes = 30
+	// chatMemoryRoomBudgetFamily is the budget family of the ambient room-life writer
+	// (xenobot:chat:mem:rm:b:...), apart from the addressed writer's, so ambient chatter can never spend
+	// the budget a member's own addressed updates need.
+	chatMemoryRoomBudgetFamily = "mem:rm:b"
 )
 
 var (
@@ -67,6 +73,18 @@ var (
 	chatMemoryUserHourlyBudget   int64 = 4
 	chatMemoryChatHourlyBudget   int64 = 20
 	chatMemoryGlobalHourlyBudget int64 = 200
+
+	// chatMemoryRoomChatCooldown and chatMemoryRoomUserCooldown are the least time between two ambient
+	// room-life captures in one group and for one member of it (MEM-03). Both are claimed before the job is
+	// queued, so a noisy room can never fill the writer queue and starve the addressed updates.
+	chatMemoryRoomChatCooldown = 3 * time.Minute
+	chatMemoryRoomUserCooldown = 30 * time.Minute
+	// chatMemoryRoomUserHourlyBudget, chatMemoryRoomChatHourlyBudget and chatMemoryRoomGlobalHourlyBudget are
+	// the ambient writer calls one member may cost in one group, one group may cost and the whole bot may spend
+	// in one UTC hour.
+	chatMemoryRoomUserHourlyBudget   int64 = 2
+	chatMemoryRoomChatHourlyBudget   int64 = 8
+	chatMemoryRoomGlobalHourlyBudget int64 = 100
 
 	chatMemoryQueue chan chatMemoryTask
 	// chatMemoryProcess runs one writer job; a variable only so a test can install a gated one, and so a
@@ -103,6 +121,10 @@ type chatMemoryTask struct {
 	sentAt         int64
 	provider       string
 	message, reply string
+	// roomCapture marks an ambient room-life message (MEM-03): nobody addressed the bot, so the job has no reply
+	// and runs under its own budget family, and it re-reads the admins' room-memory switch right before the
+	// provider call and again right before the write.
+	roomCapture bool
 }
 
 // chatMemoryStatsSection is the memory part of the developer /stats: numbers only.
@@ -160,6 +182,78 @@ func chatMemoryEnqueue(task chatMemoryTask) bool {
 // chatMemoryCooldownKey is one member's writer cooldown in one group.
 func chatMemoryCooldownKey(chatID, userID int64) string {
 	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:mem:cd:" + strconv.FormatInt(userID, 10)
+}
+
+// chatMemoryRoomChatCooldownKey is the ambient capture's cooldown of one group.
+func chatMemoryRoomChatCooldownKey(chatID int64) string {
+	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:mem:rm:cd"
+}
+
+// chatMemoryRoomUserCooldownKey is the ambient capture's cooldown of one member in one group.
+func chatMemoryRoomUserCooldownKey(chatID, userID int64) string {
+	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:mem:rm:cd:" + strconv.FormatInt(userID, 10)
+}
+
+// chatMemoryRoomCooling reports whether either ambient cooldown is running, so the watcher spends no
+// Telegram lookup on a member who cannot be captured now. An unreadable key counts as cooling: unknown never
+// captures.
+func chatMemoryRoomCooling(client *redis.Client, chatID, userID int64) bool {
+	if client == nil {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	n, err := client.Exists(ctx, chatMemoryRoomChatCooldownKey(chatID), chatMemoryRoomUserCooldownKey(chatID, userID)).Result()
+	return err != nil || n > 0
+}
+
+// chatMemoryRoomRelease gives both ambient cooldowns back; a refused or shed capture costs nobody a quiet period.
+func chatMemoryRoomRelease(client *redis.Client, chatID, userID int64) {
+	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	_ = client.Del(ctx, chatMemoryRoomChatCooldownKey(chatID), chatMemoryRoomUserCooldownKey(chatID, userID)).Err()
+}
+
+// chatMemoryOfferRoom claims both ambient cooldowns and then queues the capture of one ambient room message
+// (MEM-03). The caller (the conversation watcher) has judged every gate; the cooldowns come before the queue so a
+// noisy room cannot saturate it. A refused claim, a shed job and a failed enqueue leave no cooldown behind.
+func chatMemoryOfferRoom(client *redis.Client, task chatMemoryTask) bool {
+	if client == nil {
+		return false
+	}
+	task.roomCapture = true
+	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	if !chatClaimCooldown(ctx, client, chatMemoryRoomChatCooldownKey(task.chatID), chatMemoryRoomChatCooldown) {
+		return false
+	}
+	if !chatClaimCooldown(ctx, client, chatMemoryRoomUserCooldownKey(task.chatID, task.userID), chatMemoryRoomUserCooldown) {
+		chatMemoryRoomRelease(client, task.chatID, task.userID)
+		return false
+	}
+	if !chatMemoryEnqueue(task) {
+		chatMemoryRoomRelease(client, task.chatID, task.userID)
+		return false
+	}
+	return true
+}
+
+// chatMemoryRoomStillOn re-reads, from the database and not the cache, what an ambient capture needs: the
+// admins' room-memory switch and a group that is no Staff Group (a failed Staff Group read counts as one). The
+// owner's own switches are re-read by chatMemoryOwnerStillOn.
+func chatMemoryRoomStillOn(ctx context.Context, chatID int64) bool {
+	pres, err := presence.GetFresh(ctx, chatID)
+	return err == nil && pres.RoomMemoryEnabled && !presenceIsStaffGroup(chatID)
+}
+
+// chatMemoryOwnerStillOn re-reads the owner's switches from the database right before a write: the
+// conversation and Memories switches for every capture, and the Message log too for an ambient one.
+func chatMemoryOwnerStillOn(ctx context.Context, task chatMemoryTask) bool {
+	fresh, err := chatMemorySettingsFresh(ctx, task.chatID)
+	if err != nil || !fresh.Enabled || !fresh.MemoriesEnabled {
+		return false
+	}
+	return !task.roomCapture || fresh.LogEnabled
 }
 
 // chatMemoriesOn reports whether the group's owner has turned memories on for a group whose
@@ -396,17 +490,31 @@ func chatMemoryOffer(job chatJob, reply string) {
 
 var (
 	chatMemoryDigits = regexp.MustCompile(`\d`)
+	// chatMemoryLinkMarkers are the fragments that mark a link whatever chatSanitizeText made of it (MEM-03):
+	// a scheme, a www host and a Telegram link are never a note, in any letter case.
+	chatMemoryLinkMarkers = []string{"http://", "https://", "www.", "t.me/", "tg://"}
 )
 
+// chatMemoryHasLink reports whether a note carries a link marker.
+func chatMemoryHasLink(note string) bool {
+	lower := strings.ToLower(note)
+	for _, marker := range chatMemoryLinkMarkers {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
+}
+
 // chatMemoryAcceptNotes is the module's last filter over the writer's list, after the strict parse:
-// a note that holds a link, an @handle, an address of an account or a long number (a phone number, an
-// ID, a card) is dropped, whatever the model made of the instruction not to keep them. It never edits a
-// note: a note that needs editing is not kept.
+// a note that holds a link (a scheme, www., t.me/), an @handle or email address, angle brackets or a long
+// number (a phone number, an ID, a card) is dropped, whatever the model made of the instruction not to keep
+// them. It never edits a note: a note that needs editing is not kept.
 func chatMemoryAcceptNotes(notes []string) []string {
 	kept := make([]string, 0, len(notes))
 	for _, note := range notes {
 		cleaned := membermem.Clean(note)
-		if cleaned == "" || cleaned != note || chatSanitizeText(cleaned) != cleaned || strings.ContainsAny(cleaned, "@<>") {
+		if cleaned == "" || cleaned != note || chatSanitizeText(cleaned) != cleaned || strings.ContainsAny(cleaned, "@<>") || chatMemoryHasLink(cleaned) {
 			continue
 		}
 		if len(chatMemoryDigits.FindAllString(cleaned, -1)) >= 7 {
@@ -420,6 +528,53 @@ func chatMemoryAcceptNotes(notes []string) []string {
 	return membermem.Normalize(kept)
 }
 
+// chatMemoryAdmit runs the cheap guards of a writer job, in order, before any provider call: Redis, the provider
+// and the owner's switches, for an ambient capture the admins' room switch read fresh, the forget marker, the
+// breaker, the cooldown (an ambient capture claimed its own before it was queued) and the hourly budgets. Every
+// refusal is counted and leaves the stored notes as they were.
+func chatMemoryAdmit(ctx context.Context, client *redis.Client, task chatMemoryTask) bool {
+	if client == nil || !chatProviderConfigured(task.provider) || !chatMemoriesOn(ctx, task.chatID) {
+		chatMemoryShedCount.Add(1)
+		return false
+	}
+	if task.roomCapture && (!chatMemoryRoomStillOn(ctx, task.chatID) || !chatMemoryOwnerStillOn(ctx, task)) {
+		chatMemoryShedCount.Add(1)
+		return false
+	}
+	if chatMemoryForgotten(ctx, client, task) || chatBreaker(task.provider).isPaused(task.chatID, raidNow()) {
+		chatMemoryShedCount.Add(1)
+		return false
+	}
+	family, user, group, global := chatMemoryBudgetFamily, chatMemoryUserHourlyBudget, chatMemoryChatHourlyBudget, chatMemoryGlobalHourlyBudget
+	if task.roomCapture {
+		family, user, group, global = chatMemoryRoomBudgetFamily, chatMemoryRoomUserHourlyBudget, chatMemoryRoomChatHourlyBudget, chatMemoryRoomGlobalHourlyBudget
+	} else if !chatClaimCooldown(ctx, client, chatMemoryCooldownKey(task.chatID, task.userID), chatMemoryCooldown) {
+		chatMemoryShedCount.Add(1)
+		return false
+	}
+	switch chatReserveWith(client, task.chatID, task.userID, family, user, group, global) {
+	case chatBudgetCapped:
+		chatMemoryCappedCount.Add(1)
+		return false
+	case chatBudgetFault:
+		chatMemoryShedCount.Add(1)
+		return false
+	}
+	return true
+}
+
+// chatMemoryWritable is the last check before a write: the member was not forgotten while the provider
+// thought, and the owner's switches (and for an ambient capture the admins' room switch) are still on in the
+// database. A false answer is counted as shed.
+func chatMemoryWritable(ctx context.Context, client *redis.Client, task chatMemoryTask) bool {
+	if chatMemoryForgotten(ctx, client, task) || !chatMemoryOwnerStillOn(ctx, task) ||
+		(task.roomCapture && !chatMemoryRoomStillOn(ctx, task.chatID)) {
+		chatMemoryShedCount.Add(1)
+		return false
+	}
+	return true
+}
+
 // chatMemoryProcessTask updates one member's notebook: the cheap guards first (no provider call before
 // all of them hold), then one provider call through the shared helper, then one write. Every refusal and
 // every failure leaves the stored notes as they were; none of them is a provider failure of the group.
@@ -430,29 +585,7 @@ func chatMemoryProcessTask(task chatMemoryTask) {
 	fields := log.Fields{"chat_id": task.chatID, "user_id": task.userID}
 
 	client := chatRedisClient()
-	if client == nil || !chatProviderConfigured(task.provider) || !chatMemoriesOn(ctx, task.chatID) {
-		chatMemoryShedCount.Add(1)
-		return
-	}
-	if chatMemoryForgotten(ctx, client, task) {
-		chatMemoryShedCount.Add(1)
-		return
-	}
-	if chatBreaker(task.provider).isPaused(task.chatID, raidNow()) {
-		chatMemoryShedCount.Add(1)
-		return
-	}
-	if !chatClaimCooldown(ctx, client, chatMemoryCooldownKey(task.chatID, task.userID), chatMemoryCooldown) {
-		chatMemoryShedCount.Add(1)
-		return
-	}
-	switch chatReserveWith(client, task.chatID, task.userID, chatMemoryBudgetFamily,
-		chatMemoryUserHourlyBudget, chatMemoryChatHourlyBudget, chatMemoryGlobalHourlyBudget) {
-	case chatBudgetCapped:
-		chatMemoryCappedCount.Add(1)
-		return
-	case chatBudgetFault:
-		chatMemoryShedCount.Add(1)
+	if !chatMemoryAdmit(ctx, client, task) {
 		return
 	}
 
@@ -518,14 +651,9 @@ func chatMemoryProcessTask(task chatMemoryTask) {
 			return
 		}
 	}
-	if chatMemoryForgotten(ctx, client, task) {
-		chatMemoryShedCount.Add(1)
-		return
-	}
-	// The owner may have turned the feature off while the provider was thinking: read the switch from the
-	// database now, and write nothing when it is off.
-	if fresh, err := chatMemorySettingsFresh(ctx, task.chatID); err != nil || !fresh.Enabled || !fresh.MemoriesEnabled {
-		chatMemoryShedCount.Add(1)
+	// The owner (or the admins, for an ambient capture) may have turned the feature off, or the member
+	// forgotten, while the provider was thinking: read it all again now, and write nothing when it is off.
+	if !chatMemoryWritable(ctx, client, task) {
 		return
 	}
 	if unchanged {
