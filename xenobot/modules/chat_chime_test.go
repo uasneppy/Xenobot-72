@@ -1241,3 +1241,83 @@ func TestShutdownEndsChimeVisionDownload(t *testing.T) {
 		t.Fatalf("provider calls = %d, want 0", len(env.provider.calls()))
 	}
 }
+
+func TestChatChimeMediaDrop(t *testing.T) {
+	t.Run("extracts canonical mood, strips tag, delivers follow-up sticker, and respects showsUpBanterGate", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		banterClient := &showsUpBanterClient{BotClient: env.bot.BotClient}
+		env.bot.BotClient = banterClient
+		t.Cleanup(func() { _ = presence.DeleteMediaChat(context.Background(), env.chatID) })
+		if err := presence.SetMediaBanter(context.Background(), env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := presence.SetChimeMediaDrop(context.Background(), env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := presence.AddMedia(context.Background(), env.chatID, presence.MediaItem{
+			Kind: showsUpBanterSticker, FileID: "file-hype", FileUniqueID: "u-hype", Label: "🔥",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := presence.AddMedia(context.Background(), env.chatID, presence.MediaItem{
+			Kind: showsUpBanterSticker, FileID: "file-sad", FileUniqueID: "u-sad", Label: "sad",
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		env.provider.script(chatAnswerText(`{"score":5,"say":"Facility lift is clear now. [[MEDIA:hype]]"}`))
+		alice := env.member("Alice")
+		env.deliver(env.message(alice, "anyone know if the east lift is clear right now"))
+
+		calls := env.provider.calls()
+		if len(calls) != 1 || !strings.Contains(calls[0].User, "[[MEDIA:<mood>]]") || !strings.Contains(calls[0].User, "hype") {
+			t.Fatalf("provider prompt missing ChimeMediaDropNote: %+v", calls)
+		}
+		sends := env.sends()
+		if len(sends) != 1 || sends[0] != "Facility lift is clear now." {
+			t.Fatalf("chime text sends = %q, want stripped text", sends)
+		}
+		mediaSends := banterClient.sent()
+		if len(mediaSends) != 1 || mediaSends[0].file != "file-hype" {
+			t.Fatalf("chime media drop = %+v, want file-hype", mediaSends)
+		}
+		if !env.mr.Exists(showsUpBanterCooldownKey(env.chatID)) {
+			t.Fatal("showsUpBanterGate cooldown was not taken by chime media drop")
+		}
+	})
+
+	t.Run("malformed, unknown, or disabled tags never leak and never increment chatFailedCount", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		banterClient := &showsUpBanterClient{BotClient: env.bot.BotClient}
+		env.bot.BotClient = banterClient
+		// ChimeMediaDrop stays false.
+		env.provider.script(
+			chatAnswerText(`{"score":5,"say":"Careful on deck two. [[MEDIA:hype]]"}`),
+			chatAnswerText(`{"score":5,"say":"Check the valve first. [[MEDIA:unknown]] [[MEDIA:broken"}`),
+		)
+		failedBefore := chatFailedCount.Load()
+		alice := env.member("Alice")
+		bob := env.member("Bob")
+
+		env.deliver(env.message(alice, "is deck two open for repairs right now"))
+		env.mr.FastForward(time.Hour)
+		env.deliver(env.message(bob, "should we check the valve before starting"))
+
+		sends := env.sends()
+		if len(sends) != 2 {
+			t.Fatalf("sends = %q, want 2", sends)
+		}
+		for _, text := range sends {
+			if strings.Contains(text, "[[MEDIA") {
+				t.Fatalf("raw media tag leaked into Telegram: %q", text)
+			}
+		}
+		if len(banterClient.sent()) != 0 {
+			t.Fatalf("disabled ChimeMediaDrop sent media: %+v", banterClient.sent())
+		}
+		if chatFailedCount.Load() != failedBefore {
+			t.Fatalf("chatFailedCount changed: got %d, want %d", chatFailedCount.Load(), failedBefore)
+		}
+	})
+}
+

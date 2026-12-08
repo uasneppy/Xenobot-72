@@ -305,3 +305,14 @@ func TestChimeUserWithMedia(t *testing.T) {
 		t.Errorf("ChimeUserWithMediaNoMedia missing UnseenPictureNote or caption:\n%s", noMedia)
 	}
 }
+
+func TestChimeMediaDropNote(t *testing.T) {
+	if got := ChimeMediaDropNote(nil); got != "" {
+		t.Errorf("ChimeMediaDropNote(nil) = %q, want empty", got)
+	}
+	note := ChimeMediaDropNote([]string{"laugh", "Hype"})
+	if !strings.Contains(note, "[[MEDIA:<mood>]]") || !strings.Contains(note, "laugh, hype") {
+		t.Errorf("ChimeMediaDropNote = %q", note)
+	}
+}
+

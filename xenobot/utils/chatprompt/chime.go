@@ -217,6 +217,22 @@ func ChimeUserWithMediaNoMedia(groupTitle, groupLang, senderName, caption, media
 	return chimeUserWithMedia(groupTitle, groupLang, senderName, caption, mediaKind, matchingTopic, matchedTopics, contextLines, true)
 }
 
+// ChimeMediaDropNote returns an optional instruction allowing the model to append [[MEDIA:<mood>]]
+// from availableMoods, or "" when no canonical moods are available.
+func ChimeMediaDropNote(availableMoods []string) string {
+	var clean []string
+	for _, m := range availableMoods {
+		if c := strings.ToLower(Clean(m, 16)); c != "" {
+			clean = append(clean, c)
+		}
+	}
+	if len(clean) == 0 {
+		return ""
+	}
+	return "Media drop option: if a sticker or GIF fits the moment, you may optionally end your \"say\" line with [[MEDIA:<mood>]] choosing <mood> strictly from: " +
+		strings.Join(clean, ", ") + ". Omit the tag most of the time."
+}
+
 func chimeMediaKindLabel(mediaKind string) string {
 	switch mediaKind {
 	case "photo":

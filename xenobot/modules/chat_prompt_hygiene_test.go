@@ -85,6 +85,7 @@ func TestPromptHygieneZeroFalsePositives(t *testing.T) {
 		{name: "ChimeUser", text: chatprompt.ChimeUser([]chatprompt.Turn{{Name: "Olena", Text: "Hello"}}, nil, chatprompt.Turn{Name: "Taras", Text: "How are rations?"}, chatprompt.ChimeMessage, 0)},
 		{name: "ChimeUserWithMedia", text: chatprompt.ChimeUserWithMedia("Facility 7", "Ukrainian", "Taras", "look at this cat", "photo", true, []string{"cats"}, []string{"Olena: Hello"})},
 		{name: "ChimeUserWithMediaNoMedia", text: chatprompt.ChimeUserWithMediaNoMedia("Facility 7", "Ukrainian", "Taras", "look at this cat", "photo", false, nil, nil)},
+		{name: "ChimeMediaDropNote", text: chatprompt.ChimeMediaDropNote([]string{"laugh", "hype"})},
 		{name: "FollowupDynamic", text: chatprompt.FollowupDynamic(c)},
 		{name: "FollowupUser", text: chatprompt.FollowupUser("has a driving test", "2026-12-04", "2026-12-05")},
 		{name: "RitualUser(morning)", text: chatprompt.RitualUser(chatprompt.RitualMorning)},

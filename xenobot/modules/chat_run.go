@@ -94,8 +94,9 @@ type chatJob struct {
 	// request builder puts them first in the user text as untrusted background.
 	lore []string
 	// banterKind is "sticker" or "gif" for a bare sticker or GIF that replies to the bot (Phase 39, P39-11), else
-	// empty: only then does the job try an answer in kind.
-	banterKind string
+	// empty: only then does the job try an answer in kind. banterEmoji is the incoming sticker's emoji for mood matching.
+	banterKind  string
+	banterEmoji string
 	// pres is the job's one read of the group's presence settings, made by chatJobPresence; request building reuses
 	// it, so the answer-in-kind branch adds no read.
 	pres *presenceSettingsMemo

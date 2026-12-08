@@ -375,17 +375,23 @@ func chatJobOf(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, provider stri
 	if !hasText {
 		text = chatMediaLabel(msg)
 	}
+	banterKind := showsUpBanterKindOf(b, msg)
+	banterEmoji := ""
+	if banterKind == showsUpBanterSticker && msg.Sticker != nil {
+		banterEmoji = msg.Sticker.Emoji
+	}
 	job := chatJob{
-		bot:        b,
-		chatID:     msg.Chat.Id,
-		chatTitle:  msg.Chat.Title,
-		userID:     userID,
-		messageID:  msg.MessageId,
-		sentAt:     msg.Date,
-		threadID:   chatMessageThreadID(msg),
-		provider:   provider,
-		hasText:    hasText,
-		banterKind: showsUpBanterKindOf(b, msg),
+		bot:         b,
+		chatID:      msg.Chat.Id,
+		chatTitle:   msg.Chat.Title,
+		userID:      userID,
+		messageID:   msg.MessageId,
+		sentAt:      msg.Date,
+		threadID:    chatMessageThreadID(msg),
+		provider:    provider,
+		hasText:     hasText,
+		banterKind:  banterKind,
+		banterEmoji: banterEmoji,
 		turn: chatprompt.Turn{
 			Name: msg.From.FirstName,
 			Text: text,
