@@ -30,6 +30,8 @@ type memoriesTelegram struct {
 	gotgbot.BotClient
 	mu     sync.Mutex
 	status map[[2]int64]string
+	// asked records every getChatMember as (group, member), in order.
+	asked [][2]int64
 }
 
 const memoriesSentinelDescription = "octopus-sentinel-description"
@@ -47,6 +49,7 @@ func (m *memoriesTelegram) RequestWithContext(ctx context.Context, token, method
 	chatID, _ := strconv.ParseInt(fmt.Sprint(params["chat_id"]), 10, 64)
 	userID, _ := strconv.ParseInt(fmt.Sprint(params["user_id"]), 10, 64)
 	m.mu.Lock()
+	m.asked = append(m.asked, [2]int64{chatID, userID})
 	status, ok := m.status[[2]int64{chatID, userID}]
 	m.mu.Unlock()
 	if !ok {
@@ -511,5 +514,41 @@ func TestMemoriesLogsCarryIDsOnly(t *testing.T) {
 	}
 	if memoryLines < 4 {
 		t.Fatalf("only %d /memories lines were logged, so the sweep proves little", memoryLines)
+	}
+}
+
+// TestMemoriesDeepLinkChecksOnlyTheNamedGroup (Phase 46 review WR-01): the deep link proves membership of the one
+// group it names and nothing else; it never re-verifies the member's other groups first, so a busy pacer cannot
+// make a member who is in the named group read "unavailable".
+func TestMemoriesDeepLinkChecksOnlyTheNamedGroup(t *testing.T) {
+	env := newMemoriesEnv(t)
+	alice := env.member("Alice")
+	second, third := env.otherGroup(), env.otherGroup()
+	memoriesSeed(t, env.chatID, alice.Id, "Keeps bees in the garden")
+	memoriesSeed(t, second, alice.Id, "Collects stamps")
+	memoriesSeed(t, third, alice.Id, "Plays chess")
+
+	env.deepLink(alice, "mem_"+strconv.FormatInt(env.chatID, 10))
+	env.tg.mu.Lock()
+	asked := append([][2]int64(nil), env.tg.asked...)
+	env.tg.mu.Unlock()
+	if len(asked) != 1 || asked[0] != [2]int64{env.chatID, alice.Id} {
+		t.Fatalf("getChatMember calls = %v, want exactly the named group's", asked)
+	}
+	sends := env.pmSends(alice.Id)
+	if len(sends) != 1 || !strings.Contains(fmt.Sprint(sends[0].Params["text"]), "Keeps bees in the garden") {
+		t.Fatalf("the named group's notes were not shown: %v", sends)
+	}
+
+	// A payload that names no group, or names one that does not parse, makes no live check at all.
+	env.tg.mu.Lock()
+	env.tg.asked = nil
+	env.tg.mu.Unlock()
+	env.deepLink(alice, "mem_")
+	env.deepLink(alice, "mem_abc")
+	env.tg.mu.Lock()
+	defer env.tg.mu.Unlock()
+	if len(env.tg.asked) != 0 {
+		t.Errorf("a payload naming no group made getChatMember calls: %v", env.tg.asked)
 	}
 }

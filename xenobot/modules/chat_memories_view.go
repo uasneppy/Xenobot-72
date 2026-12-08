@@ -403,7 +403,7 @@ func memoriesGroupCommand(ctx context.Context, c *helpers.CommandContext, userID
 // memoriesDeepLinkHandler opens the inspector from /start mem_<chat ID>. The payload is attacker-controlled text
 // that authorizes nothing: it is parsed strictly, and a named group is shown only when a live check proves the
 // sender is still in it. A group they are not in, a payload that does not parse and any failed check get the one
-// opaque unavailable text (a payload that names no group opens the picker).
+// opaque unavailable text, a bare payload that names no group included. It makes one live check, the named group's.
 func (moduleStruct) memoriesDeepLinkHandler(b *gotgbot.Bot, ctx *ext.Context, user *gotgbot.User, arg string) error {
 	if ctx == nil || ctx.EffectiveChat == nil || ctx.EffectiveChat.Type != "private" || user == nil || user.Id != ctx.EffectiveChat.Id || user.IsBot {
 		return ext.EndGroups
@@ -411,13 +411,10 @@ func (moduleStruct) memoriesDeepLinkHandler(b *gotgbot.Bot, ctx *ext.Context, us
 	tr := ctxTr(ctx)
 	callCtx, cancel := context.WithTimeout(context.Background(), memHandlerTimeout)
 	defer cancel()
-	screen := memoriesHome(callCtx, b, tr, user.Id, 1, true, "")
-	if raw, found := strings.CutPrefix(arg, memDeepLinkPrefix); found {
-		screen = memoriesUnavailableScreen(tr)
-		if chatID, valid := memoriesParseChatID(raw); valid {
-			if view, ok := memoriesGroupView(callCtx, b, tr, user.Id, chatID); ok {
-				screen = view
-			}
+	screen := memoriesUnavailableScreen(tr)
+	if chatID, valid := memoriesParseChatID(strings.TrimPrefix(arg, memDeepLinkPrefix)); valid {
+		if view, ok := memoriesGroupView(callCtx, b, tr, user.Id, chatID); ok {
+			screen = view
 		}
 	}
 	if err := memoriesSend(callCtx, b, ctx.EffectiveChat.Id, screen); err != nil {
