@@ -5,16 +5,16 @@ milestone_name: Community Companion
 current_phase: 47
 current_phase_name: Feature Discoverability, Birthdays, Milestones & Full Parity
 status: executing
-stopped_at: Completed 47-02-PLAN.md
-last_updated: "2026-12-08T19:21:27.206Z"
+stopped_at: Completed 47-03-PLAN.md
+last_updated: "2026-12-08T19:35:56.781Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 47 execution started
-state_head: a21e99890cd6f02f2c17f881dfe61b9b69b8d8c3
+state_head: 4dfcc9d5e9f8af1a77887a8d234fee74f7388022
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 17
-  completed_plans: 11
+  completed_plans: 12
   percent: 50
 ---
 
@@ -31,7 +31,7 @@ See: .planning/ROADMAP.md (v1.6 Community Companion — Phases 44–47)
 ## Current Position
 
 Phase: 47 (Feature Discoverability, Birthdays, Milestones & Full Parity) — EXECUTING
-Plan: 3 of 8
+Plan: 4 of 8
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 47 execution started
 
@@ -305,6 +305,7 @@ Progress: [█████░░░░░] 50%
 | Phase 46 P03 | 75 min | 3 tasks | 25 files |
 | Phase 47 P01 | 11min | 3 tasks | 21 files |
 | Phase 47 P02 | 8 min | 2 tasks | 11 files |
+| Phase 47 P03 | 14 min | 2 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -499,6 +500,7 @@ Recent decisions affecting current work:
 - [Phase 47]: Existing presence tests that compare a whole Settings literal gain BirthdayHour: DefaultBirthdayHour (Defaults() reads hour 9, P47-11)
 - [Phase 47]: Milestones owns the high-water row through the data-switch path in both directions so a re-enabled switch baselines silently (P47-05) — Retention and backup erase birthdays, high-water and activity rows in step with their switches (P47-07)
 - [Phase 47]: chatForgetMemberStrict (/memories Clear all) stays at three deletes; the leave and /forgetme paths delete birthday and activity (P47-07) — Retention and backup erase birthdays, high-water and activity rows in step with their switches (P47-07)
+- [Phase 47]: 47-03: /features AI-reaction line is on only for ai_react_mode low or medium (a zero-value Settings carries an empty mode), and welcome/goodbye come from greetings.LoadSettingsContext as returned
 
 ### Pending Todos
 
@@ -655,8 +657,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-08T19:21:27.043Z
-Stopped at: Completed 47-02-PLAN.md
+Last session: 2026-12-08T19:35:56.614Z
+Stopped at: Completed 47-03-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
