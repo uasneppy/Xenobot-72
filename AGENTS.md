@@ -664,8 +664,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   reply to the command through `chatPaced` with `AllowSendingWithoutReply` true, because `CommandDeletionProcessor` deletes the command
   right after the handler returns and a reply to a deleted target would otherwise be refused (a conversation reply keeps `false`: the
   zero value of `chatJob.allowMissingReply`); later parts are plain messages in the same topic. Link previews are off, and briefs are not
-  scheduled for deletion, and every part delivered to the group is added to the set of the feature's own message IDs (`chatRememberOwn`,
-  so a bare reply to a brief or verdict is an address; PM briefs and Staff Group verdicts are not added). The counters (answered, refused, failed, shed,
+  scheduled for deletion, and the parts of a brief or verdict that was fully delivered to the group are added to the set of the feature's own message IDs
+  (`chatRememberOwn`, so a bare reply to one is an address; a delivery that fails part-way records none of its parts, and PM briefs and Staff Group verdicts are not added). The counters (answered, refused, failed, shed,
   capped) are in memory per replica and appended to the developer `/stats` line of conversations (`chatBriefStatsSection`). Logs carry
   chat and user IDs and error classes only. The brief is an AI opinion of the logged messages and nothing automated acts on it. A
   brief can include a message that was deleted after it was logged, because deletions are not tracked (a stated limit).
@@ -3933,7 +3933,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   entries (`r` role, `n` first name, `t` text cut to 600 runes, `m` message ID, `at` unix time), the newest 12, 2 hours after the
   last line, written in one transaction with the reply's ID only after a reply was sent (`chatRecordExchangeThread`); `xenobot:chat:{<chat>}:mine` is a sorted set
   of the message IDs the feature sent (answers, canned refusals, translations, `/referendum` polls, group-delivered `/unrollshort`/`/unrolllong`/`/judge`, and standalone companion turns recorded via `chatRecordBotTurn` across `/inspect`, tie-breakers, dated follow-ups, rituals, and sticker/GIF banter; PM briefs, Staff Group `/judge` verdicts, and moderation notices are excluded), scored by the ID, the newest 200, 24 hours, and decides "a
-  reply to a conversation message"; `xenobot:chat:{<chat>}:relay` is the subset of those IDs that only relay a member's text (🤓 translations, written by `chatRememberRelay`, same trimming and expiry; deleted with `:mine`): a quote of one is member text under the name `Translation` (`chatPopulateRelayQuote`), never `Turn{Bot: true}` (WR-02 of the Phase 44 review); `xenobot:chat:{<chat>}:cd:<user>` the per-user cooldown (`SET NX EX 5`);
+  reply to a conversation message"; `xenobot:chat:{<chat>}:relay` is the subset of those IDs that only relay a member's text (🤓 translations, written by `chatRememberRelay`: the same newest-200 trimming, and every `:mine` write renews the relay key's 24-hour expiry too (`chatRememberOwnPipe`), so the two live exactly as long; deleted with `:mine`; an ID that is in `:mine` but whose relay status cannot be read is not quoted at all, WR-04): a quote of one is member text under the name `Translation` (`chatPopulateRelayQuote`), never `Turn{Bot: true}` (WR-02 of the Phase 44 review); `xenobot:chat:{<chat>}:cd:<user>` the per-user cooldown (`SET NX EX 5`);
   `xenobot:chat:b:u:<chat>:<user>:<hour>`, `xenobot:chat:b:c:<chat>:<hour>` and `xenobot:chat:b:g:<hour>` the hourly budgets (single-key
   commands, no hash tag needed); `xenobot:chat:{<chat>}:said:<kind>` the gates of the canned lines; `xenobot:chat:pace:next` and
   `:block` the send pacer. This is the first place the bot keeps message text in Redis outside `/aispam`'s sender history: only
