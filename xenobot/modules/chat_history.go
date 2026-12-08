@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"time"
 
@@ -164,7 +165,7 @@ func chatRecordExchangeThread(client *redis.Client, chatID, threadID int64, memb
 	if err != nil {
 		return err
 	}
-	historyKey, mineKey := chatHistoryThreadKey(chatID, threadID), chatMineKey(chatID)
+	historyKey := chatHistoryThreadKey(chatID, threadID)
 	_, err = client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
 		pipe.LPush(ctx, historyKey, memberJSON, replyJSON)
 		pipe.LTrim(ctx, historyKey, 0, chatHistoryMax-1)
@@ -174,7 +175,7 @@ func chatRecordExchangeThread(client *redis.Client, chatID, threadID int64, memb
 			pipe.SAdd(ctx, threadsKey, strconv.FormatInt(threadID, 10))
 			pipe.Expire(ctx, threadsKey, chatHistoryThreadsTTL)
 		}
-		chatRememberOwnPipe(ctx, pipe, mineKey, reply.MessageID)
+		chatRememberOwnPipe(ctx, pipe, chatID, reply.MessageID)
 		return nil
 	})
 	return err
@@ -202,9 +203,9 @@ func chatRecordBotTurn(client *redis.Client, chatID, threadID int64, reply chatH
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
 	defer cancel()
-	historyKey, mineKey := chatHistoryThreadKey(chatID, threadID), chatMineKey(chatID)
+	historyKey := chatHistoryThreadKey(chatID, threadID)
 	_, err := client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
-		chatRememberOwnPipe(ctx, pipe, mineKey, reply.MessageID)
+		chatRememberOwnPipe(ctx, pipe, chatID, reply.MessageID)
 		if len(replyJSON) > 0 {
 			pipe.LPush(ctx, historyKey, replyJSON)
 			pipe.LTrim(ctx, historyKey, 0, chatHistoryMax-1)
@@ -228,9 +229,8 @@ func chatRememberOwn(client *redis.Client, chatID, messageID int64) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
 	defer cancel()
-	key := chatMineKey(chatID)
 	_, err := client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
-		chatRememberOwnPipe(ctx, pipe, key, messageID)
+		chatRememberOwnPipe(ctx, pipe, chatID, messageID)
 		return nil
 	})
 	return err
@@ -245,17 +245,21 @@ func chatRememberRelay(client *redis.Client, chatID, messageID int64) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
 	defer cancel()
-	mineKey, relayKey := chatMineKey(chatID), chatRelayKey(chatID)
+	relayKey := chatRelayKey(chatID)
 	_, err := client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
-		chatRememberOwnPipe(ctx, pipe, mineKey, messageID)
-		chatRememberOwnPipe(ctx, pipe, relayKey, messageID)
+		chatRememberOwnPipe(ctx, pipe, chatID, messageID)
+		pipe.ZAdd(ctx, relayKey, redis.Z{Score: float64(messageID), Member: strconv.FormatInt(messageID, 10)})
+		pipe.ZRemRangeByRank(ctx, relayKey, 0, -chatMineMax-1)
+		pipe.Expire(ctx, relayKey, chatMineTTL)
 		return nil
 	})
 	return err
 }
 
 // chatOwnMessageKind reports whether messageID is one the conversation feature sent in the chat and,
-// when it is, whether it only relays a member's text. A Redis error is "not its own".
+// when it is, whether it only relays a member's text. A Redis error is "not its own", and so is a
+// message whose relay status cannot be read: the kind is unknown, so nothing of it is quoted rather
+// than a member's text being shown in the bot's own voice (WR-04).
 func chatOwnMessageKind(client *redis.Client, chatID, messageID int64) (own, relay bool) {
 	if client == nil || messageID <= 0 {
 		return false, false
@@ -274,13 +278,25 @@ func chatOwnMessageKind(client *redis.Client, chatID, messageID int64) (own, rel
 	if mine.Err() != nil {
 		return false, false
 	}
-	return true, rel.Err() == nil
+	switch err := rel.Err(); {
+	case err == nil:
+		return true, true
+	case errors.Is(err, redis.Nil):
+		return true, false
+	default:
+		return false, false
+	}
 }
 
 // chatRememberOwnPipe adds a message ID to the sorted set of the feature's messages, scored by the
-// ID (Telegram's IDs grow within a chat), keeps the newest chatMineMax and renews the expiry.
-func chatRememberOwnPipe(ctx context.Context, pipe redis.Pipeliner, key string, messageID int64) {
+// ID (Telegram's IDs grow within a chat), keeps the newest chatMineMax and renews the expiry. It also
+// renews the expiry of the relay subset (EXPIRE on a missing key does nothing; both keys share the
+// chat's hash slot), so the relay set lives exactly as long as :mine and an ID can never outlive its
+// relay mark (WR-04).
+func chatRememberOwnPipe(ctx context.Context, pipe redis.Pipeliner, chatID, messageID int64) {
+	key := chatMineKey(chatID)
 	pipe.ZAdd(ctx, key, redis.Z{Score: float64(messageID), Member: strconv.FormatInt(messageID, 10)})
 	pipe.ZRemRangeByRank(ctx, key, 0, -chatMineMax-1)
 	pipe.Expire(ctx, key, chatMineTTL)
+	pipe.Expire(ctx, chatRelayKey(chatID), chatMineTTL)
 }
