@@ -547,6 +547,35 @@ func TestForgetMeCommand(t *testing.T) {
 			t.Fatalf("/forgetme with a failing reminder delete answered %q", sends)
 		}
 	})
+	// Phase 47: the member's birthday and activity row go with the rest, and count for "done".
+	t.Run("only a birthday", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		heidi := env.member("Heidi")
+		forgetSeedCommunity(t, env.chatID, heidi.Id)
+		sends := forget(env, heidi)
+		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_done") {
+			t.Fatalf("/forgetme with only a birthday and activity answered %q", sends)
+		}
+		if b, a := forgetCommunityCount(t, env.chatID, heidi.Id); b != 0 || a != 0 {
+			t.Errorf("birthday and activity rows remain: %d and %d", b, a)
+		}
+	})
+	t.Run("a failed birthday delete", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		ivan := env.member("Ivan")
+		chatMemorySeed(t, env.chatID, ivan.Id, "Has a bike")
+		forgetSeedCommunity(t, env.chatID, ivan.Id)
+		chatSwap(t, &chatBirthdaysDeleteMember, func(context.Context, int64, int64) (bool, error) {
+			return false, errors.New("db down")
+		})
+		sends := forget(env, ivan)
+		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_failed") {
+			t.Fatalf("/forgetme with a failing birthday delete answered %q", sends)
+		}
+		if got := chatMemoryNotes(t, env.chatID, ivan.Id); len(got) != 0 {
+			t.Errorf("the failed birthday delete stopped the notes delete: %q", got)
+		}
+	})
 }
 
 // TestApplyChatMemories: On writes only the switch, Off deletes the group's notes (and only its own) and a

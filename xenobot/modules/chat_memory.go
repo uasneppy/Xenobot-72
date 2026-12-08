@@ -15,8 +15,10 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/birthdays"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/memberactivity"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
@@ -371,8 +373,8 @@ func chatMemoryNotesFor(ctx context.Context, chatID, userID int64) []string {
 }
 
 // chatForgetMember deletes everything the conversation feature keeps about one member in one group: the
-// member's notes and the member's follow-ups, pending and acting alike (a worker that holds one finds it gone
-// at its next check). It runs when the bot sees the member leave or be removed, and nowhere else keeps a
+// member's notes, the member's follow-ups, pending and acting alike (a worker that holds one finds it gone
+// at its next check), the member's reminders, birthday and activity row (Phase 47). It runs when the bot sees the member leave or be removed, and nowhere else keeps a
 // member's data past the member. A failed delete is logged by IDs and never returned, so it can never block
 // the goodbye or any other work of the leave; each delete is tried whatever the other did.
 func chatForgetMember(ctx context.Context, chatID, userID int64) {
@@ -382,6 +384,14 @@ func chatForgetMember(ctx context.Context, chatID, userID int64) {
 // chatRemindersDeleteMember deletes one member's reminders of one group (Phase 39), pending and acting alike; a
 // variable only so a test can make the delete fail.
 var chatRemindersDeleteMember = reminder.DeleteMember
+
+// chatBirthdaysDeleteMember deletes one member's stored birthday of one group (Phase 47); a variable only so a
+// test can make the delete fail.
+var chatBirthdaysDeleteMember = birthdays.Delete
+
+// chatActivityDeleteMember deletes one member's activity row of one group (Phase 47); a variable only so a test
+// can make the delete fail.
+var chatActivityDeleteMember = memberactivity.DeleteMember
 
 // chatForgetMemberAt is chatForgetMember with the leave's Telegram date (0 when unknown). In a group whose
 // memories are on, or whose Remind switch is on (P39-19), it first writes the member's forget marker, so a notes
@@ -401,6 +411,12 @@ func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
 	}
 	if _, err := chatRemindersDeleteMember(ctx, chatID, userID); err != nil {
 		log.WithFields(fields).Warn("[Chat] the reminders of a leaving member could not be deleted")
+	}
+	if _, err := chatBirthdaysDeleteMember(ctx, chatID, userID); err != nil {
+		log.WithFields(fields).Warn("[Chat] the birthday of a leaving member could not be deleted")
+	}
+	if _, err := chatActivityDeleteMember(ctx, chatID, userID); err != nil {
+		log.WithFields(fields).Warn("[Chat] the activity of a leaving member could not be deleted")
 	}
 }
 

@@ -12,7 +12,10 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/birthdays"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lockdown"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/memberactivity"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/milestones"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
@@ -403,6 +406,10 @@ var presenceWrites = struct {
 	DigestWeekday      func(ctx context.Context, chatID int64, weekday int, by int64) error
 	DigestHour         func(ctx context.Context, chatID int64, hour int, by int64) error
 	RoomMemoryEnabled  func(ctx context.Context, chatID int64, on bool, by int64) error
+	BirthdaysEnabled   func(ctx context.Context, chatID int64, on bool, by int64) error
+	BirthdayHour       func(ctx context.Context, chatID int64, hour int, by int64) error
+	MilestonesEnabled  func(ctx context.Context, chatID int64, on bool, by int64) error
+	WelcomeBackEnabled func(ctx context.Context, chatID int64, on bool, by int64) error
 }{
 	ConsensusEnabled:   presence.SetConsensusEnabled,
 	ConsensusThreshold: presence.SetConsensusThreshold,
@@ -446,11 +453,27 @@ var presenceWrites = struct {
 	DigestWeekday:      presence.SetDigestWeekday,
 	DigestHour:         presence.SetDigestHour,
 	RoomMemoryEnabled:  presence.SetRoomMemoryEnabled,
+	BirthdaysEnabled:   presence.SetBirthdaysEnabled,
+	BirthdayHour:       presence.SetBirthdayHour,
+	MilestonesEnabled:  presence.SetMilestonesEnabled,
+	WelcomeBackEnabled: presence.SetWelcomeBackEnabled,
 }
 
 // chatRemindersDeleteChat deletes every reminder of a chat (Phase 39); a variable only so a test can make the
 // delete fail.
 var chatRemindersDeleteChat = reminder.DeleteChat
+
+// chatBirthdaysDeleteChat deletes every stored birthday of a chat (Phase 47); a variable only so a test can make
+// the delete fail.
+var chatBirthdaysDeleteChat = birthdays.DeleteChat
+
+// chatMilestonesDeleteChat deletes a chat's member-count high-water row (Phase 47), so a re-enabled Milestones
+// switch baselines silently; a variable only so a test can make the delete fail.
+var chatMilestonesDeleteChat = milestones.DeleteChat
+
+// chatActivityDeleteChat deletes every activity row of a chat (Phase 47); a variable only so a test can make the
+// delete fail.
+var chatActivityDeleteChat = memberactivity.DeleteChat
 
 // presenceReadFresh reads a chat's Interactive Presence settings straight from PostgreSQL after a
 // write; a variable only so tests can make read-back fail.
@@ -851,6 +874,40 @@ func applyPresenceWeeklyDigest(ctx context.Context, chatID int64, on bool, by in
 // switch and the member's /forgetme, never to this admin switch.
 func applyPresenceRoomMemoryEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
 	return applyPresenceSwitch(ctx, chatID, on, by, "room_memory_enabled", presenceWrites.RoomMemoryEnabled)
+}
+
+// applyPresenceBirthdaysEnabled toggles birthday greetings for chatID and reads back the stored row. It owns the
+// group's stored birthdays (month and day only): On deletes leftovers first and Off deletes them after the switch
+// is written (Phase 47, through applyPresenceDataSwitch). It judges no person's rights; the settings page does.
+func applyPresenceBirthdaysEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceDataSwitch(ctx, chatID, on, by, "birthdays_enabled", presenceWrites.BirthdaysEnabled, chatBirthdaysDeleteChat)
+}
+
+// applyPresenceBirthdayHour stores the local hour (6..12) at which birthdays are greeted for chatID. It owns no
+// data and judges no person's rights.
+func applyPresenceBirthdayHour(ctx context.Context, chatID int64, hour int, by int64) presenceApplyResult {
+	if !presence.ValidBirthdayHour(hour) {
+		return presenceApplyResult{Outcome: presenceInvalidValue}
+	}
+	if err := presenceWrites.BirthdayHour(ctx, chatID, hour, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving birthday_hour failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceMilestonesEnabled toggles member-count milestone posts for chatID and reads back the stored row. It
+// owns the group's high-water row: both On and Off delete it, so a re-enabled switch baselines silently (Phase 47).
+// It judges no person's rights.
+func applyPresenceMilestonesEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceDataSwitch(ctx, chatID, on, by, "milestones_enabled", presenceWrites.MilestonesEnabled, chatMilestonesDeleteChat)
+}
+
+// applyPresenceWelcomeBackEnabled toggles welcome-backs for chatID and reads back the stored row. It owns the
+// group's per-member activity rows: On deletes leftovers first and Off deletes them after the switch is written
+// (Phase 47). It judges no person's rights.
+func applyPresenceWelcomeBackEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceDataSwitch(ctx, chatID, on, by, "welcome_back_enabled", presenceWrites.WelcomeBackEnabled, chatActivityDeleteChat)
 }
 
 // applyPresenceDigestWeekday stores the configured Weekly Facility Digest weekday (0..6) for chatID.

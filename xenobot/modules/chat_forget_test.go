@@ -13,10 +13,12 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/birthdays"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/greetings"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/memberactivity"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
@@ -84,6 +86,34 @@ func forgetReminderCount(t *testing.T, chatID, userID int64) int64 {
 		t.Fatalf("count reminders: %v", err)
 	}
 	return n
+}
+
+// forgetSeedCommunity stores a member's birthday and activity row of a group (Phase 47) and removes the chat's
+// birthdays and activity rows at the end of the test.
+func forgetSeedCommunity(t *testing.T, chatID, userID int64) {
+	t.Helper()
+	t.Cleanup(func() {
+		_ = birthdays.DeleteChat(context.Background(), chatID)
+		_ = memberactivity.DeleteChat(context.Background(), chatID)
+	})
+	if err := birthdays.Set(context.Background(), chatID, userID, 6, 15); err != nil {
+		t.Fatalf("birthdays.Set: %v", err)
+	}
+	if _, err := memberactivity.Observe(context.Background(), chatID, userID, time.Now(), memberactivity.WelcomeRule{}); err != nil {
+		t.Fatalf("memberactivity.Observe: %v", err)
+	}
+}
+
+// forgetCommunityCount is how many birthday and activity rows a member has in a chat.
+func forgetCommunityCount(t *testing.T, chatID, userID int64) (birthdayRows, activityRows int64) {
+	t.Helper()
+	if err := db.DB.Model(&models.ChatMemberBirthday{}).Where("chat_id = ? AND user_id = ?", chatID, userID).Count(&birthdayRows).Error; err != nil {
+		t.Fatalf("count birthdays: %v", err)
+	}
+	if err := db.DB.Model(&models.ChatMemberActivity{}).Where("chat_id = ? AND user_id = ?", chatID, userID).Count(&activityRows).Error; err != nil {
+		t.Fatalf("count activity: %v", err)
+	}
+	return birthdayRows, activityRows
 }
 
 // forgetEnv is a conversation group with the greetings module loaded and a goodbye text stored, with
@@ -303,6 +333,63 @@ func TestChatForgetMember(t *testing.T) {
 			t.Fatalf("log lines about the failed reminder delete = %d, want 1: %q", len(reminderLines), reminderLines)
 		}
 		if line := reminderLines[0]; strings.Contains(line, "sentinelerror") || strings.Contains(line, "Alice") ||
+			!strings.Contains(line, "chat_id") || !strings.Contains(line, "user_id") {
+			t.Errorf("the line holds the error text or a name, or lacks the IDs: %s", line)
+		}
+	})
+
+	t.Run("a leave deletes the member's birthday and activity", func(t *testing.T) {
+		f := newForgetEnv(t)
+		forgetSeedCommunity(t, f.chatID, f.alice.Id)
+		forgetSeedCommunity(t, f.chatID, f.bob.Id)
+		forgetSeedCommunity(t, f.otherChat, f.alice.Id)
+		f.leave(f.alice, gotgbot.ChatMemberLeft{User: *f.alice})
+		if b, a := forgetCommunityCount(t, f.chatID, f.alice.Id); b != 0 || a != 0 {
+			t.Errorf("Alice's birthday and activity rows = %d and %d, want 0 and 0", b, a)
+		}
+		if b, a := forgetCommunityCount(t, f.chatID, f.bob.Id); b != 1 || a != 1 {
+			t.Errorf("Bob's rows = %d and %d, want 1 and 1", b, a)
+		}
+		if b, a := forgetCommunityCount(t, f.otherChat, f.alice.Id); b != 1 || a != 1 {
+			t.Errorf("Alice's rows of another group = %d and %d, want 1 and 1", b, a)
+		}
+		if !forgetSentGoodbye(f) {
+			t.Errorf("no goodbye after the leave: %q", f.sends())
+		}
+	})
+
+	t.Run("a failed birthday delete is logged by IDs and the goodbye still goes", func(t *testing.T) {
+		f := newForgetEnv(t)
+		forgetSeedCommunity(t, f.chatID, f.alice.Id)
+		chatSwap(t, &chatBirthdaysDeleteMember, func(context.Context, int64, int64) (bool, error) {
+			return false, errors.New("sentinelerror db down")
+		})
+		var lines []string
+		hook := &chatMemoryLogHook{lines: &lines}
+		logrus.AddHook(hook)
+		prev := logrus.GetLevel()
+		logrus.SetLevel(logrus.DebugLevel)
+		t.Cleanup(func() { logrus.SetLevel(prev); hook.off.Store(true) })
+
+		f.leave(f.alice, gotgbot.ChatMemberLeft{User: *f.alice})
+		hook.off.Store(true)
+
+		if !forgetSentGoodbye(f) {
+			t.Errorf("the failed birthday delete blocked the goodbye: %q", f.sends())
+		}
+		if b, a := forgetCommunityCount(t, f.chatID, f.alice.Id); b != 1 || a != 0 {
+			t.Errorf("birthday and activity rows = %d and %d, want the birthday that could not be deleted and no activity", b, a)
+		}
+		var birthdayLines []string
+		for _, line := range lines {
+			if strings.Contains(line, "birthday of a leaving member") {
+				birthdayLines = append(birthdayLines, line)
+			}
+		}
+		if len(birthdayLines) != 1 {
+			t.Fatalf("log lines about the failed birthday delete = %d, want 1: %q", len(birthdayLines), birthdayLines)
+		}
+		if line := birthdayLines[0]; strings.Contains(line, "sentinelerror") || strings.Contains(line, "Alice") ||
 			!strings.Contains(line, "chat_id") || !strings.Contains(line, "user_id") {
 			t.Errorf("the line holds the error text or a name, or lacks the IDs: %s", line)
 		}

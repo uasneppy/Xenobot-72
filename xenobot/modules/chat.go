@@ -170,7 +170,7 @@ func chatCommandArgument(text string) string {
 	return strings.TrimSpace(text[i:])
 }
 
-// forgetMe answers /forgetme: it deletes the sender's own notes, follow-ups and reminders of this group, nobody
+// forgetMe answers /forgetme: it deletes the sender's own notes, follow-ups, reminders, birthday and activity of this group, nobody
 // else's, and says whether there were any; any delete failing is chat_forgetme_failed. Anonymous admins, channels
 // and bots get nothing, as for /ask.
 func (moduleStruct) forgetMe(c *helpers.CommandContext) error {
@@ -192,11 +192,13 @@ func (moduleStruct) forgetMe(c *helpers.CommandContext) error {
 	notesRemoved, notesErr := membermem.Delete(ctx, chat.Id, userID)
 	followupsRemoved, followupErr := chatFollowupsDeleteMember(ctx, chat.Id, userID)
 	remindersRemoved, remindErr := chatRemindersDeleteMember(ctx, chat.Id, userID)
+	birthdayRemoved, birthdayErr := chatBirthdaysDeleteMember(ctx, chat.Id, userID)
+	activityRemoved, activityErr := chatActivityDeleteMember(ctx, chat.Id, userID)
 	switch {
-	case notesErr != nil || followupErr != nil || remindErr != nil:
+	case notesErr != nil || followupErr != nil || remindErr != nil || birthdayErr != nil || activityErr != nil:
 		log.WithFields(log.Fields{"chat_id": chat.Id, "user_id": userID}).Warn("[Chat] /forgetme could not delete everything it keeps about the member")
 		chatReplyText(c, "chat_forgetme_failed")
-	case notesRemoved || followupsRemoved > 0 || remindersRemoved > 0:
+	case notesRemoved || followupsRemoved > 0 || remindersRemoved > 0 || birthdayRemoved || activityRemoved:
 		chatReplyText(c, "chat_forgetme_done")
 	default:
 		chatReplyText(c, "chat_forgetme_nothing")
