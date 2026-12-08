@@ -374,7 +374,8 @@ func chatMessageText(msg *gotgbot.Message) string {
 
 // chatJobOf builds the job of an addressed message: the speaker's first name, the text with the
 // bot's mention removed, any downloadable image/sticker/file reference on the message or the
-// message it replies to (no download runs here), and the quoted message when it is not the bot's.
+// message it replies to (no download runs here), and the quoted message: a member's, or one the
+// conversation feature itself sent (never any other message of the bot).
 func chatJobOf(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, provider string) chatJob {
 	text := strings.TrimSpace(chatprompt.StripMention(chatMessageText(msg), b.Username))
 	hasText := text != ""
@@ -423,6 +424,14 @@ func chatPopulateQuoted(b *gotgbot.Bot, job *chatJob, reply *gotgbot.Message, pr
 	job.quotedMessageID = reply.MessageId
 	if reply.From == nil || reply.From.Id != b.Id {
 		chatPopulateMemberQuote(job, reply, provider)
+		return
+	}
+	// Only a message of the conversation feature (:mine) is context for the provider. Any other message of
+	// the bot (/id, /info, a welcome, a note, a moderation notice) can carry IDs, usernames or admin-typed
+	// text and is never quoted, and none of its media is attached.
+	client := chatRedisClient()
+	if client == nil || !chatIsOwnMessage(client, job.chatID, reply.MessageId) {
+		job.quotedMessageID = 0
 		return
 	}
 	chatPopulateBotQuote(job, reply, provider)

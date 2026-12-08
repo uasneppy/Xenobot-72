@@ -946,6 +946,37 @@ func TestChatReplyToBotContinuity(t *testing.T) {
 		}
 	})
 
+	t.Run("mention plus reply to an unremembered bot message sends no quote, text or media", func(t *testing.T) {
+		env := newChatEnv(t)
+		alice := env.member("Alice")
+		env.provider.script(chatAnswerText("I cannot say."))
+		msg := env.mention(alice, "what do you think of this person?")
+		// What /info prints: a numeric ID and an @username, plus a photo of the profile.
+		msg.ReplyToMessage = &gotgbot.Message{
+			MessageId: 9998,
+			Date:      msg.Date,
+			Chat:      msg.Chat,
+			From:      &env.bot.User,
+			Text:      "User info: ID 5550123987 @victimhandle",
+			Photo:     []gotgbot.PhotoSize{{FileId: "info-pic", FileUniqueId: "u-info-pic", Width: 800, Height: 600}},
+		}
+		env.deliver(msg)
+
+		calls := env.provider.calls()
+		if len(calls) != 1 {
+			t.Fatalf("provider calls = %d, want 1 (the mention itself is still answered)", len(calls))
+		}
+		user := calls[0].User
+		for _, leaked := range []string{"[The message the speaker is replying to", "5550123987", "victimhandle", "[photo]"} {
+			if strings.Contains(user, leaked) {
+				t.Fatalf("an unremembered bot message reached the provider (%q):\n%s", leaked, user)
+			}
+		}
+		if len(calls[0].Attachments) != 0 {
+			t.Fatalf("attachments = %d, want none from an unremembered bot message", len(calls[0].Attachments))
+		}
+	})
+
 	t.Run("bare reply to unremembered moderation notice stays ignored", func(t *testing.T) {
 		env := newChatEnv(t)
 		alice := env.member("Alice")
