@@ -644,6 +644,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 | 26 | verification_deferred_human | /gsd-verify-work 26 |
 | 27 | verification_deferred_human | /gsd-verify-work 27 |
 | 44 | verification_deferred_human | /gsd-verify-work 44 |
+| 46 | verification_deferred_human | /gsd-verify-work 46 |
 
 ## Session Continuity
 
@@ -655,4 +656,5 @@ Resume file: None
 
 - Phase 44 is code-complete and verified `4/4` (`44-VERIFICATION.md`, status `human_needed`; `CONT-01`..`CONT-04` satisfied in code). The code review loop ended at 0 critical, 0 warnings and 1 info (`44-REVIEW.md`, `44-REVIEW-DISPOSITION.md`). One live check remains: the CONT-03 empathy tone check, tracked in `44-UAT.md` and listed under Deferred Verification (`/gsd-verify-work 44`).
 - Phase 45 stays verified complete (`45-VERIFICATION.md`); its CI `make lint`, `make test-postgres-integrity` and live Telegram checks remain for the CI/owner environment.
-- Phase 46 is planned (`46-01-PLAN.md` to `46-03-PLAN.md`) and ready: run `/gsd-execute-phase 46` to continue. Phase 47 and the milestone audit, complete and cleanup follow (`/gsd-autonomous --from 46` resumes the run).
+- Phase 46 is code-complete and verified `14/14` (`46-VERIFICATION.md`, status `human_needed`; `MEM-01`..`MEM-03` satisfied in code). The code review loop ended at 0 critical, 0 warnings and 1 info (`46-REVIEW.md`, `46-REVIEW-DISPOSITION.md`). Three live checks remain (the `/memories` inspector in a real client, what room-life capture keeps with a live model, a chime-in not reciting notes), tracked in `46-UAT.md` and listed under Deferred Verification (`/gsd-verify-work 46`); the owner chose to continue without validation.
+- Phase 47 and the milestone audit, complete and cleanup follow (`/gsd-autonomous --from 47` resumes the run).
