@@ -172,7 +172,10 @@ Full phase details, success criteria, verification, and plan lists: [milestones/
   1. When Owner `MemoriesEnabled` is on and `!chatIsForgotten`, chime-ins inject the triggering member's `lexguard`-cleaned notes via untrusted `chatprompt.UserWithMemory` framing and pass `chatGuardEnforce`, keeping chime requests byte-identical when `MemoriesEnabled` is off or notes are empty.
   2. `/memories` never prints member notes in a group (delivering to PM or replying with a `?start=mem_<chatID>` deep link); PM `/memories` checks live active `GetChatMember` status per group before listing `1..12` notes, deletes single notes atomically by content hash (`mem|v1` `<= 64B`, `query.From.Id` verified, `membermem.ReplaceIf` CAS), clears a group's notes via `chatForgetMemberAt`, logs zero PII, and updates `factsheet.go` + `chat_help_msg` (`<= 3,996` UTF-16 across all 8 locales).
   3. Chime-ins invoke `chatMemoryOfferHook` when `MemoriesEnabled` is on, and opt-in `room_memory_enabled` (`rm` on `pm`, gated on Owner `Conversations` + `LogEnabled` + `MemoriesEnabled` + `!StaffGroup` + `!Lockdown`) evaluates substantive unaddressed chatter (`>= 20–35` runes, passing `chatAudienceAllows`, per-chat `3m` + per-member `15–60m` + bounded hourly caps) on `chatMemoryQueue` under `StopChat` while enforcing `chatForgottenAt`, `lexguard`, PII scrubbing, and immediate erasure on leave, `/forgetme`, or PM Clear All.
-**Plans**: 0/3 plans complete
+**Plans**: 1/3 plans executed
+- [x] 46-01-PLAN.md
+- [ ] 46-02-PLAN.md
+- [ ] 46-03-PLAN.md
 - [ ] `46-01-PLAN.md` — Migration `20261208130000`, `db/presence` `RoomMemoryEnabled` & `BackupModulePresence` parity, `db/membermem` `ListByUser`/`NoteHash`/`DeleteNoteByHash`, and `MEM-01` chime-in note read (`MEM-01`, `MEM-02`, `MEM-03`)
 - [ ] `46-02-PLAN.md` — PM-delivered `/memories` inspector, `?start=mem_<chatID>` deep link, fail-closed `GetChatMember`, hash-CAS delete, 2-tap `Clear all`, `memories_*` 8-locale UI, and `factsheet.go` command sync (`MEM-02`)
 - [ ] `46-03-PLAN.md` — `MEM-03` chime-in capture & opt-in room-life memory/follow-up capture (`rm` on `pm`), 8-locale `chat_help_msg` compaction (`<= 3,996` UTF-16), docs, and `AGENTS.md` sync (`MEM-01`, `MEM-02`, `MEM-03`)
@@ -204,5 +207,5 @@ Phases execute in numeric order: 44 → 45 → 46 → 47
 |-------|-----------|----------------|--------|-----------|
 | 44. Continuity & Persona Polish | v1.6 | 2/2 | Complete | 2026-12-07 |
 | 45. Natural Presence Upgrade | v1.6 | 4/4 | Complete | 2026-12-08 |
-| 46. Deeper Memory, Recognition & Transparency | v1.6 | 0/3 | Planned | - |
+| 46. Deeper Memory, Recognition & Transparency | v1.6 | 1/3 | In Progress | - |
 | 47. Feature Discoverability, Birthdays, Milestones & Full Parity | v1.6 | 0/TBD | Not started | - |
