@@ -222,7 +222,10 @@ func TestShowsUpMigrationDefaults(t *testing.T) {
 	if err := tx.Raw(`SELECT indexdef FROM pg_indexes WHERE indexname = 'idx_chat_presence_rituals'`).Scan(&indexdef).Error; err != nil {
 		t.Fatalf("read the ritual index: %v", err)
 	}
-	if !strings.Contains(indexdef, "WHERE (ritual_morning OR ritual_night)") {
-		t.Errorf("idx_chat_presence_rituals = %q, want a partial index WHERE (ritual_morning OR ritual_night)", indexdef)
+	// This test reads the fully migrated schema, and a later migration (20261208120000, Phase 45) widens the
+	// predicate with weekly_digest, so it asserts the part Phase 39 owns: a partial index over both ritual
+	// switches. The widened form is held by TestCompanionPresenceUpgradeMigrationPostgres.
+	if !strings.Contains(indexdef, "WHERE (ritual_morning OR ritual_night") {
+		t.Errorf("idx_chat_presence_rituals = %q, want a partial index WHERE (ritual_morning OR ritual_night ...)", indexdef)
 	}
 }
