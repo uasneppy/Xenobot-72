@@ -38,6 +38,7 @@ var memoriesLocaleLimits = map[string]memoriesLocaleLimit{
 	"memories_note_stale":      {50, 70},
 	"memories_delete_failed":   {80, 110},
 	"memories_unavailable":     {80, 110},
+	"memories_wait":            {40, 60},
 }
 
 // memoriesAllowedTags is the markup a memories_ text may carry: bold, italic and code.

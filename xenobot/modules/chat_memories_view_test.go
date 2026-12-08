@@ -681,18 +681,33 @@ func TestMemoriesListDrawIsThrottledPerMember(t *testing.T) {
 	}
 	list := env.pmSends(alice.Id)[0]
 
+	// A repeated /memories inside the cooldown draws no list and checks no membership, but the member is told
+	// why, once per window and never twice (review WR-02).
 	env.command(alice, true)
+	wait := chatCanned(t, "memories_wait")
+	if sends := env.pmSends(alice.Id); len(sends) != 2 || fmt.Sprint(sends[1].Params["text"]) != wait {
+		t.Fatalf("a repeat inside the cooldown was not answered with the wait text once: %d sends", len(env.pmSends(alice.Id)))
+	}
+	env.command(alice, true)
+	if len(env.pmSends(alice.Id)) != 2 {
+		t.Error("a second repeat inside the same window was answered again")
+	}
 	edits := len(env.client.callsFor("editMessageText"))
+	answers := len(env.client.callsFor("answerCallbackQuery"))
 	env.press(alice, env.pm(alice), memoriesButtonWith(t, moduleBotCall{Params: map[string]any{"reply_markup": list.Params["reply_markup"]}}, map[string]string{"a": memActClose}))
 	env.press(alice, env.pm(alice), encodeCallbackData(memCallbackNamespace, map[string]string{"a": memActList, "p": "1"}))
 	if got := askedBy(alice.Id); got != 3 {
 		t.Errorf("a draw inside the cooldown made %d more membership checks", got-3)
 	}
-	if len(env.pmSends(alice.Id)) != 1 || len(env.client.callsFor("editMessageText")) != edits {
+	if len(env.pmSends(alice.Id)) != 2 || len(env.client.callsFor("editMessageText")) != edits {
 		t.Error("a draw inside the cooldown sent or edited a message")
 	}
-	if _, alert := env.lastAnswer(); alert {
-		t.Error("a throttled press was answered with an alert")
+	// Each of the two presses was answered exactly once, and the refused one with the wait toast, not an alert.
+	if got := len(env.client.callsFor("answerCallbackQuery")) - answers; got != 2 {
+		t.Errorf("two presses were answered %d times", got)
+	}
+	if answer, alert := env.lastAnswer(); alert || answer != wait {
+		t.Errorf("a throttled press was answered %q (alert %v), want the wait toast", answer, alert)
 	}
 
 	// An action naming one group is one live check and is not throttled.
@@ -715,7 +730,7 @@ func TestMemoriesListDrawIsThrottledPerMember(t *testing.T) {
 	}
 	env.mr.FastForward(time.Minute + time.Second)
 	env.command(alice, true)
-	if len(env.pmSends(alice.Id)) != 2 {
+	if len(env.pmSends(alice.Id)) != 3 {
 		t.Error("the draw after the cooldown was refused")
 	}
 }

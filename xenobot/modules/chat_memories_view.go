@@ -89,7 +89,9 @@ func memListCooldownKey(userID int64) string {
 
 // memoriesListingAllowed claims the member's list-draw cooldown (SET NX). It is a cost control and not a privacy
 // gate (every note still needs its live membership check), so it fails open: no Redis client, or a Redis error,
-// allows the draw and the pacer's own limits apply. A refused draw is silent: the member just got the same list.
+// allows the draw and the pacer's own limits apply. A refused draw is never silent (review WR-02): a button press
+// is answered with the memories_wait toast and the command with one plain reply (memoriesListingNotify), and
+// neither makes a membership call.
 func memoriesListingAllowed(ctx context.Context, userID int64) bool {
 	client := chatRedisClient()
 	if client == nil || memListCooldown <= 0 {
@@ -99,6 +101,20 @@ func memoriesListingAllowed(ctx context.Context, userID int64) bool {
 	defer cancel()
 	won, err := client.SetNX(setCtx, memListCooldownKey(userID), "1", memListCooldown).Result()
 	return err != nil || won
+}
+
+// memoriesListingNotify claims the right to tell the member, once per cooldown window, that a repeated /memories
+// was refused (SET NX on a second key with the cooldown's own lifetime), so a member who resends the command in
+// a loop gets one plain reply and not a reply per resend. It fails closed: no client or a Redis error says nothing.
+func memoriesListingNotify(ctx context.Context, userID int64) bool {
+	client := chatRedisClient()
+	if client == nil || memListCooldown <= 0 {
+		return false
+	}
+	setCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	won, err := client.SetNX(setCtx, memListCooldownKey(userID)+":told", "1", memListCooldown).Result()
+	return err == nil && won
 }
 
 // memoriesDesc is /memories: every member may run it, in a group (it answers there with no note and no count)
@@ -399,6 +415,13 @@ func (moduleStruct) memoriesCommand(c *helpers.CommandContext) error {
 	switch c.Chat.Type {
 	case "private":
 		if !memoriesListingAllowed(ctx, userID) {
+			// A repeat inside the cooldown draws nothing and checks no membership; the member is told once
+			// per window why (review WR-02).
+			if memoriesListingNotify(ctx, userID) {
+				if err := memoriesSend(ctx, c.Bot, c.Chat.Id, memoriesScreen{text: settingsText(c.Tr, "memories_wait")}); err != nil {
+					log.WithField("user_id", userID).Debugf("[Chat] /memories could not answer a repeat: %s", chatSendErrClass(err))
+				}
+			}
 			return ext.EndGroups
 		}
 		if err := memoriesSend(ctx, c.Bot, c.Chat.Id, memoriesHome(ctx, c.Bot, c.Tr, userID, 1, false, "")); err != nil {
@@ -579,10 +602,12 @@ func (p *memoriesPress) list(ctx context.Context, rawPage string) {
 		p.unavailable(ctx)
 		return
 	}
-	p.answer(ctx, "", false)
 	if !memoriesListingAllowed(ctx, p.userID) {
+		// The one answer of the press says why nothing changed (review WR-02): a toast, no alert.
+		p.answer(ctx, settingsText(p.tr, "memories_wait"), false)
 		return
 	}
+	p.answer(ctx, "", false)
 	p.edit(ctx, memoriesHome(ctx, p.b, p.tr, p.userID, page, true, ""))
 }
 
