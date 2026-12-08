@@ -424,8 +424,8 @@ func TestChatMemoryGuards(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, banned := range []string{"UserWithMemory(", "MemorySection(", "memoryNotes"} {
-			if strings.Contains(string(body), banned) && name != "chat_run.go" && name != "chat_memory.go" {
-				t.Errorf("%s uses %s: only the conversation prompt may carry a member's notes", name, banned)
+			if strings.Contains(string(body), banned) && name != "chat_run.go" && name != "chat_memory.go" && name != "chat_chime.go" {
+				t.Errorf("%s uses %s: only the conversation prompt and the chime-in request builder may carry a member's notes", name, banned)
 			}
 		}
 	}

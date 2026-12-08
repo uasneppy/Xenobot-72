@@ -151,8 +151,8 @@ func TestChimeEndToEnd(t *testing.T) {
 		t.Fatalf("the page stored dial %d and tone %d, want Sometimes and Warm", got.ChimeMode, got.Tone)
 	}
 
-	// The group, its members and the bot's side. The memory switch is on and Alice has a note, so that a note
-	// reaching a chime-in request could not go unseen.
+	// The group, its members and the bot's side. The memory switch is on and Alice has a note, so that where a
+	// note reaches a request (the speaker's own, in the user text alone, since Phase 46) could not go unseen.
 	env := newChatEnvFor(t, settings.chat.Id)
 	withChimeRuntime(t)
 	e.chatEnv = env
@@ -170,7 +170,7 @@ func TestChimeEndToEnd(t *testing.T) {
 	}
 
 	var botLine string
-	t.Run("an unanswered question gets one line, framed by the tone and free of member notes", func(t *testing.T) {
+	t.Run("an unanswered question gets one line, framed by the tone and carrying the asker's notes in the user text alone", func(t *testing.T) {
 		chatSwap(t, &chatReactRoll, func(int) bool { return false })
 		chatSwap(t, &chimeQuestionWait, 150*time.Millisecond)
 		env.provider.script(chimeE2EAnswer(chimeSayGood))
@@ -193,9 +193,14 @@ func TestChimeEndToEnd(t *testing.T) {
 		if !strings.Contains(request.User, questionText) {
 			t.Errorf("the request lacks the question:\n%s", request.User)
 		}
-		for name, part := range map[string]string{"static": request.Static, "dynamic": request.Dynamic, "user": request.User} {
-			if strings.Contains(part, "MEMOSENTINEL") {
-				t.Errorf("a member note reached the chime-in request's %s part", name)
+		// MEM-01 (Phase 46): the asker's own notes reach the chime-in request, in the user text and nowhere
+		// the provider caches.
+		if !strings.Contains(request.User, memoSentinel) {
+			t.Errorf("the asker's note did not reach the chime-in request's user part:\n%s", request.User)
+		}
+		for name, part := range map[string]string{"static": request.Static, "dynamic": request.Dynamic} {
+			if strings.Contains(part, memoSentinel) {
+				t.Errorf("a member note reached the chime-in request's cached %s part", name)
 			}
 		}
 		if e.dayCount(t) != "1" {

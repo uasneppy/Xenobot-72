@@ -9,6 +9,8 @@ package membermem
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"slices"
 	"strings"
@@ -82,6 +84,130 @@ func Clean(s string) string {
 		}
 	}
 	return strings.Join(strings.Fields(b.String()), " ")
+}
+
+// UserChatMemory is one group's notes about one member, as the member's private inspector lists them.
+type UserChatMemory struct {
+	ChatID    int64
+	Notes     []string
+	UpdatedAt time.Time
+}
+
+// hashHexLen is how many hex characters of a note's SHA-256 name it in a button: 8, 32 bits.
+const hashHexLen = 8
+
+// NoteHash names a note by the first 8 lower-case hex characters of the SHA-256 of its cleaned text (Clean),
+// or "" for a note that cleans to nothing. It is deterministic, so a button can carry it instead of the text.
+func NoteHash(note string) string {
+	cleaned := Clean(note)
+	if cleaned == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(cleaned))
+	return hex.EncodeToString(sum[:hashHexLen/2])
+}
+
+// validHash reports whether h is exactly 8 lower-case hex characters.
+func validHash(h string) bool {
+	if len(h) != hashHexLen {
+		return false
+	}
+	for _, r := range h {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// ListByUser returns the live notes one member has in every group, newest first (then by chat ID): rows idle
+// for IdleExpiry and rows whose notes clean to nothing are left out. It is read fresh, creates nothing and a
+// user ID of 0 reads nothing. The caller is the member's own private inspector: it must pass the user ID of
+// the person asking and nothing else.
+func ListByUser(ctx context.Context, userID int64) ([]UserChatMemory, error) {
+	if userID == 0 {
+		return nil, nil
+	}
+	if db.DB == nil {
+		return nil, xenoerrors.Wrap(errNoDatabase, "list member memories")
+	}
+	var rows []models.ChatMemberMemory
+	err := db.DB.WithContext(ctx).
+		Where("user_id = ? AND updated_at > ?", userID, time.Now().Add(-IdleExpiry)).
+		Order("updated_at DESC, chat_id ASC").Find(&rows).Error
+	if err != nil {
+		return nil, xenoerrors.Wrapf(err, "list the memories of member %d", userID)
+	}
+	out := make([]UserChatMemory, 0, len(rows))
+	for _, row := range rows {
+		notes := split(row.Notes)
+		if len(notes) == 0 {
+			continue
+		}
+		out = append(out, UserChatMemory{ChatID: row.ChatID, Notes: notes, UpdatedAt: row.UpdatedAt})
+	}
+	return out, nil
+}
+
+// DeleteNoteByHash removes the note of the member in this group whose NoteHash is hash8, and reports whether
+// it removed one, with the notes that remain. The lookup and the write are one transaction with the row
+// locked, so a button pressed after the notes changed (the writer replaced the list, /forgetme, an expiry)
+// removes nothing: an absent or expired row, a hash no note has and an invalid hash all answer (false,
+// current notes, nil). Removing the last note deletes the row.
+func DeleteNoteByHash(ctx context.Context, chatID, userID int64, hash8 string) (bool, []string, error) {
+	if chatID == 0 || userID == 0 || !validHash(hash8) {
+		return false, nil, nil
+	}
+	if db.DB == nil {
+		return false, nil, xenoerrors.Wrap(errNoDatabase, "delete a member memory")
+	}
+	var deleted bool
+	var remaining []string
+	err := db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row models.ChatMemberMemory
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("chat_id = ? AND user_id = ?", chatID, userID).Take(&row).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if stale(&row) {
+			return nil
+		}
+		current := split(row.Notes)
+		kept := make([]string, 0, len(current))
+		for _, note := range current {
+			if NoteHash(note) != hash8 {
+				kept = append(kept, note)
+			}
+		}
+		remaining = current
+		if len(kept) == len(current) {
+			return nil
+		}
+		if len(kept) == 0 {
+			if err := tx.Where("chat_id = ? AND user_id = ?", chatID, userID).Delete(&models.ChatMemberMemory{}).Error; err != nil {
+				return err
+			}
+			remaining = nil
+			deleted = true
+			return nil
+		}
+		err = tx.Model(&models.ChatMemberMemory{}).Where("chat_id = ? AND user_id = ?", chatID, userID).
+			Updates(map[string]any{"notes": strings.Join(kept, "\n"), "updated_at": time.Now()}).Error
+		if err != nil {
+			return err
+		}
+		remaining = kept
+		deleted = true
+		return nil
+	})
+	if err != nil {
+		return false, nil, xenoerrors.Wrapf(err, "delete a memory of member %d in chat %d", userID, chatID)
+	}
+	return deleted, remaining, nil
 }
 
 // Get returns the member's notes in this group, fresh from the database (none for a member with no

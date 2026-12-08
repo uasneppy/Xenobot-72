@@ -17,13 +17,16 @@ import (
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/featherless"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
 const (
@@ -1351,3 +1354,181 @@ func TestChatChimeMediaDrop(t *testing.T) {
 	})
 }
 
+// chimeMemoryOn turns the owner's Memories switch on for the chime environment's group and removes the notes
+// of the group at the end of the test.
+func chimeMemoryOn(t *testing.T, env *chimeEnv) {
+	t.Helper()
+	if err := chatconv.SetMemoriesEnabled(context.Background(), env.chatID, true, 1); err != nil {
+		t.Fatalf("SetMemoriesEnabled: %v", err)
+	}
+	t.Cleanup(func() { _ = membermem.DeleteChat(context.Background(), env.chatID) })
+}
+
+const chimeMemoryHeader = "What this speaker told you about themselves"
+
+// TestChimeMemoryReadInjectsNotes (MEM-01): with the owner's Memories switch on, the triggering speaker's own
+// notes of this group, lexguard-cleaned, reach the chime-in request in the untrusted notes frame; another
+// member's notes and the same member's notes of another group never do.
+func TestChimeMemoryReadInjectsNotes(t *testing.T) {
+	const blocked = "п1зда"
+	if !lexguard.Check(blocked).Blocked {
+		t.Fatalf("the test needs a note lexguard blocks, %q is not", blocked)
+	}
+	t.Run("a message job carries the speaker's clean notes only", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		alice, bob := env.member("Alice"), env.member("Bob")
+		otherChat := uniqueModuleChatID()
+		t.Cleanup(func() { _ = membermem.DeleteChat(context.Background(), otherChat) })
+		chatMemorySeed(t, env.chatID, alice.Id, "Has two cats", blocked, "Plays chess on Sundays")
+		chatMemorySeed(t, env.chatID, bob.Id, "Collects stamps")
+		chatMemorySeed(t, otherChat, alice.Id, "Lives in Lviv")
+		env.provider.script(chatAnswerText(`{"score":4,"say":""}`))
+		env.deliver(env.message(alice, chimeEligibleText))
+
+		calls := env.provider.calls()
+		if len(calls) != 1 {
+			t.Fatalf("provider calls = %d, want 1", len(calls))
+		}
+		user := calls[0].User
+		for _, want := range []string{chimeMemoryHeader, "- Has two cats", "- Plays chess on Sundays"} {
+			if !strings.Contains(user, want) {
+				t.Errorf("the request is missing %q:\n%s", want, user)
+			}
+		}
+		for _, leak := range []string{"Collects stamps", "Lives in Lviv", blocked} {
+			if strings.Contains(user, leak) {
+				t.Errorf("the request carries %q, which is another member's, another group's or lexguard-blocked", leak)
+			}
+		}
+		if strings.Index(user, chimeMemoryHeader) > strings.Index(user, chimeEligibleText) {
+			t.Error("the notes must come before the conversation they are background to")
+		}
+		if strings.Contains(calls[0].Dynamic, "Has two cats") || strings.Contains(calls[0].Static, "Has two cats") {
+			t.Error("notes must reach the user text only, so the provider's cached parts do not vary with them")
+		}
+	})
+
+	t.Run("a question job carries the asker's notes", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		alice := env.member("Alice")
+		chatMemorySeed(t, env.chatID, alice.Id, "Has two cats")
+		q := env.message(alice, "anyone know a good lift schedule?")
+		job := env.job(q, chatprompt.ChimeQuestion, presence.ChimeModeSometimes)
+		job.askedAt, job.chatCooldownTaken, job.sentAt = time.Now().Add(-9*time.Minute), true, q.Date
+		if err := env.mr.Set(presenceChimeChatCooldownKey(env.chatID), "1"); err != nil {
+			t.Fatal(err)
+		}
+		env.provider.script(chatAnswerText(`{"score":4,"say":""}`))
+		chatChimeProcessJob(job)
+		calls := env.provider.calls()
+		if len(calls) != 1 || !strings.Contains(calls[0].User, "- Has two cats") {
+			t.Fatalf("a question job must carry the asker's notes, calls = %d", len(calls))
+		}
+	})
+
+	t.Run("the section is inserted and nothing else changes", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		alice := env.member("Alice")
+		msg := env.message(alice, chimeEligibleText)
+		job := env.job(msg, chatprompt.ChimeMessage, presence.ChimeModeSometimes)
+		without := chatChimeRequest(context.Background(), job, nil, nil)
+		job.memoryNotes = []string{"Has two cats"}
+		with := chatChimeRequest(context.Background(), job, nil, nil)
+		section := chatprompt.MemorySection(job.memoryNotes)
+		if section == "" || strings.Replace(with.User, section, "", 1) != without.User {
+			t.Errorf("notes must add exactly their section to the user text:\nWITH: %s\nWITHOUT: %s", with.User, without.User)
+		}
+		if with.Static != without.Static || with.Dynamic != without.Dynamic {
+			t.Error("notes changed the cached static or dynamic text")
+		}
+	})
+}
+
+// TestChimeMemoryOffOrForgotten (MEM-01): with the Memories switch off, a speaker with no notes, or a speaker
+// forgotten at or after the trigger (/forgetme or a leave the bot saw), the request carries no notes section
+// and is the request it was before; an unreadable forget marker counts as forgotten.
+func TestChimeMemoryOffOrForgotten(t *testing.T) {
+	run := func(t *testing.T, env *chimeEnv, alice *gotgbot.User) string {
+		t.Helper()
+		env.provider.script(chatAnswerText(`{"score":4,"say":""}`))
+		env.deliver(env.message(alice, chimeEligibleText))
+		calls := env.provider.calls()
+		if len(calls) != 1 {
+			t.Fatalf("provider calls = %d, want 1", len(calls))
+		}
+		return calls[0].User
+	}
+	const note = "Has two cats"
+
+	t.Run("switch off", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		alice := env.member("Alice")
+		t.Cleanup(func() { _ = membermem.DeleteChat(context.Background(), env.chatID) })
+		chatMemorySeed(t, env.chatID, alice.Id, note)
+		if user := run(t, env, alice); strings.Contains(user, note) || strings.Contains(user, chimeMemoryHeader) {
+			t.Errorf("notes reached a chime-in while the Memories switch is off:\n%s", user)
+		}
+	})
+
+	t.Run("no notes", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		if user := run(t, env, env.member("Alice")); strings.Contains(user, chimeMemoryHeader) {
+			t.Errorf("a speaker with no notes got a notes section:\n%s", user)
+		}
+	})
+
+	t.Run("forgotten by /forgetme", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		alice := env.member("Alice")
+		chatMemorySeed(t, env.chatID, alice.Id, note)
+		chatMarkForgotten(context.Background(), env.chatID, alice.Id, time.Now().Unix()+60)
+		if user := run(t, env, alice); strings.Contains(user, note) || strings.Contains(user, chimeMemoryHeader) {
+			t.Errorf("notes reached a chime-in for a forgotten member:\n%s", user)
+		}
+	})
+
+	t.Run("a forget marker older than the message does not hide the notes", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		alice := env.member("Alice")
+		chatMemorySeed(t, env.chatID, alice.Id, note)
+		if err := env.mr.Set(chatForgetKey(env.chatID, alice.Id), fmt.Sprint(time.Now().Unix()-3600)); err != nil {
+			t.Fatal(err)
+		}
+		if user := run(t, env, alice); !strings.Contains(user, note) {
+			t.Errorf("a marker from before the message must not hide the notes:\n%s", user)
+		}
+	})
+
+	t.Run("chatIsForgotten fails closed", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		ctx := context.Background()
+		if !chatIsForgotten(ctx, nil, env.chatID, 7, 1) {
+			t.Error("no Redis client must count as forgotten")
+		}
+		if !chatIsForgotten(ctx, env.rc, 0, 7, 1) || !chatIsForgotten(ctx, env.rc, env.chatID, 0, 1) {
+			t.Error("no chat or no member must count as forgotten")
+		}
+		if chatIsForgotten(ctx, env.rc, env.chatID, 7, 1) {
+			t.Error("a member with no marker is not forgotten")
+		}
+		if err := env.mr.Set(chatForgetKey(env.chatID, 7), "100"); err != nil {
+			t.Fatal(err)
+		}
+		if !chatIsForgotten(ctx, env.rc, env.chatID, 7, 50) || !chatIsForgotten(ctx, env.rc, env.chatID, 7, 100) || !chatIsForgotten(ctx, env.rc, env.chatID, 7, 0) {
+			t.Error("a marker at or after the message (or any marker with no message date) is forgotten")
+		}
+		if chatIsForgotten(ctx, env.rc, env.chatID, 7, 101) {
+			t.Error("a marker before the message is not forgotten")
+		}
+		dead := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", MaxRetries: -1, DialTimeout: 50 * time.Millisecond})
+		t.Cleanup(func() { _ = dead.Close() })
+		if !chatIsForgotten(ctx, dead, env.chatID, 7, 1) {
+			t.Error("an unreadable marker must count as forgotten")
+		}
+	})
+}

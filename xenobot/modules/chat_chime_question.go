@@ -143,6 +143,7 @@ func chimeQuestionFire(b *gotgbot.Bot, chatID, userID, messageID, threadID int64
 		bot: b, chatID: chatID, chatTitle: title, userID: userID, messageID: messageID, threadID: threadID,
 		provider: conv.Provider, mode: pres.ChimeMode, kind: chatprompt.ChimeQuestion,
 		turn: chatprompt.Turn{Name: name, Text: text}, askedAt: asked, chatCooldownTaken: true,
+		sentAt: chatChimeSentAt(asked.Unix()),
 	}
 	if !chatChimeEnqueue(job) {
 		chimeReleaseChatCooldown(client, chatID)

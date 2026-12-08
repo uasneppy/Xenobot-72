@@ -330,15 +330,26 @@ func chatForgottenAt(ctx context.Context, client *redis.Client, chatID, userID i
 	return at, err
 }
 
+// chatIsForgotten reports whether the member was forgotten (a /forgetme or a leave the bot saw) at or after
+// the source message's Telegram date sentAt; with no date (sentAt <= 0) any marker counts. It fails closed:
+// no Redis client, no chat or member, or a marker that cannot be read all count as forgotten, because an
+// unknown answer never reads or writes a member's notes.
+func chatIsForgotten(ctx context.Context, client *redis.Client, chatID, userID, sentAt int64) bool {
+	if client == nil || chatID == 0 || userID == 0 {
+		return true
+	}
+	at, err := chatForgottenAt(ctx, client, chatID, userID)
+	if err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Debugf("[Chat] the forget marker could not be read: %s", chatRedisErrClass(err))
+		return true
+	}
+	return at > 0 && (sentAt <= 0 || at >= sentAt)
+}
+
 // chatMemoryForgotten reports whether the member was forgotten at or after the task's source message. A
 // marker that cannot be read counts as forgotten: an unknown answer never writes.
 func chatMemoryForgotten(ctx context.Context, client *redis.Client, task chatMemoryTask) bool {
-	at, err := chatForgottenAt(ctx, client, task.chatID, task.userID)
-	if err != nil {
-		log.WithFields(log.Fields{"chat_id": task.chatID, "user_id": task.userID}).Debugf("[Chat] the forget marker could not be read: %s", chatRedisErrClass(err))
-		return true
-	}
-	return at > 0 && at >= task.sentAt
+	return chatIsForgotten(ctx, client, task.chatID, task.userID, task.sentAt)
 }
 
 // chatMemoryUndoIfForgotten runs after the writer wrote. When the member was forgotten at or after the

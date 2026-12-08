@@ -721,9 +721,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   - **P36-01 (scope):** a note is keyed `(chat_id, user_id)` and every query carries both, so nothing is ever read across groups or
     members. Notes reach exactly one prompt, the conversation request (`chatBuildRequest` through `chatprompt.UserWithMemory`, in
     the User part after a label that calls them untrusted, possibly outdated and never to be mentioned; never in the cached Static or
-    Dynamic parts, so the prompt cache survives): `/ask`, `@mention`, a reply to the bot and name addressing. Briefs, `/judge`,
-    reactions, toys, Emoji Consensus and the archive never see a note (`TestChatMemoryGuards` scans the package: `UserWithMemory`,
-    `MemorySection` and `memoryNotes` appear only in the conversation path).
+    Dynamic parts, so the prompt cache survives): `/ask`, `@mention`, a reply to the bot and name addressing, and, since Phase 46
+    (MEM-01), a chime-in's request for the triggering speaker alone (`chatChimeMemoryNotes` in `chat_chime.go`: only while the owner's
+    Memories switch is on and `!chatIsForgotten`, which fails closed; the same `UserWithMemory` framing, nested inside `UserWithLore`).
+    Briefs, `/judge`, reactions, toys, Emoji Consensus, lore, follow-ups, rituals, the digest and the archive never see a note
+    (`TestChatMemoryGuards` scans the package: `UserWithMemory`, `MemorySection` and `memoryNotes` appear only in `chat_prompt.go`,
+    `chat_run.go`, `chat_memory.go` and `chat_chime.go`; `TestChimeGuards` lets `chat_chime.go` alone name `UserWithMemory`, `memoryNotes`,
+    `chatMemoriesOn` and `chatMemoryNotesFor`).
   - **P36-02 (switch and deletion):** the toggle is one tap with no card, needs a configured provider (as the Message log does) and
     shares its row with the Presence shortcut (`[✅ Memory | ✨ Presence →]`, so page `p` keeps its 8-row budget). Off, and turning
     conversations off, delete every member's notes of the chat (`applyChatMemories`, `applyChatEnabled`, seam `chatNotesDeleteChat`);
@@ -810,8 +814,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   persona's voice and rules come first; the first release told a reply to "match this length and casing" with "about 20 characters,
   sentence case, no full stop", and the model flattened the persona into 20-character lines, `TestReplyStyleLine`,
   `TestChatBuildRequestVoice`).
-  Member memories never reach this lane (`TestChimeGuards` scans `chat_chime*.go` for `UserWithMemory`, `MemorySection`, `memoryNotes`,
-  `chatMemory*`, `chatRecordFailure`, `chatSayGated` and every `.SendMessage*`; the worker calls its job through the package variable
+  Since Phase 46 (MEM-01) the request builder (`chat_chime.go` alone) carries the triggering speaker's own notes of this group when the
+  owner's Memories switch is on and the speaker was not forgotten (`TestChimeMemoryReadInjectsNotes`, `TestChimeMemoryOffOrForgotten`);
+  nothing else of the writer reaches this lane (`TestChimeGuards` scans `chat_chime*.go` for `MemorySection`, `chatMemory*` beyond
+  the two reads above, `chatRecordFailure`, `chatSayGated` and every `.SendMessage*`, and for any note at all outside `chat_chime.go`; the worker calls its job through the package variable
   `chatChimeProcess`, as `TestCommandRepliesStayInsideTheHandler` needs). The private Speaking up page (page `pr` action `ps`, controls
   `cn` dial, `cm` chime on images added in Phase 45, `tn` tone, `vm` voice matching, typed parts `h` topics and `d` card on the existing door, `WaitEndedKey`
   `settings_ps_wait_ended`, rows `[1 1 1 1 2 2 2]` since Phase 45, reached from a full-width row of the Personality page) keeps `len(settingsPages) == 31`
@@ -826,8 +832,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   decisions, each reversible in one commit:
   - **P37-01 (Message log required):** chime-ins and voice matching need the owner's Message log switch, because the question
     trigger and the context read the group's recent messages. This ties the feature to a switch that stores message text.
-  - **P37-02 (own topics, no memories):** chime-ins keep their own topic list (`chime_topics`, the Personality list's rules) and never
-    read member memories.
+  - **P37-02 (own topics):** chime-ins keep their own topic list (`chime_topics`, the Personality list's rules). Since Phase 46 (MEM-01)
+    they also read the triggering speaker's own notes, under the owner's Memories switch alone, as a conversation reply does.
   - **P37-03 (trigger and reply shape):** only top-level text messages of at least 8 runes trigger, and the line is a reply to the
     triggering message so it is clear whom it answers.
   - **P37-04 (numbers):** the dial profiles above, the 8 minute question wait, the 280 rune cap, the typing beat of 40 ms a character

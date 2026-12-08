@@ -110,6 +110,12 @@ type chatChimeJob struct {
 	visionCooldownTaken bool
 	banterDrop          bool
 	dropMoods           []string
+	// sentAt is the Telegram date of the triggering message (the question's, for a question job): a forget
+	// marker at or after it keeps the speaker's notes out of the request (MEM-01).
+	sentAt int64
+	// memoryNotes are the triggering speaker's own notes of this group, read by chatChimeDecide only while the
+	// owner's Memories switch is on and the speaker was not forgotten (MEM-01).
+	memoryNotes []string
 }
 
 func chatChimeEnsureWorkers() {
@@ -298,10 +304,31 @@ func chatChimeWatch(b *gotgbot.Bot, ctx *ext.Context) {
 		hasText:             cand.hasText,
 		matchedTopics:       matched,
 		visionCooldownTaken: cand.media != nil,
+		sentAt:              chatChimeSentAt(msg.Date),
 	}
 	if !chatChimeEnqueue(job) {
 		chatChimeRelease(client, job)
 	}
+}
+
+// chatChimeSentAt is the unix second a chime-in job's trigger was sent: Telegram's own date, or now when the
+// update carries none.
+func chatChimeSentAt(date int64) int64 {
+	if date > 0 {
+		return date
+	}
+	return chimeNow().Unix()
+}
+
+// chatChimeMemoryNotes reads the triggering speaker's notes of this group for the request (MEM-01): only while
+// the owner's Memories switch is on (chatMemoriesOn: conversations on, no Staff Group) and the speaker was not
+// forgotten at or after the trigger (chatIsForgotten, which fails closed on an unreadable marker). The read is
+// fresh, scoped to this group and this member alone, lexguard-cleaned and empty on any error.
+func chatChimeMemoryNotes(ctx context.Context, client *redis.Client, job chatChimeJob) []string {
+	if !chatMemoriesOn(ctx, job.chatID) || chatIsForgotten(ctx, client, job.chatID, job.userID, job.sentAt) {
+		return nil
+	}
+	return chatMemoryNotesFor(ctx, job.chatID, job.userID)
 }
 
 func chatChimeRollWin(cand chatChimeCand, topics []string, chancePct int) (int, []string) {
@@ -518,6 +545,7 @@ func chatChimeDecide(ctx, root context.Context, client *redis.Client, job chatCh
 		return chatChimeOutput{}, nil, chatAnswer{}, v
 	}
 	dropItems := chatChimeLoadDropItems(ctx, &job)
+	job.memoryNotes = chatChimeMemoryNotes(ctx, client, job)
 	request := chatChimeRequestWithMedia(ctx, job, entries, chatReadHistoryEntriesThread(ctx, client, job.chatID, job.threadID), media)
 
 	answer, err := chatConverse(ctx, root, chatCall{Lane: "chime", ChatID: job.chatID}, job.provider, request)
@@ -710,7 +738,7 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 	}
 	lore := chatLoreFor(ctx, job.chatID)
 	wrapUser := func(body string) string {
-		user := chatprompt.UserWithLore(lore, body)
+		user := chatprompt.UserWithLore(lore, chatprompt.UserWithMemory(job.memoryNotes, body))
 		if dropNote := chatprompt.ChimeMediaDropNote(job.dropMoods); dropNote != "" {
 			user += "\n\n" + dropNote
 		}
