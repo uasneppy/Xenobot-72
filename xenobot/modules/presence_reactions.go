@@ -123,6 +123,8 @@ func LoadPresence(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandler(handlers.NewPoll(poll.All, chatModule.handlePollUpdate))
 	dispatcher.AddHandler(helpers.NewBotCommand("setarchive", presenceModule.setArchive).SetAllowChannel(true))
 	dispatcher.AddHandler(helpers.NewBotCommand("unsetarchive", presenceModule.unsetArchive))
+	dispatcher.AddHandler(helpers.NewBotCommand("setritual", presenceModule.setRitual))
+	dispatcher.AddHandler(helpers.NewBotCommand("unsetritual", presenceModule.unsetRitual))
 	dispatcher.AddHandlerToGroup(
 		handlers.NewMessage(message.All, presenceModule.captureSetArchiveForward),
 		logHandlerGroup,

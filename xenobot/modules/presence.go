@@ -188,6 +188,14 @@ func presenceArchiveDoneKey(chatID, msgID int64) string {
 	return presenceChatTag(chatID) + "arch:done:" + strconv.FormatInt(msgID, 10)
 }
 
+// presenceDigestDoneTTL keeps the Weekly Facility Digest ISO-week deduplication key across week boundaries.
+const presenceDigestDoneTTL = 8 * 24 * time.Hour
+
+// presenceDigestDoneKey deduplicates Weekly Facility Digest once per ISO week per group.
+func presenceDigestDoneKey(chatID int64, isoYear, isoWeek int) string {
+	return presenceChatTag(chatID) + "digest:" + strconv.Itoa(isoYear) + "-W" + strconv.Itoa(isoWeek)
+}
+
 // presencePollKey holds JSON metadata ({chat_id, message_id, thread_id, lang, question}) for an
 // active /referendum poll so closed Update.Poll payloads (which omit chat_id) route back to their
 // origin chat and thread.

@@ -3882,6 +3882,13 @@ archive_not_set: "Belum ada arsip sorotan yang diatur untuk grup ini."
 archive_bot_cannot_post: "Saya tidak bisa mengirim pesan ke tujuan arsip itu. Pastikan saya memiliki izin mengirim pesan di sana."
 archive_jump_button: "↗️ Ke pesan"
 
+ritual_staff_refused: "Ditolak: ritual harian dan ringkasan mingguan dinonaktifkan di Grup Staff."
+ritual_bot_cannot_post: "Saya tidak bisa mengirim pesan di grup ini. Pastikan saya memiliki izin mengirim pesan di sini."
+ritual_set_topic: "Ritual dan ringkasan mingguan ditautkan ke topik forum ini."
+ritual_set_general: "Ritual dan ringkasan mingguan ditautkan ke obrolan umum."
+ritual_unset_done: "Tautan topik ritual dihapus. Ritual dan ringkasan mingguan akan dikirim ke obrolan umum."
+ritual_unset_not_set: "Belum ada topik ritual khusus yang diatur untuk grup ini."
+
 backup_module_presence: "Kehadiran"
 backup_import_archive_skipped: "⚠️ Arsip sorotan dimatikan saat impor: grup ini belum memiliki tujuan arsip. Tautkan dengan /setarchive, lalu aktifkan di /settings."
 

@@ -3887,6 +3887,13 @@ archive_not_set: "No hay ningún archivo de destacados configurado para este gru
 archive_bot_cannot_post: "No puedo publicar mensajes en ese destino de archivo. Asegúrate de que tenga permiso para enviar mensajes allí."
 archive_jump_button: "↗️ Ir al mensaje"
 
+ritual_staff_refused: "Rechazado: los rituales diarios y el resumen semanal están desactivados en Grupos Staff."
+ritual_bot_cannot_post: "No puedo publicar mensajes en este grupo. Asegúrate de que tenga permiso para enviar mensajes aquí."
+ritual_set_topic: "Rituales y resumen semanal vinculados a este tema del foro."
+ritual_set_general: "Rituales y resumen semanal vinculados al chat general."
+ritual_unset_done: "Vinculación de tema de rituales eliminada. Los rituales y el resumen semanal se enviarán al chat general."
+ritual_unset_not_set: "No hay ningún tema de rituales dedicado configurado para este grupo."
+
 backup_module_presence: "Presencia"
 backup_import_archive_skipped: "⚠️ El archivo de destacados se desactivó al importar: este grupo no tiene destino de archivo. Vincula uno con /setarchive y actívalo en /settings."
 

@@ -2647,6 +2647,13 @@ archive_not_set: "No highlights archive is configured for this group."
 archive_bot_cannot_post: "I cannot post messages in that archive destination. Make sure I have permission to send messages there."
 archive_jump_button: "↗️ Jump to message"
 
+ritual_staff_refused: "Refused: daily rituals and weekly digest are disabled in Staff Groups."
+ritual_bot_cannot_post: "I cannot post messages in this group. Make sure I have permission to send messages here."
+ritual_set_topic: "Rituals and Weekly Digest bound to this forum topic."
+ritual_set_general: "Rituals and Weekly Digest bound to General chat."
+ritual_unset_done: "Ritual topic binding cleared. Rituals and Weekly Digest will post to General chat."
+ritual_unset_not_set: "No dedicated ritual topic is configured for this group."
+
 backup_module_presence: "Presence"
 backup_import_archive_skipped: "⚠️ Highlights archive was turned off on import: this group has no archive destination. Link one with /setarchive, then enable it in /settings."
 

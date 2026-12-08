@@ -3873,6 +3873,13 @@ archive_not_set: "Nenhum arquivo de destaques está configurado para este grupo.
 archive_bot_cannot_post: "Não consigo enviar mensagens nesse destino de arquivo. Verifique se tenho permissão para enviar mensagens lá."
 archive_jump_button: "↗️ Ir à mensagem"
 
+ritual_staff_refused: "Recusado: rituais diários e resumo semanal estão desativados em Grupos Staff."
+ritual_bot_cannot_post: "Não consigo enviar mensagens neste grupo. Verifique se tenho permissão para enviar mensagens aqui."
+ritual_set_topic: "Rituais e resumo semanal vinculados a este tópico do fórum."
+ritual_set_general: "Rituais e resumo semanal vinculados ao chat geral."
+ritual_unset_done: "Vínculo do tópico de rituais removido. Rituais e resumo semanal serão enviados no chat geral."
+ritual_unset_not_set: "Nenhum tópico dedicado para rituais está configurado para este grupo."
+
 backup_module_presence: "Presença"
 backup_import_archive_skipped: "⚠️ O arquivo de destaques foi desativado na importação: este grupo não tem destino de arquivo. Vincule um com /setarchive e ative em /settings."
 
