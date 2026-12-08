@@ -1076,8 +1076,11 @@ func TestSettingsPresenceRoomCatchup(t *testing.T) {
 			t.Fatalf("pc screen missing %s:\n%s", want, pcText)
 		}
 	}
-	if len(pcKB) != 7 {
-		t.Fatalf("pc keyboard rows = %d, want 7", len(pcKB))
+	if len(pcKB) != 8 {
+		t.Fatalf("pc keyboard rows = %d, want 8", len(pcKB))
+	}
+	if communityBtn, ok := settingsButtonByMarker(pcKB, "settings_btn_pc_community"); !ok || settingsButtonFields(t, communityBtn)["a"] != settingsActPresenceCommunity {
+		t.Fatalf("pc lacks the Community & Birthdays button (a=cb): %+v", pcKB)
 	}
 	if settingsPresenceRows(t, env.chat.Id) != 0 {
 		t.Fatal("opening pc created a database row")

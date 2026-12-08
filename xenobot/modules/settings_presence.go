@@ -267,8 +267,8 @@ func init() {
 	})
 }
 
-// settingsPresenceMergeControls adds the Personality, Speaking up, Remembers, Gestures, Media and Rituals sub-pages'
-// controls to the page's own.
+// settingsPresenceMergeControls adds the Personality, Speaking up, Remembers, Gestures, Media, Rituals and
+// Community & Birthdays sub-pages' controls to the page's own.
 func settingsPresenceMergeControls(own map[string]settingsControl) map[string]settingsControl {
 	maps.Copy(own, settingsPresencePersonalityControls())
 	maps.Copy(own, settingsPresenceSpeakingControls())
@@ -276,17 +276,19 @@ func settingsPresenceMergeControls(own map[string]settingsControl) map[string]se
 	maps.Copy(own, settingsPresenceGesturesControls())
 	maps.Copy(own, settingsPresenceMediaControls())
 	maps.Copy(own, settingsPresenceRitualsControls())
+	maps.Copy(own, settingsPresenceCommunityControls())
 	return own
 }
 
-// settingsPresenceMergeActions adds the Personality, Speaking up, Remembers, Gestures and Rituals sub-pages' actions to
-// the page's own.
+// settingsPresenceMergeActions adds the Personality, Speaking up, Remembers, Gestures, Rituals and Community &
+// Birthdays sub-pages' actions to the page's own.
 func settingsPresenceMergeActions(own map[string]settingsPageAction) map[string]settingsPageAction {
 	maps.Copy(own, settingsPresencePersonalityActions())
 	maps.Copy(own, settingsPresenceSpeakingActions())
 	maps.Copy(own, settingsPresenceRemembersActions())
 	maps.Copy(own, settingsPresenceGesturesActions())
 	maps.Copy(own, settingsPresenceRitualsActions())
+	maps.Copy(own, settingsPresenceCommunityActions())
 	return own
 }
 
@@ -1077,6 +1079,9 @@ func renderSettingsPresenceRoomCatchup(v settingsView, stored presence.Settings,
 	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlReferendum, referendumLabel, stored.ReferendumEnabled)...)
 	inspectLabel := settingsText(v.Tr, "settings_btn_pc_inspect", i18n.TranslationParams{"state": inspectState})
 	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlInspect, inspectLabel, stored.InspectEnabled)...)
+	if communityBtn, ok := k.button(settingsText(v.Tr, "settings_btn_pc_community"), map[string]string{"a": settingsActPresenceCommunity}); ok {
+		k.row(communityBtn)
+	}
 
 	var nav []gotgbot.InlineKeyboardButton
 	if backBtn, ok := k.button(settingsText(v.Tr, "settings_btn_back"), map[string]string{

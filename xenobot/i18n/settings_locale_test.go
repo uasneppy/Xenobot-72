@@ -1187,6 +1187,21 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_pi_day_4":             {6, 10},
 	"settings_pi_day_5":             {6, 10},
 	"settings_pi_day_6":             {6, 10},
+
+	// Community & Birthdays sub-page (Phase 47, MIL-01..MIL-03). The birthday cell is a half-width cell: its
+	// template ceiling counts {state} as seven runes, and the rendered cell is held to 20 in TestSettingsLabelLengths.
+	"settings_cb_title":             {24, 36},
+	"settings_cb_intro":             {160, 220},
+	"settings_cb_birthdays_line":    {48, 66},
+	"settings_cb_milestones_line":   {44, 60},
+	"settings_cb_welcomeback_line":  {44, 60},
+	"settings_cb_notice":            {280, 360},
+	"settings_cb_hint":              {180, 240},
+	"settings_btn_cb_birthdays":     {22, 26},
+	"settings_btn_cb_birthday_hour": {16, 20},
+	"settings_btn_cb_milestones":    {30, 40},
+	"settings_btn_cb_welcomeback":   {30, 40},
+	"settings_btn_pc_community":     {30, 40},
 }
 
 // settingsAlertKeys are shown as answerCallbackQuery alerts: plain text, no tag, at most

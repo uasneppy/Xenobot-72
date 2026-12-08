@@ -42,6 +42,8 @@ func settingsPhase33Codes() []settingsPhase33Code {
 		{settingsActPresenceMediaMood, settingsPagePresence, []string{"k", "1", "v", "l"}},
 		{settingsActPresenceRituals, settingsPagePresence, nil},
 		{settingsActPresenceRitualUnlink, settingsPagePresence, nil},
+		// Phase 47: the Community & Birthdays sub-page (cb), reached from Room & catch-up.
+		{settingsActPresenceCommunity, settingsPagePresence, nil},
 	}
 }
 
@@ -129,6 +131,10 @@ func TestPhase33Codes(t *testing.T) {
 		settingsPresenceControlWeeklyDigest,
 		settingsPresenceControlDigestWeekday,
 		settingsPresenceControlDigestHour,
+		settingsPresenceControlBirthdays,
+		settingsPresenceControlBirthdayHour,
+		settingsPresenceControlMilestones,
+		settingsPresenceControlWelcomeBack,
 	} {
 		if _, ok := prPage.Controls[ctrl]; !ok {
 			t.Errorf("control %q missing from page %q Controls", ctrl, settingsPagePresence)
