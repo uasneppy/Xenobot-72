@@ -67,6 +67,7 @@ func TestChatPresenceSettings(t *testing.T) {
 			RitualThreadID:     0,
 			DigestWeekday:      DefaultDigestWeekday,
 			DigestHour:         DefaultDigestHour,
+			BirthdayHour:       DefaultBirthdayHour,
 		}
 		if Defaults() != want {
 			t.Fatalf("Defaults() = %+v, want %+v", Defaults(), want)
@@ -567,6 +568,7 @@ func TestChatPresenceSettings(t *testing.T) {
 			RitualNightHour:    DefaultRitualNightHour,
 			DigestWeekday:      DefaultDigestWeekday,
 			DigestHour:         DefaultDigestHour,
+			BirthdayHour:       DefaultBirthdayHour,
 		}
 		if got, err := Get(ctx, chatID); err != nil || got != want {
 			t.Fatalf("pre-Phase-33 cached Get = %+v, %v, want %+v", got, err, want)
@@ -707,6 +709,7 @@ func TestChatPresenceSettings(t *testing.T) {
 			RitualNightHour:    DefaultRitualNightHour,
 			DigestWeekday:      DefaultDigestWeekday,
 			DigestHour:         DefaultDigestHour,
+			BirthdayHour:       DefaultBirthdayHour,
 		}
 		if got, err := Get(ctx, chatID); err != nil || got != want {
 			t.Fatalf("pre-Phase-34 cached Get = %+v, %v, want %+v", got, err, want)
@@ -849,6 +852,7 @@ func TestChatPresenceSettings(t *testing.T) {
 			RitualNightHour:    DefaultRitualNightHour,
 			DigestWeekday:      DefaultDigestWeekday,
 			DigestHour:         DefaultDigestHour,
+			BirthdayHour:       DefaultBirthdayHour,
 		}
 		if got, err := Get(ctx, chatID); err != nil || got != want {
 			t.Fatalf("pre-Phase-35 cached Get = %+v, %v, want %+v", got, err, want)
@@ -952,6 +956,7 @@ func TestChatPresenceSettings(t *testing.T) {
 			WeeklyDigest:       true,
 			DigestWeekday:      DefaultDigestWeekday,
 			DigestHour:         DefaultDigestHour,
+			BirthdayHour:       DefaultBirthdayHour,
 		}
 		if gotUnlinked != wantUnlinked {
 			t.Fatalf("unlinked after ReplacePortableTx = %+v, want %+v", gotUnlinked, wantUnlinked)
@@ -1038,6 +1043,7 @@ func TestChatPresenceSettings(t *testing.T) {
 			WeeklyDigest:       true,
 			DigestWeekday:      4,
 			DigestHour:         18,
+			BirthdayHour:       DefaultBirthdayHour,
 		}
 		if gotLinked != wantLinked {
 			t.Fatalf("linked after ReplacePortableTx = %+v, want %+v", gotLinked, wantLinked)
@@ -1195,7 +1201,6 @@ func TestPresenceMsgpackOldCache(t *testing.T) {
 		t.Errorf("Sunday/explicit-false cache round-trip mismatch: %+v", gotSun)
 	}
 }
-
 
 // TestRoomMemorySettings: room_memory_enabled (Phase 46) defaults false with no row created by a read, is a
 // column-targeted write that keeps the other columns, drops the cache key, and a legacy cached payload with no

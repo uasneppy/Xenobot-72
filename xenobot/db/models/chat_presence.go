@@ -10,7 +10,9 @@ import "time"
 // VocativeEnabled=false, PMBriefReact=false, ReferendumEnabled=false, and InspectEnabled=false; the
 // Phase 39 switches ReactTranslate, ReactRemind, ReactHighlight, MediaBanter, RitualMorning and
 // RitualNight are false too, and the partial index idx_chat_presence_rituals over the groups with a
-// ritual on lives in the migration only. It is read through the
+// ritual on lives in the migration only. The Phase 47 switches BirthdaysEnabled, MilestonesEnabled and
+// WelcomeBackEnabled are false and BirthdayHour is 9 (a stored 0 reads 9); the partial index
+// idx_chat_presence_birthdays over the groups with birthdays on lives in the migration only. It is read through the
 // skipLocal cache key chat_presence:<chat> (see xenobot/db/presence).
 // All booleans carry NO GORM default: tag so a Go false is always written explicitly on
 // Create and Save.
@@ -60,6 +62,10 @@ type ChatPresence struct {
 	DigestWeekday      int16     `gorm:"column:digest_weekday;not null" json:"digest_weekday"`
 	DigestHour         int16     `gorm:"column:digest_hour;not null" json:"digest_hour"`
 	RoomMemoryEnabled  bool      `gorm:"column:room_memory_enabled;not null" json:"room_memory_enabled"`
+	BirthdaysEnabled   bool      `gorm:"column:birthdays_enabled;not null" json:"birthdays_enabled"`
+	BirthdayHour       int16     `gorm:"column:birthday_hour;not null;check:chk_chat_presence_birthday_hour,birthday_hour = 0 OR birthday_hour BETWEEN 6 AND 12" json:"birthday_hour"`
+	MilestonesEnabled  bool      `gorm:"column:milestones_enabled;not null" json:"milestones_enabled"`
+	WelcomeBackEnabled bool      `gorm:"column:welcome_back_enabled;not null" json:"welcome_back_enabled"`
 	UpdatedBy          int64     `gorm:"column:updated_by;not null" json:"updated_by"`
 	UpdatedAt          time.Time `gorm:"column:updated_at" json:"updated_at,omitempty"`
 }

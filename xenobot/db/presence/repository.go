@@ -133,6 +133,12 @@ type Settings struct {
 	DigestHour        int   `msgpack:"wh"`
 	// RoomMemoryEnabled lets the group's admins opt in to room-life memory capture (Phase 46); off by default.
 	RoomMemoryEnabled bool `msgpack:"rm"`
+	// Phase 47 (community features): the admins' Birthdays, Milestones and Welcome-backs switches (off by
+	// default) and the hour of the birthday greeting in the group's zone (6..12, default 9).
+	BirthdaysEnabled   bool `msgpack:"bd"`
+	BirthdayHour       int  `msgpack:"bh"`
+	MilestonesEnabled  bool `msgpack:"ms"`
+	WelcomeBackEnabled bool `msgpack:"wb"`
 }
 
 // Defaults returns the settings of a chat with no row: Emoji Consensus off with threshold 3,
@@ -167,6 +173,7 @@ func Defaults() Settings {
 		DigestWeekday:      DefaultDigestWeekday,
 		DigestHour:         DefaultDigestHour,
 		RoomMemoryEnabled:  false,
+		BirthdayHour:       DefaultBirthdayHour,
 	}
 }
 
@@ -315,6 +322,7 @@ func normalizeSettings(s Settings) Settings {
 	s.RitualThreadID = normalizeRitualThreadID(s.RitualThreadID)
 	s.DigestWeekday = normalizeDigestWeekday(s.DigestWeekday)
 	s.DigestHour = normalizeDigestHour(s.DigestHour)
+	s.BirthdayHour = normalizeBirthdayHour(s.BirthdayHour)
 	return s
 }
 
@@ -393,6 +401,10 @@ func GetFresh(ctx context.Context, chatID int64) (Settings, error) {
 		DigestWeekday:      int(row.DigestWeekday),
 		DigestHour:         int(row.DigestHour),
 		RoomMemoryEnabled:  row.RoomMemoryEnabled,
+		BirthdaysEnabled:   row.BirthdaysEnabled,
+		BirthdayHour:       int(row.BirthdayHour),
+		MilestonesEnabled:  row.MilestonesEnabled,
+		WelcomeBackEnabled: row.WelcomeBackEnabled,
 	}), nil
 }
 
@@ -675,6 +687,10 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		DigestWeekday:      int16(norm.DigestWeekday), // #nosec G115 -- normalized to 0..6
 		DigestHour:         int16(norm.DigestHour),    // #nosec G115 -- normalized to 9,12,18,20,21
 		RoomMemoryEnabled:  norm.RoomMemoryEnabled,
+		BirthdaysEnabled:   norm.BirthdaysEnabled,
+		BirthdayHour:       int16(norm.BirthdayHour), // #nosec G115 -- normalized to 6..12
+		MilestonesEnabled:  norm.MilestonesEnabled,
+		WelcomeBackEnabled: norm.WelcomeBackEnabled,
 		UpdatedBy:          by,
 		UpdatedAt:          time.Now(),
 	}
@@ -720,6 +736,10 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		"digest_weekday",
 		"digest_hour",
 		"room_memory_enabled",
+		"birthdays_enabled",
+		"birthday_hour",
+		"milestones_enabled",
+		"welcome_back_enabled",
 	}
 	if err := upsertColumnsTx(tx, row, portableCols); err != nil {
 		return false, err
@@ -777,6 +797,10 @@ func defaultRow(chatID, by int64) *models.ChatPresence {
 		DigestWeekday:      int16(d.DigestWeekday), // #nosec G115 -- DefaultDigestWeekday is 0
 		DigestHour:         int16(d.DigestHour),    // #nosec G115 -- DefaultDigestHour is 20
 		RoomMemoryEnabled:  d.RoomMemoryEnabled,
+		BirthdaysEnabled:   d.BirthdaysEnabled,
+		BirthdayHour:       int16(d.BirthdayHour), // #nosec G115 -- DefaultBirthdayHour is 9
+		MilestonesEnabled:  d.MilestonesEnabled,
+		WelcomeBackEnabled: d.WelcomeBackEnabled,
 		UpdatedBy:          by,
 		UpdatedAt:          time.Now(),
 	}
