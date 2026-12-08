@@ -3,6 +3,7 @@ package modules
 import (
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/birthdays"
 )
@@ -117,32 +118,43 @@ func birthdayParseNumeric(text string) (birthdayDate, birthdayParseOutcome) {
 	parts := birthdaySplitNumeric(text)
 	switch {
 	case len(parts) == 3 && len(parts[0]) == birthdayYearDigits:
-		if _, ok := birthdayDigits(parts[0], birthdayYearDigits); !ok {
-			return birthdayDate{}, birthdayInvalid
-		}
-		month, okMonth := birthdayDigits(parts[1], 2)
-		day, okDay := birthdayDigits(parts[2], 2)
-		if !okMonth || !okDay || month < 1 || month > 12 {
-			return birthdayDate{}, birthdayInvalid
-		}
-		return birthdayDate{month: month, day: day}, birthdayParsed
+		return birthdayParseISO(parts)
 	case len(parts) == 2 || len(parts) == 3:
-		if len(parts) == 3 && len(parts[2]) != 2 && len(parts[2]) != birthdayYearDigits {
-			return birthdayDate{}, birthdayInvalid
-		}
-		if len(parts) == 3 {
-			if _, ok := birthdayDigits(parts[2], birthdayYearDigits); !ok {
-				return birthdayDate{}, birthdayInvalid
-			}
-		}
-		first, okFirst := birthdayDigits(parts[0], 2)
-		second, okSecond := birthdayDigits(parts[1], 2)
-		if !okFirst || !okSecond {
-			return birthdayDate{}, birthdayInvalid
-		}
-		return birthdayOrder(first, second)
+		return birthdayParseOrdered(parts)
 	}
 	return birthdayDate{}, birthdayInvalid
+}
+
+// birthdayParseISO reads the parts of YYYY-MM-DD: the year is checked for shape only and discarded.
+func birthdayParseISO(parts []string) (birthdayDate, birthdayParseOutcome) {
+	if _, ok := birthdayDigits(parts[0], birthdayYearDigits); !ok {
+		return birthdayDate{}, birthdayInvalid
+	}
+	month, okMonth := birthdayDigits(parts[1], 2)
+	day, okDay := birthdayDigits(parts[2], 2)
+	if !okMonth || !okDay || month < 1 || month > 12 {
+		return birthdayDate{}, birthdayInvalid
+	}
+	return birthdayDate{month: month, day: day}, birthdayParsed
+}
+
+// birthdayParseOrdered reads two parts, or three with a year of two or four digits last, whose order (day then
+// month, or month then day) is decided by birthdayOrder.
+func birthdayParseOrdered(parts []string) (birthdayDate, birthdayParseOutcome) {
+	if len(parts) == 3 {
+		if year := parts[2]; len(year) != 2 && len(year) != birthdayYearDigits {
+			return birthdayDate{}, birthdayInvalid
+		}
+		if _, ok := birthdayDigits(parts[2], birthdayYearDigits); !ok {
+			return birthdayDate{}, birthdayInvalid
+		}
+	}
+	first, okFirst := birthdayDigits(parts[0], 2)
+	second, okSecond := birthdayDigits(parts[1], 2)
+	if !okFirst || !okSecond {
+		return birthdayDate{}, birthdayInvalid
+	}
+	return birthdayOrder(first, second)
 }
 
 // birthdayOrder decides day then month or month then day for two numeric parts: the part above 12 is the day,
@@ -163,9 +175,56 @@ func birthdayOrder(first, second int) (birthdayDate, birthdayParseOutcome) {
 	return birthdayDate{}, birthdayInvalid
 }
 
-// birthdayParseNamed reads dates with a month name. It is filled in by the next change; until then a text with a
-// month name is read as no date.
+// birthdayDayToken reads a day of one or two digits with an optional st, nd, rd, th or . suffix.
+func birthdayDayToken(token string) (int, bool) {
+	token = strings.TrimSuffix(token, ".")
+	for _, suffix := range []string{"st", "nd", "rd", "th"} {
+		if strings.HasSuffix(token, suffix) {
+			token = strings.TrimSuffix(token, suffix)
+			break
+		}
+	}
+	return birthdayDigits(token, 2)
+}
+
+// birthdayMonthToken finds a month by its exact lower-cased name: English first, then the group's language.
+func birthdayMonthToken(token string, local [12][]string) (int, bool) {
+	token = strings.TrimSuffix(token, ".")
+	if token == "" {
+		return 0, false
+	}
+	if month, ok := birthdayEnglishMonths[token]; ok {
+		return month, true
+	}
+	for i, names := range local {
+		for _, name := range names {
+			if name == token {
+				return i + 1, true
+			}
+		}
+	}
+	return 0, false
+}
+
+// birthdayParseNamed reads two or three tokens: a day, a month name and an optional four-digit year, the day and
+// the month in either order.
 func birthdayParseNamed(text string, local [12][]string) (birthdayDate, birthdayParseOutcome) {
-	_, _ = text, local
+	tokens := strings.FieldsFunc(text, func(r rune) bool { return unicode.IsSpace(r) || r == ',' })
+	if len(tokens) == 3 {
+		if _, ok := birthdayDigits(tokens[2], birthdayYearDigits); !ok || len(tokens[2]) != birthdayYearDigits {
+			return birthdayDate{}, birthdayInvalid
+		}
+		tokens = tokens[:2]
+	}
+	if len(tokens) != 2 {
+		return birthdayDate{}, birthdayInvalid
+	}
+	for _, order := range [][2]int{{0, 1}, {1, 0}} {
+		day, okDay := birthdayDayToken(tokens[order[0]])
+		month, okMonth := birthdayMonthToken(tokens[order[1]], local)
+		if okDay && okMonth {
+			return birthdayDate{month: month, day: day}, birthdayParsed
+		}
+	}
 	return birthdayDate{}, birthdayInvalid
 }
