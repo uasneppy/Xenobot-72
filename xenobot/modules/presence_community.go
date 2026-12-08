@@ -365,9 +365,9 @@ func communityBirthdayReleaseDay(ctx context.Context, client *redis.Client, task
 	}
 }
 
-// communityBirthdayClaimAll walks the listed members and claims each one it may name. A member with a forget marker at or
-// after the moment their date was saved (a /forgetme or a seen leave whose birthday delete failed, or a /memories Clear
-// all) is skipped; a row an older build wrote has no saved time, and any marker counts for it; a member whose live status is gone has their row deleted; one whose status cannot be read
+// communityBirthdayClaimAll walks the listed members and claims each one it may name. A member with a birthday forget marker
+// at or after the moment their date was saved (a /forgetme or a seen leave whose birthday delete failed; never the
+// /memories Clear all, which writes only the notes marker and keeps the birthday, P47-07) is skipped; a row an older build wrote has no saved time, and any marker counts for it; a member whose live status is gone has their row deleted; one whose status cannot be read
 // (or a bot account) is skipped, and unknownSeen then tells the caller that nobody-claimed is not a final answer. The
 // forget marker is read again after the claim, so a /forgetme that landed in between gives the claim back.
 func communityBirthdayClaimAll(ctx context.Context, client *redis.Client, task chatRitualTask, rows []birthdays.Birthday, year int) (claimed []communityCelebrant, unknownSeen bool) {
@@ -375,7 +375,7 @@ func communityBirthdayClaimAll(ctx context.Context, client *redis.Client, task c
 		if ctx.Err() != nil {
 			return claimed, true
 		}
-		if chatIsForgotten(ctx, client, task.chatID, row.UserID, row.SetUnix) {
+		if chatBirthdayHeldBack(ctx, client, task.chatID, row.UserID, row.SetUnix) {
 			continue
 		}
 		member, err := communityMemberLookup(ctx, task.bot, task.chatID, row.UserID)
@@ -409,7 +409,7 @@ func communityBirthdayClaimAll(ctx context.Context, client *redis.Client, task c
 			continue
 		}
 		celebrant := communityCelebrant{user: user, previous: row.LastGreetedYear}
-		if chatIsForgotten(ctx, client, task.chatID, row.UserID, row.SetUnix) {
+		if chatBirthdayHeldBack(ctx, client, task.chatID, row.UserID, row.SetUnix) {
 			communityBirthdayReleaseAll(ctx, task.chatID, year, []communityCelebrant{celebrant})
 			continue
 		}

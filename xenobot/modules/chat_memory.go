@@ -397,10 +397,16 @@ var chatActivityDeleteMember = memberactivity.DeleteMember
 // memories are on, or whose Remind switch is on (P39-19), it first writes the member's forget marker, so a notes
 // writer queued or running across the leave writes nothing back and the follow-up and reminder workers drop what
 // the deletes below could not remove. The member's reminders of the group are deleted with the notes and the
-// follow-ups.
+// follow-ups. In a group whose birthday greetings are on it also writes the birthday forget marker (a switch read that
+// fails counts as on), so a birthday row the delete below could not remove is never greeted for a date saved before the
+// leave; with greetings off a surviving row is caught only by the greeting's live member lookup, which deletes the row of
+// a member who is gone.
 func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
 	if chatMemoriesOn(ctx, chatID) || chatRemindOn(ctx, chatID) {
 		chatMarkForgotten(ctx, chatID, userID, at)
+	}
+	if chatBirthdaysOn(ctx, chatID) {
+		chatMarkBirthdayForgotten(ctx, chatID, userID, at)
 	}
 	fields := log.Fields{"chat_id": chatID, "user_id": userID}
 	if _, err := membermem.Delete(ctx, chatID, userID); err != nil {
@@ -425,6 +431,13 @@ func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
 func chatRemindOn(ctx context.Context, chatID int64) bool {
 	settings, err := presenceSettingsGet(ctx, chatID)
 	return err != nil || settings.ReactRemind
+}
+
+// chatBirthdaysOn reports whether the group's admins turned birthday greetings on, which writes the birthday forget
+// marker of a seen leave (Phase 47). A setting that cannot be read counts as on: the marker only ever holds a greeting back.
+func chatBirthdaysOn(ctx context.Context, chatID int64) bool {
+	settings, err := presenceSettingsGet(ctx, chatID)
+	return err != nil || settings.BirthdaysEnabled
 }
 
 // chatForgetKey is the forget marker of one member in one group (Phase 38 review CR-01): the unix second at
@@ -457,9 +470,55 @@ func chatMarkForgottenStrict(ctx context.Context, chatID, userID, at int64) erro
 	if client == nil {
 		return nil
 	}
+	return chatSetForgetMarker(ctx, client, chatForgetKey(chatID, userID), at)
+}
+
+// chatSetForgetMarker writes one forget marker key: the later of now and at, expiring after chatForgetMarkerTTL.
+func chatSetForgetMarker(ctx context.Context, client *redis.Client, key string, at int64) error {
 	setCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
 	defer cancel()
-	return client.Set(setCtx, chatForgetKey(chatID, userID), max(time.Now().Unix(), at), chatForgetMarkerTTL()).Err()
+	return client.Set(setCtx, key, max(time.Now().Unix(), at), chatForgetMarkerTTL()).Err()
+}
+
+// chatBirthdayForgetKey is the member's birthday forget marker in one group (Phase 47, P47-07): the unix second at which
+// a /forgetme or a leave the bot saw asked for the stored birthday to go. It is a key of its own, and not the marker
+// above, because the /memories Clear all writes that one and deliberately keeps the birthday: only the birthday greeting
+// reads this key, so Clear all can never hold a greeting back, and no other feature's reading of the marker changes.
+func chatBirthdayForgetKey(chatID, userID int64) string {
+	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:forgotb:" + strconv.FormatInt(userID, 10)
+}
+
+// chatMarkBirthdayForgotten records the birthday forget marker, at the later of now and at, before the deletes it
+// guards, so a greeting that listed the member's row before a delete that then failed still gives the claim back. Without
+// a Redis client nothing is written (the greeting needs Redis too). A failed write is logged by IDs.
+func chatMarkBirthdayForgotten(ctx context.Context, chatID, userID, at int64) {
+	client := chatRedisClient()
+	if client == nil {
+		return
+	}
+	if err := chatSetForgetMarker(ctx, client, chatBirthdayForgetKey(chatID, userID), at); err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Warnf("[Chat] the birthday forget marker could not be written: %s", chatRedisErrClass(err))
+	}
+}
+
+// chatBirthdayHeldBack reports whether the birthday greeting must skip the member: a birthday forget marker at or after
+// the moment the date was saved (setUnix; 0 for a row an older build wrote, which yields to any marker). It fails closed
+// like chatIsForgotten: no Redis client, no chat or member, or a marker that cannot be read all hold the greeting back.
+func chatBirthdayHeldBack(ctx context.Context, client *redis.Client, chatID, userID, setUnix int64) bool {
+	if client == nil || chatID == 0 || userID == 0 {
+		return true
+	}
+	getCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	at, err := client.Get(getCtx, chatBirthdayForgetKey(chatID, userID)).Int64()
+	if errors.Is(err, redis.Nil) {
+		return false
+	}
+	if err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Debugf("[Chat] the birthday forget marker could not be read: %s", chatRedisErrClass(err))
+		return true
+	}
+	return at > 0 && (setUnix <= 0 || at >= setUnix)
 }
 
 // chatForgetMemberStrict is what a member's own explicit request to delete everything kept about them in one group

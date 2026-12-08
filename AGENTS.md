@@ -810,7 +810,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     `chatFollowupsDeleteMember`, `chatRemindersDeleteMember`, `chatBirthdaysDeleteMember`, `chatActivityDeleteMember`) and answers
     `chat_forgetme_done` when any existed, `chat_forgetme_nothing` when none did and `chat_forgetme_failed` when any delete fails (since
     Phase 47, P47-07, all three texts name the birthday and the activity days in all 8 languages, or speak of "your data" for the failed
-    one, so a member is never told less was deleted than was; the `/forgetme` line of `chat_help_msg` is unchanged, P47-09). Before the deletes it writes the member's forget marker (`chatMarkForgotten`, Phase 38 review CR-01), so a notes writer queued or running across the command writes nothing back: the writer reads the marker at its start, again right before it writes (it refuses when the marker is at or after the source message's Telegram date, `chatMemoryTask.sentAt`, or cannot be read) and once more after it wrote, deleting the member's notes and follow-ups again when the marker is there (`TestChatMemoryForgetRace`). Group lore names nobody and is not touched. The disclosure is `settings_chat_memory_notice` on page `p` and a paragraph
+    one, so a member is never told less was deleted than was; the `/forgetme` line of `chat_help_msg` is unchanged, P47-09). Before the deletes it writes the member's forget marker (`chatMarkForgotten`, Phase 38 review CR-01), so a notes writer queued or running across the command writes nothing back: the writer reads the marker at its start, again right before it writes (it refuses when the marker is at or after the source message's Telegram date, `chatMemoryTask.sentAt`, or cannot be read) and once more after it wrote, deleting the member's notes and follow-ups again when the marker is there (`TestChatMemoryForgetRace`). Since Phase 47 it also writes the birthday forget marker (`chatMarkBirthdayForgotten`, the `:forgotb:` key, P47-07), which only the birthday greeting reads. Group lore names nobody and is not touched. The disclosure is `settings_chat_memory_notice` on page `p` and a paragraph
     of `chat_help_msg` in all 8 languages.
   - **P46-02 (/memories):** every member may run `/memories` (`chat_memories_view.go`, `helpers.WrapCommand`, `Disableable`, checks its
     own name, whatever the owner's switches say, like `/forgetme`) to see and prune the notes kept about them. The notes are shown only in the
@@ -2035,9 +2035,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     `xenobot:presence:{<chat>}:rit:birthday:<yyyymmdd>` (36 h) untaken, the job not queued on this replica and no Staff Group or lockdown
     (both fail closed). `chatRitualRun` sends a kind `chatCommunityKind` accepts to `chatCommunityRun` first. `chatCommunityBirthdayRun`:
     window again; the day claim; Staff Group or lockdown (give back); the fresh switch (`communityBirthdaySwitch`); `birthdays.ListDue` over `chat_member_birthdays` (the
-    local month and day, 29 February members on 28 February of a common year, `birthdayListLimit` 25); per member the forget marker (`chatIsForgotten` against the row's `set_unix`: a marker at or after the moment the date was saved holds the greeting back, so a `/forgetme` or `/memories` Clear all whose birthday delete failed or was never made still silences it, while a date saved again afterwards is greeted; a row with `set_unix` 0 yields to any marker; the row is skipped, never deleted by the greeting, WR-03, `TestBirthdayGreetingForgetMarkerAgainstSavedTime`), a live
+    local month and day, 29 February members on 28 February of a common year, `birthdayListLimit` 25); per member the birthday forget marker (`chatBirthdayHeldBack` against the row's `set_unix`, fail closed: a marker at or after the moment the date was saved holds the greeting back, so a `/forgetme` or a seen leave whose birthday delete failed still silences it, while a date saved again afterwards is greeted; a row with `set_unix` 0 yields to any marker; the row is skipped, never deleted by the greeting, WR-03, `TestBirthdayGreetingForgetMarkerAgainstSavedTime`, `TestBirthdayGreetingAfterForgetMe`). The birthday marker is its own key (`chatBirthdayForgetKey`, below) and the greeting never reads the notes marker, which the `/memories` Clear all writes: Clear all keeps the birthday and so keeps the greeting (P47-07, `TestBirthdayGreetingAfterClearAll`). A seen leave writes the birthday marker only in a group whose birthday greetings are on (`chatBirthdaysOn`, an unreadable switch counts as on; `/forgetme` writes it always), and where there is none a surviving row of a member who is gone is caught by the live `getChatMember` below, which deletes the row (`TestBirthdayGreetingAfterLeave`), a live
     `getChatMember` (`gone` deletes the row, unknown skips and keeps the day open: nobody named gives the day claim back, and a post that named only some of them, because one was unconfirmed or the listing stopped at `birthdayListLimit`, gives the day claim back too while the year claims stay, so the next tick inside the window greets only those still waiting, WR-01, `TestBirthdayGreetingRetriesRemaining`), a bot skipped, the PostgreSQL year claim
-    (`birthdays.ClaimYear`, one winner across replicas) and the forget marker again; then one consolidated text naming the first
+    (`birthdays.ClaimYear`, one winner across replicas) and the birthday forget marker again; then one consolidated text naming the first
     `birthdayGreetingMaxNames` 10 through `memberReqMention` and the rest in `birthday_greeting_more`. It needs Redis but no provider and no
     member to have spoken, and makes no AI call. `communityPost` sends one HTML message, `DisableNotification` true, link previews off, into
     `RitualThreadID` or General (a deleted or closed topic of the greeting and the milestone, which post to the stored ritual topic, heals it to 0 through the conditional `presence.ClearRitualThreadIf`, only while it is still the stored topic; a welcome-back replies in the member's own topic and never touches the stored one, CR-01, `TestCommunityThreadHealGuard`) through `showsUpPaced`; a send not issued, a 429 or a shutdown cut
@@ -4278,11 +4278,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   welcome claim, a touch), and a day counts only when later than `last_active_day`, so a late-delivered older observation never double counts.
   Retention (P47-07): a seen leave and `/forgetme` delete a member's birthday and activity rows (`birthdays.Delete`,
   `memberactivity.DeleteMember`); Off deletes that switch's rows; Backup reset deletes all three tables' rows of the group; `/memories` Clear all
-  is unchanged; a supergroup migration orphans the rows (a stated limit). The tables' concurrency guarantees run on PostgreSQL in
+  is unchanged (it keeps the birthday and the activity days and writes only the notes forget marker, which the birthday greeting does not read);
+  a supergroup migration orphans the rows (a stated limit). The tables' concurrency guarantees run on PostgreSQL in
   `make test-postgres-integrity` (`TestCommunityMigrationPostgres`, `TestBirthdayYearClaim`, `TestMilestoneObserve`, `TestMemberActivityObserve`).
 - The Phase 47 Redis keys (outside the `xenobot:cache:` prefix, sharing the `{<chat>}` hash tag of the presence family, kept by
   `CLEAR_CACHE_ON_STARTUP`): `xenobot:presence:{<chat>}:feat:cd` (the `/features` cooldown, 15 s), `:rit:birthday:<yyyymmdd>` (the birthday
-  greeting's day claim, 36 h, beside the rituals' claims through `showsUpRitualClaimKey`), `:ms:cnt` (the milestone count throttle, 60 s),
+  greeting's day claim, 36 h, beside the rituals' claims through `showsUpRitualClaimKey`), `xenobot:chat:{<chat>}:forgotb:<user>` (the birthday forget
+  marker beside the conversation feature's `:forgot:<user>`, written by `/forgetme` and by a seen leave in a group with birthday greetings on, the unix
+  second of the forget, the same 65 day expiry, read only by the birthday greeting), `:ms:cnt` (the milestone count throttle, 60 s),
   `:act:seen:<user>` (the activity write throttle, 6 h) and `:wb:cd` (the group's welcome-back cooldown, 3 h). No key holds a name, a date or
   a message. Without Redis the greeting, the milestone check and the welcome-back start nothing and `/features` answers; the PostgreSQL claims
   hold across replicas either way.
@@ -8408,7 +8411,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   adds one adds its row). 47-04 (`/birthday`): `TestBirthdayParse` (`presence_birthday_parse_test.go`), `TestBirthdayCommand`, `TestBirthdayCallback`,
   `TestBirthdayCallbackBytes` (`presence_birthday_test.go`, toolkit `newBirthdayEnv`). 47-05 (greeting): `TestBirthdayGreeting`,
   `TestShutdownEndsBirthdayGreeting`, `TestBirthdayGreetingLogsCarryIDsOnly`, `TestBirthdayGreetingFitsEveryLocale`
-  (`presence_community_birthday_test.go`, toolkit `newBirthdayGreetingEnv`). 47-06 (milestones and welcome-backs): `TestCommunityMilestone`,
+  (`presence_community_birthday_test.go`, toolkit `newBirthdayGreetingEnv`), `TestBirthdayGreetingAfterClearAll`, `TestBirthdayGreetingAfterForgetMe`
+  and `TestBirthdayGreetingAfterLeave` (`presence_community_birthday_forget_test.go`). 47-06 (milestones and welcome-backs): `TestCommunityMilestone`,
   `TestCommunityWelcomeBack`, `TestShutdownEndsCommunityPosts`, `TestCommunityLogsCarryIDsOnly`, `TestCommunityPostsFitEveryLocale`
   (`presence_community_milestone_test.go`, `presence_community_welcomeback_test.go`, toolkit `newCommunityEnv`), with
   `TestChatWatchSharesPresenceReads` unedited and `TestCatStickerMicroTriggers` comparing a non-cat sticker against a plain text message (both
@@ -8440,7 +8444,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     `communityWelcomeBackMemberCooldown` 60 days, `communityWelcomeBackChatCooldown` 3 h).
   - **P47-07:** retention: a seen leave and `/forgetme` delete the birthday and activity rows (and `/forgetme` names them), Off deletes that
     switch's rows, backup reset deletes all three tables' rows, an import that writes a switch off or turns it on from off does too,
-    `/memories` Clear all is unchanged, a supergroup migration orphans the rows.
+    `/memories` Clear all is unchanged (it keeps the birthday and writes no birthday marker, so it never holds the greeting back), a supergroup migration orphans the rows.
   - **P47-08:** no owner gate: the three switches are zero-AI admin switches under `settingsRightChangeInfo` needing no Owner Conversations
     switch; Main's Presence state count is unchanged; community posts are never recorded as conversation turns.
   - **P47-09:** the `cb` notice and `presence_help_msg` disclose what is stored; `chat_help_msg` is unchanged.

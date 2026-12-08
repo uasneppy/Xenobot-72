@@ -368,7 +368,7 @@ func TestBirthdayGreeting(t *testing.T) {
 	t.Run("a member with a forget marker at or after the listing is not named or claimed", func(t *testing.T) {
 		env := newBirthdayGreetingEnv(t)
 		forgotten, kept := env.celebrant(12, 2), env.celebrant(12, 2)
-		if err := env.rc.Set(context.Background(), chatForgetKey(env.chatID, forgotten), env.clock().Unix(), time.Hour).Err(); err != nil {
+		if err := env.rc.Set(context.Background(), chatBirthdayForgetKey(env.chatID, forgotten), env.clock().Unix(), time.Hour).Err(); err != nil {
 			t.Fatal(err)
 		}
 		env.tick()
@@ -684,7 +684,7 @@ func TestBirthdayGreetingForgetMarkerAgainstSavedTime(t *testing.T) {
 	env.savedAt(resaved, now-86400)
 	env.savedAt(legacy, 0)
 	for id, at := range map[int64]int64{marked: now - 5*86400, resaved: now - 5*86400, legacy: now - 40*86400} {
-		if err := env.rc.Set(context.Background(), chatForgetKey(env.chatID, id), at, time.Hour).Err(); err != nil {
+		if err := env.rc.Set(context.Background(), chatBirthdayForgetKey(env.chatID, id), at, time.Hour).Err(); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -189,6 +189,9 @@ func (moduleStruct) forgetMe(c *helpers.CommandContext) error {
 	// The forget marker goes first: a notes writer queued or running across this command then writes nothing back (review CR-01),
 	// and the follow-up and reminder workers drop a row a delete below could not reach.
 	chatMarkForgotten(ctx, chat.Id, userID, c.Msg.Date)
+	// The birthday has a marker of its own: the greeting honours this one and never the marker above, which the
+	// /memories Clear all also writes (P47-07).
+	chatMarkBirthdayForgotten(ctx, chat.Id, userID, c.Msg.Date)
 	notesRemoved, notesErr := membermem.Delete(ctx, chat.Id, userID)
 	followupsRemoved, followupErr := chatFollowupsDeleteMember(ctx, chat.Id, userID)
 	remindersRemoved, remindErr := chatRemindersDeleteMember(ctx, chat.Id, userID)

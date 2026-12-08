@@ -8,7 +8,6 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -355,21 +354,35 @@ func TestChatMemoryLogsCarryIDsOnly(t *testing.T) {
 	}
 }
 
+// chatMemoryLogHook collects log lines into *lines until off.Store(true). Fire checks the switch and appends under the
+// switch's own lock, and Store takes that lock, so once Store(true) has returned no line is appended any more and the
+// test may read *lines without a race.
 type chatMemoryLogHook struct {
 	lines *[]string
-	off   atomic.Bool
-	mu    sync.Mutex
+	off   chatMemoryLogSwitch
+}
+
+// chatMemoryLogSwitch is the hook's off switch: a mutex-guarded flag that also serialises the appends.
+type chatMemoryLogSwitch struct {
+	mu sync.Mutex
+	v  bool
+}
+
+// Store turns the switch; it returns after any append in flight has finished.
+func (s *chatMemoryLogSwitch) Store(v bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.v = v
 }
 
 func (h *chatMemoryLogHook) Levels() []logrus.Level { return logrus.AllLevels }
 func (h *chatMemoryLogHook) Fire(e *logrus.Entry) error {
-	if h.off.Load() {
-		return nil
-	}
 	s, _ := e.String()
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	*h.lines = append(*h.lines, s)
+	h.off.mu.Lock()
+	defer h.off.mu.Unlock()
+	if !h.off.v {
+		*h.lines = append(*h.lines, s)
+	}
 	return nil
 }
 
