@@ -116,8 +116,16 @@ redis.call('SET', KEYS[2], '1', 'EX', ARGV[2])
 return {1, 0}
 `)
 
+// The descriptor of /features (Phase 47, DISC-01): every member may ask which companion features are on in the
+// group. It is Disableable and checks its own name; a Staff Group and a private chat get neutral answers.
+var featuresDesc = helpers.CommandDescriptor{
+	Name:           "features",
+	Disableable:    true,
+	RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled("features")},
+}
+
 // LoadPresence registers the MessageReactionUpdated router at handler group 0, the /setarchive
-// and /unsetarchive commands, and the group-11 forward capture watcher.
+// and /unsetarchive commands, /features, and the group-11 forward capture watcher.
 func LoadPresence(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandler(handlers.NewReaction(reaction.All, presenceModule.handleReaction))
 	dispatcher.AddHandler(handlers.NewPoll(poll.All, chatModule.handlePollUpdate))
@@ -125,6 +133,7 @@ func LoadPresence(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandler(helpers.NewBotCommand("unsetarchive", presenceModule.unsetArchive))
 	dispatcher.AddHandler(helpers.NewBotCommand("setritual", presenceModule.setRitual))
 	dispatcher.AddHandler(helpers.NewBotCommand("unsetritual", presenceModule.unsetRitual))
+	helpers.WrapCommand(dispatcher, featuresDesc, presenceModule.featuresCommand)
 	dispatcher.AddHandlerToGroup(
 		handlers.NewMessage(message.All, presenceModule.captureSetArchiveForward),
 		logHandlerGroup,
