@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -357,6 +358,7 @@ func TestChatMemoryLogsCarryIDsOnly(t *testing.T) {
 type chatMemoryLogHook struct {
 	lines *[]string
 	off   atomic.Bool
+	mu    sync.Mutex
 }
 
 func (h *chatMemoryLogHook) Levels() []logrus.Level { return logrus.AllLevels }
@@ -365,6 +367,8 @@ func (h *chatMemoryLogHook) Fire(e *logrus.Entry) error {
 		return nil
 	}
 	s, _ := e.String()
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	*h.lines = append(*h.lines, s)
 	return nil
 }
