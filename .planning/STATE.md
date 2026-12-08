@@ -4,17 +4,17 @@ milestone: v1.6
 milestone_name: Community Companion
 current_phase: 47
 current_phase_name: Feature Discoverability, Birthdays, Milestones & Full Parity
-status: executing
-stopped_at: Completed 47-07-PLAN.md
-last_updated: "2026-12-08T21:03:11.383Z"
+status: verifying
+stopped_at: Completed 47-08-PLAN.md
+last_updated: "2026-12-08T21:29:33.977Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 47 execution started
-state_head: b58f8ddc94d994903324176185cd81343d44ba08
+state_head: db7b7dd1871e4bb56a11bce53f5787871a7be139
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 17
-  completed_plans: 16
+  completed_plans: 17
   percent: 50
 ---
 
@@ -32,7 +32,7 @@ See: .planning/ROADMAP.md (v1.6 Community Companion — Phases 44–47)
 
 Phase: 47 (Feature Discoverability, Birthdays, Milestones & Full Parity) — EXECUTING
 Plan: 8 of 8
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-08 — Phase 47 execution started
 
 Progress: [█████░░░░░] 50%
@@ -310,6 +310,7 @@ Progress: [█████░░░░░] 50%
 | Phase 47 P05 | 40 min | 3 tasks | 13 files |
 | Phase 47 P06 | 55 min | 3 tasks | 15 files |
 | Phase 47 P07 | 50 min | 3 tasks | 15 files |
+| Phase 47 P08 | 55 min | 3 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -510,6 +511,7 @@ Recent decisions affecting current work:
 - [Phase 47]: 47-05: a send cut off by StopChat gives the birthday day and year claims back (root cancelled plus context.Canceled), and the forget marker is re-read after the year claim
 - [Phase 47]: Plan 47-06: the welcome-back watcher asks the Staff Group memo before the settings memo (keeps TestChatWatchSharesPresenceReads unedited), and both community hooks return at once while draining so a late message cannot burn a regular's 60 day claim; milestone and welcome-back jobs own their claims and never return the ritual day-claim give-back.
 - [Phase 47]: Plan 47-07: the cb page needs no Owner gate; group-menu control presses are refused by the Set function (no step-1 menu-kind check for controls); the birthday cell limit counts {state} as seven runes and its 20-code-point rule is held on the rendered label
+- [Phase 47]: Plan 47-08: /forgetme names the birthday and activity days in 8 languages while chat_help_msg stays unchanged; the /features e2e asserts the off features are absent rather than 'no AI line' because the shared env turns Conversations on; make lint could not run (golangci-lint built with go1.25), standalone dupl, gocyclo and staticcheck stood in
 
 ### Pending Todos
 
@@ -666,8 +668,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-08T21:03:11.166Z
-Stopped at: Completed 47-07-PLAN.md
+Last session: 2026-12-08T21:29:33.768Z
+Stopped at: Completed 47-08-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
