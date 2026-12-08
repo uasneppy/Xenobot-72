@@ -17,6 +17,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/birthdays"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/cache"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 )
@@ -558,6 +559,48 @@ func TestBirthdayGreetingLogsCarryIDsOnly(t *testing.T) {
 		for _, forbidden := range []string{"Heron-last-x7", "12-02"} {
 			if strings.Contains(line, forbidden) {
 				t.Errorf("a log line carries %q: %s", forbidden, line)
+			}
+		}
+	}
+}
+
+// TestBirthdayGreetingFitsEveryLocale: the greeting for eleven celebrants whose names are 64 runes of markup and a
+// right-to-left override fits one Telegram message in all 8 languages, names are escaped and isolated, and no
+// placeholder is left unfilled.
+func TestBirthdayGreetingFitsEveryLocale(t *testing.T) {
+	withRealLocales(t)
+	chatID := uniqueModuleChatID()
+	t.Cleanup(func() {
+		db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{})
+		for _, key := range []string{"chat_lang", "chat_settings", "chat"} {
+			cache.DeleteCache(cache.CacheKey(key, chatID))
+		}
+	})
+	head := "<script>&amp;\u202e"
+	name := head + strings.Repeat("é", 64-len([]rune(head)))
+	users := make([]gotgbot.User, 0, birthdayGreetingMaxNames+1)
+	for i := 0; i <= birthdayGreetingMaxNames; i++ {
+		users = append(users, gotgbot.User{Id: int64(7000 + i), FirstName: name})
+	}
+	for _, code := range []string{"uk", "en", "es", "fr", "hi", "id", "pt", "ru"} {
+		if err := lang.ChangeGroupLanguage(chatID, code); err != nil {
+			t.Fatalf("ChangeGroupLanguage(%s): %v", code, err)
+		}
+		for label, group := range map[string][]gotgbot.User{"one": users[:1], "eleven": users} {
+			text := communityBirthdayText(chatID, group)
+			switch {
+			case text == "":
+				t.Errorf("%s/%s: no greeting text", code, label)
+			case panelUTF16Len(text) > 4096:
+				t.Errorf("%s/%s: %d UTF-16 units, over Telegram's 4096", code, label, panelUTF16Len(text))
+			case strings.Contains(text, "{"):
+				t.Errorf("%s/%s: an unfilled placeholder in %q", code, label, text)
+			case strings.Contains(text, "<script>") || !strings.Contains(text, "&lt;script&gt;"):
+				t.Errorf("%s/%s: a name is not HTML-escaped: %q", code, label, text)
+			case strings.Contains(text, "\u202e"):
+				t.Errorf("%s/%s: a right-to-left override survived", code, label)
+			case !strings.Contains(text, "\u2068") || !strings.Contains(text, "\u2069"):
+				t.Errorf("%s/%s: a name is not isolated", code, label)
 			}
 		}
 	}
