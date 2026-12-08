@@ -77,6 +77,8 @@ func newMemoriesEnv(t *testing.T) *memoriesEnv {
 	tg := &memoriesTelegram{BotClient: env.bot.BotClient, status: map[[2]int64]string{}}
 	env.bot.BotClient = tg
 	t.Cleanup(func() { _ = membermem.DeleteChat(context.Background(), env.chatID) })
+	// The list-draw throttle is proved by its own test; the others redraw the list as often as they need.
+	chatSwap(t, &memListCooldown, 0)
 	return &memoriesEnv{chatEnv: env, tg: tg}
 }
 
@@ -645,5 +647,75 @@ func TestMemoriesClearAllReportsFailedDeletes(t *testing.T) {
 				t.Error("the forget marker was not written before the deletes")
 			}
 		})
+	}
+}
+
+// TestMemoriesListDrawIsThrottledPerMember (Phase 46 review WR-02): a list draw re-proves the membership of every
+// group the member keeps notes in on the shared pacer, so a second /memories or a Prev, Next or Back press inside
+// the cooldown makes no getChatMember call and draws nothing new, while the live check of an action naming one
+// group and another member's draw are not held up by it.
+func TestMemoriesListDrawIsThrottledPerMember(t *testing.T) {
+	env := newMemoriesEnv(t)
+	chatSwap(t, &memListCooldown, time.Minute)
+	alice, bob := env.member("Alice"), env.member("Bob")
+	second, third := env.otherGroup(), env.otherGroup()
+	for _, chatID := range []int64{env.chatID, second, third} {
+		memoriesSeed(t, chatID, alice.Id, "Keeps bees")
+	}
+	memoriesSeed(t, env.chatID, bob.Id, "Plays chess")
+	askedBy := func(userID int64) int {
+		env.tg.mu.Lock()
+		defer env.tg.mu.Unlock()
+		n := 0
+		for _, ask := range env.tg.asked {
+			if ask[1] == userID {
+				n++
+			}
+		}
+		return n
+	}
+
+	env.command(alice, true)
+	if got := askedBy(alice.Id); got != 3 || len(env.pmSends(alice.Id)) != 1 {
+		t.Fatalf("the first draw made %d membership checks and %d sends, want 3 and 1", got, len(env.pmSends(alice.Id)))
+	}
+	list := env.pmSends(alice.Id)[0]
+
+	env.command(alice, true)
+	edits := len(env.client.callsFor("editMessageText"))
+	env.press(alice, env.pm(alice), memoriesButtonWith(t, moduleBotCall{Params: map[string]any{"reply_markup": list.Params["reply_markup"]}}, map[string]string{"a": memActClose}))
+	env.press(alice, env.pm(alice), encodeCallbackData(memCallbackNamespace, map[string]string{"a": memActList, "p": "1"}))
+	if got := askedBy(alice.Id); got != 3 {
+		t.Errorf("a draw inside the cooldown made %d more membership checks", got-3)
+	}
+	if len(env.pmSends(alice.Id)) != 1 || len(env.client.callsFor("editMessageText")) != edits {
+		t.Error("a draw inside the cooldown sent or edited a message")
+	}
+	if _, alert := env.lastAnswer(); alert {
+		t.Error("a throttled press was answered with an alert")
+	}
+
+	// An action naming one group is one live check and is not throttled.
+	env.press(alice, env.pm(alice), encodeCallbackData(memCallbackNamespace, map[string]string{"a": memActOpen, "c": strconv.FormatInt(env.chatID, 10)}))
+	env.tg.mu.Lock()
+	for _, ask := range env.tg.asked[3:] {
+		if ask[0] != env.chatID {
+			t.Errorf("opening one group checked another group: %v", ask)
+		}
+	}
+	env.tg.mu.Unlock()
+	if len(env.client.callsFor("editMessageText")) != edits+1 {
+		t.Errorf("opening one group drew %d screens", len(env.client.callsFor("editMessageText"))-edits)
+	}
+
+	// Another member is not held up, and Alice draws again once the cooldown ended.
+	env.command(bob, true)
+	if len(env.pmSends(bob.Id)) != 1 {
+		t.Error("another member's draw was throttled")
+	}
+	env.mr.FastForward(time.Minute + time.Second)
+	env.command(alice, true)
+	if len(env.pmSends(alice.Id)) != 2 {
+		t.Error("the draw after the cooldown was refused")
 	}
 }

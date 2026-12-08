@@ -63,6 +63,12 @@ var memActionFields = map[string][]string{
 	memActDelete: {"a", "c", "h"},
 }
 
+// memListCooldown is the least time between two draws of one member's group list: a list draw re-proves the
+// membership of up to memMaxGroupsInspect groups on the fleet-wide conversation pacer, so a member who resends
+// /memories or taps Prev, Next and Back in a loop must not be able to spend that budget (review WR-02). A
+// variable only so a test can change it; 0 or less turns the throttle off.
+var memListCooldown = 3 * time.Second
+
 // Test seams over the member notes repository.
 var (
 	memoriesListByUser   = membermem.ListByUser
@@ -74,6 +80,26 @@ var (
 var memoriesHashPattern = regexp.MustCompile(`^[0-9a-f]{8}$`)
 
 var errMemoriesNoMember = errors.New("getChatMember returned no member")
+
+// memListCooldownKey is one member's list-draw cooldown (xenobot:chat:mem:view:cd:<user>), a single key with no
+// chat in it because the list spans the member's groups.
+func memListCooldownKey(userID int64) string {
+	return chatKeyPrefix + "mem:view:cd:" + strconv.FormatInt(userID, 10)
+}
+
+// memoriesListingAllowed claims the member's list-draw cooldown (SET NX). It is a cost control and not a privacy
+// gate (every note still needs its live membership check), so it fails open: no Redis client, or a Redis error,
+// allows the draw and the pacer's own limits apply. A refused draw is silent: the member just got the same list.
+func memoriesListingAllowed(ctx context.Context, userID int64) bool {
+	client := chatRedisClient()
+	if client == nil || memListCooldown <= 0 {
+		return true
+	}
+	setCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	won, err := client.SetNX(setCtx, memListCooldownKey(userID), "1", memListCooldown).Result()
+	return err != nil || won
+}
 
 // memoriesDesc is /memories: every member may run it, in a group (it answers there with no note and no count)
 // or in the bot's private chat. It works whatever the owner's switches say, like /forgetme, so a member can
@@ -372,6 +398,9 @@ func (moduleStruct) memoriesCommand(c *helpers.CommandContext) error {
 	defer cancel()
 	switch c.Chat.Type {
 	case "private":
+		if !memoriesListingAllowed(ctx, userID) {
+			return ext.EndGroups
+		}
 		if err := memoriesSend(ctx, c.Bot, c.Chat.Id, memoriesHome(ctx, c.Bot, c.Tr, userID, 1, false, "")); err != nil {
 			log.WithField("user_id", userID).Debugf("[Chat] /memories could not answer in private: %s", chatSendErrClass(err))
 		}
@@ -551,6 +580,9 @@ func (p *memoriesPress) list(ctx context.Context, rawPage string) {
 		return
 	}
 	p.answer(ctx, "", false)
+	if !memoriesListingAllowed(ctx, p.userID) {
+		return
+	}
 	p.edit(ctx, memoriesHome(ctx, p.b, p.tr, p.userID, page, true, ""))
 }
 
