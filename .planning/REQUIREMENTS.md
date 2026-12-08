@@ -31,9 +31,9 @@
 
 ### Deeper Memory, Recognition & Transparency
 
-- [ ] **MEM-01**: When Owner `MemoriesEnabled` is true and `!chatIsForgotten`, `chatChimeProcessJob` reads the triggering member's notes fresh via `chatMemoryNotesFor`, scrubs via `chatFilterLexClean`, injects them via untrusted `chatprompt.UserWithMemory` framing (keeping requests byte-identical when `MemoriesEnabled` is off or notes are empty), and enforces `chatGuardEnforce` on the chime output.
-- [ ] **MEM-02**: PM-delivered `/memories` (`helpers.WrapCommand` `Disableable: true`, registered in `factsheet.go` + `AltHelpOptions["Chat"]`, with `chat_factsheet_test.go:98` updated and `chat_help_msg` compacted to `<= 3,996` UTF-16 units across all 8 locales including `pt.yml`) never prints member notes in groups (sending to PM or replying with inline `?start=mem_<chatID>` deep link); verifies live active `GetChatMember` membership per group before listing or pruning; renders `1..12` notes with `mem|v1` callbacks (`<= 64` bytes, `query.From.Id` verified); deletes individual notes atomically by content hash via `membermem.ReplaceIf` / `DeleteNoteAt` (`FOR UPDATE` CAS); clears a group's notes via `chatForgetMemberAt`; and logs zero PII.
-- [ ] **MEM-03**: Lightweight room-life memory and follow-up capture triggers `chatMemoryOfferHook` after chime-ins (when `MemoriesEnabled` is on) and adds opt-in `room_memory_enabled` (`rm` toggle on `pm`, default `false`, gated on Owner `Conversations` + `LogEnabled` + `MemoriesEnabled` + `!StaffGroup` + `!Lockdown`) evaluating substantive unaddressed member chatter (`>= 20–35` runes, non-forward, passing `chatAudienceAllows`, per-chat `3m` + per-member `15–60m` + bounded hourly ambient caps) via `chatMemoryQueue` under `StopChat` while enforcing `chatForgottenAt`, `lexguard`, PII regex scrubbing, and immediate deletion on leave/`/forgetme`/PM `/memories` Clear All.
+- [x] **MEM-01**: When Owner `MemoriesEnabled` is true and `!chatIsForgotten`, `chatChimeProcessJob` reads the triggering member's notes fresh via `chatMemoryNotesFor`, scrubs via `chatFilterLexClean`, injects them via untrusted `chatprompt.UserWithMemory` framing (keeping requests byte-identical when `MemoriesEnabled` is off or notes are empty), and enforces `chatGuardEnforce` on the chime output.
+- [x] **MEM-02**: PM-delivered `/memories` (`helpers.WrapCommand` `Disableable: true`, registered in `factsheet.go` + `AltHelpOptions["Chat"]`, with `chat_factsheet_test.go:98` updated and `chat_help_msg` compacted to `<= 3,996` UTF-16 units across all 8 locales including `pt.yml`) never prints member notes in groups (sending to PM or replying with inline `?start=mem_<chatID>` deep link); verifies live active `GetChatMember` membership per group before listing or pruning; renders `1..12` notes with `mem|v1` callbacks (`<= 64` bytes, `query.From.Id` verified); deletes individual notes atomically by content hash via `membermem.ReplaceIf` / `DeleteNoteAt` (`FOR UPDATE` CAS); clears a group's notes via `chatForgetMemberAt`; and logs zero PII.
+- [x] **MEM-03**: Lightweight room-life memory and follow-up capture triggers `chatMemoryOfferHook` after chime-ins (when `MemoriesEnabled` is on) and adds opt-in `room_memory_enabled` (`rm` toggle on `pm`, default `false`, gated on Owner `Conversations` + `LogEnabled` + `MemoriesEnabled` + `!StaffGroup` + `!Lockdown`) evaluating substantive unaddressed member chatter (`>= 20–35` runes, non-forward, passing `chatAudienceAllows`, per-chat `3m` + per-member `15–60m` + bounded hourly ambient caps) via `chatMemoryQueue` under `StopChat` while enforcing `chatForgottenAt`, `lexguard`, PII regex scrubbing, and immediate deletion on leave/`/forgetme`/PM `/memories` Clear All.
 
 ### Feature Discoverability & Community Milestones
 
@@ -75,9 +75,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | BANTR-01 | Phase 45 | Complete |
 | RIT-01 | Phase 45 | Complete |
 | RIT-02 | Phase 45 | Complete |
-| MEM-01 | Phase 46 | Pending |
-| MEM-02 | Phase 46 | Pending |
-| MEM-03 | Phase 46 | Pending |
+| MEM-01 | Phase 46 | Complete |
+| MEM-02 | Phase 46 | Complete |
+| MEM-03 | Phase 46 | Complete |
 | DISC-01 | Phase 47 | Pending |
 | MIL-01 | Phase 47 | Pending |
 | MIL-02 | Phase 47 | Pending |
