@@ -2024,7 +2024,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     (both work whatever the switch says), anything else sets. A set replies `birthday_unavailable` in a Staff Group (fail closed),
     `birthday_failed` when the fresh switch read (`birthdaySwitch`, `presence.GetFresh`) fails, `birthday_off` when it is off and
     `birthday_ambiguous` or `birthday_invalid` (each plus `birthday_usage`) for a date `birthdayParse` refuses. The parser accepts English
-    month names and abbreviations always, plus the group language's `birthday_month_<n>` spellings, `YYYY-MM-DD`, a trailing year (discarded),
+    month names and abbreviations always, plus the group language's `birthday_month_<n>` spellings, the connector words `de`, `del` and `of` (dropped before the tokens are counted, so the bot's own `{day} de {month}` and `14 de marzo de 1990` parse, WR-02), `YYYY-MM-DD`, a trailing year (discarded),
     and a numeric day and month only when unambiguous (one part above 12, or both equal); 29 February is accepted and noted
     (`birthday_set_feb29`). Only month and day are stored (`birthdays.Set`), the reply echoes only the rendered date, never the typed text,
     the year, a name or an ID, and the reply carries the `bdy|v1` button (Callbacks). The seams are `birthdaySet`, `birthdayGet`,

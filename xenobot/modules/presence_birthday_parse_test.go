@@ -8,6 +8,8 @@ import "testing"
 func TestBirthdayParse(t *testing.T) {
 	ukrainian := [12][]string{2: {"березня", "березень", "бер"}}
 	shadow := [12][]string{3: {"mar", "квітня"}}
+	spanish := [12][]string{2: {"marzo", "mar"}}
+	portuguese := [12][]string{2: {"março", "marco", "mar"}}
 	cases := []struct {
 		name  string
 		input string
@@ -40,6 +42,12 @@ func TestBirthdayParse(t *testing.T) {
 		{"local abbreviation", "14 бер", ukrainian, 3, 14, birthdayParsed},
 		{"English names still work with a local table", "14 March", ukrainian, 3, 14, birthdayParsed},
 		{"a local name never overrides an English one", "14 mar", shadow, 3, 14, birthdayParsed},
+		{"spanish form the bot writes back", "14 de marzo", spanish, 3, 14, birthdayParsed},
+		{"spanish form with a year", "14 de marzo de 1990", spanish, 3, 14, birthdayParsed},
+		{"spanish del", "14 de marzo del 1990", spanish, 3, 14, birthdayParsed},
+		{"portuguese form with a year", "14 de março de 1990", portuguese, 3, 14, birthdayParsed},
+		{"english of", "14th of March", [12][]string{}, 3, 14, birthdayParsed},
+		{"month, ordinal, comma and year", "March 14th, 1990", [12][]string{}, 3, 14, birthdayParsed},
 		{"a local name of another month", "14 квітня", shadow, 4, 14, birthdayParsed},
 
 		{"ambiguous slash", "03/04", [12][]string{}, 0, 0, birthdayAmbiguous},
@@ -63,6 +71,9 @@ func TestBirthdayParse(t *testing.T) {
 		{"iso with an impossible day", "2000-02-30", [12][]string{}, 0, 0, birthdayInvalid},
 		{"a three-digit part", "140.03", [12][]string{}, 0, 0, birthdayInvalid},
 		{"a day above 31", "32 March", [12][]string{}, 0, 0, birthdayInvalid},
+		{"a connector alone", "de", [12][]string{}, 0, 0, birthdayInvalid},
+		{"a connector between two unknown words", "foo de bar", [12][]string{}, 0, 0, birthdayInvalid},
+		{"connectors with no month", "14 de de", spanish, 0, 0, birthdayInvalid},
 		{"a local name without a table", "14 березня", [12][]string{}, 0, 0, birthdayInvalid},
 	}
 	for _, c := range cases {

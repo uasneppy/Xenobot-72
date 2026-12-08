@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -41,6 +42,11 @@ var birthdayEnglishMonths = map[string]int{
 	"november": 11, "nov": 11,
 	"december": 12, "dec": 12,
 }
+
+// birthdayConnectors are the words that join the parts of a written date and carry no part of it: "14 de marzo de 1990"
+// (es, pt), "14 del" and "14th of March". They are dropped before the tokens are counted, so the form the bot itself
+// writes back ("{day} de {month}") is accepted as typed.
+var birthdayConnectors = map[string]bool{"de": true, "del": true, "of": true}
 
 // birthdayYearDigits is the length of a year token.
 const birthdayYearDigits = 4
@@ -206,10 +212,11 @@ func birthdayMonthToken(token string, local [12][]string) (int, bool) {
 	return 0, false
 }
 
-// birthdayParseNamed reads two or three tokens: a day, a month name and an optional four-digit year, the day and
-// the month in either order.
+// birthdayParseNamed reads two or three tokens, connector words such as "de" and "of" aside: a day, a month name and an
+// optional four-digit year, the day and the month in either order.
 func birthdayParseNamed(text string, local [12][]string) (birthdayDate, birthdayParseOutcome) {
 	tokens := strings.FieldsFunc(text, func(r rune) bool { return unicode.IsSpace(r) || r == ',' })
+	tokens = slices.DeleteFunc(tokens, func(token string) bool { return birthdayConnectors[token] })
 	if len(tokens) == 3 {
 		if _, ok := birthdayDigits(tokens[2], birthdayYearDigits); !ok || len(tokens[2]) != birthdayYearDigits {
 			return birthdayDate{}, birthdayInvalid
