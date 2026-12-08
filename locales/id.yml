@@ -3951,6 +3951,7 @@ birthday_month_11: "November|nov|nop"
 birthday_month_12: "Desember|des"
 birthday_greeting: "🎂 Selamat ulang tahun, {names}! Tanggalnya sudah dicatat. Semoga tahun Anda tenang dan luar biasa."
 birthday_greeting_more: "🎂 Selamat ulang tahun, {names} dan {n} lainnya! Tanggalnya sudah dicatat. Semoga tahun kalian semua tenang dan luar biasa."
+milestone_line: "🎉 Kini kita {count} anggota. Jumlahnya sudah dicatat. Silakan lanjutkan."
 
 backup_module_presence: "Kehadiran"
 backup_import_archive_skipped: "⚠️ Arsip sorotan dimatikan saat impor: grup ini belum memiliki tujuan arsip. Tautkan dengan /setarchive, lalu aktifkan di /settings."

@@ -3942,6 +3942,7 @@ birthday_month_11: "novembro|nov"
 birthday_month_12: "dezembro|dez|dec"
 birthday_greeting: "🎂 Parabéns, {names}! A data fica registrada. Desejo um ano tranquilamente excelente."
 birthday_greeting_more: "🎂 Parabéns, {names} e mais {n}! As datas ficam registradas. Desejo a todos um ano tranquilamente excelente."
+milestone_line: "🎉 Já somos {count}. A contagem fica registada. Continuem."
 
 backup_module_presence: "Presença"
 backup_import_archive_skipped: "⚠️ O arquivo de destaques foi desativado na importação: este grupo não tem destino de arquivo. Vincule um com /setarchive e ative em /settings."

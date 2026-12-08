@@ -13,11 +13,12 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/birthdays"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/milestones"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
-// The community greetings of Phase 47 (MIL-01, birthdays; MIL-02 follows in the same file). With a group's Birthdays
+// The community greetings of Phase 47 (MIL-01, birthdays; MIL-02, milestones and welcome-backs, in the same file). With a group's Birthdays
 // switch on, the Shows Up loop hands at most one greeting job per group-local day to the ritual lane, inside the
 // 30 minute window that starts at the group's birthday hour plus its stable 0..29 minute offset. The job posts one
 // consolidated, deterministic greeting that names every celebrant it could confirm, quietly, to the ritual topic or
@@ -36,6 +37,14 @@ const (
 	chatCommunityBirthday = "birthday"
 	// communityFeatureBirthday is the Prometheus feature label of the greeting.
 	communityFeatureBirthday = "birthday"
+	// chatCommunityMilestone and chatCommunityWelcomeBack are the kinds of the member-count milestone and the
+	// returning-regular welcome-back jobs of the ritual lane (MIL-02). Neither has a day claim: each owns its own claim
+	// (the milestone's high-water mark, the welcome-back's activity row and chat cooldown) and gives it back itself.
+	chatCommunityMilestone   = "milestone"
+	chatCommunityWelcomeBack = "welcomeback"
+	// communityFeatureMilestone and communityFeatureWelcomeBack are the Prometheus feature labels of the two posts.
+	communityFeatureMilestone   = "milestone"
+	communityFeatureWelcomeBack = "welcomeback"
 )
 
 var (
@@ -58,6 +67,39 @@ var (
 	communityBirthdayRelease = birthdays.ReleaseYear
 	communityBirthdayDelete  = birthdays.Delete
 	communityMemberLookup    = communityMemberLookupLive
+
+	// The throttles and rules of the milestone check and the welcome-back (P47-05, P47-06). Variables so a test can
+	// shorten them.
+	//
+	// communityMilestoneThrottle is the least gap between two member-count checks of one group.
+	communityMilestoneThrottle = 60 * time.Second
+	// communityActivitySeenTTL is how long a member's activity note holds back the next database write.
+	communityActivitySeenTTL = 6 * time.Hour
+	// communityWelcomeBackMinDays is how many distinct UTC active days make a member a regular.
+	communityWelcomeBackMinDays = 10
+	// communityWelcomeBackGap is how long a regular must have been silent to be welcomed back.
+	communityWelcomeBackGap = 21 * 24 * time.Hour
+	// communityWelcomeBackMemberCooldown is the least gap between two welcome-backs of one member (a PostgreSQL claim).
+	communityWelcomeBackMemberCooldown = 60 * 24 * time.Hour
+	// communityWelcomeBackChatCooldown is the least gap between two welcome-backs of one group (a Redis claim).
+	communityWelcomeBackChatCooldown = 3 * time.Hour
+	// communityActivityTimeout bounds the watcher's settings, Redis and database steps.
+	communityActivityTimeout = 2 * time.Second
+
+	// The seams of the milestone and welcome-back jobs.
+	communityMemberCount      = communityMemberCountLive
+	communityMilestoneObserve = milestones.Observe
+	communityMilestoneRelease = milestones.Release
+	communityMilestoneSwitch  = presence.GetFresh
+
+	communityWelcomeBackSwitch = presence.GetFresh
+
+	// The milestone and welcome-back counters, in memory per replica: a post sent; a post not handed or not made (a
+	// Staff Group, a lockdown, a switch off, a full queue, a shutdown, an unreadable count).
+	showsUpMilestoneSentCount      atomic.Int64
+	showsUpMilestoneSkippedCount   atomic.Int64
+	showsUpWelcomeBackSentCount    atomic.Int64
+	showsUpWelcomeBackSkippedCount atomic.Int64
 
 	// The greeting counters, in memory per replica: a greeting sent; a greeting not handed or not posted (a Staff Group,
 	// a lockdown, a switch off, a full queue, a shutdown, nobody to name); and a try that failed (an unreadable list or
@@ -226,14 +268,19 @@ func chatCommunityEnqueue(task chatRitualTask) bool {
 
 // chatCommunitySkipped counts a community job that was not handed or not tried.
 func chatCommunitySkipped(kind string) {
-	if kind == chatCommunityBirthday {
+	switch kind {
+	case chatCommunityBirthday:
 		showsUpCount(&showsUpBirthdaySkippedCount, communityFeatureBirthday, "skipped")
+	case chatCommunityMilestone:
+		showsUpCount(&showsUpMilestoneSkippedCount, communityFeatureMilestone, "skipped")
+	case chatCommunityWelcomeBack:
+		showsUpCount(&showsUpWelcomeBackSkippedCount, communityFeatureWelcomeBack, "skipped")
 	}
 }
 
 // chatCommunityKind reports whether a ritual lane job kind is a community greeting rather than a ritual or a digest.
 func chatCommunityKind(kind string) bool {
-	return kind == chatCommunityBirthday
+	return kind == chatCommunityBirthday || kind == chatCommunityMilestone
 }
 
 // chatCommunityRun runs a community job of the ritual lane under StopChat; it reports how the day's claim ends and why.
@@ -241,6 +288,8 @@ func chatCommunityRun(ctx, root context.Context, client *redis.Client, task chat
 	switch task.kind {
 	case chatCommunityBirthday:
 		return chatCommunityBirthdayRun(ctx, root, client, task)
+	case chatCommunityMilestone:
+		return chatCommunityMilestoneRun(ctx, root, client, task)
 	}
 	chatCommunitySkipped(task.kind)
 	return showsUpRitualLost, "unknown community kind"
@@ -486,4 +535,110 @@ func communityBirthdayText(chatID int64, users []gotgbot.User) string {
 		return chatCannedTextWith(chatID, "birthday_greeting", i18n.TranslationParams{"names": joined})
 	}
 	return chatCannedTextWith(chatID, "birthday_greeting_more", i18n.TranslationParams{"names": joined, "n": strconv.Itoa(rest)})
+}
+
+// communityMilestoneThrottleKey is the per-group throttle of the member-count check (xenobot:presence:{<chat>}:ms:cnt).
+func communityMilestoneThrottleKey(chatID int64) string { return presenceChatTag(chatID) + "ms:cnt" }
+
+// communityJoinOffer is the join side of the member-count milestones (MIL-02, P47-05). memberReqJoinThenWelcome calls it
+// on the welcome path, so only for an accepted human join. With Milestones on and no check in the last
+// communityMilestoneThrottle it hands one job to the ritual lane, which reads the count and decides; it never calls
+// Telegram and starts no goroutine of its own. A bot, a Telegram service account, the bot itself, a chat that is no
+// group, a Staff Group and a group with the switch off queue nothing; with the switch off no Redis key is written.
+func communityJoinOffer(bot *gotgbot.Bot, chat *gotgbot.Chat, user gotgbot.User) {
+	if bot == nil || chat == nil || (chat.Type != "group" && chat.Type != "supergroup") ||
+		user.IsBot || user.Id <= 0 || staffServiceUserIDs[user.Id] || user.Id == bot.Id {
+		return
+	}
+	readCtx, cancel := context.WithTimeout(context.Background(), communityActivityTimeout)
+	defer cancel()
+	settings, err := presenceSettingsGet(readCtx, chat.Id)
+	if err != nil || !settings.MilestonesEnabled || presenceIsStaffGroup(chat.Id) {
+		return
+	}
+	client := chatRedisClient()
+	if client == nil || !showsUpTake(readCtx, client, communityMilestoneThrottleKey(chat.Id), communityMilestoneThrottle) {
+		return
+	}
+	task := chatRitualTask{bot: bot, chatID: chat.Id, kind: chatCommunityMilestone, threadID: settings.RitualThreadID}
+	if chatCommunityEnqueue(task) {
+		return
+	}
+	// A refused job (draining, full queue) leaves no throttle behind, so the next join tries again.
+	record, cancelRecord := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancelRecord()
+	if err := client.Del(record, communityMilestoneThrottleKey(chat.Id)).Err(); err != nil {
+		log.WithField("chat_id", chat.Id).Debugf("[Presence] the milestone throttle could not be given back: %s", chatRedisErrClass(err))
+	}
+}
+
+// chatCommunityMilestoneRun is the milestone job: it reads the group's member count and posts one quiet line only when
+// this caller won the monotonic high-water claim. The group's first observation stores a silent baseline. The claim is
+// the database row (milestones.Observe), so it holds across replicas; a post that sent nothing for a reason that may
+// pass gives the mark back. The job returns showsUpRitualKeep or showsUpRitualLost only: it owns its claim and a ritual
+// day claim does not exist for it.
+func chatCommunityMilestoneRun(ctx, root context.Context, _ *redis.Client, task chatRitualTask) (showsUpRitualEnd, string) {
+	if presenceIsStaffGroup(task.chatID) || presenceIsLockedDown(task.chatID) {
+		chatCommunitySkipped(chatCommunityMilestone)
+		return showsUpRitualLost, "staff group or lockdown"
+	}
+	settings, err := communityMilestoneSwitch(ctx, task.chatID)
+	if err != nil || !settings.MilestonesEnabled {
+		chatCommunitySkipped(chatCommunityMilestone)
+		return showsUpRitualLost, "switch off or unreadable"
+	}
+	task.threadID = settings.RitualThreadID
+	count, err := communityMemberCount(ctx, task.bot, task.chatID)
+	if err != nil {
+		chatCommunitySkipped(chatCommunityMilestone)
+		log.WithField("chat_id", task.chatID).Debugf("[Presence] the member count could not be read: %s", chatSendErrClass(err))
+		return showsUpRitualLost, "count unreadable"
+	}
+	milestone := milestones.For(count)
+	record, cancel := showsUpRecordContext(ctx)
+	res, err := communityMilestoneObserve(record, task.chatID, milestone, showsUpNow())
+	cancel()
+	if err != nil {
+		chatCommunitySkipped(chatCommunityMilestone)
+		log.WithField("chat_id", task.chatID).Debug("[Presence] the milestone could not be recorded")
+		return showsUpRitualLost, "milestone unrecorded"
+	}
+	if res.Outcome != milestones.Crossed {
+		return showsUpRitualKeep, "no new milestone"
+	}
+	text := communityMilestoneText(task.chatID, milestone)
+	end, why := showsUpRitualGiveBack, "no text"
+	if text != "" {
+		end, why = communityPost(ctx, root, task, text, nil)
+	}
+	if end != showsUpRitualGiveBack {
+		if why == "sent" {
+			showsUpCount(&showsUpMilestoneSentCount, communityFeatureMilestone, "sent")
+		}
+		return end, why
+	}
+	chatCommunitySkipped(chatCommunityMilestone)
+	giveBack, cancelBack := showsUpRecordContext(ctx)
+	defer cancelBack()
+	if _, err := communityMilestoneRelease(giveBack, task.chatID, milestone, res.Previous); err != nil {
+		log.WithField("chat_id", task.chatID).Debug("[Presence] the milestone claim could not be given back")
+	}
+	return showsUpRitualLost, why
+}
+
+// communityMilestoneText is the milestone line for the group's language: one fixed locale key with the round count as
+// written. No member is named.
+func communityMilestoneText(chatID, milestone int64) string {
+	return chatCannedTextWith(chatID, "milestone_line", i18n.TranslationParams{"count": strconv.FormatInt(milestone, 10)})
+}
+
+// communityMemberCountLive reads a group's member count through the conversation pacer.
+func communityMemberCountLive(ctx context.Context, b *gotgbot.Bot, chatID int64) (int64, error) {
+	var count int64
+	err, _ := showsUpPaced(ctx, func(callCtx context.Context) error {
+		var getErr error
+		count, getErr = b.GetChatMemberCountWithContext(callCtx, chatID, nil)
+		return getErr
+	})
+	return count, err
 }

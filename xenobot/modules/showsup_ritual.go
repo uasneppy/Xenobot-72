@@ -114,6 +114,11 @@ type chatRitualTask struct {
 	digestHour    int
 	// birthdayHour is the group's birthday greeting hour, read only by the community greeting kinds (Phase 47).
 	birthdayHour int
+	// userID, messageID and member name the returning member and the message a welcome-back replies to; read only by the
+	// welcome-back kind (Phase 47). The member's names live in memory on the task and are never stored or logged.
+	userID    int64
+	messageID int64
+	member    gotgbot.User
 }
 
 func (t chatRitualTask) key() string {
