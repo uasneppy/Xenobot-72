@@ -474,6 +474,38 @@ func chatExtractMediaRef(msg *gotgbot.Message) (chatMediaRef, bool) {
 	return chatMediaRef{}, false
 }
 
+// chatExtractChimeMediaRef picks one non-spoiler photo, regular static sticker, or animation/video
+// thumbnail for vision-aware chime-ins with zero I/O. Spoilers, animated/video stickers, and
+// non-regular stickers (custom emoji, mask) return nil.
+func chatExtractChimeMediaRef(msg *gotgbot.Message) (*chatMediaRef, string) {
+	if msg == nil || msg.HasMediaSpoiler {
+		return nil, ""
+	}
+	switch {
+	case len(msg.Photo) > 0:
+		if ref, ok := raidAIPhotoRef(msg.Photo); ok {
+			r := chatMediaRef{FileID: ref.FileID, Kind: chatMediaImage}
+			return &r, "photo"
+		}
+	case msg.Sticker != nil:
+		if msg.Sticker.IsAnimated || msg.Sticker.IsVideo || msg.Sticker.Type != gotgbot.StickerTypeRegular {
+			return nil, ""
+		}
+		if ref, ok := chatExtractStickerRef(msg.Sticker); ok {
+			return &ref, "sticker"
+		}
+	case msg.Animation != nil:
+		if ref, ok := chatExtractThumbRef(msg.Animation.Thumbnail, chatFrameGIF); ok {
+			return &ref, "animation"
+		}
+	case msg.Video != nil:
+		if ref, ok := chatExtractThumbRef(msg.Video.Thumbnail, chatFrameVideo); ok {
+			return &ref, "video"
+		}
+	}
+	return nil, ""
+}
+
 // chatMessageHasPicture reports whether msg carries something the AI should be able to look at
 // (a photo, sticker, GIF, video, round video or an image, GIF or video file), whether or not a
 // frame of it can be downloaded. A caller that finds a picture but no ref knows the picture is

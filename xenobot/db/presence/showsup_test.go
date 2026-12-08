@@ -109,9 +109,9 @@ func TestShowsUpSettings(t *testing.T) {
 			t.Fatal(err)
 		}
 		mine := map[int64]RitualChat{
-			morning: {ChatID: morning, Morning: true},
-			night:   {ChatID: night, Night: true},
-			both:    {ChatID: both, Morning: true, Night: true},
+			morning: {ChatID: morning, Morning: true, MorningHour: DefaultRitualMorningHour, NightHour: DefaultRitualNightHour, DigestWeekday: DefaultDigestWeekday, DigestHour: DefaultDigestHour},
+			night:   {ChatID: night, Night: true, MorningHour: DefaultRitualMorningHour, NightHour: DefaultRitualNightHour, DigestWeekday: DefaultDigestWeekday, DigestHour: DefaultDigestHour},
+			both:    {ChatID: both, Morning: true, Night: true, MorningHour: DefaultRitualMorningHour, NightHour: DefaultRitualNightHour, DigestWeekday: DefaultDigestWeekday, DigestHour: DefaultDigestHour},
 		}
 		var seen []RitualChat
 		cursor := RitualCursorStart
@@ -155,6 +155,118 @@ func TestShowsUpSettings(t *testing.T) {
 		}
 		if rowCount(t, none) != 0 {
 			t.Error("listing created a row")
+		}
+	})
+
+	t.Run("ListRitualChats includes digest-only groups with custom hours and ThreadID", func(t *testing.T) {
+		digestOnly := newChat(t)
+		if err := SetWeeklyDigest(ctx, digestOnly, true, 9); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetRitualMorningHour(ctx, digestOnly, 6, 9); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetRitualNightHour(ctx, digestOnly, 23, 9); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetDigestWeekday(ctx, digestOnly, 3, 9); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetDigestHour(ctx, digestOnly, 12, 9); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetRitualThreadID(ctx, digestOnly, 777, 9); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := ListRitualChats(ctx, digestOnly-1, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var found *RitualChat
+		for i := range rows {
+			if rows[i].ChatID == digestOnly {
+				found = &rows[i]
+				break
+			}
+		}
+		want := RitualChat{
+			ChatID:        digestOnly,
+			WeeklyDigest:  true,
+			MorningHour:   6,
+			NightHour:     23,
+			DigestWeekday: 3,
+			DigestHour:    12,
+			ThreadID:      777,
+		}
+		if found == nil || *found != want {
+			t.Fatalf("digest-only RitualChat = %+v, want %+v", found, want)
+		}
+	})
+
+	t.Run("Phase 45 ritual and digest setters validate bounds and preserve unrelated columns", func(t *testing.T) {
+		badChat := newChat(t)
+		for _, bad := range []int{0, 4, 13} {
+			if err := SetRitualMorningHour(ctx, badChat, bad, 1); !errors.Is(err, ErrInvalidValue) {
+				t.Errorf("SetRitualMorningHour(%d) = %v, want ErrInvalidValue", bad, err)
+			}
+		}
+		for _, bad := range []int{0, 17, 24} {
+			if err := SetRitualNightHour(ctx, badChat, bad, 1); !errors.Is(err, ErrInvalidValue) {
+				t.Errorf("SetRitualNightHour(%d) = %v, want ErrInvalidValue", bad, err)
+			}
+		}
+		if err := SetRitualThreadID(ctx, badChat, -1, 1); !errors.Is(err, ErrInvalidValue) {
+			t.Errorf("SetRitualThreadID(-1) = %v, want ErrInvalidValue", err)
+		}
+		for _, bad := range []int{-1, 7} {
+			if err := SetDigestWeekday(ctx, badChat, bad, 1); !errors.Is(err, ErrInvalidValue) {
+				t.Errorf("SetDigestWeekday(%d) = %v, want ErrInvalidValue", bad, err)
+			}
+		}
+		for _, bad := range []int{0, 8, 10, 15, 22} {
+			if err := SetDigestHour(ctx, badChat, bad, 1); !errors.Is(err, ErrInvalidValue) {
+				t.Errorf("SetDigestHour(%d) = %v, want ErrInvalidValue", bad, err)
+			}
+		}
+		if rowCount(t, badChat) != 0 {
+			t.Fatal("invalid ritual/digest setters created a row")
+		}
+
+		chatID := newChat(t)
+		if err := SetLoreEnabled(ctx, chatID, true, 10); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetRitualMorningHour(ctx, chatID, 5, 10); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetRitualNightHour(ctx, chatID, 18, 10); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetRitualThreadID(ctx, chatID, 456, 10); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetWeeklyDigest(ctx, chatID, true, 10); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetDigestWeekday(ctx, chatID, 0, 10); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetDigestHour(ctx, chatID, 21, 10); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetWeeklyDigest(ctx, chatID, false, 10); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetRitualThreadID(ctx, chatID, 0, 10); err != nil {
+			t.Fatal(err)
+		}
+		got, err := Get(ctx, chatID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !got.LoreEnabled || got.RitualMorningHour != 5 || got.RitualNightHour != 18 ||
+			got.RitualThreadID != 0 || got.WeeklyDigest || got.DigestWeekday != 0 || got.DigestHour != 21 {
+			t.Fatalf("unexpected settings after Phase 45 ritual/digest writes: %+v", got)
 		}
 	})
 }
@@ -205,5 +317,32 @@ func TestShowsUpSettingsOldCache(t *testing.T) {
 	}
 	if !s.ConsensusEnabled || !s.LoreEnabled || !s.FollowupsEnabled {
 		t.Errorf("the old fields were lost: %+v", s)
+	}
+}
+
+func TestClearRitualThreadIf(t *testing.T) {
+	ctx := context.Background()
+	utilsCache.SetupTestMemoryMarshaler(t)
+	chatID := newChat(t)
+	if err := SetRitualThreadID(ctx, chatID, 77, 1); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := ClearRitualThreadIf(ctx, chatID, 88); err != nil || changed {
+		t.Fatalf("a clear of another topic = (%v, %v), want no change", changed, err)
+	}
+	if changed, err := ClearRitualThreadIf(ctx, chatID, 0); err != nil || changed {
+		t.Fatalf("a clear of topic 0 = (%v, %v), want no change", changed, err)
+	}
+	if got, err := GetFresh(ctx, chatID); err != nil || got.RitualThreadID != 77 {
+		t.Fatalf("RitualThreadID = %d (err %v), want 77 kept", got.RitualThreadID, err)
+	}
+	if changed, err := ClearRitualThreadIf(ctx, chatID, 77); err != nil || !changed {
+		t.Fatalf("a clear of the stored topic = (%v, %v), want a change", changed, err)
+	}
+	if got, err := Get(ctx, chatID); err != nil || got.RitualThreadID != 0 {
+		t.Fatalf("cached RitualThreadID = %d (err %v), want 0 after the clear", got.RitualThreadID, err)
+	}
+	if changed, err := ClearRitualThreadIf(ctx, chatID, 77); err != nil || changed {
+		t.Fatalf("a second clear = (%v, %v), want no change", changed, err)
 	}
 }

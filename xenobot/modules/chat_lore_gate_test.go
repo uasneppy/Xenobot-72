@@ -4,15 +4,18 @@ package modules
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 )
@@ -213,5 +216,236 @@ func TestChatLoreGate(t *testing.T) {
 		if len(*offers) != 0 {
 			t.Fatalf("offers without Redis = %d, want 0", len(*offers))
 		}
+	})
+}
+
+func TestChatLoreSmallGroupFallback(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("brand-new group initializes :lore:last and stays closed before 24h", func(t *testing.T) {
+		env := newChatEnv(t)
+		settingsPresenceCleanup(t, env.chatID)
+		chatLogTurnOn(t, env)
+		if err := presence.SetLoreEnabled(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		offers := chatLoreRecordOffers(t)
+
+		now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+		chatSwap(t, &chatLoreNow, func() time.Time { return now })
+		chatSwap(t, &chimeNow, func() time.Time { return now })
+
+		alice := env.member("Alice")
+		env.deliver(env.message(alice, "first small-group message"))
+		wantLast := strconv.FormatInt(now.Unix(), 10)
+		if got, err := env.rc.Get(ctx, presenceLoreLastRunKey(env.chatID)).Result(); err != nil || got != wantLast {
+			t.Fatalf(":lore:last = %q (err=%v), want %q", got, err, wantLast)
+		}
+
+		now = now.Add(23*time.Hour + 59*time.Minute)
+		env.mr.FastForward(23*time.Hour + 59*time.Minute)
+		for i := 0; i < 29; i++ {
+			env.deliver(env.message(alice, "still within 24h"))
+		}
+		if len(*offers) != 0 {
+			t.Fatalf("offers within 23h59m = %d, want 0", len(*offers))
+		}
+		if got, _ := env.rc.Get(ctx, presenceLoreCountKey(env.chatID)).Result(); got != "30" {
+			t.Fatalf(":lore:n = %q, want 30", got)
+		}
+		if got, _ := env.rc.Get(ctx, presenceLoreLastRunKey(env.chatID)).Result(); got != wantLast {
+			t.Fatalf(":lore:last shifted early = %q, want %q", got, wantLast)
+		}
+	})
+
+	t.Run("24h + 30 messages triggers, and subsequent cycle waits another 24h + 30", func(t *testing.T) {
+		mr, rc := withChatRedis(t)
+		chatID := uniqueModuleChatID()
+		t0 := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+		now := t0
+		chatSwap(t, &chatLoreNow, func() time.Time { return now })
+		chatSwap(t, &chimeNow, func() time.Time { return now })
+
+		if chatLoreGate(ctx, rc, chatID) {
+			t.Fatal("message 1 triggered")
+		}
+		for i := 2; i <= 28; i++ {
+			if chatLoreGate(ctx, rc, chatID) {
+				t.Fatalf("message %d triggered before 24h", i)
+			}
+		}
+
+		now = now.Add(24 * time.Hour)
+		mr.FastForward(24 * time.Hour)
+		if chatLoreGate(ctx, rc, chatID) {
+			t.Fatal("message 29 triggered below small threshold 30")
+		}
+		if !chatLoreGate(ctx, rc, chatID) {
+			t.Fatal("message 30 after 24h did not trigger")
+		}
+		if got, _ := rc.Get(ctx, presenceLoreCountKey(chatID)).Result(); got != "0" {
+			t.Errorf(":lore:n after trigger = %q, want 0", got)
+		}
+		if !mr.Exists(presenceLoreCooldownKey(chatID)) {
+			t.Error(":lore:cd not set after trigger")
+		}
+		t1 := now
+		if got, _ := rc.Get(ctx, presenceLoreLastRunKey(chatID)).Result(); got != strconv.FormatInt(t1.Unix(), 10) {
+			t.Errorf(":lore:last after trigger = %q, want %d", got, t1.Unix())
+		}
+
+		// After the 6h cooldown ends, 30 messages still wait until 24h after t1.
+		now = now.Add(chatLoreCooldown)
+		mr.FastForward(chatLoreCooldown)
+		for i := 1; i <= 30; i++ {
+			if chatLoreGate(ctx, rc, chatID) {
+				t.Fatalf("cycle 2 message %d triggered at 6h instead of waiting 24h", i)
+			}
+		}
+		now = t1.Add(24 * time.Hour)
+		mr.FastForward(24*time.Hour - chatLoreCooldown)
+		if !chatLoreGate(ctx, rc, chatID) {
+			t.Fatal("cycle 2 did not trigger at 24h with >= 30 messages")
+		}
+		if got, _ := rc.Get(ctx, presenceLoreLastRunKey(chatID)).Result(); got != strconv.FormatInt(now.Unix(), 10) {
+			t.Errorf(":lore:last after cycle 2 = %q, want %d", got, now.Unix())
+		}
+	})
+
+	t.Run("busy group >= 150 within < 24h still triggers immediately and updates :lore:last", func(t *testing.T) {
+		_, rc := withChatRedis(t)
+		chatID := uniqueModuleChatID()
+		t0 := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+		now := t0
+		chatSwap(t, &chatLoreNow, func() time.Time { return now })
+		chatSwap(t, &chimeNow, func() time.Time { return now })
+
+		if chatLoreGate(ctx, rc, chatID) {
+			t.Fatal("message 1 triggered")
+		}
+		now = t0.Add(1 * time.Hour)
+		for i := 2; i < int(chatLoreThreshold); i++ {
+			if chatLoreGate(ctx, rc, chatID) {
+				t.Fatalf("message %d triggered before threshold %d", i, chatLoreThreshold)
+			}
+		}
+		if !chatLoreGate(ctx, rc, chatID) {
+			t.Fatal("message 150 did not trigger busy group")
+		}
+		if got, _ := rc.Get(ctx, presenceLoreLastRunKey(chatID)).Result(); got != strconv.FormatInt(now.Unix(), 10) {
+			t.Errorf(":lore:last after busy trigger = %q, want %d", got, now.Unix())
+		}
+	})
+
+	t.Run("cooldown and 3/day cap block 24h+30 without losing accumulated n", func(t *testing.T) {
+		mr, rc := withChatRedis(t)
+		chatID := uniqueModuleChatID()
+		t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+		now := t0.Add(24 * time.Hour)
+		chatSwap(t, &chatLoreNow, func() time.Time { return now })
+		chatSwap(t, &chimeNow, func() time.Time { return now })
+
+		_ = mr.Set(presenceLoreCountKey(chatID), "29")
+		_ = mr.Set(presenceLoreLastRunKey(chatID), strconv.FormatInt(t0.Unix(), 10))
+		if err := rc.Set(ctx, presenceLoreCooldownKey(chatID), "1", chatLoreCooldown).Err(); err != nil {
+			t.Fatal(err)
+		}
+
+		if chatLoreGate(ctx, rc, chatID) {
+			t.Fatal("cooldown did not block 24h+30")
+		}
+		if got, _ := rc.Get(ctx, presenceLoreCountKey(chatID)).Result(); got != "30" {
+			t.Fatalf(":lore:n during cooldown block = %q, want 30", got)
+		}
+		if got, _ := rc.Get(ctx, presenceLoreLastRunKey(chatID)).Result(); got != strconv.FormatInt(t0.Unix(), 10) {
+			t.Fatalf(":lore:last changed during cooldown block = %q, want %d", got, t0.Unix())
+		}
+
+		mr.FastForward(chatLoreCooldown)
+		if !chatLoreGate(ctx, rc, chatID) {
+			t.Fatal("first message after cooldown did not trigger with accumulated n")
+		}
+
+		// Day cap: reset n=29, clear cooldown, cap today at 3, keep last at t0 (24h+ old).
+		mr.Del(presenceLoreCooldownKey(chatID))
+		_ = mr.Set(presenceLoreCountKey(chatID), "29")
+		_ = mr.Set(presenceLoreLastRunKey(chatID), strconv.FormatInt(t0.Unix(), 10))
+		_ = mr.Set(presenceLoreDayKey(chatID, chimeDayOf(ctx, chatID)), strconv.FormatInt(chatLoreDayCap, 10))
+
+		if chatLoreGate(ctx, rc, chatID) {
+			t.Fatal("day cap did not block 24h+30")
+		}
+		if got, _ := rc.Get(ctx, presenceLoreCountKey(chatID)).Result(); got != "30" {
+			t.Fatalf(":lore:n during day-cap block = %q, want 30", got)
+		}
+		if got, _ := rc.Get(ctx, presenceLoreLastRunKey(chatID)).Result(); got != strconv.FormatInt(t0.Unix(), 10) {
+			t.Fatalf(":lore:last changed during day-cap block = %q, want %d", got, t0.Unix())
+		}
+
+		now = now.Add(24 * time.Hour)
+		mr.FastForward(24 * time.Hour)
+		if !chatLoreGate(ctx, rc, chatID) {
+			t.Fatal("first message on new day did not trigger with accumulated n")
+		}
+	})
+
+	t.Run("chatLoreClear, applyChatLog(false), and applyChatEnabled(false) wipe :lore:n, :lore:cd, and :lore:last", func(t *testing.T) {
+		mr, _ := withChatRedis(t)
+		chatID := uniqueModuleChatID()
+		otherChat := uniqueModuleChatID()
+		chatConvCleanup(t, chatID)
+		t.Cleanup(func() { _ = grouplore.DeleteChat(ctx, chatID) })
+
+		seed := func() {
+			_ = mr.Set(presenceLoreCountKey(chatID), "17")
+			_ = mr.Set(presenceLoreCooldownKey(chatID), "1")
+			_ = mr.Set(presenceLoreLastRunKey(chatID), "1700000000")
+			_ = mr.Set(presenceLoreDayKey(chatID, "20261203"), "2")
+			_ = mr.Set(presenceLoreCountKey(otherChat), "5")
+			_ = mr.Set(presenceLoreCooldownKey(otherChat), "1")
+			_ = mr.Set(presenceLoreLastRunKey(otherChat), "1700000000")
+		}
+		assertWiped := func(action string) {
+			t.Helper()
+			for _, key := range []string{
+				presenceLoreCountKey(chatID),
+				presenceLoreCooldownKey(chatID),
+				presenceLoreLastRunKey(chatID),
+			} {
+				if mr.Exists(key) {
+					t.Errorf("%s left key %s behind", action, key)
+				}
+			}
+			if !mr.Exists(presenceLoreDayKey(chatID, "20261203")) {
+				t.Errorf("%s deleted daily cap key", action)
+			}
+			for _, key := range []string{
+				presenceLoreCountKey(otherChat),
+				presenceLoreCooldownKey(otherChat),
+				presenceLoreLastRunKey(otherChat),
+			} {
+				if !mr.Exists(key) {
+					t.Errorf("%s deleted other chat key %s", action, key)
+				}
+			}
+		}
+
+		seed()
+		if err := chatLoreClear(ctx, chatID); err != nil {
+			t.Fatalf("chatLoreClear: %v", err)
+		}
+		assertWiped("chatLoreClear")
+
+		seed()
+		if r := applyChatLog(ctx, chatID, false, 1); r.Outcome != chatApplied {
+			t.Fatalf("applyChatLog(false): %+v", r)
+		}
+		assertWiped("applyChatLog(false)")
+
+		seed()
+		if r := applyChatEnabled(ctx, chatID, false, 1); r.Outcome != chatApplied {
+			t.Fatalf("applyChatEnabled(false): %+v", r)
+		}
+		assertWiped("applyChatEnabled(false)")
 	})
 }

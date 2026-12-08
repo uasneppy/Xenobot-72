@@ -14,6 +14,8 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
 // The media screen of the Gestures sub-page (page pr, Phase 39, P39-10, P39-20) is where a group's admins keep
@@ -31,6 +33,10 @@ const (
 	settingsActPresenceMediaCancel = "pz"
 	// settingsActPresenceMediaRemove deletes one item (field r, its row ID).
 	settingsActPresenceMediaRemove = "pn"
+	// settingsActPresenceMediaMood sets or clears the mood tag on one media item (fields k, v).
+	settingsActPresenceMediaMood = "pp"
+	// settingsPresenceControlChimeMediaDrop toggles chiming on member sticker/GIF drops (tg only, v 0 or 1).
+	settingsPresenceControlChimeMediaDrop = "md"
 
 	// settingsPresencePartMedia is the typed part of the media wait on page pr.
 	settingsPresencePartMedia = "g"
@@ -38,11 +44,55 @@ const (
 	settingsMediaDeletePerRow = 5
 )
 
-// settingsMediaAdd and settingsMediaDelete are the screen's writes; variables only so a test can fail them.
+type settingsMediaMoodOption struct {
+	code  string
+	icon  string
+	label string
+}
+
+var settingsMediaMoodOptions = []settingsMediaMoodOption{
+	{code: "l", icon: "😂", label: banterMoodLaugh},
+	{code: "o", icon: "❤️", label: banterMoodLove},
+	{code: "f", icon: "🔥", label: banterMoodHype},
+	{code: "a", icon: "👏", label: banterMoodApplause},
+	{code: "s", icon: "😭", label: banterMoodSad},
+	{code: "-", icon: "➖", label: ""},
+}
+
+func settingsMediaMoodLabel(code string) (string, bool) {
+	for _, opt := range settingsMediaMoodOptions {
+		if opt.code == code {
+			return opt.label, true
+		}
+	}
+	return "", false
+}
+
+func settingsMediaMoodDisplay(label string) (string, bool) {
+	for _, opt := range settingsMediaMoodOptions {
+		if opt.label != "" && opt.label == label {
+			return opt.icon + " " + opt.label, true
+		}
+	}
+	return "", false
+}
+
+// settingsMediaAdd, settingsMediaDelete and settingsMediaSetLabel are the screen's writes; variables only so a test can fail them.
 var (
-	settingsMediaAdd    = presence.AddMedia
-	settingsMediaDelete = presence.DeleteMediaByID
+	settingsMediaAdd      = presence.AddMedia
+	settingsMediaDelete   = presence.DeleteMediaByID
+	settingsMediaSetLabel = presence.SetMediaLabel
 )
+
+// settingsPresenceMediaControls returns the Chime media drops toggle registered on page pr.
+func settingsPresenceMediaControls() map[string]settingsControl {
+	return map[string]settingsControl{
+		settingsPresenceControlChimeMediaDrop: {
+			Right: settingsRightChangeInfo, Set: settingsPresenceSetChimeMediaDrop,
+			Actions: []string{settingsActToggle}, Validate: settingsEditSwitchValue,
+		},
+	}
+}
 
 // settingsPresenceMediaActions are the page actions the Gestures sub-page registers for the media screen.
 func settingsPresenceMediaActions() map[string]settingsPageAction {
@@ -67,6 +117,15 @@ func settingsPresenceMediaActions() map[string]settingsPageAction {
 			},
 			Run: settingsPresenceRunMediaRemove,
 		},
+		settingsActPresenceMediaMood: {
+			Fields: []string{"k", "v"}, Right: settingsRightChangeInfo,
+			Validate: func(f map[string]string) bool {
+				_, okID := settingsListParseID(f["k"])
+				_, okMood := settingsMediaMoodLabel(f["v"])
+				return private(f) && okID && okMood
+			},
+			Run: settingsPresenceRunMediaMood,
+		},
 	}
 }
 
@@ -77,29 +136,73 @@ func init() {
 	}
 }
 
-// renderSettingsPresenceMedia draws the media screen purely from the stored items: the intro, one numbered line
-// per item (a sticker with its emoji, escaped, or a GIF) or the empty line, then Add while the list has room, the
-// numbered delete buttons five to a row, and Back to the Gestures sub-page and Close. A row whose ID has more
-// digits than a delete button can carry gets no button and is counted in Omitted.
-func renderSettingsPresenceMedia(v settingsView, items []models.ChatPresenceMedia, notice string) settingsScreen {
-	body := []string{settingsText(v.Tr, "settings_pe_intro", i18n.TranslationParams{"max": presence.MaxMedia}), ""}
+func settingsMediaItemLine(v settingsView, idx int, item models.ChatPresenceMedia) string {
+	n := idx + 1
+	moodShown, isMood := settingsMediaMoodDisplay(item.Label)
+	if item.Kind == presence.MediaKindSticker {
+		if isMood {
+			return strings.TrimSpace(settingsText(v.Tr, "settings_pe_item_sticker_mood", i18n.TranslationParams{
+				"n": n, "mood": moodShown,
+			}))
+		}
+		return strings.TrimSpace(settingsText(v.Tr, "settings_pe_item_sticker", i18n.TranslationParams{
+			"n": n, "emoji": html.EscapeString(item.Label),
+		}))
+	}
+	if isMood {
+		return strings.TrimSpace(settingsText(v.Tr, "settings_pe_item_gif_mood", i18n.TranslationParams{
+			"n": n, "mood": moodShown,
+		}))
+	}
+	return strings.TrimSpace(settingsText(v.Tr, "settings_pe_item_gif", i18n.TranslationParams{"n": n}))
+}
+
+// renderSettingsPresenceMedia draws the media screen purely from the stored items and ChimeMediaDrop setting:
+// intro, Chime media drops line, one numbered line per item or empty line, md toggle, Add while room remains,
+// one compact mood bar targeting the newest item when items exist, delete buttons 5 to a row, and Back/Close.
+func renderSettingsPresenceMedia(v settingsView, items []models.ChatPresenceMedia, chimeMediaDrop bool, notice string) settingsScreen {
+	dropState := settingsStateWord(v.Tr, chimeMediaDrop)
+	body := []string{
+		settingsText(v.Tr, "settings_pe_intro", i18n.TranslationParams{"max": presence.MaxMedia}),
+		"",
+		settingsText(v.Tr, "settings_pe_drop_line", i18n.TranslationParams{"state": dropState}),
+		"",
+	}
 	if len(items) == 0 {
 		body = append(body, settingsText(v.Tr, "settings_pe_empty"))
 	}
 	for i, item := range items {
-		line := settingsText(v.Tr, "settings_pe_item_gif", i18n.TranslationParams{"n": i + 1})
-		if item.Kind == presence.MediaKindSticker {
-			line = settingsText(v.Tr, "settings_pe_item_sticker", i18n.TranslationParams{
-				"n": i + 1, "emoji": html.EscapeString(item.Label),
-			})
-		}
-		body = append(body, strings.TrimSpace(line))
+		body = append(body, settingsMediaItemLine(v, i, item))
 	}
 
 	k := newSettingsKeyboard(v)
+	dropLabel := settingsText(v.Tr, "settings_btn_pe_drop", i18n.TranslationParams{"state": dropState})
+	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlChimeMediaDrop, dropLabel, chimeMediaDrop)...)
 	if len(items) < presence.MaxMedia {
 		if add, ok := k.button(settingsText(v.Tr, "settings_btn_pe_add"), map[string]string{"a": settingsActPresenceMediaAdd}); ok {
 			k.row(add)
+		}
+	}
+	if len(items) > 0 {
+		latest := items[len(items)-1]
+		latestID := strconv.FormatInt(latest.ID, 10)
+		if len(latestID) > settingsListIDMaxDigits {
+			log.Errorf("[Settings] mood bar skipped: the newest row ID has %d digits", len(latestID))
+			k.omitted++
+		} else {
+			var moodRow []gotgbot.InlineKeyboardButton
+			for _, opt := range settingsMediaMoodOptions {
+				label := opt.icon
+				if opt.label != "" && latest.Label == opt.label {
+					label = settingsSelectedPrefix + label
+				}
+				if btn, ok := k.button(label, map[string]string{
+					"a": settingsActPresenceMediaMood, "k": latestID, "v": opt.code,
+				}); ok {
+					moodRow = append(moodRow, btn)
+				}
+			}
+			k.row(moodRow...)
 		}
 	}
 	var row []gotgbot.InlineKeyboardButton
@@ -167,13 +270,29 @@ func settingsMediaRead(p *settingsPress) ([]models.ChatPresenceMedia, bool) {
 	return items, true
 }
 
-// settingsMediaDraw reads the items and draws the media screen with the notice; nil after a read error.
+// settingsMediaDrawWithDrop draws the media screen with a known ChimeMediaDrop flag; nil after a read error.
+func settingsMediaDrawWithDrop(p *settingsPress, chimeMediaDrop bool, notice string) *settingsScreen {
+	items, ok := settingsMediaRead(p)
+	if !ok {
+		return nil
+	}
+	screen := renderSettingsPresenceMedia(p.view(), items, chimeMediaDrop, notice)
+	return &screen
+}
+
+// settingsMediaDraw reads the items and stored ChimeMediaDrop and draws the media screen; nil after a read error.
 func settingsMediaDraw(p *settingsPress, notice string) *settingsScreen {
 	items, ok := settingsMediaRead(p)
 	if !ok {
 		return nil
 	}
-	screen := renderSettingsPresenceMedia(p.view(), items, notice)
+	stored, err := settingsPresenceReadSettings(p.group.Id)
+	if err != nil {
+		log.Warnf("[Settings] the presence setting of chat %d could not be read: %v", p.group.Id, err)
+		p.cannotOpen()
+		return nil
+	}
+	screen := renderSettingsPresenceMedia(p.view(), items, stored.ChimeMediaDrop, notice)
 	return &screen
 }
 
@@ -181,6 +300,46 @@ func settingsMediaDraw(p *settingsPress, notice string) *settingsScreen {
 func settingsPresenceRunMedia(p *settingsPress) *settingsScreen {
 	if settingsPresenceGroupRefused(p) || settingsPresenceStaffGate(p) {
 		return nil
+	}
+	return settingsMediaDraw(p, "")
+}
+
+// settingsPresenceSetChimeMediaDrop toggles ChimeMediaDrop on pe. Enabling requires Conversations on (settings_ps_need_owner);
+// Off is always allowed.
+func settingsPresenceSetChimeMediaDrop(p *settingsPress, value string) *settingsScreen {
+	if settingsPresenceGroupRefused(p) || settingsPresenceStaffGate(p) {
+		return nil
+	}
+	on := value == "1"
+	if on {
+		convUnlocked, _, err := settingsPresenceChatLocks(p.group.Id)
+		if err != nil {
+			log.WithField("chat_id", p.group.Id).Warn("[Settings] conversation lookup failed when enabling chime media drops")
+			p.cannotOpen()
+			return nil
+		}
+		if !convUnlocked {
+			p.answer(settingsText(p.tr, "settings_ps_need_owner"), true)
+			return nil
+		}
+	}
+	stored, err := settingsPresenceReadSettings(p.group.Id)
+	if err != nil {
+		log.Warnf("[Settings] the presence setting of chat %d could not be read: %v", p.group.Id, err)
+		p.cannotOpen()
+		return nil
+	}
+	if stored.ChimeMediaDrop == on {
+		return settingsMediaDrawWithDrop(p, stored.ChimeMediaDrop, "")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
+	defer cancel()
+	result := applyPresenceChimeMediaDrop(ctx, p.group.Id, on, p.query.From.Id)
+	if result.Outcome != presenceApplied {
+		return settingsMediaDraw(p, settingsNoticeWarn(settingsText(p.tr, "common_settings_save_failed")))
+	}
+	if result.Settings != nil {
+		return settingsMediaDrawWithDrop(p, result.Settings.ChimeMediaDrop, "")
 	}
 	return settingsMediaDraw(p, "")
 }
@@ -197,7 +356,13 @@ func settingsPresenceRunMediaAdd(p *settingsPress) *settingsScreen {
 		return nil
 	}
 	if len(items) >= presence.MaxMedia {
-		screen := renderSettingsPresenceMedia(p.view(), items, settingsNoticeWarn(settingsText(p.tr, "settings_pe_refuse_full",
+		stored, err := settingsPresenceReadSettings(p.group.Id)
+		if err != nil {
+			log.Warnf("[Settings] the presence setting of chat %d could not be read: %v", p.group.Id, err)
+			p.cannotOpen()
+			return nil
+		}
+		screen := renderSettingsPresenceMedia(p.view(), items, stored.ChimeMediaDrop, settingsNoticeWarn(settingsText(p.tr, "settings_pe_refuse_full",
 			i18n.TranslationParams{"max": presence.MaxMedia})))
 		return &screen
 	}
@@ -275,9 +440,54 @@ func settingsPresenceRunMediaRemove(p *settingsPress) *settingsScreen {
 	return settingsMediaDraw(p, settingsNoticeOK(settingsText(p.tr, "settings_pe_removed")))
 }
 
+// settingsPresenceRunMediaMood sets or clears the canonical mood label on one sticker or GIF row scoped to the group.
+func settingsPresenceRunMediaMood(p *settingsPress) *settingsScreen {
+	if settingsPresenceGroupRefused(p) || settingsPresenceStaffGate(p) {
+		return nil
+	}
+	id, _ := settingsListParseID(p.fields["k"])
+	label, ok := settingsMediaMoodLabel(p.fields["v"])
+	if !ok {
+		p.answer(settingsText(p.tr, "common_callback_invalid_request"), true)
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
+	defer cancel()
+	updated, err := settingsMediaSetLabel(ctx, p.group.Id, id, label)
+	if err != nil {
+		log.WithField("chat_id", p.group.Id).Warn("[Settings] setting mood tag of a sticker or GIF failed")
+		return settingsMediaDraw(p, settingsNoticeWarn(settingsText(p.tr, "common_settings_save_failed")))
+	}
+	if !updated {
+		return settingsMediaDraw(p, "")
+	}
+	if label == "" {
+		log.Infof("[Settings] user %d cleared the mood tag of media row %d in chat %d", p.query.From.Id, id, p.group.Id)
+		return settingsMediaDraw(p, settingsNoticeOK(settingsText(p.tr, "settings_pe_mood_cleared")))
+	}
+	log.Infof("[Settings] user %d tagged media row %d as %s in chat %d", p.query.From.Id, id, label, p.group.Id)
+	return settingsMediaDraw(p, settingsNoticeOK(settingsText(p.tr, "settings_pe_mood_saved")))
+}
+
+func settingsMediaCaptionMood(caption string) string {
+	if caption == "" || lexguard.Check(caption).Blocked {
+		return ""
+	}
+	cleaned := chatprompt.Clean(caption, 128)
+	if cleaned == "" || lexguard.Check(cleaned).Blocked {
+		return ""
+	}
+	mood, ok := showsUpCanonicalMood(cleaned)
+	if !ok {
+		return ""
+	}
+	return mood
+}
+
 // settingsMediaItemOf is the item a private message carries: a regular sticker (its emoji as the label) or a GIF
-// (an animation, read before the document Telegram also sets for a GIF). A mask or custom emoji sticker, any other
-// message and an item whose file IDs are empty or longer than the table holds carry none.
+// (an animation, read before the document Telegram also sets for a GIF, with any canonical mood from its caption).
+// A mask or custom emoji sticker, any other message and an item whose file IDs are empty or longer than the table
+// holds carry none.
 func settingsMediaItemOf(msg *gotgbot.Message, by int64) (presence.MediaItem, bool) {
 	var item presence.MediaItem
 	switch {
@@ -293,7 +503,8 @@ func settingsMediaItemOf(msg *gotgbot.Message, by int64) (presence.MediaItem, bo
 		}
 	case msg.Animation != nil:
 		item = presence.MediaItem{
-			Kind: presence.MediaKindGIF, FileID: msg.Animation.FileId, FileUniqueID: msg.Animation.FileUniqueId, AddedBy: by,
+			Kind: presence.MediaKindGIF, FileID: msg.Animation.FileId, FileUniqueID: msg.Animation.FileUniqueId,
+			Label: settingsMediaCaptionMood(msg.Caption), AddedBy: by,
 		}
 	default:
 		return item, false
@@ -359,6 +570,10 @@ func settingsMediaSendSaved(r *settingsInputReply) {
 		r.send(notice, nil, false)
 		return
 	}
-	screen := renderSettingsPresenceMedia(r.view(), items, notice)
+	chimeMediaDrop := false
+	if stored, readErr := settingsPresenceReadSettings(r.wait.GroupID); readErr == nil {
+		chimeMediaDrop = stored.ChimeMediaDrop
+	}
+	screen := renderSettingsPresenceMedia(r.view(), items, chimeMediaDrop, notice)
 	r.send(screen.Text, &screen.Keyboard, false)
 }

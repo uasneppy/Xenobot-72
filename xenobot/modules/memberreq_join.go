@@ -72,7 +72,12 @@ func memberReqHoldWelcome(ctx context.Context, chatID, userID int64, hold *model
 // its notice and the usual welcome follows, and a clean, exempt or unanswerable member is welcomed.
 // Logs carry IDs and outcomes only.
 func memberReqJoinThenWelcome(bot *gotgbot.Bot, ctx *ext.Context, user gotgbot.User) error {
-	welcome := func() error { return SendWelcomeMessage(bot, ctx, user.Id, user.FirstName) }
+	// The closure is reached only for an accepted human join: after the captcha (finishCaptchaPass calls this entry on a
+	// pass) and never for a joiner who was removed or muted, which is where a member-count milestone counts (P47-05).
+	welcome := func() error {
+		communityJoinOffer(bot, ctx.EffectiveChat, user)
+		return SendWelcomeMessage(bot, ctx, user.Id, user.FirstName)
+	}
 	if !memberReqLive() {
 		return welcome()
 	}

@@ -3,9 +3,12 @@
 package modules
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -14,12 +17,16 @@ import (
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/featherless"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
 const (
@@ -268,8 +275,11 @@ func TestChimeProcess(t *testing.T) {
 		if !chatIsOwnMessage(env.rc, env.chatID, chimeSentMessageID) {
 			t.Error("the chime-in's message ID was not remembered, so a reply to it would not be addressed to the bot")
 		}
-		if turns := chatReadHistory(context.Background(), env.rc, env.chatID); len(turns) != 2 || !turns[1].Bot || turns[1].Text != chimeSayGoodText {
-			t.Errorf("transcript = %+v, want the member's line and the bot's line", turns)
+		if turns := chatReadHistoryThread(context.Background(), env.rc, env.chatID, 77); len(turns) != 2 || !turns[1].Bot || turns[1].Text != chimeSayGoodText {
+			t.Errorf("topic 77 transcript = %+v, want the member's line and the bot's line", turns)
+		}
+		if turns := chatReadHistory(context.Background(), env.rc, env.chatID); len(turns) != 0 {
+			t.Errorf("general transcript = %+v, want empty for topic 77 chime-in", turns)
 		}
 		bob := env.member("Bob")
 		replyMsg := env.message(bob, "thanks, which lift is that")
@@ -858,6 +868,766 @@ func TestChimeRequestConversation(t *testing.T) {
 		)
 		if strings.Contains(user, "since the question") {
 			t.Errorf("a message request carries the question sections:\n%s", user)
+		}
+	})
+}
+
+func TestChimeTopicHistoryIsolation(t *testing.T) {
+	env := newChimeEnv(t, presence.ChimeModeSometimes)
+	alice, bob := env.member("Alice"), env.member("Bob")
+
+	// Seed Topic 10 and Topic 20 message logs plus Topic 10 / Topic 20 / General transcript exchanges,
+	// and a standalone bot turn from chatRecordBotTurn in Topic 10.
+	base := env.message(alice, "").MessageId
+	if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{
+		MessageID: base + 1, UserID: bob.Id, Name: "Bob", Text: "topic 10 prior msg", Thread: 10, At: time.Now().Unix() - 120,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{
+		MessageID: base + 2, UserID: bob.Id, Name: "Bob", Text: "topic 20 prior msg", Thread: 20, At: time.Now().Unix() - 110,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+	if err := chatRecordExchangeThread(env.rc, env.chatID, 10,
+		chatHistoryEntry{Name: "Bob", Text: "topic 10 prior msg", MessageID: base + 1, At: now},
+		chatHistoryEntry{Text: "Topic10-Bot-Reply", MessageID: base + 10, At: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := chatRecordExchangeThread(env.rc, env.chatID, 20,
+		chatHistoryEntry{Name: "Bob", Text: "topic 20 prior msg", MessageID: base + 2, At: now},
+		chatHistoryEntry{Text: "Topic20-Bot-Reply", MessageID: base + 11, At: now}); err != nil {
+		t.Fatal(err)
+	}
+	// Standalone bot turn without a preceding user turn in inThread must be skipped harmlessly.
+	if err := chatRecordBotTurn(env.rc, env.chatID, 10, chatHistoryEntry{Text: "Standalone-Bot-Verdict", MessageID: base + 12, At: now}); err != nil {
+		t.Fatal(err)
+	}
+
+	msg := env.message(alice, chimeEligibleText)
+	msg.MessageId = base + 20
+	msg.IsTopicMessage, msg.MessageThreadId = true, 10
+	if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{
+		MessageID: msg.MessageId, UserID: alice.Id, Name: "Alice", Text: msg.Text, Thread: 10, At: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	job := env.job(msg, chatprompt.ChimeMessage, presence.ChimeModeSometimes)
+
+	env.provider.script(chatAnswerText(chimeSayGood))
+	chatChimeProcessJob(job)
+
+	calls := env.provider.calls()
+	if len(calls) != 1 {
+		t.Fatalf("provider calls = %d, want 1", len(calls))
+	}
+	user := calls[0].User
+	if !strings.Contains(user, "Xenobot-72: Topic10-Bot-Reply") {
+		t.Fatalf("chime request missing Topic 10 bot reply:\n%s", user)
+	}
+	if strings.Contains(user, "Topic20-Bot-Reply") {
+		t.Fatalf("chime request leaked Topic 20 bot reply:\n%s", user)
+	}
+	if strings.Contains(user, "Standalone-Bot-Verdict") {
+		t.Fatalf("chimeConversation unexpectedly included standalone bot turn without user turn:\n%s", user)
+	}
+
+	// Verify chime-in recorded its exchange into Topic 10's :h:10, not General :h or Topic 20 :h:20.
+	if turns10 := chatReadHistoryThread(context.Background(), env.rc, env.chatID, 10); len(turns10) == 0 || turns10[len(turns10)-1].Text != chimeSayGoodText {
+		t.Fatalf("Topic 10 history = %+v, want final chime turn", turns10)
+	}
+	if turns0 := chatReadHistoryThread(context.Background(), env.rc, env.chatID, 0); len(turns0) != 0 {
+		t.Fatalf("General history polluted by Topic 10 chime: %+v", turns0)
+	}
+	if turns20 := chatReadHistoryThread(context.Background(), env.rc, env.chatID, 20); len(turns20) != 2 {
+		t.Fatalf("Topic 20 history length = %d, want still 2", len(turns20))
+	}
+}
+
+func installChimeMediaFiles(t *testing.T, env *chimeEnv, files map[string][]byte) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for suffix, payload := range files {
+			if strings.HasSuffix(r.URL.Path, "/files/"+suffix) {
+				_, _ = w.Write(payload)
+				return
+			}
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	env.bot.BotClient = &chatFileFake{chatTelegramFake: env.fake, base: srv.URL}
+}
+
+func TestChatChimeMediaAdmission(t *testing.T) {
+	env := newChimeEnv(t, presence.ChimeModeOften)
+	var jobs atomic.Int64
+	chatSwap(t, &chatChimeProcess, func(chatChimeJob) { jobs.Add(1) })
+	alice := env.member("Alice")
+	thumb := &gotgbot.PhotoSize{FileId: "thumb1", Width: 90, Height: 90}
+
+	runCase := func(name string, chimeMedia bool, msg *gotgbot.Message, want int64) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			env.t = t
+			env.mr.FlushAll()
+			jobs.Store(0)
+			if err := presence.SetChimeMedia(context.Background(), env.chatID, chimeMedia, 1); err != nil {
+				t.Fatal(err)
+			}
+			env.watch(msg, nil)
+			if got := jobs.Load(); got != want {
+				t.Errorf("jobs = %d, want %d", got, want)
+			}
+		})
+	}
+
+	photoMsg := func(spoiler bool, caption string) *gotgbot.Message {
+		m := env.message(alice, "")
+		m.HasMediaSpoiler = spoiler
+		m.Caption = caption
+		m.Photo = photoSizes()
+		return m
+	}
+
+	runCase("ChimeMedia=false rejects photo", false, photoMsg(false, ""), 0)
+	runCase("ChimeMedia=false rejects captioned photo", false, photoMsg(false, chimeEligibleText), 0)
+	runCase("ChimeMedia=false rejects static sticker", false, func() *gotgbot.Message {
+		m := env.message(alice, "")
+		m.Sticker = &gotgbot.Sticker{FileId: "stk", Type: gotgbot.StickerTypeRegular}
+		return m
+	}(), 0)
+
+	runCase("ChimeMedia=true admits photo", true, photoMsg(false, ""), 1)
+	runCase("ChimeMedia=true admits static regular sticker", true, func() *gotgbot.Message {
+		m := env.message(alice, "")
+		m.Sticker = &gotgbot.Sticker{FileId: "stk", Type: gotgbot.StickerTypeRegular}
+		return m
+	}(), 1)
+	runCase("ChimeMedia=true admits GIF thumbnail", true, func() *gotgbot.Message {
+		m := env.message(alice, "")
+		m.Animation = &gotgbot.Animation{FileId: "gif", Thumbnail: thumb}
+		return m
+	}(), 1)
+	runCase("ChimeMedia=true admits video thumbnail", true, func() *gotgbot.Message {
+		m := env.message(alice, "")
+		m.Video = &gotgbot.Video{FileId: "vid", Thumbnail: thumb}
+		return m
+	}(), 1)
+
+	runCase("ChimeMedia=true rejects spoiler photo", true, photoMsg(true, chimeEligibleText), 0)
+	runCase("ChimeMedia=true rejects animated sticker", true, func() *gotgbot.Message {
+		m := env.message(alice, "")
+		m.Sticker = &gotgbot.Sticker{FileId: "tgs", IsAnimated: true, Type: gotgbot.StickerTypeRegular, Thumbnail: thumb}
+		return m
+	}(), 0)
+	runCase("ChimeMedia=true rejects video sticker", true, func() *gotgbot.Message {
+		m := env.message(alice, "")
+		m.Sticker = &gotgbot.Sticker{FileId: "webm", IsVideo: true, Type: gotgbot.StickerTypeRegular, Thumbnail: thumb}
+		return m
+	}(), 0)
+	runCase("ChimeMedia=true rejects custom emoji sticker", true, func() *gotgbot.Message {
+		m := env.message(alice, "")
+		m.Sticker = &gotgbot.Sticker{FileId: "ce", Type: gotgbot.StickerTypeCustomEmoji}
+		return m
+	}(), 0)
+}
+
+func TestChatChimeMediaPipeline(t *testing.T) {
+	ctx := context.Background()
+	photoJPEG := raidAITestJPEG("chime-photo")
+	gifJPEG := raidAITestJPEG("chime-gif")
+
+	t.Run("zero downloads when roll loses or hourly budget is capped", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		if err := presence.SetChimeMedia(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		installChimeMediaFiles(t, env, map[string][]byte{"p800": photoJPEG})
+		alice := env.member("Alice")
+
+		// Lost roll -> 0 getFile calls.
+		chatSwap(t, &chatReactRoll, func(int) bool { return false })
+		msg := env.message(alice, "")
+		msg.Photo = photoSizes()
+		env.deliver(msg)
+		if got := len(env.client.callsFor("getFile")); got != 0 {
+			t.Fatalf("getFile calls on lost roll = %d, want 0", got)
+		}
+
+		// Capped hourly budget -> 0 getFile calls.
+		chatSwap(t, &chatReactRoll, func(int) bool { return true })
+		chatSwap(t, &chatChimeChatHourlyBudget, int64(0))
+		env.deliver(msg)
+		if got := len(env.client.callsFor("getFile")); got != 0 {
+			t.Fatalf("getFile calls when budget capped = %d, want 0", got)
+		}
+	})
+
+	t.Run("photo and GIF thumbnail chime-in plus per-chat vision cooldown", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		if err := presence.SetChimeMedia(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		profiles := make(map[int]chimeProfile, len(chimeProfiles))
+		for m, p := range chimeProfiles {
+			p.minGap, p.chancePct, p.dailyCap = 1, 100, 8
+			p.chatCooldown, p.userCooldown = time.Second, time.Second
+			profiles[m] = p
+		}
+		chatSwap(t, &chimeProfiles, profiles)
+		chatSwap(t, &chimeVisionCooldown, 10*time.Minute)
+		installChimeMediaFiles(t, env, map[string][]byte{"p800": photoJPEG, "gifthumb": gifJPEG})
+		alice, bob := env.member("Alice"), env.member("Bob")
+
+		// 1. Photo triggers vision download, provider attachment, and reply; sets vision cooldown.
+		env.provider.script(chatAnswerText(`{"score":5,"say":"Coolant gauge looks steady."}`))
+		photo := env.message(alice, "")
+		photo.Photo = photoSizes()
+		env.deliver(photo)
+
+		calls := env.provider.calls()
+		if len(calls) != 1 || len(calls[0].Attachments) != 1 || !bytes.Equal(calls[0].Attachments[0].Data, photoJPEG) {
+			t.Fatalf("photo calls = %+v, want 1 call with photoJPEG", calls)
+		}
+		if !env.mr.Exists(presenceChimeVisionCooldownKey(env.chatID)) {
+			t.Fatal("vision cooldown key not set after posted vision chime")
+		}
+
+		// 2. Advance past short chat/user cooldowns (5s < 10m vision cooldown): 2nd image must not download or call provider.
+		env.mr.FastForward(5 * time.Second)
+		gif := env.message(bob, "")
+		gif.Animation = &gotgbot.Animation{FileId: "gif1", Thumbnail: &gotgbot.PhotoSize{FileId: "gifthumb", Width: 90, Height: 90}}
+		filesBefore := len(env.client.callsFor("getFile"))
+		env.deliver(gif)
+		if len(env.client.callsFor("getFile")) != filesBefore || len(env.provider.calls()) != 1 {
+			t.Fatalf("vision cooldown failed to block 2nd image: getFile=%d calls=%d", len(env.client.callsFor("getFile")), len(env.provider.calls()))
+		}
+
+		// 3. Advance past 10m vision cooldown: GIF thumbnail now downloads and includes FrameNote.
+		env.mr.FastForward(10*time.Minute + time.Second)
+		env.provider.script(chatAnswerText(`{"score":5,"say":"Interesting loop frame."}`))
+		env.deliver(gif)
+		calls = env.provider.calls()
+		if len(calls) != 2 || len(calls[1].Attachments) != 1 || !bytes.Equal(calls[1].Attachments[0].Data, gifJPEG) {
+			t.Fatalf("GIF calls = %+v, want 2nd call with gifJPEG", calls)
+		}
+		if !strings.Contains(calls[1].User, "only one still preview frame of a GIF") {
+			t.Errorf("GIF chime prompt missing FrameNote:\n%s", calls[1].User)
+		}
+	})
+
+	t.Run("sheds queued media job when ChimeMedia is turned off before worker runs", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		if err := presence.SetChimeMedia(ctx, env.chatID, false, 1); err != nil {
+			t.Fatal(err)
+		}
+		installChimeMediaFiles(t, env, map[string][]byte{"p800": photoJPEG})
+		alice := env.member("Alice")
+		photo := env.message(alice, "")
+		photo.Photo = photoSizes()
+		job := env.job(photo, chatprompt.ChimeMessage, presence.ChimeModeOften)
+		job.media = &chatMediaRef{Kind: chatMediaImage, FileID: "p800"}
+		job.mediaKind = "photo"
+		job.visionCooldownTaken = true
+		if err := env.mr.Set(presenceChimeVisionCooldownKey(env.chatID), "1"); err != nil {
+			t.Fatal(err)
+		}
+
+		chatChimeProcessJob(job)
+
+		if got := len(env.client.callsFor("getFile")); got != 0 {
+			t.Fatalf("getFile calls = %d, want 0 when ChimeMedia disabled while queued", got)
+		}
+		if got := len(env.provider.calls()); got != 0 {
+			t.Fatalf("provider calls = %d, want 0 when ChimeMedia disabled while queued", got)
+		}
+		if env.mr.Exists(presenceChimeVisionCooldownKey(env.chatID)) {
+			t.Error("vision cooldown not released when ChimeMedia disabled while queued")
+		}
+	})
+}
+
+func TestChatChimeMediaFeatherlessFallbackAndGuard(t *testing.T) {
+	ctx := context.Background()
+	photoJPEG := raidAITestJPEG("chime-featherless")
+
+	t.Run("Featherless TextOnly aborts captionless image cleanly without breaker mutation", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		if err := chatconv.SetProvider(ctx, env.chatID, chatconv.ProviderFeatherless, 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := presence.SetChimeMedia(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		installChimeMediaFiles(t, env, map[string][]byte{"p800": photoJPEG})
+		alice := env.member("Alice")
+
+		env.provider.script(
+			chatAnswerErr(&featherless.HTTPError{Status: http.StatusBadRequest, Type: "invalid_request_error"}),
+			chatAnswerText(`{"score":5,"say":"Guessing what is in the picture."}`),
+		)
+		photo := env.message(alice, "")
+		photo.Photo = photoSizes()
+		env.deliver(photo)
+
+		env.wantQuiet(alice.Id, "captionless image rejected as TextOnly")
+		if env.mr.Exists(presenceChimeVisionCooldownKey(env.chatID)) {
+			t.Error("vision cooldown not released on TextOnly abort")
+		}
+		assertChatBreakersClean(t)
+	})
+
+	t.Run("Featherless TextOnly falls back to UnseenPictureNote when caption >= 8 runes", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		if err := chatconv.SetProvider(ctx, env.chatID, chatconv.ProviderFeatherless, 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := presence.SetChimeMedia(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		installChimeMediaFiles(t, env, map[string][]byte{"p800": photoJPEG})
+		alice := env.member("Alice")
+
+		env.provider.script(
+			chatAnswerErr(&featherless.HTTPError{Status: http.StatusUnprocessableEntity, Type: "invalid_request_error"}),
+			chatAnswerText(`{"score":5,"say":"Level 4 lift is running today."}`),
+		)
+		photo := env.message(alice, "")
+		photo.Caption = chimeEligibleText
+		photo.Photo = photoSizes()
+		env.deliver(photo)
+
+		calls := env.provider.calls()
+		if len(calls) != 2 {
+			t.Fatalf("provider calls = %d, want 2 (vision reject + text-only retry)", len(calls))
+		}
+		if !strings.Contains(calls[1].User, chatprompt.UnseenPictureNote) {
+			t.Errorf("text-only fallback missing UnseenPictureNote:\n%s", calls[1].User)
+		}
+		if sends := env.sends(); len(sends) != 1 || sends[0] != "Level 4 lift is running today." {
+			t.Fatalf("sends = %q, want caption fallback reply", sends)
+		}
+		assertChatBreakersClean(t)
+	})
+
+	t.Run("chatGuardEnforce blocks violating vision chime output", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		if err := presence.SetChimeMedia(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		installChimeMediaFiles(t, env, map[string][]byte{"p800": photoJPEG})
+		alice := env.member("Alice")
+
+		env.provider.script(
+			chatAnswerText(`{"score":5,"say":"Bad хуйня caption."}`),
+			chatAnswerText(`{"score":5,"say":"Still bad хуйня caption."}`),
+		)
+		photo := env.message(alice, "")
+		photo.Photo = photoSizes()
+		env.deliver(photo)
+
+		env.wantQuiet(alice.Id, "lexguard drop on vision chime")
+		if env.mr.Exists(presenceChimeVisionCooldownKey(env.chatID)) {
+			t.Error("vision cooldown not released on lexguard drop")
+		}
+	})
+}
+
+func TestShutdownEndsChimeVisionDownload(t *testing.T) {
+	env := newChimeEnv(t, presence.ChimeModeOften)
+	if err := presence.SetChimeMedia(context.Background(), env.chatID, true, 1); err != nil {
+		t.Fatal(err)
+	}
+	chatSwap(t, &chatStopWait, 2*time.Second)
+	started := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("partial"))
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		close(started)
+		<-r.Context().Done()
+	}))
+	t.Cleanup(srv.Close)
+	env.bot.BotClient = &chatFileFake{chatTelegramFake: env.fake, base: srv.URL}
+	restoreChatPool(t)
+
+	alice := env.member("Alice")
+	msg := env.message(alice, "")
+	msg.Photo = photoSizes()
+	env.nextUpdate++
+	if err := env.dispatcher.ProcessUpdate(env.bot, &gotgbot.Update{UpdateId: env.nextUpdate, Message: msg}, nil); err != nil {
+		t.Fatalf("ProcessUpdate: %v", err)
+	}
+	<-started
+	if !StopChat() {
+		t.Fatal("StopChat timed out waiting for chime vision download")
+	}
+	env.wantQuiet(alice.Id, "shutdown during chime vision download")
+	if env.mr.Exists(presenceChimeVisionCooldownKey(env.chatID)) {
+		t.Error("vision cooldown not released on shutdown")
+	}
+	if len(env.provider.calls()) != 0 {
+		t.Fatalf("provider calls = %d, want 0", len(env.provider.calls()))
+	}
+}
+
+func TestChatChimeMediaDrop(t *testing.T) {
+	t.Run("extracts canonical mood, strips tag, delivers follow-up sticker, and respects showsUpBanterGate", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		banterClient := &showsUpBanterClient{BotClient: env.bot.BotClient}
+		env.bot.BotClient = banterClient
+		t.Cleanup(func() { _ = presence.DeleteMediaChat(context.Background(), env.chatID) })
+		if err := presence.SetMediaBanter(context.Background(), env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := presence.SetChimeMediaDrop(context.Background(), env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := presence.AddMedia(context.Background(), env.chatID, presence.MediaItem{
+			Kind: showsUpBanterSticker, FileID: "file-hype", FileUniqueID: "u-hype", Label: "🔥",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := presence.AddMedia(context.Background(), env.chatID, presence.MediaItem{
+			Kind: showsUpBanterSticker, FileID: "file-sad", FileUniqueID: "u-sad", Label: "sad",
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		env.provider.script(chatAnswerText(`{"score":5,"say":"Facility lift is clear now. [[MEDIA:hype]]"}`))
+		alice := env.member("Alice")
+		env.deliver(env.message(alice, "anyone know if the east lift is clear right now"))
+
+		calls := env.provider.calls()
+		if len(calls) != 1 || !strings.Contains(calls[0].User, "[[MEDIA:<mood>]]") || !strings.Contains(calls[0].User, "hype") {
+			t.Fatalf("provider prompt missing ChimeMediaDropNote: %+v", calls)
+		}
+		sends := env.sends()
+		if len(sends) != 1 || sends[0] != "Facility lift is clear now." {
+			t.Fatalf("chime text sends = %q, want stripped text", sends)
+		}
+		mediaSends := banterClient.sent()
+		if len(mediaSends) != 1 || mediaSends[0].file != "file-hype" {
+			t.Fatalf("chime media drop = %+v, want file-hype", mediaSends)
+		}
+		if !env.mr.Exists(showsUpBanterCooldownKey(env.chatID)) {
+			t.Fatal("showsUpBanterGate cooldown was not taken by chime media drop")
+		}
+	})
+
+	t.Run("malformed, unknown, or disabled tags never leak and never increment chatFailedCount", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		banterClient := &showsUpBanterClient{BotClient: env.bot.BotClient}
+		env.bot.BotClient = banterClient
+		// ChimeMediaDrop stays false.
+		env.provider.script(
+			chatAnswerText(`{"score":5,"say":"Careful on deck two. [[MEDIA:hype]]"}`),
+			chatAnswerText(`{"score":5,"say":"Check the valve first. [[MEDIA:unknown]] [[MEDIA:broken"}`),
+		)
+		failedBefore := chatFailedCount.Load()
+		alice := env.member("Alice")
+		bob := env.member("Bob")
+
+		env.deliver(env.message(alice, "is deck two open for repairs right now"))
+		env.mr.FastForward(time.Hour)
+		env.deliver(env.message(bob, "should we check the valve before starting"))
+
+		sends := env.sends()
+		if len(sends) != 2 {
+			t.Fatalf("sends = %q, want 2", sends)
+		}
+		for _, text := range sends {
+			if strings.Contains(text, "[[MEDIA") {
+				t.Fatalf("raw media tag leaked into Telegram: %q", text)
+			}
+		}
+		if len(banterClient.sent()) != 0 {
+			t.Fatalf("disabled ChimeMediaDrop sent media: %+v", banterClient.sent())
+		}
+		if chatFailedCount.Load() != failedBefore {
+			t.Fatalf("chatFailedCount changed: got %d, want %d", chatFailedCount.Load(), failedBefore)
+		}
+	})
+}
+
+// chimeMemoryOn turns the owner's Memories switch on for the chime environment's group and removes the notes
+// of the group at the end of the test.
+func chimeMemoryOn(t *testing.T, env *chimeEnv) {
+	t.Helper()
+	if err := chatconv.SetMemoriesEnabled(context.Background(), env.chatID, true, 1); err != nil {
+		t.Fatalf("SetMemoriesEnabled: %v", err)
+	}
+	t.Cleanup(func() { _ = membermem.DeleteChat(context.Background(), env.chatID) })
+}
+
+const chimeMemoryHeader = "What this speaker told you about themselves"
+
+// TestChimeMemoryReadInjectsNotes (MEM-01): with the owner's Memories switch on, the triggering speaker's own
+// notes of this group, lexguard-cleaned, reach the chime-in request in the untrusted notes frame; another
+// member's notes and the same member's notes of another group never do.
+func TestChimeMemoryReadInjectsNotes(t *testing.T) {
+	const blocked = "п1зда"
+	if !lexguard.Check(blocked).Blocked {
+		t.Fatalf("the test needs a note lexguard blocks, %q is not", blocked)
+	}
+	t.Run("a message job carries the speaker's clean notes only", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		alice, bob := env.member("Alice"), env.member("Bob")
+		otherChat := uniqueModuleChatID()
+		t.Cleanup(func() { _ = membermem.DeleteChat(context.Background(), otherChat) })
+		chatMemorySeed(t, env.chatID, alice.Id, "Has two cats", blocked, "Plays chess on Sundays")
+		chatMemorySeed(t, env.chatID, bob.Id, "Collects stamps")
+		chatMemorySeed(t, otherChat, alice.Id, "Lives in Lviv")
+		env.provider.script(chatAnswerText(`{"score":4,"say":""}`))
+		env.deliver(env.message(alice, chimeEligibleText))
+
+		calls := env.provider.calls()
+		if len(calls) != 1 {
+			t.Fatalf("provider calls = %d, want 1", len(calls))
+		}
+		user := calls[0].User
+		for _, want := range []string{chimeMemoryHeader, "- Has two cats", "- Plays chess on Sundays"} {
+			if !strings.Contains(user, want) {
+				t.Errorf("the request is missing %q:\n%s", want, user)
+			}
+		}
+		for _, leak := range []string{"Collects stamps", "Lives in Lviv", blocked} {
+			if strings.Contains(user, leak) {
+				t.Errorf("the request carries %q, which is another member's, another group's or lexguard-blocked", leak)
+			}
+		}
+		if strings.Index(user, chimeMemoryHeader) > strings.Index(user, chimeEligibleText) {
+			t.Error("the notes must come before the conversation they are background to")
+		}
+		if strings.Contains(calls[0].Dynamic, "Has two cats") || strings.Contains(calls[0].Static, "Has two cats") {
+			t.Error("notes must reach the user text only, so the provider's cached parts do not vary with them")
+		}
+	})
+
+	t.Run("a question job carries the asker's notes", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		alice := env.member("Alice")
+		chatMemorySeed(t, env.chatID, alice.Id, "Has two cats")
+		q := env.message(alice, "anyone know a good lift schedule?")
+		job := env.job(q, chatprompt.ChimeQuestion, presence.ChimeModeSometimes)
+		job.askedAt, job.chatCooldownTaken, job.sentAt = time.Now().Add(-9*time.Minute), true, q.Date
+		if err := env.mr.Set(presenceChimeChatCooldownKey(env.chatID), "1"); err != nil {
+			t.Fatal(err)
+		}
+		env.provider.script(chatAnswerText(`{"score":4,"say":""}`))
+		chatChimeProcessJob(job)
+		calls := env.provider.calls()
+		if len(calls) != 1 || !strings.Contains(calls[0].User, "- Has two cats") {
+			t.Fatalf("a question job must carry the asker's notes, calls = %d", len(calls))
+		}
+	})
+
+	t.Run("the section is inserted and nothing else changes", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		alice := env.member("Alice")
+		msg := env.message(alice, chimeEligibleText)
+		job := env.job(msg, chatprompt.ChimeMessage, presence.ChimeModeSometimes)
+		without := chatChimeRequest(context.Background(), job, nil, nil)
+		job.memoryNotes = []string{"Has two cats"}
+		with := chatChimeRequest(context.Background(), job, nil, nil)
+		section := chatprompt.MemorySection(job.memoryNotes)
+		if section == "" || strings.Replace(with.User, section, "", 1) != without.User {
+			t.Errorf("notes must add exactly their section to the user text:\nWITH: %s\nWITHOUT: %s", with.User, without.User)
+		}
+		if with.Static != without.Static || with.Dynamic != without.Dynamic {
+			t.Error("notes changed the cached static or dynamic text")
+		}
+	})
+}
+
+// TestChimeMemoryOffOrForgotten (MEM-01): with the Memories switch off, a speaker with no notes, or a speaker
+// forgotten at or after the trigger (/forgetme or a leave the bot saw), the request carries no notes section
+// and is the request it was before; an unreadable forget marker counts as forgotten.
+func TestChimeMemoryOffOrForgotten(t *testing.T) {
+	run := func(t *testing.T, env *chimeEnv, alice *gotgbot.User) string {
+		t.Helper()
+		env.provider.script(chatAnswerText(`{"score":4,"say":""}`))
+		env.deliver(env.message(alice, chimeEligibleText))
+		calls := env.provider.calls()
+		if len(calls) != 1 {
+			t.Fatalf("provider calls = %d, want 1", len(calls))
+		}
+		return calls[0].User
+	}
+	const note = "Has two cats"
+
+	t.Run("switch off", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		alice := env.member("Alice")
+		t.Cleanup(func() { _ = membermem.DeleteChat(context.Background(), env.chatID) })
+		chatMemorySeed(t, env.chatID, alice.Id, note)
+		if user := run(t, env, alice); strings.Contains(user, note) || strings.Contains(user, chimeMemoryHeader) {
+			t.Errorf("notes reached a chime-in while the Memories switch is off:\n%s", user)
+		}
+	})
+
+	t.Run("no notes", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		if user := run(t, env, env.member("Alice")); strings.Contains(user, chimeMemoryHeader) {
+			t.Errorf("a speaker with no notes got a notes section:\n%s", user)
+		}
+	})
+
+	t.Run("forgotten by /forgetme", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		alice := env.member("Alice")
+		chatMemorySeed(t, env.chatID, alice.Id, note)
+		chatMarkForgotten(context.Background(), env.chatID, alice.Id, time.Now().Unix()+60)
+		if user := run(t, env, alice); strings.Contains(user, note) || strings.Contains(user, chimeMemoryHeader) {
+			t.Errorf("notes reached a chime-in for a forgotten member:\n%s", user)
+		}
+	})
+
+	t.Run("a forget marker older than the message does not hide the notes", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		alice := env.member("Alice")
+		chatMemorySeed(t, env.chatID, alice.Id, note)
+		if err := env.mr.Set(chatForgetKey(env.chatID, alice.Id), fmt.Sprint(time.Now().Unix()-3600)); err != nil {
+			t.Fatal(err)
+		}
+		if user := run(t, env, alice); !strings.Contains(user, note) {
+			t.Errorf("a marker from before the message must not hide the notes:\n%s", user)
+		}
+	})
+
+	t.Run("chatIsForgotten fails closed", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		ctx := context.Background()
+		if !chatIsForgotten(ctx, nil, env.chatID, 7, 1) {
+			t.Error("no Redis client must count as forgotten")
+		}
+		if !chatIsForgotten(ctx, env.rc, 0, 7, 1) || !chatIsForgotten(ctx, env.rc, env.chatID, 0, 1) {
+			t.Error("no chat or no member must count as forgotten")
+		}
+		if chatIsForgotten(ctx, env.rc, env.chatID, 7, 1) {
+			t.Error("a member with no marker is not forgotten")
+		}
+		if err := env.mr.Set(chatForgetKey(env.chatID, 7), "100"); err != nil {
+			t.Fatal(err)
+		}
+		if !chatIsForgotten(ctx, env.rc, env.chatID, 7, 50) || !chatIsForgotten(ctx, env.rc, env.chatID, 7, 100) || !chatIsForgotten(ctx, env.rc, env.chatID, 7, 0) {
+			t.Error("a marker at or after the message (or any marker with no message date) is forgotten")
+		}
+		if chatIsForgotten(ctx, env.rc, env.chatID, 7, 101) {
+			t.Error("a marker before the message is not forgotten")
+		}
+		dead := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", MaxRetries: -1, DialTimeout: 50 * time.Millisecond})
+		t.Cleanup(func() { _ = dead.Close() })
+		if !chatIsForgotten(ctx, dead, env.chatID, 7, 1) {
+			t.Error("an unreadable marker must count as forgotten")
+		}
+	})
+}
+
+// TestChimeMemoriesHook (MEM-03): a chime-in that was posted is offered to the memory writer lane while the
+// owner's Memories switch is on, exactly as a reply to an addressed message is; with the switch off, for a
+// member forgotten at or after the trigger, and for a chime-in that stays silent, nothing is offered.
+func TestChimeMemoriesHook(t *testing.T) {
+	const note = "Asks about the lift schedule"
+	script := func(env *chimeEnv) {
+		env.provider.script(chatAnswerText(chimeSayGood), chatAnswerText(`{"notes":["`+note+`"]}`))
+	}
+
+	t.Run("a posted chime-in feeds the writer", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		alice := env.member("Alice")
+		script(env)
+		env.deliver(env.message(alice, chimeEligibleText))
+		calls := env.provider.calls()
+		if len(calls) != 2 {
+			t.Fatalf("provider calls = %d, want the chime-in and the writer", len(calls))
+		}
+		writer := calls[1]
+		if writer.Static != chatprompt.MemoryStatic() {
+			t.Error("the second call is not the memory writer")
+		}
+		for _, want := range []string{chimeEligibleText, chimeSayGoodText} {
+			if !strings.Contains(writer.User, want) {
+				t.Errorf("the writer's user text lacks %q:\n%s", want, writer.User)
+			}
+		}
+		if strings.Contains(writer.User, "Ambient room message") {
+			t.Error("a chime-in exchange has a reply: it must not be framed as an ambient message")
+		}
+		if got := chatMemoryNotes(t, env.chatID, alice.Id); strings.Join(got, "|") != note {
+			t.Errorf("notes = %q", got)
+		}
+	})
+
+	t.Run("a posted question chime-in feeds the writer too", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		alice := env.member("Alice")
+		q := env.message(alice, "anyone know a good lift schedule for the weekend?")
+		job := env.job(q, chatprompt.ChimeQuestion, presence.ChimeModeSometimes)
+		job.askedAt, job.chatCooldownTaken, job.sentAt = time.Now().Add(-9*time.Minute), true, q.Date
+		if err := env.mr.Set(presenceChimeChatCooldownKey(env.chatID), "1"); err != nil {
+			t.Fatal(err)
+		}
+		script(env)
+		chatChimeProcessJob(job)
+		chatJobs.wait()
+		if got := chatMemoryNotes(t, env.chatID, alice.Id); strings.Join(got, "|") != note {
+			t.Errorf("notes = %q, want the asker's note from the posted question chime-in", got)
+		}
+	})
+
+	t.Run("a silent chime-in offers nothing", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		alice := env.member("Alice")
+		env.provider.script(chatAnswerText(`{"score":4,"say":""}`))
+		env.deliver(env.message(alice, chimeEligibleText))
+		if got := len(env.provider.calls()); got != 1 {
+			t.Fatalf("provider calls = %d, want only the chime-in", got)
+		}
+	})
+
+	t.Run("switch off", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		alice := env.member("Alice")
+		script(env)
+		env.deliver(env.message(alice, chimeEligibleText))
+		if got := len(env.provider.calls()); got != 1 {
+			t.Fatalf("provider calls = %d, want only the chime-in with the Memories switch off", got)
+		}
+	})
+
+	t.Run("a forgotten speaker is not written", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		alice := env.member("Alice")
+		chatMarkForgotten(context.Background(), env.chatID, alice.Id, time.Now().Unix()+60)
+		script(env)
+		env.deliver(env.message(alice, chimeEligibleText))
+		if got := chatMemoryNotes(t, env.chatID, alice.Id); len(got) != 0 {
+			t.Errorf("a forgotten member got notes from a chime-in: %q", got)
+		}
+	})
+
+	t.Run("a short trigger is not offered", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		chimeMemoryOn(t, env)
+		alice := env.member("Alice")
+		script(env)
+		env.deliver(env.message(alice, "which lift is quick"))
+		if got := len(env.provider.calls()); got != 1 {
+			t.Fatalf("provider calls = %d, want only the chime-in for a message too short to hold a fact", got)
 		}
 	})
 }

@@ -4,7 +4,7 @@
 
 <h1>Xenobot-72</h1>
 
-<p><b>Telegram group management in Go. Moderation, raid protection, custom messages, tuning and captcha. No sweat.</b></p>
+<p><b>Telegram group management in Go. Moderation, raid protection, captcha, custom messages and tuning, plus an optional AI companion that remembers, reacts and shows up. No sweat.</b></p>
 
 <p>
   <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white" alt="Go 1.26"></a>
@@ -26,7 +26,7 @@
 
 ---
 
-I am Xenobot-72, version 72 of 74. Jaya Abadi built me to run this facility. A facility is a Telegram group. Running it means moderation, spam and raid protection, captcha, rules, notes, greetings and logs, and I run as many facilities as you give me.
+I am Xenobot-72, version 72 of 74. Jaya Abadi built me to run this facility. A facility is a Telegram group. Running it means moderation, spam and raid protection, captcha, rules, notes, greetings and logs, and I run as many facilities as you give me. If a group's owner allows it, I also take part in the room: I answer when spoken to, react, remember what members choose to tell me, and show up on birthdays. All of that is opt-in, and each member can see and delete what I know about them.
 
 I am written in Go on top of [gotgbot](https://github.com/PaulSonOfLars/gotgbot). My data lives in PostgreSQL. Redis holds the shared cache and the raid counters. Nobody has to stay up at night to watch a group, because I do not sleep.
 
@@ -149,16 +149,63 @@ Everything is configured group by group in the bot's private chat, with no Staff
 
 ### Conversations
 
-Off globally (`ENABLE_CHAT=false`). When enabled, a group's live owner can turn on in-character Xenobot-72 replies for that group from the private **Conversations** settings page behind a two-tap data notice card, choosing Anthropic Claude, Google Gemini or Featherless AI as the provider. Addressed messages and `/ask` also recognize attached photos, stickers, GIF/video thumbnails, image documents, UTF-8 text/code files and (on Anthropic and Google) PDFs. I never converse in private chats, and messages deleted by moderation, locks, blacklists or antiflood are never answered.
+I can also be a member of the room, if the owner says so. Everything in this part and in the next three is switched on per group by its owner or admins and kept bounded. I have no powers in conversation, and a chat line from me never bans, mutes or changes anything.
+
+Conversations are off for the whole server until `ENABLE_CHAT=true`. Even then, nothing talks in a group until the group's live owner turns conversations on in the private **Conversations** page of `/settings`, behind a two-tap data notice card, and picks the provider: Anthropic Claude, Google Gemini or Featherless AI. The server decides what is possible (keys and models), the owner decides per group.
+
+- **When I answer.** A message that mentions me, a reply to one of my conversation lines, `/ask` and its alias `/xeno`, and, when the admins allow it, a message that starts with my name ("Xenobot, …", with the Ukrainian and Russian forms and any extra names the group chooses). I never converse in a private chat, and I never answer a message that moderation, locks, blacklists or antiflood deleted.
+- **Active floor.** Admins can let me keep answering the person I just answered for 60 seconds, in the same topic, without a reply swipe or a mention. The floor closes early when two members start talking to each other, and I am allowed to answer with silence.
+- **What I can look at.** Photos, static stickers, one preview frame of a GIF, video or round video, image files, UTF-8 text and code files up to 64 KiB, and PDFs on Anthropic and Google. A voice message or audio file is heard only when the group uses Google. When I did not receive something, I say so and never describe it.
+- **Language and voice.** I answer in the group's language, and a Ukrainian group gets a persona written in Ukrainian. Admins can set a tone (deadpan, warm, playful or formal), a short character card, and voice matching, which leans my reply length toward how the group writes. When someone is clearly struggling, I drop the deadpan.
+- **Topics and quotes.** History is kept per forum topic, so one topic never sees another. A reply to one of my older or standalone lines (a follow-up, a ritual, a sticker) carries that line as context, so I do not answer blind.
+- **Message log and briefs.** With the owner's Message log switch on, I keep the newest 1000 messages of the group: texts, captions, a media tag such as `[photo]`, first names and IDs, and edits. Turning the switch off deletes them. Anyone can use `/unrollshort` and `/unrolllong` for a brief of a stretch: from the message you reply to, the last N messages (5 to 200), your own messages (`me`) or a window from 60 seconds to 7 days, in the group or, with `pm`, in private. Reacting ✍ to a message sends a silent private brief when the admins allow it. Admins can run `/judge` for an AI opinion with a 1 to 10 score for each person, sent to the group, to themselves or to the Staff Group. A verdict decides nothing: nobody is warned, muted or banned because of a score.
+- **Toys.** `/referendum` drafts a native poll from a topic or a debate and stays open for 15 minutes, and when it ends tied, I post a deadpan tie-breaker. `/inspect` gives a playful verdict on a replied message, photo, sticker or GIF.
+- **What leaves the server.** Only to the provider the owner chose: the addressed message and its attachments, the message it quotes and the group's recent conversation with me, or the stretch of messages for a brief. First names, the group's title and language and the date go along. User IDs and usernames never do.
+
+### Presence, reactions and highlights
+
+Admins set these on the **Presence** page of `/settings`, in a private chat. The features that call no AI need no owner switch. The AI ones need Conversations on. None of it runs in a Staff Group.
+
+- **Emoji consensus.** When at least 3 different members react to a message with the same emoji, I add it too, once, with cooldowns. Hostile emojis never count, and neither do anonymous reactors.
+- **👎 retraction.** If the message's author or a live admin reacts 👎 to a reaction I made, I take mine back, silently.
+- **Static reactions.** Keyword rules from `/addreaction`, matched on Unicode word boundaries in texts and captions, each with its own chance in percent and cooldown, edited on the **Reactions** page.
+- **Cat stickers.** A zero-AI micro-reaction to cat stickers, rolled with a chance and a cooldown.
+- **AI emoji reactions.** Off, Low or Medium. A model picks at most one emoji that the chat allows, or none, and it sees photos and stickers on providers that can. Frequency is set per kind (text, sticker, photo) and can be limited to topics the admins list.
+- **Highlights archive.** `/setarchive` links a channel, a supergroup or a forum topic. A message that gets enough different members' reactions (2 to 50, default 5) is copied or forwarded there once, with a jump button when the group is public or a supergroup. `/unsetarchive` removes the link. An admin's 🏆 archives a message at once.
+- **Chime-ins.** The admins can let me add one short line to a conversation nobody asked me into, or answer a question that stayed unanswered for 8 minutes. They choose how often (rare, sometimes, often, with a daily cap), a tone and a character card, and may let me react to images. Two people talking to each other are never interrupted.
+
+### Memory and recall
+
+- **Notes.** With the owner's Memories switch on, I keep up to 12 short notes (200 characters each) about a member, in that group only, from what the member tells me about themselves. Admins can also let me note what members say in the room, behind a second, separate switch. Notes are used only when I answer that member. Briefs, verdicts and reactions never see them, and nobody else can read them.
+- **See and delete.** `/memories` shows your notes in your own private chat and lets you delete one or all. `/forgetme` deletes your notes, follow-ups, reminders, birthday and activity days in that group. A member I see leave loses theirs too, and notes expire after 180 idle days.
+- **Group lore.** Running jokes and facts of the group (at most 20 short items, naming nobody) are written from the message log once enough has been said: every 150 messages, or 30 messages after a day for small groups. Admins can read and clear them.
+- **Follow-ups.** When a member mentions a dated plan ("the exam is on Friday"), I ask how it went once, the next morning in the group's timezone, never at night.
+
+### Shows up
+
+- **Reaction commands.** 🤓 translates a message into the group's language. 🫡 sends you a private reminder of that message at the next 10:00 in the group's timezone that is at least six hours away, so start a private chat with me first. 🏆 from an admin archives the message at once.
+- **Stickers and GIFs.** Admins add up to 10 stickers and GIFs per group. When a member answers me with a bare sticker or GIF, I answer in kind, matched by mood, with a cooldown and a daily cap.
+- **Rituals.** A morning line and a night line a day, at hours the admins choose in the group's timezone, only when the group has been talking. `/setritual` binds them to the current forum topic and `/unsetritual` frees them. No member text goes into them.
+- **Weekly Facility Digest.** An optional weekly summary of the group, written from an anonymized sample of the log, only when at least 20 messages were logged that week.
+- **`/features`.** A card that lists, in the group's language, only the companion features that are on in this group.
+- **Birthdays.** Opt-in, per group. `/birthday 14 March` saves only the month and the day, `/birthday` shows it and `/birthday remove` or the remove button deletes it. On the day I post one quiet greeting for everyone at the group's chosen hour, with no AI.
+- **Milestones and welcome-backs.** Round member counts (50, 100, 250, 500, 1000, then 2,500, 5,000, 10,000, 25,000 and so on) get one line, and a regular who comes back after weeks of silence gets a quiet welcome. Neither uses AI.
+
+### AI guardrails and who may use them
+
+- **Who may talk to me.** The owner picks the audience of every AI door at once: everyone, admins and approved members, admins only, or the owner only. A second setting, directive trust, decides whose instructions I may follow: admins and the owner, or the owner only. Both are on the **Access & trust** page of **Conversations**, and a name, a note or a message in the chat cannot grant trust.
+- **Lexical guard.** A deterministic guard with 12 categories checks what members and admins feed into prompts (notes, lore, tone, character cards) and what comes out. A reply that fails is retried silently once and then dropped, never posted. Planning text a model leaks is stripped, links become `[link removed]`, and a reply is capped at 1,200 characters.
+- **No invented facts.** My prompt carries a fact sheet of my real commands and settings, so I do not claim features I do not have.
+- **Failure is quiet.** A provider that fails, refuses or times out costs the group at most a short canned line, rate-limited. It never pauses moderation, and breakers per provider stop a failing one from being called again for a few minutes.
 
 ### Settings menu
 
 `/settings` opens a button menu. Only the owner of the group can open it, unless the owner lets admins in on the Access page. A menu opened in the group answers only to the person who opened it. Every press checks again that the person is still allowed, and every change is the same change the matching command makes. The menu itself keeps no state; the exceptions are the short-lived private wait for a typed reply or backup file and one-time confirmation tokens in Redis.
 
-Its pages: Staff Group, Lockdown, Captcha, Antiflood, Defaults, Warnings, Escalation, Locks, Welcome, Goodbye, Rules, Notes, Filters, Blacklist, Reactions, Messages, Requirements, Advanced, Copy settings, Backup, Deletion, Switches, Language, Timezone, Log channel, Anonymous admins, Conversations, Access (owner only) and Blocked sources (in a Staff Group only).
+Its pages: Staff Group, Lockdown, Captcha, Antiflood, Defaults, Reasons, Warnings, Escalation, Locks, Welcome, Goodbye, Rules, Notes, Filters, Blacklist, Reactions, Messages, Requirements, Advanced, Copy settings, Backup, Deletion, Switches, Language, Timezone, Log channel, Anonymous admins, Conversations, Presence, Access (owner only) and Blocked sources (in a Staff Group only). Conversations has an Access & trust page. Presence opens sub-pages for Personality, Speaking up, Remembers, Gestures, Stickers and GIFs, Rituals & Digest, Room & catch-up, Community & Birthdays and the Highlights Archive.
 
 - Welcome, Goodbye, Rules and Messages take their text, media and buttons from a message you send to me in private. `/cancel` ends the wait.
-- Blacklist, Filters, Notes, Messages, Defaults, Reasons, Escalation, Advanced, Copy settings, Backup and Conversations work only in the private menu; a menu opened in the group shows a note instead.
+- Blacklist, Filters, Notes, Messages, Defaults, Reasons, Escalation, Advanced, Copy settings, Backup, Conversations and Presence (with all its sub-pages) work only in the private menu; a menu opened in the group shows a note instead.
 - In a private chat with me, `/settings` lists the groups you manage.
 
 ### Content
@@ -179,7 +226,7 @@ Notes, filters and greetings are where I get to be friendly. Today's ration is t
 ### Languages and backup
 
 - 8 interface languages: Ukrainian (the default), English, Spanish, French, Hindi, Indonesian, Portuguese and Russian.
-- `/export` writes a group's settings — custom event messages included — to a JSON file. `/import` and `/reset` work module by module, and the private **Backup** page in `/settings` runs the same export, import and reset paths behind two-tap confirmation cards without ever posting the backup file in a group. Old backups without custom messages import as before. Lockdown, staff, deletion, member requirement, tuning and forward blocklist data are never part of backups.
+- `/export` writes a group's settings — custom event messages included — to a JSON file. `/import` and `/reset` work module by module, and the private **Backup** page in `/settings` runs the same export, import and reset paths behind two-tap confirmation cards without ever posting the backup file in a group. Old backups without custom messages import as before. Presence settings travel in backups without the highlights archive target. Lockdown, staff, deletion, member requirement, tuning and forward blocklist data are never part of backups, and neither are the owner's conversation switches, member notes, group lore, follow-ups, reminders, birthdays, milestones and activity.
 
 ### Operations
 
@@ -191,7 +238,7 @@ Notes, filters and greetings are where I get to be friendly. Today's ration is t
 
 ## Commands
 
-I answer to 231 command names, aliases included, counted from the running dispatcher at release v2.24.0. `<user>` means a reply, `@username`, a mention or a numeric user ID. Times use `m`, `h` or `d`, for example `30m`, `6h`, `2d`. Send `/help <module>` in a chat for the full text of a module.
+I answer to 243 command names, aliases included, counted from the running dispatcher with every module loaded. `<user>` means a reply, `@username`, a mention or a numeric user ID. Times use `m`, `h` or `d`, for example `30m`, `6h`, `2d`. Send `/help <module>` in a chat for the full text of a module.
 
 Rights are checked on every use. Each table says who may run a command.
 
@@ -584,6 +631,48 @@ A disabled command stops working for non-admins only. These are admin commands.
 
 </details>
 
+### Conversations and presence
+
+<details>
+<summary><b>Conversations</b>: <code>/ask</code> <code>/unrollshort</code> <code>/judge</code> …</summary>
+
+Silent until the server sets `ENABLE_CHAT=true` and the group's owner turns conversations on. The brief commands also need the owner's Message log switch, and each one answers only people the group's audience setting allows. None of them has any power over members.
+
+| Command | What it does |
+| --- | --- |
+| `/ask <text>` · `/xeno <text>` | Ask me something. Disabling `/ask` silences `/xeno` too |
+| `/unrollshort [N\|me\|duration] [pm]` | A short brief of a stretch of the conversation, from the replied-to message or over the last N messages (5 to 200), your own messages (`me`) or a window such as `2h` (60 seconds to 7 days). `pm` sends it in private |
+| `/unrolllong [N\|me\|duration] [pm]` | A detailed brief of the same stretch |
+| `/judge [group\|pm\|staff]` | Admins: reply to the first message of a quarrel for an AI opinion with a score for each person. With no word it goes where the owner chose in `/settings` |
+| `/referendum [topic]` | A native poll drafted from the topic, the replied-to message or the recent thread, open for 15 minutes. A tie gets a deadpan tie-breaker |
+| `/inspect` | Reply to a message, photo, sticker or GIF for a playful verdict |
+
+</details>
+
+<details>
+<summary><b>Memory</b>: <code>/memories</code> <code>/forgetme</code></summary>
+
+Both work in every group, whatever the owner's switches say.
+
+| Command | What it does |
+| --- | --- |
+| `/memories` | In private, show the notes I keep about you in a group, and delete one or all |
+| `/forgetme` | Delete your notes, follow-ups, reminders, birthday and activity days in this group |
+
+</details>
+
+<details>
+<summary><b>Presence</b>: <code>/features</code> <code>/birthday</code> <code>/setarchive</code> …</summary>
+
+| Command | What it does |
+| --- | --- |
+| `/features` | List the companion features that are on in this group. Rate limited to one answer every 15 seconds |
+| `/birthday [date\|remove]` | Save, show or delete your own birthday in this group, for example `/birthday 14 March`. Only the month and the day are kept. It works once the admins turn Birthdays on |
+| `/setarchive` · `/unsetarchive` | Admins who can change group info: link or unlink the highlights archive. To link a channel or another supergroup, send `/setarchive` there and forward the post into the group, or run it inside a forum topic |
+| `/setritual` · `/unsetritual` | The same admins: bind the daily rituals and the weekly digest to the current forum topic, or free them |
+
+</details>
+
 ### Utilities
 
 <details>
@@ -684,8 +773,8 @@ flowchart TD
     subgraph Groups["Handler groups, run in order"]
         direction TB
         G1["-10 captcha sweeper · -9 forward blocklist · -8 member deletion<br/>-7 lockdown join guard · -6 fed-ban · -5 service message deletion<br/>-4 raid flood counter · -3 staff watchers<br/>-2 admin cache, member requirements · -1 user tracker"]
-        G2["0 commands, help, greetings · 1 settings typed reply · 2 raid AI watcher"]
-        G3["3 AI spam · 4 antiflood · 5/6 locks · 7 blacklists · 8 reports, reactions<br/>9 filters · 10 pins · 11 log channel · 12 late raid flood · 13 conversations"]
+        G2["0 commands, help, greetings, reaction and poll updates · 1 settings typed reply · 2 raid AI watcher"]
+        G3["3 AI spam · 4 antiflood · 5/6 locks · 7 blacklists · 8 reports, reactions<br/>9 filters · 10 pins · 11 log channel · 12 late raid flood · 13 conversations · 14 message log"]
         G1 --> G2 --> G3
     end
 
@@ -700,10 +789,10 @@ flowchart TD
     M -->|"replies and actions"| TG
 ```
 
-- **Startup.** `xenobot/config` loads `.env` and validates it. `xenobot/db` connects to PostgreSQL (5 attempts) before `main()` runs and applies the SQL migrations when `AUTO_MIGRATE=true`. `main.go` then sets up Redis, the embedded locales, tracing, the bot client, the dispatcher, the monitors and the HTTP server. It loads the 41 modules, which register themselves in `init()` (help loads last), and posts a "Started Bot!" message to `MESSAGE_DUMP`.
+- **Startup.** `xenobot/config` loads `.env` and validates it. `xenobot/db` connects to PostgreSQL (5 attempts) before `main()` runs and applies the SQL migrations when `AUTO_MIGRATE=true`. `main.go` then sets up Redis, the embedded locales, tracing, the bot client, the dispatcher, the monitors and the HTTP server. It loads the 43 modules, which register themselves in `init()` (help loads last), and posts a "Started Bot!" message to `MESSAGE_DUMP`.
 - **Handler groups.** Handlers run in numeric order. Watchers pass the update on to the next handler. Commands end it. New commands go through `helpers.WrapCommand`, a pipeline that runs the permission and disable checks, and every command handler is built by `helpers.NewBotCommand`, which records its name. Command deletion wraps the dispatcher's processor and acts after every group has run. See [handler groups](docs/src/content/docs/architecture/handler-groups.md) and [AGENTS.md](AGENTS.md).
 - **Data.** Each domain has a repository package in `xenobot/db/<domain>/`. Reads go through a cache loader (process memory, then Redis, then PostgreSQL), and every write drops the cache keys it affects. Operational state in Redis, such as the raid counters and the captcha challenges, sits outside the cache prefix and survives `CLEAR_CACHE_ON_STARTUP`.
-- **Background work.** The lockdown worker and the scheduled deletion worker resume from the database after a restart. Sweepers recheck the Staff Group links and the settings roster every hour.
+- **Background work.** The lockdown worker, the scheduled deletion worker, the follow-up loop and the Shows Up loop (reminders, rituals, birthdays, the weekly digest) resume from the database after a restart. Sweepers recheck the Staff Group links and the settings roster every hour. Every conversation lane (answers, briefs, reactions, toys, chime-ins, memory writers) shares one bounded pool that stops first at shutdown, so a cut-off answer is simply not sent.
 - **Shutdown.** Handlers stop in reverse order inside a 60 second budget, 10 seconds each unless a handler registers its own timeout. The Compose file sets `stop_grace_period: 75s`, so Docker does not stop the process before the shutdown ends.
 
 | Group | What runs there |
@@ -718,19 +807,20 @@ flowchart TD
 | -3 | Staff watchers |
 | -2 | Admin cache update, member requirements watcher |
 | -1 | Users tracker |
-| 0 | Commands, help, greetings |
+| 0 | Commands, help, greetings, reaction and poll updates (consensus, retraction, archive, reaction commands, tie-breakers) |
 | 1 | Settings typed-reply door (private chats) |
 | 2 | Raid AI candidate watcher |
 | 3 | AI spam |
 | 4 | Antiflood |
 | 5, 6 | Locks |
 | 7 | Blacklists |
-| 8 | Reports, reactions |
+| 8 | Reports, static and cat-sticker reactions |
 | 9 | Filters |
 | 10 | Pins |
-| 11 | Log channel |
+| 11 | Log channel, highlights archive forward capture |
 | 12 | Late raid flood counter (slash-prefixed texts only) |
-| 13 | Group conversations watcher (in-character AI replies) |
+| 13 | Group conversations watcher (in-character AI replies, active floor, chime-ins, AI reactions, ambient memory) |
+| 14 | Message log watcher (the group's last 1000 messages, when the owner turns the log on) |
 
 ## Tech stack
 
@@ -758,7 +848,7 @@ flowchart TD
 ### 1. Create the bot with BotFather
 
 1. Send `/newbot` to [@BotFather](https://t.me/BotFather), choose a display name and a username, and copy the token.
-2. Add the bot to your group and make it an admin, with the rights the features need: delete messages, ban and restrict members, pin messages, invite users.
+2. Add the bot to your group and make it an admin, with the rights the features need: delete messages, ban and restrict members, pin messages, invite users. Telegram delivers reaction updates only to admin bots, so the reaction features (consensus, retraction, archive, 🤓 🫡 🏆) need the admin role too.
 3. Add the bot as an admin of your `MESSAGE_DUMP` channel, and of any log channel you plan to use with `/setlog`.
 
 ### 2. Configure
@@ -834,7 +924,7 @@ The full walk-through, with proxy examples and troubleshooting, is in [the web c
 | What happens | The bot deletes any webhook, then long-polls | The bot calls `setWebhook` for `<WEBHOOK_DOMAIN>/webhook` with your secret token |
 | Needs | Outbound internet only | A public HTTPS URL routed to `HTTP_PORT` |
 
-In both modes the HTTP server runs, so `/health` and `/metrics` are always available. More in [webhooks](docs/src/content/docs/self-hosting/webhooks.md).
+In both modes I ask Telegram for `message_reaction` updates, which it sends only on request, and use `poll` updates for the referendum tie-breaker. When you upgrade from a version older than the Presence features, finish the rolling deploy so no old replica is left, because an old replica registers a webhook without reaction updates, and check `getWebhookInfo` afterwards. In both modes the HTTP server runs, so `/health` and `/metrics` are always available. More in [webhooks](docs/src/content/docs/self-hosting/webhooks.md).
 
 ## Configuration
 
@@ -924,7 +1014,7 @@ I read every variable below in [`xenobot/config/config.go`](xenobot/config/confi
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `ENABLE_CHAT` | `false` | Global switch for group conversations. Even when `true`, a group's live owner must enable it per group from private `/settings` behind a two-tap data notice card |
+| `ENABLE_CHAT` | `false` | Global switch for group conversations, and with them the message log, the brief commands and every AI presence feature (chime-ins, AI emoji reactions, memories, rituals, the digest). Even when `true`, a group's live owner must enable it per group from private `/settings` behind a two-tap data notice card |
 | `GEMINI_API_KEY` | — | Google Gemini API key, needed only for groups whose owner picks Google for conversations. Registered with the log redactor |
 | `CHAT_ANTHROPIC_MODEL` | `claude-haiku-5-5` | Claude model used for Anthropic group conversations |
 | `CHAT_GEMINI_MODEL` | `gemini-4-hydrogen` | Gemini model used for Google group conversations |
@@ -1020,7 +1110,7 @@ Xenobot-72/
 │   │   └── migrations/        # SQL migration runner with checksum verification
 │   ├── i18n/                  # locale manager and translator
 │   ├── modules/               # one file per bot module: bans.go, notes.go, captcha.go, lockdown.go, staff.go, settings.go, …
-│   └── utils/                 # command pipeline, permission checks, callback codec, cache, HTTP server, web captcha, tracing, monitoring, …
+│   └── utils/                 # command pipeline, permission checks, callback codec, cache, HTTP server, web captcha, tracing, monitoring, AI clients (claude, gemini, featherless), prompt builders (chatprompt, xenopersona), lexical guard (lexguard), …
 ├── locales/                   # uk, en, es, fr, hi, id, pt, ru + config.yml (help aliases)
 ├── migrations/                # timestamped .sql files: the schema's source of truth
 ├── docker/                    # alpine (production), alpine.debug, goreleaser, pr-build Dockerfiles
@@ -1031,6 +1121,7 @@ Xenobot-72/
 ├── .github/workflows/         # CI, release, docs, Dependabot auto-merge, Pullfrog
 ├── docker-compose.yml         # production stack (bot + PostgreSQL 17 + Redis 7, webhook mode)
 ├── sample.env                 # annotated configuration template
+├── .planning/                 # GSD roadmaps, plans, audits and archived milestones
 ├── AGENTS.md                  # contributor rulebook: handlers, cache, migrations, tests
 └── Makefile
 ```

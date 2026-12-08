@@ -7,7 +7,7 @@ import (
 	"errors"
 	"os"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"testing"
 	"time"
 
@@ -308,6 +308,10 @@ func TestChatMemoryAcceptNotes(t *testing.T) {
 		"Uses <b>bold</b> a lot",
 		"Has 3 cats and 2 dogs",
 		"likes hiking",
+		"Reads docs at WWW.EXAMPLE.ORG daily",
+		"Hangs out at T.ME/beeclub",
+		"Opens tg://resolve links",
+		"Mail me at bob at example dot com @ home",
 	}
 	got := chatMemoryAcceptNotes(in)
 	if strings.Join(got, "|") != "Likes hiking|Has 3 cats and 2 dogs" {
@@ -350,18 +354,35 @@ func TestChatMemoryLogsCarryIDsOnly(t *testing.T) {
 	}
 }
 
+// chatMemoryLogHook collects log lines into *lines until off.Store(true). Fire checks the switch and appends under the
+// switch's own lock, and Store takes that lock, so once Store(true) has returned no line is appended any more and the
+// test may read *lines without a race.
 type chatMemoryLogHook struct {
 	lines *[]string
-	off   atomic.Bool
+	off   chatMemoryLogSwitch
+}
+
+// chatMemoryLogSwitch is the hook's off switch: a mutex-guarded flag that also serialises the appends.
+type chatMemoryLogSwitch struct {
+	mu sync.Mutex
+	v  bool
+}
+
+// Store turns the switch; it returns after any append in flight has finished.
+func (s *chatMemoryLogSwitch) Store(v bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.v = v
 }
 
 func (h *chatMemoryLogHook) Levels() []logrus.Level { return logrus.AllLevels }
 func (h *chatMemoryLogHook) Fire(e *logrus.Entry) error {
-	if h.off.Load() {
-		return nil
-	}
 	s, _ := e.String()
-	*h.lines = append(*h.lines, s)
+	h.off.mu.Lock()
+	defer h.off.mu.Unlock()
+	if !h.off.v {
+		*h.lines = append(*h.lines, s)
+	}
 	return nil
 }
 
@@ -424,8 +445,8 @@ func TestChatMemoryGuards(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, banned := range []string{"UserWithMemory(", "MemorySection(", "memoryNotes"} {
-			if strings.Contains(string(body), banned) && name != "chat_run.go" && name != "chat_memory.go" {
-				t.Errorf("%s uses %s: only the conversation prompt may carry a member's notes", name, banned)
+			if strings.Contains(string(body), banned) && name != "chat_run.go" && name != "chat_memory.go" && name != "chat_chime.go" {
+				t.Errorf("%s uses %s: only the conversation prompt and the chime-in request builder may carry a member's notes", name, banned)
 			}
 		}
 	}
@@ -541,6 +562,35 @@ func TestForgetMeCommand(t *testing.T) {
 		sends := forget(env, grace)
 		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_failed") {
 			t.Fatalf("/forgetme with a failing reminder delete answered %q", sends)
+		}
+	})
+	// Phase 47: the member's birthday and activity row go with the rest, and count for "done".
+	t.Run("only a birthday", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		heidi := env.member("Heidi")
+		forgetSeedCommunity(t, env.chatID, heidi.Id)
+		sends := forget(env, heidi)
+		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_done") {
+			t.Fatalf("/forgetme with only a birthday and activity answered %q", sends)
+		}
+		if b, a := forgetCommunityCount(t, env.chatID, heidi.Id); b != 0 || a != 0 {
+			t.Errorf("birthday and activity rows remain: %d and %d", b, a)
+		}
+	})
+	t.Run("a failed birthday delete", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		ivan := env.member("Ivan")
+		chatMemorySeed(t, env.chatID, ivan.Id, "Has a bike")
+		forgetSeedCommunity(t, env.chatID, ivan.Id)
+		chatSwap(t, &chatBirthdaysDeleteMember, func(context.Context, int64, int64) (bool, error) {
+			return false, errors.New("db down")
+		})
+		sends := forget(env, ivan)
+		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_failed") {
+			t.Fatalf("/forgetme with a failing birthday delete answered %q", sends)
+		}
+		if got := chatMemoryNotes(t, env.chatID, ivan.Id); len(got) != 0 {
+			t.Errorf("the failed birthday delete stopped the notes delete: %q", got)
 		}
 	})
 }

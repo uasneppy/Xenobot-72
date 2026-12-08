@@ -209,6 +209,9 @@ func TestShowsUpBanter(t *testing.T) {
 		if !chatIsOwnMessage(env.rc, env.chatID, 7101) {
 			t.Fatal("the sent sticker is not among the feature's own messages, so a reply to it would not be a conversation")
 		}
+		if entries := chatReadHistoryEntriesThread(context.Background(), env.rc, env.chatID, 0); len(entries) != 1 || entries[0].Role != "b" || entries[0].MessageID != 7101 || entries[0].Text != "[sticker]" {
+			t.Fatalf("sticker banter transcript = %+v, want one [sticker] bot turn", entries)
+		}
 		if got := showsUpBanterSentCount.Load() - sentBefore; got != 1 {
 			t.Fatalf("sent counter moved by %d, want 1", got)
 		}
@@ -219,10 +222,18 @@ func TestShowsUpBanter(t *testing.T) {
 		env.add(showsUpBanterSticker, "st-a")
 		env.add(showsUpBanterGIF, "gif-a")
 		alice, bob := env.member("Alice"), env.member("Bob")
-		env.deliver(env.replyWith(alice, showsUpBanterGIF))
+		gifMsg := env.replyWith(alice, showsUpBanterGIF)
+		gifMsg.IsTopicMessage, gifMsg.MessageThreadId = true, 55
+		env.deliver(gifMsg)
 		sends := env.banter.sent()
 		if len(sends) != 1 || sends[0].method != "sendAnimation" || sends[0].file != "file-gif-a" {
 			t.Fatalf("answer to a GIF = %+v, want one sendAnimation of file-gif-a", sends)
+		}
+		if entries := chatReadHistoryEntriesThread(context.Background(), env.rc, env.chatID, 55); len(entries) != 1 || entries[0].Role != "b" || entries[0].MessageID != 7101 || entries[0].Text != "[GIF]" {
+			t.Fatalf("topic 55 GIF banter transcript = %+v, want one [GIF] bot turn", entries)
+		}
+		if len(chatReadHistoryEntriesThread(context.Background(), env.rc, env.chatID, 0)) != 0 {
+			t.Fatal("topic 55 GIF banter leaked into General :h")
 		}
 
 		only := newShowsUpBanterEnv(t)
@@ -406,3 +417,72 @@ func TestShowsUpBanter(t *testing.T) {
 		}
 	})
 }
+
+func TestShowsUpBanterMoods(t *testing.T) {
+	t.Run("4-tier mood selection and immediate repeat avoidance", func(t *testing.T) {
+		pool := []models.ChatPresenceMedia{
+			{ID: 1, Kind: showsUpBanterGIF, FileID: "gif-hype", FileUniqueID: "g-hype", Label: "fire"},
+			{ID: 2, Kind: showsUpBanterSticker, FileID: "st-laugh-1", FileUniqueID: "s-laugh-1", Label: "😂"},
+			{ID: 3, Kind: showsUpBanterSticker, FileID: "st-laugh-2", FileUniqueID: "s-laugh-2", Label: "funny"},
+			{ID: 4, Kind: showsUpBanterSticker, FileID: "st-sad", FileUniqueID: "s-sad", Label: "😭"},
+		}
+		chatSwap(t, &showsUpBanterPick, func(int) int { return 0 })
+
+		// Tier 1: mood cluster + matching kind; skips last.
+		got, ok := showsUpBanterChoose(pool, showsUpBanterSticker, banterMoodLaugh, "")
+		if !ok || got.FileUniqueID != "s-laugh-1" {
+			t.Fatalf("tier 1 first = (%q, %v), want s-laugh-1", got.FileUniqueID, ok)
+		}
+		got, ok = showsUpBanterChoose(pool, showsUpBanterSticker, banterMoodLaugh, "s-laugh-1")
+		if !ok || got.FileUniqueID != "s-laugh-2" {
+			t.Fatalf("tier 1 anti-repeat = (%q, %v), want s-laugh-2", got.FileUniqueID, ok)
+		}
+
+		// Tier 2: mood cluster + any kind (sticker incoming, only GIF has hype).
+		got, ok = showsUpBanterChoose(pool, showsUpBanterSticker, banterMoodHype, "")
+		if !ok || got.FileUniqueID != "g-hype" {
+			t.Fatalf("tier 2 = (%q, %v), want g-hype", got.FileUniqueID, ok)
+		}
+
+		// Tier 3: matching kind when mood has no match.
+		got, ok = showsUpBanterChoose(pool, showsUpBanterSticker, banterMoodLove, "")
+		if !ok || got.Kind != showsUpBanterSticker {
+			t.Fatalf("tier 3 = (%+v, %v), want sticker kind", got, ok)
+		}
+
+		// Tier 4: full pool fallback when neither mood nor kind matches.
+		onlyGIF := []models.ChatPresenceMedia{{ID: 1, Kind: showsUpBanterGIF, FileID: "gif-hype", FileUniqueID: "g-hype", Label: ""}}
+		got, ok = showsUpBanterChoose(onlyGIF, showsUpBanterSticker, banterMoodLove, "")
+		if !ok || got.FileUniqueID != "g-hype" {
+			t.Fatalf("tier 4 = (%q, %v), want g-hype", got.FileUniqueID, ok)
+		}
+	})
+
+	t.Run("incoming Sticker.Emoji routes reply banter to matching mood", func(t *testing.T) {
+		env := newShowsUpBanterEnv(t)
+		_, _ = presence.AddMedia(context.Background(), env.chatID, presence.MediaItem{Kind: showsUpBanterSticker, FileID: "file-sad", FileUniqueID: "u-sad", Label: "sad"})
+		_, _ = presence.AddMedia(context.Background(), env.chatID, presence.MediaItem{Kind: showsUpBanterSticker, FileID: "file-hype", FileUniqueID: "u-hype", Label: "hype"})
+		msg := env.replyWith(env.member("Alice"), showsUpBanterSticker)
+		msg.Sticker.Emoji = "🔥"
+		env.deliver(msg)
+
+		sends := env.banter.sent()
+		if len(sends) != 1 || sends[0].file != "file-hype" {
+			t.Fatalf("sticker banter sent = %+v, want file-hype for 🔥 emoji", sends)
+		}
+	})
+
+	t.Run("lexguard filters toxic legacy labels on read", func(t *testing.T) {
+		if got := showsUpMediaMoodCluster("nigger"); got != "" {
+			t.Fatalf("blocked label returned %q, want empty", got)
+		}
+		if got := showsUpMediaMoodCluster("❤️"); got != banterMoodLove {
+			t.Fatalf("heart emoji returned %q, want %q", got, banterMoodLove)
+		}
+		item := models.ChatPresenceMedia{Kind: showsUpBanterSticker, Label: "nigger"}
+		if got := showsUpBanterHistoryLabel(item); got != "[sticker]" {
+			t.Fatalf("history label for toxic label = %q, want [sticker]", got)
+		}
+	})
+}
+

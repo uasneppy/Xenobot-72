@@ -227,3 +227,15 @@ func TestDynamicDefangsForgedAuthority(t *testing.T) {
 		t.Errorf("the untrusted line contradicts the reply-language instruction: %s", line)
 	}
 }
+
+func TestActiveFloorNote(t *testing.T) {
+	if SilenceToken != "[SILENCE]" {
+		t.Fatalf("SilenceToken = %q, want [SILENCE]", SilenceToken)
+	}
+	if !strings.Contains(ActiveFloorNote, SilenceToken) {
+		t.Fatalf("ActiveFloorNote missing SilenceToken: %q", ActiveFloorNote)
+	}
+	if n := len([]rune(ActiveFloorNote)); n > 260 {
+		t.Fatalf("ActiveFloorNote rune count = %d, want <= 260", n)
+	}
+}

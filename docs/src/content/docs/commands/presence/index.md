@@ -9,28 +9,39 @@ description: Complete guide to Presence module commands and features
 
 I react alongside group members, respond to cat stickers, and archive standout messages that earn enough reactions.
 
+**Commands for everyone**
+- /features — lists which companion features are on in this group.
+- /birthday — saves your own birthday in this group when the admins turned Birthdays on (/birthday 14 March; /birthday shows it, /birthday remove deletes it). I keep only the month and day, and /forgetme, leaving the group or the admins turning Birthdays off deletes it.
+
 **Admin commands**
 - /setarchive — links a channel, supergroup, or forum topic as this group's highlights archive.
 - /unsetarchive — removes the highlights archive destination and turns archiving off.
+- /setritual — binds daily rituals and the weekly digest to the current forum topic (or General chat).
+- /unsetritual — clears the ritual topic binding back to General chat.
 
 **Notes**
-Emoji consensus, 👎 retraction, cat stickers, AI emoji reactions, highlights archive, and room and catch-up settings (ambient room context, name addressing, and silent ✍ PM briefs) live in /settings in a private chat with me. To link a channel or another supergroup as the archive, send /setarchive there and forward that post into the group; or run /setarchive directly inside a forum topic.
-On the Gestures page of /settings, admins can let members use a reaction as a command: 🤓 asks me to translate a logged message into the group's language, 🫡 asks me for a private reminder the next morning (start me in private first; removing the 🫡 cancels it), and an admin's 🏆 sends a message straight to the highlights archive. I can also answer a sticker or GIF that replies to me with one the admins added, and say good morning and good night on days the group talks. Translations, these answers and the greetings need the owner's Conversations.
+Emoji consensus, 👎 retraction, cat stickers, AI emoji reactions, highlights archive, and room and catch-up settings (ambient room context, 60s active floor, name addressing, and silent ✍ PM briefs) live in /settings in a private chat with me. To link a channel or another supergroup as the archive, send /setarchive there and forward that post into the group; or run /setarchive directly inside a forum topic.
+On Speaking up and the Gestures page of /settings, admins can enable image chime-ins, mood-tagged stickers/GIFs (and chime media drops), reaction commands (🤓 translate, 🫡 private morning reminder, 🏆 admin archive), configurable morning/night rituals, and the Weekly Facility Digest. AI features need Conversations enabled by the owner.
 
 ## Available Commands
 
 | Command | Description | Disableable |
 |---------|-------------|-------------|
+| `/birthday` | No description available | ❌ |
+| `/features` | No description available | ❌ |
 | `/setarchive` | No description available | ❌ |
+| `/setritual` | No description available | ❌ |
 | `/unsetarchive` | No description available | ❌ |
+| `/unsetritual` | No description available | ❌ |
 
 ## Usage Examples
 
 ### Basic Usage
 
 ```text
+/birthday
+/features
 /setarchive
-/unsetarchive
 ```
 
 For detailed command usage, refer to the commands table above.

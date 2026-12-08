@@ -63,6 +63,9 @@ func TestBackupPresenceArchiveStripped(t *testing.T) {
 			PMBriefReact:       true,
 			ReferendumEnabled:  true,
 			InspectEnabled:     true,
+			RitualMorningHour:  presence.DefaultRitualMorningHour,
+			RitualNightHour:    presence.DefaultRitualNightHour,
+			DigestHour:         presence.DefaultDigestHour,
 		}).Error)
 
 		// Prime destination cache before import so cache invalidation is verified.
@@ -334,6 +337,8 @@ func TestBackupPresencePersonality(t *testing.T) {
 		ArchiveEmojiMode: presence.ArchiveEmojiModePositive, ArchiveDelivery: presence.ArchiveDeliveryCopy,
 		ReactTextFreq: presence.ReactFreqRare, ReactStickerFreq: presence.ReactFreqOff, ReactPhotoFreq: presence.ReactFreqOften,
 		ReactTopics: "memes\ncats", BotNames: "Xeno\nКсенобот",
+		RitualMorningHour: presence.DefaultRitualMorningHour, RitualNightHour: presence.DefaultRitualNightHour,
+		DigestHour: presence.DefaultDigestHour,
 	}).Error)
 	exported, err := ExportChatData(srcChat, "src", 1, []string{BackupModulePresence})
 	require.NoError(t, err)
@@ -355,12 +360,14 @@ func TestBackupPresencePersonality(t *testing.T) {
 	require.NoError(t, db.DB.Create(&models.ChatPresence{
 		ChatID: plainChat, ConsensusThreshold: 3, AIReactMode: presence.AIReactModeOff, ArchiveThreshold: 5,
 		ArchiveEmojiMode: presence.ArchiveEmojiModePositive, ArchiveDelivery: presence.ArchiveDeliveryCopy,
+		RitualMorningHour: presence.DefaultRitualMorningHour, RitualNightHour: presence.DefaultRitualNightHour,
+		DigestHour: presence.DefaultDigestHour,
 	}).Error)
 	plain, err := ExportChatData(plainChat, "plain", 1, []string{BackupModulePresence})
 	require.NoError(t, err)
 	plainRaw, err := plain.ToJSON()
 	require.NoError(t, err)
-	for _, key := range []string{"react_text_freq", "react_sticker_freq", "react_photo_freq", "react_topics", "bot_names"} {
+	for _, key := range []string{"react_text_freq", "react_sticker_freq", "react_photo_freq", "react_topics", "bot_names", "room_memory_enabled"} {
 		assert.NotContains(t, string(plainRaw), key)
 	}
 
@@ -399,6 +406,8 @@ func TestBackupPresenceSpeaking(t *testing.T) {
 		ArchiveEmojiMode: presence.ArchiveEmojiModePositive, ArchiveDelivery: presence.ArchiveDeliveryCopy,
 		ChimeMode: presence.ChimeModeOften, Tone: presence.TonePlayful, VoiceMatch: true,
 		ChimeTopics: "football\ncooking", CharacterCard: "We love football. No politics.",
+		RitualMorningHour: presence.DefaultRitualMorningHour, RitualNightHour: presence.DefaultRitualNightHour,
+		DigestHour: presence.DefaultDigestHour,
 	}).Error)
 	exported, err := ExportChatData(srcChat, "src", 1, []string{BackupModulePresence})
 	require.NoError(t, err)
@@ -420,6 +429,8 @@ func TestBackupPresenceSpeaking(t *testing.T) {
 	require.NoError(t, db.DB.Create(&models.ChatPresence{
 		ChatID: plainChat, ConsensusThreshold: 3, AIReactMode: presence.AIReactModeOff, ArchiveThreshold: 5,
 		ArchiveEmojiMode: presence.ArchiveEmojiModePositive, ArchiveDelivery: presence.ArchiveDeliveryCopy,
+		RitualMorningHour: presence.DefaultRitualMorningHour, RitualNightHour: presence.DefaultRitualNightHour,
+		DigestHour: presence.DefaultDigestHour,
 	}).Error)
 	plain, err := ExportChatData(plainChat, "plain", 1, []string{BackupModulePresence})
 	require.NoError(t, err)
@@ -475,6 +486,8 @@ func TestBackupPresenceRemembers(t *testing.T) {
 		ChatID: srcChat, ConsensusThreshold: 3, AIReactMode: presence.AIReactModeOff, ArchiveThreshold: 5,
 		ArchiveEmojiMode: presence.ArchiveEmojiModePositive, ArchiveDelivery: presence.ArchiveDeliveryCopy,
 		LoreEnabled: true, FollowupsEnabled: true,
+		RitualMorningHour: presence.DefaultRitualMorningHour, RitualNightHour: presence.DefaultRitualNightHour,
+		DigestHour: presence.DefaultDigestHour,
 	}).Error)
 	exported, err := ExportChatData(srcChat, "src", 1, []string{BackupModulePresence})
 	require.NoError(t, err)
@@ -495,6 +508,8 @@ func TestBackupPresenceRemembers(t *testing.T) {
 	require.NoError(t, db.DB.Create(&models.ChatPresence{
 		ChatID: plainChat, ConsensusThreshold: 3, AIReactMode: presence.AIReactModeOff, ArchiveThreshold: 5,
 		ArchiveEmojiMode: presence.ArchiveEmojiModePositive, ArchiveDelivery: presence.ArchiveDeliveryCopy,
+		RitualMorningHour: presence.DefaultRitualMorningHour, RitualNightHour: presence.DefaultRitualNightHour,
+		DigestHour: presence.DefaultDigestHour,
 	}).Error)
 	plain, err := ExportChatData(plainChat, "plain", 1, []string{BackupModulePresence})
 	require.NoError(t, err)
@@ -504,3 +519,104 @@ func TestBackupPresenceRemembers(t *testing.T) {
 		assert.NotContains(t, string(plainRaw), key)
 	}
 }
+
+func TestBackupPresencePhase45(t *testing.T) {
+	skipIfNoDb(t)
+	utilscache.SetupTestMemoryMarshaler(t)
+	ctx := context.Background()
+	srcChat := time.Now().UnixNano()
+	dstChat := srcChat + 1
+	plainChat := srcChat + 2
+	for _, c := range []int64{srcChat, dstChat, plainChat} {
+		require.NoError(t, chats.EnsureChatInDb(c, fmt.Sprintf("presence_p45_%d", c)))
+	}
+	t.Cleanup(func() {
+		for _, c := range []int64{srcChat, dstChat, plainChat} {
+			cleanupBackupChat(t, c)
+		}
+	})
+
+	// Plain chat at defaults omits all 8 Phase 45 keys and ritual_thread_id.
+	require.NoError(t, db.DB.Create(&models.ChatPresence{
+		ChatID: plainChat, ConsensusThreshold: 3, AIReactMode: presence.AIReactModeOff, ArchiveThreshold: 5,
+		ArchiveEmojiMode: presence.ArchiveEmojiModePositive, ArchiveDelivery: presence.ArchiveDeliveryCopy,
+		RitualMorningHour: presence.DefaultRitualMorningHour, RitualNightHour: presence.DefaultRitualNightHour,
+		DigestWeekday: presence.DefaultDigestWeekday, DigestHour: presence.DefaultDigestHour,
+	}).Error)
+	plain, err := ExportChatData(plainChat, "plain", 1, []string{BackupModulePresence})
+	require.NoError(t, err)
+	plainRaw, err := plain.ToJSON()
+	require.NoError(t, err)
+	for _, key := range []string{
+		"active_floor", "chime_media", "chime_media_drop",
+		"ritual_morning_hour", "ritual_night_hour", "ritual_thread_id",
+		"weekly_digest", "digest_weekday", "digest_hour",
+	} {
+		assert.NotContains(t, string(plainRaw), key)
+	}
+
+	// Non-default Phase 45 settings export, import, and preserve target's RitualThreadID.
+	require.NoError(t, db.DB.Create(&models.ChatPresence{
+		ChatID: srcChat, ConsensusThreshold: 3, AIReactMode: presence.AIReactModeOff, ArchiveThreshold: 5,
+		ArchiveEmojiMode: presence.ArchiveEmojiModePositive, ArchiveDelivery: presence.ArchiveDeliveryCopy,
+		ActiveFloor: true, ChimeMedia: true, ChimeMediaDrop: true,
+		RitualMorningHour: 7, RitualNightHour: 23, RitualThreadID: 555,
+		WeeklyDigest: true, DigestWeekday: 3, DigestHour: 18,
+	}).Error)
+	require.NoError(t, presence.SetRitualThreadID(ctx, dstChat, 888, 1))
+	_, err = presence.Get(ctx, dstChat) // prime cache
+	require.NoError(t, err)
+
+	exported, err := ExportChatData(srcChat, "src", 1, []string{BackupModulePresence})
+	require.NoError(t, err)
+	raw, err := exported.ToJSON()
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "ritual_thread_id")
+	for _, key := range []string{
+		"active_floor", "chime_media", "chime_media_drop",
+		"ritual_morning_hour", "ritual_night_hour",
+		"weekly_digest", "digest_weekday", "digest_hour",
+	} {
+		assert.Contains(t, string(raw), key)
+	}
+
+	decoded, err := BackupFormatFromJSON(raw)
+	require.NoError(t, err)
+	_, err = ImportChatDataReport(dstChat, decoded, []string{BackupModulePresence})
+	require.NoError(t, err)
+
+	got, err := presence.Get(ctx, dstChat)
+	require.NoError(t, err)
+	assert.True(t, got.ActiveFloor)
+	assert.True(t, got.ChimeMedia)
+	assert.True(t, got.ChimeMediaDrop)
+	assert.Equal(t, 7, got.RitualMorningHour)
+	assert.Equal(t, 23, got.RitualNightHour)
+	assert.Equal(t, int64(888), got.RitualThreadID, "target ritual_thread_id must be preserved")
+	assert.True(t, got.WeeklyDigest)
+	assert.Equal(t, 3, got.DigestWeekday)
+	assert.Equal(t, 18, got.DigestHour)
+
+	// Tampered import with out-of-range hours/weekday and foreign ritual_thread_id normalizes safely and preserves target thread.
+	decoded.Data[BackupModulePresence] = map[string]interface{}{"settings": map[string]interface{}{
+		"consensus_threshold": 3, "ai_react_mode": "off", "archive_threshold": 5, "archive_emoji_mode": "positive",
+		"archive_delivery": "copy", "ritual_morning_hour": 4, "ritual_night_hour": 10,
+		"ritual_thread_id": 999, "digest_weekday": 9, "digest_hour": 15,
+	}}
+	_, err = ImportChatDataReport(dstChat, decoded, []string{BackupModulePresence})
+	require.NoError(t, err)
+	after, err := presence.GetFresh(ctx, dstChat)
+	require.NoError(t, err)
+	assert.Equal(t, presence.DefaultRitualMorningHour, after.RitualMorningHour)
+	assert.Equal(t, presence.DefaultRitualNightHour, after.RitualNightHour)
+	assert.Equal(t, presence.DefaultDigestWeekday, after.DigestWeekday)
+	assert.Equal(t, presence.DefaultDigestHour, after.DigestHour)
+	assert.Equal(t, int64(888), after.RitualThreadID)
+
+	// Reset clears all Phase 45 columns back to Defaults() and invalidates cache.
+	require.NoError(t, ClearModuleData(dstChat, BackupModulePresence))
+	cleared, err := presence.Get(ctx, dstChat)
+	require.NoError(t, err)
+	assert.Equal(t, presence.Defaults(), cleared)
+}
+

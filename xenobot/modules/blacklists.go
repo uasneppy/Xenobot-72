@@ -796,6 +796,7 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 		reason = "Blacklisted word: '%s'"
 	}
 
+	markUpdateModerated(ctx)
 	_ = helpers.DeleteMessageWithErrorHandling(b, chat.Id, msg.MessageId)
 	filled := fmt.Sprintf(reason, i)
 	if matched.Action == "warn" {

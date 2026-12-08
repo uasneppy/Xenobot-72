@@ -382,17 +382,22 @@ func memberReqCachedChannel(cmd *redis.StringCmd) (int64, bool) {
 }
 
 // memberReqStartJob hands the member to the executor on the runner, with a snapshot of the
-// settings the watcher read as the cheap pre-filter.
-func memberReqStartJob(b *gotgbot.Bot, chat *gotgbot.Chat, msg *gotgbot.Message, settings *models.ChatRequirements) {
+// settings the watcher read as the cheap pre-filter. A job started in a group whose Delete messages
+// switch is on can end in a delete of this very message long after the update finished, so the update is
+// marked as moderated (markUpdateModerated) and the ambient room capture never sends its text to the memory
+// provider (Phase 46 review WR-01, second pass). A job the runner refused deletes nothing and marks nothing.
+func memberReqStartJob(ctx *ext.Context, b *gotgbot.Bot, chat *gotgbot.Chat, msg *gotgbot.Message, settings *models.ChatRequirements) {
 	snapshot := *settings
-	memberReqRunAsync(b, memberReqCase{
+	if memberReqRunAsync(b, memberReqCase{
 		Chat:        *chat,
 		User:        *msg.From,
 		Source:      memberReqFromMessage,
 		MessageID:   msg.MessageId,
 		MessageDate: msg.Date,
 		Settings:    &snapshot,
-	})
+	}) && settings.DeleteMessages {
+		markUpdateModerated(ctx)
+	}
 }
 
 // memberReqWatchClean is the watcher's path for a member whose names break no rule. With no
@@ -402,7 +407,7 @@ func memberReqStartJob(b *gotgbot.Bot, chat *gotgbot.Chat, msg *gotgbot.Message,
 // the watcher never does, never classifies and never writes a verdict of any kind, except that a
 // member open only because of a paused AI rule gets neither a job nor the clean path
 // (memberReqAIOnlyPaused, WR-04).
-func memberReqWatchClean(ctx context.Context, b *gotgbot.Bot, chat *gotgbot.Chat, msg *gotgbot.Message, userID int64, settings *models.ChatRequirements, names memberReqNames) {
+func memberReqWatchClean(ctx context.Context, update *ext.Context, b *gotgbot.Bot, chat *gotgbot.Chat, msg *gotgbot.Message, userID int64, settings *models.ChatRequirements, names memberReqNames) {
 	if !memberReqLookupRulesOf(settings).any() {
 		memberReqCleanMember(ctx, chat.Id, userID, msg.Date, settings, names)
 		return
@@ -421,7 +426,7 @@ func memberReqWatchClean(ctx context.Context, b *gotgbot.Bot, chat *gotgbot.Chat
 	if memberReqMissExempt(ctx, chat.Id, userID) {
 		return
 	}
-	memberReqStartJob(b, chat, msg, settings)
+	memberReqStartJob(update, b, chat, msg, settings)
 }
 
 // memberReqMissExempt reports whether a member with a lookup cache miss costs no job (D-25): the
@@ -504,13 +509,13 @@ func (m moduleStruct) memberReqWatcher(b *gotgbot.Bot, ctx *ext.Context) (err er
 	}
 	names := memberReqNamesOf(*msg.From)
 	if memberReqBroken(settings, names) == 0 {
-		memberReqWatchClean(updateCtx, b, chat, msg, userID, settings, names)
+		memberReqWatchClean(updateCtx, ctx, b, chat, msg, userID, settings, names)
 		return ext.ContinueGroups
 	}
 	if known, isAdmin := cachedAdminStatus(chat.Id, userID); known && isAdmin {
 		return ext.ContinueGroups
 	}
-	memberReqStartJob(b, chat, msg, settings)
+	memberReqStartJob(ctx, b, chat, msg, settings)
 	return ext.ContinueGroups
 }
 

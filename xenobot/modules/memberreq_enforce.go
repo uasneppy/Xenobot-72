@@ -730,6 +730,8 @@ func memberReqDeleteMessage(ctx context.Context, b *gotgbot.Bot, c memberReqCase
 	if !memberReqDeletes(c) {
 		return
 	}
+	// The ambient room memory must never capture what the requirements remove (Phase 46 review WR-04).
+	chatMarkModerated(c.Chat.Id, c.MessageID)
 	err := memberReqPaced(ctx, func(callCtx context.Context) error {
 		_, deleteErr := b.DeleteMessageWithContext(callCtx, c.Chat.Id, c.MessageID, nil)
 		return deleteErr

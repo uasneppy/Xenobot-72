@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -106,8 +107,8 @@ func TestSettingsGesturesMedia(t *testing.T) {
 	t.Run("the Gestures page opens the media screen, which lists nothing at first", func(t *testing.T) {
 		env, m := settingsGesturesMenu(t, false, false)
 		_, keyboard := m.last()
-		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 1, 1, 1, 2}) {
-			t.Errorf("the Gestures sub-page row widths = %v, want [1 1 1 1 1 1 1 2]", widths)
+		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 1, 1, 2}) {
+			t.Errorf("the Gestures sub-page row widths = %v, want [1 1 1 1 1 1 2]", widths)
 		}
 		manage, ok := m.markedButton("settings_btn_pa_media_list")
 		if !ok {
@@ -115,13 +116,13 @@ func TestSettingsGesturesMedia(t *testing.T) {
 		}
 		m.tap(manage)
 		text, keyboard := m.last()
-		for _, key := range []string{"settings_pe_title", "settings_pe_intro", "settings_pe_empty"} {
+		for _, key := range []string{"settings_pe_title", "settings_pe_intro", "settings_pe_drop_line", "settings_pe_empty"} {
 			if !containsMarker(text, key) {
 				t.Errorf("the media screen lacks %s:\n%s", key, text)
 			}
 		}
-		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 2}) {
-			t.Errorf("the empty media screen row widths = %v, want [1 2]", widths)
+		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 2}) {
+			t.Errorf("the empty media screen row widths = %v, want [1 1 2]", widths)
 		}
 		if add, ok := settingsButtonByMarker(keyboard, "settings_btn_pe_add"); !ok || settingsButtonFields(t, add)["a"] != settingsActPresenceMediaAdd {
 			t.Errorf("the media screen's Add presses %v", add)
@@ -295,6 +296,8 @@ func TestSettingsGesturesMedia(t *testing.T) {
 			{"a", settingsActPresenceMediaAdd},
 			{"a", settingsActPresenceMediaCancel, "t", settingsPresencePartMedia},
 			{"a", settingsActPresenceMediaRemove, "r", "1"},
+			{"a", settingsActPresenceMediaMood, "k", "1", "v", "l"},
+			{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlChimeMediaDrop, "v", "1"},
 		} {
 			settingsSpeakingAlert(t, env, m, "common_callback_invalid_request", kv...)
 		}
@@ -329,6 +332,14 @@ func TestSettingsGesturesMedia(t *testing.T) {
 			"pn with eighteen digits": {"a", settingsActPresenceMediaRemove, "r", "123456789012345678"},
 			"pn with a word":          {"a", settingsActPresenceMediaRemove, "r", "x"},
 			"pn with an extra key":    {"a", settingsActPresenceMediaRemove, "r", "1", "v", "1"},
+			"pp without k":            {"a", settingsActPresenceMediaMood, "v", "l"},
+			"pp without v":            {"a", settingsActPresenceMediaMood, "k", "1"},
+			"pp with k=0":             {"a", settingsActPresenceMediaMood, "k", "0", "v", "l"},
+			"pp with leading zero k":  {"a", settingsActPresenceMediaMood, "k", "01", "v", "l"},
+			"pp with sign k":          {"a", settingsActPresenceMediaMood, "k", "-1", "v", "l"},
+			"pp with 18-digit k":      {"a", settingsActPresenceMediaMood, "k", "123456789012345678", "v", "l"},
+			"pp with invalid v":       {"a", settingsActPresenceMediaMood, "k", "1", "v", "z"},
+			"pp with an extra key":    {"a", settingsActPresenceMediaMood, "k", "1", "v", "l", "x", "1"},
 			"pz with an extra key":    {"a", settingsActPresenceMediaCancel, "t", settingsPresencePartMedia, "r", "1"},
 		} {
 			wantInvalid(name, func() { m.press(kv...) })
@@ -339,6 +350,7 @@ func TestSettingsGesturesMedia(t *testing.T) {
 			{"a", settingsActPresenceMediaAdd},
 			{"a", settingsActPresenceMediaCancel, "t", settingsPresencePartMedia},
 			{"a", settingsActPresenceMediaRemove, "r", "1"},
+			{"a", settingsActPresenceMediaMood, "k", "1", "v", "l"},
 		} {
 			wantInvalid("a group menu's "+kv[1], func() { env.press(m.user, groupMsg, env.groupFields(m.user, kv...)) })
 		}
@@ -347,7 +359,7 @@ func TestSettingsGesturesMedia(t *testing.T) {
 		}
 	})
 
-	t.Run("an administrator without can_change_info views but cannot add or delete", func(t *testing.T) {
+	t.Run("an administrator without can_change_info views but cannot add, tag, toggle drop, or delete", func(t *testing.T) {
 		env, _ := newSettingsPersonalityEnv(t)
 		settingsMediaSeed(t, env.chat.Id, "seed-1")
 		listEditAdmin(env.settingsEnv, env.chat, env.admin, false)
@@ -358,12 +370,132 @@ func TestSettingsGesturesMedia(t *testing.T) {
 		}
 		id := strconv.FormatInt(settingsMediaStored(t, env.chat.Id)[0].ID, 10)
 		settingsSpeakingAlert(t, env, m, "settings_no_change_info", "a", settingsActPresenceMediaAdd)
+		settingsSpeakingAlert(t, env, m, "settings_no_change_info", "a", settingsActPresenceMediaMood, "k", id, "v", "l")
+		settingsSpeakingAlert(t, env, m, "settings_no_change_info", "a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlChimeMediaDrop, "v", "1")
 		settingsSpeakingAlert(t, env, m, "settings_no_change_info", "a", settingsActPresenceMediaRemove, "r", id)
 		if env.redis.Exists(settingsInputKey(m.user.Id)) {
 			t.Error("a refused Add wrote a wait")
 		}
-		if got := settingsMediaStored(t, env.chat.Id); len(got) != 1 {
-			t.Errorf("a refused delete changed the list: %+v", got)
+		if got := settingsMediaStored(t, env.chat.Id); len(got) != 1 || got[0].Label != "" {
+			t.Errorf("a refused action changed the list: %+v", got)
+		}
+	})
+
+	t.Run("md Chime media drops is gated on Conversations and saves idempotently", func(t *testing.T) {
+		env, m := settingsGesturesMenu(t, false, false)
+		settingsSpeakingAlert(t, env, m, "settings_ps_need_owner", "a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlChimeMediaDrop, "v", "1")
+		if got := settingsPresenceStored(t, env.chat.Id).ChimeMediaDrop; got {
+			t.Fatal("refused md enable stored true")
+		}
+		if err := presence.SetChimeMediaDrop(context.Background(), env.chat.Id, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		m.press("a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlChimeMediaDrop, "v", "0")
+		if got := settingsPresenceStored(t, env.chat.Id).ChimeMediaDrop; got {
+			t.Error("Off was refused when Conversations off")
+		}
+
+		env2, m2 := settingsGesturesMenu(t, true, false)
+		m2.press("a", settingsActPresenceMedia)
+		m2.press("a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlChimeMediaDrop, "v", "1")
+		if got := settingsPresenceStored(t, env2.chat.Id).ChimeMediaDrop; !got {
+			t.Fatal("md=1 did not store true when Conversations on")
+		}
+		var writes atomic.Int32
+		origDrop := presenceWrites.ChimeMediaDrop
+		presenceWrites.ChimeMediaDrop = func(ctx context.Context, chatID int64, enabled bool, by int64) error {
+			writes.Add(1)
+			return origDrop(ctx, chatID, enabled, by)
+		}
+		t.Cleanup(func() { presenceWrites.ChimeMediaDrop = origDrop })
+		m2.press("a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlChimeMediaDrop, "v", "1")
+		if writes.Load() != 0 {
+			t.Errorf("idempotent md press made %d writes, want 0", writes.Load())
+		}
+		presenceWrites.ChimeMediaDrop = func(context.Context, int64, bool, int64) error { return errors.New("db down") }
+		m2.press("a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlChimeMediaDrop, "v", "0")
+		if text, _ := m2.last(); !containsMarker(text, "common_settings_save_failed") {
+			t.Errorf("md write error drew:\n%s", text)
+		}
+	})
+
+	t.Run("pp mood bar tags and clears the newest item with cross-chat isolation", func(t *testing.T) {
+		env, m := settingsGesturesMenu(t, false, false)
+		settingsMediaSeed(t, env.chat.Id, "gif-first")
+		settingsMediaSeed(t, env.chat.Id, "gif-latest")
+		items := settingsMediaStored(t, env.chat.Id)
+		latestID := strconv.FormatInt(items[1].ID, 10)
+		m.press("a", settingsActPresenceMedia)
+		_, kb := m.last()
+		laughBtn, ok := settingsChatFind(t, kb, func(f map[string]string) bool {
+			return f["a"] == settingsActPresenceMediaMood && f["k"] == latestID && f["v"] == "l"
+		})
+		if !ok {
+			t.Fatalf("mood bar missing 😂 button targeting newest row %s: %+v", latestID, kb)
+		}
+		m.tap(laughBtn)
+		text, kb := m.last()
+		if !containsMarker(text, "settings_pe_mood_saved") || !containsMarker(text, "settings_pe_item_gif_mood") || !strings.Contains(text, "😂 laugh") {
+			t.Errorf("mood save screen missing markers/text:\n%s", text)
+		}
+		if items = settingsMediaStored(t, env.chat.Id); items[1].Label != banterMoodLaugh || items[0].Label != "" {
+			t.Errorf("mood save stored %+v", items)
+		}
+		clearBtn, ok := settingsChatFind(t, kb, func(f map[string]string) bool {
+			return f["a"] == settingsActPresenceMediaMood && f["k"] == latestID && f["v"] == "-"
+		})
+		if !ok {
+			t.Fatalf("mood bar missing clear button: %+v", kb)
+		}
+		m.tap(clearBtn)
+		text, _ = m.last()
+		if !containsMarker(text, "settings_pe_mood_cleared") {
+			t.Errorf("mood clear screen missing settings_pe_mood_cleared:\n%s", text)
+		}
+		if items = settingsMediaStored(t, env.chat.Id); items[1].Label != "" {
+			t.Errorf("mood clear left label %q", items[1].Label)
+		}
+
+		// Cross-chat isolation: tapping pp with another chat's media ID changes nothing.
+		otherChat := env.chat.Id - 123
+		settingsMediaSeed(t, otherChat, "other-gif")
+		otherID := strconv.FormatInt(settingsMediaStored(t, otherChat)[0].ID, 10)
+		m.press("a", settingsActPresenceMediaMood, "k", otherID, "v", "f")
+		if got := settingsMediaStored(t, otherChat)[0].Label; got != "" {
+			t.Errorf("cross-chat pp overwrote label %q", got)
+		}
+
+		// SetMediaLabel error shows common_settings_save_failed.
+		mreqSwap(t, &settingsMediaSetLabel, func(context.Context, int64, int64, string) (bool, error) {
+			return false, errors.New("label write down")
+		})
+		m.press("a", settingsActPresenceMediaMood, "k", latestID, "v", "f")
+		if text, _ := m.last(); !containsMarker(text, "common_settings_save_failed") {
+			t.Errorf("SetMediaLabel error drew:\n%s", text)
+		}
+	})
+
+	t.Run("GIF upload extracts canonical mood from caption and scrubs blocked captions", func(t *testing.T) {
+		gifWith := func(unique, caption string) *gotgbot.Message {
+			m := settingsMediaGIF(unique)
+			m.Caption = caption
+			return &m
+		}
+		for _, tc := range []struct {
+			caption string
+			want    string
+		}{
+			{"😂", banterMoodLaugh},
+			{"great hype 🔥", banterMoodHype},
+			{"applause", banterMoodApplause},
+			{"just a random caption", ""},
+			{"nigger 😂", ""},
+			{"", ""},
+		} {
+			item, ok := settingsMediaItemOf(gifWith("cap-u", tc.caption), 42)
+			if !ok || item.Label != tc.want {
+				t.Errorf("settingsMediaItemOf(caption=%q) = (%+v, %v), want Label=%q", tc.caption, item, ok, tc.want)
+			}
 		}
 	})
 }

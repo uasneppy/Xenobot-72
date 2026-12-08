@@ -94,6 +94,9 @@ func TestMain(m *testing.M) {
 			&models.ChatPresence{},
 			&models.ChatPresenceArchived{},
 			&models.ChatPresenceMedia{},
+			&models.ChatMemberBirthday{},
+			&models.ChatMilestone{},
+			&models.ChatMemberActivity{},
 		)
 		if err != nil {
 			fmt.Printf("AutoMigrate failed: %v\n", err)

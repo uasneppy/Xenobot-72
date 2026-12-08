@@ -406,9 +406,15 @@ func TestChatLoreGuards(t *testing.T) {
 			}
 		}
 		if strings.HasPrefix(name, "chat_chime") {
-			for _, banned := range []string{"UserWithMemory", "MemorySection", "memoryNotes"} {
-				if strings.Contains(string(body), banned) {
-					t.Errorf("%s uses %s: member notes never reach a chime-in", name, banned)
+			// Phase 46 (MEM-01): the chime-in request builder, chat_chime.go alone, carries the triggering speaker's
+			// own notes; the rest of the chime lane, the lore lane and every other lane still never do.
+			banned := []string{"UserWithMemory", "MemorySection", "memoryNotes"}
+			if name == "chat_chime.go" {
+				banned = []string{"MemorySection"}
+			}
+			for _, b := range banned {
+				if strings.Contains(string(body), b) {
+					t.Errorf("%s uses %s: member notes reach only the chime-in request builder, as the speaker's own", name, b)
 				}
 			}
 		}

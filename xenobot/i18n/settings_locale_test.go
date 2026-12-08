@@ -1069,21 +1069,23 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_btn_pf_speaking":          {16, 22},
 	"settings_btn_pf_remembers":         {16, 24},
 	"settings_pm_title":                 {14, 20},
-	"settings_pm_intro":                 {170, 230},
+	"settings_pm_intro":                 {230, 290},
 	"settings_pm_lore_line":             {26, 34},
+	"settings_pm_room_line":             {24, 34},
 	"settings_pm_followups_line":        {26, 34},
 	"settings_pm_counts":                {70, 90},
 	"settings_btn_pm_lore":              {24, 30},
 	"settings_btn_pm_followups":         {28, 36},
+	"settings_btn_pm_room":              {30, 38},
 	"settings_btn_pm_clear":             {20, 28},
 	"settings_pm_clear_ask":             {130, 170},
 	"settings_btn_pm_view":              {20, 28},
 	"settings_pm_view_intro":            {40, 56},
 	"settings_pm_cleared":               {24, 34},
 	"settings_pm_need_memories":         {60, 90},
-	"settings_pm_inactive_note":         {180, 240},
-	"settings_pm_notice":                {420, 540},
-	"settings_pm_hint":                  {200, 260},
+	"settings_pm_inactive_note":         {200, 260},
+	"settings_pm_notice":                {700, 850},
+	"settings_pm_hint":                  {240, 300},
 	"settings_ps_need_owner":            {62, 82},
 	"settings_ps_need_log":              {60, 88},
 	"settings_ps_wait_topics":           {184, 200},
@@ -1149,6 +1151,57 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_pe_refuse_full":    {84, 96},
 	"settings_pe_refuse_exists":  {48, 52},
 	"settings_pe_removed":        {40, 50},
+
+	// Phase 45 (Natural Presence Upgrade): active floor, image chime-ins, mood banter & drops, Rituals & Digest sub-page.
+	"settings_pc_floor_line":        {48, 66},
+	"settings_btn_pc_floor":         {30, 40},
+	"settings_ps_media_line":        {30, 46},
+	"settings_btn_ps_media":         {30, 40},
+	"settings_pe_drop_line":         {32, 46},
+	"settings_btn_pe_drop":          {32, 40},
+	"settings_pe_mood_saved":        {24, 38},
+	"settings_pe_mood_cleared":      {24, 38},
+	"settings_pe_item_sticker_mood": {26, 36},
+	"settings_pe_item_gif_mood":     {22, 32},
+	"settings_pa_rituals_line":      {34, 48},
+	"settings_btn_pa_rituals":       {28, 38},
+	"settings_pi_title":             {24, 36},
+	"settings_pi_intro":             {140, 200},
+	"settings_pi_morning_line":      {40, 58},
+	"settings_pi_night_line":        {40, 58},
+	"settings_pi_digest_line":       {46, 66},
+	"settings_pi_topic_general":     {84, 120},
+	"settings_pi_topic_set":         {40, 56},
+	"settings_pi_inactive_note":     {140, 200},
+	"settings_pi_hint":              {190, 270},
+	"settings_btn_pi_morning_hour":  {16, 20},
+	"settings_btn_pi_night_hour":    {16, 20},
+	"settings_btn_pi_digest":        {32, 40},
+	"settings_btn_pi_digest_day":    {16, 20},
+	"settings_btn_pi_digest_hour":   {16, 20},
+	"settings_btn_pi_unlink":        {28, 38},
+	"settings_pi_day_0":             {6, 10},
+	"settings_pi_day_1":             {6, 10},
+	"settings_pi_day_2":             {6, 10},
+	"settings_pi_day_3":             {6, 10},
+	"settings_pi_day_4":             {6, 10},
+	"settings_pi_day_5":             {6, 10},
+	"settings_pi_day_6":             {6, 10},
+
+	// Community & Birthdays sub-page (Phase 47, MIL-01..MIL-03). The birthday cell is a half-width cell: its
+	// template ceiling counts {state} as seven runes, and the rendered cell is held to 20 in TestSettingsLabelLengths.
+	"settings_cb_title":             {24, 36},
+	"settings_cb_intro":             {160, 220},
+	"settings_cb_birthdays_line":    {48, 66},
+	"settings_cb_milestones_line":   {44, 60},
+	"settings_cb_welcomeback_line":  {44, 60},
+	"settings_cb_notice":            {280, 360},
+	"settings_cb_hint":              {180, 240},
+	"settings_btn_cb_birthdays":     {22, 26},
+	"settings_btn_cb_birthday_hour": {16, 20},
+	"settings_btn_cb_milestones":    {30, 40},
+	"settings_btn_cb_welcomeback":   {30, 40},
+	"settings_btn_pc_community":     {30, 40},
 }
 
 // settingsAlertKeys are shown as answerCallbackQuery alerts: plain text, no tag, at most
@@ -1193,6 +1246,9 @@ var settingsAlertKeys = []string{
 	"settings_ps_need_log",
 	// The Remembers sub-page's Memory refusal alert (Phase 38).
 	"settings_pm_need_memories",
+	// Phase 45 mood tag notices.
+	"settings_pe_mood_saved",
+	"settings_pe_mood_cleared",
 }
 
 // settingsAlertMaxRunes is the length Telegram allows an alert.
@@ -1469,10 +1525,14 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_pc_ambient", "settings_btn_pc_vocative", "settings_btn_pc_pmbrief",
 		"settings_btn_pc_referendum", "settings_btn_pc_inspect",
 		// The Remembers sub-page's two switches (Phase 38).
-		"settings_btn_pm_lore", "settings_btn_pm_followups",
-		// The Gestures sub-page's six switches (Phase 39).
+		"settings_btn_pm_lore", "settings_btn_pm_followups", "settings_btn_pm_room",
+		// The Gestures sub-page's four switches (Phase 39, Phase 45 moved morning/night to pi).
 		"settings_btn_pa_translate", "settings_btn_pa_remind", "settings_btn_pa_highlight",
-		"settings_btn_pa_media", "settings_btn_pa_morning", "settings_btn_pa_night",
+		"settings_btn_pa_media",
+		// Phase 45 full-width toggles on pc, ps, pe, and pi.
+		"settings_btn_pc_floor", "settings_btn_ps_media", "settings_btn_pe_drop", "settings_btn_pi_digest",
+		// Phase 47 full-width toggles on the Community & Birthdays sub-page.
+		"settings_btn_cb_milestones", "settings_btn_cb_welcomeback",
 	}
 	// The full-width toggles that carry the state icon alone in place of {state} (Phase 21, plan 21-07: an event
 	// screen's Silent switch).
@@ -1488,8 +1548,10 @@ func TestSettingsLabelLengths(t *testing.T) {
 	fullWidthLabels := []string{
 		"settings_btn_msg_pm_open", "settings_btn_moddef_dur_off", "settings_btn_chat_presence", "settings_btn_chat_authority",
 		"settings_btn_ph_unlink",
-		// The Gestures sub-page's media row and the media screen's Add button (Phase 39).
-		"settings_btn_pa_media_list", "settings_btn_pe_add",
+		// The Gestures sub-page's media row, Rituals & Digest row, media screen's Add, and Rituals topic unlink.
+		"settings_btn_pa_media_list", "settings_btn_pa_rituals", "settings_btn_pe_add", "settings_btn_pi_unlink",
+		// Phase 47: the Room & catch-up row that opens Community & Birthdays.
+		"settings_btn_pc_community",
 	}
 	// The editor's two-column buttons (UI-SPEC rows 28 to 38): at most 20 code points as
 	// written, icon included.
@@ -1548,6 +1610,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_edit_switch_below", "settings_btn_edit_switch_once",
 		// The Conversations page's memories cell, which shares a row with the Presence shortcut (Phase 36).
 		"settings_btn_chat_memory",
+		// The Rituals & Digest sub-page's morning/night toggles (Phase 45, paired with hour buttons).
+		"settings_btn_pa_morning", "settings_btn_pa_night",
 	}
 	// The Member requirements rule cells carry the rule's punishment icon in place of {state}
 	// (Phase 13, UI-SPEC check 2); the two switch cells carry the check mark or the cross.
@@ -1874,6 +1938,44 @@ func TestSettingsLabelLengths(t *testing.T) {
 			jumpBtn := settingsLocaleString(t, lang, data, "archive_jump_button")
 			if runes := utf8.RuneCountInString(jumpBtn); runes > 24 {
 				t.Errorf("%s: archive_jump_button %q has %d characters, ceiling 24", lang, jumpBtn, runes)
+			}
+
+			// Phase 45 Rituals & Digest 2-column hour and weekday buttons (<= 20 code points).
+			for _, tc := range []struct{ key, hour string }{
+				{"settings_btn_pi_morning_hour", "12"},
+				{"settings_btn_pi_night_hour", "23"},
+				{"settings_btn_pi_digest_hour", "21"},
+			} {
+				rendered := strings.ReplaceAll(settingsLocaleString(t, lang, data, tc.key), "{hour}", tc.hour)
+				if runes := utf8.RuneCountInString(rendered); runes > gridMax {
+					t.Errorf("%s: ritual hour button %q (%s) has %d characters, ceiling %d", lang, rendered, tc.key, runes, gridMax)
+				}
+			}
+			// Phase 47 Community & Birthdays half-width cells (<= 20 code points): the birthday switch with
+			// each state icon and the greeting hour button at its widest hour.
+			for _, icon := range []string{"✅", "❌"} {
+				rendered := strings.ReplaceAll(settingsLocaleString(t, lang, data, "settings_btn_cb_birthdays"), "{state}", icon)
+				if runes := utf8.RuneCountInString(rendered); runes > gridMax {
+					t.Errorf("%s: birthday cell %q has %d characters, ceiling %d", lang, rendered, runes, gridMax)
+				}
+			}
+			hourButton := strings.ReplaceAll(settingsLocaleString(t, lang, data, "settings_btn_cb_birthday_hour"), "{hour}", "12")
+			if runes := utf8.RuneCountInString(hourButton); runes > gridMax {
+				t.Errorf("%s: birthday hour button %q has %d characters, ceiling %d", lang, hourButton, runes, gridMax)
+			}
+			dayTemplate := settingsLocaleString(t, lang, data, "settings_btn_pi_digest_day")
+			seenDays := make([]string, 0, 7)
+			for d := range 7 {
+				dayKey := fmt.Sprintf("settings_pi_day_%d", d)
+				day := settingsLocaleString(t, lang, data, dayKey)
+				if strings.TrimSpace(day) == "" || slices.Contains(seenDays, day) {
+					t.Errorf("%s: %s is empty or duplicates another weekday: %q", lang, dayKey, day)
+				}
+				seenDays = append(seenDays, day)
+				rendered := strings.ReplaceAll(dayTemplate, "{day}", day)
+				if runes := utf8.RuneCountInString(rendered); runes > gridMax {
+					t.Errorf("%s: digest weekday button %q has %d characters, ceiling %d", lang, rendered, runes, gridMax)
+				}
 			}
 		})
 	}

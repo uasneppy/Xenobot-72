@@ -54,8 +54,8 @@ var factSheetEntries = []FactSheetEntry{
 	},
 	{
 		Module:   "Chat",
-		Commands: []string{"/ask", "/xeno", "/unrollshort", "/unrolllong", "/judge", "/referendum", "/inspect", "/forgetme"},
-		Settings: []string{"conversations", "messagelog", "memories"},
+		Commands: []string{"/ask", "/xeno", "/unrollshort", "/unrolllong", "/judge", "/referendum", "/inspect", "/forgetme", "/memories"},
+		Settings: []string{"conversations", "messagelog"},
 	},
 	{
 		Module:   "Connections",
@@ -115,8 +115,8 @@ var factSheetEntries = []FactSheetEntry{
 	},
 	{
 		Module:   "Presence",
-		Commands: []string{"/setarchive", "/unsetarchive"},
-		Settings: []string{"Presence", "Personality", "Speaking up", "Remembers", "Gestures"},
+		Commands: []string{"/setarchive", "/unsetarchive", "/setritual", "/unsetritual", "/features", "/birthday"},
+		Settings: []string{"Presence", "Personality", "Speaking up", "Remembers", "Gestures", "Rituals & Digest", "Community & Birthdays"},
 	},
 	{
 		Module:   "Purges",

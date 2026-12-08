@@ -275,6 +275,25 @@ type PresencePortableBackup struct {
 	MediaBanter    bool `json:"media_banter,omitempty"`
 	RitualMorning  bool `json:"ritual_morning,omitempty"`
 	RitualNight    bool `json:"ritual_night,omitempty"`
+	// Phase 45 (Natural Presence Upgrade): omitted at defaults so plain-chat exports stay byte-compatible.
+	// ritual_thread_id is excluded like archive_chat_id and archive_thread_id.
+	ActiveFloor       bool `json:"active_floor,omitempty"`
+	ChimeMedia        bool `json:"chime_media,omitempty"`
+	ChimeMediaDrop    bool `json:"chime_media_drop,omitempty"`
+	RitualMorningHour int  `json:"ritual_morning_hour,omitempty"`
+	RitualNightHour   int  `json:"ritual_night_hour,omitempty"`
+	WeeklyDigest      bool `json:"weekly_digest,omitempty"`
+	DigestWeekday     int  `json:"digest_weekday,omitempty"`
+	DigestHour        int  `json:"digest_hour,omitempty"`
+	// Phase 46: opt-in room-life memory switch; omitted when off so older exports stay byte-compatible.
+	RoomMemoryEnabled bool `json:"room_memory_enabled,omitempty"`
+	// Phase 47: birthday, milestone and welcome-back switches and the birthday hour; all omitted at their
+	// defaults (off, hour 9) so an untouched group exports today's file. No birthday, milestone or activity row
+	// is ever exported.
+	BirthdaysEnabled   bool `json:"birthdays_enabled,omitempty"`
+	BirthdayHour       int  `json:"birthday_hour,omitempty"`
+	MilestonesEnabled  bool `json:"milestones_enabled,omitempty"`
+	WelcomeBackEnabled bool `json:"welcome_back_enabled,omitempty"`
 }
 
 type PresenceBackup = SettingBackup[PresencePortableBackup]

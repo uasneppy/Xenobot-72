@@ -43,8 +43,25 @@ const (
 	ArchiveDeliveryCopy    = "copy"
 	ArchiveDeliveryForward = "forward"
 
+	// DefaultRitualMorningHour and bounds constrain ritual_morning_hour.
+	DefaultRitualMorningHour = 9
+	MinRitualMorningHour     = 5
+	MaxRitualMorningHour     = 12
+
+	// DefaultRitualNightHour and bounds constrain ritual_night_hour.
+	DefaultRitualNightHour = 22
+	MinRitualNightHour     = 18
+	MaxRitualNightHour     = 23
+
+	// DefaultDigestWeekday and DefaultDigestHour are the defaults for Weekly Facility Digest (Sunday 20:00).
+	DefaultDigestWeekday = 0
+	DefaultDigestHour    = 20
+
 	cacheTTL = cache.DefaultCacheTTL
 )
+
+// ValidDigestHours lists the allowed digest_hour choices.
+var ValidDigestHours = []int{9, 12, 18, 20, 21}
 
 var (
 	errNoDatabase = errors.New("database not initialized")
@@ -104,12 +121,31 @@ type Settings struct {
 	// RitualMorning and RitualNight are the daily morning and night lines in the group's zone (Phase 39).
 	RitualMorning bool `msgpack:"xa"`
 	RitualNight   bool `msgpack:"xn"`
+	// Phase 45 (Natural Presence Upgrade): active floor, vision chime-ins, chime media drops, ritual schedule/thread, weekly digest.
+	ActiveFloor       bool  `msgpack:"af"`
+	ChimeMedia        bool  `msgpack:"rcm"`
+	ChimeMediaDrop    bool  `msgpack:"cmd"`
+	RitualMorningHour int   `msgpack:"rmh"`
+	RitualNightHour   int   `msgpack:"rnh"`
+	RitualThreadID    int64 `msgpack:"rtid"`
+	WeeklyDigest      bool  `msgpack:"wd"`
+	DigestWeekday     int   `msgpack:"wy"`
+	DigestHour        int   `msgpack:"wh"`
+	// RoomMemoryEnabled lets the group's admins opt in to room-life memory capture (Phase 46); off by default.
+	RoomMemoryEnabled bool `msgpack:"rm"`
+	// Phase 47 (community features): the admins' Birthdays, Milestones and Welcome-backs switches (off by
+	// default) and the hour of the birthday greeting in the group's zone (6..12, default 9).
+	BirthdaysEnabled   bool `msgpack:"bd"`
+	BirthdayHour       int  `msgpack:"bh"`
+	MilestonesEnabled  bool `msgpack:"ms"`
+	WelcomeBackEnabled bool `msgpack:"wb"`
 }
 
 // Defaults returns the settings of a chat with no row: Emoji Consensus off with threshold 3,
 // thumbs-down retraction on, Contextual AI Emoji Reactions off, Cat-Sticker Micro-Triggers off,
 // Highlights Archive off (threshold 5, positive emojis, copy delivery), Ambient Room Context off,
-// Vocative Name-Addressing off, PM Brief Reaction off, Referendum off, and Inspect off.
+// Vocative Name-Addressing off, PM Brief Reaction off, Referendum off, Inspect off, and Phase 45
+// defaults (morning 9, night 22, digest Sunday 20).
 func Defaults() Settings {
 	return Settings{
 		ConsensusEnabled:   false,
@@ -131,6 +167,13 @@ func Defaults() Settings {
 		ReactTextFreq:      ReactFreqNormal,
 		ReactStickerFreq:   ReactFreqNormal,
 		ReactPhotoFreq:     ReactFreqNormal,
+		RitualMorningHour:  DefaultRitualMorningHour,
+		RitualNightHour:    DefaultRitualNightHour,
+		RitualThreadID:     0,
+		DigestWeekday:      DefaultDigestWeekday,
+		DigestHour:         DefaultDigestHour,
+		RoomMemoryEnabled:  false,
+		BirthdayHour:       DefaultBirthdayHour,
 	}
 }
 
@@ -157,6 +200,36 @@ func ValidArchiveEmojiMode(mode string) bool {
 // ValidArchiveDelivery reports whether mode is one of the allowed archive_delivery values.
 func ValidArchiveDelivery(mode string) bool {
 	return mode == ArchiveDeliveryCopy || mode == ArchiveDeliveryForward
+}
+
+// ValidRitualMorningHour reports whether h is within [MinRitualMorningHour, MaxRitualMorningHour].
+func ValidRitualMorningHour(h int) bool {
+	return h >= MinRitualMorningHour && h <= MaxRitualMorningHour
+}
+
+// ValidRitualNightHour reports whether h is within [MinRitualNightHour, MaxRitualNightHour].
+func ValidRitualNightHour(h int) bool {
+	return h >= MinRitualNightHour && h <= MaxRitualNightHour
+}
+
+// ValidRitualThreadID reports whether id is non-negative (0 means General / unset).
+func ValidRitualThreadID(id int64) bool {
+	return id >= 0
+}
+
+// ValidDigestWeekday reports whether d is in [0, 6] (Sunday=0..Saturday=6).
+func ValidDigestWeekday(d int) bool {
+	return d >= 0 && d <= 6
+}
+
+// IsValidDigestHour reports whether h is one of ValidDigestHours.
+func IsValidDigestHour(h int) bool {
+	for _, valid := range ValidDigestHours {
+		if h == valid {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeConsensusThreshold(n int) int {
@@ -194,6 +267,41 @@ func normalizeArchiveDelivery(mode string) string {
 	return ArchiveDeliveryCopy
 }
 
+func normalizeRitualMorningHour(h int) int {
+	if ValidRitualMorningHour(h) {
+		return h
+	}
+	return DefaultRitualMorningHour
+}
+
+func normalizeRitualNightHour(h int) int {
+	if ValidRitualNightHour(h) {
+		return h
+	}
+	return DefaultRitualNightHour
+}
+
+func normalizeRitualThreadID(id int64) int64 {
+	if ValidRitualThreadID(id) {
+		return id
+	}
+	return 0
+}
+
+func normalizeDigestWeekday(d int) int {
+	if ValidDigestWeekday(d) {
+		return d
+	}
+	return DefaultDigestWeekday
+}
+
+func normalizeDigestHour(h int) int {
+	if IsValidDigestHour(h) {
+		return h
+	}
+	return DefaultDigestHour
+}
+
 func normalizeSettings(s Settings) Settings {
 	s.ConsensusThreshold = normalizeConsensusThreshold(s.ConsensusThreshold)
 	s.AIReactMode = normalizeAIReactMode(s.AIReactMode)
@@ -209,6 +317,12 @@ func normalizeSettings(s Settings) Settings {
 	s.Tone = normalizeTone(s.Tone)
 	s.ChimeTopics = filterCleanStoredList(s.ChimeTopics)
 	s.CharacterCard = normalizedCard(s.CharacterCard)
+	s.RitualMorningHour = normalizeRitualMorningHour(s.RitualMorningHour)
+	s.RitualNightHour = normalizeRitualNightHour(s.RitualNightHour)
+	s.RitualThreadID = normalizeRitualThreadID(s.RitualThreadID)
+	s.DigestWeekday = normalizeDigestWeekday(s.DigestWeekday)
+	s.DigestHour = normalizeDigestHour(s.DigestHour)
+	s.BirthdayHour = normalizeBirthdayHour(s.BirthdayHour)
 	return s
 }
 
@@ -277,7 +391,29 @@ func GetFresh(ctx context.Context, chatID int64) (Settings, error) {
 		MediaBanter:        row.MediaBanter,
 		RitualMorning:      row.RitualMorning,
 		RitualNight:        row.RitualNight,
+		ActiveFloor:        row.ActiveFloor,
+		ChimeMedia:         row.ChimeMedia,
+		ChimeMediaDrop:     row.ChimeMediaDrop,
+		RitualMorningHour:  int(row.RitualMorningHour),
+		RitualNightHour:    int(row.RitualNightHour),
+		RitualThreadID:     row.RitualThreadID,
+		WeeklyDigest:       row.WeeklyDigest,
+		DigestWeekday:      int(row.DigestWeekday),
+		DigestHour:         int(row.DigestHour),
+		RoomMemoryEnabled:  row.RoomMemoryEnabled,
+		BirthdaysEnabled:   row.BirthdaysEnabled,
+		BirthdayHour:       int(row.BirthdayHour),
+		MilestonesEnabled:  row.MilestonesEnabled,
+		WelcomeBackEnabled: row.WelcomeBackEnabled,
 	}), nil
+}
+
+// SetRoomMemoryEnabled writes room_memory_enabled (Phase 46, opt-in room-life memory capture) with one
+// column-targeted upsert and drops the cache key, so concurrent presses on other controls never clobber it.
+func SetRoomMemoryEnabled(ctx context.Context, chatID int64, enabled bool, updatedBy int64) error {
+	row := defaultRow(chatID, updatedBy)
+	row.RoomMemoryEnabled = enabled
+	return upsertColumns(ctx, row, []string{"room_memory_enabled"})
 }
 
 // SetConsensusEnabled writes consensus_enabled with one column-targeted upsert and drops the cache key.
@@ -492,10 +628,11 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, xenoerrors.Wrapf(err, "read presence setting of chat %d", chatID)
 	}
-	var existingArchiveChatID, existingArchiveThreadID int64
+	var existingArchiveChatID, existingArchiveThreadID, existingRitualThreadID int64
 	if err == nil {
 		existingArchiveChatID = existing.ArchiveChatID
 		existingArchiveThreadID = existing.ArchiveThreadID
+		existingRitualThreadID = existing.RitualThreadID
 	}
 
 	norm := normalizeSettings(s)
@@ -540,6 +677,20 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		MediaBanter:        norm.MediaBanter,
 		RitualMorning:      norm.RitualMorning,
 		RitualNight:        norm.RitualNight,
+		ActiveFloor:        norm.ActiveFloor,
+		ChimeMedia:         norm.ChimeMedia,
+		ChimeMediaDrop:     norm.ChimeMediaDrop,
+		RitualMorningHour:  int16(norm.RitualMorningHour), // #nosec G115 -- normalized to 5..12
+		RitualNightHour:    int16(norm.RitualNightHour),   // #nosec G115 -- normalized to 18..23
+		RitualThreadID:     existingRitualThreadID,
+		WeeklyDigest:       norm.WeeklyDigest,
+		DigestWeekday:      int16(norm.DigestWeekday), // #nosec G115 -- normalized to 0..6
+		DigestHour:         int16(norm.DigestHour),    // #nosec G115 -- normalized to 9,12,18,20,21
+		RoomMemoryEnabled:  norm.RoomMemoryEnabled,
+		BirthdaysEnabled:   norm.BirthdaysEnabled,
+		BirthdayHour:       int16(norm.BirthdayHour), // #nosec G115 -- normalized to 6..12
+		MilestonesEnabled:  norm.MilestonesEnabled,
+		WelcomeBackEnabled: norm.WelcomeBackEnabled,
 		UpdatedBy:          by,
 		UpdatedAt:          time.Now(),
 	}
@@ -576,6 +727,19 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		"media_banter",
 		"ritual_morning",
 		"ritual_night",
+		"active_floor",
+		"chime_media",
+		"chime_media_drop",
+		"ritual_morning_hour",
+		"ritual_night_hour",
+		"weekly_digest",
+		"digest_weekday",
+		"digest_hour",
+		"room_memory_enabled",
+		"birthdays_enabled",
+		"birthday_hour",
+		"milestones_enabled",
+		"welcome_back_enabled",
 	}
 	if err := upsertColumnsTx(tx, row, portableCols); err != nil {
 		return false, err
@@ -623,6 +787,20 @@ func defaultRow(chatID, by int64) *models.ChatPresence {
 		VoiceMatch:         d.VoiceMatch,
 		ChimeTopics:        d.ChimeTopics,
 		CharacterCard:      d.CharacterCard,
+		ActiveFloor:        d.ActiveFloor,
+		ChimeMedia:         d.ChimeMedia,
+		ChimeMediaDrop:     d.ChimeMediaDrop,
+		RitualMorningHour:  int16(d.RitualMorningHour), // #nosec G115 -- DefaultRitualMorningHour is 9
+		RitualNightHour:    int16(d.RitualNightHour),   // #nosec G115 -- DefaultRitualNightHour is 22
+		RitualThreadID:     d.RitualThreadID,
+		WeeklyDigest:       d.WeeklyDigest,
+		DigestWeekday:      int16(d.DigestWeekday), // #nosec G115 -- DefaultDigestWeekday is 0
+		DigestHour:         int16(d.DigestHour),    // #nosec G115 -- DefaultDigestHour is 20
+		RoomMemoryEnabled:  d.RoomMemoryEnabled,
+		BirthdaysEnabled:   d.BirthdaysEnabled,
+		BirthdayHour:       int16(d.BirthdayHour), // #nosec G115 -- DefaultBirthdayHour is 9
+		MilestonesEnabled:  d.MilestonesEnabled,
+		WelcomeBackEnabled: d.WelcomeBackEnabled,
 		UpdatedBy:          by,
 		UpdatedAt:          time.Now(),
 	}

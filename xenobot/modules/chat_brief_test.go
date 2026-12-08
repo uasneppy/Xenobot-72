@@ -111,6 +111,12 @@ func TestChatBriefShort(t *testing.T) {
 	if reply.MessageId != cmd.MessageId || !reply.AllowSendingWithoutReply {
 		t.Errorf("reply parameters %+v, want the command with allow_sending_without_reply", reply)
 	}
+	if _, err := env.rc.ZScore(context.Background(), chatMineKey(env.chatID), "9001").Result(); err != nil {
+		t.Errorf("group brief not recorded in :mine: %v", err)
+	}
+	if n := env.rc.LLen(context.Background(), chatHistoryKey(env.chatID)).Val(); n != 0 {
+		t.Errorf("group brief wrote %d entries to :h, want 0", n)
+	}
 }
 
 func TestChatBriefRefusals(t *testing.T) {
@@ -586,6 +592,7 @@ func TestChatBriefReplyFree(t *testing.T) {
 		}
 
 		// 5. /unrollshort 5 pm: sends PM with escaped group title header and brief_note_pm in group.
+		env.mr.Del(chatMineKey(env.chatID))
 		env.provider.script(chatAnswerText("Private catch-up."))
 		groupBefore := len(env.sends())
 		deliverBrief(topicCmd(asker, 10, "/unrollshort 5 pm", nil))
@@ -608,6 +615,9 @@ func TestChatBriefReplyFree(t *testing.T) {
 		}
 		if groupSends := env.sends(); len(groupSends) != groupBefore+1 || groupSends[len(groupSends)-1] != chatCanned(t, "brief_note_pm") {
 			t.Fatalf("group sends after PM = %q, want trailing brief_note_pm", groupSends)
+		}
+		if env.mr.Exists(chatMineKey(env.chatID)) {
+			t.Fatal("PM brief must not record into source group :mine")
 		}
 
 		// 6. PM 403 -> brief_pm_blocked in group.

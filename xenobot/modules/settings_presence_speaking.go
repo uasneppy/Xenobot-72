@@ -31,9 +31,10 @@ import (
 const (
 	// settingsPresenceControlChime, ...Tone and ...Voice are the page's controls: the dial and the tone
 	// (st only, v one digit 0..3) and voice matching (tg only, v 0 or 1).
-	settingsPresenceControlChime = "cn"
-	settingsPresenceControlTone  = "tn"
-	settingsPresenceControlVoice = "vm"
+	settingsPresenceControlChime      = "cn"
+	settingsPresenceControlChimeMedia = "cm"
+	settingsPresenceControlTone       = "tn"
+	settingsPresenceControlVoice      = "vm"
 
 	// settingsActPresenceSpeaking opens the Speaking up sub-page on pr (private only).
 	settingsActPresenceSpeaking = "ps"
@@ -84,12 +85,16 @@ func settingsPresenceSpeakingActions() map[string]settingsPageAction {
 	}
 }
 
-// settingsPresenceSpeakingControls are the dial, the tone and voice matching.
+// settingsPresenceSpeakingControls are the dials, chime-on-images toggle, and voice matching.
 func settingsPresenceSpeakingControls() map[string]settingsControl {
 	return map[string]settingsControl{
 		settingsPresenceControlChime: {
 			Right: settingsRightChangeInfo, Set: settingsPresenceSetChime,
 			Actions: []string{settingsActSet}, Validate: settingsPresenceValidFreq,
+		},
+		settingsPresenceControlChimeMedia: {
+			Right: settingsRightChangeInfo, Set: settingsPresenceSetChimeMedia,
+			Actions: []string{settingsActToggle}, Validate: settingsEditSwitchValue,
 		},
 		settingsPresenceControlTone: {
 			Right: settingsRightChangeInfo, Set: settingsPresenceSetTone,
@@ -131,18 +136,20 @@ func settingsPresenceCardShown(tr *i18n.Translator, card string) string {
 func renderSettingsPresenceSpeaking(v settingsView, stored presence.Settings, convUnlocked, logUnlocked bool, notice string) settingsScreen {
 	mode, tone := stored.ChimeMode, stored.Tone
 	modeWord := settingsText(v.Tr, settingsPresenceChimeKeys[mode])
+	mediaState := settingsStateWord(v.Tr, stored.ChimeMedia)
 	toneWord := settingsText(v.Tr, settingsPresenceToneKeys[tone])
 	voiceState := settingsStateWord(v.Tr, stored.VoiceMatch)
 	body := []string{
 		settingsText(v.Tr, "settings_ps_intro"),
 		"",
 		settingsText(v.Tr, "settings_ps_chime_line", i18n.TranslationParams{"mode": modeWord}),
+		settingsText(v.Tr, "settings_ps_media_line", i18n.TranslationParams{"state": mediaState}),
 		settingsText(v.Tr, "settings_ps_tone_line", i18n.TranslationParams{"tone": toneWord}),
 		settingsText(v.Tr, "settings_ps_voice_line", i18n.TranslationParams{"state": voiceState}),
 		settingsPresenceListLine(v.Tr, "settings_ps_topics_line", "topics", stored.ChimeTopicList()),
 		settingsText(v.Tr, "settings_ps_card_line", i18n.TranslationParams{"card": settingsPresenceCardShown(v.Tr, stored.CharacterCard)}),
 	}
-	// Chime-ins and voice matching need both owner switches; tone and the card shape replies only while
+	// Chime-ins, chime on images, and voice matching need both owner switches; tone and the card shape replies only while
 	// Conversations are on. Say so, so a setting is never stored and silently ignored.
 	if !convUnlocked || !logUnlocked {
 		body = append(body, "", settingsText(v.Tr, "settings_ps_inactive_note"))
@@ -166,6 +173,8 @@ func renderSettingsPresenceSpeaking(v settingsView, stored presence.Settings, co
 		dialTarget = presence.ChimeModeOff
 	}
 	cycle(settingsPresenceControlChime, "settings_btn_ps_chime", "mode", modeWord, dialTarget)
+	mediaLabel := settingsText(v.Tr, "settings_btn_ps_media", i18n.TranslationParams{"state": mediaState})
+	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlChimeMedia, mediaLabel, stored.ChimeMedia)...)
 	cycle(settingsPresenceControlTone, "settings_btn_ps_tone", "tone", toneWord, settingsPresenceNextCycle(tone))
 	voiceLabel := settingsText(v.Tr, "settings_btn_ps_voice", i18n.TranslationParams{"state": voiceState})
 	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlVoice, voiceLabel, stored.VoiceMatch)...)
@@ -316,6 +325,15 @@ func settingsPresenceSetChime(p *settingsPress, value string) *settingsScreen {
 		func(s presence.Settings) bool { return s.ChimeMode == mode },
 		func(ctx context.Context) presenceApplyResult {
 			return applyPresenceChimeMode(ctx, p.group.Id, mode, p.query.From.Id)
+		})
+}
+
+func settingsPresenceSetChimeMedia(p *settingsPress, value string) *settingsScreen {
+	on := value == "1"
+	return settingsPresenceSpeakingSet(p, on,
+		func(s presence.Settings) bool { return s.ChimeMedia == on },
+		func(ctx context.Context) presenceApplyResult {
+			return applyPresenceChimeMedia(ctx, p.group.Id, on, p.query.From.Id)
 		})
 }
 

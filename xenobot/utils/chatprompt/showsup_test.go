@@ -147,3 +147,33 @@ func TestRitualPrompts(t *testing.T) {
 		t.Errorf("RitualMaxTokens = %d, want >= 1500 so thinking cannot use the whole budget", RitualMaxTokens)
 	}
 }
+
+func TestRitualUserWithContext(t *testing.T) {
+	if got := RitualUserWithContext(RitualMorning, "Facility 7", "English", "09:05", nil, nil); got != RitualUser(RitualMorning) {
+		t.Fatalf("empty context altered RitualUser:\ngot:\n%s\nwant:\n%s", got, RitualUser(RitualMorning))
+	}
+	got := RitualUserWithContext(RitualNight, "Facility 7", "English", "22:05",
+		[]string{"one", "two", "three", "four", "five"},
+		[]string{"coffee", "telemetry"})
+	if !strings.Contains(got, "- one") || !strings.Contains(got, "- four") || strings.Contains(got, "- five") {
+		t.Errorf("lore cap (4) failed:\n%s", got)
+	}
+	if !strings.Contains(got, "coffee, telemetry") {
+		t.Errorf("topics missing:\n%s", got)
+	}
+}
+
+func TestDigestPrompts(t *testing.T) {
+	sys := DigestSystem("Xenobot-72")
+	if !strings.Contains(sys, "Weekly Facility Digest") || !strings.Contains(sys, "900") {
+		t.Errorf("DigestSystem = %q", sys)
+	}
+	if got := DigestUser("Facility 7", "English", nil, []string{"lore"}); got != "" {
+		t.Errorf("DigestUser with empty logs = %q, want empty", got)
+	}
+	user := DigestUser("Facility 7", "English", []string{"Alice: lift check complete", "Bob: tea ready"}, []string{"Tea is at 4pm"})
+	if !strings.Contains(user, "| Alice: lift check complete") || !strings.Contains(user, "- Tea is at 4pm") {
+		t.Errorf("DigestUser unexpected:\n%s", user)
+	}
+}
+

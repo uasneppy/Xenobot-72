@@ -28,6 +28,8 @@ func showsUpPresenceRow(chatID int64, translate, remind, highlight, media, morni
 		ArchiveEmojiMode: presence.ArchiveEmojiModePositive, ArchiveDelivery: presence.ArchiveDeliveryCopy,
 		ReactTranslate: translate, ReactRemind: remind, ReactHighlight: highlight, MediaBanter: media,
 		RitualMorning: morning, RitualNight: night,
+		RitualMorningHour: presence.DefaultRitualMorningHour, RitualNightHour: presence.DefaultRitualNightHour,
+		DigestHour: presence.DefaultDigestHour,
 	}
 }
 

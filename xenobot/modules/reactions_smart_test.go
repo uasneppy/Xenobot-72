@@ -266,7 +266,9 @@ func TestCatStickerMicroTriggers(t *testing.T) {
 		t.Fatalf("disabled cat sticker reacted (%d calls)", got)
 	}
 
-	// 2. Non-cat sticker makes zero presenceSettingsGet or lockdown calls.
+	// 2. A non-cat sticker costs the cat path nothing: no lockdown call, no reaction and no presence read beyond the one
+	// every unaddressed message already costs (the group 13 welcome-back watcher reads the settings once through the
+	// update's memo, P47-06), which a plain text message costs just the same.
 	var presReads, lockdownCalls int
 	origGet := presenceSettingsGet
 	chatSwap(t, &presenceSettingsGet, func(ctx context.Context, id int64) (presence.Settings, error) {
@@ -280,9 +282,12 @@ func TestCatStickerMicroTriggers(t *testing.T) {
 	env.mu.Lock()
 	env.presSettings.CatStickerEnabled = true
 	env.mu.Unlock()
+	env.deliver(env.message(alice, "hello"))
+	baseline := presReads
+	presReads = 0
 	env.deliver(stickerMsg("🐶"))
-	if presReads != 0 || lockdownCalls != 0 || len(env.callsFor("setMessageReaction")) != 0 {
-		t.Fatalf("non-cat sticker: presReads=%d lockdownCalls=%d reactions=%d", presReads, lockdownCalls, len(env.callsFor("setMessageReaction")))
+	if presReads != baseline || lockdownCalls != 0 || len(env.callsFor("setMessageReaction")) != 0 {
+		t.Fatalf("non-cat sticker: presReads=%d (a plain message reads %d) lockdownCalls=%d reactions=%d", presReads, baseline, lockdownCalls, len(env.callsFor("setMessageReaction")))
 	}
 
 	// 3. Cat glyph (including black cat and variation selector) reacts with allowed 👀 or ❤ behind Redis cooldown.

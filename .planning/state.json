@@ -1,33 +1,33 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v1.5 — AI Guardrails, Anti-Hallucination & Authority Control",
+  "milestone": "v1.6 — Community Companion",
   "phases": [
     {
-      "number": "40",
-      "name": "Deterministic Lexical Guard Core",
+      "number": "44",
+      "name": "Continuity & Persona Polish",
       "status": "complete"
     },
     {
-      "number": "41",
-      "name": "System Prompts, Anti-Hallucination & Context Hygiene",
+      "number": "45",
+      "name": "Natural Presence Upgrade",
       "status": "complete"
     },
     {
-      "number": "42",
-      "name": "Post-Generation Output Guard & Breaker-Safe Retry Pipeline",
-      "status": "complete"
+      "number": "46",
+      "name": "Deeper Memory, Recognition & Transparency",
+      "status": "in_progress"
     },
     {
-      "number": "43",
-      "name": "Two-Level LLM Authority, Injection Defense & Private Settings UI",
-      "status": "pending"
+      "number": "47",
+      "name": "Feature Discoverability, Birthdays, Milestones & Full Parity",
+      "status": "in_progress"
     }
   ],
   "next": {
-    "command": "$gsd-verify-work 43",
-    "label": "Verify Phase 43",
-    "reason": "Built and committed; waiting on CI, acceptance of WR-03 and a live check"
+    "command": "/gsd-progress",
+    "label": "Show progress",
+    "reason": "Unsure of state — showing progress"
   },
-  "updated_at": "2026-12-04T21:10:35.000Z"
+  "updated_at": "2026-12-08T22:55:36.658Z"
 }

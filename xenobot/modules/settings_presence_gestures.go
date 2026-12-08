@@ -27,13 +27,11 @@ const (
 	// settingsActPresenceGestures opens the Gestures sub-page on pr (private only).
 	settingsActPresenceGestures = "pa"
 
-	// The six switches (tg only, v 0 or 1).
+	// The four switches (tg only, v 0 or 1); daily rituals and weekly digest live on sub-page pi.
 	settingsPresenceControlTranslate = "tw"
 	settingsPresenceControlRemind    = "rq"
 	settingsPresenceControlHighlight = "hg"
 	settingsPresenceControlMedia     = "mz"
-	settingsPresenceControlMorning   = "rn"
-	settingsPresenceControlNight     = "rg"
 )
 
 // settingsGesturesMediaList is the page's read of the group's stickers and GIFs, fresh and creating nothing; a
@@ -76,10 +74,6 @@ func settingsGesturesSwitches() []settingsGesturesSwitch {
 			func(s presence.Settings) bool { return s.ReactHighlight }, applyPresenceReactHighlight},
 		{settingsPresenceControlMedia, "settings_pa_media_line", "settings_btn_pa_media", settingsGesturesGateConv,
 			func(s presence.Settings) bool { return s.MediaBanter }, applyPresenceMediaBanter},
-		{settingsPresenceControlMorning, "settings_pa_morning_line", "settings_btn_pa_morning", settingsGesturesGateConv,
-			func(s presence.Settings) bool { return s.RitualMorning }, applyPresenceRitualMorning},
-		{settingsPresenceControlNight, "settings_pa_night_line", "settings_btn_pa_night", settingsGesturesGateConv,
-			func(s presence.Settings) bool { return s.RitualNight }, applyPresenceRitualNight},
 	}
 }
 
@@ -104,7 +98,7 @@ func settingsPresenceGesturesActions() map[string]settingsPageAction {
 	return actions
 }
 
-// settingsPresenceGesturesControls are the six switches, built from the table.
+// settingsPresenceGesturesControls are the four switches, built from the table.
 func settingsPresenceGesturesControls() map[string]settingsControl {
 	controls := make(map[string]settingsControl)
 	for _, sw := range settingsGesturesSwitches() {
@@ -118,7 +112,7 @@ func settingsPresenceGesturesControls() map[string]settingsControl {
 
 // settingsGesturesInactive is the note keys of the switches that are stored on but cannot act: translate
 // without the owner's Conversations and Message log, highlight without an enabled and linked archive, and the
-// stickers, GIFs and daily lines without Conversations. A setting is never stored and silently ignored.
+// stickers, GIFs and rituals/digest without Conversations. A setting is never stored and silently ignored.
 func settingsGesturesInactive(stored presence.Settings, st settingsGesturesState) []string {
 	var notes []string
 	if stored.ReactTranslate && (!st.ConvUnlocked || !st.LogUnlocked) {
@@ -127,10 +121,20 @@ func settingsGesturesInactive(stored presence.Settings, st settingsGesturesState
 	if stored.ReactHighlight && (!stored.ArchiveEnabled || stored.ArchiveChatID == 0) {
 		notes = append(notes, "settings_pa_inactive_highlight")
 	}
-	if (stored.MediaBanter || stored.RitualMorning || stored.RitualNight) && !st.ConvUnlocked {
+	if (stored.MediaBanter || stored.RitualMorning || stored.RitualNight || stored.WeeklyDigest) && !st.ConvUnlocked {
 		notes = append(notes, "settings_pa_inactive_ai")
 	}
 	return notes
+}
+
+func settingsGesturesRitualsActiveCount(stored presence.Settings) int {
+	n := 0
+	for _, on := range []bool{stored.RitualMorning, stored.RitualNight, stored.WeeklyDigest} {
+		if on {
+			n++
+		}
+	}
+	return n
 }
 
 // renderSettingsPresenceGestures draws the sub-page purely from the stored settings and the state.
@@ -144,6 +148,11 @@ func renderSettingsPresenceGestures(v settingsView, stored presence.Settings, st
 		}
 		body = append(body, settingsText(v.Tr, sw.lineKey, params))
 	}
+	ritualsState := settingsText(v.Tr, "settings_state_off_plain")
+	if ritualsActive := settingsGesturesRitualsActiveCount(stored); ritualsActive > 0 {
+		ritualsState = settingsText(v.Tr, "settings_state_presence_on", i18n.TranslationParams{"n": ritualsActive})
+	}
+	body = append(body, settingsText(v.Tr, "settings_pa_rituals_line", i18n.TranslationParams{"state": ritualsState}))
 	if notes := settingsGesturesInactive(stored, st); len(notes) > 0 {
 		body = append(body, "")
 		for _, key := range notes {
@@ -164,6 +173,9 @@ func renderSettingsPresenceGestures(v settingsView, stored presence.Settings, st
 	}
 	if manage, ok := k.button(settingsText(v.Tr, "settings_btn_pa_media_list"), map[string]string{"a": settingsActPresenceMedia}); ok {
 		k.row(manage)
+	}
+	if rituals, ok := k.button(settingsText(v.Tr, "settings_btn_pa_rituals"), map[string]string{"a": settingsActPresenceRituals}); ok {
+		k.row(rituals)
 	}
 	var nav []gotgbot.InlineKeyboardButton
 	if back, ok := k.button(settingsText(v.Tr, "settings_btn_back"), map[string]string{

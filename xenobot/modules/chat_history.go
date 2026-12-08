@@ -3,19 +3,21 @@ package modules
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"time"
 
 	"github.com/redis/go-redis/v9"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
 // A group's conversation memory, all in Redis (xenobot:chat:*), outside the xenobot:cache: prefix so
 // CLEAR_CACHE_ON_STARTUP keeps it, and deleted when the owner turns conversations off
 // (applyChatEnabled). It holds only what was addressed to the bot and the bot's own replies: the
-// transcript keeps the newest 12 lines for 2 hours, the set of the feature's message IDs the
-// newest 200 for 24 hours. It holds no user ID or username.
+// transcript keeps the newest 12 lines per topic for 2 hours, the set of the feature's message IDs
+// the newest 200 for 24 hours. It holds no user ID or username.
 
 const (
 	// chatRedisTimeout bounds one Redis round trip of the conversation feature.
@@ -24,6 +26,8 @@ const (
 	chatHistoryMax = 12
 	// chatHistoryTTL is how long the transcript lives after its last line.
 	chatHistoryTTL = 2 * time.Hour
+	// chatHistoryThreadsTTL is how long the tracked topic-ID set lives, outliving 2h topic keys.
+	chatHistoryThreadsTTL = chatHistoryTTL + time.Hour
 	// chatHistoryTextRunes is how much of a line's text the transcript keeps.
 	chatHistoryTextRunes = 600
 	// chatMineMax is how many of the feature's message IDs a chat keeps.
@@ -44,26 +48,46 @@ type chatHistoryEntry struct {
 	At        int64 `json:"at"`
 }
 
-// chatReadHistory returns the chat's recent conversation, oldest first. A Redis error or an entry
-// that does not parse is left out: the reply then has less context, never none.
+// chatReadHistory returns the chat's recent General conversation, oldest first. A Redis error or an
+// entry that does not parse is left out: the reply then has less context, never none.
 func chatReadHistory(ctx context.Context, client *redis.Client, chatID int64) []chatprompt.Turn {
-	turns, _ := chatReadHistoryWithIDs(ctx, client, chatID)
+	return chatReadHistoryThread(ctx, client, chatID, 0)
+}
+
+// chatReadHistoryThread returns a topic's recent conversation, oldest first.
+func chatReadHistoryThread(ctx context.Context, client *redis.Client, chatID, threadID int64) []chatprompt.Turn {
+	turns, _ := chatReadHistoryWithIDsThread(ctx, client, chatID, threadID)
 	return turns
 }
 
-// chatReadHistoryWithIDs returns the chat's recent conversation oldest first together with the set
-// of decoded MessageIDs (> 0) so ambient room context can deduplicate against prior turns.
+// chatReadHistoryWithIDs returns the chat's recent General conversation oldest first together with
+// the set of decoded MessageIDs (> 0) so ambient room context can deduplicate against prior turns.
 func chatReadHistoryWithIDs(ctx context.Context, client *redis.Client, chatID int64) ([]chatprompt.Turn, map[int64]bool) {
+	return chatReadHistoryWithIDsThread(ctx, client, chatID, 0)
+}
+
+// chatReadHistoryWithIDsThread returns a topic's recent conversation oldest first together with the
+// set of decoded MessageIDs (> 0).
+func chatReadHistoryWithIDsThread(ctx context.Context, client *redis.Client, chatID, threadID int64) ([]chatprompt.Turn, map[int64]bool) {
+	turns, _, ids := chatReadHistoryDetailedThread(ctx, client, chatID, threadID)
+	return turns, ids
+}
+
+// chatReadHistoryDetailedThread is chatReadHistoryWithIDsThread that also returns turnIDs, the message ID of
+// each returned turn in the same order (0 when the entry has none), so a caller can tell which messages are
+// really rendered in the prompt after the readers' filters. ids still holds every decoded ID, drafts included.
+func chatReadHistoryDetailedThread(ctx context.Context, client *redis.Client, chatID, threadID int64) ([]chatprompt.Turn, []int64, map[int64]bool) {
 	if client == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
 	defer cancel()
-	raw, err := client.LRange(ctx, chatHistoryKey(chatID), 0, chatHistoryMax-1).Result()
+	raw, err := client.LRange(ctx, chatHistoryThreadKey(chatID, threadID), 0, chatHistoryMax-1).Result()
 	if err != nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	turns := make([]chatprompt.Turn, 0, len(raw))
+	turnIDs := make([]int64, 0, len(raw))
 	ids := make(map[int64]bool, len(raw))
 	// The list is newest first; the prompt wants oldest first.
 	for i := len(raw) - 1; i >= 0; i-- {
@@ -78,19 +102,26 @@ func chatReadHistoryWithIDs(ctx context.Context, client *redis.Client, chatID in
 			continue
 		}
 		turns = append(turns, chatprompt.Turn{Name: entry.Name, Text: entry.Text, Bot: entry.Role == "b"})
+		turnIDs = append(turnIDs, entry.MessageID)
 	}
-	return turns, ids
+	return turns, turnIDs, ids
 }
 
-// chatReadHistoryEntries returns the chat's transcript entries, oldest first, with their roles and message IDs.
-// A Redis error or an entry that does not parse is left out: the reader then has less context, never none.
+// chatReadHistoryEntries returns the chat's General transcript entries, oldest first, with their
+// roles and message IDs.
 func chatReadHistoryEntries(ctx context.Context, client *redis.Client, chatID int64) []chatHistoryEntry {
+	return chatReadHistoryEntriesThread(ctx, client, chatID, 0)
+}
+
+// chatReadHistoryEntriesThread returns a topic's transcript entries, oldest first, with their roles
+// and message IDs. A Redis error or an entry that does not parse is left out.
+func chatReadHistoryEntriesThread(ctx context.Context, client *redis.Client, chatID, threadID int64) []chatHistoryEntry {
 	if client == nil {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
 	defer cancel()
-	raw, err := client.LRange(ctx, chatHistoryKey(chatID), 0, chatHistoryMax-1).Result()
+	raw, err := client.LRange(ctx, chatHistoryThreadKey(chatID, threadID), 0, chatHistoryMax-1).Result()
 	if err != nil {
 		return nil
 	}
@@ -112,10 +143,14 @@ func chatHistoryEntryIsDraft(entry chatHistoryEntry) bool {
 	return entry.Role == "b" && chatDraftShown(entry.Text)
 }
 
-// chatRecordExchange stores one answered exchange: the member's line and the bot's reply in the
-// transcript, and the reply's message ID in the set of the feature's own messages, in one
-// transaction. It is best effort: a failure costs the next reply some context.
+// chatRecordExchange stores one answered General exchange in the transcript and reply ID set.
 func chatRecordExchange(client *redis.Client, chatID int64, member chatHistoryEntry, reply chatHistoryEntry) error {
+	return chatRecordExchangeThread(client, chatID, 0, member, reply)
+}
+
+// chatRecordExchangeThread stores one answered exchange in the topic-scoped transcript and the
+// reply's message ID in the set of the feature's own messages, in one transaction.
+func chatRecordExchangeThread(client *redis.Client, chatID, threadID int64, member chatHistoryEntry, reply chatHistoryEntry) error {
 	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
 	defer cancel()
 	member.Role, reply.Role = "u", "b"
@@ -130,34 +165,138 @@ func chatRecordExchange(client *redis.Client, chatID int64, member chatHistoryEn
 	if err != nil {
 		return err
 	}
-	historyKey, mineKey := chatHistoryKey(chatID), chatMineKey(chatID)
+	historyKey := chatHistoryThreadKey(chatID, threadID)
 	_, err = client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
 		pipe.LPush(ctx, historyKey, memberJSON, replyJSON)
 		pipe.LTrim(ctx, historyKey, 0, chatHistoryMax-1)
 		pipe.Expire(ctx, historyKey, chatHistoryTTL)
-		chatRememberOwnPipe(ctx, pipe, mineKey, reply.MessageID)
+		if threadID > 0 {
+			threadsKey := chatHistoryThreadsKey(chatID)
+			pipe.SAdd(ctx, threadsKey, strconv.FormatInt(threadID, 10))
+			pipe.Expire(ctx, threadsKey, chatHistoryThreadsTTL)
+		}
+		chatRememberOwnPipe(ctx, pipe, chatID, reply.MessageID)
+		return nil
+	})
+	return err
+}
+
+// chatRecordBotTurn atomically records a standalone companion bot message in :mine and, when its
+// cleaned, lexguard-safe text is non-empty, appends it as a bot turn in the topic's transcript.
+func chatRecordBotTurn(client *redis.Client, chatID, threadID int64, reply chatHistoryEntry) error {
+	if client == nil || reply.MessageID <= 0 {
+		return nil
+	}
+	reply.Role = "b"
+	reply.Name = ""
+	reply.Text = chatprompt.Clean(reply.Text, chatHistoryTextRunes)
+	if reply.Text != "" && lexguard.Check(reply.Text).Blocked {
+		reply.Text = ""
+	}
+	var replyJSON []byte
+	if reply.Text != "" {
+		var err error
+		replyJSON, err = json.Marshal(reply)
+		if err != nil {
+			return err
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	historyKey := chatHistoryThreadKey(chatID, threadID)
+	_, err := client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+		chatRememberOwnPipe(ctx, pipe, chatID, reply.MessageID)
+		if len(replyJSON) > 0 {
+			pipe.LPush(ctx, historyKey, replyJSON)
+			pipe.LTrim(ctx, historyKey, 0, chatHistoryMax-1)
+			pipe.Expire(ctx, historyKey, chatHistoryTTL)
+			if threadID > 0 {
+				threadsKey := chatHistoryThreadsKey(chatID)
+				pipe.SAdd(ctx, threadsKey, strconv.FormatInt(threadID, 10))
+				pipe.Expire(ctx, threadsKey, chatHistoryThreadsTTL)
+			}
+		}
 		return nil
 	})
 	return err
 }
 
 // chatRememberOwn records a message the feature sent that is not an answered exchange (the canned
-// refusal), so a reply to it is still an address.
+// refusal, /referendum poll, or group brief), so a reply to it is still an address.
 func chatRememberOwn(client *redis.Client, chatID, messageID int64) error {
+	if client == nil || messageID <= 0 {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
 	defer cancel()
-	key := chatMineKey(chatID)
 	_, err := client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
-		chatRememberOwnPipe(ctx, pipe, key, messageID)
+		chatRememberOwnPipe(ctx, pipe, chatID, messageID)
 		return nil
 	})
 	return err
 }
 
+// chatRememberRelay records a message the feature sent that only relays a member's own text (a 🤓
+// translation): it joins the feature's own messages, so a reply to it is still an address, and it is
+// also marked in the relay set, so a later quote shows it as member text and never as the bot's own words.
+func chatRememberRelay(client *redis.Client, chatID, messageID int64) error {
+	if client == nil || messageID <= 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	relayKey := chatRelayKey(chatID)
+	_, err := client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+		chatRememberOwnPipe(ctx, pipe, chatID, messageID)
+		pipe.ZAdd(ctx, relayKey, redis.Z{Score: float64(messageID), Member: strconv.FormatInt(messageID, 10)})
+		pipe.ZRemRangeByRank(ctx, relayKey, 0, -chatMineMax-1)
+		pipe.Expire(ctx, relayKey, chatMineTTL)
+		return nil
+	})
+	return err
+}
+
+// chatOwnMessageKind reports whether messageID is one the conversation feature sent in the chat and,
+// when it is, whether it only relays a member's text. A Redis error is "not its own", and so is a
+// message whose relay status cannot be read: the kind is unknown, so nothing of it is quoted rather
+// than a member's text being shown in the bot's own voice (WR-04).
+func chatOwnMessageKind(client *redis.Client, chatID, messageID int64) (own, relay bool) {
+	if client == nil || messageID <= 0 {
+		return false, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	member := strconv.FormatInt(messageID, 10)
+	var mine, rel *redis.FloatCmd
+	// Pipelined returns the first command error (redis.Nil for a missing member); each command's own
+	// result is what counts here.
+	_, _ = client.Pipelined(ctx, func(pipe redis.Pipeliner) error {
+		mine = pipe.ZScore(ctx, chatMineKey(chatID), member)
+		rel = pipe.ZScore(ctx, chatRelayKey(chatID), member)
+		return nil
+	})
+	if mine.Err() != nil {
+		return false, false
+	}
+	switch err := rel.Err(); {
+	case err == nil:
+		return true, true
+	case errors.Is(err, redis.Nil):
+		return true, false
+	default:
+		return false, false
+	}
+}
+
 // chatRememberOwnPipe adds a message ID to the sorted set of the feature's messages, scored by the
-// ID (Telegram's IDs grow within a chat), keeps the newest chatMineMax and renews the expiry.
-func chatRememberOwnPipe(ctx context.Context, pipe redis.Pipeliner, key string, messageID int64) {
+// ID (Telegram's IDs grow within a chat), keeps the newest chatMineMax and renews the expiry. It also
+// renews the expiry of the relay subset (EXPIRE on a missing key does nothing; both keys share the
+// chat's hash slot), so the relay set lives exactly as long as :mine and an ID can never outlive its
+// relay mark (WR-04).
+func chatRememberOwnPipe(ctx context.Context, pipe redis.Pipeliner, chatID, messageID int64) {
+	key := chatMineKey(chatID)
 	pipe.ZAdd(ctx, key, redis.Z{Score: float64(messageID), Member: strconv.FormatInt(messageID, 10)})
 	pipe.ZRemRangeByRank(ctx, key, 0, -chatMineMax-1)
 	pipe.Expire(ctx, key, chatMineTTL)
+	pipe.Expire(ctx, chatRelayKey(chatID), chatMineTTL)
 }

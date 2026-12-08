@@ -1,5 +1,34 @@
 # Milestones
 
+## v1.6 Community Companion (Shipped: 2026-12-08)
+
+**Phases completed:** 4 phases, 17 plans, 39 tasks
+
+**Delivered:** A continuous, transparent community companion: topic-isolated memory and quote continuity, opt-in active-floor and vision-aware presence, mood-aware banter, configurable rituals and a Weekly Facility Digest, member-visible `/memories` and opt-in room-life memory, a dynamic `/features` card, opt-in birthdays, round member-count milestones and welcome-backs, with every new per-group row erased on leave, `/forgetme`, switch-off and Backup reset.
+
+**Stats:** 16/16 requirements satisfied (audit `tech_debt`, integration 7/7, flows 5/5); 167 non-planning files changed, about 22,200 lines added and 930 removed over 144 commits (2026-12-07 to 2026-12-08); zero new Go dependencies, handler groups or shutdown drains.
+
+**Known verification overrides:** 9 newly acknowledged, 1 carried forward (closeout type `override_closeout`). Live Telegram checks of Phases 44, 46 and 47 were deferred by the owner; Phases 44 and 46 verification reports read `stale` because later phases changed the files they cover. See STATE.md `Deferred Items` and each phase's `*-UAT.md`.
+
+**Key accomplishments:**
+- Topic-isolated rolling Redis history (`:h:<threadID>` + `:ht`), atomic companion turn recording across all 6 producers, and `lexguard`-gated reply-to-bot continuity with in-window deduplication
+- Compact EN (366 runes) and UK (370 runes) empathy warmth gear-shift within the `<12k`-token budget, 24h + 30-message small-group lore gate fallback (`:lore:last`) with multi-surface `chatLoreWipe`, and full Phase 44 `AGENTS.md` parity
+- 60s `(chatID, threadID)` active-floor continuation with `[SILENCE]` escape and vision-aware photo/sticker/GIF chime-ins with Featherless text-only fallback, all bounded under `StopChat`.
+- Canonical 5-mood banter with `[[MEDIA:<mood>]]` chime-in drops, configurable lore/topic/thread rituals with `/setritual` & `/unsetritual`, and a privacy-gated Weekly Facility Digest under `StopChat`.
+- Opt-in `room_memory_enabled` switch with Redis/PostgreSQL/backup parity, a `(user_id, chat_id)` notes index with user-scoped `ListByUser` and row-locked `DeleteNoteByHash`, and MEM-01: chime-ins now see the triggering speaker's own lexguard-clean notes under the owner's Memories switch, failing closed on `/forgetme`.
+- `/memories` lets a member see and prune the notes the bot keeps about them, only in their own private chat and only for groups a live `getChatMember` proves they are still in, with hash-addressed single-note delete buttons and a forget-marker-protected two-tap Clear all.
+- Posted chime-ins and, behind the admins' opt-in `rm` switch plus the owner's Conversations, Message log and Memories switches, ambient room messages feed the existing member-memory writer lane with their own cooldowns, hourly budget family, fresh-switch re-checks and forget-marker undo, with the `rm` toggle on the Remembers page and `/memories` plus the new capture sources named in `chat_help_msg` in all 8 languages.
+- Append-only migration 20261209120000, four rolling-deploy-safe chat_presence settings and three fresh-read repositories (birthdays, milestones, member activity) whose claims each have exactly one winner under eight concurrent PostgreSQL callers.
+- Birthdays, Milestones and Welcome-backs now own and erase their rows (switch off, seen leave, /forgetme, Backup reset and import) before any feature writes to them, and their settings travel in BackupModulePresence while no personal or runtime row ever does.
+- A cached, 2 s bounded, 15 s per-group cooled-down `/features` that lists in the group's language only the companion features that are on there, with neutral Staff Group, private and error answers and no archive target ever shown.
+- `/birthday` lets a member keep only the month and day of an unambiguous date in one group and remove it with their own `bdy|v1` button at any time, with a parser that refuses `03/04` and `31 April` and reads month names in English and the group's language.
+- One consolidated, deterministic, quiet birthday greeting per group per local day at the group's waking hour, run inside the existing Shows Up loop and ritual lane under StopChat, behind a Redis day claim, a per-member PostgreSQL year claim and live membership, Staff Group, lockdown and forget checks, with no provider.
+- Round member-count milestones and returning-regular welcome-backs as deterministic, zero-AI, 8-locale quiet posts on the existing ritual lane, with a 6 h write throttle, a 60 s count throttle and every post claimed exactly once.
+- One private sub-page `cb` off Room & catch-up with the Birthdays switch and greeting hour, Milestones and Welcome-backs, a plain statement of what is stored, full 8-locale and length parity, and the fact sheet entry, with the page, row and owner-row counts the grid tests pin unchanged.
+- TestPhase47EndToEnd proves birthdays, milestones, welcome-backs and /features through the real dispatcher, /forgetme and /stats reflect the new data in every language, and AGENTS.md carries every Phase 47 rule with every closing gate green.
+
+---
+
 ## v1.3 Interactive Presence (Shipped: 2026-11-27)
 
 **Phases completed:** 5 phases, 34 plans, 91 tasks
@@ -39,3 +68,25 @@
 - Synced generated command docs with `/referendum` and `/inspect`, added `TestChatPresenceToysMigrationDefaults` to `Makefile`, documented all Phase 35 invariants in `AGENTS.md`, and passed the full build, translation, docs, lint, shard-check, and `-race` test gate with `copy_settings.go` untouched.
 
 ---
+
+## v1.4 A Real Member (Shipped: 2026-12-02, releases v3.2.0–v3.5.1)
+
+**Phases completed:** 4 phases (36–39; Phases 36–37 shipped outside GSD, Phases 38–39 via GSD)
+
+**Key accomplishments:**
+- Per-member memory notes (up to 12 short notes per member per group, `/forgetme`, owner Memories switch).
+- Budgeted chime-ins, unanswered-question rescue, per-group tone, admin character card, and persona-safe voice matching.
+- Group lore notebook (`chat_group_lore`), lore callbacks in replies/chime-ins, durable next-day dated follow-ups (`chat_followups`), retention hooks, and private `pm` Settings sub-page.
+- Reaction-commands (`🤓` translate, `🫡` remind me, `🏆` highlight), sticker/GIF answer-in-kind banter, and morning/night timezone rituals.
+
+---
+
+## v1.5 AI Guardrails, Anti-Hallucination & Authority Control (Shipped: 2026-12-06, release v3.7.0)
+
+**Phases completed:** 4 phases (40–43)
+
+**Key accomplishments:**
+- Pure leaf `xenobot/utils/lexguard` normalizer and 12-category forbidden lexicon matcher with Scunthorpe allowlist.
+- System-prompt lexical rules, 3-scope anti-hallucination, code-owned Xenobot-72 capability fact sheet, and write/read storage hygiene across memory, lore, follow-ups, and presence.
+- Shared post-generation output guard (`chat_guard.go`) across every outbound AI lane with 1 silent retry then silent drop and zero breaker pollution.
+- Two-level LLM authority & access control (`audience` 0..3 and `trust_level` 0..1) enforced live across all AI entrypoints, `[TRUSTED]`/`[UNTRUSTED]` turn framing, and owner-only private Settings sub-page.

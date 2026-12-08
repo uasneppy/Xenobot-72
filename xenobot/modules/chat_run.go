@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -36,6 +37,8 @@ const (
 	// ambient context when double-gated Owner + Admin switches are on. It was 8 and is doubled;
 	// /referendum reads the same constant for the stretch it quotes.
 	chatAmbientContextLimit = 16
+	// chatActiveFloorTTL is the 60s continuation window opened after a conversational reply.
+	chatActiveFloorTTL = 60 * time.Second
 )
 
 var (
@@ -45,6 +48,9 @@ var (
 	chatUserHourlyBudget   int64 = 12
 	chatChatHourlyBudget   int64 = 80
 	chatGlobalHourlyBudget int64 = 800
+
+	// chatActiveFloorBurstLimit caps consecutive unaddressed active-floor replies per floor epoch.
+	chatActiveFloorBurstLimit int64 = 4
 
 	// chatCooldown is the least time between two replies to one member in one group. A variable
 	// only so a test can shorten it.
@@ -65,6 +71,7 @@ type chatJob struct {
 	// sentAt is the addressed message's Telegram date (unix seconds); the notes writer compares it with the member's forget marker.
 	sentAt          int64
 	quotedMessageID int64
+	quotedFromBot   bool
 	threadID        int64
 	provider        string
 	turn            chatprompt.Turn
@@ -78,6 +85,8 @@ type chatJob struct {
 	// keeps a conversation reply silent for a deleted message; a brief sets it because the
 	// command it answers is deleted right after the handler returns.
 	allowMissingReply bool
+	// activeFloor marks an unaddressed follow-up admitted under the 60s active-floor window.
+	activeFloor bool
 	// memoryNotes are the speaker's own notes of this group, read by chatProcessJob when the owner has
 	// memories on; the request builder puts them in the user text.
 	memoryNotes []string
@@ -85,8 +94,9 @@ type chatJob struct {
 	// request builder puts them first in the user text as untrusted background.
 	lore []string
 	// banterKind is "sticker" or "gif" for a bare sticker or GIF that replies to the bot (Phase 39, P39-11), else
-	// empty: only then does the job try an answer in kind.
-	banterKind string
+	// empty: only then does the job try an answer in kind. banterEmoji is the incoming sticker's emoji for mood matching.
+	banterKind  string
+	banterEmoji string
 	// pres is the job's one read of the group's presence settings, made by chatJobPresence; request building reuses
 	// it, so the answer-in-kind branch adds no read.
 	pres *presenceSettingsMemo
@@ -297,43 +307,162 @@ func chatReserveChat(client *redis.Client, chatID int64, family string, chatLimi
 	})
 }
 
-// chatProcessJob prepares and sends one reply.
-func chatProcessJob(job chatJob) {
-	root := chatContext()
-	ctx, cancel := context.WithTimeout(root, chatJobTimeout)
-	defer cancel()
-	fields := log.Fields{"chat_id": job.chatID, "user_id": job.userID}
+// chatIsSilenceReply reports whether a trimmed model reply equals chatprompt.SilenceToken.
+func chatIsSilenceReply(text string) bool {
+	return strings.TrimSpace(text) == chatprompt.SilenceToken
+}
 
+// chatArmActiveFloor opens or refreshes the 60s active-floor window for (chatID, threadID) using
+// chatContext() so StopChat never writes floor state during shutdown. A turn that continues an open
+// floor passes refreshOnly: it extends the window only while the floor key still exists (SET ... XX),
+// so a human-to-human reply that closed the floor while this turn's provider call was in flight
+// stays closed instead of being reopened by the older turn. An addressed turn opens the floor.
+func chatArmActiveFloor(ctx context.Context, chatID, threadID int64, refreshOnly bool) {
+	root := chatContext()
+	if root.Err() != nil {
+		return
+	}
+	client := chatRedisClient()
+	if client == nil {
+		return
+	}
+	rCtx, cancel := context.WithTimeout(root, chatRedisTimeout)
+	defer cancel()
+	key := presenceActiveFloorKey(chatID, threadID)
+	var err error
+	if refreshOnly {
+		err = client.SetXX(rCtx, key, "1", chatActiveFloorTTL).Err()
+		if errors.Is(err, redis.Nil) {
+			// The floor was closed meanwhile: nothing to extend, and nothing to log.
+			err = nil
+		}
+	} else {
+		err = client.Set(rCtx, key, "1", chatActiveFloorTTL).Err()
+	}
+	if err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "thread_id": threadID}).Debugf("[Chat] active floor arm failed: %s", chatRedisErrClass(err))
+	}
+}
+
+// chatResetActiveFloorBurst clears the consecutive active-floor burst counter when an explicit
+// addressed reply resets the floor epoch.
+func chatResetActiveFloorBurst(ctx context.Context, chatID, threadID int64) {
+	root := chatContext()
+	if root.Err() != nil {
+		return
+	}
+	client := chatRedisClient()
+	if client == nil {
+		return
+	}
+	rCtx, cancel := context.WithTimeout(root, chatRedisTimeout)
+	defer cancel()
+	_ = client.Del(rCtx, presenceActiveFloorBurstKey(chatID, threadID)).Err()
+}
+
+// chatClearActiveFloor closes the active-floor window and resets its burst counter in Redis.
+func chatClearActiveFloor(ctx context.Context, client *redis.Client, chatID, threadID int64) {
+	if client == nil {
+		client = chatRedisClient()
+	}
+	if client == nil {
+		return
+	}
+	rCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	pipe := client.Pipeline()
+	pipe.Del(rCtx, presenceActiveFloorKey(chatID, threadID))
+	pipe.Del(rCtx, presenceActiveFloorBurstKey(chatID, threadID))
+	_, _ = pipe.Exec(rCtx)
+}
+
+func chatMaybeSayGated(ctx context.Context, client *redis.Client, job chatJob, kind, key string, window time.Duration) {
+	if job.activeFloor {
+		return
+	}
+	chatSayGated(ctx, job.bot, client, job, kind, key, window)
+}
+
+func chatHandleRefusal(ctx context.Context, client *redis.Client, job chatJob, fields log.Fields) {
+	chatRefusedCount.Add(1)
+	if job.activeFloor {
+		return
+	}
+	text := chatCannedText(job.chatID, "chat_reply_refused")
+	if text == "" {
+		return
+	}
+	sent, err := chatSendReply(ctx, job.bot, job, text)
+	if err != nil {
+		log.WithFields(fields).Debugf("[Chat] the refusal line could not be sent: %s", chatSendErrClass(err))
+		return
+	}
+	if err := chatRememberOwn(client, job.chatID, sent.MessageId); err != nil {
+		log.WithFields(fields).Debug("[Chat] the refusal line could not be remembered")
+	}
+}
+
+func chatLoadMediaForJob(ctx, root context.Context, client *redis.Client, job chatJob) (chatDownloadedMedia, bool) {
+	if len(job.media) == 0 {
+		return chatDownloadedMedia{}, true
+	}
+	media := chatDownloadMedia(ctx, job.bot, job.chatID, job.userID, job.provider, job.media)
+	if root.Err() != nil {
+		chatShedCount.Add(1)
+		return chatDownloadedMedia{}, false
+	}
+	if !job.hasText && len(media.Attachments) == 0 && len(media.Files) == 0 {
+		chatFailedCount.Add(1)
+		chatMaybeSayGated(ctx, client, job, chatSaidMalfunction, "chat_reply_malfunction", chatMalfunctionGate)
+		return chatDownloadedMedia{}, false
+	}
+	return media, true
+}
+
+func chatAdmitAndReserve(ctx, root context.Context, job *chatJob) (*redis.Client, *memberReqAIBreaker, bool) {
 	client := chatRedisClient()
 	if client == nil || !chatProviderConfigured(job.provider) {
 		chatShedCount.Add(1)
-		return
+		return nil, nil, false
 	}
 	if !chatTakeCooldown(ctx, client, job.chatID, job.userID) {
 		chatShedCount.Add(1)
-		return
+		return nil, nil, false
 	}
 	// A bare sticker or GIF reply may be answered in kind (P39-11): before the breaker and the budgets, so it costs no
 	// provider unit; the branch reports whether the job is over.
-	if job.banterKind != "" && showsUpBanter(ctx, root, client, &job) {
-		return
+	if job.banterKind != "" && showsUpBanter(ctx, root, client, job) {
+		return nil, nil, false
 	}
 	breaker := chatBreaker(job.provider)
 	if breaker.isPaused(job.chatID, raidNow()) {
 		chatShedCount.Add(1)
-		chatSayGated(ctx, job.bot, client, job, chatSaidMalfunction, "chat_reply_malfunction", chatMalfunctionGate)
-		return
+		chatMaybeSayGated(ctx, client, *job, chatSaidMalfunction, "chat_reply_malfunction", chatMalfunctionGate)
+		return nil, nil, false
 	}
 	switch chatReserve(client, job.chatID, job.userID) {
 	case chatBudgetCapped:
 		chatCappedCount.Add(1)
-		chatSayGated(ctx, job.bot, client, job, chatSaidAllowance, "chat_reply_allowance", chatAllowanceGate)
-		return
+		chatMaybeSayGated(ctx, client, *job, chatSaidAllowance, "chat_reply_allowance", chatAllowanceGate)
+		return nil, nil, false
 	case chatBudgetFault:
 		chatShedCount.Add(1)
-		return
+		return nil, nil, false
 	}
+	return client, breaker, true
+}
 
+// chatTurnShown reports whether messageID is one of the rendered history turns' IDs.
+func chatTurnShown(turnIDs []int64, messageID int64) bool {
+	for _, id := range turnIDs {
+		if id == messageID {
+			return true
+		}
+	}
+	return false
+}
+
+func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job *chatJob) (string, string, chatRequest, bool, bool) {
 	// Directive trust is judged here, after the cooldown and the budgets, so where everyone may talk a
 	// flood of messages never becomes a flood of lookups.
 	job.speakerTrusted = chatSpeakerTrusted(ctx, job.bot, job.chatID, job.userID, job.authority)
@@ -343,28 +472,59 @@ func chatProcessJob(job chatJob) {
 		job.memoryNotes = chatMemoryNotesFor(ctx, job.chatID, job.userID)
 	}
 	job.lore = chatLoreFor(ctx, job.chatID)
-	chatSendTyping(ctx, job.bot, job)
+	if !job.activeFloor {
+		chatSendTyping(ctx, job.bot, *job)
+	}
 	languageCode, languageOwn := chatLanguageName(ctx, job.chatID)
-	history, historyIDs := chatReadHistoryWithIDs(ctx, client, job.chatID)
-	history = chatDropForeignBotTurns(history, languageCode)
-	ambient := chatAmbientContextTurns(ctx, client, job, historyIDs)
-	var media chatDownloadedMedia
-	if len(job.media) > 0 {
-		media = chatDownloadMedia(ctx, job.bot, job.chatID, job.userID, job.provider, job.media)
-		if root.Err() != nil {
-			chatShedCount.Add(1)
-			return
-		}
-		if !job.hasText && len(media.Attachments) == 0 && len(media.Files) == 0 {
-			chatFailedCount.Add(1)
-			chatSayGated(ctx, job.bot, client, job, chatSaidMalfunction, "chat_reply_malfunction", chatMalfunctionGate)
-			return
-		}
+	history, turnIDs, historyIDs := chatReadHistoryDetailedThread(ctx, client, job.chatID, job.threadID)
+	history, turnIDs = chatDropForeignBotTurnsWithIDs(history, turnIDs, languageCode)
+	// The quote is dropped only when the same message is really rendered as a history turn: a turn the
+	// readers left out (a leaked draft, a reply in the other script) must not take the quote with it.
+	if job.quotedFromBot && job.quotedMessageID > 0 && chatTurnShown(turnIDs, job.quotedMessageID) {
+		job.quoted = nil
+	}
+	ambient := chatAmbientContextTurns(ctx, client, *job, historyIDs)
+	media, ok := chatLoadMediaForJob(ctx, root, client, *job)
+	if !ok {
+		return "", "", chatRequest{}, false, false
 	}
 	// The reply's voice reads the group's presence settings here, once per job (reused by request building), so the
 	// rituals' note of a member's message below costs no read of its own.
-	_, _ = chatJobPresence(ctx, &job)
-	request := chatBuildRequest(ctx, job, job.bot.Username, ambient, history, media)
+	_, _ = chatJobPresence(ctx, job)
+	request := chatBuildRequest(ctx, *job, job.bot.Username, ambient, history, media)
+	return languageCode, languageOwn, request, memories, true
+}
+
+func chatHandleRunOutcome(ctx context.Context, client *redis.Client, job chatJob, outcome chatRunOutcome) bool {
+	switch outcome {
+	case chatRunSend:
+		return true
+	case chatRunShed:
+		chatShedCount.Add(1)
+	case chatRunSilence:
+		chatClearActiveFloor(ctx, client, job.chatID, job.threadID)
+	case chatRunMalfunction:
+		chatFailedCount.Add(1)
+		chatMaybeSayGated(ctx, client, job, chatSaidMalfunction, "chat_reply_malfunction", chatMalfunctionGate)
+	}
+	return false
+}
+
+// chatProcessJob prepares and sends one reply.
+func chatProcessJob(job chatJob) {
+	root := chatContext()
+	ctx, cancel := context.WithTimeout(root, chatJobTimeout)
+	defer cancel()
+	fields := log.Fields{"chat_id": job.chatID, "user_id": job.userID}
+
+	client, breaker, ok := chatAdmitAndReserve(ctx, root, &job)
+	if !ok {
+		return
+	}
+	languageCode, languageOwn, request, memories, ok := chatPrepareJobRequest(ctx, root, client, &job)
+	if !ok {
+		return
+	}
 	answer, err := chatConverse(ctx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, request)
 	if err != nil {
 		if root.Err() != nil || errors.Is(err, context.Canceled) {
@@ -374,40 +534,28 @@ func chatProcessJob(job chatJob) {
 		}
 		chatFailedCount.Add(1)
 		chatRecordFailure(job, err)
-		chatSayGated(ctx, job.bot, client, job, chatSaidMalfunction, "chat_reply_malfunction", chatMalfunctionGate)
+		chatMaybeSayGated(ctx, client, job, chatSaidMalfunction, "chat_reply_malfunction", chatMalfunctionGate)
 		return
 	}
 	breaker.clear(job.chatID)
 
 	if answer.Outcome == chatRefused {
-		chatRefusedCount.Add(1)
-		text := chatCannedText(job.chatID, "chat_reply_refused")
-		if text == "" {
-			return
-		}
-		sent, err := chatSendReply(ctx, job.bot, job, text)
-		if err != nil {
-			log.WithFields(fields).Debugf("[Chat] the refusal line could not be sent: %s", chatSendErrClass(err))
-			return
-		}
-		if err := chatRememberOwn(client, job.chatID, sent.MessageId); err != nil {
-			log.WithFields(fields).Debug("[Chat] the refusal line could not be remembered")
-		}
+		chatHandleRefusal(ctx, client, job, fields)
+		return
+	}
+	if job.activeFloor && chatIsSilenceReply(answer.Text) {
+		chatClearActiveFloor(ctx, client, job.chatID, job.threadID)
 		return
 	}
 
 	text, outcome := chatRunPrepareReply(ctx, root, job, fields, languageCode, languageOwn, request, &answer)
-	switch outcome {
-	case chatRunShed:
-		chatShedCount.Add(1)
-		return
-	case chatRunDropped:
-		return
-	case chatRunMalfunction:
-		chatFailedCount.Add(1)
-		chatSayGated(ctx, job.bot, client, job, chatSaidMalfunction, "chat_reply_malfunction", chatMalfunctionGate)
+	if !chatHandleRunOutcome(ctx, client, job, outcome) {
 		return
 	}
+	chatFinishSendAndRecord(ctx, client, job, fields, text, answer, memories)
+}
+
+func chatFinishSendAndRecord(ctx context.Context, client *redis.Client, job chatJob, fields log.Fields, text string, answer chatAnswer, memories bool) {
 	sent, err := chatSendReply(ctx, job.bot, job, text)
 	if err != nil && chatReplyTargetGone(err) {
 		chatShedCount.Add(1)
@@ -423,8 +571,13 @@ func chatProcessJob(job chatJob) {
 	now := time.Now().Unix()
 	member := chatHistoryEntry{Name: job.turn.Name, Text: job.turn.Text, MessageID: job.messageID, At: now}
 	reply := chatHistoryEntry{Text: text, MessageID: sent.MessageId, At: now}
-	if err := chatRecordExchange(client, job.chatID, member, reply); err != nil {
+	if err := chatRecordExchangeThread(client, job.chatID, job.threadID, member, reply); err != nil {
 		log.WithFields(fields).Debug("[Chat] the exchange could not be recorded")
+	} else if job.pres != nil && job.pres.err == nil && job.pres.settings.ActiveFloor {
+		chatArmActiveFloor(ctx, job.chatID, job.threadID, job.activeFloor)
+		if !job.activeFloor {
+			chatResetActiveFloorBurst(ctx, job.chatID, job.threadID)
+		}
 	}
 	log.WithFields(fields).Debugf("[Chat] answered (%d input, %d output tokens)", answer.InputTokens, answer.OutputTokens)
 	if memories {
@@ -439,12 +592,16 @@ const (
 	chatRunMalfunction
 	chatRunDropped
 	chatRunShed
+	chatRunSilence
 )
 
 // chatRunPrepareReply filters the initial answer, applies the optional language retry, and runs
 // the post-generation lexical guard using activeReq so any lexical retry preserves the language cue.
 func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fields, languageCode, languageOwn string, request chatRequest, answer *chatAnswer) (string, chatRunOutcome) {
 	text := chatFilterReply(answer.Text)
+	if job.activeFloor && chatIsSilenceReply(text) {
+		return "", chatRunSilence
+	}
 	activeReq := request
 	if text != "" && chatLanguageGuard && chatScriptMismatch(languageCode, text) && !chatExplicitLanguageRequest(job.turn.Text) {
 		// The model answered in the wrong script for the group's language: one retry with a stronger
@@ -466,6 +623,9 @@ func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fiel
 			}
 		}
 	}
+	if job.activeFloor && chatIsSilenceReply(text) {
+		return "", chatRunSilence
+	}
 	if text == "" {
 		return "", chatRunMalfunction
 	}
@@ -483,6 +643,9 @@ func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fiel
 		return "", chatRunShed
 	case chatGuardDropped:
 		return "", chatRunDropped
+	}
+	if job.activeFloor && chatIsSilenceReply(guarded) {
+		return "", chatRunSilence
 	}
 	answer.InputTokens += retryAns.InputTokens
 	answer.OutputTokens += retryAns.OutputTokens

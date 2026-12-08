@@ -523,6 +523,9 @@ func TestReferendumPollFlowAndTopicIsolation(t *testing.T) {
 	if ttl := env.mr.TTL(pollKey); ttl <= time.Duration(chatReferendumOpenPeriod)*time.Second || ttl > chatPollMetaTTL {
 		t.Fatalf("poll metadata TTL = %v, want > %ds and <= %v", ttl, chatReferendumOpenPeriod, chatPollMetaTTL)
 	}
+	if _, zErr := env.rc.ZScore(context.Background(), chatMineKey(env.chatID), "9001").Result(); zErr != nil {
+		t.Errorf("referendum poll message not recorded in :mine: %v", zErr)
+	}
 
 	// Per-chat cooldown blocks another member in the same chat within 30s.
 	env.deliverMessage(env.referendumCmd(bob, 10, "another debate", nil))
@@ -621,6 +624,16 @@ func TestPollTieBreaker(t *testing.T) {
 		if !strings.Contains(text, "Facility Tie-Breaker") || !strings.Contains(text, "Coffee wins &lt;by decree&gt; &amp; administrative fiat.") {
 			t.Errorf("unexpected tie-breaker body: %q", text)
 		}
+		if _, zErr := env.rc.ZScore(context.Background(), chatMineKey(env.chatID), "9001").Result(); zErr != nil {
+			t.Errorf("tie-breaker not recorded in :mine: %v", zErr)
+		}
+		entries42 := chatReadHistoryEntriesThread(context.Background(), env.rc, env.chatID, 42)
+		if len(entries42) != 1 || entries42[0].Role != "b" || entries42[0].Text != "Coffee wins <by decree> & administrative fiat." {
+			t.Fatalf("topic 42 tie-breaker history = %+v, want unescaped plain verdict", entries42)
+		}
+		if len(chatReadHistoryEntriesThread(context.Background(), env.rc, env.chatID, 0)) != 0 {
+			t.Fatal("topic 42 tie-breaker leaked into General :h")
+		}
 	})
 
 	t.Run("staff group and lockdown block tie-breaker", func(t *testing.T) {
@@ -669,6 +682,13 @@ func TestPollTieBreaker(t *testing.T) {
 		text := unquoteWireParam(msgs[0].Params["text"])
 		if !strings.Contains(text, "Deadlock recorded.") {
 			t.Errorf("expected English tie-breaker fallback, got %q", text)
+		}
+		if _, zErr := env.rc.ZScore(context.Background(), chatMineKey(env.chatID), "9001").Result(); zErr != nil {
+			t.Errorf("fallback tie-breaker not recorded in :mine: %v", zErr)
+		}
+		entries9 := chatReadHistoryEntriesThread(context.Background(), env.rc, env.chatID, 9)
+		if len(entries9) != 1 || entries9[0].Role != "b" || !strings.Contains(entries9[0].Text, "Deadlock recorded.") {
+			t.Fatalf("topic 9 fallback tie-breaker history = %+v", entries9)
 		}
 
 		// Deleted poll target (Telegram 400 reply not found) stays silent without incrementing ties_broken.

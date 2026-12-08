@@ -284,6 +284,98 @@ func (moduleStruct) unsetArchive(b *gotgbot.Bot, ctx *ext.Context) error {
 	return ext.EndGroups
 }
 
+// setRitual is /setritual: binds daily rituals and Weekly Facility Digest to the current forum
+// topic (or General chat when run outside a topic), enforcing live CanUserChangeInfo, Staff Group
+// exclusion, and bot post capability synchronously inside the handler.
+func (moduleStruct) setRitual(b *gotgbot.Bot, ctx *ext.Context) error {
+	msg := ctx.EffectiveMessage
+	chat := ctx.EffectiveChat
+	if msg == nil || chat == nil {
+		return ext.EndGroups
+	}
+	tr := ctxTr(ctx)
+	if !presenceChatTypeAllowed(chat) {
+		replyHTML(b, msg, trS(tr, "archive_group_only"))
+		return ext.EndGroups
+	}
+	from := requireUser(b, ctx)
+	if from == nil {
+		return ext.EndGroups
+	}
+	if presenceIsStaffGroup(chat.Id) {
+		replyHTML(b, msg, trS(tr, "ritual_staff_refused"))
+		return ext.EndGroups
+	}
+	if !chat_status.RequireUserAdmin(b, ctx, chat, from.Id) || !chat_status.CanUserChangeInfo(b, ctx, chat, from.Id) {
+		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_user_admin_cmd_error", "chat_status_user_admin_button_error", chat_status.WithReplyFallback())
+		return ext.EndGroups
+	}
+	if !presenceArchiveBotCanPost(b, chat) {
+		replyHTML(b, msg, trS(tr, "ritual_bot_cannot_post"))
+		return ext.EndGroups
+	}
+	var threadID int64
+	if msg.IsTopicMessage && msg.MessageThreadId > 0 {
+		threadID = msg.MessageThreadId
+	}
+	res := applyPresenceRitualThreadID(tracing.UpdateContext(ctx), chat.Id, threadID, from.Id)
+	if res.Outcome != presenceApplied {
+		replyHTML(b, msg, trS(tr, "common_settings_save_failed"))
+		return ext.EndGroups
+	}
+	if threadID > 0 {
+		replyHTML(b, msg, trS(tr, "ritual_set_topic"))
+	} else {
+		replyHTML(b, msg, trS(tr, "ritual_set_general"))
+	}
+	actionlog.Settings(b, chat, from, "set ritual topic")
+	return ext.EndGroups
+}
+
+// unsetRitual is /unsetritual: clears the group's dedicated ritual/digest forum topic binding.
+func (moduleStruct) unsetRitual(b *gotgbot.Bot, ctx *ext.Context) error {
+	msg := ctx.EffectiveMessage
+	chat := ctx.EffectiveChat
+	if msg == nil || chat == nil {
+		return ext.EndGroups
+	}
+	tr := ctxTr(ctx)
+	if !presenceChatTypeAllowed(chat) {
+		replyHTML(b, msg, trS(tr, "archive_group_only"))
+		return ext.EndGroups
+	}
+	from := requireUser(b, ctx)
+	if from == nil {
+		return ext.EndGroups
+	}
+	if presenceIsStaffGroup(chat.Id) {
+		replyHTML(b, msg, trS(tr, "ritual_staff_refused"))
+		return ext.EndGroups
+	}
+	if !chat_status.RequireUserAdmin(b, ctx, chat, from.Id) || !chat_status.CanUserChangeInfo(b, ctx, chat, from.Id) {
+		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_user_admin_cmd_error", "chat_status_user_admin_button_error", chat_status.WithReplyFallback())
+		return ext.EndGroups
+	}
+	runCtx := tracing.UpdateContext(ctx)
+	cur, err := presenceReadFresh(runCtx, chat.Id)
+	if err != nil {
+		replyHTML(b, msg, trS(tr, "common_settings_save_failed"))
+		return ext.EndGroups
+	}
+	if cur.RitualThreadID == 0 {
+		replyHTML(b, msg, trS(tr, "ritual_unset_not_set"))
+		return ext.EndGroups
+	}
+	res := applyPresenceRitualThreadID(runCtx, chat.Id, 0, from.Id)
+	if res.Outcome != presenceApplied {
+		replyHTML(b, msg, trS(tr, "common_settings_save_failed"))
+		return ext.EndGroups
+	}
+	replyHTML(b, msg, trS(tr, "ritual_unset_done"))
+	actionlog.Settings(b, chat, from, "unset ritual topic")
+	return ext.EndGroups
+}
+
 func normalizeArchiveEmojiMode(mode string) string {
 	if presence.ValidArchiveEmojiMode(mode) {
 		return mode

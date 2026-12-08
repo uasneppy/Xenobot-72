@@ -1,46 +1,44 @@
 ---
 gsd_state_version: "1.0"
-milestone: v1.5
-milestone_name: AI Guardrails, Anti-Hallucination & Authority Control
-current_phase: 43
-current_phase_name: Two-Level LLM Authority, Injection Defense & Private Settings UI
-status: verifying
-stopped_at: Phase 43 built and committed, verification human_needed
-last_updated: "2026-12-04T21:10:35.000Z"
-last_activity: 2026-12-04
-last_activity_desc: Phase 43 Staff Group access page restored; waiting on CI, WR-03 acceptance and a live check
-state_head: 653ffb2bdf345c10d3c04a26e24d73b297b10f6c
+milestone: v1.6
+milestone_name: Community Companion
+status: Awaiting next milestone
+stopped_at: Completed 47-08-PLAN.md
+last_updated: "2026-12-08T22:55:36.638Z"
+last_activity: 2026-12-08
+last_activity_desc: Milestone v1.6 completed and archived
+state_head: c306676d5a3b781a35a24241b14e7ad8ee02db8e
 progress:
   total_phases: 4
-  completed_phases: 3
-  total_plans: 9
-  completed_plans: 9
-  percent: 75
+  completed_phases: 4
+  total_plans: 17
+  completed_plans: 17
+  percent: 100
+current_phase: 47
+current_phase_name: Feature Discoverability, Birthdays, Milestones & Full Parity
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-03)
-See: .planning/ROADMAP.md (v1.5 AI Guardrails, Anti-Hallucination & Authority Control — Phases 40–43)
+See: .planning/PROJECT.md (updated 2026-12-08)
+See: .planning/ROADMAP.md (v1.6 Community Companion shipped — Phases 44–47 archived)
 
 **Core value:** My trusted staff can protect every one of my communities from one place. We act on a bad actor across all groups at once, and the bot never lets anyone act in a group where they aren't an admin.
-**Current focus:** Phase 43 — awaiting CI, acceptance of WR-03 and a live check
+**Current focus:** Planning next milestone (`/gsd-new-milestone`)
 
 ## Current Position
 
-Phase: 43 — Two-Level LLM Authority, Injection Defense & Private Settings UI
-Plan: Built directly from the pause checkpoint (no PLAN files)
-Status: Verification human_needed (43-VERIFICATION.md)
-Last activity: 2026-12-04 — Staff Groups get the Access & trust page (owner decision on WR-07); full test run repeated
-
-Progress: [████████░░] 75%
+Phase: Milestone v1.6 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-08 — Milestone v1.6 completed and archived
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 174
+- Total plans completed: 180
 - Average duration: -
 - Total execution time: 0.0 hours
 
@@ -69,6 +67,8 @@ Progress: [████████░░] 75%
 | 40 | 3 | - | - |
 | 41 | 3 | - | - |
 | 42 | 3 | - | - |
+| 44 | 2 | - | - |
+| 45 | 4 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -292,6 +292,23 @@ Progress: [████████░░] 75%
 | Phase 42 P01 | 10min | 3 tasks | 4 files |
 | Phase 42 P02 | 7min | 3 tasks | 4 files |
 | Phase 42 P03 | 18min | 3 tasks | 4 files |
+| Phase 44 P01 | 28min | 3 tasks | 22 files |
+| Phase 44 P02 | 20min | 3 tasks | 9 files |
+| Phase 45 P01 | - | 2 tasks | 12 files |
+| Phase 45 P02 | - | 2 tasks | 14 files |
+| Phase 45 P03 | - | 2 tasks | 25 files |
+| Phase 45 P04 | - | 3 tasks | 21 files |
+| Phase 46 P01 | 25 min | 2 tasks | 25 files |
+| Phase 46 P02 | 45 min | 2 tasks | 15 files |
+| Phase 46 P03 | 75 min | 3 tasks | 25 files |
+| Phase 47 P01 | 11min | 3 tasks | 21 files |
+| Phase 47 P02 | 8 min | 2 tasks | 11 files |
+| Phase 47 P03 | 14 min | 2 tasks | 14 files |
+| Phase 47 P04 | 15 min | 3 tasks | 16 files |
+| Phase 47 P05 | 40 min | 3 tasks | 13 files |
+| Phase 47 P06 | 55 min | 3 tasks | 15 files |
+| Phase 47 P07 | 50 min | 3 tasks | 15 files |
+| Phase 47 P08 | 55 min | 3 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -300,6 +317,12 @@ Progress: [████████░░] 75%
 Decisions are logged in the PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
+- [Phase 45]: Verified complete (`45-VERIFICATION.md` at `ed4159b`, `FLOW-01`, `CHIME-01`, `BANTR-01`, `RIT-01..02`): `ed4159b` resolved all 5 High blockers (`TestShowsUpEndToEnd` `pa`→`pi` nav, `gocyclo <= 19` across all modified functions, `AGENTS.md` schema/groups/files sync, `showsUpDigestMinMessages = 20`, and `ActiveFloor` Owner `Conversations`-only gate + early close on human-to-human reply) plus all 4 Medium/Low findings (`topic_closed` self-heal, post-queue `ChimeMedia` re-check, GIF caption mood capture, and `{<chatID>}`-tagged Redis floor keys).
+- [Phase 44]: Verified complete (`44-VERIFICATION.md`, `CONT-01..04`): topic history isolates under `:h:<threadID>` + `:ht` (3h TTL) with single-slot `chatWipeMemory`; `chatJobOf` remains deterministic (zero Redis) while `chatProcessJob` deduplicates `historyIDs[job.quotedMessageID]`; `chatRecordBotTurn` records unescaped plain text across `/inspect`, tie-breakers, follow-ups, rituals, and banter while PM/Staff briefs stay isolated; small-group lore gate uses `:lore:last` (`presenceLoreLastRunKey`, 7d TTL) and `chatLoreWipe` preserves `:lore:day:<day>`; EN/UK empathy gear-shift stays `<= 12,000` tokens (`uk` 1,523 runes headroom).
+- [v1.6 Roadmap]: Four sequential phases continuing from v1.5 Phase 43 (`phase_naming: "sequential"`): Phase 44 Continuity & Persona Polish (`CONT-01..04`), Phase 45 Natural Presence Upgrade (`FLOW-01`, `CHIME-01`, `BANTR-01`, `RIT-01..02`), Phase 46 Deeper Memory, Recognition & Transparency (`MEM-01..03`), and Phase 47 Feature Discoverability, Birthdays, Milestones & Full Parity (`DISC-01`, `MIL-01..03`). 16/16 requirements mapped.
+- [v1.6 Roadmap]: Zero new external dependencies, zero new `main.go` shutdown drains, zero new handler groups, and zero new top-level settings pages (`len(settingsPages) == 31`, `settingsMainOwnerRows == 17`, `pr` `8/8` `kb[1]` untouched); all async jobs run inside `StopChat` (`chatJobs`/`chatDraining`/`chatContext()`) and `StartShowsUpWorker`, keeping the `70 s` webhook worst-case shutdown inside `stop_grace_period: 75s`.
+- [v1.6 Roadmap]: Collision-free UI & storage contracts — `cb` (`settingsActPresenceCommunity`) replaces `pg` (taken in `settings_staff.go`) off `pc`; sticker/GIF mood tags reuse `ChatPresenceMedia.Label` (`Sticker.Emoji` fallback); forum topic history isolates on `:h:<threadID>` + `:ht` while keeping `threadID <= 0` on `:h`; rolling-deploy-safe `presence.Settings` msgpack tags (`af`, `rcm`, `cmd`, `rmh`, `rnh`, `rtid`, `wd`, `wy`, `wh`, `rm`, `bd`, `bh`, `ms`, `wb`) with `copy_settings.go` untouched.
+- [v1.6 Roadmap]: Strict prompt, locale, and privacy bounds — `xenopersona <= 12,000` tokens (`en`/`uk`), `chat_help_msg <= 3,996` UTF-16 across all 8 locales (compacting `pt.yml` before `/memories`), all outbound AI lanes guarded by `chatGuardEnforce` + `lexguard` + Phase 43 authority gates, and personal/runtime tables excluded from Backup and wiped on leave, `/forgetme`, switch-off, and Backup reset.
 - [v1.5 Roadmap]: Four sequential phases continuing from v1.4 Phase 39 (`phase_naming: "sequential"`): Phase 40 Deterministic Lexical Guard Core (`LEX-01..04`), Phase 41 System Prompts, Anti-Hallucination & Context Hygiene (`HYG-01..03`, `HALL-01..03`), Phase 42 Post-Generation Output Guard & Breaker-Safe Retry Pipeline (`GUARD-01..03`), and Phase 43 Two-Level LLM Authority, Injection Defense & Private Settings UI (`AUTH-01..05`). 18/18 requirements mapped.
 - [v1.5 Roadmap]: Zero new Go module dependencies; new pure leaf package `xenobot/utils/lexguard` uses only stdlib, `golang.org/x/text`, and `github.com/cloudflare/ahocorasick` (`(*Matcher).Contains` zero-alloc read-only path), holding 100% of all 12 categories from `.planning/notes/v1.5-forbidden-lexicon.md`.
 - [v1.5 Roadmap]: Prompt vs. Go enforcement split — system prompts (`xenopersona` + compact `chatprompt` lanes) embed a compact structured 12-category policy preserving `<= 12,000` token bounds (and `ReactionStatic < 3,000` bytes), while `lexguard` enforces 100% of the verbatim lexicon deterministically; zero new shutdown drains in `StopChat`, and guard drops never trip `chatBreakers`.
@@ -473,6 +496,20 @@ Recent decisions affecting current work:
 - [Phase 42]: 42-02: Wired chatGuardEnforce into chat_brief.go (pre-HTML parts), chat_polls.go (/referendum Question+Options JSONMode + Tie-Breaker chatTieDrop suppressing referendum_tiebreaker_fallback), and chat_inspect.go (JSONMode preserving Attachments, rejecting TextOnly, aborting before reaction/bot_react)
 - [Phase 42]: Extracted chatRitualGuardLine and chatTranslateGuardText helpers while preserving chatRitualRun signature
 - [Phase 42]: Marked GUARD-01..03 complete in REQUIREMENTS.md after wiring all 8 outbound AI lanes
+- [Phase 46]: 46-02: an invalid or non-group mem_ deep link payload gets the same opaque unavailable text as a non-member group; Clear all re-reads the notes and reports failure when any remain
+- [Phase 46]: Ambient room-life memory runs as a roomCapture task on the existing writer lane: own mem:rm:b budget, 3 min group and 30 min member cooldowns claimed before the queue, fresh switch re-checks before the provider call and the write; chatMemoryOfferRoom stays Telegram-free
+- [Phase 47]: Planned as 8 plans in 7 waves with research skipped (codebase-internal, AGENTS.md is the knowledge base) and provisional choices P47-01..P47-11 recorded in 47-01-PLAN.md. The plan check passed with one scope_sanity warning that named 47-08 at 19 files; the frontmatter lists 12, so the evidence did not match disk and the warning was accepted. 47-01 (20 files, mostly three small new repository packages with tests) and 47-04 (16) are the largest and stay whole because splitting storage from its first consumers would only add a wave.
+- [Phase 47]: memberactivity counts an active day only when later than last_active_day, so a late-delivered older observation never double counts or moves last_seen backwards
+- [Phase 47]: Existing presence tests that compare a whole Settings literal gain BirthdayHour: DefaultBirthdayHour (Defaults() reads hour 9, P47-11)
+- [Phase 47]: Milestones owns the high-water row through the data-switch path in both directions so a re-enabled switch baselines silently (P47-05) — Retention and backup erase birthdays, high-water and activity rows in step with their switches (P47-07)
+- [Phase 47]: chatForgetMemberStrict (/memories Clear all) stays at three deletes; the leave and /forgetme paths delete birthday and activity (P47-07) — Retention and backup erase birthdays, high-water and activity rows in step with their switches (P47-07)
+- [Phase 47]: 47-03: /features AI-reaction line is on only for ai_react_mode low or medium (a zero-value Settings carries an empty mode), and welcome/goodbye come from greetings.LoadSettingsContext as returned
+- [Phase 47]: 47-04: birthdayParseOutcome zero value is birthdayInvalid; a numeric date uses one separator character, a trailing year is shape-checked and discarded, and the bdy|v1 button's chat comes from the message it sits in, never from callback data
+- [Phase 47]: 47-05: greeting keys in all 8 locales and limits rows landed in Task 1 to keep check-translations green per commit
+- [Phase 47]: 47-05: a send cut off by StopChat gives the birthday day and year claims back (root cancelled plus context.Canceled), and the forget marker is re-read after the year claim
+- [Phase 47]: Plan 47-06: the welcome-back watcher asks the Staff Group memo before the settings memo (keeps TestChatWatchSharesPresenceReads unedited), and both community hooks return at once while draining so a late message cannot burn a regular's 60 day claim; milestone and welcome-back jobs own their claims and never return the ritual day-claim give-back.
+- [Phase 47]: Plan 47-07: the cb page needs no Owner gate; group-menu control presses are refused by the Set function (no step-1 menu-kind check for controls); the birthday cell limit counts {state} as seven runes and its 20-code-point rule is held on the rendered label
+- [Phase 47]: Plan 47-08: /forgetme names the birthday and activity days in 8 languages while chat_help_msg stays unchanged; the /features e2e asserts the off features are absent rather than 'no AI line' because the shared env turns Conversations on; make lint could not run (golangci-lint built with go1.25), standalone dupl, gocyclo and staticcheck stood in
 
 ### Pending Todos
 
@@ -480,6 +517,9 @@ None yet.
 
 ### Blockers/Concerns
 
+- [v1.6 Roadmap]: Phase 45 planning check — verify live/fixture `chatProviderSupportsVision` behavior for `chime_media` across Claude/Gemini and Featherless text-only vs vision models so captionless images abort cleanly without hallucinating.
+- [v1.6 Roadmap]: Phase 46 budget margin — `pt.yml` `chat_help_msg` sits at `3979/3996` UTF-16 units (`17` left) and `persona_uk.md` has `~1,895` runes (`~474` tokens) below `12,000`; compact prose carefully and verify immediately via `TestShowsUpHelpTexts` and `TestStaticSystemTextSize`.
+- [v1.6 Roadmap]: SQL migrations `20261208120000` (Phase 45), `20261208130000` (Phase 46 `room_memory_enabled` + `idx_chat_member_memories_user`), and `20261209120000` (Phase 47) plus new Postgres integrity tests must be registered in `Makefile` `test-postgres-integrity` alongside deferred live Telegram walkthroughs.
 - [v1.5 Roadmap]: Phase 41 research flag — confirm with owner during `discuss-phase` / `plan-phase` whether `xenopersona` embeds compact structured 12-category rules within `<= 12,000` tokens (keeping `lexguard` as the 100% verbatim source) or embeds `.planning/notes/v1.5-forbidden-lexicon.md` verbatim with a bumped token ceiling.
 - [v1.5 Roadmap]: Phase 43 research flag — check exact `chatAudienceAllows` semantics in `chat_watch.go` during Phase 43 planning so v1.4 replicas cannot fail open on `Audience = 2/3` during a rolling deploy, and confirm whether `AdminsOnly`/`OwnerOnly` pauses background `chatChimeWatch`/`chatReactWatch` on non-eligible senders.
 - [v1.5 Roadmap]: Live PostgreSQL (`make test-postgres-integrity` for Phase 43 `chat_conversations` migration) and live Telegram / provider verification (Cyrillic BPE token counts on `/unrolllong`, `getChatMember` rate limits, `SenderChat` anonymous-admin proof taps) remain owner-environment runs alongside CI unit tests.
@@ -568,6 +608,15 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
+| uat_gaps | 47/47-UAT.md | testing (4 pending scenarios) | 2026-12-08 | v1.6 |
+| uat_gaps | 46/46-UAT.md | testing (3 pending scenarios) | 2026-12-08 | v1.6 |
+| uat_gaps | 44/44-UAT.md | testing (1 pending scenario) | 2026-12-08 | v1.6 |
+| verification_gaps | 47/47-VERIFICATION.md | human_needed | 2026-12-08 | v1.6 |
+| verification_gaps | 46/46-VERIFICATION.md | human_needed | 2026-12-08 | v1.6 |
+| verification_gaps | 44/44-VERIFICATION.md | human_needed | 2026-12-08 | v1.6 |
+| verification_gaps | 43/43-VERIFICATION.md (archived v1.5) | human_needed | 2026-12-08 | v1.6 |
+| verification_gaps | 39/39-VERIFICATION.md (archived v1.4) | human_needed | 2026-12-08 | v1.6 |
+| verification_gaps | 38/38-VERIFICATION.md (archived v1.4) | human_needed | 2026-12-08 | v1.6 |
 | uat_gaps | 26/26-UAT.md | testing (3 pending scenarios) | 2026-11-24 | v1.2 |
 | verification_gaps | 27/27-VERIFICATION.md | human_needed | 2026-11-24 | v1.2 |
 | verification_gaps | 26/26-VERIFICATION.md | human_needed | 2026-11-24 | v1.2 |
@@ -621,16 +670,17 @@ Items acknowledged and deferred at milestone close, most recent first:
 | 25 | verification_deferred_human | /gsd-verify-work 25 |
 | 26 | verification_deferred_human | /gsd-verify-work 26 |
 | 27 | verification_deferred_human | /gsd-verify-work 27 |
+| 44 | verification_deferred_human | /gsd-verify-work 44 |
+| 46 | verification_deferred_human | /gsd-verify-work 46 |
+| 47 | verification_deferred_human | /gsd-verify-work 47 |
 
 ## Session Continuity
 
-Last session: 2026-12-04T21:10:35Z
-Stopped at: Phase 43 built and committed, verification human_needed
-Resume file: .planning/phases/43-two-level-llm-authority-injection-defense-private-settings-ui/43-VERIFICATION.md
+Last session: 2026-12-08T21:29:33.768Z
+Stopped at: Completed 47-08-PLAN.md
+Resume file: None
 
 ## Operator Next Steps
 
-- Accept the deploy and rollback order of WR-03 before the next deploy.
-- Open a pull request for the pushed branch so CI runs the PostgreSQL integrity tests and the coverage threshold.
-- Before merging, clear the older uncommitted Wave 2 copy in the main checkout.
-- Then run the live check, `/gsd-verify-work 43`, and `/gsd-complete-milestone` for v1.5.
+
+- Start the next milestone with /gsd-new-milestone

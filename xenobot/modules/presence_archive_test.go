@@ -617,3 +617,88 @@ func TestPresenceArchiveReactions(t *testing.T) {
 		}
 	})
 }
+
+func TestSetRitualAndUnsetRitual(t *testing.T) {
+	t.Run("topic and general binding, unset, permission, staff, private, and bot-post checks", func(t *testing.T) {
+		env := newArchiveCommandEnv(t)
+		const topicID int64 = 77
+
+		// Private chat rejected.
+		priv := gotgbot.Chat{Id: env.member.Id, Type: "private"}
+		env.process(textUpdate(priv, env.member, "/setritual"))
+		if got, want := env.lastText(priv.Id), ukText(t, "archive_group_only"); got != want {
+			t.Fatalf("private /setritual = %q, want %q", got, want)
+		}
+
+		// Staff Group rejected without modifying DB.
+		env.process(textUpdate(env.staffGroup, env.admin, "/setritual"))
+		if got, want := env.lastText(env.staffGroup.Id), ukText(t, "ritual_staff_refused"); got != want {
+			t.Fatalf("staff /setritual = %q, want %q", got, want)
+		}
+		if got := env.settings(env.staffGroup.Id).RitualThreadID; got != 0 {
+			t.Fatalf("staff group RitualThreadID = %d, want 0", got)
+		}
+
+		// Unprivileged member rejected.
+		nonAdminTopic := textUpdate(env.group, env.member, "/setritual")
+		nonAdminTopic.Message.IsTopicMessage = true
+		nonAdminTopic.Message.MessageThreadId = topicID
+		env.process(nonAdminTopic)
+		if got := env.settings(env.group.Id).RitualThreadID; got != 0 {
+			t.Fatalf("non-admin bound RitualThreadID = %d, want 0", got)
+		}
+
+		// Bot cannot post -> rejected cleanly.
+		env.mu.Lock()
+		env.botCanPost = false
+		env.mu.Unlock()
+		topicCmd := textUpdate(env.group, env.admin, "/setritual")
+		topicCmd.Message.IsTopicMessage = true
+		topicCmd.Message.MessageThreadId = topicID
+		env.process(topicCmd)
+		if got, want := env.lastText(env.group.Id), ukText(t, "ritual_bot_cannot_post"); got != want {
+			t.Fatalf("cannot post /setritual = %q, want %q", got, want)
+		}
+		if got := env.settings(env.group.Id).RitualThreadID; got != 0 {
+			t.Fatalf("cannot post bound RitualThreadID = %d, want 0", got)
+		}
+
+		// /unsetritual when nothing set -> ritual_unset_not_set.
+		env.process(textUpdate(env.group, env.admin, "/unsetritual"))
+		if got, want := env.lastText(env.group.Id), ukText(t, "ritual_unset_not_set"); got != want {
+			t.Fatalf("unset when not set = %q, want %q", got, want)
+		}
+
+		// Admin binds forum topic.
+		env.mu.Lock()
+		env.botCanPost = true
+		env.mu.Unlock()
+		env.process(topicCmd)
+		if got := env.settings(env.group.Id).RitualThreadID; got != topicID {
+			t.Fatalf("topic RitualThreadID = %d, want %d", got, topicID)
+		}
+		if got, want := env.lastText(env.group.Id), ukText(t, "ritual_set_topic"); got != want {
+			t.Fatalf("topic reply = %q, want %q", got, want)
+		}
+
+		// Admin runs /setritual in General -> resets to 0 with ritual_set_general.
+		env.process(textUpdate(env.group, env.admin, "/setritual"))
+		if got := env.settings(env.group.Id).RitualThreadID; got != 0 {
+			t.Fatalf("general RitualThreadID = %d, want 0", got)
+		}
+		if got, want := env.lastText(env.group.Id), ukText(t, "ritual_set_general"); got != want {
+			t.Fatalf("general reply = %q, want %q", got, want)
+		}
+
+		// Re-bind topic then /unsetritual -> clears to 0 with ritual_unset_done.
+		env.process(topicCmd)
+		env.process(textUpdate(env.group, env.admin, "/unsetritual"))
+		if got := env.settings(env.group.Id).RitualThreadID; got != 0 {
+			t.Fatalf("after /unsetritual RitualThreadID = %d, want 0", got)
+		}
+		if got, want := env.lastText(env.group.Id), ukText(t, "ritual_unset_done"); got != want {
+			t.Fatalf("unset reply = %q, want %q", got, want)
+		}
+	})
+}
+

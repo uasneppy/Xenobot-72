@@ -174,6 +174,20 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 		ReactTranslate:     true,
 		ReactHighlight:     true,
 		RitualNight:        true,
+		ActiveFloor:        true,
+		ChimeMedia:         true,
+		ChimeMediaDrop:     true,
+		RitualMorningHour:  7,
+		RitualNightHour:    23,
+		RitualThreadID:     55,
+		WeeklyDigest:       true,
+		DigestWeekday:      3,
+		DigestHour:         18,
+		RoomMemoryEnabled:  true,
+		BirthdaysEnabled:   true,
+		BirthdayHour:       11,
+		MilestonesEnabled:  true,
+		WelcomeBackEnabled: true,
 	}).Error)
 	require.NoError(t, db.DB.Create(&models.ChatPresence{
 		ChatID:             dstChat,
@@ -196,6 +210,12 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 		ReactRemind:        true,
 		MediaBanter:        true,
 		RitualMorning:      true,
+		RitualMorningHour:  10,
+		RitualNightHour:    20,
+		RitualThreadID:     88,
+		DigestWeekday:      5,
+		DigestHour:         12,
+		BirthdayHour:       7,
 	}).Error)
 
 	// Existing destination data must be replaced, not merged.
@@ -231,6 +251,7 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "archive_chat_id", "export must omit archive_chat_id")
 	assert.NotContains(t, string(raw), "archive_thread_id", "export must omit archive_thread_id")
+	assert.NotContains(t, string(raw), "ritual_thread_id", "export must omit ritual_thread_id")
 	decoded, err := BackupFormatFromJSON(raw)
 	require.NoError(t, err)
 	require.NoError(t, ImportChatData(dstChat, decoded, nil))
@@ -451,12 +472,27 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	assert.True(t, presenceData.Settings.PMBriefReact)
 	assert.True(t, presenceData.Settings.ReferendumEnabled)
 	assert.False(t, presenceData.Settings.InspectEnabled)
+	assert.True(t, presenceData.Settings.ActiveFloor)
+	assert.True(t, presenceData.Settings.ChimeMedia)
+	assert.True(t, presenceData.Settings.ChimeMediaDrop)
+	assert.Equal(t, 7, presenceData.Settings.RitualMorningHour)
+	assert.Equal(t, 23, presenceData.Settings.RitualNightHour)
+	assert.True(t, presenceData.Settings.WeeklyDigest)
+	assert.Equal(t, 3, presenceData.Settings.DigestWeekday)
+	assert.Equal(t, 18, presenceData.Settings.DigestHour)
+	assert.True(t, presenceData.Settings.RoomMemoryEnabled)
+	// The three Phase 47 switches and the birthday hour are replaced by the source's like every portable field.
+	assert.True(t, presenceData.Settings.BirthdaysEnabled)
+	assert.True(t, presenceData.Settings.MilestonesEnabled)
+	assert.True(t, presenceData.Settings.WelcomeBackEnabled)
+	assert.Equal(t, 11, presenceData.Settings.BirthdayHour)
 
 	dstPresenceRow, err := findChatSetting[models.ChatPresence](dstChat)
 	require.NoError(t, err)
 	require.NotNil(t, dstPresenceRow)
 	assert.Equal(t, dstArchiveChatID, dstPresenceRow.ArchiveChatID, "destination archive_chat_id must be preserved")
 	assert.Equal(t, int64(88), dstPresenceRow.ArchiveThreadID, "destination archive_thread_id must be preserved")
+	assert.Equal(t, int64(88), dstPresenceRow.RitualThreadID, "destination ritual_thread_id must be preserved")
 	// The six Shows Up switches (Phase 39) are replaced by the source's, like every portable field.
 	assert.True(t, dstPresenceRow.ReactTranslate)
 	assert.False(t, dstPresenceRow.ReactRemind)
@@ -464,6 +500,7 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	assert.False(t, dstPresenceRow.MediaBanter)
 	assert.False(t, dstPresenceRow.RitualMorning)
 	assert.True(t, dstPresenceRow.RitualNight)
+	assert.True(t, dstPresenceRow.RoomMemoryEnabled, "room_memory_enabled is replaced by the source's like every portable field")
 }
 
 func TestExportChatDataReturnsDatabaseErrors(t *testing.T) {

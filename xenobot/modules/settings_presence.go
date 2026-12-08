@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"strconv"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -53,6 +54,8 @@ const (
 	settingsPresenceControlReferendum = "rf"
 	// settingsPresenceControlInspect is the /inspect verdicts toggle (tg only, v 0 or 1).
 	settingsPresenceControlInspect = "in"
+	// settingsPresenceControlActiveFloor is the Active floor detector toggle on sub-page pc (tg only, v 0 or 1).
+	settingsPresenceControlActiveFloor = "af"
 
 	// settingsActPresenceHighlights opens the Highlights Archive sub-page on pr (private only).
 	settingsActPresenceHighlights = "ph"
@@ -245,6 +248,10 @@ func init() {
 				Right: settingsRightChangeInfo, Set: settingsPresenceSetInspect,
 				Actions: []string{settingsActToggle}, Validate: settingsEditSwitchValue,
 			},
+			settingsPresenceControlActiveFloor: {
+				Right: settingsRightChangeInfo, Set: settingsPresenceSetActiveFloor,
+				Actions: []string{settingsActToggle}, Validate: settingsEditSwitchValue,
+			},
 		}),
 		Actions: settingsPresenceMergeActions(map[string]settingsPageAction{
 			settingsActPresenceHighlights: {
@@ -260,23 +267,28 @@ func init() {
 	})
 }
 
-// settingsPresenceMergeControls adds the Personality, Speaking up, Remembers and Gestures sub-pages' controls to
-// the page's own.
+// settingsPresenceMergeControls adds the Personality, Speaking up, Remembers, Gestures, Media, Rituals and
+// Community & Birthdays sub-pages' controls to the page's own.
 func settingsPresenceMergeControls(own map[string]settingsControl) map[string]settingsControl {
 	maps.Copy(own, settingsPresencePersonalityControls())
 	maps.Copy(own, settingsPresenceSpeakingControls())
 	maps.Copy(own, settingsPresenceRemembersControls())
 	maps.Copy(own, settingsPresenceGesturesControls())
+	maps.Copy(own, settingsPresenceMediaControls())
+	maps.Copy(own, settingsPresenceRitualsControls())
+	maps.Copy(own, settingsPresenceCommunityControls())
 	return own
 }
 
-// settingsPresenceMergeActions adds the Personality, Speaking up, Remembers and Gestures sub-pages' actions to the
-// page's own.
+// settingsPresenceMergeActions adds the Personality, Speaking up, Remembers, Gestures, Rituals and Community &
+// Birthdays sub-pages' actions to the page's own.
 func settingsPresenceMergeActions(own map[string]settingsPageAction) map[string]settingsPageAction {
 	maps.Copy(own, settingsPresencePersonalityActions())
 	maps.Copy(own, settingsPresenceSpeakingActions())
 	maps.Copy(own, settingsPresenceRemembersActions())
 	maps.Copy(own, settingsPresenceGesturesActions())
+	maps.Copy(own, settingsPresenceRitualsActions())
+	maps.Copy(own, settingsPresenceCommunityActions())
 	return own
 }
 
@@ -438,31 +450,63 @@ func settingsPresenceMainState(_ *gotgbot.Bot, tr *i18n.Translator, group *gotgb
 	return settingsText(tr, "settings_state_presence_on", i18n.TranslationParams{"n": active}), true
 }
 
-func settingsPresenceCountActive(groupID int64, stored presence.Settings) int {
-	aiReactOn := settingsPresenceNormalizeAIReactMode(stored.AIReactMode) != presence.AIReactModeOff
-	var convUnlocked, logUnlocked bool
-	if aiReactOn || stored.AmbientContext || stored.VocativeEnabled || stored.PMBriefReact || stored.ReferendumEnabled || stored.InspectEnabled || stored.ChimeMode != presence.ChimeModeOff {
-		if cu, lu, lockErr := settingsPresenceChatLocks(groupID); lockErr == nil {
-			convUnlocked, logUnlocked = cu, lu
+func settingsPresenceCountFlags(flags ...bool) int {
+	n := 0
+	for _, on := range flags {
+		if on {
+			n++
 		}
 	}
-	active := 0
-	for _, on := range []bool{
+	return n
+}
+
+func settingsPresenceActiveLocks(groupID int64, stored presence.Settings, aiReactOn bool) (bool, bool) {
+	needsLocks := slices.Contains([]bool{
+		aiReactOn,
+		stored.AmbientContext,
+		stored.ActiveFloor,
+		stored.VocativeEnabled,
+		stored.PMBriefReact,
+		stored.ReferendumEnabled,
+		stored.InspectEnabled,
+		stored.ChimeMode != presence.ChimeModeOff,
+	}, true)
+	if !needsLocks {
+		return false, false
+	}
+	convUnlocked, logUnlocked, err := settingsPresenceChatLocks(groupID)
+	if err != nil {
+		return false, false
+	}
+	return convUnlocked, logUnlocked
+}
+
+func settingsPresenceCountActive(groupID int64, stored presence.Settings) int {
+	aiReactOn := settingsPresenceNormalizeAIReactMode(stored.AIReactMode) != presence.AIReactModeOff
+	convUnlocked, logUnlocked := settingsPresenceActiveLocks(groupID, stored, aiReactOn)
+	active := settingsPresenceCountFlags(
 		stored.ConsensusEnabled,
 		stored.RetractEnabled,
-		aiReactOn && convUnlocked,
 		stored.CatStickerEnabled,
 		stored.ArchiveEnabled && stored.ArchiveChatID != 0,
-		stored.AmbientContext && convUnlocked && logUnlocked,
-		stored.VocativeEnabled && convUnlocked,
-		stored.PMBriefReact && logUnlocked,
-		stored.ReferendumEnabled && convUnlocked,
-		stored.InspectEnabled && convUnlocked,
-		stored.ChimeMode != presence.ChimeModeOff && convUnlocked && logUnlocked,
-	} {
-		if on {
-			active++
-		}
+	)
+	if convUnlocked {
+		active += settingsPresenceCountFlags(
+			aiReactOn,
+			stored.ActiveFloor,
+			stored.VocativeEnabled,
+			stored.ReferendumEnabled,
+			stored.InspectEnabled,
+		)
+	}
+	if logUnlocked {
+		active += settingsPresenceCountFlags(stored.PMBriefReact)
+	}
+	if convUnlocked && logUnlocked {
+		active += settingsPresenceCountFlags(
+			stored.AmbientContext,
+			stored.ChimeMode != presence.ChimeModeOff,
+		)
 	}
 	return active
 }
@@ -498,18 +542,13 @@ func settingsPresenceAIReactRow(k *settingsKeyboard, stored string) []gotgbot.In
 	return row
 }
 
-// renderSettingsPresence draws the Presence page purely from stored settings with zero DB reads.
-func renderSettingsPresence(v settingsView, stored presence.Settings, convUnlocked bool, notice string) settingsScreen {
-	consensusState := settingsStateWord(v.Tr, stored.ConsensusEnabled)
-	retractState := settingsStateWord(v.Tr, stored.RetractEnabled)
-	catState := settingsStateWord(v.Tr, stored.CatStickerEnabled)
-	archiveActive := stored.ArchiveEnabled && stored.ArchiveChatID != 0
-	archiveState := settingsStateWord(v.Tr, archiveActive)
-	threshold := settingsPresenceClamp(stored.ConsensusThreshold)
-	aiMode := settingsPresenceNormalizeAIReactMode(stored.AIReactMode)
-	aiModeLabel := settingsText(v.Tr, settingsPresenceAIReactKey(aiMode))
+// settingsPresenceRoomActiveCount counts the stored Room & Catch-Up switches that are enabled.
+func settingsPresenceRoomActiveCount(stored presence.Settings) int {
 	roomActive := 0
 	if stored.AmbientContext {
+		roomActive++
+	}
+	if stored.ActiveFloor {
 		roomActive++
 	}
 	if stored.VocativeEnabled {
@@ -524,6 +563,20 @@ func renderSettingsPresence(v settingsView, stored presence.Settings, convUnlock
 	if stored.InspectEnabled {
 		roomActive++
 	}
+	return roomActive
+}
+
+// renderSettingsPresence draws the Presence page purely from stored settings with zero DB reads.
+func renderSettingsPresence(v settingsView, stored presence.Settings, convUnlocked bool, notice string) settingsScreen {
+	consensusState := settingsStateWord(v.Tr, stored.ConsensusEnabled)
+	retractState := settingsStateWord(v.Tr, stored.RetractEnabled)
+	catState := settingsStateWord(v.Tr, stored.CatStickerEnabled)
+	archiveActive := stored.ArchiveEnabled && stored.ArchiveChatID != 0
+	archiveState := settingsStateWord(v.Tr, archiveActive)
+	threshold := settingsPresenceClamp(stored.ConsensusThreshold)
+	aiMode := settingsPresenceNormalizeAIReactMode(stored.AIReactMode)
+	aiModeLabel := settingsText(v.Tr, settingsPresenceAIReactKey(aiMode))
+	roomActive := settingsPresenceRoomActiveCount(stored)
 	roomState := settingsText(v.Tr, "settings_state_off_plain")
 	if roomActive > 0 {
 		roomState = settingsText(v.Tr, "settings_state_presence_on", i18n.TranslationParams{"n": roomActive})
@@ -992,6 +1045,7 @@ func settingsPresenceRunArchiveUnlink(p *settingsPress) *settingsScreen {
 // purely from stored settings with zero DB reads.
 func renderSettingsPresenceRoomCatchup(v settingsView, stored presence.Settings, convUnlocked, logUnlocked bool, notice string) settingsScreen {
 	ambientState := settingsStateWord(v.Tr, stored.AmbientContext)
+	floorState := settingsStateWord(v.Tr, stored.ActiveFloor)
 	vocativeState := settingsStateWord(v.Tr, stored.VocativeEnabled)
 	pmBriefState := settingsStateWord(v.Tr, stored.PMBriefReact)
 	referendumState := settingsStateWord(v.Tr, stored.ReferendumEnabled)
@@ -1001,6 +1055,7 @@ func renderSettingsPresenceRoomCatchup(v settingsView, stored presence.Settings,
 		settingsText(v.Tr, "settings_pc_intro"),
 		"",
 		settingsText(v.Tr, "settings_pc_ambient_line", i18n.TranslationParams{"state": ambientState}),
+		settingsText(v.Tr, "settings_pc_floor_line", i18n.TranslationParams{"state": floorState}),
 		settingsText(v.Tr, "settings_pc_vocative_line", i18n.TranslationParams{"state": vocativeState}),
 		settingsText(v.Tr, "settings_pc_pmbrief_line", i18n.TranslationParams{"state": pmBriefState}),
 		settingsText(v.Tr, "settings_pc_referendum_line", i18n.TranslationParams{"state": referendumState}),
@@ -1014,6 +1069,8 @@ func renderSettingsPresenceRoomCatchup(v settingsView, stored presence.Settings,
 	k := newSettingsKeyboard(v)
 	ambientLabel := settingsText(v.Tr, "settings_btn_pc_ambient", i18n.TranslationParams{"state": ambientState})
 	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlAmbient, ambientLabel, stored.AmbientContext)...)
+	floorLabel := settingsText(v.Tr, "settings_btn_pc_floor", i18n.TranslationParams{"state": floorState})
+	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlActiveFloor, floorLabel, stored.ActiveFloor)...)
 	vocativeLabel := settingsText(v.Tr, "settings_btn_pc_vocative", i18n.TranslationParams{"state": vocativeState})
 	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlVocative, vocativeLabel, stored.VocativeEnabled)...)
 	pmBriefLabel := settingsText(v.Tr, "settings_btn_pc_pmbrief", i18n.TranslationParams{"state": pmBriefState})
@@ -1022,6 +1079,9 @@ func renderSettingsPresenceRoomCatchup(v settingsView, stored presence.Settings,
 	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlReferendum, referendumLabel, stored.ReferendumEnabled)...)
 	inspectLabel := settingsText(v.Tr, "settings_btn_pc_inspect", i18n.TranslationParams{"state": inspectState})
 	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlInspect, inspectLabel, stored.InspectEnabled)...)
+	if communityBtn, ok := k.button(settingsText(v.Tr, "settings_btn_pc_community"), map[string]string{"a": settingsActPresenceCommunity}); ok {
+		k.row(communityBtn)
+	}
 
 	var nav []gotgbot.InlineKeyboardButton
 	if backBtn, ok := k.button(settingsText(v.Tr, "settings_btn_back"), map[string]string{
@@ -1136,6 +1196,16 @@ func settingsPresenceSetAmbient(p *settingsPress, value string) *settingsScreen 
 		func(s presence.Settings) bool { return s.AmbientContext },
 		func(ctx context.Context, enabled bool) presenceApplyResult {
 			return applyPresenceAmbientContext(ctx, p.group.Id, enabled, p.query.From.Id)
+		},
+	)
+}
+
+func settingsPresenceSetActiveFloor(p *settingsPress, value string) *settingsScreen {
+	return settingsPresenceSetRoomToggle(
+		p, value, settingsPresenceNeedConv,
+		func(s presence.Settings) bool { return s.ActiveFloor },
+		func(ctx context.Context, enabled bool) presenceApplyResult {
+			return applyPresenceActiveFloor(ctx, p.group.Id, enabled, p.query.From.Id)
 		},
 	)
 }

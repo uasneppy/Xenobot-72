@@ -10,8 +10,10 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	xenoerrors "github.com/uasneppy/Xenobot-72/xenobot/utils/errors"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
 // The stickers and GIFs a group's admins add (chat_presence_media, Phase 39). The list is read fresh, never
@@ -56,12 +58,25 @@ type MediaItem struct {
 	AddedBy      int64
 }
 
-// validMediaItem checks an item and returns it with its label trimmed and cut to MaxMediaLabelRunes runes.
-func validMediaItem(chatID int64, it MediaItem) (MediaItem, bool) {
-	it.Label = strings.TrimSpace(it.Label)
-	if utf8.RuneCountInString(it.Label) > MaxMediaLabelRunes {
-		it.Label = string([]rune(it.Label)[:MaxMediaLabelRunes])
+// CleanMediaLabel strips control/format/private-use characters, collapses whitespace, enforces the
+// 16-rune cap on ChatPresenceMedia.Label, and scrubs wording blocked by lexical policy.
+func CleanMediaLabel(raw string) string {
+	cleaned := membermem.Clean(raw)
+	if cleaned == "" {
+		return ""
 	}
+	if utf8.RuneCountInString(cleaned) > MaxMediaLabelRunes {
+		cleaned = strings.TrimSpace(string([]rune(cleaned)[:MaxMediaLabelRunes]))
+	}
+	if lexguard.Check(cleaned).Blocked {
+		return ""
+	}
+	return cleaned
+}
+
+// validMediaItem checks an item and returns it with its label cleaned and cut to MaxMediaLabelRunes runes.
+func validMediaItem(chatID int64, it MediaItem) (MediaItem, bool) {
+	it.Label = CleanMediaLabel(it.Label)
 	switch {
 	case chatID >= 0:
 		return it, false
@@ -138,6 +153,25 @@ func DeleteMediaByID(ctx context.Context, chatID, id int64) (bool, error) {
 	res := db.DB.WithContext(ctx).Where("id = ? AND chat_id = ?", id, chatID).Delete(&models.ChatPresenceMedia{})
 	if res.Error != nil {
 		return false, xenoerrors.Wrapf(res.Error, "delete a presence media item of chat %d", chatID)
+	}
+	return res.RowsAffected > 0, nil
+}
+
+// SetMediaLabel updates the label of item id only when it belongs to chatID, cleaning it via
+// CleanMediaLabel so cross-chat item IDs never mutate another group's media row.
+func SetMediaLabel(ctx context.Context, chatID, id int64, label string) (bool, error) {
+	if chatID >= 0 || id <= 0 {
+		return false, ErrInvalidValue
+	}
+	if db.DB == nil {
+		return false, xenoerrors.Wrap(errNoDatabase, "update presence media label")
+	}
+	cleaned := CleanMediaLabel(label)
+	res := db.DB.WithContext(ctx).Model(&models.ChatPresenceMedia{}).
+		Where("chat_id = ? AND id = ?", chatID, id).
+		Update("label", cleaned)
+	if res.Error != nil {
+		return false, xenoerrors.Wrapf(res.Error, "update a presence media label of chat %d", chatID)
 	}
 	return res.RowsAffected > 0, nil
 }

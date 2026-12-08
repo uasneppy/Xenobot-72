@@ -83,10 +83,16 @@ func TestPromptHygieneZeroFalsePositives(t *testing.T) {
 		{name: "ChimeDynamic(message)", text: chatprompt.ChimeDynamic(c, chatprompt.ChimeMessage)},
 		{name: "ChimeDynamic(question)", text: chatprompt.ChimeDynamic(c, chatprompt.ChimeQuestion)},
 		{name: "ChimeUser", text: chatprompt.ChimeUser([]chatprompt.Turn{{Name: "Olena", Text: "Hello"}}, nil, chatprompt.Turn{Name: "Taras", Text: "How are rations?"}, chatprompt.ChimeMessage, 0)},
+		{name: "ChimeUserWithMedia", text: chatprompt.ChimeUserWithMedia("Facility 7", "Ukrainian", "Taras", "look at this cat", "photo", true, []string{"cats"}, []string{"Olena: Hello"})},
+		{name: "ChimeUserWithMediaNoMedia", text: chatprompt.ChimeUserWithMediaNoMedia("Facility 7", "Ukrainian", "Taras", "look at this cat", "photo", false, nil, nil)},
+		{name: "ChimeMediaDropNote", text: chatprompt.ChimeMediaDropNote([]string{"laugh", "hype"})},
 		{name: "FollowupDynamic", text: chatprompt.FollowupDynamic(c)},
 		{name: "FollowupUser", text: chatprompt.FollowupUser("has a driving test", "2026-12-04", "2026-12-05")},
 		{name: "RitualUser(morning)", text: chatprompt.RitualUser(chatprompt.RitualMorning)},
 		{name: "RitualUser(night)", text: chatprompt.RitualUser(chatprompt.RitualNight)},
+		{name: "RitualUserWithContext", text: chatprompt.RitualUserWithContext(chatprompt.RitualMorning, "Facility 7", "Ukrainian", "Monday", []string{"Fridays are quiz night"}, []string{"tea", "board games"})},
+		{name: "DigestSystem", text: chatprompt.DigestSystem("Xenobot-72")},
+		{name: "DigestUser", text: chatprompt.DigestUser("Facility 7", "Ukrainian", []string{"Olena: Morning check"}, []string{"Fridays are quiz night"})},
 		{name: "UserWithAmbient", text: chatprompt.UserWithAmbient([]chatprompt.Turn{{Name: "Olena", Text: "Good morning"}}, []chatprompt.Turn{{Name: "Taras", Text: "Hi"}}, nil, chatprompt.Turn{Name: "Olena", Text: "Status?"}, nil)},
 		{name: "UserWithMemory", text: chatprompt.UserWithMemory([]string{"Likes green tea"}, "USER")},
 		{name: "UserWithLore", text: chatprompt.UserWithLore([]string{"Fridays are quiz night"}, "USER")},
@@ -95,6 +101,7 @@ func TestPromptHygieneZeroFalsePositives(t *testing.T) {
 		{name: "chatBriefJudge", text: chatBriefInstruction(chatBriefJudge)},
 		{name: "Dynamic(TrustTrusted)", text: chatprompt.Dynamic(func() chatprompt.Chat { tc := c; tc.SpeakerTrust = chatprompt.TrustTrusted; return tc }())},
 		{name: "Dynamic(TrustUntrusted)", text: chatprompt.Dynamic(func() chatprompt.Chat { tc := c; tc.SpeakerTrust = chatprompt.TrustUntrusted; return tc }())},
+		{name: "ActiveFloorNote", text: chatprompt.ActiveFloorNote},
 	}
 
 	for _, tc := range samples {

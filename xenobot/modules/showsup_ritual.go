@@ -2,11 +2,17 @@ package modules
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -18,18 +24,14 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
-// Timezone rituals (Phase 39, SHOW-03, P39-13 to P39-17). With a ritual switched on, the group gets at most one short
-// morning line (from 09:00) and one night line (from 22:00) in its own zone, each written by one call to the group's
-// own provider in the persona and the group's language and sent with no notification. The Shows Up loop looks at the
-// groups with a ritual on once a minute and hands a group to the ritual lane only inside its 15 minute window, only
-// when the day's claim is free, the group is not already queued, a member spoke in the last 24 hours and after the last
-// ritual line, and it is no Staff Group and not locked down: a quiet group takes no claim and is looked at again next
-// minute. The lane claims the day before the provider call, so a ritual is sent at most once a day across replicas; a
-// failure that sent nothing gives the claim back (at most three tries a day), an unknown send outcome keeps it, and a
-// window that passed is never caught up. No member text goes into the request, and nothing here is a provider failure
-// of the group.
+// Timezone rituals (Phase 39, SHOW-03, P39-13 to P39-17; extended Phase 45, RIT-01, RIT-02). With a ritual
+// switched on, the group gets at most one short morning line (configurable 5..12, default 09:00) and one night
+// line (configurable 18..23, default 22:00) in its own zone, plus an optional Weekly Facility Digest, posted
+// quietly to RitualThreadID (or General chat). The Shows Up loop looks at groups once a minute and hands due
+// tasks to the shared ritual lane under StopChat.
 
 const (
 	// chatRitualQueueCapacity is how many ritual jobs wait at most; a full queue skips the group until the next tick.
@@ -40,10 +42,17 @@ const (
 	chatRitualBudgetFamily = "rit:b"
 	// chatRitualLane names the lane in the provider call's log line.
 	chatRitualLane = "ritual"
+	// chatDigestKind and chatDigestLane identify Weekly Facility Digest jobs inside the ritual lane.
+	chatDigestKind = "digest"
+	chatDigestLane = "digest"
+	// showsUpDigestMaxLines and showsUpDigestMaxChars bound Weekly Facility Digest log excerpts.
+	showsUpDigestMaxLines = 60
+	showsUpDigestMaxChars = 4000
+	showsUpDigestLookback = 7 * 24 * time.Hour
 )
 
 var (
-	// showsUpRitualMorningHour and showsUpRitualNightHour are the local hours the two rituals start at, and
+	// showsUpRitualMorningHour and showsUpRitualNightHour are the default local hours the two rituals start at, and
 	// showsUpRitualWindow how long after the slot a ritual may still be sent.
 	showsUpRitualMorningHour = 9
 	showsUpRitualNightHour   = 22
@@ -57,16 +66,19 @@ var (
 	showsUpRitualSeenWithin = 24 * time.Hour
 	showsUpRitualSeenTTL    = 36 * time.Hour
 	showsUpRitualLastTTL    = 72 * time.Hour
+	// showsUpDigestMinMessages is the minimum weekly log activity needed to post a Weekly Facility Digest.
+	showsUpDigestMinMessages = 20
 	// showsUpRitualPage is how many groups one tick lists.
 	showsUpRitualPage = 500
 	// chatRitualChatHourlyBudget is the ritual calls one group may cost in one UTC hour
 	// and chatRitualGlobalHourlyBudget those of the whole bot.
 	chatRitualChatHourlyBudget   int64 = 2
 	chatRitualGlobalHourlyBudget int64 = 300
-	// showsUpRitualOwner and showsUpRitualSwitch read the owner's Conversations setting and the admins' switches fresh;
-	// variables so a test can make them fail.
-	showsUpRitualOwner  = chatconv.GetFresh
-	showsUpRitualSwitch = presence.GetFresh
+	// showsUpRitualOwner, showsUpRitualSwitch, and showsUpRitualClearThread read/heal settings fresh;
+	// variables so tests can inject errors or observe self-healing.
+	showsUpRitualOwner       = chatconv.GetFresh
+	showsUpRitualSwitch      = presence.GetFresh
+	showsUpRitualClearThread = presence.SetRitualThreadID
 
 	chatRitualQueue chan chatRitualTask
 	// chatRitualProcess runs one ritual job; a variable so the goroutine reaches the send only through it.
@@ -86,12 +98,31 @@ var (
 	showsUpRitualFailedCount  atomic.Int64
 )
 
-// chatRitualTask is one ritual the loop handed to the lane: the group, the kind and the group's day.
+// chatRitualTask is one ritual or Weekly Facility Digest job handed to the ritual lane.
 type chatRitualTask struct {
-	bot    *gotgbot.Bot
-	chatID int64
-	kind   string
-	day    string
+	bot           *gotgbot.Bot
+	chatID        int64
+	kind          string
+	day           string
+	threadID      int64
+	morningHour   int
+	nightHour     int
+	isDigest      bool
+	isoYear       int
+	isoWeek       int
+	digestWeekday int
+	digestHour    int
+	// birthdayHour is the group's birthday greeting hour, read only by the community greeting kinds (Phase 47).
+	birthdayHour int
+	// threadFromSettings is true when threadID was read from the group's stored ritual topic (the birthday and
+	// milestone jobs), so a topic found gone may heal that stored topic; a welcome-back's threadID is the member's own
+	// topic and never heals it.
+	threadFromSettings bool
+	// userID, messageID and member name the returning member and the message a welcome-back replies to; read only by the
+	// welcome-back kind (Phase 47). The member's names live in memory on the task and are never stored or logged.
+	userID    int64
+	messageID int64
+	member    gotgbot.User
 }
 
 func (t chatRitualTask) key() string {
@@ -116,28 +147,67 @@ func showsUpRitualOffset(chatID int64) int {
 	return int(((chatID % 30) + 30) % 30)
 }
 
-// showsUpRitualSlot is the start of the kind's ritual on the local day of local, and false when that wall-clock time
-// does not exist in the zone that day: time.Date moves a time in a spring-forward gap out of it, and such a ritual is
-// skipped that day instead of being sent at the moved time.
-func showsUpRitualSlot(local time.Time, kind string, chatID int64) (time.Time, bool) {
-	hour := showsUpRitualMorningHour
+func showsUpRitualNormalizeHours(morningHour, nightHour int) (int, int) {
+	if !presence.ValidRitualMorningHour(morningHour) {
+		morningHour = showsUpRitualMorningHour
+	}
+	if !presence.ValidRitualNightHour(nightHour) {
+		nightHour = showsUpRitualNightHour
+	}
+	return morningHour, nightHour
+}
+
+// showsUpRitualSlot is the start of the kind's ritual on the local day of local using configured hours,
+// and false when that wall-clock time does not exist in the zone that day (spring-forward gap).
+func showsUpRitualSlot(local time.Time, kind string, chatID int64, morningHour, nightHour int) (time.Time, bool) {
+	mHour, nHour := showsUpRitualNormalizeHours(morningHour, nightHour)
+	hour := mHour
 	if kind == chatprompt.RitualNight {
-		hour = showsUpRitualNightHour
+		hour = nHour
 	}
 	minute := showsUpRitualOffset(chatID)
 	slot := time.Date(local.Year(), local.Month(), local.Day(), hour, minute, 0, 0, local.Location())
 	return slot, slot.Hour() == hour && slot.Minute() == minute
 }
 
-// showsUpRitualDue reports whether now is inside the kind's window in loc (from the slot to the slot plus
-// showsUpRitualWindow), and the group's day (yyyymmdd) when it is.
+// showsUpRitualDue reports whether now is inside the default kind's window in loc.
 func showsUpRitualDue(now time.Time, loc *time.Location, kind string, chatID int64) (string, bool) {
+	return showsUpRitualDueAt(now, loc, kind, chatID, showsUpRitualMorningHour, showsUpRitualNightHour)
+}
+
+// showsUpRitualDueAt reports whether now is inside the kind's configured window in loc, and the group's day (yyyymmdd).
+func showsUpRitualDueAt(now time.Time, loc *time.Location, kind string, chatID int64, morningHour, nightHour int) (string, bool) {
 	local := now.In(loc)
-	slot, exists := showsUpRitualSlot(local, kind, chatID)
+	slot, exists := showsUpRitualSlot(local, kind, chatID, morningHour, nightHour)
 	if !exists || local.Before(slot) || !local.Before(slot.Add(showsUpRitualWindow)) {
 		return "", false
 	}
 	return local.Format("20060102"), true
+}
+
+// showsUpDigestDue reports whether now is inside the group's Weekly Facility Digest window in loc,
+// returning its ISO year and ISO week when due.
+func showsUpDigestDue(now time.Time, loc *time.Location, chatID int64, weekday, hour int) (int, int, bool) {
+	if !presence.ValidDigestWeekday(weekday) {
+		weekday = presence.DefaultDigestWeekday
+	}
+	if !presence.IsValidDigestHour(hour) {
+		hour = presence.DefaultDigestHour
+	}
+	local := now.In(loc)
+	if int(local.Weekday()) != weekday {
+		return 0, 0, false
+	}
+	minute := showsUpRitualOffset(chatID)
+	slot := time.Date(local.Year(), local.Month(), local.Day(), hour, minute, 0, 0, loc)
+	if slot.Hour() != hour || slot.Minute() != minute {
+		return 0, 0, false
+	}
+	if local.Before(slot) || !local.Before(slot.Add(showsUpRitualWindow)) {
+		return 0, 0, false
+	}
+	isoYear, isoWeek := local.ISOWeek()
+	return isoYear, isoWeek, true
 }
 
 // showsUpNoteSeen notes the newest member message of the group for the silent-group check: one SET of the unix time,
@@ -182,9 +252,8 @@ func showsUpRitualHeard(ctx context.Context, client *redis.Client, chatID int64,
 	return seen > 0 && now.Unix()-seen <= int64(showsUpRitualSeenWithin.Seconds()) && seen > last
 }
 
-// runShowsUpRitualCycle is the ritual part of a tick (P39-17): it lists the next page of groups with a ritual on and
-// hands each ritual that is due and may be sent to the lane. It returns how many it handed. Without a provider on this
-// server or without Redis it does nothing.
+// runShowsUpRitualCycle is the ritual part of a tick (P39-17, extended Phase 45): it lists the next page of groups
+// with a ritual or weekly digest on and hands each due item to the ritual lane. It returns how many it handed.
 func runShowsUpRitualCycle(ctx context.Context, b *gotgbot.Bot) int {
 	if ctx.Err() != nil || chatDraining.Load() || !chatAnyProviderConfigured() {
 		return 0
@@ -199,9 +268,12 @@ func runShowsUpRitualCycle(ctx context.Context, b *gotgbot.Bot) int {
 			break
 		}
 		for _, kind := range showsUpRitualKinds(group) {
-			if showsUpRitualOffer(ctx, b, client, group.ChatID, kind, now) {
+			if showsUpRitualOffer(ctx, b, client, group, kind, now) {
 				handed++
 			}
+		}
+		if group.WeeklyDigest && showsUpDigestOffer(ctx, b, client, group, now) {
+			handed++
 		}
 	}
 	return handed
@@ -222,58 +294,123 @@ func showsUpRitualKinds(group presence.RitualChat) []string {
 // showsUpRitualNextPage reads the groups with a ritual on after the cursor and moves it; a short page starts the next
 // tick from the beginning again, and an empty tail page after a full page wraps in the same tick. A read that fails lists nothing.
 func showsUpRitualNextPage(ctx context.Context) []presence.RitualChat {
+	return showsUpNextPage(ctx, &showsUpRitualCursor, showsUpRitualPage, presence.ListRitualChats,
+		func(group presence.RitualChat) int64 { return group.ChatID },
+		"[Presence] the groups with a ritual on could not be listed")
+}
+
+// showsUpNextPage is the one cursor walk of the Shows Up loop's group listings (the rituals and the birthdays): it reads
+// one page of at most size groups after *cursor, held under showsUpRitualMu, and moves the cursor to the last group listed
+// or back to presence.RitualCursorStart on a short page. An empty page after a non-start cursor wraps to the start in the
+// same call. A read that fails lists nothing, resets the cursor only on the wrap and logs failure at debug level.
+func showsUpNextPage[T any](ctx context.Context, cursor *int64, size int,
+	list func(context.Context, int64, int) ([]T, error), chatIDOf func(T) int64, failure string) []T {
 	showsUpRitualMu.Lock()
-	after := showsUpRitualCursor
+	after := *cursor
 	showsUpRitualMu.Unlock()
 	readCtx, cancel := context.WithTimeout(ctx, showsUpRecordTimeout)
 	defer cancel()
-	groups, err := presence.ListRitualChats(readCtx, after, showsUpRitualPage)
+	groups, err := list(readCtx, after, size)
 	if err != nil {
-		log.Debug("[Presence] the groups with a ritual on could not be listed")
+		log.Debug(failure)
 		return nil
 	}
 	if len(groups) == 0 && after != presence.RitualCursorStart {
-		groups, err = presence.ListRitualChats(readCtx, presence.RitualCursorStart, showsUpRitualPage)
+		groups, err = list(readCtx, presence.RitualCursorStart, size)
 		if err != nil {
 			showsUpRitualMu.Lock()
-			showsUpRitualCursor = presence.RitualCursorStart
+			*cursor = presence.RitualCursorStart
 			showsUpRitualMu.Unlock()
-			log.Debug("[Presence] the groups with a ritual on could not be listed")
+			log.Debug(failure)
 			return nil
 		}
 	}
 	showsUpRitualMu.Lock()
-	if len(groups) < showsUpRitualPage {
-		showsUpRitualCursor = presence.RitualCursorStart
+	if len(groups) < size {
+		*cursor = presence.RitualCursorStart
 	} else {
-		showsUpRitualCursor = groups[len(groups)-1].ChatID
+		*cursor = chatIDOf(groups[len(groups)-1])
 	}
 	showsUpRitualMu.Unlock()
 	return groups
 }
 
 // showsUpRitualOffer hands one ritual of a group to the lane, checked in the design's order before any claim (P39-17):
-// the local time inside the window, the day's claim not taken, the ritual not already queued on this replica, the group
-// heard from, no Staff Group and no lockdown. A ritual skipped here takes no claim and counts no try.
-func showsUpRitualOffer(ctx context.Context, b *gotgbot.Bot, client *redis.Client, chatID int64, kind string, now time.Time) bool {
-	day, due := showsUpRitualDue(now, chatClock(ctx, chatID), kind, chatID)
-	if !due || showsUpRitualClaimed(ctx, client, chatID, kind, day) {
+// the local time inside the configured window, the day's claim not taken, the ritual not already queued on this replica,
+// the group heard from, no Staff Group and no lockdown. A ritual skipped here takes no claim and counts no try.
+func showsUpRitualOffer(ctx context.Context, b *gotgbot.Bot, client *redis.Client, group presence.RitualChat, kind string, now time.Time) bool {
+	day, due := showsUpRitualDueAt(now, chatClock(ctx, group.ChatID), kind, group.ChatID, group.MorningHour, group.NightHour)
+	if !due || showsUpRitualClaimed(ctx, client, group.ChatID, kind, day) {
 		return false
 	}
-	task := chatRitualTask{bot: b, chatID: chatID, kind: kind, day: day}
+	task := chatRitualTask{
+		bot:         b,
+		chatID:      group.ChatID,
+		kind:        kind,
+		day:         day,
+		threadID:    group.ThreadID,
+		morningHour: group.MorningHour,
+		nightHour:   group.NightHour,
+	}
 	if !showsUpRitualQueue(task.key()) {
 		return false
 	}
 	switch {
-	case !showsUpRitualHeard(ctx, client, chatID, now):
+	case !showsUpRitualHeard(ctx, client, group.ChatID, now):
 		showsUpCount(&showsUpRitualSilentCount, "ritual", "silent")
-	case presenceIsStaffGroup(chatID) || presenceIsLockedDown(chatID):
+	case presenceIsStaffGroup(group.ChatID) || presenceIsLockedDown(group.ChatID):
 		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
 	case chatRitualEnqueue(task):
 		return true
 	}
 	showsUpRitualUnqueue(task.key())
 	return false
+}
+
+// showsUpDigestOffer hands one Weekly Facility Digest of a group to the ritual lane when its weekly
+// slot is due, the ISO week has not been delivered yet, and the group is not Staff or locked down.
+func showsUpDigestOffer(ctx context.Context, b *gotgbot.Bot, client *redis.Client, group presence.RitualChat, now time.Time) bool {
+	isoYear, isoWeek, due := showsUpDigestDue(now, chatClock(ctx, group.ChatID), group.ChatID, group.DigestWeekday, group.DigestHour)
+	if !due || showsUpDigestDone(ctx, client, group.ChatID, isoYear, isoWeek) {
+		return false
+	}
+	weekTag := fmt.Sprintf("%d-W%d", isoYear, isoWeek)
+	if showsUpRitualClaimed(ctx, client, group.ChatID, chatDigestKind, weekTag) {
+		return false
+	}
+	task := chatRitualTask{
+		bot:           b,
+		chatID:        group.ChatID,
+		kind:          chatDigestKind,
+		day:           weekTag,
+		threadID:      group.ThreadID,
+		isDigest:      true,
+		isoYear:       isoYear,
+		isoWeek:       isoWeek,
+		digestWeekday: group.DigestWeekday,
+		digestHour:    group.DigestHour,
+	}
+	if !showsUpRitualQueue(task.key()) {
+		return false
+	}
+	if presenceIsStaffGroup(group.ChatID) || presenceIsLockedDown(group.ChatID) {
+		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
+		showsUpRitualUnqueue(task.key())
+		return false
+	}
+	if chatRitualEnqueue(task) {
+		return true
+	}
+	showsUpRitualUnqueue(task.key())
+	return false
+}
+
+// showsUpDigestDone reports whether the ISO-week digest key is already set (or unreadable, failing closed).
+func showsUpDigestDone(ctx context.Context, client *redis.Client, chatID int64, isoYear, isoWeek int) bool {
+	rCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	n, err := client.Exists(rCtx, presenceDigestDoneKey(chatID, isoYear, isoWeek)).Result()
+	return err != nil || n > 0
 }
 
 // showsUpRitualClaimed reports whether the day's claim of the ritual is taken; a read that fails counts as taken.
@@ -357,10 +494,7 @@ const (
 	showsUpRitualKeep
 )
 
-// chatRitualProcessTask runs one ritual (P39-17): the claim, the Staff Group and lockdown checks, the fresh owner and
-// switch reads, the silent-group check, the try count, the breaker (read only), the budgets, one provider call and a
-// quiet send in the main chat. Every failure that sent nothing gives the claim back; nothing here is a provider failure
-// of the group.
+// chatRitualProcessTask runs one ritual (P39-17) or Weekly Facility Digest (RIT-02).
 func chatRitualProcessTask(task chatRitualTask) {
 	root := chatContext()
 	ctx, cancel := context.WithTimeout(root, chatJobTimeout)
@@ -384,7 +518,13 @@ func chatRitualProcessTask(task chatRitualTask) {
 
 // chatRitualRun is the ritual job's steps; it reports how the claim ends and why, and counts the outcome.
 func chatRitualRun(ctx, root context.Context, client *redis.Client, task chatRitualTask) (showsUpRitualEnd, string) {
-	day, due := showsUpRitualDue(showsUpNow(), chatClock(ctx, task.chatID), task.kind, task.chatID)
+	if chatCommunityKind(task.kind) {
+		return chatCommunityRun(ctx, root, client, task)
+	}
+	if task.isDigest || task.kind == chatDigestKind {
+		return chatRitualDigestRun(ctx, root, client, task)
+	}
+	day, due := showsUpRitualDueAt(showsUpNow(), chatClock(ctx, task.chatID), task.kind, task.chatID, task.morningHour, task.nightHour)
 	if !due || day != task.day {
 		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
 		return showsUpRitualLost, "outside window"
@@ -392,7 +532,7 @@ func chatRitualRun(ctx, root context.Context, client *redis.Client, task chatRit
 	if !showsUpTake(ctx, client, showsUpRitualClaimKey(task.chatID, task.kind, task.day), showsUpRitualClaimTTL) {
 		return showsUpRitualLost, "claimed elsewhere"
 	}
-	provider, why := chatRitualAllowed(ctx, client, task)
+	conv, settings, why := chatRitualAllowed(ctx, client, &task)
 	if why == "silent" {
 		showsUpCount(&showsUpRitualSilentCount, "ritual", "silent")
 		return showsUpRitualGiveBack, why
@@ -401,24 +541,11 @@ func chatRitualRun(ctx, root context.Context, client *redis.Client, task chatRit
 		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
 		return showsUpRitualGiveBack, why
 	}
-	if tries, err := showsUpRitualCountTry(ctx, client, task); err != nil {
-		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
-		return showsUpRitualGiveBack, "try count failed"
-	} else if tries > int64(showsUpRitualMaxTries) {
-		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
-		return showsUpRitualKeep, "the day's tries are used up"
+	if end, failWhy := chatRitualPreflight(ctx, client, task, conv.Provider); failWhy != "" {
+		return end, failWhy
 	}
-	if chatBreaker(provider).isPaused(task.chatID, raidNow()) {
-		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
-		return showsUpRitualGiveBack, "provider paused"
-	}
-	if chatReserveChat(client, task.chatID, chatRitualBudgetFamily,
-		chatRitualChatHourlyBudget, chatRitualGlobalHourlyBudget) != chatBudgetReserved {
-		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
-		return showsUpRitualGiveBack, "budget"
-	}
-	req := chatRitualRequest(ctx, task)
-	answer, err := chatConverse(ctx, root, chatCall{Lane: chatRitualLane, ChatID: task.chatID}, provider, req)
+	req := chatRitualRequest(ctx, task, conv, settings)
+	answer, err := chatConverse(ctx, root, chatCall{Lane: chatRitualLane, ChatID: task.chatID}, conv.Provider, req)
 	if err != nil {
 		if root.Err() != nil || errors.Is(err, context.Canceled) {
 			showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
@@ -435,23 +562,43 @@ func chatRitualRun(ctx, root context.Context, client *redis.Client, task chatRit
 		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
 		return showsUpRitualGiveBack, "no line"
 	}
-	guarded, end, why := chatRitualGuardLine(ctx, root, task, provider, req, text)
+	guarded, end, why := chatRitualGuardLine(ctx, root, chatRitualLane, task, conv.Provider, req, text, chatprompt.RitualMaxRunes)
 	if why != "" {
 		return end, why
 	}
 	return chatRitualSend(ctx, root, client, task, guarded)
 }
 
-func chatRitualGuardLine(ctx, root context.Context, task chatRitualTask, provider string, req chatRequest, text string) (string, showsUpRitualEnd, string) {
+func chatRitualPreflight(ctx context.Context, client *redis.Client, task chatRitualTask, provider string) (showsUpRitualEnd, string) {
+	if tries, err := showsUpRitualCountTry(ctx, client, task); err != nil {
+		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
+		return showsUpRitualGiveBack, "try count failed"
+	} else if tries > int64(showsUpRitualMaxTries) {
+		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
+		return showsUpRitualKeep, "the day's tries are used up"
+	}
+	if chatBreaker(provider).isPaused(task.chatID, raidNow()) {
+		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
+		return showsUpRitualGiveBack, "provider paused"
+	}
+	if chatReserveChat(client, task.chatID, chatRitualBudgetFamily,
+		chatRitualChatHourlyBudget, chatRitualGlobalHourlyBudget) != chatBudgetReserved {
+		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
+		return showsUpRitualGiveBack, "budget"
+	}
+	return showsUpRitualKeep, ""
+}
+
+func chatRitualGuardLine(ctx, root context.Context, lane string, task chatRitualTask, provider string, req chatRequest, text string, maxRunes int) (string, showsUpRitualEnd, string) {
 	guarded, _, status := chatGuardEnforce(ctx, root, chatGuardSpec[string]{
-		Lane:     chatRitualLane,
+		Lane:     lane,
 		ChatID:   task.chatID,
 		Provider: provider,
 		Req:      req,
 		Initial:  text,
 		Texts:    []string{text},
 		Parse: chatGuardParsePlain(func(a chatAnswer) string {
-			return chatFilterReplyMax(a.Text, chatprompt.RitualMaxRunes)
+			return chatFilterReplyMax(a.Text, maxRunes)
 		}),
 	})
 	switch status {
@@ -467,18 +614,17 @@ func chatRitualGuardLine(ctx, root context.Context, task chatRitualTask, provide
 
 // chatRitualAllowed runs the job's own checks after the claim: no Staff Group and no lockdown (both fail closed), the
 // owner's Conversations on with a configured provider and the admins' switch of the kind on (both read fresh), and the
-// group heard from. It returns the provider and "" when the ritual may be tried, else the reason ("silent" for a quiet
-// group).
-func chatRitualAllowed(ctx context.Context, client *redis.Client, task chatRitualTask) (string, string) {
+// group heard from. It refreshes task.threadID from settings.
+func chatRitualAllowed(ctx context.Context, client *redis.Client, task *chatRitualTask) (chatconv.Settings, presence.Settings, string) {
 	if presenceIsStaffGroup(task.chatID) {
-		return "", "staff group"
+		return chatconv.Settings{}, presence.Settings{}, "staff group"
 	}
 	if presenceIsLockedDown(task.chatID) {
-		return "", "lockdown"
+		return chatconv.Settings{}, presence.Settings{}, "lockdown"
 	}
 	conv, err := showsUpRitualOwner(ctx, task.chatID)
 	if err != nil || !conv.Enabled || !chatProviderConfigured(conv.Provider) {
-		return "", "conversations off or unreadable"
+		return chatconv.Settings{}, presence.Settings{}, "conversations off or unreadable"
 	}
 	settings, err := showsUpRitualSwitch(ctx, task.chatID)
 	on := settings.RitualMorning
@@ -486,12 +632,166 @@ func chatRitualAllowed(ctx context.Context, client *redis.Client, task chatRitua
 		on = settings.RitualNight
 	}
 	if err != nil || !on {
-		return "", "switch off or unreadable"
+		return chatconv.Settings{}, presence.Settings{}, "switch off or unreadable"
 	}
+	task.threadID = settings.RitualThreadID
 	if !showsUpRitualHeard(ctx, client, task.chatID, showsUpNow()) {
-		return "", "silent"
+		return chatconv.Settings{}, presence.Settings{}, "silent"
 	}
-	return conv.Provider, ""
+	return conv, settings, ""
+}
+
+// chatRitualDigestRun executes one Weekly Facility Digest job inside the ritual lane under StopChat.
+func chatRitualDigestRun(ctx, root context.Context, client *redis.Client, task chatRitualTask) (showsUpRitualEnd, string) {
+	isoYear, isoWeek, due := showsUpDigestDue(showsUpNow(), chatClock(ctx, task.chatID), task.chatID, task.digestWeekday, task.digestHour)
+	if !due || isoYear != task.isoYear || isoWeek != task.isoWeek {
+		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
+		return showsUpRitualLost, "outside window"
+	}
+	if showsUpDigestDone(ctx, client, task.chatID, isoYear, isoWeek) {
+		return showsUpRitualLost, "already sent this week"
+	}
+	if !showsUpTake(ctx, client, showsUpRitualClaimKey(task.chatID, task.kind, task.day), showsUpRitualClaimTTL) {
+		return showsUpRitualLost, "claimed elsewhere"
+	}
+	conv, settings, why := chatDigestAllowed(ctx, &task)
+	if why != "" {
+		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
+		return showsUpRitualGiveBack, why
+	}
+	logLines, active, err := showsUpDigestLogLines(ctx, client, task.chatID, showsUpNow())
+	if err != nil {
+		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
+		return showsUpRitualGiveBack, "log unreadable"
+	}
+	if !active || len(logLines) == 0 {
+		showsUpCount(&showsUpRitualSilentCount, "ritual", "silent")
+		return showsUpRitualGiveBack, "quiet week"
+	}
+	if end, failWhy := chatRitualPreflight(ctx, client, task, conv.Provider); failWhy != "" {
+		return end, failWhy
+	}
+	req, ok := chatDigestRequest(ctx, task, settings, logLines)
+	if !ok {
+		showsUpCount(&showsUpRitualSilentCount, "ritual", "silent")
+		return showsUpRitualGiveBack, "empty digest request"
+	}
+	answer, err := chatConverse(ctx, root, chatCall{Lane: chatDigestLane, ChatID: task.chatID}, conv.Provider, req)
+	if err != nil {
+		if root.Err() != nil || errors.Is(err, context.Canceled) {
+			showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
+			return showsUpRitualGiveBack, "shutdown"
+		}
+		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
+		return showsUpRitualGiveBack, "provider error " + chatErrorClass(err)
+	}
+	text := ""
+	if answer.Outcome != chatRefused {
+		text = chatFilterReplyMax(answer.Text, chatprompt.DigestMaxRunes)
+	}
+	if text == "" {
+		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
+		return showsUpRitualGiveBack, "no digest"
+	}
+	guarded, end, why := chatRitualGuardLine(ctx, root, chatDigestLane, task, conv.Provider, req, text, chatprompt.DigestMaxRunes)
+	if why != "" {
+		return end, why
+	}
+	return chatRitualSend(ctx, root, client, task, guarded)
+}
+
+func chatDigestAllowed(ctx context.Context, task *chatRitualTask) (chatconv.Settings, presence.Settings, string) {
+	if presenceIsStaffGroup(task.chatID) {
+		return chatconv.Settings{}, presence.Settings{}, "staff group"
+	}
+	if presenceIsLockedDown(task.chatID) {
+		return chatconv.Settings{}, presence.Settings{}, "lockdown"
+	}
+	conv, err := showsUpRitualOwner(ctx, task.chatID)
+	if err != nil || !conv.Enabled || !conv.LogEnabled || !chatProviderConfigured(conv.Provider) {
+		return chatconv.Settings{}, presence.Settings{}, "conversations or log off"
+	}
+	settings, err := showsUpRitualSwitch(ctx, task.chatID)
+	if err != nil || !settings.WeeklyDigest {
+		return chatconv.Settings{}, presence.Settings{}, "digest off or unreadable"
+	}
+	task.threadID = settings.RitualThreadID
+	return conv, settings, ""
+}
+
+var (
+	digestMentionPattern = regexp.MustCompile(`@[A-Za-z0-9_]{3,}`)
+	digestURLPattern     = regexp.MustCompile(`(?i)\b(?:https?://|t\.me/)\S+`)
+)
+
+func showsUpDigestScrubText(raw string) string {
+	s := digestMentionPattern.ReplaceAllString(raw, "")
+	s = digestURLPattern.ReplaceAllString(s, "")
+	cleaned := chatprompt.Clean(s, chatprompt.MaxQuotedRunes)
+	if cleaned == "" || lexguard.Check(cleaned).Blocked {
+		return ""
+	}
+	return cleaned
+}
+
+// showsUpDigestLogLines reads bounded recent messages from chat_log over the past 7 days,
+// formatting each with first name only and lexguard-scrubbed text (zero user IDs or @usernames).
+func showsUpDigestLogLines(ctx context.Context, client *redis.Client, chatID int64, now time.Time) ([]string, bool, error) {
+	if client == nil {
+		return nil, false, nil
+	}
+	rCtx, cancel := context.WithTimeout(ctx, chatLogReadTimeout)
+	defer cancel()
+	raw, err := chatLogZRevRange(rCtx, client, chatID, 0, -1)
+	if err != nil {
+		return nil, false, err
+	}
+	cutoff := now.Add(-showsUpDigestLookback).Unix()
+	var (
+		lines       []string
+		totalRecent int
+		totalRunes  int
+	)
+	for _, item := range raw {
+		var entry chatLogEntry
+		if json.Unmarshal([]byte(item), &entry) != nil {
+			continue
+		}
+		if entry.At <= 0 || entry.At < cutoff {
+			continue
+		}
+		totalRecent++
+		line := showsUpDigestFormatEntry(entry)
+		if line == "" {
+			continue
+		}
+		lineRunes := utf8.RuneCountInString(line)
+		if len(lines) >= showsUpDigestMaxLines || totalRunes+lineRunes > showsUpDigestMaxChars {
+			continue
+		}
+		lines = append(lines, line)
+		totalRunes += lineRunes
+	}
+	if totalRecent < showsUpDigestMinMessages || len(lines) == 0 {
+		return nil, false, nil
+	}
+	slices.Reverse(lines)
+	return lines, true, nil
+}
+
+func showsUpDigestFormatEntry(entry chatLogEntry) string {
+	name := chatprompt.Name(entry.Name)
+	if lexguard.Check(name).Blocked {
+		name = "Member"
+	}
+	text := showsUpDigestScrubText(entry.Text)
+	if text == "" {
+		text = entry.Media
+	}
+	if text == "" {
+		return ""
+	}
+	return name + ": " + text
 }
 
 // showsUpRitualCountTry counts one try of the day's ritual and returns the count.
@@ -508,10 +808,28 @@ func showsUpRitualCountTry(ctx context.Context, client *redis.Client, task chatR
 	return count.Val(), nil
 }
 
-// chatRitualRequest builds the ritual's request (P39-13): the persona as the static text (so the prompt cache is
-// shared), the group's dynamic block with today's date and weekday and the admins' tone and card, and the code-owned
-// ritual instruction with the reply-language reminder as the user text. No member text is in it.
-func chatRitualRequest(ctx context.Context, task chatRitualTask) chatRequest {
+func showsUpRitualLore(ctx context.Context, chatID int64, conv chatconv.Settings, settings presence.Settings) []string {
+	if !conv.LogEnabled || !settings.LoreEnabled {
+		return nil
+	}
+	readCtx, cancel := context.WithTimeout(ctx, chatLoreReadTimeout)
+	defer cancel()
+	lore, err := chatLoreRead(readCtx, chatID)
+	if err != nil {
+		log.WithField("chat_id", chatID).Debug("[Chat] the group lore could not be read for ritual")
+		return nil
+	}
+	clean := chatFilterLexClean(lore.Items)
+	if len(clean) > 4 {
+		clean = clean[:4]
+	}
+	return clean
+}
+
+// chatRitualRequest builds the ritual's request (P39-13, extended RIT-01): persona as static, dynamic
+// block with date/weekday/tone/card, and RitualUserWithContext with lore (only when LogEnabled &&
+// LoreEnabled) and chime topics.
+func chatRitualRequest(ctx context.Context, task chatRitualTask, conv chatconv.Settings, settings presence.Settings) chatRequest {
 	code, language := chatLanguageName(ctx, task.chatID)
 	replyLanguage := chatprompt.ReplyLanguageName(code, language)
 	local := showsUpNow().In(chatClock(ctx, task.chatID))
@@ -519,8 +837,10 @@ func chatRitualRequest(ctx context.Context, task chatRitualTask) chatRequest {
 	if chat, err := chats.GetChatBasicInfoCachedContext(ctx, task.chatID); err == nil && chat != nil {
 		title = chat.ChatName
 	}
-	voice := chatVoiceOf(ctx, task.chatID, 0)
-	user := chatprompt.RitualUser(task.kind)
+	voice := chatVoiceOf(ctx, task.chatID, task.threadID)
+	loreLines := showsUpRitualLore(ctx, task.chatID, conv, settings)
+	topics := chatFilterLexClean(settings.ChimeTopicList())
+	user := chatprompt.RitualUserWithContext(task.kind, title, replyLanguage, local.Format("15:04"), loreLines, topics)
 	if reminder := chatprompt.ReplyLanguageReminder(replyLanguage); reminder != "" {
 		user += "\n\n" + reminder
 	}
@@ -535,17 +855,67 @@ func chatRitualRequest(ctx context.Context, task chatRitualTask) chatRequest {
 	}
 }
 
-// chatRitualSend posts the line as a plain message in the group's main chat with no notification. A sent line records
-// the time of the last ritual and joins the feature's own messages; a rate limit, which sent nothing, gives the claim
-// back; any other failure, a shutdown cut included, keeps it, because the line may have been sent.
+func chatDigestRequest(ctx context.Context, task chatRitualTask, settings presence.Settings, logLines []string) (chatRequest, bool) {
+	code, language := chatLanguageName(ctx, task.chatID)
+	replyLanguage := chatprompt.ReplyLanguageName(code, language)
+	title := ""
+	if chat, err := chats.GetChatBasicInfoCachedContext(ctx, task.chatID); err == nil && chat != nil {
+		title = chat.ChatName
+	}
+	var loreLines []string
+	if settings.LoreEnabled {
+		readCtx, cancel := context.WithTimeout(ctx, chatLoreReadTimeout)
+		lore, err := chatLoreRead(readCtx, task.chatID)
+		cancel()
+		if err == nil {
+			loreLines = chatFilterLexClean(lore.Items)
+			if len(loreLines) > 4 {
+				loreLines = loreLines[:4]
+			}
+		}
+	}
+	user := chatprompt.DigestUser(title, replyLanguage, logLines, loreLines)
+	if user == "" {
+		return chatRequest{}, false
+	}
+	if reminder := chatprompt.ReplyLanguageReminder(replyLanguage); reminder != "" {
+		user += "\n\n" + reminder
+	}
+	return chatRequest{
+		Static:    chatprompt.DigestSystem(task.bot.FirstName),
+		User:      user,
+		MaxTokens: chatprompt.DigestMaxTokens,
+	}, true
+}
+
+func chatIsThreadNotFound(err error) bool {
+	var tgErr *gotgbot.TelegramError
+	if !errors.As(err, &tgErr) || tgErr.Code != 400 {
+		return false
+	}
+	desc := strings.ToLower(tgErr.Description)
+	return strings.Contains(desc, "message thread not found") ||
+		strings.Contains(desc, "thread not found") ||
+		strings.Contains(desc, "topic_deleted") ||
+		strings.Contains(desc, "topic_closed") ||
+		strings.Contains(desc, "topic closed") ||
+		strings.Contains(desc, "thread_id_invalid")
+}
+
+// chatRitualSend posts the ritual or digest quietly to task.threadID (or General when 0). On Telegram 400
+// thread-not-found, it self-heals RitualThreadID to 0 without tripping breakers or counting a failure.
 func chatRitualSend(ctx, root context.Context, client *redis.Client, task chatRitualTask, text string) (showsUpRitualEnd, string) {
 	var sent *gotgbot.Message
+	opts := &gotgbot.SendMessageOpts{
+		DisableNotification: true,
+		LinkPreviewOptions:  &gotgbot.LinkPreviewOptions{IsDisabled: true},
+	}
+	if task.threadID > 0 {
+		opts.MessageThreadId = task.threadID
+	}
 	err, issued := showsUpPaced(ctx, func(callCtx context.Context) error {
 		var sendErr error
-		sent, sendErr = task.bot.SendMessageWithContext(callCtx, task.chatID, text, &gotgbot.SendMessageOpts{
-			DisableNotification: true,
-			LinkPreviewOptions:  &gotgbot.LinkPreviewOptions{IsDisabled: true},
-		})
+		sent, sendErr = task.bot.SendMessageWithContext(callCtx, task.chatID, text, opts)
 		return sendErr
 	})
 	switch {
@@ -556,6 +926,14 @@ func chatRitualSend(ctx, root context.Context, client *redis.Client, task chatRi
 	case !issued || (root.Err() == nil && showsUpRateLimited(err)):
 		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
 		return showsUpRitualGiveBack, "rate limited"
+	case task.threadID > 0 && chatIsThreadNotFound(err):
+		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
+		record, cancel := showsUpRecordContext(ctx)
+		defer cancel()
+		if healErr := showsUpRitualClearThread(record, task.chatID, 0, 0); healErr != nil {
+			log.WithField("chat_id", task.chatID).Debug("[Chat] the deleted ritual topic could not be cleared")
+		}
+		return showsUpRitualGiveBack, "thread not found"
 	default:
 		showsUpCount(&showsUpRitualFailedCount, "ritual", "failed")
 		log.WithField("chat_id", task.chatID).Warnf("[Chat] the ritual line could not be sent: %s", chatSendErrClass(err))
@@ -564,11 +942,19 @@ func chatRitualSend(ctx, root context.Context, client *redis.Client, task chatRi
 	showsUpCount(&showsUpRitualSentCount, "ritual", "sent")
 	record, cancel := showsUpRecordContext(ctx)
 	defer cancel()
-	if err := client.Set(record, showsUpRitualLastKey(task.chatID), showsUpNow().Unix(), showsUpRitualLastTTL).Err(); err != nil {
+	if task.isDigest {
+		if err := client.Set(record, presenceDigestDoneKey(task.chatID, task.isoYear, task.isoWeek), "1", presenceDigestDoneTTL).Err(); err != nil {
+			log.WithField("chat_id", task.chatID).Debugf("[Chat] the weekly digest marker could not be stored: %s", chatRedisErrClass(err))
+		}
+	} else if err := client.Set(record, showsUpRitualLastKey(task.chatID), showsUpNow().Unix(), showsUpRitualLastTTL).Err(); err != nil {
 		log.WithField("chat_id", task.chatID).Debugf("[Chat] the time of the ritual line could not be stored: %s", chatRedisErrClass(err))
 	}
 	if sent != nil {
-		if err := chatRememberOwn(client, task.chatID, sent.MessageId); err != nil {
+		if err := chatRecordBotTurn(client, task.chatID, task.threadID, chatHistoryEntry{
+			Text:      text,
+			MessageID: sent.MessageId,
+			At:        showsUpNow().Unix(),
+		}); err != nil {
 			log.WithField("chat_id", task.chatID).Debugf("[Chat] the ritual line could not be remembered: %s", chatRedisErrClass(err))
 		}
 	}

@@ -519,6 +519,9 @@ func chatReferendumSendPoll(ctx, root context.Context, client *redis.Client, job
 	if sent == nil || sent.Poll == nil || sent.Poll.Id == "" {
 		return
 	}
+	if rErr := chatRememberOwn(client, job.chatID, sent.MessageId); rErr != nil {
+		log.WithField("chat_id", job.chatID).Debugf("[Chat] poll own message record failed: %s", chatRedisErrClass(rErr))
+	}
 	meta := chatPollMeta{
 		ChatID:    job.chatID,
 		MessageID: sent.MessageId,
@@ -618,22 +621,24 @@ func chatHandlePollUpdate(runCtx context.Context, b *gotgbot.Bot, ctx *ext.Conte
 	if langCode == "" {
 		langCode = lang.GetGroupLanguage(runCtx, meta.ChatID)
 	}
-	verdictHTML, outcome := chatPollTieBreakerVerdict(runCtx, meta, p, tiedOptions, maxVotes, langCode)
+	verdictHTML, plain, outcome := chatPollTieBreakerVerdict(runCtx, meta, p, tiedOptions, maxVotes, langCode)
 	if outcome == chatTieShutdown || outcome == chatTieDrop || runCtx.Err() != nil || chatContext().Err() != nil {
 		return
 	}
 	if outcome == chatTieFallback || verdictHTML == "" {
-		verdictHTML = chatCannedTextWithLang(langCode, "referendum_tiebreaker_fallback")
-		if verdictHTML == "" {
+		fallback := chatCannedTextWithLang(langCode, "referendum_tiebreaker_fallback")
+		if fallback == "" {
 			return
 		}
+		verdictHTML = fallback
+		plain = fallback
 	}
 
 	body := verdictHTML
 	if header := chatCannedTextWithLang(langCode, "referendum_tiebreaker_header"); header != "" {
 		body = header + "\n" + verdictHTML
 	}
-	chatPollSendTieBreaker(runCtx, b, meta, body)
+	chatPollSendTieBreaker(runCtx, b, meta, body, plain)
 }
 
 func chatPollTiedOptions(p *gotgbot.Poll) ([]string, int64) {
@@ -688,9 +693,11 @@ func chatPollClaimTie(runCtx context.Context, pollID string) (chatPollMeta, bool
 	return meta, true
 }
 
-func chatPollSendTieBreaker(runCtx context.Context, b *gotgbot.Bot, meta chatPollMeta, body string) {
+func chatPollSendTieBreaker(runCtx context.Context, b *gotgbot.Bot, meta chatPollMeta, body, plain string) {
+	var sent *gotgbot.Message
 	err := chatPaced(runCtx, func(callCtx context.Context) error {
-		_, sendErr := b.SendMessageWithContext(callCtx, meta.ChatID, body, &gotgbot.SendMessageOpts{
+		var sendErr error
+		sent, sendErr = b.SendMessageWithContext(callCtx, meta.ChatID, body, &gotgbot.SendMessageOpts{
 			ParseMode:          "HTML",
 			MessageThreadId:    meta.ThreadID,
 			LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
@@ -708,6 +715,15 @@ func chatPollSendTieBreaker(runCtx context.Context, b *gotgbot.Bot, meta chatPol
 		return
 	}
 	chatPollTiesBrokenCount.Add(1)
+	if sent != nil {
+		if rErr := chatRecordBotTurn(presenceRedisClient(), meta.ChatID, meta.ThreadID, chatHistoryEntry{
+			Text:      plain,
+			MessageID: sent.MessageId,
+			At:        time.Now().Unix(),
+		}); rErr != nil {
+			log.WithField("chat_id", meta.ChatID).Debugf("[Chat] poll tie-breaker could not be recorded: %s", chatRedisErrClass(rErr))
+		}
+	}
 }
 
 type chatTieOutcome uint8
@@ -719,14 +735,14 @@ const (
 	chatTieShutdown
 )
 
-func chatPollTieBreakerVerdict(runCtx context.Context, meta chatPollMeta, p *gotgbot.Poll, tiedOptions []string, maxVotes int64, langCode string) (string, chatTieOutcome) {
+func chatPollTieBreakerVerdict(runCtx context.Context, meta chatPollMeta, p *gotgbot.Poll, tiedOptions []string, maxVotes int64, langCode string) (string, string, chatTieOutcome) {
 	conv, convErr := chatSettingsLookup(runCtx, meta.ChatID)
 	pres, presErr := presenceSettingsGet(runCtx, meta.ChatID)
 	if convErr != nil || presErr != nil || !conv.Enabled || !chatProviderConfigured(conv.Provider) || !pres.ReferendumEnabled {
-		return "", chatTieFallback
+		return "", "", chatTieFallback
 	}
 	if chatBreaker(conv.Provider).isPaused(meta.ChatID, raidNow()) {
-		return "", chatTieFallback
+		return "", "", chatTieFallback
 	}
 	question := meta.Question
 	if strings.TrimSpace(p.Question) != "" {
@@ -741,18 +757,18 @@ func chatPollTieBreakerVerdict(runCtx context.Context, meta chatPollMeta, p *got
 	answer, err := chatConverse(runCtx, chatContext(), chatCall{Lane: "tiebreak", ChatID: meta.ChatID}, conv.Provider, req)
 	if err != nil {
 		if chatContext().Err() != nil || errors.Is(err, context.Canceled) {
-			return "", chatTieShutdown
+			return "", "", chatTieShutdown
 		}
 		log.WithField("chat_id", meta.ChatID).Debugf("[Chat] poll tie-breaker AI error, using fallback: %s", chatErrorClass(err))
-		return "", chatTieFallback
+		return "", "", chatTieFallback
 	}
 	chatBreaker(conv.Provider).clear(meta.ChatID)
 	if answer.Outcome == chatRefused {
-		return "", chatTieFallback
+		return "", "", chatTieFallback
 	}
 	cleaned := chatFilterReply(chatprompt.ParseTieBreakerText(answer.Text))
 	if cleaned == "" {
-		return "", chatTieFallback
+		return "", "", chatTieFallback
 	}
 	guarded, _, guardStatus := chatGuardEnforce(runCtx, chatContext(), chatGuardSpec[string]{
 		Lane:     "tiebreak",
@@ -768,11 +784,11 @@ func chatPollTieBreakerVerdict(runCtx context.Context, meta chatPollMeta, p *got
 	})
 	switch guardStatus {
 	case chatGuardShutdown:
-		return "", chatTieShutdown
+		return "", "", chatTieShutdown
 	case chatGuardDropped:
-		return "", chatTieDrop
+		return "", "", chatTieDrop
 	}
-	return html.EscapeString(guarded), chatTieSend
+	return html.EscapeString(guarded), guarded, chatTieSend
 }
 
 func chatLanguageDisplayName(code string) string {

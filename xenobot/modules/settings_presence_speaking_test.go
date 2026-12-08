@@ -76,13 +76,13 @@ func TestSettingsSpeaking(t *testing.T) {
 		}
 		m.tap(button)
 		text, keyboard = m.last()
-		for _, key := range []string{"settings_ps_intro", "settings_ps_chime_line", "settings_ps_tone_line", "settings_ps_voice_line", "settings_ps_topics_line", "settings_ps_card_line", "settings_ps_hint"} {
+		for _, key := range []string{"settings_ps_intro", "settings_ps_chime_line", "settings_ps_media_line", "settings_ps_tone_line", "settings_ps_voice_line", "settings_ps_topics_line", "settings_ps_card_line", "settings_ps_hint"} {
 			if !containsMarker(text, key) {
 				t.Errorf("the page lacks %s:\n%s", key, text)
 			}
 		}
-		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 2, 2, 2}) {
-			t.Errorf("row widths = %v, want [1 1 1 2 2 2]", widths)
+		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 2, 2, 2}) {
+			t.Errorf("row widths = %v, want [1 1 1 1 2 2 2]", widths)
 		}
 		if got := settingsPresenceRows(t, env.chat.Id); got != 0 {
 			t.Errorf("opening the page created %d presence rows", got)
@@ -238,16 +238,19 @@ func TestSettingsSpeakingGates(t *testing.T) {
 				t.Errorf("inactive note shown = %v, want %v", got, tc.wantInactive)
 			}
 			dial := []string{"a", settingsActSet, "p", settingsPagePresence, "t", settingsPresenceControlChime, "v", "2"}
+			media := []string{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlChimeMedia, "v", "1"}
 			voice := []string{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlVoice, "v", "1"}
 			if tc.enableAllowed {
 				m.press(dial...)
+				m.press(media...)
 				m.press(voice...)
-				if got := settingsPresenceStored(t, env.chat.Id); got.ChimeMode != presence.ChimeModeSometimes || !got.VoiceMatch {
+				if got := settingsPresenceStored(t, env.chat.Id); got.ChimeMode != presence.ChimeModeSometimes || !got.ChimeMedia || !got.VoiceMatch {
 					t.Errorf("with both on the presses wrote %+v", got)
 				}
 				return
 			}
 			settingsSpeakingAlert(t, env, m, tc.wantAlert, dial...)
+			settingsSpeakingAlert(t, env, m, tc.wantAlert, media...)
 			settingsSpeakingAlert(t, env, m, tc.wantAlert, voice...)
 			if got := settingsPresenceRows(t, env.chat.Id); got != 0 {
 				t.Errorf("refused enables created %d presence rows", got)
@@ -256,12 +259,16 @@ func TestSettingsSpeakingGates(t *testing.T) {
 			if err := presence.SetChimeMode(context.Background(), env.chat.Id, presence.ChimeModeOften, 1); err != nil {
 				t.Fatal(err)
 			}
+			if err := presence.SetChimeMedia(context.Background(), env.chat.Id, true, 1); err != nil {
+				t.Fatal(err)
+			}
 			if err := presence.SetVoiceMatch(context.Background(), env.chat.Id, true, 1); err != nil {
 				t.Fatal(err)
 			}
 			m.press("a", settingsActSet, "p", settingsPagePresence, "t", settingsPresenceControlChime, "v", "0")
+			m.press("a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlChimeMedia, "v", "0")
 			m.press("a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlVoice, "v", "0")
-			if got := settingsPresenceStored(t, env.chat.Id); got.ChimeMode != presence.ChimeModeOff || got.VoiceMatch {
+			if got := settingsPresenceStored(t, env.chat.Id); got.ChimeMode != presence.ChimeModeOff || got.ChimeMedia || got.VoiceMatch {
 				t.Errorf("Off was refused: %+v", got)
 			}
 			// Tone and the card are stored whatever the owner has on.
@@ -508,9 +515,15 @@ func TestSettingsSpeakingForged(t *testing.T) {
 		wantInvalid("voice v="+v, func() {
 			m.press("a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlVoice, "v", v)
 		})
+		wantInvalid("cm v="+v, func() {
+			m.press("a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlChimeMedia, "v", v)
+		})
 	}
 	wantInvalid("voice with st", func() {
 		m.press("a", settingsActSet, "p", settingsPagePresence, "t", settingsPresenceControlVoice, "v", "1")
+	})
+	wantInvalid("cm with st", func() {
+		m.press("a", settingsActSet, "p", settingsPagePresence, "t", settingsPresenceControlChimeMedia, "v", "1")
 	})
 	for _, code := range []string{settingsActPresencePersonalityEdit, settingsActPresencePersonalityClear, settingsActPresencePersonalityCancel} {
 		wantInvalid(code+" with an unknown part", func() { m.press("a", code, "t", "z") })
@@ -532,6 +545,7 @@ func TestSettingsSpeakingForged(t *testing.T) {
 	}
 	for name, kv := range map[string][]string{
 		"dial":  {"a", settingsActSet, "p", settingsPagePresence, "t", settingsPresenceControlChime, "v", "2"},
+		"media": {"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlChimeMedia, "v", "1"},
 		"tone":  {"a", settingsActSet, "p", settingsPagePresence, "t", settingsPresenceControlTone, "v", "2"},
 		"voice": {"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlVoice, "v", "1"},
 	} {
@@ -766,7 +780,7 @@ func TestPhase37Codes(t *testing.T) {
 		}
 	}
 	pr, _ := settingsPageByKey(settingsPagePresence)
-	for _, control := range []string{settingsPresenceControlChime, settingsPresenceControlTone, settingsPresenceControlVoice} {
+	for _, control := range []string{settingsPresenceControlChime, settingsPresenceControlChimeMedia, settingsPresenceControlTone, settingsPresenceControlVoice} {
 		def, ok := pr.Controls[control]
 		if !ok {
 			t.Errorf("control %q is not registered on page %q", control, settingsPagePresence)

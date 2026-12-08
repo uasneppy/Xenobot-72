@@ -13,7 +13,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/metrics"
 )
 
-// TestShowsUpStats: the developer /stats carries the Shows Up counters (P39-23) under a heading in the developer's
+// TestShowsUpStats: the developer /stats carries the Shows Up counters (P39-23, and since Phase 47 the community line) under a heading in the developer's
 // language, right after the conversation section's follow-up line and before the web captcha's section, numbers only,
 // and Shows Up counter increments mirror into Prometheus.
 func TestShowsUpStats(t *testing.T) {
@@ -23,6 +23,9 @@ func TestShowsUpStats(t *testing.T) {
 		&showsUpRemindMadeCount, &showsUpRemindSentCount, &showsUpRemindDroppedCount, &showsUpRemindDeferredCount, &showsUpRemindCancelledCount,
 		&showsUpBanterSentCount, &showsUpBanterMissedCount, &showsUpBanterDroppedCount,
 		&showsUpRitualSentCount, &showsUpRitualSilentCount, &showsUpRitualSkippedCount, &showsUpRitualFailedCount,
+		&showsUpBirthdaySentCount, &showsUpBirthdaySkippedCount, &showsUpBirthdayFailedCount,
+		&showsUpMilestoneSentCount, &showsUpMilestoneSkippedCount,
+		&showsUpWelcomeBackSentCount, &showsUpWelcomeBackSkippedCount,
 	}
 	for i, counter := range counters {
 		saved := counter.Load()
@@ -32,7 +35,8 @@ func TestShowsUpStats(t *testing.T) {
 	const body = "\n        translate: done 101, same 102, shed 103, capped 104, failed 105" +
 		"\n        reminders: made 106, sent 107, dropped 108, deferred 109, cancelled 110" +
 		"\n        stickers and GIFs: sent 111, missed 112, dropped 113" +
-		"\n        rituals: sent 114, silent 115, skipped 116, failed 117"
+		"\n        rituals: sent 114, silent 115, skipped 116, failed 117" +
+		"\n        community: birthdays sent 118, skipped 119, failed 120; milestones sent 121, skipped 122; welcome-backs sent 123, skipped 124"
 
 	t.Run("every counter under the heading of the developer's language", func(t *testing.T) {
 		for _, code := range []string{"en", "uk"} {

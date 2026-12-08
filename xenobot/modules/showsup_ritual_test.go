@@ -19,6 +19,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
@@ -70,6 +71,7 @@ func newShowsUpRitualEnv(t *testing.T) *showsUpRitualEnv {
 		t.Fatalf("EnsureChatInDb: %v", err)
 	}
 	t.Cleanup(func() {
+		_ = grouplore.DeleteChat(context.Background(), base.chatID)
 		db.DB.Where("chat_id = ?", base.chatID).Delete(&models.ChatPresence{})
 		cache.DeleteCache(presence.CacheKey(base.chatID))
 		db.DB.Where("chat_id = ?", base.chatID).Delete(&models.Chat{})
@@ -227,6 +229,10 @@ func TestShowsUpRitual(t *testing.T) {
 		}
 		if !chatIsOwnMessage(env.rc, env.chatID, 9001) {
 			t.Fatal("the ritual line is not among the feature's own messages")
+		}
+		entries := chatReadHistoryEntriesThread(context.Background(), env.rc, env.chatID, 0)
+		if len(entries) != 1 || entries[0].Role != "b" || entries[0].MessageID != 9001 || entries[0].Text != "Good morning, Facility 7. Systems nominal ☀️" {
+			t.Fatalf("ritual transcript = %+v, want one bot turn with ritual text", entries)
 		}
 		if got := showsUpRitualSentCount.Load() - sentBefore; got != 1 {
 			t.Fatalf("sent counter moved by %d, want 1", got)
@@ -611,3 +617,315 @@ func TestShutdownEndsChatRitual(t *testing.T) {
 		t.Fatalf("a cycle while draining handed %d rituals", got)
 	}
 }
+
+func TestShowsUpRitualCustomHoursAndContext(t *testing.T) {
+	t.Run("custom morning and night hours honor configured slots", func(t *testing.T) {
+		env := newShowsUpRitualEnv(t)
+		ctx := context.Background()
+		if err := presence.SetRitualMorningHour(ctx, env.chatID, 7, 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := presence.SetRitualNight(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := presence.SetRitualNightHour(ctx, env.chatID, 19, 1); err != nil {
+			t.Fatal(err)
+		}
+
+		// Default 09:xx must not fire when MorningHour=7.
+		env.heard()
+		if got := env.cycle(); got != 0 {
+			t.Fatalf("default 09:xx handed %d when MorningHour=7", got)
+		}
+
+		// Configured 07:xx fires.
+		loc, _ := time.LoadLocation("Europe/Kyiv")
+		env.at(time.Date(2026, time.December, 2, 7, showsUpRitualOffset(env.chatID)+1, 0, 0, loc))
+		env.heard()
+		env.provider.script(chatAnswerText("Early shift check-in."))
+		if got := env.cycle(); got != 1 || len(env.lines()) != 1 {
+			t.Fatalf("07:xx handed %d, lines %d; want 1 and 1", got, len(env.lines()))
+		}
+
+		// Configured 19:xx fires.
+		env.at(time.Date(2026, time.December, 2, 19, showsUpRitualOffset(env.chatID)+1, 0, 0, loc))
+		env.heard()
+		env.provider.script(chatAnswerText("Evening shift wrap-up."))
+		if got := env.cycle(); got != 1 || len(env.lines()) != 2 {
+			t.Fatalf("19:xx handed %d, lines %d; want 1 and 2", got, len(env.lines()))
+		}
+	})
+
+	t.Run("lore requires both LogEnabled and LoreEnabled; topics are injected cleanly", func(t *testing.T) {
+		env := newShowsUpRitualEnv(t)
+		ctx := context.Background()
+		if _, err := grouplore.ReplaceIf(ctx, env.chatID, grouplore.Lore{}, []string{"Fridays are pizza day", "nigger"}, 10); err != nil {
+			t.Fatal(err)
+		}
+		if err := presence.SetLoreEnabled(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := presence.SetChimeTopics(ctx, env.chatID, "telemetry, coffee", 1); err != nil {
+			t.Fatal(err)
+		}
+		// LogEnabled=false -> lore MUST NOT be read or injected.
+		if err := chatconv.SetLogEnabled(ctx, env.chatID, false, 1); err != nil {
+			t.Fatal(err)
+		}
+		env.heard()
+		env.provider.script(chatAnswerText("Morning crew."), chatAnswerText("Morning crew with lore."))
+		if got := env.cycle(); got != 1 {
+			t.Fatalf("cycle without log = %d, want 1", got)
+		}
+		calls := env.provider.calls()
+		if len(calls) != 1 || strings.Contains(calls[0].User, "Fridays are pizza day") || !strings.Contains(calls[0].User, "telemetry, coffee") {
+			t.Fatalf("prompt with LogEnabled=false unexpected:\n%s", calls[0].User)
+		}
+
+		// Next day with LogEnabled=true -> clean lore injected, blocked item scrubbed.
+		env.at(showsUpRitualMorningAt(t, env.chatID, "Europe/Kyiv", 2026, time.December, 3, 2*time.Minute))
+		if err := chatconv.SetLogEnabled(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		env.heard()
+		if got := env.cycle(); got != 1 {
+			t.Fatalf("cycle with log = %d, want 1", got)
+		}
+		calls = env.provider.calls()
+		if len(calls) != 2 || !strings.Contains(calls[1].User, "Fridays are pizza day") || strings.Contains(calls[1].User, "nigger") {
+			t.Fatalf("prompt with LogEnabled=true unexpected:\n%s", calls[1].User)
+		}
+	})
+}
+
+func TestShowsUpRitualThreadDeliveryAndSelfHeal(t *testing.T) {
+	t.Run("posts to RitualThreadID, records bot turn in topic, and self-heals on 400 thread not found", func(t *testing.T) {
+		env := newShowsUpRitualEnv(t)
+		chatSwap(t, &chatRitualChatHourlyBudget, int64(5))
+		ctx := context.Background()
+		const topicID int64 = 77
+		if err := presence.SetRitualThreadID(ctx, env.chatID, topicID, 1); err != nil {
+			t.Fatal(err)
+		}
+		env.heard()
+		env.provider.script(chatAnswerText("Topic check-in."))
+		if got := env.cycle(); got != 1 {
+			t.Fatalf("topic cycle = %d, want 1", got)
+		}
+		lines := env.lines()
+		if len(lines) != 1 || fmt.Sprint(lines[0]["message_thread_id"]) != "77" {
+			t.Fatalf("topic ritual lines = %+v, want message_thread_id=77", lines)
+		}
+		entries := chatReadHistoryEntriesThread(ctx, env.rc, env.chatID, topicID)
+		if len(entries) != 1 || entries[0].Text != "Topic check-in." {
+			t.Fatalf("topic bot turn = %+v, want Topic check-in.", entries)
+		}
+
+		// Next day with deleted topic returning 400 -> self-heals RitualThreadID to 0 without failing breaker.
+		env.at(showsUpRitualMorningAt(t, env.chatID, "Europe/Kyiv", 2026, time.December, 3, 2*time.Minute))
+		env.heard()
+		failedBefore := showsUpRitualFailedCount.Load()
+		env.client.mu.Lock()
+		env.client.errors["sendMessage"] = &gotgbot.TelegramError{Method: "sendMessage", Code: 400, Description: "Bad Request: message thread not found"}
+		env.client.mu.Unlock()
+		env.provider.script(chatAnswerText("Fallback morning."), chatAnswerText("Fallback morning."))
+		env.cycle()
+
+		if showsUpRitualFailedCount.Load() != failedBefore {
+			t.Fatalf("400 thread-not-found incremented failed count: %d -> %d", failedBefore, showsUpRitualFailedCount.Load())
+		}
+		fresh, err := presence.GetFresh(ctx, env.chatID)
+		if err != nil || fresh.RitualThreadID != 0 {
+			t.Fatalf("self-heal RitualThreadID = %d (err=%v), want 0", fresh.RitualThreadID, err)
+		}
+
+		// Clear mock error, next minute retries in General (thread 0).
+		env.client.mu.Lock()
+		delete(env.client.errors, "sendMessage")
+		env.client.mu.Unlock()
+		env.at(env.clock().Add(time.Minute))
+		env.cycle()
+		lines = env.lines()
+		if len(lines) != 3 || lines[2]["message_thread_id"] != nil {
+			t.Fatalf("healed General lines = %+v, want 3 calls with last in General", lines)
+		}
+	})
+
+	t.Run("chatIsThreadNotFound matches Telegram TOPIC_CLOSED", func(t *testing.T) {
+		for _, desc := range []string{"Bad Request: TOPIC_CLOSED", "Bad Request: TOPIC_DELETED", "Bad Request: message thread not found"} {
+			if !chatIsThreadNotFound(&gotgbot.TelegramError{Code: 400, Description: desc}) {
+				t.Errorf("chatIsThreadNotFound(%q) = false, want true", desc)
+			}
+		}
+	})
+}
+
+func TestShowsUpWeeklyDigest(t *testing.T) {
+	t.Run("deduplicates per ISO week, gates on LogEnabled, scrubs PII/lexguard, and runs chatGuardEnforce", func(t *testing.T) {
+		env := newShowsUpRitualEnv(t)
+		ctx := context.Background()
+		if err := presence.SetRitualMorning(ctx, env.chatID, false, 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := presence.SetWeeklyDigest(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := presence.SetDigestWeekday(ctx, env.chatID, int(time.Sunday), 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := presence.SetDigestHour(ctx, env.chatID, 20, 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := presence.SetRitualThreadID(ctx, env.chatID, 88, 1); err != nil {
+			t.Fatal(err)
+		}
+
+		loc, _ := time.LoadLocation("Europe/Kyiv")
+		sunday := time.Date(2026, time.December, 6, 20, showsUpRitualOffset(env.chatID)+1, 0, 0, loc)
+		env.at(sunday)
+
+		// Seed 19 logged messages (below showsUpDigestMinMessages = 20): including PII and one lexguard-blocked line.
+		seed := []struct {
+			uid  int64
+			name string
+			text string
+		}{
+			{999111, "Alice", "Checking @bob_handle and https://example.com lift schedule"},
+			{999222, "Bob", "East corridor coffee machine is fixed"},
+			{999333, "Cara", "nigger"},
+		}
+		for i := len(seed); i < 19; i++ {
+			seed = append(seed, struct {
+				uid  int64
+				name string
+				text string
+			}{int64(999400 + i), "Member", fmt.Sprintf("Routine deck inspection %d", i)})
+		}
+		for i, item := range seed {
+			if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{
+				MessageID: int64(500 + i),
+				UserID:    item.uid,
+				Name:      item.name,
+				Text:      item.text,
+				At:        sunday.Add(-time.Duration(i+1) * time.Minute).Unix(),
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		// With 19 messages (< 20) and LogEnabled=true -> stays silent without calling provider.
+		if err := chatconv.SetLogEnabled(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		env.cycle()
+		if len(env.provider.calls()) != 0 || len(env.lines()) != 0 {
+			t.Fatalf("digest ran with 19 messages (< 20): %d calls, %d lines", len(env.provider.calls()), len(env.lines()))
+		}
+
+		// Add 20th logged message to meet showsUpDigestMinMessages = 20.
+		if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{
+			MessageID: 520,
+			UserID:    999444,
+			Name:      "Dan",
+			Text:      "Telemetry calibration passed",
+			At:        sunday.Add(-time.Hour).Unix(),
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		// With LogEnabled=false -> skipped without calling provider.
+		if err := chatconv.SetLogEnabled(ctx, env.chatID, false, 1); err != nil {
+			t.Fatal(err)
+		}
+		env.cycle()
+		if len(env.provider.calls()) != 0 {
+			t.Fatalf("digest called provider when LogEnabled=false: %d calls", len(env.provider.calls()))
+		}
+
+		// Enable LogEnabled -> digest runs, passes chatGuardEnforce, posts to thread 88, sets ISO week latch.
+		if err := chatconv.SetLogEnabled(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		env.provider.script(
+			chatAnswerText("Weekly Facility Digest:\n- nigger"),
+			chatAnswerText("Weekly Facility Digest:\n- Lift schedule checked.\n- Coffee machine repaired.\n- Telemetry calibrated."),
+		)
+		if got := env.cycle(); got != 1 {
+			t.Fatalf("digest cycle handed %d, want 1", got)
+		}
+		calls := env.provider.calls()
+		if len(calls) != 2 {
+			t.Fatalf("expected 1 initial + 1 guard retry provider calls, got %d", len(calls))
+		}
+		for _, forbidden := range []string{"999111", "999222", "@bob_handle", "https://example.com", "nigger"} {
+			if strings.Contains(calls[0].User, forbidden) {
+				t.Fatalf("digest prompt leaked %q:\n%s", forbidden, calls[0].User)
+			}
+		}
+		if !strings.Contains(calls[0].User, "Alice:") || !strings.Contains(calls[0].User, "Dan:") {
+			t.Fatalf("digest prompt missing anonymized first names:\n%s", calls[0].User)
+		}
+		lines := env.lines()
+		if len(lines) != 1 || fmt.Sprint(lines[0]["message_thread_id"]) != "88" {
+			t.Fatalf("digest lines = %+v, want 1 post in thread 88", lines)
+		}
+		isoYear, isoWeek := sunday.ISOWeek()
+		if !env.mr.Exists(presenceDigestDoneKey(env.chatID, isoYear, isoWeek)) {
+			t.Fatal("ISO-week digest done key not set after send")
+		}
+
+		// Second tick in the same ISO week -> deduplicated.
+		env.at(sunday.Add(time.Minute))
+		if got := env.cycle(); got != 0 || len(env.lines()) != 1 {
+			t.Fatalf("duplicate digest tick handed %d, lines %d; want 0 and 1", got, len(env.lines()))
+		}
+	})
+}
+
+func TestShutdownEndsShowsUpDigest(t *testing.T) {
+	env := newShowsUpRitualEnv(t)
+	ctx := context.Background()
+	if err := presence.SetRitualMorning(ctx, env.chatID, false, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := presence.SetWeeklyDigest(ctx, env.chatID, true, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := chatconv.SetLogEnabled(ctx, env.chatID, true, 1); err != nil {
+		t.Fatal(err)
+	}
+	loc, _ := time.LoadLocation("Europe/Kyiv")
+	sunday := time.Date(2026, time.December, 6, 20, showsUpRitualOffset(env.chatID)+1, 0, 0, loc)
+	env.at(sunday)
+	for i := range 20 {
+		if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{
+			MessageID: int64(600 + i), UserID: int64(10 + i), Name: "Member", Text: "Routine status report", At: sunday.Add(-time.Hour).Unix(),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	chatSwap(t, &chatStopWait, 2*time.Second)
+	started := make(chan struct{})
+	env.provider.script(func(ctx context.Context, _ chatRequest) (chatAnswer, error) {
+		close(started)
+		<-ctx.Done()
+		return chatAnswer{}, ctx.Err()
+	})
+	restoreChatPool(t)
+	if got := runShowsUpRitualCycle(chatContext(), env.bot); got != 1 {
+		t.Fatalf("digest cycle handed %d, want 1", got)
+	}
+	<-started
+	if !StopChat() {
+		t.Fatal("StopChat timed out waiting for weekly digest")
+	}
+	if got := len(env.lines()); got != 0 {
+		t.Fatalf("cut-off digest sent %d lines", got)
+	}
+	isoYear, isoWeek := sunday.ISOWeek()
+	if env.mr.Exists(presenceDigestDoneKey(env.chatID, isoYear, isoWeek)) {
+		t.Fatal("cut-off digest set ISO-week done key")
+	}
+}
+

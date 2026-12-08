@@ -241,3 +241,51 @@ func TestStaticSystemTextGuardrails(t *testing.T) {
 		t.Logf("%s static text: %d runes (~%d tokens)", tc.name, utf8.RuneCountInString(tc.text), tokens)
 	}
 }
+
+// TestEmpathyGearShift verifies that both language variants carry the CONT-03 empathy
+// warmth gear-shift while remaining within the 12,000-token ceiling with headroom.
+func TestEmpathyGearShift(t *testing.T) {
+	cases := []struct {
+		name        string
+		text        string
+		minHeadroom int
+		wants       []string
+	}{
+		{
+			name:        "en",
+			text:        StaticSystemText(),
+			minHeadroom: 1400,
+			wants: []string{
+				"Read the room first.",
+				"calm, unadorned warmth",
+				"quiet, steady presence",
+			},
+		},
+		{
+			name:        "uk",
+			text:        StaticSystemTextFor("uk"),
+			minHeadroom: 1400,
+			wants: []string{
+				"Відчувай тон розмови.",
+				"спокійно, тепло та без прикрас",
+				"тихою, надійною присутністю",
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		for _, want := range tc.wants {
+			if !strings.Contains(tc.text, want) {
+				t.Errorf("%s static text lacks %q", tc.name, want)
+			}
+		}
+		runes := utf8.RuneCountInString(tc.text)
+		tokens := runes / 4
+		if tokens < 6000 || tokens > 12000 {
+			t.Errorf("%s static text is about %d tokens, want 6,000 to 12,000", tc.name, tokens)
+		}
+		if headroom := 48000 - runes; headroom < tc.minHeadroom {
+			t.Errorf("%s static text headroom is %d runes, want >= %d", tc.name, headroom, tc.minHeadroom)
+		}
+	}
+}

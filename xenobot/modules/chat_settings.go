@@ -83,9 +83,30 @@ func chatHistoryKey(chatID int64) string {
 	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:h"
 }
 
+// chatHistoryThreadKey returns the rolling transcript key for a specific thread inside a chat:
+// threadID <= 0 uses the General/non-topic key :h; threadID > 0 isolates under :h:<threadID>.
+func chatHistoryThreadKey(chatID, threadID int64) string {
+	if threadID <= 0 {
+		return chatHistoryKey(chatID)
+	}
+	return chatHistoryKey(chatID) + ":" + strconv.FormatInt(threadID, 10)
+}
+
+// chatHistoryThreadsKey tracks active topic thread IDs that hold a topic-isolated transcript,
+// sharing the {<chatID>} hash tag so chatWipeMemory can delete all keys in one slot call.
+func chatHistoryThreadsKey(chatID int64) string {
+	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:ht"
+}
+
 // chatMineKey is the set of message IDs the conversation feature sent in a chat.
 func chatMineKey(chatID int64) string {
 	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:mine"
+}
+
+// chatRelayKey is the subset of the feature's own message IDs that only relay a member's text (🤓
+// translations), so a quote of one is shown as member text and not as the bot's own earlier reply.
+func chatRelayKey(chatID int64) string {
+	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:relay"
 }
 
 // chatLogKey is a chat's rolling message log, the newest messages of its members (the chat ID is a
@@ -306,17 +327,48 @@ func chatReadBack(ctx context.Context, chatID int64) chatApplyResult {
 	return chatApplyResult{Outcome: chatApplied, Settings: &settings}
 }
 
-// chatWipeMemory deletes a chat's transcript and its set of the feature's message IDs. It is
-// best effort: without Redis there is nothing to delete, and a failed delete leaves keys that
-// expire within two hours (the transcript) and a day (the ID set).
+// chatWipeMemory deletes a chat's General and topic transcripts, its tracked topic set, and its
+// set of the feature's message IDs. It is best effort: without Redis there is nothing to delete,
+// and a failed delete leaves keys that expire within two/three hours (transcripts/topic set) and a
+// day (the ID set).
 func chatWipeMemory(chatID int64) {
-	chatWipeKeys(chatID, "conversation memory", chatHistoryKey(chatID), chatMineKey(chatID))
+	client := chatRedisClient()
+	if client == nil {
+		return
+	}
+	keys := []string{
+		chatHistoryKey(chatID),
+		chatMineKey(chatID),
+		chatRelayKey(chatID),
+		chatHistoryThreadsKey(chatID),
+		presenceActiveFloorKey(chatID, 0),
+		presenceActiveFloorBurstKey(chatID, 0),
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	tids, err := client.SMembers(ctx, chatHistoryThreadsKey(chatID)).Result()
+	cancel()
+	if err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Chat] reading topic history set failed: %s", chatRedisErrClass(err))
+	} else {
+		for _, s := range tids {
+			if tid, parseErr := strconv.ParseInt(s, 10, 64); parseErr == nil && tid > 0 {
+				keys = append(keys,
+					chatHistoryThreadKey(chatID, tid),
+					presenceActiveFloorKey(chatID, tid),
+					presenceActiveFloorBurstKey(chatID, tid),
+				)
+			}
+		}
+	}
+	chatWipeKeys(chatID, "conversation memory", keys...)
+	chatLoreWipe(context.Background(), chatID)
 }
 
-// chatWipeLog deletes a chat's message log. It is best effort: without Redis there is nothing to
-// delete, and a failed delete leaves a key that expires after its idle time.
+// chatWipeLog deletes a chat's message log and best-effort clears lore gate keys. It is best effort:
+// without Redis there is nothing to delete, and a failed delete leaves keys that expire after their idle time.
 func chatWipeLog(chatID int64) {
 	chatWipeKeys(chatID, "message log", chatLogKey(chatID))
+	chatLoreWipe(context.Background(), chatID)
 }
 
 func chatWipeKeys(chatID int64, what string, keys ...string) {

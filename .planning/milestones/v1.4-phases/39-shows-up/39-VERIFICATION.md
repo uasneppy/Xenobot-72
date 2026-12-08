@@ -17,6 +17,10 @@ human_verification:
   - test: "Live morning/night timezone rituals"
     expected: "Inside 09:00+offset / 22:00+offset 15-minute window after recent member speech, bot posts one quiet, in-character line without @-mentions, links, or member names."
     why_human: "Live model generation quality and quiet delivery timing require live environment."
+audit_acknowledged:
+  milestone: v1.6
+  at: 2026-12-08
+  status: human_needed
 ---
 
 # Phase 39: Shows Up Verification Report

@@ -8,6 +8,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/callbackquery"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/message"
 	log "github.com/sirupsen/logrus"
 
@@ -75,7 +76,7 @@ var forgetMeDesc = helpers.CommandDescriptor{
 	RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled("forgetme"), helpers.RequireGroup()},
 }
 
-// LoadChat registers /ask (alias /xeno), /unrollshort, /unrolllong, /judge, /referendum, /inspect,
+// LoadChat registers /ask (alias /xeno), /unrollshort, /unrolllong, /judge, /referendum, /inspect, /memories,
 // the conversation watcher, alone at its own handler group after every other group, with no
 // setter (new messages of real users only), and the message log watcher at the group after it.
 func LoadChat(dispatcher *ext.Dispatcher) {
@@ -96,6 +97,10 @@ func LoadChat(dispatcher *ext.Dispatcher) {
 	helpers.WrapCommand(dispatcher, referendumDesc, chatModule.referendumCommand)
 	helpers.WrapCommand(dispatcher, inspectDesc, chatModule.inspectCommand)
 	helpers.WrapCommand(dispatcher, forgetMeDesc, chatModule.forgetMe)
+	// /memories (Phase 46): the member's private inspector of their notes, its deep link and its buttons.
+	helpers.WrapCommand(dispatcher, memoriesDesc, chatModule.memoriesCommand)
+	RegisterDeepLinkHandler(memDeepLinkPrefix, chatModule.memoriesDeepLinkHandler)
+	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix(memCallbackNamespace+"|"), chatModule.memoriesCallback))
 	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, chatModule.chatWatcher), chatWatchGroup)
 	// The log watcher is the only handler of its group. It sees edits, which the conversation
 	// watcher does not, and ends no update.
@@ -165,7 +170,7 @@ func chatCommandArgument(text string) string {
 	return strings.TrimSpace(text[i:])
 }
 
-// forgetMe answers /forgetme: it deletes the sender's own notes, follow-ups and reminders of this group, nobody
+// forgetMe answers /forgetme: it deletes the sender's own notes, follow-ups, reminders, birthday and activity of this group, nobody
 // else's, and says whether there were any; any delete failing is chat_forgetme_failed. Anonymous admins, channels
 // and bots get nothing, as for /ask.
 func (moduleStruct) forgetMe(c *helpers.CommandContext) error {
@@ -184,14 +189,19 @@ func (moduleStruct) forgetMe(c *helpers.CommandContext) error {
 	// The forget marker goes first: a notes writer queued or running across this command then writes nothing back (review CR-01),
 	// and the follow-up and reminder workers drop a row a delete below could not reach.
 	chatMarkForgotten(ctx, chat.Id, userID, c.Msg.Date)
+	// The birthday has a marker of its own: the greeting honours this one and never the marker above, which the
+	// /memories Clear all also writes (P47-07).
+	chatMarkBirthdayForgotten(ctx, chat.Id, userID, c.Msg.Date)
 	notesRemoved, notesErr := membermem.Delete(ctx, chat.Id, userID)
 	followupsRemoved, followupErr := chatFollowupsDeleteMember(ctx, chat.Id, userID)
 	remindersRemoved, remindErr := chatRemindersDeleteMember(ctx, chat.Id, userID)
+	birthdayRemoved, birthdayErr := chatBirthdaysDeleteMember(ctx, chat.Id, userID)
+	activityRemoved, activityErr := chatActivityDeleteMember(ctx, chat.Id, userID)
 	switch {
-	case notesErr != nil || followupErr != nil || remindErr != nil:
+	case notesErr != nil || followupErr != nil || remindErr != nil || birthdayErr != nil || activityErr != nil:
 		log.WithFields(log.Fields{"chat_id": chat.Id, "user_id": userID}).Warn("[Chat] /forgetme could not delete everything it keeps about the member")
 		chatReplyText(c, "chat_forgetme_failed")
-	case notesRemoved || followupsRemoved > 0 || remindersRemoved > 0:
+	case notesRemoved || followupsRemoved > 0 || remindersRemoved > 0 || birthdayRemoved || activityRemoved:
 		chatReplyText(c, "chat_forgetme_done")
 	default:
 		chatReplyText(c, "chat_forgetme_nothing")

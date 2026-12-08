@@ -571,7 +571,7 @@ func (r *followupRun) deliver(text string) followupVerdict {
 	sent, err := chatSendReply(r.ctx, r.b, job, text)
 	switch {
 	case err == nil:
-		r.afterSend(sent)
+		r.afterSend(sent, text)
 		return followupVerdict{end: followupSent}
 	case chatReplyTargetGone(err):
 		return followupVerdict{end: followupDrop, gapBack: true, why: "source deleted"}
@@ -587,11 +587,11 @@ func followupIsTooManyRequests(err error) bool {
 	return errors.As(err, &tgErr) && tgErr.Code == 429
 }
 
-// afterSend books a posted line: the day is counted and the line's ID is remembered so a reply to it is a
-// normal conversation. The row was already taken before the send. It runs on a context a shutdown cannot
-// cancel, because the line is already out. The line is not written into the transcript: there is no member
-// line to pair it with.
-func (r *followupRun) afterSend(sent *gotgbot.Message) {
+// afterSend books a posted line: the day is counted, and the line's ID and cleaned text are
+// recorded in :mine and the topic's rolling transcript so a reply or follow-up keeps context. The
+// row was already taken before the send. It runs on a context a shutdown cannot cancel, because the
+// line is already out.
+func (r *followupRun) afterSend(sent *gotgbot.Message, text string) {
 	record, cancel := followupRecordContext(r.ctx)
 	defer cancel()
 	pipe := r.client.TxPipeline()
@@ -602,7 +602,11 @@ func (r *followupRun) afterSend(sent *gotgbot.Message) {
 		log.WithFields(r.fields()).Debugf("[Followup] the day count failed: %s", chatRedisErrClass(err))
 	}
 	if sent != nil {
-		if err := chatRememberOwn(r.client, r.row.ChatID, sent.MessageId); err != nil {
+		if err := chatRecordBotTurn(r.client, r.row.ChatID, r.row.ThreadID, chatHistoryEntry{
+			Text:      text,
+			MessageID: sent.MessageId,
+			At:        followupNow().Unix(),
+		}); err != nil {
 			log.WithFields(r.fields()).Debugf("[Followup] the line could not be remembered: %s", chatRedisErrClass(err))
 		}
 	}

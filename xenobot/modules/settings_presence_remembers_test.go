@@ -16,6 +16,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
@@ -68,7 +69,7 @@ func settingsRemembersLoreItems(t *testing.T, chatID int64) int {
 }
 
 // TestSettingsRemembers: the Personality page has a full-width Remembers row and eight rows; the sub-page
-// draws both state lines, the counts, the notice and the hint with rows [1 1 2], or [1 1 1 1 2] with lore
+// draws both state lines, the counts, the notice and the hint with rows [1 1 1 2], or [1 1 1 1 1 2] with lore
 // stored (Clear, then the read-only Show lore row of P38-07); Back returns to the Personality page; opening writes nothing.
 func TestSettingsRemembers(t *testing.T) {
 	t.Run("the Personality row opens the sub-page and opening writes nothing", func(t *testing.T) {
@@ -98,8 +99,8 @@ func TestSettingsRemembers(t *testing.T) {
 				t.Errorf("the sub-page lacks %s:\n%s", key, text)
 			}
 		}
-		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 2}) {
-			t.Errorf("row widths = %v, want [1 1 2] with no lore", widths)
+		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 2}) {
+			t.Errorf("row widths = %v, want [1 1 1 2] with no lore", widths)
 		}
 		back, ok := settingsButtonByMarker(keyboard, "settings_btn_back")
 		if !ok || settingsButtonFields(t, back)["a"] != settingsActPresencePersonality {
@@ -115,8 +116,8 @@ func TestSettingsRemembers(t *testing.T) {
 		settingsRemembersSeedLore(t, env.chat.Id, "Fridays are quiz night", "The cat is called Pixel")
 		m.press("a", settingsActPresenceRemembers)
 		_, keyboard := m.last()
-		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 2}) {
-			t.Errorf("row widths = %v, want [1 1 1 1 2] with lore stored", widths)
+		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 1, 2}) {
+			t.Errorf("row widths = %v, want [1 1 1 1 1 2] with lore stored", widths)
 		}
 		if _, ok := settingsButtonByMarker(keyboard, "settings_btn_pm_clear"); !ok {
 			t.Error("no Clear lore button with lore stored")
@@ -400,7 +401,7 @@ func TestSettingsRemembersForged(t *testing.T) {
 	for _, e := range []string{"", "0", "-1", "x", "01x", "99999999999999999999"} {
 		wantInvalid("pj with e="+e, func() { m.press("a", settingsActPresenceLoreClearYes, "e", e) })
 	}
-	for _, control := range []string{settingsPresenceControlLore, settingsPresenceControlFollowups} {
+	for _, control := range []string{settingsPresenceControlLore, settingsPresenceControlFollowups, settingsPresenceControlRoomMemory} {
 		for _, v := range []string{"2", "-1", "", "x", "01"} {
 			wantInvalid(fmt.Sprintf("%s v=%q", control, v), func() {
 				m.press("a", settingsActToggle, "p", settingsPagePresence, "t", control, "v", v)
@@ -422,7 +423,7 @@ func TestSettingsRemembersForged(t *testing.T) {
 	} {
 		wantInvalid("a group menu's "+name, func() { env.press(m.user, groupMsg, env.groupFields(m.user, kv...)) })
 	}
-	for name, control := range map[string]string{"lore": settingsPresenceControlLore, "follow-ups": settingsPresenceControlFollowups} {
+	for name, control := range map[string]string{"lore": settingsPresenceControlLore, "follow-ups": settingsPresenceControlFollowups, "room memory": settingsPresenceControlRoomMemory} {
 		env.press(m.user, groupMsg, env.groupFields(m.user, "a", settingsActToggle, "p", settingsPagePresence, "t", control, "v", "1"))
 		if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("common_callback_invalid_request")) {
 			t.Errorf("a group menu's %s toggle answered %q (alert %v), want the invalid-request alert", name, answer, alert)
@@ -458,6 +459,7 @@ func TestSettingsAuthorityRemembers(t *testing.T) {
 	for _, kv := range [][]string{
 		{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlLore, "v", "1"},
 		{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlFollowups, "v", "1"},
+		{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlRoomMemory, "v", "1"},
 		{"a", settingsActPresenceLoreClearAsk},
 		{"a", settingsActPresenceLoreClearYes, "e", expiry},
 	} {
@@ -488,6 +490,7 @@ func TestSettingsRemembersStaffGroup(t *testing.T) {
 		{"a", settingsActPresenceRemembers},
 		{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlLore, "v", "1"},
 		{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlFollowups, "v", "1"},
+		{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlRoomMemory, "v", "1"},
 		{"a", settingsActPresenceLoreClearAsk},
 		{"a", settingsActPresenceLoreClearYes, "e", expiry},
 	}
@@ -517,8 +520,8 @@ func TestSettingsRemembersStaffGroup(t *testing.T) {
 
 func settingsRemembersWorstScreens(tr *i18n.Translator, v settingsView) map[string]settingsScreen {
 	warn := settingsNoticeWarn(settingsText(tr, "common_settings_save_failed"))
-	full := settingsRemembersState{LoreItems: grouplore.MaxItems, Followups: followup.MaxOpenPerChat, LoreUnlocked: true, FollowupsUnlocked: true}
-	on := presence.Settings{LoreEnabled: true, FollowupsEnabled: true}
+	full := settingsRemembersState{LoreItems: grouplore.MaxItems, Followups: followup.MaxOpenPerChat, LoreUnlocked: true, FollowupsUnlocked: true, RoomUnlocked: true}
+	on := presence.Settings{LoreEnabled: true, FollowupsEnabled: true, RoomMemoryEnabled: true}
 	return map[string]settingsScreen{
 		"empty":             renderSettingsPresenceRemembers(v, presence.Settings{}, settingsRemembersState{}, ""),
 		"full, warn notice": renderSettingsPresenceRemembers(v, on, full, warn),
@@ -614,7 +617,7 @@ func TestPhase38Codes(t *testing.T) {
 		}
 	}
 	pr, _ := settingsPageByKey(settingsPagePresence)
-	for control, want := range map[string]string{settingsPresenceControlLore: "lo", settingsPresenceControlFollowups: "fu"} {
+	for control, want := range map[string]string{settingsPresenceControlLore: "lo", settingsPresenceControlFollowups: "fu", settingsPresenceControlRoomMemory: "rm"} {
 		if control != want {
 			t.Errorf("control code = %q, want %q", control, want)
 		}
@@ -642,4 +645,110 @@ func TestPhase38Codes(t *testing.T) {
 			t.Errorf("action %q right = %v, want %v", code, got, right)
 		}
 	}
+}
+
+// TestSettingsRememberRoomMemory (MEM-03): the room memory switch needs the owner's Conversations, then
+// Message log, then Memory; turning it on stores the admins' switch only, turning it off always works, writes no
+// deletion of any note, a press of the stored value writes nothing, and the sub-page keeps its six rows and its
+// callbacks inside 64 bytes.
+func TestSettingsRememberRoomMemory(t *testing.T) {
+	room := func(v string) []string {
+		return []string{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlRoomMemory, "v", v}
+	}
+	for _, tc := range []struct {
+		name                string
+		conv, log, memories bool
+		want                string
+	}{
+		{"conversations off", false, true, true, "settings_ps_need_owner"},
+		{"log off", true, false, true, "settings_ps_need_log"},
+		{"memories off", true, true, false, "settings_pm_need_memories"},
+		{"all on", true, true, true, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env, m := settingsRemembersMenu(t, tc.conv, tc.log, tc.memories)
+			if tc.want != "" {
+				settingsSpeakingAlert(t, env, m, tc.want, room("1")...)
+				if settingsPresenceStored(t, env.chat.Id).RoomMemoryEnabled {
+					t.Error("a refused enable stored the switch")
+				}
+				return
+			}
+			m.press(room("1")...)
+			if !settingsPresenceStored(t, env.chat.Id).RoomMemoryEnabled {
+				t.Fatal("room memory was not turned on with its gate open")
+			}
+			button, ok := m.markedButton("settings_btn_pm_room")
+			if !ok {
+				t.Fatal("no room memory toggle")
+			}
+			if fields := settingsButtonFields(t, button); fields["t"] != settingsPresenceControlRoomMemory || fields["v"] != "0" || len(button.CallbackData) > 64 {
+				t.Errorf("a stored-on room memory toggle must target Off in at most 64 bytes: %v", fields)
+			}
+			_, keyboard := m.last()
+			if rows := len(keyboard); rows > 6 {
+				t.Errorf("the sub-page has %d rows, want at most 6", rows)
+			}
+		})
+	}
+
+	t.Run("Off always works and deletes no note", func(t *testing.T) {
+		env, m := settingsRemembersMenu(t, false, false, false)
+		ctx := context.Background()
+		if err := presence.SetRoomMemoryEnabled(ctx, env.chat.Id, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		chatMemorySeed(t, env.chat.Id, 77, "Keeps bees")
+		t.Cleanup(func() { _ = membermem.DeleteChat(context.Background(), env.chat.Id) })
+		m.press(room("0")...)
+		if settingsPresenceStored(t, env.chat.Id).RoomMemoryEnabled {
+			t.Error("Off was refused with every owner switch off")
+		}
+		if got := chatMemoryNotes(t, env.chat.Id, 77); len(got) != 1 {
+			t.Errorf("turning room memory off changed the stored notes: %q", got)
+		}
+	})
+
+	t.Run("a press of the stored value writes nothing", func(t *testing.T) {
+		env, m := settingsRemembersMenu(t, true, true, true)
+		var writes atomic.Int32
+		mreqSwap(t, &presenceWrites.RoomMemoryEnabled, func(context.Context, int64, bool, int64) error { writes.Add(1); return nil })
+		m.press(room("0")...)
+		if writes.Load() != 0 {
+			t.Errorf("a press of the stored value made %d writes", writes.Load())
+		}
+		if got := settingsPresenceRows(t, env.chat.Id); got != 0 {
+			t.Errorf("a press of the stored value created %d presence rows", got)
+		}
+	})
+
+	t.Run("an unreadable owner switch is the cannot-open edit", func(t *testing.T) {
+		env, m := settingsRemembersMenu(t, true, true, true)
+		mreqSwap(t, &settingsPresenceChatRead, func(context.Context, int64) (chatconv.Settings, error) {
+			return chatconv.Settings{}, errors.New("chatconv down")
+		})
+		m.press(room("1")...)
+		if text, _ := m.last(); !containsMarker(text, "settings_cannot_open") {
+			t.Errorf("an unreadable owner setting drew:\n%s", text)
+		}
+		if got := settingsPresenceRows(t, env.chat.Id); got != 0 {
+			t.Errorf("an unreadable owner setting still wrote %d presence rows", got)
+		}
+	})
+
+	t.Run("a switch stored on with an owner switch off says it is inactive", func(t *testing.T) {
+		withRealLocales(t)
+		tr := i18n.MustNewTranslator("en")
+		v := settingsView{Tr: tr, Private: true, OwnerKey: "c", OwnerValue: "-1009999999999999", GroupID: -1009999999999999, GroupTitle: "G"}
+		stored := presence.Settings{RoomMemoryEnabled: true}
+		locked := renderSettingsPresenceRemembers(v, stored, settingsRemembersState{LoreUnlocked: true, FollowupsUnlocked: true}, "")
+		open := renderSettingsPresenceRemembers(v, stored, settingsRemembersState{LoreUnlocked: true, FollowupsUnlocked: true, RoomUnlocked: true}, "")
+		note := settingsText(tr, "settings_pm_inactive_note")
+		if !strings.Contains(locked.Text, note) || strings.Contains(open.Text, note) {
+			t.Errorf("the inactive note must show for a locked stored room switch only:\nLOCKED:\n%s\nOPEN:\n%s", locked.Text, open.Text)
+		}
+		if !strings.Contains(open.Text, "Room memory: ✅ On") {
+			t.Errorf("the room memory line is missing:\n%s", open.Text)
+		}
+	})
 }

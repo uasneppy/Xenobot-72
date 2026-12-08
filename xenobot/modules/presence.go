@@ -12,7 +12,10 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/birthdays"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lockdown"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/memberactivity"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/milestones"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
@@ -31,6 +34,20 @@ const presenceKeyPrefix = "xenobot:presence:"
 // reactions (Phase 33) and respected by group 13 contextual AI reactions so AI reactions never
 // overwrite a static reaction.
 const presenceStaticReactedKey = "presence.static_reacted"
+
+// chatActiveFloorEnqueuedKey is the ctx.Data boolean handoff key set when active-floor handling
+// enqueues a conversation job, so chatChimeWatch skips chiming on that same message.
+const chatActiveFloorEnqueuedKey = "chat.active_floor_enqueued"
+
+// presenceActiveFloorKey holds the 60s active-floor continuation window for (chatID, threadID).
+func presenceActiveFloorKey(chatID, threadID int64) string {
+	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:floor:" + strconv.FormatInt(threadID, 10)
+}
+
+// presenceActiveFloorBurstKey caps consecutive unaddressed active-floor replies per floor epoch.
+func presenceActiveFloorBurstKey(chatID, threadID int64) string {
+	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:floor:b:" + strconv.FormatInt(threadID, 10)
+}
 
 // presenceRedisClient returns the Redis client shared with the conversation feature, or nil when
 // Redis is unavailable. Swapped automatically in tests via withChatRedis (or directly via chatSwap).
@@ -82,8 +99,13 @@ func presenceChimeDayKey(chatID int64, day string) string {
 	return presenceChatTag(chatID) + "chime:day:" + day
 }
 
-// The lore gate keys (Phase 38) share the {<chatID>} hash tag so one Lua script reads and writes the message
-// counter, the cooldown and the day counter in one slot.
+// presenceChimeVisionCooldownKey holds the per-chat quiet period after a vision chime-in.
+func presenceChimeVisionCooldownKey(chatID int64) string {
+	return presenceChatTag(chatID) + "chime:viscd"
+}
+
+// The lore gate keys (Phase 38, extended Phase 44) share the {<chatID>} hash tag so one Lua script
+// reads and writes the message counter, the cooldown, the day counter and the last-run timestamp in one slot.
 
 // presenceLoreCountKey holds the per-chat count of logged messages since the last lore run.
 func presenceLoreCountKey(chatID int64) string {
@@ -98,6 +120,11 @@ func presenceLoreCooldownKey(chatID int64) string {
 // presenceLoreDayKey counts the lore runs a chat has had on one local day (yyyymmdd in the chat's zone).
 func presenceLoreDayKey(chatID int64, day string) string {
 	return presenceChatTag(chatID) + "lore:day:" + day
+}
+
+// presenceLoreLastRunKey holds the Unix timestamp (seconds) of the last lore run or first counted message.
+func presenceLoreLastRunKey(chatID int64) string {
+	return presenceChatTag(chatID) + "lore:last"
 }
 
 // The follow-up worker's keys (Phase 38) share the {<chatID>} hash tag so one Lua script reads the day
@@ -162,6 +189,14 @@ func presenceArchiveUsersKey(chatID, msgID int64) string {
 // in PostgreSQL (or permanently skipped) for Highlights Archive.
 func presenceArchiveDoneKey(chatID, msgID int64) string {
 	return presenceChatTag(chatID) + "arch:done:" + strconv.FormatInt(msgID, 10)
+}
+
+// presenceDigestDoneTTL keeps the Weekly Facility Digest ISO-week deduplication key across week boundaries.
+const presenceDigestDoneTTL = 8 * 24 * time.Hour
+
+// presenceDigestDoneKey deduplicates Weekly Facility Digest once per ISO week per group.
+func presenceDigestDoneKey(chatID int64, isoYear, isoWeek int) string {
+	return presenceChatTag(chatID) + "digest:" + strconv.Itoa(isoYear) + "-W" + strconv.Itoa(isoWeek)
 }
 
 // presencePollKey holds JSON metadata ({chat_id, message_id, thread_id, lang, question}) for an
@@ -361,6 +396,20 @@ var presenceWrites = struct {
 	MediaBanter        func(ctx context.Context, chatID int64, on bool, by int64) error
 	RitualMorning      func(ctx context.Context, chatID int64, on bool, by int64) error
 	RitualNight        func(ctx context.Context, chatID int64, on bool, by int64) error
+	ActiveFloor        func(ctx context.Context, chatID int64, on bool, by int64) error
+	ChimeMedia         func(ctx context.Context, chatID int64, on bool, by int64) error
+	ChimeMediaDrop     func(ctx context.Context, chatID int64, on bool, by int64) error
+	RitualMorningHour  func(ctx context.Context, chatID int64, hour int, by int64) error
+	RitualNightHour    func(ctx context.Context, chatID int64, hour int, by int64) error
+	RitualThreadID     func(ctx context.Context, chatID, threadID, by int64) error
+	WeeklyDigest       func(ctx context.Context, chatID int64, on bool, by int64) error
+	DigestWeekday      func(ctx context.Context, chatID int64, weekday int, by int64) error
+	DigestHour         func(ctx context.Context, chatID int64, hour int, by int64) error
+	RoomMemoryEnabled  func(ctx context.Context, chatID int64, on bool, by int64) error
+	BirthdaysEnabled   func(ctx context.Context, chatID int64, on bool, by int64) error
+	BirthdayHour       func(ctx context.Context, chatID int64, hour int, by int64) error
+	MilestonesEnabled  func(ctx context.Context, chatID int64, on bool, by int64) error
+	WelcomeBackEnabled func(ctx context.Context, chatID int64, on bool, by int64) error
 }{
 	ConsensusEnabled:   presence.SetConsensusEnabled,
 	ConsensusThreshold: presence.SetConsensusThreshold,
@@ -394,11 +443,37 @@ var presenceWrites = struct {
 	MediaBanter:        presence.SetMediaBanter,
 	RitualMorning:      presence.SetRitualMorning,
 	RitualNight:        presence.SetRitualNight,
+	ActiveFloor:        presence.SetActiveFloor,
+	ChimeMedia:         presence.SetChimeMedia,
+	ChimeMediaDrop:     presence.SetChimeMediaDrop,
+	RitualMorningHour:  presence.SetRitualMorningHour,
+	RitualNightHour:    presence.SetRitualNightHour,
+	RitualThreadID:     presence.SetRitualThreadID,
+	WeeklyDigest:       presence.SetWeeklyDigest,
+	DigestWeekday:      presence.SetDigestWeekday,
+	DigestHour:         presence.SetDigestHour,
+	RoomMemoryEnabled:  presence.SetRoomMemoryEnabled,
+	BirthdaysEnabled:   presence.SetBirthdaysEnabled,
+	BirthdayHour:       presence.SetBirthdayHour,
+	MilestonesEnabled:  presence.SetMilestonesEnabled,
+	WelcomeBackEnabled: presence.SetWelcomeBackEnabled,
 }
 
 // chatRemindersDeleteChat deletes every reminder of a chat (Phase 39); a variable only so a test can make the
 // delete fail.
 var chatRemindersDeleteChat = reminder.DeleteChat
+
+// chatBirthdaysDeleteChat deletes every stored birthday of a chat (Phase 47); a variable only so a test can make
+// the delete fail.
+var chatBirthdaysDeleteChat = birthdays.DeleteChat
+
+// chatMilestonesDeleteChat deletes a chat's member-count high-water row (Phase 47), so a re-enabled Milestones
+// switch baselines silently; a variable only so a test can make the delete fail.
+var chatMilestonesDeleteChat = milestones.DeleteChat
+
+// chatActivityDeleteChat deletes every activity row of a chat (Phase 47); a variable only so a test can make the
+// delete fail.
+var chatActivityDeleteChat = memberactivity.DeleteChat
 
 // presenceReadFresh reads a chat's Interactive Presence settings straight from PostgreSQL after a
 // write; a variable only so tests can make read-back fail.
@@ -736,6 +811,127 @@ func applyPresenceRitualMorning(ctx context.Context, chatID int64, on bool, by i
 // applyPresenceRitualNight toggles the daily night line for chatID and reads back the stored row.
 func applyPresenceRitualNight(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
 	return applyPresenceSwitch(ctx, chatID, on, by, "ritual_night", presenceWrites.RitualNight)
+}
+
+// applyPresenceActiveFloor toggles the 60s active-floor conversation window for chatID and reads back the stored row.
+func applyPresenceActiveFloor(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "active_floor", presenceWrites.ActiveFloor)
+}
+
+// applyPresenceChimeMedia toggles vision-aware chime-ins for chatID and reads back the stored row.
+func applyPresenceChimeMedia(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "chime_media", presenceWrites.ChimeMedia)
+}
+
+// applyPresenceChimeMediaDrop toggles optional [[MEDIA:<mood>]] sticker/GIF drops on chime-ins for chatID.
+func applyPresenceChimeMediaDrop(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "chime_media_drop", presenceWrites.ChimeMediaDrop)
+}
+
+// applyPresenceRitualMorningHour stores the configured morning ritual hour (5..12) for chatID.
+func applyPresenceRitualMorningHour(ctx context.Context, chatID int64, hour int, by int64) presenceApplyResult {
+	if !presence.ValidRitualMorningHour(hour) {
+		return presenceApplyResult{Outcome: presenceInvalidValue}
+	}
+	if err := presenceWrites.RitualMorningHour(ctx, chatID, hour, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving ritual_morning_hour failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceRitualNightHour stores the configured night ritual hour (18..23) for chatID.
+func applyPresenceRitualNightHour(ctx context.Context, chatID int64, hour int, by int64) presenceApplyResult {
+	if !presence.ValidRitualNightHour(hour) {
+		return presenceApplyResult{Outcome: presenceInvalidValue}
+	}
+	if err := presenceWrites.RitualNightHour(ctx, chatID, hour, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving ritual_night_hour failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceRitualThreadID stores the dedicated ritual/digest forum thread ID (>= 0) for chatID.
+func applyPresenceRitualThreadID(ctx context.Context, chatID, threadID, by int64) presenceApplyResult {
+	if !presence.ValidRitualThreadID(threadID) {
+		return presenceApplyResult{Outcome: presenceInvalidValue}
+	}
+	if err := presenceWrites.RitualThreadID(ctx, chatID, threadID, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving ritual_thread_id failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceWeeklyDigest toggles Weekly Facility Digest for chatID and reads back the stored row.
+func applyPresenceWeeklyDigest(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "weekly_digest", presenceWrites.WeeklyDigest)
+}
+
+// applyPresenceRoomMemoryEnabled toggles opt-in room-life memory capture (Phase 46) for chatID and reads back
+// the stored row. Turning it off keeps every note already stored: the notes belong to the owner's Memories
+// switch and the member's /forgetme, never to this admin switch.
+func applyPresenceRoomMemoryEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "room_memory_enabled", presenceWrites.RoomMemoryEnabled)
+}
+
+// applyPresenceBirthdaysEnabled toggles birthday greetings for chatID and reads back the stored row. It owns the
+// group's stored birthdays (month and day only): On deletes leftovers first and Off deletes them after the switch
+// is written (Phase 47, through applyPresenceDataSwitch). It judges no person's rights; the settings page does.
+func applyPresenceBirthdaysEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceDataSwitch(ctx, chatID, on, by, "birthdays_enabled", presenceWrites.BirthdaysEnabled, chatBirthdaysDeleteChat)
+}
+
+// applyPresenceBirthdayHour stores the local hour (6..12) at which birthdays are greeted for chatID. It owns no
+// data and judges no person's rights.
+func applyPresenceBirthdayHour(ctx context.Context, chatID int64, hour int, by int64) presenceApplyResult {
+	if !presence.ValidBirthdayHour(hour) {
+		return presenceApplyResult{Outcome: presenceInvalidValue}
+	}
+	if err := presenceWrites.BirthdayHour(ctx, chatID, hour, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving birthday_hour failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceMilestonesEnabled toggles member-count milestone posts for chatID and reads back the stored row. It
+// owns the group's high-water row: both On and Off delete it, so a re-enabled switch baselines silently (Phase 47).
+// It judges no person's rights.
+func applyPresenceMilestonesEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceDataSwitch(ctx, chatID, on, by, "milestones_enabled", presenceWrites.MilestonesEnabled, chatMilestonesDeleteChat)
+}
+
+// applyPresenceWelcomeBackEnabled toggles welcome-backs for chatID and reads back the stored row. It owns the
+// group's per-member activity rows: On deletes leftovers first and Off deletes them after the switch is written
+// (Phase 47). It judges no person's rights.
+func applyPresenceWelcomeBackEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceDataSwitch(ctx, chatID, on, by, "welcome_back_enabled", presenceWrites.WelcomeBackEnabled, chatActivityDeleteChat)
+}
+
+// applyPresenceDigestWeekday stores the configured Weekly Facility Digest weekday (0..6) for chatID.
+func applyPresenceDigestWeekday(ctx context.Context, chatID int64, weekday int, by int64) presenceApplyResult {
+	if !presence.ValidDigestWeekday(weekday) {
+		return presenceApplyResult{Outcome: presenceInvalidValue}
+	}
+	if err := presenceWrites.DigestWeekday(ctx, chatID, weekday, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving digest_weekday failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceDigestHour stores the configured Weekly Facility Digest hour ({9,12,18,20,21}) for chatID.
+func applyPresenceDigestHour(ctx context.Context, chatID int64, hour int, by int64) presenceApplyResult {
+	if !presence.IsValidDigestHour(hour) {
+		return presenceApplyResult{Outcome: presenceInvalidValue}
+	}
+	if err := presenceWrites.DigestHour(ctx, chatID, hour, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving digest_hour failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
 }
 
 // applyPresenceSwitch writes an admin switch that owns no stored data and reads back the stored row. A failed
