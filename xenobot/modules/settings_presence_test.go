@@ -123,8 +123,8 @@ func TestSettingsPresenceCallbackBytes(t *testing.T) {
 									if screen.Omitted != 0 {
 										t.Errorf("%s omitted %d buttons", label, screen.Omitted)
 									}
-									if got := len(screen.Keyboard.InlineKeyboard); got != 7 {
-										t.Errorf("%s rows = %d, want 7", label, got)
+									if got := len(screen.Keyboard.InlineKeyboard); got != 8 {
+										t.Errorf("%s rows = %d, want 8", label, got)
 									}
 									for _, button := range settingsAllButtons(screen.Keyboard.InlineKeyboard) {
 										if n := len(button.CallbackData); n < 1 || n > 64 {
