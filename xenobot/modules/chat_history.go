@@ -68,16 +68,25 @@ func chatReadHistoryWithIDs(ctx context.Context, client *redis.Client, chatID in
 // chatReadHistoryWithIDsThread returns a topic's recent conversation oldest first together with the
 // set of decoded MessageIDs (> 0).
 func chatReadHistoryWithIDsThread(ctx context.Context, client *redis.Client, chatID, threadID int64) ([]chatprompt.Turn, map[int64]bool) {
+	turns, _, ids := chatReadHistoryDetailedThread(ctx, client, chatID, threadID)
+	return turns, ids
+}
+
+// chatReadHistoryDetailedThread is chatReadHistoryWithIDsThread that also returns turnIDs, the message ID of
+// each returned turn in the same order (0 when the entry has none), so a caller can tell which messages are
+// really rendered in the prompt after the readers' filters. ids still holds every decoded ID, drafts included.
+func chatReadHistoryDetailedThread(ctx context.Context, client *redis.Client, chatID, threadID int64) ([]chatprompt.Turn, []int64, map[int64]bool) {
 	if client == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
 	defer cancel()
 	raw, err := client.LRange(ctx, chatHistoryThreadKey(chatID, threadID), 0, chatHistoryMax-1).Result()
 	if err != nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	turns := make([]chatprompt.Turn, 0, len(raw))
+	turnIDs := make([]int64, 0, len(raw))
 	ids := make(map[int64]bool, len(raw))
 	// The list is newest first; the prompt wants oldest first.
 	for i := len(raw) - 1; i >= 0; i-- {
@@ -92,8 +101,9 @@ func chatReadHistoryWithIDsThread(ctx context.Context, client *redis.Client, cha
 			continue
 		}
 		turns = append(turns, chatprompt.Turn{Name: entry.Name, Text: entry.Text, Bot: entry.Role == "b"})
+		turnIDs = append(turnIDs, entry.MessageID)
 	}
-	return turns, ids
+	return turns, turnIDs, ids
 }
 
 // chatReadHistoryEntries returns the chat's General transcript entries, oldest first, with their

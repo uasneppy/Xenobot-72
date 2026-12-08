@@ -438,6 +438,16 @@ func chatAdmitAndReserve(ctx, root context.Context, job *chatJob) (*redis.Client
 	return client, breaker, true
 }
 
+// chatTurnShown reports whether messageID is one of the rendered history turns' IDs.
+func chatTurnShown(turnIDs []int64, messageID int64) bool {
+	for _, id := range turnIDs {
+		if id == messageID {
+			return true
+		}
+	}
+	return false
+}
+
 func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job *chatJob) (string, string, chatRequest, bool, bool) {
 	// Directive trust is judged here, after the cooldown and the budgets, so where everyone may talk a
 	// flood of messages never becomes a flood of lookups.
@@ -452,11 +462,13 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 		chatSendTyping(ctx, job.bot, *job)
 	}
 	languageCode, languageOwn := chatLanguageName(ctx, job.chatID)
-	history, historyIDs := chatReadHistoryWithIDsThread(ctx, client, job.chatID, job.threadID)
-	if job.quotedFromBot && job.quotedMessageID > 0 && historyIDs[job.quotedMessageID] {
+	history, turnIDs, historyIDs := chatReadHistoryDetailedThread(ctx, client, job.chatID, job.threadID)
+	history, turnIDs = chatDropForeignBotTurnsWithIDs(history, turnIDs, languageCode)
+	// The quote is dropped only when the same message is really rendered as a history turn: a turn the
+	// readers left out (a leaked draft, a reply in the other script) must not take the quote with it.
+	if job.quotedFromBot && job.quotedMessageID > 0 && chatTurnShown(turnIDs, job.quotedMessageID) {
 		job.quoted = nil
 	}
-	history = chatDropForeignBotTurns(history, languageCode)
 	ambient := chatAmbientContextTurns(ctx, client, *job, historyIDs)
 	media, ok := chatLoadMediaForJob(ctx, root, client, *job)
 	if !ok {

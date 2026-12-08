@@ -464,7 +464,8 @@ func chatPopulateBotQuote(job *chatJob, reply *gotgbot.Message, provider string)
 		quotedText = chatMediaLabel(reply)
 	}
 	quotedText = chatprompt.Clean(quotedText, chatprompt.MaxQuotedRunes)
-	if quotedText != "" && lexguard.Check(quotedText).Blocked {
+	// A leaked planning draft is never shown as the bot's earlier reply (the history readers leave it out too).
+	if quotedText != "" && (lexguard.Check(quotedText).Blocked || chatDraftShown(quotedText)) {
 		quotedText = ""
 	}
 	if quotedText != "" {

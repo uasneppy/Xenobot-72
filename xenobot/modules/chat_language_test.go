@@ -3,9 +3,13 @@
 package modules
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/PaulSonOfLars/gotgbot/v2"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 )
@@ -182,4 +186,69 @@ func TestChatLanguageTranscriptFilter(t *testing.T) {
 	if !strings.Contains(second, "Alice: що таке темпе?") {
 		t.Errorf("the member's earlier line was lost:\n%s", second)
 	}
+}
+
+// TestChatQuoteSurvivesFilteredHistoryTurn proves that a reply to a bot turn the history readers leave out
+// (an English reply in a Ukrainian group, or a leaked planning draft) still sends the replied-to message
+// as the quote when it is safe to show, instead of dropping both the history line and the quote.
+func TestChatQuoteSurvivesFilteredHistoryTurn(t *testing.T) {
+	const quoteHeader = "[The message the speaker is replying to, for context]"
+	t.Run("a foreign-script bot turn filtered from history is quoted", func(t *testing.T) {
+		env := newChatEnv(t)
+		alice, bob := env.member("Alice"), env.member("Bob")
+		// The old reply is stored while the guard is off, as it was before the deploy.
+		env.provider.script(chatAnswerText(languageTestEnglish))
+		env.deliver(env.mention(alice, "що таке темпе?"))
+		var replyID int64
+		for _, entry := range chatReadHistoryEntries(context.Background(), env.rc, env.chatID) {
+			if entry.Role == "b" {
+				replyID = entry.MessageID
+			}
+		}
+		if replyID == 0 {
+			t.Fatal("the old reply was not stored in the transcript")
+		}
+		chatSwap(t, &chatLanguageGuard, true)
+		env.mr.FastForward(time.Minute)
+		env.provider.script(chatAnswerText(languageTestUkrainian))
+		msg := env.mention(bob, "чому так?")
+		msg.ReplyToMessage = &gotgbot.Message{MessageId: replyID, Date: msg.Date, Chat: msg.Chat, From: &env.bot.User, Text: languageTestEnglish}
+		env.deliver(msg)
+
+		calls := env.provider.calls()
+		if len(calls) != 2 {
+			t.Fatalf("provider calls = %d, want 2", len(calls))
+		}
+		second := calls[1].User
+		if got := strings.Count(second, languageTestEnglish); got != 1 {
+			t.Fatalf("the replied-to message appears %d times, want once (as the quote only):\n%s", got, second)
+		}
+		if !strings.Contains(second, quoteHeader+"\nXenobot-72: "+languageTestEnglish) {
+			t.Fatalf("the replied-to message was dropped from the request:\n%s", second)
+		}
+	})
+	t.Run("a leaked draft is neither history nor quote", func(t *testing.T) {
+		env := newChatEnv(t)
+		alice := env.member("Alice")
+		const draft = "The user is asking about tempe. I should reply in Ukrainian and keep it short."
+		const draftID = 7002
+		err := chatRecordExchangeThread(env.rc, env.chatID, 0,
+			chatHistoryEntry{Name: "Alice", Text: "що таке темпе?", MessageID: 7001},
+			chatHistoryEntry{Text: draft, MessageID: draftID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		env.provider.script(chatAnswerText(languageTestUkrainian))
+		msg := env.mention(alice, "і що?")
+		msg.ReplyToMessage = &gotgbot.Message{MessageId: draftID, Date: msg.Date, Chat: msg.Chat, From: &env.bot.User, Text: draft}
+		env.deliver(msg)
+
+		calls := env.provider.calls()
+		if len(calls) != 1 {
+			t.Fatalf("provider calls = %d, want 1", len(calls))
+		}
+		if strings.Contains(calls[0].User, "I should reply in Ukrainian") || strings.Contains(calls[0].User, quoteHeader) {
+			t.Fatalf("a leaked planning draft reached the provider:\n%s", calls[0].User)
+		}
+	})
 }

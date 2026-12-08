@@ -87,17 +87,28 @@ func chatExplicitLanguageRequest(message string) bool {
 // from a transcript, so an old English reply never teaches the next one to answer in English. The
 // members' lines are all kept. Nothing is removed for a language this does not judge.
 func chatDropForeignBotTurns(turns []chatprompt.Turn, code string) []chatprompt.Turn {
+	kept, _ := chatDropForeignBotTurnsWithIDs(turns, nil, code)
+	return kept
+}
+
+// chatDropForeignBotTurnsWithIDs is chatDropForeignBotTurns for turns with a parallel slice of message IDs
+// (nil for none): the IDs of the turns it keeps are returned in the same order.
+func chatDropForeignBotTurnsWithIDs(turns []chatprompt.Turn, ids []int64, code string) ([]chatprompt.Turn, []int64) {
 	if !chatLanguageGuard || chatExpectedScript(code) == chatScriptUnknown {
-		return turns
+		return turns, ids
 	}
 	kept := turns[:0:0]
-	for _, turn := range turns {
+	var keptIDs []int64
+	for i, turn := range turns {
 		if turn.Bot && chatScriptMismatch(code, turn.Text) {
 			continue
 		}
 		kept = append(kept, turn)
+		if ids != nil {
+			keptIDs = append(keptIDs, ids[i])
+		}
 	}
-	return kept
+	return kept, keptIDs
 }
 
 // chatLanguageRetryNote is the stronger instruction a retry ends with.
