@@ -195,7 +195,15 @@ Full phase details, success criteria, verification, and plan lists: [milestones/
   2. When `birthdays_enabled` (`bd`) is on on `cb`, members set or remove MM-DD birthdays via `/birthday` (rejecting ambiguous numeric dates, discarding any year, celebrating Feb 29 on Feb 28 in non-leap years, supporting `bdy|v1` removal `<= 64B`); at most one consolidated 8-locale waking-hour greeting posts per `(chatID, local_YYYY-MM-DD)` inside `StartShowsUpWorker`/`StopChat` behind Redis + Postgres claims, live `GetChatMember`, `!StaffGroup`, `!Lockdown`, and `!chatIsForgotten`; and birthday rows erase immediately on leave, `/forgetme`, turning Birthdays off, or Backup reset.
   3. When `milestones_enabled` (`ms`) or `welcome_back_enabled` (`wb`) are enabled on `cb` off `pc`, non-locked real human joins celebrate round member counts (`50, 100, 250, 500, 1000, ...`) behind a `60s` Redis `GetChatMemberCount` throttle and monotonic `chat_milestones` high-water claim, while established regulars returning after `>= 21–30d` silence receive rate-limited deterministic welcome-backs via Redis-throttled (`:act:seen`) `chat_member_activity` and wipe cleanly on `/forgetme`, switch-off, and `clearPresence`.
   4. All 8 locales (`uk, en, es, fr, hi, id, pt, ru`), `BackupModulePresence` (`omitempty`, `RitualThreadID` stripped, `copy_settings.go` untouched), `TestPresenceMsgpackOldCache`, `factsheet.go` + `DefaultHelpRegistry`, `test-postgres-integrity`, single-line `Test*` signatures (`make test-shard-check`), `make check-translations`, `make check-docs`, `make lint`, `AGENTS.md`, and `-race` test suites pass cleanly.
-**Plans**: TBD
+**Plans**: 8 plans
+- [ ] `47-01-PLAN.md` — Migration `20261209120000`, four `chat_presence` settings (`bd`, `bh`, `ms`, `wb`), and the `birthdays`, `milestones` and `memberactivity` repositories with PostgreSQL integrity tests (`MIL-01`, `MIL-02`, `MIL-03`)
+- [ ] `47-02-PLAN.md` — Apply helpers, leave and `/forgetme` erase hooks, and `BackupModulePresence` reset/import parity (`MIL-01`, `MIL-02`, `MIL-03`)
+- [ ] `47-03-PLAN.md` — Dynamic `/features` card with 15 s cooldown, `features_` keys in 8 locales, help and fact sheet sync (`DISC-01`, `MIL-03`)
+- [ ] `47-04-PLAN.md` — `/birthday` grammar, view, set and `bdy|v1` remove in 8 locales (`MIL-01`, `MIL-03`)
+- [ ] `47-05-PLAN.md` — Consolidated waking-hour birthday greeting in the Shows Up loop behind Redis day and PostgreSQL year claims (`MIL-01`)
+- [ ] `47-06-PLAN.md` — Member-count milestones and returning-regular welcome-backs on `chatRitualQueue` (`MIL-02`)
+- [ ] `47-07-PLAN.md` — `cb` Community & Birthdays sub-page off `pc` with guard tests and 8-locale parity (`MIL-01`, `MIL-02`, `MIL-03`)
+- [ ] `47-08-PLAN.md` — End-to-end proof, `/forgetme` and `/stats` parity, `AGENTS.md` sync and the closing gates (`DISC-01`, `MIL-01`, `MIL-02`, `MIL-03`)
 **UI hint**: yes
 
 ## Progress
