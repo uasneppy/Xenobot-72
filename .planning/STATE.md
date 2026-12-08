@@ -5,16 +5,16 @@ milestone_name: Community Companion
 current_phase: 47
 current_phase_name: Feature Discoverability, Birthdays, Milestones & Full Parity
 status: executing
-stopped_at: Completed 47-04-PLAN.md
-last_updated: "2026-12-08T19:56:37.891Z"
+stopped_at: Completed 47-05-PLAN.md
+last_updated: "2026-12-08T20:14:42.792Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 47 execution started
-state_head: 8652c695dfd5ad415d46852c7e539ecb4a8d3b2c
+state_head: f7f23313c89ff73a47012c9abded6cbe0fe3b93a
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 17
-  completed_plans: 13
+  completed_plans: 14
   percent: 50
 ---
 
@@ -31,7 +31,7 @@ See: .planning/ROADMAP.md (v1.6 Community Companion — Phases 44–47)
 ## Current Position
 
 Phase: 47 (Feature Discoverability, Birthdays, Milestones & Full Parity) — EXECUTING
-Plan: 5 of 8
+Plan: 6 of 8
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 47 execution started
 
@@ -307,6 +307,7 @@ Progress: [█████░░░░░] 50%
 | Phase 47 P02 | 8 min | 2 tasks | 11 files |
 | Phase 47 P03 | 14 min | 2 tasks | 14 files |
 | Phase 47 P04 | 15 min | 3 tasks | 16 files |
+| Phase 47 P05 | 40 min | 3 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -503,6 +504,8 @@ Recent decisions affecting current work:
 - [Phase 47]: chatForgetMemberStrict (/memories Clear all) stays at three deletes; the leave and /forgetme paths delete birthday and activity (P47-07) — Retention and backup erase birthdays, high-water and activity rows in step with their switches (P47-07)
 - [Phase 47]: 47-03: /features AI-reaction line is on only for ai_react_mode low or medium (a zero-value Settings carries an empty mode), and welcome/goodbye come from greetings.LoadSettingsContext as returned
 - [Phase 47]: 47-04: birthdayParseOutcome zero value is birthdayInvalid; a numeric date uses one separator character, a trailing year is shape-checked and discarded, and the bdy|v1 button's chat comes from the message it sits in, never from callback data
+- [Phase 47]: 47-05: greeting keys in all 8 locales and limits rows landed in Task 1 to keep check-translations green per commit
+- [Phase 47]: 47-05: a send cut off by StopChat gives the birthday day and year claims back (root cancelled plus context.Canceled), and the forget marker is re-read after the year claim
 
 ### Pending Todos
 
@@ -659,8 +662,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-08T19:56:37.714Z
-Stopped at: Completed 47-04-PLAN.md
+Last session: 2026-12-08T20:14:42.614Z
+Stopped at: Completed 47-05-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
