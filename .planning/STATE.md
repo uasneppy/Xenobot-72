@@ -5,16 +5,16 @@ milestone_name: Community Companion
 current_phase: 46
 current_phase_name: Deeper Memory, Recognition & Transparency
 status: executing
-stopped_at: Completed 46-01-PLAN.md
-last_updated: "2026-12-08T15:35:48.333Z"
+stopped_at: Completed 46-02-PLAN.md
+last_updated: "2026-12-08T15:53:59.209Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 46 execution started
-state_head: 74eb67a3ca3fff729f602d38fcc4751ec3703a5d
+state_head: b8ac0c8fd8b0d5f34508718c656d70bff3c74715
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 9
-  completed_plans: 7
+  completed_plans: 8
   percent: 50
 ---
 
@@ -31,7 +31,7 @@ See: .planning/ROADMAP.md (v1.6 Community Companion — Phases 44–47)
 ## Current Position
 
 Phase: 46 (Deeper Memory, Recognition & Transparency) — EXECUTING
-Plan: 2 of 3
+Plan: 3 of 3
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 46 execution started
 
@@ -301,6 +301,7 @@ Progress: [█████░░░░░] 50%
 | Phase 45 P03 | - | 2 tasks | 25 files |
 | Phase 45 P04 | - | 3 tasks | 21 files |
 | Phase 46 P01 | 25 min | 2 tasks | 25 files |
+| Phase 46 P02 | 45 min | 2 tasks | 15 files |
 
 ## Accumulated Context
 
@@ -488,6 +489,7 @@ Recent decisions affecting current work:
 - [Phase 42]: 42-02: Wired chatGuardEnforce into chat_brief.go (pre-HTML parts), chat_polls.go (/referendum Question+Options JSONMode + Tie-Breaker chatTieDrop suppressing referendum_tiebreaker_fallback), and chat_inspect.go (JSONMode preserving Attachments, rejecting TextOnly, aborting before reaction/bot_react)
 - [Phase 42]: Extracted chatRitualGuardLine and chatTranslateGuardText helpers while preserving chatRitualRun signature
 - [Phase 42]: Marked GUARD-01..03 complete in REQUIREMENTS.md after wiring all 8 outbound AI lanes
+- [Phase 46]: 46-02: an invalid or non-group mem_ deep link payload gets the same opaque unavailable text as a non-member group; Clear all re-reads the notes and reports failure when any remain
 
 ### Pending Todos
 
@@ -643,8 +645,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-08T15:35:48.235Z
-Stopped at: Completed 46-01-PLAN.md
+Last session: 2026-12-08T15:53:59.099Z
+Stopped at: Completed 46-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
