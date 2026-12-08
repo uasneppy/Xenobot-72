@@ -54,8 +54,8 @@ var factSheetEntries = []FactSheetEntry{
 	},
 	{
 		Module:   "Chat",
-		Commands: []string{"/ask", "/xeno", "/unrollshort", "/unrolllong", "/judge", "/referendum", "/inspect", "/forgetme"},
-		Settings: []string{"conversations", "messagelog", "memories"},
+		Commands: []string{"/ask", "/xeno", "/unrollshort", "/unrolllong", "/judge", "/referendum", "/inspect", "/forgetme", "/memories"},
+		Settings: []string{"conversations", "messagelog"},
 	},
 	{
 		Module:   "Connections",

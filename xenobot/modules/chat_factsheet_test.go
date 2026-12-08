@@ -95,7 +95,7 @@ func TestXenopersonaFactSheetMatchesRegistry(t *testing.T) {
 			}
 		}
 	}
-	for _, topic := range []string{"conversations", "messagelog", "memories"} {
+	for _, topic := range []string{"conversations", "messagelog"} {
 		if _, ok := sheetSlashSet["/"+topic]; ok {
 			t.Errorf("non-command Chat help topic %q must not appear as /%s in FactSheetText()", topic, topic)
 		}

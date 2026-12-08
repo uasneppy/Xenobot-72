@@ -8,6 +8,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/callbackquery"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/message"
 	log "github.com/sirupsen/logrus"
 
@@ -75,7 +76,7 @@ var forgetMeDesc = helpers.CommandDescriptor{
 	RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled("forgetme"), helpers.RequireGroup()},
 }
 
-// LoadChat registers /ask (alias /xeno), /unrollshort, /unrolllong, /judge, /referendum, /inspect,
+// LoadChat registers /ask (alias /xeno), /unrollshort, /unrolllong, /judge, /referendum, /inspect, /memories,
 // the conversation watcher, alone at its own handler group after every other group, with no
 // setter (new messages of real users only), and the message log watcher at the group after it.
 func LoadChat(dispatcher *ext.Dispatcher) {
@@ -96,6 +97,10 @@ func LoadChat(dispatcher *ext.Dispatcher) {
 	helpers.WrapCommand(dispatcher, referendumDesc, chatModule.referendumCommand)
 	helpers.WrapCommand(dispatcher, inspectDesc, chatModule.inspectCommand)
 	helpers.WrapCommand(dispatcher, forgetMeDesc, chatModule.forgetMe)
+	// /memories (Phase 46): the member's private inspector of their notes, its deep link and its buttons.
+	helpers.WrapCommand(dispatcher, memoriesDesc, chatModule.memoriesCommand)
+	RegisterDeepLinkHandler(memDeepLinkPrefix, chatModule.memoriesDeepLinkHandler)
+	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix(memCallbackNamespace+"|"), chatModule.memoriesCallback))
 	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, chatModule.chatWatcher), chatWatchGroup)
 	// The log watcher is the only handler of its group. It sees edits, which the conversation
 	// watcher does not, and ends no update.
