@@ -598,3 +598,52 @@ func TestMemoriesGroupEmptyStateNamesOnlyThatGroup(t *testing.T) {
 		t.Errorf("a member with no notes anywhere read %v, want the aggregate text", sends)
 	}
 }
+
+// TestMemoriesClearAllReportsFailedDeletes (Phase 46 review WR-05): Clear all says "deleted" only when the
+// marker write and all three deletes succeeded. A failed follow-up or reminder delete is the failure alert with
+// no "Done" screen (as /forgetme answers), every delete is still tried, and the forget marker is in place so a
+// worker drops what the delete missed.
+func TestMemoriesClearAllReportsFailedDeletes(t *testing.T) {
+	cases := []struct {
+		name string
+		fail func(t *testing.T)
+	}{
+		{"follow-ups", func(t *testing.T) {
+			chatSwap(t, &chatFollowupsDeleteMember, func(context.Context, int64, int64) (int64, error) {
+				return 0, errors.New("follow-up delete failed")
+			})
+		}},
+		{"reminders", func(t *testing.T) {
+			chatSwap(t, &chatRemindersDeleteMember, func(context.Context, int64, int64) (int64, error) {
+				return 0, errors.New("reminder delete failed")
+			})
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			env := newMemoriesEnv(t)
+			alice := env.member("Alice")
+			memoriesSeed(t, env.chatID, alice.Id, "Has two cats")
+			forgetSeedFollowup(t, env.chatID, alice.Id, 31, "2026-12-09", false)
+			forgetSeedReminder(t, env.chatID, alice.Id, 32, false)
+			c.fail(t)
+			chat := strconv.FormatInt(env.chatID, 10)
+
+			env.press(alice, env.pm(alice), encodeCallbackData(memCallbackNamespace, map[string]string{"a": memActYes, "c": chat}))
+			if answer, alert := env.lastAnswer(); answer != chatCanned(t, "memories_delete_failed") || !alert {
+				t.Fatalf("the answer = %q alert=%v, want the failure alert", answer, alert)
+			}
+			for _, call := range env.client.callsFor("editMessageText") {
+				if strings.Contains(fmt.Sprint(call.Params["text"]), chatCanned(t, "memories_cleared")) {
+					t.Error("a failed Clear all drew the Done screen")
+				}
+			}
+			if len(chatMemoryNotes(t, env.chatID, alice.Id)) != 0 {
+				t.Error("the delete that could run was not tried")
+			}
+			if !env.mr.Exists(chatForgetKey(env.chatID, alice.Id)) {
+				t.Error("the forget marker was not written before the deletes")
+			}
+		})
+	}
+}

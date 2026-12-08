@@ -797,8 +797,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     carrying the deep link; it replies inside the handler. Buttons are the `mem|v1` namespace (`memoriesCallback`, group 0, no channel
     permission): the press must be in a private chat that is the presser's own, the fields are exactly the action's (`a` plus `p`, `c` or
     `c` and `h`), `h` is an 8 hex `membermem.NoteHash` (never text), and every database call is scoped to (the named group, the presser's own user ID).
-    Delete is the row-locked `membermem.DeleteNoteByHash` (a second tap is a stale press); Clear all is two taps and writes the forget marker
-    (`chatMarkForgotten`) before `chatForgetMemberAt` deletes the notes, follow-ups and reminders of that group. A lexguard-blocked note is
+    Delete is the row-locked `membermem.DeleteNoteByHash` (a second tap is a stale press); Clear all is two taps and runs `chatForgetMemberStrict`: the forget marker first,
+    then the deletes of the notes, follow-ups and reminders of that group, each tried; a failed marker write or delete is `memories_delete_failed`, never the Done text (`/forgetme`'s rule, review WR-05). A lexguard-blocked note is
     never shown (Clear all still deletes it). Logs carry chat and user IDs and the error class only. No goroutine, drain, handler group or
     shutdown allowance is added; the live checks are paced through `chatPacer` and bounded by `memHandlerTimeout` (10 s), at most
     `memMaxGroupsInspect` (20) groups per list draw. `TestMemories*` hold it.

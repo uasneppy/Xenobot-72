@@ -402,15 +402,34 @@ func chatForgetMarkerTTL() time.Duration {
 // deletes then always sees the marker in its check after the write. Without a Redis client nothing is
 // written, because no writer and no worker run without one. A failed write is logged by IDs.
 func chatMarkForgotten(ctx context.Context, chatID, userID, at int64) {
+	if err := chatMarkForgottenStrict(ctx, chatID, userID, at); err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Warnf("[Chat] the forget marker could not be written: %s", chatRedisErrClass(err))
+	}
+}
+
+// chatMarkForgottenStrict is chatMarkForgotten that returns the write's error (nil when there is no Redis client,
+// because nothing then needs the marker), for a caller that must answer honestly when it failed.
+func chatMarkForgottenStrict(ctx context.Context, chatID, userID, at int64) error {
 	client := chatRedisClient()
 	if client == nil {
-		return
+		return nil
 	}
 	setCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
 	defer cancel()
-	if err := client.Set(setCtx, chatForgetKey(chatID, userID), max(time.Now().Unix(), at), chatForgetMarkerTTL()).Err(); err != nil {
-		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Warnf("[Chat] the forget marker could not be written: %s", chatRedisErrClass(err))
-	}
+	return client.Set(setCtx, chatForgetKey(chatID, userID), max(time.Now().Unix(), at), chatForgetMarkerTTL()).Err()
+}
+
+// chatForgetMemberStrict is what a member's own explicit request to delete everything kept about them in one group
+// runs (the /memories Clear all): the forget marker first, so a writer queued or running across the request writes
+// nothing back, then the notes, the follow-ups and the reminders, each tried whatever the others did. It returns
+// the joined errors of the marker write and the three deletes, nil only when all of them succeeded, so the caller
+// never reports "deleted" for data that is still stored. It logs nothing: the errors may carry driver text.
+func chatForgetMemberStrict(ctx context.Context, chatID, userID, at int64) error {
+	markErr := chatMarkForgottenStrict(ctx, chatID, userID, at)
+	_, notesErr := membermem.Delete(ctx, chatID, userID)
+	_, followupErr := chatFollowupsDeleteMember(ctx, chatID, userID)
+	_, remindErr := chatRemindersDeleteMember(ctx, chatID, userID)
+	return errors.Join(markErr, notesErr, followupErr, remindErr)
 }
 
 // chatForgottenAt returns the member's forget marker, 0 when there is none, or the read error.

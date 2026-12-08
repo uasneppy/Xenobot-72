@@ -598,11 +598,15 @@ func (p *memoriesPress) deleteNote(ctx context.Context, target int64, hash strin
 
 // clearAll is the second tap of Clear all. The forget marker is written before the deletes, so a notes writer
 // queued across the tap writes nothing back and the follow-up and reminder workers drop what a delete missed;
-// it deletes the presser's notes, follow-ups and reminders of that one group. When the notes are still there
-// afterwards the presser is told it failed.
+// it deletes the presser's notes, follow-ups and reminders of that one group. The presser is told it failed when
+// the marker write or any of the three deletes failed (review WR-05, the way /forgetme answers), or when the
+// notes are still there afterwards; "deleted" is said only for what was deleted.
 func (p *memoriesPress) clearAll(ctx context.Context, target int64) {
-	chatMarkForgotten(ctx, target, p.userID, 0)
-	chatForgetMemberAt(ctx, target, p.userID, 0)
+	if err := chatForgetMemberStrict(ctx, target, p.userID, 0); err != nil {
+		log.WithFields(log.Fields{"chat_id": target, "user_id": p.userID}).Warn("[Chat] /memories Clear all could not delete everything it keeps about the member")
+		p.answer(ctx, settingsText(p.tr, "memories_delete_failed"), true)
+		return
+	}
 	if left, err := memoriesGetNotes(ctx, target, p.userID); err != nil || len(left) > 0 {
 		p.answer(ctx, settingsText(p.tr, "memories_delete_failed"), true)
 		return
