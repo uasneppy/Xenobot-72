@@ -38,6 +38,10 @@ func settingsPhase33Codes() []settingsPhase33Code {
 		{settingsActPresenceMediaAdd, settingsPagePresence, nil},
 		{settingsActPresenceMediaCancel, settingsPagePresence, []string{"t", settingsPresencePartMedia}},
 		{settingsActPresenceMediaRemove, settingsPagePresence, []string{"r", "1"}},
+		// Phase 45: media mood bar (pe) and Rituals & Digest sub-page (pi, po).
+		{settingsActPresenceMediaMood, settingsPagePresence, []string{"k", "1", "v", "l"}},
+		{settingsActPresenceRituals, settingsPagePresence, nil},
+		{settingsActPresenceRitualUnlink, settingsPagePresence, nil},
 	}
 }
 
@@ -101,6 +105,7 @@ func TestPhase33Codes(t *testing.T) {
 		settingsPresenceControlArchiveEmoji,
 		settingsPresenceControlArchiveDelivery,
 		settingsPresenceControlAmbient,
+		settingsPresenceControlActiveFloor,
 		settingsPresenceControlVocative,
 		settingsPresenceControlPMBrief,
 		settingsPresenceControlReferendum,
@@ -109,14 +114,21 @@ func TestPhase33Codes(t *testing.T) {
 		settingsPresenceControlReactSticker,
 		settingsPresenceControlReactPhoto,
 		settingsPresenceControlChime,
+		settingsPresenceControlChimeMedia,
 		settingsPresenceControlTone,
 		settingsPresenceControlVoice,
 		settingsPresenceControlTranslate,
 		settingsPresenceControlRemind,
 		settingsPresenceControlHighlight,
 		settingsPresenceControlMedia,
+		settingsPresenceControlChimeMediaDrop,
 		settingsPresenceControlMorning,
+		settingsPresenceControlMorningHour,
 		settingsPresenceControlNight,
+		settingsPresenceControlNightHour,
+		settingsPresenceControlWeeklyDigest,
+		settingsPresenceControlDigestWeekday,
+		settingsPresenceControlDigestHour,
 	} {
 		if _, ok := prPage.Controls[ctrl]; !ok {
 			t.Errorf("control %q missing from page %q Controls", ctrl, settingsPagePresence)
