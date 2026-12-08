@@ -107,7 +107,7 @@ func TestBackupPresenceCommunity(t *testing.T) {
 		for _, key := range communityKeys {
 			assert.Contains(t, raw, key)
 		}
-		assert.Contains(t, raw, `"birthday_hour":11`)
+		assert.Contains(t, raw, `"birthday_hour": 11`)
 		dst := newChat(t, allOff)
 		_, err := ImportChatDataReport(dst, decoded, []string{BackupModulePresence})
 		require.NoError(t, err)

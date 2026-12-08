@@ -13,10 +13,13 @@ import (
 	"unicode/utf8"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/birthdays"
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/memberactivity"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/milestones"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reactions"
@@ -1493,7 +1496,7 @@ func exportPresenceData(chatID int64) (*PresenceBackup, error) {
 	if row == nil {
 		return &PresenceBackup{}, nil
 	}
-	var morningHour, nightHour, digestHour int
+	var morningHour, nightHour, digestHour, birthdayHour int
 	if int(row.RitualMorningHour) != presence.DefaultRitualMorningHour && presence.ValidRitualMorningHour(int(row.RitualMorningHour)) {
 		morningHour = int(row.RitualMorningHour)
 	}
@@ -1502,6 +1505,9 @@ func exportPresenceData(chatID int64) (*PresenceBackup, error) {
 	}
 	if int(row.DigestHour) != presence.DefaultDigestHour && presence.IsValidDigestHour(int(row.DigestHour)) {
 		digestHour = int(row.DigestHour)
+	}
+	if int(row.BirthdayHour) != presence.DefaultBirthdayHour && presence.ValidBirthdayHour(int(row.BirthdayHour)) {
+		birthdayHour = int(row.BirthdayHour)
 	}
 	return &PresenceBackup{
 		Settings: &PresencePortableBackup{
@@ -1546,6 +1552,10 @@ func exportPresenceData(chatID int64) (*PresenceBackup, error) {
 			DigestWeekday:      int(row.DigestWeekday),
 			DigestHour:         digestHour,
 			RoomMemoryEnabled:  row.RoomMemoryEnabled,
+			BirthdaysEnabled:   row.BirthdaysEnabled,
+			BirthdayHour:       birthdayHour,
+			MilestonesEnabled:  row.MilestonesEnabled,
+			WelcomeBackEnabled: row.WelcomeBackEnabled,
 		},
 	}, nil
 }
@@ -1577,6 +1587,10 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 	digestHour := data.Settings.DigestHour
 	if digestHour == 0 || !presence.IsValidDigestHour(digestHour) {
 		digestHour = presence.DefaultDigestHour
+	}
+	birthdayHour := data.Settings.BirthdayHour
+	if birthdayHour == 0 || !presence.ValidBirthdayHour(birthdayHour) {
+		birthdayHour = presence.DefaultBirthdayHour
 	}
 	s := presence.Settings{
 		ConsensusEnabled:   data.Settings.ConsensusEnabled,
@@ -1623,11 +1637,18 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 		DigestWeekday:      digestWeekday,
 		DigestHour:         digestHour,
 		RoomMemoryEnabled:  data.Settings.RoomMemoryEnabled,
+		BirthdaysEnabled:   data.Settings.BirthdaysEnabled,
+		BirthdayHour:       birthdayHour,
+		MilestonesEnabled:  data.Settings.MilestonesEnabled,
+		WelcomeBackEnabled: data.Settings.WelcomeBackEnabled,
 	}
 	if err := importRemembersData(tx, chatID, s.LoreEnabled, s.FollowupsEnabled); err != nil {
 		return nil, err
 	}
 	if err := importShowsUpData(tx, chatID, s.ReactRemind); err != nil {
+		return nil, err
+	}
+	if err := importCommunityData(tx, chatID, s.BirthdaysEnabled, s.MilestonesEnabled, s.WelcomeBackEnabled); err != nil {
 		return nil, err
 	}
 	archiveSkipped, err := presence.ReplacePortableTx(tx, chatID, s, 0)
@@ -1657,6 +1678,17 @@ func clearPresence(tx *gorm.DB, chatID int64) ([]string, error) {
 		return nil, err
 	}
 	if err := presence.DeleteMediaChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	// The reset turns Birthdays, Milestones and Welcome-backs off, and turning a switch off deletes its rows
+	// (Phase 47, P47-07): the stored birthdays, the member-count high-water row and the activity rows go.
+	if err := birthdays.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	if err := milestones.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	if err := memberactivity.DeleteChatTx(tx, chatID); err != nil {
 		return nil, err
 	}
 	return []string{presence.CacheKey(chatID)}, nil
@@ -1703,6 +1735,35 @@ func importShowsUpData(tx *gorm.DB, chatID int64, remind bool) error {
 	}
 	if !remind || !stored.ReactRemind {
 		return reminder.DeleteChatTx(tx, chatID)
+	}
+	return nil
+}
+
+// importCommunityData keeps the birthdays, the member-count high-water row and the activity rows in step with
+// the three Phase 47 switches an import is about to write (as importShowsUpData does for Remind): a switch the
+// import writes off, or turns on from off, deletes its group's rows; one that stays on keeps them. The stored
+// switches are read inside the import's transaction. A birthday, milestone or activity row is never exported or
+// imported.
+func importCommunityData(tx *gorm.DB, chatID int64, birthdaysOn, milestonesOn, welcomeBackOn bool) error {
+	var stored models.ChatPresence
+	err := tx.Select("birthdays_enabled", "milestones_enabled", "welcome_back_enabled").Where("chat_id = ?", chatID).Take(&stored).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	if !birthdaysOn || !stored.BirthdaysEnabled {
+		if err := birthdays.DeleteChatTx(tx, chatID); err != nil {
+			return err
+		}
+	}
+	if !milestonesOn || !stored.MilestonesEnabled {
+		if err := milestones.DeleteChatTx(tx, chatID); err != nil {
+			return err
+		}
+	}
+	if !welcomeBackOn || !stored.WelcomeBackEnabled {
+		if err := memberactivity.DeleteChatTx(tx, chatID); err != nil {
+			return err
+		}
 	}
 	return nil
 }
