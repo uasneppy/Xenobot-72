@@ -23,6 +23,10 @@ human_verification:
   - test: "Turn Milestones on and add a real member who brings the count to a round number (e.g. 50 or 100); separately, have a regular with 10+ active days speak after 21+ quiet days with Welcome-backs on"
     expected: "One quiet milestone line; one quiet welcome-back reply to that message, with a tone that reads naturally in the group's language"
     why_human: "Real joins, getChatMemberCount, and wording tone need a live group"
+audit_acknowledged:
+  milestone: v1.6
+  at: 2026-12-08
+  status: human_needed
 ---
 
 # Phase 47: Feature Discoverability, Birthdays, Milestones & Full Parity Verification Report

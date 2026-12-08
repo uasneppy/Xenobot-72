@@ -5,6 +5,10 @@ source:
   - 44-VERIFICATION.md
 started: 2026-12-08T15:20:00Z
 updated: 2026-12-08T15:20:00Z
+audit_acknowledged:
+  milestone: v1.6
+  at: 2026-12-08
+  gap_snapshot: "testing::scenarios=1"
 ---
 
 ## Current Test

@@ -47,6 +47,10 @@ human_verification:
   - test: "In a group with chime-ins on and Memories on, let a member with stored notes trigger a chime-in."
     expected: "The chime-in line may reflect what is known about the member but never recites the notes or says it keeps notes."
     why_human: "Whether the provider obeys the untrusted 'never mention' framing is live model behaviour."
+audit_acknowledged:
+  milestone: v1.6
+  at: 2026-12-08
+  status: human_needed
 ---
 
 # Phase 46: Deeper Memory, Recognition & Transparency Verification Report

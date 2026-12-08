@@ -9,6 +9,10 @@ human_verification:
   - "PostgreSQL: TestChatConversationAuthorityMigrationConstraint through make test-postgres-integrity (CI; no PostgreSQL on this machine)"
   - "Owner acceptance WR-03: deploy and rollback order for builds older than migration 20261207120000"
   - "Live Telegram check of the Access & trust page and the gate in a real group"
+audit_acknowledged:
+  milestone: v1.6
+  at: 2026-12-08
+  status: human_needed
 ---
 
 # Phase 43 Verification Report

@@ -77,6 +77,10 @@ human_verification:
   - test: "In a group with Conversations on, post a clear distress message to the bot (for example: 'my dad died this morning, I can't think') once in an English group and once in a Ukrainian group"
     expected: "The reply drops the roasts, sarcasm and jokes, acknowledges what was said in a calm and plain way, and gives no lecture or unsolicited fix list. It stays in character and in the group's language."
     why_human: "Code and tests prove the directive is in both static prompts within budget. Whether the provider's model actually shifts tone is model behaviour; no test calls a real provider (AGENTS.md Testing rule)."
+audit_acknowledged:
+  milestone: v1.6
+  at: 2026-12-08
+  status: human_needed
 ---
 
 # Phase 44: Continuity & Persona Polish — Verification Report

@@ -610,6 +610,15 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
+| uat_gaps | 47/47-UAT.md | testing (4 pending scenarios) | 2026-12-08 | v1.6 |
+| uat_gaps | 46/46-UAT.md | testing (3 pending scenarios) | 2026-12-08 | v1.6 |
+| uat_gaps | 44/44-UAT.md | testing (1 pending scenario) | 2026-12-08 | v1.6 |
+| verification_gaps | 47/47-VERIFICATION.md | human_needed | 2026-12-08 | v1.6 |
+| verification_gaps | 46/46-VERIFICATION.md | human_needed | 2026-12-08 | v1.6 |
+| verification_gaps | 44/44-VERIFICATION.md | human_needed | 2026-12-08 | v1.6 |
+| verification_gaps | 43/43-VERIFICATION.md (archived v1.5) | human_needed | 2026-12-08 | v1.6 |
+| verification_gaps | 39/39-VERIFICATION.md (archived v1.4) | human_needed | 2026-12-08 | v1.6 |
+| verification_gaps | 38/38-VERIFICATION.md (archived v1.4) | human_needed | 2026-12-08 | v1.6 |
 | uat_gaps | 26/26-UAT.md | testing (3 pending scenarios) | 2026-11-24 | v1.2 |
 | verification_gaps | 27/27-VERIFICATION.md | human_needed | 2026-11-24 | v1.2 |
 | verification_gaps | 26/26-VERIFICATION.md | human_needed | 2026-11-24 | v1.2 |

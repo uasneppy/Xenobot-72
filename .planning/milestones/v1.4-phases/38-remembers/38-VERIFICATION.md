@@ -27,6 +27,10 @@ human_verification:
   - test: "Read the follow-up line itself"
     expected: "Short, persona-consistent, in the group's language, asks how it went"
     why_human: "Tone and language quality of generated text"
+audit_acknowledged:
+  milestone: v1.6
+  at: 2026-12-08
+  status: human_needed
 ---
 
 # Phase 38: Remembers Verification Report
