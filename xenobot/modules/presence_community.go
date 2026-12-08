@@ -9,10 +9,12 @@ import (
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/birthdays"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/memberactivity"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/milestones"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
@@ -87,11 +89,11 @@ var (
 	communityActivityTimeout = 2 * time.Second
 
 	// The seams of the milestone and welcome-back jobs.
-	communityMemberCount      = communityMemberCountLive
-	communityMilestoneObserve = milestones.Observe
-	communityMilestoneRelease = milestones.Release
-	communityMilestoneSwitch  = presence.GetFresh
-
+	communityMemberCount       = communityMemberCountLive
+	communityMilestoneObserve  = milestones.Observe
+	communityMilestoneRelease  = milestones.Release
+	communityMilestoneSwitch   = presence.GetFresh
+	communityActivityObserve   = memberactivity.Observe
 	communityWelcomeBackSwitch = presence.GetFresh
 
 	// The milestone and welcome-back counters, in memory per replica: a post sent; a post not handed or not made (a
@@ -642,3 +644,17 @@ func communityMemberCountLive(ctx context.Context, b *gotgbot.Bot, chatID int64)
 	})
 	return count, err
 }
+
+// communityActivitySeenKey is the per-member throttle of the activity write (xenobot:presence:{<chat>}:act:seen:<user>).
+func communityActivitySeenKey(chatID, userID int64) string {
+	return presenceChatTag(chatID) + "act:seen:" + strconv.FormatInt(userID, 10)
+}
+
+// communityWelcomeBackCooldownKey is the per-group cooldown of the welcome-back (xenobot:presence:{<chat>}:wb:cd).
+func communityWelcomeBackCooldownKey(chatID int64) string { return presenceChatTag(chatID) + "wb:cd" }
+
+// communityActivityWatch and communityWelcomeBackText are the RED scaffolding of the welcome-back: the signatures the
+// failing tests need to compile; the next commit gives them their bodies.
+func communityActivityWatch(_ *gotgbot.Bot, _ *ext.Context, _ int64) {}
+
+func communityWelcomeBackText(_ int64, _ gotgbot.User) string { return "" }
