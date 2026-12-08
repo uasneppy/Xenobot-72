@@ -641,56 +641,14 @@ func communityWelcomeBackCooldownKey(chatID int64) string { return presenceChatT
 // (memberactivity.Observe), a second forget check that deletes a row written across a /forgetme, and last the group's
 // own cooldown claim before one job is queued on the ritual lane. The member's names stay in memory on the job.
 func communityActivityWatch(b *gotgbot.Bot, ctx *ext.Context, userID int64) {
-	msg, chat := ctx.EffectiveMessage, ctx.EffectiveChat
-	if msg == nil || chat == nil || ctx.EffectiveSender == nil || ctx.EffectiveSender.User == nil || chatDraining.Load() {
-		return
-	}
-	if taken, _ := ctx.Data[chatActiveFloorEnqueuedKey].(bool); taken || updateModerated(ctx) {
-		return
-	}
-	if presenceIsStaffGroupMemo(ctx, chat.Id) {
-		return
-	}
-	settings, err := presenceSettingsOnce(ctx, chat.Id, chatWatchTimeout)
-	if err != nil || !settings.WelcomeBackEnabled {
-		return
-	}
-	client := chatRedisClient()
+	client := communityActivityGate(ctx)
 	if client == nil {
 		return
 	}
+	msg, chat := ctx.EffectiveMessage, ctx.EffectiveChat
 	runCtx, cancel := context.WithTimeout(context.Background(), communityActivityTimeout)
 	defer cancel()
-	if !showsUpTake(runCtx, client, communityActivitySeenKey(chat.Id, userID), communityActivitySeenTTL) {
-		return
-	}
-	if presenceIsLockedDown(chat.Id) || chatIsForgotten(runCtx, client, chat.Id, userID, msg.Date) {
-		return
-	}
-	cooling := true
-	if n, existsErr := client.Exists(runCtx, communityWelcomeBackCooldownKey(chat.Id)).Result(); existsErr == nil {
-		cooling = n > 0
-	}
-	welcome, err := communityActivityObserve(runCtx, chat.Id, userID, showsUpNow(), memberactivity.WelcomeRule{
-		Allow:    !cooling,
-		MinDays:  communityWelcomeBackMinDays,
-		Gap:      communityWelcomeBackGap,
-		Cooldown: communityWelcomeBackMemberCooldown,
-	})
-	if err != nil {
-		log.WithFields(log.Fields{"chat_id": chat.Id, "user_id": userID}).Debug("[Presence] the member activity could not be recorded")
-		return
-	}
-	// A /forgetme or a seen leave that landed between the check and the write: the row it could not reach is deleted.
-	if chatIsForgotten(runCtx, client, chat.Id, userID, msg.Date) {
-		record, cancelRecord := showsUpRecordContext(runCtx)
-		defer cancelRecord()
-		if _, delErr := chatActivityDeleteMember(record, chat.Id, userID); delErr != nil {
-			log.WithFields(log.Fields{"chat_id": chat.Id, "user_id": userID}).Debug("[Presence] the activity of a forgotten member could not be deleted")
-		}
-		return
-	}
-	if !welcome || !showsUpTake(runCtx, client, communityWelcomeBackCooldownKey(chat.Id), communityWelcomeBackChatCooldown) {
+	if !communityActivityRecord(runCtx, client, chat.Id, userID, msg.Date) {
 		return
 	}
 	task := chatRitualTask{
@@ -706,6 +664,63 @@ func communityActivityWatch(b *gotgbot.Bot, ctx *ext.Context, userID int64) {
 	if err := client.Del(record, communityWelcomeBackCooldownKey(chat.Id)).Err(); err != nil {
 		log.WithField("chat_id", chat.Id).Debugf("[Presence] the welcome-back cooldown could not be given back: %s", chatRedisErrClass(err))
 	}
+}
+
+// communityActivityGate is the cheap front of communityActivityWatch: it answers the Redis client when the update's
+// message may be recorded and nil when it may not. A message an active-floor turn took, one moderation is removing, a
+// Staff Group's (the memoised answer, which fails closed) and a group whose Welcome-backs switch is off or unreadable
+// (the update's memoised settings read) are never recorded, and none of them costs a Redis call.
+func communityActivityGate(ctx *ext.Context) *redis.Client {
+	msg, chat := ctx.EffectiveMessage, ctx.EffectiveChat
+	if msg == nil || chat == nil || ctx.EffectiveSender == nil || ctx.EffectiveSender.User == nil || chatDraining.Load() {
+		return nil
+	}
+	if taken, _ := ctx.Data[chatActiveFloorEnqueuedKey].(bool); taken || updateModerated(ctx) || presenceIsStaffGroupMemo(ctx, chat.Id) {
+		return nil
+	}
+	settings, err := presenceSettingsOnce(ctx, chat.Id, chatWatchTimeout)
+	if err != nil || !settings.WelcomeBackEnabled {
+		return nil
+	}
+	return chatRedisClient()
+}
+
+// communityActivityRecord is the recording half of communityActivityWatch on the bounded context of its own, and
+// answers whether this message makes a welcome-back job. The per-member throttle claim comes first, so a member who
+// spoke in the last communityActivitySeenTTL costs no database write; then no lockdown and no forget marker at or after
+// the message, the group's welcome-back cooldown read (a Redis error counts as cooling), the one activity write that
+// also decides the welcome (memberactivity.Observe), a second forget check that deletes a row written across a
+// /forgetme or a seen leave, and last the group's own cooldown claim.
+func communityActivityRecord(ctx context.Context, client *redis.Client, chatID, userID, sentAt int64) bool {
+	if !showsUpTake(ctx, client, communityActivitySeenKey(chatID, userID), communityActivitySeenTTL) {
+		return false
+	}
+	if presenceIsLockedDown(chatID) || chatIsForgotten(ctx, client, chatID, userID, sentAt) {
+		return false
+	}
+	cooling := true
+	if n, existsErr := client.Exists(ctx, communityWelcomeBackCooldownKey(chatID)).Result(); existsErr == nil {
+		cooling = n > 0
+	}
+	welcome, err := communityActivityObserve(ctx, chatID, userID, showsUpNow(), memberactivity.WelcomeRule{
+		Allow:    !cooling,
+		MinDays:  communityWelcomeBackMinDays,
+		Gap:      communityWelcomeBackGap,
+		Cooldown: communityWelcomeBackMemberCooldown,
+	})
+	if err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Debug("[Presence] the member activity could not be recorded")
+		return false
+	}
+	if chatIsForgotten(ctx, client, chatID, userID, sentAt) {
+		record, cancelRecord := showsUpRecordContext(ctx)
+		defer cancelRecord()
+		if _, delErr := chatActivityDeleteMember(record, chatID, userID); delErr != nil {
+			log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Debug("[Presence] the activity of a forgotten member could not be deleted")
+		}
+		return false
+	}
+	return welcome && showsUpTake(ctx, client, communityWelcomeBackCooldownKey(chatID), communityWelcomeBackChatCooldown)
 }
 
 // chatCommunityWelcomeBackRun is the welcome-back job: one quiet reply to the returning member's message, in the
