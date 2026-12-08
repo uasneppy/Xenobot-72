@@ -127,6 +127,9 @@ type aispamTask struct {
 	isReply     bool
 	title       string
 	language    string
+	// hold is the hand-off to the ambient room capture of the same message (Phase 46 review WR-01): released
+	// when the check keeps the message or fails, dropped otherwise. Nil for a task nothing waits on.
+	hold *moderationHold
 }
 
 func (t aispamTask) state(recent []string, lastHour int) aispamState {
@@ -181,7 +184,10 @@ func (m moduleStruct) checkAISpam(b *gotgbot.Bot, ctx *ext.Context) error {
 		threadID = msg.MessageThreadId
 	}
 
-	aispamEnqueue(aispamTask{
+	// The check runs long after this update: the ambient room capture of the same message waits on the hold for
+	// the verdict, so a message the verdict deletes never reaches the memory provider (Phase 46 review WR-01).
+	hold := newModerationHold()
+	if aispamEnqueue(aispamTask{
 		bot:         b,
 		chat:        *chat,
 		itemKey:     raidAIItemKey(msg),
@@ -198,7 +204,10 @@ func (m moduleStruct) checkAISpam(b *gotgbot.Bot, ctx *ext.Context) error {
 		isReply:     msg.ReplyToMessage != nil,
 		title:       chat.Title,
 		language:    lang.GetLanguage(ctx),
-	})
+		hold:        hold,
+	}) {
+		setUpdateModerationHold(ctx, hold)
+	}
 
 	return ext.ContinueGroups
 }
@@ -283,6 +292,9 @@ func processAISpam(task aispamTask) {
 	// first: a queued check is then dropped and a check in flight aborts, both as "not
 	// checked" (shed), never as a provider failure that would count toward the breaker.
 	ctx := aispamContext()
+	// Whatever happens below, a hold nobody released (a verdict that deletes, a cut-off check, a panic) is
+	// dropped, so the ambient capture parked on it is discarded and fails closed.
+	defer task.hold.Drop()
 	if ctx.Err() != nil {
 		aispamShed.Add(1)
 		return
@@ -297,6 +309,8 @@ func processAISpam(task aispamTask) {
 	}
 	if err != nil {
 		aispamFailed.Add(1)
+		// A failed check acts on nothing: the message stays, so its ambient capture may go ahead.
+		task.hold.Release()
 		log.WithFields(log.Fields{
 			"chat_id":    task.chatID,
 			"user_id":    task.userID,
@@ -332,6 +346,8 @@ func processAISpam(task aispamTask) {
 
 	if !deleting {
 		aispamKept.Add(1)
+		// A kept message is not removed: its ambient capture may go ahead.
+		task.hold.Release()
 		return
 	}
 

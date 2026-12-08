@@ -111,7 +111,9 @@ func chatWatch(b *gotgbot.Bot, ctx *ext.Context) {
 // locked down; the owner's Conversations, Message log and Memories switches are on with a configured provider;
 // the provider's breaker is running; neither ambient cooldown runs; and the sender passes the group's AI audience
 // (the one possible Telegram lookup, made last so a cooling member costs none). It never calls a provider and
-// sends nothing: the capture is one job of the writer lane, joined to StopChat, and ends no update.
+// sends nothing: the capture is one job of the writer lane, joined to StopChat, and ends no update. A message
+// the AI spam filter is judging is offered only after its verdict keeps it (moderationHold), and one the member
+// requirements may delete (memberReqStartJob marks the update) is never offered.
 func chatMemoryWatchRoom(b *gotgbot.Bot, ctx *ext.Context, userID int64) {
 	msg, chat := ctx.EffectiveMessage, ctx.EffectiveChat
 	text := strings.TrimSpace(chatMessageText(msg))
@@ -134,10 +136,19 @@ func chatMemoryWatchRoom(b *gotgbot.Bot, ctx *ext.Context, userID int64) {
 		!chatAudienceAllows(readCtx, b, conv.Audience, chat.Id, userID) {
 		return
 	}
-	chatMemoryOfferRoom(client, chatMemoryTask{
+	task := chatMemoryTask{
 		chatID: chat.Id, userID: userID, messageID: msg.MessageId, threadID: chatMessageThreadID(msg), sentAt: msg.Date,
 		provider: conv.Provider, message: text,
-	})
+	}
+	// A message the AI spam filter accepted for judgement may still be deleted by the verdict, long after this
+	// update: park the capture on the filter's hold instead of offering it now, so the text reaches the provider
+	// only once the verdict kept the message (Phase 46 review WR-01). The offer claims its cooldowns and takes its
+	// queue slot only then, so a message that is dropped costs neither.
+	if hold := updateModerationHold(ctx); hold != nil {
+		hold.Defer(func() { chatMemoryOfferRoom(client, task) })
+		return
+	}
+	chatMemoryOfferRoom(client, task)
 }
 
 func chatTryVocative(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {

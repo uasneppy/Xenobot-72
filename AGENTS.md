@@ -775,11 +775,21 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     owner's Conversations, Message log and Memories switches with `chatMemorySettingsFresh`, besides the forget marker and the
     post-write `chatMemoryUndoIfForgotten`; any of them off sheds the job with nothing written. A message the group's own moderation
     removes is never captured (review WR-04, `moderated_message.go`): the blacklist, lock and antiflood watchers (group 7, 5/6, 4, which delete and
-    return `ext.ContinueGroups`) call `markUpdateModerated` before they delete and `chatMemoryWatchRoom` returns on `updateModerated`; the removals that
-    happen after their update ended (the AI spam verdict in `processAISpam`, `memberReqDeleteMessage`) write `xenobot:chat:{<chat>}:mod:<msg>`
-    (`chatMarkModerated`, 1 h) and an ambient task re-reads it in `chatMemoryAdmit` and `chatMemoryWritable` (`chatIsModerated`, fail closed). Stated limit:
-    a verdict that lands after the writer's last check, a self-destruct or edit-grace deletion and a flood burst's earlier messages are not seen.
-    `TestModerationWatchersMarkTheUpdate`, `TestRoomMemorySkipsModeratedMessages` and `TestAsyncModerationWritesTheMarker` hold it. `chatMemoryAcceptNotes` also drops a note with
+    return `ext.ContinueGroups`) call `markUpdateModerated` before they delete and `chatMemoryWatchRoom` returns on `updateModerated`; the two removals that
+    happen after their update ended are decided before the text can reach the provider (review WR-01 of the second pass): the member requirements
+    watcher (group -2) marks the update in `memberReqStartJob` whenever it hands the message to an enforcement job (runner accepted it) in a group
+    whose Delete messages switch is on, since that job can delete this very message (a name-rule violator, a held member, a lookup-miss member whose
+    lookup then breaches), so such a message is never captured (a member with cached lookup positives starts no job and is captured as before; a
+    message in a group with Delete messages off is captured); the AI spam filter hands the update a `moderationHold` (`checkAISpam` sets it only when
+    `aispamEnqueue` accepted the task, `setUpdateModerationHold`) and `chatMemoryWatchRoom` parks the offer on it (`hold.Defer`) instead of offering
+    at once, so the text reaches the provider only after `processAISpam` settled the hold: `Release` on a keep verdict or a failed check (nothing is
+    deleted), `Drop` (deferred, a no-op after a release) on a delete verdict, a shutdown cut-off or a panic. The offer runs once, on the AI spam worker
+    that released it, claims its cooldowns and queue slot only then (`chatMemoryOfferRoom`), and nobody blocks: no goroutine, drain, handler group or
+    new Redis key. Both removals also still write `xenobot:chat:{<chat>}:mod:<msg>` (`chatMarkModerated`, 1 h), which an ambient task re-reads in
+    `chatMemoryAdmit` and `chatMemoryWritable` (`chatIsModerated`, fail closed) as a second line. Stated limits: the room note of a message AI spam
+    judges comes one provider round trip later; a message the filter judges is never captured when the check is cut off; the hold is in process, so a
+    removal decided on another replica is covered only by the marker; a self-destruct or edit-grace deletion, a flood burst's earlier messages and the
+    addressed writer (`chatIsModerated` is read only for ambient captures, IN-07) are not covered. `TestModerationWatchersMarkTheUpdate`, `TestRoomMemorySkipsModeratedMessages`, `TestAsyncModerationWritesTheMarker`, `TestModerationHold`, `TestRoomMemoryWaitsForTheAISpamVerdict` and `TestRoomMemorySkipsMessagesTheRequirementsMayDelete` hold it. `chatMemoryAcceptNotes` also drops a note with
     a `http://`, `https://`, `www.`, `t.me/` or `tg://` marker in any letter case. Stated limits: a chime-in that posts and the ambient capture
     of the same message can both queue a job (the second finds the notes unchanged, one extra provider call); the owner's Memories notice
     (`settings_chat_memory_notice`) is not extended because the Conversations page is at its 3800-unit ceiling, so the disclosure of ambient
