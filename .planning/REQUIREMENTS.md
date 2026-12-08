@@ -23,11 +23,11 @@
 
 ### Natural Presence Upgrade
 
-- [ ] **FLOW-01**: An opt-in active-floor conversation window (`active_floor` on `chat_presence`, default `false`, `af` toggle on `pc`, gated on Owner `Conversations` + `!StaffGroup` + `!Lockdown`) arms a `45–60s` per-`(chatID, threadID)` Redis window (`xenobot:presence:{<chatID>}:floor:<threadID>`) after direct bot replies; evaluates cheap sender/message/forward/command flags, cached `ActiveFloor`, Redis floor presence, and `!replyToOtherHuman` **before** calling `chatAudienceAllows` (`GetChatMember` 429 prevention); caps consecutive unaddressed turns, closes early on human-to-human exchanges, supports a `[SILENCE]` LLM bailout without tripping breakers or recording `:h`, and runs inside `StopChat`.
-- [ ] **CHIME-01**: Vision-aware photo, meme, and caption chime-ins (`chime_media` on `chat_presence`, default `false`, `cm` toggle on `ps`, gated on Owner `Conversations` + `LogEnabled` + `ChimeMode > Off` + `!StaffGroup` + `!Lockdown`) admit non-spoiler photos, static stickers, video/GIF preview frames, and `>= 8`-rune media captions in `chatChimeCandidate`; download media via `chatDownloadMedia` bounded by `chatMediaMaxBytes` and `chatContext()` only after gate/cooldown/budget reservation (plus a per-chat vision cooldown); abort cleanly without hallucinating when a text-only provider cannot read a captionless image; and pass `chatGuardEnforce`.
-- [ ] **BANTR-01**: Mood-aware sticker/GIF banter reuses `ChatPresenceMedia.Label` (`size:16`, auto-populated from `msg.Sticker.Emoji`, optional upload caption emoji, or 1-row `pp` mood bar on `pe`, `lexguard`-scrubbed on write and read) to prioritize matching mood clusters at zero LLM cost with same-kind fallback; plus opt-in `chime_media_drop` (`md` toggle on `pe`, default `false`) lets chime-ins optionally emit a `[[MEDIA:<mood>]]` tag (stripped before `chatGuardEnforce`) that sends a matched sticker/GIF behind `showsUpBanterGate` cooldown/daily cap and records `chatRememberOwn` + `chatRecordBotTurn`.
-- [ ] **RIT-01**: Configurable-hour, topic-aware, and lore-aware rituals consolidate Morning/Night switches (`rn`, `rg`) from `pa` onto sub-page `pi` (keeping `pr` `8/8` untouched and shrinking `pa` to `7/8`), add `ritual_morning_hour` (`5..12`, default `9`, `rh`), `ritual_night_hour` (`18..23`, default `22`, `nh`), `ritual_thread_id` (default `0`, configured via admin `/setritual` / `/unsetritual` + `po` unlink button on `pi`, self-healing to `0` on deleted forum topic), inject untrusted `chat_group_lore` + `ChimeTopics` context into `chatRitualRequest`, pass `chatGuardEnforce`, and run inside `StartShowsUpWorker` / `StopChat`.
-- [ ] **RIT-02**: Optional Weekly Facility Digest (`weekly_digest` default `false` `wd`, `digest_weekday` `0..6` default `0` Sun `wy`, `digest_hour` `{9,12,18,20,21}` default `20` `wh` on `pi`, gated on Owner `Conversations` + `LogEnabled` + `!StaffGroup` + `!Lockdown`) posts at most once per local ISO week (`:dig:<yyyyWww>` cross-replica claim + `dig:b` budget) inside `StartShowsUpWorker` / `StopChat` when `>= 20` weekly logged entries exist, summarizing themes/lore/highlights/upcoming birthdays (if `BirthdaysEnabled`) cleanly through `chatGuardEnforce` into `ritual_thread_id` with `DisableNotification: true`.
+- [x] **FLOW-01**: An opt-in active-floor conversation window (`active_floor` on `chat_presence`, default `false`, `af` toggle on `pc`, gated on Owner `Conversations` + `!StaffGroup` + `!Lockdown`) arms a `45–60s` per-`(chatID, threadID)` Redis window (`xenobot:presence:{<chatID>}:floor:<threadID>`) after direct bot replies; evaluates cheap sender/message/forward/command flags, cached `ActiveFloor`, Redis floor presence, and `!replyToOtherHuman` **before** calling `chatAudienceAllows` (`GetChatMember` 429 prevention); caps consecutive unaddressed turns, closes early on human-to-human exchanges, supports a `[SILENCE]` LLM bailout without tripping breakers or recording `:h`, and runs inside `StopChat`.
+- [x] **CHIME-01**: Vision-aware photo, meme, and caption chime-ins (`chime_media` on `chat_presence`, default `false`, `cm` toggle on `ps`, gated on Owner `Conversations` + `LogEnabled` + `ChimeMode > Off` + `!StaffGroup` + `!Lockdown`) admit non-spoiler photos, static stickers, video/GIF preview frames, and `>= 8`-rune media captions in `chatChimeCandidate`; download media via `chatDownloadMedia` bounded by `chatMediaMaxBytes` and `chatContext()` only after gate/cooldown/budget reservation (plus a per-chat vision cooldown); abort cleanly without hallucinating when a text-only provider cannot read a captionless image; and pass `chatGuardEnforce`.
+- [x] **BANTR-01**: Mood-aware sticker/GIF banter reuses `ChatPresenceMedia.Label` (`size:16`, auto-populated from `msg.Sticker.Emoji`, optional upload caption emoji, or 1-row `pp` mood bar on `pe`, `lexguard`-scrubbed on write and read) to prioritize matching mood clusters at zero LLM cost with same-kind fallback; plus opt-in `chime_media_drop` (`md` toggle on `pe`, default `false`) lets chime-ins optionally emit a `[[MEDIA:<mood>]]` tag (stripped before `chatGuardEnforce`) that sends a matched sticker/GIF behind `showsUpBanterGate` cooldown/daily cap and records `chatRememberOwn` + `chatRecordBotTurn`.
+- [x] **RIT-01**: Configurable-hour, topic-aware, and lore-aware rituals consolidate Morning/Night switches (`rn`, `rg`) from `pa` onto sub-page `pi` (keeping `pr` `8/8` untouched and shrinking `pa` to `7/8`), add `ritual_morning_hour` (`5..12`, default `9`, `rh`), `ritual_night_hour` (`18..23`, default `22`, `nh`), `ritual_thread_id` (default `0`, configured via admin `/setritual` / `/unsetritual` + `po` unlink button on `pi`, self-healing to `0` on deleted forum topic), inject untrusted `chat_group_lore` + `ChimeTopics` context into `chatRitualRequest`, pass `chatGuardEnforce`, and run inside `StartShowsUpWorker` / `StopChat`.
+- [x] **RIT-02**: Optional Weekly Facility Digest (`weekly_digest` default `false` `wd`, `digest_weekday` `0..6` default `0` Sun `wy`, `digest_hour` `{9,12,18,20,21}` default `20` `wh` on `pi`, gated on Owner `Conversations` + `LogEnabled` + `!StaffGroup` + `!Lockdown`) posts at most once per local ISO week (`:dig:<yyyyWww>` cross-replica claim + `dig:b` budget) inside `StartShowsUpWorker` / `StopChat` when `>= 20` weekly logged entries exist, summarizing themes/lore/highlights/upcoming birthdays (if `BirthdaysEnabled`) cleanly through `chatGuardEnforce` into `ritual_thread_id` with `DisableNotification: true`.
 
 ### Deeper Memory, Recognition & Transparency
 
@@ -70,11 +70,11 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CONT-02 | Phase 44 | Complete |
 | CONT-03 | Phase 44 | Complete |
 | CONT-04 | Phase 44 | Complete |
-| FLOW-01 | Phase 45 | Pending |
-| CHIME-01 | Phase 45 | Pending |
-| BANTR-01 | Phase 45 | Pending |
-| RIT-01 | Phase 45 | Pending |
-| RIT-02 | Phase 45 | Pending |
+| FLOW-01 | Phase 45 | Complete |
+| CHIME-01 | Phase 45 | Complete |
+| BANTR-01 | Phase 45 | Complete |
+| RIT-01 | Phase 45 | Complete |
+| RIT-02 | Phase 45 | Complete |
 | MEM-01 | Phase 46 | Pending |
 | MEM-02 | Phase 46 | Pending |
 | MEM-03 | Phase 46 | Pending |
@@ -90,4 +90,4 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 ---
 *Requirements defined: 2026-12-07*
-*Last updated: 2026-12-07 after Milestone v1.6 roadmap creation*
+*Last updated: 2026-12-08 after Phase 45 verification and completion*

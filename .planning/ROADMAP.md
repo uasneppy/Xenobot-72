@@ -107,7 +107,7 @@ Full phase details, success criteria, verification, and plan lists: [milestones/
 - Decimal phases (e.g., 44.1, 45.1): Urgent insertions (marked with INSERTED).
 
 - [x] **Phase 44: Continuity & Persona Polish** - Zero-migration reply-to-bot continuity across all companion producers, forum topic-isolated rolling history, EN/UK empathy warmth gear-shift (`<= 12k` tokens), and 24h + `>= 30`-message small-group lore cadence fallback (completed 2026-12-07)
-- [ ] **Phase 45: Natural Presence Upgrade** - Migration `20261208120000_add_companion_presence_upgrade.sql`, opt-in active-floor continuation window (`af` on `pc`), vision-aware photo/meme/caption chime-ins (`cm` on `ps`), mood-aware sticker/GIF banter (`md`/`pp` on `pe`), lore-aware configurable-hour/topic rituals (`/setritual`/`/unsetritual`, `pi` sub-page off `pa`, `rh`/`nh`/`po`), and Weekly Facility Digest (`wd`/`wy`/`wh` on `pi`)
+- [x] **Phase 45: Natural Presence Upgrade** - Migration `20261208120000_add_companion_presence_upgrade.sql`, opt-in active-floor continuation window (`af` on `pc`), vision-aware photo/meme/caption chime-ins (`cm` on `ps`), mood-aware sticker/GIF banter (`md`/`pp` on `pe`), lore-aware configurable-hour/topic rituals (`/setritual`/`/unsetritual`, `pi` sub-page off `pa`, `rh`/`nh`/`po`), and Weekly Facility Digest (`wd`/`wy`/`wh` on `pi`) (completed 2026-12-08)
 - [ ] **Phase 46: Deeper Memory, Recognition & Transparency** - Chime-ins reading triggering member's `lexguard`-cleaned notes, PM-delivered `/memories` self-inspection and hash-CAS pruning (`mem|v1`, live `GetChatMember`, compacted `chat_help_msg <= 3,996` UTF-16, `factsheet.go` sync), and opt-in room-life memory & follow-up capture (`rm` on `pm`) with strict `/forgetme` & leave cleanup
 - [ ] **Phase 47: Feature Discoverability, Birthdays, Milestones & Full Parity** - Migration `20261209120000_add_birthdays_and_milestones.sql`, dynamic `/features` card, opt-in MM-DD `/birthday` (`bdy|v1`) with once-per-year waking-hour greeting and full retention cleanup, round member-count milestones (`ms`) and returning-regular welcome-back (`wb`), `cb` Community & Birthdays sub-page off `pc`, and complete 8-locale/docs/fact-sheet/backup/`AGENTS.md` parity
 
@@ -152,11 +152,11 @@ Full phase details, success criteria, verification, and plan lists: [milestones/
   2. When `chime_media` (`cm` on `ps`) is enabled alongside Conversations, Message Log, and Chime-ins, non-spoiler photos, static stickers, video/GIF preview frames, and `>= 8`-rune captions trigger vision-aware chime-ins downloaded via `chatDownloadMedia` only after gate/cooldown/budget reservation (plus a per-chat vision cooldown), aborting cleanly without hallucinating when a text-only provider cannot read a captionless image and passing `chatGuardEnforce`.
   3. Admins tag stickers and GIFs on `pe` via `Sticker.Emoji`, upload captions, or the 1-row `pp` mood bar reusing `ChatPresenceMedia.Label` (`lexguard`-scrubbed on write and read) so banter matches mood clusters with same-kind fallback at zero LLM cost, while opt-in `chime_media_drop` (`md` on `pe`) lets chime-ins optionally drop a matched sticker/GIF (`[[MEDIA:<mood>]]` stripped before `chatGuardEnforce`, rate-limited by `showsUpBanterGate`) and records continuity metadata.
   4. Admins configure Morning (`5..12`) and Night (`18..23`) hours, bind or unlink a ritual forum topic (`/setritual`, `/unsetritual`, and `po` on `pi`, self-healing to `0` on deleted topics), and toggle Weekly Facility Digest (`wd`/`wy`/`wh` on `pi`, consolidated off `pa`) across all 8 locales with `BackupModulePresence` parity; rituals inject `chat_group_lore` + `ChimeTopics`, and Weekly Facility Digest runs at most once per local ISO week (`>= 20` weekly entries, `DisableNotification: true`) inside `StartShowsUpWorker` / `StopChat` through `chatGuardEnforce`.
-**Plans**: 0/4 plans complete
-- [ ] `45-01-PLAN.md` — Migration `20261208120000`, `db/presence` setters & msgpack compat, `presence.go` apply helpers, and `BackupModulePresence` parity (`FLOW-01`, `CHIME-01`, `BANTR-01`, `RIT-01`, `RIT-02`)
-- [ ] `45-02-PLAN.md` — Opt-in active-floor continuation window and vision-aware photo/meme/caption chime-ins (`FLOW-01`, `CHIME-01`)
-- [ ] `45-03-PLAN.md` — Mood-aware sticker/GIF banter, configurable lore-aware rituals + `/setritual`/`/unsetritual`, and Weekly Facility Digest (`BANTR-01`, `RIT-01`, `RIT-02`)
-- [ ] `45-04-PLAN.md` — Private Settings UI (`pc`, `ps`, `pe`, `pa`→`pi`), 8 locales, Fact Sheet, docs, and `AGENTS.md` sync (`FLOW-01`, `CHIME-01`, `BANTR-01`, `RIT-01`, `RIT-02`)
+**Plans**: 4/4 plans complete
+- [x] `45-01-PLAN.md` — Migration `20261208120000`, `db/presence` setters & msgpack compat, `presence.go` apply helpers, and `BackupModulePresence` parity (`FLOW-01`, `CHIME-01`, `BANTR-01`, `RIT-01`, `RIT-02`)
+- [x] `45-02-PLAN.md` — Opt-in active-floor continuation window and vision-aware photo/meme/caption chime-ins (`FLOW-01`, `CHIME-01`)
+- [x] `45-03-PLAN.md` — Mood-aware sticker/GIF banter, configurable lore-aware rituals + `/setritual`/`/unsetritual`, and Weekly Facility Digest (`BANTR-01`, `RIT-01`, `RIT-02`)
+- [x] `45-04-PLAN.md` — Private Settings UI (`pc`, `ps`, `pe`, `pa`→`pi`), 8 locales, Fact Sheet, docs, and `AGENTS.md` sync (`FLOW-01`, `CHIME-01`, `BANTR-01`, `RIT-01`, `RIT-02`)
 **UI hint**: yes
 
 ### Phase 46: Deeper Memory, Recognition & Transparency
@@ -172,7 +172,10 @@ Full phase details, success criteria, verification, and plan lists: [milestones/
   1. When Owner `MemoriesEnabled` is on and `!chatIsForgotten`, chime-ins inject the triggering member's `lexguard`-cleaned notes via untrusted `chatprompt.UserWithMemory` framing and pass `chatGuardEnforce`, keeping chime requests byte-identical when `MemoriesEnabled` is off or notes are empty.
   2. `/memories` never prints member notes in a group (delivering to PM or replying with a `?start=mem_<chatID>` deep link); PM `/memories` checks live active `GetChatMember` status per group before listing `1..12` notes, deletes single notes atomically by content hash (`mem|v1` `<= 64B`, `query.From.Id` verified, `membermem.ReplaceIf` CAS), clears a group's notes via `chatForgetMemberAt`, logs zero PII, and updates `factsheet.go` + `chat_help_msg` (`<= 3,996` UTF-16 across all 8 locales).
   3. Chime-ins invoke `chatMemoryOfferHook` when `MemoriesEnabled` is on, and opt-in `room_memory_enabled` (`rm` on `pm`, gated on Owner `Conversations` + `LogEnabled` + `MemoriesEnabled` + `!StaffGroup` + `!Lockdown`) evaluates substantive unaddressed chatter (`>= 20–35` runes, passing `chatAudienceAllows`, per-chat `3m` + per-member `15–60m` + bounded hourly caps) on `chatMemoryQueue` under `StopChat` while enforcing `chatForgottenAt`, `lexguard`, PII scrubbing, and immediate erasure on leave, `/forgetme`, or PM Clear All.
-**Plans**: TBD
+**Plans**: 0/3 plans complete
+- [ ] `46-01-PLAN.md` — Migration `20261208130000`, `db/presence` `RoomMemoryEnabled` & `BackupModulePresence` parity, `db/membermem` `ListByUser`/`NoteHash`/`DeleteNoteByHash`, and `MEM-01` chime-in note read (`MEM-01`, `MEM-02`, `MEM-03`)
+- [ ] `46-02-PLAN.md` — PM-delivered `/memories` inspector, `?start=mem_<chatID>` deep link, fail-closed `GetChatMember`, hash-CAS delete, 2-tap `Clear all`, `memories_*` 8-locale UI, and `factsheet.go` command sync (`MEM-02`)
+- [ ] `46-03-PLAN.md` — `MEM-03` chime-in capture & opt-in room-life memory/follow-up capture (`rm` on `pm`), 8-locale `chat_help_msg` compaction (`<= 3,996` UTF-16), docs, and `AGENTS.md` sync (`MEM-01`, `MEM-02`, `MEM-03`)
 **UI hint**: yes
 
 ### Phase 47: Feature Discoverability, Birthdays, Milestones & Full Parity
@@ -200,6 +203,6 @@ Phases execute in numeric order: 44 → 45 → 46 → 47
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 44. Continuity & Persona Polish | v1.6 | 2/2 | Complete | 2026-12-07 |
-| 45. Natural Presence Upgrade | v1.6 | 0/TBD | Not started | - |
-| 46. Deeper Memory, Recognition & Transparency | v1.6 | 0/TBD | Not started | - |
+| 45. Natural Presence Upgrade | v1.6 | 4/4 | Complete | 2026-12-08 |
+| 46. Deeper Memory, Recognition & Transparency | v1.6 | 0/3 | Planned | - |
 | 47. Feature Discoverability, Birthdays, Milestones & Full Parity | v1.6 | 0/TBD | Not started | - |
