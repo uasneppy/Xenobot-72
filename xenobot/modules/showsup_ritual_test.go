@@ -750,6 +750,14 @@ func TestShowsUpRitualThreadDeliveryAndSelfHeal(t *testing.T) {
 			t.Fatalf("healed General lines = %+v, want 3 calls with last in General", lines)
 		}
 	})
+
+	t.Run("chatIsThreadNotFound matches Telegram TOPIC_CLOSED", func(t *testing.T) {
+		for _, desc := range []string{"Bad Request: TOPIC_CLOSED", "Bad Request: TOPIC_DELETED", "Bad Request: message thread not found"} {
+			if !chatIsThreadNotFound(&gotgbot.TelegramError{Code: 400, Description: desc}) {
+				t.Errorf("chatIsThreadNotFound(%q) = false, want true", desc)
+			}
+		}
+	})
 }
 
 func TestShowsUpWeeklyDigest(t *testing.T) {
@@ -776,8 +784,8 @@ func TestShowsUpWeeklyDigest(t *testing.T) {
 		sunday := time.Date(2026, time.December, 6, 20, showsUpRitualOffset(env.chatID)+1, 0, 0, loc)
 		env.at(sunday)
 
-		// Seed 3 logged messages including PII (@username, URL) and one lexguard-blocked line.
-		for i, item := range []struct {
+		// Seed 19 logged messages (below showsUpDigestMinMessages = 20): including PII and one lexguard-blocked line.
+		seed := []struct {
 			uid  int64
 			name string
 			text string
@@ -785,17 +793,44 @@ func TestShowsUpWeeklyDigest(t *testing.T) {
 			{999111, "Alice", "Checking @bob_handle and https://example.com lift schedule"},
 			{999222, "Bob", "East corridor coffee machine is fixed"},
 			{999333, "Cara", "nigger"},
-			{999444, "Dan", "Telemetry calibration passed"},
-		} {
+		}
+		for i := len(seed); i < 19; i++ {
+			seed = append(seed, struct {
+				uid  int64
+				name string
+				text string
+			}{int64(999400 + i), "Member", fmt.Sprintf("Routine deck inspection %d", i)})
+		}
+		for i, item := range seed {
 			if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{
 				MessageID: int64(500 + i),
 				UserID:    item.uid,
 				Name:      item.name,
 				Text:      item.text,
-				At:        sunday.Add(-time.Duration(i+1) * time.Hour).Unix(),
+				At:        sunday.Add(-time.Duration(i+1) * time.Minute).Unix(),
 			}); err != nil {
 				t.Fatal(err)
 			}
+		}
+
+		// With 19 messages (< 20) and LogEnabled=true -> stays silent without calling provider.
+		if err := chatconv.SetLogEnabled(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		env.cycle()
+		if len(env.provider.calls()) != 0 || len(env.lines()) != 0 {
+			t.Fatalf("digest ran with 19 messages (< 20): %d calls, %d lines", len(env.provider.calls()), len(env.lines()))
+		}
+
+		// Add 20th logged message to meet showsUpDigestMinMessages = 20.
+		if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{
+			MessageID: 520,
+			UserID:    999444,
+			Name:      "Dan",
+			Text:      "Telemetry calibration passed",
+			At:        sunday.Add(-time.Hour).Unix(),
+		}); err != nil {
+			t.Fatal(err)
 		}
 
 		// With LogEnabled=false -> skipped without calling provider.
@@ -862,7 +897,7 @@ func TestShutdownEndsShowsUpDigest(t *testing.T) {
 	loc, _ := time.LoadLocation("Europe/Kyiv")
 	sunday := time.Date(2026, time.December, 6, 20, showsUpRitualOffset(env.chatID)+1, 0, 0, loc)
 	env.at(sunday)
-	for i := range 3 {
+	for i := range 20 {
 		if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{
 			MessageID: int64(600 + i), UserID: int64(10 + i), Name: "Member", Text: "Routine status report", At: sunday.Add(-time.Hour).Unix(),
 		}); err != nil {

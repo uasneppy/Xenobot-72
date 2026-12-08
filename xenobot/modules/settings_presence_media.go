@@ -14,6 +14,8 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
 // The media screen of the Gestures sub-page (page pr, Phase 39, P39-10, P39-20) is where a group's admins keep
@@ -467,9 +469,25 @@ func settingsPresenceRunMediaMood(p *settingsPress) *settingsScreen {
 	return settingsMediaDraw(p, settingsNoticeOK(settingsText(p.tr, "settings_pe_mood_saved")))
 }
 
+func settingsMediaCaptionMood(caption string) string {
+	if caption == "" || lexguard.Check(caption).Blocked {
+		return ""
+	}
+	cleaned := chatprompt.Clean(caption, 128)
+	if cleaned == "" || lexguard.Check(cleaned).Blocked {
+		return ""
+	}
+	mood, ok := showsUpCanonicalMood(cleaned)
+	if !ok {
+		return ""
+	}
+	return mood
+}
+
 // settingsMediaItemOf is the item a private message carries: a regular sticker (its emoji as the label) or a GIF
-// (an animation, read before the document Telegram also sets for a GIF). A mask or custom emoji sticker, any other
-// message and an item whose file IDs are empty or longer than the table holds carry none.
+// (an animation, read before the document Telegram also sets for a GIF, with any canonical mood from its caption).
+// A mask or custom emoji sticker, any other message and an item whose file IDs are empty or longer than the table
+// holds carry none.
 func settingsMediaItemOf(msg *gotgbot.Message, by int64) (presence.MediaItem, bool) {
 	var item presence.MediaItem
 	switch {
@@ -485,7 +503,8 @@ func settingsMediaItemOf(msg *gotgbot.Message, by int64) (presence.MediaItem, bo
 		}
 	case msg.Animation != nil:
 		item = presence.MediaItem{
-			Kind: presence.MediaKindGIF, FileID: msg.Animation.FileId, FileUniqueID: msg.Animation.FileUniqueId, AddedBy: by,
+			Kind: presence.MediaKindGIF, FileID: msg.Animation.FileId, FileUniqueID: msg.Animation.FileUniqueId,
+			Label: settingsMediaCaptionMood(msg.Caption), AddedBy: by,
 		}
 	default:
 		return item, false

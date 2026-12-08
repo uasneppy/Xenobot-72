@@ -38,12 +38,12 @@ const chatActiveFloorEnqueuedKey = "chat.active_floor_enqueued"
 
 // presenceActiveFloorKey holds the 60s active-floor continuation window for (chatID, threadID).
 func presenceActiveFloorKey(chatID, threadID int64) string {
-	return chatKeyPrefix + "floor:" + strconv.FormatInt(chatID, 10) + ":" + strconv.FormatInt(threadID, 10)
+	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:floor:" + strconv.FormatInt(threadID, 10)
 }
 
 // presenceActiveFloorBurstKey caps consecutive unaddressed active-floor replies per floor epoch.
 func presenceActiveFloorBurstKey(chatID, threadID int64) string {
-	return chatKeyPrefix + "floor:burst:" + strconv.FormatInt(chatID, 10) + ":" + strconv.FormatInt(threadID, 10)
+	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:floor:b:" + strconv.FormatInt(threadID, 10)
 }
 
 // presenceRedisClient returns the Redis client shared with the conversation feature, or nil when

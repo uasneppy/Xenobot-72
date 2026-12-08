@@ -1105,7 +1105,7 @@ func TestSettingsPresenceRoomCatchup(t *testing.T) {
 		ctrl, alertKey string
 	}{
 		{settingsPresenceControlAmbient, "settings_pc_need_owner_conv_log"},
-		{settingsPresenceControlActiveFloor, "settings_pc_need_owner_conv_log"},
+		{settingsPresenceControlActiveFloor, "settings_pr_ai_need_owner"},
 		{settingsPresenceControlVocative, "settings_pr_ai_need_owner"},
 		{settingsPresenceControlPMBrief, "settings_pc_need_owner_log"},
 		{settingsPresenceControlReferendum, "settings_pr_ai_need_owner"},
@@ -1136,21 +1136,27 @@ func TestSettingsPresenceRoomCatchup(t *testing.T) {
 		t.Fatal("chatconv read error created a presence row")
 	}
 
-	// 3. Only Conversations Enabled (LogEnabled=false): ve, rf, and in unlock; ax, af, and pb stay refused.
+	// 3. Only Conversations Enabled (LogEnabled=false): af, ve, rf, and in unlock (and Main state counts them); ax and pb stay refused.
 	if err := chatconv.SetEnabled(context.Background(), env.chat.Id, true, owner.Id); err != nil {
 		t.Fatalf("chatconv.SetEnabled(true) = %v", err)
 	}
+	env.pressPrivate(allowedAdmin, adminMsg, env.privateFields(env.chat.Id, "a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlActiveFloor, "v", "1"))
 	env.pressPrivate(allowedAdmin, adminMsg, env.privateFields(env.chat.Id, "a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlVocative, "v", "1"))
 	env.pressPrivate(allowedAdmin, adminMsg, env.privateFields(env.chat.Id, "a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlReferendum, "v", "1"))
 	env.pressPrivate(allowedAdmin, adminMsg, env.privateFields(env.chat.Id, "a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlInspect, "v", "1"))
-	if got := settingsPresenceStored(t, env.chat.Id); !got.VocativeEnabled || !got.ReferendumEnabled || !got.InspectEnabled || got.AmbientContext || got.ActiveFloor || got.PMBriefReact {
-		t.Fatalf("with conv=true log=false after ve/rf/in=1: %+v", got)
+	if got := settingsPresenceStored(t, env.chat.Id); !got.ActiveFloor || !got.VocativeEnabled || !got.ReferendumEnabled || !got.InspectEnabled || got.AmbientContext || got.PMBriefReact {
+		t.Fatalf("with conv=true log=false after af/ve/rf/in=1: %+v", got)
 	}
-	for _, ctrl := range []string{settingsPresenceControlAmbient, settingsPresenceControlActiveFloor} {
-		env.pressPrivate(allowedAdmin, adminMsg, env.privateFields(env.chat.Id, "a", settingsActToggle, "p", settingsPagePresence, "t", ctrl, "v", "1"))
-		if ans, alert := env.lastAnswer(); !alert || !strings.Contains(ans, staffMarker("settings_pc_need_owner_conv_log")) {
-			t.Errorf("%s with log=false answered (%q, alert=%v), want settings_pc_need_owner_conv_log", ctrl, ans, alert)
-		}
+	env.pressPrivate(allowedAdmin, adminMsg, env.privateFields(env.chat.Id, "a", settingsActBack))
+	mainConvOnly, _ := env.lastEdit(allowedAdmin.Id, adminMsg)
+	if line, ok := settingsMainStateLine(mainConvOnly, "settings_page_presence"); !ok || !strings.Contains(line, staffMarker("settings_state_presence_on")+" 5") {
+		t.Errorf("Main state with conv=true log=false (Retract+af+ve+rf+in) = %q (found=%v), want 5 on", line, ok)
+	}
+	env.pressPrivate(allowedAdmin, adminMsg, env.privateFields(env.chat.Id, "a", settingsActPresenceRoom))
+	env.pressPrivate(allowedAdmin, adminMsg, env.privateFields(env.chat.Id, "a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlActiveFloor, "v", "0"))
+	env.pressPrivate(allowedAdmin, adminMsg, env.privateFields(env.chat.Id, "a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlAmbient, "v", "1"))
+	if ans, alert := env.lastAnswer(); !alert || !strings.Contains(ans, staffMarker("settings_pc_need_owner_conv_log")) {
+		t.Errorf("ax with log=false answered (%q, alert=%v), want settings_pc_need_owner_conv_log", ans, alert)
 	}
 	env.pressPrivate(allowedAdmin, adminMsg, env.privateFields(env.chat.Id, "a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlPMBrief, "v", "1"))
 	if ans, alert := env.lastAnswer(); !alert || !strings.Contains(ans, staffMarker("settings_pc_need_owner_log")) {
@@ -1168,10 +1174,15 @@ func TestSettingsPresenceRoomCatchup(t *testing.T) {
 	if got := settingsPresenceStored(t, env.chat.Id); !got.PMBriefReact || got.AmbientContext || got.ActiveFloor {
 		t.Fatalf("with conv=false log=true after pb=1: %+v", got)
 	}
-	for _, ctrl := range []string{settingsPresenceControlAmbient, settingsPresenceControlActiveFloor} {
-		env.pressPrivate(allowedAdmin, adminMsg, env.privateFields(env.chat.Id, "a", settingsActToggle, "p", settingsPagePresence, "t", ctrl, "v", "1"))
-		if ans, alert := env.lastAnswer(); !alert || !strings.Contains(ans, staffMarker("settings_pc_need_owner_conv_log")) {
-			t.Errorf("%s with conv=false answered (%q, alert=%v), want settings_pc_need_owner_conv_log", ctrl, ans, alert)
+	for _, tc := range []struct {
+		ctrl, alertKey string
+	}{
+		{settingsPresenceControlAmbient, "settings_pc_need_owner_conv_log"},
+		{settingsPresenceControlActiveFloor, "settings_pr_ai_need_owner"},
+	} {
+		env.pressPrivate(allowedAdmin, adminMsg, env.privateFields(env.chat.Id, "a", settingsActToggle, "p", settingsPagePresence, "t", tc.ctrl, "v", "1"))
+		if ans, alert := env.lastAnswer(); !alert || !strings.Contains(ans, staffMarker(tc.alertKey)) {
+			t.Errorf("%s with conv=false answered (%q, alert=%v), want %s", tc.ctrl, ans, alert, tc.alertKey)
 		}
 	}
 

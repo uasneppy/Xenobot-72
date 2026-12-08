@@ -132,10 +132,11 @@ func chatTryVocative(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {
 func chatTryActiveFloor(b *gotgbot.Bot, ctx *ext.Context, userID int64) {
 	msg := ctx.EffectiveMessage
 	chat := ctx.EffectiveChat
-	if chatIsStaleMessage(msg) || chatReplyTargetsOtherUser(msg, b.Id) || !chatMessageHasContent(msg) {
+	if chatIsStaleMessage(msg) || presenceIsStaffGroupMemo(ctx, chat.Id) {
 		return
 	}
-	if presenceIsStaffGroupMemo(ctx, chat.Id) {
+	sideReply := chatReplyTargetsOtherUser(msg, b.Id)
+	if !sideReply && !chatMessageHasContent(msg) {
 		return
 	}
 	pres, err := presenceSettingsOnce(ctx, chat.Id, chatWatchTimeout)
@@ -143,28 +144,33 @@ func chatTryActiveFloor(b *gotgbot.Bot, ctx *ext.Context, userID int64) {
 		return
 	}
 	client := chatRedisClient()
-	if client == nil {
-		return
-	}
 	threadID := chatMessageThreadID(msg)
 	if !chatActiveFloorOpen(context.Background(), client, chat.Id, threadID) {
 		return
 	}
-	gate, provider, authority := chatAccept(b, chat.Id, userID)
-	if gate != chatGateOpen || presenceIsLockedDown(chat.Id) || chatBreaker(provider).isPaused(chat.Id, raidNow()) {
+	if sideReply {
+		chatClearActiveFloor(context.Background(), client, chat.Id, threadID)
 		return
 	}
-	if !chatTryCooldown(client, chat.Id, userID) || !chatActiveFloorBudgetOpen(client, chat.Id, userID) {
+	chatAdmitActiveFloor(b, ctx, client, msg, chat.Id, threadID, userID)
+}
+
+func chatAdmitActiveFloor(b *gotgbot.Bot, ctx *ext.Context, client *redis.Client, msg *gotgbot.Message, chatID, threadID, userID int64) {
+	gate, provider, authority := chatAccept(b, chatID, userID)
+	if gate != chatGateOpen || presenceIsLockedDown(chatID) || chatBreaker(provider).isPaused(chatID, raidNow()) {
 		return
 	}
-	if !chatTakeActiveFloorBurst(client, chat.Id, threadID) {
+	if !chatTryCooldown(client, chatID, userID) || !chatActiveFloorBudgetOpen(client, chatID, userID) {
+		return
+	}
+	if !chatTakeActiveFloorBurst(client, chatID, threadID) {
 		return
 	}
 	job := chatJobOf(b, msg, userID, provider)
 	job.authority = authority
 	job.activeFloor = true
 	if !chatEnqueue(job) {
-		chatReleaseActiveFloorBurst(client, chat.Id, threadID)
+		chatReleaseActiveFloorBurst(client, chatID, threadID)
 		return
 	}
 	if ctx.Data == nil {

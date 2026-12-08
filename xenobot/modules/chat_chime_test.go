@@ -1114,6 +1114,36 @@ func TestChatChimeMediaPipeline(t *testing.T) {
 			t.Errorf("GIF chime prompt missing FrameNote:\n%s", calls[1].User)
 		}
 	})
+
+	t.Run("sheds queued media job when ChimeMedia is turned off before worker runs", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		if err := presence.SetChimeMedia(ctx, env.chatID, false, 1); err != nil {
+			t.Fatal(err)
+		}
+		installChimeMediaFiles(t, env, map[string][]byte{"p800": photoJPEG})
+		alice := env.member("Alice")
+		photo := env.message(alice, "")
+		photo.Photo = photoSizes()
+		job := env.job(photo, chatprompt.ChimeMessage, presence.ChimeModeOften)
+		job.media = &chatMediaRef{Kind: chatMediaImage, FileID: "p800"}
+		job.mediaKind = "photo"
+		job.visionCooldownTaken = true
+		if err := env.mr.Set(presenceChimeVisionCooldownKey(env.chatID), "1"); err != nil {
+			t.Fatal(err)
+		}
+
+		chatChimeProcessJob(job)
+
+		if got := len(env.client.callsFor("getFile")); got != 0 {
+			t.Fatalf("getFile calls = %d, want 0 when ChimeMedia disabled while queued", got)
+		}
+		if got := len(env.provider.calls()); got != 0 {
+			t.Fatalf("provider calls = %d, want 0 when ChimeMedia disabled while queued", got)
+		}
+		if env.mr.Exists(presenceChimeVisionCooldownKey(env.chatID)) {
+			t.Error("vision cooldown not released when ChimeMedia disabled while queued")
+		}
+	})
 }
 
 func TestChatChimeMediaFeatherlessFallbackAndGuard(t *testing.T) {

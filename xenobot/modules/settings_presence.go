@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"strconv"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -447,32 +448,63 @@ func settingsPresenceMainState(_ *gotgbot.Bot, tr *i18n.Translator, group *gotgb
 	return settingsText(tr, "settings_state_presence_on", i18n.TranslationParams{"n": active}), true
 }
 
-func settingsPresenceCountActive(groupID int64, stored presence.Settings) int {
-	aiReactOn := settingsPresenceNormalizeAIReactMode(stored.AIReactMode) != presence.AIReactModeOff
-	var convUnlocked, logUnlocked bool
-	if aiReactOn || stored.AmbientContext || stored.ActiveFloor || stored.VocativeEnabled || stored.PMBriefReact || stored.ReferendumEnabled || stored.InspectEnabled || stored.ChimeMode != presence.ChimeModeOff {
-		if cu, lu, lockErr := settingsPresenceChatLocks(groupID); lockErr == nil {
-			convUnlocked, logUnlocked = cu, lu
+func settingsPresenceCountFlags(flags ...bool) int {
+	n := 0
+	for _, on := range flags {
+		if on {
+			n++
 		}
 	}
-	active := 0
-	for _, on := range []bool{
+	return n
+}
+
+func settingsPresenceActiveLocks(groupID int64, stored presence.Settings, aiReactOn bool) (bool, bool) {
+	needsLocks := slices.Contains([]bool{
+		aiReactOn,
+		stored.AmbientContext,
+		stored.ActiveFloor,
+		stored.VocativeEnabled,
+		stored.PMBriefReact,
+		stored.ReferendumEnabled,
+		stored.InspectEnabled,
+		stored.ChimeMode != presence.ChimeModeOff,
+	}, true)
+	if !needsLocks {
+		return false, false
+	}
+	convUnlocked, logUnlocked, err := settingsPresenceChatLocks(groupID)
+	if err != nil {
+		return false, false
+	}
+	return convUnlocked, logUnlocked
+}
+
+func settingsPresenceCountActive(groupID int64, stored presence.Settings) int {
+	aiReactOn := settingsPresenceNormalizeAIReactMode(stored.AIReactMode) != presence.AIReactModeOff
+	convUnlocked, logUnlocked := settingsPresenceActiveLocks(groupID, stored, aiReactOn)
+	active := settingsPresenceCountFlags(
 		stored.ConsensusEnabled,
 		stored.RetractEnabled,
-		aiReactOn && convUnlocked,
 		stored.CatStickerEnabled,
 		stored.ArchiveEnabled && stored.ArchiveChatID != 0,
-		stored.AmbientContext && convUnlocked && logUnlocked,
-		stored.ActiveFloor && convUnlocked && logUnlocked,
-		stored.VocativeEnabled && convUnlocked,
-		stored.PMBriefReact && logUnlocked,
-		stored.ReferendumEnabled && convUnlocked,
-		stored.InspectEnabled && convUnlocked,
-		stored.ChimeMode != presence.ChimeModeOff && convUnlocked && logUnlocked,
-	} {
-		if on {
-			active++
-		}
+	)
+	if convUnlocked {
+		active += settingsPresenceCountFlags(
+			aiReactOn,
+			stored.ActiveFloor,
+			stored.VocativeEnabled,
+			stored.ReferendumEnabled,
+			stored.InspectEnabled,
+		)
+	}
+	if logUnlocked {
+		active += settingsPresenceCountFlags(stored.PMBriefReact)
+	}
+	if convUnlocked && logUnlocked {
+		active += settingsPresenceCountFlags(
+			stored.AmbientContext,
+			stored.ChimeMode != presence.ChimeModeOff,
+		)
 	}
 	return active
 }
@@ -1165,7 +1197,7 @@ func settingsPresenceSetAmbient(p *settingsPress, value string) *settingsScreen 
 
 func settingsPresenceSetActiveFloor(p *settingsPress, value string) *settingsScreen {
 	return settingsPresenceSetRoomToggle(
-		p, value, settingsPresenceNeedConvAndLog,
+		p, value, settingsPresenceNeedConv,
 		func(s presence.Settings) bool { return s.ActiveFloor },
 		func(ctx context.Context, enabled bool) presenceApplyResult {
 			return applyPresenceActiveFloor(ctx, p.group.Id, enabled, p.query.From.Id)

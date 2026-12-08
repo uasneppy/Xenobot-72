@@ -143,11 +143,23 @@ func newShowsUpE2E(t *testing.T, menu func(e *showsUpE2E), controls ...string) *
 	e.controlTap(t, "tg", settingsChatControlLog, "message log toggle")
 	e.tapMarked(t, "settings_btn_chat_presence")
 	e.tapMarked(t, "settings_btn_pr_gestures")
+	onRituals := false
 	for _, control := range controls {
+		isRitual := control == settingsPresenceControlMorning || control == settingsPresenceControlNight
+		if isRitual && !onRituals {
+			e.tapMarked(t, "settings_btn_pa_rituals")
+			onRituals = true
+		} else if !isRitual && onRituals {
+			e.tapMarked(t, "settings_btn_back")
+			onRituals = false
+		}
 		if control == settingsPresenceControlHighlight {
 			settingsGesturesLinkArchive(t, chatID)
 		}
 		e.controlTap(t, settingsActToggle, control, control+" toggle")
+	}
+	if onRituals {
+		e.tapMarked(t, "settings_btn_back")
 	}
 	stored := settingsPresenceStored(t, chatID)
 	on := map[string]bool{

@@ -474,4 +474,28 @@ func TestSettingsGesturesMedia(t *testing.T) {
 			t.Errorf("SetMediaLabel error drew:\n%s", text)
 		}
 	})
+
+	t.Run("GIF upload extracts canonical mood from caption and scrubs blocked captions", func(t *testing.T) {
+		gifWith := func(unique, caption string) *gotgbot.Message {
+			m := settingsMediaGIF(unique)
+			m.Caption = caption
+			return &m
+		}
+		for _, tc := range []struct {
+			caption string
+			want    string
+		}{
+			{"😂", banterMoodLaugh},
+			{"great hype 🔥", banterMoodHype},
+			{"applause", banterMoodApplause},
+			{"just a random caption", ""},
+			{"nigger 😂", ""},
+			{"", ""},
+		} {
+			item, ok := settingsMediaItemOf(gifWith("cap-u", tc.caption), 42)
+			if !ok || item.Label != tc.want {
+				t.Errorf("settingsMediaItemOf(caption=%q) = (%+v, %v), want Label=%q", tc.caption, item, ok, tc.want)
+			}
+		}
+	})
 }

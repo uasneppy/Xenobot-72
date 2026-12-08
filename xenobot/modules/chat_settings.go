@@ -330,7 +330,13 @@ func chatWipeMemory(chatID int64) {
 	if client == nil {
 		return
 	}
-	keys := []string{chatHistoryKey(chatID), chatMineKey(chatID), chatHistoryThreadsKey(chatID)}
+	keys := []string{
+		chatHistoryKey(chatID),
+		chatMineKey(chatID),
+		chatHistoryThreadsKey(chatID),
+		presenceActiveFloorKey(chatID, 0),
+		presenceActiveFloorBurstKey(chatID, 0),
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
 	tids, err := client.SMembers(ctx, chatHistoryThreadsKey(chatID)).Result()
 	cancel()
@@ -339,7 +345,11 @@ func chatWipeMemory(chatID int64) {
 	} else {
 		for _, s := range tids {
 			if tid, parseErr := strconv.ParseInt(s, 10, 64); parseErr == nil && tid > 0 {
-				keys = append(keys, chatHistoryThreadKey(chatID, tid))
+				keys = append(keys,
+					chatHistoryThreadKey(chatID, tid),
+					presenceActiveFloorKey(chatID, tid),
+					presenceActiveFloorBurstKey(chatID, tid),
+				)
 			}
 		}
 	}

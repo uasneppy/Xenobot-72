@@ -223,6 +223,29 @@ func showsUpCleanMediaMood(label string) string {
 	return cleaned
 }
 
+// showsUpCanonicalMood matches cleaned emoji or keyword text against the 5 canonical mood clusters.
+func showsUpCanonicalMood(cleaned string) (string, bool) {
+	noVS := strings.ReplaceAll(cleaned, "\uFE0F", "")
+	if m, ok := banterEmojiMoods[noVS]; ok {
+		return m, true
+	}
+	lower := strings.ToLower(noVS)
+	if m, ok := banterWordMoods[lower]; ok {
+		return m, true
+	}
+	for _, r := range noVS {
+		if m, ok := banterEmojiMoods[string(r)]; ok {
+			return m, true
+		}
+	}
+	for _, tok := range strings.Fields(lower) {
+		if m, ok := banterWordMoods[tok]; ok {
+			return m, true
+		}
+	}
+	return "", false
+}
+
 // showsUpMediaMoodCluster maps a media label (emoji or tag text) to a canonical mood cluster or
 // cleaned lowercase keyword, returning "" when empty or blocked by lexguard.
 func showsUpMediaMoodCluster(label string) string {
@@ -230,23 +253,8 @@ func showsUpMediaMoodCluster(label string) string {
 	if cleaned == "" {
 		return ""
 	}
-	noVS := strings.ReplaceAll(cleaned, "\uFE0F", "")
-	if m, ok := banterEmojiMoods[noVS]; ok {
+	if m, ok := showsUpCanonicalMood(cleaned); ok {
 		return m
-	}
-	lower := strings.ToLower(noVS)
-	if m, ok := banterWordMoods[lower]; ok {
-		return m
-	}
-	for _, r := range noVS {
-		if m, ok := banterEmojiMoods[string(r)]; ok {
-			return m
-		}
-	}
-	for _, tok := range strings.Fields(lower) {
-		if m, ok := banterWordMoods[tok]; ok {
-			return m
-		}
 	}
 	return strings.ToLower(cleaned)
 }

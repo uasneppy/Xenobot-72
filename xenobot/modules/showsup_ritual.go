@@ -67,7 +67,7 @@ var (
 	showsUpRitualSeenTTL    = 36 * time.Hour
 	showsUpRitualLastTTL    = 72 * time.Hour
 	// showsUpDigestMinMessages is the minimum weekly log activity needed to post a Weekly Facility Digest.
-	showsUpDigestMinMessages = 3
+	showsUpDigestMinMessages = 20
 	// showsUpRitualPage is how many groups one tick lists.
 	showsUpRitualPage = 500
 	// chatRitualChatHourlyBudget is the ritual calls one group may cost in one UTC hour
@@ -872,6 +872,7 @@ func chatIsThreadNotFound(err error) bool {
 	return strings.Contains(desc, "message thread not found") ||
 		strings.Contains(desc, "thread not found") ||
 		strings.Contains(desc, "topic_deleted") ||
+		strings.Contains(desc, "topic_closed") ||
 		strings.Contains(desc, "topic closed") ||
 		strings.Contains(desc, "thread_id_invalid")
 }

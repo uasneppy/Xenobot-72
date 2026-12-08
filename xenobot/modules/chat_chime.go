@@ -222,6 +222,46 @@ func chatChimeCandidate(b *gotgbot.Bot, ctx *ext.Context) (chatChimeCand, bool) 
 	}, true
 }
 
+func chatChimeWatchSettings(ctx *ext.Context, cand chatChimeCand) (presence.Settings, chimeProfile, string, bool) {
+	chat := ctx.EffectiveChat
+	pres, err := presenceSettingsOnce(ctx, chat.Id, chatWatchTimeout)
+	if err != nil || !presence.ValidChimeMode(pres.ChimeMode) || pres.ChimeMode == presence.ChimeModeOff {
+		return presence.Settings{}, chimeProfile{}, "", false
+	}
+	if cand.media != nil && !pres.ChimeMedia {
+		return presence.Settings{}, chimeProfile{}, "", false
+	}
+	profile, ok := chimeProfiles[pres.ChimeMode]
+	if !ok {
+		return presence.Settings{}, chimeProfile{}, "", false
+	}
+	lookupCtx, cancel := context.WithTimeout(context.Background(), chatWatchTimeout)
+	defer cancel()
+	conv, err := chatSettingsLookup(lookupCtx, chat.Id)
+	if err != nil || !conv.Enabled || !conv.LogEnabled || !chatProviderConfigured(conv.Provider) {
+		return presence.Settings{}, chimeProfile{}, "", false
+	}
+	return pres, profile, conv.Provider, true
+}
+
+func chatChimeWatchTakeGates(client *redis.Client, chatID int64, cand chatChimeCand, pres presence.Settings, profile chimeProfile) ([]string, bool) {
+	if cand.media != nil && chimeHasVisionCooldown(client, chatID) {
+		return nil, false
+	}
+	lookupCtx, cancel := context.WithTimeout(context.Background(), chatWatchTimeout)
+	defer cancel()
+	win, matched := chatChimeRollWin(cand, pres.ChimeTopicList(), profile.chancePct)
+	day := chimeDayOf(lookupCtx, chatID)
+	if !chimeTakeGate(client, chatID, cand.userID, profile, win, day) {
+		return nil, false
+	}
+	if cand.media != nil && !chimeTakeVisionCooldown(lookupCtx, client, chatID) {
+		chimeReleaseCooldowns(client, chatID, cand.userID)
+		return nil, false
+	}
+	return matched, true
+}
+
 // chatChimeWatch is the message path. It runs after the conversation watcher's own branches and before
 // the reaction watcher, with the cheapest checks first and no operational Redis I/O while chime-ins are
 // off, ChimeMedia is off for media, or the owner's conversations are off. It makes no provider call and downloads nothing.
@@ -231,53 +271,32 @@ func chatChimeWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	if !ok {
 		return
 	}
-	msg := ctx.EffectiveMessage
-	chat := ctx.EffectiveChat
-	pres, err := presenceSettingsOnce(ctx, chat.Id, chatWatchTimeout)
-	if err != nil || !presence.ValidChimeMode(pres.ChimeMode) || pres.ChimeMode == presence.ChimeModeOff {
-		return
-	}
-	if cand.media != nil && !pres.ChimeMedia {
-		return
-	}
-	profile, ok := chimeProfiles[pres.ChimeMode]
+	pres, profile, provider, ok := chatChimeWatchSettings(ctx, cand)
 	if !ok {
-		return
-	}
-	lookupCtx, cancel := context.WithTimeout(context.Background(), chatWatchTimeout)
-	defer cancel()
-	conv, err := chatSettingsLookup(lookupCtx, chat.Id)
-	if err != nil || !conv.Enabled || !conv.LogEnabled || !chatProviderConfigured(conv.Provider) {
 		return
 	}
 	client := presenceRedisClient()
 	if client == nil {
 		return
 	}
+	msg := ctx.EffectiveMessage
+	chat := ctx.EffectiveChat
 	if cand.media == nil && cand.hasText && chimeIsQuestion(cand.text) {
 		chimeScheduleQuestion(b, msg, cand.userID)
 	}
-	if cand.media != nil && chimeHasVisionCooldown(client, chat.Id) {
-		return
-	}
-	win, matched := chatChimeRollWin(cand, pres.ChimeTopicList(), profile.chancePct)
-	day := chimeDayOf(lookupCtx, chat.Id)
-	if !chimeTakeGate(client, chat.Id, cand.userID, profile, win, day) {
-		return
-	}
-	if cand.media != nil && !chimeTakeVisionCooldown(lookupCtx, client, chat.Id) {
-		chimeReleaseCooldowns(client, chat.Id, cand.userID)
+	matched, ok := chatChimeWatchTakeGates(client, chat.Id, cand, pres, profile)
+	if !ok {
 		return
 	}
 	job := chatChimeJob{
 		bot: b, chatID: chat.Id, chatTitle: chat.Title, userID: cand.userID, messageID: msg.MessageId,
-		threadID: chatMessageThreadID(msg), provider: conv.Provider, mode: pres.ChimeMode, kind: chatprompt.ChimeMessage,
-		turn:          chatprompt.Turn{Name: ctx.EffectiveSender.User.FirstName, Text: cand.text},
-		media:         cand.media,
-		mediaKind:     cand.mediaKind,
-		caption:       cand.caption,
-		hasText:       cand.hasText,
-		matchedTopics: matched,
+		threadID: chatMessageThreadID(msg), provider: provider, mode: pres.ChimeMode, kind: chatprompt.ChimeMessage,
+		turn:                chatprompt.Turn{Name: ctx.EffectiveSender.User.FirstName, Text: cand.text},
+		media:               cand.media,
+		mediaKind:           cand.mediaKind,
+		caption:             cand.caption,
+		hasText:             cand.hasText,
+		matchedTopics:       matched,
 		visionCooldownTaken: cand.media != nil,
 	}
 	if !chatChimeEnqueue(job) {
@@ -342,6 +361,9 @@ func chatChimeSettings(ctx context.Context, job *chatChimeJob) (chimeProfile, ch
 	pres, err := presenceSettingsGet(ctx, job.chatID)
 	if err != nil || !presence.ValidChimeMode(pres.ChimeMode) || pres.ChimeMode == presence.ChimeModeOff {
 		return chimeProfile{}, chimeShedBecause("chime-ins off or unreadable")
+	}
+	if job.media != nil && !pres.ChimeMedia {
+		return chimeProfile{}, chimeShedBecause("chime media off")
 	}
 	profile, ok := chimeProfiles[pres.ChimeMode]
 	if !ok {

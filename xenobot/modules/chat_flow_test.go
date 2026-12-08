@@ -207,6 +207,35 @@ func TestChatFlowActiveFloorLifecycle(t *testing.T) {
 			t.Fatalf("sends = %q, want lexguard-recovered reply", sends)
 		}
 	})
+
+	t.Run("human-to-human reply closes active floor early", func(t *testing.T) {
+		env := newChatFlowEnv(t)
+		alice, bob, carol := env.member("Alice"), env.member("Bob"), env.member("Carol")
+
+		env.deliver(env.mention(alice, "status?"))
+		if !env.mr.Exists(presenceActiveFloorKey(env.chatID, 0)) {
+			t.Fatal("floor did not open after mention")
+		}
+		env.mr.FastForward(time.Second)
+
+		// Bob replies to Alice (human-to-human): floor and burst keys close immediately with 0 provider calls.
+		sideReply := env.message(bob, "Alice, did you restart the pump?")
+		sideReply.ReplyToMessage = &gotgbot.Message{MessageId: 400, Date: sideReply.Date, Chat: sideReply.Chat, From: alice, Text: "hi"}
+		env.deliver(sideReply)
+		if len(env.provider.calls()) != 1 {
+			t.Fatalf("human-to-human reply triggered provider (%d calls)", len(env.provider.calls()))
+		}
+		if env.mr.Exists(presenceActiveFloorKey(env.chatID, 0)) || env.mr.Exists(presenceActiveFloorBurstKey(env.chatID, 0)) {
+			t.Fatal("human-to-human reply did not close floor and burst keys early")
+		}
+
+		// Carol's follow-up unaddressed message stays silent because the floor closed early.
+		env.mr.FastForward(time.Second)
+		env.deliver(env.message(carol, "wait what happened?"))
+		if len(env.provider.calls()) != 1 {
+			t.Fatalf("unaddressed message entered after early floor close (%d calls)", len(env.provider.calls()))
+		}
+	})
 }
 
 func TestChatFlowZeroGetChatMemberWhenIdle(t *testing.T) {
@@ -227,7 +256,7 @@ func TestChatFlowZeroGetChatMemberWhenIdle(t *testing.T) {
 		t.Fatalf("idle chatter with ActiveFloor=true triggered %d getChatMember calls, want 0", got-before)
 	}
 
-	// 2. Open floor via owner, then deliver side-reply targeting another human -> 0 getChatMember calls.
+	// 2. Open floor via owner, then deliver side-reply targeting another human -> 0 getChatMember calls and floor closed.
 	env.deliver(env.mention(owner, "open floor"))
 	before = len(env.client.callsFor("getChatMember"))
 	sideReply := env.message(plain, "replying to bob")
@@ -238,6 +267,9 @@ func TestChatFlowZeroGetChatMemberWhenIdle(t *testing.T) {
 	}
 	if len(env.provider.calls()) != 1 {
 		t.Fatalf("side-reply triggered provider (%d calls)", len(env.provider.calls()))
+	}
+	if env.mr.Exists(presenceActiveFloorKey(env.chatID, 0)) {
+		t.Fatal("side-reply did not close active floor early")
 	}
 
 	// 3. ActiveFloor=false -> 0 getChatMember and 0 Redis calls on unaddressed chatter.

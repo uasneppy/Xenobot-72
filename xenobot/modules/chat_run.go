@@ -347,8 +347,10 @@ func chatResetActiveFloorBurst(ctx context.Context, chatID, threadID int64) {
 }
 
 // chatClearActiveFloor closes the active-floor window and resets its burst counter in Redis.
-func chatClearActiveFloor(ctx context.Context, chatID, threadID int64) {
-	client := chatRedisClient()
+func chatClearActiveFloor(ctx context.Context, client *redis.Client, chatID, threadID int64) {
+	if client == nil {
+		client = chatRedisClient()
+	}
 	if client == nil {
 		return
 	}
@@ -403,43 +405,40 @@ func chatLoadMediaForJob(ctx, root context.Context, client *redis.Client, job ch
 	return media, true
 }
 
-// chatProcessJob prepares and sends one reply.
-func chatProcessJob(job chatJob) {
-	root := chatContext()
-	ctx, cancel := context.WithTimeout(root, chatJobTimeout)
-	defer cancel()
-	fields := log.Fields{"chat_id": job.chatID, "user_id": job.userID}
-
+func chatAdmitAndReserve(ctx, root context.Context, job *chatJob) (*redis.Client, *memberReqAIBreaker, bool) {
 	client := chatRedisClient()
 	if client == nil || !chatProviderConfigured(job.provider) {
 		chatShedCount.Add(1)
-		return
+		return nil, nil, false
 	}
 	if !chatTakeCooldown(ctx, client, job.chatID, job.userID) {
 		chatShedCount.Add(1)
-		return
+		return nil, nil, false
 	}
 	// A bare sticker or GIF reply may be answered in kind (P39-11): before the breaker and the budgets, so it costs no
 	// provider unit; the branch reports whether the job is over.
-	if job.banterKind != "" && showsUpBanter(ctx, root, client, &job) {
-		return
+	if job.banterKind != "" && showsUpBanter(ctx, root, client, job) {
+		return nil, nil, false
 	}
 	breaker := chatBreaker(job.provider)
 	if breaker.isPaused(job.chatID, raidNow()) {
 		chatShedCount.Add(1)
-		chatMaybeSayGated(ctx, client, job, chatSaidMalfunction, "chat_reply_malfunction", chatMalfunctionGate)
-		return
+		chatMaybeSayGated(ctx, client, *job, chatSaidMalfunction, "chat_reply_malfunction", chatMalfunctionGate)
+		return nil, nil, false
 	}
 	switch chatReserve(client, job.chatID, job.userID) {
 	case chatBudgetCapped:
 		chatCappedCount.Add(1)
-		chatMaybeSayGated(ctx, client, job, chatSaidAllowance, "chat_reply_allowance", chatAllowanceGate)
-		return
+		chatMaybeSayGated(ctx, client, *job, chatSaidAllowance, "chat_reply_allowance", chatAllowanceGate)
+		return nil, nil, false
 	case chatBudgetFault:
 		chatShedCount.Add(1)
-		return
+		return nil, nil, false
 	}
+	return client, breaker, true
+}
 
+func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job *chatJob) (string, string, chatRequest, bool, bool) {
 	// Directive trust is judged here, after the cooldown and the budgets, so where everyone may talk a
 	// flood of messages never becomes a flood of lookups.
 	job.speakerTrusted = chatSpeakerTrusted(ctx, job.bot, job.chatID, job.userID, job.authority)
@@ -450,7 +449,7 @@ func chatProcessJob(job chatJob) {
 	}
 	job.lore = chatLoreFor(ctx, job.chatID)
 	if !job.activeFloor {
-		chatSendTyping(ctx, job.bot, job)
+		chatSendTyping(ctx, job.bot, *job)
 	}
 	languageCode, languageOwn := chatLanguageName(ctx, job.chatID)
 	history, historyIDs := chatReadHistoryWithIDsThread(ctx, client, job.chatID, job.threadID)
@@ -458,15 +457,48 @@ func chatProcessJob(job chatJob) {
 		job.quoted = nil
 	}
 	history = chatDropForeignBotTurns(history, languageCode)
-	ambient := chatAmbientContextTurns(ctx, client, job, historyIDs)
-	media, ok := chatLoadMediaForJob(ctx, root, client, job)
+	ambient := chatAmbientContextTurns(ctx, client, *job, historyIDs)
+	media, ok := chatLoadMediaForJob(ctx, root, client, *job)
 	if !ok {
-		return
+		return "", "", chatRequest{}, false, false
 	}
 	// The reply's voice reads the group's presence settings here, once per job (reused by request building), so the
 	// rituals' note of a member's message below costs no read of its own.
-	_, _ = chatJobPresence(ctx, &job)
-	request := chatBuildRequest(ctx, job, job.bot.Username, ambient, history, media)
+	_, _ = chatJobPresence(ctx, job)
+	request := chatBuildRequest(ctx, *job, job.bot.Username, ambient, history, media)
+	return languageCode, languageOwn, request, memories, true
+}
+
+func chatHandleRunOutcome(ctx context.Context, client *redis.Client, job chatJob, outcome chatRunOutcome) bool {
+	switch outcome {
+	case chatRunSend:
+		return true
+	case chatRunShed:
+		chatShedCount.Add(1)
+	case chatRunSilence:
+		chatClearActiveFloor(ctx, client, job.chatID, job.threadID)
+	case chatRunMalfunction:
+		chatFailedCount.Add(1)
+		chatMaybeSayGated(ctx, client, job, chatSaidMalfunction, "chat_reply_malfunction", chatMalfunctionGate)
+	}
+	return false
+}
+
+// chatProcessJob prepares and sends one reply.
+func chatProcessJob(job chatJob) {
+	root := chatContext()
+	ctx, cancel := context.WithTimeout(root, chatJobTimeout)
+	defer cancel()
+	fields := log.Fields{"chat_id": job.chatID, "user_id": job.userID}
+
+	client, breaker, ok := chatAdmitAndReserve(ctx, root, &job)
+	if !ok {
+		return
+	}
+	languageCode, languageOwn, request, memories, ok := chatPrepareJobRequest(ctx, root, client, &job)
+	if !ok {
+		return
+	}
 	answer, err := chatConverse(ctx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, request)
 	if err != nil {
 		if root.Err() != nil || errors.Is(err, context.Canceled) {
@@ -486,23 +518,12 @@ func chatProcessJob(job chatJob) {
 		return
 	}
 	if job.activeFloor && chatIsSilenceReply(answer.Text) {
-		chatClearActiveFloor(ctx, job.chatID, job.threadID)
+		chatClearActiveFloor(ctx, client, job.chatID, job.threadID)
 		return
 	}
 
 	text, outcome := chatRunPrepareReply(ctx, root, job, fields, languageCode, languageOwn, request, &answer)
-	switch outcome {
-	case chatRunShed:
-		chatShedCount.Add(1)
-		return
-	case chatRunDropped:
-		return
-	case chatRunSilence:
-		chatClearActiveFloor(ctx, job.chatID, job.threadID)
-		return
-	case chatRunMalfunction:
-		chatFailedCount.Add(1)
-		chatMaybeSayGated(ctx, client, job, chatSaidMalfunction, "chat_reply_malfunction", chatMalfunctionGate)
+	if !chatHandleRunOutcome(ctx, client, job, outcome) {
 		return
 	}
 	chatFinishSendAndRecord(ctx, client, job, fields, text, answer, memories)
