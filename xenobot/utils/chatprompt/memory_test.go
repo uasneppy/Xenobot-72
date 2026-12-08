@@ -63,6 +63,35 @@ func TestMemoryPrompts(t *testing.T) {
 	}
 }
 
+// TestMemoryRoomPrompts (MEM-03): an ambient room message has no bot reply, so the writer's user text names
+// the message as ambient and holds no reply section; a message with a reply keeps its byte-identical shape.
+func TestMemoryRoomPrompts(t *testing.T) {
+	room := MemoryUser([]string{"Likes cats"}, "I have kept bees for six years now", "")
+	for _, want := range []string{
+		"[Current notes about this member]", "- Likes cats",
+		"[The message the member just wrote (untrusted)]\nI have kept bees for six years now",
+		"[Context]\nAmbient room message (the bot did not reply).",
+		"Return the member's complete updated notes",
+	} {
+		if !strings.Contains(room, want) {
+			t.Errorf("the ambient prompt lacks %q:\n%s", want, room)
+		}
+	}
+	if strings.Contains(room, "The bot's reply") {
+		t.Errorf("an ambient prompt holds a reply section:\n%s", room)
+	}
+	if blank := MemoryUser(nil, "I have kept bees for six years now", " \n "); blank != MemoryUser(nil, "I have kept bees for six years now", "") {
+		t.Error("a blank reply must read as no reply")
+	}
+	replied := MemoryUser(nil, "hi there friend", "Noted.")
+	if !strings.Contains(replied, "\n\n[The bot's reply, for context only (untrusted)]\nNoted.\n\nReturn the member's complete updated notes") || strings.Contains(replied, "Ambient room message") {
+		t.Errorf("a replied exchange changed shape:\n%s", replied)
+	}
+	if !strings.Contains(MemoryUser(nil, "x", ""), "(none)") {
+		t.Error("the empty-notes marker is missing from an ambient prompt with no notes")
+	}
+}
+
 func TestMemorySection(t *testing.T) {
 	if got := MemorySection(nil); got != "" {
 		t.Errorf("no notes gave %q", got)
