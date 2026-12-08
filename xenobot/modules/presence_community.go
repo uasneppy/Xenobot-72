@@ -304,7 +304,6 @@ func chatCommunityBirthdayRun(ctx, root context.Context, client *redis.Client, t
 		return showsUpRitualGiveBack, "switch off"
 	}
 	task.threadID, task.threadFromSettings = settings.RitualThreadID, true
-	listedAt := showsUpNow().Unix()
 	local := now.In(loc)
 	month, dayOfMonth, feb29 := showsUpBirthdayCelebrationDay(local)
 	rows, err := communityBirthdayList(ctx, task.chatID, month, dayOfMonth, feb29, local.Year(), birthdayListLimit)
@@ -315,7 +314,7 @@ func chatCommunityBirthdayRun(ctx, root context.Context, client *redis.Client, t
 	if len(rows) == 0 {
 		return showsUpRitualKeep, "nobody today"
 	}
-	claimed, unknownSeen := communityBirthdayClaimAll(ctx, client, task, rows, listedAt, local.Year())
+	claimed, unknownSeen := communityBirthdayClaimAll(ctx, client, task, rows, local.Year())
 	if len(claimed) == 0 {
 		if unknownSeen {
 			chatCommunitySkipped(chatCommunityBirthday)
@@ -367,15 +366,16 @@ func communityBirthdayReleaseDay(ctx context.Context, client *redis.Client, task
 }
 
 // communityBirthdayClaimAll walks the listed members and claims each one it may name. A member with a forget marker at or
-// after the listing is skipped; a member whose live status is gone has their row deleted; one whose status cannot be read
+// after the moment their date was saved (a /forgetme or a seen leave whose birthday delete failed, or a /memories Clear
+// all) is skipped; a row an older build wrote has no saved time, and any marker counts for it; a member whose live status is gone has their row deleted; one whose status cannot be read
 // (or a bot account) is skipped, and unknownSeen then tells the caller that nobody-claimed is not a final answer. The
 // forget marker is read again after the claim, so a /forgetme that landed in between gives the claim back.
-func communityBirthdayClaimAll(ctx context.Context, client *redis.Client, task chatRitualTask, rows []birthdays.Birthday, listedAt int64, year int) (claimed []communityCelebrant, unknownSeen bool) {
+func communityBirthdayClaimAll(ctx context.Context, client *redis.Client, task chatRitualTask, rows []birthdays.Birthday, year int) (claimed []communityCelebrant, unknownSeen bool) {
 	for _, row := range rows {
 		if ctx.Err() != nil {
 			return claimed, true
 		}
-		if chatIsForgotten(ctx, client, task.chatID, row.UserID, listedAt) {
+		if chatIsForgotten(ctx, client, task.chatID, row.UserID, row.SetUnix) {
 			continue
 		}
 		member, err := communityMemberLookup(ctx, task.bot, task.chatID, row.UserID)
@@ -409,7 +409,7 @@ func communityBirthdayClaimAll(ctx context.Context, client *redis.Client, task c
 			continue
 		}
 		celebrant := communityCelebrant{user: user, previous: row.LastGreetedYear}
-		if chatIsForgotten(ctx, client, task.chatID, row.UserID, listedAt) {
+		if chatIsForgotten(ctx, client, task.chatID, row.UserID, row.SetUnix) {
 			communityBirthdayReleaseAll(ctx, task.chatID, year, []communityCelebrant{celebrant})
 			continue
 		}

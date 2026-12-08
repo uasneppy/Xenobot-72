@@ -52,8 +52,9 @@ func TestBirthdayRepository(t *testing.T) {
 		}
 	})
 
-	t.Run("Set and Get store a month and a day only", func(t *testing.T) {
+	t.Run("Set and Get store a month, a day and the moment of saving only", func(t *testing.T) {
 		chatID := birthdayChat(t)
+		before := time.Now().Unix()
 		if err := Set(ctx, chatID, 10, 3, 14); err != nil {
 			t.Fatal(err)
 		}
@@ -61,6 +62,10 @@ func TestBirthdayRepository(t *testing.T) {
 		if err != nil || !found {
 			t.Fatalf("Get = %+v, %v, %v", got, found, err)
 		}
+		if got.SetUnix < before || got.SetUnix > time.Now().Unix() {
+			t.Errorf("SetUnix = %d, want the moment of saving (since %d)", got.SetUnix, before)
+		}
+		got.SetUnix = 0
 		want := Birthday{ChatID: chatID, UserID: 10, Month: 3, Day: 14}
 		if got != want {
 			t.Errorf("Get = %+v, want %+v", got, want)
@@ -84,6 +89,30 @@ func TestBirthdayRepository(t *testing.T) {
 		got, _, _ := Get(ctx, chatID, 10)
 		if got.Day != 15 || got.LastGreetedYear != 2026 {
 			t.Errorf("after the update = %+v, want day 15 and year 2026 kept", got)
+		}
+	})
+
+	t.Run("a save again moves the saved time and an older row reads 0", func(t *testing.T) {
+		chatID := birthdayChat(t)
+		if err := Set(ctx, chatID, 10, 3, 14); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.DB.Model(&models.ChatMemberBirthday{}).Where("chat_id = ? AND user_id = ?", chatID, 10).Update("set_unix", 1000).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := Set(ctx, chatID, 10, 3, 15); err != nil {
+			t.Fatal(err)
+		}
+		got, _, _ := Get(ctx, chatID, 10)
+		if got.SetUnix <= 1000 || got.Day != 15 {
+			t.Errorf("after a save again = %+v, want the saved time moved forward and day 15", got)
+		}
+		if err := db.DB.Model(&models.ChatMemberBirthday{}).Where("chat_id = ? AND user_id = ?", chatID, 10).Update("set_unix", 0).Error; err != nil {
+			t.Fatal(err)
+		}
+		due, err := ListDue(ctx, chatID, 3, 15, false, 2026, 5)
+		if err != nil || len(due) != 1 || due[0].SetUnix != 0 {
+			t.Errorf("ListDue = %+v, %v, want the row with a saved time of 0", due, err)
 		}
 	})
 

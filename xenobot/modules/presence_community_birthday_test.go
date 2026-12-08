@@ -91,8 +91,17 @@ func (e *birthdayGreetingEnv) celebrant(month, day int) int64 {
 	if err := birthdays.Set(context.Background(), e.chatID, id, month, day); err != nil {
 		e.t.Fatalf("birthdays.Set: %v", err)
 	}
+	e.savedAt(id, e.clock().Add(-24*time.Hour).Unix())
 	e.fake.setStatus(id, "member")
 	return id
+}
+
+// savedAt makes a member's birthday read as saved at the unix time, so a forget marker can fall before or after it.
+func (e *birthdayGreetingEnv) savedAt(id, at int64) {
+	e.t.Helper()
+	if err := db.DB.Model(&models.ChatMemberBirthday{}).Where("chat_id = ? AND user_id = ?", e.chatID, id).Update("set_unix", at).Error; err != nil {
+		e.t.Fatalf("set_unix: %v", err)
+	}
 }
 
 // tick runs one tick of the Shows Up loop and waits for the jobs it handed to the lane.
@@ -662,4 +671,35 @@ func TestBirthdayGreetingRetriesRemaining(t *testing.T) {
 			t.Fatal("a tick after everyone was greeted sent more or left the day unclaimed")
 		}
 	})
+}
+
+// TestBirthdayGreetingForgetMarkerAgainstSavedTime: a forget marker that is older than the listing but at or after the
+// moment the date was saved still holds the greeting back (a /forgetme whose birthday delete failed), a date saved after
+// the marker is greeted, and a row from an older build with no saved time yields to any marker.
+func TestBirthdayGreetingForgetMarkerAgainstSavedTime(t *testing.T) {
+	env := newBirthdayGreetingEnv(t)
+	marked, resaved, legacy, plain := env.celebrant(12, 2), env.celebrant(12, 2), env.celebrant(12, 2), env.celebrant(12, 2)
+	now := env.clock().Unix()
+	env.savedAt(marked, now-10*86400)
+	env.savedAt(resaved, now-86400)
+	env.savedAt(legacy, 0)
+	for id, at := range map[int64]int64{marked: now - 5*86400, resaved: now - 5*86400, legacy: now - 40*86400} {
+		if err := env.rc.Set(context.Background(), chatForgetKey(env.chatID, id), at, time.Hour).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env.tick()
+	lines := env.greetings()
+	if len(lines) != 1 {
+		t.Fatalf("greetings = %d, want 1", len(lines))
+	}
+	text := fmt.Sprint(lines[0]["text"])
+	for id, want := range map[int64]bool{marked: false, resaved: true, legacy: false, plain: true} {
+		if got := strings.Contains(text, "id="+strconv.FormatInt(id, 10)+`"`); got != want {
+			t.Errorf("member %d named = %v, want %v", id, got, want)
+		}
+	}
+	if env.year(marked) != 0 || env.year(legacy) != 0 || env.year(resaved) != 2026 || env.year(plain) != 2026 {
+		t.Fatalf("years = %d, %d, %d, %d", env.year(marked), env.year(legacy), env.year(resaved), env.year(plain))
+	}
 }

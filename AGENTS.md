@@ -2035,7 +2035,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     `xenobot:presence:{<chat>}:rit:birthday:<yyyymmdd>` (36 h) untaken, the job not queued on this replica and no Staff Group or lockdown
     (both fail closed). `chatRitualRun` sends a kind `chatCommunityKind` accepts to `chatCommunityRun` first. `chatCommunityBirthdayRun`:
     window again; the day claim; Staff Group or lockdown (give back); the fresh switch (`communityBirthdaySwitch`); `birthdays.ListDue` over `chat_member_birthdays` (the
-    local month and day, 29 February members on 28 February of a common year, `birthdayListLimit` 25); per member the forget marker, a live
+    local month and day, 29 February members on 28 February of a common year, `birthdayListLimit` 25); per member the forget marker (`chatIsForgotten` against the row's `set_unix`: a marker at or after the moment the date was saved holds the greeting back, so a `/forgetme` or `/memories` Clear all whose birthday delete failed or was never made still silences it, while a date saved again afterwards is greeted; a row with `set_unix` 0 yields to any marker; the row is skipped, never deleted by the greeting, WR-03, `TestBirthdayGreetingForgetMarkerAgainstSavedTime`), a live
     `getChatMember` (`gone` deletes the row, unknown skips and keeps the day open: nobody named gives the day claim back, and a post that named only some of them, because one was unconfirmed or the listing stopped at `birthdayListLimit`, gives the day claim back too while the year claims stay, so the next tick inside the window greets only those still waiting, WR-01, `TestBirthdayGreetingRetriesRemaining`), a bot skipped, the PostgreSQL year claim
     (`birthdays.ClaimYear`, one winner across replicas) and the forget marker again; then one consolidated text naming the first
     `birthdayGreetingMaxNames` 10 through `memberReqMention` and the rest in `birthday_greeting_more`. It needs Redis but no provider and no
@@ -4266,8 +4266,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   and unix seconds only, no name, text or birth year. All three are read fresh, never cached (no `DeleteCache` applies), have no foreign key, are
   never exported, imported or copied (`TestCommunityTablesStayOutOfBackup`, `xenobot/modules/copy_settings.go` untouched) and are repositories
   with `DeleteChat` and `DeleteChatTx`. `chat_member_birthdays` is `(chat_id, user_id)` (primary key `pk_chat_member_birthdays`) with
-  `birth_month`, `birth_day` and `last_greeted_year`; `chk_chat_member_birthdays_date` refuses an impossible date in the table as
-  `birthdays.ValidDate` and `ErrInvalidDate` do in Go; `birthdays.Set` keeps `last_greeted_year` on update, `ListDue` applies the 29 February
+  `birth_month`, `birth_day`, `last_greeted_year` and, since migration `20261209130000_add_birthday_set_unix.sql` (review WR-03,
+  `TestBirthdaySetUnixMigrationStatements`, `TestBirthdaySetUnixMigrationPostgres`), `set_unix` (the unix second the date was last saved, 0 for a row an
+  older build wrote; a moment of saving, not a birth year); `chk_chat_member_birthdays_date` refuses an impossible date in the table as
+  `birthdays.ValidDate` and `ErrInvalidDate` do in Go; `birthdays.Set` keeps `last_greeted_year` on update and moves `set_unix`, `ListDue` applies the 29 February
   rule, `ClaimYear` is one conditional update (one winner per member per year) and `ReleaseYear` restores the previous year only while the
   claimed one is still stored. `chat_milestones` is one row per chat with `high_water` and `updated_unix`: `milestones.For` is pure and
   `Observe` stores a silent baseline first, claims a higher milestone under a row lock and answers `Baseline`, `Crossed` or `Unchanged`.

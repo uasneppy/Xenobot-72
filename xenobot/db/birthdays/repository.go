@@ -1,6 +1,6 @@
 // Package birthdays stores the birthdays of the Birthdays community feature (Phase 47): a member's month
-// and day in one chat and the last year the bot greeted them, and nothing else (no year of birth, no name,
-// no time). A member sets their own date; the greeting cycle lists the members due on a day, claims each
+// and day in one chat, the last year the bot greeted them and the moment the date was saved, and nothing else
+// (no year of birth, no name). A member sets their own date; the greeting cycle lists the members due on a day, claims each
 // member's year with one conditional update, and so can never greet a member twice in a year across
 // replicas, restarts or a retried send.
 //
@@ -13,6 +13,7 @@ package birthdays
 import (
 	"context"
 	"errors"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -32,12 +33,13 @@ var (
 	errNoDatabase = errors.New("database not initialized")
 )
 
-// Birthday is one member's stored birthday: the month (1 to 12), the day, and the last year the member was
-// greeted (0 when never).
+// Birthday is one member's stored birthday: the month (1 to 12), the day, the last year the member was
+// greeted (0 when never) and the unix time the date was last saved (0 for a row an older build wrote).
 type Birthday struct {
 	ChatID, UserID  int64
 	Month, Day      int
 	LastGreetedYear int
+	SetUnix         int64
 }
 
 // daysInMonth is the most days a month can have in any year, February counted as 29.
@@ -69,13 +71,15 @@ func toBirthday(row models.ChatMemberBirthday) Birthday {
 		Month:           int(row.BirthMonth),
 		Day:             int(row.BirthDay),
 		LastGreetedYear: row.LastGreetedYear,
+		SetUnix:         row.SetUnix,
 	}
 }
 
 // Set stores a member's month and day. A date that does not exist is ErrInvalidDate and a chat ID that is not
 // negative or a user ID that is not positive ErrInvalidValue, both before any write. An update changes the
-// month and the day only and keeps last_greeted_year, so a member who corrects the date after being greeted
-// is not greeted twice in one year.
+// month, the day and the saved time, and keeps last_greeted_year, so a member who corrects the date after
+// being greeted is not greeted twice in one year. The saved time is what the greeting compares with the
+// member's forget marker: a date saved after the marker is greeted, one saved before it is not.
 func Set(ctx context.Context, chatID, userID int64, month, day int) error {
 	if err := checkScope(chatID, userID); err != nil {
 		return err
@@ -88,10 +92,11 @@ func Set(ctx context.Context, chatID, userID int64, month, day int) error {
 		UserID:     userID,
 		BirthMonth: int16(month), // #nosec G115 -- validated as 1 to 12
 		BirthDay:   int16(day),   // #nosec G115 -- validated as 1 to 31
+		SetUnix:    time.Now().Unix(),
 	}
 	err := db.DB.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "chat_id"}, {Name: "user_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"birth_month", "birth_day"}),
+		DoUpdates: clause.AssignmentColumns([]string{"birth_month", "birth_day", "set_unix"}),
 	}).Create(&row).Error
 	if err != nil {
 		return xenoerrors.Wrapf(err, "store the birthday of user %d in chat %d", userID, chatID)
