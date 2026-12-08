@@ -1,257 +1,157 @@
 ---
 phase: 47-feature-discoverability-birthdays-milestones-and-full-parity
-reviewed: 2026-12-08T21:43:03Z
+reviewed: 2026-12-08T22:19:33Z
 depth: standard
-files_reviewed: 68
+iteration: 2
+diff_base: 13eb16f
+files_reviewed: 16
 files_reviewed_list:
   - AGENTS.md
   - Makefile
-  - docs/src/content/docs/commands/presence/index.md
-  - locales/en.yml
-  - locales/es.yml
-  - locales/fr.yml
-  - locales/hi.yml
-  - locales/id.yml
-  - locales/pt.yml
-  - locales/ru.yml
-  - locales/uk.yml
-  - migrations/20261209120000_add_birthdays_and_milestones.sql
-  - xenobot/db/backup/backup.go
-  - xenobot/db/backup/presence_community_test.go
-  - xenobot/db/backup/roundtrip_test.go
-  - xenobot/db/backup/testmain_test.go
-  - xenobot/db/backup/types.go
+  - migrations/20261209130000_add_birthday_set_unix.sql
   - xenobot/db/birthdays/repository.go
   - xenobot/db/birthdays/repository_test.go
-  - xenobot/db/birthdays/testmain_test.go
-  - xenobot/db/memberactivity/repository.go
-  - xenobot/db/memberactivity/repository_test.go
-  - xenobot/db/memberactivity/testmain_test.go
-  - xenobot/db/migrations/community_migration_test.go
-  - xenobot/db/milestones/repository.go
-  - xenobot/db/milestones/repository_test.go
-  - xenobot/db/milestones/testmain_test.go
-  - xenobot/db/models/chat_member_activity.go
+  - xenobot/db/migrations/birthday_set_unix_migration_test.go
   - xenobot/db/models/chat_member_birthday.go
-  - xenobot/db/models/chat_milestone.go
-  - xenobot/db/models/chat_presence.go
-  - xenobot/db/presence/community.go
-  - xenobot/db/presence/community_test.go
-  - xenobot/db/presence/repository.go
-  - xenobot/db/presence/repository_test.go
-  - xenobot/i18n/community_locale_test.go
-  - xenobot/i18n/settings_locale_test.go
-  - xenobot/modules/chat.go
-  - xenobot/modules/chat_forget_test.go
-  - xenobot/modules/chat_memory.go
-  - xenobot/modules/chat_memory_test.go
-  - xenobot/modules/chat_watch.go
-  - xenobot/modules/memberreq_join.go
-  - xenobot/modules/phase47_e2e_test.go
-  - xenobot/modules/presence.go
-  - xenobot/modules/presence_birthday.go
+  - xenobot/db/presence/showsup.go
+  - xenobot/db/presence/showsup_test.go
   - xenobot/modules/presence_birthday_parse.go
   - xenobot/modules/presence_birthday_parse_test.go
-  - xenobot/modules/presence_birthday_test.go
   - xenobot/modules/presence_community.go
-  - xenobot/modules/presence_community_apply_test.go
   - xenobot/modules/presence_community_birthday_test.go
-  - xenobot/modules/presence_community_milestone_test.go
   - xenobot/modules/presence_community_welcomeback_test.go
-  - xenobot/modules/presence_features.go
-  - xenobot/modules/presence_features_test.go
-  - xenobot/modules/presence_reactions.go
-  - xenobot/modules/settings_phase33_test.go
-  - xenobot/modules/settings_presence.go
-  - xenobot/modules/settings_presence_community.go
-  - xenobot/modules/settings_presence_community_test.go
-  - xenobot/modules/settings_presence_test.go
   - xenobot/modules/showsup_ritual.go
-  - xenobot/modules/showsup_stats.go
-  - xenobot/modules/showsup_stats_test.go
-  - xenobot/modules/showsup_worker.go
-  - xenobot/modules/test_harness_test.go
-  - xenobot/utils/xenopersona/factsheet.go
+  - xenobot/modules/chat_memory_test.go
 findings:
-  critical: 1
-  warning: 3
-  info: 8
-  total: 12
+  critical: 0
+  warning: 1
+  info: 6
+  total: 7
   necessity: 0
 status: issues_found
 ---
 
-# Phase 47: Code Review Report
+# Phase 47: Code Review Report (re-review of the review fixes)
 
-**Reviewed:** 2026-12-08T21:43:03Z
+**Reviewed:** 2026-12-08T22:19:33Z
 **Depth:** standard
-**Files Reviewed:** 68
+**Files Reviewed:** 16
 **Status:** issues_found
 
 ## Summary
 
-I reviewed the Phase 47 production code (`/features`, `/birthday` and its `bdy|v1` button, the birthday greeting cycle, milestones, welcome-backs, the `cb` settings page, the three new repositories, the migration, backup parity and retention), the eight locale diffs, and the new tests. I spent most of the time on the production code.
+I re-reviewed the five commits after `13eb16f` (`0eafbc9` CR-01, `593cb86` WR-01, `c171a12` WR-02, `0c45f3f` WR-03, `182759e` test-only mutex). I read `47-REVIEW.iter2.md` and `47-REVIEW-FIX.md` first, then checked each fix against the current source, its tests and the AGENTS.md sentences it changed. The targeted tests pass (`TestBirthdayParse`, `TestBirthdayGreeting`, `TestBirthdayGreetingRetriesRemaining`, `TestBirthdayGreetingForgetMarkerAgainstSavedTime`, `TestCommunityThreadHealGuard`, `TestClearRitualThreadIf`, `TestBirthdaySetUnixMigrationStatements` and the birthdays repository tests).
 
-**What holds up:**
-- **Locales:** placeholders and HTML tags match across all 8 languages. I checked this with a script against `en`.
-- **Repositories:** the conditional SQL claims (`birthdays.ClaimYear`/`ReleaseYear`, `milestones.Observe`/`Release`, the `memberactivity` claim UPDATE) are correct, and their PostgreSQL concurrency tests are in `make test-postgres-integrity`.
-- **Migration:** the DDL is idempotent (`ADD COLUMN IF NOT EXISTS`, `duplicate_object` DO block, `IF NOT EXISTS`). The CHECKs match the Go validators.
-- **Backup:** reset and import delete the three tables' rows and keep them in step with the switches.
-- **Shutdown and callback:** the shutdown path joins `StopChat` with no new drain. The button refuses a forged press before any I/O.
-- **Settings page:** the `cb` page reads the database fresh before its "already stored" decision.
+**The four iteration-1 findings are closed:**
 
-**What needs fixing:**
-- **Critical:** one bug wipes an admin's `/setritual` topic binding when a welcome-back reply lands in a deleted or closed topic.
-- **Birthday greeting:** a group-wide day claim is kept even when a member could not be confirmed or the 25-member listing cap was reached. Those members silently miss their greeting for the whole year.
-- **Spanish and Portuguese dates:** the parser refuses "14 de marzo" / "14 de março", which is the form the bot itself writes back.
-- **Forget marker:** the birthday greeting's forget check only catches a `/forgetme` that lands during the job. It does not cover a `/forgetme` whose birthday delete failed.
+- **CR-01: closed.** The heal now runs only when `task.threadFromSettings` is set (`presence_community.go:470`). Only the birthday run (`:306`) and the milestone run (`:593`) set it, never the welcome-back run. The heal is the conditional `presence.ClearRitualThreadIf` (`showsup.go:112-130`): one `UPDATE ... WHERE chat_id = ? AND ritual_thread_id = ?`, with the `chat_presence:<chat>` cache key dropped only when a row changed. A `/setritual` made during the post is never undone, which also covers iteration-1 IN-07. The case of a stale cached thread ID is safe too, because the compare simply fails.
+- **WR-01: closed for the cases it names.** After a sent post, the day claim is deleted when `unknownSeen` is set or the listing hit `birthdayListLimit` (`:338-342`). The delete runs after the post and on a shutdown-proof context. `chatRitualProcessTask` does nothing more for `Keep`, so nothing re-takes the claim. Year claims stay, and `ListDue` excludes `last_greeted_year = year` (`repository.go:166`), so a retry names only the members still waiting. `showsUpTake` (`SET NX`) still allows only one run per replica set. Cyclomatic complexity of `chatCommunityBirthdayRun` counts to 18.
+- **WR-02: closed, and no new ambiguity.** The connectors `de`/`del`/`of` are dropped only on the named path. Numeric input without spaces never reaches it. `03 de 04` reduces to `["03","04"]`, has no month name, and stays `invalid` (it was `invalid` before as `03 04`). No locale's `birthday_month_*` spelling equals a connector (I checked with grep). The year is still read and discarded.
+- **WR-03: closed for the case it names, and the migration is sound.**
+  - The migration file is new, sorts last, and is one idempotent `ADD COLUMN IF NOT EXISTS set_unix BIGINT NOT NULL DEFAULT 0` with no transaction control.
+  - The model has `not null` and no default tag.
+  - The table stays outside backup, export, import and copy.
+  - `TestBirthdaySetUnixMigrationPostgres` is in the `make test-postgres-integrity` `-run` list, and its package is in the target.
+  - `Set` writes `set_unix` on insert and on conflict update.
+  - The greeting compares the marker with `row.SetUnix` before the lookup and again after the claim.
 
-## Critical Issues
+**What needs attention:**
 
-### CR-01: A welcome-back in a deleted or closed topic resets the group's ritual topic binding
-
-**File:** `xenobot/modules/presence_community.go:447-453` (with `:654-657` and `:742-746`)
-
-**Issue:** `communityPost` is shared by all three community posts. When the send fails with `chatIsThreadNotFound(err)`, it unconditionally runs `showsUpRitualClearThread(record, task.chatID, 0, 0)`, which is `presence.SetRitualThreadID(ctx, chatID, 0, 0)` (`xenobot/db/presence/showsup.go:98`). That writes `ritual_thread_id = 0` for the group.
-
-For the birthday and milestone jobs this is the intended heal, because there `task.threadID` comes from `settings.RitualThreadID`. For the welcome-back job it is wrong: `task.threadID` is `chatMessageThreadID(msg)`, the forum topic of the *member's* message (`presence_community.go:656`), which has nothing to do with the ritual topic.
-
-`chatIsThreadNotFound` also matches `topic_closed` / `topic closed` (`showsup_ritual.go:896-897`). So any welcome-back reply into a topic that an admin has closed, or that was deleted between the message and the post, silently erases the group's `/setritual` binding. After that, rituals, the digest, birthdays and milestones all post to General.
-
-This is incorrect behaviour that loses admin configuration. Nothing in the tests or AGENTS.md describes it.
-
-The heal is also unconditional for the ritual kinds: it clears the binding even if an admin re-bound the topic with `/setritual` between the settings read and the failed send.
-
-**Fix:** heal only when the thread came from the stored ritual binding, and only while it still equals what was read.
-
-```go
-// chatRitualTask gains: threadFromSettings bool
-case task.threadID > 0 && chatIsThreadNotFound(err):
-    if task.threadFromSettings {
-        record, cancel := showsUpRecordContext(ctx)
-        defer cancel()
-        if cur, rErr := presence.GetFresh(record, task.chatID); rErr == nil && cur.RitualThreadID == task.threadID {
-            if healErr := showsUpRitualClearThread(record, task.chatID, 0, 0); healErr != nil { /* log IDs only */ }
-        }
-    }
-    return showsUpRitualGiveBack, "thread not found"
-```
-
-The birthday and milestone runs set `threadFromSettings = true` where they assign `task.threadID = settings.RitualThreadID` (`:304`, `:569`). The welcome-back run never sets it. A compare-and-set UPDATE (`WHERE ritual_thread_id = ?`) in the repository would be better still. Add a welcome-back test that answers `400 TOPIC_CLOSED` and asserts that `ritual_thread_id` is unchanged.
+- **Warning (WR-01 below):** the WR-03 design has one regression. The forget marker is also written by `/memories` Clear all, and that path deliberately keeps the birthday row. Since the greeting now honours the marker against `set_unix`, Clear all now silently suspends the member's birthday greeting for up to 65 days. That contradicts the P47-07 owner decision ("`/memories` Clear all is unchanged", which AGENTS.md still states in two places), the Clear all prompt text and the "I will greet you on that day" reply.
+- **Info (six items):** residual paths of the day-claim give-back, a rolling-deploy and clock-skew edge of `set_unix`, a remaining read/write race in the test log hook, and the ritual lane's own heal, which is still unconditional (pre-existing, not touched by the fixes).
 
 ## Warnings
 
-### WR-01: One unconfirmed member, or more than 25 celebrants, loses birthday greetings for the whole year
+### WR-01: `/memories` Clear all now silently suspends the birthday greeting, contradicting P47-07 and the user-facing texts
 
-**File:** `xenobot/modules/presence_community.go:313-345`, `:352-397`; `xenobot/db/birthdays/repository.go:154-168` (`birthdayListLimit` 25 at `presence_community.go:60`)
+**File:** `xenobot/modules/presence_community.go:378`, `:412`; `xenobot/modules/chat_memory.go:470-476` (`chatForgetMemberStrict`); `AGENTS.md:2038` vs `AGENTS.md:4280` and `AGENTS.md:8443`; `locales/en.yml:2695` (`birthday_set_done`), `:2968` (`memories_clear_ask`)
 
-**Issue:** AGENTS.md says the per-member live check does this: "unknown skips and keeps the day claim open". The code keeps the day claim open only when *nobody* was claimed (`len(claimed) == 0 && unknownSeen`, `:317-320`).
+**Issue:** The `/memories` Clear all path writes the forget marker first (`chatMarkForgottenStrict`). It then deletes notes, follow-ups and reminders, and on purpose not the birthday. AGENTS.md:831 says it "stays at three deletes ... because the inspector shows only those", and P47-07 at AGENTS.md:4280 and :8443 says "`/memories` Clear all is unchanged".
 
-When at least one celebrant is claimed and the post is sent, the job returns `showsUpRitualKeep`. The Redis day claim `rit:birthday:<yyyymmdd>` then stays for 36 h. That has two effects:
+Before WR-03, the greeting compared the marker with the listing time, so Clear all had no lasting effect on birthdays. Now `communityBirthdayClaimAll` calls `chatIsForgotten(..., row.SetUnix)`. Any member whose date was saved before the Clear all is therefore skipped by every greeting until the marker expires (`chatForgetMarkerTTL`, 65 days):
 
-- **Unconfirmed members are dropped for the year.** A member whose `getChatMember` returned a 429, a 5xx, a timeout or a pacer shed, or whose year claim hit a DB error (`unknownSeen = true`), is never retried that day. From the next day on, `ListDue` no longer matches their month and day. They silently miss their greeting for the whole year.
-- **Members past the listing cap are never seen.** `ListDue` is capped at 25 rows in user-ID order. The 26th and later celebrants of a day are never listed at all.
+- Nothing tells the member.
+- `/birthday` still shows the date.
+- `birthday_set_done` promised "I will greet you on that day".
+- The Clear all prompt (`memories_clear_ask`) names only notes, follow-ups and reminders.
 
-Both are permanent, unlogged losses, not a documented limit.
+The fixer recorded this as a "stated limit" at AGENTS.md:2038. That sentence now contradicts the two P47-07 sentences, which still say Clear all is unchanged. It also changes an owner decision without the owner. The intended case (a `/forgetme` whose birthday delete failed) is narrow. The Clear all case is an ordinary user action, and it now has a silent, user-visible effect.
 
-**Fix:** after a sent post (`end == showsUpRitualKeep && why == "sent"`), give the Redis day claim back without releasing the year claims when `unknownSeen` is true or `len(rows) == birthdayListLimit`. The year claims already stop anyone being greeted twice, so a re-run inside the 30-minute window greets only the remaining members. For example, return a new `showsUpRitualReleaseDayOnly` end, or `Del` the day key in place and return `Lost`. Then add a test with one member whose lookup fails next to a confirmed member, and one with 26 celebrants.
+**Fix:** Pick one consistent behaviour and update every place that states it:
 
-### WR-02: Spanish and Portuguese date input refuses the bot's own date format ("14 de marzo")
+1. **Preferred:** make Clear all keep birthdays out of the marker's reach. For example, let the birthday greeting honour only a marker written by `/forgetme` or a seen leave. One way is a second key or a flag value written by `chatForgetMemberAt` and the `/forgetme` handler but not by `chatForgetMemberStrict`. Clear all is then truly "unchanged" for birthdays, as P47-07 says.
+2. Or have `chatForgetMemberStrict` also delete the birthday (`chatBirthdaysDeleteMember`). In that case update `memories_clear_ask` and `memories_cleared` in all 8 locales, P47-07 and AGENTS.md:831/:4280/:8443, so the member is told the birthday goes too. This changes an owner decision, so it needs the owner's confirmation.
 
-**File:** `xenobot/modules/presence_birthday_parse.go:211-221`; `locales/es.yml` and `locales/pt.yml` (`birthday_date: "{day} de {month}"`)
-
-**Issue:** `birthdayParseNamed` accepts exactly two tokens, or three when the third is a four-digit year. "14 de marzo" splits into `["14", "de", "marzo"]`. The third token is not a year, so the parser returns `birthdayInvalid`, and "14 de marzo de 1990" (five tokens) is refused too.
-
-That is the natural way to write a date in both languages, and it is the exact form the bot writes back in `birthday_view` / `birthday_set_done` (`{day} de {month}`). A Spanish or Portuguese member who copies the bot's own text, or writes the usual form, gets `birthday_invalid`. The usage hints work around this with the unnatural "14 marzo" / "14 março". No parse test covers a connector word.
-
-**Fix:** before counting tokens, drop the connector tokens "de", "del" and "of". Optionally also drop a trailing "de <yyyy>". Add parse cases for "14 de marzo", "14 de março de 1990" and "March 14th, 1990".
-
-```go
-tokens = slices.DeleteFunc(tokens, func(t string) bool { return t == "de" || t == "del" || t == "of" })
-```
-
-### WR-03: The birthday greeting's forget check cannot catch a `/forgetme` whose birthday delete failed
-
-**File:** `xenobot/modules/presence_community.go:305`, `:357`, `:391`; `xenobot/modules/chat.go:195-199`
-
-**Issue:** The greeting checks the forget marker with `chatIsForgotten(ctx, client, chatID, userID, listedAt)`, where `listedAt` is the time of the listing. That function returns true only when the marker is at or after `listedAt`. So it fires only for a `/forgetme` that lands while the job is running.
-
-The case the marker exists for is a `/forgetme` (or seen leave) whose `chatBirthdaysDeleteMember` failed. The member is told `chat_forgetme_failed`, the marker is written, and the row survives. That marker is always earlier than any later `listedAt`, so the next birthday greets the member anyway.
-
-The reminder worker avoids this by comparing the marker with the row's `created_at` (AGENTS.md P39-19). `chat_member_birthdays` has no timestamp column, so the same check cannot be made.
-
-**Fix:** add a `set_unix BIGINT NOT NULL DEFAULT 0` column, written by `birthdays.Set`, in a new migration. Then call `chatIsForgotten(..., row.SetUnix)` so a marker at or after the moment the date was saved suppresses the greeting and deletes the row. An existing row with 0 would mean "any marker counts".
-
-A minimal alternative with no migration is to suppress the greeting while any marker exists (`sentAt <= 0` semantics). That costs a member who re-saves their date within the marker's 65 days one missed greeting, which errs toward privacy.
+Either way, add a test: save a date, run `/memories` Clear all, reach the birthday, and assert the documented outcome.
 
 ## Info
 
-### IN-01: A welcome-back still names a member who ran `/forgetme` after the job was queued
+### IN-01: A forget-marker read error still drops a celebrant for the year (residual of WR-01)
 
-**File:** `xenobot/modules/presence_community.go:730-758`
+**File:** `xenobot/modules/presence_community.go:378-380`, `:412-415`; `xenobot/modules/chat_memory.go:497-501`
 
-**Issue:** `chatCommunityWelcomeBackRun` posts the member's mention from `task.member` with no forget-marker re-check. The birthday path re-checks after its claim, but the welcome-back path does not. A `/forgetme` that arrives while the job waits on the queue or the pacer still gets a public "Welcome back, X".
+**Issue:** `chatIsForgotten` fails closed: on a Redis read error it returns true. The greeting then does `continue` without setting `unknownSeen`. A member whose marker read timed out (`chatRedisTimeout`) is treated as deliberately skipped. If nobody else is claimed, the job returns `Keep, "nobody to name"`, and if others are claimed the day claim is not given back. Either way that member silently misses their greeting for the year. This is the same loss WR-01 fixed for an unconfirmed `getChatMember`.
 
-**Fix:** call `chatIsForgotten(ctx, client, task.chatID, task.userID, sentAt)` with the message date carried on the task, right before `communityPost`, and treat true as a skip.
+**Fix:** Distinguish "marker read failed" from "marker present", for example with a small variant that returns `(forgotten, unknown bool)`, and set `unknownSeen = true` for the failure. Failing closed (no greeting now) stays as it is.
 
-### IN-02: An activity row can be re-created right after a seen leave
+### IN-02: The day claim is kept after an unknown send outcome, and after a capped listing in which nobody was claimed
 
-**File:** `xenobot/modules/chat_memory.go:399-421`; `xenobot/modules/presence_community.go:694-722`
+**File:** `xenobot/modules/presence_community.go:318-325`, `:336-342`
 
-**Issue:** A seen leave deletes the member's activity row. It writes the forget marker only while memories or Remind are on. An unaddressed message already inside `communityActivityRecord` can pass the second forget check (no marker) after the delete and re-create the row, so the member's history survives the leave. The window is narrow.
+**Issue:** The give-back runs only for `why == "sent"`. Two cases are left out:
 
-**Fix:** also write the forget marker on a leave while Welcome-backs or Birthdays are on, as `chatRemindOn` widened it for Remind.
+- **Unknown send outcome.** On `"send outcome unknown"` (`Keep`), the year claims are kept. Giving the day claim back would therefore never greet anyone twice, but unconfirmed or capped celebrants are still dropped for the year.
+- **Capped listing, nobody claimed.** A listing that hit `birthdayListLimit` but claimed nobody, with no unknown (every listed row a bot or held back by a forget marker), returns `Keep, "nobody to name"`. The members past the cap are then never listed. With WR-03, rows held back by a marker stay in `ListDue` (ordered by `user_id`) for the marker's whole life, so they can keep occupying the first slots.
 
-### IN-03: A queued welcome-back dropped at shutdown keeps the group's 3 h cooldown
+Both cases are unlikely, but they are the same permanent, unlogged loss the fix addresses.
 
-**File:** `xenobot/modules/showsup_ritual.go:452-455`; AGENTS.md line 226
+**Fix:** Release the day claim whenever `end == showsUpRitualKeep && (unknownSeen || len(rows) >= birthdayListLimit)`, whatever `why` is. Also release it in the `len(claimed) == 0` branch when `len(rows) >= birthdayListLimit`. A longer-term option is to exclude marker-held rows in the listing loop, so the cap is not spent on them.
 
-**Issue:** AGENTS.md says a post cut off by the shutdown gives back "the welcome-back's group cooldown". But `chatRitualWorker` returns early for a task it dequeues after `chatContext()` is cancelled, without running the job, so `xenobot:presence:{<chat>}:wb:cd` stays for 3 h. Nothing is sent twice, so this is harmless, but the documentation is inaccurate.
+### IN-03: A date saved through a replica on older code, or across a clock skew, can be held back by an earlier marker
 
-**Fix:** release the `wb:cd` key for a dropped `chatCommunityWelcomeBack` task, or reword the AGENTS.md sentence.
+**File:** `xenobot/db/birthdays/repository.go:95`, `:99`; `xenobot/modules/chat_memory.go:462`; `migrations/20261209130000_add_birthday_set_unix.sql`
 
-### IN-04: The Presence Main state does not count the three new switches
+**Issue:**
 
-**File:** `xenobot/modules/settings_presence.go:434-500`
+- **Rolling deploy.** During a rolling deploy, an older replica's `birthdays.Set` inserts without `set_unix`, so the column defaults to 0. On conflict it updates only `birth_month` and `birth_day`, so `set_unix` keeps its old value. A member who ran `/forgetme` (or Clear all, see WR-01) and then re-saved their date on an old replica is held back for up to 65 days, although `/birthday` said "saved".
+- **Clock skew.** The marker is `max(time.Now(), msg.Date)` on the replica that wrote it, while `set_unix` is `time.Now()` on the replica that ran `/birthday`. A skew of a few seconds between hosts, or a save in the same second as the forget (`at >= set_unix`), holds the greeting back in the same way.
 
-**Issue:** `settingsPresenceMainState` still counts only the earlier switches. A group with Birthdays, Milestones or Welcome-backs on, and nothing else, reads "Off" on Main.
+Both windows are narrow. Neither is in the AGENTS.md rolling-deploy caveats.
 
-**Fix:** add `stored.BirthdaysEnabled`, `stored.MilestonesEnabled` and `stored.WelcomeBackEnabled` to the counted list and update the "1..11" comment.
+**Fix:** Document the rolling-deploy caveat beside the other Phase 47 ones. For the skew, compare with a small margin (`at > set_unix`), or write the marker and `set_unix` from the same clock source.
 
-### IN-05: `/features` can advertise a disabled command when the disabled list cannot be read
+### IN-04: The test log hook still races between a late `Fire` and the unlocked read of `lines`
 
-**File:** `xenobot/modules/presence_features.go:111-114`
+**File:** `xenobot/modules/chat_memory_test.go:358-374` (readers at `:350`, `chat_hygiene_test.go:25-37` and its callers, `showsup_safety_test.go:44`)
 
-**Issue:** `disabling.GetChatDisabledCMDsCachedContext` returns no error (`xenobot/db/disabling/repository.go:81`), so a failed read becomes an empty list. The card then lists `/ask`, `/birthday` and the rest even where they are disabled. This contradicts the comment "Any read error is returned: the card never guesses."
+**Issue:** The new mutex serialises concurrent appends, which closes the reported writer/writer race. The readers, however, range over `lines` without the lock, right after `hook.off.Store(true)`. A `Fire` that passed the `off.Load()` check just before the store can still append while a reader iterates, which is a read/write race the `-race` detector can report. The hooks are also never removed from logrus, so every hook stays on the global hook list for the rest of the binary.
 
-**Fix:** use an error-returning variant and answer `features_unavailable` on an error.
+**Fix:** Take the lock for the `off` check and the append together. Give the hook a `snapshot()` that copies `lines` under the lock, and have the readers use it. Optionally replace `logrus.AddHook` with a hook set that `t.Cleanup` restores.
 
-### IN-06: `features_line_reactions` is wrong in the singular
+### IN-05: The ritual and digest lane's own topic heal is still unconditional
 
-**File:** `locales/en.yml` (`features_line_reactions`; the same in es, fr, hi, id, pt)
+**File:** `xenobot/modules/showsup_ritual.go:929-936`
 
-**Issue:** The line reads "I react with an emoji to {n} trigger words." With one rule it renders "1 trigger words". The ru and uk files avoid this with "слова-триггеры: {n}".
+**Issue:** `chatRitualSend` still heals a missing topic with `showsUpRitualClearThread(record, task.chatID, 0, 0)`, an unconditional `SetRitualThreadID(0)`. This is the race CR-01 fixed for community posts: a `/setritual` made between the ritual's settings read and a failed send is reset to General.
 
-**Fix:** use the same count-after-colon form ("…trigger words: {n}") in every language, or a singular key.
+Also, `chatIsThreadNotFound` matches `topic_closed`. A topic an admin only closed temporarily therefore loses the `/setritual` binding on the next ritual, digest, birthday or milestone post. The new AGENTS.md sentence at :2038 states this behaviour for community posts too ("a deleted or closed topic ... heals it to 0").
 
-### IN-07: The heal of the birthday and milestone topic is unconditional
+This code predates Phase 47 and is out of the fix scope.
 
-**File:** `xenobot/modules/presence_community.go:447-453`
+**Fix:** Use `communityClearThread` (`ClearRitualThreadIf(ctx, chatID, task.threadID)`) in `chatRitualSend` as well. Decide with the owner whether a *closed* topic should heal at all, or only give the claim back.
 
-**Issue:** Even for the ritual kinds, the heal writes 0 without checking that the stored `ritual_thread_id` is still the one that failed. A `/setritual` done between the settings read (`:304` / `:569`) and the failed send is undone. This is covered by the CR-01 fix (compare before clearing).
+### IN-06: The WR-03 migration comment and AGENTS.md overstate the seen-leave case
 
-**Fix:** see CR-01.
+**File:** `migrations/20261209130000_add_birthday_set_unix.sql:2-3`; `AGENTS.md:2038`
 
-### IN-08: The generated docs show `/features` and `/birthday` as not disableable
+**Issue:** Both say a seen leave whose birthday delete failed still holds the greeting back. A seen leave writes the marker only while the group's memories or Remind are on (`chatForgetMemberAt`, `chat_memory.go:402-404`). Otherwise there is no marker, and a surviving row is caught only by the live lookup, which reads "gone" and deletes the row. That lookup is the real guard for a leave, so the behaviour is fine, but the wording is wider than the code. The migration file is now immutable (checksums), so only AGENTS.md can be corrected.
 
-**File:** `docs/src/content/docs/commands/presence/index.md:30-31`
-
-**Issue:** Both descriptors set `Disableable: true` (`presence_reactions.go:122-134`). The docs generator detects only `AddCmdToDisableable(...)` (`scripts/generate_docs/parsers.go:155`), so the table shows ❌. The generator has the same limitation for `/unrollshort` and others, and the "Basic Usage" block also lost `/setritual` and `/unsetarchive`.
-
-**Fix:** teach the generator to read `CommandDescriptor{Disableable: true}`, then regenerate.
+**Fix:** In AGENTS.md:2038, say that a seen leave is caught by the live `getChatMember` (gone deletes the row), and by the marker only where memories or Remind write one.
 
 ---
 
-_Reviewed: 2026-12-08T21:43:03Z_
+The Warning is a regression introduced by the WR-03 fix and is in fix scope. All Info items are outside the four iteration-1 findings. IN-05 is pre-existing code, and IN-01 and IN-02 are residual paths that the WR-01 fix did not claim to cover.
+
+_Reviewed: 2026-12-08T22:19:33Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
