@@ -56,11 +56,46 @@ var communityLocaleLimits = map[string]communityLimit{
 	"features_line_welcomeback": {110, 150},
 	"features_line_welcome":     {110, 150},
 	"features_line_goodbye":     {110, 150},
+
+	// /birthday (Phase 47): neutral answers, the date line, the remove button and the twelve month names, each
+	// with its accepted spellings after a |.
+	"birthday_private":     {110, 150},
+	"birthday_off":         {110, 150},
+	"birthday_unavailable": {110, 150},
+	"birthday_usage":       {220, 300},
+	"birthday_view":        {110, 150},
+	"birthday_view_none":   {110, 150},
+	"birthday_set_done":    {110, 150},
+	"birthday_set_feb29":   {110, 150},
+	"birthday_removed":     {110, 150},
+	"birthday_none":        {110, 150},
+	"birthday_ambiguous":   {160, 220},
+	"birthday_invalid":     {110, 150},
+	"birthday_failed":      {110, 150},
+	"birthday_not_yours":   {120, 160},
+	"birthday_btn_remove":  {24, 32},
+	"birthday_date":        {24, 36},
+	"birthday_month_1":     {80, 120},
+	"birthday_month_2":     {80, 120},
+	"birthday_month_3":     {80, 120},
+	"birthday_month_4":     {80, 120},
+	"birthday_month_5":     {80, 120},
+	"birthday_month_6":     {80, 120},
+	"birthday_month_7":     {80, 120},
+	"birthday_month_8":     {80, 120},
+	"birthday_month_9":     {80, 120},
+	"birthday_month_10":    {80, 120},
+	"birthday_month_11":    {80, 120},
+	"birthday_month_12":    {80, 120},
 }
 
 // communityPlainKeys are the community keys sent with no parse mode: they may hold no tag and no entity. None of the
-// features_ keys is plain: the card is sent in HTML and its title is bold.
-var communityPlainKeys = []string{}
+// features_ keys is plain (the card is sent in HTML and its title is bold); a button label, an alert and a month name are.
+var communityPlainKeys = []string{
+	"birthday_btn_remove", "birthday_not_yours",
+	"birthday_month_1", "birthday_month_2", "birthday_month_3", "birthday_month_4", "birthday_month_5", "birthday_month_6",
+	"birthday_month_7", "birthday_month_8", "birthday_month_9", "birthday_month_10", "birthday_month_11", "birthday_month_12",
+}
 
 // TestCommunityLocaleKeys checks every community key in all 8 locales: present and not blank, within its ceiling, no
 // markup other than b, i and code tags (none at all in a plain key), no printf verb, and the placeholders of en.yml.

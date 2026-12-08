@@ -11,6 +11,7 @@ I react alongside group members, respond to cat stickers, and archive standout m
 
 **Commands for everyone**
 - /features — lists which companion features are on in this group.
+- /birthday — saves your own birthday in this group when the admins turned Birthdays on (/birthday 14 March; /birthday shows it, /birthday remove deletes it). I keep only the month and day, and /forgetme, leaving the group or the admins turning Birthdays off deletes it.
 
 **Admin commands**
 - /setarchive — links a channel, supergroup, or forum topic as this group's highlights archive.
@@ -26,6 +27,7 @@ On Speaking up and the Gestures page of /settings, admins can enable image chime
 
 | Command | Description | Disableable |
 |---------|-------------|-------------|
+| `/birthday` | No description available | ❌ |
 | `/features` | No description available | ❌ |
 | `/setarchive` | No description available | ❌ |
 | `/setritual` | No description available | ❌ |
@@ -37,9 +39,9 @@ On Speaking up and the Gestures page of /settings, admins can enable image chime
 ### Basic Usage
 
 ```text
+/birthday
 /features
 /setarchive
-/setritual
 ```
 
 For detailed command usage, refer to the commands table above.

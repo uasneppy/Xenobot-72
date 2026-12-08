@@ -457,3 +457,48 @@ func TestBirthdayCallback(t *testing.T) {
 		}
 	})
 }
+
+// TestBirthdayCallbackBytes holds the button at 64 bytes for the largest user ID, and the month names in every
+// language: each month has a display form and at least one accepted spelling, and no spelling names two months.
+func TestBirthdayCallbackBytes(t *testing.T) {
+	withRealLocales(t)
+	const largest = int64(9223372036854775807)
+	for _, code := range []string{"uk", "en", "es", "fr", "hi", "id", "pt", "ru"} {
+		t.Run(code, func(t *testing.T) {
+			tr := i18n.MustNewTranslator(code)
+			markup, ok := birthdayButton(tr, largest)
+			if !ok || len(markup.InlineKeyboard) != 1 || len(markup.InlineKeyboard[0]) != 1 {
+				t.Fatalf("no button for the largest user ID: %+v ok=%v", markup, ok)
+			}
+			button := markup.InlineKeyboard[0][0]
+			if len(button.CallbackData) > 64 {
+				t.Fatalf("callback data is %d bytes, limit 64: %s", len(button.CallbackData), button.CallbackData)
+			}
+			if owner, decoded := birthdayDecode(button.CallbackData); !decoded || owner != largest {
+				t.Fatalf("data %q decodes to %d ok=%v, want %d", button.CallbackData, owner, decoded, largest)
+			}
+			if strings.TrimSpace(button.Text) == "" {
+				t.Fatalf("the button has no label")
+			}
+			names := birthdayLocalMonthNames(tr)
+			owners := map[string]int{}
+			for month := 1; month <= 12; month++ {
+				if strings.TrimSpace(birthdayMonthDisplay(tr, month)) == "" {
+					t.Fatalf("month %d has no display name", month)
+				}
+				if len(names[month-1]) == 0 {
+					t.Fatalf("month %d has no accepted name", month)
+				}
+				for _, name := range names[month-1] {
+					if name != strings.ToLower(name) || name != strings.TrimSpace(name) {
+						t.Fatalf("month %d name %q is not trimmed and lower-cased", month, name)
+					}
+					if previous, shared := owners[name]; shared && previous != month {
+						t.Fatalf("name %q is spelled for months %d and %d", name, previous, month)
+					}
+					owners[name] = month
+				}
+			}
+		})
+	}
+}
