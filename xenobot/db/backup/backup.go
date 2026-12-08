@@ -1545,6 +1545,7 @@ func exportPresenceData(chatID int64) (*PresenceBackup, error) {
 			WeeklyDigest:       row.WeeklyDigest,
 			DigestWeekday:      int(row.DigestWeekday),
 			DigestHour:         digestHour,
+			RoomMemoryEnabled:  row.RoomMemoryEnabled,
 		},
 	}, nil
 }
@@ -1621,6 +1622,7 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 		WeeklyDigest:       data.Settings.WeeklyDigest,
 		DigestWeekday:      digestWeekday,
 		DigestHour:         digestHour,
+		RoomMemoryEnabled:  data.Settings.RoomMemoryEnabled,
 	}
 	if err := importRemembersData(tx, chatID, s.LoreEnabled, s.FollowupsEnabled); err != nil {
 		return nil, err

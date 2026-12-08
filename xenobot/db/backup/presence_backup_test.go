@@ -367,7 +367,7 @@ func TestBackupPresencePersonality(t *testing.T) {
 	require.NoError(t, err)
 	plainRaw, err := plain.ToJSON()
 	require.NoError(t, err)
-	for _, key := range []string{"react_text_freq", "react_sticker_freq", "react_photo_freq", "react_topics", "bot_names"} {
+	for _, key := range []string{"react_text_freq", "react_sticker_freq", "react_photo_freq", "react_topics", "bot_names", "room_memory_enabled"} {
 		assert.NotContains(t, string(plainRaw), key)
 	}
 

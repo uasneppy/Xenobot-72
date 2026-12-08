@@ -285,6 +285,8 @@ type PresencePortableBackup struct {
 	WeeklyDigest      bool `json:"weekly_digest,omitempty"`
 	DigestWeekday     int  `json:"digest_weekday,omitempty"`
 	DigestHour        int  `json:"digest_hour,omitempty"`
+	// Phase 46: opt-in room-life memory switch; omitted when off so older exports stay byte-compatible.
+	RoomMemoryEnabled bool `json:"room_memory_enabled,omitempty"`
 }
 
 type PresenceBackup = SettingBackup[PresencePortableBackup]

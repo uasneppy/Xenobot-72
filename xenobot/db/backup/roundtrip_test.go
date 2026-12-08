@@ -183,6 +183,7 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 		WeeklyDigest:       true,
 		DigestWeekday:      3,
 		DigestHour:         18,
+		RoomMemoryEnabled:  true,
 	}).Error)
 	require.NoError(t, db.DB.Create(&models.ChatPresence{
 		ChatID:             dstChat,
@@ -474,6 +475,7 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	assert.True(t, presenceData.Settings.WeeklyDigest)
 	assert.Equal(t, 3, presenceData.Settings.DigestWeekday)
 	assert.Equal(t, 18, presenceData.Settings.DigestHour)
+	assert.True(t, presenceData.Settings.RoomMemoryEnabled)
 
 	dstPresenceRow, err := findChatSetting[models.ChatPresence](dstChat)
 	require.NoError(t, err)
@@ -488,6 +490,7 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	assert.False(t, dstPresenceRow.MediaBanter)
 	assert.False(t, dstPresenceRow.RitualMorning)
 	assert.True(t, dstPresenceRow.RitualNight)
+	assert.True(t, dstPresenceRow.RoomMemoryEnabled, "room_memory_enabled is replaced by the source's like every portable field")
 }
 
 func TestExportChatDataReturnsDatabaseErrors(t *testing.T) {

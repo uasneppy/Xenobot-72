@@ -59,6 +59,7 @@ type ChatPresence struct {
 	WeeklyDigest       bool      `gorm:"column:weekly_digest;not null" json:"weekly_digest"`
 	DigestWeekday      int16     `gorm:"column:digest_weekday;not null" json:"digest_weekday"`
 	DigestHour         int16     `gorm:"column:digest_hour;not null" json:"digest_hour"`
+	RoomMemoryEnabled  bool      `gorm:"column:room_memory_enabled;not null" json:"room_memory_enabled"`
 	UpdatedBy          int64     `gorm:"column:updated_by;not null" json:"updated_by"`
 	UpdatedAt          time.Time `gorm:"column:updated_at" json:"updated_at,omitempty"`
 }

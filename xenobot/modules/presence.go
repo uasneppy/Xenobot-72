@@ -402,6 +402,7 @@ var presenceWrites = struct {
 	WeeklyDigest       func(ctx context.Context, chatID int64, on bool, by int64) error
 	DigestWeekday      func(ctx context.Context, chatID int64, weekday int, by int64) error
 	DigestHour         func(ctx context.Context, chatID int64, hour int, by int64) error
+	RoomMemoryEnabled  func(ctx context.Context, chatID int64, on bool, by int64) error
 }{
 	ConsensusEnabled:   presence.SetConsensusEnabled,
 	ConsensusThreshold: presence.SetConsensusThreshold,
@@ -444,6 +445,7 @@ var presenceWrites = struct {
 	WeeklyDigest:       presence.SetWeeklyDigest,
 	DigestWeekday:      presence.SetDigestWeekday,
 	DigestHour:         presence.SetDigestHour,
+	RoomMemoryEnabled:  presence.SetRoomMemoryEnabled,
 }
 
 // chatRemindersDeleteChat deletes every reminder of a chat (Phase 39); a variable only so a test can make the
@@ -842,6 +844,13 @@ func applyPresenceRitualThreadID(ctx context.Context, chatID, threadID, by int64
 // applyPresenceWeeklyDigest toggles Weekly Facility Digest for chatID and reads back the stored row.
 func applyPresenceWeeklyDigest(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
 	return applyPresenceSwitch(ctx, chatID, on, by, "weekly_digest", presenceWrites.WeeklyDigest)
+}
+
+// applyPresenceRoomMemoryEnabled toggles opt-in room-life memory capture (Phase 46) for chatID and reads back
+// the stored row. Turning it off keeps every note already stored: the notes belong to the owner's Memories
+// switch and the member's /forgetme, never to this admin switch.
+func applyPresenceRoomMemoryEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "room_memory_enabled", presenceWrites.RoomMemoryEnabled)
 }
 
 // applyPresenceDigestWeekday stores the configured Weekly Facility Digest weekday (0..6) for chatID.

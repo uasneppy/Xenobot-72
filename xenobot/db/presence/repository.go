@@ -131,6 +131,8 @@ type Settings struct {
 	WeeklyDigest      bool  `msgpack:"wd"`
 	DigestWeekday     int   `msgpack:"wy"`
 	DigestHour        int   `msgpack:"wh"`
+	// RoomMemoryEnabled lets the group's admins opt in to room-life memory capture (Phase 46); off by default.
+	RoomMemoryEnabled bool `msgpack:"rm"`
 }
 
 // Defaults returns the settings of a chat with no row: Emoji Consensus off with threshold 3,
@@ -164,6 +166,7 @@ func Defaults() Settings {
 		RitualThreadID:     0,
 		DigestWeekday:      DefaultDigestWeekday,
 		DigestHour:         DefaultDigestHour,
+		RoomMemoryEnabled:  false,
 	}
 }
 
@@ -389,7 +392,16 @@ func GetFresh(ctx context.Context, chatID int64) (Settings, error) {
 		WeeklyDigest:       row.WeeklyDigest,
 		DigestWeekday:      int(row.DigestWeekday),
 		DigestHour:         int(row.DigestHour),
+		RoomMemoryEnabled:  row.RoomMemoryEnabled,
 	}), nil
+}
+
+// SetRoomMemoryEnabled writes room_memory_enabled (Phase 46, opt-in room-life memory capture) with one
+// column-targeted upsert and drops the cache key, so concurrent presses on other controls never clobber it.
+func SetRoomMemoryEnabled(ctx context.Context, chatID int64, enabled bool, updatedBy int64) error {
+	row := defaultRow(chatID, updatedBy)
+	row.RoomMemoryEnabled = enabled
+	return upsertColumns(ctx, row, []string{"room_memory_enabled"})
 }
 
 // SetConsensusEnabled writes consensus_enabled with one column-targeted upsert and drops the cache key.
@@ -662,6 +674,7 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		WeeklyDigest:       norm.WeeklyDigest,
 		DigestWeekday:      int16(norm.DigestWeekday), // #nosec G115 -- normalized to 0..6
 		DigestHour:         int16(norm.DigestHour),    // #nosec G115 -- normalized to 9,12,18,20,21
+		RoomMemoryEnabled:  norm.RoomMemoryEnabled,
 		UpdatedBy:          by,
 		UpdatedAt:          time.Now(),
 	}
@@ -706,6 +719,7 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		"weekly_digest",
 		"digest_weekday",
 		"digest_hour",
+		"room_memory_enabled",
 	}
 	if err := upsertColumnsTx(tx, row, portableCols); err != nil {
 		return false, err
@@ -762,6 +776,7 @@ func defaultRow(chatID, by int64) *models.ChatPresence {
 		WeeklyDigest:       d.WeeklyDigest,
 		DigestWeekday:      int16(d.DigestWeekday), // #nosec G115 -- DefaultDigestWeekday is 0
 		DigestHour:         int16(d.DigestHour),    // #nosec G115 -- DefaultDigestHour is 20
+		RoomMemoryEnabled:  d.RoomMemoryEnabled,
 		UpdatedBy:          by,
 		UpdatedAt:          time.Now(),
 	}

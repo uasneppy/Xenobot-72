@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vmihailenco/msgpack/v5"
 	"gorm.io/gorm"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
@@ -1195,3 +1196,72 @@ func TestPresenceMsgpackOldCache(t *testing.T) {
 	}
 }
 
+
+// TestRoomMemorySettings: room_memory_enabled (Phase 46) defaults false with no row created by a read, is a
+// column-targeted write that keeps the other columns, drops the cache key, and a legacy cached payload with no
+// "rm" tag decodes it as off.
+func TestRoomMemorySettings(t *testing.T) {
+	ctx := context.Background()
+	utilsCache.SetupTestMemoryMarshaler(t)
+
+	t.Run("default is off and a read creates no row", func(t *testing.T) {
+		chatID := newChat(t)
+		s, err := Get(ctx, chatID)
+		if err != nil || s.RoomMemoryEnabled {
+			t.Fatalf("Get = %+v, %v, want RoomMemoryEnabled false", s, err)
+		}
+		if Defaults().RoomMemoryEnabled || rowCount(t, chatID) != 0 {
+			t.Fatal("default must be off and a read must create no row")
+		}
+	})
+
+	t.Run("write round-trips, drops the cache key and keeps other columns", func(t *testing.T) {
+		chatID := newChat(t)
+		if err := SetConsensusEnabled(ctx, chatID, true, 5); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Get(ctx, chatID); err != nil { // warm the cache with room memory off
+			t.Fatal(err)
+		}
+		if err := SetRoomMemoryEnabled(ctx, chatID, true, 7); err != nil {
+			t.Fatal(err)
+		}
+		s, err := Get(ctx, chatID)
+		if err != nil || !s.RoomMemoryEnabled || !s.ConsensusEnabled {
+			t.Fatalf("after SetRoomMemoryEnabled(true) Get = %+v, %v, want room memory and consensus on", s, err)
+		}
+		if err := SetConsensusEnabled(ctx, chatID, false, 7); err != nil {
+			t.Fatal(err)
+		}
+		fresh, err := GetFresh(ctx, chatID)
+		if err != nil || !fresh.RoomMemoryEnabled || fresh.ConsensusEnabled {
+			t.Fatalf("a write of another column clobbered the switch: %+v, %v", fresh, err)
+		}
+		if err := SetRoomMemoryEnabled(ctx, chatID, false, 7); err != nil {
+			t.Fatal(err)
+		}
+		if s, err := Get(ctx, chatID); err != nil || s.RoomMemoryEnabled {
+			t.Fatalf("after SetRoomMemoryEnabled(false) Get = %+v, %v, want off", s, err)
+		}
+	})
+
+	t.Run("a legacy cached payload without rm decodes off", func(t *testing.T) {
+		type legacy struct {
+			ConsensusEnabled   bool `msgpack:"ce"`
+			ConsensusThreshold int  `msgpack:"ct"`
+			WeeklyDigest       bool `msgpack:"wd"`
+		}
+		raw, err := msgpack.Marshal(legacy{ConsensusEnabled: true, ConsensusThreshold: 3, WeeklyDigest: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var s Settings
+		if err := msgpack.Unmarshal(raw, &s); err != nil {
+			t.Fatal(err)
+		}
+		s = normalizeSettings(s)
+		if s.RoomMemoryEnabled || !s.ConsensusEnabled || !s.WeeklyDigest {
+			t.Fatalf("legacy decode = %+v, want room memory off and old fields kept", s)
+		}
+	})
+}
