@@ -76,9 +76,16 @@ var (
 
 	// chatMemoryRoomChatCooldown and chatMemoryRoomUserCooldown are the least time between two ambient
 	// room-life captures in one group and for one member of it (MEM-03). Both are claimed before the job is
-	// queued, so a noisy room can never fill the writer queue and starve the addressed updates.
+	// queued, so one noisy room cannot fill the writer queue; chatMemoryRoomQueueMax is what keeps many rooms
+	// together from starving the addressed updates.
 	chatMemoryRoomChatCooldown = 3 * time.Minute
 	chatMemoryRoomUserCooldown = 30 * time.Minute
+	// chatMemoryRoomQueueMax is how many ambient captures may wait in the writer queue at once on a replica (a
+	// quarter of it). The cooldowns above bound one group, not the fleet: with hundreds of active groups on one
+	// replica every group can offer a job every 3 minutes into the same single-worker queue, so without this
+	// bound ambient captures would fill it and shed the addressed updates and chime-in offers (review WR-03).
+	// A variable only so a test can change it.
+	chatMemoryRoomQueueMax int64 = chatMemoryQueueCapacity / 4
 	// chatMemoryRoomUserHourlyBudget, chatMemoryRoomChatHourlyBudget and chatMemoryRoomGlobalHourlyBudget are
 	// the ambient writer calls one member may cost in one group, one group may cost and the whole bot may spend
 	// in one UTC hour.
@@ -100,6 +107,10 @@ var (
 	// chatFollowupHorizonDays is how many days ahead a follow-up's day may lie. A variable only so a test
 	// can change it.
 	chatFollowupHorizonDays = 60
+
+	// chatMemoryRoomQueued is how many ambient captures wait in the queue (taken at enqueue, given back when the
+	// worker dequeues the job, whatever becomes of it).
+	chatMemoryRoomQueued atomic.Int64
 
 	chatMemoryWrittenCount   atomic.Int64
 	chatMemoryUnchangedCount atomic.Int64
@@ -146,6 +157,9 @@ func chatMemoryEnsureWorkers() {
 func chatMemoryWorker() {
 	defer error_handling.RecoverFromPanic("chatMemoryWorker", "Chat")
 	for task := range chatMemoryQueue {
+		if task.roomCapture {
+			chatMemoryRoomQueued.Add(-1)
+		}
 		func() {
 			defer chatJobs.finish()
 			defer error_handling.RecoverFromPanic("chatMemoryProcess", "Chat")
@@ -159,12 +173,22 @@ func chatMemoryWorker() {
 }
 
 // chatMemoryEnqueue hands a writer job to the lane, shedding it when the process is draining or the
-// queue is full. A shed job loses one update of a notebook and nothing else.
+// queue is full, and an ambient capture also when chatMemoryRoomQueueMax ambient captures already wait. A shed
+// job loses one update of a notebook and nothing else.
 func chatMemoryEnqueue(task chatMemoryTask) bool {
+	if task.roomCapture && chatMemoryRoomQueued.Add(1) > chatMemoryRoomQueueMax {
+		chatMemoryRoomQueued.Add(-1)
+		chatMemoryShedCount.Add(1)
+		log.WithFields(log.Fields{"chat_id": task.chatID, "user_id": task.userID}).Debug("[Chat] too many ambient captures wait, capture shed")
+		return false
+	}
 	chatEnsureWorkers()
 	chatJobs.start()
 	if chatDraining.Load() {
 		chatJobs.finish()
+		if task.roomCapture {
+			chatMemoryRoomQueued.Add(-1)
+		}
 		chatMemoryShedCount.Add(1)
 		return false
 	}
@@ -173,6 +197,9 @@ func chatMemoryEnqueue(task chatMemoryTask) bool {
 		return true
 	default:
 		chatJobs.finish()
+		if task.roomCapture {
+			chatMemoryRoomQueued.Add(-1)
+		}
 		chatMemoryShedCount.Add(1)
 		log.WithFields(log.Fields{"chat_id": task.chatID, "user_id": task.userID}).Debug("[Chat] memory queue full, update shed")
 		return false

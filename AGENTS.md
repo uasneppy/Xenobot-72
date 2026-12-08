@@ -765,7 +765,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     runs; neither ambient cooldown is held (`chatMemoryRoomCooling`, `EXISTS`); and `chatAudienceAllows` (the one possible Telegram lookup,
     made last). `chatMemoryOfferRoom` (in `chat_memory.go`, which names no Telegram identifier) then claims both cooldowns before the queue:
     `xenobot:chat:{<chat>}:mem:rm:cd` (3 min per group) and `...:mem:rm:cd:<user>` (30 min per member), and gives them back when the
-    claim half fails or the enqueue is shed. An ambient task (`chatMemoryTask.roomCapture`, no reply, so `chatprompt.MemoryUser` omits the reply
+    claim half fails or the enqueue is shed. The cooldowns bound one group, not a replica, so `chatMemoryEnqueue` also keeps at most
+    `chatMemoryRoomQueueMax` (a quarter of the 16-slot queue) ambient captures waiting at once (`chatMemoryRoomQueued`, taken at enqueue, given back
+    when the worker dequeues): beyond it an ambient capture is shed with its cooldowns returned, so many groups cannot fill the queue and shed the
+    addressed writer's or a chime-in's job (review WR-03, `TestRoomMemoryCannotFillTheWriterQueue`). An ambient task (`chatMemoryTask.roomCapture`, no reply, so `chatprompt.MemoryUser` omits the reply
     section and says it is an ambient message) spends its own hourly family `mem:rm:b` (`xenobot:chat:mem:rm:b:u|c|g:...`, 2 per member, 8 per
     group, 100 in all) and not the addressed writer's `mem:b`, skips the addressed 15 min cooldown, and in `chatMemoryAdmit` and again in
     `chatMemoryWritable` (right before the write) re-reads the admins' room switch with `presence.GetFresh`, the Staff Group answer, and the
