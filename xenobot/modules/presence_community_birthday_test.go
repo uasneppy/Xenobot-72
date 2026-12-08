@@ -605,3 +605,61 @@ func TestBirthdayGreetingFitsEveryLocale(t *testing.T) {
 		}
 	}
 }
+
+// TestBirthdayGreetingRetriesRemaining: a greeting that named some celebrants but left one unconfirmed, or that stopped at
+// the listing cap, gives the day claim back (never the year claims), so the next tick inside the window greets only the
+// members still waiting and nobody is greeted twice or dropped for the year.
+func TestBirthdayGreetingRetriesRemaining(t *testing.T) {
+	t.Run("a member who could not be confirmed is greeted by the next tick, once", func(t *testing.T) {
+		env := newBirthdayGreetingEnv(t)
+		first, second := env.celebrant(12, 2), env.celebrant(12, 2)
+		env.fake.setStatus(second, "weird")
+		env.tick()
+		lines := env.greetings()
+		if len(lines) != 1 || !strings.Contains(fmt.Sprint(lines[0]["text"]), "id="+strconv.FormatInt(first, 10)+`"`) {
+			t.Fatalf("greetings = %+v, want one naming only the confirmed member", lines)
+		}
+		if env.mr.Exists(env.dayClaimKey()) {
+			t.Fatal("the day claim stayed held although a celebrant could not be confirmed")
+		}
+		if env.year(first) != 2026 || env.year(second) != 0 {
+			t.Fatalf("years = %d and %d, want 2026 and 0", env.year(first), env.year(second))
+		}
+		env.fake.setStatus(second, "member")
+		env.at(env.clock().Add(time.Minute))
+		env.tick()
+		lines = env.greetings()
+		if len(lines) != 2 || birthdayMentions(fmt.Sprint(lines[1]["text"])) != 1 || !strings.Contains(fmt.Sprint(lines[1]["text"]), "id="+strconv.FormatInt(second, 10)+`"`) {
+			t.Fatalf("greetings = %+v, want a second one naming only the member who was waiting", lines)
+		}
+		if !env.mr.Exists(env.dayClaimKey()) || env.year(first) != 2026 || env.year(second) != 2026 {
+			t.Fatal("the day is not claimed or a year is missing after both were greeted")
+		}
+	})
+
+	t.Run("celebrants past the listing cap are greeted by the next tick", func(t *testing.T) {
+		env := newBirthdayGreetingEnv(t)
+		chatSwap(t, &birthdayListLimit, 2)
+		ids := []int64{env.celebrant(12, 2), env.celebrant(12, 2), env.celebrant(12, 2)}
+		env.tick()
+		if len(env.greetings()) != 1 || env.mr.Exists(env.dayClaimKey()) {
+			t.Fatalf("after a full listing: %d greetings, day claim held %v, want one greeting and the day claim given back", len(env.greetings()), env.mr.Exists(env.dayClaimKey()))
+		}
+		env.at(env.clock().Add(time.Minute))
+		env.tick()
+		lines := env.greetings()
+		if len(lines) != 2 || birthdayMentions(fmt.Sprint(lines[0]["text"]))+birthdayMentions(fmt.Sprint(lines[1]["text"])) != 3 {
+			t.Fatalf("greetings = %+v, want every celebrant named exactly once over two greetings", lines)
+		}
+		for _, id := range ids {
+			if env.year(id) != 2026 {
+				t.Fatalf("member %d has year %d, want 2026", id, env.year(id))
+			}
+		}
+		env.at(env.clock().Add(time.Minute))
+		env.tick()
+		if len(env.greetings()) != 2 || !env.mr.Exists(env.dayClaimKey()) {
+			t.Fatal("a tick after everyone was greeted sent more or left the day unclaimed")
+		}
+	})
+}

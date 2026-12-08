@@ -333,6 +333,19 @@ func chatCommunityBirthdayRun(ctx, root context.Context, client *redis.Client, t
 	if text != "" {
 		end, why = communityPost(ctx, root, task, text, nil)
 	}
+	communityBirthdayCount(why)
+	if end == showsUpRitualGiveBack {
+		communityBirthdayReleaseAll(ctx, task.chatID, local.Year(), claimed)
+	} else if why == "sent" && (unknownSeen || len(rows) >= birthdayListLimit) {
+		// Some celebrants were not named (one could not be confirmed, or the listing stopped at its cap): the day claim
+		// goes back, the year claims stay, so the next tick inside the window greets only the members still waiting.
+		communityBirthdayReleaseDay(ctx, client, task)
+	}
+	return end, why
+}
+
+// communityBirthdayCount counts how a greeting's post ended: sent, not made for a reason that may pass, or failed.
+func communityBirthdayCount(why string) {
 	switch why {
 	case "sent":
 		showsUpCount(&showsUpBirthdaySentCount, communityFeatureBirthday, "sent")
@@ -341,10 +354,16 @@ func chatCommunityBirthdayRun(ctx, root context.Context, client *redis.Client, t
 	default:
 		showsUpCount(&showsUpBirthdayFailedCount, communityFeatureBirthday, "failed")
 	}
-	if end == showsUpRitualGiveBack {
-		communityBirthdayReleaseAll(ctx, task.chatID, local.Year(), claimed)
+}
+
+// communityBirthdayReleaseDay gives the greeting's Redis day claim back after a sent post, on a context a shutdown cannot
+// cancel. The members already greeted keep their year claims, so a later run names none of them again.
+func communityBirthdayReleaseDay(ctx context.Context, client *redis.Client, task chatRitualTask) {
+	record, cancel := showsUpRecordContext(ctx)
+	defer cancel()
+	if err := client.Del(record, showsUpRitualClaimKey(task.chatID, chatCommunityBirthday, task.day)).Err(); err != nil {
+		log.WithField("chat_id", task.chatID).Debugf("[Presence] the birthday day claim could not be given back: %s", chatRedisErrClass(err))
 	}
-	return end, why
 }
 
 // communityBirthdayClaimAll walks the listed members and claims each one it may name. A member with a forget marker at or

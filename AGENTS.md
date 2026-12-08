@@ -2036,7 +2036,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     (both fail closed). `chatRitualRun` sends a kind `chatCommunityKind` accepts to `chatCommunityRun` first. `chatCommunityBirthdayRun`:
     window again; the day claim; Staff Group or lockdown (give back); the fresh switch (`communityBirthdaySwitch`); `birthdays.ListDue` over `chat_member_birthdays` (the
     local month and day, 29 February members on 28 February of a common year, `birthdayListLimit` 25); per member the forget marker, a live
-    `getChatMember` (`gone` deletes the row, unknown skips and keeps the day claim open), a bot skipped, the PostgreSQL year claim
+    `getChatMember` (`gone` deletes the row, unknown skips and keeps the day open: nobody named gives the day claim back, and a post that named only some of them, because one was unconfirmed or the listing stopped at `birthdayListLimit`, gives the day claim back too while the year claims stay, so the next tick inside the window greets only those still waiting, WR-01, `TestBirthdayGreetingRetriesRemaining`), a bot skipped, the PostgreSQL year claim
     (`birthdays.ClaimYear`, one winner across replicas) and the forget marker again; then one consolidated text naming the first
     `birthdayGreetingMaxNames` 10 through `memberReqMention` and the rest in `birthday_greeting_more`. It needs Redis but no provider and no
     member to have spoken, and makes no AI call. `communityPost` sends one HTML message, `DisableNotification` true, link previews off, into
