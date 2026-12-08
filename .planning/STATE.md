@@ -2,9 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v1.6
 milestone_name: Community Companion
-status: ready_to_execute
-last_updated: "2026-12-08T13:49:19Z"
+current_phase: 46
+current_phase_name: Deeper Memory, Recognition & Transparency
+status: executing
+stopped_at: Phase 44 (Continuity & Persona Polish) finished and verified `human_needed` at 72c56a7; autonomous run paused here at the user's request. Phases 46 and 47 and the milestone lifecycle are not started.
+last_updated: "2026-12-08T15:19:55.524Z"
 last_activity: 2026-12-08
+last_activity_desc: Phase 46 execution started
+state_head: 30cc17105878bed5abbbe38c78a69af8a9bb8233
 progress:
   total_phases: 4
   completed_phases: 2
@@ -21,14 +26,14 @@ See: .planning/PROJECT.md (updated 2026-12-07)
 See: .planning/ROADMAP.md (v1.6 Community Companion — Phases 44–47)
 
 **Core value:** My trusted staff can protect every one of my communities from one place. We act on a bad actor across all groups at once, and the bot never lets anyone act in a group where they aren't an admin.
-**Current focus:** Phase 46 — Deeper Memory, Recognition & Transparency (Planned / Ready to execute)
+**Current focus:** Phase 46 — Deeper Memory, Recognition & Transparency
 
 ## Current Position
 
-Phase: 46 of 47 (Deeper Memory, Recognition & Transparency) — Phase 3 of 4 in v1.6
-Plan: 0 of 3 in current phase
-Status: Planned — Ready to execute
-Last activity: 2026-12-08 — Phase 45 verified complete (`45-VERIFICATION.md`, `FLOW-01`, `CHIME-01`, `BANTR-01`, `RIT-01..02` satisfied); Phase 46 planned (`46-01..46-03`)
+Phase: 46 (Deeper Memory, Recognition & Transparency) — EXECUTING
+Plan: 1 of 3
+Status: Executing Phase 46
+Last activity: 2026-12-08 — Phase 46 execution started
 
 Progress: [█████░░░░░] 50%
 
