@@ -290,31 +290,42 @@ func showsUpRitualKinds(group presence.RitualChat) []string {
 // showsUpRitualNextPage reads the groups with a ritual on after the cursor and moves it; a short page starts the next
 // tick from the beginning again, and an empty tail page after a full page wraps in the same tick. A read that fails lists nothing.
 func showsUpRitualNextPage(ctx context.Context) []presence.RitualChat {
+	return showsUpNextPage(ctx, &showsUpRitualCursor, showsUpRitualPage, presence.ListRitualChats,
+		func(group presence.RitualChat) int64 { return group.ChatID },
+		"[Presence] the groups with a ritual on could not be listed")
+}
+
+// showsUpNextPage is the one cursor walk of the Shows Up loop's group listings (the rituals and the birthdays): it reads
+// one page of at most size groups after *cursor, held under showsUpRitualMu, and moves the cursor to the last group listed
+// or back to presence.RitualCursorStart on a short page. An empty page after a non-start cursor wraps to the start in the
+// same call. A read that fails lists nothing, resets the cursor only on the wrap and logs failure at debug level.
+func showsUpNextPage[T any](ctx context.Context, cursor *int64, size int,
+	list func(context.Context, int64, int) ([]T, error), chatIDOf func(T) int64, failure string) []T {
 	showsUpRitualMu.Lock()
-	after := showsUpRitualCursor
+	after := *cursor
 	showsUpRitualMu.Unlock()
 	readCtx, cancel := context.WithTimeout(ctx, showsUpRecordTimeout)
 	defer cancel()
-	groups, err := presence.ListRitualChats(readCtx, after, showsUpRitualPage)
+	groups, err := list(readCtx, after, size)
 	if err != nil {
-		log.Debug("[Presence] the groups with a ritual on could not be listed")
+		log.Debug(failure)
 		return nil
 	}
 	if len(groups) == 0 && after != presence.RitualCursorStart {
-		groups, err = presence.ListRitualChats(readCtx, presence.RitualCursorStart, showsUpRitualPage)
+		groups, err = list(readCtx, presence.RitualCursorStart, size)
 		if err != nil {
 			showsUpRitualMu.Lock()
-			showsUpRitualCursor = presence.RitualCursorStart
+			*cursor = presence.RitualCursorStart
 			showsUpRitualMu.Unlock()
-			log.Debug("[Presence] the groups with a ritual on could not be listed")
+			log.Debug(failure)
 			return nil
 		}
 	}
 	showsUpRitualMu.Lock()
-	if len(groups) < showsUpRitualPage {
-		showsUpRitualCursor = presence.RitualCursorStart
+	if len(groups) < size {
+		*cursor = presence.RitualCursorStart
 	} else {
-		showsUpRitualCursor = groups[len(groups)-1].ChatID
+		*cursor = chatIDOf(groups[len(groups)-1])
 	}
 	showsUpRitualMu.Unlock()
 	return groups

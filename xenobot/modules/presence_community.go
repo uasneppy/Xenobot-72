@@ -162,34 +162,9 @@ func showsUpBirthdayCelebrationDay(local time.Time) (month, day int, includeFeb2
 // does for the rituals: a short page starts the next tick from the beginning, an empty tail page after a full page wraps
 // in the same tick, and a read that fails lists nothing.
 func showsUpBirthdayNextPage(ctx context.Context) []presence.BirthdayChat {
-	showsUpRitualMu.Lock()
-	after := showsUpBirthdayCursor
-	showsUpRitualMu.Unlock()
-	readCtx, cancel := context.WithTimeout(ctx, showsUpRecordTimeout)
-	defer cancel()
-	groups, err := presence.ListBirthdayChats(readCtx, after, showsUpBirthdayPage)
-	if err != nil {
-		log.Debug("[Presence] the groups with birthdays on could not be listed")
-		return nil
-	}
-	if len(groups) == 0 && after != presence.RitualCursorStart {
-		groups, err = presence.ListBirthdayChats(readCtx, presence.RitualCursorStart, showsUpBirthdayPage)
-		if err != nil {
-			showsUpRitualMu.Lock()
-			showsUpBirthdayCursor = presence.RitualCursorStart
-			showsUpRitualMu.Unlock()
-			log.Debug("[Presence] the groups with birthdays on could not be listed")
-			return nil
-		}
-	}
-	showsUpRitualMu.Lock()
-	if len(groups) < showsUpBirthdayPage {
-		showsUpBirthdayCursor = presence.RitualCursorStart
-	} else {
-		showsUpBirthdayCursor = groups[len(groups)-1].ChatID
-	}
-	showsUpRitualMu.Unlock()
-	return groups
+	return showsUpNextPage(ctx, &showsUpBirthdayCursor, showsUpBirthdayPage, presence.ListBirthdayChats,
+		func(group presence.BirthdayChat) int64 { return group.ChatID },
+		"[Presence] the groups with birthdays on could not be listed")
 }
 
 // runShowsUpBirthdayCycle is the birthday part of a tick: it lists the next page of groups with Birthdays on and hands
@@ -356,10 +331,10 @@ func chatCommunityBirthdayRun(ctx, root context.Context, client *redis.Client, t
 	if text != "" {
 		end, why = communityPost(ctx, root, task, text, nil)
 	}
-	switch {
-	case why == "sent":
+	switch why {
+	case "sent":
 		showsUpCount(&showsUpBirthdaySentCount, communityFeatureBirthday, "sent")
-	case why == "shutdown" || why == "thread not found" || why == "rate limited":
+	case "shutdown", "thread not found", "rate limited":
 		chatCommunitySkipped(chatCommunityBirthday)
 	default:
 		showsUpCount(&showsUpBirthdayFailedCount, communityFeatureBirthday, "failed")
