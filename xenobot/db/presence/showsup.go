@@ -3,8 +3,10 @@ package presence
 import (
 	"context"
 	"math"
+	"time"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	xenoerrors "github.com/uasneppy/Xenobot-72/xenobot/utils/errors"
 )
@@ -102,6 +104,29 @@ func SetRitualThreadID(ctx context.Context, chatID, threadID, by int64) error {
 	row := defaultRow(chatID, by)
 	row.RitualThreadID = threadID
 	return upsertColumns(ctx, row, []string{"ritual_thread_id"})
+}
+
+// ClearRitualThreadIf resets ritual_thread_id to 0 (General) only while it still equals threadID, in one conditional
+// statement, and reports whether a row changed. A caller whose post found its topic gone uses it, so a /setritual that
+// bound another topic in the meantime is never undone. A threadID of 0 or less changes nothing.
+func ClearRitualThreadIf(ctx context.Context, chatID, threadID int64) (bool, error) {
+	if db.DB == nil {
+		return false, xenoerrors.Wrap(errNoDatabase, "clear the ritual topic")
+	}
+	if threadID <= 0 {
+		return false, nil
+	}
+	res := db.DB.WithContext(ctx).Model(&models.ChatPresence{}).
+		Where("chat_id = ? AND ritual_thread_id = ?", chatID, threadID).
+		Updates(map[string]any{"ritual_thread_id": 0, "updated_at": time.Now().UTC()})
+	if res.Error != nil {
+		return false, xenoerrors.Wrapf(res.Error, "clear the ritual topic of chat %d", chatID)
+	}
+	if res.RowsAffected == 0 {
+		return false, nil
+	}
+	cache.DeleteCache(CacheKey(chatID))
+	return true, nil
 }
 
 // SetWeeklyDigest writes weekly_digest with a column-targeted upsert and drops the cache key.

@@ -15,6 +15,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/birthdays"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/memberactivity"
@@ -381,4 +382,54 @@ func TestCommunityPostsFitEveryLocale(t *testing.T) {
 			t.Errorf("%s: the name is not isolated", code)
 		}
 	}
+}
+
+// TestCommunityThreadHealGuard: a community post that finds its topic deleted or closed heals the group's stored ritual
+// topic only when the post went to that stored topic and it is still the stored one. A welcome-back replies in the
+// member's own topic, so a closed topic there never erases the group's /setritual binding; a ritual topic an admin
+// re-bound while a greeting was in flight is never reset to General.
+func TestCommunityThreadHealGuard(t *testing.T) {
+	t.Run("a welcome-back into a closed topic keeps the ritual topic binding", func(t *testing.T) {
+		env := newCommunityEnv(t)
+		env.welcomeBackOn(true)
+		const ritualTopic, memberTopic int64 = 77, 88
+		if err := presence.SetRitualThreadID(context.Background(), env.chatID, ritualTopic, 1); err != nil {
+			t.Fatal(err)
+		}
+		cache.DeleteCache(presence.CacheKey(env.chatID))
+		regular := env.regular("Heron", 10, 22*24*time.Hour)
+		env.failSends(&gotgbot.TelegramError{Method: "sendMessage", Code: 400, Description: "Bad Request: TOPIC_CLOSED"})
+		msg := env.message(regular, "just chatting")
+		msg.IsTopicMessage, msg.MessageThreadId = true, memberTopic
+		env.deliver(msg)
+		if got := len(env.welcomeBacks(regular)); got != 1 {
+			t.Fatalf("welcome-back send attempts = %d, want the refused one", got)
+		}
+		fresh, err := presence.GetFresh(context.Background(), env.chatID)
+		if err != nil || fresh.RitualThreadID != ritualTopic {
+			t.Fatalf("RitualThreadID = %d (err %v), want %d kept", fresh.RitualThreadID, err, ritualTopic)
+		}
+	})
+
+	t.Run("a ritual topic re-bound during the post is not reset", func(t *testing.T) {
+		env := newBirthdayGreetingEnv(t)
+		const oldTopic, newTopic int64 = 77, 99
+		if err := presence.SetRitualThreadID(context.Background(), env.chatID, oldTopic, 1); err != nil {
+			t.Fatal(err)
+		}
+		env.celebrant(12, 2)
+		real := communityBirthdayList
+		chatSwap(t, &communityBirthdayList, func(ctx context.Context, chatID int64, month, day int, feb29 bool, year, limit int) ([]birthdays.Birthday, error) {
+			if err := presence.SetRitualThreadID(ctx, chatID, newTopic, 1); err != nil {
+				t.Errorf("SetRitualThreadID: %v", err)
+			}
+			return real(ctx, chatID, month, day, feb29, year, limit)
+		})
+		env.sendError(&gotgbot.TelegramError{Method: "sendMessage", Code: 400, Description: "Bad Request: message thread not found"})
+		env.tick()
+		fresh, err := presence.GetFresh(context.Background(), env.chatID)
+		if err != nil || fresh.RitualThreadID != newTopic {
+			t.Fatalf("RitualThreadID = %d (err %v), want the re-bound %d kept", fresh.RitualThreadID, err, newTopic)
+		}
+	})
 }

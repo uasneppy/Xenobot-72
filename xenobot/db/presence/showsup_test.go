@@ -319,3 +319,30 @@ func TestShowsUpSettingsOldCache(t *testing.T) {
 		t.Errorf("the old fields were lost: %+v", s)
 	}
 }
+
+func TestClearRitualThreadIf(t *testing.T) {
+	ctx := context.Background()
+	utilsCache.SetupTestMemoryMarshaler(t)
+	chatID := newChat(t)
+	if err := SetRitualThreadID(ctx, chatID, 77, 1); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := ClearRitualThreadIf(ctx, chatID, 88); err != nil || changed {
+		t.Fatalf("a clear of another topic = (%v, %v), want no change", changed, err)
+	}
+	if changed, err := ClearRitualThreadIf(ctx, chatID, 0); err != nil || changed {
+		t.Fatalf("a clear of topic 0 = (%v, %v), want no change", changed, err)
+	}
+	if got, err := GetFresh(ctx, chatID); err != nil || got.RitualThreadID != 77 {
+		t.Fatalf("RitualThreadID = %d (err %v), want 77 kept", got.RitualThreadID, err)
+	}
+	if changed, err := ClearRitualThreadIf(ctx, chatID, 77); err != nil || !changed {
+		t.Fatalf("a clear of the stored topic = (%v, %v), want a change", changed, err)
+	}
+	if got, err := Get(ctx, chatID); err != nil || got.RitualThreadID != 0 {
+		t.Fatalf("cached RitualThreadID = %d (err %v), want 0 after the clear", got.RitualThreadID, err)
+	}
+	if changed, err := ClearRitualThreadIf(ctx, chatID, 77); err != nil || changed {
+		t.Fatalf("a second clear = (%v, %v), want no change", changed, err)
+	}
+}

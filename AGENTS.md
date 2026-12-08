@@ -2040,7 +2040,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     (`birthdays.ClaimYear`, one winner across replicas) and the forget marker again; then one consolidated text naming the first
     `birthdayGreetingMaxNames` 10 through `memberReqMention` and the rest in `birthday_greeting_more`. It needs Redis but no provider and no
     member to have spoken, and makes no AI call. `communityPost` sends one HTML message, `DisableNotification` true, link previews off, into
-    `RitualThreadID` or General (a thread-not-found answer heals it to 0) through `showsUpPaced`; a send not issued, a 429 or a shutdown cut
+    `RitualThreadID` or General (a deleted or closed topic of the greeting and the milestone, which post to the stored ritual topic, heals it to 0 through the conditional `presence.ClearRitualThreadIf`, only while it is still the stored topic; a welcome-back replies in the member's own topic and never touches the stored one, CR-01, `TestCommunityThreadHealGuard`) through `showsUpPaced`; a send not issued, a 429 or a shutdown cut
     gives the claims back, an unknown outcome keeps them and logs one Warn with the chat ID and `chatSendErrClass`; a community post is
     never recorded with `chatRecordBotTurn` (P47-08). Reached only through the package variable `chatRitualProcess`
     (`TestBirthdayGreeting`, `TestBirthdayGreetingLogsCarryIDsOnly`, `TestBirthdayGreetingFitsEveryLocale`).

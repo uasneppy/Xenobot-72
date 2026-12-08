@@ -69,6 +69,8 @@ var (
 	communityBirthdayRelease = birthdays.ReleaseYear
 	communityBirthdayDelete  = birthdays.Delete
 	communityMemberLookup    = communityMemberLookupLive
+	// communityClearThread is the heal of a ritual topic found gone: a conditional reset of the stored topic.
+	communityClearThread = presence.ClearRitualThreadIf
 
 	// The throttles and rules of the milestone check and the welcome-back (P47-05, P47-06). Variables so a test can
 	// shorten them.
@@ -301,7 +303,7 @@ func chatCommunityBirthdayRun(ctx, root context.Context, client *redis.Client, t
 		chatCommunitySkipped(chatCommunityBirthday)
 		return showsUpRitualGiveBack, "switch off"
 	}
-	task.threadID = settings.RitualThreadID
+	task.threadID, task.threadFromSettings = settings.RitualThreadID, true
 	listedAt := showsUpNow().Unix()
 	local := now.In(loc)
 	month, dayOfMonth, feb29 := showsUpBirthdayCelebrationDay(local)
@@ -420,8 +422,9 @@ func communityBirthdayReleaseAll(ctx context.Context, chatID int64, year int, cl
 
 // communityPost is the shared sender of the community greetings: one quiet HTML message to task.threadID (General when 0),
 // with link previews off, through the conversation pacer. It reports how the day's claim ends and why. A send that was not
-// issued, was rate limited or was cut by the shutdown gives the claim back; a deleted topic heals the stored topic to
-// General and gives the claim back; any other failure is an unknown outcome and keeps the claim, so a greeting is never
+// issued, was rate limited or was cut by the shutdown gives the claim back; a deleted or closed topic gives the claim back
+// and, for a post that went to the stored ritual topic (task.threadFromSettings), heals that topic to General, but only
+// while it is still the stored one; any other failure is an unknown outcome and keeps the claim, so a greeting is never
 // sent twice.
 func communityPost(ctx, root context.Context, task chatRitualTask, text string, reply *gotgbot.ReplyParameters) (showsUpRitualEnd, string) {
 	opts := &gotgbot.SendMessageOpts{
@@ -445,10 +448,12 @@ func communityPost(ctx, root context.Context, task chatRitualTask, text string, 
 	case !issued || showsUpRateLimited(err):
 		return showsUpRitualGiveBack, "rate limited"
 	case task.threadID > 0 && chatIsThreadNotFound(err):
-		record, cancel := showsUpRecordContext(ctx)
-		defer cancel()
-		if healErr := showsUpRitualClearThread(record, task.chatID, 0, 0); healErr != nil {
-			log.WithField("chat_id", task.chatID).Debug("[Chat] the deleted community topic could not be cleared")
+		if task.threadFromSettings {
+			record, cancel := showsUpRecordContext(ctx)
+			defer cancel()
+			if _, healErr := communityClearThread(record, task.chatID, task.threadID); healErr != nil {
+				log.WithField("chat_id", task.chatID).Debug("[Chat] the deleted community topic could not be cleared")
+			}
 		}
 		return showsUpRitualGiveBack, "thread not found"
 	}
@@ -566,7 +571,7 @@ func chatCommunityMilestoneRun(ctx, root context.Context, _ *redis.Client, task 
 		chatCommunitySkipped(chatCommunityMilestone)
 		return showsUpRitualLost, "switch off or unreadable"
 	}
-	task.threadID = settings.RitualThreadID
+	task.threadID, task.threadFromSettings = settings.RitualThreadID, true
 	count, err := communityMemberCount(ctx, task.bot, task.chatID)
 	if err != nil {
 		chatCommunitySkipped(chatCommunityMilestone)

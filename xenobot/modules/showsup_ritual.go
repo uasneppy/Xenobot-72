@@ -114,6 +114,10 @@ type chatRitualTask struct {
 	digestHour    int
 	// birthdayHour is the group's birthday greeting hour, read only by the community greeting kinds (Phase 47).
 	birthdayHour int
+	// threadFromSettings is true when threadID was read from the group's stored ritual topic (the birthday and
+	// milestone jobs), so a topic found gone may heal that stored topic; a welcome-back's threadID is the member's own
+	// topic and never heals it.
+	threadFromSettings bool
 	// userID, messageID and member name the returning member and the message a welcome-back replies to; read only by the
 	// welcome-back kind (Phase 47). The member's names live in memory on the task and are never stored or logged.
 	userID    int64
