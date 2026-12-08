@@ -277,7 +277,7 @@ func TestMemberMemoryNoteHash(t *testing.T) {
 	if got := NoteHash("likes cats"); got != likesCats {
 		t.Fatalf("NoteHash(likes cats) = %q, want %q", got, likesCats)
 	}
-	for _, same := range []string{"  likes\tcats \n", "likes​ cats", "likes   cats"} {
+	for _, same := range []string{"  likes\tcats \n", "likes\u200b cats", "likes   cats"} {
 		if got := NoteHash(same); got != likesCats {
 			t.Errorf("NoteHash(%q) = %q, want %q (it cleans to the same note)", same, got, likesCats)
 		}
@@ -285,7 +285,7 @@ func TestMemberMemoryNoteHash(t *testing.T) {
 	if NoteHash("Likes cats") == likesCats {
 		t.Error("a different letter case must hash differently")
 	}
-	for _, empty := range []string{"", "   ", "​‮"} {
+	for _, empty := range []string{"", "   ", "\u200b\u202e"} {
 		if got := NoteHash(empty); got != "" {
 			t.Errorf("NoteHash(%q) = %q, want empty", empty, got)
 		}
