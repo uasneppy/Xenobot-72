@@ -9,6 +9,9 @@ description: Complete guide to Presence module commands and features
 
 I react alongside group members, respond to cat stickers, and archive standout messages that earn enough reactions.
 
+**Commands for everyone**
+- /features — lists which companion features are on in this group.
+
 **Admin commands**
 - /setarchive — links a channel, supergroup, or forum topic as this group's highlights archive.
 - /unsetarchive — removes the highlights archive destination and turns archiving off.
@@ -23,6 +26,7 @@ On Speaking up and the Gestures page of /settings, admins can enable image chime
 
 | Command | Description | Disableable |
 |---------|-------------|-------------|
+| `/features` | No description available | ❌ |
 | `/setarchive` | No description available | ❌ |
 | `/setritual` | No description available | ❌ |
 | `/unsetarchive` | No description available | ❌ |
@@ -33,9 +37,9 @@ On Speaking up and the Gestures page of /settings, admins can enable image chime
 ### Basic Usage
 
 ```text
+/features
 /setarchive
 /setritual
-/unsetarchive
 ```
 
 For detailed command usage, refer to the commands table above.

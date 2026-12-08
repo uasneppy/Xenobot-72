@@ -18,6 +18,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reactions"
+	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
 // featuresKeysOf is the locale keys of lines, in order.
@@ -354,4 +355,35 @@ func TestFeaturesCommand(t *testing.T) {
 			t.Fatalf("a disabled /features read state: %v", reads)
 		}
 	})
+}
+
+// TestFeaturesCardFitsEveryLocale renders the fullest card, every catalog entry on with the reactions count at 100,
+// in each of the 8 languages: at most 3800 UTF-16 units and no unfilled placeholder.
+func TestFeaturesCardFitsEveryLocale(t *testing.T) {
+	withRealLocales(t)
+	var lines []featuresLine
+	for _, entry := range featuresCatalog {
+		line := featuresLine{key: entry.key}
+		if entry.key == "features_line_reactions" {
+			line.params = i18n.TranslationParams{"n": 100}
+		}
+		lines = append(lines, line)
+	}
+	for _, code := range []string{"uk", "en", "es", "fr", "hi", "id", "pt", "ru"} {
+		t.Run(code, func(t *testing.T) {
+			text := featuresCardText(i18n.MustNewTranslator(code), lines)
+			if text == "" {
+				t.Fatalf("no card in %s", code)
+			}
+			if units := chatUTF16Len(text); units > 3800 {
+				t.Fatalf("%s card has %d UTF-16 units, limit 3800", code, units)
+			}
+			if strings.ContainsAny(text, "{}") {
+				t.Fatalf("%s card has an unfilled placeholder:\n%s", code, text)
+			}
+			if got := strings.Count(text, "• "); got != len(lines) {
+				t.Fatalf("%s card has %d lines, want %d", code, got, len(lines))
+			}
+		})
+	}
 }

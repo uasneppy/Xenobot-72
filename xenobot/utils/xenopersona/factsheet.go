@@ -115,7 +115,7 @@ var factSheetEntries = []FactSheetEntry{
 	},
 	{
 		Module:   "Presence",
-		Commands: []string{"/setarchive", "/unsetarchive", "/setritual", "/unsetritual"},
+		Commands: []string{"/setarchive", "/unsetarchive", "/setritual", "/unsetritual", "/features"},
 		Settings: []string{"Presence", "Personality", "Speaking up", "Remembers", "Gestures", "Rituals & Digest"},
 	},
 	{
