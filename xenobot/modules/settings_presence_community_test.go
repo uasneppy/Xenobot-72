@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/birthdays"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/memberactivity"
@@ -361,5 +362,44 @@ func TestPhase47Codes(t *testing.T) {
 		settingsPresenceControlMilestones, settingsPresenceControlWelcomeBack,
 	}, ","); got != "bd,bh,ms,wb" {
 		t.Errorf("control codes = %s, want bd,bh,ms,wb", got)
+	}
+}
+
+// TestSettingsCommunityPageFitsEveryLocale: cb in all 8 languages, every stored combination of the three switches
+// and the hours 6 and 12, under the longest notice, fits 3800 UTF-16 units in rows [2 1 1 2], with half-width cells
+// of at most 20 code points and full-width buttons of at most 40.
+func TestSettingsCommunityPageFitsEveryLocale(t *testing.T) {
+	withRealLocales(t)
+	for _, code := range memberReqScreenLanguages {
+		tr := i18n.MustNewTranslator(code)
+		v := settingsBlacklistWorstViews(tr)["private"]
+		v.GroupTitle = strings.Repeat("Ж", 64)
+		warn := settingsNoticeWarn(settingsText(tr, "common_settings_save_failed"))
+		for mask := range 8 {
+			for _, hour := range []int{presence.MinBirthdayHour, presence.MaxBirthdayHour} {
+				stored := presence.Settings{
+					BirthdaysEnabled: mask&1 != 0, MilestonesEnabled: mask&2 != 0, WelcomeBackEnabled: mask&4 != 0,
+					BirthdayHour: hour,
+				}
+				screen := renderSettingsPresenceCommunity(v, stored, warn)
+				if units := panelUTF16Len(screen.Text); units == 0 || units > 3800 {
+					t.Errorf("%s cb mask=%d hour=%d is %d UTF-16 units", code, mask, hour, units)
+				}
+				if widths := settingsListRowWidths(screen.Keyboard.InlineKeyboard); !slices.Equal(widths, []int{2, 1, 1, 2}) {
+					t.Errorf("%s cb mask=%d hour=%d row widths = %v, want [2 1 1 2]", code, mask, hour, widths)
+				}
+				for _, row := range screen.Keyboard.InlineKeyboard {
+					limit := 40
+					if len(row) > 1 {
+						limit = 20
+					}
+					for _, btn := range row {
+						if n := utf8.RuneCountInString(btn.Text); n > limit {
+							t.Errorf("%s cb mask=%d: %q is %d code points in a row of %d (ceiling %d)", code, mask, btn.Text, n, len(row), limit)
+						}
+					}
+				}
+			}
+		}
 	}
 }

@@ -1531,6 +1531,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_pa_media",
 		// Phase 45 full-width toggles on pc, ps, pe, and pi.
 		"settings_btn_pc_floor", "settings_btn_ps_media", "settings_btn_pe_drop", "settings_btn_pi_digest",
+		// Phase 47 full-width toggles on the Community & Birthdays sub-page.
+		"settings_btn_cb_milestones", "settings_btn_cb_welcomeback",
 	}
 	// The full-width toggles that carry the state icon alone in place of {state} (Phase 21, plan 21-07: an event
 	// screen's Silent switch).
@@ -1548,6 +1550,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_ph_unlink",
 		// The Gestures sub-page's media row, Rituals & Digest row, media screen's Add, and Rituals topic unlink.
 		"settings_btn_pa_media_list", "settings_btn_pa_rituals", "settings_btn_pe_add", "settings_btn_pi_unlink",
+		// Phase 47: the Room & catch-up row that opens Community & Birthdays.
+		"settings_btn_pc_community",
 	}
 	// The editor's two-column buttons (UI-SPEC rows 28 to 38): at most 20 code points as
 	// written, icon included.
@@ -1946,6 +1950,18 @@ func TestSettingsLabelLengths(t *testing.T) {
 				if runes := utf8.RuneCountInString(rendered); runes > gridMax {
 					t.Errorf("%s: ritual hour button %q (%s) has %d characters, ceiling %d", lang, rendered, tc.key, runes, gridMax)
 				}
+			}
+			// Phase 47 Community & Birthdays half-width cells (<= 20 code points): the birthday switch with
+			// each state icon and the greeting hour button at its widest hour.
+			for _, icon := range []string{"✅", "❌"} {
+				rendered := strings.ReplaceAll(settingsLocaleString(t, lang, data, "settings_btn_cb_birthdays"), "{state}", icon)
+				if runes := utf8.RuneCountInString(rendered); runes > gridMax {
+					t.Errorf("%s: birthday cell %q has %d characters, ceiling %d", lang, rendered, runes, gridMax)
+				}
+			}
+			hourButton := strings.ReplaceAll(settingsLocaleString(t, lang, data, "settings_btn_cb_birthday_hour"), "{hour}", "12")
+			if runes := utf8.RuneCountInString(hourButton); runes > gridMax {
+				t.Errorf("%s: birthday hour button %q has %d characters, ceiling %d", lang, hourButton, runes, gridMax)
 			}
 			dayTemplate := settingsLocaleString(t, lang, data, "settings_btn_pi_digest_day")
 			seenDays := make([]string, 0, 7)
