@@ -4,7 +4,9 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/cache"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/memberactivity"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
@@ -298,4 +301,84 @@ func TestCommunityWelcomeBack(t *testing.T) {
 			t.Fatal("a forgotten member was welcomed back")
 		}
 	})
+}
+
+// TestCommunityLogsCarryIDsOnly: the failure lines of the milestone and the welcome-back name the chat and carry no name,
+// no error text and no stored value.
+func TestCommunityLogsCarryIDsOnly(t *testing.T) {
+	env := newCommunityEnv(t)
+	lines := showsUpLogLines(t)
+	env.milestonesOn(true)
+	env.welcomeBackOn(true)
+
+	chatSwap(t, &communityMemberCount, func(context.Context, *gotgbot.Bot, int64) (int64, error) {
+		return 0, errors.New("Internal " + showsUpSentinelError)
+	})
+	env.join(env.newJoiner())
+
+	real := communityActivityObserve
+	chatSwap(t, &communityActivityObserve, func(context.Context, int64, int64, time.Time, memberactivity.WelcomeRule) (bool, error) {
+		return false, errors.New("Internal " + showsUpSentinelError)
+	})
+	env.say(env.member(showsUpSentinelName))
+	chatSwap(t, &communityActivityObserve, real)
+
+	named := env.regular(showsUpSentinelName, 10, 22*24*time.Hour)
+	named.LastName = "Heron-last-x7"
+	env.failSends(&gotgbot.TelegramError{Method: "sendMessage", Code: 500, Description: "Internal " + showsUpSentinelError})
+	env.say(named)
+	if got := len(env.welcomeBacks(named)); got != 1 {
+		t.Fatalf("welcome-back send attempts = %d, want the refused one", got)
+	}
+	showsUpWantLines(t, *lines, "the member count could not be read", "the member activity could not be recorded", "the community post could not be sent")
+	for _, line := range *lines {
+		if strings.Contains(line, "Heron-last-x7") {
+			t.Errorf("a log line carries a last name: %s", line)
+		}
+	}
+}
+
+// TestCommunityPostsFitEveryLocale: the milestone line for the largest count and the welcome-back for a member whose
+// 64-rune name holds markup and a right-to-left override fit one Telegram message in all 8 languages, with the name
+// escaped and isolated and no placeholder left unfilled.
+func TestCommunityPostsFitEveryLocale(t *testing.T) {
+	withRealLocales(t)
+	chatID := uniqueModuleChatID()
+	t.Cleanup(func() {
+		db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{})
+		for _, key := range []string{"chat_lang", "chat_settings", "chat"} {
+			cache.DeleteCache(cache.CacheKey(key, chatID))
+		}
+	})
+	head := "<script>&amp;\u202e"
+	name := head + strings.Repeat("é", 64-len([]rune(head)))
+	member := gotgbot.User{Id: 7000, FirstName: name}
+	for _, code := range []string{"uk", "en", "es", "fr", "hi", "id", "pt", "ru"} {
+		if err := lang.ChangeGroupLanguage(chatID, code); err != nil {
+			t.Fatalf("ChangeGroupLanguage(%s): %v", code, err)
+		}
+		milestone := communityMilestoneText(chatID, 1000000000000)
+		welcome := communityWelcomeBackText(chatID, member)
+		for label, text := range map[string]string{"milestone": milestone, "welcome-back": welcome} {
+			switch {
+			case text == "":
+				t.Errorf("%s/%s: no text", code, label)
+			case panelUTF16Len(text) > 1024:
+				t.Errorf("%s/%s: %d UTF-16 units, over 1024", code, label, panelUTF16Len(text))
+			case strings.Contains(text, "{"):
+				t.Errorf("%s/%s: an unfilled placeholder in %q", code, label, text)
+			case strings.Contains(text, "\u202e"):
+				t.Errorf("%s/%s: a right-to-left override survived", code, label)
+			}
+		}
+		if !strings.Contains(milestone, "1000000000000") {
+			t.Errorf("%s: the milestone line does not carry the count: %q", code, milestone)
+		}
+		switch {
+		case strings.Contains(welcome, "<script>") || !strings.Contains(welcome, "&lt;script&gt;"):
+			t.Errorf("%s: the name is not HTML-escaped: %q", code, welcome)
+		case !strings.Contains(welcome, "\u2068") || !strings.Contains(welcome, "\u2069"):
+			t.Errorf("%s: the name is not isolated", code)
+		}
+	}
 }

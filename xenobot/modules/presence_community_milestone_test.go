@@ -4,6 +4,7 @@ package modules
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -69,6 +70,17 @@ func (e *communityEnv) countReads() int {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.countCalls
+}
+
+// failSends makes every sendMessage of the env's bot fail with err; nil clears it.
+func (e *communityEnv) failSends(err error) {
+	e.client.mu.Lock()
+	defer e.client.mu.Unlock()
+	if err == nil {
+		delete(e.client.errors, "sendMessage")
+		return
+	}
+	e.client.errors["sendMessage"] = err
 }
 
 // milestonesOn switches the group's Milestones on or off through the repository.
@@ -192,6 +204,25 @@ func TestCommunityMilestone(t *testing.T) {
 		t.Fatalf("the 250 milestone was not posted once into topic 77: %v", lines)
 	}
 
+	// A post that sent nothing for a reason that may pass gives the mark back; an unknown outcome keeps it.
+	env.setCount(500)
+	root := chatContext()
+	env.failSends(&gotgbot.TelegramError{Method: "sendMessage", Code: 429, Description: "Too Many Requests: retry after 1"})
+	if _, why := chatRitualRun(root, root, env.rc, chatRitualTask{bot: env.bot, chatID: env.chatID, kind: chatCommunityMilestone}); why != "rate limited" {
+		t.Fatalf("a rate-limited milestone post ended %q, want rate limited", why)
+	}
+	if mark, _ := env.highWater(); mark != 250 {
+		t.Fatalf("a rate-limited milestone post left the mark at %d, want it given back to 250", mark)
+	}
+	env.failSends(&gotgbot.TelegramError{Method: "sendMessage", Code: 500, Description: "Internal Server Error"})
+	if end, why := chatRitualRun(root, root, env.rc, chatRitualTask{bot: env.bot, chatID: env.chatID, kind: chatCommunityMilestone}); end != showsUpRitualKeep || why != "send outcome unknown" {
+		t.Fatalf("an unknown milestone send outcome ended %v %q, want the claim kept", end, why)
+	}
+	if mark, _ := env.highWater(); mark != 500 {
+		t.Fatalf("an unknown milestone send outcome left the mark at %d, want 500", mark)
+	}
+	env.failSends(nil)
+
 	// Never for a bot, a Telegram service account, the bot itself or a joiner of a chat that is no group.
 	env.mr.FastForward(communityMilestoneThrottle + time.Second)
 	reads := env.countReads()
@@ -221,8 +252,9 @@ func TestCommunityMilestone(t *testing.T) {
 	chatSwap(t, &presenceStaffLookup, func(int64) *models.StaffGroup { return nil })
 	chatSwap(t, &presenceLockdownLookup, func(int64) (*models.ChatLockdown, error) { return &models.ChatLockdown{ChatID: env.chatID}, nil })
 	env.setCount(520)
+	postsBefore := len(env.milestoneLines(500))
 	env.join(env.newJoiner())
-	if env.countReads() != reads || len(env.milestoneLines(500)) != 0 {
+	if env.countReads() != reads || len(env.milestoneLines(500)) != postsBefore {
 		t.Fatal("a locked-down group counted or posted a milestone")
 	}
 	chatSwap(t, &presenceLockdownLookup, func(int64) (*models.ChatLockdown, error) { return nil, nil })
@@ -235,7 +267,89 @@ func TestCommunityMilestone(t *testing.T) {
 	if env.mr.Exists(communityMilestoneThrottleKey(env.chatID)) || env.countReads() != reads {
 		t.Fatal("a join with Milestones off wrote the throttle or read the count")
 	}
-	if len(env.milestoneLines(500)) != 0 {
+	if len(env.milestoneLines(500)) != postsBefore {
 		t.Fatal("a join with Milestones off posted a milestone")
+	}
+}
+
+// communityHangClient blocks every sendMessage until its context ends, as a send cut off by a shutdown is, and tells
+// when each send started.
+type communityHangClient struct {
+	gotgbot.BotClient
+	started chan struct{}
+}
+
+func (c *communityHangClient) RequestWithContext(ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts) (json.RawMessage, error) {
+	if method == "sendMessage" {
+		c.started <- struct{}{}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return c.BotClient.RequestWithContext(ctx, token, method, params, opts)
+}
+
+// TestShutdownEndsCommunityPosts: a milestone job inside a hung member count and a welcome-back job inside a hung send are
+// ended by StopChat's cancel inside its wait, post nothing, leave the milestone mark and give the group's welcome-back
+// cooldown back; a late join, a late message and a late job queue nothing while the pool drains.
+func TestShutdownEndsCommunityPosts(t *testing.T) {
+	env := newCommunityEnv(t)
+	chatSwap(t, &chatStopWait, 2*time.Second)
+	env.milestonesOn(true)
+	env.welcomeBackOn(true)
+	if _, err := milestones.Observe(context.Background(), env.chatID, 50, env.clock()); err != nil {
+		t.Fatal(err)
+	}
+	countStarted := make(chan struct{})
+	var once sync.Once
+	chatSwap(t, &communityMemberCount, func(ctx context.Context, _ *gotgbot.Bot, _ int64) (int64, error) {
+		once.Do(func() { close(countStarted) })
+		<-ctx.Done()
+		return 0, ctx.Err()
+	})
+	hang := &communityHangClient{BotClient: env.fake, started: make(chan struct{}, 4)}
+	env.bot.BotClient = hang
+	restoreChatPool(t)
+	regular := env.member("Heron")
+	if !showsUpTake(context.Background(), env.rc, communityWelcomeBackCooldownKey(env.chatID), communityWelcomeBackChatCooldown) {
+		t.Fatal("the welcome-back cooldown was not taken")
+	}
+	if !chatCommunityEnqueue(chatRitualTask{bot: env.bot, chatID: env.chatID, kind: chatCommunityMilestone}) {
+		t.Fatal("the milestone job was not queued")
+	}
+	welcome := chatRitualTask{bot: env.bot, chatID: env.chatID, kind: chatCommunityWelcomeBack, day: "1", userID: regular.Id, messageID: 9, member: *regular}
+	if !chatCommunityEnqueue(welcome) {
+		t.Fatal("the welcome-back job was not queued")
+	}
+	<-countStarted
+	<-hang.started
+	if !StopChat() {
+		t.Fatal("StopChat timed out")
+	}
+	if got := len(env.sends()); got != 0 {
+		t.Fatalf("cut-off community jobs posted %d messages", got)
+	}
+	if mark, _ := env.highWater(); mark != 50 {
+		t.Fatalf("a cut-off milestone job left the mark at %d, want 50", mark)
+	}
+	if env.mr.Exists(communityWelcomeBackCooldownKey(env.chatID)) {
+		t.Fatal("a cut-off welcome-back kept the group's cooldown")
+	}
+
+	skipped := showsUpWelcomeBackSkippedCount.Load()
+	if chatCommunityEnqueue(welcome) {
+		t.Fatal("a welcome-back job was queued while draining")
+	}
+	if showsUpWelcomeBackSkippedCount.Load() != skipped+1 {
+		t.Fatal("the late welcome-back job was not counted as skipped")
+	}
+	calls := env.observes()
+	late := env.regular("Late", 10, 22*24*time.Hour)
+	env.say(late)
+	if calls.Load() != 0 || env.mr.Exists(communityActivitySeenKey(env.chatID, late.Id)) {
+		t.Fatal("a message while draining wrote activity")
+	}
+	communityJoinOffer(env.bot, &gotgbot.Chat{Id: env.chatID, Type: "supergroup"}, env.newJoiner())
+	if env.mr.Exists(communityMilestoneThrottleKey(env.chatID)) {
+		t.Fatal("a join while draining took the milestone throttle")
 	}
 }

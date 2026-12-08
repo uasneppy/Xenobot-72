@@ -551,7 +551,7 @@ func communityMilestoneThrottleKey(chatID int64) string { return presenceChatTag
 // group, a Staff Group and a group with the switch off queue nothing; with the switch off no Redis key is written.
 func communityJoinOffer(bot *gotgbot.Bot, chat *gotgbot.Chat, user gotgbot.User) {
 	if bot == nil || chat == nil || (chat.Type != "group" && chat.Type != "supergroup") ||
-		user.IsBot || user.Id <= 0 || staffServiceUserIDs[user.Id] || user.Id == bot.Id {
+		user.IsBot || user.Id <= 0 || staffServiceUserIDs[user.Id] || user.Id == bot.Id || chatDraining.Load() {
 		return
 	}
 	readCtx, cancel := context.WithTimeout(context.Background(), communityActivityTimeout)
@@ -667,7 +667,7 @@ func communityWelcomeBackCooldownKey(chatID int64) string { return presenceChatT
 // own cooldown claim before one job is queued on the ritual lane. The member's names stay in memory on the job.
 func communityActivityWatch(b *gotgbot.Bot, ctx *ext.Context, userID int64) {
 	msg, chat := ctx.EffectiveMessage, ctx.EffectiveChat
-	if msg == nil || chat == nil || ctx.EffectiveSender == nil || ctx.EffectiveSender.User == nil {
+	if msg == nil || chat == nil || ctx.EffectiveSender == nil || ctx.EffectiveSender.User == nil || chatDraining.Load() {
 		return
 	}
 	if taken, _ := ctx.Data[chatActiveFloorEnqueuedKey].(bool); taken || updateModerated(ctx) {
