@@ -11,6 +11,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/callbackquery"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/message"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/poll"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/reaction"
@@ -124,8 +125,16 @@ var featuresDesc = helpers.CommandDescriptor{
 	RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled("features")},
 }
 
+// The descriptor of /birthday (Phase 47, MIL-01): every member keeps their own birthday (month and day only) in
+// the groups where the admins turned Birthdays on. It is Disableable and checks its own name.
+var birthdayDesc = helpers.CommandDescriptor{
+	Name:           "birthday",
+	Disableable:    true,
+	RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled("birthday")},
+}
+
 // LoadPresence registers the MessageReactionUpdated router at handler group 0, the /setarchive
-// and /unsetarchive commands, /features, and the group-11 forward capture watcher.
+// and /unsetarchive commands, /features, /birthday and its button, and the group-11 forward capture watcher.
 func LoadPresence(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandler(handlers.NewReaction(reaction.All, presenceModule.handleReaction))
 	dispatcher.AddHandler(handlers.NewPoll(poll.All, chatModule.handlePollUpdate))
@@ -134,6 +143,8 @@ func LoadPresence(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandler(helpers.NewBotCommand("setritual", presenceModule.setRitual))
 	dispatcher.AddHandler(helpers.NewBotCommand("unsetritual", presenceModule.unsetRitual))
 	helpers.WrapCommand(dispatcher, featuresDesc, presenceModule.featuresCommand)
+	helpers.WrapCommand(dispatcher, birthdayDesc, presenceModule.birthdayCommand)
+	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix(birthdayCallbackNamespace+"|"), presenceModule.birthdayCallback))
 	dispatcher.AddHandlerToGroup(
 		handlers.NewMessage(message.All, presenceModule.captureSetArchiveForward),
 		logHandlerGroup,
