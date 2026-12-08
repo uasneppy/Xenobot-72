@@ -5,16 +5,16 @@ milestone_name: Community Companion
 current_phase: 47
 current_phase_name: Feature Discoverability, Birthdays, Milestones & Full Parity
 status: executing
-stopped_at: Completed 46-03-PLAN.md
-last_updated: "2026-12-08T18:57:13.571Z"
+stopped_at: Completed 47-01-PLAN.md
+last_updated: "2026-12-08T19:11:05.988Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 47 execution started
-state_head: 6e75894f25288ac4e360eb00dde2f1db93cbccd0
+state_head: 4e7891e9a8c86d2da58af3de238d07f23ac70d07
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 17
-  completed_plans: 9
+  completed_plans: 10
   percent: 50
 ---
 
@@ -31,8 +31,8 @@ See: .planning/ROADMAP.md (v1.6 Community Companion — Phases 44–47)
 ## Current Position
 
 Phase: 47 (Feature Discoverability, Birthdays, Milestones & Full Parity) — EXECUTING
-Plan: 1 of 8
-Status: Executing Phase 47
+Plan: 2 of 8
+Status: Ready to execute
 Last activity: 2026-12-08 — Phase 47 execution started
 
 Progress: [█████░░░░░] 50%
@@ -303,6 +303,7 @@ Progress: [█████░░░░░] 50%
 | Phase 46 P01 | 25 min | 2 tasks | 25 files |
 | Phase 46 P02 | 45 min | 2 tasks | 15 files |
 | Phase 46 P03 | 75 min | 3 tasks | 25 files |
+| Phase 47 P01 | 11min | 3 tasks | 21 files |
 
 ## Accumulated Context
 
@@ -493,6 +494,8 @@ Recent decisions affecting current work:
 - [Phase 46]: 46-02: an invalid or non-group mem_ deep link payload gets the same opaque unavailable text as a non-member group; Clear all re-reads the notes and reports failure when any remain
 - [Phase 46]: Ambient room-life memory runs as a roomCapture task on the existing writer lane: own mem:rm:b budget, 3 min group and 30 min member cooldowns claimed before the queue, fresh switch re-checks before the provider call and the write; chatMemoryOfferRoom stays Telegram-free
 - [Phase 47]: Planned as 8 plans in 7 waves with research skipped (codebase-internal, AGENTS.md is the knowledge base) and provisional choices P47-01..P47-11 recorded in 47-01-PLAN.md. The plan check passed with one scope_sanity warning that named 47-08 at 19 files; the frontmatter lists 12, so the evidence did not match disk and the warning was accepted. 47-01 (20 files, mostly three small new repository packages with tests) and 47-04 (16) are the largest and stay whole because splitting storage from its first consumers would only add a wave.
+- [Phase 47]: memberactivity counts an active day only when later than last_active_day, so a late-delivered older observation never double counts or moves last_seen backwards
+- [Phase 47]: Existing presence tests that compare a whole Settings literal gain BirthdayHour: DefaultBirthdayHour (Defaults() reads hour 9, P47-11)
 
 ### Pending Todos
 
@@ -649,8 +652,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-08T16:28:51.600Z
-Stopped at: Completed 46-03-PLAN.md
+Last session: 2026-12-08T19:11:05.827Z
+Stopped at: Completed 47-01-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
