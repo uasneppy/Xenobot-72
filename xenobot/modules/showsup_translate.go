@@ -332,7 +332,8 @@ func chatTranslateSend(ctx context.Context, client *redis.Client, task chatTrans
 	}
 	showsUpCount(&chatTranslateDoneCount, "translate", "done")
 	if sent != nil {
-		if err := chatRememberOwn(client, task.chatID, sent.MessageId); err != nil {
+		// A translation relays a member's text: it is remembered as such, so a quote of it never carries the bot's voice.
+		if err := chatRememberRelay(client, task.chatID, sent.MessageId); err != nil {
 			log.WithField("chat_id", task.chatID).Debugf("[Chat] translate reply not remembered: %s", chatRedisErrClass(err))
 		}
 	}

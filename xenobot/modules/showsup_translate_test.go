@@ -135,6 +135,9 @@ func TestShowsUpTranslate(t *testing.T) {
 		if _, err := env.rc.ZScore(context.Background(), chatMineKey(env.chatID), "9001").Result(); err != nil {
 			t.Fatalf("the translation is not one of the feature's messages: %v", err)
 		}
+		if _, err := env.rc.ZScore(context.Background(), chatRelayKey(env.chatID), "9001").Result(); err != nil {
+			t.Fatalf("the translation is not marked as relayed member text: %v", err)
+		}
 
 		showsUpTranslateReact(t, env, 501, member(12), nil, tap)
 		showsUpTranslateReact(t, env, 501, member(11), tap, nil)

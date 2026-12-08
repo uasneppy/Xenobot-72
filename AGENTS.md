@@ -3932,7 +3932,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   entries (`r` role, `n` first name, `t` text cut to 600 runes, `m` message ID, `at` unix time), the newest 12, 2 hours after the
   last line, written in one transaction with the reply's ID only after a reply was sent (`chatRecordExchangeThread`); `xenobot:chat:{<chat>}:mine` is a sorted set
   of the message IDs the feature sent (answers, canned refusals, translations, `/referendum` polls, group-delivered `/unrollshort`/`/unrolllong`/`/judge`, and standalone companion turns recorded via `chatRecordBotTurn` across `/inspect`, tie-breakers, dated follow-ups, rituals, and sticker/GIF banter; PM briefs, Staff Group `/judge` verdicts, and moderation notices are excluded), scored by the ID, the newest 200, 24 hours, and decides "a
-  reply to a conversation message"; `xenobot:chat:{<chat>}:cd:<user>` the per-user cooldown (`SET NX EX 5`);
+  reply to a conversation message"; `xenobot:chat:{<chat>}:relay` is the subset of those IDs that only relay a member's text (🤓 translations, written by `chatRememberRelay`, same trimming and expiry; deleted with `:mine`): a quote of one is member text under the name `Translation` (`chatPopulateRelayQuote`), never `Turn{Bot: true}` (WR-02 of the Phase 44 review); `xenobot:chat:{<chat>}:cd:<user>` the per-user cooldown (`SET NX EX 5`);
   `xenobot:chat:b:u:<chat>:<user>:<hour>`, `xenobot:chat:b:c:<chat>:<hour>` and `xenobot:chat:b:g:<hour>` the hourly budgets (single-key
   commands, no hash tag needed); `xenobot:chat:{<chat>}:said:<kind>` the gates of the canned lines; `xenobot:chat:pace:next` and
   `:block` the send pacer. This is the first place the bot keeps message text in Redis outside `/aispam`'s sender history: only

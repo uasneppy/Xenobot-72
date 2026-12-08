@@ -236,6 +236,47 @@ func chatRememberOwn(client *redis.Client, chatID, messageID int64) error {
 	return err
 }
 
+// chatRememberRelay records a message the feature sent that only relays a member's own text (a 🤓
+// translation): it joins the feature's own messages, so a reply to it is still an address, and it is
+// also marked in the relay set, so a later quote shows it as member text and never as the bot's own words.
+func chatRememberRelay(client *redis.Client, chatID, messageID int64) error {
+	if client == nil || messageID <= 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	mineKey, relayKey := chatMineKey(chatID), chatRelayKey(chatID)
+	_, err := client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+		chatRememberOwnPipe(ctx, pipe, mineKey, messageID)
+		chatRememberOwnPipe(ctx, pipe, relayKey, messageID)
+		return nil
+	})
+	return err
+}
+
+// chatOwnMessageKind reports whether messageID is one the conversation feature sent in the chat and,
+// when it is, whether it only relays a member's text. A Redis error is "not its own".
+func chatOwnMessageKind(client *redis.Client, chatID, messageID int64) (own, relay bool) {
+	if client == nil || messageID <= 0 {
+		return false, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	member := strconv.FormatInt(messageID, 10)
+	var mine, rel *redis.FloatCmd
+	// Pipelined returns the first command error (redis.Nil for a missing member); each command's own
+	// result is what counts here.
+	_, _ = client.Pipelined(ctx, func(pipe redis.Pipeliner) error {
+		mine = pipe.ZScore(ctx, chatMineKey(chatID), member)
+		rel = pipe.ZScore(ctx, chatRelayKey(chatID), member)
+		return nil
+	})
+	if mine.Err() != nil {
+		return false, false
+	}
+	return true, rel.Err() == nil
+}
+
 // chatRememberOwnPipe adds a message ID to the sorted set of the feature's messages, scored by the
 // ID (Telegram's IDs grow within a chat), keeps the newest chatMineMax and renews the expiry.
 func chatRememberOwnPipe(ctx context.Context, pipe redis.Pipeliner, key string, messageID int64) {

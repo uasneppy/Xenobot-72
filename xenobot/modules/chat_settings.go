@@ -103,6 +103,12 @@ func chatMineKey(chatID int64) string {
 	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:mine"
 }
 
+// chatRelayKey is the subset of the feature's own message IDs that only relay a member's text (🤓
+// translations), so a quote of one is shown as member text and not as the bot's own earlier reply.
+func chatRelayKey(chatID int64) string {
+	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:relay"
+}
+
 // chatLogKey is a chat's rolling message log, the newest messages of its members (the chat ID is a
 // hash tag). It is written only while the owner's Message log switch is on and deleted when it is
 // turned off.
@@ -333,6 +339,7 @@ func chatWipeMemory(chatID int64) {
 	keys := []string{
 		chatHistoryKey(chatID),
 		chatMineKey(chatID),
+		chatRelayKey(chatID),
 		chatHistoryThreadsKey(chatID),
 		presenceActiveFloorKey(chatID, 0),
 		presenceActiveFloorBurstKey(chatID, 0),

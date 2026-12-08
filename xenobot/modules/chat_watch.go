@@ -429,13 +429,31 @@ func chatPopulateQuoted(b *gotgbot.Bot, job *chatJob, reply *gotgbot.Message, pr
 	// Only a message of the conversation feature (:mine) is context for the provider. Any other message of
 	// the bot (/id, /info, a welcome, a note, a moderation notice) can carry IDs, usernames or admin-typed
 	// text and is never quoted, and none of its media is attached.
-	client := chatRedisClient()
-	if client == nil || !chatIsOwnMessage(client, job.chatID, reply.MessageId) {
+	// A translation relays a member's text and is quoted as such (WR-02).
+	own, relay := chatOwnMessageKind(chatRedisClient(), job.chatID, reply.MessageId)
+	switch {
+	case !own:
 		job.quotedMessageID = 0
+	case relay:
+		chatPopulateRelayQuote(job, reply)
+	default:
+		chatPopulateBotQuote(job, reply, provider)
+	}
+}
+
+// chatPopulateRelayQuote quotes a message of the feature that only relays a member's own text (a 🤓
+// translation) as member text under a neutral name, never as the bot's own words and with no media of
+// its own.
+func chatPopulateRelayQuote(job *chatJob, reply *gotgbot.Message) {
+	text := chatprompt.Clean(strings.TrimSpace(chatMessageText(reply)), chatprompt.MaxQuotedRunes)
+	if text == "" || lexguard.Check(text).Blocked {
 		return
 	}
-	chatPopulateBotQuote(job, reply, provider)
+	job.quoted = &chatprompt.Turn{Name: chatRelayQuoteName, Text: text}
 }
+
+// chatRelayQuoteName labels a quoted translation, which is a member's text and not the bot's reply.
+const chatRelayQuoteName = "Translation"
 
 func chatPopulateMemberQuote(job *chatJob, reply *gotgbot.Message, provider string) {
 	quotedText := strings.TrimSpace(chatMessageText(reply))
