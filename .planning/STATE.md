@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v1.6
 milestone_name: Community Companion
-current_phase: 46
-current_phase_name: Deeper Memory, Recognition & Transparency
-status: verifying
+current_phase: 47
+current_phase_name: Feature Discoverability, Birthdays, Milestones & Full Parity
+status: executing
 stopped_at: Completed 46-03-PLAN.md
-last_updated: "2026-12-08T16:28:51.702Z"
+last_updated: "2026-12-08T18:54:42.015Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 46 execution started
-state_head: 4c5eb3ea9619d640a47fdf41bed680ba179a9039
+state_head: 67d8b03a450cc17f269389da73e140eeb5c45c32
 progress:
   total_phases: 4
   completed_phases: 2
-  total_plans: 9
+  total_plans: 17
   completed_plans: 9
   percent: 50
 ---
@@ -30,9 +30,9 @@ See: .planning/ROADMAP.md (v1.6 Community Companion — Phases 44–47)
 
 ## Current Position
 
-Phase: 46 (Deeper Memory, Recognition & Transparency) — EXECUTING
+Phase: 47 (Feature Discoverability, Birthdays, Milestones & Full Parity) — READY TO EXECUTE
 Plan: 3 of 3
-Status: Phase complete — ready for verification
+Status: Ready to execute
 Last activity: 2026-12-08 — Phase 46 execution started
 
 Progress: [█████░░░░░] 50%
@@ -492,6 +492,7 @@ Recent decisions affecting current work:
 - [Phase 42]: Marked GUARD-01..03 complete in REQUIREMENTS.md after wiring all 8 outbound AI lanes
 - [Phase 46]: 46-02: an invalid or non-group mem_ deep link payload gets the same opaque unavailable text as a non-member group; Clear all re-reads the notes and reports failure when any remain
 - [Phase 46]: Ambient room-life memory runs as a roomCapture task on the existing writer lane: own mem:rm:b budget, 3 min group and 30 min member cooldowns claimed before the queue, fresh switch re-checks before the provider call and the write; chatMemoryOfferRoom stays Telegram-free
+- [Phase 47]: Planned as 8 plans in 7 waves with research skipped (codebase-internal, AGENTS.md is the knowledge base) and provisional choices P47-01..P47-11 recorded in 47-01-PLAN.md. The plan check passed with one scope_sanity warning that named 47-08 at 19 files; the frontmatter lists 12, so the evidence did not match disk and the warning was accepted. 47-01 (20 files, mostly three small new repository packages with tests) and 47-04 (16) are the largest and stay whole because splitting storage from its first consumers would only add a wave.
 
 ### Pending Todos
 
