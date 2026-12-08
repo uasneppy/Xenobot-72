@@ -552,3 +552,49 @@ func TestMemoriesDeepLinkChecksOnlyTheNamedGroup(t *testing.T) {
 		t.Errorf("a payload naming no group made getChatMember calls: %v", env.tg.asked)
 	}
 }
+
+// TestMemoriesGroupEmptyStateNamesOnlyThatGroup (Phase 46 review WR-06): when the one group looked at holds no
+// notes the screen says so about that group, never "in any of your groups", whichever way it was reached (the
+// command in the group, the deep link, the open button); the aggregate empty text stays for the all-groups list.
+func TestMemoriesGroupEmptyStateNamesOnlyThatGroup(t *testing.T) {
+	env := newMemoriesEnv(t)
+	alice, second := env.member("Alice"), env.otherGroup()
+	memoriesSeed(t, second, alice.Id, "Collects stamps")
+	aggregate := chatCanned(t, "memories_pm_empty")
+	groupID := strconv.FormatInt(env.chatID, 10)
+
+	check := func(label, text string) {
+		t.Helper()
+		if text == aggregate || !strings.Contains(text, groupID) {
+			t.Errorf("%s: the empty state of one group read %q", label, text)
+		}
+	}
+
+	env.command(alice, false)
+	sends := env.pmSends(alice.Id)
+	if len(sends) != 1 {
+		t.Fatalf("the group command sent %v", sends)
+	}
+	check("group command", fmt.Sprint(sends[0].Params["text"]))
+	if len(memoriesButtonsOf(sends[0])) != 2 {
+		t.Error("the group's empty screen has no Back and Close")
+	}
+	memoriesButtonWith(t, sends[0], map[string]string{"a": memActList, "p": "1"})
+
+	env.deepLink(alice, "mem_"+groupID)
+	sends = env.pmSends(alice.Id)
+	if len(sends) != 2 {
+		t.Fatalf("the deep link sent %v", sends)
+	}
+	check("deep link", fmt.Sprint(sends[1].Params["text"]))
+
+	env.press(alice, env.pm(alice), encodeCallbackData(memCallbackNamespace, map[string]string{"a": memActOpen, "c": groupID}))
+	check("open button", fmt.Sprint(env.lastEdit().Params["text"]))
+
+	// The list across every group, with nothing anywhere, keeps the aggregate text.
+	nobody := env.member("Nobody")
+	env.command(nobody, true)
+	if sends := env.pmSends(nobody.Id); len(sends) != 1 || fmt.Sprint(sends[0].Params["text"]) != aggregate {
+		t.Errorf("a member with no notes anywhere read %v, want the aggregate text", sends)
+	}
+}

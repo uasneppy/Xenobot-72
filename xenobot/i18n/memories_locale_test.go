@@ -27,6 +27,7 @@ var memoriesLocaleLimits = map[string]memoriesLocaleLimit{
 	"memories_pm_list_intro":   {160, 220},
 	"memories_pm_group_btn":    {24, 48},
 	"memories_pm_empty":        {80, 110},
+	"memories_pm_group_empty":  {60, 90},
 	"memories_pm_unavailable":  {140, 180},
 	"memories_pm_group_header": {70, 100},
 	"memories_pm_group_hint":   {220, 280},

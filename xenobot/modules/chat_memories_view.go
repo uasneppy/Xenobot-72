@@ -228,6 +228,16 @@ func memoriesEmptyScreen(tr *i18n.Translator, notice string) memoriesScreen {
 	return memoriesTextScreen(tr, text)
 }
 
+// memoriesGroupEmptyScreen is the answer for one named group in which the member has no notes to show. It speaks of
+// that group only, because that is the only group looked at; Back opens the list of every group.
+func memoriesGroupEmptyScreen(ctx context.Context, tr *i18n.Translator, chatID int64) memoriesScreen {
+	text := settingsText(tr, "memories_pm_group_empty", i18n.TranslationParams{"group": html.EscapeString(memoriesTitle(ctx, chatID))})
+	rows := memoriesRow(nil,
+		memoriesBtn(settingsText(tr, "settings_btn_back"), map[string]string{"a": memActList, "p": "1"}),
+		memoriesBtn(settingsText(tr, "settings_btn_close"), map[string]string{"a": memActClose}))
+	return memoriesScreen{text: text, rows: rows}
+}
+
 // memoriesUnavailableScreen is the one opaque answer for a group the member cannot be proved to be in: it
 // says nothing about whether the group exists or keeps any note.
 func memoriesUnavailableScreen(tr *i18n.Translator) memoriesScreen {
@@ -319,8 +329,8 @@ func memoriesHome(ctx context.Context, b *gotgbot.Bot, tr *i18n.Translator, user
 	return memoriesListScreen(tr, groups, page, notice)
 }
 
-// memoriesGroupView is one group's screen for a member whose membership is proved live: the notes, or the empty
-// state. It is false when membership cannot be proved or the notes cannot be read (fail closed).
+// memoriesGroupView is one group's screen for a member whose membership is proved live: the notes, or that group's
+// own empty state. It is false when membership cannot be proved or the notes cannot be read (fail closed).
 func memoriesGroupView(ctx context.Context, b *gotgbot.Bot, tr *i18n.Translator, userID, chatID int64) (memoriesScreen, bool) {
 	if !memoriesVerifyActiveMember(ctx, b, chatID, userID) {
 		return memoriesScreen{}, false
@@ -332,7 +342,7 @@ func memoriesGroupView(ctx context.Context, b *gotgbot.Bot, tr *i18n.Translator,
 	}
 	clean := chatFilterLexClean(notes)
 	if len(clean) == 0 {
-		return memoriesEmptyScreen(tr, ""), true
+		return memoriesGroupEmptyScreen(ctx, tr, chatID), true
 	}
 	return memoriesGroupScreen(tr, memoriesGroup{chatID: chatID, title: memoriesTitle(ctx, chatID), notes: clean}, ""), true
 }
