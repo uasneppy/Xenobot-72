@@ -195,9 +195,9 @@ Full phase details, success criteria, verification, and plan lists: [milestones/
   2. When `birthdays_enabled` (`bd`) is on on `cb`, members set or remove MM-DD birthdays via `/birthday` (rejecting ambiguous numeric dates, discarding any year, celebrating Feb 29 on Feb 28 in non-leap years, supporting `bdy|v1` removal `<= 64B`); at most one consolidated 8-locale waking-hour greeting posts per `(chatID, local_YYYY-MM-DD)` inside `StartShowsUpWorker`/`StopChat` behind Redis + Postgres claims, live `GetChatMember`, `!StaffGroup`, `!Lockdown`, and `!chatIsForgotten`; and birthday rows erase immediately on leave, `/forgetme`, turning Birthdays off, or Backup reset.
   3. When `milestones_enabled` (`ms`) or `welcome_back_enabled` (`wb`) are enabled on `cb` off `pc`, non-locked real human joins celebrate round member counts (`50, 100, 250, 500, 1000, ...`) behind a `60s` Redis `GetChatMemberCount` throttle and monotonic `chat_milestones` high-water claim, while established regulars returning after `>= 21–30d` silence receive rate-limited deterministic welcome-backs via Redis-throttled (`:act:seen`) `chat_member_activity` and wipe cleanly on `/forgetme`, switch-off, and `clearPresence`.
   4. All 8 locales (`uk, en, es, fr, hi, id, pt, ru`), `BackupModulePresence` (`omitempty`, `RitualThreadID` stripped, `copy_settings.go` untouched), `TestPresenceMsgpackOldCache`, `factsheet.go` + `DefaultHelpRegistry`, `test-postgres-integrity`, single-line `Test*` signatures (`make test-shard-check`), `make check-translations`, `make check-docs`, `make lint`, `AGENTS.md`, and `-race` test suites pass cleanly.
-**Plans**: 1/8 plans executed
+**Plans**: 2/8 plans executed
 - [x] 47-01-PLAN.md
-- [ ] 47-02-PLAN.md
+- [x] 47-02-PLAN.md
 - [ ] 47-03-PLAN.md
 - [ ] 47-04-PLAN.md
 - [ ] 47-05-PLAN.md
@@ -224,4 +224,4 @@ Phases execute in numeric order: 44 → 45 → 46 → 47
 | 44. Continuity & Persona Polish | v1.6 | 2/2 | Complete | 2026-12-07 |
 | 45. Natural Presence Upgrade | v1.6 | 4/4 | Complete | 2026-12-08 |
 | 46. Deeper Memory, Recognition & Transparency | v1.6 | 3/3 | In Progress | - |
-| 47. Feature Discoverability, Birthdays, Milestones & Full Parity | v1.6 | 1/8 | In Progress | - |
+| 47. Feature Discoverability, Birthdays, Milestones & Full Parity | v1.6 | 2/8 | In Progress | - |

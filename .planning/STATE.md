@@ -5,16 +5,16 @@ milestone_name: Community Companion
 current_phase: 47
 current_phase_name: Feature Discoverability, Birthdays, Milestones & Full Parity
 status: executing
-stopped_at: Completed 47-01-PLAN.md
-last_updated: "2026-12-08T19:11:05.988Z"
+stopped_at: Completed 47-02-PLAN.md
+last_updated: "2026-12-08T19:21:27.206Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 47 execution started
-state_head: 4e7891e9a8c86d2da58af3de238d07f23ac70d07
+state_head: a21e99890cd6f02f2c17f881dfe61b9b69b8d8c3
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 17
-  completed_plans: 10
+  completed_plans: 11
   percent: 50
 ---
 
@@ -31,7 +31,7 @@ See: .planning/ROADMAP.md (v1.6 Community Companion — Phases 44–47)
 ## Current Position
 
 Phase: 47 (Feature Discoverability, Birthdays, Milestones & Full Parity) — EXECUTING
-Plan: 2 of 8
+Plan: 3 of 8
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 47 execution started
 
@@ -304,6 +304,7 @@ Progress: [█████░░░░░] 50%
 | Phase 46 P02 | 45 min | 2 tasks | 15 files |
 | Phase 46 P03 | 75 min | 3 tasks | 25 files |
 | Phase 47 P01 | 11min | 3 tasks | 21 files |
+| Phase 47 P02 | 8 min | 2 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -496,6 +497,8 @@ Recent decisions affecting current work:
 - [Phase 47]: Planned as 8 plans in 7 waves with research skipped (codebase-internal, AGENTS.md is the knowledge base) and provisional choices P47-01..P47-11 recorded in 47-01-PLAN.md. The plan check passed with one scope_sanity warning that named 47-08 at 19 files; the frontmatter lists 12, so the evidence did not match disk and the warning was accepted. 47-01 (20 files, mostly three small new repository packages with tests) and 47-04 (16) are the largest and stay whole because splitting storage from its first consumers would only add a wave.
 - [Phase 47]: memberactivity counts an active day only when later than last_active_day, so a late-delivered older observation never double counts or moves last_seen backwards
 - [Phase 47]: Existing presence tests that compare a whole Settings literal gain BirthdayHour: DefaultBirthdayHour (Defaults() reads hour 9, P47-11)
+- [Phase 47]: Milestones owns the high-water row through the data-switch path in both directions so a re-enabled switch baselines silently (P47-05) — Retention and backup erase birthdays, high-water and activity rows in step with their switches (P47-07)
+- [Phase 47]: chatForgetMemberStrict (/memories Clear all) stays at three deletes; the leave and /forgetme paths delete birthday and activity (P47-07) — Retention and backup erase birthdays, high-water and activity rows in step with their switches (P47-07)
 
 ### Pending Todos
 
@@ -652,8 +655,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-08T19:11:05.827Z
-Stopped at: Completed 47-01-PLAN.md
+Last session: 2026-12-08T19:21:27.043Z
+Stopped at: Completed 47-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
