@@ -282,7 +282,7 @@ func chatCommunitySkipped(kind string) {
 
 // chatCommunityKind reports whether a ritual lane job kind is a community greeting rather than a ritual or a digest.
 func chatCommunityKind(kind string) bool {
-	return kind == chatCommunityBirthday || kind == chatCommunityMilestone
+	return kind == chatCommunityBirthday || kind == chatCommunityMilestone || kind == chatCommunityWelcomeBack
 }
 
 // chatCommunityRun runs a community job of the ritual lane under StopChat; it reports how the day's claim ends and why.
@@ -292,6 +292,8 @@ func chatCommunityRun(ctx, root context.Context, client *redis.Client, task chat
 		return chatCommunityBirthdayRun(ctx, root, client, task)
 	case chatCommunityMilestone:
 		return chatCommunityMilestoneRun(ctx, root, client, task)
+	case chatCommunityWelcomeBack:
+		return chatCommunityWelcomeBackRun(ctx, root, client, task)
 	}
 	chatCommunitySkipped(task.kind)
 	return showsUpRitualLost, "unknown community kind"
@@ -653,8 +655,138 @@ func communityActivitySeenKey(chatID, userID int64) string {
 // communityWelcomeBackCooldownKey is the per-group cooldown of the welcome-back (xenobot:presence:{<chat>}:wb:cd).
 func communityWelcomeBackCooldownKey(chatID int64) string { return presenceChatTag(chatID) + "wb:cd" }
 
-// communityActivityWatch and communityWelcomeBackText are the RED scaffolding of the welcome-back: the signatures the
-// failing tests need to compile; the next commit gives them their bodies.
-func communityActivityWatch(_ *gotgbot.Bot, _ *ext.Context, _ int64) {}
+// communityActivityWatch is the activity side of the welcome-backs (MIL-02, P47-06), called by the group 13 watcher for an
+// unaddressed message only (the addressed and vocative branches have already returned). It never ends an update, calls
+// no provider and posts nothing itself. Cheapest first: a message that an active-floor turn took or that moderation is
+// removing is never recorded; the Staff Group answer and the group's Welcome-backs switch come from the update's memos,
+// so a group with the switch off costs no Redis call and no database write; a per-member SET NX throttle of
+// communityActivitySeenTTL then holds the one database write back, so a member who spoke in the last 6 h costs none.
+// Only then, on a bounded context of its own: no lockdown, no forget marker at or after the message, the group's
+// welcome-back cooldown read (a Redis error counts as cooling), the one activity write that also decides the welcome
+// (memberactivity.Observe), a second forget check that deletes a row written across a /forgetme, and last the group's
+// own cooldown claim before one job is queued on the ritual lane. The member's names stay in memory on the job.
+func communityActivityWatch(b *gotgbot.Bot, ctx *ext.Context, userID int64) {
+	msg, chat := ctx.EffectiveMessage, ctx.EffectiveChat
+	if msg == nil || chat == nil || ctx.EffectiveSender == nil || ctx.EffectiveSender.User == nil {
+		return
+	}
+	if taken, _ := ctx.Data[chatActiveFloorEnqueuedKey].(bool); taken || updateModerated(ctx) {
+		return
+	}
+	if presenceIsStaffGroupMemo(ctx, chat.Id) {
+		return
+	}
+	settings, err := presenceSettingsOnce(ctx, chat.Id, chatWatchTimeout)
+	if err != nil || !settings.WelcomeBackEnabled {
+		return
+	}
+	client := chatRedisClient()
+	if client == nil {
+		return
+	}
+	runCtx, cancel := context.WithTimeout(context.Background(), communityActivityTimeout)
+	defer cancel()
+	if !showsUpTake(runCtx, client, communityActivitySeenKey(chat.Id, userID), communityActivitySeenTTL) {
+		return
+	}
+	if presenceIsLockedDown(chat.Id) || chatIsForgotten(runCtx, client, chat.Id, userID, msg.Date) {
+		return
+	}
+	cooling := true
+	if n, existsErr := client.Exists(runCtx, communityWelcomeBackCooldownKey(chat.Id)).Result(); existsErr == nil {
+		cooling = n > 0
+	}
+	welcome, err := communityActivityObserve(runCtx, chat.Id, userID, showsUpNow(), memberactivity.WelcomeRule{
+		Allow:    !cooling,
+		MinDays:  communityWelcomeBackMinDays,
+		Gap:      communityWelcomeBackGap,
+		Cooldown: communityWelcomeBackMemberCooldown,
+	})
+	if err != nil {
+		log.WithFields(log.Fields{"chat_id": chat.Id, "user_id": userID}).Debug("[Presence] the member activity could not be recorded")
+		return
+	}
+	// A /forgetme or a seen leave that landed between the check and the write: the row it could not reach is deleted.
+	if chatIsForgotten(runCtx, client, chat.Id, userID, msg.Date) {
+		record, cancelRecord := showsUpRecordContext(runCtx)
+		defer cancelRecord()
+		if _, delErr := chatActivityDeleteMember(record, chat.Id, userID); delErr != nil {
+			log.WithFields(log.Fields{"chat_id": chat.Id, "user_id": userID}).Debug("[Presence] the activity of a forgotten member could not be deleted")
+		}
+		return
+	}
+	if !welcome || !showsUpTake(runCtx, client, communityWelcomeBackCooldownKey(chat.Id), communityWelcomeBackChatCooldown) {
+		return
+	}
+	task := chatRitualTask{
+		bot: b, chatID: chat.Id, kind: chatCommunityWelcomeBack, day: strconv.FormatInt(userID, 10),
+		userID: userID, messageID: msg.MessageId, threadID: chatMessageThreadID(msg), member: *ctx.EffectiveSender.User,
+	}
+	if chatCommunityEnqueue(task) {
+		return
+	}
+	// A refused job (draining, full queue) gives the group's cooldown back; the member's own claim stays used (lost, never twice).
+	record, cancelRecord := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancelRecord()
+	if err := client.Del(record, communityWelcomeBackCooldownKey(chat.Id)).Err(); err != nil {
+		log.WithField("chat_id", chat.Id).Debugf("[Presence] the welcome-back cooldown could not be given back: %s", chatRedisErrClass(err))
+	}
+}
 
-func communityWelcomeBackText(_ int64, _ gotgbot.User) string { return "" }
+// chatCommunityWelcomeBackRun is the welcome-back job: one quiet reply to the returning member's message, in the
+// message's own topic. The member's 60-day claim and the group's cooldown were taken before the job was queued. A job
+// that posts nothing for a reason that may pass gives the group's cooldown back and leaves the member's claim used: a
+// welcome-back can be lost but is never sent twice. It owns its claims, so it never asks for the ritual day claim back.
+func chatCommunityWelcomeBackRun(ctx, root context.Context, client *redis.Client, task chatRitualTask) (showsUpRitualEnd, string) {
+	if presenceIsStaffGroup(task.chatID) || presenceIsLockedDown(task.chatID) {
+		chatCommunitySkipped(chatCommunityWelcomeBack)
+		communityWelcomeBackGiveBack(ctx, client, task.chatID)
+		return showsUpRitualLost, "staff group or lockdown"
+	}
+	settings, err := communityWelcomeBackSwitch(ctx, task.chatID)
+	if err != nil || !settings.WelcomeBackEnabled {
+		chatCommunitySkipped(chatCommunityWelcomeBack)
+		communityWelcomeBackGiveBack(ctx, client, task.chatID)
+		return showsUpRitualLost, "switch off or unreadable"
+	}
+	text := communityWelcomeBackText(task.chatID, task.member)
+	end, why := showsUpRitualGiveBack, "no text"
+	if text != "" {
+		reply := &gotgbot.ReplyParameters{MessageId: task.messageID, AllowSendingWithoutReply: false}
+		end, why = communityPost(ctx, root, task, text, reply)
+	}
+	switch {
+	case why == "sent":
+		showsUpCount(&showsUpWelcomeBackSentCount, communityFeatureWelcomeBack, "sent")
+	case end == showsUpRitualGiveBack:
+		chatCommunitySkipped(chatCommunityWelcomeBack)
+	}
+	if end == showsUpRitualGiveBack {
+		communityWelcomeBackGiveBack(ctx, client, task.chatID)
+		return showsUpRitualLost, why
+	}
+	return end, why
+}
+
+// communityWelcomeBackGiveBack gives the group's welcome-back cooldown back, on a context a shutdown cannot cancel.
+func communityWelcomeBackGiveBack(ctx context.Context, client *redis.Client, chatID int64) {
+	if client == nil {
+		return
+	}
+	record, cancel := showsUpRecordContext(ctx)
+	defer cancel()
+	if err := client.Del(record, communityWelcomeBackCooldownKey(chatID)).Err(); err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Presence] the welcome-back cooldown could not be given back: %s", chatRedisErrClass(err))
+	}
+}
+
+// communityWelcomeBackText is the welcome-back line for the group's language: one fixed locale key and the member named
+// through memberReqMention (bidirectional controls stripped, 64 runes, isolated, HTML escaped). No member text passes
+// through the translator.
+func communityWelcomeBackText(chatID int64, member gotgbot.User) string {
+	fallback := chatCannedTextWith(chatID, "mreq_name_unknown", i18n.TranslationParams{"id": strconv.FormatInt(member.Id, 10)})
+	if fallback == "" {
+		fallback = strconv.FormatInt(member.Id, 10)
+	}
+	return chatCannedTextWith(chatID, "welcomeback_line", i18n.TranslationParams{"name": memberReqMention(member, fallback)})
+}

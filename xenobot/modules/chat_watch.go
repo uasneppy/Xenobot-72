@@ -98,6 +98,8 @@ func chatWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	// The rituals' note of a member's message (P39-16): only through the memo the reaction watcher filled, and only
 	// while a ritual is on.
 	showsUpSeenWatch(ctx, chat.Id)
+	// Welcome-backs (P47-06): the throttled activity note of an unaddressed message, behind the admins' switch.
+	communityActivityWatch(b, ctx, userID)
 	// Ambient room-life memory (MEM-03): opt-in behind the owner's three switches and the admins' room switch.
 	chatMemoryWatchRoom(b, ctx, userID)
 }

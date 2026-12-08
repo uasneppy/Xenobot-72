@@ -2717,6 +2717,7 @@ birthday_month_12: "December|dec"
 birthday_greeting: "🎂 Happy birthday, {names}! The date is noted. Wishing you a quietly excellent year."
 birthday_greeting_more: "🎂 Happy birthday, {names} and {n} more! The dates are noted. Wishing you all a quietly excellent year."
 milestone_line: "🎉 {count} members. The headcount is noted. Carry on."
+welcomeback_line: "👋 Welcome back, {name}. The absence is noted. The seat was kept."
 
 backup_module_presence: "Presence"
 backup_import_archive_skipped: "⚠️ Highlights archive was turned off on import: this group has no archive destination. Link one with /setarchive, then enable it in /settings."

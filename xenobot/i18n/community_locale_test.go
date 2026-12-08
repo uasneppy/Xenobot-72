@@ -94,6 +94,9 @@ var communityLocaleLimits = map[string]communityLimit{
 
 	// The member-count milestone line (Phase 47): the round count as written, no member named.
 	"milestone_line": {140, 190},
+
+	// The welcome-back line (Phase 47): one quiet reply naming the returning member.
+	"welcomeback_line": {140, 190},
 }
 
 // communityPlainKeys are the community keys sent with no parse mode: they may hold no tag and no entity. None of the
