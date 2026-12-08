@@ -10,10 +10,10 @@ last_activity_desc: Milestone v1.6 completed and archived
 state_head: c306676d5a3b781a35a24241b14e7ad8ee02db8e
 progress:
   total_phases: 4
-  completed_phases: 2
+  completed_phases: 4
   total_plans: 17
   completed_plans: 17
-  percent: 50
+  percent: 100
 current_phase: 47
 current_phase_name: Feature Discoverability, Birthdays, Milestones & Full Parity
 ---
@@ -22,11 +22,11 @@ current_phase_name: Feature Discoverability, Birthdays, Milestones & Full Parity
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-07)
-See: .planning/ROADMAP.md (v1.6 Community Companion — Phases 44–47)
+See: .planning/PROJECT.md (updated 2026-12-08)
+See: .planning/ROADMAP.md (v1.6 Community Companion shipped — Phases 44–47 archived)
 
 **Core value:** My trusted staff can protect every one of my communities from one place. We act on a bad actor across all groups at once, and the bot never lets anyone act in a group where they aren't an admin.
-**Current focus:** Phase 47 — Feature Discoverability, Birthdays, Milestones & Full Parity
+**Current focus:** Planning next milestone (`/gsd-new-milestone`)
 
 ## Current Position
 
