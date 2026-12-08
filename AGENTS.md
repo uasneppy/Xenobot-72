@@ -770,7 +770,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     group, 100 in all) and not the addressed writer's `mem:b`, skips the addressed 15 min cooldown, and in `chatMemoryAdmit` and again in
     `chatMemoryWritable` (right before the write) re-reads the admins' room switch with `presence.GetFresh`, the Staff Group answer, and the
     owner's Conversations, Message log and Memories switches with `chatMemorySettingsFresh`, besides the forget marker and the
-    post-write `chatMemoryUndoIfForgotten`; any of them off sheds the job with nothing written. `chatMemoryAcceptNotes` also drops a note with
+    post-write `chatMemoryUndoIfForgotten`; any of them off sheds the job with nothing written. A message the group's own moderation
+    removes is never captured (review WR-04, `moderated_message.go`): the blacklist, lock and antiflood watchers (group 7, 5/6, 4, which delete and
+    return `ext.ContinueGroups`) call `markUpdateModerated` before they delete and `chatMemoryWatchRoom` returns on `updateModerated`; the removals that
+    happen after their update ended (the AI spam verdict in `processAISpam`, `memberReqDeleteMessage`) write `xenobot:chat:{<chat>}:mod:<msg>`
+    (`chatMarkModerated`, 1 h) and an ambient task re-reads it in `chatMemoryAdmit` and `chatMemoryWritable` (`chatIsModerated`, fail closed). Stated limit:
+    a verdict that lands after the writer's last check, a self-destruct or edit-grace deletion and a flood burst's earlier messages are not seen.
+    `TestModerationWatchersMarkTheUpdate`, `TestRoomMemorySkipsModeratedMessages` and `TestAsyncModerationWritesTheMarker` hold it. `chatMemoryAcceptNotes` also drops a note with
     a `http://`, `https://`, `www.`, `t.me/` or `tg://` marker in any letter case. Stated limits: a chime-in that posts and the ambient capture
     of the same message can both queue a job (the second finds the notes unchanged, one extra provider call); the owner's Memories notice
     (`settings_chat_memory_notice`) is not extended because the Conversations page is at its 3800-unit ceiling, so the disclosure of ambient

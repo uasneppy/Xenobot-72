@@ -301,6 +301,7 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 		}
 	}
 
+	markUpdateModerated(ctx)
 	if flood.DeleteAntifloodMessage {
 		var firstError error
 		var errorMu sync.Mutex

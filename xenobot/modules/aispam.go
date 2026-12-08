@@ -336,6 +336,8 @@ func processAISpam(task aispamTask) {
 	}
 
 	aispamDeleted.Add(1)
+	// The ambient room memory must never capture what this verdict removes (Phase 46 review WR-04).
+	chatMarkModerated(task.chatID, task.messageID)
 	// Tolerates an already-deleted message, so racing another watcher is fine.
 	deleted, deleteErr := task.bot.DeleteMessage(task.chatID, task.messageID, nil)
 	if deleteErr != nil && !strings.Contains(deleteErr.Error(), "message to delete not found") {

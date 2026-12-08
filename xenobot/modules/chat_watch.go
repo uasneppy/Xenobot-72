@@ -104,7 +104,8 @@ func chatWatch(b *gotgbot.Bot, ctx *ext.Context) {
 
 // chatMemoryWatchRoom offers one unaddressed room message to the memory writer (MEM-03). It captures only when,
 // checked cheapest first: the server can converse and is not draining; the message is not a forward, not taken
-// by an active-floor turn (which offers itself) and holds at least chatMemoryRoomMinRunes of text; the group is
+// by an active-floor turn (which offers itself), not one the group's moderation is removing (updateModerated) and
+// holds at least chatMemoryRoomMinRunes of text; the group is
 // no Staff Group (the memoised answer, which fails closed) and the admins' room switch is on (the update's
 // memoised read, so a group with it off costs no read, Redis call or Telegram call of its own); the group is not
 // locked down; the owner's Conversations, Message log and Memories switches are on with a configured provider;
@@ -117,7 +118,7 @@ func chatMemoryWatchRoom(b *gotgbot.Bot, ctx *ext.Context, userID int64) {
 	if msg.ForwardOrigin != nil || utf8.RuneCountInString(text) < chatMemoryRoomMinRunes || !chatAnyProviderConfigured() || chatDraining.Load() {
 		return
 	}
-	if taken, _ := ctx.Data[chatActiveFloorEnqueuedKey].(bool); taken || presenceIsStaffGroupMemo(ctx, chat.Id) {
+	if taken, _ := ctx.Data[chatActiveFloorEnqueuedKey].(bool); taken || updateModerated(ctx) || presenceIsStaffGroupMemo(ctx, chat.Id) {
 		return
 	}
 	pres, err := presenceSettingsOnce(ctx, chat.Id, chatWatchTimeout)
