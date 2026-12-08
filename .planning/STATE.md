@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.6
 milestone_name: Community Companion
-current_phase: 47
-current_phase_name: Feature Discoverability, Birthdays, Milestones & Full Parity
-status: verifying
+status: Awaiting next milestone
 stopped_at: Completed 47-08-PLAN.md
-last_updated: "2026-12-08T21:29:33.977Z"
+last_updated: "2026-12-08T22:55:36.638Z"
 last_activity: 2026-12-08
-last_activity_desc: Phase 47 execution started
-state_head: db7b7dd1871e4bb56a11bce53f5787871a7be139
+last_activity_desc: Milestone v1.6 completed and archived
+state_head: c306676d5a3b781a35a24241b14e7ad8ee02db8e
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 17
   completed_plans: 17
   percent: 50
+current_phase: 47
+current_phase_name: Feature Discoverability, Birthdays, Milestones & Full Parity
 ---
 
 # Project State
@@ -30,12 +30,10 @@ See: .planning/ROADMAP.md (v1.6 Community Companion — Phases 44–47)
 
 ## Current Position
 
-Phase: 47 (Feature Discoverability, Birthdays, Milestones & Full Parity) — EXECUTING
-Plan: 8 of 8
-Status: Phase complete — ready for verification
-Last activity: 2026-12-08 — Phase 47 execution started
-
-Progress: [█████░░░░░] 50%
+Phase: Milestone v1.6 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-08 — Milestone v1.6 completed and archived
 
 ## Performance Metrics
 
@@ -684,8 +682,5 @@ Resume file: None
 
 ## Operator Next Steps
 
-- Phase 44 is code-complete and verified `4/4` (`44-VERIFICATION.md`, status `human_needed`; `CONT-01`..`CONT-04` satisfied in code). The code review loop ended at 0 critical, 0 warnings and 1 info (`44-REVIEW.md`, `44-REVIEW-DISPOSITION.md`). One live check remains: the CONT-03 empathy tone check, tracked in `44-UAT.md` and listed under Deferred Verification (`/gsd-verify-work 44`).
-- Phase 45 stays verified complete (`45-VERIFICATION.md`); its CI `make lint`, `make test-postgres-integrity` and live Telegram checks remain for the CI/owner environment.
-- Phase 46 is code-complete and verified `14/14` (`46-VERIFICATION.md`, status `human_needed`; `MEM-01`..`MEM-03` satisfied in code). The code review loop ended at 0 critical, 0 warnings and 1 info (`46-REVIEW.md`, `46-REVIEW-DISPOSITION.md`). Three live checks remain (the `/memories` inspector in a real client, what room-life capture keeps with a live model, a chime-in not reciting notes), tracked in `46-UAT.md` and listed under Deferred Verification (`/gsd-verify-work 46`); the owner chose to continue without validation.
-- Phase 47 is code-complete and verified `13/14` (`47-VERIFICATION.md`, status `human_needed`; `DISC-01`, `MIL-01`..`MIL-03` satisfied in code). The code review loop (three iterations, the cap) fixed 1 critical and 4 warnings, left 4 deferred info items (`47-REVIEW.md`, `47-REVIEW-FIX.md`, `47-REVIEW-DISPOSITION.md`). The owner chose to amend the MIL-01 wording to match the two review-fix deviations (the `set_unix` column, the same-day retry naming only members still waiting) and to defer the live checks (`47-UAT.md`: CI lint and the full test run, `/features`, a birthday greeting and the `cb` page on a phone, a milestone line and a welcome-back).
-- The v1.6 milestone audit, complete and cleanup follow.
+
+- Start the next milestone with /gsd-new-milestone

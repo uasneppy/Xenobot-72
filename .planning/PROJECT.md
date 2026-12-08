@@ -2,7 +2,7 @@
 
 ## What This Is
 
-Xenobot-72 is a Go Telegram group-management bot. It runs only for my own communities, and the goal is to make it work more like GroupHelp. v1.0 shipped a **Staff Group** (one Telegram group of trusted admins that bans, mutes or kicks someone in every linked group with one command), durable raid lockdowns with automatic triggers, a Turnstile web captcha and a first button settings menu. v1.1 (shipped 2026-11-13) moved every group setting into the bot's private chat behind buttons, owner-gated, and added member screening (name, profile photo, channel and AI spam-name rules with per-rule punishments), message deletion (service messages, the bot's own messages, commands, edits, self-destruct) and list pages for blacklists, filters and notes. v1.2 (shipped 2026-11-24) added group Conversations (in-character AI replies via Anthropic/Google), per-group custom event messages and optional paced PM copies across all moderation/screening/lockdown events, punishment tuning (timed punishments, escalation ladder, warn expiry, manual command defaults, reason shortcuts, appeal button, advanced thresholds, plain tone, copy settings), and a private-chat Backup page with custom messages inside `/export` and `/import`. v1.3 (shipped 2026-11-27) added Interactive Presence: `"message_reaction"` handling, zero-AI Emoji Consensus and `👎` Retraction, restrained contextual AI emoji reactions with vision, Unicode-safe smarter static reactions and cat-sticker micro-triggers, Crowd-Picked Highlights ("Facility Archive") with `/setarchive` and Backup parity, ambient room context in Conversations, opt-in vocative addressing, reply-free `/unroll*` catch-up and silent `✍` PM briefs, AI-drafted `/referendum` polls with deadpan tie-breakers, and playful vision `/inspect` verdicts.
+Xenobot-72 is a Go Telegram group-management bot. It runs only for my own communities, and the goal is to make it work more like GroupHelp. v1.0 shipped a **Staff Group** (one Telegram group of trusted admins that bans, mutes or kicks someone in every linked group with one command), durable raid lockdowns with automatic triggers, a Turnstile web captcha and a first button settings menu. v1.1 (shipped 2026-11-13) moved every group setting into the bot's private chat behind buttons, owner-gated, and added member screening (name, profile photo, channel and AI spam-name rules with per-rule punishments), message deletion (service messages, the bot's own messages, commands, edits, self-destruct) and list pages for blacklists, filters and notes. v1.2 (shipped 2026-11-24) added group Conversations (in-character AI replies via Anthropic/Google), per-group custom event messages and optional paced PM copies across all moderation/screening/lockdown events, punishment tuning (timed punishments, escalation ladder, warn expiry, manual command defaults, reason shortcuts, appeal button, advanced thresholds, plain tone, copy settings), and a private-chat Backup page with custom messages inside `/export` and `/import`. v1.3 (shipped 2026-11-27) added Interactive Presence: `"message_reaction"` handling, zero-AI Emoji Consensus and `👎` Retraction, restrained contextual AI emoji reactions with vision, Unicode-safe smarter static reactions and cat-sticker micro-triggers, Crowd-Picked Highlights ("Facility Archive") with `/setarchive` and Backup parity, ambient room context in Conversations, opt-in vocative addressing, reply-free `/unroll*` catch-up and silent `✍` PM briefs, AI-drafted `/referendum` polls with deadpan tie-breakers, and playful vision `/inspect` verdicts. v1.4 (shipped 2026-12-02) made the bot a more real member of the room (per-member notes, chime-ins, tone, group lore, dated follow-ups, reaction commands, stickers and GIFs, timezone rituals) and v1.5 (shipped 2026-12-06) added AI guardrails (lexical guard, anti-hallucination rules, a shared output guard and two-level access and directive-trust controls). v1.6 (shipped 2026-12-08) made the companion feel continuous and transparent: topic-isolated memory and quote continuity, an opt-in active-floor window, vision-aware chime-ins, mood-aware stickers and GIFs, configurable rituals and a Weekly Facility Digest, member-visible `/memories` and opt-in room-life memory, a dynamic `/features` card, opt-in birthdays, round member-count milestones and welcome-backs.
 
 ## Core Value
 
@@ -10,9 +10,17 @@ My trusted staff can protect every one of my communities from one place. We act 
 
 ## Current State
 
-**Shipped: v1.5 AI Guardrails, Anti-Hallucination & Authority Control (Phases 40–43, release v3.7.0).** Delivered `xenobot/utils/lexguard` 12-category lexical core, system-prompt anti-hallucination and Xenobot-72 fact sheet, write/read storage hygiene, shared post-generation output guard (`chat_guard.go`) with 1 silent retry then drop across all AI lanes, and two-level per-group LLM access (`audience`) and directive trust (`trust_level`) controls.
+**Shipped: v1.6 Community Companion (Phases 44–47, 2026-12-08).** 4 phases, 17 plans, 39 tasks, 16 requirements (`CONT-01..04`, `FLOW-01`, `CHIME-01`, `BANTR-01`, `RIT-01..02`, `MEM-01..03`, `DISC-01`, `MIL-01..03`), all satisfied in the milestone audit (`tech_debt`: integration 7/7, flows 5/5). Zero new Go dependencies, zero new handler groups and zero new shutdown drains in the milestone (the 70 s webhook worst case and `stop_grace_period: 75s` are unchanged). The live Telegram checks of Phases 44, 46 and 47 were deferred by the owner and the milestone was closed with acknowledged verification overrides (see STATE.md `Deferred Items` and each phase's `*-UAT.md`).
 
-**Shipped: v1.4 A Real Member (Phases 36–39, releases v3.2.0–v3.5.1).** Phases 36–37 shipped outside GSD (`v3.2.0`–`v3.4.1`) and Phases 38–39 shipped through GSD in `v3.5.0`–`v3.5.1`. Phase 40 (*Bigger Bets*: voice replies, small games, AI welcome) remains deferred.
+What v1.6 delivered:
+- **Continuity & Persona Polish (Phase 44):** topic-isolated rolling history `(chatID, threadID)`, atomic companion turn recording across all producers, `lexguard`-gated reply-to-bot quote continuity, EN/UK empathy gear-shift, and a 24 h / 30-message small-group lore cadence fallback.
+- **Natural Presence Upgrade (Phase 45):** opt-in 60 s active-floor continuation with a `[SILENCE]` escape, vision-aware photo/sticker/GIF chime-ins with Featherless text-only fallback, five-mood sticker/GIF banter with an optional chime-in drop, `/setritual` and `/unsetritual`, configurable morning/night hours and a privacy-gated Weekly Facility Digest.
+- **Deeper Memory, Recognition & Transparency (Phase 46):** chime-ins read the triggering speaker's own notes (Memories on, fails closed on `/forgetme`), member-facing `/memories` in the member's own private chat with hash-addressed pruning and a two-tap Clear all, and opt-in ambient room-life memory behind the admins' `rm` switch plus the owner's three switches.
+- **Feature Discoverability, Birthdays, Milestones & Full Parity (Phase 47):** cached `/features` card listing only what is on in the group, opt-in `/birthday` (month and day only, a `bdy|v1` remove button, one quiet consolidated greeting per local day), round member-count milestones, returning-regular welcome-backs, the private `cb` Settings sub-page, and erase-on-leave, `/forgetme`, switch-off and Backup reset retention for every new table.
+
+**Previously shipped: v1.5 AI Guardrails, Anti-Hallucination & Authority Control (Phases 40–43, release v3.7.0).** Delivered `xenobot/utils/lexguard` 12-category lexical core, system-prompt anti-hallucination and Xenobot-72 fact sheet, write/read storage hygiene, shared post-generation output guard (`chat_guard.go`) with 1 silent retry then drop across all AI lanes, and two-level per-group LLM access (`audience`) and directive trust (`trust_level`) controls.
+
+**Previously shipped: v1.4 A Real Member (Phases 36–39, releases v3.2.0–v3.5.1).** Phases 36–37 shipped outside GSD (`v3.2.0`–`v3.4.1`) and Phases 38–39 shipped through GSD in `v3.5.0`–`v3.5.1`. Phase 40 (*Bigger Bets*: voice replies, small games, AI welcome) remains deferred.
 
 **Previously shipped: v1.3 Interactive Presence (2026-11-27).** Five phases (31 to 35), 34 plans, 23 requirements (`PRES-01..05`, `REACT-01..05`, `COMM-01..05`, `CHAT-01..05`, `TOYS-01..03`). All 5 phases are verified `passed`, security-audited (`SECURED`, 0 open threats across 81 checks), and cross-phase integration-checked (`23/23` wired); `make lint`, `make check-translations`, `make check-docs`, `make test-shard-check`, and `-race` package suites pass. Live Telegram group walkthroughs and opt-in PostgreSQL `make test-postgres-integrity` remain deferred to owner deployment.
 
@@ -32,17 +40,13 @@ Previously shipped in **v1.2 Conversations, Custom Messages and Tuning (2026-11-
 - **Plain tone & copy settings (Phase 29):** per-group neutral default texts in all 8 languages and a live-checked, confirmed copy of messages and tuning between two groups the user manages.
 - **Backup page & custom messages in backups (Phase 30):** private-only Backup page (export, import, reset behind two-tap cards on the existing command paths) and custom messages inside `/export` and `/import` with editor-equivalent validation.
 
-## Current Milestone: v1.6 Community Companion
+## Next Milestone Goals
 
-**Goal:** Make Xenobot-72 feel genuinely like an active member of every opted-in community and a warm, perceptive companion to everyone—closing continuity seams, making presence and banter natural and media-aware, deepening memory transparency and rituals, adding dynamic feature discoverability, and celebrating opt-in member birthdays and community milestones.
+No milestone is in progress. Start the next one with `/gsd-new-milestone`. Candidates carried forward:
 
-**Target features:**
-- **Continuity & Persona Polish:** Fix reply-to-bot continuity (follow-ups, rituals, banter, and older bot messages populate quoted context instead of answering blind), isolate rolling conversation history per forum topic `(chatID, threadID)`, add an explicit in-character empathy/warmth gear-shift in `persona.md` and `persona_uk.md`, and add a time-based lore cadence fallback for smaller groups (150 messages OR 24h with ≥ 30 messages).
-- **Natural Presence Upgrade:** Opt-in short "active floor" conversation window (45–60s same-thread continuation without reply-swipe/`@mention`), vision-aware photo/meme/caption chime-ins, mood-aware sticker/GIF banter (using emoji/mood tags + optional chime-in drop), and lore-aware configurable-hour/topic rituals plus optional Weekly Facility Digest.
-- **Deeper Memory, Recognition & Transparency:** Let chime-ins read the triggering member's notes (when Memories are on), give members a PM-delivered `/memories` (self-inspection & pruning alongside `/forgetme`), and support opt-in/lightweight room-life memory & follow-up capture so quiet regulars who speak to the group are recognized safely.
-- **Feature Discoverability & Community Milestones:** Dynamic `/features` card inside groups listing only companion features currently enabled in that group, plus opt-in member birthdays (self-managed, deleted on leave/`/forgetme`) and community milestones (round member counts and welcoming back returning regulars).
-
-**Note:** v1.4 deferred Bigger Bets (*voice replies, small games, AI welcome*) remain deferred to a future milestone.
+- **Bigger Bets (deferred since v1.4):** voice replies, small games, AI welcome.
+- **Live verification debt:** the live Telegram walkthroughs deferred by the owner for v1.1 through v1.6 (STATE.md `Deferred Items`, each phase's `*-UAT.md`), plus the open Info items of the v1.6 code reviews (`47-REVIEW-DISPOSITION.md`).
+- **v1.6 stated limits worth revisiting:** a shutdown that cuts a birthday greeting can repeat it after restart (documented, rare); a supergroup migration orphans birthday, milestone and activity rows; welcome-backs count only unaddressed messages.
 
 ## Requirements
 
@@ -126,20 +130,17 @@ Previously shipped in **v1.2 Conversations, Custom Messages and Tuning (2026-11-
 
 - ✓ v1.5 AI Guardrails, Anti-Hallucination & Authority Control (Phases 40–43, v3.7.0): `lexguard` 12-category lexical core, system-prompt rules + fact sheet + anti-hallucination, storage hygiene, shared post-generation output guard (`chat_guard.go`) with 1 silent retry then drop, and two-level LLM authority & access control (`audience` 0..3, `trust_level` 0..1)
 
-(Live Telegram checks of v1.1, v1.2 Phases 21–27, v1.3 Phases 31–35, v1.4 Phases 38–39, and v1.5 Phase 43 are deferred; the code is verified and the checklists are in STATE.md / each VERIFICATION.md.)
+- ✓ v1.6 Community Companion (Phases 44–47): topic-isolated history and reply-to-bot continuity, empathy gear-shift, small-group lore cadence, active-floor window, vision-aware chime-ins, mood-aware banter, configurable rituals and Weekly Facility Digest, chime-in speaker notes, `/memories` self-inspection and opt-in room-life memory, `/features`, opt-in birthdays, milestones and welcome-backs with erase-on-leave and `/forgetme` retention — v1.6
+
+(Live Telegram checks of v1.1, v1.2 Phases 21–27, v1.3 Phases 31–35, v1.4 Phases 38–39, v1.5 Phase 43 and v1.6 Phases 44, 46 and 47 are deferred; the code is verified and the checklists are in STATE.md / each VERIFICATION.md or UAT.md.)
 
 ### Active
 
-<!-- Milestone v1.6 scope. Requirement IDs will be defined in .planning/REQUIREMENTS.md. -->
+<!-- No milestone in progress. The next milestone's requirements are defined by /gsd-new-milestone. -->
 
-- [ ] **Continuity & Persona Polish:** Reply-to-bot continuity for follow-ups/rituals/banter/older bot messages, forum topic-isolated rolling conversation history, in-character empathy/warmth gear-shift in EN/UK personas, and time-based lore cadence fallback for smaller groups.
-- [ ] **Natural Presence Upgrade:** Opt-in active-floor conversation window, vision-aware photo/meme/caption chime-ins, mood-aware sticker/GIF banter (+ optional chime-in drop), and lore-aware configurable-hour/topic rituals + Weekly Facility Digest.
-- [ ] **Deeper Memory, Recognition & Transparency:** Chime-in access to triggering member's notes, PM-delivered member self-inspection & note pruning (`/memories`), and lightweight opt-in/room-life memory & follow-up capture.
-- [ ] **Feature Discoverability & Community Milestones:** Dynamic group `/features` card showing only enabled companion features, plus opt-in member birthdays and community milestones (round member counts & returning-regular welcomes).
+(None — v1.6 shipped. Deferred from v1.4: Bigger Bets — voice replies, small games, AI welcome — remains deferred to a future milestone.)
 
-*(Deferred from v1.4: Bigger Bets — voice replies, small games, AI welcome — remains deferred to a future milestone.)*
-
-v1.0, v1.1, v1.2, v1.3, v1.4, and v1.5 deferred live checks remain in STATE.md.
+v1.0, v1.1, v1.2, v1.3, v1.4, v1.5 and v1.6 deferred live checks remain in STATE.md.
 
 ### Out of Scope
 
@@ -159,6 +160,8 @@ v1.0, v1.1, v1.2, v1.3, v1.4, and v1.5 deferred live checks remain in STATE.md.
 - Forum topic picker for the welcome message — not chosen for v1.1.
 - "Must add members" requirement (GroupHelp's Обов'язок додати) — not requested.
 - GroupHelp's global silence, mass deletion and delete-all-messages tools — not requested; v1.1 deletion covers service messages, bot messages, commands, edits and self-destruct only.
+- Storing a member's birth year or sending birthday text to a provider — v1.6 keeps only month and day, greets deterministically with no AI, and a birthday never enters a prompt.
+- Recording community posts (birthdays, milestones, welcome-backs) as conversation turns — they are quiet system posts, not companion speech.
 - Lifting a ban or kick through the "I fixed it" button — only a mute gets the button; a kicked member rejoins and is checked again, a banned one waits for an admin.
 
 ## Context
@@ -173,6 +176,7 @@ v1.0, v1.1, v1.2, v1.3, v1.4, and v1.5 deferred live checks remain in STATE.md.
 - **v1.1 starting point (settings).** Phase 9's menu (`settings|v1`, `settings_menu.go`, `settings_pages.go`) is stateless and lets any live creator or administrator in; v1.1 narrows that to the owner unless the owner allows admins. Pages register through `registerSettingsPage`, and each setting has one apply function beside its command, so new pages must call those, never write a second path. The `connections` module already manages one group from PM by command; `/admincache` refreshes the admin list the PM group list will be built from.
 - **v1.1 starting point (greetings and rules).** Welcome and goodbye already store text, one file, a type and URL buttons, with `cleanwelcome`/`cleangoodbye` (delete the previous one) and `cleanservice` (delete join and leave service messages at once). Rules store text, a button label and a private flag only, so media and URL buttons need a migration. Free-text editing inside the menu was deferred in v1.0 (MENU2-02) and now needs a short-lived "waiting for your message" state shared across replicas.
 - **v1.1 Telegram limits.** The Bot API cannot list the groups a user administers, so the PM list comes from the bot's own admin cache and every pick is checked live. A user who hides their profile photo from everyone looks photo-less to the bot. Checking a channel subscription needs the bot to be an admin of that channel. Bots cannot delete messages older than 48 hours, so deletion delays cap below that and scheduled deletions must survive restarts. "Russian name" can only be told from Ukrainian by Russian-only letters (ы, ъ, э, ё).
+- **v1.6 shipped state.** The Phase 44–47 diff touches 167 non-planning files (about 22,200 lines added, 930 removed) over 144 commits between 2026-12-07 and 2026-12-08. Every new per-group row has an owner (switch-off, seen leave, `/forgetme` and Backup reset delete it) and no new row type is exported. `AGENTS.md` carries the Phase 44–47 rules; golangci-lint runs only in CI.
 - **Reference screenshots.** The owner's GroupHelp screenshots (PM group list, main menu, Rules and Welcome editors, member requirements, message deletion, scheduled deletion) are the UX reference for v1.1; Xenobot-72 keeps its own pages and labels.
 
 ## Constraints
@@ -283,6 +287,13 @@ v1.0, v1.1, v1.2, v1.3, v1.4, and v1.5 deferred live checks remain in STATE.md.
 | v1.3: Owner unlocks AI/Conversations per group (provider + 2-tap data notice); once unlocked, group admins can toggle individual interactive AI features on/off, while zero-AI features (Emoji Consensus, `👎` retraction, smarter static/sticker reactions, Highlights Archive) are admin-configurable independently | Balances owner cost/privacy gate with practical per-group admin tuning | ✓ Shipped — v1.3 (Phases 31–35) |
 | v1.3: Store interactive presence in dedicated `chat_presence` (`skipLocal`) + Settings page `pr`/`ph`/`pc` + `BackupModulePresence` (stripping `archive_chat_id`/`archive_thread_id`) while keeping `chat_conversations` Owner-only/excluded from Backup and leaving `copy_settings.go` untouched | Prevents Owner AI consent bypass and cross-chat archive hijacking; keeps Main at 17 rows and `settingsPages` at 31 | ✓ Shipped — v1.3 (Phases 31–35) |
 | v1.3: Join all new async reaction, brief, poll, and `/inspect` lanes to `StopChat` (`chatJobs`/`chatDraining`/`chatContext()`) with zero new shutdown drains and non-tripping background reaction error shedding | Preserves 70 s webhook shutdown worst case (`stop_grace_period: 75s`) and prevents ambient reaction noise from pausing human `/ask` replies | ✓ Shipped — v1.3 (Phases 31–35) |
+| v1.6: history, lore and quote continuity are isolated per forum topic `(chatID, threadID)`, and every companion producer records its turn through one atomic path so a reply to the bot's older or standalone message is never answered blind | A topic must never see another topic's context, and a quoted bot message must carry its own text | ✓ Shipped — v1.6 (Phase 44) |
+| v1.6: new companion lanes (active floor, vision chime-ins, banter, rituals, digest, ambient memory, birthday greeting, milestone, welcome-back) all run under `StopChat` with no new drain, handler group or `main.go` change | Keeps the 70 s webhook shutdown budget and `stop_grace_period: 75s` unchanged | ✓ Good — v1.6 (Phases 45–47) |
+| v1.6: ambient room-life memory is opt-in per group (admins' `rm` switch plus the owner's Conversations, Message log and Memories switches), claims its own cooldowns and budgets, re-reads every switch before writing and undoes itself after a forget | Quiet regulars are recognised safely, and `/forgetme` always wins a race | ✓ Good — v1.6 (Phase 46, P46-03) |
+| v1.6: `/memories` shows notes only in the member's own private chat and only for a group a live `getChatMember` proves they are still in; delete buttons carry an 8-hex note hash, never text | Member-facing transparency without leaking notes to the group or to a stale membership | ✓ Good — v1.6 (Phase 46, P46-02) |
+| v1.6: birthdays store only month and day (plus a `set_unix` save time), greet once per local day with a per-member PostgreSQL year claim, and use a birthday-only forget marker so `/memories` Clear all never silences or revives a greeting | Minimal personal data, exactly-once greetings across replicas, and a forget that is honoured by the greeting | ✓ Good — v1.6 (Phase 47, P47-02, P47-04, P47-07; MIL-01 wording amended by the owner at the audit) |
+| v1.6: milestones are a deterministic round-number sequence (50, 100, 250, 500, 1000, then 1, 2.5, 5 × 10^n) claimed through a monotonic high-water row; welcome-backs need 10 distinct UTC active days and a 21-day gap | Predictable, zero-AI community posts that can never fire twice or go backwards | ✓ Good — v1.6 (Phase 47, P47-05, P47-06) |
+| v1.6: the autonomous run deferred the live Telegram checks of Phases 44, 46 and 47 and closed the milestone with acknowledged verification overrides (closeout type `override_closeout`) | The checks need the owner's real groups and clients; code, tests, CI and three review iterations were green | ⚠️ Revisit — run the UAT checklists after deployment |
 
 ## Evolution
 
@@ -302,4 +313,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-07 after starting milestone v1.6*
+*Last updated: 2026-12-08 after v1.6 milestone*
