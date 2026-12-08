@@ -275,6 +275,9 @@ func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambi
 	date := time.Now().In(chatClock(ctx, job.chatID)).Format("2006-01-02")
 	user := func(notes []string) string {
 		text := chatprompt.UserWithLore(job.lore, chatprompt.UserWithMemory(job.memoryNotes, chatprompt.UserWithMedia(ambient, history, job.quoted, job.turn, media.Files, notes)))
+		if job.activeFloor {
+			text += "\n\n" + chatprompt.ActiveFloorNote
+		}
 		if reminder := chatprompt.ReplyLanguageReminder(replyLanguage); reminder != "" {
 			text += "\n\n" + reminder
 		}

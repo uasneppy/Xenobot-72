@@ -33,9 +33,24 @@ const chatWatchGroup = 13
 // chatWatchTimeout bounds the watcher's reads (the reply check, the settings, the audience).
 const chatWatchTimeout = 3 * time.Second
 
+// chatStaleMessageAge bounds how old an incoming message may be and still enter an active-floor window.
+var chatStaleMessageAge = 2 * time.Minute
+
 // chatSettingsLookup reads a chat's conversation setting through the cache. A variable only so a
 // test can make it fail.
 var chatSettingsLookup = chatconv.Get
+
+// chatActiveFloorBurstScript atomically checks and increments the consecutive active-floor reply
+// counter for (chatID, threadID), capping unaddressed turns at ARGV[1] per floor epoch.
+var chatActiveFloorBurstScript = redis.NewScript(`
+local n = tonumber(redis.call('GET', KEYS[1]) or '0') or 0
+if n >= tonumber(ARGV[1]) then
+	return 0
+end
+n = redis.call('INCR', KEYS[1])
+redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2]))
+return 1
+`)
 
 // chatWatcher is the handler of group 13.
 func (moduleStruct) chatWatcher(b *gotgbot.Bot, ctx *ext.Context) (result error) {
@@ -46,7 +61,7 @@ func (moduleStruct) chatWatcher(b *gotgbot.Bot, ctx *ext.Context) (result error)
 }
 
 // chatWatch runs the watcher's checks, cheapest first, with no I/O before the message is known to
-// be addressed to the bot.
+// be addressed to the bot or eligible for an open active-floor window.
 func chatWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	msg := ctx.EffectiveMessage
 	chat := ctx.EffectiveChat
@@ -71,30 +86,10 @@ func chatWatch(b *gotgbot.Bot, ctx *ext.Context) {
 		return
 	}
 	if msg.ForwardOrigin == nil && chatAnyProviderConfigured() {
-		// Name addressing. The group's own names live in its cached presence settings, so the read is
-		// needed before the prefix can be judged; it and the Staff Group answer are memoised for the
-		// update, so the reaction watcher below asks neither again (the per-message cost of an
-		// unaddressed text is what it was before extra names existed).
-		if text := chatMessageText(msg); text != "" && !presenceIsStaffGroupMemo(ctx, chat.Id) {
-			pres, err := presenceSettingsOnce(ctx, chat.Id, chatWatchTimeout)
-			if err == nil && pres.VocativeEnabled {
-				if stripped, isVocative := chatprompt.ParseVocativePrefix(text, b.FirstName, pres.BotNameList()...); isVocative {
-					gate, provider, authority := chatAccept(b, chat.Id, userID)
-					if gate == chatGateOpen {
-						job := chatJobOf(b, msg, userID, provider)
-						job.authority = authority
-						stripped = strings.TrimSpace(stripped)
-						job.hasText = stripped != ""
-						if !job.hasText {
-							stripped = chatMediaLabel(msg)
-						}
-						job.turn.Text = stripped
-						chatEnqueue(job)
-					}
-					return
-				}
-			}
+		if chatTryVocative(b, ctx, userID) {
+			return
 		}
+		chatTryActiveFloor(b, ctx, userID)
 	}
 	// The chime-in and the reaction have independent gates: one message may get an emoji and a line.
 	chatChimeWatch(b, ctx)
@@ -102,6 +97,179 @@ func chatWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	// The rituals' note of a member's message (P39-16): only through the memo the reaction watcher filled, and only
 	// while a ritual is on.
 	showsUpSeenWatch(ctx, chat.Id)
+}
+
+func chatTryVocative(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {
+	msg := ctx.EffectiveMessage
+	chat := ctx.EffectiveChat
+	text := chatMessageText(msg)
+	if text == "" || presenceIsStaffGroupMemo(ctx, chat.Id) {
+		return false
+	}
+	pres, err := presenceSettingsOnce(ctx, chat.Id, chatWatchTimeout)
+	if err != nil || !pres.VocativeEnabled {
+		return false
+	}
+	stripped, isVocative := chatprompt.ParseVocativePrefix(text, b.FirstName, pres.BotNameList()...)
+	if !isVocative {
+		return false
+	}
+	gate, provider, authority := chatAccept(b, chat.Id, userID)
+	if gate == chatGateOpen {
+		job := chatJobOf(b, msg, userID, provider)
+		job.authority = authority
+		stripped = strings.TrimSpace(stripped)
+		job.hasText = stripped != ""
+		if !job.hasText {
+			stripped = chatMediaLabel(msg)
+		}
+		job.turn.Text = stripped
+		chatEnqueue(job)
+	}
+	return true
+}
+
+func chatTryActiveFloor(b *gotgbot.Bot, ctx *ext.Context, userID int64) {
+	msg := ctx.EffectiveMessage
+	chat := ctx.EffectiveChat
+	if chatIsStaleMessage(msg) || chatReplyTargetsOtherUser(msg, b.Id) || !chatMessageHasContent(msg) {
+		return
+	}
+	if presenceIsStaffGroupMemo(ctx, chat.Id) {
+		return
+	}
+	pres, err := presenceSettingsOnce(ctx, chat.Id, chatWatchTimeout)
+	if err != nil || !pres.ActiveFloor {
+		return
+	}
+	client := chatRedisClient()
+	if client == nil {
+		return
+	}
+	threadID := chatMessageThreadID(msg)
+	if !chatActiveFloorOpen(context.Background(), client, chat.Id, threadID) {
+		return
+	}
+	gate, provider, authority := chatAccept(b, chat.Id, userID)
+	if gate != chatGateOpen || presenceIsLockedDown(chat.Id) || chatBreaker(provider).isPaused(chat.Id, raidNow()) {
+		return
+	}
+	if !chatTryCooldown(client, chat.Id, userID) || !chatActiveFloorBudgetOpen(client, chat.Id, userID) {
+		return
+	}
+	if !chatTakeActiveFloorBurst(client, chat.Id, threadID) {
+		return
+	}
+	job := chatJobOf(b, msg, userID, provider)
+	job.authority = authority
+	job.activeFloor = true
+	if !chatEnqueue(job) {
+		chatReleaseActiveFloorBurst(client, chat.Id, threadID)
+		return
+	}
+	if ctx.Data == nil {
+		ctx.Data = map[string]any{}
+	}
+	ctx.Data[chatActiveFloorEnqueuedKey] = true
+}
+
+func chatMessageThreadID(msg *gotgbot.Message) int64 {
+	if msg != nil && msg.IsTopicMessage {
+		return msg.MessageThreadId
+	}
+	return 0
+}
+
+func chatIsStaleMessage(msg *gotgbot.Message) bool {
+	return msg.Date > 0 && raidNow().Sub(time.Unix(msg.Date, 0)) > chatStaleMessageAge
+}
+
+func chatReplyTargetsOtherUser(msg *gotgbot.Message, botID int64) bool {
+	reply := extraction.ReplyTarget(msg)
+	return reply != nil && (reply.From == nil || reply.From.Id != botID)
+}
+
+func chatMessageHasContent(msg *gotgbot.Message) bool {
+	if strings.TrimSpace(chatMessageText(msg)) != "" {
+		return true
+	}
+	_, ok := chatExtractMediaRef(msg)
+	return ok
+}
+
+func chatActiveFloorOpen(ctx context.Context, client *redis.Client, chatID, threadID int64) bool {
+	if client == nil {
+		return false
+	}
+	rCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	n, err := client.Exists(rCtx, presenceActiveFloorKey(chatID, threadID)).Result()
+	return err == nil && n > 0
+}
+
+func chatTryCooldown(client *redis.Client, chatID, userID int64) bool {
+	if client == nil {
+		return false
+	}
+	rCtx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	n, err := client.Exists(rCtx, chatCooldownKey(chatID, userID)).Result()
+	return err == nil && n == 0
+}
+
+func chatActiveFloorBudgetOpen(client *redis.Client, chatID, userID int64) bool {
+	if client == nil {
+		return false
+	}
+	stamp := raidAIHourStamp(raidNow())
+	chat := strconv.FormatInt(chatID, 10)
+	steps := []chatBudgetStep{
+		{chatKeyPrefix + "b:u:" + chat + ":" + strconv.FormatInt(userID, 10) + ":" + stamp, chatUserHourlyBudget},
+		{chatKeyPrefix + "b:c:" + chat + ":" + stamp, chatChatHourlyBudget},
+		{chatKeyPrefix + "b:g:" + stamp, chatGlobalHourlyBudget},
+	}
+	rCtx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	pipe := client.Pipeline()
+	cmds := make([]*redis.StringCmd, len(steps))
+	for i, step := range steps {
+		cmds[i] = pipe.Get(rCtx, step.key)
+	}
+	_, err := pipe.Exec(rCtx)
+	if err != nil && err != redis.Nil {
+		return false
+	}
+	for i, cmd := range cmds {
+		val, getErr := cmd.Int64()
+		if getErr == redis.Nil {
+			continue
+		}
+		if getErr != nil || val >= steps[i].limit {
+			return false
+		}
+	}
+	return true
+}
+
+func chatTakeActiveFloorBurst(client *redis.Client, chatID, threadID int64) bool {
+	if client == nil {
+		return false
+	}
+	rCtx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	won, err := chatActiveFloorBurstScript.Run(rCtx, client, []string{
+		presenceActiveFloorBurstKey(chatID, threadID),
+	}, chatActiveFloorBurstLimit, int(chatActiveFloorTTL.Seconds())).Int()
+	return err == nil && won == 1
+}
+
+func chatReleaseActiveFloorBurst(client *redis.Client, chatID, threadID int64) {
+	if client == nil {
+		return
+	}
+	rCtx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	_ = client.Decr(rCtx, presenceActiveFloorBurstKey(chatID, threadID)).Err()
 }
 
 // chatGate is what the group's settings and the server say about one addressed message.
@@ -208,79 +376,83 @@ func chatJobOf(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, provider stri
 		text = chatMediaLabel(msg)
 	}
 	job := chatJob{
-		bot:       b,
-		chatID:    msg.Chat.Id,
-		chatTitle: msg.Chat.Title,
-		userID:    userID,
-		messageID: msg.MessageId,
-		sentAt:    msg.Date,
-		provider:  provider,
-		hasText:   hasText,
+		bot:        b,
+		chatID:     msg.Chat.Id,
+		chatTitle:  msg.Chat.Title,
+		userID:     userID,
+		messageID:  msg.MessageId,
+		sentAt:     msg.Date,
+		threadID:   chatMessageThreadID(msg),
+		provider:   provider,
+		hasText:    hasText,
+		banterKind: showsUpBanterKindOf(b, msg),
 		turn: chatprompt.Turn{
 			Name: msg.From.FirstName,
 			Text: text,
 		},
 	}
-	if msg.IsTopicMessage {
-		job.threadID = msg.MessageThreadId
+	chatAppendMessageMedia(&job, msg, provider)
+	if reply := extraction.ReplyTarget(msg); reply != nil {
+		chatPopulateQuoted(b, &job, reply, provider)
 	}
-	job.banterKind = showsUpBanterKindOf(b, msg)
+	return job
+}
+
+func chatAppendMessageMedia(job *chatJob, msg *gotgbot.Message, provider string) {
 	if chatMessageHasAudio(msg) {
 		job.audioSeen++
 	}
 	if ref, ok := chatExtractMediaRef(msg); ok && chatRefSendable(ref, provider) {
 		job.media = append(job.media, ref)
 	}
-	if reply := extraction.ReplyTarget(msg); reply != nil {
-		job.quotedMessageID = reply.MessageId
-		if reply.From == nil || reply.From.Id != b.Id {
-			quotedText := strings.TrimSpace(chatMessageText(reply))
-			if quotedText == "" {
-				quotedText = chatMediaLabel(reply)
-			}
-			quoted := chatprompt.Turn{Text: quotedText}
-			if reply.From != nil {
-				quoted.Name = reply.From.FirstName
-			}
-			if strings.TrimSpace(quoted.Text) != "" {
-				job.quoted = &quoted
-			}
-			if chatMessageHasAudio(reply) {
-				job.audioSeen++
-			}
-			if ref, ok := chatExtractMediaRef(reply); ok && chatRefSendable(ref, provider) {
-				job.media = append(job.media, ref)
-			}
-		} else {
-			job.quotedFromBot = true
-			quotedText := strings.TrimSpace(chatMessageText(reply))
-			if quotedText == "" && reply.Poll != nil {
-				if q := strings.TrimSpace(reply.Poll.Question); q != "" {
-					quotedText = "[Poll] " + q
-				}
-			}
-			if quotedText == "" {
-				quotedText = chatMediaLabel(reply)
-			}
-			quotedText = chatprompt.Clean(quotedText, chatprompt.MaxQuotedRunes)
-			if quotedText != "" && lexguard.Check(quotedText).Blocked {
-				quotedText = ""
-			}
-			if quotedText != "" {
-				quoted := chatprompt.Turn{Bot: true, Name: "", Text: quotedText}
-				job.quoted = &quoted
-			}
-			if len(job.media) == 0 && job.audioSeen == 0 {
-				if chatMessageHasAudio(reply) {
-					job.audioSeen++
-				}
-				if ref, ok := chatExtractMediaRef(reply); ok && chatRefSendable(ref, provider) {
-					job.media = append(job.media, ref)
-				}
-			}
+}
+
+func chatPopulateQuoted(b *gotgbot.Bot, job *chatJob, reply *gotgbot.Message, provider string) {
+	job.quotedMessageID = reply.MessageId
+	if reply.From == nil || reply.From.Id != b.Id {
+		chatPopulateMemberQuote(job, reply, provider)
+		return
+	}
+	chatPopulateBotQuote(job, reply, provider)
+}
+
+func chatPopulateMemberQuote(job *chatJob, reply *gotgbot.Message, provider string) {
+	quotedText := strings.TrimSpace(chatMessageText(reply))
+	if quotedText == "" {
+		quotedText = chatMediaLabel(reply)
+	}
+	quoted := chatprompt.Turn{Text: quotedText}
+	if reply.From != nil {
+		quoted.Name = reply.From.FirstName
+	}
+	if strings.TrimSpace(quoted.Text) != "" {
+		job.quoted = &quoted
+	}
+	chatAppendMessageMedia(job, reply, provider)
+}
+
+func chatPopulateBotQuote(job *chatJob, reply *gotgbot.Message, provider string) {
+	job.quotedFromBot = true
+	quotedText := strings.TrimSpace(chatMessageText(reply))
+	if quotedText == "" && reply.Poll != nil {
+		if q := strings.TrimSpace(reply.Poll.Question); q != "" {
+			quotedText = "[Poll] " + q
 		}
 	}
-	return job
+	if quotedText == "" {
+		quotedText = chatMediaLabel(reply)
+	}
+	quotedText = chatprompt.Clean(quotedText, chatprompt.MaxQuotedRunes)
+	if quotedText != "" && lexguard.Check(quotedText).Blocked {
+		quotedText = ""
+	}
+	if quotedText != "" {
+		quoted := chatprompt.Turn{Bot: true, Text: quotedText}
+		job.quoted = &quoted
+	}
+	if len(job.media) == 0 && job.audioSeen == 0 {
+		chatAppendMessageMedia(job, reply, provider)
+	}
 }
 
 // chatRefSendable reports whether the provider receives the ref's file. Only audio depends on the

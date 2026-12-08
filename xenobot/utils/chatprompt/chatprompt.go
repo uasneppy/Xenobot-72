@@ -36,6 +36,14 @@ const (
 	NoText = "(no text)"
 	// DefaultName stands in for an empty first name.
 	DefaultName = "resident"
+	// SilenceToken is the exact output an active-floor conversation turn returns when the message
+	// is side-chatter or needs no reply.
+	SilenceToken = "[SILENCE]"
+	// ActiveFloorNote instructs the model how to handle unaddressed chatter during an open 60s
+	// active-floor window without mutating the cached static prompt prefix.
+	ActiveFloorNote = "Active conversation floor (60s window after your last reply; no @mention or direct reply): " +
+		"answer naturally if the member is continuing with you, or output exactly " + SilenceToken +
+		" and nothing else if it is side-chatter or needs no reply."
 )
 
 // File is one attached UTF-8 text file included in a conversation request as

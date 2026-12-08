@@ -164,6 +164,9 @@ func chatChimeCandidate(b *gotgbot.Bot, ctx *ext.Context) (userID int64, text st
 		if reacted, _ := ctx.Data[presenceStaticReactedKey].(bool); reacted {
 			return 0, "", false
 		}
+		if floored, _ := ctx.Data[chatActiveFloorEnqueuedKey].(bool); floored {
+			return 0, "", false
+		}
 	}
 	userID, allowed := presenceMessageAllowed(b, ctx)
 	if !allowed {
