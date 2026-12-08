@@ -87,6 +87,10 @@ var communityLocaleLimits = map[string]communityLimit{
 	"birthday_month_10":    {80, 120},
 	"birthday_month_11":    {80, 120},
 	"birthday_month_12":    {80, 120},
+
+	// The birthday greeting (Phase 47): one consolidated line naming the celebrants, and its "and n more" form.
+	"birthday_greeting":      {200, 260},
+	"birthday_greeting_more": {220, 280},
 }
 
 // communityPlainKeys are the community keys sent with no parse mode: they may hold no tag and no entity. None of the

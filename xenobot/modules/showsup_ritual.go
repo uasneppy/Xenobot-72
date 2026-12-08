@@ -112,6 +112,8 @@ type chatRitualTask struct {
 	isoWeek       int
 	digestWeekday int
 	digestHour    int
+	// birthdayHour is the group's birthday greeting hour, read only by the community greeting kinds (Phase 47).
+	birthdayHour int
 }
 
 func (t chatRitualTask) key() string {
@@ -496,6 +498,9 @@ func chatRitualProcessTask(task chatRitualTask) {
 
 // chatRitualRun is the ritual job's steps; it reports how the claim ends and why, and counts the outcome.
 func chatRitualRun(ctx, root context.Context, client *redis.Client, task chatRitualTask) (showsUpRitualEnd, string) {
+	if chatCommunityKind(task.kind) {
+		return chatCommunityRun(ctx, root, client, task)
+	}
 	if task.isDigest || task.kind == chatDigestKind {
 		return chatRitualDigestRun(ctx, root, client, task)
 	}

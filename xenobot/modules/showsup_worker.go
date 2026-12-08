@@ -107,10 +107,12 @@ func showsUpWorkerRunning() bool {
 	}
 }
 
-// showsUpTickOnce is one tick of the loop: the reminder cycle, then the ritual cycle.
+// showsUpTickOnce is one tick of the loop: the reminder cycle, the ritual cycle, then the birthday greeting cycle
+// (presence_community.go), which needs no provider.
 func showsUpTickOnce(ctx context.Context, b *gotgbot.Bot) {
 	runShowsUpRemindCycle(ctx, b)
 	runShowsUpRitualCycle(ctx, b)
+	runShowsUpBirthdayCycle(ctx, b)
 }
 
 // runShowsUpRemindCycle releases the stale claims, then claims the due reminders and handles them one after another

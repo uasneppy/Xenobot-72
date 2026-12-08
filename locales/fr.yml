@@ -3892,6 +3892,8 @@ birthday_month_9: "septembre|sept|sep"
 birthday_month_10: "octobre|oct"
 birthday_month_11: "novembre|nov"
 birthday_month_12: "décembre|decembre|déc|dec"
+birthday_greeting: "🎂 Joyeux anniversaire, {names} ! La date est notée. Je vous souhaite une année discrètement excellente."
+birthday_greeting_more: "🎂 Joyeux anniversaire, {names} et {n} autres ! Les dates sont notées. Je vous souhaite à tous une année discrètement excellente."
 
 backup_module_presence: "Présence"
 backup_import_archive_skipped: "⚠️ L'archive des temps forts a été désactivée à l'import : ce groupe n'a pas de destination d'archive. Liez-en une avec /setarchive puis activez-la dans /settings."

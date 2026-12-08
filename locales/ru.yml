@@ -3764,6 +3764,8 @@ birthday_month_9: "сентября|сентябрь|сен|сент"
 birthday_month_10: "октября|октябрь|окт"
 birthday_month_11: "ноября|ноябрь|ноя"
 birthday_month_12: "декабря|декабрь|дек"
+birthday_greeting: "🎂 С днём рождения, {names}! Дата отмечена. Желаю тихо отличного года."
+birthday_greeting_more: "🎂 С днём рождения, {names} и ещё {n}! Даты отмечены. Желаю всем тихо отличного года."
 
 backup_module_presence: "Присутствие"
 backup_import_archive_skipped: "⚠️ Архив избранного отключён при импорте: у этой группы нет назначения архива. Привяжите его через /setarchive и включите в /settings."
