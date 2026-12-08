@@ -4,12 +4,15 @@ package modules
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/PaulSonOfLars/gotgbot/v2"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/birthdays"
@@ -124,6 +127,78 @@ func (e *birthdayGreetingEnv) year(id int64) int {
 	return row.LastGreetedYear
 }
 
+// job is the greeting job of the env's local day, as the cycle would hand it.
+func (e *birthdayGreetingEnv) job() chatRitualTask {
+	return chatRitualTask{
+		bot: e.bot, chatID: e.chatID, kind: chatCommunityBirthday,
+		day:          e.clock().In(chatClockOf(e.chatID)).Format("20060102"),
+		birthdayHour: presence.DefaultBirthdayHour,
+	}
+}
+
+// sendError makes every sendMessage of the env's bot fail with err; nil clears it.
+func (e *birthdayGreetingEnv) sendError(err error) {
+	e.client.mu.Lock()
+	defer e.client.mu.Unlock()
+	if err == nil {
+		delete(e.client.errors, "sendMessage")
+		return
+	}
+	e.client.errors["sendMessage"] = err
+}
+
+// mentions counts the member mentions of a greeting.
+func birthdayMentions(text string) int { return strings.Count(text, "tg://user?id=") }
+
+// replica is a second bot process over the same database and Redis, whose members are live in the group.
+func (e *birthdayGreetingEnv) replica(ids ...int64) (*gotgbot.Bot, *moduleBotClient) {
+	client := newModuleBotClient()
+	fake := &chatTelegramFake{moduleBotClient: client, deleted: map[int64]bool{}}
+	for _, id := range ids {
+		fake.setStatus(id, "member")
+	}
+	bot := newModuleTestBot(client)
+	bot.BotClient = fake
+	return bot, client
+}
+
+// birthdayHangClient blocks every sendMessage until its context ends, as a send cut off by a shutdown is.
+type birthdayHangClient struct {
+	gotgbot.BotClient
+	started chan struct{}
+	once    sync.Once
+}
+
+func (c *birthdayHangClient) RequestWithContext(ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts) (json.RawMessage, error) {
+	if method == "sendMessage" {
+		c.once.Do(func() { close(c.started) })
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return c.BotClient.RequestWithContext(ctx, token, method, params, opts)
+}
+
+// birthdayNamedClient answers getChatMember of the given members as members with the given names, and of the failing
+// members with err.
+type birthdayNamedClient struct {
+	gotgbot.BotClient
+	names map[int64][2]string
+	fail  map[int64]error
+}
+
+func (c *birthdayNamedClient) RequestWithContext(ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts) (json.RawMessage, error) {
+	if method == "getChatMember" {
+		id, _ := strconv.ParseInt(fmt.Sprint(params["user_id"]), 10, 64)
+		if err, ok := c.fail[id]; ok {
+			return nil, err
+		}
+		if name, ok := c.names[id]; ok {
+			return json.RawMessage(fmt.Sprintf(`{"status":"member","user":{"id":%d,"is_bot":false,"first_name":%q,"last_name":%q}}`, id, name[0], name[1])), nil
+		}
+	}
+	return c.BotClient.RequestWithContext(ctx, token, method, params, opts)
+}
+
 // TestBirthdayGreeting: one consolidated, quiet greeting per group-local day at the group's waking hour, with no
 // provider, behind the Redis day claim and the PostgreSQL year claims and every safety gate (MIL-01).
 func TestBirthdayGreeting(t *testing.T) {
@@ -208,4 +283,282 @@ func TestBirthdayGreeting(t *testing.T) {
 			t.Fatalf("an off-day member's year changed to %d", env.year(id))
 		}
 	})
+
+	t.Run("29 February is greeted on 28 February in a common year and on 29 February in a leap year", func(t *testing.T) {
+		cases := []struct {
+			name       string
+			year       int
+			day        int
+			wantMentns int
+		}{
+			{"28 February 2027, not a leap year: both", 2027, 28, 2},
+			{"29 February 2028, a leap year: the 29th member only", 2028, 29, 1},
+			{"28 February 2028, a leap year: the 28th member only", 2028, 28, 1},
+		}
+		for _, tc := range cases {
+			env := newBirthdayGreetingEnv(t)
+			feb28, feb29 := env.celebrant(2, 28), env.celebrant(2, 29)
+			env.at(birthdayGreetingSlot(t, env.chatID, tc.year, time.February, tc.day, time.Minute))
+			env.tick()
+			lines := env.greetings()
+			if len(lines) != 1 || birthdayMentions(fmt.Sprint(lines[0]["text"])) != tc.wantMentns {
+				t.Fatalf("%s: greetings %+v, want one naming %d", tc.name, lines, tc.wantMentns)
+			}
+			text := fmt.Sprint(lines[0]["text"])
+			wantFeb29 := tc.day == 29 || tc.year == 2027
+			wantFeb28 := tc.day == 28
+			if got := strings.Contains(text, "id="+strconv.FormatInt(feb29, 10)+`"`); got != wantFeb29 {
+				t.Fatalf("%s: the 29 February member named = %v, want %v", tc.name, got, wantFeb29)
+			}
+			if got := strings.Contains(text, "id="+strconv.FormatInt(feb28, 10)+`"`); got != wantFeb28 {
+				t.Fatalf("%s: the 28 February member named = %v, want %v", tc.name, got, wantFeb28)
+			}
+		}
+	})
+
+	t.Run("a Staff Group, a lockdown and an unreadable lockdown post nothing and give the day claim back", func(t *testing.T) {
+		staff := func(t *testing.T) {
+			chatSwap(t, &presenceStaffLookup, func(int64) *models.StaffGroup { return &models.StaffGroup{} })
+		}
+		locked := func(t *testing.T) {
+			chatSwap(t, &presenceLockdownLookup, func(int64) (*models.ChatLockdown, error) { return &models.ChatLockdown{}, nil })
+		}
+		unreadable := func(t *testing.T) {
+			chatSwap(t, &presenceLockdownLookup, func(int64) (*models.ChatLockdown, error) { return nil, context.DeadlineExceeded })
+		}
+		for name, install := range map[string]func(*testing.T){"staff group": staff, "lockdown": locked, "unreadable lockdown": unreadable} {
+			// At the offer: nothing is handed and no claim is taken.
+			env := newBirthdayGreetingEnv(t)
+			id := env.celebrant(12, 2)
+			install(t)
+			env.tick()
+			if len(env.greetings()) != 0 || env.mr.Exists(env.dayClaimKey()) {
+				t.Fatalf("%s: the offer posted or took the claim", name)
+			}
+			// In the job, after the claim: nothing is posted and the claim goes back.
+			chatRitualProcess(env.job())
+			if len(env.greetings()) != 0 || env.mr.Exists(env.dayClaimKey()) || env.year(id) != 0 {
+				t.Fatalf("%s: the job posted (%d), kept the claim or claimed the year (%d)", name, len(env.greetings()), env.year(id))
+			}
+		}
+	})
+
+	t.Run("the switch read fresh as off posts nothing", func(t *testing.T) {
+		env := newBirthdayGreetingEnv(t)
+		id := env.celebrant(12, 2)
+		if err := presence.SetBirthdaysEnabled(context.Background(), env.chatID, false, 1); err != nil {
+			t.Fatal(err)
+		}
+		chatRitualProcess(env.job())
+		if len(env.greetings()) != 0 || env.mr.Exists(env.dayClaimKey()) || env.year(id) != 0 {
+			t.Fatal("a job whose switch was turned off posted, kept the day claim or claimed a year")
+		}
+	})
+
+	t.Run("a member with a forget marker at or after the listing is not named or claimed", func(t *testing.T) {
+		env := newBirthdayGreetingEnv(t)
+		forgotten, kept := env.celebrant(12, 2), env.celebrant(12, 2)
+		if err := env.rc.Set(context.Background(), chatForgetKey(env.chatID, forgotten), env.clock().Unix(), time.Hour).Err(); err != nil {
+			t.Fatal(err)
+		}
+		env.tick()
+		lines := env.greetings()
+		if len(lines) != 1 || birthdayMentions(fmt.Sprint(lines[0]["text"])) != 1 || !strings.Contains(fmt.Sprint(lines[0]["text"]), "id="+strconv.FormatInt(kept, 10)+`"`) {
+			t.Fatalf("greetings = %+v, want one naming only the member who was not forgotten", lines)
+		}
+		if env.year(forgotten) != 0 || env.year(kept) != 2026 {
+			t.Fatalf("years = %d and %d, want 0 and 2026", env.year(forgotten), env.year(kept))
+		}
+	})
+
+	t.Run("a member who left or was kicked has the row deleted, an unreadable one is not named", func(t *testing.T) {
+		env := newBirthdayGreetingEnv(t)
+		left, kicked, unknown, present := env.celebrant(12, 2), env.celebrant(12, 2), env.celebrant(12, 2), env.celebrant(12, 2)
+		env.fake.setStatus(left, "left")
+		env.fake.setStatus(kicked, "kicked")
+		env.fake.setStatus(unknown, "weird")
+		env.tick()
+		lines := env.greetings()
+		if len(lines) != 1 || birthdayMentions(fmt.Sprint(lines[0]["text"])) != 1 || !strings.Contains(fmt.Sprint(lines[0]["text"]), "id="+strconv.FormatInt(present, 10)+`"`) {
+			t.Fatalf("greetings = %+v, want one naming only the member who is present", lines)
+		}
+		for _, id := range []int64{left, kicked} {
+			if _, found, _ := birthdays.Get(context.Background(), env.chatID, id); found {
+				t.Fatalf("the row of the member %d who left was kept", id)
+			}
+		}
+		if env.year(unknown) != 0 {
+			t.Fatalf("an unreadable member was claimed (year %d)", env.year(unknown))
+		}
+
+		// Nobody else to name: the unreadable member alone gives the day claim back, so the next minute can try again.
+		alone := newBirthdayGreetingEnv(t)
+		only := alone.celebrant(12, 2)
+		alone.fake.setStatus(only, "weird")
+		alone.tick()
+		if len(alone.greetings()) != 0 || alone.mr.Exists(alone.dayClaimKey()) || alone.year(only) != 0 {
+			t.Fatal("an unreadable member alone posted, kept the day claim or was claimed")
+		}
+		alone.fake.setStatus(only, "member")
+		alone.at(alone.clock().Add(time.Minute))
+		alone.tick()
+		if len(alone.greetings()) != 1 {
+			t.Fatalf("the next minute posted %d greetings once the member was readable, want 1", len(alone.greetings()))
+		}
+	})
+
+	t.Run("a send that was not issued or was rate limited gives every claim back, an unknown one keeps them", func(t *testing.T) {
+		env := newBirthdayGreetingEnv(t)
+		a, b := env.celebrant(12, 2), env.celebrant(12, 2)
+		env.sendError(&gotgbot.TelegramError{Method: "sendMessage", Code: 429, Description: "Too Many Requests: retry after 1"})
+		env.tick()
+		if env.mr.Exists(env.dayClaimKey()) || env.year(a) != 0 || env.year(b) != 0 {
+			t.Fatal("a rate-limited send kept the day claim or a year claim")
+		}
+		env.sendError(&gotgbot.TelegramError{Method: "sendMessage", Code: 500, Description: "Internal Server Error"})
+		env.at(env.clock().Add(time.Minute))
+		env.tick()
+		if !env.mr.Exists(env.dayClaimKey()) || env.year(a) != 2026 || env.year(b) != 2026 {
+			t.Fatal("a send of unknown outcome gave a claim back")
+		}
+		env.sendError(nil)
+		env.at(env.clock().Add(time.Minute))
+		env.tick()
+		if got := len(env.greetings()); got != 2 {
+			t.Fatalf("send attempts = %d, want 2 (none after the unknown outcome)", got)
+		}
+	})
+
+	t.Run("a deleted ritual topic heals to General and gives the claims back", func(t *testing.T) {
+		env := newBirthdayGreetingEnv(t)
+		if err := presence.SetRitualThreadID(context.Background(), env.chatID, 77, 1); err != nil {
+			t.Fatal(err)
+		}
+		id := env.celebrant(12, 2)
+		env.sendError(&gotgbot.TelegramError{Method: "sendMessage", Code: 400, Description: "Bad Request: message thread not found"})
+		env.tick()
+		fresh, err := presence.GetFresh(context.Background(), env.chatID)
+		if err != nil || fresh.RitualThreadID != 0 {
+			t.Fatalf("RitualThreadID = %d (err %v), want 0", fresh.RitualThreadID, err)
+		}
+		if env.mr.Exists(env.dayClaimKey()) || env.year(id) != 0 {
+			t.Fatal("a deleted topic kept the day claim or the year claim")
+		}
+		env.sendError(nil)
+		env.at(env.clock().Add(time.Minute))
+		env.tick()
+		lines := env.greetings()
+		if len(lines) != 2 || lines[1]["message_thread_id"] != nil || env.year(id) != 2026 {
+			t.Fatalf("the retry in General: lines %+v, year %d", lines, env.year(id))
+		}
+	})
+
+	t.Run("two replicas post one greeting, and none again after a Redis flush", func(t *testing.T) {
+		env := newBirthdayGreetingEnv(t)
+		id := env.celebrant(12, 2)
+		second, secondClient := env.replica(id)
+		var wg sync.WaitGroup
+		for _, bot := range []*gotgbot.Bot{env.bot, second} {
+			task := env.job()
+			task.bot = bot
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				chatRitualProcess(task)
+			}()
+		}
+		wg.Wait()
+		posted := len(env.greetings()) + len(secondClient.callsFor("sendMessage"))
+		if posted != 1 {
+			t.Fatalf("two concurrent replicas posted %d greetings, want 1", posted)
+		}
+		if err := env.rc.Del(context.Background(), env.dayClaimKey()).Err(); err != nil {
+			t.Fatal(err)
+		}
+		env.at(env.clock().Add(time.Minute))
+		env.tick()
+		if got := len(env.greetings()) + len(secondClient.callsFor("sendMessage")); got != 1 {
+			t.Fatalf("a tick after the day claim was lost posted again: %d greetings", got)
+		}
+	})
+
+	t.Run("eleven celebrants name ten and count one more", func(t *testing.T) {
+		env := newBirthdayGreetingEnv(t)
+		for range 11 {
+			env.celebrant(12, 2)
+		}
+		env.tick()
+		lines := env.greetings()
+		if len(lines) != 1 {
+			t.Fatalf("greetings = %d, want 1", len(lines))
+		}
+		text := fmt.Sprint(lines[0]["text"])
+		if birthdayMentions(text) != birthdayGreetingMaxNames || !strings.Contains(text, "та ще 1!") {
+			t.Fatalf("greeting = %q, want ten mentions and the \"and 1 more\" form", text)
+		}
+	})
+}
+
+// TestShutdownEndsBirthdayGreeting: a greeting job inside a hung send is ended by StopChat's cancel, posts nothing, gives
+// the day claim and the year claims back, a late job is refused and a cycle while draining hands none.
+func TestShutdownEndsBirthdayGreeting(t *testing.T) {
+	env := newBirthdayGreetingEnv(t)
+	chatSwap(t, &chatStopWait, 2*time.Second)
+	id := env.celebrant(12, 2)
+	hang := &birthdayHangClient{BotClient: env.fake, started: make(chan struct{})}
+	env.bot.BotClient = hang
+	restoreChatPool(t)
+	task := env.job()
+	if !chatCommunityEnqueue(task) {
+		t.Fatal("the greeting job was not queued")
+	}
+	<-hang.started
+	if !StopChat() {
+		t.Fatal("StopChat timed out")
+	}
+	if got := len(env.greetings()); got != 0 {
+		t.Fatalf("a cut-off greeting posted %d messages", got)
+	}
+	if env.mr.Exists(env.dayClaimKey()) {
+		t.Fatal("a cut-off greeting kept the day claim")
+	}
+	if env.year(id) != 0 {
+		t.Fatalf("a cut-off greeting kept the year claim (%d)", env.year(id))
+	}
+	skipped := showsUpBirthdaySkippedCount.Load()
+	if chatCommunityEnqueue(task) {
+		t.Fatal("a greeting job was queued while draining")
+	}
+	if showsUpBirthdaySkippedCount.Load() != skipped+1 {
+		t.Fatal("the late greeting job was not counted as skipped")
+	}
+	if got := runShowsUpBirthdayCycle(chatContext(), env.bot); got != 0 {
+		t.Fatalf("a cycle while draining handed %d jobs", got)
+	}
+}
+
+// TestBirthdayGreetingLogsCarryIDsOnly: every failure line of the greeting names the chat and carries no name, no stored
+// date and no error text.
+func TestBirthdayGreetingLogsCarryIDsOnly(t *testing.T) {
+	env := newBirthdayGreetingEnv(t)
+	lines := showsUpLogLines(t)
+	named, failing := env.celebrant(12, 2), env.celebrant(12, 2)
+	env.bot.BotClient = &birthdayNamedClient{
+		BotClient: env.fake,
+		names:     map[int64][2]string{named: {showsUpSentinelName, "Heron-last-x7"}},
+		fail:      map[int64]error{failing: &gotgbot.TelegramError{Method: "getChatMember", Code: 500, Description: "Internal " + showsUpSentinelError}},
+	}
+	env.sendError(&gotgbot.TelegramError{Method: "sendMessage", Code: 500, Description: "Internal " + showsUpSentinelError})
+	env.tick()
+	if got := len(env.greetings()); got != 1 {
+		t.Fatalf("send attempts = %d, want 1", got)
+	}
+	showsUpWantLines(t, *lines, "a birthday member could not be read", "the community post could not be sent")
+	for _, line := range *lines {
+		for _, forbidden := range []string{"Heron-last-x7", "12-02"} {
+			if strings.Contains(line, forbidden) {
+				t.Errorf("a log line carries %q: %s", forbidden, line)
+			}
+		}
+	}
 }
