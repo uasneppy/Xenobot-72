@@ -193,6 +193,57 @@ func chimeDayOf(ctx context.Context, chatID int64) string {
 	return chimeNow().In(chatClock(ctx, chatID)).Format("20060102")
 }
 
+// chimeVisionCooldown is the conservative per-chat quiet period after a vision chime-in.
+var chimeVisionCooldown = 10 * time.Minute
+
+// chimeHasVisionCooldown reports whether the chat's vision chime cooldown is active (failing closed on error).
+func chimeHasVisionCooldown(client *redis.Client, chatID int64) bool {
+	if chimeVisionCooldown <= 0 {
+		return false
+	}
+	if client == nil {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	n, err := client.Exists(ctx, presenceChimeVisionCooldownKey(chatID)).Result()
+	if err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Chime] vision cooldown check failed: %s", chatRedisErrClass(err))
+		return true
+	}
+	return n > 0
+}
+
+// chimeTakeVisionCooldown claims the per-chat vision chime cooldown across replicas.
+func chimeTakeVisionCooldown(ctx context.Context, client *redis.Client, chatID int64) bool {
+	if chimeVisionCooldown <= 0 {
+		return true
+	}
+	if client == nil {
+		return false
+	}
+	rCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	won, err := client.SetNX(rCtx, presenceChimeVisionCooldownKey(chatID), "1", chimeVisionCooldown).Result()
+	if err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Chime] vision cooldown claim failed: %s", chatRedisErrClass(err))
+		return false
+	}
+	return won
+}
+
+// chimeReleaseVisionCooldown gives back the per-chat vision chime cooldown when a vision job never posts.
+func chimeReleaseVisionCooldown(client *redis.Client, chatID int64) {
+	if client == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	if err := client.Del(ctx, presenceChimeVisionCooldownKey(chatID)).Err(); err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Chime] vision cooldown release failed: %s", chatRedisErrClass(err))
+	}
+}
+
 // chimeTopicHit reports whether text mentions one of the group's chime topics as a whole word or phrase,
 // in any letter case (the reaction keyword matcher's own boundary rule, so "cat" is not "category").
 func chimeTopicHit(text string, topics []string) bool {
@@ -202,4 +253,18 @@ func chimeTopicHit(text string, topics []string) bool {
 		}
 	}
 	return false
+}
+
+// chimeMatchedTopics returns the configured chime topics matched by text.
+func chimeMatchedTopics(text string, topics []string) []string {
+	if text == "" || len(topics) == 0 {
+		return nil
+	}
+	var matched []string
+	for _, topic := range topics {
+		if matchStaticReactionKeyword(text, topic, true) {
+			matched = append(matched, topic)
+		}
+	}
+	return matched
 }

@@ -3,9 +3,12 @@
 package modules
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -20,6 +23,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/featherless"
 )
 
 const (
@@ -935,5 +939,305 @@ func TestChimeTopicHistoryIsolation(t *testing.T) {
 	}
 	if turns20 := chatReadHistoryThread(context.Background(), env.rc, env.chatID, 20); len(turns20) != 2 {
 		t.Fatalf("Topic 20 history length = %d, want still 2", len(turns20))
+	}
+}
+
+func installChimeMediaFiles(t *testing.T, env *chimeEnv, files map[string][]byte) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for suffix, payload := range files {
+			if strings.HasSuffix(r.URL.Path, "/files/"+suffix) {
+				_, _ = w.Write(payload)
+				return
+			}
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	env.bot.BotClient = &chatFileFake{chatTelegramFake: env.fake, base: srv.URL}
+}
+
+func TestChatChimeMediaAdmission(t *testing.T) {
+	env := newChimeEnv(t, presence.ChimeModeOften)
+	var jobs atomic.Int64
+	chatSwap(t, &chatChimeProcess, func(chatChimeJob) { jobs.Add(1) })
+	alice := env.member("Alice")
+	thumb := &gotgbot.PhotoSize{FileId: "thumb1", Width: 90, Height: 90}
+
+	runCase := func(name string, chimeMedia bool, msg *gotgbot.Message, want int64) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			env.t = t
+			env.mr.FlushAll()
+			jobs.Store(0)
+			if err := presence.SetChimeMedia(context.Background(), env.chatID, chimeMedia, 1); err != nil {
+				t.Fatal(err)
+			}
+			env.watch(msg, nil)
+			if got := jobs.Load(); got != want {
+				t.Errorf("jobs = %d, want %d", got, want)
+			}
+		})
+	}
+
+	photoMsg := func(spoiler bool, caption string) *gotgbot.Message {
+		m := env.message(alice, "")
+		m.HasMediaSpoiler = spoiler
+		m.Caption = caption
+		m.Photo = photoSizes()
+		return m
+	}
+
+	runCase("ChimeMedia=false rejects photo", false, photoMsg(false, ""), 0)
+	runCase("ChimeMedia=false rejects captioned photo", false, photoMsg(false, chimeEligibleText), 0)
+	runCase("ChimeMedia=false rejects static sticker", false, func() *gotgbot.Message {
+		m := env.message(alice, "")
+		m.Sticker = &gotgbot.Sticker{FileId: "stk", Type: gotgbot.StickerTypeRegular}
+		return m
+	}(), 0)
+
+	runCase("ChimeMedia=true admits photo", true, photoMsg(false, ""), 1)
+	runCase("ChimeMedia=true admits static regular sticker", true, func() *gotgbot.Message {
+		m := env.message(alice, "")
+		m.Sticker = &gotgbot.Sticker{FileId: "stk", Type: gotgbot.StickerTypeRegular}
+		return m
+	}(), 1)
+	runCase("ChimeMedia=true admits GIF thumbnail", true, func() *gotgbot.Message {
+		m := env.message(alice, "")
+		m.Animation = &gotgbot.Animation{FileId: "gif", Thumbnail: thumb}
+		return m
+	}(), 1)
+	runCase("ChimeMedia=true admits video thumbnail", true, func() *gotgbot.Message {
+		m := env.message(alice, "")
+		m.Video = &gotgbot.Video{FileId: "vid", Thumbnail: thumb}
+		return m
+	}(), 1)
+
+	runCase("ChimeMedia=true rejects spoiler photo", true, photoMsg(true, chimeEligibleText), 0)
+	runCase("ChimeMedia=true rejects animated sticker", true, func() *gotgbot.Message {
+		m := env.message(alice, "")
+		m.Sticker = &gotgbot.Sticker{FileId: "tgs", IsAnimated: true, Type: gotgbot.StickerTypeRegular, Thumbnail: thumb}
+		return m
+	}(), 0)
+	runCase("ChimeMedia=true rejects video sticker", true, func() *gotgbot.Message {
+		m := env.message(alice, "")
+		m.Sticker = &gotgbot.Sticker{FileId: "webm", IsVideo: true, Type: gotgbot.StickerTypeRegular, Thumbnail: thumb}
+		return m
+	}(), 0)
+	runCase("ChimeMedia=true rejects custom emoji sticker", true, func() *gotgbot.Message {
+		m := env.message(alice, "")
+		m.Sticker = &gotgbot.Sticker{FileId: "ce", Type: gotgbot.StickerTypeCustomEmoji}
+		return m
+	}(), 0)
+}
+
+func TestChatChimeMediaPipeline(t *testing.T) {
+	ctx := context.Background()
+	photoJPEG := raidAITestJPEG("chime-photo")
+	gifJPEG := raidAITestJPEG("chime-gif")
+
+	t.Run("zero downloads when roll loses or hourly budget is capped", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		if err := presence.SetChimeMedia(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		installChimeMediaFiles(t, env, map[string][]byte{"p800": photoJPEG})
+		alice := env.member("Alice")
+
+		// Lost roll -> 0 getFile calls.
+		chatSwap(t, &chatReactRoll, func(int) bool { return false })
+		msg := env.message(alice, "")
+		msg.Photo = photoSizes()
+		env.deliver(msg)
+		if got := len(env.client.callsFor("getFile")); got != 0 {
+			t.Fatalf("getFile calls on lost roll = %d, want 0", got)
+		}
+
+		// Capped hourly budget -> 0 getFile calls.
+		chatSwap(t, &chatReactRoll, func(int) bool { return true })
+		chatSwap(t, &chatChimeChatHourlyBudget, int64(0))
+		env.deliver(msg)
+		if got := len(env.client.callsFor("getFile")); got != 0 {
+			t.Fatalf("getFile calls when budget capped = %d, want 0", got)
+		}
+	})
+
+	t.Run("photo and GIF thumbnail chime-in plus per-chat vision cooldown", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		if err := presence.SetChimeMedia(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		profiles := make(map[int]chimeProfile, len(chimeProfiles))
+		for m, p := range chimeProfiles {
+			p.minGap, p.chancePct, p.dailyCap = 1, 100, 8
+			p.chatCooldown, p.userCooldown = time.Second, time.Second
+			profiles[m] = p
+		}
+		chatSwap(t, &chimeProfiles, profiles)
+		chatSwap(t, &chimeVisionCooldown, 10*time.Minute)
+		installChimeMediaFiles(t, env, map[string][]byte{"p800": photoJPEG, "gifthumb": gifJPEG})
+		alice, bob := env.member("Alice"), env.member("Bob")
+
+		// 1. Photo triggers vision download, provider attachment, and reply; sets vision cooldown.
+		env.provider.script(chatAnswerText(`{"score":5,"say":"Coolant gauge looks steady."}`))
+		photo := env.message(alice, "")
+		photo.Photo = photoSizes()
+		env.deliver(photo)
+
+		calls := env.provider.calls()
+		if len(calls) != 1 || len(calls[0].Attachments) != 1 || !bytes.Equal(calls[0].Attachments[0].Data, photoJPEG) {
+			t.Fatalf("photo calls = %+v, want 1 call with photoJPEG", calls)
+		}
+		if !env.mr.Exists(presenceChimeVisionCooldownKey(env.chatID)) {
+			t.Fatal("vision cooldown key not set after posted vision chime")
+		}
+
+		// 2. Advance past short chat/user cooldowns (5s < 10m vision cooldown): 2nd image must not download or call provider.
+		env.mr.FastForward(5 * time.Second)
+		gif := env.message(bob, "")
+		gif.Animation = &gotgbot.Animation{FileId: "gif1", Thumbnail: &gotgbot.PhotoSize{FileId: "gifthumb", Width: 90, Height: 90}}
+		filesBefore := len(env.client.callsFor("getFile"))
+		env.deliver(gif)
+		if len(env.client.callsFor("getFile")) != filesBefore || len(env.provider.calls()) != 1 {
+			t.Fatalf("vision cooldown failed to block 2nd image: getFile=%d calls=%d", len(env.client.callsFor("getFile")), len(env.provider.calls()))
+		}
+
+		// 3. Advance past 10m vision cooldown: GIF thumbnail now downloads and includes FrameNote.
+		env.mr.FastForward(10*time.Minute + time.Second)
+		env.provider.script(chatAnswerText(`{"score":5,"say":"Interesting loop frame."}`))
+		env.deliver(gif)
+		calls = env.provider.calls()
+		if len(calls) != 2 || len(calls[1].Attachments) != 1 || !bytes.Equal(calls[1].Attachments[0].Data, gifJPEG) {
+			t.Fatalf("GIF calls = %+v, want 2nd call with gifJPEG", calls)
+		}
+		if !strings.Contains(calls[1].User, "only one still preview frame of a GIF") {
+			t.Errorf("GIF chime prompt missing FrameNote:\n%s", calls[1].User)
+		}
+	})
+}
+
+func TestChatChimeMediaFeatherlessFallbackAndGuard(t *testing.T) {
+	ctx := context.Background()
+	photoJPEG := raidAITestJPEG("chime-featherless")
+
+	t.Run("Featherless TextOnly aborts captionless image cleanly without breaker mutation", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		if err := chatconv.SetProvider(ctx, env.chatID, chatconv.ProviderFeatherless, 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := presence.SetChimeMedia(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		installChimeMediaFiles(t, env, map[string][]byte{"p800": photoJPEG})
+		alice := env.member("Alice")
+
+		env.provider.script(
+			chatAnswerErr(&featherless.HTTPError{Status: http.StatusBadRequest, Type: "invalid_request_error"}),
+			chatAnswerText(`{"score":5,"say":"Guessing what is in the picture."}`),
+		)
+		photo := env.message(alice, "")
+		photo.Photo = photoSizes()
+		env.deliver(photo)
+
+		env.wantQuiet(alice.Id, "captionless image rejected as TextOnly")
+		if env.mr.Exists(presenceChimeVisionCooldownKey(env.chatID)) {
+			t.Error("vision cooldown not released on TextOnly abort")
+		}
+		assertChatBreakersClean(t)
+	})
+
+	t.Run("Featherless TextOnly falls back to UnseenPictureNote when caption >= 8 runes", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		if err := chatconv.SetProvider(ctx, env.chatID, chatconv.ProviderFeatherless, 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := presence.SetChimeMedia(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		installChimeMediaFiles(t, env, map[string][]byte{"p800": photoJPEG})
+		alice := env.member("Alice")
+
+		env.provider.script(
+			chatAnswerErr(&featherless.HTTPError{Status: http.StatusUnprocessableEntity, Type: "invalid_request_error"}),
+			chatAnswerText(`{"score":5,"say":"Level 4 lift is running today."}`),
+		)
+		photo := env.message(alice, "")
+		photo.Caption = chimeEligibleText
+		photo.Photo = photoSizes()
+		env.deliver(photo)
+
+		calls := env.provider.calls()
+		if len(calls) != 2 {
+			t.Fatalf("provider calls = %d, want 2 (vision reject + text-only retry)", len(calls))
+		}
+		if !strings.Contains(calls[1].User, chatprompt.UnseenPictureNote) {
+			t.Errorf("text-only fallback missing UnseenPictureNote:\n%s", calls[1].User)
+		}
+		if sends := env.sends(); len(sends) != 1 || sends[0] != "Level 4 lift is running today." {
+			t.Fatalf("sends = %q, want caption fallback reply", sends)
+		}
+		assertChatBreakersClean(t)
+	})
+
+	t.Run("chatGuardEnforce blocks violating vision chime output", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		if err := presence.SetChimeMedia(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		installChimeMediaFiles(t, env, map[string][]byte{"p800": photoJPEG})
+		alice := env.member("Alice")
+
+		env.provider.script(
+			chatAnswerText(`{"score":5,"say":"Bad хуйня caption."}`),
+			chatAnswerText(`{"score":5,"say":"Still bad хуйня caption."}`),
+		)
+		photo := env.message(alice, "")
+		photo.Photo = photoSizes()
+		env.deliver(photo)
+
+		env.wantQuiet(alice.Id, "lexguard drop on vision chime")
+		if env.mr.Exists(presenceChimeVisionCooldownKey(env.chatID)) {
+			t.Error("vision cooldown not released on lexguard drop")
+		}
+	})
+}
+
+func TestShutdownEndsChimeVisionDownload(t *testing.T) {
+	env := newChimeEnv(t, presence.ChimeModeOften)
+	if err := presence.SetChimeMedia(context.Background(), env.chatID, true, 1); err != nil {
+		t.Fatal(err)
+	}
+	chatSwap(t, &chatStopWait, 2*time.Second)
+	started := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("partial"))
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		close(started)
+		<-r.Context().Done()
+	}))
+	t.Cleanup(srv.Close)
+	env.bot.BotClient = &chatFileFake{chatTelegramFake: env.fake, base: srv.URL}
+	restoreChatPool(t)
+
+	alice := env.member("Alice")
+	msg := env.message(alice, "")
+	msg.Photo = photoSizes()
+	env.nextUpdate++
+	if err := env.dispatcher.ProcessUpdate(env.bot, &gotgbot.Update{UpdateId: env.nextUpdate, Message: msg}, nil); err != nil {
+		t.Fatalf("ProcessUpdate: %v", err)
+	}
+	<-started
+	if !StopChat() {
+		t.Fatal("StopChat timed out waiting for chime vision download")
+	}
+	env.wantQuiet(alice.Id, "shutdown during chime vision download")
+	if env.mr.Exists(presenceChimeVisionCooldownKey(env.chatID)) {
+		t.Error("vision cooldown not released on shutdown")
+	}
+	if len(env.provider.calls()) != 0 {
+		t.Fatalf("provider calls = %d, want 0", len(env.provider.calls()))
 	}
 }

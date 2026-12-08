@@ -96,6 +96,11 @@ func presenceChimeDayKey(chatID int64, day string) string {
 	return presenceChatTag(chatID) + "chime:day:" + day
 }
 
+// presenceChimeVisionCooldownKey holds the per-chat quiet period after a vision chime-in.
+func presenceChimeVisionCooldownKey(chatID int64) string {
+	return presenceChatTag(chatID) + "chime:viscd"
+}
+
 // The lore gate keys (Phase 38, extended Phase 44) share the {<chatID>} hash tag so one Lua script
 // reads and writes the message counter, the cooldown, the day counter and the last-run timestamp in one slot.
 
