@@ -68,7 +68,7 @@ func chatContinueSkipCollapsed(s string, n int) string {
 	count := 0
 	inSpace := false
 	for i, r := range s {
-		if count >= n && !(inSpace && unicode.IsSpace(r)) {
+		if count >= n && (!inSpace || !unicode.IsSpace(r)) {
 			return s[i:]
 		}
 		if unicode.IsSpace(r) {
