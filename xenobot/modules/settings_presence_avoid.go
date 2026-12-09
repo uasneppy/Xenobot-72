@@ -356,23 +356,9 @@ func settingsPresenceRunAvoidAdd(p *settingsPress) *settingsScreen {
 
 // settingsPresenceRunAvoidCancel serves the prompt's Cancel and redraws the list.
 func settingsPresenceRunAvoidCancel(p *settingsPress) *settingsScreen {
-	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
-	defer cancel()
-	outcome, err := settingsInputCancel(ctx, p.query.From.Id, p.group.Id, settingsPagePresence, settingsPresencePartAvoid, p.query.Message.GetMessageId())
-	notice := ""
-	switch {
-	case errors.Is(err, errSettingsInputUnavailable):
-		p.answer(settingsText(p.tr, "settings_edit_unavailable"), true)
-	case err != nil:
-		log.Warnf("[Settings] the wait of user %d could not be cancelled: %v", p.query.From.Id, err)
-		p.answer(settingsText(p.tr, "settings_edit_unavailable"), true)
+	notice, ok := settingsPresenceCancelWait(p, settingsPresencePartAvoid)
+	if !ok {
 		return nil
-	case outcome == settingsInputCancelDeleted:
-		notice = settingsNoticeOK(settingsText(p.tr, "settings_edit_cancelled"))
-	case outcome == settingsInputCancelExpired:
-		p.answer(settingsText(p.tr, "settings_edit_wait_expired"), true)
-	default:
-		p.answer(settingsText(p.tr, "settings_edit_prompt_stale"), true)
 	}
 	return settingsAvoidDrawList(p, notice)
 }
