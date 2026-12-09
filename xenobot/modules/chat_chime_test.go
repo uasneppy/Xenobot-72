@@ -67,6 +67,13 @@ func withChimeRuntime(t *testing.T) {
 	chatSwap(t, &chimeProfiles, profiles)
 	chatSwap(t, &chatReactRoll, func(int) bool { return true })
 	chatSwap(t, &chimeTypingPerChar, time.Duration(0))
+	process := chatChimeProcess
+	chatSwap(t, &chatChimeProcess, func(job chatChimeJob) {
+		if gate := chimeDeliverGate.Load(); gate != nil {
+			<-*gate
+		}
+		process(job)
+	})
 	chatSwap(t, &chatChimeUserHourlyBudget, chatChimeUserHourlyBudget)
 	chatSwap(t, &chatChimeChatHourlyBudget, chatChimeChatHourlyBudget)
 	chatSwap(t, &chatChimeGlobalHourlyBudget, chatChimeGlobalHourlyBudget)
@@ -74,23 +81,24 @@ func withChimeRuntime(t *testing.T) {
 	chatSwap(t, &presenceLockdownLookup, func(int64) (*models.ChatLockdown, error) { return nil, nil })
 }
 
-// deliver runs one message through the dispatcher and waits for the jobs. The chime job is queued by the
-// conversation watcher (group 13) before the message log watcher (group 14) records the trigger, so a job
-// held until the whole update was processed reads the log a real provider's latency would let it read; a
-// fake provider that answers at once would otherwise race the log write and shed the job as moved on.
+// chimeDeliverGate, while set, holds every chime job until chimeEnv.deliver has processed the whole update. The
+// chime job is queued by the conversation watcher (group 13) before the message log watcher (group 14) records
+// the trigger, so a fake provider that answers at once would otherwise race the log write and the job would be
+// shed as moved on; a real provider's latency gives the log that time. The wrapper reading it is installed once
+// per environment (withChimeRuntime), so no goroutine ever sees chatChimeProcess change during a test.
+var chimeDeliverGate atomic.Pointer[chan struct{}]
+
+// deliver runs one message through the dispatcher and waits for the jobs, holding the chime job until the
+// update was fully processed.
 func (e *chimeEnv) deliver(msg *gotgbot.Message) {
 	e.t.Helper()
 	gate := make(chan struct{})
-	process := chatChimeProcess
-	chatChimeProcess = func(job chatChimeJob) {
-		<-gate
-		process(job)
-	}
+	chimeDeliverGate.Store(&gate)
 	e.nextUpdate++
 	err := e.dispatcher.ProcessUpdate(e.bot, &gotgbot.Update{UpdateId: e.nextUpdate, Message: msg}, nil)
+	chimeDeliverGate.Store(nil)
 	close(gate)
 	chatJobs.wait()
-	chatChimeProcess = process
 	if err != nil {
 		e.t.Fatalf("ProcessUpdate: %v", err)
 	}
