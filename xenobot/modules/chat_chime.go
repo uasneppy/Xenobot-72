@@ -767,7 +767,8 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 		if reminder := chatprompt.ReplyLanguageReminder(replyLanguage); reminder != "" {
 			user += "\n\n" + reminder
 		}
-		return user
+		// The persona reminder is the last thing in the user text, after every member part.
+		return user + "\n\n" + chatprompt.PersonaReminderChime(code)
 	}
 	req := chatRequest{
 		Static: chatprompt.StaticFor(code),

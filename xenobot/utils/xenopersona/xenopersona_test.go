@@ -259,6 +259,7 @@ func TestEmpathyGearShift(t *testing.T) {
 				"Read the room first.",
 				"calm, unadorned warmth",
 				"quiet, steady presence",
+				"# Example exchanges",
 			},
 		},
 		{
@@ -269,6 +270,7 @@ func TestEmpathyGearShift(t *testing.T) {
 				"Відчувай тон розмови.",
 				"спокійно, тепло та без прикрас",
 				"тихою, надійною присутністю",
+				"# Приклади розмов",
 			},
 		},
 	}
@@ -286,6 +288,34 @@ func TestEmpathyGearShift(t *testing.T) {
 		}
 		if headroom := 48000 - runes; headroom < tc.minHeadroom {
 			t.Errorf("%s static text headroom is %d runes, want >= %d", tc.name, headroom, tc.minHeadroom)
+		}
+	}
+}
+
+// TestPersonaExampleExchanges keeps the short example exchanges in both persona variants, so the model
+// sees the voice in use, a joke, a fact, grief, a character break and a refusal, and not only described.
+func TestPersonaExampleExchanges(t *testing.T) {
+	for _, tc := range []struct {
+		name, text, heading, member string
+	}{
+		{name: "en", text: StaticSystemText(), heading: "# Example exchanges", member: "Member:"},
+		{name: "uk", text: StaticSystemTextFor("uk"), heading: "# Приклади розмов", member: "Учасник:"},
+	} {
+		if !strings.Contains(tc.text, tc.heading) {
+			t.Errorf("%s static text lacks %q", tc.name, tc.heading)
+			continue
+		}
+		section := tc.text[strings.Index(tc.text, tc.heading):]
+		if next := strings.Index(section[len(tc.heading):], "\n# "); next >= 0 {
+			section = section[:len(tc.heading)+next]
+		}
+		bot := strings.Count(section, "\nXenobot-72:")
+		members := strings.Count(section, "\n"+tc.member)
+		if bot < 4 || bot > 6 {
+			t.Errorf("%s has %d Xenobot-72 lines in its examples, want 4 to 6", tc.name, bot)
+		}
+		if members != bot {
+			t.Errorf("%s has %d member lines and %d Xenobot-72 lines", tc.name, members, bot)
 		}
 	}
 }
