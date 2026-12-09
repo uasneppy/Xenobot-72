@@ -57,11 +57,13 @@ const (
 // cache can hit across groups; Dynamic follows it after a blank line; User is
 // the user message; Images holds optional inline pictures for vision models.
 type ConverseRequest struct {
-	Static    string
-	Dynamic   string
-	User      string
-	MaxTokens int
-	Images    []Image
+	Static  string
+	Dynamic string
+	// Background is optional text placed before User in the user message.
+	Background string
+	User       string
+	MaxTokens  int
+	Images     []Image
 }
 
 // Reply is what the bot reads from a conversation answer.
@@ -130,11 +132,17 @@ func systemPrompt(static, dynamic string) string {
 // compatibility with text-only open-weight templates) and an OpenAI
 // multimodal array with text before images (per Featherless Vision docs) when
 // images are present.
-func userContent(text string, images []Image) any {
+func userContent(background, text string, images []Image) any {
 	if len(images) == 0 {
+		if background != "" {
+			return background + "\n\n" + text
+		}
 		return text
 	}
-	parts := make([]contentPart, 0, 1+len(images))
+	parts := make([]contentPart, 0, 2+len(images))
+	if background != "" {
+		parts = append(parts, contentPart{Type: "text", Text: background})
+	}
 	parts = append(parts, contentPart{Type: "text", Text: text})
 	for _, img := range images {
 		parts = append(parts, contentPart{
@@ -153,7 +161,7 @@ func buildConverseBody(model string, in ConverseRequest) *completionRequest {
 		MaxCompletionTokens: in.MaxTokens,
 		Messages: []chatMessage{
 			{Role: "system", Content: systemPrompt(in.Static, in.Dynamic)},
-			{Role: "user", Content: userContent(in.User, in.Images)},
+			{Role: "user", Content: userContent(in.Background, in.User, in.Images)},
 		},
 	}
 }

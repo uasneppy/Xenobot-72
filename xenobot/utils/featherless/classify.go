@@ -98,7 +98,7 @@ func (c *Client) Classify(ctx context.Context, img Image) (*Verdict, error) {
 		ResponseFormat:      &responseFormat{Type: "json_object"},
 		Messages: []chatMessage{
 			{Role: "system", Content: ImageSystemInstruction},
-			{Role: "user", Content: userContent(imageUserPrompt, []Image{img})},
+			{Role: "user", Content: userContent("", imageUserPrompt, []Image{img})},
 		},
 	}
 	payload, err := json.Marshal(req)
