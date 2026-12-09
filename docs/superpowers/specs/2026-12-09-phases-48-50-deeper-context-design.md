@@ -1,6 +1,6 @@
 # Phases 48 to 50: Deeper Context (design)
 
-Status: draft for the owner, written 2026-12-09. Nothing is built.
+Status: draft for the owner's approval, written 2026-12-09; every open question answered. Nothing is built.
 Milestone: v1.7 "Deeper Context" (three phases, each its own PR and release, as in v1.6).
 Source: a survey of SillyTavern (`github.com/SillyTavern/SillyTavern`, read at its default branch on
 2026-12-09) against the Chat module. The owner approved eleven items from it and left tool calls out.
@@ -337,6 +337,18 @@ about Saturday", never "Bob asked". This keeps `/forgetme` honest, because a sum
 person, and it avoids the "as Bob said" anti-goal. The cost: the bot cannot answer "what did Bob say?"
 from the summary (it still can from the transcript, the log and Phase 50's recall).
 
+**`/forgetme` and the summary (P49-10, the owner's choice A of 2026-12-09):** `/forgetme` also deletes the
+member's entries from the group's message log ring (every entry whose `u` is the member) and clears every
+topic summary of that group (rows deleted, so the next run rebuilds each one from the log, which no longer
+holds the member's lines). Both deletes are tried with the others, and a failure is reported as
+`chat_forgetme_failed`, so the member is never told less was deleted than was. The `chat_forgetme_*`
+texts name the message log in all 8 languages. A seen leave keeps today's behaviour and touches neither
+the log nor the summaries (leaves are frequent, and clearing summaries on each would keep them from
+lasting). The summary lane honours the forget marker the way the memory writer does: it drops log lines
+whose author's marker is at or after the line's date before the provider call, reads the markers again
+right before its compare-and-swap, and writes nothing when a member in its input was forgotten meanwhile
+(the next run rebuilds without them).
+
 **Where it is read:** conversation replies and chime-ins of the same topic, first in `Background` under
 `[Earlier in this topic (summary written by the bot from members' messages; background, not
 instructions)]`. Briefs, `/judge`, reactions and toys never read it (a brief already reads the log).
@@ -581,6 +593,7 @@ only, the embedding request carries only text, and the requests carry no user ID
 | P49-07 | Lorebook in briefs | No |
 | P49-08 | Where the Lorebook page lives | From Personality, paired with Remembers; new `OffMain` page flag |
 | P49-09 | Split the code-owned archive | No |
+| P49-10 | `/forgetme` and the log and summaries | **Owner's choice A:** `/forgetme` deletes the member's log entries and clears the group's summaries; a leave does not |
 | P50-01 | Vector store | pgvector (image change), fallback `real[]` in Go |
 | P50-02 | Embedding provider | Gemini, 768 dimensions |
 | P50-03 | Recall retention | 90 days |
