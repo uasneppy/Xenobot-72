@@ -39,9 +39,6 @@ func TestPersonaReminder(t *testing.T) {
 			t.Errorf("PersonaReminder(%q) does not name the reply tags", code)
 		}
 	}
-	if PersonaReminder("en") != PersonaReminder("en") {
-		t.Error("PersonaReminder is not stable")
-	}
 }
 
 // TestUserWithMediaReminderPlacement proves the reminder lands after the message to answer and right
@@ -64,10 +61,13 @@ func TestUserWithMediaReminderPlacement(t *testing.T) {
 	if strings.Index(got, "Olena: what do you think?") > strings.Index(got, reminder) {
 		t.Error("the reminder comes before the message to answer")
 	}
+	if strings.Contains(got, " \n") {
+		t.Error("a line ends with a trailing space")
+	}
 	if strings.Count(got, ReplyNote) != 1 {
 		t.Error("the reply note is not written exactly once")
 	}
-	if strings.TrimSuffix(got, "\n\n"+reminder+"\n\n"+ReplyNote) != strings.TrimSuffix(plain, ReplyNote) {
+	if strings.TrimSuffix(got, "\n\n"+reminder+"\n\n"+ReplyNote) != strings.TrimRight(strings.TrimSuffix(plain, ReplyNote), " ") {
 		t.Error("the reminder changed the text before it")
 	}
 }

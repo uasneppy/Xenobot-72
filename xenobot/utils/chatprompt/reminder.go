@@ -18,13 +18,11 @@ const (
 // voice, short replies by default and no reasoning outside the reply tags. The language code is accepted
 // so a later version can vary it; today every code gets the same text.
 func PersonaReminder(code string) string {
-	_ = code
 	return personaReminderVoice + personaReminderReply
 }
 
 // PersonaReminderChime is the chime-in's reminder, the last thing in its user text: the voice and the
 // length of a line only. A chime-in answers JSON, so it never mentions the reply tags.
 func PersonaReminderChime(code string) string {
-	_ = code
 	return personaReminderVoice + personaReminderChime
 }

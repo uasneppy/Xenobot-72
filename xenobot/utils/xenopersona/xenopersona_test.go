@@ -295,6 +295,7 @@ func TestEmpathyGearShift(t *testing.T) {
 // TestPersonaExampleExchanges keeps the short example exchanges in both persona variants, so the model
 // sees the voice in use, a joke, a fact, grief, a character break and a refusal, and not only described.
 func TestPersonaExampleExchanges(t *testing.T) {
+	counts := map[string]int{}
 	for _, tc := range []struct {
 		name, text, heading, member string
 	}{
@@ -317,5 +318,9 @@ func TestPersonaExampleExchanges(t *testing.T) {
 		if members != bot {
 			t.Errorf("%s has %d member lines and %d Xenobot-72 lines", tc.name, members, bot)
 		}
+		counts[tc.name] = bot
+	}
+	if counts["en"] != counts["uk"] {
+		t.Errorf("persona.md has %d example exchanges and persona_uk.md %d, want the same", counts["en"], counts["uk"])
 	}
 }
