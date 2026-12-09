@@ -478,7 +478,7 @@ func TestChatGuardBudgetAndShutdown(t *testing.T) {
 		)
 		ans := chatAnswer{Text: "Перша хуйня відповідь."}
 		job := chatJob{chatID: -2001, provider: chatconv.ProviderFeatherless, turn: chatprompt.Turn{Text: "describe"}}
-		text, outcome := chatRunPrepareReply(context.Background(), context.Background(), job, log.Fields{"chat_id": job.chatID}, "en", "English", req, &ans)
+		text, outcome := chatRunPrepareReply(context.Background(), context.Background(), job, log.Fields{"chat_id": job.chatID}, "en", "English", req, &ans, nil)
 		if outcome != chatRunSend || text != "Clean no-media reply." {
 			t.Fatalf("outcome=%v text=%q, want (chatRunSend, Clean no-media reply.)", outcome, text)
 		}

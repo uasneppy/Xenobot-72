@@ -89,3 +89,12 @@ func ContinueNote(partial string) string {
 		"Continue from exactly where it stops, without repeating what is quoted, and finish the answer. " +
 		"Put only the continuation between " + ReplyOpen + " and " + ReplyClose + "; write no plan or notes."
 }
+
+// RepetitionNote is the code-owned text appended to the user text of the one style retry: it quotes the
+// opening the reply shares with the bot's earlier turns (cleaned, reply tags defanged) and asks for a
+// reply that opens differently.
+func RepetitionNote(opening string) string {
+	return "Your draft opens the way one of your recent replies already did: " + Clean(opening, 80) + "\n" +
+		"Write the reply again so that it opens differently, in new words, and keeps the same meaning. " +
+		"Put only the reply between " + ReplyOpen + " and " + ReplyClose + "; write no plan or notes."
+}
