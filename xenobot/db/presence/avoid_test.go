@@ -33,7 +33,7 @@ func TestAvoidPhrases(t *testing.T) {
 	})
 
 	t.Run("a phrase is cleaned and bounded", func(t *testing.T) {
-		if got, err := NormalizeAvoidPhrase("  as   an ‮ai "); err != nil || got != "as an ai" {
+		if got, err := NormalizeAvoidPhrase("  as   an \u202eai "); err != nil || got != "as an ai" {
 			t.Errorf("clean = %q, %v", got, err)
 		}
 		for _, bad := range []string{"x", " x ", strings.Repeat("я", 61), "two\nlines", "tab\there", ""} {
