@@ -1,6 +1,6 @@
 # Phases 48 to 50: Deeper Context (design)
 
-Status: draft for the owner's approval, written 2026-12-09; every open question answered. Nothing is built.
+Status: owner-approved on 2026-12-09. Nothing is built.
 Milestone: v1.7 "Deeper Context" (three phases, each its own PR and release, as in v1.6).
 Source: a survey of SillyTavern (`github.com/SillyTavern/SillyTavern`, read at its default branch on
 2026-12-09) against the Chat module. The owner approved eleven items from it and left tool calls out.
