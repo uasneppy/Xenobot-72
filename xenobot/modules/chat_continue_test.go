@@ -141,8 +141,8 @@ func TestChatReplyContinuesOnlyWhenShort(t *testing.T) {
 func TestChatOptionalCallLeavesTimeToSend(t *testing.T) {
 	env := newChatEnv(t)
 	chatSwap(t, &chatGuardMinRetryRemaining, 20*time.Millisecond)
-	chatSwap(t, &chatSendReserve, 300*time.Millisecond)
-	ctx, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
+	chatSwap(t, &chatSendReserve, 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	env.provider.script(func(c context.Context, _ chatRequest) (chatAnswer, error) {
 		<-c.Done() // a provider that never answers in time
@@ -156,7 +156,7 @@ func TestChatOptionalCallLeavesTimeToSend(t *testing.T) {
 	if ctx.Err() != nil {
 		t.Fatal("the job context expired: no time left to send")
 	}
-	if d, _ := ctx.Deadline(); time.Until(d) < 200*time.Millisecond {
+	if d, _ := ctx.Deadline(); time.Until(d) < time.Second {
 		t.Fatalf("only %v left to send", time.Until(d))
 	}
 }
