@@ -20,38 +20,77 @@ const chatContinueShortReplyRunes = 600
 
 func collapseSpaces(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-// joinContinuation joins a cut-off answer and its continuation: leading whitespace of second is
-// trimmed, the longest suffix of first (at least chatContinueMinOverlap runes, compared case-sensitively
-// after collapsing whitespace) that starts second is removed from second, and the two parts are joined
-// with one space unless one side already ends or starts with whitespace or punctuation.
+// joinContinuation joins a cut-off answer and its continuation. The overlap (the longest suffix of first
+// of at least chatContinueMinOverlap runes that starts second, compared case-sensitively after collapsing
+// whitespace) is removed from the original second, so its line breaks survive. The parts are joined with
+// one space; with the line break second started with when it did; with nothing when first already ends
+// with whitespace or an opening bracket or quote, or second starts with punctuation.
 func joinContinuation(first, second string) string {
-	second = strings.TrimLeftFunc(second, unicode.IsSpace)
-	if second == "" {
+	trimmed := strings.TrimLeftFunc(second, unicode.IsSpace)
+	if trimmed == "" {
 		return first
 	}
+	newline := strings.Contains(second[:len(second)-len(trimmed)], "\n")
 	f := []rune(collapseSpaces(first))
-	s := collapseSpaces(second)
-	sr := []rune(s)
+	sr := []rune(collapseSpaces(trimmed))
 	max := len(f)
 	if len(sr) < max {
 		max = len(sr)
 	}
 	for n := max; n >= chatContinueMinOverlap; n-- {
-		if string(f[len(f)-n:]) == string(sr[:n]) {
-			s = string(sr[n:])
-			second = strings.TrimLeftFunc(s, unicode.IsSpace)
-			break
+		if string(f[len(f)-n:]) != string(sr[:n]) {
+			continue
 		}
+		rest := chatContinueSkipCollapsed(trimmed, n)
+		trimmed = strings.TrimLeftFunc(rest, unicode.IsSpace)
+		newline = newline || strings.Contains(rest[:len(rest)-len(trimmed)], "\n")
+		break
 	}
-	if second == "" {
+	if trimmed == "" {
 		return first
 	}
 	fl, _ := utf8.DecodeLastRuneInString(first)
-	sf, _ := utf8.DecodeRuneInString(second)
-	if first == "" || unicode.IsSpace(fl) || unicode.IsPunct(fl) || unicode.IsPunct(sf) {
-		return first + second
+	sf, _ := utf8.DecodeRuneInString(trimmed)
+	switch {
+	case first == "" || unicode.IsSpace(fl):
+		return first + trimmed
+	case newline:
+		return first + "\n" + trimmed
+	case unicode.IsPunct(sf) || unicode.Is(unicode.Ps, fl) || unicode.Is(unicode.Pi, fl) || fl == '"' || fl == '\'':
+		return first + trimmed
 	}
-	return first + " " + second
+	return first + " " + trimmed
+}
+
+// chatContinueSkipCollapsed returns s after its first n runes as collapseSpaces would count them (a run
+// of whitespace is one rune), keeping the original whitespace of what is left.
+func chatContinueSkipCollapsed(s string, n int) string {
+	count := 0
+	inSpace := false
+	for i, r := range s {
+		if count >= n && !(inSpace && unicode.IsSpace(r)) {
+			return s[i:]
+		}
+		if unicode.IsSpace(r) {
+			if !inSpace {
+				count++
+			}
+			inSpace = true
+			continue
+		}
+		inSpace = false
+		count++
+	}
+	return ""
+}
+
+// chatContinueAppend adds the continue note to a user text, keeping a trailing reply-language reminder
+// (the last paragraph, see chatprompt.ReplyLanguageReminder) the very last line.
+func chatContinueAppend(user, note string) string {
+	if i := strings.LastIndex(user, "\n\n"); i >= 0 && strings.HasPrefix(user[i+2:], "Reply language: ") {
+		return user[:i] + "\n\n" + note + user[i:]
+	}
+	return user + "\n\n" + note
 }
 
 // chatContinue asks the provider once more for the rest of an answer it cut off at the token limit.
@@ -66,10 +105,10 @@ func chatContinue(ctx, root context.Context, call chatCall, provider string, req
 		log.WithField("chat_id", call.ChatID).Debug("[Chat] no allowance left to continue a cut-off answer")
 		return first
 	}
-	note := "\n\n" + chatprompt.ContinueNote(first.Text)
-	req.User += note
+	note := chatprompt.ContinueNote(first.Text)
+	req.User = chatContinueAppend(req.User, note)
 	if req.UserNoMedia != "" {
-		req.UserNoMedia += note
+		req.UserNoMedia = chatContinueAppend(req.UserNoMedia, note)
 	}
 	second, err := chatConverse(ctx, root, call, provider, req)
 	if err != nil || second.Outcome == chatRefused || strings.TrimSpace(second.Text) == "" {

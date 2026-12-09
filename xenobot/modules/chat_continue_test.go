@@ -15,9 +15,15 @@ func TestJoinContinuation(t *testing.T) {
 		{"overlap removed", "Start. " + overlap, overlap + " and then it moved.", "Start. " + overlap + " and then it moved."},
 		{"short overlap kept", "abc defghijklm", "defghijklm nop", "abc defghijklm defghijklm nop"},
 		{"no overlap one space", "First half", "second half.", "First half second half."},
+		{"terminal punctuation still gets a space", "It was stuck.", "Then it moved", "It was stuck. Then it moved"},
+		{"leading newline kept", "Line one.", "\nLine two", "Line one.\nLine two"},
+		{"first ends with whitespace", "Line one. ", "Line two", "Line one. Line two"},
+		{"opening bracket", "See (", "this)", "See (this)"},
+		{"newlines survive an overlap", "Intro. " + overlap, overlap + " and then:\n\nPara two\n- item", "Intro. " + overlap + " and then:\n\nPara two\n- item"},
+		{"newline right after overlap", "Intro. " + overlap, overlap + "\nNext line", "Intro. " + overlap + "\nNext line"},
 		{"punctuation joins with none", "First half", ", second half.", "First half, second half."},
 		{"cyrillic overlap removed", "Початок. ліфт застряг на кілька годин", "ліфт застряг на кілька годин і потім поїхав.", "Початок. ліфт застряг на кілька годин і потім поїхав."},
-		{"leading whitespace trimmed", "First half", "\n  second", "First half second"},
+		{"leading whitespace trimmed", "First half", "  second", "First half second"},
 	}
 	for _, c := range cases {
 		if got := joinContinuation(c.first, c.second); got != c.want {
@@ -39,14 +45,20 @@ func TestChatContinueTruncated(t *testing.T) {
 	req := chatRequest{Static: "s", Dynamic: "d", Background: "bg", User: "question"}
 	first := chatAnswer{Text: "The story begins", Outcome: chatTruncated, OutputTokens: 7}
 
-	env.provider.script(chatAnswerText("and ends well."))
+	env.provider.script(func(context.Context, chatRequest) (chatAnswer, error) {
+		return chatAnswer{Text: "and ends well.", OutputTokens: 4, InputTokens: 10}, nil
+	})
+	req.User += "\n\nReply language: Ukrainian (unless asked)."
 	got := chatContinue(context.Background(), context.Background(), call, "anthropic", req, first, yes)
-	if got.Text != "The story begins and ends well." || got.Outcome == chatTruncated || got.OutputTokens != 7 {
+	if got.Text != "The story begins and ends well." || got.Outcome == chatTruncated || got.OutputTokens != 11 || got.InputTokens != 10 {
 		t.Fatalf("got %+v", got)
 	}
 	calls := env.provider.calls()
-	if len(calls) != 1 || !strings.HasSuffix(calls[0].User, chatprompt.ContinueNote(first.Text)) || calls[0].Background != "bg" {
+	if len(calls) != 1 || !strings.Contains(calls[0].User, chatprompt.ContinueNote(first.Text)) || calls[0].Background != "bg" {
 		t.Fatalf("second request wrong: %+v", calls)
+	}
+	if !strings.HasSuffix(calls[0].User, "\n\nReply language: Ukrainian (unless asked).") {
+		t.Fatalf("the reply-language reminder is not last: %q", calls[0].User)
 	}
 
 	for name, step := range map[string]func(context.Context, chatRequest) (chatAnswer, error){
@@ -59,9 +71,12 @@ func TestChatContinueTruncated(t *testing.T) {
 			t.Errorf("%s: first answer not kept: %+v", name, got)
 		}
 	}
-	if chatBreaker("anthropic").isPaused(env.chatID, raidNow()) {
-		t.Error("a failed continuation counted against the breaker")
+	b := chatBreaker("anthropic")
+	b.mu.Lock()
+	if g := b.groups[env.chatID]; g != nil && g.failures != 0 {
+		t.Errorf("a failed continuation counted %d breaker failures", g.failures)
 	}
+	b.mu.Unlock()
 
 	before := len(env.provider.calls())
 	if got := chatContinue(context.Background(), context.Background(), call, "anthropic", req, first, func() bool { return false }); got.Text != first.Text {
