@@ -76,9 +76,7 @@ var (
 // trimmed and is "" for a text that is blank. It does not look for leaked reasoning (see
 // chatFilterReply): a brief, a verdict or a poll text is member conversation the model summarises.
 func chatSanitizeText(text string) string {
-	text = chatLinkPattern.ReplaceAllString(text, chatLinkRemoved)
-	text = chatHandlePattern.ReplaceAllString(text, "@\u200b$1")
-	return strings.TrimSpace(text)
+	return strings.TrimSpace(chatRewrite(chatLaneBrief, text))
 }
 
 // chatFilterReply makes a conversation reply safe to post: leaked reasoning is removed, the text is
@@ -90,7 +88,7 @@ func chatFilterReply(text string) string {
 
 // chatFilterReplyMax is chatFilterReply with the cap as a parameter: a chime-in line is cut at 280 runes.
 func chatFilterReplyMax(text string, maxRunes int) string {
-	text = chatSanitizeText(chatStripReasoning(text))
+	text = strings.TrimSpace(chatRewrite(chatLaneReply, text))
 	if utf8.RuneCountInString(text) <= maxRunes {
 		return text
 	}
