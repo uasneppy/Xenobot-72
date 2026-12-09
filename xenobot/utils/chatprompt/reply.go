@@ -71,3 +71,21 @@ func NeutralizeReplyTags(text string) string {
 		return strings.NewReplacer("<", "‹", ">", "›").Replace(tag)
 	})
 }
+
+// ContinueMaxPartialRunes is how much of a cut-off answer ContinueNote quotes back.
+const ContinueMaxPartialRunes = 600
+
+// ContinueNote is the code-owned text appended to the user text of a request that repeats a cut-off
+// answer: it carries the last ContinueMaxPartialRunes of the partial answer and asks for the rest, from
+// exactly where it stops, inside the reply tags. The partial is the model's own earlier output, cleaned
+// and with reply tags defanged.
+func ContinueNote(partial string) string {
+	runes := []rune(Clean(partial, 1<<20))
+	if len(runes) > ContinueMaxPartialRunes {
+		runes = runes[len(runes)-ContinueMaxPartialRunes:]
+	}
+	return "Your previous answer was cut off by the length limit. Its last part is quoted between <partial> and </partial>.\n" +
+		"<partial>" + string(runes) + "</partial>\n" +
+		"Continue from exactly where it stops, without repeating what is quoted, and finish the answer. " +
+		"Put only the continuation between " + ReplyOpen + " and " + ReplyClose + "; write no plan or notes."
+}

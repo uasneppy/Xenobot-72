@@ -544,6 +544,10 @@ func chatBriefProcessJob(job chatBriefJob) {
 		return
 	}
 	breaker.clear(job.chatID)
+	answer = chatContinue(ctx, root, chatCall{Lane: "brief", ChatID: job.chatID}, job.provider, request, answer, func() bool {
+		return chatReserveWith(client, job.chatID, job.userID, "brief:b",
+			chatBriefUserHourlyBudget, chatBriefChatHourlyBudget, chatBriefGlobalHourlyBudget) == chatBudgetReserved
+	})
 	chatBriefFinish(ctx, root, job, client, stretch, request, answer)
 }
 

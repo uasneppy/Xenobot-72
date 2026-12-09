@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/redis/go-redis/v9"
@@ -548,6 +549,11 @@ func chatProcessJob(job chatJob) {
 		return
 	}
 
+	if utf8.RuneCountInString(answer.Text) < chatContinueShortReplyRunes {
+		answer = chatContinue(ctx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, request, answer, func() bool {
+			return chatReserve(client, job.chatID, job.userID) == chatBudgetReserved
+		})
+	}
 	text, outcome := chatRunPrepareReply(ctx, root, job, fields, languageCode, languageOwn, request, &answer)
 	if !chatHandleRunOutcome(ctx, client, job, outcome) {
 		return
