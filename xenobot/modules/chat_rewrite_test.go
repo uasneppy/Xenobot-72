@@ -2,6 +2,7 @@ package modules
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -15,19 +16,23 @@ func TestChatRewriteTable(t *testing.T) {
 	}
 
 	t.Run("brief lane never strips reasoning", func(t *testing.T) {
+		for _, r := range chatRewriteRules {
+			if r.Name == "reasoning" && r.Lanes&chatLaneBrief != 0 {
+				t.Fatalf("reasoning rule covers the brief lane")
+			}
+		}
+		seen := 0
 		for _, c := range filterLegacyCases() {
 			if c.stripped == c.in {
 				continue
 			}
-			got := chatRewrite(chatLaneBrief, c.in)
-			for _, r := range chatRewriteRules {
-				if r.Name == "reasoning" && r.Lanes&chatLaneBrief != 0 {
-					t.Fatalf("reasoning rule covers the brief lane")
-				}
+			seen++
+			if got := strings.TrimSpace(chatRewrite(chatLaneBrief, c.in)); got != c.sanitized {
+				t.Errorf("%s: brief lane = %q, want %q", c.name, got, c.sanitized)
 			}
-			if chatSanitizeText(c.in) != chatSanitizeText(got) {
-				t.Errorf("%s: brief lane output differs from sanitize of input", c.name)
-			}
+		}
+		if seen == 0 {
+			t.Fatal("no golden case is planning-shaped")
 		}
 	})
 

@@ -30,7 +30,7 @@ var chatRewriteRules = []chatRewriteRule{
 		return chatLinkPattern.ReplaceAllString(s, chatLinkRemoved)
 	}},
 	{Name: "handles", Lanes: chatLaneReply | chatLaneChime | chatLaneBrief, Apply: func(s string) string {
-		return chatHandlePattern.ReplaceAllString(s, "@​$1")
+		return chatHandlePattern.ReplaceAllString(s, "@\u200b$1")
 	}},
 }
 
