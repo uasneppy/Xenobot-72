@@ -8469,7 +8469,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   - **Persona reminder and examples (P48-03, P48-04):** `persona.md` and `persona_uk.md` gain a `# Example exchanges` section (code-owned only), and
     `chatprompt.PersonaReminder(code)` (`reminder.go`, English, at most 300 runes, the same bytes for every chat) ends a conversation reply's user
     text, after every member-authored part and before `ReplyNote`, through `chatprompt.UserWithMediaReminder`; chime-ins get
-    `PersonaReminderChime` before their JSON instruction. No admin text can reach that slot.
+    `PersonaReminderChime` last in their user text (their JSON instruction is in the dynamic system block, `ChimeDynamic`). No admin text can reach that slot.
   - **Output filters:** `chat_rewrite.go` holds one ordered table of rewrite rules (`chatRewriteRules`: reasoning, links, handles) applied by lane
     (`chatLaneReply`, `chatLaneChime`, `chatLaneBrief`); `chatFilterReply`, `chatFilterReplyMax` and the brief sanitizer go through it. The golden
     `TestLegacyChatFilterOutputs` (`chat_filter_legacy_test.go`) was recorded before the table and is never re-recorded.
@@ -8477,18 +8477,19 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     (`chatTruncated`) and joins it (`joinContinuation`, overlap of at least `chatContinueMinOverlap` runes removed). It runs always for the
     briefs and `/judge` (`chat_brief.go`) and for a conversation reply only while the cut text is under `chatContinueShortReplyRunes` (600), since
     a reply is capped at 1,200 runes anyway. It takes one budget unit through the lane's own reserve, is skipped when `chatGuardCanRetry` says the
-    job deadline is nearly spent, and any failure, refusal or empty answer keeps the first answer and is never a breaker failure.
+    job deadline is nearly spent, runs under `chatOptionalCallContext` (its deadline ends `chatSendReserve`, 5 s, before the job's, so the send keeps a live context), and any failure, refusal or empty answer keeps the first answer and is never a breaker failure.
   - **Repetition guard and style retry (P48-06):** `chat_repeat.go` compares a reply of at least `chatRepeatMinWords` (6) words with the last
     `chatRepeatRecentTurn` (5) bot turns of the transcript (same opening, or a shared share of word grams); `chatStyleRetryOf(text, recent, avoided)`
     is the one place that decides the retry, and `chatRunStyleRetry` in `chat_run.go` makes it: one extra call with the code-owned note, run after
     the language check and the lexical guard and again guarded on its answer, skipped like the continuation when `chatGuardCanRetry` says the
-    deadline is nearly spent, spending no budget unit and never a breaker failure; any failure keeps the first guarded text.
+    deadline is nearly spent and run under the same `chatOptionalCallContext`, spending no budget unit and never a breaker failure; any failure, and a
+    cut-off (`chatTruncated`) answer, keeps the first guarded text. The language retry gets the same `chatGuardCanRetry` check and call context.
   - **Avoided phrases (P48-07):** `chat_presence.avoid_phrases` (migration `20261210120000_add_avoid_phrases.sql`, `TEXT NOT NULL DEFAULT ''`, CHECK
     `char_length` at most 1600; msgpack tag `ap`, a value an older build cached decodes to none; backup field `avoid_phrases` with `omitempty`;
     column-targeted `presence.SetAvoidPhrases`, applied through `applyPresenceAvoidPhrases`). Literal phrases only, at most `MaxAvoidPhrases` 20 of
     2 to 60 runes, each with an action `cut`, `retry` or `silent`. `chat_avoid.go` matches whole words, case-insensitively, in conversation replies
     and chime-in lines: `silent` sheds the reply (a chime-in is silence), `retry` in a conversation reply asks once with `chatprompt.AvoidNote`
-    (the style retry's call, so it follows its order and deadline rule) and then cuts what remains, `cut` removes the phrase. A chime-in line
+    (the style retry's call, so it follows its order and deadline rule) and then cuts what remains, `cut` removes the phrase and tidies only the white space touching the removed span (the rest of the reply, French spacing before `!` included, is untouched). A phrase edge that is not a word character needs no word boundary there (`!!!` matches after a word). A chime-in line
     (`chatChimeApplyAvoided`) makes no retry call: it cuts a `retry` phrase exactly like a `cut` one.
   - **Avoided phrases page:** a full-width row of the Speaking up page (`ps`, rows `[1 1 1 1 2 2 1 2]`, 8 of 8, `settings_btn_pv_open`) opens the list
     `ya`; `yp` Add, `yt` Cancel (`t=y`), `ye` an entry's screen, `ys` set its action, `yr` delete, typed part `y`

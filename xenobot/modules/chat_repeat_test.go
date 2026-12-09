@@ -136,3 +136,21 @@ func TestChatStyleRetryNeedsDeadline(t *testing.T) {
 		t.Fatalf("provider calls = %d, want 0 with too little deadline left", n)
 	}
 }
+
+func TestChatStyleRetryTruncatedKeepsFirst(t *testing.T) {
+	env := newChatEnv(t)
+	job := chatJob{chatID: env.chatID, provider: chatconv.ProviderAnthropic, turn: chatprompt.Turn{Text: "status?"}}
+	first := "Well, well, well, look who asks about the reactor once more."
+	answer := chatAnswer{Text: first}
+	recent := []string{"Well, well, well, look who is back at the console again."}
+	env.provider.script(func(context.Context, chatRequest) (chatAnswer, error) {
+		return chatAnswer{Text: "Differently opened but cut off", Outcome: chatTruncated}, nil
+	})
+	text, outcome := chatRunPrepareReply(context.Background(), context.Background(), job, log.Fields{}, "en", "English", chatRequest{User: "q"}, &answer, recent)
+	if outcome != chatRunSend || text != first {
+		t.Fatalf("got (%q, %v), want the complete first reply", text, outcome)
+	}
+	if n := len(env.provider.calls()); n != 1 {
+		t.Fatalf("provider calls = %d, want 1", n)
+	}
+}

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	log "github.com/sirupsen/logrus"
+
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 )
 
@@ -133,5 +135,43 @@ func TestChatReplyContinuesOnlyWhenShort(t *testing.T) {
 	env.deliver(env.mention(env.member("Bob"), "tell me more"))
 	if n := len(env.provider.calls()); n != 3 {
 		t.Fatalf("long reply: provider calls = %d, want 3 in all", n)
+	}
+}
+
+func TestChatOptionalCallLeavesTimeToSend(t *testing.T) {
+	env := newChatEnv(t)
+	chatSwap(t, &chatGuardMinRetryRemaining, 20*time.Millisecond)
+	chatSwap(t, &chatSendReserve, 300*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
+	defer cancel()
+	env.provider.script(func(c context.Context, _ chatRequest) (chatAnswer, error) {
+		<-c.Done() // a provider that never answers in time
+		return chatAnswer{}, c.Err()
+	})
+	first := chatAnswer{Text: "The story begins", Outcome: chatTruncated}
+	got := chatContinue(ctx, context.Background(), chatCall{Lane: "brief", ChatID: env.chatID}, "anthropic", chatRequest{User: "q"}, first, func() bool { return true })
+	if got.Text != first.Text {
+		t.Fatalf("first answer not kept: %+v", got)
+	}
+	if ctx.Err() != nil {
+		t.Fatal("the job context expired: no time left to send")
+	}
+	if d, _ := ctx.Deadline(); time.Until(d) < 200*time.Millisecond {
+		t.Fatalf("only %v left to send", time.Until(d))
+	}
+}
+
+func TestChatLanguageRetryNeedsDeadline(t *testing.T) {
+	env := newChatEnv(t)
+	tight, cancel := context.WithTimeout(context.Background(), chatGuardMinRetryRemaining-time.Second)
+	defer cancel()
+	job := chatJob{chatID: env.chatID, provider: "anthropic", turn: chatprompt.Turn{Text: "status?"}}
+	answer := chatAnswer{Text: "Привіт, як справи сьогодні у вас?"}
+	text, outcome := chatRunPrepareReply(tight, context.Background(), job, log.Fields{}, "en", "English", chatRequest{User: "q"}, &answer, nil)
+	if outcome != chatRunSend || text != answer.Text {
+		t.Fatalf("got (%q, %v), want the first answer sent", text, outcome)
+	}
+	if n := len(env.provider.calls()); n != 0 {
+		t.Fatalf("provider calls = %d, want 0 with too little deadline left", n)
 	}
 }

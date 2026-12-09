@@ -1,7 +1,6 @@
 package modules
 
 import (
-	"regexp"
 	"strings"
 	"unicode"
 
@@ -29,7 +28,8 @@ func chatAvoidFind(text, phrase []rune, from int) (start, end int, ok bool) {
 		return 0, 0, false
 	}
 	for i := from; i < len(text); i++ {
-		if i > 0 && chatAvoidWordRune(text[i-1]) {
+		// A word boundary is needed only on an edge where the phrase itself has a word character.
+		if i > 0 && chatAvoidWordRune(text[i-1]) && chatAvoidWordRune(phrase[0]) {
 			continue
 		}
 		j, matched := i, true
@@ -50,7 +50,7 @@ func chatAvoidFind(text, phrase []rune, from int) (start, end int, ok bool) {
 			}
 			j++
 		}
-		if matched && (j >= len(text) || !chatAvoidWordRune(text[j])) {
+		if matched && (j >= len(text) || !chatAvoidWordRune(text[j]) || !chatAvoidWordRune(phrase[len(phrase)-1])) {
 			return i, j, true
 		}
 	}
@@ -68,39 +68,74 @@ func chatMatchAvoided(text string, list []presence.AvoidPhrase) (presence.AvoidP
 	return presence.AvoidPhrase{}, false
 }
 
-var (
-	chatAvoidSpaceRun  = regexp.MustCompile(`[ \t]{2,}`)
-	chatAvoidLineSpace = regexp.MustCompile(` ?\n ?`)
-	chatAvoidPunct     = regexp.MustCompile(` +([,.;:!?])`)
-)
+// chatAvoidJoin returns what replaces a removed span and the white space around it: the line break the
+// space held (the larger run of them), nothing at either end of the text or before closing punctuation,
+// one space between words, and nothing when no space touched the span.
+func chatAvoidJoin(left, right []rune, hasPrev bool, next rune, hasNext bool) []rune {
+	newlines := func(rs []rune) int {
+		n := 0
+		for _, r := range rs {
+			if r == '\n' {
+				n++
+			}
+		}
+		return n
+	}
+	if n := max(newlines(left), newlines(right)); n > 0 {
+		if !hasPrev || !hasNext {
+			return nil
+		}
+		return []rune(strings.Repeat("\n", n))
+	}
+	if !hasPrev || !hasNext || (len(left) == 0 && len(right) == 0) || strings.ContainsRune(",.;:!?", next) {
+		return nil
+	}
+	return []rune{' '}
+}
 
-// chatCutAvoided removes every match of every cut phrase and collapses the white space left behind.
+// chatCutAvoided removes every match of every cut phrase. Only the white space touching a removed span
+// is tidied: the rest of the reply (French spacing before "!", a leading ":)", a double space far from
+// the cut) is left as it was.
 func chatCutAvoided(text string, list []presence.AvoidPhrase) string {
 	rs := []rune(text)
-	cut := false
 	for _, p := range list {
 		if p.Action != presence.AvoidCut {
 			continue
 		}
 		phrase := chatAvoidLower(strings.Join(strings.Fields(p.Phrase), " "))
 		for from := 0; ; {
-			lower := chatAvoidLower(string(rs))
-			s, e, ok := chatAvoidFind(lower, phrase, from)
+			s, e, ok := chatAvoidFind(chatAvoidLower(string(rs)), phrase, from)
 			if !ok {
 				break
 			}
-			rs = append(rs[:s], rs[e:]...)
-			from = s
-			cut = true
+			ls, re := s, e
+			for ls > 0 && unicode.IsSpace(rs[ls-1]) {
+				ls--
+			}
+			for re < len(rs) && unicode.IsSpace(rs[re]) {
+				re++
+			}
+			var next rune
+			hasNext := re < len(rs)
+			if hasNext {
+				next = rs[re]
+			}
+			join := chatAvoidJoin(rs[ls:s], rs[e:re], ls > 0, next, hasNext)
+			if ls == 0 {
+				// The cut was at the start: drop the separator it exposed.
+				for re < len(rs) && strings.ContainsRune(",;:", rs[re]) {
+					re++
+				}
+				for re < len(rs) && unicode.IsSpace(rs[re]) {
+					re++
+				}
+			}
+			rest := append([]rune(nil), rs[re:]...)
+			rs = append(append(rs[:ls], join...), rest...)
+			from = ls
 		}
 	}
-	if !cut {
-		return text
-	}
-	out := chatAvoidSpaceRun.ReplaceAllString(string(rs), " ")
-	out = chatAvoidLineSpace.ReplaceAllString(out, "\n")
-	out = chatAvoidPunct.ReplaceAllString(out, "$1")
-	return strings.Trim(strings.TrimLeft(strings.TrimSpace(out), ",;: "), " \n")
+	return string(rs)
 }
 
 // chatAvoidOnly returns the entries of list with the given action.

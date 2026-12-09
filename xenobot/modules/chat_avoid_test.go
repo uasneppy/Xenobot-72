@@ -131,3 +131,45 @@ func TestChimeAvoided(t *testing.T) {
 		env.wantQuiet(alice.Id, "silent avoided phrase")
 	})
 }
+
+func TestChatCutAvoidedTidiesOnlyTheCutSite(t *testing.T) {
+	cut := func(phrase string) []presence.AvoidPhrase {
+		return []presence.AvoidPhrase{{Action: presence.AvoidCut, Phrase: phrase}}
+	}
+	for _, c := range []struct{ name, in, phrase, want string }{
+		{"french spacing elsewhere stays", "Bonjour ! Comme on dit, as an AI Ça va ?", "as an ai", "Bonjour ! Comme on dit, Ça va ?"},
+		{"leading smiley stays", ":) as an AI sure", "as an ai", ":) sure"},
+		{"double space far from the cut stays", "far  away. Then as an AI it ends.", "as an ai", "far  away. Then it ends."},
+		{"no doubled space at the cut", "one as an AI two", "as an ai", "one two"},
+		{"no space before following punctuation", "That is, as an AI, fine.", "as an ai", "That is,, fine."},
+		{"space before punctuation closes up", "Sure as an AI.", "as an ai", "Sure."},
+		{"cut at the start drops the exposed separator", "As an AI, I think so.", "as an ai", "I think so."},
+		{"line breaks stay", "a\nas an AI\nb", "as an ai", "a\nb"},
+		{"no neighbours", "foo,as an AI,bar", "as an ai", "foo,,bar"},
+	} {
+		if got := chatCutAvoided(c.in, cut(c.phrase)); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestChatAvoidNonWordEdges(t *testing.T) {
+	list := func(phrase string) []presence.AvoidPhrase {
+		return []presence.AvoidPhrase{{Action: presence.AvoidCut, Phrase: phrase}}
+	}
+	if _, ok := chatMatchAvoided("wow!!!", list("!!!")); !ok {
+		t.Error("!!! must match after a word")
+	}
+	if _, ok := chatMatchAvoided("hmm... right", list("...")); !ok {
+		t.Error("... must match after a word")
+	}
+	if _, ok := chatMatchAvoided("well...ok", list("well...")); !ok {
+		t.Error("a trailing non-word edge needs no boundary after it")
+	}
+	if _, ok := chatMatchAvoided("okay", list("ok")); ok {
+		t.Error("a word edge still needs its boundary")
+	}
+	if got := chatCutAvoided("wow!!!", list("!!!")); got != "wow" {
+		t.Errorf("cut = %q", got)
+	}
+}

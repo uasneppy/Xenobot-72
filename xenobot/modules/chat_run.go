@@ -617,19 +617,27 @@ func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fiel
 		// The model answered in the wrong script for the group's language: one retry with a stronger
 		// instruction, the only extra provider call the language guard ever makes. A failed or empty
 		// retry leaves the first answer.
-		replyLanguage := chatprompt.ReplyLanguageName(languageCode, languageOwn)
-		log.WithFields(fields).Debug("[Chat] the reply was in the wrong script for the group's language, retrying once")
-		langReq := chatWithLanguageRetry(request, replyLanguage)
-		retry, retryErr := chatConverse(ctx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, langReq)
-		if chatGuardIsShutdown(ctx, root, retryErr) {
+		canRetry, shutdown := chatGuardCanRetry(ctx, root)
+		if shutdown {
 			return "", chatRunShed
 		}
-		if retryErr == nil && retry.Outcome != chatRefused {
-			if retried := chatFilterReply(retry.Text); retried != "" {
-				text = retried
-				activeReq = langReq
-				answer.InputTokens += retry.InputTokens
-				answer.OutputTokens += retry.OutputTokens
+		if canRetry {
+			replyLanguage := chatprompt.ReplyLanguageName(languageCode, languageOwn)
+			log.WithFields(fields).Debug("[Chat] the reply was in the wrong script for the group's language, retrying once")
+			langReq := chatWithLanguageRetry(request, replyLanguage)
+			callCtx, cancel := chatOptionalCallContext(ctx)
+			retry, retryErr := chatConverse(callCtx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, langReq)
+			cancel()
+			if chatGuardIsShutdown(ctx, root, retryErr) {
+				return "", chatRunShed
+			}
+			if retryErr == nil && retry.Outcome != chatRefused {
+				if retried := chatFilterReply(retry.Text); retried != "" {
+					text = retried
+					activeReq = langReq
+					answer.InputTokens += retry.InputTokens
+					answer.OutputTokens += retry.OutputTokens
+				}
 			}
 		}
 	}
@@ -693,17 +701,20 @@ func chatRunStyleRetryCall(ctx, root context.Context, job chatJob, fields log.Fi
 	if !canRetry {
 		return guarded, chatRunSend
 	}
-	log.WithFields(fields).Debug("[Chat] the reply repeats a recent opening, retrying once")
+	log.WithFields(fields).WithField("reason", retry.Reason).Debug("[Chat] retrying the reply once for style")
 	styleReq := req
 	styleReq.User = chatContinueAppend(req.User, retry.Note)
 	if req.UserNoMedia != "" {
 		styleReq.UserNoMedia = chatContinueAppend(req.UserNoMedia, retry.Note)
 	}
-	second, err := chatConverse(ctx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, styleReq)
+	callCtx, cancel := chatOptionalCallContext(ctx)
+	defer cancel()
+	second, err := chatConverse(callCtx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, styleReq)
 	if chatGuardIsShutdown(ctx, root, err) {
 		return "", chatRunShed
 	}
-	if err != nil || second.Outcome == chatRefused {
+	// A cut-off or refused retry is worse than the complete first reply.
+	if err != nil || second.Outcome == chatRefused || second.Outcome == chatTruncated {
 		return guarded, chatRunSend
 	}
 	text := chatFilterReply(second.Text)
@@ -713,7 +724,7 @@ func chatRunStyleRetryCall(ctx, root context.Context, job chatJob, fields log.Fi
 	if chatLanguageGuard && chatScriptMismatch(languageCode, text) && !chatExplicitLanguageRequest(job.turn.Text) {
 		return guarded, chatRunSend
 	}
-	again, againAns, status := chatGuardEnforce(ctx, root, chatGuardSpec[string]{
+	again, againAns, status := chatGuardEnforce(callCtx, root, chatGuardSpec[string]{
 		Lane:     "conversation",
 		ChatID:   job.chatID,
 		Provider: job.provider,

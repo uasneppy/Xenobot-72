@@ -87,7 +87,7 @@ func chatContinueSkipCollapsed(s string, n int) string {
 // chatContinueAppend adds the continue note to a user text, keeping a trailing reply-language reminder
 // (the last paragraph, see chatprompt.ReplyLanguageReminder) the very last line.
 func chatContinueAppend(user, note string) string {
-	if i := strings.LastIndex(user, "\n\n"); i >= 0 && strings.HasPrefix(user[i+2:], "Reply language: ") {
+	if i := strings.LastIndex(user, "\n\n"); i >= 0 && strings.HasPrefix(user[i+2:], chatprompt.ReplyLanguagePrefix) {
 		return user[:i] + "\n\n" + note + user[i:]
 	}
 	return user + "\n\n" + note
@@ -115,7 +115,9 @@ func chatContinue(ctx, root context.Context, call chatCall, provider string, req
 	if req.UserNoMedia != "" {
 		req.UserNoMedia = chatContinueAppend(req.UserNoMedia, note)
 	}
-	second, err := chatConverse(ctx, root, call, provider, req)
+	callCtx, cancel := chatOptionalCallContext(ctx)
+	defer cancel()
+	second, err := chatConverse(callCtx, root, call, provider, req)
 	if err != nil || second.Outcome == chatRefused || strings.TrimSpace(second.Text) == "" {
 		return first
 	}

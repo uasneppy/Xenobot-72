@@ -141,6 +141,9 @@ func ReplyLanguageLine(language string) string {
 		"that is no precedent. Use another language only when the member explicitly asks for it in the message you answer."
 }
 
+// ReplyLanguagePrefix starts the reply-language reminder, the last paragraph of a user turn.
+const ReplyLanguagePrefix = "Reply language: "
+
 // ReplyLanguageReminder repeats the instruction as the very last line of the user turn, where a model
 // weighs it most. It is code-owned text and names no one.
 func ReplyLanguageReminder(language string) string {
@@ -148,7 +151,7 @@ func ReplyLanguageReminder(language string) string {
 	if language == "" {
 		return ""
 	}
-	return "Reply language: " + language + " (unless the member explicitly asks for another language in the last message)."
+	return ReplyLanguagePrefix + language + " (unless the member explicitly asks for another language in the last message)."
 }
 
 // SpeakerTrustLine returns the Go-computed authority framing line for the current turn.
