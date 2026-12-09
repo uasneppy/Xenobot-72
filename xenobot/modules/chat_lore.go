@@ -24,8 +24,8 @@ import (
 )
 
 // Group lore callbacks (Phase 38). With the owner's Conversations and Message log switches on and the
-// admins' Lore switch on, the group's stored lore reaches a conversation reply's and a chime-in's user text
-// as untrusted background (chatprompt.UserWithLore), never the static or dynamic system parts. A read that
+// admins' Lore switch on, the group's stored lore reaches a conversation reply and a chime-in
+// as untrusted background (chatprompt.LoreSection, in the request's Background block), never the static or dynamic system parts. A read that
 // fails or runs over its bound adds nothing: the reply goes on without lore.
 
 // chatLoreRead reads a chat's stored lore. A variable only so a test can count or fail the read.

@@ -164,6 +164,16 @@ func (e *remembersE2E) lastUser(t *testing.T) string {
 	return calls[len(calls)-1].User
 }
 
+// lastBackground is the background block of the last request the provider saw, where the lore now travels.
+func (e *remembersE2E) lastBackground(t *testing.T) string {
+	t.Helper()
+	calls := e.provider.calls()
+	if len(calls) == 0 {
+		t.Fatal("the provider was never asked")
+	}
+	return calls[len(calls)-1].Background
+}
+
 func TestRemembersEndToEnd(t *testing.T) {
 	ctx := context.Background()
 
@@ -231,7 +241,7 @@ func TestRemembersEndToEnd(t *testing.T) {
 
 		e.provider.script(chatAnswerText("Noted."))
 		e.deliver(e.mention(bob, "what night is the quiz?"))
-		if user := e.lastUser(t); !strings.Contains(user, "- "+chatLoreItem) {
+		if user := e.lastBackground(t); !strings.Contains(user, "- "+chatLoreItem) {
 			t.Fatalf("the conversation request does not carry the lore item:\n%s", user)
 		}
 	})
@@ -302,7 +312,7 @@ func TestRemembersEndToEnd(t *testing.T) {
 
 		e.provider.script(chatAnswerText("Noted."))
 		e.deliver(e.mention(e.member("Bob"), "what night is the quiz?"))
-		if user := e.lastUser(t); !strings.Contains(user, "- "+chatLoreItem) || !strings.Contains(user, header) {
+		if user := e.lastBackground(t); !strings.Contains(user, "- "+chatLoreItem) || !strings.Contains(user, header) {
 			t.Fatalf("with lore stored the request lacks the lore section:\n%s", user)
 		}
 
@@ -316,7 +326,7 @@ func TestRemembersEndToEnd(t *testing.T) {
 
 		e.provider.script(chatAnswerText("Noted."))
 		e.deliver(e.mention(e.member("Carol"), "what night is the quiz?"))
-		if user := e.lastUser(t); strings.Contains(user, chatLoreItem) || strings.Contains(user, header) {
+		if user := e.lastBackground(t); strings.Contains(user, chatLoreItem) || strings.Contains(user, header) {
 			t.Fatalf("after Clear the request still carries lore:\n%s", user)
 		}
 	})

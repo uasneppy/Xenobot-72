@@ -92,7 +92,7 @@ func TestChatBuildRequestLore(t *testing.T) {
 			t.Error("lore reached the static or the dynamic text, which are the cached system parts")
 		}
 		if got.Static != base.Static || got.Dynamic != base.Dynamic {
-			t.Error("lore must change the user text only")
+			t.Error("lore must change the background only")
 		}
 	})
 
@@ -211,10 +211,10 @@ func TestChimeRequestLore(t *testing.T) {
 			t.Error("lore reached the chime request's static or dynamic text")
 		}
 		if got.Static != base.Static || got.Dynamic != base.Dynamic {
-			t.Error("lore must change the chime user text only")
+			t.Error("lore must change the chime background only")
 		}
-		if !strings.HasSuffix(got.User, base.User) {
-			t.Errorf("the chime user text must be the lore section followed by the unchanged text:\n%s", got.User)
+		if got.User != base.User {
+			t.Errorf("lore must leave the chime user text unchanged:\n%s", got.User)
 		}
 	})
 
