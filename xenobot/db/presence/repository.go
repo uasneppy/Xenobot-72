@@ -106,6 +106,8 @@ type Settings struct {
 	ChimeTopics string `msgpack:"cpt"`
 	// CharacterCard is a short note from the group's admins about how the bot should behave there.
 	CharacterCard string `msgpack:"cc"`
+	// AvoidPhrases are the phrases the bot is asked not to use, one "action<TAB>phrase" per line; empty is none.
+	AvoidPhrases string `msgpack:"ap"`
 	// LoreEnabled lets the group's admins keep shared lore the bot knows about the group.
 	LoreEnabled bool `msgpack:"lo"`
 	// FollowupsEnabled lets the bot remember a member's dated plan and follow up on it.
@@ -317,6 +319,7 @@ func normalizeSettings(s Settings) Settings {
 	s.Tone = normalizeTone(s.Tone)
 	s.ChimeTopics = filterCleanStoredList(s.ChimeTopics)
 	s.CharacterCard = normalizedCard(s.CharacterCard)
+	s.AvoidPhrases = normalizedAvoidPhrases(s.AvoidPhrases)
 	s.RitualMorningHour = normalizeRitualMorningHour(s.RitualMorningHour)
 	s.RitualNightHour = normalizeRitualNightHour(s.RitualNightHour)
 	s.RitualThreadID = normalizeRitualThreadID(s.RitualThreadID)
@@ -383,6 +386,7 @@ func GetFresh(ctx context.Context, chatID int64) (Settings, error) {
 		VoiceMatch:         row.VoiceMatch,
 		ChimeTopics:        row.ChimeTopics,
 		CharacterCard:      row.CharacterCard,
+		AvoidPhrases:       row.AvoidPhrases,
 		LoreEnabled:        row.LoreEnabled,
 		FollowupsEnabled:   row.FollowupsEnabled,
 		ReactTranslate:     row.ReactTranslate,
@@ -669,6 +673,7 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		VoiceMatch:         norm.VoiceMatch,
 		ChimeTopics:        normalizedStoredList(norm.ChimeTopics, NormalizeTopics),
 		CharacterCard:      norm.CharacterCard,
+		AvoidPhrases:       norm.AvoidPhrases,
 		LoreEnabled:        norm.LoreEnabled,
 		FollowupsEnabled:   norm.FollowupsEnabled,
 		ReactTranslate:     norm.ReactTranslate,
@@ -719,6 +724,7 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		"voice_match",
 		"chime_topics",
 		"character_card",
+		"avoid_phrases",
 		"lore_enabled",
 		"followups_enabled",
 		"react_translate",
@@ -787,6 +793,7 @@ func defaultRow(chatID, by int64) *models.ChatPresence {
 		VoiceMatch:         d.VoiceMatch,
 		ChimeTopics:        d.ChimeTopics,
 		CharacterCard:      d.CharacterCard,
+		AvoidPhrases:       d.AvoidPhrases,
 		ActiveFloor:        d.ActiveFloor,
 		ChimeMedia:         d.ChimeMedia,
 		ChimeMediaDrop:     d.ChimeMediaDrop,

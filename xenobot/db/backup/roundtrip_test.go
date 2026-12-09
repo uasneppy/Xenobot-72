@@ -186,6 +186,7 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 		RoomMemoryEnabled:  true,
 		BirthdaysEnabled:   true,
 		BirthdayHour:       11,
+		AvoidPhrases:       "cut\tas an ai",
 		MilestonesEnabled:  true,
 		WelcomeBackEnabled: true,
 	}).Error)
@@ -486,6 +487,7 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	assert.True(t, presenceData.Settings.MilestonesEnabled)
 	assert.True(t, presenceData.Settings.WelcomeBackEnabled)
 	assert.Equal(t, 11, presenceData.Settings.BirthdayHour)
+	assert.Equal(t, "cut\tas an ai", presenceData.Settings.AvoidPhrases)
 
 	dstPresenceRow, err := findChatSetting[models.ChatPresence](dstChat)
 	require.NoError(t, err)

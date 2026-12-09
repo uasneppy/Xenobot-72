@@ -388,6 +388,7 @@ var presenceWrites = struct {
 	VoiceMatch         func(ctx context.Context, chatID int64, on bool, by int64) error
 	ChimeTopics        func(ctx context.Context, chatID int64, raw string, by int64) error
 	CharacterCard      func(ctx context.Context, chatID int64, raw string, by int64) error
+	AvoidPhrases       func(ctx context.Context, chatID int64, list []presence.AvoidPhrase, by int64) error
 	LoreEnabled        func(ctx context.Context, chatID int64, on bool, by int64) error
 	FollowupsEnabled   func(ctx context.Context, chatID int64, on bool, by int64) error
 	ReactTranslate     func(ctx context.Context, chatID int64, on bool, by int64) error
@@ -435,6 +436,7 @@ var presenceWrites = struct {
 	VoiceMatch:         presence.SetVoiceMatch,
 	ChimeTopics:        presence.SetChimeTopics,
 	CharacterCard:      presence.SetCharacterCard,
+	AvoidPhrases:       presence.SetAvoidPhrases,
 	LoreEnabled:        presence.SetLoreEnabled,
 	FollowupsEnabled:   presence.SetFollowupsEnabled,
 	ReactTranslate:     presence.SetReactTranslate,
@@ -765,6 +767,19 @@ func applyPresenceCharacterCard(ctx context.Context, chatID int64, raw string, b
 	}
 	if err := presenceWrites.CharacterCard(ctx, chatID, raw, by); err != nil {
 		log.WithField("chat_id", chatID).Warn("[Presence] saving character_card failed")
+		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+	}
+	return presenceReadBack(ctx, chatID)
+}
+
+// applyPresenceAvoidPhrases stores the group's avoided phrases (empty clears them). An entry or a count
+// that does not validate is an invalid value with nothing written and the repository's error as Err.
+func applyPresenceAvoidPhrases(ctx context.Context, chatID int64, list []presence.AvoidPhrase, by int64) presenceApplyResult {
+	if err := presence.ValidateAvoidPhrases(list); err != nil {
+		return presenceApplyResult{Outcome: presenceInvalidValue, Err: err}
+	}
+	if err := presenceWrites.AvoidPhrases(ctx, chatID, list, by); err != nil {
+		log.WithField("chat_id", chatID).Warn("[Presence] saving avoid_phrases failed")
 		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
 	}
 	return presenceReadBack(ctx, chatID)
