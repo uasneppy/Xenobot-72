@@ -1,10 +1,14 @@
 package modules
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
 
+	log "github.com/sirupsen/logrus"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 )
 
@@ -23,17 +27,16 @@ func TestChatRepeatsItself(t *testing.T) {
 	})
 	t.Run("gram overlap", func(t *testing.T) {
 		recent := []string{"one two three four five six seven eight nine ten"}
-		// 6 words after a different opening: 4-grams x a b c / a b c d / b c d e, share 2 of 3 with the prior.
-		if _, ok := chatRepeatsItself("zero three four five six seven eight", recent); !ok {
-			t.Fatal("overlap above 40% must repeat")
+		// Four 4-grams, two of them ("one two three four", "two three four five") shared: exactly 50 %.
+		if _, ok := chatRepeatsItself("zero one two three four five x", recent); !ok {
+			t.Fatal("overlap of 50% must repeat")
 		}
 	})
 	t.Run("spread across turns", func(t *testing.T) {
-		recent := []string{"aa bb cc dd ee ff gg", "hh ii jj kk ll mm nn"}
-		// 4-grams: x1 aa.. none... build reply sharing one gram with each turn only (2 of 5 grams total, 1 each).
-		reply := "start bb cc dd ee ii jj kk ll end"
-		if _, ok := chatRepeatsItself(reply, recent); ok {
-			t.Fatal("overlap under 40% per turn must not repeat")
+		// The reply has five 4-grams; one is shared with each of two turns (20 % each, 40 % pooled).
+		recent := []string{"aa bb cc dd zz zz zz", "dd ee ff gg yy yy"}
+		if _, ok := chatRepeatsItself("start aa bb cc dd ee ff gg", recent); ok {
+			t.Fatal("overlap under 40% per turn must not repeat, even if the turns together pass 40%")
 		}
 	})
 	t.Run("cyrillic case and punctuation", func(t *testing.T) {
@@ -115,5 +118,21 @@ func TestChatStyleRetryIsGuarded(t *testing.T) {
 	}
 	if strings.Contains(strings.Join(env.sends(), "\n"), "хуйня") {
 		t.Fatal("a blocked word reached the group")
+	}
+}
+
+func TestChatStyleRetryNeedsDeadline(t *testing.T) {
+	env := newChatEnv(t)
+	tight, cancel := context.WithTimeout(context.Background(), chatGuardMinRetryRemaining-time.Second)
+	defer cancel()
+	job := chatJob{chatID: env.chatID, provider: chatconv.ProviderAnthropic, turn: chatprompt.Turn{Text: "status?"}}
+	answer := chatAnswer{Text: "Well, well, well, look who asks about the reactor once more."}
+	recent := []string{"Well, well, well, look who is back at the console again."}
+	text, outcome := chatRunPrepareReply(tight, context.Background(), job, log.Fields{}, "en", "English", chatRequest{User: "q"}, &answer, recent)
+	if outcome != chatRunSend || text != answer.Text {
+		t.Fatalf("got (%q, %v), want the guarded text sent", text, outcome)
+	}
+	if n := len(env.provider.calls()); n != 0 {
+		t.Fatalf("provider calls = %d, want 0 with too little deadline left", n)
 	}
 }

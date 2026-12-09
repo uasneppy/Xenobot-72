@@ -1,9 +1,10 @@
 package modules
 
 import (
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"strings"
 	"unicode"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 )
 
 const (

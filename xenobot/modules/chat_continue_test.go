@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 )
@@ -79,6 +80,12 @@ func TestChatContinueTruncated(t *testing.T) {
 	b.mu.Unlock()
 
 	before := len(env.provider.calls())
+	tight, cancelTight := context.WithTimeout(context.Background(), chatGuardMinRetryRemaining-time.Second)
+	defer cancelTight()
+	reserved := false
+	if got := chatContinue(tight, context.Background(), call, "anthropic", req, first, func() bool { reserved = true; return true }); got.Text != first.Text || reserved || len(env.provider.calls()) != before {
+		t.Errorf("too little deadline left: want first answer, no reserve, no call; got %+v reserved=%v", got, reserved)
+	}
 	if got := chatContinue(context.Background(), context.Background(), call, "anthropic", req, first, func() bool { return false }); got.Text != first.Text {
 		t.Error("refused reserve changed the answer")
 	}

@@ -671,6 +671,14 @@ func chatRunStyleRetry(ctx, root context.Context, job chatJob, fields log.Fields
 	if !ok {
 		return guarded, chatRunSend
 	}
+	// Like the lexical guard's retry, only with enough of the job's deadline left; the ready reply is kept otherwise.
+	canRetry, shutdown := chatGuardCanRetry(ctx, root)
+	if shutdown {
+		return "", chatRunShed
+	}
+	if !canRetry {
+		return guarded, chatRunSend
+	}
 	log.WithFields(fields).Debug("[Chat] the reply repeats a recent opening, retrying once")
 	styleReq := req
 	styleReq.User = chatContinueAppend(req.User, retry.Note)

@@ -94,7 +94,7 @@ func ContinueNote(partial string) string {
 // opening the reply shares with the bot's earlier turns (cleaned, reply tags defanged) and asks for a
 // reply that opens differently.
 func RepetitionNote(opening string) string {
-	return "Your draft opens the way one of your recent replies already did: " + Clean(opening, 80) + "\n" +
+	return "Your draft opens the way one of your recent replies already did: \"" + Clean(opening, 80) + "\"\n" +
 		"Write the reply again so that it opens differently, in new words, and keeps the same meaning. " +
 		"Put only the reply between " + ReplyOpen + " and " + ReplyClose + "; write no plan or notes."
 }

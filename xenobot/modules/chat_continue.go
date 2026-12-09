@@ -101,6 +101,11 @@ func chatContinue(ctx, root context.Context, call chatCall, provider string, req
 	if first.Outcome != chatTruncated || strings.TrimSpace(first.Text) == "" || root.Err() != nil {
 		return first
 	}
+	// Not enough of the job's deadline left: keep the first answer rather than let the call expire the
+	// context and lose a ready reply. Checked before the reserve, so no budget unit is spent.
+	if ok, _ := chatGuardCanRetry(ctx, root); !ok {
+		return first
+	}
 	if reserve != nil && !reserve() {
 		log.WithField("chat_id", call.ChatID).Debug("[Chat] no allowance left to continue a cut-off answer")
 		return first
