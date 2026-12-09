@@ -109,7 +109,9 @@ type chatChimeJob struct {
 	matchedTopics       []string
 	visionCooldownTaken bool
 	banterDrop          bool
-	dropMoods           []string
+	// avoided is the group's avoided-phrase list, read with the job's settings (Phase 48).
+	avoided   []presence.AvoidPhrase
+	dropMoods []string
 	// sentAt is the Telegram date of the triggering message (the question's, for a question job): a forget
 	// marker at or after it keeps the speaker's notes out of the request (MEM-01).
 	sentAt int64
@@ -418,6 +420,7 @@ func chatChimeSettings(ctx context.Context, job *chatChimeJob) (chimeProfile, ch
 	}
 	job.provider, job.mode = conv.Provider, pres.ChimeMode
 	job.banterDrop = pres.MediaBanter && pres.ChimeMediaDrop
+	job.avoided = pres.AvoidPhraseList()
 	if presenceIsStaffGroup(job.chatID) {
 		return chimeProfile{}, chimeShedBecause("staff group")
 	}
@@ -532,6 +535,12 @@ func chatChimeFilterAndGuard(ctx, root context.Context, job chatChimeJob, profil
 	out, retryAns, v := chatChimeGuardSay(ctx, root, job, profile, request, chatChimeOutput{Text: text, Mood: mediaMood})
 	if v.done() {
 		return chatChimeOutput{}, v
+	}
+	if len(job.avoided) > 0 {
+		var silent bool
+		if out, silent = chatChimeApplyAvoided(out, job.avoided); silent {
+			return chatChimeOutput{}, chimeVerdict{end: chimeSilent}
+		}
 	}
 	answer.InputTokens += retryAns.InputTokens
 	answer.OutputTokens += retryAns.OutputTokens

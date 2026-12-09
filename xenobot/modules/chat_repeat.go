@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 )
 
@@ -76,10 +77,13 @@ type chatStyleRetry struct {
 }
 
 // chatStyleRetryOf is the one place that decides the style retry: the repetition note when text repeats
-// one of the recent bot turns, else nothing.
-func chatStyleRetryOf(text string, recent []string) (chatStyleRetry, bool) {
+// one of the recent bot turns, else the avoid note when a retry phrase of the group's list matches, else nothing.
+func chatStyleRetryOf(text string, recent []string, avoided []presence.AvoidPhrase) (chatStyleRetry, bool) {
 	if opening, repeated := chatRepeatsItself(text, recent); repeated {
 		return chatStyleRetry{Note: chatprompt.RepetitionNote(opening)}, true
+	}
+	if p, ok := chatMatchAvoided(text, chatAvoidOnly(avoided, presence.AvoidRetry)); ok {
+		return chatStyleRetry{Note: chatprompt.AvoidNote(p.Phrase)}, true
 	}
 	return chatStyleRetry{}, false
 }

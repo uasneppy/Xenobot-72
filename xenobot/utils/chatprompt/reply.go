@@ -98,3 +98,12 @@ func RepetitionNote(opening string) string {
 		"Write the reply again so that it opens differently, in new words, and keeps the same meaning. " +
 		"Put only the reply between " + ReplyOpen + " and " + ReplyClose + "; write no plan or notes."
 }
+
+// AvoidNote is the code-owned text appended to the user text of the one style retry when the draft holds a
+// phrase the group's admins asked the bot to avoid: it quotes the phrase (cleaned, reply tags defanged) and
+// asks for the reply again without it.
+func AvoidNote(phrase string) string {
+	return "Your draft uses a phrase this group asked you not to use: \"" + Clean(phrase, 80) + "\"\n" +
+		"Write the reply again without that phrase, in other words, and keep the same meaning. " +
+		"Put only the reply between " + ReplyOpen + " and " + ReplyClose + "; write no plan or notes."
+}

@@ -667,7 +667,21 @@ func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fiel
 // on its answer. Any failure, a wrong script, a block or a drop keeps the first guarded text. It spends no
 // budget unit and is never a breaker failure.
 func chatRunStyleRetry(ctx, root context.Context, job chatJob, fields log.Fields, languageCode string, req chatRequest, answer *chatAnswer, guarded string, recentBot []string) (string, chatRunOutcome) {
-	retry, ok := chatStyleRetryOf(guarded, recentBot)
+	avoided := chatJobAvoided(job)
+	text, outcome := chatRunStyleRetryCall(ctx, root, job, fields, languageCode, req, answer, guarded, recentBot, avoided)
+	if outcome != chatRunSend || len(avoided) == 0 {
+		return text, outcome
+	}
+	// The retry is made or refused by now: silent phrases drop the reply, the rest are cut (Phase 48).
+	text, silent := chatAvoidApply(text, avoided)
+	if silent || strings.TrimSpace(text) == "" {
+		return "", chatRunShed
+	}
+	return text, chatRunSend
+}
+
+func chatRunStyleRetryCall(ctx, root context.Context, job chatJob, fields log.Fields, languageCode string, req chatRequest, answer *chatAnswer, guarded string, recentBot []string, avoided []presence.AvoidPhrase) (string, chatRunOutcome) {
+	retry, ok := chatStyleRetryOf(guarded, recentBot, avoided)
 	if !ok {
 		return guarded, chatRunSend
 	}
