@@ -1152,6 +1152,29 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_pe_refuse_exists":  {48, 52},
 	"settings_pe_removed":        {40, 50},
 
+	// Phase 48: the Avoided phrases screens under Speaking up.
+	"settings_pv_title":          {15, 20},
+	"settings_pv_intro":          {106, 121},
+	"settings_pv_empty":          {15, 29},
+	"settings_pv_item":           {37, 37},
+	"settings_pv_hint":           {147, 166},
+	"settings_pv_action_cut":     {3, 8},
+	"settings_pv_action_retry":   {5, 9},
+	"settings_pv_action_silent":  {6, 7},
+	"settings_pv_entry":          {46, 50},
+	"settings_pv_entry_hint":     {64, 75},
+	"settings_pv_wait":           {127, 136},
+	"settings_pv_wait_ended":     {71, 92},
+	"settings_pv_saved":          {33, 43},
+	"settings_pv_removed":        {15, 19},
+	"settings_pv_refuse_length":  {65, 78},
+	"settings_pv_refuse_exists":  {35, 36},
+	"settings_pv_refuse_lexical": {58, 74},
+	"settings_pv_refuse_full":    {58, 70},
+	"settings_btn_pv_open":       {19, 24},
+	"settings_btn_pv_add":        {14, 20},
+	"settings_btn_pv_delete":     {8, 11},
+
 	// Phase 45 (Natural Presence Upgrade): active floor, image chime-ins, mood banter & drops, Rituals & Digest sub-page.
 	"settings_pc_floor_line":        {48, 66},
 	"settings_btn_pc_floor":         {30, 40},
@@ -1552,6 +1575,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_pa_media_list", "settings_btn_pa_rituals", "settings_btn_pe_add", "settings_btn_pi_unlink",
 		// Phase 47: the Room & catch-up row that opens Community & Birthdays.
 		"settings_btn_pc_community",
+		// Phase 48: the Speaking up row that opens Avoided phrases, the list's Add and the entry's Delete.
+		"settings_btn_pv_open", "settings_btn_pv_add", "settings_btn_pv_delete",
 	}
 	// The editor's two-column buttons (UI-SPEC rows 28 to 38): at most 20 code points as
 	// written, icon included.
@@ -1560,6 +1585,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_edit_remove_text", "settings_btn_edit_remove_media", "settings_btn_edit_remove_buttons",
 		"settings_btn_edit_preview_text", "settings_btn_edit_preview_media", "settings_btn_edit_preview_buttons",
 		"settings_btn_edit_full_preview", "settings_btn_edit_cancel",
+		// Phase 48: the Avoided phrases entry screen's action choices (also drawn with the check mark prefix).
+		"settings_pv_action_cut", "settings_pv_action_retry", "settings_pv_action_silent",
 		// The Blacklist list page's Action button (Phase 19, UI-SPEC check C19-2).
 		"settings_btn_bl_action",
 		// The Blacklist list page's Add button (Phase 19, UI-SPEC check C19-2).

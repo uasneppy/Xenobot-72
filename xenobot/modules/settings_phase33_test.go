@@ -44,6 +44,13 @@ func settingsPhase33Codes() []settingsPhase33Code {
 		{settingsActPresenceRitualUnlink, settingsPagePresence, nil},
 		// Phase 47: the Community & Birthdays sub-page (cb), reached from Room & catch-up.
 		{settingsActPresenceCommunity, settingsPagePresence, nil},
+		// Phase 48: the Avoided phrases screens under Speaking up and the typed add.
+		{settingsActPresenceAvoid, settingsPagePresence, nil},
+		{settingsActPresenceAvoidAdd, settingsPagePresence, nil},
+		{settingsActPresenceAvoidCancel, settingsPagePresence, []string{"t", settingsPresencePartAvoid}},
+		{settingsActPresenceAvoidEntry, settingsPagePresence, []string{"h", "abcdef12"}},
+		{settingsActPresenceAvoidSet, settingsPagePresence, []string{"h", "abcdef12", "v", "c"}},
+		{settingsActPresenceAvoidRemove, settingsPagePresence, []string{"h", "abcdef12"}},
 	}
 }
 

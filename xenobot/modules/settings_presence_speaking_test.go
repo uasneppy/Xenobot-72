@@ -81,8 +81,8 @@ func TestSettingsSpeaking(t *testing.T) {
 				t.Errorf("the page lacks %s:\n%s", key, text)
 			}
 		}
-		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 2, 2, 2}) {
-			t.Errorf("row widths = %v, want [1 1 1 1 2 2 2]", widths)
+		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 2, 2, 1, 2}) {
+			t.Errorf("row widths = %v, want [1 1 1 1 2 2 1 2]", widths)
 		}
 		if got := settingsPresenceRows(t, env.chat.Id); got != 0 {
 			t.Errorf("opening the page created %d presence rows", got)
