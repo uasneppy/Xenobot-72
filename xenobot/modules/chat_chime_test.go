@@ -74,6 +74,28 @@ func withChimeRuntime(t *testing.T) {
 	chatSwap(t, &presenceLockdownLookup, func(int64) (*models.ChatLockdown, error) { return nil, nil })
 }
 
+// deliver runs one message through the dispatcher and waits for the jobs. The chime job is queued by the
+// conversation watcher (group 13) before the message log watcher (group 14) records the trigger, so a job
+// held until the whole update was processed reads the log a real provider's latency would let it read; a
+// fake provider that answers at once would otherwise race the log write and shed the job as moved on.
+func (e *chimeEnv) deliver(msg *gotgbot.Message) {
+	e.t.Helper()
+	gate := make(chan struct{})
+	process := chatChimeProcess
+	chatChimeProcess = func(job chatChimeJob) {
+		<-gate
+		process(job)
+	}
+	e.nextUpdate++
+	err := e.dispatcher.ProcessUpdate(e.bot, &gotgbot.Update{UpdateId: e.nextUpdate, Message: msg}, nil)
+	close(gate)
+	chatJobs.wait()
+	chatChimeProcess = process
+	if err != nil {
+		e.t.Fatalf("ProcessUpdate: %v", err)
+	}
+}
+
 // watch runs one message through the chime watcher alone, with the update's own data map.
 func (e *chimeEnv) watch(msg *gotgbot.Message, data map[string]any) {
 	e.t.Helper()
