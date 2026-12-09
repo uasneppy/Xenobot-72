@@ -1,6 +1,9 @@
 package gemini
 
-import "encoding/base64"
+import (
+	"encoding/base64"
+	"strings"
+)
 
 // MaxAttachmentBytes is the largest image or PDF sent inline.
 const MaxAttachmentBytes = 5 << 20
@@ -132,7 +135,7 @@ func buildBody(in Request, opts Options) *body {
 		settings = append(settings, safetySetting{Category: category, Threshold: safetyThreshold})
 	}
 	userParts := make([]part, 0, 2+len(in.Attachments))
-	if in.Background != "" {
+	if strings.TrimSpace(in.Background) != "" {
 		userParts = append(userParts, part{Text: in.Background})
 	}
 	userParts = append(userParts, part{Text: in.User})

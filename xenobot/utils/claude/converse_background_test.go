@@ -5,6 +5,8 @@ import (
 	"testing"
 )
 
+const pinnedNoBackgroundBody = `{"model":"m","max_tokens":10,"system":[{"type":"text","text":"S","cache_control":{"type":"ephemeral"}},{"type":"text","text":"D"}],"messages":[{"role":"user","content":[{"type":"text","text":"U"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AQID"}}]}],"output_config":{"effort":"low"}}`
+
 func marshalBody(t *testing.T, in ConverseRequest) map[string]any {
 	t.Helper()
 	raw, err := json.Marshal(buildConverseBody("m", in))
@@ -25,17 +27,20 @@ func userBlocks(t *testing.T, body map[string]any) []any {
 }
 
 func TestConverseBackgroundEmptyIsUnchanged(t *testing.T) {
-	in := ConverseRequest{Static: "S", Dynamic: "D", User: "U", MaxTokens: 10}
-	blocks := userBlocks(t, marshalBody(t, in))
-	if len(blocks) != 1 {
-		t.Fatalf("want one user block, got %d", len(blocks))
+	att := []ConverseAttachment{{MIMEType: "image/png", Data: []byte{1, 2, 3}}}
+	base := ConverseRequest{Static: "S", Dynamic: "D", User: "U", MaxTokens: 10, Attachments: att}
+	raw, err := json.Marshal(buildConverseBody("m", base))
+	if err != nil {
+		t.Fatal(err)
 	}
-	b := blocks[0].(map[string]any)
-	if b["text"] != "U" {
-		t.Fatalf("text = %v", b["text"])
+	if string(raw) != pinnedNoBackgroundBody {
+		t.Fatalf("body changed:\n%s", raw)
 	}
-	if _, ok := b["cache_control"]; ok {
-		t.Fatal("unexpected cache_control")
+	blank := base
+	blank.Background = "  \n\t"
+	raw2, _ := json.Marshal(buildConverseBody("m", blank))
+	if string(raw2) != pinnedNoBackgroundBody {
+		t.Fatalf("whitespace background changed the body:\n%s", raw2)
 	}
 }
 

@@ -149,7 +149,7 @@ type converseBody struct {
 // cached prefix is the same for every chat.
 func buildConverseBody(model string, in ConverseRequest) *converseBody {
 	blocks := make([]contentBlock, 0, 2+len(in.Attachments))
-	if in.Background != "" {
+	if strings.TrimSpace(in.Background) != "" {
 		blocks = append(blocks, contentBlock{Type: "text", Text: in.Background, CacheControl: &cacheControl{Type: "ephemeral"}})
 	}
 	blocks = append(blocks, contentBlock{Type: "text", Text: in.User})

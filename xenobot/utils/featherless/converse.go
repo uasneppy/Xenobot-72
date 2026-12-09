@@ -134,13 +134,13 @@ func systemPrompt(static, dynamic string) string {
 // images are present.
 func userContent(background, text string, images []Image) any {
 	if len(images) == 0 {
-		if background != "" {
+		if strings.TrimSpace(background) != "" {
 			return background + "\n\n" + text
 		}
 		return text
 	}
 	parts := make([]contentPart, 0, 2+len(images))
-	if background != "" {
+	if strings.TrimSpace(background) != "" {
 		parts = append(parts, contentPart{Type: "text", Text: background})
 	}
 	parts = append(parts, contentPart{Type: "text", Text: text})
