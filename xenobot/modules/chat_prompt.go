@@ -50,6 +50,9 @@ type chatRequest struct {
 	// request is sent again without them: the same turn, with notes that say the pictures and the audio
 	// are not available instead of describing attachments that are no longer there. Empty keeps User.
 	UserNoMedia string
+	// Background is the cacheable context block that precedes the user turn (the group's lore today); empty
+	// sends none. Every retry that copies the request keeps it as it is.
+	Background string
 }
 
 // maxTokens is the request's output cap.
@@ -68,6 +71,8 @@ type chatAnswer struct {
 	OutputTokens int
 	// CacheReadTokens is the part of InputTokens served from the provider's prompt cache.
 	CacheReadTokens int
+	// CacheWriteTokens is the part of InputTokens the provider wrote to its prompt cache (Anthropic).
+	CacheWriteTokens int
 	// ThoughtTokens is the thinking the provider billed on top of OutputTokens (Gemini).
 	ThoughtTokens int
 	// TextOnly is set when the answer came from a retry that dropped the request's images.
@@ -121,7 +126,7 @@ func (p chatAnthropicProvider) converse(ctx context.Context, req chatRequest) (c
 		attachments = append(attachments, claude.ConverseAttachment{MIMEType: a.MIMEType, Data: a.Data})
 	}
 	reply, err := p.client.Converse(ctx, claude.ConverseRequest{
-		Static: req.Static, Dynamic: req.Dynamic, User: req.User, MaxTokens: req.maxTokens(), Attachments: attachments,
+		Static: req.Static, Dynamic: req.Dynamic, User: req.User, Background: req.Background, MaxTokens: req.maxTokens(), Attachments: attachments,
 	})
 	if err != nil {
 		return chatAnswer{}, err
@@ -129,6 +134,7 @@ func (p chatAnthropicProvider) converse(ctx context.Context, req chatRequest) (c
 	answer := chatAnswerOf(reply.Text, reply.Outcome == claude.OutcomeRefused, reply.Outcome == claude.OutcomeTruncated,
 		reply.InputTokens, reply.OutputTokens)
 	answer.CacheReadTokens = reply.CacheReadTokens
+	answer.CacheWriteTokens = reply.CacheCreationTokens
 	return answer, nil
 }
 
@@ -140,7 +146,7 @@ func (p chatGeminiProvider) converse(ctx context.Context, req chatRequest) (chat
 		attachments = append(attachments, gemini.Attachment{MIMEType: a.MIMEType, Data: a.Data})
 	}
 	reply, err := p.client.Generate(ctx, gemini.Request{
-		Static: req.Static, Dynamic: req.Dynamic, User: req.User, MaxTokens: req.maxTokens(), Attachments: attachments,
+		Static: req.Static, Dynamic: req.Dynamic, User: req.User, Background: req.Background, MaxTokens: req.maxTokens(), Attachments: attachments,
 	})
 	if err != nil {
 		return chatAnswer{}, err
@@ -162,7 +168,7 @@ func (p chatFeatherlessProvider) converse(ctx context.Context, req chatRequest) 
 		}
 	}
 	reply, err := p.client.Converse(ctx, featherless.ConverseRequest{
-		Static: req.Static, Dynamic: req.Dynamic, User: req.User, MaxTokens: req.maxTokens(), Images: images,
+		Static: req.Static, Dynamic: req.Dynamic, User: req.User, Background: req.Background, MaxTokens: req.maxTokens(), Images: images,
 	})
 	if err != nil {
 		return chatAnswer{}, err
@@ -274,7 +280,7 @@ func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambi
 	replyLanguage := chatprompt.ReplyLanguageName(code, language)
 	date := time.Now().In(chatClock(ctx, job.chatID)).Format("2006-01-02")
 	user := func(notes []string) string {
-		text := chatprompt.UserWithLore(job.lore, chatprompt.UserWithMemory(job.memoryNotes, chatprompt.UserWithMedia(ambient, history, job.quoted, job.turn, media.Files, notes)))
+		text := chatprompt.UserWithMemory(job.memoryNotes, chatprompt.UserWithMedia(ambient, history, job.quoted, job.turn, media.Files, notes))
 		if job.activeFloor {
 			text += "\n\n" + chatprompt.ActiveFloorNote
 		}
@@ -296,6 +302,7 @@ func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambi
 			SpeakerTrust: trust,
 		}),
 		User:        user(media.mediaNotes(job.audioSeen)),
+		Background:  chatprompt.LoreSection(job.lore),
 		Attachments: media.Attachments,
 	}
 	if len(media.Attachments) > 0 {

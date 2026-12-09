@@ -760,7 +760,7 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 	}
 	lore := chatLoreFor(ctx, job.chatID)
 	wrapUser := func(body string) string {
-		user := chatprompt.UserWithLore(lore, chatprompt.UserWithMemory(job.memoryNotes, body))
+		user := chatprompt.UserWithMemory(job.memoryNotes, body)
 		if dropNote := chatprompt.ChimeMediaDropNote(job.dropMoods); dropNote != "" {
 			user += "\n\n" + dropNote
 		}
@@ -775,7 +775,8 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 			Title: job.chatTitle, Language: language, Date: date, BotUsername: job.bot.Username,
 			Tone: voice.Tone, Card: voice.Card, Style: voice.Style, ReplyLanguage: replyLanguage,
 		}, job.kind),
-		MaxTokens: chatprompt.ChimeMaxTokens,
+		MaxTokens:  chatprompt.ChimeMaxTokens,
+		Background: chatprompt.LoreSection(lore),
 	}
 	if job.media != nil {
 		contextLines := make([]string, 0, len(before))

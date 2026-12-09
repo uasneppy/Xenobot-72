@@ -82,16 +82,11 @@ func TestChatBuildRequestLore(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := build(env)
-		if !strings.HasPrefix(got.User, chatprompt.LoreSection([]string{chatLoreItem})) {
-			t.Errorf("the user text must start with the lore section:\n%s", got.User)
+		if got.Background != chatprompt.LoreSection([]string{chatLoreItem}) {
+			t.Errorf("the background must be the lore section:\n%s", got.Background)
 		}
-		if !strings.Contains(got.User, "- "+chatLoreItem) {
-			t.Errorf("the user text is missing the lore item:\n%s", got.User)
-		}
-		notes := strings.Index(got.User, "Ann likes tea")
-		lore := strings.Index(got.User, chatLoreItem)
-		if notes < 0 || lore < 0 || lore > notes {
-			t.Errorf("lore at %d must come before the member notes at %d:\n%s", lore, notes, got.User)
+		if strings.Contains(got.User, chatLoreItem) {
+			t.Errorf("the user text must no longer carry the lore:\n%s", got.User)
 		}
 		if strings.Contains(got.Static, chatLoreItem) || strings.Contains(got.Dynamic, chatLoreItem) {
 			t.Error("lore reached the static or the dynamic text, which are the cached system parts")
@@ -120,8 +115,8 @@ func TestChatBuildRequestLore(t *testing.T) {
 		}
 		env.deliver(env.mention(env.member("Alice"), "what is on tonight?"))
 		calls := env.provider.calls()
-		if len(calls) != 1 || !strings.HasPrefix(calls[0].User, chatprompt.LoreSection([]string{chatLoreItem})) {
-			t.Fatalf("the provider's request must start with the lore section, calls = %d", len(calls))
+		if len(calls) != 1 || calls[0].Background != chatprompt.LoreSection([]string{chatLoreItem}) {
+			t.Fatalf("the provider request must carry the lore as its background, calls = %d", len(calls))
 		}
 	})
 
@@ -209,8 +204,8 @@ func TestChimeRequestLore(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := build(env)
-		if !strings.HasPrefix(got.User, chatprompt.LoreSection([]string{chatLoreItem})) {
-			t.Errorf("the chime user text must start with the lore section:\n%s", got.User)
+		if got.Background != chatprompt.LoreSection([]string{chatLoreItem}) {
+			t.Errorf("the chime background must be the lore section:\n%s", got.Background)
 		}
 		if strings.Contains(got.Static, chatLoreItem) || strings.Contains(got.Dynamic, chatLoreItem) {
 			t.Error("lore reached the chime request's static or dynamic text")
