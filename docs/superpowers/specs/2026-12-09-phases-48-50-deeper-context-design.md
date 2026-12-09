@@ -479,6 +479,16 @@ bot keeps and for how long.
   seen leave (every chunk whose `user_ids` holds the member; P50-04: the whole chunk goes, not just the
   member's lines, because the other lines may answer them), `/aiforget` (every chunk holding the message)
   and `/reset`.
+- **Writers racing a forget** (from the PR review): deleting rows does not stop a chunk job that is
+  embedding at the same moment. The recall writer therefore follows the memory writer's protection
+  (`chat_memory.go`): before the embedding call and again right before the insert it reads the forget
+  marker `xenobot:chat:{<chat>}:forgot:<user>` of every member in the chunk's `user_ids` and the
+  `/aiforget` marker of every message in `msg_ids`, and drops any line whose author's marker is at or
+  after that line's Telegram date, or whose message is marked (an unreadable marker drops the whole
+  chunk: unknown never stores). After the insert it reads the markers once more and deletes the row it
+  just wrote when any of them appeared meanwhile. A seen leave writes the forget marker whenever recall
+  is on (today it writes one only while memories or Remind are on), so it is covered the same way. The
+  knowledge base needs none of this (its text is an admin's document, not member messages).
 - **Query:** for a conversation reply only (not chime-ins, briefs, verdicts or reactions), the current
   message is embedded (one call, cached 10 minutes by its hash in Redis) and the 3 nearest chunks of the
   same chat are fetched, excluding chunks that overlap the transcript or the ambient lines already in the
