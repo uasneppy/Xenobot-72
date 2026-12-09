@@ -8487,8 +8487,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     `char_length` at most 1600; msgpack tag `ap`, a value an older build cached decodes to none; backup field `avoid_phrases` with `omitempty`;
     column-targeted `presence.SetAvoidPhrases`, applied through `applyPresenceAvoidPhrases`). Literal phrases only, at most `MaxAvoidPhrases` 20 of
     2 to 60 runes, each with an action `cut`, `retry` or `silent`. `chat_avoid.go` matches whole words, case-insensitively, in conversation replies
-    and chime-in lines: `silent` sheds the reply (a chime-in is silence), `retry` asks once with `chatprompt.AvoidNote` (the style retry's call,
-    so it follows its order and deadline rule) and then cuts what remains, `cut` removes the phrase.
+    and chime-in lines: `silent` sheds the reply (a chime-in is silence), `retry` in a conversation reply asks once with `chatprompt.AvoidNote`
+    (the style retry's call, so it follows its order and deadline rule) and then cuts what remains, `cut` removes the phrase. A chime-in line
+    (`chatChimeApplyAvoided`) makes no retry call: it cuts a `retry` phrase exactly like a `cut` one.
   - **Avoided phrases page:** a full-width row of the Speaking up page (`ps`, rows `[1 1 1 1 2 2 1 2]`, 8 of 8, `settings_btn_pv_open`) opens the list
     `ya`; `yp` Add, `yt` Cancel (`t=y`), `ye` an entry's screen, `ys` set its action, `yr` delete, typed part `y`
     (`settings_presence_avoid.go`, the shared Cancel helper is `settingsPresenceCancelWait` in `settings_presence_media.go`). The list cuts each
