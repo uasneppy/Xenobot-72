@@ -226,6 +226,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   unchanged (`TestShutdownEndsBirthdayGreeting`, `TestShutdownEndsCommunityPosts`). A post cut off by the shutdown gives its claims back
   (`communityPost`: the day claim and each member's year claim, the milestone's high-water mark, the welcome-back's group cooldown); the
   welcome-back's per-member claim stays used, so a welcome-back can be lost but is never sent twice.
+- Phase 48 (Better Turns; decisions P48-01 to P48-07 in `docs/superpowers/specs/2026-12-09-phases-48-50-deeper-context-design.md`) adds zero
+  goroutines, zero shutdown drains, zero handler groups and zero `main.go` changes: every new provider call (a continuation, a style retry) runs
+  inside the job that made the first call, under `StopChat`'s `chatJobs`, `chatDraining` and `chatContext()`, so the `70 s` webhook worst case and
+  `stop_grace_period: 75s` are unchanged. The one migration is `20261210120000_add_avoid_phrases.sql` (see the Data section).
 - Deploy manifests set `AUTO_MIGRATE=true`; the code default is `false`. Never call `gorm.AutoMigrate` in production code.
 - The Turnstile web captcha is configured in `main` (`registerCaptchaWeb`) when `config.AppConfig.CaptchaWebConfigured()`
   holds: all four of `CAPTCHA_WEB_BASE_URL`, `TELEGRAM_MINI_APP_SHORT_NAME`, `TURNSTILE_SITE_KEY` and
@@ -732,7 +736,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     the User part after a label that calls them untrusted, possibly outdated and never to be mentioned; never in the cached Static or
     Dynamic parts, so the prompt cache survives): `/ask`, `@mention`, a reply to the bot and name addressing, and, since Phase 46
     (MEM-01), a chime-in's request for the triggering speaker alone (`chatChimeMemoryNotes` in `chat_chime.go`: only while the owner's
-    Memories switch is on and `!chatIsForgotten`, which fails closed; the same `UserWithMemory` framing, nested inside `UserWithLore`).
+    Memories switch is on and `!chatIsForgotten`, which fails closed; the same `UserWithMemory` framing, in the user text; the lore is in the request's `Background` block since Phase 48).
     Briefs, `/judge`, reactions, toys, Emoji Consensus, lore, follow-ups, rituals, the digest and the archive never see a note
     (`TestChatMemoryGuards` scans the package: `UserWithMemory`, `MemorySection` and `memoryNotes` appear only in `chat_prompt.go`,
     `chat_run.go`, `chat_memory.go` and `chat_chime.go`; `TestChimeGuards` lets `chat_chime.go` alone name `UserWithMemory`, `memoryNotes`,
@@ -4195,8 +4199,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `TestGroupLoreReplaceIf`); `grouplore.Clear(chatID, lastLogID)` empties the items and moves `last_log_id` forward only (a `CASE`
   upsert, monotonic), so a run in flight that read an older ID cannot apply after it; `DeleteChat` removes a group's row. The table is
   never exported or imported and never part of Copy Settings (`xenobot/modules/copy_settings.go` is untouched); a `/reset` of the presence module deletes the group's row with the switch, an import that turns the Lore switch on from off empties it (`grouplore.ClearTx`, `last_log_id` kept, so the next run reads no older message) and one that writes it off deletes it (`grouplore.DeleteChatTx`), in the backup's transaction (review WR-03, `TestBackupPresenceRemembersData`). The lore reaches
-  conversation replies and chime-ins only, in the user text behind an untrusted-background header (`chatprompt.UserWithLore`, P38-06),
-  and never the provider's cached Static or Dynamic parts.
+  conversation replies and chime-ins only, since Phase 48 in the request's cached `Background` block behind its untrusted-background header
+  (`chatprompt.LoreSection`, P38-06; `chatprompt.UserWithLore` stays in the leaf with no production caller), and never in the provider's `Static` or `Dynamic` parts or the per-turn user text.
 - `chat_followups` (same migration, Phase 38) holds one dated follow-up: `id` (`BIGSERIAL`), `chat_id`, `user_id`, `message_id` (the member's
   own message the line replies to), `thread_id` (`NOT NULL DEFAULT 0`), `what` (`chk_chat_followups_what` 1 to 200 characters, written
   by the code at 1 to `followup.MaxWhatRunes` 120 runes), `event_on` (`VARCHAR(10)`, `YYYY-MM-DD`, `chk_chat_followups_event_on` length
@@ -8382,7 +8386,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `chat_followups` rows and the `xenobot:presence:{<chat>}:lore:*` and `:fu:*` keys removed in `t.Cleanup`, no `t.Parallel`, no real provider,
   no `t.Skip`; keep a new case light, because `xenobot/modules` is near its CI time limit. `TestChatMemoryGuards` still forbids every
   Telegram identifier in `chat_memory.go` and `TestChatLoreGuards` every Telegram send, `chatRecordFailure(`, `UserWithMemory(`, `MemorySection(` and
-  `memoryNotes` in `chat_lore.go` and any `UserWithLore(` or `LoreSection(` outside the conversation and chime-in prompt builders and the lore lane. PostgreSQL integrity: `make test-postgres-integrity` runs
+  `memoryNotes` in `chat_lore.go` and any `UserWithLore(` or `LoreSection(` outside `chat_prompt.go`, `chat_chime.go` (which put the lore in `chatRequest.Background`) and the lore lane. PostgreSQL integrity: `make test-postgres-integrity` runs
   `TestRemembersMigrationDefaults` (the statements run twice, the defaults read zero, `23505` and `23514` name the right constraints),
   `TestFollowupClaimOneWinner` (eight concurrent `ClaimDue` callers win disjoint rows: the conditional claim, run on PostgreSQL only) and
   `TestGroupLoreReplaceIf` (concurrent compare-and-swap writers: only one applies) over `./xenobot/db/migrations`, `./xenobot/db/grouplore`
@@ -8452,6 +8456,55 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     (`bdy|v1`, fields `a` and `u`).
   - **P47-11:** schema shape: activity and milestone times are BIGINT unix seconds, and the `birthday_hour` CHECK accepts 0 (read as 9)
     (`chk_chat_presence_birthday_hour`).
+- Phase 48 (**Better Turns**): zero new Go dependencies, handler groups, goroutines or shutdown drains; `main.go` and
+  `xenobot/modules/copy_settings.go` are untouched.
+  - **Background block (P48-01, P48-02):** `chatRequest.Background` is the cacheable part of the user text that is the same for many turns of one
+    group, today the group lore alone (`chatprompt.LoreSection`, set by `chatBuildRequest` in `chat_prompt.go` and the chime-in builder in
+    `chat_chime.go`); the per-turn user text (ambient chatter, transcript, quote, notes, the message, `ReplyNote`) stays in `User`. The Anthropic
+    client sends it as the first user text block with `cache_control` ephemeral (an empty or whitespace-only one sends today's body byte for byte),
+    the Gemini client as the first part of the user content, the Featherless client at the start of the user message. No explicit Gemini context
+    cache is made (P48-01), and the speaker's trust line stays in `Dynamic` (P48-02), so a turn whose trust differs from the last one misses the
+    second cache entry. `chatRequest` is copied by value by every retry, so `Background` survives the guard, continuation and style retries. The
+    `[Chat] provider call` Debug line gains `cache_write` (Anthropic's cache creation tokens beside `cache_read`).
+  - **Persona reminder and examples (P48-03, P48-04):** `persona.md` and `persona_uk.md` gain a `# Example exchanges` section (code-owned only), and
+    `chatprompt.PersonaReminder(code)` (`reminder.go`, English, at most 300 runes, the same bytes for every chat) ends a conversation reply's user
+    text, after every member-authored part and before `ReplyNote`, through `chatprompt.UserWithMediaReminder`; chime-ins get
+    `PersonaReminderChime` before their JSON instruction. No admin text can reach that slot.
+  - **Output filters:** `chat_rewrite.go` holds one ordered table of rewrite rules (`chatRewriteRules`: reasoning, links, handles) applied by lane
+    (`chatLaneReply`, `chatLaneChime`, `chatLaneBrief`); `chatFilterReply`, `chatFilterReplyMax` and the brief sanitizer go through it. The golden
+    `TestLegacyChatFilterOutputs` (`chat_filter_legacy_test.go`) was recorded before the table and is never re-recorded.
+  - **Continuation (P48-05):** `chatContinue` (`chat_continue.go`) asks once more for the rest of an answer cut at the token limit
+    (`chatTruncated`) and joins it (`joinContinuation`, overlap of at least `chatContinueMinOverlap` runes removed). It runs always for the
+    briefs and `/judge` (`chat_brief.go`) and for a conversation reply only while the cut text is under `chatContinueShortReplyRunes` (600), since
+    a reply is capped at 1,200 runes anyway. It takes one budget unit through the lane's own reserve, is skipped when `chatGuardCanRetry` says the
+    job deadline is nearly spent, and any failure, refusal or empty answer keeps the first answer and is never a breaker failure.
+  - **Repetition guard and style retry (P48-06):** `chat_repeat.go` compares a reply of at least `chatRepeatMinWords` (6) words with the last
+    `chatRepeatRecentTurn` (5) bot turns of the transcript (same opening, or a shared share of word grams); `chatStyleRetryOf(text, recent, avoided)`
+    is the one place that decides the retry, and `chatRunStyleRetry` in `chat_run.go` makes it: one extra call with the code-owned note, run after
+    the language check and the lexical guard and again guarded on its answer, skipped like the continuation when `chatGuardCanRetry` says the
+    deadline is nearly spent, spending no budget unit and never a breaker failure; any failure keeps the first guarded text.
+  - **Avoided phrases (P48-07):** `chat_presence.avoid_phrases` (migration `20261210120000_add_avoid_phrases.sql`, `TEXT NOT NULL DEFAULT ''`, CHECK
+    `char_length` at most 1600; msgpack tag `ap`, a value an older build cached decodes to none; backup field `avoid_phrases` with `omitempty`;
+    column-targeted `presence.SetAvoidPhrases`, applied through `applyPresenceAvoidPhrases`). Literal phrases only, at most `MaxAvoidPhrases` 20 of
+    2 to 60 runes, each with an action `cut`, `retry` or `silent`. `chat_avoid.go` matches whole words, case-insensitively, in conversation replies
+    and chime-in lines: `silent` sheds the reply (a chime-in is silence), `retry` asks once with `chatprompt.AvoidNote` (the style retry's call,
+    so it follows its order and deadline rule) and then cuts what remains, `cut` removes the phrase.
+  - **Avoided phrases page:** a full-width row of the Speaking up page (`ps`, rows `[1 1 1 1 2 2 1 2]`, 8 of 8, `settings_btn_pv_open`) opens the list
+    `ya`; `yp` Add, `yt` Cancel (`t=y`), `ye` an entry's screen, `ys` set its action, `yr` delete, typed part `y`
+    (`settings_presence_avoid.go`, the shared Cancel helper is `settingsPresenceCancelWait` in `settings_presence_media.go`). The list cuts each
+    phrase to 24 runes and the entry screen shows it in full; a duplicate in any letter case is refused. Every write stores the whole list, so two
+    admins editing at the same moment can overwrite each other's change (accepted limit). `len(settingsPages) == 31` and
+    `settingsMainOwnerRows == 17` are unchanged.
+  - **Tests:** `TestLegacyChatFilterOutputs`, `TestChatRewriteTable`; `TestConverseBackgroundEmptyIsUnchanged`, `TestConverseBackgroundIsCached`
+    and the Gemini and Featherless background tests (`converse_background_test.go`, `request_background_test.go`); `TestChatBackgroundCarriesLore`,
+    `TestChatBackgroundSurvivesRetries`, `TestChatBackgroundReachesAnthropic` (`chat_background_test.go`); `TestPersonaReminder`,
+    `TestUserWithMediaReminderPlacement`; `TestJoinContinuation`, `TestChatContinueTruncated`, `TestChatBriefContinues`,
+    `TestChatReplyContinuesOnlyWhenShort`; `TestChatRepeatsItself`, `TestChatStyleRetry`, `TestChatStyleRetryIsGuarded`,
+    `TestChatStyleRetryNeedsDeadline`; `TestAvoidPhrases` (`xenobot/db/presence`), `TestAvoidPhrasesMigrationStatements` and
+    `TestAvoidPhrasesMigrationDefaults` (PostgreSQL only, in `make test-postgres-integrity`), `TestApplyPresenceAvoidPhrases`,
+    `TestChatApplyAvoidedWholeWords`, `TestChatAvoidedReplies`, `TestChatAvoidedSilentShedsReply`, `TestChimeAvoided`; `TestSettingsAvoided`,
+    `TestSettingsAvoidedForged`, `TestSettingsAuthorityAvoided`, `TestSettingsAvoidedStaffGroup`, `TestSettingsAvoidedCallbackBytes`,
+    `TestSettingsAvoidedPageFitsEveryLocale` and `TestPhase48Codes`.
 
 ## Commits
 
