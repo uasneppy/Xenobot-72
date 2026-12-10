@@ -41,6 +41,8 @@ const (
 	settingsListPageMaxDigits = 4
 	// settingsListEntryToken stands for the escaped entry text until after translation.
 	settingsListEntryToken = "<<settings-entry>>"
+	// settingsListEntryIcon starts the label of an entry-open button, followed by the entry's number.
+	settingsListEntryIcon = "✏️ "
 	// settingsListDeleteIcon starts the label of a delete button, followed by the entry's number.
 	settingsListDeleteIcon = "🗑 "
 	// settingsListAdminTagSep separates an entry from its admin tag on its line.
@@ -89,6 +91,8 @@ type settingsListDef struct {
 	// PagerCode, AskCode and YesCode are the page's action codes: the pager (field v), the delete ask (r, v)
 	// and the delete Yes (r, e). An empty AskCode or YesCode draws and registers no delete.
 	PagerCode, AskCode, YesCode string
+	// EntryCode, when non-empty, draws numbered edit buttons (fields r, v) before the delete rows.
+	EntryCode string
 	// Right is the right of the delete ask and Yes: the right of the command the delete mirrors.
 	Right settingsRight
 	// Read lists the chat's entries, fresh, chat-scoped and with the error returned; it creates nothing.
@@ -338,6 +342,7 @@ func renderSettingsList(v settingsView, def settingsListDef, entries []settingsL
 		if pages > 1 {
 			body = append(body, "", settingsText(v.Tr, "staff_panel_page", i18n.TranslationParams{"page": page, "pages": pages}))
 		}
+		settingsListEntryRows(k, def, first, shown, page)
 		settingsListDeleteRows(k, def, first, shown, page)
 		settingsListPagerRow(k, def, page, pages)
 	}
@@ -371,6 +376,32 @@ func settingsListLine(v settingsView, def settingsListDef, number int, e setting
 		line += settingsListAdminTagSep + settingsText(v.Tr, def.AdminTagKey)
 	}
 	return line
+}
+
+// settingsListEntryRows adds numbered entry-open buttons ("✏️ N"), four to a row, carrying the
+// entry's row ID and the page.
+func settingsListEntryRows(k *settingsKeyboard, def settingsListDef, first int, shown []settingsListEntry, page int) {
+	if def.EntryCode == "" {
+		return
+	}
+	var row []gotgbot.InlineKeyboardButton
+	for i, e := range shown {
+		id := strconv.FormatInt(e.ID, 10)
+		if len(id) > settingsListIDMaxDigits {
+			log.Errorf("[Settings] entry button of a %s list skipped: the row ID has %d digits", def.Key, len(id))
+			k.omitted++
+			continue
+		}
+		label := settingsListEntryIcon + strconv.Itoa(first+i+1)
+		if button, ok := k.button(label, map[string]string{"a": def.EntryCode, "r": id, "v": strconv.Itoa(page)}); ok {
+			row = append(row, button)
+		}
+		if len(row) == 4 {
+			k.row(row...)
+			row = nil
+		}
+	}
+	k.row(row...)
 }
 
 // settingsListDeleteRows adds the delete buttons of the page, four to a row, each labelled with the entry's

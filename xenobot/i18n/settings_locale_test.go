@@ -1250,6 +1250,42 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_lb_refuse_exists":        {93, 102},
 	"settings_lb_refuse_cap":           {86, 90},
 	"settings_lb_refuse_content_long":  {53, 63},
+	// Phase 49 Task 11: Lorebook entry screen.
+	"settings_entries_part_lb_keys":      {12, 14},
+	"settings_entries_part_lb_secondary": {14, 16},
+	"settings_lb_wait_keys":              {87, 89},
+	"settings_lb_wait_secondary":         {86, 83},
+	"settings_lb_wait_keys_rules":        {82, 100},
+	"settings_lb_refuse_key_short":       {75, 75},
+	"settings_lb_refuse_key_long":        {64, 67},
+	"settings_lb_refuse_keys_many":       {29, 41},
+	"settings_lb_keys_saved":             {46, 49},
+	"settings_lb_secondary_saved":        {48, 54},
+	"settings_lb_entry_content":          {25, 27},
+	"settings_lb_entry_keys":             {12, 18},
+	"settings_lb_entry_secondary":        {18, 20},
+	"settings_lb_logic_any":              {3, 7},
+	"settings_lb_logic_all":              {3, 5},
+	"settings_lb_logic_notany":           {7, 8},
+	"settings_lb_yes":                    {3, 3},
+	"settings_lb_no":                     {2, 5},
+	"settings_lb_entry_logic":            {21, 22},
+	"settings_lb_entry_always":           {30, 33},
+	"settings_lb_entry_chance":           {19, 25},
+	"settings_lb_entry_sticky":           {27, 27},
+	"settings_lb_entry_cooldown":         {29, 28},
+	"settings_lb_entry_delay":            {26, 28},
+	"settings_lb_entry_enabled":          {23, 25},
+	"settings_btn_lb_keys":               {7, 13},
+	"settings_btn_lb_secondary":          {12, 14},
+	"settings_btn_lb_logic":              {17, 18},
+	"settings_btn_lb_always":             {6, 8},
+	"settings_btn_lb_chance":             {14, 15},
+	"settings_btn_lb_sticky":             {13, 12},
+	"settings_btn_lb_cooldown":           {15, 13},
+	"settings_btn_lb_delay":              {12, 15},
+	"settings_btn_lb_enabled":            {7, 9},
+	"settings_btn_lb_delete":             {8, 11},
 }
 
 // settingsAlertKeys are shown as answerCallbackQuery alerts: plain text, no tag, at most
@@ -1625,8 +1661,9 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_moddef_appeal_set", "settings_btn_moddef_appeal_remove",
 		// The Reason shortcuts list page's Add button (Phase 27, plan 27-06).
 		"settings_btn_rsn_add",
-		// The Lorebook list page's Add button (Phase 49, Task 10).
+		// The Lorebook list and entry page two-column buttons (Phase 49, Tasks 10-11).
 		"settings_btn_lb_add",
+		"settings_btn_lb_keys", "settings_btn_lb_secondary", "settings_btn_lb_delete",
 		// The Copy settings confirm card's Yes button (Phase 29, plan 29-05).
 		"settings_btn_copy_yes",
 		// The Backup page's action and two-tap confirm buttons (Phase 30, plan 30-04).
