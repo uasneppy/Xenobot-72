@@ -24,6 +24,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reactions"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/topicsummary"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/content"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -1537,6 +1538,7 @@ func exportPresenceData(chatID int64) (*PresenceBackup, error) {
 			CharacterCard:      row.CharacterCard,
 			AvoidPhrases:       row.AvoidPhrases,
 			LoreEnabled:        row.LoreEnabled,
+			SummariesEnabled:   row.SummariesEnabled,
 			FollowupsEnabled:   row.FollowupsEnabled,
 			ReactTranslate:     row.ReactTranslate,
 			ReactRemind:        row.ReactRemind,
@@ -1622,6 +1624,7 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 		CharacterCard:      data.Settings.CharacterCard,
 		AvoidPhrases:       data.Settings.AvoidPhrases,
 		LoreEnabled:        data.Settings.LoreEnabled,
+		SummariesEnabled:   data.Settings.SummariesEnabled,
 		FollowupsEnabled:   data.Settings.FollowupsEnabled,
 		ReactTranslate:     data.Settings.ReactTranslate,
 		ReactRemind:        data.Settings.ReactRemind,
@@ -1644,7 +1647,7 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 		MilestonesEnabled:  data.Settings.MilestonesEnabled,
 		WelcomeBackEnabled: data.Settings.WelcomeBackEnabled,
 	}
-	if err := importRemembersData(tx, chatID, s.LoreEnabled, s.FollowupsEnabled); err != nil {
+	if err := importRemembersData(tx, chatID, s.LoreEnabled, s.SummariesEnabled, s.FollowupsEnabled); err != nil {
 		return nil, err
 	}
 	if err := importShowsUpData(tx, chatID, s.ReactRemind); err != nil {
@@ -1667,8 +1670,11 @@ func clearPresence(tx *gorm.DB, chatID int64) ([]string, error) {
 	if err := presence.ClearTx(tx, chatID); err != nil {
 		return nil, err
 	}
-	// The reset turns both Remembers switches off, and turning a switch off deletes its data (review WR-03).
+	// The reset turns the Remembers switches off, and turning a switch off deletes its data (review WR-03).
 	if err := grouplore.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	if err := topicsummary.DeleteChatTx(tx, chatID); err != nil {
 		return nil, err
 	}
 	if err := followup.DeleteChatTx(tx, chatID); err != nil {
@@ -1696,14 +1702,14 @@ func clearPresence(tx *gorm.DB, chatID int64) ([]string, error) {
 	return []string{presence.CacheKey(chatID)}, nil
 }
 
-// importRemembersData keeps the lore and follow-up data in step with the Remembers switches an import is
+// importRemembersData keeps the lore, summary and follow-up data in step with the Remembers switches an import is
 // about to write (review WR-03), as the Settings page does: a switch the import turns on from off starts
-// clean (lore emptied with its last read log ID kept, so the next run reads no older message; follow-ups
-// deleted), a switch it writes off deletes its data, and a switch that stays on keeps it. The stored switches
-// are read inside the import's transaction.
-func importRemembersData(tx *gorm.DB, chatID int64, lore, followups bool) error {
+// clean (lore emptied with its last read log ID kept, so the next run reads no older message; summaries and
+// follow-ups deleted), a switch it writes off deletes its data, and a switch that stays on keeps it. The stored
+// switches are read inside the import's transaction.
+func importRemembersData(tx *gorm.DB, chatID int64, lore, summaries, followups bool) error {
 	var stored models.ChatPresence
-	err := tx.Select("lore_enabled", "followups_enabled").Where("chat_id = ?", chatID).Take(&stored).Error
+	err := tx.Select("lore_enabled", "summaries_enabled", "followups_enabled").Where("chat_id = ?", chatID).Take(&stored).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}
@@ -1714,6 +1720,11 @@ func importRemembersData(tx *gorm.DB, chatID int64, lore, followups bool) error 
 		}
 	case !stored.LoreEnabled:
 		if err := grouplore.ClearTx(tx, chatID, 0); err != nil {
+			return err
+		}
+	}
+	if !summaries || !stored.SummariesEnabled {
+		if err := topicsummary.DeleteChatTx(tx, chatID); err != nil {
 			return err
 		}
 	}

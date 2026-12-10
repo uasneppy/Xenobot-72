@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/topicsummary"
 )
 
 func TestApplyPresenceRemembers(t *testing.T) {
@@ -209,6 +210,93 @@ func TestApplyPresenceRemembers(t *testing.T) {
 			t.Fatalf("follow-ups off, failing delete: %+v", res)
 		}
 		if got := settingsPresenceStored(t, chatID); got.FollowupsEnabled {
+			t.Error("Off was not written although the delete failed")
+		}
+	})
+}
+
+func TestApplyPresenceSummaries(t *testing.T) {
+	ctx := context.Background()
+	boom := errors.New("delete failed")
+
+	count := func(t *testing.T, chatID int64) int {
+		t.Helper()
+		s, err := topicsummary.Get(ctx, chatID, 3)
+		if err != nil {
+			t.Fatalf("topicsummary.Get: %v", err)
+		}
+		if s.Text == "" {
+			return 0
+		}
+		return 1
+	}
+	seed := func(t *testing.T, chatID int64) {
+		t.Helper()
+		t.Cleanup(func() { _ = topicsummary.DeleteChat(ctx, chatID) })
+		if _, err := topicsummary.ReplaceIf(ctx, chatID, 3, topicsummary.Summary{}, "Members discussed quizzes.", 12); err != nil {
+			t.Fatalf("seed summary: %v", err)
+		}
+	}
+
+	t.Run("on clears leftovers first", func(t *testing.T) {
+		chatID := uniqueModuleChatID()
+		settingsPresenceCleanup(t, chatID)
+		seed(t, chatID)
+		res := applyPresenceSummariesEnabled(ctx, chatID, true, 9)
+		if res.Outcome != presenceApplied || res.Settings == nil || !res.Settings.SummariesEnabled {
+			t.Fatalf("summaries on: %+v", res)
+		}
+		if n := count(t, chatID); n != 0 {
+			t.Errorf("leftovers remain after On: %d", n)
+		}
+	})
+
+	t.Run("on with failing delete writes nothing", func(t *testing.T) {
+		chatID := uniqueModuleChatID()
+		settingsPresenceCleanup(t, chatID)
+		chatSwap(t, &chatSummariesDeleteChat, func(context.Context, int64) error { return boom })
+		res := applyPresenceSummariesEnabled(ctx, chatID, true, 9)
+		if res.Outcome != presenceSaveFailed || !errors.Is(res.Err, boom) || res.Settings != nil {
+			t.Fatalf("summaries on, failing delete: %+v", res)
+		}
+		if got := settingsPresenceStored(t, chatID); got.SummariesEnabled {
+			t.Error("the switch was written although the delete failed")
+		}
+	})
+
+	t.Run("off deletes the chat summaries", func(t *testing.T) {
+		chatID, other := uniqueModuleChatID(), uniqueModuleChatID()
+		settingsPresenceCleanup(t, chatID)
+		if res := applyPresenceSummariesEnabled(ctx, chatID, true, 9); res.Outcome != presenceApplied {
+			t.Fatalf("summaries on: %+v", res)
+		}
+		seed(t, chatID)
+		seed(t, other)
+		res := applyPresenceSummariesEnabled(ctx, chatID, false, 9)
+		if res.Outcome != presenceApplied || res.Settings == nil || res.Settings.SummariesEnabled {
+			t.Fatalf("summaries off: %+v", res)
+		}
+		if n := count(t, chatID); n != 0 {
+			t.Errorf("rows remain after Off: %d", n)
+		}
+		if n := count(t, other); n != 1 {
+			t.Errorf("Off deleted another chat's summaries: %d", n)
+		}
+	})
+
+	t.Run("off with failing delete keeps written switch and reports failure", func(t *testing.T) {
+		chatID := uniqueModuleChatID()
+		settingsPresenceCleanup(t, chatID)
+		if res := applyPresenceSummariesEnabled(ctx, chatID, true, 9); res.Outcome != presenceApplied {
+			t.Fatalf("summaries on: %+v", res)
+		}
+		seed(t, chatID)
+		chatSwap(t, &chatSummariesDeleteChat, func(context.Context, int64) error { return boom })
+		res := applyPresenceSummariesEnabled(ctx, chatID, false, 9)
+		if res.Outcome != presenceSaveFailed || !errors.Is(res.Err, boom) {
+			t.Fatalf("summaries off, failing delete: %+v", res)
+		}
+		if got := settingsPresenceStored(t, chatID); got.SummariesEnabled {
 			t.Error("Off was not written although the delete failed")
 		}
 	})

@@ -39,9 +39,10 @@ const (
 	// settingsActPresenceLoreView is the read-only lore list (P38-07, field v, the page); it writes nothing.
 	settingsActPresenceLoreView = "pl"
 
-	// settingsPresenceControlLore, settingsPresenceControlFollowups and settingsPresenceControlRoomMemory are the
-	// three switches (tg only).
+	// settingsPresenceControlLore, settingsPresenceControlSummaries, settingsPresenceControlFollowups,
+	// and settingsPresenceControlRoomMemory are the four switches (tg only).
 	settingsPresenceControlLore       = "lo"
+	settingsPresenceControlSummaries  = "su"
 	settingsPresenceControlFollowups  = "fu"
 	settingsPresenceControlRoomMemory = "rm"
 
@@ -97,11 +98,15 @@ func settingsPresenceRemembersActions() map[string]settingsPageAction {
 	}
 }
 
-// settingsPresenceRemembersControls are the lore, follow-ups and room memory switches.
+// settingsPresenceRemembersControls are the lore, summaries, follow-ups and room memory switches.
 func settingsPresenceRemembersControls() map[string]settingsControl {
 	return map[string]settingsControl{
 		settingsPresenceControlLore: {
 			Right: settingsRightChangeInfo, Set: settingsPresenceSetLore,
+			Actions: []string{settingsActToggle}, Validate: settingsEditSwitchValue,
+		},
+		settingsPresenceControlSummaries: {
+			Right: settingsRightChangeInfo, Set: settingsPresenceSetSummaries,
 			Actions: []string{settingsActToggle}, Validate: settingsEditSwitchValue,
 		},
 		settingsPresenceControlFollowups: {
@@ -118,12 +123,14 @@ func settingsPresenceRemembersControls() map[string]settingsControl {
 // renderSettingsPresenceRemembers draws the sub-page purely from the stored settings and the state.
 func renderSettingsPresenceRemembers(v settingsView, stored presence.Settings, st settingsRemembersState, notice string) settingsScreen {
 	loreState := settingsStateWord(v.Tr, stored.LoreEnabled)
+	summariesState := settingsStateWord(v.Tr, stored.SummariesEnabled)
 	followState := settingsStateWord(v.Tr, stored.FollowupsEnabled)
 	roomState := settingsStateWord(v.Tr, stored.RoomMemoryEnabled)
 	body := []string{
 		settingsText(v.Tr, "settings_pm_intro"),
 		"",
 		settingsText(v.Tr, "settings_pm_lore_line", i18n.TranslationParams{"state": loreState}),
+		settingsText(v.Tr, "settings_pm_line_summaries", i18n.TranslationParams{"state": summariesState}),
 		settingsText(v.Tr, "settings_pm_followups_line", i18n.TranslationParams{"state": followState}),
 		settingsText(v.Tr, "settings_pm_room_line", i18n.TranslationParams{"state": roomState}),
 		settingsText(v.Tr, "settings_pm_counts", i18n.TranslationParams{
@@ -132,15 +139,18 @@ func renderSettingsPresenceRemembers(v settingsView, stored presence.Settings, s
 	}
 	// Say so when a switch cannot act (an owner switch it needs is off), so a setting is never stored and
 	// silently ignored.
-	if (stored.LoreEnabled && !st.LoreUnlocked) || (stored.FollowupsEnabled && !st.FollowupsUnlocked) ||
-		(stored.RoomMemoryEnabled && !st.RoomUnlocked) || (!st.LoreUnlocked && !st.FollowupsUnlocked) {
+	if (stored.LoreEnabled && !st.LoreUnlocked) || (stored.SummariesEnabled && !st.LoreUnlocked) ||
+		(stored.FollowupsEnabled && !st.FollowupsUnlocked) || (stored.RoomMemoryEnabled && !st.RoomUnlocked) ||
+		(!st.LoreUnlocked && !st.FollowupsUnlocked) {
 		body = append(body, "", settingsText(v.Tr, "settings_pm_inactive_note"))
 	}
-	body = append(body, "", settingsText(v.Tr, "settings_pm_notice"), "", settingsText(v.Tr, "settings_pm_hint"))
+	body = append(body, "", settingsText(v.Tr, "settings_pm_notice"), "", settingsText(v.Tr, "settings_pm_hint")+" "+settingsText(v.Tr, "settings_pm_hint_summaries"))
 
 	k := newSettingsKeyboard(v)
 	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlLore,
 		settingsText(v.Tr, "settings_btn_pm_lore", i18n.TranslationParams{"state": loreState}), stored.LoreEnabled)...)
+	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlSummaries,
+		settingsText(v.Tr, "settings_btn_pm_summaries", i18n.TranslationParams{"state": summariesState}), stored.SummariesEnabled)...)
 	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlFollowups,
 		settingsText(v.Tr, "settings_btn_pm_followups", i18n.TranslationParams{"state": followState}), stored.FollowupsEnabled)...)
 	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlRoomMemory,
@@ -398,6 +408,15 @@ func settingsPresenceSetLore(p *settingsPress, value string) *settingsScreen {
 		func(s presence.Settings) bool { return s.LoreEnabled == on },
 		func(ctx context.Context) presenceApplyResult {
 			return applyPresenceLoreEnabled(ctx, p.group.Id, on, p.query.From.Id)
+		})
+}
+
+func settingsPresenceSetSummaries(p *settingsPress, value string) *settingsScreen {
+	on := value == "1"
+	return settingsRemembersSet(p, on, settingsRemembersLoreGate,
+		func(s presence.Settings) bool { return s.SummariesEnabled == on },
+		func(ctx context.Context) presenceApplyResult {
+			return applyPresenceSummariesEnabled(ctx, p.group.Id, on, p.query.From.Id)
 		})
 }
 

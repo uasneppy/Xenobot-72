@@ -20,6 +20,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/topicsummary"
 )
 
 // presenceModule owns the Interactive Presence module state and handlers.
@@ -390,6 +391,7 @@ var presenceWrites = struct {
 	CharacterCard      func(ctx context.Context, chatID int64, raw string, by int64) error
 	AvoidPhrases       func(ctx context.Context, chatID int64, list []presence.AvoidPhrase, by int64) error
 	LoreEnabled        func(ctx context.Context, chatID int64, on bool, by int64) error
+	SummariesEnabled   func(ctx context.Context, chatID int64, on bool, by int64) error
 	FollowupsEnabled   func(ctx context.Context, chatID int64, on bool, by int64) error
 	ReactTranslate     func(ctx context.Context, chatID int64, on bool, by int64) error
 	ReactRemind        func(ctx context.Context, chatID int64, on bool, by int64) error
@@ -438,6 +440,7 @@ var presenceWrites = struct {
 	CharacterCard:      presence.SetCharacterCard,
 	AvoidPhrases:       presence.SetAvoidPhrases,
 	LoreEnabled:        presence.SetLoreEnabled,
+	SummariesEnabled:   presence.SetSummariesEnabled,
 	FollowupsEnabled:   presence.SetFollowupsEnabled,
 	ReactTranslate:     presence.SetReactTranslate,
 	ReactRemind:        presence.SetReactRemind,
@@ -460,6 +463,9 @@ var presenceWrites = struct {
 	MilestonesEnabled:  presence.SetMilestonesEnabled,
 	WelcomeBackEnabled: presence.SetWelcomeBackEnabled,
 }
+
+// chatSummariesDeleteChat deletes every topic summary row of a chat; a variable only so tests can fail it.
+var chatSummariesDeleteChat = topicsummary.DeleteChat
 
 // chatRemindersDeleteChat deletes every reminder of a chat (Phase 39); a variable only so a test can make the
 // delete fail.
@@ -788,6 +794,11 @@ func applyPresenceAvoidPhrases(ctx context.Context, chatID int64, list []presenc
 // applyPresenceLoreEnabled toggles the group's shared lore for chatID and reads back the stored row.
 func applyPresenceLoreEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
 	return applyPresenceDataSwitch(ctx, chatID, on, by, "lore_enabled", presenceWrites.LoreEnabled, chatLoreClearChat)
+}
+
+// applyPresenceSummariesEnabled toggles rolling topic summaries for chatID and reads back the stored row.
+func applyPresenceSummariesEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceDataSwitch(ctx, chatID, on, by, "summaries_enabled", presenceWrites.SummariesEnabled, chatSummariesDeleteChat)
 }
 
 // applyPresenceFollowupsEnabled toggles dated follow-ups for chatID and reads back the stored row.
