@@ -17,3 +17,10 @@ func SetFollowupsEnabled(ctx context.Context, chatID int64, on bool, by int64) e
 	row.FollowupsEnabled = on
 	return upsertColumns(ctx, row, []string{"followups_enabled"})
 }
+
+// SetSummariesEnabled writes summaries_enabled with a column-targeted upsert and drops the cache key.
+func SetSummariesEnabled(ctx context.Context, chatID int64, on bool, by int64) error {
+	row := defaultRow(chatID, by)
+	row.SummariesEnabled = on
+	return upsertColumns(ctx, row, []string{"summaries_enabled"})
+}

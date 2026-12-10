@@ -112,6 +112,8 @@ type Settings struct {
 	LoreEnabled bool `msgpack:"lo"`
 	// FollowupsEnabled lets the bot remember a member's dated plan and follow up on it.
 	FollowupsEnabled bool `msgpack:"fu"`
+	// SummariesEnabled lets the bot keep a rolling summary of each topic (Phase 49).
+	SummariesEnabled bool `msgpack:"sm"`
 	// ReactTranslate makes a member's translate reaction ask for a translation of the message (Phase 39).
 	ReactTranslate bool `msgpack:"xt"`
 	// ReactRemind makes a member's remind reaction save a private reminder of the message (Phase 39).
@@ -389,6 +391,7 @@ func GetFresh(ctx context.Context, chatID int64) (Settings, error) {
 		AvoidPhrases:       row.AvoidPhrases,
 		LoreEnabled:        row.LoreEnabled,
 		FollowupsEnabled:   row.FollowupsEnabled,
+		SummariesEnabled:   row.SummariesEnabled,
 		ReactTranslate:     row.ReactTranslate,
 		ReactRemind:        row.ReactRemind,
 		ReactHighlight:     row.ReactHighlight,
@@ -676,6 +679,7 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		AvoidPhrases:       norm.AvoidPhrases,
 		LoreEnabled:        norm.LoreEnabled,
 		FollowupsEnabled:   norm.FollowupsEnabled,
+		SummariesEnabled:   norm.SummariesEnabled,
 		ReactTranslate:     norm.ReactTranslate,
 		ReactRemind:        norm.ReactRemind,
 		ReactHighlight:     norm.ReactHighlight,
@@ -727,6 +731,7 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		"avoid_phrases",
 		"lore_enabled",
 		"followups_enabled",
+		"summaries_enabled",
 		"react_translate",
 		"react_remind",
 		"react_highlight",
