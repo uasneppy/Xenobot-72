@@ -84,14 +84,18 @@ func TestSettingsRemembers(t *testing.T) {
 		if !ok {
 			t.Fatal("the Personality page has no Remembers row")
 		}
-		alone := false
+		lbBtn, okLB := m.markedButton("settings_btn_pf_lorebook")
+		if !okLB {
+			t.Fatal("the Personality page has no Lorebook button")
+		}
+		paired := false
 		for _, row := range keyboard {
-			if len(row) == 1 && row[0].Text == button.Text {
-				alone = true
+			if len(row) == 2 && row[0].Text == lbBtn.Text && row[1].Text == button.Text {
+				paired = true
 			}
 		}
-		if !alone {
-			t.Fatal("the Remembers button is not on a row of its own")
+		if !paired {
+			t.Fatal("Lorebook and Remembers do not share one row")
 		}
 		m.tap(button)
 		text, keyboard := m.last()
@@ -594,8 +598,8 @@ func TestSettingsRemembersPageFitsEveryLocale(t *testing.T) {
 // the two controls are registered with the Phase 37 toggle shape, and the page and Main row counts are
 // unchanged.
 func TestPhase38Codes(t *testing.T) {
-	if len(settingsPages) != 31 {
-		t.Errorf("registered pages = %d, want 31 (Phase 38 adds no page)", len(settingsPages))
+	if len(settingsPages) != 32 {
+		t.Errorf("registered pages = %d, want 32 (Phase 49 added lb)", len(settingsPages))
 	}
 	if settingsMainOwnerRows != 17 {
 		t.Errorf("settingsMainOwnerRows = %d, want 17", settingsMainOwnerRows)

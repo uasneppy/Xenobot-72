@@ -1228,6 +1228,28 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_btn_cb_milestones":    {30, 40},
 	"settings_btn_cb_welcomeback":   {30, 40},
 	"settings_btn_pc_community":     {30, 40},
+
+	// Phase 49 Task 10: Lorebook list page.
+	"settings_page_lorebook":           {8, 13},
+	"settings_btn_pf_lorebook":         {10, 15},
+	"settings_entries_part_lb_title":   {11, 21},
+	"settings_entries_part_lb_content": {13, 20},
+	"settings_lb_intro":                {108, 130},
+	"settings_lb_count":                {21, 29},
+	"settings_lb_empty":                {34, 38},
+	"settings_lb_no_keys":              {7, 19},
+	"settings_lb_delete_ask":           {84, 97},
+	"settings_lb_removed":              {29, 40},
+	"settings_btn_lb_add":              {11, 22},
+	"settings_lb_wait_title":           {71, 77},
+	"settings_lb_wait_title_rules":     {23, 29},
+	"settings_lb_title_line":           {27, 35},
+	"settings_lb_wait_content":         {93, 102},
+	"settings_lb_saved":                {69, 91},
+	"settings_lb_refuse_title_long":    {48, 63},
+	"settings_lb_refuse_exists":        {93, 102},
+	"settings_lb_refuse_cap":           {86, 90},
+	"settings_lb_refuse_content_long":  {53, 63},
 }
 
 // settingsAlertKeys are shown as answerCallbackQuery alerts: plain text, no tag, at most
@@ -1603,6 +1625,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_moddef_appeal_set", "settings_btn_moddef_appeal_remove",
 		// The Reason shortcuts list page's Add button (Phase 27, plan 27-06).
 		"settings_btn_rsn_add",
+		// The Lorebook list page's Add button (Phase 49, Task 10).
+		"settings_btn_lb_add",
 		// The Copy settings confirm card's Yes button (Phase 29, plan 29-05).
 		"settings_btn_copy_yes",
 		// The Backup page's action and two-tap confirm buttons (Phase 30, plan 30-04).
@@ -1617,8 +1641,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_pf_topics", "settings_btn_pf_names", "settings_btn_pf_clear",
 		// The Speaking up sub-page's two-column list buttons and the Personality page's new row (Phase 37).
 		"settings_btn_ps_topics", "settings_btn_ps_card", "settings_btn_pf_speaking",
-		// The Personality page's Remembers row and the sub-page's Clear lore button (Phase 38).
-		"settings_btn_pf_remembers", "settings_btn_pm_clear", "settings_btn_pm_view",
+		// The Personality page's Lorebook/Remembers row and the Remembers sub-page buttons (Phase 38, Phase 49).
+		"settings_btn_pf_lorebook", "settings_btn_pf_remembers", "settings_btn_pm_clear", "settings_btn_pm_view",
 		// The Presence page's archive row became two half-width cells (Phase 39): the shortened archive
 		// button and the Gestures button.
 		"settings_btn_pr_archive", "settings_btn_pr_gestures",

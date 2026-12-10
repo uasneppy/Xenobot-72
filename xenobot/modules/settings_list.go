@@ -127,6 +127,16 @@ type settingsListDef struct {
 	// Group): it is passed to the page, so Main leaves the page out and opening it is refused, and it also guards every
 	// action of the table, so a forged press of a code of the page in such a group is an invalid request.
 	Hidden func(group *gotgbot.Chat) bool
+	// OffMain omits the page from Main while leaving open and actions working (the Lorebook page, P49-08).
+	OffMain bool
+	// LineMax overrides settingsListLineMax (32) when positive.
+	LineMax int
+	// DetailSep overrides settingsListDetailSep (" → ") when non-empty.
+	DetailSep string
+	// DetailEmptyKey, when non-empty, appends DetailSep + translated placeholder when Detail is empty.
+	DetailEmptyKey string
+	// BackFields overrides the list screen's Back button action when non-empty.
+	BackFields map[string]string
 	// Redraw maps an action code of the page to the screen a notice refusal of that action redraws, which
 	// is page 1 unless the action says otherwise.
 	Redraw map[string]func(p *settingsPress, notice string) (settingsScreen, error)
@@ -332,7 +342,7 @@ func renderSettingsList(v settingsView, def settingsListDef, entries []settingsL
 		settingsListPagerRow(k, def, page, pages)
 	}
 	k.row(settingsListAddRow(k, def, entries)...)
-	k.navRow(false)
+	k.navRowBack(false, def.BackFields)
 	return k.screen(settingsCompose(v, def.TitleKey, body, notice, false))
 }
 
@@ -342,9 +352,20 @@ const settingsListDetailSep = " → "
 // settingsListLine is one entry's body line: its global number, its escaped text in code and, for an
 // admin-only entry of a table that tags them, the tag.
 func settingsListLine(v settingsView, def settingsListDef, number int, e settingsListEntry) string {
-	line := strconv.Itoa(number) + ". <code>" + settingsListLabel(e.Text, settingsListLineMax) + "</code>"
-	if e.Detail != "" {
-		line += settingsListDetailSep + settingsListLabel(e.Detail, settingsListLineMax)
+	lineMax := settingsListLineMax
+	if def.LineMax > 0 {
+		lineMax = def.LineMax
+	}
+	detailSep := settingsListDetailSep
+	if def.DetailSep != "" {
+		detailSep = def.DetailSep
+	}
+	line := strconv.Itoa(number) + ". <code>" + settingsListLabel(e.Text, lineMax) + "</code>"
+	switch {
+	case e.Detail != "":
+		line += detailSep + settingsListLabel(e.Detail, lineMax)
+	case def.DetailEmptyKey != "":
+		line += detailSep + settingsText(v.Tr, def.DetailEmptyKey)
 	}
 	if e.AdminOnly && def.AdminTagKey != "" {
 		line += settingsListAdminTagSep + settingsText(v.Tr, def.AdminTagKey)
@@ -620,6 +641,7 @@ func settingsListPage(def settingsListDef) settingsPage {
 		MainState:   settingsListMainState(def),
 		Open:        settingsListOpen(def),
 		Actions:     settingsListActions(def),
+		OffMain:     def.OffMain,
 	}
 }
 

@@ -513,8 +513,8 @@ func TestSettingsGesturesPageFitsEveryLocale(t *testing.T) {
 // TestPhase39Codes: the Gestures sub-page's action code belongs to page pr and no other page or core action, the
 // four switches are registered on pr with the toggle shape, and the page and Main row counts are unchanged.
 func TestPhase39Codes(t *testing.T) {
-	if len(settingsPages) != 31 {
-		t.Errorf("registered pages = %d, want 31 (Phase 39 adds no page)", len(settingsPages))
+	if len(settingsPages) != 32 {
+		t.Errorf("registered pages = %d, want 32", len(settingsPages))
 	}
 	if settingsMainOwnerRows != 17 {
 		t.Errorf("settingsMainOwnerRows = %d, want 17", settingsMainOwnerRows)

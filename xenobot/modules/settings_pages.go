@@ -230,10 +230,18 @@ func settingsHubGroupsButton(tr *i18n.Translator) (gotgbot.InlineKeyboardButton,
 // menu ends with Groups (back to the list) and Close, the Main page of a group menu with Close
 // alone, and every other page with Back and Close (D-20).
 func (k *settingsKeyboard) navRow(main bool) {
+	k.navRowBack(main, nil)
+}
+
+func (k *settingsKeyboard) navRowBack(main bool, backFields map[string]string) {
 	var buttons []gotgbot.InlineKeyboardButton
 	switch {
 	case !main:
-		if back, ok := k.button(settingsText(k.view.Tr, "settings_btn_back"), map[string]string{"a": settingsActBack}); ok {
+		fields := backFields
+		if len(fields) == 0 {
+			fields = map[string]string{"a": settingsActBack}
+		}
+		if back, ok := k.button(settingsText(k.view.Tr, "settings_btn_back"), fields); ok {
 			buttons = append(buttons, back)
 		}
 	case k.view.Private:
@@ -382,6 +390,8 @@ type settingsPage struct {
 	// PrivateNoteKey is the locale key of the one line a PrivateOnly page shows in a menu opened in the
 	// group, in place of its own screen. Empty keeps settings_entries_group_note, the list pages' line.
 	PrivateNoteKey string
+	// OffMain marks a page omitted from the Main grid and status block (reached from another page).
+	OffMain bool
 }
 
 // settingsControl is one toggle or setting of a page.
@@ -494,6 +504,9 @@ func settingsMainEntries(b *gotgbot.Bot, tr *i18n.Translator, group *gotgbot.Cha
 	pages := settingsPagesInOrder()
 	entries := make([]settingsMainEntry, 0, len(pages))
 	for _, pg := range pages {
+		if pg.OffMain {
+			continue
+		}
 		if pg.OwnerOnly && !viewerIsOwner {
 			continue
 		}

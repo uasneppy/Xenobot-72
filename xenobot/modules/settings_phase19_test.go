@@ -96,7 +96,7 @@ func TestSettingsPhase19Codes(t *testing.T) {
 			}
 			seen[pg.Key] = true
 		}
-		want := []string{"s", "v", "l", "c", "f", "q", "n", "j", "k", "rs", "b", "i", "w", "g", "r", "e", "x", "h", "m", "av", "cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "a"}
+		want := []string{"s", "v", "l", "c", "f", "q", "n", "j", "k", "rs", "b", "i", "w", "g", "r", "e", "x", "h", "m", "av", "cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "lb", "a"}
 		if got := slices.Sorted(maps.Keys(seen)); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
 			t.Errorf("registered pages = %v, want %v", got, slices.Sorted(slices.Values(want)))
 		}
@@ -186,7 +186,7 @@ func TestSettingsPhase19Codes(t *testing.T) {
 		for _, p := range settingsListParts {
 			got = append(got, part{p.Page, p.Code, p.Step})
 		}
-		want := []part{{"b", "w", 1}, {"i", "k", 1}, {"i", "y", 2}, {"e", "n", 1}, {"e", "c", 2}, {"v", "s", 1}, {"x", "r", 1}, {"rs", "w", 1}, {"rs", "r", 2}}
+		want := []part{{"b", "w", 1}, {"i", "k", 1}, {"i", "y", 2}, {"e", "n", 1}, {"e", "c", 2}, {"v", "s", 1}, {"x", "r", 1}, {"rs", "w", 1}, {"rs", "r", 2}, {"lb", "t", 1}, {"lb", "c", 2}}
 		if !slices.Equal(got, want) {
 			t.Errorf("settingsListParts = %v, want %v", got, want)
 		}
@@ -274,7 +274,7 @@ func TestSettingsMainPhase19(t *testing.T) {
 		// Every earlier page's line is what its own MainState returns.
 		for _, pg := range settingsPagesInOrder() {
 			// The Blocked sources page is hidden in this chat, which is not a Staff Group.
-			if pg.MainState == nil || slices.Contains(settingsPhase19Pages, pg.Key) || (pg.Hidden != nil && pg.Hidden(&env.chat)) {
+			if pg.OffMain || pg.MainState == nil || slices.Contains(settingsPhase19Pages, pg.Key) || (pg.Hidden != nil && pg.Hidden(&env.chat)) {
 				continue
 			}
 			state, known := pg.MainState(env.bot, trOf(), &env.chat)

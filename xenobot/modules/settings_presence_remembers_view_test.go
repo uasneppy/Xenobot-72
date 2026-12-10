@@ -273,7 +273,7 @@ func TestPhase38ViewCode(t *testing.T) {
 	if got := pr.Actions[settingsActPresenceLoreView].Fields; !slices.Equal(got, []string{"v"}) {
 		t.Errorf("action pl fields = %v, want [v]", got)
 	}
-	if len(settingsPages) != 31 {
-		t.Errorf("registered pages = %d, want 31", len(settingsPages))
+	if len(settingsPages) != 32 {
+		t.Errorf("registered pages = %d, want 32", len(settingsPages))
 	}
 }

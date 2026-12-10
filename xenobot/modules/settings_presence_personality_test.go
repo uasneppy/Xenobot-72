@@ -57,8 +57,8 @@ func TestSettingsPresencePersonalityOpens(t *testing.T) {
 	for _, row := range keyboard {
 		widths = append(widths, len(row))
 	}
-	if !slices.Equal(widths, []int{1, 1, 1, 2, 2, 1, 1, 2}) {
-		t.Errorf("row widths = %v, want [1 1 1 2 2 1 1 2] (Phase 37 added the Speaking up row, Phase 38 the Remembers row)", widths)
+	if !slices.Equal(widths, []int{1, 1, 1, 2, 2, 1, 2, 2}) {
+		t.Errorf("row widths = %v, want [1 1 1 2 2 1 2 2] (Phase 37 Speaking up, Phase 49 Lorebook + Remembers pair)", widths)
 	}
 	// Nothing acts yet (AI reactions off, no cat stickers): the page says so.
 	if !containsMarker(text, "settings_pf_inactive_note") {
