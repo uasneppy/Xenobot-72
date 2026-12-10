@@ -26,6 +26,7 @@ func TestShowsUpStats(t *testing.T) {
 		&showsUpBirthdaySentCount, &showsUpBirthdaySkippedCount, &showsUpBirthdayFailedCount,
 		&showsUpMilestoneSentCount, &showsUpMilestoneSkippedCount,
 		&showsUpWelcomeBackSentCount, &showsUpWelcomeBackSkippedCount,
+		&chatSummaryDoneCount, &chatSummarySameCount, &chatSummaryShedCount, &chatSummaryCappedCount, &chatSummaryFailedCount,
 	}
 	for i, counter := range counters {
 		saved := counter.Load()
@@ -36,7 +37,8 @@ func TestShowsUpStats(t *testing.T) {
 		"\n        reminders: made 106, sent 107, dropped 108, deferred 109, cancelled 110" +
 		"\n        stickers and GIFs: sent 111, missed 112, dropped 113" +
 		"\n        rituals: sent 114, silent 115, skipped 116, failed 117" +
-		"\n        community: birthdays sent 118, skipped 119, failed 120; milestones sent 121, skipped 122; welcome-backs sent 123, skipped 124"
+		"\n        community: birthdays sent 118, skipped 119, failed 120; milestones sent 121, skipped 122; welcome-backs sent 123, skipped 124" +
+		"\n        summary: done 125, same 126, shed 127, capped 128, failed 129"
 
 	t.Run("every counter under the heading of the developer's language", func(t *testing.T) {
 		for _, code := range []string{"en", "uk"} {

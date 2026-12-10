@@ -473,6 +473,7 @@ func chatLogWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	}
 	if ctx.EditedMessage == nil {
 		chatLoreAfterLog(ctx, chat.Id, settings, client)
+		chatSummaryAfterLog(ctx, chat.Id, entry.Thread, settings, client)
 	}
 }
 
