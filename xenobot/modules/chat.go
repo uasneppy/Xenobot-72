@@ -97,6 +97,7 @@ func LoadChat(dispatcher *ext.Dispatcher) {
 	helpers.WrapCommand(dispatcher, referendumDesc, chatModule.referendumCommand)
 	helpers.WrapCommand(dispatcher, inspectDesc, chatModule.inspectCommand)
 	helpers.WrapCommand(dispatcher, forgetMeDesc, chatModule.forgetMe)
+	helpers.WrapCommand(dispatcher, aiforgetDesc, chatModule.aiForget)
 	// /memories (Phase 46): the member's private inspector of their notes, its deep link and its buttons.
 	helpers.WrapCommand(dispatcher, memoriesDesc, chatModule.memoriesCommand)
 	RegisterDeepLinkHandler(memDeepLinkPrefix, chatModule.memoriesDeepLinkHandler)
@@ -107,7 +108,7 @@ func LoadChat(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, chatModule.chatLogWatcher).SetAllowEdited(true), chatLogGroup)
 
 	SetModuleEnabled(chatModule.moduleName, true)
-	DefaultHelpRegistry().AltHelpOptions["Chat"] = []string{"conversations", "ask", "xeno", "unrollshort", "unrolllong", "judge", "messagelog", "referendum", "inspect", "forgetme", "memories"}
+	DefaultHelpRegistry().AltHelpOptions["Chat"] = []string{"conversations", "ask", "xeno", "unrollshort", "unrolllong", "judge", "messagelog", "referendum", "inspect", "forgetme", "aiforget", "memories"}
 	log.Info("[Modules] Chat module loaded")
 }
 
@@ -225,4 +226,5 @@ func chatReplyText(c *helpers.CommandContext, key string) {
 func init() {
 	RegisterLegacyModule("Chat", 245, LoadChat)
 	RegisterAnonymousAdminHandler("judge", anonPipelineHandler(judgeDesc, judgeAnon))
+	RegisterAnonymousAdminHandler("aiforget", anonPipelineHandler(aiforgetDesc, chatModule.aiForgetAnon))
 }

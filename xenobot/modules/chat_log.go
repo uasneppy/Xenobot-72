@@ -495,6 +495,9 @@ func chatLogWatch(b *gotgbot.Bot, ctx *ext.Context) {
 		return
 	}
 	if ctx.EditedMessage != nil {
+		if forgotten, fErr := chatSummaryAIForgotten(lookupCtx, client, chat.Id, entry.MessageID); fErr != nil || forgotten {
+			return
+		}
 		_, err = chatLogEdit(client, chat.Id, entry)
 	} else {
 		err = chatLogRecord(client, chat.Id, entry)
