@@ -20,6 +20,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/filters"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/greetings"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/locks"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/lorebook"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/notes"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/pins"
@@ -196,13 +197,14 @@ func TestBackupTypes(t *testing.T) {
 func TestModuleValidation(t *testing.T) {
 	t.Run("AllExportableModules returns expected modules", func(t *testing.T) {
 		modules := AllExportableModules()
-		assert.Len(t, modules, 21)
+		assert.Len(t, modules, 22)
 		assert.Contains(t, modules, BackupModuleAdmin)
 		assert.Contains(t, modules, BackupModuleNotes)
 		assert.Contains(t, modules, BackupModuleFilters)
 		assert.Contains(t, modules, BackupModuleRules)
 		assert.Contains(t, modules, BackupModuleMessages)
 		assert.Contains(t, modules, BackupModulePresence)
+		assert.Contains(t, modules, BackupModuleLorebook)
 	})
 
 	t.Run("IsValidModule validates correctly", func(t *testing.T) {
@@ -210,6 +212,7 @@ func TestModuleValidation(t *testing.T) {
 		assert.True(t, IsValidModule("filters"))
 		assert.True(t, IsValidModule("messages"))
 		assert.True(t, IsValidModule("presence"))
+		assert.True(t, IsValidModule("lorebook"))
 		assert.False(t, IsValidModule("invalid"))
 		assert.False(t, IsValidModule(""))
 		assert.True(t, IsValidModule("rules"))
@@ -395,6 +398,10 @@ func cleanupBackupChat(t *testing.T, chatID int64) {
 		t.Errorf("cleanup failed deleting ChatPresenceArchived: %v", err)
 	}
 	dbcache.DeleteCache(presence.CacheKey(chatID))
+	if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.ChatLorebookEntry{}).Error; err != nil {
+		t.Errorf("cleanup failed deleting ChatLorebookEntry: %v", err)
+	}
+	dbcache.DeleteCache(lorebook.CacheKey(chatID))
 	if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error; err != nil {
 		t.Errorf("cleanup failed deleting Chat: %v", err)
 	}

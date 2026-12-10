@@ -120,6 +120,7 @@ const (
 	BackupModuleLogChannels = "logchannels"
 	BackupModuleMessages    = "messages"
 	BackupModulePresence    = "presence"
+	BackupModuleLorebook    = "lorebook"
 )
 
 func AllExportableModules() []string {
@@ -145,6 +146,7 @@ func AllExportableModules() []string {
 		BackupModuleLogChannels,
 		BackupModuleMessages,
 		BackupModulePresence,
+		BackupModuleLorebook,
 	}
 }
 
@@ -300,3 +302,23 @@ type PresencePortableBackup struct {
 }
 
 type PresenceBackup = SettingBackup[PresencePortableBackup]
+
+// LorebookEntryBackup holds the portable fields of one lorebook entry (omitting id,
+// created_by and updated_at so imports are cleanly chat-scoped).
+type LorebookEntryBackup struct {
+	Title         string   `json:"title"`
+	Keys          []string `json:"keys,omitempty"`
+	SecondaryKeys []string `json:"secondary_keys,omitempty"`
+	Logic         int      `json:"logic"`
+	ChancePct     int      `json:"chance_pct"`
+	Sticky        int      `json:"sticky,omitempty"`
+	Cooldown      int      `json:"cooldown,omitempty"`
+	Delay         int      `json:"delay,omitempty"`
+	Content       string   `json:"content"`
+	Always        bool     `json:"always,omitempty"`
+	Enabled       bool     `json:"enabled"`
+}
+
+type LorebookBackup struct {
+	Entries []LorebookEntryBackup `json:"entries,omitempty"`
+}

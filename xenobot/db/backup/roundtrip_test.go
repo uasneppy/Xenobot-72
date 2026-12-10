@@ -1,6 +1,8 @@
 package backup
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/federations"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/lorebook"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
@@ -233,6 +236,24 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	require.NoError(t, db.DB.Create(&models.ChatEventMessage{
 		ChatID: dstChat, Event: eventmsg.EventKick, Dest: eventmsg.DestGroup, Text: "stale kick",
 	}).Error)
+	_, err := lorebook.Add(context.Background(), srcChat, lorebook.Entry{
+		Title:         "Vault",
+		Keys:          []string{"vault", "убежище"},
+		SecondaryKeys: []string{"door"},
+		Logic:         lorebook.LogicAll,
+		ChancePct:     50,
+		Sticky:        5,
+		Cooldown:      10,
+		Delay:         2,
+		Content:       "Sector 4 manual",
+		Always:        true,
+		Enabled:       false,
+	}, 42)
+	require.NoError(t, err)
+	_, err = lorebook.Add(context.Background(), dstChat, lorebook.Entry{
+		Title: "StaleEntry", Keys: []string{"old"}, ChancePct: 100, Content: "stale", Enabled: true,
+	}, 1)
+	require.NoError(t, err)
 
 	fed, err := federations.CreateFederation(fedOwnerID, "Backup Fed")
 	require.NoError(t, err)
@@ -506,6 +527,26 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	assert.True(t, dstPresenceRow.RitualNight)
 	assert.True(t, dstPresenceRow.RoomMemoryEnabled, "room_memory_enabled is replaced by the source's like every portable field")
 	assert.True(t, dstPresenceRow.SummariesEnabled)
+
+	lbExportedRaw, err := json.Marshal(decoded.Data[BackupModuleLorebook])
+	require.NoError(t, err)
+	assert.NotContains(t, string(lbExportedRaw), `"id"`)
+	assert.NotContains(t, string(lbExportedRaw), "created_by")
+	assert.NotContains(t, string(lbExportedRaw), "updated_at")
+	dstBook, err := lorebook.GetFresh(context.Background(), dstChat)
+	require.NoError(t, err)
+	require.Len(t, dstBook.Entries, 1)
+	assert.Equal(t, "Vault", dstBook.Entries[0].Title)
+	assert.Equal(t, []string{"vault", "убежище"}, dstBook.Entries[0].Keys)
+	assert.Equal(t, []string{"door"}, dstBook.Entries[0].SecondaryKeys)
+	assert.Equal(t, lorebook.LogicAll, dstBook.Entries[0].Logic)
+	assert.Equal(t, 50, dstBook.Entries[0].ChancePct)
+	assert.Equal(t, 5, dstBook.Entries[0].Sticky)
+	assert.Equal(t, 10, dstBook.Entries[0].Cooldown)
+	assert.Equal(t, 2, dstBook.Entries[0].Delay)
+	assert.Equal(t, "Sector 4 manual", dstBook.Entries[0].Content)
+	assert.True(t, dstBook.Entries[0].Always)
+	assert.False(t, dstBook.Entries[0].Enabled)
 }
 
 func TestExportChatDataReturnsDatabaseErrors(t *testing.T) {

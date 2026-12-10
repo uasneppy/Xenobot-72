@@ -1684,7 +1684,7 @@ func TestSettingsLabelLengths(t *testing.T) {
 		// button and the Gestures button.
 		"settings_btn_pr_archive", "settings_btn_pr_gestures",
 	}
-	// The Backup page's 21 exportable module cells (Phase 30, updated Phase 33 with presence): each is drawn with
+	// The Backup page's 22 exportable module cells (Phase 30, updated Phase 33 with presence and Phase 49 with lorebook): each is drawn with
 	// ✅ or ⬜ plus a space and its human-readable backup_module_<name> label (<= 20 code points).
 	backupModuleKeys := []string{
 		"backup_module_admin", "backup_module_antiflood", "backup_module_antiraid", "backup_module_approvals",
@@ -1692,7 +1692,7 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"backup_module_filters", "backup_module_greetings", "backup_module_locks", "backup_module_notes",
 		"backup_module_pins", "backup_module_reactions", "backup_module_reports", "backup_module_rules",
 		"backup_module_warns", "backup_module_federations", "backup_module_logchannels", "backup_module_messages",
-		"backup_module_presence",
+		"backup_module_presence", "backup_module_lorebook",
 	}
 	// The editor's half-width switch cells (Phase 12, UI-SPEC check 2): the template with
 	// {state} replaced by the icon alone is at most 20 code points, so a name is at most 18.

@@ -18,6 +18,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/lorebook"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/memberactivity"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/milestones"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
@@ -54,6 +55,7 @@ var moduleExporters = map[string]func(chatID int64) (interface{}, error){
 	BackupModuleLogChannels: exporter(exportLogChannelsData),
 	BackupModuleMessages:    exporter(exportMessagesData),
 	BackupModulePresence:    exporter(exportPresenceData),
+	BackupModuleLorebook:    exporter(exportLorebookData),
 }
 
 // exporter adapts a typed export function to the moduleExporters signature.
@@ -616,6 +618,8 @@ func importListModule(tx *gorm.DB, chatID int64, module string, data interface{}
 		keys, err = importMessages(tx, chatID, data, report)
 	case BackupModulePresence:
 		keys, err = importPresence(tx, chatID, data, report)
+	case BackupModuleLorebook:
+		keys, err = importLorebook(tx, chatID, data, report)
 	default:
 		return nil, false, nil
 	}
@@ -1162,6 +1166,7 @@ var moduleClearers = map[string]func(tx *gorm.DB, chatID int64) ([]string, error
 	BackupModuleLogChannels: clearLogChannels,
 	BackupModuleMessages:    clearMessages,
 	BackupModulePresence:    clearPresence,
+	BackupModuleLorebook:    clearLorebook,
 }
 
 func clearModuleData(tx *gorm.DB, chatID int64, module string) ([]string, error) {
@@ -1779,4 +1784,67 @@ func importCommunityData(tx *gorm.DB, chatID int64, birthdaysOn, milestonesOn, w
 		}
 	}
 	return nil
+}
+
+func exportLorebookData(chatID int64) (*LorebookBackup, error) {
+	if _, err := backupDB(); err != nil {
+		return nil, err
+	}
+	book, err := lorebook.GetFresh(context.Background(), chatID)
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]LorebookEntryBackup, 0, len(book.Entries))
+	for _, e := range book.Entries {
+		entries = append(entries, LorebookEntryBackup{
+			Title:         e.Title,
+			Keys:          slices.Clone(e.Keys),
+			SecondaryKeys: slices.Clone(e.SecondaryKeys),
+			Logic:         e.Logic,
+			ChancePct:     e.ChancePct,
+			Sticky:        e.Sticky,
+			Cooldown:      e.Cooldown,
+			Delay:         e.Delay,
+			Content:       e.Content,
+			Always:        e.Always,
+			Enabled:       e.Enabled,
+		})
+	}
+	return &LorebookBackup{Entries: entries}, nil
+}
+
+func importLorebook(tx *gorm.DB, chatID int64, payload interface{}, report *ImportReport) ([]string, error) {
+	var data LorebookBackup
+	if err := decodeModuleData(payload, BackupModuleLorebook, &data); err != nil {
+		return nil, err
+	}
+	rows := make([]lorebook.Entry, 0, len(data.Entries))
+	for _, item := range data.Entries {
+		rows = append(rows, lorebook.Entry{
+			Title:         item.Title,
+			Keys:          item.Keys,
+			SecondaryKeys: item.SecondaryKeys,
+			Logic:         item.Logic,
+			ChancePct:     item.ChancePct,
+			Sticky:        item.Sticky,
+			Cooldown:      item.Cooldown,
+			Delay:         item.Delay,
+			Content:       item.Content,
+			Always:        item.Always,
+			Enabled:       item.Enabled,
+		})
+	}
+	skipped, err := lorebook.ReplaceAllTx(tx, chatID, rows, 0)
+	if err != nil {
+		return nil, err
+	}
+	report.Skipped += skipped
+	return []string{lorebook.CacheKey(chatID)}, nil
+}
+
+func clearLorebook(tx *gorm.DB, chatID int64) ([]string, error) {
+	if err := lorebook.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	return []string{lorebook.CacheKey(chatID)}, nil
 }
