@@ -457,7 +457,7 @@ func settingsLorebookOpenEntryScreen(p *settingsPress, id int64, hintPage int, n
 	defer cancel()
 	entry, err := settingsLorebookEntryByID(ctx, p.group.Id, id)
 	if err != nil {
-		log.Warnf("[Settings] lorebook entry %d of chat %d could not be read: %v", id, p.group.Id, err)
+		log.Warnf("[Settings] lorebook entry %d of chat %d could not be read", id, p.group.Id)
 		p.cannotOpen()
 		return nil
 	}
@@ -466,7 +466,7 @@ func settingsLorebookOpenEntryScreen(p *settingsPress, id int64, hintPage int, n
 	}
 	page, err := settingsLorebookEntryPage(ctx, p.group.Id, id)
 	if err != nil {
-		log.Warnf("[Settings] lorebook list of chat %d could not be read: %v", p.group.Id, err)
+		log.Warnf("[Settings] lorebook list of chat %d could not be read", p.group.Id)
 		p.cannotOpen()
 		return nil
 	}
@@ -486,7 +486,7 @@ func settingsLorebookRunSet(p *settingsPress) *settingsScreen {
 	defer cancel()
 	entry, err := settingsLorebookEntryByID(ctx, p.group.Id, id)
 	if err != nil {
-		log.Warnf("[Settings] lorebook entry %d of chat %d could not be read: %v", id, p.group.Id, err)
+		log.Warnf("[Settings] lorebook entry %d of chat %d could not be read", id, p.group.Id)
 		p.cannotOpen()
 		return nil
 	}
@@ -501,7 +501,7 @@ func settingsLorebookRunSet(p *settingsPress) *settingsScreen {
 	}
 	saved, err := settingsLorebookUpdate(ctx, p.group.Id, updated, p.query.From.Id)
 	if err != nil {
-		log.Warnf("[Settings] updating lorebook entry %d of chat %d failed: %v", id, p.group.Id, err)
+		log.Warnf("[Settings] updating lorebook entry %d of chat %d failed", id, p.group.Id)
 		p.answer("", false)
 		return settingsLorebookOpenEntryScreen(p, id, 1, settingsNoticeWarn(settingsText(p.tr, "common_settings_save_failed")))
 	}
@@ -520,7 +520,7 @@ func settingsLorebookRunKeys(p *settingsPress) *settingsScreen {
 	defer cancel()
 	entry, err := settingsLorebookEntryByID(ctx, p.group.Id, id)
 	if err != nil {
-		log.Warnf("[Settings] lorebook entry %d of chat %d could not be read: %v", id, p.group.Id, err)
+		log.Warnf("[Settings] lorebook entry %d of chat %d could not be read", id, p.group.Id)
 		p.cannotOpen()
 		return nil
 	}
@@ -530,7 +530,7 @@ func settingsLorebookRunKeys(p *settingsPress) *settingsScreen {
 	}
 	nonce, err := newSettingsInputNonce()
 	if err != nil {
-		log.Errorf("[Settings] no nonce for a lorebook key wait: %v", err)
+		log.Errorf("[Settings] no nonce for a lorebook key wait in chat %d", p.group.Id)
 		p.answer(settingsText(p.tr, "settings_entries_add_unavailable"), true)
 		return nil
 	}
@@ -546,7 +546,7 @@ func settingsLorebookRunKeys(p *settingsPress) *settingsScreen {
 	})
 	if err != nil {
 		if !errors.Is(err, errSettingsInputUnavailable) {
-			log.Warnf("[Settings] the key wait of user %d could not be written: %v", p.query.From.Id, err)
+			log.Warnf("[Settings] the key wait of user %d for chat %d could not be written: %s", p.query.From.Id, p.group.Id, chatRedisErrClass(err))
 		}
 		p.answer(settingsText(p.tr, "settings_entries_add_unavailable"), true)
 		return nil
@@ -633,7 +633,7 @@ func settingsLorebookTyped(r *settingsInputReply, part settingsListPart) {
 	defer cancel()
 	entry, err := settingsLorebookEntryByID(ctx, r.wait.GroupID, r.wait.EntryID)
 	if err != nil {
-		log.Warnf("[Settings] lorebook entry %d of chat %d could not be read: %v", r.wait.EntryID, r.wait.GroupID, err)
+		log.Warnf("[Settings] lorebook entry %d of chat %d could not be read", r.wait.EntryID, r.wait.GroupID)
 		r.releaseWait(claim)
 		r.refuse(r.text("common_settings_save_failed"))
 		return
@@ -653,8 +653,8 @@ func settingsLorebookTyped(r *settingsInputReply, part settingsListPart) {
 	}
 	saved, err := settingsLorebookUpdate(ctx, r.wait.GroupID, updated, r.user.Id)
 	if err != nil {
-		log.Errorf("[Settings] updating lorebook entry %d (%s) of chat %d failed for user %d: %v",
-			r.wait.EntryID, part.Code, r.wait.GroupID, r.user.Id, err)
+		log.Errorf("[Settings] updating lorebook entry %d (%s) of chat %d failed for user %d",
+			r.wait.EntryID, part.Code, r.wait.GroupID, r.user.Id)
 		r.releaseWait(claim)
 		r.refuse(r.text("common_settings_save_failed"))
 		return

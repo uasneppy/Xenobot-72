@@ -230,6 +230,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   goroutines, zero shutdown drains, zero handler groups and zero `main.go` changes: every new provider call (a continuation, a style retry) runs
   inside the job that made the first call, under `StopChat`'s `chatJobs`, `chatDraining` and `chatContext()`, so the `70 s` webhook worst case and
   `stop_grace_period: 75s` are unchanged. The one migration is `20261210120000_add_avoid_phrases.sql` (see the Data section).
+- Phase 49 (Longer Memory; decisions P49-01 to P49-10) adds zero shutdown drains, zero handler groups and zero `main.go` changes:
+  `chatSummaryQueue` (one worker, capacity 8, `chat_summary.go`, started inside `chatEnsureWorkers()`) shares `chatJobs`, `chatDraining` and
+  `chatContext()` under `StopChat` (a summary write cut off at shutdown writes nothing and its cooldown stays spent), keeping the `70 s` webhook
+  worst case and `stop_grace_period: 75s` unchanged (`TestShutdownEndsChatSummary`).
 - Deploy manifests set `AUTO_MIGRATE=true`; the code default is `false`. Never call `gorm.AutoMigrate` in production code.
 - The Turnstile web captcha is configured in `main` (`registerCaptchaWeb`) when `config.AppConfig.CaptchaWebConfigured()`
   holds: all four of `CAPTCHA_WEB_BASE_URL`, `TELEGRAM_MINI_APP_SHORT_NAME`, `TURNSTILE_SITE_KEY` and
@@ -1803,8 +1807,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - The Backup page (`settings_backup.go`, `backup.go`, page `ba`, `Order` 83, icon `💾`, `settings_page_backup`, Phase 30, BKP-01..03,
   MSG-10) is `PrivateOnly` (`PrivateNoteKey` `settings_bkp_group_note`), `Hidden` in Staff Groups (`settingsBackupHidden`, failing
   closed on fresh DB errors via `settingsBackupVerifyNonStaff`), and has a static zero-I/O `MainState` (`settings_state_backup`).
-  Module selection is stateless via a canonical 21-bit lowercase hex mask `m` (`0`..`1fffff`) mapping bits `0..20` to
-  `backup.AllExportableModules()` (including `"messages"` and `"presence"`), with per-module toggles plus Select all (`m=1fffff`) and Clear (`m=0`)
+  Module selection is stateless via a canonical 22-bit lowercase hex mask `m` (`0`..`3fffff`) mapping bits `0..21` to
+  `backup.AllExportableModules()` (including `"messages"`, `"presence"`, and `"lorebook"`), with per-module toggles plus Select all (`m=3fffff`) and Clear (`m=0`)
   (`P30-04`). Action codes (every `Validate` requires private field `c` in step 1, producing 0 `getChatMember` calls on forged or
   group-menu presses): `bv` (stateless bitmask redraw `m`, `settingsRightAdmin`), `be` (Export selected modules `m`,
   `settingsRightAdminBotAdmin`, refuses `m=0` with `settings_bkp_pick_one`, delegates to `applyBackupExport` under `AcquireExport` and
@@ -4415,6 +4419,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   cache key (`ResetAll` deletes the row and drops the key). The prefix `chat_advanced_thresholds:` is listed in `skipLocal`
   (`xenobot/db/cache/local.go`, `TestSkipLocalAdvancedThresholdsKey`) so changes act on the next relevant event on every replica with
   0 DB round trips on warm hot paths.
+- `chat_topic_summaries`, `chat_lorebook`, and `chat_presence.summaries_enabled` (migration `20261211120000_add_summaries_and_lorebook.sql`, Phase 49):
+  `chat_topic_summaries` (`(chat_id, thread_id)` PK, `summary` 1..1000 chars, `last_log_id`, `updated_at`; updated atomically via compare-and-swap
+  `topicsummary.ReplaceIf`), `chat_lorebook` (`id BIGSERIAL`, unique `(chat_id, title)`, `keys` / `secondary_keys`, `logic` 0..2, `content` 1..1000 runes,
+  `always`, `chance_pct` 1..100, `sticky`/`cooldown`/`delay` 0..50, `enabled`; max 50/chat; read through `skipLocal` Redis cache `chat_lorebook:<chat>`,
+  dropped on every write; `TestSkipLocalLorebookKey`), and `chat_presence.summaries_enabled` (msgpack tag `sm`, `presence.SetSummariesEnabled`).
+  Summary cooldown/daily/budget keys: `xenobot:chat:{<chat>}:sum:n:<thread>`, `...:sum:cd:<thread>`, `...:sum:day:<thread>:<yyyymmdd>`,
+  `xenobot:chat:sum:b:{c:<chat>,g}:<hour>`; `/aiforget` 7d marker `xenobot:chat:{<chat>}:aiforgot:<msg>`; lorebook timing `xenobot:presence:{<chat>}:lb:n:<thread>`
+  and `...:lb:<thread>` (24h idle).
 - `UpdateRecord` skips zero values. Use `UpdateRecordWithZeroValues` to write `false`/`0`/`""`. Both return
   `gorm.ErrRecordNotFound` when no row matched.
 - Check `TableName()` before raw SQL: `ConnectionSettings→connection` (per user), `ConnectionChatSettings→
@@ -8507,6 +8519,38 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     `TestChatApplyAvoidedWholeWords`, `TestChatAvoidedReplies`, `TestChatAvoidedSilentShedsReply`, `TestChimeAvoided`; `TestSettingsAvoided`,
     `TestSettingsAvoidedForged`, `TestSettingsAuthorityAvoided`, `TestSettingsAvoidedStaffGroup`, `TestSettingsAvoidedCallbackBytes`,
     `TestSettingsAvoidedPageFitsEveryLocale` and `TestPhase48Codes`.
+- Phase 49 (**Longer Memory**; decisions P49-01 to P49-10 in `docs/superpowers/specs/2026-12-09-phases-48-50-deeper-context-design.md`): zero
+  shutdown drains, zero handler groups, zero `main.go` changes, zero Go dependencies, and `xenobot/modules/copy_settings.go` untouched.
+  - **Rolling topic summaries (P49-01, P49-02, P49-10):** `chatSummaryQueue` (`chat_summary.go`, 1 worker, cap 8 under `StopChat`) fires on the
+    message log ring once every `chatSummaryThreshold` (60) member messages per topic (`chatSummaryCooldown` 30 m, `chatSummaryDayCap` 12/day/topic,
+    budget `sum:b` 4/hr/group and 200/hr global). Pre-call and pre-CAS check both `forgot:<user>` and `aiforgot:<msg>` markers (failing closed if
+    unreadable) and write atomically via `topicsummary.ReplaceIf` without naming members (`chatprompt.SummaryDynamic/User`, max 1000 chars); stats
+    sit in `showsup_stats.go` (`xenobot_showsup_events_total`). Read in `Background` (`chatBackgroundOf`, `chatprompt.SummarySection`) by
+    conversation replies (`chat_prompt.go`) and chime-ins (`chat_chime.go`) only — never briefs, `/judge`, reactions or toys. Controlled by admin
+    switch **Summaries** (`su`, `tg` v=0/1, `chat_presence.summaries_enabled` msgpack `sm`, needs Conversations + Message log) on Remembers (`pm`,
+    now 7 rows `[1 1 1 1 1 2]` with lore stored); Off deletes summaries, and `PresencePortableBackup` carries `summaries_enabled` (`omitempty`).
+    **P49-10 (`/forgetme`):** `/forgetme` (`chat.go`) now also deletes the member's entries from the group's log ring (`chatLogDeleteUser`) and
+    clears the group's topic summaries (a failure returns `chat_forgetme_failed`), while a seen leave touches neither.
+  - **`/aiforget` (P49-03):** registered via `helpers.WrapCommand` (`Disableable`, `CheckDisabled("aiforget")`, `RequireGroup()`, works regardless of
+    AI switches, `AnonymousAdminHandler` supported). Reply by message author or live creator/admin writes the 7d marker
+    `xenobot:chat:{<chat>}:aiforgot:<msg>` and deletes the entry from log ring, topic/general transcripts, and clears that topic's summary (any
+    failure returns `chat_aiforget_failed`), queued for command auto-deletion without deleting the group message itself (`chat_aiforget.go`).
+  - **Keyword lorebook (P49-04..P49-09):** `chat_lorebook` (migration `20261211120000_add_summaries_and_lorebook.sql`, `skipLocal` key
+    `chat_lorebook:<chat>`, max 50 entries, unique `(chat_id, title)`), pure matcher `lorebookMatch` (`lorebook_match.go`: message + quote + newest 2
+    turns, whole-word Unicode boundary matching, `always` entries -> `Background`, keyword hits -> `User` outside memory notes, max 5 entries /
+    2500 runes total always-first, no recursion, per-topic counter `lb:n:<thread>` & timing hash `lb:<thread>` in `lorebook_run.go`), read by replies
+    and chime-ins only (never briefs or `/judge`).
+  - **Settings & Backup (`OffMain`, `lb`, 22-bit mask `3fffff`):** `settingsPage.OffMain` (`settings_pages.go`) skips `lb` on Main so
+    `settingsMainOwnerRows == 17` is unchanged while `len(settingsPages) == 32`; Personality `pf` pairs `[📚 Lorebook | 🧠 Remembers]` (`[1 1 1 2 2 1 2 2]`).
+    Lorebook list & entry page `lb` (`settings_lorebook.go`, `settingsRightChangeInfo`, `Hidden` in Staff Groups fail closed) uses verified
+    collision-free codes `ug` (pager), `ux` (delete ask), `ud` (delete Yes), `un` (2-step add: `t` title then `c` content), `uc` (cancel), `ue` (open entry),
+    `us` (set `lg/al/en/ch/sk/cd/dl`), `uk` (`k/s` typed parts `Step: 0` carrying wait hash field `e` via `settingsInputSetEntry`).
+    `BackupModuleLorebook = "lorebook"` (`xenobot/db/backup`) is the 22nd exportable module (`settingsBackupAllMask = 0x3fffff`, `m=0..3fffff`).
+  - **Tests:** `TestLongMemoryMigrationStatements`, `TestLongMemoryMigrationDefaults`, `TestTopicSummaryReplaceIf`, `TestTopicSummaryConcurrentCAS`
+    and `TestLorebookConstraints` (`make test-postgres-integrity`); `TestSkipLocalLorebookKey`; `TestChatSummary*`, `TestShutdownEndsChatSummary`,
+    `TestAIForget*`, `TestForgetMe*`, `TestLorebook*`, `TestSettingsLorebook*`, `TestSettingsInputEntryField`, `TestBackupLorebook`,
+    `TestAllModulesRoundTripEveryMeaningfulField`, `TestSettingsBackup*` (`3fffff`), `TestLongMemoryLogsCarryIDsOnly`,
+    `TestLongMemoryRequestIsMinimal`, and `TestLongMemoryEndToEnd`.
 
 ## Commits
 
