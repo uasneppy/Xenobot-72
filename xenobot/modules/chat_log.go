@@ -198,6 +198,38 @@ func chatLogNewestID(ctx context.Context, client *redis.Client, chatID int64) (i
 	return int64(top[0].Score), nil
 }
 
+// chatLogDeleteUserScript scans KEYS[1] and removes every JSON entry whose 'u' equals tonumber(ARGV[1]), returning the count removed.
+var chatLogDeleteUserScript = redis.NewScript(`
+local items = redis.call('ZRANGE', KEYS[1], 0, -1)
+local target = tonumber(ARGV[1])
+local removed = 0
+for i = 1, #items do
+	local ok, doc = pcall(cjson.decode, items[i])
+	if ok and type(doc) == 'table' and tonumber(doc['u']) == target then
+		removed = removed + redis.call('ZREM', KEYS[1], items[i])
+	end
+end
+return removed
+`)
+
+// chatLogDeleteUserFor deletes every entry belonging to userID from chatID's log ring; a variable only so tests can fail it.
+var chatLogDeleteUserFor = chatLogDeleteUser
+
+// chatLogDeleteUser removes every logged message of userID from chatID's ring via one Lua script using cjson.
+// When client is nil or userID <= 0 it returns (0, nil).
+func chatLogDeleteUser(ctx context.Context, client *redis.Client, chatID, userID int64) (int, error) {
+	if client == nil || userID <= 0 {
+		return 0, nil
+	}
+	rCtx, cancel := context.WithTimeout(ctx, chatLogReadTimeout)
+	defer cancel()
+	removed, err := chatLogDeleteUserScript.Run(rCtx, client, []string{chatLogKey(chatID)}, strconv.FormatInt(userID, 10)).Int()
+	if err != nil {
+		return 0, err
+	}
+	return removed, nil
+}
+
 func chatLogZRevRange(ctx context.Context, client *redis.Client, chatID, start, stop int64) ([]string, error) {
 	return client.ZRangeArgs(ctx, redis.ZRangeArgs{
 		Key:   chatLogKey(chatID),
