@@ -97,6 +97,8 @@ type chatJob struct {
 	// lore is the group's lore items, read by chatProcessJob when the group has lore switched on; the
 	// request builder puts them first in the user text as untrusted background.
 	lore []string
+	// summary is the topic's rolling summary, read alongside lore for Background (Phase 49).
+	summary string
 	// banterKind is "sticker" or "gif" for a bare sticker or GIF that replies to the bot (Phase 39, P39-11), else
 	// empty: only then does the job try an answer in kind. banterEmoji is the incoming sticker's emoji for mood matching.
 	banterKind  string
@@ -477,6 +479,7 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 		job.memoryNotes = chatMemoryNotesFor(ctx, job.chatID, job.userID)
 	}
 	job.lore = chatLoreFor(ctx, job.chatID)
+	job.summary = chatSummaryFor(ctx, job.chatID, job.threadID)
 	if !job.activeFloor {
 		chatSendTyping(ctx, job.bot, *job)
 	}

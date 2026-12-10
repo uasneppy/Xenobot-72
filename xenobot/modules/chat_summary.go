@@ -521,3 +521,20 @@ func chatSummaryProcessTask(task chatSummaryTask) {
 		showsUpCount(&chatSummaryDoneCount, "summary", "done")
 	}
 }
+
+// chatSummaryFor returns the stored rolling summary for (chatID, threadID), or "" when Summaries
+// is off, the group is a Staff Group, or the read fails (2 s bound).
+func chatSummaryFor(ctx context.Context, chatID, threadID int64) string {
+	if chatID == 0 || !chatSummaryLive(ctx, chatID) {
+		return ""
+	}
+	readCtx, cancel := context.WithTimeout(ctx, chatSummaryReadTimeout)
+	defer cancel()
+	got, err := chatSummaryRead(readCtx, chatID, threadID)
+	if err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "thread_id": threadID}).
+			Debug("[Chat] the topic summary could not be read for prompt")
+		return ""
+	}
+	return got.Text
+}

@@ -10,12 +10,15 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/topicsummary"
@@ -504,3 +507,204 @@ func TestChatSummaryGuards(t *testing.T) {
 		}
 	}
 }
+
+func chatSummaryCountReads(t *testing.T) *atomic.Int64 {
+	t.Helper()
+	var reads atomic.Int64
+	real := chatSummaryRead
+	chatSwap(t, &chatSummaryRead, func(ctx context.Context, chatID, threadID int64) (topicsummary.Summary, error) {
+		reads.Add(1)
+		return real(ctx, chatID, threadID)
+	})
+	return &reads
+}
+
+func TestChatSummaryInBackground(t *testing.T) {
+	ctx := context.Background()
+	const (
+		topic0Summary = "Topic zero main hall gossip"
+		topic7Summary = "Topic seven agreed on Friday migration"
+		loreItem      = "Fridays are quiz night"
+	)
+
+	t.Run("reply carries topic 7 summary first then lore", func(t *testing.T) {
+		env := newChatSummaryEnv(t)
+		t.Cleanup(func() { _ = grouplore.DeleteChat(ctx, env.chatID) })
+		if err := presence.SetLoreEnabled(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := grouplore.ReplaceIf(ctx, env.chatID, grouplore.Lore{}, []string{loreItem}, 1); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := topicsummary.ReplaceIf(ctx, env.chatID, 0, topicsummary.Summary{}, topic0Summary, 1); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := topicsummary.ReplaceIf(ctx, env.chatID, 7, topicsummary.Summary{}, topic7Summary, 2); err != nil {
+			t.Fatal(err)
+		}
+
+		msg := env.mention(env.member("Alice"), "what did we pick?")
+		msg.IsTopicMessage = true
+		msg.MessageThreadId = 7
+		env.deliver(msg)
+
+		calls := env.provider.calls()
+		if len(calls) != 1 {
+			t.Fatalf("provider calls = %d, want 1", len(calls))
+		}
+		req := calls[0]
+		sumIdx := strings.Index(req.Background, topic7Summary)
+		loreIdx := strings.Index(req.Background, loreItem)
+		if sumIdx < 0 || loreIdx < 0 || sumIdx >= loreIdx {
+			t.Fatalf("Background order invalid (sumIdx=%d loreIdx=%d):\n%s", sumIdx, loreIdx, req.Background)
+		}
+		if strings.Contains(req.Background, topic0Summary) {
+			t.Errorf("topic 7 reply leaked topic 0 summary:\n%s", req.Background)
+		}
+		for _, field := range []string{req.User, req.Static, req.Dynamic} {
+			if strings.Contains(field, topic7Summary) {
+				t.Errorf("summary leaked outside Background: %s", field)
+			}
+		}
+	})
+
+	t.Run("chime-in carries topic 7 summary first then lore", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeSometimes)
+		settingsPresenceCleanup(t, env.chatID)
+		t.Cleanup(func() {
+			_ = topicsummary.DeleteChat(ctx, env.chatID)
+			_ = grouplore.DeleteChat(ctx, env.chatID)
+		})
+		if err := presence.SetSummariesEnabled(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := presence.SetLoreEnabled(ctx, env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := grouplore.ReplaceIf(ctx, env.chatID, grouplore.Lore{}, []string{loreItem}, 1); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := topicsummary.ReplaceIf(ctx, env.chatID, 0, topicsummary.Summary{}, topic0Summary, 1); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := topicsummary.ReplaceIf(ctx, env.chatID, 7, topicsummary.Summary{}, topic7Summary, 2); err != nil {
+			t.Fatal(err)
+		}
+
+		msg := env.message(env.member("Alice"), chimeEligibleText)
+		msg.IsTopicMessage = true
+		msg.MessageThreadId = 7
+		job := env.job(msg, chatprompt.ChimeMessage, presence.ChimeModeSometimes)
+		job.threadID = 7
+		req := chatChimeRequest(ctx, job, nil, nil)
+
+		sumIdx := strings.Index(req.Background, topic7Summary)
+		loreIdx := strings.Index(req.Background, loreItem)
+		if sumIdx < 0 || loreIdx < 0 || sumIdx >= loreIdx {
+			t.Fatalf("chime Background order invalid (sumIdx=%d loreIdx=%d):\n%s", sumIdx, loreIdx, req.Background)
+		}
+		if strings.Contains(req.Background, topic0Summary) {
+			t.Errorf("chime in topic 7 leaked topic 0 summary:\n%s", req.Background)
+		}
+		for _, field := range []string{req.User, req.Static, req.Dynamic} {
+			if strings.Contains(field, topic7Summary) {
+				t.Errorf("summary leaked outside chime Background: %s", field)
+			}
+		}
+	})
+}
+
+func TestChatSummaryOffChangesNothing(t *testing.T) {
+	ctx := context.Background()
+	build := func(env *chatEnv) chatRequest {
+		t.Helper()
+		job := chatJob{
+			chatID: env.chatID, chatTitle: "Lab", userID: 7, messageID: 99, threadID: 7,
+			turn: chatprompt.Turn{Name: "Ann", Text: "hello bot"}, provider: chatconv.ProviderAnthropic,
+			memoryNotes: []string{"Ann likes tea"},
+		}
+		job.lore = chatLoreFor(ctx, env.chatID)
+		job.summary = chatSummaryFor(ctx, env.chatID, job.threadID)
+		return chatBuildRequest(ctx, job, "xeno_bot", nil, nil, chatDownloadedMedia{})
+	}
+
+	t.Run("summaries switch off", func(t *testing.T) {
+		env := newChatEnv(t)
+		settingsPresenceCleanup(t, env.chatID)
+		chatLogTurnOn(t, env)
+		t.Cleanup(func() { _ = topicsummary.DeleteChat(ctx, env.chatID) })
+
+		base := build(env)
+		if _, err := topicsummary.ReplaceIf(ctx, env.chatID, 7, topicsummary.Summary{}, "Stored summary.", 1); err != nil {
+			t.Fatal(err)
+		}
+		reads := chatSummaryCountReads(t)
+		got := build(env)
+		if got.Background != base.Background || got.User != base.User || got.Static != base.Static || got.Dynamic != base.Dynamic {
+			t.Errorf("stored summary changed request while switch off")
+		}
+		if reads.Load() != 0 {
+			t.Errorf("summary reads = %d, want 0 with switch off", reads.Load())
+		}
+	})
+
+	t.Run("message log off", func(t *testing.T) {
+		env := newChatSummaryEnv(t)
+		if _, err := topicsummary.ReplaceIf(ctx, env.chatID, 7, topicsummary.Summary{}, "Stored summary.", 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := chatconv.SetLogEnabled(ctx, env.chatID, false, 1); err != nil {
+			t.Fatal(err)
+		}
+		base := build(env)
+		reads := chatSummaryCountReads(t)
+		got := build(env)
+		if got.Background != base.Background || got.User != base.User || got.Static != base.Static || got.Dynamic != base.Dynamic {
+			t.Errorf("request changed with message log off")
+		}
+		if reads.Load() != 0 {
+			t.Errorf("summary reads = %d, want 0 with message log off", reads.Load())
+		}
+	})
+}
+
+func TestChatSummaryNotInBriefs(t *testing.T) {
+	ctx := context.Background()
+	env := newChatSummaryEnv(t)
+	if err := presence.SetReferendumEnabled(ctx, env.chatID, true, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := topicsummary.ReplaceIf(ctx, env.chatID, 0, topicsummary.Summary{}, "Secret topic summary.", 1); err != nil {
+		t.Fatal(err)
+	}
+	reads := chatSummaryCountReads(t)
+
+	alice := env.member("Alice")
+	bob := env.member("Bob")
+	admin := env.judgeAdmin("Mod")
+	m1 := env.message(alice, "first point about deployments")
+	m2 := env.message(bob, "second point about rollbacks")
+	env.deliver(m1)
+	env.deliver(m2)
+
+	env.provider.script(chatAnswerText("Brief answer."))
+	env.deliver(env.briefCommand(alice, m1))
+
+	env.provider.script(chatAnswerText("Mod verdict."))
+	env.deliver(env.commandMessage(admin, "/judge", m1))
+
+	refCmd := env.message(alice, "/referendum Friday release?")
+	refCmd.Entities = []gotgbot.MessageEntity{{Type: "bot_command", Offset: 0, Length: int64(len("/referendum"))}}
+	env.provider.script(chatAnswerText(`{"question":"Release on Friday?","options":["Yes","No"]}`))
+	env.deliver(refCmd)
+
+	if reads.Load() != 0 {
+		t.Errorf("summary reads during brief/judge/referendum = %d, want 0", reads.Load())
+	}
+	for i, call := range env.provider.calls() {
+		if strings.Contains(call.Background+call.User+call.Static+call.Dynamic, "Secret topic summary.") {
+			t.Errorf("call %d carried topic summary", i)
+		}
+	}
+}
+

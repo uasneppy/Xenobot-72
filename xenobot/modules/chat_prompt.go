@@ -302,11 +302,17 @@ func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambi
 			SpeakerTrust: trust,
 		}),
 		User:        user(media.mediaNotes(job.audioSeen)),
-		Background:  chatprompt.LoreSection(job.lore),
+		Background:  chatBackgroundOf(job.summary, job.lore, nil),
 		Attachments: media.Attachments,
 	}
 	if len(media.Attachments) > 0 {
 		req.UserNoMedia = user(media.noMediaNotes(job.audioSeen))
 	}
 	return req
+}
+
+// chatBackgroundOf builds the cacheable user Background in fixed order: topic rolling summary,
+// group lore, then always-on lorebook entries.
+func chatBackgroundOf(summary string, lore []string, always []chatprompt.LorebookItem) string {
+	return chatprompt.SummarySection(summary) + chatprompt.LoreSection(lore) + chatprompt.LorebookSection(always)
 }
