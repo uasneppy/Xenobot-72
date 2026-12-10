@@ -280,7 +280,8 @@ func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambi
 	replyLanguage := chatprompt.ReplyLanguageName(code, language)
 	date := time.Now().In(chatClock(ctx, job.chatID)).Format("2006-01-02")
 	user := func(notes []string) string {
-		text := chatprompt.UserWithMemory(job.memoryNotes, chatprompt.UserWithMediaReminder(ambient, history, job.quoted, job.turn, media.Files, notes, chatprompt.PersonaReminder(code)))
+		inner := chatprompt.UserWithMemory(job.memoryNotes, chatprompt.UserWithMediaReminder(ambient, history, job.quoted, job.turn, media.Files, notes, chatprompt.PersonaReminder(code)))
+		text := chatprompt.UserWithLorebook(job.lorebookHits, inner)
 		if job.activeFloor {
 			text += "\n\n" + chatprompt.ActiveFloorNote
 		}
@@ -302,7 +303,7 @@ func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambi
 			SpeakerTrust: trust,
 		}),
 		User:        user(media.mediaNotes(job.audioSeen)),
-		Background:  chatBackgroundOf(job.summary, job.lore, nil),
+		Background:  chatBackgroundOf(job.summary, job.lore, job.lorebookAlways),
 		Attachments: media.Attachments,
 	}
 	if len(media.Attachments) > 0 {

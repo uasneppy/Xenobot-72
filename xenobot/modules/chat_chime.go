@@ -118,6 +118,9 @@ type chatChimeJob struct {
 	// memoryNotes are the triggering speaker's own notes of this group, read by chatChimeDecide only while the
 	// owner's Memories switch is on and the speaker was not forgotten (MEM-01).
 	memoryNotes []string
+	// lorebookAlways and lorebookHits are matched admin-written lorebook entries (Phase 49).
+	lorebookAlways []chatprompt.LorebookItem
+	lorebookHits   []chatprompt.LorebookItem
 }
 
 func chatChimeEnsureWorkers() {
@@ -571,7 +574,13 @@ func chatChimeDecide(ctx, root context.Context, client *redis.Client, job chatCh
 	}
 	dropItems := chatChimeLoadDropItems(ctx, &job)
 	job.memoryNotes = chatChimeMemoryNotes(ctx, client, job)
-	request := chatChimeRequestWithMedia(ctx, job, entries, chatReadHistoryEntriesThread(ctx, client, job.chatID, job.threadID), media)
+	transcript := chatReadHistoryEntriesThread(ctx, client, job.chatID, job.threadID)
+	before, _ := chimeConversation(job, entries, transcript)
+	job.lorebookAlways, job.lorebookHits = lorebookFor(ctx, client, job.chatID, job.threadID, lorebookScan{
+		Message: job.turn.Text,
+		Turns:   lorebookScanTurns(before),
+	})
+	request := chatChimeRequestWithMedia(ctx, job, entries, transcript, media)
 
 	answer, err := chatConverse(ctx, root, chatCall{Lane: "chime", ChatID: job.chatID}, job.provider, request)
 	if err != nil {
@@ -770,7 +779,7 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 	lore := chatLoreFor(ctx, job.chatID)
 	summary := chatSummaryFor(ctx, job.chatID, job.threadID)
 	wrapUser := func(body string) string {
-		user := chatprompt.UserWithMemory(job.memoryNotes, body)
+		user := chatprompt.UserWithLorebook(job.lorebookHits, chatprompt.UserWithMemory(job.memoryNotes, body))
 		if dropNote := chatprompt.ChimeMediaDropNote(job.dropMoods); dropNote != "" {
 			user += "\n\n" + dropNote
 		}
@@ -787,7 +796,7 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 			Tone: voice.Tone, Card: voice.Card, Style: voice.Style, ReplyLanguage: replyLanguage,
 		}, job.kind),
 		MaxTokens:  chatprompt.ChimeMaxTokens,
-		Background: chatBackgroundOf(summary, lore, nil),
+		Background: chatBackgroundOf(summary, lore, job.lorebookAlways),
 	}
 	if job.media != nil {
 		contextLines := make([]string, 0, len(before))

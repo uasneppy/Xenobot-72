@@ -99,6 +99,11 @@ type chatJob struct {
 	lore []string
 	// summary is the topic's rolling summary, read alongside lore for Background (Phase 49).
 	summary string
+	// lorebookAlways and lorebookHits are matched admin-written lorebook entries (Phase 49).
+	lorebookAlways []chatprompt.LorebookItem
+	lorebookHits   []chatprompt.LorebookItem
+	// staffMemo caches presenceIsStaffGroup(job.chatID) across steps of one reply job.
+	staffMemo *bool
 	// banterKind is "sticker" or "gif" for a bare sticker or GIF that replies to the bot (Phase 39, P39-11), else
 	// empty: only then does the job try an answer in kind. banterEmoji is the incoming sticker's emoji for mood matching.
 	banterKind  string
@@ -491,6 +496,17 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 	if job.quotedFromBot && job.quotedMessageID > 0 && chatTurnShown(turnIDs, job.quotedMessageID) {
 		job.quoted = nil
 	}
+	quoteText := ""
+	if job.quoted != nil {
+		quoteText = job.quoted.Text
+	}
+	if !chatJobIsStaffGroup(job) {
+		job.lorebookAlways, job.lorebookHits = lorebookForChat(ctx, client, job.chatID, job.threadID, lorebookScan{
+			Message: job.turn.Text,
+			Quote:   quoteText,
+			Turns:   lorebookScanTurns(history),
+		})
+	}
 	job.recentBot = chatRecentBotTexts(history)
 	ambient := chatAmbientContextTurns(ctx, client, *job, historyIDs)
 	media, ok := chatLoadMediaForJob(ctx, root, client, *job)
@@ -776,12 +792,20 @@ func chatJobPresence(ctx context.Context, job *chatJob) (presence.Settings, erro
 	return job.pres.settings, job.pres.err
 }
 
+func chatJobIsStaffGroup(job *chatJob) bool {
+	if job.staffMemo == nil {
+		v := presenceIsStaffGroup(job.chatID)
+		job.staffMemo = &v
+	}
+	return *job.staffMemo
+}
+
 // chatAmbientContextTurns returns recent same-thread room chatter when both Owner
 // (conv.Enabled && conv.LogEnabled) and Admin (pres.AmbientContext) settings consent and the
 // chat is not a Staff Group. Entries matching the triggering message, its quoted target, or any
 // turn already in conversation history are deduplicated out. Errors degrade silently to nil.
 func chatAmbientContextTurns(ctx context.Context, client *redis.Client, job chatJob, historyIDs map[int64]bool) []chatprompt.Turn {
-	if client == nil || presenceIsStaffGroup(job.chatID) {
+	if client == nil || chatJobIsStaffGroup(&job) {
 		return nil
 	}
 	conv, err := chatSettingsLookup(ctx, job.chatID)
