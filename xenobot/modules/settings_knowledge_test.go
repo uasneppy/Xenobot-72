@@ -28,6 +28,13 @@ func newSettingsKnowledgeEnv(t *testing.T, recall bool) *settingsListEnv {
 	if err := chatconv.SetRecallEnabled(context.Background(), env.chat.Id, recall, 1); err != nil {
 		t.Fatalf("SetRecallEnabled: %v", err)
 	}
+	// The embed worker needs Conversations and the Message log too, so the Add gate asks for them.
+	if err := chatconv.SetEnabled(context.Background(), env.chat.Id, true, 1); err != nil {
+		t.Fatalf("SetEnabled: %v", err)
+	}
+	if err := chatconv.SetLogEnabled(context.Background(), env.chat.Id, true, 1); err != nil {
+		t.Fatalf("SetLogEnabled: %v", err)
+	}
 	t.Cleanup(func() { _ = knowledgebase.DeleteChat(context.Background(), env.chat.Id) })
 	chatSwap(t, &settingsKnowledgeConvFresh, settingsKnowledgeConvFresh)
 	chatSwap(t, &settingsKnowledgeDownload, settingsKnowledgeDownload)

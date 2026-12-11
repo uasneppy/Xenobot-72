@@ -133,7 +133,7 @@ func settingsKnowledgeAddGate(p *settingsPress) *settingsScreen {
 		p.answer(settingsText(p.tr, "settings_cannot_open_alert"), true)
 		return &settingsScreen{Text: settingsText(p.tr, "settings_cannot_open")}
 	}
-	if !settings.RecallEnabled {
+	if !settingsKnowledgeRecallLive(settings) {
 		return settingsKnowledgeGateScreen(p, "settings_kb_need_recall")
 	}
 	if !chatRecallKeySet() {
@@ -249,7 +249,7 @@ func settingsKnowledgeTyped(r *settingsInputReply, _ settingsListPart) {
 		r.keep("settings_check_failed")
 		return
 	}
-	if !liveSettings.RecallEnabled {
+	if !settingsKnowledgeRecallLive(liveSettings) {
 		r.end("settings_kb_need_recall")
 		return
 	}
@@ -278,7 +278,7 @@ func settingsKnowledgeTyped(r *settingsInputReply, _ settingsListPart) {
 	}
 	r.finishWait(claim)
 	for i, chunkID := range chunkIDs {
-		chatEmbedOffer(chatEmbedTask{chatID: chatID, kbChunkID: chunkID, kbText: chunks[i]})
+		chatEmbedOfferKB(chatID, chunkID, chunks[i]) // a refused offer is picked up by the sweep
 	}
 	log.WithFields(log.Fields{"chat_id": chatID, "user_id": r.user.Id, "chunks": len(chunkIDs)}).
 		Info("[Settings] a knowledge document was added")
@@ -323,4 +323,10 @@ func settingsKnowledgeDef() settingsListDef {
 
 func init() {
 	registerSettingsList(settingsKnowledgeDef())
+}
+
+// settingsKnowledgeRecallLive is the part of the embed worker's gate the stored setting decides: Conversations,
+// the Message log and the owner's recall switch must all be on, or the chunks of a new document would be shed.
+func settingsKnowledgeRecallLive(s chatconv.Settings) bool {
+	return s.Enabled && s.LogEnabled && s.RecallEnabled
 }

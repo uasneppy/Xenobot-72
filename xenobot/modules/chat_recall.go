@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -246,6 +247,9 @@ func chatEmbedWorker() {
 	for task := range chatEmbedQueue {
 		func() {
 			defer chatJobs.finish()
+			if task.kbChunkID != 0 {
+				defer chatEmbedKBInflight.Delete(task.kbChunkID)
+			}
 			defer error_handling.RecoverFromPanic("chatEmbedProcess", "Chat")
 			if chatContext().Err() != nil {
 				showsUpCount(&chatEmbedShedCount, "embed", "shed")
@@ -273,6 +277,65 @@ func chatEmbedEnqueue(task chatEmbedTask) bool {
 		log.WithFields(log.Fields{"chat_id": task.chatID, "thread_id": task.threadID}).
 			Debug("[Chat] embed queue full, chunk shed")
 		return false
+	}
+}
+
+// chatEmbedKBInflight holds the knowledge chunk IDs offered on this replica and not yet processed, so the
+// re-offer sweep never queues a chunk twice.
+var chatEmbedKBInflight sync.Map
+
+// chatEmbedOfferKB offers one knowledge chunk to the embed queue once. It reports whether the chunk is now
+// queued; a refused offer is left to the sweep, which offers again every tick until the chunk has its embedding.
+func chatEmbedOfferKB(chatID, chunkID int64, text string) bool {
+	if _, loaded := chatEmbedKBInflight.LoadOrStore(chunkID, struct{}{}); loaded {
+		return true
+	}
+	if !chatEmbedOffer(chatEmbedTask{chatID: chatID, kbChunkID: chunkID, kbText: text}) {
+		chatEmbedKBInflight.Delete(chunkID)
+		return false
+	}
+	return true
+}
+
+const (
+	// chatEmbedKBSweepScan is how many pending knowledge chunks one sweep reads.
+	chatEmbedKBSweepScan = 200
+	// chatEmbedKBSweepOffers is the most chunks one sweep offers, well under the queue capacity.
+	chatEmbedKBSweepOffers = 8
+)
+
+// runKnowledgeEmbedSweepCycle offers again the knowledge chunks that still wait for an embedding: the ones the
+// embed queue shed at capacity, the ones a restart or a budget refusal cut off, and the ones stored while a
+// switch was off. It runs inside the Shows Up tick (no new loop) and offers only for chats where recall is live.
+func runKnowledgeEmbedSweepCycle(ctx context.Context) {
+	if ctx.Err() != nil || chatDraining.Load() || !chatRecallKeySet() || len(chatEmbedQueue) > 0 {
+		return
+	}
+	record, cancel := showsUpRecordContext(ctx)
+	defer cancel()
+	pending, err := knowledgebase.Pending(record, chatEmbedKBSweepScan)
+	if err != nil {
+		log.Debug("[Chat] the pending knowledge chunk read failed")
+		return
+	}
+	live := map[int64]bool{}
+	offered := 0
+	for _, chunk := range pending {
+		if offered >= chatEmbedKBSweepOffers {
+			return
+		}
+		ok, known := live[chunk.ChatID]
+		if !known {
+			ok = chatRecallSwitchesOn(record, chunk.ChatID, chatRecallConvFresh)
+			live[chunk.ChatID] = ok
+		}
+		if !ok {
+			continue
+		}
+		if !chatEmbedOfferKB(chunk.ChatID, chunk.ID, chunk.Text) {
+			return
+		}
+		offered++
 	}
 }
 

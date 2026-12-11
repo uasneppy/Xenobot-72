@@ -6,7 +6,9 @@ package knowledgebase
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -32,6 +34,10 @@ const (
 	chunkRunes = 1500
 	chunkStep  = 1350
 )
+
+// nonPostgresAddMu serializes Add on non-Postgres drivers (SQLite in unit tests), where
+// pg_advisory_xact_lock is unavailable.
+var nonPostgresAddMu sync.Mutex
 
 var (
 	errNoDatabase    = errors.New("database not initialized")
@@ -111,7 +117,18 @@ func Add(ctx context.Context, chatID int64, title string, data []byte, by int64)
 	var docID int64
 	var chunkIDs []int64
 	result := Added
+	if db.DB.Name() != "postgres" {
+		nonPostgresAddMu.Lock()
+		defer nonPostgresAddMu.Unlock()
+	}
 	err = db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Two concurrent adds must not both see 4 documents: serialize the count and the insert per chat.
+		if tx.Name() == "postgres" {
+			lockKey := fmt.Sprintf("xenobot:chat_kb_docs:%d", chatID)
+			if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", lockKey).Error; err != nil {
+				return err
+			}
+		}
 		var count int64
 		if err := tx.Model(&models.ChatKBDoc{}).Where("chat_id = ?", chatID).Count(&count).Error; err != nil {
 			return err
@@ -204,6 +221,35 @@ func Candidates(ctx context.Context, chatID int64) ([]Chunk, error) {
 			continue
 		}
 		out = append(out, Chunk{ID: r.ID, DocID: r.DocID, Seq: r.Seq, Text: r.Text, Embedding: r.Embedding})
+	}
+	return out, nil
+}
+
+// PendingChunk is a stored chunk that still waits for its embedding.
+type PendingChunk struct {
+	ChatID int64
+	ID     int64
+	Text   string
+}
+
+// Pending returns up to limit chunks of any chat whose embedding is still empty, oldest first, so a
+// sweep can offer again what the embed queue shed or a restart cut off.
+func Pending(ctx context.Context, limit int) ([]PendingChunk, error) {
+	if db.DB == nil {
+		return nil, xenoerrors.Wrap(errNoDatabase, "read pending knowledge chunks")
+	}
+	if limit <= 0 {
+		return nil, nil
+	}
+	var rows []models.ChatKBChunk
+	err := db.DB.WithContext(ctx).Select("id", "chat_id", "text").
+		Where("embedding = ?", []byte{}).Order("id ASC").Limit(limit).Find(&rows).Error
+	if err != nil {
+		return nil, xenoerrors.Wrap(err, "read the pending knowledge chunks")
+	}
+	out := make([]PendingChunk, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, PendingChunk{ChatID: r.ChatID, ID: r.ID, Text: r.Text})
 	}
 	return out, nil
 }

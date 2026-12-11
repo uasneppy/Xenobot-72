@@ -5,6 +5,8 @@ package knowledgebase
 import (
 	"context"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -146,5 +148,58 @@ func TestKnowledgeBaseRepository(t *testing.T) {
 	}
 	if docs, _ := List(ctx, chatID); len(docs) != MaxDocs-1 {
 		t.Fatalf("List after delete = %d docs, want %d", len(docs), MaxDocs-1)
+	}
+}
+
+func TestKnowledgeBasePending(t *testing.T) {
+	ctx := context.Background()
+	chatID := kbChat(t, 3)
+	_, chunkIDs, _, err := Add(ctx, chatID, "Pending doc", []byte("waits for its embedding"), 1)
+	if err != nil || len(chunkIDs) != 1 {
+		t.Fatalf("Add = %v, %v", chunkIDs, err)
+	}
+	has := func() bool {
+		rows, err := Pending(ctx, 100000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range rows {
+			if r.ID == chunkIDs[0] {
+				return r.ChatID == chatID && r.Text == "waits for its embedding"
+			}
+		}
+		return false
+	}
+	if !has() {
+		t.Fatal("an unembedded chunk is not pending")
+	}
+	if err := SetChunkEmbedding(ctx, chatID, chunkIDs[0], dimVector(1)); err != nil {
+		t.Fatal(err)
+	}
+	if has() {
+		t.Fatal("an embedded chunk is still pending")
+	}
+	if rows, err := Pending(ctx, 0); err != nil || len(rows) != 0 {
+		t.Fatalf("Pending(0) = %v, %v", rows, err)
+	}
+}
+
+func TestKnowledgeBaseConcurrentAddsKeepTheCap(t *testing.T) {
+	ctx := context.Background()
+	chatID := kbChat(t, 4)
+	var wg sync.WaitGroup
+	var added atomic.Int32
+	for i := 0; i < 12; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, _, result, err := Add(ctx, chatID, "doc", []byte("x"), 1); err == nil && result == Added {
+				added.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if n, _ := Count(ctx, chatID); n != MaxDocs || added.Load() != MaxDocs {
+		t.Fatalf("stored %d documents, %d adds reported added, want %d", n, added.Load(), MaxDocs)
 	}
 }
