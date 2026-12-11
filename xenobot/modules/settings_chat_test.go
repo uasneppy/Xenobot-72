@@ -15,6 +15,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/recall"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
@@ -738,4 +739,268 @@ func TestSettingsChatLog(t *testing.T) {
 			t.Errorf("clicking Presence shortcut drew:\n%s\nwant Presence page pr", text)
 		}
 	})
+}
+
+func TestSettingsChatRecallSwitch(t *testing.T) {
+	withChatProviders(t, true, true, true)
+
+	t.Run("prerequisites refuse On and off deletes the chunks", func(t *testing.T) {
+		env := settingsChatEnv(t)
+		t.Cleanup(func() { _ = recall.DeleteChat(context.Background(), env.chat.Id) })
+		owner := env.newOwner(env.chat)
+		msgID := settingsChatOpenPrivate(t, env, owner)
+		text, _ := env.lastEdit(owner.Id, msgID)
+		for _, want := range []string{"settings_chat_recall_status", "settings_chat_recall_notice"} {
+			if !strings.Contains(text, staffMarker(want)) {
+				t.Fatalf("the page %q lacks %s", text, want)
+			}
+		}
+		press := func(v string) {
+			env.pressPrivate(owner, msgID, env.privateFields(env.chat.Id, "a", "tg", "p", settingsPageChat, "t", settingsChatControlRecall, "v", v))
+		}
+		// Conversations off: On is refused and writes nothing.
+		press("1")
+		if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("settings_chat_need_conversations")) {
+			t.Fatalf("On without conversations answered %q (alert %v)", answer, alert)
+		}
+		if settingsChatStored(t, env.chat.Id).RecallEnabled {
+			t.Fatal("a refused On stored recall on")
+		}
+		if err := chatconv.SetEnabled(context.Background(), env.chat.Id, true, owner.Id); err != nil {
+			t.Fatal(err)
+		}
+		press("1")
+		if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("settings_chat_need_log")) {
+			t.Fatalf("On without the log answered %q (alert %v)", answer, alert)
+		}
+		if settingsChatStored(t, env.chat.Id).RecallEnabled {
+			t.Fatal("a refused On stored recall on")
+		}
+		if err := chatconv.SetLogEnabled(context.Background(), env.chat.Id, true, owner.Id); err != nil {
+			t.Fatal(err)
+		}
+		press("1")
+		if got := settingsChatStored(t, env.chat.Id); !got.RecallEnabled {
+			t.Fatalf("On stored %+v, want recall on", got)
+		}
+		if _, _, err := recall.Insert(context.Background(), env.chat.Id, recall.Chunk{
+			FirstMsgID: 10, LastMsgID: 10, MsgIDs: []int64{10}, UserIDs: []int64{7}, Text: "Alice: hi",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		press("0")
+		if settingsChatStored(t, env.chat.Id).RecallEnabled {
+			t.Fatal("Off did not turn recall off")
+		}
+		if got, _ := recall.Candidates(context.Background(), env.chat.Id, 10); len(got) != 0 {
+			t.Fatalf("Off left chunks behind: %+v", got)
+		}
+	})
+
+	t.Run("a failed chunk delete redraws with the save-failed notice", func(t *testing.T) {
+		env := settingsChatEnv(t)
+		owner := env.newOwner(env.chat)
+		msgID := settingsChatOpenPrivate(t, env, owner)
+		if err := chatconv.SetEnabled(context.Background(), env.chat.Id, true, owner.Id); err != nil {
+			t.Fatal(err)
+		}
+		if err := chatconv.SetLogEnabled(context.Background(), env.chat.Id, true, owner.Id); err != nil {
+			t.Fatal(err)
+		}
+		if err := chatconv.SetRecallEnabled(context.Background(), env.chat.Id, true, owner.Id); err != nil {
+			t.Fatal(err)
+		}
+		chatSwap(t, &chatRecallDeleteChat, func(context.Context, int64) error {
+			return fmt.Errorf("db down")
+		})
+		env.pressPrivate(owner, msgID, env.privateFields(env.chat.Id, "a", "tg", "p", settingsPageChat, "t", settingsChatControlRecall, "v", "0"))
+		text, _ := env.lastEdit(owner.Id, msgID)
+		if !strings.Contains(text, staffMarker("common_settings_save_failed")) {
+			t.Errorf("failed Off drew:\n%s\nwant the save-failed notice", text)
+		}
+	})
+
+	t.Run("no Gemini key refuses On, shows why, and off still works", func(t *testing.T) {
+		withChatProviders(t, true, true, false)
+		env := settingsChatEnv(t)
+		owner := env.newOwner(env.chat)
+		if err := chatconv.SetEnabled(context.Background(), env.chat.Id, true, owner.Id); err != nil {
+			t.Fatal(err)
+		}
+		if err := chatconv.SetLogEnabled(context.Background(), env.chat.Id, true, owner.Id); err != nil {
+			t.Fatal(err)
+		}
+		if err := chatconv.SetRecallEnabled(context.Background(), env.chat.Id, true, owner.Id); err != nil {
+			t.Fatal(err)
+		}
+		msgID := settingsChatOpenPrivate(t, env, owner)
+		text, _ := env.lastEdit(owner.Id, msgID)
+		if !strings.Contains(text, staffMarker("settings_chat_recall_no_key")) {
+			t.Fatalf("the page does not show the no-key line:\n%s", text)
+		}
+		env.pressPrivate(owner, msgID, env.privateFields(env.chat.Id, "a", "tg", "p", settingsPageChat, "t", settingsChatControlRecall, "v", "1"))
+		if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("settings_chat_recall_no_key")) {
+			t.Fatalf("On without a key answered %q (alert %v)", answer, alert)
+		}
+		env.pressPrivate(owner, msgID, env.privateFields(env.chat.Id, "a", "tg", "p", settingsPageChat, "t", settingsChatControlRecall, "v", "0"))
+		if settingsChatStored(t, env.chat.Id).RecallEnabled {
+			t.Fatal("Off without a key did not turn recall off")
+		}
+	})
+
+	t.Run("a group menu, an administrator, an st press and v=2 are refused", func(t *testing.T) {
+		env := settingsChatEnv(t)
+		owner := env.newOwner(env.chat)
+		env.setAdminsAllowed(env.chat.Id, true)
+		if err := chatconv.SetEnabled(context.Background(), env.chat.Id, true, owner.Id); err != nil {
+			t.Fatal(err)
+		}
+		if err := chatconv.SetLogEnabled(context.Background(), env.chat.Id, true, owner.Id); err != nil {
+			t.Fatal(err)
+		}
+		msgID := env.openMenu(owner)
+		env.press(owner, msgID, env.groupFields(owner, "a", "tg", "p", settingsPageChat, "t", settingsChatControlRecall, "v", "1"))
+		if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("common_callback_invalid_request")) {
+			t.Errorf("a group press answered %q (alert %v)", answer, alert)
+		}
+		env.pressPrivate(env.admin, 77, env.privateFields(env.chat.Id, "a", "tg", "p", settingsPageChat, "t", settingsChatControlRecall, "v", "1"))
+		if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("settings_access_owner_only")) {
+			t.Errorf("an administrator's press answered %q (alert %v)", answer, alert)
+		}
+		env.pressPrivate(owner, 78, env.privateFields(env.chat.Id, "a", "st", "p", settingsPageChat, "t", settingsChatControlRecall, "v", "1"))
+		if _, alert := env.lastAnswer(); !alert {
+			t.Error("an st press of the toggle was not refused")
+		}
+		env.pressPrivate(owner, 79, env.privateFields(env.chat.Id, "a", "tg", "p", settingsPageChat, "t", settingsChatControlRecall, "v", "2"))
+		if _, alert := env.lastAnswer(); !alert {
+			t.Error("a v=2 press of the toggle was not refused")
+		}
+		if settingsChatStored(t, env.chat.Id).RecallEnabled {
+			t.Fatal("a refused press turned recall on")
+		}
+	})
+}
+
+func TestSettingsChatCaptionsSwitch(t *testing.T) {
+	withChatProviders(t, true, true, true)
+	press := func(t *testing.T, env *settingsEnv, owner gotgbot.User, msgID int64, v string) {
+		t.Helper()
+		env.pressPrivate(owner, msgID, env.privateFields(env.chat.Id, "a", "tg", "p", settingsPageChat, "t", settingsChatControlCaptions, "v", v))
+	}
+
+	t.Run("prerequisites refuse On, then one tap on and off", func(t *testing.T) {
+		env := settingsChatEnv(t)
+		owner := env.newOwner(env.chat)
+		msgID := settingsChatOpenPrivate(t, env, owner)
+		text, _ := env.lastEdit(owner.Id, msgID)
+		for _, want := range []string{"settings_chat_captions_notice"} {
+			if !strings.Contains(text, staffMarker(want)) {
+				t.Fatalf("the page %q lacks %s", text, want)
+			}
+		}
+		press(t, env, owner, msgID, "1")
+		if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("settings_chat_need_conversations")) {
+			t.Fatalf("On without conversations answered %q (alert %v)", answer, alert)
+		}
+		if err := chatconv.SetEnabled(context.Background(), env.chat.Id, true, owner.Id); err != nil {
+			t.Fatal(err)
+		}
+		press(t, env, owner, msgID, "1")
+		if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("settings_chat_need_log")) {
+			t.Fatalf("On without the log answered %q (alert %v)", answer, alert)
+		}
+		if err := chatconv.SetLogEnabled(context.Background(), env.chat.Id, true, owner.Id); err != nil {
+			t.Fatal(err)
+		}
+		press(t, env, owner, msgID, "1")
+		if got := settingsChatStored(t, env.chat.Id); !got.CaptionsEnabled {
+			t.Fatalf("On stored %+v, want captions on", got)
+		}
+		press(t, env, owner, msgID, "0")
+		if settingsChatStored(t, env.chat.Id).CaptionsEnabled {
+			t.Fatal("Off did not turn captions off")
+		}
+	})
+
+	t.Run("a stored provider the server cannot run refuses On but not Off", func(t *testing.T) {
+		withChatProviders(t, true, false, true)
+		env := settingsChatEnv(t)
+		owner := env.newOwner(env.chat)
+		if err := chatconv.SetEnabled(context.Background(), env.chat.Id, true, owner.Id); err != nil {
+			t.Fatal(err)
+		}
+		if err := chatconv.SetLogEnabled(context.Background(), env.chat.Id, true, owner.Id); err != nil {
+			t.Fatal(err)
+		}
+		msgID := settingsChatOpenPrivate(t, env, owner)
+		press(t, env, owner, msgID, "1")
+		if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("settings_chat_provider_missing")) {
+			t.Fatalf("On without a runnable provider answered %q (alert %v)", answer, alert)
+		}
+		if settingsChatStored(t, env.chat.Id).CaptionsEnabled {
+			t.Fatal("a refused On stored captions on")
+		}
+		if err := chatconv.SetCaptionsEnabled(context.Background(), env.chat.Id, true, owner.Id); err != nil {
+			t.Fatal(err)
+		}
+		press(t, env, owner, msgID, "0")
+		if settingsChatStored(t, env.chat.Id).CaptionsEnabled {
+			t.Fatal("Off without a runnable provider did not turn captions off")
+		}
+	})
+}
+
+func TestSettingsChatRows(t *testing.T) {
+	withChatProviders(t, true, true, true)
+	withChatFeatherless(t, "chat-test-featherless-value", "Qwen/Qwen3-32B")
+	env := settingsChatEnv(t)
+	owner := env.newOwner(env.chat)
+	msgID := settingsChatOpenPrivate(t, env, owner)
+	_, keyboard := env.lastEdit(owner.Id, msgID)
+	if len(keyboard) > 8 {
+		t.Fatalf("the page has %d rows with all providers configured, want at most 8", len(keyboard))
+	}
+	rowWith := func(match func(map[string]string) bool) []gotgbot.InlineKeyboardButton {
+		t.Helper()
+		for _, row := range keyboard {
+			for _, b := range row {
+				if match(settingsButtonFields(t, b)) {
+					return row
+				}
+			}
+		}
+		return nil
+	}
+	hasControl := func(row []gotgbot.InlineKeyboardButton, control string) bool {
+		for _, b := range row {
+			if settingsButtonFields(t, b)["t"] == control {
+				return true
+			}
+		}
+		return false
+	}
+	logRow := rowWith(func(f map[string]string) bool { return f["t"] == settingsChatControlLog })
+	if len(logRow) != 2 || !hasControl(logRow, settingsChatControlRecall) {
+		t.Errorf("log row = %+v, want the [Log | Recall] pair", logRow)
+	}
+	memoryRow := rowWith(func(f map[string]string) bool { return f["t"] == settingsChatControlMemory })
+	if len(memoryRow) != 2 || !hasControl(memoryRow, settingsChatControlCaptions) {
+		t.Errorf("memory row = %+v, want the [Memory | Pictures] pair", memoryRow)
+	}
+	authorityRow := rowWith(func(f map[string]string) bool { return f["a"] == settingsActChatAuthority })
+	foundPresence := false
+	for _, b := range authorityRow {
+		f := settingsButtonFields(t, b)
+		if f["a"] == settingsActOpen && f["p"] == settingsPagePresence {
+			foundPresence = true
+		}
+	}
+	if len(authorityRow) != 2 || !foundPresence {
+		t.Errorf("authority row = %+v, want [Access & trust | Presence]", authorityRow)
+	}
+	for _, b := range settingsAllButtons(keyboard) {
+		if len(b.CallbackData) > 64 {
+			t.Errorf("callback %q is %d bytes, want at most 64", b.CallbackData, len(b.CallbackData))
+		}
+	}
 }

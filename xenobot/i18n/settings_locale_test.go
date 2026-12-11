@@ -654,6 +654,14 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_chat_memory_status":        {30, 36},
 	"settings_btn_chat_memory":           {20, 20},
 	"settings_chat_memory_notice":        {800, 900},
+	"settings_btn_chat_recall":           {16, 24},
+	"settings_btn_chat_captions":         {18, 20},
+	"settings_chat_recall_status":        {72, 104},
+	"settings_chat_recall_no_key":        {100, 140},
+	"settings_chat_need_conversations":   {32, 44},
+	"settings_chat_need_log":             {34, 48},
+	"settings_chat_recall_notice":        {220, 260},
+	"settings_chat_captions_notice":      {130, 160},
 	"settings_btn_chat_log":              {30, 40},
 	"settings_chat_log_notice":           {640, 800},
 	"settings_chat_judge_line":           {50, 70},
@@ -1701,6 +1709,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_edit_switch_below", "settings_btn_edit_switch_once",
 		// The Conversations page's memories cell, which shares a row with the Presence shortcut (Phase 36).
 		"settings_btn_chat_memory",
+		// The Conversations page's Phase 50 pair cells: recall beside the log toggle, pictures beside memory.
+		"settings_btn_chat_recall", "settings_btn_chat_captions",
 		// The Rituals & Digest sub-page's morning/night toggles (Phase 45, paired with hour buttons).
 		"settings_btn_pa_morning", "settings_btn_pa_night",
 	}

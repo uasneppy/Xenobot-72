@@ -582,3 +582,44 @@ func TestShutdownEndsChatEmbed(t *testing.T) {
 		t.Error("late embed offer not counted as shed")
 	}
 }
+
+func TestApplyChatRecall(t *testing.T) {
+	ctx := context.Background()
+	env := newChatEnv(t)
+	t.Cleanup(func() { _ = recall.DeleteChat(ctx, env.chatID) })
+
+	r := applyChatRecall(ctx, env.chatID, true, 1)
+	if r.Outcome != chatApplied || r.Settings == nil || !r.Settings.RecallEnabled {
+		t.Fatalf("apply on = %+v", r)
+	}
+	insertRecallChunk(t, env.chatID, 10, []int64{10}, "chunk text", nil)
+	r = applyChatRecall(ctx, env.chatID, false, 1)
+	if r.Outcome != chatApplied || r.Settings == nil || r.Settings.RecallEnabled {
+		t.Fatalf("apply off = %+v", r)
+	}
+	if got, _ := recall.Candidates(ctx, env.chatID, 10); len(got) != 0 {
+		t.Fatalf("off left chunks behind: %+v", got)
+	}
+
+	insertRecallChunk(t, env.chatID, 20, []int64{20}, "chunk text two", nil)
+	chatSwap(t, &chatRecallDeleteChat, func(context.Context, int64) error {
+		return errors.New("db down")
+	})
+	if r := applyChatRecall(ctx, env.chatID, false, 1); r.Outcome != chatSaveFailed {
+		t.Fatalf("apply off with failing delete = %+v, want save failed", r)
+	}
+}
+
+func TestApplyChatCaptions(t *testing.T) {
+	ctx := context.Background()
+	env := newChatEnv(t)
+
+	r := applyChatCaptions(ctx, env.chatID, true, 1)
+	if r.Outcome != chatApplied || r.Settings == nil || !r.Settings.CaptionsEnabled {
+		t.Fatalf("apply on = %+v", r)
+	}
+	r = applyChatCaptions(ctx, env.chatID, false, 1)
+	if r.Outcome != chatApplied || r.Settings == nil || r.Settings.CaptionsEnabled {
+		t.Fatalf("apply off = %+v", r)
+	}
+}

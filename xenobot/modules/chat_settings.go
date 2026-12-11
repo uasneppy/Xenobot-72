@@ -151,6 +151,10 @@ var chatConvWrites = struct {
 	MemoriesEnabled func(ctx context.Context, chatID int64, on bool, by int64) error
 	// TrustLevel writes whose instructions the bot follows.
 	TrustLevel func(ctx context.Context, chatID int64, level int, by int64) error
+	// RecallEnabled writes the Long-term recall switch.
+	RecallEnabled func(ctx context.Context, chatID int64, on bool, by int64) error
+	// CaptionsEnabled writes the Describe pictures switch.
+	CaptionsEnabled func(ctx context.Context, chatID int64, on bool, by int64) error
 }{
 	Enabled:  chatconv.SetEnabled,
 	Provider: chatconv.SetProvider,
@@ -160,6 +164,8 @@ var chatConvWrites = struct {
 	JudgeTo:         chatconv.SetJudgeTo,
 	MemoriesEnabled: chatconv.SetMemoriesEnabled,
 	TrustLevel:      chatconv.SetTrustLevel,
+	RecallEnabled:   chatconv.SetRecallEnabled,
+	CaptionsEnabled: chatconv.SetCaptionsEnabled,
 }
 
 // chatNotesDeleteChat deletes every member's notes of a chat; a variable only so a test can make the
@@ -334,6 +340,35 @@ func applyChatMemories(ctx context.Context, chatID int64, on bool, by int64) cha
 			log.Warnf("[Chat] deleting the follow-ups of chat %d failed: %v", chatID, err)
 			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
 		}
+	}
+	return chatReadBack(ctx, chatID)
+}
+
+// applyChatRecall switches a chat's long-term recall on or off. It judges no person's rights.
+// Turning it off deletes the chat's recall chunks at once (a failed delete is a failed save,
+// so the owner is told and presses Off again); turning it on deletes nothing. Knowledge
+// documents stay: they are admin text, deleted by Conversations Off or the Knowledge page.
+func applyChatRecall(ctx context.Context, chatID int64, on bool, by int64) chatApplyResult {
+	if err := chatConvWrites.RecallEnabled(ctx, chatID, on, by); err != nil {
+		log.Warnf("[Chat] saving the recall switch of chat %d failed: %v", chatID, err)
+		return chatApplyResult{Outcome: chatSaveFailed, Err: err}
+	}
+	if !on {
+		if err := chatRecallDeleteChat(ctx, chatID); err != nil {
+			log.Warnf("[Chat] deleting the recall chunks of chat %d failed: %v", chatID, err)
+			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
+		}
+	}
+	return chatReadBack(ctx, chatID)
+}
+
+// applyChatCaptions switches a chat's picture descriptions on or off. It judges no person's
+// rights. Turning it off deletes nothing: descriptions already written into the log ring
+// expire with it.
+func applyChatCaptions(ctx context.Context, chatID int64, on bool, by int64) chatApplyResult {
+	if err := chatConvWrites.CaptionsEnabled(ctx, chatID, on, by); err != nil {
+		log.Warnf("[Chat] saving the picture descriptions switch of chat %d failed: %v", chatID, err)
+		return chatApplyResult{Outcome: chatSaveFailed, Err: err}
 	}
 	return chatReadBack(ctx, chatID)
 }
