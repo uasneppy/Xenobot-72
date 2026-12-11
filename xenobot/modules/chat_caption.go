@@ -68,7 +68,8 @@ type chatCaptionTask struct {
 // or a still preview frame of a GIF, video or round video. Never an image document, audio,
 // voice or a plain file: a document yields only its moving-picture frame.
 func chatCaptionRef(msg *gotgbot.Message) (chatMediaRef, string, bool) {
-	if msg == nil {
+	if msg == nil || msg.HasMediaSpoiler {
+		// A spoiler is hidden on purpose: a description in the public log would disclose it.
 		return chatMediaRef{}, "", false
 	}
 	switch {
@@ -136,10 +137,15 @@ func chatCaptionAfterLog(ctx *ext.Context, b *gotgbot.Bot, chatID int64, msg *go
 			return
 		}
 	}
-	chatCaptionOffer(chatCaptionTask{
+	if !chatCaptionOffer(chatCaptionTask{
 		bot: b, chatID: chatID, userID: entry.UserID, messageID: entry.MessageID,
 		provider: settings.Provider, ref: ref, kind: kind,
-	})
+	}) && settingsInputIsAlbum(msg) {
+		// The queue shed the task: give the album's gate back so a later item of the album can still offer.
+		relCtx, relCancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+		_ = client.Del(relCtx, presenceChatTag(chatID)+"cap:album:"+msg.MediaGroupId).Err()
+		relCancel()
+	}
 }
 
 func chatCaptionEnsureWorkers() {
@@ -194,33 +200,42 @@ func chatCaptionProcessTask(task chatCaptionTask) {
 	root := chatContext()
 	ctx, cancel := context.WithTimeout(root, chatCaptionJobTimeout)
 	defer cancel()
-	fields := log.Fields{"chat_id": task.chatID, "message_id": task.messageID}
-
 	client := chatRedisClient()
+	desc, ok := chatCaptionDescribe(ctx, root, client, task)
+	if !ok {
+		return
+	}
+	chatCaptionStore(root, client, task, desc)
+}
+
+// chatCaptionDescribe runs every gate and the provider call of a description job and returns the validated
+// description. It counts and logs every way the job can end without one.
+func chatCaptionDescribe(ctx, root context.Context, client *redis.Client, task chatCaptionTask) (string, bool) {
+	fields := log.Fields{"chat_id": task.chatID, "message_id": task.messageID}
 	settings, live := chatCaptionLiveSettings(ctx, task.chatID, chatCaptionConvFresh)
 	if client == nil || !live {
 		showsUpCount(&chatCaptionShedCount, "caption", "shed")
-		return
+		return "", false
 	}
 	provider := settings.Provider
 	if chatBreaker(provider).isPaused(task.chatID, raidNow()) {
 		showsUpCount(&chatCaptionShedCount, "caption", "shed")
-		return
+		return "", false
 	}
 	switch chatReserveChat(client, task.chatID, chatCaptionBudgetFamily, chatCaptionChatBudget, chatCaptionGlobalBudget) {
 	case chatBudgetCapped:
 		showsUpCount(&chatCaptionCappedCount, "caption", "capped")
-		return
+		return "", false
 	case chatBudgetFault:
 		showsUpCount(&chatCaptionShedCount, "caption", "shed")
-		return
+		return "", false
 	}
 
 	downloaded := chatCaptionDownload(ctx, task.bot, task.chatID, task.userID, provider, []chatMediaRef{task.ref})
 	if len(downloaded.Attachments) == 0 {
 		showsUpCount(&chatCaptionFailedCount, "caption", "failed")
 		log.WithFields(fields).Debug("[Chat] the logged picture could not be downloaded for a description")
-		return
+		return "", false
 	}
 	_, language := chatLanguageName(ctx, task.chatID)
 	date := time.Now().In(chatClock(ctx, task.chatID)).Format("2006-01-02")
@@ -235,62 +250,74 @@ func chatCaptionProcessTask(task chatCaptionTask) {
 	if err != nil {
 		if root.Err() != nil || ctx.Err() != nil {
 			showsUpCount(&chatCaptionShedCount, "caption", "shed")
-			return
+			return "", false
 		}
 		showsUpCount(&chatCaptionFailedCount, "caption", "failed")
 		log.WithFields(fields).Debugf("[Chat] the picture description failed: %s", chatErrorClass(err))
-		return
+		return "", false
 	}
 	if answer.Outcome == chatRefused {
 		showsUpCount(&chatCaptionSameCount, "caption", "same")
-		return
+		return "", false
 	}
 	desc, ok := chatprompt.ParseCaptionJSON(answer.Text)
 	if !ok || lexguard.Check(desc).Blocked {
 		showsUpCount(&chatCaptionFailedCount, "caption", "failed")
 		log.WithFields(fields).Debug("[Chat] the picture description failed validation")
-		return
+		return "", false
 	}
 	if root.Err() != nil {
 		showsUpCount(&chatCaptionShedCount, "caption", "shed")
-		return
+		return "", false
 	}
+	return desc, true
+}
 
+// chatCaptionStore writes the description into the logged entry's media tag.
+func chatCaptionStore(root context.Context, client *redis.Client, task chatCaptionTask, desc string) {
+	fields := log.Fields{"chat_id": task.chatID, "message_id": task.messageID}
 	writeCtx, writeCancel := context.WithTimeout(context.WithoutCancel(root), chatCaptionWriteTimeout)
 	defer writeCancel()
 	if _, live := chatCaptionLiveSettings(writeCtx, task.chatID, chatCaptionConvFresh); !live {
 		showsUpCount(&chatCaptionShedCount, "caption", "shed")
 		return
 	}
-	entry, found, err := chatLogEntryAt(writeCtx, client, task.chatID, task.messageID)
-	if err != nil {
-		showsUpCount(&chatCaptionFailedCount, "caption", "failed")
-		log.WithFields(fields).Debugf("[Chat] the log entry could not be read for its description: %s", chatRedisErrClass(err))
-		return
+	// Read, tag and swap only while the stored entry is still the one read: an edit that lands in between wins,
+	// and the tag is applied to the edited entry on the next attempt.
+	for attempt := 0; attempt < chatCaptionSwapAttempts; attempt++ {
+		rawEntry, entry, found, err := chatLogRawAt(writeCtx, client, task.chatID, task.messageID)
+		if err != nil {
+			showsUpCount(&chatCaptionFailedCount, "caption", "failed")
+			log.WithFields(fields).Debugf("[Chat] the log entry could not be read for its description: %s", chatRedisErrClass(err))
+			return
+		}
+		if !found {
+			// The message already left the ring: nothing to describe.
+			showsUpCount(&chatCaptionShedCount, "caption", "shed")
+			return
+		}
+		if strings.Contains(entry.Media, ": ") {
+			showsUpCount(&chatCaptionSameCount, "caption", "same")
+			return
+		}
+		if entry.Media == "" {
+			entry.Media = "[photo: " + desc + "]"
+		} else {
+			entry.Media = strings.TrimSuffix(entry.Media, "]") + ": " + desc + "]"
+		}
+		swapped, err := chatLogSwap(client, task.chatID, rawEntry, entry)
+		if err != nil {
+			showsUpCount(&chatCaptionFailedCount, "caption", "failed")
+			log.WithFields(fields).Debugf("[Chat] the description could not be written to the log: %s", chatRedisErrClass(err))
+			return
+		}
+		if swapped {
+			showsUpCount(&chatCaptionDoneCount, "caption", "done")
+			return
+		}
 	}
-	if !found {
-		// The message already left the ring: an edit-style write that inserts nothing.
-		showsUpCount(&chatCaptionShedCount, "caption", "shed")
-		return
-	}
-	if strings.Contains(entry.Media, ": ") {
-		showsUpCount(&chatCaptionSameCount, "caption", "same")
-		return
-	}
-	if entry.Media == "" {
-		entry.Media = "[photo: " + desc + "]"
-	} else {
-		entry.Media = strings.TrimSuffix(entry.Media, "]") + ": " + desc + "]"
-	}
-	written, err := chatLogWrite(client, chatLogEditScript, task.chatID, entry)
-	if err != nil {
-		showsUpCount(&chatCaptionFailedCount, "caption", "failed")
-		log.WithFields(fields).Debugf("[Chat] the description could not be written to the log: %s", chatRedisErrClass(err))
-		return
-	}
-	if !written {
-		showsUpCount(&chatCaptionShedCount, "caption", "shed")
-		return
-	}
-	showsUpCount(&chatCaptionDoneCount, "caption", "done")
+	showsUpCount(&chatCaptionShedCount, "caption", "shed")
 }
+
+// chatCaptionSwapAttempts bounds the read-tag-swap retries of one description against concurrent edits.
+const chatCaptionSwapAttempts = 3

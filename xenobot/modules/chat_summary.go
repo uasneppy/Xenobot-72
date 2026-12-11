@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -308,6 +309,28 @@ func chatSummaryTurns(entries []chatLogEntry) ([]chatLogEntry, []chatprompt.Turn
 	return selected, turns
 }
 
+// chatSummaryMaxWords is the longest summary the lane stores, the limit its instruction states.
+const chatSummaryMaxWords = 150
+
+var (
+	chatSummaryLongDigits = regexp.MustCompile(`\d{7,}`)
+	chatSummaryPhoneShape = regexp.MustCompile(`\+\d[\d\s().-]*\d`)
+)
+
+// chatSummaryHasIDShape reports whether the text holds a phone or ID shape: seven or more digits in a row, or a
+// plus sign followed by a number of seven or more digits. Dates and times ("2026-12-12 at 18:00") are not one.
+func chatSummaryHasIDShape(text string) bool {
+	if chatSummaryLongDigits.MatchString(text) {
+		return true
+	}
+	for _, m := range chatSummaryPhoneShape.FindAllString(text, -1) {
+		if len(chatMemoryDigits.FindAllString(m, -1)) >= 7 {
+			return true
+		}
+	}
+	return false
+}
+
 func chatSummaryAccept(parsed string, names []string) bool {
 	cleaned := membermem.Clean(parsed)
 	if cleaned == "" || cleaned != parsed || utf8.RuneCountInString(cleaned) > topicsummary.MaxSummaryRunes {
@@ -316,7 +339,7 @@ func chatSummaryAccept(parsed string, names []string) bool {
 	if chatSanitizeText(cleaned) != cleaned || strings.ContainsAny(cleaned, "@<>") || chatMemoryHasLink(cleaned) {
 		return false
 	}
-	if len(chatMemoryDigits.FindAllString(cleaned, -1)) >= 7 {
+	if chatSummaryHasIDShape(cleaned) || len(strings.Fields(cleaned)) > chatSummaryMaxWords {
 		return false
 	}
 	if chatLoreNamesMember(cleaned, names) || chatLoreInstructionPattern.MatchString(cleaned) {
@@ -410,14 +433,10 @@ func chatSummaryPrepare(ctx context.Context, client *redis.Client, task chatSumm
 		return chatSummaryRun{}, false
 	}
 
-	ring, err := chatLogSince(ctx, client, task.chatID, 0)
-	if err != nil {
-		showsUpCount(&chatSummaryShedCount, "summary", "shed")
-		log.WithFields(fields).Debugf("[Chat] the message log ring could not be read for summary: %s", chatRedisErrClass(err))
-		return chatSummaryRun{}, false
-	}
-	names := make([]string, 0, len(ring))
-	for _, entry := range ring {
+	// The names a summary may not contain are the people whose lines it was written from; a member who only
+	// sits elsewhere in the ring must not block common words ("May", "Will", "Mark").
+	names := make([]string, 0, len(selected))
+	for _, entry := range selected {
 		if name := strings.TrimSpace(entry.Name); name != "" && !slices.Contains(names, name) {
 			names = append(names, name)
 		}
@@ -493,6 +512,12 @@ func chatSummaryProcessTask(task chatSummaryTask) {
 		return
 	}
 
+	chatSummaryStore(root, client, task, run, summary, fields)
+}
+
+// chatSummaryStore re-checks the switches and markers, writes the summary by compare-and-swap and settles it:
+// a write that crossed a forget is deleted again, and the outcome is counted.
+func chatSummaryStore(root context.Context, client *redis.Client, task chatSummaryTask, run chatSummaryRun, summary string, fields log.Fields) {
 	writeCtx, writeCancel := context.WithTimeout(context.WithoutCancel(root), chatSummaryWriteTimeout)
 	defer writeCancel()
 	if !chatSummarySwitchesOn(writeCtx, task.chatID, chatSummaryConvFresh, chatSummaryPresenceFresh) {
@@ -509,6 +534,15 @@ func chatSummaryProcessTask(task chatSummaryTask) {
 	if err != nil {
 		showsUpCount(&chatSummaryFailedCount, "summary", "failed")
 		log.WithFields(fields).Warn("[Chat] the topic summary could not be written")
+		return
+	}
+	if applied && chatSummaryForgottenAcrossWrite(writeCtx, client, task, run.selected) {
+		// A forget or a switch-off landed between the last check and the commit. When a row existed the delete
+		// made the compare-and-swap fail; when none existed the write created one, so it is deleted again here.
+		if delErr := topicsummary.DeleteThread(writeCtx, task.chatID, task.threadID); delErr != nil {
+			log.WithFields(fields).Warn("[Chat] a topic summary written across a forget could not be deleted")
+		}
+		showsUpCount(&chatSummaryShedCount, "summary", "shed")
 		return
 	}
 	switch {
@@ -537,4 +571,14 @@ func chatSummaryFor(ctx context.Context, chatID, threadID int64) string {
 		return ""
 	}
 	return got.Text
+}
+
+// chatSummaryForgottenAcrossWrite reports whether, after a summary was written, a switch is off or an input
+// author or message is forgotten, or whether that cannot be read (unknown never keeps text).
+func chatSummaryForgottenAcrossWrite(ctx context.Context, client *redis.Client, task chatSummaryTask, selected []chatLogEntry) bool {
+	if !chatSummarySwitchesOn(ctx, task.chatID, chatSummaryConvFresh, chatSummaryPresenceFresh) {
+		return true
+	}
+	_, ok := chatSummaryCheckInputMarkers(ctx, client, task.chatID, selected, false)
+	return !ok
 }

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -265,7 +266,12 @@ func Add(ctx context.Context, chatID int64, e Entry, by int64) (AddResult, error
 		return Added, xenoerrors.Wrap(errNoDatabase, "add lorebook entry")
 	}
 	result := Added
+	unlock := lockChatWrites()
+	defer unlock()
 	err = db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockChat(tx, chatID); err != nil {
+			return err
+		}
 		var titles []string
 		if err := tx.Model(&models.ChatLorebookEntry{}).Where("chat_id = ?", chatID).Pluck("title", &titles).Error; err != nil {
 			return err
@@ -305,26 +311,51 @@ func Update(ctx context.Context, chatID int64, e Entry, by int64) (bool, error) 
 	if e.ID <= 0 {
 		return false, ErrInvalidEntry
 	}
-	norm, err := Normalize(e)
-	if err != nil {
-		return false, err
+	return Modify(ctx, chatID, e.ID, by, func(cur *Entry) bool {
+		id := cur.ID
+		*cur = e
+		cur.ID = id
+		return true
+	})
+}
+
+// Modify reads entry id of chatID inside one locked transaction, lets mutate change it, validates the result and
+// writes it back, so two admins changing two fields of one entry never lose each other's change. A missing or
+// foreign ID writes nothing and returns (false, nil); a mutate that returns false is ErrInvalidEntry.
+func Modify(ctx context.Context, chatID, id, by int64, mutate func(*Entry) bool) (bool, error) {
+	if id <= 0 || mutate == nil {
+		return false, ErrInvalidEntry
 	}
 	if db.DB == nil {
 		return false, xenoerrors.Wrap(errNoDatabase, "update lorebook entry")
 	}
 	updated := false
-	err = db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	unlock := lockChatWrites()
+	defer unlock()
+	err := db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockChat(tx, chatID); err != nil {
+			return err
+		}
 		var existing models.ChatLorebookEntry
-		err := tx.Where("id = ? AND chat_id = ?", norm.ID, chatID).Take(&existing).Error
+		err := tx.Where("id = ? AND chat_id = ?", id, chatID).Take(&existing).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
+		entry := entryFromModel(existing)
+		if !mutate(&entry) {
+			return ErrInvalidEntry
+		}
+		entry.ID = id
+		norm, err := Normalize(entry)
+		if err != nil {
+			return err
+		}
 		var otherTitles []string
 		if err := tx.Model(&models.ChatLorebookEntry{}).
-			Where("chat_id = ? AND id <> ?", chatID, norm.ID).
+			Where("chat_id = ? AND id <> ?", chatID, id).
 			Pluck("title", &otherTitles).Error; err != nil {
 			return err
 		}
@@ -334,7 +365,7 @@ func Update(ctx context.Context, chatID int64, e Entry, by int64) (bool, error) 
 			}
 		}
 		res := tx.Model(&models.ChatLorebookEntry{}).
-			Where("id = ? AND chat_id = ?", norm.ID, chatID).
+			Where("id = ? AND chat_id = ?", id, chatID).
 			Updates(map[string]any{
 				"title":          norm.Title,
 				"keys":           strings.Join(norm.Keys, ","),
@@ -356,15 +387,36 @@ func Update(ctx context.Context, chatID int64, e Entry, by int64) (bool, error) 
 		return nil
 	})
 	if err != nil {
-		if errors.Is(err, ErrDuplicateTitle) {
-			return false, ErrDuplicateTitle
+		if errors.Is(err, ErrDuplicateTitle) || errors.Is(err, ErrInvalidEntry) {
+			return false, err
 		}
-		return false, xenoerrors.Wrapf(err, "update lorebook entry %d of chat %d", norm.ID, chatID)
+		return false, xenoerrors.Wrapf(err, "update lorebook entry %d of chat %d", id, chatID)
 	}
 	if updated {
 		cache.DeleteCache(CacheKey(chatID))
 	}
 	return updated, nil
+}
+
+// nonPostgresWriteMu serializes Add and Modify on non-Postgres drivers (SQLite in unit tests), where
+// pg_advisory_xact_lock is unavailable.
+var nonPostgresWriteMu sync.Mutex
+
+func lockChatWrites() func() {
+	if db.DB != nil && db.DB.Name() != "postgres" {
+		nonPostgresWriteMu.Lock()
+		return nonPostgresWriteMu.Unlock
+	}
+	return func() {}
+}
+
+// lockChat serializes the title and cap checks of one chat's lorebook writes on PostgreSQL: without it two
+// concurrent adds both pass the checks and store a duplicate title or a 51st entry.
+func lockChat(tx *gorm.DB, chatID int64) error {
+	if tx.Name() != "postgres" {
+		return nil
+	}
+	return tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", fmt.Sprintf("xenobot:chat_lorebook:%d", chatID)).Error
 }
 
 // DeleteByID deletes entry id only when it belongs to chatID, dropping the cache when deleted.

@@ -772,3 +772,52 @@ func chatLogTestIDs(entries []chatLogEntry) []int64 {
 	}
 	return ids
 }
+
+func TestChatLogWatcherSkipsForgottenRedelivery(t *testing.T) {
+	env := newChatEnv(t)
+	chatLogTurnOn(t, env)
+	alice := env.member("Alice")
+	msg := env.message(alice, "forget this one")
+	if err := chatMarkAIForgotten(context.Background(), env.rc, env.chatID, msg.MessageId); err != nil {
+		t.Fatal(err)
+	}
+	env.deliver(msg)
+	if got := env.logged(); len(got) != 0 {
+		t.Fatalf("a redelivered update of an /aiforget-ed message was logged again: %+v", got)
+	}
+}
+
+func TestChatLogSwapNeverRevertsAConcurrentEdit(t *testing.T) {
+	env := newChatEnv(t)
+	chatLogTurnOn(t, env)
+	alice := env.member("Alice")
+	msg := env.message(alice, "before the edit")
+	env.deliver(msg)
+
+	ctx := context.Background()
+	raw, entry, found, err := chatLogRawAt(ctx, env.rc, env.chatID, msg.MessageId)
+	if err != nil || !found {
+		t.Fatalf("chatLogRawAt = %v %v", found, err)
+	}
+	edited := *msg
+	edited.Text = "after the edit"
+	env.deliverEdit(&edited)
+
+	entry.Media = "[photo: a cat]"
+	if swapped, err := chatLogSwap(env.rc, env.chatID, raw, entry); err != nil || swapped {
+		t.Fatalf("swap over an edited entry = %v, %v; want refused", swapped, err)
+	}
+	got := env.logged()
+	if len(got) != 1 || got[0].Text != "after the edit" || !got[0].Edited || got[0].Media != "" {
+		t.Fatalf("the edit was reverted or tagged: %+v", got)
+	}
+
+	raw, entry, _, _ = chatLogRawAt(ctx, env.rc, env.chatID, msg.MessageId)
+	entry.Media = "[photo: a cat]"
+	if swapped, err := chatLogSwap(env.rc, env.chatID, raw, entry); err != nil || !swapped {
+		t.Fatalf("swap over the entry just read = %v, %v; want written", swapped, err)
+	}
+	if got := env.logged(); len(got) != 1 || got[0].Media != "[photo: a cat]" || got[0].Text != "after the edit" {
+		t.Fatalf("swap result = %+v", got)
+	}
+}

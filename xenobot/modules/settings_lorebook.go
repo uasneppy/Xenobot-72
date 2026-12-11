@@ -51,7 +51,7 @@ var (
 	settingsLorebookEntryByID   = lorebook.EntryByID
 	settingsLorebookCount       = lorebook.Count
 	settingsLorebookAdd         = lorebook.Add
-	settingsLorebookUpdate      = lorebook.Update
+	settingsLorebookUpdate      = lorebook.Modify
 	settingsLorebookDeleteByID  = lorebook.DeleteByID
 	settingsLorebookStaffLookup = staff.GetStaffGroupFresh
 
@@ -191,6 +191,9 @@ func settingsLorebookApplyPlain(ctx context.Context, chatID int64, norm, text st
 		Enabled:   true,
 	}, by)
 	if err != nil {
+		if errors.Is(err, lorebook.ErrLexicalViolation) {
+			return settingsListApplyResult{Outcome: settingsListApplyTaken, Text: settingsText(tr, "settings_pf_refuse_lexical")}
+		}
 		if errors.Is(err, lorebook.ErrInvalidEntry) {
 			return settingsListApplyResult{
 				Outcome: settingsListApplyTaken,
@@ -499,7 +502,11 @@ func settingsLorebookRunSet(p *settingsPress) *settingsScreen {
 		p.answer(settingsText(p.tr, "common_callback_invalid_request"), true)
 		return nil
 	}
-	saved, err := settingsLorebookUpdate(ctx, p.group.Id, updated, p.query.From.Id)
+	// The change is applied to the row as it is stored now, inside the repository's locked transaction, so a
+	// second admin's change to another field is kept.
+	saved, err := settingsLorebookUpdate(ctx, p.group.Id, id, p.query.From.Id, func(cur *lorebook.Entry) bool {
+		return settingsLorebookApplySet(cur, p.fields["t"], p.fields["v"])
+	})
 	if err != nil {
 		log.Warnf("[Settings] updating lorebook entry %d of chat %d failed", id, p.group.Id)
 		p.answer("", false)
@@ -615,6 +622,10 @@ func settingsLorebookTyped(r *settingsInputReply, part settingsListPart) {
 		probe.Keys = keys
 	}
 	norm, err := lorebook.Normalize(probe)
+	if errors.Is(err, lorebook.ErrLexicalViolation) {
+		r.refuse(r.text("settings_pf_refuse_lexical"))
+		return
+	}
 	if err != nil {
 		r.refuse(r.text("settings_lb_refuse_key_long", i18n.TranslationParams{"max": lorebook.MaxKeyRunes}))
 		return
@@ -651,7 +662,14 @@ func settingsLorebookTyped(r *settingsInputReply, part settingsListPart) {
 	} else {
 		updated.Keys = keys
 	}
-	saved, err := settingsLorebookUpdate(ctx, r.wait.GroupID, updated, r.user.Id)
+	saved, err := settingsLorebookUpdate(ctx, r.wait.GroupID, r.wait.EntryID, r.user.Id, func(cur *lorebook.Entry) bool {
+		if part.Code == "s" {
+			cur.SecondaryKeys = keys
+		} else {
+			cur.Keys = keys
+		}
+		return true
+	})
 	if err != nil {
 		log.Errorf("[Settings] updating lorebook entry %d (%s) of chat %d failed for user %d",
 			r.wait.EntryID, part.Code, r.wait.GroupID, r.user.Id)

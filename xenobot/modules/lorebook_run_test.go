@@ -329,3 +329,60 @@ func TestLorebookStaffGroup(t *testing.T) {
 		}
 	}
 }
+
+// The lorebook cache key is skipLocal, so every read is a Redis GET. The watcher remembers the answer briefly and
+// reads the book once per memo window per group, not once per member message.
+func TestLorebookCountMemoizesTheTimedCheck(t *testing.T) {
+	env := newChatEnv(t)
+	reads := 0
+	chatSwap(t, &lorebookGetFor, func(context.Context, int64) (lorebook.Book, error) {
+		reads++
+		return lorebook.Book{HasTimed: false}, nil
+	})
+	now := time.Now()
+	chatSwap(t, &lorebookTimedMemoNow, func() time.Time { return now })
+	lorebookTimedMemoMu.Lock()
+	delete(lorebookTimedMemoMap, env.chatID)
+	lorebookTimedMemoMu.Unlock()
+	t.Cleanup(func() {
+		lorebookTimedMemoMu.Lock()
+		delete(lorebookTimedMemoMap, env.chatID)
+		lorebookTimedMemoMu.Unlock()
+	})
+
+	ctx := context.Background()
+	for i := 0; i < 5; i++ {
+		lorebookCountChatMessage(ctx, env.rc, env.chatID, 0)
+	}
+	if reads != 1 {
+		t.Fatalf("book reads in 5 messages = %d, want 1", reads)
+	}
+	now = now.Add(lorebookTimedMemoTTL + time.Second)
+	lorebookCountChatMessage(ctx, env.rc, env.chatID, 0)
+	if reads != 2 {
+		t.Fatalf("book reads after the memo expired = %d, want 2", reads)
+	}
+}
+
+func TestLorebookSaveTimingWritesOnlyChangedFields(t *testing.T) {
+	env := newChatEnv(t)
+	ctx := context.Background()
+	key := lorebookTimingKey(env.chatID, 0)
+	t.Cleanup(func() { env.rc.Del(ctx, key) })
+
+	// A concurrent reply stored entry 2's sticky deadline after this turn loaded its state.
+	if err := env.rc.HSet(ctx, key, "u:2", "50").Err(); err != nil {
+		t.Fatal(err)
+	}
+	prev := lorebookTiming{Until: map[int64]int64{1: 10}, Cool: map[int64]int64{}, Base: map[int64]string{}}
+	next := lorebookTiming{Until: map[int64]int64{}, Cool: map[int64]int64{1: 20}, Base: map[int64]string{}}
+	lorebookSaveTiming(ctx, env.rc, env.chatID, 0, prev, next)
+
+	got, err := env.rc.HGetAll(ctx, key).Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["u:2"] != "50" || got["c:1"] != "20" || len(got) != 2 {
+		t.Fatalf("timing hash = %v, want u:2=50 kept, u:1 dropped, c:1=20 added", got)
+	}
+}

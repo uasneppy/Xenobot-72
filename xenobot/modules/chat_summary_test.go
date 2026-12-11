@@ -708,3 +708,48 @@ func TestChatSummaryNotInBriefs(t *testing.T) {
 	}
 }
 
+
+// A forget that lands after the last check and before the commit finds no row to delete when the summary is new,
+// so the lane re-reads its switches after the write and deletes what it just created.
+func TestChatSummaryLaneUndoesAWriteAcrossAForget(t *testing.T) {
+	env := newChatSummaryEnv(t)
+	alice := env.member("Alice")
+	chatSummarySeed(t, env, 11, 6, alice.Id, "Alice", "hello topic six", 100)
+	chatSummarySeed(t, env, 12, 6, alice.Id, "Alice", "more words here", 105)
+
+	realPresence := chatSummaryPresenceFresh
+	chatSwap(t, &chatSummaryPresenceFresh, func(ctx context.Context, chatID int64) (presence.Settings, error) {
+		settings, err := realPresence(ctx, chatID)
+		if got, getErr := topicsummary.Get(ctx, chatID, 6); getErr == nil && got.Text != "" {
+			settings.SummariesEnabled = false // the switch went off right after the commit
+		}
+		return settings, err
+	})
+	env.provider.script(chatAnswerText(`{"summary":"A new summary created across the switch-off."}`))
+	chatSummaryProcess(chatSummaryTask{chatID: env.chatID, threadID: 6, provider: chatconv.ProviderAnthropic})
+
+	if got := chatSummaryStored(t, env.chatID, 6); got.Text != "" || got.LastLogID != 0 {
+		t.Fatalf("a summary written across a switch-off stayed stored: %+v", got)
+	}
+}
+
+func TestChatSummaryAcceptKeepsDatesAndRefusesIDs(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		text  string
+		names []string
+		want  bool
+	}{
+		{"a dated plan", "The group agreed to meet on 2026-12-12 at 18:00 in the bunker.", nil, true},
+		{"a common word that is also a name elsewhere", "They will plan a trip in May.", []string{"Alice"}, true},
+		{"the name of an input author", "Alice proposed a trip.", []string{"Alice"}, false},
+		{"seven digits in a row", "Call 5551234 tonight.", nil, false},
+		{"a spaced international number", "Call +380 50 123 45 67 tonight.", nil, false},
+		{"over 150 words", strings.Repeat("word ", 151), nil, false},
+		{"exactly 150 words", strings.TrimSpace(strings.Repeat("word ", 150)), nil, true},
+	} {
+		if got := chatSummaryAccept(tc.text, tc.names); got != tc.want {
+			t.Errorf("%s: accepted = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

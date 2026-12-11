@@ -94,6 +94,50 @@ func chatLogReplace(guard string) string {
 	return fmt.Sprintf(chatLogReplaceLua, guard)
 }
 
+// chatLogSwapScript replaces the member at the message's score with ARGV[2] only while that member is still
+// exactly ARGV[5], the JSON the caller read. It returns 1 when it swapped and 0 when the member is gone or changed,
+// so a read-modify-write of one entry never reverts a concurrent edit.
+var chatLogSwapScript = redis.NewScript(`
+local old = redis.call('ZRANGEBYSCORE', KEYS[1], ARGV[1], ARGV[1])
+if #old ~= 1 or old[1] ~= ARGV[5] then return 0 end
+redis.call('ZREM', KEYS[1], old[1])
+redis.call('ZADD', KEYS[1], ARGV[1], ARGV[2])
+redis.call('EXPIRE', KEYS[1], ARGV[4])
+return 1
+`)
+
+// chatLogRawAt is chatLogEntryAt that also returns the stored JSON, for a compare-and-swap write.
+func chatLogRawAt(ctx context.Context, client *redis.Client, chatID, messageID int64) (string, chatLogEntry, bool, error) {
+	if client == nil || messageID <= 0 {
+		return "", chatLogEntry{}, false, nil
+	}
+	rCtx, cancel := context.WithTimeout(ctx, chatLogReadTimeout)
+	defer cancel()
+	id := strconv.FormatInt(messageID, 10)
+	raw, err := client.ZRangeArgs(rCtx, redis.ZRangeArgs{Key: chatLogKey(chatID), Start: id, Stop: id, ByScore: true}).Result()
+	if err != nil || len(raw) != 1 {
+		return "", chatLogEntry{}, false, err
+	}
+	var entry chatLogEntry
+	if json.Unmarshal([]byte(raw[0]), &entry) != nil {
+		return "", chatLogEntry{}, false, nil
+	}
+	return raw[0], entry, true, nil
+}
+
+// chatLogSwap writes entry over the member whose stored JSON is expectedRaw. It reports whether the swap happened.
+func chatLogSwap(client *redis.Client, chatID int64, expectedRaw string, entry chatLogEntry) (bool, error) {
+	raw, err := json.Marshal(entry)
+	if err != nil {
+		return false, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	swapped, err := chatLogSwapScript.Run(ctx, client, []string{chatLogKey(chatID)},
+		strconv.FormatInt(entry.MessageID, 10), string(raw), chatLogMax, int(chatLogTTL.Seconds()), expectedRaw).Int()
+	return swapped == 1, err
+}
+
 // chatLogWrite runs a replace script for one entry. It reports whether the entry was written.
 func chatLogWrite(client *redis.Client, script *redis.Script, chatID int64, entry chatLogEntry) (bool, error) {
 	raw, err := json.Marshal(entry)
@@ -500,6 +544,10 @@ func chatLogWatch(b *gotgbot.Bot, ctx *ext.Context) {
 		}
 		_, err = chatLogEdit(client, chat.Id, entry)
 	} else {
+		// A redelivered update can arrive after /aiforget removed the entry: the tombstone holds for it too.
+		if forgotten, fErr := chatSummaryAIForgotten(lookupCtx, client, chat.Id, entry.MessageID); fErr != nil || forgotten {
+			return
+		}
 		err = chatLogRecord(client, chat.Id, entry)
 	}
 	if err != nil {

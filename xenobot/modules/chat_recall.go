@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -132,6 +133,10 @@ func runRecallSweepCycle(ctx context.Context) {
 func chatRecallSwitchesOn(ctx context.Context, chatID int64,
 	convGet func(context.Context, int64) (chatconv.Settings, error),
 ) bool {
+	// ENABLE_CHAT=false is the server-wide kill switch of every AI feature, the embed lane included.
+	if cfg := config.AppConfig; cfg == nil || !cfg.EnableChat {
+		return false
+	}
 	conv, err := convGet(ctx, chatID)
 	if err != nil || !conv.Enabled || !conv.LogEnabled || !conv.RecallEnabled {
 		return false
@@ -246,6 +251,9 @@ func chatEmbedWorker() {
 	for task := range chatEmbedQueue {
 		func() {
 			defer chatJobs.finish()
+			if task.kbChunkID != 0 {
+				defer chatEmbedKBInflight.Delete(task.kbChunkID)
+			}
 			defer error_handling.RecoverFromPanic("chatEmbedProcess", "Chat")
 			if chatContext().Err() != nil {
 				showsUpCount(&chatEmbedShedCount, "embed", "shed")
@@ -275,6 +283,85 @@ func chatEmbedEnqueue(task chatEmbedTask) bool {
 		return false
 	}
 }
+
+// chatEmbedKBInflight holds the knowledge chunk IDs offered on this replica and not yet processed, so the
+// re-offer sweep never queues a chunk twice.
+var chatEmbedKBInflight sync.Map
+
+// chatEmbedOfferKB offers one knowledge chunk to the embed queue once. It reports whether the chunk is now
+// queued; a refused offer is left to the sweep, which offers again every tick until the chunk has its embedding.
+func chatEmbedOfferKB(chatID, chunkID int64, text string) bool {
+	if _, loaded := chatEmbedKBInflight.LoadOrStore(chunkID, struct{}{}); loaded {
+		return true
+	}
+	if !chatEmbedOffer(chatEmbedTask{chatID: chatID, kbChunkID: chunkID, kbText: text}) {
+		chatEmbedKBInflight.Delete(chunkID)
+		return false
+	}
+	return true
+}
+
+const (
+	// chatEmbedKBSweepOffers is the most chunks one sweep offers, well under the queue capacity.
+	chatEmbedKBSweepOffers = 8
+)
+
+// runKnowledgeEmbedSweepCycle offers again the knowledge chunks that still wait for an embedding: the ones the
+// embed queue shed at capacity, the ones a restart or a budget refusal cut off, and the ones stored while a
+// switch was off. It runs inside the Shows Up tick (no new loop) and offers only for chats where recall is live.
+func runKnowledgeEmbedSweepCycle(ctx context.Context) {
+	if ctx.Err() != nil || chatDraining.Load() || !chatRecallKeySet() || len(chatEmbedQueue) > 0 {
+		return
+	}
+	record, cancel := showsUpRecordContext(ctx)
+	defer cancel()
+	chatEmbedKBCursorMu.Lock()
+	after := chatEmbedKBCursor
+	chatEmbedKBCursorMu.Unlock()
+	pending, err := knowledgebase.Pending(record, after, chatEmbedKBSweepScan)
+	if err != nil {
+		log.Debug("[Chat] the pending knowledge chunk read failed")
+		return
+	}
+	// The scan moves forward a page a tick and starts over after a short page, so chunks of chats that are not
+	// live (recall off, no Message log) can never hide the chunks of chats that are.
+	next := int64(0)
+	if len(pending) == chatEmbedKBSweepScan {
+		next = pending[len(pending)-1].ID
+	}
+	live := map[int64]bool{}
+	offered := 0
+	for _, chunk := range pending {
+		if offered >= chatEmbedKBSweepOffers {
+			next = chunk.ID - 1
+			break
+		}
+		ok, known := live[chunk.ChatID]
+		if !known {
+			ok = chatRecallSwitchesOn(record, chunk.ChatID, chatRecallConvFresh)
+			live[chunk.ChatID] = ok
+		}
+		if !ok {
+			continue
+		}
+		if !chatEmbedOfferKB(chunk.ChatID, chunk.ID, chunk.Text) {
+			next = chunk.ID - 1
+			break
+		}
+		offered++
+	}
+	chatEmbedKBCursorMu.Lock()
+	chatEmbedKBCursor = next
+	chatEmbedKBCursorMu.Unlock()
+}
+
+// chatEmbedKBSweepScan is how many pending knowledge chunks one sweep reads; a variable only for tests.
+var chatEmbedKBSweepScan = 200
+
+var (
+	chatEmbedKBCursorMu sync.Mutex
+	chatEmbedKBCursor   int64
+)
 
 func chatEmbedStatsSection() string {
 	return fmt.Sprintf("\n        embed: stored %d, done %d, shed %d, capped %d, failed %d",
@@ -356,6 +443,10 @@ func chatEmbedProcessRecall(ctx, root context.Context, client *redis.Client, tas
 	}
 	if len(keptAgain) != len(kept) {
 		kept = keptAgain
+		// The re-embed is a second provider call, so it reserves its own unit and sheds at the cap.
+		if !chatEmbedReserve(client, task.chatID) {
+			return
+		}
 		vec, ok = chatEmbedCall(ctx, root, task.chatID, task.threadID, chatRecallChunkText(kept))
 		if !ok {
 			return

@@ -515,11 +515,13 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 	}
 	job.recentBot = chatRecentBotTexts(history)
 	ambient, ambientIDs := chatAmbientContextTurns(ctx, client, *job, historyIDs)
-	chatFillRecallForJob(ctx, client, job, historyIDs, ambientIDs)
 	media, ok := chatLoadMediaForJob(ctx, root, client, *job)
 	if !ok {
 		return "", "", chatRequest{}, false, false
 	}
+	// Recall is read last, right before the request is built: the media download above takes seconds, and a chunk
+	// that /aiforget deleted meanwhile must not be quoted in this reply.
+	chatFillRecallForJob(ctx, client, job, historyIDs, ambientIDs)
 	// The reply's voice reads the group's presence settings here, once per job (reused by request building), so the
 	// rituals' note of a member's message below costs no read of its own.
 	_, _ = chatJobPresence(ctx, job)

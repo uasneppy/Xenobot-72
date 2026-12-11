@@ -130,7 +130,7 @@ func TestChatEmbedQueryCacheAndDeadline(t *testing.T) {
 	if !ok || len(vec) != recall.Dim || calls != 1 {
 		t.Fatalf("first query = %v %v calls %d", ok, len(vec), calls)
 	}
-	vec, ok = chatEmbedQuery(ctx, rc, chatID, "what did we decide")
+	_, ok = chatEmbedQuery(ctx, rc, chatID, "what did we decide")
 	if !ok || calls != 1 {
 		t.Fatalf("cached query calls = %d, want 1 (cache hit)", calls)
 	}

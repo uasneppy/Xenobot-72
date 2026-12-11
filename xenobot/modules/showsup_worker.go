@@ -114,6 +114,7 @@ func showsUpTickOnce(ctx context.Context, b *gotgbot.Bot) {
 	runShowsUpRitualCycle(ctx, b)
 	runShowsUpBirthdayCycle(ctx, b)
 	runRecallSweepCycle(ctx)
+	runKnowledgeEmbedSweepCycle(ctx)
 }
 
 // runShowsUpRemindCycle releases the stale claims, then claims the due reminders and handles them one after another
