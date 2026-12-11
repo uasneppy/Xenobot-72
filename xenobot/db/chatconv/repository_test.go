@@ -296,7 +296,8 @@ func TestChatConversationSettings(t *testing.T) {
 }
 
 // TestChatConvMsgpackCompat proves rolling-deploy compatibility: payloads cached without msgpack:"t"
-// decode with TrustLevel == TrustAdminsOwner (0), and updated payloads round-trip cleanly.
+// decode with TrustLevel == TrustAdminsOwner (0), payloads cached without the Phase 50 fields
+// ("r", "c") decode both switches off, and updated payloads round-trip cleanly.
 func TestChatConvMsgpackCompat(t *testing.T) {
 	type legacySettings struct {
 		Enabled         bool   `msgpack:"e"`
@@ -305,6 +306,7 @@ func TestChatConvMsgpackCompat(t *testing.T) {
 		LogEnabled      bool   `msgpack:"l"`
 		JudgeTo         int    `msgpack:"j"`
 		MemoriesEnabled bool   `msgpack:"m"`
+		TrustLevel      int    `msgpack:"t"`
 	}
 	legacy := legacySettings{
 		Enabled:         true,
@@ -313,6 +315,7 @@ func TestChatConvMsgpackCompat(t *testing.T) {
 		LogEnabled:      true,
 		JudgeTo:         JudgeToStaff,
 		MemoriesEnabled: true,
+		TrustLevel:      TrustOwnerOnly,
 	}
 	raw, err := msgpack.Marshal(legacy)
 	if err != nil {
@@ -329,7 +332,7 @@ func TestChatConvMsgpackCompat(t *testing.T) {
 		LogEnabled:      true,
 		JudgeTo:         JudgeToStaff,
 		MemoriesEnabled: true,
-		TrustLevel:      TrustAdminsOwner,
+		TrustLevel:      TrustOwnerOnly,
 	}
 	if decoded != wantLegacy {
 		t.Fatalf("legacy decoded = %+v, want %+v", decoded, wantLegacy)
@@ -343,6 +346,8 @@ func TestChatConvMsgpackCompat(t *testing.T) {
 		JudgeTo:         JudgeToPrivate,
 		MemoriesEnabled: true,
 		TrustLevel:      TrustOwnerOnly,
+		RecallEnabled:   true,
+		CaptionsEnabled: true,
 	}
 	fullRaw, err := msgpack.Marshal(full)
 	if err != nil {
@@ -354,5 +359,42 @@ func TestChatConvMsgpackCompat(t *testing.T) {
 	}
 	if fullDecoded != full {
 		t.Fatalf("full decoded = %+v, want %+v", fullDecoded, full)
+	}
+}
+
+// TestRecallSettings proves the Phase 50 owner switches write their own columns: a Go false
+// is stored (never a column default), the other switches survive, and fresh reads see both.
+func TestRecallSettings(t *testing.T) {
+	ctx := context.Background()
+	chatID := newChat(t)
+
+	if err := SetLogEnabled(ctx, chatID, true, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetRecallEnabled(ctx, chatID, true, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetCaptionsEnabled(ctx, chatID, true, 3); err != nil {
+		t.Fatal(err)
+	}
+	got, err := GetFresh(ctx, chatID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.RecallEnabled || !got.CaptionsEnabled || !got.LogEnabled {
+		t.Fatalf("after setting both on = %+v", got)
+	}
+	if err := SetRecallEnabled(ctx, chatID, false, 4); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetCaptionsEnabled(ctx, chatID, false, 5); err != nil {
+		t.Fatal(err)
+	}
+	got, err = GetFresh(ctx, chatID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RecallEnabled || got.CaptionsEnabled || !got.LogEnabled {
+		t.Fatalf("after setting both off = %+v, want the log switch untouched", got)
 	}
 }

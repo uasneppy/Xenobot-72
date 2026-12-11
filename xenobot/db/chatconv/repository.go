@@ -66,6 +66,12 @@ type Settings struct {
 	// TrustLevel controls who may steer bot directives at every audience level (TrustAdminsOwner or
 	// TrustOwnerOnly). A value an older build cached has no field and decodes to TrustAdminsOwner (0).
 	TrustLevel int `msgpack:"t"`
+	// RecallEnabled is the owner's Long-term recall switch (Phase 50). A value an older build
+	// cached has no field and decodes to off.
+	RecallEnabled bool `msgpack:"r"`
+	// CaptionsEnabled is the owner's Describe pictures switch (Phase 50). A value an older build
+	// cached has no field and decodes to off.
+	CaptionsEnabled bool `msgpack:"c"`
 }
 
 // Defaults is the setting of a chat with no row: off, Anthropic, everyone.
@@ -127,6 +133,8 @@ func GetFresh(ctx context.Context, chatID int64) (Settings, error) {
 		JudgeTo:         int(row.JudgeTo),
 		MemoriesEnabled: row.MemoriesEnabled,
 		TrustLevel:      int(row.TrustLevel),
+		RecallEnabled:   row.RecallEnabled,
+		CaptionsEnabled: row.CaptionsEnabled,
 	}, nil
 }
 
@@ -180,6 +188,22 @@ func SetMemoriesEnabled(ctx context.Context, chatID int64, on bool, by int64) er
 	row := defaultRow(chatID, by)
 	row.MemoriesEnabled = on
 	return upsert(ctx, row, "memories_enabled")
+}
+
+// SetRecallEnabled writes the Long-term recall switch with one column-targeted upsert and drops
+// the key.
+func SetRecallEnabled(ctx context.Context, chatID int64, on bool, by int64) error {
+	row := defaultRow(chatID, by)
+	row.RecallEnabled = on
+	return upsert(ctx, row, "recall_enabled")
+}
+
+// SetCaptionsEnabled writes the Describe pictures switch with one column-targeted upsert and
+// drops the key.
+func SetCaptionsEnabled(ctx context.Context, chatID int64, on bool, by int64) error {
+	row := defaultRow(chatID, by)
+	row.CaptionsEnabled = on
+	return upsert(ctx, row, "captions_enabled")
 }
 
 // SetJudgeTo writes the default destination of a /judge verdict, refusing a value outside the
