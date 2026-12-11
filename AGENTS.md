@@ -242,6 +242,21 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   **Store (P50-01 as built, the fallback backend):** no pgvector extension and no deploy image change — embeddings are
   binary-packed float32 in `BYTEA` columns and cosine is computed in Go over a chat's newest 2,000 chunks, so vanilla PostgreSQL
   works everywhere and identical code paths run on SQLite in tests; swapping in pgvector later is a repository-only change.
+- Phases 48-50 review fixes (rules that changed): knowledge chunks are never lost to a full embed queue, because
+  `runKnowledgeEmbedSweepCycle` (inside the Shows Up tick, no new loop or drain) re-offers chunks whose embedding is still empty
+  (`knowledgebase.Pending`, at most 8 offers a tick, only while recall is live for the chat and nothing waits in the queue) and
+  `chatEmbedOfferKB` keeps one in-flight entry per chunk; the Knowledge Add gate and the typed re-judgement need Conversations, the
+  Message log and the recall switch (`settingsKnowledgeRecallLive`), as the worker does; `knowledgebase.Add` and `lorebook.Add` and
+  `lorebook.Modify` serialize per chat (`pg_advisory_xact_lock` on PostgreSQL, a package mutex elsewhere), and the lorebook page
+  changes one field through `lorebook.Modify` (read, mutate, validate and write in one locked transaction) so two admins never
+  overwrite each other. The caption lane swaps its tag in with `chatLogSwap` (compare-and-swap on the stored JSON, up to 3 attempts),
+  skips spoiler media, and releases an album gate its shed offer took; the log watcher checks the `/aiforget` marker on new messages
+  too; a topic summary written across a forget or switch-off is deleted again by `chatSummaryForgottenAcrossWrite`; the summary
+  acceptance filter counts runs of 7 or more digits (or a `+` number), at most 150 words, and names only the input's authors;
+  recall is read after media loading so a deleted chunk is not quoted; recall deletions load only `id, msg_ids, user_ids`; the
+  lorebook watcher memoizes the timed check per chat for 30 s (`lorebookTimedMemoTTL`) and writes only changed timing fields; the
+  re-embed after a marker race reserves a second `emb:b` unit; `ContinueNote` defangs `<partial>` tags in the quoted partial; a
+  delay is ignored when the timing state is unavailable (`lorebookTiming.Unavailable`).
 - Deploy manifests set `AUTO_MIGRATE=true`; the code default is `false`. Never call `gorm.AutoMigrate` in production code.
 - The Turnstile web captcha is configured in `main` (`registerCaptchaWeb`) when `config.AppConfig.CaptchaWebConfigured()`
   holds: all four of `CAPTCHA_WEB_BASE_URL`, `TELEGRAM_MINI_APP_SHORT_NAME`, `TURNSTILE_SITE_KEY` and
