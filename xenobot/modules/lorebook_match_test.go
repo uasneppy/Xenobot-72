@@ -330,3 +330,16 @@ func TestLorebookMatch(t *testing.T) {
 		}
 	})
 }
+
+func TestLorebookMatchIgnoresDelayWhenTimingIsUnavailable(t *testing.T) {
+	entries := []lorebook.Entry{{ID: 1, Title: "Delayed", Keys: []string{"bunker"}, Content: "the voice room", ChancePct: 100, Delay: 5, Enabled: true}}
+	scan := lorebookScan{Message: "meet in the bunker"}
+	_, hits, _ := lorebookMatch(entries, scan, lorebookTiming{}, nil)
+	if len(hits) != 0 {
+		t.Fatalf("with timing loaded and the delay unmet, hits = %d, want 0", len(hits))
+	}
+	_, hits, _ = lorebookMatch(entries, scan, lorebookTiming{Unavailable: true}, nil)
+	if len(hits) != 1 {
+		t.Fatalf("with timing unavailable, hits = %d, want the plain keyword match", len(hits))
+	}
+}

@@ -732,3 +732,24 @@ func TestChatSummaryLaneUndoesAWriteAcrossAForget(t *testing.T) {
 		t.Fatalf("a summary written across a switch-off stayed stored: %+v", got)
 	}
 }
+
+func TestChatSummaryAcceptKeepsDatesAndRefusesIDs(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		text  string
+		names []string
+		want  bool
+	}{
+		{"a dated plan", "The group agreed to meet on 2026-12-12 at 18:00 in the bunker.", nil, true},
+		{"a common word that is also a name elsewhere", "They will plan a trip in May.", []string{"Alice"}, true},
+		{"the name of an input author", "Alice proposed a trip.", []string{"Alice"}, false},
+		{"seven digits in a row", "Call 5551234 tonight.", nil, false},
+		{"a spaced international number", "Call +380 50 123 45 67 tonight.", nil, false},
+		{"over 150 words", strings.Repeat("word ", 151), nil, false},
+		{"exactly 150 words", strings.TrimSpace(strings.Repeat("word ", 150)), nil, true},
+	} {
+		if got := chatSummaryAccept(tc.text, tc.names); got != tc.want {
+			t.Errorf("%s: accepted = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

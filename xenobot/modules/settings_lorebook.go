@@ -191,6 +191,9 @@ func settingsLorebookApplyPlain(ctx context.Context, chatID int64, norm, text st
 		Enabled:   true,
 	}, by)
 	if err != nil {
+		if errors.Is(err, lorebook.ErrLexicalViolation) {
+			return settingsListApplyResult{Outcome: settingsListApplyTaken, Text: settingsText(tr, "settings_pf_refuse_lexical")}
+		}
 		if errors.Is(err, lorebook.ErrInvalidEntry) {
 			return settingsListApplyResult{
 				Outcome: settingsListApplyTaken,
@@ -619,6 +622,10 @@ func settingsLorebookTyped(r *settingsInputReply, part settingsListPart) {
 		probe.Keys = keys
 	}
 	norm, err := lorebook.Normalize(probe)
+	if errors.Is(err, lorebook.ErrLexicalViolation) {
+		r.refuse(r.text("settings_pf_refuse_lexical"))
+		return
+	}
 	if err != nil {
 		r.refuse(r.text("settings_lb_refuse_key_long", i18n.TranslationParams{"max": lorebook.MaxKeyRunes}))
 		return

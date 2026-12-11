@@ -32,6 +32,9 @@ type lorebookTiming struct {
 	Until   map[int64]int64
 	Cool    map[int64]int64
 	Base    map[int64]string
+	// Unavailable is true when the timing state could not be loaded (no Redis, or a read error): there are no
+	// timed effects then, so a delay is ignored and plain matching still works.
+	Unavailable bool
 }
 
 type lorebookCandidate struct {
@@ -104,6 +107,10 @@ func lorebookDelayBases(entries []lorebook.Entry, t lorebookTiming, next *lorebo
 	delayMet := make(map[int64]bool, len(entries))
 	for _, e := range entries {
 		if !e.Enabled || e.Always || e.Delay <= 0 {
+			continue
+		}
+		if t.Unavailable {
+			delayMet[e.ID] = true
 			continue
 		}
 		raw := ""

@@ -137,6 +137,7 @@ func lorebookForChat(ctx context.Context, client *redis.Client, chatID, threadID
 			saveTiming = true
 		}
 	}
+	timing.Unavailable = book.HasTimed && !saveTiming
 
 	alwaysEntries, hitEntries, next := lorebookMatch(book.Entries, scan, timing, chatReactRoll)
 	if saveTiming && !lorebookTimingEqual(timing, next) {
