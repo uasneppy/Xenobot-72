@@ -80,7 +80,7 @@ const ContinueMaxPartialRunes = 600
 // exactly where it stops, inside the reply tags. The partial is the model's own earlier output, cleaned
 // and with reply tags defanged.
 func ContinueNote(partial string) string {
-	runes := []rune(Clean(partial, 1<<20))
+	runes := []rune(defangPartialTags(Clean(partial, 1<<20)))
 	if len(runes) > ContinueMaxPartialRunes {
 		runes = runes[len(runes)-ContinueMaxPartialRunes:]
 	}
@@ -89,6 +89,20 @@ func ContinueNote(partial string) string {
 		"Continue from exactly where it stops, without repeating what is quoted, and finish the answer. " +
 		"Put only the continuation between " + ReplyOpen + " and " + ReplyClose + "; write no plan or notes."
 }
+
+// defangPartialTags swaps the angle brackets of every partial tag (any letter case, spaces allowed) for the
+// guillemets ‹ and ›, so text the model quotes from a member cannot close the quoted block and put
+// instructions after it.
+func defangPartialTags(text string) string {
+	if !strings.Contains(text, "<") {
+		return text
+	}
+	return partialTagPattern.ReplaceAllStringFunc(text, func(tag string) string {
+		return strings.NewReplacer("<", "‹", ">", "›").Replace(tag)
+	})
+}
+
+var partialTagPattern = regexp.MustCompile(`(?i)<\s*/?\s*partial\s*>`)
 
 // RepetitionNote is the code-owned text appended to the user text of the one style retry: it quotes the
 // opening the reply shares with the bot's earlier turns (cleaned, reply tags defanged) and asks for a
