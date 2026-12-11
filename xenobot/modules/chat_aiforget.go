@@ -148,86 +148,23 @@ func (m moduleStruct) aiForget(c *helpers.CommandContext) error {
 	if chat == nil || msg == nil || ctx == nil || (chat.Type != "group" && chat.Type != "supergroup") {
 		return ext.EndGroups
 	}
-	if sender := ctx.EffectiveSender; sender != nil && sender.IsAnonymousAdmin() {
-		if err := chat_status.PromptAnonAdminProof(c.Bot, chat, msg); err != nil {
-			log.WithField("chat_id", chat.Id).Warnf("[Chat] anonymous admin proof prompt failed: %v", err)
-		}
+	if aiForgetRefuseSender(c) {
 		return ext.EndGroups
 	}
-	if sender := ctx.EffectiveSender; sender != nil && sender.Chat != nil && sender.Chat.Id != chat.Id {
-		chatReplyText(c, "chat_status_user_admin_cmd_error")
-		return ext.EndGroups
-	}
-	if c.User == nil || c.User.IsBot {
-		return ext.EndGroups
-	}
-
 	reply := extraction.ReplyTarget(msg)
 	if reply == nil || reply.MessageId <= 0 {
 		chatReplyText(c, "chat_aiforget_usage")
 		return ext.EndGroups
 	}
-
-	isAuthor := reply.From != nil && !reply.From.IsBot && reply.From.Id == c.User.Id
-	if !isAuthor {
-		member, err := chatAIForgetLiveMember(c.Bot, chat.Id, c.User.Id)
-		if err != nil {
-			log.WithFields(log.Fields{"chat_id": chat.Id, "user_id": c.User.Id}).Warnf("[Chat] /aiforget live admin check failed: %s", chatErrorClass(err))
-			chatReplyText(c, "lockdown_check_failed")
-			return ext.EndGroups
-		}
-		if member.Status != gotgbot.ChatMemberStatusCreator && member.Status != gotgbot.ChatMemberStatusAdministrator {
-			chatReplyText(c, "chat_status_user_admin_cmd_error")
-			return ext.EndGroups
-		}
+	if !aiForgetAuthorized(c, reply) {
+		return ext.EndGroups
 	}
 
 	var threadID int64
 	if reply.IsTopicMessage {
 		threadID = reply.MessageThreadId
 	}
-
-	opCtx, cancel := context.WithTimeout(context.Background(), chatMemoryReadTimeout)
-	defer cancel()
-
-	client := chatRedisClient()
-	failed := false
-	removedAny := false
-
-	// Write the tombstone before deleting so no in-flight writer or later edit puts the message back.
-	if err := chatMarkAIForgotten(opCtx, client, chat.Id, reply.MessageId); err != nil {
-		failed = true
-		log.WithFields(log.Fields{"chat_id": chat.Id, "message_id": reply.MessageId}).Warnf("[Chat] /aiforget tombstone write failed: %s", chatRedisErrClass(err))
-	}
-	if client != nil {
-		if logRemoved, err := chatLogDeleteMessageFor(opCtx, client, chat.Id, reply.MessageId); err != nil {
-			failed = true
-			log.WithFields(log.Fields{"chat_id": chat.Id, "message_id": reply.MessageId}).Warnf("[Chat] /aiforget log delete failed: %s", chatRedisErrClass(err))
-		} else if logRemoved {
-			removedAny = true
-		}
-		if histRemoved, err := chatHistoryDeleteMessageFor(opCtx, client, chat.Id, reply.MessageId); err != nil {
-			failed = true
-			log.WithFields(log.Fields{"chat_id": chat.Id, "message_id": reply.MessageId}).Warnf("[Chat] /aiforget transcript delete failed: %s", chatRedisErrClass(err))
-		} else if histRemoved > 0 {
-			removedAny = true
-		}
-	}
-
-	if sumRemoved, err := chatSummaryDeleteThreadRemoved(opCtx, chat.Id, threadID); err != nil {
-		failed = true
-		log.WithFields(log.Fields{"chat_id": chat.Id, "thread_id": threadID, "message_id": reply.MessageId}).Warn("[Chat] /aiforget topic summary delete failed")
-	} else if sumRemoved {
-		removedAny = true
-	}
-
-	if recallRemoved, err := chatRecallDeleteByMessage(opCtx, chat.Id, reply.MessageId); err != nil {
-		failed = true
-		log.WithFields(log.Fields{"chat_id": chat.Id, "message_id": reply.MessageId}).Warn("[Chat] /aiforget recall chunk delete failed")
-	} else if recallRemoved > 0 {
-		removedAny = true
-	}
-
+	failed, removedAny := aiForgetWipe(chat.Id, threadID, reply.MessageId)
 	switch {
 	case failed:
 		chatReplyText(c, "chat_aiforget_failed")
@@ -237,6 +174,83 @@ func (m moduleStruct) aiForget(c *helpers.CommandContext) error {
 		chatReplyText(c, "chat_aiforget_nothing")
 	}
 	return ext.EndGroups
+}
+
+// aiForgetRefuseSender reports true when the sender can never run the command (an anonymous admin gets the
+// proof prompt, a channel identity and a bot get nothing) and the update must end.
+func aiForgetRefuseSender(c *helpers.CommandContext) bool {
+	chat, msg, ctx := c.Chat, c.Msg, c.Ctx
+	if sender := ctx.EffectiveSender; sender != nil && sender.IsAnonymousAdmin() {
+		if err := chat_status.PromptAnonAdminProof(c.Bot, chat, msg); err != nil {
+			log.WithField("chat_id", chat.Id).Warnf("[Chat] anonymous admin proof prompt failed: %v", err)
+		}
+		return true
+	}
+	if sender := ctx.EffectiveSender; sender != nil && sender.Chat != nil && sender.Chat.Id != chat.Id {
+		chatReplyText(c, "chat_status_user_admin_cmd_error")
+		return true
+	}
+	return c.User == nil || c.User.IsBot
+}
+
+// aiForgetAuthorized lets the author of the replied-to message and a live creator or administrator through.
+func aiForgetAuthorized(c *helpers.CommandContext, reply *gotgbot.Message) bool {
+	if reply.From != nil && !reply.From.IsBot && reply.From.Id == c.User.Id {
+		return true
+	}
+	chat := c.Chat
+	member, err := chatAIForgetLiveMember(c.Bot, chat.Id, c.User.Id)
+	if err != nil {
+		log.WithFields(log.Fields{"chat_id": chat.Id, "user_id": c.User.Id}).Warnf("[Chat] /aiforget live admin check failed: %s", chatErrorClass(err))
+		chatReplyText(c, "lockdown_check_failed")
+		return false
+	}
+	if member.Status != gotgbot.ChatMemberStatusCreator && member.Status != gotgbot.ChatMemberStatusAdministrator {
+		chatReplyText(c, "chat_status_user_admin_cmd_error")
+		return false
+	}
+	return true
+}
+
+// aiForgetWipe writes the tombstone first, so no in-flight writer or later edit puts the message back, and then
+// deletes every stored copy. It reports whether any step failed and whether anything was removed.
+func aiForgetWipe(chatID, threadID, messageID int64) (failed, removedAny bool) {
+	opCtx, cancel := context.WithTimeout(context.Background(), chatMemoryReadTimeout)
+	defer cancel()
+	fields := log.Fields{"chat_id": chatID, "message_id": messageID}
+	client := chatRedisClient()
+
+	if err := chatMarkAIForgotten(opCtx, client, chatID, messageID); err != nil {
+		failed = true
+		log.WithFields(fields).Warnf("[Chat] /aiforget tombstone write failed: %s", chatRedisErrClass(err))
+	}
+	if client != nil {
+		if removed, err := chatLogDeleteMessageFor(opCtx, client, chatID, messageID); err != nil {
+			failed = true
+			log.WithFields(fields).Warnf("[Chat] /aiforget log delete failed: %s", chatRedisErrClass(err))
+		} else if removed {
+			removedAny = true
+		}
+		if removed, err := chatHistoryDeleteMessageFor(opCtx, client, chatID, messageID); err != nil {
+			failed = true
+			log.WithFields(fields).Warnf("[Chat] /aiforget transcript delete failed: %s", chatRedisErrClass(err))
+		} else if removed > 0 {
+			removedAny = true
+		}
+	}
+	if removed, err := chatSummaryDeleteThreadRemoved(opCtx, chatID, threadID); err != nil {
+		failed = true
+		log.WithFields(log.Fields{"chat_id": chatID, "thread_id": threadID, "message_id": messageID}).Warn("[Chat] /aiforget topic summary delete failed")
+	} else if removed {
+		removedAny = true
+	}
+	if removed, err := chatRecallDeleteByMessage(opCtx, chatID, messageID); err != nil {
+		failed = true
+		log.WithFields(fields).Warn("[Chat] /aiforget recall chunk delete failed")
+	} else if removed > 0 {
+		removedAny = true
+	}
+	return failed, removedAny
 }
 
 func (m moduleStruct) aiForgetAnon(b *gotgbot.Bot, ctx *ext.Context) error {

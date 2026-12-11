@@ -194,7 +194,7 @@ func TestLongMemoryMigrationDefaults(t *testing.T) {
 	refused("summary 1501 chars", `UPDATE chat_topic_summaries SET summary = ? WHERE chat_id = ?`, "23514", "chk_chat_topic_summaries_summary", strings.Repeat("a", 1501), chat)
 	refused("duplicate lorebook title", `INSERT INTO chat_lorebook (chat_id, title, content) VALUES (?, 'bunker', 'other')`, "23505", "uk_chat_lorebook_title", chat)
 	refused("empty title", `INSERT INTO chat_lorebook (chat_id, title, content) VALUES (?, '', 'x')`, "23514", "chk_chat_lorebook_title", chat)
-	refused("title 41 chars", `INSERT INTO chat_lorebook (chat_id, title, content) VALUES (?, ?, 'x')`, "23514", "chk_chat_lorebook_title", chat, strings.Repeat("t", 41))
+	refused("title 41 chars", `INSERT INTO chat_lorebook (chat_id, title, content) VALUES (?, ?, 'x')`, "22001", "varying(40)", chat, strings.Repeat("t", 41))
 	refused("logic 3", `UPDATE chat_lorebook SET logic = 3 WHERE chat_id = ?`, "23514", "chk_chat_lorebook_logic", chat)
 	refused("empty content", `UPDATE chat_lorebook SET content = '' WHERE chat_id = ?`, "23514", "chk_chat_lorebook_content", chat)
 	refused("content 1001 chars", `UPDATE chat_lorebook SET content = ? WHERE chat_id = ?`, "23514", "chk_chat_lorebook_content", strings.Repeat("c", 1001), chat)

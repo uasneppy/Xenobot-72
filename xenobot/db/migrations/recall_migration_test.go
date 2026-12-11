@@ -224,7 +224,7 @@ func TestRecallMigrationDefaults(t *testing.T) {
 	refused("recall embedding 3076 bytes", `UPDATE chat_recall_chunks SET embedding = ? WHERE chat_id = ?`, "23514", "chk_chat_recall_chunks_embedding", make([]byte, 3076), chat)
 	refused("duplicate recall range", `INSERT INTO chat_recall_chunks (chat_id) VALUES (?)`, "23505", "uk_chat_recall_chunks_range", chat)
 	refused("empty kb title", `INSERT INTO chat_kb_docs (chat_id, title, bytes) VALUES (?, '', 5)`, "23514", "chk_chat_kb_docs_title", chat)
-	refused("kb title 41 chars", `INSERT INTO chat_kb_docs (chat_id, title, bytes) VALUES (?, ?, 5)`, "23514", "chk_chat_kb_docs_title", chat, strings.Repeat("t", 41))
+	refused("kb title 41 chars", `INSERT INTO chat_kb_docs (chat_id, title, bytes) VALUES (?, ?, 5)`, "22001", "varying(40)", chat, strings.Repeat("t", 41))
 	refused("kb bytes 0", `INSERT INTO chat_kb_docs (chat_id, title, bytes) VALUES (?, 'x', 0)`, "23514", "chk_chat_kb_docs_bytes", chat)
 	refused("kb bytes 204801", `INSERT INTO chat_kb_docs (chat_id, title, bytes) VALUES (?, 'x', 204801)`, "23514", "chk_chat_kb_docs_bytes", chat)
 	refused("kb chunk text 2001 chars", `INSERT INTO chat_kb_chunks (chat_id, doc_id, text) VALUES (?, 1, ?)`, "23514", "chk_chat_kb_chunks_text", chat, strings.Repeat("c", 2001))

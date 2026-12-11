@@ -54,31 +54,53 @@ func lorebookMatch(entries []lorebook.Entry, scan lorebookScan, t lorebookTiming
 	if len(entries) == 0 {
 		return nil, nil, next
 	}
-
 	if roll == nil {
 		roll = func(pct int) bool {
 			return pct >= 100 || chatReactRoll(pct)
 		}
 	}
 
-	enabledTimed := make(map[int64]lorebook.Entry, len(entries))
+	lorebookCarryTimers(entries, t, &next)
+	delayMet := lorebookDelayBases(entries, t, &next)
+
+	budget := lorebookBudget{}
+	always, candidates := lorebookCollect(entries, lorebookScanTexts(scan), t, delayMet, roll, &budget)
+	if budget.entries >= lorebookMaxActive {
+		return always, nil, next
+	}
+	hits = lorebookSelect(candidates, t, &budget, &next)
+	return always, hits, next
+}
+
+// lorebookBudget tracks how many entries and content runes the always and hit entries have used.
+type lorebookBudget struct {
+	entries int
+	runes   int
+}
+
+// lorebookCarryTimers keeps the sticky and cooldown deadlines of enabled timed entries that have not run out.
+func lorebookCarryTimers(entries []lorebook.Entry, t lorebookTiming, next *lorebookTiming) {
+	enabledTimed := make(map[int64]bool, len(entries))
 	for _, e := range entries {
 		if e.Enabled && !e.Always {
-			enabledTimed[e.ID] = e
+			enabledTimed[e.ID] = true
 		}
 	}
 	for id, until := range t.Until {
-		if _, ok := enabledTimed[id]; ok && until >= t.Counter {
+		if enabledTimed[id] && until >= t.Counter {
 			next.Until[id] = until
 		}
 	}
 	for id, cool := range t.Cool {
-		if _, ok := enabledTimed[id]; ok && cool >= t.Counter {
+		if enabledTimed[id] && cool >= t.Counter {
 			next.Cool[id] = cool
 		}
 	}
+}
 
-	// Update and check Delay bases for enabled non-always entries with Delay > 0.
+// lorebookDelayBases updates the delay base of every enabled non-always entry with a delay and reports
+// which of them have waited long enough.
+func lorebookDelayBases(entries []lorebook.Entry, t lorebookTiming, next *lorebookTiming) map[int64]bool {
 	delayMet := make(map[int64]bool, len(entries))
 	for _, e := range entries {
 		if !e.Enabled || e.Always || e.Delay <= 0 {
@@ -97,13 +119,12 @@ func lorebookMatch(entries []lorebook.Entry, scan lorebookScan, t lorebookTiming
 		}
 		delayMet[e.ID] = t.Counter-baseCounter >= int64(e.Delay)
 	}
+	return delayMet
+}
 
-	scanTexts := lorebookScanTexts(scan)
-
-	usedEntries := 0
-	usedRunes := 0
-	var candidates []lorebookCandidate
-
+// lorebookCollect takes the always entries (spending the budget in list order) and gathers the entries that
+// can fire as candidates: sticky ones, and ones whose keys, logic, timing and chance all pass.
+func lorebookCollect(entries []lorebook.Entry, scanTexts []string, t lorebookTiming, delayMet map[int64]bool, roll func(int) bool, budget *lorebookBudget) (always []lorebook.Entry, candidates []lorebookCandidate) {
 	for _, e := range entries {
 		if !e.Enabled || strings.TrimSpace(e.Content) == "" {
 			continue
@@ -113,66 +134,56 @@ func lorebookMatch(entries []lorebook.Entry, scan lorebookScan, t lorebookTiming
 			continue
 		}
 		if e.Always {
-			if usedEntries < lorebookMaxActive && usedRunes+runes <= lorebookMaxContentRunes {
+			if budget.entries < lorebookMaxActive && budget.runes+runes <= lorebookMaxContentRunes {
 				always = append(always, e)
-				usedEntries++
-				usedRunes += runes
+				budget.entries++
+				budget.runes += runes
 			}
 			continue
 		}
-
 		matchedKeys := lorebookMatchedKeyCount(e.Keys, scanTexts)
 		if until, ok := t.Until[e.ID]; ok && until >= t.Counter {
-			candidates = append(candidates, lorebookCandidate{
-				entry:       e,
-				runes:       runes,
-				matchedKeys: matchedKeys,
-				sticky:      true,
-			})
+			candidates = append(candidates, lorebookCandidate{entry: e, runes: runes, matchedKeys: matchedKeys, sticky: true})
 			continue
 		}
-
-		if cool, ok := t.Cool[e.ID]; ok && cool >= t.Counter {
+		if !lorebookCanFire(e, matchedKeys, scanTexts, t, delayMet, roll) {
 			continue
 		}
-		if e.Delay > 0 && !delayMet[e.ID] {
-			continue
-		}
-		if matchedKeys == 0 {
-			continue
-		}
-		if !lorebookSecondaryMatches(e.SecondaryKeys, e.Logic, scanTexts) {
-			continue
-		}
-		if e.ChancePct <= 0 || (e.ChancePct < 100 && !roll(e.ChancePct)) {
-			continue
-		}
-		candidates = append(candidates, lorebookCandidate{
-			entry:       e,
-			runes:       runes,
-			matchedKeys: matchedKeys,
-		})
+		candidates = append(candidates, lorebookCandidate{entry: e, runes: runes, matchedKeys: matchedKeys})
 	}
+	return always, candidates
+}
 
-	if usedEntries >= lorebookMaxActive {
-		return always, nil, next
+// lorebookCanFire is the non-sticky gate: cooldown, delay, keys, secondary keys and chance.
+func lorebookCanFire(e lorebook.Entry, matchedKeys int, scanTexts []string, t lorebookTiming, delayMet map[int64]bool, roll func(int) bool) bool {
+	if cool, ok := t.Cool[e.ID]; ok && cool >= t.Counter {
+		return false
 	}
+	if e.Delay > 0 && !delayMet[e.ID] {
+		return false
+	}
+	if matchedKeys == 0 || !lorebookSecondaryMatches(e.SecondaryKeys, e.Logic, scanTexts) {
+		return false
+	}
+	return e.ChancePct > 0 && (e.ChancePct >= 100 || roll(e.ChancePct))
+}
 
+// lorebookSelect fills what is left of the budget with the candidates, most matched keys first, and starts the
+// sticky and cooldown timers of a newly fired entry.
+func lorebookSelect(candidates []lorebookCandidate, t lorebookTiming, budget *lorebookBudget, next *lorebookTiming) (hits []lorebook.Entry) {
 	sort.SliceStable(candidates, func(i, j int) bool {
 		return candidates[i].matchedKeys > candidates[j].matchedKeys
 	})
-
 	for _, c := range candidates {
-		if usedEntries >= lorebookMaxActive {
+		if budget.entries >= lorebookMaxActive {
 			break
 		}
-		if usedRunes+c.runes > lorebookMaxContentRunes {
+		if budget.runes+c.runes > lorebookMaxContentRunes {
 			continue
 		}
 		hits = append(hits, c.entry)
-		usedEntries++
-		usedRunes += c.runes
-
+		budget.entries++
+		budget.runes += c.runes
 		if !c.sticky && (c.entry.Sticky > 0 || c.entry.Cooldown > 0) {
 			until := t.Counter + int64(c.entry.Sticky)
 			if c.entry.Sticky > 0 {
@@ -183,8 +194,7 @@ func lorebookMatch(entries []lorebook.Entry, scan lorebookScan, t lorebookTiming
 			}
 		}
 	}
-
-	return always, hits, next
+	return hits
 }
 
 func parseLorebookBase(raw string) (updatedUnix, counter int64, ok bool) {

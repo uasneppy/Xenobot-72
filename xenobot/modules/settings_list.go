@@ -381,46 +381,32 @@ func settingsListLine(v settingsView, def settingsListDef, number int, e setting
 // settingsListEntryRows adds numbered entry-open buttons ("✏️ N"), four to a row, carrying the
 // entry's row ID and the page.
 func settingsListEntryRows(k *settingsKeyboard, def settingsListDef, first int, shown []settingsListEntry, page int) {
-	if def.EntryCode == "" {
-		return
-	}
-	var row []gotgbot.InlineKeyboardButton
-	for i, e := range shown {
-		id := strconv.FormatInt(e.ID, 10)
-		if len(id) > settingsListIDMaxDigits {
-			log.Errorf("[Settings] entry button of a %s list skipped: the row ID has %d digits", def.Key, len(id))
-			k.omitted++
-			continue
-		}
-		label := settingsListEntryIcon + strconv.Itoa(first+i+1)
-		if button, ok := k.button(label, map[string]string{"a": def.EntryCode, "r": id, "v": strconv.Itoa(page)}); ok {
-			row = append(row, button)
-		}
-		if len(row) == 4 {
-			k.row(row...)
-			row = nil
-		}
-	}
-	k.row(row...)
+	settingsListNumberedRows(k, def, def.EntryCode, settingsListEntryIcon, "entry", first, shown, page)
 }
 
 // settingsListDeleteRows adds the delete buttons of the page, four to a row, each labelled with the entry's
 // global number and carrying its row ID and the page. A row whose ID has more digits than a Yes can carry
 // gets no button and is counted in Omitted.
 func settingsListDeleteRows(k *settingsKeyboard, def settingsListDef, first int, shown []settingsListEntry, page int) {
-	if def.AskCode == "" {
+	settingsListNumberedRows(k, def, def.AskCode, settingsListDeleteIcon, "delete", first, shown, page)
+}
+
+// settingsListNumberedRows is the shared body of the entry and delete button rows: one button per entry
+// labelled icon plus its global number, carrying action, row ID and page, four to a row.
+func settingsListNumberedRows(k *settingsKeyboard, def settingsListDef, action, icon, noun string, first int, shown []settingsListEntry, page int) {
+	if action == "" {
 		return
 	}
 	var row []gotgbot.InlineKeyboardButton
 	for i, e := range shown {
 		id := strconv.FormatInt(e.ID, 10)
 		if len(id) > settingsListIDMaxDigits {
-			log.Errorf("[Settings] delete button of a %s list skipped: the row ID has %d digits", def.Key, len(id))
+			log.Errorf("[Settings] %s button of a %s list skipped: the row ID has %d digits", noun, def.Key, len(id))
 			k.omitted++
 			continue
 		}
-		label := settingsListDeleteIcon + strconv.Itoa(first+i+1)
-		if button, ok := k.button(label, map[string]string{"a": def.AskCode, "r": id, "v": strconv.Itoa(page)}); ok {
+		label := icon + strconv.Itoa(first+i+1)
+		if button, ok := k.button(label, map[string]string{"a": action, "r": id, "v": strconv.Itoa(page)}); ok {
 			row = append(row, button)
 		}
 		if len(row) == 4 {

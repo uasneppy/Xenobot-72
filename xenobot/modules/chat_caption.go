@@ -194,33 +194,42 @@ func chatCaptionProcessTask(task chatCaptionTask) {
 	root := chatContext()
 	ctx, cancel := context.WithTimeout(root, chatCaptionJobTimeout)
 	defer cancel()
-	fields := log.Fields{"chat_id": task.chatID, "message_id": task.messageID}
-
 	client := chatRedisClient()
+	desc, ok := chatCaptionDescribe(ctx, root, client, task)
+	if !ok {
+		return
+	}
+	chatCaptionStore(root, client, task, desc)
+}
+
+// chatCaptionDescribe runs every gate and the provider call of a description job and returns the validated
+// description. It counts and logs every way the job can end without one.
+func chatCaptionDescribe(ctx, root context.Context, client *redis.Client, task chatCaptionTask) (string, bool) {
+	fields := log.Fields{"chat_id": task.chatID, "message_id": task.messageID}
 	settings, live := chatCaptionLiveSettings(ctx, task.chatID, chatCaptionConvFresh)
 	if client == nil || !live {
 		showsUpCount(&chatCaptionShedCount, "caption", "shed")
-		return
+		return "", false
 	}
 	provider := settings.Provider
 	if chatBreaker(provider).isPaused(task.chatID, raidNow()) {
 		showsUpCount(&chatCaptionShedCount, "caption", "shed")
-		return
+		return "", false
 	}
 	switch chatReserveChat(client, task.chatID, chatCaptionBudgetFamily, chatCaptionChatBudget, chatCaptionGlobalBudget) {
 	case chatBudgetCapped:
 		showsUpCount(&chatCaptionCappedCount, "caption", "capped")
-		return
+		return "", false
 	case chatBudgetFault:
 		showsUpCount(&chatCaptionShedCount, "caption", "shed")
-		return
+		return "", false
 	}
 
 	downloaded := chatCaptionDownload(ctx, task.bot, task.chatID, task.userID, provider, []chatMediaRef{task.ref})
 	if len(downloaded.Attachments) == 0 {
 		showsUpCount(&chatCaptionFailedCount, "caption", "failed")
 		log.WithFields(fields).Debug("[Chat] the logged picture could not be downloaded for a description")
-		return
+		return "", false
 	}
 	_, language := chatLanguageName(ctx, task.chatID)
 	date := time.Now().In(chatClock(ctx, task.chatID)).Format("2006-01-02")
@@ -235,27 +244,32 @@ func chatCaptionProcessTask(task chatCaptionTask) {
 	if err != nil {
 		if root.Err() != nil || ctx.Err() != nil {
 			showsUpCount(&chatCaptionShedCount, "caption", "shed")
-			return
+			return "", false
 		}
 		showsUpCount(&chatCaptionFailedCount, "caption", "failed")
 		log.WithFields(fields).Debugf("[Chat] the picture description failed: %s", chatErrorClass(err))
-		return
+		return "", false
 	}
 	if answer.Outcome == chatRefused {
 		showsUpCount(&chatCaptionSameCount, "caption", "same")
-		return
+		return "", false
 	}
 	desc, ok := chatprompt.ParseCaptionJSON(answer.Text)
 	if !ok || lexguard.Check(desc).Blocked {
 		showsUpCount(&chatCaptionFailedCount, "caption", "failed")
 		log.WithFields(fields).Debug("[Chat] the picture description failed validation")
-		return
+		return "", false
 	}
 	if root.Err() != nil {
 		showsUpCount(&chatCaptionShedCount, "caption", "shed")
-		return
+		return "", false
 	}
+	return desc, true
+}
 
+// chatCaptionStore writes the description into the logged entry's media tag.
+func chatCaptionStore(root context.Context, client *redis.Client, task chatCaptionTask, desc string) {
+	fields := log.Fields{"chat_id": task.chatID, "message_id": task.messageID}
 	writeCtx, writeCancel := context.WithTimeout(context.WithoutCancel(root), chatCaptionWriteTimeout)
 	defer writeCancel()
 	if _, live := chatCaptionLiveSettings(writeCtx, task.chatID, chatCaptionConvFresh); !live {
