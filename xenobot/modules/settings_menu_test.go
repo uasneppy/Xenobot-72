@@ -698,7 +698,16 @@ func TestSettingsNavigation(t *testing.T) {
 			}
 			env.pressPrivate(owner, sent.MessageID, env.privateFields(env.chat.Id, "a", settingsActOpen, "p", pg.Key))
 			_, keyboard := env.lastEdit(owner.Id, sent.MessageID)
-			if got, want := lastRow(t, keyboard), settingsActBack+"|"+settingsActClose; got != want {
+			// A list page with custom BackFields ends with that back action instead:
+			// lb backs to Personality, kb backs to the Lorebook page.
+			wantEnd := settingsActBack + "|" + settingsActClose
+			switch pg.Key {
+			case settingsPageLorebook:
+				wantEnd = settingsActPresencePersonality + "|" + settingsActClose
+			case settingsPageKnowledge:
+				wantEnd = settingsActOpen + "|" + settingsActClose
+			}
+			if got, want := lastRow(t, keyboard), wantEnd; got != want {
 				t.Errorf("private page %q ends with %q, want %q", pg.Key, got, want)
 				continue
 			}

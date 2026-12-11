@@ -165,8 +165,8 @@ func TestSettingsPhase18Codes(t *testing.T) {
 				t.Errorf("Phase 18 page %q is not registered", key)
 			}
 		}
-		// All 32 registered settings pages (through Phase 49 Lorebook page "lb"), and no other.
-		want := []string{"s", "v", "l", "c", "f", "q", "n", "j", "k", "rs", "b", "i", "w", "g", "r", "e", "x", "h", "m", "av", "cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "a", "lb"}
+		// All 33 registered settings pages (through Phase 50 Knowledge page "kb"), and no other.
+		want := []string{"s", "v", "l", "c", "f", "q", "n", "j", "k", "rs", "b", "i", "w", "g", "r", "e", "x", "h", "m", "av", "cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "a", "lb", "kb"}
 		if got := slices.Sorted(maps.Keys(seen)); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
 			t.Errorf("registered pages = %v, want %v", got, slices.Sorted(slices.Values(want)))
 		}

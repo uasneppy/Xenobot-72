@@ -96,7 +96,7 @@ func TestSettingsPhase19Codes(t *testing.T) {
 			}
 			seen[pg.Key] = true
 		}
-		want := []string{"s", "v", "l", "c", "f", "q", "n", "j", "k", "rs", "b", "i", "w", "g", "r", "e", "x", "h", "m", "av", "cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "lb", "a"}
+		want := []string{"s", "v", "l", "c", "f", "q", "n", "j", "k", "rs", "b", "i", "w", "g", "r", "e", "x", "h", "m", "av", "cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "lb", "kb", "a"}
 		if got := slices.Sorted(maps.Keys(seen)); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
 			t.Errorf("registered pages = %v, want %v", got, slices.Sorted(slices.Values(want)))
 		}
@@ -177,7 +177,7 @@ func TestSettingsPhase19Codes(t *testing.T) {
 		}
 	})
 
-	t.Run("the part table is exactly the six parts, and tg and st name no control of a list page", func(t *testing.T) {
+	t.Run("the part table is exactly the seven parts, and tg and st name no control of a list page", func(t *testing.T) {
 		type part struct {
 			page, code string
 			step       int
@@ -186,7 +186,7 @@ func TestSettingsPhase19Codes(t *testing.T) {
 		for _, p := range settingsListParts {
 			got = append(got, part{p.Page, p.Code, p.Step})
 		}
-		want := []part{{"b", "w", 1}, {"i", "k", 1}, {"i", "y", 2}, {"e", "n", 1}, {"e", "c", 2}, {"v", "s", 1}, {"x", "r", 1}, {"rs", "w", 1}, {"rs", "r", 2}, {"lb", "t", 1}, {"lb", "c", 2}, {"lb", "k", 0}, {"lb", "s", 0}}
+		want := []part{{"b", "w", 1}, {"i", "k", 1}, {"i", "y", 2}, {"e", "n", 1}, {"e", "c", 2}, {"v", "s", 1}, {"x", "r", 1}, {"rs", "w", 1}, {"rs", "r", 2}, {"lb", "t", 1}, {"lb", "c", 2}, {"lb", "k", 0}, {"lb", "s", 0}, {"kb", "d", 1}}
 		if !slices.Equal(got, want) {
 			t.Errorf("settingsListParts = %v, want %v", got, want)
 		}

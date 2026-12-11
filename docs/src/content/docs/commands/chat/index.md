@@ -16,7 +16,7 @@ In a group whose owner turned conversations on, I answer members who talk to me.
 - /referendum `[<topic>]` — opens a short group poll on the topic, replied debate, or recent thread.
 - /inspect — gives a deadpan inspection verdict on the replied message, photo, GIF, video, voice message (Google only), or sticker.
 - /forgetme — deletes your notes, follow-ups and reminders in this group.
-- /aiforget — removes the replied message from the log, transcript and topic summary (author or admin).
+- /aiforget — removes the replied message from the log, transcript and topic summary and long-term recall (author or admin).
 - /memories — shows, in a private chat, the notes I keep about you and lets you delete them.
 
 **Admin commands**

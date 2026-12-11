@@ -67,8 +67,8 @@ func TestSettingsSpeaking(t *testing.T) {
 		if !containsMarker(text, "settings_pf_intro") {
 			t.Fatalf("not the Personality page:\n%s", text)
 		}
-		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 2, 2, 1, 1, 2}) {
-			t.Errorf("Personality row widths = %v, want [1 1 1 2 2 1 1 2]: the Speaking up and Remembers rows before the navigation row", widths)
+		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 2, 2, 1, 2, 2}) {
+			t.Errorf("Personality row widths = %v, want [1 1 1 2 2 1 2 2]: the Speaking up and paired Lorebook/Remembers rows before the navigation row", widths)
 		}
 		button, ok := m.markedButton("settings_btn_pf_speaking")
 		if !ok {
@@ -755,8 +755,8 @@ func TestSettingsSpeakingPageFitsEveryLocale(t *testing.T) {
 // the three controls are registered, the two new typed parts are served by the existing typed-reply table,
 // and the page and Main row counts are unchanged.
 func TestPhase37Codes(t *testing.T) {
-	if len(settingsPages) != 32 {
-		t.Errorf("registered pages = %d, want 32", len(settingsPages))
+	if len(settingsPages) != 33 {
+		t.Errorf("registered pages = %d, want 33", len(settingsPages))
 	}
 	if settingsMainOwnerRows != 17 {
 		t.Errorf("settingsMainOwnerRows = %d, want 17", settingsMainOwnerRows)

@@ -45,10 +45,10 @@ func TestPhase29Codes(t *testing.T) {
 	allPages := []string{
 		"s", "v", "l", "c", "f", "q", "n", "j", "k", "rs",
 		"b", "i", "w", "g", "r", "e", "x", "h", "m", "av",
-		"cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "a", "lb",
+		"cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "a", "lb", "kb",
 	}
-	if len(allPages) != 32 {
-		t.Fatalf("expected 32 registered pages in test list, got %d", len(allPages))
+	if len(allPages) != 33 {
+		t.Fatalf("expected 33 registered pages in test list, got %d", len(allPages))
 	}
 	if len(settingsPages) != len(allPages) {
 		t.Errorf("registered settingsPages count = %d, want %d", len(settingsPages), len(allPages))

@@ -166,7 +166,7 @@ func TestSettingsTracer(t *testing.T) {
 		var pages []settingsPage
 		for _, page := range settingsPagesInOrder() {
 			// The Blocked sources page is hidden in this chat, which is not a Staff Group.
-			if !page.OwnerOnly && (page.Hidden == nil || !page.Hidden(&env.chat)) {
+			if !page.OwnerOnly && !page.OffMain && (page.Hidden == nil || !page.Hidden(&env.chat)) {
 				pages = append(pages, page)
 			}
 		}
