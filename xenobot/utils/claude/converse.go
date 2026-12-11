@@ -67,10 +67,13 @@ func converseAttachmentSupported(a ConverseAttachment) bool {
 // ConverseRequest is one conversation turn. Static is the cached persona and
 // archive and must be the same bytes for every chat; Dynamic is the short
 // per-chat block after it; User is the one user message; Attachments holds
-// optional inline images or PDFs for the user turn.
+// optional inline images or PDFs for the user turn. Background is an optional
+// cacheable text block placed before User in the user message; it never makes
+// a request valid on its own.
 type ConverseRequest struct {
 	Static      string
 	Dynamic     string
+	Background  string
 	User        string
 	MaxTokens   int
 	Attachments []ConverseAttachment
@@ -145,7 +148,10 @@ type converseBody struct {
 // carries the cache marker; everything that varies comes after it, so the
 // cached prefix is the same for every chat.
 func buildConverseBody(model string, in ConverseRequest) *converseBody {
-	blocks := make([]contentBlock, 0, 1+len(in.Attachments))
+	blocks := make([]contentBlock, 0, 2+len(in.Attachments))
+	if strings.TrimSpace(in.Background) != "" {
+		blocks = append(blocks, contentBlock{Type: "text", Text: in.Background, CacheControl: &cacheControl{Type: "ephemeral"}})
+	}
 	blocks = append(blocks, contentBlock{Type: "text", Text: in.User})
 	for _, a := range in.Attachments {
 		kind := "image"

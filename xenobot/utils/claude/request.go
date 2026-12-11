@@ -81,6 +81,9 @@ type contentBlock struct {
 	Type   string       `json:"type"`
 	Text   string       `json:"text,omitempty"`
 	Source *imageSource `json:"source,omitempty"`
+	// CacheControl marks a block as a cache breakpoint; only the conversation
+	// background block sets it.
+	CacheControl *cacheControl `json:"cache_control,omitempty"`
 }
 
 type imageSource struct {

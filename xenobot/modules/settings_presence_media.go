@@ -395,25 +395,34 @@ func settingsPresenceRunMediaAdd(p *settingsPress) *settingsScreen {
 	return &screen
 }
 
-// settingsPresenceRunMediaCancel serves the prompt's Cancel and redraws the media screen.
-func settingsPresenceRunMediaCancel(p *settingsPress) *settingsScreen {
+// settingsPresenceCancelWait ends the presser's wait of part on page pr for the prompt's Cancel button and
+// returns the notice to redraw with; ok is false when the press was already answered and nothing is redrawn.
+func settingsPresenceCancelWait(p *settingsPress, part string) (notice string, ok bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
 	defer cancel()
-	outcome, err := settingsInputCancel(ctx, p.query.From.Id, p.group.Id, settingsPagePresence, settingsPresencePartMedia, p.query.Message.GetMessageId())
-	notice := ""
+	outcome, err := settingsInputCancel(ctx, p.query.From.Id, p.group.Id, settingsPagePresence, part, p.query.Message.GetMessageId())
 	switch {
 	case errors.Is(err, errSettingsInputUnavailable):
 		p.answer(settingsText(p.tr, "settings_edit_unavailable"), true)
 	case err != nil:
 		log.Warnf("[Settings] the wait of user %d could not be cancelled: %v", p.query.From.Id, err)
 		p.answer(settingsText(p.tr, "settings_edit_unavailable"), true)
-		return nil
+		return "", false
 	case outcome == settingsInputCancelDeleted:
 		notice = settingsNoticeOK(settingsText(p.tr, "settings_edit_cancelled"))
 	case outcome == settingsInputCancelExpired:
 		p.answer(settingsText(p.tr, "settings_edit_wait_expired"), true)
 	default:
 		p.answer(settingsText(p.tr, "settings_edit_prompt_stale"), true)
+	}
+	return notice, true
+}
+
+// settingsPresenceRunMediaCancel serves the prompt's Cancel and redraws the media screen.
+func settingsPresenceRunMediaCancel(p *settingsPress) *settingsScreen {
+	notice, ok := settingsPresenceCancelWait(p, settingsPresencePartMedia)
+	if !ok {
+		return nil
 	}
 	return settingsMediaDraw(p, notice)
 }

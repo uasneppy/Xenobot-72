@@ -285,6 +285,7 @@ func settingsPresenceMergeControls(own map[string]settingsControl) map[string]se
 func settingsPresenceMergeActions(own map[string]settingsPageAction) map[string]settingsPageAction {
 	maps.Copy(own, settingsPresencePersonalityActions())
 	maps.Copy(own, settingsPresenceSpeakingActions())
+	maps.Copy(own, settingsPresenceAvoidActions())
 	maps.Copy(own, settingsPresenceRemembersActions())
 	maps.Copy(own, settingsPresenceGesturesActions())
 	maps.Copy(own, settingsPresenceRitualsActions())

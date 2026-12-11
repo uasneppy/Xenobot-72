@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/redis/go-redis/v9"
@@ -90,9 +91,23 @@ type chatJob struct {
 	// memoryNotes are the speaker's own notes of this group, read by chatProcessJob when the owner has
 	// memories on; the request builder puts them in the user text.
 	memoryNotes []string
+	// recentBot is the text of the bot's last few turns of the topic transcript, read by chatPrepareJobRequest
+	// for the repetition guard.
+	recentBot []string
 	// lore is the group's lore items, read by chatProcessJob when the group has lore switched on; the
 	// request builder puts them first in the user text as untrusted background.
 	lore []string
+	// summary is the topic's rolling summary, read alongside lore for Background (Phase 49).
+	summary string
+	// lorebookAlways and lorebookHits are matched admin-written lorebook entries (Phase 49).
+	lorebookAlways []chatprompt.LorebookItem
+	lorebookHits   []chatprompt.LorebookItem
+	// recallChunks and kbChunks are the meaning-matched old log chunks and knowledge
+	// chunks for this reply (Phase 50), filled only by conversation-reply preparation.
+	recallChunks []string
+	kbChunks     []string
+	// staffMemo caches presenceIsStaffGroup(job.chatID) across steps of one reply job.
+	staffMemo *bool
 	// banterKind is "sticker" or "gif" for a bare sticker or GIF that replies to the bot (Phase 39, P39-11), else
 	// empty: only then does the job try an answer in kind. banterEmoji is the incoming sticker's emoji for mood matching.
 	banterKind  string
@@ -193,6 +208,9 @@ func chatEnsureWorkers() {
 		chatToysEnsureWorkers()
 		chatMemoryEnsureWorkers()
 		chatLoreEnsureWorkers()
+		chatSummaryEnsureWorkers()
+		chatEmbedEnsureWorkers()
+		chatCaptionEnsureWorkers()
 		chatTranslateEnsureWorkers()
 		chatRitualEnsureWorkers()
 	})
@@ -472,6 +490,7 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 		job.memoryNotes = chatMemoryNotesFor(ctx, job.chatID, job.userID)
 	}
 	job.lore = chatLoreFor(ctx, job.chatID)
+	job.summary = chatSummaryFor(ctx, job.chatID, job.threadID)
 	if !job.activeFloor {
 		chatSendTyping(ctx, job.bot, *job)
 	}
@@ -483,11 +502,26 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 	if job.quotedFromBot && job.quotedMessageID > 0 && chatTurnShown(turnIDs, job.quotedMessageID) {
 		job.quoted = nil
 	}
-	ambient := chatAmbientContextTurns(ctx, client, *job, historyIDs)
+	quoteText := ""
+	if job.quoted != nil {
+		quoteText = job.quoted.Text
+	}
+	if !chatJobIsStaffGroup(job) {
+		job.lorebookAlways, job.lorebookHits = lorebookForChat(ctx, client, job.chatID, job.threadID, lorebookScan{
+			Message: job.turn.Text,
+			Quote:   quoteText,
+			Turns:   lorebookScanTurns(history),
+		})
+	}
+	job.recentBot = chatRecentBotTexts(history)
+	ambient, ambientIDs := chatAmbientContextTurns(ctx, client, *job, historyIDs)
 	media, ok := chatLoadMediaForJob(ctx, root, client, *job)
 	if !ok {
 		return "", "", chatRequest{}, false, false
 	}
+	// Recall is read last, right before the request is built: the media download above takes seconds, and a chunk
+	// that /aiforget deleted meanwhile must not be quoted in this reply.
+	chatFillRecallForJob(ctx, client, job, historyIDs, ambientIDs)
 	// The reply's voice reads the group's presence settings here, once per job (reused by request building), so the
 	// rituals' note of a member's message below costs no read of its own.
 	_, _ = chatJobPresence(ctx, job)
@@ -548,7 +582,12 @@ func chatProcessJob(job chatJob) {
 		return
 	}
 
-	text, outcome := chatRunPrepareReply(ctx, root, job, fields, languageCode, languageOwn, request, &answer)
+	if utf8.RuneCountInString(answer.Text) < chatContinueShortReplyRunes {
+		answer = chatContinue(ctx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, request, answer, func() bool {
+			return chatReserve(client, job.chatID, job.userID) == chatBudgetReserved
+		})
+	}
+	text, outcome := chatRunPrepareReply(ctx, root, job, fields, languageCode, languageOwn, request, &answer, job.recentBot)
 	if !chatHandleRunOutcome(ctx, client, job, outcome) {
 		return
 	}
@@ -597,7 +636,7 @@ const (
 
 // chatRunPrepareReply filters the initial answer, applies the optional language retry, and runs
 // the post-generation lexical guard using activeReq so any lexical retry preserves the language cue.
-func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fields, languageCode, languageOwn string, request chatRequest, answer *chatAnswer) (string, chatRunOutcome) {
+func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fields, languageCode, languageOwn string, request chatRequest, answer *chatAnswer, recentBot []string) (string, chatRunOutcome) {
 	text := chatFilterReply(answer.Text)
 	if job.activeFloor && chatIsSilenceReply(text) {
 		return "", chatRunSilence
@@ -607,19 +646,27 @@ func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fiel
 		// The model answered in the wrong script for the group's language: one retry with a stronger
 		// instruction, the only extra provider call the language guard ever makes. A failed or empty
 		// retry leaves the first answer.
-		replyLanguage := chatprompt.ReplyLanguageName(languageCode, languageOwn)
-		log.WithFields(fields).Debug("[Chat] the reply was in the wrong script for the group's language, retrying once")
-		langReq := chatWithLanguageRetry(request, replyLanguage)
-		retry, retryErr := chatConverse(ctx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, langReq)
-		if chatGuardIsShutdown(ctx, root, retryErr) {
+		canRetry, shutdown := chatGuardCanRetry(ctx, root)
+		if shutdown {
 			return "", chatRunShed
 		}
-		if retryErr == nil && retry.Outcome != chatRefused {
-			if retried := chatFilterReply(retry.Text); retried != "" {
-				text = retried
-				activeReq = langReq
-				answer.InputTokens += retry.InputTokens
-				answer.OutputTokens += retry.OutputTokens
+		if canRetry {
+			replyLanguage := chatprompt.ReplyLanguageName(languageCode, languageOwn)
+			log.WithFields(fields).Debug("[Chat] the reply was in the wrong script for the group's language, retrying once")
+			langReq := chatWithLanguageRetry(request, replyLanguage)
+			callCtx, cancel := chatOptionalCallContext(ctx)
+			retry, retryErr := chatConverse(callCtx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, langReq)
+			cancel()
+			if chatGuardIsShutdown(ctx, root, retryErr) {
+				return "", chatRunShed
+			}
+			if retryErr == nil && retry.Outcome != chatRefused {
+				if retried := chatFilterReply(retry.Text); retried != "" {
+					text = retried
+					activeReq = langReq
+					answer.InputTokens += retry.InputTokens
+					answer.OutputTokens += retry.OutputTokens
+				}
 			}
 		}
 	}
@@ -649,7 +696,92 @@ func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fiel
 	}
 	answer.InputTokens += retryAns.InputTokens
 	answer.OutputTokens += retryAns.OutputTokens
-	return guarded, chatRunSend
+	return chatRunStyleRetry(ctx, root, job, fields, languageCode, activeReq, answer, guarded, recentBot)
+}
+
+// chatRunStyleRetry makes the reply's one style retry (Phase 48) when the guarded text repeats a recent bot
+// turn: one extra provider call with the repetition note, the language check and the lexical guard run again
+// on its answer. Any failure, a wrong script, a block or a drop keeps the first guarded text. It spends no
+// budget unit and is never a breaker failure.
+func chatRunStyleRetry(ctx, root context.Context, job chatJob, fields log.Fields, languageCode string, req chatRequest, answer *chatAnswer, guarded string, recentBot []string) (string, chatRunOutcome) {
+	avoided := chatJobAvoided(job)
+	text, outcome := chatRunStyleRetryCall(ctx, root, job, fields, languageCode, req, answer, guarded, recentBot, avoided)
+	if outcome != chatRunSend || len(avoided) == 0 {
+		return text, outcome
+	}
+	// The retry is made or refused by now: silent phrases drop the reply, the rest are cut (Phase 48).
+	text, silent := chatAvoidApply(text, avoided)
+	if silent || strings.TrimSpace(text) == "" {
+		return "", chatRunShed
+	}
+	return text, chatRunSend
+}
+
+func chatRunStyleRetryCall(ctx, root context.Context, job chatJob, fields log.Fields, languageCode string, req chatRequest, answer *chatAnswer, guarded string, recentBot []string, avoided []presence.AvoidPhrase) (string, chatRunOutcome) {
+	retry, ok := chatStyleRetryOf(guarded, recentBot, avoided)
+	if !ok {
+		return guarded, chatRunSend
+	}
+	// Like the lexical guard's retry, only with enough of the job's deadline left; the ready reply is kept otherwise.
+	canRetry, shutdown := chatGuardCanRetry(ctx, root)
+	if shutdown {
+		return "", chatRunShed
+	}
+	if !canRetry {
+		return guarded, chatRunSend
+	}
+	log.WithFields(fields).WithField("reason", retry.Reason).Debug("[Chat] retrying the reply once for style")
+	styleReq := req
+	styleReq.User = chatContinueAppend(req.User, retry.Note)
+	if req.UserNoMedia != "" {
+		styleReq.UserNoMedia = chatContinueAppend(req.UserNoMedia, retry.Note)
+	}
+	callCtx, cancel := chatOptionalCallContext(ctx)
+	defer cancel()
+	second, err := chatConverse(callCtx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, styleReq)
+	if chatGuardIsShutdown(ctx, root, err) {
+		return "", chatRunShed
+	}
+	// A cut-off or refused retry is worse than the complete first reply.
+	if err != nil || second.Outcome == chatRefused || second.Outcome == chatTruncated {
+		return guarded, chatRunSend
+	}
+	text := chatFilterReply(second.Text)
+	if text == "" || (job.activeFloor && chatIsSilenceReply(text)) {
+		return guarded, chatRunSend
+	}
+	if chatLanguageGuard && chatScriptMismatch(languageCode, text) && !chatExplicitLanguageRequest(job.turn.Text) {
+		return guarded, chatRunSend
+	}
+	again, againAns, status := chatGuardEnforce(callCtx, root, chatGuardSpec[string]{
+		Lane:     "conversation",
+		ChatID:   job.chatID,
+		Provider: job.provider,
+		Req:      styleReq,
+		Initial:  text,
+		Texts:    []string{text},
+		Parse:    chatGuardParsePlain(func(a chatAnswer) string { return chatFilterReply(a.Text) }),
+	})
+	if status == chatGuardShutdown {
+		return "", chatRunShed
+	}
+	if status == chatGuardDropped || again == "" {
+		return guarded, chatRunSend
+	}
+	answer.InputTokens += second.InputTokens + againAns.InputTokens
+	answer.OutputTokens += second.OutputTokens + againAns.OutputTokens
+	return again, chatRunSend
+}
+
+// chatRecentBotTexts returns the text of the last chatRepeatRecentTurn bot turns of the transcript.
+func chatRecentBotTexts(history []chatprompt.Turn) []string {
+	var recent []string
+	for i := len(history) - 1; i >= 0 && len(recent) < chatRepeatRecentTurn; i-- {
+		if history[i].Bot {
+			recent = append(recent, history[i].Text)
+		}
+	}
+	return recent
 }
 
 // chatJobPresence returns the group's presence settings for a job, read once and kept on the job (an error is kept
@@ -669,31 +801,42 @@ func chatJobPresence(ctx context.Context, job *chatJob) (presence.Settings, erro
 	return job.pres.settings, job.pres.err
 }
 
+func chatJobIsStaffGroup(job *chatJob) bool {
+	if job.staffMemo == nil {
+		v := presenceIsStaffGroup(job.chatID)
+		job.staffMemo = &v
+	}
+	return *job.staffMemo
+}
+
 // chatAmbientContextTurns returns recent same-thread room chatter when both Owner
 // (conv.Enabled && conv.LogEnabled) and Admin (pres.AmbientContext) settings consent and the
 // chat is not a Staff Group. Entries matching the triggering message, its quoted target, or any
 // turn already in conversation history are deduplicated out. Errors degrade silently to nil.
-func chatAmbientContextTurns(ctx context.Context, client *redis.Client, job chatJob, historyIDs map[int64]bool) []chatprompt.Turn {
-	if client == nil || presenceIsStaffGroup(job.chatID) {
-		return nil
+// The second result holds the kept entries' message IDs, so the recall query can exclude
+// chunks already shown as ambient lines.
+func chatAmbientContextTurns(ctx context.Context, client *redis.Client, job chatJob, historyIDs map[int64]bool) ([]chatprompt.Turn, map[int64]bool) {
+	if client == nil || chatJobIsStaffGroup(&job) {
+		return nil, nil
 	}
 	conv, err := chatSettingsLookup(ctx, job.chatID)
 	if err != nil || !conv.Enabled || !conv.LogEnabled {
-		return nil
+		return nil, nil
 	}
 	pres, err := presenceSettingsGet(ctx, job.chatID)
 	if err != nil || !pres.AmbientContext {
-		return nil
+		return nil, nil
 	}
 	entries, err := chatLogRecentThread(ctx, client, job.chatID, job.threadID, job.messageID, chatAmbientContextLimit)
 	if err != nil {
 		log.WithField("chat_id", job.chatID).Debugf("[Chat] ambient room context lookup skipped: %s", chatRedisErrClass(err))
-		return nil
+		return nil, nil
 	}
 	if len(entries) == 0 {
-		return nil
+		return nil, nil
 	}
 	turns := make([]chatprompt.Turn, 0, len(entries))
+	ids := make(map[int64]bool, len(entries))
 	for _, entry := range entries {
 		if entry.MessageID == job.messageID || (job.quotedMessageID > 0 && entry.MessageID == job.quotedMessageID) || historyIDs[entry.MessageID] {
 			continue
@@ -711,8 +854,9 @@ func chatAmbientContextTurns(ctx context.Context, client *redis.Client, job chat
 			continue
 		}
 		turns = append(turns, chatprompt.Turn{Name: entry.Name, Text: text})
+		ids[entry.MessageID] = true
 	}
-	return turns
+	return turns, ids
 }
 
 // chatRecordFailure counts one provider failure toward the group on the provider's breaker (an

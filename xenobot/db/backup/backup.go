@@ -18,12 +18,16 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/knowledgebase"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/lorebook"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/memberactivity"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/milestones"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reactions"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/recall"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/topicsummary"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/content"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -53,6 +57,7 @@ var moduleExporters = map[string]func(chatID int64) (interface{}, error){
 	BackupModuleLogChannels: exporter(exportLogChannelsData),
 	BackupModuleMessages:    exporter(exportMessagesData),
 	BackupModulePresence:    exporter(exportPresenceData),
+	BackupModuleLorebook:    exporter(exportLorebookData),
 }
 
 // exporter adapts a typed export function to the moduleExporters signature.
@@ -615,6 +620,8 @@ func importListModule(tx *gorm.DB, chatID int64, module string, data interface{}
 		keys, err = importMessages(tx, chatID, data, report)
 	case BackupModulePresence:
 		keys, err = importPresence(tx, chatID, data, report)
+	case BackupModuleLorebook:
+		keys, err = importLorebook(tx, chatID, data, report)
 	default:
 		return nil, false, nil
 	}
@@ -1161,6 +1168,7 @@ var moduleClearers = map[string]func(tx *gorm.DB, chatID int64) ([]string, error
 	BackupModuleLogChannels: clearLogChannels,
 	BackupModuleMessages:    clearMessages,
 	BackupModulePresence:    clearPresence,
+	BackupModuleLorebook:    clearLorebook,
 }
 
 func clearModuleData(tx *gorm.DB, chatID int64, module string) ([]string, error) {
@@ -1535,7 +1543,9 @@ func exportPresenceData(chatID int64) (*PresenceBackup, error) {
 			VoiceMatch:         row.VoiceMatch,
 			ChimeTopics:        row.ChimeTopics,
 			CharacterCard:      row.CharacterCard,
+			AvoidPhrases:       row.AvoidPhrases,
 			LoreEnabled:        row.LoreEnabled,
+			SummariesEnabled:   row.SummariesEnabled,
 			FollowupsEnabled:   row.FollowupsEnabled,
 			ReactTranslate:     row.ReactTranslate,
 			ReactRemind:        row.ReactRemind,
@@ -1619,7 +1629,9 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 		VoiceMatch:         data.Settings.VoiceMatch,
 		ChimeTopics:        data.Settings.ChimeTopics,
 		CharacterCard:      data.Settings.CharacterCard,
+		AvoidPhrases:       data.Settings.AvoidPhrases,
 		LoreEnabled:        data.Settings.LoreEnabled,
+		SummariesEnabled:   data.Settings.SummariesEnabled,
 		FollowupsEnabled:   data.Settings.FollowupsEnabled,
 		ReactTranslate:     data.Settings.ReactTranslate,
 		ReactRemind:        data.Settings.ReactRemind,
@@ -1642,7 +1654,7 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 		MilestonesEnabled:  data.Settings.MilestonesEnabled,
 		WelcomeBackEnabled: data.Settings.WelcomeBackEnabled,
 	}
-	if err := importRemembersData(tx, chatID, s.LoreEnabled, s.FollowupsEnabled); err != nil {
+	if err := importRemembersData(tx, chatID, s.LoreEnabled, s.SummariesEnabled, s.FollowupsEnabled); err != nil {
 		return nil, err
 	}
 	if err := importShowsUpData(tx, chatID, s.ReactRemind); err != nil {
@@ -1665,8 +1677,19 @@ func clearPresence(tx *gorm.DB, chatID int64) ([]string, error) {
 	if err := presence.ClearTx(tx, chatID); err != nil {
 		return nil, err
 	}
-	// The reset turns both Remembers switches off, and turning a switch off deletes its data (review WR-03).
+	// The reset turns the Remembers switches off, and turning a switch off deletes its data (review WR-03).
 	if err := grouplore.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	if err := topicsummary.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	// The reset deletes the Phase 50 stores too: recall chunks and knowledge documents
+	// never travel in backups, so a reset is the only backup-side way they go (spec 50.2/50.3).
+	if err := recall.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	if err := knowledgebase.DeleteChatTx(tx, chatID); err != nil {
 		return nil, err
 	}
 	if err := followup.DeleteChatTx(tx, chatID); err != nil {
@@ -1694,14 +1717,14 @@ func clearPresence(tx *gorm.DB, chatID int64) ([]string, error) {
 	return []string{presence.CacheKey(chatID)}, nil
 }
 
-// importRemembersData keeps the lore and follow-up data in step with the Remembers switches an import is
+// importRemembersData keeps the lore, summary and follow-up data in step with the Remembers switches an import is
 // about to write (review WR-03), as the Settings page does: a switch the import turns on from off starts
-// clean (lore emptied with its last read log ID kept, so the next run reads no older message; follow-ups
-// deleted), a switch it writes off deletes its data, and a switch that stays on keeps it. The stored switches
-// are read inside the import's transaction.
-func importRemembersData(tx *gorm.DB, chatID int64, lore, followups bool) error {
+// clean (lore emptied with its last read log ID kept, so the next run reads no older message; summaries and
+// follow-ups deleted), a switch it writes off deletes its data, and a switch that stays on keeps it. The stored
+// switches are read inside the import's transaction.
+func importRemembersData(tx *gorm.DB, chatID int64, lore, summaries, followups bool) error {
 	var stored models.ChatPresence
-	err := tx.Select("lore_enabled", "followups_enabled").Where("chat_id = ?", chatID).Take(&stored).Error
+	err := tx.Select("lore_enabled", "summaries_enabled", "followups_enabled").Where("chat_id = ?", chatID).Take(&stored).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}
@@ -1712,6 +1735,11 @@ func importRemembersData(tx *gorm.DB, chatID int64, lore, followups bool) error 
 		}
 	case !stored.LoreEnabled:
 		if err := grouplore.ClearTx(tx, chatID, 0); err != nil {
+			return err
+		}
+	}
+	if !summaries || !stored.SummariesEnabled {
+		if err := topicsummary.DeleteChatTx(tx, chatID); err != nil {
 			return err
 		}
 	}
@@ -1766,4 +1794,67 @@ func importCommunityData(tx *gorm.DB, chatID int64, birthdaysOn, milestonesOn, w
 		}
 	}
 	return nil
+}
+
+func exportLorebookData(chatID int64) (*LorebookBackup, error) {
+	if _, err := backupDB(); err != nil {
+		return nil, err
+	}
+	book, err := lorebook.GetFresh(context.Background(), chatID)
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]LorebookEntryBackup, 0, len(book.Entries))
+	for _, e := range book.Entries {
+		entries = append(entries, LorebookEntryBackup{
+			Title:         e.Title,
+			Keys:          slices.Clone(e.Keys),
+			SecondaryKeys: slices.Clone(e.SecondaryKeys),
+			Logic:         e.Logic,
+			ChancePct:     e.ChancePct,
+			Sticky:        e.Sticky,
+			Cooldown:      e.Cooldown,
+			Delay:         e.Delay,
+			Content:       e.Content,
+			Always:        e.Always,
+			Enabled:       e.Enabled,
+		})
+	}
+	return &LorebookBackup{Entries: entries}, nil
+}
+
+func importLorebook(tx *gorm.DB, chatID int64, payload interface{}, report *ImportReport) ([]string, error) {
+	var data LorebookBackup
+	if err := decodeModuleData(payload, BackupModuleLorebook, &data); err != nil {
+		return nil, err
+	}
+	rows := make([]lorebook.Entry, 0, len(data.Entries))
+	for _, item := range data.Entries {
+		rows = append(rows, lorebook.Entry{
+			Title:         item.Title,
+			Keys:          item.Keys,
+			SecondaryKeys: item.SecondaryKeys,
+			Logic:         item.Logic,
+			ChancePct:     item.ChancePct,
+			Sticky:        item.Sticky,
+			Cooldown:      item.Cooldown,
+			Delay:         item.Delay,
+			Content:       item.Content,
+			Always:        item.Always,
+			Enabled:       item.Enabled,
+		})
+	}
+	skipped, err := lorebook.ReplaceAllTx(tx, chatID, rows, 0)
+	if err != nil {
+		return nil, err
+	}
+	report.Skipped += skipped
+	return []string{lorebook.CacheKey(chatID)}, nil
+}
+
+func clearLorebook(tx *gorm.DB, chatID int64) ([]string, error) {
+	if err := lorebook.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	return []string{lorebook.CacheKey(chatID)}, nil
 }

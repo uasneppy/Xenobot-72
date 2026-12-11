@@ -81,6 +81,8 @@ type settingsInputWait struct {
 	Pending string
 	// StepMsgID is the ID of the step-1 message (the hash field q), set on a step-2 part only.
 	StepMsgID int64
+	// EntryID is the target row ID (the hash field e), set only for entry-scoped waits such as Lorebook keys.
+	EntryID int64
 }
 
 // settingsInputCancelOutcome is what a cancel found.
@@ -110,6 +112,20 @@ var settingsInputSetScript = redis.NewScript(`
 local old = redis.call('HGETALL', KEYS[1])
 redis.call('DEL', KEYS[1])
 redis.call('HSET', KEYS[1], 'c', ARGV[2], 'p', ARGV[3], 't', ARGV[4], 'm', ARGV[5], 'n', ARGV[6], 'x', ARGV[7])
+redis.call('PEXPIRE', KEYS[1], ARGV[1])
+redis.call('SET', KEYS[2], ARGV[8], 'PX', ARGV[9])
+return old
+`)
+
+// settingsInputSetEntryScript writes an entry-scoped wait (including hash field e) and its marker,
+// returning the earlier wait's fields.
+//
+// KEYS[1] = the wait, KEYS[2] = the marker. ARGV = ttl ms, c, p, t, m, n, x, marker value,
+// marker ttl ms, e.
+var settingsInputSetEntryScript = redis.NewScript(`
+local old = redis.call('HGETALL', KEYS[1])
+redis.call('DEL', KEYS[1])
+redis.call('HSET', KEYS[1], 'c', ARGV[2], 'p', ARGV[3], 't', ARGV[4], 'm', ARGV[5], 'n', ARGV[6], 'x', ARGV[7], 'e', ARGV[10])
 redis.call('PEXPIRE', KEYS[1], ARGV[1])
 redis.call('SET', KEYS[2], ARGV[8], 'PX', ARGV[9])
 return old
@@ -367,6 +383,13 @@ func settingsInputWaitFromFields(fields map[string]string) (*settingsInputWait, 
 		}
 		wait.Pending, wait.StepMsgID = fields["w"], stepID
 	}
+	if rawE, present := fields["e"]; present {
+		entryID, ok := settingsListParseID(rawE)
+		if !ok {
+			return nil, false
+		}
+		wait.EntryID = entryID
+	}
 	return wait, true
 }
 
@@ -404,6 +427,22 @@ func settingsInputFieldsOf(raw []any) map[string]string {
 // from now. The caller compares the previous wait's group, page and part with the new ones to
 // tell a replaced wait from a refreshed one.
 func settingsInputSet(ctx context.Context, userID int64, w settingsInputWait) (*settingsInputWait, error) {
+	if w.EntryID != 0 {
+		return nil, errSettingsInputInvalid
+	}
+	return settingsInputWriteWait(ctx, userID, w, false)
+}
+
+// settingsInputSetEntry writes userID's wait with target row ID e (1 to settingsListIDMaxDigits
+// digits) and its marker, returning the earlier wait it replaced.
+func settingsInputSetEntry(ctx context.Context, userID int64, w settingsInputWait) (*settingsInputWait, error) {
+	if _, ok := settingsListParseID(strconv.FormatInt(w.EntryID, 10)); !ok || w.EntryID <= 0 {
+		return nil, errSettingsInputInvalid
+	}
+	return settingsInputWriteWait(ctx, userID, w, true)
+}
+
+func settingsInputWriteWait(ctx context.Context, userID int64, w settingsInputWait, withEntry bool) (*settingsInputWait, error) {
 	client, err := settingsInputClient()
 	if err != nil {
 		return nil, err
@@ -417,13 +456,20 @@ func settingsInputSet(ctx context.Context, userID int64, w settingsInputWait) (*
 	ctx, cancel := context.WithTimeout(ctx, settingsInputRedisTimeout)
 	defer cancel()
 
-	raw, err := settingsInputSetScript.Run(ctx, client,
-		[]string{settingsInputKey(userID), settingsInputDoneKey(userID)},
+	keys := []string{settingsInputKey(userID), settingsInputDoneKey(userID)}
+	args := []any{
 		settingsInputTTL.Milliseconds(),
 		strconv.FormatInt(w.GroupID, 10), w.Page, w.Part,
 		strconv.FormatInt(w.PromptMsgID, 10), w.Nonce, strconv.FormatInt(w.ExpiresAt.UnixMilli(), 10),
 		settingsInputMarkerValue(w.GroupID, w.Page, w.Part), settingsInputMarkerTTL.Milliseconds(),
-	).Slice()
+	}
+	var raw []any
+	if withEntry {
+		args = append(args, strconv.FormatInt(w.EntryID, 10))
+		raw, err = settingsInputSetEntryScript.Run(ctx, client, keys, args...).Slice()
+	} else {
+		raw, err = settingsInputSetScript.Run(ctx, client, keys, args...).Slice()
+	}
 	if err != nil && !errors.Is(err, redis.Nil) {
 		return nil, err
 	}

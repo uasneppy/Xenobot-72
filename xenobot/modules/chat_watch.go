@@ -76,6 +76,9 @@ func chatWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	if !ok || ctx.EffectiveSender.User.IsBot {
 		return
 	}
+	if !presenceIsStaffGroupMemo(ctx, chat.Id) {
+		lorebookCountChatMessage(context.Background(), chatRedisClient(), chat.Id, chatMessageThreadID(msg))
+	}
 	if addressed, _ := chatAddressed(b, msg); addressed {
 		gate, provider, authority := chatAccept(b, chat.Id, userID)
 		if gate != chatGateOpen {

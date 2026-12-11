@@ -264,6 +264,10 @@ type Config struct {
 	ChatAnthropicModel   string
 	ChatGeminiModel      string
 	ChatFeatherlessModel string
+	// ChatEmbedModel (CHAT_EMBED_MODEL, default gemini-embedding-001) names the Gemini
+	// embedding model of long-term recall (Phase 50). It rides the same GeminiAPIKey and is
+	// validated like the other chat models: an invalid name falls back to the default.
+	ChatEmbedModel string
 
 	// DefaultTimezone is the zone every group without a choice of its own shows times in
 	// (DEFAULT_TIMEZONE, an IANA name, default Europe/Kyiv). DefaultLocation is it loaded; an
@@ -552,6 +556,7 @@ func LoadConfig() (*Config, error) {
 		ChatAnthropicModel:   os.Getenv("CHAT_ANTHROPIC_MODEL"),
 		ChatGeminiModel:      os.Getenv("CHAT_GEMINI_MODEL"),
 		ChatFeatherlessModel: os.Getenv("CHAT_FEATHERLESS_MODEL"),
+		ChatEmbedModel:       os.Getenv("CHAT_EMBED_MODEL"),
 
 		DefaultTimezone: strings.TrimSpace(os.Getenv("DEFAULT_TIMEZONE")),
 
@@ -704,6 +709,7 @@ func (cfg *Config) setDefaults() {
 	}
 	cfg.ChatAnthropicModel = validChatModel("CHAT_ANTHROPIC_MODEL", cfg.ChatAnthropicModel, claude.DefaultModel)
 	cfg.ChatGeminiModel = validChatModel("CHAT_GEMINI_MODEL", cfg.ChatGeminiModel, gemini.DefaultModel)
+	cfg.ChatEmbedModel = validChatModel("CHAT_EMBED_MODEL", cfg.ChatEmbedModel, gemini.DefaultEmbedModel)
 	cfg.FeatherlessModel = validFeatherlessModel("FEATHERLESS_MODEL", cfg.FeatherlessModel)
 	cfg.ChatFeatherlessModel = validFeatherlessModel("CHAT_FEATHERLESS_MODEL", cfg.ChatFeatherlessModel)
 	cfg.AIModerationProvider = validModerationAIProvider(cfg.AIModerationProvider)

@@ -733,17 +733,26 @@ func TestSettingsChatMemories(t *testing.T) {
 	if !ok || settingsButtonFields(t, toggle)["v"] != "1" {
 		t.Fatalf("no memories toggle with v=1: %+v", keyboard)
 	}
-	var sharedRow bool
+	// Phase 50 pairs: the memories toggle shares its row with Describe pictures, and the
+	// Presence shortcut moved to the Access & trust row.
+	var sharedRow, presencePaired bool
 	for _, row := range keyboard {
-		var hasToggle, hasPresence bool
+		var hasToggle, hasCaptions, hasPresence, hasAuthority bool
 		for _, button := range row {
+			f := settingsButtonFields(t, button)
 			hasToggle = hasToggle || button.CallbackData == toggle.CallbackData
+			hasCaptions = hasCaptions || f["t"] == settingsChatControlCaptions
 			hasPresence = hasPresence || strings.Contains(button.Text, staffMarker("settings_btn_chat_presence"))
+			hasAuthority = hasAuthority || f["a"] == settingsActChatAuthority
 		}
-		sharedRow = sharedRow || (hasToggle && hasPresence)
+		sharedRow = sharedRow || (hasToggle && hasCaptions)
+		presencePaired = presencePaired || (hasPresence && hasAuthority)
 	}
 	if !sharedRow {
-		t.Error("the memories toggle does not share a row with the Presence shortcut")
+		t.Error("the memories toggle does not share a row with the Describe pictures toggle")
+	}
+	if !presencePaired {
+		t.Error("the Presence shortcut does not share a row with Access & trust")
 	}
 
 	env.pressRaw(private, owner, msgID, toggle.CallbackData)

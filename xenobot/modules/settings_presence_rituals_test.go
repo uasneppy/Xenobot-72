@@ -255,16 +255,24 @@ func TestSettingsRitualsForged(t *testing.T) {
 	}
 
 	for _, bad := range []string{"", "4", "05", "13", "-1", "x"} {
-		wantInvalid("rh v="+bad, func() { m.press("a", settingsActSet, "p", settingsPagePresence, "t", settingsPresenceControlMorningHour, "v", bad) })
+		wantInvalid("rh v="+bad, func() {
+			m.press("a", settingsActSet, "p", settingsPagePresence, "t", settingsPresenceControlMorningHour, "v", bad)
+		})
 	}
 	for _, bad := range []string{"", "17", "24", "018", "-1", "x"} {
-		wantInvalid("nh v="+bad, func() { m.press("a", settingsActSet, "p", settingsPagePresence, "t", settingsPresenceControlNightHour, "v", bad) })
+		wantInvalid("nh v="+bad, func() {
+			m.press("a", settingsActSet, "p", settingsPagePresence, "t", settingsPresenceControlNightHour, "v", bad)
+		})
 	}
 	for _, bad := range []string{"", "7", "01", "-1", "x"} {
-		wantInvalid("wy v="+bad, func() { m.press("a", settingsActSet, "p", settingsPagePresence, "t", settingsPresenceControlDigestWeekday, "v", bad) })
+		wantInvalid("wy v="+bad, func() {
+			m.press("a", settingsActSet, "p", settingsPagePresence, "t", settingsPresenceControlDigestWeekday, "v", bad)
+		})
 	}
 	for _, bad := range []string{"", "8", "10", "19", "22", "09", "-1", "x"} {
-		wantInvalid("wh v="+bad, func() { m.press("a", settingsActSet, "p", settingsPagePresence, "t", settingsPresenceControlDigestHour, "v", bad) })
+		wantInvalid("wh v="+bad, func() {
+			m.press("a", settingsActSet, "p", settingsPagePresence, "t", settingsPresenceControlDigestHour, "v", bad)
+		})
 	}
 	for _, ctrl := range []string{settingsPresenceControlMorningHour, settingsPresenceControlNightHour, settingsPresenceControlDigestWeekday, settingsPresenceControlDigestHour} {
 		wantInvalid(ctrl+" with tg", func() { m.press("a", settingsActToggle, "p", settingsPagePresence, "t", ctrl, "v", "1") })
@@ -409,8 +417,8 @@ func TestSettingsRitualsPageFitsEveryLocale(t *testing.T) {
 }
 
 func TestPhase45RitualsCodes(t *testing.T) {
-	if len(settingsPages) != 31 {
-		t.Errorf("registered pages = %d, want 31", len(settingsPages))
+	if len(settingsPages) != 33 {
+		t.Errorf("registered pages = %d, want 33", len(settingsPages))
 	}
 	if settingsMainOwnerRows != 17 {
 		t.Errorf("settingsMainOwnerRows = %d, want 17", settingsMainOwnerRows)

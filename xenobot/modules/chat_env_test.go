@@ -27,7 +27,7 @@ type chatFakeProvider struct {
 	requests []chatRequest
 }
 
-const chatFakeDefaultReply = "Notice. Your request has been reviewed. Procedure complete."
+const chatFakeDefaultReply = "Notice. Request reviewed. Procedure complete."
 
 func (f *chatFakeProvider) converse(ctx context.Context, req chatRequest) (chatAnswer, error) {
 	f.mu.Lock()

@@ -1,6 +1,9 @@
 package gemini
 
-import "encoding/base64"
+import (
+	"encoding/base64"
+	"strings"
+)
 
 // MaxAttachmentBytes is the largest image or PDF sent inline.
 const MaxAttachmentBytes = 5 << 20
@@ -60,9 +63,13 @@ var safetyCategories = []string{
 // be the same bytes for every chat, so the implicit cache can hit; Dynamic is
 // the short per-chat block after it; User is the one user message; Attachments
 // holds optional inline images, PDFs or audio clips for the user turn.
+//
+// Background is an optional text part placed before User in the user content;
+// it never makes a request valid on its own.
 type Request struct {
 	Static      string
 	Dynamic     string
+	Background  string
 	User        string
 	MaxTokens   int
 	Attachments []Attachment
@@ -127,7 +134,10 @@ func buildBody(in Request, opts Options) *body {
 	for _, category := range safetyCategories {
 		settings = append(settings, safetySetting{Category: category, Threshold: safetyThreshold})
 	}
-	userParts := make([]part, 0, 1+len(in.Attachments))
+	userParts := make([]part, 0, 2+len(in.Attachments))
+	if strings.TrimSpace(in.Background) != "" {
+		userParts = append(userParts, part{Text: in.Background})
+	}
 	userParts = append(userParts, part{Text: in.User})
 	for _, a := range in.Attachments {
 		userParts = append(userParts, part{

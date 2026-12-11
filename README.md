@@ -1018,6 +1018,7 @@ I read every variable below in [`xenobot/config/config.go`](xenobot/config/confi
 | `GEMINI_API_KEY` | — | Google Gemini API key, needed only for groups whose owner picks Google for conversations. Registered with the log redactor |
 | `CHAT_ANTHROPIC_MODEL` | `claude-haiku-5-5` | Claude model used for Anthropic group conversations |
 | `CHAT_GEMINI_MODEL` | `gemini-4-hydrogen` | Gemini model used for Google group conversations |
+| `CHAT_EMBED_MODEL` | `gemini-embedding-001` | Gemini embedding model used for long-term recall and the knowledge base (needs `GEMINI_API_KEY`) |
 | `CHAT_FEATHERLESS_MODEL` | — | Explicit Featherless AI Hugging Face `owner/model` ID for Featherless AI conversations, briefs and `/judge` (no default; Featherless is unavailable until both `FEATHERLESS_API_KEY` and this variable are set) |
 
 </details>

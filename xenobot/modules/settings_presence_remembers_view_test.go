@@ -45,8 +45,8 @@ func TestSettingsRemembersLoreView(t *testing.T) {
 	t.Run("the row exists only while lore holds items", func(t *testing.T) {
 		env, m := settingsRemembersMenu(t, true, true, true)
 		_, keyboard := m.last()
-		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 2}) {
-			t.Errorf("row widths = %v, want [1 1 1 2] with no lore", widths)
+		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 2}) {
+			t.Errorf("row widths = %v, want [1 1 1 1 2] with no lore", widths)
 		}
 		if _, ok := settingsButtonByMarker(keyboard, "settings_btn_pm_view"); ok {
 			t.Error("a Show lore button is drawn with no lore")
@@ -54,8 +54,8 @@ func TestSettingsRemembersLoreView(t *testing.T) {
 		settingsRemembersSeedLore(t, env.chat.Id, items...)
 		m.press("a", settingsActPresenceRemembers)
 		_, keyboard = m.last()
-		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 1, 2}) {
-			t.Errorf("row widths = %v, want [1 1 1 1 1 2] with lore stored", widths)
+		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 1, 1, 2}) {
+			t.Errorf("row widths = %v, want [1 1 1 1 1 1 2] with lore stored", widths)
 		}
 		view, ok := settingsButtonByMarker(keyboard, "settings_btn_pm_view")
 		if !ok {
@@ -273,7 +273,7 @@ func TestPhase38ViewCode(t *testing.T) {
 	if got := pr.Actions[settingsActPresenceLoreView].Fields; !slices.Equal(got, []string{"v"}) {
 		t.Errorf("action pl fields = %v, want [v]", got)
 	}
-	if len(settingsPages) != 31 {
-		t.Errorf("registered pages = %d, want 31", len(settingsPages))
+	if len(settingsPages) != 33 {
+		t.Errorf("registered pages = %d, want 33", len(settingsPages))
 	}
 }

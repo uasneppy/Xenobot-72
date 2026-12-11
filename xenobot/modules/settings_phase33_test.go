@@ -44,6 +44,13 @@ func settingsPhase33Codes() []settingsPhase33Code {
 		{settingsActPresenceRitualUnlink, settingsPagePresence, nil},
 		// Phase 47: the Community & Birthdays sub-page (cb), reached from Room & catch-up.
 		{settingsActPresenceCommunity, settingsPagePresence, nil},
+		// Phase 48: the Avoided phrases screens under Speaking up and the typed add.
+		{settingsActPresenceAvoid, settingsPagePresence, nil},
+		{settingsActPresenceAvoidAdd, settingsPagePresence, nil},
+		{settingsActPresenceAvoidCancel, settingsPagePresence, []string{"t", settingsPresencePartAvoid}},
+		{settingsActPresenceAvoidEntry, settingsPagePresence, []string{"h", "abcdef12"}},
+		{settingsActPresenceAvoidSet, settingsPagePresence, []string{"h", "abcdef12", "v", "c"}},
+		{settingsActPresenceAvoidRemove, settingsPagePresence, []string{"h", "abcdef12"}},
 	}
 }
 
@@ -56,10 +63,10 @@ func TestPhase33Codes(t *testing.T) {
 	allPages := []string{
 		"s", "v", "l", "c", "f", "q", "n", "j", "k", "rs",
 		"b", "i", "w", "g", "r", "e", "x", "h", "m", "av",
-		"cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "a",
+		"cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "a", "lb", "kb",
 	}
-	if len(allPages) != 31 {
-		t.Fatalf("expected 31 registered pages in test list, got %d", len(allPages))
+	if len(allPages) != 33 {
+		t.Fatalf("expected 33 registered pages in test list, got %d", len(allPages))
 	}
 	if len(settingsPages) != len(allPages) {
 		t.Errorf("registered settingsPages count = %d, want %d", len(settingsPages), len(allPages))

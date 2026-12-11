@@ -446,3 +446,12 @@ func TestSkipLocalFedAdminsKey(t *testing.T) {
 		t.Error("a fed_adminsx key matched the fed_admins prefix")
 	}
 }
+
+func TestSkipLocalChatLorebookKey(t *testing.T) {
+	if !skipLocal(CacheKey("chat_lorebook", int64(-100123))) {
+		t.Error("the chat_lorebook key is served from the local layer")
+	}
+	if skipLocal(CacheKey("chat_lorebookx", int64(1))) {
+		t.Error("a chat_lorebookx key matched the chat_lorebook prefix")
+	}
+}

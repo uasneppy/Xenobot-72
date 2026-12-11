@@ -18,7 +18,13 @@ type ChatConversation struct {
 	LogEnabled bool  `gorm:"column:log_enabled;not null" json:"log_enabled"`
 	JudgeTo    int16 `gorm:"column:judge_to;not null;check:chk_chat_conversations_judge_to,judge_to BETWEEN 0 AND 2" json:"judge_to"`
 	// MemoriesEnabled is the owner's switch for per-member memories (see ChatMemberMemory).
-	MemoriesEnabled bool      `gorm:"column:memories_enabled;not null" json:"memories_enabled"`
+	MemoriesEnabled bool `gorm:"column:memories_enabled;not null" json:"memories_enabled"`
+	// RecallEnabled is the owner's Long-term recall switch (Phase 50): while on, logged
+	// messages are embedded into recall chunks and knowledge documents are embedded too.
+	RecallEnabled bool `gorm:"column:recall_enabled;not null" json:"recall_enabled"`
+	// CaptionsEnabled is the owner's Describe pictures switch (Phase 50): while on, a
+	// logged picture's short description rewrites its log tag.
+	CaptionsEnabled bool      `gorm:"column:captions_enabled;not null" json:"captions_enabled"`
 	UpdatedBy       int64     `gorm:"column:updated_by;not null" json:"updated_by"`
 	UpdatedAt       time.Time `gorm:"column:updated_at" json:"updated_at,omitempty"`
 }

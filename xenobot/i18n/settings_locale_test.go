@@ -654,6 +654,14 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_chat_memory_status":        {30, 36},
 	"settings_btn_chat_memory":           {20, 20},
 	"settings_chat_memory_notice":        {800, 900},
+	"settings_btn_chat_recall":           {16, 24},
+	"settings_btn_chat_captions":         {18, 20},
+	"settings_chat_recall_status":        {72, 104},
+	"settings_chat_recall_no_key":        {100, 140},
+	"settings_chat_need_conversations":   {32, 44},
+	"settings_chat_need_log":             {34, 48},
+	"settings_chat_recall_notice":        {220, 260},
+	"settings_chat_captions_notice":      {130, 160},
 	"settings_btn_chat_log":              {30, 40},
 	"settings_chat_log_notice":           {640, 800},
 	"settings_chat_judge_line":           {50, 70},
@@ -1071,10 +1079,12 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_pm_title":                 {14, 20},
 	"settings_pm_intro":                 {230, 290},
 	"settings_pm_lore_line":             {26, 34},
+	"settings_pm_line_summaries":        {28, 36},
 	"settings_pm_room_line":             {24, 34},
 	"settings_pm_followups_line":        {26, 34},
 	"settings_pm_counts":                {70, 90},
 	"settings_btn_pm_lore":              {24, 30},
+	"settings_btn_pm_summaries":         {24, 32},
 	"settings_btn_pm_followups":         {28, 36},
 	"settings_btn_pm_room":              {30, 38},
 	"settings_btn_pm_clear":             {20, 28},
@@ -1086,6 +1096,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_pm_inactive_note":         {200, 260},
 	"settings_pm_notice":                {700, 850},
 	"settings_pm_hint":                  {240, 300},
+	"settings_pm_hint_summaries":        {60, 90},
 	"settings_ps_need_owner":            {62, 82},
 	"settings_ps_need_log":              {60, 88},
 	"settings_ps_wait_topics":           {184, 200},
@@ -1152,6 +1163,29 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_pe_refuse_exists":  {48, 52},
 	"settings_pe_removed":        {40, 50},
 
+	// Phase 48: the Avoided phrases screens under Speaking up.
+	"settings_pv_title":          {15, 20},
+	"settings_pv_intro":          {106, 121},
+	"settings_pv_empty":          {15, 29},
+	"settings_pv_item":           {37, 37},
+	"settings_pv_hint":           {147, 166},
+	"settings_pv_action_cut":     {3, 8},
+	"settings_pv_action_retry":   {5, 9},
+	"settings_pv_action_silent":  {6, 7},
+	"settings_pv_entry":          {46, 50},
+	"settings_pv_entry_hint":     {64, 75},
+	"settings_pv_wait":           {127, 136},
+	"settings_pv_wait_ended":     {71, 92},
+	"settings_pv_saved":          {33, 43},
+	"settings_pv_removed":        {15, 19},
+	"settings_pv_refuse_length":  {65, 78},
+	"settings_pv_refuse_exists":  {35, 36},
+	"settings_pv_refuse_lexical": {58, 74},
+	"settings_pv_refuse_full":    {58, 70},
+	"settings_btn_pv_open":       {19, 24},
+	"settings_btn_pv_add":        {14, 20},
+	"settings_btn_pv_delete":     {8, 11},
+
 	// Phase 45 (Natural Presence Upgrade): active floor, image chime-ins, mood banter & drops, Rituals & Digest sub-page.
 	"settings_pc_floor_line":        {48, 66},
 	"settings_btn_pc_floor":         {30, 40},
@@ -1202,6 +1236,85 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_btn_cb_milestones":    {30, 40},
 	"settings_btn_cb_welcomeback":   {30, 40},
 	"settings_btn_pc_community":     {30, 40},
+
+	// Phase 49 Task 10: Lorebook list page.
+	"settings_page_lorebook":           {8, 13},
+	"settings_btn_pf_lorebook":         {10, 15},
+	"settings_entries_part_lb_title":   {11, 21},
+	"settings_entries_part_lb_content": {13, 20},
+	"settings_lb_intro":                {108, 130},
+	"settings_lb_count":                {21, 29},
+	"settings_lb_empty":                {34, 38},
+	"settings_lb_no_keys":              {7, 19},
+	"settings_lb_delete_ask":           {84, 97},
+	"settings_lb_removed":              {29, 40},
+	"settings_btn_lb_add":              {11, 22},
+	"settings_lb_wait_title":           {71, 77},
+	"settings_lb_wait_title_rules":     {23, 29},
+	"settings_lb_title_line":           {27, 35},
+	"settings_lb_wait_content":         {93, 102},
+	"settings_lb_saved":                {69, 91},
+	"settings_lb_refuse_title_long":    {48, 63},
+	"settings_lb_refuse_exists":        {93, 102},
+	"settings_lb_refuse_cap":           {86, 90},
+	"settings_lb_refuse_content_long":  {53, 63},
+	// Phase 50 Task 9: Knowledge page.
+	"settings_page_knowledge":      {12, 18},
+	"settings_btn_lb_knowledge":    {14, 20},
+	"settings_btn_kb_add":          {16, 26},
+	"settings_kb_intro":            {140, 160},
+	"settings_kb_count":            {26, 32},
+	"settings_kb_empty":            {30, 36},
+	"settings_kb_delete_ask":       {84, 104},
+	"settings_kb_removed":          {32, 38},
+	"settings_kb_wait":             {72, 92},
+	"settings_kb_wait_rules":       {88, 100},
+	"settings_kb_saved":            {18, 24},
+	"settings_kb_full":             {42, 48},
+	"settings_kb_need_recall":      {66, 84},
+	"settings_kb_no_key":           {76, 106},
+	"settings_kb_refuse_type":      {52, 68},
+	"settings_kb_refuse_large":     {36, 42},
+	"settings_kb_refuse_utf8":      {32, 42},
+	"settings_kb_refuse_title":     {72, 92},
+	"settings_kb_refuse_download":  {46, 62},
+	"settings_entries_part_kb_doc": {12, 16},
+	// Phase 49 Task 11: Lorebook entry screen.
+	"settings_entries_part_lb_keys":      {12, 14},
+	"settings_entries_part_lb_secondary": {14, 16},
+	"settings_lb_wait_keys":              {87, 89},
+	"settings_lb_wait_secondary":         {86, 83},
+	"settings_lb_wait_keys_rules":        {82, 100},
+	"settings_lb_refuse_key_short":       {75, 75},
+	"settings_lb_refuse_key_long":        {64, 67},
+	"settings_lb_refuse_keys_many":       {29, 41},
+	"settings_lb_keys_saved":             {46, 49},
+	"settings_lb_secondary_saved":        {48, 54},
+	"settings_lb_entry_content":          {25, 27},
+	"settings_lb_entry_keys":             {12, 18},
+	"settings_lb_entry_secondary":        {18, 20},
+	"settings_lb_logic_any":              {3, 7},
+	"settings_lb_logic_all":              {3, 5},
+	"settings_lb_logic_notany":           {7, 8},
+	"settings_lb_yes":                    {3, 3},
+	"settings_lb_no":                     {2, 5},
+	"settings_lb_entry_logic":            {21, 22},
+	"settings_lb_entry_always":           {30, 33},
+	"settings_lb_entry_chance":           {19, 25},
+	"settings_lb_entry_sticky":           {27, 27},
+	"settings_lb_entry_cooldown":         {29, 28},
+	"settings_lb_entry_delay":            {26, 28},
+	"settings_lb_entry_enabled":          {23, 25},
+	"settings_btn_lb_keys":               {7, 13},
+	"settings_btn_lb_secondary":          {12, 14},
+	"settings_btn_lb_logic":              {17, 18},
+	"settings_btn_lb_always":             {6, 8},
+	"settings_btn_lb_chance":             {14, 15},
+	"settings_btn_lb_sticky":             {13, 12},
+	"settings_btn_lb_cooldown":           {15, 13},
+	"settings_btn_lb_delay":              {12, 15},
+	"settings_btn_lb_enabled":            {7, 9},
+	"settings_btn_lb_delete":             {8, 11},
 }
 
 // settingsAlertKeys are shown as answerCallbackQuery alerts: plain text, no tag, at most
@@ -1552,6 +1665,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_pa_media_list", "settings_btn_pa_rituals", "settings_btn_pe_add", "settings_btn_pi_unlink",
 		// Phase 47: the Room & catch-up row that opens Community & Birthdays.
 		"settings_btn_pc_community",
+		// Phase 48: the Speaking up row that opens Avoided phrases, the list's Add and the entry's Delete.
+		"settings_btn_pv_open", "settings_btn_pv_add", "settings_btn_pv_delete",
 	}
 	// The editor's two-column buttons (UI-SPEC rows 28 to 38): at most 20 code points as
 	// written, icon included.
@@ -1560,6 +1675,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_edit_remove_text", "settings_btn_edit_remove_media", "settings_btn_edit_remove_buttons",
 		"settings_btn_edit_preview_text", "settings_btn_edit_preview_media", "settings_btn_edit_preview_buttons",
 		"settings_btn_edit_full_preview", "settings_btn_edit_cancel",
+		// Phase 48: the Avoided phrases entry screen's action choices (also drawn with the check mark prefix).
+		"settings_pv_action_cut", "settings_pv_action_retry", "settings_pv_action_silent",
 		// The Blacklist list page's Action button (Phase 19, UI-SPEC check C19-2).
 		"settings_btn_bl_action",
 		// The Blacklist list page's Add button (Phase 19, UI-SPEC check C19-2).
@@ -1573,6 +1690,9 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_moddef_appeal_set", "settings_btn_moddef_appeal_remove",
 		// The Reason shortcuts list page's Add button (Phase 27, plan 27-06).
 		"settings_btn_rsn_add",
+		// The Lorebook list and entry page two-column buttons (Phase 49, Tasks 10-11).
+		"settings_btn_lb_add",
+		"settings_btn_lb_keys", "settings_btn_lb_secondary", "settings_btn_lb_delete",
 		// The Copy settings confirm card's Yes button (Phase 29, plan 29-05).
 		"settings_btn_copy_yes",
 		// The Backup page's action and two-tap confirm buttons (Phase 30, plan 30-04).
@@ -1587,13 +1707,13 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_pf_topics", "settings_btn_pf_names", "settings_btn_pf_clear",
 		// The Speaking up sub-page's two-column list buttons and the Personality page's new row (Phase 37).
 		"settings_btn_ps_topics", "settings_btn_ps_card", "settings_btn_pf_speaking",
-		// The Personality page's Remembers row and the sub-page's Clear lore button (Phase 38).
-		"settings_btn_pf_remembers", "settings_btn_pm_clear", "settings_btn_pm_view",
+		// The Personality page's Lorebook/Remembers row and the Remembers sub-page buttons (Phase 38, Phase 49).
+		"settings_btn_pf_lorebook", "settings_btn_pf_remembers", "settings_btn_pm_clear", "settings_btn_pm_view",
 		// The Presence page's archive row became two half-width cells (Phase 39): the shortened archive
 		// button and the Gestures button.
 		"settings_btn_pr_archive", "settings_btn_pr_gestures",
 	}
-	// The Backup page's 21 exportable module cells (Phase 30, updated Phase 33 with presence): each is drawn with
+	// The Backup page's 22 exportable module cells (Phase 30, updated Phase 33 with presence and Phase 49 with lorebook): each is drawn with
 	// ✅ or ⬜ plus a space and its human-readable backup_module_<name> label (<= 20 code points).
 	backupModuleKeys := []string{
 		"backup_module_admin", "backup_module_antiflood", "backup_module_antiraid", "backup_module_approvals",
@@ -1601,7 +1721,7 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"backup_module_filters", "backup_module_greetings", "backup_module_locks", "backup_module_notes",
 		"backup_module_pins", "backup_module_reactions", "backup_module_reports", "backup_module_rules",
 		"backup_module_warns", "backup_module_federations", "backup_module_logchannels", "backup_module_messages",
-		"backup_module_presence",
+		"backup_module_presence", "backup_module_lorebook",
 	}
 	// The editor's half-width switch cells (Phase 12, UI-SPEC check 2): the template with
 	// {state} replaced by the icon alone is at most 20 code points, so a name is at most 18.
@@ -1610,6 +1730,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"settings_btn_edit_switch_below", "settings_btn_edit_switch_once",
 		// The Conversations page's memories cell, which shares a row with the Presence shortcut (Phase 36).
 		"settings_btn_chat_memory",
+		// The Conversations page's Phase 50 pair cells: recall beside the log toggle, pictures beside memory.
+		"settings_btn_chat_recall", "settings_btn_chat_captions",
 		// The Rituals & Digest sub-page's morning/night toggles (Phase 45, paired with hour buttons).
 		"settings_btn_pa_morning", "settings_btn_pa_night",
 	}

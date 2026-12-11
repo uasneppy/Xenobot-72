@@ -394,15 +394,15 @@ var chatBirthdaysDeleteMember = birthdays.Delete
 var chatActivityDeleteMember = memberactivity.DeleteMember
 
 // chatForgetMemberAt is chatForgetMember with the leave's Telegram date (0 when unknown). In a group whose
-// memories are on, or whose Remind switch is on (P39-19), it first writes the member's forget marker, so a notes
-// writer queued or running across the leave writes nothing back and the follow-up and reminder workers drop what
-// the deletes below could not remove. The member's reminders of the group are deleted with the notes and the
-// follow-ups. In a group whose birthday greetings are on it also writes the birthday forget marker (a switch read that
+// memories are on, whose Remind switch is on (P39-19), or whose owner's recall switch is on (Phase 50), it first
+// writes the member's forget marker, so a notes writer queued or running across the leave writes nothing back and
+// the follow-up, reminder and embed workers drop what the deletes below could not remove. The member's reminders
+// of the group are deleted with the notes, the follow-ups and the recall chunks. In a group whose birthday greetings are on it also writes the birthday forget marker (a switch read that
 // fails counts as on), so a birthday row the delete below could not remove is never greeted for a date saved before the
 // leave; with greetings off a surviving row is caught only by the greeting's live member lookup, which deletes the row of
 // a member who is gone.
 func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
-	if chatMemoriesOn(ctx, chatID) || chatRemindOn(ctx, chatID) {
+	if chatMemoriesOn(ctx, chatID) || chatRemindOn(ctx, chatID) || chatRecallOn(ctx, chatID) {
 		chatMarkForgotten(ctx, chatID, userID, at)
 	}
 	if chatBirthdaysOn(ctx, chatID) {
@@ -423,6 +423,9 @@ func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
 	}
 	if _, err := chatActivityDeleteMember(ctx, chatID, userID); err != nil {
 		log.WithFields(fields).Warn("[Chat] the activity of a leaving member could not be deleted")
+	}
+	if _, err := chatRecallDeleteByUser(ctx, chatID, userID); err != nil {
+		log.WithFields(fields).Warn("[Chat] the recall chunks of a leaving member could not be deleted")
 	}
 }
 

@@ -205,10 +205,17 @@ func renderSettingsPresencePersonality(v settingsView, stored presence.Settings,
 	if speaking, ok := k.button(settingsText(v.Tr, "settings_btn_pf_speaking"), map[string]string{"a": settingsActPresenceSpeaking}); ok {
 		k.row(speaking)
 	}
-	// The Remembers sub-page (Phase 38) opens from one more full-width row.
-	if remembers, ok := k.button(settingsText(v.Tr, "settings_btn_pf_remembers"), map[string]string{"a": settingsActPresenceRemembers}); ok {
-		k.row(remembers)
+	// Lorebook (Phase 49, P49-08) and Remembers share one row.
+	var pair []gotgbot.InlineKeyboardButton
+	if lorebookBtn, ok := k.button(settingsText(v.Tr, "settings_btn_pf_lorebook"), map[string]string{
+		"a": settingsActOpen, "p": settingsPageLorebook,
+	}); ok {
+		pair = append(pair, lorebookBtn)
 	}
+	if remembers, ok := k.button(settingsText(v.Tr, "settings_btn_pf_remembers"), map[string]string{"a": settingsActPresenceRemembers}); ok {
+		pair = append(pair, remembers)
+	}
+	k.row(pair...)
 
 	var nav []gotgbot.InlineKeyboardButton
 	if back, ok := k.button(settingsText(v.Tr, "settings_btn_back"), map[string]string{

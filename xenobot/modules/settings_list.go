@@ -41,6 +41,8 @@ const (
 	settingsListPageMaxDigits = 4
 	// settingsListEntryToken stands for the escaped entry text until after translation.
 	settingsListEntryToken = "<<settings-entry>>"
+	// settingsListEntryIcon starts the label of an entry-open button, followed by the entry's number.
+	settingsListEntryIcon = "✏️ "
 	// settingsListDeleteIcon starts the label of a delete button, followed by the entry's number.
 	settingsListDeleteIcon = "🗑 "
 	// settingsListAdminTagSep separates an entry from its admin tag on its line.
@@ -89,6 +91,8 @@ type settingsListDef struct {
 	// PagerCode, AskCode and YesCode are the page's action codes: the pager (field v), the delete ask (r, v)
 	// and the delete Yes (r, e). An empty AskCode or YesCode draws and registers no delete.
 	PagerCode, AskCode, YesCode string
+	// EntryCode, when non-empty, draws numbered edit buttons (fields r, v) before the delete rows.
+	EntryCode string
 	// Right is the right of the delete ask and Yes: the right of the command the delete mirrors.
 	Right settingsRight
 	// Read lists the chat's entries, fresh, chat-scoped and with the error returned; it creates nothing.
@@ -127,6 +131,16 @@ type settingsListDef struct {
 	// Group): it is passed to the page, so Main leaves the page out and opening it is refused, and it also guards every
 	// action of the table, so a forged press of a code of the page in such a group is an invalid request.
 	Hidden func(group *gotgbot.Chat) bool
+	// OffMain omits the page from Main while leaving open and actions working (the Lorebook page, P49-08).
+	OffMain bool
+	// LineMax overrides settingsListLineMax (32) when positive.
+	LineMax int
+	// DetailSep overrides settingsListDetailSep (" → ") when non-empty.
+	DetailSep string
+	// DetailEmptyKey, when non-empty, appends DetailSep + translated placeholder when Detail is empty.
+	DetailEmptyKey string
+	// BackFields overrides the list screen's Back button action when non-empty.
+	BackFields map[string]string
 	// Redraw maps an action code of the page to the screen a notice refusal of that action redraws, which
 	// is page 1 unless the action says otherwise.
 	Redraw map[string]func(p *settingsPress, notice string) (settingsScreen, error)
@@ -328,11 +342,12 @@ func renderSettingsList(v settingsView, def settingsListDef, entries []settingsL
 		if pages > 1 {
 			body = append(body, "", settingsText(v.Tr, "staff_panel_page", i18n.TranslationParams{"page": page, "pages": pages}))
 		}
+		settingsListEntryRows(k, def, first, shown, page)
 		settingsListDeleteRows(k, def, first, shown, page)
 		settingsListPagerRow(k, def, page, pages)
 	}
 	k.row(settingsListAddRow(k, def, entries)...)
-	k.navRow(false)
+	k.navRowBack(false, def.BackFields)
 	return k.screen(settingsCompose(v, def.TitleKey, body, notice, false))
 }
 
@@ -342,9 +357,20 @@ const settingsListDetailSep = " → "
 // settingsListLine is one entry's body line: its global number, its escaped text in code and, for an
 // admin-only entry of a table that tags them, the tag.
 func settingsListLine(v settingsView, def settingsListDef, number int, e settingsListEntry) string {
-	line := strconv.Itoa(number) + ". <code>" + settingsListLabel(e.Text, settingsListLineMax) + "</code>"
-	if e.Detail != "" {
-		line += settingsListDetailSep + settingsListLabel(e.Detail, settingsListLineMax)
+	lineMax := settingsListLineMax
+	if def.LineMax > 0 {
+		lineMax = def.LineMax
+	}
+	detailSep := settingsListDetailSep
+	if def.DetailSep != "" {
+		detailSep = def.DetailSep
+	}
+	line := strconv.Itoa(number) + ". <code>" + settingsListLabel(e.Text, lineMax) + "</code>"
+	switch {
+	case e.Detail != "":
+		line += detailSep + settingsListLabel(e.Detail, lineMax)
+	case def.DetailEmptyKey != "":
+		line += detailSep + settingsText(v.Tr, def.DetailEmptyKey)
 	}
 	if e.AdminOnly && def.AdminTagKey != "" {
 		line += settingsListAdminTagSep + settingsText(v.Tr, def.AdminTagKey)
@@ -352,23 +378,35 @@ func settingsListLine(v settingsView, def settingsListDef, number int, e setting
 	return line
 }
 
+// settingsListEntryRows adds numbered entry-open buttons ("✏️ N"), four to a row, carrying the
+// entry's row ID and the page.
+func settingsListEntryRows(k *settingsKeyboard, def settingsListDef, first int, shown []settingsListEntry, page int) {
+	settingsListNumberedRows(k, def, def.EntryCode, settingsListEntryIcon, "entry", first, shown, page)
+}
+
 // settingsListDeleteRows adds the delete buttons of the page, four to a row, each labelled with the entry's
 // global number and carrying its row ID and the page. A row whose ID has more digits than a Yes can carry
 // gets no button and is counted in Omitted.
 func settingsListDeleteRows(k *settingsKeyboard, def settingsListDef, first int, shown []settingsListEntry, page int) {
-	if def.AskCode == "" {
+	settingsListNumberedRows(k, def, def.AskCode, settingsListDeleteIcon, "delete", first, shown, page)
+}
+
+// settingsListNumberedRows is the shared body of the entry and delete button rows: one button per entry
+// labelled icon plus its global number, carrying action, row ID and page, four to a row.
+func settingsListNumberedRows(k *settingsKeyboard, def settingsListDef, action, icon, noun string, first int, shown []settingsListEntry, page int) {
+	if action == "" {
 		return
 	}
 	var row []gotgbot.InlineKeyboardButton
 	for i, e := range shown {
 		id := strconv.FormatInt(e.ID, 10)
 		if len(id) > settingsListIDMaxDigits {
-			log.Errorf("[Settings] delete button of a %s list skipped: the row ID has %d digits", def.Key, len(id))
+			log.Errorf("[Settings] %s button of a %s list skipped: the row ID has %d digits", noun, def.Key, len(id))
 			k.omitted++
 			continue
 		}
-		label := settingsListDeleteIcon + strconv.Itoa(first+i+1)
-		if button, ok := k.button(label, map[string]string{"a": def.AskCode, "r": id, "v": strconv.Itoa(page)}); ok {
+		label := icon + strconv.Itoa(first+i+1)
+		if button, ok := k.button(label, map[string]string{"a": action, "r": id, "v": strconv.Itoa(page)}); ok {
 			row = append(row, button)
 		}
 		if len(row) == 4 {
@@ -620,6 +658,7 @@ func settingsListPage(def settingsListDef) settingsPage {
 		MainState:   settingsListMainState(def),
 		Open:        settingsListOpen(def),
 		Actions:     settingsListActions(def),
+		OffMain:     def.OffMain,
 	}
 }
 

@@ -61,6 +61,7 @@ var (
 
 	chatAdvancedThresholdsPrefix = CacheKey("chat_advanced_thresholds") + ":"
 	chatPresencePrefix           = CacheKey("chat_presence") + ":"
+	chatLorebookPrefix           = CacheKey("chat_lorebook") + ":"
 	reactionRulesPrefix          = CacheKey("reaction_rules") + ":"
 	fedAdminsPrefix              = CacheKey("fed_admins") + ":"
 )
@@ -118,6 +119,9 @@ func skipLocal(key string) bool {
 	// threshold change must reach every replica on the very next reaction or message, not after
 	// CACHE_LOCAL_TTL seconds.
 	//
+	// The chat_lorebook key holds a group's keyword lorebook entries: edits in private settings
+	// must reach every replica at once, not after CACHE_LOCAL_TTL seconds.
+	//
 	// The reaction_rules key holds per-rule static reaction options: option edits in private
 	// settings must reach every replica on the next message, not after CACHE_LOCAL_TTL seconds.
 	//
@@ -137,6 +141,7 @@ func skipLocal(key string) bool {
 		strings.HasPrefix(key, chatReasonShortcutsPrefix) ||
 		strings.HasPrefix(key, chatAdvancedThresholdsPrefix) ||
 		strings.HasPrefix(key, chatPresencePrefix) ||
+		strings.HasPrefix(key, chatLorebookPrefix) ||
 		strings.HasPrefix(key, reactionRulesPrefix) ||
 		strings.HasPrefix(key, fedAdminsPrefix)
 }

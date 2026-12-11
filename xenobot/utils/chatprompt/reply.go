@@ -71,3 +71,53 @@ func NeutralizeReplyTags(text string) string {
 		return strings.NewReplacer("<", "‹", ">", "›").Replace(tag)
 	})
 }
+
+// ContinueMaxPartialRunes is how much of a cut-off answer ContinueNote quotes back.
+const ContinueMaxPartialRunes = 600
+
+// ContinueNote is the code-owned text appended to the user text of a request that repeats a cut-off
+// answer: it carries the last ContinueMaxPartialRunes of the partial answer and asks for the rest, from
+// exactly where it stops, inside the reply tags. The partial is the model's own earlier output, cleaned
+// and with reply tags defanged.
+func ContinueNote(partial string) string {
+	runes := []rune(defangPartialTags(Clean(partial, 1<<20)))
+	if len(runes) > ContinueMaxPartialRunes {
+		runes = runes[len(runes)-ContinueMaxPartialRunes:]
+	}
+	return "Your previous answer was cut off by the length limit. Its last part is quoted between <partial> and </partial>.\n" +
+		"<partial>" + string(runes) + "</partial>\n" +
+		"Continue from exactly where it stops, without repeating what is quoted, and finish the answer. " +
+		"Put only the continuation between " + ReplyOpen + " and " + ReplyClose + "; write no plan or notes."
+}
+
+// defangPartialTags swaps the angle brackets of every partial tag (any letter case, spaces allowed) for the
+// guillemets ‹ and ›, so text the model quotes from a member cannot close the quoted block and put
+// instructions after it.
+func defangPartialTags(text string) string {
+	if !strings.Contains(text, "<") {
+		return text
+	}
+	return partialTagPattern.ReplaceAllStringFunc(text, func(tag string) string {
+		return strings.NewReplacer("<", "‹", ">", "›").Replace(tag)
+	})
+}
+
+var partialTagPattern = regexp.MustCompile(`(?i)<\s*/?\s*partial\s*>`)
+
+// RepetitionNote is the code-owned text appended to the user text of the one style retry: it quotes the
+// opening the reply shares with the bot's earlier turns (cleaned, reply tags defanged) and asks for a
+// reply that opens differently.
+func RepetitionNote(opening string) string {
+	return "Your draft opens the way one of your recent replies already did: \"" + Clean(opening, 80) + "\"\n" +
+		"Write the reply again so that it opens differently, in new words, and keeps the same meaning. " +
+		"Put only the reply between " + ReplyOpen + " and " + ReplyClose + "; write no plan or notes."
+}
+
+// AvoidNote is the code-owned text appended to the user text of the one style retry when the draft holds a
+// phrase the group's admins asked the bot to avoid: it quotes the phrase (cleaned, reply tags defanged) and
+// asks for the reply again without it.
+func AvoidNote(phrase string) string {
+	return "Your draft uses a phrase this group asked you not to use: \"" + Clean(phrase, 80) + "\"\n" +
+		"Write the reply again without that phrase, in other words, and keep the same meaning. " +
+		"Put only the reply between " + ReplyOpen + " and " + ReplyClose + "; write no plan or notes."
+}

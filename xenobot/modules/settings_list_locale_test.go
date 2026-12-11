@@ -13,7 +13,7 @@ import (
 // settingsListKeys are the locale keys a list table reads through its fields, which make check-translations cannot
 // see because they are not literal arguments of a GetString call.
 func settingsListKeys(def settingsListDef) []string {
-	keys := []string{def.TitleKey, def.IntroKey, def.CountKey, def.EmptyKey, def.DeleteAskKey, def.RemovedKey, def.AdminTagKey, def.AddKey}
+	keys := []string{def.TitleKey, def.IntroKey, def.CountKey, def.EmptyKey, def.DetailEmptyKey, def.DeleteAskKey, def.RemovedKey, def.AdminTagKey, def.AddKey}
 	if def.TwoStep != nil {
 		keys = append(keys, def.TwoStep.KeyLineKey, def.TwoStep.SavedKey)
 	}
@@ -36,6 +36,9 @@ func settingsListExtraKeys() []string {
 		// The Reason shortcuts page's two-step prompts and refusals (Phase 27, plan 27-06).
 		"settings_rsn_wait_word", "settings_rsn_wait_word_rules", "settings_rsn_wait_text", "settings_rsn_wait_text_rules",
 		"settings_rsn_refuse_word", "settings_rsn_refuse_text_long", "settings_rsn_refuse_exists", "settings_rsn_refuse_cap",
+		// The Lorebook page's two-step prompts and refusals (Phase 49).
+		"settings_lb_wait_title", "settings_lb_wait_title_rules", "settings_lb_wait_content",
+		"settings_lb_refuse_title_long", "settings_lb_refuse_exists", "settings_lb_refuse_cap", "settings_lb_refuse_content_long",
 	}
 	for _, part := range settingsListParts {
 		keys = append(keys, part.WordKey)

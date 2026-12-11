@@ -97,6 +97,7 @@ func LoadChat(dispatcher *ext.Dispatcher) {
 	helpers.WrapCommand(dispatcher, referendumDesc, chatModule.referendumCommand)
 	helpers.WrapCommand(dispatcher, inspectDesc, chatModule.inspectCommand)
 	helpers.WrapCommand(dispatcher, forgetMeDesc, chatModule.forgetMe)
+	helpers.WrapCommand(dispatcher, aiforgetDesc, chatModule.aiForget)
 	// /memories (Phase 46): the member's private inspector of their notes, its deep link and its buttons.
 	helpers.WrapCommand(dispatcher, memoriesDesc, chatModule.memoriesCommand)
 	RegisterDeepLinkHandler(memDeepLinkPrefix, chatModule.memoriesDeepLinkHandler)
@@ -107,7 +108,7 @@ func LoadChat(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, chatModule.chatLogWatcher).SetAllowEdited(true), chatLogGroup)
 
 	SetModuleEnabled(chatModule.moduleName, true)
-	DefaultHelpRegistry().AltHelpOptions["Chat"] = []string{"conversations", "ask", "xeno", "unrollshort", "unrolllong", "judge", "messagelog", "referendum", "inspect", "forgetme", "memories"}
+	DefaultHelpRegistry().AltHelpOptions["Chat"] = []string{"conversations", "ask", "xeno", "unrollshort", "unrolllong", "judge", "messagelog", "referendum", "inspect", "forgetme", "aiforget", "memories"}
 	log.Info("[Modules] Chat module loaded")
 }
 
@@ -197,11 +198,14 @@ func (moduleStruct) forgetMe(c *helpers.CommandContext) error {
 	remindersRemoved, remindErr := chatRemindersDeleteMember(ctx, chat.Id, userID)
 	birthdayRemoved, birthdayErr := chatBirthdaysDeleteMember(ctx, chat.Id, userID)
 	activityRemoved, activityErr := chatActivityDeleteMember(ctx, chat.Id, userID)
+	logRemoved, logErr := chatLogDeleteUserFor(ctx, chatRedisClient(), chat.Id, userID)
+	sumErr := chatSummariesDeleteChat(ctx, chat.Id)
+	recallRemoved, recallErr := chatRecallDeleteByUser(ctx, chat.Id, userID)
 	switch {
-	case notesErr != nil || followupErr != nil || remindErr != nil || birthdayErr != nil || activityErr != nil:
+	case notesErr != nil || followupErr != nil || remindErr != nil || birthdayErr != nil || activityErr != nil || logErr != nil || sumErr != nil || recallErr != nil:
 		log.WithFields(log.Fields{"chat_id": chat.Id, "user_id": userID}).Warn("[Chat] /forgetme could not delete everything it keeps about the member")
 		chatReplyText(c, "chat_forgetme_failed")
-	case notesRemoved || followupsRemoved > 0 || remindersRemoved > 0 || birthdayRemoved || activityRemoved:
+	case notesRemoved || followupsRemoved > 0 || remindersRemoved > 0 || birthdayRemoved || activityRemoved || logRemoved > 0 || recallRemoved > 0:
 		chatReplyText(c, "chat_forgetme_done")
 	default:
 		chatReplyText(c, "chat_forgetme_nothing")
@@ -223,4 +227,5 @@ func chatReplyText(c *helpers.CommandContext, key string) {
 func init() {
 	RegisterLegacyModule("Chat", 245, LoadChat)
 	RegisterAnonymousAdminHandler("judge", anonPipelineHandler(judgeDesc, judgeAnon))
+	RegisterAnonymousAdminHandler("aiforget", anonPipelineHandler(aiforgetDesc, chatModule.aiForgetAnon))
 }

@@ -131,3 +131,69 @@ func TestRemembersSettingsOldCache(t *testing.T) {
 		t.Errorf("the old fields were lost: %+v", s)
 	}
 }
+
+func TestSummariesSettings(t *testing.T) {
+	ctx := context.Background()
+	utilsCache.SetupTestMemoryMarshaler(t)
+
+	chatID := newChat(t)
+	s, err := Get(ctx, chatID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.SummariesEnabled {
+		t.Fatalf("default SummariesEnabled = true, want false")
+	}
+	if err := SetLoreEnabled(ctx, chatID, true, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Get(ctx, chatID); err != nil { // fill cache
+		t.Fatal(err)
+	}
+	if err := SetSummariesEnabled(ctx, chatID, true, 2); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Get(ctx, chatID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.SummariesEnabled || !s.LoreEnabled {
+		t.Fatalf("after SetSummariesEnabled(true) = %+v", s)
+	}
+	if err := SetSummariesEnabled(ctx, chatID, false, 3); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Get(ctx, chatID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.SummariesEnabled || !s.LoreEnabled {
+		t.Fatalf("after SetSummariesEnabled(false) = %+v", s)
+	}
+	fresh, err := GetFresh(ctx, chatID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fresh.SummariesEnabled {
+		t.Fatalf("GetFresh = %+v, want SummariesEnabled false", fresh)
+	}
+
+	// An old cached value with no sm tag decodes SummariesEnabled off.
+	oldChat := newChat(t)
+	type oldSettings struct {
+		LoreEnabled bool `msgpack:"lo"`
+	}
+	raw, err := msgpack.Marshal(oldSettings{LoreEnabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded Settings
+	if err := msgpack.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	decoded = normalizeSettings(decoded)
+	if decoded.SummariesEnabled || !decoded.LoreEnabled {
+		t.Fatalf("old cached value decoded %+v, want SummariesEnabled false and LoreEnabled true", decoded)
+	}
+	_ = oldChat
+}

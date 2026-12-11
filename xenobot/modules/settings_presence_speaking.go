@@ -194,6 +194,9 @@ func renderSettingsPresenceSpeaking(v settingsView, stored presence.Settings, co
 	}
 	listRow(settingsPresencePartChimeTopics, "settings_btn_ps_topics")
 	listRow(settingsPresencePartCard, "settings_btn_ps_card")
+	if open, ok := k.button(settingsText(v.Tr, "settings_btn_pv_open"), map[string]string{"a": settingsActPresenceAvoid}); ok {
+		k.row(open)
+	}
 
 	var nav []gotgbot.InlineKeyboardButton
 	if back, ok := k.button(settingsText(v.Tr, "settings_btn_back"), map[string]string{

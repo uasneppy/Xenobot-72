@@ -47,5 +47,8 @@ func chatShowsUpStatsSection(tr *i18n.Translator) string {
 		fmt.Sprintf("\n        community: birthdays sent %d, skipped %d, failed %d; milestones sent %d, skipped %d; welcome-backs sent %d, skipped %d",
 			showsUpBirthdaySentCount.Load(), showsUpBirthdaySkippedCount.Load(), showsUpBirthdayFailedCount.Load(),
 			showsUpMilestoneSentCount.Load(), showsUpMilestoneSkippedCount.Load(),
-			showsUpWelcomeBackSentCount.Load(), showsUpWelcomeBackSkippedCount.Load())
+			showsUpWelcomeBackSentCount.Load(), showsUpWelcomeBackSkippedCount.Load()) +
+		chatSummaryStatsSection() +
+		chatEmbedStatsSection() +
+		chatCaptionStatsSection()
 }

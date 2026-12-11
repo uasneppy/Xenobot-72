@@ -109,13 +109,18 @@ type chatChimeJob struct {
 	matchedTopics       []string
 	visionCooldownTaken bool
 	banterDrop          bool
-	dropMoods           []string
+	// avoided is the group's avoided-phrase list, read with the job's settings (Phase 48).
+	avoided   []presence.AvoidPhrase
+	dropMoods []string
 	// sentAt is the Telegram date of the triggering message (the question's, for a question job): a forget
 	// marker at or after it keeps the speaker's notes out of the request (MEM-01).
 	sentAt int64
 	// memoryNotes are the triggering speaker's own notes of this group, read by chatChimeDecide only while the
 	// owner's Memories switch is on and the speaker was not forgotten (MEM-01).
 	memoryNotes []string
+	// lorebookAlways and lorebookHits are matched admin-written lorebook entries (Phase 49).
+	lorebookAlways []chatprompt.LorebookItem
+	lorebookHits   []chatprompt.LorebookItem
 }
 
 func chatChimeEnsureWorkers() {
@@ -418,6 +423,7 @@ func chatChimeSettings(ctx context.Context, job *chatChimeJob) (chimeProfile, ch
 	}
 	job.provider, job.mode = conv.Provider, pres.ChimeMode
 	job.banterDrop = pres.MediaBanter && pres.ChimeMediaDrop
+	job.avoided = pres.AvoidPhraseList()
 	if presenceIsStaffGroup(job.chatID) {
 		return chimeProfile{}, chimeShedBecause("staff group")
 	}
@@ -533,6 +539,12 @@ func chatChimeFilterAndGuard(ctx, root context.Context, job chatChimeJob, profil
 	if v.done() {
 		return chatChimeOutput{}, v
 	}
+	if len(job.avoided) > 0 {
+		var silent bool
+		if out, silent = chatChimeApplyAvoided(out, job.avoided); silent {
+			return chatChimeOutput{}, chimeVerdict{end: chimeSilent}
+		}
+	}
 	answer.InputTokens += retryAns.InputTokens
 	answer.OutputTokens += retryAns.OutputTokens
 	if !job.banterDrop || !hasDropItems {
@@ -562,7 +574,13 @@ func chatChimeDecide(ctx, root context.Context, client *redis.Client, job chatCh
 	}
 	dropItems := chatChimeLoadDropItems(ctx, &job)
 	job.memoryNotes = chatChimeMemoryNotes(ctx, client, job)
-	request := chatChimeRequestWithMedia(ctx, job, entries, chatReadHistoryEntriesThread(ctx, client, job.chatID, job.threadID), media)
+	transcript := chatReadHistoryEntriesThread(ctx, client, job.chatID, job.threadID)
+	before, _ := chimeConversation(job, entries, transcript)
+	job.lorebookAlways, job.lorebookHits = lorebookFor(ctx, client, job.chatID, job.threadID, lorebookScan{
+		Message: job.turn.Text,
+		Turns:   lorebookScanTurns(before),
+	})
+	request := chatChimeRequestWithMedia(ctx, job, entries, transcript, media)
 
 	answer, err := chatConverse(ctx, root, chatCall{Lane: "chime", ChatID: job.chatID}, job.provider, request)
 	if err != nil {
@@ -759,15 +777,17 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 		minutes = int(chimeNow().Sub(job.askedAt).Minutes())
 	}
 	lore := chatLoreFor(ctx, job.chatID)
+	summary := chatSummaryFor(ctx, job.chatID, job.threadID)
 	wrapUser := func(body string) string {
-		user := chatprompt.UserWithLore(lore, chatprompt.UserWithMemory(job.memoryNotes, body))
+		user := chatprompt.UserWithLorebook(job.lorebookHits, chatprompt.UserWithMemory(job.memoryNotes, body))
 		if dropNote := chatprompt.ChimeMediaDropNote(job.dropMoods); dropNote != "" {
 			user += "\n\n" + dropNote
 		}
 		if reminder := chatprompt.ReplyLanguageReminder(replyLanguage); reminder != "" {
 			user += "\n\n" + reminder
 		}
-		return user
+		// The persona reminder is the last thing in the user text, after every member part.
+		return user + "\n\n" + chatprompt.PersonaReminderChime(code)
 	}
 	req := chatRequest{
 		Static: chatprompt.StaticFor(code),
@@ -775,7 +795,8 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 			Title: job.chatTitle, Language: language, Date: date, BotUsername: job.bot.Username,
 			Tone: voice.Tone, Card: voice.Card, Style: voice.Style, ReplyLanguage: replyLanguage,
 		}, job.kind),
-		MaxTokens: chatprompt.ChimeMaxTokens,
+		MaxTokens:  chatprompt.ChimeMaxTokens,
+		Background: chatBackgroundOf(summary, lore, job.lorebookAlways),
 	}
 	if job.media != nil {
 		contextLines := make([]string, 0, len(before))

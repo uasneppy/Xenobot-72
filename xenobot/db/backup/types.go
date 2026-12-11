@@ -120,6 +120,7 @@ const (
 	BackupModuleLogChannels = "logchannels"
 	BackupModuleMessages    = "messages"
 	BackupModulePresence    = "presence"
+	BackupModuleLorebook    = "lorebook"
 )
 
 func AllExportableModules() []string {
@@ -145,6 +146,7 @@ func AllExportableModules() []string {
 		BackupModuleLogChannels,
 		BackupModuleMessages,
 		BackupModulePresence,
+		BackupModuleLorebook,
 	}
 }
 
@@ -264,8 +266,11 @@ type PresencePortableBackup struct {
 	VoiceMatch    bool   `json:"voice_match,omitempty"`
 	ChimeTopics   string `json:"chime_topics,omitempty"`
 	CharacterCard string `json:"character_card,omitempty"`
-	// The two Remembers switches (Phase 38) are omitted when off; only the booleans travel, never lore or follow-ups.
+	// AvoidPhrases (Phase 48) is omitted when empty.
+	AvoidPhrases string `json:"avoid_phrases,omitempty"`
+	// The Remembers switches (Phase 38, extended Phase 49) are omitted when off; only the booleans travel, never lore, summaries or follow-ups.
 	LoreEnabled      bool `json:"lore_enabled,omitempty"`
+	SummariesEnabled bool `json:"summaries_enabled,omitempty"`
 	FollowupsEnabled bool `json:"followups_enabled,omitempty"`
 	// The six Shows Up switches (Phase 39) are omitted when off; only the booleans travel, never a reminder
 	// or a sticker or GIF the admins added.
@@ -297,3 +302,23 @@ type PresencePortableBackup struct {
 }
 
 type PresenceBackup = SettingBackup[PresencePortableBackup]
+
+// LorebookEntryBackup holds the portable fields of one lorebook entry (omitting id,
+// created_by and updated_at so imports are cleanly chat-scoped).
+type LorebookEntryBackup struct {
+	Title         string   `json:"title"`
+	Keys          []string `json:"keys,omitempty"`
+	SecondaryKeys []string `json:"secondary_keys,omitempty"`
+	Logic         int      `json:"logic"`
+	ChancePct     int      `json:"chance_pct"`
+	Sticky        int      `json:"sticky,omitempty"`
+	Cooldown      int      `json:"cooldown,omitempty"`
+	Delay         int      `json:"delay,omitempty"`
+	Content       string   `json:"content"`
+	Always        bool     `json:"always,omitempty"`
+	Enabled       bool     `json:"enabled"`
+}
+
+type LorebookBackup struct {
+	Entries []LorebookEntryBackup `json:"entries,omitempty"`
+}

@@ -144,6 +144,7 @@ func chatLogCall(call chatCall, provider string, took time.Duration, answer chat
 	}
 	fields["in"], fields["out"] = answer.InputTokens, answer.OutputTokens
 	fields["cache_read"], fields["thoughts"] = answer.CacheReadTokens, answer.ThoughtTokens
+	fields["cache_write"] = answer.CacheWriteTokens
 	if answer.TextOnly {
 		fields["text_only"] = true
 	}

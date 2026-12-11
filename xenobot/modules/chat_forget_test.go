@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/redis/go-redis/v9"
 	"github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
@@ -22,7 +23,9 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/recall"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/topicsummary"
 )
 
 // forgetSeedFollowup stores one open follow-up of a member, acting (claimed by a worker) when acting is
@@ -435,6 +438,180 @@ func TestChatForgetMember(t *testing.T) {
 		f.leave(carol, gotgbot.ChatMemberLeft{User: *carol})
 		if at := marker(carol.Id); at == 0 {
 			t.Fatal("a leave with an unreadable Remind switch wrote no forget marker")
+		}
+	})
+}
+
+func TestForgetMeLogAndSummaries(t *testing.T) {
+	ctx := context.Background()
+	forget := func(env *chatEnv, from *gotgbot.User) []string {
+		msg := env.message(from, "/forgetme")
+		msg.Entities = []gotgbot.MessageEntity{{Type: "bot_command", Offset: 0, Length: int64(len("/forgetme"))}}
+		env.deliver(msg)
+		return env.sends()
+	}
+
+	t.Run("member log entries and chat summaries are deleted while others stay", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		otherChat := uniqueModuleChatID()
+		alice := env.member("Alice")
+		bob := env.member("Bob")
+		t.Cleanup(func() {
+			_ = topicsummary.DeleteChat(ctx, env.chatID)
+			_ = topicsummary.DeleteChat(ctx, otherChat)
+			_ = recall.DeleteChat(ctx, env.chatID)
+			_ = recall.DeleteChat(ctx, otherChat)
+		})
+		for _, e := range []chatLogEntry{
+			{MessageID: 10, UserID: alice.Id, Name: "Alice", Text: "one", Thread: 0, At: 100},
+			{MessageID: 11, UserID: bob.Id, Name: "Bob", Text: "keep bob", Thread: 0, At: 101},
+			{MessageID: 12, UserID: alice.Id, Name: "Alice", Text: "two", Thread: 3, At: 102},
+			{MessageID: 13, UserID: alice.Id, Name: "Alice", Text: "three", Thread: 5, At: 103},
+		} {
+			if err := chatLogRecord(env.rc, env.chatID, e); err != nil {
+				t.Fatalf("seed log: %v", err)
+			}
+		}
+		if _, err := topicsummary.ReplaceIf(ctx, env.chatID, 0, topicsummary.Summary{}, "General summary.", 10); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := topicsummary.ReplaceIf(ctx, env.chatID, 3, topicsummary.Summary{}, "Thread 3 summary.", 12); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := topicsummary.ReplaceIf(ctx, otherChat, 3, topicsummary.Summary{}, "Other chat summary.", 5); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct {
+			chatID int64
+			chunk  recall.Chunk
+		}{
+			{env.chatID, recall.Chunk{FirstMsgID: 10, LastMsgID: 12, MsgIDs: []int64{10, 12}, UserIDs: []int64{alice.Id}, Text: "Alice: one"}},
+			{env.chatID, recall.Chunk{FirstMsgID: 11, LastMsgID: 11, MsgIDs: []int64{11}, UserIDs: []int64{bob.Id}, Text: "Bob: keep bob"}},
+			{otherChat, recall.Chunk{FirstMsgID: 10, LastMsgID: 10, MsgIDs: []int64{10}, UserIDs: []int64{alice.Id}, Text: "other chat chunk"}},
+		} {
+			if _, _, err := recall.Insert(ctx, c.chatID, c.chunk); err != nil {
+				t.Fatalf("seed chunk: %v", err)
+			}
+		}
+
+		// Only log entries existed for Alice (no notes/followups/reminders/birthday/activity).
+		sends := forget(env, alice)
+		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_done") {
+			t.Fatalf("/forgetme answered %q, want chat_forgetme_done", sends)
+		}
+		remaining, err := chatLogSince(ctx, env.rc, env.chatID, 0)
+		if err != nil {
+			t.Fatalf("chatLogSince: %v", err)
+		}
+		if len(remaining) != 1 || remaining[0].UserID != bob.Id || remaining[0].MessageID != 11 {
+			t.Errorf("remaining log entries = %+v, want only Bob's msg 11", remaining)
+		}
+		if s0, _ := topicsummary.Get(ctx, env.chatID, 0); s0.Text != "" {
+			t.Errorf("thread 0 summary remained: %+v", s0)
+		}
+		if s3, _ := topicsummary.Get(ctx, env.chatID, 3); s3.Text != "" {
+			t.Errorf("thread 3 summary remained: %+v", s3)
+		}
+		if other, _ := topicsummary.Get(ctx, otherChat, 3); other.Text != "Other chat summary." {
+			t.Errorf("other chat summary changed: %+v", other)
+		}
+		// Recall chunks holding Alice go whole (P50-04); Bob's chunk and the other
+		// chat's chunk stay.
+		left, err := recall.Candidates(ctx, env.chatID, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(left) != 1 || len(left[0].UserIDs) != 1 || left[0].UserIDs[0] != bob.Id {
+			t.Errorf("remaining recall chunks = %+v, want only Bob's", left)
+		}
+		if otherLeft, _ := recall.Candidates(ctx, otherChat, 10); len(otherLeft) != 1 {
+			t.Errorf("other chat recall chunks changed: %+v", otherLeft)
+		}
+	})
+
+	t.Run("only recall chunks existed gives chat_forgetme_done", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		t.Cleanup(func() { _ = recall.DeleteChat(ctx, env.chatID) })
+		alice := env.member("Alice")
+		if _, _, err := recall.Insert(ctx, env.chatID, recall.Chunk{FirstMsgID: 10, LastMsgID: 10,
+			MsgIDs: []int64{10}, UserIDs: []int64{alice.Id}, Text: "Alice: one"}); err != nil {
+			t.Fatal(err)
+		}
+		sends := forget(env, alice)
+		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_done") {
+			t.Fatalf("/forgetme with only chunks answered %q, want chat_forgetme_done", sends)
+		}
+		if left, _ := recall.Candidates(ctx, env.chatID, 10); len(left) != 0 {
+			t.Errorf("recall chunks remained: %+v", left)
+		}
+	})
+
+	t.Run("failed recall chunk delete gives chat_forgetme_failed", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		alice := env.member("Alice")
+		chatSwap(t, &chatRecallDeleteByUser, func(context.Context, int64, int64) (int64, error) {
+			return 0, errors.New("db down")
+		})
+		sends := forget(env, alice)
+		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_failed") {
+			t.Fatalf("/forgetme with failing recall delete = %q, want chat_forgetme_failed", sends)
+		}
+	})
+
+	t.Run("failed log delete gives chat_forgetme_failed", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		alice := env.member("Alice")
+		chatSwap(t, &chatLogDeleteUserFor, func(context.Context, *redis.Client, int64, int64) (int, error) {
+			return 0, errors.New("redis down")
+		})
+		sends := forget(env, alice)
+		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_failed") {
+			t.Fatalf("/forgetme with failing log delete = %q, want chat_forgetme_failed", sends)
+		}
+	})
+
+	t.Run("failed summary delete gives chat_forgetme_failed", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		alice := env.member("Alice")
+		chatSwap(t, &chatSummariesDeleteChat, func(context.Context, int64) error {
+			return errors.New("db down")
+		})
+		sends := forget(env, alice)
+		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_failed") {
+			t.Fatalf("/forgetme with failing summary delete = %q, want chat_forgetme_failed", sends)
+		}
+	})
+
+	t.Run("without Redis log part counts as nothing deleted with no error", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		alice := env.member("Alice")
+		chatSwap(t, &chatRedisClient, func() *redis.Client { return nil })
+		sends := forget(env, alice)
+		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_nothing") {
+			t.Fatalf("/forgetme without Redis = %q, want chat_forgetme_nothing", sends)
+		}
+	})
+
+	t.Run("a seen leave deletes neither log lines nor summaries", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		alice := env.member("Alice")
+		t.Cleanup(func() { _ = topicsummary.DeleteChat(ctx, env.chatID) })
+		if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{MessageID: 20, UserID: alice.Id, Name: "Alice", Text: "still here", Thread: 0, At: 200}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := topicsummary.ReplaceIf(ctx, env.chatID, 0, topicsummary.Summary{}, "Leave keeps summary.", 20); err != nil {
+			t.Fatal(err)
+		}
+		chatForgetMemberAt(ctx, env.chatID, alice.Id, 200)
+		entries, err := chatLogSince(ctx, env.rc, env.chatID, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 1 || entries[0].MessageID != 20 {
+			t.Errorf("leave modified log entries: %+v", entries)
+		}
+		if sum, err := topicsummary.Get(ctx, env.chatID, 0); err != nil || sum.Text == "" {
+			t.Errorf("leave modified summary: %+v (%v)", sum, err)
 		}
 	})
 }

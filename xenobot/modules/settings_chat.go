@@ -38,6 +38,10 @@ const (
 	settingsChatControlJudge = "j"
 	// settingsChatControlMemory is the per-member memories toggle (tg only, v 0 or 1).
 	settingsChatControlMemory = "r"
+	// settingsChatControlRecall is the Long-term recall toggle (tg only, v 0 or 1, Phase 50).
+	settingsChatControlRecall = "n"
+	// settingsChatControlCaptions is the Describe pictures toggle (tg only, v 0 or 1, Phase 50).
+	settingsChatControlCaptions = "s"
 	// settingsActChatYes is the On card's Yes (fields: e).
 	settingsActChatYes = "py"
 )
@@ -105,6 +109,14 @@ func init() {
 			},
 			settingsChatControlMemory: {
 				Right: settingsRightOwner, Set: settingsChatSetMemories,
+				Actions: []string{settingsActToggle}, Validate: settingsEditSwitchValue,
+			},
+			settingsChatControlRecall: {
+				Right: settingsRightOwner, Set: settingsChatSetRecall,
+				Actions: []string{settingsActToggle}, Validate: settingsEditSwitchValue,
+			},
+			settingsChatControlCaptions: {
+				Right: settingsRightOwner, Set: settingsChatSetCaptions,
 				Actions: []string{settingsActToggle}, Validate: settingsEditSwitchValue,
 			},
 			settingsChatControlJudge: {
@@ -178,6 +190,7 @@ func renderSettingsChat(v settingsView, stored chatconv.Settings, notice string)
 	logState := settingsStateWord(v.Tr, stored.LogEnabled)
 	body = append(body, settingsText(v.Tr, "settings_chat_log_status", i18n.TranslationParams{"state": logState}),
 		settingsText(v.Tr, "settings_chat_memory_status", i18n.TranslationParams{"state": settingsStateWord(v.Tr, stored.MemoriesEnabled)}),
+		settingsText(v.Tr, "settings_chat_recall_status", i18n.TranslationParams{"state": settingsStateWord(v.Tr, stored.RecallEnabled), "provider": chatProviderName(chatconv.ProviderGoogle)}),
 		settingsText(v.Tr, "settings_chat_judge_line", i18n.TranslationParams{"target": settingsText(v.Tr, settingsChatJudgeKey(stored.JudgeTo))}))
 	anyConfigured := chatAnyProviderConfigured()
 	switch {
@@ -186,9 +199,14 @@ func renderSettingsChat(v settingsView, stored chatconv.Settings, notice string)
 	case !chatProviderConfigured(stored.Provider):
 		body = append(body, "🚫 "+settingsText(v.Tr, "settings_chat_provider_missing"))
 	}
+	if stored.RecallEnabled && !chatRecallKeySet() {
+		body = append(body, "🚫 "+settingsText(v.Tr, "settings_chat_recall_no_key"))
+	}
 	body = append(body, "", settingsText(v.Tr, "settings_chat_hint"), "", settingsChatDataNotice(v.Tr, stored.Provider),
 		"", settingsText(v.Tr, "settings_chat_log_notice", i18n.TranslationParams{"provider": chatProviderName(stored.Provider)}),
-		"", settingsText(v.Tr, "settings_chat_memory_notice", i18n.TranslationParams{"provider": chatProviderName(stored.Provider)}))
+		"", settingsText(v.Tr, "settings_chat_memory_notice", i18n.TranslationParams{"provider": chatProviderName(stored.Provider)}),
+		"", settingsText(v.Tr, "settings_chat_recall_notice", i18n.TranslationParams{"provider": chatProviderName(chatconv.ProviderGoogle)}),
+		"", settingsText(v.Tr, "settings_chat_captions_notice", i18n.TranslationParams{"provider": chatProviderName(stored.Provider)}))
 
 	k := newSettingsKeyboard(v)
 	if anyConfigured || stored.Enabled {
@@ -214,25 +232,39 @@ func renderSettingsChat(v settingsView, stored chatconv.Settings, notice string)
 		end := min(i+2, len(providers))
 		k.row(providers[i:end]...)
 	}
+	// The Access & trust button shares its row with the Presence shortcut (Phase 50 pairs):
+	// the page stays inside its 8-row budget with all three providers configured.
+	var authorityRow []gotgbot.InlineKeyboardButton
 	if button, ok := k.button(settingsText(v.Tr, "settings_btn_chat_authority"), map[string]string{"a": settingsActChatAuthority}); ok {
-		k.row(button)
+		authorityRow = append(authorityRow, button)
 	}
+	if btn, ok := k.button(settingsText(v.Tr, "settings_btn_chat_presence"), map[string]string{
+		"a": settingsActOpen, "p": settingsPagePresence,
+	}); ok {
+		authorityRow = append(authorityRow, btn)
+	}
+	k.row(authorityRow...)
+	// The Message log row is the half-width pair [Log | Recall] (P50-06).
+	var logRow []gotgbot.InlineKeyboardButton
 	if anyConfigured || stored.LogEnabled {
 		label := settingsText(v.Tr, "settings_btn_chat_log", i18n.TranslationParams{"state": logState})
-		k.row(settingsToggleButton(k, settingsPageChat, settingsChatControlLog, label, stored.LogEnabled)...)
+		logRow = append(logRow, settingsToggleButton(k, settingsPageChat, settingsChatControlLog, label, stored.LogEnabled)...)
 	}
+	if anyConfigured || stored.RecallEnabled {
+		label := settingsText(v.Tr, "settings_btn_chat_recall", i18n.TranslationParams{"state": settingsStateIcon(stored.RecallEnabled)})
+		logRow = append(logRow, settingsToggleButton(k, settingsPageChat, settingsChatControlRecall, label, stored.RecallEnabled)...)
+	}
+	k.row(logRow...)
 	k.row(settingsChatJudgeRow(k, stored.JudgeTo)...)
-	// The Presence shortcut shares its row with the memories toggle (drawn like the log toggle, so Off is
-	// always reachable): the page stays inside its 8-row budget with all three providers configured.
+	// The Memory row is the pair [Memory | Describe pictures] (P50-06).
 	var lastRow []gotgbot.InlineKeyboardButton
 	if anyConfigured || stored.MemoriesEnabled {
 		label := settingsText(v.Tr, "settings_btn_chat_memory", i18n.TranslationParams{"state": settingsStateIcon(stored.MemoriesEnabled)})
 		lastRow = append(lastRow, settingsToggleButton(k, settingsPageChat, settingsChatControlMemory, label, stored.MemoriesEnabled)...)
 	}
-	if btn, ok := k.button(settingsText(v.Tr, "settings_btn_chat_presence"), map[string]string{
-		"a": settingsActOpen, "p": settingsPagePresence,
-	}); ok {
-		lastRow = append(lastRow, btn)
+	if anyConfigured || stored.CaptionsEnabled {
+		label := settingsText(v.Tr, "settings_btn_chat_captions", i18n.TranslationParams{"state": settingsStateIcon(stored.CaptionsEnabled)})
+		lastRow = append(lastRow, settingsToggleButton(k, settingsPageChat, settingsChatControlCaptions, label, stored.CaptionsEnabled)...)
 	}
 	k.row(lastRow...)
 	k.navRow(false)
@@ -463,4 +495,81 @@ func settingsChatSetJudge(p *settingsPress, value string) *settingsScreen {
 		func(ctx context.Context) chatApplyResult {
 			return applyChatJudgeTo(ctx, p.group.Id, to, p.query.From.Id)
 		})
+}
+
+// settingsChatNeedRefused refuses a Phase 50 On press whose prerequisite is missing: the
+// alert names it and the page redraws so the stale screen is repaired. Nothing is written.
+func settingsChatNeedRefused(p *settingsPress, key string) *settingsScreen {
+	p.answer(settingsText(p.tr, key), true)
+	if screen := settingsChatRedraw(p, ""); screen != nil {
+		p.edit(*screen)
+	}
+	return nil
+}
+
+// settingsChatSetRecall serves the Long-term recall toggle (Phase 50). 0 writes off at once
+// through apply, which deletes the chunks. 1 needs Conversations, then the Message log, then
+// the server's GEMINI_API_KEY (the embedding always goes to Google); the stored value writes
+// nothing.
+func settingsChatSetRecall(p *settingsPress, value string) *settingsScreen {
+	if settingsChatGroupRefused(p) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
+	defer cancel()
+	if value == "0" {
+		return settingsChatFromResult(p, applyChatRecall(ctx, p.group.Id, false, p.query.From.Id))
+	}
+	stored, err := settingsChatReadSettings(p.group.Id)
+	if err != nil {
+		p.cannotOpen()
+		return nil
+	}
+	if !stored.Enabled {
+		return settingsChatNeedRefused(p, "settings_chat_need_conversations")
+	}
+	if !stored.LogEnabled {
+		return settingsChatNeedRefused(p, "settings_chat_need_log")
+	}
+	if !chatRecallKeySet() {
+		return settingsChatNeedRefused(p, "settings_chat_recall_no_key")
+	}
+	if stored.RecallEnabled {
+		screen := renderSettingsChat(p.view(), stored, "")
+		return &screen
+	}
+	return settingsChatFromResult(p, applyChatRecall(ctx, p.group.Id, true, p.query.From.Id))
+}
+
+// settingsChatSetCaptions serves the Describe pictures toggle (Phase 50). 0 writes off at
+// once. 1 needs Conversations, then the Message log, then a provider this server can run
+// (a description is asked of the group's provider); the stored value writes nothing.
+func settingsChatSetCaptions(p *settingsPress, value string) *settingsScreen {
+	if settingsChatGroupRefused(p) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
+	defer cancel()
+	if value == "0" {
+		return settingsChatFromResult(p, applyChatCaptions(ctx, p.group.Id, false, p.query.From.Id))
+	}
+	stored, err := settingsChatReadSettings(p.group.Id)
+	if err != nil {
+		p.cannotOpen()
+		return nil
+	}
+	if !stored.Enabled {
+		return settingsChatNeedRefused(p, "settings_chat_need_conversations")
+	}
+	if !stored.LogEnabled {
+		return settingsChatNeedRefused(p, "settings_chat_need_log")
+	}
+	if !chatProviderConfigured(stored.Provider) {
+		return settingsChatUnavailable(p)
+	}
+	if stored.CaptionsEnabled {
+		screen := renderSettingsChat(p.view(), stored, "")
+		return &screen
+	}
+	return settingsChatFromResult(p, applyChatCaptions(ctx, p.group.Id, true, p.query.From.Id))
 }

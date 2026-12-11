@@ -101,6 +101,21 @@ func chatGuardIsShutdown(ctx, root context.Context, err error) bool {
 	return errors.Is(err, context.Canceled)
 }
 
+// chatSendReserve is the part of the job's deadline an optional provider call (the continuation, the
+// language retry, the style retry) must leave free, so the ready reply still has a live context to be
+// sent with. Package variable so tests can shrink it.
+var chatSendReserve = 5 * time.Second
+
+// chatOptionalCallContext derives the context of an optional provider call: it ends chatSendReserve
+// before the job's deadline, so a slow call is cut short while the send still has time. A context with
+// no deadline is only made cancellable.
+func chatOptionalCallContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if deadline, ok := ctx.Deadline(); ok {
+		return context.WithDeadline(ctx, deadline.Add(-chatSendReserve))
+	}
+	return context.WithCancel(ctx)
+}
+
 func chatGuardCanRetry(ctx, root context.Context) (retryOK bool, shutdown bool) {
 	if chatGuardIsShutdown(ctx, root, nil) {
 		return false, true

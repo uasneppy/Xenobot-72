@@ -276,11 +276,14 @@ func TestChatBriefProviderAnswers(t *testing.T) {
 
 	// A truncated answer keeps its text and ends with an ellipsis; a blank one is a malfunction.
 	env.mr.Del(chatSaidKey(env.chatID, chatBriefSaidMalfunction))
+	// The continuation call is cut off as well, so the ellipsis stays.
 	env.provider.script(func(context.Context, chatRequest) (chatAnswer, error) {
 		return chatAnswer{Text: "Cut off here", Outcome: chatTruncated}, nil
+	}, func(context.Context, chatRequest) (chatAnswer, error) {
+		return chatAnswer{Text: "and then", Outcome: chatTruncated}, nil
 	})
 	ask()
-	if text := fmt.Sprint(env.lastSend()["text"]); !strings.Contains(text, "Cut off here…") {
+	if text := fmt.Sprint(env.lastSend()["text"]); !strings.Contains(text, "Cut off here and then…") {
 		t.Fatalf("a truncated answer was posted as %q", text)
 	}
 	env.provider.script(chatAnswerText("   "))

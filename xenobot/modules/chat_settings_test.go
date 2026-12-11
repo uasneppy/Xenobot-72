@@ -15,6 +15,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/topicsummary"
 )
 
 // withChatRedis points the conversation feature at a fresh miniredis for one test.
@@ -118,6 +119,35 @@ func TestApplyChatSettings(t *testing.T) {
 			t.Fatalf("result %+v", r)
 		}
 	})
+
+	t.Run("off deletes topic summaries and a failed delete is a failed save", func(t *testing.T) {
+		chatID, otherChat := uniqueModuleChatID(), uniqueModuleChatID()
+		chatConvCleanup(t, chatID)
+		withChatRedis(t)
+		t.Cleanup(func() {
+			_ = topicsummary.DeleteChat(ctx, chatID)
+			_ = topicsummary.DeleteChat(ctx, otherChat)
+		})
+		for _, id := range []int64{chatID, otherChat} {
+			if _, err := topicsummary.ReplaceIf(ctx, id, 2, topicsummary.Summary{}, "Topic chat summary.", 1); err != nil {
+				t.Fatalf("seed summary: %v", err)
+			}
+		}
+		chatSwap(t, &chatSummariesDeleteChat, func(context.Context, int64) error { return errors.New("db down") })
+		if r := applyChatEnabled(ctx, chatID, false, 5); r.Outcome != chatSaveFailed || r.Err == nil {
+			t.Fatalf("off with failing summary delete = %+v, want failed save", r)
+		}
+		chatSwap(t, &chatSummariesDeleteChat, topicsummary.DeleteChat)
+		if r := applyChatEnabled(ctx, chatID, false, 5); r.Outcome != chatApplied || r.Settings == nil || r.Settings.Enabled {
+			t.Fatalf("off: %+v", r)
+		}
+		if got, err := topicsummary.Get(ctx, chatID, 2); err != nil || got.Text != "" {
+			t.Errorf("off left summaries: %+v (%v)", got, err)
+		}
+		if got, err := topicsummary.Get(ctx, otherChat, 2); err != nil || got.Text == "" {
+			t.Errorf("off deleted another group's summaries: %+v (%v)", got, err)
+		}
+	})
 }
 
 func TestApplyChatLog(t *testing.T) {
@@ -208,6 +238,42 @@ func TestApplyChatLog(t *testing.T) {
 		}
 		if got, err := grouplore.Get(ctx, otherChat); err != nil || len(got.Items) != 1 {
 			t.Errorf("off deleted another group's lore: %+v (%v)", got, err)
+		}
+	})
+
+	t.Run("off deletes the topic summaries and a failed summary delete is a failed save", func(t *testing.T) {
+		chatID, otherChat := uniqueModuleChatID(), uniqueModuleChatID()
+		chatConvCleanup(t, chatID)
+		withChatRedis(t)
+		t.Cleanup(func() {
+			_ = topicsummary.DeleteChat(ctx, chatID)
+			_ = topicsummary.DeleteChat(ctx, otherChat)
+		})
+		for _, id := range []int64{chatID, otherChat} {
+			if _, err := topicsummary.ReplaceIf(ctx, id, 4, topicsummary.Summary{}, "Members planned an outing.", 3); err != nil {
+				t.Fatalf("seed summary: %v", err)
+			}
+		}
+		if r := applyChatLog(ctx, chatID, true, 5); r.Outcome != chatApplied {
+			t.Fatalf("on: %+v", r)
+		}
+		if got, err := topicsummary.Get(ctx, chatID, 4); err != nil || got.Text == "" {
+			t.Fatalf("on touched summaries: %+v (%v)", got, err)
+		}
+
+		chatSwap(t, &chatSummariesDeleteChat, func(context.Context, int64) error { return errors.New("db down") })
+		if r := applyChatLog(ctx, chatID, false, 5); r.Outcome != chatSaveFailed || r.Err == nil {
+			t.Fatalf("off with failing summary delete = %+v, want failed save", r)
+		}
+		chatSwap(t, &chatSummariesDeleteChat, topicsummary.DeleteChat)
+		if r := applyChatLog(ctx, chatID, false, 5); r.Outcome != chatApplied || r.Settings == nil || r.Settings.LogEnabled {
+			t.Fatalf("off: %+v", r)
+		}
+		if got, err := topicsummary.Get(ctx, chatID, 4); err != nil || got.Text != "" {
+			t.Errorf("off left summaries: %+v (%v)", got, err)
+		}
+		if got, err := topicsummary.Get(ctx, otherChat, 4); err != nil || got.Text == "" {
+			t.Errorf("off deleted another group's summaries: %+v (%v)", got, err)
 		}
 	})
 }

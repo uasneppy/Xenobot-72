@@ -44,8 +44,10 @@ type ChatPresence struct {
 	VoiceMatch         bool      `gorm:"column:voice_match;not null" json:"voice_match"`
 	ChimeTopics        string    `gorm:"column:chime_topics;not null;type:text;check:chk_chat_presence_chime_topics,length(chime_topics) <= 400" json:"chime_topics"`
 	CharacterCard      string    `gorm:"column:character_card;not null;type:text;check:chk_chat_presence_character_card,length(character_card) <= 400" json:"character_card"`
+	AvoidPhrases       string    `gorm:"column:avoid_phrases;not null;type:text;check:chk_chat_presence_avoid_phrases,length(avoid_phrases) <= 1600" json:"avoid_phrases"`
 	LoreEnabled        bool      `gorm:"column:lore_enabled;not null" json:"lore_enabled"`
 	FollowupsEnabled   bool      `gorm:"column:followups_enabled;not null" json:"followups_enabled"`
+	SummariesEnabled   bool      `gorm:"column:summaries_enabled;not null" json:"summaries_enabled"`
 	ReactTranslate     bool      `gorm:"column:react_translate;not null" json:"react_translate"`
 	ReactRemind        bool      `gorm:"column:react_remind;not null" json:"react_remind"`
 	ReactHighlight     bool      `gorm:"column:react_highlight;not null" json:"react_highlight"`
