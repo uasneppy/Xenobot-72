@@ -419,6 +419,10 @@ func chatEmbedProcessRecall(ctx, root context.Context, client *redis.Client, tas
 	}
 	if len(keptAgain) != len(kept) {
 		kept = keptAgain
+		// The re-embed is a second provider call, so it reserves its own unit and sheds at the cap.
+		if !chatEmbedReserve(client, task.chatID) {
+			return
+		}
 		vec, ok = chatEmbedCall(ctx, root, task.chatID, task.threadID, chatRecallChunkText(kept))
 		if !ok {
 			return

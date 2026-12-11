@@ -137,10 +137,15 @@ func chatCaptionAfterLog(ctx *ext.Context, b *gotgbot.Bot, chatID int64, msg *go
 			return
 		}
 	}
-	chatCaptionOffer(chatCaptionTask{
+	if !chatCaptionOffer(chatCaptionTask{
 		bot: b, chatID: chatID, userID: entry.UserID, messageID: entry.MessageID,
 		provider: settings.Provider, ref: ref, kind: kind,
-	})
+	}) && settingsInputIsAlbum(msg) {
+		// The queue shed the task: give the album's gate back so a later item of the album can still offer.
+		relCtx, relCancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+		_ = client.Del(relCtx, presenceChatTag(chatID)+"cap:album:"+msg.MediaGroupId).Err()
+		relCancel()
+	}
 }
 
 func chatCaptionEnsureWorkers() {
