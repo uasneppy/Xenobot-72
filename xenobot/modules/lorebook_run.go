@@ -6,6 +6,7 @@ import (
 	"maps"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -42,14 +43,7 @@ func lorebookCountChatMessage(ctx context.Context, client *redis.Client, chatID,
 	if chatID == 0 || client == nil {
 		return
 	}
-	readCtx, cancel := context.WithTimeout(ctx, chatLoreReadTimeout)
-	book, err := lorebookGetFor(readCtx, chatID)
-	cancel()
-	if err != nil {
-		log.WithField("chat_id", chatID).Debug("[Lorebook] timed check could not read book")
-		return
-	}
-	if !book.HasTimed {
+	if !lorebookHasTimedMemo(ctx, chatID) {
 		return
 	}
 	key := lorebookCounterKey(chatID, threadID)
@@ -62,6 +56,52 @@ func lorebookCountChatMessage(ctx context.Context, client *redis.Client, chatID,
 		log.WithFields(log.Fields{"chat_id": chatID, "thread_id": threadID}).
 			Debugf("[Lorebook] counter increment failed: %s", chatRedisErrClass(err))
 	}
+}
+
+const (
+	// lorebookTimedMemoTTL is how long this replica remembers whether a group's lorebook holds a timed entry. The
+	// lorebook key is skipLocal (every read is a Redis GET), and the watcher asks on every member message of every
+	// group, so the answer is remembered briefly: a timed entry added now starts counting within this long.
+	lorebookTimedMemoTTL = 30 * time.Second
+	lorebookTimedMemoMax = 10000
+)
+
+type lorebookTimedMemoEntry struct {
+	timed   bool
+	expires time.Time
+}
+
+var (
+	lorebookTimedMemoMu  sync.Mutex
+	lorebookTimedMemoMap = map[int64]lorebookTimedMemoEntry{}
+	lorebookTimedMemoNow = time.Now
+)
+
+// lorebookHasTimedMemo answers whether the group's lorebook holds an enabled timed entry, from the in-process
+// memo when it is fresh, else from the book. A read error counts nothing and is not remembered.
+func lorebookHasTimedMemo(ctx context.Context, chatID int64) bool {
+	now := lorebookTimedMemoNow()
+	lorebookTimedMemoMu.Lock()
+	if e, ok := lorebookTimedMemoMap[chatID]; ok && now.Before(e.expires) {
+		lorebookTimedMemoMu.Unlock()
+		return e.timed
+	}
+	lorebookTimedMemoMu.Unlock()
+
+	readCtx, cancel := context.WithTimeout(ctx, chatLoreReadTimeout)
+	book, err := lorebookGetFor(readCtx, chatID)
+	cancel()
+	if err != nil {
+		log.WithField("chat_id", chatID).Debug("[Lorebook] timed check could not read book")
+		return false
+	}
+	lorebookTimedMemoMu.Lock()
+	if len(lorebookTimedMemoMap) >= lorebookTimedMemoMax {
+		clear(lorebookTimedMemoMap)
+	}
+	lorebookTimedMemoMap[chatID] = lorebookTimedMemoEntry{timed: book.HasTimed, expires: now.Add(lorebookTimedMemoTTL)}
+	lorebookTimedMemoMu.Unlock()
+	return book.HasTimed
 }
 
 // lorebookFor returns enabled always-on entries and keyword/sticky hits for one reply or chime-in turn.
@@ -100,7 +140,7 @@ func lorebookForChat(ctx context.Context, client *redis.Client, chatID, threadID
 
 	alwaysEntries, hitEntries, next := lorebookMatch(book.Entries, scan, timing, chatReactRoll)
 	if saveTiming && !lorebookTimingEqual(timing, next) {
-		lorebookSaveTiming(ctx, client, chatID, threadID, next)
+		lorebookSaveTiming(ctx, client, chatID, threadID, timing, next)
 	}
 	return lorebookPromptItems(alwaysEntries), lorebookPromptItems(hitEntries)
 }
@@ -153,8 +193,10 @@ func lorebookLoadTiming(ctx context.Context, client *redis.Client, chatID, threa
 	return t, true
 }
 
-func lorebookSaveTiming(ctx context.Context, client *redis.Client, chatID, threadID int64, t lorebookTiming) {
-	fields := make(map[string]any, len(t.Until)+len(t.Cool)+len(t.Base))
+// lorebookTimingFields flattens a timing state into its hash fields: u:<id> sticky deadline, c:<id> cooldown
+// deadline and b:<id> delay base.
+func lorebookTimingFields(t lorebookTiming) map[string]string {
+	fields := make(map[string]string, len(t.Until)+len(t.Cool)+len(t.Base))
 	for id, u := range t.Until {
 		fields["u:"+strconv.FormatInt(id, 10)] = strconv.FormatInt(u, 10)
 	}
@@ -164,20 +206,49 @@ func lorebookSaveTiming(ctx context.Context, client *redis.Client, chatID, threa
 	for id, b := range t.Base {
 		fields["b:"+strconv.FormatInt(id, 10)] = b
 	}
+	return fields
+}
 
+// lorebookSaveTiming writes only the fields that differ between the state the turn loaded and the state it
+// computed (HSET for a changed or new field, HDEL for a dropped one), so two replies of one topic running at once
+// never erase each other's untouched entries the way a whole-hash replace did.
+func lorebookSaveTiming(ctx context.Context, client *redis.Client, chatID, threadID int64, prev, next lorebookTiming) {
+	before, after := lorebookTimingFields(prev), lorebookTimingFields(next)
+	set := make(map[string]any)
+	var drop []string
+	for f, v := range after {
+		if before[f] != v || !hasKey(before, f) {
+			set[f] = v
+		}
+	}
+	for f := range before {
+		if !hasKey(after, f) {
+			drop = append(drop, f)
+		}
+	}
+	if len(set) == 0 && len(drop) == 0 {
+		return
+	}
 	key := lorebookTimingKey(chatID, threadID)
 	wCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
 	defer cancel()
 	pipe := client.TxPipeline()
-	pipe.Del(wCtx, key)
-	if len(fields) > 0 {
-		pipe.HSet(wCtx, key, fields)
+	if len(drop) > 0 {
+		pipe.HDel(wCtx, key, drop...)
+	}
+	if len(set) > 0 {
+		pipe.HSet(wCtx, key, set)
 		pipe.Expire(wCtx, key, lorebookTimingTTL)
 	}
 	if _, err := pipe.Exec(wCtx); err != nil {
 		log.WithFields(log.Fields{"chat_id": chatID, "thread_id": threadID}).
 			Debugf("[Lorebook] timing write failed: %s", chatRedisErrClass(err))
 	}
+}
+
+func hasKey(m map[string]string, k string) bool {
+	_, ok := m[k]
+	return ok
 }
 
 func lorebookTimingEqual(a, b lorebookTiming) bool {
