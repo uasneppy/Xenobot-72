@@ -327,8 +327,8 @@ func TestSettingsCommunityCallbackBytes(t *testing.T) {
 // TestPhase47Codes: cb belongs to page pr alone and is no core action; bd, bh, ms and wb are controls of pr with
 // the can_change_info right and the expected core actions; the page and row counts the grid tests pin are unchanged.
 func TestPhase47Codes(t *testing.T) {
-	if len(settingsPages) != 32 || settingsMainOwnerRows != 17 {
-		t.Errorf("pages = %d, owner rows = %d, want 32 and 17", len(settingsPages), settingsMainOwnerRows)
+	if len(settingsPages) != 33 || settingsMainOwnerRows != 17 {
+		t.Errorf("pages = %d, owner rows = %d, want 33 and 17", len(settingsPages), settingsMainOwnerRows)
 	}
 	if settingsActPresenceCommunity != "cb" {
 		t.Errorf("settingsActPresenceCommunity = %q, want cb", settingsActPresenceCommunity)

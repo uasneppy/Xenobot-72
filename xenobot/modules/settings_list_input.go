@@ -49,6 +49,7 @@ var settingsListParts = []settingsListPart{
 	{Page: settingsPageLorebook, Code: "c", Step: 2, WordKey: "settings_entries_part_lb_content"},
 	{Page: settingsPageLorebook, Code: "k", Step: 0, WordKey: "settings_entries_part_lb_keys"},
 	{Page: settingsPageLorebook, Code: "s", Step: 0, WordKey: "settings_entries_part_lb_secondary"},
+	{Page: settingsPageKnowledge, Code: "d", Step: 1, WordKey: "settings_entries_part_kb_doc"},
 }
 
 // settingsListPartByCode finds a part of a list page by its t value, nil when the page has no such part.

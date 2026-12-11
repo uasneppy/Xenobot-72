@@ -745,6 +745,7 @@ func settingsLorebookDef() settingsListDef {
 		AddCode:        settingsLorebookActAdd,
 		CancelCode:     settingsLorebookActCancel,
 		AddKey:         "settings_btn_lb_add",
+		AddRowExtra:    settingsLorebookKnowledgeButton,
 		Prompt:         settingsLorebookPrompt,
 		Typed:          settingsLorebookTyped,
 		Actions:        settingsLorebookActions(),
@@ -758,6 +759,19 @@ func settingsLorebookDef() settingsListDef {
 			SavedKey:   "settings_lb_saved",
 		},
 	}
+}
+
+// settingsLorebookKnowledgeButton is the Knowledge page's door on the Lorebook page's Add
+// row (Phase 50, P50-07): one button opening page kb (OffMain, opened like the Personality
+// page's Lorebook button).
+func settingsLorebookKnowledgeButton(k *settingsKeyboard, _ []settingsListEntry) []gotgbot.InlineKeyboardButton {
+	button, ok := k.button(settingsText(k.view.Tr, "settings_btn_lb_knowledge"), map[string]string{
+		"a": settingsActOpen, "p": settingsPageKnowledge,
+	})
+	if !ok {
+		return nil
+	}
+	return []gotgbot.InlineKeyboardButton{button}
 }
 
 func init() {

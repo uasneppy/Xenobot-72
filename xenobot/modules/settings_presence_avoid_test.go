@@ -432,8 +432,8 @@ func TestSettingsAvoidedPageFitsEveryLocale(t *testing.T) {
 // TestPhase48Codes: the six action codes belong to page pr alone, no core action, the typed part y is registered
 // with its Cancel and right, and the page and Main counts are unchanged.
 func TestPhase48Codes(t *testing.T) {
-	if len(settingsPages) != 32 {
-		t.Errorf("registered pages = %d, want 32", len(settingsPages))
+	if len(settingsPages) != 33 {
+		t.Errorf("registered pages = %d, want 33", len(settingsPages))
 	}
 	if settingsMainOwnerRows != 17 {
 		t.Errorf("settingsMainOwnerRows = %d, want 17", settingsMainOwnerRows)
