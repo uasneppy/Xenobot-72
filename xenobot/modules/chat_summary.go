@@ -512,6 +512,12 @@ func chatSummaryProcessTask(task chatSummaryTask) {
 		return
 	}
 
+	chatSummaryStore(root, client, task, run, summary, fields)
+}
+
+// chatSummaryStore re-checks the switches and markers, writes the summary by compare-and-swap and settles it:
+// a write that crossed a forget is deleted again, and the outcome is counted.
+func chatSummaryStore(root context.Context, client *redis.Client, task chatSummaryTask, run chatSummaryRun, summary string, fields log.Fields) {
 	writeCtx, writeCancel := context.WithTimeout(context.WithoutCancel(root), chatSummaryWriteTimeout)
 	defer writeCancel()
 	if !chatSummarySwitchesOn(writeCtx, task.chatID, chatSummaryConvFresh, chatSummaryPresenceFresh) {
