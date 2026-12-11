@@ -102,6 +102,10 @@ type chatJob struct {
 	// lorebookAlways and lorebookHits are matched admin-written lorebook entries (Phase 49).
 	lorebookAlways []chatprompt.LorebookItem
 	lorebookHits   []chatprompt.LorebookItem
+	// recallChunks and kbChunks are the meaning-matched old log chunks and knowledge
+	// chunks for this reply (Phase 50), filled only by conversation-reply preparation.
+	recallChunks []string
+	kbChunks     []string
 	// staffMemo caches presenceIsStaffGroup(job.chatID) across steps of one reply job.
 	staffMemo *bool
 	// banterKind is "sticker" or "gif" for a bare sticker or GIF that replies to the bot (Phase 39, P39-11), else
@@ -509,7 +513,8 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 		})
 	}
 	job.recentBot = chatRecentBotTexts(history)
-	ambient := chatAmbientContextTurns(ctx, client, *job, historyIDs)
+	ambient, ambientIDs := chatAmbientContextTurns(ctx, client, *job, historyIDs)
+	chatFillRecallForJob(ctx, client, job, historyIDs, ambientIDs)
 	media, ok := chatLoadMediaForJob(ctx, root, client, *job)
 	if !ok {
 		return "", "", chatRequest{}, false, false
@@ -805,27 +810,30 @@ func chatJobIsStaffGroup(job *chatJob) bool {
 // (conv.Enabled && conv.LogEnabled) and Admin (pres.AmbientContext) settings consent and the
 // chat is not a Staff Group. Entries matching the triggering message, its quoted target, or any
 // turn already in conversation history are deduplicated out. Errors degrade silently to nil.
-func chatAmbientContextTurns(ctx context.Context, client *redis.Client, job chatJob, historyIDs map[int64]bool) []chatprompt.Turn {
+// The second result holds the kept entries' message IDs, so the recall query can exclude
+// chunks already shown as ambient lines.
+func chatAmbientContextTurns(ctx context.Context, client *redis.Client, job chatJob, historyIDs map[int64]bool) ([]chatprompt.Turn, map[int64]bool) {
 	if client == nil || chatJobIsStaffGroup(&job) {
-		return nil
+		return nil, nil
 	}
 	conv, err := chatSettingsLookup(ctx, job.chatID)
 	if err != nil || !conv.Enabled || !conv.LogEnabled {
-		return nil
+		return nil, nil
 	}
 	pres, err := presenceSettingsGet(ctx, job.chatID)
 	if err != nil || !pres.AmbientContext {
-		return nil
+		return nil, nil
 	}
 	entries, err := chatLogRecentThread(ctx, client, job.chatID, job.threadID, job.messageID, chatAmbientContextLimit)
 	if err != nil {
 		log.WithField("chat_id", job.chatID).Debugf("[Chat] ambient room context lookup skipped: %s", chatRedisErrClass(err))
-		return nil
+		return nil, nil
 	}
 	if len(entries) == 0 {
-		return nil
+		return nil, nil
 	}
 	turns := make([]chatprompt.Turn, 0, len(entries))
+	ids := make(map[int64]bool, len(entries))
 	for _, entry := range entries {
 		if entry.MessageID == job.messageID || (job.quotedMessageID > 0 && entry.MessageID == job.quotedMessageID) || historyIDs[entry.MessageID] {
 			continue
@@ -843,8 +851,9 @@ func chatAmbientContextTurns(ctx context.Context, client *redis.Client, job chat
 			continue
 		}
 		turns = append(turns, chatprompt.Turn{Name: entry.Name, Text: text})
+		ids[entry.MessageID] = true
 	}
-	return turns
+	return turns, ids
 }
 
 // chatRecordFailure counts one provider failure toward the group on the provider's breaker (an
