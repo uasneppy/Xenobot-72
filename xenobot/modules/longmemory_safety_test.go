@@ -194,7 +194,7 @@ func TestLongMemoryLogsCarryIDsOnly(t *testing.T) {
 		// Update error on us.
 		mark = len(mreqLogLines(hook))
 		origUpd := settingsLorebookUpdate
-		chatSwap(t, &settingsLorebookUpdate, func(context.Context, int64, lorebook.Entry, int64) (bool, error) {
+		chatSwap(t, &settingsLorebookUpdate, func(context.Context, int64, int64, int64, func(*lorebook.Entry) bool) (bool, error) {
 			return false, errors.New(sentinelErr + " upd")
 		})
 		m.press("a", settingsLorebookActSet, "r", idStr, "t", "lg", "v", "1")

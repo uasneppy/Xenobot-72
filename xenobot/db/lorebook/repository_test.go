@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -203,4 +205,85 @@ func TestLorebookRepository(t *testing.T) {
 			t.Fatalf("otherChat count = %d, %v", n, err)
 		}
 	})
+}
+
+func TestLorebookConcurrentWritesKeepTheInvariants(t *testing.T) {
+	utilsCache.SetupTestMemoryMarshaler(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	chatID := lorebookChat(t)
+
+	// Two adds of one title in different case: exactly one is stored.
+	var wg sync.WaitGroup
+	var added atomic.Int32
+	for _, title := range []string{"Bunker", "bunker", "BUNKER", "bUnKeR"} {
+		wg.Add(1)
+		go func(title string) {
+			defer wg.Done()
+			if r, err := Add(ctx, chatID, Entry{Title: title, Content: "x", ChancePct: 100, Enabled: true}, 1); err == nil && r == Added {
+				added.Add(1)
+			}
+		}(title)
+	}
+	wg.Wait()
+	if n, _ := Count(ctx, chatID); n != 1 || added.Load() != 1 {
+		t.Fatalf("stored %d entries and %d adds succeeded, want 1 of each", n, added.Load())
+	}
+
+	// Fill to the cap with concurrent adds of distinct titles.
+	added.Store(0)
+	for i := 0; i < MaxEntries+10; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			if r, err := Add(ctx, chatID, Entry{Title: fmt.Sprintf("entry %d", i), Content: "x", ChancePct: 100, Enabled: true}, 1); err == nil && r == Added {
+				added.Add(1)
+			}
+		}(i)
+	}
+	wg.Wait()
+	if n, _ := Count(ctx, chatID); n != MaxEntries {
+		t.Fatalf("stored %d entries, want the cap %d", n, MaxEntries)
+	}
+}
+
+func TestLorebookModifyKeepsConcurrentFieldEdits(t *testing.T) {
+	utilsCache.SetupTestMemoryMarshaler(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	chatID := lorebookChat(t)
+	if r, err := Add(ctx, chatID, Entry{Title: "Bunker", Content: "x", ChancePct: 100, Enabled: true}, 1); err != nil || r != Added {
+		t.Fatalf("Add = %v %v", r, err)
+	}
+	book, err := GetFresh(ctx, chatID)
+	if err != nil || len(book.Entries) != 1 {
+		t.Fatalf("GetFresh = %+v %v", book, err)
+	}
+	id := book.Entries[0].ID
+
+	var wg sync.WaitGroup
+	for _, mutate := range []func(*Entry) bool{
+		func(e *Entry) bool { e.ChancePct = 40; return true },
+		func(e *Entry) bool { e.Sticky = 3; return true },
+		func(e *Entry) bool { e.Delay = 7; return true },
+	} {
+		wg.Add(1)
+		go func(mutate func(*Entry) bool) {
+			defer wg.Done()
+			if ok, err := Modify(ctx, chatID, id, 1, mutate); err != nil || !ok {
+				t.Errorf("Modify = %v %v", ok, err)
+			}
+		}(mutate)
+	}
+	wg.Wait()
+	got, err := EntryByID(ctx, chatID, id)
+	if err != nil || got == nil || got.ChancePct != 40 || got.Sticky != 3 || got.Delay != 7 {
+		t.Fatalf("after three concurrent field edits = %+v %v, want all three kept", got, err)
+	}
+	if ok, err := Modify(ctx, chatID, id, 1, func(*Entry) bool { return false }); ok || !errors.Is(err, ErrInvalidEntry) {
+		t.Fatalf("Modify with a refusing mutate = %v %v", ok, err)
+	}
+	if ok, err := Modify(ctx, chatID+1, id, 1, func(*Entry) bool { return true }); ok || err != nil {
+		t.Fatalf("Modify of a foreign chat = %v %v, want nothing written", ok, err)
+	}
 }
