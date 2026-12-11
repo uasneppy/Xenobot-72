@@ -133,6 +133,10 @@ func runRecallSweepCycle(ctx context.Context) {
 func chatRecallSwitchesOn(ctx context.Context, chatID int64,
 	convGet func(context.Context, int64) (chatconv.Settings, error),
 ) bool {
+	// ENABLE_CHAT=false is the server-wide kill switch of every AI feature, the embed lane included.
+	if cfg := config.AppConfig; cfg == nil || !cfg.EnableChat {
+		return false
+	}
 	conv, err := convGet(ctx, chatID)
 	if err != nil || !conv.Enabled || !conv.LogEnabled || !conv.RecallEnabled {
 		return false
@@ -298,8 +302,6 @@ func chatEmbedOfferKB(chatID, chunkID int64, text string) bool {
 }
 
 const (
-	// chatEmbedKBSweepScan is how many pending knowledge chunks one sweep reads.
-	chatEmbedKBSweepScan = 200
 	// chatEmbedKBSweepOffers is the most chunks one sweep offers, well under the queue capacity.
 	chatEmbedKBSweepOffers = 8
 )
@@ -313,16 +315,26 @@ func runKnowledgeEmbedSweepCycle(ctx context.Context) {
 	}
 	record, cancel := showsUpRecordContext(ctx)
 	defer cancel()
-	pending, err := knowledgebase.Pending(record, chatEmbedKBSweepScan)
+	chatEmbedKBCursorMu.Lock()
+	after := chatEmbedKBCursor
+	chatEmbedKBCursorMu.Unlock()
+	pending, err := knowledgebase.Pending(record, after, chatEmbedKBSweepScan)
 	if err != nil {
 		log.Debug("[Chat] the pending knowledge chunk read failed")
 		return
+	}
+	// The scan moves forward a page a tick and starts over after a short page, so chunks of chats that are not
+	// live (recall off, no Message log) can never hide the chunks of chats that are.
+	next := int64(0)
+	if len(pending) == chatEmbedKBSweepScan {
+		next = pending[len(pending)-1].ID
 	}
 	live := map[int64]bool{}
 	offered := 0
 	for _, chunk := range pending {
 		if offered >= chatEmbedKBSweepOffers {
-			return
+			next = chunk.ID - 1
+			break
 		}
 		ok, known := live[chunk.ChatID]
 		if !known {
@@ -333,11 +345,23 @@ func runKnowledgeEmbedSweepCycle(ctx context.Context) {
 			continue
 		}
 		if !chatEmbedOfferKB(chunk.ChatID, chunk.ID, chunk.Text) {
-			return
+			next = chunk.ID - 1
+			break
 		}
 		offered++
 	}
+	chatEmbedKBCursorMu.Lock()
+	chatEmbedKBCursor = next
+	chatEmbedKBCursorMu.Unlock()
 }
+
+// chatEmbedKBSweepScan is how many pending knowledge chunks one sweep reads; a variable only for tests.
+var chatEmbedKBSweepScan = 200
+
+var (
+	chatEmbedKBCursorMu sync.Mutex
+	chatEmbedKBCursor   int64
+)
 
 func chatEmbedStatsSection() string {
 	return fmt.Sprintf("\n        embed: stored %d, done %d, shed %d, capped %d, failed %d",

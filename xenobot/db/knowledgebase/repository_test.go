@@ -159,7 +159,7 @@ func TestKnowledgeBasePending(t *testing.T) {
 		t.Fatalf("Add = %v, %v", chunkIDs, err)
 	}
 	has := func() bool {
-		rows, err := Pending(ctx, 100000)
+		rows, err := Pending(ctx, 0, 100000)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -179,7 +179,7 @@ func TestKnowledgeBasePending(t *testing.T) {
 	if has() {
 		t.Fatal("an embedded chunk is still pending")
 	}
-	if rows, err := Pending(ctx, 0); err != nil || len(rows) != 0 {
+	if rows, err := Pending(ctx, 0, 0); err != nil || len(rows) != 0 {
 		t.Fatalf("Pending(0) = %v, %v", rows, err)
 	}
 }

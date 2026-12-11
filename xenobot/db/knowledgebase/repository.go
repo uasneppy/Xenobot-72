@@ -232,9 +232,9 @@ type PendingChunk struct {
 	Text   string
 }
 
-// Pending returns up to limit chunks of any chat whose embedding is still empty, oldest first, so a
-// sweep can offer again what the embed queue shed or a restart cut off.
-func Pending(ctx context.Context, limit int) ([]PendingChunk, error) {
+// Pending returns up to limit chunks of any chat with an ID above afterID whose embedding is still empty, oldest
+// first, so a sweep can offer again what the embed queue shed or a restart cut off and can walk forward page by page.
+func Pending(ctx context.Context, afterID int64, limit int) ([]PendingChunk, error) {
 	if db.DB == nil {
 		return nil, xenoerrors.Wrap(errNoDatabase, "read pending knowledge chunks")
 	}
@@ -243,7 +243,7 @@ func Pending(ctx context.Context, limit int) ([]PendingChunk, error) {
 	}
 	var rows []models.ChatKBChunk
 	err := db.DB.WithContext(ctx).Select("id", "chat_id", "text").
-		Where("embedding = ?", []byte{}).Order("id ASC").Limit(limit).Find(&rows).Error
+		Where("id > ? AND embedding = ?", afterID, []byte{}).Order("id ASC").Limit(limit).Find(&rows).Error
 	if err != nil {
 		return nil, xenoerrors.Wrap(err, "read the pending knowledge chunks")
 	}

@@ -6,6 +6,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/knowledgebase"
 )
@@ -61,5 +62,64 @@ func TestKnowledgeEmbedSweepSkipsChatsWithRecallOff(t *testing.T) {
 	runKnowledgeEmbedSweepCycle(context.Background())
 	if offered != 0 {
 		t.Fatalf("the sweep offered %d chunks of a chat with recall off", offered)
+	}
+}
+
+func TestKnowledgeEmbedSweepHonoursTheServerSwitch(t *testing.T) {
+	env := newChatRecallEnv(t)
+	withChatProviders(t, true, true, true)
+	t.Cleanup(func() { _ = knowledgebase.DeleteChat(context.Background(), env.chatID) })
+	_, chunkIDs, _, err := knowledgebase.Add(context.Background(), env.chatID, "Bunker", []byte("text"), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { chatEmbedKBInflight.Delete(chunkIDs[0]) })
+	offered := 0
+	chatSwap(t, &chatEmbedOffer, func(chatEmbedTask) bool { offered++; return true })
+	prev := config.AppConfig.EnableChat
+	config.AppConfig.EnableChat = false
+	t.Cleanup(func() { config.AppConfig.EnableChat = prev })
+	runKnowledgeEmbedSweepCycle(context.Background())
+	if offered != 0 {
+		t.Fatalf("the sweep offered %d chunks with ENABLE_CHAT off", offered)
+	}
+}
+
+func TestKnowledgeEmbedSweepWalksPastIneligibleChunks(t *testing.T) {
+	live := newChatRecallEnv(t)
+	dead := newChatRecallEnv(t)
+	withChatProviders(t, true, true, true)
+	if err := chatconv.SetRecallEnabled(context.Background(), dead.chatID, false, 1); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{live.chatID, dead.chatID} {
+		id := id
+		t.Cleanup(func() { _ = knowledgebase.DeleteChat(context.Background(), id) })
+	}
+	// The dead chat's chunks come first by ID and fill the scan page; the live chat's chunk is behind them.
+	chatSwap(t, &chatEmbedKBSweepScan, 2)
+	for i := 0; i < 2; i++ {
+		if _, ids, _, err := knowledgebase.Add(context.Background(), dead.chatID, "dead", []byte("x"), 1); err != nil {
+			t.Fatal(err)
+		} else {
+			t.Cleanup(func() { chatEmbedKBInflight.Delete(ids[0]) })
+		}
+	}
+	_, liveIDs, _, err := knowledgebase.Add(context.Background(), live.chatID, "live", []byte("y"), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { chatEmbedKBInflight.Delete(liveIDs[0]) })
+	chatEmbedKBCursorMu.Lock()
+	chatEmbedKBCursor = 0
+	chatEmbedKBCursorMu.Unlock()
+
+	var offered []int64
+	chatSwap(t, &chatEmbedOffer, func(task chatEmbedTask) bool { offered = append(offered, task.kbChunkID); return true })
+	for tick := 0; tick < 6 && len(offered) == 0; tick++ {
+		runKnowledgeEmbedSweepCycle(context.Background())
+	}
+	if len(offered) != 1 || offered[0] != liveIDs[0] {
+		t.Fatalf("offered %v, want the live chat's chunk %d reached past the ineligible page", offered, liveIDs[0])
 	}
 }
