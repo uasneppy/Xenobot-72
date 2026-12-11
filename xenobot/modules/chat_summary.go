@@ -511,6 +511,15 @@ func chatSummaryProcessTask(task chatSummaryTask) {
 		log.WithFields(fields).Warn("[Chat] the topic summary could not be written")
 		return
 	}
+	if applied && chatSummaryForgottenAcrossWrite(writeCtx, client, task, run.selected) {
+		// A forget or a switch-off landed between the last check and the commit. When a row existed the delete
+		// made the compare-and-swap fail; when none existed the write created one, so it is deleted again here.
+		if delErr := topicsummary.DeleteThread(writeCtx, task.chatID, task.threadID); delErr != nil {
+			log.WithFields(fields).Warn("[Chat] a topic summary written across a forget could not be deleted")
+		}
+		showsUpCount(&chatSummaryShedCount, "summary", "shed")
+		return
+	}
 	switch {
 	case !applied:
 		showsUpCount(&chatSummaryShedCount, "summary", "shed")
@@ -537,4 +546,14 @@ func chatSummaryFor(ctx context.Context, chatID, threadID int64) string {
 		return ""
 	}
 	return got.Text
+}
+
+// chatSummaryForgottenAcrossWrite reports whether, after a summary was written, a switch is off or an input
+// author or message is forgotten, or whether that cannot be read (unknown never keeps text).
+func chatSummaryForgottenAcrossWrite(ctx context.Context, client *redis.Client, task chatSummaryTask, selected []chatLogEntry) bool {
+	if !chatSummarySwitchesOn(ctx, task.chatID, chatSummaryConvFresh, chatSummaryPresenceFresh) {
+		return true
+	}
+	_, ok := chatSummaryCheckInputMarkers(ctx, client, task.chatID, selected, false)
+	return !ok
 }
