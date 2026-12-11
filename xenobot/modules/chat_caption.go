@@ -277,35 +277,42 @@ func chatCaptionStore(root context.Context, client *redis.Client, task chatCapti
 		showsUpCount(&chatCaptionShedCount, "caption", "shed")
 		return
 	}
-	entry, found, err := chatLogEntryAt(writeCtx, client, task.chatID, task.messageID)
-	if err != nil {
-		showsUpCount(&chatCaptionFailedCount, "caption", "failed")
-		log.WithFields(fields).Debugf("[Chat] the log entry could not be read for its description: %s", chatRedisErrClass(err))
-		return
+	// Read, tag and swap only while the stored entry is still the one read: an edit that lands in between wins,
+	// and the tag is applied to the edited entry on the next attempt.
+	for attempt := 0; attempt < chatCaptionSwapAttempts; attempt++ {
+		rawEntry, entry, found, err := chatLogRawAt(writeCtx, client, task.chatID, task.messageID)
+		if err != nil {
+			showsUpCount(&chatCaptionFailedCount, "caption", "failed")
+			log.WithFields(fields).Debugf("[Chat] the log entry could not be read for its description: %s", chatRedisErrClass(err))
+			return
+		}
+		if !found {
+			// The message already left the ring: nothing to describe.
+			showsUpCount(&chatCaptionShedCount, "caption", "shed")
+			return
+		}
+		if strings.Contains(entry.Media, ": ") {
+			showsUpCount(&chatCaptionSameCount, "caption", "same")
+			return
+		}
+		if entry.Media == "" {
+			entry.Media = "[photo: " + desc + "]"
+		} else {
+			entry.Media = strings.TrimSuffix(entry.Media, "]") + ": " + desc + "]"
+		}
+		swapped, err := chatLogSwap(client, task.chatID, rawEntry, entry)
+		if err != nil {
+			showsUpCount(&chatCaptionFailedCount, "caption", "failed")
+			log.WithFields(fields).Debugf("[Chat] the description could not be written to the log: %s", chatRedisErrClass(err))
+			return
+		}
+		if swapped {
+			showsUpCount(&chatCaptionDoneCount, "caption", "done")
+			return
+		}
 	}
-	if !found {
-		// The message already left the ring: an edit-style write that inserts nothing.
-		showsUpCount(&chatCaptionShedCount, "caption", "shed")
-		return
-	}
-	if strings.Contains(entry.Media, ": ") {
-		showsUpCount(&chatCaptionSameCount, "caption", "same")
-		return
-	}
-	if entry.Media == "" {
-		entry.Media = "[photo: " + desc + "]"
-	} else {
-		entry.Media = strings.TrimSuffix(entry.Media, "]") + ": " + desc + "]"
-	}
-	written, err := chatLogWrite(client, chatLogEditScript, task.chatID, entry)
-	if err != nil {
-		showsUpCount(&chatCaptionFailedCount, "caption", "failed")
-		log.WithFields(fields).Debugf("[Chat] the description could not be written to the log: %s", chatRedisErrClass(err))
-		return
-	}
-	if !written {
-		showsUpCount(&chatCaptionShedCount, "caption", "shed")
-		return
-	}
-	showsUpCount(&chatCaptionDoneCount, "caption", "done")
+	showsUpCount(&chatCaptionShedCount, "caption", "shed")
 }
+
+// chatCaptionSwapAttempts bounds the read-tag-swap retries of one description against concurrent edits.
+const chatCaptionSwapAttempts = 3

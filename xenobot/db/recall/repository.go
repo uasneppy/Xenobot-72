@@ -173,7 +173,8 @@ func deleteHolding(ctx context.Context, chatID int64, holds func(Chunk) bool) (i
 	var removed int64
 	err := db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var rows []models.ChatRecallChunk
-		if err := tx.Where("chat_id = ?", chatID).Find(&rows).Error; err != nil {
+		// Only the ID lists decide a deletion: the text and the 3 KB embedding stay in the database.
+		if err := tx.Select("id", "msg_ids", "user_ids").Where("chat_id = ?", chatID).Find(&rows).Error; err != nil {
 			return err
 		}
 		ids := make([]int64, 0, len(rows))
