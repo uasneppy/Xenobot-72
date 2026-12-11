@@ -510,6 +510,7 @@ func chatLogWatch(b *gotgbot.Bot, ctx *ext.Context) {
 		chatLoreAfterLog(ctx, chat.Id, settings, client)
 		chatSummaryAfterLog(ctx, chat.Id, entry.Thread, settings, client)
 		chatRecallAfterLog(ctx, chat.Id, entry.Thread, settings, client)
+		chatCaptionAfterLog(ctx, b, chat.Id, msg, entry, settings, client)
 	}
 }
 

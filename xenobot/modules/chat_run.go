@@ -210,6 +210,7 @@ func chatEnsureWorkers() {
 		chatLoreEnsureWorkers()
 		chatSummaryEnsureWorkers()
 		chatEmbedEnsureWorkers()
+		chatCaptionEnsureWorkers()
 		chatTranslateEnsureWorkers()
 		chatRitualEnsureWorkers()
 	})
