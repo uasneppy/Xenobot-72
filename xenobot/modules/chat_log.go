@@ -500,6 +500,10 @@ func chatLogWatch(b *gotgbot.Bot, ctx *ext.Context) {
 		}
 		_, err = chatLogEdit(client, chat.Id, entry)
 	} else {
+		// A redelivered update can arrive after /aiforget removed the entry: the tombstone holds for it too.
+		if forgotten, fErr := chatSummaryAIForgotten(lookupCtx, client, chat.Id, entry.MessageID); fErr != nil || forgotten {
+			return
+		}
 		err = chatLogRecord(client, chat.Id, entry)
 	}
 	if err != nil {

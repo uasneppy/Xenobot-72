@@ -75,6 +75,10 @@ func TestChatCaptionRef(t *testing.T) {
 		kind string
 	}{
 		{"photo", &gotgbot.Message{Photo: photo}, true, "the attached photo"},
+		{"spoiler photo", &gotgbot.Message{Photo: photo, HasMediaSpoiler: true}, false, ""},
+		{"spoiler video cover", &gotgbot.Message{HasMediaSpoiler: true, Video: &gotgbot.Video{
+			Cover: []gotgbot.PhotoSize{{FileId: "c", FileSize: 10}},
+		}}, false, ""},
 		{"static sticker", &gotgbot.Message{Sticker: &gotgbot.Sticker{FileId: "s", FileSize: 100}}, true, "the attached sticker"},
 		{"animated sticker frame", &gotgbot.Message{Sticker: &gotgbot.Sticker{
 			FileId: "s", IsAnimated: true, Thumbnail: &gotgbot.PhotoSize{FileId: "t", FileSize: 10},

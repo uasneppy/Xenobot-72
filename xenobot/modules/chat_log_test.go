@@ -772,3 +772,17 @@ func chatLogTestIDs(entries []chatLogEntry) []int64 {
 	}
 	return ids
 }
+
+func TestChatLogWatcherSkipsForgottenRedelivery(t *testing.T) {
+	env := newChatEnv(t)
+	chatLogTurnOn(t, env)
+	alice := env.member("Alice")
+	msg := env.message(alice, "forget this one")
+	if err := chatMarkAIForgotten(context.Background(), env.rc, env.chatID, msg.MessageId); err != nil {
+		t.Fatal(err)
+	}
+	env.deliver(msg)
+	if got := env.logged(); len(got) != 0 {
+		t.Fatalf("a redelivered update of an /aiforget-ed message was logged again: %+v", got)
+	}
+}

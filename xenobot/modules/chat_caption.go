@@ -68,7 +68,8 @@ type chatCaptionTask struct {
 // or a still preview frame of a GIF, video or round video. Never an image document, audio,
 // voice or a plain file: a document yields only its moving-picture frame.
 func chatCaptionRef(msg *gotgbot.Message) (chatMediaRef, string, bool) {
-	if msg == nil {
+	if msg == nil || msg.HasMediaSpoiler {
+		// A spoiler is hidden on purpose: a description in the public log would disclose it.
 		return chatMediaRef{}, "", false
 	}
 	switch {
