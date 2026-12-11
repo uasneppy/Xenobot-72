@@ -236,6 +236,18 @@ default with a warning.
 | **Required** | No |
 | **Default** | `gemini-4-hydrogen` |
 
+### `CHAT_EMBED_MODEL`
+
+Gemini embedding model for long-term recall and the knowledge base (Phase 50).
+Same name rules; anything else falls back to the default with a warning. It
+uses `GEMINI_API_KEY`; groups stay inert until that key is set.
+
+| Property | Value |
+|----------|-------|
+| **Type** | `string` |
+| **Required** | No |
+| **Default** | `gemini-embedding-001` |
+
 ### `CHAT_FEATHERLESS_MODEL`
 
 Explicit Featherless AI Hugging Face model ID (`owner/model`, up to 128 bytes)
@@ -791,6 +803,7 @@ API_SERVER=# custom API server URL (default: https://api.telegram.org)
 AUTO_MIGRATE=# enable automatic database migrations (default: false)
 AUTO_MIGRATE_SILENT_FAIL=# continue even if migrations fail (default: false)
 CHAT_ANTHROPIC_MODEL=# Claude model for conversations (default: claude-haiku-5-5)
+CHAT_EMBED_MODEL=# Gemini embedding model for long-term recall (default: gemini-embedding-001)
 CHAT_FEATHERLESS_MODEL=# explicit Featherless AI Hugging Face owner/model ID for conversations (no default)
 CHAT_GEMINI_MODEL=# Gemini model for conversations (default: gemini-4-hydrogen)
 CAPTCHA_WEB_BASE_URL=# public https address of the bot's HTTP port for the web captcha (all four web captcha variables together or none)

@@ -638,6 +638,57 @@ func TestChatConfig(t *testing.T) {
 	})
 }
 
+func TestChatEmbedModelConfig(t *testing.T) {
+	t.Run("unset gives the default embed model", func(t *testing.T) {
+		setRequiredConfigEnv(t)
+		t.Setenv("CHAT_EMBED_MODEL", "")
+		cfg, err := LoadConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ChatEmbedModel != gemini.DefaultEmbedModel {
+			t.Errorf("ChatEmbedModel = %q, want %q", cfg.ChatEmbedModel, gemini.DefaultEmbedModel)
+		}
+	})
+	t.Run("a valid name is kept", func(t *testing.T) {
+		setRequiredConfigEnv(t)
+		t.Setenv("CHAT_EMBED_MODEL", "text-embedding-004")
+		cfg, err := LoadConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ChatEmbedModel != "text-embedding-004" {
+			t.Errorf("ChatEmbedModel = %q", cfg.ChatEmbedModel)
+		}
+	})
+	t.Run("an invalid name falls back and is not logged", func(t *testing.T) {
+		const pasted = "AIzaPastedIntoTheWrongVariable 0123456789"
+		hook := logrustest.NewGlobal()
+		defer hook.Reset()
+		setRequiredConfigEnv(t)
+		t.Setenv("CHAT_EMBED_MODEL", pasted)
+		cfg, err := LoadConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ChatEmbedModel != gemini.DefaultEmbedModel {
+			t.Errorf("ChatEmbedModel = %q, want the default", cfg.ChatEmbedModel)
+		}
+		warned := false
+		for _, entry := range hook.AllEntries() {
+			if strings.Contains(entry.Message, pasted) {
+				t.Errorf("a log line carries the rejected value: %q", entry.Message)
+			}
+			if strings.Contains(entry.Message, "CHAT_EMBED_MODEL") {
+				warned = true
+			}
+		}
+		if !warned {
+			t.Error("no warning names CHAT_EMBED_MODEL")
+		}
+	})
+}
+
 func TestFeatherlessConfig(t *testing.T) {
 	t.Run("defaults: empty key, no built-in default models, auto moderation provider", func(t *testing.T) {
 		setRequiredConfigEnv(t)
