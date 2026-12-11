@@ -221,6 +221,13 @@ func (m moduleStruct) aiForget(c *helpers.CommandContext) error {
 		removedAny = true
 	}
 
+	if recallRemoved, err := chatRecallDeleteByMessage(opCtx, chat.Id, reply.MessageId); err != nil {
+		failed = true
+		log.WithFields(log.Fields{"chat_id": chat.Id, "message_id": reply.MessageId}).Warn("[Chat] /aiforget recall chunk delete failed")
+	} else if recallRemoved > 0 {
+		removedAny = true
+	}
+
 	switch {
 	case failed:
 		chatReplyText(c, "chat_aiforget_failed")

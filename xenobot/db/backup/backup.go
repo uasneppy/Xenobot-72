@@ -18,12 +18,14 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/knowledgebase"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lorebook"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/memberactivity"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/milestones"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reactions"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/recall"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/topicsummary"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/content"
@@ -1680,6 +1682,14 @@ func clearPresence(tx *gorm.DB, chatID int64) ([]string, error) {
 		return nil, err
 	}
 	if err := topicsummary.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	// The reset deletes the Phase 50 stores too: recall chunks and knowledge documents
+	// never travel in backups, so a reset is the only backup-side way they go (spec 50.2/50.3).
+	if err := recall.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	if err := knowledgebase.DeleteChatTx(tx, chatID); err != nil {
 		return nil, err
 	}
 	if err := followup.DeleteChatTx(tx, chatID); err != nil {

@@ -228,6 +228,14 @@ func applyChatEnabled(ctx context.Context, chatID int64, enabled bool, by int64)
 			log.Warnf("[Chat] deleting the topic summaries of chat %d failed: %v", chatID, err)
 			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
 		}
+		if err := chatRecallDeleteChat(ctx, chatID); err != nil {
+			log.Warnf("[Chat] deleting the recall chunks of chat %d failed: %v", chatID, err)
+			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
+		}
+		if err := chatKBDeleteChat(ctx, chatID); err != nil {
+			log.Warnf("[Chat] deleting the knowledge documents of chat %d failed: %v", chatID, err)
+			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
+		}
 	}
 	return chatReadBack(ctx, chatID)
 }
@@ -299,6 +307,10 @@ func applyChatLog(ctx context.Context, chatID int64, on bool, by int64) chatAppl
 		}
 		if err := chatSummariesDeleteChat(ctx, chatID); err != nil {
 			log.Warnf("[Chat] deleting the topic summaries of chat %d failed: %v", chatID, err)
+			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
+		}
+		if err := chatRecallDeleteChat(ctx, chatID); err != nil {
+			log.Warnf("[Chat] deleting the recall chunks of chat %d failed: %v", chatID, err)
 			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
 		}
 	}

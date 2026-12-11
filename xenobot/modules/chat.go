@@ -200,11 +200,12 @@ func (moduleStruct) forgetMe(c *helpers.CommandContext) error {
 	activityRemoved, activityErr := chatActivityDeleteMember(ctx, chat.Id, userID)
 	logRemoved, logErr := chatLogDeleteUserFor(ctx, chatRedisClient(), chat.Id, userID)
 	sumErr := chatSummariesDeleteChat(ctx, chat.Id)
+	recallRemoved, recallErr := chatRecallDeleteByUser(ctx, chat.Id, userID)
 	switch {
-	case notesErr != nil || followupErr != nil || remindErr != nil || birthdayErr != nil || activityErr != nil || logErr != nil || sumErr != nil:
+	case notesErr != nil || followupErr != nil || remindErr != nil || birthdayErr != nil || activityErr != nil || logErr != nil || sumErr != nil || recallErr != nil:
 		log.WithFields(log.Fields{"chat_id": chat.Id, "user_id": userID}).Warn("[Chat] /forgetme could not delete everything it keeps about the member")
 		chatReplyText(c, "chat_forgetme_failed")
-	case notesRemoved || followupsRemoved > 0 || remindersRemoved > 0 || birthdayRemoved || activityRemoved || logRemoved > 0:
+	case notesRemoved || followupsRemoved > 0 || remindersRemoved > 0 || birthdayRemoved || activityRemoved || logRemoved > 0 || recallRemoved > 0:
 		chatReplyText(c, "chat_forgetme_done")
 	default:
 		chatReplyText(c, "chat_forgetme_nothing")

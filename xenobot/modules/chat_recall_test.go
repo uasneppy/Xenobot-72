@@ -9,9 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/knowledgebase"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/recall"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/topicsummary"
 )
 
 func newChatRecallEnv(t *testing.T) *chatEnv {
@@ -341,6 +344,210 @@ func TestChatEmbedKnowledgeChunk(t *testing.T) {
 	got, err = knowledgebase.Candidates(ctx, env.chatID)
 	if err != nil || len(got) != 1 {
 		t.Fatalf("capped chunk embedded anyway: %+v, %v", got, err)
+	}
+}
+
+func TestLeaveRecallMarkerAndChunks(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("recall on: marker written, chunks deleted, log and summary stay", func(t *testing.T) {
+		env := newChatRecallEnv(t)
+		alice, bob := env.member("Alice"), env.member("Bob")
+		t.Cleanup(func() { _ = topicsummary.DeleteChat(ctx, env.chatID) })
+		for _, c := range []recall.Chunk{
+			{FirstMsgID: 10, LastMsgID: 10, MsgIDs: []int64{10}, UserIDs: []int64{alice.Id}, Text: "Alice: hi"},
+			{FirstMsgID: 11, LastMsgID: 11, MsgIDs: []int64{11}, UserIDs: []int64{bob.Id}, Text: "Bob: keep"},
+		} {
+			if _, _, err := recall.Insert(ctx, env.chatID, c); err != nil {
+				t.Fatal(err)
+			}
+		}
+		chatSummarySeed(t, env, 10, 0, alice.Id, "Alice", "hi", 100)
+		if _, err := topicsummary.ReplaceIf(ctx, env.chatID, 0, topicsummary.Summary{}, "Keep this summary.", 10); err != nil {
+			t.Fatal(err)
+		}
+
+		chatForgetMemberAt(ctx, env.chatID, alice.Id, 0)
+
+		at, err := chatForgottenAt(ctx, env.rc, env.chatID, alice.Id)
+		if err != nil || at == 0 {
+			t.Fatalf("forget marker at = %d, %v, want written", at, err)
+		}
+		if got := chatRecallStored(t, env); len(got) != 1 || got[0].UserIDs[0] != bob.Id {
+			t.Fatalf("chunks after leave = %+v, want only Bob's", got)
+		}
+		if _, has, err := chatLogEntryAt(ctx, env.rc, env.chatID, 10); err != nil || !has {
+			t.Errorf("a seen leave removed the log entry (has=%v err=%v)", has, err)
+		}
+		if s, _ := topicsummary.Get(ctx, env.chatID, 0); s.Text != "Keep this summary." {
+			t.Errorf("a seen leave cleared the summary: %+v", s)
+		}
+	})
+
+	t.Run("recall off: no marker written for recall's sake, chunks still deleted", func(t *testing.T) {
+		env := newChatEnv(t)
+		chatLogTurnOn(t, env)
+		t.Cleanup(func() { _ = recall.DeleteChat(ctx, env.chatID) })
+		alice := env.member("Alice")
+		if _, _, err := recall.Insert(ctx, env.chatID, recall.Chunk{FirstMsgID: 10, LastMsgID: 10,
+			MsgIDs: []int64{10}, UserIDs: []int64{alice.Id}, Text: "Alice: hi"}); err != nil {
+			t.Fatal(err)
+		}
+		chatForgetMemberAt(ctx, env.chatID, alice.Id, 0)
+		at, err := chatForgottenAt(ctx, env.rc, env.chatID, alice.Id)
+		if err != nil || at != 0 {
+			t.Fatalf("forget marker at = %d, %v, want none", at, err)
+		}
+		if got, _ := recall.Candidates(ctx, env.chatID, 10); len(got) != 0 {
+			t.Fatalf("chunks after leave = %+v, want none", got)
+		}
+	})
+}
+
+func TestAIForgetRecallChunks(t *testing.T) {
+	ctx := context.Background()
+	seedChunk := func(t *testing.T, env *chatEnv, firstID int64, msgIDs []int64, userID int64) {
+		t.Helper()
+		if _, _, err := recall.Insert(ctx, env.chatID, recall.Chunk{
+			FirstMsgID: firstID, LastMsgID: msgIDs[len(msgIDs)-1], MsgIDs: msgIDs,
+			UserIDs: []int64{userID}, Text: "seeded chunk",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("chunks holding the message are deleted, others stay", func(t *testing.T) {
+		env := newChatEnv(t)
+		t.Cleanup(func() { _ = recall.DeleteChat(ctx, env.chatID) })
+		alice := env.member("Alice")
+		target := env.message(alice, "secret draft")
+		target.MessageId = 501
+		if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{MessageID: 501, UserID: alice.Id, Name: "Alice", Text: "secret draft", At: 1700000501}); err != nil {
+			t.Fatal(err)
+		}
+		seedChunk(t, env, 500, []int64{500, 501}, alice.Id)
+		seedChunk(t, env, 502, []int64{502}, alice.Id)
+		env.deliver(env.commandMessage(alice, "/aiforget", target))
+		if got := env.sends(); len(got) != 1 || got[0] != chatCanned(t, "chat_aiforget_done") {
+			t.Fatalf("/aiforget answered %q, want chat_aiforget_done", got)
+		}
+		got, err := recall.Candidates(ctx, env.chatID, 10)
+		if err != nil || len(got) != 1 || got[0].FirstMsgID != 502 {
+			t.Fatalf("chunks after /aiforget = %+v, %v, want only the 502 chunk", got, err)
+		}
+	})
+
+	t.Run("a failed chunk delete answers failed", func(t *testing.T) {
+		env := newChatEnv(t)
+		t.Cleanup(func() { _ = recall.DeleteChat(ctx, env.chatID) })
+		alice := env.member("Alice")
+		target := env.message(alice, "secret draft")
+		target.MessageId = 501
+		if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{MessageID: 501, UserID: alice.Id, Name: "Alice", Text: "secret draft", At: 1700000501}); err != nil {
+			t.Fatal(err)
+		}
+		seedChunk(t, env, 500, []int64{500, 501}, alice.Id)
+		chatSwap(t, &chatRecallDeleteByMessage, func(context.Context, int64, int64) (int64, error) {
+			return 0, errors.New("db down")
+		})
+		env.deliver(env.commandMessage(alice, "/aiforget", target))
+		if got := env.sends(); len(got) != 1 || got[0] != chatCanned(t, "chat_aiforget_failed") {
+			t.Fatalf("/aiforget with failing chunk delete answered %q, want chat_aiforget_failed", got)
+		}
+	})
+}
+
+func TestApplyChatRecallDeletes(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("log off deletes chunks but keeps knowledge, conversations off deletes both", func(t *testing.T) {
+		env := newChatEnv(t)
+		chatLogTurnOn(t, env)
+		t.Cleanup(func() {
+			_ = recall.DeleteChat(ctx, env.chatID)
+			_ = knowledgebase.DeleteChat(ctx, env.chatID)
+		})
+		insertRecallChunk(t, env.chatID, 10, []int64{10}, "chunk text", nil)
+		if _, _, _, err := knowledgebase.Add(ctx, env.chatID, "Guide", []byte("doc text"), 1); err != nil {
+			t.Fatal(err)
+		}
+		if r := applyChatLog(ctx, env.chatID, false, 1); r.Outcome != chatApplied {
+			t.Fatalf("applyChatLog off = %+v", r)
+		}
+		if got, _ := recall.Candidates(ctx, env.chatID, 10); len(got) != 0 {
+			t.Fatalf("chunks after log off = %+v", got)
+		}
+		if docs, _ := knowledgebase.List(ctx, env.chatID); len(docs) != 1 {
+			t.Fatalf("knowledge after log off = %+v, want kept", docs)
+		}
+		insertRecallChunk(t, env.chatID, 20, []int64{20}, "chunk text two", nil)
+		if r := applyChatEnabled(ctx, env.chatID, false, 1); r.Outcome != chatApplied {
+			t.Fatalf("applyChatEnabled off = %+v", r)
+		}
+		if got, _ := recall.Candidates(ctx, env.chatID, 10); len(got) != 0 {
+			t.Fatalf("chunks after conversations off = %+v", got)
+		}
+		if docs, _ := knowledgebase.List(ctx, env.chatID); len(docs) != 0 {
+			t.Fatalf("knowledge after conversations off = %+v, want deleted", docs)
+		}
+	})
+
+	t.Run("a failed chunk delete is a failed save", func(t *testing.T) {
+		env := newChatEnv(t)
+		chatLogTurnOn(t, env)
+		chatSwap(t, &chatRecallDeleteChat, func(context.Context, int64) error {
+			return errors.New("db down")
+		})
+		if r := applyChatLog(ctx, env.chatID, false, 1); r.Outcome != chatSaveFailed {
+			t.Fatalf("applyChatLog with failing delete = %+v, want save failed", r)
+		}
+	})
+}
+
+func TestRecallSweepDeletesExpired(t *testing.T) {
+	ctx := context.Background()
+	env := newChatRecallEnv(t)
+	otherChat := uniqueModuleChatID()
+	chatConvCleanup(t, otherChat)
+	t.Cleanup(func() { _ = recall.DeleteChat(ctx, otherChat) })
+
+	backdate := func(id int64, days int) {
+		t.Helper()
+		if err := db.DB.Model(&models.ChatRecallChunk{}).Where("id = ?", id).
+			Update("created_at", time.Now().AddDate(0, 0, -days)).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldID, _, err := recall.Insert(ctx, env.chatID, recall.Chunk{FirstMsgID: 10, LastMsgID: 10, MsgIDs: []int64{10}, UserIDs: []int64{7}, Text: "old chunk"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	backdate(oldID, 91)
+	freshID, _, err := recall.Insert(ctx, env.chatID, recall.Chunk{FirstMsgID: 11, LastMsgID: 11, MsgIDs: []int64{11}, UserIDs: []int64{7}, Text: "fresh chunk"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherOldID, _, err := recall.Insert(ctx, otherChat, recall.Chunk{FirstMsgID: 10, LastMsgID: 10, MsgIDs: []int64{10}, UserIDs: []int64{7}, Text: "other old chunk"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	backdate(otherOldID, 200)
+	_ = freshID
+
+	// While draining, the sweep does nothing.
+	chatDraining.Store(true)
+	runRecallSweepCycle(ctx)
+	chatDraining.Store(false)
+	if got := chatRecallStored(t, env); len(got) != 2 {
+		t.Fatalf("sweep while draining left %d chunks, want 2", len(got))
+	}
+
+	runRecallSweepCycle(ctx)
+	got := chatRecallStored(t, env)
+	if len(got) != 1 || got[0].Text != "fresh chunk" {
+		t.Fatalf("after sweep = %+v, want only the fresh chunk", got)
+	}
+	if other, _ := recall.Candidates(ctx, otherChat, 10); len(other) != 0 {
+		t.Fatalf("other chat after sweep = %+v, want swept too (fleet-wide)", other)
 	}
 }
 

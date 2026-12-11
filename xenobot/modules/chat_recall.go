@@ -49,6 +49,16 @@ var (
 	chatRecallConvFresh = chatconv.GetFresh
 	chatRecallInsert    = recall.Insert
 
+	// The deletion seams (Phase 50): variables only so tests can fail a delete.
+	chatRecallDeleteChat      = recall.DeleteChat
+	chatRecallDeleteByUser    = recall.DeleteByUser
+	chatRecallDeleteByMessage = recall.DeleteByMessage
+	chatKBDeleteChat          = knowledgebase.DeleteChat
+
+	// chatRecallRetentionDays is how long a recall chunk is kept (90 days, spec 50.2).
+	// A variable only so tests can shrink it.
+	chatRecallRetentionDays = 90
+
 	chatEmbedStoredCount atomic.Int64
 	chatEmbedDoneCount   atomic.Int64
 	chatEmbedShedCount   atomic.Int64
@@ -91,6 +101,32 @@ func chatRecallKeySet() bool {
 // and the owner's recall switch on, an embedding key set, and not a Staff Group.
 func chatRecallLive(ctx context.Context, chatID int64) bool {
 	return chatRecallKeySet() && chatRecallSwitchesOn(ctx, chatID, chatSettingsLookup)
+}
+
+// chatRecallOn reports whether the owner's recall switch is on, read from the cached
+// setting. A setting that cannot be read counts as on: it only ever widens a forget
+// marker (the seen-leave path, like chatRemindOn).
+func chatRecallOn(ctx context.Context, chatID int64) bool {
+	settings, err := chatSettingsLookup(ctx, chatID)
+	return err != nil || settings.RecallEnabled
+}
+
+// runRecallSweepCycle deletes recall chunks older than the retention, inside the Shows Up
+// tick (no new loop). It logs the count only.
+func runRecallSweepCycle(ctx context.Context) {
+	if ctx.Err() != nil || chatDraining.Load() {
+		return
+	}
+	record, cancel := showsUpRecordContext(ctx)
+	defer cancel()
+	removed, err := recall.DeleteExpiredBefore(record, showsUpNow().AddDate(0, 0, -chatRecallRetentionDays))
+	if err != nil {
+		log.Debug("[Chat] the expired recall sweep failed")
+		return
+	}
+	if removed > 0 {
+		log.WithField("removed", removed).Debug("[Chat] expired recall chunks swept")
+	}
 }
 
 func chatRecallSwitchesOn(ctx context.Context, chatID int64,
