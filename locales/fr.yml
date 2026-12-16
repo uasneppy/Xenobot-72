@@ -95,6 +95,7 @@ eventmsg_plain_blacklist_timed: "Mesure appliquée à {user} : {action} ({time})
 eventmsg_plain_captcha: "{user} n'a pas terminé la vérification. Action : {action}."
 eventmsg_plain_captcha_with_messages: "{user} n'a pas terminé la vérification. Action : {action}. Messages supprimés : {count}."
 eventmsg_plain_aispam: "Un message de {user} a été supprimé comme spam."
+eventmsg_plain_fwddelete: "Un transfert de {user} a été supprimé : sa source est bloquée ici."
 eventmsg_plain_mreq_warn: "{user} ne respecte pas les exigences du groupe : {rules}. Avertissement {count} sur {limit}."
 eventmsg_plain_mreq_warn_limit_kick: "{user} a été retiré pour non-respect des exigences : {rules} ({count}/{limit} avertissements)."
 eventmsg_plain_mreq_warn_limit_ban: "{user} a été banni pour non-respect des exigences : {rules} ({count}/{limit} avertissements)."
@@ -123,6 +124,7 @@ eventmsg_plain_pm_blacklist: "Un de vos messages dans <b>{group}</b> a été sup
 eventmsg_plain_pm_fwdblock: "Un message que vous avez transféré dans <b>{group}</b> a été supprimé. Action : {action}."
 eventmsg_plain_pm_captcha: "Vous n'avez pas terminé la vérification dans <b>{group}</b>. Action : {action}."
 eventmsg_plain_pm_aispam: "Un de vos messages dans <b>{group}</b> a été supprimé comme spam. Action : {action}."
+eventmsg_plain_pm_fwddelete: "Un message que vous avez transféré dans <b>{group}</b> a été supprimé : sa source y est bloquée. Action : {action}."
 eventmsg_plain_pm_mreqwarn: "Vous avez reçu un avertissement dans <b>{group}</b> ({count} sur {limit}) pour non-respect de ses exigences. Action : {action}."
 eventmsg_plain_pm_mreqkick: "Vous avez été retiré de <b>{group}</b> pour non-respect de ses exigences. Vous pourrez revenir après correction."
 eventmsg_plain_pm_mreqban: "Vous avez été banni de <b>{group}</b> pour non-respect de ses exigences."
@@ -143,6 +145,7 @@ eventmsg_pm_blacklist: "🔤 Un de vos messages dans <b>{group}</b> a été supp
 eventmsg_pm_fwdblock: "🚷 Un message que vous avez transféré dans <b>{group}</b> a été supprimé. Action : {action}."
 eventmsg_pm_captcha: "🧩 Vous n'avez pas complété le captcha dans <b>{group}</b>. Action : {action}."
 eventmsg_pm_aispam: "🧠 J'ai supprimé un de vos messages dans <b>{group}</b>. Action : {action}."
+eventmsg_pm_fwddelete: "🗑 J'ai supprimé un message que vous avez transféré dans <b>{group}</b> : sa source y est bloquée. Action : {action}."
 eventmsg_pm_mreqwarn: "❗ Vous avez reçu un avertissement dans <b>{group}</b> ({count} sur {limit}) car vous ne respectez pas ses exigences. Action : {action}."
 eventmsg_pm_mreqkick: "👢 Vous avez été retiré de <b>{group}</b> car vous ne respectez pas ses exigences. Vous pourrez revenir une fois ce qui est indiqué corrigé."
 eventmsg_pm_mreqban: "⛔ Vous avez été banni de <b>{group}</b> car vous ne respectez pas ses exigences."
@@ -1619,6 +1622,7 @@ aispam_globally_disabled: "❌ Je ne peux pas activer le filtre anti-spam par IA
 aispam_invalid_option: "Je ne comprends qu'une option parmi : <code>on</code>/<code>off</code>/<code>yes</code>/<code>no</code>"
 aispam_breaker_notice: "⚠️ Les analyses anti-spam par IA sont en pause dans ce chat pendant quelques minutes après des échecs répétés du fournisseur d'IA. Elles reprennent d'elles-mêmes et le filtre reste activé."
 aispam_notice_deleted: "🧠 J'ai supprimé un message de {name} : il ressemblait à du spam."
+fwdblock_notice_deleted: "🗑 J'ai supprimé un transfert de {name} : les transferts depuis cette source sont bloqués ici."
 
 # Locks module extended documentation
 locks_types_docs: |
@@ -2567,8 +2571,9 @@ staff_help_msg: |
   *Liste de blocage des transferts (dans le groupe Staff) :*
   × /addfwdblock source : Bloque les transferts d'un canal (ID ou @pseudo) dans tous les groupes liés. Je les supprime et j'applique l'action de la liste au membre. Seul le créateur du groupe Staff modifie la liste.
   × /rmfwdblock ID : Débloque une source.
-  × /fwdblocklist : Affiche les sources bloquées.
+  × /fwdblocklist : Affiche les sources bloquées. Le bouton 🚷 Sources bloquées de /staff les montre aussi.
   × /fwdblockaction [action] : Affiche ou change l'action : none (supprimer seulement), warn, mute, kick ou ban.
+  × Avec l'action none, je publie un court avis dans le groupe lié quand je supprime un transfert bloqué. Modifiez-le ou désactivez-le sur la page Messages des /settings de ce groupe.
   Un transfert depuis un groupe n'est détecté que s'il vient d'un admin anonyme.
 staff_set_done: "Ce groupe est maintenant un groupe Staff. ID de discussion : <code>{chat_id}</code>"
 staff_set_already: "Ce groupe est déjà un groupe Staff."
@@ -2591,6 +2596,7 @@ staff_fwdblock_not_listed: "Cette source ne figure pas dans la liste de blocage.
 staff_fwdblock_list_header: "Sources de transfert bloquées. Action : {action}"
 staff_fwdblock_list_empty: "Aucune source de transfert n'est encore bloquée. Ajoutez-en une avec /addfwdblock."
 staff_fwdblock_list_more: "…et {n} de plus."
+staff_fwdblock_panel_hint: "Sources {from}–{to} sur {total}. Débloquez-en une avec /rmfwdblock &lt;ID&gt;. Seul le créateur du groupe Staff peut modifier la liste."
 staff_fwdblock_action_current: "Action pour un transfert bloqué : {action}."
 staff_fwdblock_action_changed: "L'action pour un transfert bloqué est maintenant : {action}."
 staff_fwdblock_action_usage: "Utilisation : <code>/fwdblockaction &lt;none|warn|mute|kick|ban&gt;</code>. none supprime seulement le transfert."
@@ -2646,6 +2652,7 @@ staff_panel_legend: "✅ oui | ❌ non | ❔ vérification impossible"
 staff_panel_updated: "Mis à jour à {time}"
 staff_panel_refresh_button: "🔄 Actualiser"
 staff_cb_members_only: "Seuls les membres de ce groupe Staff peuvent faire cela."
+staff_cb_admins_only: "Seuls les administrateurs de ce groupe Staff peuvent faire cela."
 staff_panel_prev: "⬅️ Précédent"
 staff_panel_next: "Suivant ➡️"
 staff_panel_page: "Page {page}/{pages}"
@@ -2731,6 +2738,7 @@ staff_history_undone: "↩ annulée"
 staff_history_running: "⏳ en cours"
 staff_history_interrupted: "⚠ interrompue, aucun résultat final enregistré"
 staff_history_back: "⬅️ Retour aux liens"
+staff_panel_fwdblock_button: "🚷 Sources bloquées"
 staff_history_back_list: "⬅️ Retour à la liste"
 staff_history_unlinked: "n'est plus lié"
 staff_history_undo_running: "↩ annulation en cours"
@@ -3173,6 +3181,8 @@ settings_msg_desc_warnlimit: "Publié quand un membre atteint la limite d'averti
 settings_msg_desc_flood: "Publié quand l'antiflood rend muet, expulse ou bannit quelqu'un qui envoie trop de messages d'affilée."
 settings_msg_desc_blacklist: "Publié quand un mot de la liste noire vaut à quelqu'un d'être rendu muet, expulsé ou banni."
 settings_msg_desc_fwdblock: "Publié quand un transfert depuis une source bloquée vaut à quelqu'un d'être rendu muet, expulsé ou banni. Il ne nomme jamais la source."
+settings_msg_ev_fwddelete: "Transfert supprimé"
+settings_msg_desc_fwddelete: "Publié quand je supprime un transfert d'une source bloquée et que personne n'est sanctionné. Un par membre et par minute. La source n'est jamais nommée."
 settings_msg_state_custom: "Personnalisé"
 settings_msg_state_silent: "Silencieux"
 settings_msg_group_note: "Les messages se définissent uniquement dans mon chat privé, les membres de ce groupe ne les voient donc jamais. Touchez Ouvrir en privé ci-dessous."

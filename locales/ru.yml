@@ -757,6 +757,7 @@ eventmsg_plain_blacklist_timed: "Мера к {user}: {action} ({time})."
 eventmsg_plain_captcha: "{user} не прошёл проверку. Действие: {action}."
 eventmsg_plain_captcha_with_messages: "{user} не прошёл проверку. Действие: {action}. Удалено сообщений: {count}."
 eventmsg_plain_aispam: "Сообщение от {user} удалено как спам."
+eventmsg_plain_fwddelete: "Пересылка от {user} удалена: её источник здесь заблокирован."
 eventmsg_plain_mreq_warn: "{user} не выполняет требования группы: {rules}. Предупреждение {count} из {limit}."
 eventmsg_plain_mreq_warn_limit_kick: "{user} удалён за невыполнение требований: {rules} ({count}/{limit} предупреждений)."
 eventmsg_plain_mreq_warn_limit_ban: "{user} забанен за невыполнение требований: {rules} ({count}/{limit} предупреждений)."
@@ -785,6 +786,7 @@ eventmsg_plain_pm_blacklist: "Ваше сообщение в группе <b>{gr
 eventmsg_plain_pm_fwdblock: "Пересланное вами сообщение в группе <b>{group}</b> удалено. Действие: {action}."
 eventmsg_plain_pm_captcha: "Вы не прошли проверку в группе <b>{group}</b>. Действие: {action}."
 eventmsg_plain_pm_aispam: "Ваше сообщение в группе <b>{group}</b> удалено как спам. Действие: {action}."
+eventmsg_plain_pm_fwddelete: "Сообщение, которое вы переслали в группу <b>{group}</b>, удалено: его источник там заблокирован. Действие: {action}."
 eventmsg_plain_pm_mreqwarn: "Вы получили предупреждение в группе <b>{group}</b> ({count} из {limit}) за невыполнение требований. Действие: {action}."
 eventmsg_plain_pm_mreqkick: "Вас удалили из группы <b>{group}</b> за невыполнение требований. Вернуться можно после исправления указанного."
 eventmsg_plain_pm_mreqban: "Вы забанены в группе <b>{group}</b> за невыполнение требований."
@@ -805,6 +807,7 @@ eventmsg_pm_blacklist: "🔤 Ваше сообщение в группе <b>{gro
 eventmsg_pm_fwdblock: "🚷 Сообщение, которое вы переслали в группу <b>{group}</b>, удалено. Действие: {action}."
 eventmsg_pm_captcha: "🧩 Вы не прошли капчу в группе <b>{group}</b>. Действие: {action}."
 eventmsg_pm_aispam: "🧠 Ваше сообщение в группе <b>{group}</b> удалено. Действие: {action}."
+eventmsg_pm_fwddelete: "🗑 Удалено сообщение, которое вы переслали в группу <b>{group}</b>: его источник там заблокирован. Действие: {action}."
 eventmsg_pm_mreqwarn: "❗ Вы получили предупреждение в группе <b>{group}</b> ({count} из {limit}), потому что не выполняете её требования. Действие: {action}."
 eventmsg_pm_mreqkick: "👢 Вас удалили из группы <b>{group}</b>, потому что вы не выполняете её требования. Вернуться можно, когда указанное будет исправлено."
 eventmsg_pm_mreqban: "⛔ Вы забанены в группе <b>{group}</b>, потому что не выполняете её требования."
@@ -1581,6 +1584,7 @@ aispam_globally_disabled: "❌ Я не могу включить ИИ-фильт
 aispam_invalid_option: "Я понимаю только один из вариантов: <code>on</code>/<code>off</code>/<code>yes</code>/<code>no</code>"
 aispam_breaker_notice: "⚠️ ИИ-проверки спама приостановлены в этом чате на несколько минут из-за повторяющихся сбоев поставщика ИИ. Они возобновятся сами, а фильтр останется включённым."
 aispam_notice_deleted: "🧠 Удалено сообщение от {name}: оно похоже на спам."
+fwdblock_notice_deleted: "🗑 Удалена пересылка от {name}: пересылки из этого источника здесь запрещены."
 
 # Admin module extended documentation
 admin_extended_docs: |
@@ -2439,8 +2443,9 @@ staff_help_msg: |
   *Список блокировки пересылок (в штаб-группе):*
   × /addfwdblock источник: Блокирует пересылки из канала (ID или @username) во всех связанных группах. Я удаляю их и применяю к участнику действие списка. Список меняет только создатель штаб-группы.
   × /rmfwdblock ID: Разблокирует источник.
-  × /fwdblocklist: Показывает заблокированные источники.
+  × /fwdblocklist: Показывает заблокированные источники. Кнопка 🚷 Заблокированные источники в /staff тоже их показывает.
   × /fwdblockaction [действие]: Показывает или меняет действие: none (только удалить), warn, mute, kick или ban.
+  × С действием none я публикую короткое сообщение в привязанной группе, когда удаляю заблокированную пересылку. Изменить или отключить его можно на странице Messages в /settings этой группы.
   Пересылка из группы замечается, только если её отправил анонимный админ.
 staff_set_done: "Эта группа теперь штаб-группа. ID чата: <code>{chat_id}</code>"
 staff_set_already: "Эта группа уже является штаб-группой."
@@ -2463,6 +2468,7 @@ staff_fwdblock_not_listed: "Этого источника нет в списке
 staff_fwdblock_list_header: "Заблокированные источники пересылок. Действие: {action}"
 staff_fwdblock_list_empty: "Пока ни один источник пересылок не заблокирован. Добавьте его командой /addfwdblock."
 staff_fwdblock_list_more: "…и ещё {n}."
+staff_fwdblock_panel_hint: "Источники {from}–{to} из {total}. Разблокировать: /rmfwdblock &lt;ID&gt;. Менять список может только создатель Staff-группы."
 staff_fwdblock_action_current: "Действие для заблокированной пересылки: {action}."
 staff_fwdblock_action_changed: "Теперь действие для заблокированной пересылки: {action}."
 staff_fwdblock_action_usage: "Использование: <code>/fwdblockaction &lt;none|warn|mute|kick|ban&gt;</code>. none только удаляет пересылку."
@@ -2518,6 +2524,7 @@ staff_panel_legend: "✅ да | ❌ нет | ❔ не удалось прове�
 staff_panel_updated: "Обновлено в {time}"
 staff_panel_refresh_button: "🔄 Обновить"
 staff_cb_members_only: "Это могут делать только участники этой Staff-группы."
+staff_cb_admins_only: "Это могут делать только администраторы этой Staff-группы."
 staff_panel_prev: "⬅️ Назад"
 staff_panel_next: "Вперёд ➡️"
 staff_panel_page: "Страница {page}/{pages}"
@@ -2603,6 +2610,7 @@ staff_history_undone: "↩ отменено"
 staff_history_running: "⏳ выполняется"
 staff_history_interrupted: "⚠ прервано, итоговый результат не записан"
 staff_history_back: "⬅️ Назад к ссылкам"
+staff_panel_fwdblock_button: "🚷 Заблокированные источники"
 staff_history_back_list: "⬅️ Назад к списку"
 staff_history_unlinked: "больше не связана"
 staff_history_undo_running: "↩ отмена выполняется"
@@ -3045,6 +3053,8 @@ settings_msg_desc_warnlimit: "Публикуется, когда участни�
 settings_msg_desc_flood: "Публикуется, когда антифлуд даёт мут, исключает или банит за слишком много сообщений подряд."
 settings_msg_desc_blacklist: "Публикуется, когда слово из чёрного списка приводит к муту, исключению или бану."
 settings_msg_desc_fwdblock: "Публикуется, когда пересылка из блок-источника приводит к муту, исключению или бану. Источник никогда не называется."
+settings_msg_ev_fwddelete: "Пересылка удалена"
+settings_msg_desc_fwddelete: "Отправляется, когда я удаляю пересылку из заблокированного источника, а никто за это не наказан. Одно на участника в минуту. Источник не называется."
 settings_msg_state_custom: "Своё"
 settings_msg_state_silent: "Тихое"
 settings_msg_group_note: "Сообщения задаются только в моём личном чате, поэтому участники этой группы их не видят. Нажмите «Открыть в личке» ниже."

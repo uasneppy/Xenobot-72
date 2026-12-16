@@ -104,8 +104,9 @@ func settingsMsgPMOffState() settingsEditState {
 
 // settingsMsgFamilyWidths are the row widths of each family's list: its event cells two to a row (an odd last one
 // alone), then Back and Close. Phase 24 gave the Automatic family its seventh event and added the Member requirements
-// family's four; Phase 25 added the Lockdown family's five.
-var settingsMsgFamilyWidths = map[string]string{"m": "[2 2 2 1 2]", "a": "[2 2 2 1 2]", "r": "[2 2 2]", "l": "[2 2 1 2]"}
+// family's four; Phase 25 added the Lockdown family's five; the forward blocklist's deletion notice is the Automatic
+// family's eighth.
+var settingsMsgFamilyWidths = map[string]string{"m": "[2 2 2 1 2]", "a": "[2 2 2 2 2]", "r": "[2 2 2]", "l": "[2 2 1 2]"}
 
 // settingsMsgScreenWidths are the row widths of an event screen or a private copy screen of def in the state st: one
 // row per part of the definition ([Set] while the part is not set, [Set | Remove] while it is), the preview buttons two

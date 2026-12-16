@@ -93,6 +93,8 @@ func init() {
 	registerEventPM(eventmsg.EventFlood, eventPMSpec{DefaultKey: "eventmsg_pm_flood", PlainKey: "eventmsg_plain_pm_flood", Automatic: true, UntilLine: true})
 	registerEventPM(eventmsg.EventBlacklist, eventPMSpec{DefaultKey: "eventmsg_pm_blacklist", PlainKey: "eventmsg_plain_pm_blacklist", Automatic: true, UntilLine: true})
 	registerEventPM(eventmsg.EventForwardBlock, eventPMSpec{DefaultKey: "eventmsg_pm_fwdblock", PlainKey: "eventmsg_plain_pm_fwdblock", Automatic: true, UntilLine: true})
+	// The forward blocklist's deletion notice is the bot's own act, like the AI spam notice: automatic.
+	registerEventPM(eventmsg.EventForwardDelete, eventPMSpec{DefaultKey: "eventmsg_pm_fwddelete", PlainKey: "eventmsg_plain_pm_fwddelete", Automatic: true})
 	// The screening events of Phase 24 (D-34): the failed captcha, the AI spam notice and the requirement warn,
 	// kick, ban and mute are all actions the bot takes by itself, so every one is automatic and the per-group
 	// cap of automatic copies (10 a minute, fail closed) bounds a raid of joiners or offenders. None needs

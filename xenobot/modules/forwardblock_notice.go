@@ -5,6 +5,8 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
+	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 )
 
 // The punishment notice of the forward blocklist watcher lives in its own file, outside the staff*
@@ -29,3 +31,48 @@ func forwardBlockNotice(b *gotgbot.Bot, ctx *ext.Context, userID int64, p autoPu
 	reply := listNoticeReply(tr, eventmsg.EventForwardBlock, target, p, forwardBlockReason(tr))
 	return postEvent(listNoticeSite(b, &ctx.EffectiveMessage.Chat, tr), reply)
 }
+
+// forwardDeleteDefaultReply is the default deletion notice of the forward blocklist: the
+// fwdblock_notice_deleted text with {name} the escaped mention of the member's full name, in HTML with
+// link previews off. It says only that a forward was removed: never the source or the Staff Group (D-31).
+func forwardDeleteDefaultReply(tr *i18n.Translator, in eventDefaultInput) (string, *gotgbot.SendMessageOpts) {
+	name := formatting.GetFullName(in.Target.FirstName, in.Target.LastName)
+	text, _ := tr.GetString("fwdblock_notice_deleted", i18n.TranslationParams{"name": formatting.MentionHtml(in.Target.Id, name)})
+	return text, &gotgbot.SendMessageOpts{
+		ParseMode:          formatting.HTML,
+		LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
+	}
+}
+
+// forwardDeletePlainDefaultReply is the plain-tone default of the deletion notice: it names only the
+// member.
+func forwardDeletePlainDefaultReply(tr *i18n.Translator, in eventDefaultInput) string {
+	name := formatting.GetFullName(in.Target.FirstName, in.Target.LastName)
+	return eventPlainRender(tr, "eventmsg_plain_fwddelete", nil, "user", formatting.MentionHtml(in.Target.Id, name))
+}
+
+// forwardDeleteNotice posts the deletion notice of the forward blocklist in the linked group, after the
+// watcher deleted a blocked forward and no punishment notice follows: the group's stored message for
+// EventForwardDelete replaces the default (forwardDeleteDefaultReply), with the blacklist's site, so it
+// is queued as an automatic message. {reason} is the fixed forwardBlockReason and {action} the delete
+// word; the member is the sender. Nothing about the source or the Staff Group is in scope (D-31). The
+// watcher's per-member latch makes an album one notice.
+func forwardDeleteNotice(b *gotgbot.Bot, ctx *ext.Context, userID int64) error {
+	tr := ctxTr(ctx)
+	target := eventSenderTarget(ctx.EffectiveSender)
+	target.Id = userID
+	in := eventDefaultInput{Target: target, Action: "delete", Reason: forwardBlockReason(tr)}
+	text, opts := forwardDeleteDefaultReply(tr, in)
+	reply := eventReply{
+		Event:        eventmsg.EventForwardDelete,
+		Target:       target,
+		Values:       eventValues{Reason: forwardBlockReason(tr), Action: eventActionWord(tr, "delete")},
+		Default:      text,
+		PlainDefault: func() string { return forwardDeletePlainDefaultReply(tr, in) },
+		Opts:         opts,
+	}
+	return postEvent(listNoticeSite(b, &ctx.EffectiveMessage.Chat, tr), reply)
+}
+
+// The deletion notice's default is held to the eventDefaultReply shape at compile time.
+var _ eventDefaultReply = forwardDeleteDefaultReply

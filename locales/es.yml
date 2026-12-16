@@ -928,6 +928,7 @@ eventmsg_plain_blacklist_timed: "Medida aplicada a {user}: {action} ({time})."
 eventmsg_plain_captcha: "{user} no completó la verificación. Acción: {action}."
 eventmsg_plain_captcha_with_messages: "{user} no completó la verificación. Acción: {action}. Mensajes eliminados: {count}."
 eventmsg_plain_aispam: "Se eliminó un mensaje de {user} por spam."
+eventmsg_plain_fwddelete: "Se eliminó un reenvío de {user}: su fuente está bloqueada aquí."
 eventmsg_plain_mreq_warn: "{user} no cumple los requisitos del grupo: {rules}. Advertencia {count} de {limit}."
 eventmsg_plain_mreq_warn_limit_kick: "{user} fue expulsado por no cumplir los requisitos: {rules} ({count}/{limit} advertencias)."
 eventmsg_plain_mreq_warn_limit_ban: "{user} fue baneado por no cumplir los requisitos: {rules} ({count}/{limit} advertencias)."
@@ -956,6 +957,7 @@ eventmsg_plain_pm_blacklist: "Se eliminó un mensaje tuyo en <b>{group}</b>. Acc
 eventmsg_plain_pm_fwdblock: "Se eliminó un mensaje que reenviaste a <b>{group}</b>. Acción: {action}."
 eventmsg_plain_pm_captcha: "No completaste la verificación en <b>{group}</b>. Acción: {action}."
 eventmsg_plain_pm_aispam: "Se eliminó un mensaje tuyo en <b>{group}</b> por spam. Acción: {action}."
+eventmsg_plain_pm_fwddelete: "Se eliminó un mensaje que reenviaste a <b>{group}</b>: su fuente está bloqueada allí. Acción: {action}."
 eventmsg_plain_pm_mreqwarn: "Has recibido una advertencia en <b>{group}</b> ({count} de {limit}) por no cumplir sus requisitos. Acción: {action}."
 eventmsg_plain_pm_mreqkick: "Has sido expulsado de <b>{group}</b> por no cumplir sus requisitos. Puedes volver a unirte tras corregir lo indicado."
 eventmsg_plain_pm_mreqban: "Has sido baneado de <b>{group}</b> por no cumplir sus requisitos."
@@ -976,6 +978,7 @@ eventmsg_pm_blacklist: "🔤 Se eliminó un mensaje tuyo en <b>{group}</b>. Acci
 eventmsg_pm_fwdblock: "🚷 Se eliminó un mensaje que reenviaste a <b>{group}</b>. Acción: {action}."
 eventmsg_pm_captcha: "🧩 No completaste el captcha en <b>{group}</b>. Acción: {action}."
 eventmsg_pm_aispam: "🧠 Eliminé un mensaje tuyo en <b>{group}</b>. Acción: {action}."
+eventmsg_pm_fwddelete: "🗑 Eliminé un mensaje que reenviaste a <b>{group}</b>: su fuente está bloqueada allí. Acción: {action}."
 eventmsg_pm_mreqwarn: "❗ Has recibido una advertencia en <b>{group}</b> ({count} de {limit}) porque no cumples sus requisitos. Acción: {action}."
 eventmsg_pm_mreqkick: "👢 Has sido expulsado de <b>{group}</b> porque no cumples sus requisitos. Puedes volver a unirte cuando corrijas lo indicado."
 eventmsg_pm_mreqban: "⛔ Has sido baneado de <b>{group}</b> porque no cumples sus requisitos."
@@ -1772,6 +1775,7 @@ aispam_globally_disabled: "❌ No puedo activar el filtro de spam con IA: el ope
 aispam_invalid_option: "Solo entiendo una opción de: <code>on</code>/<code>off</code>/<code>yes</code>/<code>no</code>"
 aispam_breaker_notice: "⚠️ Las revisiones de spam con IA están en pausa en este chat durante unos minutos tras fallos repetidos del proveedor de IA. Se reanudan solas y el filtro sigue activado."
 aispam_notice_deleted: "🧠 Eliminé un mensaje de {name}: parecía spam."
+fwdblock_notice_deleted: "🗑 Eliminé un reenvío de {name}: los reenvíos de esa fuente están bloqueados aquí."
 
 # Admin module extended documentation
 admin_extended_docs: |
@@ -2629,8 +2633,9 @@ staff_help_msg: |
   *Lista de bloqueo de reenvíos (en el Grupo de Staff):*
   × /addfwdblock fuente: Bloquea los reenvíos de un canal (ID o @usuario) en todos los grupos vinculados. Los elimino y aplico la acción de la lista al miembro. Solo el creador del Grupo de Staff cambia la lista.
   × /rmfwdblock ID: Desbloquea una fuente.
-  × /fwdblocklist: Muestra las fuentes bloqueadas.
+  × /fwdblocklist: Muestra las fuentes bloqueadas. El botón 🚷 Fuentes bloqueadas de /staff también las muestra.
   × /fwdblockaction [acción]: Muestra o cambia la acción: none (solo eliminar), warn, mute, kick o ban.
+  × Con la acción none, publico un aviso breve en el grupo vinculado cuando elimino un reenvío bloqueado. Cámbialo o desactívalo en la página Mensajes de /settings de ese grupo.
   Un reenvío de un grupo solo se detecta si lo publicó un admin anónimo.
 staff_set_done: "Este grupo ahora es un Grupo de Staff. ID del chat: <code>{chat_id}</code>"
 staff_set_already: "Este grupo ya es un Grupo de Staff."
@@ -2653,6 +2658,7 @@ staff_fwdblock_not_listed: "Esa fuente no está en la lista de bloqueo."
 staff_fwdblock_list_header: "Fuentes de reenvío bloqueadas. Acción: {action}"
 staff_fwdblock_list_empty: "Aún no hay ninguna fuente de reenvíos bloqueada. Añade una con /addfwdblock."
 staff_fwdblock_list_more: "…y {n} más."
+staff_fwdblock_panel_hint: "Fuentes {from}–{to} de {total}. Desbloquea una con /rmfwdblock &lt;ID&gt;. Solo el creador del Grupo de Staff puede cambiar la lista."
 staff_fwdblock_action_current: "Acción para un reenvío bloqueado: {action}."
 staff_fwdblock_action_changed: "La acción para un reenvío bloqueado ahora es: {action}."
 staff_fwdblock_action_usage: "Uso: <code>/fwdblockaction &lt;none|warn|mute|kick|ban&gt;</code>. none solo elimina el reenvío."
@@ -2708,6 +2714,7 @@ staff_panel_legend: "✅ sí | ❌ no | ❔ no se pudo comprobar"
 staff_panel_updated: "Actualizado {time}"
 staff_panel_refresh_button: "🔄 Actualizar"
 staff_cb_members_only: "Solo los miembros de este Grupo de Staff pueden hacer esto."
+staff_cb_admins_only: "Solo los administradores de este Grupo de Staff pueden hacer esto."
 staff_panel_prev: "⬅️ Anterior"
 staff_panel_next: "Siguiente ➡️"
 staff_panel_page: "Página {page}/{pages}"
@@ -2793,6 +2800,7 @@ staff_history_undone: "↩ deshecha"
 staff_history_running: "⏳ en curso"
 staff_history_interrupted: "⚠ interrumpida, sin resultado final registrado"
 staff_history_back: "⬅️ Volver a los enlaces"
+staff_panel_fwdblock_button: "🚷 Fuentes bloqueadas"
 staff_history_back_list: "⬅️ Volver a la lista"
 staff_history_unlinked: "ya no está vinculado"
 staff_history_undo_running: "↩ deshaciendo"
@@ -3235,6 +3243,8 @@ settings_msg_desc_warnlimit: "Se publica cuando un miembro llega al límite de a
 settings_msg_desc_flood: "Se publica cuando el antiflood silencia, expulsa o banea a alguien por enviar demasiados mensajes seguidos."
 settings_msg_desc_blacklist: "Se publica cuando una palabra de la lista negra hace que alguien sea silenciado, expulsado o baneado."
 settings_msg_desc_fwdblock: "Se publica cuando un reenvío desde una fuente bloqueada hace que alguien sea silenciado, expulsado o baneado. Nunca nombra la fuente."
+settings_msg_ev_fwddelete: "Reenvío eliminado"
+settings_msg_desc_fwddelete: "Se publica cuando borro un reenvío de una fuente bloqueada y nadie recibe un castigo por ello. Uno por miembro por minuto. Nunca nombra la fuente."
 settings_msg_state_custom: "Propio"
 settings_msg_state_silent: "Silencioso"
 settings_msg_group_note: "Los mensajes solo se definen en mi chat privado, así que los miembros de este grupo nunca los ven. Toca Abrir en privado abajo."

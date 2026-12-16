@@ -179,7 +179,8 @@ var settingsMsgManualEvents = []settingsMsgEvent{
 }
 
 // settingsMsgAutoEvents are the Automatic family's events (Phase 23, D-24), each with the icon of its settings page:
-// the warn, the warn limit, the flood notice, the blacklist notice and the forward blocklist notice, then (Phase 24,
+// the warn, the warn limit, the flood notice, the blacklist notice, the forward blocklist notice and its deletion
+// notice, then (Phase 24,
 // D-28) the failed captcha notice and the AI spam notice, which is off until the owner turns it on (D-21, D-30). The
 // warn keeps its Remove warn row and the flood its admin row on a custom message, so each reserves one button; none is
 // timed. The samples are the values a preview fills in (D-27, D-33): warn 1 of 3, warn limit 3 of 3 with mute, flood 6
@@ -207,6 +208,10 @@ var settingsMsgAutoEvents = []settingsMsgEvent{
 	{
 		Key: eventmsg.EventForwardBlock, Code: "fb", Icon: "🚷", NameKey: "settings_msg_ev_fwdblock", DescKey: "settings_msg_desc_fwdblock",
 		Default: blacklistNoticeDefaultReply, PlainDefault: blacklistPlainDefaultReply, Sample: settingsMsgSample{Action: "mute", ReasonKey: "staff_fwdblock_reason", Secs: 3600},
+	},
+	{
+		Key: eventmsg.EventForwardDelete, Code: "fd", Icon: "🗑", NameKey: "settings_msg_ev_fwddelete", DescKey: "settings_msg_desc_fwddelete",
+		Default: forwardDeleteDefaultReply, PlainDefault: forwardDeletePlainDefaultReply, Sample: settingsMsgSample{Action: "delete", ReasonKey: "staff_fwdblock_reason"},
 	},
 	{
 		Key: eventmsg.EventCaptcha, Code: "cf", Icon: "🧩", NameKey: "settings_msg_ev_captcha", DescKey: "settings_msg_desc_captcha",

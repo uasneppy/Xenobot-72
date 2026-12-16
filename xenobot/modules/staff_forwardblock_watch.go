@@ -161,6 +161,8 @@ var (
 	forwardBlockAuthMemo forwardBlockTable[int64]
 	// forwardBlockPunished is the punishment latch of one (group, member) pair for the window.
 	forwardBlockPunished forwardBlockTable[[2]int64]
+	// forwardBlockNoticed is the deletion notice latch of one (group, member) pair for the window.
+	forwardBlockNoticed forwardBlockTable[[2]int64]
 )
 
 // forwardBlockFilter is the handler filter: a message that carries a forward origin.
@@ -297,13 +299,18 @@ func forwardBlockAuthorized(b *gotgbot.Bot, chatID int64, cached *models.StaffGr
 }
 
 // forwardBlockEnforce deletes the forwarded message when the bot can, then applies the list's action
-// once per member per window when the bot can.
+// once per member per window when the bot can. When the delete succeeded and no punishment follows
+// (the action is none, or the bot cannot restrict), it posts the deletion notice instead, also once per
+// member per window (forwardBlockDeleteNotice).
 func forwardBlockEnforce(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message, userID int64, action string) {
 	chatID := msg.Chat.Id
+	deleted := false
 	if chat_status.CanBotDelete(b, ctx, &msg.Chat) {
 		if err := helpers.DeleteMessageWithErrorHandling(b, chatID, msg.MessageId); err != nil {
 			forwardBlockWarnf(forwardBlockWarnDeleteFailed, chatID,
 				"[Staff] forward blocklist: the delete in chat %d failed: %s", chatID, forwardBlockErrClass(err))
+		} else {
+			deleted = true
 		}
 	} else {
 		forwardBlockWarnf(forwardBlockWarnDeleteFailed, chatID,
@@ -311,11 +318,13 @@ func forwardBlockEnforce(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message,
 	}
 	punish, acts := forwardBlockPunishments[action]
 	if !acts {
+		forwardBlockDeleteNotice(b, ctx, chatID, userID, deleted)
 		return
 	}
 	if action != "warn" && !chat_status.CanBotRestrict(b, ctx, &msg.Chat) {
 		forwardBlockWarnf(forwardBlockWarnPunishFailed, chatID,
 			"[Staff] forward blocklist: the bot has no restrict right in chat %d", chatID)
+		forwardBlockDeleteNotice(b, ctx, chatID, userID, deleted)
 		return
 	}
 	now := deletionNow()
@@ -335,6 +344,24 @@ func forwardBlockEnforce(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message,
 		forwardBlockWarnf(forwardBlockWarnPunishFailed, chatID,
 			"[Staff] forward blocklist: the %s of user %d in chat %d failed: %s",
 			action, userID, chatID, forwardBlockErrClass(err))
+	}
+}
+
+// forwardBlockDeleteNotice posts the deletion notice (forwardDeleteNotice) when the forward was deleted
+// and no punishment notice follows, at most once per member and group in the punishment window, so an
+// album is one notice. A failed delete posts nothing: the forward is still there.
+func forwardBlockDeleteNotice(b *gotgbot.Bot, ctx *ext.Context, chatID, userID int64, deleted bool) {
+	if !deleted {
+		return
+	}
+	now := deletionNow()
+	if !forwardBlockNoticed.claim([2]int64{chatID, userID},
+		forwardBlockEntry{expires: now.Add(forwardBlockPunishWindow)}, now) {
+		return
+	}
+	if err := forwardDeleteNotice(b, ctx, userID); err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).
+			Debugf("[Staff] forward blocklist: the deletion notice was not posted: %s", forwardBlockErrClass(err))
 	}
 }
 

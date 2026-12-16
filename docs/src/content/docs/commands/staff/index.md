@@ -31,8 +31,9 @@ A Staff Group is one group of trusted admins that manages your other groups.
 **Forward blocklist (in the Staff Group)**
 - /addfwdblock `<source>` — blocks forwards from a channel (ID or @username) in every linked group: I delete them and apply the list's action to the member. Only the Staff Group's creator changes the list.
 - /rmfwdblock `<ID>` — unblocks a source.
-- /fwdblocklist — shows the blocked sources.
+- /fwdblocklist — shows the blocked sources. The 🚷 Blocked Sources button on /staff shows them too.
 - /fwdblockaction `[action]` — shows or sets the action: `none` (delete only), `warn`, `mute`, `kick` or `ban`.
+- With the action `none`, I post a short notice in the linked group when I delete a blocked forward. Change or turn it off on the Messages page of that group's /settings.
 A forward from a group is caught only when an anonymous admin posted it.
 
 **Notes**

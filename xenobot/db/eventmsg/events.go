@@ -46,6 +46,10 @@ const (
 	// EventForwardBlock is the notice posted after a forward from a blocked source got its sender
 	// muted, kicked or banned. It never names the source or the Staff Group.
 	EventForwardBlock = "fwdblock"
+	// EventForwardDelete is the notice posted after a forward from a blocked source was deleted and no
+	// punishment notice follows (the list's action is none, or the bot cannot restrict). It never names
+	// the source or the Staff Group.
+	EventForwardDelete = "fwddelete"
 	// EventCaptcha is the notice posted after a member failed the captcha (the time ran out, or the
 	// web check proved a failed solve) and the group's failure action (kick, ban or mute) took effect.
 	EventCaptcha = "captcha"
@@ -101,6 +105,7 @@ var Events = []string{
 	EventFlood,
 	EventBlacklist,
 	EventForwardBlock,
+	EventForwardDelete,
 	EventCaptcha,
 	EventAISpam,
 	EventReqWarn,

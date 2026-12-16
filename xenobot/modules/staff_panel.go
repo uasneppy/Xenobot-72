@@ -318,7 +318,7 @@ func staffPanelTextFor(tr *i18n.Translator, v staffPanelView) (string, []staffLi
 // text has the help, the chat ID, the page's linked groups with their live
 // status, a legend and the time of the check, and stays within
 // staffPanelMaxUTF16 UTF-16 code units. The keyboard has the Add group button
-// first (when the bot has a username), then Refresh, then Recent actions, then one
+// first (when the bot has a username), then Refresh, then Recent actions, then Blocked Sources, then one
 // Unlink button per group shown, then Prev and Next when there are other pages.
 // page is clamped into range.
 func renderStaffPanel(
@@ -358,6 +358,9 @@ func renderStaffPanel(
 	}
 	if recent, ok := staffRecentButton(tr); ok {
 		keyboard.InlineKeyboard = append(keyboard.InlineKeyboard, []gotgbot.InlineKeyboardButton{recent})
+	}
+	if blocked, ok := staffFwdBlockButton(tr); ok {
+		keyboard.InlineKeyboard = append(keyboard.InlineKeyboard, []gotgbot.InlineKeyboardButton{blocked})
 	}
 	for _, row := range shown {
 		if button, ok := staffUnlinkButton(tr, row.Link); ok {

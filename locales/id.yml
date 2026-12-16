@@ -920,6 +920,7 @@ eventmsg_plain_blacklist_timed: "Tindakan untuk {user}: {action} ({time})."
 eventmsg_plain_captcha: "{user} tidak menyelesaikan verifikasi. Tindakan: {action}."
 eventmsg_plain_captcha_with_messages: "{user} tidak menyelesaikan verifikasi. Tindakan: {action}. Pesan dihapus: {count}."
 eventmsg_plain_aispam: "Satu pesan dari {user} dihapus karena spam."
+eventmsg_plain_fwddelete: "Pesan terusan dari {user} dihapus: sumbernya diblokir di sini."
 eventmsg_plain_mreq_warn: "{user} tidak memenuhi persyaratan grup: {rules}. Peringatan {count} dari {limit}."
 eventmsg_plain_mreq_warn_limit_kick: "{user} dikeluarkan karena tidak memenuhi persyaratan: {rules} ({count}/{limit} peringatan)."
 eventmsg_plain_mreq_warn_limit_ban: "{user} di-ban karena tidak memenuhi persyaratan: {rules} ({count}/{limit} peringatan)."
@@ -948,6 +949,7 @@ eventmsg_plain_pm_blacklist: "Salah satu pesan Anda di <b>{group}</b> telah diha
 eventmsg_plain_pm_fwdblock: "Pesan yang Anda teruskan ke <b>{group}</b> telah dihapus. Tindakan: {action}."
 eventmsg_plain_pm_captcha: "Anda tidak menyelesaikan verifikasi di <b>{group}</b>. Tindakan: {action}."
 eventmsg_plain_pm_aispam: "Salah satu pesan Anda di <b>{group}</b> dihapus karena spam. Tindakan: {action}."
+eventmsg_plain_pm_fwddelete: "Pesan yang Anda teruskan ke <b>{group}</b> dihapus: sumbernya diblokir di sana. Tindakan: {action}."
 eventmsg_plain_pm_mreqwarn: "Anda mendapat peringatan di <b>{group}</b> ({count} dari {limit}) karena tidak memenuhi persyaratannya. Tindakan: {action}."
 eventmsg_plain_pm_mreqkick: "Anda telah dikeluarkan dari <b>{group}</b> karena tidak memenuhi persyaratannya. Anda bisa bergabung lagi setelah memperbaiki yang tercantum."
 eventmsg_plain_pm_mreqban: "Anda telah di-ban dari <b>{group}</b> karena tidak memenuhi persyaratannya."
@@ -968,6 +970,7 @@ eventmsg_pm_blacklist: "🔤 Salah satu pesan Anda di <b>{group}</b> telah dihap
 eventmsg_pm_fwdblock: "🚷 Pesan yang Anda teruskan ke <b>{group}</b> telah dihapus. Tindakan: {action}."
 eventmsg_pm_captcha: "🧩 Anda tidak menyelesaikan captcha di <b>{group}</b>. Tindakan: {action}."
 eventmsg_pm_aispam: "🧠 Saya menghapus salah satu pesan Anda di <b>{group}</b>. Tindakan: {action}."
+eventmsg_pm_fwddelete: "🗑 Saya menghapus pesan yang Anda teruskan ke <b>{group}</b>: sumbernya diblokir di sana. Tindakan: {action}."
 eventmsg_pm_mreqwarn: "❗ Anda mendapat peringatan di <b>{group}</b> ({count} dari {limit}) karena tidak memenuhi persyaratannya. Tindakan: {action}."
 eventmsg_pm_mreqkick: "👢 Anda telah dikeluarkan dari <b>{group}</b> karena tidak memenuhi persyaratannya. Anda bisa bergabung lagi setelah memperbaiki yang tercantum."
 eventmsg_pm_mreqban: "⛔ Anda telah di-ban dari <b>{group}</b> karena tidak memenuhi persyaratannya."
@@ -1767,6 +1770,7 @@ aispam_globally_disabled: "❌ Saya tidak dapat mengaktifkan filter spam AI: ope
 aispam_invalid_option: "Saya hanya memahami salah satu opsi: <code>on</code>/<code>off</code>/<code>yes</code>/<code>no</code>"
 aispam_breaker_notice: "⚠️ Pemeriksaan spam AI dijeda di chat ini selama beberapa menit setelah penyedia AI gagal berulang kali. Pemeriksaan lanjut sendiri, dan filter tetap aktif."
 aispam_notice_deleted: "🧠 Saya menghapus pesan dari {name}: tampak seperti spam."
+fwdblock_notice_deleted: "🗑 Saya menghapus pesan terusan dari {name}: pesan terusan dari sumber itu diblokir di sini."
 
 # Admin module extended documentation
 admin_extended_docs: |
@@ -2624,8 +2628,9 @@ staff_help_msg: |
   *Daftar blokir forward (di Grup Staf):*
   × /addfwdblock sumber: Blokir forward dari sebuah kanal (ID atau @username) di semua grup yang terhubung. Saya menghapusnya dan menerapkan aksi daftar ke anggota. Hanya pembuat Grup Staf yang mengubah daftar.
   × /rmfwdblock ID: Buka blokir sebuah sumber.
-  × /fwdblocklist: Tampilkan sumber yang diblokir.
+  × /fwdblocklist: Tampilkan sumber yang diblokir. Tombol 🚷 Sumber diblokir di /staff juga menampilkannya.
   × /fwdblockaction [aksi]: Tampilkan atau ubah aksi: none (hanya hapus), warn, mute, kick, atau ban.
+  × Dengan tindakan none, saya mengirim pemberitahuan singkat di grup tertaut saat menghapus pesan terusan yang diblokir. Ubah atau matikan di halaman Pesan pada /settings grup itu.
   Forward dari grup hanya terdeteksi bila diposting admin anonim.
 staff_set_done: "Grup ini sekarang menjadi Grup Staf. ID obrolan: <code>{chat_id}</code>"
 staff_set_already: "Grup ini sudah menjadi Grup Staf."
@@ -2648,6 +2653,7 @@ staff_fwdblock_not_listed: "Sumber itu tidak ada di daftar blokir."
 staff_fwdblock_list_header: "Sumber forward yang diblokir. Aksi: {action}"
 staff_fwdblock_list_empty: "Belum ada sumber forward yang diblokir. Tambahkan satu dengan /addfwdblock."
 staff_fwdblock_list_more: "…dan {n} lainnya."
+staff_fwdblock_panel_hint: "Sumber {from}–{to} dari {total}. Buka blokir dengan /rmfwdblock &lt;ID&gt;. Hanya pembuat Grup Staf yang dapat mengubah daftar."
 staff_fwdblock_action_current: "Aksi untuk forward yang diblokir: {action}."
 staff_fwdblock_action_changed: "Aksi untuk forward yang diblokir sekarang: {action}."
 staff_fwdblock_action_usage: "Penggunaan: <code>/fwdblockaction &lt;none|warn|mute|kick|ban&gt;</code>. none hanya menghapus forward."
@@ -2703,6 +2709,7 @@ staff_panel_legend: "✅ ya | ❌ tidak | ❔ tidak dapat diperiksa"
 staff_panel_updated: "Diperbarui {time}"
 staff_panel_refresh_button: "🔄 Segarkan"
 staff_cb_members_only: "Hanya anggota Grup Staf ini yang dapat melakukan ini."
+staff_cb_admins_only: "Hanya admin Grup Staf ini yang dapat melakukan ini."
 staff_panel_prev: "⬅️ Sebelumnya"
 staff_panel_next: "Berikutnya ➡️"
 staff_panel_page: "Halaman {page}/{pages}"
@@ -2788,6 +2795,7 @@ staff_history_undone: "↩ dibatalkan"
 staff_history_running: "⏳ berjalan"
 staff_history_interrupted: "⚠ terhenti, tidak ada hasil akhir yang tercatat"
 staff_history_back: "⬅️ Kembali ke tautan"
+staff_panel_fwdblock_button: "🚷 Sumber diblokir"
 staff_history_back_list: "⬅️ Kembali ke daftar"
 staff_history_unlinked: "tidak lagi terhubung"
 staff_history_undo_running: "↩ pembatalan berjalan"
@@ -3230,6 +3238,8 @@ settings_msg_desc_warnlimit: "Dikirim saat anggota mencapai batas peringatan dan
 settings_msg_desc_flood: "Dikirim saat antiflood membisukan, mengeluarkan, atau memban seseorang karena mengirim terlalu banyak pesan berturut-turut."
 settings_msg_desc_blacklist: "Dikirim saat kata di daftar hitam membuat seseorang dibisukan, dikeluarkan, atau diban."
 settings_msg_desc_fwdblock: "Dikirim saat pesan terusan dari sumber diblokir membuat seseorang dibisukan, dikeluarkan, atau diban. Tidak pernah menyebut sumbernya."
+settings_msg_ev_fwddelete: "Terusan dihapus"
+settings_msg_desc_fwddelete: "Dikirim saat saya menghapus terusan dari sumber yang diblokir dan tidak ada yang dihukum. Satu per anggota per menit. Sumbernya tidak pernah disebut."
 settings_msg_state_custom: "Kustom"
 settings_msg_state_silent: "Senyap"
 settings_msg_group_note: "Pesan hanya diatur di chat pribadi saya, jadi anggota grup ini tidak pernah melihatnya. Ketuk Buka secara pribadi di bawah."

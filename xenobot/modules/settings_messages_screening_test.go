@@ -77,7 +77,7 @@ func TestSettingsMessagesScreeningFamily(t *testing.T) {
 			t.Fatalf("the hub has no Automatic actions cell: %+v", keyboard)
 		}
 		_, autoKeyboard := m.pressButton(auto)
-		settingsMsgWantWidths(t, "the Automatic list", autoKeyboard, 2, 2, 2, 1, 2)
+		settingsMsgWantWidths(t, "the Automatic list", autoKeyboard, 2, 2, 2, 2, 2)
 		for _, code := range []string{"cf", "ai"} {
 			if _, ok := settingsMsgButtonWith(t, autoKeyboard, "a", settingsActMsgEvent, settingsMsgEventField, code); !ok {
 				t.Errorf("the Automatic list has no %s cell: %+v", code, autoKeyboard)
