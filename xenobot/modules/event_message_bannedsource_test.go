@@ -7,6 +7,7 @@ import (
 	"html"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -46,7 +47,7 @@ func TestForwardBlockSourceName(t *testing.T) {
 			Chat: gotgbot.Chat{Id: -1001, Type: "channel", Title: title, Username: username},
 		}}
 	}
-	long := strings.Repeat("я", forwardBlockSourceNameMaxRunes+10)
+	long := strings.Repeat("я", forwardBlockSourceNameMaxUnits+10)
 	cases := []struct {
 		name string
 		msg  *gotgbot.Message
@@ -57,7 +58,9 @@ func TestForwardBlockSourceName(t *testing.T) {
 			SenderChat: gotgbot.Chat{Id: -1002, Type: "supergroup", Title: "Other Group"},
 		}}, "Other Group"},
 		{"line breaks, runs of spaces and bidi controls go", channel(" News\n\u202e  Daily\u200f ", ""), "News Daily"},
-		{"a long title is cut at the cap", channel(long, ""), strings.Repeat("я", forwardBlockSourceNameMaxRunes)},
+		{"a long title is cut at the cap", channel(long, ""), strings.Repeat("я", forwardBlockSourceNameMaxUnits)},
+		{"an emoji title is cut at the cap in UTF-16 units", channel(strings.Repeat("\U0001F98A", 100), ""), strings.Repeat("\U0001F98A", forwardBlockSourceNameMaxUnits/2)},
+		{"the cut never splits a character", channel("a"+strings.Repeat("\U0001F98A", 100), ""), "a" + strings.Repeat("\U0001F98A", forwardBlockSourceNameMaxUnits/2-1)},
 		{"no title shows the username", channel(" \u200f ", "news_daily"), "@news_daily"},
 		{"no title and no username shows the phrase", channel("", ""), unknown},
 		{"a forward from a user shows the phrase", &gotgbot.Message{ForwardOrigin: gotgbot.MessageOriginUser{
@@ -68,8 +71,13 @@ func TestForwardBlockSourceName(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := forwardBlockSourceName(tr, tc.msg); got != tc.want {
+			got := forwardBlockSourceName(tr, tc.msg)
+			if got != tc.want {
 				t.Fatalf("forwardBlockSourceName = %q, want %q", got, tc.want)
+			}
+			// The edit check counts {bannedsource} at this many UTF-16 units on its worst-case pass.
+			if units := len(utf16.Encode([]rune(got))); units > forwardBlockSourceNameMaxUnits {
+				t.Fatalf("forwardBlockSourceName is %d UTF-16 units, cap %d", units, forwardBlockSourceNameMaxUnits)
 			}
 		})
 	}
