@@ -327,7 +327,7 @@ func TestSettingsEditEventPlaceholders(t *testing.T) {
 		if got.OK || got.RefusalKey != "settings_edit_refuse_too_long_filled" {
 			t.Fatalf("verdict OK=%v key=%q, want settings_edit_refuse_too_long_filled", got.OK, got.RefusalKey)
 		}
-		want := 4000 + forwardBlockSourceNameMaxRunes
+		want := 4000 + forwardBlockSourceNameMaxUnits
 		if n, max := settingsEditParam(t, got, "n"), settingsEditParam(t, got, "max"); n != want || max != 4096 {
 			t.Fatalf("n = %d, max = %d, want %d and 4096", n, max, want)
 		}

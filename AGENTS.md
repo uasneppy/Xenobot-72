@@ -458,7 +458,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   the Staff Group, and no placeholder can ever add the Staff Group (D-31, `TestEventMessageForwardBlock`). A custom text
   names the source only where its owner typed `{bannedsource}`: `forwardBlockSourceName` (in `forwardblock_notice.go`)
   reads the title from the forward's own origin (the cached list holds no titles), strips bidirectional controls,
-  collapses whitespace and cuts at `forwardBlockSourceNameMaxRunes` (128), falls back to the source's `@username` and
+  collapses whitespace and cuts at `forwardBlockSourceNameMaxUnits` (128 UTF-16 code units, never inside a character, so an emoji title cannot outgrow the edit check's worst case), falls back to the source's `@username` and
   then to the translated `eventmsg_bannedsource_unknown`, and never shows an ID; the engine escapes it. `forwardBlockNotice`
   and `forwardDeleteNotice` put it in `eventValues.BannedSource`, and `forwardBlockWarn` carries it to `warnThisUser` in
   `ctx.Data` (`markBannedSource`, removed when the warn returns because the watcher never ends the update, so a later
@@ -5537,7 +5537,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   empty for the manual events (never the member count, so no `getChatMemberCount`). `{bannedsource}` is the name of the
   blocked source a forward came from, filled only by the forward blocklist's messages (its punishment and deletion
   notices and the warn and warn limit messages of its warn action, with their private copies) and empty everywhere else;
-  the edit check counts it empty on the minimal pass and at `forwardBlockSourceNameMaxRunes` on the worst-case pass, and
+  the edit check counts it empty on the minimal pass and at `forwardBlockSourceNameMaxUnits` on the worst-case pass, and
   a preview fills it with `settings_msg_sample_source` for the two forward blocklist events only (`Sample.SourceKey`). The default's separate Reason line
   is not added to a custom text (D-11); `eventReply.Note` (the `/unmute` lockdown note) follows a custom text on a new
   line. With no stored text the default text is the text and only the media and buttons are custom. The keyboard is the
