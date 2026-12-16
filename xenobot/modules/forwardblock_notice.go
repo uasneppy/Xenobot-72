@@ -1,6 +1,8 @@
 package modules
 
 import (
+	"strings"
+
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 
@@ -18,17 +20,54 @@ import (
 // (TestPMCopyCallers forbids postEvent in staff files): its punishments are the linked group's own
 // automatic actions, like a blacklist word's (D-30).
 
+// forwardBlockSourceNameMaxRunes caps the source name {bannedsource} shows, in code points: the
+// longest title Telegram lets a chat have.
+const forwardBlockSourceNameMaxRunes = 128
+
+// forwardBlockSourceName is the name {bannedsource} shows for the blocked source msg was forwarded
+// from, unescaped (the event message engine escapes it): the source's title as the forward carries it,
+// with bidirectional controls stripped, line breaks and runs of whitespace collapsed to one space and
+// cut at forwardBlockSourceNameMaxRunes; a source with no title left shows its @username, and one with
+// neither shows the translated eventmsg_bannedsource_unknown, so the placeholder is never empty in a
+// message a blocked forward raised. It never shows an ID, and nothing here knows the Staff Group.
+func forwardBlockSourceName(tr *i18n.Translator, msg *gotgbot.Message) string {
+	if msg != nil && msg.ForwardOrigin != nil {
+		merged := msg.ForwardOrigin.MergeMessageOrigin()
+		source := merged.Chat
+		if source == nil {
+			source = merged.SenderChat
+		}
+		if source != nil {
+			name := strings.Join(strings.Fields(memberReqStripBidi(source.Title)), " ")
+			if runes := []rune(name); len(runes) > forwardBlockSourceNameMaxRunes {
+				name = strings.TrimSpace(string(runes[:forwardBlockSourceNameMaxRunes]))
+			}
+			if name != "" {
+				return name
+			}
+			if source.Username != "" {
+				return "@" + source.Username
+			}
+		}
+	}
+	unknown, _ := tr.GetString("eventmsg_bannedsource_unknown")
+	return unknown
+}
+
 // forwardBlockNotice posts the punishment notice of the forward blocklist's punishment as applied (a
 // mute, kick or ban, or the timed mute or ban a linked group's escalation ladder chose) in the linked group, through the event message engine (postEvent) with the blacklist's site and
 // reply: the group's stored forward blocklist message replaces the default, which is the blacklist's
 // punishment notice in the group's language, and both are queued as automatic punishment messages. The
-// reason is the fixed translated forwardBlockReason and the member is the sender: nothing about the
-// blocked source or the Staff Group is in scope here, so no placeholder can name them (D-06, D-31).
+// reason is the fixed translated forwardBlockReason and the member is the sender. The default names
+// neither the blocked source nor the Staff Group, and a stored text names the source only where its
+// owner typed {bannedsource} (forwardBlockSourceName); the Staff Group is not in scope here, so no
+// placeholder can name it (D-06, D-31).
 func forwardBlockNotice(b *gotgbot.Bot, ctx *ext.Context, userID int64, p autoPunishment) error {
 	tr := ctxTr(ctx)
 	target := eventSenderTarget(ctx.EffectiveSender)
 	target.Id = userID
 	reply := listNoticeReply(tr, eventmsg.EventForwardBlock, target, p, forwardBlockReason(tr))
+	reply.Values.BannedSource = forwardBlockSourceName(tr, ctx.EffectiveMessage)
 	return postEvent(listNoticeSite(b, &ctx.EffectiveMessage.Chat, tr), reply)
 }
 
@@ -54,8 +93,9 @@ func forwardDeletePlainDefaultReply(tr *i18n.Translator, in eventDefaultInput) s
 // forwardDeleteNotice posts the deletion notice of the forward blocklist in the linked group, after the
 // watcher deleted a blocked forward and no punishment notice follows: the group's stored message for
 // EventForwardDelete replaces the default (forwardDeleteDefaultReply), with the blacklist's site, so it
-// is queued as an automatic message. {reason} is the fixed forwardBlockReason and {action} the delete
-// word; the member is the sender. Nothing about the source or the Staff Group is in scope (D-31). The
+// is queued as an automatic message. {reason} is the fixed forwardBlockReason, {action} the delete
+// word and {bannedsource} the source's name (forwardBlockSourceName), which only a stored text that
+// holds the placeholder shows; the member is the sender. The Staff Group is not in scope (D-31). The
 // watcher's per-member latch makes an album one notice.
 func forwardDeleteNotice(b *gotgbot.Bot, ctx *ext.Context, userID int64) error {
 	tr := ctxTr(ctx)
@@ -64,9 +104,13 @@ func forwardDeleteNotice(b *gotgbot.Bot, ctx *ext.Context, userID int64) error {
 	in := eventDefaultInput{Target: target, Action: "delete", Reason: forwardBlockReason(tr)}
 	text, opts := forwardDeleteDefaultReply(tr, in)
 	reply := eventReply{
-		Event:        eventmsg.EventForwardDelete,
-		Target:       target,
-		Values:       eventValues{Reason: forwardBlockReason(tr), Action: eventActionWord(tr, "delete")},
+		Event:  eventmsg.EventForwardDelete,
+		Target: target,
+		Values: eventValues{
+			Reason:       forwardBlockReason(tr),
+			Action:       eventActionWord(tr, "delete"),
+			BannedSource: forwardBlockSourceName(tr, ctx.EffectiveMessage),
+		},
 		Default:      text,
 		PlainDefault: func() string { return forwardDeletePlainDefaultReply(tr, in) },
 		Opts:         opts,

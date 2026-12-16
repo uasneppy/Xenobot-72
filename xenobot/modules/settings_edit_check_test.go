@@ -281,7 +281,7 @@ func TestSettingsEditEventPlaceholders(t *testing.T) {
 	}
 
 	t.Run("optional event placeholders alone are refused as blank", func(t *testing.T) {
-		for _, tok := range []string{"{reason}", "{duration}", "{until}", "{action}", "{count}", "{limit}", "{window}", "{percent}", "{reason} {last}"} {
+		for _, tok := range []string{"{reason}", "{duration}", "{until}", "{action}", "{count}", "{limit}", "{window}", "{percent}", "{bannedsource}", "{reason} {last}"} {
 			got := eventCheck(t, tok, settingsEditState{})
 			if got.OK || got.RefusalKey != "settings_edit_refuse_need_text" {
 				t.Fatalf("token %q: verdict OK=%v key=%q, want settings_edit_refuse_need_text", tok, got.OK, got.RefusalKey)
@@ -319,6 +319,17 @@ func TestSettingsEditEventPlaceholders(t *testing.T) {
 		}
 		if n, max := settingsEditParam(t, got, "n"), settingsEditParam(t, got, "max"); n != 4085+16 || max != 4096 {
 			t.Fatalf("n = %d, max = %d, want %d and 4096", n, max, 4085+16)
+		}
+	})
+
+	t.Run("bannedsource placeholder counts a source name at its cap", func(t *testing.T) {
+		got := eventCheck(t, strings.Repeat("a", 4000)+"{bannedsource}", settingsEditState{})
+		if got.OK || got.RefusalKey != "settings_edit_refuse_too_long_filled" {
+			t.Fatalf("verdict OK=%v key=%q, want settings_edit_refuse_too_long_filled", got.OK, got.RefusalKey)
+		}
+		want := 4000 + forwardBlockSourceNameMaxRunes
+		if n, max := settingsEditParam(t, got, "n"), settingsEditParam(t, got, "max"); n != want || max != 4096 {
+			t.Fatalf("n = %d, max = %d, want %d and 4096", n, max, want)
 		}
 	})
 

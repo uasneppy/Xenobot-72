@@ -43,16 +43,19 @@ var eventMessageReadTimeout = 2 * time.Second
 // field with no value for the event (a permanent ban has no duration) renders as nothing (D-09).
 // Action is the translated word of the action taken (eventActionWord), Count and Limit the numbers of
 // a warn or a flood (0 renders as nothing), Window a time window's text and Percent a share of a
-// count (the flood trigger's share of new members, 0 renders as nothing).
+// count (the flood trigger's share of new members, 0 renders as nothing). BannedSource is the name of
+// the blocked source a forward came from (forwardBlockSourceName), set only by the forward blocklist's
+// messages; every other event leaves it empty.
 type eventValues struct {
-	Reason   string
-	Duration string
-	Until    time.Time
-	Action   string
-	Count    int
-	Limit    int
-	Window   string
-	Percent  int
+	Reason       string
+	Duration     string
+	Until        time.Time
+	Action       string
+	Count        int
+	Limit        int
+	Window       string
+	Percent      int
+	BannedSource string
 }
 
 // eventActor is the admin who issued the command. Anonymous is set for an anonymous admin, whose
@@ -223,7 +226,9 @@ func (site eventSite) schedule(sent *gotgbot.Message) {
 
 // eventTokenNames are the event placeholders. {count}, {action}, {limit}, {window} and {percent} belong
 // to the event (empty for the manual events), so {count} in an event message is never the member count.
-var eventTokenNames = []string{"reason", "admin", "duration", "until", "action", "count", "limit", "window", "percent"}
+// {bannedsource} is the name of the blocked source a forward came from: only a message the forward
+// blocklist raises fills it, and it is empty everywhere else.
+var eventTokenNames = []string{"reason", "admin", "duration", "until", "action", "count", "limit", "window", "percent", "bannedsource"}
 
 // eventTokenSentinel is the marker an event placeholder is turned into before the Welcome
 // placeholders are filled. The stored text is HTML, where a literal '<' is always escaped, so the
@@ -244,6 +249,7 @@ func eventPlaceholderValues(tr *i18n.Translator, chatID int64, actor eventActor,
 	values["duration"] = html.EscapeString(v.Duration)
 	values["action"] = html.EscapeString(v.Action)
 	values["window"] = html.EscapeString(v.Window)
+	values["bannedsource"] = html.EscapeString(v.BannedSource)
 	if v.Count > 0 {
 		values["count"] = strconv.Itoa(v.Count)
 	}
@@ -300,6 +306,35 @@ func actorIsAnonymous(ctx *ext.Context) bool {
 		return true
 	}
 	return ctx.EffectiveSender != nil && ctx.EffectiveSender.IsAnonymousAdmin()
+}
+
+// eventBannedSourceKey is the ctx.Data key that carries the name of the blocked source to the warn the
+// forward blocklist issues. The warn is built by warnThisUser, which the blacklist and the warn
+// commands share, so the name travels in the update's data for that one call.
+const eventBannedSourceKey = "event_message_banned_source"
+
+// markBannedSource sets the update's blocked source name for the warn that follows and returns the
+// function that removes it. The forward blocklist watcher never ends the update, so the mark must not
+// outlive its own warn: a later handler's warn on the same message (a blacklist word) names no source.
+func markBannedSource(ctx *ext.Context, name string) (clear func()) {
+	if ctx == nil {
+		return func() {}
+	}
+	if ctx.Data == nil {
+		ctx.Data = make(map[string]any)
+	}
+	ctx.Data[eventBannedSourceKey] = name
+	return func() { delete(ctx.Data, eventBannedSourceKey) }
+}
+
+// bannedSourceOf is the update's blocked source name, or nothing when the forward blocklist did not
+// raise the event being built.
+func bannedSourceOf(ctx *ext.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	name, _ := ctx.Data[eventBannedSourceKey].(string)
+	return name
 }
 
 // renderEventText fills a stored text for one reply. Each event placeholder is first turned into
