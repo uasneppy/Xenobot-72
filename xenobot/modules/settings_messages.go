@@ -90,6 +90,8 @@ const (
 // limit, the flood, the blacklist and the forward blocklist, 3600): a preview of a custom text fills {duration} with
 // its label in the group's language and {until} that many seconds from now, while the default preview keeps the
 // sample's untimed action, so it stays as the site sends it.
+// SourceKey is the locale key of the sample name a preview fills {bannedsource} with, set only for the two
+// forward blocklist events: a warn's preview leaves the placeholder empty, as most warns do.
 type settingsMsgSample struct {
 	Count     int
 	Limit     int
@@ -101,6 +103,7 @@ type settingsMsgSample struct {
 	Trigger   string
 	NoReason  bool
 	Secs      int
+	SourceKey string
 }
 
 // settingsMsgEvent is one event of a family: the eventmsg event it edits, its two-letter code (the k
@@ -207,11 +210,11 @@ var settingsMsgAutoEvents = []settingsMsgEvent{
 	},
 	{
 		Key: eventmsg.EventForwardBlock, Code: "fb", Icon: "🚷", NameKey: "settings_msg_ev_fwdblock", DescKey: "settings_msg_desc_fwdblock",
-		Default: blacklistNoticeDefaultReply, PlainDefault: blacklistPlainDefaultReply, Sample: settingsMsgSample{Action: "mute", ReasonKey: "staff_fwdblock_reason", Secs: 3600},
+		Default: blacklistNoticeDefaultReply, PlainDefault: blacklistPlainDefaultReply, Sample: settingsMsgSample{Action: "mute", ReasonKey: "staff_fwdblock_reason", Secs: 3600, SourceKey: "settings_msg_sample_source"},
 	},
 	{
 		Key: eventmsg.EventForwardDelete, Code: "fd", Icon: "🗑", NameKey: "settings_msg_ev_fwddelete", DescKey: "settings_msg_desc_fwddelete",
-		Default: forwardDeleteDefaultReply, PlainDefault: forwardDeletePlainDefaultReply, Sample: settingsMsgSample{Action: "delete", ReasonKey: "staff_fwdblock_reason"},
+		Default: forwardDeleteDefaultReply, PlainDefault: forwardDeletePlainDefaultReply, Sample: settingsMsgSample{Action: "delete", ReasonKey: "staff_fwdblock_reason", SourceKey: "settings_msg_sample_source"},
 	},
 	{
 		Key: eventmsg.EventCaptcha, Code: "cf", Icon: "🧩", NameKey: "settings_msg_ev_captcha", DescKey: "settings_msg_desc_captcha",
@@ -985,7 +988,8 @@ func settingsMsgWrite(ev settingsMsgEvent, dest string) func(context.Context, in
 // default builder, and its Note is what the site appends after a custom text (ev.Appended: the requirements line and
 // the remedies, D-33). A lockdown event (D-32) fills {window} with its sample window as a number and {percent} with its
 // share, hands both to the default builder, and its reason is the trigger sentence of Sample.Trigger with the sample
-// numbers, or nothing for Sample.NoReason (the lift). The default text is the event's own builder in the group's language, with no bot rows. The
+// numbers, or nothing for Sample.NoReason (the lift). A forward blocklist event fills {bannedsource} with its sample
+// source name (Sample.SourceKey), which only a custom text shows. The default text is the event's own builder in the group's language, with no bot rows. The
 // reply carries no options and no KeepRows, so composeEventMessage adds no bot row: the Unban, Unmute, Remove warn and
 // I fixed it buttons are live callbacks that must never reach a private chat (D-27).
 func settingsMsgPreviewReply(p *settingsPress, groupTr *i18n.Translator, ev settingsMsgEvent, plainTone bool) eventReply {
@@ -1014,6 +1018,9 @@ func settingsMsgPreviewReply(p *settingsPress, groupTr *i18n.Translator, ev sett
 		values.Window, in.Window = strconv.Itoa(sample.Window), sample.Window
 	}
 	values.Percent, in.Percent = sample.Percent, sample.Percent
+	if sample.SourceKey != "" {
+		values.BannedSource = settingsText(groupTr, sample.SourceKey)
+	}
 	// A timed mute or ban's sample duration fills the custom text's {duration} and {until} only; the default input
 	// keeps no duration, so the default preview is the untimed reply the site sends today.
 	if sample.Secs > 0 && !ev.Timed {

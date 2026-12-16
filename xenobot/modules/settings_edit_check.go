@@ -207,13 +207,16 @@ var settingsEditEventMinimalReplacer = strings.NewReplacer(
 	"{limit}", "",
 	"{window}", "",
 	"{percent}", "",
+	"{bannedsource}", "",
 )
 
-// settingsEditEventWorstReplacer fills {admin} with a worst-case 129-unit full name (64 + space + 64)
-// and {until} with a 16-unit timestamp ("02.01.2006 15:04") on the worst-case dry-run pass.
+// settingsEditEventWorstReplacer fills {admin} with a worst-case 129-unit full name (64 + space + 64),
+// {until} with a 16-unit timestamp ("02.01.2006 15:04") and {bannedsource} with a source name at its
+// cap (forwardBlockSourceNameMaxRunes) on the worst-case dry-run pass.
 var settingsEditEventWorstReplacer = strings.NewReplacer(
 	"{admin}", strings.Repeat("W", 64)+" "+strings.Repeat("L", 64),
 	"{until}", "02.01.2006 15:04",
+	"{bannedsource}", strings.Repeat("W", forwardBlockSourceNameMaxRunes),
 )
 
 // settingsEditFilledLongest fills stored for the owner, the worst-case member and the minimal

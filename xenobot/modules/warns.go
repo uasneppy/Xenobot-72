@@ -385,7 +385,8 @@ func (s warnSource) deletionKind() string {
 // limit event when the limit action took effect; a stored mode the code applies nothing for keeps
 // today's reply (warnPostLimit). source picks the deletion kind,
 // the actor ({admin}: the issuer of /warn, /dwarn and /swarn, "an admin" for an automatic warn) and
-// whether an automatic rule raised it.
+// whether an automatic rule raised it. {bannedsource} is the blocked source's name when the forward
+// blocklist raised the warn (bannedSourceOf) and empty for every other warn.
 func (moduleStruct) warnThisUser(b *gotgbot.Bot, ctx *ext.Context, userId int64, reason, warnType string, source warnSource) (err error) {
 	chat := ctx.EffectiveChat
 	msg := ctx.EffectiveMessage
@@ -436,6 +437,7 @@ func (moduleStruct) warnThisUser(b *gotgbot.Bot, ctx *ext.Context, userId int64,
 	switch {
 	case res.LimitApplied:
 		reply := warnLimitEventReply(tr, msg.MessageId, u, reason, res)
+		reply.Values.BannedSource = bannedSourceOf(ctx)
 		reply.Opts.MessageThreadId = site.ThreadID
 		err = postEvent(site, reply)
 	case res.LimitReached:
@@ -443,6 +445,7 @@ func (moduleStruct) warnThisUser(b *gotgbot.Bot, ctx *ext.Context, userId int64,
 		err = warnPostLimit(b, chat, msg, tr, u, res, source)
 	default:
 		reply := warnEventReply(b, chat, msg.MessageId, tr, u, reason, res)
+		reply.Values.BannedSource = bannedSourceOf(ctx)
 		reply.Opts.MessageThreadId = site.ThreadID
 		err = postEvent(site, reply)
 	}

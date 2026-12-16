@@ -201,6 +201,21 @@ func TestSettingsMessagesAutoFamily(t *testing.T) {
 			t.Errorf("Full preview of the flood carries %+v, want no bot row", keyboard)
 		}
 
+		// A stored forward blocklist text fills {bannedsource} with the sample source name, for the punishment and
+		// for the deletion notice; a warn's preview leaves it empty, as a warn no blocked forward raised does.
+		settingsMsgSeed(t, env.chat.Id, eventmsg.EventForwardBlock, "{action}: {bannedsource}", false)
+		settingsMsgSeed(t, env.chat.Id, eventmsg.EventForwardDelete, "{action}: {bannedsource}", false)
+		settingsMsgSeed(t, env.chat.Id, eventmsg.EventWarn, "{count}/{limit} [{bannedsource}]", false)
+		for code, want := range map[string]string{
+			"fb": text("eventmsg_action_mute") + ": " + text("settings_msg_sample_source"),
+			"fd": text("eventmsg_action_delete") + ": " + text("settings_msg_sample_source"),
+			"wn": "1/3 []",
+		} {
+			if got := fmt.Sprint(fullPreview(code)["text"]); got != want {
+				t.Errorf("Full preview of the custom %s text = %q, want %q", code, got, want)
+			}
+		}
+
 		if calls := settingsEditNewSends(env.settingsEnv, env.chat.Id, groupMark, false); len(calls) != 0 {
 			t.Errorf("the previews sent %d messages into the group, want none: %+v", len(calls), calls)
 		}

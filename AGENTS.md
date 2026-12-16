@@ -398,9 +398,17 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `listNoticeSite` and `listNoticeReply` in `event_message_auto.go`). `forwardBlockNotice` lives in `forwardblock_notice.go`
   and not in a `staff*` file, because the notice is a linked group's own message, `TestMemberDeletionExcludedMessages`
   forbids any deletion producer in a staff file and `TestPMCopyCallers` forbids `postEvent` in one; the watcher reaches the
-  engine only through that file and `warns.go` (D-30). The reason and the notices, default or custom, name neither the
-  source nor the Staff Group: the site holds only the fixed reason and the member, so no placeholder can add them (D-31,
-  `TestEventMessageForwardBlock`).
+  engine only through that file and `warns.go` (D-30). The reason and the default notices name neither the source nor
+  the Staff Group, and no placeholder can ever add the Staff Group (D-31, `TestEventMessageForwardBlock`). A custom text
+  names the source only where its owner typed `{bannedsource}`: `forwardBlockSourceName` (in `forwardblock_notice.go`)
+  reads the title from the forward's own origin (the cached list holds no titles), strips bidirectional controls,
+  collapses whitespace and cuts at `forwardBlockSourceNameMaxRunes` (128), falls back to the source's `@username` and
+  then to the translated `eventmsg_bannedsource_unknown`, and never shows an ID; the engine escapes it. `forwardBlockNotice`
+  and `forwardDeleteNotice` put it in `eventValues.BannedSource`, and `forwardBlockWarn` carries it to `warnThisUser` in
+  `ctx.Data` (`markBannedSource`, removed when the warn returns because the watcher never ends the update, so a later
+  blacklist warn on the same message names no source; `bannedSourceOf` reads it into the warn and warn limit replies).
+  Every other event leaves it empty, so `{bannedsource}` renders as nothing there (`TestBannedSourcePlaceholder`,
+  `TestBannedSourceThroughWatcher`, `TestForwardBlockSourceName` in `event_message_bannedsource_test.go`).
   A sender_chat channel identity or an anonymous admin posting a blocked forward is exempt: a stated limit. The two action
   vocabularies are one set (`TestForwardBlockVocabulary`); `blacklistWatcher`'s own action switch (since plan 26-05 in
   `blacklistPunish`) is not shared with it. `forwardBlockNotice(b, ctx, userID, action)` hands the shared reply
@@ -411,8 +419,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `fwdblock_notice_deleted` with the member's mention, the reason `staff_fwdblock_reason` and the action word `delete`, which a
   group replaces or silences on the Messages page (Automatic family, code `fd`) and which has an automatic private copy spec.
   It is latched per member for `forwardBlockPunishWindow` (`forwardBlockNoticed`, key (group, member)), so an album gets one
-  notice, and a failed delete posts nothing. Like the other notices it names neither the source nor the Staff Group
-  (`TestForwardBlockDeleteNotice`).
+  notice, and a failed delete posts nothing. Like the other notices it never names the Staff Group, and names the source
+  only through a stored text's `{bannedsource}` (`TestForwardBlockDeleteNotice`).
 - The `ServiceDeletion` module (priority 242, `deletion_service.go`) registers the service message deletion watcher
   at group `-5` (`serviceDeleteGroup`) through `handlers.NewMessage` with `SetAllowBot(true)`, the only handler of that
   group, so never add a second message handler there that ends an update. The watcher's result is a named value preset to
@@ -5190,13 +5198,17 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `eventDefaultReply`: the same `Sprintf`, mention, `moderationReasonLine` and Unban keyboard as before) and hands it to
   `replyEvent` with the event key, the target (`eventTargetOf` of its `getChat` answer) and the `eventValues` (reason,
   duration, until). A custom message is built by `composeEventMessage`: with a stored text, `renderEventText` turns every
-  event placeholder (`eventTokenNames`: `reason admin duration until action count limit window`) into a sentinel
+  event placeholder (`eventTokenNames`: `reason admin duration until action count limit window percent bannedsource`) into a sentinel
   (`eventTokenSentinel`, `<<xenobot-event-NAME>>`, which cannot come from a stored HTML text), lets
   `formatting.FormattingReplacer` fill the Welcome placeholders for the target and the group and add the `{rules}`
   button, then puts each escaped value (`eventPlaceholderValues`) in one pass, so a reason holding `{first}` and a name
   holding `{reason}` stay as typed and an unknown `{word}` stays; a placeholder with no value is empty (D-09), `{until}`
   is `formatChatTime` in the chat's zone, and `{count}`, `{action}`, `{limit}` and `{window}` are owned by the event and
-  empty for the manual events (never the member count, so no `getChatMemberCount`). The default's separate Reason line
+  empty for the manual events (never the member count, so no `getChatMemberCount`). `{bannedsource}` is the name of the
+  blocked source a forward came from, filled only by the forward blocklist's messages (its punishment and deletion
+  notices and the warn and warn limit messages of its warn action, with their private copies) and empty everywhere else;
+  the edit check counts it empty on the minimal pass and at `forwardBlockSourceNameMaxRunes` on the worst-case pass, and
+  a preview fills it with `settings_msg_sample_source` for the two forward blocklist events only (`Sample.SourceKey`). The default's separate Reason line
   is not added to a custom text (D-11); `eventReply.Note` (the `/unmute` lockdown note) follows a custom text on a new
   line. With no stored text the default text is the text and only the media and buttons are custom. The keyboard is the
   bot's own rows of the default (`eventBotRows`, the Unban row of a ban) followed by the custom and rules buttons, none
@@ -5352,8 +5364,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   custom warn, `TestEventMessageWarnLimit` in `event_message_auto_sites_test.go` the custom warn limit, the automatic one,
   the inert mode and Silent, `TestEventMessageFlood` a custom mute in a topic, a sender chat's ban, the inert action and
   a refused custom message, `TestEventMessageBlacklist` a custom ban, a sender chat's ban, the warn action as the warn
-  event and nothing stored, `TestEventMessageForwardBlock` a stored text with every placeholder that names neither a
-  sentinel source nor a sentinel Staff Group, and one real forward through the watcher).
+  event and nothing stored, `TestEventMessageForwardBlock` a stored text with every placeholder but `{bannedsource}`
+  (`eventMsgAutoEveryPlaceholder` leaves it out on purpose) that names neither a sentinel source nor a sentinel Staff
+  Group, and one real forward through the watcher; `TestBannedSourcePlaceholder` the texts that do hold it).
   Since Phase 24 (plan 24-02, D-24) `eventSite` has optional hooks whose zero value is every earlier site's behaviour:
   `SendCustom func(media.GreetingMessage) (*gotgbot.Message, error)` sends a composed custom message (nil:
   `media.SendGreetingMessage` to the site's chat) and `Schedule func(*gotgbot.Message)` takes what the group step posted,

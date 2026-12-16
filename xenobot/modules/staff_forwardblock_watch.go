@@ -400,15 +400,21 @@ func forwardBlockPunishTimed(b *gotgbot.Bot, ctx *ext.Context, userID int64, p a
 }
 
 // forwardBlockReason is the translated reason of a warn and of a notice. It names neither the source
-// nor the Staff Group.
+// nor the Staff Group: a group's own stored text names the source only through {bannedsource}.
 func forwardBlockReason(tr *i18n.Translator) string {
 	reason, _ := tr.GetString("staff_fwdblock_reason")
 	return reason
 }
 
-// forwardBlockWarn issues one automatic warn, exactly as the blacklist's warn action does.
+// forwardBlockWarn issues one automatic warn, exactly as the blacklist's warn action does. The
+// source's name rides the update's data for this one call (markBannedSource), so the group's stored
+// Warn or Warn limit message can show it through {bannedsource}; it is removed before the watcher
+// hands the update on.
 func forwardBlockWarn(b *gotgbot.Bot, ctx *ext.Context, userID int64) error {
-	err := warnsModule.warnThisUser(b, ctx, userID, forwardBlockReason(ctxTr(ctx)), "warn", warnSourceAuto)
+	tr := ctxTr(ctx)
+	clearSource := markBannedSource(ctx, forwardBlockSourceName(tr, ctx.EffectiveMessage))
+	defer clearSource()
+	err := warnsModule.warnThisUser(b, ctx, userID, forwardBlockReason(tr), "warn", warnSourceAuto)
 	if err != nil && !errors.Is(err, ext.EndGroups) && !errors.Is(err, ext.ContinueGroups) {
 		return err
 	}

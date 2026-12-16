@@ -60,6 +60,8 @@ var eventMsgLocaleLimits = map[string]eventMsgLimit{
 	"eventmsg_reason_captcha":     {60, 90},
 	"eventmsg_reason_aispam":      {60, 90},
 	"eventmsg_mreq_rules":         {60, 90},
+	// What {bannedsource} shows for a blocked source with neither a title nor a username.
+	"eventmsg_bannedsource_unknown": {20, 30},
 	// Plain tone defaults (Phase 29, TUNE-08).
 	"eventmsg_plain_ban":                   {120, 180},
 	"eventmsg_plain_tban":                  {120, 180},

@@ -730,6 +730,8 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	// reason a preview fills in.
 	"settings_msg_preview_header": {130, 182},
 	"settings_msg_sample_reason":  {30, 42},
+	// The sample source a preview fills {bannedsource} with on the two forward blocklist events.
+	"settings_msg_sample_source": {20, 28},
 	// The private copy of an event (Phase 22, plan 22-04): its screen's title and intro, the line that says
 	// whether it is on, its hint, the full-width switch and the event screen's row that opens it.
 	"settings_msg_pm_title":    {20, 28},
@@ -766,9 +768,10 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_msg_desc_warnlimit": {140, 196},
 	"settings_msg_desc_flood":     {140, 196},
 	"settings_msg_desc_blacklist": {140, 196},
-	"settings_msg_desc_fwdblock":  {140, 196},
-	"settings_msg_desc_fwddelete": {140, 196},
-	"settings_msg_wait_text_auto": {900, 1100},
+	// Raised with {bannedsource}: both descriptions say where the source is named, and the prompt lists the placeholder.
+	"settings_msg_desc_fwdblock":  {190, 220},
+	"settings_msg_desc_fwddelete": {190, 220},
+	"settings_msg_wait_text_auto": {1030, 1200},
 	"settings_msg_hint_auto":      {400, 480},
 	// The screening events (Phase 24, plan 24-04): the failed captcha and the AI spam notice in the Automatic family, the
 	// Member requirements family with its four events, and the AI spam notice's Notice switch.
@@ -2266,6 +2269,8 @@ var settingsMsgAutoLiteralTokens = []string{
 	"<code>{until}</code>",
 	// How long a timed mute or ban lasts (Phase 26, plan 26-03).
 	"<code>{duration}</code>",
+	// The name of the blocked source a forward came from.
+	"<code>{bannedsource}</code>",
 }
 
 // settingsMsgWaitTextMreqKey is the text prompt of the Member requirements family's event messages (Phase 24).
