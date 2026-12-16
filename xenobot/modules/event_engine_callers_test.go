@@ -147,6 +147,7 @@ var eventEngineCallers = map[string]string{
 	"blacklists.go: blacklistNotice":                  "the blacklist's notice, after its mute, kick or ban (Phase 23)",
 	"event_message_auto.go: postCaptchaFailureNotice": "the failed captcha's notice, after the failure action, for captcha.go (Phase 24)",
 	"forwardblock_notice.go: forwardBlockNotice":      "the forward blocklist's notice of the linked group, after its mute, kick or ban (Phase 23)",
+	"forwardblock_notice.go: forwardDeleteNotice":     "the forward blocklist's deletion notice, when no punishment notice follows",
 	"memberreq_notice.go: memberReqPostEventNotice":   "the member requirement notice, after the punishment took effect (Phase 24)",
 	"mute.go: moderationTmute":                        "the /tmute reply, after the timed mute (Phase 21)",
 	"mute.go: moderationUnmute":                       "the /unmute reply, after the unmute (Phase 21)",

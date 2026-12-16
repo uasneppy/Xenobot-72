@@ -46,16 +46,16 @@ func assertNoThemedEmoji(t *testing.T, label, text string) {
 func TestPlainToneEveryEventEveryLocale(t *testing.T) {
 	withRealLocales(t)
 
-	// 1. Every one of the 23 milestone v1.2 events must exist in settingsMsgFamilies
-	//    with non-nil Default and PlainDefault, and all 18 PM specs must carry both keys.
+	// 1. Every one of the 24 events (the 23 of milestone v1.2 and the forward deletion notice) must exist in settingsMsgFamilies
+	//    with non-nil Default and PlainDefault, and all 19 PM specs must carry both keys.
 	byEvent := map[string]settingsMsgEvent{}
 	for _, fam := range settingsMsgFamilies {
 		for _, ev := range fam.Events {
 			byEvent[ev.Key] = ev
 		}
 	}
-	if len(eventmsg.Events) != 23 {
-		t.Fatalf("eventmsg.Events count = %d, want 23", len(eventmsg.Events))
+	if len(eventmsg.Events) != 24 {
+		t.Fatalf("eventmsg.Events count = %d, want 24", len(eventmsg.Events))
 	}
 	for _, evKey := range eventmsg.Events {
 		ev, ok := byEvent[evKey]
@@ -69,8 +69,8 @@ func TestPlainToneEveryEventEveryLocale(t *testing.T) {
 			t.Fatalf("event %q has nil PlainDefault", evKey)
 		}
 	}
-	if len(eventPMSpecs) != 18 {
-		t.Fatalf("eventPMSpecs count = %d, want 18", len(eventPMSpecs))
+	if len(eventPMSpecs) != 19 {
+		t.Fatalf("eventPMSpecs count = %d, want 19", len(eventPMSpecs))
 	}
 	for evKey, spec := range eventPMSpecs {
 		if spec.DefaultKey == "" || spec.PlainKey == "" {
@@ -88,7 +88,7 @@ func TestPlainToneEveryEventEveryLocale(t *testing.T) {
 	chat := &gotgbot.Chat{Id: -1007777001, Type: gotgbot.ChatTypeSupergroup, Title: unsafeGroup}
 	untilTime := time.Date(2026, 12, 1, 14, 30, 0, 0, time.UTC)
 
-	// 2. Render every one of the 23 group events (plus variants) across all 8 languages and both tones.
+	// 2. Render every one of the 24 group events (plus variants) across all 8 languages and both tones.
 	for _, lang := range plainAllLocales {
 		tr := i18n.MustNewTranslator(lang)
 		for _, evKey := range eventmsg.Events {
@@ -227,7 +227,7 @@ func TestPlainToneEveryEventEveryLocale(t *testing.T) {
 			}
 		}
 
-		// 3. Render every one of the 18 PM specs in both tones across all 8 languages.
+		// 3. Render every one of the 19 PM specs in both tones across all 8 languages.
 		for evKey, spec := range eventPMSpecs {
 			values := eventValues{
 				Reason: unsafeReason,

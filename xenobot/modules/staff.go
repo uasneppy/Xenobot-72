@@ -66,6 +66,9 @@ const (
 	// staffActUndoCancel is the Cancel button of an undo card; field t is the card
 	// token.
 	staffActUndoCancel = "yn"
+	// staffActFwdBlocks is the Blocked Sources view of the forward blocklist; field o is the offset
+	// of the first source shown.
+	staffActFwdBlocks = "bs"
 )
 
 // staffGroupsToken stands in for the group list while the translation is
@@ -281,6 +284,8 @@ func (m moduleStruct) staffCallback(b *gotgbot.Bot, ctx *ext.Context) error {
 		return m.staffActionCancel(b, query, tr, decoded.Fields)
 	case staffActRecent:
 		return m.staffHistoryList(b, query, tr, decoded.Fields)
+	case staffActFwdBlocks:
+		return m.staffFwdBlockList(b, query, tr, decoded.Fields)
 	case staffActDetail:
 		return m.staffHistoryDetail(b, query, tr, decoded.Fields)
 	case staffActUndoAsk:

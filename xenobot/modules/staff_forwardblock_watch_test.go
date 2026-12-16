@@ -28,7 +28,7 @@ import (
 
 // TestForwardBlockWatcherDeletes is the tracer: with a Staff Group, a link, a listed channel and the
 // action none, a member's message forwarded from that channel into the linked group is deleted
-// through the real dispatcher and nothing else is sent or written.
+// through the real dispatcher, one deletion notice is posted and nothing is moderated or logged.
 func TestForwardBlockWatcherDeletes(t *testing.T) {
 	env := newFwdWatchEnv(t, "none")
 	member := env.member()
@@ -38,8 +38,8 @@ func TestForwardBlockWatcherDeletes(t *testing.T) {
 	if got := env.deletedIDs(); len(got) != 1 || got[0] != msg.MessageId {
 		t.Fatalf("deleted messages = %v, want only %d", got, msg.MessageId)
 	}
-	if moderation, sent := env.groupWrites(); moderation != 0 || sent != 0 {
-		t.Fatalf("the bot moderated %d and sent %d, want a delete only", moderation, sent)
+	if moderation, sent := env.groupWrites(); moderation != 0 || sent != 1 {
+		t.Fatalf("the bot moderated %d and sent %d, want a delete and its notice only", moderation, sent)
 	}
 	if lines := env.warnLines(); len(lines) != 0 {
 		t.Fatalf("a clean delete logged %q", strings.Join(lines, "; "))
@@ -449,8 +449,9 @@ func TestForwardBlockWatcherBotRights(t *testing.T) {
 		env.forward(env.member())
 		env.forward(env.member())
 		deleted, moderated, sent := env.activity(env.group)
-		if deleted != 2 || moderated != 0 || sent != 0 {
-			t.Fatalf("deleted %d, moderated %d, sent %d, want 2, 0, 0", deleted, moderated, sent)
+		// Each member's forward is deleted and gets the deletion notice, since no mute notice follows.
+		if deleted != 2 || moderated != 0 || sent != 2 {
+			t.Fatalf("deleted %d, moderated %d, sent %d, want 2, 0, 2", deleted, moderated, sent)
 		}
 		lines := env.warnLines()
 		if len(lines) != 1 || !strings.Contains(lines[0], "no restrict right") {

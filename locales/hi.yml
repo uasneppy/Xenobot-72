@@ -639,6 +639,7 @@ aispam_globally_disabled: "❌ मैं AI स्पैम फ़िल्ट�
 aispam_invalid_option: "मैं इनमें से कोई एक विकल्प समझता हूँ: <code>on</code>/<code>off</code>/<code>yes</code>/<code>no</code>"
 aispam_breaker_notice: "⚠️ AI प्रदाता की बार-बार विफलता के बाद इस चैट में AI स्पैम जाँच कुछ मिनट के लिए रोक दी गई है। यह अपने आप फिर शुरू हो जाएगी और फ़िल्टर चालू ही रहेगा।"
 aispam_notice_deleted: "🧠 मैंने {name} का एक संदेश हटा दिया: यह स्पैम जैसा लगा।"
+fwdblock_notice_deleted: "🗑 मैंने {name} का एक फ़ॉरवर्ड हटा दिया: उस स्रोत से फ़ॉरवर्ड यहाँ ब्लॉक हैं।"
 
 # Antiflood module strings
 antiflood_checkflood_perform_action: "हाँ, मुझे आपकी flooding पसंद नहीं है। %s को %s कर दिया गया है!"
@@ -1765,6 +1766,7 @@ eventmsg_plain_blacklist_timed: "{user} पर कार्रवाई: {action
 eventmsg_plain_captcha: "{user} ने सत्यापन पूरा नहीं किया। कार्रवाई: {action}।"
 eventmsg_plain_captcha_with_messages: "{user} ने सत्यापन पूरा नहीं किया। कार्रवाई: {action}। हटाए गए संदेश: {count}।"
 eventmsg_plain_aispam: "{user} का एक संदेश स्पैम के कारण हटा दिया गया है।"
+eventmsg_plain_fwddelete: "{user} का एक फ़ॉरवर्ड हटा दिया गया: उसका स्रोत यहाँ ब्लॉक है।"
 eventmsg_plain_mreq_warn: "{user} ग्रुप की शर्तें पूरी नहीं करते: {rules}। चेतावनी {limit} में से {count}।"
 eventmsg_plain_mreq_warn_limit_kick: "शर्तें पूरी न करने पर {user} को हटा दिया गया: {rules} ({count}/{limit} चेतावनियाँ)।"
 eventmsg_plain_mreq_warn_limit_ban: "शर्तें पूरी न करने पर {user} को बैन कर दिया गया: {rules} ({count}/{limit} चेतावनियाँ)।"
@@ -1793,6 +1795,7 @@ eventmsg_plain_pm_blacklist: "<b>{group}</b> में आपका एक स�
 eventmsg_plain_pm_fwdblock: "आपने <b>{group}</b> में जो संदेश फ़ॉरवर्ड किया था, उसे हटा दिया गया है। कार्रवाई: {action}।"
 eventmsg_plain_pm_captcha: "आपने <b>{group}</b> में सत्यापन पूरा नहीं किया। कार्रवाई: {action}।"
 eventmsg_plain_pm_aispam: "<b>{group}</b> में आपका एक संदेश स्पैम के कारण हटा दिया गया है। कार्रवाई: {action}।"
+eventmsg_plain_pm_fwddelete: "<b>{group}</b> में आपका फ़ॉरवर्ड किया एक संदेश हटा दिया गया: उसका स्रोत वहाँ ब्लॉक है। कार्रवाई: {action}।"
 eventmsg_plain_pm_mreqwarn: "आपको <b>{group}</b> में शर्तें पूरी न करने पर चेतावनी दी गई है ({limit} में से {count})। कार्रवाई: {action}।"
 eventmsg_plain_pm_mreqkick: "शर्तें पूरी न करने पर आपको <b>{group}</b> से हटा दिया गया है। सूचीबद्ध चीज़ें ठीक करने के बाद आप फिर से जुड़ सकते हैं।"
 eventmsg_plain_pm_mreqban: "शर्तें पूरी न करने पर आपको <b>{group}</b> से बैन कर दिया गया है।"
@@ -1813,6 +1816,7 @@ eventmsg_pm_blacklist: "🔤 <b>{group}</b> में आपका एक सं
 eventmsg_pm_fwdblock: "🚷 आपने <b>{group}</b> में जो संदेश फ़ॉरवर्ड किया था, उसे हटा दिया गया है। कार्रवाई: {action}।"
 eventmsg_pm_captcha: "🧩 आपने <b>{group}</b> में कैप्चा पूरा नहीं किया। कार्रवाई: {action}।"
 eventmsg_pm_aispam: "🧠 मैंने <b>{group}</b> में आपका एक संदेश हटा दिया है। कार्रवाई: {action}।"
+eventmsg_pm_fwddelete: "🗑 मैंने <b>{group}</b> में आपका फ़ॉरवर्ड किया एक संदेश हटा दिया: उसका स्रोत वहाँ ब्लॉक है। कार्रवाई: {action}।"
 eventmsg_pm_mreqwarn: "❗ आपको <b>{group}</b> में चेतावनी दी गई है ({limit} में से {count}), क्योंकि आप उसकी शर्तें पूरी नहीं करते। कार्रवाई: {action}।"
 eventmsg_pm_mreqkick: "👢 आपको <b>{group}</b> से हटा दिया गया है, क्योंकि आप उसकी शर्तें पूरी नहीं करते। जो सूचीबद्ध है उसे ठीक करने के बाद आप फिर से जुड़ सकते हैं।"
 eventmsg_pm_mreqban: "⛔ आपको <b>{group}</b> से बैन कर दिया गया है, क्योंकि आप उसकी शर्तें पूरी नहीं करते।"
@@ -2347,8 +2351,9 @@ staff_help_msg: |
   *फ़ॉरवर्ड ब्लॉकलिस्ट (स्टाफ ग्रुप में):*
   × /addfwdblock स्रोत: किसी चैनल (आईडी या @username) से फ़ॉरवर्ड सभी लिंक किए गए ग्रुपों में ब्लॉक करें। मैं उन्हें हटाता हूं और सदस्य पर सूची की कार्रवाई लागू करता हूं। सूची केवल स्टाफ ग्रुप का निर्माता बदल सकता है।
   × /rmfwdblock आईडी: किसी स्रोत को अनब्लॉक करें।
-  × /fwdblocklist: ब्लॉक किए गए स्रोत दिखाएं।
+  × /fwdblocklist: ब्लॉक किए गए स्रोत दिखाएं। /staff में 🚷 ब्लॉक किए स्रोत बटन भी इन्हें दिखाता है।
   × /fwdblockaction [कार्रवाई]: कार्रवाई दिखाएं या बदलें: none (केवल हटाना), warn, mute, kick या ban।
+  × कार्रवाई none होने पर, ब्लॉक फ़ॉरवर्ड हटाते समय मैं लिंक किए ग्रुप में एक छोटी सूचना भेजता हूँ। उस ग्रुप की /settings के Messages पेज पर इसे बदलें या बंद करें।
   किसी ग्रुप से फ़ॉरवर्ड तभी पकड़ा जाता है जब उसे अनाम एडमिन ने भेजा हो।
 staff_set_done: "यह ग्रुप अब एक स्टाफ ग्रुप है। चैट आईडी: <code>{chat_id}</code>"
 staff_set_already: "यह ग्रुप पहले से ही एक स्टाफ ग्रुप है।"
@@ -2371,6 +2376,7 @@ staff_fwdblock_not_listed: "वह स्रोत ब्लॉकलिस्�
 staff_fwdblock_list_header: "ब्लॉक किए गए फ़ॉरवर्ड स्रोत। कार्रवाई: {action}"
 staff_fwdblock_list_empty: "अभी कोई फ़ॉरवर्ड स्रोत ब्लॉक नहीं है। /addfwdblock से एक जोड़ें।"
 staff_fwdblock_list_more: "…और {n} और।"
+staff_fwdblock_panel_hint: "स्रोत {from}–{to} / {total}। /rmfwdblock &lt;ID&gt; से अनब्लॉक करें। सूची केवल स्टाफ ग्रुप का निर्माता बदल सकता है।"
 staff_fwdblock_action_current: "ब्लॉक किए गए फ़ॉरवर्ड पर कार्रवाई: {action}।"
 staff_fwdblock_action_changed: "ब्लॉक किए गए फ़ॉरवर्ड पर कार्रवाई अब है: {action}।"
 staff_fwdblock_action_usage: "उपयोग: <code>/fwdblockaction &lt;none|warn|mute|kick|ban&gt;</code>। none केवल फ़ॉरवर्ड हटाता है।"
@@ -2426,6 +2432,7 @@ staff_panel_legend: "✅ हां | ❌ नहीं | ❔ जांच नह�
 staff_panel_updated: "{time} पर अपडेट किया गया"
 staff_panel_refresh_button: "🔄 रिफ्रेश करें"
 staff_cb_members_only: "केवल इस स्टाफ ग्रुप के सदस्य ही यह कर सकते हैं।"
+staff_cb_admins_only: "केवल इस स्टाफ ग्रुप के एडमिन ही यह कर सकते हैं।"
 staff_panel_prev: "⬅️ पिछला"
 staff_panel_next: "अगला ➡️"
 staff_panel_page: "पेज {page}/{pages}"
@@ -2511,6 +2518,7 @@ staff_history_undone: "↩ पूर्ववत की गई"
 staff_history_running: "⏳ चल रही है"
 staff_history_interrupted: "⚠ बाधित, कोई अंतिम परिणाम दर्ज नहीं हुआ"
 staff_history_back: "⬅️ लिंक पर वापस जाएँ"
+staff_panel_fwdblock_button: "🚷 ब्लॉक किए स्रोत"
 staff_history_back_list: "⬅️ सूची पर वापस जाएँ"
 staff_history_unlinked: "अब लिंक नहीं है"
 staff_history_undo_running: "↩ पूर्ववत जारी है"
@@ -2953,6 +2961,8 @@ settings_msg_desc_warnlimit: "जब कोई सदस्य चेताव�
 settings_msg_desc_flood: "जब एंटीफ्लड किसी को लगातार बहुत सारे संदेश भेजने पर म्यूट, किक या बैन करता है, भेजा जाता है।"
 settings_msg_desc_blacklist: "जब ब्लैकलिस्ट का कोई शब्द किसी को म्यूट, किक या बैन करवाता है, भेजा जाता है।"
 settings_msg_desc_fwdblock: "जब ब्लॉक स्रोत से फ़ॉरवर्ड किसी को म्यूट, किक या बैन करवाता है, भेजा जाता है। यह कभी स्रोत का नाम नहीं लेता।"
+settings_msg_ev_fwddelete: "फ़ॉरवर्ड हटाया"
+settings_msg_desc_fwddelete: "जब मैं ब्लॉक किए गए स्रोत का फ़ॉरवर्ड हटाता हूँ और किसी को सज़ा नहीं मिलती, तब भेजा जाता है। हर सदस्य के लिए मिनट में एक। स्रोत का नाम कभी नहीं आता।"
 settings_msg_state_custom: "कस्टम"
 settings_msg_state_silent: "मौन"
 settings_msg_group_note: "संदेश केवल मेरी निजी चैट में सेट होते हैं, इसलिए इस समूह के सदस्य उन्हें कभी नहीं देखते। नीचे निजी में खोलें दबाएँ।"

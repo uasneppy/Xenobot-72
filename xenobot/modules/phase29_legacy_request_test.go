@@ -75,6 +75,16 @@ var goldenP29PMDefaults = map[string]string{
 	eventmsg.EventReqMute:      "🔇 You are muted in <b>Demo Group</b>: you do not meet its requirements. Fix what is listed, then tap “I fixed it” under my notice in the group.\n<b>Reason:</b> spam",
 }
 
+// Events added after Phase 29 are recorded here when each is added, so the frozen goldens above stay untouched while
+// every event's default is still pinned.
+var goldenPostP29GroupDefaults = map[string]string{
+	eventmsg.EventForwardDelete: "🗑 I removed a forward from <a href=\"tg://user?id=7001\">Alice</a>: forwards from that source are blocked here.",
+}
+
+var goldenPostP29PMDefaults = map[string]string{
+	eventmsg.EventForwardDelete: "🗑 I removed a message you forwarded to <b>Demo Group</b>: its source is blocked there. Action: muted.\n<b>Reason:</b> spam",
+}
+
 func phase29FixedDeterministicInput() eventDefaultInput {
 	return eventDefaultInput{
 		Target:  gotgbot.User{Id: 7001, FirstName: "Alice"},
@@ -116,6 +126,9 @@ func TestLegacyPhase29Baseline(t *testing.T) {
 				got, _ := ev.Default(tr, in)
 				want, ok := goldenP29GroupDefaults[ev.Key]
 				if !ok {
+					want, ok = goldenPostP29GroupDefaults[ev.Key]
+				}
+				if !ok {
 					t.Errorf("missing goldenP29GroupDefaults entry for %s", ev.Key)
 					continue
 				}
@@ -124,8 +137,8 @@ func TestLegacyPhase29Baseline(t *testing.T) {
 				}
 			}
 		}
-		if seen != 23 {
-			t.Fatalf("rendered group events = %d, want 23", seen)
+		if want := len(goldenP29GroupDefaults) + len(goldenPostP29GroupDefaults); seen != want {
+			t.Fatalf("rendered group events = %d, want %d", seen, want)
 		}
 		if len(goldenP29GroupDefaults) != 23 {
 			t.Fatalf("goldenP29GroupDefaults entries = %d, want 23", len(goldenP29GroupDefaults))
@@ -218,6 +231,9 @@ func TestLegacyPhase29Baseline(t *testing.T) {
 			got := pmTexts[0]
 			want, ok := goldenP29PMDefaults[ev]
 			if !ok {
+				want, ok = goldenPostP29PMDefaults[ev]
+			}
+			if !ok {
 				t.Errorf("missing goldenP29PMDefaults entry for %s", ev)
 				continue
 			}
@@ -225,8 +241,8 @@ func TestLegacyPhase29Baseline(t *testing.T) {
 				t.Errorf("tone-off PM default for %s changed\n got: %q\nwant: %q", ev, got, want)
 			}
 		}
-		if seen != 18 {
-			t.Fatalf("rendered PM events = %d, want 18", seen)
+		if want := len(goldenP29PMDefaults) + len(goldenPostP29PMDefaults); seen != want {
+			t.Fatalf("rendered PM events = %d, want %d", seen, want)
 		}
 		if len(goldenP29PMDefaults) != 18 {
 			t.Fatalf("goldenP29PMDefaults entries = %d, want 18", len(goldenP29PMDefaults))

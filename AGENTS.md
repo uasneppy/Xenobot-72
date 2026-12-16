@@ -405,6 +405,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   vocabularies are one set (`TestForwardBlockVocabulary`); `blacklistWatcher`'s own action switch (since plan 26-05 in
   `blacklistPunish`) is not shared with it. `forwardBlockNotice(b, ctx, userID, action)` hands the shared reply
   `autoPunishment{Action: action}`, so its notices of a plain mute, kick or ban are byte-identical.
+  When a forward was deleted and no punishment notice follows (the action `none`, or mute, kick or ban without the cached
+  restrict right), `forwardBlockDeleteNotice` posts the `fwddelete` event (`EventForwardDelete`) through
+  `forwardDeleteNotice` in `forwardblock_notice.go` (the same site, `listNoticeSite`, queued as `bot:punish_auto`): the default
+  `fwdblock_notice_deleted` with the member's mention, the reason `staff_fwdblock_reason` and the action word `delete`, which a
+  group replaces or silences on the Messages page (Automatic family, code `fd`) and which has an automatic private copy spec.
+  It is latched per member for `forwardBlockPunishWindow` (`forwardBlockNoticed`, key (group, member)), so an album gets one
+  notice, and a failed delete posts nothing. Like the other notices it names neither the source nor the Staff Group
+  (`TestForwardBlockDeleteNotice`).
 - The `ServiceDeletion` module (priority 242, `deletion_service.go`) registers the service message deletion watcher
   at group `-5` (`serviceDeleteGroup`) through `handlers.NewMessage` with `SetAllowBot(true)`, the only handler of that
   group, so never add a second message handler there that ends an update. The watcher's result is a named value preset to
@@ -1110,6 +1118,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Encode/decode only through `xenobot/utils/callbackcodec` (`<ns>|v1|<url-encoded>`, 64-byte cap). Never `strings.Split`.
 - `encodeCallbackData` returns `""` on overflow, which ships a dead button. Put user text in Redis behind a short token.
 - The staff namespace's history list is `a=rc&o=<offset>` (the `/staff` panel's Recent actions, and its Prev and Next).
+- The staff namespace's forward blocklist view is `a=bs&o=<offset>` (`staffActFwdBlocks`, the `/staff` panel's 🚷 Blocked
+  Sources row right under Recent actions, and its Prev and Next; `staff_forwardblock_panel.go`). It is read-only, 20 sources a
+  page (`staffFwdBlockPageSize`) with the list's action, and answers only a member of the fresh Staff Group who is also its
+  administrator (`staff_cb_admins_only` otherwise), the reader rule of `/fwdblocklist`, because it shows source titles; Back
+  returns to the panel. Writes stay with the commands and the settings Blocked sources page (`TestStaffFwdBlockListPress`).
   Paging uses an offset cursor, not a page number, so a page shrunk to the 3800-unit cap hides no entry: Next starts
   right after the last line shown. Callback data carries only numbers or tokens, never names or reasons, and the
   handler refuses an offset outside 0..`staffHistoryMaxOffset` as expired.
@@ -2710,7 +2723,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `settings_msg_line_pm_log`), a blank line, `settings_msg_hint_pm_options` and `settings_msg_hint_pm_log` (plan 22-07); one cell per family,
   two to a row, then one full-width toggle per option, then Back to Main and Close, rows `[2 2 1 1 2]` with the four families), a family's list (`a=hl&t=<family>`: its intro, the event lines (with the same mark) and
   `settings_msg_list_hint`; one cell per event, two to a row, then Back to the hub and Close, rows
-  `[2 2 2 1 2]` for the manual and the Automatic families, `[2 2 2]` for the Member requirements one and `[2 2 1 2]` for the Lockdown one) and an event's screen (`a=he&k=<code>`: the event's icon and bold name, its description, then the editor's part lines
+  `[2 2 2 1 2]` for the manual family, `[2 2 2 2 2]` for the Automatic one, `[2 2 2]` for the Member requirements one and `[2 2 1 2]` for the Lockdown one) and an event's screen (`a=he&k=<code>`: the event's icon and bold name, its description, then the editor's part lines
   `settings_edit_line_text`, `_media` and `_buttons` with `settingsEditStateWord`, the no-caption note for a sticker or a video
   note, then `settings_msg_line_silent` with `settingsStateWord`, for an event with a private copy spec (`eventPMSpecFor`) the private copy
   line `settings_msg_line_pm` (`settingsStateWord` of `settingsEditState.PMOn`, Phase 22) and, after a blank line each, the family's hint
@@ -2819,7 +2832,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   hub's option toggle `ho` 41, Full preview 38 (42 with `d=p`), Back to Main and Close 33, Main's cell 37 private and 33 group, with no field outside `a c u p t k d v`, and `d` only `p`, only on the private copy row and on the editor buttons of the private copy's screens, prompts and
   refusals, every one of which carries it (`TestSettingsMessagesCallbackBytes`, plan 22-08); every
   screen fits 3800 UTF-16 units in 8 languages with a 64-rune title, cells 20 code points, in the rows hub `[2 2 1 1 2]`, family list
-  `[2 2 2 1 2]` (manual and Automatic), `[2 2 2]` (Member requirements) and `[2 2 1 2]` (Lockdown), event screen `[1 1 1 1 1 1 2]` empty and `[2 2 2 2 2 1 1 2]` full (`[1 1 1 1 1 2]` and
+  `[2 2 2 1 2]` (manual), `[2 2 2 2 2]` (Automatic), `[2 2 2]` (Member requirements) and `[2 2 1 2]` (Lockdown), event screen `[1 1 1 1 1 1 2]` empty and `[2 2 2 2 2 1 1 2]` full (`[1 1 1 1 1 2]` and
   `[2 2 2 2 2 1 2]` for an event with no private copy spec, whose screen carries no `d`: since Phase 25 the test requires a spec, and the one
   `d` button, on every event of the manual, Automatic and Member requirements families and forbids both on every lockdown event,
   `settingsMsgFamilyPM`), private copy screen `[1 1 1 1 1 2]` empty and
@@ -4328,7 +4341,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `eventmsg.ValidEvent` and `eventmsg.ValidDest` (`xenobot/db/eventmsg/events.go`: today the seven manual events `ban`,
   `tban`, `kick`, `mute`, `tmute`, `unban`, `unmute`, then the five automatic events of Phase 23, `warn`
   (`EventWarn`), `warnlimit` (`EventWarnLimit`), `flood` (`EventFlood`), `blacklist` (`EventBlacklist`) and `fwdblock`
-  (`EventForwardBlock`), in that order in `Events`, then Phase 24's six screening notices, `captcha` (`EventCaptcha`, the
+  (`EventForwardBlock`), in that order in `Events`, then `fwddelete` (`EventForwardDelete`, the forward blocklist's deletion
+  notice, added after Phase 29), then Phase 24's six screening notices, `captcha` (`EventCaptcha`, the
   notice of a failed captcha), `aispam` (`EventAISpam`, the notice of an AI spam deletion), `mreqwarn` (`EventReqWarn`, the
   requirement warn and its warn-limit variants), `mreqkick` (`EventReqKick`), `mreqban` (`EventReqBan`) and `mreqmute`
   (`EventReqMute`), then Phase 25's five lockdown messages, `lockdown` (`EventLockdown`, the reply of a `/lockdown` that started
@@ -4359,7 +4373,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   Phase 29 plan 29-02, TUNE-08) holds a group's event-message options, one row per
   chat under the inline primary key `pk_chat_event_message_options`: `pm_details` (a private copy that was not delivered
   adds a Details button to the group message), `pm_log` (it leaves one line in the group's log channel), `plain_tone` (switches
-  uncustomised default group replies and private copies across all 23 events to neutral plain-tone wording), `updated_by` and
+  uncustomised default group replies and private copies across all 24 events to neutral plain-tone wording), `updated_by` and
   `updated_at`, every column `NOT NULL` with a zero default and no foreign key; a chat with no row has all three options off.
   `models.ChatEventMessageOptions` maps it with no `default:` tag. It is read by `eventmsg.GetFresh` right after the message
   rows into `Messages.Options` (`eventmsg.Options{PMDetails, PMLog, PlainTone}`), so it lives under the same `event_messages:<chat>` key
@@ -7836,7 +7850,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `TestSettingsMessagesAutoFamily` (`settings_messages_auto_test.go`, plan 23-03) drives the Automatic family through the real private
   menu, one `newSettingsMsgEnv` per subtest: the hub's bold 🤖 section with its Default lines and rows `[2 1 1 2]`, the list `a=hl&t=a`
   with five cells and rows `[2 2 1 2]` (since plan 24-04: seven lines, the AI spam notice reading Off, rows `[2 1 1 1 2]`, seven cells and
-  rows `[2 2 2 1 2]`), each event screen with the family's hint, its part rows and its Silent toggle (the AI spam notice's Notice line and
+  rows `[2 2 2 1 2]`; since the forward deletion notice, eight cells and rows `[2 2 2 2 2]`), each event screen with the family's hint, its part rows and its Silent toggle (the AI spam notice's Notice line and
   toggle); a typed text on
   the warn stored on its group row and read Custom on the hub; the flood's Silent press stored and read Silent; and, with the real
   locales, Full preview of the default warn limit (the presser's mention, 3/3 and the sample reason, no keyboard) and of a stored
@@ -7944,7 +7958,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `TestSettingsMessagesScreeningFamily` (`settings_messages_screening_test.go`, plan 24-04, about 2 s, one `newSettingsMsgEnv` per
   subtest, real presses of drawn buttons) drives the page side: `hub and lists` (the bold 🛂 section with four Default lines, the
   Automatic section's seven lines with the AI spam notice reading Off, rows `[2 1 1 1 2]`, the Member requirements list `[2 2 2]`, the
-  Automatic list `[2 2 2 1 2]`), `requirement screens` (the `rm` screen's text and buttons parts with no media part, no Silent switch, its
+  Automatic list `[2 2 2 2 2]` since the forward deletion notice), `requirement screens` (the `rm` screen's text and buttons parts with no media part, no Silent switch, its
   private copy row and hint, `rw` with its Silent switch, Set text drawing the prompt `Up to 3496`, a forged `hq` naming `rm` refused as an
   invalid request with nothing written), `ai notice` (the Notice line reading Off, the toggle's press storing Silent false on the aispam row,
   the hub then reading Default and Main counting it, a second press turning it off) and `previews` (real locales: a typed `rm` text whose
@@ -8346,7 +8360,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
 - Phase 29 test families (Plain tone switch across all 23 events & 18 PM copies and private Copy Settings page; TUNE-08, TUNE-09,
   MSG-11, EVT-10). The immutable MSG-11 golden `TestLegacyPhase29Baseline` (`xenobot/modules/phase29_legacy_request_test.go`, plan 29-01,
   pinning all 23 group defaults, all 18 PM defaults, and pre-copy target isolation across all 6 tuning areas and excluded tables) was
-  recorded alone on `ca060519` before any production change and is never re-recorded. Repository, migration, backup, and locale suites:
+  recorded alone on `ca060519` before any production change and is never re-recorded; an event added later is pinned in
+  `goldenPostP29GroupDefaults` and `goldenPostP29PMDefaults` beside it, so the frozen maps stay as recorded. Repository, migration, backup, and locale suites:
   `TestPlainToneOption` & `TestEventMsgValidateAndReplaceAll` (`xenobot/db/eventmsg`), `TestEventMessagePlainToneMigration*`
   (`xenobot/db/migrations`), `TestSetFloodActionPreserveOffAndGetFresh` (`xenobot/db/antiflood`), `TestReplaceLadder` (`xenobot/db/escalation`),
   `TestReplaceDefaultsAndShortcuts` (`xenobot/db/modtuning`), `TestReplaceAll` (`xenobot/db/advthresholds`),

@@ -761,11 +761,13 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_msg_ev_flood":       {16, 18},
 	"settings_msg_ev_blacklist":   {16, 18},
 	"settings_msg_ev_fwdblock":    {16, 18},
+	"settings_msg_ev_fwddelete":   {16, 18},
 	"settings_msg_desc_warn":      {140, 196},
 	"settings_msg_desc_warnlimit": {140, 196},
 	"settings_msg_desc_flood":     {140, 196},
 	"settings_msg_desc_blacklist": {140, 196},
 	"settings_msg_desc_fwdblock":  {140, 196},
+	"settings_msg_desc_fwddelete": {140, 196},
 	"settings_msg_wait_text_auto": {900, 1100},
 	"settings_msg_hint_auto":      {400, 480},
 	// The screening events (Phase 24, plan 24-04): the failed captcha and the AI spam notice in the Automatic family, the
@@ -1758,6 +1760,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 		// Phase 24 (plan 24-04): the failed captcha and the AI spam notice in the Automatic family, then the Member
 		// requirements family's cell and its four event cells.
 		{"🧩", "settings_msg_ev_captcha"}, {"🧠", "settings_msg_ev_aispam"},
+		// The forward blocklist's deletion notice, the Automatic family's eighth cell.
+		{"🗑", "settings_msg_ev_fwddelete"},
 		{"🛂", "settings_msg_fam_mreq"},
 		{"❗", "settings_msg_ev_mreqwarn"}, {"👢", "settings_msg_ev_mreqkick"}, {"⛔", "settings_msg_ev_mreqban"},
 		{"🔇", "settings_msg_ev_mreqmute"},

@@ -165,6 +165,8 @@ func TestEventPMSpecs(t *testing.T) {
 	// per-group cap bounds their copies.
 	automatic = append(automatic, eventmsg.EventCaptcha, eventmsg.EventAISpam, eventmsg.EventReqWarn,
 		eventmsg.EventReqKick, eventmsg.EventReqBan, eventmsg.EventReqMute)
+	// The forward blocklist's deletion notice (action none, or no restrict right) is automatic too.
+	automatic = append(automatic, eventmsg.EventForwardDelete)
 	if len(eventPMSpecs) != len(manual)+len(automatic) {
 		t.Fatalf("specs = %d, want the %d manual and %d automatic events", len(eventPMSpecs), len(manual), len(automatic))
 	}
@@ -183,7 +185,7 @@ func TestEventPMSpecs(t *testing.T) {
 	if _, ok := eventPMSpecFor("warning"); ok {
 		t.Fatal("spec of an unknown event exists, want none")
 	}
-	// Phase 25 (D-04, D-35): no lockdown event has a private copy; the count above stays eighteen.
+	// Phase 25 (D-04, D-35): no lockdown event has a private copy; the count above stays nineteen.
 	for _, event := range []string{
 		eventmsg.EventLockdown,
 		eventmsg.EventLockJoinSurge,

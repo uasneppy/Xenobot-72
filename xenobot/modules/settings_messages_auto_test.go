@@ -67,7 +67,7 @@ func TestSettingsMessagesAutoFamily(t *testing.T) {
 			t.Errorf("the Automatic list %q lacks its intro or hint", text)
 		}
 		settingsMsgWantAutoStates(t, text, nil)
-		settingsMsgWantWidths(t, "the Automatic list", keyboard, 2, 2, 2, 1, 2)
+		settingsMsgWantWidths(t, "the Automatic list", keyboard, 2, 2, 2, 2, 2)
 		if back := settingsButtonFields(t, keyboard[4][0]); back["a"] != settingsActOpen || back["p"] != settingsPageMessages {
 			t.Errorf("the Automatic list's Back carries %v, want the hub", back)
 		}
