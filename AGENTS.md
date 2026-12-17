@@ -6481,6 +6481,18 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   and a preview send it zero, a plain message. Rolling
   deploy caveat (accepted, like the others here): a replica on the previous code sends a type 9 welcome as its text
   only (`Unknown message type 9, falling back to text`) until it is replaced.
+- No keyboard, no `reply_markup` (the media sender): `media.Options.Keyboard` and `media.GreetingMessage.Keyboard` are
+  `*gotgbot.InlineKeyboardMarkup`, and nil means no keyboard. Every send in `xenobot/utils/media/sender.go` passes
+  `opts.replyMarkup()`, which returns the nil `gotgbot.ReplyMarkup` interface for a nil keyboard. Never assign the
+  pointer to a `ReplyMarkup` field directly: a nil pointer inside the interface passes gotgbot's
+  `opts.ReplyMarkup == nil` check and goes out as `reply_markup=null`, which Telegram refuses (400 "Object expected as
+  reply markup"). Before this rule every custom event message with no bot row and no stored buttons was refused: Full
+  preview answered `settings_edit_preview_failed` after its header line, and the group send fell back to the default
+  text (`eventMessageRefused`). An empty `&gotgbot.InlineKeyboardMarkup{}` encodes as `{}`, which Telegram accepts. A
+  hand-written `gotgbot.BotClient` fake sees the params map, where the nil pointer reads as no keyboard, so the request
+  is proven on the wire by `TestSendWithoutKeyboardSendsNoReplyMarkup` and `TestSendWithKeyboardSendsIt`
+  (`sender_wire_test.go`, gotgbot's own client against an `httptest` server), and `settingsMsgNoKeyboardField` in
+  `TestSettingsMessagesPreview` fails on a `reply_markup` key of any value.
 - One setting, one code path (the settings menu): every setting the menu changes has one apply function beside its
   command (`applyCaptchaTimeout` in `captcha.go` first), which holds the validation, the refusals, the repository write
   and its `cache.DeleteCache`, and returns a typed result (`captchaApplyResult`: outcome, the locale key the command

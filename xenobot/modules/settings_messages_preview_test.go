@@ -3,6 +3,7 @@
 package modules
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -72,6 +73,16 @@ func settingsMsgSentKeyboard(t *testing.T, params map[string]any) [][]gotgbot.In
 	return markup.InlineKeyboard
 }
 
+// settingsMsgNoKeyboardField fails the test when decoded send parameters carry a reply_markup field at all.
+// A message with no buttons has to leave the field out: a null one is refused by Telegram (400 "Object
+// expected as reply markup"), which settingsMsgSentKeyboard reads as no keyboard.
+func settingsMsgNoKeyboardField(t *testing.T, params map[string]any, what string) {
+	t.Helper()
+	if markup, sent := params["reply_markup"]; sent {
+		t.Errorf("%s sends reply_markup %v, want the field left out", what, markup)
+	}
+}
+
 func TestSettingsMessagesPreview(t *testing.T) {
 	env := newSettingsMsgEnv(t)
 	settingsEditFakeSends(env.settingsEnv)
@@ -123,6 +134,7 @@ func TestSettingsMessagesPreview(t *testing.T) {
 		if keyboard := settingsMsgSentKeyboard(t, params); len(keyboard) != 0 {
 			t.Errorf("Full preview of the ban carries a keyboard: %+v", keyboard)
 		}
+		settingsMsgNoKeyboardField(t, params, "Full preview of the ban")
 		if _, text := settingsMsgPreviewContent(t, env, admin, "bn", settingsEditPartText); fmt.Sprint(text["text"]) != want {
 			t.Errorf("Preview text of the ban = %q, want %q", text["text"], want)
 		}
@@ -175,6 +187,22 @@ func TestSettingsMessagesPreview(t *testing.T) {
 		}
 	})
 
+	t.Run("a photo with no buttons is one send with no keyboard field", func(t *testing.T) {
+		ctx := context.Background()
+		if err := eventmsg.SetText(ctx, env.chat.Id, eventmsg.EventWarnLimit, eventmsg.DestGroup, "Limit for {first}", 1); err != nil {
+			t.Fatalf("seed the warn limit text: %v", err)
+		}
+		if err := eventmsg.SetMedia(ctx, env.chat.Id, eventmsg.EventWarnLimit, eventmsg.DestGroup, "limit-photo", db.PHOTO, 1); err != nil {
+			t.Fatalf("seed the warn limit media: %v", err)
+		}
+		method, params := settingsMsgPreviewContent(t, env, admin, "wl", "")
+		if caption := fmt.Sprint(params["caption"]); method != "sendPhoto" || fmt.Sprint(params["photo"]) != "limit-photo" ||
+			caption != "Limit for "+html.EscapeString(admin.FirstName) {
+			t.Errorf("Full preview of the warn limit = %s %v caption %q, want sendPhoto limit-photo with the filled caption", method, params["photo"], caption)
+		}
+		settingsMsgNoKeyboardField(t, params, "Full preview of the warn limit")
+	})
+
 	t.Run("Silent on still previews the message the event would post", func(t *testing.T) {
 		settingsMsgSeed(t, env.chat.Id, eventmsg.EventKick, "Kicked {first}", true)
 		if _, params := settingsMsgPreviewContent(t, env, admin, "kk", ""); fmt.Sprint(params["text"]) != "Kicked "+html.EscapeString(admin.FirstName) {
@@ -223,14 +251,15 @@ func TestSettingsMessagesPreview(t *testing.T) {
 		if keyboard := settingsMsgSentKeyboard(t, params); len(keyboard) != 0 {
 			t.Errorf("Full preview of the default ban carries %+v, want no keyboard", keyboard)
 		}
+		settingsMsgNoKeyboardField(t, params, "Full preview of the default ban")
 	})
 
 	// Nothing reached the group, nothing was written, queued or deleted, and no wait was made.
 	if calls := settingsEditNewSends(env.settingsEnv, env.chat.Id, groupMark, false); len(calls) != 0 {
 		t.Errorf("the previews sent %d messages into the group, want none: %+v", len(calls), calls)
 	}
-	if n := settingsMsgRows(t, env.chat.Id); n != 4 {
-		t.Errorf("the chat has %d event message rows after the previews, want the 4 seeded", n)
+	if n := settingsMsgRows(t, env.chat.Id); n != 5 {
+		t.Errorf("the chat has %d event message rows after the previews, want the 5 seeded", n)
 	}
 	if got := queued() - queuedBefore; got != 0 {
 		t.Errorf("the previews queued %d deletions, want none", got)

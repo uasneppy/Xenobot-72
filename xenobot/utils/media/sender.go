@@ -65,6 +65,16 @@ type Options struct {
 	AllowWithoutReply bool
 }
 
+// replyMarkup is the keyboard as gotgbot's ReplyMarkup. No keyboard has to be the nil interface: a nil
+// *InlineKeyboardMarkup inside the interface passes gotgbot's nil check and goes out as
+// reply_markup=null, which Telegram refuses (400 "Object expected as reply markup").
+func (o Options) replyMarkup() gotgbot.ReplyMarkup {
+	if o.Keyboard == nil {
+		return nil
+	}
+	return o.Keyboard
+}
+
 func Send(b *gotgbot.Bot, content Content, opts Options) (*gotgbot.Message, error) {
 	return SendWithContext(context.Background(), b, content, opts)
 }
@@ -123,7 +133,7 @@ func sendText(ctx context.Context, b *gotgbot.Bot, content Content, opts Options
 		LinkPreviewOptions: &gotgbot.LinkPreviewOptions{
 			IsDisabled: !opts.WebPreview,
 		},
-		ReplyMarkup:         opts.Keyboard,
+		ReplyMarkup:         opts.replyMarkup(),
 		ReplyParameters:     replyParams,
 		ProtectContent:      opts.IsProtected,
 		DisableNotification: opts.NoNotif,
@@ -152,11 +162,11 @@ func sendCaptioned(ctx context.Context, b *gotgbot.Bot, content Content, opts Op
 	)
 	switch content.MsgType {
 	case db.PHOTO:
-		msg, err = b.SendPhotoWithContext(ctx, opts.ChatID, file, &gotgbot.SendPhotoOpts{ReplyParameters: replyParams, ParseMode: parseMode, ReplyMarkup: opts.Keyboard, Caption: content.Text, ShowCaptionAboveMedia: content.CaptionAbove, ProtectContent: opts.IsProtected, DisableNotification: opts.NoNotif, MessageThreadId: opts.ThreadID})
+		msg, err = b.SendPhotoWithContext(ctx, opts.ChatID, file, &gotgbot.SendPhotoOpts{ReplyParameters: replyParams, ParseMode: parseMode, ReplyMarkup: opts.replyMarkup(), Caption: content.Text, ShowCaptionAboveMedia: content.CaptionAbove, ProtectContent: opts.IsProtected, DisableNotification: opts.NoNotif, MessageThreadId: opts.ThreadID})
 	case db.VIDEO:
-		msg, err = b.SendVideoWithContext(ctx, opts.ChatID, file, &gotgbot.SendVideoOpts{ReplyParameters: replyParams, ParseMode: parseMode, ReplyMarkup: opts.Keyboard, Caption: content.Text, ShowCaptionAboveMedia: content.CaptionAbove, ProtectContent: opts.IsProtected, DisableNotification: opts.NoNotif, MessageThreadId: opts.ThreadID})
+		msg, err = b.SendVideoWithContext(ctx, opts.ChatID, file, &gotgbot.SendVideoOpts{ReplyParameters: replyParams, ParseMode: parseMode, ReplyMarkup: opts.replyMarkup(), Caption: content.Text, ShowCaptionAboveMedia: content.CaptionAbove, ProtectContent: opts.IsProtected, DisableNotification: opts.NoNotif, MessageThreadId: opts.ThreadID})
 	default:
-		msg, err = b.SendAnimationWithContext(ctx, opts.ChatID, file, &gotgbot.SendAnimationOpts{ReplyParameters: replyParams, ParseMode: parseMode, ReplyMarkup: opts.Keyboard, Caption: content.Text, ShowCaptionAboveMedia: content.CaptionAbove, ProtectContent: opts.IsProtected, DisableNotification: opts.NoNotif, MessageThreadId: opts.ThreadID})
+		msg, err = b.SendAnimationWithContext(ctx, opts.ChatID, file, &gotgbot.SendAnimationOpts{ReplyParameters: replyParams, ParseMode: parseMode, ReplyMarkup: opts.replyMarkup(), Caption: content.Text, ShowCaptionAboveMedia: content.CaptionAbove, ProtectContent: opts.IsProtected, DisableNotification: opts.NoNotif, MessageThreadId: opts.ThreadID})
 	}
 	return resolveSendResult(msg, err, opts.ChatID, kind, sentAt)
 }
@@ -180,11 +190,11 @@ func sendFile(ctx context.Context, b *gotgbot.Bot, content Content, opts Options
 	)
 	switch content.MsgType {
 	case db.DOCUMENT:
-		msg, err = b.SendDocumentWithContext(ctx, opts.ChatID, file, &gotgbot.SendDocumentOpts{ReplyParameters: replyParams, ParseMode: parseMode, ReplyMarkup: opts.Keyboard, Caption: content.Text, ProtectContent: opts.IsProtected, DisableNotification: opts.NoNotif, MessageThreadId: opts.ThreadID})
+		msg, err = b.SendDocumentWithContext(ctx, opts.ChatID, file, &gotgbot.SendDocumentOpts{ReplyParameters: replyParams, ParseMode: parseMode, ReplyMarkup: opts.replyMarkup(), Caption: content.Text, ProtectContent: opts.IsProtected, DisableNotification: opts.NoNotif, MessageThreadId: opts.ThreadID})
 	case db.AUDIO:
-		msg, err = b.SendAudioWithContext(ctx, opts.ChatID, file, &gotgbot.SendAudioOpts{ReplyParameters: replyParams, ParseMode: parseMode, ReplyMarkup: opts.Keyboard, Caption: content.Text, ProtectContent: opts.IsProtected, DisableNotification: opts.NoNotif, MessageThreadId: opts.ThreadID})
+		msg, err = b.SendAudioWithContext(ctx, opts.ChatID, file, &gotgbot.SendAudioOpts{ReplyParameters: replyParams, ParseMode: parseMode, ReplyMarkup: opts.replyMarkup(), Caption: content.Text, ProtectContent: opts.IsProtected, DisableNotification: opts.NoNotif, MessageThreadId: opts.ThreadID})
 	default:
-		msg, err = b.SendVoiceWithContext(ctx, opts.ChatID, file, &gotgbot.SendVoiceOpts{ReplyParameters: replyParams, ParseMode: parseMode, ReplyMarkup: opts.Keyboard, Caption: content.Text, ProtectContent: opts.IsProtected, DisableNotification: opts.NoNotif, MessageThreadId: opts.ThreadID})
+		msg, err = b.SendVoiceWithContext(ctx, opts.ChatID, file, &gotgbot.SendVoiceOpts{ReplyParameters: replyParams, ParseMode: parseMode, ReplyMarkup: opts.replyMarkup(), Caption: content.Text, ProtectContent: opts.IsProtected, DisableNotification: opts.NoNotif, MessageThreadId: opts.ThreadID})
 	}
 	return resolveSendResult(msg, err, opts.ChatID, kind[1], sentAt)
 }
@@ -208,9 +218,9 @@ func sendUncaptioned(ctx context.Context, b *gotgbot.Bot, content Content, opts 
 		file   = gotgbot.InputFileByID(content.FileID)
 	)
 	if content.MsgType == db.STICKER {
-		msg, err = b.SendStickerWithContext(ctx, opts.ChatID, file, &gotgbot.SendStickerOpts{ReplyParameters: replyParams, ReplyMarkup: opts.Keyboard, ProtectContent: opts.IsProtected, DisableNotification: opts.NoNotif, MessageThreadId: opts.ThreadID})
+		msg, err = b.SendStickerWithContext(ctx, opts.ChatID, file, &gotgbot.SendStickerOpts{ReplyParameters: replyParams, ReplyMarkup: opts.replyMarkup(), ProtectContent: opts.IsProtected, DisableNotification: opts.NoNotif, MessageThreadId: opts.ThreadID})
 	} else {
-		msg, err = b.SendVideoNoteWithContext(ctx, opts.ChatID, file, &gotgbot.SendVideoNoteOpts{ReplyParameters: replyParams, ReplyMarkup: opts.Keyboard, ProtectContent: opts.IsProtected, DisableNotification: opts.NoNotif, MessageThreadId: opts.ThreadID})
+		msg, err = b.SendVideoNoteWithContext(ctx, opts.ChatID, file, &gotgbot.SendVideoNoteOpts{ReplyParameters: replyParams, ReplyMarkup: opts.replyMarkup(), ProtectContent: opts.IsProtected, DisableNotification: opts.NoNotif, MessageThreadId: opts.ThreadID})
 	}
 	return resolveSendResult(msg, err, opts.ChatID, kind[1], sentAt)
 }
