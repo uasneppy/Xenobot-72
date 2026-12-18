@@ -6694,7 +6694,13 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   card (`offerFilterOverwrite`), a lost insert race (`filterRaced`) is replied as a success exactly as before, and the success splice
   of the keyword is escaped with `html.EscapeString` in the `/filter` and `/stop` replies (it was raw, so Telegram refused the
   reply for a keyword with `<` or `&`; a plain keyword gives the same bytes, so the goldens hold;
-  `TestFilterAndNoteConfirmationsEscapeTheName`). `UpdateFilter` (the overwrite callback), `RemoveAllFilters` (`/stopall`) and the backup import are
+  `TestFilterAndNoteConfirmationsEscapeTheName`). `/filters` and `/blacklists` (with `/blocklists`) build their reply with
+  `formatting.CodeListMessages(header, names)`: a list that fits one message is the same bytes as before (the goldens
+  hold), and a list over `formatting.MaxMessageLength` UTF-16 units goes out as several replies to the same message,
+  each starting with the header and cut only between two names, never inside a tag or an entity; a stored name too long
+  for one message is shortened before escaping and ends with an ellipsis. Do not use `formatting.SplitMessage` for HTML
+  lists: it cuts at any line break and inside a long line (`TestCodeListMessages`,
+  `TestFiltersAndBlacklistsSplitLongLists`). `UpdateFilter` (the overwrite callback), `RemoveAllFilters` (`/stopall`) and the backup import are
   other writes and are not on the apply functions. `filter_list` and `filters_optimized` are not in `skipLocal`: another replica can
   serve the old list for up to `CACHE_LOCAL_TTL`, exactly as after the commands. `TestLegacyFilterRequests` pins every request and
   stored row of the three commands and is never re-recorded. `/filter` refuses a keyword of exactly one code point outside

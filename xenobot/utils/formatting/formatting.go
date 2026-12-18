@@ -173,6 +173,63 @@ func splitUTF16(s string, limit int) []string {
 	return parts
 }
 
+// CodeListMessages renders header and, under it, one " - <code>name</code>" line for each name, escaped for
+// HTML, and cuts the result into messages of at most MaxMessageLength UTF-16 code units each. SplitMessage
+// cuts at any line break and inside a line that is too long, which can fall inside a tag or an entity; this
+// cuts only between two names, also when a stored name holds a line break. Every message starts with header.
+// A name whose line does not fit one message is shortened before it is escaped and ends with an ellipsis.
+// A list that fits one message comes back as that one message, and no names give header alone.
+func CodeListMessages(header string, names []string) []string {
+	const (
+		before = "\n - <code>"
+		after  = "</code>"
+	)
+	headerUnits := utf16Len(header)
+	room := MaxMessageLength - headerUnits - utf16Len(before) - utf16Len(after)
+
+	parts := make([]string, 0, 1)
+	var current strings.Builder
+	current.WriteString(header)
+	units, lines := headerUnits, 0
+	for _, name := range names {
+		line := before + escapeToFit(name, room) + after
+		lineUnits := utf16Len(line)
+		if lines > 0 && units+lineUnits > MaxMessageLength {
+			parts = append(parts, current.String())
+			current.Reset()
+			current.WriteString(header)
+			units, lines = headerUnits, 0
+		}
+		current.WriteString(line)
+		units += lineUnits
+		lines++
+	}
+	return append(parts, current.String())
+}
+
+// escapeToFit is name escaped for HTML when that takes at most room UTF-16 code units, and otherwise the
+// longest start of name whose escaped form, with an ellipsis after it, takes at most room. The cut is made
+// in the name and not in its escaped form, so it never falls inside an entity.
+func escapeToFit(name string, room int) string {
+	escaped := html.EscapeString(name)
+	if utf16Len(escaped) <= room {
+		return escaped
+	}
+	const ellipsis = "…"
+	var b strings.Builder
+	units := utf16Len(ellipsis)
+	for _, r := range name {
+		piece := html.EscapeString(string(r))
+		pieceUnits := utf16Len(piece)
+		if units+pieceUnits > room {
+			break
+		}
+		b.WriteString(piece)
+		units += pieceUnits
+	}
+	return b.String() + ellipsis
+}
+
 func MentionHtml(userId int64, name string) string {
 	return MentionUrl(fmt.Sprintf("tg://user?id=%d", userId), name)
 }
