@@ -112,10 +112,7 @@ func parseFedBanJSON(data []byte) ([]models.FederationBan, error) {
 			return nil, err
 		}
 	}
-	for {
-		if array && !decoder.More() {
-			break
-		}
+	for !array || decoder.More() {
 		var row map[string]any
 		if err := decoder.Decode(&row); err != nil {
 			if err == io.EOF && !array {
