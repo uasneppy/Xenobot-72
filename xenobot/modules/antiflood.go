@@ -170,6 +170,31 @@ func (a *antifloodStruct) adminCheckWithTimeout(b *gotgbot.Bot, chatId, userId i
 	}
 }
 
+// floodChatKey is the key of a chat's latest-sender entry in syncHelperMap. User 0 is no sender, so
+// it never meets a member's counter.
+func floodChatKey(chatId int64) floodKey {
+	return floodKey{chatId: chatId}
+}
+
+// noteFloodSender records userId as the sender of the chat's latest message and, when the message
+// before it came from someone else, drops that sender's counter: the flood limit is on messages in a
+// row, so a message from anyone else starts a member's count over (review B3). checkFlood calls it
+// for every message of a chat with antiflood on, counted or not. The entry is a *floodControl that
+// holds only the sender and the time, so the cleaner forgets it like a counter once the chat has
+// been quiet for 10 minutes, and no counter of the chat is younger than its entry.
+func (a *antifloodStruct) noteFloodSender(chatId, userId int64) {
+	if userId == 0 {
+		return
+	}
+	prev, loaded := a.syncHelperMap.Swap(floodChatKey(chatId), &floodControl{userId: userId, lastActivity: time.Now().Unix()})
+	if !loaded {
+		return
+	}
+	if last, ok := prev.(*floodControl); ok && last != nil && last.userId != userId {
+		a.syncHelperMap.Delete(floodKey{chatId: chatId, userId: last.userId})
+	}
+}
+
 func (a *antifloodStruct) updateFlood(chatId, userId, msgId int64) (shouldPunish bool, floodCrc floodControl, floodSettings *db.AntifloodSettings) {
 	floodSettings = antiflood.GetFlood(chatId)
 	shouldPunish, floodCrc = a.updateFloodWithSettings(chatId, userId, msgId, floodSettings)
@@ -258,11 +283,6 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 	if user == nil {
 		return ext.ContinueGroups
 	}
-	// Linked-channel auto-forwards are the group's own channel posts, and their
-	// sender ID is a channel, which restrictChatMember/banChatMember reject.
-	if user.IsAnonymousAdmin() || user.IsLinkedChannel() {
-		return ext.ContinueGroups
-	}
 	msg := ctx.EffectiveMessage
 
 	chatId := chat.Id
@@ -275,6 +295,15 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	userId := user.Id()
 
+	// Linked-channel auto-forwards are the group's own channel posts, and their
+	// sender ID is a channel, which restrictChatMember/banChatMember reject. They and an
+	// anonymous admin's messages are never counted, but like every sender's message they
+	// end the run of whoever wrote before them.
+	if user.IsAnonymousAdmin() || user.IsLinkedChannel() {
+		antifloodModule.noteFloodSender(chatId, userId)
+		return ext.ContinueGroups
+	}
+
 	// An album counts once: its first item is a message like any other, and the rest of
 	// the same media group are skipped (MAL-10). Every item used to be skipped, so albums
 	// never counted at all.
@@ -282,14 +311,20 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.ContinueGroups
 	}
 
+	// The limit is on messages in a row: the sender is noted for an exempt or approved sender too,
+	// so an admin's reply starts a member's count over. It is noted after the lookups, right before
+	// the counter is updated, so the two stay in step however long a lookup takes.
 	if antifloodModule.userIsFloodExempt(b, chatId, userId) {
+		antifloodModule.noteFloodSender(chatId, userId)
 		return ext.ContinueGroups
 	}
 
 	if chat_status.IsApprovedForUpdate(b, ctx, chatId, userId) {
+		antifloodModule.noteFloodSender(chatId, userId)
 		return ext.ContinueGroups
 	}
 
+	antifloodModule.noteFloodSender(chatId, userId)
 	flooded, floodCrc := antifloodModule.updateFloodWithSettings(chatId, userId, msg.MessageId, flood)
 	if !flooded {
 		return ext.ContinueGroups
