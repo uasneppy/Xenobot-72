@@ -44,6 +44,7 @@ func TestNormalizeDoc(t *testing.T) {
 		"empty title":    {"   ", []byte("x")},
 		"title too long": {strings.Repeat("t", MaxTitleRunes+1), []byte("x")},
 		"empty data":     {"ok", nil},
+		"blank data":     {"ok", []byte(" \n\t \r\n ")},
 		"data too large": {"ok", make([]byte, MaxDocBytes+1)},
 		"invalid utf-8":  {"ok", []byte{0xff, 0xfe, 'x'}},
 		"cyrillic title": {strings.Repeat("б", MaxTitleRunes+1), []byte("x")},
@@ -82,6 +83,49 @@ func TestSplitChunks(t *testing.T) {
 	// Exactly one window stays one chunk.
 	if got := SplitChunks(strings.Repeat("a", 1500)); len(got) != 1 {
 		t.Fatalf("1500 runes made %d chunks, want 1", len(got))
+	}
+}
+
+// TestKnowledgeBaseLeavesOutBlankChunks (review B21): a window of nothing but whitespace is never a chunk, so a
+// document with a long blank tail or gap stores only chunks the embedding call accepts, and a blank document
+// stores nothing.
+func TestKnowledgeBaseLeavesOutBlankChunks(t *testing.T) {
+	for _, blank := range []string{"", "   ", " \n\t\r\n", strings.Repeat(" ", 4000)} {
+		if got := SplitChunks(blank); len(got) != 0 {
+			t.Fatalf("blank text of %d runes made %d chunks, want none", utf8.RuneCountInString(blank), len(got))
+		}
+	}
+	tail := "the bunker opens at six" + strings.Repeat("\n", 4000)
+	if got := SplitChunks(tail); len(got) != 1 || !strings.HasPrefix(got[0], "the bunker opens at six") {
+		t.Fatalf("a text with a blank tail made %d chunks, want the one with the words", len(got))
+	}
+	// Windows: [0,1500) letters, [1350,2850) letters then spaces, [2700,4200) spaces only, [4050,4504) spaces then "tail".
+	gap := strings.Repeat("a", 1500) + strings.Repeat(" ", 3000) + "tail"
+	got := SplitChunks(gap)
+	if len(got) != 3 || !strings.HasSuffix(got[2], "tail") {
+		t.Fatalf("a text with a blank gap made %d chunks, want 3 ending in the tail", len(got))
+	}
+	for i, c := range got {
+		if strings.TrimSpace(c) == "" {
+			t.Fatalf("chunk %d is blank", i)
+		}
+	}
+
+	ctx := context.Background()
+	chatID := kbChat(t, 7)
+	if _, ids, result, err := Add(ctx, chatID, "Blank", []byte(" \n \n "), 1); err == nil || len(ids) != 0 {
+		t.Fatalf("Add of a blank document = %v, %v, %v; want it refused", ids, result, err)
+	}
+	if n, err := Count(ctx, chatID); err != nil || n != 0 {
+		t.Fatalf("Count after the refused blank document = %d, %v", n, err)
+	}
+	_, ids, result, err := Add(ctx, chatID, "Tail", []byte(tail), 1)
+	if err != nil || result != Added || len(ids) != 1 {
+		t.Fatalf("Add of a document with a blank tail = %v, %v, %v; want one chunk", ids, result, err)
+	}
+	var rows []models.ChatKBChunk
+	if err := db.DB.Where("chat_id = ?", chatID).Find(&rows).Error; err != nil || len(rows) != 1 || strings.TrimSpace(rows[0].Text) == "" {
+		t.Fatalf("stored chunk rows = %d, %v; want the one with the words", len(rows), err)
 	}
 }
 

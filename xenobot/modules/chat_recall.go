@@ -336,6 +336,9 @@ func runKnowledgeEmbedSweepCycle(ctx context.Context) {
 			next = chunk.ID - 1
 			break
 		}
+		if strings.TrimSpace(chunk.Text) == "" {
+			continue // never embeddable: no offer, no queue slot
+		}
 		ok, known := live[chunk.ChatID]
 		if !known {
 			ok = chatRecallSwitchesOn(record, chunk.ChatID, chatRecallConvFresh)
@@ -508,6 +511,12 @@ func chatEmbedProcessRecall(ctx, root context.Context, client *redis.Client, tas
 func chatEmbedProcessKnowledge(ctx, root context.Context, client *redis.Client, task chatEmbedTask) {
 	fields := log.Fields{"chat_id": task.chatID}
 
+	if strings.TrimSpace(task.kbText) == "" {
+		// The embedding call refuses blank text, so a blank chunk (stored before blank documents and
+		// windows were refused) is dropped before it can spend a unit of the budget.
+		showsUpCount(&chatEmbedShedCount, "embed", "shed")
+		return
+	}
 	if !chatEmbedReserve(client, task.chatID) {
 		return
 	}

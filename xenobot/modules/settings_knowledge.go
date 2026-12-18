@@ -229,6 +229,11 @@ func settingsKnowledgeTyped(r *settingsInputReply, _ settingsListPart) {
 		r.refuse(r.text("settings_kb_refuse_utf8"))
 		return
 	}
+	if strings.TrimSpace(string(data)) == "" {
+		// A blank file would store chunks that can never be embedded.
+		r.refuse(r.text("settings_entries_refuse_blank"))
+		return
+	}
 	if title == "" || utf8.RuneCountInString(title) > knowledgebase.MaxTitleRunes {
 		r.refuse(r.text("settings_kb_refuse_title", i18n.TranslationParams{"max": knowledgebase.MaxTitleRunes}))
 		return

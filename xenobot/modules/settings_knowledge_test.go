@@ -144,6 +144,10 @@ func TestSettingsKnowledgeAddFileAndRefusals(t *testing.T) {
 			return []byte{0xff, 0xfe, 'x'}, "", nil
 		case "dlfail":
 			return nil, "getFile failed", errors.New("telegram getFile: down")
+		case "blank":
+			return []byte(" \n\t \r\n  "), "", nil
+		case "empty":
+			return nil, "", nil
 		default:
 			return []byte("the bunker opens at six on saturday"), "", nil
 		}
@@ -193,6 +197,15 @@ func TestSettingsKnowledgeAddFileAndRefusals(t *testing.T) {
 	sayDoc("dlfail", "notes.txt", 10)
 	settingsListDoorReply(t, env, admin, before, "settings_kb_refuse_download")
 	waitKept()
+
+	// Review B21: a file of nothing but whitespace (or of no bytes) is refused as blank, not stored as a chunk
+	// that can never be embedded.
+	for _, fileID := range []string{"blank", "empty"} {
+		before = len(env.fake.sentTo(admin.Id))
+		sayDoc(fileID, "notes.txt", 10)
+		settingsListDoorReply(t, env, admin, before, "settings_entries_refuse_blank")
+		waitKept()
+	}
 
 	if docs, _ := knowledgebase.List(context.Background(), env.chat.Id); len(docs) != 0 {
 		t.Fatalf("refusals stored %+v", docs)

@@ -74,29 +74,36 @@ const (
 )
 
 // NormalizeDoc trims and collapses the title to 1..40 runes and validates the data (1 byte
-// to MaxDocBytes, valid UTF-8), returning the title and its text chunks.
+// to MaxDocBytes, valid UTF-8, not blank), returning the title and its text chunks.
 func NormalizeDoc(title string, data []byte) (string, []string, error) {
 	title = strings.Join(strings.Fields(title), " ")
 	if title == "" || utf8.RuneCountInString(title) > MaxTitleRunes {
 		return "", nil, ErrInvalidDoc
 	}
-	if len(data) == 0 || len(data) > MaxDocBytes || !utf8.Valid(data) {
+	if len(data) == 0 || len(data) > MaxDocBytes || !utf8.Valid(data) || strings.TrimSpace(string(data)) == "" {
 		return "", nil, ErrInvalidDoc
 	}
 	return title, SplitChunks(string(data)), nil
 }
 
 // SplitChunks windows text into about-1,500-rune chunks stepping 1,350 runes (150 runes of
-// overlap), never splitting a rune. A text of at most one window is one chunk.
+// overlap), never splitting a rune. A text of at most one window is one chunk. A window of
+// nothing but whitespace is left out (a blank text gives no chunk): the embedding call
+// refuses blank text, so such a chunk could never get its embedding.
 func SplitChunks(text string) []string {
 	runes := []rune(text)
 	if len(runes) <= chunkRunes {
+		if strings.TrimSpace(text) == "" {
+			return nil
+		}
 		return []string{text}
 	}
 	var out []string
 	for start := 0; start < len(runes); start += chunkStep {
 		end := min(start+chunkRunes, len(runes))
-		out = append(out, string(runes[start:end]))
+		if chunk := string(runes[start:end]); strings.TrimSpace(chunk) != "" {
+			out = append(out, chunk)
+		}
 		if end == len(runes) {
 			break
 		}

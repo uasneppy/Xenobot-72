@@ -8749,6 +8749,12 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     `/reset`, and Conversations Off. Its Add gate (and the typed re-check) refuses while recall is off or the key is missing.
     The cap text `settings_kb_full` carries `{max}`, so every place that shows it renders it through `settingsKnowledgeCapText`, the
     typed end at a full store included (`r.endWith`, not `r.end`, which fills no placeholder): `TestSettingsKnowledgeTypedFullNamesTheCap`.
+    A blank document is never stored, because the embed call refuses blank text and such a chunk could never get its embedding: the
+    door refuses a file of nothing but whitespace with `settings_entries_refuse_blank` (wait kept), `NormalizeDoc` returns
+    `ErrInvalidDoc` for it, and `SplitChunks` leaves out a window of only whitespace. `chatEmbedProcessKnowledge` drops a blank chunk
+    before `chatEmbedReserve` and `runKnowledgeEmbedSweepCycle` never offers one, so a blank row stored earlier spends no `emb:b` unit
+    (such rows are not deleted): `TestKnowledgeBaseLeavesOutBlankChunks`, `TestKnowledgeBlankChunkCostsNothing`,
+    `TestSettingsKnowledgeAddFileAndRefusals`.
   - **Picture descriptions (P50-06):** `chatCaptionQueue` (`chat_caption.go`, 1 worker, cap 16) on a photo, a static sticker or a
     still preview frame from `chatExtractMediaRef`'s family (never a document, audio or file; albums first item only through the
     `cap:album` gate), budget `cap:b` 30/chat/hr and 600/hr global: the group's provider answers strict JSON
