@@ -7173,6 +7173,11 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   owned by root and readable, so the bot cannot write there; it writes nothing to disk but a temporary file in the
   system temporary directory (a long `/approved` list). Keep `HTTP_PORT` at 1024 or above, or let the container runtime
   allow low ports, because a non-root process may not be able to bind one.
+- `scripts/backup_database.sh` (`make backup-db`) never prints the value of `DATABASE_URL`, which holds the database
+  password: its restore hint names the variable. It writes the dumps to `./backups/`, which `.gitignore` (`/backups/`)
+  and `.dockerignore` (`backups/`) keep out of commits and Docker build contexts
+  (`TestBackupScriptNeverPrintsTheDatabaseAddress` and `TestBackupFolderIsIgnored` in `backup_script_test.go`).
+  A script prints a secret's variable name, never its value.
 - Defaults that surprise: `ENABLE_CHAT=false` (group conversations are off on the whole server until it is set, and then
   each group's owner still turns them on; it is also the kill switch of the message log and the brief commands, which the owner's
   Message log switch then turns on per group; `CHAT_ANTHROPIC_MODEL` and `CHAT_GEMINI_MODEL` are separate from

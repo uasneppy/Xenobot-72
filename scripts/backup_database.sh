@@ -50,6 +50,7 @@ echo "✅ Backup created successfully!"
 echo "   Size: $BACKUP_SIZE"
 echo ""
 echo "📋 To restore this backup if needed:"
-echo "   gunzip -c $BACKUP_FILE | psql $DATABASE_URL"
+# Print the variable's name, never its value: the address holds the database password.
+echo "   gunzip -c $BACKUP_FILE | psql \"\$DATABASE_URL\""
 echo ""
 echo "⚠️  Keep this backup safe until migration is verified in production"
