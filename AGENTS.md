@@ -8756,6 +8756,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     edit script, so a message already gone from the ring is never reinserted and a failure leaves `[photo]`. Everything that reads
     the log then sees the description. `/aiforget` and `/forgetme` delete the chunks as above; conversation replies are the only
     readers of recall and knowledge.
+    An edit is never described again, so `chatLogEdit` keeps a stored description when the edit carries the same tag kind
+    (`chatLogKeepDescription`: a caption edit keeps `[photo: ...]`, a photo replaced by a video becomes `[video]`; a picture replaced
+    by another picture keeps the old words, the log stores no file ID): `TestChatLogEditKeepsThePictureDescription`.
   - **Settings (`kb`, `len(settingsPages) == 33`, backup mask unchanged `3fffff`, neither store exported):** owner switches on
     Conversations `p` (controls `n` recall, `s` captions, `tg` only) as the half-width pairs `[Log | Recall]` and
     `[Memory | Pictures]`, with the Presence shortcut moved beside Access & trust — still 8 rows. Recall On needs Conversations,

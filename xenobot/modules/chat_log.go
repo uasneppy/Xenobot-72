@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -158,15 +159,30 @@ func chatLogRecord(client *redis.Client, chatID int64, entry chatLogEntry) error
 }
 
 // chatLogEdit replaces the entry of an edited message and marks it edited; an ID that is not in
-// the ring is left out. It preserves the original At timestamp when an existing entry carries one.
+// the ring is left out. It preserves the original At timestamp when an existing entry carries one,
+// and the picture description the caption lane wrote into the media tag: an edit is never
+// described again, so a caption edit must not put the bare tag back.
 func chatLogEdit(client *redis.Client, chatID int64, entry chatLogEntry) (bool, error) {
 	if existing, ok, err := chatLogEntryAt(context.Background(), client, chatID, entry.MessageID); err != nil {
 		return false, err
-	} else if ok && existing.At > 0 {
-		entry.At = existing.At
+	} else if ok {
+		if existing.At > 0 {
+			entry.At = existing.At
+		}
+		entry.Media = chatLogKeepDescription(existing.Media, entry.Media)
 	}
 	entry.Edited = true
 	return chatLogWrite(client, chatLogEditScript, chatID, entry)
+}
+
+// chatLogKeepDescription is the media tag of an edited entry: the stored tag when it is the edit's
+// own tag with a description added ("[photo: a cat]" for "[photo]"), the edit's tag otherwise (an
+// item of another kind replaced the described one, or nothing was described).
+func chatLogKeepDescription(stored, edited string) string {
+	if edited != "" && strings.HasPrefix(stored, strings.TrimSuffix(edited, "]")+": ") {
+		return stored
+	}
+	return edited
 }
 
 // chatLogEntryAt reads the single logged entry at score messageID from chatID's log ring.
