@@ -27,6 +27,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   registered with that wait plus `shutdownDrainGrace` (1 s), so its own timer ends it and the DB close never runs under
   it. The 60 s budget still bounds everything and exits with code 1 wherever it runs out, so deploy manifests must allow
   more than 60 s between SIGTERM and SIGKILL (`stop_grace_period: 75s` in `docker-compose.yml`).
+- `main` never returns in either mode: the webhook branch and the polling branch both end in `select {}`, and the
+  shutdown manager's `exitProcess` ends the process after the last handler. Polling mode must not block on
+  `updater.Idle()`: the updater stop handler is registered last, so LIFO runs it first, `updater.Stop()` releases
+  `Idle()`, and `main` returning would end the process before the drains, the users async writes and the database close
+  run (`TestMainBlocksUntilShutdownManagerExits` in `main_shutdown_wiring_test.go` parses `main.go` for both).
 - `StopStaffActions` is one of those drains, registered through `RegisterStaffActionsDrain` (`staffActionStopWait` plus
   grace). In webhook mode the drains before it (HTTP stop 10 s, AI spam 10 s, raid AI 2 s, raid posts 3 s, lockdown 6 s)
   leave its 31 s inside the 60 s only while they are not all at their limit: when every one of them runs to its limit the

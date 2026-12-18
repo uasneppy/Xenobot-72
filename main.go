@@ -363,7 +363,11 @@ func main() {
 
 		go shutdownManager.WaitForShutdown()
 
-		updater.Idle()
+		// Block like the webhook branch. updater.Idle() would return as soon as the updater
+		// stop handler above (the first one in LIFO order) calls updater.Stop(), and main
+		// returning ends the process before the other handlers run: the drains, the users
+		// async writes and the database close. The shutdown manager exits the process.
+		select {}
 	}
 }
 
@@ -538,7 +542,7 @@ func postInit(b *gotgbot.Bot, d *ext.Dispatcher, username string, mode string) {
 			{Command: "help", Description: helpDesc},
 		},
 		&gotgbot.SetMyCommandsOpts{
-			Scope:        gotgbot.BotCommandScopeAllPrivateChats{},
+			Scope: gotgbot.BotCommandScopeAllPrivateChats{},
 		},
 	)
 	if err != nil {
