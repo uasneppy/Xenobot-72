@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -18,8 +19,7 @@ func TestAntifloodCountsMessagesInARow(t *testing.T) {
 	const chatID, otherChatID, member, other = int64(-4545), int64(-4546), int64(7), int64(8)
 	settings := &db.AntifloodSettings{ChatId: chatID, Limit: 3}
 	send := func(msgID int64) (bool, floodControl) {
-		mod.noteFloodSender(chatID, member)
-		return mod.updateFloodWithSettings(chatID, member, msgID, settings)
+		return mod.countFloodMessage(chatID, member, msgID, settings)
 	}
 
 	for msgID := int64(1); msgID <= 3; msgID++ {
@@ -59,6 +59,65 @@ func TestAntifloodCountsMessagesInARow(t *testing.T) {
 		t.Errorf("entry %+v is still stored 601 s after the chat's last message", key)
 		return true
 	})
+}
+
+// TestAntifloodConcurrentSendersLeaveOneCounter holds review B3 while a chat's messages are handled
+// at the same time, as the dispatcher does: three members and an administrator (noted, never
+// counted) write at once, and when they are done only the chat's latest sender may hold a counter,
+// and a member who wrote last holds one. Noting the sender and counting used to be separate steps,
+// so a sender who was no longer the latest could keep a counter, and a member's fresh counter could
+// be dropped by a message that was handled before theirs, which let a burst pass the limit.
+func TestAntifloodConcurrentSendersLeaveOneCounter(t *testing.T) {
+	const chatID, admin, perSender = int64(-4547), int64(4), 25
+	// Three members send 25 messages each, so a limit of 100 is never passed and no counter is reset.
+	settings := &db.AntifloodSettings{ChatId: chatID, Limit: 100}
+
+	for round := 0; round < 300; round++ {
+		mod := antifloodStruct{}
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		for sender := int64(1); sender <= admin; sender++ {
+			wg.Add(1)
+			go func(sender int64) {
+				defer wg.Done()
+				<-start
+				for i := int64(0); i < perSender; i++ {
+					if sender == admin {
+						mod.noteFloodSender(chatID, sender)
+						continue
+					}
+					mod.countFloodMessage(chatID, sender, sender*1000+i, settings)
+				}
+			}(sender)
+		}
+		close(start)
+		wg.Wait()
+
+		entry, ok := mod.syncHelperMap.Load(floodChatKey(chatID))
+		if !ok {
+			t.Fatalf("round %d: the chat has no latest-sender entry", round)
+		}
+		latest := entry.(*floodControl).userId
+		counted := false
+		mod.syncHelperMap.Range(func(key, value any) bool {
+			k := key.(floodKey)
+			if k.chatId != chatID || k.userId == 0 {
+				return true
+			}
+			if k.userId != latest {
+				t.Errorf("round %d: the latest sender is %d, but sender %d still has a counter (count %d)", round, latest, k.userId, value.(*floodControl).messageCount)
+				return true
+			}
+			counted = value.(*floodControl).messageCount > 0
+			return true
+		})
+		if latest != admin && !counted {
+			t.Errorf("round %d: member %d wrote last and has no counter", round, latest)
+		}
+		if t.Failed() {
+			return
+		}
+	}
 }
 
 // TestAntifloodWatcherCountsOnlyMessagesInARow holds review B3 through checkFlood: with a limit of

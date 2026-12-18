@@ -42,10 +42,17 @@ type floodKey struct {
 	userId int64
 }
 
+// floodChatStripes is how many locks the flood counters share. A chat always uses the same one, so
+// its messages are counted one at a time, while chats on different locks never wait on each other.
+const floodChatStripes = 64
+
 type antifloodStruct struct {
 	moduleStruct
 	syncHelperMap       sync.Map
 	adminCheckSemaphore chan struct{}
+	// chatLocks makes a sender change and the count that follows it one step per chat. The zero
+	// value is ready to use.
+	chatLocks [floodChatStripes]sync.Mutex
 }
 
 type floodControl struct {
@@ -176,13 +183,35 @@ func floodChatKey(chatId int64) floodKey {
 	return floodKey{chatId: chatId}
 }
 
+// floodChatLock is the lock that guards chatId's latest-sender entry and the counters it drops.
+func (a *antifloodStruct) floodChatLock(chatId int64) *sync.Mutex {
+	stripe := chatId % floodChatStripes
+	if stripe < 0 {
+		stripe = -stripe
+	}
+	return &a.chatLocks[stripe]
+}
+
 // noteFloodSender records userId as the sender of the chat's latest message and, when the message
 // before it came from someone else, drops that sender's counter: the flood limit is on messages in a
 // row, so a message from anyone else starts a member's count over (review B3). checkFlood calls it
-// for every message of a chat with antiflood on, counted or not. The entry is a *floodControl that
-// holds only the sender and the time, so the cleaner forgets it like a counter once the chat has
-// been quiet for 10 minutes, and no counter of the chat is younger than its entry.
+// for every message of a chat with antiflood on that is not counted, and countFloodMessage for the
+// ones that are. The entry is a *floodControl that holds only the sender and the time, so the
+// cleaner forgets it like a counter once the chat has been quiet for 10 minutes, and no counter of
+// the chat is younger than its entry.
 func (a *antifloodStruct) noteFloodSender(chatId, userId int64) {
+	mu := a.floodChatLock(chatId)
+	mu.Lock()
+	defer mu.Unlock()
+	a.noteFloodSenderLocked(chatId, userId)
+}
+
+// noteFloodSenderLocked is noteFloodSender for a caller that holds the chat's lock. The swap and
+// the delete are two steps, and the dispatcher handles a chat's updates at the same time: without
+// the lock a message of the previous sender handled in between had its fresh counter dropped (so a
+// burst restarted from zero and could pass the limit unpunished), or a sender who was no longer the
+// latest kept a counter.
+func (a *antifloodStruct) noteFloodSenderLocked(chatId, userId int64) {
 	if userId == 0 {
 		return
 	}
@@ -193,6 +222,18 @@ func (a *antifloodStruct) noteFloodSender(chatId, userId int64) {
 	if last, ok := prev.(*floodControl); ok && last != nil && last.userId != userId {
 		a.syncHelperMap.Delete(floodKey{chatId: chatId, userId: last.userId})
 	}
+}
+
+// countFloodMessage notes userId as the chat's latest sender and counts the message as one step
+// under the chat's lock, so messages of one chat that are handled at the same time are counted in
+// one order: a member's counter is dropped only by a message that is counted or noted between two
+// of their own.
+func (a *antifloodStruct) countFloodMessage(chatId, userId, msgId int64, floodSettings *db.AntifloodSettings) (shouldPunish bool, floodCrc floodControl) {
+	mu := a.floodChatLock(chatId)
+	mu.Lock()
+	defer mu.Unlock()
+	a.noteFloodSenderLocked(chatId, userId)
+	return a.updateFloodWithSettings(chatId, userId, msgId, floodSettings)
 }
 
 func (a *antifloodStruct) updateFlood(chatId, userId, msgId int64) (shouldPunish bool, floodCrc floodControl, floodSettings *db.AntifloodSettings) {
@@ -312,8 +353,9 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	// The limit is on messages in a row: the sender is noted for an exempt or approved sender too,
-	// so an admin's reply starts a member's count over. It is noted after the lookups, right before
-	// the counter is updated, so the two stay in step however long a lookup takes.
+	// so an admin's reply starts a member's count over. It is noted after the lookups, in one step
+	// with the count (countFloodMessage), so the two stay in step however long a lookup takes and
+	// however many of the chat's messages are handled at once.
 	if antifloodModule.userIsFloodExempt(b, chatId, userId) {
 		antifloodModule.noteFloodSender(chatId, userId)
 		return ext.ContinueGroups
@@ -324,8 +366,7 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.ContinueGroups
 	}
 
-	antifloodModule.noteFloodSender(chatId, userId)
-	flooded, floodCrc := antifloodModule.updateFloodWithSettings(chatId, userId, msg.MessageId, flood)
+	flooded, floodCrc := antifloodModule.countFloodMessage(chatId, userId, msg.MessageId, flood)
 	if !flooded {
 		return ext.ContinueGroups
 	}
