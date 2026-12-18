@@ -654,7 +654,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   through `handlers.NewMessage(message.All, chatModule.chatLogWatcher).SetAllowEdited(true)` with no setter for bots, channel posts or
   business messages, so one handler serves new messages and edits (it branches on `ctx.EditedMessage`). It is the only handler of its
   group, and its result is a named value preset to `ext.ContinueGroups` with `defer error_handling.RecoverFromPanic`, so no path ends an
-  update. Its order, cheapest first with no I/O before the settings read: a group or supergroup; `chatAnyProviderConfigured` (config only,
+  update. Its order, cheapest first with no I/O before the settings read: a group or supergroup; not an update whose message a moderation watcher is removing in that run (`updateRemovedByModeration`, review B14, below); `chatAnyProviderConfigured` (config only,
   so `ENABLE_CHAT=false`, the default, is the kill switch of the log and of the brief commands); `raidFloodItemKey` reports user content
   that is not a slash text (service messages and any command nothing took are dropped; a command the bot handles ends the update at
   group 0 and never arrives); `raidFloodSenderCounts` and not a bot; an entry to keep (a cleaned first name, the text or caption cut to
@@ -845,7 +845,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     `chatMemoryAdmit` and `chatMemoryWritable` (`chatIsModerated`, fail closed) as a second line. Stated limits: the room note of a message AI spam
     judges comes one provider round trip later; a message the filter judges is never captured when the check is cut off; the hold is in process, so a
     removal decided on another replica is covered only by the marker; a self-destruct or edit-grace deletion, a flood burst's earlier messages and the
-    addressed writer (`chatIsModerated` is read only for ambient captures, IN-07) are not covered. `TestModerationWatchersMarkTheUpdate`, `TestRoomMemorySkipsModeratedMessages`, `TestAsyncModerationWritesTheMarker`, `TestModerationHold`, `TestRoomMemoryWaitsForTheAISpamVerdict` and `TestRoomMemorySkipsMessagesTheRequirementsMayDelete` hold it. `chatMemoryAcceptNotes` also drops a note with
+    addressed writer (`chatIsModerated` is read only for ambient captures, IN-07) are not covered. `TestModerationWatchersMarkTheUpdate`, `TestRoomMemorySkipsModeratedMessages`, `TestAsyncModerationWritesTheMarker`, `TestModerationHold`, `TestRoomMemoryWaitsForTheAISpamVerdict` and `TestRoomMemorySkipsMessagesTheRequirementsMayDelete` hold it. The Message log follows the same rule, and with it the topic summary, recall, lore and picture lanes that read it (review B14): `chatLogWatch` (group 14) returns on `updateRemovedByModeration` before any write, for a new message and for an edit, so a message a blacklist, a lock or antiflood (the message that crossed the limit) marked is never logged; the requirements watcher's job hand-off marks with `markUpdateModerationPending` (every `updateModerated` reader sees it as before, a later `markUpdateModerated` decides it), so the log still records that message, because most such jobs only look the member up and delete nothing; the two late removals (`processAISpam` on a delete verdict, `memberReqDeleteMessage`) call `chatForgetModerated` after their delete call, which writes the `/aiforget` tombstone `aiforgot:<msg>` (so a summary or embed run already holding the line drops it and a redelivery is not logged), deletes the log entry and, when the topic's newest stored chunk reaches the message (`recall.NewestLastID`), the recall chunks that carry it (`recall.DeleteByMessage`); it does nothing without a provider, Redis, or with the Message log known off, and adds no goroutine, drain, handler group or Redis key family. Not covered: a flood burst's earlier messages, a forward blocklist, self-destruct, edit-grace or admin deletion, a topic summary a finished run already wrote, the conversation transcript, and the pre-edit line of a message whose edit moderation removed. `TestChatLogSkipsModeratedMessages` and `TestLateModerationRemovalClearsLogAndRecall` hold it. `chatMemoryAcceptNotes` also drops a note with
     a `http://`, `https://`, `www.`, `t.me/` or `tg://` marker in any letter case. Stated limits: a chime-in that posts and the ambient capture
     of the same message can both queue a job (the second finds the notes unchanged, one extra provider call); the owner's Memories notice
     (`settings_chat_memory_notice`) is not extended because the Conversations page is at its 3800-unit ceiling, so the disclosure of ambient
@@ -4494,7 +4494,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `always`, `chance_pct` 1..100, `sticky`/`cooldown`/`delay` 0..50, `enabled`; max 50/chat; read through `skipLocal` Redis cache `chat_lorebook:<chat>`,
   dropped on every write; `TestSkipLocalLorebookKey`), and `chat_presence.summaries_enabled` (msgpack tag `sm`, `presence.SetSummariesEnabled`).
   Summary cooldown/daily/budget keys: `xenobot:chat:{<chat>}:sum:n:<thread>`, `...:sum:cd:<thread>`, `...:sum:day:<thread>:<yyyymmdd>`,
-  `xenobot:chat:sum:b:{c:<chat>,g}:<hour>`; `/aiforget` 7d marker `xenobot:chat:{<chat>}:aiforgot:<msg>`; lorebook timing `xenobot:presence:{<chat>}:lb:n:<thread>`
+  `xenobot:chat:sum:b:{c:<chat>,g}:<hour>`; `/aiforget` 7d marker `xenobot:chat:{<chat>}:aiforgot:<msg>` (also written by `chatForgetModerated` for a message a late moderation removal deleted); lorebook timing `xenobot:presence:{<chat>}:lb:n:<thread>`
   and `...:lb:<thread>` (24h idle).
 - `chat_recall_chunks`, `chat_kb_docs`, `chat_kb_chunks`, and `chat_conversations.recall_enabled` / `captions_enabled`
   (migration `20261212120000_add_recall_and_knowledge.sql`, Phase 50): the two switches are `BOOLEAN NOT NULL DEFAULT FALSE`
@@ -4582,7 +4582,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   on the first write) would change `/setfloodmode` and `/delflood` too, so it is a separate follow-up and must update
   those two tests and this bullet.
 - The message log and the briefs (Quick 261125-0iq, `chat_log.go`, `chat_brief.go`) have stated limits, none a bug: a message
-  deleted after it was logged stays in the ring and can appear in a brief (deletions are not tracked); an edit replaces its entry in
+  deleted after it was logged stays in the ring and can appear in a brief (deletions are not tracked, except an AI spam verdict's and a member requirement job's, which call `chatForgetModerated`); an edit replaces its entry in
   place (and an edit of a message the ring never held or already dropped inserts nothing); slash texts, service messages, bots and
   `sender_chat` senders are never logged; a supergroup migration orphans the old chat's log until it expires (7 days idle); after Off,
   a message already past the switch check on another replica can write one entry once more (no shared lock), bounded by the idle

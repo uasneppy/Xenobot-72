@@ -522,12 +522,19 @@ func (moduleStruct) chatLogWatcher(b *gotgbot.Bot, ctx *ext.Context) (result err
 }
 
 // chatLogWatch logs the message, cheapest checks first with no I/O before the settings read: a
-// group or supergroup; the server can run conversations at all (ENABLE_CHAT is the kill switch of
+// group or supergroup; not a message a moderation watcher is removing in this update; the server
+// can run conversations at all (ENABLE_CHAT is the kill switch of
 // the log); user content that is not a slash text; a real member; something to keep; the switch and
 // the stored provider; Redis.
 func chatLogWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	msg, chat := ctx.EffectiveMessage, ctx.EffectiveChat
 	if msg == nil || chat == nil || (chat.Type != "group" && chat.Type != "supergroup") {
+		return
+	}
+	if updateRemovedByModeration(ctx) {
+		// A blacklist, a lock or antiflood is removing this message in this very update (review B14): it never
+		// enters the log, so the summary, recall, lore and caption lanes never see it either. A message the
+		// requirements only handed to a job is logged, and chatForgetModerated takes it out if the job deletes it.
 		return
 	}
 	if !chatAnyProviderConfigured() {

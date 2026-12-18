@@ -384,8 +384,10 @@ func memberReqCachedChannel(cmd *redis.StringCmd) (int64, bool) {
 // memberReqStartJob hands the member to the executor on the runner, with a snapshot of the
 // settings the watcher read as the cheap pre-filter. A job started in a group whose Delete messages
 // switch is on can end in a delete of this very message long after the update finished, so the update is
-// marked as moderated (markUpdateModerated) and the ambient room capture never sends its text to the memory
-// provider (Phase 46 review WR-01, second pass). A job the runner refused deletes nothing and marks nothing.
+// marked as moderated (markUpdateModerationPending: the removal is possible, not decided) and the ambient room
+// capture never sends its text to the memory provider (Phase 46 review WR-01, second pass). The Message log
+// still records it; memberReqDeleteMessage takes it out again if the job deletes the message (review B14).
+// A job the runner refused deletes nothing and marks nothing.
 func memberReqStartJob(ctx *ext.Context, b *gotgbot.Bot, chat *gotgbot.Chat, msg *gotgbot.Message, settings *models.ChatRequirements) {
 	snapshot := *settings
 	if memberReqRunAsync(b, memberReqCase{
@@ -396,7 +398,7 @@ func memberReqStartJob(ctx *ext.Context, b *gotgbot.Bot, chat *gotgbot.Chat, msg
 		MessageDate: msg.Date,
 		Settings:    &snapshot,
 	}) && settings.DeleteMessages {
-		markUpdateModerated(ctx)
+		markUpdateModerationPending(ctx)
 	}
 }
 
