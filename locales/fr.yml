@@ -2546,28 +2546,29 @@ chat_status_bot_change_info_error: "I can't change group info here! Make sure I'
 staff_help_msg: |
   Un groupe Staff est un groupe d'administrateurs de confiance qui gère vos autres groupes.
 
-  *Propriétaire du groupe :*
-  × /setstaff : Faire de ce groupe votre groupe Staff (créateur du groupe uniquement).
-  × /unsetstaff : Retirer le statut Staff et dissocier tous les groupes (créateur du groupe uniquement).
-  × /linkstaff [ID] : Lier ce groupe à votre groupe Staff (créateur du groupe uniquement). Ajoutez l'ID de discussion du groupe Staff si vous en avez plusieurs.
-  × /unlinkstaff : Dissocier ce groupe de son groupe Staff (créateur des deux groupes uniquement).
+  *Propriétaire du groupe (créateur uniquement) :*
+  × /setstaff : Faire de ce groupe votre groupe Staff.
+  × /unsetstaff : Retirer le statut Staff et dissocier tous les groupes.
+  × /linkstaff [ID] : Lier ce groupe à votre groupe Staff. Ajoutez son ID de discussion si vous en avez plusieurs.
+  × /unlinkstaff : Dissocier ce groupe de son groupe Staff (créateur des deux groupes).
 
   *Dans le groupe Staff :*
-  × /staff : Afficher l'ID de discussion du groupe Staff et ses groupes liés. Appuyez sur Dissocier à côté d'un groupe pour le dissocier (créateur des deux groupes uniquement). Appuyez sur Actions récentes pour voir les actions passées du staff de ce groupe Staff et comment chaque groupe s'est déroulé. Une ligne 🔒 marque un groupe lié qui est en verrouillage ; ses administrateurs peuvent en voir la raison avec /lockdownstatus dans ce groupe.
-  × Quand un groupe lié est verrouillé, son alerte et ses rappels horaires apparaissent ici, avec les boutons Lever le verrouillage, Bannir les nouveaux arrivants et Révoquer le lien, que seuls les administrateurs de ce groupe peuvent utiliser.
+  × /staff : Afficher l'ID de discussion du groupe Staff et ses groupes liés. Dissocier, à côté d'un groupe, le dissocie (créateur des deux groupes). Actions récentes montre les actions passées du staff de ce groupe Staff et leur résultat par groupe. Une ligne 🔒 marque un groupe lié en verrouillage ; ses administrateurs en voient la raison avec /lockdownstatus dans ce groupe.
+  × L'alerte et les rappels horaires d'un groupe lié verrouillé apparaissent ici, avec les boutons Lever le verrouillage, Bannir les nouveaux arrivants et Révoquer le lien, réservés aux administrateurs de ce groupe.
 
-  *Actions du staff (dans le groupe Staff) :*
-  × /ban utilisateur [durée] [motif] : Bannir l'utilisateur dans tous les groupes liés. L'utilisateur est un ID numérique, un @username que j'ai déjà vu ou une mention. La durée est un nombre suivi de m, h, d ou w, et plus de 366 jours signifie définitif.
-  × /tban utilisateur durée [motif] : Bannissement temporaire. La durée est obligatoire.
-  × /mute utilisateur [durée] [motif] : Rendre l'utilisateur muet dans tous les groupes liés. La durée fonctionne comme pour /ban.
-  × /tmute utilisateur durée [motif] : Mutisme temporaire. La durée est obligatoire.
-  × /kick utilisateur [motif] : Retirer l'utilisateur de tous les groupes liés. Il peut revenir.
-  × /unban utilisateur : Lever un bannissement dans tous les groupes liés.
-  × /unmute utilisateur : Lever un mutisme dans tous les groupes liés.
+  *Actions du staff (dans le groupe Staff), appliquées dans tous les groupes liés :*
+  × /ban utilisateur [durée] [motif] : Bannir l'utilisateur.
+  × /tban utilisateur durée [motif] : Bannissement temporaire, durée obligatoire.
+  × /mute utilisateur [durée] [motif] : Rendre l'utilisateur muet.
+  × /tmute utilisateur durée [motif] : Mutisme temporaire, durée obligatoire.
+  × /kick utilisateur [motif] : Retirer l'utilisateur. Il peut revenir.
+  × /unban utilisateur : Lever un bannissement.
+  × /unmute utilisateur : Lever un mutisme.
 
-  Chaque action affiche d'abord une carte. Seule la personne qui a envoyé la commande peut appuyer sur Confirmer ou Annuler, et la carte expire après 5 minutes.
-  Je n'agis que dans les groupes liés où vous êtes administrateur avec le droit de restreindre des membres à cet instant, jamais contre les administrateurs ou le propriétaire d'un groupe, et le résultat indique chaque groupe comme fait, ignoré ou échoué.
-  Chaque résumé terminé a un bouton "↩ Annuler partout", également proposé dans Actions récentes. Tout membre du groupe Staff peut appuyer dessus, la personne qui a appuyé confirme, et chaque groupe est remis comme avant uniquement là où cette personne peut restreindre des membres à cet instant. Les groupes modifiés depuis sont laissés tels quels. Une expulsion ne peut pas être annulée. Si une annulation ne peut modifier aucun groupe, par exemple parce que la personne qui a appuyé ne peut restreindre des membres dans aucun d'eux, rien n'est consommé et quelqu'un qui le peut pourra appuyer de nouveau sur Annuler. Dès qu'une annulation a tenté de modifier un groupe, l'action ne peut plus être annulée une seconde fois.
+  L'utilisateur est un ID numérique, un @username que j'ai déjà vu ou une mention. La durée est un nombre suivi de m, h, d ou w ; plus de 366 jours signifie définitif.
+  Chaque action affiche d'abord une carte. Seul l'auteur de la commande peut appuyer sur Confirmer ou Annuler, et la carte expire après 5 minutes.
+  Je n'agis que dans les groupes liés où vous êtes administrateur avec le droit de restreindre des membres à cet instant, jamais contre les administrateurs ou le propriétaire d'un groupe. Le résultat indique chaque groupe comme fait, ignoré ou échoué.
+  Chaque résumé terminé a un bouton "↩ Annuler partout", aussi proposé dans Actions récentes. Tout membre du groupe Staff peut appuyer dessus, et la même personne confirme. Chaque groupe n'est remis comme avant que là où elle peut restreindre des membres à cet instant ; les groupes modifiés depuis restent tels quels. Une expulsion ne peut pas être annulée. Si une annulation ne peut modifier aucun groupe (par exemple, cette personne ne peut restreindre des membres dans aucun), rien n'est consommé et quelqu'un qui le peut pourra appuyer de nouveau sur Annuler. Dès qu'une annulation a tenté de modifier un groupe, l'action ne peut plus être annulée.
   Chaque action appliquée et chaque annulation est publiée dans le canal de journal du groupe concerné (catégorie de journal admin).
   /sban, /dban, /skick, /dkick, /smute et /dmute ne sont pas utilisées ici.
   Envoyez ces commandes en votre nom, pas de façon anonyme.

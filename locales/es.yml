@@ -2608,25 +2608,26 @@ chat_status_bot_change_info_error: "I can't change group info here! Make sure I'
 staff_help_msg: |
   Un Grupo de Staff es un grupo de administradores de confianza que gestiona tus otros grupos.
 
-  *Propietario del grupo:*
-  × /setstaff: Convierte este grupo en tu Grupo de Staff (solo el creador del grupo).
-  × /unsetstaff: Quita el estado de Staff y desvincula todos los grupos (solo el creador del grupo).
-  × /linkstaff [ID]: Vincula este grupo a tu Grupo de Staff (solo el creador del grupo). Añade el ID de chat del Grupo de Staff si tienes más de uno.
+  *Propietario del grupo (solo el creador):*
+  × /setstaff: Convierte este grupo en tu Grupo de Staff.
+  × /unsetstaff: Quita el estado de Staff y desvincula todos los grupos.
+  × /linkstaff [ID]: Vincula este grupo a tu Grupo de Staff. Añade su ID de chat si tienes más de uno.
   × /unlinkstaff: Desvincula este grupo de su Grupo de Staff (solo el creador de ambos grupos).
 
   *En el Grupo de Staff:*
   × /staff: Muestra el ID de chat del Grupo de Staff y sus grupos vinculados. Pulsa Desvincular junto a un grupo para desvincularlo (solo el creador de ambos grupos). Pulsa Acciones recientes para ver las acciones de staff pasadas de este Grupo de Staff y cómo salió cada grupo. Una línea con 🔒 marca un grupo vinculado que está en bloqueo; sus admins pueden ver el motivo con /lockdownstatus allí.
   × Cuando un grupo vinculado entra en bloqueo, su alerta y sus recordatorios cada hora aparecen aquí, con los botones Levantar bloqueo, Banear a los recién llegados y Revocar enlace, que solo pueden usar los admins de ese grupo.
 
-  *Acciones de staff (en el Grupo de Staff):*
-  × /ban usuario [duración] [motivo]: Banea al usuario en todos los grupos vinculados. El usuario es un ID numérico, un @username que haya visto o una mención. La duración es un número seguido de m, h, d o w, y más de 366 días significa permanente.
-  × /tban usuario duración [motivo]: Baneo temporal. La duración es obligatoria.
-  × /mute usuario [duración] [motivo]: Silencia al usuario en todos los grupos vinculados. La duración funciona como en /ban.
-  × /tmute usuario duración [motivo]: Silencio temporal. La duración es obligatoria.
-  × /kick usuario [motivo]: Expulsa al usuario de todos los grupos vinculados. Puede volver a entrar.
-  × /unban usuario: Quita un baneo en todos los grupos vinculados.
-  × /unmute usuario: Quita un silencio en todos los grupos vinculados.
+  *Acciones de staff (en el Grupo de Staff), aplicadas en todos los grupos vinculados:*
+  × /ban usuario [duración] [motivo]: Banea al usuario.
+  × /tban usuario duración [motivo]: Baneo temporal, duración obligatoria.
+  × /mute usuario [duración] [motivo]: Silencia al usuario.
+  × /tmute usuario duración [motivo]: Silencio temporal, duración obligatoria.
+  × /kick usuario [motivo]: Expulsa al usuario. Puede volver a entrar.
+  × /unban usuario: Quita un baneo.
+  × /unmute usuario: Quita un silencio.
 
+  El usuario es un ID numérico, un @username que haya visto o una mención. La duración es un número seguido de m, h, d o w, y más de 366 días significa permanente.
   Cada acción muestra primero una tarjeta. Solo quien envió el comando puede pulsar Confirmar o Cancelar, y la tarjeta caduca a los 5 minutos.
   Solo actúo en los grupos vinculados donde eres administrador con permiso para restringir miembros en este momento, nunca contra los administradores o el propietario de un grupo, y el resultado muestra cada grupo como hecho, omitido o fallido.
   Cada resumen terminado tiene un botón "↩ Deshacer en todos", que también se ofrece en Acciones recientes. Cualquier miembro del Grupo de Staff puede pulsarlo, quien lo pulsó lo confirma, y cada grupo vuelve a como estaba solo donde esa persona puede restringir miembros en ese momento. Los grupos que han cambiado desde entonces se dejan como están. Una expulsión no se puede deshacer. Si un deshacer no puede cambiar ningún grupo, por ejemplo porque quien lo pulsó no puede restringir miembros en ninguno, no se gasta nada y alguien que pueda podrá pulsar Deshacer de nuevo. Cuando un deshacer ya ha intentado cambiar un grupo, la acción no se puede deshacer otra vez.

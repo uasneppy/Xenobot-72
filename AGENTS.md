@@ -7133,6 +7133,12 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   (`xenobot/i18n/locale_html_test.go`) holds every text of all 8 languages, help pages (`_help_msg`, which go through
   `formatting.ToTelegramHTML`) excepted, to the tags Telegram takes, balanced, and to the entities it decodes; a bare `&`
   passes, because Telegram takes it as text and a button label must keep it unescaped.
+- `/help` sends a module's help page as one message and never splits it, so every `_help_msg` text of every language
+  must fit Telegram's 4,096 UTF-16 units together with the header a page without its own title gets
+  (`helpers_module_help_header`, the module's name and icon, a blank line). `TestHelpPagesFitOneMessage`
+  (`xenobot/i18n/help_page_length_test.go`) holds all of them; it counts Telegram's tags as nothing, a decoded entity
+  as one character, a placeholder such as `<reply>` as text and, for a page still written in Markdown, the markers too,
+  so it never counts less than what is sent. Keep a page under about 3,900 so a later line still fits.
 - A string filled with `i18n.TranslationParams` uses `{name}` placeholders equal to the param names. A `%s` or `%d`
   verb is filled only from the keys `0` to `9` or the fixed common names of `extractOrderedValues`, and prints raw
   for any other name (`modules`, `list`, `chat`, `time`, `types`, `attempts` did). `TestRawPlaceholderKeysRender`
