@@ -476,7 +476,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   ends an update: gotgbot moves to the next handler of a group only on `ext.ContinueGroups`, and the edit handler's result is a
   named value preset to it with `defer error_handling.RecoverFromPanic`, so a recovered panic cannot return `nil` (which would
   leave the group and skip the sibling) and no path returns `ext.EndGroups`. It is the first handler of the bot that consumes
-  edits: antiflood, locks, blacklists and aispam still see new messages only. The order is cheapest first and does no I/O before
+  edits: antiflood, blacklists and aispam still see new messages only (the lock watchers see edits too, see the `Locks` trap). The order is cheapest first and does no I/O before
   the rule read: the chat is a group or supergroup; the sender's shape through `raidFloodSenderCounts` (no `sender_chat`,
   automatic forward, service ID or the bot itself), not a bot (`ctx.EffectiveSender.IsBot()`) and no `via_bot`; the pure
   `memberEditDue`; the stored `member:edited` grace through `deletionRulesLookup` (only one of the five presets counts, any
@@ -4541,6 +4541,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   channel's posts (`IsLinkedChannel` or `IsAutomaticForward`) from every lock but `anonchannel` and `comments`, which keep
   their own rules (`lockSenderExempt`). `anonchannel` matches anonymous channels only (`IsAnonymousChannel`), never the
   linked channel; an anonymous channel's posts and every member's stay subject to every lock.
+  Both watchers are registered with `SetAllowEdited(true)` (review B5), so a message edited into locked content is deleted
+  like a new one, with the same exemptions judged at the edit. They read `ctx.EffectiveMessage` and pass the chat to
+  `chat_status.CanBotDelete` themselves, because its context lookup reads only a new message
+  (`TestLockWatchersSeeEditedMessages`, `locks_edited_test.go`, through the dispatcher as `LoadLocks` registers them).
 - Antiflood first write (D-27): on a chat with no `antiflood_settings` row, the first `/setfloodmode` (pinned for ban; a timed
   `/setfloodmode tmute 30m` and the page's timed preset alike) or `/delflood` stores `flood_limit` 5, the model's `default:5`, because the repository's `FirstOrCreate` insert leaves
   the limit at its Go zero value; an admin who only picks an action or turns message deleting on therefore also turns
