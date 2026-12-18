@@ -4124,7 +4124,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   over them (`sanitizeImportedWarnSettings`, `sanitizeImportedAntiflood`, used by both the antiflood and the admin module,
   `sanitizeImportedBlacklist`): a duration is kept only when it is a valid duration (`models.PunishDurationValid`) of a timed action
   (`tmute`, `tban`), else 0, so a timed action with no duration stays inert and a plain action keeps none; an expiry outside 0 to 365 is
-  stored as 0 (off). A member's warn times are kept only when there is one per warn, each positive, non-decreasing and at most one
+  stored as 0 (off). An imported flood limit that `/setflood` would refuse is stored as the nearest one it accepts (`models.ClampFloodLimit`, inside `sanitizeImportedAntiflood`: a negative one as 0, 1 and 2 as 3, anything above 100 as 100; `models.FloodLimitValid` is the rule `applyFloodLimit` and the Antiflood page's stepper bounds share), because the flood counter sizes its list of message IDs by the limit (review B1; `TestClampFloodLimit`, `TestImportClampsFloodLimit`). A member's warn times are kept only when there is one per warn, each positive, non-decreasing and at most one
   minute in the future (`sanitizeImportedWarnTimes`); otherwise they are dropped and the row is dated at the import (`updated_at` now),
   so its warns count from the import and a tampered time can neither expire a warn early nor keep one forever. An old file with none of
   the new keys imports them as zeros (`TestImportSanitizesPunishmentSettings`, `TestWarnsExportCountsWhatCounts`,
@@ -4567,7 +4567,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   verdict (the cut tail itself is not delivered, a stated limit).
 - Antiflood counters are in-process (per replica). An album counts as one message: its first item is counted and the
   later items of the same media group from the same sender within 30 s are skipped (`antifloodAlbumSeen`, an in-process
-  table of at most 10,000 albums), MAL-10; every album item used to be skipped, so albums never counted. The raid detection counters (`xenobot:raid:*`) are Redis-only: without
+  table of at most 10,000 albums), MAL-10; every album item used to be skipped, so albums never counted. A member's counter keeps at most `floodTrackedIDs(limit)` message IDs, the limit read as at most 100 plus 5, so a stored limit never sizes memory on its own: a row written before the import clamped the limit can hold any number (review B1, `TestFloodCounterNeverSizesMemoryByStoredLimit`). The raid detection counters (`xenobot:raid:*`) are Redis-only: without
   Redis the automatic triggers do nothing, and `/lockdown` still works.
 - The warn commands and the warn limit count only the warns that count (warn expiry, Phase 26 plan 26-06, D-35, D-36):
   `applyWarn` records through `warns.WarnUserAt(ctx, user, chat, reason, punishNow())` and compares the counted number it returns

@@ -687,9 +687,6 @@ func importAntiflood(tx *gorm.DB, chatID int64, payload interface{}) ([]string, 
 	}
 	if data.Settings != nil {
 		data.Settings.ChatId = chatID
-		if data.Settings.Limit < 0 {
-			return nil, fmt.Errorf("invalid antiflood limit %d", data.Settings.Limit)
-		}
 		sanitizeImportedAntiflood(data.Settings)
 	}
 	if err := replaceChatSetting(tx, chatID, data.Settings); err != nil {
@@ -1088,8 +1085,12 @@ func sanitizeImportedWarnSettings(s *models.WarnSettings) {
 }
 
 // sanitizeImportedAntiflood stores 0 for an imported flood action duration that is not a valid
-// duration of a timed action, so a tampered value never reaches a restriction (D-37).
+// duration of a timed action, so a tampered value never reaches a restriction (D-37). It also stores
+// an imported flood limit /setflood would refuse as the nearest one it accepts
+// (models.ClampFloodLimit): the flood counter sizes its list of message IDs by the limit, so a huge
+// one must never be stored.
 func sanitizeImportedAntiflood(s *models.AntifloodSettings) {
+	s.Limit = models.ClampFloodLimit(s.Limit)
 	if !timedPunishAction(s.Action) || !models.PunishDurationValid(s.ActionSecs) {
 		s.ActionSecs = 0
 	}

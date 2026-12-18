@@ -2,6 +2,36 @@ package models
 
 import "time"
 
+// The bounds of a flood limit, defined once so /setflood, the Antiflood page, the backup import and the
+// flood counter use the same numbers. 0 is off.
+const (
+	// FloodLimitMin is the lowest flood limit that can be set.
+	FloodLimitMin = 3
+	// FloodLimitMax is the highest flood limit that can be set.
+	FloodLimitMax = 100
+)
+
+// FloodLimitValid reports whether limit is a flood limit a group may store: 0 (off) or FloodLimitMin
+// to FloodLimitMax inclusive.
+func FloodLimitValid(limit int) bool {
+	return limit == 0 || (limit >= FloodLimitMin && limit <= FloodLimitMax)
+}
+
+// ClampFloodLimit returns limit when FloodLimitValid accepts it, else the nearest value that keeps its
+// meaning: 0 (off) for a negative limit, FloodLimitMin for 1 and 2 (antiflood stays on, at its
+// strictest) and FloodLimitMax for anything higher.
+func ClampFloodLimit(limit int) int {
+	switch {
+	case limit <= 0:
+		return 0
+	case limit < FloodLimitMin:
+		return FloodLimitMin
+	case limit > FloodLimitMax:
+		return FloodLimitMax
+	}
+	return limit
+}
+
 // AntifloodSettings is a chat's flood limit and action. ActionSecs is the duration of a timed action
 // (tmute, tban) in seconds: 0 for a plain action, and a timed action stored with 0 is inert. It has no
 // default tag, so a Go 0 is always written, and omitempty keeps an export with no duration unchanged.

@@ -176,12 +176,20 @@ func (a *antifloodStruct) updateFlood(chatId, userId, msgId int64) (shouldPunish
 	return
 }
 
+// floodTrackedIDs is how many message IDs the flood counter keeps for one member: the limit plus 5,
+// with the limit read as at most models.FloodLimitMax and at least 0. The stored limit never sizes
+// memory on its own: a row written before the backup import clamped the limit can hold any number.
+func floodTrackedIDs(limit int) int {
+	return min(max(limit, 0), models.FloodLimitMax) + 5
+}
+
 // updateFloodWithSettings is updateFlood with the settings row already in hand,
 // so callers that loaded it (checkFlood) do not read the cache a second time.
 func (a *antifloodStruct) updateFloodWithSettings(chatId, userId, msgId int64, floodSettings *db.AntifloodSettings) (shouldPunish bool, floodCrc floodControl) {
 	if floodSettings.Limit != 0 {
 		currentTime := time.Now().Unix()
 		key := floodKey{chatId: chatId, userId: userId}
+		tracked := floodTrackedIDs(floodSettings.Limit)
 
 		// Lock-free RMW on *floodControl (pointers are comparable for CAS; the
 		// old floodMu protocol let the cleaner mint a second mutex → lost counts).
@@ -199,7 +207,7 @@ func (a *antifloodStruct) updateFloodWithSettings(chatId, userId, msgId int64, f
 			if cur.userId == 0 {
 				cur.userId = userId
 				cur.messageCount = 0
-				cur.messageIDs = make([]int64, 0, floodSettings.Limit+5)
+				cur.messageIDs = make([]int64, 0, tracked)
 			} else {
 				next := make([]int64, len(cur.messageIDs), cap(cur.messageIDs))
 				copy(next, cur.messageIDs)
@@ -208,8 +216,8 @@ func (a *antifloodStruct) updateFloodWithSettings(chatId, userId, msgId int64, f
 			cur.messageCount++
 			cur.lastActivity = currentTime
 			cur.messageIDs = append(cur.messageIDs, msgId)
-			if len(cur.messageIDs) > floodSettings.Limit+5 {
-				cur.messageIDs = cur.messageIDs[len(cur.messageIDs)-(floodSettings.Limit+5):]
+			if len(cur.messageIDs) > tracked {
+				cur.messageIDs = cur.messageIDs[len(cur.messageIDs)-tracked:]
 			}
 			next := cur
 			punish := false
@@ -570,12 +578,13 @@ func floodSaved(ctx context.Context, chatID int64, ok floodApplyOutcome, err err
 }
 
 // applyFloodLimit validates and stores the antiflood limit: 0 turns antiflood off, 3..100 sets
-// the limit, anything else writes nothing. The repository write invalidates its own cache key.
+// the limit (models.FloodLimitValid, the rule the backup import clamps to), anything else writes
+// nothing. The repository write invalidates its own cache key.
 func applyFloodLimit(ctx context.Context, chatID int64, limit int) floodApplyResult {
 	switch {
 	case limit == 0:
 		return floodSaved(ctx, chatID, floodDisabled, antiflood.SetFloodContext(ctx, chatID, 0))
-	case limit >= 3 && limit <= 100:
+	case models.FloodLimitValid(limit):
 		return floodSaved(ctx, chatID, floodApplied, antiflood.SetFloodContext(ctx, chatID, limit))
 	default:
 		return floodApplyResult{Outcome: floodOutOfRange}
