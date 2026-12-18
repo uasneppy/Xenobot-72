@@ -248,24 +248,78 @@ func GetReactionEntryFresh(ctx context.Context, chatID, id int64) (*models.React
 	return &row, nil
 }
 
-// SetReactionOptionsByID updates a single rule's options scoped strictly to chatID and id.
+// SetReactionOptionsByID replaces all four options of a single rule, scoped strictly to chatID and id.
 // Out-of-bounds chancePct or cooldownSecs return ErrInvalidOption before any DB call; a missing or
-// cross-chat ID returns (nil, nil).
+// cross-chat ID returns (nil, nil). A caller that changes one option uses SetReactionOptionByID: writing all
+// four from a row read earlier undoes an option changed in between.
 func SetReactionOptionsByID(ctx context.Context, chatID, id int64, wordBoundary, matchCaption bool, chancePct, cooldownSecs int) (*models.Reactions, error) {
 	if !ValidChancePct(chancePct) || !ValidCooldownSecs(cooldownSecs) {
 		return nil, ErrInvalidOption
 	}
+	return updateReactionOptions(ctx, chatID, id, map[string]any{
+		"word_boundary": wordBoundary,
+		"match_caption": matchCaption,
+		"chance_pct":    int16(chancePct),
+		"cooldown_secs": cooldownSecs,
+	})
+}
+
+// Option names one of a rule's four options for SetReactionOptionByID; its value is the column it is stored in.
+type Option string
+
+const (
+	// OptionWordBoundary and OptionMatchCaption are switches: the value 1 is on and 0 is off.
+	OptionWordBoundary Option = "word_boundary"
+	OptionMatchCaption Option = "match_caption"
+	// OptionChancePct takes MinChancePct..MaxChancePct.
+	OptionChancePct Option = "chance_pct"
+	// OptionCooldownSecs takes MinCooldownSecs..MaxCooldownSecs.
+	OptionCooldownSecs Option = "cooldown_secs"
+)
+
+// ValidOptionValue reports whether SetReactionOptionByID stores value for option: 0 or 1 for a switch, the
+// chance and cooldown bounds for the other two, and nothing for an unknown option.
+func ValidOptionValue(option Option, value int) bool {
+	switch option {
+	case OptionWordBoundary, OptionMatchCaption:
+		return value == 0 || value == 1
+	case OptionChancePct:
+		return ValidChancePct(value)
+	case OptionCooldownSecs:
+		return ValidCooldownSecs(value)
+	}
+	return false
+}
+
+// SetReactionOptionByID writes one option of a single rule in one statement that names only that option's
+// column, scoped strictly to chatID and id, so two changes to two options of one rule made at one moment are
+// both kept. An unknown option or an out-of-bounds value returns ErrInvalidOption before any DB call; a missing
+// or cross-chat ID returns (nil, nil).
+func SetReactionOptionByID(ctx context.Context, chatID, id int64, option Option, value int) (*models.Reactions, error) {
+	if !ValidOptionValue(option, value) {
+		return nil, ErrInvalidOption
+	}
+	var stored any
+	switch option {
+	case OptionWordBoundary, OptionMatchCaption:
+		stored = value == 1
+	case OptionChancePct:
+		stored = int16(value) // #nosec G115 -- validated 1..100
+	default:
+		stored = value
+	}
+	return updateReactionOptions(ctx, chatID, id, map[string]any{string(option): stored})
+}
+
+// updateReactionOptions writes the given option columns and updated_at of one rule of chatID, drops both cache
+// keys when a row changed, and returns the row read back (nil when no row of the chat has the ID).
+func updateReactionOptions(ctx context.Context, chatID, id int64, columns map[string]any) (*models.Reactions, error) {
+	columns["updated_at"] = time.Now()
 	result := db.DB.WithContext(ctx).Model(&models.Reactions{}).
 		Where("id = ? AND chat_id = ?", id, chatID).
-		Updates(map[string]any{
-			"word_boundary": wordBoundary,
-			"match_caption": matchCaption,
-			"chance_pct":    int16(chancePct),
-			"cooldown_secs": cooldownSecs,
-			"updated_at":    time.Now(),
-		})
+		Updates(columns)
 	if result.Error != nil {
-		log.Errorf("[Database] SetReactionOptionsByID: %v - chat:%d id:%d", result.Error, chatID, id)
+		log.Errorf("[Database] updateReactionOptions: %v - chat:%d id:%d", result.Error, chatID, id)
 		return nil, result.Error
 	}
 	if result.RowsAffected == 0 {

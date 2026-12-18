@@ -5,6 +5,7 @@ package reactions
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -279,5 +280,149 @@ func TestReactionRuleOptionsAndCache(t *testing.T) {
 	legacyRules, err := GetReactionRulesContext(ctx, legacyChatID)
 	if err != nil || len(legacyRules) != 1 || legacyRules[0].ChancePct != DefaultChancePct || !legacyRules[0].WordBoundary {
 		t.Fatalf("legacy GetReactionRulesContext = %+v, %v, want ChancePct=100", legacyRules, err)
+	}
+}
+
+// TestReactionOptionByIDKeepsConcurrentOptionEdits: SetReactionOptionByID writes the one column it names, so
+// every other option keeps its value, and four changes to the four options of one rule made at one moment are all
+// kept. Writing all four options from a row read earlier loses the ones changed in between.
+func TestReactionOptionByIDKeepsConcurrentOptionEdits(t *testing.T) {
+	skipIfNoDb(t)
+	utilsCache.SetupTestMemoryMarshaler(t)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	chatID := -time.Now().UnixNano()
+	otherChatID := chatID - 1
+	t.Cleanup(func() {
+		_ = ResetReactions(chatID)
+		_ = ResetReactions(otherChatID)
+		_ = db.DB.Where("chat_id IN ?", []int64{chatID, otherChatID}).Delete(&db.Chat{}).Error
+	})
+	for _, seed := range []struct {
+		chat    int64
+		keyword string
+	}{{chatID, "hello"}, {otherChatID, "foreign"}} {
+		// PostgreSQL holds reactions.chat_id to a chats row, so the chat is stored first.
+		if err := db.EnsureChatInDb(seed.chat, "Reaction Options Chat"); err != nil {
+			t.Fatalf("EnsureChatInDb(%d): %v", seed.chat, err)
+		}
+		if added, err := AddReactionContext(ctx, seed.chat, seed.keyword, "👍", false); err != nil || !added {
+			t.Fatalf("AddReactionContext(%s) = %v, %v", seed.keyword, added, err)
+		}
+	}
+	idOf := func(chat int64) int64 {
+		t.Helper()
+		rows, err := ListReactionEntriesFresh(ctx, chat)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("ListReactionEntriesFresh(%d) = %+v, %v", chat, rows, err)
+		}
+		return int64(rows[0].ID)
+	}
+	ruleID, foreignID := idOf(chatID), idOf(otherChatID)
+	type options struct {
+		wb, mc bool
+		ch, cd int
+	}
+	stored := func(chat, id int64) options {
+		t.Helper()
+		row, err := GetReactionEntryFresh(ctx, chat, id)
+		if err != nil || row == nil {
+			t.Fatalf("GetReactionEntryFresh(%d, %d) = %+v, %v", chat, id, row, err)
+		}
+		return options{row.WordBoundary, row.MatchCaption, int(row.ChancePct), row.CooldownSecs}
+	}
+
+	// One option at a time: the returned row and the stored row change in that option only.
+	want := options{ch: DefaultChancePct}
+	for _, step := range []struct {
+		option Option
+		value  int
+		apply  func(*options)
+	}{
+		{OptionChancePct, 35, func(o *options) { o.ch = 35 }},
+		{OptionWordBoundary, 1, func(o *options) { o.wb = true }},
+		{OptionCooldownSecs, 120, func(o *options) { o.cd = 120 }},
+		{OptionMatchCaption, 1, func(o *options) { o.mc = true }},
+		{OptionWordBoundary, 0, func(o *options) { o.wb = false }},
+		{OptionCooldownSecs, 0, func(o *options) { o.cd = 0 }},
+	} {
+		// Prime both caches: a write must drop them.
+		_ = GetReactionsContext(ctx, chatID)
+		if _, err := GetReactionRulesContext(ctx, chatID); err != nil {
+			t.Fatalf("warm GetReactionRulesContext: %v", err)
+		}
+		step.apply(&want)
+		row, err := SetReactionOptionByID(ctx, chatID, ruleID, step.option, step.value)
+		if err != nil || row == nil {
+			t.Fatalf("SetReactionOptionByID(%s, %d) = %+v, %v", step.option, step.value, row, err)
+		}
+		if got := (options{row.WordBoundary, row.MatchCaption, int(row.ChancePct), row.CooldownSecs}); got != want {
+			t.Fatalf("SetReactionOptionByID(%s, %d) returned %+v, want %+v", step.option, step.value, got, want)
+		}
+		if got := stored(chatID, ruleID); got != want {
+			t.Fatalf("after %s=%d stored %+v, want %+v", step.option, step.value, got, want)
+		}
+		var staleRules []Rule
+		if _, err := utilsCache.GetMarshal().Get(ctx, reactionRulesCacheKey(chatID), &staleRules); err == nil {
+			t.Fatalf("reaction_rules:<chat> cache key survived %s: %v", step.option, staleRules)
+		}
+		var staleLegacy map[string]string
+		if _, err := utilsCache.GetMarshal().Get(ctx, reactionsCacheKey(chatID), &staleLegacy); err == nil {
+			t.Fatalf("reactions:<chat> cache key survived %s: %v", step.option, staleLegacy)
+		}
+	}
+
+	// An unknown option and an out-of-bounds value are refused before any write; a foreign ID writes nothing.
+	for _, bad := range []struct {
+		option Option
+		value  int
+	}{
+		{OptionChancePct, 0}, {OptionChancePct, 101}, {OptionCooldownSecs, -1}, {OptionCooldownSecs, 86401},
+		{OptionWordBoundary, 2}, {OptionMatchCaption, -1}, {Option("emoji"), 1}, {Option(""), 0},
+	} {
+		if row, err := SetReactionOptionByID(ctx, chatID, ruleID, bad.option, bad.value); !errors.Is(err, ErrInvalidOption) || row != nil {
+			t.Fatalf("SetReactionOptionByID(%q, %d) = %+v, %v, want (nil, ErrInvalidOption)", bad.option, bad.value, row, err)
+		}
+	}
+	if row, err := SetReactionOptionByID(ctx, chatID, foreignID, OptionWordBoundary, 1); err != nil || row != nil {
+		t.Fatalf("cross-chat SetReactionOptionByID = %+v, %v, want (nil, nil)", row, err)
+	}
+	if got := stored(chatID, ruleID); got != want {
+		t.Fatalf("a refused change wrote: stored %+v, want %+v", got, want)
+	}
+	if got := stored(otherChatID, foreignID); got != (options{ch: DefaultChancePct}) {
+		t.Fatalf("the other chat's rule changed: %+v", got)
+	}
+
+	// Four changes to the four options at one moment, eight rounds: every round keeps all four.
+	for round := range 8 {
+		want := options{wb: round%2 == 0, mc: round%2 == 1, ch: 10 + round, cd: 100 + round}
+		changes := []struct {
+			option Option
+			value  int
+		}{
+			{OptionWordBoundary, (round + 1) % 2},
+			{OptionMatchCaption, round % 2},
+			{OptionChancePct, want.ch},
+			{OptionCooldownSecs, want.cd},
+		}
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		for _, c := range changes {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				if row, err := SetReactionOptionByID(ctx, chatID, ruleID, c.option, c.value); err != nil || row == nil {
+					t.Errorf("round %d: SetReactionOptionByID(%s, %d) = %+v, %v", round, c.option, c.value, row, err)
+				}
+			}()
+		}
+		close(start)
+		wg.Wait()
+		if got := stored(chatID, ruleID); got != want {
+			t.Fatalf("round %d: after four concurrent option changes stored %+v, want %+v", round, got, want)
+		}
 	}
 }

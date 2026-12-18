@@ -210,27 +210,33 @@ func TestStaticReactionsUnicodeAndOptions(t *testing.T) {
 		}
 	})
 
-	t.Run("applyReactionSetOptions bounds and missing row", func(t *testing.T) {
+	t.Run("applyReactionSetOption bounds and missing row", func(t *testing.T) {
 		var seamCalled bool
-		chatSwap(t, &reactionWrites.SetOptionsByID, func(context.Context, int64, int64, bool, bool, int, int) (*models.Reactions, error) {
+		chatSwap(t, &reactionWrites.SetOptionByID, func(context.Context, int64, int64, reactions.Option, int) (*models.Reactions, error) {
 			seamCalled = true
 			return nil, nil
 		})
-		for _, bad := range []struct{ ch, cd int }{
-			{0, 0},
-			{101, 0},
-			{100, -1},
-			{100, 86401},
+		for _, bad := range []struct {
+			option reactions.Option
+			value  int
+		}{
+			{reactions.OptionChancePct, 0},
+			{reactions.OptionChancePct, 101},
+			{reactions.OptionCooldownSecs, -1},
+			{reactions.OptionCooldownSecs, 86401},
+			{reactions.OptionWordBoundary, 2},
+			{reactions.OptionMatchCaption, -1},
+			{reactions.Option("emoji"), 1},
 		} {
-			res := applyReactionSetOptions(context.Background(), -1001, 1, true, false, bad.ch, bad.cd)
+			res := applyReactionSetOption(context.Background(), -1001, 1, bad.option, bad.value)
 			if res.Outcome != reactionOptionsInvalid {
-				t.Errorf("applyReactionSetOptions(ch=%d, cd=%d) = %v, want reactionOptionsInvalid", bad.ch, bad.cd, res.Outcome)
+				t.Errorf("applyReactionSetOption(%s, %d) = %v, want reactionOptionsInvalid", bad.option, bad.value, res.Outcome)
 			}
 		}
 		if seamCalled {
-			t.Fatalf("bounds rejection called SetOptionsByID")
+			t.Fatalf("bounds rejection called SetOptionByID")
 		}
-		res := applyReactionSetOptions(context.Background(), -1001, 999, true, false, 50, 30)
+		res := applyReactionSetOption(context.Background(), -1001, 999, reactions.OptionChancePct, 50)
 		if res.Outcome != reactionOptionsAbsent {
 			t.Errorf("missing row outcome = %v, want reactionOptionsAbsent", res.Outcome)
 		}

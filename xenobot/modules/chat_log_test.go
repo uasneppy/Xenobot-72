@@ -821,3 +821,58 @@ func TestChatLogSwapNeverRevertsAConcurrentEdit(t *testing.T) {
 		t.Fatalf("swap result = %+v", got)
 	}
 }
+
+// TestChatLogEditKeepsThePictureDescription (review B24): the caption lane writes a picture's description into
+// the entry's media tag and never describes an edit, so a caption edit must keep it; only an item of another
+// kind puts a bare tag back.
+func TestChatLogEditKeepsThePictureDescription(t *testing.T) {
+	for _, c := range []struct{ stored, edited, want string }{
+		{"[photo: a cat asleep on a mat]", "[photo]", "[photo: a cat asleep on a mat]"},
+		{"[video note: a waving hand]", "[video note]", "[video note: a waving hand]"},
+		{"[photo: a cat asleep on a mat]", "[video]", "[video]"},
+		{"[video note: a waving hand]", "[video]", "[video]"},
+		{"[photo: a cat asleep on a mat]", "", ""},
+		{"[photo]", "[photo]", "[photo]"},
+		{"", "[photo]", "[photo]"},
+	} {
+		if got := chatLogKeepDescription(c.stored, c.edited); got != c.want {
+			t.Errorf("chatLogKeepDescription(%q, %q) = %q, want %q", c.stored, c.edited, got, c.want)
+		}
+	}
+
+	env := newChatEnv(t)
+	chatLogTurnOn(t, env)
+	alice := env.member("Alice")
+	photo := env.message(alice, "")
+	photo.Caption, photo.Photo = "look at this", []gotgbot.PhotoSize{{FileId: "f", FileUniqueId: "u", Width: 1, Height: 1}}
+	env.deliver(photo)
+
+	ctx := context.Background()
+	raw, entry, found, err := chatLogRawAt(ctx, env.rc, env.chatID, photo.MessageId)
+	if err != nil || !found || entry.Media != "[photo]" {
+		t.Fatalf("the logged photo = %+v, %v, %v", entry, found, err)
+	}
+	entry.Media = "[photo: a cat asleep on a mat]"
+	if swapped, err := chatLogSwap(env.rc, env.chatID, raw, entry); err != nil || !swapped {
+		t.Fatalf("writing the description = %v, %v", swapped, err)
+	}
+
+	edited := *photo
+	edited.Caption = "look at this cat"
+	env.deliverEdit(&edited)
+	got := env.logged()
+	if len(got) != 1 || got[0].Text != "look at this cat" || !got[0].Edited || got[0].At != photo.Date {
+		t.Fatalf("the caption edit was not logged: %+v", got)
+	}
+	if got[0].Media != "[photo: a cat asleep on a mat]" {
+		t.Fatalf("the caption edit left the tag %q, want the description kept", got[0].Media)
+	}
+
+	// The picture replaced by a video is another item: its old description must not stay.
+	swappedOut := edited
+	swappedOut.Photo, swappedOut.Video = nil, &gotgbot.Video{FileId: "v", FileUniqueId: "vu"}
+	env.deliverEdit(&swappedOut)
+	if got := env.logged(); len(got) != 1 || got[0].Media != "[video]" {
+		t.Fatalf("after the picture became a video: %+v", got)
+	}
+}

@@ -482,3 +482,75 @@ func TestStaffUndoUnmuteKeepsLaterRestriction(t *testing.T) {
 		wantUndoLine(t, env.lastEditText(env.staffChat, cardMsgID), "Group A", "❌ Group A", "staff_act_fail_internal")
 	})
 }
+
+// TestStaffUndoUnmuteComparesOptionalRights holds review B25: the undo of a staff unmute
+// compares reactions, tag editing and topics as well as the 13 plain rights. An admin's
+// later permanent restriction that differs from the unmute's set in only one of the three
+// is left alone, and the unmute's own result with the three rights stated is still undone.
+func TestStaffUndoUnmuteComparesOptionalRights(t *testing.T) {
+	unmuteSet := func() gotgbot.ChatPermissions {
+		return gotgbot.ChatPermissions{
+			CanSendMessages:    true,
+			CanSendPhotos:      true,
+			CanInviteUsers:     true,
+			CanReactToMessages: helpers.Ptr(true),
+			CanEditTag:         helpers.Ptr(true),
+			CanManageTopics:    helpers.Ptr(true),
+		}
+	}
+	setup := func(t *testing.T) (*staffActionEnv, int64, *models.StaffAction, gotgbot.ChatPermissions, int64) {
+		env := newStaffActionEnv(t, 1)
+		group := env.groups[0]
+		env.fake.chatPerms[group] = unmuteSet()
+		until := time.Now().Unix() + 5400
+		prior := restrictedPerms(func(p *gotgbot.ChatPermissions) {})
+		env.fake.setMember(group, staffTestTarget, staffFakeMember{
+			Status: gotgbot.ChatMemberStatusRestricted, IsMember: true, UntilDate: until, Perms: &prior,
+		})
+		msgID, action := env.ranStaffCommand("/unmute 4242")
+		m := wantMember(t, env.fake, group, staffTestTarget, gotgbot.ChatMemberStatusRestricted)
+		if m.Perms == nil || permsJSON(t, *m.Perms) != permsJSON(t, unmuteSet()) {
+			t.Fatalf("the target holds %+v after /unmute, want the group's default permissions", m.Perms)
+		}
+		return env, msgID, action, prior, until
+	}
+
+	for _, tc := range []struct {
+		name   string
+		narrow func(p *gotgbot.ChatPermissions)
+	}{
+		{name: "later restriction of reactions only", narrow: func(p *gotgbot.ChatPermissions) { p.CanReactToMessages = helpers.Ptr(false) }},
+		{name: "later restriction of tag editing only", narrow: func(p *gotgbot.ChatPermissions) { p.CanEditTag = helpers.Ptr(false) }},
+		{name: "later restriction of topics only", narrow: func(p *gotgbot.ChatPermissions) { p.CanManageTopics = helpers.Ptr(false) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env, msgID, action, _, _ := setup(t)
+			group := env.groups[0]
+			later := unmuteSet()
+			tc.narrow(&later)
+			env.fake.setMember(group, staffTestTarget, staffFakeMember{
+				Status: gotgbot.ChatMemberStatusRestricted, IsMember: true, Perms: &later,
+			})
+			before := env.writeCounts(group)
+
+			cardMsgID := env.runUndo(env.undoPresser("Bob"), msgID, action.ID)
+
+			if after := env.writeCounts(group); after[group] != before[group] {
+				t.Fatalf("group got %d write calls during the undo, want none", after[group]-before[group])
+			}
+			wantStoredPermissions(t, env, group, later, 0)
+			wantUndoLine(t, env.lastEditText(env.staffChat, cardMsgID), "Group A", "⏭ Group A", "staff_undo_skip_changed_since")
+		})
+	}
+
+	t.Run("the unmute's own result is still undone", func(t *testing.T) {
+		env, msgID, action, prior, until := setup(t)
+		group := env.groups[0]
+
+		cardMsgID := env.runUndo(env.undoPresser("Bob"), msgID, action.ID)
+
+		wantRestoreCall(t, env, group, prior, until)
+		wantStoredPermissions(t, env, group, prior, until)
+		wantUndoLine(t, env.lastEditText(env.staffChat, cardMsgID), "Group A", "✅ Group A", "staff_undo_restriction_restored")
+	})
+}

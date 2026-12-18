@@ -251,7 +251,7 @@ func CleanFileContent(s string, max int) string {
 			b.WriteRune(r)
 		}
 	}
-	return cutRunes(NeutralizeReplyTags(strings.TrimSpace(b.String())), max)
+	return defangReplyTagStart(cutRunes(NeutralizeReplyTags(strings.TrimSpace(b.String())), max))
 }
 
 // line renders one turn as "name: text" on a single line, so no member can
@@ -318,7 +318,8 @@ func Name(s string) string {
 // Clean removes control characters (newlines included), bidirectional
 // controls and other format characters, collapses runs of whitespace to one
 // space, defangs reply tags (NeutralizeReplyTags), trims, and cuts the result
-// to max runes.
+// to max runes; the start of a reply tag the cut leaves at the end is defanged
+// as well (defangReplyTagStart).
 func Clean(s string, max int) string {
 	if !utf8.ValidString(s) {
 		s = strings.ToValidUTF8(s, "")
@@ -339,7 +340,7 @@ func Clean(s string, max int) string {
 		space = false
 		b.WriteRune(r)
 	}
-	return cutRunes(NeutralizeReplyTags(b.String()), max)
+	return defangReplyTagStart(cutRunes(NeutralizeReplyTags(b.String()), max))
 }
 
 func cutRunes(s string, max int) string {

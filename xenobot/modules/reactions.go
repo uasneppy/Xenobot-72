@@ -679,25 +679,25 @@ func reactionsHelpKb(tr *i18n.Translator) [][]gotgbot.InlineKeyboardButton {
 
 // reactionWrites is the write and read seam of the reaction apply functions, a variable only so a test can fail it.
 var reactionWrites = struct {
-	Add            func(ctx context.Context, chatID int64, keyword, emoji string, overwrite bool) (bool, error)
-	Remove         func(chatID int64, keyword string) error
-	RemoveByID     func(ctx context.Context, chatID, id int64) (*models.Reactions, error)
-	Lookup         func(ctx context.Context, chatID int64) map[string]string
-	Rules          func(ctx context.Context, chatID int64) ([]reactions.Rule, error)
-	Entry          func(ctx context.Context, chatID, id int64) (*models.Reactions, error)
-	SetOptionsByID func(ctx context.Context, chatID, id int64, wordBoundary, matchCaption bool, chancePct, cooldownSecs int) (*models.Reactions, error)
-	Exists         func(ctx context.Context, chatID int64, keyword string) (bool, error)
-	Count          func(ctx context.Context, chatID int64) (int64, error)
+	Add           func(ctx context.Context, chatID int64, keyword, emoji string, overwrite bool) (bool, error)
+	Remove        func(chatID int64, keyword string) error
+	RemoveByID    func(ctx context.Context, chatID, id int64) (*models.Reactions, error)
+	Lookup        func(ctx context.Context, chatID int64) map[string]string
+	Rules         func(ctx context.Context, chatID int64) ([]reactions.Rule, error)
+	Entry         func(ctx context.Context, chatID, id int64) (*models.Reactions, error)
+	SetOptionByID func(ctx context.Context, chatID, id int64, option reactions.Option, value int) (*models.Reactions, error)
+	Exists        func(ctx context.Context, chatID int64, keyword string) (bool, error)
+	Count         func(ctx context.Context, chatID int64) (int64, error)
 }{
-	Add:            reactions.AddReactionContext,
-	Remove:         reactions.RemoveReaction,
-	RemoveByID:     reactions.RemoveReactionByID,
-	Lookup:         reactions.GetReactionsContext,
-	Rules:          reactions.GetReactionRulesContext,
-	Entry:          reactions.GetReactionEntryFresh,
-	SetOptionsByID: reactions.SetReactionOptionsByID,
-	Exists:         reactions.ReactionExistsFresh,
-	Count:          reactions.CountReactionsFresh,
+	Add:           reactions.AddReactionContext,
+	Remove:        reactions.RemoveReaction,
+	RemoveByID:    reactions.RemoveReactionByID,
+	Lookup:        reactions.GetReactionsContext,
+	Rules:         reactions.GetReactionRulesContext,
+	Entry:         reactions.GetReactionEntryFresh,
+	SetOptionByID: reactions.SetReactionOptionByID,
+	Exists:        reactions.ReactionExistsFresh,
+	Count:         reactions.CountReactionsFresh,
 }
 
 // reactionAddOutcome is what applyReactionAdd did; its zero value is added.
@@ -815,13 +815,13 @@ func applyReactionRemoveByID(ctx context.Context, chatID, id int64) reactionRemo
 	return reactionRemoveResult{Outcome: reactionRemoved, Keyword: row.Keyword, Emoji: row.Emoji}
 }
 
-// reactionOptionsOutcome is what applyReactionSetOptions did; its zero value is updated.
+// reactionOptionsOutcome is what applyReactionSetOption did; its zero value is updated.
 type reactionOptionsOutcome int
 
 const (
-	// reactionOptionsUpdated means the rule's options were stored.
+	// reactionOptionsUpdated means the rule's option was stored.
 	reactionOptionsUpdated reactionOptionsOutcome = iota
-	// reactionOptionsInvalid means chancePct or cooldownSecs was out of bounds; no DB call ran.
+	// reactionOptionsInvalid means the option is unknown or its value out of bounds; no DB call ran.
 	reactionOptionsInvalid
 	// reactionOptionsAbsent means no row of the chat has the ID (missing or foreign chat).
 	reactionOptionsAbsent
@@ -829,25 +829,26 @@ const (
 	reactionOptionsFailed
 )
 
-// reactionOptionsResult is the typed result of applyReactionSetOptions.
+// reactionOptionsResult is the typed result of applyReactionSetOption.
 type reactionOptionsResult struct {
 	Outcome reactionOptionsOutcome
 	Row     *models.Reactions
 	Err     error
 }
 
-// applyReactionSetOptions validates option bounds before any DB call and updates one rule's
-// per-rule options strictly scoped to chatID and id.
-func applyReactionSetOptions(ctx context.Context, chatID, id int64, wordBoundary, matchCaption bool, chancePct, cooldownSecs int) reactionOptionsResult {
-	if !reactions.ValidChancePct(chancePct) || !reactions.ValidCooldownSecs(cooldownSecs) {
+// applyReactionSetOption validates the value before any DB call and writes one option of one rule, strictly
+// scoped to chatID and id. A press names one option and only that option's column is written, so two presses
+// on two options of one rule never undo each other.
+func applyReactionSetOption(ctx context.Context, chatID, id int64, option reactions.Option, value int) reactionOptionsResult {
+	if !reactions.ValidOptionValue(option, value) {
 		return reactionOptionsResult{Outcome: reactionOptionsInvalid}
 	}
-	row, err := reactionWrites.SetOptionsByID(ctx, chatID, id, wordBoundary, matchCaption, chancePct, cooldownSecs)
+	row, err := reactionWrites.SetOptionByID(ctx, chatID, id, option, value)
 	if err != nil {
 		if errors.Is(err, reactions.ErrInvalidOption) {
 			return reactionOptionsResult{Outcome: reactionOptionsInvalid, Err: err}
 		}
-		log.Errorf("[Reactions] Failed to update reaction options of chat %d id %d: %v", chatID, id, err)
+		log.Errorf("[Reactions] Failed to update a reaction option of chat %d id %d: %v", chatID, id, err)
 		return reactionOptionsResult{Outcome: reactionOptionsFailed, Err: err}
 	}
 	if row == nil {

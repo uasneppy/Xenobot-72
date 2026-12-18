@@ -52,14 +52,19 @@ func checkWarnSettingsContext(ctx context.Context, chatID int64) (warnrc *models
 	return warnrc, nil
 }
 
-func checkWarnsContext(ctx context.Context, userId, chatId int64) (warnrc *models.Warns) {
+// checkWarnsContext reads the member's warn row and creates an empty one for a chat the bot
+// knows. A read that fails is returned, never replaced by an empty row, so the cache loader
+// stores nothing for it: a cached empty row would hide the member's warns for the whole TTL
+// (review B32). A create that fails after the read found no row is only logged, because no row
+// is what the read found and the empty row is the true answer.
+func checkWarnsContext(ctx context.Context, userId, chatId int64) (warnrc *models.Warns, err error) {
 	defaultWarnSrc := &models.Warns{UserId: userId, ChatId: chatId, NumWarns: 0, Reasons: make(models.StringArray, 0)}
 	warnrc = &models.Warns{}
-	err := db.DB.WithContext(ctx).Where("user_id = ? AND chat_id = ?", userId, chatId).First(warnrc).Error
+	err = db.DB.WithContext(ctx).Where("user_id = ? AND chat_id = ?", userId, chatId).First(warnrc).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		if !db.ChatExistsContext(ctx, chatId) {
 			log.Debugf("[Database][checkWarns]: Chat %d doesn't exist, returning default settings", chatId)
-			return defaultWarnSrc
+			return defaultWarnSrc, nil
 		}
 
 		warnrc = defaultWarnSrc
@@ -70,16 +75,17 @@ func checkWarnsContext(ctx context.Context, userId, chatId int64) (warnrc *model
 		if result.Error != nil {
 			log.Errorf("[Database] checkWarns: %v", result.Error)
 		} else if result.RowsAffected == 0 {
+			// Another writer stored the row first: it must be read, not guessed.
 			if err := db.DB.WithContext(ctx).Where("user_id = ? AND chat_id = ?", userId, chatId).First(warnrc).Error; err != nil {
 				log.Errorf("[Database] checkWarns reload: %v", err)
-				warnrc = defaultWarnSrc
+				return nil, err
 			}
 		}
 	} else if err != nil {
 		log.Errorf("[Database][checkUserWarns]: %d - %v", userId, err)
-		warnrc = defaultWarnSrc
+		return nil, err
 	}
-	return
+	return warnrc, nil
 }
 
 // ErrWarnExpiryOutOfRange is SetWarnExpiryContext's refusal of a value outside 0 to
@@ -93,15 +99,17 @@ func WarnUser(userId, chatId int64, reason string) (int, []string, error) {
 
 // warnRowAt dates the member's row for a write at now: a row with no update time (never stored)
 // is dated now, then the times are normalised and, while expiry is on, the warns that no longer
-// count are dropped, so num_warns, the reasons and the times all keep the counted suffix. It reports
-// how many warns counted before the write.
+// count are dropped, so num_warns, the reasons and the times all keep the counted suffix. With
+// expiry off the counted number is the stored one, except for a row holding more than
+// models.WarnCountMax warns (an import from before review B2), which this write brings down to
+// that number. It reports how many warns counted before the write.
 func warnRowAt(warnrc *models.Warns, expiryDays int, now time.Time) int {
 	if warnrc.UpdatedAt.IsZero() {
 		warnrc.UpdatedAt = now
 	}
 	count, reasons, times := warnrc.Counted(expiryDays, now)
+	warnrc.NumWarns = count
 	if expiryDays > 0 {
-		warnrc.NumWarns = count
 		warnrc.Reasons = models.StringArray(reasons)
 	}
 	warnrc.WarnTimes = models.Int64Array(times)
@@ -354,13 +362,18 @@ type warnCache struct {
 
 // GetWarnsAt returns the member's counted warns and their reasons at now, counted with the chat's
 // warn expiry read through LoadWarnSettingsContext (which creates no row); a settings read that
-// fails counts with expiry off, so a display never counts fewer warns on a guess.
+// fails counts with expiry off, so a display never counts fewer warns on a guess. A read of the
+// member's row that fails answers no warns for this call only: the loader returns the error, so
+// nothing is cached and the next call reads again.
 func GetWarnsAt(ctx context.Context, userId, chatId int64, now time.Time) (int, []string) {
 	cached, err := cache.GetFromCacheOrLoad(ctx,
 		cache.CacheKey("warns", userId, chatId),
 		cache.CacheTTLWarnSettings,
 		func(ctx context.Context) (warnCache, error) {
-			w := checkWarnsContext(ctx, userId, chatId)
+			w, err := checkWarnsContext(ctx, userId, chatId)
+			if err != nil {
+				return warnCache{}, err
+			}
 			value := warnCache{NumWarns: w.NumWarns, Reasons: []string(w.Reasons), Times: []int64(w.WarnTimes)}
 			if !w.UpdatedAt.IsZero() {
 				value.UpdatedAt = w.UpdatedAt.Unix()

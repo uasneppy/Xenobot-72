@@ -713,21 +713,27 @@ func (moduleStruct) adminCache(c *helpers.CommandContext) error {
 
 	var err error
 
-	userMember, err := chat.GetMember(b, user.Id, nil)
-	if err != nil {
-		log.Errorf("[Admin] Failed to get member %d: %v", user.Id, err)
-		errorText, _ := c.Tr.GetString("admin_check_status_failed")
-		_, _ = msg.Reply(b, errorText, formatting.Shtml())
-		return ext.EndGroups
-	}
-	mem := userMember.MergeChatMember()
-	if mem.Status == "member" {
-		errorText, _ := c.Tr.GetString("admin_need_admin")
-		_, err = msg.Reply(b, errorText, nil)
-		if err != nil {
-			log.Error(err)
+	// Only an administrator or the creator may reload the list. The sender's status is read live and
+	// not from the admin cache, because a stale cache is what this command repairs. An anonymous admin
+	// posts as the group itself, which only an administrator can do, so that sender needs no lookup.
+	anonymousAdmin := c.Ctx != nil && c.Ctx.EffectiveSender != nil && c.Ctx.EffectiveSender.IsAnonymousAdmin()
+	if !anonymousAdmin {
+		userMember, memberErr := chat.GetMember(b, user.Id, nil)
+		if memberErr != nil {
+			log.Errorf("[Admin] Failed to get member %d: %v", user.Id, memberErr)
+			errorText, _ := c.Tr.GetString("admin_check_status_failed")
+			_, _ = msg.Reply(b, errorText, formatting.Shtml())
+			return ext.EndGroups
 		}
-		return ext.EndGroups
+		mem := userMember.MergeChatMember()
+		if mem.Status != "administrator" && mem.Status != "creator" {
+			errorText, _ := c.Tr.GetString("admin_need_admin")
+			_, err = msg.Reply(b, errorText, nil)
+			if err != nil {
+				log.Error(err)
+			}
+			return ext.EndGroups
+		}
 	}
 	if !chat_status.RequireBotAdmin(b, c.Ctx, nil) {
 		chat_status.NewPermissionResponder(b).Respond(c.Ctx, "chat_status_bot_not_admin", "", chat_status.WithReply())

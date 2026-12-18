@@ -97,12 +97,11 @@ func moderationDkick(m *moduleStruct) *moderationCommand {
 		validate:      kickTargetValidation,
 		reasonChecked: true,
 		execute: func(c *moderationCtx, t *target) error {
-			_, err := extraction.ReplyTarget(c.Msg).Delete(c.Bot, nil)
-			if err != nil {
-				log.Error(err)
+			if err := kickMember(c.Bot, c.Chat.Id, t.userID); err != nil {
 				return err
 			}
-			return kickMember(c.Bot, c.Chat.Id, t.userID)
+			deleteReplyAfterPunish(c, "dkick")
+			return nil
 		},
 		reply:     kickReply,
 		logAction: "dkick",
@@ -416,12 +415,11 @@ func moderationDban(m *moduleStruct) *moderationCommand {
 		},
 		reasonChecked: true,
 		execute: func(c *moderationCtx, t *target) error {
-			_, err := extraction.ReplyTarget(c.Msg).Delete(c.Bot, nil)
-			if err != nil {
-				log.Error(err)
+			if err := manualBanMember(c, t); err != nil {
 				return err
 			}
-			return manualBanMember(c, t)
+			deleteReplyAfterPunish(c, "dban")
+			return nil
 		},
 		reply:     banReplyWithButton,
 		logAction: "dban",

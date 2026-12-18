@@ -26,8 +26,8 @@ This page documents every registered message watcher with its exact handler grou
 | 2 | Lockdown | `raidAIWatcher` | `message.All` | `ContinueGroups` (always) | The raid AI candidate watcher. Hands a new member's suspicious text, photo, GIF, sticker or video to the raid AI pool; never sends anything to AI itself, never deletes, never waits |
 | 3 | AISpam | `checkAISpam` | `message.All` | `ContinueGroups` (always) | Opt-in AI spam filter; enqueues a check and never blocks propagation |
 | 4 | Antiflood | `checkFlood` | `message.All` | `EndGroups` on flood, `ContinueGroups` otherwise | Flood control; skips anon admins and media groups |
-| 5 | Locks | `permHandler` | `message.All` | `EndGroups` on violation | Permission-based locks (can_send_messages, etc.) |
-| 6 | Locks | `restHandler` | `message.All` | `EndGroups` on violation | Restriction-based locks (stickers, animations, etc.) |
+| 5 | Locks | `permHandler` | `message.All`, new and edited messages | `EndGroups` on violation | Permission-based locks (can_send_messages, etc.) |
+| 6 | Locks | `restHandler` | `message.All`, new and edited messages | `EndGroups` on violation | Restriction-based locks (stickers, animations, etc.) |
 | 7 | Blacklists | `blacklistWatcher` | non-command, non-media-group | `ContinueGroups` (always) | Checks words against blacklist; action taken but processing continues |
 | 8 | Reports | (handler) | `message.All` | varies | Report tracking |
 | 8 | Reactions | `checkReactions` | `message.All` | `EndGroups` | Checks message reactions against configured patterns; takes action (mute/ban) on violation |

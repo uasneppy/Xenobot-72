@@ -15,6 +15,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/reactions"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 )
@@ -495,6 +496,65 @@ func TestSettingsReactionsOptions(t *testing.T) {
 	m.press("a", settingsActReactionsSetOpt, "r", strconv.FormatInt(alphaID, 10), "k", "ch", "v", "77")
 	if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("common_callback_invalid_request")) {
 		t.Errorf("invalid xs answered %q (alert %v), want common_callback_invalid_request", answer, alert)
+	}
+}
+
+// TestSettingsReactionsOptionPressKeepsAnOptionChangedMeanwhile: an option press writes only the option it names,
+// so another option of the rule that changed after this press read the rule (a quick second tap, another admin)
+// is kept and not written back from the stale row.
+func TestSettingsReactionsOptionPressKeepsAnOptionChangedMeanwhile(t *testing.T) {
+	env := newSettingsReactionsEnv(t)
+	owner := settingsFiltersOwner(env, env.chat)
+	settingsReactionsSeed(t, env.chat.Id, "alpha 👍")
+	alphaID := settingsReactionsIDOf(t, env.chat.Id, "alpha")
+	m := settingsListOpenMenuPage(env, env.chat, owner, settingsPageReactions)
+
+	// The other change lands once, right after the press has read the rule and before it writes.
+	var other func(ctx context.Context, chatID, id int64)
+	mreqSwap(t, &reactionWrites.Entry, func(ctx context.Context, chatID, id int64) (*models.Reactions, error) {
+		row, err := reactions.GetReactionEntryFresh(ctx, chatID, id)
+		if change := other; change != nil && row != nil {
+			other = nil
+			change(ctx, chatID, id)
+		}
+		return row, err
+	})
+	set := func(option reactions.Option, value int) func(context.Context, int64, int64) {
+		return func(ctx context.Context, chatID, id int64) {
+			if row, err := reactions.SetReactionOptionByID(ctx, chatID, id, option, value); err != nil || row == nil {
+				t.Errorf("the other change of %s = %+v, %v", option, row, err)
+			}
+		}
+	}
+	stored := func() models.Reactions {
+		t.Helper()
+		var row models.Reactions
+		if err := db.DB.Where("id = ?", alphaID).Take(&row).Error; err != nil {
+			t.Fatalf("read the rule: %v", err)
+		}
+		return row
+	}
+	r := strconv.FormatInt(alphaID, 10)
+
+	other = set(reactions.OptionChancePct, 50)
+	m.press("a", settingsActReactionsSetOpt, "r", r, "k", "wb", "v", "1")
+	if got := stored(); !got.WordBoundary || got.ChancePct != 50 || got.MatchCaption || got.CooldownSecs != 0 {
+		t.Fatalf("after Whole word beside a 50%% chance stored %+v, want wb=true ch=50 mc=false cd=0", got)
+	}
+	other = set(reactions.OptionMatchCaption, 1)
+	m.press("a", settingsActReactionsSetOpt, "r", r, "k", "cd", "v", "120")
+	if got := stored(); !got.WordBoundary || got.ChancePct != 50 || !got.MatchCaption || got.CooldownSecs != 120 {
+		t.Fatalf("after a cooldown beside Match captions stored %+v, want wb=true ch=50 mc=true cd=120", got)
+	}
+	other = set(reactions.OptionCooldownSecs, 600)
+	m.press("a", settingsActReactionsSetOpt, "r", r, "k", "ch", "v", "10")
+	if got := stored(); !got.WordBoundary || got.ChancePct != 10 || !got.MatchCaption || got.CooldownSecs != 600 {
+		t.Fatalf("after a chance beside a cooldown stored %+v, want wb=true ch=10 mc=true cd=600", got)
+	}
+	other = set(reactions.OptionWordBoundary, 0)
+	m.press("a", settingsActReactionsSetOpt, "r", r, "k", "mc", "v", "0")
+	if got := stored(); got.WordBoundary || got.ChancePct != 10 || got.MatchCaption || got.CooldownSecs != 600 {
+		t.Fatalf("after two switches turned off stored %+v, want wb=false ch=10 mc=false cd=600", got)
 	}
 }
 

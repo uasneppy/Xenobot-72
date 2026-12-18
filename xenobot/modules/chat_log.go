@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -158,15 +159,30 @@ func chatLogRecord(client *redis.Client, chatID int64, entry chatLogEntry) error
 }
 
 // chatLogEdit replaces the entry of an edited message and marks it edited; an ID that is not in
-// the ring is left out. It preserves the original At timestamp when an existing entry carries one.
+// the ring is left out. It preserves the original At timestamp when an existing entry carries one,
+// and the picture description the caption lane wrote into the media tag: an edit is never
+// described again, so a caption edit must not put the bare tag back.
 func chatLogEdit(client *redis.Client, chatID int64, entry chatLogEntry) (bool, error) {
 	if existing, ok, err := chatLogEntryAt(context.Background(), client, chatID, entry.MessageID); err != nil {
 		return false, err
-	} else if ok && existing.At > 0 {
-		entry.At = existing.At
+	} else if ok {
+		if existing.At > 0 {
+			entry.At = existing.At
+		}
+		entry.Media = chatLogKeepDescription(existing.Media, entry.Media)
 	}
 	entry.Edited = true
 	return chatLogWrite(client, chatLogEditScript, chatID, entry)
+}
+
+// chatLogKeepDescription is the media tag of an edited entry: the stored tag when it is the edit's
+// own tag with a description added ("[photo: a cat]" for "[photo]"), the edit's tag otherwise (an
+// item of another kind replaced the described one, or nothing was described).
+func chatLogKeepDescription(stored, edited string) string {
+	if edited != "" && strings.HasPrefix(stored, strings.TrimSuffix(edited, "]")+": ") {
+		return stored
+	}
+	return edited
 }
 
 // chatLogEntryAt reads the single logged entry at score messageID from chatID's log ring.
@@ -506,12 +522,19 @@ func (moduleStruct) chatLogWatcher(b *gotgbot.Bot, ctx *ext.Context) (result err
 }
 
 // chatLogWatch logs the message, cheapest checks first with no I/O before the settings read: a
-// group or supergroup; the server can run conversations at all (ENABLE_CHAT is the kill switch of
+// group or supergroup; not a message a moderation watcher is removing in this update; the server
+// can run conversations at all (ENABLE_CHAT is the kill switch of
 // the log); user content that is not a slash text; a real member; something to keep; the switch and
 // the stored provider; Redis.
 func chatLogWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	msg, chat := ctx.EffectiveMessage, ctx.EffectiveChat
 	if msg == nil || chat == nil || (chat.Type != "group" && chat.Type != "supergroup") {
+		return
+	}
+	if updateRemovedByModeration(ctx) {
+		// A blacklist, a lock or antiflood is removing this message in this very update (review B14): it never
+		// enters the log, so the summary, recall, lore and caption lanes never see it either. A message the
+		// requirements only handed to a job is logged, and chatForgetModerated takes it out if the job deletes it.
 		return
 	}
 	if !chatAnyProviderConfigured() {

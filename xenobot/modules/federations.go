@@ -1249,6 +1249,20 @@ func (moduleStruct) fbanList(b *gotgbot.Bot, ctx *ext.Context) error {
 	return ext.EndGroups
 }
 
+// fedImportWaitMinutes is what is left of an import cooldown in whole minutes, rounded up, and
+// never under one.
+func fedImportWaitMinutes(wait time.Duration) int {
+	minutes := int((wait + time.Minute - 1) / time.Minute)
+	if minutes < 1 {
+		minutes = 1
+	}
+	return minutes
+}
+
+// importFBans is /importfbans: the owner replies to a CSV or JSON ban list and the bans are
+// written into their federation in one transaction (federations.ImportBans). A list of more
+// than federations.MaxImportBans bans is refused before any write (the parser stops reading
+// at that row), and a federation takes one import per ratelimit.DefaultImportCooldown.
 func (moduleStruct) importFBans(b *gotgbot.Bot, ctx *ext.Context) error {
 	msg := ctx.EffectiveMessage
 	from := requireUser(b, ctx)
@@ -1269,6 +1283,21 @@ func (moduleStruct) importFBans(b *gotgbot.Bot, ctx *ext.Context) error {
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
+	// One import per federation per cooldown, taken before the file is fetched so two imports
+	// into one federation never run at once. An import that wrote nothing gives it back.
+	limiter := ratelimit.GetBackupRateLimiter()
+	allowed, wait := limiter.AcquireFedImport(fed.FedID)
+	if !allowed {
+		text, _ := tr.GetString("feds_import_wait", i18n.TranslationParams{"minutes": fedImportWaitMinutes(wait)})
+		replyHTML(b, msg, text)
+		return ext.EndGroups
+	}
+	imported := false
+	defer func() {
+		if !imported {
+			limiter.ReleaseFedImport(fed.FedID)
+		}
+	}()
 	data, failText := downloadFedBanDocument(b, doc, tr)
 	if data == nil {
 		if failText == "" {
@@ -1277,7 +1306,15 @@ func (moduleStruct) importFBans(b *gotgbot.Bot, ctx *ext.Context) error {
 		replyHTML(b, msg, failText)
 		return ext.EndGroups
 	}
+	tooMany := func() {
+		text, _ := tr.GetString("feds_import_too_many", i18n.TranslationParams{"limit": federations.MaxImportBans})
+		replyHTML(b, msg, text)
+	}
 	bans, err := parseFedBanFile(doc.FileName, data)
+	if errors.Is(err, errFedBanFileTooLong) {
+		tooMany()
+		return ext.EndGroups
+	}
 	if err != nil || len(bans) == 0 {
 		text, _ := tr.GetString("feds_import_failed")
 		replyHTML(b, msg, text)
@@ -1289,12 +1326,17 @@ func (moduleStruct) importFBans(b *gotgbot.Bot, ctx *ext.Context) error {
 		}
 	}
 	written, err := federations.ImportBans(fed.FedID, bans)
+	if errors.Is(err, federations.ErrImportTooLarge) {
+		tooMany()
+		return ext.EndGroups
+	}
 	if err != nil {
-		log.Errorf("[Federations] importFBans: %v", err)
+		log.Errorf("[Federations] importFBans into %s: %v", fed.FedID, err)
 		text, _ := tr.GetString("feds_import_failed")
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
+	imported = true
 	text, _ := tr.GetString("feds_import_ok", i18n.TranslationParams{"count": written})
 	replyHTML(b, msg, text)
 	return ext.EndGroups

@@ -92,6 +92,10 @@ var (
 	backupDownloadHTTPClient  = &http.Client{CheckRedirect: refuseTelegramFileRedirect}
 	backupExportChatData      = backup.ExportChatData
 	settingsBackupRedisClient = settingsCopyDefaultRedis
+
+	// backupStartedAt is when this process started. A /import or /reset confirm card posted before
+	// it belongs to an earlier run, whose pending entries went with that process.
+	backupStartedAt = time.Now()
 )
 
 const (
@@ -197,6 +201,59 @@ func consumePendingReset(chatID int64, token string) ([]string, bool) {
 func discardPendingReset(chatID int64, token string) bool {
 	_, ok := consumePendingReset(chatID, token)
 	return ok
+}
+
+// pendingExists reports whether chatID has a pending card of that kind. Straight after a failed
+// consume that is true only for a newer card (a token mismatch): an expired entry was deleted there.
+func pendingExists[T any](pending map[int64]T, chatID int64) bool {
+	pendingMu.Lock()
+	defer pendingMu.Unlock()
+	_, ok := pending[chatID]
+	return ok
+}
+
+// backupCardFromEarlierRun reports whether a /import or /reset confirm card was posted by an
+// earlier run of the bot and would still be valid had that run not ended. The pending entry behind
+// such a card is gone, while the cooldown its command took is still held.
+func backupCardFromEarlierRun(card *gotgbot.Message, now time.Time) bool {
+	if card == nil || card.Date <= 0 {
+		return false
+	}
+	posted := time.Unix(card.Date, 0)
+	return posted.Before(backupStartedAt) && now.Sub(posted) < pendingBackupTTL
+}
+
+// backupConfirmCard returns the confirm card a press came from, or nil when the confirm handler
+// runs without one.
+func backupConfirmCard(ctx *ext.Context) *gotgbot.Message {
+	if ctx == nil {
+		return nil
+	}
+	return ctx.EffectiveMessage
+}
+
+// answerBackupConfirm answers a /import or /reset confirm press, so its button stops spinning.
+func answerBackupConfirm(b *gotgbot.Bot, ctx *ext.Context) {
+	query, ok := callbackQueryFromContext(ctx)
+	if !ok {
+		return
+	}
+	if _, err := query.Answer(b, nil); err != nil {
+		log.Debugf("[Backup] Failed to answer confirm press: %v", err)
+	}
+}
+
+// closeBackupConfirmCard removes the buttons of a used confirm card, so it cannot be pressed again.
+func closeBackupConfirmCard(b *gotgbot.Bot, card *gotgbot.Message) {
+	if card == nil {
+		return
+	}
+	_, _, err := card.EditReplyMarkup(b, &gotgbot.EditMessageReplyMarkupOpts{
+		ReplyMarkup: gotgbot.InlineKeyboardMarkup{},
+	})
+	if err != nil {
+		log.Debugf("[Backup] Failed to close confirm card in chat %d: %v", card.Chat.Id, err)
+	}
 }
 
 func cleanupExpiredPending() {
@@ -876,8 +933,17 @@ func formatBackupImportSuccess(tr *i18n.Translator, modules []string, report bac
 }
 
 func (m moduleStruct) handleConfirmImport(b *gotgbot.Bot, ctx *ext.Context, tr *i18n.Translator, chat *gotgbot.Chat, token string) error {
+	answerBackupConfirm(b, ctx)
+	card := backupConfirmCard(ctx)
+
 	bkp, modules, ok := consumePendingImport(chat.Id, token)
+	closeBackupConfirmCard(b, card)
 	if !ok {
+		// A restart loses the pending import but not the cooldown /import took for it, so the
+		// owner would be told to start again and then be refused. Give that cooldown back.
+		if !pendingExists(pendingImports, chat.Id) && backupCardFromEarlierRun(card, time.Now()) {
+			ratelimit.GetBackupRateLimiter().ReleaseImport(chat.Id)
+		}
 		text, _ := tr.GetString("backup_import_expired")
 		_, err := b.SendMessage(chat.Id, text, formatting.Shtml())
 		if err != nil {
@@ -955,8 +1021,16 @@ func formatBackupResetSuccess(tr *i18n.Translator, modules []string) string {
 }
 
 func (m moduleStruct) handleConfirmReset(b *gotgbot.Bot, ctx *ext.Context, tr *i18n.Translator, chat *gotgbot.Chat, token string) error {
+	answerBackupConfirm(b, ctx)
+	card := backupConfirmCard(ctx)
+
 	modules, ok := consumePendingReset(chat.Id, token)
+	closeBackupConfirmCard(b, card)
 	if !ok || len(modules) == 0 {
+		// As for an import: a restart loses the pending reset but not the cooldown /reset took.
+		if !ok && !pendingExists(pendingResets, chat.Id) && backupCardFromEarlierRun(card, time.Now()) {
+			ratelimit.GetBackupRateLimiter().ReleaseReset(chat.Id)
+		}
 		text, _ := tr.GetString("backup_reset_expired")
 		_, _ = b.SendMessage(chat.Id, text, formatting.Shtml())
 		return ext.EndGroups

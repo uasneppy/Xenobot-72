@@ -415,7 +415,7 @@ func (m moduleStruct) addFilter(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	successText, _ := tr.GetString("filters_added_success")
-	_, err := msg.Reply(b, fmt.Sprintf(successText, filterWord), formatting.Shtml())
+	_, err := msg.Reply(b, fmt.Sprintf(successText, html.EscapeString(filterWord)), formatting.Shtml())
 	if err != nil {
 		log.Error(err)
 		return err
@@ -456,7 +456,15 @@ func (moduleStruct) rmFilter(b *gotgbot.Bot, ctx *ext.Context) error {
 		filterWord, _ := extraction.ExtractQuotes(strings.Join(args, " "), true, true)
 
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
-		if !slices.Contains(db_filters.GetFiltersList(chat.Id), strings.ToLower(filterWord)) {
+		if filterWord == "" {
+			// An empty quoted form ("" or a quote that is never closed) names no filter.
+			text, _ := tr.GetString("filters_remove_keyword_required")
+			_, err := msg.Reply(b, text, formatting.Shtml())
+			if err != nil {
+				log.Error(err)
+				return err
+			}
+		} else if !slices.Contains(db_filters.GetFiltersList(chat.Id), strings.ToLower(filterWord)) {
 			text, _ := tr.GetString("filters_not_exists")
 			_, err := msg.Reply(b, text, formatting.Shtml())
 			if err != nil {
@@ -470,7 +478,7 @@ func (moduleStruct) rmFilter(b *gotgbot.Bot, ctx *ext.Context) error {
 				return ext.EndGroups
 			}
 			successText, _ := tr.GetString("filters_removed_success")
-			_, err := msg.Reply(b, fmt.Sprintf(successText, filterWord), formatting.Shtml())
+			_, err := msg.Reply(b, fmt.Sprintf(successText, html.EscapeString(filterWord)), formatting.Shtml())
 			if err != nil {
 				log.Error(err)
 				return err
@@ -503,30 +511,28 @@ func (moduleStruct) filtersList(b *gotgbot.Bot, ctx *ext.Context) error {
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	filterKeys := db_filters.GetFiltersList(chat.Id)
 	info, _ := tr.GetString("filters_none_in_chat")
-	newFilterKeys := make([]string, 0, len(filterKeys))
-
-	for _, fkey := range filterKeys {
-		newFilterKeys = append(newFilterKeys, fmt.Sprintf("<code>%s</code>", html.EscapeString(fkey)))
+	messages := []string{info}
+	if len(filterKeys) > 0 {
+		// A list over Telegram's message limit goes out as several messages, cut between two keywords.
+		header, _ := tr.GetString("filters_current_in_chat")
+		messages = formatting.CodeListMessages(header, filterKeys)
 	}
 
-	if len(newFilterKeys) > 0 {
-		info, _ = tr.GetString("filters_current_in_chat")
-		info += "\n - " + strings.Join(newFilterKeys, "\n - ")
-	}
-
-	_, err := msg.Reply(b,
-		info,
-		&gotgbot.SendMessageOpts{
-			ParseMode: formatting.HTML,
-			ReplyParameters: &gotgbot.ReplyParameters{
-				MessageId:                replyMsgId,
-				AllowSendingWithoutReply: true,
+	for _, text := range messages {
+		_, err := msg.Reply(b,
+			text,
+			&gotgbot.SendMessageOpts{
+				ParseMode: formatting.HTML,
+				ReplyParameters: &gotgbot.ReplyParameters{
+					MessageId:                replyMsgId,
+					AllowSendingWithoutReply: true,
+				},
 			},
-		},
-	)
-	if err != nil {
-		log.Error(err)
-		return err
+		)
+		if err != nil {
+			log.Error(err)
+			return err
+		}
 	}
 
 	return ext.EndGroups

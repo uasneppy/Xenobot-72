@@ -219,7 +219,9 @@ func TestSettingsAvoided(t *testing.T) {
 		settingsAvoidWait(t, env, m)
 		orig := presenceWrites.AvoidPhrases
 		t.Cleanup(func() { presenceWrites.AvoidPhrases = orig })
-		presenceWrites.AvoidPhrases = func(context.Context, int64, []presence.AvoidPhrase, int64) error { return errors.New("db down") }
+		presenceWrites.AvoidPhrases = func(context.Context, int64, int64, func([]presence.AvoidPhrase) ([]presence.AvoidPhrase, bool)) ([]presence.AvoidPhrase, bool, error) {
+			return nil, false, errors.New("db down")
+		}
 		replies := settingsAvoidSay(env, m, "new phrase")
 		settingsMediaWant(t, replies, "common_settings_save_failed")
 		settingsEditWaitKept(t, env.settingsEnv, m.user)
@@ -236,6 +238,93 @@ func TestSettingsAvoided(t *testing.T) {
 			t.Errorf("stored %+v, want the seeded phrase untouched", got)
 		}
 	})
+}
+
+// TestSettingsAvoidedKeepsAChangeMadeMeanwhile: a delete, an action change and a typed add each change the list
+// as it is stored at the moment of the write, not the list the press read for its screen, so another admin's
+// change that lands in between is kept (a deleted phrase stays deleted, an added one stays added).
+func TestSettingsAvoidedKeepsAChangeMadeMeanwhile(t *testing.T) {
+	env, m := settingsAvoidMenu(t)
+	chatID := env.chat.Id
+	settingsAvoidSeed(t, chatID,
+		presence.AvoidPhrase{Action: presence.AvoidCut, Phrase: "keep me"},
+		presence.AvoidPhrase{Action: presence.AvoidCut, Phrase: "drop me"})
+
+	// meanwhile runs once, after the handler has read the list for its screen and before its own change.
+	var meanwhile func([]presence.AvoidPhrase) ([]presence.AvoidPhrase, bool)
+	mreqSwap(t, &presenceWrites.AvoidPhrases, func(ctx context.Context, chatID, by int64, mutate func([]presence.AvoidPhrase) ([]presence.AvoidPhrase, bool)) ([]presence.AvoidPhrase, bool, error) {
+		if other := meanwhile; other != nil {
+			meanwhile = nil
+			if _, written, err := presence.ModifyAvoidPhrases(ctx, chatID, 2, other); err != nil || !written {
+				t.Errorf("the other admin's change = %v, %v", written, err)
+			}
+		}
+		return presence.ModifyAvoidPhrases(ctx, chatID, by, mutate)
+	})
+	stored := func() map[string]string {
+		got := map[string]string{}
+		for _, p := range settingsAvoidStored(t, chatID) {
+			got[p.Phrase] = p.Action
+		}
+		return got
+	}
+
+	// This admin deletes "drop me" while the other adds a phrase.
+	meanwhile = func(cur []presence.AvoidPhrase) ([]presence.AvoidPhrase, bool) {
+		return append(cur, presence.AvoidPhrase{Action: presence.AvoidRetry, Phrase: "added meanwhile"}), true
+	}
+	m.press("a", settingsActPresenceAvoidRemove, "h", settingsAvoidHash("drop me"))
+	if text, _ := m.last(); !containsMarker(text, "settings_pv_removed") {
+		t.Errorf("the delete drew:\n%s", text)
+	}
+	if got := stored(); len(got) != 2 || got["keep me"] != presence.AvoidCut || got["added meanwhile"] != presence.AvoidRetry {
+		t.Fatalf("after a delete beside an add stored %v, want keep me and added meanwhile", got)
+	}
+
+	// This admin sets an action while the other deletes another phrase: it stays deleted.
+	meanwhile = func(cur []presence.AvoidPhrase) ([]presence.AvoidPhrase, bool) {
+		i := settingsAvoidFind(cur, settingsAvoidHash("added meanwhile"))
+		if i < 0 {
+			return nil, false
+		}
+		return append(cur[:i], cur[i+1:]...), true
+	}
+	m.press("a", settingsActPresenceAvoidSet, "h", settingsAvoidHash("keep me"), "v", "s")
+	if got := stored(); len(got) != 1 || got["keep me"] != presence.AvoidSilent {
+		t.Fatalf("after an action change beside a delete stored %v, want keep me alone with Silent", got)
+	}
+
+	// This admin types a phrase while the other changes an action: both are kept.
+	m.press("a", settingsActPresenceAvoid)
+	settingsAvoidWait(t, env, m)
+	meanwhile = func(cur []presence.AvoidPhrase) ([]presence.AvoidPhrase, bool) {
+		i := settingsAvoidFind(cur, settingsAvoidHash("keep me"))
+		if i < 0 {
+			return nil, false
+		}
+		cur[i].Action = presence.AvoidRetry
+		return cur, true
+	}
+	settingsMediaWant(t, settingsAvoidSay(env, m, "typed phrase"), "settings_pv_saved")
+	if got := stored(); len(got) != 2 || got["keep me"] != presence.AvoidRetry || got["typed phrase"] != presence.AvoidCut {
+		t.Fatalf("after a typed add beside an action change stored %v, want both", got)
+	}
+
+	// A delete of a phrase the other admin deleted a moment before writes nothing and says so.
+	meanwhile = func(cur []presence.AvoidPhrase) ([]presence.AvoidPhrase, bool) {
+		i := settingsAvoidFind(cur, settingsAvoidHash("typed phrase"))
+		if i < 0 {
+			return nil, false
+		}
+		return append(cur[:i], cur[i+1:]...), true
+	}
+	m.press("a", settingsActPresenceAvoidRemove, "h", settingsAvoidHash("typed phrase"))
+	if text, _ := m.last(); !containsMarker(text, "settings_entries_already_removed") {
+		t.Errorf("a delete of a phrase deleted meanwhile drew:\n%s", text)
+	}
+	if got := stored(); len(got) != 1 || got["keep me"] != presence.AvoidRetry {
+		t.Fatalf("after two deletes of one phrase stored %v, want keep me alone", got)
+	}
 }
 
 // settingsSelectedMarked counts the buttons whose label carries the selected prefix.

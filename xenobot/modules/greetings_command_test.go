@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -317,6 +318,70 @@ func TestGreetingCleanupCommandsHandleStatusOffAndInvalidOptions(t *testing.T) {
 			t.Fatalf("sendMessage calls = %d, want one reply per status/invalid command", len(calls))
 		}
 	})
+}
+
+// TestCleanGreetingStatusMatchesStoredSetting holds review B30: /cleanwelcome and
+// /cleangoodbye with no argument say what the stored switch is, not its opposite.
+func TestCleanGreetingStatusMatchesStoredSetting(t *testing.T) {
+	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
+	// The status texts are compared word for word, so the test installs the real English
+	// locale: without it every text is empty and the two states cannot be told apart.
+	rawLocale, err := os.ReadFile("../../locales/en.yml")
+	if err != nil {
+		t.Fatalf("read locales/en.yml: %v", err)
+	}
+	restoreI18n, err := i18n.OverrideManagerForTest(string(rawLocale))
+	if err != nil {
+		t.Fatalf("OverrideManagerForTest: %v", err)
+	}
+	t.Cleanup(restoreI18n)
+	tr := i18n.MustNewTranslator("en")
+
+	for _, tt := range []struct {
+		command string
+		run     func(*gotgbot.Bot, *ext.Context) error
+		onKey   string
+		offKey  string
+	}{
+		{command: "/cleanwelcome", run: greetingsModule.cleanWelcome, onKey: "greetings_clean_welcome_should", offKey: "greetings_clean_welcome_not"},
+		{command: "/cleangoodbye", run: greetingsModule.cleanGoodbye, onKey: "greetings_clean_goodbye_should", offKey: "greetings_clean_goodbye_not"},
+	} {
+		t.Run(tt.command, func(t *testing.T) {
+			client := newModuleBotClient()
+			bot := newModuleTestBot(client)
+			chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Greeting Chat"}
+			wantOn, _ := tr.GetString(tt.onKey)
+			wantOff, _ := tr.GetString(tt.offKey)
+			if wantOn == "" || wantOff == "" || wantOn == wantOff {
+				t.Fatalf("locale texts %s = %q and %s = %q, want two different texts", tt.onKey, wantOn, tt.offKey, wantOff)
+			}
+
+			send := func(command string) string {
+				t.Helper()
+				before := len(client.callsFor("sendMessage"))
+				if err := tt.run(bot, newGreetingMessageContext(bot, chat, admin, command)); err != ext.EndGroups {
+					t.Fatalf("%s error = %v, want EndGroups", command, err)
+				}
+				calls := client.callsFor("sendMessage")
+				if len(calls) != before+1 {
+					t.Fatalf("%s sent %d messages, want one reply", command, len(calls)-before)
+				}
+				return fmt.Sprint(calls[len(calls)-1].Params["text"])
+			}
+
+			if got := send(tt.command); got != wantOff {
+				t.Fatalf("%s on a new chat replied %q, want the off status %q", tt.command, got, wantOff)
+			}
+			send(tt.command + " on")
+			if got := send(tt.command); got != wantOn {
+				t.Fatalf("%s after on replied %q, want the on status %q", tt.command, got, wantOn)
+			}
+			send(tt.command + " off")
+			if got := send(tt.command); got != wantOff {
+				t.Fatalf("%s after off replied %q, want the off status %q", tt.command, got, wantOff)
+			}
+		})
+	}
 }
 
 func TestWelcomeDisplaySendsStatusAndGreeting(t *testing.T) {

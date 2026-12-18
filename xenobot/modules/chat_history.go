@@ -148,8 +148,17 @@ func chatRecordExchange(client *redis.Client, chatID int64, member chatHistoryEn
 	return chatRecordExchangeThread(client, chatID, 0, member, reply)
 }
 
+// chatRecordExchangeAttempts is how often chatRecordExchangeThread tries its transaction when an /aiforget
+// tombstone is written in the middle of one.
+const chatRecordExchangeAttempts = 3
+
 // chatRecordExchangeThread stores one answered exchange in the topic-scoped transcript and the
-// reply's message ID in the set of the feature's own messages, in one transaction.
+// reply's message ID in the set of the feature's own messages, in one transaction. A member's line
+// whose message carries an /aiforget tombstone is left out and only the bot's line is stored, which
+// is what /aiforget leaves of an exchange recorded before it: the job read the member's text before
+// the command ran, and must not put it back. The tombstone is watched, so one written between the
+// read and the write fails the transaction and the read is made again; a tombstone that cannot be
+// read stores nothing.
 func chatRecordExchangeThread(client *redis.Client, chatID, threadID int64, member chatHistoryEntry, reply chatHistoryEntry) error {
 	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
 	defer cancel()
@@ -166,19 +175,41 @@ func chatRecordExchangeThread(client *redis.Client, chatID, threadID int64, memb
 		return err
 	}
 	historyKey := chatHistoryThreadKey(chatID, threadID)
-	_, err = client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
-		pipe.LPush(ctx, historyKey, memberJSON, replyJSON)
-		pipe.LTrim(ctx, historyKey, 0, chatHistoryMax-1)
-		pipe.Expire(ctx, historyKey, chatHistoryTTL)
-		if threadID > 0 {
-			threadsKey := chatHistoryThreadsKey(chatID)
-			pipe.SAdd(ctx, threadsKey, strconv.FormatInt(threadID, 10))
-			pipe.Expire(ctx, threadsKey, chatHistoryThreadsTTL)
+	forgetKey := chatAIForgetKey(chatID, member.MessageID)
+	record := func(tx *redis.Tx) error {
+		// A line with no message ID has nothing a tombstone could name.
+		forgotten := false
+		if member.MessageID > 0 {
+			marked, readErr := tx.Exists(ctx, forgetKey).Result()
+			if readErr != nil {
+				return readErr
+			}
+			forgotten = marked > 0
 		}
-		chatRememberOwnPipe(ctx, pipe, chatID, reply.MessageID)
-		return nil
-	})
-	return err
+		_, writeErr := tx.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+			if forgotten {
+				pipe.LPush(ctx, historyKey, replyJSON)
+			} else {
+				pipe.LPush(ctx, historyKey, memberJSON, replyJSON)
+			}
+			pipe.LTrim(ctx, historyKey, 0, chatHistoryMax-1)
+			pipe.Expire(ctx, historyKey, chatHistoryTTL)
+			if threadID > 0 {
+				threadsKey := chatHistoryThreadsKey(chatID)
+				pipe.SAdd(ctx, threadsKey, strconv.FormatInt(threadID, 10))
+				pipe.Expire(ctx, threadsKey, chatHistoryThreadsTTL)
+			}
+			chatRememberOwnPipe(ctx, pipe, chatID, reply.MessageID)
+			return nil
+		})
+		return writeErr
+	}
+	for attempt := 1; ; attempt++ {
+		err = client.Watch(ctx, record, forgetKey)
+		if !errors.Is(err, redis.TxFailedErr) || attempt >= chatRecordExchangeAttempts {
+			return err
+		}
+	}
 }
 
 // chatRecordBotTurn atomically records a standalone companion bot message in :mine and, when its

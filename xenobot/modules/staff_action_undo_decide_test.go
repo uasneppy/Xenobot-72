@@ -260,6 +260,16 @@ func TestStaffUndoDecisionTable(t *testing.T) {
 			st.Perms = perms
 			return st
 		}
+		// Review B25: reactions, tag editing and topics are pointers in gotgbot's permission
+		// set. They are compared where both sets state them.
+		on, off := true, false
+		stated := func(react, tag, topics *bool) gotgbot.ChatPermissions {
+			p := unmuteSet
+			p.CanReactToMessages, p.CanEditTag, p.CanManageTopics = react, tag, topics
+			return p
+		}
+		statedSet := stated(&on, &on, &on)
+		statedApplied := staffAppliedState{UnmutePerms: &statedSet}
 		runUndoRows(t, []undoRow{
 			{name: "live member", kind: staffKindUnmute, prior: priorRestricted(undoNow+3600, allOff), applied: noUntil, live: member,
 				wantCall: staffCallRestore, wantWhy: staffReasonUndoneRestrictionRestored, wantUntil: undoNow + 3600, wantPerms: allOff},
@@ -276,6 +286,25 @@ func TestStaffUndoDecisionTable(t *testing.T) {
 			{name: "later partial restriction", kind: staffKindUnmute, prior: priorRestricted(undoNow+3600, allOff), applied: unmuteApplied,
 				live:     unmuteLeft(0, gotgbot.ChatPermissions{CanSendMessages: true}),
 				wantCall: staffCallNone, wantWhy: staffReasonSkipChangedSince},
+			{name: "live restricted to the unmute's set with the optional rights stated", kind: staffKindUnmute,
+				prior: priorRestricted(undoNow+3600, allOff), applied: statedApplied,
+				live:     unmuteLeft(0, stated(&on, &on, &on)),
+				wantCall: staffCallRestore, wantWhy: staffReasonUndoneRestrictionRestored, wantUntil: undoNow + 3600, wantPerms: allOff},
+			{name: "later restriction of reactions only", kind: staffKindUnmute, prior: priorRestricted(undoNow+3600, allOff), applied: statedApplied,
+				live:     unmuteLeft(0, stated(&off, &on, &on)),
+				wantCall: staffCallNone, wantWhy: staffReasonSkipChangedSince},
+			{name: "later restriction of tag editing only", kind: staffKindUnmute, prior: priorRestricted(undoNow+3600, allOff), applied: statedApplied,
+				live:     unmuteLeft(0, stated(&on, &off, &on)),
+				wantCall: staffCallNone, wantWhy: staffReasonSkipChangedSince},
+			{name: "later restriction of topics only", kind: staffKindUnmute, prior: priorRestricted(undoNow+3600, allOff), applied: statedApplied,
+				live:     unmuteLeft(0, stated(&on, &on, &off)),
+				wantCall: staffCallNone, wantWhy: staffReasonSkipChangedSince},
+			// A right the unmute's set leaves out is Telegram's to derive, so the live
+			// value is not held against it.
+			{name: "optional rights the unmute's set does not state", kind: staffKindUnmute,
+				prior: priorRestricted(undoNow+3600, allOff), applied: unmuteApplied,
+				live:     unmuteLeft(0, stated(&off, &off, &off)),
+				wantCall: staffCallRestore, wantWhy: staffReasonUndoneRestrictionRestored, wantUntil: undoNow + 3600, wantPerms: allOff},
 			{name: "restricted with the unmute's set not read", kind: staffKindUnmute, prior: priorRestricted(undoNow+3600, allOff), applied: noUntil,
 				live:     unmuteLeft(0, unmuteSet),
 				wantCall: staffCallNone, wantWhy: staffReasonSkipChangedSince},

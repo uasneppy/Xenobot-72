@@ -298,13 +298,13 @@ func TestExtractQuotes(t *testing.T) {
 			wantAfter:    ") rest",
 		},
 		{
-			// The word regex does not include '@', so it stops at the @ character.
-			name:         "matchWord=true email-like splits at at-sign",
+			// A word ends only at white space, so an at-sign stays inside it.
+			name:         "matchWord=true email-like stays one word",
 			sentence:     "test@example.com",
 			matchQuotes:  false,
 			matchWord:    true,
-			wantInQuotes: "test",
-			wantAfter:    "@example.com",
+			wantInQuotes: "test@example.com",
+			wantAfter:    "",
 		},
 		{
 			name:         "matchQuotes=true starting with space then quote",
@@ -860,6 +860,45 @@ func TestIdFromReply_TextSplitVariations(t *testing.T) {
 			}
 			if gotText != tc.wantText {
 				t.Errorf("text: got %q, want %q", gotText, tc.wantText)
+			}
+		})
+	}
+}
+
+// TestExtractQuotes_WordInAnyScript holds the word form for names outside ASCII: the word is everything up
+// to the first white space, whatever its script, digits or punctuation (review B4: the old ASCII-only pattern
+// gave "" for "привіт" and "2" for "правила2").
+func TestExtractQuotes_WordInAnyScript(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		sentence  string
+		wantWord  string
+		wantAfter string
+	}{
+		{name: "ukrainian word", sentence: "привіт", wantWord: "привіт"},
+		{name: "ukrainian word with rest", sentence: "правила для всіх", wantWord: "правила", wantAfter: "для всіх"},
+		{name: "ukrainian word ending in a digit", sentence: "правила2", wantWord: "правила2"},
+		{name: "ukrainian word before an ascii word", sentence: "привіт hello", wantWord: "привіт", wantAfter: "hello"},
+		{name: "mixed scripts in one word", sentence: "faq-питання rest", wantWord: "faq-питання", wantAfter: "rest"},
+		{name: "japanese word", sentence: "日本語 テスト", wantWord: "日本語", wantAfter: "テスト"},
+		{name: "emoji word", sentence: "🔥 fire", wantWord: "🔥", wantAfter: "fire"},
+		{name: "leading hash and ampersand kept", sentence: "#c&a rest", wantWord: "#c&a", wantAfter: "rest"},
+		{name: "no-break space ends the word", sentence: "привіт\u00a0світ", wantWord: "привіт", wantAfter: "світ"},
+		{name: "only white space", sentence: " \t\n", wantWord: ""},
+	}
+
+	for _, tc := range tests {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			gotWord, gotAfter := ExtractQuotes(tc.sentence, false, true)
+			if gotWord != tc.wantWord {
+				t.Errorf("word: got %q, want %q", gotWord, tc.wantWord)
+			}
+			if gotAfter != tc.wantAfter {
+				t.Errorf("afterWord: got %q, want %q", gotAfter, tc.wantAfter)
 			}
 		})
 	}

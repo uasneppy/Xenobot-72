@@ -238,7 +238,7 @@ func TestSilentMuteRejectsProtectedAbsentAndSelfTargets(t *testing.T) {
 	}
 }
 
-func TestDeleteMuteDeletesReplyThenRestricts(t *testing.T) {
+func TestDeleteMuteRestrictsAndDeletesReply(t *testing.T) {
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Mute Chat"}
@@ -455,15 +455,6 @@ func TestMuteCommandsPropagateGotgbotRequestErrors(t *testing.T) {
 			text:   "/smute",
 			ctx:    func(bot *gotgbot.Bot) *ext.Context { return newMuteReplyContext(bot, chat, admin, target, "/smute") },
 			run:    mutesModule.sMute,
-		},
-		{
-			name:   "delete mute delete failure",
-			method: "deleteMessage",
-			text:   "/dmute cleanup",
-			ctx: func(bot *gotgbot.Bot) *ext.Context {
-				return newMuteReplyContext(bot, chat, admin, target, "/dmute cleanup")
-			},
-			run: mutesModule.dMute,
 		},
 		{
 			name:   "delete mute restrict failure",

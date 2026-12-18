@@ -2,6 +2,7 @@ package modules
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -12,9 +13,11 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"github.com/stretchr/testify/require"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/federations"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/ratelimit"
 )
 
 func uniquePositiveUserID() int64 {
@@ -560,6 +563,182 @@ func TestImportFBansFromCSVDocument(t *testing.T) {
 	}, tr)
 	if tooBig != nil {
 		t.Fatal("oversized import should be rejected")
+	}
+}
+
+// TestParseFedBanFileStopsAtTheRowCap holds the row cap of the ban list parsers (review B11):
+// federations.MaxImportBans usable rows parse, one more returns errFedBanFileTooLong in every
+// format, rows without a usable ID do not count, and a JSON array that is cut off or followed
+// by other text is still a bad file.
+func TestParseFedBanFileStopsAtTheRowCap(t *testing.T) {
+	build := func(rows int, open, row, sep, end string) []byte {
+		var b strings.Builder
+		b.WriteString(open)
+		for i := 0; i < rows; i++ {
+			if i > 0 {
+				b.WriteString(sep)
+			}
+			b.WriteString(strings.ReplaceAll(row, "ID", strconv.Itoa(8_000_000+i)))
+		}
+		b.WriteString(end)
+		return []byte(b.String())
+	}
+	for _, format := range []struct{ name, file, open, row, sep, end string }{
+		{"csv with a header", "bans.csv", "id,reason\n0,no id\n", "ID,raid", "\n", "\n"},
+		{"csv without a header", "bans.csv", "", "ID", "\n", "\n"},
+		{"json array", "bans.json", `[{"id":0},`, `{"id":ID,"reason":"raid"}`, ",", "]"},
+		{"json lines", "bans.jsonl", `{"id":-1}` + "\n", `{"user_id":ID}`, "\n", "\n"},
+	} {
+		t.Run(format.name, func(t *testing.T) {
+			atCap, err := parseFedBanFile(format.file,
+				build(federations.MaxImportBans, format.open, format.row, format.sep, format.end))
+			require.NoError(t, err)
+			require.Len(t, atCap, federations.MaxImportBans)
+			require.Equal(t, int64(8_000_000), atCap[0].UserID)
+
+			over, err := parseFedBanFile(format.file,
+				build(federations.MaxImportBans+1, format.open, format.row, format.sep, format.end))
+			require.ErrorIs(t, err, errFedBanFileTooLong)
+			require.Nil(t, over)
+		})
+	}
+
+	for name, raw := range map[string]string{
+		"cut off":       `[{"id":333,"reason":"raid"}`,
+		"text after it": `[{"id":333,"reason":"raid"}] {"id":444}`,
+	} {
+		if bans, err := parseFedBanFile("bans.json", []byte(raw)); err == nil {
+			t.Errorf("a JSON list that is %s parsed into %d bans, want an error", name, len(bans))
+		}
+	}
+}
+
+// TestImportFBansCapAndCooldown holds the limits of /importfbans (review B11): a list of more
+// than federations.MaxImportBans bans answers feds_import_too_many, writes nothing and gives
+// the federation's cooldown back; an import that wrote its bans keeps the cooldown for
+// ratelimit.DefaultImportCooldown under xenobot:fed:import:<fed>, and until it ends the next
+// import answers feds_import_wait and writes nothing.
+func TestImportFBansCapAndCooldown(t *testing.T) {
+	redisServer := withMiniredisServer(t)
+	withRealLocales(t)
+
+	const over = federations.MaxImportBans + 1
+	var big strings.Builder
+	big.WriteString("id,reason\n")
+	for i := 0; i < over; i++ {
+		big.WriteString(strconv.Itoa(7_000_000+i) + ",raid\n")
+	}
+	bigCSV := big.String()
+	first := uniquePositiveUserID()
+	second := uniquePositiveUserID()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "big.csv"):
+			_, _ = w.Write([]byte(bigCSV))
+		case strings.HasSuffix(r.URL.Path, "second.csv"):
+			_, _ = w.Write([]byte("id,reason\n" + strconv.FormatInt(second, 10) + ",later\n"))
+		default:
+			_, _ = w.Write([]byte("id,reason\n" + strconv.FormatInt(first, 10) + ",imported\n"))
+		}
+	}))
+	t.Cleanup(server.Close)
+	oldBaseURL := backupDownloadBaseURL
+	oldHTTPClient := backupDownloadHTTPClient
+	backupDownloadBaseURL = server.URL + "/file/bot"
+	backupDownloadHTTPClient = server.Client()
+	t.Cleanup(func() {
+		backupDownloadBaseURL = oldBaseURL
+		backupDownloadHTTPClient = oldHTTPClient
+	})
+
+	client := newModuleBotClient()
+	bot := newModuleTestBot(client)
+	ownerID := uniquePositiveUserID()
+	owner := gotgbot.User{Id: ownerID, FirstName: "Owner"}
+	fed, err := federations.CreateFederation(ownerID, "Import Limits Fed")
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		ratelimit.GetBackupRateLimiter().ReleaseFedImport(fed.FedID)
+		_ = federations.DeleteFederation(fed.FedID)
+		db.DB.Where("user_id IN ?", []int64{ownerID, first, second}).Delete(&models.User{})
+	})
+	pm := gotgbot.Chat{Id: ownerID, Type: "private", FirstName: "Owner"}
+	cooldownKey := "xenobot:fed:import:" + fed.FedID
+
+	// run sends /importfbans as a reply to the named file and returns the one reply it got.
+	run := func(path string) string {
+		t.Helper()
+		client.mu.Lock()
+		client.responses["getFile"] = json.RawMessage(`{"file_id":"fed-bans","file_path":"fbans/` + path + `"}`)
+		client.mu.Unlock()
+		before := len(client.callsFor("sendMessage"))
+		ctx := newModuleMessageContext(bot, pm, owner, "/importfbans")
+		ctx.EffectiveMessage.ReplyToMessage = &gotgbot.Message{
+			MessageId: 77,
+			Date:      1,
+			Chat:      pm,
+			Document:  &gotgbot.Document{FileId: "fed-bans", FileName: "bans.csv", FileSize: 24},
+		}
+		if err := federationsModule.importFBans(bot, ctx); err != ext.EndGroups {
+			t.Fatalf("importFBans of %s: %v", path, err)
+		}
+		sent := client.callsFor("sendMessage")
+		if len(sent) != before+1 {
+			t.Fatalf("importFBans of %s sent %d replies, want 1", path, len(sent)-before)
+		}
+		return fmt.Sprint(sent[len(sent)-1].Params["text"])
+	}
+	tr := ctxTr(newModuleMessageContext(bot, pm, owner, "/importfbans"))
+	text := func(key string, params i18n.TranslationParams) string {
+		t.Helper()
+		out, err := tr.GetString(key, params)
+		if err != nil || out == "" {
+			t.Fatalf("text %s: %q, %v", key, out, err)
+		}
+		return out
+	}
+
+	want := text("feds_import_too_many", i18n.TranslationParams{"limit": federations.MaxImportBans})
+	if !strings.Contains(want, strconv.Itoa(federations.MaxImportBans)) {
+		t.Fatalf("feds_import_too_many does not name the limit: %q", want)
+	}
+	if got := run("big.csv"); got != want {
+		t.Fatalf("a list over the cap answered %q, want %q", got, want)
+	}
+	if n := federations.CountFedBans(fed.FedID); n != 0 {
+		t.Fatalf("a list over the cap left %d bans", n)
+	}
+	if redisServer.Exists(cooldownKey) {
+		t.Fatal("a refused list kept the federation's import cooldown")
+	}
+
+	want = text("feds_import_ok", i18n.TranslationParams{"count": 1})
+	if got := run("first.csv"); got != want {
+		t.Fatalf("the first import answered %q, want %q", got, want)
+	}
+	if federations.GetFedBan(fed.FedID, first) == nil {
+		t.Fatal("the first import did not write its ban")
+	}
+	if !redisServer.Exists(cooldownKey) || redisServer.TTL(cooldownKey) != ratelimit.DefaultImportCooldown {
+		t.Fatalf("after an import the cooldown key %s has TTL %v, want %v",
+			cooldownKey, redisServer.TTL(cooldownKey), ratelimit.DefaultImportCooldown)
+	}
+
+	want = text("feds_import_wait", i18n.TranslationParams{"minutes": 10})
+	if got := run("second.csv"); got != want {
+		t.Fatalf("an import inside the cooldown answered %q, want %q", got, want)
+	}
+	if federations.GetFedBan(fed.FedID, second) != nil {
+		t.Fatal("an import inside the cooldown wrote its ban")
+	}
+
+	redisServer.FastForward(ratelimit.DefaultImportCooldown)
+	want = text("feds_import_ok", i18n.TranslationParams{"count": 1})
+	if got := run("second.csv"); got != want {
+		t.Fatalf("the import after the cooldown answered %q, want %q", got, want)
+	}
+	if federations.GetFedBan(fed.FedID, second) == nil {
+		t.Fatal("the import after the cooldown did not write its ban")
 	}
 }
 

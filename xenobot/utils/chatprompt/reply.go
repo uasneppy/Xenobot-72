@@ -31,6 +31,11 @@ var (
 	replyOpenPattern  = regexp.MustCompile(`(?i)<\s*reply(?:\s[^<>/]*)?>`)
 	replyClosePattern = regexp.MustCompile(`(?i)<\s*/\s*reply\s*>`)
 	replyAnyPattern   = regexp.MustCompile(`(?i)<\s*/?\s*reply(?:[\s/][^<>]*)?>`)
+	// replyTagStartPattern matches a text that is the start of a reply tag and nothing more: a "<" that
+	// replyAnyPattern could still accept once more text follows it ("<", "</", "<rep", "<reply x").
+	// replyTagHeadPattern is the start of such a text when more follows the word: "<reply " or "</reply/".
+	replyTagStartPattern = regexp.MustCompile(`(?i)\A<\s*/?\s*(?:r(?:e(?:p(?:l(?:y(?:[\s/][^<>]*)?)?)?)?)?)?\z`)
+	replyTagHeadPattern  = regexp.MustCompile(`(?i)\A<\s*/?\s*reply[\s/]`)
 )
 
 // ExtractReply returns the final message of an answer that uses the reply tags and whether it did. The
@@ -62,14 +67,52 @@ func StripReplyTags(text string) string {
 // prompt, by swapping the tag's angle brackets for the single guillemets ‹ and ›. The runtime keeps
 // only the text after the last opening tag in the model's answer (ExtractReply), so a member who
 // writes "<reply>" into a message the model may quote could otherwise replace a brief or a verdict
-// with text of their own (CHT-04). Text with no tag comes back unchanged.
+// with text of their own (CHT-04). The start of a tag left open at the end of the text is defanged
+// too (defangReplyTagStart), so no two defanged texts form a tag when they are joined. Text with
+// neither comes back unchanged.
 func NeutralizeReplyTags(text string) string {
 	if !strings.Contains(text, "<") {
 		return text
 	}
-	return replyAnyPattern.ReplaceAllStringFunc(text, func(tag string) string {
+	return defangReplyTagStart(replyAnyPattern.ReplaceAllStringFunc(text, func(tag string) string {
 		return strings.NewReplacer("<", "‹", ">", "›").Replace(tag)
-	})
+	}))
+}
+
+// defangReplyTagStart swaps a "<" for ‹ when everything from it to the end of the text could still
+// become a reply tag once more text follows ("<reply x", "</", a lone "<"). Member-written parts are
+// defanged one by one and then joined, with code-owned text or with each other: a first name of
+// "<reply x" and a message starting "y>" would otherwise meet in a "name: text" line as a tag
+// neither part held alone. Swapping one start can uncover another to its left ("<reply <"), so the
+// text is walked from its end until a "<" that starts no tag, or a ">", is met. A cut can leave a
+// start behind, so a text that is cut after it was defanged goes through this again. The swap keeps
+// the length in runes.
+func defangReplyTagStart(text string) string {
+	last := strings.LastIndexAny(text, "<>")
+	if last < 0 || text[last] == '>' || !replyTagStartPattern.MatchString(text[last:]) {
+		return text
+	}
+	starts := []int{last}
+	for {
+		// What follows text[:last] now begins with ‹ and holds no angle bracket, so an earlier "<"
+		// starts a tag only when the whole word and one more character of the tag sit before it.
+		i := strings.LastIndexAny(text[:last], "<>")
+		if i < 0 || text[i] == '>' || !replyTagHeadPattern.MatchString(text[i:last]) {
+			break
+		}
+		starts = append(starts, i)
+		last = i
+	}
+	var b strings.Builder
+	b.Grow(len(text) + 2*len(starts))
+	from := 0
+	for k := len(starts) - 1; k >= 0; k-- {
+		b.WriteString(text[from:starts[k]])
+		b.WriteString("‹")
+		from = starts[k] + 1
+	}
+	b.WriteString(text[from:])
+	return b.String()
 }
 
 // ContinueMaxPartialRunes is how much of a cut-off answer ContinueNote quotes back.

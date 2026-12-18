@@ -1148,6 +1148,7 @@ purges_need_purgefrom: Você só pode usar este comando depois de ter usado o co
 purges_use_del_single: Use o comando /del para deletar uma mensagem!
 purges_reply_to_purgeto: Responda a uma mensagem para me mostrar até onde purgar.
 purges_limit_exceeded: "Não é possível purgar mais de %d mensagens de uma vez! Por favor selecione um intervalo menor."
+purges_forum_refused: "Não faço purga em um grupo com tópicos do fórum: a purga também deletaria mensagens de outros tópicos. Para deletar uma mensagem, responda a ela com /del."
 purges_invalid_button_data: "Dados de botão inválidos."
 purges_invalid_message_id: "ID de mensagem inválido."
 
@@ -1655,7 +1656,7 @@ reports_button_ban: "⛔️ Banir"
 reports_button_delete: "❎ Deletar Mensagem"
 reports_button_resolved: "✔️ Marcar Resolvido"
 reports_blocked_users_header: "Usuários bloqueados de usar comandos de report:"
-reports_invalid_input: "Sua entrada não foi reconhecida como uma de: <code><yes/on/no/off> ou <block/unblock/showblocklist></code>"
+reports_invalid_input: "Sua entrada não foi reconhecida como uma de: <code>&lt;yes/on/no/off&gt; ou &lt;block/unblock/showblocklist&gt;</code>"
 reports_preference_enabled_private: "Sua preferência atual é true. Você será notificado sempre que alguém reportar algo em grupos onde é admin."
 reports_preference_disabled_private: "Você não ativou relatórios. Você não será notificado."
 reports_status_enabled_group: "Relatórios estão atualmente ativados neste chat.\nUsuários podem usar o comando /report, ou mencionar @admin, para marcar todos os admins."
@@ -1695,7 +1696,7 @@ message_type_video_note: "nota de vídeo"
 message_type_unknown: "desconhecido"
 
 # Connections module strings
-connections_invalid_option: "Por favor me dê uma opção válida de <yes/on/no/off>"
+connections_invalid_option: "Por favor me dê uma opção válida de &lt;yes/on/no/off&gt;"
 connections_button_connect: "Conectar ao chat"
 
 # Bot updates module strings
@@ -2225,7 +2226,7 @@ reactions_help_msg: |
   <b>Exemplo:</b>
   • /addreaction oi 👋 - O bot reage com 👋 quando alguém diz "oi"
 
-reactions_add_usage: "Uso: /addreaction <palavra_chave> <emoji>"
+reactions_add_usage: "Uso: /addreaction &lt;palavra_chave&gt; &lt;emoji&gt;"
 reactions_invalid_emoji: "Por favor, informe um emoji válido."
 reactions_add_error: "Falha ao salvar reação. Tente novamente."
 reactions_limit_reached: "Limite de reações atingido: um grupo pode ter no máximo {max} reações. Remova uma para adicionar outra."
@@ -2236,7 +2237,7 @@ timezone_set: "Pronto: os horários do grupo agora são mostrados em <code>{zone
 timezone_reset: "Pronto: o grupo volta a usar a zona padrão do bot, <code>{zone}</code> ({label})."
 timezone_invalid: "Não reconheço essa zona. Escreva um nome como <code>America/Sao_Paulo</code> ou um deslocamento de UTC como <code>-3</code>."
 reactions_add_success: "Reação adicionada: <code>{keyword}</code> -> {emoji}"
-reactions_remove_usage: "Uso: /removereaction <palavra_chave>"
+reactions_remove_usage: "Uso: /removereaction &lt;palavra_chave&gt;"
 reactions_not_found: "Não há reações configuradas para este chat."
 reactions_keyword_not_found: "Nenhuma reação encontrada para a palavra-chave: <code>{keyword}</code>"
 reactions_remove_error: "Falha ao remover reação. Tente novamente."
@@ -2543,6 +2544,8 @@ feds_export_empty: "This federation has no bans to export."
 feds_import_need_file: "Reply to a CSV or JSON fban list."
 feds_import_failed: "Could not import that fban list."
 feds_import_ok: "Imported {count} federation bans."
+feds_import_too_many: "This fban list is too long: one import takes up to {limit} bans. Split the file and import it in parts."
+feds_import_wait: "Please wait <b>{minutes} min</b> before importing again."
 feds_passive_ban: "{user} is fbanned in <b>{name}</b> and was removed.\nReason: {reason}"
 feds_callback_denied: "You cannot use this button."
 feds_callback_stale: "This button is no longer valid."
@@ -2556,7 +2559,7 @@ logs_categories: "Categories: settings, admin, user, reports."
 logs_enabled: "Enabled logging for: {cats}"
 logs_disabled: "Disabled logging for: {cats}"
 logs_unknown_category: "Unknown category. See /logcategories."
-logs_usage: "Usage: /log <category> or /nolog <category>"
+logs_usage: "Usage: /log &lt;category&gt; or /nolog &lt;category&gt;"
 logs_group_only: "This command can only be used in groups."
 bans_banme_is_admin: "Admins cannot ban themselves. Resign first."
 bans_banme_ok: "As you wish. You are banned."
@@ -2576,11 +2579,11 @@ misc_stickerid_result: "Sticker file ID: <code>{id}</code>"
 misc_zombies_scanning: "Scanning for deleted accounts…"
 misc_zombies_none: "No deleted accounts found among known members."
 misc_zombies_cleaned: "Removed {count} deleted accounts."
-misc_github_usage: "Usage: /github <user> or /github <user/repo>"
+misc_github_usage: "Usage: /github &lt;user&gt; or /github &lt;user/repo&gt;"
 misc_github_not_found: "I couldn't find that GitHub user or repository."
-misc_wiki_usage: "Usage: /wiki <search>"
+misc_wiki_usage: "Usage: /wiki &lt;search&gt;"
 misc_wiki_not_found: "No Wikipedia result for that."
-misc_ud_usage: "Usage: /ud <term>"
+misc_ud_usage: "Usage: /ud &lt;term&gt;"
 misc_ud_not_found: "No Urban Dictionary result for that."
 misc_runs:
   - "Runs away."
@@ -2591,25 +2594,26 @@ chat_status_bot_change_info_error: "I can't change group info here! Make sure I'
 staff_help_msg: |
   Um Grupo de Staff é um grupo de administradores de confiança que gere os seus outros grupos.
 
-  *Dono do grupo:*
-  × /setstaff: Torna este grupo o seu Grupo de Staff (apenas o criador do grupo).
-  × /unsetstaff: Remove o estado de Staff e desvincula todos os grupos (apenas o criador do grupo).
-  × /linkstaff [ID]: Vincula este grupo ao seu Grupo de Staff (apenas o criador do grupo). Adicione o ID de chat do Grupo de Staff se tiver mais de um.
+  *Dono do grupo (apenas o criador):*
+  × /setstaff: Torna este grupo o seu Grupo de Staff.
+  × /unsetstaff: Remove o estado de Staff e desvincula todos os grupos.
+  × /linkstaff [ID]: Vincula este grupo ao seu Grupo de Staff. Adicione o ID de chat dele se tiver mais de um.
   × /unlinkstaff: Desvincula este grupo do seu Grupo de Staff (apenas o criador dos dois grupos).
 
   *No Grupo de Staff:*
   × /staff: Mostra o ID de chat do Grupo de Staff e os grupos vinculados. Carregue em Desvincular ao lado de um grupo para o desvincular (apenas o criador dos dois grupos). Carregue em Ações recentes para ver as ações de staff passadas deste Grupo de Staff e como correu em cada grupo. Uma linha com 🔒 marca um grupo vinculado que está em bloqueio; os admins desse grupo podem ver o motivo com /lockdownstatus lá.
   × Quando um grupo vinculado entra em bloqueio, o seu alerta e os lembretes de hora a hora aparecem aqui, com os botões Levantar bloqueio, Banir recém-chegados e Revogar link, que só os administradores desse grupo podem usar.
 
-  *Ações do staff (no Grupo de Staff):*
-  × /ban utilizador [duração] [motivo]: Bane o utilizador em todos os grupos associados. O utilizador é um ID numérico, um @username que eu já tenha visto ou uma menção. A duração é um número seguido de m, h, d ou w, e mais de 366 dias significa permanente.
-  × /tban utilizador duração [motivo]: Banimento temporário. A duração é obrigatória.
-  × /mute utilizador [duração] [motivo]: Silencia o utilizador em todos os grupos associados. A duração funciona como em /ban.
-  × /tmute utilizador duração [motivo]: Silenciamento temporário. A duração é obrigatória.
-  × /kick utilizador [motivo]: Remove o utilizador de todos os grupos associados. Pode voltar a entrar.
-  × /unban utilizador: Retira um banimento em todos os grupos associados.
-  × /unmute utilizador: Retira um silenciamento em todos os grupos associados.
+  *Ações do staff (no Grupo de Staff), aplicadas em todos os grupos associados:*
+  × /ban utilizador [duração] [motivo]: Bane o utilizador.
+  × /tban utilizador duração [motivo]: Banimento temporário, duração obrigatória.
+  × /mute utilizador [duração] [motivo]: Silencia o utilizador.
+  × /tmute utilizador duração [motivo]: Silenciamento temporário, duração obrigatória.
+  × /kick utilizador [motivo]: Remove o utilizador. Pode voltar a entrar.
+  × /unban utilizador: Retira um banimento.
+  × /unmute utilizador: Retira um silenciamento.
 
+  O utilizador é um ID numérico, um @username que eu já tenha visto ou uma menção. A duração é um número seguido de m, h, d ou w, e mais de 366 dias significa permanente.
   Cada ação mostra primeiro um cartão. Só quem enviou o comando pode carregar em Confirmar ou Cancelar, e o cartão expira passados 5 minutos.
   Só atuo nos grupos associados onde é administrador com permissão para restringir membros neste momento, nunca contra os administradores ou o dono de um grupo, e o resultado indica cada grupo como feito, ignorado ou falhado.
   Cada resumo terminado tem um botão "↩ Desfazer em todos", também oferecido em Ações recentes. Qualquer membro do Grupo de Staff pode carregar nele, quem carregou confirma, e cada grupo volta ao que era só onde essa pessoa pode restringir membros neste momento. Os grupos alterados entretanto ficam como estão. Uma expulsão não pode ser desfeita. Se um desfazer não conseguir alterar nenhum grupo, por exemplo porque quem carregou não pode restringir membros em nenhum deles, nada é gasto e quem puder pode carregar em Desfazer outra vez. Depois de um desfazer ter tentado alterar um grupo, a ação não pode ser desfeita de novo.

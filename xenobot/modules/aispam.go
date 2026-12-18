@@ -363,6 +363,8 @@ func processAISpam(task aispamTask) {
 			"error":      deleteErr,
 		}).Warn("[AISpam] failed to delete a message the model flagged as spam")
 	}
+	// The Message log, the topic summary and recall must not keep what this verdict removed (review B14).
+	chatForgetModerated(task.chatID, task.messageID)
 
 	aispamMirrorDeletion(task, verdict)
 

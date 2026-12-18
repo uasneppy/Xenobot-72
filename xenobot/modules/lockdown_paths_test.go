@@ -245,7 +245,8 @@ func TestLockdownRejoinAfterUnban(t *testing.T) {
 	}
 
 	// An admin unbanned the raider by hand. The clock cannot be advanced, so the row
-	// is moved 30 s into the past, ban_until included.
+	// is moved 30 s into the past, ban_until included, which also tells the end date
+	// the row was banned under from one a join at this moment would get.
 	env.fake.setMember(env.chat.Id, raider.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusLeft})
 	ageJoiner(t, first.ID, 30*time.Second)
 	if err := db.DB.Model(&models.LockdownJoiner{}).Where("id = ?", first.ID).
@@ -256,9 +257,11 @@ func TestLockdownRejoinAfterUnban(t *testing.T) {
 
 	env.join(raider, raider, "https://t.me/+again")
 
+	// The live member is no longer kicked, so the row is reclaimed; a row that was banned
+	// keeps its end date (lockdown.ReclaimJoin, review B12).
 	again := env.joinerRow(raider.Id)
-	if again.ID != first.ID || again.State != models.JoinerStatePending || again.BanUntil <= earlierUntil {
-		t.Fatalf("row = %+v, want the same row pending again with a ban_until later than %d", again, earlierUntil)
+	if again.ID != first.ID || again.State != models.JoinerStatePending || again.BanUntil != earlierUntil {
+		t.Fatalf("row = %+v, want the same row pending again with the ban_until %d it was banned under", again, earlierUntil)
 	}
 	env.cycle()
 
@@ -267,7 +270,7 @@ func TestLockdownRejoinAfterUnban(t *testing.T) {
 		t.Fatalf("banChatMember calls = %d, want 2: the first join and the re-join", len(bans))
 	}
 	if got := staffParamInt(bans[1].Params, "until_date"); got != again.BanUntil {
-		t.Errorf("until_date of the re-join ban = %d, want the row's new ban_until %d", got, again.BanUntil)
+		t.Errorf("until_date of the re-join ban = %d, want the row's ban_until %d", got, again.BanUntil)
 	}
 
 	// A second delivery of the same re-join, inside the window, changes nothing.

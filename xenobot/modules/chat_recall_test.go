@@ -5,6 +5,7 @@ package modules
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -29,7 +30,45 @@ func newChatRecallEnv(t *testing.T) *chatEnv {
 	chatSwap(t, &chatRecallConvFresh, chatRecallConvFresh)
 	chatSwap(t, &chatRecallInsert, chatRecallInsert)
 	t.Cleanup(func() { _ = recall.DeleteChat(context.Background(), env.chatID) })
+	t.Cleanup(func() {
+		chatEmbedRecallInflight.Range(func(key, _ any) bool {
+			if topic, ok := key.(chatRecallTopic); ok && topic.chatID == env.chatID {
+				chatEmbedRecallInflight.Delete(key)
+			}
+			return true
+		})
+	})
 	return env
+}
+
+// chatRecallRelease clears a topic's in-flight flag, as the embed worker does when the topic's task ends. A test
+// that captures an offer without running it through the worker releases the topic itself.
+func chatRecallRelease(chatID, threadID int64) {
+	chatEmbedRecallInflight.Delete(chatRecallTopic{chatID: chatID, threadID: threadID})
+}
+
+func chatRecallInFlight(chatID, threadID int64) bool {
+	_, busy := chatEmbedRecallInflight.Load(chatRecallTopic{chatID: chatID, threadID: threadID})
+	return busy
+}
+
+// chatRecallTaskFirstIDs lists the first message ID of every stack a recall task carries, in order.
+func chatRecallTaskFirstIDs(task chatEmbedTask) []int64 {
+	ids := []int64{task.entries[0].MessageID}
+	for _, stack := range task.rest {
+		ids = append(ids, stack[0].MessageID)
+	}
+	return ids
+}
+
+func chatRecallStoredFirstIDs(t *testing.T, env *chatEnv) []int64 {
+	t.Helper()
+	var ids []int64
+	for _, c := range chatRecallStored(t, env) {
+		ids = append(ids, c.FirstMsgID)
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 func chatRecallStubEmbed(t *testing.T, calls *int, texts *[]string, fn func(call int, text string) ([]float32, error)) {
@@ -98,6 +137,8 @@ func TestChatRecallFormation(t *testing.T) {
 		offers[0].entries[0].MessageID != 10 || offers[0].entries[len(offers[0].entries)-1].MessageID != 13 {
 		t.Fatalf("formed stack text = %q (ids %v)", text, offers[0].entries)
 	}
+	// The captured offer never reaches the embed worker, which is what releases the topic.
+	chatRecallRelease(env.chatID, 3)
 
 	// With the switch off in the handed settings, nothing is offered.
 	offers = nil
@@ -108,20 +149,20 @@ func TestChatRecallFormation(t *testing.T) {
 	}
 
 	// A media-only entry rides as its tag. The captured offers were never stored, so the
-	// re-derivation stacks every entry again at the shrunken target; the last stack is the
-	// photo entry alone.
+	// re-derivation stacks every entry again at the shrunken target, all in one task; the
+	// last stack is the photo entry alone.
 	offers = nil
 	chatSwap(t, &chatRecallChunkRunes, int64(5))
 	if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{MessageID: 15, Thread: 3, UserID: 7, Name: "Alice", Media: "[photo]", At: time.Now().Unix()}); err != nil {
 		t.Fatal(err)
 	}
 	chatRecallAfterLog(nil, env.chatID, 3, settings, env.rc)
-	if len(offers) == 0 {
-		t.Fatal("media-only entry offered nothing")
+	if len(offers) != 1 || len(offers[0].rest) == 0 {
+		t.Fatalf("media-only entry offers = %+v, want one task carrying every stack", offers)
 	}
-	last := offers[len(offers)-1]
-	if chatRecallChunkText(last.entries) != "Alice: [photo]" {
-		t.Fatalf("media-only last stack = %q (%+v)", chatRecallChunkText(last.entries), offers)
+	last := offers[0].rest[len(offers[0].rest)-1]
+	if chatRecallChunkText(last) != "Alice: [photo]" {
+		t.Fatalf("media-only last stack = %q (%+v)", chatRecallChunkText(last), offers)
 	}
 }
 
@@ -143,6 +184,7 @@ func TestChatRecallFormationContinuesAfterStore(t *testing.T) {
 		t.Fatalf("offers = %d, want 1", len(offers))
 	}
 	chatEmbedProcessTask(offers[0])
+	chatRecallRelease(env.chatID, 0)
 	if got := chatRecallStored(t, env); len(got) != 1 || got[0].FirstMsgID != 20 {
 		t.Fatalf("stored = %+v", got)
 	}
@@ -158,6 +200,217 @@ func TestChatRecallFormationContinuesAfterStore(t *testing.T) {
 
 func recallTask(chatID int64, entries ...chatLogEntry) chatEmbedTask {
 	return chatEmbedTask{chatID: chatID, threadID: entries[0].Thread, entries: entries}
+}
+
+// TestChatRecallOneTaskPerTopic (review B15): a topic's filled stacks ride one task, oldest first and at most
+// chatRecallTaskStacks of them, and while that task is queued or running a new message queues nothing for the
+// topic. A refused offer and the embed worker both release the topic.
+func TestChatRecallOneTaskPerTopic(t *testing.T) {
+	env := newChatRecallEnv(t)
+	var offers []chatEmbedTask
+	accept := true
+	chatSwap(t, &chatEmbedOffer, func(task chatEmbedTask) bool {
+		offers = append(offers, task)
+		return accept
+	})
+	chatSwap(t, &chatRecallChunkRunes, int64(10))
+	settings := chatconv.Settings{Enabled: true, LogEnabled: true, RecallEnabled: true}
+
+	chatRecallSeed(t, env, 20, 0, 7, "Alice", "first chunk line")
+	chatRecallSeed(t, env, 21, 0, 8, "Bob", "second chunk line")
+	chatRecallSeed(t, env, 22, 0, 7, "Alice", "third chunk line")
+	chatRecallAfterLog(nil, env.chatID, 0, settings, env.rc)
+	if len(offers) != 1 || !slices.Equal(chatRecallTaskFirstIDs(offers[0]), []int64{20, 21, 22}) {
+		t.Fatalf("offers = %+v, want one task carrying stacks 20, 21, 22 in order", offers)
+	}
+	if !chatRecallInFlight(env.chatID, 0) {
+		t.Fatal("the offered topic is not marked in flight")
+	}
+
+	// While the task is in flight, later messages of the topic queue nothing.
+	chatRecallSeed(t, env, 23, 0, 8, "Bob", "fourth chunk line")
+	chatRecallAfterLog(nil, env.chatID, 0, settings, env.rc)
+	chatRecallAfterLog(nil, env.chatID, 0, settings, env.rc)
+	if len(offers) != 1 {
+		t.Fatalf("offers while the topic is in flight = %d, want still 1", len(offers))
+	}
+
+	// Another topic of the same chat is not held back.
+	chatRecallSeed(t, env, 24, 5, 7, "Alice", "other topic line")
+	chatRecallAfterLog(nil, env.chatID, 5, settings, env.rc)
+	if len(offers) != 2 || offers[1].threadID != 5 || !slices.Equal(chatRecallTaskFirstIDs(offers[1]), []int64{24}) {
+		t.Fatalf("other topic offers = %+v, want its own task", offers)
+	}
+
+	// Once the topic is released, the stacks nobody stored are formed again from the log.
+	chatRecallRelease(env.chatID, 0)
+	offers = nil
+	chatRecallAfterLog(nil, env.chatID, 0, settings, env.rc)
+	if len(offers) != 1 || !slices.Equal(chatRecallTaskFirstIDs(offers[0]), []int64{20, 21, 22, 23}) {
+		t.Fatalf("offers after the release = %+v, want one task carrying stacks 20 to 23", offers)
+	}
+
+	// A refused offer (queue full, draining) leaves the topic free for the next message.
+	accept = false
+	offers = nil
+	chatRecallSeed(t, env, 30, 9, 7, "Alice", "refused topic line")
+	chatRecallAfterLog(nil, env.chatID, 9, settings, env.rc)
+	if len(offers) != 1 || chatRecallInFlight(env.chatID, 9) {
+		t.Fatalf("refused offer: offers %d, in flight %v, want 1 and false", len(offers), chatRecallInFlight(env.chatID, 9))
+	}
+	accept = true
+	chatRecallAfterLog(nil, env.chatID, 9, settings, env.rc)
+	if len(offers) != 2 {
+		t.Fatalf("offers after a refused one = %d, want 2", len(offers))
+	}
+
+	// A backlog longer than the cap is cut to its oldest stacks.
+	offers = nil
+	for id := int64(40); id < 40+chatRecallTaskStacks+3; id++ {
+		chatRecallSeed(t, env, id, 11, 7, "Alice", "backlog chunk line")
+	}
+	chatRecallAfterLog(nil, env.chatID, 11, settings, env.rc)
+	if len(offers) != 1 || len(offers[0].rest) != chatRecallTaskStacks-1 || offers[0].entries[0].MessageID != 40 ||
+		offers[0].rest[chatRecallTaskStacks-2][0].MessageID != 40+chatRecallTaskStacks-1 {
+		t.Fatalf("backlog offers = %+v, want one task of the %d oldest stacks", offers, chatRecallTaskStacks)
+	}
+}
+
+// TestChatRecallTopicTaskThroughTheWorker (review B15): the real queue and worker store a topic's stacks in order
+// from one task and release the topic when the task ends, so the next message continues after the stored chunks.
+func TestChatRecallTopicTaskThroughTheWorker(t *testing.T) {
+	env := newChatRecallEnv(t)
+	calls := 0
+	chatRecallStubEmbed(t, &calls, nil, nil)
+	chatSwap(t, &chatRecallChunkRunes, int64(10))
+	settings := chatconv.Settings{Enabled: true, LogEnabled: true, RecallEnabled: true}
+
+	chatRecallSeed(t, env, 20, 0, 7, "Alice", "first chunk line")
+	chatRecallSeed(t, env, 21, 0, 8, "Bob", "second chunk line")
+	chatRecallAfterLog(nil, env.chatID, 0, settings, env.rc)
+	chatJobs.wait()
+	if got := chatRecallStoredFirstIDs(t, env); !slices.Equal(got, []int64{20, 21}) {
+		t.Fatalf("stored first IDs = %v, want 20 and 21", got)
+	}
+	if chatRecallInFlight(env.chatID, 0) {
+		t.Fatal("the worker left the topic marked in flight")
+	}
+
+	chatRecallSeed(t, env, 22, 0, 7, "Alice", "third chunk line")
+	chatRecallAfterLog(nil, env.chatID, 0, settings, env.rc)
+	chatJobs.wait()
+	if got := chatRecallStoredFirstIDs(t, env); !slices.Equal(got, []int64{20, 21, 22}) {
+		t.Fatalf("stored first IDs after the next message = %v, want 20, 21, 22", got)
+	}
+	if calls != 3 {
+		t.Fatalf("embed calls = %d, want 3 (one per stored chunk)", calls)
+	}
+}
+
+// TestChatRecallStoresStacksInOrder (review B15): a stack the topic already holds costs no budget unit and no
+// provider call, and a task stops at the first stack it could not store, so a later stack is never stored past a
+// failed one and the failed stack is formed again on the next message.
+func TestChatRecallStoresStacksInOrder(t *testing.T) {
+	at := time.Now().Unix()
+	mk := func(id int64) []chatLogEntry {
+		return []chatLogEntry{{MessageID: id, Thread: 0, UserID: 7, Name: "Alice", Text: "line", At: at}}
+	}
+
+	t.Run("a stored stack costs nothing", func(t *testing.T) {
+		env := newChatRecallEnv(t)
+		chatSwap(t, &chatEmbedChatBudget, int64(2))
+		calls := 0
+		chatRecallStubEmbed(t, &calls, nil, nil)
+		chatEmbedProcessTask(recallTask(env.chatID, mk(10)...))
+		chatEmbedProcessTask(recallTask(env.chatID, mk(10)...))
+		if calls != 1 {
+			t.Fatalf("embed calls after the same stack twice = %d, want 1", calls)
+		}
+		// The second unit of the budget is still there for the next stack.
+		chatEmbedProcessTask(recallTask(env.chatID, mk(11)...))
+		if got := chatRecallStoredFirstIDs(t, env); !slices.Equal(got, []int64{10, 11}) || calls != 2 {
+			t.Fatalf("stored first IDs = %v with %d calls, want 10 and 11 with 2", got, calls)
+		}
+	})
+
+	t.Run("a stale stack stops its task before any call", func(t *testing.T) {
+		env := newChatRecallEnv(t)
+		calls := 0
+		chatRecallStubEmbed(t, &calls, nil, nil)
+		insertRecallChunk(t, env.chatID, 50, []int64{50, 51, 52}, "stored chunk text", recallVec(1, 0))
+		// The first stack reaches back into the stored chunk, so the stacks behind it are left to the next
+		// message, which forms them again from what is stored by then.
+		stale := recallTask(env.chatID, mk(51)...)
+		stale.rest = [][]chatLogEntry{mk(53)}
+		chatEmbedProcessTask(stale)
+		if got := chatRecallStoredFirstIDs(t, env); !slices.Equal(got, []int64{50}) || calls != 0 {
+			t.Fatalf("after a stale task: stored %v with %d calls, want only 50 and no call", got, calls)
+		}
+	})
+
+	t.Run("a failed stack stops the task and is formed again", func(t *testing.T) {
+		env := newChatRecallEnv(t)
+		var offers []chatEmbedTask
+		chatSwap(t, &chatEmbedOffer, func(task chatEmbedTask) bool {
+			offers = append(offers, task)
+			return true
+		})
+		chatSwap(t, &chatRecallChunkRunes, int64(10))
+		settings := chatconv.Settings{Enabled: true, LogEnabled: true, RecallEnabled: true}
+		calls := 0
+		fail := true
+		chatRecallStubEmbed(t, &calls, nil, func(call int, text string) ([]float32, error) {
+			if fail && strings.Contains(text, "second") {
+				return nil, errors.New("provider down")
+			}
+			vec := make([]float32, recall.Dim)
+			vec[0] = 1
+			return vec, nil
+		})
+
+		chatRecallSeed(t, env, 20, 0, 7, "Alice", "first chunk line")
+		chatRecallSeed(t, env, 21, 0, 8, "Bob", "second chunk line")
+		chatRecallSeed(t, env, 22, 0, 7, "Alice", "third chunk line")
+		chatRecallAfterLog(nil, env.chatID, 0, settings, env.rc)
+		if len(offers) != 1 || !slices.Equal(chatRecallTaskFirstIDs(offers[0]), []int64{20, 21, 22}) {
+			t.Fatalf("offers = %+v, want one task carrying stacks 20, 21, 22", offers)
+		}
+		chatEmbedProcessTask(offers[0])
+		chatRecallRelease(env.chatID, 0)
+		if got := chatRecallStoredFirstIDs(t, env); !slices.Equal(got, []int64{20}) {
+			t.Fatalf("stored first IDs after the failure = %v, want only 20 (22 must wait for 21)", got)
+		}
+		if calls != 2 {
+			t.Fatalf("embed calls = %d, want 2 (the stack after the failed one is never tried)", calls)
+		}
+
+		// The next message forms the failed stack again, first.
+		fail = false
+		offers = nil
+		chatRecallAfterLog(nil, env.chatID, 0, settings, env.rc)
+		if len(offers) != 1 || !slices.Equal(chatRecallTaskFirstIDs(offers[0]), []int64{21, 22}) {
+			t.Fatalf("offers after the failure = %+v, want one task carrying stacks 21, 22", offers)
+		}
+		chatEmbedProcessTask(offers[0])
+		if got := chatRecallStoredFirstIDs(t, env); !slices.Equal(got, []int64{20, 21, 22}) {
+			t.Fatalf("stored first IDs after the retry = %v, want 20, 21, 22", got)
+		}
+	})
+
+	t.Run("a stack with every line forgotten does not hold back the next", func(t *testing.T) {
+		env := newChatRecallEnv(t)
+		calls := 0
+		chatRecallStubEmbed(t, &calls, nil, nil)
+		if err := chatMarkAIForgotten(context.Background(), env.rc, env.chatID, 40); err != nil {
+			t.Fatal(err)
+		}
+		task := recallTask(env.chatID, mk(40)...)
+		task.rest = [][]chatLogEntry{mk(41)}
+		chatEmbedProcessTask(task)
+		if got := chatRecallStoredFirstIDs(t, env); !slices.Equal(got, []int64{41}) || calls != 1 {
+			t.Fatalf("stored first IDs = %v with %d calls, want only 41 with 1", got, calls)
+		}
+	})
 }
 
 func TestChatRecallStoreLane(t *testing.T) {

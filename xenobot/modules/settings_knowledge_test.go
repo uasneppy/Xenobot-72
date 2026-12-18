@@ -144,6 +144,10 @@ func TestSettingsKnowledgeAddFileAndRefusals(t *testing.T) {
 			return []byte{0xff, 0xfe, 'x'}, "", nil
 		case "dlfail":
 			return nil, "getFile failed", errors.New("telegram getFile: down")
+		case "blank":
+			return []byte(" \n\t \r\n  "), "", nil
+		case "empty":
+			return nil, "", nil
 		default:
 			return []byte("the bunker opens at six on saturday"), "", nil
 		}
@@ -193,6 +197,15 @@ func TestSettingsKnowledgeAddFileAndRefusals(t *testing.T) {
 	sayDoc("dlfail", "notes.txt", 10)
 	settingsListDoorReply(t, env, admin, before, "settings_kb_refuse_download")
 	waitKept()
+
+	// Review B21: a file of nothing but whitespace (or of no bytes) is refused as blank, not stored as a chunk
+	// that can never be embedded.
+	for _, fileID := range []string{"blank", "empty"} {
+		before = len(env.fake.sentTo(admin.Id))
+		sayDoc(fileID, "notes.txt", 10)
+		settingsListDoorReply(t, env, admin, before, "settings_entries_refuse_blank")
+		waitKept()
+	}
 
 	if docs, _ := knowledgebase.List(context.Background(), env.chat.Id); len(docs) != 0 {
 		t.Fatalf("refusals stored %+v", docs)
@@ -331,6 +344,45 @@ func TestSettingsKnowledgeGates(t *testing.T) {
 			t.Fatal("Add at the cap created a wait")
 		}
 	})
+}
+
+// TestSettingsKnowledgeTypedFullNamesTheCap (review B22): a typed document that meets a list another admin
+// filled after the Add press is refused with the cap filled in, not a literal {max}, and the wait ends.
+func TestSettingsKnowledgeTypedFullNamesTheCap(t *testing.T) {
+	env := newSettingsKnowledgeEnv(t, true)
+	admin := settingsKnowledgeAdmin(t, env)
+	t.Cleanup(func() { settingsLorebookClearWait(t, env, admin.Id) })
+	chatSwap(t, &chatEmbedOffer, func(chatEmbedTask) bool { return true })
+
+	m := settingsKnowledgeOpen(t, env, admin)
+	addBtn, ok := m.markedButton("settings_btn_kb_add")
+	if !ok {
+		t.Fatal("Add button missing")
+	}
+	m.tap(addBtn)
+	if !env.redis.Exists(settingsInputKey(admin.Id)) {
+		t.Fatal("pressing Add left no wait")
+	}
+	ctx := context.Background()
+	for i := 0; i < knowledgebase.MaxDocs; i++ {
+		if _, _, result, err := knowledgebase.Add(ctx, env.chat.Id, "Doc", []byte("text"), admin.Id); err != nil || result != knowledgebase.Added {
+			t.Fatalf("seed Add = %v, %v", result, err)
+		}
+	}
+
+	before := len(env.fake.sentTo(admin.Id))
+	settingsListDoorSay(env, admin, "One document too many\nIt arrives after the list filled up.")
+	reply := sentText(settingsListDoorReply(t, env, admin, before, "settings_kb_full", "settings_edit_wait_stopped"))
+	if want := staffMarker("settings_kb_full") + " " + strconv.Itoa(knowledgebase.MaxDocs); !strings.Contains(reply, want) {
+		t.Errorf("the full reply %q lacks the cap %q", reply, want)
+	}
+	if strings.Contains(reply, "{max}") {
+		t.Errorf("the full reply shows a raw placeholder: %q", reply)
+	}
+	settingsEditWaitGone(t, env.settingsEnv, admin)
+	if docs, _ := knowledgebase.List(ctx, env.chat.Id); len(docs) != knowledgebase.MaxDocs {
+		t.Fatalf("docs after the refused sixth = %d, want %d", len(docs), knowledgebase.MaxDocs)
+	}
 }
 
 func TestSettingsKnowledgeDelete(t *testing.T) {

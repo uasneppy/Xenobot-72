@@ -26,6 +26,9 @@ coverage.out
 .env
 .env.*
 
+# Database dumps written by scripts/backup_database.sh (make backup-db)
+backups/
+
 # Config files not needed for build
 *.yml
 *.yaml

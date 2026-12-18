@@ -262,12 +262,11 @@ func moderationDmute(m *moduleStruct) *moderationCommand {
 		},
 		reasonChecked: true,
 		execute: func(c *moderationCtx, t *target) error {
-			_, err := extraction.ReplyTarget(c.Msg).Delete(c.Bot, nil)
-			if err != nil {
-				log.Error(err)
+			if err := manualMuteMember(c, t); err != nil {
 				return err
 			}
-			return manualMuteMember(c, t)
+			deleteReplyAfterPunish(c, "dmute")
+			return nil
 		},
 		reply:     muteReplyWithButton,
 		logAction: "dmute",

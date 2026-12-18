@@ -165,3 +165,33 @@ func TestBackupRateLimiter_AcquireImport_AfterCooldown(t *testing.T) {
 		t.Errorf("expected remaining=0 after cooldown, got %v", remaining)
 	}
 }
+
+// TestBackupRateLimiter_FedImport_PerFederationAndReleased holds the /importfbans cooldown (review
+// B11): one federation's reservation blocks its own next import for at most DefaultImportCooldown,
+// leaves another federation free, and is gone after ReleaseFedImport.
+func TestBackupRateLimiter_FedImport_PerFederationAndReleased(t *testing.T) {
+	cache.SetupTestMemoryMarshaler(t)
+
+	limiter := &BackupRateLimiter{}
+	const fedID = "fed-import-cooldown-a"
+	const otherFedID = "fed-import-cooldown-b"
+
+	if allowed, remaining := limiter.AcquireFedImport(fedID); !allowed || remaining != 0 {
+		t.Fatalf("first AcquireFedImport = (%v, %v), want (true, 0)", allowed, remaining)
+	}
+	allowed, remaining := limiter.AcquireFedImport(fedID)
+	if allowed {
+		t.Fatal("expected AcquireFedImport to be blocked right after a reservation")
+	}
+	if remaining <= 0 || remaining > DefaultImportCooldown {
+		t.Errorf("expected remaining in (0, %v], got %v", DefaultImportCooldown, remaining)
+	}
+	if allowed, _ := limiter.AcquireFedImport(otherFedID); !allowed {
+		t.Fatal("one federation's cooldown blocked another federation")
+	}
+
+	limiter.ReleaseFedImport(fedID)
+	if allowed, remaining := limiter.AcquireFedImport(fedID); !allowed || remaining != 0 {
+		t.Fatalf("AcquireFedImport after a release = (%v, %v), want (true, 0)", allowed, remaining)
+	}
+}

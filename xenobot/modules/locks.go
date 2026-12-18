@@ -486,7 +486,8 @@ func (moduleStruct) restHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.ContinueGroups
 	}
 
-	if !chat_status.CanBotDelete(b, ctx, nil) {
+	// The chat is passed in: the context lookup reads only a new message, so an edit would find none.
+	if !chat_status.CanBotDelete(b, ctx, chat) {
 		return ext.ContinueGroups
 	}
 
@@ -538,7 +539,8 @@ func (moduleStruct) permHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.ContinueGroups
 	}
 
-	if !chat_status.CanBotDelete(b, ctx, nil) {
+	// The chat is passed in: the context lookup reads only a new message, so an edit would find none.
+	if !chat_status.CanBotDelete(b, ctx, chat) {
 		return ext.ContinueGroups
 	}
 
@@ -621,8 +623,9 @@ func LoadLocks(dispatcher *ext.Dispatcher) {
 	helpers.AddCmdToDisableable("locktypes")
 	dispatcher.AddHandler(helpers.NewBotCommand("locks", locksModule.locks))
 	helpers.AddCmdToDisableable("locks")
-	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, locksModule.permHandler), locksModule.permHandlerGroup)
-	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, locksModule.restHandler), locksModule.restrHandlerGroup)
+	// Both watchers see edits too, so a message edited into locked content is judged like a new one.
+	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, locksModule.permHandler).SetAllowEdited(true), locksModule.permHandlerGroup)
+	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, locksModule.restHandler).SetAllowEdited(true), locksModule.restrHandlerGroup)
 	dispatcher.AddHandler(
 		handlers.NewChatMember(
 			func(u *gotgbot.ChatMemberUpdated) bool {

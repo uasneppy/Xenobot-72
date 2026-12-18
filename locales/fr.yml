@@ -1014,7 +1014,7 @@ connections_stale_connection: "Votre connexion est obsolète - je ne peux plus a
 connections_reconnect_need_pm: Vous devez être en MP avec moi pour vous reconnecter à un chat !
 connections_reconnect_no_last_chat: Vous n'avez pas de dernier chat auquel vous reconnecter !
 connections_reconnect_reconnected: Vous êtes maintenant reconnecté à <b>%s</b> !!
-connections_invalid_option: "Veuillez me donner une option valide parmi <yes/on/no/off>"
+connections_invalid_option: "Veuillez me donner une option valide parmi &lt;yes/on/no/off&gt;"
 connections_button_connect: "Se connecter au chat"
 
 # Disabling module strings
@@ -1354,6 +1354,7 @@ purges_need_purgefrom: Vous ne pouvez utiliser cette commande qu'après avoir ut
 purges_use_del_single: Utilisez la commande /del pour supprimer un seul message !
 purges_reply_to_purgeto: Répondez à un message pour me montrer jusqu'où supprimer.
 purges_limit_exceeded: "Impossible de supprimer plus de %d messages à la fois ! Veuillez sélectionner une plage plus petite."
+purges_forum_refused: "Je ne supprime pas de plage de messages dans un groupe avec des sujets de forum : cela supprimerait aussi des messages d'autres sujets. Pour supprimer un seul message, répondez-y avec /del."
 purges_invalid_button_data: "Données de bouton invalides."
 purges_invalid_message_id: "ID de message invalide."
 
@@ -1423,7 +1424,7 @@ reports_button_ban: "⛔️ Bannir"
 reports_button_delete: "❎ Supprimer le message"
 reports_button_resolved: "✔️ Marquer comme résolu"
 reports_blocked_users_header: "Utilisateurs bloqués de l'utilisation des commandes de signalement :"
-reports_invalid_input: "Votre entrée n'a pas été reconnue comme l'une des suivantes : <code><yes/on/no/off> ou <block/unblock/showblocklist></code>"
+reports_invalid_input: "Votre entrée n'a pas été reconnue comme l'une des suivantes : <code>&lt;yes/on/no/off&gt; ou &lt;block/unblock/showblocklist&gt;</code>"
 reports_preference_enabled_private: "Votre préférence actuelle est activée. Vous serez notifié chaque fois que quelqu'un signale quelque chose dans les groupes où vous êtes admin."
 reports_preference_disabled_private: "Vous n'avez pas activé les signalements. Vous ne serez pas notifié."
 reports_status_enabled_group: "Les signalements sont actuellement activés dans ce chat.\nLes utilisateurs peuvent utiliser la commande /report, ou mentionner @admin, pour taguer tous les admins."
@@ -2177,7 +2178,7 @@ reactions_help_msg: |
   <b>Exemple :</b>
   • /addreaction bonjour 👋 - Le bot réagit avec 👋 quand quelqu'un dit "bonjour"
 
-reactions_add_usage: "Utilisation : /addreaction <mot_cle> <emoji>"
+reactions_add_usage: "Utilisation : /addreaction &lt;mot_cle&gt; &lt;emoji&gt;"
 reactions_invalid_emoji: "Veuillez fournir un emoji valide."
 reactions_add_error: "Impossible d'enregistrer la réaction. Veuillez réessayer."
 reactions_limit_reached: "Limite de réactions atteinte : un groupe peut avoir au plus {max} réactions. Supprimez-en une pour en ajouter une autre."
@@ -2188,7 +2189,7 @@ timezone_set: "C'est fait : les heures du groupe sont maintenant affichées en <
 timezone_reset: "C'est fait : le groupe utilise de nouveau la zone par défaut du bot, <code>{zone}</code> ({label})."
 timezone_invalid: "Je ne connais pas cette zone. Écrivez un nom comme <code>Europe/Paris</code> ou un décalage par rapport à UTC comme <code>+2</code>."
 reactions_add_success: "Réaction ajoutée : <code>{keyword}</code> -> {emoji}"
-reactions_remove_usage: "Utilisation : /removereaction <mot_cle>"
+reactions_remove_usage: "Utilisation : /removereaction &lt;mot_cle&gt;"
 reactions_not_found: "Aucune réaction n'est configurée pour ce chat."
 reactions_keyword_not_found: "Aucune réaction trouvée pour le mot-clé : <code>{keyword}</code>"
 reactions_remove_error: "Impossible de supprimer la réaction. Veuillez réessayer."
@@ -2495,6 +2496,8 @@ feds_export_empty: "This federation has no bans to export."
 feds_import_need_file: "Reply to a CSV or JSON fban list."
 feds_import_failed: "Could not import that fban list."
 feds_import_ok: "Imported {count} federation bans."
+feds_import_too_many: "This fban list is too long: one import takes up to {limit} bans. Split the file and import it in parts."
+feds_import_wait: "Please wait <b>{minutes} min</b> before importing again."
 feds_passive_ban: "{user} is fbanned in <b>{name}</b> and was removed.\nReason: {reason}"
 feds_callback_denied: "You cannot use this button."
 feds_callback_stale: "This button is no longer valid."
@@ -2508,7 +2511,7 @@ logs_categories: "Categories: settings, admin, user, reports."
 logs_enabled: "Enabled logging for: {cats}"
 logs_disabled: "Disabled logging for: {cats}"
 logs_unknown_category: "Unknown category. See /logcategories."
-logs_usage: "Usage: /log <category> or /nolog <category>"
+logs_usage: "Usage: /log &lt;category&gt; or /nolog &lt;category&gt;"
 logs_group_only: "This command can only be used in groups."
 bans_banme_is_admin: "Admins cannot ban themselves. Resign first."
 bans_banme_ok: "As you wish. You are banned."
@@ -2528,11 +2531,11 @@ misc_stickerid_result: "Sticker file ID: <code>{id}</code>"
 misc_zombies_scanning: "Scanning for deleted accounts…"
 misc_zombies_none: "No deleted accounts found among known members."
 misc_zombies_cleaned: "Removed {count} deleted accounts."
-misc_github_usage: "Usage: /github <user> or /github <user/repo>"
+misc_github_usage: "Usage: /github &lt;user&gt; or /github &lt;user/repo&gt;"
 misc_github_not_found: "I couldn't find that GitHub user or repository."
-misc_wiki_usage: "Usage: /wiki <search>"
+misc_wiki_usage: "Usage: /wiki &lt;search&gt;"
 misc_wiki_not_found: "No Wikipedia result for that."
-misc_ud_usage: "Usage: /ud <term>"
+misc_ud_usage: "Usage: /ud &lt;term&gt;"
 misc_ud_not_found: "No Urban Dictionary result for that."
 misc_runs:
   - "Runs away."
@@ -2543,28 +2546,29 @@ chat_status_bot_change_info_error: "I can't change group info here! Make sure I'
 staff_help_msg: |
   Un groupe Staff est un groupe d'administrateurs de confiance qui gère vos autres groupes.
 
-  *Propriétaire du groupe :*
-  × /setstaff : Faire de ce groupe votre groupe Staff (créateur du groupe uniquement).
-  × /unsetstaff : Retirer le statut Staff et dissocier tous les groupes (créateur du groupe uniquement).
-  × /linkstaff [ID] : Lier ce groupe à votre groupe Staff (créateur du groupe uniquement). Ajoutez l'ID de discussion du groupe Staff si vous en avez plusieurs.
-  × /unlinkstaff : Dissocier ce groupe de son groupe Staff (créateur des deux groupes uniquement).
+  *Propriétaire du groupe (créateur uniquement) :*
+  × /setstaff : Faire de ce groupe votre groupe Staff.
+  × /unsetstaff : Retirer le statut Staff et dissocier tous les groupes.
+  × /linkstaff [ID] : Lier ce groupe à votre groupe Staff. Ajoutez son ID de discussion si vous en avez plusieurs.
+  × /unlinkstaff : Dissocier ce groupe de son groupe Staff (créateur des deux groupes).
 
   *Dans le groupe Staff :*
-  × /staff : Afficher l'ID de discussion du groupe Staff et ses groupes liés. Appuyez sur Dissocier à côté d'un groupe pour le dissocier (créateur des deux groupes uniquement). Appuyez sur Actions récentes pour voir les actions passées du staff de ce groupe Staff et comment chaque groupe s'est déroulé. Une ligne 🔒 marque un groupe lié qui est en verrouillage ; ses administrateurs peuvent en voir la raison avec /lockdownstatus dans ce groupe.
-  × Quand un groupe lié est verrouillé, son alerte et ses rappels horaires apparaissent ici, avec les boutons Lever le verrouillage, Bannir les nouveaux arrivants et Révoquer le lien, que seuls les administrateurs de ce groupe peuvent utiliser.
+  × /staff : Afficher l'ID de discussion du groupe Staff et ses groupes liés. Dissocier, à côté d'un groupe, le dissocie (créateur des deux groupes). Actions récentes montre les actions passées du staff de ce groupe Staff et leur résultat par groupe. Une ligne 🔒 marque un groupe lié en verrouillage ; ses administrateurs en voient la raison avec /lockdownstatus dans ce groupe.
+  × L'alerte et les rappels horaires d'un groupe lié verrouillé apparaissent ici, avec les boutons Lever le verrouillage, Bannir les nouveaux arrivants et Révoquer le lien, réservés aux administrateurs de ce groupe.
 
-  *Actions du staff (dans le groupe Staff) :*
-  × /ban utilisateur [durée] [motif] : Bannir l'utilisateur dans tous les groupes liés. L'utilisateur est un ID numérique, un @username que j'ai déjà vu ou une mention. La durée est un nombre suivi de m, h, d ou w, et plus de 366 jours signifie définitif.
-  × /tban utilisateur durée [motif] : Bannissement temporaire. La durée est obligatoire.
-  × /mute utilisateur [durée] [motif] : Rendre l'utilisateur muet dans tous les groupes liés. La durée fonctionne comme pour /ban.
-  × /tmute utilisateur durée [motif] : Mutisme temporaire. La durée est obligatoire.
-  × /kick utilisateur [motif] : Retirer l'utilisateur de tous les groupes liés. Il peut revenir.
-  × /unban utilisateur : Lever un bannissement dans tous les groupes liés.
-  × /unmute utilisateur : Lever un mutisme dans tous les groupes liés.
+  *Actions du staff (dans le groupe Staff), appliquées dans tous les groupes liés :*
+  × /ban utilisateur [durée] [motif] : Bannir l'utilisateur.
+  × /tban utilisateur durée [motif] : Bannissement temporaire, durée obligatoire.
+  × /mute utilisateur [durée] [motif] : Rendre l'utilisateur muet.
+  × /tmute utilisateur durée [motif] : Mutisme temporaire, durée obligatoire.
+  × /kick utilisateur [motif] : Retirer l'utilisateur. Il peut revenir.
+  × /unban utilisateur : Lever un bannissement.
+  × /unmute utilisateur : Lever un mutisme.
 
-  Chaque action affiche d'abord une carte. Seule la personne qui a envoyé la commande peut appuyer sur Confirmer ou Annuler, et la carte expire après 5 minutes.
-  Je n'agis que dans les groupes liés où vous êtes administrateur avec le droit de restreindre des membres à cet instant, jamais contre les administrateurs ou le propriétaire d'un groupe, et le résultat indique chaque groupe comme fait, ignoré ou échoué.
-  Chaque résumé terminé a un bouton "↩ Annuler partout", également proposé dans Actions récentes. Tout membre du groupe Staff peut appuyer dessus, la personne qui a appuyé confirme, et chaque groupe est remis comme avant uniquement là où cette personne peut restreindre des membres à cet instant. Les groupes modifiés depuis sont laissés tels quels. Une expulsion ne peut pas être annulée. Si une annulation ne peut modifier aucun groupe, par exemple parce que la personne qui a appuyé ne peut restreindre des membres dans aucun d'eux, rien n'est consommé et quelqu'un qui le peut pourra appuyer de nouveau sur Annuler. Dès qu'une annulation a tenté de modifier un groupe, l'action ne peut plus être annulée une seconde fois.
+  L'utilisateur est un ID numérique, un @username que j'ai déjà vu ou une mention. La durée est un nombre suivi de m, h, d ou w ; plus de 366 jours signifie définitif.
+  Chaque action affiche d'abord une carte. Seul l'auteur de la commande peut appuyer sur Confirmer ou Annuler, et la carte expire après 5 minutes.
+  Je n'agis que dans les groupes liés où vous êtes administrateur avec le droit de restreindre des membres à cet instant, jamais contre les administrateurs ou le propriétaire d'un groupe. Le résultat indique chaque groupe comme fait, ignoré ou échoué.
+  Chaque résumé terminé a un bouton "↩ Annuler partout", aussi proposé dans Actions récentes. Tout membre du groupe Staff peut appuyer dessus, et la même personne confirme. Chaque groupe n'est remis comme avant que là où elle peut restreindre des membres à cet instant ; les groupes modifiés depuis restent tels quels. Une expulsion ne peut pas être annulée. Si une annulation ne peut modifier aucun groupe (par exemple, cette personne ne peut restreindre des membres dans aucun), rien n'est consommé et quelqu'un qui le peut pourra appuyer de nouveau sur Annuler. Dès qu'une annulation a tenté de modifier un groupe, l'action ne peut plus être annulée.
   Chaque action appliquée et chaque annulation est publiée dans le canal de journal du groupe concerné (catégorie de journal admin).
   /sban, /dban, /skick, /dkick, /smute et /dmute ne sont pas utilisées ici.
   Envoyez ces commandes en votre nom, pas de façon anonyme.

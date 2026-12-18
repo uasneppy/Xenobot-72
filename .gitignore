@@ -48,3 +48,6 @@ specs/.current-spec
 
 # Lean build cache
 formal/antiflood/lean/.lake/
+
+# Database dumps written by scripts/backup_database.sh (make backup-db)
+/backups/

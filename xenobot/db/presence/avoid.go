@@ -2,9 +2,17 @@ package presence
 
 import (
 	"context"
+	"fmt"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
+	"gorm.io/gorm"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/cache"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	xenoerrors "github.com/uasneppy/Xenobot-72/xenobot/utils/errors"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
@@ -96,12 +104,6 @@ func normalizedAvoidPhrases(stored string) string {
 	return FormatAvoidPhrases(kept)
 }
 
-// ValidateAvoidPhrases reports why list could not be stored, or nil.
-func ValidateAvoidPhrases(list []AvoidPhrase) error {
-	_, err := cleanAvoidPhrases(list)
-	return err
-}
-
 func cleanAvoidPhrases(list []AvoidPhrase) ([]AvoidPhrase, error) {
 	if len(list) > MaxAvoidPhrases {
 		return nil, ErrListTooMany
@@ -121,7 +123,8 @@ func cleanAvoidPhrases(list []AvoidPhrase) ([]AvoidPhrase, error) {
 }
 
 // SetAvoidPhrases validates every entry and the count before any write, then stores the list (empty
-// clears it) with a column-targeted upsert, dropping the cache key.
+// clears it) with a column-targeted upsert, dropping the cache key. It replaces the whole list: a caller
+// that changes one entry of the stored list uses ModifyAvoidPhrases, or it loses a change made meanwhile.
 func SetAvoidPhrases(ctx context.Context, chatID int64, list []AvoidPhrase, by int64) error {
 	clean, err := cleanAvoidPhrases(list)
 	if err != nil {
@@ -130,4 +133,84 @@ func SetAvoidPhrases(ctx context.Context, chatID int64, list []AvoidPhrase, by i
 	row := defaultRow(chatID, by)
 	row.AvoidPhrases = FormatAvoidPhrases(clean)
 	return upsertColumns(ctx, row, []string{"avoid_phrases"})
+}
+
+// ModifyAvoidPhrases reads the chat's avoided phrases inside one locked transaction, hands mutate a copy,
+// validates the list mutate returns and stores it with the column-targeted upsert, so an add, a delete and an
+// action change that two admins make at one moment are all kept. A mutate that returns false writes nothing.
+// It returns the list as it is stored when it returns and whether it wrote. A list that does not validate is
+// the validation error (ErrInvalidValue, ErrListTooMany, ErrLexicalViolation) with nothing written.
+func ModifyAvoidPhrases(ctx context.Context, chatID, by int64, mutate func([]AvoidPhrase) ([]AvoidPhrase, bool)) ([]AvoidPhrase, bool, error) {
+	if mutate == nil {
+		return nil, false, ErrInvalidValue
+	}
+	if db.DB == nil {
+		return nil, false, xenoerrors.Wrap(errNoDatabase, "write chat presence setting")
+	}
+	var (
+		list    []AvoidPhrase
+		invalid error
+		written bool
+	)
+	unlock := lockAvoidWrites()
+	defer unlock()
+	err := db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockAvoidChat(tx, chatID); err != nil {
+			return err
+		}
+		var stored []string
+		if err := tx.Model(&models.ChatPresence{}).Where("chat_id = ?", chatID).Limit(1).Pluck("avoid_phrases", &stored).Error; err != nil {
+			return err
+		}
+		if len(stored) > 0 {
+			list = ParseAvoidPhrases(normalizedAvoidPhrases(stored[0]))
+		}
+		next, ok := mutate(append([]AvoidPhrase(nil), list...))
+		if !ok {
+			return nil
+		}
+		clean, err := cleanAvoidPhrases(next)
+		if err != nil {
+			invalid = err
+			return nil
+		}
+		row := defaultRow(chatID, by)
+		row.AvoidPhrases = FormatAvoidPhrases(clean)
+		if err := upsertColumnsTx(tx, row, []string{"avoid_phrases"}); err != nil {
+			return err
+		}
+		list, written = clean, true
+		return nil
+	})
+	if err != nil {
+		return nil, false, xenoerrors.Wrapf(err, "change the avoided phrases of chat %d", chatID)
+	}
+	if invalid != nil {
+		return nil, false, invalid
+	}
+	if written {
+		cache.DeleteCache(CacheKey(chatID))
+	}
+	return list, written, nil
+}
+
+// nonPostgresAvoidMu serializes ModifyAvoidPhrases on non-Postgres drivers (SQLite in unit tests), where
+// pg_advisory_xact_lock is unavailable.
+var nonPostgresAvoidMu sync.Mutex
+
+func lockAvoidWrites() func() {
+	if db.DB != nil && db.DB.Name() != "postgres" {
+		nonPostgresAvoidMu.Lock()
+		return nonPostgresAvoidMu.Unlock
+	}
+	return func() {}
+}
+
+// lockAvoidChat serializes one chat's ModifyAvoidPhrases calls on PostgreSQL. An advisory lock and not a row
+// lock, because a chat that never changed a Presence setting has no chat_presence row to lock.
+func lockAvoidChat(tx *gorm.DB, chatID int64) error {
+	if tx.Name() != "postgres" {
+		return nil
+	}
+	return tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", fmt.Sprintf("xenobot:chat_presence_avoid:%d", chatID)).Error
 }

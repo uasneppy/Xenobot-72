@@ -42,10 +42,17 @@ type floodKey struct {
 	userId int64
 }
 
+// floodChatStripes is how many locks the flood counters share. A chat always uses the same one, so
+// its messages are counted one at a time, while chats on different locks never wait on each other.
+const floodChatStripes = 64
+
 type antifloodStruct struct {
 	moduleStruct
 	syncHelperMap       sync.Map
 	adminCheckSemaphore chan struct{}
+	// chatLocks makes a sender change and the count that follows it one step per chat. The zero
+	// value is ready to use.
+	chatLocks [floodChatStripes]sync.Mutex
 }
 
 type floodControl struct {
@@ -170,10 +177,76 @@ func (a *antifloodStruct) adminCheckWithTimeout(b *gotgbot.Bot, chatId, userId i
 	}
 }
 
+// floodChatKey is the key of a chat's latest-sender entry in syncHelperMap. User 0 is no sender, so
+// it never meets a member's counter.
+func floodChatKey(chatId int64) floodKey {
+	return floodKey{chatId: chatId}
+}
+
+// floodChatLock is the lock that guards chatId's latest-sender entry and the counters it drops.
+func (a *antifloodStruct) floodChatLock(chatId int64) *sync.Mutex {
+	stripe := chatId % floodChatStripes
+	if stripe < 0 {
+		stripe = -stripe
+	}
+	return &a.chatLocks[stripe]
+}
+
+// noteFloodSender records userId as the sender of the chat's latest message and, when the message
+// before it came from someone else, drops that sender's counter: the flood limit is on messages in a
+// row, so a message from anyone else starts a member's count over (review B3). checkFlood calls it
+// for every message of a chat with antiflood on that is not counted, and countFloodMessage for the
+// ones that are. The entry is a *floodControl that holds only the sender and the time, so the
+// cleaner forgets it like a counter once the chat has been quiet for 10 minutes, and no counter of
+// the chat is younger than its entry.
+func (a *antifloodStruct) noteFloodSender(chatId, userId int64) {
+	mu := a.floodChatLock(chatId)
+	mu.Lock()
+	defer mu.Unlock()
+	a.noteFloodSenderLocked(chatId, userId)
+}
+
+// noteFloodSenderLocked is noteFloodSender for a caller that holds the chat's lock. The swap and
+// the delete are two steps, and the dispatcher handles a chat's updates at the same time: without
+// the lock a message of the previous sender handled in between had its fresh counter dropped (so a
+// burst restarted from zero and could pass the limit unpunished), or a sender who was no longer the
+// latest kept a counter.
+func (a *antifloodStruct) noteFloodSenderLocked(chatId, userId int64) {
+	if userId == 0 {
+		return
+	}
+	prev, loaded := a.syncHelperMap.Swap(floodChatKey(chatId), &floodControl{userId: userId, lastActivity: time.Now().Unix()})
+	if !loaded {
+		return
+	}
+	if last, ok := prev.(*floodControl); ok && last != nil && last.userId != userId {
+		a.syncHelperMap.Delete(floodKey{chatId: chatId, userId: last.userId})
+	}
+}
+
+// countFloodMessage notes userId as the chat's latest sender and counts the message as one step
+// under the chat's lock, so messages of one chat that are handled at the same time are counted in
+// one order: a member's counter is dropped only by a message that is counted or noted between two
+// of their own.
+func (a *antifloodStruct) countFloodMessage(chatId, userId, msgId int64, floodSettings *db.AntifloodSettings) (shouldPunish bool, floodCrc floodControl) {
+	mu := a.floodChatLock(chatId)
+	mu.Lock()
+	defer mu.Unlock()
+	a.noteFloodSenderLocked(chatId, userId)
+	return a.updateFloodWithSettings(chatId, userId, msgId, floodSettings)
+}
+
 func (a *antifloodStruct) updateFlood(chatId, userId, msgId int64) (shouldPunish bool, floodCrc floodControl, floodSettings *db.AntifloodSettings) {
 	floodSettings = antiflood.GetFlood(chatId)
 	shouldPunish, floodCrc = a.updateFloodWithSettings(chatId, userId, msgId, floodSettings)
 	return
+}
+
+// floodTrackedIDs is how many message IDs the flood counter keeps for one member: the limit plus 5,
+// with the limit read as at most models.FloodLimitMax and at least 0. The stored limit never sizes
+// memory on its own: a row written before the backup import clamped the limit can hold any number.
+func floodTrackedIDs(limit int) int {
+	return min(max(limit, 0), models.FloodLimitMax) + 5
 }
 
 // updateFloodWithSettings is updateFlood with the settings row already in hand,
@@ -182,6 +255,7 @@ func (a *antifloodStruct) updateFloodWithSettings(chatId, userId, msgId int64, f
 	if floodSettings.Limit != 0 {
 		currentTime := time.Now().Unix()
 		key := floodKey{chatId: chatId, userId: userId}
+		tracked := floodTrackedIDs(floodSettings.Limit)
 
 		// Lock-free RMW on *floodControl (pointers are comparable for CAS; the
 		// old floodMu protocol let the cleaner mint a second mutex → lost counts).
@@ -199,7 +273,7 @@ func (a *antifloodStruct) updateFloodWithSettings(chatId, userId, msgId int64, f
 			if cur.userId == 0 {
 				cur.userId = userId
 				cur.messageCount = 0
-				cur.messageIDs = make([]int64, 0, floodSettings.Limit+5)
+				cur.messageIDs = make([]int64, 0, tracked)
 			} else {
 				next := make([]int64, len(cur.messageIDs), cap(cur.messageIDs))
 				copy(next, cur.messageIDs)
@@ -208,8 +282,8 @@ func (a *antifloodStruct) updateFloodWithSettings(chatId, userId, msgId int64, f
 			cur.messageCount++
 			cur.lastActivity = currentTime
 			cur.messageIDs = append(cur.messageIDs, msgId)
-			if len(cur.messageIDs) > floodSettings.Limit+5 {
-				cur.messageIDs = cur.messageIDs[len(cur.messageIDs)-(floodSettings.Limit+5):]
+			if len(cur.messageIDs) > tracked {
+				cur.messageIDs = cur.messageIDs[len(cur.messageIDs)-tracked:]
 			}
 			next := cur
 			punish := false
@@ -250,11 +324,6 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 	if user == nil {
 		return ext.ContinueGroups
 	}
-	// Linked-channel auto-forwards are the group's own channel posts, and their
-	// sender ID is a channel, which restrictChatMember/banChatMember reject.
-	if user.IsAnonymousAdmin() || user.IsLinkedChannel() {
-		return ext.ContinueGroups
-	}
 	msg := ctx.EffectiveMessage
 
 	chatId := chat.Id
@@ -267,6 +336,15 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	userId := user.Id()
 
+	// Linked-channel auto-forwards are the group's own channel posts, and their
+	// sender ID is a channel, which restrictChatMember/banChatMember reject. They and an
+	// anonymous admin's messages are never counted, but like every sender's message they
+	// end the run of whoever wrote before them.
+	if user.IsAnonymousAdmin() || user.IsLinkedChannel() {
+		antifloodModule.noteFloodSender(chatId, userId)
+		return ext.ContinueGroups
+	}
+
 	// An album counts once: its first item is a message like any other, and the rest of
 	// the same media group are skipped (MAL-10). Every item used to be skipped, so albums
 	// never counted at all.
@@ -274,15 +352,21 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.ContinueGroups
 	}
 
+	// The limit is on messages in a row: the sender is noted for an exempt or approved sender too,
+	// so an admin's reply starts a member's count over. It is noted after the lookups, in one step
+	// with the count (countFloodMessage), so the two stay in step however long a lookup takes and
+	// however many of the chat's messages are handled at once.
 	if antifloodModule.userIsFloodExempt(b, chatId, userId) {
+		antifloodModule.noteFloodSender(chatId, userId)
 		return ext.ContinueGroups
 	}
 
 	if chat_status.IsApprovedForUpdate(b, ctx, chatId, userId) {
+		antifloodModule.noteFloodSender(chatId, userId)
 		return ext.ContinueGroups
 	}
 
-	flooded, floodCrc := antifloodModule.updateFloodWithSettings(chatId, userId, msg.MessageId, flood)
+	flooded, floodCrc := antifloodModule.countFloodMessage(chatId, userId, msg.MessageId, flood)
 	if !flooded {
 		return ext.ContinueGroups
 	}
@@ -570,12 +654,13 @@ func floodSaved(ctx context.Context, chatID int64, ok floodApplyOutcome, err err
 }
 
 // applyFloodLimit validates and stores the antiflood limit: 0 turns antiflood off, 3..100 sets
-// the limit, anything else writes nothing. The repository write invalidates its own cache key.
+// the limit (models.FloodLimitValid, the rule the backup import clamps to), anything else writes
+// nothing. The repository write invalidates its own cache key.
 func applyFloodLimit(ctx context.Context, chatID int64, limit int) floodApplyResult {
 	switch {
 	case limit == 0:
 		return floodSaved(ctx, chatID, floodDisabled, antiflood.SetFloodContext(ctx, chatID, 0))
-	case limit >= 3 && limit <= 100:
+	case models.FloodLimitValid(limit):
 		return floodSaved(ctx, chatID, floodApplied, antiflood.SetFloodContext(ctx, chatID, limit))
 	default:
 		return floodApplyResult{Outcome: floodOutOfRange}

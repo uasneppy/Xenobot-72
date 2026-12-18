@@ -655,8 +655,9 @@ func chatMemoryAcceptNotes(notes []string) []string {
 // chatMemoryAdmit runs the cheap guards of a writer job, in order, before any provider call: Redis, the provider
 // and the owner's switches, for an ambient capture the admins' room switch read fresh and the moderation marker
 // of its message (a message the group's moderation removed is never captured), the forget marker, the
-// breaker, the cooldown (an ambient capture claimed its own before it was queued) and the hourly budgets. Every
-// refusal is counted and leaves the stored notes as they were.
+// /aiforget tombstone of its message (chatAIForgot), the breaker, the cooldown (an ambient capture claimed
+// its own before it was queued) and the hourly budgets. Every refusal is counted and leaves the stored notes
+// as they were.
 func chatMemoryAdmit(ctx context.Context, client *redis.Client, task chatMemoryTask) bool {
 	if client == nil || !chatProviderConfigured(task.provider) || !chatMemoriesOn(ctx, task.chatID) {
 		chatMemoryShedCount.Add(1)
@@ -667,7 +668,8 @@ func chatMemoryAdmit(ctx context.Context, client *redis.Client, task chatMemoryT
 		chatMemoryShedCount.Add(1)
 		return false
 	}
-	if chatMemoryForgotten(ctx, client, task) || chatBreaker(task.provider).isPaused(task.chatID, raidNow()) {
+	if chatMemoryForgotten(ctx, client, task) || chatAIForgot(ctx, client, task.chatID, task.messageID) ||
+		chatBreaker(task.provider).isPaused(task.chatID, raidNow()) {
 		chatMemoryShedCount.Add(1)
 		return false
 	}
@@ -689,12 +691,13 @@ func chatMemoryAdmit(ctx context.Context, client *redis.Client, task chatMemoryT
 	return true
 }
 
-// chatMemoryWritable is the last check before a write: the member was not forgotten while the provider
-// thought, and the owner's switches (and for an ambient capture the admins' room switch) are still on in the
-// database and, for an ambient capture, moderation has not removed its message meanwhile. A false answer is
-// counted as shed.
+// chatMemoryWritable is the last check before a write: the member was not forgotten, and the task's message
+// not removed with /aiforget, while the provider thought, and the owner's switches (and for an ambient
+// capture the admins' room switch) are still on in the database and, for an ambient capture, moderation has
+// not removed its message meanwhile. A false answer is counted as shed.
 func chatMemoryWritable(ctx context.Context, client *redis.Client, task chatMemoryTask) bool {
-	if chatMemoryForgotten(ctx, client, task) || !chatMemoryOwnerStillOn(ctx, task) ||
+	if chatMemoryForgotten(ctx, client, task) || chatAIForgot(ctx, client, task.chatID, task.messageID) ||
+		!chatMemoryOwnerStillOn(ctx, task) ||
 		(task.roomCapture && (!chatMemoryRoomStillOn(ctx, task.chatID) || chatIsModerated(ctx, client, task.chatID, task.messageID))) {
 		chatMemoryShedCount.Add(1)
 		return false

@@ -7,8 +7,10 @@ import (
 	"testing"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/knowledgebase"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 )
 
 func TestKnowledgeEmbedSweepOffersShedChunksAgain(t *testing.T) {
@@ -121,5 +123,64 @@ func TestKnowledgeEmbedSweepWalksPastIneligibleChunks(t *testing.T) {
 	}
 	if len(offered) != 1 || offered[0] != liveIDs[0] {
 		t.Fatalf("offered %v, want the live chat's chunk %d reached past the ineligible page", offered, liveIDs[0])
+	}
+}
+
+// TestKnowledgeBlankChunkCostsNothing (review B21): a blank chunk row (one stored before blank documents and
+// windows were refused) can never be embedded, so the worker drops it before the budget and the provider, and
+// the sweep stops offering it.
+func TestKnowledgeBlankChunkCostsNothing(t *testing.T) {
+	env := newChatRecallEnv(t)
+	withChatProviders(t, true, true, true)
+	ctx := context.Background()
+	t.Cleanup(func() { _ = knowledgebase.DeleteChat(ctx, env.chatID) })
+	docID, chunkIDs, _, err := knowledgebase.Add(ctx, env.chatID, "Bunker", []byte("the bunker is the voice room"), 1)
+	if err != nil || len(chunkIDs) != 1 {
+		t.Fatalf("Add = %v, %v", chunkIDs, err)
+	}
+	blank := models.ChatKBChunk{ChatID: env.chatID, DocID: docID, Seq: 1, Text: " \n\t  "}
+	if err := db.DB.Create(&blank).Error; err != nil {
+		t.Fatalf("seeding the blank chunk: %v", err)
+	}
+	t.Cleanup(func() {
+		chatEmbedKBInflight.Delete(chunkIDs[0])
+		chatEmbedKBInflight.Delete(blank.ID)
+	})
+
+	// One unit of budget: the blank chunk must leave it for the real one.
+	chatSwap(t, &chatEmbedChatBudget, int64(1))
+	calls := 0
+	chatRecallStubEmbed(t, &calls, nil, nil)
+	chatEmbedProcessTask(chatEmbedTask{chatID: env.chatID, kbChunkID: blank.ID, kbText: blank.Text})
+	if calls != 0 {
+		t.Fatalf("a blank chunk reached the provider %d times", calls)
+	}
+	chatEmbedProcessTask(chatEmbedTask{chatID: env.chatID, kbChunkID: chunkIDs[0], kbText: "the bunker is the voice room"})
+	got, err := knowledgebase.Candidates(ctx, env.chatID)
+	if err != nil || len(got) != 1 || got[0].ID != chunkIDs[0] || calls != 1 {
+		t.Fatalf("Candidates = %+v, %v after %d calls; want the real chunk embedded on the one budget unit", got, err, calls)
+	}
+
+	// The sweep offers what still waits, but never the blank row.
+	_, moreIDs, _, err := knowledgebase.Add(ctx, env.chatID, "Second", []byte("more text"), 1)
+	if err != nil || len(moreIDs) != 1 {
+		t.Fatalf("second Add = %v, %v", moreIDs, err)
+	}
+	t.Cleanup(func() { chatEmbedKBInflight.Delete(moreIDs[0]) })
+	chatEmbedKBCursorMu.Lock()
+	chatEmbedKBCursor = 0
+	chatEmbedKBCursorMu.Unlock()
+	var offered []int64
+	chatSwap(t, &chatEmbedOffer, func(task chatEmbedTask) bool {
+		if task.chatID == env.chatID {
+			offered = append(offered, task.kbChunkID)
+		}
+		return true
+	})
+	for tick := 0; tick < 6 && len(offered) == 0; tick++ {
+		runKnowledgeEmbedSweepCycle(ctx)
+	}
+	if len(offered) != 1 || offered[0] != moreIDs[0] {
+		t.Fatalf("the sweep offered %v, want only the waiting chunk %d (blank row %d left out)", offered, moreIDs[0], blank.ID)
 	}
 }

@@ -95,3 +95,67 @@ func TestBanChannelActsOnExtractedChannel(t *testing.T) {
 		})
 	}
 }
+
+// TestDeleteCommandsPunishBeforeBestEffortDelete holds review B31: /dban, /dkick and /dmute
+// punish first and then delete the replied message on a best-effort basis. A message
+// Telegram will no longer delete (older than 48 hours, already removed) still ends in the
+// punishment and its reply.
+func TestDeleteCommandsPunishBeforeBestEffortDelete(t *testing.T) {
+	cases := []struct {
+		name   string
+		text   string
+		method string
+		run    func(*gotgbot.Bot, *ext.Context) error
+	}{
+		{name: "dban", text: "/dban bad post", method: "banChatMember", run: bansModule.dBan},
+		{name: "dkick", text: "/dkick cleanup", method: "unbanChatMember", run: bansModule.dkick},
+		{name: "dmute", text: "/dmute cleanup", method: "restrictChatMember", run: mutesModule.dMute},
+	}
+	for _, tc := range cases {
+		for _, deleteFails := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s delete fails %t", tc.name, deleteFails), func(t *testing.T) {
+				client := newModuleBotClient()
+				if deleteFails {
+					client.errors["deleteMessage"] = &gotgbot.TelegramError{
+						Method: "deleteMessage", Code: 400, Description: "Bad Request: message can't be deleted",
+					}
+				}
+				bot := newModuleTestBot(client)
+				chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Reply Chat"}
+				admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
+				target := gotgbot.User{Id: 42, FirstName: "Member"}
+
+				ctx := newBanReplyContext(bot, chat, admin, target, tc.text)
+				if err := tc.run(bot, ctx); err != ext.EndGroups {
+					t.Fatalf("%s error = %v, want EndGroups", tc.text, err)
+				}
+
+				if calls := client.callsFor(tc.method); len(calls) != 1 {
+					t.Fatalf("%s calls = %d, want the punishment", tc.method, len(calls))
+				}
+				deletes := client.callsFor("deleteMessage")
+				if len(deletes) != 1 || fmt.Sprint(deletes[0].Params["message_id"]) != "303" {
+					t.Fatalf("deleteMessage calls = %v, want one for the replied message 303", deletes)
+				}
+				if calls := client.callsFor("sendMessage"); len(calls) != 1 {
+					t.Fatalf("sendMessage calls = %d, want the punishment's reply", len(calls))
+				}
+
+				punishedAt, deletedAt := -1, -1
+				client.mu.Lock()
+				for i, call := range client.calls {
+					switch call.Method {
+					case tc.method:
+						punishedAt = i
+					case "deleteMessage":
+						deletedAt = i
+					}
+				}
+				client.mu.Unlock()
+				if punishedAt > deletedAt {
+					t.Fatalf("%s was call %d and deleteMessage call %d, want the punishment first", tc.method, punishedAt, deletedAt)
+				}
+			})
+		}
+	}
+}

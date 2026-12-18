@@ -39,8 +39,8 @@ const (
 // applyFloodLimit enforces. Off sits just below the lowest limit, so the steps count from
 // settingsFloodMinLimit-1 while the limit is Off.
 const (
-	settingsFloodMinLimit = 3
-	settingsFloodMaxLimit = 100
+	settingsFloodMinLimit = models.FloodLimitMin
+	settingsFloodMaxLimit = models.FloodLimitMax
 	// settingsFloodModeMaxLen is the longest action word a press may carry (kick, mute, ban,
 	// and the longest word a forged press is still answered with the command's own refusal).
 	settingsFloodModeMaxLen = 10

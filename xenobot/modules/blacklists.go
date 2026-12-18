@@ -508,10 +508,7 @@ func (m moduleStruct) listBlacklistsNamed(b *gotgbot.Bot, ctx *ext.Context, name
 	}
 	chat := connectedChat
 
-	var (
-		replyMsgId     int64
-		blacklistsText string
-	)
+	var replyMsgId int64
 
 	if reply := msg.ReplyToMessage; reply != nil {
 		replyMsgId = reply.MessageId
@@ -522,32 +519,32 @@ func (m moduleStruct) listBlacklistsNamed(b *gotgbot.Bot, ctx *ext.Context, name
 	blSrc := blacklists.GetBlacklistSettingsContext(tracing.UpdateContext(ctx), chat.Id)
 	triggers := blSrc.Triggers()
 	slices.Sort(triggers)
-	var sb strings.Builder
-	for _, i := range triggers {
-		fmt.Fprintf(&sb, "\n - <code>%s</code>", html.EscapeString(i))
-	}
-	blacklistsText += sb.String()
 
-	if blacklistsText != "" {
-		temp, _ := tr.GetString(strings.ToLower(m.moduleName) + "_ls_bl_list_bl")
-		blacklistsText = temp + blacklistsText
+	var messages []string
+	if len(triggers) > 0 {
+		// A list over Telegram's message limit goes out as several messages, cut between two words.
+		header, _ := tr.GetString(strings.ToLower(m.moduleName) + "_ls_bl_list_bl")
+		messages = formatting.CodeListMessages(header, triggers)
 	} else {
-		blacklistsText, _ = tr.GetString(strings.ToLower(m.moduleName) + "_ls_bl_no_blacklisted")
+		none, _ := tr.GetString(strings.ToLower(m.moduleName) + "_ls_bl_no_blacklisted")
+		messages = []string{none}
 	}
 
-	_, err := msg.Reply(b,
-		blacklistsText,
-		&gotgbot.SendMessageOpts{
-			ReplyParameters: &gotgbot.ReplyParameters{
-				MessageId:                replyMsgId,
-				AllowSendingWithoutReply: true,
+	for _, text := range messages {
+		_, err := msg.Reply(b,
+			text,
+			&gotgbot.SendMessageOpts{
+				ReplyParameters: &gotgbot.ReplyParameters{
+					MessageId:                replyMsgId,
+					AllowSendingWithoutReply: true,
+				},
+				ParseMode: formatting.HTML,
 			},
-			ParseMode: formatting.HTML,
-		},
-	)
-	if err != nil {
-		log.Error(err)
-		return err
+		)
+		if err != nil {
+			log.Error(err)
+			return err
+		}
 	}
 
 	return ext.EndGroups
@@ -751,7 +748,9 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	if user == nil {
 		return ext.ContinueGroups
 	}
-	if user.IsAnonymousAdmin() {
+	// Linked-channel auto-forwards are the group's own channel posts: deleting one in the discussion
+	// group takes its comments with it, and its sender ID is a channel, which no punishment applies to.
+	if user.IsAnonymousAdmin() || user.IsLinkedChannel() {
 		return ext.ContinueGroups
 	}
 
