@@ -41,41 +41,37 @@ func TestNormalizeRulesForHTML(t *testing.T) {
 		})
 	}
 
-	t.Run("markdown bold converted to HTML b tag", func(t *testing.T) {
-		t.Parallel()
-		input := "*bold*"
-		got := normalizeRulesForHTML(input)
-		if !strings.Contains(got, "<b>") {
-			t.Fatalf("normalizeRulesForHTML(%q) = %q, expected to contain <b>", input, got)
-		}
-	})
+	// Review B6: every writer stores HTML (the output of MD2HTMLV2), so a stored text with no tag is sent as
+	// it is. Converting it again showed members "&amp;" for "&" and read a literal * or _ as formatting.
+	storedHTMLCases := []struct {
+		name  string
+		input string
+	}{
+		{name: "escaped ampersand", input: "Be nice &amp; respectful"},
+		{name: "escaped angle brackets", input: "1 &lt; 2 &gt; 0"},
+		{name: "literal asterisks", input: "2 * 3 = 6 and *stars*"},
+		{name: "literal underscores", input: "snake_case_name and _this_"},
+		{name: "literal backticks and brackets", input: "`code` and [text](https://example.com)"},
+		{name: "escaped tag next to a real one", input: "<b>Rule 1</b>: no &lt;script&gt;"},
+	}
+	for _, tc := range storedHTMLCases {
 
-	t.Run("markdown italic converted to HTML i tag", func(t *testing.T) {
-		t.Parallel()
-		input := "_italic_"
-		got := normalizeRulesForHTML(input)
-		if !strings.Contains(got, "<i>") {
-			t.Fatalf("normalizeRulesForHTML(%q) = %q, expected to contain <i>", input, got)
-		}
-	})
+		t.Run(tc.name+" stays as stored", func(t *testing.T) {
+			t.Parallel()
+			if got := normalizeRulesForHTML(tc.input); got != tc.input {
+				t.Fatalf("normalizeRulesForHTML(%q) = %q, want unchanged", tc.input, got)
+			}
+		})
+	}
 
-	// Angle brackets not matching HTML tag pattern: < followed by space is not [a-z]
-	// so it passes to MD2HTMLV2 (plain text, no markdown) — output equals input
-	t.Run("angle brackets not HTML treated as markdown passthrough", func(t *testing.T) {
+	// A "<" outside a tag is the one thing no writer stores. A row with one and no tag is raw text, which
+	// Telegram would refuse as HTML, so it is still converted and its "<" escaped.
+	t.Run("raw angle bracket with no tag is escaped", func(t *testing.T) {
 		t.Parallel()
 		input := "1 < 2 > 0"
 		got := normalizeRulesForHTML(input)
-		if got == "" {
-			t.Fatalf("normalizeRulesForHTML(%q) returned empty, want non-empty", input)
-		}
-	})
-
-	t.Run("HTML entities without tags processed as markdown", func(t *testing.T) {
-		t.Parallel()
-		input := "&amp; stuff"
-		got := normalizeRulesForHTML(input)
-		if got == "" {
-			t.Fatalf("normalizeRulesForHTML(%q) returned empty, want non-empty", input)
+		if strings.Contains(got, "<") || !strings.Contains(got, "&lt;") {
+			t.Fatalf("normalizeRulesForHTML(%q) = %q, want the bracket escaped", input, got)
 		}
 	})
 }

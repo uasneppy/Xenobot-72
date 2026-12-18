@@ -208,3 +208,40 @@ func TestClearRulesRemovesStoredRules(t *testing.T) {
 		t.Fatalf("Rules = %q, want cleared", got)
 	}
 }
+
+// TestRulesSendStoredHTMLAsItIs is the regression test of review B6: /setrules stores HTML, and /rules must
+// send that text as it is. Converting it from Markdown a second time escaped its entities again, so members
+// read a literal "&amp;" for "&" and "&lt;" for "<".
+func TestRulesSendStoredHTMLAsItIs(t *testing.T) {
+	client := newModuleBotClient()
+	bot := newModuleTestBot(client)
+	chatID := uniqueModuleChatID()
+	t.Cleanup(func() { _ = rules.SetChatRules(chatID, "") })
+	chat := gotgbot.Chat{Id: chatID, Type: "supergroup", Title: "Rules Chat"}
+	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
+	member := gotgbot.User{Id: 42, FirstName: "Member"}
+
+	setCtx := newModuleMessageContext(bot, chat, admin, "/setrules Be nice & respectful, 1 < 2")
+	if err := rulesModule.setRules(bot, setCtx); err != ext.EndGroups {
+		t.Fatalf("setRules() error = %v, want EndGroups", err)
+	}
+	stored := rules.GetChatRulesInfo(chatID).Rules
+	if !strings.Contains(stored, "nice &amp; respectful") || !strings.Contains(stored, "1 &lt; 2") {
+		t.Fatalf("stored rules = %q, want the text as HTML with & and < escaped once", stored)
+	}
+
+	if err := rulesModule.sendRules(bot, newModuleMessageContext(bot, chat, member, "/rules")); err != ext.EndGroups {
+		t.Fatalf("sendRules() error = %v, want EndGroups", err)
+	}
+	calls := client.callsFor("sendMessage")
+	if len(calls) != 2 {
+		t.Fatalf("sendMessage calls = %d, want the /setrules answer and the rules", len(calls))
+	}
+	sent, _ := calls[1].Params["text"].(string)
+	if !strings.HasSuffix(sent, "\n\n"+stored) {
+		t.Fatalf("/rules sent %q, want the heading and the stored rules %q unchanged", sent, stored)
+	}
+	if strings.Contains(sent, "&amp;amp;") || strings.Contains(sent, "&amp;lt;") {
+		t.Fatalf("/rules sent %q: the stored entities were escaped a second time", sent)
+	}
+}

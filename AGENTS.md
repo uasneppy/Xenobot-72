@@ -6792,6 +6792,12 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   message was sent to, so the member's private chat for the deep link), never the text, a caption, a button, a link or
   a file ID. A 429, a 5xx and a transport error are not retried. Full preview never falls back (it passes `degrade`
   false), so the owner sees the refusal as `settings_edit_preview_failed` and can fix the stored message.
+  The stored rules text is HTML and is sent as stored (review B6): `/setrules`, the editor and a backup of this bot all
+  store the output of `MD2HTMLV2`, which escapes every literal `<`, `>` and `&`, so `normalizeRulesForHTML`
+  (`rules_format.go`) never converts it from Markdown again (a second conversion showed members `&amp;` and read a
+  literal `*` or `_` as formatting). The one exception is a row with a `<` and no tag at all, which no writer can have
+  stored: it is raw text Telegram would refuse as HTML, so it alone is still converted. A raw Markdown row with no `<`
+  is not recognised and is sent as it reads (`TestRulesSendStoredHTMLAsItIs`, `TestNormalizeRulesForHTML`).
 - A menu opened in the group never shows the Staff Group's title or chat ID (D-21): not in any text, button label, notice,
   alert or callback data, in any of the 8 languages, on any page, picker, card or refusal. Nor does a private menu, except
   to the live creator of the group being configured (D-32): a private menu is shown to every live admin of the group, who
