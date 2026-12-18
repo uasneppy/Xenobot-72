@@ -2,10 +2,13 @@ package federations
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"gorm.io/gorm"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
@@ -221,6 +224,190 @@ func TestFederationAdminFlagsAndImport(t *testing.T) {
 	}
 	if err := DemoteFedAdmin(fed.FedID, adminID); err == nil {
 		t.Fatal("demoting a missing admin should fail")
+	}
+}
+
+// importTestUsers is how many users of the block starting at base have a row.
+func importTestUsers(t *testing.T, base int64, span int) int64 {
+	t.Helper()
+	var count int64
+	if err := db.DB.Model(&models.User{}).
+		Where("user_id >= ? AND user_id < ?", base, base+int64(span)).
+		Count(&count).Error; err != nil {
+		t.Fatalf("count users: %v", err)
+	}
+	return count
+}
+
+// TestImportBansWritesInBatchesAndKeepsTheLastRow holds the shape of an import (review B11): a
+// list longer than two batches lands whole in one call, rows without a usable ID are left out,
+// a user named twice keeps the last row, a ban that already existed takes the imported reason,
+// and a ban read as missing before the import is found after it.
+func TestImportBansWritesInBatchesAndKeepsTheLastRow(t *testing.T) {
+	if db.DB == nil {
+		t.Fatal("test database was not initialized")
+	}
+	base := time.Now().UnixNano()
+	const users = 2*importBatchSize + 203
+	ownerID := base + users + 10
+	fed, err := CreateFederation(ownerID, "Import Batch Fed")
+	if err != nil {
+		t.Fatalf("CreateFederation: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = DeleteFederation(fed.FedID)
+		_ = db.DB.Where("user_id >= ? AND user_id <= ?", base, ownerID).Delete(&models.User{}).Error
+	})
+
+	if _, _, err := Fban(fed.FedID, base+1, ownerID, "old reason"); err != nil {
+		t.Fatalf("Fban: %v", err)
+	}
+	if GetFedBan(fed.FedID, base+2) != nil {
+		t.Fatal("a user nobody banned reads as banned")
+	}
+
+	bans := make([]models.FederationBan, 0, users+3)
+	for i := users - 1; i >= 0; i-- {
+		bans = append(bans, models.FederationBan{UserID: base + int64(i), Reason: " imported ", BannedBy: ownerID})
+	}
+	bans = append(bans,
+		models.FederationBan{UserID: 0, Reason: "no id"},
+		models.FederationBan{UserID: -5, Reason: "negative id"},
+		models.FederationBan{UserID: base, Reason: "named again", BannedBy: ownerID},
+	)
+	written, err := ImportBans(fed.FedID, bans)
+	if err != nil || written != users {
+		t.Fatalf("ImportBans wrote %d rows, err %v; want %d and no error", written, err, users)
+	}
+	if got := CountFedBans(fed.FedID); got != users {
+		t.Fatalf("the federation holds %d bans, want %d", got, users)
+	}
+	if got := importTestUsers(t, base, users); got != users {
+		t.Fatalf("%d of the %d banned users have a users row", got, users)
+	}
+	for userID, want := range map[int64]string{
+		base:             "named again",
+		base + 1:         "imported",
+		base + 2:         "imported",
+		base + users - 1: "imported",
+	} {
+		ban := GetFedBan(fed.FedID, userID)
+		if ban == nil || ban.Reason != want || ban.BannedBy != ownerID {
+			t.Errorf("ban of user base+%d = %+v, want reason %q by the owner", userID-base, ban, want)
+		}
+	}
+}
+
+// TestImportBansRefusesOverTheCapBeforeAnyWrite holds the row cap (review B11): one ban over
+// MaxImportBans returns ErrImportTooLarge with nothing written, and a longer list that names
+// no more users than the cap is still taken, because the cap counts what would be written.
+func TestImportBansRefusesOverTheCapBeforeAnyWrite(t *testing.T) {
+	if db.DB == nil {
+		t.Fatal("test database was not initialized")
+	}
+	base := time.Now().UnixNano()
+	const span = MaxImportBans + 1
+	ownerID := base + span + 10
+	fed, err := CreateFederation(ownerID, "Import Cap Fed")
+	if err != nil {
+		t.Fatalf("CreateFederation: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = DeleteFederation(fed.FedID)
+		_ = db.DB.Where("user_id >= ? AND user_id <= ?", base, ownerID).Delete(&models.User{}).Error
+	})
+
+	over := make([]models.FederationBan, span)
+	repeats := make([]models.FederationBan, span)
+	for i := range over {
+		over[i] = models.FederationBan{UserID: base + int64(i), BannedBy: ownerID}
+		repeats[i] = models.FederationBan{UserID: base + int64(i%3), BannedBy: ownerID}
+	}
+	if got := len(importRows(over)); got != span {
+		t.Fatalf("importRows kept %d of %d different users", got, span)
+	}
+	written, err := ImportBans(fed.FedID, over)
+	if !errors.Is(err, ErrImportTooLarge) || written != 0 {
+		t.Fatalf("ImportBans over the cap wrote %d rows, err %v; want 0 and ErrImportTooLarge", written, err)
+	}
+	if got := CountFedBans(fed.FedID); got != 0 {
+		t.Fatalf("a refused import left %d bans", got)
+	}
+	if got := importTestUsers(t, base, span); got != 0 {
+		t.Fatalf("a refused import left %d users rows", got)
+	}
+
+	written, err = ImportBans(fed.FedID, repeats)
+	if err != nil || written != 3 {
+		t.Fatalf("ImportBans of %d rows naming 3 users wrote %d, err %v", span, written, err)
+	}
+}
+
+// TestImportBansIsAllOrNothing holds the atomic import (review B11): when the second batch of
+// bans fails, the first batch and the users rows written for the import are rolled back.
+func TestImportBansIsAllOrNothing(t *testing.T) {
+	if db.DB == nil {
+		t.Fatal("test database was not initialized")
+	}
+	base := time.Now().UnixNano()
+	const users = importBatchSize + 7
+	ownerID := base + users + 10
+	fed, err := CreateFederation(ownerID, "Import Atomic Fed")
+	if err != nil {
+		t.Fatalf("CreateFederation: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = DeleteFederation(fed.FedID)
+		_ = db.DB.Where("user_id >= ? AND user_id <= ?", base, ownerID).Delete(&models.User{}).Error
+	})
+
+	banInserts := 0
+	name := fmt.Sprintf("fed-test:fail-second-ban-batch:%d", base)
+	if err := db.DB.Callback().Create().Before("gorm:create").Register(name, func(tx *gorm.DB) {
+		if tx.Statement == nil || tx.Statement.Table != (models.FederationBan{}).TableName() {
+			return
+		}
+		banInserts++
+		if banInserts == 2 {
+			_ = tx.AddError(errors.New("second batch failed"))
+		}
+	}); err != nil {
+		t.Fatalf("register callback: %v", err)
+	}
+	removed := false
+	remove := func() {
+		if removed {
+			return
+		}
+		removed = true
+		if err := db.DB.Callback().Create().Remove(name); err != nil {
+			t.Errorf("remove callback: %v", err)
+		}
+	}
+	t.Cleanup(remove)
+
+	bans := make([]models.FederationBan, users)
+	for i := range bans {
+		bans[i] = models.FederationBan{UserID: base + int64(i), Reason: "atomic", BannedBy: ownerID}
+	}
+	written, err := ImportBans(fed.FedID, bans)
+	if err == nil || written != 0 {
+		t.Fatalf("ImportBans with a failing second batch wrote %d rows, err %v; want 0 and an error", written, err)
+	}
+	if banInserts != 2 {
+		t.Fatalf("the import ran %d ban inserts before failing, want 2 (one per batch)", banInserts)
+	}
+	if got := CountFedBans(fed.FedID); got != 0 {
+		t.Fatalf("a failed import left %d bans", got)
+	}
+	if got := importTestUsers(t, base, users); got != 0 {
+		t.Fatalf("a failed import left %d users rows", got)
+	}
+
+	remove()
+	written, err = ImportBans(fed.FedID, bans)
+	if err != nil || written != users {
+		t.Fatalf("the same import after the fault wrote %d rows, err %v; want %d", written, err, users)
 	}
 }
 

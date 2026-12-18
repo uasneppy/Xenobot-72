@@ -16,12 +16,21 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/federations"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
 var errTelegramFileTooLarge = fmt.Errorf("file too large")
 
+// errFedBanFileTooLong is returned by the ban list parsers for a file with more than
+// federations.MaxImportBans usable rows. They stop reading at that row, so a 10 MB file of
+// short rows is never held in memory as millions of bans.
+var errFedBanFileTooLong = fmt.Errorf("fban list over the row limit")
+
+// parseFedBanFile reads a ban list: JSON (an array, or one object per line) by file name,
+// CSV otherwise. Rows without a positive user ID are left out; more than
+// federations.MaxImportBans of the others returns errFedBanFileTooLong.
 func parseFedBanFile(name string, data []byte) ([]models.FederationBan, error) {
 	lower := strings.ToLower(name)
 	switch {
@@ -36,45 +45,54 @@ func parseFedBanCSV(data []byte) ([]models.FederationBan, error) {
 	reader := csv.NewReader(bytes.NewReader(data))
 	reader.TrimLeadingSpace = true
 	reader.FieldsPerRecord = -1
-	records, err := reader.ReadAll()
+	first, err := reader.Read()
+	if err == io.EOF {
+		return nil, fmt.Errorf("empty csv")
+	}
 	if err != nil {
 		return nil, err
 	}
-	if len(records) == 0 {
-		return nil, fmt.Errorf("empty csv")
-	}
-	header := make([]string, len(records[0]))
-	for i, col := range records[0] {
-		header[i] = strings.ToLower(strings.TrimSpace(col))
-	}
 	idIdx, reasonIdx := -1, -1
-	for i, col := range header {
-		switch col {
+	for i, col := range first {
+		switch strings.ToLower(strings.TrimSpace(col)) {
 		case "id", "user_id", "userid":
 			idIdx = i
 		case "reason":
 			reasonIdx = i
 		}
 	}
-	start := 1
-	if idIdx < 0 {
-		idIdx = 0
-		start = 0
-	}
-	out := make([]models.FederationBan, 0, len(records)-start)
-	for _, rec := range records[start:] {
+	out := make([]models.FederationBan, 0)
+	add := func(rec []string) {
 		if idIdx >= len(rec) {
-			continue
+			return
 		}
 		userID, err := strconv.ParseInt(strings.TrimSpace(rec[idIdx]), 10, 64)
 		if err != nil || userID <= 0 {
-			continue
+			return
 		}
 		reason := ""
 		if reasonIdx >= 0 && reasonIdx < len(rec) {
 			reason = strings.TrimSpace(rec[reasonIdx])
 		}
 		out = append(out, models.FederationBan{UserID: userID, Reason: reason})
+	}
+	if idIdx < 0 {
+		// No header row: the first column is the ID and the first row is data.
+		idIdx = 0
+		add(first)
+	}
+	for {
+		rec, err := reader.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		add(rec)
+		if len(out) > federations.MaxImportBans {
+			return nil, errFedBanFileTooLong
+		}
 	}
 	return out, nil
 }
@@ -84,32 +102,41 @@ func parseFedBanJSON(data []byte) ([]models.FederationBan, error) {
 	if len(trimmed) == 0 {
 		return nil, fmt.Errorf("empty json")
 	}
-	if trimmed[0] == '[' {
-		var rows []map[string]any
-		if err := json.Unmarshal(trimmed, &rows); err != nil {
-			return nil, err
-		}
-		out := make([]models.FederationBan, 0, len(rows))
-		for _, row := range rows {
-			if ban, ok := mapToFedBan(row); ok {
-				out = append(out, ban)
-			}
-		}
-		return out, nil
-	}
-
 	decoder := json.NewDecoder(bytes.NewReader(trimmed))
 	out := make([]models.FederationBan, 0)
+	// A JSON array is read one element at a time, like the lines of a JSONL file, so a list
+	// over the limit stops the read instead of being held whole.
+	array := trimmed[0] == '['
+	if array {
+		if _, err := decoder.Token(); err != nil {
+			return nil, err
+		}
+	}
 	for {
+		if array && !decoder.More() {
+			break
+		}
 		var row map[string]any
 		if err := decoder.Decode(&row); err != nil {
-			if err == io.EOF {
+			if err == io.EOF && !array {
 				break
 			}
 			return nil, err
 		}
 		if ban, ok := mapToFedBan(row); ok {
 			out = append(out, ban)
+			if len(out) > federations.MaxImportBans {
+				return nil, errFedBanFileTooLong
+			}
+		}
+	}
+	if array {
+		// The closing bracket, then nothing: a cut-off list or text after it is a bad file.
+		if _, err := decoder.Token(); err != nil {
+			return nil, err
+		}
+		if _, err := decoder.Token(); err != io.EOF {
+			return nil, fmt.Errorf("unexpected data after the json list")
 		}
 	}
 	return out, nil

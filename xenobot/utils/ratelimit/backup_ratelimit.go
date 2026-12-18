@@ -33,6 +33,9 @@ const (
 	exportRatePrefix = "backup:export:"
 	importRatePrefix = "backup:import:"
 	resetRatePrefix  = "backup:reset:"
+	// fedImportRatePrefix keys the /importfbans cooldown by federation ID, in the operational
+	// xenobot:fed:* family.
+	fedImportRatePrefix = "xenobot:fed:import:"
 )
 
 const (
@@ -85,6 +88,19 @@ func (r *BackupRateLimiter) ReleaseImport(chatID int64) {
 // confirm card was gone by the time it was claimed).
 func (r *BackupRateLimiter) ReleaseReset(chatID int64) {
 	r.releaseOperation(resetRatePrefix + strconv.FormatInt(chatID, 10))
+}
+
+// AcquireFedImport takes the ban import cooldown of the federation (DefaultImportCooldown, the
+// cooldown of a group's backup import). It also keeps two imports into one federation from
+// running at once.
+func (r *BackupRateLimiter) AcquireFedImport(fedID string) (bool, time.Duration) {
+	return r.acquireOperation(fedImportRatePrefix+fedID, DefaultImportCooldown)
+}
+
+// ReleaseFedImport gives back the ban import cooldown of the federation, for an import that
+// wrote nothing (a file that was refused or a write that failed).
+func (r *BackupRateLimiter) ReleaseFedImport(fedID string) {
+	r.releaseOperation(fedImportRatePrefix + fedID)
 }
 
 func (r *BackupRateLimiter) acquireOperation(cacheKey string, cooldown time.Duration) (bool, time.Duration) {

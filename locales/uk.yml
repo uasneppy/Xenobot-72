@@ -1346,6 +1346,8 @@ feds_export_empty: "У цієї федерації немає банів для 
 feds_import_need_file: "Дайте відповідь на список fban у форматі CSV або JSON."
 feds_import_failed: "Збій: не вдалося імпортувати список fban."
 feds_import_ok: "Імпортовано банів федерації: {count}."
+feds_import_too_many: "У цьому списку забагато банів: один імпорт приймає до {limit}. Розділіть файл та імпортуйте його частинами."
+feds_import_wait: "Зачекайте <b>{minutes} хв</b>, перш ніж імпортувати знову."
 feds_passive_ban: "{user} має fban у <b>{name}</b>. Користувача видалено з об'єкта.\nПричина: {reason}"
 feds_callback_denied: "Ця кнопка не для вас."
 feds_callback_stale: "Ця кнопка більше не дійсна."

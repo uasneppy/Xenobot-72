@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
@@ -29,6 +31,18 @@ const (
 	missingBanUserID    = -9999
 )
 
+const (
+	// MaxImportBans is the most bans one import may carry. A larger list is refused whole:
+	// the command's parsers stop at that many usable rows, and ImportBans counts again after
+	// importRows has dropped the unusable rows and the repeats.
+	MaxImportBans = 5000
+	// importBatchSize bounds how many rows one INSERT of an import carries, well inside the
+	// bind variable limits of both databases.
+	importBatchSize = 500
+	// importTimeout bounds the one transaction of an import.
+	importTimeout = 30 * time.Second
+)
+
 var (
 	ErrAlreadyOwnsFed = errors.New("user already owns a federation")
 	ErrAlreadyJoined  = errors.New("chat already joined to a federation")
@@ -37,6 +51,7 @@ var (
 	ErrSubSelf        = errors.New("cannot subscribe a federation to itself")
 	ErrAlreadySub     = errors.New("already subscribed")
 	ErrSubLimit       = errors.New("subscription limit reached")
+	ErrImportTooLarge = errors.New("federation ban import is over the row limit")
 )
 
 // MaxSubscriptions is the Rose-compatible per-federation subscription cap.
@@ -658,19 +673,74 @@ func ChatsContainingUser(userID int64, chatIDs []int64) []int64 {
 	return out
 }
 
+// importRows returns the bans an import of the given rows writes: a row without a positive
+// user ID is dropped, a user named more than once keeps the last row naming them (what a
+// row-by-row import left), reasons are trimmed, and the result is ordered by user ID, so two
+// imports running at once take their row locks in the same order.
+func importRows(bans []models.FederationBan) []models.FederationBan {
+	last := make(map[int64]int, len(bans))
+	for i := range bans {
+		if bans[i].UserID > 0 {
+			last[bans[i].UserID] = i
+		}
+	}
+	rows := make([]models.FederationBan, 0, len(last))
+	for userID, i := range last {
+		rows = append(rows, models.FederationBan{
+			UserID:   userID,
+			Reason:   strings.TrimSpace(bans[i].Reason),
+			BannedBy: bans[i].BannedBy,
+		})
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].UserID < rows[j].UserID })
+	return rows
+}
+
+// ImportBans writes the bans of importRows(bans) into the federation and returns how many it
+// wrote. More than MaxImportBans of them returns ErrImportTooLarge before any write. The
+// import is one transaction bounded by importTimeout: the users the bans name get a bare row
+// where they have none (federation_bans.user_id references users), then the bans are
+// upserted as Fban upserts one, both importBatchSize rows to a statement. An error rolls all
+// of it back and reports zero rows. The ban and user cache entries are dropped only after the
+// commit.
 func ImportBans(fedID string, bans []models.FederationBan) (int, error) {
 	if GetFed(fedID) == nil {
 		return 0, gorm.ErrRecordNotFound
 	}
-	written := 0
-	for _, ban := range bans {
-		if ban.UserID <= 0 {
-			continue
-		}
-		if _, _, err := Fban(fedID, ban.UserID, ban.BannedBy, ban.Reason); err != nil {
-			return written, err
-		}
-		written++
+	rows := importRows(bans)
+	if len(rows) > MaxImportBans {
+		return 0, ErrImportTooLarge
 	}
-	return written, nil
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	users := make([]models.User, len(rows))
+	for i := range rows {
+		rows[i].FedID = fedID
+		users[i] = models.User{UserId: rows[i].UserID}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), importTimeout)
+	defer cancel()
+	err := db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "user_id"}},
+			DoNothing: true,
+		}).CreateInBatches(&users, importBatchSize).Error; err != nil {
+			return err
+		}
+		return tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "fed_id"}, {Name: "user_id"}},
+			DoUpdates: clause.AssignmentColumns([]string{"reason", "banned_by", "updated_at"}),
+		}).CreateInBatches(&rows, importBatchSize).Error
+	})
+	if err != nil {
+		log.Errorf("[Federations] ImportBans into %s: %v", fedID, err)
+		return 0, err
+	}
+	for i := range rows {
+		invalidateBan(fedID, rows[i].UserID)
+		// The same key user.EnsureUserInDb drops: it may hold a cached "no such user".
+		cache.DeleteCache(cache.CacheKey("user", rows[i].UserID))
+	}
+	return len(rows), nil
 }

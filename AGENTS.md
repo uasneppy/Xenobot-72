@@ -4016,6 +4016,21 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   whenever any group failed. A database error removing an fban answers `common_settings_save_failed`, and only a missing
   ban answers `feds_unfban_not_banned`. The fan-out is a recover-protected goroutine with no shutdown drain (a restart cuts
   it off, accepted). They sit outside the `xenobot:cache:` prefix, so `CLEAR_CACHE_ON_STARTUP` keeps them.
+- `/importfbans` (`importFBans`, `federations.ImportBans`) is bounded three ways. Rows: the parsers
+  (`parseFedBanFile`) read a CSV row or a JSON element at a time and stop with `errFedBanFileTooLong` at more than
+  `federations.MaxImportBans` (5000) rows with a positive user ID, so a 10 MB file of short rows is never held as
+  millions of bans; the command answers `feds_import_too_many` before any write. `ImportBans` drops rows without a
+  positive user ID, keeps the last row of a user named twice, orders the rest by user ID (`importRows`) and returns
+  `ErrImportTooLarge` itself over the cap. Writes: one transaction bounded by `importTimeout` (30 s) upserts a bare
+  `users` row for every banned user (`federation_bans.user_id` references `users`) and then the bans,
+  `importBatchSize` (500) rows to a statement, never one statement per row; an error rolls the whole import back, and
+  the ban and user cache entries are dropped only after the commit. Cooldown: `xenobot:fed:import:<fedID>` (`BackupRateLimiter.AcquireFedImport`, the backup
+  import's `SET NX` with `DefaultImportCooldown`, 10 minutes, and its in-memory fallback without Redis; outside the
+  `xenobot:cache:` prefix) is taken before the file is fetched, so two imports into one federation never overlap, and
+  given back (`ReleaseFedImport`) by every import that wrote nothing; a refused one answers `feds_import_wait` with the
+  minutes left. Tests: `TestParseFedBanFileStopsAtTheRowCap`, `TestImportBansWritesInBatchesAndKeepsTheLastRow`,
+  `TestImportBansRefusesOverTheCapBeforeAnyWrite`, `TestImportBansIsAllOrNothing`, `TestImportFBansCapAndCooldown`,
+  `TestBackupRateLimiter_FedImport_PerFederationAndReleased`.
 - `xenobot:pmcopy:pace:next` and `xenobot:pmcopy:pace:block` are the fleet-wide Telegram pacing of the private copies of event
   messages (`pmCopyPaced`, `pmCopyPacer` built from `pmCopyPacerOptions`: 200 ms, 1 retry, 15 s, each call bounded by
   `pmCopyCallTimeout`, 10 s): every Telegram call of a private copy job goes through it and nothing else uses the keys, so
