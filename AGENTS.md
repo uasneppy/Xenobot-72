@@ -2577,7 +2577,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `word_boundary`, `match_caption`, `chance_pct` `1..100` default `100`, `cooldown_secs` `0..86400` default `0`; zero GORM `default:` tags on
   booleans). `xenobot/db/reactions` caches typed `[]Rule` under `reaction_rules:<chat>` (`skipLocal` in `xenobot/db/cache/local.go`),
   normalizes legacy `ChancePct == 0 -> 100` on read and in `importReactions`, and invalidates both `reactions:<chat>` and
-  `reaction_rules:<chat>` on every write (including `SetReactionOptionsByID`). In group `8`, `checkReactions` (`reactions.go`) enforces
+  `reaction_rules:<chat>` on every write (including `SetReactionOptionsByID` and `SetReactionOptionByID`). In group `8`, `checkReactions` (`reactions.go`) enforces
   `presenceMessageAllowed`, checks text then caption (for `MatchCaption` rules), matches via pure Go Unicode word-boundary rune decoding
   (`matchStaticReactionKeyword` using `unicode.IsLetter`/`unicode.IsDigit`/`r == '_'`, no `regexp`), sorts matches deterministically by
   `(Keyword, ID)`, evaluates `ChancePct` + `xenobot:presence:{<chat>}:static:cd` (10 s) and `:static:r:<id>` Redis cooldowns outside
@@ -2585,6 +2585,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   24 h `bot_react` for `👎` retraction), and sets `ctx.Data[presenceStaticReactedKey] = true` to suppress group-13 AI reactions.
   `settings_reactions.go` (page `x`) preserves 2-token `"keyword emoji"` input and `TestLegacyReactionRequests` untouched while adding
   `xo` (options rule list), `xr` (rule detail), and `xs` (`wb`/`mc`/`ch`/`cd`, `settingsRightChangeInfo`).
+  `xs` writes only the option the press names (`applyReactionSetOption`, `reactions.SetReactionOptionByID`, one statement that names
+  one column), never all four options from the row it read, so two presses on two options of one rule are both kept
+  (`TestSettingsReactionsOptionPressKeepsAnOptionChangedMeanwhile`; `TestReactionOptionByIDKeepsConcurrentOptionEdits`, also in
+  `make test-postgres-integrity`).
   `TestSettingsReactions*`, `TestSettingsParityReactionAdd` (the page and
   `/addreaction` store the same row, and the page draws what the commands wrote), `TestSettingsAuthorityParityReactions`,
   `TestSettingsListReactionsFits` and `TestReactionCap` hold it.
@@ -8652,7 +8656,11 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     cut-off (`chatTruncated`) answer, keeps the first guarded text. The language retry gets the same `chatGuardCanRetry` check and call context.
   - **Avoided phrases (P48-07):** `chat_presence.avoid_phrases` (migration `20261210120000_add_avoid_phrases.sql`, `TEXT NOT NULL DEFAULT ''`, CHECK
     `char_length` at most 1600; msgpack tag `ap`, a value an older build cached decodes to none; backup field `avoid_phrases` with `omitempty`;
-    column-targeted `presence.SetAvoidPhrases`, applied through `applyPresenceAvoidPhrases`). Literal phrases only, at most `MaxAvoidPhrases` 20 of
+    every add, action change and delete goes through `applyPresenceAvoidPhrases` and `presence.ModifyAvoidPhrases`, which reads the list, lets
+    the caller's `mutate` change it, validates and writes the column in one transaction serialized per chat (`pg_advisory_xact_lock` on
+    PostgreSQL, a package mutex elsewhere), so two admins' changes at one moment are both kept; the refusals (full, duplicate, already
+    removed) are decided inside `mutate` on the stored list, never on the list a screen was drawn from; `presence.SetAvoidPhrases` replaces
+    the whole list and no Settings press uses it). Literal phrases only, at most `MaxAvoidPhrases` 20 of
     2 to 60 runes, each with an action `cut`, `retry` or `silent`. `chat_avoid.go` matches whole words, case-insensitively, in conversation replies
     and chime-in lines: `silent` sheds the reply (a chime-in is silence), `retry` in a conversation reply asks once with `chatprompt.AvoidNote`
     (the style retry's call, so it follows its order and deadline rule) and then cuts what remains, `cut` removes the phrase and tidies only the white space touching the removed span (the rest of the reply, French spacing before `!` included, is untouched). A phrase edge that is not a word character needs no word boundary there (`!!!` matches after a word). A chime-in line
@@ -8668,7 +8676,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     `TestChatBackgroundSurvivesRetries`, `TestChatBackgroundReachesAnthropic` (`chat_background_test.go`); `TestPersonaReminder`,
     `TestUserWithMediaReminderPlacement`; `TestJoinContinuation`, `TestChatContinueTruncated`, `TestChatBriefContinues`,
     `TestChatReplyContinuesOnlyWhenShort`; `TestChatRepeatsItself`, `TestChatStyleRetry`, `TestChatStyleRetryIsGuarded`,
-    `TestChatStyleRetryNeedsDeadline`; `TestAvoidPhrases` (`xenobot/db/presence`), `TestAvoidPhrasesMigrationStatements` and
+    `TestChatStyleRetryNeedsDeadline`; `TestAvoidPhrases`, `TestAvoidPhrasesModify` and `TestAvoidPhrasesModifyKeepsConcurrentChanges`
+    (`xenobot/db/presence`; the last is also in `make test-postgres-integrity`), `TestSettingsAvoidedKeepsAChangeMadeMeanwhile`,
+    `TestAvoidPhrasesMigrationStatements` and
     `TestAvoidPhrasesMigrationDefaults` (PostgreSQL only, in `make test-postgres-integrity`), `TestApplyPresenceAvoidPhrases`,
     `TestChatApplyAvoidedWholeWords`, `TestChatAvoidedReplies`, `TestChatAvoidedSilentShedsReply`, `TestChimeAvoided`; `TestSettingsAvoided`,
     `TestSettingsAvoidedForged`, `TestSettingsAuthorityAvoided`, `TestSettingsAvoidedStaffGroup`, `TestSettingsAvoidedCallbackBytes`,

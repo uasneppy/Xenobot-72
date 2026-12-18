@@ -22,8 +22,9 @@ import (
 // Group. ya opens the list, yp starts the typed wait of one phrase (part y, run by the typed-reply door through
 // settingsTypedParts), yt cancels that wait, ye opens one entry, ys sets its action and yr deletes it. An entry
 // is named in callback data by the 8-hex membermem.NoteHash of its phrase, never by text. The list is read fresh
-// on every draw and every write stores the whole list through applyPresenceAvoidPhrases. No log line carries a
-// phrase.
+// on every draw, and every add, action change and delete goes through applyPresenceAvoidPhrases, which reads the
+// stored list, changes the one entry and writes it back in one locked transaction, so two admins changing two
+// entries at one moment both keep their change. No log line carries a phrase.
 
 const (
 	// settingsActPresenceAvoid opens the list (private only).
@@ -363,18 +364,17 @@ func settingsPresenceRunAvoidCancel(p *settingsPress) *settingsScreen {
 	return settingsAvoidDrawList(p, notice)
 }
 
-// settingsAvoidWrite stores list through applyPresenceAvoidPhrases and returns the list read back.
-func settingsAvoidWrite(p *settingsPress, list []presence.AvoidPhrase) ([]presence.AvoidPhrase, bool) {
+// settingsAvoidChange changes the stored phrases through applyPresenceAvoidPhrases, which reads, changes and
+// writes them in one locked transaction: mutate decides on the list as it is stored at that moment, not on the
+// list the screen was drawn from. It returns the stored list, whether it wrote, and false after a failed save.
+func settingsAvoidChange(p *settingsPress, mutate func([]presence.AvoidPhrase) ([]presence.AvoidPhrase, bool)) ([]presence.AvoidPhrase, bool, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
 	defer cancel()
-	result := applyPresenceAvoidPhrases(ctx, p.group.Id, list, p.query.From.Id)
-	if result.Outcome != presenceApplied {
-		return nil, false
+	stored, written, err := applyPresenceAvoidPhrases(ctx, p.group.Id, p.query.From.Id, mutate)
+	if err != nil {
+		return nil, false, false
 	}
-	if result.Settings != nil {
-		return result.Settings.AvoidPhraseList(), true
-	}
-	return list, true
+	return stored, written, true
 }
 
 // settingsPresenceRunAvoidSet sets one entry's action. A stored action writes nothing.
@@ -387,17 +387,15 @@ func settingsPresenceRunAvoidSet(p *settingsPress) *settingsScreen {
 		return nil
 	}
 	h := p.fields["h"]
-	i := settingsAvoidFind(list, h)
-	if i < 0 {
-		return settingsAvoidDrawEntry(p, list, h, "")
-	}
 	action, _ := settingsAvoidActionOf(p.fields["v"])
-	if list[i].Action == action {
-		return settingsAvoidDrawEntry(p, list, h, "")
-	}
-	next := append([]presence.AvoidPhrase(nil), list...)
-	next[i].Action = action
-	stored, ok := settingsAvoidWrite(p, next)
+	stored, _, ok := settingsAvoidChange(p, func(cur []presence.AvoidPhrase) ([]presence.AvoidPhrase, bool) {
+		i := settingsAvoidFind(cur, h)
+		if i < 0 || cur[i].Action == action {
+			return nil, false
+		}
+		cur[i].Action = action
+		return cur, true
+	})
 	if !ok {
 		return settingsAvoidDrawEntry(p, list, h, settingsNoticeWarn(settingsText(p.tr, "common_settings_save_failed")))
 	}
@@ -414,15 +412,20 @@ func settingsPresenceRunAvoidRemove(p *settingsPress) *settingsScreen {
 	if !ok {
 		return nil
 	}
-	i := settingsAvoidFind(list, p.fields["h"])
-	if i < 0 {
-		screen := renderSettingsPresenceAvoid(p.view(), list, settingsNoticeWarn(settingsText(p.tr, "settings_entries_already_removed")))
-		return &screen
-	}
-	next := append(append([]presence.AvoidPhrase(nil), list[:i]...), list[i+1:]...)
-	stored, ok := settingsAvoidWrite(p, next)
+	h := p.fields["h"]
+	stored, removed, ok := settingsAvoidChange(p, func(cur []presence.AvoidPhrase) ([]presence.AvoidPhrase, bool) {
+		i := settingsAvoidFind(cur, h)
+		if i < 0 {
+			return nil, false
+		}
+		return append(cur[:i], cur[i+1:]...), true
+	})
 	if !ok {
 		screen := renderSettingsPresenceAvoid(p.view(), list, settingsNoticeWarn(settingsText(p.tr, "common_settings_save_failed")))
+		return &screen
+	}
+	if !removed {
+		screen := renderSettingsPresenceAvoid(p.view(), stored, settingsNoticeWarn(settingsText(p.tr, "settings_entries_already_removed")))
 		return &screen
 	}
 	log.Infof("[Settings] user %d removed an avoided phrase of chat %d", p.query.From.Id, p.group.Id)
@@ -461,38 +464,32 @@ func settingsPresenceTypedAvoid(r *settingsInputReply) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
 	defer cancel()
-	stored, err := settingsPresenceRead(ctx, r.wait.GroupID)
-	if err != nil {
-		log.WithField("chat_id", r.wait.GroupID).Warn("[Settings] the avoided phrases could not be read for a typed add")
+	var full, exists bool
+	saved, _, err := applyPresenceAvoidPhrases(ctx, r.wait.GroupID, r.user.Id, func(cur []presence.AvoidPhrase) ([]presence.AvoidPhrase, bool) {
+		full = len(cur) >= presence.MaxAvoidPhrases
+		exists = !full && settingsAvoidHas(cur, phrase)
+		if full || exists {
+			return nil, false
+		}
+		return append(cur, presence.AvoidPhrase{Action: presence.AvoidCut, Phrase: phrase}), true
+	})
+	switch {
+	case err != nil:
 		r.releaseWait(claim)
 		r.refuse(r.text("common_settings_save_failed"))
 		return
-	}
-	list := stored.AvoidPhraseList()
-	switch {
-	case len(list) >= presence.MaxAvoidPhrases:
+	case full:
 		r.finishWait(claim)
 		r.plain(r.endText(r.text("settings_pv_refuse_full", i18n.TranslationParams{"max": presence.MaxAvoidPhrases})))
 		r.closePrompt()
 		return
-	case settingsAvoidHas(list, phrase):
+	case exists:
 		r.releaseWait(claim)
 		r.refuse(r.text("settings_pv_refuse_exists"))
 		return
 	}
-	next := append(list, presence.AvoidPhrase{Action: presence.AvoidCut, Phrase: phrase})
-	result := applyPresenceAvoidPhrases(ctx, r.wait.GroupID, next, r.user.Id)
-	if result.Outcome != presenceApplied {
-		r.releaseWait(claim)
-		r.refuse(r.text("common_settings_save_failed"))
-		return
-	}
 	r.finishWait(claim)
 	log.Infof("[Settings] user %d added an avoided phrase to chat %d", r.user.Id, r.wait.GroupID)
-	saved := next
-	if result.Settings != nil {
-		saved = result.Settings.AvoidPhraseList()
-	}
 	screen := renderSettingsPresenceAvoid(r.view(), saved, settingsNoticeOK(settingsText(r.tr, "settings_pv_saved")))
 	r.send(screen.Text, &screen.Keyboard, false)
 	r.closePrompt()

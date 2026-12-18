@@ -389,7 +389,7 @@ var presenceWrites = struct {
 	VoiceMatch         func(ctx context.Context, chatID int64, on bool, by int64) error
 	ChimeTopics        func(ctx context.Context, chatID int64, raw string, by int64) error
 	CharacterCard      func(ctx context.Context, chatID int64, raw string, by int64) error
-	AvoidPhrases       func(ctx context.Context, chatID int64, list []presence.AvoidPhrase, by int64) error
+	AvoidPhrases       func(ctx context.Context, chatID, by int64, mutate func([]presence.AvoidPhrase) ([]presence.AvoidPhrase, bool)) ([]presence.AvoidPhrase, bool, error)
 	LoreEnabled        func(ctx context.Context, chatID int64, on bool, by int64) error
 	SummariesEnabled   func(ctx context.Context, chatID int64, on bool, by int64) error
 	FollowupsEnabled   func(ctx context.Context, chatID int64, on bool, by int64) error
@@ -438,7 +438,7 @@ var presenceWrites = struct {
 	VoiceMatch:         presence.SetVoiceMatch,
 	ChimeTopics:        presence.SetChimeTopics,
 	CharacterCard:      presence.SetCharacterCard,
-	AvoidPhrases:       presence.SetAvoidPhrases,
+	AvoidPhrases:       presence.ModifyAvoidPhrases,
 	LoreEnabled:        presence.SetLoreEnabled,
 	SummariesEnabled:   presence.SetSummariesEnabled,
 	FollowupsEnabled:   presence.SetFollowupsEnabled,
@@ -778,17 +778,18 @@ func applyPresenceCharacterCard(ctx context.Context, chatID int64, raw string, b
 	return presenceReadBack(ctx, chatID)
 }
 
-// applyPresenceAvoidPhrases stores the group's avoided phrases (empty clears them). An entry or a count
-// that does not validate is an invalid value with nothing written and the repository's error as Err.
-func applyPresenceAvoidPhrases(ctx context.Context, chatID int64, list []presence.AvoidPhrase, by int64) presenceApplyResult {
-	if err := presence.ValidateAvoidPhrases(list); err != nil {
-		return presenceApplyResult{Outcome: presenceInvalidValue, Err: err}
-	}
-	if err := presenceWrites.AvoidPhrases(ctx, chatID, list, by); err != nil {
+// applyPresenceAvoidPhrases changes the group's avoided phrases in one locked read, change and write
+// (presence.ModifyAvoidPhrases), so two admins changing two entries at one moment never lose a change: mutate
+// gets the stored list and returns the list to store, or false to leave it as it is. It returns the stored
+// list and whether it wrote. An entry or a count that does not validate is the repository's error with
+// nothing written.
+func applyPresenceAvoidPhrases(ctx context.Context, chatID, by int64, mutate func([]presence.AvoidPhrase) ([]presence.AvoidPhrase, bool)) ([]presence.AvoidPhrase, bool, error) {
+	list, written, err := presenceWrites.AvoidPhrases(ctx, chatID, by, mutate)
+	if err != nil {
 		log.WithField("chat_id", chatID).Warn("[Presence] saving avoid_phrases failed")
-		return presenceApplyResult{Outcome: presenceSaveFailed, Err: err}
+		return nil, false, err
 	}
-	return presenceReadBack(ctx, chatID)
+	return list, written, nil
 }
 
 // applyPresenceLoreEnabled toggles the group's shared lore for chatID and reads back the stored row.

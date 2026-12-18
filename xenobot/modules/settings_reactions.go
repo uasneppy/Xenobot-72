@@ -369,6 +369,24 @@ func settingsReactionsRunRule(p *settingsPress) *settingsScreen {
 	return &screen
 }
 
+// settingsReactionsOptionOf is the one option a validated press names and its value (1 and 0 for a switch).
+func settingsReactionsOptionOf(k, v string) (reactions.Option, int) {
+	value, _ := strconv.Atoi(v)
+	switch k {
+	case "wb":
+		return reactions.OptionWordBoundary, value
+	case "mc":
+		return reactions.OptionMatchCaption, value
+	case "ch":
+		return reactions.OptionChancePct, value
+	default:
+		return reactions.OptionCooldownSecs, value
+	}
+}
+
+// settingsReactionsRunSetOpt stores the one option the press names. It reads the rule first for the screens
+// of a rule that is gone and of a failed save, and writes only the pressed option's column, so a second press
+// on another option of the rule, or another admin's, is never undone by this one.
 func settingsReactionsRunSetOpt(p *settingsPress) *settingsScreen {
 	id, ok := settingsListParseID(p.fields["r"])
 	k := p.fields["k"]
@@ -396,28 +414,8 @@ func settingsReactionsRunSetOpt(p *settingsPress) *settingsScreen {
 		return &screen
 	}
 
-	wb := row.WordBoundary
-	mc := row.MatchCaption
-	ch := int(row.ChancePct)
-	if !reactions.ValidChancePct(ch) {
-		ch = reactions.DefaultChancePct
-	}
-	cd := row.CooldownSecs
-	if !reactions.ValidCooldownSecs(cd) {
-		cd = 0
-	}
-	switch k {
-	case "wb":
-		wb = v == "1"
-	case "mc":
-		mc = v == "1"
-	case "ch":
-		ch, _ = strconv.Atoi(v)
-	case "cd":
-		cd, _ = strconv.Atoi(v)
-	}
-
-	result := applyReactionSetOptions(ctx, p.group.Id, id, wb, mc, ch, cd)
+	option, value := settingsReactionsOptionOf(k, v)
+	result := applyReactionSetOption(ctx, p.group.Id, id, option, value)
 	switch result.Outcome {
 	case reactionOptionsUpdated:
 		p.answer("", false)
