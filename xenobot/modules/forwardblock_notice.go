@@ -2,6 +2,7 @@ package modules
 
 import (
 	"strings"
+	"unicode/utf16"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -20,14 +21,32 @@ import (
 // (TestPMCopyCallers forbids postEvent in staff files): its punishments are the linked group's own
 // automatic actions, like a blacklist word's (D-30).
 
-// forwardBlockSourceNameMaxRunes caps the source name {bannedsource} shows, in code points: the
-// longest title Telegram lets a chat have.
-const forwardBlockSourceNameMaxRunes = 128
+// forwardBlockSourceNameMaxUnits caps the source name {bannedsource} shows, in UTF-16 code units, the
+// unit Telegram counts a message in and the edit check measures a stored text in
+// (formatting.VisibleLength): a title of characters outside the BMP is two units a character, so a cap
+// in code points would let a name outgrow the edit check's worst case.
+const forwardBlockSourceNameMaxUnits = 128
+
+// forwardBlockCutUnits cuts s to at most limit UTF-16 code units, never inside a character.
+func forwardBlockCutUnits(s string, limit int) string {
+	units := 0
+	for i, r := range s {
+		w := utf16.RuneLen(r)
+		if w < 1 {
+			w = 1
+		}
+		if units+w > limit {
+			return s[:i]
+		}
+		units += w
+	}
+	return s
+}
 
 // forwardBlockSourceName is the name {bannedsource} shows for the blocked source msg was forwarded
 // from, unescaped (the event message engine escapes it): the source's title as the forward carries it,
 // with bidirectional controls stripped, line breaks and runs of whitespace collapsed to one space and
-// cut at forwardBlockSourceNameMaxRunes; a source with no title left shows its @username, and one with
+// cut at forwardBlockSourceNameMaxUnits; a source with no title left shows its @username, and one with
 // neither shows the translated eventmsg_bannedsource_unknown, so the placeholder is never empty in a
 // message a blocked forward raised. It never shows an ID, and nothing here knows the Staff Group.
 func forwardBlockSourceName(tr *i18n.Translator, msg *gotgbot.Message) string {
@@ -39,9 +58,7 @@ func forwardBlockSourceName(tr *i18n.Translator, msg *gotgbot.Message) string {
 		}
 		if source != nil {
 			name := strings.Join(strings.Fields(memberReqStripBidi(source.Title)), " ")
-			if runes := []rune(name); len(runes) > forwardBlockSourceNameMaxRunes {
-				name = strings.TrimSpace(string(runes[:forwardBlockSourceNameMaxRunes]))
-			}
+			name = strings.TrimSpace(forwardBlockCutUnits(name, forwardBlockSourceNameMaxUnits))
 			if name != "" {
 				return name
 			}
