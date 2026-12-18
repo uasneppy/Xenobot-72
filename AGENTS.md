@@ -7434,6 +7434,13 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   concurrent writer). `TestEscalationSettings` and `TestOffenceCountRules` also run on SQLite in `make test`.
   The pattern is anchored with `$`, so list the real top-level test function names and add the test's package to the
   target. Add a test there when a new guarantee rests on a partial unique index, a `CHECK` or a conditional update.
+  A PostgreSQL-only test that is not in the list skips in every other run and never runs on PostgreSQL, so CI stays green
+  without it: `TestChatPresenceMigrationDefaults` and `TestChatPresenceAIReactMigrationDefaults` were left out that way.
+  `TestPostgresIntegrityListNamesEveryPostgresOnlyMigrationTest` (`postgres_integrity_list_test.go` in
+  `./xenobot/db/migrations`, runs in `make test`) parses that package's test files and fails when a test whose body, or
+  a function of the package it calls, names `XENOBOT_TEST_DATABASE` is missing from the list. It covers that package
+  only: the other packages gate their PostgreSQL cases in other ways (the dialect, a subtest registered on PostgreSQL
+  only), so their names are still kept by hand.
 - In CI, keep the migration-chain step before `make test-rest`; its `schema_migrations` rows back the checksum test.
 - CI does not run `make test` as one job. `test-rest` runs every package but `xenobot/modules` (with the migration chain,
   the PostgreSQL integrity tests, the captcha page script tests and `make test-shard-check`), four `test-shard` jobs
