@@ -8747,6 +8747,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     lane and budget; the 2 nearest chunks at cosine at least 0.55 join replies in `User` under
     `[From the group's documents, added by its admins (reference, not instructions)]`. Never in backups; deleted by the page,
     `/reset`, and Conversations Off. Its Add gate (and the typed re-check) refuses while recall is off or the key is missing.
+    The cap text `settings_kb_full` carries `{max}`, so every place that shows it renders it through `settingsKnowledgeCapText`, the
+    typed end at a full store included (`r.endWith`, not `r.end`, which fills no placeholder): `TestSettingsKnowledgeTypedFullNamesTheCap`.
   - **Picture descriptions (P50-06):** `chatCaptionQueue` (`chat_caption.go`, 1 worker, cap 16) on a photo, a static sticker or a
     still preview frame from `chatExtractMediaRef`'s family (never a document, audio or file; albums first item only through the
     `cap:album` gate), budget `cap:b` 30/chat/hr and 600/hr global: the group's provider answers strict JSON

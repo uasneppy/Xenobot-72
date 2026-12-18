@@ -273,7 +273,8 @@ func settingsKnowledgeTyped(r *settingsInputReply, _ settingsListPart) {
 	}
 	if result == knowledgebase.Full {
 		r.finishWait(claim)
-		r.end("settings_kb_full")
+		// The text carries the cap, so it goes through the helper that fills {max}.
+		r.endWith(settingsKnowledgeCapText(r.tr))
 		return
 	}
 	r.finishWait(claim)
