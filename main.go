@@ -348,14 +348,7 @@ func main() {
 
 		postInit(b, dispatcher, botUsername, "polling")
 
-		err = updater.StartPolling(b,
-			&ext.PollingOpts{
-				DropPendingUpdates: config.AppConfig.DropPendingUpdates,
-				GetUpdatesOpts: &gotgbot.GetUpdatesOpts{
-					AllowedUpdates: config.AppConfig.AllowedUpdates,
-				},
-			},
-		)
+		err = updater.StartPolling(b, newPollingOpts(config.AppConfig.DropPendingUpdates, config.AppConfig.AllowedUpdates))
 		if err != nil {
 			log.Fatalf("[Polling] Failed to start polling: %v", err)
 		}
@@ -387,6 +380,29 @@ func healthCheckPort() int {
 		return config.AppConfig.HTTPPort
 	}
 	return constants.DefaultHTTPPort
+}
+
+// pollingLongPollSeconds is how long Telegram holds one getUpdates call open while no update
+// waits. With 0 (short polling) Telegram answers at once and the updater asks again without a
+// pause. It has to stay under two limits: the ResponseHeaderTimeout of newBotAPITransport, which
+// every Bot API call shares and which would fail a longer poll as "timeout awaiting response
+// headers", and the 10 s shutdown allowance of the updater stop handler, because updater.Stop()
+// waits for the poll in flight.
+const pollingLongPollSeconds = 5
+
+// pollingRequestTimeout bounds one whole getUpdates request. It has to be longer than the long
+// poll, or the client would cut every idle poll.
+const pollingRequestTimeout = constants.DefaultTimeout
+
+func newPollingOpts(dropPendingUpdates bool, allowedUpdates []string) *ext.PollingOpts {
+	return &ext.PollingOpts{
+		DropPendingUpdates: dropPendingUpdates,
+		GetUpdatesOpts: &gotgbot.GetUpdatesOpts{
+			Timeout:        pollingLongPollSeconds,
+			AllowedUpdates: allowedUpdates,
+			RequestOpts:    &gotgbot.RequestOpts{Timeout: pollingRequestTimeout},
+		},
+	}
 }
 
 func newBotAPITransport(maxIdleConns, maxIdleConnsPerHost int) *http.Transport {

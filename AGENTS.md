@@ -32,6 +32,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `updater.Idle()`: the updater stop handler is registered last, so LIFO runs it first, `updater.Stop()` releases
   `Idle()`, and `main` returning would end the process before the drains, the users async writes and the database close
   run (`TestMainBlocksUntilShutdownManagerExits` in `main_shutdown_wiring_test.go` parses `main.go` for both).
+- Polling mode long-polls: `newPollingOpts` (`main.go`) sets the getUpdates timeout to `pollingLongPollSeconds` (5 s) and
+  the request timeout to `pollingRequestTimeout` (10 s). With no timeout Telegram answers at once and the updater asks
+  again without a pause. `updater.Stop()` waits for the poll in flight, so on an idle bot the updater stop handler can
+  take about 5 s where it used to return at once; that is inside its 10 s default allowance, so "the updater's extra
+  10 s" below still holds. The long poll must stay under the `ResponseHeaderTimeout` of `newBotAPITransport` (10 s,
+  shared by every Bot API call: a longer poll fails as "timeout awaiting response headers") and under that allowance, so
+  raise those first before raising it (`TestPollingOptsUseLongPoll` in `main_polling_test.go`).
 - `StopStaffActions` is one of those drains, registered through `RegisterStaffActionsDrain` (`staffActionStopWait` plus
   grace). In webhook mode the drains before it (HTTP stop 10 s, AI spam 10 s, raid AI 2 s, raid posts 3 s, lockdown 6 s)
   leave its 31 s inside the 60 s only while they are not all at their limit: when every one of them runs to its limit the
