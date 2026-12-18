@@ -74,6 +74,9 @@ func TestChatLogSkipsModeratedMessages(t *testing.T) {
 	if len(offers) == 0 {
 		t.Fatal("control: the filled stack was not offered to recall")
 	}
+	// The captured offer never reaches the embed worker, so the topic is released here; the next check then holds
+	// because the watcher skipped the message, not because the topic was still in flight.
+	chatRecallRelease(env.chatID, 0)
 
 	env.dispatcher.AddHandlerToGroup(moderatedMarkHandler{chatID: env.chatID}, 7)
 	offers = nil

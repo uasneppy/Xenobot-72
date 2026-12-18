@@ -67,15 +67,34 @@ var (
 	chatEmbedFailedCount atomic.Int64
 )
 
-// chatEmbedTask is one unit of embed work: a recall chunk candidate (entries set) or one
-// knowledge-base chunk awaiting its embedding (kbChunkID and kbText set).
+// chatEmbedTask is one unit of embed work: a topic's filled recall stacks (entries is the
+// oldest one, rest the later ones in order) or one knowledge-base chunk awaiting its
+// embedding (kbChunkID and kbText set).
 type chatEmbedTask struct {
 	chatID    int64
 	threadID  int64
 	entries   []chatLogEntry
+	rest      [][]chatLogEntry
 	kbChunkID int64
 	kbText    string
 }
+
+// chatRecallTopic names one topic of one chat in chatEmbedRecallInflight.
+type chatRecallTopic struct {
+	chatID   int64
+	threadID int64
+}
+
+// chatRecallTaskStacks is the most stacks one recall task carries, so one topic's backlog
+// never holds the single embed worker for long; the stacks past it are formed again from
+// the log on the topic's next message.
+const chatRecallTaskStacks = 8
+
+// chatEmbedRecallInflight holds the topics whose filled stacks are queued or being stored
+// on this replica (review B15), so a new message never queues the same stacks again. The
+// embed worker clears a topic when its task ends, shed or not, so the map never holds more
+// topics than the queue capacity plus the worker count.
+var chatEmbedRecallInflight sync.Map
 
 // chatEmbedText embeds one text through Gemini. A variable only so tests can stub the
 // provider; it fails closed with no call when no Gemini key is configured.
@@ -207,7 +226,9 @@ func chatRecallStacks(entries []chatLogEntry, threadID int64) [][]chatLogEntry {
 }
 
 // chatRecallAfterLog runs after the message log records a new message: while recall is
-// live it offers every chunk the topic's entries after the newest stored chunk have filled.
+// live it offers, as one task, the chunks the topic's entries after the newest stored
+// chunk have filled (oldest first, at most chatRecallTaskStacks). A topic whose task is
+// still queued or running is left alone: its stacks are formed again on a later message.
 func chatRecallAfterLog(ctx *ext.Context, chatID, threadID int64, settings chatconv.Settings, client *redis.Client) {
 	if !settings.Enabled || !settings.LogEnabled || !settings.RecallEnabled || client == nil {
 		return
@@ -216,6 +237,10 @@ func chatRecallAfterLog(ctx *ext.Context, chatID, threadID int64, settings chatc
 		return
 	}
 	if !chatRecallKeySet() {
+		return
+	}
+	topic := chatRecallTopic{chatID: chatID, threadID: threadID}
+	if _, busy := chatEmbedRecallInflight.Load(topic); busy {
 		return
 	}
 	readCtx, cancel := context.WithTimeout(context.Background(), chatLogReadTimeout)
@@ -234,8 +259,18 @@ func chatRecallAfterLog(ctx *ext.Context, chatID, threadID int64, settings chatc
 			Debugf("[Chat] the message log could not be read for recall: %s", chatRedisErrClass(err))
 		return
 	}
-	for _, stack := range chatRecallStacks(entries, threadID) {
-		chatEmbedOffer(chatEmbedTask{chatID: chatID, threadID: threadID, entries: stack})
+	stacks := chatRecallStacks(entries, threadID)
+	if len(stacks) == 0 {
+		return
+	}
+	if len(stacks) > chatRecallTaskStacks {
+		stacks = stacks[:chatRecallTaskStacks]
+	}
+	if _, busy := chatEmbedRecallInflight.LoadOrStore(topic, struct{}{}); busy {
+		return
+	}
+	if !chatEmbedOffer(chatEmbedTask{chatID: chatID, threadID: threadID, entries: stacks[0], rest: stacks[1:]}) {
+		chatEmbedRecallInflight.Delete(topic)
 	}
 }
 
@@ -253,6 +288,8 @@ func chatEmbedWorker() {
 			defer chatJobs.finish()
 			if task.kbChunkID != 0 {
 				defer chatEmbedKBInflight.Delete(task.kbChunkID)
+			} else {
+				defer chatEmbedRecallInflight.Delete(chatRecallTopic{chatID: task.chatID, threadID: task.threadID})
 			}
 			defer error_handling.RecoverFromPanic("chatEmbedProcess", "Chat")
 			if chatContext().Err() != nil {
@@ -422,44 +459,38 @@ func chatEmbedCall(ctx, root context.Context, chatID, threadID int64, text strin
 	return models.Vector(vec), true
 }
 
+// chatEmbedProcessRecall stores a task's stacks oldest first and stops at the first one it
+// could not store (review B15): a later stack stored past a failed one would move the
+// topic's newest chunk forward and the failed stack would never be formed again. The first
+// stack runs on the task's context; each later one gets its own deadline and a fresh
+// read of the switches.
 func chatEmbedProcessRecall(ctx, root context.Context, client *redis.Client, task chatEmbedTask) {
-	fields := log.Fields{"chat_id": task.chatID, "thread_id": task.threadID}
+	if !chatEmbedStoreStack(ctx, root, client, task.chatID, task.threadID, task.entries) {
+		return
+	}
+	for _, stack := range task.rest {
+		if !chatEmbedStoreNextStack(root, client, task.chatID, task.threadID, stack) {
+			return
+		}
+	}
+}
 
-	kept, ok := chatSummaryCheckInputMarkers(ctx, client, task.chatID, task.entries, true)
-	if !ok || len(kept) == 0 {
-		showsUpCount(&chatEmbedShedCount, "embed", "shed")
-		log.WithFields(fields).Debug("[Chat] recall markers could not be read before the embed call")
-		return
-	}
-	if !chatEmbedReserve(client, task.chatID) {
-		return
-	}
-	vec, ok := chatEmbedCall(ctx, root, task.chatID, task.threadID, chatRecallChunkText(kept))
-	if !ok {
-		return
-	}
-	keptAgain, ok := chatSummaryCheckInputMarkers(ctx, client, task.chatID, task.entries, true)
-	if !ok || len(keptAgain) == 0 {
-		showsUpCount(&chatEmbedShedCount, "embed", "shed")
-		log.WithFields(fields).Debug("[Chat] recall markers could not be read before the store")
-		return
-	}
-	if len(keptAgain) != len(kept) {
-		kept = keptAgain
-		// The re-embed is a second provider call, so it reserves its own unit and sheds at the cap.
-		if !chatEmbedReserve(client, task.chatID) {
-			return
-		}
-		vec, ok = chatEmbedCall(ctx, root, task.chatID, task.threadID, chatRecallChunkText(kept))
-		if !ok {
-			return
-		}
-	}
+func chatEmbedStoreNextStack(root context.Context, client *redis.Client, chatID, threadID int64, stack []chatLogEntry) bool {
 	if root.Err() != nil {
 		showsUpCount(&chatEmbedShedCount, "embed", "shed")
-		return
+		return false
 	}
+	ctx, cancel := context.WithTimeout(root, chatEmbedJobTimeout)
+	defer cancel()
+	if !chatRecallKeySet() || !chatRecallSwitchesOn(ctx, chatID, chatRecallConvFresh) {
+		showsUpCount(&chatEmbedShedCount, "embed", "shed")
+		return false
+	}
+	return chatEmbedStoreStack(ctx, root, client, chatID, threadID, stack)
+}
 
+// chatRecallChunkOf builds the chunk row of one stack's kept entries (never empty).
+func chatRecallChunkOf(threadID int64, kept []chatLogEntry, vec models.Vector) recall.Chunk {
 	msgIDs := make([]int64, 0, len(kept))
 	seenUsers := make(map[int64]bool, len(kept))
 	var userIDs []int64
@@ -470,25 +501,90 @@ func chatEmbedProcessRecall(ctx, root context.Context, client *redis.Client, tas
 			userIDs = append(userIDs, entry.UserID)
 		}
 	}
-	writeCtx, writeCancel := context.WithTimeout(context.WithoutCancel(root), chatEmbedWriteTimeout)
-	defer writeCancel()
-	id, inserted, err := chatRecallInsert(writeCtx, task.chatID, recall.Chunk{
-		ThreadID:   task.threadID,
+	return recall.Chunk{
+		ThreadID:   threadID,
 		FirstMsgID: kept[0].MessageID,
 		LastMsgID:  kept[len(kept)-1].MessageID,
 		MsgIDs:     msgIDs,
 		UserIDs:    userIDs,
 		Text:       chatRecallChunkText(kept),
 		Embedding:  vec,
-	})
+	}
+}
+
+// chatEmbedStoreStack embeds and stores one stack. It reports whether the task may go on
+// to its next stack: true when the stack was stored and kept, or when a forget marker left
+// nothing of it to store; false on every failure and when the topic already holds a chunk
+// reaching this stack.
+func chatEmbedStoreStack(ctx, root context.Context, client *redis.Client, chatID, threadID int64, entries []chatLogEntry) bool {
+	fields := log.Fields{"chat_id": chatID, "thread_id": threadID}
+
+	kept, ok := chatSummaryCheckInputMarkers(ctx, client, chatID, entries, true)
+	if !ok {
+		showsUpCount(&chatEmbedShedCount, "embed", "shed")
+		log.WithFields(fields).Debug("[Chat] recall markers could not be read before the embed call")
+		return false
+	}
+	if len(kept) == 0 {
+		showsUpCount(&chatEmbedShedCount, "embed", "shed")
+		return true
+	}
+	// A stack another task already stored (the same stack queued twice, or a stale one) is
+	// noticed here, before a unit of the budget is reserved and the provider is called.
+	lastID, err := recall.NewestLastID(ctx, chatID, threadID)
+	if err != nil {
+		showsUpCount(&chatEmbedShedCount, "embed", "shed")
+		log.WithFields(fields).Debugf("[Chat] the newest recall chunk could not be read before the embed call: %s", chatRedisErrClass(err))
+		return false
+	}
+	if lastID >= kept[0].MessageID {
+		showsUpCount(&chatEmbedDoneCount, "embed", "done")
+		return false
+	}
+	if !chatEmbedReserve(client, chatID) {
+		return false
+	}
+	vec, ok := chatEmbedCall(ctx, root, chatID, threadID, chatRecallChunkText(kept))
+	if !ok {
+		return false
+	}
+	keptAgain, ok := chatSummaryCheckInputMarkers(ctx, client, chatID, entries, true)
+	if !ok {
+		showsUpCount(&chatEmbedShedCount, "embed", "shed")
+		log.WithFields(fields).Debug("[Chat] recall markers could not be read before the store")
+		return false
+	}
+	if len(keptAgain) == 0 {
+		showsUpCount(&chatEmbedShedCount, "embed", "shed")
+		return true
+	}
+	if len(keptAgain) != len(kept) {
+		kept = keptAgain
+		// The re-embed is a second provider call, so it reserves its own unit and sheds at the cap.
+		if !chatEmbedReserve(client, chatID) {
+			return false
+		}
+		vec, ok = chatEmbedCall(ctx, root, chatID, threadID, chatRecallChunkText(kept))
+		if !ok {
+			return false
+		}
+	}
+	if root.Err() != nil {
+		showsUpCount(&chatEmbedShedCount, "embed", "shed")
+		return false
+	}
+
+	writeCtx, writeCancel := context.WithTimeout(context.WithoutCancel(root), chatEmbedWriteTimeout)
+	defer writeCancel()
+	id, inserted, err := chatRecallInsert(writeCtx, chatID, chatRecallChunkOf(threadID, kept, vec))
 	if err != nil {
 		showsUpCount(&chatEmbedFailedCount, "embed", "failed")
 		log.WithFields(fields).Debug("[Chat] the recall chunk could not be stored")
-		return
+		return false
 	}
 	if !inserted {
 		showsUpCount(&chatEmbedDoneCount, "embed", "done")
-		return
+		return false
 	}
 	showsUpCount(&chatEmbedStoredCount, "embed", "stored")
 	showsUpCount(&chatEmbedDoneCount, "embed", "done")
@@ -497,15 +593,17 @@ func chatEmbedProcessRecall(ctx, root context.Context, client *redis.Client, tas
 	// leave its lines stored. An unreadable marker deletes too (unknown never stores).
 	undoCtx, undoCancel := context.WithTimeout(context.WithoutCancel(root), chatEmbedWriteTimeout)
 	defer undoCancel()
-	keptAfter, ok := chatSummaryCheckInputMarkers(undoCtx, client, task.chatID, kept, true)
+	keptAfter, ok := chatSummaryCheckInputMarkers(undoCtx, client, chatID, kept, true)
 	if !ok || len(keptAfter) != len(kept) {
-		if delErr := recall.DeleteByID(undoCtx, task.chatID, id); delErr != nil {
+		if delErr := recall.DeleteByID(undoCtx, chatID, id); delErr != nil {
 			log.WithFields(fields).Debug("[Chat] a chunk written across a forget could not be deleted")
 		} else {
 			log.WithFields(fields).Debug("[Chat] a chunk written across a forget was deleted")
 		}
 		showsUpCount(&chatEmbedShedCount, "embed", "shed")
+		return false
 	}
+	return true
 }
 
 func chatEmbedProcessKnowledge(ctx, root context.Context, client *redis.Client, task chatEmbedTask) {

@@ -8740,6 +8740,15 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     the newest 2,000 chunks). Deleted whole by the recall switch Off, Message log Off, Conversations Off, `/forgetme`, a seen leave
     (which writes the forget marker whenever recall is on, `chatRecallOn`), `/aiforget`, `/reset` (through `clearPresence`), and the
     90-day sweep in the Shows Up tick.
+    One task per topic (review B15): `chatRecallAfterLog` offers a topic's filled stacks as one task (oldest first, at most
+    `chatRecallTaskStacks` = 8) and skips a topic whose task is still queued or running (`chatEmbedRecallInflight`: in memory, one
+    entry per queued or running recall task, cleared by the embed worker when the task ends and by a refused offer; no new
+    goroutine, Redis key or drain). `chatEmbedProcessRecall` stores the stacks in order and stops at the first one it could not
+    store, so a later stack is never stored past a failed one and the failed stack is formed again on the topic's next message.
+    Before it reserves budget or calls the provider, `chatEmbedStoreStack` reads `recall.NewestLastID` and drops a stack the
+    topic's stored chunks already reach. Stated limits: a stack that fills while the topic's task is in flight, and stacks past
+    the cap, wait for the topic's next message (`TestChatRecallOneTaskPerTopic`, `TestChatRecallTopicTaskThroughTheWorker`,
+    `TestChatRecallStoresStacksInOrder`).
   - **Knowledge base (P50-05..P50-08):** page `kb` (`OffMain`, reached from the Lorebook page's Add row, `settingsRightChangeInfo`,
     hidden in Staff Groups fail-closed; codes `qg` pager, `qx` ask, `qd` Yes, `qn` add, `qe` cancel; one-step typed part `d`): an
     admin sends a `.txt` or `.md` file of at most 200 KB or a long text message to the door (validation refusals keep the wait;
