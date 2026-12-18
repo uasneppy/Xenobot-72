@@ -565,6 +565,11 @@ func chatChimeDecide(ctx, root context.Context, client *redis.Client, job chatCh
 	if chimeTwoPersonExchange(entries, chimeNow()) {
 		return chatChimeOutput{}, nil, chatAnswer{}, chimeShedBecause("two members are talking to each other")
 	}
+	// The job carries its trigger's text from before it was queued: a trigger removed with /aiforget since
+	// is not sent to the provider, and (below) not answered when the command ran while the provider thought.
+	if chatAIForgot(ctx, client, job.chatID, job.messageID) {
+		return chatChimeOutput{}, nil, chatAnswer{}, chimeShedBecause("the trigger was removed with /aiforget, or its tombstone is unreadable")
+	}
 	if v := chatChimeReserve(client, job); v.done() {
 		return chatChimeOutput{}, nil, chatAnswer{}, v
 	}
@@ -605,6 +610,9 @@ func chatChimeDecide(ctx, root context.Context, client *redis.Client, job chatCh
 	}
 	if job.kind == chatprompt.ChimeMessage && !chimeThreadNewestIs(ctx, client, job) {
 		return chatChimeOutput{}, nil, answer, chimeShedBecause("the conversation moved on")
+	}
+	if chatAIForgot(ctx, client, job.chatID, job.messageID) {
+		return chatChimeOutput{}, nil, answer, chimeShedBecause("the trigger was removed with /aiforget, or its tombstone is unreadable")
 	}
 	// The day's cap again right before the send: a question timer and the message path can both be in
 	// flight, and the cap counts lines sent.

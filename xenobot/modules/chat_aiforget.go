@@ -57,6 +57,22 @@ func chatMarkAIForgotten(ctx context.Context, client *redis.Client, chatID, mess
 	return client.Set(setCtx, chatAIForgetKey(chatID, messageID), strconv.FormatInt(time.Now().Unix(), 10), chatAIForgetTTL).Err()
 }
 
+// chatAIForgot reports whether /aiforget removed messageID from what the AI keeps, for a writer that picked
+// the message up before the command ran: a reply or chime-in in flight, the unanswered-question timer and the
+// member-notes writer read it before they store or send anything made from that message. The tombstone names
+// one message, so everything said after a forget is recorded as usual. A job with no message ID has nothing a
+// tombstone could name; a tombstone that cannot be read counts as set, because an unknown answer never writes.
+func chatAIForgot(ctx context.Context, client *redis.Client, chatID, messageID int64) bool {
+	if messageID <= 0 {
+		return false
+	}
+	forgotten, err := chatSummaryAIForgotten(ctx, client, chatID, messageID)
+	if err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "message_id": messageID}).Debugf("[Chat] the /aiforget tombstone could not be read: %s", chatRedisErrClass(err))
+	}
+	return forgotten
+}
+
 // chatLogDeleteMessage removes the messageID entry from chatID's log ring sorted set and reports whether one was deleted.
 func chatLogDeleteMessage(ctx context.Context, client *redis.Client, chatID, messageID int64) (bool, error) {
 	if client == nil {

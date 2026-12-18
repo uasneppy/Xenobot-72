@@ -102,8 +102,8 @@ func chimeScheduleQuestion(b *gotgbot.Bot, msg *gotgbot.Message, userID int64) {
 }
 
 // chimeQuestionFire is the timer's second look: it joins StopChat, frees the latch, re-reads the settings,
-// takes the chat cooldown, checks the cap and queues a question job. Every refusal ends it with nothing
-// held.
+// drops a question removed with /aiforget during the wait, takes the chat cooldown, checks the cap and
+// queues a question job. Every refusal ends it with nothing held.
 func chimeQuestionFire(b *gotgbot.Bot, chatID, userID, messageID, threadID int64, text, name, title string, asked time.Time) {
 	chatJobs.start()
 	defer chatJobs.finish()
@@ -129,6 +129,11 @@ func chimeQuestionFire(b *gotgbot.Bot, chatID, userID, messageID, threadID int64
 	}
 	conv, err := chatSettingsLookup(ctx, chatID)
 	if err != nil || !conv.Enabled || !conv.LogEnabled || !chatProviderConfigured(conv.Provider) {
+		return
+	}
+	// The question was kept in the timer for the whole wait: one removed with /aiforget meanwhile is dropped
+	// here, before anything is claimed or sent to the provider.
+	if chatAIForgot(ctx, client, chatID, messageID) {
 		return
 	}
 	if !chimeTakeChatCooldown(ctx, client, chatID, profile) {
