@@ -456,7 +456,15 @@ func (moduleStruct) rmFilter(b *gotgbot.Bot, ctx *ext.Context) error {
 		filterWord, _ := extraction.ExtractQuotes(strings.Join(args, " "), true, true)
 
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
-		if !slices.Contains(db_filters.GetFiltersList(chat.Id), strings.ToLower(filterWord)) {
+		if filterWord == "" {
+			// An empty quoted form ("" or a quote that is never closed) names no filter.
+			text, _ := tr.GetString("filters_remove_keyword_required")
+			_, err := msg.Reply(b, text, formatting.Shtml())
+			if err != nil {
+				log.Error(err)
+				return err
+			}
+		} else if !slices.Contains(db_filters.GetFiltersList(chat.Id), strings.ToLower(filterWord)) {
 			text, _ := tr.GetString("filters_not_exists")
 			_, err := msg.Reply(b, text, formatting.Shtml())
 			if err != nil {

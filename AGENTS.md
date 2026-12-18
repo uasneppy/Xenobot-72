@@ -6706,8 +6706,14 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `/save` and `/addnote`, `/clear` and `/rmnote` keep their own gates, argument checks, extraction, private-flag conflict, overwrite
   card (`offerNoteOverwrite`) and replies and map the typed result: an existing name is the overwrite card, a lost insert race
   (`noteRaced`) is replied as a success exactly as before, the success text splices the name three times unescaped (a kept quirk),
-  and `/clear` keeps its cached `GetNotesListContext` existence check, its `ExtractQuotes` and its `notes_removed_success` even when
-  nothing matched the quoted form. `UpdateNote` (the overwrite callback), `RemoveAllNotes` (`/clearall`) and the backup import are
+  and `/clear` keeps its cached `GetNotesListContext` existence check, its `ExtractQuotes` and its `notes_removed_success`.
+  `/clear` reads the name once, before that check: the first word after the command in any script, without its leading `#`
+  (`ExtractQuotes` in word form, which takes everything up to the first Unicode white space; it used to match ASCII only, so
+  `/clear правила` deleted nothing and `/clear правила2` deleted the note `2`). The same name is checked, deleted and named in
+  the reply, words after it are ignored, and a name that is empty after the `#` answers `notes_remove_keyword_required`. `/stop`
+  takes its unquoted keyword the same way and answers `filters_remove_keyword_required` for an empty quoted form
+  (`TestClearRemovesNoteNamedInAnyScript`, `TestStopRemovesFilterNamedInAnyScript`, `TestExtractQuotes_WordInAnyScript`).
+  `UpdateNote` (the overwrite callback), `RemoveAllNotes` (`/clearall`) and the backup import are
   other writes and are not on the apply functions. `notes_list` is not in `skipLocal`: another replica can serve the old list for up
   to `CACHE_LOCAL_TTL`, exactly as after the commands, and every write drops it on this replica. The apply functions log the chat ID
   and the error only, never a note name. `TestLegacyNoteRequests` pins every request and stored row of the three commands and is

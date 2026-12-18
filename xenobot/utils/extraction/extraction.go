@@ -30,10 +30,7 @@ var (
 	errTimeLimitExceeded = errors.New("time limit exceeded")
 )
 
-var (
-	quotedTextRegex = regexp.MustCompile(`(?s)(\s+)?"(.*?)"\s?(.*)?`)
-	wordRegex       = regexp.MustCompile(`(?s)(\s+)?([A-Za-z0-9-_+=}\][{;:'",<.>?/|*\\()]+)\s?(.*)?`)
-)
+var quotedTextRegex = regexp.MustCompile(`(?s)(\s+)?"(.*?)"\s?(.*)?`)
 
 const (
 	minTemporaryDurationSeconds int64 = 30
@@ -356,6 +353,10 @@ func splitFirstField(s string) (first, rest string) {
 	return s[:end], strings.TrimLeftFunc(s[end:], unicode.IsSpace)
 }
 
+// ExtractQuotes reads the name at the start of sentence. With matchQuotes, a sentence that opens with a double
+// quote gives the text between the first pair of quotes (nothing when the quote is never closed). Otherwise,
+// with matchWord, it gives the first word: everything up to the first Unicode white space, in any script and
+// with any punctuation, after leading white space is skipped. afterWord is what follows the name.
 func ExtractQuotes(sentence string, matchQuotes, matchWord bool) (inQuotes, afterWord string) {
 	if len(sentence) == 0 {
 		return
@@ -367,10 +368,7 @@ func ExtractQuotes(sentence string, matchQuotes, matchWord bool) (inQuotes, afte
 			return
 		}
 	} else if matchWord {
-		if pat := wordRegex.FindStringSubmatch(sentence); pat != nil {
-			inQuotes, afterWord = pat[2], pat[3]
-			return
-		}
+		return splitFirstField(sentence)
 	}
 
 	return

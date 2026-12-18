@@ -419,7 +419,7 @@ func (moduleStruct) rmNote(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 	args := ctx.Args()
 
-	if len(args) == 1 {
+	if len(args) < 2 {
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 		text, _ := tr.GetString("notes_remove_keyword_required")
 		_, err := msg.Reply(b, text, formatting.Shtml())
@@ -430,11 +430,13 @@ func (moduleStruct) rmNote(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 
-	parts := strings.SplitN(msg.Text, " ", 2)
-	if len(parts) < 2 {
-		return ext.EndGroups
+	// The name is the first word after the command, in any script, without its leading #. It is read once,
+	// so the existence check, the delete and the reply all speak of the same name.
+	noteWord, _ := extraction.ExtractQuotes(strings.Join(args[1:], " "), false, true)
+	noteWord = strings.TrimLeft(noteWord, "#")
+	if noteWord == "" {
+		return replyNoteKey(b, ctx, "notes_remove_keyword_required")
 	}
-	noteWord := strings.TrimLeft(parts[1], "#")
 
 	if !chat_status.CanUserChangeInfo(b, ctx, chat, user.Id) {
 		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_change_info_cmd_error", "chat_status_change_info_button_error")
@@ -451,7 +453,6 @@ func (moduleStruct) rmNote(b *gotgbot.Bot, ctx *ext.Context) error {
 		}
 		return ext.EndGroups
 	}
-	noteWord, _ = extraction.ExtractQuotes(noteWord, false, true)
 
 	if removed := applyNoteRemove(tracing.UpdateContext(ctx), chat.Id, noteWord); removed.Outcome == noteRemoveSaveFailed {
 		return replyNoteKey(b, ctx, "error_generic")
