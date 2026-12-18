@@ -93,15 +93,17 @@ func WarnUser(userId, chatId int64, reason string) (int, []string, error) {
 
 // warnRowAt dates the member's row for a write at now: a row with no update time (never stored)
 // is dated now, then the times are normalised and, while expiry is on, the warns that no longer
-// count are dropped, so num_warns, the reasons and the times all keep the counted suffix. It reports
-// how many warns counted before the write.
+// count are dropped, so num_warns, the reasons and the times all keep the counted suffix. With
+// expiry off the counted number is the stored one, except for a row holding more than
+// models.WarnCountMax warns (an import from before review B2), which this write brings down to
+// that number. It reports how many warns counted before the write.
 func warnRowAt(warnrc *models.Warns, expiryDays int, now time.Time) int {
 	if warnrc.UpdatedAt.IsZero() {
 		warnrc.UpdatedAt = now
 	}
 	count, reasons, times := warnrc.Counted(expiryDays, now)
+	warnrc.NumWarns = count
 	if expiryDays > 0 {
-		warnrc.NumWarns = count
 		warnrc.Reasons = models.StringArray(reasons)
 	}
 	warnrc.WarnTimes = models.Int64Array(times)

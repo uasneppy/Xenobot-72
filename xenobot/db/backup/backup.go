@@ -1022,6 +1022,9 @@ func importWarns(tx *gorm.DB, chatID int64, payload interface{}, preserveLegacyO
 		if data.Warns[i].UserId == 0 || data.Warns[i].NumWarns < 0 {
 			return nil, fmt.Errorf("invalid warn record")
 		}
+		// No reader counts more than models.WarnCountMax warns of one member, and each read builds one
+		// time per warn, so a larger imported count is stored as that number (review B2).
+		data.Warns[i].NumWarns = min(data.Warns[i].NumWarns, models.WarnCountMax)
 		data.Warns[i].ChatId = chatID
 		sanitizeImportedWarnTimes(&data.Warns[i], now)
 	}

@@ -9,6 +9,12 @@ import (
 // warns_settings.warn_expiry_days allows 0 to this value; 0 is off).
 const WarnExpiryMaxDays = 365
 
+// WarnCountMax is the most warns of one member any reader counts and dates. The commands add one
+// warn at a time and the warn limit is at most 100, so no honest row comes near it; a row a backup
+// import wrote before the import clamped num_warns can hold any number, and NormalisedTimes builds
+// one time per warn (review B2).
+const WarnCountMax = 1000
+
 // warnTimeUnknown dates a warn whose time cannot be told (a value cached by a build before warn
 // times existed, which carries no update time): far in the future, so such a warn always counts and
 // never expires on a guess.
@@ -53,7 +59,8 @@ func (Warns) TableName() string {
 	return "warns_users"
 }
 
-// NormalisedTimes returns exactly NumWarns non-decreasing unix times, one per warn, oldest first.
+// NormalisedTimes returns exactly NumWarns non-decreasing unix times, one per warn, oldest first
+// (WarnCountMax of them for a row that holds more warns, so a stored count never sizes memory).
 // Missing times (a row saved before warn times existed) are padded at the front with the earlier of
 // UpdatedAt and the first stored time, which is never earlier than those warns' real time; extra
 // times are cut from the end; a time lower than the one before it is raised to it. A zero UpdatedAt
@@ -63,9 +70,10 @@ func (w *Warns) NormalisedTimes() []int64 {
 	if w == nil || w.NumWarns <= 0 {
 		return []int64{}
 	}
+	n := min(w.NumWarns, WarnCountMax)
 	stored := []int64(w.WarnTimes)
-	if len(stored) > w.NumWarns {
-		stored = stored[:w.NumWarns]
+	if len(stored) > n {
+		stored = stored[:n]
 	}
 	pad := warnTimeUnknown
 	if !w.UpdatedAt.IsZero() {
@@ -74,8 +82,8 @@ func (w *Warns) NormalisedTimes() []int64 {
 	if len(stored) > 0 && stored[0] < pad {
 		pad = stored[0]
 	}
-	out := make([]int64, 0, w.NumWarns)
-	for range w.NumWarns - len(stored) {
+	out := make([]int64, 0, n)
+	for range n - len(stored) {
 		out = append(out, pad)
 	}
 	out = append(out, stored...)
@@ -89,7 +97,8 @@ func (w *Warns) NormalisedTimes() []int64 {
 
 // Counted returns how many of the member's warns count toward the limit, their reasons and their
 // times. With expiry off (expiryDays 0 or less) every warn counts and the stored reasons are returned
-// as they are. With expiry on, a warn counts when its time is after now minus expiryDays days; the
+// as they are; the count is the number of times, so it is NumWarns, or WarnCountMax for a row that
+// holds more. With expiry on, a warn counts when its time is after now minus expiryDays days; the
 // counted warns are a suffix of the record (the times are non-decreasing), and their reasons are the
 // last min(count, len(Reasons)) reasons. It is the one counting rule every warn reader and writer uses.
 func (w *Warns) Counted(expiryDays int, now time.Time) (count int, reasons []string, times []int64) {
@@ -98,7 +107,7 @@ func (w *Warns) Counted(expiryDays int, now time.Time) (count int, reasons []str
 	}
 	times = w.NormalisedTimes()
 	if expiryDays <= 0 {
-		return w.NumWarns, []string(w.Reasons), times
+		return len(times), []string(w.Reasons), times
 	}
 	cutoff := now.Add(-time.Duration(expiryDays) * 24 * time.Hour).Unix()
 	first := len(times)
