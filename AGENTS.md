@@ -5953,7 +5953,15 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   Deduplication is the `(lockdown_id, user_id)` row alone and never Redis (it does not use `claimRecentJoinProcessing`):
   the first path to insert decides, a second delivery within 20 s (`lockdownJoinDedupeWindow`) of the row's last change
   is the same join, and an older finished row (`lockdownReclaimStates`) is a re-join, reclaimed by one conditional
-  update with a new `ban_until`. Only a user added by a live creator or administrator who is not a bot account
+  update with a new `ban_until`. A row the worker sent a ban for (`banned`, `ban_failed`) is the exception, because the
+  row cannot tell a re-join from a delivery that is only late (a webhook retry after a 503, a redelivery) and a reclaim
+  would replace the only record the lift has of a ban still in place: before reclaiming one the guard reads the
+  joiner's live `getChatMember` (`lockdownBanStands`), and while the joiner is kicked, or the status cannot be read, the
+  row is left as it is and the delivery is handled like a second delivery of the same join, whatever its verdict
+  (`TestLockdownLateDeliveryKeepsBanLiftable`). When such a row is reclaimed for a join to ban again
+  (the joiner was unbanned by hand and came back), `lockdown.ReclaimJoin` keeps its `ban_until` in the same update while
+  that date is more than a day ahead, so the new ban, and any ban still in place under the old date, ends on the date
+  the worker and the lift recognise (`TestReclaimJoinKeepsPlacedBanEndDate`, `TestLockdownRejoinAfterUnban`). Only a user added by a live creator or administrator who is not a bot account
   (`PerformerIsBot`, from the update's or the message's `from`; another bot administrator is no gate past a lockdown and
   costs no performer lookup), or by an anonymous admin, is exempt, and bots never are (D-07, D-08); a failed performer
   lookup bans. The raid join counter (`raidJoinCounts`) keeps its own rule and does not read `PerformerIsBot`. The chat_member path may turn a still
@@ -5969,7 +5977,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   never auto-approves and posts no approve card, and the request path fails closed: a failed lockdown read or row write
   leaves the request pending instead of handing it on (the join paths fail open, because a joiner is still muted).
   A new request from someone with a finished row is reclaimed at once, with no dedupe window, because Telegram delivers
-  each request once; requests still pending at the lift are cancelled. The guard reads the lockdown through
+  each request once; a `banned` or `ban_failed` row whose joiner is still kicked (`lockdownBanStands`) is never
+  reclaimed for a request, which stays pending while the row keeps the ban for the lift; requests still pending at the lift are cancelled. The guard reads the lockdown through
   `lockdownActiveLookup`, a test seam. The greetings Accept button (`joinRequestHandler`, `a=accept`) answers an alert
   (`greetings_join_request_lockdown`) and approves nothing while a lockdown is active or cannot be read; Decline and Ban
   still work.

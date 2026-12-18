@@ -375,7 +375,7 @@ func (m moduleStruct) lockdownOnJoinRequest(b *gotgbot.Bot, ctx *ext.Context) er
 	if request.InviteLink != nil {
 		rec.InviteLink = request.InviteLink.InviteLink
 	}
-	if !recordLockdownRequest(active, rec) {
+	if !recordLockdownRequest(b, active, rec) {
 		// The lift started while the request was being recorded, so the lockdown no
 		// longer holds it and the group's own join-request handling applies.
 		return ext.ContinueGroups
@@ -388,8 +388,11 @@ func (m moduleStruct) lockdownOnJoinRequest(b *gotgbot.Bot, ctx *ext.Context) er
 // request is a new row; a person with a finished row (declined earlier, or let in and
 // gone again) gets it reclaimed at once with no dedupe window, because Telegram
 // delivers each request once; a request whose row is still pending or being worked on
-// is the same one. A failed read or write holds the request (fail closed).
-func recordLockdownRequest(ld *models.ChatLockdown, rec lockdown.JoinRecord) bool {
+// is the same one. A row whose ban may still be in place (lockdownBanStands) is never
+// reclaimed: a banned person cannot ask to join, so that request was delivered late, and
+// it is held while the row stays where the lift finds the ban. A failed read or write
+// holds the request (fail closed).
+func recordLockdownRequest(b *gotgbot.Bot, ld *models.ChatLockdown, rec lockdown.JoinRecord) bool {
 	for range lockdownRecordLooks {
 		row, recorded, err := lockdownRecordJoin(rec)
 		if err != nil {
@@ -402,6 +405,9 @@ func recordLockdownRequest(ld *models.ChatLockdown, rec lockdown.JoinRecord) boo
 		if !slices.Contains(lockdownReclaimStates, row.State) {
 			// Pending or being worked on: the worker declines it.
 			wakeLockdownWorker()
+			return true
+		}
+		if lockdownBanStands(b, row) {
 			return true
 		}
 		// The margin keeps a row changed this very moment reclaimable: any age will do.
@@ -470,7 +476,7 @@ func recordLockdownJoin(b *gotgbot.Bot, ld *models.ChatLockdown, rec lockdown.Jo
 			}
 			return lockdownPendingHeld(ld, row.ID, rec.UserID, false)
 		}
-		if letIn, done := lockdownExistingJoin(ld, row, rec, verdict); done {
+		if letIn, done := lockdownExistingJoin(b, ld, row, rec, verdict); done {
 			return letIn
 		}
 	}
@@ -519,8 +525,10 @@ func lockdownPendingHeld(ld *models.ChatLockdown, rowID uint, userID int64, recl
 //     and so is an older row still pending or acting: it is handled. When this
 //     delivery carries the join service message the row remembers it.
 //   - An older finished row is a new join (the person was unbanned, or their request
-//     was handled) and is reclaimed.
-func lockdownExistingJoin(ld *models.ChatLockdown, row *models.LockdownJoiner, rec lockdown.JoinRecord, verdict lockdownJoinVerdict) (letIn, done bool) {
+//     was handled) and is reclaimed, unless its ban may still be in place
+//     (lockdownBanStands): then the delivery is only late, and it is handled like the
+//     same join delivered twice, whatever its verdict.
+func lockdownExistingJoin(b *gotgbot.Bot, ld *models.ChatLockdown, row *models.LockdownJoiner, rec lockdown.JoinRecord, verdict lockdownJoinVerdict) (letIn, done bool) {
 	now := time.Now()
 	fresh := !row.UpdatedAt.Before(now.Add(-lockdownJoinDedupeWindow))
 	finished := slices.Contains(lockdownReclaimStates, row.State)
@@ -545,7 +553,7 @@ func lockdownExistingJoin(ld *models.ChatLockdown, row *models.LockdownJoiner, r
 		}
 		return moved, true
 	}
-	if fresh || !finished {
+	if fresh || !finished || lockdownBanStands(b, row) {
 		switch row.State {
 		case models.JoinerStatePending, models.JoinerStateActing, models.JoinerStateBanned:
 			if rec.JoinMsgID != 0 {
@@ -559,6 +567,29 @@ func lockdownExistingJoin(ld *models.ChatLockdown, row *models.LockdownJoiner, r
 		return false, true
 	}
 	return lockdownReclaim(ld, row, rec, verdict, now.Add(-lockdownJoinDedupeWindow))
+}
+
+// lockdownBanStands reports whether a finished joiner row may still stand for a ban that
+// is in place, in which case it must not be reclaimed: the row is the only record the
+// lift has of that ban, and a reclaim replaces its state and its ban_until, after which
+// the worker reads the ban as someone else's and the lift never removes it. Only a row
+// the worker sent a ban for (banned, or ban_failed, whose ban may have landed although
+// its answer was a failure) can stand for one, and the row alone cannot tell a re-join
+// from a late delivery of the first join, so the joiner's live status decides: kicked
+// means the ban stands, and so does a status that could not be read, because leaving
+// the row costs nothing (the joiner stays muted by the locked default permissions and
+// the lift checks the row live) while a wrong reclaim strands the ban.
+func lockdownBanStands(b *gotgbot.Bot, row *models.LockdownJoiner) bool {
+	if row.State != models.JoinerStateBanned && row.State != models.JoinerStateBanFailed {
+		return false
+	}
+	live, err := lockdownLiveMember(b, row.ChatID, row.UserID)
+	if err != nil {
+		log.Warnf("[Lockdown] join guard could not check joiner %d in chat %d, leaving joiner row %d as it is: %v",
+			row.UserID, row.ChatID, row.ID, err)
+		return true
+	}
+	return live.Status == gotgbot.ChatMemberStatusKicked
 }
 
 // lockdownConvertRequest turns an open join request row into the join rec describes,

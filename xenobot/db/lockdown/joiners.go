@@ -239,6 +239,12 @@ func ListJoinersInState(lockdownID uint, state string, limit int) ([]models.Lock
 	return rows, nil
 }
 
+// joinerBanKeepMin is how far ahead the end date of a ban a row already stands for must
+// lie for ReclaimJoin to keep it. Telegram reads a ban that ends less than 30 seconds
+// ahead as permanent and the worker may place the ban some time after the reclaim, so
+// an end date that is about to pass, or has passed, is replaced by the new one.
+const joinerBanKeepMin = 24 * time.Hour
+
 // ReclaimJoin takes a finished joiner row back for a new join of the same user: one
 // conditional update that matches only while the row is in one of fromStates and its
 // updated_at is older than notAfter. It rewrites the row from rec (state, path, end
@@ -246,17 +252,31 @@ func ListJoinersInState(lockdownID uint, state string, limit int) ([]models.Lock
 // the detail and the claim, so the new join starts clean and a fresh dedupe window
 // opens. It reports whether this call won, which is true for exactly one of two
 // racing callers.
+//
+// One field is not always taken from rec. A row the worker sent a ban for (banned, or
+// ban_failed, whose ban may have landed) that is reclaimed for a join to ban again keeps
+// its own ban_until while that date is more than joinerBanKeepMin ahead: the end date
+// is the only mark that tells the lockdown's own ban apart, so a ban still in place
+// under the old date is recognised by the worker and removed by the lift whatever made
+// the caller reclaim the row, and a new ban ends on the same date. The choice is part
+// of the same update, made from the row as it is at that moment.
 func ReclaimJoin(id uint, fromStates []string, notAfter time.Time, rec JoinRecord) (bool, error) {
 	state := rec.State
 	if state == "" {
 		state = models.JoinerStatePending
+	}
+	stamp := now()
+	var banUntil any = rec.BanUntil
+	if rec.BanUntil != 0 {
+		banUntil = gorm.Expr("CASE WHEN state IN (?, ?) AND ban_until > ? THEN ban_until ELSE ? END",
+			models.JoinerStateBanned, models.JoinerStateBanFailed, stamp.Add(joinerBanKeepMin).Unix(), rec.BanUntil)
 	}
 	result := db.DB.Model(&models.LockdownJoiner{}).
 		Where("id = ? AND state IN ? AND updated_at < ?", id, fromStates, notAfter.UTC()).
 		Updates(map[string]any{
 			"state":            state,
 			"join_path":        rec.Path,
-			"ban_until":        rec.BanUntil,
+			"ban_until":        banUntil,
 			"performer_id":     rec.PerformerID,
 			"invite_link":      rec.InviteLink,
 			"via_join_request": rec.ViaJoinRequest,
@@ -266,7 +286,7 @@ func ReclaimJoin(id uint, fromStates []string, notAfter time.Time, rec JoinRecor
 			"attempts":         0,
 			"detail":           "",
 			"claimed_at":       nil,
-			"updated_at":       now(),
+			"updated_at":       stamp,
 		})
 	if result.Error != nil {
 		log.Errorf("[Lockdown] ReclaimJoin: %v", result.Error)

@@ -270,10 +270,16 @@ func TestReclaimJoin(t *testing.T) {
 				t.Fatalf("ReclaimJoin from %s = %v, %v, want true, nil", from, won, err)
 			}
 			got := readJoiner(t, row.ID)
+			// A row the worker sent a ban for keeps the end date it was recorded with
+			// (TestReclaimJoinKeepsPlacedBanEndDate); every other row takes the new one.
+			wantUntil := int64(1_950_000_000)
+			if from == models.JoinerStateBanned || from == models.JoinerStateBanFailed {
+				wantUntil = 1_900_000_000
+			}
 			if got.State != models.JoinerStatePending || got.JoinPath != models.JoinPathService ||
-				got.BanUntil != 1_950_000_000 || got.PerformerID != 777 || got.InviteLink != "https://t.me/+again" ||
+				got.BanUntil != wantUntil || got.PerformerID != 777 || got.InviteLink != "https://t.me/+again" ||
 				!got.ViaJoinRequest || got.JoinMsgID != 4242 || got.FirstName != "Again" || got.Username != "again" {
-				t.Errorf("from %s: row = %+v, want every field of the new record", from, got)
+				t.Errorf("from %s: row = %+v, want every field of the new record, with ban_until %d", from, got, wantUntil)
 			}
 			if got.Attempts != 0 || got.Detail != "" || got.ClaimedAt != nil {
 				t.Errorf("from %s: attempts = %d, detail = %q, claimed_at = %v, want 0, empty, nil", from, got.Attempts, got.Detail, got.ClaimedAt)
@@ -325,6 +331,61 @@ func TestReclaimJoin(t *testing.T) {
 			t.Error("a second reclaim of the now pending row won, want exactly one winner")
 		}
 	})
+}
+
+// TestReclaimJoinKeepsPlacedBanEndDate holds the repository half of the fix for a late
+// second delivery of a join (review B12): a row the worker sent a ban for keeps its
+// ban_until when it is reclaimed for a join to ban again, so a ban still in place under
+// that date stays recognisable as the lockdown's own and the lift removes it. Every
+// other reclaim takes the end date of the new record, as before.
+func TestReclaimJoinKeepsPlacedBanEndDate(t *testing.T) {
+	const newUntil int64 = 1_950_000_000
+	farAhead := time.Now().Add(300 * 24 * time.Hour).Unix()
+	cases := []struct {
+		name      string
+		from      string
+		oldUntil  int64
+		recUntil  int64
+		recState  string
+		wantUntil int64
+	}{
+		{"banned row keeps its end date", models.JoinerStateBanned, farAhead, newUntil, models.JoinerStatePending, farAhead},
+		{"ban_failed row keeps its end date", models.JoinerStateBanFailed, farAhead, newUntil, models.JoinerStatePending, farAhead},
+		{"cancelled row takes the new end date", models.JoinerStateCancelled, farAhead, newUntil, models.JoinerStatePending, newUntil},
+		{"exempt row takes the new end date", models.JoinerStateExempt, 0, newUntil, models.JoinerStatePending, newUntil},
+		{"banned row whose end date is about to pass takes the new one", models.JoinerStateBanned,
+			time.Now().Add(time.Hour).Unix(), newUntil, models.JoinerStatePending, newUntil},
+		{"banned row whose end date has passed takes the new one", models.JoinerStateBanned,
+			time.Now().Add(-time.Hour).Unix(), newUntil, models.JoinerStatePending, newUntil},
+		{"a record with no end date clears it", models.JoinerStateBanned, farAhead, 0, models.JoinerStateExempt, 0},
+	}
+	for i, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			chat := uniqueLockdownChatID(t)
+			cleanupLockdowns(t, chat)
+			ld := mustStart(t, chat)
+			row := mustRecord(t, newJoinRecord(ld, int64(9350+i)))
+			setJoinerColumns(t, row.ID, map[string]any{
+				"state": c.from, "ban_until": c.oldUntil, "attempts": 2,
+				"updated_at": time.Now().UTC().Add(-time.Minute),
+			})
+
+			rec := newJoinRecord(ld, row.UserID)
+			rec.State = c.recState
+			rec.BanUntil = c.recUntil
+			won, err := ReclaimJoin(row.ID, reclaimStates, time.Now().Add(-20*time.Second), rec)
+			if err != nil || !won {
+				t.Fatalf("ReclaimJoin from %s = %v, %v, want true, nil", c.from, won, err)
+			}
+			got := readJoiner(t, row.ID)
+			if got.BanUntil != c.wantUntil {
+				t.Errorf("ban_until = %d, want %d (the row had %d, the record %d)", got.BanUntil, c.wantUntil, c.oldUntil, c.recUntil)
+			}
+			if got.State != c.recState || got.Attempts != 0 {
+				t.Errorf("state = %q, attempts = %d, want %q and 0: the rest of the row is the new join's", got.State, got.Attempts, c.recState)
+			}
+		})
+	}
 }
 
 func TestJoinMsgs(t *testing.T) {
