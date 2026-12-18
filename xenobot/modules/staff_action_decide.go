@@ -1,6 +1,10 @@
 package modules
 
-import "github.com/PaulSonOfLars/gotgbot/v2"
+import (
+	"github.com/PaulSonOfLars/gotgbot/v2"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
+)
 
 // staffActionKind names a staff moderation action.
 type staffActionKind string
@@ -552,7 +556,9 @@ func decideStaffUndoMute(prior staffPriorState, now int64) staffUndoVerdict {
 // anonymous-admin placeholder and the replies bot. They are never a target.
 var staffServiceUserIDs = map[int64]bool{777000: true, 1087968824: true, 136817688: true}
 
-// staffMemberPerms reads a restricted member's own rights as a permission set.
+// staffMemberPerms reads a restricted member's own rights as a permission set. The
+// three rights gotgbot.ChatPermissions keeps as pointers (reactions, tag editing,
+// topics) are always stated here, because a member answer reports each as a plain bool.
 func staffMemberPerms(m gotgbot.MergedChatMember) gotgbot.ChatPermissions {
 	return gotgbot.ChatPermissions{
 		CanSendMessages:       m.CanSendMessages,
@@ -565,15 +571,30 @@ func staffMemberPerms(m gotgbot.MergedChatMember) gotgbot.ChatPermissions {
 		CanSendPolls:          m.CanSendPolls,
 		CanSendOtherMessages:  m.CanSendOtherMessages,
 		CanAddWebPagePreviews: m.CanAddWebPagePreviews,
+		CanReactToMessages:    helpers.Ptr(m.CanReactToMessages),
+		CanEditTag:            helpers.Ptr(m.CanEditTag),
 		CanChangeInfo:         m.CanChangeInfo,
 		CanInviteUsers:        m.CanInviteUsers,
 		CanPinMessages:        m.CanPinMessages,
+		CanManageTopics:       helpers.Ptr(m.CanManageTopics),
 	}
 }
 
-// staffSamePerms compares the plain rights of two permission sets.
+// staffSameOptionalPerm compares one of the rights gotgbot.ChatPermissions keeps as a
+// pointer. A right one side does not state is not compared: a set sent without it leaves
+// the value to Telegram, which derives it from another right, so there is nothing to hold
+// the live value against.
+func staffSameOptionalPerm(a, b *bool) bool {
+	return a == nil || b == nil || *a == *b
+}
+
+// staffSamePerms compares all 16 rights of two permission sets: the 13 plain ones and,
+// where both sets state them, reactions, tag editing and topics.
 func staffSamePerms(a, b gotgbot.ChatPermissions) bool {
-	return a.CanSendMessages == b.CanSendMessages &&
+	return staffSameOptionalPerm(a.CanReactToMessages, b.CanReactToMessages) &&
+		staffSameOptionalPerm(a.CanEditTag, b.CanEditTag) &&
+		staffSameOptionalPerm(a.CanManageTopics, b.CanManageTopics) &&
+		a.CanSendMessages == b.CanSendMessages &&
 		a.CanSendAudios == b.CanSendAudios &&
 		a.CanSendDocuments == b.CanSendDocuments &&
 		a.CanSendPhotos == b.CanSendPhotos &&
