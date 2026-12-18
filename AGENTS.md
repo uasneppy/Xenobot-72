@@ -5916,7 +5916,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   retry-failure and the empty-list paths report nothing. The write runs synchronously under the chat's admin-cache
   singleflight with a 3 s bound (`adminIndexWriteTimeout`) and a failed write is only logged. `adminCacheAutoUpdate`
   clears a group's rows when a `my_chat_member` update takes the bot to left or kicked. `/admincache` refreshes the rows on
-  its main path, and with a non-admin bot it loads nothing and leaves them. `refreshChatAdminIndex` is the one-group
+  its main path, and with a non-admin bot it loads nothing and leaves them. Only an administrator, the creator or an
+  anonymous admin (a message sent as the group itself) may run `/admincache`: the sender's status is read live with
+  `GetMember`, never from the admin cache the command repairs, and every other status (member, restricted, left, kicked)
+  gets `admin_need_admin` with nothing reloaded (`TestAdminCacheAllowsOnlyAdministrators`). `refreshChatAdminIndex` is the one-group
   refresh (at most two Telegram calls, never sleeps, never touches the admin cache) shared by the sweep and the group
   `/settings` repair path: it changes rows only on definitive facts, and returns the Telegram error whatever the outcome.
   The sweep (`StartAdminIndexSweeper`/`StopAdminIndexSweeper`, `admin_index_sweeper.go`, started in `postInit` right after
