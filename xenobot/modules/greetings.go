@@ -1324,6 +1324,17 @@ func (m moduleStruct) joinRequestHandler(b *gotgbot.Bot, ctx *ext.Context) error
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 
+	// The target comes from callback data, which Telegram does not authenticate, and a card
+	// can outlive a promotion: refuse the bot, an administrator and the Telegram service
+	// identities exactly as the report card's Ban does.
+	if response == "ban" {
+		if joinUserId == b.Id || chat_status.IsUserBanProtected(b, ctx, chat, joinUserId) {
+			text, _ := tr.GetString("common_cannot_target_admin")
+			_, _ = query.Answer(b, &gotgbot.AnswerCallbackQueryOpts{Text: text, ShowAlert: true})
+			return ext.EndGroups
+		}
+	}
+
 	// While a lockdown holds the group the Accept button approves nothing (D-25): the
 	// request stays pending until the lift, or an admin approves it in Telegram's own
 	// request list. A lockdown that cannot be read counts as active.

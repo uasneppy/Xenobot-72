@@ -5992,7 +5992,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   reclaimed for a request, which stays pending while the row keeps the ban for the lift; requests still pending at the lift are cancelled. The guard reads the lockdown through
   `lockdownActiveLookup`, a test seam. The greetings Accept button (`joinRequestHandler`, `a=accept`) answers an alert
   (`greetings_join_request_lockdown`) and approves nothing while a lockdown is active or cannot be read; Decline and Ban
-  still work.
+  still work. The Ban button (`a=ban`) takes its target from callback data and a card can outlive a promotion, so after the presser's and the bot's rights checks it refuses the bot itself and anyone `chat_status.IsUserBanProtected` protects (an administrator, Telegram's service identities) with the `common_cannot_target_admin` alert and makes no ban, decline or edit, as the report card's Kick and Ban do (`TestJoinRequestBanRefusesProtectedTargets`).
 - `startLockdownRow` (`lockdown_start.go`) is the one start path, shared by `/lockdown` and every automatic trigger, so a
   trigger's lockdown is exactly a `/lockdown`: the live bot-rights check, the raw permissions snapshot, the insert behind
   `uk_chat_lockdowns_active`, the lock call, the confirmation and the worker wake. Of two simultaneous callers for one
