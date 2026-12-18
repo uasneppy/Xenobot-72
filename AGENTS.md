@@ -6466,7 +6466,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   target (a `text_mention` at the argument, an `@username` or a numeric ID) always beats the reply: the reply is the
   fallback only when the first argument named nobody, and `/id` shows a reply's details only when the resolved user is
   the reply's sender. `/dban`, `/dmute` and `/dwarn` delete the replied message, so an explicit target that did not send
-  it is refused with `common_reply_target_mismatch` (`replyTargetMismatch`) and nothing is deleted or punished.
+  it is refused with `common_reply_target_mismatch` (`replyTargetMismatch`) and nothing is deleted or punished. `/dban`, `/dkick` and `/dmute` punish first and delete the replied message afterwards on a best-effort basis (`deleteReplyAfterPunish`): a failed delete (a message older than 48 hours or already removed) is logged and the punishment and its reply stand, as `/dwarn` deletes only after the warn is stored (`TestDeleteCommandsPunishBeforeBestEffortDelete`).
 - A range purge is refused in a group with forum topics (review B8). Message IDs are numbered across the whole group
   and the Bot API cannot tell which topic an ID belongs to, so `/purge`, `/purgefrom` and `/purgeto` answer with
   `purges_forum_refused` and delete or mark nothing when the chat is a forum or the command is a topic message

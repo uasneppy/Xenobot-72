@@ -398,6 +398,21 @@ func refuseReplyMismatch(c *moderationCtx) error {
 	return errReplyTargetMismatch
 }
 
+// deleteReplyAfterPunish deletes the message a delete-and-punish command (/dban, /dkick,
+// /dmute) replies to, once the punishment is in place. The delete is best effort: a message
+// Telegram no longer lets the bot delete (older than 48 hours, already removed) must not
+// cost the punishment or its reply, so a failed delete is only logged.
+func deleteReplyAfterPunish(c *moderationCtx, command string) {
+	reply := extraction.ReplyTarget(c.Msg)
+	if reply == nil {
+		return
+	}
+	if _, err := reply.Delete(c.Bot, nil); err != nil {
+		log.Warnf("[Moderation] /%s could not delete message %d in chat %d after the punishment: %v",
+			command, reply.MessageId, c.Chat.Id, err)
+	}
+}
+
 // liveTargetState is what a target's live member record says before a button
 // kicks, mutes or unmutes them.
 type liveTargetState int

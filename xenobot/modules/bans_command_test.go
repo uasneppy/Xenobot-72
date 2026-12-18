@@ -316,7 +316,7 @@ func TestKickRejectsTargetNotInChat(t *testing.T) {
 	}
 }
 
-func TestDeleteKickDeletesReplyBeforeKick(t *testing.T) {
+func TestDeleteKickKicksAndDeletesReply(t *testing.T) {
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Ban Chat"}
@@ -396,7 +396,7 @@ func TestDeleteKickRejectsInvalidReplyTargets(t *testing.T) {
 	}
 }
 
-func TestDeleteBanDeletesReplyBeforeBan(t *testing.T) {
+func TestDeleteBanBansAndDeletesReply(t *testing.T) {
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Ban Chat"}
@@ -1030,15 +1030,6 @@ func TestBanCommandsPropagateGotgbotRequestErrors(t *testing.T) {
 			text:   "/sban",
 			ctx:    func(bot *gotgbot.Bot) *ext.Context { return newBanReplyContext(bot, chat, admin, target, "/sban") },
 			run:    bansModule.sBan,
-		},
-		{
-			name:   "delete ban delete failure",
-			method: "deleteMessage",
-			text:   "/dban bad post",
-			ctx: func(bot *gotgbot.Bot) *ext.Context {
-				return newBanReplyContext(bot, chat, admin, target, "/dban bad post")
-			},
-			run: bansModule.dBan,
 		},
 		{
 			name:   "delete ban member failure",
