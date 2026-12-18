@@ -7167,6 +7167,12 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
 - Version strings are shape-locked (`BotVersion:` with two spaces in `xenobot/config/config.go`, `version =` in
   `main.go`). Run `make bump-version` on a PR branch, merge, then tag. Tags match `^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$`.
 - `.env` in cwd auto-loads without overriding real env. Run `--version` smoke checks from `/tmp`.
+- Every Dockerfile in `docker/` runs the bot as a non-root user in its runtime stage: `USER 65532:65532` in `alpine`
+  and in `goreleaser` (the released `ghcr.io/uasneppy/xenobot-72` image), the `xenobot` user (65532) in `alpine.debug`
+  and `nonroot` in `pr-build` (`TestDockerImagesRunAsNonRoot` in `docker_user_test.go`). The files under `/app` stay
+  owned by root and readable, so the bot cannot write there; it writes nothing to disk but a temporary file in the
+  system temporary directory (a long `/approved` list). Keep `HTTP_PORT` at 1024 or above, or let the container runtime
+  allow low ports, because a non-root process may not be able to bind one.
 - Defaults that surprise: `ENABLE_CHAT=false` (group conversations are off on the whole server until it is set, and then
   each group's owner still turns them on; it is also the kill switch of the message log and the brief commands, which the owner's
   Message log switch then turns on per group; `CHAT_ANTHROPIC_MODEL` and `CHAT_GEMINI_MODEL` are separate from
