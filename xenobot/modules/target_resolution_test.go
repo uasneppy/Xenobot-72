@@ -139,7 +139,9 @@ func TestForumTopicImplicitReplyIsNoTarget(t *testing.T) {
 		{name: "ban", text: "/ban", run: bansModule.ban, acts: "banChatMember"},
 		{name: "mute", text: "/mute", run: mutesModule.mute, acts: "restrictChatMember"},
 		{name: "dkick", text: "/dkick", run: bansModule.dkick, acts: "unbanChatMember"},
-		{name: "purge", text: "/purge", run: purgesModule.purge, acts: "deleteMessage"},
+		// /purge and /purgefrom are refused in a group with topics whatever they reply to
+		// (TestPurgeRangeRefusedInForum), so here they only have to stay harmless.
+		{name: "purge", text: "/purge", run: purgesModule.purge},
 		{name: "del", text: "/del", run: purgesModule.delCmd, acts: "deleteMessage"},
 		{name: "purgefrom", text: "/purgefrom", run: purgesModule.purgeFrom},
 	}

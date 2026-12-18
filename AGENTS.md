@@ -6467,6 +6467,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   fallback only when the first argument named nobody, and `/id` shows a reply's details only when the resolved user is
   the reply's sender. `/dban`, `/dmute` and `/dwarn` delete the replied message, so an explicit target that did not send
   it is refused with `common_reply_target_mismatch` (`replyTargetMismatch`) and nothing is deleted or punished.
+- A range purge is refused in a group with forum topics (review B8). Message IDs are numbered across the whole group
+  and the Bot API cannot tell which topic an ID belongs to, so `/purge`, `/purgefrom` and `/purgeto` answer with
+  `purges_forum_refused` and delete or mark nothing when the chat is a forum or the command is a topic message
+  (`purgeRefusedInForum`, after the permission checks, in every topic and in General). `/del` and the `deleteMsg`
+  button delete one named message and stay allowed. A purge notice that replies to nothing takes its options from
+  `purgeNoticeOpts`, which sets `message_thread_id` to the command's topic (`TestPurgeRangeRefusedInForum`).
 - A staff action card has one writer once its run starts: the run's coordinator goroutine, which edits at most every
   2.5 s (`staffActionEditEvery`), only when a result changed, and never before a progress edit's 429 `retry_after` has
   passed. The summary never drops a group: over 3800 UTF-16 units (counted on the escaped HTML) only done lines

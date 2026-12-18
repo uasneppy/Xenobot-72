@@ -76,6 +76,32 @@ func checkPurgePermissions(bot *gotgbot.Bot, ctx *ext.Context) (*gotgbot.User, b
 	return user, true
 }
 
+// purgeNoticeOpts are the send options of a purge notice: HTML, and the forum topic the command
+// came from, so a notice that replies to nothing does not land in the General topic.
+func purgeNoticeOpts(msg *gotgbot.Message) *gotgbot.SendMessageOpts {
+	opts := formatting.Shtml()
+	opts.MessageThreadId = chatMessageThreadID(msg)
+	return opts
+}
+
+// purgeRefusedInForum answers a range purge sent in a group with forum topics with a refusal, in
+// the topic the command came from, and reports true. Message IDs are numbered across the whole
+// group and the Bot API cannot tell which topic an ID belongs to, so a range taken in one topic
+// would also delete what the other topics got in between. /del, which deletes only the replied
+// message, is not refused.
+func purgeRefusedInForum(bot *gotgbot.Bot, ctx *ext.Context) bool {
+	msg := ctx.EffectiveMessage
+	if !ctx.EffectiveChat.IsForum && !msg.IsTopicMessage {
+		return false
+	}
+	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
+	text, _ := tr.GetString("purges_forum_refused")
+	if _, err := msg.Reply(bot, text, purgeNoticeOpts(msg)); err != nil {
+		log.Error(err)
+	}
+	return true
+}
+
 type PurgeWorker struct {
 	errors     []error
 	errorCount int
@@ -175,6 +201,9 @@ func (m moduleStruct) purge(bot *gotgbot.Bot, ctx *ext.Context) error {
 	if _, ok := checkPurgePermissions(bot, ctx); !ok {
 		return ext.EndGroups
 	}
+	if purgeRefusedInForum(bot, ctx) {
+		return ext.EndGroups
+	}
 
 	msg := ctx.EffectiveMessage
 	chat := ctx.EffectiveChat
@@ -202,7 +231,7 @@ func (m moduleStruct) purge(bot *gotgbot.Bot, ctx *ext.Context) error {
 		if purge {
 			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 			Text := purgeDoneText(tr, totalMsgs, args)
-			pMsg, err := bot.SendMessage(chat.Id, Text, formatting.Shtml())
+			pMsg, err := bot.SendMessage(chat.Id, Text, purgeNoticeOpts(msg))
 			if err != nil {
 				log.Error(err)
 			} else {
@@ -318,6 +347,9 @@ func (moduleStruct) purgeFrom(bot *gotgbot.Bot, ctx *ext.Context) error {
 	if !ok {
 		return ext.EndGroups
 	}
+	if purgeRefusedInForum(bot, ctx) {
+		return ext.EndGroups
+	}
 
 	msg := ctx.EffectiveMessage
 	chat := ctx.EffectiveChat
@@ -392,6 +424,9 @@ func (m moduleStruct) purgeTo(bot *gotgbot.Bot, ctx *ext.Context) error {
 	if !ok {
 		return ext.EndGroups
 	}
+	if purgeRefusedInForum(bot, ctx) {
+		return ext.EndGroups
+	}
 
 	msg := ctx.EffectiveMessage
 	chat := ctx.EffectiveChat
@@ -455,7 +490,7 @@ func (m moduleStruct) purgeTo(bot *gotgbot.Bot, ctx *ext.Context) error {
 		if purge {
 			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 			Text := purgeDoneText(tr, totalMsgs, args)
-			pMsg, err := bot.SendMessage(chat.Id, Text, formatting.Shtml())
+			pMsg, err := bot.SendMessage(chat.Id, Text, purgeNoticeOpts(msg))
 			if err != nil {
 				log.Error(err)
 			} else {
