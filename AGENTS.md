@@ -1878,7 +1878,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (CHT-03, CHT-05); the ✍ PM brief reads the log before it takes the member's cooldown (CHT-07). `/ask` and `/xeno` allow a
   missing reply target, because the Commands deletion rule removes the command before the provider answers (CHT-01). Member
   text reaches a prompt with reply tags defanged (`chatprompt.NeutralizeReplyTags`, applied by `Clean`, `CleanFileContent` and
-  the brief transcript), so a planted `<reply>` can never replace a brief or verdict (CHT-04).
+  the brief transcript), so a planted `<reply>` can never replace a brief or verdict (CHT-04). The start of a tag left open at
+  the end of a part (`<reply x`, `</`, a lone `<`) is defanged too (`defangReplyTagStart`, run again after a cut), and the brief
+  transcript defangs each finished line, so a tag split between a first name and a message, or between two lines, never forms
+  where separately cleaned parts are joined (`TestReplyTagNeverFormsAcrossJoinedParts`,
+  `TestChatBriefTranscriptDefangsSplitReplyTags`). New prompt code joins only parts that went through `Clean`, `Name`,
+  `CleanFileContent` or `NeutralizeReplyTags`, and never writes a `<` of its own that a later part could close.
 - **Presence** (`presence.go`, `presence_react_api.go`, `presence_reactions.go`, `settings_presence.go`, Phase 31, PRES-01..03, PRES-05,
   REACT-04..05): admin-configurable social reaction settings live in `chat_presence` (migration `20261127120000_add_chat_presence.sql`,
   `xenobot/db/presence/`, `skipLocal` cache key `chat_presence:<chat>`, no GORM `default:` tags on booleans so Go `false` always persists

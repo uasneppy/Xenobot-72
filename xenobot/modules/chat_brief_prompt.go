@@ -215,8 +215,7 @@ func chatBriefSelect(entries []chatLogEntry, maxRunes int) (kept []chatLogEntry,
 func chatBriefLine(e chatLogEntry, labels map[int64]string) string {
 	parts := make([]string, 0, 3)
 	if e.Text != "" {
-		// An entry logged before reply tags were defanged at log time can still hold one.
-		parts = append(parts, chatprompt.NeutralizeReplyTags(e.Text))
+		parts = append(parts, e.Text)
 	}
 	if e.Media != "" {
 		parts = append(parts, e.Media)
@@ -224,7 +223,9 @@ func chatBriefLine(e chatLogEntry, labels map[int64]string) string {
 	if e.Edited {
 		parts = append(parts, "(edited)")
 	}
-	return chatprompt.NeutralizeReplyTags(labels[e.UserID]) + ": " + strings.Join(parts, " ")
+	// The finished line is defanged as a whole: an entry logged before reply tags were defanged at log
+	// time can still hold one, and so can a line whose label, text and media tag only form one together.
+	return chatprompt.NeutralizeReplyTags(labels[e.UserID] + ": " + strings.Join(parts, " "))
 }
 
 // chatBriefTranscript renders the kept entries one line each, with a line stating how many were
