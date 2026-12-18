@@ -7128,6 +7128,11 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `html.EscapeString`-ed at the site (`purgeDoneText`, `noteClickForPrivateText`, `disablingCommandList`, the
   `/setwarnlimit` argument, the blacklist action; `TestMarkdownSitesEscapeSplicedValues`,
   `TestSetWarnLimitEscapesItsArgument`). A new text uses HTML, never Markdown.
+  A placeholder in a text is written escaped (`/log &lt;category&gt;`), in every language: a raw `<category>` is an
+  unsupported tag and Telegram refuses the whole reply. `TestLocaleTextsAreTelegramHTML`
+  (`xenobot/i18n/locale_html_test.go`) holds every text of all 8 languages, help pages (`_help_msg`, which go through
+  `formatting.ToTelegramHTML`) excepted, to the tags Telegram takes, balanced, and to the entities it decodes; a bare `&`
+  passes, because Telegram takes it as text and a button label must keep it unescaped.
 - A string filled with `i18n.TranslationParams` uses `{name}` placeholders equal to the param names. A `%s` or `%d`
   verb is filled only from the keys `0` to `9` or the fixed common names of `extractOrderedValues`, and prints raw
   for any other name (`modules`, `list`, `chat`, `time`, `types`, `attempts` did). `TestRawPlaceholderKeysRender`
