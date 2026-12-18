@@ -3724,7 +3724,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `ResetUserWarns` whenever a row was deleted). Raising the expiry later never brings back a warn already dropped. `GetWarnsAt` counts
   the cached row with the expiry read through `LoadWarnSettingsContext` (which creates no row; a failed read counts with expiry off, so
   a display never counts fewer warns on a guess); the `warns:<user>:<chat>` cache value now holds the times and the row's update time in
-  unix seconds. The old names `WarnUser`, `RemoveWarn`, `ResetUserWarns`, `GetWarns` and `GetWarnsContext` are wrappers on
+  unix seconds. The loader of that key (`checkWarnsContext`) returns a failed read of the member's row instead of an empty row, so nothing is cached for it and `GetWarnsAt` answers no warns for that one call only; never return a default row from a cache loader on a read error, it hides the stored warns for the whole TTL (`TestFailedWarnsReadIsNotCachedAsZero`). A create that fails after the read found no row is only logged, because no row is the true answer. The old names `WarnUser`, `RemoveWarn`, `ResetUserWarns`, `GetWarns` and `GetWarnsContext` are wrappers on
   `time.Now()` with their old signatures. `warns.SetWarnExpiryContext(ctx, chat, days)` refuses a value outside 0 to 365
   (`ErrWarnExpiryOutOfRange`) before any write, then is one column-targeted upsert of `warn_expiry_days` (a missing row is created with
   limit 3 and mode mute; a concurrent limit or mode write is never clobbered) and drops `warn_settings:<chat>`. Every write still drops
