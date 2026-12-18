@@ -384,7 +384,8 @@ func (m moduleStruct) addNote(b *gotgbot.Bot, ctx *ext.Context) error {
 		return replyNoteKey(b, ctx, "notes_save_failed")
 	}
 
-	_, err := msg.Reply(b, fmt.Sprintf(noteString, noteWord, noteWord, noteWord), formatting.Shtml())
+	shownName := html.EscapeString(noteWord)
+	_, err := msg.Reply(b, fmt.Sprintf(noteString, shownName, shownName, shownName), formatting.Shtml())
 	if err != nil {
 		log.Error(err)
 		return err
@@ -460,7 +461,7 @@ func (moduleStruct) rmNote(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	text, _ := tr.GetString("notes_removed_success")
-	_, err := msg.Reply(b, fmt.Sprintf(text, noteWord), formatting.Shtml())
+	_, err := msg.Reply(b, fmt.Sprintf(text, html.EscapeString(noteWord)), formatting.Shtml())
 	if err != nil {
 		log.Error(err)
 		return err

@@ -6685,7 +6685,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `AddFilterContext` reports whether a row was inserted). `/filter` and `/stop` (and their aliases) keep their own gates, cap
   pre-check, argument checks, extraction, overwrite card and replies, and map the typed result: an existing keyword is the overwrite
   card (`offerFilterOverwrite`), a lost insert race (`filterRaced`) is replied as a success exactly as before, and the success splice
-  of the keyword stays unescaped. `UpdateFilter` (the overwrite callback), `RemoveAllFilters` (`/stopall`) and the backup import are
+  of the keyword is escaped with `html.EscapeString` in the `/filter` and `/stop` replies (it was raw, so Telegram refused the
+  reply for a keyword with `<` or `&`; a plain keyword gives the same bytes, so the goldens hold;
+  `TestFilterAndNoteConfirmationsEscapeTheName`). `UpdateFilter` (the overwrite callback), `RemoveAllFilters` (`/stopall`) and the backup import are
   other writes and are not on the apply functions. `filter_list` and `filters_optimized` are not in `skipLocal`: another replica can
   serve the old list for up to `CACHE_LOCAL_TTL`, exactly as after the commands. `TestLegacyFilterRequests` pins every request and
   stored row of the three commands and is never re-recorded. `/filter` refuses a keyword of exactly one code point outside
@@ -6705,7 +6707,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `DoesNoteExists` stay as wrappers with their old hiding behaviour, and `AddNoteContext` reports whether a row was inserted).
   `/save` and `/addnote`, `/clear` and `/rmnote` keep their own gates, argument checks, extraction, private-flag conflict, overwrite
   card (`offerNoteOverwrite`) and replies and map the typed result: an existing name is the overwrite card, a lost insert race
-  (`noteRaced`) is replied as a success exactly as before, the success text splices the name three times unescaped (a kept quirk),
+  (`noteRaced`) is replied as a success exactly as before, the success text splices the name three times, escaped with
+  `html.EscapeString` as the `/clear` reply does (raw before, so a name with `<` or `&` was stored or removed with no reply;
+  `TestFilterAndNoteConfirmationsEscapeTheName`),
   and `/clear` keeps its cached `GetNotesListContext` existence check, its `ExtractQuotes` and its `notes_removed_success`.
   `/clear` reads the name once, before that check: the first word after the command in any script, without its leading `#`
   (`ExtractQuotes` in word form, which takes everything up to the first Unicode white space; it used to match ASCII only, so
