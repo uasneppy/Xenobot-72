@@ -751,7 +751,9 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	if user == nil {
 		return ext.ContinueGroups
 	}
-	if user.IsAnonymousAdmin() {
+	// Linked-channel auto-forwards are the group's own channel posts: deleting one in the discussion
+	// group takes its comments with it, and its sender ID is a channel, which no punishment applies to.
+	if user.IsAnonymousAdmin() || user.IsLinkedChannel() {
 		return ext.ContinueGroups
 	}
 

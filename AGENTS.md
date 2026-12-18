@@ -5345,6 +5345,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   it as today (D-14); `listNoticeReply(tr, event, target, p, reason)` fills `{duration}` (`punishDurationLabel`) and `{until}`
   (the end date the request carried) only for an applied timed punishment (`p.Until > 0`), and the blacklist's private copy
   then adds its Until line (`UntilLine`). `blacklistWatcher`'s cyclomatic complexity went from 30 to 26 (`TestBlacklistTimed`).
+  Before it reads any word the watcher returns for an anonymous administrator and for the linked channel's automatic forward
+  (`IsLinkedChannel`, the check `checkFlood` uses): a channel post in the discussion group is never deleted (its comments
+  would go with it) and no punishment is tried on the channel (`TestBlacklistWatcherIgnoresLinkedChannelPosts`); a channel
+  that posts as itself in the group (`IsAnonymousChannel`) is still judged.
   Its warn action is the `warn` event. A punishment or send error is logged and returned as before. The
   forward blocklist's site is `forwardBlockNotice` (the forward blocklist watcher bullet). The default
   texts never use these words: the flood's default keeps its untranslated English `muted`, `kicked` or `banned` (D-13, D-14). The Automatic
