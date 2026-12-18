@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -323,6 +324,17 @@ func TestGreetingCleanupCommandsHandleStatusOffAndInvalidOptions(t *testing.T) {
 // /cleangoodbye with no argument say what the stored switch is, not its opposite.
 func TestCleanGreetingStatusMatchesStoredSetting(t *testing.T) {
 	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
+	// The status texts are compared word for word, so the test installs the real English
+	// locale: without it every text is empty and the two states cannot be told apart.
+	rawLocale, err := os.ReadFile("../../locales/en.yml")
+	if err != nil {
+		t.Fatalf("read locales/en.yml: %v", err)
+	}
+	restoreI18n, err := i18n.OverrideManagerForTest(string(rawLocale))
+	if err != nil {
+		t.Fatalf("OverrideManagerForTest: %v", err)
+	}
+	t.Cleanup(restoreI18n)
 	tr := i18n.MustNewTranslator("en")
 
 	for _, tt := range []struct {
