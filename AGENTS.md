@@ -2948,7 +2948,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   order. Welcome has controls `e` the on/off switch (`settingsRightAdmin`, as `/welcome on|off`), `d` Delete last
   (`settingsRightChangeInfo`, as `/cleanwelcome` and `/cleangoodbye`) and `o` Greet once (`settingsRightAdmin`,
   `applyWelcomeOnce`, hint `settings_edit_hint_once`) and `u` Media under text between them (below). Goodbye has `e`, `d`
-  and `u`, Rules `u` alone (below), and Greet once is never offered on Goodbye or Rules. Greet
+  and `u`, Rules `u` alone (below), and Greet once is never offered on Goodbye or Rules. `/cleanwelcome` and `/cleangoodbye` with no argument reply with the stored switch through `greetingToggle`: `showEnabled` is the `_should` key and `showDisabled` the `_not` key, as for `/cleanservice` (`TestCleanGreetingStatusMatchesStoredSetting`). Greet
   once has no command, so
   it carries a drift test and an authority test instead of a parity test (`TestSettingsDriftOnce`,
   `TestSettingsAuthorityOnce`); `/resetwelcome`, `/resetgoodbye` and the Remove buttons leave it as it is, and the page
