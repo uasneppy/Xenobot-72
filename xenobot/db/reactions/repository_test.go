@@ -297,11 +297,16 @@ func TestReactionOptionByIDKeepsConcurrentOptionEdits(t *testing.T) {
 	t.Cleanup(func() {
 		_ = ResetReactions(chatID)
 		_ = ResetReactions(otherChatID)
+		_ = db.DB.Where("chat_id IN ?", []int64{chatID, otherChatID}).Delete(&db.Chat{}).Error
 	})
 	for _, seed := range []struct {
 		chat    int64
 		keyword string
 	}{{chatID, "hello"}, {otherChatID, "foreign"}} {
+		// PostgreSQL holds reactions.chat_id to a chats row, so the chat is stored first.
+		if err := db.EnsureChatInDb(seed.chat, "Reaction Options Chat"); err != nil {
+			t.Fatalf("EnsureChatInDb(%d): %v", seed.chat, err)
+		}
 		if added, err := AddReactionContext(ctx, seed.chat, seed.keyword, "👍", false); err != nil || !added {
 			t.Fatalf("AddReactionContext(%s) = %v, %v", seed.keyword, added, err)
 		}
