@@ -121,6 +121,46 @@ func TestExtractWelcomeDirectText(t *testing.T) {
 	}
 }
 
+// TestExtractWelcomeTextOnNewLine is the regression test of review B7: /setwelcome and /setgoodbye with the
+// text on the line after the command keep the whole text. The command word used to be cut at the first
+// space, so the first words were dropped and a one-word greeting was refused.
+func TestExtractWelcomeTextOnNewLine(t *testing.T) {
+	t.Parallel()
+
+	for input, want := range map[string]string{
+		"/setwelcome\nhello {first}, welcome":     "hello {first}, welcome",
+		"/setwelcome\nhello":                      "hello",
+		"/setgoodbye\n1 bye {first}\n2 come back": "1 bye {first}\n2 come back",
+	} {
+		result := ExtractWelcome(&gotgbot.Message{Text: input}, "welcome", "en")
+		if result.DataType != db.TEXT {
+			t.Errorf("%q: dataType = %d, want %d", input, result.DataType, db.TEXT)
+		}
+		if result.Text != want {
+			t.Errorf("%q: text = %q, want %q", input, result.Text, want)
+		}
+	}
+}
+
+func TestCommandText(t *testing.T) {
+	t.Parallel()
+
+	for input, want := range map[string]string{
+		"/setrules":                      "",
+		"/setrules be kind":              "be kind",
+		"/setrules  be  kind":            "be  kind",
+		"/setrules\n1. be kind\n2. stay": "1. be kind\n2. stay",
+		"/setrules \n be kind":           "be kind",
+		"/setrules\tbe kind":             "be kind",
+		"/setrules@XenoBot\u00a0be kind": "be kind",
+		"":                               "",
+	} {
+		if got := CommandText(input); got != want {
+			t.Errorf("CommandText(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
 func TestExtractWelcomeReplyMedia(t *testing.T) {
 	t.Parallel()
 
@@ -340,6 +380,38 @@ func TestSetRawText(t *testing.T) {
 			name: "reply with args",
 			msg: &gotgbot.Message{
 				Text: "/note arg1 extra content here",
+				ReplyToMessage: &gotgbot.Message{
+					Text: "reply text",
+				},
+			},
+			want: "extra content here",
+		},
+		// Review B7: the command word ends at the first white space of any kind, so a text that starts on
+		// a new line keeps its first words.
+		{
+			name: "text on a new line",
+			msg:  &gotgbot.Message{Text: "/note\nhello world\nsecond line"},
+			want: "hello world\nsecond line",
+		},
+		{
+			name: "one word on a new line",
+			msg:  &gotgbot.Message{Text: "/note\nhello"},
+			want: "hello",
+		},
+		{
+			name: "text after a tab",
+			msg:  &gotgbot.Message{Text: "/note\thello world"},
+			want: "hello world",
+		},
+		{
+			name: "caption on a new line",
+			msg:  &gotgbot.Message{Caption: "/note\nhello world"},
+			want: "hello world",
+		},
+		{
+			name: "reply with args and the text on a new line",
+			msg: &gotgbot.Message{
+				Text: "/note arg1\nextra content here",
 				ReplyToMessage: &gotgbot.Message{
 					Text: "reply text",
 				},

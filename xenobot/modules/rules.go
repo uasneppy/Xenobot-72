@@ -19,6 +19,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/rules"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/content"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
@@ -418,10 +419,10 @@ func (moduleStruct) setRules(bot *gotgbot.Bot, ctx *ext.Context) error {
 			}
 			text = reply.OriginalTextMDV2()
 		} else {
-			parts := strings.SplitN(msg.OriginalMDV2(), " ", 2)
-			if len(parts) >= 2 {
-				text = parts[1]
-			} else {
+			// The rules are everything after the command word, which ends at the first white space of any
+			// kind, as ctx.Args() ends it: rules that start on a new line keep their first words.
+			text = content.CommandText(msg.OriginalMDV2())
+			if text == "" {
 				text, _ = tr.GetString("rules_need_text")
 				_, err := msg.Reply(bot, text, formatting.Shtml())
 				if err != nil {

@@ -245,3 +245,37 @@ func TestRulesSendStoredHTMLAsItIs(t *testing.T) {
 		t.Fatalf("/rules sent %q: the stored entities were escaped a second time", sent)
 	}
 }
+
+// TestSetRulesKeepsTextThatStartsOnNewLine is the regression test of review B7: the command word ends at the
+// first white space of any kind, so rules written on the lines after /setrules are stored whole. The command
+// used to be cut at the first space, which dropped the first words ("1." of a numbered list) and refused a
+// one-word first line.
+func TestSetRulesKeepsTextThatStartsOnNewLine(t *testing.T) {
+	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
+	store := func(t *testing.T, text string) string {
+		t.Helper()
+		client := newModuleBotClient()
+		bot := newModuleTestBot(client)
+		chatID := uniqueModuleChatID()
+		t.Cleanup(func() { _ = rules.SetChatRules(chatID, "") })
+		chat := gotgbot.Chat{Id: chatID, Type: "supergroup", Title: "Rules Chat"}
+		if err := rulesModule.setRules(bot, newModuleMessageContext(bot, chat, admin, text)); err != ext.EndGroups {
+			t.Fatalf("setRules() error = %v, want EndGroups", err)
+		}
+		if calls := client.callsFor("sendMessage"); len(calls) != 1 {
+			t.Fatalf("sendMessage calls = %d, want one answer", len(calls))
+		}
+		return rules.GetChatRulesInfo(chatID).Rules
+	}
+
+	if got := store(t, "/setrules\nRules"); got != "Rules" {
+		t.Errorf("a one-word first line: stored rules = %q, want %q", got, "Rules")
+	}
+	if got := store(t, "/setrules\tBe kind"); got != "Be kind" {
+		t.Errorf("a tab after the command: stored rules = %q, want %q", got, "Be kind")
+	}
+	got := store(t, "/setrules\n1. Be nice\n2. No spam")
+	if !strings.HasPrefix(got, "1") || !strings.Contains(got, "Be nice") || !strings.HasSuffix(got, "No spam") {
+		t.Errorf("a numbered list on new lines: stored rules = %q, want the whole list from its \"1.\"", got)
+	}
+}

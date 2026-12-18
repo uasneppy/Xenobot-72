@@ -6487,6 +6487,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   checks `staffUntilTooClose` inside its own paced unit in `executeStaffUndoCall` (`TestStaffUndoRestoreTimeRanOut`);
   `decideStaffUndo` already skips an end date within `staffUndoMinRemaining` (120 s), so the guard only catches a
   pacer wait or 429 retry that ran it down.
+- The text of a command (`content.CommandText`, `command_args.go`, review B7): `/setrules`, `/setwelcome` and
+  `/setgoodbye` read their text from the MarkdownV2 form of the message after the command word, and the command word
+  ends at the first white space of any kind (a space, a line break, a tab), where `ctx.Args()` and `commandArgs` end it
+  too; the white space after it is dropped. Never cut it with `strings.SplitN(text, " ", 2)`: a text that starts on a new
+  line then loses everything before its first space while the bot answers that it saved. `setRawText` uses it for both
+  greeting commands and, applied twice, for the reply form of `/setwelcome`, `/save` and `/filter` with two or more
+  arguments (the text after the first argument). `TestCommandText`, `TestSetRawText`, `TestExtractWelcomeTextOnNewLine`
+  (`content_test.go`) and `TestSetRulesKeepsTextThatStartsOnNewLine` (`rules_command_test.go`).
 - Greeting media types (Phase 12): `db.ANIMATION` (9) is a GIF saved by `/setwelcome`, `/setgoodbye` or the message
   editor's media part, stored with the animation's file ID and sent with `sendAnimation`. Only the greeting extraction
   returns it: `extractGreetingMedia` (animation first, then `extractMediaFromReply`) sits behind `ExtractWelcome` and

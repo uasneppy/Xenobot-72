@@ -347,23 +347,21 @@ func setRawText(msg *gotgbot.Message, args []string, rawText *string) {
 	replyMsg := msg.ReplyToMessage
 	if replyMsg == nil {
 		if msg.Text == "" && msg.Caption != "" {
-			parts := strings.SplitN(msg.OriginalCaptionMDV2(), " ", 2)
-			if len(parts) >= 2 {
-				*rawText = parts[1]
+			if text := CommandText(msg.OriginalCaptionMDV2()); text != "" {
+				*rawText = text
 			}
 		} else if msg.Text != "" && msg.Caption == "" {
-			parts := strings.SplitN(msg.OriginalMDV2(), " ", 2)
-			if len(parts) >= 2 {
-				*rawText = parts[1]
+			if text := CommandText(msg.OriginalMDV2()); text != "" {
+				*rawText = text
 			}
 		}
 	} else {
 		if replyMsg.Text == "" && replyMsg.Caption != "" {
 			*rawText = replyMsg.OriginalCaptionMDV2()
 		} else if replyMsg.Caption == "" && len(args) >= 2 {
-			parts := strings.SplitN(msg.OriginalMDV2(), " ", 3)
-			if len(parts) >= 3 {
-				*rawText = parts[2]
+			// The text after the command word and the first argument.
+			if text := CommandText(CommandText(msg.OriginalMDV2())); text != "" {
+				*rawText = text
 			}
 		} else {
 			*rawText = replyMsg.OriginalMDV2()
