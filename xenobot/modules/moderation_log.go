@@ -33,7 +33,9 @@ const (
 	modLogPerMinute    = 10
 	modLogCounterTTL   = 2 * time.Hour
 	modLogSkipTTL      = 24 * time.Hour
-	modLogSendTimeout  = 10 * time.Second
+	// modLogPostTimeout bounds everything one action's post does over the network, summary and post
+	// together, so a post never holds a handler longer than the record's write does.
+	modLogPostTimeout = modRecordTimeout
 	modLogSkipChatsKey = "xenobot:mod:logskip:chats"
 )
 
@@ -78,7 +80,8 @@ func modLogSkipKey(chatID int64) string {
 }
 
 // modPostLog posts one action to the group's log channel, unless the category is off, no channel is
-// linked or the automatic cap is reached.
+// linked or the automatic cap is reached. The first post of a minute takes the skipped actions of
+// earlier minutes with it, as one summary line before it.
 func modPostLog(b *gotgbot.Bot, e modEntry, id int64) {
 	auto := e.ActorKind == modrecords.ActorRule || e.ActorKind == modrecords.ActorAI
 	category := logchannels.CategoryAdmin
@@ -86,25 +89,32 @@ func modPostLog(b *gotgbot.Bot, e modEntry, id int64) {
 		category = logchannels.CategoryAutomated
 	}
 	channelID, header, ok := actionlog.Destination(e.Chat, category)
-	if !ok || (auto && !modLogAdmit(e.Chat.Id, e.Action)) {
+	if !ok {
 		return
 	}
-	tr := modLogTranslator(e.Chat.Id)
+	ctx, cancel := context.WithTimeout(context.Background(), modLogPostTimeout)
+	defer cancel()
+	admit, first := true, false
 	if auto {
-		modLogSummary(context.Background(), b, e.Chat.Id, channelID, header, tr)
+		admit, first = modLogAdmit(ctx, e.Chat.Id, e.Action)
 	}
-	modLogSend(context.Background(), b, e.Chat.Id, e.TargetID, channelID, header+modLogText(tr, e, id, auto))
+	if !admit {
+		return
+	}
+	tr := modLogTranslator(ctx, e.Chat.Id)
+	if first {
+		modLogSummary(ctx, b, e.Chat.Id, channelID, header, tr)
+	}
+	modLogSend(ctx, b, e.Chat.Id, e.TargetID, channelID, header+modLogText(ctx, tr, e, id, auto))
 }
 
 // modLogTranslator speaks the group's language.
-func modLogTranslator(chatID int64) *i18n.Translator {
-	ctx, cancel := context.WithTimeout(context.Background(), modRecordTimeout)
-	defer cancel()
+func modLogTranslator(ctx context.Context, chatID int64) *i18n.Translator {
 	return i18n.MustNewTranslator(lang.GetGroupLanguage(ctx, chatID))
 }
 
 // modLogText is the post without the channel's header.
-func modLogText(tr *i18n.Translator, e modEntry, id int64, auto bool) string {
+func modLogText(ctx context.Context, tr *i18n.Translator, e modEntry, id int64, auto bool) string {
 	tag := "#"
 	if auto {
 		tag = "#AUTO_"
@@ -116,6 +126,9 @@ func modLogText(tr *i18n.Translator, e modEntry, id int64, auto bool) string {
 	}
 
 	line("modlog_user", i18n.TranslationParams{"user": modLogTarget(e)})
+	if admin := modLogAdmin(tr, e); admin != "" {
+		line("modlog_admin", i18n.TranslationParams{"admin": admin})
+	}
 	if key, ok := modLogRuleKeys[e.Source]; ok {
 		rule, _ := tr.GetString(key)
 		line("modlog_rule", i18n.TranslationParams{"rule": rule})
@@ -128,7 +141,7 @@ func modLogText(tr *i18n.Translator, e modEntry, id int64, auto bool) string {
 		line("modlog_reason", i18n.TranslationParams{"reason": html.EscapeString(reason)})
 	}
 	if e.Until > 0 {
-		until := formatChatTime(time.Unix(e.Until, 0), chatClockOf(e.Chat.Id), "02.01.2006 15:04")
+		until := formatChatTime(time.Unix(e.Until, 0), chatClock(ctx, e.Chat.Id), "02.01.2006 15:04")
 		line("modlog_until", i18n.TranslationParams{"until": until})
 	}
 	if id > 0 {
@@ -152,26 +165,50 @@ func modLogTarget(e modEntry) string {
 	return formatting.MentionHtml(e.TargetID, shown) + " (" + code + ")"
 }
 
-// modLogSend posts to the log channel, bounded by modLogSendTimeout. userID is 0 for a summary.
+// modLogAdmin names who acted in an admin post: a mention of the admin, "an admin" for an anonymous
+// one (whose account is never shown) and nobody for a Staff Group, a rule or AI.
+func modLogAdmin(tr *i18n.Translator, e modEntry) string {
+	switch {
+	case e.ActorKind == modrecords.ActorAnonAdmin:
+		word, _ := tr.GetString("eventmsg_admin_anon")
+		return html.EscapeString(word)
+	case e.ActorKind == modrecords.ActorAdmin && e.Actor != nil:
+		name := []rune(memberReqStripBidi(e.Actor.FirstName))
+		if len(name) == 0 {
+			return "<code>" + strconv.FormatInt(e.Actor.Id, 10) + "</code>"
+		}
+		return formatting.MentionHtml(e.Actor.Id, string(name[:min(len(name), memberReqNameCap)]))
+	}
+	return ""
+}
+
+// modLogSend posts to the log channel within ctx. userID is 0 for a summary. A post Telegram failed
+// or refused (the helper answers no message and no error) leaves one Warn line.
 func modLogSend(ctx context.Context, b *gotgbot.Bot, chatID, userID, channelID int64, text string) {
-	ctx, cancel := context.WithTimeout(ctx, modLogSendTimeout)
-	defer cancel()
-	if _, err := helpers.SendMessageWithErrorHandlingContext(ctx, b, channelID, text, &gotgbot.SendMessageOpts{
+	sent, err := helpers.SendMessageWithErrorHandlingContext(ctx, b, channelID, text, &gotgbot.SendMessageOpts{
 		ParseMode:          formatting.HTML,
 		LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
-	}); err != nil {
-		log.Warnf("[ModRecord] the log post of chat %d, user %d failed: %s", chatID, userID, escalationErrClass(err))
+	})
+	if err == nil && sent != nil {
+		return
 	}
+	class := "refused"
+	if err != nil {
+		class = escalationErrClass(err)
+	}
+	log.Warnf("[ModRecord] the log post of chat %d, user %d failed: %s", chatID, userID, class)
 }
 
 // modLogAdmit counts one automatic post in the group's current minute. Over the cap it counts the
-// action for the summary instead and reports false. With no Redis, or on a Redis error, it admits.
-func modLogAdmit(chatID int64, action string) bool {
+// action for the summary instead and does not admit it. first marks the minute's first post, the only
+// one that may take the summary, so a summary never leaves in the minute that skipped its actions.
+// With no Redis, or on a Redis error, it admits.
+func modLogAdmit(ctx context.Context, chatID int64, action string) (admit, first bool) {
 	client := modLogRedis()
 	if client == nil {
-		return true
+		return true, false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
+	ctx, cancel := context.WithTimeout(ctx, raidRedisTimeout)
 	defer cancel()
 	key := modLogCountKey(chatID, modLogNow().Unix()/60)
 	var count *redis.IntCmd
@@ -179,8 +216,11 @@ func modLogAdmit(chatID int64, action string) bool {
 		count = pipe.Incr(ctx, key)
 		pipe.Expire(ctx, key, modLogCounterTTL)
 		return nil
-	}); err != nil || count.Val() <= modLogPerMinute {
-		return true
+	}); err != nil {
+		return true, false
+	}
+	if n := count.Val(); n <= modLogPerMinute {
+		return true, n == 1
 	}
 	// The hash is written before the chat joins the set: modLogTake removes in the other order, so
 	// a count added between the two is never left without its chat in the set.
@@ -191,7 +231,7 @@ func modLogAdmit(chatID int64, action string) bool {
 		pipe.Expire(ctx, modLogSkipChatsKey, modLogSkipTTL)
 		return nil
 	})
-	return err != nil
+	return err != nil, false
 }
 
 // modLogTakeScript reads and deletes a group's skipped counts in one step, so one replica posts them.
@@ -221,7 +261,9 @@ func modLogTake(ctx context.Context, client *redis.Client, chatID int64) map[str
 	return counts
 }
 
-// modLogSummary posts the group's skipped actions as one line, when there are any.
+// modLogSummary posts the group's skipped actions as one line, when there are any. The counts are
+// deleted before the send, on purpose: a failed send loses that summary rather than ever repeating
+// it, and the records themselves are stored.
 func modLogSummary(ctx context.Context, b *gotgbot.Bot, chatID, channelID int64, header string, tr *i18n.Translator) {
 	client := modLogRedis()
 	if client == nil {
@@ -249,8 +291,8 @@ func modLogSummary(ctx context.Context, b *gotgbot.Bot, chatID, channelID int64,
 	modLogSend(ctx, b, chatID, 0, channelID, header+text)
 }
 
-// modFlushLogSummaries posts the summary of every group that has skipped posts waiting. A group
-// whose channel or category is gone loses its counts.
+// modFlushLogSummaries posts the summary of every group that has skipped posts waiting. A group with
+// no destination keeps its counts until they expire, so a failed database read deletes nothing.
 //
 //nolint:unused // the hourly sweep calls it (Phase 51, Task 7)
 func modFlushLogSummaries(ctx context.Context, b *gotgbot.Bot) {
@@ -276,9 +318,10 @@ func modFlushLogSummaries(ctx context.Context, b *gotgbot.Bot) {
 		chat := &gotgbot.Chat{Id: chatID, Type: "supergroup", Title: chats.GetChatSettings(chatID).ChatName}
 		channelID, header, ok := actionlog.Destination(chat, logchannels.CategoryAutomated)
 		if !ok {
-			modLogTake(ctx, client, chatID)
 			continue
 		}
-		modLogSummary(ctx, b, chatID, channelID, header, modLogTranslator(chatID))
+		postCtx, done := context.WithTimeout(ctx, modLogPostTimeout)
+		modLogSummary(postCtx, b, chatID, channelID, header, modLogTranslator(postCtx, chatID))
+		done()
 	}
 }

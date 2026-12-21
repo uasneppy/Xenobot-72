@@ -3,6 +3,7 @@ package modules
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -91,13 +92,27 @@ func (s *modLogSite) rule(target int64, action string) modEntry {
 	}
 }
 
+// deadlineBotClient notes the deadline of every send.
+type deadlineBotClient struct {
+	*moduleBotClient
+	deadlines []time.Time
+}
+
+func (c *deadlineBotClient) RequestWithContext(ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts) (json.RawMessage, error) {
+	if method == "sendMessage" {
+		deadline, _ := ctx.Deadline()
+		c.deadlines = append(c.deadlines, deadline)
+	}
+	return c.moduleBotClient.RequestWithContext(ctx, token, method, params, opts)
+}
+
 func TestRecordModeration(t *testing.T) {
 	t.Run("an admin action is stored and posted", func(t *testing.T) {
 		s := newModLogSite(t)
 		target, admin := uniqueLinkOwnerID(), uniqueLinkOwnerID()
 		until := time.Date(2026, 12, 22, 9, 30, 0, 0, time.UTC).Unix()
 		id := recordModeration(s.bot, modEntry{
-			Chat: &s.chat, TargetID: target, TargetName: "A<b>&", Actor: &gotgbot.User{Id: admin},
+			Chat: &s.chat, TargetID: target, TargetName: "A<b>&", Actor: &gotgbot.User{Id: admin, FirstName: "Bo\u202e<ss>"},
 			ActorKind: modrecords.ActorAdmin, Action: modrecords.ActionMute, Source: modrecords.SourceCommand,
 			Reason: "x<b>& {id}", Until: until, MessageID: 77,
 		})
@@ -112,8 +127,9 @@ func TestRecordModeration(t *testing.T) {
 			t.Fatalf("row = %+v", r)
 		}
 		want := s.header() + fmt.Sprintf("#MUTE\nUser: <a href=\"tg://user?id=%d\">A&lt;b&gt;&amp;</a> (<code>%d</code>)\n"+
+			"Admin: <a href=\"tg://user?id=%d\">Bo&lt;ss&gt;</a>\n"+
 			"Reason: x&lt;b&gt;&amp; {id}\nUntil: %s\nRecord: #%d",
-			target, target, formatChatTime(time.Unix(until, 0), chatClockOf(s.chat.Id), "02.01.2006 15:04"), id)
+			target, target, admin, formatChatTime(time.Unix(until, 0), chatClockOf(s.chat.Id), "02.01.2006 15:04"), id)
 		if got := s.posts(); len(got) != 1 || got[0] != want {
 			t.Fatalf("posts = %q\nwant %q", got, want)
 		}
@@ -207,9 +223,50 @@ func TestRecordModeration(t *testing.T) {
 		}
 	})
 
+	t.Run("an admin post says who acted only as far as it may", func(t *testing.T) {
+		s := newModLogSite(t)
+		tapper := &gotgbot.User{Id: uniqueLinkOwnerID(), FirstName: "Tapper"}
+		for _, kind := range []string{modrecords.ActorAnonAdmin, modrecords.ActorStaff} {
+			e := s.rule(uniqueLinkOwnerID(), modrecords.ActionBan)
+			e.ActorKind, e.Source, e.Actor = kind, modrecords.SourceCommand, tapper
+			recordModeration(s.bot, e)
+		}
+		posts := s.posts()
+		if len(posts) != 2 || !strings.Contains(posts[0], "\nAdmin: an admin\n") || strings.Contains(posts[1], "Admin:") {
+			t.Fatalf("posts = %q", posts)
+		}
+		for _, post := range posts {
+			if strings.Contains(post, "Tapper") || strings.Contains(post, strconv.FormatInt(tapper.Id, 10)) {
+				t.Fatalf("post names the tapper: %q", post)
+			}
+		}
+	})
+
+	t.Run("a refused and a failed post each leave one warning", func(t *testing.T) {
+		for name, sendErr := range map[string]error{
+			"refused": errors.New("Bad Request: need administrator rights in the channel chat"),
+			"failed":  errors.New("secret-telegram-text"),
+		} {
+			s := newModLogSite(t)
+			target := uniqueLinkOwnerID()
+			s.client.errors["sendMessage"] = sendErr
+			var buf bytes.Buffer
+			previous := log.StandardLogger().Out
+			log.SetOutput(&buf)
+			recordModeration(s.bot, s.rule(target, modrecords.ActionMute))
+			log.SetOutput(previous)
+			out := buf.String()
+			if len(s.posts()) != 1 || strings.Count(out, `"level":"warning"`) != 1 ||
+				!strings.Contains(out, strconv.FormatInt(s.chat.Id, 10)) ||
+				!strings.Contains(out, strconv.FormatInt(target, 10)) || strings.Contains(out, "secret-telegram-text") {
+				t.Errorf("%s: posts = %d, log = %q", name, len(s.posts()), out)
+			}
+		}
+	})
+
 	t.Run("every word exists in every language", func(t *testing.T) {
 		withRealLocales(t)
-		keys := []string{"modlog_user", "modlog_rule", "modlog_reason", "modlog_until", "modlog_record", "modlog_more"}
+		keys := []string{"modlog_user", "modlog_rule", "modlog_reason", "modlog_until", "modlog_record", "modlog_more", "modlog_admin"}
 		for _, key := range modLogRuleKeys {
 			keys = append(keys, key)
 		}
@@ -278,6 +335,47 @@ func TestModerationLogCap(t *testing.T) {
 		}
 		if left := s.mr.Keys(); strings.Contains(strings.Join(left, " "), "logskip") {
 			t.Fatalf("keys left = %v", left)
+		}
+	})
+
+	t.Run("only the first post of a minute takes the summary", func(t *testing.T) {
+		s := newModLogSite(t)
+		s.mr.HSet(modLogSkipKey(s.chat.Id), modrecords.ActionMute, "3")
+		if err := s.mr.Set(modLogCountKey(s.chat.Id, s.now.Unix()/60), "1"); err != nil {
+			t.Fatal(err)
+		}
+		recordModeration(s.bot, s.rule(uniqueLinkOwnerID(), modrecords.ActionKick))
+		if posts := s.posts(); len(posts) != 1 || !strings.Contains(posts[0], "#AUTO_KICK") {
+			t.Fatalf("posts = %q, want the kick alone", posts)
+		}
+	})
+
+	t.Run("the summary and the post share one 2 s deadline", func(t *testing.T) {
+		s := newModLogSite(t)
+		client := &deadlineBotClient{moduleBotClient: s.client}
+		s.bot.BotClient = client
+		s.mr.HSet(modLogSkipKey(s.chat.Id), modrecords.ActionMute, "3")
+		start := time.Now()
+		recordModeration(s.bot, s.rule(uniqueLinkOwnerID(), modrecords.ActionKick))
+		d := client.deadlines
+		if len(d) != 2 || d[0].IsZero() || !d[0].Equal(d[1]) || d[0].After(start.Add(3*time.Second)) {
+			t.Fatalf("send deadlines = %v, start %v", d, start)
+		}
+	})
+
+	t.Run("a flush with no destination keeps the counts", func(t *testing.T) {
+		s := newModLogSite(t)
+		flood(s)
+		if err := logchannels.SetCategory(s.chat.Id, logchannels.CategoryAutomated, false); err != nil {
+			t.Fatal(err)
+		}
+		modFlushLogSummaries(context.Background(), s.bot)
+		if err := logchannels.SetCategory(s.chat.Id, logchannels.CategoryAutomated, true); err != nil {
+			t.Fatal(err)
+		}
+		modFlushLogSummaries(context.Background(), s.bot)
+		if posts := s.posts(); len(posts) != 11 || posts[10] != s.header()+"and 2 more: 1 delete, 1 mute" {
+			t.Fatalf("posts = %q, want the summary", posts[10:])
 		}
 	})
 

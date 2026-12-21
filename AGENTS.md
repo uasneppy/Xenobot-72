@@ -4526,10 +4526,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   keeps its first 500 runes. Read fresh, never cached, never in backup, copy or reset. `practice` rows are left out of
   `ListForTarget`, `CountForTarget` and `ListForMember`. Times are stored in UTC.
 - `recordModeration` (`moderation_record.go`) is called only after Telegram confirmed an action; it stores the row (2 s bound) and,
-  unless `SkipLog`, posts to the log channel (`moderation_log.go`): rule and AI actions under `automated`, the rest under `admin`,
-  never naming an admin. Automatic posts are capped at 10 per group per minute (`xenobot:mod:log:{<chat>}:<minute>`, 2 h); the
+  unless `SkipLog`, posts to the log channel (`moderation_log.go`): rule and AI actions under `automated`, the rest under `admin`.
+  An admin-category post names the acting admin ("an admin" for an anonymous one, never the account; nobody for staff). All the
+  network work of one post shares one 2 s deadline. Automatic posts are capped at 10 per group per minute (`xenobot:mod:log:{<chat>}:<minute>`, 2 h); the
   rest are counted in `xenobot:mod:logskip:{<chat>}` (with the set `xenobot:mod:logskip:chats`, 24 h) and leave as one summary
-  line, posted by the next automatic post or `modFlushLogSummaries`. Without Redis every post is made. A failed store or post is
+  line, posted by the first automatic post of a later minute or by `modFlushLogSummaries` (which leaves the counts of a group with
+  no destination; counts are deleted before the send). Without Redis every post is made. A failed store or a failed or refused post is
   one Warn line with IDs and an error class.
 - `UpdateRecord` skips zero values. Use `UpdateRecordWithZeroValues` to write `false`/`0`/`""`. Both return
   `gorm.ErrRecordNotFound` when no row matched.
