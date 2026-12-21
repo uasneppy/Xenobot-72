@@ -391,7 +391,11 @@ func exportBlacklistsData(chatID int64) (*BlacklistsBackup, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := &BlacklistsBackup{Entries: entries}
+	options, err := findChatSetting[models.ChatFilterOptions](chatID)
+	if err != nil {
+		return nil, err
+	}
+	result := &BlacklistsBackup{Entries: entries, CatchDisguised: options != nil && options.CatchDisguised}
 	if len(entries) > 0 {
 		result.BlacklistMode = entries[0].Action
 	}
@@ -761,7 +765,14 @@ func importBlacklists(tx *gorm.DB, chatID int64, payload interface{}, report *Im
 	if err := replaceChatRows(tx, chatID, data.Entries); err != nil {
 		return nil, err
 	}
-	return []string{cacheKey("blacklist", chatID)}, nil
+	var options *models.ChatFilterOptions
+	if data.CatchDisguised {
+		options = &models.ChatFilterOptions{ChatID: chatID, CatchDisguised: true, UpdatedAt: time.Now()}
+	}
+	if err := replaceChatSetting(tx, chatID, options); err != nil {
+		return nil, fmt.Errorf("restore filter options: %w", err)
+	}
+	return []string{cacheKey("blacklist", chatID), cacheKey("filter_options", chatID)}, nil
 }
 
 func importCaptcha(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
@@ -1238,7 +1249,11 @@ func clearApprovals(tx *gorm.DB, chatID int64) ([]string, error) {
 }
 
 func clearBlacklists(tx *gorm.DB, chatID int64) ([]string, error) {
-	return []string{cacheKey("blacklist", chatID)}, replaceChatRows[models.BlacklistSettings](tx, chatID, nil)
+	if err := replaceChatSetting[models.ChatFilterOptions](tx, chatID, nil); err != nil {
+		return nil, err
+	}
+	keys := []string{cacheKey("blacklist", chatID), cacheKey("filter_options", chatID)}
+	return keys, replaceChatRows[models.BlacklistSettings](tx, chatID, nil)
 }
 
 func clearCaptcha(tx *gorm.DB, chatID int64) ([]string, error) {

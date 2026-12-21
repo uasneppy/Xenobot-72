@@ -4585,6 +4585,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `gorm.ErrRecordNotFound` when no row matched.
 - Check `TableName()` before raw SQL: `ConnectionSettings→connection` (per user), `ConnectionChatSettings→
   connection_settings` (per chat), `AdminSettings→admin`, `DisableSettings→disable`.
+- `chat_filter_options` (migration `20261222120000_add_filter_options.sql`, Phase 52; `xenobot/db/filteropts`) holds one row per chat of word
+  filter switches, today `catch_disguised` (**Catch disguised words**); no row means off. Read through `cache.CacheKey("filter_options", chat)`,
+  listed in `skipLocal`; `SetCatchDisguised` upserts and drops the key. The blacklists backup module carries it as `catch_disguised`
+  (`omitempty`): an import replaces it, a reset deletes the row. The same migration adds `ai_spam_settings.delete_images` (default false).
 
 ## Migrations
 

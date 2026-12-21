@@ -177,6 +177,8 @@ type BlacklistsBackup struct {
 	Settings      *models.BlacklistSettings  `json:"settings,omitempty"`
 	BlacklistMode string                     `json:"blacklist_mode,omitempty"`
 	Entries       []models.BlacklistSettings `json:"entries,omitempty"`
+	// CatchDisguised is the Catch disguised words switch; absent means off.
+	CatchDisguised bool `json:"catch_disguised,omitempty"`
 }
 
 type CaptchaBackup = SettingBackup[models.CaptchaSettings]

@@ -61,6 +61,7 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	require.NoError(t, db.DB.Create(&models.BlacklistSettings{
 		ChatId: srcChat, Word: "scam", Action: "tban", ActionSecs: 86400, Reason: "custom reason",
 	}).Error)
+	require.NoError(t, db.DB.Create(&models.ChatFilterOptions{ChatID: srcChat, CatchDisguised: true}).Error)
 	require.NoError(t, db.DB.Create(&models.CaptchaSettings{
 		ChatID: srcChat, Enabled: true, CaptchaMode: "text", Timeout: 9,
 		FailureAction: "mute", MaxAttempts: 8,
@@ -313,6 +314,7 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	assert.Equal(t, "tban", blacklistsData.Entries[0].Action)
 	assert.Equal(t, 86400, blacklistsData.Entries[0].ActionSecs)
 	assert.Equal(t, "custom reason", blacklistsData.Entries[0].Reason)
+	assert.True(t, blacklistsData.CatchDisguised)
 
 	captchaData, err := exportCaptchaData(dstChat)
 	require.NoError(t, err)
