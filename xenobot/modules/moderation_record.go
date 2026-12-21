@@ -1,0 +1,84 @@
+package modules
+
+import (
+	"context"
+	"time"
+
+	"github.com/PaulSonOfLars/gotgbot/v2"
+	log "github.com/sirupsen/logrus"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
+)
+
+// The record of moderation actions (Phase 51): every punishment site hands what it did to
+// recordModeration, which stores one row and posts one line to the group's log channel
+// (moderation_log.go). A site calls it only after Telegram confirmed the action.
+
+// modRecordTimeout bounds the store of one record, so a slow database never holds a punishment up.
+const modRecordTimeout = 2 * time.Second
+
+// modRecordAdd stores one record. It is a variable so a test can fail or watch the write.
+var modRecordAdd = modrecords.Add
+
+// modEntry is one moderation action as a site reports it.
+type modEntry struct {
+	Chat         *gotgbot.Chat
+	TargetID     int64
+	TargetIsChat bool
+	TargetName   string        // may be empty; used in the log post only
+	Actor        *gotgbot.User // nil for rule, ai
+	ActorKind    string
+	Action       string
+	Source       string
+	Reason       string
+	Until        int64 // unix seconds, 0 for none
+	MessageID    int64
+	SkipLog      bool // the site already posts its own log line
+}
+
+// modActionOf is the recorded action of an automatic punishment: a timed mute or ban is recorded as
+// mute or ban, its end date saying that it is timed.
+//
+//nolint:unused // the automatic punishment sites call it (Phase 51, Task 5)
+func modActionOf(p autoPunishment) string {
+	switch p.Action {
+	case "tmute":
+		return modrecords.ActionMute
+	case "tban":
+		return modrecords.ActionBan
+	}
+	return p.Action
+}
+
+// recordModeration stores one action and, unless e.SkipLog, posts it to the log channel. It returns
+// the record's ID, 0 when it was not stored; the post is made all the same. A failure changes
+// nothing about the punishment and leaves one Warn line with the IDs and the error's class.
+//
+//nolint:unused // the punishment sites call it (Phase 51, Tasks 4 and 5)
+func recordModeration(b *gotgbot.Bot, e modEntry) int64 {
+	if e.Chat == nil {
+		return 0
+	}
+	rec := modrecords.Record{
+		ChatID: e.Chat.Id, TargetID: e.TargetID, TargetIsChat: e.TargetIsChat, ActorKind: e.ActorKind,
+		Action: e.Action, Source: e.Source, Reason: e.Reason, MessageID: e.MessageID,
+	}
+	if e.Actor != nil {
+		rec.ActorID = e.Actor.Id
+	}
+	if e.Until > 0 {
+		until := time.Unix(e.Until, 0)
+		rec.UntilAt = &until
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), modRecordTimeout)
+	id, err := modRecordAdd(ctx, rec)
+	cancel()
+	if err != nil {
+		id = 0
+		log.Warnf("[ModRecord] an action in chat %d on user %d was not stored: %s", e.Chat.Id, e.TargetID, escalationErrClass(err))
+	}
+	if !e.SkipLog && b != nil {
+		modPostLog(b, e, id)
+	}
+	return id
+}

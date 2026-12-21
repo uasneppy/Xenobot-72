@@ -4525,6 +4525,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   decision. `actor_kind`, `action` and `source` are validated in Go (no `CHECK`, so a new value needs no migration) and `reason`
   keeps its first 500 runes. Read fresh, never cached, never in backup, copy or reset. `practice` rows are left out of
   `ListForTarget`, `CountForTarget` and `ListForMember`. Times are stored in UTC.
+- `recordModeration` (`moderation_record.go`) is called only after Telegram confirmed an action; it stores the row (2 s bound) and,
+  unless `SkipLog`, posts to the log channel (`moderation_log.go`): rule and AI actions under `automated`, the rest under `admin`,
+  never naming an admin. Automatic posts are capped at 10 per group per minute (`xenobot:mod:log:{<chat>}:<minute>`, 2 h); the
+  rest are counted in `xenobot:mod:logskip:{<chat>}` (with the set `xenobot:mod:logskip:chats`, 24 h) and leave as one summary
+  line, posted by the next automatic post or `modFlushLogSummaries`. Without Redis every post is made. A failed store or post is
+  one Warn line with IDs and an error class.
 - `UpdateRecord` skips zero values. Use `UpdateRecordWithZeroValues` to write `false`/`0`/`""`. Both return
   `gorm.ErrRecordNotFound` when no row matched.
 - Check `TableName()` before raw SQL: `ConnectionSettings→connection` (per user), `ConnectionChatSettings→
