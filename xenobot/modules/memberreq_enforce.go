@@ -620,6 +620,9 @@ func memberReqPunish(ctx context.Context, b *gotgbot.Bot, c memberReqCase, user 
 	if outcome == memberReqNotApplied {
 		return memberReqResult{Outcome: outcome, Hold: hold}
 	}
+	if warn != nil {
+		defer warn.recordLimit(b, user.FirstName) // after the notice
+	}
 	if memberReqAnnounce(ctx, b, c, tr, user, hold, warn) {
 		// The mute was lifted again because its notice could not be delivered: the member is
 		// free, so the join entry welcomes them (Q4).

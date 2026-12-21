@@ -5,9 +5,11 @@ import (
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 )
 
 // The record of moderation actions (Phase 51): every punishment site hands what it did to
@@ -36,10 +38,35 @@ type modEntry struct {
 	SkipLog      bool // the site already posts its own log line
 }
 
+// byAdmin fills in who took an action from the update that asked for it: the acting admin, or for an
+// anonymous admin no account at all. A post that needs a name the site does not have takes the
+// stored one.
+func byAdmin(ctx *ext.Context, user *gotgbot.User, e modEntry) modEntry {
+	if actorIsAnonymous(ctx) {
+		e.ActorKind = modrecords.ActorAnonAdmin
+	} else {
+		e.ActorKind, e.Actor = modrecords.ActorAdmin, user
+	}
+	if e.TargetName == "" && !e.SkipLog {
+		_, e.TargetName, _ = extraction.GetUserInfo(e.TargetID)
+	}
+	return e
+}
+
+// recordLimit records the warn limit action of res as its own row, when one took effect. Every caller
+// of applyWarn defers it before it records the warn itself, so the two read in the order they
+// happened.
+func (res warnApplyResult) recordLimit(b *gotgbot.Bot, targetName string) {
+	if res.limit == nil {
+		return
+	}
+	e := *res.limit
+	e.TargetName = targetName
+	recordModeration(b, e)
+}
+
 // modActionOf is the recorded action of an automatic punishment: a timed mute or ban is recorded as
 // mute or ban, its end date saying that it is timed.
-//
-//nolint:unused // the automatic punishment sites call it (Phase 51, Task 5)
 func modActionOf(p autoPunishment) string {
 	switch p.Action {
 	case "tmute":
@@ -53,8 +80,6 @@ func modActionOf(p autoPunishment) string {
 // recordModeration stores one action and, unless e.SkipLog, posts it to the log channel. It returns
 // the record's ID, 0 when it was not stored; the post is made all the same. A failure changes
 // nothing about the punishment and leaves one Warn line with the IDs and the error's class.
-//
-//nolint:unused // the punishment sites call it (Phase 51, Tasks 4 and 5)
 func recordModeration(b *gotgbot.Bot, e modEntry) int64 {
 	if e.Chat == nil {
 		return 0

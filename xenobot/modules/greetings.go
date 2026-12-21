@@ -26,6 +26,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lockdown"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/memberreq"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
@@ -1388,7 +1389,15 @@ func (m moduleStruct) joinRequestHandler(b *gotgbot.Bot, ctx *ext.Context) error
 			}
 		}
 	case "ban":
-		if _, err = chat.BanMember(b, joinUser.Id, nil); err != nil {
+		_, banErr := chat.BanMember(b, joinUser.Id, nil)
+		if banErr == nil {
+			// Deferred: the record follows the edit and the answer.
+			defer recordModeration(b, byAdmin(ctx, &user, modEntry{
+				Chat: chat, TargetID: joinUser.Id, TargetName: joinUser.FirstName,
+				Action: modrecords.ActionBan, Source: modrecords.SourceCommand,
+			}))
+		}
+		if err = banErr; err != nil {
 			if helpers.IsExpectedTelegramError(err) {
 				log.Debugf("[Greetings] Expected error banning user %d in chat %d: %v", joinUser.Id, chat.Id, err)
 			} else {

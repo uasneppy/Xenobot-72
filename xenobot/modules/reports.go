@@ -17,6 +17,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/connections"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reports"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
@@ -602,8 +603,10 @@ func (moduleStruct) markResolvedButtonHandler(b *gotgbot.Bot, ctx *ext.Context) 
 		}
 	}
 
+	entry := modEntry{Chat: chat, TargetID: userId, Source: modrecords.SourceReport}
 	switch action {
 	case "kick":
+		entry.Action = modrecords.ActionKick
 		replyQuery, _ = tr.GetString("reports_success_kick")
 		kickedText, _ := tr.GetString("reports_user_kicked")
 		actionBy, _ := tr.GetString("reports_action_by", i18n.TranslationParams{"s": formatting.MentionHtml(user.Id, user.FirstName)})
@@ -613,6 +616,7 @@ func (moduleStruct) markResolvedButtonHandler(b *gotgbot.Bot, ctx *ext.Context) 
 			return err
 		}
 	case "ban":
+		entry.Action = modrecords.ActionBan
 		replyQuery, _ = tr.GetString("reports_success_ban")
 		bannedText, _ := tr.GetString("reports_user_banned")
 		actionBy, _ := tr.GetString("reports_action_by", i18n.TranslationParams{"s": formatting.MentionHtml(user.Id, user.FirstName)})
@@ -628,14 +632,24 @@ func (moduleStruct) markResolvedButtonHandler(b *gotgbot.Bot, ctx *ext.Context) 
 		deletedText, _ := tr.GetString("reports_message_deleted")
 		actionBy, _ := tr.GetString("reports_action_by", i18n.TranslationParams{"s": formatting.MentionHtml(user.Id, user.FirstName)})
 		replyText = fmt.Sprintf("%s\n%s", deletedText, actionBy)
-		if err := helpers.DeleteMessageWithErrorHandling(b, chat.Id, msgId); err != nil {
+		deleted, err := helpers.DeleteMessageReporting(b, chat.Id, msgId)
+		if err != nil {
 			log.Error(err)
 			return err
+		}
+		if deleted {
+			entry.Action, entry.MessageID = modrecords.ActionDelete, msgId
+			entry.TargetIsChat = chat_status.IsChannelId(userId)
 		}
 	case "resolved":
 		replyQuery, _ = tr.GetString("reports_resolved_success")
 		replyText, _ = tr.GetString("reports_resolved_by", i18n.TranslationParams{"s": formatting.MentionHtml(user.Id, user.FirstName)})
 	}
+	// Deferred: the record follows the edit and the answer, and is made even when they fail.
+	if entry.Action != "" {
+		defer recordModeration(b, byAdmin(ctx, user, entry))
+	}
+
 	_, _, err = msg.EditText(b, &gotgbot.EditMessageTextOpts{Text: replyText, ChatId: chat.Id,
 		ParseMode: formatting.HTML})
 	if err != nil {

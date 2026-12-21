@@ -4533,6 +4533,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   line, posted by the first automatic post of a later minute or by `modFlushLogSummaries` (which leaves the counts of a group with
   no destination; counts are deleted before the send). Without Redis every post is made. A failed store or a failed or refused post is
   one Warn line with IDs and an error class.
+- Manual record sites: a site fills the actor with `byAdmin` (an anonymous admin gets no account) and defers
+  `recordModeration` until after its reply or edit. A moderation command sets `moderationCommand.recordAs` and its `execute` sets
+  `target.applied` once Telegram confirmed (the record posts nothing: `actionlog.Admin` already does). `applyWarn` builds the
+  `warnlimit` row whenever the limit action took effect and every caller of it defers `res.recordLimit` before recording the warn
+  itself. A message Telegram says is already gone (`helpers.DeleteMessageReporting`) is not recorded. `/kickme`, `/banme`,
+  `/unbanall` and `/resetallwarns` are not recorded.
 - `UpdateRecord` skips zero values. Use `UpdateRecordWithZeroValues` to write `false`/`0`/`""`. Both return
   `gorm.ErrRecordNotFound` when no row matched.
 - Check `TableName()` before raw SQL: `ConnectionSettings→connection` (per user), `ConnectionChatSettings→

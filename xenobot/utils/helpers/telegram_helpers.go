@@ -12,7 +12,14 @@ import (
 )
 
 func DeleteMessageWithErrorHandling(bot *gotgbot.Bot, chatId, messageId int64) error {
-	_, err := bot.DeleteMessage(chatId, messageId, nil)
+	_, err := DeleteMessageReporting(bot, chatId, messageId)
+	return err
+}
+
+// DeleteMessageReporting is DeleteMessageWithErrorHandling that also says whether Telegram deleted the
+// message: a message already gone or that cannot be deleted is deleted false with no error.
+func DeleteMessageReporting(bot *gotgbot.Bot, chatId, messageId int64) (deleted bool, err error) {
+	_, err = bot.DeleteMessage(chatId, messageId, nil)
 	if err != nil {
 		errStr := err.Error()
 		if strings.Contains(errStr, "message to delete not found") ||
@@ -22,11 +29,11 @@ func DeleteMessageWithErrorHandling(bot *gotgbot.Bot, chatId, messageId int64) e
 				"message_id": messageId,
 				"error":      errStr,
 			}).Debug("Message already deleted or can't be deleted")
-			return nil
+			return false, nil
 		}
-		return errors.Wrapf(err, "failed to delete message %d in chat %d", messageId, chatId)
+		return false, errors.Wrapf(err, "failed to delete message %d in chat %d", messageId, chatId)
 	}
-	return nil
+	return true, nil
 }
 
 func IsPermissionError(errStr string) bool {
