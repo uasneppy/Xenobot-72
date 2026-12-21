@@ -799,12 +799,22 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	markUpdateModerated(ctx)
 	deleted, _ := helpers.DeleteMessageReporting(b, chat.Id, msg.MessageId)
 	filled := fmt.Sprintf(reason, i)
+	record := modEntry{
+		Chat: chat, TargetID: user.Id(), TargetIsChat: !user.IsUser(), TargetName: user.Name(),
+		ActorKind: modrecords.ActorRule, Source: modrecords.SourceBlacklist, Reason: filled, MessageID: msg.MessageId,
+	}
+	// acted says a punishment took effect or a warn was stored. Without it a confirmed delete is all the
+	// rule did, and is what gets recorded.
+	acted := false
+	defer func() { recordRuleDelete(b, record, deleted && !acted) }()
 	if matched.Action == "warn" {
 		if user.IsAnonymousChannel() {
 			return ext.ContinueGroups
 		}
 
+		takeRuleActed(ctx)
 		err := warnsModule.warnThisUser(b, ctx, user.Id(), filled, "warn", warnSourceAuto)
+		acted = takeRuleActed(ctx)
 		if err != nil {
 			if !errors.Is(err, ext.EndGroups) && !errors.Is(err, ext.ContinueGroups) {
 				log.Error(err)
@@ -814,15 +824,7 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.ContinueGroups
 	}
 	p := autoPunishment{Action: matched.Action, Secs: matched.ActionSecs}
-	record := modEntry{
-		Chat: chat, TargetID: user.Id(), TargetIsChat: !user.IsUser(), TargetName: user.Name(),
-		ActorKind: modrecords.ActorRule, Source: modrecords.SourceBlacklist, Reason: filled, MessageID: msg.MessageId,
-	}
 	if !autoActionEffective(p.Action, p.Secs) {
-		if deleted {
-			record.Action = modrecords.ActionDelete
-			recordModeration(b, record)
-		}
 		// none, a timed action stored with no duration and a stored action the watcher applies
 		// nothing for post nothing (D-08).
 		return ext.ContinueGroups
@@ -839,6 +841,7 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	if !notice {
 		return ext.ContinueGroups
 	}
+	acted = true
 	err = blacklistNotice(b, ctx, user, applied, filled)
 	record.Action, record.Until = modActionOf(applied), applied.Until
 	recordModeration(b, record)

@@ -150,6 +150,7 @@ func resetForwardBlockState(t *testing.T) {
 		forwardBlockAuthMemo.reset()
 		forwardBlockPunished.reset()
 		forwardBlockNoticed.reset()
+		forwardBlockRecorded.reset()
 		for i := range forwardBlockWarnGates {
 			forwardBlockWarnGates[i].mu.Lock()
 			forwardBlockWarnGates[i].last = nil

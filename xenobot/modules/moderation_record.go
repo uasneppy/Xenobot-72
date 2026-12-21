@@ -83,6 +83,33 @@ func modRecordChat(chatID int64) *gotgbot.Chat {
 	return &gotgbot.Chat{Id: chatID, Type: "supergroup", Title: chats.GetChatSettings(chatID).ChatName}
 }
 
+// ruleActedKey marks, in the update's data, that a rule's punishment took effect or its warn was
+// stored. A rule whose delete was confirmed and that left no mark records the delete alone.
+const ruleActedKey = "modRuleActed"
+
+func markRuleActed(ctx *ext.Context) {
+	if ctx.Data == nil {
+		ctx.Data = map[string]any{}
+	}
+	ctx.Data[ruleActedKey] = true
+}
+
+// takeRuleActed reports the mark and removes it, so the next rule on the update starts clean.
+func takeRuleActed(ctx *ext.Context) bool {
+	acted, _ := ctx.Data[ruleActedKey].(bool)
+	delete(ctx.Data, ruleActedKey)
+	return acted
+}
+
+// recordRuleDelete records e as a delete when the rule's only effect was the confirmed delete.
+func recordRuleDelete(b *gotgbot.Bot, e modEntry, deleteOnly bool) {
+	if !deleteOnly {
+		return
+	}
+	e.Action, e.Until = modrecords.ActionDelete, 0
+	recordModeration(b, e)
+}
+
 // recordStaffAction records what a Staff Group run, an action or its undo, did in one linked group,
 // read from the group's result. until is the end date of a ban or a mute, 0 for none. The staff log
 // post exists already, so none is made here.
@@ -91,6 +118,9 @@ func recordStaffAction(b *gotgbot.Bot, card *staffActionCard, res staffGroupResu
 		Chat: &gotgbot.Chat{Id: res.Link.GroupChatID}, TargetID: card.Target,
 		Actor: &gotgbot.User{Id: card.Issuer}, ActorKind: modrecords.ActorStaff,
 		Source: modrecords.SourceStaff, Reason: card.Reason, SkipLog: true,
+	}
+	if card.Kind == staffKindUndo {
+		e.Reason = "" // the card carries the undone action's reason, which is not the undo's
 	}
 	switch res.Reason {
 	case staffReasonBanned, staffReasonBannedNotInGroup, staffReasonBannedRestrictionLost, staffReasonUndoneBanRestored:

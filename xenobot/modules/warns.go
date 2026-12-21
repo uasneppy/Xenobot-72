@@ -448,6 +448,7 @@ func (moduleStruct) warnThisUser(b *gotgbot.Bot, ctx *ext.Context, userId int64,
 		}
 		if source != warnSourceManual {
 			// A rule's warn names the message it matched.
+			markRuleActed(ctx)
 			entry.ActorKind, entry.MessageID = modrecords.ActorRule, msg.MessageId
 			defer recordModeration(b, entry)
 		} else {

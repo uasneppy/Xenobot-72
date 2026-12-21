@@ -4,6 +4,7 @@ package modules
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
@@ -16,8 +17,10 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/antiflood"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/blacklists"
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/escalation"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/memberreq"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
@@ -134,7 +137,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 		{name: "kick", action: "kick", want: []string{"kick blacklist rule 0"}},
 		{name: "delete only", action: "none", want: []string{"delete blacklist rule 0"}},
 		{name: "delete refused", action: "none", fail: "deleteMessage"},
-		{name: "ban refused", action: "ban", fail: "banChatMember"},
+		{name: "ban refused", action: "ban", fail: "banChatMember", want: []string{"delete blacklist rule 0"}},
 		{name: "warn", action: "warn", want: []string{"warn blacklist rule 0"}},
 	} {
 		t.Run("blacklist "+tc.name, func(t *testing.T) {
@@ -155,6 +158,50 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 			if len(rows) != 0 && (rows[0].MessageID != 101 || rows[0].Reason != "Blacklisted word: 'spam'") {
 				t.Fatalf("row message %d reason %q", rows[0].MessageID, rows[0].Reason)
 			}
+		})
+	}
+
+	// A deleted message with no punishment and no stored warn is a delete row.
+	for _, tc := range []struct {
+		name, action string
+		secs         int
+		channel      bool
+		setup        func(*testing.T, *botSite)
+		want         []string
+	}{
+		{name: "no restrict right", action: "mute", setup: autoNoRestrict, want: []string{"delete blacklist rule 0"}},
+		{name: "mute of a channel", action: "mute", channel: true, want: []string{"delete blacklist rule 0"}},
+		{name: "timed mute of a channel", action: "tmute", secs: 3600, channel: true, want: []string{"delete blacklist rule 0"}},
+		{name: "end date refused", action: "tmute", secs: 60, setup: autoEndRefused, want: []string{"delete blacklist rule 0"}},
+		{name: "warn of a channel", action: "warn", channel: true, want: []string{"delete blacklist rule 0"}},
+		{name: "warn never stored", action: "warn", setup: autoMemberUnreadable, want: []string{"delete blacklist rule 0"}},
+		{name: "only the notice failed", action: "mute", setup: func(_ *testing.T, s *botSite) {
+			s.client.errors["sendMessage"] = autoRefused()
+		}, want: []string{"mute blacklist rule 0"}},
+	} {
+		t.Run("blacklist "+tc.name, func(t *testing.T) {
+			s := site(t)
+			if tc.setup != nil {
+				tc.setup(t, s)
+			}
+			t.Cleanup(func() {
+				if err := blacklists.RemoveAllBlacklist(s.chat.Id); err != nil {
+					t.Errorf("RemoveAllBlacklist: %v", err)
+				}
+			})
+			if err := blacklists.AddBlacklist(s.chat.Id, "spam"); err != nil {
+				t.Fatalf("AddBlacklist: %v", err)
+			}
+			if _, err := blacklists.SetBlacklistActionTimedContext(context.Background(), s.chat.Id, tc.action, tc.secs); err != nil {
+				t.Fatalf("SetBlacklistActionTimedContext: %v", err)
+			}
+			// The watcher's answer differs by path; the record is what is checked.
+			_ = blacklistsModule.blacklistWatcher(s.bot, noticeGoldenMessage(s, 101, "this has spam inside", tc.channel))
+			target := user
+			if tc.channel {
+				target = noticeGoldenChannel.Id
+			}
+			autoRows(t, s.chat.Id, target, tc.want...)
 		})
 	}
 
@@ -192,12 +239,59 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 		autoRows(t, env.group, album("none").Id, "delete fwdblock rule 0")
 		autoRows(t, env.group, album("warn").Id, "warn fwdblock rule 0")
 
-		env.setAction("ban")
-		env.fake.script("banChatMember", env.group, autoRefused())
-		refused := env.member()
-		env.forward(refused)
-		autoRows(t, env.group, refused.Id)
+		// Warn rows and punishment and delete rows carry the same reason.
+		warned, _ := manualRows(t, env.group, album("warn").Id)
+		for _, action := range []string{"mute", "none"} {
+			rows, _ := manualRows(t, env.group, album(action).Id)
+			if len(rows) != 1 || rows[0].Reason == "" || rows[0].Reason != warned[0].Reason {
+				t.Fatalf("%s rows = %+v, want the reason %q", action, rows, warned[0].Reason)
+			}
+		}
+
+		// A message that was already gone is not recorded; its notice is posted as before.
+		env.setAction("none")
+		env.fake.script("deleteMessage", env.group,
+			staffFakeError(400, "Bad Request: message to delete not found"))
+		gone := env.member()
+		sent := len(env.fake.sentTo(env.group))
+		env.forward(gone)
+		autoRows(t, env.group, gone.Id)
+		if len(env.fake.sentTo(env.group)) != sent+1 {
+			t.Fatal("the deletion notice of a message already gone was not posted as before")
+		}
 	})
+
+	for _, tc := range []struct {
+		name, action string
+		setup        func(*testing.T, *fwdWatchEnv, gotgbot.User)
+	}{
+		{name: "no restrict right", action: "mute", setup: func(t *testing.T, env *fwdWatchEnv, _ gotgbot.User) {
+			env.bot.BotClient = autoNoRestrictClient{env.bot.BotClient}
+		}},
+		{name: "punishment refused", action: "ban", setup: func(_ *testing.T, env *fwdWatchEnv, _ gotgbot.User) {
+			env.fake.script("banChatMember", env.group, autoRefused())
+		}},
+		{name: "end date refused", action: "mute", setup: func(t *testing.T, env *fwdWatchEnv, _ gotgbot.User) {
+			escalationLadder(t, env.group, escalation.Step{Action: "tmute", Secs: 60})
+			autoEndRefused(t, nil)
+		}},
+		{name: "warn never stored", action: "warn", setup: func(_ *testing.T, env *fwdWatchEnv, member gotgbot.User) {
+			env.bot.BotClient = autoUnreadableClient{env.bot.BotClient, member.Id}
+		}},
+	} {
+		t.Run("forward blocklist "+tc.name, func(t *testing.T) {
+			env := newFwdWatchEnv(t, tc.action)
+			manualRecordsCleanup(t, env.group)
+			member := env.member()
+			tc.setup(t, env, member)
+			for range 3 {
+				update := env.forwardUpdate(env.groupChat, &member, channelOrigin(env.source))
+				update.Message.MediaGroupId = "album-" + strconv.FormatInt(member.Id, 10)
+				env.process(update)
+			}
+			autoRows(t, env.group, member.Id, "delete fwdblock rule 0")
+		})
+	}
 
 	t.Run("requirement", func(t *testing.T) {
 		env := newScreenGoldenMreqEnv(t)
@@ -294,7 +388,10 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 		autoRows(t, refused, staffTestTarget)
 
 		env.runUndo(presser, msgID, action.ID)
-		autoRows(t, done, staffTestTarget, banned, fmt.Sprintf("unban staff staff %d", presser.Id))
+		undone := autoRows(t, done, staffTestTarget, banned, fmt.Sprintf("unban staff staff %d", presser.Id))
+		if undone[1].Reason != "" {
+			t.Fatalf("undo row reason = %q, want none", undone[1].Reason)
+		}
 		autoRows(t, refused, staffTestTarget)
 		autoRows(t, env.staffChat, staffTestTarget)
 
@@ -306,6 +403,47 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 		env.runUndo(presser, msgID, action.ID)
 		autoRows(t, done, staffTestTarget, banned, fmt.Sprintf("unban staff staff %d", presser.Id),
 			fmt.Sprintf("unban staff staff %d", env.issuer.Id), fmt.Sprintf("ban staff staff %d", presser.Id))
+	})
+
+	until := time.Now().Add(2 * time.Hour).Truncate(time.Second)
+	for _, tc := range []struct {
+		name, command string
+		before        staffFakeMember
+		want          []string
+	}{
+		{name: "ban", command: "/unban 4242", want: []string{"unban", "ban"},
+			before: staffFakeMember{Status: gotgbot.ChatMemberStatusKicked, UntilDate: until.Unix()}},
+		{name: "mute", command: "/unmute 4242", want: []string{"unmute", "mute"},
+			before: staffFakeMember{Status: gotgbot.ChatMemberStatusRestricted, IsMember: true, UntilDate: until.Unix(),
+				Perms: &gotgbot.ChatPermissions{}}},
+	} {
+		t.Run("undo restores a timed "+tc.name, func(t *testing.T) {
+			env := newStaffActionEnv(t, 1)
+			group := env.groups[0]
+			manualRecordsCleanup(t, group)
+			presser := env.undoPresser("Bob")
+			env.fake.setMember(group, staffTestTarget, tc.before)
+			_, msgID := env.startRun(tc.command)
+			env.waitRuns()
+			action, _ := recordOfCard(t, msgID)
+			env.runUndo(presser, msgID, action.ID)
+			rows := autoRows(t, group, staffTestTarget,
+				fmt.Sprintf("%s staff staff %d", tc.want[0], env.issuer.Id),
+				fmt.Sprintf("%s staff staff %d", tc.want[1], presser.Id))
+			if rows[1].UntilAt == nil || !rows[1].UntilAt.Equal(until) {
+				t.Fatalf("restored row ends at %v, want %v", rows[1].UntilAt, until)
+			}
+		})
+	}
+
+	t.Run("requirement mute lifted as undeliverable", func(t *testing.T) {
+		env, member, _ := mreqUndeliverable(t)
+		manualRecordsCleanup(t, env.chat.Id)
+		env.mreqEnforce(env.mreqCase(member))
+		if n := len(env.calls("restrictChatMember")); n != 2 {
+			t.Fatalf("restrictChatMember calls = %d, want the mute and its lift", n)
+		}
+		autoRows(t, env.chat.Id, member.Id)
 	})
 
 	t.Run("lockdown ban is not recorded", func(t *testing.T) {
@@ -340,4 +478,51 @@ func autoFlood(t *testing.T, s *botSite, action string, secs int) error {
 	}
 	_ = antifloodModule.checkFlood(s.bot, noticeGoldenMessage(s, 101, "flood", false))
 	return antifloodModule.checkFlood(s.bot, noticeGoldenMessage(s, 102, "flood", false))
+}
+
+// autoNoRestrictClient answers every member lookup about the bot without its restrict right.
+type autoNoRestrictClient struct{ gotgbot.BotClient }
+
+func (c autoNoRestrictClient) RequestWithContext(
+	ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts,
+) (json.RawMessage, error) {
+	raw, err := c.BotClient.RequestWithContext(ctx, token, method, params, opts)
+	if method == "getChatMember" || method == "getChatAdministrators" {
+		raw = json.RawMessage(strings.ReplaceAll(string(raw), `"can_restrict_members":true`, `"can_restrict_members":false`))
+	}
+	return raw, err
+}
+
+func autoNoRestrict(_ *testing.T, s *botSite) {
+	s.bot.BotClient = autoNoRestrictClient{s.bot.BotClient}
+}
+
+// autoUnreadableClient fails every member lookup about one user, so no warn of them is stored.
+type autoUnreadableClient struct {
+	gotgbot.BotClient
+	user int64
+}
+
+func (c autoUnreadableClient) RequestWithContext(
+	ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts,
+) (json.RawMessage, error) {
+	if method == "getChatMember" && fmt.Sprint(params["user_id"]) == strconv.FormatInt(c.user, 10) {
+		return nil, autoRefused()
+	}
+	return c.BotClient.RequestWithContext(ctx, token, method, params, opts)
+}
+
+func autoMemberUnreadable(_ *testing.T, s *botSite) {
+	s.bot.BotClient = autoUnreadableClient{s.bot.BotClient, noticeGoldenTarget.Id}
+}
+
+// autoEndRefused moves the punishment clock an hour on at every reading, so a short timed
+// punishment's end date is already too close when it is checked and nothing is sent.
+func autoEndRefused(t *testing.T, _ *botSite) {
+	t.Helper()
+	at := time.Now()
+	mreqSwap(t, &punishNow, func() time.Time {
+		at = at.Add(time.Hour)
+		return at
+	})
 }
