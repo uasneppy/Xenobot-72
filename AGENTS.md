@@ -4609,10 +4609,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 
 - Approved users skip antiflood, locks, blacklists, and captcha.
 - `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist and the AI spam filter: `Own` (text,
-  caption, link targets, poll question and options) and `QuotedExternal` (the quote and origin chat title of an
+  caption, link targets, poll question, options, description and quiz explanation) and `QuotedExternal` (the quote and origin chat title of an
   `external_reply` from another chat; a quote of this group, another forum topic included, is never judged). The
-  blacklist matches `MatchText()`; the AI filter sends the quoted part as `message.quoted_external` and only then adds
-  its instruction sentence. `/filter` keeps `buildModerationMatchText`. A request for a message with no poll and no
+  blacklist matches `MatchText()`; the AI filter's own text comes from `aispamMessageText` (not `Own`) and only
+  `QuotedExternal` from the view, sent as `message.quoted_external` and only then adding its instruction sentence. `/filter` keeps `buildModerationMatchText`. A request for a message with no poll and no
   external quote stays byte for byte (`TestAISpamJudgesQuotesAndPolls`).
 - `/lock` and `/unlock` (raw handlers, `lockCommandAuthorized`) decide authority in the connected chat (the group, or the
   connected group in the bot's private chat): an anonymous admin is an admin while the chat's AnonAdmin mode is on and
@@ -7354,7 +7354,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   HTML; the stored-row assertions of those tests were not touched. The rule stands again from that commit on. A second
   exception, dated 2026-11-29: the owner approved re-recording exactly one case, `TestLegacyWarnSettingsRequests`'s
   `mode_unknown_unescaped` (renamed `mode_unknown_escaped`), for MMZ-06: `/setwarnmode` now escapes the unknown word it
-  echoes, so only that case's text changed. The other
+  echoes, so only that case's text changed. A third exception, dated 2026-12-21: the owner approved re-recording the notice
+  text inside `TestLegacyAISpamRequests`'s literals, because `aispam_data_notice` now names polls and quotes from other chats.
+  The other
   Phase 12 families are `TestGreetOnce*` (`greet_once_test.go`),
   `TestGreetingsMediaBelow*` (`greetings_media_below_test.go`), `TestRules*` in `rules_media_send_test.go`,
   `TestSettingsEditMediaBelow*`, `TestSettings*MediaBelow`, `TestSettings*Once`, `TestSettingsEditSwitchGrid` and

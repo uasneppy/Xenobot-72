@@ -52,6 +52,19 @@ func TestModerationViewOf(t *testing.T) {
 			want: moderationView{Own: "Which one?\nred\nblue"},
 		},
 		{
+			name: "poll description and quiz explanation with their link targets",
+			msg: &gotgbot.Message{Chat: chat, Poll: &gotgbot.Poll{
+				Question: "Which one?", Options: []gotgbot.PollOption{{Text: "red"}},
+				Description: "read this", DescriptionEntities: []gotgbot.MessageEntity{
+					{Type: "text_link", Offset: 0, Length: 4, Url: "https://about.example"},
+				},
+				Explanation: "see t.me/answer", ExplanationEntities: []gotgbot.MessageEntity{
+					{Type: "url", Offset: 4, Length: 11},
+				},
+			}},
+			want: moderationView{Own: "Which one?\nred\nread this\nsee t.me/answer\nhttps://about.example\nt.me/answer"},
+		},
+		{
 			name: "external quote of a channel",
 			msg: &gotgbot.Message{
 				Chat: chat, Text: "lol", ExternalReply: externalChannelReply("Cheap Coins"),
@@ -145,6 +158,12 @@ func TestBlacklistJudgesQuotesAndPolls(t *testing.T) {
 		}, true},
 		{"poll option", gotgbot.Message{Poll: &gotgbot.Poll{
 			Question: "Where?", Options: []gotgbot.PollOption{{Text: "home"}, {Text: "casino"}},
+		}}, true},
+		{"poll description", gotgbot.Message{Poll: &gotgbot.Poll{Question: "Where?", Description: "to the casino"}}, true},
+		{"poll explanation link", gotgbot.Message{Poll: &gotgbot.Poll{
+			Question: "Where?", Explanation: "here", ExplanationEntities: []gotgbot.MessageEntity{
+				{Type: "text_link", Offset: 0, Length: 4, Url: "https://casino.example"},
+			},
 		}}, true},
 		{"quote of this group", gotgbot.Message{Text: "lol", Quote: quote}, false},
 	} {
@@ -293,4 +312,99 @@ func TestAISpamJudgesQuotesAndPolls(t *testing.T) {
 			t.Errorf("instructions = %q", got)
 		}
 	})
+
+	t.Run("poll description and explanation", func(t *testing.T) {
+		body := decode(t, ask(t, gotgbot.Message{Poll: &gotgbot.Poll{
+			Question: "Which one?", Options: []gotgbot.PollOption{{Text: "red"}},
+			Description: "read this", DescriptionEntities: []gotgbot.MessageEntity{
+				{Type: "text_link", Offset: 0, Length: 4, Url: "https://about.example"},
+			},
+			Explanation: "because", ExplanationEntities: []gotgbot.MessageEntity{
+				{Type: "text_link", Offset: 0, Length: 7, Url: "https://answer.example"},
+			},
+		}}))
+		if got := body.State.Message["text"]; got != "Which one?\nred\nread this\nbecause" {
+			t.Errorf("text = %v", got)
+		}
+		if got := fmt.Sprint(body.State.Message["link_domains"]); got != "[about.example answer.example]" {
+			t.Errorf("link_domains = %s", got)
+		}
+	})
+}
+
+// TestAISpamQuoteStaysOutOfHistoryAndIsMirroredApart: what a member quotes from another chat
+// is not their own message, so it never joins their recent texts, and the owner's audit copy
+// labels it and cuts it on its own.
+func TestAISpamQuoteStaysOutOfHistoryAndIsMirroredApart(t *testing.T) {
+	resetAISpamRuntime()
+	withMiniredis(t)
+	const dumpChatID = -100998
+	withAISpamTestConfig(t, "typesafe-test-key", true, dumpChatID)
+
+	var (
+		mu     sync.Mutex
+		bodies []string
+	)
+	withAISpamJevServer(t, func(w http.ResponseWriter, r *http.Request) {
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("reading body: %v", err)
+		}
+		mu.Lock()
+		bodies = append(bodies, string(raw))
+		probability := 0.1
+		if len(bodies) == 1 {
+			probability = 0.99
+		}
+		mu.Unlock()
+		_, _ = w.Write([]byte(aispamDecisionBody(probability, "scam")))
+	})
+
+	client := newModuleBotClient()
+	bot := newModuleTestBot(client)
+	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Quote Chat"}
+	if err := aispam.SetAISpamEnabled(chat.Id, true); err != nil {
+		t.Fatalf("SetAISpamEnabled() error = %v", err)
+	}
+	t.Cleanup(func() {
+		db.DB.Where("chat_id = ?", chat.Id).Delete(&models.AISpamSettings{})
+		db.DB.Where("chat_id = ?", chat.Id).Delete(&models.ChatModRecord{})
+	})
+	dispatcher := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})
+	LoadAISpam(dispatcher)
+
+	sender := gotgbot.User{Id: uniqueLinkOwnerID(), FirstName: "Member"}
+	aispamProcessRawUpdate(t, dispatcher, bot, &gotgbot.Update{UpdateId: 1, Message: &gotgbot.Message{
+		MessageId: 1, Date: 1, Chat: chat, From: &sender,
+		Text:          strings.Repeat("o", aispamMaxMessageLen+100),
+		ExternalReply: externalChannelReply("Cheap Coins"),
+		Quote:         &gotgbot.TextQuote{Text: "quoted bait"},
+	}})
+	waitAISpamChecks()
+	aispamProcessUpdate(t, dispatcher, bot, chat, sender, 2, "a plain follow-up")
+	waitAISpamChecks()
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(bodies) != 2 {
+		t.Fatalf("provider requests = %d, want 2", len(bodies))
+	}
+	if !strings.Contains(bodies[1], "recent_from_sender") || strings.Contains(bodies[1], "quoted bait") ||
+		strings.Contains(bodies[1], "Cheap Coins") {
+		t.Errorf("second request = %s, want the sender's own history and nothing quoted", bodies[1])
+	}
+
+	var mirrors []string
+	for _, call := range client.callsFor("sendMessage") {
+		if fmt.Sprint(call.Params["chat_id"]) == fmt.Sprint(dumpChatID) {
+			mirrors = append(mirrors, fmt.Sprint(call.Params["text"]))
+		}
+	}
+	if len(mirrors) != 1 {
+		t.Fatalf("audit mirrors = %d, want 1", len(mirrors))
+	}
+	own, quoted, found := strings.Cut(mirrors[0], "\n<b>Quoted from another chat:</b>\n")
+	if !found || quoted != "quoted bait\nCheap Coins" || strings.Contains(own, "quoted bait") {
+		t.Errorf("audit mirror = %.120q ... quoted block %q", own, quoted)
+	}
 }

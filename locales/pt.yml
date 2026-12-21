@@ -1751,10 +1751,12 @@ aispam_data_notice: |
   • O título, a descrição, as regras e o idioma do chat
   • O perfil do remetente: dias desde que o bot o viu pela primeira vez, mensagens na última hora, número de advertências
   • O texto ou a legenda da mensagem, os domínios para os quais ela aponta e se é um encaminhamento ou uma resposta
+  • De uma enquete: a pergunta, as opções, a descrição e a explicação do quiz
+  • Se a mensagem cita outro chat: o texto citado, seus links e o título desse chat
   • As poucas mensagens mais recentes do remetente neste chat
 
 
-  Nomes, nomes de usuário, identificadores, números de telefone ou mensagens de outros chats não são enviados.
+  Nomes, nomes de usuário, identificadores e números de telefone não são enviados, e de outros chats vai apenas o que a própria mensagem cita.
 aispam_enabled_success: "✅ O filtro de spam com IA agora está <b>ativado</b>. Mensagens sobre as quais o modelo tem confiança de serem spam serão apagadas."
 aispam_disabled_success: "❌ O filtro de spam com IA agora está <b>desativado</b>."
 aispam_no_key: "❌ Não consigo ativar o filtro de spam com IA: o operador do bot não configurou uma chave de API da TypeSafe. Nada mudou."

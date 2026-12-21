@@ -1761,10 +1761,12 @@ aispam_data_notice: |
   • Judul, deskripsi, aturan, dan bahasa chat
   • Profil pengirim: berapa hari sejak bot pertama kali melihatnya, jumlah pesan dalam satu jam terakhir, jumlah peringatan
   • Teks atau keterangan pesan, domain yang ditautkan, dan apakah pesan diteruskan atau balasan
+  • Untuk polling: pertanyaan, pilihan, deskripsi, dan penjelasan kuis
+  • Jika pesan mengutip chat lain: teks yang dikutip, tautannya, dan judul chat itu
   • Beberapa pesan terbaru pengirim di chat ini
 
 
-  Nama, nama pengguna, ID pengguna, nomor telepon, atau pesan dari chat lain tidak dikirim.
+  Nama, nama pengguna, ID pengguna, dan nomor telepon tidak dikirim, dan dari chat lain hanya apa yang dikutip pesan itu sendiri.
 aispam_enabled_success: "✅ Filter spam AI sekarang <b>aktif</b>. Pesan yang diyakini model sebagai spam akan dihapus."
 aispam_disabled_success: "❌ Filter spam AI sekarang <b>nonaktif</b>."
 aispam_no_key: "❌ Saya tidak dapat mengaktifkan filter spam AI: operator bot belum mengonfigurasi kunci API TypeSafe. Tidak ada yang berubah."

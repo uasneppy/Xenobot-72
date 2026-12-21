@@ -69,8 +69,8 @@ These messages are never sent to the model:
 - Members still solving a captcha challenge.
 - This bot's own commands: a bare `/command`, or `/command@thisbot`. A slash
   message aimed at another bot is judged like any other text.
-- Messages with no text or caption, and messages from bots, channels, anonymous
-  admins or linked channels.
+- Messages with no text, caption, poll or quote from another chat, and messages
+  from bots, channels, anonymous admins or linked channels.
 
 ## What The Model Receives
 
@@ -79,8 +79,9 @@ For each checked message:
 - The chat's title, description, rules and language.
 - The sender's profile: days since the bot first saw them, messages in the last
   hour, warn count.
-- The message text or caption (for a poll, its question and options), the
-  domains it links to, and whether it is a forward or a reply.
+- The message text or caption (for a poll, its question, options, description
+  and quiz explanation), the domains it links to, and whether it is a forward or
+  a reply.
 - If the message quotes another chat: the quoted text, the links in it and that
   chat's title.
 - The sender's few most recent messages in this chat, and how many messages they

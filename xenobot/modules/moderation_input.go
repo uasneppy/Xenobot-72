@@ -12,8 +12,8 @@ import (
 
 // moderationView is what the blacklist and the AI spam filter judge of one message.
 type moderationView struct {
-	// Own is the member's text, caption and link targets, then the poll question and
-	// options, one per line.
+	// Own is the member's text, caption and link targets, then the poll question, options,
+	// description, quiz explanation and their link targets, one per line.
 	Own string
 	// QuotedExternal is the part quoted from another chat, its link targets and that
 	// chat's title. A quote of this group's own messages is never in it, so nobody is
@@ -25,7 +25,8 @@ func moderationViewOf(msg *gotgbot.Message) moderationView {
 	if msg == nil {
 		return moderationView{}
 	}
-	view := moderationView{Own: joinNonEmpty(buildModerationMatchText(msg), moderationPollText(msg.Poll))}
+	own := []string{buildModerationMatchText(msg), moderationPollText(msg.Poll)}
+	view := moderationView{Own: joinNonEmpty(append(own, moderationPollLinks(msg.Poll)...)...)}
 
 	// Telegram also sets external_reply for a reply across topics of one forum, which is
 	// not another chat.
@@ -60,7 +61,8 @@ func externalReplyTitle(reply *gotgbot.ExternalReplyInfo) string {
 	return ""
 }
 
-// moderationPollText is the poll question and its options, one per line.
+// moderationPollText is the poll question, its options, description and quiz explanation,
+// one per line.
 func moderationPollText(poll *gotgbot.Poll) string {
 	if poll == nil {
 		return ""
@@ -69,7 +71,16 @@ func moderationPollText(poll *gotgbot.Poll) string {
 	for _, option := range poll.Options {
 		parts = append(parts, option.Text)
 	}
-	return joinNonEmpty(parts...)
+	return joinNonEmpty(append(parts, poll.Description, poll.Explanation)...)
+}
+
+// moderationPollLinks are the link targets of the poll's description and quiz explanation.
+func moderationPollLinks(poll *gotgbot.Poll) []string {
+	if poll == nil {
+		return nil
+	}
+	links := extractEntityURLs(poll.Description, poll.DescriptionEntities)
+	return append(links, extractEntityURLs(poll.Explanation, poll.ExplanationEntities)...)
 }
 
 // joinNonEmpty joins the parts that hold anything but white space, one per line.

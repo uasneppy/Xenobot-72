@@ -455,8 +455,12 @@ func aispamMirrorDeletion(task aispamTask, verdict *aispamVerdict) {
 		formatting.HtmlEscape(task.userName), task.userID,
 		verdict.DeleteProbability, formatting.HtmlEscape(verdict.Category),
 		formatting.HtmlEscape(verdict.Model), verdict.InputTokens, verdict.OutputTokens,
-		formatting.HtmlEscape(aispamTruncate(joinNonEmpty(task.text, task.quotedExternal), aispamMaxMessageLen)),
+		formatting.HtmlEscape(aispamTruncate(task.text, aispamMaxMessageLen)),
 	)
+	if task.quotedExternal != "" {
+		text += "\n<b>Quoted from another chat:</b>\n" +
+			formatting.HtmlEscape(aispamTruncate(task.quotedExternal, aispamMaxMessageLen))
+	}
 
 	if _, err := helpers.SendMessageWithErrorHandling(task.bot, dump, text, &gotgbot.SendMessageOpts{
 		ParseMode: formatting.HTML,
@@ -871,18 +875,22 @@ func aispamLinkDomains(msg *gotgbot.Message, text string) []string {
 	return aispamHosts(raw)
 }
 
-// aispamViewDomains is aispamLinkDomains followed by the domains of the part quoted from
-// another chat: the links written in it and the targets of the quote's entities.
+// aispamViewDomains is aispamLinkDomains followed by the targets of a poll's links and the
+// domains of the part quoted from another chat: the links written in it and the targets of
+// the quote's entities.
 func aispamViewDomains(msg *gotgbot.Message, text, quoted string) []string {
 	domains := aispamLinkDomains(msg, text)
-	if quoted == "" {
+	extra := moderationPollLinks(msg.Poll)
+	if quoted != "" {
+		extra = append(extra, aispamURLPattern.FindAllString(quoted, -1)...)
+		if msg.Quote != nil {
+			extra = append(extra, extractEntityURLs(msg.Quote.Text, msg.Quote.Entities)...)
+		}
+	}
+	if len(extra) == 0 {
 		return domains
 	}
-	raw := append(domains, aispamURLPattern.FindAllString(quoted, -1)...)
-	if msg.Quote != nil {
-		raw = append(raw, extractEntityURLs(msg.Quote.Text, msg.Quote.Entities)...)
-	}
-	return aispamHosts(raw)
+	return aispamHosts(append(domains, extra...))
 }
 
 // aispamHosts turns link candidates into distinct domains, capped at aispamMaxLinkDomains.
