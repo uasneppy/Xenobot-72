@@ -647,7 +647,9 @@ func (moduleStruct) markResolvedButtonHandler(b *gotgbot.Bot, ctx *ext.Context) 
 	}
 	// Deferred: the record follows the edit and the answer, and is made even when they fail.
 	if entry.Action != "" {
-		defer recordModeration(b, byAdmin(ctx, user, entry))
+		defer func() {
+			recordModeration(b, byAdmin(ctx, user, entry))
+		}()
 	}
 
 	_, _, err = msg.EditText(b, &gotgbot.EditMessageTextOpts{Text: replyText, ChatId: chat.Id,

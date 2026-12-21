@@ -1392,10 +1392,12 @@ func (m moduleStruct) joinRequestHandler(b *gotgbot.Bot, ctx *ext.Context) error
 		_, banErr := chat.BanMember(b, joinUser.Id, nil)
 		if banErr == nil {
 			// Deferred: the record follows the edit and the answer.
-			defer recordModeration(b, byAdmin(ctx, &user, modEntry{
-				Chat: chat, TargetID: joinUser.Id, TargetName: joinUser.FirstName,
-				Action: modrecords.ActionBan, Source: modrecords.SourceCommand,
-			}))
+			defer func() {
+				recordModeration(b, byAdmin(ctx, &user, modEntry{
+					Chat: chat, TargetID: joinUser.Id, TargetName: joinUser.FirstName,
+					Action: modrecords.ActionBan, Source: modrecords.SourceCommand,
+				}))
+			}()
 		}
 		if err = banErr; err != nil {
 			if helpers.IsExpectedTelegramError(err) {

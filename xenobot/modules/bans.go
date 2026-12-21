@@ -782,7 +782,9 @@ func (moduleStruct) restrictButtonHandler(b *gotgbot.Bot, ctx *ext.Context) erro
 
 	// Deferred: the record follows the edit and the answer, and is made even when they fail.
 	entry.TargetName = actionUser.FirstName
-	defer recordModeration(b, byAdmin(ctx, user, entry))
+	defer func() {
+		recordModeration(b, byAdmin(ctx, user, entry))
+	}()
 
 	_, _, err = query.Message.EditText(b, &gotgbot.EditMessageTextOpts{Text: helpText, ParseMode: formatting.HTML})
 	if err != nil {
@@ -1002,7 +1004,9 @@ func (moduleStruct) unrestrictButtonHandler(b *gotgbot.Bot, ctx *ext.Context) er
 	}
 
 	// Deferred: the record follows the edit and the answer, and is made even when they fail.
-	defer recordModeration(b, byAdmin(ctx, user, entry))
+	defer func() {
+		recordModeration(b, byAdmin(ctx, user, entry))
+	}()
 
 	pmCopyMarkGroupActionResolved(chat.Id, msg.GetMessageId())
 	editErr := editUnrestrictMessage(b, msg, ctx.EffectiveMessage, helpText)

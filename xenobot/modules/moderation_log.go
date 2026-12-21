@@ -30,12 +30,12 @@ import (
 // made.
 
 const (
-	modLogPerMinute    = 10
-	modLogCounterTTL   = 2 * time.Hour
-	modLogSkipTTL      = 24 * time.Hour
+	modLogPerMinute  = 10
+	modLogCounterTTL = 2 * time.Hour
+	modLogSkipTTL    = 24 * time.Hour
 	// modLogPostTimeout bounds everything one action's post does over the network, summary and post
 	// together, so a post never holds a handler longer than the record's write does.
-	modLogPostTimeout = modRecordTimeout
+	modLogPostTimeout  = modRecordTimeout
 	modLogSkipChatsKey = "xenobot:mod:logskip:chats"
 )
 

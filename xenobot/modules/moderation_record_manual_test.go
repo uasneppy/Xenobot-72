@@ -18,6 +18,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modtuning"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/warns"
 )
 
@@ -42,6 +43,7 @@ func manualRecordsCleanup(t *testing.T, chatID int64) {
 	t.Cleanup(func() {
 		db.DB.Where("chat_id = ?", chatID).Delete(&models.ChatModRecord{})
 		db.DB.Where("chat_id = ?", chatID).Delete(&models.LogChannel{})
+		db.DB.Where("chat_id = ?", chatID).Delete(&models.ChatManualDefaults{})
 	})
 }
 
@@ -83,6 +85,14 @@ func manualRecordCases() []manualRecordCase {
 			then(t, s)
 		}
 	}
+	withDefault := func(set func(context.Context, int64, int, int64) error, then func(*testing.T, *botSite)) func(*testing.T, *botSite) {
+		return func(t *testing.T, s *botSite) {
+			if err := set(context.Background(), s.chat.Id, 3600, admin); err != nil {
+				t.Fatalf("set the default duration: %v", err)
+			}
+			then(t, s)
+		}
+	}
 	id := strconv.FormatInt(user, 10)
 	warnRow := row("warn", "command")[0]
 	limit := func(mode string) func(*testing.T, *botSite) {
@@ -98,6 +108,12 @@ func manualRecordCases() []manualRecordCase {
 
 	return []manualRecordCase{
 		{name: "ban", run: command(bansModule.ban, "/ban spam", true, false), target: user, want: row("ban", "command"), reason: "spam"},
+		{name: "ban with a default duration", run: withDefault(modtuning.SetDefaultBanSecs,
+			command(bansModule.ban, "/ban spam", true, false)), target: user, want: row("ban", "command"), reason: "spam",
+			until: time.Hour},
+		{name: "mute with a default duration", run: withDefault(modtuning.SetDefaultMuteSecs,
+			command(mutesModule.mute, "/mute noise", true, false)), target: user, want: row("mute", "command"), reason: "noise",
+			until: time.Hour},
 		{name: "ban channel", run: command(bansModule.ban, "/ban -1001234567890", true, true), target: channel,
 			want: row("ban", "command"), channel: true},
 		{name: "ban channel without reply does nothing", run: command(bansModule.ban, "/ban -1001234567890", false, false), target: channel},
@@ -247,8 +263,20 @@ func TestManualActionsAreRecorded(t *testing.T) {
 				posts = append(posts, fmt.Sprint(c.Params["text"]))
 			}
 		}
-		if len(posts) != 1 || !strings.Contains(posts[0], "#WARN") || strings.Contains(posts[0], strconv.FormatInt(botSiteAdmin.Id, 10)) {
-			t.Fatalf("log posts = %q, want one #WARN post without the admin's account", posts)
+		if len(posts) != 1 || !strings.Contains(posts[0], "#WARN") || strings.Contains(posts[0], botSiteAdmin.FirstName) ||
+			strings.Contains(posts[0], strconv.FormatInt(botSiteAdmin.Id, 10)) {
+			t.Fatalf("log posts = %q, want one #WARN post without the admin's name or account", posts)
+		}
+
+		// The pipeline commands take the same mark from the update.
+		ctx = s.commandCtx("/kick spam", true, false)
+		markAnonymousActor(ctx)
+		if err := bansModule.kick(s.bot, ctx); err != ext.EndGroups {
+			t.Fatalf("/kick error = %v", err)
+		}
+		want := []string{"warn command anon_admin 0", "kick command anon_admin 0"}
+		if _, got := manualRows(t, s.chat.Id, botSiteTarget.Id); !slices.Equal(got, want) {
+			t.Fatalf("rows = %q, want %q", got, want)
 		}
 	})
 }

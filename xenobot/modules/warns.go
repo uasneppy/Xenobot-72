@@ -437,7 +437,9 @@ func (moduleStruct) warnThisUser(b *gotgbot.Bot, ctx *ext.Context, userId int64,
 			if reply := extraction.ReplyTarget(msg); warnType == "dwarn" && reply != nil {
 				entry.MessageID = reply.MessageId
 			}
-			defer recordModeration(b, byAdmin(ctx, ctx.EffectiveUser, entry))
+			defer func() {
+				recordModeration(b, byAdmin(ctx, ctx.EffectiveUser, entry))
+			}()
 		}
 	}
 	if err != nil {
@@ -852,9 +854,11 @@ func (moduleStruct) rmWarnButton(b *gotgbot.Bot, ctx *ext.Context) error {
 	} else if removed {
 		temp, _ := tr.GetString("warns_removed_by")
 		replyText = fmt.Sprintf(temp, formatting.MentionHtml(user.Id, user.FirstName))
-		defer recordModeration(b, byAdmin(ctx, user, modEntry{
-			Chat: chat, TargetID: userId, Action: modrecords.ActionUnwarn, Source: modrecords.SourceCommand,
-		}))
+		defer func() {
+			recordModeration(b, byAdmin(ctx, user, modEntry{
+				Chat: chat, TargetID: userId, Action: modrecords.ActionUnwarn, Source: modrecords.SourceCommand,
+			}))
+		}()
 	} else {
 		replyText, _ = tr.GetString("warns_no_warns_to_remove")
 	}
@@ -1021,9 +1025,11 @@ func (moduleStruct) resetWarns(b *gotgbot.Bot, ctx *ext.Context) error {
 		text, _ = tr.GetString("error_generic")
 	} else if removed {
 		text, _ = tr.GetString("warns_reset_success")
-		defer recordModeration(b, byAdmin(ctx, user, modEntry{
-			Chat: chat, TargetID: userId, Action: modrecords.ActionResetWarns, Source: modrecords.SourceCommand,
-		}))
+		defer func() {
+			recordModeration(b, byAdmin(ctx, user, modEntry{
+				Chat: chat, TargetID: userId, Action: modrecords.ActionResetWarns, Source: modrecords.SourceCommand,
+			}))
+		}()
 	} else {
 		text, _ = tr.GetString("warns_no_warns_to_remove")
 	}
@@ -1214,9 +1220,11 @@ func (moduleStruct) removeWarn(b *gotgbot.Bot, ctx *ext.Context) error {
 	} else if removed {
 		temp, _ := tr.GetString("warns_removed_by")
 		replyText = fmt.Sprintf(temp, formatting.MentionHtml(user.Id, user.FirstName))
-		defer recordModeration(b, byAdmin(ctx, user, modEntry{
-			Chat: chat, TargetID: userId, Action: modrecords.ActionUnwarn, Source: modrecords.SourceCommand,
-		}))
+		defer func() {
+			recordModeration(b, byAdmin(ctx, user, modEntry{
+				Chat: chat, TargetID: userId, Action: modrecords.ActionUnwarn, Source: modrecords.SourceCommand,
+			}))
+		}()
 	} else {
 		replyText, _ = tr.GetString("warns_no_warns_to_remove")
 	}
