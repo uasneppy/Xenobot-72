@@ -209,6 +209,15 @@ func TestModRecordLists(t *testing.T) {
 			t.Errorf("ListForMember %s = %v, want %v", tc.name, got, tc.want)
 		}
 	}
+
+	// Rows of one instant: the one stored later comes first.
+	tied := newUser()
+	first := add(t, record(chat, tied, ActionWarn, now))
+	second := add(t, record(chat, tied, ActionMute, now))
+	rows, err := ListForTarget(ctx, chat, tied, 0, 10)
+	if got := ids(t, rows, err); !slices.Equal(got, []int64{second, first}) {
+		t.Errorf("ListForTarget of tied rows = %v, want %v", got, []int64{second, first})
+	}
 }
 
 // TestListForMemberFilters proves the filters run in the query: newer rows of other actions and
@@ -266,6 +275,11 @@ func TestModRecordDeleteOlderThan(t *testing.T) {
 	kept := add(t, record(chat, target, ActionWarn, cutoff.Add(time.Hour)))
 	atCutoff := add(t, record(chat, target, ActionWarn, cutoff))
 
+	for _, limit := range []int{0, -1} {
+		if n, err := DeleteOlderThan(ctx, cutoff, limit); err != nil || n != 0 {
+			t.Errorf("DeleteOlderThan with limit %d = %d, %v, want nothing removed", limit, n, err)
+		}
+	}
 	for _, want := range []int64{2, 1, 0} {
 		n, err := DeleteOlderThan(ctx, cutoff, 2)
 		if err != nil {

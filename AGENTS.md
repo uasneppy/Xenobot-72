@@ -870,7 +870,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     `chat_forgetme_done` when any existed, `chat_forgetme_nothing` when none did and `chat_forgetme_failed` when any delete fails (since
     Phase 47, P47-07, all three texts name the birthday and the activity days in all 8 languages, or speak of "your data" for the failed
     one, so a member is never told less was deleted than was; the `/forgetme` line of `chat_help_msg` is unchanged, P47-09). Before the deletes it writes the member's forget marker (`chatMarkForgotten`, Phase 38 review CR-01), so a notes writer queued or running across the command writes nothing back: the writer reads the marker at its start, again right before it writes (it refuses when the marker is at or after the source message's Telegram date, `chatMemoryTask.sentAt`, or cannot be read) and once more after it wrote, deleting the member's notes and follow-ups again when the marker is there (`TestChatMemoryForgetRace`). Since Phase 47 it also writes the birthday forget marker (`chatMarkBirthdayForgotten`, the `:forgotb:` key, P47-07), which only the birthday greeting reads. Group lore names nobody and is not touched. The disclosure is `settings_chat_memory_notice` on page `p` and a paragraph
-    of `chat_help_msg` in all 8 languages.
+    of `chat_help_msg` in all 8 languages. Since Phase 51 the moderation records are the one thing it keeps, and it says so (Data section).
   - **P46-02 (/memories):** every member may run `/memories` (`chat_memories_view.go`, `helpers.WrapCommand`, `Disableable`, checks its
     own name, whatever the owner's switches say, like `/forgetme`) to see and prune the notes kept about them. The notes are shown only in the
     member's own private chat (`/memories` there, or the `/start mem_<chat ID>` deep link, `RegisterDeepLinkHandler("mem_", ...)`, strict
@@ -4525,6 +4525,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   decision. `actor_kind`, `action` and `source` are validated in Go (no `CHECK`, so a new value needs no migration) and `reason`
   keeps its first 500 runes. Read fresh, never cached, never in backup, copy or reset. `practice` rows are left out of
   `ListForTarget`, `CountForTarget` and `ListForMember`. Times are stored in UTC.
+- Record upkeep (`moderation_upkeep.go`): records are kept 365 days. The hourly staff sweep, under its lock and context, deletes
+  older ones (1,000 a batch, at most 20 batches a cycle) and calls `modFlushLogSummaries`, after the links and whatever happens to
+  them; no loop or drain of its own. `onMigrateMessage` moves every group's records to the new chat ID, in both directions.
+  `/forgetme` leaves records alone and its three answers and `chat_help_msg` line say the moderation history is kept.
 - `recordModeration` (`moderation_record.go`) is called only after Telegram confirmed an action; it stores the row (2 s bound) and,
   unless `SkipLog`, posts to the log channel (`moderation_log.go`): rule and AI actions under `automated`, the rest under `admin`.
   An admin-category post names the acting admin ("an admin" for an anonymous one, never the account; nobody for staff). All the

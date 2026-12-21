@@ -22,10 +22,23 @@ var showsUpForgetMeWords = map[string][]string{
 	"uk": {"нотатки", "перепитування", "й нагадування"},
 }
 
+// showsUpKeptHistory is, per language, the words that tell a member /forgetme leaves the moderation history (Phase 51).
+var showsUpKeptHistory = map[string]string{
+	"en": "moderation history",
+	"es": "historial de moderación",
+	"fr": "historique de modération",
+	"hi": "मॉडरेशन इतिहास",
+	"id": "riwayat moderasi",
+	"pt": "histórico de moderação",
+	"ru": "стория модерации",
+	"uk": "сторія модерації",
+}
+
 // TestShowsUpHelpTexts holds the help texts Phase 39 changed, in every language. The Presence help names the three
 // reaction commands, /settings and the Gestures page by the page's own title, so a member can learn that 🫡 asks for a
 // private reminder (the design's risk that 🫡 is used socially), and it fits one message. The /forgetme line of
-// chat_help_msg names what the command deletes, and chat_help_msg still fits one message.
+// chat_help_msg names what the command deletes, chat_help_msg still fits one message, and that line and the command's
+// three answers say the moderation history is kept.
 func TestShowsUpHelpTexts(t *testing.T) {
 	for _, lang := range staffLocales {
 		data := loadStaffLocale(t, lang)
@@ -62,6 +75,20 @@ func TestShowsUpHelpTexts(t *testing.T) {
 		for _, want := range words {
 			if !strings.Contains(line, want) {
 				t.Errorf("%s: the /forgetme line %q does not name %q", lang, line, want)
+			}
+		}
+		kept := showsUpKeptHistory[lang]
+		if kept == "" {
+			t.Errorf("%s: showsUpKeptHistory has no row", lang)
+			continue
+		}
+		texts := map[string]string{"the /forgetme line": line}
+		for _, key := range []string{"chat_forgetme_done", "chat_forgetme_nothing", "chat_forgetme_failed"} {
+			texts[key], _ = data[key].(string)
+		}
+		for name, text := range texts {
+			if !strings.Contains(strings.ToLower(text), kept) {
+				t.Errorf("%s: %s %q does not say the moderation history is kept", lang, name, text)
 			}
 		}
 		if total := lockdownHelpLength(help); total > lockdownHelpTelegramLimit {

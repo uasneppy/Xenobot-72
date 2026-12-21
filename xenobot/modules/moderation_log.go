@@ -292,8 +292,6 @@ func modLogSummary(ctx context.Context, b *gotgbot.Bot, chatID, channelID int64,
 
 // modFlushLogSummaries posts the summary of every group that has skipped posts waiting. A group with
 // no destination keeps its counts until they expire, so a failed database read deletes nothing.
-//
-//nolint:unused // the hourly sweep calls it (Phase 51, Task 7)
 func modFlushLogSummaries(ctx context.Context, b *gotgbot.Bot) {
 	client := modLogRedis()
 	if client == nil || b == nil {

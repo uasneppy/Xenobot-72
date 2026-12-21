@@ -193,6 +193,9 @@ func runStaffSweep(ctx context.Context, b *gotgbot.Bot) staffSweepReport {
 		return staffSweepReport{}
 	}
 	report := staffSweepReport{Ran: true}
+	// The moderation records' upkeep shares the lock and the context. It is deferred so that it runs
+	// after the links, whatever happens to them, and can never stop their sweep.
+	defer sweepModRecords(ctx, b)
 
 	orphans, err := staff.DeleteOrphanLinks()
 	if err != nil {

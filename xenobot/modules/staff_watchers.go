@@ -24,11 +24,12 @@ var staffWatchersModule = moduleStruct{
 	handlerGroup: -3,
 }
 
-// onMigrateMessage re-keys a Staff Group and its links when Telegram announces
-// that a chat changed its ID. Telegram sends migrate_to_chat_id in the old chat
-// and migrate_from_chat_id in the new one, in an unspecified order, so both are
-// handled by the idempotent staff.RekeyChat. The watcher never replies and
-// always returns ext.ContinueGroups.
+// onMigrateMessage re-keys a Staff Group and its links, and every group's
+// moderation records, when Telegram announces that a chat changed its ID.
+// Telegram sends migrate_to_chat_id in the old chat and migrate_from_chat_id in
+// the new one, in an unspecified order, so both are handled by the idempotent
+// rekeyModRecords and staff.RekeyChat. The watcher never replies and always
+// returns ext.ContinueGroups.
 func (moduleStruct) onMigrateMessage(_ *gotgbot.Bot, ctx *ext.Context) error {
 	defer error_handling.RecoverFromPanic("onMigrateMessage", "StaffWatchers")
 
@@ -38,12 +39,14 @@ func (moduleStruct) onMigrateMessage(_ *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	if msg.MigrateToChatId != 0 {
+		rekeyModRecords(msg.Chat.Id, msg.MigrateToChatId)
 		if _, err := staff.RekeyChat(msg.Chat.Id, msg.MigrateToChatId); err != nil {
 			log.Errorf("[StaffWatchers] onMigrateMessage: rekey %d -> %d: %v",
 				msg.Chat.Id, msg.MigrateToChatId, err)
 		}
 	}
 	if msg.MigrateFromChatId != 0 {
+		rekeyModRecords(msg.MigrateFromChatId, msg.Chat.Id)
 		if _, err := staff.RekeyChat(msg.MigrateFromChatId, msg.Chat.Id); err != nil {
 			log.Errorf("[StaffWatchers] onMigrateMessage: rekey %d -> %d: %v",
 				msg.MigrateFromChatId, msg.Chat.Id, err)
