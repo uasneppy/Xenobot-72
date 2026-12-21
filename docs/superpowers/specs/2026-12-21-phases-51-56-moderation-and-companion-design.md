@@ -1,9 +1,9 @@
-# Phases 51 to 57: Moderation That Sees Everything, a Companion You Can Measure (design)
+# Phases 51 to 56: Moderation That Sees Everything, a Companion You Can Measure (design)
 
-Status: draft, waiting for the owner's approval. Nothing is built.
+Status: owner-approved on 2026-12-21, without the former Phase 57 (voice replies, games, AI welcomes).
 Source: the code review of 2026-12-21 and a comparison with tg-spam, Rose, MaiBot and Shapes.
 
-Decisions marked **P51-nn** to **P57-nn** are the author's calls. They are provisional: the owner can
+Decisions marked **P51-nn** to **P56-nn** are the author's calls. They are provisional: the owner can
 overturn any of them before or after the build. Every number is a constant or package variable chosen by
 the author and not measured on a live group.
 
@@ -48,7 +48,6 @@ Success looks like:
 | 20 | Follow-ups are written without seeing the conversation | 56 |
 | 21 | No learned group slang | 56 |
 | 22 | Messages only one person can see are unused | 56 |
-| 23 | Voice replies, small games and AI welcomes | 57 |
 
 Two items are not code: [PR #66](https://github.com/uasneppy/Xenobot-72/pull/66) should be merged or closed
 before Phase 51, and the pending live checks get a plan under "Live checks".
@@ -66,6 +65,7 @@ before Phase 51, and the pending live checks get a plan under "Live checks".
 - No tool calls, regenerate button or provider fallback chain (the owner's decision of 2026-12-09).
 - No shared or subscribed ban list (CAS and similar): it means trusting outsiders' decisions.
 - No AI verdict that warns, mutes, kicks or bans. AI may delete a message where a group allows it.
+- No voice replies, small games or AI welcomes (dropped by the owner on 2026-12-21).
 - No appeals workflow beyond today's appeal link.
 - No moderation data in any AI prompt.
 - No account-age estimate and no detection of coordinated "spam theatre" beyond repeated messages.
@@ -118,8 +118,8 @@ trace and no way to correct them, which is the weakness we are fixing.
 history. Simple to describe, and it handles disguised text well. Rejected: it costs money on every message,
 fails when the provider does, and goes against the project's rule that AI assists rule-based detection.
 
-Phases 51 to 53 ship together as the **moderation release**. Phase 54 is the **newcomers release**, 55 and 56
-the **conversations release**, and 57 is optional.
+Phases 51 to 53 ship together as the **moderation release**. Phase 54 is the **newcomers release**; 55 and 56 are
+the **conversations release**.
 
 ---
 
@@ -431,18 +431,6 @@ The blacklist matches both parts. The AI filter sends the quoted part in its own
 - Telegram does not guarantee delivery. Anything a person must see keeps its current public or private
   message, and answers with a start link keep the link.
 - Same rule as P54-01: test first, drop if unreliable.
-
-## Phase 57: Bigger bets (optional, each approved separately)
-
-- **Voice replies.** An answer to a voice message may be a voice message, using Gemini speech on the existing
-  key. Telegram voice needs OGG Opus, MP3 or M4A, and the image has no encoder, so a test must first show a
-  pure-Go encoder that sounds acceptable. Otherwise it needs a bigger image, which is the owner's choice.
-  Always with a text fallback, at most 30 seconds, off by default.
-- **Small games.** One to start: a word-guessing round. Code keeps the word and the score; AI writes only the
-  hints, so it cannot change the result. One game per topic, ends after 10 quiet minutes.
-- **AI welcomes.** One extra line under the group's own welcome, never instead of it. The model gets the group's
-  title and tone, not the member's name, because a name is text a stranger controls. Skipped during a
-  lockdown, a join surge, or on any error.
 
 ---
 
