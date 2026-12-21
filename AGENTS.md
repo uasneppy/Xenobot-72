@@ -4549,8 +4549,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   or the undo's presser; an undo row has no reason). Lockdown joiner bans, "Ban N recent joiners", purges, self-destruct
   and locks are not recorded.
 - `/history` and `/why` (module `History`, `moderation_history.go`, `moderation_why.go`) read those records. `/history` is for
-  admins (live `requireLockdownAuthority(false)`, anonymous re-entry) and is sent to their private chat only, at most 10
-  records and 3800 UTF-16 units a page. Its `hist|v1` buttons (`c`, `t`, `o`) are unauthenticated: a press counts only in the
+  admins (live `requireLockdownAuthority(false)`, anonymous re-entry) and is sent to their private chat only, in the reader's
+  language, `historyPageSize` (8) records a page. The size is fixed and is the largest whose worst case stays within 3800
+  UTF-16 units of visible text in every language; a longer label or name cut needs it measured again. Its `hist|v1` buttons (`c`, `t`, `o`) are unauthenticated: a press counts only in the
   presser's own private chat and repeats the live admin check before any read. `/why` (and `/start why`) shows the sender's
   own warn, mute, kick and ban rows of 30 days, without corrected ones, in private only. It names no admin, Staff Group, chat
   ID or other person, and a `staff` row has no reason.

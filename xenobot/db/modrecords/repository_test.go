@@ -204,10 +204,27 @@ func TestModRecordLists(t *testing.T) {
 		{"since", since, 10, []int64{newest, elsewhere, middle}},
 		{"limit", time.Time{}, 2, []int64{newest, elsewhere}},
 	} {
-		rows, err := ListForMember(ctx, target, tc.since, tc.limit)
+		rows, err := ListForMember(ctx, target, tc.since, []string{ActionWarn, ActionMute, ActionBan}, tc.limit)
 		if got := ids(t, rows, err); !slices.Equal(got, tc.want) {
 			t.Errorf("ListForMember %s = %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// TestListForMemberFilters proves the filters run in the query: newer rows of other actions and
+// corrected rows do not use up the limit.
+func TestListForMemberFilters(t *testing.T) {
+	chat, target := newChat(t), newUser()
+	now := time.Now()
+	warn := add(t, record(chat, target, ActionWarn, now.Add(-3*time.Hour)))
+	corrected := record(chat, target, ActionWarn, now.Add(-2*time.Hour))
+	corrected.CorrectedAt, corrected.CorrectedBy = &now, 7
+	add(t, corrected)
+	add(t, record(chat, target, ActionDelete, now.Add(-time.Hour)))
+
+	rows, err := ListForMember(context.Background(), target, time.Time{}, []string{ActionWarn}, 1)
+	if got := ids(t, rows, err); !slices.Equal(got, []int64{warn}) {
+		t.Errorf("ListForMember = %v, want the older warn %d", got, warn)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"html"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/callbackquery"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
@@ -31,11 +33,14 @@ import (
 
 const (
 	histCallbackNamespace = "hist"
-	historyPageSize       = 10
-	// historyMaxUnits is the longest message, in UTF-16 units of the HTML that is sent.
+	// historyPageSize is fixed, so Newer and Older move by exactly one page. It is the largest
+	// size whose worst case stays within historyMaxUnits in every language.
+	historyPageSize = 8
+	// historyMaxUnits is the longest message, in UTF-16 units of the text Telegram shows.
 	historyMaxUnits       = 3800
 	historyMaxOffset      = 999999
 	historyReasonRunes    = 100
+	historyNameRunes      = 32
 	historyHandlerTimeout = 10 * time.Second
 )
 
@@ -49,6 +54,14 @@ var historyDesc = helpers.CommandDescriptor{
 	RequiredChecks: []helpers.CheckFunc{
 		helpers.CheckDisabled("history"), helpers.RequireGroup(), requireLockdownAuthority(false),
 	},
+}
+
+// whyDesc is /why: every member may run it. It is declared here, beside its registration, because
+// the docs generator resolves descriptors per file.
+var whyDesc = helpers.CommandDescriptor{
+	Name:           "why",
+	Disableable:    true,
+	RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled("why")},
 }
 
 // LoadHistory registers /history, /why, their buttons and the /why deep link.
@@ -97,9 +110,13 @@ func (p historyPage) total() int {
 	return total
 }
 
-func utf16Units(s string) int {
+var htmlTag = regexp.MustCompile(`<[^>]*>`)
+
+// visibleUnits is the length Telegram counts: the UTF-16 units left after tags and entities.
+// Every spliced value is escaped, so each raw < opens a tag of ours.
+func visibleUnits(s string) int {
 	n := 0
-	for _, r := range s {
+	for _, r := range html.UnescapeString(htmlTag.ReplaceAllString(s, "")) {
 		n += utf16.RuneLen(r)
 	}
 	return n
@@ -109,7 +126,7 @@ func utf16Units(s string) int {
 func plainName(s string) string {
 	s = strings.Join(strings.Fields(memberReqStripBidi(s)), " ")
 	runes := []rune(s)
-	return string(runes[:min(len(runes), memberReqNameCap)])
+	return string(runes[:min(len(runes), historyNameRunes)])
 }
 
 // recordReason is a record's reason, stripped, cut and escaped; empty when there is none.
@@ -194,35 +211,16 @@ func historyHeader(tr *i18n.Translator, p historyPage) string {
 	return text + "\n" + settingsText(tr, "history_totals", i18n.TranslationParams{"list": strings.Join(parts, ", ")})
 }
 
-// historyRoom is what the header leaves for records: the range line is measured at its longest.
-func historyRoom(tr *i18n.Translator, p historyPage) int {
-	longest := settingsText(tr, "history_range", i18n.TranslationParams{"from": historyMaxOffset, "to": historyMaxOffset, "total": historyMaxOffset})
-	return historyMaxUnits - utf16Units(historyHeader(tr, p)) - utf16Units("\n\n"+longest)
-}
-
-// historyFit is how many of the rows, taken in the order given, fit a page.
-func historyFit(tr *i18n.Translator, p historyPage, rows []modrecords.Record) int {
-	room := historyRoom(tr, p)
-	n := 0
-	for _, r := range rows[:min(len(rows), historyPageSize)] {
-		if room -= utf16Units("\n\n" + historyEntry(tr, p, r)); room < 0 {
-			break
-		}
-		n++
-	}
-	return n
-}
-
-// historyRender is one page: the message, its pager and how many records it shows.
-func historyRender(tr *i18n.Translator, p historyPage) (string, gotgbot.InlineKeyboardMarkup, int) {
-	shown := historyFit(tr, p, p.rows)
+// historyRender is one page: the message and its pager.
+func historyRender(tr *i18n.Translator, p historyPage) (string, gotgbot.InlineKeyboardMarkup) {
+	rows := p.rows[:min(len(p.rows), historyPageSize)]
 	text := historyHeader(tr, p)
-	for _, r := range p.rows[:shown] {
+	for _, r := range rows {
 		text += "\n\n" + historyEntry(tr, p, r)
 	}
 	total := p.total()
-	if shown > 0 {
-		text += "\n\n" + settingsText(tr, "history_range", i18n.TranslationParams{"from": p.offset + 1, "to": p.offset + shown, "total": total})
+	if len(rows) > 0 {
+		text += "\n\n" + settingsText(tr, "history_range", i18n.TranslationParams{"from": p.offset + 1, "to": p.offset + len(rows), "total": total})
 	}
 	var row []gotgbot.InlineKeyboardButton
 	button := func(label string, offset int) {
@@ -234,33 +232,19 @@ func historyRender(tr *i18n.Translator, p historyPage) (string, gotgbot.InlineKe
 		}
 	}
 	if p.offset > 0 {
-		button("staff_panel_prev", p.prevOffset(tr))
+		button("staff_panel_prev", max(p.offset-historyPageSize, 0))
 	}
-	if next := p.offset + shown; next < total && next <= historyMaxOffset && shown > 0 {
+	if next := p.offset + historyPageSize; next < total && next <= historyMaxOffset {
 		button("staff_panel_next", next)
 	}
 	markup := gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{}}
 	if len(row) > 0 {
 		markup.InlineKeyboard = append(markup.InlineKeyboard, row)
 	}
-	return text, markup, shown
+	return text, markup
 }
 
-// prevOffset is where the page before this one starts: as many records as fit, counted back from
-// this page's first one, so paging back and forth leaves no record out.
-func (p historyPage) prevOffset(tr *i18n.Translator) int {
-	from := max(p.offset-historyPageSize, 0)
-	ctx, cancel := context.WithTimeout(context.Background(), historyHandlerTimeout)
-	defer cancel()
-	before, err := modrecords.ListForTarget(ctx, p.chatID, p.targetID, from, p.offset-from)
-	if err != nil || len(before) == 0 {
-		return from
-	}
-	slices.Reverse(before)
-	return p.offset - max(historyFit(tr, p, before), 1)
-}
-
-// historyRead reads one page. An offset past the last record shows the last ten.
+// historyRead reads one page. An offset past the last record shows the last page.
 func historyRead(ctx context.Context, chatID, targetID int64, offset int) (historyPage, error) {
 	p := historyPage{chatID: chatID, targetID: targetID, names: map[int64]string{}, loc: chatClock(ctx, chatID)}
 	counts, err := modrecords.CountForTarget(ctx, chatID, targetID, time.Time{})
@@ -269,7 +253,7 @@ func historyRead(ctx context.Context, chatID, targetID int64, offset int) (histo
 	}
 	p.counts = counts
 	if total := p.total(); offset >= total {
-		offset = max(total-historyPageSize, 0)
+		offset = max(total-1, 0) / historyPageSize * historyPageSize
 	}
 	p.offset = offset
 	if p.rows, err = modrecords.ListForTarget(ctx, chatID, targetID, offset, historyPageSize); err != nil {
@@ -301,7 +285,8 @@ func (moduleStruct) history(c *helpers.CommandContext) error {
 	defer cancel()
 	page, err := historyRead(callCtx, c.Chat.Id, target, 0)
 	if err == nil {
-		text, markup, _ := historyRender(c.Tr, page)
+		// The private message is in its reader's language; the line in the group keeps the group's.
+		text, markup := historyRender(i18n.MustNewTranslator(lang.GetUserLanguage(callCtx, c.User.Id)), page)
 		_, err = b.SendMessageWithContext(callCtx, c.User.Id, text, &gotgbot.SendMessageOpts{
 			ParseMode: formatting.HTML, ReplyMarkup: markup,
 			LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
@@ -391,7 +376,7 @@ func (moduleStruct) historyCallback(b *gotgbot.Bot, ctx *ext.Context) error {
 		answer.Text = settingsText(tr, "history_failed")
 		return ext.EndGroups
 	}
-	text, markup, _ := historyRender(tr, page)
+	text, markup := historyRender(tr, page)
 	_, _, err = b.EditMessageTextWithContext(callCtx, &gotgbot.EditMessageTextOpts{
 		ChatId: query.From.Id, MessageId: query.Message.GetMessageId(), Text: text, ParseMode: formatting.HTML,
 		ReplyMarkup: markup, LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},

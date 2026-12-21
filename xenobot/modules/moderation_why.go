@@ -3,7 +3,6 @@ package modules
 import (
 	"context"
 	"html"
-	"slices"
 	"strings"
 	"time"
 
@@ -27,17 +26,9 @@ const (
 	whyWindow     = 30 * 24 * time.Hour
 	whyMaxRows    = 20
 	whyMaxButtons = 5
-	// whyScanRows bounds the rows read to find whyMaxRows of the actions /why shows.
-	whyScanRows = 1000
 )
 
 var whyActions = []string{modrecords.ActionWarn, modrecords.ActionMute, modrecords.ActionKick, modrecords.ActionBan}
-
-var whyDesc = helpers.CommandDescriptor{
-	Name:           "why",
-	Disableable:    true,
-	RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled("why")},
-}
 
 // whyAnswer is everything one /why shows.
 type whyAnswer struct {
@@ -53,22 +44,16 @@ func whyRead(ctx context.Context, userID int64) (whyAnswer, error) {
 	a := whyAnswer{
 		titles: map[int64]string{}, clocks: map[int64]*time.Location{}, appeals: map[int64]string{}, now: time.Now(),
 	}
-	rows, err := modrecords.ListForMember(ctx, userID, a.now.Add(-whyWindow), whyScanRows)
+	rows, err := modrecords.ListForMember(ctx, userID, a.now.Add(-whyWindow), whyActions, whyMaxRows)
 	if err != nil {
 		return a, err
 	}
+	a.rows = rows
 	for _, r := range rows {
-		if r.TargetIsChat || r.CorrectedAt != nil || !slices.Contains(whyActions, r.Action) {
-			continue
-		}
-		a.rows = append(a.rows, r)
 		if _, seen := a.clocks[r.ChatID]; !seen {
 			a.titles[r.ChatID] = chats.GetChatSettings(r.ChatID).ChatName
 			a.clocks[r.ChatID] = chatClock(ctx, r.ChatID)
 			a.appeals[r.ChatID] = manualAppealURLFor(r.ChatID)
-		}
-		if len(a.rows) == whyMaxRows {
-			break
 		}
 	}
 	return a, nil
@@ -106,16 +91,16 @@ func whyRender(tr *i18n.Translator, a whyAnswer) (string, gotgbot.InlineKeyboard
 	}
 	title := settingsText(tr, "why_title")
 	more := settingsText(tr, "why_more")
-	room := historyMaxUnits - utf16Units(title) - utf16Units("\n\n"+more)
+	room := historyMaxUnits - visibleUnits(title) - visibleUnits("\n\n"+more)
 
 	var order []int64
 	entries := map[int64][]string{}
 	cut := false
 	for _, r := range a.rows {
 		text := a.entry(tr, r)
-		cost := utf16Units("\n" + text)
+		cost := visibleUnits("\n" + text)
 		if _, seen := entries[r.ChatID]; !seen {
-			cost += utf16Units("\n\n<b>" + html.EscapeString(a.title(tr, r.ChatID)) + "</b>")
+			cost += visibleUnits("\n\n<b>" + html.EscapeString(a.title(tr, r.ChatID)) + "</b>")
 		}
 		if cost > room {
 			cut = true

@@ -21,6 +21,7 @@ A record never appears in the group. /why names no admin.
 | Command | Description | Disableable |
 |---------|-------------|-------------|
 | `/history` | No description available | ❌ |
+| `/why` | No description available | ❌ |
 
 ## Usage Examples
 
@@ -28,6 +29,7 @@ A record never appears in the group. /why names no admin.
 
 ```text
 /history
+/why
 ```
 
 For detailed command usage, refer to the commands table above.

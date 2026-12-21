@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,6 +17,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
@@ -199,13 +202,7 @@ func TestHistoryAnonymousAdmin(t *testing.T) {
 	e.tapProofData(e.admin, e.chat, 503, data)
 	sent := e.privateTo(e.admin.Id)
 	if len(sent) != 1 || !strings.Contains(fmt.Sprint(sent[0].Params["text"]), "r01") {
-		t.Fatalf("tapper sends = %v; all calls %v", sent, e.fake.callsFor(""))
-		for _, c := range e.fake.callsFor("sendMessage") {
-			t.Log(c.Params)
-		}
-		for _, c := range e.fake.callsFor("answerCallbackQuery") {
-			t.Log(c.Params)
-		}
+		t.Fatalf("tapper sends = %v", sent)
 	}
 }
 
@@ -217,7 +214,7 @@ func TestHistoryPaging(t *testing.T) {
 	e.send(e.admin, fmt.Sprintf("/history %d", e.target.Id))
 	first := e.privateTo(e.admin.Id)[0]
 	text := fmt.Sprint(first.Params["text"])
-	if !strings.Contains(text, "r23") || !strings.Contains(text, "r14") || strings.Contains(text, "r13") {
+	if !strings.Contains(text, "r23") || !strings.Contains(text, "r16") || strings.Contains(text, "r15") {
 		t.Fatalf("first page:\n%s", text)
 	}
 	buttons := historyButtons(first)
@@ -232,7 +229,7 @@ func TestHistoryPaging(t *testing.T) {
 		t.Fatalf("edits = %d", len(edits))
 	}
 	second := fmt.Sprint(edits[0].Params["text"])
-	if !strings.Contains(second, "r13") || !strings.Contains(second, "r04") || strings.Contains(second, "r14") {
+	if !strings.Contains(second, "r15") || !strings.Contains(second, "r08") || strings.Contains(second, "r16") {
 		t.Fatalf("second page:\n%s", second)
 	}
 	pager := historyButtons(edits[0])
@@ -274,11 +271,110 @@ func TestHistoryPaging(t *testing.T) {
 	refused("demoted", e.admin, private, older)
 }
 
-func historyUnits(s string) int { return len(utf16.Encode([]rune(s))) }
+// historyUser stores a user row for a member whose name or language a test needs.
+func historyUser(t *testing.T, id int64, name string) {
+	t.Helper()
+	if err := db.DB.Create(&models.User{UserId: id, Name: name}).Error; err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	t.Cleanup(func() { db.DB.Where("user_id = ?", id).Delete(&models.User{}) })
+}
+
+var historyMarker = regexp.MustCompile(`R\d\d#`)
+
+// TestHistoryPagingShowsEveryRecordOnce walks Older to the end and Newer back over long records of
+// two admins, one of them with a long name.
+func TestHistoryPagingShowsEveryRecordOnce(t *testing.T) {
+	e := newHistoryEnv(t)
+	historyUser(t, e.admin.Id, strings.Repeat("&", 64))
+	const total = 27
+	for i := 1; i <= total; i++ {
+		actor := e.admin.Id
+		if i%3 == 0 {
+			actor = 7
+		}
+		historyAdd(t, modrecords.Record{
+			ChatID: e.chat.Id, TargetID: e.target.Id, ActorKind: modrecords.ActorAdmin, ActorID: actor,
+			Action: modrecords.ActionWarn, Source: modrecords.SourceCommand,
+			Reason: fmt.Sprintf("R%02d#", i) + strings.Repeat("&", 30), CreatedAt: time.Now().Add(time.Duration(i-total) * time.Minute),
+		})
+	}
+	private := gotgbot.Chat{Id: e.admin.Id, Type: "private"}
+	e.send(e.admin, fmt.Sprintf("/history %d", e.target.Id))
+	page, offset := e.privateTo(e.admin.Id)[0], 0
+
+	walk := func(older bool) map[string]int {
+		seen := map[string]int{}
+		for range total {
+			for _, m := range historyMarker.FindAllString(fmt.Sprint(page.Params["text"]), -1) {
+				seen[m]++
+			}
+			next, data := offset, ""
+			for _, b := range historyButtons(page) {
+				_, _, o, ok := historyDecode(b.CallbackData)
+				if ok && (o > offset) == older {
+					next, data = o, b.CallbackData
+				}
+			}
+			if data == "" {
+				return seen
+			}
+			offset = next
+			e.press(e.admin, private, data)
+			edits := e.edits()
+			page = edits[len(edits)-1]
+		}
+		t.Fatal("the pager never ends")
+		return nil
+	}
+	olderSeen := walk(true)
+	newerSeen := walk(false)
+	for name, seen := range map[string]map[string]int{"older": olderSeen, "newer": newerSeen} {
+		for i := 1; i <= total; i++ {
+			if n := seen[fmt.Sprintf("R%02d#", i)]; n != 1 {
+				t.Errorf("walking %s shows R%02d %d times", name, i, n)
+			}
+		}
+	}
+}
+
+func TestHistoryLanguages(t *testing.T) {
+	e := newHistoryEnv(t)
+	e.seed(t, 1)
+	historyUser(t, e.admin.Id, "Admin")
+	if err := db.DB.Create(&models.Chat{ChatId: e.chat.Id, ChatName: "Langs"}).Error; err != nil {
+		t.Fatalf("create chat: %v", err)
+	}
+	t.Cleanup(func() { db.DB.Where("chat_id = ?", e.chat.Id).Delete(&models.Chat{}) })
+	if err := lang.ChangeGroupLanguage(e.chat.Id, "en"); err != nil {
+		t.Fatal(err)
+	}
+	if err := lang.ChangeUserLanguage(e.admin.Id, "es"); err != nil {
+		t.Fatal(err)
+	}
+	e.send(e.admin, fmt.Sprintf("/history %d", e.target.Id))
+	private := fmt.Sprint(e.privateTo(e.admin.Id)[0].Params["text"])
+	if !strings.Contains(private, "Historial de moderación") {
+		t.Errorf("private page is not in the reader's language:\n%s", private)
+	}
+	group := e.privateTo(e.chat.Id)
+	if got := fmt.Sprint(group[len(group)-1].Params["text"]); got != "I sent the history to your private chat." {
+		t.Errorf("group reply = %q, want the group's language", got)
+	}
+}
+
+// historyUnits is the length Telegram counts, measured apart from the production code.
+func historyUnits(s string) int {
+	for strings.Contains(s, "<") {
+		from := strings.Index(s, "<")
+		s = s[:from] + s[from+strings.Index(s[from:], ">")+1:]
+	}
+	return len(utf16.Encode([]rune(html.UnescapeString(s))))
+}
 
 func TestHistoryTextsFitEveryLocale(t *testing.T) {
 	withRealLocales(t)
-	worst := strings.Repeat("&😀", 250)
+	worst := strings.Repeat("😀", 500)
 	past := time.Now().Add(-time.Hour)
 	var rows []modrecords.Record
 	for i := range 20 {
@@ -288,16 +384,17 @@ func TestHistoryTextsFitEveryLocale(t *testing.T) {
 			Reason: worst, UntilAt: &past, CreatedAt: past,
 		})
 	}
-	name := strings.Repeat("&", 64)
+	name := strings.Repeat("😀", 64)
 	for _, code := range historyLanguages {
 		tr := i18n.MustNewTranslator(code)
 		page := historyPage{
-			chatID: -9223372036854775807, targetID: 9223372036854775807, group: worst, targetName: name,
+			chatID: -9223372036854775807, targetID: 9223372036854775807, group: name, targetName: name,
 			counts: map[string]int{"warn": 99999, "unwarn": 99999, "resetwarns": 99999, "mute": 99999, "unmute": 99999, "kick": 99999, "ban": 99999, "unban": 99999, "delete": 99999},
-			rows:   rows[:10], names: map[int64]string{1234567890123: name}, offset: 100000, loc: time.UTC,
+			rows:   rows[:historyPageSize], names: map[int64]string{1234567890123: name}, offset: 100000,
+			loc: time.FixedZone("", 12*3600+45*60),
 		}
-		text, markup, shown := historyRender(tr, page)
-		if n := historyUnits(text); n > historyMaxUnits || shown < 1 {
+		text, markup := historyRender(tr, page)
+		if n, shown := historyUnits(text), strings.Count(text, "• "); n > 3800 || shown != historyPageSize {
 			t.Errorf("%s history = %d units, %d records", code, n, shown)
 		}
 		for _, row := range markup.InlineKeyboard {
@@ -306,9 +403,6 @@ func TestHistoryTextsFitEveryLocale(t *testing.T) {
 					t.Errorf("%s button %+v", code, b)
 				}
 			}
-		}
-		for i := range rows {
-			rows[i].Action = modrecords.ActionWarn
 		}
 		why, buttons := whyRender(tr, whyAnswer{rows: rows, titles: map[int64]string{-1: worst}, clocks: map[int64]*time.Location{}, appeals: map[int64]string{-1: "https://example.org/a", -2: "https://example.org/b", -3: "https://example.org/c", -4: "https://example.org/d", -5: "https://example.org/e", -6: "https://example.org/f"}, now: time.Now()})
 		if n := historyUnits(why); n > historyMaxUnits {
