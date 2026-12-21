@@ -1,0 +1,86 @@
+package modules
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"time"
+
+	"github.com/PaulSonOfLars/gotgbot/v2/ext"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
+)
+
+// One message is punished once, and an edit is judged like a new message. The claim
+// (modClaimPunish) is per item, a message or a whole album (raidAIItemKey), so the forward
+// blocklist and the blacklist, a new message and its edits, and every replica share it.
+
+// modStateTTL is how long a claim and a judged view are remembered, longer than
+// deletionDropAge, after which an edit is ignored.
+const modStateTTL = 48 * time.Hour
+
+// modRedisClient returns the Redis client, a variable only so a test can take it away.
+var modRedisClient = func() *redis.Client { return cache.GetRedisClient() }
+
+func modDoneKey(chatID int64, item string) string {
+	return "xenobot:mod:done:{" + strconv.FormatInt(chatID, 10) + "}:" + item
+}
+
+func modViewKey(chatID, msgID int64) string {
+	return "xenobot:mod:view:{" + strconv.FormatInt(chatID, 10) + "}:" + strconv.FormatInt(msgID, 10)
+}
+
+// modClaimPunish takes the one punishment of item and reports whether this caller holds it.
+// Without Redis or on a Redis error a new message is punished as before and an edit is not.
+func modClaimPunish(chatID int64, item string, edited bool) bool {
+	rdb := modRedisClient()
+	if rdb == nil {
+		return !edited
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
+	defer cancel()
+	won, err := rdb.SetNX(ctx, modDoneKey(chatID, item), 1, modStateTTL).Result()
+	if err != nil {
+		return !edited
+	}
+	return won
+}
+
+// modViewSeen stores hash as the judged view of the message and reports whether the same hash
+// was already stored. Without Redis or on a Redis error it is not.
+func modViewSeen(chatID, msgID int64, hash string) bool {
+	rdb := modRedisClient()
+	if rdb == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
+	defer cancel()
+	previous, err := rdb.SetArgs(ctx, modViewKey(chatID, msgID), hash, redis.SetArgs{Get: true, TTL: modStateTTL}).Result()
+	if err != nil && !errors.Is(err, redis.Nil) {
+		return false
+	}
+	return previous == hash
+}
+
+// modViewForget drops the judged view, so the next edit is judged again.
+func modViewForget(chatID, msgID int64) {
+	rdb := modRedisClient()
+	if rdb == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
+	defer cancel()
+	rdb.Del(ctx, modViewKey(chatID, msgID))
+}
+
+// modIsEdit reports whether the update is an edited message.
+func modIsEdit(ctx *ext.Context) bool {
+	return ctx != nil && ctx.Update != nil && ctx.EditedMessage != nil
+}
+
+// modStaleEdit reports an edit of a message older than Telegram lets the bot delete, which no
+// watcher acts on.
+func modStaleEdit(ctx *ext.Context) bool {
+	return modIsEdit(ctx) && deletionNow().Sub(time.Unix(ctx.EffectiveMessage.Date, 0)) > deletionDropAge
+}

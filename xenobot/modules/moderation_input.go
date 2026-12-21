@@ -99,10 +99,14 @@ func (v moderationView) MatchText() string {
 	return joinNonEmpty(v.Own, v.QuotedExternal)
 }
 
-// Hash identifies what was judged: 16 hex digits of a SHA-256 over both parts, each
-// length-prefixed so that text moving between them changes it.
-func (v moderationView) Hash() string {
-	sum := sha256.Sum256(fmt.Appendf(nil, "%d:%s%d:%s", len(v.Own), v.Own, len(v.QuotedExternal), v.QuotedExternal))
+// Hash identifies what was judged: 16 hex digits of a SHA-256 over both parts and any extra
+// text a judge is also sent, each length-prefixed so that text moving between them changes it.
+func (v moderationView) Hash(extra ...string) string {
+	buf := fmt.Appendf(nil, "%d:%s%d:%s", len(v.Own), v.Own, len(v.QuotedExternal), v.QuotedExternal)
+	for _, part := range extra {
+		buf = fmt.Appendf(buf, "%d:%s", len(part), part)
+	}
+	sum := sha256.Sum256(buf)
 	return hex.EncodeToString(sum[:8])
 }
 

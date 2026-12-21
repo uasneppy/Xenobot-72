@@ -364,14 +364,26 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `genFullLanguageKb` is only the language buttons. `/donate` stays registered and its text says the bot has no donation page.
   New exports write `bot_name` Xenobot-72 (`NewBackupFormat`); `BackupFormat.Validate` only requires a non-empty name and must never
   compare it with a constant, so exports made under an earlier bot name keep importing (`TestBackupImportToleratesEarlierBotName`).
+- Edited messages and one punishment per message (`moderation_once.go`, Phase 52): the blacklist watcher and the AI spam
+  filter also handle edits (`SetAllowEdited(true)`); antiflood, `/filter`, chat features and the forward blocklist do not. An
+  edit of a message older than `deletionDropAge` (47 h) is ignored. Exemptions are judged at the edit with the chat and user
+  passed explicitly (`chat_status` context lookups read new messages only). The blacklist and the forward blocklist take
+  `modClaimPunish(chat, raidAIItemKey(msg), edited)` right before the warn or before `escalate`, after every other check, so
+  one item (an album is one) is punished once across both lists, edits and replicas, and a lost claim counts no offence; the
+  loser's confirmed delete is a `delete` record and the forward blocklist's member latch is given back. Delete-only and the
+  AI filter take no claim. Without Redis a new message is punished as before and an edit is only deleted. The AI filter
+  stores `view.Hash(text)` when it queues a check and skips an edit with the same stored hash (a link preview costs no
+  call); a shed, cut off or failed check forgets it, and an edit never counts toward the sender's history
+  (`peekAISpamSender`).
 - The forward blocklist watcher (`staff_forwardblock_watch.go`, quick task 261113-tjj) is registered by `LoadStaff` at group
   `-9` (`staffForwardBlockGroup`, the only free group below 12) through `handlers.NewMessage(forwardBlockFilter, ...)` with no
   setter (new messages only: no edits, channel posts or bot senders), and is the only handler of that group, so never add a
   second one there. `forwardBlockFilter` is the nil check `msg.ForwardOrigin != nil`. The watcher is a value-receiver method
   of `moduleStruct` whose result is a named value preset to `ext.ContinueGroups` with `defer error_handling.RecoverFromPanic`
   first, so no path and no recovered panic returns `nil` or ends an update: the raid flood counter, the users tracker, later
-  groups and the blacklist watcher still see the message (a forward that a blacklist word also matches can be acted on by
-  both). It starts no goroutine, writes nothing to Redis and adds no shutdown drain. The order is cheapest first, each step
+  groups and the blacklist watcher still see the message (a forward that a blacklist word also matches is punished once,
+  see the edited messages bullet). It starts no goroutine, writes only that punishment claim to Redis and adds no shutdown
+  drain. The order is cheapest first, each step
   returning before the next: the chat type (group or supergroup); `forwardBlockSourceOf` (pure: the chat ID of a `channel`
   origin's `Chat`, or of a `chat` origin's `SenderChat` when that is a message an anonymous administrator of a group posted,
   only for type channel, supergroup or group with a negative ID; a `user` or `hidden_user` origin has no chat and stops here,
@@ -488,7 +500,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   ends an update: gotgbot moves to the next handler of a group only on `ext.ContinueGroups`, and the edit handler's result is a
   named value preset to it with `defer error_handling.RecoverFromPanic`, so a recovered panic cannot return `nil` (which would
   leave the group and skip the sibling) and no path returns `ext.EndGroups`. It is the first handler of the bot that consumes
-  edits: antiflood, blacklists and aispam still see new messages only (the lock watchers see edits too, see the `Locks` trap). The order is cheapest first and does no I/O before
+  edits: antiflood and `/filter` still see new messages only (the lock, blacklist and AI spam watchers see edits too, see the
+  `Locks` trap and the edited messages bullet). The order is cheapest first and does no I/O before
   the rule read: the chat is a group or supergroup; the sender's shape through `raidFloodSenderCounts` (no `sender_chat`,
   automatic forward, service ID or the bot itself), not a bot (`ctx.EffectiveSender.IsBot()`) and no `via_bot`; the pure
   `memberEditDue`; the stored `member:edited` grace through `deletionRulesLookup` (only one of the five presets counts, any
@@ -3251,7 +3264,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   it would bypass that layer, duplicate its encoding and add a round trip to every load and every delete. Keys whose
   staleness matters are read fresh (`*Fresh`, never cached) or kept short; a new cached setting that must change at once
   on every replica needs that too, not only `skipLocal`.
-- Operational Redis keys (`xenobot:anonAdmin:*`, `xenobot:staff:*`, `xenobot:lockdown:*`, `xenobot:raid:*`, `xenobot:memberreq:*`, `xenobot:fed:*`, `xenobot:aispam:*`) sit outside the
+- Operational Redis keys (`xenobot:anonAdmin:*`, `xenobot:staff:*`, `xenobot:lockdown:*`, `xenobot:raid:*`, `xenobot:memberreq:*`, `xenobot:fed:*`, `xenobot:aispam:*`, `xenobot:mod:*`) sit outside the
   `xenobot:cache:` prefix; `CLEAR_CACHE_ON_STARTUP` does not clear them. `xenobot:antiraid:*` is retired: nothing reads or
   writes it, and `sweepRetiredAntiRaidKeys` removes what the old raid mode left, once per process at startup.
 - `xenobot:settings:sweep:lock` (new family `xenobot:settings:*`, also outside the `xenobot:cache:` prefix, so
@@ -3350,6 +3363,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`raidFloodScript`) adds the item, trims all three to 30 s, caps the first two at 2000 (`raidFloodCap`), sets
   `PEXPIRE` 2 minutes on each and returns their sizes; a member is new when `:joined` scores them within 24 h
   (`ZSCORE`). It is Redis only, like the join counter.
+- `xenobot:mod:done:{<chat>}:<item>` (item `m:<message id>` or `g:<media group id>`, `SET NX`) is the one punishment claim of
+  a message, and `xenobot:mod:view:{<chat>}:<msg>` (16 hex digits, `SET ... GET`) the view the AI filter last queued. Both
+  live 48 h, longer than the 47 h edit cut-off, and sit outside the `xenobot:cache:` prefix.
 - `xenobot:raid:{<chat>}:av` and `:aa` are the AI spam verdict counter of automatic raid detection (`raid_ai_count.go`):
   two sorted sets scored in unix ms, the verdict items (`m:<message id>`, or `g:<media group id>` so an album is one
   item) and the accounts behind them (user ID, scored by that account's latest newly counted verdict). One Lua script

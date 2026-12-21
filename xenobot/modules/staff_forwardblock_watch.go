@@ -149,6 +149,13 @@ func (t *forwardBlockTable[K]) putLocked(key K, entry forwardBlockEntry, now tim
 	return true
 }
 
+// drop removes the entry of key.
+func (t *forwardBlockTable[K]) drop(key K) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	delete(t.entries, key)
+}
+
 // reset empties the table.
 func (t *forwardBlockTable[K]) reset() {
 	t.mu.Lock()
@@ -339,6 +346,13 @@ func forwardBlockEnforce(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message,
 	granted := forwardBlockPunished.claim([2]int64{chatID, userID},
 		forwardBlockEntry{expires: now.Add(forwardBlockPunishWindow)}, now)
 	if !granted {
+		return
+	}
+	// Another list, or an earlier delivery of this message, may hold its one punishment; then this
+	// member is not latched either, and only the delete is recorded.
+	if !modClaimPunish(chatID, raidAIItemKey(msg), modIsEdit(ctx)) {
+		forwardBlockPunished.drop([2]int64{chatID, userID})
+		forwardBlockRecordDelete(b, ctx, userID, confirmed)
 		return
 	}
 	if action != "warn" {

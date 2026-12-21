@@ -133,6 +133,8 @@ type aispamTask struct {
 	// hold is the hand-off to the ambient room capture of the same message (Phase 46 review WR-01): released
 	// when the check keeps the message or fails, dropped otherwise. Nil for a task nothing waits on.
 	hold *moderationHold
+	// edited marks an edit, which does not count as another message of its sender.
+	edited bool
 }
 
 func (t aispamTask) state(recent []string, lastHour int) aispamState {
@@ -171,8 +173,12 @@ func (m moduleStruct) checkAISpam(b *gotgbot.Bot, ctx *ext.Context) error {
 	chat := ctx.EffectiveChat
 	msg := ctx.EffectiveMessage
 	user := ctx.EffectiveUser
+	if modStaleEdit(ctx) {
+		return ext.ContinueGroups
+	}
 	text := aispamMessageText(msg)
-	quoted := moderationViewOf(msg).QuotedExternal
+	view := moderationViewOf(msg)
+	quoted := view.QuotedExternal
 	if !aispamEligible(b.Username, chat, msg, ctx.EffectiveSender, user, joinNonEmpty(text, quoted)) {
 		return ext.ContinueGroups
 	}
@@ -180,6 +186,13 @@ func (m moduleStruct) checkAISpam(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.ContinueGroups
 	}
 	if aispamCarvedOut(b, ctx, chat.Id, user.Id) {
+		return ext.ContinueGroups
+	}
+
+	// The hash covers the parts the lists judge and the exact text sent, so an edit that changes
+	// neither (a link preview) costs no provider call.
+	seen := modViewSeen(chat.Id, msg.MessageId, view.Hash(text))
+	if seen && modIsEdit(ctx) {
 		return ext.ContinueGroups
 	}
 
@@ -211,8 +224,11 @@ func (m moduleStruct) checkAISpam(b *gotgbot.Bot, ctx *ext.Context) error {
 		title:          chat.Title,
 		language:       lang.GetLanguage(ctx),
 		hold:           hold,
+		edited:         modIsEdit(ctx),
 	}) {
 		setUpdateModerationHold(ctx, hold)
+	} else {
+		modViewForget(chat.Id, msg.MessageId)
 	}
 
 	return ext.ContinueGroups
@@ -309,18 +325,29 @@ func processAISpam(task aispamTask) {
 	defer task.hold.Drop()
 	if ctx.Err() != nil {
 		aispamShed.Add(1)
+		modViewForget(task.chatID, task.messageID)
 		return
 	}
-	recent, lastHour := observeAISpamSender(task.chatID, task.userID, task.messageID, aispamTruncate(task.text, aispamHistoryTextLen), time.Now())
+	var (
+		recent   []string
+		lastHour int
+	)
+	if task.edited {
+		recent, lastHour = peekAISpamSender(task.chatID, task.userID, time.Now())
+	} else {
+		recent, lastHour = observeAISpamSender(task.chatID, task.userID, task.messageID, aispamTruncate(task.text, aispamHistoryTextLen), time.Now())
+	}
 
 	verdict, err := aispamJevDecide(ctx, config.AppConfig.TypeSafeAPIKey, task.state(recent, lastHour))
 	if err != nil && ctx.Err() != nil {
 		aispamShed.Add(1)
+		modViewForget(task.chatID, task.messageID)
 		log.WithFields(log.Fields{"chat_id": task.chatID}).Debug("[AISpam] check cut off by the shutdown, no action taken")
 		return
 	}
 	if err != nil {
 		aispamFailed.Add(1)
+		modViewForget(task.chatID, task.messageID)
 		// A failed check acts on nothing: the message stays, so its ambient capture may go ahead.
 		task.hold.Release()
 		log.WithFields(log.Fields{
@@ -764,6 +791,24 @@ func observeAISpamSender(chatID, userID, messageID int64, text string, now time.
 	return recent, int(prior) + 1
 }
 
+// peekAISpamSender reads the sender's window for an edit: the same texts and count, with nothing
+// recorded. Without Redis the count is one.
+func peekAISpamSender(chatID, userID int64, now time.Time) ([]string, int) {
+	rdb := cache.GetRedisClient()
+	if rdb == nil {
+		return nil, 1
+	}
+	since := strconv.FormatInt(now.UnixMilli()-aispamHistoryWindow.Milliseconds(), 10)
+	pipe := rdb.Pipeline()
+	count := pipe.ZCount(cache.Context, aispamMessagesKey(chatID, userID), "("+since, "+inf")
+	texts := pipe.LRange(cache.Context, aispamTextsKey(chatID, userID), 0, -1)
+	if _, err := pipe.Exec(cache.Context); err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "error": err}).Debug("[AISpam] sender history unavailable")
+		return nil, 1
+	}
+	return texts.Val(), max(int(count.Val()), 1)
+}
+
 //
 // Chat description cache: the only reason a check calls the Telegram API, and
 // only once per chat per TTL.
@@ -1118,7 +1163,7 @@ func LoadAISpam(dispatcher *ext.Dispatcher) {
 	helpers.WrapCommand(dispatcher, aispamDesc, aispamModule.aispam)
 
 	dispatcher.AddHandlerToGroup(
-		handlers.NewMessage(message.All, aispamModule.checkAISpam),
+		handlers.NewMessage(message.All, aispamModule.checkAISpam).SetAllowEdited(true),
 		aispamModule.handlerGroup,
 	)
 }

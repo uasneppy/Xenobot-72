@@ -754,6 +754,9 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	if user.IsAnonymousAdmin() || user.IsLinkedChannel() {
 		return ext.ContinueGroups
 	}
+	if modStaleEdit(ctx) {
+		return ext.ContinueGroups
+	}
 
 	blSettings := blacklists.GetBlacklistSettingsContext(tracing.UpdateContext(ctx), chat.Id)
 	triggers := blSettings.Triggers()
@@ -811,6 +814,9 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 		if user.IsAnonymousChannel() {
 			return ext.ContinueGroups
 		}
+		if !modClaimPunish(chat.Id, raidAIItemKey(msg), modIsEdit(ctx)) {
+			return ext.ContinueGroups
+		}
 
 		takeRuleActed(ctx)
 		err := warnsModule.warnThisUser(b, ctx, user.Id(), filled, "warn", warnSourceAuto)
@@ -830,6 +836,11 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.ContinueGroups
 	}
 	if !chat_status.CanBotRestrict(b, ctx, chat) {
+		return ext.ContinueGroups
+	}
+	// A claim another list or an earlier view of this message holds punishes nobody again and
+	// counts no offence; the delete above is recorded.
+	if !modClaimPunish(chat.Id, raidAIItemKey(msg), modIsEdit(ctx)) {
 		return ext.ContinueGroups
 	}
 	p = escalate(tracing.UpdateContext(ctx), b, chat.Id, user.Id(), "blacklist", p)
@@ -930,7 +941,7 @@ func LoadBlacklists(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix("rmAllBlacklist"), blacklistsModule.buttonHandler))
 	dispatcher.AddHandlerToGroup(handlers.NewMessage(func(msg *gotgbot.Message) bool {
 		return msg.Text != "" || msg.Caption != "" || msg.Poll != nil || msg.ExternalReply != nil
-	}, blacklistsModule.blacklistWatcher), blacklistsModule.handlerGroup)
+	}, blacklistsModule.blacklistWatcher).SetAllowEdited(true), blacklistsModule.handlerGroup)
 }
 
 func init() {
