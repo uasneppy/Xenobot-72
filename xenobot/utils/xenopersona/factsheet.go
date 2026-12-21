@@ -206,6 +206,7 @@ func buildFactSheet() factSheetData {
 	b.WriteString("Bot and moderation slash commands: ")
 	b.WriteString(strings.Join(modCmds, ", "))
 	b.WriteString(".\n\n")
+	b.WriteString("/why tells a member, in private, what was done and why.\n\n")
 	b.WriteString("Command accuracy rule: Never invent slash commands, flags, or settings absent from this inventory (for example non-existent moderation or personality commands from other bots such as GroupHelp). When unsure of exact syntax or whether a feature exists, direct the member to /help or /settings instead of guessing.")
 
 	return factSheetData{

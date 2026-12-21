@@ -27,8 +27,8 @@ On Speaking up and the Gestures page of /settings, admins can enable image chime
 
 | Command | Description | Disableable |
 |---------|-------------|-------------|
-| `/birthday` | No description available | ❌ |
-| `/features` | No description available | ❌ |
+| `/birthday` | No description available | ✅ |
+| `/features` | No description available | ✅ |
 | `/setarchive` | No description available | ❌ |
 | `/setritual` | No description available | ❌ |
 | `/unsetarchive` | No description available | ❌ |

@@ -119,3 +119,73 @@ func TestWhyCommand(t *testing.T) {
 		t.Errorf("deep link sends = %v", deep[before:])
 	}
 }
+
+// TestWhyNamesTheRuleAndSaysWhenRowsAreLeftOut: a rule's row has no reason, so it names the rule;
+// an admin's command and a Staff Group action name none; rows past the twentieth are announced.
+func TestWhyNamesTheRuleAndSaysWhenRowsAreLeftOut(t *testing.T) {
+	e := newHistoryEnv(t)
+	member := e.target
+	pm := gotgbot.Chat{Id: member.Id, Type: "private", FirstName: member.FirstName}
+	ask := func() string {
+		t.Helper()
+		before := len(e.privateTo(member.Id))
+		e.sendIn(pm, member, "/why")
+		sent := e.privateTo(member.Id)
+		if len(sent) != before+1 {
+			t.Fatalf("/why sends = %d, want %d", len(sent), before+1)
+		}
+		return fmt.Sprint(sent[before].Params["text"])
+	}
+	// The member's language is whichever one the title is in.
+	said := func(text, key string, params ...i18n.TranslationParams) bool {
+		for _, code := range historyLanguages {
+			tr := i18n.MustNewTranslator(code)
+			if title, _ := tr.GetString("why_title"); !strings.HasPrefix(text, title) {
+				continue
+			}
+			want, _ := tr.GetString(key, params...)
+			return strings.Contains(text, want)
+		}
+		t.Fatalf("no language has the title of %q", text)
+		return false
+	}
+	add := func(r modrecords.Record) {
+		r.ChatID, r.TargetID = e.chat.Id, member.Id
+		historyAdd(t, r)
+	}
+	ruleLines := func(text string) int {
+		n := 0
+		for _, rule := range []string{"modlog_rule_flood", "modlog_rule_captcha", "modlog_rule_blacklist"} {
+			for _, code := range historyLanguages {
+				word, _ := i18n.MustNewTranslator(code).GetString(rule)
+				if said(text, "modlog_rule", i18n.TranslationParams{"rule": word}) {
+					n++
+					break
+				}
+			}
+		}
+		return n
+	}
+
+	add(modrecords.Record{ActorKind: modrecords.ActorAdmin, ActorID: e.admin.Id, Action: modrecords.ActionWarn, Source: modrecords.SourceCommand})
+	add(modrecords.Record{ActorKind: modrecords.ActorStaff, ActorID: e.admin.Id, Action: modrecords.ActionBan, Source: modrecords.SourceStaff})
+	if text := ask(); ruleLines(text) != 0 {
+		t.Errorf("an admin's or a staff row names a rule:\n%s", text)
+	}
+	add(modrecords.Record{ActorKind: modrecords.ActorRule, Action: modrecords.ActionMute, Source: modrecords.SourceFlood})
+	add(modrecords.Record{ActorKind: modrecords.ActorRule, Action: modrecords.ActionKick, Source: modrecords.SourceCaptcha})
+	if text := ask(); ruleLines(text) != 2 {
+		t.Errorf("flood and captcha rows do not name their rules:\n%s", text)
+	}
+
+	for range whyMaxRows - 4 {
+		add(modrecords.Record{ActorKind: modrecords.ActorRule, Action: modrecords.ActionWarn, Source: modrecords.SourceWarnLimit})
+	}
+	if text := ask(); said(text, "why_more") || strings.Count(text, "• ") != whyMaxRows {
+		t.Errorf("exactly %d rows: %d shown, or older rows announced:\n%s", whyMaxRows, strings.Count(text, "• "), text)
+	}
+	add(modrecords.Record{ActorKind: modrecords.ActorRule, Action: modrecords.ActionWarn, Source: modrecords.SourceWarnLimit})
+	if text := ask(); !said(text, "why_more") || strings.Count(text, "• ") != whyMaxRows {
+		t.Errorf("one row more: %d shown, want %d and the note:\n%s", strings.Count(text, "• "), whyMaxRows, text)
+	}
+}

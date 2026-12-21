@@ -20,8 +20,8 @@ A record never appears in the group. /why names no admin.
 
 | Command | Description | Disableable |
 |---------|-------------|-------------|
-| `/history` | No description available | ❌ |
-| `/why` | No description available | ❌ |
+| `/history` | No description available | ✅ |
+| `/why` | No description available | ✅ |
 
 ## Usage Examples
 

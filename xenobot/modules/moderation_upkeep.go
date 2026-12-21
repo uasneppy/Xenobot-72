@@ -35,6 +35,9 @@ func sweepModRecords(ctx context.Context, b *gotgbot.Bot) {
 			return
 		}
 		n, err := modRecordDeleteOld(ctx, cutoff, modRecordSweepBatch)
+		if ctx.Err() != nil {
+			return // shutting down: no warning, and the summaries wait for the next cycle
+		}
 		if err != nil {
 			log.Warnf("[ModRecord] the old records could not be deleted: %s", escalationErrClass(err))
 			break

@@ -33,7 +33,6 @@ var historyLocaleLimits = map[string]int{
 	"history_action_ban":        24,
 	"history_action_unban":      24,
 	"history_action_delete":     24,
-	"history_who_ai":            24,
 	"history_who_staff":         24,
 	"why_private":               120,
 	"why_btn_open":              32,

@@ -148,11 +148,11 @@ func TestHistoryCommand(t *testing.T) {
 	}
 	tr := i18n.MustNewTranslator("uk")
 	for _, code := range historyLanguages {
-		if title, _ := i18n.MustNewTranslator(code).GetString("history_who_ai"); strings.Contains(text, title) {
+		if title, _ := i18n.MustNewTranslator(code).GetString("modlog_rule_aispam"); strings.Contains(text, title) {
 			tr = i18n.MustNewTranslator(code)
 		}
 	}
-	for _, key := range []string{"history_who_ai", "history_who_staff", "modlog_rule_flood", "eventmsg_admin_anon", "history_action_delete"} {
+	for _, key := range []string{"modlog_rule_aispam", "history_who_staff", "modlog_rule_flood", "eventmsg_admin_anon", "history_action_delete"} {
 		if want, _ := tr.GetString(key); !strings.Contains(text, want) {
 			t.Errorf("history lacks %s %q:\n%s", key, want, text)
 		}

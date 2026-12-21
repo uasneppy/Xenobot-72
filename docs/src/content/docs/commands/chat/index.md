@@ -43,12 +43,12 @@ If the group's owner turns memories on in /settings, I keep up to 12 short notes
 
 | Command | Description | Disableable |
 |---------|-------------|-------------|
-| `/forgetme` | No description available | ❌ |
-| `/inspect` | No description available | ❌ |
-| `/judge` | No description available | ❌ |
-| `/referendum` | No description available | ❌ |
-| `/unrolllong` | No description available | ❌ |
-| `/unrollshort` | No description available | ❌ |
+| `/forgetme` | No description available | ✅ |
+| `/inspect` | No description available | ✅ |
+| `/judge` | No description available | ✅ |
+| `/referendum` | No description available | ✅ |
+| `/unrolllong` | No description available | ✅ |
+| `/unrollshort` | No description available | ✅ |
 
 ## Usage Examples
 

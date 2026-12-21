@@ -4544,20 +4544,23 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   itself. A message Telegram says is already gone (`helpers.DeleteMessageReporting`) is not recorded. `/kickme`, `/banme`,
   `/unbanall` and `/resetallwarns` are not recorded.
 - Automatic record sites: one row per decision, after the site's own notice. A rule's row is the punishment or the stored
-  warn; when the message was confirmed deleted (`helpers.DeleteMessageReporting`) and neither took effect (delete-only or
-  inert action, no restrict right, refused punishment, channel sender, refused end date, warn never stored) it is one
-  `delete` row, one per album window in the forward blocklist (`takeRuleActed`). A failed notice after a punishment adds
+  warn. The blacklist, the forward blocklist and the AI filter also write one `delete` row when the message was confirmed
+  deleted (`helpers.DeleteMessageReporting`) and neither took effect (delete-only or inert action, no restrict right,
+  refused punishment, channel sender, refused end date, warn never stored), one per album window in the forward blocklist
+  (`takeRuleActed`); antiflood records nothing unless it punished. A failed notice after a punishment adds
   none. A rule's warn is recorded by `warnThisUser` under its `warnSource` (`warnSourceAuto` is the blacklist,
   `warnSourceFwdBlock` the forward blocklist). AI spam records only a confirmed delete, with no reason or verdict. A
   requirement mute has no end date. Staff runs record through `recordStaffAction` in the worker (`SkipLog`, actor the issuer
-  or the undo's presser; an undo row has no reason). Lockdown joiner bans, "Ban N recent joiners", purges, self-destruct
-  and locks are not recorded.
+  or the undo's presser; an undo row has no reason). Lockdown joiner bans, "Ban N recent joiners", purges, self-destruct,
+  locks (the anti-bot lock's ban included), federation bans (the passive ban on join included) and `/zombies` kicks are not
+  recorded.
 - `/history` and `/why` (module `History`, `moderation_history.go`, `moderation_why.go`) read those records. `/history` is for
   admins (live `requireLockdownAuthority(false)`, anonymous re-entry) and is sent to their private chat only, in the reader's
   language, `historyPageSize` (8) records a page. The size is fixed and is the largest whose worst case stays within 3800
   UTF-16 units of visible text in every language; a longer label or name cut needs it measured again. Its `hist|v1` buttons (`c`, `t`, `o`) are unauthenticated: a press counts only in the
   presser's own private chat and repeats the live admin check before any read. `/why` (and `/start why`) shows the sender's
-  own warn, mute, kick and ban rows of 30 days, without corrected ones, in private only. It names no admin, Staff Group, chat
+  own warn, mute, kick and ban rows of 30 days, without corrected ones, in private only: the newest `whyMaxRows` (20), with
+  `why_more` when there are more, each naming its rule when `modLogRuleKeys` has the source (never staff or command rows). It names no admin, Staff Group, chat
   ID or other person, and a `staff` row has no reason.
 - `UpdateRecord` skips zero values. Use `UpdateRecordWithZeroValues` to write `false`/`0`/`""`. Both return
   `gorm.ErrRecordNotFound` when no row matched.

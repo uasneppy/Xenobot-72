@@ -141,6 +141,36 @@ func TestModRecordSweep(t *testing.T) {
 	})
 }
 
+// TestModRecordSweepCancelled: a shutdown that lands during a delete ends the sweep at once, with
+// no warning and no summary.
+func TestModRecordSweepCancelled(t *testing.T) {
+	withMiniredisServer(t)
+	s := newModLogSite(t)
+	skipOnePost(s, uniqueLinkOwnerID())
+	before := len(s.posts())
+	previous := log.StandardLogger().ReplaceHooks(make(log.LevelHooks))
+	t.Cleanup(func() { log.StandardLogger().ReplaceHooks(previous) })
+	hook := logrustest.NewGlobal()
+
+	for name, failed := range map[string]error{"the delete fails": context.Canceled, "the last batch succeeds": nil} {
+		ctx, cancel := context.WithCancel(context.Background())
+		mreqSwap(t, &modRecordDeleteOld, func(context.Context, time.Time, int) (int64, error) {
+			cancel()
+			return 0, failed
+		})
+		hook.Reset()
+		sweepModRecords(ctx, s.bot)
+		if got := len(s.posts()); got != before {
+			t.Errorf("%s: posts %d -> %d after a cancel", name, before, got)
+		}
+		for _, entry := range hook.AllEntries() {
+			if entry.Level <= log.WarnLevel {
+				t.Errorf("%s: a cancelled sweep warned: %s", name, entry.Message)
+			}
+		}
+	}
+}
+
 func TestModRecordMigration(t *testing.T) {
 	bot := newModuleTestBot(newStaffBotClient().moduleBotClient)
 	dispatcher := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})

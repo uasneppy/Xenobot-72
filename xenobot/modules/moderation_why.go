@@ -33,6 +33,7 @@ var whyActions = []string{modrecords.ActionWarn, modrecords.ActionMute, modrecor
 // whyAnswer is everything one /why shows.
 type whyAnswer struct {
 	rows    []modrecords.Record // newest first
+	more    bool                // older rows of the window were left out of rows
 	titles  map[int64]string    // stored group titles
 	clocks  map[int64]*time.Location
 	appeals map[int64]string
@@ -44,12 +45,12 @@ func whyRead(ctx context.Context, userID int64) (whyAnswer, error) {
 	a := whyAnswer{
 		titles: map[int64]string{}, clocks: map[int64]*time.Location{}, appeals: map[int64]string{}, now: time.Now(),
 	}
-	rows, err := modrecords.ListForMember(ctx, userID, a.now.Add(-whyWindow), whyActions, whyMaxRows)
+	rows, err := modrecords.ListForMember(ctx, userID, a.now.Add(-whyWindow), whyActions, whyMaxRows+1)
 	if err != nil {
 		return a, err
 	}
-	a.rows = rows
-	for _, r := range rows {
+	a.rows, a.more = rows[:min(len(rows), whyMaxRows)], len(rows) > whyMaxRows
+	for _, r := range a.rows {
 		if _, seen := a.clocks[r.ChatID]; !seen {
 			a.titles[r.ChatID] = chats.GetChatSettings(r.ChatID).ChatName
 			a.clocks[r.ChatID] = chatClock(ctx, r.ChatID)
@@ -69,6 +70,10 @@ func (a whyAnswer) title(tr *i18n.Translator, chatID int64) string {
 func (a whyAnswer) entry(tr *i18n.Translator, r modrecords.Record) string {
 	loc := a.clocks[r.ChatID]
 	lines := []string{"• " + recordDate(r.CreatedAt, loc) + " · " + recordActionWord(tr, r.Action)}
+	// Only a rule or the AI filter has a word here, never a command or a Staff Group action.
+	if key, ok := modLogRuleKeys[r.Source]; ok {
+		lines = append(lines, settingsText(tr, "modlog_rule", i18n.TranslationParams{"rule": settingsText(tr, key)}))
+	}
 	if reason := recordReason(r.Reason); reason != "" && r.Source != modrecords.SourceStaff {
 		lines = append(lines, settingsText(tr, "modlog_reason", i18n.TranslationParams{"reason": reason}))
 	}
@@ -83,7 +88,7 @@ func (a whyAnswer) entry(tr *i18n.Translator, r modrecords.Record) string {
 }
 
 // whyRender groups the rows by group, the group of the newest row first, and keeps to
-// historyMaxUnits: the rows that do not fit are left out, with one line saying so.
+// historyMaxUnits: one line says so when older rows are left out, here or by whyRead.
 func whyRender(tr *i18n.Translator, a whyAnswer) (string, gotgbot.InlineKeyboardMarkup) {
 	markup := gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{}}
 	if len(a.rows) == 0 {
@@ -95,7 +100,7 @@ func whyRender(tr *i18n.Translator, a whyAnswer) (string, gotgbot.InlineKeyboard
 
 	var order []int64
 	entries := map[int64][]string{}
-	cut := false
+	cut := a.more
 	for _, r := range a.rows {
 		text := a.entry(tr, r)
 		cost := visibleUnits("\n" + text)

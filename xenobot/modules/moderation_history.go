@@ -157,8 +157,6 @@ func historyWho(tr *i18n.Translator, r modrecords.Record, names map[int64]string
 		return formatting.MentionHtml(r.ActorID, name)
 	case modrecords.ActorAnonAdmin:
 		return html.EscapeString(settingsText(tr, "eventmsg_admin_anon"))
-	case modrecords.ActorAI:
-		return settingsText(tr, "history_who_ai")
 	case modrecords.ActorStaff:
 		return settingsText(tr, "history_who_staff")
 	}
