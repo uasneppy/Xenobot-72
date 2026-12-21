@@ -18,6 +18,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
@@ -796,7 +797,7 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	markUpdateModerated(ctx)
-	_ = helpers.DeleteMessageWithErrorHandling(b, chat.Id, msg.MessageId)
+	deleted, _ := helpers.DeleteMessageReporting(b, chat.Id, msg.MessageId)
 	filled := fmt.Sprintf(reason, i)
 	if matched.Action == "warn" {
 		if user.IsAnonymousChannel() {
@@ -813,7 +814,15 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.ContinueGroups
 	}
 	p := autoPunishment{Action: matched.Action, Secs: matched.ActionSecs}
+	record := modEntry{
+		Chat: chat, TargetID: user.Id(), TargetIsChat: !user.IsUser(), TargetName: user.Name(),
+		ActorKind: modrecords.ActorRule, Source: modrecords.SourceBlacklist, Reason: filled, MessageID: msg.MessageId,
+	}
 	if !autoActionEffective(p.Action, p.Secs) {
+		if deleted {
+			record.Action = modrecords.ActionDelete
+			recordModeration(b, record)
+		}
 		// none, a timed action stored with no duration and a stored action the watcher applies
 		// nothing for post nothing (D-08).
 		return ext.ContinueGroups
@@ -830,7 +839,10 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	if !notice {
 		return ext.ContinueGroups
 	}
-	if err = blacklistNotice(b, ctx, user, applied, filled); err != nil {
+	err = blacklistNotice(b, ctx, user, applied, filled)
+	record.Action, record.Until = modActionOf(applied), applied.Until
+	recordModeration(b, record)
+	if err != nil {
 		log.Error(err)
 		return err
 	}

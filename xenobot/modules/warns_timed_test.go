@@ -420,8 +420,9 @@ func TestWarnLimitTimed(t *testing.T) {
 				}
 				manualRecordsCleanup(t, env.chat.Id)
 				_, rows := manualRows(t, env.chat.Id, member.Id)
-				if want := plain + " warnlimit rule 0"; !slices.Equal(rows, []string{want}) {
-					t.Errorf("records = %q, want %q", rows, want)
+				wantRows := []string{"warn requirement rule 0", plain + " warnlimit rule 0"}
+				if !slices.Equal(rows, wantRows) {
+					t.Errorf("records = %q, want %q", rows, wantRows)
 				}
 			})
 		}

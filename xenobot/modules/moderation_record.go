@@ -8,6 +8,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 )
@@ -75,6 +76,37 @@ func modActionOf(p autoPunishment) string {
 		return modrecords.ActionBan
 	}
 	return p.Action
+}
+
+// modRecordChat is the group of a site that only has its ID: the stored title heads the log post.
+func modRecordChat(chatID int64) *gotgbot.Chat {
+	return &gotgbot.Chat{Id: chatID, Type: "supergroup", Title: chats.GetChatSettings(chatID).ChatName}
+}
+
+// recordStaffAction records what a Staff Group run, an action or its undo, did in one linked group,
+// read from the group's result. until is the end date of a ban or a mute, 0 for none. The staff log
+// post exists already, so none is made here.
+func recordStaffAction(b *gotgbot.Bot, card *staffActionCard, res staffGroupResult, until int64) {
+	e := modEntry{
+		Chat: &gotgbot.Chat{Id: res.Link.GroupChatID}, TargetID: card.Target,
+		Actor: &gotgbot.User{Id: card.Issuer}, ActorKind: modrecords.ActorStaff,
+		Source: modrecords.SourceStaff, Reason: card.Reason, SkipLog: true,
+	}
+	switch res.Reason {
+	case staffReasonBanned, staffReasonBannedNotInGroup, staffReasonBannedRestrictionLost, staffReasonUndoneBanRestored:
+		e.Action, e.Until = modrecords.ActionBan, until
+	case staffReasonMuted, staffReasonUndoneRestrictionRestored:
+		e.Action, e.Until = modrecords.ActionMute, until
+	case staffReasonKicked:
+		e.Action = modrecords.ActionKick
+	case staffReasonUnbanned, staffReasonUndoneUnbanned:
+		e.Action = modrecords.ActionUnban
+	case staffReasonUnmuted, staffReasonUndoneUnmuted:
+		e.Action = modrecords.ActionUnmute
+	default:
+		return // nothing was applied in this group
+	}
+	recordModeration(b, e)
 }
 
 // recordModeration stores one action and, unless e.SkipLog, posts it to the log channel. It returns

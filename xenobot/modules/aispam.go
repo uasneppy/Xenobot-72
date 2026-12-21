@@ -24,6 +24,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/rules"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/warns"
@@ -376,6 +377,11 @@ func processAISpam(task aispamTask) {
 	// The AI spam notice (off by default) is the last step, and only after the message was deleted.
 	if deleted && deleteErr == nil {
 		postAISpamNotice(task)
+		// No category, probability or model: the record says only that the message was removed.
+		recordModeration(task.bot, modEntry{
+			Chat: &task.chat, TargetID: task.userID, TargetName: task.user.FirstName, ActorKind: modrecords.ActorAI,
+			Action: modrecords.ActionDelete, Source: modrecords.SourceAISpam, MessageID: task.messageID,
+		})
 	}
 }
 

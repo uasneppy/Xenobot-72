@@ -374,13 +374,26 @@ type warnSource int
 const (
 	// warnSourceManual is a moderator's /warn, /dwarn or /swarn.
 	warnSourceManual warnSource = iota
-	// warnSourceAuto is a warn an automatic rule issued, such as the blacklist's warn action.
+	// warnSourceAuto is a warn an automatic rule issued: the blacklist's warn action.
 	warnSourceAuto
+	// warnSourceFwdBlock is a warn the forward blocklist issued, automatic like warnSourceAuto.
+	warnSourceFwdBlock
 )
+
+// recordSource is the modrecords source of a warn of this source.
+func (s warnSource) recordSource() string {
+	switch s {
+	case warnSourceAuto:
+		return modrecords.SourceBlacklist
+	case warnSourceFwdBlock:
+		return modrecords.SourceFwdBlock
+	}
+	return modrecords.SourceCommand
+}
 
 // deletionKind is the bot kind the warn message of this source is queued under.
 func (s warnSource) deletionKind() string {
-	if s == warnSourceAuto {
+	if s != warnSourceManual {
 		return deletion.KindBotAuto
 	}
 	return deletion.KindBotManual
@@ -429,11 +442,15 @@ func (moduleStruct) warnThisUser(b *gotgbot.Bot, ctx *ext.Context, userId int64,
 		// Deferred, and last registered runs first: after the group's message, the warn's record and
 		// then the limit's.
 		defer res.recordLimit(b, u.FirstName)
-		if source == warnSourceManual {
-			entry := modEntry{
-				Chat: chat, TargetID: userId, TargetName: u.FirstName, Action: modrecords.ActionWarn,
-				Source: modrecords.SourceCommand, Reason: reason,
-			}
+		entry := modEntry{
+			Chat: chat, TargetID: userId, TargetName: u.FirstName, Action: modrecords.ActionWarn,
+			Source: source.recordSource(), Reason: reason,
+		}
+		if source != warnSourceManual {
+			// A rule's warn names the message it matched.
+			entry.ActorKind, entry.MessageID = modrecords.ActorRule, msg.MessageId
+			defer recordModeration(b, entry)
+		} else {
 			if reply := extraction.ReplyTarget(msg); warnType == "dwarn" && reply != nil {
 				entry.MessageID = reply.MessageId
 			}
@@ -493,7 +510,7 @@ func warnSite(b *gotgbot.Bot, ctx *ext.Context, tr *i18n.Translator, source warn
 		Tr:        tr,
 		ReplyTo:   ctx.EffectiveMessage.MessageId,
 		Kind:      source.deletionKind(),
-		Automatic: source == warnSourceAuto,
+		Automatic: source != warnSourceManual,
 		SendDefault: func(text string, opts *gotgbot.SendMessageOpts) (*gotgbot.Message, error) {
 			return b.SendMessage(chat.Id, text, opts)
 		},
@@ -501,7 +518,7 @@ func warnSite(b *gotgbot.Bot, ctx *ext.Context, tr *i18n.Translator, source warn
 	if ctx.EffectiveMessage.IsTopicMessage {
 		site.ThreadID = ctx.EffectiveMessage.MessageThreadId
 	}
-	if source != warnSourceAuto {
+	if source == warnSourceManual {
 		site.Actor = eventActor{User: ctx.EffectiveUser, Anonymous: actorIsAnonymous(ctx)}
 	}
 	return site

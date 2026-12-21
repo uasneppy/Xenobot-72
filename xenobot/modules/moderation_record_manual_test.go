@@ -164,7 +164,8 @@ func manualRecordCases() []manualRecordCase {
 					t.Fatalf("warnThisUser error = %v", err)
 				}
 			}
-		}, target: user, want: []string{"mute warnlimit rule 0"}, reason: "listed word"},
+		}, target: user, want: []string{"warn blacklist rule 0", "warn blacklist rule 0", "mute warnlimit rule 0"},
+			reason: "listed word"},
 		{name: "rmwarn", notice: true, run: warned(command(warnsModule.removeWarn, "/rmwarn", true, false)), target: user,
 			want: []string{warnRow, row("unwarn", "command")[0]}},
 		{name: "rmwarn with nothing", notice: true, run: command(warnsModule.removeWarn, "/rmwarn", true, false), target: user},

@@ -12,6 +12,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
@@ -318,7 +319,9 @@ func forwardBlockEnforce(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message,
 	}
 	punish, acts := forwardBlockPunishments[action]
 	if !acts {
-		forwardBlockDeleteNotice(b, ctx, chatID, userID, deleted)
+		if forwardBlockDeleteNotice(b, ctx, chatID, userID, deleted) {
+			forwardBlockRecord(b, ctx, userID, autoPunishment{Action: modrecords.ActionDelete})
+		}
 		return
 	}
 	if action != "warn" && !chat_status.CanBotRestrict(b, ctx, &msg.Chat) {
@@ -349,20 +352,43 @@ func forwardBlockEnforce(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message,
 
 // forwardBlockDeleteNotice posts the deletion notice (forwardDeleteNotice) when the forward was deleted
 // and no punishment notice follows, at most once per member and group in the punishment window, so an
-// album is one notice. A failed delete posts nothing: the forward is still there.
-func forwardBlockDeleteNotice(b *gotgbot.Bot, ctx *ext.Context, chatID, userID int64, deleted bool) {
+// album is one notice. A failed delete posts nothing: the forward is still there. It reports whether
+// this delete took the window, the one delete of an album that is recorded.
+func forwardBlockDeleteNotice(b *gotgbot.Bot, ctx *ext.Context, chatID, userID int64, deleted bool) bool {
 	if !deleted {
-		return
+		return false
 	}
 	now := deletionNow()
 	if !forwardBlockNoticed.claim([2]int64{chatID, userID},
 		forwardBlockEntry{expires: now.Add(forwardBlockPunishWindow)}, now) {
-		return
+		return false
 	}
 	if err := forwardDeleteNotice(b, ctx, userID); err != nil {
 		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).
 			Debugf("[Staff] forward blocklist: the deletion notice was not posted: %s", forwardBlockErrClass(err))
 	}
+	return true
+}
+
+// forwardBlockRecord records what the list did about the forward of ctx, after Telegram confirmed it.
+func forwardBlockRecord(b *gotgbot.Bot, ctx *ext.Context, userID int64, p autoPunishment) {
+	var name string
+	if sender := ctx.EffectiveSender; sender != nil && sender.Id() == userID {
+		name = sender.Name()
+	}
+	recordModeration(b, modEntry{
+		Chat: &ctx.EffectiveMessage.Chat, TargetID: userID, TargetName: name, ActorKind: modrecords.ActorRule,
+		Action: modActionOf(p), Source: modrecords.SourceFwdBlock, Until: p.Until,
+		MessageID: ctx.EffectiveMessage.MessageId,
+	})
+}
+
+// forwardBlockApplied posts the notice of the punishment p, then records it, also when the notice
+// failed.
+func forwardBlockApplied(b *gotgbot.Bot, ctx *ext.Context, userID int64, p autoPunishment) error {
+	err := forwardBlockNotice(b, ctx, userID, p)
+	forwardBlockRecord(b, ctx, userID, p)
+	return err
 }
 
 // forwardBlockPunishments maps the list's action to the function that applies it. none has no entry:
@@ -396,7 +422,7 @@ func forwardBlockPunishTimed(b *gotgbot.Bot, ctx *ext.Context, userID int64, p a
 		return err
 	}
 	p.Until = until
-	return forwardBlockNotice(b, ctx, userID, p)
+	return forwardBlockApplied(b, ctx, userID, p)
 }
 
 // forwardBlockReason is the translated reason of a warn and of a notice. It names neither the source
@@ -414,7 +440,7 @@ func forwardBlockWarn(b *gotgbot.Bot, ctx *ext.Context, userID int64) error {
 	tr := ctxTr(ctx)
 	clearSource := markBannedSource(ctx, forwardBlockSourceName(tr, ctx.EffectiveMessage))
 	defer clearSource()
-	err := warnsModule.warnThisUser(b, ctx, userID, forwardBlockReason(tr), "warn", warnSourceAuto)
+	err := warnsModule.warnThisUser(b, ctx, userID, forwardBlockReason(tr), "warn", warnSourceFwdBlock)
 	if err != nil && !errors.Is(err, ext.EndGroups) && !errors.Is(err, ext.ContinueGroups) {
 		return err
 	}
@@ -427,7 +453,7 @@ func forwardBlockMute(b *gotgbot.Bot, ctx *ext.Context, userID int64) error {
 	if _, err := b.RestrictChatMember(chatID, userID, MutedPermissions, nil); err != nil {
 		return err
 	}
-	return forwardBlockNotice(b, ctx, userID, autoPunishment{Action: "mute"})
+	return forwardBlockApplied(b, ctx, userID, autoPunishment{Action: "mute"})
 }
 
 // forwardBlockKick removes the member (they can join again), then posts the notice.
@@ -435,7 +461,7 @@ func forwardBlockKick(b *gotgbot.Bot, ctx *ext.Context, userID int64) error {
 	if err := kickMember(b, ctx.EffectiveMessage.Chat.Id, userID); err != nil {
 		return err
 	}
-	return forwardBlockNotice(b, ctx, userID, autoPunishment{Action: "kick"})
+	return forwardBlockApplied(b, ctx, userID, autoPunishment{Action: "kick"})
 }
 
 // forwardBlockBan bans the member with no end date, then posts the notice.
@@ -443,5 +469,5 @@ func forwardBlockBan(b *gotgbot.Bot, ctx *ext.Context, userID int64) error {
 	if _, err := b.BanChatMember(ctx.EffectiveMessage.Chat.Id, userID, nil); err != nil {
 		return err
 	}
-	return forwardBlockNotice(b, ctx, userID, autoPunishment{Action: "ban"})
+	return forwardBlockApplied(b, ctx, userID, autoPunishment{Action: "ban"})
 }

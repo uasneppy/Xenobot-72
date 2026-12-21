@@ -4539,6 +4539,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `warnlimit` row whenever the limit action took effect and every caller of it defers `res.recordLimit` before recording the warn
   itself. A message Telegram says is already gone (`helpers.DeleteMessageReporting`) is not recorded. `/kickme`, `/banme`,
   `/unbanall` and `/resetallwarns` are not recorded.
+- Automatic record sites: one row per decision, after the site's own notice. A rule's row is the punishment, or `delete` when
+  the matched action only deletes (`none` or inert) and the delete succeeded; a punishment Telegram refused or could not be
+  tried records nothing. A rule's warn is recorded by `warnThisUser` under its `warnSource` (`warnSourceAuto` is the
+  blacklist, `warnSourceFwdBlock` the forward blocklist). AI spam records only a confirmed delete, with no reason or verdict.
+  A requirement mute has no end date. Staff runs record through `recordStaffAction` in the worker (`SkipLog`, actor the issuer
+  or the undo's presser). Lockdown joiner bans, "Ban N recent joiners", purges, self-destruct and locks are not recorded.
 - `UpdateRecord` skips zero values. Use `UpdateRecordWithZeroValues` to write `false`/`0`/`""`. Both return
   `gorm.ErrRecordNotFound` when no row matched.
 - Check `TableName()` before raw SQL: `ConnectionSettings→connection` (per user), `ConnectionChatSettings→

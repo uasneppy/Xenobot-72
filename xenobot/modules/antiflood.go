@@ -23,6 +23,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
@@ -442,9 +443,18 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 	if !notice {
 		return ext.ContinueGroups
 	}
-	if err := floodNotice(b, chat, msg, tr, user, applied, flood.Limit, floodCrc.messageCount, rows); err != nil {
-		log.Error(err)
-		return err
+	noticeErr := floodNotice(b, chat, msg, tr, user, applied, flood.Limit, floodCrc.messageCount, rows)
+	// A notice is also due for an inert action, which applied nothing and is not recorded.
+	if autoActionEffective(applied.Action, applied.Secs) {
+		recordModeration(b, modEntry{
+			Chat: chat, TargetID: userId, TargetIsChat: !user.IsUser(), TargetName: user.Name(),
+			ActorKind: modrecords.ActorRule, Action: modActionOf(applied), Source: modrecords.SourceFlood,
+			Until: applied.Until,
+		})
+	}
+	if noticeErr != nil {
+		log.Error(noticeErr)
+		return noticeErr
 	}
 	return ext.ContinueGroups
 }

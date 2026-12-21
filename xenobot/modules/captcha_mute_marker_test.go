@@ -26,7 +26,7 @@ func (e *captchaReviewTimeoutEnv) liveRestricted(until int64) {
 func TestCaptchaFailureMuteCarriesMarker(t *testing.T) {
 	env := newCaptchaReviewTimeoutEnv(t)
 
-	if err := executeCaptchaFailureAction(env.bot, env.chatID, env.userID, "mute"); err != nil {
+	if err := executeCaptchaFailureAction(env.bot, env.chatID, env.userID, "mute", time.Now().Add(captchaFailureMuteSpan)); err != nil {
 		t.Fatalf("executeCaptchaFailureAction(mute) error = %v", err)
 	}
 	row, err := captcha.GetMutedUser(env.userID, env.chatID)

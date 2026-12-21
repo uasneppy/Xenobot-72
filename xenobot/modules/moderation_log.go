@@ -14,7 +14,6 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
@@ -315,7 +314,7 @@ func modFlushLogSummaries(ctx context.Context, b *gotgbot.Bot) {
 		if err != nil {
 			continue
 		}
-		chat := &gotgbot.Chat{Id: chatID, Type: "supergroup", Title: chats.GetChatSettings(chatID).ChatName}
+		chat := modRecordChat(chatID)
 		channelID, header, ok := actionlog.Destination(chat, logchannels.CategoryAutomated)
 		if !ok {
 			continue

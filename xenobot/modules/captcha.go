@@ -29,6 +29,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
@@ -1660,7 +1661,8 @@ func handleCaptchaTimeout(bot *gotgbot.Bot, chatID, userID int64, attemptID uint
 		target = gotgbot.User{Id: userID, FirstName: user.FirstName, LastName: user.LastName, Username: user.Username}
 	}
 
-	if err := executeCaptchaFailureAction(bot, chatID, userID, action); err != nil {
+	unmuteAt := time.Now().Add(captchaFailureMuteSpan)
+	if err := executeCaptchaFailureAction(bot, chatID, userID, action, unmuteAt); err != nil {
 		if !settleFailedCaptchaAction(bot, chatID, userID, action, err) {
 			return true, false
 		}
@@ -1675,8 +1677,25 @@ func handleCaptchaTimeout(bot *gotgbot.Bot, chatID, userID int64, attemptID uint
 	if err := postCaptchaFailureNotice(bot, chatID, tr, target, action, storedMsgCount); err != nil {
 		log.Errorf("Failed to send captcha failure message: %v", err)
 	}
+	recordCaptchaFailure(bot, chatID, target, action, unmuteAt)
 
 	return true, true
+}
+
+// recordCaptchaFailure records the failure action of a captcha, which took effect.
+func recordCaptchaFailure(bot *gotgbot.Bot, chatID int64, target gotgbot.User, action string, unmuteAt time.Time) {
+	e := modEntry{
+		Chat: modRecordChat(chatID), TargetID: target.Id, TargetName: target.FirstName,
+		ActorKind: modrecords.ActorRule, Action: action, Source: modrecords.SourceCaptcha,
+	}
+	switch action {
+	case modrecords.ActionMute:
+		e.Until = unmuteAt.Unix()
+	case modrecords.ActionKick, modrecords.ActionBan:
+	default:
+		return // no action was applied
+	}
+	recordModeration(bot, e)
 }
 
 func buildCaptchaFailureMessage(tr *i18n.Translator, action string, userID int64, userName string, storedMsgCount int64) string {
@@ -1763,7 +1782,7 @@ func settleFailedCaptchaAction(bot *gotgbot.Bot, chatID, userID int64, action st
 	return false
 }
 
-func executeCaptchaFailureAction(bot *gotgbot.Bot, chatID, userID int64, action string) error {
+func executeCaptchaFailureAction(bot *gotgbot.Bot, chatID, userID int64, action string, unmuteAt time.Time) error {
 	switch action {
 	case "kick":
 		if err := kickMember(bot, chatID, userID); err != nil {
@@ -1776,7 +1795,6 @@ func executeCaptchaFailureAction(bot *gotgbot.Bot, chatID, userID int64, action 
 	case "mute":
 		// The mute ends at its own until_date, the marker the unmute paths match before they lift
 		// it, so a restriction someone else places afterwards is never replaced (MAL-02).
-		unmuteAt := time.Now().Add(captchaFailureMuteSpan)
 		marker := unmuteAt.Unix()
 		if err := captcha.CreateMutedUserWithMarker(userID, chatID, unmuteAt, marker); err != nil {
 			return fmt.Errorf("%w: %w", errCaptchaMuteNotStored, err)
