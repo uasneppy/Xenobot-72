@@ -149,7 +149,7 @@ func (registry *moduleStruct) moduleHelpKb(module string, tr *i18n.Translator) [
 var helpModuleIcons = map[string]string{
 	"Admin": "👮", "AISpam": "🤖", "Antiflood": "🌊", "AntiRaid": "🛡", "Approvals": "👤", "Backup": "📦",
 	"Bans": "🔨", "Blacklists": "🔤", "Captcha": "🧩", "Connections": "🔗", "Disabling": "🚫", "Federations": "🏛",
-	"Filters": "🔁", "Formatting": "✍️", "Greetings": "🎉", "Languages": "🌐", "Lockdown": "🔒", "Locks": "🔐",
+	"Filters": "🔁", "Formatting": "✍️", "Greetings": "🎉", "History": "🗂", "Languages": "🌐", "Lockdown": "🔒", "Locks": "🔐",
 	"LogChannels": "🧾", "Misc": "🧰", "Mutes": "🔇", "Notes": "📝", "Pins": "📌", "Purges": "🧹",
 	"Reactions": "👍", "Reports": "📣", "Rules": "📜", "Settings": "⚙️", "Staff": "👥", "Warns": "🚩",
 	"Chat": "🗨",

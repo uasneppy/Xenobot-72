@@ -82,6 +82,10 @@ var factSheetEntries = []FactSheetEntry{
 		Commands: []string{"/welcome"},
 	},
 	{
+		Module:   "History",
+		Commands: []string{"/history", "/why"},
+	},
+	{
 		Module:   "Languages",
 		Commands: []string{"/lang"},
 	},
