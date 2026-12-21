@@ -762,7 +762,7 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	msg := ctx.EffectiveMessage
-	matchText := buildModerationMatchText(msg)
+	matchText := moderationViewOf(msg).MatchText()
 	if matchText == "" {
 		return ext.ContinueGroups
 	}
@@ -929,7 +929,7 @@ func LoadBlacklists(dispatcher *ext.Dispatcher) {
 	helpers.MultiCommand(dispatcher, []string{"remallbl", "rmallbl", "rmblocklistall", "rmallblocklist"}, blacklistsModule.rmAllBlacklists)
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix("rmAllBlacklist"), blacklistsModule.buttonHandler))
 	dispatcher.AddHandlerToGroup(handlers.NewMessage(func(msg *gotgbot.Message) bool {
-		return msg.Text != "" || msg.Caption != ""
+		return msg.Text != "" || msg.Caption != "" || msg.Poll != nil || msg.ExternalReply != nil
 	}, blacklistsModule.blacklistWatcher), blacklistsModule.handlerGroup)
 }
 

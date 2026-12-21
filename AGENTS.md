@@ -4608,6 +4608,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 ## Subsystem traps
 
 - Approved users skip antiflood, locks, blacklists, and captcha.
+- `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist and the AI spam filter: `Own` (text,
+  caption, link targets, poll question and options) and `QuotedExternal` (the quote and origin chat title of an
+  `external_reply` from another chat; a quote of this group, another forum topic included, is never judged). The
+  blacklist matches `MatchText()`; the AI filter sends the quoted part as `message.quoted_external` and only then adds
+  its instruction sentence. `/filter` keeps `buildModerationMatchText`. A request for a message with no poll and no
+  external quote stays byte for byte (`TestAISpamJudgesQuotesAndPolls`).
 - `/lock` and `/unlock` (raw handlers, `lockCommandAuthorized`) decide authority in the connected chat (the group, or the
   connected group in the bot's private chat): an anonymous admin is an admin while the chat's AnonAdmin mode is on and
   otherwise gets the proof prompt (`chat_status.CheckAnonymousAdmin`), whose tap re-enters the command through the

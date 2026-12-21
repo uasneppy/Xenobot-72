@@ -74,11 +74,13 @@ type aispamSenderState struct {
 }
 
 type aispamMessageState struct {
-	Text        string   `json:"text,omitempty"`
-	HasLink     bool     `json:"has_link"`
-	LinkDomains []string `json:"link_domains,omitempty"`
-	IsForward   bool     `json:"is_forward"`
-	IsReply     bool     `json:"is_reply"`
+	Text string `json:"text,omitempty"`
+	// QuotedExternal is what the message quotes from another chat (moderationView).
+	QuotedExternal string   `json:"quoted_external,omitempty"`
+	HasLink        bool     `json:"has_link"`
+	LinkDomains    []string `json:"link_domains,omitempty"`
+	IsForward      bool     `json:"is_forward"`
+	IsReply        bool     `json:"is_reply"`
 }
 
 type aispamJevRequest struct {
@@ -160,6 +162,18 @@ func aispamJevQuestions() map[string]aispamJevQuestion {
 	}
 }
 
+// aispamJevQuestionsFor adds what the decision question must say about a field this
+// state carries. A state with no external quote gets the questions unchanged.
+func aispamJevQuestionsFor(state any) map[string]aispamJevQuestion {
+	questions := aispamJevQuestions()
+	if s, ok := state.(aispamState); ok && s.Message.QuotedExternal != "" {
+		decision := questions["decision"]
+		decision.Instructions += " message.quoted_external is text quoted from another chat, sent along with this message."
+		questions["decision"] = decision
+	}
+	return questions
+}
+
 // aispamHTTPError is a non-2xx answer from the provider. 429 and 5xx are worth
 // exactly one more attempt; every other status is treated as final.
 type aispamHTTPError struct {
@@ -210,7 +224,7 @@ func aispamJevPost(ctx context.Context, apiKey string, state any) (*aispamVerdic
 	payload, err := json.Marshal(aispamJevRequest{
 		State:     state,
 		Model:     aispamJevModel,
-		Questions: aispamJevQuestions(),
+		Questions: aispamJevQuestionsFor(state),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("aispam: encode request: %w", err)

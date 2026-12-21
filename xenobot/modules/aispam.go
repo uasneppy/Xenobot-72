@@ -112,22 +112,24 @@ var aispamDesc = helpers.CommandDescriptor{
 // aispamTask carries the cheap facts gathered on the update path. Everything
 // that costs a database or network read is resolved by the worker instead.
 type aispamTask struct {
-	bot         *gotgbot.Bot
-	chat        gotgbot.Chat
-	itemKey     string
-	chatID      int64
-	messageID   int64
-	userID      int64
-	userName    string
-	user        gotgbot.User
-	threadID    int64
-	text        string
-	hasLink     bool
-	linkDomains []string
-	isForward   bool
-	isReply     bool
-	title       string
-	language    string
+	bot       *gotgbot.Bot
+	chat      gotgbot.Chat
+	itemKey   string
+	chatID    int64
+	messageID int64
+	userID    int64
+	userName  string
+	user      gotgbot.User
+	threadID  int64
+	text      string
+	// quotedExternal is moderationView.QuotedExternal, "" for no quote from another chat.
+	quotedExternal string
+	hasLink        bool
+	linkDomains    []string
+	isForward      bool
+	isReply        bool
+	title          string
+	language       string
 	// hold is the hand-off to the ambient room capture of the same message (Phase 46 review WR-01): released
 	// when the check keeps the message or fails, dropped otherwise. Nil for a task nothing waits on.
 	hold *moderationHold
@@ -147,11 +149,12 @@ func (t aispamTask) state(recent []string, lastHour int) aispamState {
 			WarnCount:        aispamWarnCount(t.userID, t.chatID),
 		},
 		Message: aispamMessageState{
-			Text:        aispamTruncate(t.text, aispamMaxMessageLen),
-			HasLink:     t.hasLink,
-			LinkDomains: t.linkDomains,
-			IsForward:   t.isForward,
-			IsReply:     t.isReply,
+			Text:           aispamTruncate(t.text, aispamMaxMessageLen),
+			QuotedExternal: aispamTruncate(t.quotedExternal, aispamMaxMessageLen),
+			HasLink:        t.hasLink,
+			LinkDomains:    t.linkDomains,
+			IsForward:      t.isForward,
+			IsReply:        t.isReply,
 		},
 		RecentFromSender: recent,
 	}
@@ -169,7 +172,8 @@ func (m moduleStruct) checkAISpam(b *gotgbot.Bot, ctx *ext.Context) error {
 	msg := ctx.EffectiveMessage
 	user := ctx.EffectiveUser
 	text := aispamMessageText(msg)
-	if !aispamEligible(b.Username, chat, msg, ctx.EffectiveSender, user, text) {
+	quoted := moderationViewOf(msg).QuotedExternal
+	if !aispamEligible(b.Username, chat, msg, ctx.EffectiveSender, user, joinNonEmpty(text, quoted)) {
 		return ext.ContinueGroups
 	}
 	if !aispam.IsAISpamEnabled(chat.Id) || aispamBreakerPaused(chat.Id) {
@@ -179,7 +183,7 @@ func (m moduleStruct) checkAISpam(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.ContinueGroups
 	}
 
-	domains := aispamLinkDomains(msg, text)
+	domains := aispamViewDomains(msg, text, quoted)
 	var threadID int64
 	if msg.IsTopicMessage {
 		threadID = msg.MessageThreadId
@@ -189,23 +193,24 @@ func (m moduleStruct) checkAISpam(b *gotgbot.Bot, ctx *ext.Context) error {
 	// the verdict, so a message the verdict deletes never reaches the memory provider (Phase 46 review WR-01).
 	hold := newModerationHold()
 	if aispamEnqueue(aispamTask{
-		bot:         b,
-		chat:        *chat,
-		itemKey:     raidAIItemKey(msg),
-		chatID:      chat.Id,
-		messageID:   msg.MessageId,
-		userID:      user.Id,
-		userName:    formatting.GetFullName(user.FirstName, user.LastName),
-		user:        *user,
-		threadID:    threadID,
-		text:        text,
-		hasLink:     len(domains) > 0,
-		linkDomains: domains,
-		isForward:   msg.ForwardOrigin != nil,
-		isReply:     msg.ReplyToMessage != nil,
-		title:       chat.Title,
-		language:    lang.GetLanguage(ctx),
-		hold:        hold,
+		bot:            b,
+		chat:           *chat,
+		itemKey:        raidAIItemKey(msg),
+		chatID:         chat.Id,
+		messageID:      msg.MessageId,
+		userID:         user.Id,
+		userName:       formatting.GetFullName(user.FirstName, user.LastName),
+		user:           *user,
+		threadID:       threadID,
+		text:           text,
+		quotedExternal: quoted,
+		hasLink:        len(domains) > 0,
+		linkDomains:    domains,
+		isForward:      msg.ForwardOrigin != nil,
+		isReply:        msg.ReplyToMessage != nil,
+		title:          chat.Title,
+		language:       lang.GetLanguage(ctx),
+		hold:           hold,
 	}) {
 		setUpdateModerationHold(ctx, hold)
 	}
@@ -213,10 +218,11 @@ func (m moduleStruct) checkAISpam(b *gotgbot.Bot, ctx *ext.Context) error {
 	return ext.ContinueGroups
 }
 
-// aispamEligible reports whether the update is even a candidate: a group text
-// message from a real user. Channel posts, anonymous admins, bots, media with
-// no text and this bot's own commands are not conversation the model can judge.
-func aispamEligible(botUsername string, chat *gotgbot.Chat, msg *gotgbot.Message, sender *gotgbot.Sender, user *gotgbot.User, text string) bool {
+// aispamEligible reports whether the update is even a candidate: a group message
+// from a real user with something to read, its own text or a quote from another
+// chat. Channel posts, anonymous admins, bots, media with neither and this bot's
+// own commands are not conversation the model can judge.
+func aispamEligible(botUsername string, chat *gotgbot.Chat, msg *gotgbot.Message, sender *gotgbot.Sender, user *gotgbot.User, content string) bool {
 	if chat == nil || msg == nil || sender == nil {
 		return false
 	}
@@ -229,7 +235,9 @@ func aispamEligible(botUsername string, chat *gotgbot.Chat, msg *gotgbot.Message
 	if user == nil || user.IsBot {
 		return false
 	}
-	return text != "" && !aispamIsCommandForBot(text, botUsername)
+	// Only a text or caption can be a command; a poll question that looks like one is judged.
+	command := msg.Poll == nil && aispamIsCommandForBot(aispamMessageText(msg), botUsername)
+	return content != "" && !command
 }
 
 // aispamIsCommandForBot reports whether the message is one of this bot's own
@@ -276,6 +284,9 @@ func aispamMessageText(msg *gotgbot.Message) string {
 	}
 	if msg.Text != "" {
 		return msg.Text
+	}
+	if msg.Poll != nil {
+		return moderationPollText(msg.Poll)
 	}
 	return msg.Caption
 }
@@ -444,7 +455,7 @@ func aispamMirrorDeletion(task aispamTask, verdict *aispamVerdict) {
 		formatting.HtmlEscape(task.userName), task.userID,
 		verdict.DeleteProbability, formatting.HtmlEscape(verdict.Category),
 		formatting.HtmlEscape(verdict.Model), verdict.InputTokens, verdict.OutputTokens,
-		formatting.HtmlEscape(aispamTruncate(task.text, aispamMaxMessageLen)),
+		formatting.HtmlEscape(aispamTruncate(joinNonEmpty(task.text, task.quotedExternal), aispamMaxMessageLen)),
 	)
 
 	if _, err := helpers.SendMessageWithErrorHandling(task.bot, dump, text, &gotgbot.SendMessageOpts{
@@ -857,7 +868,25 @@ func aispamLinkDomains(msg *gotgbot.Message, text string) []string {
 
 	raw := aispamURLPattern.FindAllString(text, -1)
 	raw = append(raw, extractEntityURLs(text, entities)...)
+	return aispamHosts(raw)
+}
 
+// aispamViewDomains is aispamLinkDomains followed by the domains of the part quoted from
+// another chat: the links written in it and the targets of the quote's entities.
+func aispamViewDomains(msg *gotgbot.Message, text, quoted string) []string {
+	domains := aispamLinkDomains(msg, text)
+	if quoted == "" {
+		return domains
+	}
+	raw := append(domains, aispamURLPattern.FindAllString(quoted, -1)...)
+	if msg.Quote != nil {
+		raw = append(raw, extractEntityURLs(msg.Quote.Text, msg.Quote.Entities)...)
+	}
+	return aispamHosts(raw)
+}
+
+// aispamHosts turns link candidates into distinct domains, capped at aispamMaxLinkDomains.
+func aispamHosts(raw []string) []string {
 	var (
 		domains []string
 		seen    = make(map[string]struct{}, len(raw))

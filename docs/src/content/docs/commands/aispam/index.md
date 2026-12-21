@@ -79,8 +79,10 @@ For each checked message:
 - The chat's title, description, rules and language.
 - The sender's profile: days since the bot first saw them, messages in the last
   hour, warn count.
-- The message text or caption, the domains it links to, and whether it is a
-  forward or a reply.
+- The message text or caption (for a poll, its question and options), the
+  domains it links to, and whether it is a forward or a reply.
+- If the message quotes another chat: the quoted text, the links in it and that
+  chat's title.
 - The sender's few most recent messages in this chat, and how many messages they
   posted in the last hour.
 
@@ -89,8 +91,9 @@ expires on its own. Nothing else about a message is stored. A message joins the
 window even when the check that follows it fails, and losing Redis costs the
 window rather than the check: the message is still judged, with no history.
 
-No names, usernames, user IDs, phone numbers, or messages from other chats are
-sent. `/aispam` prints this list in the chat.
+No names, usernames, user IDs, or phone numbers are sent, and nothing from other
+chats beyond what a message itself quotes. `/aispam` prints a shorter form of
+this list in the chat.
 
 ## AI Spam And Raid Protection
 
