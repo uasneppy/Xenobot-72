@@ -1271,7 +1271,7 @@ antiraid_help_msg: "<b>🛡 Антирейд</b>\n\nСтарий режим ре
 
 # Rose feature-parity keys (federations, log channels, extras)
 federations_help_msg: "<b>🏛 Федерації</b>\n\nФедерація — це спільний список банів для груп, якими ви володієте. Один бан — усі об'єкти.\n\n<b>Команди власника федерації (у приватному чаті)</b>\n• /newfed <code>&lt;назва&gt;</code> — створює федерацію (одна на користувача).\n• /renamefed <code>&lt;назва&gt;</code> — перейменовує федерацію.\n• /delfed — видаляє федерацію після підтвердження.\n• /fedpromote і /feddemote — керують адмінами федерації.\n• /fedreason <code>on/off</code> — вимагає причину для fban.\n• /fednotif <code>on/off</code> — повідомляє власника про fban у приватному чаті.\n• /subfed, /unsubfed і /fedsubs — підписка на іншу федерацію (до 5).\n• /fbanlist <code>[csv|json|minicsv]</code> — експортує fban.\n• /importfbans — імпортує fban із CSV- чи JSON-файлу, на який ви відповіли.\n• /unsetfedlog — прибирає чат журналу федерації.\n\n<b>Чат журналу федерації</b>\n• /setfedlog — у групі робить цю групу журналом федерації; ви маєте бути там адміном.\n• Для каналу опублікуйте в ньому <code>/setfedlog &lt;fed_id&gt;</code> (я маю бути там адміном), потім протягом години перешліть цей допис мені в приватний чат або в групу з акаунта власника федерації.\n\n<b>Команди власника групи</b>\n• /joinfed <code>&lt;fed_id&gt;</code> — приєднує цю групу до федерації.\n• /leavefed — виводить групу з федерації.\n• /quietfed <code>on/off</code> — приховує пасивні сповіщення про fban.\n\n<b>Команди адмінів федерації</b>\n• /fban, /unfban і /funban — банять і розбанюють у федерації.\n• /fedstat і /fbanstat — показують fban користувача.\n\n<b>Команди для всіх</b>\n• /fedinfo, /fedadmins, /chatfed і /myfeds — показують відомості про федерації."
-logchannels_help_msg: "<b>🧾 Канал журналу</b>\n\nНадсилайте дії адмінів в окремий канал журналу. Кожен об'єкт веде записи.\n\n<b>Як підключити</b>\n• Додайте мене в канал як адміна.\n• У цьому каналі надішліть /setlog.\n• Перешліть це повідомлення в групу.\n\n<b>Команди адмінів</b>\n• /unsetlog — прибирає канал журналу.\n• /logchannel — показує поточний канал журналу.\n• /logcategories — перелічує категорії.\n• /log <code>&lt;категорія&gt;</code> — вмикає категорію.\n• /nolog <code>&lt;категорія&gt;</code> — вимикає категорію.\n\n<b>Примітки</b>\nКатегорії: <code>settings</code>, <code>admin</code>, <code>user</code>, <code>reports</code>."
+logchannels_help_msg: "<b>🧾 Канал журналу</b>\n\nНадсилайте дії адмінів в окремий канал журналу. Кожен об'єкт веде записи.\n\n<b>Як підключити</b>\n• Додайте мене в канал як адміна.\n• У цьому каналі надішліть /setlog.\n• Перешліть це повідомлення в групу.\n\n<b>Команди адмінів</b>\n• /unsetlog — прибирає канал журналу.\n• /logchannel — показує поточний канал журналу.\n• /logcategories — перелічує категорії.\n• /log <code>&lt;категорія&gt;</code> — вмикає категорію.\n• /nolog <code>&lt;категорія&gt;</code> — вимикає категорію.\n\n<b>Примітки</b>\nКатегорії: <code>settings</code>, <code>admin</code>, <code>user</code>, <code>automated</code>, <code>reports</code>."
 feds_pm_only: "Ця команда працює лише у приватному чаті зі мною."
 feds_group_only: "Ця команда працює лише в групах."
 feds_need_name: "Дайте федерації назву."
@@ -1357,7 +1357,7 @@ logs_set_ok: "Канал журналу задано. Дії адмінів ць
 logs_unset_ok: "Канал журналу прибрано."
 logs_not_set: "Для цього чату канал журналу не задано."
 logs_current: "Канал журналу: <code>{id}</code>"
-logs_categories: "Категорії: settings, admin, user, reports."
+logs_categories: "Категорії: settings, admin, user, automated, reports."
 logs_enabled: "Журнал увімкнено для: {cats}"
 logs_disabled: "Журнал вимкнено для: {cats}"
 logs_unknown_category: "Невідома категорія. Дивіться /logcategories."
@@ -2317,6 +2317,7 @@ settings_log_hint: "Канал прив'язується командою /setlo
 settings_log_cat_settings: "Налаштування"
 settings_log_cat_admin: "Дії адмінів"
 settings_log_cat_user: "Дії користувачів"
+settings_log_cat_automated: "Автоматичні дії"
 settings_log_cat_reports: "Скарги"
 settings_anon_hint: "Змінити це може лише власник групи, і я маю бути адміном у групі."
 settings_btn_anon_toggle: "Режим AnonAdmin: {state}"

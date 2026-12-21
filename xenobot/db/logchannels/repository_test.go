@@ -1,6 +1,7 @@
 package logchannels
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -33,15 +34,19 @@ func TestLogChannelSetCategoryAndUnset(t *testing.T) {
 		t.Fatal("admin category should default on")
 	}
 	if !got.CatAutomated || !got.CatOther {
-		t.Fatal("Set must still write the full row, the two unused columns included")
+		t.Fatal("Set must still write the full row, the unused column included")
 	}
-	for _, dead := range []string{"automated", "other"} {
-		if err := SetCategory(chatID, dead, false); err == nil {
-			t.Fatalf("SetCategory(%s) was accepted", dead)
-		}
+	if err := SetCategory(chatID, "other", false); err == nil {
+		t.Fatal("SetCategory(other) was accepted")
 	}
 	if got = Get(chatID); !got.CatAutomated || !got.CatOther {
 		t.Fatal("a refused SetCategory changed a stored column")
+	}
+	if err := SetCategory(chatID, CategoryAutomated, false); err != nil {
+		t.Fatalf("SetCategory(automated): %v", err)
+	}
+	if got = Get(chatID); got.CatAutomated || CategoryEnabled(got, CategoryAutomated) || !got.CatAdmin || !got.CatOther {
+		t.Fatalf("after SetCategory(automated, false) row = %+v, want that column alone off", got)
 	}
 	if err := SetCategory(chatID, CategoryAdmin, false); err != nil {
 		t.Fatalf("SetCategory: %v", err)
@@ -65,19 +70,19 @@ func TestLogChannelCategoryHelpers(t *testing.T) {
 	if categoryColumn("settings") != "cat_settings" ||
 		categoryColumn("admin") != "cat_admin" ||
 		categoryColumn("user") != "cat_user" ||
+		categoryColumn("automated") != "cat_automated" ||
 		categoryColumn("reports") != "cat_reports" ||
 		categoryColumn("nope") != "" {
 		t.Fatal("categoryColumn mismatch")
 	}
-	// The two categories nothing ever posted to are not accepted names any more; their columns
-	// stay only for old rows and exports.
-	for _, dead := range []string{"automated", "other"} {
-		if IsValidCategory(dead) || categoryColumn(dead) != "" {
-			t.Fatalf("%s is still an accepted category", dead)
-		}
+	// The category nothing ever posted to is not an accepted name; its column stays only for old
+	// rows and exports.
+	if IsValidCategory("other") || categoryColumn("other") != "" {
+		t.Fatal("other is still an accepted category")
 	}
-	if len(AllCategories) != 4 {
-		t.Fatalf("AllCategories = %v, want four names", AllCategories)
+	want := []string{CategorySettings, CategoryAdmin, CategoryUser, CategoryAutomated, CategoryReports}
+	if !slices.Equal(AllCategories, want) {
+		t.Fatalf("AllCategories = %v, want %v", AllCategories, want)
 	}
 
 	settings := &models.LogChannel{

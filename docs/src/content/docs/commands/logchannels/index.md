@@ -22,7 +22,7 @@ Send admin actions to a dedicated log channel. Every facility keeps records.
 - /nolog `<category>` — turns a category off.
 
 **Notes**
-Categories: `settings`, `admin`, `user`, `reports`.
+Categories: `settings`, `admin`, `user`, `automated`, `reports`.
 
 ## Available Commands
 
