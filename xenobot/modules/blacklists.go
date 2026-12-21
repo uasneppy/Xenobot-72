@@ -801,6 +801,10 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	markUpdateModerated(ctx)
 	deleted, _ := helpers.DeleteMessageReporting(b, chat.Id, msg.MessageId)
+	if modIsEdit(ctx) {
+		// The log watcher recorded the earlier text and skips this edit.
+		chatForgetModerated(chat.Id, msg.MessageId)
+	}
 	filled := fmt.Sprintf(reason, i)
 	record := modEntry{
 		Chat: chat, TargetID: user.Id(), TargetIsChat: !user.IsUser(), TargetName: user.Name(),
@@ -814,13 +818,18 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 		if user.IsAnonymousChannel() {
 			return ext.ContinueGroups
 		}
-		if !modClaimPunish(chat.Id, raidAIItemKey(msg), modIsEdit(ctx)) {
+		won, release := modClaimPunish(chat.Id, raidAIItemKey(msg), modIsEdit(ctx))
+		if !won {
 			return ext.ContinueGroups
 		}
 
 		takeRuleActed(ctx)
 		err := warnsModule.warnThisUser(b, ctx, user.Id(), filled, "warn", warnSourceAuto)
 		acted = takeRuleActed(ctx)
+		if !acted {
+			// No warn was stored.
+			release()
+		}
 		if err != nil {
 			if !errors.Is(err, ext.EndGroups) && !errors.Is(err, ext.ContinueGroups) {
 				log.Error(err)
@@ -840,16 +849,22 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 	// A claim another list or an earlier view of this message holds punishes nobody again and
 	// counts no offence; the delete above is recorded.
-	if !modClaimPunish(chat.Id, raidAIItemKey(msg), modIsEdit(ctx)) {
+	won, release := modClaimPunish(chat.Id, raidAIItemKey(msg), modIsEdit(ctx))
+	if !won {
 		return ext.ContinueGroups
 	}
 	p = escalate(tracing.UpdateContext(ctx), b, chat.Id, user.Id(), "blacklist", p)
 	applied, notice, err := blacklistPunish(b, ctx, user, p)
 	if err != nil {
+		if modRefused(err) {
+			release()
+		}
 		log.Error(err)
 		return err
 	}
 	if !notice {
+		// Nothing was sent: a sender chat with no form of the action, or an end date refused.
+		release()
 		return ext.ContinueGroups
 	}
 	acted = true

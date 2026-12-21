@@ -22,8 +22,10 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/approvals"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/blacklists"
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/filters"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/warns"
 )
 
 // withoutModRedis makes the punishment claim and the view memory see no Redis.
@@ -35,11 +37,28 @@ func withoutModRedis(t *testing.T) {
 func TestModClaimAndViewSeen(t *testing.T) {
 	mr := withMiniredisServer(t)
 	chat := uniqueModuleChatID()
+	claim := func(chatID int64, item string, edited bool) bool {
+		won, _ := modClaimPunish(chatID, item, edited)
+		return won
+	}
 
-	if !modClaimPunish(chat, "m:1", false) || modClaimPunish(chat, "m:1", true) || modClaimPunish(chat, "m:1", false) {
+	_, release := modClaimPunish(chat, "m:0", false)
+	release()
+	_, stale := modClaimPunish(chat, "m:0", false)
+	_, lost := modClaimPunish(chat, "m:0", true)
+	lost()
+	if claim(chat, "m:0", false) {
+		t.Fatal("only the caller that took a claim gives it back")
+	}
+	stale()
+	if !claim(chat, "m:0", true) {
+		t.Fatal("a released claim can be taken again")
+	}
+
+	if !claim(chat, "m:1", false) || claim(chat, "m:1", true) || claim(chat, "m:1", false) {
 		t.Fatal("the first claim of an item wins and every later one loses")
 	}
-	if !modClaimPunish(chat, "m:2", true) || !modClaimPunish(chat+1, "m:1", false) {
+	if !claim(chat, "m:2", true) || !claim(chat+1, "m:1", false) {
 		t.Fatal("another item and another chat have their own claims")
 	}
 	if ttl := mr.TTL(modDoneKey(chat, "m:1")); ttl != 48*time.Hour {
@@ -61,12 +80,12 @@ func TestModClaimAndViewSeen(t *testing.T) {
 	}
 
 	mr.SetError("boom")
-	if !modClaimPunish(chat, "m:9", false) || modClaimPunish(chat, "m:9", true) || modViewSeen(chat, 9, "aa") {
+	if !claim(chat, "m:9", false) || claim(chat, "m:9", true) || modViewSeen(chat, 9, "aa") {
 		t.Fatal("a Redis error claims for a new message only and sees nothing")
 	}
 	mr.SetError("")
 	withoutModRedis(t)
-	if !modClaimPunish(chat, "m:1", false) || modClaimPunish(chat, "m:1", true) || modViewSeen(chat, 7, "bb") {
+	if !claim(chat, "m:1", false) || claim(chat, "m:1", true) || modViewSeen(chat, 7, "bb") {
 		t.Fatal("without Redis a new message claims, an edit does not and nothing is seen")
 	}
 }
@@ -137,6 +156,13 @@ func (e *onceEnv) wantPunishments(t *testing.T, want ...string) {
 	}
 }
 
+func (e *onceEnv) wantWarns(t *testing.T, userID int64, want int) {
+	t.Helper()
+	if got, _ := warns.GetWarns(userID, e.group); got != want {
+		t.Fatalf("warns = %d, want %d", got, want)
+	}
+}
+
 func TestEditedMessagesAndOnePunishment(t *testing.T) {
 	t.Run("an edit into a blocked word is punished once", func(t *testing.T) {
 		env := newOnceEnv(t, "none", "mute")
@@ -184,6 +210,91 @@ func TestEditedMessagesAndOnePunishment(t *testing.T) {
 		autoRows(t, env.group, member.Id, "delete fwdblock rule 0")
 		env.process(env.forwardUpdate(env.groupChat, &member, channelOrigin(env.source)))
 		env.wantPunishments(t, "restrictChatMember")
+	})
+
+	t.Run("an edit into a word whose action is warn warns once", func(t *testing.T) {
+		env := newOnceEnv(t, "none", "warn")
+		member := env.member()
+		first := env.message(member, "hello")
+		env.process(first)
+		env.process(env.edit(*first.Message, "spam"))
+		env.process(env.edit(*first.Message, "more spam"))
+		env.wantWarns(t, member.Id, 1)
+		env.wantDeletes(t, first.Message.MessageId, first.Message.MessageId)
+	})
+
+	t.Run("an album matched twice is punished once", func(t *testing.T) {
+		env := newOnceEnv(t, "none", "mute")
+		member := env.member()
+		var ids []int64
+		for range 2 {
+			update := env.message(member, "")
+			update.Message.Caption, update.Message.MediaGroupId = "spam", "album-1"
+			ids = append(ids, update.Message.MessageId)
+			env.process(update)
+		}
+		env.wantDeletes(t, ids...)
+		env.wantPunishments(t, "restrictChatMember")
+	})
+
+	t.Run("a forward warn and a blacklist match give one warn", func(t *testing.T) {
+		env := newOnceEnv(t, "warn", "warn")
+		member := env.member()
+		update := env.forwardUpdate(env.groupChat, &member, channelOrigin(env.source))
+		update.Message.Text = "spam"
+		env.process(update)
+		env.wantWarns(t, member.Id, 1)
+	})
+
+	t.Run("a refused punishment gives the claim back", func(t *testing.T) {
+		env := newOnceEnv(t, "mute", "ban")
+		member := env.member()
+		env.fake.script("restrictChatMember", env.group, autoRefused())
+		update := env.forwardUpdate(env.groupChat, &member, channelOrigin(env.source))
+		update.Message.Text = "spam"
+		env.process(update)
+		env.wantPunishments(t, "banChatMember", "restrictChatMember") // writes are grouped by method
+	})
+
+	t.Run("a refused blacklist punishment is retried by a later edit", func(t *testing.T) {
+		env := newOnceEnv(t, "none", "mute")
+		member := env.member()
+		env.fake.script("restrictChatMember", env.group, autoRefused())
+		first := env.message(member, "spam")
+		env.process(first)
+		env.process(env.edit(*first.Message, "spam again"))
+		env.wantPunishments(t, "restrictChatMember", "restrictChatMember")
+	})
+
+	t.Run("a punishment with an unknown answer keeps the claim", func(t *testing.T) {
+		env := newOnceEnv(t, "mute", "ban")
+		member := env.member()
+		env.fake.script("restrictChatMember", env.group, &gotgbot.TelegramError{Code: 500, Description: "Internal Server Error"})
+		update := env.forwardUpdate(env.groupChat, &member, channelOrigin(env.source))
+		update.Message.Text = "spam"
+		env.process(update)
+		env.wantPunishments(t, "restrictChatMember")
+	})
+
+	t.Run("a deleted edit leaves the message log", func(t *testing.T) {
+		env := newOnceEnv(t, "none", "mute")
+		withChatProviders(t, true, true, true)
+		chatConvCleanup(t, env.group)
+		if err := chatconv.SetLogEnabled(context.Background(), env.group, true, 1); err != nil {
+			t.Fatalf("SetLogEnabled: %v", err)
+		}
+		client := chatRedisClient()
+		member := env.member()
+		first := env.message(member, "hello")
+		entry := chatLogEntry{MessageID: first.Message.MessageId, UserID: member.Id, Name: "Member", Text: "hello", At: 1}
+		if err := chatLogRecord(client, env.group, entry); err != nil {
+			t.Fatalf("chatLogRecord: %v", err)
+		}
+		env.process(env.edit(*first.Message, "spam"))
+		chatLogWantIDs(t, chatLogIDs(t, client, env.group))
+		if forgotten, err := chatSummaryAIForgotten(context.Background(), client, env.group, first.Message.MessageId); err != nil || !forgotten {
+			t.Fatalf("tombstone of the deleted edit = %v, %v; want it written", forgotten, err)
+		}
 	})
 
 	t.Run("no redis: a new message is punished, an edit only deleted", func(t *testing.T) {
@@ -267,8 +378,10 @@ type onceAI struct {
 	chat       gotgbot.Chat
 	requests   *atomic.Int32
 	fail       *atomic.Bool
-	mu         *sync.Mutex
-	bodies     *[]string
+	// block, when set, holds every check until its channel is closed.
+	block  *atomic.Pointer[chan struct{}]
+	mu     *sync.Mutex
+	bodies *[]string
 }
 
 func newOnceAI(t *testing.T, probability float64) *onceAI {
@@ -280,13 +393,16 @@ func newOnceAI(t *testing.T, probability float64) *onceAI {
 	mreqSwap(t, &raidSettingsLookup, func(context.Context, int64) (*models.ChatRaidDetection, error) {
 		return &models.ChatRaidDetection{AIEnabled: false, AIThreshold: 5}, nil
 	})
-	env := &onceAI{requests: &atomic.Int32{}, fail: &atomic.Bool{}, mu: &sync.Mutex{}, bodies: &[]string{}}
+	env := &onceAI{block: &atomic.Pointer[chan struct{}]{}, requests: &atomic.Int32{}, fail: &atomic.Bool{}, mu: &sync.Mutex{}, bodies: &[]string{}}
 	withAISpamJevServer(t, func(w http.ResponseWriter, r *http.Request) {
 		env.requests.Add(1)
 		body, _ := io.ReadAll(r.Body)
 		env.mu.Lock()
 		*env.bodies = append(*env.bodies, string(body))
 		env.mu.Unlock()
+		if release := env.block.Load(); release != nil {
+			<-*release
+		}
 		if env.fail.Load() {
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -343,7 +459,11 @@ func TestAISpamJudgesEdits(t *testing.T) {
 
 		e.mu.Lock()
 		defer e.mu.Unlock()
-		if last := (*e.bodies)[len(*e.bodies)-1]; !strings.Contains(last, `"messages_last_hour":1`) {
+		last := (*e.bodies)[len(*e.bodies)-1]
+		if strings.Contains(last, "recent_from_sender") {
+			t.Fatalf("an edit was sent its sender's earlier messages: %s", last)
+		}
+		if !strings.Contains(last, `"messages_last_hour":1`) {
 			t.Fatalf("an edit grew the sender's hourly count: %s", last)
 		}
 	})
@@ -355,6 +475,54 @@ func TestAISpamJudgesEdits(t *testing.T) {
 		e.fail.Store(false)
 		e.send(t, member, 1, "hello", true, nil)
 		e.wantRequests(t, 2)
+	})
+
+	t.Run("a full queue forgets the view", func(t *testing.T) {
+		e := newOnceAI(t, 0.01)
+		release := make(chan struct{})
+		unblock := sync.OnceFunc(func() { close(release) })
+		e.block.Store(&release)
+		t.Cleanup(unblock)
+		post := func(id int64) {
+			aispamProcessRawUpdate(t, e.dispatcher, e.bot, aispamMessageUpdate(e.chat, member, id, "hello"))
+		}
+		for id := range int64(aispamWorkerCount) {
+			post(100 + id)
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for e.requests.Load() < aispamWorkerCount {
+			if time.Now().After(deadline) {
+				t.Fatal("the workers did not all start a check")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		// Every worker is busy: fill the queue with tasks this test takes out again itself.
+		for full := false; !full; {
+			aispamInFlight.start()
+			select {
+			case aispamQueue <- aispamTask{}:
+			default:
+				aispamInFlight.finish()
+				full = true
+			}
+		}
+		drain := func() {
+			for {
+				select {
+				case <-aispamQueue:
+					aispamInFlight.finish()
+				default:
+					return
+				}
+			}
+		}
+		t.Cleanup(drain)
+		post(200)
+		drain()
+		unblock()
+		waitAISpamChecks()
+		e.send(t, member, 200, "hello", true, nil)
+		e.wantRequests(t, aispamWorkerCount+1)
 	})
 
 	t.Run("an edit older than the drop age is ignored", func(t *testing.T) {
@@ -372,7 +540,7 @@ func TestAISpamJudgesEdits(t *testing.T) {
 		if len(e.client.callsFor("deleteMessage")) != 1 {
 			t.Fatal("a flagged edit must be deleted")
 		}
-		if !modClaimPunish(e.chat.Id, "m:1", true) {
+		if won, _ := modClaimPunish(e.chat.Id, "m:1", true); !won {
 			t.Fatal("an AI delete must not take the punishment claim")
 		}
 	})

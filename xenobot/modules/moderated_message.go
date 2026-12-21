@@ -38,7 +38,8 @@ import (
 // The Message log, and with it the topic summary and long-term recall, follow the same rule (review B14): the
 // log watcher at group 14 skips an update whose message a watcher is removing in the update's own run
 // (updateRemovedByModeration), and both late removals call chatForgetModerated after their delete call, because
-// the log wrote the message during the update. The requirements' job hand-off marks the update as pending only
+// the log wrote the message during the update. So does the blacklist deleting an edit, whose earlier text the
+// log wrote when the message was new. The requirements' job hand-off marks the update as pending only
 // (markUpdateModerationPending), so the log still records a message whose job then deletes nothing.
 //
 // Stated limits: the AI spam capture waits for the verdict, so the room note of a message that AI spam judges
@@ -143,8 +144,8 @@ const chatForgetModeratedTimeout = 3 * time.Second
 //
 // It writes the 7-day tombstone /aiforget uses first, so a summary or embed run that already holds the line
 // drops it and a redelivered update is not logged again, then deletes the log entry and the recall chunks that
-// carry the message. Both late removals call it after their delete call, so the Telegram delete never waits on
-// it. It is best effort: a failure is logged by IDs only and the tombstone still keeps the line out of later
+// carry the message. Both late removals, and the blacklist deleting an edit, call it after their delete call,
+// so the Telegram delete never waits on it. It is best effort: a failure is logged by IDs only and the tombstone still keeps the line out of later
 // runs. It does nothing without Redis or a conversation provider, or when the group's Message log is known to
 // be off. A topic summary a finished run already wrote is not rewritten, and the conversation transcript is
 // not touched.

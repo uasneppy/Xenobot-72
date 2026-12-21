@@ -333,7 +333,8 @@ func processAISpam(task aispamTask) {
 		lastHour int
 	)
 	if task.edited {
-		recent, lastHour = peekAISpamSender(task.chatID, task.userID, time.Now())
+		// No earlier texts: the message's own earlier version would read as repetition.
+		lastHour = peekAISpamSender(task.chatID, task.userID, time.Now())
 	} else {
 		recent, lastHour = observeAISpamSender(task.chatID, task.userID, task.messageID, aispamTruncate(task.text, aispamHistoryTextLen), time.Now())
 	}
@@ -791,22 +792,20 @@ func observeAISpamSender(chatID, userID, messageID int64, text string, now time.
 	return recent, int(prior) + 1
 }
 
-// peekAISpamSender reads the sender's window for an edit: the same texts and count, with nothing
-// recorded. Without Redis the count is one.
-func peekAISpamSender(chatID, userID int64, now time.Time) ([]string, int) {
+// peekAISpamSender counts the sender's window for an edit, with nothing recorded. Without Redis
+// the count is one.
+func peekAISpamSender(chatID, userID int64, now time.Time) int {
 	rdb := cache.GetRedisClient()
 	if rdb == nil {
-		return nil, 1
+		return 1
 	}
 	since := strconv.FormatInt(now.UnixMilli()-aispamHistoryWindow.Milliseconds(), 10)
-	pipe := rdb.Pipeline()
-	count := pipe.ZCount(cache.Context, aispamMessagesKey(chatID, userID), "("+since, "+inf")
-	texts := pipe.LRange(cache.Context, aispamTextsKey(chatID, userID), 0, -1)
-	if _, err := pipe.Exec(cache.Context); err != nil {
+	count, err := rdb.ZCount(cache.Context, aispamMessagesKey(chatID, userID), "("+since, "+inf").Result()
+	if err != nil {
 		log.WithFields(log.Fields{"chat_id": chatID, "error": err}).Debug("[AISpam] sender history unavailable")
-		return nil, 1
+		return 1
 	}
-	return texts.Val(), max(int(count.Val()), 1)
+	return max(int(count), 1)
 }
 
 //

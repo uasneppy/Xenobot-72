@@ -350,7 +350,8 @@ func forwardBlockEnforce(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message,
 	}
 	// Another list, or an earlier delivery of this message, may hold its one punishment; then this
 	// member is not latched either, and only the delete is recorded.
-	if !modClaimPunish(chatID, raidAIItemKey(msg), modIsEdit(ctx)) {
+	won, release := modClaimPunish(chatID, raidAIItemKey(msg), modIsEdit(ctx))
+	if !won {
 		forwardBlockPunished.drop([2]int64{chatID, userID})
 		forwardBlockRecordDelete(b, ctx, userID, confirmed)
 		return
@@ -363,12 +364,18 @@ func forwardBlockEnforce(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message,
 		action = p.Action
 	}
 	takeRuleActed(ctx)
-	if err := punish(b, ctx, userID); err != nil {
+	err := punish(b, ctx, userID)
+	if err != nil {
 		forwardBlockWarnf(forwardBlockWarnPunishFailed, chatID,
 			"[Staff] forward blocklist: the %s of user %d in chat %d failed: %s",
 			action, userID, chatID, forwardBlockErrClass(err))
 	}
 	if !takeRuleActed(ctx) {
+		// Nothing happened (no warn stored, a refusal or nothing sent): another list or a later
+		// edit may still punish. An unknown answer keeps the claim.
+		if action == "warn" || err == nil || modRefused(err) {
+			release()
+		}
 		forwardBlockRecordDelete(b, ctx, userID, confirmed)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"github.com/redis/go-redis/v9"
 
@@ -33,18 +34,36 @@ func modViewKey(chatID, msgID int64) string {
 
 // modClaimPunish takes the one punishment of item and reports whether this caller holds it.
 // Without Redis or on a Redis error a new message is punished as before and an edit is not.
-func modClaimPunish(chatID int64, item string, edited bool) bool {
+// release gives back a claim this call wrote, for a punishment that did not happen; it does
+// nothing otherwise.
+func modClaimPunish(chatID int64, item string, edited bool) (won bool, release func()) {
+	keep := func() {}
 	rdb := modRedisClient()
 	if rdb == nil {
-		return !edited
+		return !edited, keep
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
 	defer cancel()
-	won, err := rdb.SetNX(ctx, modDoneKey(chatID, item), 1, modStateTTL).Result()
-	if err != nil {
-		return !edited
+	key := modDoneKey(chatID, item)
+	won, err := rdb.SetNX(ctx, key, 1, modStateTTL).Result()
+	switch {
+	case err != nil:
+		return !edited, keep
+	case !won:
+		return false, keep
 	}
-	return won
+	return true, func() {
+		ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
+		defer cancel()
+		rdb.Del(ctx, key)
+	}
+}
+
+// modRefused reports that Telegram answered a punishment with a refusal (any 4xx, a 429
+// included), so nothing happened. A timeout or a 5xx is an unknown answer, not a refusal.
+func modRefused(err error) bool {
+	var tgErr *gotgbot.TelegramError
+	return errors.As(err, &tgErr) && tgErr.Code >= 400 && tgErr.Code < 500
 }
 
 // modViewSeen stores hash as the judged view of the message and reports whether the same hash
