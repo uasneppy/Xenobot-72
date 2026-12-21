@@ -4521,6 +4521,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   store path only), the `cap:b` caption budget (30/chat/hr, 600/hr global) and the album gate
   `xenobot:presence:{<chat>}:cap:album:<groupID>` (10 min). Recall chunks older than 90 days are deleted by the sweep inside
   the Shows Up tick (`runRecallSweepCycle` in `showsUpTickOnce`).
+- `chat_mod_records` (migration `20261221120000_add_mod_records.sql`, Phase 51; package `modrecords`) holds one row per moderation
+  decision. `actor_kind`, `action` and `source` are validated in Go (no `CHECK`, so a new value needs no migration) and `reason`
+  keeps its first 500 runes. Read fresh, never cached, never in backup, copy or reset. `practice` rows are left out of
+  `ListForTarget`, `CountForTarget` and `ListForMember`. Times are stored in UTC.
 - `UpdateRecord` skips zero values. Use `UpdateRecordWithZeroValues` to write `false`/`0`/`""`. Both return
   `gorm.ErrRecordNotFound` when no row matched.
 - Check `TableName()` before raw SQL: `ConnectionSettings→connection` (per user), `ConnectionChatSettings→

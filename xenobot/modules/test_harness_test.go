@@ -383,6 +383,7 @@ func TestMain(m *testing.M) {
 		&models.ChatTopicSummary{},
 		&models.ChatLorebookEntry{},
 		&models.ChatRecallChunk{},
+		&models.ChatModRecord{},
 		&models.ChatKBDoc{},
 		&models.ChatKBChunk{},
 		&models.ChatFollowup{},

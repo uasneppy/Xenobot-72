@@ -1,0 +1,255 @@
+// Package modrecords stores one row per moderation decision the bot carried out
+// (chat_mod_records, Phase 51). Every read is fresh and never cached. Times are stored in UTC.
+package modrecords
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+	"unicode/utf8"
+
+	"gorm.io/gorm"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	xenoerrors "github.com/uasneppy/Xenobot-72/xenobot/utils/errors"
+)
+
+// Who decided.
+const (
+	ActorAdmin     = "admin"
+	ActorAnonAdmin = "anon_admin"
+	ActorRule      = "rule"
+	ActorAI        = "ai"
+	ActorStaff     = "staff"
+)
+
+// What was done.
+const (
+	ActionWarn       = "warn"
+	ActionUnwarn     = "unwarn"
+	ActionResetWarns = "resetwarns"
+	ActionMute       = "mute"
+	ActionUnmute     = "unmute"
+	ActionKick       = "kick"
+	ActionBan        = "ban"
+	ActionUnban      = "unban"
+	ActionDelete     = "delete"
+)
+
+// What led to it.
+const (
+	SourceCommand     = "command"
+	SourceReport      = "report"
+	SourceFlood       = "flood"
+	SourceBlacklist   = "blacklist"
+	SourceFwdBlock    = "fwdblock"
+	SourceWarnLimit   = "warnlimit"
+	SourceRequirement = "requirement"
+	SourceCaptcha     = "captcha"
+	SourceAISpam      = "aispam"
+	SourceNewcomer    = "newcomer"
+	SourceRepeat      = "repeat"
+	SourceReaction    = "reaction"
+	SourceStaff       = "staff"
+)
+
+// MaxReasonRunes is the longest reason stored; a longer one is cut.
+const MaxReasonRunes = 500
+
+var (
+	errNoDatabase = errors.New("database not initialized")
+	// ErrInvalid is returned for a record that cannot be stored; nothing is written.
+	ErrInvalid = errors.New("modrecords: invalid record")
+
+	actorKinds = []string{ActorAdmin, ActorAnonAdmin, ActorRule, ActorAI, ActorStaff}
+	actions    = []string{
+		ActionWarn, ActionUnwarn, ActionResetWarns, ActionMute, ActionUnmute,
+		ActionKick, ActionBan, ActionUnban, ActionDelete,
+	}
+	sources = []string{
+		SourceCommand, SourceReport, SourceFlood, SourceBlacklist, SourceFwdBlock, SourceWarnLimit,
+		SourceRequirement, SourceCaptcha, SourceAISpam, SourceNewcomer, SourceRepeat, SourceReaction, SourceStaff,
+	}
+)
+
+// Record is one moderation decision. TargetID is the member, or a channel posting as itself.
+type Record struct {
+	ID, ChatID, TargetID int64
+	TargetIsChat         bool
+	ActorKind            string
+	ActorID              int64
+	Action, Source       string
+	Practice             bool
+	Reason               string
+	UntilAt              *time.Time
+	MessageID            int64
+	CorrectedBy          int64
+	CorrectedAt          *time.Time
+	CreatedAt            time.Time
+}
+
+// Add stores one record and returns its new ID. A zero CreatedAt becomes now.
+func Add(ctx context.Context, r Record) (int64, error) {
+	if r.ChatID == 0 || r.TargetID == 0 || !slices.Contains(actorKinds, r.ActorKind) ||
+		!slices.Contains(actions, r.Action) || !slices.Contains(sources, r.Source) {
+		return 0, ErrInvalid
+	}
+	if db.DB == nil {
+		return 0, xenoerrors.Wrap(errNoDatabase, "store moderation record")
+	}
+	if utf8.RuneCountInString(r.Reason) > MaxReasonRunes {
+		r.Reason = string([]rune(r.Reason)[:MaxReasonRunes])
+	}
+	if r.CreatedAt.IsZero() {
+		r.CreatedAt = time.Now()
+	}
+	row := models.ChatModRecord{
+		ChatID: r.ChatID, TargetID: r.TargetID, TargetIsChat: r.TargetIsChat,
+		ActorKind: r.ActorKind, ActorID: r.ActorID, Action: r.Action, Source: r.Source,
+		Practice: r.Practice, Reason: r.Reason, UntilAt: utc(r.UntilAt), MessageID: r.MessageID,
+		CorrectedBy: r.CorrectedBy, CorrectedAt: utc(r.CorrectedAt), CreatedAt: r.CreatedAt.UTC(),
+	}
+	if err := db.DB.WithContext(ctx).Create(&row).Error; err != nil {
+		return 0, xenoerrors.Wrapf(err, "store a moderation record of chat %d", r.ChatID)
+	}
+	return row.ID, nil
+}
+
+func utc(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
+}
+
+// Get returns one record by ID, nil and no error when there is none.
+func Get(ctx context.Context, id int64) (*Record, error) {
+	if db.DB == nil {
+		return nil, xenoerrors.Wrap(errNoDatabase, "read moderation record")
+	}
+	var rows []models.ChatModRecord
+	if err := db.DB.WithContext(ctx).Where("id = ?", id).Limit(1).Find(&rows).Error; err != nil {
+		return nil, xenoerrors.Wrapf(err, "read moderation record %d", id)
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	r := recordOf(rows[0])
+	return &r, nil
+}
+
+// ListForTarget returns the chat's records about one target, newest first, without practice
+// rows. A limit of 0 or less returns nothing.
+func ListForTarget(ctx context.Context, chatID, targetID int64, offset, limit int) ([]Record, error) {
+	if db.DB == nil {
+		return nil, xenoerrors.Wrap(errNoDatabase, "read moderation records")
+	}
+	rows, err := list(db.DB.WithContext(ctx).
+		Where("chat_id = ? AND target_id = ?", chatID, targetID).
+		Offset(max(offset, 0)), limit)
+	if err != nil {
+		return nil, xenoerrors.Wrapf(err, "read the moderation records of chat %d target %d", chatID, targetID)
+	}
+	return rows, nil
+}
+
+// ListForMember returns the records about one member in every chat since the given time (all
+// of them for a zero since), newest first, without practice rows. A limit of 0 or less
+// returns nothing.
+func ListForMember(ctx context.Context, userID int64, since time.Time, limit int) ([]Record, error) {
+	if db.DB == nil {
+		return nil, xenoerrors.Wrap(errNoDatabase, "read moderation records")
+	}
+	rows, err := list(after(db.DB.WithContext(ctx).Where("target_id = ?", userID), since), limit)
+	if err != nil {
+		return nil, xenoerrors.Wrapf(err, "read the moderation records of user %d", userID)
+	}
+	return rows, nil
+}
+
+func after(query *gorm.DB, since time.Time) *gorm.DB {
+	if since.IsZero() {
+		return query
+	}
+	return query.Where("created_at >= ?", since.UTC())
+}
+
+func list(query *gorm.DB, limit int) ([]Record, error) {
+	var rows []models.ChatModRecord
+	err := query.Where("practice = ?", false).
+		Order("created_at DESC, id DESC").Limit(max(limit, 0)).Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Record, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, recordOf(row))
+	}
+	return out, nil
+}
+
+func recordOf(r models.ChatModRecord) Record {
+	return Record{
+		ID: r.ID, ChatID: r.ChatID, TargetID: r.TargetID, TargetIsChat: r.TargetIsChat,
+		ActorKind: r.ActorKind, ActorID: r.ActorID, Action: r.Action, Source: r.Source,
+		Practice: r.Practice, Reason: r.Reason, UntilAt: r.UntilAt, MessageID: r.MessageID,
+		CorrectedBy: r.CorrectedBy, CorrectedAt: r.CorrectedAt, CreatedAt: r.CreatedAt,
+	}
+}
+
+// CountForTarget counts the chat's records about one target by action since the given time
+// (all of them for a zero since), without practice rows.
+func CountForTarget(ctx context.Context, chatID, targetID int64, since time.Time) (map[string]int, error) {
+	if db.DB == nil {
+		return nil, xenoerrors.Wrap(errNoDatabase, "count moderation records")
+	}
+	var rows []struct {
+		Action string
+		N      int
+	}
+	query := db.DB.WithContext(ctx).Model(&models.ChatModRecord{}).
+		Where("chat_id = ? AND target_id = ? AND practice = ?", chatID, targetID, false)
+	if err := after(query, since).Select("action, COUNT(*) AS n").Group("action").Scan(&rows).Error; err != nil {
+		return nil, xenoerrors.Wrapf(err, "count the moderation records of chat %d target %d", chatID, targetID)
+	}
+	out := make(map[string]int, len(rows))
+	for _, r := range rows {
+		out[r.Action] = r.N
+	}
+	return out, nil
+}
+
+// Rekey moves a chat's records to its new ID. A zero or unchanged ID does nothing.
+func Rekey(ctx context.Context, oldChatID, newChatID int64) error {
+	if oldChatID == 0 || newChatID == 0 || oldChatID == newChatID {
+		return nil
+	}
+	if db.DB == nil {
+		return xenoerrors.Wrap(errNoDatabase, "move moderation records")
+	}
+	err := db.DB.WithContext(ctx).Model(&models.ChatModRecord{}).
+		Where("chat_id = ?", oldChatID).Update("chat_id", newChatID).Error
+	if err != nil {
+		return xenoerrors.Wrapf(err, "move the moderation records of chat %d to %d", oldChatID, newChatID)
+	}
+	return nil
+}
+
+// DeleteOlderThan removes at most limit records created before cutoff, across all chats, and
+// returns how many went.
+func DeleteOlderThan(ctx context.Context, cutoff time.Time, limit int) (int64, error) {
+	if db.DB == nil {
+		return 0, xenoerrors.Wrap(errNoDatabase, "delete old moderation records")
+	}
+	tx := db.DB.WithContext(ctx)
+	ids := tx.Model(&models.ChatModRecord{}).Select("id").
+		Where("created_at < ?", cutoff.UTC()).Limit(max(limit, 0))
+	res := tx.Where("id IN (?)", ids).Delete(&models.ChatModRecord{})
+	if res.Error != nil {
+		return 0, xenoerrors.Wrap(res.Error, "delete the old moderation records")
+	}
+	return res.RowsAffected, nil
+}
