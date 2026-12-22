@@ -204,3 +204,45 @@ func TestAISpamPicturesStillNew(t *testing.T) {
 	mreqSwap(t, &newcomerStateLookup, func(context.Context, int64, int64) (bool, bool, error) { return false, false, errors.New("down") })
 	send(members[1], "sn2", 1) // an unreadable row leaves the 24 hour rule alone
 }
+
+// A Staff Group's members get no picture check for being new: only the 24 hour rule stays.
+func TestAISpamPicturesStaffGroup(t *testing.T) {
+	env := newPictureEnv(t)
+	pictureSwitches(t, env.chat.Id, true, true)
+	raidAIOff(t, env.chat.Id)
+	aiOnlyRisky(t, env.chat.Id, true)
+	member := env.newMembers(1, 72*time.Hour)[0]
+	joinedNow(t, env.chat.Id, member.Id, 72*time.Hour) // still new
+	mreqSwap(t, &presenceStaffLookup, func(int64) *models.StaffGroup { return &models.StaffGroup{} })
+	env.sendMedia(member, gotgbot.Message{Photo: photoNamed("sg1")})
+	env.settleAI()
+	if got := env.claudeRequests(); got != 0 {
+		t.Errorf("provider requests = %d, want 0", got)
+	}
+}
+
+// While the provider is paused a skipped message still meets the group's marks, and nothing else.
+func TestAISpamOnlyRiskyWhilePaused(t *testing.T) {
+	e := newCorrectEnv(t)
+	aiOnlyRisky(t, e.chat.Id, true)
+	const bad, plain = "a known bad advertisement text", "a long sentence nobody marked at all"
+	fingerprint := spamFingerprint(moderationViewOf(&gotgbot.Message{Text: bad}))
+	if err := spammarks.Set(context.Background(), e.chat.Id, fingerprint, spammarks.VerdictBad, 1); err != nil {
+		t.Fatal(err)
+	}
+	for range aispamBreakerFailures {
+		aispamBreakerRecordFailure(e.chat.Id)
+	}
+	kept, shed, failed := aispamKept.Load(), aispamShed.Load(), aispamFailed.Load()
+	e.post(t, gotgbot.Message{Text: plain}, false)
+	if got := len(e.botSite.client.callsFor("deleteMessage")); got != 0 || e.asked.Load() != 0 {
+		t.Fatalf("plain: deletes %d, provider calls %d", got, e.asked.Load())
+	}
+	if aispamKept.Load() != kept || aispamShed.Load() != shed || aispamFailed.Load() != failed {
+		t.Error("the skipped message was counted")
+	}
+	e.post(t, gotgbot.Message{Text: bad}, false)
+	if got := len(e.botSite.client.callsFor("deleteMessage")); got != 1 || e.asked.Load() != 0 {
+		t.Errorf("marked spam: deletes %d, provider calls %d", got, e.asked.Load())
+	}
+}

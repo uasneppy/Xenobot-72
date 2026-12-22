@@ -547,7 +547,7 @@ func settingsBackupRunResetYes(p *settingsPress) *settingsScreen {
 	return &screen
 }
 
-// renderSettingsBackup draws the private Backup page with a stateless 22-module selector. Pure.
+// renderSettingsBackup draws the private Backup page with a stateless 23-module selector. Pure.
 func renderSettingsBackup(v settingsView, mask uint32, notice string) settingsScreen {
 	mods := settingsBackupModules()
 	selected := len(settingsBackupMaskModules(mask))

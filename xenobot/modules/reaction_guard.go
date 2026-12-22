@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"html"
+	"slices"
 	"strconv"
 	"time"
 
@@ -167,8 +168,8 @@ func reactionGuard(b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated) bool {
 	}
 
 	if count < 0 { // held
-		if message == "" {
-			return true
+		if reactionOnlyRemoves(mru) { // the presence features still hear what was taken back
+			return false
 		}
 		switch reactionStandingOf(ctx, b, chatID, userID) {
 		case reactionSpared:
@@ -200,10 +201,23 @@ func reactionGuard(b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated) bool {
 	return true
 }
 
+// reactionOnlyRemoves reports an update that adds no reaction.
+func reactionOnlyRemoves(mru *gotgbot.MessageReactionUpdated) bool {
+	old := make(map[gotgbot.MergedReactionType]bool, len(mru.OldReaction))
+	for _, r := range mru.OldReaction {
+		old[r.MergeReactionType()] = true
+	}
+	return !slices.ContainsFunc(mru.NewReaction, func(r gotgbot.ReactionType) bool { return !old[r.MergeReactionType()] })
+}
+
 // reactionRemove removes all of the member's reactions in the group. It returns "" when Telegram
 // confirmed it, else the text key that says why not. Without the delete right nothing is asked.
 func reactionRemove(ctx context.Context, b *gotgbot.Bot, chat *gotgbot.Chat, userID int64) string {
-	if !chat_status.CanBotDelete(b, nil, chat) {
+	can, known := chat_status.BotDeleteRight(b, chat)
+	if !known {
+		return "modlog_reaction_unconfirmed"
+	}
+	if !can {
 		return "modlog_reaction_kept"
 	}
 	err := reactionPacer.Do(ctx, func(callCtx context.Context) error {

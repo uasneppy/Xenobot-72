@@ -4,8 +4,10 @@ package modules
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,6 +32,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/ratelimit"
 )
 
@@ -384,11 +387,31 @@ func TestReactionGuardNotRemoved(t *testing.T) {
 	}
 }
 
+// The hooks the logger had, the redactor among them, stay after a test counted warnings.
+func TestCountWarningsKeepsHooks(t *testing.T) {
+	before := len(log.StandardLogger().Hooks[log.WarnLevel])
+	t.Run("counting", func(t *testing.T) {
+		countWarnings(t, "anything")
+		if n := len(log.StandardLogger().Hooks[log.WarnLevel]); n != before+1 {
+			t.Errorf("hooks while counting = %d, want %d", n, before+1)
+		}
+	})
+	if n := len(log.StandardLogger().Hooks[log.WarnLevel]); n != before {
+		t.Errorf("hooks after = %d, want %d", n, before)
+	}
+}
+
 // countWarnings counts the warnings that hold substr from now on.
 func countWarnings(t *testing.T, substr string) func() int {
 	t.Helper()
+	previous := log.StandardLogger().ReplaceHooks(log.LevelHooks{})
+	mine := log.LevelHooks{}
+	for level, hooks := range previous {
+		mine[level] = slices.Clone(hooks)
+	}
+	log.StandardLogger().ReplaceHooks(mine)
+	t.Cleanup(func() { log.StandardLogger().ReplaceHooks(previous) })
 	hook := test.NewGlobal()
-	t.Cleanup(func() { log.StandardLogger().ReplaceHooks(log.LevelHooks{}) })
 	return func() int {
 		n := 0
 		for _, entry := range hook.AllEntries() {
@@ -452,6 +475,69 @@ func TestReactionGuardHoldIsJudgedAgain(t *testing.T) {
 				t.Errorf("removals %d, reached %d, held %v", len(env.removals())-removals, env.reached.Load()-reached, env.mr.Exists(key))
 			}
 		})
+	}
+}
+
+// Taking a reaction away is not a reaction to remove: it reaches the presence features also while the
+// member is held, or a reminder they cancel would be kept.
+func TestReactionGuardRemovalWhileHeld(t *testing.T) {
+	env := newReactionGuardEnv(t)
+	user := env.member(0)
+	env.reactMany(user, 1, 20)
+	removals := len(env.removals())
+	for name, c := range map[string]struct{ old, new []string }{
+		"all taken away": {[]string{"👍"}, nil},
+		"one of two":     {[]string{"👍", "🔥"}, []string{"🔥"}},
+	} {
+		reached := env.reached.Load()
+		env.update(gotgbot.MessageReactionUpdated{
+			MessageId: 1, User: &gotgbot.User{Id: user}, OldReaction: emojiReactions(c.old...), NewReaction: emojiReactions(c.new...),
+		})
+		if env.reached.Load() != reached+1 || len(env.removals()) != removals {
+			t.Errorf("%s: reached %d, removals %d", name, env.reached.Load()-reached, len(env.removals())-removals)
+		}
+	}
+	// A swapped emoji is a new reaction.
+	reached := env.reached.Load()
+	env.update(gotgbot.MessageReactionUpdated{
+		MessageId: 1, User: &gotgbot.User{Id: user}, OldReaction: emojiReactions("👍"), NewReaction: emojiReactions("🔥"),
+	})
+	if env.reached.Load() != reached || len(env.removals()) != removals+1 {
+		t.Errorf("swap: reached %d, removals %d", env.reached.Load()-reached, len(env.removals())-removals)
+	}
+}
+
+// botLookupFails fails the live read of the bot's own record.
+type botLookupFails struct {
+	gotgbot.BotClient
+	bot int64
+}
+
+func (c botLookupFails) RequestWithContext(ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts) (json.RawMessage, error) {
+	if method == "getChatMember" && fmt.Sprint(params["user_id"]) == fmt.Sprint(c.bot) {
+		return nil, errors.New("connection reset")
+	}
+	return c.BotClient.RequestWithContext(ctx, token, method, params, opts)
+}
+
+// When the bot's rights cannot be read, nothing says it lacks one.
+func TestReactionGuardRightsUnknown(t *testing.T) {
+	env := newReactionGuardEnv(t)
+	env.bot.BotClient = botLookupFails{BotClient: env.bot.BotClient, bot: env.bot.Id}
+	// The admin list is what would answer without a live read.
+	mreqSwap(t, &memberDeletionApprovedLookup, func(ctx context.Context, chatID, userID int64) (bool, error) {
+		defer cache.InvalidateAdminCache(chatID)
+		return false, nil
+	})
+	mreqSwap(t, &reactionRemoveWarnGate, memberDeleteWarnGate{label: "Newcomers"})
+	user := env.member(0)
+	env.reactMany(user, 1, 20)
+	posts := env.logPosts()
+	if len(env.removals()) != 0 || len(posts) != 1 {
+		t.Fatalf("removals %d, posts %d", len(env.removals()), len(posts))
+	}
+	if text := fmt.Sprint(posts[0].Params["text"]); !strings.Contains(text, "did not confirm") || strings.Contains(text, "may delete messages") {
+		t.Errorf("log post = %q", text)
 	}
 }
 

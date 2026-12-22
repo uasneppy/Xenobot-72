@@ -240,8 +240,9 @@ func queueAISpam(b *gotgbot.Bot, ctx *ext.Context, candidate *raidAIJob) bool {
 		return false
 	}
 	// A message the group asks to leave unchecked still meets the group's marks, which cost nothing.
-	// Only one marked as spam is queued, to be deleted with no provider call. Nothing else of it is
-	// kept or counted, and the room memory has no verdict to wait for.
+	// Only one marked as spam is queued, to be deleted with no provider call and recorded like any
+	// other deletion. Any other leaves nothing behind: it is not counted, not remembered for the
+	// sender's history, and the room memory has no verdict to wait for.
 	skipped := aispamSkips(ctx, user.Id)
 	if skipped && aispamMark(context.Background(), chat.Id, fingerprint) != spammarks.VerdictBad {
 		return false
