@@ -239,6 +239,7 @@ func settingsSwApplyAI(ctx context.Context, p *settingsPress, before settingsSwS
 	switch result.Outcome {
 	case aispamApplied:
 		before.AI = result.Enabled
+		before.Pictures = result.Enabled && aispamPicturesOn(ctx, p.group.Id)
 		return settingsToggleResult[settingsSwState]{State: before, Stored: true}
 	case aispamNoKey, aispamGloballyDisabled:
 		// The gate above makes this unreachable; the same alert if it is ever met.

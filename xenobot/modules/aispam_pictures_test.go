@@ -658,4 +658,15 @@ func TestAISpamPicturesDisclosed(t *testing.T) {
 			t.Errorf("switch %v: the Switches page names the pictures = %v", on, got)
 		}
 	}
+
+	// A press of the filter's toggle is redrawn from what it stored: the line follows the filter.
+	press := &settingsPress{tr: tr, group: &env.chat}
+	state := settingsSwState{AI: true, Pictures: true}
+	for _, on := range []bool{false, true} {
+		result := settingsSwApplyAI(context.Background(), press, state, on)
+		if !result.Stored || result.State.Pictures != on {
+			t.Errorf("filter pressed %v: stored %v, pictures %v", on, result.Stored, result.State.Pictures)
+		}
+		state = result.State
+	}
 }

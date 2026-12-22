@@ -280,9 +280,9 @@ func raidAIApplyImageVerdict(ctx context.Context, job raidAIJob, result raidAIIm
 	spam := result.probability >= bar
 	remove := job.deletePicture && result.probability >= max(bar, aispamPictureBar) &&
 		raidAIPictureStillDue(ctx, job)
-	// A kept or deleted picture needs no second look when its message is edited. One spared for
-	// another reason does.
-	if job.deletePicture && (remove || result.probability < max(bar, aispamPictureBar)) {
+	// A picture judged clean needs no second look when its message is edited. One spared for another
+	// reason, or whose delete may still fail, does.
+	if job.deletePicture && result.probability < max(bar, aispamPictureBar) {
 		modPictureRemember(job.chat.Id, job.messageID, job.media.FileUniqueID)
 	}
 	log.WithFields(fields).WithFields(log.Fields{
