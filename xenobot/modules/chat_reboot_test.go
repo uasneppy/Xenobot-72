@@ -60,7 +60,9 @@ func TestChatReboot(t *testing.T) {
 	rebootSeed(t, env, 0, 10, "hello general", "general bot line")
 	rebootSeed(t, env, 7, 20, "hello topic", old)
 	// An old entry with no message ID counts as said before the reboot.
-	env.mr.Lpush(chatHistoryThreadKey(env.chatID, 7), `{"r":"b","t":"ancient line"}`)
+	if _, err := env.mr.Lpush(chatHistoryThreadKey(env.chatID, 7), `{"r":"b","t":"ancient line"}`); err != nil {
+		t.Fatal(err)
+	}
 
 	cmd := rebootCommand(env, admin, 7)
 	env.markDeleted(cmd.MessageId) // the "Commands" deletion removes it before the answer goes out
