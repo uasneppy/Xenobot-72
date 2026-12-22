@@ -4367,7 +4367,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   with `chat_presence.slang_enabled` and Lore on, the lore run asks for `"slang"` too (`chatprompt.LoreSlangStatic`; off, the request is
   `TestLegacyLoreRequest`'s byte for byte) and stores it only after the lore write held; `slang.Propose` reads Conversations, Message log,
   Lore and Group slang again with those rows locked. At most 20 wait (`new`), the newest 200 refused (`never`) rows are kept per group, one row per
-  `slang.Fold` of the term. Proposals reach no prompt and no lock-free reader but the Lorebook page's Suggested words screen
+  `slang.Fold` of the term. They reach no prompt; the reader is the Lorebook page's Suggested words screen
   (`gl`, `ga`, `gw`, `gn`, typed part `g`); Add and Edit go through `slang.Accept` (`lorebook.AddClaimed`: entry and deletion in one
   transaction), a full lorebook or a taken title keeps the proposal. Group slang Off, Lore Off, Message log Off and Conversations Off
   delete the waiting rows and keep `never`; a presence reset deletes all; only the switch is backed up. A seen leave, `/forgetme` and
