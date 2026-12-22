@@ -209,6 +209,12 @@ func repeatCount(b *gotgbot.Bot, ctx *ext.Context) *repeatCase {
 	if len(out) < 3 {
 		return nil // already counted
 	}
+	r.read(out)
+	return r
+}
+
+// read takes the script's answer: the state, the member's own copies, the people, then each copy.
+func (r *repeatCase) read(out []string) {
 	r.state = out[0]
 	r.own, _ = strconv.Atoi(out[1])
 	r.people, _ = strconv.Atoi(out[2])
@@ -223,7 +229,6 @@ func repeatCount(b *gotgbot.Bot, ctx *ext.Context) *repeatCase {
 			item: strings.TrimPrefix(out[i], "c:"), msgID: max(msgID, -msgID), sender: sender, taken: msgID < 0,
 		})
 	}
-	return r
 }
 
 // hashDo runs one command on the text's hash and reports whether Redis answered.
@@ -307,30 +312,7 @@ func (r *repeatCase) act() {
 	if r.state == repeatNow {
 		targets = r.copies
 	}
-	people := map[int64]*repeatPerson{}
-	var spared []int64
-	targets = slices.DeleteFunc(slices.Clone(targets), func(c repeatCopy) bool {
-		if slices.Contains(spared, c.sender) {
-			return true
-		}
-		p := people[c.sender]
-		if p == nil {
-			// Someone approved or promoted since their copy was counted is left alone.
-			if c.sender != r.mine.sender && memberDeletionExempt(r.b, chat.Id, c.sender) {
-				spared = append(spared, c.sender)
-				return true
-			}
-			p = &repeatPerson{}
-			people[c.sender] = p
-		}
-		if !c.taken && (p.first == 0 || c.msgID < p.first) {
-			p.first = c.msgID
-		}
-		if c.msgID >= p.last {
-			p.last, p.item = c.msgID, c.item
-		}
-		return false
-	})
+	targets, people := r.gather(targets)
 	// Who is still new is read before the removal takes their count back.
 	if r.settings.RepeatAction == newcomers.RepeatDeleteMute {
 		ctx, cancel := context.WithTimeout(context.Background(), newcomerTimeout)
@@ -353,6 +335,35 @@ func (r *repeatCase) act() {
 	if r.state == repeatNow && removed > 0 && (mineReported || r.mine.taken) {
 		r.notice(own[r.mine.sender] >= repeatCopies)
 	}
+}
+
+// gather sorts the copies by member and leaves out those of members the rule spares.
+func (r *repeatCase) gather(targets []repeatCopy) (kept []repeatCopy, people map[int64]*repeatPerson) {
+	people = map[int64]*repeatPerson{}
+	var spared []int64
+	kept = slices.DeleteFunc(slices.Clone(targets), func(c repeatCopy) bool {
+		if slices.Contains(spared, c.sender) {
+			return true
+		}
+		p := people[c.sender]
+		if p == nil {
+			// Someone approved or promoted since their copy was counted is left alone.
+			if c.sender != r.mine.sender && memberDeletionExempt(r.b, r.msg.Chat.Id, c.sender) {
+				spared = append(spared, c.sender)
+				return true
+			}
+			p = &repeatPerson{}
+			people[c.sender] = p
+		}
+		if !c.taken && (p.first == 0 || c.msgID < p.first) {
+			p.first = c.msgID
+		}
+		if c.msgID >= p.last {
+			p.last, p.item = c.msgID, c.item
+		}
+		return false
+	})
+	return kept, people
 }
 
 // remove deletes the copies, albums whole, in one call, and counts for each member those this rule
