@@ -196,6 +196,7 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 		BirthdayHour:       11,
 		AvoidPhrases:       "cut\tas an ai",
 		SummariesEnabled:   true,
+		SlangEnabled:       true,
 		MilestonesEnabled:  true,
 		WelcomeBackEnabled: true,
 	}).Error)
@@ -527,6 +528,7 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	assert.Equal(t, 11, presenceData.Settings.BirthdayHour)
 	assert.Equal(t, "cut\tas an ai", presenceData.Settings.AvoidPhrases)
 	assert.True(t, presenceData.Settings.SummariesEnabled)
+	assert.True(t, presenceData.Settings.SlangEnabled)
 
 	dstPresenceRow, err := findChatSetting[models.ChatPresence](dstChat)
 	require.NoError(t, err)
@@ -543,6 +545,7 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	assert.True(t, dstPresenceRow.RitualNight)
 	assert.True(t, dstPresenceRow.RoomMemoryEnabled, "room_memory_enabled is replaced by the source's like every portable field")
 	assert.True(t, dstPresenceRow.SummariesEnabled)
+	assert.True(t, dstPresenceRow.SlangEnabled)
 
 	lbExportedRaw, err := json.Marshal(decoded.Data[BackupModuleLorebook])
 	require.NoError(t, err)

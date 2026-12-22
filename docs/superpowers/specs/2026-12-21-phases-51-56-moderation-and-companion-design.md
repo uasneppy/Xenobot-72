@@ -424,6 +424,9 @@ The blacklist matches both parts. The AI filter sends the quoted part in its own
 - Proposals pass the same filters as lore: no names of people, no insults, no links.
 - **P56-01:** nothing is learned without an admin's tap, unlike MaiBot, because a joke meaning would
   otherwise become a fact.
+- As built: Edit asks for a new meaning and keeps the term (a Telegram input cannot be prefilled). Waiting words
+  are deleted with Group slang, Lore, Message log or Conversations off; refused words are kept (the newest 200).
+  `/forgetme` and `/aiforget` leave proposals alone: they name nobody and reach no prompt.
 
 ### 56.5 Messages only one person sees (behind a live test)
 

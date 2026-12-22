@@ -48,6 +48,7 @@ type ChatPresence struct {
 	LoreEnabled        bool      `gorm:"column:lore_enabled;not null" json:"lore_enabled"`
 	FollowupsEnabled   bool      `gorm:"column:followups_enabled;not null" json:"followups_enabled"`
 	SummariesEnabled   bool      `gorm:"column:summaries_enabled;not null" json:"summaries_enabled"`
+	SlangEnabled       bool      `gorm:"column:slang_enabled;not null" json:"slang_enabled"`
 	ReactTranslate     bool      `gorm:"column:react_translate;not null" json:"react_translate"`
 	ReactRemind        bool      `gorm:"column:react_remind;not null" json:"react_remind"`
 	ReactHighlight     bool      `gorm:"column:react_highlight;not null" json:"react_highlight"`

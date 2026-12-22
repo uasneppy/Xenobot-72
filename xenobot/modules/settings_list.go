@@ -117,6 +117,8 @@ type settingsListDef struct {
 	// Switch, when set, is a switch of the whole list: a full-width row under the entries, on an empty list too,
 	// with its line in the body. Its state is read with the entries and drawn from settingsView.ListSwitch.
 	Switch *settingsListSwitch
+	// Link, when set, is a row to another screen of the page, shown while it has something in it.
+	Link *settingsListLink
 	// AddCode, CancelCode and AddKey are the typed add's actions and the Add button's label key. An empty AddCode
 	// draws and registers no Add. Prompt gives the lines of the add prompt before its footer for a part, and Typed is
 	// the door's handler of a typed reply to the page's wait; both are set with AddCode.
@@ -154,6 +156,13 @@ type settingsListDef struct {
 type settingsListSwitch struct {
 	Code, LineKey, LabelKey string
 	Read                    func(ctx context.Context, chatID int64) (bool, error)
+}
+
+// settingsListLink is a list page's full-width row to another screen of the page: Code is its action (v is
+// the page, 1), LabelKey takes {n}, and the count is read fresh with each draw. A count of 0 draws no row.
+type settingsListLink struct {
+	Code, LabelKey string
+	Count          func(ctx context.Context, chatID int64) (int, error)
 }
 
 var (
@@ -359,6 +368,12 @@ func renderSettingsList(v settingsView, def settingsListDef, entries []settingsL
 		settingsListPagerRow(k, def, page, pages)
 	}
 	settingsListSwitchRow(k, def)
+	if def.Link != nil && v.ListLink > 0 {
+		if button, ok := k.button(settingsText(v.Tr, def.Link.LabelKey, i18n.TranslationParams{"n": v.ListLink}),
+			map[string]string{"a": def.Link.Code, "v": "1"}); ok {
+			k.row(button)
+		}
+	}
 	k.row(settingsListAddRow(k, def, entries)...)
 	k.navRowBack(false, def.BackFields)
 	return k.screen(settingsCompose(v, def.TitleKey, body, notice, false))
@@ -398,6 +413,15 @@ func settingsListRender(v settingsView, def settingsListDef, chatID int64, entri
 			return settingsScreen{}, err
 		}
 		v.ListSwitch = &on
+	}
+	if def.Link != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
+		defer cancel()
+		n, err := def.Link.Count(ctx, chatID)
+		if err != nil {
+			return settingsScreen{}, err
+		}
+		v.ListLink = n
 	}
 	return renderSettingsList(v, def, entries, page, notice), nil
 }

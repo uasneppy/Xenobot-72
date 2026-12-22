@@ -236,6 +236,10 @@ func applyChatEnabled(ctx context.Context, chatID int64, enabled bool, by int64)
 			log.Warnf("[Chat] deleting the lore of chat %d failed: %v", chatID, err)
 			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
 		}
+		if err := chatSlangDeleteWaiting(ctx, chatID); err != nil {
+			log.Warnf("[Chat] deleting the slang suggestions of chat %d failed: %v", chatID, err)
+			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
+		}
 		if err := chatSummariesDeleteChat(ctx, chatID); err != nil {
 			log.Warnf("[Chat] deleting the topic summaries of chat %d failed: %v", chatID, err)
 			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
@@ -315,6 +319,10 @@ func applyChatLog(ctx context.Context, chatID int64, on bool, by int64) chatAppl
 		chatWipeLog(chatID)
 		if err := chatLoreDeleteChat(ctx, chatID); err != nil {
 			log.Warnf("[Chat] deleting the lore of chat %d failed: %v", chatID, err)
+			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
+		}
+		if err := chatSlangDeleteWaiting(ctx, chatID); err != nil {
+			log.Warnf("[Chat] deleting the slang suggestions of chat %d failed: %v", chatID, err)
 			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
 		}
 		if err := chatSummariesDeleteChat(ctx, chatID); err != nil {

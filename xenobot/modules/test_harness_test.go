@@ -380,6 +380,7 @@ func TestMain(m *testing.M) {
 		&models.ChatConversation{},
 		&models.ChatMemberMemory{},
 		&models.ChatGroupLore{},
+		&models.ChatSlangProposal{},
 		&models.ChatTopicSummary{},
 		&models.ChatLorebookEntry{},
 		&models.ChatRecallChunk{},

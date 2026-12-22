@@ -59,6 +59,8 @@ type settingsView struct {
 	Owner bool
 	// ListSwitch is the stored state of a list page's switch (settingsListDef.Switch); nil draws none.
 	ListSwitch *bool
+	// ListLink is the count behind a list page's link row (settingsListDef.Link); 0 draws none.
+	ListLink int
 }
 
 // settingsScreen is one drawn message: its HTML text and keyboard. Omitted counts buttons

@@ -391,6 +391,7 @@ var presenceWrites = struct {
 	CharacterCard      func(ctx context.Context, chatID int64, raw string, by int64) error
 	AvoidPhrases       func(ctx context.Context, chatID, by int64, mutate func([]presence.AvoidPhrase) ([]presence.AvoidPhrase, bool)) ([]presence.AvoidPhrase, bool, error)
 	LoreEnabled        func(ctx context.Context, chatID int64, on bool, by int64) error
+	SlangEnabled       func(ctx context.Context, chatID int64, on bool, by int64) error
 	SummariesEnabled   func(ctx context.Context, chatID int64, on bool, by int64) error
 	FollowupsEnabled   func(ctx context.Context, chatID int64, on bool, by int64) error
 	ReactTranslate     func(ctx context.Context, chatID int64, on bool, by int64) error
@@ -440,6 +441,7 @@ var presenceWrites = struct {
 	CharacterCard:      presence.SetCharacterCard,
 	AvoidPhrases:       presence.ModifyAvoidPhrases,
 	LoreEnabled:        presence.SetLoreEnabled,
+	SlangEnabled:       presence.SetSlangEnabled,
 	SummariesEnabled:   presence.SetSummariesEnabled,
 	FollowupsEnabled:   presence.SetFollowupsEnabled,
 	ReactTranslate:     presence.SetReactTranslate,
@@ -794,7 +796,21 @@ func applyPresenceAvoidPhrases(ctx context.Context, chatID, by int64, mutate fun
 
 // applyPresenceLoreEnabled toggles the group's shared lore for chatID and reads back the stored row.
 func applyPresenceLoreEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
-	return applyPresenceDataSwitch(ctx, chatID, on, by, "lore_enabled", presenceWrites.LoreEnabled, chatLoreClearChat)
+	return applyPresenceDataSwitch(ctx, chatID, on, by, "lore_enabled", presenceWrites.LoreEnabled, chatLoreDataClear)
+}
+
+// chatLoreDataClear is what the Lore switch owns: the lore and the slang suggestions waiting on it.
+func chatLoreDataClear(ctx context.Context, chatID int64) error {
+	if err := chatLoreClearChat(ctx, chatID); err != nil {
+		return err
+	}
+	return chatSlangDeleteWaiting(ctx, chatID)
+}
+
+// applyPresenceSlangEnabled toggles group slang for chatID and reads back the stored row. It owns the waiting
+// suggestions; the refused terms stay.
+func applyPresenceSlangEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceDataSwitch(ctx, chatID, on, by, "slang_enabled", presenceWrites.SlangEnabled, chatSlangDeleteWaiting)
 }
 
 // applyPresenceSummariesEnabled toggles rolling topic summaries for chatID and reads back the stored row.

@@ -69,6 +69,8 @@ const (
 	Duplicate
 	// Full means the group already has MaxEntries entries.
 	Full
+	// Unclaimed means AddClaimed's claim said there is nothing to add; nothing was stored.
+	Unclaimed
 )
 
 // Entry is one admin-written lorebook entry.
@@ -258,6 +260,16 @@ func Count(ctx context.Context, chatID int64) (int, error) {
 // Add validates and inserts one lorebook entry in a single transaction, enforcing MaxEntries and
 // case-insensitive title uniqueness, and drops the cache key when an entry is stored.
 func Add(ctx context.Context, chatID int64, e Entry, by int64) (AddResult, error) {
+	return AddClaimed(ctx, chatID, e, by, nil)
+}
+
+// errClaimedDuplicate rolls back a claim whose entry could not be inserted after all.
+var errClaimedDuplicate = errors.New("lorebook: duplicate title")
+
+// AddClaimed is Add that also runs claim in the same transaction once the title and the cap allow the entry
+// (nil claims nothing), so a source row is removed and the entry is stored together or neither is. A claim
+// that answers false stores nothing (Unclaimed): another caller took the source first.
+func AddClaimed(ctx context.Context, chatID int64, e Entry, by int64, claim func(tx *gorm.DB) (bool, error)) (AddResult, error) {
 	norm, err := Normalize(e)
 	if err != nil {
 		return Added, err
@@ -286,16 +298,32 @@ func Add(ctx context.Context, chatID int64, e Entry, by int64) (AddResult, error
 			result = Full
 			return nil
 		}
+		if claim != nil {
+			claimed, err := claim(tx)
+			if err != nil {
+				return err
+			}
+			if !claimed {
+				result = Unclaimed
+				return nil
+			}
+		}
 		row := modelFromEntry(chatID, norm, by, time.Now().UTC())
 		insert := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
 		if insert.Error != nil {
 			return insert.Error
 		}
 		if insert.RowsAffected == 0 {
+			if claim != nil {
+				return errClaimedDuplicate
+			}
 			result = Duplicate
 		}
 		return nil
 	})
+	if errors.Is(err, errClaimedDuplicate) {
+		return Duplicate, nil
+	}
 	if err != nil {
 		return Added, xenoerrors.Wrapf(err, "add lorebook entry in chat %d", chatID)
 	}

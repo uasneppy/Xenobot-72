@@ -277,6 +277,7 @@ type PresencePortableBackup struct {
 	AvoidPhrases string `json:"avoid_phrases,omitempty"`
 	// The Remembers switches (Phase 38, extended Phase 49) are omitted when off; only the booleans travel, never lore, summaries or follow-ups.
 	LoreEnabled      bool `json:"lore_enabled,omitempty"`
+	SlangEnabled     bool `json:"slang_enabled,omitempty"` // Group slang (Phase 56): the switch only, never a suggestion.
 	SummariesEnabled bool `json:"summaries_enabled,omitempty"`
 	FollowupsEnabled bool `json:"followups_enabled,omitempty"`
 	// The six Shows Up switches (Phase 39) are omitted when off; only the booleans travel, never a reminder

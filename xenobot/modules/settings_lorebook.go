@@ -602,6 +602,10 @@ func settingsLorebookParseKeys(raw string, tr *i18n.Translator) ([]string, strin
 }
 
 func settingsLorebookTyped(r *settingsInputReply, part settingsListPart) {
+	if part.Code == settingsSlangPart {
+		settingsSlangTyped(r)
+		return
+	}
 	if (part.Code != "k" && part.Code != "s") || r.wait.EntryID <= 0 {
 		r.end("settings_check_failed")
 		return
@@ -699,7 +703,7 @@ func settingsLorebookTyped(r *settingsInputReply, part settingsListPart) {
 }
 
 func settingsLorebookActions() map[string]settingsPageAction {
-	return map[string]settingsPageAction{
+	actions := map[string]settingsPageAction{
 		settingsLorebookActEntry: {
 			Fields: []string{"r", "v"},
 			Right:  settingsRightAdmin,
@@ -730,6 +734,10 @@ func settingsLorebookActions() map[string]settingsPageAction {
 			Run: settingsLorebookRunKeys,
 		},
 	}
+	for code, action := range settingsSlangActions() {
+		actions[code] = action
+	}
+	return actions
 }
 
 func settingsLorebookDef() settingsListDef {
@@ -767,7 +775,11 @@ func settingsLorebookDef() settingsListDef {
 		Prompt:         settingsLorebookPrompt,
 		Typed:          settingsLorebookTyped,
 		Actions:        settingsLorebookActions(),
-		AddGate:        settingsLorebookAddGate,
+		Link: &settingsListLink{
+			Code: settingsLorebookActSlang, LabelKey: "settings_btn_lb_slang",
+			Count: func(ctx context.Context, chatID int64) (int, error) { return settingsSlangCount(ctx, chatID) },
+		},
+		AddGate: settingsLorebookAddGate,
 		TwoStep: &settingsListTwoStep{
 			Normalise:  settingsLorebookNormaliseTitle,
 			Check:      settingsLorebookCheck,

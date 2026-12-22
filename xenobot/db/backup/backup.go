@@ -31,6 +31,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reportcards"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reports"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/slang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/spammarks"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/topicsummary"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/content"
@@ -1590,6 +1591,7 @@ func exportPresenceData(chatID int64) (*PresenceBackup, error) {
 			CharacterCard:      row.CharacterCard,
 			AvoidPhrases:       row.AvoidPhrases,
 			LoreEnabled:        row.LoreEnabled,
+			SlangEnabled:       row.SlangEnabled,
 			SummariesEnabled:   row.SummariesEnabled,
 			FollowupsEnabled:   row.FollowupsEnabled,
 			ReactTranslate:     row.ReactTranslate,
@@ -1676,6 +1678,7 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 		CharacterCard:      data.Settings.CharacterCard,
 		AvoidPhrases:       data.Settings.AvoidPhrases,
 		LoreEnabled:        data.Settings.LoreEnabled,
+		SlangEnabled:       data.Settings.SlangEnabled,
 		SummariesEnabled:   data.Settings.SummariesEnabled,
 		FollowupsEnabled:   data.Settings.FollowupsEnabled,
 		ReactTranslate:     data.Settings.ReactTranslate,
@@ -1700,6 +1703,9 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 		WelcomeBackEnabled: data.Settings.WelcomeBackEnabled,
 	}
 	if err := importRemembersData(tx, chatID, s.LoreEnabled, s.SummariesEnabled, s.FollowupsEnabled); err != nil {
+		return nil, err
+	}
+	if err := importSlangData(tx, chatID, s.LoreEnabled, s.SlangEnabled); err != nil {
 		return nil, err
 	}
 	if err := importShowsUpData(tx, chatID, s.ReactRemind); err != nil {
@@ -1727,6 +1733,10 @@ func clearPresence(tx *gorm.DB, chatID int64) ([]string, error) {
 		return nil, err
 	}
 	if err := topicsummary.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	// Slang suggestions and refused terms never travel either.
+	if err := slang.DeleteChatTx(tx, chatID); err != nil {
 		return nil, err
 	}
 	// The reset deletes the Phase 50 stores too: recall chunks and knowledge documents
@@ -1794,6 +1804,21 @@ func importRemembersData(tx *gorm.DB, chatID int64, lore, summaries, followups b
 		}
 	}
 	return nil
+}
+
+// importSlangData keeps the waiting slang suggestions in step with the Lore and Group slang switches an
+// import is about to write, as the Settings page does: they stay only while both were on and stay on. The
+// refused terms stay whatever the file says.
+func importSlangData(tx *gorm.DB, chatID int64, lore, slangOn bool) error {
+	var stored models.ChatPresence
+	err := tx.Select("lore_enabled", "slang_enabled").Where("chat_id = ?", chatID).Take(&stored).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	if lore && slangOn && stored.LoreEnabled && stored.SlangEnabled {
+		return nil
+	}
+	return slang.DeleteWaitingTx(tx, chatID)
 }
 
 // importShowsUpData keeps the reminders in step with the Remind switch an import is about to write (Phase 39,

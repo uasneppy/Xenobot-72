@@ -24,3 +24,10 @@ func SetSummariesEnabled(ctx context.Context, chatID int64, on bool, by int64) e
 	row.SummariesEnabled = on
 	return upsertColumns(ctx, row, []string{"summaries_enabled"})
 }
+
+// SetSlangEnabled writes slang_enabled with a column-targeted upsert and drops the cache key.
+func SetSlangEnabled(ctx context.Context, chatID int64, on bool, by int64) error {
+	row := defaultRow(chatID, by)
+	row.SlangEnabled = on
+	return upsertColumns(ctx, row, []string{"slang_enabled"})
+}
