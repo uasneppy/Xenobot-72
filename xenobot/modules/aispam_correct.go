@@ -35,7 +35,7 @@ const (
 	spamCallbackNamespace = "spam"
 	spamHandlerTimeout    = 10 * time.Second
 	// modEvidenceLife is how long the text of an AI deletion is kept beside its record.
-	modEvidenceLife = 7 * 24 * time.Hour
+	modEvidenceLife = modevidence.Life
 	// spamBlockUnits is the longest escaped block that always fits under a log post's own lines
 	// (a title, a name and a few labels take well under 4096 - 2800 units).
 	spamBlockUnits = 2800
@@ -155,12 +155,19 @@ func spamDecode(data string) (what string, recordID int64, ok bool) {
 	return decoded.Fields["a"], recordID, true
 }
 
-// spamPostButtons are the buttons under the log post of an AI deletion.
-func spamPostButtons(tr *i18n.Translator, recordID int64) *gotgbot.InlineKeyboardMarkup {
-	return &gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{{
+// spamPostButtons are the buttons under the log post of an AI verdict: Not spam and Ban, or in
+// practice Right and Not spam.
+func spamPostButtons(tr *i18n.Translator, recordID int64, practice bool) *gotgbot.InlineKeyboardMarkup {
+	row := []gotgbot.InlineKeyboardButton{
 		{Text: settingsText(tr, "spam_btn_not_spam"), CallbackData: spamData(spamNotSpam, recordID)},
 		{Text: settingsText(tr, "spam_btn_ban"), CallbackData: spamData(spamBan, recordID)},
-	}}}
+	}
+	if practice {
+		row = []gotgbot.InlineKeyboardButton{
+			{Text: settingsText(tr, "spam_btn_right"), CallbackData: spamData(spamRight, recordID)}, row[0],
+		}
+	}
+	return &gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{row}}
 }
 
 // spamCorrectable reports whether a record is an AI deletion nobody decided on yet.
@@ -280,6 +287,9 @@ func spamDecide(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, 
 	} else {
 		answer, failed = spamDoMark(b, press, rec, what)
 	}
+	if !failed {
+		spamDecisionKept(press.ctx, rec, what)
+	}
 	if failed {
 		ctx, cancel := context.WithTimeout(context.Background(), modRecordTimeout)
 		defer cancel()
@@ -288,6 +298,21 @@ func spamDecide(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, 
 		}
 	}
 	return answer
+}
+
+// spamDecisionKept notes a decision that stands: "Not spam" says the filter was wrong, and a group
+// that helps improve the filter keeps the text under the decision's label.
+func spamDecisionKept(ctx context.Context, rec *modrecords.Record, what string) {
+	label := modevidence.LabelBad
+	if what == spamNotSpam {
+		label = modevidence.LabelGood
+		ctx, cancel := context.WithTimeout(ctx, modRecordTimeout)
+		defer cancel()
+		if err := modrecords.Overturn(ctx, rec.ID); err != nil {
+			log.Warnf("[AISpam] record %d of chat %d was not counted as wrong: %s", rec.ID, rec.ChatID, escalationErrClass(err))
+		}
+	}
+	spamKeepLabelled(ctx, rec.ChatID, rec.ID, label)
 }
 
 // spamDecided names the admin who decided first, unless they act anonymously now or cannot be
@@ -454,7 +479,7 @@ func spamDoRepost(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record
 	}
 	name = cmp.Or(name, settingsText(groupTr, "spam_a_member"))
 	text := settingsText(groupTr, "spam_wrote", i18n.TranslationParams{"name": html.EscapeString(name)}) +
-		"\n" + html.EscapeString(evidence.Text)
+		"\n" + html.EscapeString(cmp.Or(evidence.RepostText, evidence.Text))
 	_, err = b.SendMessageWithContext(press.ctx, rec.ChatID, text, &gotgbot.SendMessageOpts{
 		ParseMode: formatting.HTML, MessageThreadId: evidence.ThreadID,
 		LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
@@ -564,9 +589,11 @@ func (moduleStruct) spam(c *helpers.CommandContext) error {
 		}
 	}
 
-	removed := aispamRemove(aispamTask{
+	task := aispamTask{
 		bot: c.Bot, chatID: c.Chat.Id, messageID: reply.MessageId, userID: targetID, itemKey: raidAIItemKey(reply),
-	})
+		text: aispamMessageText(reply), view: moderationViewOf(reply),
+	}
+	removed := aispamRemove(task)
 	if !removed.confirmed {
 		spamReply(c, "spam_delete_failed")
 		return ext.EndGroups
@@ -579,10 +606,17 @@ func (moduleStruct) spam(c *helpers.CommandContext) error {
 		}
 	}
 	if removed.first {
-		recordModeration(c.Bot, byAdmin(c.Ctx, c.User, modEntry{
+		id := recordModeration(c.Bot, byAdmin(c.Ctx, c.User, modEntry{
 			Chat: c.Chat, TargetID: targetID, TargetIsChat: isChat, TargetName: name,
 			Action: modrecords.ActionDelete, Source: modrecords.SourceAISpam, MessageID: reply.MessageId,
 		}))
+		if id > 0 {
+			task.quotedExternal = task.view.QuotedExternal
+			if media, ok := raidAIMediaRef(reply); ok {
+				task.pictureID = media.FileUniqueID
+			}
+			spamKeepMissed(c.Chat.Id, id, task)
+		}
 	}
 	return ext.EndGroups
 }

@@ -173,6 +173,51 @@ func Uncorrect(ctx context.Context, id, adminID int64, at time.Time) error {
 	return nil
 }
 
+// Overturn notes that an admin called the decision of a record wrong.
+func Overturn(ctx context.Context, id int64) error {
+	if db.DB == nil {
+		return xenoerrors.Wrap(errNoDatabase, "overturn moderation record")
+	}
+	err := db.DB.WithContext(ctx).Model(&models.ChatModRecord{}).Where("id = ?", id).Update("overturned", true).Error
+	if err != nil {
+		return xenoerrors.Wrapf(err, "overturn moderation record %d", id)
+	}
+	return nil
+}
+
+// AISpamCounts are what the AI spam filter did in a chat: the messages it deleted, the ones it
+// would have deleted in practice, and the verdicts of either kind an admin called wrong.
+type AISpamCounts struct{ Deleted, Overturned, Practice int }
+
+// CountAISpam counts the chat's verdicts of the AI spam filter since the given time.
+func CountAISpam(ctx context.Context, chatID int64, since time.Time) (AISpamCounts, error) {
+	if db.DB == nil {
+		return AISpamCounts{}, xenoerrors.Wrap(errNoDatabase, "count AI spam verdicts")
+	}
+	var rows []struct {
+		Practice, Overturned bool
+		N                    int
+	}
+	query := db.DB.WithContext(ctx).Model(&models.ChatModRecord{}).
+		Where("chat_id = ? AND source = ? AND action = ? AND actor_kind = ?", chatID, SourceAISpam, ActionDelete, ActorAI)
+	err := after(query, since).Select("practice, overturned, COUNT(*) AS n").Group("practice, overturned").Scan(&rows).Error
+	if err != nil {
+		return AISpamCounts{}, xenoerrors.Wrapf(err, "count the AI spam verdicts of chat %d", chatID)
+	}
+	var out AISpamCounts
+	for _, r := range rows {
+		if r.Practice {
+			out.Practice += r.N
+		} else {
+			out.Deleted += r.N
+		}
+		if r.Overturned {
+			out.Overturned += r.N
+		}
+	}
+	return out, nil
+}
+
 // ListForTarget returns the chat's records about one target, newest first, without practice
 // rows. A limit of 0 or less returns nothing.
 func ListForTarget(ctx context.Context, chatID, targetID int64, offset, limit int) ([]Record, error) {

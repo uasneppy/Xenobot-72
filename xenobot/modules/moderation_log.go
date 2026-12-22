@@ -71,7 +71,11 @@ var modLogCountKeys = map[string]string{
 	modrecords.ActionBan:        "modlog_count_ban",
 	modrecords.ActionUnban:      "modlog_count_unban",
 	modrecords.ActionDelete:     "modlog_count_delete",
+	modLogPractice:              "modlog_count_practice",
 }
+
+// modLogPractice counts a skipped "would have deleted" post apart from the deletions.
+const modLogPractice = "practice"
 
 func modLogCountKey(chatID, minute int64) string {
 	return fmt.Sprintf("xenobot:mod:log:{%d}:%d", chatID, minute)
@@ -98,7 +102,11 @@ func modPostLog(b *gotgbot.Bot, e modEntry, id int64) {
 	defer cancel()
 	admit, first := true, false
 	if auto {
-		admit, first = modLogAdmit(ctx, e.Chat.Id, e.Action)
+		counted := e.Action
+		if e.Practice {
+			counted = modLogPractice
+		}
+		admit, first = modLogAdmit(ctx, e.Chat.Id, counted)
 	}
 	if !admit {
 		return
@@ -112,7 +120,7 @@ func modPostLog(b *gotgbot.Bot, e modEntry, id int64) {
 	if e.Evidence != nil {
 		text = modLogWithEvidence(text, spamBlock(e.Evidence.Text, e.Evidence.Links))
 		if id > 0 {
-			markup = spamPostButtons(tr, id)
+			markup = spamPostButtons(tr, id, e.Practice)
 		}
 	}
 	modLogSend(ctx, b, e.Chat.Id, e.TargetID, channelID, text, markup)
@@ -156,6 +164,10 @@ func modLogText(ctx context.Context, tr *i18n.Translator, e modEntry, id int64, 
 		tag = "#AUTO_"
 	}
 	lines := []string{tag + strings.ToUpper(e.Action)}
+	if e.Practice {
+		word, _ := tr.GetString("modlog_would_delete")
+		lines = []string{"#PRACTICE", word}
+	}
 	line := func(key string, params i18n.TranslationParams) {
 		text, _ := tr.GetString(key, params)
 		lines = append(lines, text)

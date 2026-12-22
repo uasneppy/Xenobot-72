@@ -21,6 +21,8 @@ type ChatModRecord struct {
 	CorrectedBy  int64      `gorm:"column:corrected_by;not null" json:"-"`
 	CorrectedAt  *time.Time `gorm:"column:corrected_at" json:"corrected_at"`
 	CreatedAt    time.Time  `gorm:"column:created_at;not null" json:"created_at"`
+	// Overturned is set by "Not spam": the filter was wrong.
+	Overturned bool `gorm:"column:overturned;not null" json:"-"`
 }
 
 // TableName returns the migration's table name.

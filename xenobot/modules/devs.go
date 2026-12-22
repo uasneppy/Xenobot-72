@@ -424,6 +424,7 @@ func LoadDev(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandler(helpers.NewBotCommand("chatinfo", devsModule.chatInfo))
 	dispatcher.AddHandler(helpers.NewBotCommand("chatlist", devsModule.chatList))
 	dispatcher.AddHandler(helpers.NewBotCommand("leavechat", devsModule.leaveChat))
+	dispatcher.AddHandler(helpers.NewBotCommand("exportspam", devsModule.exportSpam))
 }
 
 func init() {

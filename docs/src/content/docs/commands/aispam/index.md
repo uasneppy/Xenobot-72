@@ -21,7 +21,9 @@ off in every chat until an admin turns it on.
 | `/aispam` | Show whether the filter is on, and exactly what is sent to the model | ✅ |
 | `/aispam on` | Turn the filter on for this chat | ✅ |
 | `/aispam off` | Turn the filter off for this chat | ✅ |
+| `/aispam practice` | Judge messages but delete nothing (needs a log channel) | ✅ |
 | `/spam` | As a reply, delete a message the filter missed and remember its text | ✅ |
+| `/exportspam` | Developer team, private chat: the labelled texts of all groups as `.jsonl` | ❌ |
 
 `on`/`off` also accept `yes`/`no`. A bare `/aispam` reports status and lists the
 data sent to the model.
@@ -59,6 +61,28 @@ also while checks are paused after provider failures.
 
 A mark is about **that text only** (at least 20 characters; upper and lower case, spacing and look-alike letters do
 not count, links do). It never exempts or condemns a person, is kept 90 days, and a group holds at most 500.
+
+## Practice Mode
+
+`/aispam practice`, or **Mode** on the AI spam page, judges messages and pictures as **On** would and changes
+nothing in the group: no deletion, no notice, no strike against the member. Each message it would have deleted is posted
+to the log channel as **Would have deleted**, with **Right** (the same text is then deleted at once when the filter
+is on) and **Not spam**. Practice needs a log channel with the automatic actions category on; if that goes away,
+nothing is checked until it is back, and `/aispam` says so. Practice decisions are not in `/history`, `/why` or any
+punishment count. They count toward automatic raid protection only when its own check would have looked at the
+message, and they spend the provider budget as **On** does.
+
+The AI spam page also shows the last 7 days: messages deleted, deletions corrected with **Not spam**, and messages
+practice would have deleted.
+
+## Help Improve The Spam Filter
+
+A switch on the AI spam page, off by default, that only the group's creator can turn on or off. With it on, the
+text of each decision (**Not spam**, **Right**, **Ban**, `/spam`) is labelled good or spam and kept for 90 days
+without the sender, so the bot's developer team can read it and export it with `/exportspam`. `@names`, user IDs
+and phone numbers are removed first, and links keep only their domain. First names written inside a message and
+email addresses are not removed. A text that was cut when stored is never kept as good. Turning the switch off
+deletes the kept texts at once.
 
 ## Edits, Quotes And Albums
 
@@ -204,7 +228,7 @@ means "not checked", and antiflood still owns floods.
 
 | Command | Permissions |
 |---------|-------------|
-| `/aispam`, `/aispam on`, `/aispam off` | Admin only — requires `IsUserAdmin` |
+| `/aispam`, `/aispam on`, `/aispam off`, `/aispam practice` | Admin only — requires `IsUserAdmin` |
 | `/spam` and the correction buttons | Admin with the right to restrict members, checked live |
 
 Enabling is refused, with a message explaining why, when the bot operator has

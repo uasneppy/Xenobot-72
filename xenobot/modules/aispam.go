@@ -24,6 +24,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/rules"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/spammarks"
@@ -156,6 +157,10 @@ type aispamTask struct {
 	paused bool
 	// messageLanguage is the language the verdict gave the text, "" without a verdict.
 	messageLanguage string
+	// practice marks a check queued in practice mode: it records and posts, and changes nothing.
+	practice bool
+	// raid is the raid check's candidate that this check's one request serves, nil for none.
+	raid *raidAIJob
 }
 
 func (t aispamTask) state(recent []string, lastHour int) aispamState {
@@ -187,39 +192,51 @@ func (t aispamTask) state(recent []string, lastHour int) aispamState {
 // before anything is enqueued, or handed to the worker pool. It always returns
 // ContinueGroups: AI moderation is never allowed to consume an update.
 func (m moduleStruct) checkAISpam(b *gotgbot.Bot, ctx *ext.Context) error {
+	// A practice candidate of the raid check that is not queued here is judged by the raid path,
+	// as with the filter off.
+	candidate := takeRaidCandidate(ctx)
+	if !queueAISpam(b, ctx, candidate) && candidate != nil {
+		raidAIEnqueue(*candidate)
+	}
+	return ext.ContinueGroups
+}
+
+// queueAISpam hands the message of the update to the worker pool and reports whether it did.
+func queueAISpam(b *gotgbot.Bot, ctx *ext.Context, candidate *raidAIJob) bool {
 	if !config.AppConfig.EnableAISpam || config.AppConfig.TypeSafeAPIKey == "" {
-		return ext.ContinueGroups
+		return false
 	}
 
 	chat := ctx.EffectiveChat
 	msg := ctx.EffectiveMessage
 	user := ctx.EffectiveUser
 	if modStaleEdit(ctx) {
-		return ext.ContinueGroups
+		return false
 	}
 	text := aispamMessageText(msg)
 	view := moderationViewOf(msg)
 	quoted := view.QuotedExternal
 	if !aispamEligible(b.Username, chat, msg, ctx.EffectiveSender, user, joinNonEmpty(text, quoted)) {
-		return ext.ContinueGroups
+		return false
 	}
-	if !aispam.IsAISpamEnabled(chat.Id) {
-		return ext.ContinueGroups
+	mode := aispamModeNow(context.Background(), chat.Id)
+	if mode == aispam.ModeOff {
+		return false
 	}
 	// A paused provider leaves only the group's own marks, which need no call.
 	paused, fingerprint := aispamBreakerPaused(chat.Id), spamFingerprint(view)
 	if paused && fingerprint == "" {
-		return ext.ContinueGroups
+		return false
 	}
 	if aispamCarvedOut(b, ctx, chat.Id, user.Id) {
-		return ext.ContinueGroups
+		return false
 	}
 
 	// The hash covers the parts the lists judge and the exact text sent, so an edit that changes
 	// neither (a link preview) costs no provider call.
 	seen := modViewSeen(chat.Id, msg.MessageId, view.Hash(text))
 	if seen && modIsEdit(ctx) {
-		return ext.ContinueGroups
+		return false
 	}
 
 	domains := aispamViewDomains(msg, text, quoted)
@@ -230,7 +247,12 @@ func (m moduleStruct) checkAISpam(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	// The check runs long after this update: the ambient room capture of the same message waits on the hold for
 	// the verdict, so a message the verdict deletes never reaches the memory provider (Phase 46 review WR-01).
-	hold := newModerationHold()
+	// A practice deletes nothing, so nothing waits on it.
+	practice := mode == aispam.ModePractice
+	var hold *moderationHold
+	if !practice {
+		hold = newModerationHold()
+	}
 	if aispamEnqueue(aispamTask{
 		bot:            b,
 		chat:           *chat,
@@ -254,13 +276,14 @@ func (m moduleStruct) checkAISpam(b *gotgbot.Bot, ctx *ext.Context) error {
 		fingerprint:    fingerprint,
 		view:           view,
 		paused:         paused,
+		practice:       practice,
+		raid:           candidate,
 	}) {
 		setUpdateModerationHold(ctx, hold)
-	} else {
-		modViewForget(chat.Id, msg.MessageId)
+		return true
 	}
-
-	return ext.ContinueGroups
+	modViewForget(chat.Id, msg.MessageId)
+	return false
 }
 
 // aispamEligible reports whether the update is even a candidate: a group message
@@ -374,19 +397,29 @@ func processAISpam(task aispamTask) {
 	case spammarks.VerdictGood:
 		aispamKept.Add(1)
 		task.hold.Release()
+		task.askRaid()
 		return
 	case spammarks.VerdictBad:
 		log.WithFields(log.Fields{
 			"chat_id": task.chatID, "user_id": task.userID, "message_id": task.messageID,
 		}).Info("[AISpam] a text marked as spam")
-		aispamDelete(task, nil)
+		if task.practice {
+			aispamPractice(task)
+		} else {
+			aispamDelete(task, nil)
+		}
+		task.askRaid()
 		return
 	}
 	if task.paused {
 		modViewForget(task.chatID, task.messageID)
 		task.hold.Release()
+		task.askRaid()
 		return
 	}
+	// The candidate spends the raid check's own hourly budgets, as with the filter off: over them
+	// its verdict counts toward no lockdown.
+	counts := task.raid != nil && raidAIReserveTextBudget(raidRedis(), task.chatID, task.userID)
 
 	verdict, err := aispamJevDecide(ctx, config.AppConfig.TypeSafeAPIKey, task.state(recent, lastHour))
 	if err != nil && ctx.Err() != nil {
@@ -407,7 +440,8 @@ func processAISpam(task aispamTask) {
 			"error":      err,
 		}).Warn("[AISpam] check failed, no action taken")
 
-		if aispamBreakerRecordFailure(task.chatID) {
+		// A practice says nothing in the group.
+		if aispamBreakerRecordFailure(task.chatID) && !task.practice {
 			aispamNotifyBreaker(task.bot, task.chatID, task.language)
 		}
 		return
@@ -423,6 +457,7 @@ func processAISpam(task aispamTask) {
 		"user_id":            task.userID,
 		"message_id":         task.messageID,
 		"decision":           aispamDecisionName(deleting),
+		"practice":           task.practice,
 		"probability":        verdict.DeleteProbability,
 		"threshold":          threshold,
 		"category":           verdict.Category,
@@ -441,7 +476,21 @@ func processAISpam(task aispamTask) {
 	}
 
 	task.messageLanguage = verdict.Language
+	if task.practice {
+		aispamPractice(task)
+		if counts {
+			raidAIRecordVerdict(task.bot, task.chat, task.userID, task.itemKey)
+		}
+		return
+	}
 	aispamDelete(task, verdict)
+}
+
+// askRaid gives the raid check's candidate its own request when this check made none.
+func (t aispamTask) askRaid() {
+	if t.raid != nil {
+		raidAIEnqueue(*t.raid)
+	}
 }
 
 // aispamDelete is a deletion of the text filter. verdict is nil for a text marked as spam.
@@ -1036,12 +1085,17 @@ func aispamTruncate(s string, limit int) string {
 	return jev.Truncate(s, limit)
 }
 
+// aispamDropLabelled deletes a chat's kept texts. A variable only so a test can make it fail.
+var aispamDropLabelled = modevidence.DropLabelled
+
 // aispamWrites holds the AI spam repository write the apply function calls. It is a variable
 // only so a test can make the write fail.
 var aispamWrites = struct {
 	SetEnabled  func(chatID int64, enabled bool) error
 	SetPictures func(ctx context.Context, chatID int64, on bool) error
-}{SetEnabled: aispam.SetAISpamEnabled, SetPictures: aispam.SetDeleteImages}
+	SetMode     func(ctx context.Context, chatID int64, mode aispam.Mode) error
+	SetImprove  func(ctx context.Context, chatID int64, on bool) error
+}{SetEnabled: aispam.SetAISpamEnabled, SetPictures: aispam.SetDeleteImages, SetMode: aispam.SetMode, SetImprove: aispam.SetImprove}
 
 // aispamSettingsRead reads a chat's two AI spam switches. A variable only so a test can make it fail.
 var aispamSettingsRead = aispam.LoadSettings
@@ -1050,8 +1104,9 @@ var aispamSettingsRead = aispam.LoadSettings
 // raises it (P52-03).
 const aispamPictureBar = 0.90
 
-// aispamPicturesOn reports whether the chat deletes new members' spam pictures: the filter is on, the
-// picture switch is on and an image provider is configured. A setting that cannot be read is off.
+// aispamPicturesOn reports whether the chat has new members' pictures judged for spam: the filter is on
+// or in practice, the picture switch is on and an image provider is configured. A setting that cannot
+// be read is off.
 func aispamPicturesOn(ctx context.Context, chatID int64) bool {
 	if !raidAIImageConfigured() {
 		return false
@@ -1063,7 +1118,10 @@ func aispamPicturesOn(ctx context.Context, chatID int64) bool {
 		log.Debugf("[AISpam] settings of chat %d could not be read, no picture is checked: %v", chatID, err)
 		return false
 	}
-	return settings.Enabled && settings.DeleteImages
+	if !settings.DeleteImages {
+		return false
+	}
+	return settings.Enabled || settings.Practice && aispamPracticeLog(ctx, chatID)
 }
 
 // aispamApplyOutcome is the result of applyAISpamEnabled. The zero value is a stored write.
@@ -1075,6 +1133,7 @@ const (
 	aispamGloballyDisabled
 	aispamSaveFailed
 	aispamNoImageProvider
+	aispamNoLogChannel
 )
 
 // aispamApplyResult is what applyAISpamEnabled returns: the outcome, the locale key the command
@@ -1139,6 +1198,45 @@ func applyAISpamEnabled(ctx context.Context, chatID int64, on bool) aispamApplyR
 	return aispamApplyResult{Outcome: aispamApplied, Key: key, Enabled: enabled}
 }
 
+// applyAISpamPractice puts the filter in practice mode. It is refused before any write where On is,
+// and while there is no log channel for the verdicts. It is the one write path of /aispam practice
+// and the menu.
+func applyAISpamPractice(ctx context.Context, chatID int64) aispamApplyResult {
+	switch aispamRefusalKey() {
+	case "aispam_no_key":
+		return aispamApplyResult{Outcome: aispamNoKey, Key: "aispam_no_key"}
+	case "aispam_globally_disabled":
+		return aispamApplyResult{Outcome: aispamGloballyDisabled, Key: "aispam_globally_disabled"}
+	}
+	if !aispamPracticeLog(ctx, chatID) {
+		return aispamApplyResult{Outcome: aispamNoLogChannel, Key: "aispam_practice_needs_log"}
+	}
+	if err := aispamWrites.SetMode(ctx, chatID, aispam.ModePractice); err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "error": err}).Error("[AISpam] failed to save the setting")
+		return aispamApplyResult{Outcome: aispamSaveFailed, Key: "common_settings_save_failed", Err: err}
+	}
+	return aispamApplyResult{Outcome: aispamApplied, Key: "aispam_practice_success"}
+}
+
+// applyAISpamImprove turns the longer keeping of marked texts on or off. Off deletes the kept texts
+// before it answers, and a delete that fails is a failed save: the switch is put back, so the press
+// can be made again. It judges no person's rights.
+func applyAISpamImprove(ctx context.Context, chatID int64, on bool) aispamApplyResult {
+	err := aispamWrites.SetImprove(ctx, chatID, on)
+	if err == nil && !on {
+		if err = aispamDropLabelled(ctx, chatID); err != nil {
+			if restore := aispamWrites.SetImprove(ctx, chatID, true); restore != nil {
+				log.Warnf("[AISpam] the switch of chat %d was not put back: %s", chatID, escalationErrClass(restore))
+			}
+		}
+	}
+	if err != nil {
+		log.Errorf("[AISpam] failed to save the switch of chat %d: %s", chatID, escalationErrClass(err))
+		return aispamApplyResult{Outcome: aispamSaveFailed, Key: "common_settings_save_failed", Err: err}
+	}
+	return aispamApplyResult{Outcome: aispamApplied, Enabled: on}
+}
+
 // applyAISpamPictures turns the deletion of new members' spam pictures on or off. Turning it on is
 // refused before any write while no image provider is configured; turning it off is never refused.
 // Enabled in the result is the picture switch. It has no command and judges no person's rights.
@@ -1161,26 +1259,36 @@ func applyAISpamPictures(ctx context.Context, chatID int64, on bool) aispamApply
 }
 
 // aispam is the /aispam command: a bare call reports status and what the model
-// is sent, an argument turns the filter on or off. Enabling refuses when the
+// is sent, an argument turns the filter on or off or into practice mode. Enabling refuses when the
 // operator has not configured a key or has pulled the global kill switch,
 // rather than leaving an admin believing their chat is protected.
 func (m moduleStruct) aispam(c *helpers.CommandContext) error {
 	args := c.Ctx.Args()[1:]
-	enabled := aispam.IsAISpamEnabled(c.Chat.Id)
-
 	if len(args) == 0 {
-		return aispamReply(c, aispamStatusText(c.Tr, enabled, aispamPicturesOn(context.Background(), c.Chat.Id)))
+		settings, err := aispamSettingsRead(context.Background(), c.Chat.Id)
+		if err != nil {
+			log.Errorf("[AISpam] settings of chat %d could not be read: %s", c.Chat.Id, escalationErrClass(err))
+		}
+		status := aispamStatusText(c.Tr, settings.Mode(), aispamPicturesOn(context.Background(), c.Chat.Id),
+			aispamPracticeLog(context.Background(), c.Chat.Id))
+		return aispamReply(c, status)
 	}
 
+	practice := strings.EqualFold(args[0], "practice")
 	want, ok := parseToggleArg(args[0])
-	if !ok {
+	if !ok && !practice {
 		text, _ := c.Tr.GetString("aispam_invalid_option")
 		return aispamReply(c, text)
 	}
 
 	applyCtx, cancel := greetingApplyContext()
 	defer cancel()
-	result := applyAISpamEnabled(applyCtx, c.Chat.Id, want)
+	var result aispamApplyResult
+	if practice {
+		result = applyAISpamPractice(applyCtx, c.Chat.Id)
+	} else {
+		result = applyAISpamEnabled(applyCtx, c.Chat.Id, want)
+	}
 	text, _ := c.Tr.GetString(result.Key)
 	if replyErr := aispamReply(c, text); replyErr != nil {
 		return replyErr
@@ -1188,14 +1296,21 @@ func (m moduleStruct) aispam(c *helpers.CommandContext) error {
 	return result.Err
 }
 
-func aispamStatusText(tr *i18n.Translator, enabled, pictures bool) string {
-	lineKey := "aispam_status_disabled"
-	if enabled {
-		lineKey = "aispam_status_enabled"
-	}
-	line, _ := tr.GetString(lineKey)
+// aispamModeSentences are the locale keys of the sentence that names each mode.
+var aispamModeSentences = map[aispam.Mode]string{
+	aispam.ModeOff:      "aispam_status_disabled",
+	aispam.ModePractice: "aispam_status_practice",
+	aispam.ModeOn:       "aispam_status_enabled",
+}
+
+func aispamStatusText(tr *i18n.Translator, mode aispam.Mode, pictures, practiceLog bool) string {
+	line, _ := tr.GetString(aispamModeSentences[mode])
 
 	parts := []string{line}
+	if mode == aispam.ModePractice && !practiceLog {
+		warning, _ := tr.GetString("aispam_status_practice_no_log")
+		parts = append(parts, warning)
+	}
 	if config.AppConfig.TypeSafeAPIKey == "" {
 		warning, _ := tr.GetString("aispam_status_key_missing")
 		parts = append(parts, warning)

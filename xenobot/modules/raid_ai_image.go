@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/featherless"
@@ -274,13 +275,19 @@ func raidAIJudgeImage(ctx context.Context, job raidAIJob) (removing bool) {
 }
 
 // raidAIApplyImageVerdict acts on one image verdict: it deletes the picture when the picture switch
-// asked and the verdict reaches the higher of the group's image bar and aispamPictureBar, and counts
-// a spam verdict toward the lockdown when the raid trigger asked. It reports whether it removed.
+// asked and the verdict reaches the higher of the group's image bar and aispamPictureBar (in practice
+// it records that instead), and counts a spam verdict toward the lockdown when the raid trigger asked.
+// It reports whether it removed.
 func raidAIApplyImageVerdict(ctx context.Context, job raidAIJob, result raidAIImageResult, fields log.Fields) bool {
 	bar := advRaidAIImageBar(advThresholdsFor(ctx, job.chat.Id))
 	spam := result.probability >= bar
-	remove := job.deletePicture && result.probability >= max(bar, aispamPictureBar) &&
+	due := job.deletePicture && result.probability >= max(bar, aispamPictureBar) &&
 		raidAIPictureStillDue(ctx, job)
+	mode := aispam.ModeOff
+	if due {
+		mode = aispamModeNow(ctx, job.chat.Id)
+	}
+	remove := mode == aispam.ModeOn
 	// A picture judged clean needs no second look when its message is edited. One spared for another
 	// reason, or whose delete may still fail, does.
 	if job.deletePicture && result.probability < max(bar, aispamPictureBar) {
@@ -302,6 +309,12 @@ func raidAIApplyImageVerdict(ctx context.Context, job raidAIJob, result raidAIIm
 	var removed modRemoval
 	if remove {
 		removed = aispamRemove(task)
+	}
+	if mode == aispam.ModePractice {
+		// Judged and recorded: an edit that keeps this picture needs no second look.
+		modPictureRemember(job.chat.Id, job.messageID, job.media.FileUniqueID)
+		task.edited = job.edited
+		aispamPractice(task)
 	}
 	if !spam {
 		raidAIKept.Add(1)

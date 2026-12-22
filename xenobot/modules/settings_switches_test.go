@@ -393,90 +393,6 @@ func settingsSwEditorState(t *testing.T, env *settingsEnv, chat gotgbot.Chat, ms
 	return strings.Join(drawn, "\n---\n")
 }
 
-func TestSettingsParityAISpam(t *testing.T) {
-	const menuMsgID = 7272
-
-	// run turns the filter on or off on two chats, /aispam on one and a press of the page on
-	// the other, and requires the same stored row and the same cache state.
-	run := func(t *testing.T, seedOn bool, word string) {
-		t.Helper()
-		withAISpamConfigured(t)
-		env := newSettingsSwitchesEnv(t)
-		commandChat := env.chat
-		menuChat := env.addChat()
-		settingsSwCleanup(t, commandChat.Id, menuChat.Id)
-		if seedOn {
-			for _, id := range []int64{commandChat.Id, menuChat.Id} {
-				if err := aispam.SetAISpamEnabled(id, word == "off"); err != nil {
-					t.Fatalf("seed: %v", err)
-				}
-			}
-		}
-		value := "0"
-		if word == "on" {
-			value = "1"
-		}
-
-		env.sendIn(commandChat, env.admin, "/aispam "+word)
-		settingsSwToggle(t, env, menuChat, menuMsgID, "a", value)
-
-		commandRow, ok := settingsSwAIRow(t, commandChat.Id)
-		if !ok {
-			t.Fatal("/aispam stored no row")
-		}
-		menuRow, ok := settingsSwAIRow(t, menuChat.Id)
-		if !ok {
-			t.Fatal("the page stored no row")
-		}
-		want := word == "on"
-		if commandRow.Enabled != want || menuRow.Enabled != commandRow.Enabled {
-			t.Errorf("/aispam %s stored %v and the page %v, want both %v", word, commandRow.Enabled, menuRow.Enabled, want)
-		}
-		if c, m := settingsSwAICached(env, commandChat.Id), settingsSwAICached(env, menuChat.Id); c != m {
-			t.Errorf("cache key present: command %v, page %v, want the same", c, m)
-		}
-		if got := aispam.IsAISpamEnabled(menuChat.Id); got != want {
-			t.Errorf("the enforcing path reads %v after the page, want %v", got, want)
-		}
-		text, _ := env.lastEdit(menuChat.Id, menuMsgID)
-		sentence := "settings_sw_ai_off"
-		if want {
-			sentence = "aispam_status_enabled"
-		}
-		if !strings.Contains(text, staffMarker(sentence)) || strings.Contains(text, "⚠️") {
-			t.Errorf("the page redrew %q, want the %s sentence and no notice", text, sentence)
-		}
-	}
-
-	t.Run("on, configured, a chat with no row", func(t *testing.T) { run(t, false, "on") })
-	t.Run("off, configured, a chat with a row", func(t *testing.T) { run(t, true, "off") })
-	for _, how := range []struct {
-		name string
-		kind aispamNotConfiguredHow
-	}{{"the provider value empty", aispamProviderValueEmpty}, {"the global switch off", aispamSwitchOff}} {
-		t.Run("on refuses with "+how.name+" and stores nothing", func(t *testing.T) {
-			withAISpamNotConfigured(t, how.kind)
-			env := newSettingsSwitchesEnv(t)
-			commandChat := env.chat
-			menuChat := env.addChat()
-			settingsSwCleanup(t, commandChat.Id, menuChat.Id)
-
-			env.sendIn(commandChat, env.admin, "/aispam on")
-			settingsSwToggle(t, env, menuChat, menuMsgID, "a", "1")
-
-			if _, has := settingsSwAIRow(t, commandChat.Id); has {
-				t.Error("/aispam on stored a row while unavailable")
-			}
-			if _, has := settingsSwAIRow(t, menuChat.Id); has {
-				t.Error("the page's On press stored a row while unavailable")
-			}
-			if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("settings_sw_ai_unavailable")) {
-				t.Errorf("answer = %q (alert %v), want the unavailable alert", answer, alert)
-			}
-		})
-	}
-}
-
 func TestSettingsParityAutoApprove(t *testing.T) {
 	const menuMsgID = 7373
 
@@ -630,8 +546,6 @@ var settingsSwControls = []struct {
 }{
 	{"Reports", []string{"a", "tg", "p", "t", "t", "r", "v", "0"}, "/reports off",
 		func(t *testing.T, id int64) bool { row, ok := settingsSwReportsRow(t, id); return ok && !row.Status }},
-	{"AI spam", []string{"a", "tg", "p", "t", "t", "a", "v", "1"}, "/aispam on",
-		func(t *testing.T, id int64) bool { row, ok := settingsSwAIRow(t, id); return ok && row.Enabled }},
 	{"Auto-approve", []string{"a", "tg", "p", "t", "t", "j", "v", "1"}, "/autoapprove on",
 		func(t *testing.T, id int64) bool {
 			row, ok := settingsEditStored(t, id)
@@ -669,38 +583,6 @@ func TestSettingsDriftReports(t *testing.T) {
 	sent := env.fake.sentTo(chat.Id)
 	if len(sent) != before+1 || !strings.Contains(fmt.Sprint(sent[len(sent)-1].Params["text"]), staffMarker("reports_status_enabled_group")) {
 		t.Errorf("/reports after the page's On answered %+v, want the enabled status", sent[before:])
-	}
-}
-
-func TestSettingsDriftAISpam(t *testing.T) {
-	const menuMsgID = 7676
-	withAISpamConfigured(t)
-	env := newSettingsSwitchesEnv(t)
-	chat := env.addChat()
-	settingsSwCleanup(t, chat.Id)
-
-	env.sendIn(chat, env.admin, "/aispam on")
-	dbcache.ResetLocalForTest()
-	settingsSwPress(t, env, chat, menuMsgID, "a", "op", "p", "t")
-	text, keyboard := env.lastEdit(chat.Id, menuMsgID)
-	if !strings.Contains(text, staffMarker("aispam_status_enabled")) {
-		t.Errorf("after /aispam on the page drew %q, want the on sentence", text)
-	}
-	toggle, _ := settingsButtonByMarker(keyboard, "settings_btn_sw_aispam")
-	if fields := settingsButtonFields(t, toggle); fields["v"] != "0" {
-		t.Errorf("AI toggle target = %q after /aispam on, want 0", fields["v"])
-	}
-
-	settingsSwToggle(t, env, chat, menuMsgID, "a", "0")
-	dbcache.ResetLocalForTest()
-	if aispam.IsAISpamEnabled(chat.Id) {
-		t.Error("the enforcing path reads the filter on after the page turned it off")
-	}
-	before := len(env.fake.sentTo(chat.Id))
-	env.sendIn(chat, env.admin, "/aispam")
-	sent := env.fake.sentTo(chat.Id)
-	if len(sent) != before+1 || !strings.Contains(fmt.Sprint(sent[len(sent)-1].Params["text"]), staffMarker("aispam_status_disabled")) {
-		t.Errorf("/aispam after the page's Off answered %+v, want the off status", sent[before:])
 	}
 }
 
@@ -765,8 +647,7 @@ func TestSettingsAuthorityParitySwitches(t *testing.T) {
 				settingsSwPress(t, env, menuChat, menuMsgID, control.press...)
 				text, _ := env.lastEdit(menuChat.Id, menuMsgID)
 				menuRefused := strings.Contains(text, refusal)
-				// /aispam has no bot check, so for it both write.
-				wantRefused := control.name != "AI spam"
+				const wantRefused = true
 				if commandRefused != wantRefused || menuRefused != wantRefused {
 					t.Errorf("bot refusal: command %v, menu %v, want both %v", commandRefused, menuRefused, wantRefused)
 				}
@@ -782,7 +663,7 @@ func TestSettingsAuthorityParitySwitches(t *testing.T) {
 		}
 	})
 
-	t.Run("an administrator without can_change_info: Auto-approve is refused by both, the others write", func(t *testing.T) {
+	t.Run("an administrator without can_change_info: Auto-approve is refused by both, Reports writes", func(t *testing.T) {
 		withAISpamConfigured(t)
 		for _, control := range settingsSwControls {
 			t.Run(control.name, func(t *testing.T) {
@@ -982,7 +863,7 @@ func TestSettingsSwitchesReadsCreateNothing(t *testing.T) {
 		}},
 		{"AI spam", func(t *testing.T) {
 			previous := settingsSwAIRead
-			settingsSwAIRead = func(context.Context, int64) (bool, error) { return false, errors.New("database is down") }
+			settingsSwAIRead = func(context.Context, int64) (aispam.Mode, error) { return 0, errors.New("database is down") }
 			t.Cleanup(func() { settingsSwAIRead = previous })
 		}},
 		{"Auto-approve", func(t *testing.T) {

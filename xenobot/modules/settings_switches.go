@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
+	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/greetings"
@@ -12,8 +13,8 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
-// The Switches page (page t) turns three boolean settings on or off: Reports, the AI spam
-// filter and Auto-approve of join requests. Each control writes through the apply function its
+// The Switches page (page t) turns Reports and Auto-approve of join requests on or off and shows
+// the AI spam filter's mode, with the row to its page. Each control writes through the apply function its
 // command uses and each is read through an error-returning reader that creates nothing, so a
 // press leaves the same row and cache the command leaves and a first read leaves no row behind.
 
@@ -32,7 +33,10 @@ const (
 // reads the greetings row the way the editor pages do, with no row created.
 var (
 	settingsSwReportsRead = reports.LoadChatStatusContext
-	settingsSwAIRead      = aispam.LoadEnabledContext
+	settingsSwAIRead      = func(ctx context.Context, chatID int64) (aispam.Mode, error) {
+		settings, err := aispam.LoadSettings(ctx, chatID)
+		return settings.Mode(), err
+	}
 	settingsSwApproveRead = func(ctx context.Context, chatID int64) (bool, error) {
 		settings, err := greetings.LoadSettingsContext(ctx, chatID)
 		if err != nil {
@@ -46,7 +50,7 @@ var (
 // whether the AI spam filter can run on this bot (config only, never stored).
 type settingsSwState struct {
 	Reports bool
-	AI      bool
+	AI      aispam.Mode
 	Approve bool
 	// AIAvailable is aispamConfigured() at the time the state was read.
 	AIAvailable bool
@@ -57,7 +61,7 @@ type settingsSwState struct {
 // count is how many of the three switches are on.
 func (s settingsSwState) count() int {
 	n := 0
-	for _, on := range []bool{s.Reports, s.AI, s.Approve} {
+	for _, on := range []bool{s.Reports, s.AI == aispam.ModeOn, s.Approve} {
 		if on {
 			n++
 		}
@@ -80,11 +84,11 @@ func init() {
 				Actions:  []string{settingsActToggle},
 				Validate: settingsEditSwitchValue,
 			},
-			// /aispam has no bot check (RequireGroup and RequireUserAdmin only), so the AI switch
-			// needs only the live admin check every press makes.
+			// The AI toggle moved to the AI spam page. A menu drawn before still sends its press,
+			// which redraws the page and writes nothing.
 			settingsSwAIKey: {
 				Right:    settingsRightAdmin,
-				Set:      settingsSwControl(settingsSwApplyAI),
+				Set:      settingsSwStaleAI,
 				Actions:  []string{settingsActToggle},
 				Validate: settingsEditSwitchValue,
 			},
@@ -112,7 +116,7 @@ func settingsSwReadState(ctx context.Context, chatID int64) (settingsSwState, er
 	if s.Approve, err = settingsSwApproveRead(ctx, chatID); err != nil {
 		return settingsSwState{}, err
 	}
-	s.Pictures = s.AI && aispamPicturesOn(ctx, chatID)
+	s.Pictures = aispamPicturesOn(ctx, chatID)
 	return s, nil
 }
 
@@ -150,15 +154,18 @@ func settingsSwToggleRow(k *settingsKeyboard, control, labelKey string, on bool)
 	k.row(settingsToggleButton(k, settingsPageSwitches, control, label, on)...)
 }
 
-// settingsSwAIBlock is the AI block of the page: the state sentence, then the data notice while
+// settingsSwAIModes are the sentence and the word of each mode of the AI spam filter.
+var settingsSwAIModes = map[aispam.Mode]struct{ sentence, word string }{
+	aispam.ModeOff:      {"settings_sw_ai_off", "settings_btn_as_mode_off"},
+	aispam.ModePractice: {"settings_sw_ai_practice", "settings_btn_as_mode_practice"},
+	aispam.ModeOn:       {"aispam_status_enabled", "settings_btn_as_mode_on"},
+}
+
+// settingsSwAIBlock is the AI block of the page: the sentence of the mode, then the data notice while
 // the filter can run on this bot, else the unavailable line (a code-side 🚫 and the key, which
-// names no cause) in the notice's place, whatever the stored value is.
+// names no cause) in the notice's place, whatever the stored mode is.
 func settingsSwAIBlock(v settingsView, s settingsSwState) []string {
-	sentence := "settings_sw_ai_off"
-	if s.AI {
-		sentence = "aispam_status_enabled"
-	}
-	block := []string{settingsText(v.Tr, sentence)}
+	block := []string{settingsText(v.Tr, settingsSwAIModes[s.AI].sentence)}
 	if s.AIAvailable {
 		block = append(block, strings.TrimRight(settingsText(v.Tr, "aispam_data_notice"), "\n"))
 	} else {
@@ -170,9 +177,9 @@ func settingsSwAIBlock(v settingsView, s settingsSwState) []string {
 	return block
 }
 
-// renderSettingsSwitches draws the Switches page: one state block per switch and one full-width
-// toggle each, the row to the AI spam page, then the navigation row. The AI toggle is drawn while the filter is available or
-// stored on (so it can be switched off) and left out when it is unavailable and off.
+// renderSettingsSwitches draws the Switches page: one state block per switch, a full-width toggle for
+// Reports and Auto-approve, between them the row that shows the AI spam filter's mode and opens its
+// page, then the navigation row.
 func renderSettingsSwitches(v settingsView, s settingsSwState, notice string) settingsScreen {
 	reportsKey := "reports_status_disabled_group"
 	if s.Reports {
@@ -188,11 +195,8 @@ func renderSettingsSwitches(v settingsView, s settingsSwState, notice string) se
 
 	k := newSettingsKeyboard(v)
 	settingsSwToggleRow(k, settingsSwReportsKey, "settings_btn_sw_reports", s.Reports)
-	if s.AIAvailable || s.AI {
-		settingsSwToggleRow(k, settingsSwAIKey, "settings_btn_sw_aispam", s.AI)
-	}
+	settingsASOpenRow(k, settingsText(v.Tr, settingsSwAIModes[s.AI].word))
 	settingsSwToggleRow(k, settingsSwApproveKey, "settings_btn_sw_approve", s.Approve)
-	settingsASOpenRow(k)
 	k.navRow(false)
 	return k.screen(settingsCompose(v, "settings_page_switches", body, notice, false))
 }
@@ -225,28 +229,15 @@ func settingsSwApplyReports(ctx context.Context, p *settingsPress, before settin
 	return settingsToggleResult[settingsSwState]{State: before, Stored: true}
 }
 
-// settingsSwApplyAI stores the AI spam filter through applyAISpamEnabled, the function /aispam
-// calls. A press that turns it on while the filter cannot run on this bot (a stale or forged
-// one: the Off-only form draws no toggle) is the press's one answer, the alert, and writes
-// nothing; the page is then redrawn from the stored rows. Turning it off always works.
-func settingsSwApplyAI(ctx context.Context, p *settingsPress, before settingsSwState, on bool) settingsToggleResult[settingsSwState] {
-	unavailable := settingsToggleResult[settingsSwState]{State: before, Stored: true}
-	if on && !aispamConfigured() {
-		p.answer(settingsText(p.tr, "settings_sw_ai_unavailable"), true)
-		return unavailable
+// settingsSwStaleAI answers a press of the AI toggle this page no longer draws.
+func settingsSwStaleAI(p *settingsPress, _ string) *settingsScreen {
+	screen, err := settingsSwOpen(p, "")
+	if err != nil {
+		log.Warnf("[Settings] page of chat %d could not be read: %v", p.group.Id, err)
+		p.cannotOpen()
+		return nil
 	}
-	result := applyAISpamEnabled(ctx, p.group.Id, on)
-	switch result.Outcome {
-	case aispamApplied:
-		before.AI = result.Enabled
-		before.Pictures = result.Enabled && aispamPicturesOn(ctx, p.group.Id)
-		return settingsToggleResult[settingsSwState]{State: before, Stored: true}
-	case aispamNoKey, aispamGloballyDisabled:
-		// The gate above makes this unreachable; the same alert if it is ever met.
-		p.answer(settingsText(p.tr, "settings_sw_ai_unavailable"), true)
-		return unavailable
-	}
-	return settingsToggleResult[settingsSwState]{Key: result.Key}
+	return &screen
 }
 
 // settingsSwApplyApprove stores Auto-approve of join requests through applyAutoApprove, the

@@ -21,6 +21,8 @@ type ChatModEvidence struct {
 	Repost      string `gorm:"column:repost;size:8;not null" json:"-"`
 	// Links are the link targets the text does not show, one per line.
 	Links string `gorm:"column:links;type:text;not null" json:"-"`
+	// RepostText is the text as written, for a repost of a text stored with names and numbers removed.
+	RepostText string `gorm:"column:repost_text;size:1000;not null" json:"-"`
 }
 
 // TableName returns the migration's table name.

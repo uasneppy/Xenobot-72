@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -16,7 +17,10 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
@@ -26,6 +30,7 @@ const settingsASMsgID = 8181
 func newSettingsASEnv(t *testing.T) *settingsEnv {
 	t.Helper()
 	withAIConfigured(t)
+	withAISpamConfigured(t)
 	env := newSettingsSwitchesEnv(t)
 	t.Cleanup(func() {
 		db.DB.Where("chat_id = ?", env.chat.Id).Delete(&models.ChatEventMessage{})
@@ -62,13 +67,18 @@ func TestSettingsAISpamOpens(t *testing.T) {
 		}
 		env.pressRaw(settingsPrivateChat(owner), owner, msgID, row.CallbackData)
 		text, page := env.lastEdit(owner.Id, msgID)
-		for _, key := range []string{"settings_as_line_filter", "settings_as_line_pictures", "settings_msg_line_notice", "settings_as_hint"} {
+		for _, key := range []string{"settings_as_line_mode", "settings_as_line_pictures", "settings_msg_line_notice", "settings_as_hint"} {
 			if !strings.Contains(text, staffMarker(key)) {
 				t.Errorf("page %q lacks %s", text, key)
 			}
 		}
-		if len(page) != 3 || len(page[0]) != 1 || len(page[1]) != 1 {
-			t.Errorf("keyboard = %+v, want two toggle rows and the navigation row", page)
+		for _, key := range []string{"settings_as_line_mode", "settings_as_line_week", "settings_as_improve_text"} {
+			if !strings.Contains(text, staffMarker(key)) {
+				t.Errorf("page %q lacks %s", text, key)
+			}
+		}
+		if len(page) != 5 || len(page[0]) != 3 || len(page[1]) != 1 {
+			t.Errorf("keyboard = %+v, want the mode row, three toggle rows and the navigation row", page)
 		}
 		if settingsAS := settingsMainEntries(env.bot, i18n.MustNewTranslator("en"), &env.chat, true, true); slicesHasKey(settingsAS, settingsPageAISpam) {
 			t.Error("the AI spam page is on Main")
@@ -185,6 +195,22 @@ func TestSettingsAuthorityAISpam(t *testing.T) {
 		}
 	})
 
+	t.Run("the mode needs what /aispam needs", func(t *testing.T) {
+		env := newSettingsASEnv(t)
+		listEditAdmin(env, env.chat, env.admin, false)
+		settingsASMode(env, env.admin, aispam.ModeOn)
+		if s, _ := settingsASStored(t, env.chat.Id); s.Mode() != aispam.ModeOn {
+			t.Errorf("mode = %v, want on", s.Mode())
+		}
+		member := gotgbot.User{Id: uniqueLinkOwnerID() + 45, FirstName: "Plain"}
+		env.fake.setMember(env.chat.Id, member.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusMember})
+		settingsASMode(env, member, aispam.ModeOff)
+		wantAlert(t, env, "settings_not_admin")
+		if s, _ := settingsASStored(t, env.chat.Id); s.Mode() != aispam.ModeOn {
+			t.Error("a plain member changed the mode")
+		}
+	})
+
 	t.Run("an administrator the owner gate refuses", func(t *testing.T) {
 		resetSettingsOwnerMemo(t)
 		env := newSettingsASEnv(t)
@@ -209,8 +235,8 @@ func TestSettingsAISpamStaffGroup(t *testing.T) {
 			mreqSwap(t, &settingsASStaffLookup, lookup)
 			settingsASPress(env, owner, "a", "op", "p", settingsPageAISpam)
 			text, keyboard := env.lastEdit(owner.Id, settingsASMsgID)
-			if strings.Contains(text, staffMarker("settings_msg_line_notice")) || len(keyboard) != 2 {
-				t.Errorf("page = %q %+v, want the pictures toggle alone", text, keyboard)
+			if strings.Contains(text, staffMarker("settings_msg_line_notice")) || len(keyboard) != 4 {
+				t.Errorf("page = %q %+v, want no notice line or toggle", text, keyboard)
 			}
 			settingsASPress(env, owner, "a", "tg", "p", settingsPageAISpam, "t", settingsASNoticeKey, "v", "1")
 			if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("common_callback_invalid_request")) {
@@ -263,7 +289,12 @@ func TestSettingsAISpamPageFitsEveryLocale(t *testing.T) {
 		notices := []string{"", settingsNoticeWarn(settingsText(tr, "common_settings_save_failed"))}
 		for _, variant := range settingsWarnsViews(tr, strings.Repeat("&", 64)) {
 			for i := range 32 {
-				state := settingsASState{Filter: i&1 != 0, Pictures: i&2 != 0, Notice: i&4 != 0, ImageAvailable: i&8 != 0, NoNotice: i&16 != 0}
+				// The three modes, and the worst case of everything else: the figures and every warning.
+				state := settingsASState{
+					Mode: aispam.Mode(i % 3), Pictures: i&1 != 0, Notice: i&2 != 0, Improve: i&2 != 0,
+					ImageAvailable: i&8 != 0, Available: i&8 != 0, NoLog: i&8 == 0, NoNotice: i&16 != 0,
+					Week: modrecords.AISpamCounts{Deleted: 99999, Overturned: 99999, Practice: 99999},
+				}
 				for _, notice := range notices {
 					label := fmt.Sprintf("%s %s %+v", code, variant.name, state)
 					screen := renderSettingsAISpam(variant.view, state, notice)
@@ -281,5 +312,183 @@ func TestSettingsAISpamPageFitsEveryLocale(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func settingsASMode(env *settingsEnv, from gotgbot.User, mode aispam.Mode) {
+	settingsASPress(env, from, "a", "st", "p", settingsPageAISpam, "t", settingsASModeKey, "v", fmt.Sprint(int(mode)))
+}
+
+func settingsASLogChannel(t *testing.T, chat gotgbot.Chat) {
+	t.Helper()
+	if err := logchannels.Set(chat.Id, chat.Title, uniqueModuleChatID()); err != nil {
+		t.Fatalf("logchannels.Set: %v", err)
+	}
+	t.Cleanup(func() { db.DB.Where("chat_id = ?", chat.Id).Delete(&models.LogChannel{}) })
+}
+
+func TestSettingsAISpamMode(t *testing.T) {
+	env := newSettingsASEnv(t)
+	withAISpamConfigured(t)
+	owner := env.newOwner(env.chat)
+
+	settingsASMode(env, owner, aispam.ModePractice)
+	if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("settings_as_practice_needs_log")) {
+		t.Fatalf("answer = %q (alert %v)", answer, alert)
+	}
+	if s, _ := settingsASStored(t, env.chat.Id); s.Mode() != aispam.ModeOff {
+		t.Fatalf("mode = %v after a refused practice", s.Mode())
+	}
+
+	settingsASLogChannel(t, env.chat)
+	for _, mode := range []aispam.Mode{aispam.ModePractice, aispam.ModeOn, aispam.ModeOff, aispam.ModePractice} {
+		settingsASMode(env, owner, mode)
+		if s, _ := settingsASStored(t, env.chat.Id); s.Mode() != mode {
+			t.Fatalf("mode = %v, want %v", s.Mode(), mode)
+		}
+	}
+	// The log channel going away is named on the page.
+	if err := logchannels.SetCategory(env.chat.Id, logchannels.CategoryAutomated, false); err != nil {
+		t.Fatal(err)
+	}
+	settingsASPress(env, owner, "a", "op", "p", settingsPageAISpam)
+	if text, _ := env.lastEdit(owner.Id, settingsASMsgID); !strings.Contains(text, staffMarker("settings_as_practice_no_log")) {
+		t.Errorf("page = %q, want the practice to say it checks nothing", text)
+	}
+
+	// Forged values write nothing.
+	for _, v := range []string{"3", "-1", "01", ""} {
+		settingsASPress(env, owner, "a", "st", "p", settingsPageAISpam, "t", settingsASModeKey, "v", v)
+	}
+	settingsASPress(env, owner, "a", "tg", "p", settingsPageAISpam, "t", settingsASModeKey, "v", "1")
+	if s, _ := settingsASStored(t, env.chat.Id); s.Mode() != aispam.ModePractice {
+		t.Errorf("mode = %v after forged presses", s.Mode())
+	}
+}
+
+func TestSettingsAISpamImprove(t *testing.T) {
+	env := newSettingsASEnv(t)
+	resetSettingsOwnerMemo(t)
+	owner := env.newOwner(env.chat)
+	env.setAdminsAllowed(env.chat.Id, true)
+	improve := func(from gotgbot.User, v string) {
+		settingsASPress(env, from, "a", "tg", "p", settingsPageAISpam, "t", settingsASImproveKey, "v", v)
+	}
+	stored := func() bool { s, _ := settingsASStored(t, env.chat.Id); return s.Improve }
+
+	improve(env.admin, "1")
+	if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("settings_access_owner_only")) || stored() {
+		t.Fatalf("an admin's press: %q (alert %v), stored %v", answer, alert, stored())
+	}
+	improve(owner, "1")
+	if !stored() {
+		t.Fatal("the owner could not turn it on")
+	}
+	id := uniqueLinkOwnerID()
+	t.Cleanup(func() { db.DB.Where("chat_id = ?", env.chat.Id).Delete(&models.ChatModEvidence{}) })
+	if err := modevidence.Put(context.Background(), modevidence.Evidence{
+		RecordID: id, ChatID: env.chat.Id, Text: "kept", Labelled: true, Label: modevidence.LabelBad, ExpiresAt: time.Now().Add(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// A drop that fails is a failed save, so the switch stays for a second try.
+	mreqSwap(t, &aispamDropLabelled, func(context.Context, int64) error { return errors.New("database is down") })
+	improve(owner, "0")
+	if text, _ := env.lastEdit(owner.Id, settingsASMsgID); !strings.Contains(text, staffMarker("common_settings_save_failed")) || !stored() {
+		t.Fatalf("page = %q, stored %v", text, stored())
+	}
+	mreqSwap(t, &aispamDropLabelled, modevidence.DropLabelled)
+	improve(owner, "0")
+	if ev, err := modevidence.Get(context.Background(), id); err != nil || ev != nil || stored() {
+		t.Errorf("evidence = %+v, %v, stored %v, want the text gone", ev, err, stored())
+	}
+}
+
+func TestSettingsAISpamWeek(t *testing.T) {
+	env := newSettingsASEnv(t)
+	owner := env.newOwner(env.chat)
+	mreqSwap(t, &aispamCounts, func(_ context.Context, chatID int64, since time.Time) (modrecords.AISpamCounts, error) {
+		if chatID != env.chat.Id || time.Since(since) < 7*24*time.Hour-time.Minute || time.Since(since) > 7*24*time.Hour+time.Minute {
+			t.Errorf("counted chat %d since %v", chatID, since)
+		}
+		return modrecords.AISpamCounts{Deleted: 41, Overturned: 3, Practice: 12}, nil
+	})
+	settingsASPress(env, owner, "a", "op", "p", settingsPageAISpam)
+	text, _ := env.lastEdit(owner.Id, settingsASMsgID)
+	for _, want := range []string{"41", "3", "12"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("page = %q, lacks %s", text, want)
+		}
+	}
+}
+
+func TestSettingsSwitchesAIRow(t *testing.T) {
+	env := newSettingsASEnv(t)
+	withAISpamConfigured(t)
+	settingsASLogChannel(t, env.chat)
+	if err := aispam.SetMode(context.Background(), env.chat.Id, aispam.ModePractice); err != nil {
+		t.Fatal(err)
+	}
+	owner, msgID, text, keyboard := settingsSwOpenPrivate(t, env)
+	if !strings.Contains(text, staffMarker("settings_sw_ai_practice")) {
+		t.Errorf("page = %q", text)
+	}
+	row, ok := settingsButtonByMarker(keyboard, "settings_btn_sw_aipage")
+	if !ok || settingsButtonFields(t, row)["p"] != settingsPageAISpam {
+		t.Fatalf("no row to the AI spam page: %+v", keyboard)
+	}
+	// A toggle drawn before this page existed redraws and writes nothing.
+	for _, v := range []string{"0", "1"} {
+		env.pressPrivate(owner, msgID, env.privateFields(env.chat.Id, "a", "tg", "p", settingsPageSwitches, "t", settingsSwAIKey, "v", v))
+		if s, _ := settingsASStored(t, env.chat.Id); s.Mode() != aispam.ModePractice {
+			t.Errorf("mode = %v after a stale press", s.Mode())
+		}
+	}
+}
+
+// The page and /aispam store the same row, and each draws what the other wrote.
+func TestSettingsParityAISpamMode(t *testing.T) {
+	env := newSettingsASEnv(t)
+	withAISpamConfigured(t)
+	owner := env.newOwner(env.chat)
+	settingsASLogChannel(t, env.chat)
+	for _, word := range []string{"on", "practice", "off"} {
+		env.sendIn(env.chat, env.admin, "/aispam "+word)
+		command, _ := settingsASStored(t, env.chat.Id)
+		settingsASMode(env, owner, aispam.ModeOff)
+		settingsASMode(env, owner, map[string]aispam.Mode{"on": aispam.ModeOn, "practice": aispam.ModePractice, "off": aispam.ModeOff}[word])
+		if page, _ := settingsASStored(t, env.chat.Id); page != command {
+			t.Errorf("/aispam %s stored %+v, the page %+v", word, command, page)
+		}
+		env.sendIn(env.chat, env.admin, "/aispam "+word)
+		settingsASPress(env, owner, "a", "op", "p", settingsPageAISpam)
+		_, keyboard := env.lastEdit(owner.Id, settingsASMsgID)
+		marker := map[string]string{"on": "settings_btn_as_mode_on", "practice": "settings_btn_as_mode_practice", "off": "settings_btn_as_mode_off"}[word]
+		if button, ok := settingsButtonByMarker(keyboard, marker); !ok || !strings.HasPrefix(button.Text, settingsSelectedPrefix) {
+			t.Errorf("after /aispam %s the page does not mark it: %+v", word, keyboard)
+		}
+	}
+}
+
+// With the filter unavailable to the bot, On and Practice are refused and Off still works.
+func TestSettingsAISpamUnavailable(t *testing.T) {
+	env := newSettingsASEnv(t)
+	owner := env.newOwner(env.chat)
+	settingsASLogChannel(t, env.chat)
+	if err := aispam.SetAISpamEnabled(env.chat.Id, true); err != nil {
+		t.Fatal(err)
+	}
+	withAISpamNotConfigured(t, aispamSwitchOff)
+	settingsASMode(env, owner, aispam.ModePractice)
+	if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("settings_sw_ai_unavailable")) {
+		t.Errorf("answer = %q (alert %v)", answer, alert)
+	}
+	settingsASMode(env, owner, aispam.ModeOff)
+	if s, _ := settingsASStored(t, env.chat.Id); s.Mode() != aispam.ModeOff {
+		t.Fatalf("mode = %v, want off", s.Mode())
+	}
+	_, keyboard := env.lastEdit(owner.Id, settingsASMsgID)
+	if _, drawn := settingsButtonByMarker(keyboard, "settings_btn_as_mode_on"); drawn {
+		t.Error("the mode row is drawn for a filter that is off and unavailable")
 	}
 }

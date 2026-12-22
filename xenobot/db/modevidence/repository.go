@@ -31,6 +31,9 @@ const (
 	RepostCut = "cut"
 )
 
+// Life is how long the text of a deletion is kept when nothing labels it.
+const Life = 7 * 24 * time.Hour
+
 // MaxTextRunes and MaxLinksRunes are the longest text and link list stored; longer ones are cut.
 const (
 	MaxTextRunes  = 1000
@@ -55,6 +58,9 @@ type Evidence struct {
 	Fingerprint, Repost string
 	// Links are the targets the text does not show, one per line.
 	Links string
+	// RepostText is the text as written, when Text had names and numbers removed and a repost is
+	// still offered.
+	RepostText string
 }
 
 func database(ctx context.Context, what string) (*gorm.DB, error) {
@@ -80,12 +86,7 @@ func Put(ctx context.Context, e Evidence) error {
 	} else {
 		e.Repost = ""
 	}
-	if utf8.RuneCountInString(e.Text) > MaxTextRunes {
-		e.Text = string([]rune(e.Text)[:MaxTextRunes])
-	}
-	if utf8.RuneCountInString(e.Links) > MaxLinksRunes {
-		e.Links = string([]rune(e.Links)[:MaxLinksRunes])
-	}
+	e.Text, e.Links = cut(e.Text, MaxTextRunes), cut(e.Links, MaxLinksRunes)
 	row := models.ChatModEvidence{
 		RecordID: e.RecordID, ChatID: e.ChatID, Text: e.Text, MediaID: e.MediaID, ThreadID: e.ThreadID,
 		Labelled: e.Labelled, Label: e.Label, Language: e.Language,
@@ -116,9 +117,13 @@ func Get(ctx context.Context, recordID int64) (*Evidence, error) {
 	return &e, nil
 }
 
-// Label marks a record's kept text good or bad and keeps it until the given time. A record with no
-// evidence, or an expired one, stays without.
-func Label(ctx context.Context, recordID int64, label string, until time.Time) error {
+// Kept is what stays of a labelled text: what the caller removed the sender's names and numbers
+// from, and RepostText, the text as written, only for a repost still offered.
+type Kept struct{ Text, Links, RepostText string }
+
+// Label marks a record's kept text good or bad, stores it as kept and keeps it until the given
+// time. A record with no evidence, or an expired one, stays without.
+func Label(ctx context.Context, recordID int64, label string, kept Kept, until time.Time) error {
 	if (label != LabelGood && label != LabelBad) || until.IsZero() {
 		return ErrInvalid
 	}
@@ -128,11 +133,22 @@ func Label(ctx context.Context, recordID int64, label string, until time.Time) e
 	}
 	err = tx.Model(&models.ChatModEvidence{}).
 		Where("record_id = ? AND expires_at > ?", recordID, time.Now().UTC()).
-		Updates(map[string]any{"labelled": true, "label": label, "expires_at": until.UTC()}).Error
+		Updates(map[string]any{
+			"labelled": true, "label": label, "expires_at": until.UTC(),
+			"text": cut(kept.Text, MaxTextRunes), "links": cut(kept.Links, MaxLinksRunes), "repost_text": kept.RepostText,
+		}).Error
 	if err != nil {
 		return xenoerrors.Wrapf(err, "label the evidence of record %d", recordID)
 	}
 	return nil
+}
+
+// cut is the first n characters of s.
+func cut(s string, n int) string {
+	if utf8.RuneCountInString(s) > n {
+		return string([]rune(s)[:n])
+	}
+	return s
 }
 
 // OfferRepost allows a record's text to be posted again, once. true means this call offered it.
@@ -199,11 +215,17 @@ func ListLabelled(ctx context.Context, afterRecordID int64, limit int) ([]Eviden
 	return out, nil
 }
 
-// DeleteExpired removes at most limit texts that expired by now and returns how many went.
+// DeleteExpired removes at most limit texts that expired by now and returns how many went. It also
+// drops the text as written of a labelled one past its ordinary life, and with it the repost.
 func DeleteExpired(ctx context.Context, now time.Time, limit int) (int64, error) {
 	tx, err := database(ctx, "delete expired evidence")
 	if err != nil {
 		return 0, err
+	}
+	err = tx.Model(&models.ChatModEvidence{}).Where("repost_text <> '' AND created_at <= ?", now.Add(-Life).UTC()).
+		Updates(map[string]any{"repost_text": "", "repost": ""}).Error
+	if err != nil {
+		return 0, xenoerrors.Wrap(err, "drop the texts kept for a repost")
 	}
 	ids := tx.Model(&models.ChatModEvidence{}).Select("record_id").
 		Where("expires_at <= ?", now.UTC()).Limit(max(limit, 0))
@@ -240,6 +262,6 @@ func evidenceOf(r models.ChatModEvidence) Evidence {
 	return Evidence{
 		RecordID: r.RecordID, ChatID: r.ChatID, Text: r.Text, MediaID: r.MediaID, ThreadID: r.ThreadID,
 		Labelled: r.Labelled, Label: r.Label, Language: r.Language, ExpiresAt: r.ExpiresAt,
-		Fingerprint: r.Fingerprint, Repost: r.Repost, Links: r.Links,
+		Fingerprint: r.Fingerprint, Repost: r.Repost, Links: r.Links, RepostText: r.RepostText,
 	}
 }

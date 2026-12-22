@@ -1764,12 +1764,17 @@ aispam_help_msg: |
 
   × /aispam: Muestra si el filtro está activo y exactamente qué se envía al modelo.
 
-  × /aispam <code>&lt;on/off&gt;</code>: Activa o desactiva el filtro en este chat.
+  × /aispam <code>&lt;on/off/practice&gt;</code>: Activa o desactiva el filtro en este chat, o lo pone a prueba: <code>practice</code> no elimina nada y publica en el canal de registro lo que habría eliminado, con los botones <b>Correcto</b> y <b>No es spam</b>.
 
   × /spam: Como respuesta, elimina un mensaje que el filtro dejó pasar; con el filtro activado, el mismo texto se elimina después al instante. Para admins que pueden restringir miembros.
 
 
   El filtro está desactivado en todos los chats hasta que un administrador lo active, y requiere que el operador del bot haya configurado una clave de API.
+
+
+  <b>Ayudar a mejorar el filtro de spam:</b>
+
+  × Un interruptor de la página de spam de IA de /settings, desactivado por defecto y solo para el propietario del grupo. Activado, los mensajes marcados se guardan 90 días sin el remitente, y mi desarrollador puede leerlos. Se quitan los nombres de usuario, los ID y los teléfonos, y de los enlaces queda solo el sitio; los nombres escritos en el texto permanecen.
 aispam_status_enabled: "El filtro de spam con IA está <b>activado</b> en este chat."
 aispam_status_disabled: "El filtro de spam con IA está <b>desactivado</b> en este chat. Actívalo con <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ No disponible: el operador del bot no ha configurado una clave de API, así que no se está revisando ningún mensaje."
@@ -1788,6 +1793,15 @@ aispam_data_notice: |
   No se envían nombres, nombres de usuario, identificadores ni números de teléfono, y de otros chats solo lo que cita el propio mensaje.
 aispam_enabled_success: "✅ El filtro de spam con IA está ahora <b>activado</b>. Se eliminarán los mensajes de los que el modelo esté seguro de que son spam."
 aispam_disabled_success: "❌ El filtro de spam con IA está ahora <b>desactivado</b>."
+aispam_export_cut: "El archivo se cortó en el límite de tamaño: faltan algunos textos."
+aispam_export_caption: "Textos etiquetados como spam o válidos."
+aispam_export_empty: "No hay textos etiquetados para exportar."
+aispam_export_failed: "❌ No pude enviar la exportación. Inténtalo más tarde."
+aispam_export_private: "/exportspam solo funciona en mi chat privado."
+aispam_practice_needs_log: "❌ No puedo empezar la práctica: necesito un canal de registro con la categoría de acciones automáticas activada. No se ha cambiado nada."
+aispam_practice_success: "✅ El filtro de spam con IA está ahora en modo <b>práctica</b>. No borra nada y publica en el canal de registro lo que habría borrado."
+aispam_status_practice_no_log: "⚠️ No se está revisando nada: la práctica necesita un canal de registro con la categoría de acciones automáticas activada."
+aispam_status_practice: "El filtro de spam con IA está en modo <b>práctica</b> en este chat: evalúa los mensajes y no borra nada."
 aispam_no_key: "❌ No puedo activar el filtro de spam con IA: el operador del bot no ha configurado una clave de API de TypeSafe. No ha cambiado nada."
 aispam_globally_disabled: "❌ No puedo activar el filtro de spam con IA: el operador del bot lo ha desactivado globalmente. No ha cambiado nada."
 aispam_invalid_option: "Solo entiendo una opción de: <code>on</code>/<code>off</code>/<code>yes</code>/<code>no</code>"
@@ -3602,16 +3616,25 @@ settings_btn_warns_expiry: "🕒 Caducidad: {state}"
 settings_warns_expiry_intro: "Elige cuánto tiempo cuenta una advertencia para el límite. Apagado hace que cuenten todas."
 settings_warns_expiry_hint: "Una advertencia caducada deja de contar en el acto y se borra del registro del miembro en su siguiente cambio de advertencias. Subir la caducidad después no recupera las advertencias borradas."
 settings_btn_sw_reports: "Reportes: {state}"
-settings_btn_sw_aispam: "Filtro de spam con IA: {state}"
 settings_btn_sw_approve: "Aprobación automática: {state}"
 settings_sw_ai_off: "El filtro de spam con IA está <b>desactivado</b> en este chat."
+settings_sw_ai_practice: "El filtro de spam con IA está en modo <b>práctica</b> en este chat: no se borra nada."
 settings_sw_ai_unavailable: "El filtro de spam con IA no está disponible en este bot, así que solo se puede desactivar."
 settings_page_aispam: "Spam IA"
-settings_btn_sw_aipage: "Ajustes de spam IA"
-settings_as_line_filter: "Filtro de spam IA: {state}"
+settings_btn_sw_aipage: "Spam con IA: {state}"
 settings_as_line_pictures: "Borrar imágenes spam: {state}"
+settings_as_practice_needs_log: "La práctica necesita un canal de registro con la categoría de acciones automáticas activada."
+settings_as_practice_no_log: "La práctica no está revisando nada: vincula un canal de registro y activa su categoría de acciones automáticas."
+settings_as_line_week: "Últimos 7 días: {deleted} borrados, {corrected} marcados como no spam, {practice} se habrían borrado."
+settings_as_improve_text: "<b>Ayudar a mejorar el filtro de spam</b>: los mensajes que marque un administrador se guardan 90 días sin el remitente, y el desarrollador del bot puede leerlos. Se quitan los ID, los @nombres y los teléfonos, no los nombres de pila del texto. Al desactivarlo se borran enseguida. Solo lo cambia el propietario."
+settings_as_line_improve: "Ayudar a mejorar el filtro: {state}"
+settings_as_line_mode: "Modo: {state}"
 settings_btn_as_pictures: "{state} Borrar imágenes spam"
-settings_as_hint: "Para borrar imágenes spam hay que activar el filtro de spam IA. Las fotos, imágenes en archivo, stickers, GIF y vídeos (un fotograma), nuevos o editados, de miembros que entraron en las últimas 24 horas se envían al proveedor de imágenes y el spam se borra."
+settings_btn_as_improve: "{state} Mejorar filtro"
+settings_btn_as_mode_on: "Sí"
+settings_btn_as_mode_practice: "Práctica"
+settings_btn_as_mode_off: "No"
+settings_as_hint: "Para borrar imágenes de spam, el filtro debe estar activado o en práctica. Fotos, archivos de imagen, stickers, GIF y vídeos (un fotograma), nuevos o editados, de miembros de las últimas 24 horas van al proveedor de imágenes; si está activado, el spam se borra."
 settings_as_no_provider: "No tengo ningún proveedor de imágenes configurado, así que no puedo borrar imágenes spam."
 settings_as_group_note: "Esta página solo funciona en mi chat privado."
 settings_lang_current: "Idioma del grupo: <b>{lang}</b>"
@@ -4385,6 +4408,7 @@ modlog_rule_warnlimit: "límite de advertencias"
 modlog_rule_requirement: "requisitos de miembros"
 modlog_rule_captcha: "CAPTCHA"
 modlog_rule_aispam: "filtro de spam con IA"
+modlog_would_delete: "<b>Habría borrado</b>"
 modlog_rule_newcomer: "límites para nuevos"
 modlog_rule_repeat: "mensajes repetidos"
 modlog_count_warn: "advertencias: {n}"
@@ -4396,6 +4420,7 @@ modlog_count_kick: "expulsiones: {n}"
 modlog_count_ban: "baneos: {n}"
 modlog_count_unban: "desbaneos: {n}"
 modlog_count_delete: "borrados: {n}"
+modlog_count_practice: "{n} se habrían borrado"
 history_usage: "Responde a un miembro o indica un ID o @usuario: <code>/history &lt;usuario&gt;</code>."
 history_sent: "Te envié el historial al chat privado."
 history_start_first: "Abre nuestro chat privado, pulsa Start y envía /history otra vez."
@@ -4430,6 +4455,7 @@ help_module_name_history: "Historial"
 history_help_msg: "<b>🗂 Historial</b>\n\n<b>Comandos para todos</b>\n• /why — muestra en privado tus advertencias, silencios, expulsiones y baneos de los últimos 30 días.\n\n<b>Comandos de administradores</b>\n• /history <code>&lt;usuario&gt;</code> — te envía en privado todos los registros de un miembro; respóndele o indica un ID o @usuario.\n\n<b>Notas</b>\nNingún registro aparece en el grupo. /why no nombra a ningún administrador."
 spam_btn_not_spam: "No es spam"
 spam_btn_ban: "Banear"
+spam_btn_right: "Correcto"
 spam_btn_repost: "Republicar"
 spam_marked: "Marcado como no spam."
 spam_confirmed: "Marcado como spam."

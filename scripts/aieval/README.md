@@ -29,8 +29,12 @@ TYPESAFE_API_KEY=... go run ./scripts/aieval spam -in aieval-data/spam.jsonl -mo
 the value to pin in `AISPAM_MODEL`.
 
 For each cutoff from 0.30 to 0.95 the tables show the spam caught and the good messages lost. The
-bot deletes at 0.80 for a message TypeSafe reads as English and at 0.90 otherwise, unless a group
-changed its own. A language with fewer than 20 examples is marked as too few.
+line "bot today" judges every example at the cutoff the bot itself would use: 0.80 for a message
+TypeSafe reads as English and 0.90 otherwise. A language with fewer than 20 examples is marked as
+too few.
+
+`/exportspam` in the bot's private chat (developer team) sends the texts that admins marked in
+groups with **Help improve the spam filter** on, in this format. Save the file under `aieval-data/`.
 
 A request is retried as the bot retries it: once, on a 429 or a 5xx, when the wait is at most 2 s.
 A request that still fails is counted and left out of the rates. A refused key (401, 403) stops the run.

@@ -294,3 +294,38 @@ func TestModRecordDeleteOlderThan(t *testing.T) {
 		t.Errorf("rows left = %v, want %v", got, []int64{kept, atCutoff})
 	}
 }
+
+func TestModRecordAISpamCounts(t *testing.T) {
+	ctx := context.Background()
+	chat, other := newChat(t), newChat(t)
+	verdict := func(c int64, practice bool, at time.Time) int64 {
+		t.Helper()
+		r := record(c, newUser(), ActionDelete, at)
+		r.ActorKind, r.ActorID, r.Source, r.Practice = ActorAI, 0, SourceAISpam, practice
+		return add(t, r)
+	}
+	deleted, banned := verdict(chat, false, time.Time{}), verdict(chat, false, time.Time{})
+	wrongPractice := verdict(chat, true, time.Time{})
+	verdict(chat, true, time.Time{})
+	verdict(chat, false, time.Now().Add(-8*24*time.Hour))
+	verdict(other, false, time.Time{})
+	// An admin's /spam is not the filter's deletion.
+	byHand := record(chat, newUser(), ActionDelete, time.Time{})
+	byHand.Source = SourceAISpam
+	add(t, byHand)
+	// Ban and Right correct a record; only Not spam overturns it.
+	for _, id := range []int64{deleted, banned, wrongPractice} {
+		if _, _, err := Correct(ctx, id, 7, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []int64{deleted, wrongPractice} {
+		if err := Overturn(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := CountAISpam(ctx, chat, time.Now().Add(-7*24*time.Hour))
+	if err != nil || got != (AISpamCounts{Deleted: 2, Overturned: 2, Practice: 2}) {
+		t.Errorf("counts = %+v, %v", got, err)
+	}
+}

@@ -17,6 +17,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/adminindex"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
@@ -1317,10 +1318,10 @@ func settingsPrivacyPhase18Screens(tr *i18n.Translator, views map[string]setting
 	}
 	switchStates := []settingsSwState{
 		{AIAvailable: true, Reports: true},
-		{AIAvailable: true, AI: true, Approve: true},
-		{AIAvailable: true, Reports: true, AI: true, Approve: true, Pictures: true},
+		{AIAvailable: true, AI: aispam.ModeOn, Approve: true},
+		{AIAvailable: true, Reports: true, AI: aispam.ModePractice, Approve: true, Pictures: true},
 		{AIAvailable: false},
-		{AIAvailable: false, AI: true, Reports: true},
+		{AIAvailable: false, AI: aispam.ModeOn, Reports: true},
 		{AIAvailable: false, Approve: true},
 	}
 	lockStates := settingsLocksStates()

@@ -1759,12 +1759,17 @@ aispam_help_msg: |
 
   × /aispam: Menampilkan apakah filter aktif dan persisnya data apa yang dikirim ke model.
 
-  × /aispam <code>&lt;on/off&gt;</code>: Mengaktifkan atau menonaktifkan filter untuk chat ini.
+  × /aispam <code>&lt;on/off/practice&gt;</code>: Mengaktifkan atau menonaktifkan filter untuk chat ini, atau mencobanya: <code>practice</code> tidak menghapus apa pun dan mengirim ke saluran log apa yang seharusnya dihapus, dengan tombol <b>Benar</b> dan <b>Bukan spam</b>.
 
   × /spam: Sebagai balasan, menghapus pesan yang lolos dari filter; bila filter aktif, teks yang sama berikutnya langsung dihapus. Untuk admin yang bisa membatasi anggota.
 
 
   Filter nonaktif di semua chat sampai seorang admin mengaktifkannya, dan memerlukan kunci API yang sudah dikonfigurasi oleh operator bot.
+
+
+  <b>Bantu tingkatkan filter spam:</b>
+
+  × Sakelar di halaman spam AI pada /settings, nonaktif secara bawaan dan hanya untuk pemilik grup. Jika aktif, pesan yang ditandai disimpan 90 hari tanpa pengirim, dan pengembang saya bisa membacanya. Nama pengguna, ID pengguna, dan nomor telepon dihapus dan dari tautan hanya tersisa situsnya; nama yang ditulis dalam teks tetap ada.
 aispam_status_enabled: "Filter spam AI sedang <b>aktif</b> di chat ini."
 aispam_status_disabled: "Filter spam AI sedang <b>nonaktif</b> di chat ini. Aktifkan dengan <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Tidak tersedia: operator bot belum mengonfigurasi kunci API, jadi tidak ada pesan yang diperiksa."
@@ -1783,6 +1788,15 @@ aispam_data_notice: |
   Nama, nama pengguna, ID pengguna, dan nomor telepon tidak dikirim, dan dari chat lain hanya apa yang dikutip pesan itu sendiri.
 aispam_enabled_success: "✅ Filter spam AI sekarang <b>aktif</b>. Pesan yang diyakini model sebagai spam akan dihapus."
 aispam_disabled_success: "❌ Filter spam AI sekarang <b>nonaktif</b>."
+aispam_export_cut: "File dipotong pada batas ukuran: sebagian teks tidak disertakan."
+aispam_export_caption: "Teks berlabel spam atau bukan."
+aispam_export_empty: "Tidak ada teks berlabel untuk diekspor."
+aispam_export_failed: "❌ Ekspor tidak bisa dikirim. Coba lagi nanti."
+aispam_export_private: "/exportspam hanya berfungsi di chat pribadi saya."
+aispam_practice_needs_log: "❌ Latihan tidak bisa dimulai: saya perlu kanal log dengan kategori tindakan otomatis aktif. Tidak ada yang berubah."
+aispam_practice_success: "✅ Filter spam AI sekarang dalam mode <b>latihan</b>. Tidak menghapus apa pun dan menulis di kanal log apa yang akan dihapusnya."
+aispam_status_practice_no_log: "⚠️ Tidak ada yang diperiksa: latihan memerlukan kanal log dengan kategori tindakan otomatis aktif."
+aispam_status_practice: "Filter spam AI di chat ini dalam mode <b>latihan</b>: menilai pesan dan tidak menghapus apa pun."
 aispam_no_key: "❌ Saya tidak dapat mengaktifkan filter spam AI: operator bot belum mengonfigurasi kunci API TypeSafe. Tidak ada yang berubah."
 aispam_globally_disabled: "❌ Saya tidak dapat mengaktifkan filter spam AI: operator bot telah menonaktifkannya secara global. Tidak ada yang berubah."
 aispam_invalid_option: "Saya hanya memahami salah satu opsi: <code>on</code>/<code>off</code>/<code>yes</code>/<code>no</code>"
@@ -3596,16 +3610,25 @@ settings_btn_warns_expiry: "🕒 Masa berlaku: {state}"
 settings_warns_expiry_intro: "Pilih berapa lama peringatan dihitung untuk batas. Mati berarti semua peringatan dihitung."
 settings_warns_expiry_hint: "Peringatan yang kedaluwarsa langsung tidak dihitung dan dihapus dari catatan anggota saat peringatannya berubah lagi. Memperpanjang masa berlaku nanti tidak mengembalikan peringatan yang sudah dihapus."
 settings_btn_sw_reports: "Laporan: {state}"
-settings_btn_sw_aispam: "Filter spam AI: {state}"
 settings_btn_sw_approve: "Setujui otomatis: {state}"
 settings_sw_ai_off: "Filter spam AI sedang <b>mati</b> di chat ini."
+settings_sw_ai_practice: "Filter spam AI di chat ini dalam mode <b>latihan</b>: tidak ada yang dihapus."
 settings_sw_ai_unavailable: "Filter spam AI tidak tersedia di bot ini, jadi hanya bisa dimatikan."
 settings_page_aispam: "Spam AI"
-settings_btn_sw_aipage: "Setelan spam AI"
-settings_as_line_filter: "Filter spam AI: {state}"
+settings_btn_sw_aipage: "Spam AI: {state}"
 settings_as_line_pictures: "Hapus gambar spam: {state}"
+settings_as_practice_needs_log: "Latihan memerlukan kanal log dengan kategori tindakan otomatis aktif."
+settings_as_practice_no_log: "Latihan tidak memeriksa apa pun: hubungkan kanal log dan aktifkan kategori tindakan otomatisnya."
+settings_as_line_week: "7 hari terakhir: {deleted} dihapus, {corrected} ditandai bukan spam, {practice} akan dihapus."
+settings_as_improve_text: "<b>Bantu tingkatkan filter spam</b>: pesan yang ditandai admin disimpan 90 hari tanpa pengirim, dan pengembang bot bisa membacanya. ID, @nama, dan nomor telepon dihapus, nama depan dalam teks tidak. Mematikannya langsung menghapus teks tersimpan. Hanya pemilik grup yang bisa mengubahnya."
+settings_as_line_improve: "Bantu tingkatkan filter spam: {state}"
+settings_as_line_mode: "Mode: {state}"
 settings_btn_as_pictures: "{state} Hapus gambar spam"
-settings_as_hint: "Penghapusan gambar spam memerlukan filter spam AI aktif. Foto, file gambar, stiker, GIF, dan video (satu bingkai), baru atau diedit, dari anggota yang bergabung dalam 24 jam terakhir dikirim ke penyedia gambar, lalu spam dihapus."
+settings_btn_as_improve: "{state} Tingkatkan filter"
+settings_btn_as_mode_on: "Aktif"
+settings_btn_as_mode_practice: "Latihan"
+settings_btn_as_mode_off: "Mati"
+settings_as_hint: "Menghapus gambar spam memerlukan filter aktif atau latihan. Foto, file gambar, stiker, GIF, dan video (satu bingkai), baru atau diedit, dari anggota 24 jam terakhir dikirim ke penyedia gambar; jika aktif, spam dihapus."
 settings_as_no_provider: "Belum ada penyedia gambar yang disiapkan untuk saya, jadi gambar spam tidak bisa dihapus."
 settings_as_group_note: "Halaman ini hanya berfungsi di chat pribadi saya."
 settings_lang_current: "Bahasa grup: <b>{lang}</b>"
@@ -4379,6 +4402,7 @@ modlog_rule_warnlimit: "batas peringatan"
 modlog_rule_requirement: "syarat anggota"
 modlog_rule_captcha: "CAPTCHA"
 modlog_rule_aispam: "filter spam AI"
+modlog_would_delete: "<b>Akan dihapus</b>"
 modlog_rule_newcomer: "batas anggota baru"
 modlog_rule_repeat: "pesan berulang"
 modlog_count_warn: "peringatan: {n}"
@@ -4390,6 +4414,7 @@ modlog_count_kick: "tendang: {n}"
 modlog_count_ban: "ban: {n}"
 modlog_count_unban: "unban: {n}"
 modlog_count_delete: "hapus: {n}"
+modlog_count_practice: "{n} akan dihapus"
 history_usage: "Balas pesan anggota, atau beri ID atau @username: <code>/history &lt;anggota&gt;</code>."
 history_sent: "Riwayat sudah saya kirim ke chat pribadi Anda."
 history_start_first: "Buka chat pribadi kita, tekan Start, lalu kirim /history lagi."
@@ -4424,6 +4449,7 @@ help_module_name_history: "Riwayat"
 history_help_msg: "<b>🗂 Riwayat</b>\n\n<b>Perintah untuk semua</b>\n• /why — menampilkan di chat pribadi peringatan, pembisuan, tendangan, dan ban Anda dalam 30 hari terakhir.\n\n<b>Perintah admin</b>\n• /history <code>&lt;anggota&gt;</code> — mengirimi Anda secara pribadi semua catatan seorang anggota; balas pesannya atau beri ID atau @username.\n\n<b>Catatan</b>\nCatatan tidak pernah tampil di grup. /why tidak menyebut admin mana pun."
 spam_btn_not_spam: "Bukan spam"
 spam_btn_ban: "Ban"
+spam_btn_right: "Benar"
 spam_btn_repost: "Kirim ulang"
 spam_marked: "Ditandai bukan spam."
 spam_confirmed: "Ditandai sebagai spam."

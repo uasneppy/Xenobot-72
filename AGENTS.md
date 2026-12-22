@@ -2229,47 +2229,36 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   limit only, so it has no timed word. The largest button of the duration screen is the 30-day preset, 47 bytes private and 43
   group. `TestSettingsAntifloodTimed`, `TestSettingsParityFloodTimed`, `TestSettingsDriftFloodTimed`,
   `TestSettingsAuthorityParityFloodTimed` and `TestSettingsAntifloodTimedForged` (`settings_antiflood_timed_test.go`) hold it.
-- The AI spam page (`settings_aispam.go`, page `sp`, `OffMain`, `PrivateOnly`, Phase 52; `len(settingsPages) == 34`) opens from a
-  full-width row of the Switches page and backs to it (a group menu draws `settings_as_group_note`). It has two `tg` controls and
-  no action codes: `d` Delete spam pictures (the right of `/aispam`, `applyAISpamPictures`; On without an image provider is the
-  alert `settings_as_no_provider`, Off always works) and `n` the AI spam notice (`applyEventSilent` of `aispam`, the Messages
-  page's right `settingsRightChangeInfo`). Both refuse a press from a group menu. In a Staff Group, or when that read
-  fails, `n` and its line are not drawn and its press is an invalid request.
+- The AI spam page (`settings_aispam.go`, page `sp`, `OffMain`, `PrivateOnly`, Phases 52 and 53; `len(settingsPages) == 34`) opens
+  from a full-width row of the Switches page and backs to it (a group menu draws `settings_as_group_note`). It has no action
+  codes. `m` Mode is `st` only, `v` `0` Off, `1` Practice, `2` On (the right of `/aispam`; Practice without a log channel with
+  the automatic category is the alert `settings_as_practice_needs_log`); `d` Delete spam pictures (the same right,
+  `applyAISpamPictures`; On without an image provider is the alert `settings_as_no_provider`, Off always works); `n` the AI spam
+  notice (`applyEventSilent` of `aispam`, right `settingsRightChangeInfo`; not drawn in a Staff Group or when that read fails);
+  `h` Help improve the spam filter (`settingsRightOwner`, the press's own member record). All refuse a press from a group
+  menu. The page shows the last 7 days from `modrecords.CountAISpam` (AI `aispam` deletions, those a Not spam overturned,
+  practice hits). While the filter cannot run and is Off the mode row is not drawn.
 - The Switches page (`settings_switches.go`, page `t`, `Order` 86, icon 🔘, `settings_page_switches`, between Deletion and Access,
   Phase 18, plan 18-06) registers from its own file through `registerSettingsPage`, with no `Hidden`, so a Staff Group's own
-  menu shows it too. It has three full-width toggles, each `tg` only (`Actions`, so an `st` is an invalid request before any
-  I/O) with `Validate` exactly `0` or `1` (`settingsEditSwitchValue`), pressed through `settingsToggleSet` and sending the
-  absolute target: `r` Reports through `applyReportsEnabled` (the function the group branch of `/reports` calls; right
+  menu shows it too. It has two full-width toggles (`r`, `j`) and between them a row that opens the AI spam page showing its mode.
+  The toggles are each `tg` only (`Actions`, so an `st` is an invalid request before any I/O) with `Validate` exactly `0` or
+  `1` (`settingsEditSwitchValue`), pressed through `settingsToggleSet` and sending the absolute target: `r` Reports through `applyReportsEnabled` (the function the group branch of `/reports` calls; right
   `settingsRightAdminFloodBot`, because `/reports`' `IsUserConnected(true, true)` asks for an admin and for the bot as an
-  administrator), `a` the AI spam filter and `j` Auto-approve of join requests (see below). The page reads all three on every
+  administrator) and `j` Auto-approve of join requests (see below). The old AI toggle code `a` writes nothing: a stale press redraws. The page reads all three on every
   draw through the error-returning readers that create nothing, `settingsSwReportsRead` (`reports.LoadChatStatusContext`: no row
-  reads on), `settingsSwAIRead` (`aispam.LoadEnabledContext`: no row reads off) and `settingsSwApproveRead`
+  reads on), `settingsSwAIRead` (`aispam.LoadEnabledContext` and the practice flag, as an `aispam.Mode`: no row reads off) and `settingsSwApproveRead`
   (`greetings.LoadSettingsContext`: no row reads off, and a chat the bot has not met is read without a row being made); a failed
   read of any of them is the cannot-open edit and the unknown mark on Main. Main's state is `{n} on` (`settings_state_sw_on`, `n`
-  the number of the three that are on) or `settings_state_off_plain` when none is. The body is the commands' own state sentences,
+  the number of Reports, the AI filter in On mode and Auto-approve that are on) or `settings_state_off_plain` when none is. The body is the commands' own state sentences,
   `reports_status_enabled_group` or `reports_status_disabled_group`, a blank line, the AI block, a blank line and the Auto-approve
   sentence; a refusal or a failed save (`common_settings_save_failed`) redraws the stored state with the warn notice, and a
-  stored value draws no notice. `a` is the AI spam filter through `applyAISpamEnabled` (right `settingsRightAdmin`, because
-  `/aispam` has `RequireUserAdmin` and no bot check) and `j` is Auto-approve through `applyAutoApprove` (right
+  stored value draws no notice. `j` is Auto-approve through `applyAutoApprove` (right
   `settingsRightChangeInfoBotAdmin`, the bot part judged first, as `/autoapprove` asks for the bot and then
-  `can_change_info`); the menu refuses what each command refuses. The AI block is the state sentence (`aispam_status_enabled`,
-  or `settings_sw_ai_off`, because the command's off sentence tells the reader to type `/aispam on`) followed by the existing
-  `aispam_data_notice` while the filter can run on this bot (`aispamConfigured()`: the provider value set and `ENABLE_AISPAM` on,
-  read from `config.AppConfig` only, so no Telegram call, no Redis command and no network call), and by a code-side `🚫 ` and
-  `settings_sw_ai_unavailable` in the notice's place while it cannot, whatever the stored value, naming no cause, variable or
-  provider. While it cannot run and the stored value is off the AI toggle is not drawn (the Off-only form, keyboard widths
-  `{1,1,2}`; `{1,1,1,2}` otherwise); stored on keeps the toggle so it can be switched off, and Off always works. An On press while
-  the filter cannot run (a stale or forged one) is judged before any write: the alert `settings_sw_ai_unavailable` is the press's
-  one answer, nothing is written (no row, no cache write) and the page is redrawn from the stored rows (the Off-only form), as
-  the Member requirements page's `settingsMreqAIGate` does (UI-SPEC check C18-11; the approved mock's "nothing edited" is
-  superseded by the redraw, which repairs the stale screen). `applyAISpamEnabled`'s own refusal is unreachable behind that
-  gate and maps to the same alert. Auto-approve's first press on a chat with no greetings row writes the whole greetings row
-  with Welcome and Goodbye on, exactly as `/autoapprove on` does, and the Welcome and Goodbye pages read a missing row of a chat
-  the bot knows as those same defaults, so they draw the same before and after (`TestSettingsParityAutoApprove`); for a chat
-  missing from the chats table the Goodbye page reads off before any first greetings write and on after it, for `/welcome on`
-  and `/autoapprove on` alike, a state no served group is in. Largest button 45 bytes (private) and 41 (group).
-  `TestSettingsSwitches*`, `TestSettingsParity{Reports,AISpam,AutoApprove}`, `TestSettingsDrift{Reports,AISpam,AutoApprove}`
-  and `TestSettingsAuthorityParitySwitches` hold it (`settings_switches_test.go`, `settings_switches_screens_test.go`).
+  `can_change_info`); the menu refuses what each command refuses. The AI block is the mode's state sentence
+  followed by the existing `aispam_data_notice` while the filter can run on this bot (`aispamConfigured()`: the provider value
+  set and `ENABLE_AISPAM` on, read from `config.AppConfig` only), and by a code-side `🚫 ` and `settings_sw_ai_unavailable`
+  in the notice's place while it cannot, whatever the stored value, naming no cause, variable or provider.
+
 - The Language page (`settings_language.go`, page `u`, `Order` 87, icon 🌐, `settings_page_lang`, between Switches and Access,
   Phase 18, plan 18-07) registers from its own file through `registerSettingsPage`, with no `Hidden`. It sets the language the
   bot answers in inside the group and nothing else: its one control `l` writes through `applyGroupLanguage`, the function the
@@ -3279,8 +3268,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`requireStaffGroupCreator`, a live `getChatMember` list) and by menu alike, and every other live administrator of the Staff Group who passes the
   owner gate can view and page. `TestSettingsRights`-style tables hold the member part (`TestSettingsRightRefusalForParity`: creator allowed,
   administrator, member, restricted, left and kicked refused) and `TestSettingsAuthorityParityFwdBlock` the doors.
-  The Switches page declares three rights: Reports `settingsRightAdminFloodBot` (`/reports`), the AI spam filter `settingsRightAdmin`
-  (`/aispam`, no bot check) and Auto-approve `settingsRightChangeInfoBotAdmin` (`/autoapprove`), each judged on every press
+  The Switches page declares two rights: Reports `settingsRightAdminFloodBot` (`/reports`) and Auto-approve `settingsRightChangeInfoBotAdmin` (`/autoapprove`), each judged on every press
   (`TestSettingsAuthorityParitySwitches`).
   The Anonymous admins page's toggle (control `m`) is the one control that declares `settingsRightOwnerBotAdmin`, as `/anonadmin`
   changes the mode only for the live creator and only behind `RequireBotAdmin`; opening the page needs `settingsRightAdmin`
@@ -4648,7 +4636,21 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`a=view`, private, same checks). An anonymous first decider is "an admin". Every refusal reads `spam_unavailable`.
   Repost has its own single winner: `chat_mod_evidence.repost` `''` → `offered` (Not spam) → `done`, by conditional
   update; only a Telegram error answer gives it back. `/spam` needs `requireLockdownAuthority(true)` and deletes through
-  `aispamRemove`; it stores no evidence.
+  `aispamRemove`; with Help improve on it stores its text as evidence labelled `bad`.
+- Practice mode and labelled text (Phase 53, `aispam_practice.go`, `aispam_labelled.go`, `aispam_export.go`): practice needs
+  a log channel with the automatic category (command and page alike); `aispamModeNow` reads it as Off without one, so
+  nothing is asked. A practice hit changes nothing in the group (no delete, notice, moderation marker, hold or lockdown Off
+  would not start): it stores a `delete` record with `practice` and evidence and posts "Would have deleted" (`#PRACTICE`,
+  its own automatic cap count) with `Right` and `Not spam`, once per item (`xenobot:aispam:practice:<done key>`, 48 h). The
+  raid watcher only parks its candidate (`setRaidCandidate`); the filter's one request serves both, so a verdict counts
+  toward the raid trigger only for a message the candidate rules took, within the raid budgets
+  (`TestAISpamPracticeRaidAsOff`). Pictures follow the same rule. Not spam sets `chat_mod_records.overturned` (the page's
+  "corrected"; Ban and Right never do). With `ai_spam_settings.improve` on, a decision labels its evidence `good` or `bad` for
+  90 days after `spamScrub` removed `@names`, `t.me` and `tg://` targets and phone numbers (links keep the domain; first
+  names and emails stay); a cut text is never labelled good; `repost_text` keeps the unscrubbed text for Repost until the
+  7-day evidence life ends. Turning Help improve off drops the group's labelled text before answering; a failed drop is a failed
+  save. `/exportspam` (developer team, private chat) streams all labelled texts as `{"text","label","language"}` lines, no
+  chat, record or date, cut at 45 MiB.
 - Corrections and reports storage (migration `20261223120000_add_corrections_and_reports.sql`, Phase 53; no foreign keys, all
   read fresh): `chat_mod_evidence` (`modevidence`: a record's text, at most 1,000 characters, gone after `expires_at`; `Label`
   keeps a marked one longer), `chat_spam_marks` (`spammarks`: `good` or `bad` per message fingerprint, 500 a chat, 90 days),
@@ -6269,7 +6271,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   TypeSafe server receives. The `/lockdown` help never claimed more than "suspicious text ... is checked by TypeSafe",
   so it is unchanged.
 - The raid path's text checks never double the `/aispam` call: `aispamWillJudge` (the TypeSafe configuration,
-  `aispam.IsAISpamEnabled` and a breaker that is not paused, the gates at the top of `checkAISpam`) hands a text to
+  `aispamModeNow` not Off, so practice too, and a breaker that is not paused, the gates at the top of `checkAISpam`) hands a text to
   `/aispam` whenever `/aispam` will judge it, and the watcher then sends nothing, so a message makes at most one
   TypeSafe call; `/aispam`'s own delete verdict is what feeds the burst counter there (D-03, D-19). Where `/aispam` is
   off, the raid-only check reports a verdict and never deletes. Raid-only checks never record the `/aispam` sender
@@ -6787,7 +6789,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   The page reads through `aispam.LoadEnabledContext`, the command's own cached getter and `ai_spam_settings:<chat>` key
   with its error returned and no row created (a chat with no row is off); `/aispam` itself still reads
   `aispam.IsAISpamEnabled`, which hides a read error as off. `ai_spam_settings` is not in `skipLocal`: another replica can
-  show an old value for up to `CACHE_LOCAL_TTL`, exactly as the command can.
+  show an old value for up to `CACHE_LOCAL_TTL`, exactly as the command can. Practice is `applyAISpamPractice`
+  (`aispamNoLogChannel` without a log channel) and Help improve `applyAISpamImprove`.
   The group language (Phase 18) is `applyGroupLanguage` in `language.go`, written through the `languageWrites` seam (default
   `lang.ChangeGroupLanguage`) and returning a `langApplyResult` (outcome `langApplied` (the zero value), `langUnsupported` or
   `langSaveFailed`, the reply key with its `s` parameter, the error). The write lives in the group branch of the

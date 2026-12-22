@@ -28,8 +28,8 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
-	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/raiddetection"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
@@ -659,17 +659,6 @@ func TestAISpamPicturesDisclosed(t *testing.T) {
 		if got := strings.Contains(screen.Text, note); got != on {
 			t.Errorf("switch %v: the Switches page names the pictures = %v", on, got)
 		}
-	}
-
-	// A press of the filter's toggle is redrawn from what it stored: the line follows the filter.
-	press := &settingsPress{tr: tr, group: &env.chat}
-	state := settingsSwState{AI: true, Pictures: true}
-	for _, on := range []bool{false, true} {
-		result := settingsSwApplyAI(context.Background(), press, state, on)
-		if !result.Stored || result.State.Pictures != on {
-			t.Errorf("filter pressed %v: stored %v, pictures %v", on, result.Stored, result.State.Pictures)
-		}
-		state = result.State
 	}
 }
 

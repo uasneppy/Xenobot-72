@@ -53,7 +53,13 @@ func newProvider(t *testing.T) *provider {
 			return
 		}
 		_, after, _ := strings.Cut(text, "p=")
-		_, _ = fmt.Fprintf(w, `{"model":"jev-1.13.0","answers":{"decision":{"probabilities":{"delete":%s}}}}`, after)
+		language := "other"
+		if strings.Contains(text, "in english") {
+			language = "english"
+		}
+		probability, _, _ := strings.Cut(after, " ")
+		_, _ = fmt.Fprintf(w, `{"model":"jev-1.13.0","answers":{"decision":{"probabilities":{"delete":%s}},"language":{"choice":%q}}}`,
+			probability, language)
 	}))
 	t.Cleanup(p.server.Close)
 	return p
@@ -273,4 +279,22 @@ func TestImportsOnlyTheLeafPackage(t *testing.T) {
 			}
 		}
 	}
+}
+
+// The bot's own cutoff comes from the language the provider answered, not from the line's: 0.80 for
+// English, 0.90 for everything else.
+func TestSpamBotToday(t *testing.T) {
+	p := newProvider(t)
+	out, err := runTool(t, p.server.URL, "spam", "-in", fixture(t,
+		row("spam", "uk", "SECRETTEXT p=0.80 in english"),
+		row("spam", "en", "SECRETTEXT p=0.89"),
+		row("spam", "en", "SECRETTEXT p=0.90"),
+		row("good", "en", "SECRETTEXT p=0.85 in english"),
+		row("good", "en", "SECRETTEXT p=0.85"),
+	), "-yes")
+	if err != nil {
+		t.Fatalf("run() error = %v\n%s", err, out)
+	}
+	wantRow(t, section(t, out, "all"), "bot", "today 2/3 66.7%", "1/2 50.0%")
+	wantRow(t, section(t, out, "uk"), "bot", "today 1/1 100.0%", "-")
 }

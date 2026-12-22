@@ -25,6 +25,8 @@ const (
 	enoughExamples = 20
 	// The cutoffs printed, in hundredths.
 	firstCutoff, lastCutoff, cutoffStep = 30, 95, 5
+	// The bot's own cutoffs (aispamBar in xenobot/modules): the language TypeSafe answers picks one.
+	botCutoffEnglish, botCutoffOther = 0.80, 0.90
 )
 
 // example is one labelled line of the input file.
@@ -39,6 +41,8 @@ type scored struct {
 	spam        bool
 	language    string
 	probability float64
+	// bar is the cutoff the bot would use for this answer.
+	bar float64
 }
 
 // readExamples reads one JSON object per line. An error names a bad line by its number
@@ -163,10 +167,15 @@ func ask(ctx context.Context, client jev.Client, examples []example, out io.Writ
 			continue
 		}
 		models[fmt.Sprintf("%.64q", verdict.Model)] = true
+		bar := botCutoffOther
+		if verdict.Language == "english" {
+			bar = botCutoffEnglish
+		}
 		answered = append(answered, scored{
 			spam:        ex.Label == "spam",
 			language:    ex.Language,
 			probability: verdict.DeleteProbability,
+			bar:         bar,
 		})
 	}
 
@@ -232,6 +241,17 @@ func printTable(out io.Writer, name string, examples []scored) {
 		}
 		_, _ = fmt.Fprintf(out, "%-8.2f%-18s%s\n", cutoff, rate(caught, spam), rate(lost, good))
 	}
+	caught, lost := 0, 0
+	for _, s := range examples {
+		switch {
+		case s.probability < s.bar:
+		case s.spam:
+			caught++
+		default:
+			lost++
+		}
+	}
+	_, _ = fmt.Fprintf(out, "%-10s%-18s%s\n", "bot today", rate(caught, spam), rate(lost, good))
 }
 
 func rate(part, whole int) string {

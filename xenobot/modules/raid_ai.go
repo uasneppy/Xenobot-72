@@ -120,10 +120,11 @@ func raidAIConfigured() bool {
 
 // aispamWillJudge reports whether /aispam will judge a text of the chat at group 3: the
 // gates at the top of checkAISpam, the TypeSafe configuration, the chat's own /aispam
-// switch and a breaker that is not paused. Where it holds, the raid path leaves the text
+// mode (practice included) and a breaker that is not paused. Where it holds, the raid path leaves the text
 // to /aispam, whose delete verdict feeds the same burst counter (D-03, D-19).
 func aispamWillJudge(chatID int64) bool {
-	return raidAITextConfigured() && aispam.IsAISpamEnabled(chatID) && !aispamBreakerPaused(chatID)
+	return raidAITextConfigured() && !aispamBreakerPaused(chatID) &&
+		aispamModeNow(context.Background(), chatID) != aispam.ModeOff
 }
 
 // raidAITextHash is the repeat test's fingerprint of a text: lower-cased, whitespace
@@ -296,9 +297,13 @@ func raidAIWatchText(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userI
 
 	// D-03: where /aispam will judge this text at group 3, the raid path sends nothing and
 	// reuses /aispam's own delete verdict (raidAIRecordVerdict), so a message gets at most
-	// one TypeSafe call.
+	// one TypeSafe call. A practice verdict is no delete verdict, so there the rules below
+	// still pick the candidate and the practice check carries it.
+	practice := false
 	if aispamWillJudge(chat.Id) {
-		return
+		if practice = aispamModeNow(context.Background(), chat.Id) == aispam.ModePractice; !practice {
+			return
+		}
 	}
 
 	isNew, repeated, err := raidAICheckCandidate(client, chat.Id, userID, raidAITextHash(msg.Text))
@@ -317,7 +322,7 @@ func raidAIWatchText(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userI
 		return
 	}
 
-	raidAIEnqueue(raidAIJob{
+	job := raidAIJob{
 		bot:         b,
 		chat:        *chat,
 		userID:      userID,
@@ -328,7 +333,12 @@ func raidAIWatchText(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userI
 		isForward:   msg.ForwardOrigin != nil,
 		title:       chat.Title,
 		language:    lang.GetLanguage(ctx),
-	})
+	}
+	if practice {
+		setRaidCandidate(ctx, job)
+		return
+	}
+	raidAIEnqueue(job)
 }
 
 // raidAIWatchImage applies the image rule to one photo, GIF, sticker or video of a

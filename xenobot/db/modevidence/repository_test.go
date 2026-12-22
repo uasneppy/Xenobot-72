@@ -117,30 +117,30 @@ func TestModEvidenceLabel(t *testing.T) {
 	}
 	until := time.Now().Add(90 * 24 * time.Hour).Truncate(time.Second).UTC()
 	for _, id := range []int64{second, first, foreign} {
-		if err := Label(ctx, id, LabelGood, until); err != nil {
+		if err := Label(ctx, id, LabelGood, Kept{Text: "@user said"}, until); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := Label(ctx, first, LabelBad, until); err != nil {
+	if err := Label(ctx, first, LabelBad, Kept{Text: "@user said", Links: "t.me/…", RepostText: "@name said"}, until); err != nil {
 		t.Fatal(err)
 	}
 	got := get(t, first)
 	want := Evidence{
-		RecordID: first, ChatID: chat, Text: "@name said", ThreadID: 3, Labelled: true,
+		RecordID: first, ChatID: chat, Text: "@user said", Links: "t.me/…", RepostText: "@name said", ThreadID: 3, Labelled: true,
 		Label: LabelBad, Language: "en", ExpiresAt: until,
 	}
 	if !reflect.DeepEqual(*got, want) {
 		t.Errorf("labelled = %+v, want %+v", *got, want)
 	}
 	for _, label := range []string{"", "spam"} {
-		if err := Label(ctx, plain, label, until); !errors.Is(err, ErrInvalid) {
+		if err := Label(ctx, plain, label, Kept{}, until); !errors.Is(err, ErrInvalid) {
 			t.Errorf("Label(%q) = %v, want ErrInvalid", label, err)
 		}
 	}
 	// An expired text is gone and a label does not bring it back.
 	gone := newID()
 	put(t, Evidence{RecordID: gone, ChatID: chat, Text: "old", ExpiresAt: time.Now().Add(-time.Second)})
-	if err := Label(ctx, gone, LabelGood, until); err != nil {
+	if err := Label(ctx, gone, LabelGood, Kept{Text: "old"}, until); err != nil {
 		t.Fatal(err)
 	}
 	if got := get(t, gone); got != nil {
@@ -238,5 +238,33 @@ func TestModEvidenceRepostOnce(t *testing.T) {
 	step("claim after release", ClaimRepost, true)
 	if got := get(t, id); got.Repost != RepostDone || got.Fingerprint != strings.Repeat("a", 32) {
 		t.Errorf("evidence = %+v", got)
+	}
+}
+
+// The text as written is kept only as long as the evidence would have lived unlabelled, and its
+// repost goes with it.
+func TestModEvidenceRepostTextExpires(t *testing.T) {
+	ctx := context.Background()
+	chat := newChat(t)
+	id := newID()
+	put(t, Evidence{RecordID: id, ChatID: chat, Text: "@name said", ExpiresAt: soon()})
+	if _, err := OfferRepost(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	until := time.Now().Add(90 * 24 * time.Hour)
+	if err := Label(ctx, id, LabelGood, Kept{Text: "@user said", RepostText: "@name said"}, until); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DeleteExpired(ctx, time.Now(), 100); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, id); got.RepostText != "@name said" || got.Repost != RepostOffered {
+		t.Fatalf("within its life = %+v", got)
+	}
+	if _, err := DeleteExpired(ctx, time.Now().Add(Life+time.Minute), 100); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, id); got == nil || got.RepostText != "" || got.Repost != "" || got.Text != "@user said" {
+		t.Fatalf("after its life = %+v", got)
 	}
 }
