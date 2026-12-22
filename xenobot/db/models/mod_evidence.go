@@ -19,6 +19,8 @@ type ChatModEvidence struct {
 	// "Not spam" offers one, then "offered", then "done".
 	Fingerprint string `gorm:"column:fingerprint;size:32;not null" json:"-"`
 	Repost      string `gorm:"column:repost;size:8;not null" json:"-"`
+	// Links are the link targets the text does not show, one per line.
+	Links string `gorm:"column:links;type:text;not null" json:"-"`
 }
 
 // TableName returns the migration's table name.

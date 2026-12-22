@@ -24,7 +24,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
-	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/rules"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/spammarks"
@@ -151,6 +150,10 @@ type aispamTask struct {
 	fingerprint string
 	// pictureID is set for a deletion of the picture check: the picture's unique ID.
 	pictureID string
+	// view is everything the message was judged by, the link targets its text does not show included.
+	view moderationView
+	// paused marks a check queued while the provider's breaker was open: only a mark can decide it.
+	paused bool
 	// messageLanguage is the language the verdict gave the text, "" without a verdict.
 	messageLanguage string
 }
@@ -200,7 +203,12 @@ func (m moduleStruct) checkAISpam(b *gotgbot.Bot, ctx *ext.Context) error {
 	if !aispamEligible(b.Username, chat, msg, ctx.EffectiveSender, user, joinNonEmpty(text, quoted)) {
 		return ext.ContinueGroups
 	}
-	if !aispam.IsAISpamEnabled(chat.Id) || aispamBreakerPaused(chat.Id) {
+	if !aispam.IsAISpamEnabled(chat.Id) {
+		return ext.ContinueGroups
+	}
+	// A paused provider leaves only the group's own marks, which need no call.
+	paused, fingerprint := aispamBreakerPaused(chat.Id), spamFingerprint(view)
+	if paused && fingerprint == "" {
 		return ext.ContinueGroups
 	}
 	if aispamCarvedOut(b, ctx, chat.Id, user.Id) {
@@ -243,7 +251,9 @@ func (m moduleStruct) checkAISpam(b *gotgbot.Bot, ctx *ext.Context) error {
 		language:       lang.GetLanguage(ctx),
 		hold:           hold,
 		edited:         modIsEdit(ctx),
-		fingerprint:    spamFingerprint(view),
+		fingerprint:    fingerprint,
+		view:           view,
+		paused:         paused,
 	}) {
 		setUpdateModerationHold(ctx, hold)
 	} else {
@@ -372,6 +382,11 @@ func processAISpam(task aispamTask) {
 		aispamDelete(task, nil)
 		return
 	}
+	if task.paused {
+		modViewForget(task.chatID, task.messageID)
+		task.hold.Release()
+		return
+	}
 
 	verdict, err := aispamJevDecide(ctx, config.AppConfig.TypeSafeAPIKey, task.state(recent, lastHour))
 	if err != nil && ctx.Err() != nil {
@@ -489,10 +504,7 @@ func aispamReportRemoval(ctx context.Context, task aispamTask, removed modRemova
 		recordModeration(task.bot, modEntry{
 			Chat: &task.chat, TargetID: task.userID, TargetName: task.user.FirstName, ActorKind: modrecords.ActorAI,
 			Action: modrecords.ActionDelete, Source: modrecords.SourceAISpam, MessageID: task.messageID,
-			Evidence: &modevidence.Evidence{
-				Text: aispamEvidenceText(task), MediaID: task.pictureID, ThreadID: task.threadID,
-				Language: aispamTruncate(task.messageLanguage, 16), Fingerprint: task.fingerprint,
-			},
+			Evidence: aispamEvidence(task),
 		})
 	}
 }

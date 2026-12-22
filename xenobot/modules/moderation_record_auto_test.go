@@ -364,8 +364,15 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 				t.Fatalf("row reason %q message %d, want none and %d", rows[0].Reason, rows[0].MessageID, id)
 			}
 			got := posts()
-			if len(got) != 1 || !strings.Contains(got[0], "#AUTO_DELETE") || strings.Contains(got[0], "scam") || strings.Contains(got[0], "0.95") {
-				t.Fatalf("log posts = %q, want one post without the verdict", got)
+			if len(got) != 1 {
+				t.Fatalf("log posts = %q, want one", got)
+			}
+			// The deleted text is in the code block, and only there may its words appear: the lines
+			// around it carry neither the verdict's category nor its probability.
+			head, block, ok := strings.Cut(got[0], "\n<code>")
+			if !ok || block != aispamNoticeSpamText+"</code>" || !strings.Contains(head, "#AUTO_DELETE") ||
+				strings.Contains(head, "scam") || strings.Contains(head, "0.95") {
+				t.Fatalf("log post = %q, want the text and no verdict", got[0])
 			}
 		})
 	}

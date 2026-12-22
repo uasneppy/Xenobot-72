@@ -684,7 +684,8 @@ func TestAISpamPicturesEvidence(t *testing.T) {
 	t.Cleanup(func() { db.DB.Where("chat_id = ?", env.chat.Id).Delete(&models.ChatModEvidence{}) })
 	member := env.newMembers(1, 2*time.Hour)[0]
 	const caption = "a long caption that sells coins"
-	env.sendMedia(member, gotgbot.Message{Photo: photoNamed("ev"), Caption: caption})
+	hidden := []gotgbot.MessageEntity{{Type: "text_link", Offset: 0, Length: 1, Url: "https://coins.example/hidden"}}
+	env.sendMedia(member, gotgbot.Message{Photo: photoNamed("ev"), Caption: caption, CaptionEntities: hidden})
 	env.settleAI()
 
 	rows, err := modrecords.ListForTarget(context.Background(), env.chat.Id, member.Id, 0, 1)
@@ -692,8 +693,8 @@ func TestAISpamPicturesEvidence(t *testing.T) {
 		t.Fatalf("rows = %v, %v", rows, err)
 	}
 	ev, err := modevidence.Get(context.Background(), rows[0].ID)
-	want := spamFingerprint(moderationViewOf(&gotgbot.Message{Caption: caption}))
-	if err != nil || ev == nil || ev.Text != "[photo]" || ev.MediaID != "uev" || ev.Fingerprint != want {
+	want := spamFingerprint(moderationViewOf(&gotgbot.Message{Caption: caption, CaptionEntities: hidden}))
+	if err != nil || ev == nil || ev.Text != "[photo]\n"+caption || ev.Links != "https://coins.example/hidden" || ev.MediaID != "uev" || ev.Fingerprint != want {
 		t.Fatalf("evidence = %+v, %v", ev, err)
 	}
 	var posts []string
@@ -702,7 +703,7 @@ func TestAISpamPicturesEvidence(t *testing.T) {
 			posts = append(posts, fmt.Sprint(c.Params["text"]))
 		}
 	}
-	if len(posts) != 1 || !strings.HasSuffix(posts[0], "<code>[photo]</code>") {
-		t.Fatalf("log posts = %q, want one showing [photo]", posts)
+	if len(posts) != 1 || !strings.HasSuffix(posts[0], "<code>[photo]\n"+caption+"\n\n→ https://coins.example/hidden</code>") {
+		t.Fatalf("log posts = %q, want one showing [photo], the caption and its link", posts)
 	}
 }

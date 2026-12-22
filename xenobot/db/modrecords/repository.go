@@ -158,6 +158,21 @@ func Correct(ctx context.Context, id, adminID int64, now time.Time) (won bool, r
 	return res.RowsAffected == 1, rec, err
 }
 
+// Uncorrect gives back a correction whose effect did not happen, with one conditional update that
+// names the same admin and time, so another admin's decision is never undone.
+func Uncorrect(ctx context.Context, id, adminID int64, at time.Time) error {
+	if db.DB == nil {
+		return xenoerrors.Wrap(errNoDatabase, "undo moderation correction")
+	}
+	err := db.DB.WithContext(ctx).Model(&models.ChatModRecord{}).
+		Where("id = ? AND corrected_by = ? AND corrected_at = ?", id, adminID, at.UTC()).
+		Updates(map[string]any{"corrected_at": nil, "corrected_by": 0}).Error
+	if err != nil {
+		return xenoerrors.Wrapf(err, "undo the correction of moderation record %d", id)
+	}
+	return nil
+}
+
 // ListForTarget returns the chat's records about one target, newest first, without practice
 // rows. A limit of 0 or less returns nothing.
 func ListForTarget(ctx context.Context, chatID, targetID int64, offset, limit int) ([]Record, error) {

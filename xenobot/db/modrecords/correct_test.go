@@ -59,3 +59,33 @@ func TestModRecordCorrect(t *testing.T) {
 		})
 	}
 }
+
+func TestModRecordUncorrect(t *testing.T) {
+	ctx := context.Background()
+	id := add(t, record(newChat(t), newUser(), ActionDelete, time.Time{}))
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	if won, _, err := Correct(ctx, id, 11, at); err != nil || !won {
+		t.Fatalf("Correct = %v, %v", won, err)
+	}
+	// Another admin's ID or another time undoes nothing.
+	for _, other := range []struct {
+		admin int64
+		at    time.Time
+	}{{22, at}, {11, at.Add(time.Second)}} {
+		if err := Uncorrect(ctx, id, other.admin, other.at); err != nil {
+			t.Fatalf("Uncorrect: %v", err)
+		}
+		if rec, err := Get(ctx, id); err != nil || rec.CorrectedBy != 11 {
+			t.Fatalf("after Uncorrect(%d, %v): %+v, %v", other.admin, other.at, rec, err)
+		}
+	}
+	if err := Uncorrect(ctx, id, 11, at); err != nil {
+		t.Fatalf("Uncorrect: %v", err)
+	}
+	if rec, err := Get(ctx, id); err != nil || rec.CorrectedAt != nil || rec.CorrectedBy != 0 {
+		t.Fatalf("after Uncorrect: %+v, %v", rec, err)
+	}
+	if won, _, err := Correct(ctx, id, 22, at); err != nil || !won {
+		t.Errorf("Correct after Uncorrect = %v, %v", won, err)
+	}
+}

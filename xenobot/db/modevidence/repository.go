@@ -29,8 +29,11 @@ const (
 	RepostDone    = "done"
 )
 
-// MaxTextRunes is the longest text stored; a longer one is cut.
-const MaxTextRunes = 1000
+// MaxTextRunes and MaxLinksRunes are the longest text and link list stored; longer ones are cut.
+const (
+	MaxTextRunes  = 1000
+	MaxLinksRunes = 2000
+)
 
 var (
 	errNoDatabase = errors.New("database not initialized")
@@ -48,6 +51,8 @@ type Evidence struct {
 	ExpiresAt        time.Time
 	// Fingerprint is what a mark on the message would be about; Repost is one of the repost states.
 	Fingerprint, Repost string
+	// Links are the targets the text does not show, one per line.
+	Links string
 }
 
 func database(ctx context.Context, what string) (*gorm.DB, error) {
@@ -70,10 +75,13 @@ func Put(ctx context.Context, e Evidence) error {
 	if utf8.RuneCountInString(e.Text) > MaxTextRunes {
 		e.Text = string([]rune(e.Text)[:MaxTextRunes])
 	}
+	if utf8.RuneCountInString(e.Links) > MaxLinksRunes {
+		e.Links = string([]rune(e.Links)[:MaxLinksRunes])
+	}
 	row := models.ChatModEvidence{
 		RecordID: e.RecordID, ChatID: e.ChatID, Text: e.Text, MediaID: e.MediaID, ThreadID: e.ThreadID,
 		Labelled: e.Labelled, Label: e.Label, Language: e.Language,
-		ExpiresAt: e.ExpiresAt.UTC(), CreatedAt: time.Now().UTC(), Fingerprint: e.Fingerprint,
+		ExpiresAt: e.ExpiresAt.UTC(), CreatedAt: time.Now().UTC(), Fingerprint: e.Fingerprint, Links: e.Links,
 	}
 	if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
 		return xenoerrors.Wrapf(err, "store the evidence of record %d", e.RecordID)
@@ -223,6 +231,6 @@ func evidenceOf(r models.ChatModEvidence) Evidence {
 	return Evidence{
 		RecordID: r.RecordID, ChatID: r.ChatID, Text: r.Text, MediaID: r.MediaID, ThreadID: r.ThreadID,
 		Labelled: r.Labelled, Label: r.Label, Language: r.Language, ExpiresAt: r.ExpiresAt,
-		Fingerprint: r.Fingerprint, Repost: r.Repost,
+		Fingerprint: r.Fingerprint, Repost: r.Repost, Links: r.Links,
 	}
 }

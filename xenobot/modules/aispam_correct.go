@@ -36,6 +36,9 @@ const (
 	spamHandlerTimeout    = 10 * time.Second
 	// modEvidenceLife is how long the text of an AI deletion is kept beside its record.
 	modEvidenceLife = 7 * 24 * time.Hour
+	// spamBlockUnits is the longest escaped block that always fits under a log post's own lines
+	// (a title, a name and a few labels take well under 4096 - 2800 units).
+	spamBlockUnits = 2800
 )
 
 // What a button does.
@@ -44,13 +47,17 @@ const (
 	spamBan     = "ban"
 	spamRight   = "right"
 	spamRepost  = "repost"
+	spamView    = "view"
 )
 
-var spamActions = []string{spamNotSpam, spamBan, spamRight, spamRepost}
+var spamActions = []string{spamNotSpam, spamBan, spamRight, spamRepost, spamView}
 
 // spamMarkGet reads a group's verdict on a fingerprint. A variable only so a test can fail or
 // count it.
-var spamMarkGet = spammarks.Get
+var (
+	spamMarkGet = spammarks.Get
+	spamMarkSet = spammarks.Set
+)
 
 // aispamMark is the group's mark on a text the filter is about to ask the provider about, "" for
 // none. A mark that cannot be read is none: the provider is asked.
@@ -68,20 +75,63 @@ func aispamMark(ctx context.Context, chatID int64, fingerprint string) string {
 	return verdict
 }
 
-// aispamEvidenceText is what is kept of a deleted message: "[photo]" for a picture, else the text,
-// then what it quoted from another chat, marked with ">". It is cut to the stored length.
-func aispamEvidenceText(task aispamTask) string {
-	if task.pictureID != "" {
-		return "[photo]"
+// spamBlock is what an admin is shown of a deleted message: the text, then the link targets it
+// does not show.
+func spamBlock(text, links string) string {
+	if links == "" {
+		return text
 	}
+	return text + "\n\n→ " + strings.ReplaceAll(links, "\n", "\n→ ")
+}
+
+// spamShownWhole reports whether a block fits the log post and the /history view uncut, whatever
+// stands above it.
+func spamShownWhole(block string) bool {
+	return utf16Units(html.EscapeString(memberReqStripBidi(block))) <= spamBlockUnits
+}
+
+// aispamEvidence is what is kept of a deleted message: the text (for a picture "[photo]" and the
+// caption), what it quoted from another chat, marked with ">", and the judged words none of that
+// shows. A message that cannot be shown whole keeps no fingerprint, so nobody can clear what they
+// did not see.
+func aispamEvidence(task aispamTask) *modevidence.Evidence {
 	text := task.text
+	if task.pictureID != "" {
+		text = joinNonEmpty("[photo]", text)
+	}
 	if task.quotedExternal != "" {
 		text = joinNonEmpty(text, "> "+strings.ReplaceAll(task.quotedExternal, "\n", "\n> "))
 	}
-	if runes := []rune(text); len(runes) > modevidence.MaxTextRunes {
-		text = string(runes[:modevidence.MaxTextRunes-1]) + "…"
+	seen := map[string]bool{}
+	for _, word := range strings.Fields(text) {
+		seen[word] = true
 	}
-	return text
+	var hidden []string
+	for _, word := range strings.Fields(task.view.MatchText()) {
+		if !seen[word] {
+			seen[word] = true
+			hidden = append(hidden, word)
+		}
+	}
+	links := strings.Join(hidden, "\n")
+
+	evidence := &modevidence.Evidence{
+		Text: text, Links: links, MediaID: task.pictureID, ThreadID: task.threadID,
+		Language: aispamTruncate(task.messageLanguage, 16), Fingerprint: task.fingerprint,
+	}
+	textCut, linksCut := spamCut(text, modevidence.MaxTextRunes), spamCut(links, modevidence.MaxLinksRunes)
+	if textCut != text || linksCut != links || !spamShownWhole(spamBlock(text, links)) {
+		evidence.Text, evidence.Links, evidence.Fingerprint = textCut, linksCut, ""
+	}
+	return evidence
+}
+
+// spamCut cuts s to at most n characters, the last of them showing that it was cut.
+func spamCut(s string, n int) string {
+	if runes := []rune(s); len(runes) > n {
+		return string(runes[:n-1]) + "…"
+	}
+	return s
 }
 
 func spamData(what string, recordID int64) string {
@@ -127,6 +177,7 @@ type correctionPress struct {
 	query    *gotgbot.CallbackQuery
 	tr       *i18n.Translator // the presser's language
 	recordID int64
+	quiet    bool // the press is answered by what it shows, with no alert
 }
 
 func (moduleStruct) spamCallback(b *gotgbot.Bot, ctx *ext.Context) error {
@@ -148,23 +199,27 @@ func (moduleStruct) spamCallback(b *gotgbot.Bot, ctx *ext.Context) error {
 }
 
 // spamCorrect does what a button asks and answers the press exactly once. what is "good" (not
-// spam), "ban", "right" (a practice verdict was right) or "repost".
+// spam), "ban", "right" (a practice verdict was right), "repost" or "view" (the evidence, from
+// /history).
 func spamCorrect(b *gotgbot.Bot, press correctionPress, what string) {
 	text := settingsText(press.tr, "spam_unavailable")
 	defer func() {
 		opts := &gotgbot.AnswerCallbackQueryOpts{Text: text, ShowAlert: true}
+		if press.quiet {
+			opts = &gotgbot.AnswerCallbackQueryOpts{}
+		}
 		if _, err := b.AnswerCallbackQueryWithContext(press.ctx, press.query.Id, opts); err != nil {
 			log.WithField("user_id", press.query.From.Id).Debugf("[AISpam] a button was not answered: %s", escalationErrClass(err))
 		}
 	}()
-	if answer := spamApply(b, press, what); answer != "" {
+	if answer := spamApply(b, &press, what); answer != "" {
 		text = answer
 	}
 }
 
 // spamApply checks a press in order (the record, the place, the presser's live rights, then the
 // one conditional update) and acts on it. It returns what to tell the presser, "" for a refusal.
-func spamApply(b *gotgbot.Bot, press correctionPress, what string) string {
+func spamApply(b *gotgbot.Bot, press *correctionPress, what string) string {
 	query := press.query
 	if what == "" || query.Message == nil || query.From.Id <= 0 {
 		return ""
@@ -180,6 +235,15 @@ func spamApply(b *gotgbot.Bot, press correctionPress, what string) string {
 	switch what {
 	case spamRepost:
 		return spamDoRepost(b, press, rec)
+	case spamView:
+		if query.Message.GetChat().Type != "private" {
+			return ""
+		}
+		if rec.CorrectedAt != nil {
+			return spamDecided(b, press, rec)
+		}
+		spamShowEvidence(b, press, rec)
+		return ""
 	case spamRight:
 		if !rec.Practice {
 			return ""
@@ -190,19 +254,100 @@ func spamApply(b *gotgbot.Bot, press correctionPress, what string) string {
 		}
 	}
 
-	won, current, err := modrecords.Correct(press.ctx, rec.ID, query.From.Id, time.Now())
+	return spamDecide(b, press, rec, what, presser.IsAnonymous)
+}
+
+// spamDecide takes the record for the presser with the one conditional update, does what was asked
+// and gives the record back when that did not happen for certain.
+func spamDecide(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, what string, anonymous bool) string {
+	query := press.query
+	// The time is kept at the database's precision, so the give-back below names this very update.
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	won, current, err := modrecords.Correct(press.ctx, rec.ID, query.From.Id, at)
 	if err != nil || current == nil {
 		return ""
 	}
 	if !won {
-		_, name, _ := extraction.GetUserInfo(current.CorrectedBy)
-		name = cmp.Or(plainName(name), strconv.FormatInt(current.CorrectedBy, 10))
-		return settingsText(press.tr, "spam_decided", i18n.TranslationParams{"name": name})
+		return spamDecided(b, press, current)
 	}
+	var answer string
+	var failed bool // the effect did not happen for certain
 	if what == spamBan {
-		return spamDoBan(b, press, rec, presser.IsAnonymous)
+		answer, failed = spamDoBan(b, press, rec, anonymous)
+	} else {
+		answer, failed = spamDoMark(b, press, rec, what)
 	}
-	return spamDoMark(b, press, rec, what)
+	if failed {
+		ctx, cancel := context.WithTimeout(context.Background(), modRecordTimeout)
+		defer cancel()
+		if err := modrecords.Uncorrect(ctx, rec.ID, query.From.Id, at); err != nil {
+			log.Warnf("[AISpam] the correction of record %d was not given back: %s", rec.ID, escalationErrClass(err))
+		}
+	}
+	return answer
+}
+
+// spamDecided names the admin who decided first, unless they act anonymously now or cannot be
+// read; "" for a record nobody holds.
+func spamDecided(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record) string {
+	if rec.CorrectedBy == 0 {
+		return ""
+	}
+	member, err := lockdownLiveMemberContext(press.ctx, b, rec.ChatID, rec.CorrectedBy)
+	if err != nil || member.IsAnonymous {
+		return settingsText(press.tr, "spam_decided_anon")
+	}
+	_, name, _ := extraction.GetUserInfo(rec.CorrectedBy)
+	name = cmp.Or(plainName(name), strconv.FormatInt(rec.CorrectedBy, 10))
+	return settingsText(press.tr, "spam_decided", i18n.TranslationParams{"name": name})
+}
+
+// spamShowEvidence turns the /history message into the view of one deletion: what was deleted, with
+// Not spam and Back. It is the only place /history corrects from.
+func spamShowEvidence(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record) {
+	evidence, err := modevidence.Get(press.ctx, rec.ID)
+	if err != nil {
+		log.Warnf("[AISpam] the text of record %d could not be read: %s", rec.ID, escalationErrClass(err))
+		return
+	}
+	// The page Back returns to is the one that holds the record.
+	rows, err := modrecords.ListForTarget(press.ctx, rec.ChatID, rec.TargetID, 0, 1000)
+	if err != nil {
+		log.Warnf("[AISpam] the history of record %d could not be read: %s", rec.ID, escalationErrClass(err))
+		return
+	}
+	offset := max(slices.IndexFunc(rows, func(r modrecords.Record) bool { return r.ID == rec.ID }), 0)
+	offset -= offset % historyPageSize
+
+	_, name, _ := extraction.GetUserInfo(rec.TargetID)
+	user := "<code>" + strconv.FormatInt(rec.TargetID, 10) + "</code>"
+	if name = plainName(name); name != "" {
+		user = formatting.MentionHtml(rec.TargetID, name) + " (" + user + ")"
+	}
+	text := settingsText(press.tr, "history_title", i18n.TranslationParams{"group": html.EscapeString(plainName(memoriesTitle(press.ctx, rec.ChatID)))}) +
+		"\n" + settingsText(press.tr, "history_user", i18n.TranslationParams{"user": user}) +
+		"\n" + recordDate(rec.CreatedAt, chatClock(press.ctx, rec.ChatID)) + " · " + recordActionWord(press.tr, rec.Action)
+	if evidence == nil {
+		text += "\n\n" + settingsText(press.tr, "spam_view_expired")
+	} else {
+		text = modLogWithEvidence(text, spamBlock(evidence.Text, evidence.Links))
+	}
+	back := encodeCallbackData(histCallbackNamespace, map[string]string{
+		"c": strconv.FormatInt(rec.ChatID, 10), "t": strconv.FormatInt(rec.TargetID, 10), "o": strconv.Itoa(offset),
+	})
+	_, _, err = b.EditMessageTextWithContext(press.ctx, &gotgbot.EditMessageTextOpts{
+		ChatId: press.query.From.Id, MessageId: press.query.Message.GetMessageId(), Text: text, ParseMode: formatting.HTML,
+		LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
+		ReplyMarkup: gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{
+			{{Text: settingsText(press.tr, "spam_btn_not_spam"), CallbackData: spamData(spamNotSpam, rec.ID)}},
+			{{Text: settingsText(press.tr, "staff_panel_prev"), CallbackData: back}},
+		}},
+	})
+	if err != nil {
+		log.Debugf("[AISpam] the view of record %d was not shown: %s", rec.ID, escalationErrClass(err))
+		return
+	}
+	press.quiet = true
 }
 
 // spamPlace reports whether a press comes from where the buttons of the group's records are: its
@@ -222,41 +367,56 @@ func spamProtected(b *gotgbot.Bot, rec *modrecords.Record) bool {
 		chat_status.IsUserAdmin(b, rec.ChatID, rec.TargetID)
 }
 
+// spamUnknownOutcome reports a failure that may still have taken effect.
+func spamUnknownOutcome(err error) bool {
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
+}
+
 // spamDoMark remembers the text as good (not spam) or bad (the practice verdict was right). A text
-// deleted for real and called good can then be reposted.
-func spamDoMark(b *gotgbot.Bot, press correctionPress, rec *modrecords.Record, what string) string {
+// deleted for real, shown whole and called good can then be reposted. failed says for certain that
+// nothing was remembered of a text that could be.
+func spamDoMark(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, what string) (answer string, failed bool) {
 	verdict, answer := spammarks.VerdictGood, "spam_marked"
 	if what == spamRight {
 		verdict, answer = spammarks.VerdictBad, "spam_confirmed"
 	}
 	evidence, err := modevidence.Get(press.ctx, rec.ID)
-	if err == nil && evidence != nil && evidence.Fingerprint != "" {
-		err = spammarks.Set(press.ctx, rec.ChatID, evidence.Fingerprint, verdict, press.query.From.Id)
-	}
 	if err != nil {
-		log.Warnf("[AISpam] record %d of chat %d was corrected but not marked: %s", rec.ID, rec.ChatID, escalationErrClass(err))
+		log.Warnf("[AISpam] the text of record %d in chat %d could not be read: %s", rec.ID, rec.ChatID, escalationErrClass(err))
+		return settingsText(press.tr, "spam_mark_failed"), true
 	}
-	// Past its 7 days there is no text left to remember, and the presser is told.
-	if err != nil || evidence == nil {
-		answer = "spam_mark_failed"
+	if evidence == nil || evidence.Fingerprint == "" {
+		answer = "spam_not_remembered"
+	} else if err := spamMarkSet(press.ctx, rec.ChatID, evidence.Fingerprint, verdict, press.query.From.Id); err != nil {
+		log.Warnf("[AISpam] the text of record %d in chat %d was not marked: %s", rec.ID, rec.ChatID, escalationErrClass(err))
+		if spamUnknownOutcome(err) {
+			return settingsText(press.tr, "spam_unknown"), false
+		}
+		return settingsText(press.tr, "spam_mark_failed"), true
 	}
 	repost := false
-	if what == spamNotSpam && !rec.Practice && evidence != nil && evidence.MediaID == "" {
+	if what == spamNotSpam && !rec.Practice && evidence != nil && evidence.MediaID == "" &&
+		spamShownWhole(spamBlock(evidence.Text, evidence.Links)) {
 		if repost, err = modevidence.OfferRepost(press.ctx, rec.ID); err != nil {
 			log.Warnf("[AISpam] record %d of chat %d cannot be reposted: %s", rec.ID, rec.ChatID, escalationErrClass(err))
 		}
 	}
 	spamEditButtons(b, press, rec, repost)
-	return settingsText(press.tr, answer)
+	return settingsText(press.tr, answer), false
 }
 
-// spamDoBan is the permanent ban of /ban, recorded as the presser's.
-func spamDoBan(b *gotgbot.Bot, press correctionPress, rec *modrecords.Record, anonymous bool) string {
-	spamEditButtons(b, press, rec, false)
+// spamDoBan is the permanent ban of /ban, recorded as the presser's. failed says Telegram refused
+// it.
+func spamDoBan(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, anonymous bool) (answer string, failed bool) {
 	if _, err := b.BanChatMemberWithContext(press.ctx, rec.ChatID, rec.TargetID, nil); err != nil {
 		log.Warnf("[AISpam] the ban of user %d in chat %d failed: %s", rec.TargetID, rec.ChatID, escalationErrClass(err))
-		return settingsText(press.tr, "spam_ban_failed")
+		var tgErr *gotgbot.TelegramError
+		if errors.As(err, &tgErr) {
+			return settingsText(press.tr, "spam_ban_failed"), true
+		}
+		return settingsText(press.tr, "spam_unknown"), false
 	}
+	spamEditButtons(b, press, rec, false)
 	_, name, _ := extraction.GetUserInfo(rec.TargetID)
 	entry := modEntry{
 		Chat: modRecordChat(rec.ChatID), TargetID: rec.TargetID, TargetName: name,
@@ -267,11 +427,11 @@ func spamDoBan(b *gotgbot.Bot, press correctionPress, rec *modrecords.Record, an
 		entry.ActorKind, entry.Actor = modrecords.ActorAnonAdmin, nil
 	}
 	recordModeration(b, entry)
-	return settingsText(press.tr, "spam_banned")
+	return settingsText(press.tr, "spam_banned"), false
 }
 
 // spamDoRepost puts a text called not spam back into its topic, once.
-func spamDoRepost(b *gotgbot.Bot, press correctionPress, rec *modrecords.Record) string {
+func spamDoRepost(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record) string {
 	evidence, err := modevidence.Get(press.ctx, rec.ID)
 	if err != nil || evidence == nil {
 		return ""
@@ -318,7 +478,7 @@ func spamDoRepost(b *gotgbot.Bot, press correctionPress, rec *modrecords.Record)
 
 // spamEditButtons takes the record's buttons off the pressed message and, with repost, puts Repost
 // where the first of them was. Other buttons (the /history pager, other records) stay.
-func spamEditButtons(b *gotgbot.Bot, press correctionPress, rec *modrecords.Record, repost bool) {
+func spamEditButtons(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, repost bool) {
 	var markup *gotgbot.InlineKeyboardMarkup
 	switch msg := press.query.Message.(type) {
 	case gotgbot.Message:
@@ -332,11 +492,11 @@ func spamEditButtons(b *gotgbot.Bot, press correctionPress, rec *modrecords.Reco
 	chat := press.query.Message.GetChat()
 	label := ""
 	if repost {
-		if chat.Type == "private" {
-			label = settingsText(press.tr, "spam_btn_repost") + " · " + recordDate(rec.CreatedAt, chatClock(press.ctx, rec.ChatID))
-		} else {
-			label = settingsText(modLogTranslator(press.ctx, rec.ChatID), "spam_btn_repost")
+		tr := press.tr
+		if chat.Type != "private" {
+			tr = modLogTranslator(press.ctx, rec.ChatID)
 		}
+		label = settingsText(tr, "spam_btn_repost")
 	}
 	rows := [][]gotgbot.InlineKeyboardButton{}
 	for _, row := range markup.InlineKeyboard {

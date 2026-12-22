@@ -241,7 +241,7 @@ func historyRender(tr *i18n.Translator, p historyPage) (string, gotgbot.InlineKe
 		if spamCorrectable(r) {
 			markup.InlineKeyboard = append(markup.InlineKeyboard, []gotgbot.InlineKeyboardButton{{
 				Text:         settingsText(tr, "spam_btn_not_spam") + " · " + recordDate(r.CreatedAt, p.loc),
-				CallbackData: spamData(spamNotSpam, r.ID),
+				CallbackData: spamData(spamView, r.ID),
 			}})
 		}
 	}

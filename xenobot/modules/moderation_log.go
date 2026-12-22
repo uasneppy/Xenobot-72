@@ -110,7 +110,7 @@ func modPostLog(b *gotgbot.Bot, e modEntry, id int64) {
 	text := header + modLogText(ctx, tr, e, id, auto)
 	var markup *gotgbot.InlineKeyboardMarkup
 	if e.Evidence != nil {
-		text = modLogWithEvidence(text, e.Evidence.Text)
+		text = modLogWithEvidence(text, spamBlock(e.Evidence.Text, e.Evidence.Links))
 		if id > 0 {
 			markup = spamPostButtons(tr, id)
 		}

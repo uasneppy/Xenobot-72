@@ -149,7 +149,10 @@ func (e *correctEnv) press(t *testing.T, from gotgbot.User, chat gotgbot.Chat, k
 	if len(answers) != 1 {
 		t.Fatalf("%q was answered %d times, want once", data, len(answers))
 	}
-	return fmt.Sprint(answers[0].Params["text"])
+	if text := answers[0].Params["text"]; text != nil {
+		return fmt.Sprint(text)
+	}
+	return ""
 }
 
 func (e *correctEnv) tap(t *testing.T, from gotgbot.User, chat gotgbot.Chat, keyboard any, data string) {
@@ -516,45 +519,6 @@ func TestSpamRightOnPractice(t *testing.T) {
 	}
 	if mark := verdictOf(t, e.chat.Id, aispamNoticeSpamText); mark != spammarks.VerdictBad {
 		t.Fatalf("mark = %q, want bad", mark)
-	}
-}
-
-func TestSpamFromHistory(t *testing.T) {
-	e := newCorrectEnv(t)
-	if err := logchannels.Set(e.chat.Id, e.chat.Title, 0); err != nil {
-		t.Fatalf("logchannels.Set: %v", err)
-	}
-	e.spam(t, e.member, 0)
-	rec := e.records(t)[0]
-	if _, err := modrecords.Add(context.Background(), modrecords.Record{ChatID: e.chat.Id, TargetID: e.member.Id, ActorKind: modrecords.ActorAdmin, ActorID: e.admin.Id, Action: modrecords.ActionWarn, Source: modrecords.SourceCommand}); err != nil {
-		t.Fatalf("modrecords.Add: %v", err)
-	}
-	e.nextID++
-	aispamProcessUpdate(t, e.dispatcher, e.bot, e.chat, e.admin, e.nextID, fmt.Sprintf("/history %d", e.member.Id))
-	page := e.callsTo("sendMessage", e.admin.Id)
-	if len(page) != 1 {
-		t.Fatalf("history pages = %d, want one", len(page))
-	}
-	keyboard := page[0].Params["reply_markup"]
-	buttons := settingsAllButtons(staffKeyboardOf(keyboard))
-	if len(buttons) != 1 || buttons[0].CallbackData != spamData(spamNotSpam, rec.ID) || !strings.HasPrefix(buttons[0].Text, "Not spam · ") {
-		t.Fatalf("history buttons = %+v, want Not spam for the AI deletion only", buttons)
-	}
-
-	private := gotgbot.Chat{Id: e.admin.Id, Type: "private"}
-	if got := e.press(t, e.admin, private, keyboard, buttons[0].CallbackData); got != "Marked as not spam." {
-		t.Fatalf("answer = %q", got)
-	}
-	if got := e.lastEdit(t); len(got) != 1 || !strings.HasPrefix(got[0], "Repost · ") || !strings.HasSuffix(got[0], "|"+spamData(spamRepost, rec.ID)) {
-		t.Fatalf("buttons = %q, want Repost", got)
-	}
-	// A deletion whose text is gone can still be corrected, and the presser hears it was not remembered.
-	gone, err := modrecords.Add(context.Background(), modrecords.Record{ChatID: e.chat.Id, TargetID: e.member.Id, ActorKind: modrecords.ActorAI, Action: modrecords.ActionDelete, Source: modrecords.SourceAISpam})
-	if err != nil {
-		t.Fatalf("modrecords.Add: %v", err)
-	}
-	if got := e.press(t, e.admin, private, nil, spamData(spamNotSpam, gone)); got != "Corrected, but I could not remember this text." {
-		t.Fatalf("answer = %q", got)
 	}
 }
 

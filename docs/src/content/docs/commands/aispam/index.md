@@ -36,21 +36,26 @@ mirrored.
 
 ## Correcting The Filter
 
-The text of a deleted message (at most 1,000 characters; for a deleted picture only `[photo]`) is kept for 7 days
-with its moderation record. The log channel post shows it in a code block, so its links cannot be tapped, with two
-buttons:
+The text of a deleted message (at most 1,000 characters; for a deleted picture `[photo]` and its caption) is kept
+for 7 days with its moderation record. The log channel post shows it in a code block, so its links cannot be tapped,
+followed by the targets of links hidden behind words, with two buttons:
 
 - **Not spam** marks the deletion as corrected, stops the filter from deleting that text again in this group, and
   turns the button into **Repost**, which posts "<name> wrote:" and the text once, in its topic. A picture cannot
   be reposted.
 - **Ban** bans the member for good.
 
-Without a log channel, or when the post was left out by the 10-a-minute limit, **Not spam** is on the `/history`
-page of the member. A button works only in the group's current log channel or in your private chat, and only for an
+A message that cannot be shown whole (or is under 20 characters) can still be marked as corrected, but the filter
+does not remember its text and may delete it again; the answer says so. If the mark cannot be stored, or Telegram
+refuses the ban, nothing changes and the button can be pressed again.
+
+Without a log channel, or when the post was left out by the 10-a-minute limit, the `/history` page of the member has
+**Not spam** for each such deletion. It first shows you what was deleted; you confirm there. A button works only in the group's current log channel or in your private chat, and only for an
 admin who can restrict members, checked at the press. The first press decides; the next admin is told who did.
 
 `/spam`, sent as a reply by an admin who can restrict members, deletes the message (or its whole album), records it
-and marks its text as spam: with the filter on, the same text is then deleted at once, without asking the model.
+and marks its text as spam: with the filter on, the same text is then deleted at once, without asking the model,
+also while checks are paused after provider failures.
 
 A mark is about **that text only** (at least 20 characters; upper and lower case, spacing and look-alike letters do
 not count, links do). It never exempts or condemns a person, is kept 90 days, and a group holds at most 500.
