@@ -195,20 +195,36 @@ type raidAIImageResult struct {
 // call. Every refusal is no verdict and is counted, and a Redis error on any guard sends
 // nothing. ctx derives from the pool's context, so the shutdown drain aborts both the
 // download and the call; a check cut off that way is no verdict and not a provider failure.
-// A download or getFile failure is a failure of this job only. It never deletes, restricts,
-// bans or posts.
+// A download or getFile failure is a failure of this job only. It restricts and bans nobody, and
+// deletes (with the record and the notice) only for a job the picture switch asked for.
 func raidAIProcessImage(ctx context.Context, job raidAIJob) {
+	// A kept or unjudged picture releases the capture of its caption; a deleted or cut off one never does.
+	if !raidAIJudgeImage(ctx, job) && ctx.Err() == nil {
+		job.hold.Release()
+	}
+}
+
+// raidAIJudgeImage runs one image job and reports whether its verdict removes the message.
+func raidAIJudgeImage(ctx context.Context, job raidAIJob) (removing bool) {
 	if job.media == nil || !raidAIImageConfigured() {
-		return
+		return false
+	}
+	// The switches are read again: a picture queued before they went off, or whose settings cannot
+	// be read now, is not deleted, and is not sent at all when nothing else asked for it.
+	if job.deletePicture && !aispamPicturesOn(ctx, job.chat.Id) {
+		job.deletePicture = false
+		if job.noRaid {
+			return false
+		}
 	}
 	caller := raidAIImageCallerFor()
 	if caller == nil {
-		return
+		return false
 	}
 	redisClient := raidRedis()
 	if redisClient == nil {
 		raidAIShed.Add(1)
-		return
+		return false
 	}
 	fields := log.Fields{
 		"chat_id":    job.chat.Id,
@@ -218,11 +234,11 @@ func raidAIProcessImage(ctx context.Context, job raidAIJob) {
 	}
 
 	if !raidAIAlbumFirst(redisClient, job) {
-		return
+		return false
 	}
 	if !raidAINoFire(redisClient, job) {
 		raidAIAlbumRelease(redisClient, job)
-		return
+		return false
 	}
 
 	var result raidAIImageResult
@@ -247,26 +263,49 @@ func raidAIProcessImage(ctx context.Context, job raidAIJob) {
 		if result.refused {
 			raidAIAlbumRelease(redisClient, job)
 		}
-		return
+		return false
 	}
 	if result.cached {
 		raidAICached.Add(1)
 	}
 
+	return raidAIApplyImageVerdict(ctx, job, result, fields)
+}
+
+// raidAIApplyImageVerdict acts on one image verdict: it deletes the picture when the picture switch
+// asked and the verdict reaches the higher of the group's image bar and aispamPictureBar, and counts
+// a spam verdict toward the lockdown when the raid trigger asked. It reports whether it removed.
+func raidAIApplyImageVerdict(ctx context.Context, job raidAIJob, result raidAIImageResult, fields log.Fields) bool {
 	bar := advRaidAIImageBar(advThresholdsFor(ctx, job.chat.Id))
 	spam := result.probability >= bar
+	remove := job.deletePicture && result.probability >= max(bar, aispamPictureBar) && ctx.Err() == nil
 	log.WithFields(fields).WithFields(log.Fields{
 		"decision":    aispamDecisionName(spam),
 		"probability": result.probability,
 		"cached":      result.cached,
+		"delete":      remove,
 	}).Info("[RaidDetection] AI image verdict")
 
+	task := aispamTask{
+		bot: job.bot, chat: job.chat, chatID: job.chat.Id, messageID: job.messageID, itemKey: job.itemKey,
+		userID: job.userID, user: job.member, threadID: job.threadID, language: job.language,
+	}
+	var removed modRemoval
+	if remove {
+		removed = aispamRemove(task)
+	}
 	if !spam {
 		raidAIKept.Add(1)
-		return
+		return remove
 	}
 	raidAISpam.Add(1)
-	raidAIRecordVerdict(job.bot, job.chat, job.userID, job.itemKey)
+	if !job.noRaid {
+		raidAIRecordVerdict(job.bot, job.chat, job.userID, job.itemKey)
+	}
+	if remove {
+		aispamReportRemoval(ctx, task, removed)
+	}
+	return remove
 }
 
 // raidAIAlbumFirst lets the first photo of an album through and drops the rest: an album is

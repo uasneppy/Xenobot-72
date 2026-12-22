@@ -392,6 +392,22 @@ func processAISpam(task aispamTask) {
 	}
 
 	aispamDeleted.Add(1)
+	removed := aispamRemove(task)
+
+	aispamMirrorDeletion(task, verdict)
+
+	// D-03, D-19: every delete verdict, from any account, is also one item of the AI burst
+	// counter; a keep verdict never is. This only counts: the deletion above is the only
+	// action a verdict takes, and the rule alone may start a lockdown.
+	raidAIRecordVerdict(task.bot, task.chat, task.userID, task.itemKey)
+
+	aispamReportRemoval(aispamContext(), task, removed)
+}
+
+// aispamRemove deletes a message an AI verdict judged as spam, with its album, and keeps it out of
+// the conversation's stores. It is the one removal of the text check and the picture check, and it
+// reads task's bot, chatID, messageID, userID and itemKey.
+func aispamRemove(task aispamTask) modRemoval {
 	// The ambient room memory must never capture what this verdict removes (Phase 46 review WR-04).
 	chatMarkModerated(task.chatID, task.messageID)
 	// Tolerates an already-deleted message, so racing another watcher is fine.
@@ -414,19 +430,17 @@ func processAISpam(task aispamTask) {
 	}
 	// The Message log, the topic summary and recall must not keep what this verdict removed (review B14).
 	chatForgetModerated(task.chatID, task.messageID)
+	return removed
+}
 
-	aispamMirrorDeletion(task, verdict)
-
-	// D-03, D-19: every delete verdict, from any account, is also one item of the AI burst
-	// counter; a keep verdict never is. This only counts: the deletion above is the only
-	// action a verdict takes, and the rule alone may start a lockdown.
-	raidAIRecordVerdict(task.bot, task.chat, task.userID, task.itemKey)
-
+// aispamReportRemoval posts the AI spam notice and records the deletion, only when the message was
+// deleted. ctx bounds the notice's wait.
+func aispamReportRemoval(ctx context.Context, task aispamTask, removed modRemoval) {
 	// The AI spam notice (off by default) is the last step, and only after the message was deleted.
 	if !removed.confirmed {
 		return
 	}
-	postAISpamNotice(task)
+	postAISpamNotice(ctx, task)
 	// One album is one record.
 	if removed.first {
 		// No category, probability or model: the record says only that the message was removed.
@@ -1017,8 +1031,32 @@ func aispamTruncate(s string, limit int) string {
 // aispamWrites holds the AI spam repository write the apply function calls. It is a variable
 // only so a test can make the write fail.
 var aispamWrites = struct {
-	SetEnabled func(chatID int64, enabled bool) error
-}{SetEnabled: aispam.SetAISpamEnabled}
+	SetEnabled  func(chatID int64, enabled bool) error
+	SetPictures func(ctx context.Context, chatID int64, on bool) error
+}{SetEnabled: aispam.SetAISpamEnabled, SetPictures: aispam.SetDeleteImages}
+
+// aispamSettingsRead reads a chat's two AI spam switches. A variable only so a test can make it fail.
+var aispamSettingsRead = aispam.LoadSettings
+
+// aispamPictureBar is the lowest verdict that deletes a new member's picture; the group's image bar
+// raises it (P52-03).
+const aispamPictureBar = 0.90
+
+// aispamPicturesOn reports whether the chat deletes new members' spam pictures: the filter is on, the
+// picture switch is on and an image provider is configured. A setting that cannot be read is off.
+func aispamPicturesOn(ctx context.Context, chatID int64) bool {
+	if !raidAIImageConfigured() {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, raidSettingsTimeout)
+	defer cancel()
+	settings, err := aispamSettingsRead(ctx, chatID)
+	if err != nil {
+		log.Debugf("[AISpam] settings of chat %d could not be read, no picture is checked: %v", chatID, err)
+		return false
+	}
+	return settings.Enabled && settings.DeleteImages
+}
 
 // aispamApplyOutcome is the result of applyAISpamEnabled. The zero value is a stored write.
 type aispamApplyOutcome int
@@ -1028,6 +1066,7 @@ const (
 	aispamNoKey
 	aispamGloballyDisabled
 	aispamSaveFailed
+	aispamNoImageProvider
 )
 
 // aispamApplyResult is what applyAISpamEnabled returns: the outcome, the locale key the command
@@ -1090,6 +1129,27 @@ func applyAISpamEnabled(ctx context.Context, chatID int64, on bool) aispamApplyR
 		enabled = on
 	}
 	return aispamApplyResult{Outcome: aispamApplied, Key: key, Enabled: enabled}
+}
+
+// applyAISpamPictures turns the deletion of new members' spam pictures on or off. Turning it on is
+// refused before any write while no image provider is configured; turning it off is never refused.
+// Enabled in the result is the picture switch. It has no command and judges no person's rights.
+func applyAISpamPictures(ctx context.Context, chatID int64, on bool) aispamApplyResult {
+	if on && !raidAIImageConfigured() {
+		return aispamApplyResult{Outcome: aispamNoImageProvider, Key: "settings_as_no_provider"}
+	}
+	if err := aispamWrites.SetPictures(ctx, chatID, on); err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "error": err}).Error("[AISpam] failed to save the picture switch")
+		return aispamApplyResult{Outcome: aispamSaveFailed, Key: "common_settings_save_failed", Err: err}
+	}
+	readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), greetingApplyTimeout)
+	defer cancel()
+	settings, err := aispamSettingsRead(readCtx, chatID)
+	if err != nil {
+		log.Warnf("[AISpam] read back the picture switch of chat %d: %v", chatID, err)
+		return aispamApplyResult{Outcome: aispamApplied, Enabled: on}
+	}
+	return aispamApplyResult{Outcome: aispamApplied, Enabled: settings.DeleteImages}
 }
 
 // aispam is the /aispam command: a bare call reports status and what the model

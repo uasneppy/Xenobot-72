@@ -149,11 +149,7 @@ func chatMemoryWatchRoom(b *gotgbot.Bot, ctx *ext.Context, userID int64) {
 	// update: park the capture on the filter's hold instead of offering it now, so the text reaches the provider
 	// only once the verdict kept the message (Phase 46 review WR-01). The offer claims its cooldowns and takes its
 	// queue slot only then, so a message that is dropped costs neither.
-	if hold := updateModerationHold(ctx); hold != nil {
-		hold.Defer(func() { chatMemoryOfferRoom(client, task) })
-		return
-	}
-	chatMemoryOfferRoom(client, task)
+	deferModerated(ctx, func() { chatMemoryOfferRoom(client, task) })
 }
 
 func chatTryVocative(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {

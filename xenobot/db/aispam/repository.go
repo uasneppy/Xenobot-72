@@ -57,6 +57,34 @@ func SetAISpamEnabled(chatID int64, enabled bool) error {
 	return nil
 }
 
+// Settings are the two switches of a chat's AI spam row.
+type Settings struct{ Enabled, DeleteImages bool }
+
+// LoadSettings reads both switches through the same cached getter and ai_spam_settings:<chat> key
+// as IsAISpamEnabled. A chat with no row, or a cached value without DeleteImages, reads off.
+func LoadSettings(ctx context.Context, chatID int64) (Settings, error) {
+	settings, err := getAISpamSettingsCachedContext(ctx, chatID)
+	if err != nil {
+		return Settings{}, err
+	}
+	return Settings{Enabled: settings.Enabled, DeleteImages: settings.DeleteImages}, nil
+}
+
+// SetDeleteImages turns the deletion of new members' spam pictures on or off, leaving the filter's
+// own switch as it is.
+func SetDeleteImages(ctx context.Context, chatID int64, on bool) error {
+	err := db.DB.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "chat_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"delete_images", "updated_at"}),
+	}).Create(&models.AISpamSettings{ChatID: chatID, DeleteImages: on}).Error
+	if err != nil {
+		log.Errorf("[Database] SetDeleteImages: %v - %d", err, chatID)
+		return err
+	}
+	cache.DeleteCache(cache.CacheKey("ai_spam_settings", chatID))
+	return nil
+}
+
 func getAISpamSettingsCachedContext(ctx context.Context, chatID int64) (*models.AISpamSettings, error) {
 	return cache.GetFromCacheOrLoad(ctx, cache.CacheKey("ai_spam_settings", chatID), cache.CacheTTLAISpam,
 		func(ctx context.Context) (*models.AISpamSettings, error) {

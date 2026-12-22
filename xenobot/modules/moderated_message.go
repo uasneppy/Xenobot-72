@@ -51,8 +51,8 @@ import (
 // updateModeratedKey is the ctx.Data boolean handoff key of a message moderation is removing.
 const updateModeratedKey = "chat.moderated"
 
-// updateModerationHoldKey is the ctx.Data handoff key of the moderationHold of a message the AI spam filter has
-// accepted for judgement.
+// updateModerationHoldKey is the ctx.Data handoff key of the moderationHolds of a message the AI spam filter or
+// the picture check has accepted for judgement.
 const updateModerationHoldKey = "chat.moderation_hold"
 
 // chatModeratedTTL is how long a Redis moderation marker lives: far longer than a writer job waits and runs.
@@ -280,7 +280,8 @@ func runModerationOffer(offer func()) {
 	offer()
 }
 
-// setUpdateModerationHold records the AI spam hold of the update's message.
+// setUpdateModerationHold records the hold of one judge of the update's message (the AI spam filter, the
+// picture check): a message may have both.
 func setUpdateModerationHold(ctx *ext.Context, hold *moderationHold) {
 	if ctx == nil || hold == nil {
 		return
@@ -288,15 +289,24 @@ func setUpdateModerationHold(ctx *ext.Context, hold *moderationHold) {
 	if ctx.Data == nil {
 		ctx.Data = map[string]any{}
 	}
-	ctx.Data[updateModerationHoldKey] = hold
+	ctx.Data[updateModerationHoldKey] = append(updateModerationHolds(ctx), hold)
 }
 
-// updateModerationHold returns the AI spam hold of the update's message, or nil when the filter did not accept
-// the message for judgement.
-func updateModerationHold(ctx *ext.Context) *moderationHold {
+// updateModerationHolds returns the holds of the update's message, none when no judge accepted it.
+func updateModerationHolds(ctx *ext.Context) []*moderationHold {
 	if ctx == nil {
 		return nil
 	}
-	hold, _ := ctx.Data[updateModerationHoldKey].(*moderationHold)
-	return hold
+	holds, _ := ctx.Data[updateModerationHoldKey].([]*moderationHold)
+	return holds
+}
+
+// deferModerated runs offer once every judge of the update's message has released it, never when one of
+// them does not, and at once when none holds it.
+func deferModerated(ctx *ext.Context, offer func()) {
+	for _, hold := range updateModerationHolds(ctx) {
+		held, next := hold, offer
+		offer = func() { held.Defer(next) }
+	}
+	offer()
 }

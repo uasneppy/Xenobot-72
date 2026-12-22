@@ -120,9 +120,9 @@ func TestSettingsSwitchesAIStatus(t *testing.T) {
 					if drawn != wantDrawn {
 						t.Errorf("AI toggle drawn = %v, want %v", drawn, wantDrawn)
 					}
-					wantWidths := []int{1, 1, 1, 2}
+					wantWidths := []int{1, 1, 1, 1, 2}
 					if !wantDrawn {
-						wantWidths = []int{1, 1, 2}
+						wantWidths = []int{1, 1, 1, 2}
 					}
 					if got := settingsSwWidths(keyboard); !slices.Equal(got, wantWidths) {
 						t.Errorf("keyboard widths = %v, want %v", got, wantWidths)
@@ -189,8 +189,8 @@ func TestSettingsSwitchesAIGate(t *testing.T) {
 		if _, drawn := settingsButtonByMarker(keyboard, "settings_btn_sw_aispam"); drawn {
 			t.Error("the Off-only form still draws the AI toggle")
 		}
-		if got := settingsSwWidths(keyboard); !slices.Equal(got, []int{1, 1, 2}) {
-			t.Errorf("keyboard widths = %v, want [1 1 2]", got)
+		if got := settingsSwWidths(keyboard); !slices.Equal(got, []int{1, 1, 1, 2}) {
+			t.Errorf("keyboard widths = %v, want [1 1 1 2]", got)
 		}
 		others(t, env, env.chat.Id)
 	})
@@ -283,9 +283,9 @@ func TestSettingsSwitchesCallbackBytes(t *testing.T) {
 				if screen.Omitted != 0 {
 					t.Errorf("%s omitted %d buttons for overflow, want none", name, screen.Omitted)
 				}
-				wantWidths := []int{1, 1, 1, 2}
+				wantWidths := []int{1, 1, 1, 1, 2}
 				if !state.AIAvailable && !state.AI {
-					wantWidths = []int{1, 1, 2}
+					wantWidths = []int{1, 1, 1, 2}
 				}
 				if got := settingsSwWidths(screen.Keyboard.InlineKeyboard); !slices.Equal(got, wantWidths) {
 					t.Errorf("%s keyboard widths = %v, want %v", name, got, wantWidths)

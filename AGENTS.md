@@ -388,6 +388,16 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   forward blocklist also latches per message or album, so another forward in the window has its own). `/report` keeps the
   album 48 h for the card's Delete. Limits: an earlier album of a flood burst is found for 10 minutes only; a late item is
   still seen by later watchers, and one holding a blocked word after a lock or AI removal can still punish once.
+- Spam pictures (Phase 52, P52-03): with the AI spam filter on, `ai_spam_settings.delete_images` on (off by default) and
+  `raidAIImageConfigured()` (`aispamPicturesOn`; a setting that cannot be read is off), the raid image check also judges the
+  media of members who joined within the group's new-member window and at most 24 hours, whatever the raid AI trigger says. One
+  `raidAIJob` serves both (`noRaid` when only the switch asked: no lockdown count; `deletePicture`), with the same album gate,
+  fire latch, cache, budgets and breakers. The delete bar is the higher of the group's image bar and `aispamPictureBar` (0.90).
+  A deletion is `aispamRemove` and `aispamReportRemoval`, the text filter's own trail (album, moderation marker, log and recall
+  removal, notice, record); the message dump gets nothing. The worker reads the switches again before it deletes. The join list
+  (`raidJoinSettings`) is written while the switch is on even with every raid trigger off. A captioned picture parks the room
+  memory on a `moderationHold` (a message can have two: `deferModerated` waits for all). Only the first item of an album is
+  judged. The switch is in no backup and not copied.
 - The forward blocklist watcher (`staff_forwardblock_watch.go`, quick task 261113-tjj) is registered by `LoadStaff` at group
   `-9` (`staffForwardBlockGroup`, the only free group below 12) through `handlers.NewMessage(forwardBlockFilter, ...)` with no
   setter (new messages only: no edits, channel posts or bot senders), and is the only handler of that group, so never add a
@@ -2211,6 +2221,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   limit only, so it has no timed word. The largest button of the duration screen is the 30-day preset, 47 bytes private and 43
   group. `TestSettingsAntifloodTimed`, `TestSettingsParityFloodTimed`, `TestSettingsDriftFloodTimed`,
   `TestSettingsAuthorityParityFloodTimed` and `TestSettingsAntifloodTimedForged` (`settings_antiflood_timed_test.go`) hold it.
+- The AI spam page (`settings_aispam.go`, page `sp`, `OffMain`, `PrivateOnly`, Phase 52; `len(settingsPages) == 34`) opens from a
+  full-width row of the Switches page and backs to it (a group menu draws `settings_as_group_note`). It has two `tg` controls and
+  no action codes: `d` Delete spam pictures (the right of `/aispam`, `applyAISpamPictures`; On without an image provider is the
+  alert `settings_as_no_provider`, Off always works) and `n` the AI spam notice (`applyEventSilent` of `aispam`, the Messages
+  page's right `settingsRightChangeInfo`). Both refuse a press from a group menu.
 - The Switches page (`settings_switches.go`, page `t`, `Order` 86, icon 🔘, `settings_page_switches`, between Deletion and Access,
   Phase 18, plan 18-06) registers from its own file through `registerSettingsPage`, with no `Hidden`, so a Staff Group's own
   menu shows it too. It has three full-width toggles, each `tg` only (`Actions`, so an `st` is an invalid request before any
@@ -6146,8 +6161,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   start runs synchronously in the handler, and only the posts that follow it run on goroutines (see the announcement
   bullet above); a crash half way leaves an unconfirmed row the worker settles. The counter shares its one live `getChatMember` of the performer with the guard (it returns the
   status it read and whether it asked), so a join or a join message still makes at most one performer lookup. Settings come from
-  `raidSettingsLookup`, a test seam; an unreadable read counts nothing. Joins are recorded while any of the three triggers is
-  on (`raidJoinSettings`), because the flood and AI paths read `xenobot:raid:{<chat>}:joined` to tell a new member, and only the
+  `raidSettingsLookup`, a test seam; an unreadable read counts nothing. Joins are recorded while any of the three triggers, or the
+  picture switch, is on (`raidJoinSettings`), because the flood and AI paths read `xenobot:raid:{<chat>}:joined` to tell a new member, and only the
   surge switch lets a count start a lockdown.
 - The flood trigger is counted by two watchers that share one function, `raidFloodCountUpdate`: the group `-4` watcher
   (`raidFloodWatcher`, registered in `LoadLockdown`) and the group `12` watcher (`raidFloodLateWatcher`,
@@ -6245,7 +6260,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   answer carries no lifecycle stage). The request carries the image block, one fixed text block, the code-owned system
   instruction and one forced strict tool (`claude.ToolName`, a single `spam_probability` number); thinking is disabled
   and no `temperature`, `top_p` or `top_k` is sent, because the default model answers 400 to them.
-  Nothing on this path deletes, restricts, bans or posts, and every call derives from `raidAIContext()`.
+  Nothing on this path restricts or bans, only the picture switch deletes (see Spam pictures), and every call derives from
+  `raidAIContext()`.
 - Before any provider call an image job passes, cheapest and most decisive first (`raidAIProcessImage`): the album gate, the
   fire-latch skip (`EXISTS xenobot:raid:{<chat>}:fire`: a lockdown was just attempted, so more checks are wasted), the verdict
   cache by `file_unique_id`, then the hourly budgets, then the download and the call. Each refusal is no verdict and is
@@ -8910,7 +8926,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     An edit is never described again, so `chatLogEdit` keeps a stored description when the edit carries the same tag kind
     (`chatLogKeepDescription`: a caption edit keeps `[photo: ...]`, a photo replaced by a video becomes `[video]`; a picture replaced
     by another picture keeps the old words, the log stores no file ID): `TestChatLogEditKeepsThePictureDescription`.
-  - **Settings (`kb`, `len(settingsPages) == 33`, backup mask unchanged `3fffff`, neither store exported):** owner switches on
+  - **Settings (`kb`, `len(settingsPages) == 33` then, backup mask unchanged `3fffff`, neither store exported):** owner switches on
     Conversations `p` (controls `n` recall, `s` captions, `tg` only) as the half-width pairs `[Log | Recall]` and
     `[Memory | Pictures]`, with the Presence shortcut moved beside Access & trust — still 8 rows. Recall On needs Conversations,
     then Message log, then `GEMINI_API_KEY` (each refusal names the first missing one; a stored-on recall with no key shows the

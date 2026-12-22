@@ -31,8 +31,9 @@ import (
 // hands them to a pool of workers that asks TypeSafe once per text. A spam verdict is
 // reported to the AI burst counter (raid_ai_count.go) and nothing else.
 //
-// AI never decides alone: nothing here deletes, restricts, bans or posts, and the watcher
-// never ends an update or waits on AI. A slow, failing or paused provider is no verdict.
+// AI never decides alone about a member: nothing here restricts or bans, only the picture switch
+// of the AI spam filter deletes (a new member's spam picture, P52-03), and the watcher never
+// ends an update or waits on AI. A slow, failing or paused provider is no verdict.
 // No message text or image is logged or stored: the repeat test keeps only a short hash of
 // a new member's recent texts, and the logs carry only chat, user and message IDs.
 
@@ -163,15 +164,22 @@ end
 return {1, repeated}
 `)
 
-// raidAICheckCandidate asks the candidate script about one text of userID in the chat. One
-// script call under raidRedisTimeout; an error is returned for the caller to treat as "no
-// information" (the watcher continues and sends nothing).
+// raidAICheckCandidate asks the candidate script about one text of userID in the chat, with the
+// chat's own new-member window. One script call under raidRedisTimeout; an error is returned for
+// the caller to treat as "no information" (the watcher continues and sends nothing).
 func raidAICheckCandidate(client *redis.Client, chatID, userID int64, hash string) (isNew, repeated bool, err error) {
+	window := advRaidRecentWindow(advThresholdsFor(context.Background(), chatID))
+	return raidAICheckCandidateWithin(client, chatID, userID, hash, window)
+}
+
+// raidAICheckCandidateWithin is raidAICheckCandidate for members who joined within window.
+func raidAICheckCandidateWithin(
+	client *redis.Client, chatID, userID int64, hash string, recentWindow time.Duration,
+) (isNew, repeated bool, err error) {
 	keys := []string{
 		raidKey(chatID, raidPartJoined),
 		raidKey(chatID, raidPartAIRepeat+":"+strconv.FormatInt(userID, 10)),
 	}
-	recentWindow := advRaidRecentWindow(advThresholdsFor(context.Background(), chatID))
 	ctx, cancel := context.WithTimeout(cache.Context, raidRedisTimeout)
 	defer cancel()
 	answer, err := raidAICandidateScript.Run(ctx, client, keys,
@@ -207,6 +215,15 @@ type raidAIJob struct {
 	title       string
 	language    string
 	media       *raidAIMedia
+
+	// The rest belongs to image jobs. noRaid is set when the raid trigger did not ask (only the
+	// picture switch did), so the verdict counts toward no lockdown. deletePicture lets the verdict
+	// delete the message of member; hold parks the room-memory capture of its caption until then.
+	noRaid        bool
+	deletePicture bool
+	member        gotgbot.User
+	threadID      int64
+	hold          *moderationHold
 }
 
 // raidAIWatcher is the group 2 candidate watcher. It returns ext.ContinueGroups on every
@@ -307,11 +324,13 @@ func raidAIWatchText(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userI
 
 // raidAIWatchImage applies the image rule to one photo, GIF, sticker or video of a
 // supergroup member: only a new member's media is a candidate (D-01), and the frame that
-// would be sent is already chosen (media). The order is the text path's: the provider is
-// configured (without ANTHROPIC_API_KEY nothing is fetched and nothing leaves, D-11, D-21),
-// Redis, the chat's settings, the candidate script with an empty hash (so only "is the
-// sender new" is asked and nothing is recorded), the carve-outs, then the enqueue. The
-// media job carries no caption, name or text, so none can reach the provider (D-12).
+// would be sent is already chosen (media). Two things can ask for the check, the raid
+// trigger and the picture switch of the AI spam filter (P52-03), and one job serves both.
+// The order is the text path's: the provider is configured (without one nothing is fetched
+// and nothing leaves, D-11, D-21), Redis, the settings, the candidate script with an empty
+// hash (so only "is the sender new" is asked and nothing is recorded), the carve-outs, then
+// the enqueue. The media job carries no caption or text, so none can reach the provider
+// (D-12).
 func raidAIWatchImage(
 	b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userID int64, msg *gotgbot.Message, media raidAIMedia,
 ) {
@@ -323,37 +342,70 @@ func raidAIWatchImage(
 		return
 	}
 
-	settingsCtx, cancel := context.WithTimeout(context.Background(), raidSettingsTimeout)
-	settings, err := raidSettingsLookup(settingsCtx, chat.Id)
-	cancel()
-	if err != nil {
-		log.Debugf("[RaidDetection] settings of chat %d could not be read, checking nothing: %v", chat.Id, err)
-		return
-	}
-	if settings == nil || !settings.AIEnabled {
-		return
-	}
-
-	isNew, _, err := raidAICheckCandidate(client, chat.Id, userID, "")
-	if err != nil {
-		log.Debugf("[RaidDetection] AI candidate script for chat %d failed: %v", chat.Id, err)
-		return
-	}
-	if !isNew {
+	countRaid, deletePicture := raidAIImageAskedBy(client, chat.Id, userID)
+	if !countRaid && !deletePicture {
 		return
 	}
 	if aispamCarvedOut(b, ctx, chat.Id, userID) {
 		return
 	}
 
-	raidAIEnqueue(raidAIJob{
+	job := raidAIJob{
 		bot:       b,
 		chat:      *chat,
 		userID:    userID,
 		messageID: msg.MessageId,
 		itemKey:   raidAIItemKey(msg),
 		media:     &media,
-	})
+		noRaid:    !countRaid,
+	}
+	if deletePicture {
+		job.deletePicture = true
+		job.language = lang.GetLanguage(ctx)
+		if msg.From != nil {
+			job.member = *msg.From
+		}
+		if msg.IsTopicMessage {
+			job.threadID = msg.MessageThreadId
+		}
+		if msg.Caption != "" {
+			job.hold = newModerationHold()
+		}
+	}
+	if raidAIEnqueue(job) {
+		setUpdateModerationHold(ctx, job.hold)
+	}
+}
+
+// raidAIImageAskedBy says who wants one picture of userID judged: the raid trigger (the sender is
+// new by the group's own window) and the picture switch (the sender joined within that window and
+// within 24 hours). Unreadable raid settings ask for nothing.
+func raidAIImageAskedBy(client *redis.Client, chatID, userID int64) (countRaid, deletePicture bool) {
+	settingsCtx, cancel := context.WithTimeout(context.Background(), raidSettingsTimeout)
+	settings, err := raidSettingsLookup(settingsCtx, chatID)
+	cancel()
+	if err != nil {
+		log.Debugf("[RaidDetection] settings of chat %d could not be read, checking nothing: %v", chatID, err)
+		return false, false
+	}
+	countRaid = settings != nil && settings.AIEnabled
+	deletePicture = aispamPicturesOn(context.Background(), chatID)
+	if !countRaid && !deletePicture {
+		return false, false
+	}
+
+	window := advRaidRecentWindow(advThresholdsFor(context.Background(), chatID))
+	pictureWindow := min(window, raidRecentWindow)
+	newWithin := func(window time.Duration) bool {
+		isNew, _, err := raidAICheckCandidateWithin(client, chatID, userID, "", window)
+		if err != nil {
+			log.Debugf("[RaidDetection] AI candidate script for chat %d failed: %v", chatID, err)
+		}
+		return err == nil && isNew
+	}
+	countRaid = countRaid && newWithin(window)
+	deletePicture = deletePicture && newWithin(pictureWindow)
+	return countRaid, deletePicture
 }
 
 //
@@ -422,7 +474,8 @@ var (
 type RaidAIStats struct {
 	// Checked is the provider answers that carried a verdict.
 	Checked int64
-	// Spam is the checked answers that were a spam verdict, each reported to the burst count.
+	// Spam is the checked answers that were a spam verdict, each reported to the burst count while
+	// the raid trigger asked.
 	Spam int64
 	// Kept is the checked answers that were not.
 	Kept int64

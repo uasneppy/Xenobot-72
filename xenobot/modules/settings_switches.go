@@ -163,7 +163,7 @@ func settingsSwAIBlock(v settingsView, s settingsSwState) []string {
 }
 
 // renderSettingsSwitches draws the Switches page: one state block per switch and one full-width
-// toggle each, then the navigation row. The AI toggle is drawn while the filter is available or
+// toggle each, the row to the AI spam page, then the navigation row. The AI toggle is drawn while the filter is available or
 // stored on (so it can be switched off) and left out when it is unavailable and off.
 func renderSettingsSwitches(v settingsView, s settingsSwState, notice string) settingsScreen {
 	reportsKey := "reports_status_disabled_group"
@@ -184,6 +184,7 @@ func renderSettingsSwitches(v settingsView, s settingsSwState, notice string) se
 		settingsSwToggleRow(k, settingsSwAIKey, "settings_btn_sw_aispam", s.AI)
 	}
 	settingsSwToggleRow(k, settingsSwApproveKey, "settings_btn_sw_approve", s.Approve)
+	settingsASOpenRow(k)
 	k.navRow(false)
 	return k.screen(settingsCompose(v, "settings_page_switches", body, notice, false))
 }

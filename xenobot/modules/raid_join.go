@@ -158,9 +158,10 @@ func raidCountMessageJoins(b *gotgbot.Bot, chat *gotgbot.Chat, settings *models.
 // the chat's raid detection settings and true when joins are to be counted: the chat is a
 // supergroup, Redis is available, the settings could be read (one bounded read under
 // raidSettingsTimeout; an unreadable answer counts nothing) and at least one of the three
-// triggers is on. The join list is what both the flood trigger and the AI paths read to tell a
-// new member, which is why any of the three switches keeps it written; only the join surge
-// switch lets a count start a lockdown (raidRecordAndFire checks it on its own).
+// triggers, or the deletion of spam pictures, is on. The join list is what the flood trigger,
+// the AI paths and the picture check read to tell a new member, which is why any of those
+// switches keeps it written; only the join surge switch lets a count start a lockdown
+// (raidRecordAndFire checks it on its own).
 func raidJoinSettings(chat *gotgbot.Chat) (*models.ChatRaidDetection, bool) {
 	if chat.Type != "supergroup" || raidRedis() == nil {
 		return nil, false
@@ -172,7 +173,8 @@ func raidJoinSettings(chat *gotgbot.Chat) (*models.ChatRaidDetection, bool) {
 		log.Debugf("[RaidDetection] settings of chat %d could not be read, counting nothing: %v", chat.Id, err)
 		return nil, false
 	}
-	if settings == nil || (!settings.JoinEnabled && !settings.FloodEnabled && !settings.AIEnabled) {
+	if settings == nil || (!settings.JoinEnabled && !settings.FloodEnabled && !settings.AIEnabled &&
+		!aispamPicturesOn(context.Background(), chat.Id)) {
 		return nil, false
 	}
 	return settings, true
