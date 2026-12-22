@@ -327,9 +327,12 @@ func chatReserveChat(client *redis.Client, chatID int64, family string, chatLimi
 	})
 }
 
-// chatIsSilenceReply reports whether a trimmed model reply equals chatprompt.SilenceToken.
+// chatIsSilenceReply reports whether a model reply is chatprompt.SilenceToken and nothing else: spaces,
+// quotes around it and end punctuation are not a message.
 func chatIsSilenceReply(text string) bool {
-	return strings.TrimSpace(text) == chatprompt.SilenceToken
+	const quotes = " \t\r\n\"'`«»„“”‘’"
+	core := strings.TrimLeft(strings.TrimSpace(text), quotes)
+	return strings.TrimRight(core, quotes+".,!?;:…。") == chatprompt.SilenceToken
 }
 
 // chatArmActiveFloor opens or refreshes the 60s active-floor window for (chatID, threadID) using

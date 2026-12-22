@@ -731,8 +731,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   turns up to that ID (no ID counts as before), so no reply or chime-in prompt holds them; the repetition guard alone
   still compares with them. A quote of one stays. One canned line (`chatRebootPick`), no provider call.
 - Follow-ups read the room (Phase 56, `followupRun.room`): right before the call, with the owner's Message log switch read
-  fresh (unreadable counts as off), the last 16 lines of the plan's topic, whatever their age, go into the request as
-  members' conversation under a header naming the newest line's day ("serious now" is judged by today and yesterday only), without forgotten, `/aiforget` or `lexguard`-blocked lines, and only then is
+  fresh (unreadable counts as off), the last 16 lines of the plan's topic, whatever their age and without the plan's own
+  message, go into the request as members' conversation under day lines, the planner's marked ("serious now" is judged by
+  today and yesterday only), without forgotten, `/aiforget` or `lexguard`-blocked lines, and only then is
   `[SILENCE]` offered. Silence takes the row, sends and records nothing, counts no day line and gives the gap back. With no
   lines the request is byte for byte the old one (`TestLegacyFollowupRequest`).
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a

@@ -487,44 +487,44 @@ func (r *followupRun) checkBreakerAndBudgets() followupVerdict {
 }
 
 // room is the latest lines of the plan's topic, oldest first, whatever their age (a follow-up comes a day
-// or more after the talk), and the day of the newest one in the group's zone, "" when it has no time. They
-// are for the request alone, read only while
-// the owner's Message log switch, read fresh, is on; an unreadable switch counts as off and a failed read as
-// an empty topic. A line forgotten (/forgetme, a leave, /aiforget) or lexguard-blocked is left out, and a
-// marker that cannot be read leaves the lines out.
-func (r *followupRun) room() (turns []chatprompt.Turn, newestDay string) {
+// or more after the talk), each with its day in the group's zone and whether the planning member wrote it.
+// The message the plan came from is left out: it says nothing about how it went. They are for the request
+// alone, read only while the owner's Message log switch, read fresh, is on; an unreadable switch counts as
+// off and a failed read as an empty topic. A line forgotten (/forgetme, a leave, /aiforget) or
+// lexguard-blocked is left out, and a marker that cannot be read leaves the lines out.
+func (r *followupRun) room() []chatprompt.RoomLine {
 	conv, err := chatMemorySettingsFresh(r.ctx, r.row.ChatID)
 	if err != nil || !conv.LogEnabled {
-		return nil, ""
+		return nil
 	}
 	entries, err := chatLogRecentThreadWithin(r.ctx, r.client, r.row.ChatID, r.row.ThreadID, math.MaxInt64, followupRoomLines, 0)
 	if err != nil {
 		log.WithFields(r.fields()).Debugf("[Followup] the topic's messages could not be read: %s", chatRedisErrClass(err))
-		return nil, ""
+		return nil
 	}
 	kept, ok := chatSummaryCheckInputMarkers(r.ctx, r.client, r.row.ChatID, entries, true)
 	if !ok {
-		return nil, ""
+		return nil
 	}
-	turns = make([]chatprompt.Turn, 0, len(kept))
+	lines := make([]chatprompt.RoomLine, 0, len(kept))
 	for _, entry := range kept {
 		text := strings.TrimSpace(entry.Media + " " + entry.Text)
-		if text == "" || lexguard.CheckAny(entry.Name, text).Blocked {
+		if entry.MessageID == r.row.MessageID || text == "" || lexguard.CheckAny(entry.Name, text).Blocked {
 			continue
 		}
-		turns = append(turns, chatprompt.Turn{Name: entry.Name, Text: text})
-		newestDay = ""
+		l := chatprompt.RoomLine{Turn: chatprompt.Turn{Name: entry.Name, Text: text}, Author: entry.UserID == r.row.UserID}
 		if entry.At > 0 {
-			newestDay = time.Unix(entry.At, 0).In(r.loc).Format(followupDayLayout)
+			l.Day = time.Unix(entry.At, 0).In(r.loc).Format(followupDayLayout)
 		}
+		lines = append(lines, l)
 	}
-	return turns, newestDay
+	return lines
 }
 
 // request builds the one provider request: the shared persona text, the group's usual dynamic block with
 // the follow-up instruction, and the plan as an untrusted note. With room lines it also carries them and
 // offers silence.
-func (r *followupRun) request(room []chatprompt.Turn, newestDay string) chatRequest {
+func (r *followupRun) request(room []chatprompt.RoomLine) chatRequest {
 	code, language := chatLanguageName(r.ctx, r.row.ChatID)
 	replyLanguage := chatprompt.ReplyLanguageName(code, language)
 	title := ""
@@ -533,7 +533,7 @@ func (r *followupRun) request(room []chatprompt.Turn, newestDay string) chatRequ
 	}
 	voice := chatVoiceOf(r.ctx, r.row.ChatID, r.row.ThreadID)
 	today := r.local().Format(followupDayLayout)
-	user := chatprompt.FollowupRoomUser(r.row.What, r.row.EventOn, today, newestDay, room)
+	user := chatprompt.FollowupRoomUser(r.row.What, r.row.EventOn, today, room)
 	dynamic := chatprompt.FollowupDynamic
 	if len(room) > 0 {
 		dynamic = chatprompt.FollowupRoomDynamic
@@ -557,8 +557,8 @@ func (r *followupRun) request(room []chatprompt.Turn, newestDay string) chatRequ
 // without a failure, and so does the silence the model was offered. None of it counts toward the group's
 // breaker.
 func (r *followupRun) ask() (string, followupVerdict) {
-	room, newestDay := r.room()
-	req := r.request(room, newestDay)
+	room := r.room()
+	req := r.request(room)
 	answer, err := chatConverse(r.ctx, r.root, chatCall{Lane: aiusage.LaneFollowup, ChatID: r.row.ChatID}, r.conv.Provider, req)
 	if err != nil {
 		if r.root.Err() != nil {
