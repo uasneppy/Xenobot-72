@@ -4724,10 +4724,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   inert): a new non-command message with a `spamFingerprint` from a non-exempt member is counted once per message or album
   in `xenobot:mod:rep:{<chat>}:<fingerprint>` (and `:at`, its items by time; 10 min, newest 2000). Three by one member, or
   three members, delete every counted copy; later ones go at once. Delete and mute: one hour for whoever posted three, and,
-  once three members posted, for those still new. Before any mute the member is read live (`repeatMayMute`): only a member
+  once three members posted, for those still new. A message the newcomer rule went to delete (`newcomerTookKey`) is
+  counted all the same, stored with a negative message ID when the delete did not fail: it completes a trigger, earns the
+  mute and reaches the staff alert, and this rule never deletes or records its removal or takes a count back for it
+  (messages another rule removed are still not counted). Before any mute the member is read live (`repeatMayMute`): only a member
   with all the group gives everyone is muted, and an unknown answer mutes nobody. A `good` mark spares the text for the
   window, an unreadable one until the next copy. One notice per trigger, one record per member (a second if a later copy
-  earns the mute), made at once. One message may have both this record and the AI filter's (the verdict, text and Not
+  earns the mute), made at once and only when something was removed or muted. One message may have both this record and the AI filter's (the verdict, text and Not
   spam), never two of one source. `modReportClaim` (`xenobot:mod:told:{<chat>}:<item>`, value `repeat` or `ai`, taken
   before this rule deletes) gives the two one notice and keeps this rule from counting what the filter told first; the
   filter records a message already gone only when `repeat` holds it, once whichever checks judge it (`<item>:ai`). In a

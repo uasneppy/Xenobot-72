@@ -55,7 +55,7 @@ const (
 
 // repeatAddScript notes one copy of a text in a group. KEYS: 1 the text's hash, 2 its items by time.
 // ARGV: 1 item, 2 message ID, 3 sender ID, 4 now (s), 5 window (s), 6 the most copies kept. The hash
-// holds "c:<item>" ("message sender"), "n:<sender>" (the sender's copies), "people", "!" (when the
+// holds "c:<item>" ("message sender", the message negative when the newcomer rule removed it), "n:<sender>" (the sender's copies), "people", "!" (when the
 // rule went off), "g" (when an admin's mark spared the text), "u:<id>" (a member recorded) and
 // "x:<id>" (one muted). Copies older than the window, and the oldest over the cap, are dropped with
 // their counts, so one call costs what it drops and not the length of the list; only the copy that
@@ -118,6 +118,9 @@ return out
 type repeatCopy struct {
 	item          string
 	msgID, sender int64
+	// taken says the newcomer rule removed this copy: it counts, and is that rule's to delete,
+	// record and announce.
+	taken bool
 }
 
 // repeatCase is one copy that was just counted, with the other copies of its text.
@@ -166,8 +169,10 @@ func repeatCount(b *gotgbot.Bot, ctx *ext.Context) *repeatCase {
 	if settings.RepeatAction == newcomers.RepeatOff {
 		return nil
 	}
-	// A message another rule removed, or the forward blocklist acted on, is theirs alone.
-	if acted, _ := ctx.Data[updateUncleanKey].(bool); acted || updateRemovedByModeration(ctx) {
+	// A message another rule removed, or the forward blocklist acted on, is theirs alone. The newcomer
+	// rule's still counts: with both on, a wave of advertisements would otherwise never be seen.
+	taken, newcomer := ctx.Data[newcomerTookKey].(bool)
+	if acted, _ := ctx.Data[updateUncleanKey].(bool); !newcomer && (acted || updateRemovedByModeration(ctx)) {
 		return nil
 	}
 	if _, slash, ok := raidFloodItemKey(msg); !ok || slash {
@@ -187,12 +192,16 @@ func repeatCount(b *gotgbot.Bot, ctx *ext.Context) *repeatCase {
 	r := &repeatCase{
 		b: b, ctx: ctx, msg: msg, client: client, settings: settings, fingerprint: fingerprint,
 		key:  "xenobot:mod:rep:{" + strconv.FormatInt(msg.Chat.Id, 10) + "}:" + fingerprint,
-		mine: repeatCopy{item: raidAIItemKey(msg), msgID: msg.MessageId, sender: userID},
+		mine: repeatCopy{item: raidAIItemKey(msg), msgID: msg.MessageId, sender: userID, taken: taken},
+	}
+	stored := msg.MessageId
+	if taken {
+		stored = -stored
 	}
 	redisCtx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
 	defer cancel()
 	out, err := repeatAddScript.Run(redisCtx, client, []string{r.key, r.key + ":at"},
-		r.mine.item, r.mine.msgID, userID, repeatTime().Unix(), int64(repeatWindow/time.Second), repeatCap).StringSlice()
+		r.mine.item, stored, userID, repeatTime().Unix(), int64(repeatWindow/time.Second), repeatCap).StringSlice()
 	if err != nil {
 		newcomerWarnf(msg.Chat.Id, "a copy could not be counted", err)
 		return nil
@@ -210,7 +219,9 @@ func repeatCount(b *gotgbot.Bot, ctx *ext.Context) *repeatCase {
 		}
 		msgID, _ := strconv.ParseInt(parts[0], 10, 64)
 		sender, _ := strconv.ParseInt(parts[1], 10, 64)
-		r.copies = append(r.copies, repeatCopy{item: strings.TrimPrefix(out[i], "c:"), msgID: msgID, sender: sender})
+		r.copies = append(r.copies, repeatCopy{
+			item: strings.TrimPrefix(out[i], "c:"), msgID: max(msgID, -msgID), sender: sender, taken: msgID < 0,
+		})
 	}
 	return r
 }
@@ -270,8 +281,9 @@ func (r *repeatCase) allowed() bool {
 
 // repeatPerson is what became of one member's copies.
 type repeatPerson struct {
-	removed     int
-	first, last int64 // the oldest and newest message ID
+	removed int
+	// first is the oldest message this rule removes, last the newest the member posted.
+	first, last int64
 	item        string
 	mute, isNew bool
 }
@@ -308,10 +320,12 @@ func (r *repeatCase) act() {
 				spared = append(spared, c.sender)
 				return true
 			}
-			p = &repeatPerson{first: c.msgID}
+			p = &repeatPerson{}
 			people[c.sender] = p
 		}
-		p.first = min(p.first, c.msgID)
+		if !c.taken && (p.first == 0 || c.msgID < p.first) {
+			p.first = c.msgID
+		}
 		if c.msgID >= p.last {
 			p.last, p.item = c.msgID, c.item
 		}
@@ -328,14 +342,15 @@ func (r *repeatCase) act() {
 			p.mute = own[id] >= repeatCopies || p.isNew
 		}
 	}
-	mineReported := r.remove(targets, people)
+	// What the newcomer rule removed is not deleted, recorded or announced again.
+	mineReported := r.remove(slices.DeleteFunc(targets, func(c repeatCopy) bool { return c.taken }), people)
 
 	removed := 0
 	for id, p := range people {
 		removed += p.removed
 		r.punish(id, p)
 	}
-	if r.state == repeatNow && removed > 0 && mineReported {
+	if r.state == repeatNow && removed > 0 && (mineReported || r.mine.taken) {
 		r.notice(own[r.mine.sender] >= repeatCopies)
 	}
 }
@@ -343,6 +358,9 @@ func (r *repeatCase) act() {
 // remove deletes the copies, albums whole, in one call, and counts for each member those this rule
 // is the one to report. It reports whether the update's own message is one of them.
 func (r *repeatCase) remove(targets []repeatCopy, people map[int64]*repeatPerson) (mine bool) {
+	if len(targets) == 0 {
+		return false
+	}
 	chat := &r.msg.Chat
 	if !chat_status.CanBotDelete(r.b, r.ctx, chat) {
 		markUpdateUnclean(r.ctx)
@@ -471,8 +489,11 @@ func (r *repeatCase) punish(userID int64, p *repeatPerson) {
 	if p.removed > 0 {
 		newcomerUnclean(chat.Id, userID, p.first)
 	}
-	first := r.once("u:" + strconv.FormatInt(userID, 10))
-	if until == 0 && (!first || p.removed == 0) {
+	// The record mark is taken only when there is something to record.
+	if until == 0 && p.removed == 0 {
+		return
+	}
+	if first := r.once("u:" + strconv.FormatInt(userID, 10)); until == 0 && !first {
 		return
 	}
 	var name string

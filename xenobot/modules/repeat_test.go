@@ -19,6 +19,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/approvals"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
@@ -721,5 +722,143 @@ func TestRepeatAndAIRecords(t *testing.T) {
 		if evidence != ai {
 			t.Errorf("%s: evidence rows = %d, AI records %d", order, evidence, ai)
 		}
+	}
+}
+
+const repeatLinkAd = "Cheap watches at https://shop.example, write to me today"
+
+func repeatAd(m *gotgbot.Message) { m.Text = repeatLinkAd }
+
+// deletions counts how often Telegram was asked to delete the message.
+func (e *newcomerRuleEnv) deletions(msgID int64) (n int) {
+	for _, call := range e.client.callsFor("deleteMessage") {
+		if fmt.Sprint(call.Params["message_id"]) == strconv.FormatInt(msgID, 10) {
+			n++
+		}
+	}
+	for _, call := range e.client.callsFor("deleteMessages") {
+		if slices.Contains(call.Params["message_ids"].([]int64), msgID) {
+			n++
+		}
+	}
+	return n
+}
+
+// sources lists a member's records as "source action".
+func (e *newcomerRuleEnv) sources(userID int64) (out []string) {
+	for _, r := range e.records() {
+		if r.TargetID == userID {
+			out = append(out, r.Source+" "+r.Action)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// A message the newcomer rule removes still counts for the repeat rule, and is not deleted,
+// recorded or announced a second time for itself.
+func TestRepeatCountsWhatTheNewcomerRuleRemoves(t *testing.T) {
+	repeatRedis(t)
+	env := newRepeatEnv(t, newcomers.RepeatDeleteMute)
+	if err := lang.ChangeGroupLanguage(env.chat.Id, "en"); err != nil {
+		t.Fatal(err)
+	}
+	first, second, third, trusted := env.member(0), env.member(0), env.member(0), uniqueLinkOwnerID()
+	var ids []int64
+	for _, userID := range []int64{first, trusted, second, third} {
+		msg := env.from(userID, repeatAd)
+		env.deliver(msg, false)
+		ids = append(ids, msg.MessageId)
+	}
+	for i, id := range ids {
+		if n := env.deletions(id); n != 1 {
+			t.Errorf("copy %d was deleted %d times, want once", i, n)
+		}
+	}
+	want := []int64{first, second, third}
+	slices.Sort(want)
+	if got := env.muted(); !slices.Equal(got, want) {
+		t.Errorf("muted = %v, want the three new accounts %v", got, want)
+	}
+	both := []string{
+		modrecords.SourceNewcomer + " " + modrecords.ActionDelete,
+		modrecords.SourceRepeat + " " + modrecords.ActionMute,
+	}
+	for _, userID := range want {
+		if got := env.sources(userID); !slices.Equal(got, both) {
+			t.Errorf("records of a new account = %v, want %v", got, both)
+		}
+	}
+	if got := env.sources(trusted); !slices.Equal(got, []string{modrecords.SourceRepeat + " " + modrecords.ActionDelete}) {
+		t.Errorf("records of the trusted account = %v", got)
+	}
+	// Each new account's repeat record says nothing was removed by it.
+	for _, r := range env.records() {
+		if r.Source == modrecords.SourceRepeat && r.TargetID != trusted && r.Reason != "" {
+			t.Errorf("repeat record reports a removal: %q", r.Reason)
+		}
+	}
+	var many, one int
+	for _, text := range env.notices() {
+		if strings.Contains(text, "several accounts") {
+			many++
+		}
+		if strings.Contains(text, "again and again") {
+			one++
+		}
+	}
+	if many != 1 || one != 0 {
+		t.Errorf("notices = %q", env.notices())
+	}
+}
+
+// One new account's advertisement in three linked groups reaches the staff although the newcomer
+// rule removes it in each.
+func TestRepeatStaffAlertForNewcomerRemovals(t *testing.T) {
+	repeatRedis(t)
+	env := newRepeatEnv(t, newcomers.RepeatDelete)
+	staffChat, groups := repeatStaffEnv(t, env, 3)
+	member := uniqueLinkOwnerID()
+	t.Cleanup(func() { db.DB.Where("chat_id IN ?", groups).Delete(&models.ChatNewcomer{}) })
+	for _, id := range groups {
+		if _, err := newcomers.Set(context.Background(), id, 1, func(s *newcomers.Settings) { s.NoLinks = true }); err != nil {
+			t.Fatal(err)
+		}
+		if err := newcomers.Joined(context.Background(), id, member, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range groups {
+		msg := env.from(member, repeatAd)
+		msg.Chat.Id = id
+		env.deliver(msg, false)
+		if n := env.deletions(msg.MessageId); n != 1 {
+			t.Fatalf("the copy in %d was deleted %d times", id, n)
+		}
+	}
+	if alerts := env.sentTo(staffChat); len(alerts) != 1 {
+		t.Fatalf("alerts = %q", alerts)
+	}
+}
+
+// A member none of whose copies the rule removed keeps the mark, so a later removal is recorded.
+func TestRepeatKeepsTheRecordMarkUntilSomethingIsRemoved(t *testing.T) {
+	repeatRedis(t)
+	env := newRepeatEnv(t, newcomers.RepeatDelete)
+	taken, other, third := uniqueLinkOwnerID(), uniqueLinkOwnerID(), uniqueLinkOwnerID()
+	first := env.from(taken, repeatMessage)
+	// Another rule reported this one already.
+	if !modReportClaim(env.chat.Id, raidAIItemKey(&first), modClaimAI) {
+		t.Fatal("the claim was taken")
+	}
+	env.deliver(first, false)
+	env.post(other)
+	env.post(third)
+	if got := env.recordOf(taken); len(got) != 0 {
+		t.Fatalf("records = %v, nothing was removed by this rule", got)
+	}
+	env.post(taken)
+	if got := env.recordOf(taken); !slices.Equal(got, []string{"delete 1"}) {
+		t.Fatalf("records after a later removal = %v", got)
 	}
 }

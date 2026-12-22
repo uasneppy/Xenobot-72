@@ -45,6 +45,9 @@ const (
 	// which the AI filter, the picture check, the rule and the count share.
 	newcomerSettingsMemoKey = "newcomer.settings"
 	newcomerVerdictKey      = "newcomer.verdict"
+	// newcomerTookKey is set on an update whose message the rule went to delete: true when the delete
+	// did not fail. The repeat rule counts such a message all the same.
+	newcomerTookKey = "newcomer.took"
 
 	newcomerNoticeWindow = 5 * time.Minute
 	// newcomerNoticePerMinute caps one group's notices, so a wave of newcomers cannot flood the chat.
@@ -426,6 +429,7 @@ func (moduleStruct) newcomerWatcher(b *gotgbot.Bot, ctx *ext.Context) (result er
 	item := modItemOf(msg)
 	item.taken = albumTaken(ctx)
 	removed := modRemoveModerated(b, item, modDeleteSingle(b, msg.Chat.Id, msg.MessageId))
+	newcomerMemo(ctx, newcomerTookKey, removed.err == nil)
 	if modIsEdit(ctx) {
 		// The log watcher recorded the earlier text and skips this edit.
 		chatForgetModerated(msg.Chat.Id, msg.MessageId)
