@@ -277,17 +277,65 @@ func TestNewcomerUnclean(t *testing.T) {
 	if r := row(t, chat, user); r.TrustedAt != nil || r.CleanMessages != 0 {
 		t.Fatalf("row = %+v", r)
 	}
-	// An admin's approval is not earned by messages and stays.
+	// An admin's approval is not earned by messages and stays, however many had counted, and
+	// also over trust the messages had already earned.
+	early, earned := newUser(), newUser()
 	join(t, chat, approved, now)
-	count(t, chat, approved, 1, now)
+	join(t, chat, early, now)
+	join(t, chat, earned, now.Add(-25*time.Hour))
+	for member, messages := range map[int64]int64{approved: 1, early: 6, earned: 6} {
+		for msg := int64(1); msg <= messages; msg++ {
+			count(t, chat, member, msg, now)
+		}
+		if err := Trust(ctx, chat, member, now); err != nil {
+			t.Fatal(err)
+		}
+		if err := Unclean(ctx, chat, member, 1); err != nil {
+			t.Fatal(err)
+		}
+		if r := row(t, chat, member); r.TrustedAt == nil {
+			t.Fatalf("Unclean took an admin's approval after %d messages: %+v", messages, r)
+		}
+		if isNew, wrote := state(t, chat, member); isNew || !wrote {
+			t.Fatalf("approved after %d messages: isNew=%v wrote=%v", messages, isNew, wrote)
+		}
+	}
+}
+
+// TestNewcomerRedeliveredJoin: only a later join rewrites a member's row. A late or repeated copy
+// of the one already recorded keeps the count, the trust and the approval.
+func TestNewcomerRedeliveredJoin(t *testing.T) {
+	chat := newChat(t)
+	rule(t, chat, links(true))
+	now := time.Now().Truncate(time.Second)
+	joined := now.Add(-25 * time.Hour)
+	counted, trusted, approved := newUser(), newUser(), newUser()
+	for member, messages := range map[int64]int64{counted: 2, trusted: 5, approved: 0} {
+		join(t, chat, member, joined)
+		for msg := int64(1); msg <= messages; msg++ {
+			count(t, chat, member, msg, now)
+		}
+	}
 	if err := Trust(ctx, chat, approved, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := Unclean(ctx, chat, approved, 1); err != nil {
-		t.Fatal(err)
-	}
-	if isNew, _ := state(t, chat, approved); isNew {
-		t.Fatal("Unclean took an admin's approval")
+	for _, member := range []int64{counted, trusted, approved} {
+		before := *row(t, chat, member)
+		// The same join again, the other update's date of it, and an older one.
+		for _, at := range []time.Time{joined, joined.Add(time.Second), joined.Add(-time.Hour)} {
+			join(t, chat, member, at)
+			after := *row(t, chat, member)
+			if after.CleanMessages != before.CleanMessages || after.LastMessageID != before.LastMessageID ||
+				after.Wrote != before.Wrote || (after.TrustedAt == nil) != (before.TrustedAt == nil) ||
+				!after.JoinedAt.Equal(before.JoinedAt) {
+				t.Fatalf("join at %v rewrote the row:\nbefore %+v\nafter  %+v", at.Sub(joined), before, after)
+			}
+		}
+		// A real rejoin whose leave was never seen starts over.
+		join(t, chat, member, joined.Add(time.Minute))
+		if r := row(t, chat, member); r.CleanMessages != 0 || r.LastMessageID != 0 || r.Wrote || r.TrustedAt != nil {
+			t.Fatalf("after a later join: %+v", r)
+		}
 	}
 }
 

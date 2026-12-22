@@ -27,6 +27,9 @@ const (
 	// Retention is how long a row is kept after trust, or after joining for a member who never
 	// earned it. A member older than that is trusted.
 	Retention = 30 * 24 * time.Hour
+	// joinSlack is how far apart the two updates of one join can date it. Only a join later than the
+	// recorded one by more than this is a rejoin.
+	joinSlack = 5 * time.Second
 
 	// RepeatOff, RepeatDelete and RepeatDeleteMute are the values of Settings.RepeatAction.
 	RepeatOff        = 0
@@ -194,8 +197,9 @@ func replaceTx(tx *gorm.DB, chatID, by int64, old, next Settings) error {
 	return tx.Where("chat_id = ?", chatID).Delete(&models.ChatNewcomer{}).Error
 }
 
-// Joined records that the member joined at at; a rejoin starts over. It writes nothing while no
-// rule asks who is new.
+// Joined records that the member joined at at; a rejoin starts over. A later or repeated copy of the
+// recorded join, however late it arrives, changes nothing. It writes nothing while no rule asks who
+// is new.
 func Joined(ctx context.Context, chatID, userID int64, at time.Time) error {
 	return write(ctx, chatID, true, "record a join", func(tx *gorm.DB) error {
 		s, err := read(tx, chatID)
@@ -204,6 +208,7 @@ func Joined(ctx context.Context, chatID, userID int64, at time.Time) error {
 		}
 		return tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "chat_id"}, {Name: "user_id"}},
+			Where:     clause.Where{Exprs: []clause.Expression{gorm.Expr("chat_newcomers.joined_at < ?", at.Add(-joinSlack).UTC())}},
 			UpdateAll: true,
 		}).Create(&models.ChatNewcomer{ChatID: chatID, UserID: userID, JoinedAt: at.UTC()}).Error
 	})
@@ -253,13 +258,15 @@ func Unclean(ctx context.Context, chatID, userID, messageID int64) error {
 	return nil
 }
 
-// Trust makes the member trusted at once. A member without a row already is.
+// Trust makes the member trusted at once, on an admin's word. A member without a row already is.
+// The count is cleared: that is what tells this trust from one the messages earned, which Unclean may
+// take back.
 func Trust(ctx context.Context, chatID, userID int64, now time.Time) error {
 	q, err := member(ctx, chatID, userID)
 	if err != nil {
 		return err
 	}
-	if err := q.Where("trusted_at IS NULL").UpdateColumn("trusted_at", now.UTC()).Error; err != nil {
+	if err := q.UpdateColumns(map[string]any{"trusted_at": now.UTC(), "clean_messages": 0}).Error; err != nil {
 		return xenoerrors.Wrapf(err, "trust user %d in chat %d", userID, chatID)
 	}
 	return nil

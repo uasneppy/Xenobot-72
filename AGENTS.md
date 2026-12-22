@@ -4674,6 +4674,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   only while `Settings.NeedsRows` (any rule but Delete only) holds; turning the first such rule on or the last off deletes
   the chat's rows in the same transaction. Trusted: `/approve`, or 24 h and 5 counted messages, or 30 days after joining;
   the staff sweep deletes rows 30 days after trust or join, a seen leave deletes the member's row (`/forgetme` does not).
+  Only a join dated more than 5 s after the recorded one rewrites a row, so a redelivered join changes nothing.
+  `/approve` clears the count (`newcomers.Trust`), which keeps that trust out of reach of the take-back below.
   Ask `newcomerState`: rules off or an unreadable row is "not new". It does not check Staff Groups or approvals: a rule
   that acts on newcomers does.
   A message counts at the log watcher's handler (group 14, log on or off), never when edited, a command, marked

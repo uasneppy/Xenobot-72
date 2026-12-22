@@ -189,7 +189,7 @@ func settingsBackupMainState(_ *gotgbot.Bot, tr *i18n.Translator, _ *gotgbot.Cha
 	return settingsText(tr, "settings_state_backup"), true
 }
 
-// settingsBackupOpen draws the Backup page with all 22 modules selected.
+// settingsBackupOpen draws the Backup page with all 23 modules selected.
 func settingsBackupOpen(p *settingsPress, notice string) (settingsScreen, error) {
 	return renderSettingsBackup(p.view(), settingsBackupAllMask, notice), nil
 }
