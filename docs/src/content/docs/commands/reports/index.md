@@ -15,6 +15,7 @@ We're all busy people who don't have time to monitor our groups 24/7. But how do
 × /reports `<on/off/yes/no/true/false>`: change report setting, or view current status.
 - If done in PM, toggles your status.
 - If in a group, toggles that group's status.
+× /reports `ping <1-5>`: how many different people must report a message before the admins are mentioned (1 by default). Also on the Switches page of `/settings`.
 × /reports `block` (via reply only): Block a user from using /report or @admin.
 × /reports `unblock` (via reply only): Unblock a user from using /report or @admin.
 × /reports `showblocklist`: Check all the blocked users who cannot use /report or @admin.
@@ -83,3 +84,7 @@ For detailed command usage, refer to the commands table above.
 ❌ The bot itself
 ❌ Admins (protected from reports)
 ❌ Anonymous channels / Telegram system accounts
+
+## The report card
+
+The first report of a message posts one card; more reports of it add to the card's count. Admins can press Mute (1 hour), Warn, Kick, Ban, Delete Message, History (their eyes only) and Mark Resolved. A member can report 3 times in 10 minutes.

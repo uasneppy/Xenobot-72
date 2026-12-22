@@ -667,6 +667,8 @@ reports_help_msg: |
 
   - Jika di grup, mengalihkan status grup itu.
 
+  • /reports <code>ping &lt;1-5&gt;</code> — berapa orang berbeda yang harus melaporkan pesan sebelum saya menyebut admin.
+
   × /reports `block` (hanya melalui balasan): Blokir pengguna dari menggunakan /report atau @admin.
 
   × /reports `unblock` (hanya melalui balasan): Buka blokir pengguna dari menggunakan /report atau @admin.
@@ -1630,6 +1632,29 @@ reports_action_by: "Tindakan diambil oleh %s"
 reports_resolved_by: "<b>Diselesaikan oleh:</b> %s"
 reports_message_template: "<b>⚠️ Laporan:</b>\n<b> • Dilaporkan oleh:</b> %s\n<b> • Pengguna dilaporkan:</b> %s\n<b>Status:</b> <i>Menunggu...</i>"
 reports_invalid_action: "Tindakan tidak valid."
+reports_closed_template: "<b>⚠️ Laporan:</b>\n<b> • Dilaporkan oleh:</b> %s\n<b> • Pengguna dilaporkan:</b> %s\n<b>Status:</b> <i>Ditutup</i>"
+reports_votes: "Orang yang melapor: {n}"
+reports_ping: "⚠️ <b>Laporan:</b> orang yang melapor: {n}."
+reports_ping_set: "Admin sekarang disebut setelah orang berbeda sebanyak ini melaporkan satu pesan: {n}."
+reports_ping_usage: "<code>/reports ping &lt;1-5&gt;</code> — berapa orang berbeda yang harus melaporkan pesan sebelum saya menyebut admin."
+reports_reason: "Pesan yang dilaporkan"
+reports_button_mute: "🔇 Bisukan 1j"
+reports_button_warn: "⚠️ Peringatkan"
+reports_button_history: "📜 Riwayat"
+reports_done_mute: "Dibisukan 1 jam oleh {name}"
+reports_done_warn: "Diperingatkan oleh {name}"
+reports_done_kick: "Dikeluarkan oleh {name}"
+reports_done_ban: "Diblokir oleh {name}"
+reports_done_delete: "Pesan dihapus oleh {name}"
+reports_done_resolved: "Diselesaikan oleh {name}"
+reports_success_mute: "✅ Dibisukan"
+reports_success_warn: "✅ Diperingatkan"
+reports_unavailable: "Laporan ini tidak tersedia di sini."
+reports_already_closed: "Laporan ini sudah ditutup."
+reports_already_done: "Itu sudah dilakukan pada laporan ini."
+reports_action_failed: "Tidak berhasil. Periksa hak saya lalu coba lagi."
+reports_history: "90 hari terakhir: peringatan {warns}, bisu {mutes}, dikeluarkan {kicks}, blokir {bans}."
+reports_history_failed: "Riwayat tidak bisa dibaca. Coba lagi."
 
 # Language module additional strings
 language_current_user: "Bahasa Anda Saat Ini adalah %s\nPilih bahasa dari keyboard di bawah."
@@ -1991,7 +2016,7 @@ purges_notes_docs: |
   • Bot menangani pesan yang sudah dihapus dengan anggun tanpa kesalahan
 
 # Extended documentation locale keys - Reports module
-reports_extended_docs: "<b>Cara Kerja:</b>\n\n<b>Melaporkan Pesan:</b>\n1. <b>Balas ke pesan yang melanggar</b> dengan <code>/report</code> atau sebutkan <code>@admin</code>\n2. Bot mengirim notifikasi menyebut semua admin yang mengaktifkan laporan\n3. Notifikasi menyertakan tombol tindakan untuk moderasi cepat\n\n<b>Tombol Tindakan Admin:</b>\n• <b>➡ Pesan</b> - Tautan ke pesan yang dilaporkan\n• <b>⚠ Keluarkan</b> - Tendang pengguna yang dilaporkan (mereka dapat bergabung kembali)\n• <b>⛔️ Blokir</b> - Blokir pengguna yang dilaporkan secara permanen\n• <b>❎ Hapus Pesan</b> - Hapus pesan yang dilaporkan\n• <b>✔️ Tandai Selesai</b> - Tandai laporan sebagai selesai tanpa tindakan\n\n<b>Pengaturan Pribadi vs Grup:</b>\n• <b>Di PM:</b> <code>/reports on/off</code> mengalihkan apakah ANDA menerima notifikasi laporan\n• <b>Di Grup:</b> <code>/reports on/off</code> mengalihkan apakah pelaporan diaktifkan untuk grup itu\n"
+reports_extended_docs: "<b>Cara Kerja:</b>\n\n<b>Melaporkan Pesan:</b>\n1. <b>Balas ke pesan yang melanggar</b> dengan <code>/report</code> atau sebutkan <code>@admin</code>\n2. Bot mengirim notifikasi menyebut semua admin yang mengaktifkan laporan\n3. Notifikasi menyertakan tombol tindakan untuk moderasi cepat\n\n<b>Tombol Tindakan Admin:</b>\n• <b>➡ Pesan</b> - Tautan ke pesan yang dilaporkan\n• <b>⚠ Keluarkan</b> - Tendang pengguna yang dilaporkan (mereka dapat bergabung kembali)\n• <b>⛔️ Blokir</b> - Blokir pengguna yang dilaporkan secara permanen\n• <b>❎ Hapus Pesan</b> - Hapus pesan yang dilaporkan\n• <b>🔇 Bisukan 1j</b>, <b>⚠️ Peringatkan</b> - Sama seperti /tmute dan /warn\n• <b>📜 Riwayat</b> - Peringatan, bisu, keluar dan blokir 90 hari, hanya terlihat oleh Anda\n• <b>✔️ Tandai Selesai</b> - Tandai laporan sebagai selesai tanpa tindakan\n\n<b>Pengaturan Pribadi vs Grup:</b>\n• <b>Di PM:</b> <code>/reports on/off</code> mengalihkan apakah ANDA menerima notifikasi laporan\n• <b>Di Grup:</b> <code>/reports on/off</code> mengalihkan apakah pelaporan diaktifkan untuk grup itu\n"
 
 reports_permissions_docs: |
   <b>Siapa yang Dapat Melaporkan?</b>
@@ -3611,6 +3636,7 @@ settings_warns_expiry_intro: "Pilih berapa lama peringatan dihitung untuk batas.
 settings_warns_expiry_hint: "Peringatan yang kedaluwarsa langsung tidak dihitung dan dihapus dari catatan anggota saat peringatannya berubah lagi. Memperpanjang masa berlaku nanti tidak mengembalikan peringatan yang sudah dihapus."
 settings_btn_sw_reports: "Laporan: {state}"
 settings_btn_sw_approve: "Setujui otomatis: {state}"
+settings_sw_ping: "Admin disebut setelah orang berbeda sebanyak ini melaporkan satu pesan: {n}."
 settings_sw_ai_off: "Filter spam AI sedang <b>mati</b> di chat ini."
 settings_sw_ai_practice: "Filter spam AI di chat ini dalam mode <b>latihan</b>: tidak ada yang dihapus."
 settings_sw_ai_unavailable: "Filter spam AI tidak tersedia di bot ini, jadi hanya bisa dimatikan."

@@ -659,6 +659,8 @@ reports_help_msg:
 
   - Se em um grupo, alterna o status daquele grupo.
 
+  • /reports <code>ping &lt;1-5&gt;</code> — quantas pessoas diferentes precisam reportar uma mensagem para eu mencionar os admins.
+
   × /reports `block` (apenas via reply): Bloqueia um usuário de usar /report ou @admin.
 
   × /reports `unblock` (apenas via reply): Desbloqueia um usuário de usar /report ou @admin.
@@ -1670,6 +1672,29 @@ reports_action_by: "Ação tomada por %s"
 reports_resolved_by: "<b>Resolvido por:</b> %s"
 reports_message_template: "<b>⚠️ Report:</b>\n<b> • Reportado por:</b> %s\n<b> • Usuário reportado:</b> %s\n<b>Status:</b> <i>Pendente...</i>"
 reports_invalid_action: "Ação inválida."
+reports_closed_template: "<b>⚠️ Report:</b>\n<b> • Reportado por:</b> %s\n<b> • Usuário reportado:</b> %s\n<b>Status:</b> <i>Fechado</i>"
+reports_votes: "Pessoas que reportaram: {n}"
+reports_ping: "⚠️ <b>Report:</b> pessoas que reportaram: {n}."
+reports_ping_set: "Agora os admins serão mencionados quando esta quantidade de pessoas diferentes reportar uma mensagem: {n}."
+reports_ping_usage: "<code>/reports ping &lt;1-5&gt;</code> — quantas pessoas diferentes precisam reportar uma mensagem para eu mencionar os admins."
+reports_reason: "Mensagem reportada"
+reports_button_mute: "🔇 Silenciar 1h"
+reports_button_warn: "⚠️ Advertir"
+reports_button_history: "📜 Histórico"
+reports_done_mute: "Silenciado por 1 hora por {name}"
+reports_done_warn: "Advertido por {name}"
+reports_done_kick: "Expulso por {name}"
+reports_done_ban: "Banido por {name}"
+reports_done_delete: "Mensagem apagada por {name}"
+reports_done_resolved: "Resolvido por {name}"
+reports_success_mute: "✅ Silenciado"
+reports_success_warn: "✅ Advertido"
+reports_unavailable: "Este report não está disponível aqui."
+reports_already_closed: "Este report já está fechado."
+reports_already_done: "Isso já foi feito neste report."
+reports_action_failed: "Não funcionou. Verifique minhas permissões e tente de novo."
+reports_history: "Últimos 90 dias: advertências {warns}, silêncios {mutes}, expulsões {kicks}, banimentos {bans}."
+reports_history_failed: "Não foi possível ler o histórico. Tente de novo."
 
 # Captcha module strings
 captcha_mode_math_desc: "problemas matemáticos"
@@ -1981,7 +2006,7 @@ purges_notes_docs: |
   • O bot lida com mensagens já deletadas graciosamente sem erros
 
 # Extended documentation locale keys - Reports module
-reports_extended_docs: "<b>Como Funciona:</b>\n\n<b>Reportando uma Mensagem:</b>\n1. <b>Responda à mensagem ofensiva</b> com <code>/report</code> ou mencione <code>@admin</code>\n2. O bot envia uma notificação mencionando todos os admins que têm relatórios ativados\n3. A notificação inclui botões de ação para moderação rápida\n\n<b>Botões de Ação de Admin:</b>\n• <b>➡ Mensagem</b> - Link para a mensagem reportada\n• <b>⚠ Expulsar</b> - Expulsar o usuário reportado (eles podem reentrar)\n• <b>⛔️ Banir</b> - Banir permanentemente o usuário reportado\n• <b>❎ Deletar Mensagem</b> - Deletar a mensagem reportada\n• <b>✔️ Marcar Resolvido</b> - Marcar o report como resolvido sem ação\n\n<b>Configurações Pessoais vs Grupo:</b>\n• <b>Em PM:</b> <code>/reports on/off</code> alterna se VOCÊ recebe notificações de report\n• <b>Em Grupo:</b> <code>/reports on/off</code> alterna se relatórios estão ativados para aquele grupo\n"
+reports_extended_docs: "<b>Como Funciona:</b>\n\n<b>Reportando uma Mensagem:</b>\n1. <b>Responda à mensagem ofensiva</b> com <code>/report</code> ou mencione <code>@admin</code>\n2. O bot envia uma notificação mencionando todos os admins que têm relatórios ativados\n3. A notificação inclui botões de ação para moderação rápida\n\n<b>Botões de Ação de Admin:</b>\n• <b>➡ Mensagem</b> - Link para a mensagem reportada\n• <b>⚠ Expulsar</b> - Expulsar o usuário reportado (eles podem reentrar)\n• <b>⛔️ Banir</b> - Banir permanentemente o usuário reportado\n• <b>❎ Deletar Mensagem</b> - Deletar a mensagem reportada\n• <b>🔇 Silenciar 1h</b>, <b>⚠️ Advertir</b> - Como /tmute e /warn\n• <b>📜 Histórico</b> - Advertências, silêncios, expulsões e banimentos de 90 dias, só você vê\n• <b>✔️ Marcar Resolvido</b> - Marcar o report como resolvido sem ação\n\n<b>Configurações Pessoais vs Grupo:</b>\n• <b>Em PM:</b> <code>/reports on/off</code> alterna se VOCÊ recebe notificações de report\n• <b>Em Grupo:</b> <code>/reports on/off</code> alterna se relatórios estão ativados para aquele grupo\n"
 
 reports_permissions_docs: |
   <b>Quem Pode Reportar?</b>
@@ -3603,6 +3628,7 @@ settings_warns_expiry_intro: "Escolha por quanto tempo um aviso conta para o lim
 settings_warns_expiry_hint: "Um aviso expirado deixa de contar na hora e sai do registro do membro na próxima mudança dos avisos dele. Aumentar a validade depois não traz de volta um aviso que saiu."
 settings_btn_sw_reports: "Denúncias: {state}"
 settings_btn_sw_approve: "Aprovação automática: {state}"
+settings_sw_ping: "Os admins são mencionados quando esta quantidade de pessoas diferentes reporta uma mensagem: {n}."
 settings_sw_ai_off: "O filtro de spam com IA está <b>desativado</b> neste chat."
 settings_sw_ai_practice: "O filtro de spam com IA está em modo <b>treino</b> neste chat: nada é apagado."
 settings_sw_ai_unavailable: "O filtro de spam com IA não está disponível neste bot, então só pode ser desativado."

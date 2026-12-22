@@ -365,6 +365,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_warns_action_inert":    {85, 105},
 	"settings_btn_sw_reports":        {20, 30},
 	"settings_btn_sw_approve":        {35, 35},
+	"settings_sw_ping":               {100, 130},
 	"settings_sw_ai_off":             {60, 70},
 	"settings_sw_ai_unavailable":     {95, 120},
 	"settings_page_aispam":           {12, 18},

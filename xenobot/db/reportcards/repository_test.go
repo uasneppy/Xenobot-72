@@ -5,6 +5,7 @@ package reportcards
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -170,15 +171,38 @@ func TestReportCardPingActions(t *testing.T) {
 		t.Error("pinged_at was not stored")
 	}
 
-	if _, err := AddAction(ctx, r.ID, "muted by A"); err != nil {
+	claim := func(id int64, action, line string, closes bool) bool {
+		t.Helper()
+		won, err := Claim(ctx, id, action, line, closes)
+		if err != nil {
+			t.Fatalf("Claim %s: %v", action, err)
+		}
+		return won
+	}
+	if !claim(r.ID, "wa", "warned by A", false) || claim(r.ID, "wa", "warned by B", false) || !claim(r.ID, "de", "deleted by B", false) {
+		t.Error("an action is taken once")
+	}
+	got, reporters, err := Read(ctx, r.ID)
+	if err != nil || !slices.Equal(got.Lines(), []string{"warned by A", "deleted by B"}) || got.CardMessageID != 77 || len(reporters) == 0 {
+		t.Errorf("Read = %+v, %v, %v", got, reporters, err)
+	}
+	if err := Release(ctx, r.ID, "wa", false); err != nil {
 		t.Fatal(err)
 	}
-	got, err := AddAction(ctx, r.ID, "deleted by B")
-	if err != nil || got.Actions != "muted by A\ndeleted by B" || got.ID != r.ID || got.CardMessageID != 77 {
-		t.Errorf("AddAction = %+v, %v", got, err)
+	if !claim(r.ID, "ba", "banned by B", true) || claim(r.ID, "ki", "kicked by A", true) {
+		t.Error("a closed report takes no action")
 	}
-	if _, err := AddAction(ctx, -1, "x"); !errors.Is(err, ErrNotFound) {
-		t.Errorf("AddAction of nothing = %v, want ErrNotFound", err)
+	if err := Release(ctx, r.ID, "ba", true); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _ := Read(ctx, r.ID); got.State != StateOpen || got.ClosedAt != nil || !slices.Equal(got.Lines(), []string{"deleted by B"}) {
+		t.Errorf("after Release = %+v", got)
+	}
+	if _, err := Claim(ctx, -1, "wa", "x", false); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Claim of nothing = %v, want ErrNotFound", err)
+	}
+	if _, _, err := Read(ctx, -1); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Read of nothing = %v, want ErrNotFound", err)
 	}
 
 	if _, err := Close(ctx, r.ID); err != nil {
@@ -198,24 +222,27 @@ func TestReportCardPingActions(t *testing.T) {
 	}
 
 	if db.DB.Name() == "postgres" {
-		t.Run("one of many at once claims the ping and every action is kept", func(t *testing.T) {
+		t.Run("one of many at once claims the ping and each action", func(t *testing.T) {
 			r, _, _, _ := openReport(t, newChat(t), 5, 100, 1)
-			var won atomic.Int64
+			var pinged, claimed atomic.Int64
 			concurrently(8, func(int) {
 				ok, err := ClaimPing(ctx, r.ID)
 				if err != nil {
 					t.Errorf("ClaimPing: %v", err)
 				}
 				if ok {
-					won.Add(1)
+					pinged.Add(1)
 				}
-				if _, err := AddAction(ctx, r.ID, "x"); err != nil {
-					t.Errorf("AddAction: %v", err)
+				ok, err = Claim(ctx, r.ID, "ba", "x", true)
+				if err != nil {
+					t.Errorf("Claim: %v", err)
+				}
+				if ok {
+					claimed.Add(1)
 				}
 			})
-			got, err := AddAction(ctx, r.ID, "x")
-			if err != nil || won.Load() != 1 || got.Actions != "x\nx\nx\nx\nx\nx\nx\nx\nx" {
-				t.Errorf("won=%d actions=%q err=%v", won.Load(), got.Actions, err)
+			if pinged.Load() != 1 || claimed.Load() != 1 {
+				t.Errorf("pinged=%d claimed=%d, want 1 and 1", pinged.Load(), claimed.Load())
 			}
 		})
 	}
@@ -243,7 +270,7 @@ func TestReportDeleteOlderAndRekey(t *testing.T) {
 	stillOpen, _, _, _ := openReport(t, chat, 21, 100, 1)
 	// A report never closed goes by the age of its creation; a closed one by the age of its closing.
 	abandoned, _, _, _ := openReport(t, chat, 22, 100, 1)
-	if _, err := AddAction(ctx, abandoned.ID, "warned by A"); err != nil {
+	if _, err := Claim(ctx, abandoned.ID, "wa", "warned by A", false); err != nil {
 		t.Fatal(err)
 	}
 	old = append(old, abandoned.ID)

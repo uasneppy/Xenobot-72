@@ -119,7 +119,7 @@ func TestSettingsSwitchesAIStatus(t *testing.T) {
 					if !ok || settingsButtonFields(t, row)["p"] != settingsPageAISpam {
 						t.Errorf("no row to the AI spam page: %+v", keyboard)
 					}
-					if got := settingsSwWidths(keyboard); !slices.Equal(got, []int{1, 1, 1, 2}) {
+					if got := settingsSwWidths(keyboard); !slices.Equal(got, []int{1, 5, 1, 1, 2}) {
 						t.Errorf("keyboard widths = %v, want [1 1 1 2]", got)
 					}
 					// The read made no request beyond what the press pipeline asks of Telegram.
@@ -163,7 +163,7 @@ func TestSettingsSwitchesCallbackBytes(t *testing.T) {
 				if screen.Omitted != 0 {
 					t.Errorf("%s omitted %d buttons for overflow, want none", name, screen.Omitted)
 				}
-				wantWidths := []int{1, 1, 1, 2}
+				wantWidths := []int{1, 5, 1, 1, 2}
 				if got := settingsSwWidths(screen.Keyboard.InlineKeyboard); !slices.Equal(got, wantWidths) {
 					t.Errorf("%s keyboard widths = %v, want %v", name, got, wantWidths)
 				}

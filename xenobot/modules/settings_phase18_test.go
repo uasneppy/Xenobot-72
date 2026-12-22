@@ -144,7 +144,7 @@ var (
 	}
 	settingsPhase18Controls = map[string][]string{
 		settingsPageWarns:    {settingsWarnsLimitKey, settingsWarnsModeKey},
-		settingsPageSwitches: {settingsSwReportsKey, settingsSwAIKey, settingsSwApproveKey},
+		settingsPageSwitches: {settingsSwReportsKey, settingsSwAIKey, settingsSwApproveKey, settingsSwPingKey},
 		settingsPageLang:     {settingsLangControlKey},
 		settingsPageLog:      {"s", "a", "u", "m", "r"},
 		settingsPageAnon:     {settingsAnonControl},
@@ -229,10 +229,11 @@ func TestSettingsPhase18Codes(t *testing.T) {
 	t.Run("each control's allow-list is the contract's", func(t *testing.T) {
 		type control struct{ page, t, valid, invalid string }
 		var controls []control
-		// st only: the warn limit, the warn action and the language.
+		// st only: the warn limit, the warn action, the language and the report threshold.
 		stOnly := []control{
 			{settingsPageWarns, settingsWarnsLimitKey, "5", "1000"}, {settingsPageWarns, settingsWarnsModeKey, "ban", "BAN"},
 			{settingsPageLang, settingsLangControlKey, "en", "EN"},
+			{settingsPageSwitches, settingsSwPingKey, "5", "6"},
 		}
 		for _, c := range stOnly {
 			fields := func(v string) map[string]string { return map[string]string{"p": c.page, "t": c.t, "v": v} }
@@ -254,6 +255,9 @@ func TestSettingsPhase18Codes(t *testing.T) {
 				continue
 			}
 			for _, key := range keys {
+				if page == settingsPageSwitches && key == settingsSwPingKey {
+					continue
+				}
 				controls = append(controls, control{page, key, "1", "2"})
 			}
 		}

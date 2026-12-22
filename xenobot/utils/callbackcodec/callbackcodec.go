@@ -26,6 +26,11 @@ type Decoded struct {
 }
 
 func Encode(namespace string, fields map[string]string) (string, error) {
+	return EncodeVersion(namespace, Version, fields)
+}
+
+// EncodeVersion is Encode for a namespace whose buttons moved to a later version.
+func EncodeVersion(namespace, version string, fields map[string]string) (string, error) {
 	if namespace == "" || strings.Contains(namespace, "|") {
 		return "", ErrInvalidNamespace
 	}
@@ -43,7 +48,7 @@ func Encode(namespace string, fields map[string]string) (string, error) {
 		payload = "_"
 	}
 
-	data := fmt.Sprintf("%s|%s|%s", namespace, Version, payload)
+	data := fmt.Sprintf("%s|%s|%s", namespace, version, payload)
 	if len(data) > MaxCallbackDataLen {
 		return "", fmt.Errorf("%w: %d > %d", ErrDataTooLong, len(data), MaxCallbackDataLen)
 	}
@@ -59,6 +64,11 @@ func EncodeOrFallback(namespace string, fields map[string]string, fallback strin
 }
 
 func Decode(data string) (*Decoded, error) {
+	return DecodeVersion(data, Version)
+}
+
+// DecodeVersion reads data of one version and refuses every other.
+func DecodeVersion(data, want string) (*Decoded, error) {
 	parts := strings.SplitN(data, "|", 3)
 	if len(parts) != 3 {
 		return nil, ErrInvalidFormat
@@ -71,7 +81,7 @@ func Decode(data string) (*Decoded, error) {
 	if namespace == "" {
 		return nil, ErrInvalidNamespace
 	}
-	if version != Version {
+	if version != want {
 		return nil, ErrUnsupportedVersion
 	}
 

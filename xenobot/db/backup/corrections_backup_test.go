@@ -61,7 +61,7 @@ func TestCorrectionsStayOutOfBackup(t *testing.T) {
 		require.NoError(t, spammarks.Set(ctx, chatID, print, spammarks.VerdictBad, 42))
 		report, _, _, _, err := reportcards.Open(ctx, chatID, 5, 7001, 7002)
 		require.NoError(t, err)
-		_, err = reportcards.AddAction(ctx, report.ID, "SENTINEL-action")
+		_, err = reportcards.Claim(ctx, report.ID, "warn", "SENTINEL-action", false)
 		require.NoError(t, err)
 		reportIDs = append(reportIDs, report.ID)
 	}

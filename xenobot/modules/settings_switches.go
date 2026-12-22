@@ -2,6 +2,8 @@ package modules
 
 import (
 	"context"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -13,8 +15,8 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
-// The Switches page (page t) turns Reports and Auto-approve of join requests on or off and shows
-// the AI spam filter's mode, with the row to its page. Each control writes through the apply function its
+// The Switches page (page t) turns Reports and Auto-approve of join requests on or off, sets how
+// many reports mention the admins and shows the AI spam filter's mode, with the row to its page. Each control writes through the apply function its
 // command uses and each is read through an error-returning reader that creates nothing, so a
 // press leaves the same row and cache the command leaves and a first read leaves no row behind.
 
@@ -26,6 +28,8 @@ const (
 	settingsSwReportsKey = "r"
 	settingsSwAIKey      = "a"
 	settingsSwApproveKey = "j"
+	// settingsSwPingKey is the t value of the report threshold; its v is 1 to 5.
+	settingsSwPingKey = "n"
 )
 
 // The page's readers are variables only so a test can make one fail. Reports and the AI filter
@@ -33,6 +37,7 @@ const (
 // reads the greetings row the way the editor pages do, with no row created.
 var (
 	settingsSwReportsRead = reports.LoadChatStatusContext
+	settingsSwPingRead    = reports.PingAfter
 	settingsSwAIRead      = func(ctx context.Context, chatID int64) (aispam.Mode, error) {
 		settings, err := aispam.LoadSettings(ctx, chatID)
 		return settings.Mode(), err
@@ -50,6 +55,8 @@ var (
 // whether the AI spam filter can run on this bot (config only, never stored).
 type settingsSwState struct {
 	Reports bool
+	// Ping is how many people must report a message before the admins are mentioned.
+	Ping    int
 	AI      aispam.Mode
 	Approve bool
 	// AIAvailable is aispamConfigured() at the time the state was read.
@@ -84,6 +91,13 @@ func init() {
 				Actions:  []string{settingsActToggle},
 				Validate: settingsEditSwitchValue,
 			},
+			// The same right as the Reports switch, as /reports ping.
+			settingsSwPingKey: {
+				Right:    settingsRightAdminFloodBot,
+				Set:      settingsSwSetPing,
+				Actions:  []string{settingsActSet},
+				Validate: settingsSwPingValue,
+			},
 			// The AI toggle moved to the AI spam page. A menu drawn before still sends its press,
 			// which redraws the page and writes nothing.
 			settingsSwAIKey: {
@@ -108,6 +122,9 @@ func settingsSwReadState(ctx context.Context, chatID int64) (settingsSwState, er
 	s := settingsSwState{AIAvailable: aispamConfigured()}
 	var err error
 	if s.Reports, err = settingsSwReportsRead(ctx, chatID); err != nil {
+		return settingsSwState{}, err
+	}
+	if s.Ping, err = settingsSwPingRead(ctx, chatID); err != nil {
 		return settingsSwState{}, err
 	}
 	if s.AI, err = settingsSwAIRead(ctx, chatID); err != nil {
@@ -189,16 +206,44 @@ func renderSettingsSwitches(v settingsView, s settingsSwState, notice string) se
 	if s.Approve {
 		approveKey = "greetings_auto_approve_enabled"
 	}
-	body := []string{settingsText(v.Tr, reportsKey), ""}
+	body := []string{settingsText(v.Tr, reportsKey), settingsText(v.Tr, "settings_sw_ping", i18n.TranslationParams{"n": s.Ping}), ""}
 	body = append(body, settingsSwAIBlock(v, s)...)
 	body = append(body, "", settingsText(v.Tr, approveKey))
 
 	k := newSettingsKeyboard(v)
 	settingsSwToggleRow(k, settingsSwReportsKey, "settings_btn_sw_reports", s.Reports)
+	k.row(settingsChoiceRow(k, settingsPageSwitches, settingsSwPingKey, settingsSwPingOptions, strconv.Itoa(s.Ping))...)
 	settingsASOpenRow(k, settingsText(v.Tr, settingsSwAIModes[s.AI].word))
 	settingsSwToggleRow(k, settingsSwApproveKey, "settings_btn_sw_approve", s.Approve)
 	k.navRow(false)
 	return k.screen(settingsCompose(v, "settings_page_switches", body, notice, false))
+}
+
+// settingsSwPingOptions are the choices of the report threshold.
+var settingsSwPingOptions = []settingsOption{{"1", "1"}, {"2", "2"}, {"3", "3"}, {"4", "4"}, {"5", "5"}}
+
+// settingsSwPingValue is the report threshold's Validate: one of the five choices.
+func settingsSwPingValue(value string) bool {
+	return slices.ContainsFunc(settingsSwPingOptions, func(o settingsOption) bool { return o.Value == value })
+}
+
+// settingsSwSetPing stores the threshold through applyReportsPingAfter, the function /reports ping
+// calls, and redraws the page from what is stored.
+func settingsSwSetPing(p *settingsPress, value string) *settingsScreen {
+	n, _ := strconv.Atoi(value) // Validate has refused anything but 1 to 5
+	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
+	defer cancel()
+	notice := ""
+	if result := applyReportsPingAfter(ctx, p.group.Id, n); result.Outcome != reportsApplied {
+		notice = settingsNoticeWarn(settingsText(p.tr, result.Key))
+	}
+	screen, err := settingsSwOpen(p, notice)
+	if err != nil {
+		log.Warnf("[Settings] page of chat %d could not be read: %v", p.group.Id, err)
+		p.cannotOpen()
+		return nil
+	}
+	return &screen
 }
 
 // settingsSwControl builds the Set of one toggle of the page: the shared boolean press with the

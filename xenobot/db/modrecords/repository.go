@@ -281,6 +281,15 @@ func recordOf(r models.ChatModRecord) Record {
 // CountForTarget counts the chat's records about one target by action since the given time
 // (all of them for a zero since), without practice rows.
 func CountForTarget(ctx context.Context, chatID, targetID int64, since time.Time) (map[string]int, error) {
+	return countForTarget(ctx, chatID, targetID, since, false)
+}
+
+// CountStanding is CountForTarget without the decisions an admin called wrong.
+func CountStanding(ctx context.Context, chatID, targetID int64, since time.Time) (map[string]int, error) {
+	return countForTarget(ctx, chatID, targetID, since, true)
+}
+
+func countForTarget(ctx context.Context, chatID, targetID int64, since time.Time, standing bool) (map[string]int, error) {
 	if db.DB == nil {
 		return nil, xenoerrors.Wrap(errNoDatabase, "count moderation records")
 	}
@@ -290,6 +299,9 @@ func CountForTarget(ctx context.Context, chatID, targetID int64, since time.Time
 	}
 	query := db.DB.WithContext(ctx).Model(&models.ChatModRecord{}).
 		Where("chat_id = ? AND target_id = ? AND practice = ?", chatID, targetID, false)
+	if standing {
+		query = query.Where("overturned = ?", false)
+	}
 	if err := after(query, since).Select("action, COUNT(*) AS n").Group("action").Scan(&rows).Error; err != nil {
 		return nil, xenoerrors.Wrapf(err, "count the moderation records of chat %d target %d", chatID, targetID)
 	}

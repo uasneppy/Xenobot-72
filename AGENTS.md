@@ -2254,7 +2254,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   sentence; a refusal or a failed save (`common_settings_save_failed`) redraws the stored state with the warn notice, and a
   stored value draws no notice. `j` is Auto-approve through `applyAutoApprove` (right
   `settingsRightChangeInfoBotAdmin`, the bot part judged first, as `/autoapprove` asks for the bot and then
-  `can_change_info`); the menu refuses what each command refuses. The AI block is the mode's state sentence
+  `can_change_info`); the menu refuses what each command refuses. Under the Reports toggle a row of 1 to 5 sets how
+  many people must report a message before the admins are mentioned (control `n`, `st` only, `settingsSwPingValue`,
+  Reports' right), written by `applyReportsPingAfter`, the function `/reports ping <1-5>` calls; the body says the
+  number (`settings_sw_ping`, read through `settingsSwPingRead`). The AI block is the mode's state sentence
   followed by the existing `aispam_data_notice` while the filter can run on this bot (`aispamConfigured()`: the provider value
   set and `ENABLE_AISPAM` on, read from `config.AppConfig` only), and by a code-side `🚫 ` and `settings_sw_ai_unavailable`
   in the notice's place while it cannot, whatever the stored value, naming no cause, variable or provider.
@@ -3294,7 +3297,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   it would bypass that layer, duplicate its encoding and add a round trip to every load and every delete. Keys whose
   staleness matters are read fresh (`*Fresh`, never cached) or kept short; a new cached setting that must change at once
   on every replica needs that too, not only `skipLocal`.
-- Operational Redis keys (`xenobot:anonAdmin:*`, `xenobot:staff:*`, `xenobot:lockdown:*`, `xenobot:raid:*`, `xenobot:memberreq:*`, `xenobot:fed:*`, `xenobot:aispam:*`, `xenobot:mod:*`) sit outside the
+- Operational Redis keys (`xenobot:anonAdmin:*`, `xenobot:staff:*`, `xenobot:lockdown:*`, `xenobot:raid:*`, `xenobot:memberreq:*`, `xenobot:fed:*`, `xenobot:aispam:*`, `xenobot:mod:*`, `xenobot:report:*`) sit outside the
   `xenobot:cache:` prefix; `CLEAR_CACHE_ON_STARTUP` does not clear them. `xenobot:antiraid:*` is retired: nothing reads or
   writes it, and `sweepRetiredAntiRaidKeys` removes what the old raid mode left, once per process at startup.
 - `xenobot:settings:sweep:lock` (new family `xenobot:settings:*`, also outside the `xenobot:cache:` prefix, so
@@ -4708,6 +4711,16 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 ## Subsystem traps
 
 - Approved users skip antiflood, locks, blacklists, and captcha.
+- Report cards (`report_card.go`, Phase 53): one `reportcards` row per reported message holds the votes, the actions and
+  the closed state, and the card is always redrawn from it (`reportRedraw` reads again after its edit, so of two edits
+  at once the last shows everything). `report|v2` carries only `a` and the report ID (`callbackcodec.EncodeVersion`); a
+  press counts only on that row's own card, asks a live `getChatMember` for the button's right, reads the target live
+  (never an admin, the bot or a service account) and takes the action with `reportcards.Claim` before doing it (one
+  winner; `Release` when it did not happen). Mute and Warn run `/tmute 1h` and `/warn` (`warnSourceReport`), no ladder.
+  Ping: with `ping_after` 1 the card carries the mentions and the ping is claimed before it is sent; else the vote that
+  reaches it replies to the card. Over 3 reports per member per 10 minutes (`xenobot:report:limit:{<chat>}:<user>`, no
+  limit without Redis) the command is deleted. A card Telegram no longer has, or one never posted, is closed and
+  replaced. When the row cannot be written the `report|v1` card is posted; its buttons keep working.
 - `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist and the AI spam filter: `Own` (text,
   caption, link targets, poll question, options, description and quiz explanation) and `QuotedExternal` (the quote and origin chat title of an
   `external_reply` from another chat; a quote of this group, another forum topic included, is never judged). The
@@ -5847,7 +5860,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   each a sentinel: none reaches a line, and each failure line names the chat and the event), `TestPMCopyCallers`
   (`pm_copy_callers_test.go`, D-33: a `go/parser` walk of the package's non-test files; `offerEventPM` is used only by
   `event_message.go`, `registerEventPM` only by `event_message_pm.go` and `postEvent` (plan 23-02) only by `event_message.go`
-  (`replyEvent`, the moderation pipeline's site), `warns.go` (`warnThisUser`, after the warn is stored and any limit
+  (`replyEvent`, the moderation pipeline's site), `warns.go` (`warnAndPost`, after the warn is stored and any limit
   action applied), `antiflood.go` (`floodNotice`, after the flood's mute, kick or ban, timed or not), `blacklists.go`
   (`blacklistNotice`, after the blacklist's mute, kick or ban) and `forwardblock_notice.go` (`forwardBlockNotice`, the
   forward blocklist's notice of the linked group, the watcher's only way to the engine besides `warns.go`) and

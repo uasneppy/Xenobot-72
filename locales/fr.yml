@@ -1377,6 +1377,8 @@ reports_help_msg: |
 
   - Dans un groupe, bascule le statut du groupe.
 
+  • /reports <code>ping &lt;1-5&gt;</code> — combien de personnes différentes doivent signaler un message avant que je mentionne les admins.
+
   × /reports `block` (uniquement en réponse) : Bloque un utilisateur pour /report ou @admin.
 
   × /reports `unblock` (uniquement en réponse) : Débloque un utilisateur pour /report ou @admin.
@@ -1438,6 +1440,29 @@ reports_action_by: "Action effectuée par %s"
 reports_resolved_by: "<b>Résolu par :</b> %s"
 reports_message_template: "<b>⚠️ Signalement :</b>\n<b> • Signalé par :</b> %s\n<b> • Utilisateur signalé :</b> %s\n<b>Statut :</b> <i>En attente...</i>"
 reports_invalid_action: "Action invalide."
+reports_closed_template: "<b>⚠️ Signalement:</b>\n<b> • Signalé par:</b> %s\n<b> • Utilisateur signalé:</b> %s\n<b>Statut :</b> <i>Fermé</i>"
+reports_votes: "Personnes ayant signalé : {n}"
+reports_ping: "⚠️ <b>Signalement :</b> personnes ayant signalé : {n}."
+reports_ping_set: "Les admins seront désormais mentionnés quand autant de personnes différentes signalent un message : {n}."
+reports_ping_usage: "<code>/reports ping &lt;1-5&gt;</code> — combien de personnes différentes doivent signaler un message avant que je mentionne les admins."
+reports_reason: "Message signalé"
+reports_button_mute: "🔇 Muet 1h"
+reports_button_warn: "⚠️ Avertir"
+reports_button_history: "📜 Historique"
+reports_done_mute: "Muet pendant 1 heure par {name}"
+reports_done_warn: "Averti par {name}"
+reports_done_kick: "Expulsé par {name}"
+reports_done_ban: "Banni par {name}"
+reports_done_delete: "Message supprimé par {name}"
+reports_done_resolved: "Résolu par {name}"
+reports_success_mute: "✅ Muet"
+reports_success_warn: "✅ Averti"
+reports_unavailable: "Ce signalement n'est pas disponible ici."
+reports_already_closed: "Ce signalement est déjà fermé."
+reports_already_done: "C'est déjà fait pour ce signalement."
+reports_action_failed: "Cela n'a pas fonctionné. Vérifiez mes droits et réessayez."
+reports_history: "90 derniers jours : avertissements {warns}, muets {mutes}, expulsions {kicks}, bannissements {bans}."
+reports_history_failed: "Impossible de lire l'historique. Réessayez."
 
 # Mute module strings (additional)
 mute_reply_to_dmute: Vous devez répondre à un message pour le supprimer et rendre l'utilisateur muet !
@@ -1808,7 +1833,7 @@ purges_notes_docs: |
   • Le bot gère gracieusement les messages déjà supprimés sans erreurs
 
 # Reports module extended documentation
-reports_extended_docs: "<b>Comment ça fonctionne :</b>\n\n<b>Signaler un Message :</b>\n1. <b>Répondez au message offensant</b> avec <code>/report</code> ou mentionnez <code>@admin</code>\n2. Le bot envoie une notification mentionnant tous les admins qui ont les rapports activés\n3. La notification inclut des boutons d'action pour une modération rapide\n\n<b>Boutons d'Action Admin :</b>\n• <b>➡ Message</b> - Lien vers le message signalé\n• <b>⚠ Expulser</b> - Expulser l'utilisateur signalé (il peut rejoindre)\n• <b>⛔️ Bannir</b> - Bannir permanemment l'utilisateur signalé\n• <b>❎ Supprimer le message</b> - Supprimer le message signalé\n• <b>✔️ Marquer comme résolu</b> - Marquer le rapport comme résolu sans action\n\n<b>Paramètres Personnels vs Groupe :</b>\n• <b>En MP :</b> <code>/reports on/off</code> bascule si VOUS recevez les notifications de rapport\n• <b>En Groupe :</b> <code>/reports on/off</code> bascule si le signalement est activé pour ce groupe\n"
+reports_extended_docs: "<b>Comment ça fonctionne :</b>\n\n<b>Signaler un Message :</b>\n1. <b>Répondez au message offensant</b> avec <code>/report</code> ou mentionnez <code>@admin</code>\n2. Le bot envoie une notification mentionnant tous les admins qui ont les rapports activés\n3. La notification inclut des boutons d'action pour une modération rapide\n\n<b>Boutons d'Action Admin :</b>\n• <b>➡ Message</b> - Lien vers le message signalé\n• <b>⚠ Expulser</b> - Expulser l'utilisateur signalé (il peut rejoindre)\n• <b>⛔️ Bannir</b> - Bannir permanemment l'utilisateur signalé\n• <b>❎ Supprimer le message</b> - Supprimer le message signalé\n• <b>🔇 Muet 1h</b>, <b>⚠️ Avertir</b> - Comme /tmute et /warn\n• <b>📜 Historique</b> - Avertissements, muets, expulsions et bannissements sur 90 jours, visibles par vous seul\n• <b>✔️ Marquer comme résolu</b> - Marquer le rapport comme résolu sans action\n\n<b>Paramètres Personnels vs Groupe :</b>\n• <b>En MP :</b> <code>/reports on/off</code> bascule si VOUS recevez les notifications de rapport\n• <b>En Groupe :</b> <code>/reports on/off</code> bascule si le signalement est activé pour ce groupe\n"
 
 reports_permissions_docs: |
   <b>Qui peut signaler ?</b>
@@ -3555,6 +3580,7 @@ settings_warns_expiry_intro: "Choisissez combien de temps un avertissement compt
 settings_warns_expiry_hint: "Un avertissement expiré cesse aussitôt de compter et disparaît du dossier du membre à son prochain changement d'avertissements. Allonger l'expiration ensuite ne fait pas revenir un avertissement disparu."
 settings_btn_sw_reports: "Signalements : {state}"
 settings_btn_sw_approve: "Approbation auto : {state}"
+settings_sw_ping: "Les admins sont mentionnés quand autant de personnes différentes signalent un message : {n}."
 settings_sw_ai_off: "Le filtre anti-spam par IA est <b>désactivé</b> dans ce chat."
 settings_sw_ai_practice: "Le filtre anti-spam IA est en mode <b>entraînement</b> dans ce chat : rien n'est supprimé."
 settings_sw_ai_unavailable: "Le filtre anti-spam par IA n'est pas disponible sur ce bot ; il ne peut donc qu'être désactivé."

@@ -5,6 +5,8 @@ package reportcards
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -30,7 +32,7 @@ var (
 )
 
 // Report is one report card. TargetID is the reported member, or a channel posting as itself.
-// Actions holds what was done, one line each.
+// Actions holds what was done, one "action<tab>line" each; Lines reads the lines.
 type Report struct {
 	ID, ChatID, MessageID, TargetID, CardMessageID int64
 	State                                          string
@@ -135,30 +137,125 @@ func ClaimPing(ctx context.Context, id int64) (bool, error) {
 	return res.RowsAffected == 1, nil
 }
 
-// AddAction appends one line of what was done and returns the report as stored.
-func AddAction(ctx context.Context, id int64, line string) (Report, error) {
-	conn, err := database(ctx, "add a report action")
+// Read returns the report and who reported it, oldest first. A report that is not there is
+// ErrNotFound.
+func Read(ctx context.Context, id int64) (Report, []int64, error) {
+	tx, err := database(ctx, "read a report")
 	if err != nil {
-		return Report{}, err
+		return Report{}, nil, err
 	}
 	var row models.ChatReport
+	var reporters []int64
+	err = tx.Where("id = ?", id).Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return Report{}, nil, ErrNotFound
+	}
+	if err == nil {
+		err = tx.Model(&models.ChatReportVote{}).Where("report_id = ?", id).
+			Order("created_at, user_id").Pluck("user_id", &reporters).Error
+	}
+	if err != nil {
+		return Report{}, nil, xenoerrors.Wrapf(err, "read report %d", id)
+	}
+	return reportOf(row), reporters, nil
+}
+
+// Claim takes one action of an open report for one caller: it appends the line under the action's
+// name and, with closes, closes the report. It is false when the report is closed or the action was
+// already taken.
+func Claim(ctx context.Context, id int64, action, line string, closes bool) (bool, error) {
+	won := false
+	err := change(ctx, id, func(row *models.ChatReport, fields map[string]any) {
+		if row.State != StateOpen || slices.ContainsFunc(splitActions(row.Actions), func(a actionLine) bool { return a.action == action }) {
+			return
+		}
+		won = true
+		entry := action + "\t" + line
+		if row.Actions != "" {
+			entry = row.Actions + "\n" + entry
+		}
+		fields["actions"] = entry
+		if closes {
+			fields["state"], fields["closed_at"] = StateClosed, time.Now().UTC()
+		}
+	})
+	return won && err == nil, err
+}
+
+// Release gives back an action whose effect did not happen: its line goes and, with reopen, the
+// report it closed opens again, unless the message has a newer open report by now.
+func Release(ctx context.Context, id int64, action string, reopen bool) error {
+	err := change(ctx, id, func(row *models.ChatReport, fields map[string]any) {
+		var kept []string
+		for _, a := range splitActions(row.Actions) {
+			if a.action != action {
+				kept = append(kept, a.action+"\t"+a.line)
+			}
+		}
+		fields["actions"] = strings.Join(kept, "\n")
+	})
+	if err != nil || !reopen {
+		return err
+	}
+	tx, err := database(ctx, "reopen a report")
+	if err != nil {
+		return err
+	}
+	// The partial unique index refuses it while a newer report of the message is open.
+	err = tx.Model(&models.ChatReport{}).Where("id = ? AND state = ?", id, StateClosed).
+		Updates(map[string]any{"state": StateOpen, "closed_at": nil}).Error
+	if err != nil {
+		return xenoerrors.Wrapf(err, "reopen report %d", id)
+	}
+	return nil
+}
+
+// change locks the report's row, lets edit say which columns to write, and writes them.
+func change(ctx context.Context, id int64, edit func(row *models.ChatReport, fields map[string]any)) error {
+	conn, err := database(ctx, "change a report")
+	if err != nil {
+		return err
+	}
 	err = conn.Transaction(func(tx *gorm.DB) error {
+		var row models.ChatReport
 		if err := tx.Clauses(forUpdate).Where("id = ?", id).Take(&row).Error; err != nil {
 			return err
 		}
-		if row.Actions != "" {
-			line = row.Actions + "\n" + line
+		fields := map[string]any{}
+		edit(&row, fields)
+		if len(fields) == 0 {
+			return nil
 		}
-		row.Actions = line
-		return tx.Model(&models.ChatReport{}).Where("id = ?", id).Update("actions", line).Error
+		return tx.Model(&models.ChatReport{}).Where("id = ?", id).Updates(fields).Error
 	})
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return Report{}, ErrNotFound
+		return ErrNotFound
 	}
 	if err != nil {
-		return Report{}, xenoerrors.Wrapf(err, "add an action to report %d", id)
+		return xenoerrors.Wrapf(err, "change report %d", id)
 	}
-	return reportOf(row), nil
+	return nil
+}
+
+type actionLine struct{ action, line string }
+
+func splitActions(stored string) []actionLine {
+	var out []actionLine
+	for entry := range strings.SplitSeq(stored, "\n") {
+		if action, line, ok := strings.Cut(entry, "\t"); ok {
+			out = append(out, actionLine{action, line})
+		}
+	}
+	return out
+}
+
+// Lines are the card's lines of what was done, in order.
+func (r Report) Lines() []string {
+	var out []string
+	for _, a := range splitActions(r.Actions) {
+		out = append(out, a.line)
+	}
+	return out
 }
 
 // Close closes an open report and is true for the one caller that did it.
