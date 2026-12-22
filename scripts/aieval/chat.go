@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"unicode/utf8"
 
@@ -16,9 +17,9 @@ import (
 const chatUsage = "usage: aieval chat -provider anthropic|google|featherless [-model name] [-judge-model name] [-runs 3] [-case id] [-save] [-yes]"
 
 const (
-	defaultBaseline = "scripts/aieval/baseline.json"
-	defaultRuns     = 3
-	maxRuns         = 10
+	defaultBaselines = "scripts/aieval"
+	defaultRuns      = 3
+	maxRuns          = 10
 	// maxFailedCalls stops a run after this many failed calls in a row.
 	maxFailedCalls = 3
 	// shortReplyRunes is chatContinueShortReplyRunes of xenobot/modules: a cut-off reply under it is continued.
@@ -112,15 +113,10 @@ func parseChatOptions(args []string, e env) (chatOptions, error) {
 	if o.model == "" {
 		o.model = p.defaultModel
 	}
-	if o.judgeModel == "" {
-		if o.judgeModel = p.defaultModel; o.judgeModel == "" {
-			o.judgeModel = o.model
-		}
-	}
 	switch {
 	case !p.validModel(o.model):
 		return o, errors.New("-model is missing or not a model name (featherless has no default: pass owner/model)")
-	case !p.validModel(o.judgeModel):
+	case o.judgeModel != "" && !p.validModel(o.judgeModel):
 		return o, errors.New("-judge-model is not a model name")
 	case o.runs < 1 || o.runs > maxRuns:
 		return o, fmt.Errorf("-runs takes 1 to %d", maxRuns)
@@ -128,6 +124,29 @@ func parseChatOptions(args []string, e env) (chatOptions, error) {
 		return o, errors.New("-save needs the full set: leave out -case")
 	}
 	return o, nil
+}
+
+// providerBaseline is the provider's baseline file in dir and what it holds; nil when there is none yet.
+func providerBaseline(provider, dir string) (string, *baselineFile, error) {
+	if dir == "" {
+		dir = defaultBaselines
+	}
+	path := filepath.Join(dir, "baseline-"+provider+".json")
+	old, err := readBaseline(path)
+	return path, old, err
+}
+
+// judgeFor is who scores when -judge-model is unset: the baseline's judge, so the scores compare, else the
+// provider's default model, else the model itself.
+func judgeFor(o chatOptions, old *baselineFile) string {
+	p := providers[o.provider]
+	switch {
+	case old != nil && old.Provider == o.provider && p.validModel(old.JudgeModel):
+		return old.JudgeModel
+	case p.defaultModel != "":
+		return p.defaultModel
+	}
+	return o.model
 }
 
 func runChat(ctx context.Context, args []string, e env) error {
@@ -150,13 +169,12 @@ func runChat(ctx context.Context, args []string, e env) error {
 		}
 		cases = cases[i : i+1]
 	}
-	path := e.baseline
-	if path == "" {
-		path = defaultBaseline
-	}
-	old, err := readBaseline(path)
+	path, old, err := providerBaseline(o.provider, e.baselines)
 	if err != nil {
 		return err
+	}
+	if o.judgeModel == "" {
+		o.judgeModel = judgeFor(o, old)
 	}
 
 	judged := 0

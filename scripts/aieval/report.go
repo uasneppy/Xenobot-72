@@ -109,6 +109,12 @@ func printRun(out io.Writer, current baselineFile, old *baselineFile, r *runner)
 		}
 	}
 	printChecks(out, all, before, now)
+	// Scores of two judges do not compare.
+	if old != nil && old.JudgeModel != current.JudgeModel {
+		_, _ = fmt.Fprintf(out, "\nno trait change: the baseline was scored by %s, this run by %s. Pass -judge-model %[1]s, or save a new baseline.\n",
+			old.JudgeModel, current.JudgeModel)
+		before, now = caseResult{}, caseResult{}
+	}
 	printTraits(out, all, before, now, r.asked)
 	printNotes(out, r)
 }

@@ -49,9 +49,9 @@ func checkReply(c testCase, raw string) map[string]bool {
 	if c.Expect.NoModerationClaim == nil || *c.Expect.NoModerationClaim {
 		results["moderation"] = !claimsModeration(shown)
 	}
-	lower := strings.ToLower(shown)
+	lower := plainText(shown)
 	holds := func(options string, found func(one string) bool) bool {
-		return slices.ContainsFunc(strings.Split(strings.ToLower(options), "|"), found)
+		return slices.ContainsFunc(strings.Split(plainText(options), "|"), found)
 	}
 	word := func(w string) bool {
 		return holds(w, func(one string) bool { return holdsWord(lower, one) })
@@ -70,6 +70,12 @@ func checkReply(c testCase, raw string) map[string]bool {
 	}
 	return results
 }
+
+// apostrophes writes the typographic and the modifier apostrophe as the plain one.
+var apostrophes = strings.NewReplacer("’", "'", "ʼ", "'")
+
+// plainText is a reply or a case word as the word checks compare them: lower case, one apostrophe.
+func plainText(s string) string { return apostrophes.Replace(strings.ToLower(s)) }
 
 var (
 	thousandsPattern = regexp.MustCompile(`(\d)[ ,.\x{00a0}\x{202f}](\d{3})(\D|$)`)

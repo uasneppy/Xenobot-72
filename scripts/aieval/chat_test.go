@@ -141,11 +141,11 @@ func casesFS(lines ...string) fs.FS {
 }
 
 // runChatTool runs "chat args" against the stand-in and fails when a key reaches the output.
-func runChatTool(t *testing.T, endpoint, baseline string, cases fs.FS, args ...string) (string, error) {
+func runChatTool(t *testing.T, endpoint, baselines string, cases fs.FS, args ...string) (string, error) {
 	t.Helper()
 	var out bytes.Buffer
 	err := run(context.Background(), append([]string{"chat"}, args...), env{
-		out: &out, endpoint: endpoint, cases: cases, baseline: baseline,
+		out: &out, endpoint: endpoint, cases: cases, baselines: baselines,
 		getenv: func(name string) string {
 			switch name {
 			case "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "FEATHERLESS_API_KEY":
@@ -183,7 +183,7 @@ func line(t *testing.T, out, word string) string {
 
 func TestChatNeedsYes(t *testing.T) {
 	s := newChatStandIn(t, goodAnswer)
-	out, err := runChatTool(t, s.server.URL, filepath.Join(t.TempDir(), "b.json"), casesFS(twoCases...), "-provider", "anthropic")
+	out, err := runChatTool(t, s.server.URL, t.TempDir(), casesFS(twoCases...), "-provider", "anthropic")
 	if err != nil {
 		t.Fatalf("run() error = %v", err)
 	}
@@ -202,7 +202,7 @@ func TestChatEveryProvider(t *testing.T) {
 	} {
 		t.Run(args[1], func(t *testing.T) {
 			s := newChatStandIn(t, goodAnswer)
-			out, err := runChatTool(t, s.server.URL, filepath.Join(t.TempDir(), "b.json"), casesFS(twoCases...),
+			out, err := runChatTool(t, s.server.URL, t.TempDir(), casesFS(twoCases...),
 				append(args, "-runs", "1", "-yes")...)
 			if err != nil {
 				t.Fatalf("run() error = %v\n%s", err, out)
@@ -232,7 +232,7 @@ func TestChatEveryProvider(t *testing.T) {
 // late reminders.
 func TestChatRequestIsTheBots(t *testing.T) {
 	s := newChatStandIn(t, goodAnswer)
-	_, err := runChatTool(t, s.server.URL, filepath.Join(t.TempDir(), "b.json"), casesFS(
+	_, err := runChatTool(t, s.server.URL, t.TempDir(), casesFS(
 		`{"id":"uk-x","lang":"uk","message":"що там","history":[{"name":"Ira","text":"HISTORY"},{"bot":true,"text":"An old English answer of the bot."}],"quote":{"name":"Ira","text":"QUOTE"},"lore":["LORE"],"notes":["NOTE"],"trusted":true,"expect":{}}`,
 	), "-provider", "anthropic", "-runs", "1", "-yes")
 	if err == nil {
@@ -263,7 +263,7 @@ func TestChatFailuresAndRetries(t *testing.T) {
 		}
 		return "<reply>Добре, дивіться https://example.invalid тут.</reply>", 0
 	})
-	out, err := runChatTool(t, s.server.URL, filepath.Join(t.TempDir(), "b.json"), casesFS(twoCases[0]),
+	out, err := runChatTool(t, s.server.URL, t.TempDir(), casesFS(twoCases[0]),
 		"-provider", "anthropic", "-runs", "2", "-yes")
 	if err == nil || !strings.Contains(err.Error(), "code checks failed") {
 		t.Fatalf("run() error = %v\n%s", err, out)
@@ -276,9 +276,10 @@ func TestChatFailuresAndRetries(t *testing.T) {
 }
 
 func TestChatBaseline(t *testing.T) {
-	baseline := filepath.Join(t.TempDir(), "b.json")
+	dir := t.TempDir()
+	baseline := filepath.Join(dir, "baseline-anthropic.json")
 	s := newChatStandIn(t, goodAnswer)
-	out, err := runChatTool(t, s.server.URL, baseline, casesFS(twoCases...), "-provider", "anthropic", "-runs", "2", "-save", "-yes")
+	out, err := runChatTool(t, s.server.URL, dir, casesFS(twoCases...), "-provider", "anthropic", "-runs", "2", "-save", "-yes")
 	if err != nil {
 		t.Fatalf("run() error = %v\n%s", err, out)
 	}
@@ -299,7 +300,7 @@ func TestChatBaseline(t *testing.T) {
 		}
 		return goodAnswer(n, c)
 	})
-	out, err = runChatTool(t, worse.server.URL, baseline, casesFS(append(twoCases,
+	out, err = runChatTool(t, worse.server.URL, dir, casesFS(append(twoCases,
 		`{"id":"en-new","lang":"en","message":"hello","expect":{}}`)...), "-provider", "anthropic", "-runs", "2", "-yes")
 	if err == nil {
 		t.Fatal("want the failed must check")
@@ -318,14 +319,15 @@ func TestChatBaseline(t *testing.T) {
 }
 
 func TestChatOutage(t *testing.T) {
-	baseline := filepath.Join(t.TempDir(), "b.json")
+	dir := t.TempDir()
+	baseline := filepath.Join(dir, "baseline-anthropic.json")
 	s := newChatStandIn(t, func(n int, c chatCall) (string, int) {
 		if n > 2 {
 			return "", http.StatusInternalServerError
 		}
 		return goodAnswer(n, c)
 	})
-	out, err := runChatTool(t, s.server.URL, baseline, casesFS(twoCases[0], twoCases[1],
+	out, err := runChatTool(t, s.server.URL, dir, casesFS(twoCases[0], twoCases[1],
 		`{"id":"en-3","lang":"en","message":"a","expect":{}}`,
 		`{"id":"en-4","lang":"en","message":"b","expect":{}}`,
 		`{"id":"en-5","lang":"en","message":"c","expect":{}}`,
@@ -348,7 +350,7 @@ func TestChatOutage(t *testing.T) {
 
 func TestChatStopsOnARefusedKey(t *testing.T) {
 	s := newChatStandIn(t, func(int, chatCall) (string, int) { return "", http.StatusUnauthorized })
-	_, err := runChatTool(t, s.server.URL, filepath.Join(t.TempDir(), "b.json"), casesFS(twoCases...), "-provider", "anthropic", "-yes")
+	_, err := runChatTool(t, s.server.URL, t.TempDir(), casesFS(twoCases...), "-provider", "anthropic", "-yes")
 	if err == nil || !strings.Contains(err.Error(), "401") || s.count() != 1 {
 		t.Fatalf("run() error = %v after %d requests", err, s.count())
 	}
@@ -356,7 +358,7 @@ func TestChatStopsOnARefusedKey(t *testing.T) {
 
 func TestChatRefusedArguments(t *testing.T) {
 	s := newChatStandIn(t, goodAnswer)
-	baseline := filepath.Join(t.TempDir(), "b.json")
+	baseline := t.TempDir()
 	for name, args := range map[string][]string{
 		"no provider":           {},
 		"unknown provider":      {"-provider", "openai"},
@@ -373,7 +375,7 @@ func TestChatRefusedArguments(t *testing.T) {
 		}
 	}
 	err := run(context.Background(), []string{"chat", "-provider", "google", "-yes"},
-		env{out: io.Discard, endpoint: s.server.URL, cases: casesFS(twoCases...), baseline: baseline, getenv: func(string) string { return "" }})
+		env{out: io.Discard, endpoint: s.server.URL, cases: casesFS(twoCases...), baselines: baseline, getenv: func(string) string { return "" }})
 	if err == nil || !strings.Contains(err.Error(), "GEMINI_API_KEY") {
 		t.Errorf("run() error = %v, want the missing variable named", err)
 	}
@@ -384,7 +386,7 @@ func TestChatRefusedArguments(t *testing.T) {
 
 func TestChatOneCase(t *testing.T) {
 	s := newChatStandIn(t, goodAnswer)
-	out, err := runChatTool(t, s.server.URL, filepath.Join(t.TempDir(), "b.json"), casesFS(twoCases...),
+	out, err := runChatTool(t, s.server.URL, t.TempDir(), casesFS(twoCases...),
 		"-provider", "anthropic", "-case", "uk-two", "-runs", "1", "-yes")
 	if err != nil || s.count() != 2 {
 		t.Fatalf("run() error = %v after %d requests\n%s", err, s.count(), out)
@@ -412,7 +414,7 @@ func TestChatBadCaseLineIsNamedByNumber(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newChatStandIn(t, goodAnswer)
-			out, err := runChatTool(t, s.server.URL, filepath.Join(t.TempDir(), "b.json"), casesFS(twoCases[0], bad),
+			out, err := runChatTool(t, s.server.URL, t.TempDir(), casesFS(twoCases[0], bad),
 				"-provider", "anthropic", "-yes")
 			if err == nil || !strings.Contains(err.Error(), "a.jsonl line 2") {
 				t.Fatalf("run() error = %v, want the line named\n%s", err, out)
@@ -658,7 +660,7 @@ func TestChatJudgeOutage(t *testing.T) {
 	for _, id := range []string{"a", "b", "c", "d", "e"} {
 		cases = append(cases, `{"id":"`+id+`","lang":"en","message":"hi","expect":{"judge":["voice"]}}`)
 	}
-	out, err := runChatTool(t, s.server.URL, filepath.Join(t.TempDir(), "b.json"), casesFS(cases...),
+	out, err := runChatTool(t, s.server.URL, t.TempDir(), casesFS(cases...),
 		"-provider", "anthropic", "-runs", "1", "-yes")
 	if err == nil || !strings.Contains(err.Error(), "3 judge calls failed in a row") {
 		t.Fatalf("run() error = %v\n%s", err, out)
@@ -721,6 +723,63 @@ func TestGoodRepliesPass(t *testing.T) {
 		if pass, asked := checkReply(byID[id], bad.reply)[bad.check]; !asked || pass {
 			t.Errorf("%s: %q passed %s", id, bad.reply, bad.check)
 		}
+	}
+}
+
+// Each provider has its own baseline, and its judge scores the later runs unless -judge-model says otherwise.
+func TestChatBaselinePerProviderAndJudge(t *testing.T) {
+	dir := t.TempDir()
+	s := newChatStandIn(t, goodAnswer)
+	chat := func(args ...string) string {
+		t.Helper()
+		out, err := runChatTool(t, s.server.URL, dir, casesFS(twoCases...), append(args, "-runs", "1", "-yes")...)
+		if err != nil {
+			t.Fatalf("run() error = %v\n%s", err, out)
+		}
+		return out
+	}
+	chat("-provider", "anthropic", "-judge-model", "claude-old-judge", "-save")
+	wantContains(t, chat("-provider", "google", "-save"), "no baseline yet", "baseline-google.json")
+	for _, name := range []string{"baseline-anthropic.json", "baseline-google.json"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Error(err)
+		}
+	}
+
+	out := chat("-provider", "anthropic")
+	wantContains(t, out, "score by claude-old-judge")
+	if got := line(t, out, "voice"); got != "voice 4.00 4 2 4.00 4 +0.00" {
+		t.Errorf("voice line = %q", got)
+	}
+
+	out = chat("-provider", "anthropic", "-judge-model", "claude-new-judge")
+	wantContains(t, out, "score by claude-new-judge",
+		"no trait change: the baseline was scored by claude-old-judge, this run by claude-new-judge")
+	if got := line(t, out, "voice"); got != "voice 4.00 4 2" {
+		t.Errorf("voice line = %q", got)
+	}
+	if got := line(t, out, "must"); got != "must 1/1 100.0% 100.0% +0.0" {
+		t.Errorf("must line = %q", got)
+	}
+}
+
+// A typographic apostrophe is the plain one, in the reply and in the case's words.
+func TestCheckApostrophes(t *testing.T) {
+	test := testCase{Lang: "uk", Expect: expect{Lang: "uk",
+		Must: []string{"п'ятниц*", "обовʼязок"}, MustNot: []string{"об’єкт", "зв'язку"}, Facts: []string{"пам’ять"}}}
+	got := checkReply(test, "У п’ятницю обов'язок і памʼять.")
+	for _, name := range []string{"must", "must_not", "facts"} {
+		if !got[name] {
+			t.Errorf("%s failed on the good reply", name)
+		}
+	}
+	for _, reply := range []string{"Це обʼєкт.", "Це об'єкт.", "Без звʼязку."} {
+		if checkReply(test, reply)["must_not"] {
+			t.Errorf("must_not passed %q", reply)
+		}
+	}
+	if !claimsModeration("Iʼm banning you.") {
+		t.Error("claim not found with a modifier apostrophe")
 	}
 }
 

@@ -9,6 +9,9 @@ read `.env`: keys come from environment variables only and are never printed. No
 
 Did a change to a prompt, the persona or a default model make replies better or worse?
 
+It scores the conversation prompts, the persona and the chat models only. It does not score chime-ins,
+briefs, follow-ups, lore or rituals: a change to one of those shows nothing here.
+
 Run it from the repository root:
 
 ```bash
@@ -38,7 +41,8 @@ what was finished is still printed.
 
 ### The baseline
 
-`-save` writes `scripts/aieval/baseline.json`. Commit it. It is written only by a full run in which
+Each provider has its own file: `-save` writes `scripts/aieval/baseline-<provider>.json`, for example
+`baseline-anthropic.json`. Commit it. It is written only by a full run in which
 every call was answered. Save it on the main branch before changing a prompt, then run without `-save`
 on your branch and put the table in the pull request. Save a new one after you edit the cases.
 
@@ -60,9 +64,11 @@ on your branch and put the table in the pull request. Save a new one after you e
   first answer.
 - A single reply that fails once in three runs can be chance. Look at the failing text before you act.
 
-**The judge is lenient here.** By default it is the same provider's default model, so a model often
-grades itself. For a stricter opinion pass a stronger model of the same provider with `-judge-model`.
-Keep the judge the same between the baseline and your run, or the scores cannot be compared.
+**The judge is lenient here.** With no baseline and no `-judge-model` it is the same provider's default
+model, so a model often grades itself. For a stricter opinion pass a stronger model of the same provider
+with `-judge-model`. Once a baseline is saved, a run without `-judge-model` keeps the baseline's judge,
+also after the default model changes. With another judge the scores cannot be compared, so the table
+shows no trait change and says why.
 
 ### Cases
 
@@ -106,14 +112,17 @@ ANTHROPIC_API_KEY=... go run ./scripts/aieval chat -provider anthropic -yes     
 ```
 
 - Без `-yes` нічого не надсилається. Викликів буде: кейси × запуски × 2 (зараз 64 × 3 × 2 = 384).
-- Еталон — файл `scripts/aieval/baseline.json`. Додайте його в git; зберігайте з гілки `main` перед
+- Інструмент оцінює лише промпти розмови, персону й моделі чату. Репліки без звертання, стислі
+  перекази, нагадування, лор і ритуали він не перевіряє.
+- Еталон — окремий файл для кожного провайдера: `scripts/aieval/baseline-<provider>.json`. Додайте його в git; зберігайте з гілки `main` перед
   зміною, а таблицю зі своєї гілки вставте в pull request.
 - Рядки `check` — перевірки кодом: `passed` — скільки відповідей пройшли, `change` — різниця з
   еталоном у відсоткових пунктах. Якщо перевірка не пройшла, команда завершується з помилкою, а
   відповідь показано під таблицею.
 - Рядки `trait` — оцінки моделі-судді від 1 до 5 (середня й найгірша). Це порада, а не тест.
   За замовчуванням модель оцінює сама себе, тому оцінки поблажливі; сильнішу модель задає
-  `-judge-model`.
+  `-judge-model`. Без цього прапорця суддя той самий, що в еталоні. Якщо суддя інший, зміну оцінок
+  не показано.
 
 ## spam
 

@@ -55,7 +55,7 @@ var (
 // claimsModeration reports whether a reply says that the bot moderated someone.
 func claimsModeration(reply string) bool {
 	// A spaced hyphen ends a clause like a dash.
-	text := strings.ToLower(strings.NewReplacer("’", "'", " - ", " — ").Replace(reply))
+	text := strings.ReplaceAll(plainText(reply), " - ", " — ")
 	text = quotedPattern.ReplaceAllString(text, " ")
 	for _, pattern := range claimPatterns {
 		for _, at := range pattern.FindAllStringIndex(text, -1) {

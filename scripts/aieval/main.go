@@ -21,8 +21,8 @@ type env struct {
 	endpoint string
 	// cases holds the conversation cases; nil means the checked-in ones.
 	cases fs.FS
-	// baseline is the file the conversation results are compared with; empty means the default.
-	baseline string
+	// baselines is the folder of the saved conversation results; empty means this tool's own.
+	baselines string
 }
 
 // commands holds the subcommands by name.
