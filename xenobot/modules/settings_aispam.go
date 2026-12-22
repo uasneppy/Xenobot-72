@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
@@ -22,11 +23,16 @@ const (
 )
 
 // settingsASState is what the page shows. ImageAvailable is raidAIImageConfigured() at the time
-// the state was read.
+// the state was read. NoNotice is set in a Staff Group, where event messages are not set (the
+// Messages page is hidden there).
 type settingsASState struct {
 	Filter, Pictures, Notice bool
 	ImageAvailable           bool
+	NoNotice                 bool
 }
+
+// settingsASStaffLookup is the page's Staff Group read. A variable only so a test can script it.
+var settingsASStaffLookup = staff.GetStaffGroupFresh
 
 func init() {
 	registerSettingsPage(settingsPage{
@@ -47,12 +53,18 @@ func init() {
 			},
 			settingsASNoticeKey: {
 				Right:    settingsRightChangeInfo,
-				Set:      settingsASControl(settingsASApplyNotice),
+				Set:      settingsASNoticePress,
 				Actions:  []string{settingsActToggle},
 				Validate: settingsEditSwitchValue,
 			},
 		},
 	})
+}
+
+// settingsASStaffGroup reports whether the group is a Staff Group. A read that fails counts as one.
+func settingsASStaffGroup(chatID int64) bool {
+	row, err := settingsASStaffLookup(chatID)
+	return err != nil || row != nil
 }
 
 // settingsASReadState reads the two switches and the notice flag. A read error is returned.
@@ -61,16 +73,21 @@ func settingsASReadState(ctx context.Context, chatID int64) (settingsASState, er
 	if err != nil {
 		return settingsASState{}, err
 	}
+	state := settingsASState{
+		Filter:         switches.Enabled,
+		Pictures:       switches.DeleteImages,
+		ImageAvailable: raidAIImageConfigured(),
+		NoNotice:       settingsASStaffGroup(chatID),
+	}
+	if state.NoNotice {
+		return state, nil
+	}
 	msgs, err := settingsMsgRead(ctx, chatID)
 	if err != nil {
 		return settingsASState{}, err
 	}
-	return settingsASState{
-		Filter:         switches.Enabled,
-		Pictures:       switches.DeleteImages,
-		Notice:         !msgs.Resolve(eventmsg.EventAISpam, eventmsg.DestGroup).Silent,
-		ImageAvailable: raidAIImageConfigured(),
-	}, nil
+	state.Notice = !msgs.Resolve(eventmsg.EventAISpam, eventmsg.DestGroup).Silent
+	return state, nil
 }
 
 func settingsASOpen(p *settingsPress, notice string) (settingsScreen, error) {
@@ -83,7 +100,7 @@ func settingsASOpen(p *settingsPress, notice string) (settingsScreen, error) {
 	return renderSettingsAISpam(p.view(), state, notice), nil
 }
 
-// renderSettingsAISpam draws the page: the three state lines, what the picture switch does and, with
+// renderSettingsAISpam draws the page: the state lines (no notice line or toggle in a Staff Group), what the picture switch does and, with
 // no image provider, the line saying so; then the two toggles and Back to the Switches page.
 func renderSettingsAISpam(v settingsView, s settingsASState, notice string) settingsScreen {
 	line := func(key string, on bool) string {
@@ -92,24 +109,23 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 	body := []string{
 		line("settings_as_line_filter", s.Filter),
 		line("settings_as_line_pictures", s.Pictures),
-		line("settings_msg_line_notice", s.Notice),
-		"",
-		settingsText(v.Tr, "settings_as_hint"),
 	}
+	if !s.NoNotice {
+		body = append(body, line("settings_msg_line_notice", s.Notice))
+	}
+	body = append(body, "", settingsText(v.Tr, "settings_as_hint"))
 	if !s.ImageAvailable {
 		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_as_no_provider"))
 	}
 
 	k := newSettingsKeyboard(v)
-	for _, toggle := range []struct {
-		control, key string
-		on           bool
-	}{
-		{settingsASPicturesKey, "settings_btn_as_pictures", s.Pictures},
-		{settingsASNoticeKey, "settings_btn_msg_notice", s.Notice},
-	} {
-		label := settingsText(v.Tr, toggle.key, i18n.TranslationParams{"state": settingsStateIcon(toggle.on)})
-		k.row(settingsToggleButton(k, settingsPageAISpam, toggle.control, label, toggle.on)...)
+	toggle := func(control, key string, on bool) {
+		label := settingsText(v.Tr, key, i18n.TranslationParams{"state": settingsStateIcon(on)})
+		k.row(settingsToggleButton(k, settingsPageAISpam, control, label, on)...)
+	}
+	toggle(settingsASPicturesKey, "settings_btn_as_pictures", s.Pictures)
+	if !s.NoNotice {
+		toggle(settingsASNoticeKey, "settings_btn_msg_notice", s.Notice)
 	}
 	k.navRowBack(false, map[string]string{"a": settingsActOpen, "p": settingsPageSwitches})
 	return k.screen(settingsCompose(v, "settings_page_aispam", body, notice, false))
@@ -134,6 +150,15 @@ func settingsASControl(
 				return renderSettingsAISpam(p.view(), state, notice)
 			})
 	}
+}
+
+// settingsASNoticePress refuses the notice toggle in a Staff Group, where it is not drawn.
+func settingsASNoticePress(p *settingsPress, value string) *settingsScreen {
+	if settingsASStaffGroup(p.group.Id) {
+		p.answer(settingsText(p.tr, "common_callback_invalid_request"), true)
+		return nil
+	}
+	return settingsASControl(settingsASApplyNotice)(p, value)
 }
 
 // settingsASApplyPictures stores the picture switch. Turning it on with no image provider is the

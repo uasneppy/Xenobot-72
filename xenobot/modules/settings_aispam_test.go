@@ -4,6 +4,7 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -197,6 +198,31 @@ func TestSettingsAuthorityAISpam(t *testing.T) {
 	})
 }
 
+func TestSettingsAISpamStaffGroup(t *testing.T) {
+	for name, lookup := range map[string]func(int64) (*models.StaffGroup, error){
+		"a Staff Group": func(int64) (*models.StaffGroup, error) { return &models.StaffGroup{}, nil },
+		"a failed read": func(int64) (*models.StaffGroup, error) { return nil, errors.New("boom") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newSettingsASEnv(t)
+			owner := env.newOwner(env.chat)
+			mreqSwap(t, &settingsASStaffLookup, lookup)
+			settingsASPress(env, owner, "a", "op", "p", settingsPageAISpam)
+			text, keyboard := env.lastEdit(owner.Id, settingsASMsgID)
+			if strings.Contains(text, staffMarker("settings_msg_line_notice")) || len(keyboard) != 2 {
+				t.Errorf("page = %q %+v, want the pictures toggle alone", text, keyboard)
+			}
+			settingsASPress(env, owner, "a", "tg", "p", settingsPageAISpam, "t", settingsASNoticeKey, "v", "1")
+			if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("common_callback_invalid_request")) {
+				t.Errorf("answer = %q (alert %v), want invalid request", answer, alert)
+			}
+			if _, notice := settingsASStored(t, env.chat.Id); notice {
+				t.Error("the refused press wrote")
+			}
+		})
+	}
+}
+
 func TestSettingsAISpamForged(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -236,8 +262,8 @@ func TestSettingsAISpamPageFitsEveryLocale(t *testing.T) {
 		tr := i18n.MustNewTranslator(code)
 		notices := []string{"", settingsNoticeWarn(settingsText(tr, "common_settings_save_failed"))}
 		for _, variant := range settingsWarnsViews(tr, strings.Repeat("&", 64)) {
-			for i := range 16 {
-				state := settingsASState{Filter: i&1 != 0, Pictures: i&2 != 0, Notice: i&4 != 0, ImageAvailable: i&8 != 0}
+			for i := range 32 {
+				state := settingsASState{Filter: i&1 != 0, Pictures: i&2 != 0, Notice: i&4 != 0, ImageAvailable: i&8 != 0, NoNotice: i&16 != 0}
 				for _, notice := range notices {
 					label := fmt.Sprintf("%s %s %+v", code, variant.name, state)
 					screen := renderSettingsAISpam(variant.view, state, notice)

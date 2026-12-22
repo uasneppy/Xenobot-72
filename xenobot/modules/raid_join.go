@@ -199,6 +199,10 @@ func raidRecordAndFire(b *gotgbot.Bot, chat *gotgbot.Chat, settings *models.Chat
 	th := advThresholdsFor(context.Background(), chat.Id)
 	joinWindow := advRaidJoinWindow(th)
 	recentWindow := advRaidRecentWindow(th)
+	// The picture check covers 24 hours whatever the group's window, so the list keeps that long.
+	if recentWindow < raidRecentWindow && aispamPicturesOn(context.Background(), chat.Id) {
+		recentWindow = raidRecentWindow
+	}
 	count, err := recordRaidJoinsWith(chat.Id, userIDs, joinWindow, recentWindow)
 	if err != nil {
 		log.Debugf("[RaidDetection] join counter write for chat %d failed: %v", chat.Id, err)

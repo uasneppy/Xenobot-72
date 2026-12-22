@@ -278,7 +278,8 @@ func raidAIJudgeImage(ctx context.Context, job raidAIJob) (removing bool) {
 func raidAIApplyImageVerdict(ctx context.Context, job raidAIJob, result raidAIImageResult, fields log.Fields) bool {
 	bar := advRaidAIImageBar(advThresholdsFor(ctx, job.chat.Id))
 	spam := result.probability >= bar
-	remove := job.deletePicture && result.probability >= max(bar, aispamPictureBar) && ctx.Err() == nil
+	remove := job.deletePicture && result.probability >= max(bar, aispamPictureBar) && ctx.Err() == nil &&
+		raidAIPictureStillDue(ctx, job)
 	log.WithFields(fields).WithFields(log.Fields{
 		"decision":    aispamDecisionName(spam),
 		"probability": result.probability,
@@ -306,6 +307,13 @@ func raidAIApplyImageVerdict(ctx context.Context, job raidAIJob, result raidAIIm
 		aispamReportRemoval(ctx, task, removed)
 	}
 	return remove
+}
+
+// raidAIPictureStillDue is asked right before a picture is deleted, because the check took a while:
+// the filter and the picture switch are still on, and the member is still not approved and not an
+// administrator. A lookup that fails spares the picture.
+func raidAIPictureStillDue(ctx context.Context, job raidAIJob) bool {
+	return aispamPicturesOn(ctx, job.chat.Id) && !memberDeletionExempt(job.bot, job.chat.Id, job.userID)
 }
 
 // raidAIAlbumFirst lets the first photo of an album through and drops the rest: an album is

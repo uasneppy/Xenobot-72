@@ -390,11 +390,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   still seen by later watchers, and one holding a blocked word after a lock or AI removal can still punish once.
 - Spam pictures (Phase 52, P52-03): with the AI spam filter on, `ai_spam_settings.delete_images` on (off by default) and
   `raidAIImageConfigured()` (`aispamPicturesOn`; a setting that cannot be read is off), the raid image check also judges the
-  media of members who joined within the group's new-member window and at most 24 hours, whatever the raid AI trigger says. One
+  media of members who joined in the last 24 hours, whatever the raid AI trigger and the group's new-member window say (the
+  join list keeps at least 24 hours while the switch is on). One
   `raidAIJob` serves both (`noRaid` when only the switch asked: no lockdown count; `deletePicture`), with the same album gate,
   fire latch, cache, budgets and breakers. The delete bar is the higher of the group's image bar and `aispamPictureBar` (0.90).
   A deletion is `aispamRemove` and `aispamReportRemoval`, the text filter's own trail (album, moderation marker, log and recall
-  removal, notice, record); the message dump gets nothing. The worker reads the switches again before it deletes. The join list
+  removal, notice, record); the message dump gets nothing. Right before it deletes, the worker reads the switches again and the member
+  with `memberDeletionExempt` (approved, administrator or unknown: spared). The join list
   (`raidJoinSettings`) is written while the switch is on even with every raid trigger off. A captioned picture parks the room
   memory on a `moderationHold` (a message can have two: `deferModerated` waits for all). Only the first item of an album is
   judged. The switch is in no backup and not copied.
@@ -2225,7 +2227,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   full-width row of the Switches page and backs to it (a group menu draws `settings_as_group_note`). It has two `tg` controls and
   no action codes: `d` Delete spam pictures (the right of `/aispam`, `applyAISpamPictures`; On without an image provider is the
   alert `settings_as_no_provider`, Off always works) and `n` the AI spam notice (`applyEventSilent` of `aispam`, the Messages
-  page's right `settingsRightChangeInfo`). Both refuse a press from a group menu.
+  page's right `settingsRightChangeInfo`). Both refuse a press from a group menu. In a Staff Group, or when that read
+  fails, `n` and its line are not drawn and its press is an invalid request.
 - The Switches page (`settings_switches.go`, page `t`, `Order` 86, icon 🔘, `settings_page_switches`, between Deletion and Access,
   Phase 18, plan 18-06) registers from its own file through `registerSettingsPage`, with no `Hidden`, so a Staff Group's own
   menu shows it too. It has three full-width toggles, each `tg` only (`Actions`, so an `st` is an invalid request before any

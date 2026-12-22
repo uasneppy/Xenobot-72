@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"testing"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/raiddetection"
+	tgcache "github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 )
 
 // newPictureEnv is the raid AI image env with a 0.95 verdict and the AI spam rows removed after
@@ -375,4 +377,98 @@ func TestAISpamPicturesJoinList(t *testing.T) {
 			}
 		})
 	}
+}
+
+// What changes while the provider is thinking: the deletion reads it again right before it deletes.
+func TestAISpamPicturesRecheckedBeforeDeleting(t *testing.T) {
+	cases := []struct {
+		name   string
+		during func(t *testing.T, env *raidAIImageEnv, member gotgbot.User)
+	}{
+		{"the switch is turned off", func(t *testing.T, env *raidAIImageEnv, _ gotgbot.User) {
+			if err := aispam.SetDeleteImages(context.Background(), env.chat.Id, false); err != nil {
+				t.Error(err)
+			}
+		}},
+		{"the filter is turned off", func(t *testing.T, env *raidAIImageEnv, _ gotgbot.User) {
+			if err := aispam.SetAISpamEnabled(env.chat.Id, false); err != nil {
+				t.Error(err)
+			}
+		}},
+		{"the member is approved", func(t *testing.T, env *raidAIImageEnv, member gotgbot.User) {
+			if err := approvals.AddApprovedUser(env.chat.Id, member.Id, 1, "test"); err != nil {
+				t.Error(err)
+			}
+		}},
+		{"the member is promoted", func(_ *testing.T, env *raidAIImageEnv, member gotgbot.User) {
+			env.fake.setMember(env.chat.Id, member.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusAdministrator})
+			env.fake.listAdministrator(env.chat.Id, member.Id)
+			tgcache.InvalidateAdminCache(env.chat.Id)
+		}},
+		{"the lookup fails", func(t *testing.T, _ *raidAIImageEnv, _ gotgbot.User) {
+			mreqSwap(t, &memberDeletionApprovedLookup, func(context.Context, int64, int64) (bool, error) {
+				return false, errors.New("boom")
+			})
+		}},
+	}
+	for i, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			env := newPictureEnv(t)
+			pictureSwitches(t, env.chat.Id, true, true)
+			raidAIOff(t, env.chat.Id)
+			t.Cleanup(func() {
+				db.DB.Where("chat_id = ?", env.chat.Id).Delete(&models.ApprovedUsers{})
+				tgcache.InvalidateAdminCache(env.chat.Id)
+			})
+			if err := eventmsg.SetSilent(context.Background(), env.chat.Id, eventmsg.EventAISpam, eventmsg.DestGroup, false, 1); err != nil {
+				t.Fatal(err)
+			}
+			member := env.newMembers(1, time.Hour)[0]
+			offered := make(chan struct{}, 1)
+			env.dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, func(_ *gotgbot.Bot, ctx *ext.Context) error {
+				deferModerated(ctx, func() { offered <- struct{}{} })
+				return ext.ContinueGroups
+			}), raidAIGroup+1)
+			env.answerWith(func(w http.ResponseWriter, _ *http.Request) {
+				c.during(t, env, member)
+				_, _ = w.Write([]byte(raidAIClaudeAnswer(0.95)))
+			})
+
+			env.sendMedia(member, gotgbot.Message{Photo: photoNamed(fmt.Sprintf("recheck%d", i)), Caption: "a long enough caption"})
+			env.settleAI()
+
+			if got := env.claudeRequests(); got != 1 {
+				t.Fatalf("provider requests = %d, want 1", got)
+			}
+			if got := env.deletedIDs(); len(got) != 0 {
+				t.Errorf("deleted = %v, want none", got)
+			}
+			autoRows(t, env.chat.Id, member.Id)
+			if got := len(env.calls("sendMessage")); got != 0 {
+				t.Errorf("notices = %d, want none", got)
+			}
+			if len(offered) != 1 {
+				t.Error("the caption hold was not released")
+			}
+		})
+	}
+}
+
+// The picture switch covers 24 hours whatever the group's own raid window, and the join list keeps
+// joins that long while the switch is on.
+func TestAISpamPicturesShortRaidWindow(t *testing.T) {
+	env := newPictureEnv(t)
+	pictureSwitches(t, env.chat.Id, true, true)
+	if err := advthresholds.SetField(context.Background(), env.chat.Id, advthresholds.FieldRaidRecentHours, 1, 1); err != nil {
+		t.Fatalf("SetField: %v", err)
+	}
+	member := env.newMembers(1, 5*time.Hour)[0]
+	env.selfJoins(1) // a later join trims the list
+	env.sendMedia(member, gotgbot.Message{Photo: photoNamed("short-window")})
+	env.settleAI()
+
+	if got := len(env.deletedIDs()); got != 1 {
+		t.Errorf("deleted = %d, want 1", got)
+	}
+	env.wantVerdictItems(0) // the raid check keeps the group's own window
 }

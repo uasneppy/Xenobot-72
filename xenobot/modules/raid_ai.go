@@ -378,8 +378,8 @@ func raidAIWatchImage(
 }
 
 // raidAIImageAskedBy says who wants one picture of userID judged: the raid trigger (the sender is
-// new by the group's own window) and the picture switch (the sender joined within that window and
-// within 24 hours). Unreadable raid settings ask for nothing.
+// new by the group's own window) and the picture switch (the sender joined within 24 hours,
+// whatever that window is). Unreadable raid settings ask for nothing.
 func raidAIImageAskedBy(client *redis.Client, chatID, userID int64) (countRaid, deletePicture bool) {
 	settingsCtx, cancel := context.WithTimeout(context.Background(), raidSettingsTimeout)
 	settings, err := raidSettingsLookup(settingsCtx, chatID)
@@ -394,8 +394,6 @@ func raidAIImageAskedBy(client *redis.Client, chatID, userID int64) (countRaid, 
 		return false, false
 	}
 
-	window := advRaidRecentWindow(advThresholdsFor(context.Background(), chatID))
-	pictureWindow := min(window, raidRecentWindow)
 	newWithin := func(window time.Duration) bool {
 		isNew, _, err := raidAICheckCandidateWithin(client, chatID, userID, "", window)
 		if err != nil {
@@ -403,8 +401,8 @@ func raidAIImageAskedBy(client *redis.Client, chatID, userID int64) (countRaid, 
 		}
 		return err == nil && isNew
 	}
-	countRaid = countRaid && newWithin(window)
-	deletePicture = deletePicture && newWithin(pictureWindow)
+	countRaid = countRaid && newWithin(advRaidRecentWindow(advThresholdsFor(context.Background(), chatID)))
+	deletePicture = deletePicture && newWithin(raidRecentWindow)
 	return countRaid, deletePicture
 }
 
