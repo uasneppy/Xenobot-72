@@ -264,6 +264,9 @@ func TestMemberReqWatcherAI(t *testing.T) {
 		names := memberReqNamesOf(member)
 		// Warm the group's AI bar first: a cold read of it is a GET and a SET, a warm one a GET.
 		advThresholdsFor(context.Background(), env.chat.Id)
+		// Then the pipeline's connection: the client keeps pipelines in a pool of their own,
+		// and the handshake of its first connection is commands too.
+		memberReqLookupCached(settings, env.chat.Id, member.Id, "value", names)
 		before := env.redis.CommandCount()
 		memberReqLookupCached(settings, env.chat.Id, member.Id, "value", names)
 		// The pass key, the three AI keys and, since Phase 28, the group's AI bar (the
