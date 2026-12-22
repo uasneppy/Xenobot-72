@@ -19,8 +19,8 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
-	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 )

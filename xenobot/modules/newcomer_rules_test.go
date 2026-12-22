@@ -119,15 +119,23 @@ func (c newcomerRuleClient) RequestWithContext(ctx context.Context, token, metho
 		return response, err
 	}
 	id := fmt.Sprint(params["user_id"])
+	if method == "sendMessage" && c.env.hungChat != 0 && fmt.Sprint(params["chat_id"]) == strconv.FormatInt(c.env.hungChat, 10) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	if user, ok := params["user_id"].(int64); ok && method == "getChatMember" && c.env.members[user] != "" {
+		return json.RawMessage(c.env.members[user]), nil
+	}
 	switch {
 	case method == "getChatMember" && id == "999":
-		return json.RawMessage(fmt.Sprintf(`{"status":"administrator","can_delete_messages":%t,"can_restrict_members":true,"user":{"id":999,"is_bot":true,"first_name":"Bot"}}`, c.env.canDelete)), nil
+		return json.RawMessage(fmt.Sprintf(`{"status":"administrator","can_delete_messages":%t,"can_restrict_members":%t,"user":{"id":999,"is_bot":true,"first_name":"Bot"}}`, c.env.canDelete, !c.env.noRestrict)), nil
 	case method == "getChatMember" && id == strconv.FormatInt(c.env.admin.Id, 10):
 		return json.Marshal(map[string]any{"status": "administrator", "user": c.env.admin})
 	case method == "getChatAdministrators":
 		return json.Marshal([]map[string]any{{"status": "administrator", "user": c.env.admin}})
 	case method == "getChat" && fmt.Sprint(params["chat_id"]) == strconv.FormatInt(c.env.chat.Id, 10):
-		return json.Marshal(map[string]any{"id": c.env.chat.Id, "type": "supergroup", "linked_chat_id": c.env.linked.Id})
+		return json.Marshal(map[string]any{"id": c.env.chat.Id, "type": "supergroup", "linked_chat_id": c.env.linked.Id,
+			"permissions": map[string]any{"can_send_messages": true, "can_send_photos": true}})
 	case method == "getChat" && fmt.Sprint(params["chat_id"]) == strconv.FormatInt(c.env.linked.Id, 10):
 		return json.Marshal(c.env.linked)
 	}
@@ -140,6 +148,9 @@ type newcomerRuleEnv struct {
 	admin      gotgbot.User
 	linked     gotgbot.Chat
 	canDelete  bool
+	noRestrict bool
+	hungChat   int64            // sends to it wait for their context to end
+	members    map[int64]string // getChatMember answers by user
 }
 
 func newNewcomerRuleEnv(t *testing.T) *newcomerRuleEnv {

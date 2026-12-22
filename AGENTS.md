@@ -4713,12 +4713,17 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   sender history or held; the raid text check may judge it under its own rules and budgets.
 - Repeated messages (`modules/repeat.go`, `repeat_action`; Off reads the settings and nothing else, no Redis rule is
   inert): a new non-command message with a `spamFingerprint` from a non-exempt member is counted once per message or album
-  in `xenobot:mod:rep:{<chat>}:<fingerprint>` (10 min). Three by one member, or three members, delete every counted copy;
-  later ones go at once. Delete and mute: one hour for whoever posted three, and, once three members posted, for those
-  still new. A `good` or unreadable mark spares the text. One notice per trigger, one record per member (a second if a
-  later copy earns the mute). `modReportClaim` (`xenobot:mod:told:{<chat>}:<item>`) keeps this and the AI filter from both
-  reporting one message. In a linked group each counted copy also joins `xenobot:mod:repx:{<staff>}:<user>:<fingerprint>`;
-  three such groups with the rule on send the Staff Group one alert an hour (`:repalert:`), with no message text.
+  in `xenobot:mod:rep:{<chat>}:<fingerprint>` (and `:at`, its items by time; 10 min, newest 2000). Three by one member, or
+  three members, delete every counted copy; later ones go at once. Delete and mute: one hour for whoever posted three, and,
+  once three members posted, for those still new. Before any mute the member is read live (`repeatMayMute`): only a member
+  with all the group gives everyone is muted, and an unknown answer mutes nobody. A `good` mark spares the text for the
+  window, an unreadable one until the next copy. One notice per trigger, one record per member (a second if a later copy
+  earns the mute). The AI filter always records its own deletion (text and Not spam), also of a message this rule removed
+  first; `modReportClaim` (`xenobot:mod:told:{<chat>}:<item>`) gives the two one notice, keeps this rule from counting what
+  the filter told first, and a one-message record of this rule waits for the filter's verdict (`deferModerated`). In a
+  linked group each counted copy also joins `xenobot:mod:repx:{<staff>}:<user>:<fingerprint>`; three such groups with the
+  rule on send the Staff Group one alert an hour (`:repalert:`), with no message text, after the removal, and none when
+  the group of that copy marked the text `good` or its mark cannot be read.
 - AI spam mode: `ai_spam_settings.practice` wins over `enabled` (an older replica can set `enabled` beside it), so read
   `aispam.LoadSettings`, `LoadEnabledContext` or `IsAISpamEnabled`, never the column; `SetMode` and `SetAISpamEnabled` store one
   of the two. `improve` is the labelled-text switch. None of the AI spam settings is in a backup.

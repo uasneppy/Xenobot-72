@@ -4,11 +4,13 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -22,6 +24,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/spammarks"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
+	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
 const repeatText = "Earn a fortune from home, ask me how today"
@@ -191,14 +194,15 @@ func TestRepeatReplicasAlbumsAndAIReports(t *testing.T) {
 	if got := env.recordOf(member); !slices.Equal(got, []string{"delete 3"}) {
 		t.Fatalf("records = %v", got)
 	}
-	// The AI filter's late deletion of a message this rule reported says nothing more.
+	// The AI filter's late deletion of a message this rule reported keeps its own record, with no
+	// second notice.
 	task := aispamTask{
 		bot: env.bot, chat: env.chat, chatID: env.chat.Id, messageID: first.MessageId, itemKey: raidAIItemKey(&first),
 		userID: member, user: *first.From, repeatOn: true,
 	}
 	aispamReportRemoval(context.Background(), task, modRemoval{confirmed: true, first: true})
-	if len(env.records()) != 1 {
-		t.Fatalf("records = %d after the AI filter's deletion of a reported message", len(env.records()))
+	if len(env.records()) != 2 || len(env.notices()) != 1 {
+		t.Fatalf("records %d, notices %d after the AI filter's deletion of a reported message", len(env.records()), len(env.notices()))
 	}
 
 	// And the other way round: what the AI filter reported first is not reported again.
@@ -338,5 +342,364 @@ func TestRepeatStaffAlert(t *testing.T) {
 	}
 	if len(sentTo(staffChat)) != 1 {
 		t.Fatalf("alerts = %d with the rule off in one group", len(sentTo(staffChat)))
+	}
+}
+
+// repeatClock moves the rule's clock and Redis' expiry together.
+func repeatClock(t *testing.T, server *miniredis.Miniredis) func(time.Duration) {
+	t.Helper()
+	now := time.Unix(1_800_000_000, 0)
+	mreqSwap(t, &repeatTime, func() time.Time { return now })
+	return func(d time.Duration) {
+		now = now.Add(d)
+		server.FastForward(d)
+	}
+}
+
+func repeatKeys(server *miniredis.Miniredis, prefix string) (keys []string) {
+	for _, key := range server.Keys() {
+		if strings.HasPrefix(key, prefix) {
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
+// repeatStaffEnv links the environment's group and n-1 others, all with the rule on, to a Staff Group.
+func repeatStaffEnv(t *testing.T, env *newcomerRuleEnv, n int) (staffChat int64, groups []int64) {
+	t.Helper()
+	staffChat, owner := uniqueModuleChatID(), uniqueLinkOwnerID()
+	groups = []int64{env.chat.Id}
+	for len(groups) < n {
+		groups = append(groups, uniqueModuleChatID())
+	}
+	staffCleanup(t, append([]int64{staffChat}, groups...)...)
+	t.Cleanup(func() {
+		db.DB.Where("chat_id IN ?", groups).Delete(&models.ChatNewcomerSettings{})
+		db.DB.Where("chat_id IN ?", groups).Delete(&models.ChatSpamMark{})
+	})
+	if _, err := staff.CreateStaffGroup(staffChat, owner, "Staff"); err != nil {
+		t.Fatal(err)
+	}
+	for i, id := range groups {
+		if err := staff.CreateLink(&models.StaffGroupLink{
+			GroupChatID: id, StaffChatID: staffChat, OwnerUserID: owner, GroupTitle: fmt.Sprintf("G%d", i),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		repeatRule(t, id, newcomers.RepeatDelete)
+	}
+	return staffChat, groups
+}
+
+func (e *newcomerRuleEnv) postIn(chatID, userID int64) {
+	msg := e.from(userID, repeatMessage)
+	msg.Chat.Id = chatID
+	e.deliver(msg, false)
+}
+
+func (e *newcomerRuleEnv) sentTo(chatID int64) (texts []string) {
+	for _, call := range e.client.callsFor("sendMessage") {
+		if fmt.Sprint(call.Params["chat_id"]) == strconv.FormatInt(chatID, 10) {
+			texts = append(texts, fmt.Sprint(call.Params["text"]))
+		}
+	}
+	return texts
+}
+
+func TestRepeatMuteReadsTheMemberFirst(t *testing.T) {
+	repeatRedis(t)
+	env := newRepeatEnv(t, newcomers.RepeatDeleteMute)
+	muted, left, narrow, admin, unknown, defaults := env.member(0), env.member(0), env.member(0), env.member(0), env.member(0), env.member(0)
+	restricted := func(send, photos bool, until int64) string {
+		return fmt.Sprintf(`{"status":"restricted","is_member":true,"can_send_messages":%t,"can_send_photos":%t,"until_date":%d,"user":{"id":1,"first_name":"x"}}`, send, photos, until)
+	}
+	for name, spammer := range map[string]struct {
+		id     int64
+		answer string
+		mute   bool
+	}{
+		"an admin's permanent mute": {muted, restricted(false, false, 0), false},
+		"left":                      {left, `{"status":"left","user":{"id":1,"first_name":"x"}}`, false},
+		"narrower than the group":   {narrow, restricted(true, false, 0), false},
+		"promoted":                  {admin, `{"status":"administrator","user":{"id":1,"first_name":"x"}}`, false},
+		"unknown":                   {unknown, `{"status":"newstatus","user":{"id":1,"first_name":"x"}}`, false},
+		"the group's own defaults":  {defaults, restricted(true, true, 0), true},
+	} {
+		// Their copy is counted first; what they are by the time two others post is read live.
+		text := "the very same advertisement from " + name
+		say := func(userID int64) {
+			env.deliver(env.from(userID, func(m *gotgbot.Message) { m.Text = text }), false)
+		}
+		say(spammer.id)
+		env.members = map[int64]string{spammer.id: spammer.answer}
+		say(uniqueLinkOwnerID())
+		say(uniqueLinkOwnerID())
+		if got := slices.Contains(env.muted(), spammer.id); got != spammer.mute {
+			t.Errorf("%s: muted = %t", name, got)
+		}
+	}
+}
+
+func TestRepeatStaffAlertRespectsTheMark(t *testing.T) {
+	repeatRedis(t)
+	env := newRepeatEnv(t, newcomers.RepeatDelete)
+	staffChat, groups := repeatStaffEnv(t, env, 3)
+	mark := spamFingerprint(moderationViewOf(&gotgbot.Message{Text: repeatText}))
+	if err := spammarks.Set(context.Background(), groups[2], mark, spammarks.VerdictGood, 1); err != nil {
+		t.Fatal(err)
+	}
+	member := uniqueLinkOwnerID()
+	for _, id := range groups {
+		env.postIn(id, member)
+	}
+	if got := env.sentTo(staffChat); len(got) != 0 {
+		t.Fatalf("marked as not spam, alerts = %q", got)
+	}
+	mreqSwap(t, &repeatMarkRead, func(context.Context, int64, string) (string, error) { return "", errors.New("down") })
+	member = uniqueLinkOwnerID()
+	for _, id := range groups {
+		env.postIn(id, member)
+	}
+	if got := env.sentTo(staffChat); len(got) != 0 {
+		t.Fatalf("mark unreadable, alerts = %q", got)
+	}
+}
+
+func TestRepeatWindow(t *testing.T) {
+	server := repeatRedis(t)
+	pass := repeatClock(t, server)
+	env := newRepeatEnv(t, newcomers.RepeatDelete)
+
+	member := uniqueLinkOwnerID()
+	env.post(member)
+	pass(6 * time.Minute)
+	env.post(member)
+	pass(5 * time.Minute) // the first copy is 11 minutes old, the list is not
+	env.post(member)
+	if env.deleted() != 0 {
+		t.Fatalf("an old copy counted: deleted %d", env.deleted())
+	}
+	env.post(member)
+	if env.deleted() != 3 {
+		t.Fatalf("deleted = %d, want 3", env.deleted())
+	}
+	pass(5 * time.Minute)
+	env.post(member)
+	if env.deleted() != 4 {
+		t.Fatalf("a copy inside the window was kept: deleted %d", env.deleted())
+	}
+	pass(6 * time.Minute) // 11 minutes after the trigger
+	env.post(member)
+	if env.deleted() != 4 {
+		t.Fatalf("a copy after the window went: deleted %d", env.deleted())
+	}
+	pass(10*time.Minute + time.Second)
+	if keys := repeatKeys(server, "xenobot:mod:rep:"); len(keys) != 0 {
+		t.Fatalf("the list outlives its window: %v", keys)
+	}
+}
+
+func TestRepeatStaffAlertWindow(t *testing.T) {
+	server := repeatRedis(t)
+	pass := repeatClock(t, server)
+	env := newRepeatEnv(t, newcomers.RepeatDelete)
+	staffChat, groups := repeatStaffEnv(t, env, 3)
+	member := uniqueLinkOwnerID()
+	round := func() {
+		for _, id := range groups {
+			env.postIn(id, member)
+		}
+	}
+
+	env.postIn(groups[0], member)
+	pass(6 * time.Minute)
+	env.postIn(groups[1], member)
+	pass(5 * time.Minute)
+	env.postIn(groups[2], member)
+	if got := env.sentTo(staffChat); len(got) != 0 {
+		t.Fatalf("a group of 11 minutes ago counted: %q", got)
+	}
+	pass(10*time.Minute + time.Second)
+	if keys := repeatKeys(server, "xenobot:mod:repx:"); len(keys) != 0 {
+		t.Fatalf("the groups outlive their window: %v", keys)
+	}
+	round()
+	pass(59 * time.Minute)
+	round()
+	if got := env.sentTo(staffChat); len(got) != 1 {
+		t.Fatalf("within the hour: alerts = %d", len(got))
+	}
+	pass(2 * time.Minute)
+	round()
+	if got := env.sentTo(staffChat); len(got) != 2 {
+		t.Fatalf("after the hour: alerts = %d", len(got))
+	}
+}
+
+func TestRepeatListIsBounded(t *testing.T) {
+	server := repeatRedis(t)
+	env := newRepeatEnv(t, newcomers.RepeatDelete)
+	mreqSwap(t, &repeatCap, 5)
+	reads := 0
+	mreqSwap(t, &repeatMarkRead, func(ctx context.Context, chatID int64, fp string) (string, error) {
+		reads++
+		return spammarks.VerdictGood, nil
+	})
+	for range 12 {
+		env.post(uniqueLinkOwnerID())
+	}
+	keys := repeatKeys(server, "xenobot:mod:rep:")
+	copies := 0
+	for _, key := range keys {
+		if server.Type(key) != "hash" {
+			continue
+		}
+		fields, _ := server.HKeys(key)
+		for _, f := range fields {
+			if strings.HasPrefix(f, "c:") {
+				copies++
+			}
+		}
+	}
+	if copies != 5 {
+		t.Errorf("copies kept = %d, want the newest 5", copies)
+	}
+	if reads != 1 {
+		t.Errorf("a text marked as not spam read the mark %d times, want once", reads)
+	}
+}
+
+func TestRepeatAlertAfterRemovalAndLatchGivenBack(t *testing.T) {
+	server := repeatRedis(t)
+	env := newRepeatEnv(t, newcomers.RepeatDelete)
+	staffChat, groups := repeatStaffEnv(t, env, 3)
+	member := uniqueLinkOwnerID()
+	env.postIn(groups[1], member)
+	env.postIn(groups[2], member)
+	env.post(uniqueLinkOwnerID())
+	env.post(uniqueLinkOwnerID())
+	env.post(member) // the third group and the third member at once
+	removedAt, toldAt := -1, -1
+	for i, call := range env.client.calls {
+		if call.Method == "deleteMessages" && removedAt < 0 {
+			removedAt = i
+		}
+		if call.Method == "sendMessage" && fmt.Sprint(call.Params["chat_id"]) == strconv.FormatInt(staffChat, 10) {
+			toldAt = i
+		}
+	}
+	if removedAt < 0 || toldAt < removedAt {
+		t.Fatalf("copies removed at call %d, staff told at %d", removedAt, toldAt)
+	}
+
+	env.hungChat = staffChat
+	mreqSwap(t, &repeatPostTimeout, 300*time.Millisecond)
+	other := uniqueLinkOwnerID()
+	for _, id := range groups {
+		env.postIn(id, other)
+	}
+	for _, key := range repeatKeys(server, "xenobot:mod:repalert:") {
+		if strings.Contains(key, strconv.FormatInt(other, 10)) {
+			t.Fatalf("nobody was told and the latch stayed: %s", key)
+		}
+	}
+}
+
+func TestRepeatRightsApprovalAndWhy(t *testing.T) {
+	repeatRedis(t)
+	env := newRepeatEnv(t, newcomers.RepeatDeleteMute)
+
+	// Approved between their copy and the trigger.
+	approved := env.member(0)
+	env.post(approved)
+	if err := approvals.AddApprovedUser(env.chat.Id, approved, 1, "test"); err != nil {
+		t.Fatal(err)
+	}
+	member := uniqueLinkOwnerID()
+	env.post(member)
+	env.post(uniqueLinkOwnerID())
+	if env.deleted() != 2 || slices.Contains(env.muted(), approved) || len(env.recordOf(approved)) != 0 {
+		t.Fatalf("approved meanwhile: deleted %d, muted %v", env.deleted(), env.muted())
+	}
+	why, err := whyRead(context.Background(), member)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text, _ := whyRender(i18n.MustNewTranslator("en"), why); !strings.Contains(text, "repeated messages") {
+		t.Errorf("/why = %q", text)
+	}
+
+	for name, set := range map[string]func(*newcomerRuleEnv){
+		"no delete right":   func(e *newcomerRuleEnv) { e.canDelete = false },
+		"no restrict right": func(e *newcomerRuleEnv) { e.noRestrict = true },
+	} {
+		env := newRepeatEnv(t, newcomers.RepeatDeleteMute)
+		set(env)
+		member := uniqueLinkOwnerID()
+		for range 3 {
+			env.post(member)
+		}
+		records := env.records()
+		if len(records) != 1 {
+			t.Fatalf("%s: records = %+v", name, records)
+		}
+		r := records[0]
+		if name == "no delete right" {
+			if env.deleted() != 0 || r.Action != modrecords.ActionMute || r.Reason != "" || len(env.notices()) != 0 {
+				t.Errorf("%s: deleted %d, record %q %q, notices %d", name, env.deleted(), r.Action, r.Reason, len(env.notices()))
+			}
+		} else if env.deleted() != 3 || len(env.muted()) != 0 || r.Action != modrecords.ActionDelete {
+			t.Errorf("%s: deleted %d, muted %v, record %q", name, env.deleted(), env.muted(), r.Action)
+		}
+	}
+}
+
+// The AI filter's record, with its evidence and Not spam button, wins over this rule's.
+func TestRepeatGivesWayToTheAIRecord(t *testing.T) {
+	repeatRedis(t)
+	env := newRepeatEnv(t, newcomers.RepeatDelete)
+	for _, kept := range []bool{false, true} {
+		others := []int64{uniqueLinkOwnerID(), uniqueLinkOwnerID(), uniqueLinkOwnerID()}
+		text := fmt.Sprintf("yet another advertisement, kept=%t, by three", kept)
+		say := func(m *gotgbot.Message) { m.Text = text }
+		env.deliver(env.from(others[0], say), false)
+		env.deliver(env.from(others[1], say), false)
+		// The third is with the AI filter while this rule removes it.
+		msg := env.from(others[2], say)
+		ctx := ext.NewContext(env.bot, &gotgbot.Update{UpdateId: 1, Message: &msg}, nil)
+		hold := newModerationHold()
+		setUpdateModerationHold(ctx, hold)
+		_ = moduleStruct{}.repeatWatcher(env.bot, ctx)
+		if kept {
+			hold.Release()
+		} else {
+			env.client.errors["deleteMessage"] = errors.New("Bad Request: message to delete not found")
+			task := aispamTask{
+				bot: env.bot, chat: env.chat, chatID: env.chat.Id, messageID: msg.MessageId, itemKey: raidAIItemKey(&msg),
+				userID: others[2], user: *msg.From, repeatOn: true, text: text, view: moderationViewOf(&msg),
+			}
+			aispamReportRemoval(context.Background(), task, aispamRemove(task))
+			hold.Drop()
+			delete(env.client.errors, "deleteMessage")
+		}
+		var sources []string
+		for _, r := range env.records() {
+			if r.TargetID == others[2] {
+				sources = append(sources, r.Source)
+			}
+		}
+		want := []string{modrecords.SourceAISpam}
+		if kept {
+			want = []string{modrecords.SourceRepeat}
+		}
+		if !slices.Equal(sources, want) {
+			t.Errorf("kept=%t: records of the third = %v, want %v", kept, sources, want)
+		}
+		var evidence int64
+		db.DB.Model(&models.ChatModEvidence{}).Where("chat_id = ?", env.chat.Id).Count(&evidence)
+		if evidence != 1 {
+			t.Errorf("kept=%t: evidence rows = %d", kept, evidence)
+		}
 	}
 }

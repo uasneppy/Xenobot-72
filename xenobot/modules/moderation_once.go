@@ -59,8 +59,9 @@ func modClaimPunish(chatID int64, item string, edited bool) (won bool, release f
 	}
 }
 
-// modReportClaim lets one rule report the removal of an item that the AI filter and the repeat rule
-// may both delete, so one message gives one record and one notice. Without an answer it is allowed.
+// modReportClaim notes who told of the removal of an item that the AI filter and the repeat rule may
+// both delete, so one message gives one notice; the filter records its deletion either way, and the
+// repeat rule counts only what it claimed. Without an answer it is allowed.
 func modReportClaim(chatID int64, item string) bool {
 	rdb := modRedisClient()
 	if rdb == nil {
