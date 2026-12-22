@@ -28,8 +28,9 @@ const (
 
 // Tokens splits s into words of letters and digits: lower case, at least 3 runes, apostrophes
 // between letters dropped, and a word of more than 5 runes cut to its first max(5, length-3). A stem
-// of at most 5 runes then loses a trailing Cyrillic vowel, й or ь while 3 runes remain, so that
-// short names match across cases. A token with a digit (a number, a code) is never cut.
+// of at most 5 runes then loses a trailing Cyrillic vowel, й or ь while 3 runes remain, and a word
+// of at most 5 runes a two-letter ending such as ою or ей, so that short names match across cases. A
+// token with a digit (a number, a code) is never cut.
 func Tokens(s string) []string {
 	var out []string
 	eachToken(s, make([]byte, 0, 64), func(_, stem []byte) { out = append(out, string(stem)) })
@@ -47,18 +48,9 @@ func eachToken(s string, buf []byte, fn func(word, stem []byte)) {
 	var five int
 	flush := func() {
 		if runes >= minRunes {
-			stem, n := buf, runes
-			if n > stemRunes && !digit {
-				if n-3 > stemRunes {
-					stem, n = buf[:ends[n%3]], n-3
-				} else {
-					stem, n = buf[:five], stemRunes
-				}
-			}
-			if n <= stemRunes && n > minRunes && !digit {
-				if end, size := utf8.DecodeLastRune(stem); softEnding(end) {
-					stem = stem[:len(stem)-size]
-				}
+			stem := buf
+			if !digit {
+				stem = stemOf(buf, runes, ends[runes%3], five)
 			}
 			fn(buf, stem)
 		}
@@ -96,6 +88,31 @@ func eachToken(s string, buf []byte, fn func(word, stem []byte)) {
 	flush()
 }
 
+// stemOf cuts a word of the given number of runes: less3 and five are its byte lengths without its
+// last 3 runes and at its fifth rune.
+func stemOf(word []byte, runes, less3, five int) []byte {
+	stem, n := word, runes
+	if n > stemRunes {
+		if n-3 > stemRunes {
+			stem, n = word[:less3], n-3
+		} else {
+			stem, n = word[:five], stemRunes
+		}
+	}
+	if n > stemRunes || n <= minRunes {
+		return stem
+	}
+	end, size := utf8.DecodeLastRune(stem)
+	switch {
+	case runes <= stemRunes && runes-2 >= minRunes && endingPair(stem):
+		_, before := utf8.DecodeLastRune(stem[:len(stem)-size])
+		return stem[:len(stem)-size-before]
+	case softEnding(end):
+		return stem[:len(stem)-size]
+	}
+	return stem
+}
+
 // apostrophe reports whether r is one of the ways an apostrophe is typed (U+02BC is a letter to
 // Unicode, so it is named here before the letters are).
 func apostrophe(r rune) bool { return r == '\'' || r == '’' || r == 'ʼ' }
@@ -112,6 +129,26 @@ func possessive(last rune, rest string) bool {
 
 // softEnding reports a letter that Ukrainian and Russian case endings change: a vowel, й or ь.
 func softEnding(r rune) bool { return strings.ContainsRune("аеєиіїоуюяыэёйь", r) }
+
+// endingPair reports a word that ends in a two-letter instrumental or genitive ending: ою, ею, єю,
+// ой, ей, єм, ём, and ем after и (Юрием).
+func endingPair(word []byte) bool {
+	last, size := utf8.DecodeLastRune(word)
+	prev, before := utf8.DecodeLastRune(word[:len(word)-size])
+	switch last {
+	case 'ю':
+		return prev == 'о' || prev == 'е' || prev == 'є'
+	case 'й':
+		return prev == 'о' || prev == 'е'
+	case 'м':
+		if prev == 'е' {
+			third, _ := utf8.DecodeLastRune(word[:len(word)-size-before])
+			return third == 'и'
+		}
+		return prev == 'є' || prev == 'ё'
+	}
+	return false
+}
 
 // class lower-cases r and says whether it belongs to a word and whether it is a digit. ASCII and
 // the basic Cyrillic letters are read without the Unicode tables: they are most of every text.
@@ -154,10 +191,11 @@ type docStat struct {
 	counts []int
 }
 
-// termSet holds the query's stems, numbered, and the long Cyrillic ones with their words.
+// termSet holds the query's stems, numbered, and the long Cyrillic ones with their words, grouped
+// by their first slackRunes runes.
 type termSet struct {
 	full map[string]int
-	long []longTerm
+	long map[string][]longTerm
 }
 
 type longTerm struct {
@@ -166,7 +204,7 @@ type longTerm struct {
 }
 
 func queryTerms(query string) termSet {
-	set := termSet{full: map[string]int{}}
+	set := termSet{full: map[string]int{}, long: map[string][]longTerm{}}
 	eachToken(query, make([]byte, 0, 64), func(word, stem []byte) {
 		if _, skip := common[string(word)]; skip {
 			return
@@ -177,7 +215,8 @@ func queryTerms(query string) termSet {
 		term := len(set.full)
 		set.full[string(stem)] = term
 		if longCyrillic(stem) {
-			set.long = append(set.long, longTerm{term: term, word: slices.Clone(word), stem: slices.Clone(stem)})
+			key := string(firstRunes(stem, slackRunes))
+			set.long[key] = append(set.long[key], longTerm{term: term, word: slices.Clone(word), stem: slices.Clone(stem)})
 		}
 	})
 	return set
@@ -188,6 +227,22 @@ func longCyrillic(stem []byte) bool {
 	return unicode.Is(unicode.Cyrillic, first) && utf8.RuneCount(stem) >= slackRunes
 }
 
+// firstRunes is the first n runes of b.
+func firstRunes(b []byte, n int) []byte {
+	end := 0
+	for ; n > 0 && end < len(b); n-- {
+		_, size := utf8.DecodeRune(b[end:])
+		end += size
+	}
+	return b[:end]
+}
+
+// candidates are the long query terms a long stem can be a form of: one starts the other, so both
+// start with the same slackRunes runes. Their number does not grow with the query's length.
+func (set termSet) candidates(stem []byte) []longTerm {
+	return set.long[string(firstRunes(stem, slackRunes))]
+}
+
 // find returns the query term a document's word stands for.
 func (set termSet) find(word, stem []byte) (int, bool) {
 	if term, ok := set.full[string(stem)]; ok {
@@ -196,7 +251,7 @@ func (set termSet) find(word, stem []byte) (int, bool) {
 	if len(set.long) == 0 || len(stem) < 2*slackRunes || !longCyrillic(stem) {
 		return 0, false
 	}
-	for _, t := range set.long {
+	for _, t := range set.candidates(stem) {
 		short, long := t.stem, stem
 		if len(short) > len(long) {
 			short, long = long, short

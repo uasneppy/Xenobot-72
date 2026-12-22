@@ -16,6 +16,7 @@ var common = func() map[string]struct{} {
 }()
 
 const ukCommon = `
+	серйозно серьйозно даєш капець капєць жесть короч коротше красава красавчик молодець молодці чекайте прикинь прикиньте реально реал блін офігіти офігенно треш жах ого ух нічосе
 	або аби авжеж адже але ані ось аж без біля був була було були буду будеш буде будемо будете будуть бути
 	вам вами вас ваш ваша ваше ваші вашого вашу вже весь взагалі вона вони воно від він вас все всю всього
 	всіх всім всіма всюди вся всі втім вчора где геть гаразд годі давай давайте дали далі два дві де декілька
@@ -32,14 +33,13 @@ const ukCommon = `
 	трохи багато мало більше менше більш менш краще гірше швидко повільно завжди інколи іноді часом рідко
 	ніколи зараз потім згодом нарешті спочатку спершу знову знов ще вже скоро незабаром сьогодні завтра
 	післязавтра вчора позавчора вранці вдень ввечері увечері вночі годині година хвилина хвилинку секунду
-	тиждень тижня вихідні вихідних понеділок вівторок середа середу четвер пятницю пятниця субота суботу неділя
-	неділю обід обіду обідом сніданок вечеря вечерю ранок ранку вечір вечора день дня дні днів ніч ночі
+	ранок ранку вечір вечора день дня дні днів ніч ночі
 	дякую дякуємо дяки спасибі добре добрий доброго добра доброї доброму добраніч привіт привітик вітаю вітання
 	бувай бувайте па-па будь ласка прошу вибач вибачте перепрошую ладно окей норм нормально супер клас класно
 	чудово круто гарно гарний гарна гарне гарних гарного погано поганий смачно смачного страшно страшного
 	страшне жарт жартую жарти смішно весело сумно шкода жаль цікаво дивно правда неправда точно згоден згодна
 	люди людей людям людина хлопці дівчата друзі всім народ пане пані
-	справи справа справ робота роботу роботі роботи як який яка яке які якщо якось якийсь якась якесь якісь
+	справи справа справ як який яка яке які якщо якось якийсь якась якесь якісь
 	щось якраз десь колись кудись звідки звідси звідти сюди туди тудою навіщо нащо чому отож еге угу ага нє ні
 	йти йду йдеш йде йдемо йдете йдуть іти іду ідеш іде ідемо ідуть пішов пішла пішли піду підеш піде підемо
 	підуть ходити ходжу ходиш ходить ходимо ходять ходив ходила ходили їхати їду їдеш їде їдемо їдуть поїхав
@@ -61,13 +61,14 @@ const ukCommon = `
 	дати дам даси дасть дамо дав дала дали дай дайте брати беру береш бере візьму візьми взяв взяла взяли
 	стати стану стане почати почав почала почали давайте чекати чекаю чекаємо чекай зачекай
 	буває було бувало вийти вийшло вийде виходить гуляти гуляю гуляємо гуляли погуляти погуляємо
-	спати сплю спиш їсти їм їси поїв поїла пити пю жити живу працювати працюю працюєш
+	їсти їм їси поїв поїла пити пю жити живу
 	питати питаю питання питанням запитати відповісти відповідь допомогти допоможіть допоможе
 	переживай переживайте хвилюйся розумію розумієш зрозуміло зрозумів зрозуміла памятаю памятаєш нагадай
-	люблю любиш подобається вдома дома додому скоро тут
+	люблю любиш подобається скоро тут
 `
 
 const ruCommon = `
+	серьезно серьёзно даешь даёшь капец жесть короч красава красавчик молодец молодцы подождите прикинь прикиньте реально блин офигеть офигенно треш ваще ничосе прям ого чекайте
 	без более будет будем будешь будете будут буду бывает был была были было быть вам вами вас ваш ваша ваше
 	ваши вдруг ведь весь вместе вместо вне во вокруг вообще вот впрочем все всегда всего всем всеми всех всю
 	вся где говорил говорят даже два две для его ее ей ему если есть еще ещё же зачем здесь знаю из-за или им
@@ -80,10 +81,10 @@ const ruCommon = `
 	теперь то тобой тогда того тоже только том тот тут ты уже хоть чего чей чем через что чтобы чтоб чуть эти
 	этим этих это этого этой этом этот эту
 	спасибо пожалуйста хорошо хороший хорошая хорошее хороших плохо доброе доброго доброй здравствуйте
-	здравствуй привет приветик пока утро утра вечер вечера ночи день дня дни неделя выходные выходных вчера
+	здравствуй привет приветик пока утро утра вечер вечера ночи день дня дни вчера
 	завтра послезавтра утром вечером днем ночью отлично классно круто супер нормально окей ладно конечно
 	смешно весело грустно жаль интересно странно правда точно согласен согласна вкусно страшно страшного шутка
-	шучу шутки люди людей людям ребята друзья народ дела дело работа работу работе работы кажется казалось
+	шучу шутки люди людей людям ребята друзья народ дела дело кажется казалось
 	наверное возможно действительно вроде типа короче значит кстати например вообще-то немного большое большой
 	очень-то быстро медленно часто редко давно недавно всё кое
 	идти иду идешь идет идем идете идут пошел пошла пошли пойду пойдешь пойдет пойдем ходить хожу ходит ходим
@@ -100,12 +101,13 @@ const ruCommon = `
 	сделал сделала сделали могу можешь можем можете могут мог могла могли смогу сможешь сможет
 	иметь имею дать дам дашь даст дадим дал дала дали дай дайте давай давайте брать беру берешь возьму возьми
 	взял взяла взяли стать стану станет начать начал начала ждать жду ждем жди подожди
-	гулять гуляю гуляем гуляли погулять спать сплю есть ешь пить пью жить живу работать работаю
+	гулять гуляю гуляем гуляли погулять есть ешь пить пью жить живу
 	спросить вопрос вопросы ответить ответ помочь помогите поможет переживай волнуйся понимаю понимаешь
-	понятно понял поняла помню помнишь напомни люблю любишь нравится дома домой
+	понятно понял поняла помню помнишь напомни люблю любишь нравится
 `
 
 const enCommon = `
+	damn omg wtf dude bro crazy insane awesome amazing literally bruh
 	about above across after again against ago all almost along already also although always among and another
 	any anybody anyone anything anyway anywhere are aren't around ask asked away back bad basically because
 	been before being below best better between big bit both but came can can't cannot care come comes coming
@@ -124,10 +126,10 @@ const enCommon = `
 	than thank thanks that the their theirs them themselves then there there's therefore these they they're
 	thing things think thinking this those though thought through thus time today together told tomorrow
 	tonight too took totally tried try trying two under until upon use used very wait want wanted wants was
-	wasn't way week weekend well went were weren't what whatever when whenever where whether which while who
-	whoever whole whom whose why will with within without won't wonder work working works would wouldn't wow
+	wasn't way well went were weren't what whatever when whenever where whether which while who
+	whoever whole whom whose why will with within without won't wonder would wouldn't wow
 	wrong yeah year yes yesterday yet you you're your yours yourself yourselves yep later see welcome bye
-	remember remind write wrote written walk eat drink sleep home joke joking seriously actually anymore
+	remember remind write wrote written walk eat drink joke joking seriously actually anymore
 `
 
 const esCommon = `
@@ -140,7 +142,7 @@ const esCommon = `
 	nosotros nuestra nuestro nunca otra otro para pero poco podemos poder podría por porque pues puede pueden
 	puedes puedo que qué querer quien quién quiero quieres sabe saber sabes salud saludos según ser siempre
 	sin sino sobre solo sólo somos son soy sus también tampoco tan tanto tarde tengo tiene tienen tienes toda
-	todavía todo todos trabajo tus tuyo una unas uno unos usted ustedes vale vamos van vas vaya veces ver
+	todavía todo todos tus tuyo una unas uno unos usted ustedes vale vamos van vas vaya veces ver
 	verdad vez voy vosotros ayer jaja genial vale perdón favor adiós chao decir digo dice dices sé creer
 `
 
@@ -152,21 +154,21 @@ const frCommon = `
 	lui mais malgré mec merci mes mieux moi moins mon même nos notre nous nouveau oui par parce pas pendant
 	peu peut peux plus plutôt pour pourquoi pouvez pouvoir presque puis quand que quel quelle quelque
 	quelqu'un quelques qui quoi rien sais sait salut sans savoir sera serait ses soir sois sommes son sont
-	sous suis sur tant tard tellement tes toi ton toujours tous tout toute toutes travail très trop tu une
+	sous suis sur tant tard tellement tes toi ton toujours tous tout toute toutes très trop tu une
 	vais vas venir vers veut veux vie viens voici voilà voir vois vos votre vouloir vous vraiment vrai
 	c'est j'ai j'en n'est d'accord désolé plaît demain salut coucou super génial crois pense
 `
 
 const ptCommon = `
 	agora ainda além algo alguém algum alguma ali antes aos apenas aqui assim até bem boa boas bom bons cada
-	casa certo coisa coisas com como contra dar das dela dele delas deles depois desde deu dia dias dizer digo
+	certo coisa coisas com como contra dar das dela dele delas deles depois desde deu dia dias dizer digo
 	disse dos duas dois ela elas ele eles então entre era eram essa essas esse esses esta está estamos estão
 	estar estas estás este estes estou fazer faz faço fez fica ficar foi foram gente hoje isso isto lhe lhes
 	mais mas mesmo meu meus minha minhas muito muita muitos não nada nas nem nenhum ninguém noite nos nós
 	nossa nosso num numa nunca obrigado obrigada olá onde ontem outra outro outros para pela pelo pode podem
 	poder pois por porque pouco preciso qual quais quando quanto quase que quem quer quero sabe saber sei
 	sem sempre sendo ser será seu seus sim sobre sua suas também tão tarde tem temos tenho ter teu teve tinha
-	toda todas todo todos trabalho tua tudo uma umas uns vai vamos vão vem vendo ver vez vezes você vocês vou
+	toda todas todo todos tua tudo uma umas uns vai vamos vão vem vendo ver vez vezes você vocês vou
 	amanhã valeu beleza tchau desculpa favor acho achar pensar penso falar falo falou
 `
 
@@ -175,7 +177,7 @@ const idCommon = `
 	bahwa baik banyak baru bawah beberapa begini begitu belum benar berapa besok biar bila bisa boleh bukan
 	buat cuma dalam dan dapat dari dengan depan dia dong dulu enak gak gimana halo hanya harus hari ingin
 	ini itu jadi jangan jika juga kalau kalian kami kamu kan kapan karena kasih kayak kemarin kembali kenapa
-	kepada kerja ketika kita lagi lain lalu lebih lewat maaf maka malam mana masih mau memang mereka mungkin
+	kepada ketika kita lagi lain lalu lebih lewat maaf maka malam mana masih mau memang mereka mungkin
 	nah nanti nggak orang pada pagi paling para pasti perlu pernah saja saat sama sambil sampai sana sangat
 	saya sebab sebelum sebuah sedang sedikit sejak sekali sekarang selalu selamat seluruh semua sendiri
 	seperti sering setelah setiap siang siapa sih sini sore suatu sudah supaya tadi tahu tak tanpa tapi
@@ -185,7 +187,7 @@ const idCommon = `
 
 const hiCommon = `
 	अगर अच्छा अच्छी अपना अपनी अपने अब अभी आज आया आप आपका आपकी आपके इन इस इसका इसके इसमें इसलिए उन उस उसका उसकी उसके
-	ऐसा ऐसे एक ओर और कई कब कभी कम कर करके करता करती करते करना करने करें करो कल कहा कहाँ कहता कहते काम का कि किया
+	ऐसा ऐसे एक ओर और कई कब कभी कम कर करके करता करती करते करना करने करें करो कल कहा कहाँ कहता कहते का कि किया
 	किस किसी की कुछ के को कोई कौन क्या क्यों गई गए गया चाहिए जब जहाँ जा जाता जाते जाने जैसा जैसे जो ज्यादा
 	तक तब तरह तुम तुम्हारा तुम्हें तो था थी थे दिन दिया दो दोनों धन्यवाद नमस्ते नहीं ने पर पहले पास
 	फिर बस बहुत बाद बार बात भी मगर मुझे मुझको में मेरा मेरी मेरे मैं यदि यह यहाँ या यही ये रहा रही रहे

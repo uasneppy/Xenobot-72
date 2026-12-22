@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestTokens(t *testing.T) {
@@ -64,13 +63,17 @@ func TestRankSmallTalkFindsNothing(t *testing.T) {
 		"спасибо, хорошо", "добрий ранок, дякуємо", "what is that, please tell me",
 		"Дякую, добре", "thanks, that is good!", "Привіт! Як справи?", "спасибо большое", "Доброго ранку всім",
 		"what do you think about this?", "gracias, muy bien", "добре, дуже дякую",
-		"нічого страшного", "мені здається це жарт", "потім напишу", "ну що, як робота?", "пішли гуляти", "смачно!",
-		"тільки після обіду, тобто завжди", "вообще ничего, только потом", "кажется, это шутка",
+		"нічого страшного", "мені здається це жарт", "потім напишу", "пішли гуляти", "смачно!",
+		"тільки після того, тобто завжди", "вообще ничего, только потом", "кажется, это шутка",
 		"because only after something, never before", "I don't know, we're going now", "it's always like that",
 		// Ten more.
-		"ну не знаю, подивимось", "я вже вдома, скоро буду", "та ладно, не переживай", "всім гарних вихідних!",
+		"ну не знаю, подивимось", "я вже тут, скоро буду", "та ладно, не переживай", "всім гарного дня!",
 		"давайте завтра поговоримо", "ребята, кто сегодня идет?", "сейчас гляну и напишу", "see you later, take care",
 		"can anyone help me with this?", "that's so funny, I can't even", "no sé, creo que sí", "je ne sais pas du tout",
+		// Fillers.
+		"серйозно? ну ти даєш", "капець, жесть", "короч, красава, молодець", "чекайте, прикинь", "реально, капець якийсь",
+		"серьезно? ну ты даёшь", "капец, жесть, офигеть", "короче, молодец, красавчик", "подождите, прикинь", "блин, ваще треш",
+		"omg dude, that's crazy", "damn bro, awesome",
 	}
 	for _, query := range phrases {
 		if got := Rank(query, phrases); len(got) != 0 {
@@ -92,6 +95,19 @@ func TestRankNameForms(t *testing.T) {
 		{"Івана", "поїхали з Іваном", true},
 		{"Марк", "кіт у Марка", true},
 		{"Иван", "встретил Ивана", true},
+		// An instrumental ending of two letters is dropped as a pair.
+		{"Анна", "пішов з Анною", true},
+		{"Катя", "гуляв з Катею", true},
+		{"Катя", "у Катей нет", true},
+		{"Таня", "з Танею", true},
+		{"Саша", "з Сашею", true},
+		{"Саша", "с Сашей", true},
+		{"Дима", "с Димой", true},
+		{"Юлія", "з Юлією", true},
+		{"Юлия", "с Юлией", true},
+		{"Юрій", "з Юрієм", true},
+		{"Юрий", "с Юрием", true},
+		{"Артем", "бачив Артема", true},
 		// 3 runes are too short to lose the vowel: these stay apart.
 		{"Оля", "привітай Олю", false},
 		{"кіт", "ходили в кіно", false},
@@ -112,6 +128,18 @@ func TestRankNameForms(t *testing.T) {
 		// A common word is one only as typed: a word that merely shares its stem is not.
 		{"вечірка", "буде вечірка", true},
 		{"добрива", "купив добрива", true},
+		// Days, meals, work, home and sleep are what a recall question turns on.
+		{"а що в суботу?", "субота: їдемо на озеро", true},
+		{"що з обідом?", "обід о другій", true},
+		{"коли вечеря?", "вечерю перенесли", true},
+		{"ну що, як робота?", "знайшов нову роботу", true},
+		{"а на вихідні?", "на вихідних ремонт", true},
+		{"за тиждень", "через тиждень здаємо", true},
+		{"что на работе?", "на работе аврал", true},
+		{"what about sleep?", "no sleep last night", true},
+		{"anything about work?", "work starts at nine", true},
+		{"et le travail ?", "le travail avance", true},
+		{"o trabalho", "trabalho novo", true},
 	} {
 		if got := len(Rank(tc.query, []string{tc.doc})) > 0; got != tc.want {
 			t.Errorf("Rank(%q, %q) matched = %v, want %v", tc.query, tc.doc, got, tc.want)
@@ -177,21 +205,34 @@ func bigDocs() []string {
 	return docs
 }
 
-// The target is 50 ms without the race detector (see BenchmarkRank); the bound here is loose so
-// that a slow, instrumented CI runner never fails it, while a quadratic mistake still does.
-func TestRankSpeed(t *testing.T) {
-	docs := bigDocs()
-	best := time.Hour
-	for range 3 {
-		start := time.Now()
-		if len(Rank("коли зустріч на площі?", docs)) != len(docs) {
-			t.Fatal("expected every document to match")
-		}
-		best = min(best, time.Since(start))
+// longWord is one of 1000 long Cyrillic words whose first 6 runes all differ.
+func longWord(i int) string {
+	syllables := []string{"ба", "ве", "ги", "до", "жу", "зя", "ки", "ло", "му", "не"}
+	return syllables[i%10] + syllables[i/10%10] + syllables[i/100%10] + "ування"
+}
+
+// longText is n runes of long words, starting at the word first.
+func longText(first, n int) string {
+	var b strings.Builder
+	for i := first; b.Len() < 2*n; i++ {
+		b.WriteString(longWord(i%1000) + " ")
 	}
-	t.Logf("Rank over %d documents: %v", len(docs), best)
-	if best > time.Second {
-		t.Fatalf("Rank took %v", best)
+	return string([]rune(b.String())[:n])
+}
+
+// A long query must not make each document word cost more: the query stems a word is compared with
+// are only those that start like it. The time itself is measured by the benchmarks, because a wall
+// clock limit fails on a loaded runner.
+func TestRankLongQueryLookup(t *testing.T) {
+	short, long := queryTerms(longWord(7)), queryTerms(longText(0, 4000))
+	if len(long.full) < 300 {
+		t.Fatalf("the long query has %d terms", len(long.full))
+	}
+	for i := range 1000 {
+		stem := []byte(Tokens(longWord(i))[0])
+		if got, one := len(long.candidates(stem)), len(short.candidates(stem)); got > 1 || one > 1 {
+			t.Fatalf("%s is compared with %d stems of the long query and %d of the short one", longWord(i), got, one)
+		}
 	}
 }
 
@@ -200,5 +241,17 @@ func BenchmarkRank(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		Rank("коли зустріч на площі?", docs)
+	}
+}
+
+func BenchmarkRankLongQuery(b *testing.B) {
+	docs := make([]string, 2000)
+	for i := range docs {
+		docs[i] = longText(i, 1200)
+	}
+	query := longText(0, 4000)
+	b.ReportAllocs()
+	for b.Loop() {
+		Rank(query, docs)
 	}
 }
