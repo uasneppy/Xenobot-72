@@ -365,7 +365,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   New exports write `bot_name` Xenobot-72 (`NewBackupFormat`); `BackupFormat.Validate` only requires a non-empty name and must never
   compare it with a constant, so exports made under an earlier bot name keep importing (`TestBackupImportToleratesEarlierBotName`).
 - Edited messages and one punishment per message (`moderation_once.go`, Phase 52): the blacklist watcher and the AI spam
-  filter also handle edits (`SetAllowEdited(true)`); antiflood, `/filter`, chat features and the forward blocklist do not. An
+  filter also handle edits (`SetAllowEdited(true)`; so does the raid AI watcher, for the picture switch only); antiflood, `/filter`, chat features and the forward blocklist do not. An
   edit of a message older than `deletionDropAge` (47 h) is ignored. Exemptions are judged at the edit with the chat and user
   passed explicitly (`chat_status` context lookups read new messages only). The blacklist and the forward blocklist take
   `modClaimPunish(chat, raidAIItemKey(msg), edited)` right before the warn or before `escalate`, after every other check, so
@@ -398,8 +398,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   removal, notice, record); the message dump gets nothing. Right before it deletes, the worker reads the switches again and the member
   with `memberDeletionExempt` (approved, administrator or unknown: spared). The join list
   (`raidJoinSettings`) is written while the switch is on even with every raid trigger off. A captioned picture parks the room
-  memory on a `moderationHold` (a message can have two: `deferModerated` waits for all). Only the first item of an album is
-  judged. The switch is in no backup and not copied.
+  memory on a `moderationHold` (a message can have two: `deferModerated` waits for all). Only the first new item of an album is
+  judged. The switch is in no backup and not copied. Edits: the group `2` watcher takes edited messages too, for this switch
+  alone (`noRaid`, same members, judged at the edit, nothing older than `deletionDropAge`; an edited text is ignored). An
+  edited album item skips the album gate, and the picture last judged per message (`xenobot:mod:pic:{<chat>}:<msg>`, 48 h)
+  is not sent again (`TestAISpamPicturesEdited`).
 - The forward blocklist watcher (`staff_forwardblock_watch.go`, quick task 261113-tjj) is registered by `LoadStaff` at group
   `-9` (`staffForwardBlockGroup`, the only free group below 12) through `handlers.NewMessage(forwardBlockFilter, ...)` with no
   setter (new messages only: no edits, channel posts or bot senders), and is the only handler of that group, so never add a

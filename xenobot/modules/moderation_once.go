@@ -93,6 +93,34 @@ func modViewForget(chatID, msgID int64) {
 	rdb.Del(ctx, modViewKey(chatID, msgID))
 }
 
+func modPictureKey(chatID, msgID int64) string {
+	return "xenobot:mod:pic:{" + strconv.FormatInt(chatID, 10) + "}:" + strconv.FormatInt(msgID, 10)
+}
+
+// modPictureRemember notes the picture the image check last judged for the message.
+func modPictureRemember(chatID, msgID int64, uniqueID string) {
+	rdb := modRedisClient()
+	if rdb == nil || uniqueID == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
+	defer cancel()
+	rdb.Set(ctx, modPictureKey(chatID, msgID), uniqueID, modStateTTL)
+}
+
+// modPictureJudged reports whether uniqueID is the picture last judged for the message. Without
+// Redis or on a Redis error it is not.
+func modPictureJudged(chatID, msgID int64, uniqueID string) bool {
+	rdb := modRedisClient()
+	if rdb == nil || uniqueID == "" {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
+	defer cancel()
+	judged, err := rdb.Get(ctx, modPictureKey(chatID, msgID)).Result()
+	return err == nil && judged == uniqueID
+}
+
 // modIsEdit reports whether the update is an edited message.
 func modIsEdit(ctx *ext.Context) bool {
 	return ctx != nil && ctx.Update != nil && ctx.EditedMessage != nil

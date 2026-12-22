@@ -202,15 +202,6 @@ func TestAISpamPicturesNeverSent(t *testing.T) {
 		env.sendMedia(u, gotgbot.Message{Photo: photoNamed(fmt.Sprintf("never%d", i))})
 	}
 
-	// An edit of a new member's photo is not sent.
-	newcomer := env.newMembers(1, time.Hour)[0]
-	id := env.updateID()
-	edited := &gotgbot.Message{MessageId: id, Date: time.Now().Unix(), Chat: env.chat, From: &newcomer, Photo: photoNamed("never-edit")}
-	if err := env.dispatcher.ProcessUpdate(env.bot, &gotgbot.Update{UpdateId: id, EditedMessage: edited}, nil); err != nil {
-		t.Fatalf("ProcessUpdate: %v", err)
-	}
-	env.settleAI()
-
 	// A group that counts a week of newcomers for its raid check still sends nothing for this switch
 	// after 24 hours.
 	if err := advthresholds.SetField(context.Background(), env.chat.Id, advthresholds.FieldRaidRecentHours, 168, 1); err != nil {
@@ -326,6 +317,128 @@ func TestAISpamPicturesTrail(t *testing.T) {
 	})
 }
 
+// deliverPicture runs msg from user through the dispatcher with the date it carries, now when it
+// carries none, as an edit when edited, waits for the checks and returns the message ID.
+func (e *raidAIImageEnv) deliverPicture(user gotgbot.User, msg gotgbot.Message, edited bool) int64 {
+	e.t.Helper()
+	id := e.updateID()
+	if msg.MessageId == 0 {
+		msg.MessageId = id
+	}
+	if msg.Date == 0 {
+		msg.Date = time.Now().Unix()
+	}
+	msg.Chat, msg.From = e.chat, &user
+	update := &gotgbot.Update{UpdateId: id, Message: &msg}
+	if edited {
+		msg.EditDate = time.Now().Unix()
+		update = &gotgbot.Update{UpdateId: id, EditedMessage: &msg}
+	}
+	if err := e.dispatcher.ProcessUpdate(e.bot, update, nil); err != nil {
+		e.t.Fatalf("ProcessUpdate: %v", err)
+	}
+	e.settleAI()
+	return msg.MessageId
+}
+
+// With the picture switch on an edit that carries a picture is judged like a new one, for the same
+// members. It never counts toward a lockdown.
+func TestAISpamPicturesEdited(t *testing.T) {
+	setup := func(t *testing.T) (*raidAIImageEnv, gotgbot.User) {
+		env := newPictureEnv(t)
+		pictureSwitches(t, env.chat.Id, true, true)
+		env.answerProbability(0.1)
+		return env, env.newMembers(1, time.Hour)[0]
+	}
+	// wantEdit sends the edit with a spam verdict and checks what it cost.
+	wantEdit := func(t *testing.T, env *raidAIImageEnv, user gotgbot.User, msg gotgbot.Message, requests int, deleted ...int64) {
+		t.Helper()
+		env.answerProbability(0.95)
+		env.deliverPicture(user, msg, true)
+		if got := env.claudeRequests(); got != requests {
+			t.Errorf("provider requests = %d, want %d", got, requests)
+		}
+		var want []string
+		for _, id := range deleted {
+			want = append(want, strconv.FormatInt(id, 10))
+		}
+		if got := env.deletedIDs(); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("deleted = %v, want %v", got, want)
+		}
+		env.wantVerdictItems(0)
+	}
+
+	t.Run("a clean photo edited into spam", func(t *testing.T) {
+		env, member := setup(t)
+		msg := gotgbot.Message{Photo: photoNamed("edit-clean")}
+		msg.MessageId = env.deliverPicture(member, msg, false)
+		msg.Photo = photoNamed("edit-spam")
+		wantEdit(t, env, member, msg, 2, msg.MessageId)
+		autoRows(t, env.chat.Id, member.Id, "delete aispam ai 0")
+	})
+
+	t.Run("a text edited into a spam picture", func(t *testing.T) {
+		env, member := setup(t)
+		msg := gotgbot.Message{Text: "hello"}
+		msg.MessageId = env.deliverPicture(member, msg, false)
+		msg.Text, msg.Photo = "", photoNamed("edit-from-text")
+		wantEdit(t, env, member, msg, 1, msg.MessageId)
+	})
+
+	t.Run("an unchanged picture is not sent again", func(t *testing.T) {
+		env, member := setup(t)
+		msg := gotgbot.Message{Photo: photoNamed("edit-same")}
+		msg.MessageId = env.deliverPicture(member, msg, false)
+		// The verdict cache lives an hour, shorter than a member stays new.
+		env.redis.Del(raidAIVerdictCachePrefix + "uedit-same")
+		msg.Caption = "see www.example.com"
+		wantEdit(t, env, member, msg, 1)
+	})
+
+	t.Run("an album item is not swallowed by the album gate", func(t *testing.T) {
+		env, member := setup(t)
+		first := env.deliverPicture(member, gotgbot.Message{Photo: photoNamed("edit-a1"), MediaGroupId: "edited"}, false)
+		msg := gotgbot.Message{Photo: photoNamed("edit-a2"), MediaGroupId: "edited"}
+		msg.MessageId = env.deliverPicture(member, msg, false)
+		msg.Photo = photoNamed("edit-a2-spam")
+		wantEdit(t, env, member, msg, 2, first, msg.MessageId)
+	})
+
+	t.Run("an old message is ignored", func(t *testing.T) {
+		env, member := setup(t)
+		msg := gotgbot.Message{MessageId: 5, Date: time.Now().Add(-48 * time.Hour).Unix(), Photo: photoNamed("edit-old")}
+		wantEdit(t, env, member, msg, 0)
+	})
+
+	t.Run("an admin, an approved or an established member is not sent", func(t *testing.T) {
+		env, approved := setup(t)
+		if err := approvals.AddApprovedUser(env.chat.Id, approved.Id, 1, "test"); err != nil {
+			t.Fatalf("AddApprovedUser: %v", err)
+		}
+		t.Cleanup(func() { db.DB.Where("chat_id = ?", env.chat.Id).Delete(&models.ApprovedUsers{}) })
+		seedRecentJoin(env.lockdownEnv, env.admin.Id, time.Hour)
+		lastWeek := env.newJoiner("LastWeek")
+		seedJoinedIn(t, env.chat.Id, lastWeek.Id, 7*24*time.Hour)
+		for i, user := range []gotgbot.User{env.admin, approved, lastWeek, env.newJoiner("Established")} {
+			wantEdit(t, env, user, gotgbot.Message{MessageId: int64(10 + i), Photo: photoNamed(fmt.Sprintf("edit-no%d", i))}, 0)
+		}
+	})
+
+	t.Run("an edited text stays out of the raid text check", func(t *testing.T) {
+		env := newPictureEnv(t)
+		member := env.newMembers(1, time.Hour)[0]
+		key := raidKey(env.chat.Id, raidPartAIRepeat+":"+strconv.FormatInt(member.Id, 10))
+		env.deliverPicture(member, gotgbot.Message{Text: "read this long text please"}, true)
+		if env.redis.Exists(key) {
+			t.Error("the edited text was recorded for the raid check")
+		}
+		env.deliverPicture(member, gotgbot.Message{Text: "read this long text please"}, false)
+		if !env.redis.Exists(key) {
+			t.Error("the new text was not recorded, so this test proves nothing")
+		}
+	})
+}
+
 // A deleted picture leaves the Message log, like a text the filter deletes.
 func TestAISpamPicturesForgetsTheLog(t *testing.T) {
 	withChatProviders(t, true, true, false)
@@ -343,6 +456,15 @@ func TestAISpamPicturesForgetsTheLog(t *testing.T) {
 	env.settleAI()
 	if forgotten, err := chatSummaryAIForgotten(context.Background(), client, env.chat.Id, id); err != nil || !forgotten {
 		t.Errorf("tombstone of %d = %v, %v", id, forgotten, err)
+	}
+	env.answerProbability(0.1)
+	msg := gotgbot.Message{Photo: photoNamed("forget-clean")}
+	msg.MessageId = env.deliverPicture(member, msg, false)
+	env.answerProbability(0.95)
+	msg.Photo = photoNamed("forget-edited")
+	env.deliverPicture(member, msg, true)
+	if forgotten, err := chatSummaryAIForgotten(context.Background(), client, env.chat.Id, msg.MessageId); err != nil || !forgotten {
+		t.Errorf("tombstone of the edited %d = %v, %v", msg.MessageId, forgotten, err)
 	}
 }
 

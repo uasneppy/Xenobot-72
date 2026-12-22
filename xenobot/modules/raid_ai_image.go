@@ -280,6 +280,11 @@ func raidAIApplyImageVerdict(ctx context.Context, job raidAIJob, result raidAIIm
 	spam := result.probability >= bar
 	remove := job.deletePicture && result.probability >= max(bar, aispamPictureBar) &&
 		raidAIPictureStillDue(ctx, job)
+	// A kept or deleted picture needs no second look when its message is edited. One spared for
+	// another reason does.
+	if job.deletePicture && (remove || result.probability < max(bar, aispamPictureBar)) {
+		modPictureRemember(job.chat.Id, job.messageID, job.media.FileUniqueID)
+	}
 	log.WithFields(fields).WithFields(log.Fields{
 		"decision":    aispamDecisionName(spam),
 		"probability": result.probability,
@@ -322,10 +327,11 @@ func raidAIPictureStillDue(ctx context.Context, job raidAIJob) bool {
 
 // raidAIAlbumFirst lets the first photo of an album through and drops the rest: an album is
 // judged once (its item key is g:<media_group_id>, one item for the burst count). A message
-// outside an album passes. A dropped photo counts as cached; a Redis error is no verdict.
+// outside an album passes, and so does an edit, which carries a picture the gate did not see. A
+// dropped photo counts as cached; a Redis error is no verdict.
 func raidAIAlbumFirst(client *redis.Client, job raidAIJob) bool {
 	group, isAlbum := strings.CutPrefix(job.itemKey, "g:")
-	if !isAlbum {
+	if !isAlbum || job.edited {
 		return true
 	}
 	ctx, cancel := context.WithTimeout(cache.Context, raidRedisTimeout)
@@ -348,7 +354,7 @@ func raidAIAlbumFirst(client *redis.Client, job raidAIJob) bool {
 // gate. Best effort: a failed delete leaves the gate to expire.
 func raidAIAlbumRelease(client *redis.Client, job raidAIJob) {
 	group, isAlbum := strings.CutPrefix(job.itemKey, "g:")
-	if !isAlbum {
+	if !isAlbum || job.edited {
 		return
 	}
 	ctx, cancel := context.WithTimeout(cache.Context, raidRedisTimeout)

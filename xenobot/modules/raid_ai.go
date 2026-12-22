@@ -217,9 +217,11 @@ type raidAIJob struct {
 	media       *raidAIMedia
 
 	// The rest belongs to image jobs. noRaid is set when the raid trigger did not ask (only the
-	// picture switch did), so the verdict counts toward no lockdown. deletePicture lets the verdict
+	// picture switch did), so the verdict counts toward no lockdown. edited is an edit, which the album
+	// gate does not stop. deletePicture lets the verdict
 	// delete the message of member; hold parks the room-memory capture of its caption until then.
 	noRaid        bool
+	edited        bool
 	deletePicture bool
 	member        gotgbot.User
 	threadID      int64
@@ -239,7 +241,9 @@ func (m moduleStruct) raidAIWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 // raidAIWatch applies the candidate rules of D-01 and D-02 to one message, cheapest first
 // (the way raidFloodCountUpdate orders its checks): the chat type, the sender's shape, and
 // the item, which sends a text to the text rules and a photo, GIF, sticker or video to the
-// image rules. A caption is never judged here: it belongs to /aispam.
+// image rules. A caption is never judged here: it belongs to /aispam. An edit is judged only for
+// the picture switch: its text is never a raid candidate, and an edit of a message too old to
+// delete is ignored.
 func raidAIWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	chat := ctx.EffectiveChat
 	if chat == nil || chat.Type != "supergroup" {
@@ -250,11 +254,13 @@ func raidAIWatch(b *gotgbot.Bot, ctx *ext.Context) {
 		return
 	}
 	msg := ctx.EffectiveMessage
-	if msg == nil {
+	if msg == nil || modStaleEdit(ctx) {
 		return
 	}
 	if msg.Text != "" {
-		raidAIWatchText(b, ctx, chat, userID, msg)
+		if !modIsEdit(ctx) {
+			raidAIWatchText(b, ctx, chat, userID, msg)
+		}
 		return
 	}
 	if media, ok := raidAIMediaRef(msg); ok {
@@ -330,7 +336,8 @@ func raidAIWatchText(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userI
 // and nothing leaves, D-11, D-21), Redis, the settings, the candidate script with an empty
 // hash (so only "is the sender new" is asked and nothing is recorded), the carve-outs, then
 // the enqueue. The media job carries no caption or text, so none can reach the provider
-// (D-12).
+// (D-12). An edit is asked for by the picture switch alone, and not at all while the picture it
+// carries is the one last judged for the message.
 func raidAIWatchImage(
 	b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userID int64, msg *gotgbot.Message, media raidAIMedia,
 ) {
@@ -342,7 +349,11 @@ func raidAIWatchImage(
 		return
 	}
 
-	countRaid, deletePicture := raidAIImageAskedBy(client, chat.Id, userID)
+	edited := modIsEdit(ctx)
+	if edited && modPictureJudged(chat.Id, msg.MessageId, media.FileUniqueID) {
+		return
+	}
+	countRaid, deletePicture := raidAIImageAskedBy(client, chat.Id, userID, edited)
 	if !countRaid && !deletePicture {
 		return
 	}
@@ -358,6 +369,7 @@ func raidAIWatchImage(
 		itemKey:   raidAIItemKey(msg),
 		media:     &media,
 		noRaid:    !countRaid,
+		edited:    edited,
 	}
 	if deletePicture {
 		job.deletePicture = true
@@ -368,7 +380,8 @@ func raidAIWatchImage(
 		if msg.IsTopicMessage {
 			job.threadID = msg.MessageThreadId
 		}
-		if msg.Caption != "" {
+		// The room memory sees new messages only, so an edit has nothing to hold.
+		if msg.Caption != "" && !edited {
 			job.hold = newModerationHold()
 		}
 	}
@@ -379,8 +392,9 @@ func raidAIWatchImage(
 
 // raidAIImageAskedBy says who wants one picture of userID judged: the raid trigger (the sender is
 // new by the group's own window) and the picture switch (the sender joined within 24 hours,
-// whatever that window is). Unreadable raid settings ask for nothing.
-func raidAIImageAskedBy(client *redis.Client, chatID, userID int64) (countRaid, deletePicture bool) {
+// whatever that window is). Unreadable raid settings ask for nothing, and the raid trigger never
+// asks about an edit.
+func raidAIImageAskedBy(client *redis.Client, chatID, userID int64, edited bool) (countRaid, deletePicture bool) {
 	settingsCtx, cancel := context.WithTimeout(context.Background(), raidSettingsTimeout)
 	settings, err := raidSettingsLookup(settingsCtx, chatID)
 	cancel()
@@ -388,7 +402,7 @@ func raidAIImageAskedBy(client *redis.Client, chatID, userID int64) (countRaid, 
 		log.Debugf("[RaidDetection] settings of chat %d could not be read, checking nothing: %v", chatID, err)
 		return false, false
 	}
-	countRaid = settings != nil && settings.AIEnabled
+	countRaid = !edited && settings != nil && settings.AIEnabled
 	deletePicture = aispamPicturesOn(context.Background(), chatID)
 	if !countRaid && !deletePicture {
 		return false, false
