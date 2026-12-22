@@ -238,7 +238,7 @@ func firstRunes(b []byte, n int) []byte {
 }
 
 // candidates are the long query terms a long stem can be a form of: one starts the other, so both
-// start with the same slackRunes runes. Their number does not grow with the query's length.
+// start with the same slackRunes runes. In ordinary text that is a term or two, however long the query.
 func (set termSet) candidates(stem []byte) []longTerm {
 	return set.long[string(firstRunes(stem, slackRunes))]
 }

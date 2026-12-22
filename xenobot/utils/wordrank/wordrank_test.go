@@ -234,6 +234,9 @@ func TestRankLongQueryLookup(t *testing.T) {
 			t.Fatalf("%s is compared with %d stems of the long query and %d of the short one", longWord(i), got, one)
 		}
 	}
+	if got := len(short.candidates([]byte(Tokens(longWord(7))[0]))); got != 1 {
+		t.Fatalf("the query's own word has %d candidates, want 1", got)
+	}
 }
 
 func BenchmarkRank(b *testing.B) {
