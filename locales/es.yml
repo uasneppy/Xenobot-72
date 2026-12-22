@@ -657,28 +657,28 @@ purges_help_msg: "*Solo administrador:*
 reports_help_msg: |-
   Todos somos personas ocupadas que no tenemos tiempo para monitorear nuestros grupos 24/7. ¿Pero cómo reaccionas si alguien en tu grupo está haciendo spam?
 
-  × /report `<razón>`: responder a un mensaje para reportarlo a los administradores.
+  • /report <code>&lt;razón&gt;</code>: responder a un mensaje para reportarlo a los administradores.
   - @admin: igual que /report pero no es un comando.
 
-  *Solo Administradores:*
-  × /reports `<on/off/yes/no>`: cambiar configuración de reporte, o ver estado actual.
+  <b>Solo Administradores:</b>
+  • /reports <code>&lt;on/off/yes/no&gt;</code>: cambiar configuración de reporte, o ver estado actual.
   - Si se hace en PM, cambia tu estado.
   - Si en un grupo, cambia el estado de ese grupo.
   • /reports <code>ping &lt;1-5&gt;</code> — cuántas personas distintas deben reportar un mensaje para que mencione a los admins.
-  × /reports `block` (solo vía respuesta): Bloquear a un usuario de usar /report o @admin.
-  × /reports `unblock` (solo vía respuesta): Desbloquear a un usuario de usar /report o @admin.
-  × /reports `showblocklist`: Verificar todos los usuarios bloqueados que no pueden usar /report o @admin.
+  • /reports <code>block</code> (solo vía respuesta): Bloquear a un usuario de usar /report o @admin.
+  • /reports <code>unblock</code> (solo vía respuesta): Desbloquear a un usuario de usar /report o @admin.
+  • /reports <code>showblocklist</code>: Verificar todos los usuarios bloqueados que no pueden usar /report o @admin.
 
   Para reportar a un usuario, simplemente responde a su mensaje con @admin o /report; Xenobot-72 entonces responderá con un mensaje indicando que los administradores han sido notificados.
   DEBES responder a un mensaje para reportar a un usuario; ¡no puedes usar @admin para etiquetar administradores sin razón!
 
-  *Tarjetas de reporte:*
+  <b>Tarjetas de reporte:</b>
   • Una tarjeta por mensaje reportado, con cuántas personas lo reportaron. Menciono a los admins una vez, cuando son tantas como indica /reports <code>ping</code> (1 por defecto).
   • Un miembro puede reportar 3 veces cada 10 minutos.
   • Botones: <b>Silenciar 1h</b>, <b>Advertir</b>, <b>Expulsar</b>, <b>Banear</b> y <b>Eliminar Mensaje</b> hacen eso, para admins con ese permiso; <b>Historial</b> te muestra solo a ti el historial del miembro; <b>Marcar Resuelto</b> cierra la tarjeta.
   • Los reportes se borran 90 días después de cerrarse o, si nadie los cierra, de crearse.
 
-  *NOTA:* Ninguno de estos se activará si es usado por administradores.
+  <b>NOTA:</b> Ninguno de estos se activará si es usado por administradores.
 rules_help_msg:
   "Cada chat funciona con diferentes reglas; ¡este módulo ayudará a hacer
   esas reglas más claras!
@@ -1781,14 +1781,14 @@ aispam_help_msg: |
 
   × /aispam <code>&lt;on/off/practice&gt;</code>: Activa o desactiva el filtro en este chat, o lo pone a prueba: <code>practice</code> no elimina nada y publica en el canal de registro lo que habría eliminado, con los botones <b>Correcto</b> y <b>No es spam</b>. Requiere un canal de registro con la categoría de acciones automáticas activada.
 
-  × /spam: Como respuesta, elimina un mensaje que el filtro dejó pasar; con el filtro activado, el mismo texto se elimina después al instante. Para admins que pueden restringir miembros.
+  × /spam: Como respuesta, elimina un mensaje que el filtro dejó pasar; con el filtro activado, el mismo texto se elimina después al instante. Para admins que pueden restringir miembros. Con una imagen u otro archivo, el texto se recuerda solo si el pie tiene un enlace o un @nombre.
 
 
   El filtro está desactivado en todos los chats hasta que un administrador lo active, y requiere que el operador del bot haya configurado una clave de API.
 
 
   <b>Qué se guarda:</b>
-  El texto de un mensaje eliminado se guarda 7 días para que los admins del grupo revisen la decisión. /forgetme no lo borra en ese plazo.
+  El texto de un mensaje eliminado, o en modo de práctica de uno que habría eliminado, se guarda 7 días para que los admins del grupo revisen la decisión. /forgetme no lo borra en ese plazo.
 
   <b>Ayudar a mejorar el filtro de spam:</b>
 
@@ -2014,8 +2014,6 @@ purges_notes_docs: |
   • El bot maneja mensajes ya eliminados sin errores
 
 # Extended documentation locale keys - Reports module
-reports_extended_docs: "<b>Cómo funciona:</b>\n\n<b>Reportar un mensaje:</b>\n1. <b>Responde al mensaje ofensivo</b> con <code>/report</code> o menciona <code>@admin</code>\n2. El bot envía una notificación mencionando a todos los admins que tienen reportes habilitados\n3. La notificación incluye botones de acción para moderación rápida\n\n<b>Botones de acción de admin:</b>\n• <b>➡ Mensaje</b> - Enlace al mensaje reportado\n• <b>⚠ Expulsar</b> - Expulsa al usuario reportado (puede volver a unirse)\n• <b>⛔️ Banear</b> - Banea permanentemente al usuario reportado\n• <b>❎ Eliminar Mensaje</b> - Elimina el mensaje reportado\n• <b>🔇 Silenciar 1h</b>, <b>⚠️ Advertir</b> - Igual que /tmute y /warn\n• <b>📜 Historial</b> - Advertencias, silencios, expulsiones y baneos de 90 días, solo para ti\n• <b>✔️ Marcar Resuelto</b> - Marca el reporte como resuelto sin acción\n\n<b>Configuración personal vs de grupo:</b>\n• <b>En PM:</b> <code>/reports on/off</code> alterna si TÚ recibes notificaciones\n• <b>En grupo:</b> <code>/reports on/off</code> alterna si los reportes están habilitados en ese grupo\n"
-
 reports_permissions_docs: |
   <b>¿Quién puede reportar?</b>
   ✅ Usuarios normales

@@ -199,6 +199,8 @@ func TestModEvidenceDeleteExpiredAndRekey(t *testing.T) {
 	}
 	keep := newID()
 	put(t, Evidence{RecordID: keep, ChatID: chat, ExpiresAt: soon()})
+	// The Help improve switch does not move with the chat, so neither does a labelled text.
+	put(t, Evidence{RecordID: newID(), ChatID: chat, Text: "x", Labelled: true, Label: LabelBad, ExpiresAt: soon()})
 
 	for _, want := range []int64{2, 1, 0} {
 		n, err := DeleteExpired(ctx, now, 2)
@@ -206,8 +208,8 @@ func TestModEvidenceDeleteExpiredAndRekey(t *testing.T) {
 			t.Fatalf("DeleteExpired = %d, %v, want %d", n, err, want)
 		}
 	}
-	if got := rows(t, chat); !slices.Equal(got, []int64{keep}) {
-		t.Fatalf("rows = %v, want only %d (deleted %v)", got, keep, old)
+	if got := rows(t, chat); len(got) != 2 {
+		t.Fatalf("rows = %v, want %d and the labelled one (deleted %v)", got, keep, old)
 	}
 
 	if err := Rekey(ctx, chat, moved); err != nil {

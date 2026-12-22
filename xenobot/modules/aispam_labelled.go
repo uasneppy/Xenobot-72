@@ -45,7 +45,8 @@ func spamKeepLabelled(ctx context.Context, chatID, recordID int64, label string)
 	ctx, cancel := context.WithTimeout(ctx, modRecordTimeout)
 	defer cancel()
 	evidence, err := modevidence.Get(ctx, recordID)
-	if err != nil || evidence == nil {
+	// The verdict on a picture says nothing about its caption.
+	if err != nil || evidence == nil || evidence.MediaID != "" {
 		return
 	}
 	if label == modevidence.LabelGood && (evidence.Repost == modevidence.RepostCut || !spamShownWhole(spamBlock(evidence.Text, evidence.Links))) {
@@ -109,10 +110,13 @@ var (
 	// Digits with anything but letters between them, so no separator splits a phone number. The
 	// Hangul fillers are letters that show as nothing.
 	spamScrubNumber = regexp.MustCompile(`\+?\(?\p{Nd}(?:(?:[^\p{L}\p{Nd}]|[\x{115F}\x{1160}\x{3164}\x{FFA0}])*\p{Nd})*`)
+	// A link written without a scheme: a host name or IPv4 address with a path, query or fragment.
+	spamScrubBare = regexp.MustCompile(`(?:(?:[\p{L}\p{M}\p{N}_-]+\.)+(?:\p{L}{2,}|xn--[A-Za-z0-9-]+)|(?:[0-9]{1,3}\.){3}[0-9]{1,3})` +
+		`(?::[0-9]+)?(?:/|[?#][\p{L}\p{N}_])[^\s<>"']*`)
 )
 
-// spamScrub removes user IDs, @names and phone numbers from a text. A link written with http or
-// https keeps its domain; anything else with 7 digits or more and no letter between them is a
+// spamScrub removes user IDs, @names and phone numbers from a text. A link keeps only its site,
+// with or without http or https; anything else with 7 digits or more and no letter between them is a
 // number, whatever it was.
 func spamScrub(s string) string {
 	s = spamScrubSub.ReplaceAllString(s, "user.t.me")
@@ -135,24 +139,39 @@ func spamScrub(s string) string {
 	return out.String()
 }
 
-// spamScrubSite cleans a link to another site: the domain stays as written, the user part before
-// it and what follows are cleaned. A host with no letter is no domain.
+// spamScrubSite is the site of an http or https link: its domain as written, without the user part
+// before it and what follows. A host with no letter is no domain.
 func spamScrubSite(link string) string {
-	start := strings.Index(link, "://") + 3
-	end := len(link)
-	if i := strings.IndexAny(link[start:], "/?#"); i >= 0 {
-		end = start + i
-	}
-	host := start + strings.LastIndex(link[start:end], "@") + 1
-	domain := link[host:end]
+	body, tail := spamLinkTail(link)
+	start := strings.Index(body, "://") + 3
+	domain := spamLinkHost(body[start:])
+	domain = domain[strings.LastIndex(domain, "@")+1:]
 	if strings.IndexFunc(domain, unicode.IsLetter) < 0 {
 		domain = spamScrubDigits(domain)
 	}
-	return link[:start] + spamScrubDigits(link[start:host]) + domain + spamScrubPlain(link[end:])
+	return body[:start] + domain + tail
 }
 
-// spamScrubPlain is spamScrub for text with no link in it.
+// spamLinkTail splits off the punctuation of the sentence that ends a link.
+func spamLinkTail(link string) (body, tail string) {
+	body = strings.TrimRight(link, ".,;:!?)]}»…")
+	return body, link[len(body):]
+}
+
+// spamLinkHost is what of a link without its scheme comes before the path, query and fragment.
+func spamLinkHost(link string) string {
+	if i := strings.IndexAny(link, "/?#"); i >= 0 {
+		return link[:i]
+	}
+	return link
+}
+
+// spamScrubPlain is spamScrub for text with no http, https, t.me or tg link in it.
 func spamScrubPlain(s string) string {
+	s = spamScrubBare.ReplaceAllStringFunc(s, func(link string) string {
+		body, tail := spamLinkTail(link)
+		return spamLinkHost(body) + tail
+	})
 	s = spamScrubName.ReplaceAllString(s, "${1}@user")
 	return spamScrubDigits(s)
 }

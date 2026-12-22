@@ -29,8 +29,8 @@ You MUST reply to a message to report a user; you can't just use @admin to tag a
 
 **Reporting a Message:**
 1. **Reply to the offending message** with `/report` or mention `@admin`
-2. The bot sends a notification mentioning all admins who have reports enabled
-3. The notification includes action buttons for quick moderation
+2. The bot posts one report card with action buttons for quick moderation
+3. The admins who have reports enabled are mentioned once: on the card, or, with `/reports ping` above 1, in a reply to it when that many different people have reported
 
 **Admin Action Buttons:** see [The report card](#the-report-card).
 
@@ -85,11 +85,12 @@ For detailed command usage, refer to the commands table above.
 The first report of a message posts one card. More reports of the same message add to the card's count instead of
 posting another. With `/reports ping` at 1 (the default) the card mentions the admins; above 1, they are mentioned
 once, in a reply to the card, when that many different people have reported. A member can report 3 times in 10
-minutes; a report over that is not passed on.
+minutes; a report over that is not passed on (a `/report` command over the limit is deleted, a message with `@admin`
+stays).
 
 | Button | What it does | Who can press it |
 |--------|--------------|------------------|
-| 📩 Message | Opens the reported message | Anyone |
+| ➡ Message | Opens the reported message | Anyone |
 | 🔇 Mute 1h | Like `/tmute 1h`; closes the card | Admins who can restrict members |
 | ⚠️ Warn | Like `/warn`; the card stays open | Admins who can restrict members |
 | Kick, Ban | Kicks or bans the reported member; closes the card | Admins who can restrict members |

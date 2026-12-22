@@ -114,7 +114,11 @@ func TestSettingsDeletionRightLine(t *testing.T) {
 	noRight, unknown := staffMarker("settings_del_no_right"), staffMarker("settings_del_right_unknown")
 	for _, tc := range settingsDelRightCases() {
 		t.Run(tc.name, func(t *testing.T) {
-			mreqSwap(t, &settingsDelHereTimeout, 50*time.Millisecond)
+			// Only the hanging read runs out of time: a short limit on the others would turn a slow
+			// machine into "unknown".
+			if tc.hang {
+				mreqSwap(t, &settingsDelHereTimeout, 50*time.Millisecond)
+			}
 			env := newSettingsDelEnv(t)
 			m := env.groupMenu()
 			if tc.basic {

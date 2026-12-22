@@ -24,6 +24,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
+	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
 // phase53Env is one group with the AI spam filter, its corrections and the reports on the real
@@ -196,14 +197,19 @@ func TestPhase53EndToEnd(t *testing.T) {
 	other := &correctEnv{aispamNoticeEnv: &aispamNoticeEnv{botSite: e.botSite, dispatcher: replica}}
 	var wg sync.WaitGroup
 	wg.Add(2)
-	go func() {
+	// Not tap: it may end the test, which only the test's own goroutine can.
+	press := func(env *correctEnv, id int64, from gotgbot.User, what string) {
 		defer wg.Done()
-		e.tap(t, e.admin, e.logChat(), post.Params["reply_markup"], spamData(spamNotSpam, rec.ID))
-	}()
-	go func() {
-		defer wg.Done()
-		other.tap(t, e.other, e.logChat(), post.Params["reply_markup"], spamData(spamBan, rec.ID))
-	}()
+		update := &gotgbot.Update{UpdateId: id, CallbackQuery: &gotgbot.CallbackQuery{
+			Id: fmt.Sprint(id), From: from, Data: spamData(what, rec.ID), ChatInstance: "phase53",
+			Message: gotgbot.Message{MessageId: 555, Date: time.Now().Unix(), Chat: e.logChat()},
+		}}
+		if err := env.dispatcher.ProcessUpdate(e.bot, update, nil); err != nil {
+			t.Errorf("ProcessUpdate: %v", err)
+		}
+	}
+	go press(e.correctEnv, uniqueLinkOwnerID(), e.admin, spamNotSpam)
+	go press(other, uniqueLinkOwnerID(), e.other, spamBan)
 	wg.Wait()
 	var got []string
 	for _, call := range e.botSite.client.callsFor("answerCallbackQuery")[answers:] {
@@ -247,7 +253,9 @@ func TestPhase53Privacy(t *testing.T) {
 	e.press(t, e.admin, e.logChat(), nil, spamData(spamRepost, rec.ID))
 	e.say(t, e.member, "BUYNOW SENTINELTEXT another one to ban", nil)
 	rec, post = e.latest(t)
-	e.press(t, e.other, e.logChat(), post.Params["reply_markup"], spamData(spamBan, rec.ID))
+	if got := e.press(t, e.other, e.logChat(), post.Params["reply_markup"], spamData(spamBan, rec.ID)); got != "Banned." {
+		t.Fatalf("Ban = %q", got)
+	}
 	id := e.say(t, e.member, "SENTINELTEXT a message to report", nil)
 	reported := &gotgbot.Message{MessageId: id, Date: time.Now().Unix(), Chat: e.chat, From: &e.member, Text: "SENTINELTEXT a message to report"}
 	e.say(t, e.reporters[0], "/report SENTINELTEXT reason", reported)
@@ -265,9 +273,14 @@ func TestPhase53Privacy(t *testing.T) {
 	if len(why) != 1 {
 		t.Fatalf("/why sends = %d, want 1", len(why))
 	}
-	if answer := fmt.Sprint(why[0].Params["text"], why[0].Params["reply_markup"]); strings.Contains(answer, "SENTINEL") {
+	answer := fmt.Sprint(why[0].Params["text"], why[0].Params["reply_markup"])
+	if ban := recordActionWord(i18n.MustNewTranslator("en"), modrecords.ActionBan); ban == "" || !strings.Contains(answer, ban) {
+		t.Errorf("/why does not list the ban %q: %s", ban, answer)
+	}
+	if strings.Contains(answer, "SENTINEL") {
 		t.Errorf("/why names a person or repeats a text: %s", answer)
-	} else if rows, err := modrecords.ListForTarget(t.Context(), e.chat.Id, e.member.Id, 0, 20); err != nil || len(rows) < 3 {
+	}
+	if rows, err := modrecords.ListForTarget(t.Context(), e.chat.Id, e.member.Id, 0, 20); err != nil || len(rows) < 3 {
 		t.Fatalf("records = %d, %v, want the flows above", len(rows), err)
 	}
 

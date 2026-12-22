@@ -93,7 +93,7 @@ func spamShownWhole(block string) bool {
 // aispamEvidence is what is kept of a deleted message: the text (for a picture "[photo]" and the
 // caption), what it quoted from another chat, marked with ">", and the judged words none of that
 // shows. A message that cannot be shown whole keeps no fingerprint, so nobody can clear what they
-// did not see.
+// did not see, and neither does a picture verdict, which judged the picture and not those words.
 func aispamEvidence(task aispamTask) *modevidence.Evidence {
 	text := task.text
 	if task.pictureID != "" {
@@ -118,6 +118,9 @@ func aispamEvidence(task aispamTask) *modevidence.Evidence {
 	evidence := &modevidence.Evidence{
 		Text: text, Links: links, MediaID: task.pictureID, ThreadID: task.threadID,
 		Language: aispamTruncate(task.messageLanguage, 16), Fingerprint: task.fingerprint,
+	}
+	if task.pictureID != "" {
+		evidence.Fingerprint = ""
 	}
 	textCut, linksCut := spamCut(text, modevidence.MaxTextRunes), spamCut(links, modevidence.MaxLinksRunes)
 	if textCut != text {
@@ -555,9 +558,20 @@ func spamAnon(b *gotgbot.Bot, ctx *ext.Context) error {
 	return aispamModule.spam(c)
 }
 
+// spamRemembers reports whether /spam on msg marks and keeps its text. Words under a picture or
+// other media are spam of their own only when they point somewhere, with a link or an @name.
+func spamRemembers(msg *gotgbot.Message) bool {
+	if msg.Text != "" || msg.Poll != nil || msg.RichMessage != nil {
+		return true
+	}
+	// Telegram marks a bare domain as a link; the pattern also covers one written with a path.
+	return len(aispamLinkDomains(msg, msg.Caption)) > 0 || spamScrubBare.MatchString(msg.Caption) ||
+		spamScrubName.MatchString(msg.Caption)
+}
+
 // spam answers /spam in reply to a message the filter missed: the message (its whole album) is
-// deleted, recorded as the admin's and, when long enough, marked bad. The group hears only a
-// refusal.
+// deleted, recorded as the admin's and, when spamRemembers and long enough, marked bad. The group
+// hears only a refusal.
 func (moduleStruct) spam(c *helpers.CommandContext) error {
 	reply := extraction.ReplyTarget(c.Msg)
 	if reply == nil || reply.GetSender() == nil {
@@ -599,7 +613,7 @@ func (moduleStruct) spam(c *helpers.CommandContext) error {
 		spamReply(c, "spam_delete_failed")
 		return ext.EndGroups
 	}
-	if fingerprint := spamFingerprint(moderationViewOf(reply)); fingerprint != "" {
+	if fingerprint := spamFingerprint(task.view); fingerprint != "" && spamRemembers(reply) {
 		ctx, cancel := context.WithTimeout(context.Background(), modRecordTimeout)
 		defer cancel()
 		if err := spammarks.Set(ctx, c.Chat.Id, fingerprint, spammarks.VerdictBad, c.User.Id); err != nil {
@@ -611,7 +625,7 @@ func (moduleStruct) spam(c *helpers.CommandContext) error {
 			Chat: c.Chat, TargetID: targetID, TargetIsChat: isChat, TargetName: name,
 			Action: modrecords.ActionDelete, Source: modrecords.SourceAISpam, MessageID: reply.MessageId,
 		}))
-		if id > 0 {
+		if id > 0 && spamRemembers(reply) {
 			task.quotedExternal = task.view.QuotedExternal
 			if media, ok := raidAIMediaRef(reply); ok {
 				task.pictureID = media.FileUniqueID

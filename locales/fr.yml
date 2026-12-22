@@ -1364,14 +1364,14 @@ reports_help_msg: |
   24h/24. Mais comment réagir si quelqu'un spamme dans votre groupe ?
 
 
-  × /report `<raison>` : Répondez à un message pour le signaler aux admins.
+  • /report <code>&lt;raison&gt;</code> : Répondez à un message pour le signaler aux admins.
 
   - @admin : Pareil que /report mais sans commande.
 
 
-  *Admins uniquement :*
+  <b>Admins uniquement :</b>
 
-  × /reports `<on/off/yes/no>` : Modifie le paramètre de signalement, ou affiche l'état actuel.
+  • /reports <code>&lt;on/off/yes/no&gt;</code> : Modifie le paramètre de signalement, ou affiche l'état actuel.
 
   - En MP, bascule votre statut personnel.
 
@@ -1379,11 +1379,11 @@ reports_help_msg: |
 
   • /reports <code>ping &lt;1-5&gt;</code> — combien de personnes différentes doivent signaler un message avant que je mentionne les admins.
 
-  × /reports `block` (uniquement en réponse) : Bloque un utilisateur pour /report ou @admin.
+  • /reports <code>block</code> (uniquement en réponse) : Bloque un utilisateur pour /report ou @admin.
 
-  × /reports `unblock` (uniquement en réponse) : Débloque un utilisateur pour /report ou @admin.
+  • /reports <code>unblock</code> (uniquement en réponse) : Débloque un utilisateur pour /report ou @admin.
 
-  × /reports `showblocklist` : Affiche tous les utilisateurs bloqués qui ne peuvent pas utiliser /report ou
+  • /reports <code>showblocklist</code> : Affiche tous les utilisateurs bloqués qui ne peuvent pas utiliser /report ou
   @admin.
 
 
@@ -1394,13 +1394,13 @@ reports_help_msg: |
   pour taguer les admins sans raison !
 
 
-  *Cartes de signalement :*
+  <b>Cartes de signalement :</b>
   • Une carte par message signalé, avec le nombre de personnes qui l'ont signalé. Je mentionne les admins une fois, quand ce nombre atteint /reports <code>ping</code> (1 par défaut).
   • Un membre peut signaler 3 fois en 10 minutes.
   • Boutons : <b>Muet 1h</b>, <b>Avertir</b>, <b>Expulser</b>, <b>Bannir</b> et <b>Supprimer le message</b> font cela, pour les admins ayant ce droit ; <b>Historique</b> ne montre qu'à vous le dossier du membre ; <b>Marquer comme résolu</b> ferme la carte.
   • Les signalements sont supprimés 90 jours après leur fermeture ou, s'ils ne sont pas fermés, après leur envoi.
 
-  *NOTE :* Aucun de ces deux ne se déclenchera s'il est utilisé par des admins.
+  <b>NOTE :</b> Aucun de ces deux ne se déclenchera s'il est utilisé par des admins.
 reports_reply_to_report: Vous devez répondre à un message pour le signaler.
 reports_expose_yourself: Vous devez d'abord vous exposer !
 reports_reply_to_block: Vous devez répondre à un utilisateur pour le bloquer.
@@ -1645,14 +1645,14 @@ aispam_help_msg: |
 
   × /aispam <code>&lt;on/off/practice&gt;</code> : Active ou désactive le filtre pour ce chat, ou le met à l'essai : <code>practice</code> ne supprime rien et publie dans le salon de journal ce qui aurait été supprimé, avec les boutons <b>Correct</b> et <b>Pas un spam</b>. Il faut un salon de journal avec la catégorie des actions automatiques activée.
 
-  × /spam : En réponse, supprime un message que le filtre a manqué ; filtre activé, le même texte est ensuite supprimé aussitôt. Pour les admins pouvant restreindre des membres.
+  × /spam : En réponse, supprime un message que le filtre a manqué ; filtre activé, le même texte est ensuite supprimé aussitôt. Pour les admins pouvant restreindre des membres. Pour une image ou un autre média, le texte n'est retenu que si la légende contient un lien ou un @nom.
 
 
   Le filtre est désactivé dans tous les chats tant qu'un administrateur ne l'active pas, et nécessite que l'opérateur du bot ait configuré une clé d'API.
 
 
   <b>Ce qui est conservé :</b>
-  Le texte d'un message supprimé est conservé 7 jours pour que les admins du groupe puissent vérifier la décision. /forgetme ne l'efface pas pendant ce délai.
+  Le texte d'un message supprimé, ou en mode d'essai d'un message qu'il aurait supprimé, est conservé 7 jours pour que les admins du groupe puissent vérifier la décision. /forgetme ne l'efface pas pendant ce délai.
 
   <b>Aider à améliorer le filtre anti-spam :</b>
 
@@ -1843,8 +1843,6 @@ purges_notes_docs: |
   • Le bot gère gracieusement les messages déjà supprimés sans erreurs
 
 # Reports module extended documentation
-reports_extended_docs: "<b>Comment ça fonctionne :</b>\n\n<b>Signaler un Message :</b>\n1. <b>Répondez au message offensant</b> avec <code>/report</code> ou mentionnez <code>@admin</code>\n2. Le bot envoie une notification mentionnant tous les admins qui ont les rapports activés\n3. La notification inclut des boutons d'action pour une modération rapide\n\n<b>Boutons d'Action Admin :</b>\n• <b>➡ Message</b> - Lien vers le message signalé\n• <b>⚠ Expulser</b> - Expulser l'utilisateur signalé (il peut rejoindre)\n• <b>⛔️ Bannir</b> - Bannir permanemment l'utilisateur signalé\n• <b>❎ Supprimer le message</b> - Supprimer le message signalé\n• <b>🔇 Muet 1h</b>, <b>⚠️ Avertir</b> - Comme /tmute et /warn\n• <b>📜 Historique</b> - Avertissements, muets, expulsions et bannissements sur 90 jours, visibles par vous seul\n• <b>✔️ Marquer comme résolu</b> - Marquer le rapport comme résolu sans action\n\n<b>Paramètres Personnels vs Groupe :</b>\n• <b>En MP :</b> <code>/reports on/off</code> bascule si VOUS recevez les notifications de rapport\n• <b>En Groupe :</b> <code>/reports on/off</code> bascule si le signalement est activé pour ce groupe\n"
-
 reports_permissions_docs: |
   <b>Qui peut signaler ?</b>
   ✅ Utilisateurs réguliers

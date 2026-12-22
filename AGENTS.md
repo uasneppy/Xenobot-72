@@ -4629,7 +4629,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   is none. A mark is about a text, never a member.
   An admin never clears what they were not shown: `aispamEvidence` keeps the text and, in `links`, every judged word the
   text does not show; post and view show both (`spamBlock`). Anything cut, or wider than `spamBlockUnits`, keeps no
-  fingerprint. A cut text is stored with `repost` `cut` and is never reposted (a cut link list alone may be), and only a
+  fingerprint, and neither does a picture verdict (`pictureID`): it judged the picture, not the caption. A cut text is stored with `repost` `cut` and is never reposted (a cut link list alone may be), and only a
   text shown whole is. `modEntry.Evidence` is stored after the record for 7 days; the post carries `spam|v1`
   buttons (`a`, `r` only). A press is checked in this order: parse, record read fresh (an AI `aispam` deletion), place
   (the group's current log channel, or the presser's private chat), live restrict right, `modrecords.Correct` (one
@@ -4639,7 +4639,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`a=view`, private, same checks). An anonymous first decider is "an admin". Every refusal reads `spam_unavailable`.
   Repost has its own single winner: `chat_mod_evidence.repost` `''` → `offered` (Not spam) → `done`, by conditional
   update; only a Telegram error answer (4xx, 429 included) gives it back. `/spam` needs `requireLockdownAuthority(true)` and deletes through
-  `aispamRemove`; with Help improve on it stores its text as evidence labelled `bad`.
+  `aispamRemove`; with Help improve on it stores its text as evidence labelled `bad`. On media (no text, poll or rich
+  message) it marks and keeps the caption only when `spamRemembers`: a link or an `@name` in it.
 - Practice mode and labelled text (Phase 53, `aispam_practice.go`, `aispam_labelled.go`, `aispam_export.go`): practice needs
   a log channel with the automatic category (command and page alike); `aispamModeNow` reads it as Off without one, so
   nothing is asked. A practice hit changes nothing in the group (no delete, notice, moderation marker, hold or lockdown Off
@@ -4650,7 +4651,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`TestAISpamPracticeRaidAsOff`). Pictures follow the same rule. Not spam sets `chat_mod_records.overturned` (the page's
   "corrected"; Ban and Right never do). With `ai_spam_settings.improve` on, a decision labels its evidence `good` or `bad` for
   90 days after `spamScrub` removed `@names`, `t.me` and `tg://` targets and phone numbers (7 or more digits with no
-  letter between them, whatever the separators; an http(s) link keeps its domain; first names and emails stay); a cut text is never labelled good; `repost_text` keeps the unscrubbed text for Repost until the
+  letter between them, whatever the separators; a link keeps only its site, with or without a scheme; first names and emails stay); a press never labels evidence with a
+  `MediaID`, and a cut text is never labelled good; `repost_text` keeps the unscrubbed text for Repost until the
   7-day evidence life ends, and no record keeps a Repost past that. The switch is read fresh (`aispam.LoadSettingsFresh`) before a
   text is kept and again after: an unreadable switch keeps nothing (after the write it drops that text alone), and the
   `ai_spam_settings` key is in `skipLocal`. Turning Help improve off drops the group's labelled text before answering; a failed drop is a failed
@@ -4662,7 +4664,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `chat_reports` and `chat_report_votes` (`reportcards`: one open report per message by a partial unique index; kept 90 days
   from creation while open, from closing once closed). `modrecords.Correct` is a conditional update: the first admin wins. None is in a backup; a reset of `reports` deletes
   the reports and votes, a reset of `blacklists` the marks and evidence, and neither touches records. The record upkeep also
-  sweeps all of these and moves them on a supergroup migration; moved reports are closed and lose their card ID, because the new
+  sweeps all of these and moves them on a supergroup migration; labelled evidence is deleted instead of moved (the Help
+  improve switch does not move), and moved reports are closed and lose their card ID, because the new
   supergroup numbers messages anew.
 - AI spam mode: `ai_spam_settings.practice` wins over `enabled` (an older replica can set `enabled` beside it), so read
   `aispam.LoadSettings`, `LoadEnabledContext` or `IsAISpamEnabled`, never the column; `SetMode` and `SetAISpamEnabled` store one
@@ -4717,10 +4720,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   press counts only on that row's own card, asks a live `getChatMember` for the button's right, reads the target live
   (never an admin, the bot or a service account) and takes the action with `reportcards.Claim` before doing it (one
   winner; `Release` when it did not happen). Delete reads nothing about the author, and one that deleted nothing keeps
-  no line. Mute and Warn run `/tmute 1h` and `/warn` (`warnSourceReport`), no ladder.
+  no line; what it did delete leaves the log and recall (`chatForgetModerated`). The gone-card probe redraws from the row
+  when a press closed it meanwhile. Mute and Warn run `/tmute 1h` and `/warn` (`warnSourceReport`), no ladder.
   Ping: with `ping_after` 1 the card carries the mentions and the ping is claimed before it is sent; else the vote that
   reaches it replies to the card (`ReleasePing` when Telegram certainly did not send it). Over 3 reports per member per 10 minutes (`xenobot:report:limit:{<chat>}:<user>`, no
-  limit without Redis) the command is deleted. A card Telegram no longer has, or one never posted, is closed and
+  limit without Redis) a `/report` command is deleted; a message that mentions `@admin` stays and is just not counted. A card Telegram no longer has, or one never posted, is closed and
   replaced. When the row cannot be written the `report|v1` card is posted; its buttons keep working.
 - `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist and the AI spam filter: `Own` (text,
   caption, link targets, poll question, options, description and quiz explanation) and `QuotedExternal` (the quote and origin chat title of an
@@ -9020,7 +9024,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
 - Phase 53 (**Corrections, Practice and Reports**): `TestPhase53EndToEnd` and `TestPhase53Privacy` (`phase53_e2e_test.go`)
   drive corrections, practice, `/spam`, report cards and the export through the real dispatcher. No member text or name and no
   admin's name may reach a log line (never log a whole user row) or `/why`; an export line is text, label and language. The
-  help of AI spam and Reports and the aispam and reports docs pages state what is kept, how long and who reads it: change
+  help of AI spam and Reports is HTML in all 8 languages (`TestHelpPagesSendNoMarkdown`: a help page with HTML tags is not
+  converted from Markdown); it and the aispam and reports docs pages state what is kept, how long and who reads it: change
   them with the lifetimes (`modevidence.Life`, `spamLabelledLife`, `spammarks.Lifetime`, the report sweep, `reportLimit`).
 
 ## Commits

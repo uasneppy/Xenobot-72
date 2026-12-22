@@ -38,7 +38,8 @@ mirrored.
 
 ## Correcting The Filter
 
-The text of a deleted message (at most 1,000 characters; for a deleted picture `[photo]` and its caption) is kept
+The text of a deleted message, or in practice of one the filter would have deleted (at most 1,000 characters; for a
+picture `[photo]` and its caption), is kept
 for 7 days with its moderation record, so the group's admins can check the decision; `/forgetme` does not erase it
 in that time. The log channel post shows it in a code block, so its links cannot be tapped,
 followed by the targets of links hidden behind words, with two buttons:
@@ -52,13 +53,17 @@ A message that cannot be shown whole (or is under 20 characters) can still be ma
 does not remember its text and may delete it again; the answer says so. If the mark cannot be stored, or Telegram
 refuses the ban, nothing changes and the button can be pressed again.
 
+A verdict about a picture says nothing about its caption, so **Not spam** and **Right** on it remember no text and the
+answer says so.
+
 Without a log channel, or when the post was left out by the 10-a-minute limit, the `/history` page of the member has
 **Not spam** for each such deletion. It first shows you what was deleted; you confirm there. A button works only in the group's current log channel or in your private chat, and only for an
 admin who can restrict members, checked at the press. The first press decides; the next admin is told who did.
 
 `/spam`, sent as a reply by an admin who can restrict members, deletes the message (or its whole album), records it
 and marks its text as spam: with the filter on, the same text is then deleted at once, without asking the model,
-also while checks are paused after provider failures.
+also while checks are paused after provider failures. For a picture or other media the text is remembered only when
+the caption has a link or an `@name`; otherwise the message is only deleted and recorded.
 
 A mark is about **that text only** (at least 20 characters; upper and lower case, spacing and look-alike letters do
 not count, links do). It never exempts or condemns a person, is kept 90 days, and a group holds at most 500.
@@ -83,8 +88,9 @@ text of each decision (**Not spam**, **Right**, **Ban**, `/spam`) is labelled go
 and the bot's developer team can read it and export it with `/exportspam`. The exported copy carries no sender,
 group or date (in the bot's database the text still belongs to the moderation record it was kept for). `@names`,
 user IDs and phone numbers are removed first: any 7 or more digits with no letter between them count as a phone
-number, and a link written with `http` or `https` keeps only its domain. First names written inside a message and
-email addresses are not removed. A text that was cut when stored is never kept as good. `/forgetme` does not erase
+number, and a link keeps only its site (no path, query or fragment), with or without `http`. First names written inside a message and
+email addresses are not removed. A text that was cut when stored is never kept as good, and a verdict about a picture labels no text. When a group
+becomes a supergroup these texts are deleted, as the switch does not move with it. `/forgetme` does not erase
 these texts. Turning the switch off deletes them at once.
 
 ## Edits, Quotes And Albums

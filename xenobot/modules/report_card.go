@@ -137,7 +137,8 @@ func reportPost(b *gotgbot.Bot, ctx *ext.Context, reporter, reported *gotgbot.Us
 		reporter: reporter, reported: reported, messageID: messageID, admins: admins,
 	}
 	if !reportWithinLimit(p.chat.Id, reporter.Id) {
-		if chat_status.CanBotDelete(b, ctx, nil) {
+		// Only the command goes: an @admin is in a message with words of its own.
+		if name, ok := botCommandName(b, ctx.EffectiveMessage); ok && name == "report" && chat_status.CanBotDelete(b, ctx, nil) {
 			if _, err := ctx.EffectiveMessage.Delete(b, nil); err != nil {
 				log.WithField("chat_id", p.chat.Id).Debugf("[Reports] a report over the limit was not deleted: %s", forwardBlockErrClass(err))
 			}
@@ -184,7 +185,14 @@ func (p reportPosting) cardGone(ctx context.Context, r reportcards.Report) bool 
 		ChatId: p.chat.Id, MessageId: r.CardMessageID,
 		ReplyMarkup: reportCardKeyboard(p.tr, p.chat, r.ID, r.MessageID, false),
 	})
-	return isCardGone(err)
+	if isCardGone(err) {
+		return true
+	}
+	// A press that closed the report meanwhile must not get its buttons back.
+	if now, _, err := reportcards.Read(ctx, r.ID); err == nil && now.State != reportcards.StateOpen {
+		return reportRedraw(ctx, p.b, p.chat, p.tr, r.ID)
+	}
+	return false
 }
 
 // isCardGone reports Telegram's answer for a message that is no more.
@@ -643,11 +651,15 @@ func (p *cardPress) perform() bool {
 		}
 	case reportActDelete:
 		item := modItem{chatID: p.chat.Id, msgID: p.report.MessageID, group: modAlbumOf(p.chat.Id, p.report.MessageID)}
-		removed := modRemove(p.b, item, modDeleteSingle(p.b, p.chat.Id, p.report.MessageID), nil)
+		removed := modRemoveModerated(p.b, item, modDeleteSingle(p.b, p.chat.Id, p.report.MessageID))
 		if removed.err == nil && !removed.confirmed {
 			// Already gone, or too old: nothing was deleted, so no line says who did.
 			p.failKey = "reports_not_deleted"
 			return false
+		}
+		if removed.confirmed {
+			// A late removal: the Message log and recall must not keep the message.
+			chatForgetModerated(p.chat.Id, p.report.MessageID)
 		}
 		if err = removed.err; err == nil && removed.first {
 			p.record(modEntry{Action: modrecords.ActionDelete, MessageID: p.report.MessageID})

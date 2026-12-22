@@ -650,18 +650,18 @@ purges_help_msg: "*Admin saja:*
 
   -> `/purge`"
 reports_help_msg: |
-  "Kita semua orang sibuk yang tidak punya waktu untuk memantau grup kita
+  Kita semua orang sibuk yang tidak punya waktu untuk memantau grup kita
   24/7. Tapi bagaimana Anda bereaksi jika seseorang di grup Anda melakukan spam?
 
 
-  × /report `<reason>`: balas ke pesan untuk melaporkannya ke admin.
+  • /report <code>&lt;reason&gt;</code>: balas ke pesan untuk melaporkannya ke admin.
 
   - @admin: sama seperti /report tetapi bukan perintah.
 
 
-  *Admin Saja:*
+  <b>Admin Saja:</b>
 
-  × /reports `<on/off/yes/no>`: ubah pengaturan laporan, atau lihat status saat ini.
+  • /reports <code>&lt;on/off/yes/no&gt;</code>: ubah pengaturan laporan, atau lihat status saat ini.
 
   - Jika dilakukan di PM, mengalihkan status Anda.
 
@@ -669,11 +669,11 @@ reports_help_msg: |
 
   • /reports <code>ping &lt;1-5&gt;</code> — berapa orang berbeda yang harus melaporkan pesan sebelum saya menyebut admin.
 
-  × /reports `block` (hanya melalui balasan): Blokir pengguna dari menggunakan /report atau @admin.
+  • /reports <code>block</code> (hanya melalui balasan): Blokir pengguna dari menggunakan /report atau @admin.
 
-  × /reports `unblock` (hanya melalui balasan): Buka blokir pengguna dari menggunakan /report atau @admin.
+  • /reports <code>unblock</code> (hanya melalui balasan): Buka blokir pengguna dari menggunakan /report atau @admin.
 
-  × /reports `showblocklist`: Periksa semua pengguna yang diblokir yang tidak dapat menggunakan /report atau
+  • /reports <code>showblocklist</code>: Periksa semua pengguna yang diblokir yang tidak dapat menggunakan /report atau
   @admin.
 
 
@@ -684,13 +684,13 @@ reports_help_msg: |
   admin tanpa alasan!
 
 
-  *Kartu laporan:*
+  <b>Kartu laporan:</b>
   • Satu kartu per pesan yang dilaporkan, berisi jumlah orang yang melaporkannya. Admin saya sebut sekali, saat jumlahnya mencapai /reports <code>ping</code> (bawaan 1).
   • Seorang anggota bisa melapor 3 kali dalam 10 menit.
   • Tombol: <b>Bisukan 1j</b>, <b>Peringatkan</b>, <b>Keluarkan</b>, <b>Blokir</b>, dan <b>Hapus Pesan</b> melakukan itu, untuk admin yang punya haknya; <b>Riwayat</b> menampilkan catatan anggota hanya kepada Anda; <b>Tandai Selesai</b> menutup kartu.
   • Laporan dihapus 90 hari setelah ditutup, atau setelah dibuat bila tidak pernah ditutup.
 
-  *CATATAN:* Tidak satu pun dari ini akan dipicu jika digunakan oleh admin."
+  <b>CATATAN:</b> Tidak satu pun dari ini akan dipicu jika digunakan oleh admin.
 rules_help_msg: |
   "Setiap obrolan bekerja dengan aturan yang berbeda; modul ini akan membantu membuat
   aturan itu lebih jelas!
@@ -1793,14 +1793,14 @@ aispam_help_msg: |
 
   × /aispam <code>&lt;on/off/practice&gt;</code>: Mengaktifkan atau menonaktifkan filter untuk chat ini, atau mencobanya: <code>practice</code> tidak menghapus apa pun dan mengirim ke saluran log apa yang seharusnya dihapus, dengan tombol <b>Benar</b> dan <b>Bukan spam</b>. Perlu saluran log dengan kategori tindakan otomatis yang aktif.
 
-  × /spam: Sebagai balasan, menghapus pesan yang lolos dari filter; bila filter aktif, teks yang sama berikutnya langsung dihapus. Untuk admin yang bisa membatasi anggota.
+  × /spam: Sebagai balasan, menghapus pesan yang lolos dari filter; bila filter aktif, teks yang sama berikutnya langsung dihapus. Untuk admin yang bisa membatasi anggota. Untuk gambar atau media lain, teks hanya diingat bila keterangannya berisi tautan atau @nama.
 
 
   Filter nonaktif di semua chat sampai seorang admin mengaktifkannya, dan memerlukan kunci API yang sudah dikonfigurasi oleh operator bot.
 
 
   <b>Yang disimpan:</b>
-  Teks pesan yang dihapus disimpan 7 hari agar admin grup bisa memeriksa keputusannya. /forgetme tidak menghapusnya selama itu.
+  Teks pesan yang dihapus, atau dalam mode latihan teks pesan yang akan dihapusnya, disimpan 7 hari agar admin grup bisa memeriksa keputusannya. /forgetme tidak menghapusnya selama itu.
 
   <b>Bantu tingkatkan filter spam:</b>
 
@@ -2026,8 +2026,6 @@ purges_notes_docs: |
   • Bot menangani pesan yang sudah dihapus dengan anggun tanpa kesalahan
 
 # Extended documentation locale keys - Reports module
-reports_extended_docs: "<b>Cara Kerja:</b>\n\n<b>Melaporkan Pesan:</b>\n1. <b>Balas ke pesan yang melanggar</b> dengan <code>/report</code> atau sebutkan <code>@admin</code>\n2. Bot mengirim notifikasi menyebut semua admin yang mengaktifkan laporan\n3. Notifikasi menyertakan tombol tindakan untuk moderasi cepat\n\n<b>Tombol Tindakan Admin:</b>\n• <b>➡ Pesan</b> - Tautan ke pesan yang dilaporkan\n• <b>⚠ Keluarkan</b> - Tendang pengguna yang dilaporkan (mereka dapat bergabung kembali)\n• <b>⛔️ Blokir</b> - Blokir pengguna yang dilaporkan secara permanen\n• <b>❎ Hapus Pesan</b> - Hapus pesan yang dilaporkan\n• <b>🔇 Bisukan 1j</b>, <b>⚠️ Peringatkan</b> - Sama seperti /tmute dan /warn\n• <b>📜 Riwayat</b> - Peringatan, bisu, keluar dan blokir 90 hari, hanya terlihat oleh Anda\n• <b>✔️ Tandai Selesai</b> - Tandai laporan sebagai selesai tanpa tindakan\n\n<b>Pengaturan Pribadi vs Grup:</b>\n• <b>Di PM:</b> <code>/reports on/off</code> mengalihkan apakah ANDA menerima notifikasi laporan\n• <b>Di Grup:</b> <code>/reports on/off</code> mengalihkan apakah pelaporan diaktifkan untuk grup itu\n"
-
 reports_permissions_docs: |
   <b>Siapa yang Dapat Melaporkan?</b>
   ✅ Pengguna biasa

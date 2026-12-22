@@ -251,7 +251,8 @@ func DeleteExpired(ctx context.Context, now time.Time, limit int) (int64, error)
 	return res.RowsAffected, nil
 }
 
-// Rekey moves a chat's evidence to its new ID. A zero or unchanged ID does nothing.
+// Rekey moves a chat's evidence to its new ID and deletes its labelled texts: the Help improve switch
+// that allows keeping them does not move. A zero or unchanged ID does nothing.
 func Rekey(ctx context.Context, oldChatID, newChatID int64) error {
 	if oldChatID == 0 || newChatID == 0 || oldChatID == newChatID {
 		return nil
@@ -260,7 +261,12 @@ func Rekey(ctx context.Context, oldChatID, newChatID int64) error {
 	if err != nil {
 		return err
 	}
-	err = tx.Model(&models.ChatModEvidence{}).Where("chat_id = ?", oldChatID).Update("chat_id", newChatID).Error
+	err = tx.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("chat_id = ? AND labelled = ?", oldChatID, true).Delete(&models.ChatModEvidence{}).Error; err != nil {
+			return err
+		}
+		return tx.Model(&models.ChatModEvidence{}).Where("chat_id = ?", oldChatID).Update("chat_id", newChatID).Error
+	})
 	if err != nil {
 		return xenoerrors.Wrapf(err, "move the evidence of chat %d to %d", oldChatID, newChatID)
 	}

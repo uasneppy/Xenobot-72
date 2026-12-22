@@ -19,6 +19,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
@@ -245,6 +246,15 @@ func TestReportLimit(t *testing.T) {
 	if sends, deletes := len(e.raw.callsFor("sendMessage")), e.raw.callsFor("deleteMessage"); sends != 3 ||
 		len(deletes) != 1 || fmt.Sprint(deletes[0].Params["message_id"]) != "101" {
 		t.Errorf("sends=%d deletes=%v, want 3 cards and the fourth command deleted", sends, deletes)
+	}
+	// An ordinary message that mentions the admins is not a command: it is not counted, and it stays.
+	said := newReportReplyContext(e.bot, e.chat, e.users[0], e.member, "@admin look at what this one says")
+	said.EffectiveMessage.ReplyToMessage.MessageId = 650
+	if err := reportsModule.report(e.bot, said); err != ext.EndGroups {
+		t.Fatalf("report error = %v, want EndGroups", err)
+	}
+	if sends, deletes := len(e.raw.callsFor("sendMessage")), len(e.raw.callsFor("deleteMessage")); sends != 3 || deletes != 1 {
+		t.Errorf("@admin over the limit: sends=%d deletes=%d, want 3 and 1", sends, deletes)
 	}
 	e.report(t, e.users[1], 700)
 	if n := len(e.raw.callsFor("sendMessage")); n != 4 {
@@ -708,5 +718,45 @@ func TestReportPingAfterLowered(t *testing.T) {
 	sends := e.raw.callsFor("sendMessage")
 	if len(sends) != 2 || !strings.Contains(fmt.Sprint(sends[1].Params["text"]), "3 people") {
 		t.Errorf("sends = %d, want one ping at the next vote", len(sends))
+	}
+}
+
+// A deleted message leaves the Message log and recall, its whole album with it.
+func TestReportDeleteForgetsTheLog(t *testing.T) {
+	e := newReportEnv(t)
+	withChatProviders(t, true, true, false)
+	client := modRedisClient()
+	mreqSwap(t, &chatRedisClient, func() *redis.Client { return client })
+	if err := chatconv.SetLogEnabled(context.Background(), e.chat.Id, true, 1); err != nil {
+		t.Fatalf("SetLogEnabled: %v", err)
+	}
+	t.Cleanup(func() { db.DB.Where("chat_id = ?", e.chat.Id).Delete(&models.ChatConversation{}) })
+	for _, id := range []int64{505, 506} {
+		modAlbumAdd(e.chat.Id, "forgotten", id, e.member.Id)
+	}
+	e.report(t, e.users[0], 505)
+	e.act(t, e.admin, reportActDelete)
+	for _, id := range []int64{505, 506} {
+		if forgotten, err := chatSummaryAIForgotten(context.Background(), client, e.chat.Id, id); err != nil || !forgotten {
+			t.Errorf("tombstone of %d = %v, %v", id, forgotten, err)
+		}
+	}
+}
+
+// A press that closes the report while a repeat checks its card does not get its buttons back.
+func TestReportClosedDuringTheGoneCardProbe(t *testing.T) {
+	e := newReportEnv(t)
+	e.report(t, e.users[0], 505)
+	id := e.row(t).ID
+	e.hook(func(method string) {
+		if method == "editMessageReplyMarkup" {
+			if _, err := reportcards.Close(context.Background(), id); err != nil {
+				t.Errorf("Close: %v", err)
+			}
+		}
+	})
+	e.report(t, e.users[0], 505)
+	if _, buttons := e.lastCard(t); len(buttons) != 1 {
+		t.Errorf("buttons = %v, want the link alone", buttons)
 	}
 }

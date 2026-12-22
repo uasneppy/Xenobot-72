@@ -682,8 +682,8 @@ func TestAISpamPicturesEvidence(t *testing.T) {
 		t.Fatalf("rows = %v, %v", rows, err)
 	}
 	ev, err := modevidence.Get(context.Background(), rows[0].ID)
-	want := spamFingerprint(moderationViewOf(&gotgbot.Message{Caption: caption, CaptionEntities: hidden}))
-	if err != nil || ev == nil || ev.Text != "[photo]\n"+caption || ev.Links != "https://coins.example/hidden" || ev.MediaID != "uev" || ev.Fingerprint != want {
+	// The verdict was about the picture, so the caption gets no fingerprint.
+	if err != nil || ev == nil || ev.Text != "[photo]\n"+caption || ev.Links != "https://coins.example/hidden" || ev.MediaID != "uev" || ev.Fingerprint != "" {
 		t.Fatalf("evidence = %+v, %v", ev, err)
 	}
 	var posts []string
