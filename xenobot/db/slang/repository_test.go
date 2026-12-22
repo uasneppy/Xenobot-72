@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lorebook"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 )
 
 var chatSeq int64 = -1005600000000
@@ -32,20 +34,14 @@ func testChat(t *testing.T) int64 {
 
 func switches(t *testing.T, chatID int64, conv, log, lore, slang bool) {
 	t.Helper()
-	if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.ChatPresence{}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.ChatConversation{}).Error; err != nil {
-		t.Fatal(err)
-	}
-	pres := models.ChatPresence{ChatID: chatID, LoreEnabled: lore, SlangEnabled: slang, ConsensusThreshold: 3,
-		AIReactMode: "off", ArchiveThreshold: 5, ArchiveEmojiMode: "positive", ArchiveDelivery: "copy", UpdatedAt: time.Now()}
-	if err := db.DB.Create(&pres).Error; err != nil {
-		t.Fatal(err)
-	}
-	row := models.ChatConversation{ChatID: chatID, Enabled: conv, LogEnabled: log, Provider: "anthropic", UpdatedAt: time.Now()}
-	if err := db.DB.Create(&row).Error; err != nil {
-		t.Fatal(err)
+	ctx := context.Background()
+	for _, err := range []error{
+		chatconv.SetEnabled(ctx, chatID, conv, 1), chatconv.SetLogEnabled(ctx, chatID, log, 1),
+		presence.SetLoreEnabled(ctx, chatID, lore, 1), presence.SetSlangEnabled(ctx, chatID, slang, 1),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
