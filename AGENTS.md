@@ -1522,9 +1522,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   creates nothing. The body is the intro, the all-off line while every rule is Off, one line per rule of `memberReqRules`
   in table order (icon from `memberReqActionIcon` plus the option word), the Check on join and Delete messages lines, the
   cannot-work block (below) and the six hints (`settings_mreq_hint_lookup` follows the blank-name hint); a failed read is
-  the cannot-open edit. The keyboard is the rule grid, the switch row and the navigation
-  row, six rows in a private and in a group menu (the rule grid's four rows of widths 2, 2, 2, 2, the switch row and the
-  navigation row, `TestSettingsMreqRowBudget`) and no Open in private row. The rule grid
+  the cannot-open edit. The keyboard is the rule grid, the switch row, the row to the Newcomers page (not in a Staff
+  Group) and the navigation row, seven rows in a private and in a group menu (the rule grid's four rows of widths 2, 2,
+  2, 2, the switch row, the Newcomers row and the navigation row, `TestSettingsMreqRowBudget`) and no Open in private row. The rule grid
   is one cell per rule of `memberReqRules` in rule order, eight cells (`ln un ru ar zh ph ch ai`), two per row (four full
   rows, no odd last cell), each the rule's
   punishment icon (`memberReqActionIcon`) and short name (the `CellKey` of the table); a cell presses `a=mo&t=<code>`
@@ -2230,7 +2230,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   limit only, so it has no timed word. The largest button of the duration screen is the 30-day preset, 47 bytes private and 43
   group. `TestSettingsAntifloodTimed`, `TestSettingsParityFloodTimed`, `TestSettingsDriftFloodTimed`,
   `TestSettingsAuthorityParityFloodTimed` and `TestSettingsAntifloodTimedForged` (`settings_antiflood_timed_test.go`) hold it.
-- The AI spam page (`settings_aispam.go`, page `sp`, `OffMain`, `PrivateOnly`, Phases 52 and 53; `len(settingsPages) == 34`) opens
+- The AI spam page (`settings_aispam.go`, page `sp`, `OffMain`, `PrivateOnly`, Phases 52 and 53; `len(settingsPages) == 35`) opens
   from a full-width row of the Switches page and backs to it (a group menu draws `settings_as_group_note`). It has no action
   codes. `m` Mode is `st` only, `v` `0` Off, `1` Practice, `2` On (the right of `/aispam`; Practice without a log channel with
   the automatic category is the alert `settings_as_practice_needs_log`); `d` Delete spam pictures (the same right,
@@ -2239,6 +2239,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `h` Help improve the spam filter (`settingsRightOwner`, the press's own member record). All refuse a press from a group
   menu. The page shows the last 7 days from `modrecords.CountAISpam` (AI `aispam` deletions, those a Not spam overturned,
   practice hits). While the filter cannot run and is Off the mode row is not drawn.
+- The Newcomers page (`settings_newcomers.go`, page `nc`, `OffMain`, `PrivateOnly`, Phase 54) opens from a row of page `m`
+  and backs to it; `Hidden` in a Staff Group and when that cannot be read. `tg` controls `l f m n` (the four rules), `a`
+  (AI only when risky: On is refused with an alert while `aispamConfigured()` is false) and `r` (reaction spam), and `st`
+  `p` (the repeat value, `v` `0`..`2`), all `settingsRightRestrict`, written only through `applyNewcomerSettings` (no
+  command, so drift and authority tests stand in for parity). It carries the Deletion page's right line.
+  `TestPhase54EndToEnd` is the phase's proof.
 - The Switches page (`settings_switches.go`, page `t`, `Order` 86, icon 🔘, `settings_page_switches`, between Deletion and Access,
   Phase 18, plan 18-06) registers from its own file through `registerSettingsPage`, with no `Hidden`, so a Staff Group's own
   menu shows it too. It has two full-width toggles (`r`, `j`) and between them a row that opens the AI spam page showing its mode.

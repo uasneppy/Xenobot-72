@@ -27,8 +27,11 @@ const (
 // removed (the forward blocklist): it does not count as clean.
 const updateUncleanKey = "newcomer.unclean"
 
-// Variables only so a test can fail or count the row reads.
-var newcomerStateLookup = newcomers.State
+// Variables only so a test can fail or count the row reads, and fail the write.
+var (
+	newcomerStateLookup   = newcomers.State
+	newcomerSettingsWrite = newcomers.Set
+)
 
 var newcomerWarnGate = memberDeleteWarnGate{label: "Newcomers"}
 
@@ -124,6 +127,12 @@ func newcomerDropChat(chatID int64) {
 	if err := newcomers.DeleteChat(ctx, chatID); err != nil {
 		newcomerWarnf(chatID, "the data of a migrated chat could not be deleted", err)
 	}
+}
+
+// applyNewcomerSettings is the one write of a group's newcomer, repeat and reaction rules from the
+// settings menu. It judges no person's rights.
+func applyNewcomerSettings(ctx context.Context, chatID, by int64, change func(*newcomers.Settings)) (newcomers.Settings, error) {
+	return newcomerSettingsWrite(ctx, chatID, by, change)
 }
 
 // markUpdateUnclean records that a rule acted on the update's message.

@@ -95,8 +95,8 @@ func TestSettingsMreqAIStatus(t *testing.T) {
 				if !wantAI && !wantBasic && strings.Contains(text, "🚫") {
 					t.Errorf("the page %q shows a cannot-work line with nothing to say", text)
 				}
-				if got := settingsMreqRowWidths(keyboard); !settingsMreqSameInts(got, []int{2, 2, 2, 2, 2, 2}) {
-					t.Errorf("the page rows = %v, want the six rows", got)
+				if got := settingsMreqRowWidths(keyboard); !settingsMreqSameInts(got, []int{2, 2, 2, 2, 2, 1, 2}) {
+					t.Errorf("the page rows = %v, want the seven rows", got)
 				}
 				if got := mreqChatCalls(env.memberReqEnv, env.chat.Id) - chats; got != btoi(private) {
 					t.Errorf("the page made %d getChat requests, want %d (the pipeline's own)", got, btoi(private))

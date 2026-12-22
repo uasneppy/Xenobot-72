@@ -106,7 +106,8 @@ whole album.
 chat, is off by default and works only while the filter is on and the bot owner
 has configured an image AI provider (see below). With it on, photos, image
 files sent as documents, stickers, GIFs and videos (one preview frame), new or
-edited, from members who joined in the last 24 hours are sent to that provider
+edited, from members who joined in the last 24 hours, or who are still new under a
+newcomer rule (up to 30 days), are sent to that provider
 without names or the caption, and a picture it rates as spam at 0.90 or higher (or
 the group's own image bar, when higher) is deleted. Only the first picture of a
 new album is checked. `/aispam` says that pictures are sent while this is on.

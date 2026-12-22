@@ -26,6 +26,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/memberreq"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
@@ -294,6 +295,14 @@ func TestSettingsStaffPrivacy(t *testing.T) {
 							screens[fmt.Sprintf("member requirements card %s %d %s", rule.Code, action, viewName)] = renderSettingsMreqCard(view, rule, action)
 						}
 					}
+				}
+				// Phase 54: the Newcomers page, every rule off and on.
+				for i, stored := range []newcomers.Settings{{}, {
+					NoLinks: true, NoForwards: true, NoMedia: true, NoMentions: true, AIOnlyRisky: true,
+					ReactionGuard: true, RepeatAction: newcomers.RepeatDeleteMute,
+				}} {
+					screens[fmt.Sprintf("newcomers %d", i)] = renderSettingsNewcomers(privateAdminView, stored,
+						settingsText(tr, "settings_del_no_right"), settingsNoticeWarn(settingsText(tr, "common_settings_save_failed")))
 				}
 				// Phase 14: the page and every rule screen under every channel status and in a basic
 				// group, Main with the new rules on and the two alerts of a refused channel press.
@@ -734,6 +743,29 @@ func TestSettingsStaffPrivacy(t *testing.T) {
 	// Antiflood and Blacklist duration screens.
 	t.Run("a private Phase 26 run by an admin who is not the creator never names the Staff Group", func(t *testing.T) {
 		settingsPrivacyPhase26Run(t)
+	})
+
+	// Phase 54: the same administrator opens the Newcomers page from Requirements and turns a rule on.
+	t.Run("a private Phase 54 run by an admin who is not the creator never names the Staff Group", func(t *testing.T) {
+		env := newSettingsNCEnv(t)
+		staffChat := settingsStaffTestOwnedStaffGroup(env, settingsStaffPrivacyTitle)
+		linkLockdownGroupTo(env.lockdownEnv, staffChat)
+		settingsNCPress(env, env.admin, "a", "op", "p", settingsPageMreq)
+		settingsNCPress(env, env.admin, "a", "op", "p", settingsPageNewcomers)
+		settingsNCSet(env, env.admin, settingsNCLinksKey, "1")
+		if !settingsNCStored(t, env.chat.Id).NoLinks {
+			t.Fatal("the run turned nothing on")
+		}
+		edits := env.edits(env.admin.Id, settingsNCMsgID)
+		if len(edits) != 3 {
+			t.Fatalf("the run edited the menu %d times, want 3", len(edits))
+		}
+		for _, edit := range edits {
+			seen := fmt.Sprint(edit.Params["text"], edit.Params["reply_markup"])
+			if strings.Contains(seen, "ZZ Staff") || strings.Contains(seen, strings.TrimPrefix(strconv.FormatInt(staffChat.Id, 10), "-")) {
+				t.Errorf("a screen names the Staff Group: %s", seen)
+			}
+		}
 	})
 
 	t.Run("a group menu run never names a Staff Group", func(t *testing.T) {

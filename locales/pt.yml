@@ -1765,7 +1765,7 @@ aispam_help_msg: |
 
   <b>Imagens spam:</b>
 
-  Ative "Apagar imagens spam" na página "Spam IA" de /settings no meu chat privado; o filtro também precisa estar ativo. Então fotos, imagens enviadas como arquivo, stickers, GIFs e vídeos (um quadro), novos ou editados, de membros que entraram nas últimas 24 horas são enviados ao provedor de IA de imagens, e o spam é apagado. De um álbum novo, só a primeira imagem é verificada. O operador do bot precisa ter configurado esse provedor.
+  Ative "Apagar imagens spam" na página "Spam IA" de /settings no meu chat privado; o filtro também precisa estar ativo. Então fotos, imagens enviadas como arquivo, stickers, GIFs e vídeos (um quadro), novos ou editados, de membros que entraram nas últimas 24 horas, ou que ainda são novos por uma regra para recém-chegados (até 30 dias), são enviados ao provedor de IA de imagens, e o spam é apagado. De um álbum novo, só a primeira imagem é verificada. O operador do bot precisa ter configurado esse provedor.
 
 
   <b>Comandos de administrador:</b>
@@ -1790,7 +1790,7 @@ aispam_status_enabled: "O filtro de spam com IA está <b>ativado</b> neste chat.
 aispam_status_disabled: "O filtro de spam com IA está <b>desativado</b> neste chat. Ative-o com <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Indisponível: o operador do bot não configurou uma chave de API, então nenhuma mensagem está sendo avaliada."
 aispam_status_globally_disabled: "⚠️ Indisponível: o operador do bot desativou o filtro de spam com IA globalmente, então nenhuma mensagem está sendo avaliada."
-aispam_pictures_notice: "Imagens novas ou editadas de membros que entraram nas últimas 24 horas também são enviadas ao provedor de IA de imagens, sem nomes nem legenda."
+aispam_pictures_notice: "Imagens novas ou editadas de membros que entraram nas últimas 24 horas, ou que ainda são novos por uma regra para recém-chegados (até 30 dias), também são enviadas ao provedor de IA de imagens, sem nomes nem legenda."
 aispam_data_notice: |
   <b>O que é enviado a cada mensagem avaliada:</b>
   • O título, a descrição, as regras e o idioma do chat
@@ -2445,6 +2445,9 @@ approvals_help_msg: |
   × /unapproveall: Remover todas as aprovações (apenas criador)
 
   Usuários aprovados estão isentos de: antiflood, blacklists, locks e CAPTCHA.
+
+  <b>Recém-chegados</b>
+  Abra /settings no meu chat privado, depois Requisitos e Recém-chegados. Lá você pode impedir quem acabou de entrar de enviar links, encaminhadas, mídia ou menções, apagar a mesma mensagem repetida e o spam de reações, e fazer o filtro de IA verificar só os recém-chegados e as mensagens de risco. /approve torna o membro confiável na hora.
 approvals_user_approved: "%s aprovado por %s.%s"
 approvals_already_approved: "%s já está aprovado neste chat."
 approvals_not_approved: "%s não está na lista de aprovados."
@@ -3645,9 +3648,30 @@ settings_btn_as_improve: "{state} Melhorar filtro"
 settings_btn_as_mode_on: "Sim"
 settings_btn_as_mode_practice: "Treino"
 settings_btn_as_mode_off: "Não"
-settings_as_hint: "Para apagar imagens de spam, o filtro precisa estar ativo ou em treino. Fotos, arquivos de imagem, figurinhas, GIFs e vídeos (um quadro), novos ou editados, de membros das últimas 24 horas vão ao provedor de imagens; se ativo, o spam é apagado."
+settings_as_hint: "Para apagar imagens de spam, o filtro precisa estar ativo ou em treino. Fotos, arquivos de imagem, figurinhas, GIFs e vídeos (um quadro), novos ou editados, de membros das últimas 24 horas, ou ainda novos por uma regra para recém-chegados (até 30 dias), vão ao provedor de imagens; se ativo, o spam é apagado."
 settings_as_no_provider: "Nenhum provedor de imagens está configurado para mim, então não posso apagar imagens de spam."
 settings_as_group_note: "Esta página só funciona no meu chat privado."
+settings_page_newcomers: "Recém-chegados"
+settings_btn_mreq_newcomers: "🌱 Recém-chegados"
+settings_nc_intro: "Uma mensagem de quem acabou de chegar que quebra uma regra ligada abaixo é apagada, com um aviso curto. Estas quatro regras não advertem nem silenciam."
+settings_nc_who: "Quem é novo: quem entrou com alguma regra desta página ligada, até completar 24 horas e enviar 5 mensagens, ou um admin aprovar; no máximo 30 dias."
+settings_nc_existing: "As regras para recém-chegados nunca afetam quem já estava no grupo. Uma regra ligada agora vale para quem entrar daqui em diante."
+settings_nc_ai: "<b>IA só em risco:</b> o filtro de spam por IA verifica os recém-chegados e, dos demais, só mensagens com link, encaminhamento, story, citação de outro chat ou contato. O texto simples de quem já não é novo não é verificado."
+settings_nc_repeat: "<b>Mesma mensagem:</b> a terceira cópia de um membro, ou cópias de três membros, em 10 minutos são apagadas. “Apagar e silenciar” também silencia por uma hora quem enviou três e os recém-chegados entre eles. Vale para todos menos admins e aprovados; textos com menos de 20 caracteres não contam."
+settings_nc_repeat_advice: "Recomendo “Apagar”: com esta regra, a mesma saudação de três pessoas em 10 minutos também é apagada."
+settings_nc_reaction: "<b>Spam de reações:</b> quem é novo, nunca escreveu e reage a 20 mensagens diferentes em uma hora tem as reações removidas, e eu publico no canal de logs. Preciso da permissão de apagar mensagens."
+settings_nc_group_note: "As regras para recém-chegados são definidas no meu chat privado."
+settings_nc_rule_links: "Links"
+settings_nc_rule_forwards: "Encaminhadas"
+settings_nc_rule_media: "Mídia"
+settings_nc_rule_mentions: "Menções"
+settings_btn_nc_ai: "{state} IA só em risco"
+settings_btn_nc_repeat: "Repetidas: {mode}"
+settings_nc_repeat_off: "Não"
+settings_nc_repeat_delete: "Apagar"
+settings_nc_repeat_mute: "Apagar e silenciar"
+settings_btn_nc_reaction: "{state} Spam de reações"
+settings_nc_ai_unavailable: "O filtro de spam por IA não pode funcionar neste bot, então isto não pode ser ligado."
 settings_lang_current: "Idioma do grupo: <b>{lang}</b>"
 settings_lang_hint: "Respondo neste grupo no idioma que você escolher. Seu próprio idioma é definido com /lang em um chat privado comigo."
 settings_log_status: "Canal de logs: <b>{state}</b>"

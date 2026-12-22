@@ -1644,7 +1644,7 @@ aispam_help_msg: |
 
   <b>Images spam :</b>
 
-  Activez « Supprimer images spam » sur la page « Spam IA » de /settings dans mon chat privé ; le filtre doit aussi être actif. Les photos, images envoyées en fichier, stickers, GIF et vidéos (une image), nouveaux ou modifiés, des membres arrivés depuis moins de 24 heures sont alors envoyés au fournisseur d'IA d'images, et le spam est supprimé. Seule la première image d'un nouvel album est vérifiée. L'opérateur du bot doit avoir configuré ce fournisseur.
+  Activez « Supprimer images spam » sur la page « Spam IA » de /settings dans mon chat privé ; le filtre doit aussi être actif. Les photos, images envoyées en fichier, stickers, GIF et vidéos (une image), nouveaux ou modifiés, des membres arrivés depuis moins de 24 heures, ou encore nouveaux selon une règle pour les nouveaux (jusqu'à 30 jours), sont alors envoyés au fournisseur d'IA d'images, et le spam est supprimé. Seule la première image d'un nouvel album est vérifiée. L'opérateur du bot doit avoir configuré ce fournisseur.
 
 
   <b>Commandes d'administration :</b>
@@ -1669,7 +1669,7 @@ aispam_status_enabled: "Le filtre anti-spam par IA est <b>activé</b> dans ce ch
 aispam_status_disabled: "Le filtre anti-spam par IA est <b>désactivé</b> dans ce chat. Activez-le avec <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Indisponible : l'opérateur du bot n'a pas configuré de clé d'API, aucun message n'est donc analysé."
 aispam_status_globally_disabled: "⚠️ Indisponible : l'opérateur du bot a désactivé le filtre anti-spam par IA globalement, aucun message n'est donc analysé."
-aispam_pictures_notice: "Les images nouvelles ou modifiées des membres arrivés depuis moins de 24 heures sont aussi envoyées au fournisseur d'IA d'images, sans noms ni légende."
+aispam_pictures_notice: "Les images nouvelles ou modifiées des membres arrivés depuis moins de 24 heures, ou encore nouveaux selon une règle pour les nouveaux (jusqu'à 30 jours), sont aussi envoyées au fournisseur d'IA d'images, sans noms ni légende."
 aispam_data_notice: |
   <b>Ce qui est envoyé pour chaque message analysé :</b>
   • Le titre, la description, les règles et la langue du chat
@@ -2414,6 +2414,9 @@ approvals_help_msg: |
   × /unapproveall: Supprimer toutes les approbations (créateur uniquement)
 
   Les utilisateurs approuvés sont exempts de : antiflood, listes noires, verrous et CAPTCHA.
+
+  <b>Nouveaux venus</b>
+  Ouvrez /settings dans mon chat privé, puis Exigences, puis Nouveaux venus. Vous pouvez y interdire aux arrivants les liens, transferts, médias ou mentions, supprimer le même message répété et le spam de réactions, et demander au filtre IA de ne vérifier que les nouveaux et les messages à risque. /approve accorde la confiance aussitôt.
 approvals_user_approved: "Approuvé %s par %s.%s"
 approvals_already_approved: "%s est déjà approuvé dans ce chat."
 approvals_not_approved: "%s n'est pas dans la liste des approuvés."
@@ -3614,9 +3617,30 @@ settings_btn_as_improve: "{state} Améliorer"
 settings_btn_as_mode_on: "Oui"
 settings_btn_as_mode_practice: "Essai"
 settings_btn_as_mode_off: "Non"
-settings_as_hint: "Pour supprimer les images de spam, le filtre doit être activé ou à l'essai. Photos, fichiers image, stickers, GIF et vidéos (une image d'aperçu), nouveaux ou modifiés, des membres arrivés depuis 24 heures vont au fournisseur d'images ; s'il est activé, le spam est supprimé."
+settings_as_hint: "Pour supprimer les images de spam, le filtre doit être activé ou à l'essai. Photos, fichiers image, stickers, GIF et vidéos (une image d'aperçu), nouveaux ou modifiés, des membres arrivés depuis 24 heures, ou encore nouveaux selon une règle pour les nouveaux (jusqu'à 30 jours), vont au fournisseur d'images ; s'il est activé, le spam est supprimé."
 settings_as_no_provider: "Aucun fournisseur d'images n'est configuré pour moi : je ne peux pas supprimer les images spam."
 settings_as_group_note: "Cette page ne fonctionne que dans mon chat privé."
+settings_page_newcomers: "Nouveaux venus"
+settings_btn_mreq_newcomers: "🌱 Nouveaux venus"
+settings_nc_intro: "Le message d'un nouveau venu qui enfreint une règle activée ci-dessous est supprimé, avec un court avis. Ces quatre règles n'avertissent ni ne rendent muet."
+settings_nc_who: "Qui est nouveau : quelqu'un arrivé quand une règle de cette page était active, tant qu'il n'a pas à la fois 24 heures de présence et 5 messages, ou l'approbation d'un admin ; 30 jours au plus."
+settings_nc_existing: "Les règles pour les nouveaux ne touchent jamais les membres déjà présents. Une règle activée maintenant vaut pour ceux qui arrivent à partir de maintenant."
+settings_nc_ai: "<b>IA seulement si risque :</b> le filtre antispam IA vérifie les nouveaux, et les autres seulement pour un message avec un lien, un transfert, une story, une citation d'un autre chat ou un contact. Le texte simple d'un membre qui n'est plus nouveau n'est pas vérifié."
+settings_nc_repeat: "<b>Même message :</b> la troisième copie d'un membre, ou des copies de trois membres, en 10 minutes sont supprimées. « Supprimer et muter » rend aussi muet une heure qui en a posté trois, et les nouveaux parmi eux. Vaut pour tous sauf admins et membres approuvés ; les textes de moins de 20 caractères ne comptent pas."
+settings_nc_repeat_advice: "Je conseille « Supprimer » : avec cette règle, le même bonjour de trois personnes en 10 minutes est supprimé aussi."
+settings_nc_reaction: "<b>Spam de réactions :</b> un nouveau qui n'a jamais écrit et réagit à 20 messages différents en une heure voit ses réactions retirées, et je le signale dans le canal de logs. Il me faut le droit de supprimer des messages."
+settings_nc_group_note: "Les règles pour les nouveaux se règlent dans mon chat privé."
+settings_nc_rule_links: "Liens"
+settings_nc_rule_forwards: "Transferts"
+settings_nc_rule_media: "Médias"
+settings_nc_rule_mentions: "Mentions"
+settings_btn_nc_ai: "{state} IA seulement si risque"
+settings_btn_nc_repeat: "Répétitions : {mode}"
+settings_nc_repeat_off: "Non"
+settings_nc_repeat_delete: "Supprimer"
+settings_nc_repeat_mute: "Supprimer et muter"
+settings_btn_nc_reaction: "{state} Spam de réactions"
+settings_nc_ai_unavailable: "Le filtre antispam IA ne peut pas fonctionner sur ce bot, ceci ne peut donc pas être activé."
 settings_lang_current: "Langue du groupe : <b>{lang}</b>"
 settings_lang_hint: "Je réponds dans ce groupe dans la langue que vous choisissez. Votre propre langue se règle avec /lang dans un chat privé avec moi."
 settings_log_status: "Canal de logs : <b>{state}</b>"

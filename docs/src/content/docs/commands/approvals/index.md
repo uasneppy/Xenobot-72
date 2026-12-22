@@ -20,6 +20,17 @@ Grant trusted members immunity from automated anti-spam measures without making 
 
 Approved users are exempt from: antiflood, blacklists, locks, and CAPTCHA.
 
+**Newcomers:**
+
+In `/settings` in the bot's private chat, open Requirements, then Newcomers. It can:
+
+- delete links, forwards, media or mentions posted by people who have just joined;
+- have the AI spam filter check only newcomers and risky messages (a link, a forward, a story, a quote from another chat or a contact);
+- remove the same message posted again and again;
+- remove the reactions of a new account that only reacts.
+
+Someone is new from joining, while one of these rules was on, until 24 hours and 5 messages, or an admin's `/approve`; never longer than 30 days. The newcomer rules never affect members who were already in the group. The same-message rule covers everyone but admins and approved members. Changing a rule needs the right to restrict members, and the bot needs the right to delete messages. The page is not there in a Staff Group.
+
 
 ## Module Aliases
 

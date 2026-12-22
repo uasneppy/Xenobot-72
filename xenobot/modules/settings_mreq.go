@@ -177,6 +177,8 @@ type settingsMreqStatus struct {
 	// is set by settingsMreqReadStatus at every return, a basic group's included. A later rule with
 	// a process-level precondition adds its own field and one line to settingsMreqRuleUnconfigured.
 	AINotConfigured bool
+	// NoNewcomers leaves out the row to the Newcomers page, which a Staff Group does not have.
+	NoNewcomers bool
 }
 
 // settingsMreqScope says which part of the status a draw needs.
@@ -253,6 +255,7 @@ func settingsMreqReadChannelStatus(p *settingsPress, row *models.ChatRequirement
 func settingsMreqDrawPage(p *settingsPress, row *models.ChatRequirements, notice string) settingsScreen {
 	p.answer("", false)
 	status := settingsMreqReadStatus(p, row, settingsMreqScopePage, false)
+	status.NoNewcomers = settingsNCHidden(p.group)
 	return renderSettingsMreqPageStatus(p.view(), row, notice, status)
 }
 
@@ -446,7 +449,7 @@ func renderSettingsMreqPage(v settingsView, row *models.ChatRequirements, notice
 
 // renderSettingsMreqPageStatus draws the page for a status. It is pure. A nil row draws everything
 // off. The keyboard is the rule grid, the switch row and the navigation row: the status is body
-// lines only, never a row.
+// lines only. The row to the Newcomers page follows the switches, except in a Staff Group.
 func renderSettingsMreqPageStatus(v settingsView, row *models.ChatRequirements, notice string, status settingsMreqStatus) settingsScreen {
 	if row == nil {
 		row = &models.ChatRequirements{}
@@ -465,6 +468,9 @@ func renderSettingsMreqPageStatus(v settingsView, row *models.ChatRequirements, 
 		cells = append(cells, settingsToggleButton(k, settingsPageMreq, sw.control, label, sw.on)...)
 	}
 	k.row(cells...)
+	if !status.NoNewcomers {
+		settingsNCOpenRow(k)
+	}
 	k.navRow(false)
 	return k.screen(settingsCompose(v, "settings_page_mreq", settingsMreqBody(v, row, status), notice, false))
 }

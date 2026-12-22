@@ -1780,7 +1780,7 @@ aispam_help_msg: |
 
   <b>Imágenes spam:</b>
 
-  Activa «Borrar imágenes spam» en la página «Spam IA» de /settings en mi chat privado; el filtro también debe estar activo. Entonces las fotos, imágenes enviadas como archivo, stickers, GIF y vídeos (un fotograma), nuevos o editados, de miembros que entraron en las últimas 24 horas se envían al proveedor de IA de imágenes y el spam se borra. De un álbum nuevo solo se revisa la primera imagen. El operador del bot debe haber configurado ese proveedor.
+  Activa «Borrar imágenes spam» en la página «Spam IA» de /settings en mi chat privado; el filtro también debe estar activo. Entonces las fotos, imágenes enviadas como archivo, stickers, GIF y vídeos (un fotograma), nuevos o editados, de miembros que entraron en las últimas 24 horas, o que siguen siendo nuevos según una regla para recién llegados (hasta 30 días), se envían al proveedor de IA de imágenes y el spam se borra. De un álbum nuevo solo se revisa la primera imagen. El operador del bot debe haber configurado ese proveedor.
 
 
   <b>Comandos de administrador:</b>
@@ -1805,7 +1805,7 @@ aispam_status_enabled: "El filtro de spam con IA está <b>activado</b> en este c
 aispam_status_disabled: "El filtro de spam con IA está <b>desactivado</b> en este chat. Actívalo con <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ No disponible: el operador del bot no ha configurado una clave de API, así que no se está revisando ningún mensaje."
 aispam_status_globally_disabled: "⚠️ No disponible: el operador del bot ha desactivado el filtro de spam con IA globalmente, así que no se está revisando ningún mensaje."
-aispam_pictures_notice: "Las imágenes nuevas o editadas de miembros que entraron en las últimas 24 horas también se envían al proveedor de IA de imágenes, sin nombres ni pie de foto."
+aispam_pictures_notice: "Las imágenes nuevas o editadas de miembros que entraron en las últimas 24 horas, o que siguen siendo nuevos según una regla para recién llegados (hasta 30 días), también se envían al proveedor de IA de imágenes, sin nombres ni pie de foto."
 aispam_data_notice: |
   <b>Qué se envía por cada mensaje revisado:</b>
   • El título, la descripción, las reglas y el idioma del chat
@@ -2459,6 +2459,9 @@ approvals_help_msg: |
   × /unapproveall: Eliminar todas las aprobaciones (solo creador)
 
   Los usuarios aprobados están exentos de: antiflood, listas negras, bloqueos y CAPTCHA.
+
+  <b>Recién llegados</b>
+  Abre /settings en mi chat privado, luego Requisitos y Recién llegados. Allí puedes impedir que quien acaba de entrar envíe enlaces, reenvíos, multimedia o menciones, borrar el mismo mensaje repetido y el spam de reacciones, y hacer que el filtro de IA revise solo a los recién llegados y los mensajes de riesgo. /approve da confianza al instante.
 approvals_user_approved: "Aprobado %s por %s.%s"
 approvals_already_approved: "%s ya está aprobado en este chat."
 approvals_not_approved: "%s no está en la lista de aprobados."
@@ -3659,9 +3662,30 @@ settings_btn_as_improve: "{state} Mejorar filtro"
 settings_btn_as_mode_on: "Sí"
 settings_btn_as_mode_practice: "Práctica"
 settings_btn_as_mode_off: "No"
-settings_as_hint: "Para borrar imágenes de spam, el filtro debe estar activado o en práctica. Fotos, archivos de imagen, stickers, GIF y vídeos (un fotograma), nuevos o editados, de miembros de las últimas 24 horas van al proveedor de imágenes; si está activado, el spam se borra."
+settings_as_hint: "Para borrar imágenes de spam, el filtro debe estar activado o en práctica. Fotos, archivos de imagen, stickers, GIF y vídeos (un fotograma), nuevos o editados, de miembros de las últimas 24 horas, o aún nuevos según una regla para recién llegados (hasta 30 días), van al proveedor de imágenes; si está activado, el spam se borra."
 settings_as_no_provider: "No tengo ningún proveedor de imágenes configurado, así que no puedo borrar imágenes spam."
 settings_as_group_note: "Esta página solo funciona en mi chat privado."
+settings_page_newcomers: "Recién llegados"
+settings_btn_mreq_newcomers: "🌱 Recién llegados"
+settings_nc_intro: "Un mensaje de alguien recién llegado que incumple una regla activada abajo se borra, con un aviso breve. Estas cuatro reglas no advierten ni silencian."
+settings_nc_who: "Quién es nuevo: quien entró con alguna regla de esta página activa, hasta que lleve 24 horas y haya enviado 5 mensajes, o un admin lo apruebe; como máximo 30 días."
+settings_nc_existing: "Las reglas para recién llegados nunca afectan a quienes ya estaban. Una regla que actives ahora se aplica a quienes entren a partir de ahora."
+settings_nc_ai: "<b>IA solo ante riesgo:</b> el filtro de spam con IA revisa a los recién llegados y, de los demás, solo los mensajes con un enlace, un reenvío, una historia, una cita de otro chat o un contacto. El texto simple de quien ya no es nuevo no se revisa."
+settings_nc_repeat: "<b>Mismo mensaje:</b> la tercera copia de una persona, o copias de tres personas, en 10 minutos se borran. «Borrar y silenciar» además silencia una hora a quien envió tres y a los recién llegados entre ellos. Vale para todos salvo admins y aprobados; los textos de menos de 20 caracteres no cuentan."
+settings_nc_repeat_advice: "Recomiendo «Borrar»: con esta regla, el mismo saludo de tres personas en 10 minutos también se borra."
+settings_nc_reaction: "<b>Spam de reacciones:</b> a quien es nuevo, nunca ha escrito y reacciona a 20 mensajes distintos en una hora le quito las reacciones y lo publico en el canal de registros. Necesito el permiso de borrar mensajes."
+settings_nc_group_note: "Las reglas para recién llegados se ajustan en mi chat privado."
+settings_nc_rule_links: "Enlaces"
+settings_nc_rule_forwards: "Reenvíos"
+settings_nc_rule_media: "Multimedia"
+settings_nc_rule_mentions: "Menciones"
+settings_btn_nc_ai: "{state} IA solo ante riesgo"
+settings_btn_nc_repeat: "Repetidos: {mode}"
+settings_nc_repeat_off: "No"
+settings_nc_repeat_delete: "Borrar"
+settings_nc_repeat_mute: "Borrar y silenciar"
+settings_btn_nc_reaction: "{state} Spam de reacciones"
+settings_nc_ai_unavailable: "El filtro de spam con IA no puede funcionar en este bot, así que esto no se puede activar."
 settings_lang_current: "Idioma del grupo: <b>{lang}</b>"
 settings_lang_hint: "Respondo en este grupo en el idioma que elijas. Tu propio idioma se configura con /lang en un chat privado conmigo."
 settings_log_status: "Canal de registro: <b>{state}</b>"
