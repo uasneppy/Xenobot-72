@@ -8953,6 +8953,10 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     `TestSettingsKnowledgeForged`, `TestSettingsKnowledgeStaffGroupHidden`, `TestSettingsKnowledgeCallbackBytes`,
     `TestSettingsKnowledgePageFitsEveryLocale`, `TestPhase33Codes` (33 pages); `TestRecallLogsCarryIDsOnly`,
     `TestRecallRequestIsMinimal`, and `TestRecallEndToEnd`.
+- Phase 52 (**Filters That See Everything**): `TestPhase52EndToEnd` (`phase52_e2e_test.go`) is the phase's proof through the
+  real dispatcher with Telegram and both providers faked: the owner presses **Catch disguised words** and **Delete spam
+  pictures**, then one row per case for the blacklist and the AI filter (new, edited, edited with no change, album, external
+  quote, admin, approved member, channel, two replicas), plus Redis down and a new member's spam picture.
 
 ## Commits
 
