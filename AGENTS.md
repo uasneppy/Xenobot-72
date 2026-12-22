@@ -401,7 +401,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   with `memberDeletionExempt` (approved, administrator or unknown: spared). The join list
   (`raidJoinSettings`) is written while the switch is on even with every raid trigger off. A captioned picture parks the room
   memory on a `moderationHold` (a message can have two: `deferModerated` waits for all). Only the first new item of an album is
-  judged. The switch is in no backup and not copied. Edits: the group `2` watcher takes edited messages too, for this switch
+  judged. While `aispamPicturesOn`, `/aispam` and the Switches page add `aispam_pictures_notice` after the data notice
+  (`aispam_data_notice` is golden-held). The switch is in no backup and not copied. Edits: the group `2` watcher takes edited messages too, for this switch
   alone (`noRaid`, same members, judged at the edit, nothing older than `deletionDropAge`; an edited text is ignored). An
   edited album item skips the album gate, and the picture last judged per message (`xenobot:mod:pic:{<chat>}:<msg>`, 48 h)
   is not sent again (`TestAISpamPicturesEdited`).

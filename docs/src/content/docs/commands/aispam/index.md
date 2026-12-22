@@ -28,25 +28,28 @@ data sent to the model.
 ## What Happens To A Flagged Message
 
 Only one action exists: the message is deleted. No warning, no mute, no
-restriction and no reply. Every deletion is mirrored to `MESSAGE_DUMP` with the
-probability, category, model version and the message text, which is the audit
-trail and the only feedback loop for tuning.
+restriction and no reply. A deleted text message is mirrored to `MESSAGE_DUMP`
+with the probability, category, model version and the message text, which is the
+audit trail and the only feedback loop for tuning. A deleted picture is not
+mirrored.
 
 ## Edits, Quotes And Albums
 
-An edited message is judged again when its text changes. Polls and text quoted
-from another chat are judged too. A spam verdict on an album item removes the
+An edited message is judged again when its text or caption changes, and with
+**Delete spam pictures** on an edited picture is checked too. Media captions,
+polls and text quoted from another chat are judged. A spam verdict on an album item removes the
 whole album.
 
 ## Spam Pictures
 
 **Delete spam pictures**, on the AI spam page of `/settings` in the bot's private
 chat, is off by default and works only while the filter is on and the bot owner
-has configured an image AI provider (see below). With it on, photos, stickers,
-GIFs and videos (one preview frame) from members who joined in the last 24 hours
-are sent to that provider, and a picture it rates as spam at 0.90 or higher (or
-the group's own image bar, when higher) is deleted. Only the first picture of an
-album is checked.
+has configured an image AI provider (see below). With it on, photos, image
+files sent as documents, stickers, GIFs and videos (one preview frame), new or
+edited, from members who joined in the last 24 hours are sent to that provider
+without names or the caption, and a picture it rates as spam at 0.90 or higher (or
+the group's own image bar, when higher) is deleted. Only the first picture of a
+new album is checked. `/aispam` says that pictures are sent while this is on.
 
 ## The AI Spam Notice
 
@@ -85,7 +88,8 @@ These messages are never sent to the model:
 - Members still solving a captcha challenge.
 - This bot's own commands: a bare `/command`, or `/command@thisbot`. A slash
   message aimed at another bot is judged like any other text.
-- Messages with no text, caption, poll or quote from another chat, and messages
+- Messages with no text, caption, poll or quote from another chat (pictures are
+  the separate switch above), and messages
   from bots, channels, anonymous admins or linked channels.
 
 ## What The Model Receives

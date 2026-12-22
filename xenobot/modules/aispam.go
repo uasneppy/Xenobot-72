@@ -1161,7 +1161,7 @@ func (m moduleStruct) aispam(c *helpers.CommandContext) error {
 	enabled := aispam.IsAISpamEnabled(c.Chat.Id)
 
 	if len(args) == 0 {
-		return aispamReply(c, aispamStatusText(c.Tr, enabled))
+		return aispamReply(c, aispamStatusText(c.Tr, enabled, aispamPicturesOn(context.Background(), c.Chat.Id)))
 	}
 
 	want, ok := parseToggleArg(args[0])
@@ -1180,7 +1180,7 @@ func (m moduleStruct) aispam(c *helpers.CommandContext) error {
 	return result.Err
 }
 
-func aispamStatusText(tr *i18n.Translator, enabled bool) string {
+func aispamStatusText(tr *i18n.Translator, enabled, pictures bool) string {
 	lineKey := "aispam_status_disabled"
 	if enabled {
 		lineKey = "aispam_status_enabled"
@@ -1197,6 +1197,11 @@ func aispamStatusText(tr *i18n.Translator, enabled bool) string {
 	}
 	notice, _ := tr.GetString("aispam_data_notice")
 	parts = append(parts, notice)
+	// Its own line, so the reply of a chat that sends no pictures stays as it was.
+	if pictures {
+		line, _ := tr.GetString("aispam_pictures_notice")
+		parts = append(parts, line)
+	}
 
 	return strings.Join(parts, "\n\n")
 }

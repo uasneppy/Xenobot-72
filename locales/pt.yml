@@ -1736,13 +1736,13 @@ aispam_help_msg: |
 
   <b>O que é verificado:</b>
 
-  × Mensagens de texto novas e editadas, enquetes e texto citado de outros chats.
+  × Mensagens de texto e legendas de mídia, novas e editadas, enquetes e texto citado de outros chats.
 
   × Um veredito de spam num item de álbum apaga o álbum inteiro.
 
   <b>Imagens spam:</b>
 
-  Ative "Apagar imagens spam" na página "Spam IA" de /settings no meu chat privado; o filtro também precisa estar ativo. Então fotos, stickers, GIFs e vídeos (um quadro) de membros que entraram nas últimas 24 horas são enviados ao provedor de IA de imagens, e o spam é apagado. De um álbum, só a primeira imagem é verificada. O operador do bot precisa ter configurado esse provedor.
+  Ative "Apagar imagens spam" na página "Spam IA" de /settings no meu chat privado; o filtro também precisa estar ativo. Então fotos, imagens enviadas como arquivo, stickers, GIFs e vídeos (um quadro), novos ou editados, de membros que entraram nas últimas 24 horas são enviados ao provedor de IA de imagens, e o spam é apagado. De um álbum novo, só a primeira imagem é verificada. O operador do bot precisa ter configurado esse provedor.
 
 
   <b>Comandos de administrador:</b>
@@ -1757,6 +1757,7 @@ aispam_status_enabled: "O filtro de spam com IA está <b>ativado</b> neste chat.
 aispam_status_disabled: "O filtro de spam com IA está <b>desativado</b> neste chat. Ative-o com <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Indisponível: o operador do bot não configurou uma chave de API, então nenhuma mensagem está sendo avaliada."
 aispam_status_globally_disabled: "⚠️ Indisponível: o operador do bot desativou o filtro de spam com IA globalmente, então nenhuma mensagem está sendo avaliada."
+aispam_pictures_notice: "Imagens novas ou editadas de membros que entraram nas últimas 24 horas também são enviadas ao provedor de IA de imagens, sem nomes nem legenda."
 aispam_data_notice: |
   <b>O que é enviado a cada mensagem avaliada:</b>
   • O título, a descrição, as regras e o idioma do chat
@@ -3594,7 +3595,7 @@ settings_btn_sw_aipage: "Ajustes de spam IA"
 settings_as_line_filter: "Filtro de spam IA: {state}"
 settings_as_line_pictures: "Apagar imagens de spam: {state}"
 settings_btn_as_pictures: "{state} Apagar imagens spam"
-settings_as_hint: "Para apagar imagens de spam, o filtro de spam IA precisa estar ativo. Fotos, stickers, GIFs e vídeos (um quadro) de membros que entraram nas últimas 24 horas são enviados ao provedor de imagens, e o spam é apagado."
+settings_as_hint: "Para apagar imagens de spam, o filtro de spam IA precisa estar ativo. Fotos, imagens em arquivo, stickers, GIFs e vídeos (um quadro), novos ou editados, de membros que entraram nas últimas 24 horas são enviados ao provedor de imagens, e o spam é apagado."
 settings_as_no_provider: "Nenhum provedor de imagens está configurado para mim, então não posso apagar imagens de spam."
 settings_as_group_note: "Esta página só funciona no meu chat privado."
 settings_lang_current: "Idioma do grupo: <b>{lang}</b>"

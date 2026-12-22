@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,9 +26,11 @@ import (
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/raiddetection"
+	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	tgcache "github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 )
 
@@ -614,4 +617,45 @@ func TestAISpamPicturesShortRaidWindow(t *testing.T) {
 		t.Errorf("deleted = %d, want 1", got)
 	}
 	env.wantVerdictItems(0) // the raid check keeps the group's own window
+}
+
+// /aispam and the Switches page say that pictures leave the server only while the switch sends them.
+func TestAISpamPicturesDisclosed(t *testing.T) {
+	withModerationGoldenLocales(t)
+	env := newPictureEnv(t)
+	LoadAISpam(env.dispatcher)
+	tr := i18n.MustNewTranslator("en")
+	note, _ := tr.GetString("aispam_pictures_notice")
+	code, err := lang.LoadGroupLanguageContext(context.Background(), env.chat.Id)
+	if err != nil {
+		t.Fatalf("LoadGroupLanguageContext: %v", err)
+	}
+	chatNote, _ := i18n.MustNewTranslator(code).GetString("aispam_pictures_notice")
+	if note == "" || chatNote == "" {
+		t.Fatal("the picture line has no text")
+	}
+	for _, on := range []bool{false, true} {
+		pictureSwitches(t, env.chat.Id, true, on)
+		before := len(env.fake.sentTo(env.chat.Id))
+		env.dispatchMessage(env.chat, gotgbot.Message{
+			From: &env.admin, Text: "/aispam", Entities: []gotgbot.MessageEntity{{Type: "bot_command", Length: 7}},
+		})
+		sent := env.fake.sentTo(env.chat.Id)
+		if len(sent) != before+1 {
+			t.Fatalf("switch %v: replies = %d, want one", on, len(sent)-before)
+		}
+		reply := fmt.Sprint(sent[len(sent)-1])
+		if got := strings.Contains(reply, chatNote); got != on {
+			t.Errorf("switch %v: /aispam names the pictures = %v: %s", on, got, reply)
+		}
+
+		state, err := settingsSwReadState(context.Background(), env.chat.Id)
+		if err != nil {
+			t.Fatalf("settingsSwReadState: %v", err)
+		}
+		screen := renderSettingsSwitches(settingsView{Tr: tr, GroupID: env.chat.Id}, state, "")
+		if got := strings.Contains(screen.Text, note); got != on {
+			t.Errorf("switch %v: the Switches page names the pictures = %v", on, got)
+		}
+	}
 }

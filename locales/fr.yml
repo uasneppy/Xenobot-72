@@ -1598,13 +1598,13 @@ aispam_help_msg: |
 
   <b>Ce qui est vérifié :</b>
 
-  × Les messages texte nouveaux et modifiés, les sondages et le texte cité d'autres chats.
+  × Les messages texte et les légendes de médias, nouveaux et modifiés, les sondages et le texte cité d'autres chats.
 
   × Un verdict de spam sur un élément d'album supprime tout l'album.
 
   <b>Images spam :</b>
 
-  Activez « Supprimer images spam » sur la page « Spam IA » de /settings dans mon chat privé ; le filtre doit aussi être actif. Les photos, stickers, GIF et vidéos (une image) des membres arrivés depuis moins de 24 heures sont alors envoyés au fournisseur d'IA d'images, et le spam est supprimé. Seule la première image d'un album est vérifiée. L'opérateur du bot doit avoir configuré ce fournisseur.
+  Activez « Supprimer images spam » sur la page « Spam IA » de /settings dans mon chat privé ; le filtre doit aussi être actif. Les photos, images envoyées en fichier, stickers, GIF et vidéos (une image), nouveaux ou modifiés, des membres arrivés depuis moins de 24 heures sont alors envoyés au fournisseur d'IA d'images, et le spam est supprimé. Seule la première image d'un nouvel album est vérifiée. L'opérateur du bot doit avoir configuré ce fournisseur.
 
 
   <b>Commandes d'administration :</b>
@@ -1619,6 +1619,7 @@ aispam_status_enabled: "Le filtre anti-spam par IA est <b>activé</b> dans ce ch
 aispam_status_disabled: "Le filtre anti-spam par IA est <b>désactivé</b> dans ce chat. Activez-le avec <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Indisponible : l'opérateur du bot n'a pas configuré de clé d'API, aucun message n'est donc analysé."
 aispam_status_globally_disabled: "⚠️ Indisponible : l'opérateur du bot a désactivé le filtre anti-spam par IA globalement, aucun message n'est donc analysé."
+aispam_pictures_notice: "Les images nouvelles ou modifiées des membres arrivés depuis moins de 24 heures sont aussi envoyées au fournisseur d'IA d'images, sans noms ni légende."
 aispam_data_notice: |
   <b>Ce qui est envoyé pour chaque message analysé :</b>
   • Le titre, la description, les règles et la langue du chat
@@ -3546,7 +3547,7 @@ settings_btn_sw_aipage: "Réglages du spam IA"
 settings_as_line_filter: "Filtre anti-spam IA : {state}"
 settings_as_line_pictures: "Supprimer les images spam : {state}"
 settings_btn_as_pictures: "{state} Supprimer images spam"
-settings_as_hint: "La suppression des images spam exige le filtre anti-spam IA. Les photos, stickers, GIF et vidéos (une image) des membres arrivés depuis moins de 24 heures sont envoyés au fournisseur d'images, et le spam est supprimé."
+settings_as_hint: "La suppression des images spam exige le filtre anti-spam IA. Les photos, images en fichier, stickers, GIF et vidéos (une image), nouveaux ou modifiés, des membres arrivés depuis moins de 24 heures sont envoyés au fournisseur d'images, et le spam est supprimé."
 settings_as_no_provider: "Aucun fournisseur d'images n'est configuré pour moi : je ne peux pas supprimer les images spam."
 settings_as_group_note: "Cette page ne fonctionne que dans mon chat privé."
 settings_lang_current: "Langue du groupe : <b>{lang}</b>"

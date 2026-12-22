@@ -50,6 +50,8 @@ type settingsSwState struct {
 	Approve bool
 	// AIAvailable is aispamConfigured() at the time the state was read.
 	AIAvailable bool
+	// Pictures is aispamPicturesOn: new members' pictures leave the server.
+	Pictures bool
 }
 
 // count is how many of the three switches are on.
@@ -110,6 +112,7 @@ func settingsSwReadState(ctx context.Context, chatID int64) (settingsSwState, er
 	if s.Approve, err = settingsSwApproveRead(ctx, chatID); err != nil {
 		return settingsSwState{}, err
 	}
+	s.Pictures = s.AI && aispamPicturesOn(ctx, chatID)
 	return s, nil
 }
 
@@ -157,9 +160,14 @@ func settingsSwAIBlock(v settingsView, s settingsSwState) []string {
 	}
 	block := []string{settingsText(v.Tr, sentence)}
 	if s.AIAvailable {
-		return append(block, strings.TrimRight(settingsText(v.Tr, "aispam_data_notice"), "\n"))
+		block = append(block, strings.TrimRight(settingsText(v.Tr, "aispam_data_notice"), "\n"))
+	} else {
+		block = append(block, "🚫 "+settingsText(v.Tr, "settings_sw_ai_unavailable"))
 	}
-	return append(block, "🚫 "+settingsText(v.Tr, "settings_sw_ai_unavailable"))
+	if s.Pictures {
+		block = append(block, settingsText(v.Tr, "aispam_pictures_notice"))
+	}
+	return block
 }
 
 // renderSettingsSwitches draws the Switches page: one state block per switch and one full-width

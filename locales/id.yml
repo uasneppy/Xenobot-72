@@ -1746,13 +1746,13 @@ aispam_help_msg: |
 
   <b>Yang diperiksa:</b>
 
-  × Pesan teks baru dan yang diedit, polling, dan teks yang dikutip dari chat lain.
+  × Pesan teks dan keterangan media, baru dan yang diedit, polling, dan teks yang dikutip dari chat lain.
 
   × Vonis spam pada satu item album menghapus seluruh album.
 
   <b>Gambar spam:</b>
 
-  Aktifkan "Hapus gambar spam" di halaman "Spam AI" pada /settings di chat pribadi saya; filternya juga harus aktif. Setelah itu foto, stiker, GIF, dan video (satu bingkai) dari anggota yang bergabung dalam 24 jam terakhir dikirim ke penyedia AI gambar, lalu spam dihapus. Dari satu album hanya gambar pertama yang diperiksa. Penyedia itu harus sudah dikonfigurasi oleh operator bot.
+  Aktifkan "Hapus gambar spam" di halaman "Spam AI" pada /settings di chat pribadi saya; filternya juga harus aktif. Setelah itu foto, gambar yang dikirim sebagai file, stiker, GIF, dan video (satu bingkai), baru atau diedit, dari anggota yang bergabung dalam 24 jam terakhir dikirim ke penyedia AI gambar, lalu spam dihapus. Dari satu album baru hanya gambar pertama yang diperiksa. Penyedia itu harus sudah dikonfigurasi oleh operator bot.
 
 
   <b>Perintah admin:</b>
@@ -1767,6 +1767,7 @@ aispam_status_enabled: "Filter spam AI sedang <b>aktif</b> di chat ini."
 aispam_status_disabled: "Filter spam AI sedang <b>nonaktif</b> di chat ini. Aktifkan dengan <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Tidak tersedia: operator bot belum mengonfigurasi kunci API, jadi tidak ada pesan yang diperiksa."
 aispam_status_globally_disabled: "⚠️ Tidak tersedia: operator bot telah menonaktifkan filter spam AI secara global, jadi tidak ada pesan yang diperiksa."
+aispam_pictures_notice: "Gambar baru atau yang diedit dari anggota yang bergabung dalam 24 jam terakhir juga dikirim ke penyedia AI gambar, tanpa nama atau keterangan."
 aispam_data_notice: |
   <b>Yang dikirim untuk setiap pesan yang diperiksa:</b>
   • Judul, deskripsi, aturan, dan bahasa chat
@@ -3602,7 +3603,7 @@ settings_btn_sw_aipage: "Setelan spam AI"
 settings_as_line_filter: "Filter spam AI: {state}"
 settings_as_line_pictures: "Hapus gambar spam: {state}"
 settings_btn_as_pictures: "{state} Hapus gambar spam"
-settings_as_hint: "Penghapusan gambar spam memerlukan filter spam AI aktif. Foto, stiker, GIF, dan video (satu bingkai) dari anggota yang bergabung dalam 24 jam terakhir dikirim ke penyedia gambar, lalu spam dihapus."
+settings_as_hint: "Penghapusan gambar spam memerlukan filter spam AI aktif. Foto, file gambar, stiker, GIF, dan video (satu bingkai), baru atau diedit, dari anggota yang bergabung dalam 24 jam terakhir dikirim ke penyedia gambar, lalu spam dihapus."
 settings_as_no_provider: "Belum ada penyedia gambar yang disiapkan untuk saya, jadi gambar spam tidak bisa dihapus."
 settings_as_group_note: "Halaman ini hanya berfungsi di chat pribadi saya."
 settings_lang_current: "Bahasa grup: <b>{lang}</b>"

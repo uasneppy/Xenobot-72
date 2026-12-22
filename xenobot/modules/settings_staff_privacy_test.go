@@ -1318,7 +1318,7 @@ func settingsPrivacyPhase18Screens(tr *i18n.Translator, views map[string]setting
 	switchStates := []settingsSwState{
 		{AIAvailable: true, Reports: true},
 		{AIAvailable: true, AI: true, Approve: true},
-		{AIAvailable: true, Reports: true, AI: true, Approve: true},
+		{AIAvailable: true, Reports: true, AI: true, Approve: true, Pictures: true},
 		{AIAvailable: false},
 		{AIAvailable: false, AI: true, Reports: true},
 		{AIAvailable: false, Approve: true},

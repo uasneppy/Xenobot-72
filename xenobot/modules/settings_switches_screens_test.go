@@ -265,6 +265,7 @@ func settingsSwStates() []settingsSwState {
 		for bits := range 8 {
 			states = append(states, settingsSwState{
 				Reports: bits&1 != 0, AI: bits&2 != 0, Approve: bits&4 != 0, AIAvailable: available,
+				Pictures: bits&2 != 0, // the longest page an AI-on state can draw
 			})
 		}
 	}

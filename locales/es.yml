@@ -1751,13 +1751,13 @@ aispam_help_msg: |
 
   <b>Qué se revisa:</b>
 
-  × Mensajes de texto nuevos y editados, encuestas y texto citado de otros chats.
+  × Mensajes de texto y pies de foto o vídeo, nuevos y editados, encuestas y texto citado de otros chats.
 
   × Un veredicto de spam sobre un elemento de un álbum borra el álbum entero.
 
   <b>Imágenes spam:</b>
 
-  Activa «Borrar imágenes spam» en la página «Spam IA» de /settings en mi chat privado; el filtro también debe estar activo. Entonces las fotos, stickers, GIF y vídeos (un fotograma) de miembros que entraron en las últimas 24 horas se envían al proveedor de IA de imágenes y el spam se borra. De un álbum solo se revisa la primera imagen. El operador del bot debe haber configurado ese proveedor.
+  Activa «Borrar imágenes spam» en la página «Spam IA» de /settings en mi chat privado; el filtro también debe estar activo. Entonces las fotos, imágenes enviadas como archivo, stickers, GIF y vídeos (un fotograma), nuevos o editados, de miembros que entraron en las últimas 24 horas se envían al proveedor de IA de imágenes y el spam se borra. De un álbum nuevo solo se revisa la primera imagen. El operador del bot debe haber configurado ese proveedor.
 
 
   <b>Comandos de administrador:</b>
@@ -1772,6 +1772,7 @@ aispam_status_enabled: "El filtro de spam con IA está <b>activado</b> en este c
 aispam_status_disabled: "El filtro de spam con IA está <b>desactivado</b> en este chat. Actívalo con <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ No disponible: el operador del bot no ha configurado una clave de API, así que no se está revisando ningún mensaje."
 aispam_status_globally_disabled: "⚠️ No disponible: el operador del bot ha desactivado el filtro de spam con IA globalmente, así que no se está revisando ningún mensaje."
+aispam_pictures_notice: "Las imágenes nuevas o editadas de miembros que entraron en las últimas 24 horas también se envían al proveedor de IA de imágenes, sin nombres ni pie de foto."
 aispam_data_notice: |
   <b>Qué se envía por cada mensaje revisado:</b>
   • El título, la descripción, las reglas y el idioma del chat
@@ -3608,7 +3609,7 @@ settings_btn_sw_aipage: "Ajustes de spam IA"
 settings_as_line_filter: "Filtro de spam IA: {state}"
 settings_as_line_pictures: "Borrar imágenes spam: {state}"
 settings_btn_as_pictures: "{state} Borrar imágenes spam"
-settings_as_hint: "Para borrar imágenes spam hay que activar el filtro de spam IA. Las fotos, stickers, GIF y vídeos (un fotograma) de miembros que entraron en las últimas 24 horas se envían al proveedor de imágenes y el spam se borra."
+settings_as_hint: "Para borrar imágenes spam hay que activar el filtro de spam IA. Las fotos, imágenes en archivo, stickers, GIF y vídeos (un fotograma), nuevos o editados, de miembros que entraron en las últimas 24 horas se envían al proveedor de imágenes y el spam se borra."
 settings_as_no_provider: "No tengo ningún proveedor de imágenes configurado, así que no puedo borrar imágenes spam."
 settings_as_group_note: "Esta página solo funciona en mi chat privado."
 settings_lang_current: "Idioma del grupo: <b>{lang}</b>"
