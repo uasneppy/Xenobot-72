@@ -108,6 +108,8 @@ func TestMain(m *testing.M) {
 			&models.ChatReport{},
 			&models.ChatReportVote{},
 			&models.ChatFilterOptions{},
+			&models.ChatNewcomerSettings{},
+			&models.ChatNewcomer{},
 		)
 		if err != nil {
 			fmt.Printf("AutoMigrate failed: %v\n", err)

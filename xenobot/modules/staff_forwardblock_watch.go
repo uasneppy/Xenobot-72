@@ -313,6 +313,7 @@ func forwardBlockAuthorized(b *gotgbot.Bot, chatID int64, cached *models.StaffGr
 // member per window (forwardBlockDeleteNotice).
 func forwardBlockEnforce(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message, userID int64, action string) {
 	chatID := msg.Chat.Id
+	markUpdateUnclean(ctx) // never counts toward a newcomer's trust
 	// deleted gates the deletion notice (a message already gone counts); confirmed, that Telegram deleted
 	// it now and no earlier item of its album was, gates the delete's record.
 	deleted, confirmed := false, false

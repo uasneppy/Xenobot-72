@@ -1750,7 +1750,7 @@ func TestSettingsLabelLengths(t *testing.T) {
 		"backup_module_filters", "backup_module_greetings", "backup_module_locks", "backup_module_notes",
 		"backup_module_pins", "backup_module_reactions", "backup_module_reports", "backup_module_rules",
 		"backup_module_warns", "backup_module_federations", "backup_module_logchannels", "backup_module_messages",
-		"backup_module_presence", "backup_module_lorebook",
+		"backup_module_presence", "backup_module_lorebook", "backup_module_newcomers",
 	}
 	// The editor's half-width switch cells (Phase 12, UI-SPEC check 2): the template with
 	// {state} replaced by the icon alone is at most 20 code points, so a name is at most 18.

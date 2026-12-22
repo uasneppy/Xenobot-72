@@ -52,6 +52,7 @@ var (
 	staffForwardBlockPrefix = CacheKey("staff_forward_block") + ":"
 	chatConvPrefix          = CacheKey("chat_conv") + ":"
 	filterOptionsPrefix     = CacheKey("filter_options") + ":"
+	newcomerSettingsPrefix  = CacheKey("newcomer_settings") + ":"
 
 	eventMessagesPrefix = CacheKey("event_messages") + ":"
 
@@ -127,6 +128,8 @@ func skipLocal(key string) bool {
 	//
 	// The filter_options key holds a group's word filter switches, read by the blacklist watcher: a
 	// switch turned off must stop acting on every replica at the next message.
+	// The newcomer_settings key holds a group's newcomer rules: a rule switched off must stop
+	// acting on every replica at the next message.
 	// The reaction_rules key holds per-rule static reaction options: option edits in private
 	// settings must reach every replica on the next message, not after CACHE_LOCAL_TTL seconds.
 	//
@@ -141,6 +144,7 @@ func skipLocal(key string) bool {
 		strings.HasPrefix(key, staffForwardBlockPrefix) ||
 		strings.HasPrefix(key, chatConvPrefix) ||
 		strings.HasPrefix(key, filterOptionsPrefix) ||
+		strings.HasPrefix(key, newcomerSettingsPrefix) ||
 		strings.HasPrefix(key, eventMessagesPrefix) ||
 		strings.HasPrefix(key, chatEscalationPrefix) ||
 		strings.HasPrefix(key, chatManualDefaultsPrefix) ||

@@ -389,6 +389,8 @@ func TestMain(m *testing.M) {
 		&models.ChatReport{},
 		&models.ChatReportVote{},
 		&models.ChatFilterOptions{},
+		&models.ChatNewcomerSettings{},
+		&models.ChatNewcomer{},
 		&models.ChatKBDoc{},
 		&models.ChatKBChunk{},
 		&models.ChatFollowup{},

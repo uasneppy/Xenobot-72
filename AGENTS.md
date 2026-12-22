@@ -1907,8 +1907,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - The Backup page (`settings_backup.go`, `backup.go`, page `ba`, `Order` 83, icon `💾`, `settings_page_backup`, Phase 30, BKP-01..03,
   MSG-10) is `PrivateOnly` (`PrivateNoteKey` `settings_bkp_group_note`), `Hidden` in Staff Groups (`settingsBackupHidden`, failing
   closed on fresh DB errors via `settingsBackupVerifyNonStaff`), and has a static zero-I/O `MainState` (`settings_state_backup`).
-  Module selection is stateless via a canonical 22-bit lowercase hex mask `m` (`0`..`3fffff`) mapping bits `0..21` to
-  `backup.AllExportableModules()` (including `"messages"`, `"presence"`, and `"lorebook"`), with per-module toggles plus Select all (`m=3fffff`) and Clear (`m=0`)
+  Module selection is stateless via a canonical 23-bit lowercase hex mask `m` (`0`..`7fffff`) mapping bits `0..22` to
+  `backup.AllExportableModules()` (including `"messages"`, `"presence"`, `"lorebook"` and `"newcomers"`), with per-module toggles plus Select all (`m=7fffff`) and Clear (`m=0`)
   (`P30-04`). Action codes (every `Validate` requires private field `c` in step 1, producing 0 `getChatMember` calls on forged or
   group-menu presses): `bv` (stateless bitmask redraw `m`, `settingsRightAdmin`), `be` (Export selected modules `m`,
   `settingsRightAdminBotAdmin`, refuses `m=0` with `settings_bkp_pick_one`, delegates to `applyBackupExport` under `AcquireExport` and
@@ -4667,6 +4667,21 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   sweeps all of these and moves them on a supergroup migration; labelled evidence is deleted instead of moved (the Help
   improve switch does not move), and moved reports are closed and lose their card ID, because the new
   supergroup numbers messages anew.
+- Newcomers (migration `20261224130000_add_newcomers.sql`, Phase 54; `xenobot/db/newcomers`, `modules/newcomers.go`):
+  `chat_newcomer_settings` (`no_links`, `no_forwards`, `no_media`, `no_mentions`, `ai_only_risky`, `reaction_guard`,
+  `repeat_action` 0 Off, 1 Delete, 2 Delete and mute; key `newcomer_settings:<chat>` in `skipLocal`, written by
+  `newcomers.Set`) and `chat_newcomers`. **A member without a row is trusted.** Rows are written for joins (never bots)
+  only while `Settings.NeedsRows` (any rule but Delete only) holds; turning the first such rule on or the last off deletes
+  the chat's rows in the same transaction. Trusted: `/approve`, or 24 h and 5 counted messages, or 30 days after joining;
+  the staff sweep deletes rows 30 days after trust or join, a seen leave deletes the member's row (`/forgetme` does not).
+  Ask `newcomerState`: rules off or an unreadable row is "not new". It does not check Staff Groups or approvals: a rule
+  that acts on newcomers does.
+  A message counts at the log watcher's handler (group 14, log on or off), never when edited, a command, marked
+  (`updateModerated`, pending included, or `markUpdateUnclean` of the forward blocklist) or still held by the AI filter;
+  an album counts once (`xenobot:mod:newc:{<chat>}:<group>`; without Redis albums do not count). A counted message that
+  moderation removes later restarts the count and the trust it earned (`newcomerUnclean`, from `modRemoveModerated`,
+  earlier flood messages and the report card's Delete). `moderationHold` runs every parked offer, not only the last.
+  A migrated group's settings and rows are deleted, not moved. Backup module `newcomers` carries the settings row only.
 - AI spam mode: `ai_spam_settings.practice` wins over `enabled` (an older replica can set `enabled` beside it), so read
   `aispam.LoadSettings`, `LoadEnabledContext` or `IsAISpamEnabled`, never the column; `SetMode` and `SetAISpamEnabled` store one
   of the two. `improve` is the labelled-text switch. None of the AI spam settings is in a backup.
@@ -8929,16 +8944,16 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     turns, whole-word Unicode boundary matching, `always` entries -> `Background`, keyword hits -> `User` outside memory notes, max 5 entries /
     2500 runes total always-first, no recursion, per-topic counter `lb:n:<thread>` & timing hash `lb:<thread>` in `lorebook_run.go`), read by replies
     and chime-ins only (never briefs or `/judge`).
-  - **Settings & Backup (`OffMain`, `lb`, 22-bit mask `3fffff`):** `settingsPage.OffMain` (`settings_pages.go`) skips `lb` on Main so
+  - **Settings & Backup (`OffMain`, `lb`, 22-bit mask then, 23-bit `7fffff` since Phase 54):** `settingsPage.OffMain` (`settings_pages.go`) skips `lb` on Main so
     `settingsMainOwnerRows == 17` is unchanged while `len(settingsPages) == 32`; Personality `pf` pairs `[📚 Lorebook | 🧠 Remembers]` (`[1 1 1 2 2 1 2 2]`).
     Lorebook list & entry page `lb` (`settings_lorebook.go`, `settingsRightChangeInfo`, `Hidden` in Staff Groups fail closed) uses verified
     collision-free codes `ug` (pager), `ux` (delete ask), `ud` (delete Yes), `un` (2-step add: `t` title then `c` content), `uc` (cancel), `ue` (open entry),
     `us` (set `lg/al/en/ch/sk/cd/dl`), `uk` (`k/s` typed parts `Step: 0` carrying wait hash field `e` via `settingsInputSetEntry`).
-    `BackupModuleLorebook = "lorebook"` (`xenobot/db/backup`) is the 22nd exportable module (`settingsBackupAllMask = 0x3fffff`, `m=0..3fffff`).
+    `BackupModuleLorebook = "lorebook"` (`xenobot/db/backup`) is the 22nd exportable module (`newcomers` is the 23rd: `settingsBackupAllMask = 0x7fffff`, `m=0..7fffff`).
   - **Tests:** `TestLongMemoryMigrationStatements`, `TestLongMemoryMigrationDefaults`, `TestTopicSummaryReplaceIf`, `TestTopicSummaryConcurrentCAS`
     and `TestLorebookConstraints` (`make test-postgres-integrity`); `TestSkipLocalLorebookKey`; `TestChatSummary*`, `TestShutdownEndsChatSummary`,
     `TestAIForget*`, `TestForgetMe*`, `TestLorebook*`, `TestSettingsLorebook*`, `TestSettingsInputEntryField`, `TestBackupLorebook`,
-    `TestAllModulesRoundTripEveryMeaningfulField`, `TestSettingsBackup*` (`3fffff`), `TestLongMemoryLogsCarryIDsOnly`,
+    `TestAllModulesRoundTripEveryMeaningfulField`, `TestSettingsBackup*` (`7fffff`), `TestLongMemoryLogsCarryIDsOnly`,
     `TestLongMemoryRequestIsMinimal`, and `TestLongMemoryEndToEnd`.
 - Phase 50 (**Recall**; decisions P50-01 to P50-08 as built in `docs/superpowers/specs/2026-12-09-phases-48-50-deeper-context-design.md`): zero
   shutdown drains, zero handler groups, zero `main.go` changes, zero Go dependencies, and `xenobot/modules/copy_settings.go` untouched.
@@ -8993,7 +9008,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     An edit is never described again, so `chatLogEdit` keeps a stored description when the edit carries the same tag kind
     (`chatLogKeepDescription`: a caption edit keeps `[photo: ...]`, a photo replaced by a video becomes `[video]`; a picture replaced
     by another picture keeps the old words, the log stores no file ID): `TestChatLogEditKeepsThePictureDescription`.
-  - **Settings (`kb`, `len(settingsPages) == 33` then, backup mask unchanged `3fffff`, neither store exported):** owner switches on
+  - **Settings (`kb`, `len(settingsPages) == 33` then, backup mask unchanged by it, neither store exported):** owner switches on
     Conversations `p` (controls `n` recall, `s` captions, `tg` only) as the half-width pairs `[Log | Recall]` and
     `[Memory | Pictures]`, with the Presence shortcut moved beside Access & trust — still 8 rows. Recall On needs Conversations,
     then Message log, then `GEMINI_API_KEY` (each refusal names the first missing one; a stored-on recall with no key shows the

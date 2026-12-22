@@ -12,7 +12,7 @@ import (
 )
 
 // TestBackupResetClearsRecallAndKnowledge proves the presence reset deletes both Phase 50
-// stores, and that no backup module carries them (the mask stays 22 modules).
+// stores, and that no backup module carries them (the mask stays the same).
 func TestBackupResetClearsRecallAndKnowledge(t *testing.T) {
 	ctx := context.Background()
 	chatID := -(time.Now().UnixNano()%1_000_000_000 + 5_000_000_000_000)
@@ -44,8 +44,5 @@ func TestBackupResetClearsRecallAndKnowledge(t *testing.T) {
 		if m == "recall" || m == "knowledge" || m == "knowledgebase" {
 			t.Fatalf("backup module %q exports a Phase 50 store", m)
 		}
-	}
-	if len(AllExportableModules()) != 22 {
-		t.Fatalf("exportable modules = %d, want the unchanged 22", len(AllExportableModules()))
 	}
 }

@@ -251,9 +251,13 @@ func modRemoveModerated(b *gotgbot.Bot, it modItem, single func() (bool, error))
 			chatMarkModerated(it.chatID, id)
 		}
 	})
+	first := it.msgID
 	for _, id := range r.others {
 		chatForgetModerated(it.chatID, id)
+		first = min(first, id)
 	}
+	// A removed message that had counted toward a newcomer's trust gives it back (Phase 54).
+	newcomerUnclean(it.chatID, it.senderID, first)
 	return r
 }
 

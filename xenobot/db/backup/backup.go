@@ -24,6 +24,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/milestones"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reactions"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/recall"
@@ -62,6 +63,7 @@ var moduleExporters = map[string]func(chatID int64) (interface{}, error){
 	BackupModuleMessages:    exporter(exportMessagesData),
 	BackupModulePresence:    exporter(exportPresenceData),
 	BackupModuleLorebook:    exporter(exportLorebookData),
+	BackupModuleNewcomers:   exporter(exportNewcomersData),
 }
 
 // exporter adapts a typed export function to the moduleExporters signature.
@@ -634,6 +636,8 @@ func importListModule(tx *gorm.DB, chatID int64, module string, data interface{}
 		keys, err = importPresence(tx, chatID, data, report)
 	case BackupModuleLorebook:
 		keys, err = importLorebook(tx, chatID, data, report)
+	case BackupModuleNewcomers:
+		keys, err = importNewcomers(tx, chatID, data)
 	default:
 		return nil, false, nil
 	}
@@ -1193,6 +1197,7 @@ var moduleClearers = map[string]func(tx *gorm.DB, chatID int64) ([]string, error
 	BackupModuleMessages:    clearMessages,
 	BackupModulePresence:    clearPresence,
 	BackupModuleLorebook:    clearLorebook,
+	BackupModuleNewcomers:   clearNewcomers,
 }
 
 func clearModuleData(tx *gorm.DB, chatID int64, module string) ([]string, error) {
@@ -1897,4 +1902,44 @@ func clearLorebook(tx *gorm.DB, chatID int64) ([]string, error) {
 		return nil, err
 	}
 	return []string{lorebook.CacheKey(chatID)}, nil
+}
+
+func exportNewcomersData(chatID int64) (*NewcomersBackup, error) {
+	settings, err := findChatSetting[models.ChatNewcomerSettings](chatID)
+	if settings != nil {
+		settings.UpdatedBy = 0 // who changed them is not a setting
+	}
+	return &NewcomersBackup{Settings: settings}, err
+}
+
+// importNewcomers replaces the rules. As on the page, turning the first rule that asks who is new
+// on starts with no rows, and turning the last one off deletes them.
+func importNewcomers(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
+	var data NewcomersBackup
+	if err := decodeModuleData(payload, BackupModuleNewcomers, &data); err != nil {
+		return nil, err
+	}
+	if data.Settings == nil {
+		return clearNewcomers(tx, chatID)
+	}
+	s := data.Settings
+	repeat := s.RepeatAction
+	if repeat < newcomers.RepeatOff || repeat > newcomers.RepeatDeleteMute {
+		repeat = newcomers.RepeatOff
+	}
+	err := newcomers.ReplaceTx(tx, chatID, 0, newcomers.Settings{
+		NoLinks: s.NoLinks, NoForwards: s.NoForwards, NoMedia: s.NoMedia, NoMentions: s.NoMentions,
+		AIOnlyRisky: s.AIOnlyRisky, ReactionGuard: s.ReactionGuard, RepeatAction: repeat,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("restore newcomer rules: %w", err)
+	}
+	return []string{newcomers.CacheKey(chatID)}, nil
+}
+
+func clearNewcomers(tx *gorm.DB, chatID int64) ([]string, error) {
+	if err := newcomers.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	return []string{newcomers.CacheKey(chatID)}, nil
 }

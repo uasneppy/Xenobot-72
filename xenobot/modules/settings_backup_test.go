@@ -193,16 +193,16 @@ func TestSettingsBackupPage(t *testing.T) {
 			chat   gotgbot.Chat
 			fields map[string]string
 		}{
-			{env.chat, env.groupFields(owner, "a", settingsActBackupToggle, "m", "3fffff")},
-			{env.chat, env.groupFields(owner, "a", settingsActBackupExport, "m", "3fffff")},
+			{env.chat, env.groupFields(owner, "a", settingsActBackupToggle, "m", "7fffff")},
+			{env.chat, env.groupFields(owner, "a", settingsActBackupExport, "m", "7fffff")},
 			{env.chat, env.groupFields(owner, "a", settingsActBackupImport)},
 			{env.chat, env.groupFields(owner, "a", settingsActBackupImportCancel, "t", settingsBackupImportPart)},
 			{env.chat, env.groupFields(owner, "a", settingsActBackupImportYes, "k", "AbCdEfGhIj0123_-")},
-			{env.chat, env.groupFields(owner, "a", settingsActBackupResetAsk, "m", "3fffff")},
+			{env.chat, env.groupFields(owner, "a", settingsActBackupResetAsk, "m", "7fffff")},
 			{env.chat, env.groupFields(owner, "a", settingsActBackupResetYes, "k", "AbCdEfGhIj0123_-")},
 			{settingsPrivateChat(owner), env.privateFields(env.chat.Id, "a", settingsActBackupToggle, "m", "1FFFFF")},
 			{settingsPrivateChat(owner), env.privateFields(env.chat.Id, "a", settingsActBackupToggle, "m", "00")},
-			{settingsPrivateChat(owner), env.privateFields(env.chat.Id, "a", settingsActBackupToggle, "m", "400000")},
+			{settingsPrivateChat(owner), env.privateFields(env.chat.Id, "a", settingsActBackupToggle, "m", "800000")},
 			{settingsPrivateChat(owner), env.privateFields(env.chat.Id, "a", settingsActBackupExport, "m", "")},
 			{settingsPrivateChat(owner), env.privateFields(env.chat.Id, "a", settingsActBackupImportCancel, "t", "x")},
 			{settingsPrivateChat(owner), env.privateFields(env.chat.Id, "a", settingsActBackupImportYes, "k", "short")},
@@ -248,11 +248,11 @@ func TestSettingsBackupPage(t *testing.T) {
 		if checkedBtns != len(settingsBackupModules()) {
 			t.Errorf("checked module buttons = %d, want %d", checkedBtns, len(settingsBackupModules()))
 		}
-		if settingsBackupAllMask != 0x3fffff {
-			t.Errorf("settingsBackupAllMask = %#x, want 0x3fffff", settingsBackupAllMask)
+		if settingsBackupAllMask != 0x7fffff {
+			t.Errorf("settingsBackupAllMask = %#x, want 0x7fffff", settingsBackupAllMask)
 		}
-		if _, ok := settingsAdvFindButton(t, baKB, map[string]string{"a": settingsActBackupExport, "m": "3fffff"}); !ok {
-			t.Error("Export button missing m=3fffff")
+		if _, ok := settingsAdvFindButton(t, baKB, map[string]string{"a": settingsActBackupExport, "m": "7fffff"}); !ok {
+			t.Error("Export button missing m=7fffff")
 		}
 
 		// 3. Staff Group hides ba from Main (staffOwnerRows = settingsMainOwnerRows - 4, state lines = len(settingsMainTitleKeys) - 8)
@@ -281,12 +281,12 @@ func TestSettingsBackupPage(t *testing.T) {
 
 		for _, fields := range []map[string]string{
 			env.privateFields(staffChat.Id, "a", settingsActOpen, "p", settingsPageBackup),
-			env.privateFields(staffChat.Id, "a", settingsActBackupToggle, "m", "3fffff"),
-			env.privateFields(staffChat.Id, "a", settingsActBackupExport, "m", "3fffff"),
+			env.privateFields(staffChat.Id, "a", settingsActBackupToggle, "m", "7fffff"),
+			env.privateFields(staffChat.Id, "a", settingsActBackupExport, "m", "7fffff"),
 			env.privateFields(staffChat.Id, "a", settingsActBackupImport),
 			env.privateFields(staffChat.Id, "a", settingsActBackupImportCancel, "t", settingsBackupImportPart),
 			env.privateFields(staffChat.Id, "a", settingsActBackupImportYes, "k", "AbCdEfGhIj0123_-"),
-			env.privateFields(staffChat.Id, "a", settingsActBackupResetAsk, "m", "3fffff"),
+			env.privateFields(staffChat.Id, "a", settingsActBackupResetAsk, "m", "7fffff"),
 			env.privateFields(staffChat.Id, "a", settingsActBackupResetYes, "k", "AbCdEfGhIj0123_-"),
 		} {
 			env.pressPrivate(owner, staffPrivMsg, fields)
@@ -332,7 +332,7 @@ func TestSettingsBackupPage(t *testing.T) {
 			t.Fatalf("Reset button did not update to mask %s", wantAfterBothOff)
 		}
 
-		// Press Clear (m=0): all 22 buttons unchecked.
+		// Press Clear (m=0): all 23 buttons unchecked.
 		clearBtn, ok := settingsAdvFindButton(t, kb, map[string]string{"a": settingsActBackupToggle, "m": "0"})
 		if !ok {
 			t.Fatal("missing Clear (m=0) button")
@@ -375,22 +375,22 @@ func TestSettingsBackupPage(t *testing.T) {
 			}
 		}
 
-		// Press Select all (m=3fffff): all 22 modules selected again.
-		allBtn, ok := settingsAdvFindButton(t, kb, map[string]string{"a": settingsActBackupToggle, "m": "3fffff"})
+		// Press Select all (m=7fffff): all 23 modules selected again.
+		allBtn, ok := settingsAdvFindButton(t, kb, map[string]string{"a": settingsActBackupToggle, "m": "7fffff"})
 		if !ok {
-			t.Fatal("missing Select all (m=3fffff) button")
+			t.Fatal("missing Select all (m=7fffff) button")
 		}
 		env.pressRaw(settingsPrivateChat(owner), owner, privMsg, allBtn.CallbackData)
 		_, kb = env.lastEdit(owner.Id, privMsg)
-		if _, ok := settingsAdvFindButton(t, kb, map[string]string{"a": settingsActBackupExport, "m": "3fffff"}); !ok {
-			t.Error("Select all did not restore m=3fffff on Export button")
+		if _, ok := settingsAdvFindButton(t, kb, map[string]string{"a": settingsActBackupExport, "m": "7fffff"}); !ok {
+			t.Error("Select all did not restore m=7fffff on Export button")
 		}
 
-		// Toggle lorebook (bit 21) off -> mask becomes 1fffff.
+		// Toggle lorebook (bit 21) off -> mask becomes 5fffff.
 		loreBit := backupModuleBit(t, backup.BackupModuleLorebook)
 		wantAfterLoreOff := settingsBackupFormatMask(settingsBackupAllMask ^ loreBit)
-		if wantAfterLoreOff != "1fffff" {
-			t.Fatalf("toggling bit 21 off gave %q, want 1fffff", wantAfterLoreOff)
+		if wantAfterLoreOff != "5fffff" {
+			t.Fatalf("toggling bit 21 off gave %q, want 5fffff", wantAfterLoreOff)
 		}
 		loreToggleBtn, ok := settingsAdvFindButton(t, kb, map[string]string{"a": settingsActBackupToggle, "m": wantAfterLoreOff})
 		if !ok {
@@ -409,14 +409,14 @@ func TestSettingsBackupPage(t *testing.T) {
 		cleanupBackupPageChat(t, env.chat.Id)
 		backupSeedSampleData(t, env.chat, owner.Id)
 
-		// Allowed non-creator admin presses be (m=3fffff) -> succeeds, private delivery only, includes messages.
+		// Allowed non-creator admin presses be (m=7fffff) -> succeeds, private delivery only, includes messages.
 		admin := gotgbot.User{Id: owner.Id + 101, FirstName: "AllowedAdmin"}
 		env.fake.setMemberRaw(env.chat.Id, admin.Id, copyAdminJSON(admin.Id, true, true))
 		env.fake.listAdministrator(env.chat.Id, admin.Id)
 		env.setAdminsAllowed(env.chat.Id, true)
 
 		privMsg := env.updateID()
-		env.pressPrivate(admin, privMsg, env.privateFields(env.chat.Id, "a", settingsActBackupExport, "m", "3fffff"))
+		env.pressPrivate(admin, privMsg, env.privateFields(env.chat.Id, "a", settingsActBackupExport, "m", "7fffff"))
 		afterText, _ := env.lastEdit(admin.Id, privMsg)
 		if !strings.Contains(afterText, settingsNoticeOKIcon) || !strings.Contains(afterText, staffMarker("backup_export_success_text")) {
 			t.Errorf("export redraw missing OK success notice:\n%s", afterText)
@@ -450,7 +450,7 @@ func TestSettingsBackupPage(t *testing.T) {
 		}
 
 		// Immediate second export hits AcquireExport rate limit and sends 0 additional documents.
-		env.pressPrivate(admin, privMsg, env.privateFields(env.chat.Id, "a", settingsActBackupExport, "m", "3fffff"))
+		env.pressPrivate(admin, privMsg, env.privateFields(env.chat.Id, "a", settingsActBackupExport, "m", "7fffff"))
 		rateText, _ := env.lastEdit(admin.Id, privMsg)
 		if !strings.Contains(rateText, settingsNoticeWarnIcon) || !strings.Contains(rateText, staffMarker("backup_export_rate_limited")) {
 			t.Errorf("rate-limited export redraw missing warning notice:\n%s", rateText)
@@ -505,7 +505,7 @@ func TestSettingsBackupPage(t *testing.T) {
 
 		docsBefore := len(env.fake.callsFor("sendDocument"))
 		noAdminMsg := env.updateID()
-		env.pressPrivate(owner, noAdminMsg, env.privateFields(noAdminChat.Id, "a", settingsActBackupExport, "m", "3fffff"))
+		env.pressPrivate(owner, noAdminMsg, env.privateFields(noAdminChat.Id, "a", settingsActBackupExport, "m", "7fffff"))
 		refusedText, _ := env.lastEdit(owner.Id, noAdminMsg)
 		if !strings.Contains(refusedText, staffMarker("chat_status_bot_not_admin")) {
 			t.Errorf("bot-not-admin export redraw = %q, want chat_status_bot_not_admin", refusedText)
@@ -1150,7 +1150,7 @@ func TestSettingsBackupPage(t *testing.T) {
 		if !alert || !strings.Contains(ans, staffMarker("settings_edit_unavailable")) {
 			t.Errorf("no-redis bi answer = (%q, alert=%v), want settings_edit_unavailable", ans, alert)
 		}
-		env.pressPrivate(owner, privMsg, env.privateFields(env.chat.Id, "a", settingsActBackupResetAsk, "m", "3fffff"))
+		env.pressPrivate(owner, privMsg, env.privateFields(env.chat.Id, "a", settingsActBackupResetAsk, "m", "7fffff"))
 		ans, alert = copyLastAnswer(t, env)
 		if !alert || !strings.Contains(ans, staffMarker("settings_bkp_unavailable")) {
 			t.Errorf("no-redis br answer = (%q, alert=%v), want settings_bkp_unavailable", ans, alert)
@@ -1233,12 +1233,12 @@ func TestSettingsBackupPage(t *testing.T) {
 			fields map[string]string
 		}{
 			{"op_ba", map[string]string{"a": settingsActOpen, "c": minChat, "p": settingsPageBackup}},
-			{"bv_3fffff", map[string]string{"a": settingsActBackupToggle, "c": minChat, "m": "3fffff"}},
-			{"be_3fffff", map[string]string{"a": settingsActBackupExport, "c": minChat, "m": "3fffff"}},
+			{"bv_7fffff", map[string]string{"a": settingsActBackupToggle, "c": minChat, "m": "7fffff"}},
+			{"be_7fffff", map[string]string{"a": settingsActBackupExport, "c": minChat, "m": "7fffff"}},
 			{"bi", map[string]string{"a": settingsActBackupImport, "c": minChat}},
 			{"bl_i", map[string]string{"a": settingsActBackupImportCancel, "c": minChat, "t": settingsBackupImportPart}},
 			{"bj_token16", map[string]string{"a": settingsActBackupImportYes, "c": minChat, "k": "AbCdEfGhIj0123_-"}},
-			{"br_3fffff", map[string]string{"a": settingsActBackupResetAsk, "c": minChat, "m": "3fffff"}},
+			{"br_7fffff", map[string]string{"a": settingsActBackupResetAsk, "c": minChat, "m": "7fffff"}},
 			{"bu_token16", map[string]string{"a": settingsActBackupResetYes, "c": minChat, "k": "AbCdEfGhIj0123_-"}},
 			{"no_ba", map[string]string{"a": settingsActCancel, "c": minChat, "p": settingsPageBackup}},
 		}

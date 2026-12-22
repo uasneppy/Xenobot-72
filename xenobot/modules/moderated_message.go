@@ -225,13 +225,21 @@ type moderationHold struct {
 
 func newModerationHold() *moderationHold { return &moderationHold{} }
 
-// Defer parks the offer until the hold is settled.
+// Defer parks the offer until the hold is settled. Several offers (the room memory, the newcomer
+// count) run in the order they were parked.
 func (h *moderationHold) Defer(offer func()) {
 	if h == nil || offer == nil {
 		return
 	}
 	h.mu.Lock()
 	if !h.settled {
+		if earlier := h.offer; earlier != nil {
+			later := offer
+			offer = func() {
+				runModerationOffer(earlier)
+				runModerationOffer(later)
+			}
+		}
 		h.offer = offer
 		h.mu.Unlock()
 		return

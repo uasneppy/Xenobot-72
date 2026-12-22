@@ -940,6 +940,9 @@ func floodDelete(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message, message
 		return err
 	}
 	chatID := msg.Chat.Id
+	if sender := msg.GetSender(); sender != nil {
+		newcomerUnclean(chatID, sender.Id(), messageID) // an earlier message of the burst had passed
+	}
 	it := modItem{chatID: chatID, msgID: messageID, group: modAlbumOf(chatID, messageID)}
 	return modRemove(b, it, modDeleteSingle(b, chatID, messageID), nil).err
 }

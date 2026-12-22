@@ -103,6 +103,10 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	require.NoError(t, db.DB.Model(&models.GreetingSettings{}).
 		Where("chat_id = ?", srcChat).
 		Update("welcome_enabled", false).Error)
+	require.NoError(t, db.DB.Create(&models.ChatNewcomerSettings{
+		ChatID: srcChat, NoLinks: true, NoForwards: true, NoMedia: true, NoMentions: true,
+		AIOnlyRisky: true, ReactionGuard: true, RepeatAction: 2,
+	}).Error)
 	require.NoError(t, db.DB.Create(&models.LockSettings{
 		ChatId: srcChat, LockType: "stickers", Locked: false,
 	}).Error)
@@ -315,6 +319,16 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	assert.Equal(t, 86400, blacklistsData.Entries[0].ActionSecs)
 	assert.Equal(t, "custom reason", blacklistsData.Entries[0].Reason)
 	assert.True(t, blacklistsData.CatchDisguised)
+
+	newcomersData, err := exportNewcomersData(dstChat)
+	require.NoError(t, err)
+	require.NotNil(t, newcomersData.Settings)
+	got := *newcomersData.Settings
+	got.UpdatedAt = time.Time{}
+	assert.Equal(t, models.ChatNewcomerSettings{
+		ChatID: dstChat, NoLinks: true, NoForwards: true, NoMedia: true, NoMentions: true,
+		AIOnlyRisky: true, ReactionGuard: true, RepeatAction: 2,
+	}, got)
 
 	captchaData, err := exportCaptchaData(dstChat)
 	require.NoError(t, err)

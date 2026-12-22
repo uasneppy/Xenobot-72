@@ -40,6 +40,7 @@ func (moduleStruct) onMigrateMessage(_ *gotgbot.Bot, ctx *ext.Context) error {
 
 	if msg.MigrateToChatId != 0 {
 		rekeyModRecords(msg.Chat.Id, msg.MigrateToChatId)
+		newcomerDropChat(msg.Chat.Id)
 		if _, err := staff.RekeyChat(msg.Chat.Id, msg.MigrateToChatId); err != nil {
 			log.Errorf("[StaffWatchers] onMigrateMessage: rekey %d -> %d: %v",
 				msg.Chat.Id, msg.MigrateToChatId, err)
@@ -47,6 +48,7 @@ func (moduleStruct) onMigrateMessage(_ *gotgbot.Bot, ctx *ext.Context) error {
 	}
 	if msg.MigrateFromChatId != 0 {
 		rekeyModRecords(msg.MigrateFromChatId, msg.Chat.Id)
+		newcomerDropChat(msg.MigrateFromChatId)
 		if _, err := staff.RekeyChat(msg.MigrateFromChatId, msg.Chat.Id); err != nil {
 			log.Errorf("[StaffWatchers] onMigrateMessage: rekey %d -> %d: %v",
 				msg.MigrateFromChatId, msg.Chat.Id, err)

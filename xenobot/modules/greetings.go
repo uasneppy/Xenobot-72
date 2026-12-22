@@ -1020,6 +1020,7 @@ func (moduleStruct) leftMember(bot *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	clearRecentJoinProcessing(chat.Id, leftMember.Id)
+	newcomerLeft(chat.Id, leftMember.Id)
 
 	// A detected leave (a kick, a ban, a member leaving) ends the member's requirement episode,
 	// so a kicked member who rejoins is checked again (D-07, D-14). A failure is logged by IDs and
@@ -1121,6 +1122,7 @@ func membershipDepsForJoin(bot *gotgbot.Bot, chat *gotgbot.Chat, threadID int64,
 		},
 		Reset: func(user gotgbot.User) {
 			memberReqJoinReset(bot, chat, user, joinDate)
+			newcomerJoined(chat.Id, chat.Type, user, joinDate)
 		},
 	}
 }
@@ -1180,6 +1182,7 @@ func (moduleStruct) cleanService(bot *gotgbot.Bot, ctx *ext.Context) error {
 		forgetCtx, forgetCancel := context.WithTimeout(tracing.UpdateContext(ctx), chatForgetTimeout)
 		chatForgetMemberAt(forgetCtx, chat.Id, left.Id, msg.Date)
 		forgetCancel()
+		newcomerLeft(chat.Id, left.Id)
 	}
 
 	// The service message is deleted only now, after the join was processed, by the group's

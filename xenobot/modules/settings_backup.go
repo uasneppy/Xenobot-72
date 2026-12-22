@@ -18,7 +18,7 @@ import (
 
 // The Backup page (page ba, Phase 30, BKP-01..03, MSG-10): private-only Backup, Restore, and
 // Reset controls inside /settings. Hidden in Staff Groups, with a static zero-I/O Main state.
-// Module selection is stateless via a canonical 22-bit lowercase hex mask (m=0..3fffff). Export
+// Module selection is stateless via a canonical 23-bit lowercase hex mask (m=0..7fffff). Export
 // (be) requires settingsRightAdminBotAdmin and delivers the .json document to the presser's
 // private chat under AcquireExport. Import (bi -> private document wait -> bj) and Reset
 // (bq -> bu) require live settingsRightOwnerBotAdmin, store cross-replica one-time Redis tokens

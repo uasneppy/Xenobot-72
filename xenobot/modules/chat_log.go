@@ -517,6 +517,8 @@ func chatLogEntryOf(msg *gotgbot.Message, userID int64) chatLogEntry {
 func (moduleStruct) chatLogWatcher(b *gotgbot.Bot, ctx *ext.Context) (result error) {
 	result = ext.ContinueGroups
 	defer error_handling.RecoverFromPanic("chatLogWatcher", "Chat")
+	// Newcomers earn trust here, after every filter, with the log on or off (Phase 54).
+	newcomerCountMessage(b, ctx)
 	chatLogWatch(b, ctx)
 	return result
 }

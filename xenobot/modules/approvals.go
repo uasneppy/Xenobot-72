@@ -66,6 +66,7 @@ func (m moduleStruct) approveUser(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	if approvals.IsUserApproved(chat.Id, targetUserID) {
+		newcomerApproved(chat.Id, targetUserID) // approved before they rejoined
 		text, _ := tr.GetString(strings.ToLower(m.moduleName) + "_already_approved")
 		_, err := msg.Reply(b, fmt.Sprintf(text, formatting.MentionHtml(targetUserID, "")), formatting.Shtml())
 		if err != nil {
@@ -86,6 +87,7 @@ func (m moduleStruct) approveUser(b *gotgbot.Bot, ctx *ext.Context) error {
 		_, _ = msg.Reply(b, text, nil)
 		return ext.EndGroups
 	}
+	newcomerApproved(chat.Id, targetUserID)
 	if attempt, err := dbcaptcha.GetCaptchaAttemptIncludingExpired(targetUserID, chat.Id); err != nil {
 		log.Errorf("[Approvals] Failed to load captcha attempt for approved user %d: %v", targetUserID, err)
 	} else if attempt != nil {

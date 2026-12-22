@@ -121,6 +121,7 @@ const (
 	BackupModuleMessages    = "messages"
 	BackupModulePresence    = "presence"
 	BackupModuleLorebook    = "lorebook"
+	BackupModuleNewcomers   = "newcomers"
 )
 
 func AllExportableModules() []string {
@@ -147,6 +148,7 @@ func AllExportableModules() []string {
 		BackupModuleMessages,
 		BackupModulePresence,
 		BackupModuleLorebook,
+		BackupModuleNewcomers,
 	}
 }
 
@@ -172,6 +174,9 @@ type SettingBackup[T any] struct {
 }
 
 type AntifloodBackup = SettingBackup[models.AntifloodSettings]
+
+// NewcomersBackup carries a group's newcomer, repeat and reaction rules, never who joined.
+type NewcomersBackup = SettingBackup[models.ChatNewcomerSettings]
 
 type BlacklistsBackup struct {
 	Settings      *models.BlacklistSettings  `json:"settings,omitempty"`

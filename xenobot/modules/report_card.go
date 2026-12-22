@@ -660,6 +660,7 @@ func (p *cardPress) perform() bool {
 		if removed.confirmed {
 			// A late removal: the Message log and recall must not keep the message.
 			chatForgetModerated(p.chat.Id, p.report.MessageID)
+			newcomerUnclean(p.chat.Id, target, p.report.MessageID)
 		}
 		if err = removed.err; err == nil && removed.first {
 			p.record(modEntry{Action: modrecords.ActionDelete, MessageID: p.report.MessageID})
