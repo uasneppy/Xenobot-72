@@ -404,8 +404,7 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 
 		if len(floodCrc.messageIDs) <= 3 {
 			for _, i := range floodCrc.messageIDs {
-				err := helpers.DeleteMessageWithErrorHandling(b, chatId, i)
-				recordError(err, i)
+				recordError(floodDelete(b, msg, i), i)
 			}
 		} else {
 			sem := make(chan struct{}, maxConcurrentMsgDeletions)
@@ -420,8 +419,7 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 					defer func() { <-sem }()
 					defer error_handling.RecoverFromPanic("floodMsgDelete", "antiflood")
 
-					err := helpers.DeleteMessageWithErrorHandling(b, chatId, messageId)
-					recordError(err, messageId)
+					recordError(floodDelete(b, msg, messageId), messageId)
 				}(msgId)
 			}
 
@@ -432,7 +430,7 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 			log.Warnf("[Antiflood] Some flood messages could not be deleted (may be too old): %v", firstError)
 		}
 	} else {
-		_ = helpers.DeleteMessageWithErrorHandling(b, chatId, msg.MessageId)
+		_, _ = modDeleteItem(b, msg)
 	}
 
 	p = escalate(tracing.UpdateContext(ctx), b, chatId, userId, "flood", p)
@@ -932,6 +930,18 @@ func LoadAntiflood(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandler(helpers.NewBotCommand("flood", antifloodModule.flood))
 	helpers.AddCmdToDisableable("flood")
 	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, antifloodModule.checkFlood), antifloodModule.handlerGroup)
+}
+
+// floodDelete deletes one message of a flood burst: msg, which made it, or an earlier one. An album,
+// of which the counter holds the first item only, goes whole.
+func floodDelete(b *gotgbot.Bot, msg *gotgbot.Message, messageID int64) error {
+	if messageID == msg.MessageId {
+		_, err := modDeleteItem(b, msg)
+		return err
+	}
+	chatID := msg.Chat.Id
+	it := modItem{chatID: chatID, msgID: messageID, group: modAlbumOf(chatID, messageID)}
+	return modRemove(b, it, modDeleteSingle(b, chatID, messageID), nil).err
 }
 
 // antifloodAlbumWindow is how long the later items of one album are recognised as part of it,

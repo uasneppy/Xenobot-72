@@ -17,7 +17,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/tracing"
 )
 
@@ -171,8 +170,8 @@ var (
 	forwardBlockPunished forwardBlockTable[[2]int64]
 	// forwardBlockNoticed is the deletion notice latch of one (group, member) pair for the window.
 	forwardBlockNoticed forwardBlockTable[[2]int64]
-	// forwardBlockRecorded is the latch of the delete record of one (group, member) pair.
-	forwardBlockRecorded forwardBlockTable[[2]int64]
+	// forwardBlockRecorded is the latch of the record of one message or album.
+	forwardBlockRecorded forwardBlockTable[forwardBlockItem]
 )
 
 // forwardBlockFilter is the handler filter: a message that carries a forward origin.
@@ -315,13 +314,14 @@ func forwardBlockAuthorized(b *gotgbot.Bot, chatID int64, cached *models.StaffGr
 func forwardBlockEnforce(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message, userID int64, action string) {
 	chatID := msg.Chat.Id
 	// deleted gates the deletion notice (a message already gone counts); confirmed, that Telegram deleted
-	// it now, gates the delete's record.
+	// it now and no earlier item of its album was, gates the delete's record.
 	deleted, confirmed := false, false
 	if chat_status.CanBotDelete(b, ctx, &msg.Chat) {
-		var err error
-		if confirmed, err = helpers.DeleteMessageReporting(b, chatID, msg.MessageId); err != nil {
+		removed := modRemove(b, modItemOf(msg), modDeleteSingle(b, chatID, msg.MessageId), nil)
+		confirmed = removed.confirmed && removed.first
+		if removed.err != nil {
 			forwardBlockWarnf(forwardBlockWarnDeleteFailed, chatID,
-				"[Staff] forward blocklist: the delete in chat %d failed: %s", chatID, forwardBlockErrClass(err))
+				"[Staff] forward blocklist: the delete in chat %d failed: %s", chatID, forwardBlockErrClass(removed.err))
 		} else {
 			deleted = true
 		}
@@ -346,6 +346,8 @@ func forwardBlockEnforce(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message,
 	granted := forwardBlockPunished.claim([2]int64{chatID, userID},
 		forwardBlockEntry{expires: now.Add(forwardBlockPunishWindow)}, now)
 	if !granted {
+		// The member was punished for another item: this one still has its own delete record.
+		forwardBlockRecordDelete(b, ctx, userID, confirmed)
 		return
 	}
 	// Another list, or an earlier delivery of this message, may hold its one punishment; then this
@@ -363,6 +365,9 @@ func forwardBlockEnforce(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message,
 		punish = forwardBlockPunishmentOf(p)
 		action = p.Action
 	}
+	// Held while the punishment is in flight, so a later item of the same album adds no delete record.
+	item := forwardBlockItemOf(msg)
+	forwardBlockRecorded.claim(item, forwardBlockEntry{expires: now.Add(forwardBlockPunishWindow)}, now)
 	takeRuleActed(ctx)
 	err := punish(b, ctx, userID)
 	if err != nil {
@@ -376,15 +381,26 @@ func forwardBlockEnforce(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message,
 		if action == "warn" || err == nil || modRefused(err) {
 			release()
 		}
+		forwardBlockRecorded.drop(item)
 		forwardBlockRecordDelete(b, ctx, userID, confirmed)
 	}
 }
 
+// forwardBlockItem is one forwarded message or one whole album of a group.
+type forwardBlockItem struct {
+	chatID int64
+	item   string
+}
+
+func forwardBlockItemOf(msg *gotgbot.Message) forwardBlockItem {
+	return forwardBlockItem{chatID: msg.Chat.Id, item: raidAIItemKey(msg)}
+}
+
 // forwardBlockRecordDelete records a confirmed delete that no punishment and no warn came with, once
-// per member and group in the punishment window, so an album is one row.
+// per message or album in the punishment window.
 func forwardBlockRecordDelete(b *gotgbot.Bot, ctx *ext.Context, userID int64, confirmed bool) {
 	now := deletionNow()
-	if !confirmed || !forwardBlockRecorded.claim([2]int64{ctx.EffectiveMessage.Chat.Id, userID},
+	if !confirmed || !forwardBlockRecorded.claim(forwardBlockItemOf(ctx.EffectiveMessage),
 		forwardBlockEntry{expires: now.Add(forwardBlockPunishWindow)}, now) {
 		return
 	}

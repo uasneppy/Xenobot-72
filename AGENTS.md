@@ -295,7 +295,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 ## Handlers
 
 - Group numbers are execution order: `-10` captcha sweeper · `-9` forward blocklist watcher (the only handler of the group, never ends an update; see the `StaffForwardBlock` bullet) · `-8` member deletion (two handlers: the edit handler and the self-destruct watcher, a `handlers.NewMessage(message.All, ...)` with no setter; neither ends an update, see the `MemberDeletion` bullet) · `-7` lockdown join guard (it also counts the join surge
-  before it reads the lockdown) · `-6` fed-ban · `-5` service message deletion watcher (the only handler of the group, never ends an update, `SetAllowBot`; a deletable service type is deleted now or queued by the group's stored rule) · `-4` raid flood counter (counts everything but slash-prefixed texts, never ends an update; there is no
+  before it reads the lockdown) · `-6` fed-ban · `-5` service message deletion watcher (the only handler of the group, never ends an update, `SetAllowBot`; a deletable service type is deleted now or queued by the group's stored rule) · `-4` raid flood counter (counts everything but slash-prefixed texts, never ends an update) and, after it, the album collector (never ends an update either; there is no
   antiraid handler any more) · `-3` staff watchers (chat-migration re-key; later ownership and bot health) · `-2` admin-cache (`my_chat_member` only) and the member requirements watcher (supergroup messages only, the only message handler of the group, `ext.ContinueGroups` on every path; never add another message handler to group -2) ·
   `-1` users tracker (records real users only: no `sender_chat`, no non-positive ID, no Telegram service account, `trackableUser`) · `0` commands/help/greetings (Phase 47 adds `/features`, `/birthday` and the `bdy|v1` button here, all registered by `LoadPresence`) and `LoadPresence`'s `handlers.NewReaction(reaction.All, presenceModule.handleReaction)` (since Phase 39 its `presenceDispatchReaction` also routes the reaction commands of `showsUpCommands`: 🤓 translate, 🫡 remind and 🏆 highlight; see the `Presence` bullet) plus `handlers.NewPoll(poll.All, chatModule.handlePollUpdate)` (non-message updates; neither contends with message handlers and `CommandDeletionProcessor` returns immediately when `ctx.Message == nil`; `"message_reaction"` and `"poll"` are subscribed in `config.AppConfig.AllowedUpdates`, rolling deploys must terminate all v1.2 replicas before final `getWebhookInfo` verification, and `"message_reaction_count"` must never be added) · `1` settings typed-reply door (private messages only;
   `ext.ContinueGroups` for anyone with no wait and no marker, consumes and ends the update otherwise) · `2` raid AI candidate watcher (hands a new member's suspicious
@@ -378,6 +378,16 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   stores `view.Hash(text)` when it queues a check and skips an edit with the same stored hash (a link preview costs no
   call); a shed, cut off or failed check forgets it, an edit is never counted toward the sender's history and is sent no
   earlier texts (`peekAISpamSender`).
+- Albums are removed as one message (`moderation_album.go`, Phase 52). The collector (group `-4`) notes every album item in
+  `xenobot:mod:album:{<chat>}:<group>` and never condemns. A site that deletes uses `modDeleteItem` or `modRemove` (locks,
+  blacklist, antiflood, forward blocklist, AI verdict, report card Delete): it condemns the album and deletes all known
+  items with one `deleteMessages`; a later item of the same sender is deleted by the collector and marked moderated. Without
+  Redis, on a Redis error or when the bulk call fails, the one judged message is deleted as before. Sites that mark or
+  forget the judged message (locks, blacklist, antiflood, AI verdict) do the same for the other items
+  (`modRemoveModerated`). A record of a deletion alone is written only for `first`, the album's first confirmed delete (the
+  forward blocklist also latches per message or album, so another forward in the window has its own). `/report` keeps the
+  album 48 h for the card's Delete. Limits: an earlier album of a flood burst is found for 10 minutes only; a late item is
+  still seen by later watchers, and one holding a blocked word after a lock or AI removal can still punish once.
 - The forward blocklist watcher (`staff_forwardblock_watch.go`, quick task 261113-tjj) is registered by `LoadStaff` at group
   `-9` (`staffForwardBlockGroup`, the only free group below 12) through `handlers.NewMessage(forwardBlockFilter, ...)` with no
   setter (new messages only: no edits, channel posts or bot senders), and is the only handler of that group, so never add a
@@ -3371,6 +3381,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`raidFloodScript`) adds the item, trims all three to 30 s, caps the first two at 2000 (`raidFloodCap`), sets
   `PEXPIRE` 2 minutes on each and returns their sizes; a member is new when `:joined` scores them within 24 h
   (`ZSCORE`). It is Redis only, like the join counter.
+- `xenobot:mod:album:{<chat>}:<group>` is a hash of an album's message IDs to sender IDs, with the condemned mark `!` and
+  the record claim `r`; `xenobot:mod:albumof:{<chat>}:<msg>` names a message's group. 10 min (48 h once reported), written
+  by Lua scripts, outside the `xenobot:cache:` prefix.
 - `xenobot:mod:done:{<chat>}:<item>` (item `m:<message id>` or `g:<media group id>`, `SET NX`) is the one punishment claim of
   a message, and `xenobot:mod:view:{<chat>}:<msg>` (16 hex digits, `SET ... GET`) the view the AI filter last queued. Both
   live 48 h, longer than the 47 h edit cut-off, and sit outside the `xenobot:cache:` prefix.

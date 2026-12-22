@@ -123,6 +123,9 @@ func (moduleStruct) report(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 
+	// The card's Delete removes the whole album of the reported message.
+	modAlbumKeep(reply)
+
 	var (
 		replyMsgId int64
 		adminArray []int64
@@ -632,12 +635,13 @@ func (moduleStruct) markResolvedButtonHandler(b *gotgbot.Bot, ctx *ext.Context) 
 		deletedText, _ := tr.GetString("reports_message_deleted")
 		actionBy, _ := tr.GetString("reports_action_by", i18n.TranslationParams{"s": formatting.MentionHtml(user.Id, user.FirstName)})
 		replyText = fmt.Sprintf("%s\n%s", deletedText, actionBy)
-		deleted, err := helpers.DeleteMessageReporting(b, chat.Id, msgId)
-		if err != nil {
-			log.Error(err)
-			return err
+		item := modItem{chatID: chat.Id, msgID: msgId, group: modAlbumOf(chat.Id, msgId)}
+		removed := modRemove(b, item, modDeleteSingle(b, chat.Id, msgId), nil)
+		if removed.err != nil {
+			log.Error(removed.err)
+			return removed.err
 		}
-		if deleted {
+		if removed.confirmed && removed.first {
 			entry.Action, entry.MessageID = modrecords.ActionDelete, msgId
 			entry.TargetIsChat = chat_status.IsChannelId(userId)
 		}

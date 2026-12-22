@@ -854,7 +854,7 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	markUpdateModerated(ctx)
-	deleted, _ := helpers.DeleteMessageReporting(b, chat.Id, msg.MessageId)
+	removed := modRemoveModerated(b, modItemOf(msg), modDeleteSingle(b, chat.Id, msg.MessageId))
 	if modIsEdit(ctx) {
 		// The log watcher recorded the earlier text and skips this edit.
 		chatForgetModerated(chat.Id, msg.MessageId)
@@ -867,7 +867,7 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	// acted says a punishment took effect or a warn was stored. Without it a confirmed delete is all the
 	// rule did, and is what gets recorded.
 	acted := false
-	defer func() { recordRuleDelete(b, record, deleted && !acted) }()
+	defer func() { recordRuleDelete(b, record, removed.confirmed && removed.first && !acted) }()
 	if matched.Action == "warn" {
 		if user.IsAnonymousChannel() {
 			return ext.ContinueGroups

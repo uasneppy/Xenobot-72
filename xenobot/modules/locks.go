@@ -507,7 +507,7 @@ func (moduleStruct) restHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		}
 
 		markUpdateModerated(ctx)
-		_ = helpers.DeleteMessageWithErrorHandling(b, chat.Id, msg.MessageId)
+		_, _ = modDeleteItem(b, msg)
 		break
 	}
 
@@ -554,7 +554,7 @@ func (moduleStruct) permHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		}
 
 		markUpdateModerated(ctx)
-		_ = helpers.DeleteMessageWithErrorHandling(b, chat.Id, msg.MessageId)
+		_, _ = modDeleteItem(b, msg)
 		break
 	}
 

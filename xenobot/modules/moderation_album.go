@@ -1,0 +1,282 @@
+package modules
+
+import (
+	"context"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext"
+	"github.com/redis/go-redis/v9"
+	log "github.com/sirupsen/logrus"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
+)
+
+// An album is removed as one message. The collector notes every item of an album in one Redis hash
+// per (chat, media group): message ID to sender ID. A site that decides to delete an item condemns
+// the album (a mark in the same hash, set by the same kind of script, so an item is either in the
+// list the condemner reads or sees the mark) and deletes every known item. An item that arrives
+// afterwards is deleted by the collector when it comes from the sender of the listed items. The
+// collector never condemns, so the albums of admins, approved members and channels go only when a
+// site decided to delete one of their items. Without Redis, or on a Redis error, a site deletes the
+// one message it judged, as before.
+
+const (
+	// modAlbumTTL is how long an album's items and its mark are remembered.
+	modAlbumTTL = 10 * time.Minute
+	// modAlbumReportTTL is how long a reported album is remembered, for the report card's Delete.
+	modAlbumReportTTL = modStateTTL
+	// modDeleteBatch is the most message IDs one deleteMessages call takes.
+	modDeleteBatch = 100
+
+	// The hash fields that are not message IDs: the condemned mark and the delete record claim.
+	modAlbumMarkField   = "!"
+	modAlbumRecordField = "r"
+)
+
+// The answers of modAlbumAddScript.
+const (
+	modAlbumOpen   = iota // noted, or nothing to do
+	modAlbumLate          // the album is condemned and this item is new: delete it
+	modAlbumListed        // the album is condemned and the condemner already listed this item
+)
+
+func modAlbumKey(chatID int64, group string) string {
+	return "xenobot:mod:album:{" + strconv.FormatInt(chatID, 10) + "}:" + group
+}
+
+// modAlbumOfKey names the album of one message, for the sites that have only its ID.
+func modAlbumOfKey(chatID, msgID int64) string {
+	return "xenobot:mod:albumof:{" + strconv.FormatInt(chatID, 10) + "}:" + strconv.FormatInt(msgID, 10)
+}
+
+// modAlbumAddScript notes one item. KEYS: 1 album hash, 2 the item's album-of key. ARGV: 1 message
+// ID, 2 sender ID, 3 TTL (ms), 4 media group ID. A condemned album takes only items of a sender it
+// already lists.
+var modAlbumAddScript = redis.NewScript(`
+local state = 0
+if redis.call('HEXISTS', KEYS[1], '!') == 1 then
+  local fields = redis.call('HGETALL', KEYS[1])
+  local same = false
+  for i = 1, #fields, 2 do
+    if fields[i] ~= '!' and fields[i] ~= 'r' and fields[i + 1] == ARGV[2] then same = true end
+  end
+  if not same then return 0 end
+  if redis.call('HEXISTS', KEYS[1], ARGV[1]) == 1 then state = 2 else state = 1 end
+end
+redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
+redis.call('PEXPIRE', KEYS[1], ARGV[3])
+redis.call('SET', KEYS[2], ARGV[4], 'PX', ARGV[3])
+return state
+`)
+
+// modAlbumCondemnScript marks the album and returns {1 when this call set the mark, the IDs...}.
+var modAlbumCondemnScript = redis.NewScript(`
+local out = {redis.call('HSETNX', KEYS[1], '!', 1)}
+for _, field in ipairs(redis.call('HKEYS', KEYS[1])) do
+  if field ~= '!' and field ~= 'r' then out[#out + 1] = tonumber(field) end
+end
+redis.call('PEXPIRE', KEYS[1], ARGV[1])
+return out
+`)
+
+// modAlbumDo runs one album command under the Redis timeout; a failure is logged by chat ID and class.
+func modAlbumDo(chatID int64, run func(ctx context.Context, client *redis.Client) error) bool {
+	client := modRedisClient()
+	if client == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
+	defer cancel()
+	if err := run(ctx, client); err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Moderation] the album state failed: %s", chatRedisErrClass(err))
+		return false
+	}
+	return true
+}
+
+// modAlbumAdd notes one item of an album and says what became of it.
+func modAlbumAdd(chatID int64, group string, msgID, senderID int64) (state int, ok bool) {
+	ok = modAlbumDo(chatID, func(ctx context.Context, client *redis.Client) (err error) {
+		state, err = modAlbumAddScript.Run(ctx, client,
+			[]string{modAlbumKey(chatID, group), modAlbumOfKey(chatID, msgID)},
+			msgID, senderID, modAlbumTTL.Milliseconds(), group).Int()
+		return err
+	})
+	return state, ok
+}
+
+// modAlbumCondemn marks the album as removed and returns the IDs of its known items. first says this
+// call set the mark. Without Redis or on a Redis error it returns nothing.
+func modAlbumCondemn(chatID int64, group string) (ids []int64, first bool) {
+	modAlbumDo(chatID, func(ctx context.Context, client *redis.Client) error {
+		out, err := modAlbumCondemnScript.Run(ctx, client,
+			[]string{modAlbumKey(chatID, group)}, modAlbumTTL.Milliseconds()).Int64Slice()
+		if err == nil && len(out) > 0 {
+			first, ids = out[0] == 1, out[1:]
+		}
+		return err
+	})
+	return ids, first
+}
+
+// modAlbumOf returns the media group of a message the collector noted, "" when unknown.
+func modAlbumOf(chatID, msgID int64) (group string) {
+	modAlbumDo(chatID, func(ctx context.Context, client *redis.Client) error {
+		value, err := client.Get(ctx, modAlbumOfKey(chatID, msgID)).Result()
+		if err == redis.Nil {
+			return nil
+		}
+		group = value
+		return err
+	})
+	return group
+}
+
+// modAlbumKeep keeps a reported message's album long enough for the report card's Delete.
+func modAlbumKeep(msg *gotgbot.Message) {
+	if msg.MediaGroupId == "" {
+		return
+	}
+	modAlbumDo(msg.Chat.Id, func(ctx context.Context, client *redis.Client) error {
+		_, err := client.Pipelined(ctx, func(pipe redis.Pipeliner) error {
+			pipe.PExpire(ctx, modAlbumKey(msg.Chat.Id, msg.MediaGroupId), modAlbumReportTTL)
+			pipe.PExpire(ctx, modAlbumOfKey(msg.Chat.Id, msg.MessageId), modAlbumReportTTL)
+			return nil
+		})
+		return err
+	})
+}
+
+// modAlbumRecordFirst claims the one delete record of an album. Without an answer the caller records.
+func modAlbumRecordFirst(chatID int64, group string) bool {
+	first := true
+	modAlbumDo(chatID, func(ctx context.Context, client *redis.Client) error {
+		set, err := client.HSetNX(ctx, modAlbumKey(chatID, group), modAlbumRecordField, 1).Result()
+		if err == nil {
+			first = set
+		}
+		return err
+	})
+	return first
+}
+
+// modItem is the message a site decided to delete. senderID is 0 and group "" when unknown.
+type modItem struct {
+	chatID, msgID, senderID int64
+	group                   string
+}
+
+func modItemOf(msg *gotgbot.Message) modItem {
+	it := modItem{chatID: msg.Chat.Id, msgID: msg.MessageId, group: msg.MediaGroupId}
+	if sender := msg.GetSender(); sender != nil {
+		it.senderID = sender.Id()
+	}
+	return it
+}
+
+// modRemoval is what a removal did. confirmed says Telegram deleted it now. first says this call may
+// record the deletion: always for a single message, once per album for its first confirmed delete.
+// others are the further album items that were deleted.
+type modRemoval struct {
+	confirmed, first bool
+	others           []int64
+	err              error
+}
+
+// modRemove deletes the item, or its whole album with one deleteMessages call per 100 items. single is
+// the site's own deletion of the one message: it is used for a message that is no album, without Redis
+// or on a Redis error, and when the album call fails. before, when set, sees the other items' IDs
+// before they are deleted.
+func modRemove(b *gotgbot.Bot, it modItem, single func() (bool, error), before func(others []int64)) modRemoval {
+	alone := func() modRemoval {
+		confirmed, err := single()
+		return modRemoval{confirmed: confirmed, first: true, err: err}
+	}
+	if it.group == "" {
+		return alone()
+	}
+	if it.senderID != 0 {
+		// The item itself, for a site that runs before the collector: later items are matched by sender.
+		modAlbumAdd(it.chatID, it.group, it.msgID, it.senderID)
+	}
+	ids, _ := modAlbumCondemn(it.chatID, it.group)
+	if len(ids) == 0 {
+		return alone()
+	}
+	others := slices.DeleteFunc(slices.Clone(ids), func(id int64) bool { return id == it.msgID })
+	ids = append(slices.Clone(others), it.msgID)
+	slices.Sort(ids)
+	if before != nil {
+		before(others)
+	}
+	for chunk := range slices.Chunk(ids, modDeleteBatch) {
+		if _, err := b.DeleteMessages(it.chatID, chunk, nil); err != nil {
+			log.WithField("chat_id", it.chatID).Warnf("[Moderation] an album could not be deleted: %s", forwardBlockErrClass(err))
+			r := alone()
+			r.first = r.confirmed && modAlbumRecordFirst(it.chatID, it.group)
+			return r
+		}
+	}
+	return modRemoval{confirmed: true, first: modAlbumRecordFirst(it.chatID, it.group), others: others}
+}
+
+// modDeleteSingle is the one-message deletion most sites use.
+func modDeleteSingle(b *gotgbot.Bot, chatID, msgID int64) func() (bool, error) {
+	return func() (bool, error) { return helpers.DeleteMessageReporting(b, chatID, msgID) }
+}
+
+// modRemoveModerated is modRemove for a site that keeps the message it removes out of the
+// conversation's stores: the other album items were already logged when they arrived, so they are
+// taken out like any late removal (the caller handles the message itself).
+func modRemoveModerated(b *gotgbot.Bot, it modItem, single func() (bool, error)) modRemoval {
+	r := modRemove(b, it, single, func(others []int64) {
+		for _, id := range others {
+			chatMarkModerated(it.chatID, id)
+		}
+	})
+	for _, id := range r.others {
+		chatForgetModerated(it.chatID, id)
+	}
+	return r
+}
+
+// modDeleteItem deletes a message a moderation rule judged, with its album. first says this call may
+// record the deletion (see modRemoval).
+func modDeleteItem(b *gotgbot.Bot, msg *gotgbot.Message) (first bool, err error) {
+	r := modRemoveModerated(b, modItemOf(msg), modDeleteSingle(b, msg.Chat.Id, msg.MessageId))
+	return r.first, r.err
+}
+
+// albumCollector notes every album item (group raidFloodGroup, after the flood watcher) and deletes an
+// item that arrives after its album was condemned. It costs one Redis round trip per album item and
+// nothing for a message with no media group. Its result is preset to ext.ContinueGroups and the
+// recover comes first, so no path ends the update.
+func (moduleStruct) albumCollector(b *gotgbot.Bot, ctx *ext.Context) (result error) {
+	result = ext.ContinueGroups
+	defer error_handling.RecoverFromPanic("albumCollector", "Moderation")
+
+	msg := ctx.EffectiveMessage
+	if msg == nil || msg.MediaGroupId == "" || !strings.HasSuffix(msg.Chat.Type, "group") {
+		return result
+	}
+	it := modItemOf(msg)
+	if it.senderID == 0 {
+		return result
+	}
+	state, ok := modAlbumAdd(it.chatID, it.group, it.msgID, it.senderID)
+	if !ok || state == modAlbumOpen {
+		return result
+	}
+	markUpdateModerated(ctx)
+	if state == modAlbumLate {
+		if err := helpers.DeleteMessageWithErrorHandling(b, it.chatID, it.msgID); err != nil {
+			log.WithField("chat_id", it.chatID).Debugf("[Moderation] a late album item could not be deleted: %s", forwardBlockErrClass(err))
+		}
+	}
+	return result
+}

@@ -233,7 +233,8 @@ func TestEditedMessagesAndOnePunishment(t *testing.T) {
 			ids = append(ids, update.Message.MessageId)
 			env.process(update)
 		}
-		env.wantDeletes(t, ids...)
+		// Each match removes the items known so far with one call.
+		env.wantAlbumDeletes(t, ids[:1], ids)
 		env.wantPunishments(t, "restrictChatMember")
 	})
 

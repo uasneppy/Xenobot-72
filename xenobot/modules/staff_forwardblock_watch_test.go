@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -164,7 +165,7 @@ func TestForwardBlockWatcherPunishments(t *testing.T) {
 			env.process(update)
 			ids = append(ids, update.Message.MessageId)
 		}
-		deleted := env.deletedIDs()
+		deleted := slices.Concat(bulkDeletes(t, env.callsTo("deleteMessages", env.group))...)
 		for _, id := range ids {
 			found := false
 			for _, got := range deleted {

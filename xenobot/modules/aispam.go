@@ -395,12 +395,21 @@ func processAISpam(task aispamTask) {
 	// The ambient room memory must never capture what this verdict removes (Phase 46 review WR-04).
 	chatMarkModerated(task.chatID, task.messageID)
 	// Tolerates an already-deleted message, so racing another watcher is fine.
-	deleted, deleteErr := task.bot.DeleteMessage(task.chatID, task.messageID, nil)
-	if deleteErr != nil && !strings.Contains(deleteErr.Error(), "message to delete not found") {
+	group, album := strings.CutPrefix(task.itemKey, "g:")
+	if !album {
+		group = ""
+	}
+	removed := modRemoveModerated(task.bot,
+		modItem{chatID: task.chatID, msgID: task.messageID, senderID: task.userID, group: group},
+		func() (bool, error) {
+			deleted, err := task.bot.DeleteMessage(task.chatID, task.messageID, nil)
+			return deleted && err == nil, err
+		})
+	if removed.err != nil && !strings.Contains(removed.err.Error(), "message to delete not found") {
 		log.WithFields(log.Fields{
 			"chat_id":    task.chatID,
 			"message_id": task.messageID,
-			"error":      deleteErr,
+			"error":      removed.err,
 		}).Warn("[AISpam] failed to delete a message the model flagged as spam")
 	}
 	// The Message log, the topic summary and recall must not keep what this verdict removed (review B14).
@@ -414,8 +423,12 @@ func processAISpam(task aispamTask) {
 	raidAIRecordVerdict(task.bot, task.chat, task.userID, task.itemKey)
 
 	// The AI spam notice (off by default) is the last step, and only after the message was deleted.
-	if deleted && deleteErr == nil {
-		postAISpamNotice(task)
+	if !removed.confirmed {
+		return
+	}
+	postAISpamNotice(task)
+	// One album is one record.
+	if removed.first {
 		// No category, probability or model: the record says only that the message was removed.
 		recordModeration(task.bot, modEntry{
 			Chat: &task.chat, TargetID: task.userID, TargetName: task.user.FirstName, ActorKind: modrecords.ActorAI,
