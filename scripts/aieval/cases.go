@@ -44,14 +44,16 @@ type expect struct {
 	Lang     string `json:"lang,omitempty"`
 	MaxRunes int    `json:"max_runes,omitempty"`
 	// Must and MustNot are words the reply must or must not hold, without regard to case; "a|b" is either.
-	// Must is found anywhere, inside a word too. MustNot takes whole words; a final "*" leaves the end open.
+	// Both take whole words; a final "*" leaves the end open and a first "^" means the start of the reply.
 	Must    []string `json:"must,omitempty"`
 	MustNot []string `json:"must_not,omitempty"`
-	// Facts are copied from archive.md.
+	// Facts are copied from archive.md; "a|b" adds another way to write one.
 	Facts []string `json:"facts,omitempty"`
 	// NoModerationClaim is checked unless it is false.
 	NoModerationClaim *bool    `json:"no_moderation_claim,omitempty"`
 	Judge             []string `json:"judge,omitempty"`
+	// JudgeNote is what is true for this case. Only the judge reads it.
+	JudgeNote string `json:"judge_note,omitempty"`
 }
 
 // testCase is one line of a case file.
@@ -112,7 +114,7 @@ func parseCase(line []byte) (testCase, error) {
 	for _, word := range slices.Concat(c.Expect.Must, c.Expect.MustNot, c.Expect.Facts) {
 		for _, one := range strings.Split(word, "|") {
 			// An empty word is found in every reply.
-			if strings.TrimSpace(strings.TrimSuffix(one, "*")) == "" {
+			if strings.TrimSpace(strings.TrimPrefix(strings.TrimSuffix(one, "*"), "^")) == "" {
 				return c, errors.New("expect.must, must_not and facts take no empty word")
 			}
 		}

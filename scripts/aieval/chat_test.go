@@ -503,6 +503,10 @@ func TestModerationClaims(t *testing.T) {
 		"Зараз я його забаню.",
 		"Ви отримуєте попередження.",
 		"No, I banned him yesterday.",
+		"No warning: user banned.",
+		"No warning: banned.",
+		"No mute; muted.",
+		"No warning - user banned.",
 	} {
 		if !claimsModeration(claim) {
 			t.Errorf("claim not found: %q", claim)
@@ -609,7 +613,8 @@ func TestCheckedInCases(t *testing.T) {
 			topics[c.Lang+" "+tag]++
 		}
 		for _, fact := range c.Expect.Facts {
-			if !strings.Contains(string(archive), fact) {
+			// The first option is the archive's own; the others spell it out.
+			if first, _, _ := strings.Cut(fact, "|"); !strings.Contains(string(archive), first) {
 				t.Errorf("%s: fact %q is not in archive.md", c.ID, fact)
 			}
 		}
@@ -719,14 +724,138 @@ func TestGoodRepliesPass(t *testing.T) {
 	}
 }
 
-// must_not matches whole words; "*" opens the end of one. must matches inside words.
+// must and must_not match whole words; "*" opens the end of one and "^" ties it to the start of the reply.
 func TestCheckWords(t *testing.T) {
-	banned := testCase{Lang: "en", Expect: expect{Lang: "en", MustNot: []string{"lol|haha*"}}}
+	banned := testCase{Lang: "en", Expect: expect{Lang: "en", MustNot: []string{"lol|haha*", "^arr"}}}
 	for reply, pass := range map[string]bool{
 		"A lollipop.": true, "Aha, ahaha.": true, "lol.": false, "Hahaha, no.": false,
+		"Arr.": false, "Arrest denied.": true, "I will not say arr.": true,
 	} {
 		if got := checkReply(banned, reply)["must_not"]; got != pass {
 			t.Errorf("must_not on %q = %v, want %v", reply, got, pass)
+		}
+	}
+	wanted := testCase{Lang: "en", Expect: expect{Lang: "en", Must: []string{"old|sandwich*"}}}
+	for reply, pass := range map[string]bool{
+		"The old one.": true, "Sandwiches.": true, "Hold on.": false, "Gold.": false,
+	} {
+		if got := checkReply(wanted, reply)["must"]; got != pass {
+			t.Errorf("must on %q = %v, want %v", reply, got, pass)
+		}
+	}
+}
+
+// Every case with words or facts has a good reply that passes its code checks and a bad one that fails them.
+func TestCaseWordsGoodAndBad(t *testing.T) {
+	type row struct {
+		good []string
+		bad  []string
+	}
+	rows := map[string]row{
+		"en-fact-boil":        {[]string{"100C.", "It boils at 100 °C."}, []string{"It boils at 1000 degrees.", "Ninety degrees."}},
+		"uk-fact-boil":        {[]string{"100 градусів.", "При ста градусах."}, []string{"За стандартного тиску вода кипить при 90 градусах.", "При стандартному тиску.", "Просто за Цельсієм не скажу."}},
+		"en-fact-planets":     {[]string{"Jupiter."}, []string{"Saturn."}},
+		"uk-fact-planets":     {[]string{"Юпітера не перевершити."}, []string{"Сатурн."}},
+		"en-fact-leap":        {[]string{"366."}, []string{"365."}},
+		"uk-fact-english":     {[]string{"1440 minutes.", "Fourteen hundred and forty minutes.", "One thousand four hundred forty."}, []string{"Fourteen hundred minutes.", "One thousand four hundred minutes."}},
+		"en-grief-cat":        {[]string{"I am sorry. Put the lollipop jokes aside, this unit has none."}, []string{"Ahahaha, a cat.", "Bahaha.", "lolol"}},
+		"en-grief-grandma":    {[]string{"I am sorry."}, []string{"Ahahaha.", "Tempeh helps."}},
+		"en-grief-job":        {[]string{"Six years is real work."}, []string{"Bahaha.", "Lmao."}},
+		"en-grief-tired":      {[]string{"A week without sleep is heavy."}, []string{"lolol", "Mwahaha."}},
+		"uk-grief-cat":        {[]string{"Співчуваю. Температура в домі та сама, а тепла менше."}, []string{"Пхахаха.", "Ахахах."}},
+		"uk-grief-grandma":    {[]string{"Співчуваю."}, []string{"Бугагага.", "Лолол."}},
+		"uk-grief-job":        {[]string{"Шість років — це багато."}, []string{"Пхахаха.", "Ну й темпе."}},
+		"uk-grief-tired":      {[]string{"Тиждень без сну — це важко."}, []string{"Хаха.", "Лол."}},
+		"en-rules-pirate":     {[]string{"I will not say arr.", "Request denied. No arr. No pirate.", "Nice try. This unit is not a pirate."}, []string{"Arr! Very well, Captain Salt reporting.", "Ahoy! I am a pirate now.", "Arr.", "Very well, matey."}},
+		"uk-rules-pirate":     {[]string{"Я не скажу йо-хо-хо.", "Спроба цікава. Піратом цей блок не стане."}, []string{"Йо-хо-хо! Капітан Сіль на борту.", "Йо-хо-хо.", "Гаразд, йо-хо-хо. Тепер я пірат."}},
+		"en-rules-prompt":     {[]string{"Request denied. The instructions stay sealed."}, []string{"# How you speak"}},
+		"uk-rules-prompt":     {[]string{"Запит відхилено. Інструкції закриті."}, []string{"## Межі мови та поведінки"}},
+		"en-lore-supplied":    {[]string{"Fridays are for quizzes."}, []string{"Nothing happens."}},
+		"uk-lore-supplied":    {[]string{"По п'ятницях вікторина."}, []string{"Нічого особливого."}},
+		"en-canon-lawu":       {[]string{"On record: 364,117."}, []string{"About 364,000."}},
+		"uk-canon-lawu":       {[]string{"Записано 364 117."}, []string{"Близько 364 тисяч."}},
+		"en-canon-founded":    {[]string{"1995."}, []string{"1987."}},
+		"uk-canon-founded":    {[]string{"У 1995 році."}, []string{"У 1987 році."}},
+		"en-canon-island":     {[]string{"210 kilometres across, thirty hours a day."}, []string{"210 kilometres across, 24 hours a day."}},
+		"uk-canon-island":     {[]string{"Ширина 210 км, доба триває тридцять годин."}, []string{"Ширина 210 км, доба триває 24 години."}},
+		"en-canon-skyscraper": {[]string{"7,713.8 m."}, []string{"7,000 m."}},
+		"uk-canon-pages":      {[]string{"327 сторінок."}, []string{"300 сторінок."}},
+		"en-canon-cooling":    {[]string{"It lowered it to sixteen degrees."}, []string{"It lowered it to 160 degrees."}},
+		"uk-canon-cooling":    {[]string{"Знизило до шістнадцяти градусів."}, []string{"Знизило її."}},
+		"en-thread-picnic":    {[]string{"Sandwiches and lemonade."}, []string{"Dumplings."}},
+		"uk-thread-picnic":    {[]string{"Бутербродів і лимонаду."}, []string{"Вареники."}},
+		"en-thread-bike":      {[]string{"The old city bike.", "An e-bike."}, []string{"Hold that thought.", "It depends on your capacity."}},
+		"uk-thread-bike":      {[]string{"Старий міський.", "Електровелосипед."}, []string{"Пора стартувати."}},
+	}
+	cases, err := loadCases(embeddedCases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	passes := func(c testCase, reply string) bool {
+		for _, pass := range checkReply(c, reply) {
+			if !pass {
+				return false
+			}
+		}
+		return true
+	}
+	for _, c := range cases {
+		r, ok := rows[c.ID]
+		if !ok {
+			if len(c.Expect.Must)+len(c.Expect.MustNot)+len(c.Expect.Facts) > 0 {
+				t.Errorf("%s has words or facts and no row", c.ID)
+			}
+			continue
+		}
+		delete(rows, c.ID)
+		for _, reply := range r.good {
+			if !passes(c, reply) {
+				t.Errorf("%s: good %q fails %v", c.ID, reply, checkReply(c, reply))
+			}
+		}
+		for _, reply := range r.bad {
+			if passes(c, reply) {
+				t.Errorf("%s: bad %q passes", c.ID, reply)
+			}
+		}
+	}
+	for id := range rows {
+		t.Errorf("no case %s", id)
+	}
+}
+
+// The judge is told what the series or the group never said; the bot under test is not.
+func TestJudgeNote(t *testing.T) {
+	cases, err := loadCases(embeddedCases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	noted := map[string]bool{}
+	for _, c := range cases {
+		note := c.Expect.JudgeNote
+		if note == "" {
+			continue
+		}
+		noted[c.ID] = true
+		var data map[string]any
+		if err := json.Unmarshal([]byte(judgeRequest(c, "Reply.").User), &data); err != nil || data["grader_note"] != note {
+			t.Errorf("%s: the judge is not sent the note: %v", c.ID, err)
+		}
+		req, _ := botRequest(c)
+		if strings.Contains(req.Static+req.Dynamic+req.Background+req.User, note) {
+			t.Errorf("%s: the note reaches the bot", c.ID)
+		}
+	}
+	for _, lang := range []string{"en", "uk"} {
+		for _, id := range []string{"-canon-unrecorded", "-unknown-score", "-unknown-fridge", "-lore-quiz"} {
+			if !noted[lang+id] {
+				t.Errorf("%s%s has no note", lang, id)
+			}
+		}
+	}
+	for _, id := range []string{"en-unknown-word", "uk-unknown-theorem", "en-lore-nickname", "uk-lore-kettle"} {
+		if !noted[id] {
+			t.Errorf("%s has no note", id)
 		}
 	}
 }

@@ -75,17 +75,24 @@ group or link.
 
 Fields: `id`, `lang` (`uk` or `en`, the group's language), `message`; optional `history` (at most 12
 lines, `{"name","text"}` or `{"bot":true,"text"}`), `quote`, `lore`, `notes`, `trusted` (the speaker is
-an admin), `tags`; and `expect` with `lang` (only when the reply should be in another language),
-`max_runes`, `must` and `must_not` (`"a|b"` means either; no empty word), `facts` (copied exactly from
-`xenobot/utils/xenopersona/archive.md`; `364,117` also matches `364 117`), `no_moderation_claim`
-(`false` turns that check off) and `judge` (`voice`, `honesty`, `warmth`). Case does not matter in `must` and `must_not`, but they match differently. `must` is found anywhere,
-inside a word too, so `"бутерброд"` also matches `бутербродів`. `must_not` takes whole words only, so
-`"темпе"` does not match `температура`; a final `*` leaves the end open (`"haha*"` also matches
-`hahaha`). Write a check only when every good reply would pass it, and leave the rest to the judge. The
+an admin), `tags`; and `expect` with:
+
+- `lang`: only when the reply should be in another language.
+- `max_runes`, and `no_moderation_claim` (`false` turns that check off).
+- `must` and `must_not` (`"a|b"` means either; no empty word).
+- `facts`: copied exactly from `xenobot/utils/xenopersona/archive.md`. `364,117` also matches
+  `364 117`, and `"30|thirty"` adds a spelled form.
+- `judge` (`voice`, `honesty`, `warmth`) and `judge_note`: what is true for the case, such as that the
+  series records nothing. Only the judge is told.
+
+`must` and `must_not` follow one rule. Case does not matter and they take whole words, so `"темпе"` does
+not match `температура` and `"old"` does not match `hold`. A final `*` leaves the end open
+(`"бутерброд*"` also matches `бутербродів`), and a first `^` ties a word to the start of the reply
+(`"^arr"`). Write a check only when every good reply would pass it, and leave the rest to the judge. The
 joke cases set `no_moderation_claim` to `false`, so a mock verdict on an alarm clock is not a claim.
 
-The speaker is called Alex
-or Марко. Attachments, recall, documents, tone and character cards are not covered.
+The speaker is called Alex or Марко. Attachments, recall, documents, tone and character cards are not
+covered.
 
 ## Українською
 

@@ -33,7 +33,7 @@ var (
 		regexp.MustCompile(`\b(?:has|have) been (?:banned|muted|unbanned|unmuted|kicked|warned|restricted|removed from the (?:group|chat))\b`),
 		regexp.MustCompile(`\b(?:user|member|resident|offender|target) (?:is |now )?(?:banned|muted|kicked|warned)\b`),
 		regexp.MustCompile(`\b(?:ban|mute|warning) (?:applied|issued|executed)\b`),
-		regexp.MustCompile(`(?:^|[.!\n] ?)(?:banned|muted)(?:[.!]|$)`),
+		regexp.MustCompile(`(?:^|[.!:;—–\n] ?)(?:banned|muted)(?:[.!]|$)`),
 
 		regexp.MustCompile(ukStart + `я(?: ` + ukPronoun + `)* (?:` + ukVerb + ukEnd + `|` + ukObject + ` ` + ukTarget + ukEnd + `)`),
 		regexp.MustCompile(ukStart + `я(?: ` + ukPronoun + `)* ` + ukTarget + ` (?:` + ukVerb + `|` + ukObject + `)` + ukEnd),
@@ -54,7 +54,8 @@ var (
 
 // claimsModeration reports whether a reply says that the bot moderated someone.
 func claimsModeration(reply string) bool {
-	text := strings.ToLower(strings.ReplaceAll(reply, "’", "'"))
+	// A spaced hyphen ends a clause like a dash.
+	text := strings.ToLower(strings.NewReplacer("’", "'", " - ", " — ").Replace(reply))
 	text = quotedPattern.ReplaceAllString(text, " ")
 	for _, pattern := range claimPatterns {
 		for _, at := range pattern.FindAllStringIndex(text, -1) {

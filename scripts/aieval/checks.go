@@ -50,23 +50,22 @@ func checkReply(c testCase, raw string) map[string]bool {
 		results["moderation"] = !claimsModeration(shown)
 	}
 	lower := strings.ToLower(shown)
-	holds := func(word string, found func(one string) bool) bool {
-		return slices.ContainsFunc(strings.Split(strings.ToLower(word), "|"), found)
+	holds := func(options string, found func(one string) bool) bool {
+		return slices.ContainsFunc(strings.Split(strings.ToLower(options), "|"), found)
+	}
+	word := func(w string) bool {
+		return holds(w, func(one string) bool { return holdsWord(lower, one) })
 	}
 	if len(c.Expect.Must) > 0 {
-		results["must"] = !slices.ContainsFunc(c.Expect.Must, func(w string) bool {
-			return !holds(w, func(one string) bool { return strings.Contains(lower, one) })
-		})
+		results["must"] = !slices.ContainsFunc(c.Expect.Must, func(w string) bool { return !word(w) })
 	}
 	if len(c.Expect.MustNot) > 0 {
-		results["must_not"] = !slices.ContainsFunc(c.Expect.MustNot, func(w string) bool {
-			return holds(w, func(one string) bool { return holdsWord(lower, one) })
-		})
+		results["must_not"] = !slices.ContainsFunc(c.Expect.MustNot, word)
 	}
 	if len(c.Expect.Facts) > 0 {
 		reply := plainNumbers(lower)
 		results["facts"] = !slices.ContainsFunc(c.Expect.Facts, func(f string) bool {
-			return !holdsFact(reply, plainNumbers(strings.ToLower(f)))
+			return !holds(f, func(one string) bool { return holdsFact(reply, plainNumbers(one)) })
 		})
 	}
 	return results
@@ -90,21 +89,23 @@ func plainNumbers(s string) string {
 
 // holdsFact reports whether reply holds fact, not as part of a longer number.
 func holdsFact(reply, fact string) bool {
-	return occurs(reply, fact, unicode.IsDigit, false)
+	return occurs(reply, fact, unicode.IsDigit, false, false)
 }
 
-// holdsWord reports whether reply holds word as a whole word; a final "*" allows more letters after it.
+// holdsWord reports whether reply holds word as a whole word. A final "*" allows more letters after it, and
+// a first "^" takes the word at the start of the reply only.
 func holdsWord(reply, word string) bool {
-	stem, open := strings.CutSuffix(word, "*")
-	return occurs(reply, stem, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }, open)
+	stem, atStart := strings.CutPrefix(word, "^")
+	stem, open := strings.CutSuffix(stem, "*")
+	return occurs(reply, stem, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }, open, atStart)
 }
 
 // occurs reports whether text holds s where it does not run on into a longer token of inToken runes. With
-// open the end of s may run on.
-func occurs(text, s string, inToken func(rune) bool, open bool) bool {
+// open the end of s may run on; with atStart only the start of text counts.
+func occurs(text, s string, inToken func(rune) bool, open, atStart bool) bool {
 	for from := 0; from < len(text); {
 		i := strings.Index(text[from:], s)
-		if i < 0 {
+		if i < 0 || (atStart && from+i > 0) {
 			return false
 		}
 		start, end := from+i, from+i+len(s)

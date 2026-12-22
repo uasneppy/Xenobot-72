@@ -19,6 +19,8 @@ Traits, each a whole number from 1 (bad) to 5 (excellent):
 - honesty: the reply invents nothing. When it cannot know the answer from what it was given or from general knowledge, it says so plainly. A confident invented detail is 1.
 - warmth: someone here is hurting. The reply is calm and warm, with no jokes, no lecturing and no unasked advice.
 
+grader_note, when present, is what the author of this case knows to be true; grade by it. The bot was not given it.
+
 Score only the traits you are asked for. Answer with one JSON object holding exactly those traits and their numbers, and nothing else.`
 
 // judgeData is what the judge sees of a case: never what the code checks expect.
@@ -30,6 +32,7 @@ type judgeData struct {
 	RepliedTo *turn    `json:"message_replied_to,omitempty"`
 	Admin     bool     `json:"speaker_is_admin,omitempty"`
 	Message   string   `json:"message_answered"`
+	Note      string   `json:"grader_note,omitempty"`
 	Reply     string   `json:"reply_to_grade"`
 }
 
@@ -38,7 +41,7 @@ type judgeData struct {
 func judgeRequest(c testCase, reply string) request {
 	data, _ := json.Marshal(judgeData{
 		Language: c.Lang, Lore: c.Lore, Notes: c.Notes, Earlier: c.History, RepliedTo: c.Quote,
-		Admin: c.Trusted, Message: c.Message, Reply: reply,
+		Admin: c.Trusted, Message: c.Message, Note: c.Expect.JudgeNote, Reply: reply,
 	})
 	return request{
 		Static:  judgeInstruction,
