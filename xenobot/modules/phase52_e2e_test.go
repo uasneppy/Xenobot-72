@@ -43,7 +43,6 @@ func newPhase52Env(t *testing.T) *phase52Env {
 	env := &phase52Env{raidAIImageEnv: newPictureEnv(t)}
 	env.settings = &settingsEnv{env.lockdownEnv}
 	chatID := env.chat.Id
-	raidAIOff(t, chatID)
 	withAISpamJevServer(t, func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		probability := 0.01
@@ -58,6 +57,8 @@ func newPhase52Env(t *testing.T) *phase52Env {
 	settingsListCleanup(t, chatID)
 	settingsCatchCleanup(t, chatID)
 	manualRecordsCleanup(t, chatID)
+	// After the cleanups, which drop the raid settings.
+	raidAIOff(t, chatID)
 	env.fake.setCreator(chatID, env.admin.Id)
 	env.fake.setBotRole(chatID, staffRoleAdmin)
 	env.owner = env.settings.newOwner(env.chat)
@@ -182,13 +183,32 @@ func TestPhase52EndToEnd(t *testing.T) {
 		env.deliver(second, msg, true)
 	}
 
+	// records counts the mod records of the group.
+	records := func() int {
+		var n int64
+		if err := db.DB.Model(&models.ChatModRecord{}).Where("chat_id = ?", env.chat.Id).Count(&n).Error; err != nil {
+			t.Fatalf("count the records: %v", err)
+		}
+		return int(n)
+	}
+	// oneRecord runs a row and wants exactly one mod record from it.
+	oneRecord := func(run func()) func() {
+		return func() {
+			before := records()
+			run()
+			if got := records() - before; got != 1 {
+				t.Errorf("mod records = %d, want 1", got)
+			}
+		}
+	}
+
 	rows := []struct {
 		name string
 		run  func()
 		want phase52Counts
 	}{
 		// The blacklist. Every text is also judged once by the AI filter, which keeps it.
-		{"blacklist new", func() { env.send(env.message(newMember(), phase52Word)) }, phase52Counts{1, 1, 1}},
+		{"blacklist new", oneRecord(func() { env.send(env.message(newMember(), phase52Word)) }), phase52Counts{1, 1, 1}},
 		{"blacklist edited", func() { twice(env.settings, env.settings, "hello", phase52Word) }, phase52Counts{1, 1, 2}},
 		{"blacklist edited with no change", func() {
 			twice(env.settings, env.settings, phase52Word, phase52Word)
@@ -221,9 +241,9 @@ func TestPhase52EndToEnd(t *testing.T) {
 		{"AI admin", func() { env.send(env.message(env.admin, phase52Spam)) }, phase52Counts{}},
 		{"AI approved member", func() { env.send(env.message(approved(), phase52Spam)) }, phase52Counts{}},
 		{"AI channel", func() { env.send(channelPost(phase52Spam)) }, phase52Counts{}},
-		{"AI two replicas", func() {
-			twice(env.settings, env.replica, "good evening", "good evening")
-		}, phase52Counts{0, 0, 1}},
+		{"AI two replicas", oneRecord(func() {
+			twice(env.settings, env.replica, "good evening", phase52Spam)
+		}), phase52Counts{1, 0, 2}},
 
 		// Redis down: a new message is punished as before, an edit is only deleted.
 		{"Redis down", func() {
@@ -243,6 +263,15 @@ func TestPhase52EndToEnd(t *testing.T) {
 			msg.Photo = photoNamed("p52admin")
 			env.send(msg)
 		}, phase52Counts{1, 0, 0}},
+		{"clean picture edited into spam", func() {
+			env.answerProbability(0.1)
+			msg := env.message(env.newMembers(1, 2*time.Hour)[0], "")
+			msg.Photo = photoNamed("p52clean")
+			env.send(msg)
+			env.answerProbability(0.95)
+			msg.Photo = photoNamed("p52edited")
+			env.edit(msg)
+		}, phase52Counts{1, 0, 0}},
 	}
 	for _, row := range rows {
 		before := env.counts()
@@ -253,7 +282,7 @@ func TestPhase52EndToEnd(t *testing.T) {
 			t.Errorf("%s: deleted/muted/judged = %+v, want %+v", row.name, got, row.want)
 		}
 	}
-	if got := env.claudeRequests(); got != 1 {
-		t.Errorf("image provider requests = %d, want 1", got)
+	if got := env.claudeRequests(); got != 3 {
+		t.Errorf("image provider requests = %d, want 3", got)
 	}
 }
