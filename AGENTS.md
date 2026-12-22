@@ -4802,6 +4802,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   retry live in the leaf `xenobot/utils/jev` (standard library only, no logging, no error holds the key or URL), shared
   with `scripts/aieval`, which must import nothing else of the repository; the model is `AISPAM_MODEL`
   (`TestAISpamJevRequestBytes` pins the default request).
+- `scripts/livetest` is the owner's hand-run test of join request queries, member tags and ephemeral messages on a throwaway bot and group (P54-01): it imports nothing else of the repository, takes `LIVETEST_TOKEN` only, refuses the bot of `BOT_TOKEN` and acts only in its `-group`.
 - `/lock` and `/unlock` (raw handlers, `lockCommandAuthorized`) decide authority in the connected chat (the group, or the
   connected group in the bot's private chat): an anonymous admin is an admin while the chat's AnonAdmin mode is on and
   otherwise gets the proof prompt (`chat_status.CheckAnonymousAdmin`), whose tap re-enters the command through the
