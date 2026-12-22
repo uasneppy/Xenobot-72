@@ -38,7 +38,7 @@
 
 ### Task 1: Storage and trust
 
-**Files:** Create `migrations/20261224120000_add_newcomers.sql`, `xenobot/db/models/newcomer.go`, `xenobot/db/newcomers/` (repository, tests, testmain), a migration test, `xenobot/modules/newcomers.go`, `newcomers_test.go`; modify the join path (`greetings.go`), `chat_forget.go` or the leave path, approvals command, staff sweep upkeep, migration rekey, backup (new module `newcomers`), harness lists, `Makefile`, `AGENTS.md`.
+**Files:** Create `migrations/20261224130000_add_newcomers.sql`, `xenobot/db/models/newcomer.go`, `xenobot/db/newcomers/` (repository, tests, testmain), a migration test, `xenobot/modules/newcomers.go`, `newcomers_test.go`; modify the join path (`greetings.go`), `chat_forget.go` or the leave path, approvals command, staff sweep upkeep, migration rekey, backup (new module `newcomers`), harness lists, `Makefile`, `AGENTS.md`.
 
 **Schema:** `chat_newcomers` PK (`chat_id`, `user_id`), `joined_at`, `clean_messages`, `last_message_id`, `wrote` bool, `trusted_at` NULL. `chat_newcomer_settings` PK `chat_id`: booleans `no_links`, `no_forwards`, `no_media`, `no_mentions`, `ai_only_risky`, `reaction_guard`; `repeat_action` smallint 0 to 2 (Off, Delete, Delete and mute); `updated_by`, `updated_at`; CHECK on the range.
 
