@@ -18,6 +18,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/adminindex"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
@@ -405,6 +406,8 @@ func TestSettingsStaffPrivacy(t *testing.T) {
 								settingsNoticeWarn(settingsText(tr, "common_settings_save_failed")))
 						}
 					}
+					screens[fmt.Sprintf("usage %t", on)] = renderSettingsChatUsage(privateView, 7,
+						[]aiusage.Row{{Lane: aiusage.LaneConversation, Calls: 1, Input: 1, Output: 1}})
 					screens[fmt.Sprintf("conversations card %t", on)] = renderSettingsChatCard(privateView, chatconv.ProviderGoogle)
 				}
 

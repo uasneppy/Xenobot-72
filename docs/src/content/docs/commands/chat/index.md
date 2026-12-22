@@ -33,6 +33,7 @@ I answer a message that mentions me, a reply to one of my conversation replies, 
 What goes to the AI provider the owner chose: for a conversation, the message (with attached photo/sticker/file, GIF/video preview frame, or audio on Google), the message it replies to and the group's recent conversation with me; for a brief or a verdict, the stretch of messages. Always members' first names, the group's title and language, and the date. No IDs and no usernames.
 A verdict is an AI opinion and decides nothing: no one is warned, muted or banned because of a score.
 If the group's owner turns memories on in /settings, I keep up to 12 short notes per member, only in that group, from what a member tells me about themselves when talking to me or after one of my chime-ins; the admins may also let me note what members say in the room (in /settings). I use notes only when I answer that member. Notes are never used in briefs, verdicts or reactions, and no one else can read them. They go to the AI provider the owner chose, with no IDs and no usernames. /memories shows yours in a private chat; /forgetme deletes them; turning memories or conversations off wipes everyone's.
+The owner can see the group's AI calls and tokens (counts kept 90 days): /settings → Conversations → Access & trust → Usage.
 
 **Example**
 `/ask what is tempe?`

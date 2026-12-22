@@ -2717,8 +2717,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   audience row's place, so the page keeps its eight rows. Controls `w` (access, `st` only, `v` `e` everyone, `a` admins and
   approved, `d` admins only, `o` owner only, through `applyChatAudience`) and `tr` (directive trust, `st` only, `v` `a` admins and
   owner or `o` owner only, through `applyChatTrustLevel`, write seam `chatConvWrites.TrustLevel`) have the owner's right and need
-  no provider. The sub-page draws the intro, the audience and trust lines and the hint over rows `[2 2 2 2]` (four access
-  choices, two trust choices, Back to `p` and Close), the stored choice of each control marked; the trust level is offered
+  no provider. The sub-page draws the intro, the audience and trust lines and the hint over rows `[2 2 2 1 2]` (four access
+  choices, two trust choices, Usage, Back to `p` and Close), the stored choice of each control marked; the trust level is offered
   whatever the access level, because the gate applies it at every level. A Staff Group gets the same row, sub-page and
   controls as any group and the page makes no Staff Group read (owner decision of 2026-12-04 on review WR-07, which replaces
   D-04's hiding there: conversations run in a Staff Group, so who may use them must stay settable). A press from a group
@@ -2726,6 +2726,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   a failed write redraws the stored state with `common_settings_save_failed`. `TestSettingsChatAuthorityPage`,
   `TestSettingsChatAuthorityWrites`, `TestSettingsChatAuthorityStaffGroup`, `TestSettingsChatAuthorityForged`,
   `TestSettingsChatAuthorityPageFitsEveryLocale` and `TestApplyChatTrustLevel` hold it.
+  Usage (Phase 55, `settings_chat_usage.go`, action `qa` with `v` `7` or `30`, owner right, the parent's rules, a Staff
+  Group included) reads `aiusage.Sum` from today minus `v`-1 UTC days and writes nothing; a failed read is the
+  cannot-open edit. `settingsUsageFeatures` puts every lane of `aiusage.Lanes` on exactly one line (a new lane needs a
+  place there, held by `TestSettingsChatUsageFitsEveryLocale`); a line without tokens shows calls only, and no prices
+  are shown (P55-02). `TestSettingsChatUsage`, `TestSettingsChatUsageForged` and `TestPhase55EndToEnd` hold it.
 - The Timezone page (`settings_timezone.go`, page `z`, `Order` 87 with key `z`, so it sorts right after Language; icon 🕒,
   `settings_page_tz`; plan of 2026-11-18, Part 3) and `/timezone` (`timezone.go`, `helpers.WrapCommand` with `RequireGroup`
   and `RequireUserAdmin`, anonymous-admin re-entry, not `Disableable`) write through one apply function, `applyTimezone`
