@@ -142,8 +142,8 @@ func recordDate(t time.Time, loc *time.Location) string {
 	return formatChatTime(t, loc, "02.01.2006 15:04")
 }
 
-func recordActionWord(tr *i18n.Translator, action string) string {
-	return settingsText(tr, "history_action_"+action)
+func recordActionWord(tr *i18n.Translator, kind string) string {
+	return settingsText(tr, "history_action_"+kind)
 }
 
 // historyWho names who decided, as HTML.
@@ -167,7 +167,7 @@ func historyWho(tr *i18n.Translator, r modrecords.Record, names map[int64]string
 }
 
 func historyEntry(tr *i18n.Translator, p historyPage, r modrecords.Record) string {
-	head := []string{recordDate(r.CreatedAt, p.loc), recordActionWord(tr, r.Action)}
+	head := []string{recordDate(r.CreatedAt, p.loc), recordActionWord(tr, modrecords.Kind(r.Action, r.Source))}
 	if who := historyWho(tr, r, p.names); who != "" {
 		head = append(head, who)
 	}

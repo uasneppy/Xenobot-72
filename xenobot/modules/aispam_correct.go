@@ -237,6 +237,12 @@ func spamCorrect(b *gotgbot.Bot, press correctionPress, what string) {
 	}
 }
 
+// spamTakes reports whether the buttons act on the record: any of them on a verdict of the AI filter,
+// Ban alone on the reaction rule's record.
+func spamTakes(rec modrecords.Record, what string) bool {
+	return spamJudged(rec) || what == spamBan && reactionRecord(rec)
+}
+
 // spamApply checks a press in order (the record, the place, the presser's live rights, then the
 // one conditional update) and acts on it. It returns what to tell the presser, "" for a refusal.
 func spamApply(b *gotgbot.Bot, press *correctionPress, what string) string {
@@ -245,9 +251,7 @@ func spamApply(b *gotgbot.Bot, press *correctionPress, what string) string {
 		return ""
 	}
 	rec, err := modrecords.Get(press.ctx, press.recordID)
-	// The reaction rule's record takes Ban and nothing else.
-	if err != nil || rec == nil || !spamJudged(*rec) && (what != spamBan || !reactionRecord(*rec)) ||
-		!spamPlace(press.ctx, query, rec.ChatID) {
+	if err != nil || rec == nil || !spamTakes(*rec, what) || !spamPlace(press.ctx, query, rec.ChatID) {
 		return ""
 	}
 	presser, err := lockdownLiveMemberContext(press.ctx, b, rec.ChatID, query.From.Id)

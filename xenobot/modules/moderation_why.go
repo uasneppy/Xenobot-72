@@ -86,7 +86,7 @@ func (a whyAnswer) title(tr *i18n.Translator, chatID int64) string {
 
 func (a whyAnswer) entry(tr *i18n.Translator, r modrecords.Record) string {
 	loc := a.clocks[r.ChatID]
-	lines := []string{"• " + recordDate(r.CreatedAt, loc) + " · " + recordActionWord(tr, r.Action)}
+	lines := []string{"• " + recordDate(r.CreatedAt, loc) + " · " + recordActionWord(tr, modrecords.Kind(r.Action, r.Source))}
 	// Only a rule or the AI filter has a word here, never a command or a Staff Group action.
 	if key, ok := modLogRuleKeys[r.Source]; ok {
 		lines = append(lines, settingsText(tr, "modlog_rule", i18n.TranslationParams{"rule": settingsText(tr, key)}))

@@ -18,6 +18,8 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/callbackquery"
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
+	log "github.com/sirupsen/logrus"
+	"github.com/sirupsen/logrus/hooks/test"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/approvals"
@@ -28,6 +30,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/ratelimit"
 )
 
 type reactionGuardEnv struct {
@@ -57,6 +60,11 @@ func newReactionGuardEnv(t *testing.T) *reactionGuardEnv {
 	}}
 	e.bot.BotClient = e.client2
 	LoadPresence(e.dispatcher)
+	// A pacer of its own, so a block one test provokes holds no other test back.
+	mreqSwap(t, &reactionPacer, ratelimit.NewTelegramPacer(ratelimit.TelegramPacerOptions{
+		NextKey: "test:react:next", BlockKey: "test:react:block:" + strconv.FormatInt(e.chat.Id, 10),
+		Interval: time.Millisecond, MaxRetries: 1, MaxWait: time.Second,
+	}))
 	e.dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix(spamCallbackNamespace+"|"), aispamModule.spamCallback).SetAllowChannel(true))
 	if _, err := newcomers.Set(context.Background(), e.chat.Id, 1, func(s *newcomers.Settings) { *s = newcomers.Settings{ReactionGuard: true} }); err != nil {
 		t.Fatal(err)
@@ -167,7 +175,8 @@ func TestReactionGuardThreshold(t *testing.T) {
 		t.Fatalf("log posts = %d", len(posts))
 	}
 	text := fmt.Sprint(posts[0].Params["text"])
-	if !strings.Contains(text, "#AUTO_DELETE") || !strings.Contains(text, "Rule: reaction spam") ||
+	if !strings.Contains(text, "#AUTO_REACTIONS_REMOVED") || strings.Contains(text, "DELETE") ||
+		!strings.Contains(text, "reactions removed") || !strings.Contains(text, "Rule: reaction spam") ||
 		!strings.Contains(text, "New&lt;b&gt;") {
 		t.Errorf("log post = %q", text)
 	}
@@ -189,8 +198,9 @@ func TestReactionGuardThreshold(t *testing.T) {
 	if len(env.records()) != 1 || len(env.logPosts()) != 1 || env.reached.Load() != reached {
 		t.Errorf("after the limit: records %d, posts %d, reached %d", len(env.records()), len(env.logPosts()), env.reached.Load()-reached)
 	}
-	if rowReads.Load() != 1 {
-		t.Errorf("row reads = %d, want 1", rowReads.Load())
+	// The row is read at the limit and again for each reaction of the hold.
+	if rowReads.Load() != 3 {
+		t.Errorf("row reads = %d, want 3", rowReads.Load())
 	}
 	if n := len(env.notices()); n != 0 {
 		t.Errorf("%d messages in the group", n)
@@ -207,15 +217,21 @@ func TestReactionGuardThreshold(t *testing.T) {
 
 	// The record shows with its rule in /history and /why.
 	tr := i18n.MustNewTranslator("en")
-	entry := historyEntry(tr, historyPage{loc: time.UTC}, modrecords.Record{Source: modrecords.SourceReaction, Action: records[0].Action})
-	if !strings.Contains(entry, "reaction spam") {
+	page, err := historyRead(context.Background(), env.chat.Id, user, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, _ := historyRender(tr, page)
+	if !strings.Contains(entry, "reaction spam") || !strings.Contains(entry, "reactions removed") ||
+		!strings.Contains(entry, "Totals: 1 reactions removed") || strings.Contains(entry, "deleted") {
 		t.Errorf("/history = %q", entry)
 	}
 	why, err := whyRead(context.Background(), user)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := whyRender(tr, why); !strings.Contains(text, "reaction spam") {
+	if text, _ := whyRender(tr, why); !strings.Contains(text, "reaction spam") ||
+		!strings.Contains(text, "reactions removed") || strings.Contains(text, "deleted") {
 		t.Errorf("/why = %q", text)
 	}
 }
@@ -297,39 +313,46 @@ func TestReactionGuardSpares(t *testing.T) {
 	})
 }
 
-// Without the right, or when Telegram refuses, the post says so and the presence features are still
-// skipped.
+// Without the right, or when Telegram does not confirm, the post and /history say the reactions were
+// not removed, /why says nothing, and the presence features are still skipped.
 func TestReactionGuardNotRemoved(t *testing.T) {
+	const right, unconfirmed = "may delete messages", "did not confirm"
+	refuse := func(err *gotgbot.TelegramError) func(*reactionGuardEnv) {
+		return func(e *reactionGuardEnv) { e.client2.fail["deleteAllMessageReactions"] = err }
+	}
 	for _, c := range []struct {
-		name  string
-		setup func(*reactionGuardEnv)
-		calls int
+		name         string
+		setup        func(*reactionGuardEnv)
+		calls        int
+		says, denies string
 	}{
-		{"no delete right", func(e *reactionGuardEnv) { e.canDelete = false }, 0},
-		{"refused", func(e *reactionGuardEnv) {
-			e.client2.fail["deleteAllMessageReactions"] = &gotgbot.TelegramError{Code: 400, Description: "Bad Request"}
-		}, 0},
+		{"no delete right", func(e *reactionGuardEnv) { e.canDelete = false }, 0, right, unconfirmed},
+		{"refused", refuse(&gotgbot.TelegramError{Code: 400, Description: "Bad Request"}), 3, unconfirmed, right},
+		{"rate limited", refuse(&gotgbot.TelegramError{Code: 429, ResponseParams: &gotgbot.ResponseParameters{RetryAfter: 60}}), 1, unconfirmed, right},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			env := newReactionGuardEnv(t)
 			c.setup(env)
+			mreqSwap(t, &reactionRemoveWarnGate, memberDeleteWarnGate{label: "Newcomers"})
+			warned := countWarnings(t, "were not removed")
 			user := env.member(0)
 			env.reactMany(user, 1, 19)
 			reached := env.reached.Load()
 			env.reactMany(user, 20, 22)
-			// The failing client still records the call it refuses.
-			calls := c.calls
-			if c.name == "refused" {
-				calls = 3
+			// The failing client still records the call it refuses; a flood wait stops the calls.
+			if n := len(env.removals()); n != c.calls {
+				t.Errorf("removals = %d, want %d", n, c.calls)
 			}
-			if n := len(env.removals()); n != calls {
-				t.Errorf("removals = %d, want %d", n, calls)
+			if c.calls > 0 && warned() != 1 {
+				t.Errorf("warnings = %d, want 1", warned())
 			}
 			records, posts := env.records(), env.logPosts()
 			if len(records) != 1 || len(posts) != 1 {
 				t.Fatalf("records %d, posts %d", len(records), len(posts))
 			}
-			if text := fmt.Sprint(posts[0].Params["text"]); !strings.Contains(text, "could not remove the reactions") {
+			text := fmt.Sprint(posts[0].Params["text"])
+			if !strings.Contains(text, "#AUTO_REACTIONS_NOT_REMOVED") || !strings.Contains(text, "reactions not removed") ||
+				!strings.Contains(text, c.says) || strings.Contains(text, c.denies) || strings.Contains(text, "DELETE") {
 				t.Errorf("log post = %q", text)
 			}
 			if got := buttonsOf(posts[0].Params["reply_markup"]); len(got) != 1 {
@@ -338,7 +361,201 @@ func TestReactionGuardNotRemoved(t *testing.T) {
 			if env.reached.Load() != reached {
 				t.Error("the presence features were reached")
 			}
+			tr := i18n.MustNewTranslator("en")
+			page, err := historyRead(context.Background(), env.chat.Id, user, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if history, _ := historyRender(tr, page); !strings.Contains(history, "reactions not removed") ||
+				!strings.Contains(history, "Totals: 1 reactions not removed") || strings.Contains(history, "deleted") {
+				t.Errorf("/history = %q", history)
+			}
+			why, err := whyRead(context.Background(), user)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(why.rows) != 0 {
+				t.Errorf("/why lists %+v", why.rows)
+			}
+			if answer := env.press(posts[0].Params["reply_markup"], spamData(spamBan, records[0].ID)); answer != "Banned." {
+				t.Errorf("Ban = %q", answer)
+			}
 		})
+	}
+}
+
+// countWarnings counts the warnings that hold substr from now on.
+func countWarnings(t *testing.T, substr string) func() int {
+	t.Helper()
+	hook := test.NewGlobal()
+	t.Cleanup(func() { log.StandardLogger().ReplaceHooks(log.LevelHooks{}) })
+	return func() int {
+		n := 0
+		for _, entry := range hook.AllEntries() {
+			if entry.Level == log.WarnLevel && strings.Contains(entry.Message, substr) {
+				n++
+			}
+		}
+		return n
+	}
+}
+
+// Each reaction of a held member is judged again: whoever wrote or was approved meanwhile is let
+// through, and a read that fails removes nothing and keeps the presence features away.
+func TestReactionGuardHoldIsJudgedAgain(t *testing.T) {
+	env := newReactionGuardEnv(t)
+	held := func() (int64, string) {
+		user := env.member(0)
+		env.reactMany(user, 1, 20)
+		return user, fmt.Sprintf("xenobot:mod:react:held:{%d}:%d", env.chat.Id, user)
+	}
+	lifts := func(name string, change func(userID int64)) {
+		t.Helper()
+		user, key := held()
+		change(user)
+		removals, reached := len(env.removals()), env.reached.Load()
+		env.react(user, 21, "👍")
+		env.react(user, 22, "👍")
+		if len(env.removals()) != removals || env.reached.Load() != reached+2 || env.mr.Exists(key) {
+			t.Errorf("%s: removals %d, reached %d, held %v", name, len(env.removals())-removals, env.reached.Load()-reached, env.mr.Exists(key))
+		}
+	}
+	lifts("wrote", func(userID int64) {
+		if err := newcomers.CountClean(context.Background(), env.chat.Id, userID, 5, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	})
+	lifts("approved", func(userID int64) {
+		if err := approvals.AddApprovedUser(env.chat.Id, userID, env.admin.Id, ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	user, key := held()
+	for name, broken := range map[string]func(*testing.T){
+		"the row": func(t *testing.T) {
+			mreqSwap(t, &newcomerStateLookup, func(context.Context, int64, int64) (bool, bool, error) {
+				return false, false, errors.New("down")
+			})
+		},
+		"approvals": func(t *testing.T) {
+			mreqSwap(t, &memberDeletionApprovedLookup, func(context.Context, int64, int64) (bool, error) {
+				return false, errors.New("down")
+			})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			broken(t)
+			removals, reached := len(env.removals()), env.reached.Load()
+			env.react(user, 21, "👍")
+			if len(env.removals()) != removals || env.reached.Load() != reached || !env.mr.Exists(key) {
+				t.Errorf("removals %d, reached %d, held %v", len(env.removals())-removals, env.reached.Load()-reached, env.mr.Exists(key))
+			}
+		})
+	}
+}
+
+// While the 20th message is still being judged, the next reaction already waits for nothing.
+func TestReactionGuardHeldWhileJudged(t *testing.T) {
+	env := newReactionGuardEnv(t)
+	user := env.member(0)
+	env.reactMany(user, 1, 19)
+	var first atomic.Bool
+	judging, release := make(chan struct{}), make(chan struct{})
+	mreqSwap(t, &newcomerStateLookup, func(ctx context.Context, chatID, userID int64) (bool, bool, error) {
+		if first.CompareAndSwap(false, true) {
+			close(judging)
+			<-release
+		}
+		return newcomers.State(ctx, chatID, userID)
+	})
+	reached := env.reached.Load()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		env.react(user, 20, "👍")
+	}()
+	<-judging
+	env.react(user, 21, "👍")
+	if env.reached.Load() != reached {
+		t.Error("a reaction passed while the limit was being judged")
+	}
+	close(release)
+	<-done
+	if len(env.records()) != 1 {
+		t.Errorf("records = %d", len(env.records()))
+	}
+}
+
+// lostReply breaks the reply of the counting script once it has run, when armed.
+type lostReply struct {
+	armed  atomic.Bool
+	replay bool // the client sends the command again, as go-redis does after a network error
+}
+
+func (h *lostReply) DialHook(next redis.DialHook) redis.DialHook { return next }
+
+func (h *lostReply) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+
+func (h *lostReply) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		err := next(ctx, cmd)
+		if err != nil || !strings.HasPrefix(cmd.Name(), "eval") || !h.armed.CompareAndSwap(true, false) {
+			return err
+		}
+		if h.replay {
+			return next(ctx, cmd)
+		}
+		cmd.SetErr(errors.New("connection reset"))
+		return cmd.Err()
+	}
+}
+
+// A hold whose reply was lost is still its maker's: it is recorded and posted.
+func TestReactionGuardLostReply(t *testing.T) {
+	for name, replay := range map[string]bool{"lost": false, "sent twice": true} {
+		t.Run(name, func(t *testing.T) {
+			env := newReactionGuardEnv(t)
+			hook := &lostReply{replay: replay}
+			env.rc.AddHook(hook)
+			user := env.member(0)
+			env.reactMany(user, 1, 19)
+			hook.armed.Store(true)
+			env.react(user, 20, "👍")
+			if hook.armed.Load() {
+				t.Fatal("no reply was broken")
+			}
+			if len(env.removals()) != 1 || len(env.records()) != 1 || len(env.logPosts()) != 1 {
+				t.Errorf("removals %d, records %d, posts %d", len(env.removals()), len(env.records()), len(env.logPosts()))
+			}
+		})
+	}
+}
+
+// An update that can neither count a message nor be held back costs no settings read.
+func TestReactionGuardNoNeedlessRead(t *testing.T) {
+	env := newReactionGuardEnv(t)
+	var reads atomic.Int64
+	mreqSwap(t, &reactionSettingsGet, func(ctx context.Context, chatID int64) (newcomers.Settings, error) {
+		reads.Add(1)
+		return newcomers.Get(ctx, chatID)
+	})
+	custom := func(id string) []gotgbot.ReactionType {
+		return []gotgbot.ReactionType{gotgbot.ReactionTypeCustomEmoji{CustomEmojiId: id}}
+	}
+	user := &gotgbot.User{Id: env.member(0), FirstName: "New"}
+	env.update(gotgbot.MessageReactionUpdated{MessageId: 1, User: user, OldReaction: custom("a"), NewReaction: custom("b")})
+	env.update(gotgbot.MessageReactionUpdated{MessageId: 1, User: user, OldReaction: custom("b")})
+	env.update(gotgbot.MessageReactionUpdated{MessageId: 2, ActorChat: &env.chat, NewReaction: emojiReactions("👍")})
+	if reads.Load() != 0 {
+		t.Errorf("settings reads = %d, want 0", reads.Load())
+	}
+	// A first custom reaction is still counted.
+	env.update(gotgbot.MessageReactionUpdated{MessageId: 3, User: user, NewReaction: custom("a")})
+	if ok, _ := env.mr.SIsMember(fmt.Sprintf("xenobot:mod:react:{%d}:%d", env.chat.Id, user.Id), "3"); reads.Load() != 1 || !ok {
+		t.Errorf("a custom emoji reaction: reads %d, counted %v", reads.Load(), ok)
 	}
 }
 

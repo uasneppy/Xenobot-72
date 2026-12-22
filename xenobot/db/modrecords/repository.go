@@ -53,7 +53,29 @@ const (
 	SourceRepeat      = "repeat"
 	SourceReaction    = "reaction"
 	SourceStaff       = "staff"
+	// SourceReactionKept is the reaction rule when it could remove nothing: the record only carries
+	// the Ban button, and the member is not told of a deletion.
+	SourceReactionKept = "reaction_kept"
 )
+
+// The kinds Kind names apart from the actions: the reaction rule stores the action delete, but it
+// deletes no message.
+const (
+	KindReactions     = "reactions"
+	KindReactionsKept = "reactions_kept"
+)
+
+// Kind is what a record is called and counted as: its action, or for the reaction rule whether the
+// reactions were removed.
+func Kind(action, source string) string {
+	switch source {
+	case SourceReaction:
+		return KindReactions
+	case SourceReactionKept:
+		return KindReactionsKept
+	}
+	return action
+}
 
 // MaxReasonRunes is the longest reason stored; a longer one is cut.
 const MaxReasonRunes = 500
@@ -71,6 +93,7 @@ var (
 	sources = []string{
 		SourceCommand, SourceReport, SourceFlood, SourceBlacklist, SourceFwdBlock, SourceWarnLimit,
 		SourceRequirement, SourceCaptcha, SourceAISpam, SourceNewcomer, SourceRepeat, SourceReaction, SourceStaff,
+		SourceReactionKept,
 	}
 )
 
@@ -310,6 +333,7 @@ func countForTarget(ctx context.Context, chatID, targetID int64, since time.Time
 	}
 	var rows []struct {
 		Action string
+		Source string
 		N      int
 	}
 	query := db.DB.WithContext(ctx).Model(&models.ChatModRecord{}).
@@ -317,12 +341,12 @@ func countForTarget(ctx context.Context, chatID, targetID int64, since time.Time
 	if standing {
 		query = query.Where("overturned = ?", false)
 	}
-	if err := after(query, since).Select("action, COUNT(*) AS n").Group("action").Scan(&rows).Error; err != nil {
+	if err := after(query, since).Select("action, source, COUNT(*) AS n").Group("action, source").Scan(&rows).Error; err != nil {
 		return nil, xenoerrors.Wrapf(err, "count the moderation records of chat %d target %d", chatID, targetID)
 	}
 	out := make(map[string]int, len(rows))
 	for _, r := range rows {
-		out[r.Action] = r.N
+		out[Kind(r.Action, r.Source)] += r.N
 	}
 	return out, nil
 }

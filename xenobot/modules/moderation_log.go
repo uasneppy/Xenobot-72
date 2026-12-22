@@ -59,9 +59,11 @@ var modLogRuleKeys = map[string]string{
 	modrecords.SourceNewcomer:    "modlog_rule_newcomer",
 	modrecords.SourceRepeat:      "modlog_rule_repeat",
 	modrecords.SourceReaction:    "modlog_rule_reaction",
+
+	modrecords.SourceReactionKept: "modlog_rule_reaction",
 }
 
-// modLogCountKeys are the words of the summary line, one per action.
+// modLogCountKeys are the words of the summary and /history totals, one per modrecords.Kind.
 var modLogCountKeys = map[string]string{
 	modrecords.ActionWarn:       "modlog_count_warn",
 	modrecords.ActionUnwarn:     "modlog_count_unwarn",
@@ -72,6 +74,8 @@ var modLogCountKeys = map[string]string{
 	modrecords.ActionBan:        "modlog_count_ban",
 	modrecords.ActionUnban:      "modlog_count_unban",
 	modrecords.ActionDelete:     "modlog_count_delete",
+	modrecords.KindReactions:     "modlog_count_reactions",
+	modrecords.KindReactionsKept: "modlog_count_reactions_kept",
 	modLogPractice:              "modlog_count_practice",
 }
 
@@ -108,7 +112,7 @@ func modPostLog(b *gotgbot.Bot, e modEntry, id int64) {
 	defer cancel()
 	admit, first := true, false
 	if auto {
-		counted := e.Action
+		counted := modrecords.Kind(e.Action, e.Source)
 		if e.Practice {
 			counted = modLogPractice
 		}
@@ -129,7 +133,7 @@ func modPostLog(b *gotgbot.Bot, e modEntry, id int64) {
 			markup = spamPostButtons(tr, id, e.Practice)
 		}
 	}
-	if e.Source == modrecords.SourceReaction && id > 0 {
+	if reactionSource(e.Source) && id > 0 {
 		markup = spamBanOnly(tr, id)
 	}
 	modLogSend(ctx, b, e.Chat.Id, e.TargetID, channelID, text, markup)
@@ -172,7 +176,16 @@ func modLogText(ctx context.Context, tr *i18n.Translator, e modEntry, id int64, 
 	if auto {
 		tag = "#AUTO_"
 	}
-	lines := []string{tag + strings.ToUpper(e.Action)}
+	kind := modrecords.Kind(e.Action, e.Source)
+	var lines []string
+	switch kind {
+	case modrecords.KindReactions:
+		lines = []string{tag + "REACTIONS_REMOVED", recordActionWord(tr, kind)}
+	case modrecords.KindReactionsKept:
+		lines = []string{tag + "REACTIONS_NOT_REMOVED", recordActionWord(tr, kind)}
+	default:
+		lines = []string{tag + strings.ToUpper(e.Action)}
+	}
 	if e.Practice {
 		word, _ := tr.GetString("modlog_would_delete")
 		lines = []string{"#PRACTICE", word}

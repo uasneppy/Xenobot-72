@@ -4698,14 +4698,17 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   first. `newcomerWillRemove` keeps the AI filter and the picture switch (earlier groups) off a message the rule will
   delete, so it is not judged, counted as sent or recorded twice; the raid AI burst does not see it either.
 - Reaction spam (`reaction_guard`, `modules/reaction_guard.go`): `handleReaction` asks `reactionGuard` before any presence
-  feature, custom emoji included. With the rule off it costs the cached newcomer settings read, and without Redis nothing
-  happens; anonymous and bot reactions and Staff Groups are left out. Messages reacted to are a set for one hour
-  (`xenobot:mod:react:{<chat>}:<user>`; a removal does not count). Only the update that brings it to 20 reads the row:
-  a newcomer who has not written, not exempt (`memberDeletionExempt`), is held for an hour (`SET NX`
-  `xenobot:mod:react:held:{<chat>}:<user>`), their reactions removed (`deleteAllMessageReactions`, delete right only,
-  `reactionPacer`), a `delete` record (source `reaction`; its reason says when nothing was removed) posted with **Ban**
-  alone. While held, their updates reach no presence feature and new reactions are removed with no record; an approval
-  lifts the hold. A failed read at the 20th message means no action for that hour. Nothing is said, muted or banned.
+  feature, custom emoji included (a custom emoji swapped or removed on a message already reacted to costs no read). With
+  the rule off it costs the cached newcomer settings read, and without Redis nothing happens; anonymous and bot reactions
+  and Staff Groups are left out. Messages reacted to are a set for one hour (`xenobot:mod:react:{<chat>}:<user>`; a
+  removal does not count). The script that brings it to 20 also holds the member for an hour
+  (`xenobot:mod:react:held:{<chat>}:<user>`, its value names the update that made it, so a lost reply leaves no hold
+  without a record). That update, and each later reaction of a held member, judges `reactionStandingOf`: a newcomer who
+  has not written, is not approved and no admin has their reactions removed (`deleteAllMessageReactions`, delete right
+  only, `reactionPacer`); anyone else lifts the hold; an unreadable answer removes nothing (the 20th also lifts). While
+  held, updates reach no presence feature. The record (action `delete`; source `reaction`, or `reaction_kept` when
+  nothing was removed) is posted with **Ban** alone. `modrecords.Kind` words and counts both as reactions removed or not
+  removed, never as a deletion, and `/why` lists only `reaction`. Nothing is said, muted or banned.
 - AI checks only newcomers and risky messages (`ai_only_risky`, `aispamSkips`): the text filter, On and practice alike,
   leaves a message alone when it is not risky (`aispamRisky`: the rule's own link and forward functions, plus contacts)
   and its sender is no newcomer. An unreadable row is judged (the opposite of the deleting rules), so is a Staff Group. A
