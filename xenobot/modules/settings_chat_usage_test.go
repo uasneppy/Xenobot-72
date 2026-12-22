@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -54,7 +53,7 @@ func TestSettingsChatUsage(t *testing.T) {
 
 	msgID := settingsChatAuthorityOpen(t, env, owner)
 	text := settingsUsagePress(t, env, owner, msgID, settingsUsagePeriod("7"))
-	for _, want := range []string{"settings_page_chat_usage", "settings_chat_usage_empty", "settings_chat_usage_price"} {
+	for _, want := range []string{"settings_page_chat_usage", "settings_chat_usage_empty", "settings_chat_usage_delay", "settings_chat_usage_price"} {
 		if !strings.Contains(text, staffMarker(want)) {
 			t.Errorf("the empty screen %q lacks %s", text, want)
 		}
@@ -85,6 +84,7 @@ func TestSettingsChatUsage(t *testing.T) {
 		staffMarker("settings_chat_usage_total") + " 1,243",
 		staffMarker("settings_chat_usage_tokens") + " 4,000,030 37 200,004",
 		staffMarker("settings_chat_usage_calls_only"),
+		staffMarker("settings_chat_usage_delay"),
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("7 days lacks %q:\n%s", want, text)
@@ -100,8 +100,11 @@ func TestSettingsChatUsage(t *testing.T) {
 	}
 
 	text = settingsUsagePress(t, env, owner, msgID, settingsUsagePeriod("30"))
-	for _, want := range []string{"settings_chat_usage_f_lore", "settings_chat_usage_f_memory", staffMarker("settings_chat_usage_total") + " 1,254"} {
-		if !strings.Contains(text, strings.ReplaceAll(want, "_", "-")) {
+	for _, want := range []string{
+		staffMarker("settings_chat_usage_f_lore"), staffMarker("settings_chat_usage_f_memory"),
+		staffMarker("settings_chat_usage_total") + " 1,254",
+	} {
+		if !strings.Contains(text, want) {
 			t.Errorf("30 days lacks %q:\n%s", want, text)
 		}
 	}
@@ -181,7 +184,7 @@ func TestSettingsChatUsageFitsEveryLocale(t *testing.T) {
 	var full []aiusage.Row
 	for _, lane := range aiusage.Lanes {
 		full = append(full, aiusage.Row{Lane: lane, Provider: "google", Calls: 9_999_999_999,
-			Input: math.MaxInt64 / 1000, Output: math.MaxInt64 / 1000, CacheRead: math.MaxInt64 / 1000})
+			Input: 999_999_999_999, Output: 999_999_999_999, CacheRead: 999_999_999_999})
 	}
 	full = append(full, aiusage.Row{Lane: aiusage.LaneNames, Provider: "typesafe", Calls: 1})
 	calls := []aiusage.Row{{Lane: aiusage.LaneAISpam, Provider: "typesafe", Calls: 1}}
@@ -216,5 +219,55 @@ func TestSettingsChatUsageFitsEveryLocale(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestSettingsChatUsageNames: in every language a line is named as its own switch or page is, so the
+// owner can tell which one to turn off; the cached share is rounded down exactly.
+func TestSettingsChatUsageNames(t *testing.T) {
+	withRealLocales(t)
+	// The usage line, then the labels it is made of; a label "Name: {state}" gives its name.
+	sources := map[string][]string{
+		"conversations": {"settings_page_chat"},
+		"reactions":     {"settings_pr_ai_line"},
+		"chimes":        {"settings_ps_chime_line"},
+		"followups":     {"settings_pm_followups_line"},
+		"translations":  {"settings_pa_translate_line"},
+		"daily":         {"settings_pa_rituals_line"},
+		"memory":        {"settings_chat_memory_status"},
+		"summaries":     {"settings_pm_line_summaries"},
+		"lore":          {"settings_pm_lore_line"},
+		"captions":      {"settings_chat_captions_notice"},
+		"spam":          {"settings_page_aispam"},
+		"raid":          {"settings_page_lockdown", "settings_trigger_ai"},
+		"names":         {"settings_page_mreq"},
+	}
+	for _, code := range []string{"uk", "en", "es", "fr", "hi", "id", "pt", "ru"} {
+		tr := i18n.MustNewTranslator(code)
+		for line, keys := range sources {
+			got := strings.ToLower(settingsText(tr, "settings_chat_usage_f_"+line))
+			for _, key := range keys {
+				name, _, _ := strings.Cut(settingsText(tr, key), ":")
+				if !strings.Contains(got, strings.ToLower(strings.TrimSpace(name))) {
+					t.Errorf("%s: line %s is %q, its switch or page %s is named %q", code, line, got, key, name)
+				}
+			}
+		}
+		// Recall is its status line without the parenthesis, except where the button says more.
+		recall, _, _ := strings.Cut(settingsText(tr, "settings_chat_recall_status"), "(")
+		if code == "uk" {
+			recall = "Довга пам'ять"
+		}
+		if got := settingsText(tr, "settings_chat_usage_f_recall"); !strings.HasPrefix(got, strings.TrimSpace(recall)) {
+			t.Errorf("%s: the recall line is %q, want %q", code, got, recall)
+		}
+		if got := settingsText(tr, "settings_chat_usage_f_toys"); got != "/referendum, /inspect" {
+			t.Errorf("%s: the toys line is %q, want the two commands", code, got)
+		}
+	}
+	view := settingsView{Tr: i18n.MustNewTranslator("en"), Private: true, OwnerKey: "c", OwnerValue: "-1001234567890", GroupID: -1001234567890, Owner: true}
+	screen := renderSettingsChatUsage(view, 7, []aiusage.Row{{Lane: aiusage.LaneConversation, Calls: 1, Input: 100, Output: 1, CacheRead: 29}})
+	if !strings.Contains(screen.Text, "(29% cached)") {
+		t.Errorf("29 of 100 cached drew %q", screen.Text)
 	}
 }

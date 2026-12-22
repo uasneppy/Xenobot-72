@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"html"
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -88,7 +89,7 @@ func renderSettingsChatUsage(v settingsView, days int, rows []aiusage.Row) setti
 	tokens := func(sum aiusage.Row) string {
 		var cached int64
 		if sum.Input > 0 {
-			cached = int64(float64(sum.CacheRead) / float64(sum.Input) * 100)
+			cached = sum.CacheRead * 100 / sum.Input
 		}
 		return "   " + settingsText(v.Tr, "settings_chat_usage_tokens", i18n.TranslationParams{
 			"input": number(sum.Input), "cached": number(cached), "output": number(sum.Output),
@@ -112,7 +113,7 @@ func renderSettingsChatUsage(v settingsView, days int, rows []aiusage.Row) setti
 		}
 		total = settingsUsageSum(total, sum)
 		body = append(body, settingsText(v.Tr, "settings_chat_usage_line", i18n.TranslationParams{
-			"feature": settingsText(v.Tr, feature.key), "calls": number(sum.Calls),
+			"feature": html.EscapeString(settingsText(v.Tr, feature.key)), "calls": number(sum.Calls),
 		}))
 		if sum.Input == 0 && sum.Output == 0 {
 			unreported = true
@@ -128,7 +129,8 @@ func renderSettingsChatUsage(v settingsView, days int, rows []aiusage.Row) setti
 			body = append(body, tokens(total))
 		}
 	}
-	body = append(body, "")
+	// The tally reaches the database about once a minute, so a talk just now may be missing.
+	body = append(body, "", settingsText(v.Tr, "settings_chat_usage_delay"))
 	if unreported {
 		body = append(body, settingsText(v.Tr, "settings_chat_usage_calls_only"))
 	}
