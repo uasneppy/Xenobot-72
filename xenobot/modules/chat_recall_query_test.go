@@ -72,7 +72,7 @@ func TestRecallForReplyDirect(t *testing.T) {
 
 	// Scores: A 1.0, E 1.0 (shown, dropped), B 0.8, D 0.707, C 0.6. Top 3 after the shown
 	// drop: A, B, D. Presented oldest first by first message ID: D(5), A(10), B(20).
-	got := chatRecallForReply(ctx, env.chatID, query, map[int64]bool{30: true})
+	got := chatRecallForReply(ctx, env.chatID, "", query, map[int64]bool{30: true})
 	want := []string{"chunk D fourth best", "chunk A saturday plan", "chunk B snacks"}
 	if len(got) != len(want) {
 		t.Fatalf("hits = %v, want %v", got, want)
@@ -85,7 +85,7 @@ func TestRecallForReplyDirect(t *testing.T) {
 
 	// Another chat's chunks never appear: the same query in a fresh chat finds none.
 	other := newChatRecallEnv(t)
-	if got := chatRecallForReply(ctx, other.chatID, query, nil); len(got) != 0 {
+	if got := chatRecallForReply(ctx, other.chatID, "", query, nil); len(got) != 0 {
 		t.Fatalf("other chat hits = %v, want none", got)
 	}
 }
@@ -112,7 +112,7 @@ func TestKnowledgeForReplyDirect(t *testing.T) {
 	add("Third", "knowledge third text", recallVec(3, 4))
 	add("Pending", "knowledge pending text", nil)
 
-	got := chatKnowledgeForReply(ctx, env.chatID, query)
+	got := chatKnowledgeForReply(ctx, env.chatID, "", query)
 	want := []string{"knowledge best text", "knowledge second text"}
 	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("knowledge hits = %v, want %v", got, want)
