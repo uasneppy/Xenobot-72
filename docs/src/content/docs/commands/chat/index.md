@@ -20,6 +20,7 @@ In a group whose owner turned conversations on, I answer members who talk to me.
 - /memories — shows, in a private chat, the notes I keep about you and lets you delete them.
 
 **Admin commands**
+- /reboot — breaks my reply loop: in this topic I forget what I said.
 - /judge `[group|pm|staff]` — gives an AI opinion of who was at fault, from the message you reply to until now, with a score for each person. `group` posts it in the group, `pm` sends it to your private chat, `staff` to the Staff Group; with no word it goes where the owner chose in /settings.
 
 **Message log**

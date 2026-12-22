@@ -76,7 +76,7 @@ var forgetMeDesc = helpers.CommandDescriptor{
 	RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled("forgetme"), helpers.RequireGroup()},
 }
 
-// LoadChat registers /ask (alias /xeno), /unrollshort, /unrolllong, /judge, /referendum, /inspect, /memories,
+// LoadChat registers /ask (alias /xeno), /unrollshort, /unrolllong, /judge, /referendum, /inspect, /reboot, /memories,
 // the conversation watcher, alone at its own handler group after every other group, with no
 // setter (new messages of real users only), and the message log watcher at the group after it.
 func LoadChat(dispatcher *ext.Dispatcher) {
@@ -96,6 +96,7 @@ func LoadChat(dispatcher *ext.Dispatcher) {
 	helpers.WrapCommand(dispatcher, judgeDesc, chatModule.judgeCommand)
 	helpers.WrapCommand(dispatcher, referendumDesc, chatModule.referendumCommand)
 	helpers.WrapCommand(dispatcher, inspectDesc, chatModule.inspectCommand)
+	helpers.WrapCommand(dispatcher, rebootDesc, chatModule.rebootCommand)
 	helpers.WrapCommand(dispatcher, forgetMeDesc, chatModule.forgetMe)
 	helpers.WrapCommand(dispatcher, aiforgetDesc, chatModule.aiForget)
 	// /memories (Phase 46): the member's private inspector of their notes, its deep link and its buttons.
@@ -108,7 +109,7 @@ func LoadChat(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, chatModule.chatLogWatcher).SetAllowEdited(true), chatLogGroup)
 
 	SetModuleEnabled(chatModule.moduleName, true)
-	DefaultHelpRegistry().AltHelpOptions["Chat"] = []string{"conversations", "ask", "xeno", "unrollshort", "unrolllong", "judge", "messagelog", "referendum", "inspect", "forgetme", "aiforget", "memories"}
+	DefaultHelpRegistry().AltHelpOptions["Chat"] = []string{"conversations", "ask", "xeno", "unrollshort", "unrolllong", "judge", "messagelog", "referendum", "inspect", "forgetme", "aiforget", "memories", "reboot"}
 	log.Info("[Modules] Chat module loaded")
 }
 
@@ -227,5 +228,6 @@ func chatReplyText(c *helpers.CommandContext, key string) {
 func init() {
 	RegisterLegacyModule("Chat", 245, LoadChat)
 	RegisterAnonymousAdminHandler("judge", anonPipelineHandler(judgeDesc, judgeAnon))
+	RegisterAnonymousAdminHandler("reboot", anonPipelineHandler(rebootDesc, rebootAnon))
 	RegisterAnonymousAdminHandler("aiforget", anonPipelineHandler(aiforgetDesc, chatModule.aiForgetAnon))
 }

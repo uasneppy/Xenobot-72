@@ -497,7 +497,7 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 		chatSendTyping(ctx, job.bot, *job)
 	}
 	languageCode, languageOwn := chatLanguageName(ctx, job.chatID)
-	history, turnIDs, historyIDs := chatReadHistoryDetailedThread(ctx, client, job.chatID, job.threadID)
+	history, turnIDs, historyIDs, rebooted := chatReadHistoryDetailedThread(ctx, client, job.chatID, job.threadID)
 	history, turnIDs = chatDropForeignBotTurnsWithIDs(history, turnIDs, languageCode)
 	// The quote is dropped only when the same message is really rendered as a history turn: a turn the
 	// readers left out (a leaked draft, a reply in the other script) must not take the quote with it.
@@ -515,7 +515,9 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 			Turns:   lorebookScanTurns(history),
 		})
 	}
-	job.recentBot = chatRecentBotTexts(history)
+	// The turns /reboot hid are never shown, but the guard still compares with them, so the loop cannot
+	// come straight back.
+	job.recentBot = chatRecentBotTexts(append(rebooted, history...))
 	ambient, ambientIDs := chatAmbientContextTurns(ctx, client, *job, historyIDs)
 	media, ok := chatLoadMediaForJob(ctx, root, client, *job)
 	if !ok {

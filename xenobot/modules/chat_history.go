@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
@@ -69,42 +70,78 @@ func chatReadHistoryWithIDs(ctx context.Context, client *redis.Client, chatID in
 // chatReadHistoryWithIDsThread returns a topic's recent conversation oldest first together with the
 // set of decoded MessageIDs (> 0).
 func chatReadHistoryWithIDsThread(ctx context.Context, client *redis.Client, chatID, threadID int64) ([]chatprompt.Turn, map[int64]bool) {
-	turns, _, ids := chatReadHistoryDetailedThread(ctx, client, chatID, threadID)
+	turns, _, ids, _ := chatReadHistoryDetailedThread(ctx, client, chatID, threadID)
 	return turns, ids
 }
 
 // chatReadHistoryDetailedThread is chatReadHistoryWithIDsThread that also returns turnIDs, the message ID of
 // each returned turn in the same order (0 when the entry has none), so a caller can tell which messages are
 // really rendered in the prompt after the readers' filters. ids still holds every decoded ID, drafts included.
-func chatReadHistoryDetailedThread(ctx context.Context, client *redis.Client, chatID, threadID int64) ([]chatprompt.Turn, []int64, map[int64]bool) {
-	if client == nil {
-		return nil, nil, nil
+// rebooted holds the bot's turns that /reboot hides: they never reach a prompt, only the repetition guard.
+func chatReadHistoryDetailedThread(ctx context.Context, client *redis.Client, chatID, threadID int64) (turns []chatprompt.Turn, turnIDs []int64, ids map[int64]bool, rebooted []chatprompt.Turn) {
+	entries, cut, ok := chatLoadTranscript(ctx, client, chatID, threadID)
+	if !ok {
+		return nil, nil, nil, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
-	defer cancel()
-	raw, err := client.LRange(ctx, chatHistoryThreadKey(chatID, threadID), 0, chatHistoryMax-1).Result()
-	if err != nil {
-		return nil, nil, nil
-	}
-	turns := make([]chatprompt.Turn, 0, len(raw))
-	turnIDs := make([]int64, 0, len(raw))
-	ids := make(map[int64]bool, len(raw))
-	// The list is newest first; the prompt wants oldest first.
-	for i := len(raw) - 1; i >= 0; i-- {
-		var entry chatHistoryEntry
-		if json.Unmarshal([]byte(raw[i]), &entry) != nil {
-			continue
-		}
+	turns = make([]chatprompt.Turn, 0, len(entries))
+	turnIDs = make([]int64, 0, len(entries))
+	ids = make(map[int64]bool, len(entries))
+	for _, entry := range entries {
 		if entry.MessageID > 0 {
 			ids[entry.MessageID] = true
 		}
 		if chatHistoryEntryIsDraft(entry) {
 			continue
 		}
-		turns = append(turns, chatprompt.Turn{Name: entry.Name, Text: entry.Text, Bot: entry.Role == "b"})
+		turn := chatprompt.Turn{Name: entry.Name, Text: entry.Text, Bot: entry.Role == "b"}
+		if chatRebootHides(entry, cut) {
+			rebooted = append(rebooted, turn)
+			continue
+		}
+		turns = append(turns, turn)
 		turnIDs = append(turnIDs, entry.MessageID)
 	}
-	return turns, turnIDs, ids
+	return turns, turnIDs, ids, rebooted
+}
+
+// chatLoadTranscript reads a topic's decoded entries, oldest first, and its /reboot cut-off (0 for none).
+// A Redis error, of either read, is not ok; an entry that does not parse is left out.
+func chatLoadTranscript(ctx context.Context, client *redis.Client, chatID, threadID int64) (entries []chatHistoryEntry, cut int64, ok bool) {
+	if client == nil {
+		return nil, 0, false
+	}
+	ctx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	var list *redis.StringSliceCmd
+	var note *redis.StringCmd
+	// Pipelined returns the first command error (redis.Nil for no note); each command's own result counts.
+	_, _ = client.Pipelined(ctx, func(pipe redis.Pipeliner) error {
+		list = pipe.LRange(ctx, chatHistoryThreadKey(chatID, threadID), 0, chatHistoryMax-1)
+		note = pipe.Get(ctx, chatRebootKey(chatID, threadID))
+		return nil
+	})
+	raw, err := list.Result()
+	if err != nil {
+		return nil, 0, false
+	}
+	if cut, err = note.Int64(); err != nil && !errors.Is(err, redis.Nil) {
+		return nil, 0, false
+	}
+	entries = make([]chatHistoryEntry, 0, len(raw))
+	// The list is newest first; the prompt wants oldest first.
+	for i := len(raw) - 1; i >= 0; i-- {
+		var entry chatHistoryEntry
+		if json.Unmarshal([]byte(raw[i]), &entry) == nil {
+			entries = append(entries, entry)
+		}
+	}
+	return entries, cut, true
+}
+
+// chatRebootHides reports whether /reboot left this turn behind: a bot turn up to the cut-off. An old entry
+// with no message ID counts as before it.
+func chatRebootHides(entry chatHistoryEntry, cut int64) bool {
+	return cut > 0 && entry.Role == "b" && entry.MessageID <= cut
 }
 
 // chatReadHistoryEntries returns the chat's General transcript entries, oldest first, with their
@@ -116,23 +153,13 @@ func chatReadHistoryEntries(ctx context.Context, client *redis.Client, chatID in
 // chatReadHistoryEntriesThread returns a topic's transcript entries, oldest first, with their roles
 // and message IDs. A Redis error or an entry that does not parse is left out.
 func chatReadHistoryEntriesThread(ctx context.Context, client *redis.Client, chatID, threadID int64) []chatHistoryEntry {
-	if client == nil {
+	entries, cut, ok := chatLoadTranscript(ctx, client, chatID, threadID)
+	if !ok {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
-	defer cancel()
-	raw, err := client.LRange(ctx, chatHistoryThreadKey(chatID, threadID), 0, chatHistoryMax-1).Result()
-	if err != nil {
-		return nil
-	}
-	entries := make([]chatHistoryEntry, 0, len(raw))
-	for i := len(raw) - 1; i >= 0; i-- {
-		var entry chatHistoryEntry
-		if json.Unmarshal([]byte(raw[i]), &entry) == nil && !chatHistoryEntryIsDraft(entry) {
-			entries = append(entries, entry)
-		}
-	}
-	return entries
+	return slices.DeleteFunc(entries, func(entry chatHistoryEntry) bool {
+		return chatHistoryEntryIsDraft(entry) || chatRebootHides(entry, cut)
+	})
 }
 
 // chatHistoryEntryIsDraft reports whether a transcript entry is one of the bot's own replies that holds a
@@ -194,6 +221,8 @@ func chatRecordExchangeThread(client *redis.Client, chatID, threadID int64, memb
 			}
 			pipe.LTrim(ctx, historyKey, 0, chatHistoryMax-1)
 			pipe.Expire(ctx, historyKey, chatHistoryTTL)
+			// The /reboot note is renewed with the transcript, so it never ends before the old bot turns.
+			pipe.Expire(ctx, chatRebootKey(chatID, threadID), chatHistoryTTL)
 			if threadID > 0 {
 				threadsKey := chatHistoryThreadsKey(chatID)
 				pipe.SAdd(ctx, threadsKey, strconv.FormatInt(threadID, 10))
@@ -241,11 +270,30 @@ func chatRecordBotTurn(client *redis.Client, chatID, threadID int64, reply chatH
 			pipe.LPush(ctx, historyKey, replyJSON)
 			pipe.LTrim(ctx, historyKey, 0, chatHistoryMax-1)
 			pipe.Expire(ctx, historyKey, chatHistoryTTL)
+			// The /reboot note is renewed with the transcript, so it never ends before the old bot turns.
+			pipe.Expire(ctx, chatRebootKey(chatID, threadID), chatHistoryTTL)
 			if threadID > 0 {
 				threadsKey := chatHistoryThreadsKey(chatID)
 				pipe.SAdd(ctx, threadsKey, strconv.FormatInt(threadID, 10))
 				pipe.Expire(ctx, threadsKey, chatHistoryThreadsTTL)
 			}
+		}
+		return nil
+	})
+	return err
+}
+
+// chatRememberReboot stores a topic's /reboot cut-off for as long as a transcript lives; every later write of
+// the transcript renews it. The topic joins the tracked set, so wiping the transcripts finds the note.
+func chatRememberReboot(ctx context.Context, client *redis.Client, chatID, threadID, messageID int64) error {
+	ctx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	_, err := client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+		pipe.Set(ctx, chatRebootKey(chatID, threadID), messageID, chatHistoryTTL)
+		if threadID > 0 {
+			threadsKey := chatHistoryThreadsKey(chatID)
+			pipe.SAdd(ctx, threadsKey, strconv.FormatInt(threadID, 10))
+			pipe.Expire(ctx, threadsKey, chatHistoryThreadsTTL)
 		}
 		return nil
 	})
