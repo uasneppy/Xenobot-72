@@ -149,3 +149,60 @@ func TestSpamMarkDeleteOlderThanAndRekey(t *testing.T) {
 	wantVerdict(t, moved, print32(10), VerdictGood)
 	wantVerdict(t, moved, print32(11), VerdictBad)
 }
+
+// TestSpamMarkTrimKeepsAReMarkedText: a mark made again while another write is trimming the list is
+// not the oldest any more and stays. Only PostgreSQL makes the trim wait for the other writer and
+// look at the row again, so the case is registered there alone.
+func TestSpamMarkTrimKeepsAReMarkedText(t *testing.T) {
+	if db.DB.Name() != "postgres" {
+		return
+	}
+	chat := newChat(t)
+	rows := make([]models.ChatSpamMark, 0, MaxPerChat)
+	for i := range MaxPerChat {
+		rows = append(rows, models.ChatSpamMark{
+			ChatID: chat, Fingerprint: print32(i), Verdict: VerdictBad,
+			CreatedAt: time.Now().Add(-time.Duration(MaxPerChat-i) * time.Minute).UTC(),
+		})
+	}
+	if err := db.DB.CreateInBatches(rows, 100).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	// The oldest mark is made again, and not yet committed.
+	remark := db.DB.Begin()
+	t.Cleanup(func() { remark.Rollback() })
+	err := remark.Model(&models.ChatSpamMark{}).Where("chat_id = ? AND fingerprint = ?", chat, print32(0)).
+		Updates(map[string]any{"verdict": VerdictGood, "created_at": time.Now().UTC()}).Error
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- Set(context.Background(), chat, print32(MaxPerChat), VerdictBad, 7) }()
+	// Commit only once the trim waits for the row lock.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var waiting int64
+		err := db.DB.Raw(`SELECT COUNT(*) FROM pg_stat_activity
+			WHERE wait_event_type = 'Lock' AND query LIKE 'DELETE FROM "chat_spam_marks"%'`).Scan(&waiting).Error
+		if err != nil {
+			t.Fatal(err)
+		}
+		if waiting > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the trim never waited for the row")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := remark.Commit().Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	wantVerdict(t, chat, print32(0), VerdictGood)
+	wantVerdict(t, chat, print32(MaxPerChat), VerdictBad)
+}

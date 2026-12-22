@@ -347,3 +347,17 @@ func TestModCaseUpkeep(t *testing.T) {
 		t.Errorf("old chat holds %v after the migration", got)
 	}
 }
+
+// TestModCaseRekeySlowTable: a move that uses up its time leaves the other tables theirs.
+func TestModCaseRekeySlowTable(t *testing.T) {
+	chat := uniqueModuleChatID()
+	upkeepCase(t, chat, time.Now().Add(time.Hour))
+	mreqSwap(t, &modRecordRekey, func(ctx context.Context, _, _ int64) error {
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	rekeyModRecords(chat, chat-1)
+	if got := upkeepCaseRows(t, chat-1); got != [3]int64{1, 1, 1} {
+		t.Errorf("new chat holds %v evidence, marks, reports, want one each", got)
+	}
+}

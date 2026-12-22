@@ -197,27 +197,31 @@ func GetByCard(ctx context.Context, chatID, cardMessageID int64) (*Report, error
 	return &r, nil
 }
 
-// DeleteClosedBefore removes at most limit reports closed before cutoff, with their votes, and
-// returns how many reports went.
-func DeleteClosedBefore(ctx context.Context, cutoff time.Time, limit int) (int64, error) {
+// DeleteOlderThan removes at most limit reports that are past their time, with their votes, and
+// returns how many reports went: an open one created before cutoff, a closed one closed before it.
+func DeleteOlderThan(ctx context.Context, cutoff time.Time, limit int) (int64, error) {
 	conn, err := database(ctx, "delete old reports")
 	if err != nil {
 		return 0, err
 	}
+	const past = "((state = ? AND created_at < ?) OR (state = ? AND closed_at < ?))"
+	args := []any{StateOpen, cutoff.UTC(), StateClosed, cutoff.UTC()}
 	var deleted int64
 	err = conn.Transaction(func(tx *gorm.DB) error {
 		var ids []int64
-		err := tx.Model(&models.ChatReport{}).Where("state = ? AND closed_at < ?", StateClosed, cutoff.UTC()).
-			Limit(max(limit, 0)).Pluck("id", &ids).Error
+		err := tx.Model(&models.ChatReport{}).Where(past, args...).Limit(max(limit, 0)).Pluck("id", &ids).Error
 		if err != nil || len(ids) == 0 {
 			return err
 		}
-		if err := tx.Where("report_id IN ?", ids).Delete(&models.ChatReportVote{}).Error; err != nil {
-			return err
+		// The age is checked again, so a report closed between the two statements stays.
+		res := tx.Where("id IN ?", ids).Where(past, args...).Delete(&models.ChatReport{})
+		if res.Error != nil {
+			return res.Error
 		}
-		res := tx.Where("id IN ?", ids).Delete(&models.ChatReport{})
 		deleted = res.RowsAffected
-		return res.Error
+		// Only the votes of the reports that went: the reports go first, so one that stayed keeps its own.
+		kept := tx.Model(&models.ChatReport{}).Select("id").Where("id IN ?", ids)
+		return tx.Where("report_id IN ? AND report_id NOT IN (?)", ids, kept).Delete(&models.ChatReportVote{}).Error
 	})
 	if err != nil {
 		return 0, xenoerrors.Wrap(err, "delete the old reports")

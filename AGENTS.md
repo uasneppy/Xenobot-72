@@ -4634,8 +4634,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Corrections and reports storage (migration `20261223120000_add_corrections_and_reports.sql`, Phase 53; no foreign keys, all
   read fresh): `chat_mod_evidence` (`modevidence`: a record's text, at most 1,000 characters, gone after `expires_at`; `Label`
   keeps a marked one longer), `chat_spam_marks` (`spammarks`: `good` or `bad` per message fingerprint, 500 a chat, 90 days),
-  `chat_reports` and `chat_report_votes` (`reportcards`: one open report per message by a partial unique index; closed ones kept
-  90 days). `modrecords.Correct` is a conditional update: the first admin wins. None is in a backup; a reset of `reports` deletes
+  `chat_reports` and `chat_report_votes` (`reportcards`: one open report per message by a partial unique index; kept 90 days
+  from creation while open, from closing once closed). `modrecords.Correct` is a conditional update: the first admin wins. None is in a backup; a reset of `reports` deletes
   the reports and votes, a reset of `blacklists` the marks and evidence, and neither touches records. The record upkeep also
   sweeps all of these and moves them on a supergroup migration; moved reports are closed and lose their card ID, because the new
   supergroup numbers messages anew.

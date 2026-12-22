@@ -221,7 +221,7 @@ func TestReportCardPingActions(t *testing.T) {
 	}
 }
 
-func TestReportDeleteClosedAndRekey(t *testing.T) {
+func TestReportDeleteOlderAndRekey(t *testing.T) {
 	ctx := context.Background()
 	chat, moved := newChat(t), newChat(t)
 	ancient := time.Now().Add(-4000 * 24 * time.Hour).UTC() // nothing else in the table is this old
@@ -241,11 +241,22 @@ func TestReportDeleteClosedAndRekey(t *testing.T) {
 		t.Fatal(err)
 	}
 	stillOpen, _, _, _ := openReport(t, chat, 21, 100, 1)
+	// A report never closed goes by the age of its creation; a closed one by the age of its closing.
+	abandoned, _, _, _ := openReport(t, chat, 22, 100, 1)
+	if _, err := AddAction(ctx, abandoned.ID, "warned by A"); err != nil {
+		t.Fatal(err)
+	}
+	old = append(old, abandoned.ID)
+	for _, id := range []int64{abandoned.ID, young.ID} {
+		if err := db.DB.Model(&models.ChatReport{}).Where("id = ?", id).Update("created_at", ancient).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 
-	for _, want := range []int64{2, 1, 0} {
-		n, err := DeleteClosedBefore(ctx, ancient.Add(time.Hour), 2)
+	for _, want := range []int64{2, 2, 0} {
+		n, err := DeleteOlderThan(ctx, ancient.Add(time.Hour), 2)
 		if err != nil || n != want {
-			t.Fatalf("DeleteClosedBefore = %d, %v, want %d", n, err, want)
+			t.Fatalf("DeleteOlderThan = %d, %v, want %d", n, err, want)
 		}
 	}
 	for _, id := range old {

@@ -144,5 +144,5 @@ func getAISpamSettingsCachedContext(ctx context.Context, chatID int64) (*models.
 }
 
 func LoadAISpamStats() (enabledChats int64) {
-	return db.CountRows(&models.AISpamSettings{}, "enabled = ?", true)
+	return db.CountRows(&models.AISpamSettings{}, "enabled = ? AND practice = ?", true, false)
 }

@@ -14,13 +14,13 @@ import (
 )
 
 // Upkeep of the moderation records (Phase 51) and of what goes with them (Phase 53): records are kept
-// for a year, evidence until it expires, spam marks and closed reports for 90 days, and all of them
+// for a year, evidence until it expires, spam marks and reports for 90 days, and all of them
 // follow a group to its new ID.
 
 const (
 	// modRecordRetention is how long a record is kept.
 	modRecordRetention = 365 * 24 * time.Hour
-	// reportRetention is how long a closed report is kept.
+	// reportRetention is how long a report is kept: from its creation while open, else from its closing.
 	reportRetention = 90 * 24 * time.Hour
 )
 
@@ -32,7 +32,7 @@ var (
 	modRecordDeleteOld    = modrecords.DeleteOlderThan
 	modEvidenceDeleteOld  = modevidence.DeleteExpired
 	spamMarkDeleteOld     = spammarks.DeleteOlderThan
-	reportDeleteClosed    = reportcards.DeleteClosedBefore
+	reportDeleteOld       = reportcards.DeleteOlderThan
 	modRecordRekey        = modrecords.Rekey
 )
 
@@ -49,7 +49,7 @@ func sweepModRecords(ctx context.Context, b *gotgbot.Bot) {
 		{"records", now.Add(-modRecordRetention), modRecordDeleteOld},
 		{"evidence", now, modEvidenceDeleteOld},
 		{"spam marks", now.Add(-spammarks.Lifetime), spamMarkDeleteOld},
-		{"reports", now.Add(-reportRetention), reportDeleteClosed},
+		{"reports", now.Add(-reportRetention), reportDeleteOld},
 	} {
 		for range modRecordSweepBatches {
 			if ctx.Err() != nil {
@@ -74,8 +74,6 @@ func sweepModRecords(ctx context.Context, b *gotgbot.Bot) {
 // rekeyModRecords moves a group's records, evidence, spam marks and reports when the group changes its
 // ID. It is safe to repeat.
 func rekeyModRecords(oldChatID, newChatID int64) {
-	ctx, cancel := context.WithTimeout(context.Background(), modRecordTimeout)
-	defer cancel()
 	for _, table := range []struct {
 		what  string
 		rekey func(context.Context, int64, int64) error
@@ -85,7 +83,11 @@ func rekeyModRecords(oldChatID, newChatID int64) {
 		{"spam marks", spammarks.Rekey},
 		{"reports", reportcards.Rekey},
 	} {
-		if err := table.rekey(ctx, oldChatID, newChatID); err != nil {
+		// Each table has its own time, so one slow move does not take the others'.
+		ctx, cancel := context.WithTimeout(context.Background(), modRecordTimeout)
+		err := table.rekey(ctx, oldChatID, newChatID)
+		cancel()
+		if err != nil {
 			log.Warnf("[ModRecord] the %s of chat %d were not moved to chat %d: %s",
 				table.what, oldChatID, newChatID, escalationErrClass(err))
 		}

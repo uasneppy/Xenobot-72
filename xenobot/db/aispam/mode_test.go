@@ -82,3 +82,27 @@ func TestAISpamMode(t *testing.T) {
 	}
 	want("enabled and practice", ModePractice, false, true)
 }
+
+// TestAISpamStatsLeaveOutPractice: /stats counts the chats where the filter acts, so a chat in
+// practice is not one, even with enabled stored beside it.
+func TestAISpamStatsLeaveOutPractice(t *testing.T) {
+	ctx := context.Background()
+	chatID := -time.Now().UnixNano()
+	t.Cleanup(func() { db.DB.Where("chat_id = ?", chatID).Delete(&models.AISpamSettings{}) })
+	before := LoadAISpamStats()
+	if err := SetMode(ctx, chatID, ModeOn); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadAISpamStats(); got != before+1 {
+		t.Fatalf("on: %d chats, want %d", got, before+1)
+	}
+	if err := SetMode(ctx, chatID, ModePractice); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.DB.Model(&models.AISpamSettings{}).Where("chat_id = ?", chatID).Update("enabled", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadAISpamStats(); got != before {
+		t.Errorf("practice: %d chats, want %d", got, before)
+	}
+}

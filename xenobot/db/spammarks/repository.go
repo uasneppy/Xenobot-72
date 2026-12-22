@@ -66,7 +66,11 @@ func Set(ctx context.Context, chatID int64, fingerprint, verdict string, by int6
 		}
 		kept := tx.Model(&models.ChatSpamMark{}).Select("fingerprint").Where("chat_id = ?", chatID).
 			Order("created_at DESC, fingerprint").Limit(MaxPerChat)
-		return tx.Where("chat_id = ? AND fingerprint NOT IN (?)", chatID, kept).Delete(&models.ChatSpamMark{}).Error
+		newestOver := tx.Model(&models.ChatSpamMark{}).Select("created_at").Where("chat_id = ?", chatID).
+			Order("created_at DESC, fingerprint").Offset(MaxPerChat).Limit(1)
+		// The age is checked again, so a mark made again while this waited for its row stays.
+		return tx.Where("chat_id = ? AND fingerprint NOT IN (?) AND created_at <= (?)", chatID, kept, newestOver).
+			Delete(&models.ChatSpamMark{}).Error
 	})
 	if err != nil {
 		return xenoerrors.Wrapf(err, "store a spam mark of chat %d", chatID)
