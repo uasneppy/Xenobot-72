@@ -187,7 +187,7 @@ blacklists_blacklist_already_blacklisted: "Estas palabras ya están en la lista 
 blacklists_blacklist_give_bl_word: ¡Por favor dame una palabra para añadir a la lista negra!
 blacklists_blacklist_word_too_long: "Estas palabras son demasiado largas (máximo 100 caracteres): %s"
 blacklists_blacklist_word_too_broad: "Estas palabras son demasiado generales (una sola letra, dígito o signo de puntuación coincidiría con casi todos los mensajes): %s"
-blacklists_help_msg: "*Comandos de Usuario:*\n× /blacklists: Ver las palabras de la lista negra de este chat.\n\n*Comandos de Administrador:*\n× /addblacklist `<disparador>`: Añade la palabra a la lista negra en el chat actual.\n× /rmblacklist `<disparador>`: Elimina la palabra de las Palabras en Lista Negra actuales en el Chat.\n× /blaction `<mute/kick/ban/warn/none>`: Establece la acción a realizar por el bot cuando se detecta una palabra de la lista negra.\n× /blaction tmute 2h, /blaction tban 1d: Silencio o baneo temporal por una palabra de la lista negra, de 1m a 366d.\n× /blacklistaction: Igual que arriba\n\n*Solo Propietario:*\n× /remallbl: Elimina todas las palabras de la lista negra del chat\n\n*Nota:*\nEl modo predeterminado para Lista Negra es *warn*, que elimina el mensaje y advierte al usuario."
+blacklists_help_msg: "*Comandos de Usuario:*\n× /blacklists: Ver las palabras de la lista negra de este chat.\n\n*Comandos de Administrador:*\n× /addblacklist `<disparador>`: Añade la palabra a la lista negra en el chat actual.\n× /rmblacklist `<disparador>`: Elimina la palabra de las Palabras en Lista Negra actuales en el Chat.\n× /blaction `<mute/kick/ban/warn/none>`: Establece la acción a realizar por el bot cuando se detecta una palabra de la lista negra.\n× /blaction tmute 2h, /blaction tban 1d: Silencio o baneo temporal por una palabra de la lista negra, de 1m a 366d.\n× /blacklistaction: Igual que arriba\n\n*Solo Propietario:*\n× /remallbl: Elimina todas las palabras de la lista negra del chat\n\n*Qué se revisa:*\n× Mensajes nuevos y editados (de hasta 47 horas), destinos de enlaces, encuestas y texto citado de otros chats.\n× Una palabra prohibida en un álbum borra el álbum entero y castiga una sola vez.\n× Con «Detectar palabras disfrazadas» activado (página «Lista negra» de /settings en mi chat privado), también cuenta una palabra de la lista escrita con letras parecidas o caracteres ocultos.\n\n*Nota:*\nEl modo predeterminado para Lista Negra es *warn*, que elimina el mensaje y advierte al usuario."
 blacklists_ls_bl_list_bl: "Estas palabras están en la lista negra en este chat:"
 blacklists_ls_bl_no_blacklisted: No hay palabras en la lista negra en este chat.
 blacklists_rm_all_bl_ask:
@@ -1747,6 +1747,17 @@ aispam_help_msg: |
   El filtro solo elimina: ni advertencia, ni silencio, ni respuesta. El propietario del grupo puede activar el aviso de spam de IA en la página «Mensajes» de /settings en mi chat privado; entonces se publica en el grupo como máximo un aviso breve por miembro cada 5 minutos, y como máximo 3 por minuto.
 
   Los mensajes escritos en inglés actúan a partir del 80% de confianza y los escritos en cualquier otro idioma a partir del 90%, porque el modelo está optimizado para el inglés.
+
+
+  <b>Qué se revisa:</b>
+
+  × Mensajes de texto nuevos y editados, encuestas y texto citado de otros chats.
+
+  × Un veredicto de spam sobre un elemento de un álbum borra el álbum entero.
+
+  <b>Imágenes spam:</b>
+
+  Activa «Borrar imágenes spam» en la página «Spam IA» de /settings en mi chat privado; el filtro también debe estar activo. Entonces las fotos, stickers, GIF y vídeos (un fotograma) de miembros que entraron en las últimas 24 horas se envían al proveedor de IA de imágenes y el spam se borra. De un álbum solo se revisa la primera imagen. El operador del bot debe haber configurado ese proveedor.
 
 
   <b>Comandos de administrador:</b>

@@ -507,7 +507,7 @@ blacklists_blacklist_already_blacklisted: "Ces mots sont déjà sur la liste noi
 blacklists_blacklist_give_bl_word: Veuillez me donner un mot à ajouter à la liste noire !
 blacklists_blacklist_word_too_long: "Ces mots sont trop longs (max 100 caractères) : %s"
 blacklists_blacklist_word_too_broad: "Ces mots sont trop généraux (une seule lettre, un seul chiffre ou signe de ponctuation correspondrait à presque tous les messages) : %s"
-blacklists_help_msg: "*Commandes Utilisateur :*\n× /blacklists : Voir les mots sur liste noire de ce chat.\n\n*Commandes Admin :*\n× /addblacklist `<déclencheur>` : Ajoute le mot à la liste noire du chat actuel.\n× /rmblacklist `<déclencheur>` : Supprime le mot de la liste noire du chat actuel.\n× /blaction `<mute/kick/ban/warn/none>` : Définit l'action à effectuer par le bot lorsqu'un mot de la liste noire est détecté.\n× /blaction tmute 2h, /blaction tban 1d : Rend muet ou bannit temporairement pour un mot de la liste noire, de 1m à 366d.\n× /blacklistaction : Identique à ci-dessus\n\n*Propriétaire uniquement :*\n× /remallbl : Supprime tous les mots de la liste noire du chat\n\n*Note :*\nLe mode par défaut pour la liste noire est *warn*, qui supprime le message et avertit l'utilisateur."
+blacklists_help_msg: "*Commandes Utilisateur :*\n× /blacklists : Voir les mots sur liste noire de ce chat.\n\n*Commandes Admin :*\n× /addblacklist `<déclencheur>` : Ajoute le mot à la liste noire du chat actuel.\n× /rmblacklist `<déclencheur>` : Supprime le mot de la liste noire du chat actuel.\n× /blaction `<mute/kick/ban/warn/none>` : Définit l'action à effectuer par le bot lorsqu'un mot de la liste noire est détecté.\n× /blaction tmute 2h, /blaction tban 1d : Rend muet ou bannit temporairement pour un mot de la liste noire, de 1m à 366d.\n× /blacklistaction : Identique à ci-dessus\n\n*Propriétaire uniquement :*\n× /remallbl : Supprime tous les mots de la liste noire du chat\n\n*Ce qui est vérifié :*\n× Les messages nouveaux et modifiés (jusqu'à 47 heures), les adresses des liens, les sondages et le texte cité d'autres chats.\n× Un mot interdit dans un album supprime tout l'album et ne sanctionne qu'une fois.\n× Avec « Repérer les mots déguisés » activé (page « Liste noire » de /settings dans mon chat privé), un mot de la liste écrit avec des lettres ressemblantes ou des caractères cachés compte aussi.\n\n*Note :*\nLe mode par défaut pour la liste noire est *warn*, qui supprime le message et avertit l'utilisateur."
 blacklists_ls_bl_list_bl: "Ces mots sont sur la liste noire de ce chat :"
 blacklists_ls_bl_no_blacklisted: Il n'y a pas de mots sur la liste noire dans ce chat.
 blacklists_rm_all_bl_ask: |
@@ -1594,6 +1594,17 @@ aispam_help_msg: |
   Le filtre ne fait que supprimer : ni avertissement, ni silence, ni réponse. Le propriétaire du groupe peut activer l'avis de spam IA sur la page « Messages » de /settings dans mon chat privé ; le groupe reçoit alors au plus un court avis par membre toutes les 5 minutes, et au plus 3 par minute.
 
   Les messages écrits en anglais agissent à partir de 80% de confiance, et ceux dans toute autre langue à partir de 90%, car le modèle est optimisé pour l'anglais.
+
+
+  <b>Ce qui est vérifié :</b>
+
+  × Les messages texte nouveaux et modifiés, les sondages et le texte cité d'autres chats.
+
+  × Un verdict de spam sur un élément d'album supprime tout l'album.
+
+  <b>Images spam :</b>
+
+  Activez « Supprimer images spam » sur la page « Spam IA » de /settings dans mon chat privé ; le filtre doit aussi être actif. Les photos, stickers, GIF et vidéos (une image) des membres arrivés depuis moins de 24 heures sont alors envoyés au fournisseur d'IA d'images, et le spam est supprimé. Seule la première image d'un album est vérifiée. L'opérateur du bot doit avoir configuré ce fournisseur.
 
 
   <b>Commandes d'administration :</b>

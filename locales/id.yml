@@ -185,7 +185,7 @@ blacklists_blacklist_already_blacklisted: "Kata-kata ini sudah ada di daftar hit
 blacklists_blacklist_give_bl_word: Berikan saya kata untuk ditambahkan ke daftar hitam!
 blacklists_blacklist_word_too_long: "Kata-kata ini terlalu panjang (maks 100 karakter): %s"
 blacklists_blacklist_word_too_broad: "Kata-kata ini terlalu umum (satu huruf, angka, atau tanda baca saja akan cocok dengan hampir semua pesan): %s"
-blacklists_help_msg: "*Perintah Pengguna:*\n× /blacklists: Lihat kata-kata daftar hitam di obrolan ini.\n\n*Perintah Admin:*\n× /addblacklist `<trigger>`: Menambahkan kata ke daftar hitam di obrolan saat ini.\n× /rmblacklist `<trigger>`: Menghapus kata dari Kata-kata yang Didaftar Hitam di Obrolan saat ini.\n× /blaction `<mute/kick/ban/warn/none>`: Mengatur tindakan yang akan dilakukan oleh bot ketika kata daftar hitam terdeteksi.\n× /blaction tmute 2h, /blaction tban 1d: Bisukan atau blokir sementara karena kata daftar hitam, dari 1m sampai 366d.\n× /blacklistaction: Sama seperti di atas\n\n*Khusus Pemilik:*\n× /remallbl: Menghapus semua kata yang didaftar hitam dari obrolan\n\n*Catatan:*\nMode default untuk Daftar Hitam adalah *warn*, yang menghapus pesan dan memperingatkan pengguna."
+blacklists_help_msg: "*Perintah Pengguna:*\n× /blacklists: Lihat kata-kata daftar hitam di obrolan ini.\n\n*Perintah Admin:*\n× /addblacklist `<trigger>`: Menambahkan kata ke daftar hitam di obrolan saat ini.\n× /rmblacklist `<trigger>`: Menghapus kata dari Kata-kata yang Didaftar Hitam di Obrolan saat ini.\n× /blaction `<mute/kick/ban/warn/none>`: Mengatur tindakan yang akan dilakukan oleh bot ketika kata daftar hitam terdeteksi.\n× /blaction tmute 2h, /blaction tban 1d: Bisukan atau blokir sementara karena kata daftar hitam, dari 1m sampai 366d.\n× /blacklistaction: Sama seperti di atas\n\n*Khusus Pemilik:*\n× /remallbl: Menghapus semua kata yang didaftar hitam dari obrolan\n\n*Yang diperiksa:*\n× Pesan baru dan yang diedit (berumur hingga 47 jam), alamat tautan, polling, dan teks yang dikutip dari chat lain.\n× Kata terlarang dalam album menghapus seluruh album dan hanya menghukum sekali.\n× Jika \"Tangkap kata tersamar\" aktif (halaman \"Daftar hitam\" pada /settings di chat pribadi saya), kata dalam daftar yang ditulis dengan huruf mirip atau karakter tersembunyi juga dihitung.\n\n*Catatan:*\nMode default untuk Daftar Hitam adalah *warn*, yang menghapus pesan dan memperingatkan pengguna."
 blacklists_ls_bl_list_bl: "Kata-kata ini didaftar hitam di obrolan ini:"
 blacklists_ls_bl_no_blacklisted: Tidak ada kata yang didaftar hitam di obrolan ini.
 blacklists_rm_all_bl_ask: |
@@ -1742,6 +1742,17 @@ aispam_help_msg: |
   Filter ini hanya menghapus: tidak ada peringatan, mute, atau balasan. Pemilik grup dapat mengaktifkan pemberitahuan spam AI di halaman "Pesan" pada /settings di chat pribadi saya; setelah itu grup menerima paling banyak satu pemberitahuan singkat per anggota setiap 5 menit, dan paling banyak 3 per menit.
 
   Pesan yang ditulis dalam bahasa Inggris bertindak mulai keyakinan 80%, dan pesan dalam bahasa lain mulai 90%, karena model ini dioptimalkan untuk bahasa Inggris.
+
+
+  <b>Yang diperiksa:</b>
+
+  × Pesan teks baru dan yang diedit, polling, dan teks yang dikutip dari chat lain.
+
+  × Vonis spam pada satu item album menghapus seluruh album.
+
+  <b>Gambar spam:</b>
+
+  Aktifkan "Hapus gambar spam" di halaman "Spam AI" pada /settings di chat pribadi saya; filternya juga harus aktif. Setelah itu foto, stiker, GIF, dan video (satu bingkai) dari anggota yang bergabung dalam 24 jam terakhir dikirim ke penyedia AI gambar, lalu spam dihapus. Dari satu album hanya gambar pertama yang diperiksa. Penyedia itu harus sudah dikonfigurasi oleh operator bot.
 
 
   <b>Perintah admin:</b>

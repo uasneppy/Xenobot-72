@@ -32,6 +32,22 @@ restriction and no reply. Every deletion is mirrored to `MESSAGE_DUMP` with the
 probability, category, model version and the message text, which is the audit
 trail and the only feedback loop for tuning.
 
+## Edits, Quotes And Albums
+
+An edited message is judged again when its text changes. Polls and text quoted
+from another chat are judged too. A spam verdict on an album item removes the
+whole album.
+
+## Spam Pictures
+
+**Delete spam pictures**, on the AI spam page of `/settings` in the bot's private
+chat, is off by default and works only while the filter is on and the bot owner
+has configured an image AI provider (see below). With it on, photos, stickers,
+GIFs and videos (one preview frame) from members who joined in the last 24 hours
+are sent to that provider, and a picture it rates as spam at 0.90 or higher (or
+the group's own image bar, when higher) is deleted. Only the first picture of an
+album is checked.
+
 ## The AI Spam Notice
 
 By default a deletion posts nothing in the group. The group owner can turn on

@@ -178,7 +178,7 @@ blacklists_blacklist_already_blacklisted: "Estas palavras já estão na lista ne
 blacklists_blacklist_give_bl_word: Por favor, me dê uma palavra para adicionar à lista negra!
 blacklists_blacklist_word_too_long: "Estas palavras são muito longas (máx 100 caracteres): %s"
 blacklists_blacklist_word_too_broad: "Estas palavras são amplas demais (uma única letra, dígito ou sinal de pontuação corresponderia a quase todas as mensagens): %s"
-blacklists_help_msg: "*Comandos de Usuário:*\n× /blacklists: Ver as palavras da lista negra deste chat.\n\n*Comandos de Admin:*\n× /addblacklist `<trigger>`: Adiciona a palavra na lista negra do chat atual.\n× /rmblacklist `<trigger>`: Remove a palavra da Lista de Palavras Proibidas no Chat.\n× /blaction `<mute/kick/ban/warn/none>`: Define a ação a ser executada pelo bot quando uma palavra da lista negra for detectada.\n× /blaction tmute 2h, /blaction tban 1d: Silencia ou bane temporariamente por uma palavra da lista negra, de 1m a 366d.\n× /blacklistaction: O mesmo que acima\n\n*Apenas Dono:*\n× /remallbl: Remove todas as palavras da lista negra do chat\n\n*Nota:*\nO modo padrão para Lista Negra é *warn*, que apaga a mensagem e adverte o usuário."
+blacklists_help_msg: "*Comandos de Usuário:*\n× /blacklists: Ver as palavras da lista negra deste chat.\n\n*Comandos de Admin:*\n× /addblacklist `<trigger>`: Adiciona a palavra na lista negra do chat atual.\n× /rmblacklist `<trigger>`: Remove a palavra da Lista de Palavras Proibidas no Chat.\n× /blaction `<mute/kick/ban/warn/none>`: Define a ação a ser executada pelo bot quando uma palavra da lista negra for detectada.\n× /blaction tmute 2h, /blaction tban 1d: Silencia ou bane temporariamente por uma palavra da lista negra, de 1m a 366d.\n× /blacklistaction: O mesmo que acima\n\n*Apenas Dono:*\n× /remallbl: Remove todas as palavras da lista negra do chat\n\n*O que é verificado:*\n× Mensagens novas e editadas (com até 47 horas), destinos de links, enquetes e texto citado de outros chats.\n× Uma palavra proibida num álbum apaga o álbum inteiro e pune uma só vez.\n× Com \"Detectar palavras disfarçadas\" ativo (página \"Lista negra\" de /settings no meu chat privado), uma palavra da lista escrita com letras parecidas ou caracteres ocultos também conta.\n\n*Nota:*\nO modo padrão para Lista Negra é *warn*, que apaga a mensagem e adverte o usuário."
 blacklists_ls_bl_list_bl: "Estas palavras estão na lista negra neste chat:"
 blacklists_ls_bl_no_blacklisted: Não há palavras na lista negra neste chat.
 blacklists_rm_all_bl_ask:
@@ -1732,6 +1732,17 @@ aispam_help_msg: |
   O filtro apenas apaga: nem advertência, nem silenciamento, nem resposta. O dono do grupo pode ativar a notificação de spam com IA na página "Mensagens" de /settings no meu chat privado; então o grupo recebe no máximo uma notificação curta por membro a cada 5 minutos, e no máximo 3 por minuto.
 
   Mensagens escritas em inglês agem a partir de 80% de confiança, e mensagens em qualquer outro idioma a partir de 90%, porque o modelo é otimizado para inglês.
+
+
+  <b>O que é verificado:</b>
+
+  × Mensagens de texto novas e editadas, enquetes e texto citado de outros chats.
+
+  × Um veredito de spam num item de álbum apaga o álbum inteiro.
+
+  <b>Imagens spam:</b>
+
+  Ative "Apagar imagens spam" na página "Spam IA" de /settings no meu chat privado; o filtro também precisa estar ativo. Então fotos, stickers, GIFs e vídeos (um quadro) de membros que entraram nas últimas 24 horas são enviados ao provedor de IA de imagens, e o spam é apagado. De um álbum, só a primeira imagem é verificada. O operador do bot precisa ter configurado esse provedor.
 
 
   <b>Comandos de administrador:</b>
