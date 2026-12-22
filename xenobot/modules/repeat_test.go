@@ -215,7 +215,7 @@ func TestRepeatReplicasAlbumsAndAIReports(t *testing.T) {
 	say(others[0])
 	say(others[1])
 	last := env.from(others[2], func(m *gotgbot.Message) { m.Text = "another advertisement, posted by three" })
-	if !modReportClaim(env.chat.Id, raidAIItemKey(&last)) {
+	if !modReportClaim(env.chat.Id, raidAIItemKey(&last), modClaimAI) {
 		t.Fatal("the claim was taken")
 	}
 	notices := len(env.notices())
@@ -412,7 +412,7 @@ func TestRepeatMuteReadsTheMemberFirst(t *testing.T) {
 	env := newRepeatEnv(t, newcomers.RepeatDeleteMute)
 	muted, left, narrow, admin, unknown, defaults := env.member(0), env.member(0), env.member(0), env.member(0), env.member(0), env.member(0)
 	restricted := func(send, photos bool, until int64) string {
-		return fmt.Sprintf(`{"status":"restricted","is_member":true,"can_send_messages":%t,"can_send_photos":%t,"until_date":%d,"user":{"id":1,"first_name":"x"}}`, send, photos, until)
+		return fmt.Sprintf(`{"status":"restricted","is_member":true,"can_send_messages":%t,"can_send_photos":%t,"can_react_to_messages":true,"can_edit_tag":true,"can_manage_topics":true,"until_date":%d,"user":{"id":1,"first_name":"x"}}`, send, photos, until)
 	}
 	for name, spammer := range map[string]struct {
 		id     int64
@@ -425,6 +425,9 @@ func TestRepeatMuteReadsTheMemberFirst(t *testing.T) {
 		"promoted":                  {admin, `{"status":"administrator","user":{"id":1,"first_name":"x"}}`, false},
 		"unknown":                   {unknown, `{"status":"newstatus","user":{"id":1,"first_name":"x"}}`, false},
 		"the group's own defaults":  {defaults, restricted(true, true, 0), true},
+		"no reactions":              {env.member(0), strings.Replace(restricted(true, true, 0), `"can_react_to_messages":true`, `"can_react_to_messages":false`, 1), false},
+		"no tag editing":            {env.member(0), strings.Replace(restricted(true, true, 0), `"can_edit_tag":true`, `"can_edit_tag":false`, 1), false},
+		"no topics":                 {env.member(0), strings.Replace(restricted(true, true, 0), `"can_manage_topics":true`, `"can_manage_topics":false`, 1), false},
 	} {
 		// Their copy is counted first; what they are by the time two others post is read live.
 		text := "the very same advertisement from " + name
@@ -655,51 +658,68 @@ func TestRepeatRightsApprovalAndWhy(t *testing.T) {
 	}
 }
 
-// The AI filter's record, with its evidence and Not spam button, wins over this rule's.
-func TestRepeatGivesWayToTheAIRecord(t *testing.T) {
+// One message may have a repeat record and an AI record, never none and never two of one source,
+// whichever removes it first and however many AI checks judge it.
+func TestRepeatAndAIRecords(t *testing.T) {
 	repeatRedis(t)
 	env := newRepeatEnv(t, newcomers.RepeatDelete)
-	for _, kept := range []bool{false, true} {
+	for _, order := range []string{"repeat first", "AI first", "AI during the repeat removal"} {
 		others := []int64{uniqueLinkOwnerID(), uniqueLinkOwnerID(), uniqueLinkOwnerID()}
-		text := fmt.Sprintf("yet another advertisement, kept=%t, by three", kept)
+		text := "yet another advertisement, by three, " + order
 		say := func(m *gotgbot.Message) { m.Text = text }
 		env.deliver(env.from(others[0], say), false)
 		env.deliver(env.from(others[1], say), false)
-		// The third is with the AI filter while this rule removes it.
 		msg := env.from(others[2], say)
+		task := aispamTask{
+			bot: env.bot, chat: env.chat, chatID: env.chat.Id, messageID: msg.MessageId, itemKey: raidAIItemKey(&msg),
+			userID: others[2], user: *msg.From, repeatOn: true, text: text, view: moderationViewOf(&msg),
+		}
+		// The text check and the picture check of one captioned picture.
+		picture := task
+		picture.pictureID = "pic"
+		judge := func(gone bool) {
+			for i, judged := range []aispamTask{task, picture} {
+				if gone || i > 0 {
+					env.client.errors["deleteMessage"] = errors.New("Bad Request: message to delete not found")
+				}
+				aispamReportRemoval(context.Background(), judged, aispamRemove(judged))
+				delete(env.client.errors, "deleteMessage")
+			}
+		}
 		ctx := ext.NewContext(env.bot, &gotgbot.Update{UpdateId: 1, Message: &msg}, nil)
 		hold := newModerationHold()
 		setUpdateModerationHold(ctx, hold)
-		_ = moduleStruct{}.repeatWatcher(env.bot, ctx)
-		if kept {
-			hold.Release()
-		} else {
-			env.client.errors["deleteMessage"] = errors.New("Bad Request: message to delete not found")
-			task := aispamTask{
-				bot: env.bot, chat: env.chat, chatID: env.chat.Id, messageID: msg.MessageId, itemKey: raidAIItemKey(&msg),
-				userID: others[2], user: *msg.From, repeatOn: true, text: text, view: moderationViewOf(&msg),
-			}
-			aispamReportRemoval(context.Background(), task, aispamRemove(task))
-			hold.Drop()
-			delete(env.client.errors, "deleteMessage")
+		switch order {
+		case "AI first":
+			judge(false)
+			_ = moduleStruct{}.repeatWatcher(env.bot, ctx)
+		case "AI during the repeat removal":
+			env.onDelete = func() { judge(true) }
+			_ = moduleStruct{}.repeatWatcher(env.bot, ctx)
+			env.onDelete = nil
+		default:
+			_ = moduleStruct{}.repeatWatcher(env.bot, ctx)
+			judge(true)
 		}
-		var sources []string
+		hold.Drop()
+		sources := map[string]int{}
 		for _, r := range env.records() {
 			if r.TargetID == others[2] {
-				sources = append(sources, r.Source)
+				sources[r.Source]++
 			}
 		}
-		want := []string{modrecords.SourceAISpam}
-		if kept {
-			want = []string{modrecords.SourceRepeat}
+		wantRepeat := 1
+		if order == "AI first" {
+			wantRepeat = 0
 		}
-		if !slices.Equal(sources, want) {
-			t.Errorf("kept=%t: records of the third = %v, want %v", kept, sources, want)
+		if sources[modrecords.SourceAISpam] != 1 || sources[modrecords.SourceRepeat] != wantRepeat {
+			t.Errorf("%s: records = %v", order, sources)
 		}
-		var evidence int64
+		var evidence, ai int64
 		db.DB.Model(&models.ChatModEvidence{}).Where("chat_id = ?", env.chat.Id).Count(&evidence)
-		if evidence != 1 {
-			t.Errorf("kept=%t: evidence rows = %d", kept, evidence)
+		db.DB.Model(&models.ChatModRecord{}).Where("chat_id = ? AND source = ?", env.chat.Id, modrecords.SourceAISpam).Count(&ai)
+		if evidence != ai {
+			t.Errorf("%s: evidence rows = %d, AI records %d", order, evidence, ai)
 		}
 	}
 }

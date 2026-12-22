@@ -118,6 +118,9 @@ func (c newcomerRuleClient) RequestWithContext(ctx context.Context, token, metho
 	if err != nil {
 		return response, err
 	}
+	if method == "deleteMessages" && c.env.onDelete != nil {
+		c.env.onDelete()
+	}
 	id := fmt.Sprint(params["user_id"])
 	if method == "sendMessage" && c.env.hungChat != 0 && fmt.Sprint(params["chat_id"]) == strconv.FormatInt(c.env.hungChat, 10) {
 		<-ctx.Done()
@@ -135,7 +138,10 @@ func (c newcomerRuleClient) RequestWithContext(ctx context.Context, token, metho
 		return json.Marshal([]map[string]any{{"status": "administrator", "user": c.env.admin}})
 	case method == "getChat" && fmt.Sprint(params["chat_id"]) == strconv.FormatInt(c.env.chat.Id, 10):
 		return json.Marshal(map[string]any{"id": c.env.chat.Id, "type": "supergroup", "linked_chat_id": c.env.linked.Id,
-			"permissions": map[string]any{"can_send_messages": true, "can_send_photos": true}})
+			"permissions": map[string]any{
+				"can_send_messages": true, "can_send_photos": true,
+				"can_react_to_messages": true, "can_edit_tag": true, "can_manage_topics": true,
+			}})
 	case method == "getChat" && fmt.Sprint(params["chat_id"]) == strconv.FormatInt(c.env.linked.Id, 10):
 		return json.Marshal(c.env.linked)
 	}
@@ -150,6 +156,7 @@ type newcomerRuleEnv struct {
 	canDelete  bool
 	noRestrict bool
 	hungChat   int64            // sends to it wait for their context to end
+	onDelete   func()           // runs inside deleteMessages
 	members    map[int64]string // getChatMember answers by user
 }
 

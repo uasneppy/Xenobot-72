@@ -59,30 +59,46 @@ func modClaimPunish(chatID int64, item string, edited bool) (won bool, release f
 	}
 }
 
+// Who claimed an item's removal in modReportClaim.
+const (
+	modClaimRepeat = "repeat"
+	modClaimAI     = "ai"
+)
+
 // modReportClaim notes who told of the removal of an item that the AI filter and the repeat rule may
-// both delete, so one message gives one notice; the filter records its deletion either way, and the
-// repeat rule counts only what it claimed. Without an answer it is allowed.
-func modReportClaim(chatID int64, item string) bool {
+// both delete, so one message gives one notice; the first to claim keeps it. Without an answer the
+// claim is allowed.
+func modReportClaim(chatID int64, item, by string) bool {
 	rdb := modRedisClient()
 	if rdb == nil {
 		return true
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
 	defer cancel()
-	first, err := rdb.SetNX(ctx, modToldKey(chatID, item), 1, modStateTTL).Result()
+	first, err := rdb.SetNX(ctx, modToldKey(chatID, item), by, modStateTTL).Result()
 	return err != nil || first
 }
 
-// modReported reports that another rule already reported the item's removal.
-func modReported(chatID int64, item string) bool {
+// modReportedBy says who claimed the item's removal, "" for nobody or without an answer.
+func modReportedBy(chatID int64, item string) string {
 	rdb := modRedisClient()
 	if rdb == nil {
-		return false
+		return ""
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
 	defer cancel()
-	n, err := rdb.Exists(ctx, modToldKey(chatID, item)).Result()
-	return err == nil && n > 0
+	return rdb.Get(ctx, modToldKey(chatID, item)).Val()
+}
+
+// modReportDrop gives back a claim for a removal that did not happen.
+func modReportDrop(chatID int64, item string) {
+	rdb := modRedisClient()
+	if rdb == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
+	defer cancel()
+	rdb.Del(ctx, modToldKey(chatID, item))
 }
 
 func modToldKey(chatID int64, item string) string {

@@ -349,6 +349,11 @@ func (r *repeatCase) remove(targets []repeatCopy, people map[int64]*repeatPerson
 		return false
 	}
 	markUpdateModerated(r.ctx)
+	// Claimed before the delete: an AI check that then finds a message gone knows who took it.
+	won := make([]bool, len(targets))
+	for i, c := range targets {
+		won[i] = modReportClaim(chat.Id, c.item, modClaimRepeat)
+	}
 	idsOf := make([][]int64, len(targets))
 	var ids []int64
 	for i, c := range targets {
@@ -388,7 +393,13 @@ func (r *repeatCase) remove(targets []repeatCopy, people map[int64]*repeatPerson
 		}
 	}
 	for i, c := range targets {
-		if !slices.ContainsFunc(idsOf[i], func(id int64) bool { return deleted[id] }) || !modReportClaim(chat.Id, c.item) {
+		if !slices.ContainsFunc(idsOf[i], func(id int64) bool { return deleted[id] }) {
+			if won[i] {
+				modReportDrop(chat.Id, c.item)
+			}
+			continue
+		}
+		if !won[i] {
 			continue
 		}
 		people[c.sender].removed++
@@ -420,9 +431,18 @@ func repeatMayMute(b *gotgbot.Bot, chatID, userID int64) bool {
 			newcomerWarnf(chatID, "the group's permissions could not be read", err)
 			return false
 		}
-		return !memberReqRestrictedBelow(live, defaults)
+		return !memberReqRestrictedBelow(live, defaults) && !repeatRestrictedExtras(live, defaults)
 	}
 	return false
+}
+
+// repeatRestrictedExtras covers the rights memberReqRestrictedBelow leaves out: reactions, tag
+// editing and topics. One the group's defaults do not state is Telegram's to derive.
+func repeatRestrictedExtras(live gotgbot.MergedChatMember, defaults gotgbot.ChatPermissions) bool {
+	taken := func(given *bool, has bool) bool { return given != nil && *given && !has }
+	return taken(defaults.CanReactToMessages, live.CanReactToMessages) ||
+		taken(defaults.CanEditTag, live.CanEditTag) ||
+		taken(defaults.CanManageTopics, live.CanManageTopics)
 }
 
 // punish mutes the member when their copies call for it, takes back the trust those copies earned,
@@ -472,15 +492,6 @@ func (r *repeatCase) punish(userID int64, p *repeatPerson) {
 	}
 	if until > 0 {
 		entry.Action, entry.Until = modrecords.ActionMute, until
-		recordModeration(r.b, entry)
-		return
-	}
-	// The AI filter may be judging this very message. Its record, with the text and Not spam, then
-	// wins: this one is made only if the filter keeps the message. A summary of several copies, or a
-	// mute, is recorded at once.
-	if p.removed == 1 && p.item == r.mine.item {
-		deferModerated(r.ctx, func() { recordModeration(r.b, entry) })
-		return
 	}
 	recordModeration(r.b, entry)
 }

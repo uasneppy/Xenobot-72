@@ -581,7 +581,7 @@ func aispamRemove(task aispamTask) modRemoval {
 		})
 	gone := removed.err != nil && strings.Contains(removed.err.Error(), "message to delete not found")
 	// Gone because the repeat rule took it first: the verdict still gets its record.
-	if gone && task.repeatOn && modReported(task.chatID, task.itemKey) {
+	if gone && task.repeatOn && modReportedBy(task.chatID, task.itemKey) == modClaimRepeat {
 		removed.confirmed, removed.first = true, true
 	}
 	if removed.err != nil && !gone {
@@ -605,11 +605,12 @@ func aispamReportRemoval(ctx context.Context, task aispamTask, removed modRemova
 	}
 	// Where the repeat rule is on it may have told the group of this message already. The record is
 	// made either way: it alone holds the text and Not spam.
-	if !task.repeatOn || modReportClaim(task.chatID, task.itemKey) {
+	if !task.repeatOn || modReportClaim(task.chatID, task.itemKey, modClaimAI) {
 		postAISpamNotice(ctx, task)
 	}
-	// One album is one record.
-	if removed.first {
+	// One album is one record. Where the repeat rule is on, two checks of one message it removed
+	// both get here, so the filter's record is claimed too.
+	if removed.first && (!task.repeatOn || modReportClaim(task.chatID, task.itemKey+":ai", modClaimAI)) {
 		// No category, probability or model: the record says only that the message was removed.
 		recordModeration(task.bot, modEntry{
 			Chat: &task.chat, TargetID: task.userID, TargetName: task.user.FirstName, ActorKind: modrecords.ActorAI,
