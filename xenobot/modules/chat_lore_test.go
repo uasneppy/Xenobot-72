@@ -405,6 +405,12 @@ func TestChatLoreGuards(t *testing.T) {
 				t.Errorf("%s uses %s: only the conversation prompt, the chime-in prompt and the lore lane may carry lore", name, banned)
 			}
 		}
+		// chatreply puts the lore into the request's Background: only the conversation prompt may ask it to.
+		for _, banned := range []string{"chatreply.Assemble", "chatreply.Background("} {
+			if strings.Contains(string(body), banned) && name != "chat_prompt.go" {
+				t.Errorf("%s uses %s: only the conversation prompt may assemble a conversation request", name, banned)
+			}
+		}
 		if strings.HasPrefix(name, "chat_chime") {
 			// Phase 46 (MEM-01): the chime-in request builder, chat_chime.go alone, carries the triggering speaker's
 			// own notes; the rest of the chime lane, the lore lane and every other lane still never do.

@@ -449,6 +449,13 @@ func TestChatMemoryGuards(t *testing.T) {
 				t.Errorf("%s uses %s: only the conversation prompt and the chime-in request builder may carry a member's notes", name, banned)
 			}
 		}
+		// The conversation request is assembled in xenobot/utils/chatreply, which puts the notes in: only the
+		// conversation prompt may ask it to.
+		for _, banned := range []string{"chatreply.Assemble", "chatreply.Conversation"} {
+			if strings.Contains(string(body), banned) {
+				t.Errorf("%s uses %s: only the conversation prompt may assemble a conversation request", name, banned)
+			}
+		}
 	}
 }
 

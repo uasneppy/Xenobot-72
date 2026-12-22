@@ -3,11 +3,9 @@ package modules
 import (
 	"context"
 	"errors"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/redis/go-redis/v9"
@@ -18,8 +16,8 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/ratelimit"
 )
 
-// The send side of a conversation: the output filter, the fleet-wide pacer of the feature's own
-// Telegram calls, the reply and the canned lines.
+// The send side of a conversation: the fleet-wide pacer of the feature's own Telegram calls, the
+// reply and the canned lines.
 
 // chatPacer paces every Telegram call of the conversation feature (the typing action and the
 // replies) on keys of its own, so a busy group's conversation never spends the budget of staff,
@@ -56,54 +54,6 @@ func showsUpPaced(ctx context.Context, call func(context.Context) error) (err er
 		return callErr
 	})
 	return err, issued
-}
-
-// chatReplyMaxRunes is the hard cap of a reply; the persona asks for far less.
-const chatReplyMaxRunes = 1200
-
-// chatLinkRemoved replaces every link-like token of a reply.
-const chatLinkRemoved = "[link removed]"
-
-var (
-	// chatLinkPattern matches the tokens Telegram would turn into a link in plain text.
-	chatLinkPattern = regexp.MustCompile(`(?i)(?:https?://|tg://|www\.|t\.me/|telegram\.me/)\S*`)
-	// chatHandlePattern matches an @ that starts a username-shaped token.
-	chatHandlePattern = regexp.MustCompile(`@([A-Za-z0-9_])`)
-)
-
-// chatSanitizeText makes a provider's text safe to post: link-like tokens are replaced and every @
-// that starts a username is followed by a zero-width space so nobody is pinged. The result is
-// trimmed and is "" for a text that is blank. It does not look for leaked reasoning (see
-// chatFilterReply): a brief, a verdict or a poll text is member conversation the model summarises.
-func chatSanitizeText(text string) string {
-	return strings.TrimSpace(chatRewrite(chatLaneBrief, text))
-}
-
-// chatFilterReply makes a conversation reply safe to post: leaked reasoning is removed, the text is
-// sanitized and cut to chatReplyMaxRunes at the last sentence end before the cap. It returns "" for a
-// text that is blank after filtering, which is never sent.
-func chatFilterReply(text string) string {
-	return chatFilterReplyMax(text, chatReplyMaxRunes)
-}
-
-// chatFilterReplyMax is chatFilterReply with the cap as a parameter: a chime-in line is cut at 280 runes.
-func chatFilterReplyMax(text string, maxRunes int) string {
-	text = strings.TrimSpace(chatRewrite(chatLaneReply, text))
-	if utf8.RuneCountInString(text) <= maxRunes {
-		return text
-	}
-	runes := []rune(text)[:maxRunes]
-	cut := -1
-	for i := len(runes) - 1; i > 0; i-- {
-		if strings.ContainsRune(".!?…", runes[i]) {
-			cut = i + 1
-			break
-		}
-	}
-	if cut <= 0 {
-		return strings.TrimSpace(string(runes[:maxRunes-1])) + "…"
-	}
-	return strings.TrimSpace(string(runes[:cut]))
 }
 
 // chatSendReply posts text as a plain reply to the addressed message: no parse mode, link

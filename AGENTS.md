@@ -7347,7 +7347,12 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   no web address (it names the places to read and watch), and the content tests hold the text to 6,000 to 12,000 tokens
   by a runes/4 count (`<= 48,000` runes, preserving `>= 1,400` runes headroom in `uk`), keep the exact canon numbers, the Contradictions and Not on record sections, include the synchronized Phase 44 `CONT-03` EN/UK empathy warmth gear-shift paragraphs inside `# How you speak` / `# Як ти говориш` (`TestEmpathyGearShift`, zero `lexguard` false positives in `TestShippedProseZeroFalsePositives`), and assert the
   Xenobot-72 identity is present with no legacy project names; `TestXenopersonaFactSheetMatchesRegistry` in `xenobot/modules` keeps the fact sheet synchronized with `DefaultHelpRegistry()` and `helpers.IsBotCommand`.
-- Conversation reply language (Phase 38, `xenobot/utils/xenopersona/persona_uk.md`, `chatprompt.StaticFor`, `chat_language.go`). The language is an
+- `xenobot/utils/chatreply` (Phase 55, the standard library and `chatprompt` only, `TestChatreplyPackageIsLeaf`) is what `xenobot/modules` shares with
+  `scripts/aieval`: `Assemble` (which section of a conversation request goes to Static, Background, Dynamic and User, in which order, with which
+  reminders), the reply filters (`Filter`, `FilterMax`, `Sanitize`, the leaked-planning cues `DraftShown`), the script check (`ScriptMismatch`) and the
+  repetition test (`RepeatsItself`). The module keeps thin `chat*` wrappers; a change to any of it goes into the package, not into the wrapper. Only
+  `chat_prompt.go` may call `chatreply.Assemble` (the memory, lore and chime guards).
+- Conversation reply language (Phase 38, `xenobot/utils/xenopersona/persona_uk.md`, `chatprompt.StaticFor`, `chat_language.go`, `chatreply/language.go`). The language is an
   instruction chosen by the group's stored language (`lang.GetGroupLanguage`), never a guess about the message. (1) `chatprompt.Dynamic` adds
   `ReplyLanguageLine` ("Reply language: reply in Ukrainian (Українська). ...") beside the old `Group language:` label, and `chatBuildRequest` and
   `chatChimeRequest` end the user turn with `ReplyLanguageReminder`, the last line, after `ReplyNote`. (2) `StaticFor("uk")` returns the Ukrainian persona
@@ -8939,7 +8944,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     `chatprompt.PersonaReminder(code)` (`reminder.go`, English, at most 300 runes, the same bytes for every chat) ends a conversation reply's user
     text, after every member-authored part and before `ReplyNote`, through `chatprompt.UserWithMediaReminder`; chime-ins get
     `PersonaReminderChime` last in their user text (their JSON instruction is in the dynamic system block, `ChimeDynamic`). No admin text can reach that slot.
-  - **Output filters:** `chat_rewrite.go` holds one ordered table of rewrite rules (`chatRewriteRules`: reasoning, links, handles) applied by lane
+  - **Output filters:** `xenobot/utils/chatreply` holds one ordered table of rewrite rules (`Rules`, `chatRewriteRules` in the module: reasoning, links, handles) applied by lane
     (`chatLaneReply`, `chatLaneChime`, `chatLaneBrief`); `chatFilterReply`, `chatFilterReplyMax` and the brief sanitizer go through it. The golden
     `TestLegacyChatFilterOutputs` (`chat_filter_legacy_test.go`) was recorded before the table and is never re-recorded.
   - **Continuation (P48-05):** `chatContinue` (`chat_continue.go`) asks once more for the rest of an answer cut at the token limit

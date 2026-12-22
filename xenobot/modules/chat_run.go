@@ -18,6 +18,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatreply"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 )
 
@@ -773,15 +774,8 @@ func chatRunStyleRetryCall(ctx, root context.Context, job chatJob, fields log.Fi
 	return again, chatRunSend
 }
 
-// chatRecentBotTexts returns the text of the last chatRepeatRecentTurn bot turns of the transcript.
 func chatRecentBotTexts(history []chatprompt.Turn) []string {
-	var recent []string
-	for i := len(history) - 1; i >= 0 && len(recent) < chatRepeatRecentTurn; i-- {
-		if history[i].Bot {
-			recent = append(recent, history[i].Text)
-		}
-	}
-	return recent
+	return chatreply.RecentBotTexts(history)
 }
 
 // chatJobPresence returns the group's presence settings for a job, read once and kept on the job (an error is kept

@@ -13,6 +13,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatreply"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/featherless"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/gemini"
@@ -270,50 +271,36 @@ func chatLanguageName(ctx context.Context, chatID int64) (code, name string) {
 	return code, name
 }
 
-// chatBuildRequest assembles the three strings and any validated binary attachments of a turn.
-// The static text is the same bytes for every chat; the dynamic text holds the group's title,
-// language, today's date in the group's zone and the bot's username; the user text holds any
-// ambient topic chatter, the transcript, the quoted message, the message to answer and any
-// attached text files. No user ID, username or chat ID is in any of them.
+// chatBuildRequest reads what a turn needs about its group (language, date, voice) and assembles the
+// request with chatreply.Assemble, which decides what goes where: the three strings and any validated
+// binary attachments. No user ID, username or chat ID is in any of them.
 func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambient, history []chatprompt.Turn, media chatDownloadedMedia) chatRequest {
 	code, language := chatLanguageName(ctx, job.chatID)
-	replyLanguage := chatprompt.ReplyLanguageName(code, language)
 	date := time.Now().In(chatClock(ctx, job.chatID)).Format("2006-01-02")
-	user := func(notes []string) string {
-		inner := chatprompt.UserWithMemory(job.memoryNotes, chatprompt.UserWithMediaReminder(ambient, history, job.quoted, job.turn, media.Files, notes, chatprompt.PersonaReminder(code)))
-		text := chatprompt.UserWithRecall(job.recallChunks, chatprompt.UserWithKnowledge(job.kbChunks, chatprompt.UserWithLorebook(job.lorebookHits, inner)))
-		if job.activeFloor {
-			text += "\n\n" + chatprompt.ActiveFloorNote
-		}
-		if reminder := chatprompt.ReplyLanguageReminder(replyLanguage); reminder != "" {
-			text += "\n\n" + reminder
-		}
-		return text
-	}
 	voice := chatVoiceOfJob(ctx, job)
 	trust := chatprompt.TrustUntrusted
 	if job.speakerTrusted {
 		trust = chatprompt.TrustTrusted
 	}
-	req := chatRequest{
-		Static: chatprompt.StaticFor(code),
-		Dynamic: chatprompt.Dynamic(chatprompt.Chat{
-			Title: job.chatTitle, Language: language, Date: date, BotUsername: botUsername,
-			Tone: voice.Tone, Card: voice.Card, Style: voice.ReplyStyle, ReplyLanguage: replyLanguage,
-			SpeakerTrust: trust,
-		}),
-		User:        user(media.mediaNotes(job.audioSeen)),
-		Background:  chatBackgroundOf(job.summary, job.lore, job.lorebookAlways),
-		Attachments: media.Attachments,
+	conversation := chatreply.Conversation{
+		Code: code, Language: language, Date: date, BotUsername: botUsername, Title: job.chatTitle,
+		Tone: voice.Tone, Card: voice.Card, Style: voice.ReplyStyle, Trust: trust,
+		Summary: job.summary, Lore: job.lore, LorebookAlways: job.lorebookAlways,
+		MemoryNotes: job.memoryNotes, RecallChunks: job.recallChunks, KnowledgeChunks: job.kbChunks,
+		LorebookHits: job.lorebookHits, Ambient: ambient, History: history, Quoted: job.quoted, Message: job.turn,
+		Files: media.Files, ActiveFloor: job.activeFloor, MediaNotes: media.mediaNotes(job.audioSeen),
 	}
 	if len(media.Attachments) > 0 {
-		req.UserNoMedia = user(media.noMediaNotes(job.audioSeen))
+		conversation.HasMedia, conversation.NoMediaNotes = true, media.noMediaNotes(job.audioSeen)
 	}
-	return req
+	prompt := chatreply.Assemble(conversation)
+	return chatRequest{
+		Static: prompt.Static, Dynamic: prompt.Dynamic, User: prompt.User, UserNoMedia: prompt.UserNoMedia,
+		Background: prompt.Background, Attachments: media.Attachments,
+	}
 }
 
-// chatBackgroundOf builds the cacheable user Background in fixed order: topic rolling summary,
-// group lore, then always-on lorebook entries.
+// chatBackgroundOf is the cacheable user Background (see chatreply.Background).
 func chatBackgroundOf(summary string, lore []string, always []chatprompt.LorebookItem) string {
-	return chatprompt.SummarySection(summary) + chatprompt.LoreSection(lore) + chatprompt.LorebookSection(always)
+	return chatreply.Background(summary, lore, always)
 }
