@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -87,6 +88,53 @@ func LoadRules(dispatcher) {
 	}
 	if _, ok := found["legacy"]; ok {
 		t.Error("a registration that bypasses the shim must not be listed: the guard test rejects it")
+	}
+}
+
+// A wrapped command says it is disableable in its descriptor, whatever comes before the field.
+func TestParseCommands_DescriptorDisableable(t *testing.T) {
+	tmpDir := t.TempDir()
+	content := `package modules
+
+var historyModule = moduleStruct{moduleName: "History"}
+
+var historyDesc = helpers.CommandDescriptor{
+	Name: "history",
+	RequiredChecks: []helpers.CheckFunc{
+		helpers.CheckDisabled("history"),
+	},
+	Disableable: true,
+}
+
+var whyDesc = helpers.CommandDescriptor{Name: "why"}
+
+var (
+	judgeDesc = helpers.CommandDescriptor{
+		Name:        "judge",
+		Disableable: true,
+	}
+)
+
+func LoadHistory(dispatcher) {
+	helpers.WrapCommand(dispatcher, historyDesc, historyModule.history)
+	helpers.WrapCommand(dispatcher, whyDesc, historyModule.why)
+	helpers.WrapCommand(dispatcher, judgeDesc, historyModule.judge)
+}
+`
+	if err := os.WriteFile(filepath.Join(tmpDir, "history.go"), []byte(content), 0644); err != nil {
+		t.Fatalf("Failed to write temp file: %v", err)
+	}
+	commands, err := parseCommands(tmpDir)
+	if err != nil {
+		t.Fatalf("parseCommands returned error: %v", err)
+	}
+	got := map[string]bool{}
+	for _, cmd := range commands {
+		got[cmd.Name] = cmd.Disableable
+	}
+	want := map[string]bool{"history": true, "why": false, "judge": true}
+	if !maps.Equal(got, want) {
+		t.Errorf("disableable = %v, want %v", got, want)
 	}
 }
 

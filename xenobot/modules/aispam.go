@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"html"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -15,16 +14,22 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/callbackquery"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/message"
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/rules"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/spammarks"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/warns"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
@@ -33,6 +38,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/jev"
 )
 
 const (
@@ -63,8 +69,7 @@ const (
 	aispamMaxTitleLen       = 200
 	aispamMaxDescriptionLen = 500
 	aispamMaxRulesLen       = 1500
-	aispamMaxMessageLen     = 1000
-	aispamMaxLinkDomains    = 5
+	aispamMaxMessageLen     = jev.MaxMessageRunes
 
 	aispamDescriptionMaxChats = 5000
 	aispamBreakerMaxChats     = 10000
@@ -97,6 +102,16 @@ var aispamModule = moduleStruct{
 	handlerGroup: aispamHandlerGroup,
 }
 
+// spamDesc is /spam: administrators who may restrict members, by a live check that sends an
+// anonymous admin the proof prompt.
+var spamDesc = helpers.CommandDescriptor{
+	Name:        "spam",
+	Disableable: true,
+	RequiredChecks: []helpers.CheckFunc{
+		helpers.CheckDisabled("spam"), helpers.RequireGroup(), requireLockdownAuthority(true),
+	},
+}
+
 var aispamDesc = helpers.CommandDescriptor{
 	Name:        "aispam",
 	Group:       aispamModule.handlerGroup,
@@ -111,25 +126,46 @@ var aispamDesc = helpers.CommandDescriptor{
 // aispamTask carries the cheap facts gathered on the update path. Everything
 // that costs a database or network read is resolved by the worker instead.
 type aispamTask struct {
-	bot         *gotgbot.Bot
-	chat        gotgbot.Chat
-	itemKey     string
-	chatID      int64
-	messageID   int64
-	userID      int64
-	userName    string
-	user        gotgbot.User
-	threadID    int64
-	text        string
-	hasLink     bool
-	linkDomains []string
-	isForward   bool
-	isReply     bool
-	title       string
-	language    string
+	bot       *gotgbot.Bot
+	chat      gotgbot.Chat
+	itemKey   string
+	chatID    int64
+	messageID int64
+	userID    int64
+	userName  string
+	user      gotgbot.User
+	threadID  int64
+	text      string
+	// quotedExternal is moderationView.QuotedExternal, "" for no quote from another chat.
+	quotedExternal string
+	hasLink        bool
+	linkDomains    []string
+	isForward      bool
+	isReply        bool
+	title          string
+	language       string
 	// hold is the hand-off to the ambient room capture of the same message (Phase 46 review WR-01): released
 	// when the check keeps the message or fails, dropped otherwise. Nil for a task nothing waits on.
 	hold *moderationHold
+	// edited marks an edit, which does not count as another message of its sender.
+	edited bool
+	// fingerprint is spamFingerprint of the message, "" for one too short to be marked.
+	fingerprint string
+	// repeatOn says the repeat rule was on: it may delete and report this message first.
+	repeatOn bool
+	// pictureID is set for a deletion of the picture check: the picture's unique ID.
+	pictureID string
+	// view is everything the message was judged by, the link targets its text does not show included.
+	view moderationView
+	// noCall marks a check that only a mark can decide: the provider's breaker was open, or the group
+	// asks to leave the message unchecked.
+	noCall bool
+	// messageLanguage is the language the verdict gave the text, "" without a verdict.
+	messageLanguage string
+	// practice marks a check queued in practice mode: it records and posts, and changes nothing.
+	practice bool
+	// raid is the raid check's candidate that this check's one request serves, nil for none.
+	raid *raidAIJob
 }
 
 func (t aispamTask) state(recent []string, lastHour int) aispamState {
@@ -146,11 +182,12 @@ func (t aispamTask) state(recent []string, lastHour int) aispamState {
 			WarnCount:        aispamWarnCount(t.userID, t.chatID),
 		},
 		Message: aispamMessageState{
-			Text:        aispamTruncate(t.text, aispamMaxMessageLen),
-			HasLink:     t.hasLink,
-			LinkDomains: t.linkDomains,
-			IsForward:   t.isForward,
-			IsReply:     t.isReply,
+			Text:           aispamTruncate(t.text, aispamMaxMessageLen),
+			QuotedExternal: aispamTruncate(t.quotedExternal, aispamMaxMessageLen),
+			HasLink:        t.hasLink,
+			LinkDomains:    t.linkDomains,
+			IsForward:      t.isForward,
+			IsReply:        t.isReply,
 		},
 		RecentFromSender: recent,
 	}
@@ -160,25 +197,66 @@ func (t aispamTask) state(recent []string, lastHour int) aispamState {
 // before anything is enqueued, or handed to the worker pool. It always returns
 // ContinueGroups: AI moderation is never allowed to consume an update.
 func (m moduleStruct) checkAISpam(b *gotgbot.Bot, ctx *ext.Context) error {
+	// A practice candidate of the raid check that is not queued here is judged by the raid path,
+	// as with the filter off.
+	candidate := takeRaidCandidate(ctx)
+	if !queueAISpam(b, ctx, candidate) && candidate != nil {
+		raidAIEnqueue(*candidate)
+	}
+	return ext.ContinueGroups
+}
+
+// queueAISpam hands the message of the update to the worker pool and reports whether it did.
+func queueAISpam(b *gotgbot.Bot, ctx *ext.Context, candidate *raidAIJob) bool {
 	if !config.AppConfig.EnableAISpam || config.AppConfig.TypeSafeAPIKey == "" {
-		return ext.ContinueGroups
+		return false
 	}
 
 	chat := ctx.EffectiveChat
 	msg := ctx.EffectiveMessage
 	user := ctx.EffectiveUser
-	text := aispamMessageText(msg)
-	if !aispamEligible(b.Username, chat, msg, ctx.EffectiveSender, user, text) {
-		return ext.ContinueGroups
+	if modStaleEdit(ctx) {
+		return false
 	}
-	if !aispam.IsAISpamEnabled(chat.Id) || aispamBreakerPaused(chat.Id) {
-		return ext.ContinueGroups
+	text := aispamMessageText(msg)
+	view := moderationViewOf(msg)
+	quoted := view.QuotedExternal
+	if !aispamEligible(b.Username, chat, msg, ctx.EffectiveSender, user, joinNonEmpty(text, quoted)) {
+		return false
+	}
+	mode := aispamModeNow(context.Background(), chat.Id)
+	if mode == aispam.ModeOff {
+		return false
+	}
+	// A paused provider leaves only the group's own marks, which need no call.
+	paused, fingerprint := aispamBreakerPaused(chat.Id), spamFingerprint(view)
+	if paused && fingerprint == "" {
+		return false
 	}
 	if aispamCarvedOut(b, ctx, chat.Id, user.Id) {
-		return ext.ContinueGroups
+		return false
+	}
+	// A message the newcomer rules are about to delete is not judged and not counted as sent.
+	if newcomerWillRemove(b, ctx) {
+		return false
+	}
+	// A message the group asks to leave unchecked still meets the group's marks, which cost nothing.
+	// Only one marked as spam is queued, to be deleted with no provider call and recorded like any
+	// other deletion. Any other leaves nothing behind: it is not counted, not remembered for the
+	// sender's history, and the room memory has no verdict to wait for.
+	skipped := aispamSkips(ctx, user.Id)
+	if skipped && aispamMark(context.Background(), chat.Id, fingerprint) != spammarks.VerdictBad {
+		return false
 	}
 
-	domains := aispamLinkDomains(msg, text)
+	// The hash covers the parts the lists judge and the exact text sent, so an edit that changes
+	// neither (a link preview) costs no provider call.
+	seen := modViewSeen(chat.Id, msg.MessageId, view.Hash(text))
+	if seen && modIsEdit(ctx) {
+		return false
+	}
+
+	domains := aispamViewDomains(msg, text, quoted)
 	var threadID int64
 	if msg.IsTopicMessage {
 		threadID = msg.MessageThreadId
@@ -186,36 +264,51 @@ func (m moduleStruct) checkAISpam(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	// The check runs long after this update: the ambient room capture of the same message waits on the hold for
 	// the verdict, so a message the verdict deletes never reaches the memory provider (Phase 46 review WR-01).
-	hold := newModerationHold()
+	// A practice deletes nothing, so nothing waits on it.
+	practice := mode == aispam.ModePractice
+	var hold *moderationHold
+	if !practice {
+		hold = newModerationHold()
+	}
 	if aispamEnqueue(aispamTask{
-		bot:         b,
-		chat:        *chat,
-		itemKey:     raidAIItemKey(msg),
-		chatID:      chat.Id,
-		messageID:   msg.MessageId,
-		userID:      user.Id,
-		userName:    formatting.GetFullName(user.FirstName, user.LastName),
-		user:        *user,
-		threadID:    threadID,
-		text:        text,
-		hasLink:     len(domains) > 0,
-		linkDomains: domains,
-		isForward:   msg.ForwardOrigin != nil,
-		isReply:     msg.ReplyToMessage != nil,
-		title:       chat.Title,
-		language:    lang.GetLanguage(ctx),
-		hold:        hold,
+		bot:            b,
+		chat:           *chat,
+		itemKey:        raidAIItemKey(msg),
+		chatID:         chat.Id,
+		messageID:      msg.MessageId,
+		userID:         user.Id,
+		userName:       formatting.GetFullName(user.FirstName, user.LastName),
+		user:           *user,
+		threadID:       threadID,
+		text:           text,
+		quotedExternal: quoted,
+		hasLink:        len(domains) > 0,
+		linkDomains:    domains,
+		isForward:      msg.ForwardOrigin != nil,
+		isReply:        msg.ReplyToMessage != nil,
+		title:          chat.Title,
+		language:       lang.GetLanguage(ctx),
+		hold:           hold,
+		edited:         modIsEdit(ctx),
+		fingerprint:    fingerprint,
+		view:           view,
+		repeatOn:       newcomerSettingsOf(ctx, chat.Id).RepeatAction != newcomers.RepeatOff,
+		noCall:         paused || skipped,
+		practice:       practice,
+		raid:           candidate,
 	}) {
 		setUpdateModerationHold(ctx, hold)
+		return true
 	}
-
-	return ext.ContinueGroups
+	modViewForget(chat.Id, msg.MessageId)
+	return false
 }
 
-// aispamEligible reports whether the update is even a candidate: a group text
-// message from a real user. Channel posts, anonymous admins, bots, media with
-// no text and this bot's own commands are not conversation the model can judge.
-func aispamEligible(botUsername string, chat *gotgbot.Chat, msg *gotgbot.Message, sender *gotgbot.Sender, user *gotgbot.User, text string) bool {
+// aispamEligible reports whether the update is even a candidate: a group message
+// from a real user with something to read, its own text or a quote from another
+// chat. Channel posts, anonymous admins, bots, media with neither and this bot's
+// own commands are not conversation the model can judge.
+func aispamEligible(botUsername string, chat *gotgbot.Chat, msg *gotgbot.Message, sender *gotgbot.Sender, user *gotgbot.User, content string) bool {
 	if chat == nil || msg == nil || sender == nil {
 		return false
 	}
@@ -228,7 +321,9 @@ func aispamEligible(botUsername string, chat *gotgbot.Chat, msg *gotgbot.Message
 	if user == nil || user.IsBot {
 		return false
 	}
-	return text != "" && !aispamIsCommandForBot(text, botUsername)
+	// Only a text or caption can be a command; a poll question that looks like one is judged.
+	command := msg.Poll == nil && aispamIsCommandForBot(aispamMessageText(msg), botUsername)
+	return content != "" && !command
 }
 
 // aispamIsCommandForBot reports whether the message is one of this bot's own
@@ -254,6 +349,36 @@ func aispamIsCommandForBot(text, botUsername string) bool {
 	return botUsername != "" && strings.EqualFold(addressedTo, botUsername)
 }
 
+// aispamSkipMemoKey keeps one update's answer of aispamSkips, which the raid text check and the
+// filter share.
+const aispamSkipMemoKey = "aispam.skips"
+
+// aispamSkips reports whether the group has the filter check only newcomers and risky messages, and
+// this is neither. Whatever cannot be read is judged: the safe side here is asking the provider. A
+// Staff Group's messages are all judged.
+func aispamSkips(ctx *ext.Context, userID int64) bool {
+	if skip, ok := ctx.Data[aispamSkipMemoKey].(bool); ok {
+		return skip
+	}
+	msg := ctx.EffectiveMessage
+	skip := newcomerSettingsOf(ctx, msg.Chat.Id).AIOnlyRisky && !aispamRisky(msg) &&
+		!presenceIsStaffGroupMemo(ctx, msg.Chat.Id) && aispamTrusted(ctx, msg.Chat.Id, userID)
+	newcomerMemo(ctx, aispamSkipMemoKey, skip)
+	return skip
+}
+
+// aispamRisky reports a link, a forward, a story, a quote from another chat or a shared contact,
+// judged as the newcomer rules judge them.
+func aispamRisky(msg *gotgbot.Message) bool {
+	return newcomerHasLink(msg, moderationViewOf(msg)) || newcomerIsForward(msg) || msg.Contact != nil
+}
+
+// aispamTrusted reports a member who is no newcomer; false when that cannot be read.
+func aispamTrusted(ctx *ext.Context, chatID, userID int64) bool {
+	row := newcomerRowOf(ctx, chatID, userID)
+	return row.err == nil && !row.isNew
+}
+
 // aispamCarvedOut reports the carve-outs that need a lookup: members still
 // solving captcha belong to the captcha module, and admins and approved users
 // are trusted by definition.
@@ -276,6 +401,9 @@ func aispamMessageText(msg *gotgbot.Message) string {
 	if msg.Text != "" {
 		return msg.Text
 	}
+	if msg.Poll != nil {
+		return moderationPollText(msg.Poll)
+	}
 	return msg.Caption
 }
 
@@ -297,18 +425,62 @@ func processAISpam(task aispamTask) {
 	defer task.hold.Drop()
 	if ctx.Err() != nil {
 		aispamShed.Add(1)
+		modViewForget(task.chatID, task.messageID)
 		return
 	}
-	recent, lastHour := observeAISpamSender(task.chatID, task.userID, task.messageID, aispamTruncate(task.text, aispamHistoryTextLen), time.Now())
+	var (
+		recent   []string
+		lastHour int
+	)
+	if task.edited {
+		// No earlier texts: the message's own earlier version would read as repetition.
+		lastHour = peekAISpamSender(task.chatID, task.userID, time.Now())
+	} else {
+		recent, lastHour = observeAISpamSender(task.chatID, task.userID, task.messageID, aispamTruncate(task.text, aispamHistoryTextLen), time.Now())
+	}
 
+	// The group's mark on this text decides it without the provider (Phase 53). It speaks for the
+	// text alone, never for its sender.
+	switch aispamMark(ctx, task.chatID, task.fingerprint) {
+	case spammarks.VerdictGood:
+		aispamKept.Add(1)
+		task.hold.Release()
+		task.askRaid()
+		return
+	case spammarks.VerdictBad:
+		log.WithFields(log.Fields{
+			"chat_id": task.chatID, "user_id": task.userID, "message_id": task.messageID,
+		}).Info("[AISpam] a text marked as spam")
+		if task.practice {
+			aispamPractice(task)
+		} else {
+			aispamDelete(task, nil)
+		}
+		task.askRaid()
+		return
+	}
+	if task.noCall {
+		modViewForget(task.chatID, task.messageID)
+		task.hold.Release()
+		task.askRaid()
+		return
+	}
+	// The candidate spends the raid check's own hourly budgets, as with the filter off: over them
+	// its verdict counts toward no lockdown.
+	counts := task.raid != nil && raidAIReserveTextBudget(raidRedis(), task.chatID, task.userID)
+
+	sent := ctx.Err() == nil
 	verdict, err := aispamJevDecide(ctx, config.AppConfig.TypeSafeAPIKey, task.state(recent, lastHour))
+	aiCountJev(sent, task.chatID, aiusage.LaneAISpam, verdict, err)
 	if err != nil && ctx.Err() != nil {
 		aispamShed.Add(1)
+		modViewForget(task.chatID, task.messageID)
 		log.WithFields(log.Fields{"chat_id": task.chatID}).Debug("[AISpam] check cut off by the shutdown, no action taken")
 		return
 	}
 	if err != nil {
 		aispamFailed.Add(1)
+		modViewForget(task.chatID, task.messageID)
 		// A failed check acts on nothing: the message stays, so its ambient capture may go ahead.
 		task.hold.Release()
 		log.WithFields(log.Fields{
@@ -318,7 +490,8 @@ func processAISpam(task aispamTask) {
 			"error":      err,
 		}).Warn("[AISpam] check failed, no action taken")
 
-		if aispamBreakerRecordFailure(task.chatID) {
+		// A practice says nothing in the group.
+		if aispamBreakerRecordFailure(task.chatID) && !task.practice {
 			aispamNotifyBreaker(task.bot, task.chatID, task.language)
 		}
 		return
@@ -334,6 +507,7 @@ func processAISpam(task aispamTask) {
 		"user_id":            task.userID,
 		"message_id":         task.messageID,
 		"decision":           aispamDecisionName(deleting),
+		"practice":           task.practice,
 		"probability":        verdict.DeleteProbability,
 		"threshold":          threshold,
 		"category":           verdict.Category,
@@ -351,31 +525,96 @@ func processAISpam(task aispamTask) {
 		return
 	}
 
-	aispamDeleted.Add(1)
-	// The ambient room memory must never capture what this verdict removes (Phase 46 review WR-04).
-	chatMarkModerated(task.chatID, task.messageID)
-	// Tolerates an already-deleted message, so racing another watcher is fine.
-	deleted, deleteErr := task.bot.DeleteMessage(task.chatID, task.messageID, nil)
-	if deleteErr != nil && !strings.Contains(deleteErr.Error(), "message to delete not found") {
-		log.WithFields(log.Fields{
-			"chat_id":    task.chatID,
-			"message_id": task.messageID,
-			"error":      deleteErr,
-		}).Warn("[AISpam] failed to delete a message the model flagged as spam")
+	task.messageLanguage = verdict.Language
+	if task.practice {
+		aispamPractice(task)
+		if counts {
+			raidAIRecordVerdict(task.bot, task.chat, task.userID, task.itemKey)
+		}
+		return
 	}
-	// The Message log, the topic summary and recall must not keep what this verdict removed (review B14).
-	chatForgetModerated(task.chatID, task.messageID)
+	aispamDelete(task, verdict)
+}
 
-	aispamMirrorDeletion(task, verdict)
+// askRaid gives the raid check's candidate its own request when this check made none.
+func (t aispamTask) askRaid() {
+	if t.raid != nil {
+		raidAIEnqueue(*t.raid)
+	}
+}
+
+// aispamDelete is a deletion of the text filter. verdict is nil for a text marked as spam.
+func aispamDelete(task aispamTask, verdict *aispamVerdict) {
+	aispamDeleted.Add(1)
+	removed := aispamRemove(task)
+
+	if verdict != nil {
+		aispamMirrorDeletion(task, verdict)
+	}
 
 	// D-03, D-19: every delete verdict, from any account, is also one item of the AI burst
 	// counter; a keep verdict never is. This only counts: the deletion above is the only
 	// action a verdict takes, and the rule alone may start a lockdown.
 	raidAIRecordVerdict(task.bot, task.chat, task.userID, task.itemKey)
 
+	aispamReportRemoval(aispamContext(), task, removed)
+}
+
+// aispamRemove deletes a message an AI verdict judged as spam, with its album, and keeps it out of
+// the conversation's stores. It is the one removal of the text check and the picture check, and it
+// reads task's bot, chatID, messageID, userID and itemKey.
+func aispamRemove(task aispamTask) modRemoval {
+	// The ambient room memory must never capture what this verdict removes (Phase 46 review WR-04).
+	chatMarkModerated(task.chatID, task.messageID)
+	// Tolerates an already-deleted message, so racing another watcher is fine.
+	group, album := strings.CutPrefix(task.itemKey, "g:")
+	if !album {
+		group = ""
+	}
+	removed := modRemoveModerated(task.bot,
+		modItem{chatID: task.chatID, msgID: task.messageID, senderID: task.userID, group: group},
+		func() (bool, error) {
+			deleted, err := task.bot.DeleteMessage(task.chatID, task.messageID, nil)
+			return deleted && err == nil, err
+		})
+	gone := removed.err != nil && strings.Contains(removed.err.Error(), "message to delete not found")
+	// Gone because the repeat rule took it first: the verdict still gets its record.
+	if gone && task.repeatOn && modReportedBy(task.chatID, task.itemKey) == modClaimRepeat {
+		removed.confirmed, removed.first = true, true
+	}
+	if removed.err != nil && !gone {
+		log.WithFields(log.Fields{
+			"chat_id":    task.chatID,
+			"message_id": task.messageID,
+			"error":      removed.err,
+		}).Warn("[AISpam] failed to delete a message flagged as spam")
+	}
+	// The Message log, the topic summary and recall must not keep what this verdict removed (review B14).
+	chatForgetModerated(task.chatID, task.messageID)
+	return removed
+}
+
+// aispamReportRemoval posts the AI spam notice and records the deletion, only when the message was
+// deleted. ctx bounds the notice's wait.
+func aispamReportRemoval(ctx context.Context, task aispamTask, removed modRemoval) {
 	// The AI spam notice (off by default) is the last step, and only after the message was deleted.
-	if deleted && deleteErr == nil {
-		postAISpamNotice(task)
+	if !removed.confirmed {
+		return
+	}
+	// Where the repeat rule is on it may have told the group of this message already. The record is
+	// made either way: it alone holds the text and Not spam.
+	if !task.repeatOn || modReportClaim(task.chatID, task.itemKey, modClaimAI) {
+		postAISpamNotice(ctx, task)
+	}
+	// One album is one record. Where the repeat rule is on, two checks of one message it removed
+	// both get here, so the filter's record is claimed too.
+	if removed.first && (!task.repeatOn || modReportClaim(task.chatID, task.itemKey+":ai", modClaimAI)) {
+		// No category, probability or model: the record says only that the message was removed.
+		recordModeration(task.bot, modEntry{
+			Chat: &task.chat, TargetID: task.userID, TargetName: task.user.FirstName, ActorKind: modrecords.ActorAI,
+			Action: modrecords.ActionDelete, Source: modrecords.SourceAISpam, MessageID: task.messageID,
+			Evidence: aispamEvidence(task),
+		})
 	}
 }
 
@@ -440,6 +679,10 @@ func aispamMirrorDeletion(task aispamTask, verdict *aispamVerdict) {
 		formatting.HtmlEscape(verdict.Model), verdict.InputTokens, verdict.OutputTokens,
 		formatting.HtmlEscape(aispamTruncate(task.text, aispamMaxMessageLen)),
 	)
+	if task.quotedExternal != "" {
+		text += "\n<b>Quoted from another chat:</b>\n" +
+			formatting.HtmlEscape(aispamTruncate(task.quotedExternal, aispamMaxMessageLen))
+	}
 
 	if _, err := helpers.SendMessageWithErrorHandling(task.bot, dump, text, &gotgbot.SendMessageOpts{
 		ParseMode: formatting.HTML,
@@ -743,6 +986,22 @@ func observeAISpamSender(chatID, userID, messageID int64, text string, now time.
 	return recent, int(prior) + 1
 }
 
+// peekAISpamSender counts the sender's window for an edit, with nothing recorded. Without Redis
+// the count is one.
+func peekAISpamSender(chatID, userID int64, now time.Time) int {
+	rdb := cache.GetRedisClient()
+	if rdb == nil {
+		return 1
+	}
+	since := strconv.FormatInt(now.UnixMilli()-aispamHistoryWindow.Milliseconds(), 10)
+	count, err := rdb.ZCount(cache.Context, aispamMessagesKey(chatID, userID), "("+since, "+inf").Result()
+	if err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "error": err}).Debug("[AISpam] sender history unavailable")
+		return 1
+	}
+	return max(int(count), 1)
+}
+
 //
 // Chat description cache: the only reason a check calls the Telegram API, and
 // only once per chat per TTL.
@@ -836,7 +1095,7 @@ func aispamWarnCount(userID, chatID int64) int {
 }
 
 var (
-	aispamURLPattern = regexp.MustCompile(`(?i)\b(?:https?://|www\.)[^\s<>"]+|(?i)\bt\.me/[^\s<>"]+`)
+	aispamURLPattern = jev.URLPattern
 	aispamTagPattern = regexp.MustCompile(`<[^>]*>`)
 	aispamSpaceRun   = regexp.MustCompile(`\s+`)
 )
@@ -851,46 +1110,25 @@ func aispamLinkDomains(msg *gotgbot.Message, text string) []string {
 
 	raw := aispamURLPattern.FindAllString(text, -1)
 	raw = append(raw, extractEntityURLs(text, entities)...)
-
-	var (
-		domains []string
-		seen    = make(map[string]struct{}, len(raw))
-	)
-	for _, candidate := range raw {
-		host := aispamHost(candidate)
-		if host == "" {
-			continue
-		}
-		if _, ok := seen[host]; ok {
-			continue
-		}
-		seen[host] = struct{}{}
-		domains = append(domains, host)
-		if len(domains) == aispamMaxLinkDomains {
-			break
-		}
-	}
-	return domains
+	return jev.LinkDomains(raw)
 }
 
-func aispamHost(raw string) string {
-	trimmed := strings.TrimRight(strings.TrimSpace(raw), ".,;:!?)]}")
-	if trimmed == "" {
-		return ""
-	}
-	parsed, err := url.Parse(trimmed)
-	if err != nil || parsed.Host == "" {
-		parsed, err = url.Parse("https://" + trimmed)
-		if err != nil || parsed.Host == "" {
-			return ""
+// aispamViewDomains is aispamLinkDomains followed by the targets of a poll's links and the
+// domains of the part quoted from another chat: the links written in it and the targets of
+// the quote's entities.
+func aispamViewDomains(msg *gotgbot.Message, text, quoted string) []string {
+	domains := aispamLinkDomains(msg, text)
+	extra := moderationPollLinks(msg.Poll)
+	if quoted != "" {
+		extra = append(extra, aispamURLPattern.FindAllString(quoted, -1)...)
+		if msg.Quote != nil {
+			extra = append(extra, extractEntityURLs(msg.Quote.Text, msg.Quote.Entities)...)
 		}
 	}
-	host := strings.ToLower(parsed.Hostname())
-	host = strings.TrimPrefix(host, "www.")
-	if host == "" || !strings.Contains(host, ".") {
-		return ""
+	if len(extra) == 0 {
+		return domains
 	}
-	return host
+	return jev.LinkDomains(append(domains, extra...))
 }
 
 // aispamPlainText drops the HTML the bot stores rules and greetings in: tags
@@ -904,21 +1142,47 @@ func aispamPlainText(s string) string {
 }
 
 func aispamTruncate(s string, limit int) string {
-	if limit <= 0 || len(s) <= limit {
-		return s
-	}
-	runes := []rune(s)
-	if len(runes) <= limit {
-		return s
-	}
-	return string(runes[:limit])
+	return jev.Truncate(s, limit)
 }
+
+// aispamDropLabelled deletes a chat's kept texts. A variable only so a test can make it fail.
+var aispamDropLabelled = modevidence.DropLabelled
 
 // aispamWrites holds the AI spam repository write the apply function calls. It is a variable
 // only so a test can make the write fail.
 var aispamWrites = struct {
-	SetEnabled func(chatID int64, enabled bool) error
-}{SetEnabled: aispam.SetAISpamEnabled}
+	SetEnabled  func(chatID int64, enabled bool) error
+	SetPictures func(ctx context.Context, chatID int64, on bool) error
+	SetMode     func(ctx context.Context, chatID int64, mode aispam.Mode) error
+	SetImprove  func(ctx context.Context, chatID int64, on bool) error
+}{SetEnabled: aispam.SetAISpamEnabled, SetPictures: aispam.SetDeleteImages, SetMode: aispam.SetMode, SetImprove: aispam.SetImprove}
+
+// aispamSettingsRead reads a chat's two AI spam switches. A variable only so a test can make it fail.
+var aispamSettingsRead = aispam.LoadSettings
+
+// aispamPictureBar is the lowest verdict that deletes a new member's picture; the group's image bar
+// raises it (P52-03).
+const aispamPictureBar = 0.90
+
+// aispamPicturesOn reports whether the chat has new members' pictures judged for spam: the filter is on
+// or in practice, the picture switch is on and an image provider is configured. A setting that cannot
+// be read is off.
+func aispamPicturesOn(ctx context.Context, chatID int64) bool {
+	if !raidAIImageConfigured() {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, raidSettingsTimeout)
+	defer cancel()
+	settings, err := aispamSettingsRead(ctx, chatID)
+	if err != nil {
+		log.Debugf("[AISpam] settings of chat %d could not be read, no picture is checked: %v", chatID, err)
+		return false
+	}
+	if !settings.DeleteImages {
+		return false
+	}
+	return settings.Enabled || settings.Practice && aispamPracticeLog(ctx, chatID)
+}
 
 // aispamApplyOutcome is the result of applyAISpamEnabled. The zero value is a stored write.
 type aispamApplyOutcome int
@@ -928,6 +1192,8 @@ const (
 	aispamNoKey
 	aispamGloballyDisabled
 	aispamSaveFailed
+	aispamNoImageProvider
+	aispamNoLogChannel
 )
 
 // aispamApplyResult is what applyAISpamEnabled returns: the outcome, the locale key the command
@@ -992,27 +1258,97 @@ func applyAISpamEnabled(ctx context.Context, chatID int64, on bool) aispamApplyR
 	return aispamApplyResult{Outcome: aispamApplied, Key: key, Enabled: enabled}
 }
 
+// applyAISpamPractice puts the filter in practice mode. It is refused before any write where On is,
+// and while there is no log channel for the verdicts. It is the one write path of /aispam practice
+// and the menu.
+func applyAISpamPractice(ctx context.Context, chatID int64) aispamApplyResult {
+	switch aispamRefusalKey() {
+	case "aispam_no_key":
+		return aispamApplyResult{Outcome: aispamNoKey, Key: "aispam_no_key"}
+	case "aispam_globally_disabled":
+		return aispamApplyResult{Outcome: aispamGloballyDisabled, Key: "aispam_globally_disabled"}
+	}
+	if !aispamPracticeLog(ctx, chatID) {
+		return aispamApplyResult{Outcome: aispamNoLogChannel, Key: "aispam_practice_needs_log"}
+	}
+	if err := aispamWrites.SetMode(ctx, chatID, aispam.ModePractice); err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "error": err}).Error("[AISpam] failed to save the setting")
+		return aispamApplyResult{Outcome: aispamSaveFailed, Key: "common_settings_save_failed", Err: err}
+	}
+	return aispamApplyResult{Outcome: aispamApplied, Key: "aispam_practice_success"}
+}
+
+// applyAISpamImprove turns the longer keeping of marked texts on or off. Off deletes the kept texts
+// before it answers, and a delete that fails is a failed save: the switch is put back, so the press
+// can be made again. It judges no person's rights.
+func applyAISpamImprove(ctx context.Context, chatID int64, on bool) aispamApplyResult {
+	err := aispamWrites.SetImprove(ctx, chatID, on)
+	if err == nil && !on {
+		if err = aispamDropLabelled(ctx, chatID); err != nil {
+			if restore := aispamWrites.SetImprove(ctx, chatID, true); restore != nil {
+				log.Warnf("[AISpam] the switch of chat %d was not put back: %s", chatID, escalationErrClass(restore))
+			}
+		}
+	}
+	if err != nil {
+		log.Errorf("[AISpam] failed to save the switch of chat %d: %s", chatID, escalationErrClass(err))
+		return aispamApplyResult{Outcome: aispamSaveFailed, Key: "common_settings_save_failed", Err: err}
+	}
+	return aispamApplyResult{Outcome: aispamApplied, Enabled: on}
+}
+
+// applyAISpamPictures turns the deletion of new members' spam pictures on or off. Turning it on is
+// refused before any write while no image provider is configured; turning it off is never refused.
+// Enabled in the result is the picture switch. It has no command and judges no person's rights.
+func applyAISpamPictures(ctx context.Context, chatID int64, on bool) aispamApplyResult {
+	if on && !raidAIImageConfigured() {
+		return aispamApplyResult{Outcome: aispamNoImageProvider, Key: "settings_as_no_provider"}
+	}
+	if err := aispamWrites.SetPictures(ctx, chatID, on); err != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "error": err}).Error("[AISpam] failed to save the picture switch")
+		return aispamApplyResult{Outcome: aispamSaveFailed, Key: "common_settings_save_failed", Err: err}
+	}
+	readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), greetingApplyTimeout)
+	defer cancel()
+	settings, err := aispamSettingsRead(readCtx, chatID)
+	if err != nil {
+		log.Warnf("[AISpam] read back the picture switch of chat %d: %v", chatID, err)
+		return aispamApplyResult{Outcome: aispamApplied, Enabled: on}
+	}
+	return aispamApplyResult{Outcome: aispamApplied, Enabled: settings.DeleteImages}
+}
+
 // aispam is the /aispam command: a bare call reports status and what the model
-// is sent, an argument turns the filter on or off. Enabling refuses when the
+// is sent, an argument turns the filter on or off or into practice mode. Enabling refuses when the
 // operator has not configured a key or has pulled the global kill switch,
 // rather than leaving an admin believing their chat is protected.
 func (m moduleStruct) aispam(c *helpers.CommandContext) error {
 	args := c.Ctx.Args()[1:]
-	enabled := aispam.IsAISpamEnabled(c.Chat.Id)
-
 	if len(args) == 0 {
-		return aispamReply(c, aispamStatusText(c.Tr, enabled))
+		settings, err := aispamSettingsRead(context.Background(), c.Chat.Id)
+		if err != nil {
+			log.Errorf("[AISpam] settings of chat %d could not be read: %s", c.Chat.Id, escalationErrClass(err))
+		}
+		status := aispamStatusText(c.Tr, settings.Mode(), aispamPicturesOn(context.Background(), c.Chat.Id),
+			aispamPracticeLog(context.Background(), c.Chat.Id), aispamOnlyRiskyOn(c.Chat.Id))
+		return aispamReply(c, status)
 	}
 
+	practice := strings.EqualFold(args[0], "practice")
 	want, ok := parseToggleArg(args[0])
-	if !ok {
+	if !ok && !practice {
 		text, _ := c.Tr.GetString("aispam_invalid_option")
 		return aispamReply(c, text)
 	}
 
 	applyCtx, cancel := greetingApplyContext()
 	defer cancel()
-	result := applyAISpamEnabled(applyCtx, c.Chat.Id, want)
+	var result aispamApplyResult
+	if practice {
+		result = applyAISpamPractice(applyCtx, c.Chat.Id)
+	} else {
+		result = applyAISpamEnabled(applyCtx, c.Chat.Id, want)
+	}
 	text, _ := c.Tr.GetString(result.Key)
 	if replyErr := aispamReply(c, text); replyErr != nil {
 		return replyErr
@@ -1020,14 +1356,37 @@ func (m moduleStruct) aispam(c *helpers.CommandContext) error {
 	return result.Err
 }
 
-func aispamStatusText(tr *i18n.Translator, enabled bool) string {
-	lineKey := "aispam_status_disabled"
-	if enabled {
-		lineKey = "aispam_status_enabled"
+// aispamModeSentences are the locale keys of the sentence that names each mode.
+var aispamModeSentences = map[aispam.Mode]string{
+	aispam.ModeOff:      "aispam_status_disabled",
+	aispam.ModePractice: "aispam_status_practice",
+	aispam.ModeOn:       "aispam_status_enabled",
+}
+
+// aispamOnlyRiskyOn reports the group's "AI only when risky"; unreadable settings read as off, as the
+// filter takes them.
+func aispamOnlyRiskyOn(chatID int64) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), newcomerTimeout)
+	defer cancel()
+	settings, err := newcomers.Get(ctx, chatID)
+	if err != nil {
+		newcomerWarnf(chatID, "the settings could not be read", err)
 	}
-	line, _ := tr.GetString(lineKey)
+	return settings.AIOnlyRisky
+}
+
+func aispamStatusText(tr *i18n.Translator, mode aispam.Mode, pictures, practiceLog, onlyRisky bool) string {
+	line, _ := tr.GetString(aispamModeSentences[mode])
 
 	parts := []string{line}
+	if onlyRisky && mode != aispam.ModeOff {
+		only, _ := tr.GetString("aispam_only_risky_notice")
+		parts = append(parts, only)
+	}
+	if mode == aispam.ModePractice && !practiceLog {
+		warning, _ := tr.GetString("aispam_status_practice_no_log")
+		parts = append(parts, warning)
+	}
 	if config.AppConfig.TypeSafeAPIKey == "" {
 		warning, _ := tr.GetString("aispam_status_key_missing")
 		parts = append(parts, warning)
@@ -1037,6 +1396,11 @@ func aispamStatusText(tr *i18n.Translator, enabled bool) string {
 	}
 	notice, _ := tr.GetString("aispam_data_notice")
 	parts = append(parts, notice)
+	// Its own line, so the reply of a chat that sends no pictures stays as it was.
+	if pictures {
+		line, _ := tr.GetString("aispam_pictures_notice")
+		parts = append(parts, line)
+	}
 
 	return strings.Join(parts, "\n\n")
 }
@@ -1073,14 +1437,19 @@ func LoadAISpam(dispatcher *ext.Dispatcher) {
 	aispamEnsureWorkers()
 
 	helpers.WrapCommand(dispatcher, aispamDesc, aispamModule.aispam)
+	helpers.WrapCommand(dispatcher, spamDesc, aispamModule.spam)
+	// A log channel's post is pressed too, which gotgbot drops unless the handler allows it.
+	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix(spamCallbackNamespace+"|"), aispamModule.spamCallback).
+		SetAllowChannel(true))
 
 	dispatcher.AddHandlerToGroup(
-		handlers.NewMessage(message.All, aispamModule.checkAISpam),
+		handlers.NewMessage(message.All, aispamModule.checkAISpam).SetAllowEdited(true),
 		aispamModule.handlerGroup,
 	)
 }
 
 func init() {
+	RegisterAnonymousAdminHandler("spam", anonPipelineHandler(spamDesc, spamAnon))
 	RegisterLegacyModule("AISpam", 12, LoadAISpam)
 	go aispamCleanupLoop()
 }

@@ -156,7 +156,7 @@ var eventEngineCallers = map[string]string{
 		"(Phase 21)",
 	"settings_messages.go: settingsMsgPMPreview": "the Messages page's preview of a private copy, sent to the presser's private chat only " +
 		"(Phase 22)",
-	"warns.go: warnThisUser": "the warning and the warn limit's message, after the warn is stored and any limit action " +
+	"warns.go: warnAndPost": "the warning and the warn limit's message, after the warn is stored and any limit action " +
 		"applied (Phase 23)",
 	"event_message_lockdown.go: postLockdownStartEvent": "the adapter of the manual lockdown's reply, posted after the lockdown " +
 		"started (Phase 25)",

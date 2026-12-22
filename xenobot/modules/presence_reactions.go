@@ -240,6 +240,12 @@ func presenceHandleReaction(runCtx context.Context, b *gotgbot.Bot, ctx *ext.Con
 		return
 	}
 	added, removed := presenceDiffReactions(mru.OldReaction, mru.NewReaction)
+	// Reaction spam is judged first, custom emoji included. A custom emoji swapped or taken away on a
+	// message already reacted to can neither count nor be held back, so it costs no read.
+	counts := len(mru.OldReaction) == 0 && len(mru.NewReaction) > 0
+	if (counts || len(added)+len(removed) > 0) && reactionGuard(b, mru) {
+		return
+	}
 	if len(added) == 0 && len(removed) == 0 {
 		return
 	}

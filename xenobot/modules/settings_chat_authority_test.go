@@ -74,8 +74,8 @@ func TestSettingsChatAuthorityPage(t *testing.T) {
 			t.Errorf("the sub-page %q lacks %s", text, want)
 		}
 	}
-	if len(keyboard) != 4 {
-		t.Fatalf("the sub-page has %d rows, want 4: %+v", len(keyboard), keyboard)
+	if len(keyboard) != 5 {
+		t.Fatalf("the sub-page has %d rows, want 5: %+v", len(keyboard), keyboard)
 	}
 	if settingsChatRows(t, env.chat.Id) != 0 {
 		t.Fatal("opening the sub-page created a row")
@@ -238,7 +238,7 @@ func TestSettingsChatAuthorityForged(t *testing.T) {
 }
 
 // TestSettingsChatAuthorityPageFitsEveryLocale draws the sub-page in every stored state and language:
-// four rows, buttons of at most 64 bytes and 40 code points, text of at most 3800 UTF-16 units.
+// five rows, buttons of at most 64 bytes and 40 code points, text of at most 3800 UTF-16 units.
 func TestSettingsChatAuthorityPageFitsEveryLocale(t *testing.T) {
 	withRealLocales(t)
 	title := strings.Repeat("&<ж😀", 16)
@@ -250,7 +250,7 @@ func TestSettingsChatAuthorityPageFitsEveryLocale(t *testing.T) {
 				screen := renderSettingsChatAuthority(view, chatconv.Settings{Audience: audience, TrustLevel: trust},
 					settingsNoticeWarn(settingsText(tr, "common_settings_save_failed")))
 				label := fmt.Sprintf("%s audience=%d trust=%d", code, audience, trust)
-				if screen.Omitted != 0 || len(screen.Keyboard.InlineKeyboard) != 4 {
+				if screen.Omitted != 0 || len(screen.Keyboard.InlineKeyboard) != 5 {
 					t.Fatalf("%s: omitted %d, rows %d", label, screen.Omitted, len(screen.Keyboard.InlineKeyboard))
 				}
 				if n := panelUTF16Len(screen.Text); n > 3800 || strings.Contains(screen.Text, "{") {

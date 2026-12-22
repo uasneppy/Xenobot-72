@@ -69,7 +69,7 @@ func staffSweepPaceFunc(ctx context.Context) bool {
 // five minutes after startup, which catches ownership updates the Bot API dropped
 // while the bot was down for over 24 hours. A variable so tests can shorten it.
 var staffSweepFirstDelay = func() time.Duration {
-	return time.Minute + time.Duration(rand.IntN(240))*time.Second
+	return time.Minute + time.Duration(rand.IntN(240))*time.Second // #nosec G404 -- start-up jitter for scheduling, not a security value
 }
 
 // staffSweepCycleHook, when not nil, runs at the start of every cycle. Production
@@ -193,6 +193,9 @@ func runStaffSweep(ctx context.Context, b *gotgbot.Bot) staffSweepReport {
 		return staffSweepReport{}
 	}
 	report := staffSweepReport{Ran: true}
+	// The moderation records' upkeep shares the lock and the context. It is deferred so that it runs
+	// after the links, whatever happens to them, and can never stop their sweep.
+	defer sweepModRecords(ctx, b)
 
 	orphans, err := staff.DeleteOrphanLinks()
 	if err != nil {

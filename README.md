@@ -220,7 +220,7 @@ Notes, filters and greetings are where I get to be friendly. Today's ration is t
 
 - **Federations.** Shared ban lists across groups, with subscriptions to other federations (at most 5), federation admins, a federation log chat, and import and export of federation bans as CSV or JSON.
 - **Connections.** Manage a group's settings from a private chat.
-- **Log channels.** Per-group log channels with four categories: settings, admin, user and reports.
+- **Log channels.** Per-group log channels with five categories: settings, admin, user, automated and reports.
 - **Reports and disabling.** `/report` and `@admin` reports, and per-chat command disabling.
 
 ### Languages and backup
@@ -599,7 +599,7 @@ Everything I do gets filed. Add me as an admin of a channel, send `/setlog` ther
 | --- | --- |
 | `/setlog` · `/unsetlog` | Set or remove the log channel |
 | `/logchannel` | Show the current log channel |
-| `/logcategories` | List the categories: settings, admin, user, reports |
+| `/logcategories` | List the categories: settings, admin, user, automated, reports |
 | `/log <category>` · `/nolog <category>` | Turn a category on or off. Admins, in a group with a log channel set |
 
 </details>
@@ -1000,6 +1000,7 @@ I read every variable below in [`xenobot/config/config.go`](xenobot/config/confi
 | Variable | Default | Description |
 | --- | --- | --- |
 | `TYPESAFE_API_KEY` | — | TypeSafe API key. The AI spam filter and the raid AI text checks do nothing without it |
+| `AISPAM_MODEL` | `jev-latest` | TypeSafe model version for every AI text check. Pin one so a provider release cannot move the scores; `scripts/aieval` measures it. An invalid name is replaced by the default, with a warning |
 | `ENABLE_AISPAM` | `true` | Master switch for every AI check: text, images and names. `/aispam` still has to be turned on per chat, and the AI spam-name rule stays off until an owner sets it to a punishment |
 | `ANTHROPIC_API_KEY` | — | Anthropic API key for the raid image checks, the AI spam-name rule and Anthropic group conversations. Registered with the log redactor |
 | `ANTHROPIC_MODEL` | `claude-haiku-5-5` | Claude model for the image and name checks. It must accept a forced tool call. An invalid name is replaced by the default, with a warning |

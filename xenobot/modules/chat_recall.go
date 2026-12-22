@@ -14,6 +14,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/knowledgebase"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
@@ -96,9 +97,9 @@ const chatRecallTaskStacks = 8
 // topics than the queue capacity plus the worker count.
 var chatEmbedRecallInflight sync.Map
 
-// chatEmbedText embeds one text through Gemini. A variable only so tests can stub the
-// provider; it fails closed with no call when no Gemini key is configured.
-var chatEmbedText = func(ctx context.Context, text string) ([]float32, error) {
+// chatEmbedText embeds one text of a chat through Gemini and counts the request. A variable only so
+// tests can stub the provider; it fails closed with no call when no Gemini key is configured.
+var chatEmbedText = func(ctx context.Context, chatID int64, text string) ([]float32, error) {
 	cfg := config.AppConfig
 	if cfg == nil || cfg.GeminiAPIKey == "" {
 		return nil, gemini.ErrNotConfigured
@@ -109,7 +110,10 @@ var chatEmbedText = func(ctx context.Context, text string) ([]float32, error) {
 		Model:    cfg.ChatEmbedModel,
 		HTTP:     chatProviderHTTP,
 	}
-	return client.Embed(ctx, text, gemini.EmbedDim)
+	sent := ctx.Err() == nil
+	vec, tokens, err := client.EmbedWithUsage(ctx, text, gemini.EmbedDim)
+	aiCountCall(sent, chatID, aiusage.LaneEmbed, chatconv.ProviderGoogle, err, false, aiTokens{Input: int64(tokens)})
+	return vec, err
 }
 
 func chatRecallKeySet() bool {
@@ -439,7 +443,7 @@ func chatEmbedReserve(client *redis.Client, chatID int64) bool {
 }
 
 func chatEmbedCall(ctx, root context.Context, chatID, threadID int64, text string) (models.Vector, bool) {
-	vec, err := chatEmbedText(ctx, text)
+	vec, err := chatEmbedText(ctx, chatID, text)
 	if err != nil {
 		if root.Err() != nil || ctx.Err() != nil {
 			showsUpCount(&chatEmbedShedCount, "embed", "shed")

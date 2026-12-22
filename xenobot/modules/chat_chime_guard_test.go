@@ -32,7 +32,9 @@ func chimeGuardViolations(t *testing.T, name, src string) []string {
 	if err != nil {
 		t.Fatalf("parse %s: %v", name, err)
 	}
-	forbidden := map[string]bool{"UserWithMemory": true, "MemorySection": true, "memoryNotes": true, "chatRecordFailure": true, "chatSayGated": true}
+	forbidden := map[string]bool{"UserWithMemory": true, "MemorySection": true, "memoryNotes": true, "chatRecordFailure": true, "chatSayGated": true,
+		// chatreply.Assemble takes a speaker's notes, so no chime file may assemble a conversation request.
+		"Assemble": true}
 	allowedHere := map[string]bool{}
 	if name == chimeMemoryReaderFile {
 		for _, ok := range []string{"UserWithMemory", "memoryNotes", "chatMemoriesOn", "chatMemoryNotesFor", "chatMemoryOfferHook"} {
@@ -89,11 +91,12 @@ func f(b *Bot) {
 	_ = chatprompt.UserWithMemory(nil, "")
 	chatRecordFailure(job, err)
 	chatSayGated()
+	_ = chatreply.Assemble(chatreply.Conversation{})
 	_ = chatMemoryOffer
 	b.SendMessageWithContext(ctx, 1, "x", nil)
 }`
 	found := chimeGuardViolations(t, "bad.go", bad)
-	for _, want := range []string{"UserWithMemory", "chatRecordFailure", "chatSayGated", "chatMemoryOffer", ".SendMessageWithContext"} {
+	for _, want := range []string{"UserWithMemory", "chatRecordFailure", "chatSayGated", "chatMemoryOffer", ".SendMessageWithContext", "Assemble"} {
 		var seen bool
 		for _, f := range found {
 			seen = seen || f == want

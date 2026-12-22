@@ -61,6 +61,7 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	require.NoError(t, db.DB.Create(&models.BlacklistSettings{
 		ChatId: srcChat, Word: "scam", Action: "tban", ActionSecs: 86400, Reason: "custom reason",
 	}).Error)
+	require.NoError(t, db.DB.Create(&models.ChatFilterOptions{ChatID: srcChat, CatchDisguised: true}).Error)
 	require.NoError(t, db.DB.Create(&models.CaptchaSettings{
 		ChatID: srcChat, Enabled: true, CaptchaMode: "text", Timeout: 9,
 		FailureAction: "mute", MaxAttempts: 8,
@@ -102,6 +103,10 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	require.NoError(t, db.DB.Model(&models.GreetingSettings{}).
 		Where("chat_id = ?", srcChat).
 		Update("welcome_enabled", false).Error)
+	require.NoError(t, db.DB.Create(&models.ChatNewcomerSettings{
+		ChatID: srcChat, NoLinks: true, NoForwards: true, NoMedia: true, NoMentions: true,
+		AIOnlyRisky: true, ReactionGuard: true, RepeatAction: 2,
+	}).Error)
 	require.NoError(t, db.DB.Create(&models.LockSettings{
 		ChatId: srcChat, LockType: "stickers", Locked: false,
 	}).Error)
@@ -191,6 +196,7 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 		BirthdayHour:       11,
 		AvoidPhrases:       "cut\tas an ai",
 		SummariesEnabled:   true,
+		SlangEnabled:       true,
 		MilestonesEnabled:  true,
 		WelcomeBackEnabled: true,
 	}).Error)
@@ -313,6 +319,17 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	assert.Equal(t, "tban", blacklistsData.Entries[0].Action)
 	assert.Equal(t, 86400, blacklistsData.Entries[0].ActionSecs)
 	assert.Equal(t, "custom reason", blacklistsData.Entries[0].Reason)
+	assert.True(t, blacklistsData.CatchDisguised)
+
+	newcomersData, err := exportNewcomersData(dstChat)
+	require.NoError(t, err)
+	require.NotNil(t, newcomersData.Settings)
+	got := *newcomersData.Settings
+	got.UpdatedAt = time.Time{}
+	assert.Equal(t, models.ChatNewcomerSettings{
+		ChatID: dstChat, NoLinks: true, NoForwards: true, NoMedia: true, NoMentions: true,
+		AIOnlyRisky: true, ReactionGuard: true, RepeatAction: 2,
+	}, got)
 
 	captchaData, err := exportCaptchaData(dstChat)
 	require.NoError(t, err)
@@ -511,6 +528,7 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	assert.Equal(t, 11, presenceData.Settings.BirthdayHour)
 	assert.Equal(t, "cut\tas an ai", presenceData.Settings.AvoidPhrases)
 	assert.True(t, presenceData.Settings.SummariesEnabled)
+	assert.True(t, presenceData.Settings.SlangEnabled)
 
 	dstPresenceRow, err := findChatSetting[models.ChatPresence](dstChat)
 	require.NoError(t, err)
@@ -527,6 +545,7 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	assert.True(t, dstPresenceRow.RitualNight)
 	assert.True(t, dstPresenceRow.RoomMemoryEnabled, "room_memory_enabled is replaced by the source's like every portable field")
 	assert.True(t, dstPresenceRow.SummariesEnabled)
+	assert.True(t, dstPresenceRow.SlangEnabled)
 
 	lbExportedRaw, err := json.Marshal(decoded.Data[BackupModuleLorebook])
 	require.NoError(t, err)

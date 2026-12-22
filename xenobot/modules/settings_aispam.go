@@ -1,0 +1,321 @@
+package modules
+
+import (
+	"context"
+	"strconv"
+	"time"
+
+	"github.com/PaulSonOfLars/gotgbot/v2"
+	log "github.com/sirupsen/logrus"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
+	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+)
+
+// The AI spam page (page sp) of the settings menu is reached from the Switches page, is not on Main
+// and exists only in the bot's private chat. It shows the filter's state and last week, sets its
+// mode (Off, Practice, On, with the right of /aispam), turns on and off the deletion of new
+// members' spam pictures (applyAISpamPictures, with the same right), Help improve the spam filter
+// (applyAISpamImprove, the live creator only) and the notice of a deletion (the aispam event's Silent switch through applyEventSilent, with the right
+// of the Messages page, so this page opens no weaker door to it).
+
+const (
+	// settingsPageAISpam is the p value of the AI spam page.
+	settingsPageAISpam = "sp"
+	// settingsASPicturesKey and settingsASNoticeKey are the t values of the two toggles.
+	settingsASPicturesKey = "d"
+	settingsASNoticeKey   = "n"
+	settingsASImproveKey  = "h"
+	// settingsASModeKey is the t value of the mode; its v values are the aispam.Mode numbers.
+	settingsASModeKey = "m"
+)
+
+// settingsASState is what the page shows. ImageAvailable is raidAIImageConfigured() at the time
+// the state was read. NoNotice is set in a Staff Group, where event messages are not set (the
+// Messages page is hidden there).
+type settingsASState struct {
+	Mode                      aispam.Mode
+	Pictures, Notice, Improve bool
+	ImageAvailable, Available bool
+	NoNotice, NoLog           bool
+	Week                      modrecords.AISpamCounts
+	WeekUnknown               bool
+}
+
+// aispamCounts counts the page's last week. A variable only so a test can script it.
+var aispamCounts = modrecords.CountAISpam
+
+// settingsASStaffLookup is the page's Staff Group read. A variable only so a test can script it.
+var settingsASStaffLookup = staff.GetStaffGroupFresh
+
+func init() {
+	registerSettingsPage(settingsPage{
+		Key:            settingsPageAISpam,
+		Order:          94,
+		Icon:           "🧠",
+		TitleKey:       "settings_page_aispam",
+		OffMain:        true,
+		PrivateOnly:    true,
+		PrivateNoteKey: "settings_as_group_note",
+		Open:           settingsASOpen,
+		Controls: map[string]settingsControl{
+			settingsASModeKey: {
+				Right:    settingsRightAdmin,
+				Set:      settingsASModePress,
+				Actions:  []string{settingsActSet},
+				Validate: func(v string) bool { return v == "0" || v == "1" || v == "2" },
+			},
+			settingsASImproveKey: {
+				Right:    settingsRightOwner,
+				Set:      settingsASControl(settingsASApplyImprove),
+				Actions:  []string{settingsActToggle},
+				Validate: settingsEditSwitchValue,
+			},
+			settingsASPicturesKey: {
+				Right:    settingsRightAdmin,
+				Set:      settingsASControl(settingsASApplyPictures),
+				Actions:  []string{settingsActToggle},
+				Validate: settingsEditSwitchValue,
+			},
+			settingsASNoticeKey: {
+				Right:    settingsRightChangeInfo,
+				Set:      settingsASNoticePress,
+				Actions:  []string{settingsActToggle},
+				Validate: settingsEditSwitchValue,
+			},
+		},
+	})
+}
+
+// settingsASStaffGroup reports whether the group is a Staff Group. A read that fails counts as one.
+func settingsASStaffGroup(chatID int64) bool {
+	row, err := settingsASStaffLookup(chatID)
+	return err != nil || row != nil
+}
+
+// settingsASReadState reads what the page shows. A read error is returned.
+func settingsASReadState(ctx context.Context, chatID int64) (settingsASState, error) {
+	switches, err := aispamSettingsRead(ctx, chatID)
+	if err != nil {
+		return settingsASState{}, err
+	}
+	state := settingsASState{
+		Mode:           switches.Mode(),
+		Pictures:       switches.DeleteImages,
+		Improve:        switches.Improve,
+		Available:      aispamConfigured(),
+		ImageAvailable: raidAIImageConfigured(),
+		NoNotice:       settingsASStaffGroup(chatID),
+	}
+	state.NoLog = state.Mode == aispam.ModePractice && !aispamPracticeLog(ctx, chatID)
+	// The figures are only shown: without them the page still opens, so the filter can be turned off.
+	if state.Week, err = aispamCounts(ctx, chatID, time.Now().Add(-aispamCountsSince)); err != nil {
+		log.Warnf("[Settings] AI spam figures of chat %d could not be read: %s", chatID, escalationErrClass(err))
+		state.WeekUnknown = true
+	}
+	if state.NoNotice {
+		return state, nil
+	}
+	msgs, err := settingsMsgRead(ctx, chatID)
+	if err != nil {
+		return settingsASState{}, err
+	}
+	state.Notice = !msgs.Resolve(eventmsg.EventAISpam, eventmsg.DestGroup).Silent
+	return state, nil
+}
+
+func settingsASOpen(p *settingsPress, notice string) (settingsScreen, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
+	defer cancel()
+	state, err := settingsASReadState(ctx, p.group.Id)
+	if err != nil {
+		return settingsScreen{}, err
+	}
+	return renderSettingsAISpam(p.view(), state, notice), nil
+}
+
+// renderSettingsAISpam draws the page: the state lines (no notice line or toggle in a Staff Group)
+// and last week, what the picture switch and Help improve do and what stands in the way; then the
+// mode row, the toggles and Back to the Switches page. The mode row is left out when the filter
+// cannot run on this bot and is off.
+func renderSettingsAISpam(v settingsView, s settingsASState, notice string) settingsScreen {
+	line := func(key string, on bool) string {
+		return settingsText(v.Tr, key, i18n.TranslationParams{"state": settingsStateWord(v.Tr, on)})
+	}
+	body := []string{
+		settingsText(v.Tr, "settings_as_line_mode", i18n.TranslationParams{"state": settingsText(v.Tr, settingsSwAIModes[s.Mode].word)}),
+		line("settings_as_line_pictures", s.Pictures),
+	}
+	if !s.NoNotice {
+		body = append(body, line("settings_msg_line_notice", s.Notice))
+	}
+	week := i18n.TranslationParams{"deleted": s.Week.Deleted, "corrected": s.Week.Overturned, "practice": s.Week.Practice}
+	if s.WeekUnknown {
+		week = i18n.TranslationParams{
+			"deleted": settingsUnknownState, "corrected": settingsUnknownState, "practice": settingsUnknownState,
+		}
+	}
+	body = append(body,
+		line("settings_as_line_improve", s.Improve),
+		settingsText(v.Tr, "settings_as_line_week", week),
+		"", settingsText(v.Tr, "settings_as_hint"),
+		"", settingsText(v.Tr, "settings_as_improve_text"))
+	if !s.Available {
+		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_sw_ai_unavailable"))
+	}
+	if s.NoLog {
+		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_as_practice_no_log"))
+	}
+	if !s.ImageAvailable {
+		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_as_no_provider"))
+	}
+
+	k := newSettingsKeyboard(v)
+	if s.Available || s.Mode != aispam.ModeOff {
+		var row []gotgbot.InlineKeyboardButton
+		for _, mode := range []aispam.Mode{aispam.ModeOff, aispam.ModePractice, aispam.ModeOn} {
+			label := settingsText(v.Tr, settingsSwAIModes[mode].word)
+			if mode == s.Mode {
+				label = settingsSelectedPrefix + label
+			}
+			if button, ok := k.button(label, map[string]string{
+				"a": settingsActSet, "p": settingsPageAISpam, "t": settingsASModeKey, "v": strconv.Itoa(int(mode)),
+			}); ok {
+				row = append(row, button)
+			}
+		}
+		k.row(row...)
+	}
+	toggle := func(control, key string, on bool) {
+		label := settingsText(v.Tr, key, i18n.TranslationParams{"state": settingsStateIcon(on)})
+		k.row(settingsToggleButton(k, settingsPageAISpam, control, label, on)...)
+	}
+	toggle(settingsASPicturesKey, "settings_btn_as_pictures", s.Pictures)
+	if !s.NoNotice {
+		toggle(settingsASNoticeKey, "settings_btn_msg_notice", s.Notice)
+	}
+	toggle(settingsASImproveKey, "settings_btn_as_improve", s.Improve)
+	k.navRowBack(false, map[string]string{"a": settingsActOpen, "p": settingsPageSwitches})
+	return k.screen(settingsCompose(v, "settings_page_aispam", body, notice, false))
+}
+
+// settingsASModePress sets the mode through the functions /aispam uses. A refusal is the press's one
+// answer, an alert, and the page is redrawn from the stored row; a press of the stored mode writes
+// nothing.
+func settingsASModePress(p *settingsPress, value string) *settingsScreen {
+	if !p.private {
+		p.answer(settingsText(p.tr, "common_callback_invalid_request"), true)
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
+	defer cancel()
+	state, err := settingsASReadState(ctx, p.group.Id)
+	mode := aispam.Mode(value[0] - '0')
+	notice := ""
+	if err == nil && mode != state.Mode {
+		var result aispamApplyResult
+		if mode == aispam.ModePractice {
+			result = applyAISpamPractice(ctx, p.group.Id)
+		} else {
+			result = applyAISpamEnabled(ctx, p.group.Id, mode == aispam.ModeOn)
+		}
+		switch result.Outcome {
+		case aispamApplied:
+			state, err = settingsASReadState(ctx, p.group.Id)
+		case aispamNoKey, aispamGloballyDisabled:
+			p.answer(settingsText(p.tr, "settings_sw_ai_unavailable"), true)
+		case aispamNoLogChannel:
+			p.answer(settingsText(p.tr, "settings_as_practice_needs_log"), true)
+		default:
+			notice = settingsNoticeWarn(settingsText(p.tr, result.Key))
+		}
+	}
+	if err != nil {
+		log.Warnf("[Settings] page of chat %d could not be read: %v", p.group.Id, err)
+		p.cannotOpen()
+		return nil
+	}
+	screen := renderSettingsAISpam(p.view(), state, notice)
+	return &screen
+}
+
+// settingsASApplyImprove stores Help improve the spam filter.
+func settingsASApplyImprove(ctx context.Context, p *settingsPress, before settingsASState, on bool) settingsToggleResult[settingsASState] {
+	result := applyAISpamImprove(ctx, p.group.Id, on)
+	if result.Outcome != aispamApplied {
+		return settingsToggleResult[settingsASState]{Key: result.Key}
+	}
+	before.Improve = result.Enabled
+	return settingsToggleResult[settingsASState]{State: before, Stored: true}
+}
+
+// settingsASControl builds the Set of one toggle. A press from a menu in a group is refused before
+// anything is read: the page exists only in private.
+func settingsASControl(
+	apply func(ctx context.Context, p *settingsPress, before settingsASState, on bool) settingsToggleResult[settingsASState],
+) func(*settingsPress, string) *settingsScreen {
+	return func(p *settingsPress, value string) *settingsScreen {
+		if !p.private {
+			p.answer(settingsText(p.tr, "common_callback_invalid_request"), true)
+			return nil
+		}
+		return settingsToggleSet(p, value,
+			func(ctx context.Context) (settingsASState, error) { return settingsASReadState(ctx, p.group.Id) },
+			func(ctx context.Context, before settingsASState, on bool) settingsToggleResult[settingsASState] {
+				return apply(ctx, p, before, on)
+			},
+			func(state settingsASState, notice string) settingsScreen {
+				return renderSettingsAISpam(p.view(), state, notice)
+			})
+	}
+}
+
+// settingsASNoticePress refuses the notice toggle in a Staff Group, where it is not drawn.
+func settingsASNoticePress(p *settingsPress, value string) *settingsScreen {
+	if settingsASStaffGroup(p.group.Id) {
+		p.answer(settingsText(p.tr, "common_callback_invalid_request"), true)
+		return nil
+	}
+	return settingsASControl(settingsASApplyNotice)(p, value)
+}
+
+// settingsASApplyPictures stores the picture switch. Turning it on with no image provider is the
+// press's one answer, the alert, and writes nothing.
+func settingsASApplyPictures(ctx context.Context, p *settingsPress, before settingsASState, on bool) settingsToggleResult[settingsASState] {
+	result := applyAISpamPictures(ctx, p.group.Id, on)
+	switch result.Outcome {
+	case aispamApplied:
+		before.Pictures = result.Enabled
+		return settingsToggleResult[settingsASState]{State: before, Stored: true}
+	case aispamNoImageProvider:
+		p.answer(settingsText(p.tr, result.Key), true)
+		return settingsToggleResult[settingsASState]{State: before, Stored: true}
+	}
+	return settingsToggleResult[settingsASState]{Key: result.Key}
+}
+
+// settingsASApplyNotice stores the notice switch: on is the aispam message not Silent.
+func settingsASApplyNotice(ctx context.Context, p *settingsPress, before settingsASState, on bool) settingsToggleResult[settingsASState] {
+	result := applyEventSilent(ctx, p.group.Id, eventmsg.EventAISpam, !on, p.query.From.Id)
+	if result.Outcome != greetingApplied {
+		return settingsToggleResult[settingsASState]{Key: "common_settings_save_failed"}
+	}
+	if result.Row == nil {
+		return settingsToggleResult[settingsASState]{}
+	}
+	before.Notice = !result.Row.Silent
+	return settingsToggleResult[settingsASState]{State: before, Stored: true}
+}
+
+// settingsASOpenRow is the Switches page's door to the page; it names the filter's mode.
+func settingsASOpenRow(k *settingsKeyboard, mode string) {
+	label := settingsText(k.view.Tr, "settings_btn_sw_aipage", i18n.TranslationParams{"state": mode})
+	if button, ok := k.button(label, map[string]string{
+		"a": settingsActOpen, "p": settingsPageAISpam,
+	}); ok {
+		k.row(button)
+	}
+}

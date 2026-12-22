@@ -26,6 +26,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lockdown"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/memberreq"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
@@ -1019,6 +1020,7 @@ func (moduleStruct) leftMember(bot *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	clearRecentJoinProcessing(chat.Id, leftMember.Id)
+	newcomerLeft(chat.Id, leftMember.Id)
 
 	// A detected leave (a kick, a ban, a member leaving) ends the member's requirement episode,
 	// so a kicked member who rejoins is checked again (D-07, D-14). A failure is logged by IDs and
@@ -1120,6 +1122,7 @@ func membershipDepsForJoin(bot *gotgbot.Bot, chat *gotgbot.Chat, threadID int64,
 		},
 		Reset: func(user gotgbot.User) {
 			memberReqJoinReset(bot, chat, user, joinDate)
+			newcomerJoined(chat.Id, chat.Type, user, joinDate)
 		},
 	}
 }
@@ -1179,6 +1182,7 @@ func (moduleStruct) cleanService(bot *gotgbot.Bot, ctx *ext.Context) error {
 		forgetCtx, forgetCancel := context.WithTimeout(tracing.UpdateContext(ctx), chatForgetTimeout)
 		chatForgetMemberAt(forgetCtx, chat.Id, left.Id, msg.Date)
 		forgetCancel()
+		newcomerLeft(chat.Id, left.Id)
 	}
 
 	// The service message is deleted only now, after the join was processed, by the group's
@@ -1388,7 +1392,17 @@ func (m moduleStruct) joinRequestHandler(b *gotgbot.Bot, ctx *ext.Context) error
 			}
 		}
 	case "ban":
-		if _, err = chat.BanMember(b, joinUser.Id, nil); err != nil {
+		_, banErr := chat.BanMember(b, joinUser.Id, nil)
+		if banErr == nil {
+			// Deferred: the record follows the edit and the answer.
+			defer func() {
+				recordModeration(b, byAdmin(ctx, &user, modEntry{
+					Chat: chat, TargetID: joinUser.Id, TargetName: joinUser.FirstName,
+					Action: modrecords.ActionBan, Source: modrecords.SourceCommand,
+				}))
+			}()
+		}
+		if err = banErr; err != nil {
 			if helpers.IsExpectedTelegramError(err) {
 				log.Debugf("[Greetings] Expected error banning user %d in chat %d: %v", joinUser.Id, chat.Id, err)
 			} else {

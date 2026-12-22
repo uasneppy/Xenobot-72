@@ -23,6 +23,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
@@ -403,8 +404,7 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 
 		if len(floodCrc.messageIDs) <= 3 {
 			for _, i := range floodCrc.messageIDs {
-				err := helpers.DeleteMessageWithErrorHandling(b, chatId, i)
-				recordError(err, i)
+				recordError(floodDelete(b, ctx, msg, i), i)
 			}
 		} else {
 			sem := make(chan struct{}, maxConcurrentMsgDeletions)
@@ -419,8 +419,7 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 					defer func() { <-sem }()
 					defer error_handling.RecoverFromPanic("floodMsgDelete", "antiflood")
 
-					err := helpers.DeleteMessageWithErrorHandling(b, chatId, messageId)
-					recordError(err, messageId)
+					recordError(floodDelete(b, ctx, msg, messageId), messageId)
 				}(msgId)
 			}
 
@@ -431,7 +430,7 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 			log.Warnf("[Antiflood] Some flood messages could not be deleted (may be too old): %v", firstError)
 		}
 	} else {
-		_ = helpers.DeleteMessageWithErrorHandling(b, chatId, msg.MessageId)
+		_, _ = modDeleteItem(b, ctx, msg)
 	}
 
 	p = escalate(tracing.UpdateContext(ctx), b, chatId, userId, "flood", p)
@@ -442,9 +441,18 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 	if !notice {
 		return ext.ContinueGroups
 	}
-	if err := floodNotice(b, chat, msg, tr, user, applied, flood.Limit, floodCrc.messageCount, rows); err != nil {
-		log.Error(err)
-		return err
+	noticeErr := floodNotice(b, chat, msg, tr, user, applied, flood.Limit, floodCrc.messageCount, rows)
+	// A notice is also due for an inert action, which applied nothing and is not recorded.
+	if autoActionEffective(applied.Action, applied.Secs) {
+		recordModeration(b, modEntry{
+			Chat: chat, TargetID: userId, TargetIsChat: !user.IsUser(), TargetName: user.Name(),
+			ActorKind: modrecords.ActorRule, Action: modActionOf(applied), Source: modrecords.SourceFlood,
+			Until: applied.Until,
+		})
+	}
+	if noticeErr != nil {
+		log.Error(noticeErr)
+		return noticeErr
 	}
 	return ext.ContinueGroups
 }
@@ -922,6 +930,21 @@ func LoadAntiflood(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandler(helpers.NewBotCommand("flood", antifloodModule.flood))
 	helpers.AddCmdToDisableable("flood")
 	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, antifloodModule.checkFlood), antifloodModule.handlerGroup)
+}
+
+// floodDelete deletes one message of a flood burst: msg, which made it, or an earlier one. An album,
+// of which the counter holds the first item only, goes whole.
+func floodDelete(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message, messageID int64) error {
+	if messageID == msg.MessageId {
+		_, err := modDeleteItem(b, ctx, msg)
+		return err
+	}
+	chatID := msg.Chat.Id
+	if sender := msg.GetSender(); sender != nil {
+		newcomerUnclean(chatID, sender.Id(), messageID) // an earlier message of the burst had passed
+	}
+	it := modItem{chatID: chatID, msgID: messageID, group: modAlbumOf(chatID, messageID)}
+	return modRemove(b, it, modDeleteSingle(b, chatID, messageID), nil).err
 }
 
 // antifloodAlbumWindow is how long the later items of one album are recognised as part of it,

@@ -127,8 +127,7 @@ func aispamNoticePaced(ctx context.Context, call func(context.Context) error) er
 // the private copy is capped too) and an admission gate of the two caps; both sends go through the notice's
 // pacer on the pool's context. It returns at once when the pool was cancelled by the shutdown, and a send
 // error is logged at Debug by chat and user IDs and the Telegram code only.
-func postAISpamNotice(task aispamTask) {
-	poolCtx := aispamContext()
+func postAISpamNotice(poolCtx context.Context, task aispamTask) {
 	if poolCtx.Err() != nil {
 		return
 	}

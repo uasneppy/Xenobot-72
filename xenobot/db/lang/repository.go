@@ -85,6 +85,12 @@ func getCachedLanguage(ctx context.Context, key string, model any, idColumn stri
 	return language
 }
 
+// GetUserLanguage returns a user's own language by their ID, for a private message sent from a
+// group update. A missing row or a failed read is uk.
+func GetUserLanguage(ctx context.Context, userID int64) string {
+	return getUserLanguageContext(ctx, userID)
+}
+
 // LoadGroupLanguageContext returns a group's language by its chat ID through the same cached
 // chat_lang read the bot's own group updates make, but returns the read error instead of
 // hiding it behind uk and creates no row. A missing row or an empty value reads uk, the bot's

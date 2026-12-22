@@ -136,8 +136,8 @@ func TestSettingsMreqChannelStatus(t *testing.T) {
 				t.Errorf("the page %q lacks the block %q", text, block)
 			}
 			settingsMreqWantPage(t, text, settingsMreqChannelOn(), true, false)
-			if rows := len(keyboard); rows != 6 {
-				t.Errorf("the page has %d rows, want 6", rows)
+			if rows := len(keyboard); rows != 7 {
+				t.Errorf("the page has %d rows, want 7", rows)
 			}
 			if strings.Contains(text, strconv.FormatInt(channel, 10)) {
 				t.Errorf("the page %q names the linked channel's ID", text)
@@ -589,7 +589,7 @@ func TestSettingsMreqOpenCost(t *testing.T) {
 		if took := time.Since(began); took > 3*time.Second {
 			t.Errorf("the draw took %s, want about the 300 ms bound", took)
 		}
-		if !strings.Contains(text, settingsMreqHereLine("❔ ", "settings_mreq_here_unknown")) || len(keyboard) != 6 {
+		if !strings.Contains(text, settingsMreqHereLine("❔ ", "settings_mreq_here_unknown")) || len(keyboard) != 7 {
 			t.Errorf("the page %q (%d rows) does not draw the unknown line on the full page", text, len(keyboard))
 		}
 		if mreqMemberCalls(env.memberReqEnv, channel, staffTestBotID) != 0 {
@@ -655,8 +655,8 @@ func TestSettingsMreqBasicGroup(t *testing.T) {
 			if strings.Contains(text, staffMarker("settings_mreq_here_nolink")) {
 				t.Errorf("a basic group shows the channel line: %q", text)
 			}
-			if got := settingsMreqRowWidths(keyboard); !settingsMreqSameInts(got, []int{2, 2, 2, 2, 2, 2}) {
-				t.Errorf("rows = %v, want the six rows", got)
+			if got := settingsMreqRowWidths(keyboard); !settingsMreqSameInts(got, []int{2, 2, 2, 2, 2, 1, 2}) {
+				t.Errorf("rows = %v, want the seven rows", got)
 			}
 			wantChats := 0
 			if private {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -12,6 +14,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
@@ -83,6 +86,7 @@ var (
 	followupDroppedCount  atomic.Int64
 	followupDeferredCount atomic.Int64
 	followupFailedCount   atomic.Int64
+	followupSilentCount   atomic.Int64
 )
 
 const (
@@ -95,6 +99,9 @@ const (
 
 	followupDayLayout  = "2006-01-02"
 	followupDayKeyForm = "20060102"
+
+	// followupRoomLines is how many of the topic's latest logged messages a follow-up request reads.
+	followupRoomLines = 16
 )
 
 // followupGateScript checks the day's cap and takes the gap in one step. KEYS: the gap, the day counter.
@@ -111,8 +118,9 @@ return 1
 // last restart, no text and no ID.
 func followupStatsSection() string {
 	return fmt.Sprintf(
-		"\n    <b>Follow-ups:</b> sent %d, dropped %d, deferred %d, failed %d",
-		followupSentCount.Load(), followupDroppedCount.Load(), followupDeferredCount.Load(), followupFailedCount.Load(),
+		"\n    <b>Follow-ups:</b> sent %d, silent %d, dropped %d, deferred %d, failed %d",
+		followupSentCount.Load(), followupSilentCount.Load(), followupDroppedCount.Load(), followupDeferredCount.Load(),
+		followupFailedCount.Load(),
 	)
 }
 
@@ -253,6 +261,8 @@ const (
 	followupRetry
 	// followupSent means the line was posted and the row completed.
 	followupSent
+	// followupSilent means the model read the topic and chose to say nothing; the row was taken.
+	followupSilent
 )
 
 // followupVerdict is a step's answer. gapBack gives the 30 minute gap back when nothing was said.
@@ -476,9 +486,45 @@ func (r *followupRun) checkBreakerAndBudgets() followupVerdict {
 	return followupVerdict{}
 }
 
+// room is the latest lines of the plan's topic, oldest first, whatever their age (a follow-up comes a day
+// or more after the talk), each with its day in the group's zone and whether the planning member wrote it.
+// The message the plan came from is left out: it says nothing about how it went. They are for the request
+// alone, read only while the owner's Message log switch, read fresh, is on; an unreadable switch counts as
+// off and a failed read as an empty topic. A line forgotten (/forgetme, a leave, /aiforget) or
+// lexguard-blocked is left out, and a marker that cannot be read leaves the lines out.
+func (r *followupRun) room() []chatprompt.RoomLine {
+	conv, err := chatMemorySettingsFresh(r.ctx, r.row.ChatID)
+	if err != nil || !conv.LogEnabled {
+		return nil
+	}
+	entries, err := chatLogRecentThreadWithin(r.ctx, r.client, r.row.ChatID, r.row.ThreadID, math.MaxInt64, followupRoomLines, 0)
+	if err != nil {
+		log.WithFields(r.fields()).Debugf("[Followup] the topic's messages could not be read: %s", chatRedisErrClass(err))
+		return nil
+	}
+	kept, ok := chatSummaryCheckInputMarkers(r.ctx, r.client, r.row.ChatID, entries, true)
+	if !ok {
+		return nil
+	}
+	lines := make([]chatprompt.RoomLine, 0, len(kept))
+	for _, entry := range kept {
+		text := strings.TrimSpace(entry.Media + " " + entry.Text)
+		if entry.MessageID == r.row.MessageID || text == "" || lexguard.CheckAny(entry.Name, text).Blocked {
+			continue
+		}
+		l := chatprompt.RoomLine{Turn: chatprompt.Turn{Name: entry.Name, Text: text}, Author: entry.UserID == r.row.UserID}
+		if entry.At > 0 {
+			l.Day = time.Unix(entry.At, 0).In(r.loc).Format(followupDayLayout)
+		}
+		lines = append(lines, l)
+	}
+	return lines
+}
+
 // request builds the one provider request: the shared persona text, the group's usual dynamic block with
-// the follow-up instruction, and the plan as an untrusted note.
-func (r *followupRun) request() chatRequest {
+// the follow-up instruction, and the plan as an untrusted note. With room lines it also carries them and
+// offers silence.
+func (r *followupRun) request(room []chatprompt.RoomLine) chatRequest {
 	code, language := chatLanguageName(r.ctx, r.row.ChatID)
 	replyLanguage := chatprompt.ReplyLanguageName(code, language)
 	title := ""
@@ -487,13 +533,17 @@ func (r *followupRun) request() chatRequest {
 	}
 	voice := chatVoiceOf(r.ctx, r.row.ChatID, r.row.ThreadID)
 	today := r.local().Format(followupDayLayout)
-	user := chatprompt.FollowupUser(r.row.What, r.row.EventOn, today)
+	user := chatprompt.FollowupRoomUser(r.row.What, r.row.EventOn, today, room)
+	dynamic := chatprompt.FollowupDynamic
+	if len(room) > 0 {
+		dynamic = chatprompt.FollowupRoomDynamic
+	}
 	if reminder := chatprompt.ReplyLanguageReminder(replyLanguage); reminder != "" {
 		user += "\n\n" + reminder
 	}
 	return chatRequest{
 		Static: chatprompt.StaticFor(code),
-		Dynamic: chatprompt.FollowupDynamic(chatprompt.Chat{
+		Dynamic: dynamic(chatprompt.Chat{
 			Title: title, Language: language, Date: today, BotUsername: r.b.Username,
 			Tone: voice.Tone, Card: voice.Card, ReplyLanguage: replyLanguage,
 		}),
@@ -504,10 +554,12 @@ func (r *followupRun) request() chatRequest {
 
 // ask makes the one provider call and returns the line to post. A provider error, a refusal and a cut-off
 // call give the row back (counted, except for a shutdown); a model that chose to write nothing ends the row
-// without a failure. None of it counts toward the group's breaker.
+// without a failure, and so does the silence the model was offered. None of it counts toward the group's
+// breaker.
 func (r *followupRun) ask() (string, followupVerdict) {
-	req := r.request()
-	answer, err := chatConverse(r.ctx, r.root, chatCall{Lane: "followup", ChatID: r.row.ChatID}, r.conv.Provider, req)
+	room := r.room()
+	req := r.request(room)
+	answer, err := chatConverse(r.ctx, r.root, chatCall{Lane: aiusage.LaneFollowup, ChatID: r.row.ChatID}, r.conv.Provider, req)
 	if err != nil {
 		if r.root.Err() != nil {
 			return "", r.shutdown()
@@ -519,11 +571,15 @@ func (r *followupRun) ask() (string, followupVerdict) {
 		return "", followupVerdict{end: followupRetry, gapBack: true, why: "refused"}
 	}
 	text := chatFilterReplyMax(answer.Text, chatprompt.ChimeMaxRunes)
+	offered := len(room) > 0
+	if offered && (chatIsSilenceReply(answer.Text) || chatIsSilenceReply(text)) {
+		return "", r.silence()
+	}
 	if text == "" {
 		return "", followupVerdict{end: followupDrop, gapBack: true, why: "nothing to say"}
 	}
 	guarded, _, guardStatus := chatGuardEnforce(r.ctx, r.root, chatGuardSpec[string]{
-		Lane:     "followup",
+		Lane:     aiusage.LaneFollowup,
 		ChatID:   r.row.ChatID,
 		Provider: r.conv.Provider,
 		Req:      req,
@@ -539,7 +595,35 @@ func (r *followupRun) ask() (string, followupVerdict) {
 	if guardStatus != chatGuardOK {
 		return "", followupVerdict{end: followupDrop, gapBack: true, why: "lexical guard"}
 	}
+	if offered && chatIsSilenceReply(guarded) {
+		return "", r.silence()
+	}
 	return guarded, followupVerdict{}
+}
+
+// silence takes the row as a sent follow-up does, so it is never asked again, and says nothing: no line, no
+// transcript turn, no day count, and the quiet period is given back.
+func (r *followupRun) silence() followupVerdict {
+	if v := r.take(); v.end != followupGo {
+		return v
+	}
+	return followupVerdict{end: followupSilent, gapBack: true, why: "silent"}
+}
+
+// take deletes the row right before what cannot be undone, and reports how the row ended if it could not.
+func (r *followupRun) take() followupVerdict {
+	record, cancel := followupRecordContext(r.ctx)
+	taken, err := followupTake(record, r.row.ID, r.token)
+	cancel()
+	switch {
+	case err != nil:
+		log.WithFields(r.fields()).Warn("[Followup] the row could not be taken for the send")
+		return followupVerdict{end: followupDefer, due: followupNow().Add(followupBusyWait), gapBack: true, why: "take failed"}
+	case !taken:
+		return followupVerdict{end: followupGone, why: "no longer held"}
+	}
+	r.taken = true
+	return followupVerdict{}
 }
 
 // deliver takes the row and posts the line as a reply to the member's own message. The take deletes the row
@@ -556,17 +640,9 @@ func (r *followupRun) deliver(text string) followupVerdict {
 	if v := r.checkForgotten(); v.end != followupGo {
 		return v
 	}
-	record, cancel := followupRecordContext(r.ctx)
-	taken, err := followupTake(record, r.row.ID, r.token)
-	cancel()
-	switch {
-	case err != nil:
-		log.WithFields(r.fields()).Warn("[Followup] the row could not be taken for the send")
-		return followupVerdict{end: followupDefer, due: followupNow().Add(followupBusyWait), gapBack: true, why: "take failed"}
-	case !taken:
-		return followupVerdict{end: followupGone, why: "no longer held"}
+	if v := r.take(); v.end != followupGo {
+		return v
 	}
-	r.taken = true
 	job := chatJob{bot: r.b, chatID: r.row.ChatID, userID: r.row.UserID, messageID: r.row.MessageID, threadID: r.row.ThreadID}
 	sent, err := chatSendReply(r.ctx, r.b, job, text)
 	switch {
@@ -635,6 +711,8 @@ func (r *followupRun) finish(v followupVerdict) {
 		followupDroppedCount.Add(1)
 	case followupGone:
 		followupDroppedCount.Add(1)
+	case followupSilent:
+		followupSilentCount.Add(1)
 	case followupDefer:
 		if r.taken {
 			err = r.restore(record, v.due)

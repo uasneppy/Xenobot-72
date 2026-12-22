@@ -646,12 +646,18 @@ func startStaffUndoRun(
 		Group: func(ctx context.Context, i int, pass *staffOwnerPass) staffGroupResult {
 			return runStaffUndoInGroup(ctx, b, card, a, targets[i], pass)
 		},
-		AfterGroup: func(ctx context.Context, _ int, res staffGroupResult) {
+		AfterGroup: func(ctx context.Context, i int, res staffGroupResult) {
 			if err := staff.SaveUndoResult(a.ID, staffResultRow(res)); err != nil {
 				log.Errorf("[StaffActions] save undo result of group %d for action %d: %v", res.Link.GroupChatID, a.ID, err)
 			}
 			// The post comes after the record write and never changes the result.
 			if res.Outcome == staffOutcomeDone {
+				// A restored ban or restriction ends when the recorded one did.
+				prior, err := staffPriorFromRow(targets[i].Row)
+				if err != nil {
+					log.Warnf("[StaffActions] undo of action %d: %v", a.ID, err)
+				}
+				recordStaffAction(b, card, res, prior.Until)
 				postStaffUndoLog(ctx, b, card, a, res.Link)
 			}
 		},

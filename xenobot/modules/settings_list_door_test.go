@@ -132,8 +132,8 @@ func TestSettingsListDoorOneStep(t *testing.T) {
 		t.Errorf("the saved page has an already line for a repeat:\n%s", page)
 	}
 	saved := staffKeyboardOf(sent[len(sent)-1].Params["reply_markup"])
-	if got := settingsListRowWidths(saved); fmt.Sprint(got) != fmt.Sprint([]int{3, 2, 2}) {
-		t.Errorf("saved page rows = %v, want the delete row, [Add | Action] and the navigation row", got)
+	if got := settingsListRowWidths(saved); fmt.Sprint(got) != fmt.Sprint([]int{3, 1, 2, 2}) {
+		t.Errorf("saved page rows = %v, want the delete row, the switch, [Add | Action] and the navigation row", got)
 	}
 	if _, ok := settingsButtonByMarker(saved, "settings_btn_bl_add"); !ok {
 		t.Errorf("the saved page has no Add button: %+v", saved)
@@ -152,8 +152,8 @@ func TestSettingsListDoorOneStep(t *testing.T) {
 		settingsListCleanup(t, chat.Id)
 		empty := settingsBlacklistOpenMenu(env, chat)
 		_, emptyKeyboard := empty.last()
-		if got := settingsListRowWidths(emptyKeyboard); fmt.Sprint(got) != fmt.Sprint([]int{1, 2}) {
-			t.Errorf("empty list rows = %v, want [Add] and the navigation row", got)
+		if got := settingsListRowWidths(emptyKeyboard); fmt.Sprint(got) != fmt.Sprint([]int{1, 1, 2}) {
+			t.Errorf("empty list rows = %v, want the switch, [Add] and the navigation row", got)
 		}
 	})
 }

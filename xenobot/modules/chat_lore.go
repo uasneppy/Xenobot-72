@@ -14,6 +14,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
@@ -284,6 +285,15 @@ func chatLoreSwitchesOn(ctx context.Context, chatID int64,
 	return err == nil && pres.LoreEnabled
 }
 
+// chatLoreParse reads the answer the run asked for: the lore alone, or the lore and the group slang.
+func chatLoreParse(run chatLoreRun, text string) ([]string, []chatprompt.SlangTerm, bool) {
+	if run.slang {
+		return chatprompt.ParseLoreSlangJSON(text)
+	}
+	lore, ok := chatprompt.ParseLoreJSON(text)
+	return lore, nil, ok
+}
+
 // chatLoreAcceptItems is the module's last filter over the writer's list, after the strict parse: an item
 // with a link, an @handle, an angle bracket or a long number, one that names a member (a whole-word match of
 // a first name of anyone in the group's log) or one that reads as an instruction to the bot is dropped,
@@ -291,22 +301,26 @@ func chatLoreSwitchesOn(ctx context.Context, chatID int64,
 func chatLoreAcceptItems(items, names []string) []string {
 	kept := make([]string, 0, len(items))
 	for _, item := range items {
-		cleaned := membermem.Clean(item)
-		if cleaned == "" || cleaned != item || chatSanitizeText(cleaned) != cleaned || strings.ContainsAny(cleaned, "@<>") {
-			continue
+		if chatLoreAcceptable(item, names) {
+			kept = append(kept, item)
 		}
-		if len(chatMemoryDigits.FindAllString(cleaned, -1)) >= 7 {
-			continue
-		}
-		if chatLoreNamesMember(cleaned, names) || chatLoreInstructionPattern.MatchString(cleaned) {
-			continue
-		}
-		if lexguard.Check(cleaned).Blocked {
-			continue
-		}
-		kept = append(kept, cleaned)
 	}
 	return grouplore.Normalize(kept)
+}
+
+// chatLoreAcceptable reports whether one text the writer returned may be kept (see chatLoreAcceptItems).
+func chatLoreAcceptable(item string, names []string) bool {
+	cleaned := membermem.Clean(item)
+	if cleaned == "" || cleaned != item || chatSanitizeText(cleaned) != cleaned || strings.ContainsAny(cleaned, "@<>") {
+		return false
+	}
+	if len(chatMemoryDigits.FindAllString(cleaned, -1)) >= 7 {
+		return false
+	}
+	if chatLoreNamesMember(cleaned, names) || chatLoreInstructionPattern.MatchString(cleaned) {
+		return false
+	}
+	return !lexguard.Check(cleaned).Blocked
 }
 
 // chatLoreNamesMember reports whether item holds one of the names (of at least two runes) as a whole word.
@@ -400,6 +414,8 @@ func chatLoreTurns(entries []chatLogEntry) []chatprompt.Turn {
 // it covers, the request and the first names of the whole log ring to keep out of the result.
 type chatLoreRun struct {
 	existing  grouplore.Lore
+	// slang is true when the request asks for group slang too.
+	slang     bool
 	highestID int64
 	request   chatRequest
 	names     []string
@@ -453,7 +469,13 @@ func chatLorePrepare(ctx context.Context, client *redis.Client, task chatLoreTas
 		User:      chatprompt.LoreUser(chatFilterLexClean(existing.Items), turns),
 		MaxTokens: chatprompt.LoreMaxTokens,
 	}
-	return chatLoreRun{existing: existing, highestID: highestID, request: request, names: names}, true
+	wantSlang := chatSlangWanted(ctx, task.chatID)
+	if wantSlang {
+		request.Static = chatprompt.LoreSlangStatic()
+		request.User = chatprompt.LoreSlangUser(chatFilterLexClean(existing.Items), turns)
+		request.MaxTokens = chatprompt.LoreSlangMaxTokens
+	}
+	return chatLoreRun{existing: existing, slang: wantSlang, highestID: highestID, request: request, names: names}, true
 }
 
 // chatLoreProcessTask updates one group's lore: the cheap guards first (no provider call before all of them
@@ -490,7 +512,7 @@ func chatLoreProcessTask(task chatLoreTask) {
 		return
 	}
 	existing := run.existing
-	answer, err := chatConverse(ctx, root, chatCall{Lane: "lore", ChatID: task.chatID}, task.provider, run.request)
+	answer, err := chatConverse(ctx, root, chatCall{Lane: aiusage.LaneLore, ChatID: task.chatID}, task.provider, run.request)
 	if err != nil {
 		if root.Err() != nil || ctx.Err() != nil {
 			chatLoreShedCount.Add(1)
@@ -504,7 +526,7 @@ func chatLoreProcessTask(task chatLoreTask) {
 		chatLoreUnchangedCount.Add(1)
 		return
 	}
-	parsed, ok := chatprompt.ParseLoreJSON(answer.Text)
+	parsed, terms, ok := chatLoreParse(run, answer.Text)
 	if !ok {
 		chatLoreFailedCount.Add(1)
 		log.WithFields(fields).Debug("[Chat] the lore update was not a lore object")
@@ -525,6 +547,10 @@ func chatLoreProcessTask(task chatLoreTask) {
 		chatLoreFailedCount.Add(1)
 		log.WithFields(fields).Warn("[Chat] the group lore could not be written")
 		return
+	}
+	if applied && len(terms) > 0 {
+		// Only after the lore write held: a Clear or an Off that stopped the lore stops the slang too.
+		chatSlangPropose(ctx, task.chatID, terms, run.names)
 	}
 	switch {
 	case !applied:

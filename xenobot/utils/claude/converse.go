@@ -194,7 +194,7 @@ func (c *Client) Converse(ctx context.Context, in ConverseRequest) (*Reply, erro
 		return nil, ErrInvalidModel
 	}
 	if in.MaxTokens <= 0 || strings.TrimSpace(in.Static) == "" || strings.TrimSpace(in.User) == "" {
-		return nil, errors.New("claude: incomplete conversation request")
+		return nil, notSent(errors.New("claude: incomplete conversation request"))
 	}
 	for _, a := range in.Attachments {
 		if !converseAttachmentSupported(a) {
@@ -204,7 +204,7 @@ func (c *Client) Converse(ctx context.Context, in ConverseRequest) (*Reply, erro
 
 	payload, err := json.Marshal(buildConverseBody(c.Model, in))
 	if err != nil {
-		return nil, errors.New("claude: encode request")
+		return nil, notSent(errors.New("claude: encode request"))
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, ConverseTimeout)
@@ -221,7 +221,8 @@ func (c *Client) Converse(ctx context.Context, in ConverseRequest) (*Reply, erro
 	if err != nil {
 		return nil, err
 	}
-	return parseConverseReply(body)
+	reply, err := parseConverseReply(body)
+	return reply, withUsage(body, err)
 }
 
 type converseResponse struct {

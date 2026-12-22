@@ -154,12 +154,15 @@ func CanBotDelete(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat) bool {
 	if chat == nil {
 		return false
 	}
+	can, _ := BotDeleteRight(b, chat)
+	return can
+}
 
+// BotDeleteRight reports whether the bot may delete messages in chat; known is false when its own
+// record could not be read.
+func BotDeleteRight(b *gotgbot.Bot, chat *gotgbot.Chat) (can, known bool) {
 	botMember, ok := getUserMemberWithCache(b, chat, b.Id, "canBotDelete")
-	if !ok {
-		return false
-	}
-	return botMember.CanDeleteMessages
+	return ok && botMember.CanDeleteMessages, ok
 }
 
 func CanBotInvite(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat) bool {

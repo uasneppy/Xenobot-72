@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -211,25 +212,29 @@ func SetChunkEmbedding(ctx context.Context, chatID, chunkID int64, v models.Vect
 	return nil
 }
 
-// Candidates returns the chat's embedded chunks (a full Dim embedding), ordered by document
-// and sequence. Chunks still waiting for their embedding are left out.
-func Candidates(ctx context.Context, chatID int64) ([]Chunk, error) {
+// All returns every chunk of the chat in document order, the ones still waiting for an embedding
+// included.
+func All(ctx context.Context, chatID int64) ([]Chunk, error) {
 	if db.DB == nil {
 		return nil, xenoerrors.Wrap(errNoDatabase, "read knowledge chunks")
 	}
-	var rows []models.ChatKBChunk
-	err := db.DB.WithContext(ctx).Where("chat_id = ?", chatID).Order("doc_id ASC, seq ASC").Find(&rows).Error
+	var chunks []Chunk
+	err := db.DB.WithContext(ctx).Model(&models.ChatKBChunk{}).
+		Where("chat_id = ?", chatID).Order("doc_id ASC, seq ASC").Scan(&chunks).Error
 	if err != nil {
 		return nil, xenoerrors.Wrapf(err, "read the knowledge chunks of chat %d", chatID)
 	}
-	out := make([]Chunk, 0, len(rows))
-	for _, r := range rows {
-		if len(r.Embedding) != recall.Dim {
-			continue
-		}
-		out = append(out, Chunk{ID: r.ID, DocID: r.DocID, Seq: r.Seq, Text: r.Text, Embedding: r.Embedding})
+	return chunks, nil
+}
+
+// Candidates returns the chat's embedded chunks (a full Dim embedding), ordered by document
+// and sequence. Chunks still waiting for their embedding are left out.
+func Candidates(ctx context.Context, chatID int64) ([]Chunk, error) {
+	chunks, err := All(ctx, chatID)
+	if err != nil {
+		return nil, err
 	}
-	return out, nil
+	return slices.DeleteFunc(chunks, func(c Chunk) bool { return len(c.Embedding) != recall.Dim }), nil
 }
 
 // PendingChunk is a stored chunk that still waits for its embedding.

@@ -24,6 +24,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/featherless"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/gemini"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/jev"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/logredact"
 )
 
@@ -228,9 +229,11 @@ type Config struct {
 	// AI spam filter (TypeSafe Jev). EnableAISpam is the global AI kill switch: when
 	// false it stops /aispam, every raid AI check, text (TypeSafe) and image
 	// (Anthropic Claude) alike, and the AI spam-name rule of the member
-	// requirements. The text feature is inert without TypeSafeAPIKey.
+	// requirements. The text feature is inert without TypeSafeAPIKey. AISpamModel
+	// (AISPAM_MODEL, default jev-latest) is the model version of every TypeSafe call.
 	EnableAISpam   bool
 	TypeSafeAPIKey string
+	AISpamModel    string
 
 	// Image checks of the AI raid trigger and the AI spam-name rule of the member
 	// requirements, through the Anthropic API or Featherless AI. The feature is
@@ -484,7 +487,7 @@ func LoadConfig() (*Config, error) {
 
 	cfg := &Config{
 		BotToken:    os.Getenv("BOT_TOKEN"),
-		BotVersion:  "3.9.4",
+		BotVersion:  "4.0.0",
 		ApiServer:   os.Getenv("API_SERVER"),
 		WorkingMode: "worker",
 		Debug:       typeConvertor{str: os.Getenv("DEBUG")}.Bool(),
@@ -544,6 +547,7 @@ func LoadConfig() (*Config, error) {
 
 		EnableAISpam:   typeConvertor{str: os.Getenv("ENABLE_AISPAM")}.Bool(),
 		TypeSafeAPIKey: os.Getenv("TYPESAFE_API_KEY"),
+		AISpamModel:    os.Getenv("AISPAM_MODEL"),
 
 		AnthropicAPIKey:      os.Getenv("ANTHROPIC_API_KEY"),
 		AnthropicModel:       os.Getenv("ANTHROPIC_MODEL"),
@@ -696,6 +700,8 @@ func (cfg *Config) setDefaults() {
 		cfg.EnableAISpam = true
 	}
 
+	cfg.AISpamModel = validAISpamModel(cfg.AISpamModel)
+
 	// The model name ends up in a request body, so one that is not a plain
 	// model id is replaced by the default instead of being used.
 	if cfg.AnthropicModel == "" {
@@ -726,6 +732,21 @@ func validChatModel(name, value, def string) string {
 	case !claude.ValidModel(value):
 		log.Warnf("[Config] %s (%d characters) is not a valid model name, using %s", name, utf8.RuneCountInString(value), def)
 		return def
+	}
+	return value
+}
+
+// validAISpamModel returns value, or jev.DefaultModel when value is empty or not a model
+// version. The rejected value is never logged, only its length.
+func validAISpamModel(value string) string {
+	value = strings.TrimSpace(value)
+	switch {
+	case value == "":
+		return jev.DefaultModel
+	case !jev.ValidModel(value):
+		log.Warnf("[Config] AISPAM_MODEL (%d characters) is not a valid model name, using %s",
+			utf8.RuneCountInString(value), jev.DefaultModel)
+		return jev.DefaultModel
 	}
 	return value
 }

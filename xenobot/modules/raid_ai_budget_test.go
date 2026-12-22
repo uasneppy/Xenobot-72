@@ -3,7 +3,6 @@
 package modules
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -261,70 +260,63 @@ func TestRaidAIBudget(t *testing.T) {
 		}
 	})
 
-	t.Run("an album is judged once", func(t *testing.T) {
+	t.Run("every photo of an album is judged", func(t *testing.T) {
+		env := newRaidAIImageEnv(t)
+		env.answerProbability(0.1)
+		member := env.newMembers(1, 2*time.Hour)[0]
+
+		for i := range 10 {
+			env.sendMedia(member, gotgbot.Message{Photo: photoNamed(fmt.Sprintf("clean%d", i)), MediaGroupId: "alb-clean"})
+		}
+		env.settleAI()
+
+		if got := env.claudeRequests(); got != 10 {
+			t.Errorf("Claude requests = %d, want 10", got)
+		}
+		if got := aiVerdictSetSize(env.lockdownEnv, "av"); got != 0 {
+			t.Errorf("verdict items = %d, want 0", got)
+		}
+	})
+
+	t.Run("a spam photo ends the album and counts once", func(t *testing.T) {
 		env := newRaidAIImageEnv(t)
 		member := env.newMembers(1, 2*time.Hour)[0]
 		before := GetRaidAIStats()
 
-		for i := 0; i < 10; i++ {
+		for i := range 4 {
+			probability := 0.1
+			if i == 1 {
+				probability = 0.9
+			}
+			env.answerProbability(probability)
 			env.sendMedia(member, gotgbot.Message{Photo: photoNamed(fmt.Sprintf("album%d", i)), MediaGroupId: "alb1"})
+			env.settleAI()
 		}
-		env.settleAI()
 
-		if got := env.client.getFiles(); len(got) != 1 {
-			t.Errorf("getFile asked for %v, want exactly one for a ten-photo album", got)
-		}
-		if got := env.claudeRequests(); got != 1 {
-			t.Errorf("Claude requests = %d, want 1", got)
+		if got := env.claudeRequests(); got != 2 {
+			t.Errorf("Claude requests = %d, want 2: the clean first photo and the spam one", got)
 		}
 		items, err := env.redis.ZMembers(raidKey(env.chat.Id, "av"))
 		if err != nil || len(items) != 1 || items[0] != "g:alb1" {
 			t.Errorf("verdict items = %v (error %v), want exactly g:alb1", items, err)
 		}
-		if got := GetRaidAIStats().Cached - before.Cached; got != 9 {
-			t.Errorf("Cached grew by %d, want 9 (the other photos of the album)", got)
+		if got := GetRaidAIStats().Cached - before.Cached; got != 2 {
+			t.Errorf("Cached grew by %d, want 2 (the photos after the spam one)", got)
 		}
 	})
 
-	t.Run("an album photo refused for a moment does not drop the rest of the album", func(t *testing.T) {
-		env := newRaidAIImageEnv(t)
-		advance := movableClock(t)
-		withRaidAIImageCooldown(t, time.Minute)
-		member := env.newMembers(1, 2*time.Hour)[0]
-		for range raidAIImageFailures {
-			raidAIImageRecordFailure(env.chat.Id, errors.New("provider down"))
-		}
-		if !raidAIImagePaused(env.chat.Id) {
-			t.Fatal("the chat is not paused: the case would prove nothing")
-		}
-
-		env.sendMedia(member, gotgbot.Message{Photo: photoNamed("alb-first"), MediaGroupId: "alb-retry"})
-		env.settleAI()
-		if got := env.claudeRequests(); got != 0 {
-			t.Fatalf("Claude requests = %d while paused, want 0", got)
-		}
-
-		advance(2 * time.Minute)
-		env.sendMedia(member, gotgbot.Message{Photo: photoNamed("alb-second"), MediaGroupId: "alb-retry"})
-		env.settleAI()
-
-		if got := env.claudeRequests(); got != 1 {
-			t.Errorf("Claude requests = %d, want 1: the album was not judged because its first photo met a pause", got)
-		}
-	})
-
-	t.Run("an album is not judged twice once a photo reached the provider", func(t *testing.T) {
+	t.Run("a failed check does not end the album", func(t *testing.T) {
 		env := newRaidAIImageEnv(t)
 		member := env.newMembers(1, 2*time.Hour)[0]
 		env.answerWith(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadRequest) })
+		env.sendMedia(member, gotgbot.Message{Photo: photoNamed("alb-fail"), MediaGroupId: "alb-fail"})
+		env.settleAI()
+		env.answerProbability(0.9)
+		env.sendMedia(member, gotgbot.Message{Photo: photoNamed("alb-next"), MediaGroupId: "alb-fail"})
+		env.settleAI()
 
-		for i := 0; i < 3; i++ {
-			env.sendMedia(member, gotgbot.Message{Photo: photoNamed(fmt.Sprintf("alb-fail%d", i)), MediaGroupId: "alb-fail"})
-			env.settleAI()
-		}
-
-		if got := env.claudeRequests(); got != 1 {
-			t.Errorf("Claude requests = %d, want 1: the failing album costs its first photo's call only", got)
+		if got := aiVerdictSetSize(env.lockdownEnv, "av"); got != 1 {
+			t.Errorf("verdict items = %d, want 1", got)
 		}
 	})
 

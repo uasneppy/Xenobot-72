@@ -15,6 +15,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/birthdays"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
@@ -740,7 +741,7 @@ func chatMemoryProcessTask(task chatMemoryTask) {
 		request.Dynamic = "Today's date: " + now.In(loc).Format("2006-01-02 (Monday)") + "."
 		request.MaxTokens = chatprompt.MemoryFollowupMaxTokens
 	}
-	answer, err := chatConverse(ctx, root, chatCall{Lane: "memory", ChatID: task.chatID}, task.provider, request)
+	answer, err := chatConverse(ctx, root, chatCall{Lane: aiusage.LaneMemory, ChatID: task.chatID}, task.provider, request)
 	if err != nil {
 		if root.Err() != nil || ctx.Err() != nil {
 			chatMemoryShedCount.Add(1)

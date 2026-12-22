@@ -15,6 +15,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
@@ -100,11 +101,13 @@ func moderationDkick(m *moduleStruct) *moderationCommand {
 			if err := kickMember(c.Bot, c.Chat.Id, t.userID); err != nil {
 				return err
 			}
+			t.applied = true
 			deleteReplyAfterPunish(c, "dkick")
 			return nil
 		},
 		reply:     kickReply,
 		logAction: "dkick",
+		recordAs:  modrecords.ActionKick,
 	}
 }
 
@@ -124,6 +127,7 @@ func moderationTban(m *moduleStruct) *moderationCommand {
 			}
 			t.reason = expandManualReason(c.Chat.Id, t.reason)
 			_, err := c.Chat.BanMember(c.Bot, t.userID, &gotgbot.BanChatMemberOpts{UntilDate: _time})
+			t.applied = err == nil
 			return err
 		},
 		reply: func(c *moderationCtx, t *target) error {
@@ -151,6 +155,7 @@ func moderationTban(m *moduleStruct) *moderationCommand {
 			return nil
 		},
 		logAction: "tban",
+		recordAs:  modrecords.ActionBan,
 	}
 }
 
@@ -262,6 +267,7 @@ func moderationBan(m *moduleStruct) *moderationCommand {
 			if t.isChannel {
 				if extraction.ReplyTarget(c.Msg) != nil {
 					_, err := c.Bot.BanChatSenderChat(c.Chat.Id, t.userID, nil)
+					t.applied = err == nil
 					return err
 				}
 				return nil
@@ -292,6 +298,7 @@ func moderationBan(m *moduleStruct) *moderationCommand {
 			return nil
 		},
 		logAction: "ban",
+		recordAs:  modrecords.ActionBan,
 	}
 }
 
@@ -319,10 +326,13 @@ func moderationKick(m *moduleStruct) *moderationCommand {
 		validate:      kickTargetValidation,
 		reasonChecked: true,
 		execute: func(c *moderationCtx, t *target) error {
-			return kickMember(c.Bot, c.Chat.Id, t.userID)
+			err := kickMember(c.Bot, c.Chat.Id, t.userID)
+			t.applied = err == nil
+			return err
 		},
 		reply:     kickReply,
 		logAction: "kick",
+		recordAs:  modrecords.ActionKick,
 	}
 }
 
@@ -387,6 +397,7 @@ func moderationSban(m *moduleStruct) *moderationCommand {
 		},
 		reply:     nil,
 		logAction: "sban",
+		recordAs:  modrecords.ActionBan,
 	}
 }
 
@@ -423,6 +434,7 @@ func moderationDban(m *moduleStruct) *moderationCommand {
 		},
 		reply:     banReplyWithButton,
 		logAction: "dban",
+		recordAs:  modrecords.ActionBan,
 	}
 }
 
@@ -466,6 +478,7 @@ func moderationUnban(m *moduleStruct) *moderationCommand {
 			if t.isChannel {
 				if extraction.ReplyTarget(c.Msg) != nil {
 					_, err := c.Bot.UnbanChatSenderChat(c.Chat.Id, t.userID, nil)
+					t.applied = err == nil
 					return err
 				}
 				return nil
@@ -473,6 +486,7 @@ func moderationUnban(m *moduleStruct) *moderationCommand {
 			// only_if_banned: without it Telegram removes a current member, so /unban
 			// of a member who is not banned would kick them.
 			_, err := c.Chat.UnbanMember(c.Bot, t.userID, &gotgbot.UnbanChatMemberOpts{OnlyIfBanned: true})
+			t.applied = err == nil
 			return err
 		},
 		reply: func(c *moderationCtx, t *target) error {
@@ -515,6 +529,7 @@ func moderationUnban(m *moduleStruct) *moderationCommand {
 			return nil
 		},
 		logAction: "unban",
+		recordAs:  modrecords.ActionUnban,
 	}
 }
 
@@ -716,6 +731,7 @@ func (moduleStruct) restrictButtonHandler(b *gotgbot.Bot, ctx *ext.Context) erro
 	}
 
 	var helpText string
+	entry := modEntry{Chat: chat, TargetID: userId, Source: modrecords.SourceCommand}
 
 	actionUser, err := b.GetChat(userId, nil)
 	if err != nil {
@@ -729,6 +745,7 @@ func (moduleStruct) restrictButtonHandler(b *gotgbot.Bot, ctx *ext.Context) erro
 			log.Error(err)
 			return err
 		}
+		entry.Action = modrecords.ActionKick
 		temp, _ := tr.GetString("bans_restrict_kicked")
 		helpText = fmt.Sprintf(temp,
 			formatting.MentionHtml(user.Id, user.FirstName),
@@ -743,6 +760,7 @@ func (moduleStruct) restrictButtonHandler(b *gotgbot.Bot, ctx *ext.Context) erro
 			log.Error(err)
 			return err
 		}
+		entry.Action = modrecords.ActionMute
 		temp, _ := tr.GetString("bans_restrict_muted")
 		helpText = fmt.Sprintf(temp,
 			formatting.MentionHtml(user.Id, user.FirstName),
@@ -754,12 +772,19 @@ func (moduleStruct) restrictButtonHandler(b *gotgbot.Bot, ctx *ext.Context) erro
 			log.Error(err)
 			return err
 		}
+		entry.Action = modrecords.ActionBan
 		temp, _ := tr.GetString("bans_restrict_banned")
 		helpText = fmt.Sprintf(temp,
 			formatting.MentionHtml(user.Id, user.FirstName),
 			formatting.MentionHtml(int64(userId), actionUser.FirstName),
 		)
 	}
+
+	// Deferred: the record follows the edit and the answer, and is made even when they fail.
+	entry.TargetName = actionUser.FirstName
+	defer func() {
+		recordModeration(b, byAdmin(ctx, user, entry))
+	}()
 
 	_, _, err = query.Message.EditText(b, &gotgbot.EditMessageTextOpts{Text: helpText, ParseMode: formatting.HTML})
 	if err != nil {
@@ -918,6 +943,7 @@ func (moduleStruct) unrestrictButtonHandler(b *gotgbot.Bot, ctx *ext.Context) er
 	}
 
 	var helpText string
+	entry := modEntry{Chat: chat, TargetID: userId, Source: modrecords.SourceCommand}
 
 	switch action {
 	case "unmute":
@@ -946,6 +972,7 @@ func (moduleStruct) unrestrictButtonHandler(b *gotgbot.Bot, ctx *ext.Context) er
 			return err
 		}
 
+		entry.Action = modrecords.ActionUnmute
 		temp, _ := tr.GetString("bans_unrestrict_unmuted")
 		helpText = fmt.Sprintf(temp, formatting.MentionHtml(user.Id, user.FirstName))
 	case "unban":
@@ -971,9 +998,15 @@ func (moduleStruct) unrestrictButtonHandler(b *gotgbot.Bot, ctx *ext.Context) er
 			}
 		}
 
+		entry.Action, entry.TargetIsChat = modrecords.ActionUnban, chat_status.IsChannelId(userId)
 		temp, _ := tr.GetString("bans_unrestrict_unbanned")
 		helpText = fmt.Sprintf(temp, formatting.MentionHtml(user.Id, user.FirstName))
 	}
+
+	// Deferred: the record follows the edit and the answer, and is made even when they fail.
+	defer func() {
+		recordModeration(b, byAdmin(ctx, user, entry))
+	}()
 
 	pmCopyMarkGroupActionResolved(chat.Id, msg.GetMessageId())
 	editErr := editUnrestrictMessage(b, msg, ctx.EffectiveMessage, helpText)
@@ -1044,11 +1077,13 @@ func moderationSkick(m *moduleStruct) *moderationCommand {
 			if err := kickMember(c.Bot, c.Chat.Id, t.userID); err != nil {
 				return err
 			}
+			t.applied = true
 			_, err := c.Msg.Delete(c.Bot, nil)
 			return err
 		},
 		reply:     nil,
 		logAction: "skick",
+		recordAs:  modrecords.ActionKick,
 	}
 }
 

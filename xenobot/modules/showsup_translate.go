@@ -12,6 +12,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
@@ -31,7 +32,7 @@ const (
 	// chatTranslateBudgetFamily is the budget family of the lane (xenobot:chat:tl:b:...).
 	chatTranslateBudgetFamily = "tl:b"
 	// chatTranslateLane names the lane in the provider call's log line.
-	chatTranslateLane = "translate"
+	chatTranslateLane = aiusage.LaneTranslate
 	// showsUpTranslateMinLetters is the fewest letters a logged text needs to be worth a translation.
 	showsUpTranslateMinLetters = 2
 )

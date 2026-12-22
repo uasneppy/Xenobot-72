@@ -115,26 +115,12 @@ func TestSettingsSwitchesAIStatus(t *testing.T) {
 						}
 					}
 
-					toggle, drawn := settingsButtonByMarker(keyboard, "settings_btn_sw_aispam")
-					wantDrawn := c.available || stored
-					if drawn != wantDrawn {
-						t.Errorf("AI toggle drawn = %v, want %v", drawn, wantDrawn)
+					row, ok := settingsButtonByMarker(keyboard, "settings_btn_sw_aipage")
+					if !ok || settingsButtonFields(t, row)["p"] != settingsPageAISpam {
+						t.Errorf("no row to the AI spam page: %+v", keyboard)
 					}
-					wantWidths := []int{1, 1, 1, 2}
-					if !wantDrawn {
-						wantWidths = []int{1, 1, 2}
-					}
-					if got := settingsSwWidths(keyboard); !slices.Equal(got, wantWidths) {
-						t.Errorf("keyboard widths = %v, want %v", got, wantWidths)
-					}
-					if drawn {
-						want := "1"
-						if stored {
-							want = "0"
-						}
-						if fields := settingsButtonFields(t, toggle); fields["v"] != want || fields["t"] != "a" || fields["a"] != "tg" {
-							t.Errorf("AI toggle fields = %v, want a=tg t=a v=%s", fields, want)
-						}
+					if got := settingsSwWidths(keyboard); !slices.Equal(got, []int{1, 5, 1, 1, 2}) {
+						t.Errorf("keyboard widths = %v, want [1 5 1 1 2]", got)
 					}
 					// The read made no request beyond what the press pipeline asks of Telegram.
 					for _, method := range settingsSwUsedMethods(env) {
@@ -148,124 +134,18 @@ func TestSettingsSwitchesAIStatus(t *testing.T) {
 	}
 }
 
-func TestSettingsSwitchesAIGate(t *testing.T) {
-	const menuMsgID = 7474
-
-	// others presses Reports and Auto-approve off and on after a refusal, proving they are
-	// unaffected by the AI gate.
-	others := func(t *testing.T, env *settingsEnv, chatID int64) {
-		t.Helper()
-		listEditAdmin(env, env.chat, env.admin, true)
-		settingsSwToggle(t, env, env.chat, menuMsgID, "r", "0")
-		settingsSwToggle(t, env, env.chat, menuMsgID, "j", "1")
-		if row, ok := settingsSwReportsRow(t, chatID); !ok || row.Status {
-			t.Errorf("Reports after its press = %+v (row %v), want off", row, ok)
-		}
-		if row, ok := settingsEditStored(t, chatID); !ok || !row.ShouldAutoApprove {
-			t.Errorf("Auto-approve after its press = %+v (row %v), want on", row, ok)
-		}
-	}
-
-	t.Run("unavailable and stored off: a forged On is the alert, writes nothing and redraws the Off-only form", func(t *testing.T) {
-		withAISpamNotConfigured(t, aispamProviderValueEmpty)
-		settingsSwNoNetwork(t)
-		env := newSettingsSwitchesEnv(t)
-		answers := env.answerCount()
-		settingsSwToggle(t, env, env.chat, menuMsgID, "a", "1")
-
-		if got := env.answerCount() - answers; got != 1 {
-			t.Errorf("the press answered %d times, want once", got)
-		}
-		if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("settings_sw_ai_unavailable")) {
-			t.Errorf("answer = %q (alert %v), want the unavailable alert", answer, alert)
-		}
-		if _, has := settingsSwAIRow(t, env.chat.Id); has {
-			t.Error("the refused press stored an ai_spam_settings row")
-		}
-		text, keyboard := env.lastEdit(env.chat.Id, menuMsgID)
-		if !strings.Contains(text, "🚫 "+staffMarker("settings_sw_ai_unavailable")) || !strings.Contains(text, staffMarker("settings_sw_ai_off")) {
-			t.Errorf("redrawn page %q, want the off sentence and the unavailable line", text)
-		}
-		if _, drawn := settingsButtonByMarker(keyboard, "settings_btn_sw_aispam"); drawn {
-			t.Error("the Off-only form still draws the AI toggle")
-		}
-		if got := settingsSwWidths(keyboard); !slices.Equal(got, []int{1, 1, 2}) {
-			t.Errorf("keyboard widths = %v, want [1 1 2]", got)
-		}
-		others(t, env, env.chat.Id)
-	})
-
-	t.Run("unavailable and stored on: Off writes and the toggle goes, a forged On changes nothing and keeps it", func(t *testing.T) {
-		withAISpamNotConfigured(t, aispamSwitchOff)
-		settingsSwNoNetwork(t)
-		env := newSettingsSwitchesEnv(t)
-		if err := aispam.SetAISpamEnabled(env.chat.Id, true); err != nil {
-			t.Fatalf("seed: %v", err)
-		}
-
-		settingsSwToggle(t, env, env.chat, menuMsgID, "a", "1")
-		if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("settings_sw_ai_unavailable")) {
-			t.Errorf("answer = %q (alert %v), want the unavailable alert", answer, alert)
-		}
-		_, keyboard := env.lastEdit(env.chat.Id, menuMsgID)
-		if _, drawn := settingsButtonByMarker(keyboard, "settings_btn_sw_aispam"); !drawn {
-			t.Error("a stored On must keep its toggle so it can be switched off")
-		}
-		if row, _ := settingsSwAIRow(t, env.chat.Id); !row.Enabled {
-			t.Error("a refused On press changed the stored value")
-		}
-
-		settingsSwToggle(t, env, env.chat, menuMsgID, "a", "0")
-		if row, _ := settingsSwAIRow(t, env.chat.Id); row.Enabled {
-			t.Error("Off was refused while unavailable, it must always work")
-		}
-		text, keyboard := env.lastEdit(env.chat.Id, menuMsgID)
-		if !strings.Contains(text, staffMarker("settings_sw_ai_off")) {
-			t.Errorf("redrawn page %q, want the off sentence", text)
-		}
-		if _, drawn := settingsButtonByMarker(keyboard, "settings_btn_sw_aispam"); drawn {
-			t.Error("the toggle is still drawn after Off while unavailable")
-		}
-		others(t, env, env.chat.Id)
-	})
-
-	t.Run("available: On writes and draws the data notice", func(t *testing.T) {
-		withAISpamConfigured(t)
-		env := newSettingsSwitchesEnv(t)
-		settingsSwToggle(t, env, env.chat, menuMsgID, "a", "1")
-		if row, ok := settingsSwAIRow(t, env.chat.Id); !ok || !row.Enabled {
-			t.Errorf("row after On = %+v (found %v), want enabled", row, ok)
-		}
-		text, _ := env.lastEdit(env.chat.Id, menuMsgID)
-		if !strings.Contains(text, staffMarker("aispam_status_enabled")) || !strings.Contains(text, staffMarker("aispam_data_notice")) {
-			t.Errorf("redrawn page %q, want the on sentence and the data notice", text)
-		}
-		others(t, env, env.chat.Id)
-	})
-
-	t.Run("a failing write redraws the stored state with the save-failed notice", func(t *testing.T) {
-		withAISpamConfigured(t)
-		env := newSettingsSwitchesEnv(t)
-		previous := aispamWrites
-		aispamWrites.SetEnabled = func(int64, bool) error { return fmt.Errorf("disk is full") }
-		t.Cleanup(func() { aispamWrites = previous })
-		settingsSwToggle(t, env, env.chat, menuMsgID, "a", "1")
-		text, _ := env.lastEdit(env.chat.Id, menuMsgID)
-		if !strings.Contains(text, staffMarker("common_settings_save_failed")) || !strings.Contains(text, staffMarker("settings_sw_ai_off")) {
-			t.Errorf("redrawn page %q, want the stored off sentence and the save-failed notice", text)
-		}
-	})
-}
-
-// settingsSwStates are the eight stored combinations of the three switches, with the filter
-// available or not.
+// settingsSwStates are the stored combinations of the two switches and the three modes, with the
+// filter available or not.
 func settingsSwStates() []settingsSwState {
 	var states []settingsSwState
 	for _, available := range []bool{true, false} {
-		for bits := range 8 {
-			states = append(states, settingsSwState{
-				Reports: bits&1 != 0, AI: bits&2 != 0, Approve: bits&4 != 0, AIAvailable: available,
-			})
+		for bits := range 4 {
+			for _, mode := range []aispam.Mode{aispam.ModeOff, aispam.ModePractice, aispam.ModeOn} {
+				states = append(states, settingsSwState{
+					Reports: bits&1 != 0, AI: mode, Approve: bits&2 != 0, AIAvailable: available,
+					Pictures: mode != aispam.ModeOff, // the longest page such a state can draw
+				})
+			}
 		}
 	}
 	return states
@@ -283,10 +163,7 @@ func TestSettingsSwitchesCallbackBytes(t *testing.T) {
 				if screen.Omitted != 0 {
 					t.Errorf("%s omitted %d buttons for overflow, want none", name, screen.Omitted)
 				}
-				wantWidths := []int{1, 1, 1, 2}
-				if !state.AIAvailable && !state.AI {
-					wantWidths = []int{1, 1, 2}
-				}
+				wantWidths := []int{1, 5, 1, 1, 2}
 				if got := settingsSwWidths(screen.Keyboard.InlineKeyboard); !slices.Equal(got, wantWidths) {
 					t.Errorf("%s keyboard widths = %v, want %v", name, got, wantWidths)
 				}

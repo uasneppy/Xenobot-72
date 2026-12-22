@@ -35,8 +35,8 @@ func TestXenopersonaFactSheetMatchesRegistry(t *testing.T) {
 	if !slices.Equal(gotModules, wantModules) {
 		t.Fatalf("FactSheetModuleNames() = %v, want %v", gotModules, wantModules)
 	}
-	if len(gotModules) != 32 {
-		t.Fatalf("enabled module count = %d, want 32 (%v)", len(gotModules), gotModules)
+	if len(gotModules) != 33 {
+		t.Fatalf("enabled module count = %d, want 33 (%v)", len(gotModules), gotModules)
 	}
 
 	sheet := xenopersona.FactSheetText()

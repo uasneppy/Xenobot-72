@@ -12,17 +12,21 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/callbackquery"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/message"
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/blacklists"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/filteropts"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/keyword_matcher"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lookalike"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/tracing"
 )
 
@@ -30,6 +34,10 @@ var blacklistsModule = moduleStruct{
 	moduleName:   "Blacklists",
 	handlerGroup: 7,
 }
+
+// filterOptionsLookup reads the group's filter switches for the watcher, a variable so a test can
+// make it fail.
+var filterOptionsLookup = filteropts.Get
 
 // blacklistWordPreviewRunes is how many code points of a too-long word its refusal shows.
 const blacklistWordPreviewRunes = 20
@@ -53,6 +61,8 @@ type blacklistWriteSeams struct {
 	RemoveByID func(ctx context.Context, chatID, id int64) (word string, removed bool, err error)
 	// SetAction sets the action and its seconds of every word of the chat.
 	SetAction func(ctx context.Context, chatID int64, action string, secs int) (int64, error)
+	// CatchDisguised writes the Catch disguised words switch.
+	CatchDisguised func(ctx context.Context, chatID int64, on bool, by int64) error
 }
 
 // blacklistWrites is the one place the blacklist commands and the settings menu reach the
@@ -62,6 +72,8 @@ var blacklistWrites = blacklistWriteSeams{
 	Remove:     blacklists.RemoveBlacklistContext,
 	RemoveByID: blacklists.RemoveBlacklistByID,
 	SetAction:  blacklists.SetBlacklistActionTimedContext,
+
+	CatchDisguised: filteropts.SetCatchDisguised,
 }
 
 // blacklistAddOutcome is what applyBlacklistAdd did overall; its zero value is applied.
@@ -320,6 +332,52 @@ func applyBlacklistAction(ctx context.Context, chatID int64, action string, secs
 		return blacklistActionResult{Outcome: blacklistActionNoWords}
 	}
 	return blacklistActionResult{Outcome: blacklistActionApplied, Rows: rows}
+}
+
+// applyCatchDisguised turns the Catch disguised words switch of the chat on or off, the one write
+// path of the switch. It judges no person's rights and logs the chat ID and the error only.
+func applyCatchDisguised(ctx context.Context, chatID int64, on bool, by int64) error {
+	err := blacklistWrites.CatchDisguised(ctx, chatID, on, by)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"chatId": chatID,
+			"error":  escalationErrClass(err),
+		}).Error("[Blacklists] Failed to persist the disguised words switch")
+	}
+	return err
+}
+
+// blacklistOptionsWarnGate lets one Warn line per chat per hour through for an unreadable option.
+var blacklistOptionsWarnGate = memberDeleteWarnGate{label: "the filter options log"}
+
+// blacklistDisguisedMatch is the watcher's second look at a text no listed word occurs in: with the
+// group's Catch disguised words switch on, the first word that occurs over a word written with
+// look-alike letters (lookalike.Fold). The switch is read and the stored words are folded only for a
+// text that has such a word. A switch that cannot be read is off.
+func blacklistDisguisedMatch(ctx context.Context, chatID int64, text string, words []string) (string, bool) {
+	folded := lookalike.Fold(text)
+	if !folded.HasDisguise() {
+		return "", false
+	}
+	options, err := filterOptionsLookup(ctx, chatID)
+	if err != nil {
+		if blacklistOptionsWarnGate.allow(chatID, punishNow()) {
+			log.WithFields(log.Fields{
+				"chatId": chatID,
+				"error":  escalationErrClass(err),
+			}).Warn("[Blacklists] Failed to read the filter options")
+		}
+		return "", false
+	}
+	if !options.CatchDisguised {
+		return "", false
+	}
+	for _, word := range words {
+		if folded.Contains(lookalike.Fold(word).Text()) {
+			return word, true
+		}
+	}
+	return "", false
 }
 
 func (m moduleStruct) addBlacklist(b *gotgbot.Bot, ctx *ext.Context) error {
@@ -753,6 +811,9 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	if user.IsAnonymousAdmin() || user.IsLinkedChannel() {
 		return ext.ContinueGroups
 	}
+	if modStaleEdit(ctx) {
+		return ext.ContinueGroups
+	}
 
 	blSettings := blacklists.GetBlacklistSettingsContext(tracing.UpdateContext(ctx), chat.Id)
 	triggers := blSettings.Triggers()
@@ -761,7 +822,7 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	msg := ctx.EffectiveMessage
-	matchText := buildModerationMatchText(msg)
+	matchText := moderationViewOf(msg).MatchText()
 	if matchText == "" {
 		return ext.ContinueGroups
 	}
@@ -770,6 +831,9 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	matcher := cache.GetOrCreateMatcher(chat.Id, triggers)
 
 	firstPattern, found := matcher.FirstMatch(matchText)
+	if !found {
+		firstPattern, found = blacklistDisguisedMatch(tracing.UpdateContext(ctx), chat.Id, matchText, triggers)
+	}
 	if !found {
 		return ext.ContinueGroups
 	}
@@ -796,14 +860,38 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	markUpdateModerated(ctx)
-	_ = helpers.DeleteMessageWithErrorHandling(b, chat.Id, msg.MessageId)
+	item := modItemOf(msg)
+	item.taken = albumTaken(ctx)
+	removed := modRemoveModerated(b, item, modDeleteSingle(b, chat.Id, msg.MessageId))
+	if modIsEdit(ctx) {
+		// The log watcher recorded the earlier text and skips this edit.
+		chatForgetModerated(chat.Id, msg.MessageId)
+	}
 	filled := fmt.Sprintf(reason, i)
+	record := modEntry{
+		Chat: chat, TargetID: user.Id(), TargetIsChat: !user.IsUser(), TargetName: user.Name(),
+		ActorKind: modrecords.ActorRule, Source: modrecords.SourceBlacklist, Reason: filled, MessageID: msg.MessageId,
+	}
+	// acted says a punishment took effect or a warn was stored. Without it a confirmed delete is all the
+	// rule did, and is what gets recorded.
+	acted := false
+	defer func() { recordRuleDelete(b, record, removed.confirmed && removed.first && !acted) }()
 	if matched.Action == "warn" {
 		if user.IsAnonymousChannel() {
 			return ext.ContinueGroups
 		}
+		won, release := modClaimPunish(chat.Id, raidAIItemKey(msg), modIsEdit(ctx))
+		if !won {
+			return ext.ContinueGroups
+		}
 
+		takeRuleActed(ctx)
 		err := warnsModule.warnThisUser(b, ctx, user.Id(), filled, "warn", warnSourceAuto)
+		acted = takeRuleActed(ctx)
+		if !acted {
+			// No warn was stored.
+			release()
+		}
 		if err != nil {
 			if !errors.Is(err, ext.EndGroups) && !errors.Is(err, ext.ContinueGroups) {
 				log.Error(err)
@@ -821,16 +909,31 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	if !chat_status.CanBotRestrict(b, ctx, chat) {
 		return ext.ContinueGroups
 	}
+	// A claim another list or an earlier view of this message holds punishes nobody again and
+	// counts no offence; the delete above is recorded.
+	won, release := modClaimPunish(chat.Id, raidAIItemKey(msg), modIsEdit(ctx))
+	if !won {
+		return ext.ContinueGroups
+	}
 	p = escalate(tracing.UpdateContext(ctx), b, chat.Id, user.Id(), "blacklist", p)
 	applied, notice, err := blacklistPunish(b, ctx, user, p)
 	if err != nil {
+		if modRefused(err) {
+			release()
+		}
 		log.Error(err)
 		return err
 	}
 	if !notice {
+		// Nothing was sent: a sender chat with no form of the action, or an end date refused.
+		release()
 		return ext.ContinueGroups
 	}
-	if err = blacklistNotice(b, ctx, user, applied, filled); err != nil {
+	acted = true
+	err = blacklistNotice(b, ctx, user, applied, filled)
+	record.Action, record.Until = modActionOf(applied), applied.Until
+	recordModeration(b, record)
+	if err != nil {
 		log.Error(err)
 		return err
 	}
@@ -914,8 +1017,13 @@ func LoadBlacklists(dispatcher *ext.Dispatcher) {
 	helpers.MultiCommand(dispatcher, []string{"remallbl", "rmallbl", "rmblocklistall", "rmallblocklist"}, blacklistsModule.rmAllBlacklists)
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix("rmAllBlacklist"), blacklistsModule.buttonHandler))
 	dispatcher.AddHandlerToGroup(handlers.NewMessage(func(msg *gotgbot.Message) bool {
-		return msg.Text != "" || msg.Caption != ""
-	}, blacklistsModule.blacklistWatcher), blacklistsModule.handlerGroup)
+		return msg.Text != "" || msg.Caption != "" || msg.Poll != nil || msg.ExternalReply != nil
+	}, blacklistsModule.blacklistWatcher).SetAllowEdited(true), blacklistsModule.handlerGroup)
+	// What newcomers cannot post is asked right after the word list, in the same group.
+	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, blacklistsModule.newcomerWatcher).SetAllowEdited(true),
+		blacklistsModule.handlerGroup)
+	// The same message posted again and again is asked last; edits are never copies.
+	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, blacklistsModule.repeatWatcher), blacklistsModule.handlerGroup)
 }
 
 func init() {

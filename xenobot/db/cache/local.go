@@ -51,6 +51,8 @@ var (
 
 	staffForwardBlockPrefix = CacheKey("staff_forward_block") + ":"
 	chatConvPrefix          = CacheKey("chat_conv") + ":"
+	filterOptionsPrefix     = CacheKey("filter_options") + ":"
+	newcomerSettingsPrefix  = CacheKey("newcomer_settings") + ":"
 
 	eventMessagesPrefix = CacheKey("event_messages") + ":"
 
@@ -64,6 +66,8 @@ var (
 	chatLorebookPrefix           = CacheKey("chat_lorebook") + ":"
 	reactionRulesPrefix          = CacheKey("reaction_rules") + ":"
 	fedAdminsPrefix              = CacheKey("fed_admins") + ":"
+	// The AI spam switches: a filter or Help improve turned off stops on every replica at once.
+	aiSpamSettingsPrefix = CacheKey("ai_spam_settings") + ":"
 )
 
 // skipLocal reports whether key must never be served from process memory.
@@ -122,6 +126,10 @@ func skipLocal(key string) bool {
 	// The chat_lorebook key holds a group's keyword lorebook entries: edits in private settings
 	// must reach every replica at once, not after CACHE_LOCAL_TTL seconds.
 	//
+	// The filter_options key holds a group's word filter switches, read by the blacklist watcher: a
+	// switch turned off must stop acting on every replica at the next message.
+	// The newcomer_settings key holds a group's newcomer rules: a rule switched off must stop
+	// acting on every replica at the next message.
 	// The reaction_rules key holds per-rule static reaction options: option edits in private
 	// settings must reach every replica on the next message, not after CACHE_LOCAL_TTL seconds.
 	//
@@ -135,6 +143,8 @@ func skipLocal(key string) bool {
 		strings.HasPrefix(key, deleteRulesPrefix) ||
 		strings.HasPrefix(key, staffForwardBlockPrefix) ||
 		strings.HasPrefix(key, chatConvPrefix) ||
+		strings.HasPrefix(key, filterOptionsPrefix) ||
+		strings.HasPrefix(key, newcomerSettingsPrefix) ||
 		strings.HasPrefix(key, eventMessagesPrefix) ||
 		strings.HasPrefix(key, chatEscalationPrefix) ||
 		strings.HasPrefix(key, chatManualDefaultsPrefix) ||
@@ -143,7 +153,8 @@ func skipLocal(key string) bool {
 		strings.HasPrefix(key, chatPresencePrefix) ||
 		strings.HasPrefix(key, chatLorebookPrefix) ||
 		strings.HasPrefix(key, reactionRulesPrefix) ||
-		strings.HasPrefix(key, fedAdminsPrefix)
+		strings.HasPrefix(key, fedAdminsPrefix) ||
+		strings.HasPrefix(key, aiSpamSettingsPrefix)
 }
 
 func localSettings() (ttl, size int) {

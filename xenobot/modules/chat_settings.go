@@ -98,6 +98,12 @@ func chatHistoryThreadsKey(chatID int64) string {
 	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:ht"
 }
 
+// chatRebootKey holds a topic's /reboot note: the command's message ID, up to which the bot's own turns of
+// that transcript are left out. It lives at least as long as the transcript (see chatRememberReboot).
+func chatRebootKey(chatID, threadID int64) string {
+	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:reboot:" + strconv.FormatInt(max(threadID, 0), 10)
+}
+
 // chatMineKey is the set of message IDs the conversation feature sent in a chat.
 func chatMineKey(chatID int64) string {
 	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:mine"
@@ -230,6 +236,10 @@ func applyChatEnabled(ctx context.Context, chatID int64, enabled bool, by int64)
 			log.Warnf("[Chat] deleting the lore of chat %d failed: %v", chatID, err)
 			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
 		}
+		if err := chatSlangDeleteWaiting(ctx, chatID); err != nil {
+			log.Warnf("[Chat] deleting the slang suggestions of chat %d failed: %v", chatID, err)
+			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
+		}
 		if err := chatSummariesDeleteChat(ctx, chatID); err != nil {
 			log.Warnf("[Chat] deleting the topic summaries of chat %d failed: %v", chatID, err)
 			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
@@ -309,6 +319,10 @@ func applyChatLog(ctx context.Context, chatID int64, on bool, by int64) chatAppl
 		chatWipeLog(chatID)
 		if err := chatLoreDeleteChat(ctx, chatID); err != nil {
 			log.Warnf("[Chat] deleting the lore of chat %d failed: %v", chatID, err)
+			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
+		}
+		if err := chatSlangDeleteWaiting(ctx, chatID); err != nil {
+			log.Warnf("[Chat] deleting the slang suggestions of chat %d failed: %v", chatID, err)
 			return chatApplyResult{Outcome: chatSaveFailed, Err: err}
 		}
 		if err := chatSummariesDeleteChat(ctx, chatID); err != nil {
@@ -396,6 +410,7 @@ func chatWipeMemory(chatID int64) {
 		chatMineKey(chatID),
 		chatRelayKey(chatID),
 		chatHistoryThreadsKey(chatID),
+		chatRebootKey(chatID, 0),
 		presenceActiveFloorKey(chatID, 0),
 		presenceActiveFloorBurstKey(chatID, 0),
 	}
@@ -409,6 +424,7 @@ func chatWipeMemory(chatID int64) {
 			if tid, parseErr := strconv.ParseInt(s, 10, 64); parseErr == nil && tid > 0 {
 				keys = append(keys,
 					chatHistoryThreadKey(chatID, tid),
+					chatRebootKey(chatID, tid),
 					presenceActiveFloorKey(chatID, tid),
 					presenceActiveFloorBurstKey(chatID, tid),
 				)

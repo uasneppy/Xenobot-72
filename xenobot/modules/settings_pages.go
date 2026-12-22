@@ -57,6 +57,10 @@ type settingsView struct {
 	// "a private menu of the creator" and gates only the Staff Group title (D-32): Owner decides
 	// whether the owner-only pages (Access) are drawn at all.
 	Owner bool
+	// ListSwitch is the stored state of a list page's switch (settingsListDef.Switch); nil draws none.
+	ListSwitch *bool
+	// ListLink is the count behind a list page's link row (settingsListDef.Link); 0 draws none.
+	ListLink int
 }
 
 // settingsScreen is one drawn message: its HTML text and keyboard. Omitted counts buttons

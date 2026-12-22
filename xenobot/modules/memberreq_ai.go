@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sync/semaphore"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/memberreq"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
@@ -630,7 +631,9 @@ func memberReqAIJudge(ctx context.Context, chatID, userID int64, plan memberReqA
 	var (
 		spamProbability float64
 		callErr         error
+		used            aiTokens
 	)
+	sent := ctx.Err() == nil
 	if provider == "featherless" {
 		verdict, err := featherlessClient.ClassifyNames(ctx, featherless.Names{
 			First: plan.canon.First, Last: plan.canon.Last, Username: plan.canon.Username,
@@ -639,6 +642,7 @@ func memberReqAIJudge(ctx context.Context, chatID, userID int64, plan memberReqA
 			callErr = err
 		} else {
 			spamProbability = verdict.SpamProbability
+			used = aiTokens{Input: int64(verdict.InputTokens), Output: int64(verdict.OutputTokens)}
 		}
 	} else {
 		names := claude.Names{First: plan.canon.First, Last: plan.canon.Last, Username: plan.canon.Username}
@@ -647,8 +651,10 @@ func memberReqAIJudge(ctx context.Context, chatID, userID int64, plan memberReqA
 			callErr = err
 		} else {
 			spamProbability = answer.SpamProbability
+			used = aiTokens{Input: int64(answer.InputTokens), Output: int64(answer.OutputTokens)}
 		}
 	}
+	aiCountCall(sent, chatID, aiusage.LaneNames, provider, callErr, false, used)
 	if callErr != nil {
 		memberReqAIAfterFailure(ctx, chatID, userID, apiKey, callErr)
 		return memberReqAIAnswer{}

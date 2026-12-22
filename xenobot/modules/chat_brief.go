@@ -16,6 +16,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
@@ -530,7 +531,7 @@ func chatBriefProcessJob(job chatBriefJob) {
 	date := time.Now().In(chatClock(ctx, job.chatID)).Format("2006-01-02")
 	request := chatBriefRequest(job.kind, stretch, job.chatTitle, language, date)
 
-	answer, err := chatConverse(ctx, root, chatCall{Lane: "brief", ChatID: job.chatID}, job.provider, request)
+	answer, err := chatConverse(ctx, root, chatCall{Lane: aiusage.LaneBrief, ChatID: job.chatID}, job.provider, request)
 	if err != nil {
 		if root.Err() != nil || errors.Is(err, context.Canceled) {
 			chatBriefShedCount.Add(1)
@@ -544,7 +545,7 @@ func chatBriefProcessJob(job chatBriefJob) {
 		return
 	}
 	breaker.clear(job.chatID)
-	answer = chatContinue(ctx, root, chatCall{Lane: "brief", ChatID: job.chatID}, job.provider, request, answer, func() bool {
+	answer = chatContinue(ctx, root, chatCall{Lane: aiusage.LaneBrief, ChatID: job.chatID}, job.provider, request, answer, func() bool {
 		return chatReserveWith(client, job.chatID, job.userID, "brief:b",
 			chatBriefUserHourlyBudget, chatBriefChatHourlyBudget, chatBriefGlobalHourlyBudget) == chatBudgetReserved
 	})
@@ -561,7 +562,7 @@ func chatBriefExtractParts(answer chatAnswer) []string {
 
 func chatBriefGuardParts(ctx, root context.Context, job chatBriefJob, request chatRequest, parts []string) ([]string, chatAnswer, chatGuardStatus) {
 	return chatGuardEnforce(ctx, root, chatGuardSpec[[]string]{
-		Lane:     "brief",
+		Lane:     aiusage.LaneBrief,
 		ChatID:   job.chatID,
 		Provider: job.provider,
 		Req:      request,

@@ -51,3 +51,6 @@ formal/antiflood/lean/.lake/
 
 # Database dumps written by scripts/backup_database.sh (make backup-db)
 /backups/
+
+# Labelled chat messages for scripts/aieval: members' texts, never committed
+/aieval-data/

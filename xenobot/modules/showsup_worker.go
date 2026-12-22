@@ -84,7 +84,7 @@ func StartShowsUpWorker(b *gotgbot.Bot) {
 		ticker := time.NewTicker(every)
 		defer ticker.Stop()
 		for {
-			showsUpTickOnce(ctx, b)
+			showsUpTickRecovered(ctx, b)
 			select {
 			case <-ctx.Done():
 				return
@@ -92,6 +92,12 @@ func StartShowsUpWorker(b *gotgbot.Bot) {
 			}
 		}
 	}()
+}
+
+// showsUpTickRecovered runs one tick; a panic in it ends that tick, not the loop.
+func showsUpTickRecovered(ctx context.Context, b *gotgbot.Bot) {
+	defer error_handling.RecoverFromPanic("showsUpTick", "Presence")
+	showsUpTickOnce(ctx, b)
 }
 
 // showsUpWorkerRunning reports whether a loop runs; the caller holds showsUpWorkerMu.
@@ -108,8 +114,9 @@ func showsUpWorkerRunning() bool {
 }
 
 // showsUpTickOnce is one tick of the loop: the reminder cycle, the ritual cycle, then the birthday greeting cycle
-// (presence_community.go), which needs no provider.
+// (presence_community.go), which needs no provider. It starts by storing the AI usage counts (ai_usage.go).
 func showsUpTickOnce(ctx context.Context, b *gotgbot.Bot) {
+	aiUsageFlush(ctx)
 	runShowsUpRemindCycle(ctx, b)
 	runShowsUpRitualCycle(ctx, b)
 	runShowsUpBirthdayCycle(ctx, b)

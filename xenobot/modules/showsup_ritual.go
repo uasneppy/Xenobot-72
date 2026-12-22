@@ -19,6 +19,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
@@ -41,10 +42,10 @@ const (
 	// chatRitualBudgetFamily is the budget family of the lane (xenobot:chat:rit:b:...).
 	chatRitualBudgetFamily = "rit:b"
 	// chatRitualLane names the lane in the provider call's log line.
-	chatRitualLane = "ritual"
+	chatRitualLane = aiusage.LaneRitual
 	// chatDigestKind and chatDigestLane identify Weekly Facility Digest jobs inside the ritual lane.
 	chatDigestKind = "digest"
-	chatDigestLane = "digest"
+	chatDigestLane = aiusage.LaneDigest
 	// showsUpDigestMaxLines and showsUpDigestMaxChars bound Weekly Facility Digest log excerpts.
 	showsUpDigestMaxLines = 60
 	showsUpDigestMaxChars = 4000

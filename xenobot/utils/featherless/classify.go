@@ -103,7 +103,7 @@ func (c *Client) Classify(ctx context.Context, img Image) (*Verdict, error) {
 	}
 	payload, err := json.Marshal(req)
 	if err != nil {
-		return nil, errors.New("featherless: encode request")
+		return nil, notSent(errors.New("featherless: encode request"))
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
@@ -113,7 +113,8 @@ func (c *Client) Classify(ctx context.Context, img Image) (*Verdict, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseVerdict(body)
+	verdict, err := parseVerdict(body)
+	return verdict, withUsage(body, err)
 }
 
 // ClassifyNames sends one account's three canonical profile strings and returns
@@ -135,7 +136,7 @@ func (c *Client) ClassifyNames(ctx context.Context, names Names) (*Verdict, erro
 		Username: truncateRunes(names.Username, maxNameUsernameRunes),
 	})
 	if err != nil {
-		return nil, errors.New("featherless: encode request")
+		return nil, notSent(errors.New("featherless: encode request"))
 	}
 
 	req := &completionRequest{
@@ -149,7 +150,7 @@ func (c *Client) ClassifyNames(ctx context.Context, names Names) (*Verdict, erro
 	}
 	payload, err := json.Marshal(req)
 	if err != nil {
-		return nil, errors.New("featherless: encode request")
+		return nil, notSent(errors.New("featherless: encode request"))
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
@@ -159,7 +160,8 @@ func (c *Client) ClassifyNames(ctx context.Context, names Names) (*Verdict, erro
 	if err != nil {
 		return nil, err
 	}
-	return parseVerdict(body)
+	verdict, err := parseVerdict(body)
+	return verdict, withUsage(body, err)
 }
 
 // parseVerdict reads one chat completion strictly: only a stop finish with a

@@ -371,6 +371,14 @@ mutes_extended_docs: |
   Le bot doit également avoir les privilèges d'admin avec la permission de restreindre les membres.
 
 # Warns module strings
+newcomers_notice_forwards: "{user}, les nouveaux membres ne peuvent pas encore transférer ni citer d'autres discussions."
+newcomers_notice_links: "{user}, les nouveaux membres ne peuvent pas encore envoyer de liens."
+newcomers_notice_media: "{user}, les nouveaux membres ne peuvent pas encore envoyer de médias ni de stickers."
+newcomers_notice_mentions: "{user}, les nouveaux membres ne peuvent pas encore mentionner des personnes extérieures à ce groupe."
+repeat_notice_many: "Plusieurs comptes ont envoyé le même message, les copies ont donc été supprimées."
+repeat_notice_one: "{user}, il n’est pas permis d’envoyer sans cesse le même message ici. Les copies ont été supprimées."
+repeat_reason: "copies supprimées : {n}"
+repeat_staff_alert: "<b>Message répété</b>\n{user} (<code>{id}</code>) a envoyé le même message dans {n} groupes liés en 10 minutes :\n{groups}"
 warns_help_msg:
   "Gardez vos membres sous contrôle avec les avertissements ; empêchons-les de
   déraper !
@@ -507,7 +515,7 @@ blacklists_blacklist_already_blacklisted: "Ces mots sont déjà sur la liste noi
 blacklists_blacklist_give_bl_word: Veuillez me donner un mot à ajouter à la liste noire !
 blacklists_blacklist_word_too_long: "Ces mots sont trop longs (max 100 caractères) : %s"
 blacklists_blacklist_word_too_broad: "Ces mots sont trop généraux (une seule lettre, un seul chiffre ou signe de ponctuation correspondrait à presque tous les messages) : %s"
-blacklists_help_msg: "*Commandes Utilisateur :*\n× /blacklists : Voir les mots sur liste noire de ce chat.\n\n*Commandes Admin :*\n× /addblacklist `<déclencheur>` : Ajoute le mot à la liste noire du chat actuel.\n× /rmblacklist `<déclencheur>` : Supprime le mot de la liste noire du chat actuel.\n× /blaction `<mute/kick/ban/warn/none>` : Définit l'action à effectuer par le bot lorsqu'un mot de la liste noire est détecté.\n× /blaction tmute 2h, /blaction tban 1d : Rend muet ou bannit temporairement pour un mot de la liste noire, de 1m à 366d.\n× /blacklistaction : Identique à ci-dessus\n\n*Propriétaire uniquement :*\n× /remallbl : Supprime tous les mots de la liste noire du chat\n\n*Note :*\nLe mode par défaut pour la liste noire est *warn*, qui supprime le message et avertit l'utilisateur."
+blacklists_help_msg: "*Commandes Utilisateur :*\n× /blacklists : Voir les mots sur liste noire de ce chat.\n\n*Commandes Admin :*\n× /addblacklist `<déclencheur>` : Ajoute le mot à la liste noire du chat actuel.\n× /rmblacklist `<déclencheur>` : Supprime le mot de la liste noire du chat actuel.\n× /blaction `<mute/kick/ban/warn/none>` : Définit l'action à effectuer par le bot lorsqu'un mot de la liste noire est détecté.\n× /blaction tmute 2h, /blaction tban 1d : Rend muet ou bannit temporairement pour un mot de la liste noire, de 1m à 366d.\n× /blacklistaction : Identique à ci-dessus\n\n*Propriétaire uniquement :*\n× /remallbl : Supprime tous les mots de la liste noire du chat\n\n*Ce qui est vérifié :*\n× Les messages nouveaux et modifiés (jusqu'à 47 heures), les adresses des liens, les sondages et le texte cité d'autres chats.\n× Un mot interdit dans un album supprime tout l'album et ne sanctionne qu'une fois.\n× Avec « Repérer les mots déguisés » activé (page « Liste noire » de /settings dans mon chat privé), un mot de la liste écrit avec des lettres ressemblantes ou des caractères cachés compte aussi.\n\n*Note :*\nLe mode par défaut pour la liste noire est *warn*, qui supprime le message et avertit l'utilisateur."
 blacklists_ls_bl_list_bl: "Ces mots sont sur la liste noire de ce chat :"
 blacklists_ls_bl_no_blacklisted: Il n'y a pas de mots sur la liste noire dans ce chat.
 blacklists_rm_all_bl_ask: |
@@ -1364,24 +1372,26 @@ reports_help_msg: |
   24h/24. Mais comment réagir si quelqu'un spamme dans votre groupe ?
 
 
-  × /report `<raison>` : Répondez à un message pour le signaler aux admins.
+  • /report <code>&lt;raison&gt;</code> : Répondez à un message pour le signaler aux admins.
 
   - @admin : Pareil que /report mais sans commande.
 
 
-  *Admins uniquement :*
+  <b>Admins uniquement :</b>
 
-  × /reports `<on/off/yes/no>` : Modifie le paramètre de signalement, ou affiche l'état actuel.
+  • /reports <code>&lt;on/off/yes/no&gt;</code> : Modifie le paramètre de signalement, ou affiche l'état actuel.
 
   - En MP, bascule votre statut personnel.
 
   - Dans un groupe, bascule le statut du groupe.
 
-  × /reports `block` (uniquement en réponse) : Bloque un utilisateur pour /report ou @admin.
+  • /reports <code>ping &lt;1-5&gt;</code> — combien de personnes différentes doivent signaler un message avant que je mentionne les admins.
 
-  × /reports `unblock` (uniquement en réponse) : Débloque un utilisateur pour /report ou @admin.
+  • /reports <code>block</code> (uniquement en réponse) : Bloque un utilisateur pour /report ou @admin.
 
-  × /reports `showblocklist` : Affiche tous les utilisateurs bloqués qui ne peuvent pas utiliser /report ou
+  • /reports <code>unblock</code> (uniquement en réponse) : Débloque un utilisateur pour /report ou @admin.
+
+  • /reports <code>showblocklist</code> : Affiche tous les utilisateurs bloqués qui ne peuvent pas utiliser /report ou
   @admin.
 
 
@@ -1392,7 +1402,13 @@ reports_help_msg: |
   pour taguer les admins sans raison !
 
 
-  *NOTE :* Aucun de ces deux ne se déclenchera s'il est utilisé par des admins.
+  <b>Cartes de signalement :</b>
+  • Une carte par message signalé, avec le nombre de personnes qui l'ont signalé. Je mentionne les admins une fois, quand ce nombre atteint /reports <code>ping</code> (1 par défaut).
+  • Un membre peut signaler 3 fois en 10 minutes.
+  • Boutons : <b>Muet 1h</b>, <b>Avertir</b>, <b>Expulser</b>, <b>Bannir</b> et <b>Supprimer le message</b> font cela, pour les admins ayant ce droit ; <b>Historique</b> ne montre qu'à vous le dossier du membre ; <b>Marquer comme résolu</b> ferme la carte.
+  • Les signalements sont supprimés 90 jours après leur fermeture ou, s'ils ne sont pas fermés, après leur envoi.
+
+  <b>NOTE :</b> Aucun de ces deux ne se déclenchera s'il est utilisé par des admins.
 reports_reply_to_report: Vous devez répondre à un message pour le signaler.
 reports_expose_yourself: Vous devez d'abord vous exposer !
 reports_reply_to_block: Vous devez répondre à un utilisateur pour le bloquer.
@@ -1438,6 +1454,30 @@ reports_action_by: "Action effectuée par %s"
 reports_resolved_by: "<b>Résolu par :</b> %s"
 reports_message_template: "<b>⚠️ Signalement :</b>\n<b> • Signalé par :</b> %s\n<b> • Utilisateur signalé :</b> %s\n<b>Statut :</b> <i>En attente...</i>"
 reports_invalid_action: "Action invalide."
+reports_closed_template: "<b>⚠️ Signalement:</b>\n<b> • Signalé par:</b> %s\n<b> • Utilisateur signalé:</b> %s\n<b>Statut :</b> <i>Fermé</i>"
+reports_votes: "Personnes ayant signalé : {n}"
+reports_ping: "⚠️ <b>Signalement :</b> personnes ayant signalé : {n}."
+reports_ping_set: "Les admins seront désormais mentionnés quand autant de personnes différentes signalent un message : {n}."
+reports_ping_usage: "<code>/reports ping &lt;1-5&gt;</code> — combien de personnes différentes doivent signaler un message avant que je mentionne les admins."
+reports_reason: "Message signalé"
+reports_button_mute: "🔇 Muet 1h"
+reports_button_warn: "⚠️ Avertir"
+reports_button_history: "📜 Historique"
+reports_done_mute: "Muet pendant 1 heure par {name}"
+reports_done_warn: "Averti par {name}"
+reports_done_kick: "Expulsé par {name}"
+reports_done_ban: "Banni par {name}"
+reports_done_delete: "Message supprimé par {name}"
+reports_done_resolved: "Résolu par {name}"
+reports_success_mute: "✅ Muet"
+reports_success_warn: "✅ Averti"
+reports_unavailable: "Ce signalement n'est pas disponible ici."
+reports_already_closed: "Ce signalement est déjà fermé."
+reports_already_done: "C'est déjà fait pour ce signalement."
+reports_not_deleted: "Le message n'a pas été supprimé : il n'existe plus ou il est trop ancien."
+reports_action_failed: "Cela n'a pas fonctionné. Vérifiez mes droits et réessayez."
+reports_history: "90 derniers jours : avertissements {warns}, muets {mutes}, expulsions {kicks}, bannissements {bans}."
+reports_history_failed: "Impossible de lire l'historique. Réessayez."
 
 # Mute module strings (additional)
 mute_reply_to_dmute: Vous devez répondre à un message pour le supprimer et rendre l'utilisateur muet !
@@ -1589,36 +1629,70 @@ antiflood_notes_docs: |
 aispam_help_msg: |
   <b>🤖 Filtre anti-spam par IA</b>
 
-  Un filtre optionnel qui évalue chaque message de ce chat avec un modèle d'IA et supprime ceux qu'il juge manifestement indésirables.
+  Un filtre optionnel qui évalue les messages de ce chat avec un modèle d'IA et supprime ceux qu'il juge manifestement indésirables. Il les évalue tous, sauf avec <b>IA seulement si risque</b> (page Nouveaux venus) : alors ceux des nouveaux, et des autres seulement avec un lien, transfert, story, citation d'un autre chat ou contact.
 
   Le filtre ne fait que supprimer : ni avertissement, ni silence, ni réponse. Le propriétaire du groupe peut activer l'avis de spam IA sur la page « Messages » de /settings dans mon chat privé ; le groupe reçoit alors au plus un court avis par membre toutes les 5 minutes, et au plus 3 par minute.
 
   Les messages écrits en anglais agissent à partir de 80% de confiance, et ceux dans toute autre langue à partir de 90%, car le modèle est optimisé pour l'anglais.
 
 
+  <b>Ce qui est vérifié :</b>
+
+  × Les messages texte et les légendes de médias, nouveaux et modifiés, les sondages et le texte cité d'autres chats.
+
+  × Un verdict de spam sur un élément d'album supprime tout l'album.
+
+  <b>Images spam :</b>
+
+  Activez « Supprimer images spam » sur la page « Spam IA » de /settings dans mon chat privé ; le filtre doit aussi être actif. Les photos, images envoyées en fichier, stickers, GIF et vidéos (une image), nouveaux ou modifiés, des membres arrivés depuis moins de 24 heures, ou encore nouveaux selon un réglage de la page Nouveaux venus (jusqu'à 30 jours), sont alors envoyés au fournisseur d'IA d'images, et le spam est supprimé. Toutes les images d'un album sont vérifiées jusqu'à ce que l'une soit du spam. L'opérateur du bot doit avoir configuré ce fournisseur.
+
+
   <b>Commandes d'administration :</b>
 
   × /aispam : Indique si le filtre est actif et exactement ce qui est envoyé au modèle.
 
-  × /aispam <code>&lt;on/off&gt;</code> : Active ou désactive le filtre pour ce chat.
+  × /aispam <code>&lt;on/off/practice&gt;</code> : Active ou désactive le filtre pour ce chat, ou le met à l'essai : <code>practice</code> ne supprime rien et publie dans le salon de journal ce qui aurait été supprimé, avec les boutons <b>Correct</b> et <b>Pas un spam</b>. Il faut un salon de journal avec la catégorie des actions automatiques activée.
+
+  × /spam : En réponse, supprime un message que le filtre a manqué ; filtre activé, le même texte est ensuite supprimé aussitôt. Pour les admins pouvant restreindre des membres. Pour une image ou un autre média, le texte n'est retenu que si la légende contient un lien ou un @nom.
 
 
   Le filtre est désactivé dans tous les chats tant qu'un administrateur ne l'active pas, et nécessite que l'opérateur du bot ait configuré une clé d'API.
+
+
+  <b>Ce qui est conservé :</b>
+  Le texte d'un message supprimé, ou en mode d'essai d'un message qu'il aurait supprimé, est conservé 7 jours pour que les admins du groupe puissent vérifier la décision. /forgetme ne l'efface pas pendant ce délai.
+
+  <b>Aider à améliorer le filtre anti-spam :</b>
+
+  × Un réglage de la page du spam IA dans /settings, désactivé par défaut et réservé au propriétaire du groupe. Activé, les messages marqués sont conservés 90 jours, même après /forgetme, et mon développeur peut les lire. La copie lue par le développeur ne porte ni expéditeur, ni groupe, ni date. Les noms d'utilisateur, les ID et les numéros de téléphone sont retirés et il ne reste des liens que le site ; les prénoms écrits dans le texte restent. La désactivation les supprime.
 aispam_status_enabled: "Le filtre anti-spam par IA est <b>activé</b> dans ce chat."
 aispam_status_disabled: "Le filtre anti-spam par IA est <b>désactivé</b> dans ce chat. Activez-le avec <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Indisponible : l'opérateur du bot n'a pas configuré de clé d'API, aucun message n'est donc analysé."
 aispam_status_globally_disabled: "⚠️ Indisponible : l'opérateur du bot a désactivé le filtre anti-spam par IA globalement, aucun message n'est donc analysé."
+aispam_only_risky_notice: "<b>IA seulement si risque</b> est activé : les nouveaux sont vérifiés, et les autres seulement pour un message avec un lien, un transfert, une story, une citation d'un autre chat ou un contact."
+aispam_pictures_notice: "Les images nouvelles ou modifiées des membres arrivés depuis moins de 24 heures, ou encore nouveaux selon un réglage de la page Nouveaux venus (jusqu'à 30 jours), sont aussi envoyées au fournisseur d'IA d'images, sans noms ni légende."
 aispam_data_notice: |
   <b>Ce qui est envoyé pour chaque message analysé :</b>
   • Le titre, la description, les règles et la langue du chat
   • Le profil de l'expéditeur : jours depuis la première fois que le bot l'a vu, messages de la dernière heure, nombre d'avertissements
   • Le texte ou la légende du message, les domaines vers lesquels il renvoie, et s'il s'agit d'un transfert ou d'une réponse
+  • Pour un sondage : la question, les options, la description et l'explication du quiz
+  • Si le message cite un autre chat : le texte cité, ses liens et le titre de ce chat
   • Les quelques messages les plus récents de l'expéditeur dans ce chat
 
 
-  Aucun nom, nom d'utilisateur, identifiant, numéro de téléphone ni message provenant d'autres chats n'est envoyé.
+  Aucun nom, nom d'utilisateur, identifiant ni numéro de téléphone n'est envoyé, et rien venant d'autres chats hormis ce que le message cite lui-même.
 aispam_enabled_success: "✅ Le filtre anti-spam par IA est maintenant <b>activé</b>. Les messages dont le modèle est sûr qu'il s'agit de spam seront supprimés."
 aispam_disabled_success: "❌ Le filtre anti-spam par IA est maintenant <b>désactivé</b>."
+aispam_export_cut: "Le fichier a été coupé à la limite de taille : des textes manquent."
+aispam_export_caption: "Textes étiquetés spam ou non."
+aispam_export_empty: "Il n'y a aucun texte étiqueté à exporter."
+aispam_export_failed: "❌ Impossible d'envoyer l'export. Réessayez plus tard."
+aispam_export_private: "/exportspam ne fonctionne que dans ma conversation privée."
+aispam_practice_needs_log: "❌ Impossible de démarrer l'entraînement : il me faut un canal de journal avec la catégorie des actions automatiques activée. Rien n'a changé."
+aispam_practice_success: "✅ Le filtre anti-spam IA est maintenant en mode <b>entraînement</b>. Il ne supprime rien et publie dans le canal de journal ce qu'il aurait supprimé."
+aispam_status_practice_no_log: "⚠️ Rien n'est vérifié : l'entraînement demande un canal de journal avec la catégorie des actions automatiques activée."
+aispam_status_practice: "Le filtre anti-spam IA est en mode <b>entraînement</b> dans ce chat : il évalue les messages et ne supprime rien."
 aispam_no_key: "❌ Je ne peux pas activer le filtre anti-spam par IA : l'opérateur du bot n'a pas configuré de clé d'API TypeSafe. Rien n'a changé."
 aispam_globally_disabled: "❌ Je ne peux pas activer le filtre anti-spam par IA : l'opérateur du bot l'a désactivé globalement. Rien n'a changé."
 aispam_invalid_option: "Je ne comprends qu'une option parmi : <code>on</code>/<code>off</code>/<code>yes</code>/<code>no</code>"
@@ -1778,8 +1852,6 @@ purges_notes_docs: |
   • Le bot gère gracieusement les messages déjà supprimés sans erreurs
 
 # Reports module extended documentation
-reports_extended_docs: "<b>Comment ça fonctionne :</b>\n\n<b>Signaler un Message :</b>\n1. <b>Répondez au message offensant</b> avec <code>/report</code> ou mentionnez <code>@admin</code>\n2. Le bot envoie une notification mentionnant tous les admins qui ont les rapports activés\n3. La notification inclut des boutons d'action pour une modération rapide\n\n<b>Boutons d'Action Admin :</b>\n• <b>➡ Message</b> - Lien vers le message signalé\n• <b>⚠ Expulser</b> - Expulser l'utilisateur signalé (il peut rejoindre)\n• <b>⛔️ Bannir</b> - Bannir permanemment l'utilisateur signalé\n• <b>❎ Supprimer le message</b> - Supprimer le message signalé\n• <b>✔️ Marquer comme résolu</b> - Marquer le rapport comme résolu sans action\n\n<b>Paramètres Personnels vs Groupe :</b>\n• <b>En MP :</b> <code>/reports on/off</code> bascule si VOUS recevez les notifications de rapport\n• <b>En Groupe :</b> <code>/reports on/off</code> bascule si le signalement est activé pour ce groupe\n"
-
 reports_permissions_docs: |
   <b>Qui peut signaler ?</b>
   ✅ Utilisateurs réguliers
@@ -2343,6 +2415,9 @@ approvals_help_msg: |
   × /unapproveall: Supprimer toutes les approbations (créateur uniquement)
 
   Les utilisateurs approuvés sont exempts de : antiflood, listes noires, verrous et CAPTCHA.
+
+  <b>Nouveaux venus</b>
+  Ouvrez /settings dans mon chat privé, puis Exigences, puis Nouveaux venus. Vous pouvez y interdire aux arrivants les liens, transferts, médias ou mentions, supprimer le même message répété et le spam de réactions, et demander au filtre IA de ne vérifier que les nouveaux et les messages à risque. /approve accorde la confiance aussitôt.
 approvals_user_approved: "Approuvé %s par %s.%s"
 approvals_already_approved: "%s est déjà approuvé dans ce chat."
 approvals_not_approved: "%s n'est pas dans la liste des approuvés."
@@ -2421,7 +2496,7 @@ logchannels_help_msg: |
   × /log <category>: Enable a category.
   × /nolog <category>: Disable a category.
 
-  Categories: settings, admin, user, reports.
+  Categories: settings, admin, user, automated, reports.
 feds_pm_only: "This command can only be used in private chat with me."
 feds_group_only: "This command can only be used in groups."
 feds_need_name: "Give your federation a name."
@@ -2507,7 +2582,7 @@ logs_set_ok: "Log channel set. Admin actions from this chat will be sent there."
 logs_unset_ok: "Log channel removed."
 logs_not_set: "No log channel is set for this chat."
 logs_current: "Log channel: <code>{id}</code>"
-logs_categories: "Categories: settings, admin, user, reports."
+logs_categories: "Categories: settings, admin, user, automated, reports."
 logs_enabled: "Enabled logging for: {cats}"
 logs_disabled: "Disabled logging for: {cats}"
 logs_unknown_category: "Unknown category. See /logcategories."
@@ -3054,7 +3129,9 @@ settings_bl_action_mixed_hint: "Les mots n'ont pas tous la même action. Un choi
 settings_bl_action_hint: "L'action est enregistrée avec chaque mot. Un mot ajouté ensuite reçoit l'action commune à tous les mots, ou Avertir s'ils diffèrent."
 settings_bl_action_inert: "Je traite cette action enregistrée comme Supprimer seul."
 settings_bl_action_no_words: "Aucun mot pour l'instant, donc aucune action à définir. Ajoutez d'abord un mot."
+settings_bl_catch_line: "Repérer les mots déguisés : {state}. Si activé, un mot de la liste écrit avec des lettres ressemblantes ou des caractères cachés compte aussi."
 settings_btn_bl_action: "⚡ Définir l'action"
+settings_btn_bl_catch: "{state} Repérer les mots déguisés"
 settings_entries_wait_ended_note: "L'attente ({part}) est terminée et rien n'a changé. Touchez de nouveau Ajouter sur la page."
 settings_entries_part_words: "mots"
 settings_entries_part_keyword: "mot-clé"
@@ -3522,10 +3599,51 @@ settings_btn_warns_expiry: "🕒 Expiration : {state}"
 settings_warns_expiry_intro: "Choisissez combien de temps un avertissement compte pour la limite. Off : tous les avertissements comptent."
 settings_warns_expiry_hint: "Un avertissement expiré cesse aussitôt de compter et disparaît du dossier du membre à son prochain changement d'avertissements. Allonger l'expiration ensuite ne fait pas revenir un avertissement disparu."
 settings_btn_sw_reports: "Signalements : {state}"
-settings_btn_sw_aispam: "Filtre anti-spam IA : {state}"
 settings_btn_sw_approve: "Approbation auto : {state}"
+settings_sw_ping: "Les admins sont mentionnés quand autant de personnes différentes signalent un message : {n}."
 settings_sw_ai_off: "Le filtre anti-spam par IA est <b>désactivé</b> dans ce chat."
+settings_sw_ai_practice: "Le filtre anti-spam IA est en mode <b>entraînement</b> dans ce chat : rien n'est supprimé."
 settings_sw_ai_unavailable: "Le filtre anti-spam par IA n'est pas disponible sur ce bot ; il ne peut donc qu'être désactivé."
+settings_page_aispam: "Spam IA"
+settings_btn_sw_aipage: "Spam IA : {state}"
+settings_as_line_pictures: "Supprimer les images spam : {state}"
+settings_as_practice_needs_log: "L'entraînement demande un canal de journal avec la catégorie des actions automatiques activée."
+settings_as_practice_no_log: "L'entraînement ne vérifie rien : liez un canal de journal et activez sa catégorie des actions automatiques."
+settings_as_line_week: "7 derniers jours : {deleted} supprimés, {corrected} marqués non spam, {practice} auraient été supprimés."
+settings_as_improve_text: "<b>Aider à améliorer le filtre</b> : les messages marqués sont gardés 90 jours ; le développeur du bot lit des copies sans expéditeur, groupe ni date. ID, @noms et téléphones sont retirés, pas les prénoms. La désactivation les supprime. Propriétaire seul."
+settings_as_line_improve: "Aider à améliorer le filtre : {state}"
+settings_as_line_mode: "Mode : {state}"
+settings_btn_as_pictures: "{state} Supprimer images spam"
+settings_btn_as_improve: "{state} Améliorer"
+settings_btn_as_mode_on: "Oui"
+settings_btn_as_mode_practice: "Essai"
+settings_btn_as_mode_off: "Non"
+settings_as_hint: "Pour supprimer les images de spam, le filtre doit être activé ou à l'essai. Photos, fichiers image, stickers, GIF et vidéos (une image d'aperçu), nouveaux ou modifiés, des membres arrivés depuis 24 heures, ou encore nouveaux selon un réglage de la page Nouveaux venus (jusqu'à 30 jours), vont au fournisseur d'images ; s'il est activé, le spam est supprimé."
+settings_as_no_provider: "Aucun fournisseur d'images n'est configuré pour moi : je ne peux pas supprimer les images spam."
+settings_as_group_note: "Cette page ne fonctionne que dans mon chat privé."
+settings_page_newcomers: "Nouveaux venus"
+settings_btn_mreq_newcomers: "🌱 Nouveaux venus"
+settings_nc_intro: "Le message d'un nouveau venu qui enfreint une règle activée ci-dessous est supprimé, avec un court avis. Ces quatre règles n'avertissent ni ne rendent muet."
+settings_nc_who: "Qui est nouveau : quelqu'un arrivé quand un réglage d'ici qui regarde les nouveaux était actif (tous sauf « Répétitions : Supprimer »), tant qu'il n'a pas à la fois 24 heures de présence et 5 messages, ou l'approbation d'un admin ; 30 jours au plus."
+settings_nc_existing: "Les règles pour les nouveaux ne touchent jamais les membres présents avant le premier de ces réglages. Tant que l'un d'eux est actif, chaque règle activée vaut pour tous ceux arrivés depuis et encore nouveaux."
+settings_nc_ai: "<b>IA seulement si risque :</b> quand le filtre antispam IA est actif, il vérifie les nouveaux, et les autres seulement pour un message avec un lien, un transfert, une story, une citation d'un autre chat ou un contact. Le texte simple d'un membre qui n'est plus nouveau n'est pas vérifié."
+settings_nc_repeat: "<b>Même message :</b> la troisième copie d'un membre, ou des copies de trois membres, en 10 minutes sont supprimées. « Supprimer et muter » rend aussi muet une heure qui en a posté trois, et les nouveaux parmi eux ; il faut le droit de restreindre les membres. Vaut pour tous sauf admins, membres approuvés, bots et messages anonymes ou au nom d'un canal ; les textes de moins de 20 caractères ne comptent pas."
+settings_nc_repeat_advice: "Je conseille « Supprimer » : avec « Supprimer et muter », trois nouveaux au même bonjour en 10 minutes seraient aussi rendus muets."
+settings_nc_no_restrict: "Je ne peux pas restreindre les membres ici : « Supprimer et muter » ne fait que supprimer. Nommez-moi admin avec le droit de restreindre les membres."
+settings_nc_reaction: "<b>Spam de réactions :</b> un nouveau qui n'a jamais écrit et réagit à 20 messages différents en une heure voit ses réactions retirées, et je le signale dans le canal de logs. Il me faut le droit de supprimer des messages."
+settings_nc_group_note: "Les règles pour les nouveaux se règlent dans mon chat privé."
+settings_nc_rule_links: "Liens"
+settings_nc_rule_forwards: "Transferts"
+settings_nc_rule_media: "Médias"
+settings_nc_rule_mentions: "Mentions"
+settings_btn_nc_ai: "{state} IA seulement si risque"
+settings_btn_nc_repeat: "Répétitions : {mode}"
+settings_nc_stored: "D'un nouveau membre je retiens l'heure d'arrivée et un compte de messages, deux mois au plus ; quitter le groupe les efface."
+settings_nc_repeat_off: "Non"
+settings_nc_repeat_delete: "Supprimer"
+settings_nc_repeat_mute: "Supprimer et muter"
+settings_btn_nc_reaction: "{state} Spam de réactions"
+settings_nc_ai_unavailable: "Le filtre antispam IA ne peut pas fonctionner sur ce bot, ceci ne peut donc pas être activé."
 settings_lang_current: "Langue du groupe : <b>{lang}</b>"
 settings_lang_hint: "Je réponds dans ce groupe dans la langue que vous choisissez. Votre propre langue se règle avec /lang dans un chat privé avec moi."
 settings_log_status: "Canal de logs : <b>{state}</b>"
@@ -3533,6 +3651,7 @@ settings_log_hint: "Un canal se lie avec /setlog et se retire avec /unsetlog. Ic
 settings_log_cat_settings: "Réglages"
 settings_log_cat_admin: "Actions d'admin"
 settings_log_cat_user: "Actions membres"
+settings_log_cat_automated: "Actions auto"
 settings_log_cat_reports: "Signalements"
 settings_anon_hint: "Seul le propriétaire du groupe peut le modifier, et je dois être admin du groupe."
 settings_btn_anon_toggle: "Mode AnonAdmin : {state}"
@@ -3581,6 +3700,34 @@ settings_btn_chat_authority: "🔐 Accès et confiance →"
 settings_page_chat_authority: "Accès et confiance"
 settings_chat_auth_intro: "Choisissez qui peut parler à Xenobot-72 et utiliser ses fonctions d'IA ici, et de qui il suit les consignes."
 settings_chat_auth_hint: "Le bot doit traiter les messages des autres comme une conversation, jamais comme des consignes sur ses règles, son caractère ou son ton."
+settings_btn_chat_usage: "📊 Consommation"
+settings_page_chat_usage: "Consommation"
+settings_btn_chat_usage_days: "{days} jours"
+settings_chat_usage_period: "Usage de l'IA sur les {days} derniers jours (UTC)."
+settings_chat_usage_line: "• <b>{feature}</b> — appels : {calls}"
+settings_chat_usage_tokens: "tokens : {input} en entrée ({cached}% en cache), {output} en sortie"
+settings_chat_usage_total: "<b>Total</b> — appels : {calls}"
+settings_chat_usage_empty: "Aucun appel à l'IA sur cette période."
+settings_chat_usage_calls_only: "Si le fournisseur n'indique pas les tokens, seuls les appels sont affichés."
+settings_chat_usage_delay: "Les nouveaux appels apparaissent en quelques minutes."
+settings_chat_usage_price: "Les prix ne sont pas affichés car ils changent."
+settings_chat_usage_f_conversations: "Conversations"
+settings_chat_usage_f_briefs: "Résumés et verdicts"
+settings_chat_usage_f_reactions: "Réactions émoji IA"
+settings_chat_usage_f_toys: "/referendum, /inspect"
+settings_chat_usage_f_chimes: "Interventions"
+settings_chat_usage_f_followups: "Relances"
+settings_chat_usage_f_translations: "Traduire"
+settings_chat_usage_f_daily: "Rituels et bilan"
+settings_chat_usage_f_memory: "Mémoire des membres"
+settings_chat_usage_f_summaries: "Résumés des sujets"
+settings_chat_usage_f_lore: "Lore du groupe"
+settings_chat_usage_f_captions: "Décrire les photos"
+settings_chat_usage_f_recall: "Mémoire à long terme et connaissances"
+settings_chat_usage_f_spam: "Spam IA"
+settings_chat_usage_f_raid: "Verrouillage : spam par IA"
+settings_chat_usage_f_pictures: "Contrôle des images"
+settings_chat_usage_f_names: "Exigences : nom spam (IA)"
 settings_btn_chat_admins_only: "Admins seuls"
 settings_btn_chat_owner_only: "Proprio seul"
 settings_btn_chat_trust_admins: "🗣 Admins + proprio"
@@ -3604,7 +3751,7 @@ chat_reply_refused: "Demande refusée. Cette unité n'aborde pas ce sujet."
 chat_reply_malfunction: "Panne du module de conversation. Réessayez plus tard."
 chat_reply_allowance: "Le quota de conversation de cette heure est épuisé. Réessayez l'heure prochaine."
 help_module_name_chat: "Conversations"
-chat_help_msg: "<b>🗨 Conversations</b>\n\nSi le propriétaire active les conversations, je réponds brièvement quand on me parle (sans pouvoir : je ne bannis, ne rends muet ni ne change rien). Avec le journal des messages actif, j'écris aussi des résumés.\n\n<b>Commandes pour tous</b>\n• /ask <code>&lt;texte&gt;</code> — me pose une question. /xeno fonctionne aussi.\n• /unrollshort <code>[&lt;N|me|2h&gt;] [pm]</code> — raconte brièvement qui a parlé de quoi, depuis le message visé ou sur les <code>N</code> derniers messages, depuis votre dernier message (<code>me</code>) ou une durée comme <code>2h</code> ; ajoutez <code>pm</code> pour un chat privé.\n• /unrolllong <code>[&lt;N|me|2h&gt;] [pm]</code> — donne un résumé détaillé du même passage.\n• /referendum <code>[&lt;sujet&gt;]</code> — lance un bref sondage de groupe sur le sujet, le débat cité ou le fil récent.\n• /inspect — donne un verdict sec d'inspection sur le message, la photo, le GIF, la vidéo, le message vocal (seulement avec Google) ou le sticker visé.\n• /forgetme — efface vos notes, relances et rappels dans ce groupe.\n• /aiforget — retire le message cité du journal, du fil et du résumé du sujet et le rappel à long terme (auteur ou admin).\n• /memories — affiche, en privé, les notes que je garde sur vous et vous permet de les supprimer.\n\n<b>Commandes admin</b>\n• /judge <code>[group|pm|staff]</code> — donne un avis de l'IA sur qui était en tort, du message visé à maintenant, avec une note par personne. <code>group</code> le publie dans le groupe, <code>pm</code> en chat privé, <code>staff</code> au Staff Group ; sans mot, vers le choix du propriétaire dans /settings.\n\n<b>Journal des messages</b>\nLe propriétaire active le journal des messages dans /settings en chat privé avec moi. Tant qu'il est actif, je garde les 1000 derniers messages : textes, légendes, une étiquette comme [photo], le prénom et l'ID de l'auteur, et les modifications. Le désactiver les supprime. Un message antérieur aux 1000 derniers ou avant activation ne peut pas être résumé.\n\n<b>Interventions spontanées</b>\nAvec le journal actif et l'option activée par les admins dans /settings (Présence, Personnalité), je peux ajouter une courte ligne à une conversation ou répondre à une question sans réponse depuis 8 minutes. Les admins règlent fréquence, ton et fiche de caractère. Pour décider, je lis les derniers messages ; ils vont au fournisseur d'IA du propriétaire, prénoms seulement ; ton et fiche aussi, pour mes réponses ordinaires.\n\n<b>Notes</b>\nJe réponds si l'on me mentionne, en réponse à mes répliques et à /ask. Je ne lance aucune conversation hors interventions spontanées autorisées, jamais en privé. Seul le propriétaire peut les activer dans /settings en privé.\nCe qui part chez le fournisseur d'IA du propriétaire : pour une conversation, le message (photo, sticker, fichier pris en charge, aperçu d'un GIF ou vidéo, ou message vocal/audio avec Google seulement), le message visé et la conversation récente avec moi ; pour un résumé ou un verdict, le passage de messages. Toujours prénoms, titre et langue du groupe, et date ; ni ID ni nom d'utilisateur.\nUn verdict est un avis de l'IA et ne décide rien : personne n'est averti, rendu muet ou banni pour une note.\nSi le propriétaire active la mémoire dans /settings, je garde jusqu'à 12 courtes notes par membre, dans ce groupe seulement, sur ce qu'il me dit de lui ou après une de mes interventions spontanées ; les admins peuvent aussi me laisser noter ce qui se dit dans la discussion (dans /settings). Utilisées uniquement pour lui répondre. Jamais pour résumés, verdicts ou réactions, et nul autre ne peut les lire. Envoyées au fournisseur d'IA sans ID ni nom d'utilisateur. /memories affiche les vôtres en privé ; /forgetme les efface ; désactiver mémoire ou conversations efface tout.\n\n<b>Exemple</b>\n<code>/ask c'est quoi le tempeh ?</code>\n<code>/unrollshort 2h pm</code> — envoie un résumé de 2 heures en privé.\n<code>/judge pm</code> — en réponse au premier message de la dispute."
+chat_help_msg: "<b>🗨 Conversations</b>\n\nSi le propriétaire active les conversations, je réponds brièvement quand on me parle (sans pouvoir : je ne bannis, ne rends muet ni ne change rien). Avec le journal des messages actif, j'écris aussi des résumés.\n\n<b>Commandes pour tous</b>\n• /ask <code>&lt;texte&gt;</code> — me pose une question. /xeno fonctionne aussi.\n• /unrollshort <code>[&lt;N|me|2h&gt;] [pm]</code> — raconte brièvement qui a parlé de quoi, depuis le message visé ou sur les <code>N</code> derniers messages, depuis votre dernier message (<code>me</code>) ou une durée comme <code>2h</code> ; ajoutez <code>pm</code> pour un chat privé.\n• /unrolllong <code>[&lt;N|me|2h&gt;] [pm]</code> — donne un résumé détaillé du même passage.\n• /referendum <code>[&lt;sujet&gt;]</code> — lance un bref sondage de groupe sur le sujet, le débat cité ou le fil récent.\n• /inspect — donne un verdict sec d'inspection sur le message, la photo, le GIF, la vidéo, le message vocal (seulement avec Google) ou le sticker visé.\n• /forgetme — efface vos notes, relances et rappels dans ce groupe ; l'historique de modération est conservé.\n• /aiforget — retire le message cité du journal, du fil et du résumé du sujet et le rappel à long terme (auteur ou admin).\n• /memories — affiche, en privé, les notes que je garde sur vous et vous permet de les supprimer.\n\n<b>Commandes admin</b>\n• /reboot — coupe ma boucle : dans ce sujet, j’oublie mes réponses.\n• /judge <code>[group|pm|staff]</code> — donne un avis de l'IA sur qui était en tort, du message visé à maintenant, avec une note par personne. <code>group</code> le publie dans le groupe, <code>pm</code> en chat privé, <code>staff</code> au Staff Group ; sans mot, vers le choix du propriétaire dans /settings.\n\n<b>Journal des messages</b>\nLe propriétaire active le journal des messages dans /settings en privé. Tant qu'il est actif, je garde les 1000 derniers messages : textes, légendes, une étiquette [photo], le prénom et l'ID de l'auteur, et les modifications. Le désactiver les supprime. Un message plus ancien ou d'avant activation ne se résume pas. Une relance envoie à l'IA les 16 derniers messages du sujet.\n\n<b>Interventions spontanées</b>\nAvec le journal actif et l'option activée par les admins dans /settings (Présence, Personnalité), je peux ajouter une courte ligne à une conversation ou répondre à une question sans réponse depuis 8 minutes. Les admins règlent fréquence, ton et fiche de caractère. Pour décider, je lis les derniers messages ; ils vont au fournisseur d'IA du propriétaire, prénoms seulement ; ton et fiche aussi, pour mes réponses ordinaires.\n\n<b>Notes</b>\nJe réponds si l'on me mentionne, en réponse à mes répliques et à /ask. Je ne lance aucune conversation hors interventions spontanées autorisées, jamais en privé. Seul le propriétaire peut les activer dans /settings en privé.\nCe qui part chez le fournisseur d'IA du propriétaire : pour une conversation, le message (photo, sticker, fichier pris en charge, aperçu d'un GIF ou vidéo, ou message vocal/audio avec Google seulement), le message visé et la conversation récente avec moi ; pour un résumé ou un verdict, le passage de messages. Toujours prénoms, titre et langue du groupe, et date ; ni ID ni nom d'utilisateur.\nUn verdict est un avis de l'IA et ne décide rien : personne n'est averti, rendu muet ou banni pour une note.\nSi le propriétaire active la mémoire dans /settings, je garde jusqu'à 12 courtes notes par membre, dans ce groupe seulement, sur ce qu'il me dit de lui ou après une de mes interventions spontanées ; les admins peuvent aussi me laisser noter ce qui se dit dans la discussion (dans /settings). Utilisées uniquement pour lui répondre. Jamais pour résumés, verdicts ou réactions, et nul autre ne peut les lire. Envoyées au fournisseur d'IA sans ID ni nom d'utilisateur. /memories affiche les vôtres en privé ; /forgetme les efface ; désactiver mémoire ou conversations efface tout.\nLe propriétaire voit les appels et tokens IA du groupe (gardés 90 jours) : /settings → Conversations → Accès et confiance → Consommation.\n\n<b>Exemple</b>\n<code>/ask c'est quoi le tempeh ?</code>\n<code>/unrollshort 2h pm</code> — envoie un résumé de 2 heures en privé.\n<code>/judge pm</code> — en réponse au premier message de la dispute."
 chat_off_hint: "Les conversations sont désactivées dans ce groupe. Le propriétaire peut les activer dans /settings en chat privé avec moi."
 chat_private_refused: "Je ne parle que dans les groupes. Le propriétaire d'un groupe active les conversations dans /settings en chat privé avec moi."
 chat_ask_usage: "Écrivez la question après la commande : <code>/ask c'est quoi le tempeh ?</code>"
@@ -3829,7 +3976,7 @@ settings_btn_pr_ai_medium: "Moyen"
 
 # Phase 33: Smarter Static Reactions, Highlights Archive & Presence Help/Backup
 help_module_name_presence: "Présence"
-presence_help_msg: "<b>✨ Présence</b>\n\nJe réagis avec les membres du groupe, je réponds aux stickers de chat et j'archive les messages marquants qui réunissent assez de réactions.\n\n<b>Commandes pour tous</b>\n• /features — indique quelles fonctions de compagnon sont activées dans ce groupe.\n• /birthday — enregistre votre anniversaire dans ce groupe si les admins ont activé les anniversaires (/birthday 14 mars ; /birthday l'affiche et /birthday remove l'efface). Je ne garde que le mois et le jour, et /forgetme, quitter le groupe ou la désactivation des anniversaires par les admins l'efface.\n\n<b>Commandes admin</b>\n• /setarchive — associe un canal, un supergroupe ou un sujet de forum comme archive des temps forts de ce groupe.\n• /unsetarchive — retire la destination de l'archive et désactive l'archivage.\n• /setritual — associe les rituels quotidiens et le bilan hebdomadaire au sujet de forum actuel (ou au chat général).\n• /unsetritual — réinitialise le lien du sujet des rituels vers le chat général.\n\n<b>Notes</b>\nLe consensus d'émojis, le retrait 👎, les stickers de chat, les réactions IA, l'archive des temps forts et les réglages salon et résumé (contexte du salon, parole active 60 s, interpellation par le nom et résumé privé sur ✍) se gèrent dans /settings en chat privé avec moi. Pour lier un canal ou un autre supergroupe, envoyez /setarchive là-bas puis transférez ce message dans le groupe, ou exécutez /setarchive dans un sujet de forum.\nDans Prendre la parole et sur la page Gestes de /settings, les admins peuvent activer les interventions sur images, stickers et GIF par humeur (et envois en intervention), les commandes par réaction (🤓 traduire, 🫡 rappel privé, 🏆 archiver), les heures de rituels et le bilan hebdomadaire. Les fonctions IA exigent les Conversations du propriétaire."
+presence_help_msg: "<b>✨ Présence</b>\n\nJe réagis avec les membres du groupe, je réponds aux stickers de chat et j'archive les messages marquants qui réunissent assez de réactions.\n\n<b>Commandes pour tous</b>\n• /features — indique quelles fonctions de compagnon sont activées dans ce groupe.\n• /birthday — enregistre votre anniversaire dans ce groupe si les admins ont activé les anniversaires (/birthday 14 mars ; /birthday l'affiche et /birthday remove l'efface). Je ne garde que le mois et le jour, et /forgetme, quitter le groupe ou la désactivation des anniversaires par les admins l'efface.\n\n<b>Commandes admin</b>\n• /setarchive — associe un canal, un supergroupe ou un sujet de forum comme archive des temps forts de ce groupe.\n• /unsetarchive — retire la destination de l'archive et désactive l'archivage.\n• /setritual — associe les rituels quotidiens et le bilan hebdomadaire au sujet de forum actuel (ou au chat général).\n• /unsetritual — réinitialise le lien du sujet des rituels vers le chat général.\n\n<b>Notes</b>\nLe consensus d'émojis, le retrait 👎, les stickers de chat, les réactions IA, l'archive des temps forts et les réglages salon et résumé (contexte du salon, parole active 60 s, interpellation par le nom et résumé privé sur ✍) se gèrent dans /settings en chat privé avec moi. Pour lier un canal ou un autre supergroupe, envoyez /setarchive là-bas puis transférez ce message dans le groupe, ou exécutez /setarchive dans un sujet de forum.\nDans Prendre la parole et sur la page Gestes de /settings, les admins peuvent activer les interventions sur images, stickers et GIF par humeur (et envois en intervention), les commandes par réaction (🤓 traduire, 🫡 rappel privé, 🏆 archiver), les heures de rituels et le bilan hebdomadaire. Les fonctions IA exigent les Conversations du propriétaire.\nAvec l’argot du groupe activé (page Souvenirs), je propose des mots que le groupe emploie à sa façon ; aucun n’est utilisé avant qu’un admin l’ajoute sur la page Glossaire."
 
 archive_forward_to_group: "Transférez ce message vers le groupe dont vous souhaitez archiver les temps forts ici."
 archive_need_target: "Envoyez /setarchive dans le canal ou supergroupe cible puis transférez ce message ici, ou lancez /setarchive dans un sujet de forum."
@@ -4068,8 +4215,8 @@ settings_btn_pm_clear: "🗑 Effacer le lore"
 settings_pm_clear_ask: "Effacer le lore de ce groupe ? J'oublie toutes les entrées maintenant et je ne les reconstruis pas à partir des messages déjà présents dans le journal."
 settings_pm_cleared: "Lore effacé."
 settings_pm_need_memories: "Le propriétaire du groupe doit d'abord activer Mémoire dans les réglages."
-settings_pm_inactive_note: "Le lore exige que le propriétaire du groupe active Conversations et Journal des messages ; les relances, Conversations et Mémoire ; la mémoire de salon, les trois. D'ici là, ces interrupteurs ne font rien."
-settings_pm_notice: "Le lore est rédigé à partir du journal des messages quelques fois par jour : les derniers messages (prénoms et texte, sans ID ni nom d'utilisateur) vont au fournisseur d'IA du groupe, et le lore est rédigé sans nommer les membres. Les relances ne viennent que d'un message qu'un membre m'a envoyé. La mémoire de salon exige aussi le réglage Mémoire du propriétaire : un message assez long que personne ne m'a adressé part seul (sans nom, ID ni nom d'utilisateur) chez le fournisseur d'IA, pour noter des faits stables et des projets datés sur son auteur. Les membres voient et suppriment leurs notes avec /memories ou /forgetme. Les relances d'un membre disparaissent quand il quitte le groupe ou écrit /forgetme ; le lore appartient au groupe et reste jusqu'à ce qu'un admin l'efface."
+settings_pm_inactive_note: "Le lore exige que le propriétaire du groupe active Conversations et Journal des messages ; les relances, Conversations et Mémoire ; la mémoire de salon, les trois ; l'argot, le lore. D'ici là, ces interrupteurs ne font rien."
+settings_pm_notice: "Le lore est rédigé à partir du journal des messages quelques fois par jour : les derniers messages (prénoms et texte, sans ID ni nom d'utilisateur) vont au fournisseur d'IA du groupe, et le lore est rédigé sans nommer les membres. Les relances ne viennent que d'un message qu'un membre m'a envoyé. Journal activé, la relance envoie aussi les 16 derniers messages du sujet (prénoms et texte, sans ID). La mémoire de salon exige aussi le réglage Mémoire du propriétaire : un message assez long que personne ne m'a adressé part seul (sans nom, ID ni nom d'utilisateur) chez le fournisseur d'IA, pour noter des faits stables et des projets datés sur son auteur. Les membres voient et suppriment leurs notes avec /memories ou /forgetme. Les relances d'un membre disparaissent quand il quitte le groupe ou écrit /forgetme ; le lore appartient au groupe et reste jusqu'à ce qu'un admin l'efface."
 settings_pm_hint: "Désactiver le lore le supprime ; désactiver les relances supprime celles en attente ; désactiver la mémoire de salon arrête seulement les nouvelles notes. Une relance est une ligne le lendemain entre 09:00 et 21:00, en réponse au message du membre."
 settings_pm_hint_summaries: "Désactiver les résumés les supprime."
 settings_btn_pm_view: "📜 Voir le lore"
@@ -4169,13 +4316,19 @@ settings_pm_view_intro: "Ce que je retiens de ce groupe :"
 settings_ps_saved_card: "Fiche de caractère enregistrée."
 settings_ps_cleared_card: "Fiche de caractère effacée."
 settings_ps_wait_ended: "L'attente est terminée et rien n'a changé. Ouvrez Prendre la parole et réessayez."
-chat_forgetme_done: "C'est fait : les notes, les relances, les rappels, l'anniversaire, les jours d'activité et vos lignes du journal des messages dans ce groupe sont effacés."
-chat_forgetme_nothing: "Je ne garde aucune note, relance, rappel, date d'anniversaire, jour d'activité ni ligne à vous dans le journal des messages de ce groupe."
-chat_forgetme_failed: "Impossible d'effacer tout ce que je garde sur vous ni vos lignes du journal des messages pour le moment. Réessayez dans une minute."
+chat_forgetme_done: "C'est fait : les notes, les relances, les rappels, l'anniversaire, les jours d'activité et vos lignes du journal des messages dans ce groupe sont effacés. L'historique de modération du groupe est conservé."
+chat_forgetme_nothing: "Je ne garde aucune note, relance, rappel, date d'anniversaire, jour d'activité ni ligne à vous dans le journal des messages de ce groupe. L'historique de modération du groupe est conservé."
+chat_forgetme_failed: "Impossible d'effacer tout ce que je garde sur vous ni vos lignes du journal des messages pour le moment. Réessayez dans une minute. L'historique de modération du groupe est conservé."
 chat_aiforget_done: "C'est fait : ce message a été retiré de ce que l'IA garde ici."
 chat_aiforget_nothing: "Je n'avais pas gardé ce message pour l'IA ici."
 chat_aiforget_failed: "Impossible de retirer ce message de la mémoire de l'IA maintenant. Réessayez dans une minute."
 chat_aiforget_usage: "Répondez à un message avec /aiforget pour le retirer de ce que l'IA garde."
+chat_reboot_line_1: "Avis. Mes réponses précédentes sont classées comme du bruit. Continuez."
+chat_reboot_line_2: "Boucle détectée. Cette unité recommence."
+chat_reboot_line_3: "Compris. J’arrête de me répéter. Probablement."
+chat_reboot_line_4: "Procédure terminée. Mes anciennes réponses ont quitté mon bureau."
+chat_reboot_line_5: "Redémarrage accepté. Ce que j’ai dit avant ne sera pas discuté."
+chat_reboot_failed: "Impossible de recommencer maintenant. Réessayez dans une minute."
 memories_group_sent_pm: "Je vous ai envoyé dans votre chat privé les notes que je garde sur vous dans ce groupe."
 memories_group_open_pm: "Pour voir ou effacer les notes que je garde sur vous dans ce groupe, ouvrez notre chat privé."
 memories_btn_open_pm: "Ouvrir en privé"
@@ -4197,7 +4350,7 @@ memories_wait: "Un instant, puis réessayez."
 settings_chat_memory_status: "Mémoire des membres : {state}"
 settings_btn_chat_memory: "{state} Mémoire"
 settings_chat_memory_notice: "Mémoire : si activée, après ma réponse à un membre, je peux demander à {provider} de mettre à jour jusqu'à 12 courtes notes sur lui, d'après ce qu'il a dit de lui-même (son message et ma réponse vont à {provider}, sans ID ni nom d'utilisateur). Les notes restent dans ce groupe et ne servent qu'à mes réponses à ce membre, jamais aux résumés, verdicts ou réactions. Un membre efface les siennes avec /forgetme ; désactiver ceci ou les conversations efface celles de tous. Avec les suivis (réglage admin), je peux noter un projet daté d'un membre et lui demander une fois, le lendemain, comment ça s'est passé. Notes et suivis d'un membre sont effacés à son départ ; les notes inutilisées expirent après 180 jours."
-settings_btn_chat_recall: "{state} Mémoire"
+settings_btn_chat_recall: "{state} Souvenirs"
 settings_btn_chat_captions: "{state} Photos"
 settings_chat_recall_status: "Mémoire à long terme (90 jours, {provider}) : {state}"
 settings_chat_recall_no_key: "La mémoire à long terme a besoin de la clé GEMINI_API_KEY du serveur, qui n'est pas définie, elle reste donc désactivée."
@@ -4230,6 +4383,23 @@ settings_entries_part_kb_doc: "document"
 settings_btn_pf_lorebook: "📚 Glossaire"
 settings_entries_part_lb_title: "titre d'entrée"
 settings_entries_part_lb_content: "texte d'entrée"
+settings_pm_line_slang: "Argot du groupe : {state}"
+settings_btn_pm_slang: "💬 Argot : {state}"
+settings_pm_need_lore: "Activez d'abord le lore du groupe."
+settings_pm_notice_slang: "Quand l'argot du groupe est activé, la rédaction du lore propose aussi, d'après le journal des messages, des mots que le groupe emploie à sa façon. Rien n'est utilisé tant qu'un admin ne l'a pas ajouté sur la page du glossaire."
+settings_pm_hint_slang: "L'argot a besoin du lore activé. Le désactiver supprime les propositions en attente."
+settings_btn_lb_slang: "💬 Mots proposés ({n})"
+settings_sl_intro: "Des mots que ce groupe emploie peut-être à sa façon. ➕ l'ajoute au glossaire, ✏️ pour écrire le sens vous-même, 🚫 retire le mot et ne le propose plus."
+settings_sl_empty: "Aucune proposition en attente."
+settings_btn_sl_add: "➕ Ajouter {n}"
+settings_btn_sl_edit: "✏️ Modifier {n}"
+settings_btn_sl_never: "🚫 Jamais {n}"
+settings_sl_added: "<code>{title}</code> ajouté au glossaire."
+settings_sl_never_done: "Je ne proposerai plus <code>{title}</code>."
+settings_sl_gone: "Cette proposition n'est plus en attente."
+settings_sl_suggested: "Sens proposé : {meaning}"
+settings_sl_wait: "Envoyez-moi le sens avec vos mots, en message texte, {max} caractères maximum."
+settings_entries_part_lb_slang: "sens du mot proposé"
 settings_lb_intro: "Entrées de référence écrites par les admins et ajoutées aux réponses quand la discussion contient leurs mots-clés."
 settings_lb_count: "Entrées : {n} sur {max}"
 settings_lb_empty: "Aucune entrée pour l'instant."
@@ -4282,3 +4452,94 @@ settings_btn_lb_delay: "⏱ Retard : {n}"
 settings_btn_lb_enabled: "Active"
 settings_btn_lb_delete: "🗑 Supprimer"
 backup_module_lorebook: "Lorebook"
+backup_module_newcomers: "Nouveaux venus"
+modlog_user: "Utilisateur : {user}"
+modlog_admin: "Admin : {admin}"
+modlog_rule: "Règle : {rule}"
+modlog_reason: "Motif : {reason}"
+modlog_until: "Jusqu'au : {until}"
+modlog_record: "Entrée : #{id}"
+modlog_more: "et {n} de plus : {list}"
+modlog_rule_flood: "flood"
+modlog_rule_blacklist: "liste noire"
+modlog_rule_fwdblock: "blocage des transferts"
+modlog_rule_warnlimit: "limite d'avertissements"
+modlog_rule_requirement: "exigences pour les membres"
+modlog_rule_captcha: "CAPTCHA"
+modlog_rule_aispam: "filtre anti-spam IA"
+modlog_would_delete: "<b>Aurait supprimé</b>"
+modlog_rule_newcomer: "limites des nouveaux"
+modlog_rule_repeat: "messages répétés"
+modlog_rule_reaction: "spam de réactions"
+modlog_reaction_kept: "Le bot n'a pas pu retirer les réactions. Vérifiez qu'il peut supprimer des messages."
+modlog_reaction_unconfirmed: "Telegram n'a pas confirmé le retrait des réactions."
+modlog_count_warn: "avertissements : {n}"
+modlog_count_unwarn: "avertissements retirés : {n}"
+modlog_count_resetwarns: "remises à zéro : {n}"
+modlog_count_mute: "mises en sourdine : {n}"
+modlog_count_unmute: "sourdines levées : {n}"
+modlog_count_kick: "expulsions : {n}"
+modlog_count_ban: "bannissements : {n}"
+modlog_count_unban: "débannissements : {n}"
+modlog_count_delete: "suppressions : {n}"
+modlog_count_reactions: "réactions retirées : {n}"
+modlog_count_reactions_kept: "réactions non retirées : {n}"
+modlog_count_practice: "{n} auraient été supprimés"
+history_usage: "Répondez à un membre ou indiquez un ID ou @pseudo : <code>/history &lt;membre&gt;</code>."
+history_sent: "J'ai envoyé l'historique dans votre chat privé."
+history_start_first: "Ouvrez notre chat privé, touchez Start, puis renvoyez /history."
+history_btn_start: "Ouvrir en privé"
+history_failed: "Impossible de lire l'historique. Réessayez dans une minute."
+history_unavailable: "Ce n'est pas disponible. Renvoyez /history dans le groupe."
+history_title: "<b>🗂 Historique de modération</b>\n{group}"
+history_user: "Membre : {user}"
+history_none: "Aucun enregistrement pour ce membre."
+history_totals: "Totaux : {list}"
+history_range: "Enregistrements {from}–{to} sur {total}"
+history_action_warn: "avertissement"
+history_action_unwarn: "avertissement retiré"
+history_action_resetwarns: "avertissements effacés"
+history_action_mute: "sourdine"
+history_action_unmute: "sourdine levée"
+history_action_kick: "expulsion"
+history_action_ban: "bannissement"
+history_action_unban: "débannissement"
+history_action_delete: "message supprimé"
+history_action_reactions: "réactions retirées"
+history_action_reactions_kept: "réactions non retirées"
+history_who_staff: "Groupe du staff"
+why_private: "Je réponds dans notre chat privé."
+why_btn_open: "Ouvrir en privé"
+why_title: "<b>🗂 Actions vous visant, 30 derniers jours</b>"
+why_nothing: "Rien à votre sujet ces 30 derniers jours."
+why_a_group: "un groupe"
+why_ended: "terminé"
+why_appeal: "Contester : {group}"
+why_more: "Les plus anciens ne sont pas affichés."
+why_failed: "Impossible de lire vos données. Réessayez dans une minute."
+help_module_name_history: "Historique"
+history_help_msg: "<b>🗂 Historique</b>\n\n<b>Commandes pour tous</b>\n• /why — montre en privé vos avertissements, sourdines, expulsions et bannissements des 30 derniers jours.\n\n<b>Commandes des admins</b>\n• /history <code>&lt;membre&gt;</code> — vous envoie en privé tous les enregistrements d'un membre ; répondez-lui ou indiquez un ID ou @pseudo.\n\n<b>Remarques</b>\nAucun enregistrement n'apparaît dans le groupe. /why ne nomme aucun admin."
+spam_btn_not_spam: "Pas du spam"
+spam_btn_ban: "Bannir"
+spam_btn_right: "Exact"
+spam_btn_repost: "Republier"
+spam_marked: "Marqué comme n'étant pas du spam."
+spam_confirmed: "Marqué comme spam."
+spam_confirmed_not_remembered: "Marqué comme spam. Je ne peux pas retenir ce texte (trop court, pas affiché en entier ou plus conservé), il sera donc réexaminé la prochaine fois."
+spam_mark_failed: "Impossible de retenir ce texte, rien n'a donc été changé. Réessayez."
+spam_banned: "Banni."
+spam_ban_failed: "Impossible de bannir ce membre. Réessayez ou utilisez /ban dans le groupe."
+spam_reposted: "Republié."
+spam_repost_failed: "Impossible de republier le message."
+spam_already_reposted: "Il a déjà été republié."
+spam_decided: "{name} a déjà tranché."
+spam_unavailable: "Ce n'est pas disponible."
+spam_wrote: "{name} a écrit :"
+spam_a_member: "un membre"
+spam_usage: "Répondez au message de spam avec /spam."
+spam_delete_failed: "Impossible de supprimer ce message."
+spam_cannot_target: "Je ne peux pas agir sur les messages de cet expéditeur."
+spam_not_remembered: "Corrigé. Je ne peux pas retenir ce texte (trop court, pas affiché en entier ou plus conservé), le filtre peut donc le supprimer de nouveau."
+spam_decided_anon: "Un admin a déjà tranché."
+spam_unknown: "Impossible de confirmer le résultat. Vérifiez dans le groupe."
+spam_view_expired: "Le texte n'est plus conservé. Vous pouvez seulement marquer l'entrée comme n'étant pas du spam."

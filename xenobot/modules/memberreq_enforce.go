@@ -14,6 +14,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/memberreq"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/ratelimit"
 )
@@ -620,12 +621,30 @@ func memberReqPunish(ctx context.Context, b *gotgbot.Bot, c memberReqCase, user 
 	if outcome == memberReqNotApplied {
 		return memberReqResult{Outcome: outcome, Hold: hold}
 	}
+	if warn != nil {
+		defer warn.recordLimit(b, user.FirstName) // after the notice
+	}
 	if memberReqAnnounce(ctx, b, c, tr, user, hold, warn) {
 		// The mute was lifted again because its notice could not be delivered: the member is
 		// free, so the join entry welcomes them (Q4).
 		return memberReqResult{Outcome: memberReqNotApplied, Hold: hold}
 	}
+	memberReqRecord(b, c, tr, user, hold)
 	return memberReqResult{Outcome: outcome, Hold: hold}
+}
+
+// memberReqRecord records the punishment of hold, which took effect. A requirement mute has no end
+// date: the member lifts it by meeting the rules, and hold.MuteUntil is only its marker.
+func memberReqRecord(b *gotgbot.Bot, c memberReqCase, tr *i18n.Translator, user gotgbot.User, hold *models.ChatRequirementHold) {
+	actions := map[int]string{
+		models.RequirementActionWarn: modrecords.ActionWarn, models.RequirementActionKick: modrecords.ActionKick,
+		models.RequirementActionBan: modrecords.ActionBan, models.RequirementActionMute: modrecords.ActionMute,
+	}
+	recordModeration(b, modEntry{
+		Chat: &c.Chat, TargetID: user.Id, TargetName: user.FirstName, ActorKind: modrecords.ActorRule,
+		Action: actions[hold.Action], Source: modrecords.SourceRequirement,
+		Reason: memberReqText(tr, "mreq_warn_reason", i18n.TranslationParams{"rules": memberReqRulesText(tr, hold.Rules)}),
+	})
 }
 
 // memberReqEnforce is the executor. Its order is fixed and every step that cannot be
@@ -741,6 +760,8 @@ func memberReqDeleteMessage(ctx context.Context, b *gotgbot.Bot, c memberReqCase
 	}
 	// The Message log, the topic summary and recall must not keep what the requirements removed (review B14).
 	chatForgetModerated(c.Chat.Id, c.MessageID)
+	// Nor does it count toward a newcomer's trust (Phase 54).
+	newcomerUnclean(c.Chat.Id, c.User.Id, c.MessageID)
 }
 
 // memberReqNameBreach reports whether the case's own member breaks a name rule of the case's

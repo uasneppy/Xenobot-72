@@ -417,8 +417,8 @@ func TestSettingsRitualsPageFitsEveryLocale(t *testing.T) {
 }
 
 func TestPhase45RitualsCodes(t *testing.T) {
-	if len(settingsPages) != 33 {
-		t.Errorf("registered pages = %d, want 33", len(settingsPages))
+	if len(settingsPages) != 35 {
+		t.Errorf("registered pages = %d, want 35", len(settingsPages))
 	}
 	if settingsMainOwnerRows != 17 {
 		t.Errorf("settingsMainOwnerRows = %d, want 17", settingsMainOwnerRows)

@@ -11,7 +11,6 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
-	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/approvals"
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
@@ -328,40 +327,6 @@ func TestSettingsPhase18EndToEnd(t *testing.T) {
 		e.post(e.admin, "/locks")
 		if reply := e.lastReply(); !strings.Contains(reply, "url = false") {
 			t.Errorf("/locks answered %q after the unlock, want url = false", reply)
-		}
-	})
-
-	t.Run("ai spam", func(t *testing.T) {
-		withAISpamConfigured(t)
-		e := newPhase18E2E(t, func(e *phase18E2E) { LoadAISpam(e.dispatcher) })
-		settingsSwCleanup(t, e.chat.Id)
-		msgID, keyboard := e.openPage(settingsPageSwitches)
-		on := e.buttonFor(keyboard, "a", "tg", "t", settingsSwAIKey, "v", "1")
-
-		// The filter becomes unavailable while the page is open: the command and the stale press refuse
-		// the same way, for both causes, and nothing is stored.
-		for _, how := range []aispamNotConfiguredHow{aispamProviderValueEmpty, aispamSwitchOff} {
-			withAISpamNotConfigured(t, how)
-			e.sendIn(e.chat, e.admin, "/aispam on")
-			if reply := e.lastReply(); !strings.Contains(reply, staffMarker(aispamRefusalKey())) {
-				t.Errorf("/aispam on answered %q, want %s", reply, aispamRefusalKey())
-			}
-			e.tap(msgID, on)
-			if answer, alert := e.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("settings_sw_ai_unavailable")) {
-				t.Errorf("the page's On answered %q (alert %v), want the unavailable alert", answer, alert)
-			}
-			if _, has := settingsSwAIRow(t, e.chat.Id); has {
-				t.Fatal("a refused On stored an ai_spam_settings row")
-			}
-		}
-
-		// Available again, the page's On is what the filter reads.
-		withAISpamConfigured(t)
-		_, keyboard = e.openPage(settingsPageSwitches)
-		e.tap(msgID, e.buttonFor(keyboard, "a", "tg", "t", settingsSwAIKey, "v", "1"))
-		dbcache.ResetLocalForTest()
-		if !aispam.IsAISpamEnabled(e.chat.Id) {
-			t.Error("the filter reads off after the page turned it on")
 		}
 	})
 

@@ -45,9 +45,9 @@ const (
 
 var (
 	// ErrNotConfigured means the client has no API key.
-	ErrNotConfigured = errors.New("gemini: no API key configured")
+	ErrNotConfigured = notSent(errors.New("gemini: no API key configured"))
 	// ErrInvalidModel means the model name is not a plain model id.
-	ErrInvalidModel = errors.New("gemini: invalid model name")
+	ErrInvalidModel = notSent(errors.New("gemini: invalid model name"))
 	// ErrNoReply is wrapped by every answer that carries no usable text.
 	ErrNoReply = errors.New("gemini: no reply")
 	// ErrEmptyAnswer is wrapped (together with ErrNoReply) by an answer that
@@ -56,7 +56,7 @@ var (
 	// signal, not a provider fault, so callers must not count it as a failure.
 	ErrEmptyAnswer = fmt.Errorf("%w: empty answer", ErrNoReply)
 	// ErrUnsupportedAttachment means an attachment type or size cannot be sent.
-	ErrUnsupportedAttachment = errors.New("gemini: unsupported attachment")
+	ErrUnsupportedAttachment = notSent(errors.New("gemini: unsupported attachment"))
 )
 
 var modelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
@@ -124,7 +124,7 @@ func (c *Client) Generate(ctx context.Context, in Request) (*Reply, error) {
 		return nil, ErrInvalidModel
 	}
 	if in.MaxTokens <= 0 || strings.TrimSpace(in.Static) == "" || strings.TrimSpace(in.User) == "" {
-		return nil, errors.New("gemini: incomplete request")
+		return nil, notSent(errors.New("gemini: incomplete request"))
 	}
 	for _, a := range in.Attachments {
 		if !attachmentSupported(a) {
@@ -134,7 +134,7 @@ func (c *Client) Generate(ctx context.Context, in Request) (*Reply, error) {
 
 	payload, err := json.Marshal(buildBody(in, c.Options))
 	if err != nil {
-		return nil, errors.New("gemini: encode request")
+		return nil, notSent(errors.New("gemini: encode request"))
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
@@ -145,7 +145,8 @@ func (c *Client) Generate(ctx context.Context, in Request) (*Reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseReply(body)
+	reply, err := parseReply(body)
+	return reply, withUsage(body, err)
 }
 
 // exec makes the request and, for a retryable failure, one more attempt when
@@ -193,7 +194,7 @@ func (c *Client) send(ctx context.Context, target string, payload []byte) ([]byt
 	// The request error is not wrapped: it would carry the URL.
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(payload))
 	if err != nil {
-		return nil, errors.New("gemini: build request")
+		return nil, notSent(errors.New("gemini: build request"))
 	}
 	req.Header.Set(authHeaderName, c.APIKey)
 	req.Header.Set("Content-Type", "application/json")

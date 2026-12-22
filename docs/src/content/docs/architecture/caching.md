@@ -63,7 +63,7 @@ Disposable snapshots use `xenobot:cache:`. Operational state uses its existing `
 | `xenobot:raid:{chatId}:av`, `:aa` | AI burst counter: the spam verdict items (one per message or album) and the accounts behind them (120 s window, 5 min TTL, newest 1000 of each kept). Message text is never stored |
 | `xenobot:raid:{chatId}:aispammers` | Snapshot of the recent joiners (joined within 24 h) behind the counted AI verdicts, saved for the lockdown alert (15 min TTL) |
 | `xenobot:raid:{chatId}:ar:{userId}` | Repeat test of the raid AI candidate watcher: short hashes of a new member's last 5 texts, never the text itself (1 h TTL) |
-| `xenobot:raid:{chatId}:ag:{mediaGroupId}` | Album gate: only the first photo of an album is judged (120 s) |
+| `xenobot:raid:{chatId}:ag:{mediaGroupId}` | Album gate: set once a photo of the album was found to be spam, so the rest are not judged (120 s) |
 | `xenobot:raid:{chatId}:abu:{userId}:{hour}`, `xenobot:raid:{chatId}:ab:{hour}` and `xenobot:raid:aibudget:{hour}` | Hourly image-check budgets, 20 calls per account in a group, 150 per group and 500 in all, counted per UTC hour (2 h TTL) |
 | `xenobot:raid:aiv:{fileUniqueId}` | Cached image verdict for one image, so the same file is not sent twice (1 h TTL) |
 | `xenobot:raid:{chatId}:warn` | Once-a-day gate for the "raid detected but I can't lock this group" warning (24 h) |

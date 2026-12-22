@@ -59,6 +59,17 @@ var (
 		Name: "xenobot_showsup_events_total",
 		Help: "Shows Up feature outcomes by feature and outcome.",
 	}, []string{"feature", "outcome"})
+
+	// AICalls and AITokens count the requests to AI providers and the tokens they report, by feature
+	// (lane), provider, and outcome or token kind. No label carries an ID.
+	AICalls = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "xenobot_ai_calls_total",
+		Help: "AI provider requests by lane, provider and outcome.",
+	}, []string{"lane", "provider", "outcome"})
+	AITokens = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "xenobot_ai_tokens_total",
+		Help: "AI tokens by lane, provider and kind (input, output, cache_read, cache_write).",
+	}, []string{"lane", "provider", "kind"})
 )
 
 // RedisHook is a go-redis hook that counts every command, including each

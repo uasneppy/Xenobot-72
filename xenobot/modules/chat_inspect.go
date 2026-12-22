@@ -12,6 +12,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
@@ -272,7 +273,7 @@ func chatInspectProcess(job chatInspectJob) {
 		MaxTokens:   chatprompt.InspectMaxTokens,
 		Attachments: media.Attachments,
 	}
-	answer, err := chatConverse(ctx, root, chatCall{Lane: "inspect", ChatID: job.chatID}, job.provider, req)
+	answer, err := chatConverse(ctx, root, chatCall{Lane: aiusage.LaneInspect, ChatID: job.chatID}, job.provider, req)
 	if err != nil {
 		if root.Err() != nil || errors.Is(err, context.Canceled) {
 			chatToyShedCount.Add(1)
@@ -328,7 +329,7 @@ type chatInspectVerdict struct {
 
 func chatInspectGuardVerdict(ctx, root context.Context, job chatInspectJob, palette []string, req chatRequest, parsed chatprompt.InspectResult, verdict string) (chatInspectVerdict, chatGuardStatus) {
 	guarded, _, status := chatGuardEnforce(ctx, root, chatGuardSpec[chatInspectVerdict]{
-		Lane:     "inspect",
+		Lane:     aiusage.LaneInspect,
 		ChatID:   job.chatID,
 		Provider: job.provider,
 		Req:      req,

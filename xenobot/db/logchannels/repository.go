@@ -18,14 +18,14 @@ import (
 const cachePrefix = "log_channel"
 
 // Categories are the log channel category names /log, /nolog and the settings page accept.
-// Two more columns, cat_automated and cat_other (and their JSON keys), stay in the table and the
-// model only for old rows and backup exports: nothing ever posted to them, so nothing writes or
-// reads them any more and they are not accepted names.
+// One more column, cat_other (and its JSON key), stays in the table and the model only for old rows
+// and backup exports: nothing ever posted to it, so it is not an accepted name.
 const (
-	CategorySettings = "settings"
-	CategoryAdmin    = "admin"
-	CategoryUser     = "user"
-	CategoryReports  = "reports"
+	CategorySettings  = "settings"
+	CategoryAdmin     = "admin"
+	CategoryUser      = "user"
+	CategoryAutomated = "automated"
+	CategoryReports   = "reports"
 )
 
 // AllCategories lists the accepted categories in the order the page and the help show them.
@@ -33,6 +33,7 @@ var AllCategories = []string{
 	CategorySettings,
 	CategoryAdmin,
 	CategoryUser,
+	CategoryAutomated,
 	CategoryReports,
 }
 
@@ -131,10 +132,11 @@ type categoryMeta struct {
 }
 
 var logCategories = map[string]categoryMeta{
-	CategorySettings: {column: "cat_settings", get: func(s *models.LogChannel) bool { return s.CatSettings }},
-	CategoryAdmin:    {column: "cat_admin", get: func(s *models.LogChannel) bool { return s.CatAdmin }},
-	CategoryUser:     {column: "cat_user", get: func(s *models.LogChannel) bool { return s.CatUser }},
-	CategoryReports:  {column: "cat_reports", get: func(s *models.LogChannel) bool { return s.CatReports }},
+	CategorySettings:  {column: "cat_settings", get: func(s *models.LogChannel) bool { return s.CatSettings }},
+	CategoryAdmin:     {column: "cat_admin", get: func(s *models.LogChannel) bool { return s.CatAdmin }},
+	CategoryUser:      {column: "cat_user", get: func(s *models.LogChannel) bool { return s.CatUser }},
+	CategoryAutomated: {column: "cat_automated", get: func(s *models.LogChannel) bool { return s.CatAutomated }},
+	CategoryReports:   {column: "cat_reports", get: func(s *models.LogChannel) bool { return s.CatReports }},
 }
 
 func categoryName(name string) string {

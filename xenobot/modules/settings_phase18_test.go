@@ -144,9 +144,9 @@ var (
 	}
 	settingsPhase18Controls = map[string][]string{
 		settingsPageWarns:    {settingsWarnsLimitKey, settingsWarnsModeKey},
-		settingsPageSwitches: {settingsSwReportsKey, settingsSwAIKey, settingsSwApproveKey},
+		settingsPageSwitches: {settingsSwReportsKey, settingsSwAIKey, settingsSwApproveKey, settingsSwPingKey},
 		settingsPageLang:     {settingsLangControlKey},
-		settingsPageLog:      {"s", "a", "u", "r"},
+		settingsPageLog:      {"s", "a", "u", "m", "r"},
 		settingsPageAnon:     {settingsAnonControl},
 	}
 )
@@ -165,8 +165,8 @@ func TestSettingsPhase18Codes(t *testing.T) {
 				t.Errorf("Phase 18 page %q is not registered", key)
 			}
 		}
-		// All 33 registered settings pages (through Phase 50 Knowledge page "kb"), and no other.
-		want := []string{"s", "v", "l", "c", "f", "q", "n", "j", "k", "rs", "b", "i", "w", "g", "r", "e", "x", "h", "m", "av", "cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "a", "lb", "kb"}
+		// All 35 registered settings pages (through Phase 54 Newcomers page "nc"), and no other.
+		want := []string{"s", "v", "l", "c", "f", "q", "n", "j", "k", "rs", "b", "i", "w", "g", "r", "e", "x", "h", "m", "av", "cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "a", "lb", "kb", "sp", "nc"}
 		if got := slices.Sorted(maps.Keys(seen)); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
 			t.Errorf("registered pages = %v, want %v", got, slices.Sorted(slices.Values(want)))
 		}
@@ -229,10 +229,11 @@ func TestSettingsPhase18Codes(t *testing.T) {
 	t.Run("each control's allow-list is the contract's", func(t *testing.T) {
 		type control struct{ page, t, valid, invalid string }
 		var controls []control
-		// st only: the warn limit, the warn action and the language.
+		// st only: the warn limit, the warn action, the language and the report threshold.
 		stOnly := []control{
 			{settingsPageWarns, settingsWarnsLimitKey, "5", "1000"}, {settingsPageWarns, settingsWarnsModeKey, "ban", "BAN"},
 			{settingsPageLang, settingsLangControlKey, "en", "EN"},
+			{settingsPageSwitches, settingsSwPingKey, "5", "6"},
 		}
 		for _, c := range stOnly {
 			fields := func(v string) map[string]string { return map[string]string{"p": c.page, "t": c.t, "v": v} }
@@ -254,6 +255,9 @@ func TestSettingsPhase18Codes(t *testing.T) {
 				continue
 			}
 			for _, key := range keys {
+				if page == settingsPageSwitches && key == settingsSwPingKey {
+					continue
+				}
 				controls = append(controls, control{page, key, "1", "2"})
 			}
 		}

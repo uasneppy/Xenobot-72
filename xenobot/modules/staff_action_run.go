@@ -455,6 +455,7 @@ func startStaffActionRun(
 			saveStaffGroupResult(card, res)
 			// The post comes after the record write and never changes the result.
 			if res.Outcome == staffOutcomeDone {
+				recordStaffAction(b, card, res, newUntil)
 				postStaffActionLog(ctx, b, card, res.Link)
 			}
 		},

@@ -248,11 +248,12 @@ func manualBanMember(c *moderationCtx, t *target) error {
 		if _, err := c.Chat.BanMember(c.Bot, t.userID, &gotgbot.BanChatMemberOpts{UntilDate: until}); err != nil {
 			return err
 		}
-		t.untilDate = until
+		t.applied, t.untilDate = true, until
 		t.timeVal = punishDurationLabel(c.Tr, defs.DefaultBanSecs)
 		return nil
 	}
 	_, err := c.Chat.BanMember(c.Bot, t.userID, nil)
+	t.applied = err == nil
 	return err
 }
 
@@ -271,11 +272,12 @@ func manualMuteMember(c *moderationCtx, t *target) error {
 		if _, err := c.Chat.RestrictMember(c.Bot, t.userID, MutedPermissions, &gotgbot.RestrictChatMemberOpts{UntilDate: until}); err != nil {
 			return err
 		}
-		t.untilDate = until
+		t.applied, t.untilDate = true, until
 		t.timeVal = punishDurationLabel(c.Tr, defs.DefaultMuteSecs)
 		return nil
 	}
 	_, err := c.Chat.RestrictMember(c.Bot, t.userID, MutedPermissions, nil)
+	t.applied = err == nil
 	return err
 }
 

@@ -20,6 +20,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 )
 
 // withAISpamTestConfig points the module at a test key and target dump chat.
@@ -554,6 +555,8 @@ func TestAISpamCarvedOutSeesAttemptCreatedAfterCachedNoPending(t *testing.T) {
 }
 
 func TestCheckAISpamCommandCarveOut(t *testing.T) {
+	// The carve-out skips only commands this bot registers, so register the one the cases name.
+	helpers.NewBotCommand("help", func(*gotgbot.Bot, *ext.Context) error { return nil })
 	for _, tt := range []struct {
 		name      string
 		text      string

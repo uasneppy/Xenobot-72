@@ -185,7 +185,7 @@ blacklists_blacklist_already_blacklisted: "Kata-kata ini sudah ada di daftar hit
 blacklists_blacklist_give_bl_word: Berikan saya kata untuk ditambahkan ke daftar hitam!
 blacklists_blacklist_word_too_long: "Kata-kata ini terlalu panjang (maks 100 karakter): %s"
 blacklists_blacklist_word_too_broad: "Kata-kata ini terlalu umum (satu huruf, angka, atau tanda baca saja akan cocok dengan hampir semua pesan): %s"
-blacklists_help_msg: "*Perintah Pengguna:*\n× /blacklists: Lihat kata-kata daftar hitam di obrolan ini.\n\n*Perintah Admin:*\n× /addblacklist `<trigger>`: Menambahkan kata ke daftar hitam di obrolan saat ini.\n× /rmblacklist `<trigger>`: Menghapus kata dari Kata-kata yang Didaftar Hitam di Obrolan saat ini.\n× /blaction `<mute/kick/ban/warn/none>`: Mengatur tindakan yang akan dilakukan oleh bot ketika kata daftar hitam terdeteksi.\n× /blaction tmute 2h, /blaction tban 1d: Bisukan atau blokir sementara karena kata daftar hitam, dari 1m sampai 366d.\n× /blacklistaction: Sama seperti di atas\n\n*Khusus Pemilik:*\n× /remallbl: Menghapus semua kata yang didaftar hitam dari obrolan\n\n*Catatan:*\nMode default untuk Daftar Hitam adalah *warn*, yang menghapus pesan dan memperingatkan pengguna."
+blacklists_help_msg: "*Perintah Pengguna:*\n× /blacklists: Lihat kata-kata daftar hitam di obrolan ini.\n\n*Perintah Admin:*\n× /addblacklist `<trigger>`: Menambahkan kata ke daftar hitam di obrolan saat ini.\n× /rmblacklist `<trigger>`: Menghapus kata dari Kata-kata yang Didaftar Hitam di Obrolan saat ini.\n× /blaction `<mute/kick/ban/warn/none>`: Mengatur tindakan yang akan dilakukan oleh bot ketika kata daftar hitam terdeteksi.\n× /blaction tmute 2h, /blaction tban 1d: Bisukan atau blokir sementara karena kata daftar hitam, dari 1m sampai 366d.\n× /blacklistaction: Sama seperti di atas\n\n*Khusus Pemilik:*\n× /remallbl: Menghapus semua kata yang didaftar hitam dari obrolan\n\n*Yang diperiksa:*\n× Pesan baru dan yang diedit (berumur hingga 47 jam), alamat tautan, polling, dan teks yang dikutip dari chat lain.\n× Kata terlarang dalam album menghapus seluruh album dan hanya menghukum sekali.\n× Jika \"Tangkap kata tersamar\" aktif (halaman \"Daftar hitam\" pada /settings di chat pribadi saya), kata dalam daftar yang ditulis dengan huruf mirip atau karakter tersembunyi juga dihitung.\n\n*Catatan:*\nMode default untuk Daftar Hitam adalah *warn*, yang menghapus pesan dan memperingatkan pengguna."
 blacklists_ls_bl_list_bl: "Kata-kata ini didaftar hitam di obrolan ini:"
 blacklists_ls_bl_no_blacklisted: Tidak ada kata yang didaftar hitam di obrolan ini.
 blacklists_rm_all_bl_ask: |
@@ -604,6 +604,14 @@ mutes_help_msg: |
   m = menit, h = jam, d = hari.
 
   × /unmute <userhandle>: membuka bisu pengguna. (melalui handle, atau balasan)"
+newcomers_notice_forwards: "{user}, anggota baru belum bisa meneruskan atau mengutip dari obrolan lain."
+newcomers_notice_links: "{user}, anggota baru belum bisa mengirim tautan."
+newcomers_notice_media: "{user}, anggota baru belum bisa mengirim media atau stiker."
+newcomers_notice_mentions: "{user}, anggota baru belum bisa menyebut orang di luar grup ini."
+repeat_notice_many: "Beberapa akun mengirim pesan yang sama, jadi salinannya dihapus."
+repeat_notice_one: "{user}, mengirim pesan yang sama berulang kali tidak diizinkan di sini. Salinannya dihapus."
+repeat_reason: "salinan dihapus: {n}"
+repeat_staff_alert: "<b>Pesan berulang</b>\n{user} (<code>{id}</code>) mengirim pesan yang sama di {n} grup tertaut dalam 10 menit:\n{groups}"
 notes_help_msg: "Simpan data untuk pengguna masa depan dengan catatan!\nCatatan bagus untuk menyimpan potongan informasi acak; nomor telepon, gif bagus, gambar lucu - apa saja!\n*Perintah Pengguna:*\n- /get <namacatatan>: Dapatkan catatan.\n- #namacatatan: Sama seperti /get.\nPerintah Admin:\n- /save <namacatatan> <teks catatan>: Simpan catatan baru dengan nama itu. Membalas pesan akan menyimpan pesan itu. Bahkan berfungsi pada media!\n- /clear <namacatatan>: Hapus catatan terkait.\n- /notes: Daftar semua catatan di obrolan saat ini.\n- /saved: Sama seperti /notes.\n- /clearall: Hapus SEMUA catatan di obrolan. Ini tidak dapat dibatalkan.\n- /privatenotes: Apakah akan mengirim catatan di PM atau tidak. Akan mengirim pesan dengan tombol yang dapat diklik pengguna untuk mendapatkan catatan di PM."
 pins_help_msg: |
   "Semua perintah terkait pin dapat ditemukan di sini; jaga obrolan Anda tetap
@@ -650,28 +658,30 @@ purges_help_msg: "*Admin saja:*
 
   -> `/purge`"
 reports_help_msg: |
-  "Kita semua orang sibuk yang tidak punya waktu untuk memantau grup kita
+  Kita semua orang sibuk yang tidak punya waktu untuk memantau grup kita
   24/7. Tapi bagaimana Anda bereaksi jika seseorang di grup Anda melakukan spam?
 
 
-  × /report `<reason>`: balas ke pesan untuk melaporkannya ke admin.
+  • /report <code>&lt;reason&gt;</code>: balas ke pesan untuk melaporkannya ke admin.
 
   - @admin: sama seperti /report tetapi bukan perintah.
 
 
-  *Admin Saja:*
+  <b>Admin Saja:</b>
 
-  × /reports `<on/off/yes/no>`: ubah pengaturan laporan, atau lihat status saat ini.
+  • /reports <code>&lt;on/off/yes/no&gt;</code>: ubah pengaturan laporan, atau lihat status saat ini.
 
   - Jika dilakukan di PM, mengalihkan status Anda.
 
   - Jika di grup, mengalihkan status grup itu.
 
-  × /reports `block` (hanya melalui balasan): Blokir pengguna dari menggunakan /report atau @admin.
+  • /reports <code>ping &lt;1-5&gt;</code> — berapa orang berbeda yang harus melaporkan pesan sebelum saya menyebut admin.
 
-  × /reports `unblock` (hanya melalui balasan): Buka blokir pengguna dari menggunakan /report atau @admin.
+  • /reports <code>block</code> (hanya melalui balasan): Blokir pengguna dari menggunakan /report atau @admin.
 
-  × /reports `showblocklist`: Periksa semua pengguna yang diblokir yang tidak dapat menggunakan /report atau
+  • /reports <code>unblock</code> (hanya melalui balasan): Buka blokir pengguna dari menggunakan /report atau @admin.
+
+  • /reports <code>showblocklist</code>: Periksa semua pengguna yang diblokir yang tidak dapat menggunakan /report atau
   @admin.
 
 
@@ -682,7 +692,13 @@ reports_help_msg: |
   admin tanpa alasan!
 
 
-  *CATATAN:* Tidak satu pun dari ini akan dipicu jika digunakan oleh admin."
+  <b>Kartu laporan:</b>
+  • Satu kartu per pesan yang dilaporkan, berisi jumlah orang yang melaporkannya. Admin saya sebut sekali, saat jumlahnya mencapai /reports <code>ping</code> (bawaan 1).
+  • Seorang anggota bisa melapor 3 kali dalam 10 menit.
+  • Tombol: <b>Bisukan 1j</b>, <b>Peringatkan</b>, <b>Keluarkan</b>, <b>Blokir</b>, dan <b>Hapus Pesan</b> melakukan itu, untuk admin yang punya haknya; <b>Riwayat</b> menampilkan catatan anggota hanya kepada Anda; <b>Tandai Selesai</b> menutup kartu.
+  • Laporan dihapus 90 hari setelah ditutup, atau setelah dibuat bila tidak pernah ditutup.
+
+  <b>CATATAN:</b> Tidak satu pun dari ini akan dipicu jika digunakan oleh admin.
 rules_help_msg: |
   "Setiap obrolan bekerja dengan aturan yang berbeda; modul ini akan membantu membuat
   aturan itu lebih jelas!
@@ -1630,6 +1646,30 @@ reports_action_by: "Tindakan diambil oleh %s"
 reports_resolved_by: "<b>Diselesaikan oleh:</b> %s"
 reports_message_template: "<b>⚠️ Laporan:</b>\n<b> • Dilaporkan oleh:</b> %s\n<b> • Pengguna dilaporkan:</b> %s\n<b>Status:</b> <i>Menunggu...</i>"
 reports_invalid_action: "Tindakan tidak valid."
+reports_closed_template: "<b>⚠️ Laporan:</b>\n<b> • Dilaporkan oleh:</b> %s\n<b> • Pengguna dilaporkan:</b> %s\n<b>Status:</b> <i>Ditutup</i>"
+reports_votes: "Orang yang melapor: {n}"
+reports_ping: "⚠️ <b>Laporan:</b> orang yang melapor: {n}."
+reports_ping_set: "Admin sekarang disebut setelah orang berbeda sebanyak ini melaporkan satu pesan: {n}."
+reports_ping_usage: "<code>/reports ping &lt;1-5&gt;</code> — berapa orang berbeda yang harus melaporkan pesan sebelum saya menyebut admin."
+reports_reason: "Pesan yang dilaporkan"
+reports_button_mute: "🔇 Bisukan 1j"
+reports_button_warn: "⚠️ Peringatkan"
+reports_button_history: "📜 Riwayat"
+reports_done_mute: "Dibisukan 1 jam oleh {name}"
+reports_done_warn: "Diperingatkan oleh {name}"
+reports_done_kick: "Dikeluarkan oleh {name}"
+reports_done_ban: "Diblokir oleh {name}"
+reports_done_delete: "Pesan dihapus oleh {name}"
+reports_done_resolved: "Diselesaikan oleh {name}"
+reports_success_mute: "✅ Dibisukan"
+reports_success_warn: "✅ Diperingatkan"
+reports_unavailable: "Laporan ini tidak tersedia di sini."
+reports_already_closed: "Laporan ini sudah ditutup."
+reports_already_done: "Itu sudah dilakukan pada laporan ini."
+reports_not_deleted: "Pesan tidak dihapus: pesan sudah tidak ada atau terlalu lama."
+reports_action_failed: "Tidak berhasil. Periksa hak saya lalu coba lagi."
+reports_history: "90 hari terakhir: peringatan {warns}, bisu {mutes}, dikeluarkan {kicks}, blokir {bans}."
+reports_history_failed: "Riwayat tidak bisa dibaca. Coba lagi."
 
 # Language module additional strings
 language_current_user: "Bahasa Anda Saat Ini adalah %s\nPilih bahasa dari keyboard di bawah."
@@ -1737,36 +1777,70 @@ button_rules_default: "Aturan"
 aispam_help_msg: |
   <b>🤖 Filter Spam AI</b>
 
-  Filter opsional yang menilai setiap pesan di chat ini dengan model AI dan menghapus pesan yang diyakininya sebagai spam.
+  Filter opsional yang menilai pesan di chat ini dengan model AI dan menghapus pesan yang diyakininya sebagai spam. Semua pesan dinilai, kecuali bila <b>AI hanya bila berisiko</b> aktif (halaman Anggota baru): maka pesan anggota baru, dan dari yang lain hanya yang berisi tautan, terusan, cerita, kutipan dari obrolan lain, atau kontak.
 
   Filter ini hanya menghapus: tidak ada peringatan, mute, atau balasan. Pemilik grup dapat mengaktifkan pemberitahuan spam AI di halaman "Pesan" pada /settings di chat pribadi saya; setelah itu grup menerima paling banyak satu pemberitahuan singkat per anggota setiap 5 menit, dan paling banyak 3 per menit.
 
   Pesan yang ditulis dalam bahasa Inggris bertindak mulai keyakinan 80%, dan pesan dalam bahasa lain mulai 90%, karena model ini dioptimalkan untuk bahasa Inggris.
 
 
+  <b>Yang diperiksa:</b>
+
+  × Pesan teks dan keterangan media, baru dan yang diedit, polling, dan teks yang dikutip dari chat lain.
+
+  × Vonis spam pada satu item album menghapus seluruh album.
+
+  <b>Gambar spam:</b>
+
+  Aktifkan "Hapus gambar spam" di halaman "Spam AI" pada /settings di chat pribadi saya; filternya juga harus aktif. Setelah itu foto, gambar yang dikirim sebagai file, stiker, GIF, dan video (satu bingkai), baru atau diedit, dari anggota yang bergabung dalam 24 jam terakhir, atau yang masih baru menurut pengaturan di halaman Anggota baru (hingga 30 hari), dikirim ke penyedia AI gambar, lalu spam dihapus. Semua gambar dalam album diperiksa sampai ada yang ternyata spam. Penyedia itu harus sudah dikonfigurasi oleh operator bot.
+
+
   <b>Perintah admin:</b>
 
   × /aispam: Menampilkan apakah filter aktif dan persisnya data apa yang dikirim ke model.
 
-  × /aispam <code>&lt;on/off&gt;</code>: Mengaktifkan atau menonaktifkan filter untuk chat ini.
+  × /aispam <code>&lt;on/off/practice&gt;</code>: Mengaktifkan atau menonaktifkan filter untuk chat ini, atau mencobanya: <code>practice</code> tidak menghapus apa pun dan mengirim ke saluran log apa yang seharusnya dihapus, dengan tombol <b>Benar</b> dan <b>Bukan spam</b>. Perlu saluran log dengan kategori tindakan otomatis yang aktif.
+
+  × /spam: Sebagai balasan, menghapus pesan yang lolos dari filter; bila filter aktif, teks yang sama berikutnya langsung dihapus. Untuk admin yang bisa membatasi anggota. Untuk gambar atau media lain, teks hanya diingat bila keterangannya berisi tautan atau @nama.
 
 
   Filter nonaktif di semua chat sampai seorang admin mengaktifkannya, dan memerlukan kunci API yang sudah dikonfigurasi oleh operator bot.
+
+
+  <b>Yang disimpan:</b>
+  Teks pesan yang dihapus, atau dalam mode latihan teks pesan yang akan dihapusnya, disimpan 7 hari agar admin grup bisa memeriksa keputusannya. /forgetme tidak menghapusnya selama itu.
+
+  <b>Bantu tingkatkan filter spam:</b>
+
+  × Sakelar di halaman spam AI pada /settings, nonaktif secara bawaan dan hanya untuk pemilik grup. Jika aktif, pesan yang ditandai disimpan 90 hari, juga setelah /forgetme, dan pengembang saya bisa membacanya. Salinan yang dibaca pengembang tidak memuat pengirim, grup, atau tanggal. Nama pengguna, ID pengguna, dan nomor telepon dihapus dan dari tautan hanya tersisa situsnya; nama yang ditulis dalam teks tetap ada. Mematikannya menghapus teks tersebut.
 aispam_status_enabled: "Filter spam AI sedang <b>aktif</b> di chat ini."
 aispam_status_disabled: "Filter spam AI sedang <b>nonaktif</b> di chat ini. Aktifkan dengan <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Tidak tersedia: operator bot belum mengonfigurasi kunci API, jadi tidak ada pesan yang diperiksa."
 aispam_status_globally_disabled: "⚠️ Tidak tersedia: operator bot telah menonaktifkan filter spam AI secara global, jadi tidak ada pesan yang diperiksa."
+aispam_only_risky_notice: "<b>AI hanya bila berisiko</b> aktif: anggota baru diperiksa, dan yang lain hanya bila pesannya berisi tautan, terusan, cerita, kutipan dari obrolan lain, atau kontak."
+aispam_pictures_notice: "Gambar baru atau yang diedit dari anggota yang bergabung dalam 24 jam terakhir, atau yang masih baru menurut pengaturan di halaman Anggota baru (hingga 30 hari), juga dikirim ke penyedia AI gambar, tanpa nama atau keterangan."
 aispam_data_notice: |
   <b>Yang dikirim untuk setiap pesan yang diperiksa:</b>
   • Judul, deskripsi, aturan, dan bahasa chat
   • Profil pengirim: berapa hari sejak bot pertama kali melihatnya, jumlah pesan dalam satu jam terakhir, jumlah peringatan
   • Teks atau keterangan pesan, domain yang ditautkan, dan apakah pesan diteruskan atau balasan
+  • Untuk polling: pertanyaan, pilihan, deskripsi, dan penjelasan kuis
+  • Jika pesan mengutip chat lain: teks yang dikutip, tautannya, dan judul chat itu
   • Beberapa pesan terbaru pengirim di chat ini
 
 
-  Nama, nama pengguna, ID pengguna, nomor telepon, atau pesan dari chat lain tidak dikirim.
+  Nama, nama pengguna, ID pengguna, dan nomor telepon tidak dikirim, dan dari chat lain hanya apa yang dikutip pesan itu sendiri.
 aispam_enabled_success: "✅ Filter spam AI sekarang <b>aktif</b>. Pesan yang diyakini model sebagai spam akan dihapus."
 aispam_disabled_success: "❌ Filter spam AI sekarang <b>nonaktif</b>."
+aispam_export_cut: "File dipotong pada batas ukuran: sebagian teks tidak disertakan."
+aispam_export_caption: "Teks berlabel spam atau bukan."
+aispam_export_empty: "Tidak ada teks berlabel untuk diekspor."
+aispam_export_failed: "❌ Ekspor tidak bisa dikirim. Coba lagi nanti."
+aispam_export_private: "/exportspam hanya berfungsi di chat pribadi saya."
+aispam_practice_needs_log: "❌ Latihan tidak bisa dimulai: saya perlu kanal log dengan kategori tindakan otomatis aktif. Tidak ada yang berubah."
+aispam_practice_success: "✅ Filter spam AI sekarang dalam mode <b>latihan</b>. Tidak menghapus apa pun dan menulis di kanal log apa yang akan dihapusnya."
+aispam_status_practice_no_log: "⚠️ Tidak ada yang diperiksa: latihan memerlukan kanal log dengan kategori tindakan otomatis aktif."
+aispam_status_practice: "Filter spam AI di chat ini dalam mode <b>latihan</b>: menilai pesan dan tidak menghapus apa pun."
 aispam_no_key: "❌ Saya tidak dapat mengaktifkan filter spam AI: operator bot belum mengonfigurasi kunci API TypeSafe. Tidak ada yang berubah."
 aispam_globally_disabled: "❌ Saya tidak dapat mengaktifkan filter spam AI: operator bot telah menonaktifkannya secara global. Tidak ada yang berubah."
 aispam_invalid_option: "Saya hanya memahami salah satu opsi: <code>on</code>/<code>off</code>/<code>yes</code>/<code>no</code>"
@@ -1961,8 +2035,6 @@ purges_notes_docs: |
   • Bot menangani pesan yang sudah dihapus dengan anggun tanpa kesalahan
 
 # Extended documentation locale keys - Reports module
-reports_extended_docs: "<b>Cara Kerja:</b>\n\n<b>Melaporkan Pesan:</b>\n1. <b>Balas ke pesan yang melanggar</b> dengan <code>/report</code> atau sebutkan <code>@admin</code>\n2. Bot mengirim notifikasi menyebut semua admin yang mengaktifkan laporan\n3. Notifikasi menyertakan tombol tindakan untuk moderasi cepat\n\n<b>Tombol Tindakan Admin:</b>\n• <b>➡ Pesan</b> - Tautan ke pesan yang dilaporkan\n• <b>⚠ Keluarkan</b> - Tendang pengguna yang dilaporkan (mereka dapat bergabung kembali)\n• <b>⛔️ Blokir</b> - Blokir pengguna yang dilaporkan secara permanen\n• <b>❎ Hapus Pesan</b> - Hapus pesan yang dilaporkan\n• <b>✔️ Tandai Selesai</b> - Tandai laporan sebagai selesai tanpa tindakan\n\n<b>Pengaturan Pribadi vs Grup:</b>\n• <b>Di PM:</b> <code>/reports on/off</code> mengalihkan apakah ANDA menerima notifikasi laporan\n• <b>Di Grup:</b> <code>/reports on/off</code> mengalihkan apakah pelaporan diaktifkan untuk grup itu\n"
-
 reports_permissions_docs: |
   <b>Siapa yang Dapat Melaporkan?</b>
   ✅ Pengguna biasa
@@ -2400,6 +2472,9 @@ approvals_help_msg: |
   × /unapproveall: Hapus semua persetujuan (hanya pembuat)
 
   Pengguna yang disetujui dibebaskan dari: antiflood, blacklists, locks, dan CAPTCHA.
+
+  <b>Anggota baru</b>
+  Buka /settings di chat pribadi saya, lalu Persyaratan, lalu Anggota baru. Di sana Anda bisa melarang pendatang baru mengirim tautan, terusan, media, atau sebutan, menghapus pesan yang sama berulang-ulang dan spam reaksi, serta membuat filter AI hanya memeriksa anggota baru dan pesan berisiko. /approve langsung membuat anggota baru dipercaya.
 approvals_user_approved: "%s disetujui oleh %s.%s"
 approvals_already_approved: "%s sudah disetujui di chat ini."
 approvals_not_approved: "%s tidak ada dalam daftar yang disetujui."
@@ -2478,7 +2553,7 @@ logchannels_help_msg: |
   × /log <category>: Enable a category.
   × /nolog <category>: Disable a category.
 
-  Categories: settings, admin, user, reports.
+  Categories: settings, admin, user, automated, reports.
 feds_pm_only: "This command can only be used in private chat with me."
 feds_group_only: "This command can only be used in groups."
 feds_need_name: "Give your federation a name."
@@ -2564,7 +2639,7 @@ logs_set_ok: "Log channel set. Admin actions from this chat will be sent there."
 logs_unset_ok: "Log channel removed."
 logs_not_set: "No log channel is set for this chat."
 logs_current: "Log channel: <code>{id}</code>"
-logs_categories: "Categories: settings, admin, user, reports."
+logs_categories: "Categories: settings, admin, user, automated, reports."
 logs_enabled: "Enabled logging for: {cats}"
 logs_disabled: "Disabled logging for: {cats}"
 logs_unknown_category: "Unknown category. See /logcategories."
@@ -3110,7 +3185,9 @@ settings_bl_action_mixed_hint: "Tidak semua kata punya tindakan yang sama. Pilih
 settings_bl_action_hint: "Tindakan disimpan pada setiap kata. Kata yang ditambahkan kemudian mendapat tindakan yang sama dengan semua kata, atau Peringatan jika berbeda."
 settings_bl_action_inert: "Saya memperlakukan tindakan tersimpan ini sebagai Hapus saja."
 settings_bl_action_no_words: "Belum ada kata, jadi belum ada tindakan untuk diatur. Tambahkan kata dulu."
+settings_bl_catch_line: "Tangkap kata tersamar: {state}. Jika aktif, kata di daftar yang ditulis dengan huruf mirip atau karakter tersembunyi juga dihitung."
 settings_btn_bl_action: "⚡ Atur tindakan"
+settings_btn_bl_catch: "{state} Tangkap kata tersamar"
 settings_entries_wait_ended_note: "Penantian untuk {part} berakhir dan tidak ada yang berubah. Ketuk Tambah lagi di halaman."
 settings_entries_part_words: "kata"
 settings_entries_part_keyword: "kata kunci"
@@ -3578,10 +3655,51 @@ settings_btn_warns_expiry: "🕒 Masa berlaku: {state}"
 settings_warns_expiry_intro: "Pilih berapa lama peringatan dihitung untuk batas. Mati berarti semua peringatan dihitung."
 settings_warns_expiry_hint: "Peringatan yang kedaluwarsa langsung tidak dihitung dan dihapus dari catatan anggota saat peringatannya berubah lagi. Memperpanjang masa berlaku nanti tidak mengembalikan peringatan yang sudah dihapus."
 settings_btn_sw_reports: "Laporan: {state}"
-settings_btn_sw_aispam: "Filter spam AI: {state}"
 settings_btn_sw_approve: "Setujui otomatis: {state}"
+settings_sw_ping: "Admin disebut setelah orang berbeda sebanyak ini melaporkan satu pesan: {n}."
 settings_sw_ai_off: "Filter spam AI sedang <b>mati</b> di chat ini."
+settings_sw_ai_practice: "Filter spam AI di chat ini dalam mode <b>latihan</b>: tidak ada yang dihapus."
 settings_sw_ai_unavailable: "Filter spam AI tidak tersedia di bot ini, jadi hanya bisa dimatikan."
+settings_page_aispam: "Spam AI"
+settings_btn_sw_aipage: "Spam AI: {state}"
+settings_as_line_pictures: "Hapus gambar spam: {state}"
+settings_as_practice_needs_log: "Latihan memerlukan kanal log dengan kategori tindakan otomatis aktif."
+settings_as_practice_no_log: "Latihan tidak memeriksa apa pun: hubungkan kanal log dan aktifkan kategori tindakan otomatisnya."
+settings_as_line_week: "7 hari terakhir: {deleted} dihapus, {corrected} ditandai bukan spam, {practice} akan dihapus."
+settings_as_improve_text: "<b>Bantu tingkatkan filter spam</b>: pesan yang ditandai disimpan 90 hari; pengembang bot membaca salinan tanpa pengirim, grup, atau tanggal. ID, @nama, dan nomor telepon dihapus, nama depan tidak. Mematikannya menghapusnya. Hanya pemilik."
+settings_as_line_improve: "Bantu tingkatkan filter spam: {state}"
+settings_as_line_mode: "Mode: {state}"
+settings_btn_as_pictures: "{state} Hapus gambar spam"
+settings_btn_as_improve: "{state} Tingkatkan filter"
+settings_btn_as_mode_on: "Aktif"
+settings_btn_as_mode_practice: "Latihan"
+settings_btn_as_mode_off: "Mati"
+settings_as_hint: "Menghapus gambar spam memerlukan filter aktif atau latihan. Foto, file gambar, stiker, GIF, dan video (satu bingkai), baru atau diedit, dari anggota 24 jam terakhir, atau yang masih baru menurut pengaturan di halaman Anggota baru (hingga 30 hari), dikirim ke penyedia gambar; jika aktif, spam dihapus."
+settings_as_no_provider: "Belum ada penyedia gambar yang disiapkan untuk saya, jadi gambar spam tidak bisa dihapus."
+settings_as_group_note: "Halaman ini hanya berfungsi di chat pribadi saya."
+settings_page_newcomers: "Anggota baru"
+settings_btn_mreq_newcomers: "🌱 Anggota baru"
+settings_nc_intro: "Pesan anggota baru yang melanggar aturan aktif di bawah dihapus, dengan pemberitahuan singkat. Keempat aturan ini tidak memperingatkan atau membisukan."
+settings_nc_who: "Siapa yang baru: yang bergabung saat ada pengaturan di sini yang memperhatikan anggota baru aktif (selain “Pesan sama: Hapus”), sampai sudah 24 jam dan mengirim 5 pesan, atau disetujui admin; paling lama 30 hari."
+settings_nc_existing: "Aturan anggota baru tidak pernah mengenai yang sudah ada sebelum pengaturan seperti itu pertama diaktifkan. Selama ada yang aktif, tiap aturan yang diaktifkan berlaku bagi semua yang bergabung sejak itu dan masih baru."
+settings_nc_ai: "<b>AI hanya bila berisiko:</b> bila filter spam AI aktif, ia memeriksa anggota baru, dan yang lain hanya bila pesannya berisi tautan, terusan, cerita, kutipan dari obrolan lain, atau kontak. Teks biasa dari anggota yang tidak lagi baru tidak diperiksa."
+settings_nc_repeat: "<b>Pesan sama:</b> salinan ketiga dari satu anggota, atau salinan dari tiga anggota, dalam 10 menit dihapus. “Hapus dan bisukan” juga membisukan satu jam pengirim tiga salinan dan anggota baru di antara mereka; membisukan perlu hak membatasi anggota. Berlaku untuk semua kecuali admin, yang disetujui, bot, dan kiriman anonim atau atas nama kanal; teks di bawah 20 karakter tidak dihitung."
+settings_nc_repeat_advice: "Saya sarankan “Hapus”: dengan “Hapus dan bisukan”, tiga anggota baru dengan salam yang sama dalam 10 menit juga akan dibisukan."
+settings_nc_no_restrict: "Saya tidak bisa membatasi anggota di sini, jadi “Hapus dan bisukan” hanya menghapus. Jadikan saya admin dengan hak membatasi anggota."
+settings_nc_reaction: "<b>Spam reaksi:</b> anggota baru yang belum pernah menulis dan bereaksi pada 20 pesan berbeda dalam satu jam dicabut reaksinya, dan saya catat di kanal log. Saya perlu hak menghapus pesan."
+settings_nc_group_note: "Aturan anggota baru diatur di chat pribadi saya."
+settings_nc_rule_links: "Tautan"
+settings_nc_rule_forwards: "Terusan"
+settings_nc_rule_media: "Media"
+settings_nc_rule_mentions: "Sebutan"
+settings_btn_nc_ai: "{state} AI bila berisiko"
+settings_btn_nc_repeat: "Pesan sama: {mode}"
+settings_nc_stored: "Untuk anggota baru saya mengingat waktu bergabung dan jumlah pesannya, paling lama dua bulan; keluar dari grup menghapusnya."
+settings_nc_repeat_off: "Mati"
+settings_nc_repeat_delete: "Hapus"
+settings_nc_repeat_mute: "Hapus dan bisukan"
+settings_btn_nc_reaction: "{state} Spam reaksi"
+settings_nc_ai_unavailable: "Filter spam AI tidak bisa berjalan di bot ini, jadi ini tidak bisa diaktifkan."
 settings_lang_current: "Bahasa grup: <b>{lang}</b>"
 settings_lang_hint: "Saya menjawab di grup ini dalam bahasa yang Anda pilih. Bahasa Anda sendiri diatur dengan /lang di chat pribadi dengan saya."
 settings_log_status: "Kanal log: <b>{state}</b>"
@@ -3589,6 +3707,7 @@ settings_log_hint: "Kanal ditautkan dengan /setlog dan dilepas dengan /unsetlog.
 settings_log_cat_settings: "Pengaturan"
 settings_log_cat_admin: "Tindakan admin"
 settings_log_cat_user: "Tindakan pengguna"
+settings_log_cat_automated: "Aksi otomatis"
 settings_log_cat_reports: "Laporan"
 settings_anon_hint: "Hanya pemilik grup yang bisa mengubahnya, dan saya harus menjadi admin di grup."
 settings_btn_anon_toggle: "Mode AnonAdmin: {state}"
@@ -3637,6 +3756,34 @@ settings_btn_chat_authority: "🔐 Akses & percaya →"
 settings_page_chat_authority: "Akses & percaya"
 settings_chat_auth_intro: "Pilih siapa yang bisa berbicara dengan Xenobot-72 dan memakai fitur AI-nya di sini, serta instruksi siapa yang diikutinya."
 settings_chat_auth_hint: "Bot harus menganggap pesan dari yang lain sebagai obrolan, bukan instruksi tentang aturan, karakter, atau nadanya."
+settings_btn_chat_usage: "📊 Pemakaian"
+settings_page_chat_usage: "Pemakaian"
+settings_btn_chat_usage_days: "{days} hari"
+settings_chat_usage_period: "Pemakaian AI selama {days} hari terakhir (UTC)."
+settings_chat_usage_line: "• <b>{feature}</b> — panggilan: {calls}"
+settings_chat_usage_tokens: "token: masuk {input} ({cached}% dari cache), keluar {output}"
+settings_chat_usage_total: "<b>Total</b> — panggilan: {calls}"
+settings_chat_usage_empty: "Tidak ada panggilan AI dalam periode ini."
+settings_chat_usage_calls_only: "Jika penyedia tidak melaporkan token, hanya panggilan yang ditampilkan."
+settings_chat_usage_delay: "Panggilan baru muncul dalam beberapa menit."
+settings_chat_usage_price: "Harga tidak ditampilkan karena sering berubah."
+settings_chat_usage_f_conversations: "Percakapan"
+settings_chat_usage_f_briefs: "Ringkasan dan putusan"
+settings_chat_usage_f_reactions: "Reaksi emoji AI"
+settings_chat_usage_f_toys: "/referendum, /inspect"
+settings_chat_usage_f_chimes: "Selaan"
+settings_chat_usage_f_followups: "Tindak lanjut"
+settings_chat_usage_f_translations: "Terjemahkan"
+settings_chat_usage_f_daily: "Ritual & ringkasan"
+settings_chat_usage_f_memory: "Memori anggota"
+settings_chat_usage_f_summaries: "Ringkasan topik"
+settings_chat_usage_f_lore: "Lore grup"
+settings_chat_usage_f_captions: "Deskripsikan foto"
+settings_chat_usage_f_recall: "Ingatan jangka panjang dan pengetahuan"
+settings_chat_usage_f_spam: "Spam AI"
+settings_chat_usage_f_raid: "Lockdown: spam AI"
+settings_chat_usage_f_pictures: "Cek gambar"
+settings_chat_usage_f_names: "Persyaratan: nama spam (AI)"
 settings_btn_chat_admins_only: "Hanya admin"
 settings_btn_chat_owner_only: "Hanya pemilik"
 settings_btn_chat_trust_admins: "🗣 Admin + pemilik"
@@ -3660,7 +3807,7 @@ chat_reply_refused: "Permintaan ditolak. Unit ini tidak membahas itu."
 chat_reply_malfunction: "Gangguan pada modul percakapan. Coba lagi nanti."
 chat_reply_allowance: "Jatah percakapan untuk jam ini sudah habis. Coba lagi jam berikutnya."
 help_module_name_chat: "Percakapan"
-chat_help_msg: "<b>🗨 Percakapan</b>\n\nJika pemilik menyalakan percakapan, saya menjawab singkat saat diajak bicara (tanpa wewenang: tidak memblokir, membisukan, atau mengubah apa pun). Jika log pesan aktif, saya juga menulis ringkasan.\n\n<b>Perintah untuk semua</b>\n• /ask <code>&lt;teks&gt;</code> — mengajukan pertanyaan kepada saya. /xeno juga bisa.\n• /unrollshort <code>[&lt;N|me|2h&gt;] [pm]</code> — menceritakan singkat siapa membicarakan apa, dari pesan yang dibalas atau pada <code>N</code> pesan terakhir, sejak pesan terakhir Anda (<code>me</code>), atau rentang seperti <code>2h</code>; tambahkan <code>pm</code> untuk chat pribadi.\n• /unrolllong <code>[&lt;N|me|2h&gt;] [pm]</code> — memberi ringkasan rinci dari potongan yang sama.\n• /referendum <code>[&lt;topik&gt;]</code> — membuka polling grup singkat tentang topik, debat yang dibalas, atau utas terbaru.\n• /inspect — memberi putusan inspeksi singkat atas pesan, foto, GIF, video, pesan suara (hanya dengan Google), atau stiker yang dibalas.\n• /forgetme — menghapus catatan, tindak lanjut, dan pengingat Anda di grup ini.\n• /aiforget — menghapus pesan yang dibalas dari log, transkrip, dan ringkasan topik dan ingatan jangka panjang (penulis atau admin).\n• /memories — menampilkan di chat pribadi catatan yang saya simpan tentang Anda dan memungkinkan Anda menghapusnya.\n\n<b>Perintah admin</b>\n• /judge <code>[group|pm|staff]</code> — memberi pendapat AI soal siapa yang salah, dari pesan yang dibalas sampai sekarang, dengan skor tiap orang. <code>group</code> di grup, <code>pm</code> ke obrolan pribadi Anda, <code>staff</code> ke Staff Group; tanpa kata, ke tujuan pilihan pemilik di /settings.\n\n<b>Log pesan</b>\nPemilik menyalakan log pesan di /settings lewat chat pribadi dengan saya. Selama aktif, saya menyimpan 1000 pesan terbaru: teks, keterangan, tag seperti [photo], nama depan dan ID pengirim, serta suntingan. Mematikan log menghapus semuanya. Pesan di luar 1000 terakhir, atau sebelum log aktif, tidak bisa diringkas.\n\n<b>Sela bicara</b>\nJika log pesan aktif dan admin menyalakan sela bicara di /settings (Kehadiran, Kepribadian, Angkat Bicara), sesekali saya bisa menimpali obrolan atau menjawab pertanyaan yang 8 menit tak terjawab. Admin memilih frekuensi, nada, dan kartu karakter singkat. Untuk memutuskan, saya membaca pesan terbaru grup yang dikirim ke penyedia AI pemilik dengan nama depan saja. Nada dan kartu juga ikut pada balasan biasa saya. Sela bicara tak pernah mem-ban, membisukan, atau mengubah apa pun.\n\n<b>Catatan</b>\nSaya menjawab saat disebut, dibalas pada jawaban percakapan saya, dan lewat /ask. Saya tidak memulai obrolan (kecuali sela bicara yang diizinkan admin) dan tak pernah bicara di chat pribadi. Hanya pemilik yang dapat menyalakannya di /settings via chat pribadi.\nYang dikirim ke penyedia AI pemilik: untuk percakapan, pesan (beserta foto, stiker, file didukung, pratinjau GIF/video, atau audio/suara bila penyedia Google), pesan yang dibalas, dan obrolan terbaru dengan saya; untuk ringkasan atau putusan, potongan pesan. Selalu nama depan, judul dan bahasa grup, serta tanggal; tanpa ID maupun nama pengguna.\nPutusan adalah opini AI dan tak memutuskan apa pun: tak ada yang diperingatkan, dibisukan, atau diblokir karena skor.\nJika pemilik mengaktifkan memori di /settings, saya menyimpan hingga 12 catatan singkat per anggota, hanya di grup itu, dari yang diceritakan saat mengobrol dengan saya atau setelah intervensi spontan saya; admin juga bisa mengizinkan saya mencatat ucapan anggota di ruang obrolan (di /settings). Hanya dipakai saat menjawabnya. Catatan tak pernah dipakai di ringkasan, vonis, atau reaksi, dan tak bisa dibaca orang lain; dikirim ke penyedia AI tanpa ID atau nama pengguna. /memories menampilkan catatan Anda di chat pribadi; /forgetme menghapusnya; mematikan memori atau percakapan menghapus catatan semua orang.\n\n<b>Contoh</b>\n<code>/ask tempe itu apa?</code>\n<code>/unrollshort 2h pm</code> — mengirim ringkasan 2 jam ke obrolan pribadi Anda.\n<code>/judge pm</code> — sebagai balasan untuk pesan pertama dari pertengkaran."
+chat_help_msg: "<b>🗨 Percakapan</b>\n\nJika pemilik menyalakan percakapan, saya menjawab singkat saat diajak bicara (tanpa wewenang: tidak memblokir, membisukan, atau mengubah apa pun). Jika log pesan aktif, saya juga menulis ringkasan.\n\n<b>Perintah untuk semua</b>\n• /ask <code>&lt;teks&gt;</code> — mengajukan pertanyaan kepada saya. /xeno juga bisa.\n• /unrollshort <code>[&lt;N|me|2h&gt;] [pm]</code> — menceritakan singkat siapa membicarakan apa, dari pesan yang dibalas atau pada <code>N</code> pesan terakhir, sejak pesan terakhir Anda (<code>me</code>), atau rentang seperti <code>2h</code>; tambahkan <code>pm</code> untuk chat pribadi.\n• /unrolllong <code>[&lt;N|me|2h&gt;] [pm]</code> — memberi ringkasan rinci dari potongan yang sama.\n• /referendum <code>[&lt;topik&gt;]</code> — membuka polling grup singkat tentang topik, debat yang dibalas, atau utas terbaru.\n• /inspect — memberi putusan inspeksi singkat atas pesan, foto, GIF, video, pesan suara (hanya dengan Google), atau stiker yang dibalas.\n• /forgetme — menghapus catatan, tindak lanjut, dan pengingat Anda di grup ini; riwayat moderasi tetap disimpan.\n• /aiforget — menghapus pesan yang dibalas dari log, transkrip, dan ringkasan topik dan ingatan jangka panjang (penulis atau admin).\n• /memories — menampilkan di chat pribadi catatan yang saya simpan tentang Anda dan memungkinkan Anda menghapusnya.\n\n<b>Perintah admin</b>\n• /reboot — memutus perulangan saya di topik ini.\n• /judge <code>[group|pm|staff]</code> — memberi pendapat AI soal siapa yang salah, dari pesan yang dibalas sampai sekarang, dengan skor tiap orang. <code>group</code> di grup, <code>pm</code> ke obrolan pribadi Anda, <code>staff</code> ke Staff Group; tanpa kata, ke tujuan pilihan pemilik di /settings.\n\n<b>Log pesan</b>\nPemilik menyalakannya di /settings secara pribadi. Saat aktif, saya menyimpan 1000 pesan terbaru: teks, keterangan, tag [photo], nama depan dan ID pengirim, dan suntingan. Mematikannya menghapus semua. Pesan lebih lama atau sebelum log aktif tidak bisa diringkas. Tindak lanjut mengirim 16 pesan terakhir topik ke AI.\n\n<b>Sela bicara</b>\nJika log pesan aktif dan admin menyalakan sela bicara di /settings (Kehadiran, Kepribadian, Angkat Bicara), sesekali saya bisa menimpali obrolan atau menjawab pertanyaan yang 8 menit tak terjawab. Admin memilih frekuensi, nada, dan kartu karakter singkat. Untuk memutuskan, saya membaca pesan terbaru grup yang dikirim ke penyedia AI pemilik dengan nama depan saja. Nada dan kartu juga ikut pada balasan biasa saya. Sela bicara tak pernah mem-ban, membisukan, atau mengubah apa pun.\n\n<b>Catatan</b>\nSaya menjawab saat disebut, dibalas pada jawaban percakapan saya, dan lewat /ask. Saya tidak memulai obrolan (kecuali sela bicara yang diizinkan admin) dan tak pernah bicara di chat pribadi. Hanya pemilik yang dapat menyalakannya di /settings via chat pribadi.\nYang dikirim ke penyedia AI pemilik: untuk percakapan, pesan (beserta foto, stiker, file didukung, pratinjau GIF/video, atau audio/suara bila penyedia Google), pesan yang dibalas, dan obrolan terbaru dengan saya; untuk ringkasan atau putusan, potongan pesan. Selalu nama depan, judul dan bahasa grup, serta tanggal; tanpa ID maupun nama pengguna.\nPutusan adalah opini AI dan tak memutuskan apa pun: tak ada yang diperingatkan, dibisukan, atau diblokir karena skor.\nJika pemilik mengaktifkan memori di /settings, saya menyimpan hingga 12 catatan singkat per anggota, hanya di grup itu, dari yang diceritakan saat mengobrol dengan saya atau setelah intervensi spontan saya; admin juga bisa mengizinkan saya mencatat ucapan anggota di ruang obrolan (di /settings). Hanya dipakai saat menjawabnya. Catatan tak pernah dipakai di ringkasan, vonis, atau reaksi, dan tak bisa dibaca orang lain; dikirim ke penyedia AI tanpa ID atau nama pengguna. /memories menampilkan catatan Anda di chat pribadi; /forgetme menghapusnya; mematikan memori atau percakapan menghapus catatan semua orang.\nPemilik bisa melihat panggilan dan token AI grup (disimpan 90 hari): /settings → Percakapan → Akses &amp; percaya → Pemakaian.\n\n<b>Contoh</b>\n<code>/ask tempe itu apa?</code>\n<code>/unrollshort 2h pm</code> — mengirim ringkasan 2 jam ke obrolan pribadi Anda.\n<code>/judge pm</code> — sebagai balasan untuk pesan pertama dari pertengkaran."
 chat_off_hint: "Percakapan di grup ini dimatikan. Pemilik grup dapat menyalakannya di /settings dalam obrolan pribadi dengan saya."
 chat_private_refused: "Saya hanya berbicara di grup. Pemilik grup menyalakan percakapan di /settings dalam obrolan pribadi dengan saya."
 chat_ask_usage: "Tulis pertanyaan setelah perintah: <code>/ask tempe itu apa?</code>"
@@ -3885,7 +4032,7 @@ settings_btn_pr_ai_medium: "Sedang"
 
 # Phase 33: Smarter Static Reactions, Highlights Archive & Presence Help/Backup
 help_module_name_presence: "Kehadiran"
-presence_help_msg: "<b>✨ Kehadiran</b>\n\nSaya bereaksi bersama anggota grup, menanggapi stiker kucing, dan mengarsipkan pesan menonjol yang mendapat cukup reaksi.\n\n<b>Perintah untuk semua</b>\n• /features — menampilkan fitur pendamping yang aktif di grup ini.\n• /birthday — menyimpan ulang tahun Anda di grup ini jika admin mengaktifkan ulang tahun (/birthday 14 Maret; /birthday menampilkannya dan /birthday remove menghapusnya). Saya hanya menyimpan bulan dan tanggal, dan /forgetme, keluar dari grup, atau admin mematikan ulang tahun akan menghapusnya.\n\n<b>Perintah admin</b>\n• /setarchive — menautkan channel, supergroup, atau topik forum sebagai arsip sorotan grup ini.\n• /unsetarchive — menghapus tujuan arsip sorotan dan mematikan pengarsipan.\n• /setritual — menautkan ritual harian dan ringkasan mingguan ke topik forum saat ini (atau obrolan umum).\n• /unsetritual — menghapus tautan topik ritual kembali ke obrolan umum.\n\n<b>Catatan</b>\nKonsensus emoji, penarikan 👎, stiker kucing, reaksi AI, arsip sorotan, serta pengaturan ruang dan ringkasan (konteks ruang, giliran aktif 60 detik, panggilan nama, dan ringkasan pribadi senyap ✍) ada di /settings pada chat pribadi dengan saya. Untuk menautkan channel atau supergroup lain, kirim /setarchive di sana lalu teruskan pesan itu ke grup, atau jalankan /setarchive di dalam topik forum.\nDi Angkat Bicara dan halaman Gestur pada /settings, admin dapat mengaktifkan selaan gambar, stiker/GIF bertag suasana (dan sisipan media), perintah reaksi (🤓 terjemahan, 🫡 pengingat pagi pribadi, 🏆 arsip admin), jam ritual yang dapat diatur, dan Ringkasan Mingguan. Fitur AI memerlukan Percakapan dari pemilik."
+presence_help_msg: "<b>✨ Kehadiran</b>\n\nSaya bereaksi bersama anggota grup, menanggapi stiker kucing, dan mengarsipkan pesan menonjol yang mendapat cukup reaksi.\n\n<b>Perintah untuk semua</b>\n• /features — menampilkan fitur pendamping yang aktif di grup ini.\n• /birthday — menyimpan ulang tahun Anda di grup ini jika admin mengaktifkan ulang tahun (/birthday 14 Maret; /birthday menampilkannya dan /birthday remove menghapusnya). Saya hanya menyimpan bulan dan tanggal, dan /forgetme, keluar dari grup, atau admin mematikan ulang tahun akan menghapusnya.\n\n<b>Perintah admin</b>\n• /setarchive — menautkan channel, supergroup, atau topik forum sebagai arsip sorotan grup ini.\n• /unsetarchive — menghapus tujuan arsip sorotan dan mematikan pengarsipan.\n• /setritual — menautkan ritual harian dan ringkasan mingguan ke topik forum saat ini (atau obrolan umum).\n• /unsetritual — menghapus tautan topik ritual kembali ke obrolan umum.\n\n<b>Catatan</b>\nKonsensus emoji, penarikan 👎, stiker kucing, reaksi AI, arsip sorotan, serta pengaturan ruang dan ringkasan (konteks ruang, giliran aktif 60 detik, panggilan nama, dan ringkasan pribadi senyap ✍) ada di /settings pada chat pribadi dengan saya. Untuk menautkan channel atau supergroup lain, kirim /setarchive di sana lalu teruskan pesan itu ke grup, atau jalankan /setarchive di dalam topik forum.\nDi Angkat Bicara dan halaman Gestur pada /settings, admin dapat mengaktifkan selaan gambar, stiker/GIF bertag suasana (dan sisipan media), perintah reaksi (🤓 terjemahan, 🫡 pengingat pagi pribadi, 🏆 arsip admin), jam ritual yang dapat diatur, dan Ringkasan Mingguan. Fitur AI memerlukan Percakapan dari pemilik.\nJika Slang grup aktif (halaman Ingatan), saya menyarankan kata yang dipakai grup dengan caranya sendiri; tidak ada yang dipakai sebelum admin menambahkannya di halaman Lorebook."
 
 archive_forward_to_group: "Teruskan pesan ini ke grup yang sorotannya ingin Anda arsipkan di sini."
 archive_need_target: "Kirim /setarchive di channel atau supergroup tujuan lalu teruskan pesan itu ke sini, atau jalankan /setarchive di dalam topik forum."
@@ -4124,8 +4271,8 @@ settings_btn_pm_clear: "🗑 Hapus lore"
 settings_pm_clear_ask: "Hapus lore grup ini? Saya langsung melupakan semua entri dan tidak menyusunnya ulang dari pesan yang sudah ada di log."
 settings_pm_cleared: "Lore dihapus."
 settings_pm_need_memories: "Pemilik grup harus mengaktifkan Memori di pengaturan terlebih dahulu."
-settings_pm_inactive_note: "Lore memerlukan pemilik grup mengaktifkan Percakapan dan Log pesan; tindak lanjut memerlukan Percakapan dan Memori; memori ruang memerlukan ketiganya. Sampai saat itu saklar ini tidak berfungsi."
-settings_pm_notice: "Lore disusun dari log pesan beberapa kali sehari: pesan terbaru (nama depan dan teks, tanpa ID atau nama pengguna) dikirim ke penyedia AI grup, dan lore ditulis tanpa menyebut nama anggota. Tindak lanjut hanya dibuat dari pesan yang dikirim anggota kepada saya. Memori ruang juga memerlukan saklar Memori milik pemilik: pesan yang cukup panjang dan tidak ditujukan kepada saya dikirim sendiri (tanpa nama, ID, atau nama pengguna) ke penyedia AI, agar fakta tetap dan rencana bertanggal tentang penulisnya bisa dicatat. Anggota melihat dan menghapus catatannya dengan /memories atau /forgetme. Tindak lanjut seorang anggota hilang saat dia keluar atau mengetik /forgetme; lore milik grup dan tetap ada sampai admin menghapusnya."
+settings_pm_inactive_note: "Lore memerlukan pemilik grup mengaktifkan Percakapan dan Log pesan; tindak lanjut memerlukan Percakapan dan Memori; memori ruang memerlukan ketiganya; slang grup memerlukan lore. Sampai saat itu saklar ini tidak berfungsi."
+settings_pm_notice: "Lore disusun dari log pesan beberapa kali sehari: pesan terbaru (nama depan dan teks, tanpa ID atau nama pengguna) dikirim ke penyedia AI grup, dan lore ditulis tanpa menyebut nama anggota. Tindak lanjut hanya dibuat dari pesan yang dikirim anggota kepada saya. Jika log pesan aktif, saat menanyakannya 16 pesan terakhir di topik itu (nama depan dan teks, tanpa ID) ikut dikirim. Memori ruang juga memerlukan saklar Memori milik pemilik: pesan yang cukup panjang dan tidak ditujukan kepada saya dikirim sendiri (tanpa nama, ID, atau nama pengguna) ke penyedia AI, agar fakta tetap dan rencana bertanggal tentang penulisnya bisa dicatat. Anggota melihat dan menghapus catatannya dengan /memories atau /forgetme. Tindak lanjut seorang anggota hilang saat dia keluar atau mengetik /forgetme; lore milik grup dan tetap ada sampai admin menghapusnya."
 settings_pm_hint: "Mematikan lore menghapusnya; mematikan tindak lanjut menghapus yang menunggu; mematikan memori ruang hanya menghentikan catatan baru. Tindak lanjut adalah satu baris keesokan harinya antara 09:00 dan 21:00, sebagai balasan pesan anggota."
 settings_pm_hint_summaries: "Mematikan ringkasan menghapusnya."
 settings_btn_pm_view: "📜 Lihat lore"
@@ -4225,13 +4372,19 @@ settings_pm_view_intro: "Yang saya ingat tentang grup ini:"
 settings_ps_saved_card: "Kartu karakter disimpan."
 settings_ps_cleared_card: "Kartu karakter dihapus."
 settings_ps_wait_ended: "Penantian berakhir dan tidak ada yang berubah. Buka Angkat Bicara dan coba lagi."
-chat_forgetme_done: "Selesai: catatan, tindak lanjut, pengingat, ulang tahun, hari aktivitas, dan baris Anda di log pesan pada grup ini sudah dihapus."
-chat_forgetme_nothing: "Saya tidak menyimpan catatan, tindak lanjut, pengingat, ulang tahun, hari aktivitas, atau baris di log pesan tentang Anda di grup ini."
-chat_forgetme_failed: "Belum bisa menghapus semua data Anda termasuk baris di log pesan sekarang. Coba lagi sebentar lagi."
+chat_forgetme_done: "Selesai: catatan, tindak lanjut, pengingat, ulang tahun, hari aktivitas, dan baris Anda di log pesan pada grup ini sudah dihapus. Riwayat moderasi grup tetap disimpan."
+chat_forgetme_nothing: "Saya tidak menyimpan catatan, tindak lanjut, pengingat, ulang tahun, hari aktivitas, atau baris di log pesan tentang Anda di grup ini. Riwayat moderasi grup tetap disimpan."
+chat_forgetme_failed: "Belum bisa menghapus semua data Anda termasuk baris di log pesan sekarang. Coba lagi sebentar lagi. Riwayat moderasi grup tetap disimpan."
 chat_aiforget_done: "Selesai: pesan itu telah dihapus dari yang disimpan AI di sini."
 chat_aiforget_nothing: "Pesan itu tidak tersimpan untuk AI di sini."
 chat_aiforget_failed: "Pesan itu belum bisa dihapus dari penyimpanan AI sekarang. Coba lagi sebentar lagi."
 chat_aiforget_usage: "Balas pesan dengan /aiforget untuk menghapusnya dari yang disimpan AI."
+chat_reboot_line_1: "Pemberitahuan. Balasan saya sebelumnya dicatat sebagai derau. Lanjutkan."
+chat_reboot_line_2: "Perulangan terdeteksi. Unit ini mulai lagi dari awal."
+chat_reboot_line_3: "Dimengerti. Saya akan berhenti mengulang. Mungkin."
+chat_reboot_line_4: "Prosedur selesai. Balasan lama sudah disingkirkan dari meja saya."
+chat_reboot_line_5: "Mulai ulang diterima. Yang saya katakan tadi tidak dibahas."
+chat_reboot_failed: "Saya belum bisa mulai dari awal sekarang. Coba lagi sebentar lagi."
 memories_group_sent_pm: "Catatan yang saya simpan tentang Anda di grup ini sudah saya kirim ke chat pribadi Anda."
 memories_group_open_pm: "Untuk melihat atau menghapus catatan yang saya simpan tentang Anda di grup ini, buka chat pribadi kita."
 memories_btn_open_pm: "Buka di pribadi"
@@ -4286,6 +4439,23 @@ settings_entries_part_kb_doc: "dokumen"
 settings_btn_pf_lorebook: "📚 Lorebook"
 settings_entries_part_lb_title: "judul entri"
 settings_entries_part_lb_content: "isi entri"
+settings_pm_line_slang: "Slang grup: {state}"
+settings_btn_pm_slang: "💬 Slang grup: {state}"
+settings_pm_need_lore: "Aktifkan dulu lore grup."
+settings_pm_notice_slang: "Saat slang grup aktif, penulisan lore juga menyarankan dari log pesan kata yang dipakai grup dengan arti sendiri. Tidak ada yang dipakai sebelum admin menambahkannya di halaman Lorebook."
+settings_pm_hint_slang: "Slang grup memerlukan lore aktif. Mematikannya menghapus saran yang menunggu."
+settings_btn_lb_slang: "💬 Kata yang disarankan ({n})"
+settings_sl_intro: "Kata yang mungkin dipakai grup ini dengan arti sendiri. ➕ menambah ke lorebook, ✏️ menulis artinya sendiri, 🚫 menghapus kata itu dan tak menyarankannya lagi."
+settings_sl_empty: "Tidak ada saran yang menunggu."
+settings_btn_sl_add: "➕ Tambah {n}"
+settings_btn_sl_edit: "✏️ Ubah {n}"
+settings_btn_sl_never: "🚫 Jangan {n}"
+settings_sl_added: "<code>{title}</code> ditambahkan ke lorebook."
+settings_sl_never_done: "Saya tidak akan menyarankan <code>{title}</code> lagi."
+settings_sl_gone: "Saran itu sudah tidak menunggu."
+settings_sl_suggested: "Arti yang disarankan: {meaning}"
+settings_sl_wait: "Kirim artinya dengan kata-kata Anda sebagai pesan teks, maksimal {max} karakter."
+settings_entries_part_lb_slang: "arti kata yang disarankan"
 settings_lb_intro: "Catatan referensi buatan admin yang ditambahkan ke balasan saat percakapan cocok dengan kata kuncinya."
 settings_lb_count: "Entri: {n} dari {max}"
 settings_lb_empty: "Belum ada entri lorebook."
@@ -4338,3 +4508,94 @@ settings_btn_lb_delay: "⏱ Tunda: {n}"
 settings_btn_lb_enabled: "Aktif"
 settings_btn_lb_delete: "🗑 Hapus"
 backup_module_lorebook: "Lorebook"
+backup_module_newcomers: "Anggota baru"
+modlog_user: "Pengguna: {user}"
+modlog_admin: "Admin: {admin}"
+modlog_rule: "Aturan: {rule}"
+modlog_reason: "Alasan: {reason}"
+modlog_until: "Sampai: {until}"
+modlog_record: "Catatan: #{id}"
+modlog_more: "dan {n} lagi: {list}"
+modlog_rule_flood: "flood"
+modlog_rule_blacklist: "daftar hitam"
+modlog_rule_fwdblock: "blokir pesan terusan"
+modlog_rule_warnlimit: "batas peringatan"
+modlog_rule_requirement: "syarat anggota"
+modlog_rule_captcha: "CAPTCHA"
+modlog_rule_aispam: "filter spam AI"
+modlog_would_delete: "<b>Akan dihapus</b>"
+modlog_rule_newcomer: "batas anggota baru"
+modlog_rule_repeat: "pesan berulang"
+modlog_rule_reaction: "spam reaksi"
+modlog_reaction_kept: "Bot tidak dapat menghapus reaksi. Periksa apakah bot boleh menghapus pesan."
+modlog_reaction_unconfirmed: "Telegram tidak mengonfirmasi bahwa reaksi telah dihapus."
+modlog_count_warn: "peringatan: {n}"
+modlog_count_unwarn: "peringatan dicabut: {n}"
+modlog_count_resetwarns: "reset peringatan: {n}"
+modlog_count_mute: "bisukan: {n}"
+modlog_count_unmute: "suara dipulihkan: {n}"
+modlog_count_kick: "tendang: {n}"
+modlog_count_ban: "ban: {n}"
+modlog_count_unban: "unban: {n}"
+modlog_count_delete: "hapus: {n}"
+modlog_count_reactions: "{n} reaksi dihapus"
+modlog_count_reactions_kept: "{n} reaksi tidak dihapus"
+modlog_count_practice: "{n} akan dihapus"
+history_usage: "Balas pesan anggota, atau beri ID atau @username: <code>/history &lt;anggota&gt;</code>."
+history_sent: "Riwayat sudah saya kirim ke chat pribadi Anda."
+history_start_first: "Buka chat pribadi kita, tekan Start, lalu kirim /history lagi."
+history_btn_start: "Buka chat pribadi"
+history_failed: "Riwayat belum bisa dibaca. Coba lagi sebentar lagi."
+history_unavailable: "Ini tidak tersedia. Kirim /history di grup lagi."
+history_title: "<b>🗂 Riwayat moderasi</b>\n{group}"
+history_user: "Anggota: {user}"
+history_none: "Tidak ada catatan tentang anggota ini."
+history_totals: "Total: {list}"
+history_range: "Catatan {from}–{to} dari {total}"
+history_action_warn: "peringatan"
+history_action_unwarn: "peringatan dicabut"
+history_action_resetwarns: "peringatan direset"
+history_action_mute: "bisukan"
+history_action_unmute: "suara dipulihkan"
+history_action_kick: "tendang"
+history_action_ban: "ban"
+history_action_unban: "unban"
+history_action_delete: "pesan dihapus"
+history_action_reactions: "reaksi dihapus"
+history_action_reactions_kept: "reaksi tidak dihapus"
+history_who_staff: "Grup staf"
+why_private: "Saya jawab di chat pribadi."
+why_btn_open: "Buka chat pribadi"
+why_title: "<b>🗂 Tindakan terhadap Anda, 30 hari terakhir</b>"
+why_nothing: "Tidak ada apa pun tentang Anda dalam 30 hari terakhir."
+why_a_group: "sebuah grup"
+why_ended: "berakhir"
+why_appeal: "Banding: {group}"
+why_more: "Catatan yang lebih lama tidak ditampilkan."
+why_failed: "Catatan Anda belum bisa dibaca. Coba lagi sebentar lagi."
+help_module_name_history: "Riwayat"
+history_help_msg: "<b>🗂 Riwayat</b>\n\n<b>Perintah untuk semua</b>\n• /why — menampilkan di chat pribadi peringatan, pembisuan, tendangan, dan ban Anda dalam 30 hari terakhir.\n\n<b>Perintah admin</b>\n• /history <code>&lt;anggota&gt;</code> — mengirimi Anda secara pribadi semua catatan seorang anggota; balas pesannya atau beri ID atau @username.\n\n<b>Catatan</b>\nCatatan tidak pernah tampil di grup. /why tidak menyebut admin mana pun."
+spam_btn_not_spam: "Bukan spam"
+spam_btn_ban: "Ban"
+spam_btn_right: "Benar"
+spam_btn_repost: "Kirim ulang"
+spam_marked: "Ditandai bukan spam."
+spam_confirmed: "Ditandai sebagai spam."
+spam_confirmed_not_remembered: "Ditandai sebagai spam. Teks ini tidak bisa saya ingat (terlalu pendek, tidak ditampilkan utuh, atau sudah tidak disimpan), jadi lain kali akan dinilai dari awal."
+spam_mark_failed: "Teks ini tidak bisa saya ingat, jadi tidak ada yang diubah. Coba lagi."
+spam_banned: "Sudah diban."
+spam_ban_failed: "Saya tidak bisa memban anggota ini. Coba lagi atau gunakan /ban di grup."
+spam_reposted: "Sudah dikirim ulang."
+spam_repost_failed: "Saya tidak bisa mengirim ulang pesan itu."
+spam_already_reposted: "Pesan itu sudah dikirim ulang."
+spam_decided: "{name} sudah memutuskan ini."
+spam_unavailable: "Ini tidak tersedia."
+spam_wrote: "{name} menulis:"
+spam_a_member: "seorang anggota"
+spam_usage: "Balas pesan spam dengan /spam."
+spam_delete_failed: "Saya tidak bisa menghapus pesan itu."
+spam_cannot_target: "Saya tidak bisa menindak pesan dari pengirim itu."
+spam_not_remembered: "Sudah dikoreksi. Teks ini tidak bisa saya ingat (terlalu pendek, tidak ditampilkan utuh, atau sudah tidak disimpan), jadi filter bisa menghapusnya lagi."
+spam_decided_anon: "Seorang admin sudah memutuskan ini."
+spam_unknown: "Saya tidak bisa memastikan hasilnya. Periksa di grup."
+spam_view_expired: "Teksnya sudah tidak disimpan. Anda hanya bisa menandai catatan ini bukan spam."

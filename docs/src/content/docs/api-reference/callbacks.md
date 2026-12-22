@@ -381,9 +381,8 @@ The Log channel page (`o`, between the Language and Access pages of Main) has on
 | Settings | `s` | `0` or `1` | the `#SETTINGS` audit post itself; turning it off posts nothing |
 | Admin actions | `a` | `0` or `1` | |
 | User actions | `u` | `0` or `1` | |
-| Automated | `m` | `0` or `1` | |
+| Automatic actions | `m` | `0` or `1` | |
 | Reports | `r` | `0` or `1` | |
-| Other | `o` | `0` or `1` | |
 
 A press writes exactly that category through the function `/log` and `/nolog` call and then posts the same `#SETTINGS` line to
 the log channel; with no channel linked it is refused with the notice `No log channel is set for this chat.` and writes

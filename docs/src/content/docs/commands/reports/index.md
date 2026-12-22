@@ -15,6 +15,7 @@ We're all busy people who don't have time to monitor our groups 24/7. But how do
 × /reports `<on/off/yes/no/true/false>`: change report setting, or view current status.
 - If done in PM, toggles your status.
 - If in a group, toggles that group's status.
+× /reports `ping <1-5>`: how many different people must report a message before the admins are mentioned (1 by default). Also on the Switches page of `/settings`.
 × /reports `block` (via reply only): Block a user from using /report or @admin.
 × /reports `unblock` (via reply only): Unblock a user from using /report or @admin.
 × /reports `showblocklist`: Check all the blocked users who cannot use /report or @admin.
@@ -28,15 +29,10 @@ You MUST reply to a message to report a user; you can't just use @admin to tag a
 
 **Reporting a Message:**
 1. **Reply to the offending message** with `/report` or mention `@admin`
-2. The bot sends a notification mentioning all admins who have reports enabled
-3. The notification includes action buttons for quick moderation
+2. The bot posts one report card with action buttons for quick moderation
+3. The admins who have reports enabled are mentioned once: on the card, or, with `/reports ping` above 1, in a reply to it when that many different people have reported
 
-**Admin Action Buttons:**
-- **📩 Message** - Link to the reported message
-- **👢 Kick** - Kick the reported user (they can rejoin)
-- **🚫 Ban** - Permanently ban the reported user
-- **🗑 Delete** - Delete the reported message
-- **✅ Resolved** - Mark the report as resolved without action
+**Admin Action Buttons:** see [The report card](#the-report-card).
 
 **Personal vs Group Settings:**
 - **In PM:** `/reports on/off` toggles whether YOU receive report notifications
@@ -83,3 +79,24 @@ For detailed command usage, refer to the commands table above.
 ❌ The bot itself
 ❌ Admins (protected from reports)
 ❌ Anonymous channels / Telegram system accounts
+
+## The report card
+
+The first report of a message posts one card. More reports of the same message add to the card's count instead of
+posting another. With `/reports ping` at 1 (the default) the card mentions the admins; above 1, they are mentioned
+once, in a reply to the card, when that many different people have reported. A member can report 3 times in 10
+minutes; a report over that is not passed on (a `/report` command over the limit is deleted, a message with `@admin`
+stays).
+
+| Button | What it does | Who can press it |
+|--------|--------------|------------------|
+| ➡ Message | Opens the reported message | Anyone |
+| 🔇 Mute 1h | Like `/tmute 1h`; closes the card | Admins who can restrict members |
+| ⚠️ Warn | Like `/warn`; the card stays open | Admins who can restrict members |
+| Kick, Ban | Kicks or bans the reported member; closes the card | Admins who can restrict members |
+| Delete Message | Deletes the reported message; the card stays open | Admins who can delete messages |
+| 📜 History | The member's warns, mutes, kicks and bans of 90 days, shown only to the one who pressed | Admins |
+| Mark Resolved | Closes the card without doing anything | Admins |
+
+A card says what was done and by whom. An anonymous admin is not named. Reports are deleted 90 days after they are
+closed, or 90 days after they were made if nobody closes them.

@@ -121,6 +121,7 @@ const (
 	BackupModuleMessages    = "messages"
 	BackupModulePresence    = "presence"
 	BackupModuleLorebook    = "lorebook"
+	BackupModuleNewcomers   = "newcomers"
 )
 
 func AllExportableModules() []string {
@@ -147,6 +148,7 @@ func AllExportableModules() []string {
 		BackupModuleMessages,
 		BackupModulePresence,
 		BackupModuleLorebook,
+		BackupModuleNewcomers,
 	}
 }
 
@@ -173,10 +175,15 @@ type SettingBackup[T any] struct {
 
 type AntifloodBackup = SettingBackup[models.AntifloodSettings]
 
+// NewcomersBackup carries a group's newcomer, repeat and reaction rules, never who joined.
+type NewcomersBackup = SettingBackup[models.ChatNewcomerSettings]
+
 type BlacklistsBackup struct {
 	Settings      *models.BlacklistSettings  `json:"settings,omitempty"`
 	BlacklistMode string                     `json:"blacklist_mode,omitempty"`
 	Entries       []models.BlacklistSettings `json:"entries,omitempty"`
+	// CatchDisguised is the Catch disguised words switch; absent means off.
+	CatchDisguised bool `json:"catch_disguised,omitempty"`
 }
 
 type CaptchaBackup = SettingBackup[models.CaptchaSettings]
@@ -270,6 +277,7 @@ type PresencePortableBackup struct {
 	AvoidPhrases string `json:"avoid_phrases,omitempty"`
 	// The Remembers switches (Phase 38, extended Phase 49) are omitted when off; only the booleans travel, never lore, summaries or follow-ups.
 	LoreEnabled      bool `json:"lore_enabled,omitempty"`
+	SlangEnabled     bool `json:"slang_enabled,omitempty"` // Group slang (Phase 56): the switch only, never a suggestion.
 	SummariesEnabled bool `json:"summaries_enabled,omitempty"`
 	FollowupsEnabled bool `json:"followups_enabled,omitempty"`
 	// The six Shows Up switches (Phase 39) are omitted when off; only the booleans travel, never a reminder

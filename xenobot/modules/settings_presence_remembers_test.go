@@ -70,7 +70,7 @@ func settingsRemembersLoreItems(t *testing.T, chatID int64) int {
 }
 
 // TestSettingsRemembers: the Personality page has a full-width Remembers row and eight rows; the sub-page
-// draws the state lines, the counts, the notice and the hint with rows [1 1 1 1 2], or [1 1 1 1 1 1 2] with lore
+// draws the state lines, the counts, the notice and the hint with rows [1 1 1 1 1 2], or [1 1 1 1 1 1 1 2] with lore
 // stored (Clear, then the read-only Show lore row of P38-07); Back returns to the Personality page; opening writes nothing.
 func TestSettingsRemembers(t *testing.T) {
 	t.Run("the Personality row opens the sub-page and opening writes nothing", func(t *testing.T) {
@@ -104,8 +104,8 @@ func TestSettingsRemembers(t *testing.T) {
 				t.Errorf("the sub-page lacks %s:\n%s", key, text)
 			}
 		}
-		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 2}) {
-			t.Errorf("row widths = %v, want [1 1 1 1 2] with no lore", widths)
+		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 1, 2}) {
+			t.Errorf("row widths = %v, want [1 1 1 1 1 2] with no lore", widths)
 		}
 		back, ok := settingsButtonByMarker(keyboard, "settings_btn_back")
 		if !ok || settingsButtonFields(t, back)["a"] != settingsActPresencePersonality {
@@ -121,8 +121,8 @@ func TestSettingsRemembers(t *testing.T) {
 		settingsRemembersSeedLore(t, env.chat.Id, "Fridays are quiz night", "The cat is called Pixel")
 		m.press("a", settingsActPresenceRemembers)
 		_, keyboard := m.last()
-		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 1, 1, 2}) {
-			t.Errorf("row widths = %v, want [1 1 1 1 1 1 2] with lore stored", widths)
+		if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 1, 1, 1, 2}) {
+			t.Errorf("row widths = %v, want [1 1 1 1 1 1 1 2] with lore stored", widths)
 		}
 		if _, ok := settingsButtonByMarker(keyboard, "settings_btn_pm_clear"); !ok {
 			t.Error("no Clear lore button with lore stored")
@@ -406,7 +406,7 @@ func TestSettingsRemembersForged(t *testing.T) {
 	for _, e := range []string{"", "0", "-1", "x", "01x", "99999999999999999999"} {
 		wantInvalid("pj with e="+e, func() { m.press("a", settingsActPresenceLoreClearYes, "e", e) })
 	}
-	for _, control := range []string{settingsPresenceControlLore, settingsPresenceControlSummaries, settingsPresenceControlFollowups, settingsPresenceControlRoomMemory} {
+	for _, control := range []string{settingsPresenceControlLore, settingsPresenceControlSummaries, settingsPresenceControlSlang, settingsPresenceControlFollowups, settingsPresenceControlRoomMemory} {
 		for _, v := range []string{"2", "-1", "", "x", "01"} {
 			wantInvalid(fmt.Sprintf("%s v=%q", control, v), func() {
 				m.press("a", settingsActToggle, "p", settingsPagePresence, "t", control, "v", v)
@@ -431,6 +431,7 @@ func TestSettingsRemembersForged(t *testing.T) {
 	for name, control := range map[string]string{
 		"lore":        settingsPresenceControlLore,
 		"summaries":   settingsPresenceControlSummaries,
+		"slang":       settingsPresenceControlSlang,
 		"follow-ups":  settingsPresenceControlFollowups,
 		"room memory": settingsPresenceControlRoomMemory,
 	} {
@@ -469,6 +470,7 @@ func TestSettingsAuthorityRemembers(t *testing.T) {
 	for _, kv := range [][]string{
 		{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlLore, "v", "1"},
 		{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlSummaries, "v", "1"},
+		{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlSlang, "v", "1"},
 		{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlFollowups, "v", "1"},
 		{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlRoomMemory, "v", "1"},
 		{"a", settingsActPresenceLoreClearAsk},
@@ -501,6 +503,7 @@ func TestSettingsRemembersStaffGroup(t *testing.T) {
 		{"a", settingsActPresenceRemembers},
 		{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlLore, "v", "1"},
 		{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlSummaries, "v", "1"},
+		{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlSlang, "v", "1"},
 		{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlFollowups, "v", "1"},
 		{"a", settingsActToggle, "p", settingsPagePresence, "t", settingsPresenceControlRoomMemory, "v", "1"},
 		{"a", settingsActPresenceLoreClearAsk},
@@ -533,7 +536,7 @@ func TestSettingsRemembersStaffGroup(t *testing.T) {
 func settingsRemembersWorstScreens(tr *i18n.Translator, v settingsView) map[string]settingsScreen {
 	warn := settingsNoticeWarn(settingsText(tr, "common_settings_save_failed"))
 	full := settingsRemembersState{LoreItems: grouplore.MaxItems, Followups: followup.MaxOpenPerChat, LoreUnlocked: true, FollowupsUnlocked: true, RoomUnlocked: true}
-	on := presence.Settings{LoreEnabled: true, SummariesEnabled: true, FollowupsEnabled: true, RoomMemoryEnabled: true}
+	on := presence.Settings{LoreEnabled: true, SlangEnabled: true, SummariesEnabled: true, FollowupsEnabled: true, RoomMemoryEnabled: true}
 	return map[string]settingsScreen{
 		"empty":             renderSettingsPresenceRemembers(v, presence.Settings{}, settingsRemembersState{}, ""),
 		"full, warn notice": renderSettingsPresenceRemembers(v, on, full, warn),
@@ -598,8 +601,8 @@ func TestSettingsRemembersPageFitsEveryLocale(t *testing.T) {
 // the two controls are registered with the Phase 37 toggle shape, and the page and Main row counts are
 // unchanged.
 func TestPhase38Codes(t *testing.T) {
-	if len(settingsPages) != 33 {
-		t.Errorf("registered pages = %d, want 33 (Phase 49 added lb, Phase 50 added kb)", len(settingsPages))
+	if len(settingsPages) != 35 {
+		t.Errorf("registered pages = %d, want 35 (Phase 49 added lb, Phase 50 added kb)", len(settingsPages))
 	}
 	if settingsMainOwnerRows != 17 {
 		t.Errorf("settingsMainOwnerRows = %d, want 17", settingsMainOwnerRows)
@@ -829,8 +832,8 @@ func TestSettingsRememberSummaries(t *testing.T) {
 			if !containsMarker(text, "settings_pm_line_summaries") || !containsMarker(text, "settings_pm_hint_summaries") {
 				t.Errorf("missing summary body lines:\n%s", text)
 			}
-			if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 2}) {
-				t.Errorf("row widths = %v, want [1 1 1 1 2]", widths)
+			if widths := settingsListRowWidths(keyboard); !slices.Equal(widths, []int{1, 1, 1, 1, 1, 2}) {
+				t.Errorf("row widths = %v, want [1 1 1 1 1 2]", widths)
 			}
 		})
 	}

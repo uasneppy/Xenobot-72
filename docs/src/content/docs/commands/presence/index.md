@@ -22,13 +22,14 @@ I react alongside group members, respond to cat stickers, and archive standout m
 **Notes**
 Emoji consensus, 👎 retraction, cat stickers, AI emoji reactions, highlights archive, and room and catch-up settings (ambient room context, 60s active floor, name addressing, and silent ✍ PM briefs) live in /settings in a private chat with me. To link a channel or another supergroup as the archive, send /setarchive there and forward that post into the group; or run /setarchive directly inside a forum topic.
 On Speaking up and the Gestures page of /settings, admins can enable image chime-ins, mood-tagged stickers/GIFs (and chime media drops), reaction commands (🤓 translate, 🫡 private morning reminder, 🏆 admin archive), configurable morning/night rituals, and the Weekly Facility Digest. AI features need Conversations enabled by the owner.
+With Group slang on (Remembers page), I suggest words the group uses in its own way; none is used until an admin adds it on the Lorebook page.
 
 ## Available Commands
 
 | Command | Description | Disableable |
 |---------|-------------|-------------|
-| `/birthday` | No description available | ❌ |
-| `/features` | No description available | ❌ |
+| `/birthday` | No description available | ✅ |
+| `/features` | No description available | ✅ |
 | `/setarchive` | No description available | ❌ |
 | `/setritual` | No description available | ❌ |
 | `/unsetarchive` | No description available | ❌ |

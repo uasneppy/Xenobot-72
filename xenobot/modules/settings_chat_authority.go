@@ -96,6 +96,9 @@ func renderSettingsChatAuthority(v settingsView, stored chatconv.Settings, notic
 	settingsChatChoiceRow(k, settingsChatControlTrust, stored.TrustLevel, settingsChatTrustCodes,
 		[2]string{"a", "settings_btn_chat_trust_admins"}, [2]string{"o", "settings_btn_chat_trust_owner"})
 
+	if button, ok := k.button(settingsText(v.Tr, "settings_btn_chat_usage"), map[string]string{"a": settingsActChatUsage, "v": "7"}); ok {
+		k.row(button)
+	}
 	var nav []gotgbot.InlineKeyboardButton
 	if back, ok := k.button(settingsText(v.Tr, "settings_btn_back"), map[string]string{
 		"a": settingsActOpen, "p": settingsPageChat,

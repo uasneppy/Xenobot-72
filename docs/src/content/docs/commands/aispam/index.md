@@ -9,7 +9,10 @@ description: Complete guide to the Aispam module — the per-chat AI spam filter
 The Aispam module is an opt-in, per-chat AI spam filter. When it is on, every
 message in the chat is judged by TypeSafe's Jev decision model against the
 chat's own title, description and rules, and messages the model is confident
-are spam are deleted.
+are spam are deleted. With **AI only when risky** on (the Newcomers page of
+`/settings`), it judges newcomers' messages, and other members' only when they
+carry a link, a forward, a story, a quote from another chat or a contact;
+`/aispam` says so while it is on.
 
 It is the only module that deletes on a judgement rather than a rule, and it is
 off in every chat until an admin turns it on.
@@ -21,6 +24,9 @@ off in every chat until an admin turns it on.
 | `/aispam` | Show whether the filter is on, and exactly what is sent to the model | ✅ |
 | `/aispam on` | Turn the filter on for this chat | ✅ |
 | `/aispam off` | Turn the filter off for this chat | ✅ |
+| `/aispam practice` | Judge messages but delete nothing (needs a log channel) | ✅ |
+| `/spam` | As a reply, delete a message the filter missed and remember its text | ✅ |
+| `/exportspam` | Developer team, private chat: the labelled texts of all groups as `.jsonl` | ❌ |
 
 `on`/`off` also accept `yes`/`no`. A bare `/aispam` reports status and lists the
 data sent to the model.
@@ -28,9 +34,86 @@ data sent to the model.
 ## What Happens To A Flagged Message
 
 Only one action exists: the message is deleted. No warning, no mute, no
-restriction and no reply. Every deletion is mirrored to `MESSAGE_DUMP` with the
-probability, category, model version and the message text, which is the audit
-trail and the only feedback loop for tuning.
+restriction and no reply. A deleted text message is mirrored to `MESSAGE_DUMP`
+with the probability, category, model version and the message text, which is the
+audit trail and the only feedback loop for tuning. A deleted picture is not
+mirrored.
+
+## Correcting The Filter
+
+The text of a deleted message, or in practice of one the filter would have deleted (at most 1,000 characters; for a
+picture `[photo]` and its caption), is kept
+for 7 days with its moderation record, so the group's admins can check the decision; `/forgetme` does not erase it
+in that time. The log channel post shows it in a code block, so its links cannot be tapped,
+followed by the targets of links hidden behind words, with two buttons:
+
+- **Not spam** marks the deletion as corrected, stops the filter from deleting that text again in this group, and
+  turns the button into **Repost**, which posts "<name> wrote:" and the text once, in its topic. A picture cannot
+  be reposted.
+- **Ban** bans the member for good.
+
+A message that cannot be shown whole (or is under 20 characters) can still be marked as corrected, but the filter
+does not remember its text and may delete it again; the answer says so. If the mark cannot be stored, or Telegram
+refuses the ban, nothing changes and the button can be pressed again.
+
+A verdict about a picture says nothing about its caption, so **Not spam** and **Right** on it remember no text and the
+answer says so.
+
+Without a log channel, or when the post was left out by the 10-a-minute limit, the `/history` page of the member has
+**Not spam** for each such deletion. It first shows you what was deleted; you confirm there. A button works only in the group's current log channel or in your private chat, and only for an
+admin who can restrict members, checked at the press. The first press decides; the next admin is told who did.
+
+`/spam`, sent as a reply by an admin who can restrict members, deletes the message (or its whole album), records it
+and marks its text as spam: with the filter on, the same text is then deleted at once, without asking the model,
+also while checks are paused after provider failures. For a picture or other media the text is remembered only when
+the caption has a link or an `@name`; otherwise the message is only deleted and recorded.
+
+A mark is about **that text only** (at least 20 characters; upper and lower case, spacing and look-alike letters do
+not count, links do). It never exempts or condemns a person, is kept 90 days, and a group holds at most 500.
+
+## Practice Mode
+
+`/aispam practice`, or **Mode** on the AI spam page, judges messages and pictures as **On** would and changes
+nothing in the group: no deletion, no notice, no strike against the member. Each message it would have deleted is posted
+to the log channel as **Would have deleted**, with **Right** (the same text is then deleted at once when the filter
+is on) and **Not spam**. Practice needs a log channel with the automatic actions category on; if that goes away,
+nothing is checked until it is back, and `/aispam` says so. Practice decisions are not in `/history`, `/why` or any
+punishment count. They count toward automatic raid protection only when its own check would have looked at the
+message, and they spend the provider budget as **On** does.
+
+The AI spam page also shows the last 7 days: messages deleted, deletions corrected with **Not spam**, and messages
+practice would have deleted.
+
+## Help Improve The Spam Filter
+
+A switch on the AI spam page, off by default, that only the group's creator can turn on or off. With it on, the
+text of each decision (**Not spam**, **Right**, **Ban**, `/spam`) is labelled good or spam and kept for 90 days,
+and the bot's developer team can read it and export it with `/exportspam`. The exported copy carries no sender,
+group or date (in the bot's database the text still belongs to the moderation record it was kept for). `@names`,
+user IDs and phone numbers are removed first: any 7 or more digits with no letter between them count as a phone
+number, and a link keeps only its site (no path, query or fragment), with or without `http`. First names written inside a message and
+email addresses are not removed. A text that was cut when stored is never kept as good, and a verdict about a picture labels no text. When a group
+becomes a supergroup these texts are deleted, as the switch does not move with it. `/forgetme` does not erase
+these texts. Turning the switch off deletes them at once.
+
+## Edits, Quotes And Albums
+
+An edited message is judged again when its text or caption changes, and with
+**Delete spam pictures** on an edited picture is checked too. Media captions,
+polls and text quoted from another chat are judged. A spam verdict on an album item removes the
+whole album.
+
+## Spam Pictures
+
+**Delete spam pictures**, on the AI spam page of `/settings` in the bot's private
+chat, is off by default and works only while the filter is on and the bot owner
+has configured an image AI provider (see below). With it on, photos, image
+files sent as documents, stickers, GIFs and videos (one preview frame), new or
+edited, from members who joined in the last 24 hours, or who are still new by a
+setting on the Newcomers page (up to 30 days), are sent to that provider
+without names or the caption, and a picture it rates as spam at 0.90 or higher (or
+the group's own image bar, when higher) is deleted. Every picture of
+an album is checked until one is spam; the whole album is then deleted. `/aispam` says that pictures are sent while this is on.
 
 ## The AI Spam Notice
 
@@ -69,8 +152,9 @@ These messages are never sent to the model:
 - Members still solving a captcha challenge.
 - This bot's own commands: a bare `/command`, or `/command@thisbot`. A slash
   message aimed at another bot is judged like any other text.
-- Messages with no text or caption, and messages from bots, channels, anonymous
-  admins or linked channels.
+- Messages with no text, caption, poll or quote from another chat (pictures are
+  the separate switch above), and messages
+  from bots, channels, anonymous admins or linked channels.
 
 ## What The Model Receives
 
@@ -79,8 +163,11 @@ For each checked message:
 - The chat's title, description, rules and language.
 - The sender's profile: days since the bot first saw them, messages in the last
   hour, warn count.
-- The message text or caption, the domains it links to, and whether it is a
-  forward or a reply.
+- The message text or caption (for a poll, its question, options, description
+  and quiz explanation), the domains it links to, and whether it is a forward or
+  a reply.
+- If the message quotes another chat: the quoted text, the links in it and that
+  chat's title.
 - The sender's few most recent messages in this chat, and how many messages they
   posted in the last hour.
 
@@ -89,8 +176,9 @@ expires on its own. Nothing else about a message is stored. A message joins the
 window even when the check that follows it fails, and losing Redis costs the
 window rather than the check: the message is still judged, with no history.
 
-No names, usernames, user IDs, phone numbers, or messages from other chats are
-sent. `/aispam` prints this list in the chat.
+No names, usernames, user IDs, or phone numbers are sent, and nothing from other
+chats beyond what a message itself quotes. `/aispam` prints a shorter form of
+this list in the chat.
 
 ## AI Spam And Raid Protection
 
@@ -153,7 +241,8 @@ means "not checked", and antiflood still owns floods.
 
 | Command | Permissions |
 |---------|-------------|
-| `/aispam`, `/aispam on`, `/aispam off` | Admin only — requires `IsUserAdmin` |
+| `/aispam`, `/aispam on`, `/aispam off`, `/aispam practice` | Admin only — requires `IsUserAdmin` |
+| `/spam` and the correction buttons | Admin with the right to restrict members, checked live |
 
 Enabling is refused, with a message explaining why, when the bot operator has
 not configured an API key or has switched the filter off globally — an admin is
@@ -164,6 +253,7 @@ never left believing their chat is protected when it is not.
 | Variable | Meaning |
 |----------|---------|
 | `TYPESAFE_API_KEY` | TypeSafe API key used for every check. One credential for the whole bot; chats cannot bring their own. Empty disables the feature. |
+| `AISPAM_MODEL` | TypeSafe model version used for every check. Default `jev-latest`; `scripts/aieval` measures what a version catches and loses at each cutoff. |
 | `ENABLE_AISPAM` | Global kill switch for every AI check, `/aispam`, the raid checks (text and images) and the AI spam-name rule of the Member requirements page. Default `true`; `/aispam` still stays off in chats that never enabled it, and the name rule stays off until an owner sets it to a punishment. Set to `false`, nothing goes to TypeSafe, Anthropic or Featherless AI even with the keys set. |
 | `ANTHROPIC_API_KEY` | Anthropic key for the raid protection's image checks and the AI spam-name rule (and Anthropic conversations). Every check sends that image or member's names to Anthropic under the terms of the owner's API account. |
 | `FEATHERLESS_API_KEY` | Featherless AI key for raid image checks and the AI spam-name rule (requires explicit `FEATHERLESS_MODEL`), and for Featherless AI conversations (requires explicit `CHAT_FEATHERLESS_MODEL`). |

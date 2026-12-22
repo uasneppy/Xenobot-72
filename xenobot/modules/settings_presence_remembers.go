@@ -45,6 +45,8 @@ const (
 	settingsPresenceControlSummaries  = "su"
 	settingsPresenceControlFollowups  = "fu"
 	settingsPresenceControlRoomMemory = "rm"
+	// settingsPresenceControlSlang is the Group slang switch (Phase 56, tg only).
+	settingsPresenceControlSlang = "gz"
 
 	// settingsLoreViewPerPage is how many lore items the read-only view draws a page.
 	settingsLoreViewPerPage = 6
@@ -105,6 +107,10 @@ func settingsPresenceRemembersControls() map[string]settingsControl {
 			Right: settingsRightChangeInfo, Set: settingsPresenceSetLore,
 			Actions: []string{settingsActToggle}, Validate: settingsEditSwitchValue,
 		},
+		settingsPresenceControlSlang: {
+			Right: settingsRightChangeInfo, Set: settingsPresenceSetSlang,
+			Actions: []string{settingsActToggle}, Validate: settingsEditSwitchValue,
+		},
 		settingsPresenceControlSummaries: {
 			Right: settingsRightChangeInfo, Set: settingsPresenceSetSummaries,
 			Actions: []string{settingsActToggle}, Validate: settingsEditSwitchValue,
@@ -126,10 +132,12 @@ func renderSettingsPresenceRemembers(v settingsView, stored presence.Settings, s
 	summariesState := settingsStateWord(v.Tr, stored.SummariesEnabled)
 	followState := settingsStateWord(v.Tr, stored.FollowupsEnabled)
 	roomState := settingsStateWord(v.Tr, stored.RoomMemoryEnabled)
+	slangState := settingsStateWord(v.Tr, stored.SlangEnabled)
 	body := []string{
 		settingsText(v.Tr, "settings_pm_intro"),
 		"",
 		settingsText(v.Tr, "settings_pm_lore_line", i18n.TranslationParams{"state": loreState}),
+		settingsText(v.Tr, "settings_pm_line_slang", i18n.TranslationParams{"state": slangState}),
 		settingsText(v.Tr, "settings_pm_line_summaries", i18n.TranslationParams{"state": summariesState}),
 		settingsText(v.Tr, "settings_pm_followups_line", i18n.TranslationParams{"state": followState}),
 		settingsText(v.Tr, "settings_pm_room_line", i18n.TranslationParams{"state": roomState}),
@@ -137,18 +145,21 @@ func renderSettingsPresenceRemembers(v settingsView, stored presence.Settings, s
 			"lore": strconv.Itoa(st.LoreItems), "followups": strconv.FormatInt(st.Followups, 10),
 		}),
 	}
-	// Say so when a switch cannot act (an owner switch it needs is off), so a setting is never stored and
-	// silently ignored.
+	// Say so when a switch cannot act (an owner switch it needs is off, or Lore under Group slang), so a setting
+	// is never stored and silently ignored.
 	if (stored.LoreEnabled && !st.LoreUnlocked) || (stored.SummariesEnabled && !st.LoreUnlocked) ||
-		(stored.FollowupsEnabled && !st.FollowupsUnlocked) || (stored.RoomMemoryEnabled && !st.RoomUnlocked) ||
+		(stored.SlangEnabled && (!stored.LoreEnabled || !st.LoreUnlocked)) || (stored.FollowupsEnabled && !st.FollowupsUnlocked) || (stored.RoomMemoryEnabled && !st.RoomUnlocked) ||
 		(!st.LoreUnlocked && !st.FollowupsUnlocked) {
 		body = append(body, "", settingsText(v.Tr, "settings_pm_inactive_note"))
 	}
-	body = append(body, "", settingsText(v.Tr, "settings_pm_notice"), "", settingsText(v.Tr, "settings_pm_hint")+" "+settingsText(v.Tr, "settings_pm_hint_summaries"))
+	body = append(body, "", settingsText(v.Tr, "settings_pm_notice")+" "+settingsText(v.Tr, "settings_pm_notice_slang"), "",
+		settingsText(v.Tr, "settings_pm_hint")+" "+settingsText(v.Tr, "settings_pm_hint_summaries")+" "+settingsText(v.Tr, "settings_pm_hint_slang"))
 
 	k := newSettingsKeyboard(v)
 	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlLore,
 		settingsText(v.Tr, "settings_btn_pm_lore", i18n.TranslationParams{"state": loreState}), stored.LoreEnabled)...)
+	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlSlang,
+		settingsText(v.Tr, "settings_btn_pm_slang", i18n.TranslationParams{"state": slangState}), stored.SlangEnabled)...)
 	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlSummaries,
 		settingsText(v.Tr, "settings_btn_pm_summaries", i18n.TranslationParams{"state": summariesState}), stored.SummariesEnabled)...)
 	k.row(settingsToggleButton(k, settingsPagePresence, settingsPresenceControlFollowups,
@@ -408,6 +419,34 @@ func settingsPresenceSetLore(p *settingsPress, value string) *settingsScreen {
 		func(s presence.Settings) bool { return s.LoreEnabled == on },
 		func(ctx context.Context) presenceApplyResult {
 			return applyPresenceLoreEnabled(ctx, p.group.Id, on, p.query.From.Id)
+		})
+}
+
+// settingsRemembersSlangGate judges turning Group slang on: what Lore needs, then Lore itself.
+func settingsRemembersSlangGate(p *settingsPress) bool {
+	if !settingsRemembersLoreGate(p) {
+		return false
+	}
+	stored, err := settingsPresenceReadSettings(p.group.Id)
+	if err != nil {
+		log.Warnf("[Settings] the presence setting of chat %d could not be read: %v", p.group.Id, err)
+		p.cannotOpen()
+		return false
+	}
+	if !stored.LoreEnabled {
+		p.answer(settingsText(p.tr, "settings_pm_need_lore"), true)
+		return false
+	}
+	return true
+}
+
+// settingsPresenceSetSlang is the Group slang switch. Off deletes the waiting suggestions.
+func settingsPresenceSetSlang(p *settingsPress, value string) *settingsScreen {
+	on := value == "1"
+	return settingsRemembersSet(p, on, settingsRemembersSlangGate,
+		func(s presence.Settings) bool { return s.SlangEnabled == on },
+		func(ctx context.Context) presenceApplyResult {
+			return applyPresenceSlangEnabled(ctx, p.group.Id, on, p.query.From.Id)
 		})
 }
 

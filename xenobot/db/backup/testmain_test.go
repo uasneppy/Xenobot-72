@@ -84,6 +84,7 @@ func TestMain(m *testing.M) {
 			&models.ChatConversation{},
 			&models.ChatMemberMemory{},
 			&models.ChatGroupLore{},
+			&models.ChatSlangProposal{},
 			&models.ChatTopicSummary{},
 			&models.ChatLorebookEntry{},
 			&models.ChatRecallChunk{},
@@ -102,6 +103,15 @@ func TestMain(m *testing.M) {
 			&models.ChatMemberBirthday{},
 			&models.ChatMilestone{},
 			&models.ChatMemberActivity{},
+			&models.ChatModRecord{},
+			&models.ChatAIUsage{},
+			&models.ChatModEvidence{},
+			&models.ChatSpamMark{},
+			&models.ChatReport{},
+			&models.ChatReportVote{},
+			&models.ChatFilterOptions{},
+			&models.ChatNewcomerSettings{},
+			&models.ChatNewcomer{},
 		)
 		if err != nil {
 			fmt.Printf("AutoMigrate failed: %v\n", err)

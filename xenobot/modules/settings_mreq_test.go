@@ -138,13 +138,13 @@ func settingsMreqWantPage(t *testing.T, text string, actions [8]int, join, del b
 	}
 }
 
-// settingsMreqWantSwitchRow fails the test unless the keyboard is the page's six rows (four rule
+// settingsMreqWantSwitchRow fails the test unless the keyboard is the page's seven rows (four rule
 // grid rows, the switch row, the navigation row), with each switch cell showing the given state
 // icon. The grid itself is judged by settingsMreqWantGrid.
 func settingsMreqWantSwitchRow(t *testing.T, keyboard [][]gotgbot.InlineKeyboardButton, join, del bool) {
 	t.Helper()
-	if len(keyboard) != 6 {
-		t.Fatalf("the page has %d keyboard rows, want the four grid rows, the switch row and the navigation row: %+v", len(keyboard), keyboard)
+	if len(keyboard) != 7 {
+		t.Fatalf("the page has %d keyboard rows, want the four grid rows, the switch row, Newcomers and the navigation row: %+v", len(keyboard), keyboard)
 	}
 	switchRow := keyboard[4]
 	if len(switchRow) != 2 {
@@ -177,7 +177,7 @@ func settingsMreqWantSwitchRow(t *testing.T, keyboard [][]gotgbot.InlineKeyboard
 			t.Errorf("switch cell %d fields = %v, want tg on page m, control %s, v=%s", i, fields, want.code, wantV)
 		}
 	}
-	nav := keyboard[5]
+	nav := keyboard[6]
 	if len(nav) != 2 || !containsMarker(nav[0].Text, "settings_btn_back") || !containsMarker(nav[1].Text, "settings_btn_close") {
 		t.Errorf("navigation row = %+v, want Back and Close", nav)
 	}
@@ -996,8 +996,8 @@ func TestSettingsMreqCallbackBytes(t *testing.T) {
 		if screen.Omitted != 0 {
 			t.Errorf("%s: the page omitted %d buttons for overflow", label, screen.Omitted)
 		}
-		if len(screen.Keyboard.InlineKeyboard) != 6 {
-			t.Errorf("%s: the page has %d rows, want the grid, the switch row and the navigation row", label, len(screen.Keyboard.InlineKeyboard))
+		if len(screen.Keyboard.InlineKeyboard) != 7 {
+			t.Errorf("%s: the page has %d rows, want the grid, the switch row, Newcomers and the navigation row", label, len(screen.Keyboard.InlineKeyboard))
 		}
 		for _, button := range settingsAllButtons(screen.Keyboard.InlineKeyboard) {
 			for key, value := range settingsButtonFields(t, button) {
@@ -1555,10 +1555,10 @@ func TestSettingsMreqRowBudget(t *testing.T) {
 
 		for _, st := range settingsMreqStatuses {
 			page := renderSettingsMreqPageStatus(view, everyPunishment, "", st.Status)
-			if rows := len(page.Keyboard.InlineKeyboard); rows != 6 {
-				t.Errorf("%s %s: the page has %d rows, want 6 (the four grid rows, the switches, the navigation)", label, st.Name, rows)
+			if rows := len(page.Keyboard.InlineKeyboard); rows != 7 {
+				t.Errorf("%s %s: the page has %d rows, want 7 (the four grid rows, the switches, Newcomers, the navigation)", label, st.Name, rows)
 			}
-			for r, widths := range []int{2, 2, 2, 2, 2, 2} {
+			for r, widths := range []int{2, 2, 2, 2, 2, 1, 2} {
 				if got := len(page.Keyboard.InlineKeyboard[r]); got != widths {
 					t.Errorf("%s %s: page row %d has %d buttons, want %d", label, st.Name, r, got, widths)
 				}

@@ -17,10 +17,9 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/connections"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reports"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
@@ -36,8 +35,10 @@ var reportsModule = moduleStruct{
 // only so a test can make the write fail.
 var reportsWrites = struct {
 	ChatStatus func(chatID int64, on bool) error
+	PingAfter  func(ctx context.Context, chatID int64, n int) error
 }{
 	ChatStatus: reports.SetChatReportStatus,
+	PingAfter:  reports.SetPingAfter,
 }
 
 // reportsApplyOutcome is the result of applyReportsEnabled. The zero value is a stored write.
@@ -46,6 +47,7 @@ type reportsApplyOutcome int
 const (
 	reportsApplied reportsApplyOutcome = iota
 	reportsSaveFailed
+	reportsBadValue
 )
 
 // reportsApplyResult is what applyReportsEnabled returns: the outcome, the locale key the
@@ -90,6 +92,33 @@ func reportsGroupApplyKey(chatID int64, on bool) string {
 	return applyReportsEnabled(applyCtx, chatID, on).Key
 }
 
+// applyReportsPingAfter stores how many different people must report a message before the admins
+// are mentioned, 1 to 5. It is the one write path of /reports ping and the menu; a value outside the
+// range is refused with no write.
+func applyReportsPingAfter(ctx context.Context, chatID int64, n int) reportsApplyResult {
+	if err := reportsWrites.PingAfter(ctx, chatID, n); err != nil {
+		if errors.Is(err, reports.ErrPingAfter) {
+			return reportsApplyResult{Outcome: reportsBadValue, Key: "reports_ping_usage", Err: err}
+		}
+		log.Warnf("[Reports] the threshold of chat %d was not stored: %s", chatID, escalationErrClass(err))
+		return reportsApplyResult{Outcome: reportsSaveFailed, Key: "common_settings_save_failed", Err: err}
+	}
+	return reportsApplyResult{Outcome: reportsApplied, Key: "reports_ping_set"}
+}
+
+// reportsPingReply answers /reports ping <1-5> for the group.
+func reportsPingReply(tr *i18n.Translator, chatID int64, args []string) string {
+	n := 0
+	if len(args) == 2 && len(args[1]) == 1 {
+		n = int(args[1][0] - '0')
+	}
+	applyCtx, cancel := greetingApplyContext()
+	defer cancel()
+	result := applyReportsPingAfter(applyCtx, chatID, n)
+	text, _ := tr.GetString(result.Key, i18n.TranslationParams{"n": n})
+	return text
+}
+
 var adminMentionRegex = regexp.MustCompile(`(?i)(^|\s)@admins?(\s|$)`)
 
 func (moduleStruct) report(b *gotgbot.Bot, ctx *ext.Context) error {
@@ -122,11 +151,8 @@ func (moduleStruct) report(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 
-	var (
-		replyMsgId int64
-		adminArray []int64
-		err        error
-	)
+	// The card's Delete removes the whole album of the reported message.
+	modAlbumKeep(reply)
 
 	if reply.From.Id == user.Id {
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
@@ -135,7 +161,6 @@ func (moduleStruct) report(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 
-	replyMsgId = reply.MessageId
 	reportprefs := reports.GetChatReportSettings(chat.Id)
 
 	if slices.Contains(reportprefs.BlockedList, user.Id) {
@@ -177,15 +202,7 @@ func (moduleStruct) report(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 
-	adminsAvail, admins := cache.GetAdminCacheList(chat.Id)
-	if !adminsAvail {
-		admins = cache.LoadAdminCache(b, chat.Id)
-	}
-
-	for i := range admins.UserInfo {
-		admin := &admins.UserInfo[i]
-		adminArray = append(adminArray, admin.User.Id)
-	}
+	adminArray := reportAdminIDs(b, chat.Id)
 
 	reportedUser := reply.From
 	reportedMsgId := reply.MessageId
@@ -211,106 +228,7 @@ func (moduleStruct) report(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 
-	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
-	reportTemplate, _ := tr.GetString("reports_message_template")
-	reported := fmt.Sprintf(
-		reportTemplate,
-		formatting.MentionHtml(user.Id, user.FirstName),
-		formatting.MentionHtml(reportedUser.Id, reportedUser.FirstName),
-	)
-	var sb strings.Builder
-	for _, adminUserId := range adminArray {
-		if !reports.GetUserReportSettings(adminUserId).Status {
-			continue
-		}
-		sb.WriteString(formatting.MentionHtml(adminUserId, "\u2063"))
-	}
-	reported += sb.String()
-
-	_, err = msg.Reply(b,
-		reported,
-		&gotgbot.SendMessageOpts{
-			ParseMode: formatting.HTML,
-			ReplyParameters: &gotgbot.ReplyParameters{
-				MessageId:                replyMsgId,
-				AllowSendingWithoutReply: true,
-			},
-			ReplyMarkup: gotgbot.InlineKeyboardMarkup{
-				InlineKeyboard: [][]gotgbot.InlineKeyboardButton{
-					{
-						{
-							Text: func() string {
-								tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
-								t, _ := tr.GetString("reports_button_message")
-								return t
-							}(),
-							Url: chat_status.GetMessageLinkFromMessageId(chat, reportedMsgId),
-						},
-					},
-					{
-						{
-							Text: func() string {
-								tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
-								t, _ := tr.GetString("reports_button_kick")
-								return t
-							}(),
-							CallbackData: encodeCallbackData("report", map[string]string{
-								"a": "kick",
-								"u": fmt.Sprint(reportedUser.Id),
-								"m": fmt.Sprint(reportedMsgId),
-							}),
-						},
-						{
-							Text: func() string {
-								tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
-								t, _ := tr.GetString("reports_button_ban")
-								return t
-							}(),
-							CallbackData: encodeCallbackData("report", map[string]string{
-								"a": "ban",
-								"u": fmt.Sprint(reportedUser.Id),
-								"m": fmt.Sprint(reportedMsgId),
-							}),
-						},
-					},
-					{
-						{
-							Text: func() string {
-								tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
-								t, _ := tr.GetString("reports_button_delete")
-								return t
-							}(),
-							CallbackData: encodeCallbackData("report", map[string]string{
-								"a": "delete",
-								"u": fmt.Sprint(reportedUser.Id),
-								"m": fmt.Sprint(reportedMsgId),
-							}),
-						},
-					},
-					{
-						{
-							Text: func() string {
-								tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
-								t, _ := tr.GetString("reports_button_resolved")
-								return t
-							}(),
-							CallbackData: encodeCallbackData("report", map[string]string{
-								"a": "resolved",
-								"u": fmt.Sprint(reportedUser.Id),
-								"m": fmt.Sprint(reportedMsgId),
-							}),
-						},
-					},
-				},
-			},
-		},
-	)
-	if err != nil {
-		log.Error(err)
-		return err
-	}
-	actionlog.Reports(b, chat, user, reportedUser.Id)
-	return ext.EndGroups
+	return reportPost(b, ctx, user, reportedUser, reportedMsgId, adminArray)
 }
 
 // reportWatch is the group-8 @admin watcher: it reports like /report and then
@@ -401,6 +319,13 @@ func (moduleStruct) reports(b *gotgbot.Bot, ctx *ext.Context) error {
 				}
 			} else {
 				replyText, _ = tr.GetString(reportsGroupApplyKey(chat.Id, false))
+			}
+		case "ping":
+			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
+			if personal {
+				replyText, _ = tr.GetString("reports_group_only")
+			} else {
+				replyText = reportsPingReply(tr, chat.Id, args)
 			}
 		case "block":
 			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
@@ -511,6 +436,9 @@ func (moduleStruct) markResolvedButtonHandler(b *gotgbot.Bot, ctx *ext.Context) 
 	if !ok {
 		return ext.EndGroups
 	}
+	if strings.HasPrefix(query.Data, reportCardPrefix) {
+		return reportCardPress(b, ctx, query)
+	}
 	chat := ctx.EffectiveChat
 	user := chat_status.RequireUser(b, ctx)
 	if user == nil {
@@ -602,8 +530,10 @@ func (moduleStruct) markResolvedButtonHandler(b *gotgbot.Bot, ctx *ext.Context) 
 		}
 	}
 
+	entry := modEntry{Chat: chat, TargetID: userId, Source: modrecords.SourceReport}
 	switch action {
 	case "kick":
+		entry.Action = modrecords.ActionKick
 		replyQuery, _ = tr.GetString("reports_success_kick")
 		kickedText, _ := tr.GetString("reports_user_kicked")
 		actionBy, _ := tr.GetString("reports_action_by", i18n.TranslationParams{"s": formatting.MentionHtml(user.Id, user.FirstName)})
@@ -613,6 +543,7 @@ func (moduleStruct) markResolvedButtonHandler(b *gotgbot.Bot, ctx *ext.Context) 
 			return err
 		}
 	case "ban":
+		entry.Action = modrecords.ActionBan
 		replyQuery, _ = tr.GetString("reports_success_ban")
 		bannedText, _ := tr.GetString("reports_user_banned")
 		actionBy, _ := tr.GetString("reports_action_by", i18n.TranslationParams{"s": formatting.MentionHtml(user.Id, user.FirstName)})
@@ -628,14 +559,27 @@ func (moduleStruct) markResolvedButtonHandler(b *gotgbot.Bot, ctx *ext.Context) 
 		deletedText, _ := tr.GetString("reports_message_deleted")
 		actionBy, _ := tr.GetString("reports_action_by", i18n.TranslationParams{"s": formatting.MentionHtml(user.Id, user.FirstName)})
 		replyText = fmt.Sprintf("%s\n%s", deletedText, actionBy)
-		if err := helpers.DeleteMessageWithErrorHandling(b, chat.Id, msgId); err != nil {
-			log.Error(err)
-			return err
+		item := modItem{chatID: chat.Id, msgID: msgId, group: modAlbumOf(chat.Id, msgId)}
+		removed := modRemove(b, item, modDeleteSingle(b, chat.Id, msgId), nil)
+		if removed.err != nil {
+			log.Error(removed.err)
+			return removed.err
+		}
+		if removed.confirmed && removed.first {
+			entry.Action, entry.MessageID = modrecords.ActionDelete, msgId
+			entry.TargetIsChat = chat_status.IsChannelId(userId)
 		}
 	case "resolved":
 		replyQuery, _ = tr.GetString("reports_resolved_success")
 		replyText, _ = tr.GetString("reports_resolved_by", i18n.TranslationParams{"s": formatting.MentionHtml(user.Id, user.FirstName)})
 	}
+	// Deferred: the record follows the edit and the answer, and is made even when they fail.
+	if entry.Action != "" {
+		defer func() {
+			recordModeration(b, byAdmin(ctx, user, entry))
+		}()
+	}
+
 	_, _, err = msg.EditText(b, &gotgbot.EditMessageTextOpts{Text: replyText, ChatId: chat.Id,
 		ParseMode: formatting.HTML})
 	if err != nil {

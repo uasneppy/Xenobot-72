@@ -143,6 +143,28 @@ func parseTranslations(localesPath string) (map[string]string, map[string]Extend
 	return helpTexts, extendedDocs, aliases, nil
 }
 
+var (
+	wrapDescPattern        = regexp.MustCompile(`(\w+)Desc\s*=\s*helpers\.CommandDescriptor\s*\{`)
+	descNamePattern        = regexp.MustCompile(`\bName:\s*"([^"]+)"`)
+	descDisableablePattern = regexp.MustCompile(`\bDisableable:\s*true\b`)
+)
+
+// braceBody returns s up to the brace that closes the one opened just before it.
+func braceBody(s string) string {
+	depth := 1
+	for i, r := range s {
+		switch r {
+		case '{':
+			depth++
+		case '}':
+			if depth--; depth == 0 {
+				return s[:i]
+			}
+		}
+	}
+	return s
+}
+
 // parseCommands parses Go source files to extract command registrations
 func parseCommands(modulesPath string) ([]Command, error) {
 	var commands []Command
@@ -267,12 +289,14 @@ func parseCommands(modulesPath string) ([]Command, error) {
 
 		// Extract WrapCommand registrations (helpers.WrapCommand/WrapCommandRaw)
 		// First, find all CommandDescriptor definitions with their command names
-		wrapDescPattern := regexp.MustCompile(`(?s)(\w+)Desc\s*=\s*helpers\.CommandDescriptor\s*\{.*?Name:\s*"([^"]+)"`)
-		wrapDescMatches := wrapDescPattern.FindAllStringSubmatch(content, -1)
 		wrapDescriptors := make(map[string]string) // map[descVar]cmdName
-		for _, match := range wrapDescMatches {
-			if len(match) >= 3 {
-				wrapDescriptors[match[1]+"Desc"] = match[2]
+		for _, match := range wrapDescPattern.FindAllStringSubmatchIndex(content, -1) {
+			body := braceBody(content[match[1]:])
+			if name := descNamePattern.FindStringSubmatch(body); name != nil {
+				wrapDescriptors[content[match[2]:match[3]]+"Desc"] = name[1]
+				if descDisableablePattern.MatchString(body) {
+					disableableCmds[name[1]] = true
+				}
 			}
 		}
 

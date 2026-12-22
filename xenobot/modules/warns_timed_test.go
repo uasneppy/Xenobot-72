@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -416,6 +417,12 @@ func TestWarnLimitTimed(t *testing.T) {
 					&warnApplyResult{Count: 1, Limit: 1, Mode: plain, LimitReached: true, LimitApplied: true})
 				if text := fmt.Sprint(notices[0].Params["text"]); text != want {
 					t.Errorf("notice = %q, want the %s warn-limit notice %q", text, plain, want)
+				}
+				manualRecordsCleanup(t, env.chat.Id)
+				_, rows := manualRows(t, env.chat.Id, member.Id)
+				wantRows := []string{"warn requirement rule 0", plain + " warnlimit rule 0"}
+				if !slices.Equal(rows, wantRows) {
+					t.Errorf("records = %q, want %q", rows, wantRows)
 				}
 			})
 		}

@@ -6,9 +6,11 @@ import (
 	"encoding/base64"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
@@ -16,10 +18,12 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/knowledgebase"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/recall"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/wordrank"
 )
 
-// The reply-side recall query (Phase 50): one embedding of the member's message, cached
-// 10 minutes by hash, scored in Go against the chat's newest chunks. Only conversation
+// The reply-side recall query (Phase 50, words since Phase 56): one embedding of the member's
+// message, cached 10 minutes by hash, scored in Go against the chat's newest chunks, and the same
+// chunks ranked by shared words. Only conversation
 // replies fill their job fields here; chime-ins, briefs, verdicts and reactions never do.
 
 var (
@@ -83,7 +87,7 @@ func chatEmbedQuery(ctx context.Context, client *redis.Client, chatID int64, tex
 	if callCtx.Err() != nil {
 		return nil, false
 	}
-	vec, err := chatEmbedText(callCtx, text)
+	vec, err := chatEmbedText(callCtx, chatID, text)
 	if err != nil || len(vec) != recall.Dim {
 		return nil, false
 	}
@@ -97,12 +101,6 @@ func chatEmbedQuery(ctx context.Context, client *redis.Client, chatID int64, tex
 	return vec, true
 }
 
-type chatScoredText struct {
-	text    string
-	score   float64
-	firstID int64
-}
-
 func chatRecallOverlaps(msgIDs []int64, shown map[int64]bool) bool {
 	for _, id := range msgIDs {
 		if shown[id] {
@@ -112,71 +110,141 @@ func chatRecallOverlaps(msgIDs []int64, shown map[int64]bool) bool {
 	return false
 }
 
-// chatRecallForReply returns the texts of the nearest recall chunks at or above the
-// threshold, oldest first. Chunks with no usable embedding or overlapping the shown
-// transcript/ambient lines are dropped.
-func chatRecallForReply(ctx context.Context, chatID int64, query []float32, shown map[int64]bool) []string {
+// chatRecallMergeK is the constant of reciprocal rank fusion.
+const chatRecallMergeK = 60
+
+// chatMergeRanked merges the meaning ranking (cosine at the threshold or above) and the word ranking
+// of docs by reciprocal rank and returns at most limit document indexes, best first. A document only
+// the words found needs a rare shared word. When words add nothing the meaning order stands.
+func chatMergeRanked(words string, docs []string, embeddings []models.Vector, query []float32, limit int) []int {
+	type meant struct {
+		doc    int
+		cosine float64
+	}
+	var meaning []meant
+	for i, embedding := range embeddings {
+		if len(query) != recall.Dim || len(embedding) != recall.Dim {
+			continue
+		}
+		if s := chatCosine(query, embedding); s >= chatRecallThreshold {
+			meaning = append(meaning, meant{doc: i, cosine: s})
+		}
+	}
+	sort.SliceStable(meaning, func(i, j int) bool { return meaning[i].cosine > meaning[j].cosine })
+
+	score := make(map[int]float64, len(meaning))
+	order := make([]int, 0, len(meaning))
+	for rank, m := range meaning {
+		score[m.doc] = 1 / float64(chatRecallMergeK+rank+1)
+		order = append(order, m.doc)
+	}
+	for rank, hit := range wordrank.Rank(words, docs) {
+		if _, ok := score[hit.Index]; !ok {
+			if !hit.Rare {
+				continue
+			}
+			order = append(order, hit.Index)
+		}
+		score[hit.Index] += 1 / float64(chatRecallMergeK+rank+1)
+	}
+	sort.SliceStable(order, func(i, j int) bool { return score[order[i]] > score[order[j]] })
+	if len(order) > limit {
+		order = order[:limit]
+	}
+	return order
+}
+
+// chatRecallForReply returns the texts of the recall chunks nearest in meaning or sharing words with
+// words (see chatMergeRanked), oldest first. Chunks overlapping the shown transcript or ambient lines
+// are dropped.
+func chatRecallForReply(ctx context.Context, chatID int64, words string, query []float32, shown map[int64]bool) []string {
 	rows, err := recall.Candidates(ctx, chatID, recall.MaxCandidates)
 	if err != nil {
 		log.WithFields(log.Fields{"chat_id": chatID}).Debug("[Chat] recall chunks could not be read for a reply")
 		return nil
 	}
-	var scored []chatScoredText
-	for _, c := range rows {
-		if len(c.Embedding) != recall.Dim || chatRecallOverlaps(c.MsgIDs, shown) {
-			continue
-		}
-		if s := chatCosine(query, c.Embedding); s >= chatRecallThreshold {
-			scored = append(scored, chatScoredText{text: c.Text, score: s, firstID: c.FirstMsgID})
-		}
+	rows = slices.DeleteFunc(rows, func(c recall.Chunk) bool { return chatRecallOverlaps(c.MsgIDs, shown) })
+	docs := make([]string, len(rows))
+	embeddings := make([]models.Vector, len(rows))
+	for i, c := range rows {
+		// The speaker labels stay: a question about what somebody said finds their lines.
+		docs[i], embeddings[i] = c.Text, c.Embedding
 	}
-	sort.SliceStable(scored, func(i, j int) bool { return scored[i].score > scored[j].score })
-	if len(scored) > chatRecallMaxHits {
-		scored = scored[:chatRecallMaxHits]
-	}
-	sort.SliceStable(scored, func(i, j int) bool { return scored[i].firstID < scored[j].firstID })
-	texts := make([]string, 0, len(scored))
-	for _, s := range scored {
-		texts = append(texts, s.text)
+	picked := chatMergeRanked(words, docs, embeddings, query, chatRecallMaxHits)
+	sort.SliceStable(picked, func(i, j int) bool { return rows[picked[i]].FirstMsgID < rows[picked[j]].FirstMsgID })
+	texts := make([]string, 0, len(picked))
+	for _, i := range picked {
+		texts = append(texts, rows[i].Text)
 	}
 	return texts
 }
 
-// chatKnowledgeForReply returns the texts of the nearest knowledge chunks at or above the
-// threshold, best score first.
-func chatKnowledgeForReply(ctx context.Context, chatID int64, query []float32) []string {
-	rows, err := knowledgebase.Candidates(ctx, chatID)
+// chatKnowledgeForReply returns the texts of the knowledge chunks nearest in meaning or sharing words
+// with words, best first.
+func chatKnowledgeForReply(ctx context.Context, chatID int64, words string, query []float32) []string {
+	rows, err := knowledgebase.All(ctx, chatID)
 	if err != nil {
 		log.WithFields(log.Fields{"chat_id": chatID}).Debug("[Chat] knowledge chunks could not be read for a reply")
 		return nil
 	}
-	var scored []chatScoredText
-	for _, c := range rows {
-		if s := chatCosine(query, c.Embedding); s >= chatRecallThreshold {
-			scored = append(scored, chatScoredText{text: c.Text, score: s})
-		}
+	docs := make([]string, len(rows))
+	embeddings := make([]models.Vector, len(rows))
+	for i, c := range rows {
+		docs[i], embeddings[i] = c.Text, c.Embedding
 	}
-	sort.SliceStable(scored, func(i, j int) bool { return scored[i].score > scored[j].score })
-	if len(scored) > chatKnowledgeMaxHits {
-		scored = scored[:chatKnowledgeMaxHits]
-	}
-	texts := make([]string, 0, len(scored))
-	for _, s := range scored {
-		texts = append(texts, s.text)
+	picked := chatMergeRanked(words, docs, embeddings, query, chatKnowledgeMaxHits)
+	texts := make([]string, 0, len(picked))
+	for _, i := range picked {
+		texts = append(texts, rows[i].Text)
 	}
 	return texts
 }
 
-// chatFillRecallForJob embeds the job's turn once and fills its recall fields. It is the
-// only caller of the query path, from conversation-reply preparation.
+// chatRecallBotNames are the starts of the built-in names a member may call the bot by, every case
+// form included.
+var chatRecallBotNames = []string{"xenobot", "ксенобот", "кзенобот"}
+
+// chatRecallNamesBot reports whether a word of the member's text is the bot's name: a built-in one,
+// or one of own, the stems of the bot's first name and the group's extra names.
+func chatRecallNamesBot(word string, own []string) bool {
+	bare := strings.ToLower(strings.TrimFunc(word, func(r rune) bool { return !unicode.IsLetter(r) }))
+	for _, name := range chatRecallBotNames {
+		if strings.HasPrefix(bare, name) {
+			return true
+		}
+	}
+	tokens := wordrank.Tokens(word)
+	return len(tokens) > 0 && slices.Contains(own, tokens[0])
+}
+
+// chatRecallQueryWords is the member's text as searched by words: without the bot's own names, which
+// say nothing about what is asked. A turn that is only a media label has nothing to search.
+func chatRecallQueryWords(ctx context.Context, job *chatJob) string {
+	if !job.hasText {
+		return ""
+	}
+	var names []string
+	if job.bot != nil {
+		names = append(names, job.bot.FirstName)
+	}
+	if pres, err := chatJobPresence(ctx, job); err == nil {
+		names = append(names, pres.BotNameList()...)
+	}
+	// A built-in name is matched by its start alone: its short stem would swallow other names.
+	names = slices.DeleteFunc(names, func(name string) bool { return chatRecallNamesBot(name, nil) })
+	own := wordrank.Tokens(strings.Join(names, " "))
+	kept := slices.DeleteFunc(strings.Fields(job.turn.Text), func(word string) bool { return chatRecallNamesBot(word, own) })
+	return strings.Join(kept, " ")
+}
+
+// chatFillRecallForJob embeds the job's turn once and fills its recall fields; without an embedding
+// the words alone search. It is the only caller of the query path, from conversation-reply preparation.
 func chatFillRecallForJob(ctx context.Context, client *redis.Client, job *chatJob, historyIDs, ambientIDs map[int64]bool) {
 	if !chatRecallLive(ctx, job.chatID) {
 		return
 	}
-	query, ok := chatEmbedQuery(ctx, client, job.chatID, job.turn.Text)
-	if !ok {
-		return
-	}
+	query, _ := chatEmbedQuery(ctx, client, job.chatID, job.turn.Text)
+	words := chatRecallQueryWords(ctx, job)
 	shown := make(map[int64]bool, len(historyIDs)+len(ambientIDs)+2)
 	for id := range historyIDs {
 		shown[id] = true
@@ -188,6 +256,6 @@ func chatFillRecallForJob(ctx context.Context, client *redis.Client, job *chatJo
 	if job.quotedMessageID > 0 {
 		shown[job.quotedMessageID] = true
 	}
-	job.recallChunks = chatRecallForReply(ctx, job.chatID, query, shown)
-	job.kbChunks = chatKnowledgeForReply(ctx, job.chatID, query)
+	job.recallChunks = chatRecallForReply(ctx, job.chatID, words, query, shown)
+	job.kbChunks = chatKnowledgeForReply(ctx, job.chatID, words, query)
 }

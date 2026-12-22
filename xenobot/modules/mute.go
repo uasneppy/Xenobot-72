@@ -8,6 +8,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
@@ -174,6 +175,7 @@ func moderationTmute(m *moduleStruct) *moderationCommand {
 			_, err := c.Chat.RestrictMember(c.Bot, t.userID, MutedPermissions,
 				&gotgbot.RestrictChatMemberOpts{UntilDate: _time},
 			)
+			t.applied = err == nil
 			return err
 		},
 		reply: func(c *moderationCtx, t *target) error {
@@ -201,6 +203,7 @@ func moderationTmute(m *moduleStruct) *moderationCommand {
 			return nil
 		},
 		logAction: "tmute",
+		recordAs:  modrecords.ActionMute,
 	}
 }
 
@@ -216,6 +219,7 @@ func moderationMute(m *moduleStruct) *moderationCommand {
 		},
 		reply:     muteReplyWithButton,
 		logAction: "mute",
+		recordAs:  modrecords.ActionMute,
 	}
 }
 
@@ -234,6 +238,7 @@ func moderationSmute(m *moduleStruct) *moderationCommand {
 			return nil
 		},
 		logAction: "smute",
+		recordAs:  modrecords.ActionMute,
 	}
 }
 
@@ -270,6 +275,7 @@ func moderationDmute(m *moduleStruct) *moderationCommand {
 		},
 		reply:     muteReplyWithButton,
 		logAction: "dmute",
+		recordAs:  modrecords.ActionMute,
 	}
 }
 
@@ -314,6 +320,7 @@ func moderationUnmute(m *moduleStruct) *moderationCommand {
 				return err
 			}
 			_, err = c.Chat.RestrictMember(c.Bot, t.userID, unmutePermissions, nil)
+			t.applied = err == nil
 			return err
 		},
 		reply: func(c *moderationCtx, t *target) error {
@@ -361,6 +368,7 @@ func moderationUnmute(m *moduleStruct) *moderationCommand {
 			return nil
 		},
 		logAction: "unmute",
+		recordAs:  modrecords.ActionUnmute,
 	}
 }
 

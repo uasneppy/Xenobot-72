@@ -19,7 +19,9 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 )
@@ -31,8 +33,9 @@ import (
 // hands them to a pool of workers that asks TypeSafe once per text. A spam verdict is
 // reported to the AI burst counter (raid_ai_count.go) and nothing else.
 //
-// AI never decides alone: nothing here deletes, restricts, bans or posts, and the watcher
-// never ends an update or waits on AI. A slow, failing or paused provider is no verdict.
+// AI never decides alone about a member: nothing here restricts or bans, only the picture switch
+// of the AI spam filter deletes (a new member's spam picture, P52-03), and the watcher never
+// ends an update or waits on AI. A slow, failing or paused provider is no verdict.
 // No message text or image is logged or stored: the repeat test keeps only a short hash of
 // a new member's recent texts, and the logs carry only chat, user and message IDs.
 
@@ -117,12 +120,13 @@ func raidAIConfigured() bool {
 	return raidAITextConfigured() || raidAIImageConfigured()
 }
 
-// aispamWillJudge reports whether /aispam will judge a text of the chat at group 3: the
-// gates at the top of checkAISpam, the TypeSafe configuration, the chat's own /aispam
-// switch and a breaker that is not paused. Where it holds, the raid path leaves the text
-// to /aispam, whose delete verdict feeds the same burst counter (D-03, D-19).
-func aispamWillJudge(chatID int64) bool {
-	return raidAITextConfigured() && aispam.IsAISpamEnabled(chatID) && !aispamBreakerPaused(chatID)
+// aispamWillJudge reports whether /aispam will judge the update's text at group 3: the gates of
+// checkAISpam, the TypeSafe configuration, the chat's own /aispam mode (practice included), a
+// breaker that is not paused and a message it does not leave unchecked. Where it holds, the raid
+// path leaves the text to /aispam, whose delete verdict feeds the same burst counter (D-03, D-19).
+func aispamWillJudge(ctx *ext.Context, chatID, userID int64) bool {
+	return raidAITextConfigured() && !aispamBreakerPaused(chatID) &&
+		aispamModeNow(context.Background(), chatID) != aispam.ModeOff && !aispamSkips(ctx, userID)
 }
 
 // raidAITextHash is the repeat test's fingerprint of a text: lower-cased, whitespace
@@ -163,15 +167,22 @@ end
 return {1, repeated}
 `)
 
-// raidAICheckCandidate asks the candidate script about one text of userID in the chat. One
-// script call under raidRedisTimeout; an error is returned for the caller to treat as "no
-// information" (the watcher continues and sends nothing).
+// raidAICheckCandidate asks the candidate script about one text of userID in the chat, with the
+// chat's own new-member window. One script call under raidRedisTimeout; an error is returned for
+// the caller to treat as "no information" (the watcher continues and sends nothing).
 func raidAICheckCandidate(client *redis.Client, chatID, userID int64, hash string) (isNew, repeated bool, err error) {
+	window := advRaidRecentWindow(advThresholdsFor(context.Background(), chatID))
+	return raidAICheckCandidateWithin(client, chatID, userID, hash, window)
+}
+
+// raidAICheckCandidateWithin is raidAICheckCandidate for members who joined within window.
+func raidAICheckCandidateWithin(
+	client *redis.Client, chatID, userID int64, hash string, recentWindow time.Duration,
+) (isNew, repeated bool, err error) {
 	keys := []string{
 		raidKey(chatID, raidPartJoined),
 		raidKey(chatID, raidPartAIRepeat+":"+strconv.FormatInt(userID, 10)),
 	}
-	recentWindow := advRaidRecentWindow(advThresholdsFor(context.Background(), chatID))
 	ctx, cancel := context.WithTimeout(cache.Context, raidRedisTimeout)
 	defer cancel()
 	answer, err := raidAICandidateScript.Run(ctx, client, keys,
@@ -207,6 +218,22 @@ type raidAIJob struct {
 	title       string
 	language    string
 	media       *raidAIMedia
+
+	// The rest belongs to image jobs. noRaid is set when the raid trigger did not ask (only the
+	// picture switch did), so the verdict counts toward no lockdown. edited is an edit, which the album
+	// gate does not stop. deletePicture lets the verdict
+	// delete the message of member; hold parks the room-memory capture of its caption until then.
+	noRaid        bool
+	edited        bool
+	deletePicture bool
+	member        gotgbot.User
+	threadID      int64
+	hold          *moderationHold
+	// caption and view are what a deleted picture's evidence shows and what a mark would be about.
+	caption string
+	view    moderationView
+	// repeatOn is aispamTask.repeatOn.
+	repeatOn bool
 }
 
 // raidAIWatcher is the group 2 candidate watcher. It returns ext.ContinueGroups on every
@@ -222,7 +249,9 @@ func (m moduleStruct) raidAIWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 // raidAIWatch applies the candidate rules of D-01 and D-02 to one message, cheapest first
 // (the way raidFloodCountUpdate orders its checks): the chat type, the sender's shape, and
 // the item, which sends a text to the text rules and a photo, GIF, sticker or video to the
-// image rules. A caption is never judged here: it belongs to /aispam.
+// image rules. A caption is never judged here: it belongs to /aispam. An edit is judged only for
+// the picture switch: its text is never a raid candidate, and an edit of a message too old to
+// delete is ignored.
 func raidAIWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	chat := ctx.EffectiveChat
 	if chat == nil || chat.Type != "supergroup" {
@@ -233,11 +262,13 @@ func raidAIWatch(b *gotgbot.Bot, ctx *ext.Context) {
 		return
 	}
 	msg := ctx.EffectiveMessage
-	if msg == nil {
+	if msg == nil || modStaleEdit(ctx) {
 		return
 	}
 	if msg.Text != "" {
-		raidAIWatchText(b, ctx, chat, userID, msg)
+		if !modIsEdit(ctx) {
+			raidAIWatchText(b, ctx, chat, userID, msg)
+		}
 		return
 	}
 	if media, ok := raidAIMediaRef(msg); ok {
@@ -270,9 +301,13 @@ func raidAIWatchText(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userI
 
 	// D-03: where /aispam will judge this text at group 3, the raid path sends nothing and
 	// reuses /aispam's own delete verdict (raidAIRecordVerdict), so a message gets at most
-	// one TypeSafe call.
-	if aispamWillJudge(chat.Id) {
-		return
+	// one TypeSafe call. A practice verdict is no delete verdict, so there the rules below
+	// still pick the candidate and the practice check carries it.
+	practice := false
+	if aispamWillJudge(ctx, chat.Id, userID) {
+		if practice = aispamModeNow(context.Background(), chat.Id) == aispam.ModePractice; !practice {
+			return
+		}
 	}
 
 	isNew, repeated, err := raidAICheckCandidate(client, chat.Id, userID, raidAITextHash(msg.Text))
@@ -291,7 +326,7 @@ func raidAIWatchText(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userI
 		return
 	}
 
-	raidAIEnqueue(raidAIJob{
+	job := raidAIJob{
 		bot:         b,
 		chat:        *chat,
 		userID:      userID,
@@ -302,16 +337,24 @@ func raidAIWatchText(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userI
 		isForward:   msg.ForwardOrigin != nil,
 		title:       chat.Title,
 		language:    lang.GetLanguage(ctx),
-	})
+	}
+	if practice {
+		setRaidCandidate(ctx, job)
+		return
+	}
+	raidAIEnqueue(job)
 }
 
 // raidAIWatchImage applies the image rule to one photo, GIF, sticker or video of a
 // supergroup member: only a new member's media is a candidate (D-01), and the frame that
-// would be sent is already chosen (media). The order is the text path's: the provider is
-// configured (without ANTHROPIC_API_KEY nothing is fetched and nothing leaves, D-11, D-21),
-// Redis, the chat's settings, the candidate script with an empty hash (so only "is the
-// sender new" is asked and nothing is recorded), the carve-outs, then the enqueue. The
-// media job carries no caption, name or text, so none can reach the provider (D-12).
+// would be sent is already chosen (media). Two things can ask for the check, the raid
+// trigger and the picture switch of the AI spam filter (P52-03), and one job serves both.
+// The order is the text path's: the provider is configured (without one nothing is fetched
+// and nothing leaves, D-11, D-21), Redis, the settings, the candidate script with an empty
+// hash (so only "is the sender new" is asked and nothing is recorded), the carve-outs, then
+// the enqueue. The media job carries no caption or text, so none can reach the provider
+// (D-12). An edit is asked for by the picture switch alone, and not at all while the picture it
+// carries is the one last judged for the message.
 func raidAIWatchImage(
 	b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userID int64, msg *gotgbot.Message, media raidAIMedia,
 ) {
@@ -323,37 +366,85 @@ func raidAIWatchImage(
 		return
 	}
 
-	settingsCtx, cancel := context.WithTimeout(context.Background(), raidSettingsTimeout)
-	settings, err := raidSettingsLookup(settingsCtx, chat.Id)
-	cancel()
-	if err != nil {
-		log.Debugf("[RaidDetection] settings of chat %d could not be read, checking nothing: %v", chat.Id, err)
+	edited := modIsEdit(ctx)
+	if edited && modPictureJudged(chat.Id, msg.MessageId, media.FileUniqueID) {
 		return
 	}
-	if settings == nil || !settings.AIEnabled {
-		return
+	stillNew := func() bool {
+		return newcomerSettingsOf(ctx, chat.Id).NeedsRows() && newcomerRowOf(ctx, chat.Id, userID).isNew &&
+			!presenceIsStaffGroupMemo(ctx, chat.Id)
 	}
-
-	isNew, _, err := raidAICheckCandidate(client, chat.Id, userID, "")
-	if err != nil {
-		log.Debugf("[RaidDetection] AI candidate script for chat %d failed: %v", chat.Id, err)
-		return
-	}
-	if !isNew {
+	countRaid, deletePicture := raidAIImageAskedBy(client, chat.Id, userID, edited, stillNew)
+	// A picture the newcomer rules are about to delete needs no verdict to delete it.
+	deletePicture = deletePicture && !newcomerWillRemove(b, ctx)
+	if !countRaid && !deletePicture {
 		return
 	}
 	if aispamCarvedOut(b, ctx, chat.Id, userID) {
 		return
 	}
 
-	raidAIEnqueue(raidAIJob{
+	job := raidAIJob{
 		bot:       b,
 		chat:      *chat,
 		userID:    userID,
 		messageID: msg.MessageId,
 		itemKey:   raidAIItemKey(msg),
 		media:     &media,
-	})
+		noRaid:    !countRaid,
+		edited:    edited,
+	}
+	if deletePicture {
+		job.deletePicture = true
+		job.caption, job.view = msg.Caption, moderationViewOf(msg)
+		job.language = lang.GetLanguage(ctx)
+		job.repeatOn = newcomerSettingsOf(ctx, chat.Id).RepeatAction != newcomers.RepeatOff
+		if msg.From != nil {
+			job.member = *msg.From
+		}
+		if msg.IsTopicMessage {
+			job.threadID = msg.MessageThreadId
+		}
+		// The room memory sees new messages only, so an edit has nothing to hold.
+		if msg.Caption != "" && !edited {
+			job.hold = newModerationHold()
+		}
+	}
+	if raidAIEnqueue(job) {
+		setUpdateModerationHold(ctx, job.hold)
+	}
+}
+
+// raidAIImageAskedBy says who wants one picture of userID judged: the raid trigger (the sender is
+// new by the group's own window) and the picture switch (the sender joined within 24 hours,
+// whatever that window is, or is stillNew). Unreadable raid settings ask for nothing, and the raid
+// trigger never asks about an edit.
+func raidAIImageAskedBy(
+	client *redis.Client, chatID, userID int64, edited bool, stillNew func() bool,
+) (countRaid, deletePicture bool) {
+	settingsCtx, cancel := context.WithTimeout(context.Background(), raidSettingsTimeout)
+	settings, err := raidSettingsLookup(settingsCtx, chatID)
+	cancel()
+	if err != nil {
+		log.Debugf("[RaidDetection] settings of chat %d could not be read, checking nothing: %v", chatID, err)
+		return false, false
+	}
+	countRaid = !edited && settings != nil && settings.AIEnabled
+	deletePicture = aispamPicturesOn(context.Background(), chatID)
+	if !countRaid && !deletePicture {
+		return false, false
+	}
+
+	newWithin := func(window time.Duration) bool {
+		isNew, _, err := raidAICheckCandidateWithin(client, chatID, userID, "", window)
+		if err != nil {
+			log.Debugf("[RaidDetection] AI candidate script for chat %d failed: %v", chatID, err)
+		}
+		return err == nil && isNew
+	}
+	countRaid = countRaid && newWithin(advRaidRecentWindow(advThresholdsFor(context.Background(), chatID)))
+	deletePicture = deletePicture && (newWithin(raidRecentWindow) || stillNew())
+	return countRaid, deletePicture
 }
 
 //
@@ -414,7 +505,7 @@ var (
 	// budget refused.
 	raidAICapped atomic.Int64
 	// raidAICached counts the image checks that cost no provider call: a verdict served from
-	// the cache, a photo dropped by the album gate or a check skipped for the fire latch.
+	// the cache, a photo of a settled album or a check skipped for the fire latch.
 	raidAICached atomic.Int64
 )
 
@@ -422,7 +513,8 @@ var (
 type RaidAIStats struct {
 	// Checked is the provider answers that carried a verdict.
 	Checked int64
-	// Spam is the checked answers that were a spam verdict, each reported to the burst count.
+	// Spam is the checked answers that were a spam verdict, each reported to the burst count while
+	// the raid trigger asked.
 	Spam int64
 	// Kept is the checked answers that were not.
 	Kept int64
@@ -440,7 +532,7 @@ type RaidAIStats struct {
 	// 200 per group, 1000 in all). A capped check is no verdict and costs nothing.
 	Capped int64
 	// Cached is the image checks that needed no provider call: the image's verdict was cached,
-	// the photo belonged to an album already judged, or a lockdown was being started.
+	// another photo already settled its album, or a lockdown was being started.
 	Cached int64
 }
 
@@ -598,7 +690,9 @@ func raidAIProcessText(job raidAIJob) {
 
 	// The call derives from the pool's context, so the shutdown drain aborts it.
 	poolCtx := raidAIContext()
+	sent := poolCtx.Err() == nil
 	verdict, err := aispamJevDecide(poolCtx, config.AppConfig.TypeSafeAPIKey, raidAIStateOf(job))
+	aiCountJev(sent, job.chat.Id, aiusage.LaneRaidText, verdict, err)
 	if err != nil {
 		if poolCtx.Err() != nil {
 			// Cut off by the shutdown drain: no verdict, and not the provider's failure, so

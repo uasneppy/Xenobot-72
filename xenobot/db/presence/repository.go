@@ -114,6 +114,8 @@ type Settings struct {
 	FollowupsEnabled bool `msgpack:"fu"`
 	// SummariesEnabled lets the bot keep a rolling summary of each topic (Phase 49).
 	SummariesEnabled bool `msgpack:"sm"`
+	// SlangEnabled lets the lore writer suggest group slang for the admins to approve (Phase 56).
+	SlangEnabled bool `msgpack:"sl"`
 	// ReactTranslate makes a member's translate reaction ask for a translation of the message (Phase 39).
 	ReactTranslate bool `msgpack:"xt"`
 	// ReactRemind makes a member's remind reaction save a private reminder of the message (Phase 39).
@@ -392,6 +394,7 @@ func GetFresh(ctx context.Context, chatID int64) (Settings, error) {
 		LoreEnabled:        row.LoreEnabled,
 		FollowupsEnabled:   row.FollowupsEnabled,
 		SummariesEnabled:   row.SummariesEnabled,
+		SlangEnabled:       row.SlangEnabled,
 		ReactTranslate:     row.ReactTranslate,
 		ReactRemind:        row.ReactRemind,
 		ReactHighlight:     row.ReactHighlight,
@@ -680,6 +683,7 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		LoreEnabled:        norm.LoreEnabled,
 		FollowupsEnabled:   norm.FollowupsEnabled,
 		SummariesEnabled:   norm.SummariesEnabled,
+		SlangEnabled:       norm.SlangEnabled,
 		ReactTranslate:     norm.ReactTranslate,
 		ReactRemind:        norm.ReactRemind,
 		ReactHighlight:     norm.ReactHighlight,
@@ -732,6 +736,7 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		"lore_enabled",
 		"followups_enabled",
 		"summaries_enabled",
+		"slang_enabled",
 		"react_translate",
 		"react_remind",
 		"react_highlight",

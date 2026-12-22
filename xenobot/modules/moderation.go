@@ -13,6 +13,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modtuning"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
@@ -142,6 +143,7 @@ type target struct {
 	timeVal   string // used by time-based commands (e.g., tban)
 	isChannel bool   // true if original target was a channel ID
 	untilDate int64  // the Telegram until_date a time-based command computed; 0 for a permanent one
+	applied   bool   // set by execute once Telegram confirmed the punishment
 }
 
 // eventUntil is the end of a timed punishment as the event message's {until} value: the Telegram
@@ -280,6 +282,28 @@ type moderationCommand struct {
 	module        *moduleStruct
 	logAction     string
 	logUser       bool
+	recordAs      string // the modrecords action; empty for a command that is not recorded
+}
+
+// record stores what the command did, when Telegram confirmed it. The command's own log line is
+// actionlog.Admin, so the record posts none. A command that deletes the message it replies to
+// records that message.
+func (cmd *moderationCommand) record(c *moderationCtx, t *target) {
+	if cmd.recordAs == "" || !t.applied {
+		return
+	}
+	var messageID int64
+	switch cmd.logAction {
+	case "dban", "dkick", "dmute":
+		if reply := extraction.ReplyTarget(c.Msg); reply != nil {
+			messageID = reply.MessageId
+		}
+	}
+	recordModeration(c.Bot, byAdmin(c.Ctx, c.User, modEntry{
+		Chat: c.Chat, TargetID: t.userID, TargetIsChat: t.isChannel, Action: cmd.recordAs,
+		Source: modrecords.SourceCommand, Reason: t.reason, Until: t.untilDate, MessageID: messageID,
+		SkipLog: true,
+	}))
 }
 
 // buildModerationCtx creates the common decomposed context from a gotgbot update.
@@ -336,6 +360,10 @@ func (cmd *moderationCommand) run(b *gotgbot.Bot, ctx *ext.Context) error {
 		}
 		tgt.reason = expandManualReason(mc.Chat.Id, tgt.reason)
 	}
+
+	// Deferred: the record follows the command's replies, and is made even when a step after the
+	// punishment (a delete, the reply) fails.
+	defer cmd.record(mc, &tgt)
 
 	// Execute the moderation action.
 	if err := cmd.execute(mc, &tgt); err != nil {

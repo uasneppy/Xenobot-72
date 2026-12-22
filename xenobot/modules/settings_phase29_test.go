@@ -38,17 +38,17 @@ func settingsPhase29Codes() []settingsPhase29Code {
 	}
 }
 
-// TestPhase29Codes verifies all 29 registered pages, action code ht on h and cg/ck/cy on private-only
+// TestPhase29Codes verifies all registered pages, action code ht on h and cg/ck/cy on private-only
 // page cp, zero collisions with core or other page codes, and step-1 refusal of extra unknown fields
 // or group-menu presses (u instead of c) with 0 getChatMember calls.
 func TestPhase29Codes(t *testing.T) {
 	allPages := []string{
 		"s", "v", "l", "c", "f", "q", "n", "j", "k", "rs",
 		"b", "i", "w", "g", "r", "e", "x", "h", "m", "av",
-		"cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "a", "lb", "kb",
+		"cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "a", "lb", "kb", "sp", "nc",
 	}
-	if len(allPages) != 33 {
-		t.Fatalf("expected 33 registered pages in test list, got %d", len(allPages))
+	if len(allPages) != 35 {
+		t.Fatalf("expected 35 registered pages in test list, got %d", len(allPages))
 	}
 	if len(settingsPages) != len(allPages) {
 		t.Errorf("registered settingsPages count = %d, want %d", len(settingsPages), len(allPages))

@@ -20,7 +20,8 @@ import (
 // inspect, referendum, tie-breaker) goes through chatConverse, so the vision fallback, the
 // duration and token log and the empty-answer rule exist once.
 
-// chatCall names the lane and the chat of one provider call, for the log line only.
+// chatCall names the lane (an aiusage.Lane constant) and the chat of one provider call, for the log
+// line and the usage counts.
 type chatCall struct {
 	Lane   string
 	ChatID int64
@@ -82,7 +83,7 @@ func chatMediaRejected(provider string, req chatRequest, err error) bool {
 // pool's context: a shutdown skips the retry.
 func chatConverse(ctx, root context.Context, call chatCall, provider string, req chatRequest) (chatAnswer, error) {
 	start := time.Now()
-	answer, err := chatProviderOf(provider).converse(ctx, req)
+	answer, err := chatRequestProvider(ctx, call, provider, req)
 	if err != nil && root.Err() == nil && len(req.Attachments) > 0 && chatMediaRejected(provider, req, err) {
 		log.WithFields(log.Fields{"chat_id": call.ChatID, "lane": call.Lane, "provider": provider}).
 			Debugf("[Chat] the provider rejected the attachments (%s), retrying without them", chatErrorClass(err))
@@ -90,7 +91,7 @@ func chatConverse(ctx, root context.Context, call chatCall, provider string, req
 		if req.UserNoMedia != "" {
 			req.User = req.UserNoMedia
 		}
-		answer, err = chatProviderOf(provider).converse(ctx, req)
+		answer, err = chatRequestProvider(ctx, call, provider, req)
 		answer.TextOnly = err == nil
 	}
 	chatLogCall(call, provider, time.Since(start), answer, err)
@@ -102,6 +103,19 @@ func chatConverse(ctx, root context.Context, call chatCall, provider string, req
 		answer.Text, _ = chatprompt.ExtractReply(answer.Text)
 		answer.Text = chatprompt.StripReplyTags(answer.Text)
 	}
+	return answer, err
+}
+
+// chatRequestProvider sends one request and counts it.
+func chatRequestProvider(ctx context.Context, call chatCall, provider string, req chatRequest) (chatAnswer, error) {
+	sent := ctx.Err() == nil
+	answer, err := chatProviderOf(provider).converse(ctx, req)
+	name := aiProviderName(provider)
+	var used aiTokens
+	if err == nil {
+		used = aiTokensOfAnswer(name, answer)
+	}
+	aiCountCall(sent, call.ChatID, call.Lane, name, err, answer.Outcome == chatRefused, used)
 	return answer, err
 }
 

@@ -13,7 +13,7 @@ import (
 // TestAISpamHelpRendersWithoutRawMarkdown renders aispam_help_msg of every real locale file the
 // way /help does. A text that holds an HTML tag is kept as HTML, so any Markdown in it would be
 // shown raw: the rendered help must hold no asterisk or backtick, keep its bold heading and its
-// code placeholder, and show the on/off placeholder as text.
+// code placeholder, and show the on/off/practice placeholder as text.
 func TestAISpamHelpRendersWithoutRawMarkdown(t *testing.T) {
 	for _, code := range []string{"uk", "en", "es", "fr", "hi", "id", "pt", "ru"} {
 		raw, err := os.ReadFile("../../../locales/" + code + ".yml")
@@ -32,7 +32,7 @@ func TestAISpamHelpRendersWithoutRawMarkdown(t *testing.T) {
 		if strings.ContainsAny(got, "*`") {
 			t.Errorf("%s: the help shows raw Markdown: %q", code, got)
 		}
-		for _, want := range []string{"<b>", "<code>&lt;on/off&gt;</code>"} {
+		for _, want := range []string{"<b>", "<code>&lt;on/off/practice&gt;</code>"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("%s: the help lacks %q: %q", code, want, got)
 			}

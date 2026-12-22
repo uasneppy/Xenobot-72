@@ -23,10 +23,16 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/memberactivity"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/milestones"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reactions"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/recall"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/reportcards"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/reports"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/slang"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/spammarks"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/topicsummary"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/content"
 	"gorm.io/gorm"
@@ -58,6 +64,7 @@ var moduleExporters = map[string]func(chatID int64) (interface{}, error){
 	BackupModuleMessages:    exporter(exportMessagesData),
 	BackupModulePresence:    exporter(exportPresenceData),
 	BackupModuleLorebook:    exporter(exportLorebookData),
+	BackupModuleNewcomers:   exporter(exportNewcomersData),
 }
 
 // exporter adapts a typed export function to the moduleExporters signature.
@@ -391,7 +398,11 @@ func exportBlacklistsData(chatID int64) (*BlacklistsBackup, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := &BlacklistsBackup{Entries: entries}
+	options, err := findChatSetting[models.ChatFilterOptions](chatID)
+	if err != nil {
+		return nil, err
+	}
+	result := &BlacklistsBackup{Entries: entries, CatchDisguised: options != nil && options.CatchDisguised}
 	if len(entries) > 0 {
 		result.BlacklistMode = entries[0].Action
 	}
@@ -475,6 +486,10 @@ func exportReactionsData(chatID int64) (*ReactionsBackup, error) {
 
 func exportReportsData(chatID int64) (*ReportsBackup, error) {
 	settings, err := findChatSetting[models.ReportChatSettings](chatID)
+	// The default ping threshold is left out, so a group that changes nothing keeps the export it had.
+	if settings != nil && settings.PingAfter == reports.DefaultPingAfter {
+		settings.PingAfter = 0
+	}
 	return &ReportsBackup{Settings: settings}, err
 }
 
@@ -622,6 +637,8 @@ func importListModule(tx *gorm.DB, chatID int64, module string, data interface{}
 		keys, err = importPresence(tx, chatID, data, report)
 	case BackupModuleLorebook:
 		keys, err = importLorebook(tx, chatID, data, report)
+	case BackupModuleNewcomers:
+		keys, err = importNewcomers(tx, chatID, data)
 	default:
 		return nil, false, nil
 	}
@@ -761,7 +778,14 @@ func importBlacklists(tx *gorm.DB, chatID int64, payload interface{}, report *Im
 	if err := replaceChatRows(tx, chatID, data.Entries); err != nil {
 		return nil, err
 	}
-	return []string{cacheKey("blacklist", chatID)}, nil
+	var options *models.ChatFilterOptions
+	if data.CatchDisguised {
+		options = &models.ChatFilterOptions{ChatID: chatID, CatchDisguised: true, UpdatedAt: time.Now()}
+	}
+	if err := replaceChatSetting(tx, chatID, options); err != nil {
+		return nil, fmt.Errorf("restore filter options: %w", err)
+	}
+	return []string{cacheKey("blacklist", chatID), cacheKey("filter_options", chatID)}, nil
 }
 
 func importCaptcha(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
@@ -977,6 +1001,7 @@ func importReports(tx *gorm.DB, chatID int64, payload interface{}) ([]string, er
 	if data.Settings != nil {
 		data.Settings.ChatId = chatID
 		data.Settings.Status = data.Settings.Enabled
+		data.Settings.PingAfter = min(max(data.Settings.PingAfter, reports.DefaultPingAfter), reports.MaxPingAfter)
 	}
 	return nil, replaceChatSetting(tx, chatID, data.Settings)
 }
@@ -1173,6 +1198,7 @@ var moduleClearers = map[string]func(tx *gorm.DB, chatID int64) ([]string, error
 	BackupModuleMessages:    clearMessages,
 	BackupModulePresence:    clearPresence,
 	BackupModuleLorebook:    clearLorebook,
+	BackupModuleNewcomers:   clearNewcomers,
 }
 
 func clearModuleData(tx *gorm.DB, chatID int64, module string) ([]string, error) {
@@ -1238,7 +1264,18 @@ func clearApprovals(tx *gorm.DB, chatID int64) ([]string, error) {
 }
 
 func clearBlacklists(tx *gorm.DB, chatID int64) ([]string, error) {
-	return []string{cacheKey("blacklist", chatID)}, replaceChatRows[models.BlacklistSettings](tx, chatID, nil)
+	if err := replaceChatSetting[models.ChatFilterOptions](tx, chatID, nil); err != nil {
+		return nil, err
+	}
+	// The spam marks and the kept texts travel in no backup either; they go with the spam filters.
+	if err := spammarks.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	if err := modevidence.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	keys := []string{cacheKey("blacklist", chatID), cacheKey("filter_options", chatID)}
+	return keys, replaceChatRows[models.BlacklistSettings](tx, chatID, nil)
 }
 
 func clearCaptcha(tx *gorm.DB, chatID int64) ([]string, error) {
@@ -1318,6 +1355,11 @@ func clearReports(tx *gorm.DB, chatID int64) ([]string, error) {
 		Enabled:     true,
 		Status:      true,
 		BlockedList: models.Int64Array{},
+		PingAfter:   reports.DefaultPingAfter,
+	}
+	// The report cards are no setting and travel in no backup, so a reset is how they go.
+	if err := reportcards.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
 	}
 	return nil, replaceChatSetting(tx, chatID, settings)
 }
@@ -1549,6 +1591,7 @@ func exportPresenceData(chatID int64) (*PresenceBackup, error) {
 			CharacterCard:      row.CharacterCard,
 			AvoidPhrases:       row.AvoidPhrases,
 			LoreEnabled:        row.LoreEnabled,
+			SlangEnabled:       row.SlangEnabled,
 			SummariesEnabled:   row.SummariesEnabled,
 			FollowupsEnabled:   row.FollowupsEnabled,
 			ReactTranslate:     row.ReactTranslate,
@@ -1635,6 +1678,7 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 		CharacterCard:      data.Settings.CharacterCard,
 		AvoidPhrases:       data.Settings.AvoidPhrases,
 		LoreEnabled:        data.Settings.LoreEnabled,
+		SlangEnabled:       data.Settings.SlangEnabled,
 		SummariesEnabled:   data.Settings.SummariesEnabled,
 		FollowupsEnabled:   data.Settings.FollowupsEnabled,
 		ReactTranslate:     data.Settings.ReactTranslate,
@@ -1659,6 +1703,9 @@ func importPresence(tx *gorm.DB, chatID int64, payload interface{}, report *Impo
 		WelcomeBackEnabled: data.Settings.WelcomeBackEnabled,
 	}
 	if err := importRemembersData(tx, chatID, s.LoreEnabled, s.SummariesEnabled, s.FollowupsEnabled); err != nil {
+		return nil, err
+	}
+	if err := importSlangData(tx, chatID, s.LoreEnabled, s.SlangEnabled); err != nil {
 		return nil, err
 	}
 	if err := importShowsUpData(tx, chatID, s.ReactRemind); err != nil {
@@ -1686,6 +1733,10 @@ func clearPresence(tx *gorm.DB, chatID int64) ([]string, error) {
 		return nil, err
 	}
 	if err := topicsummary.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	// Slang suggestions and refused terms never travel either.
+	if err := slang.DeleteChatTx(tx, chatID); err != nil {
 		return nil, err
 	}
 	// The reset deletes the Phase 50 stores too: recall chunks and knowledge documents
@@ -1753,6 +1804,21 @@ func importRemembersData(tx *gorm.DB, chatID int64, lore, summaries, followups b
 		}
 	}
 	return nil
+}
+
+// importSlangData keeps the waiting slang suggestions in step with the Lore and Group slang switches an
+// import is about to write, as the Settings page does: they stay only while both were on and stay on. The
+// refused terms stay whatever the file says.
+func importSlangData(tx *gorm.DB, chatID int64, lore, slangOn bool) error {
+	var stored models.ChatPresence
+	err := tx.Select("lore_enabled", "slang_enabled").Where("chat_id = ?", chatID).Take(&stored).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	if lore && slangOn && stored.LoreEnabled && stored.SlangEnabled {
+		return nil
+	}
+	return slang.DeleteWaitingTx(tx, chatID)
 }
 
 // importShowsUpData keeps the reminders in step with the Remind switch an import is about to write (Phase 39,
@@ -1861,4 +1927,44 @@ func clearLorebook(tx *gorm.DB, chatID int64) ([]string, error) {
 		return nil, err
 	}
 	return []string{lorebook.CacheKey(chatID)}, nil
+}
+
+func exportNewcomersData(chatID int64) (*NewcomersBackup, error) {
+	settings, err := findChatSetting[models.ChatNewcomerSettings](chatID)
+	if settings != nil {
+		settings.UpdatedBy = 0 // who changed them is not a setting
+	}
+	return &NewcomersBackup{Settings: settings}, err
+}
+
+// importNewcomers replaces the rules. As on the page, turning the first rule that asks who is new
+// on starts with no rows, and turning the last one off deletes them.
+func importNewcomers(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
+	var data NewcomersBackup
+	if err := decodeModuleData(payload, BackupModuleNewcomers, &data); err != nil {
+		return nil, err
+	}
+	if data.Settings == nil {
+		return clearNewcomers(tx, chatID)
+	}
+	s := data.Settings
+	repeat := s.RepeatAction
+	if repeat < newcomers.RepeatOff || repeat > newcomers.RepeatDeleteMute {
+		repeat = newcomers.RepeatOff
+	}
+	err := newcomers.ReplaceTx(tx, chatID, 0, newcomers.Settings{
+		NoLinks: s.NoLinks, NoForwards: s.NoForwards, NoMedia: s.NoMedia, NoMentions: s.NoMentions,
+		AIOnlyRisky: s.AIOnlyRisky, ReactionGuard: s.ReactionGuard, RepeatAction: repeat,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("restore newcomer rules: %w", err)
+	}
+	return []string{newcomers.CacheKey(chatID)}, nil
+}
+
+func clearNewcomers(tx *gorm.DB, chatID int64) ([]string, error) {
+	if err := newcomers.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	return []string{newcomers.CacheKey(chatID)}, nil
 }

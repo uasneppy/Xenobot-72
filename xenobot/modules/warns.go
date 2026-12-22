@@ -21,6 +21,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/rules"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/warns"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
@@ -257,6 +258,9 @@ type warnApplyResult struct {
 	// Recorded is true once the warn is stored, so a returned error with Recorded set is the
 	// reset's and one without it is the record's.
 	Recorded bool
+	// limit is the record of the limit action once it took effect, nil otherwise; recordLimit
+	// stores it.
+	limit *modEntry
 }
 
 // applyWarn records one warn for userID under warnPunishLock, runs afterRecord (when not nil)
@@ -296,6 +300,10 @@ func applyWarn(ctx context.Context, b *gotgbot.Bot, chat *gotgbot.Chat, userID i
 		res.Secs, res.Until = settings.WarnModeSecs, until
 	}
 	if punished {
+		res.limit = &modEntry{
+			Chat: chat, TargetID: userID, ActorKind: modrecords.ActorRule, Source: modrecords.SourceWarnLimit,
+			Action: modActionOf(autoPunishment{Action: settings.WarnMode}), Reason: reason, Until: res.Until,
+		}
 		if _, resetErr := warns.ResetUserWarnsAt(ctx, userID, chat.Id, punishNow()); resetErr != nil {
 			return res, resetErr
 		}
@@ -366,13 +374,35 @@ type warnSource int
 const (
 	// warnSourceManual is a moderator's /warn, /dwarn or /swarn.
 	warnSourceManual warnSource = iota
-	// warnSourceAuto is a warn an automatic rule issued, such as the blacklist's warn action.
+	// warnSourceAuto is a warn an automatic rule issued: the blacklist's warn action.
 	warnSourceAuto
+	// warnSourceFwdBlock is a warn the forward blocklist issued, automatic like warnSourceAuto.
+	warnSourceFwdBlock
+	// warnSourceReport is an admin's Warn button on a report card.
+	warnSourceReport
 )
+
+// issuedByAdmin reports whether an admin asked for the warn, and not a rule.
+func (s warnSource) issuedByAdmin() bool {
+	return s == warnSourceManual || s == warnSourceReport
+}
+
+// recordSource is the modrecords source of a warn of this source.
+func (s warnSource) recordSource() string {
+	switch s {
+	case warnSourceAuto:
+		return modrecords.SourceBlacklist
+	case warnSourceFwdBlock:
+		return modrecords.SourceFwdBlock
+	case warnSourceReport:
+		return modrecords.SourceReport
+	}
+	return modrecords.SourceCommand
+}
 
 // deletionKind is the bot kind the warn message of this source is queued under.
 func (s warnSource) deletionKind() string {
-	if s == warnSourceAuto {
+	if !s.issuedByAdmin() {
 		return deletion.KindBotAuto
 	}
 	return deletion.KindBotManual
@@ -387,7 +417,16 @@ func (s warnSource) deletionKind() string {
 // the actor ({admin}: the issuer of /warn, /dwarn and /swarn, "an admin" for an automatic warn) and
 // whether an automatic rule raised it. {bannedsource} is the blocked source's name when the forward
 // blocklist raised the warn (bannedSourceOf) and empty for every other warn.
-func (moduleStruct) warnThisUser(b *gotgbot.Bot, ctx *ext.Context, userId int64, reason, warnType string, source warnSource) (err error) {
+func (m moduleStruct) warnThisUser(b *gotgbot.Bot, ctx *ext.Context, userId int64, reason, warnType string, source warnSource) error {
+	_, err := m.warnAndPost(b, ctx, userId, reason, warnType, source)
+	return err
+}
+
+// warnAndPost is warnThisUser for a caller that also needs to know what was done: res.Recorded says
+// the warn was stored.
+func (moduleStruct) warnAndPost(
+	b *gotgbot.Bot, ctx *ext.Context, userId int64, reason, warnType string, source warnSource,
+) (res warnApplyResult, err error) {
 	chat := ctx.EffectiveChat
 	msg := ctx.EffectiveMessage
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
@@ -395,17 +434,17 @@ func (moduleStruct) warnThisUser(b *gotgbot.Bot, ctx *ext.Context, userId int64,
 	if chat_status.IsUserAdmin(b, chat.Id, userId) {
 		text, _ := tr.GetString("warns_admin_warning_error")
 		_, err = msg.Reply(b, text, nil)
-		return err
+		return res, err
 	}
 
 	chatMember, err := chat.GetMember(b, userId, nil)
 	if err != nil {
 		log.Error(err)
-		return err
+		return res, err
 	}
 
 	u := chatMember.MergeChatMember().User
-	res, err := applyWarn(tracing.UpdateContext(ctx), b, chat, userId, reason, func() {
+	res, err = applyWarn(tracing.UpdateContext(ctx), b, chat, userId, reason, func() {
 		switch warnType {
 		case "dwarn":
 			if reply := extraction.ReplyTarget(msg); reply != nil {
@@ -417,20 +456,42 @@ func (moduleStruct) warnThisUser(b *gotgbot.Bot, ctx *ext.Context, userId int64,
 			_ = helpers.DeleteMessageWithErrorHandling(b, chat.Id, msg.MessageId)
 		}
 	})
+	if res.Recorded {
+		// Deferred, and last registered runs first: after the group's message, the warn's record and
+		// then the limit's.
+		defer res.recordLimit(b, u.FirstName)
+		entry := modEntry{
+			Chat: chat, TargetID: userId, TargetName: u.FirstName, Action: modrecords.ActionWarn,
+			Source: source.recordSource(), Reason: reason,
+		}
+		if !source.issuedByAdmin() {
+			// A rule's warn names the message it matched.
+			markRuleActed(ctx)
+			entry.ActorKind, entry.MessageID = modrecords.ActorRule, msg.MessageId
+			defer recordModeration(b, entry)
+		} else {
+			if reply := extraction.ReplyTarget(msg); warnType == "dwarn" && reply != nil {
+				entry.MessageID = reply.MessageId
+			}
+			defer func() {
+				recordModeration(b, byAdmin(ctx, ctx.EffectiveUser, entry))
+			}()
+		}
+	}
 	if err != nil {
 		if res.Recorded {
 			// The warn is stored and the limit action took effect, but the reset failed.
-			return err
+			return res, err
 		}
 		text, _ := tr.GetString("common_settings_save_failed")
 		_, sendErr := msg.Reply(b, text, formatting.Shtml())
 		if sendErr != nil {
-			return sendErr
+			return res, sendErr
 		}
-		return ext.EndGroups
+		return res, ext.EndGroups
 	}
 	if res.LimitErr != nil {
-		return res.LimitErr
+		return res, res.LimitErr
 	}
 
 	site := warnSite(b, ctx, tr, source)
@@ -451,9 +512,9 @@ func (moduleStruct) warnThisUser(b *gotgbot.Bot, ctx *ext.Context, userId int64,
 	}
 	if err != nil {
 		log.Errorf("[warn] sendMessage (%d) - %s", userId, err)
-		return err
+		return res, err
 	}
-	return ext.EndGroups
+	return res, ext.EndGroups
 }
 
 // warnSite is the warn's eventSite: a reply to the triggering message (the command, or the member's
@@ -468,7 +529,7 @@ func warnSite(b *gotgbot.Bot, ctx *ext.Context, tr *i18n.Translator, source warn
 		Tr:        tr,
 		ReplyTo:   ctx.EffectiveMessage.MessageId,
 		Kind:      source.deletionKind(),
-		Automatic: source == warnSourceAuto,
+		Automatic: !source.issuedByAdmin(),
 		SendDefault: func(text string, opts *gotgbot.SendMessageOpts) (*gotgbot.Message, error) {
 			return b.SendMessage(chat.Id, text, opts)
 		},
@@ -476,7 +537,7 @@ func warnSite(b *gotgbot.Bot, ctx *ext.Context, tr *i18n.Translator, source warn
 	if ctx.EffectiveMessage.IsTopicMessage {
 		site.ThreadID = ctx.EffectiveMessage.MessageThreadId
 	}
-	if source != warnSourceAuto {
+	if source.issuedByAdmin() {
 		site.Actor = eventActor{User: ctx.EffectiveUser, Anonymous: actorIsAnonymous(ctx)}
 	}
 	return site
@@ -829,6 +890,11 @@ func (moduleStruct) rmWarnButton(b *gotgbot.Bot, ctx *ext.Context) error {
 	} else if removed {
 		temp, _ := tr.GetString("warns_removed_by")
 		replyText = fmt.Sprintf(temp, formatting.MentionHtml(user.Id, user.FirstName))
+		defer func() {
+			recordModeration(b, byAdmin(ctx, user, modEntry{
+				Chat: chat, TargetID: userId, Action: modrecords.ActionUnwarn, Source: modrecords.SourceCommand,
+			}))
+		}()
 	} else {
 		replyText, _ = tr.GetString("warns_no_warns_to_remove")
 	}
@@ -995,6 +1061,11 @@ func (moduleStruct) resetWarns(b *gotgbot.Bot, ctx *ext.Context) error {
 		text, _ = tr.GetString("error_generic")
 	} else if removed {
 		text, _ = tr.GetString("warns_reset_success")
+		defer func() {
+			recordModeration(b, byAdmin(ctx, user, modEntry{
+				Chat: chat, TargetID: userId, Action: modrecords.ActionResetWarns, Source: modrecords.SourceCommand,
+			}))
+		}()
 	} else {
 		text, _ = tr.GetString("warns_no_warns_to_remove")
 	}
@@ -1185,6 +1256,11 @@ func (moduleStruct) removeWarn(b *gotgbot.Bot, ctx *ext.Context) error {
 	} else if removed {
 		temp, _ := tr.GetString("warns_removed_by")
 		replyText = fmt.Sprintf(temp, formatting.MentionHtml(user.Id, user.FirstName))
+		defer func() {
+			recordModeration(b, byAdmin(ctx, user, modEntry{
+				Chat: chat, TargetID: userId, Action: modrecords.ActionUnwarn, Source: modrecords.SourceCommand,
+			}))
+		}()
 	} else {
 		replyText, _ = tr.GetString("warns_no_warns_to_remove")
 	}

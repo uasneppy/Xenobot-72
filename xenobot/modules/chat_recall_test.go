@@ -73,7 +73,7 @@ func chatRecallStoredFirstIDs(t *testing.T, env *chatEnv) []int64 {
 
 func chatRecallStubEmbed(t *testing.T, calls *int, texts *[]string, fn func(call int, text string) ([]float32, error)) {
 	t.Helper()
-	chatSwap(t, &chatEmbedText, func(ctx context.Context, text string) ([]float32, error) {
+	chatSwap(t, &chatEmbedText, func(ctx context.Context, _ int64, text string) ([]float32, error) {
 		*calls++
 		if texts != nil {
 			*texts = append(*texts, text)
@@ -469,7 +469,7 @@ func TestChatRecallStoreLaneBudgetAndError(t *testing.T) {
 
 	// A provider error stores nothing.
 	env2 := newChatRecallEnv(t)
-	chatSwap(t, &chatEmbedText, func(ctx context.Context, text string) ([]float32, error) {
+	chatSwap(t, &chatEmbedText, func(ctx context.Context, _ int64, text string) ([]float32, error) {
 		return nil, errors.New("provider down")
 	})
 	chatEmbedProcessTask(recallTask(env2.chatID, mk(20)...))
@@ -811,7 +811,7 @@ func TestShutdownEndsChatEmbed(t *testing.T) {
 	entries := []chatLogEntry{{MessageID: 10, Thread: 0, UserID: 7, Name: "Alice", Text: "hang during shutdown", At: at}}
 
 	started := make(chan struct{})
-	chatSwap(t, &chatEmbedText, func(ctx context.Context, text string) ([]float32, error) {
+	chatSwap(t, &chatEmbedText, func(ctx context.Context, _ int64, text string) ([]float32, error) {
 		close(started)
 		<-ctx.Done()
 		return nil, ctx.Err()

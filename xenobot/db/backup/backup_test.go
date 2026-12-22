@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/locks"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lorebook"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/notes"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/pins"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
@@ -197,7 +199,7 @@ func TestBackupTypes(t *testing.T) {
 func TestModuleValidation(t *testing.T) {
 	t.Run("AllExportableModules returns expected modules", func(t *testing.T) {
 		modules := AllExportableModules()
-		assert.Len(t, modules, 22)
+		assert.Len(t, modules, 23)
 		assert.Contains(t, modules, BackupModuleAdmin)
 		assert.Contains(t, modules, BackupModuleNotes)
 		assert.Contains(t, modules, BackupModuleFilters)
@@ -205,6 +207,7 @@ func TestModuleValidation(t *testing.T) {
 		assert.Contains(t, modules, BackupModuleMessages)
 		assert.Contains(t, modules, BackupModulePresence)
 		assert.Contains(t, modules, BackupModuleLorebook)
+		assert.Contains(t, modules, BackupModuleNewcomers)
 	})
 
 	t.Run("IsValidModule validates correctly", func(t *testing.T) {
@@ -324,6 +327,9 @@ func cleanupBackupChat(t *testing.T, chatID int64) {
 	}
 	if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.BlacklistSettings{}).Error; err != nil {
 		t.Errorf("cleanup failed deleting BlacklistSettings: %v", err)
+	}
+	if err := newcomers.DeleteChat(context.Background(), chatID); err != nil {
+		t.Errorf("cleanup failed deleting newcomer data: %v", err)
 	}
 	if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.CaptchaSettings{}).Error; err != nil {
 		t.Errorf("cleanup failed deleting CaptchaSettings: %v", err)

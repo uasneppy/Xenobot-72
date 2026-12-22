@@ -48,11 +48,11 @@ const (
 
 var (
 	// ErrNotConfigured means the client has no API key.
-	ErrNotConfigured = errors.New("claude: no API key configured")
+	ErrNotConfigured = notSent(errors.New("claude: no API key configured"))
 	// ErrInvalidModel means the model name is not a plain model id.
-	ErrInvalidModel = errors.New("claude: invalid model name")
+	ErrInvalidModel = notSent(errors.New("claude: invalid model name"))
 	// ErrUnsupportedImage means the image type or size cannot be sent.
-	ErrUnsupportedImage = errors.New("claude: unsupported image")
+	ErrUnsupportedImage = notSent(errors.New("claude: unsupported image"))
 )
 
 var modelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
@@ -134,7 +134,7 @@ func (c *Client) Classify(ctx context.Context, img Image) (*Verdict, error) {
 
 	payload, err := json.Marshal(buildRequest(c.Model, c.Options, img))
 	if err != nil {
-		return nil, errors.New("claude: encode request")
+		return nil, notSent(errors.New("claude: encode request"))
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
@@ -144,7 +144,8 @@ func (c *Client) Classify(ctx context.Context, img Image) (*Verdict, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseVerdict(body)
+	verdict, err := parseVerdict(body)
+	return verdict, withUsage(body, err)
 }
 
 // ModelInfo is the metadata the models endpoint reports for a model. The spike
@@ -234,7 +235,7 @@ func (c *Client) send(ctx context.Context, opt sendOptions, method, target strin
 	// The request error is not wrapped: it would carry the URL.
 	req, err := http.NewRequestWithContext(ctx, method, target, reader)
 	if err != nil {
-		return nil, errors.New("claude: build request")
+		return nil, notSent(errors.New("claude: build request"))
 	}
 	req.Header.Set(apiKeyHeader, c.APIKey)
 	req.Header.Set(versionHeader, APIVersion)

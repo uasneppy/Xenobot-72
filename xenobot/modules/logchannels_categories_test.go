@@ -10,8 +10,9 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
-// TestLogCategoriesAcceptOnlyLiveNames drives /log and /nolog through the real dispatcher: the two
-// categories nothing ever posts to are unknown names, and their stored flags are not touched.
+// TestLogCategoriesAcceptOnlyLiveNames drives /log and /nolog through the real dispatcher: the
+// category nothing ever posts to is an unknown name, and /nolog automated and /log automated
+// switch the automatic actions category alone.
 func TestLogCategoriesAcceptOnlyLiveNames(t *testing.T) {
 	withRealLocales(t)
 	env := newSetLogFlowEnv(t)
@@ -27,31 +28,30 @@ func TestLogCategoriesAcceptOnlyLiveNames(t *testing.T) {
 		return got.CatAdmin, got.CatAutomated, got.CatOther
 	}
 
-	env.process(textUpdate(env.group, env.admin, "/nolog automated other"))
+	env.process(textUpdate(env.group, env.admin, "/nolog other"))
 	if got, want := flowLastText(env.client, env.group.Id), ukText(t, "logs_unknown_category"); got != want {
-		t.Fatalf("/nolog of the two dead names answered %q, want %q", got, want)
+		t.Fatalf("/nolog of the dead name answered %q, want %q", got, want)
 	}
 	if admin, automated, other := row(); !admin || !automated || !other {
-		t.Fatalf("flags after /nolog automated other: admin=%v automated=%v other=%v, want all on", admin, automated, other)
+		t.Fatalf("flags after /nolog other: admin=%v automated=%v other=%v, want all on", admin, automated, other)
 	}
 
-	env.process(textUpdate(env.group, env.admin, "/nolog admin automated"))
-	reply := flowLastText(env.client, env.group.Id)
-	if !strings.Contains(reply, "admin") || strings.Contains(reply, "automated") {
-		t.Fatalf("/nolog admin automated answered %q, want only admin listed", reply)
+	env.process(textUpdate(env.group, env.admin, "/nolog automated"))
+	if reply := flowLastText(env.client, env.group.Id); !strings.Contains(reply, "automated") {
+		t.Fatalf("/nolog automated answered %q, want it listed", reply)
 	}
-	if admin, automated, _ := row(); admin || !automated {
-		t.Fatalf("flags after /nolog admin automated: admin=%v automated=%v, want admin off and automated on", admin, automated)
+	if admin, automated, other := row(); !admin || automated || !other {
+		t.Fatalf("flags after /nolog automated: admin=%v automated=%v other=%v, want only automated off", admin, automated, other)
 	}
 
-	env.process(textUpdate(env.group, env.admin, "/log admin"))
-	if admin, _, _ := row(); !admin {
-		t.Fatal("/log admin did not turn the admin category back on")
+	env.process(textUpdate(env.group, env.admin, "/log automated"))
+	if _, automated, _ := row(); !automated {
+		t.Fatal("/log automated did not turn the category back on")
 	}
 }
 
 // TestLogCategoryLocaleTexts holds the category list of /logcategories and of the module help to
-// the four live names in every language.
+// the five live names in every language.
 func TestLogCategoryLocaleTexts(t *testing.T) {
 	withRealLocales(t)
 	for _, code := range []string{"uk", "en", "es", "fr", "hi", "id", "pt", "ru"} {
@@ -65,9 +65,6 @@ func TestLogCategoryLocaleTexts(t *testing.T) {
 				if !strings.Contains(text, name) {
 					t.Errorf("%s: %s does not name %q", code, key, name)
 				}
-			}
-			if strings.Contains(text, "automated") {
-				t.Errorf("%s: %s still names automated", code, key)
 			}
 			if key == "logs_categories" && strings.Contains(text, ", other") {
 				t.Errorf("%s: %s still names other", code, key)

@@ -23,6 +23,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/approvals"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lockdown"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
@@ -522,6 +523,10 @@ func TestRaidAIAlert(t *testing.T) {
 
 	t.Run("cannot lock", func(t *testing.T) {
 		env, staffChat, channel := warnEnv(t)
+		// The deletions' own log posts are another category; only the warning is counted here.
+		if err := logchannels.SetCategory(env.chat.Id, logchannels.CategoryAutomated, false); err != nil {
+			t.Fatalf("switch the automatic category off: %v", err)
+		}
 		env.enableAI()
 		env.fake.setBotRole(env.chat.Id, staffRoleAdminNoRestrict)
 		accounts := env.newMembers(3, 0)

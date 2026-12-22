@@ -36,6 +36,15 @@ The following actions can be set using `/blaction`:
 - `/remallbl` / `/rmallbl` - Removes all the blacklisted words from chat (Owner Only)
 
 
+## What Is Checked
+
+- New and edited messages (up to 47 hours old), link targets, polls and text
+  quoted from other chats.
+- A blocked word in an album removes the whole album, and punishes once.
+- **Catch disguised words**, on the Blacklist page of `/settings` in the bot's
+  private chat, also counts a listed word written with look-alike letters or
+  hidden characters. It is off by default.
+
 ## Module Aliases
 
 > These are help-menu module names, not command aliases.

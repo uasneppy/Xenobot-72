@@ -138,6 +138,13 @@ func init() {
 				Validate: func(fields map[string]string) bool { return fields["c"] != "" },
 				Run:      settingsChatRunAuthority,
 			},
+			settingsActChatUsage: {
+				Fields: []string{"v"}, Right: settingsRightOwner,
+				Validate: func(fields map[string]string) bool {
+					return fields["c"] != "" && settingsUsagePeriods[fields["v"]] != 0
+				},
+				Run: settingsChatRunUsage,
+			},
 		},
 	})
 }

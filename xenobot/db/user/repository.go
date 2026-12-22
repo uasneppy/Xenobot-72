@@ -189,7 +189,6 @@ func GetUserInfoById(userId int64) (username, name string, found bool) {
 		username = user.UserName
 		name = user.Name
 		found = true
-		log.Debugf("%+v", user)
 	}
 	return
 }
