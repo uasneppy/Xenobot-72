@@ -95,8 +95,8 @@ stickers and video thumbnails posted by members who joined in the last 24 hours
 are sent to Anthropic to be judged as spam or not, and the AI spam-name rule
 sends only a member's first name, last name and username. A burst of spam
 verdicts from several accounts can lock the group; the AI never locks a group on
-its own. With **Delete spam pictures** on and a newcomer rule on, such pictures
-from members who are still new (up to 30 days) are sent too. When neither Anthropic nor Featherless AI moderation is configured, no
+its own. With **Delete spam pictures** on, such pictures from members who are
+still new by a setting on the Newcomers page (up to 30 days) are sent too. When neither Anthropic nor Featherless AI moderation is configured, no
 image or name leaves the server and the text checks (through `TYPESAFE_API_KEY`)
 are unchanged. Setting `ENABLE_AISPAM` to `false` also stops every AI check.
 

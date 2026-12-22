@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	log "github.com/sirupsen/logrus"
@@ -10,6 +11,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 )
 
 // The Newcomers page (page nc) of the settings menu is reached from the Member requirements page,
@@ -93,10 +95,26 @@ func settingsNCHidden(group *gotgbot.Chat) bool {
 	return err != nil || row != nil
 }
 
-// settingsNCDraw answers the press, reads the bot's delete right and draws the page.
+// settingsNCDraw answers the press, reads the rights the chosen rules need and draws the page.
 func settingsNCDraw(p *settingsPress, s newcomers.Settings, notice string) settingsScreen {
 	p.answer("", false)
-	return renderSettingsNewcomers(p.view(), s, settingsDelReadRight(p), notice)
+	right := settingsDelReadRight(p)
+	if s.RepeatAction == newcomers.RepeatDeleteMute {
+		if line := settingsNCMuteRight(p); line != "" {
+			right = strings.TrimPrefix(right+"\n"+line, "\n")
+		}
+	}
+	return renderSettingsNewcomers(p.view(), s, right, notice)
+}
+
+// settingsNCMuteRight says that the bot cannot mute, "" when it can or that cannot be told.
+func settingsNCMuteRight(p *settingsPress) string {
+	member, result, err := chat_status.FetchBotMember(p.b, p.group.Id)
+	if err != nil || result != chat_status.BotMemberFound || member.Status == gotgbot.ChatMemberStatusCreator ||
+		(member.Status == gotgbot.ChatMemberStatusAdministrator && member.CanRestrictMembers) {
+		return ""
+	}
+	return "🚫 " + settingsText(p.tr, "settings_nc_no_restrict")
 }
 
 func settingsNCOpen(p *settingsPress, notice string) (settingsScreen, error) {
@@ -140,8 +158,7 @@ func settingsNCWrite(p *settingsPress, change func(*newcomers.Settings)) *settin
 	return &screen
 }
 
-// settingsNCSwitch builds the Set of one switch. AI only when risky cannot be turned on while the
-// AI spam filter cannot run here: that is the press's one answer, an alert, and nothing is written.
+// settingsNCSwitch builds the Set of one switch.
 func settingsNCSwitch(field func(*newcomers.Settings) *bool) func(*settingsPress, string) *settingsScreen {
 	return func(p *settingsPress, value string) *settingsScreen {
 		return settingsNCWrite(p, func(s *newcomers.Settings) { *field(s) = value == "1" })
@@ -164,7 +181,8 @@ func settingsNCSetRepeat(p *settingsPress, value string) *settingsScreen {
 	return settingsNCWrite(p, func(s *newcomers.Settings) { s.RepeatAction = int(value[0] - '0') })
 }
 
-// renderSettingsNewcomers draws the page: what the rules do and whom they reach, the right line;
+// renderSettingsNewcomers draws the page: what the rules do and whom they reach, what is kept, the
+// right lines;
 // then the grid of the four rules, the three other rules one to a row, and Back to Requirements.
 // It is pure.
 func renderSettingsNewcomers(v settingsView, s newcomers.Settings, right, notice string) settingsScreen {
@@ -175,6 +193,7 @@ func renderSettingsNewcomers(v settingsView, s newcomers.Settings, right, notice
 		"", settingsText(v.Tr, "settings_nc_ai"),
 		"", settingsText(v.Tr, "settings_nc_repeat"), settingsText(v.Tr, "settings_nc_repeat_advice"),
 		"", settingsText(v.Tr, "settings_nc_reaction"),
+		"", settingsText(v.Tr, "settings_nc_stored"),
 	}
 	if right != "" {
 		body = append(body, "", right)

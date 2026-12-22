@@ -1327,7 +1327,7 @@ func (m moduleStruct) aispam(c *helpers.CommandContext) error {
 			log.Errorf("[AISpam] settings of chat %d could not be read: %s", c.Chat.Id, escalationErrClass(err))
 		}
 		status := aispamStatusText(c.Tr, settings.Mode(), aispamPicturesOn(context.Background(), c.Chat.Id),
-			aispamPracticeLog(context.Background(), c.Chat.Id))
+			aispamPracticeLog(context.Background(), c.Chat.Id), aispamOnlyRiskyOn(c.Chat.Id))
 		return aispamReply(c, status)
 	}
 
@@ -1360,10 +1360,26 @@ var aispamModeSentences = map[aispam.Mode]string{
 	aispam.ModeOn:       "aispam_status_enabled",
 }
 
-func aispamStatusText(tr *i18n.Translator, mode aispam.Mode, pictures, practiceLog bool) string {
+// aispamOnlyRiskyOn reports the group's "AI only when risky"; unreadable settings read as off, as the
+// filter takes them.
+func aispamOnlyRiskyOn(chatID int64) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), newcomerTimeout)
+	defer cancel()
+	settings, err := newcomers.Get(ctx, chatID)
+	if err != nil {
+		newcomerWarnf(chatID, "the settings could not be read", err)
+	}
+	return settings.AIOnlyRisky
+}
+
+func aispamStatusText(tr *i18n.Translator, mode aispam.Mode, pictures, practiceLog, onlyRisky bool) string {
 	line, _ := tr.GetString(aispamModeSentences[mode])
 
 	parts := []string{line}
+	if onlyRisky && mode != aispam.ModeOff {
+		only, _ := tr.GetString("aispam_only_risky_notice")
+		parts = append(parts, only)
+	}
 	if mode == aispam.ModePractice && !practiceLog {
 		warning, _ := tr.GetString("aispam_status_practice_no_log")
 		parts = append(parts, warning)

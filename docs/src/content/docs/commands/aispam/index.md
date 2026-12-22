@@ -9,7 +9,10 @@ description: Complete guide to the Aispam module — the per-chat AI spam filter
 The Aispam module is an opt-in, per-chat AI spam filter. When it is on, every
 message in the chat is judged by TypeSafe's Jev decision model against the
 chat's own title, description and rules, and messages the model is confident
-are spam are deleted.
+are spam are deleted. With **AI only when risky** on (the Newcomers page of
+`/settings`), it judges newcomers' messages, and other members' only when they
+carry a link, a forward, a story, a quote from another chat or a contact;
+`/aispam` says so while it is on.
 
 It is the only module that deletes on a judgement rather than a rule, and it is
 off in every chat until an admin turns it on.
@@ -106,8 +109,8 @@ whole album.
 chat, is off by default and works only while the filter is on and the bot owner
 has configured an image AI provider (see below). With it on, photos, image
 files sent as documents, stickers, GIFs and videos (one preview frame), new or
-edited, from members who joined in the last 24 hours, or who are still new under a
-newcomer rule (up to 30 days), are sent to that provider
+edited, from members who joined in the last 24 hours, or who are still new by a
+setting on the Newcomers page (up to 30 days), are sent to that provider
 without names or the caption, and a picture it rates as spam at 0.90 or higher (or
 the group's own image bar, when higher) is deleted. Only the first picture of a
 new album is checked. `/aispam` says that pictures are sent while this is on.

@@ -84,7 +84,7 @@ func TestSettingsNewcomersOpens(t *testing.T) {
 		text, keyboard := env.lastEdit(owner.Id, settingsNCMsgID)
 		for _, key := range []string{
 			"settings_nc_intro", "settings_nc_who", "settings_nc_existing", "settings_nc_ai",
-			"settings_nc_repeat_advice", "settings_nc_reaction",
+			"settings_nc_repeat_advice", "settings_nc_reaction", "settings_nc_stored",
 		} {
 			if !strings.Contains(text, staffMarker(key)) {
 				t.Errorf("page %q lacks %s", text, key)
@@ -128,6 +128,22 @@ func TestSettingsNewcomersOpens(t *testing.T) {
 		}
 	})
 
+	t.Run("a bot that cannot mute", func(t *testing.T) {
+		env := newSettingsNCEnv(t)
+		env.fake.setBotMember(env.chat.Id, lockdownBotAdminJSON(false, true, true))
+		owner := env.newOwner(env.chat)
+		for _, c := range []struct {
+			value string
+			want  bool
+		}{{"1", false}, {"2", true}, {"0", false}} {
+			settingsNCSet(env, owner, settingsNCRepeatKey, c.value)
+			text, _ := env.lastEdit(owner.Id, settingsNCMsgID)
+			if got := strings.Contains(text, staffMarker("settings_nc_no_restrict")); got != c.want {
+				t.Errorf("repeat %s: missing mute right line = %v, want %v", c.value, got, c.want)
+			}
+		}
+	})
+
 	t.Run("opening creates nothing", func(t *testing.T) {
 		env := newSettingsNCEnv(t)
 		settingsNCPress(env, env.admin, "a", "op", "p", settingsPageMreq)
@@ -142,15 +158,33 @@ func TestSettingsNewcomersOpens(t *testing.T) {
 func TestSettingsNewcomersRules(t *testing.T) {
 	env := newSettingsNCEnv(t)
 	owner := env.newOwner(env.chat)
-	for _, control := range []string{
-		settingsNCLinksKey, settingsNCForwardsKey, settingsNCMediaKey,
-		settingsNCMentionsKey, settingsNCAIKey, settingsNCReactionKey,
-	} {
-		settingsNCSet(env, owner, control, "1")
+	switches := []struct {
+		control, label string
+		field          func(*newcomers.Settings) *bool
+	}{
+		{settingsNCLinksKey, "settings_nc_rule_links", func(s *newcomers.Settings) *bool { return &s.NoLinks }},
+		{settingsNCForwardsKey, "settings_nc_rule_forwards", func(s *newcomers.Settings) *bool { return &s.NoForwards }},
+		{settingsNCMediaKey, "settings_nc_rule_media", func(s *newcomers.Settings) *bool { return &s.NoMedia }},
+		{settingsNCMentionsKey, "settings_nc_rule_mentions", func(s *newcomers.Settings) *bool { return &s.NoMentions }},
+		{settingsNCAIKey, "settings_btn_nc_ai", func(s *newcomers.Settings) *bool { return &s.AIOnlyRisky }},
+		{settingsNCReactionKey, "settings_btn_nc_reaction", func(s *newcomers.Settings) *bool { return &s.ReactionGuard }},
 	}
-	want := newcomers.Settings{NoLinks: true, NoForwards: true, NoMedia: true, NoMentions: true, AIOnlyRisky: true, ReactionGuard: true}
-	if got := settingsNCStored(t, env.chat.Id); got != want {
-		t.Fatalf("stored = %+v, want %+v", got, want)
+	var want newcomers.Settings
+	for _, c := range switches {
+		// One at a time, so a switch wired to another's field fails.
+		settingsNCSet(env, owner, c.control, "1")
+		*c.field(&want) = true
+		if got := settingsNCStored(t, env.chat.Id); got != want {
+			t.Fatalf("after %s: stored = %+v, want %+v", c.label, got, want)
+		}
+		_, keyboard := env.lastEdit(owner.Id, settingsNCMsgID)
+		for _, other := range switches {
+			button, ok := settingsButtonByMarker(keyboard, other.label)
+			mark := settingsStateIcon(*other.field(&want))
+			if !ok || !strings.Contains(button.Text, mark) {
+				t.Errorf("after %s: button %s = %q, want %s", c.label, other.label, button.Text, mark)
+			}
+		}
 	}
 	// The rules' cached read sees the write at once.
 	if got, err := newcomers.Get(context.Background(), env.chat.Id); err != nil || got != want {
@@ -172,6 +206,10 @@ func TestSettingsNewcomersRules(t *testing.T) {
 		env.pressRaw(settingsPrivateChat(owner), owner, settingsNCMsgID, button.CallbackData)
 		if got := settingsNCStored(t, env.chat.Id).RepeatAction; got != want {
 			t.Fatalf("repeat = %d, want %d", got, want)
+		}
+		_, keyboard = env.lastEdit(owner.Id, settingsNCMsgID)
+		if drawn, ok := settingsButtonByMarker(keyboard, "settings_btn_nc_repeat"); !ok || !containsMarker(drawn.Text, settingsNCRepeatWords[want]) {
+			t.Errorf("repeat = %d drawn as %q", want, drawn.Text)
 		}
 	}
 
@@ -326,7 +364,7 @@ func TestSettingsNewcomersPageFitsEveryLocale(t *testing.T) {
 	withRealLocales(t)
 	for _, code := range []string{"uk", "en", "es", "fr", "hi", "id", "pt", "ru"} {
 		tr := i18n.MustNewTranslator(code)
-		right := "🚫 " + settingsText(tr, "settings_del_no_right")
+		right := "🚫 " + settingsText(tr, "settings_del_no_right") + "\n🚫 " + settingsText(tr, "settings_nc_no_restrict")
 		notice := settingsNoticeWarn(settingsText(tr, "common_settings_save_failed"))
 		if alert := settingsText(tr, "settings_nc_ai_unavailable"); utf8.RuneCountInString(alert) > 200 || alert == "" {
 			t.Errorf("%s alert is %d runes", code, utf8.RuneCountInString(alert))

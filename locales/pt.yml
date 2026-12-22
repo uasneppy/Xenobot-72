@@ -1750,7 +1750,7 @@ button_rules_default: "Regras"
 aispam_help_msg: |
   <b>🤖 Filtro de spam com IA</b>
 
-  Um filtro opcional que avalia cada mensagem deste chat com um modelo de IA e apaga as que ele considera com confiança serem spam.
+  Um filtro opcional que avalia mensagens deste chat com um modelo de IA e apaga as que ele considera com confiança serem spam. Avalia todas, salvo com <b>IA só em risco</b> (página Recém-chegados): então as dos recém-chegados e, dos demais, só as com link, encaminhamento, story, citação de outro chat ou contato.
 
   O filtro apenas apaga: nem advertência, nem silenciamento, nem resposta. O dono do grupo pode ativar a notificação de spam com IA na página "Mensagens" de /settings no meu chat privado; então o grupo recebe no máximo uma notificação curta por membro a cada 5 minutos, e no máximo 3 por minuto.
 
@@ -1765,7 +1765,7 @@ aispam_help_msg: |
 
   <b>Imagens spam:</b>
 
-  Ative "Apagar imagens spam" na página "Spam IA" de /settings no meu chat privado; o filtro também precisa estar ativo. Então fotos, imagens enviadas como arquivo, stickers, GIFs e vídeos (um quadro), novos ou editados, de membros que entraram nas últimas 24 horas, ou que ainda são novos por uma regra para recém-chegados (até 30 dias), são enviados ao provedor de IA de imagens, e o spam é apagado. De um álbum novo, só a primeira imagem é verificada. O operador do bot precisa ter configurado esse provedor.
+  Ative "Apagar imagens spam" na página "Spam IA" de /settings no meu chat privado; o filtro também precisa estar ativo. Então fotos, imagens enviadas como arquivo, stickers, GIFs e vídeos (um quadro), novos ou editados, de membros que entraram nas últimas 24 horas, ou que ainda são novos por uma opção da página Recém-chegados (até 30 dias), são enviados ao provedor de IA de imagens, e o spam é apagado. De um álbum novo, só a primeira imagem é verificada. O operador do bot precisa ter configurado esse provedor.
 
 
   <b>Comandos de administrador:</b>
@@ -1790,7 +1790,8 @@ aispam_status_enabled: "O filtro de spam com IA está <b>ativado</b> neste chat.
 aispam_status_disabled: "O filtro de spam com IA está <b>desativado</b> neste chat. Ative-o com <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Indisponível: o operador do bot não configurou uma chave de API, então nenhuma mensagem está sendo avaliada."
 aispam_status_globally_disabled: "⚠️ Indisponível: o operador do bot desativou o filtro de spam com IA globalmente, então nenhuma mensagem está sendo avaliada."
-aispam_pictures_notice: "Imagens novas ou editadas de membros que entraram nas últimas 24 horas, ou que ainda são novos por uma regra para recém-chegados (até 30 dias), também são enviadas ao provedor de IA de imagens, sem nomes nem legenda."
+aispam_only_risky_notice: "<b>IA só em risco</b> está ligada: os recém-chegados são verificados e, dos demais, só mensagens com link, encaminhamento, story, citação de outro chat ou contato."
+aispam_pictures_notice: "Imagens novas ou editadas de membros que entraram nas últimas 24 horas, ou que ainda são novos por uma opção da página Recém-chegados (até 30 dias), também são enviadas ao provedor de IA de imagens, sem nomes nem legenda."
 aispam_data_notice: |
   <b>O que é enviado a cada mensagem avaliada:</b>
   • O título, a descrição, as regras e o idioma do chat
@@ -3648,17 +3649,18 @@ settings_btn_as_improve: "{state} Melhorar filtro"
 settings_btn_as_mode_on: "Sim"
 settings_btn_as_mode_practice: "Treino"
 settings_btn_as_mode_off: "Não"
-settings_as_hint: "Para apagar imagens de spam, o filtro precisa estar ativo ou em treino. Fotos, arquivos de imagem, figurinhas, GIFs e vídeos (um quadro), novos ou editados, de membros das últimas 24 horas, ou ainda novos por uma regra para recém-chegados (até 30 dias), vão ao provedor de imagens; se ativo, o spam é apagado."
+settings_as_hint: "Para apagar imagens de spam, o filtro precisa estar ativo ou em treino. Fotos, arquivos de imagem, figurinhas, GIFs e vídeos (um quadro), novos ou editados, de membros das últimas 24 horas, ou ainda novos por uma opção da página Recém-chegados (até 30 dias), vão ao provedor de imagens; se ativo, o spam é apagado."
 settings_as_no_provider: "Nenhum provedor de imagens está configurado para mim, então não posso apagar imagens de spam."
 settings_as_group_note: "Esta página só funciona no meu chat privado."
 settings_page_newcomers: "Recém-chegados"
 settings_btn_mreq_newcomers: "🌱 Recém-chegados"
 settings_nc_intro: "Uma mensagem de quem acabou de chegar que quebra uma regra ligada abaixo é apagada, com um aviso curto. Estas quatro regras não advertem nem silenciam."
-settings_nc_who: "Quem é novo: quem entrou com alguma regra desta página ligada, até completar 24 horas e enviar 5 mensagens, ou um admin aprovar; no máximo 30 dias."
-settings_nc_existing: "As regras para recém-chegados nunca afetam quem já estava no grupo. Uma regra ligada agora vale para quem entrar daqui em diante."
-settings_nc_ai: "<b>IA só em risco:</b> o filtro de spam por IA verifica os recém-chegados e, dos demais, só mensagens com link, encaminhamento, story, citação de outro chat ou contato. O texto simples de quem já não é novo não é verificado."
-settings_nc_repeat: "<b>Mesma mensagem:</b> a terceira cópia de um membro, ou cópias de três membros, em 10 minutos são apagadas. “Apagar e silenciar” também silencia por uma hora quem enviou três e os recém-chegados entre eles. Vale para todos menos admins e aprovados; textos com menos de 20 caracteres não contam."
-settings_nc_repeat_advice: "Recomendo “Apagar”: com esta regra, a mesma saudação de três pessoas em 10 minutos também é apagada."
+settings_nc_who: "Quem é novo: quem entrou com alguma opção daqui que olha os novatos ligada (qualquer uma menos “Repetidas: Apagar”), até completar 24 horas e enviar 5 mensagens, ou um admin aprovar; no máximo 30 dias."
+settings_nc_existing: "Quem já estava no grupo antes da primeira opção dessas nunca é afetado. Enquanto uma estiver ligada, cada regra ligada vale para todos que entraram desde então e ainda são novos."
+settings_nc_ai: "<b>IA só em risco:</b> com o filtro de spam por IA ligado, ele verifica os recém-chegados e, dos demais, só mensagens com link, encaminhamento, story, citação de outro chat ou contato. O texto simples de quem já não é novo não é verificado."
+settings_nc_repeat: "<b>Mesma mensagem:</b> a terceira cópia de um membro, ou cópias de três membros, em 10 minutos são apagadas. “Apagar e silenciar” também silencia por uma hora quem enviou três e os recém-chegados entre eles; silenciar exige o direito de restringir membros. Vale para todos menos admins, aprovados, bots e mensagens anônimas ou em nome de canal; textos com menos de 20 caracteres não contam."
+settings_nc_repeat_advice: "Recomendo “Apagar”: com “Apagar e silenciar”, três recém-chegados com a mesma saudação em 10 minutos também seriam silenciados."
+settings_nc_no_restrict: "Não posso restringir membros aqui, então “Apagar e silenciar” só apaga. Faça-me admin com o direito de restringir membros."
 settings_nc_reaction: "<b>Spam de reações:</b> quem é novo, nunca escreveu e reage a 20 mensagens diferentes em uma hora tem as reações removidas, e eu publico no canal de logs. Preciso da permissão de apagar mensagens."
 settings_nc_group_note: "As regras para recém-chegados são definidas no meu chat privado."
 settings_nc_rule_links: "Links"
@@ -3667,6 +3669,7 @@ settings_nc_rule_media: "Mídia"
 settings_nc_rule_mentions: "Menções"
 settings_btn_nc_ai: "{state} IA só em risco"
 settings_btn_nc_repeat: "Repetidas: {mode}"
+settings_nc_stored: "De um membro novo eu guardo quando entrou e quantas mensagens enviou, por até dois meses; sair do grupo apaga isso."
 settings_nc_repeat_off: "Não"
 settings_nc_repeat_delete: "Apagar"
 settings_nc_repeat_mute: "Apagar e silenciar"

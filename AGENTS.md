@@ -2243,7 +2243,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   and backs to it; `Hidden` in a Staff Group and when that cannot be read. `tg` controls `l f m n` (the four rules), `a`
   (AI only when risky: On is refused with an alert while `aispamConfigured()` is false) and `r` (reaction spam), and `st`
   `p` (the repeat value, `v` `0`..`2`), all `settingsRightRestrict`, written only through `applyNewcomerSettings` (no
-  command, so drift and authority tests stand in for parity). It carries the Deletion page's right line.
+  command, so drift and authority tests stand in for parity). It carries the Deletion page's right line and, with Delete
+  and mute, a second live read's line when the bot cannot restrict (`settings_nc_no_restrict`). Its `settings_nc_stored`
+  line is the one disclosure of what a newcomer row holds and for how long; keep it true. `/aispam` adds
+  `aispam_only_risky_notice` while AI only when risky is on and the filter is not Off.
   `TestPhase54EndToEnd` is the phase's proof.
 - The Switches page (`settings_switches.go`, page `t`, `Order` 86, icon 🔘, `settings_page_switches`, between Deletion and Access,
   Phase 18, plan 18-06) registers from its own file through `registerSettingsPage`, with no `Hidden`, so a Staff Group's own

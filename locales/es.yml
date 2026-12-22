@@ -1765,7 +1765,7 @@ button_rules_default: "Reglas"
 aispam_help_msg: |
   <b>🤖 Filtro de spam con IA</b>
 
-  Un filtro opcional que evalúa cada mensaje de este chat con un modelo de IA y elimina los que considera con seguridad spam.
+  Un filtro opcional que evalúa los mensajes de este chat con un modelo de IA y elimina los que considera con seguridad spam. Evalúa todos, salvo con <b>IA solo ante riesgo</b> (página Recién llegados): entonces los de recién llegados y, de los demás, solo los que traen enlace, reenvío, historia, cita de otro chat o contacto.
 
   El filtro solo elimina: ni advertencia, ni silencio, ni respuesta. El propietario del grupo puede activar el aviso de spam de IA en la página «Mensajes» de /settings en mi chat privado; entonces se publica en el grupo como máximo un aviso breve por miembro cada 5 minutos, y como máximo 3 por minuto.
 
@@ -1780,7 +1780,7 @@ aispam_help_msg: |
 
   <b>Imágenes spam:</b>
 
-  Activa «Borrar imágenes spam» en la página «Spam IA» de /settings en mi chat privado; el filtro también debe estar activo. Entonces las fotos, imágenes enviadas como archivo, stickers, GIF y vídeos (un fotograma), nuevos o editados, de miembros que entraron en las últimas 24 horas, o que siguen siendo nuevos según una regla para recién llegados (hasta 30 días), se envían al proveedor de IA de imágenes y el spam se borra. De un álbum nuevo solo se revisa la primera imagen. El operador del bot debe haber configurado ese proveedor.
+  Activa «Borrar imágenes spam» en la página «Spam IA» de /settings en mi chat privado; el filtro también debe estar activo. Entonces las fotos, imágenes enviadas como archivo, stickers, GIF y vídeos (un fotograma), nuevos o editados, de miembros que entraron en las últimas 24 horas, o que siguen siendo nuevos según un ajuste de la página Recién llegados (hasta 30 días), se envían al proveedor de IA de imágenes y el spam se borra. De un álbum nuevo solo se revisa la primera imagen. El operador del bot debe haber configurado ese proveedor.
 
 
   <b>Comandos de administrador:</b>
@@ -1805,7 +1805,8 @@ aispam_status_enabled: "El filtro de spam con IA está <b>activado</b> en este c
 aispam_status_disabled: "El filtro de spam con IA está <b>desactivado</b> en este chat. Actívalo con <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ No disponible: el operador del bot no ha configurado una clave de API, así que no se está revisando ningún mensaje."
 aispam_status_globally_disabled: "⚠️ No disponible: el operador del bot ha desactivado el filtro de spam con IA globalmente, así que no se está revisando ningún mensaje."
-aispam_pictures_notice: "Las imágenes nuevas o editadas de miembros que entraron en las últimas 24 horas, o que siguen siendo nuevos según una regla para recién llegados (hasta 30 días), también se envían al proveedor de IA de imágenes, sin nombres ni pie de foto."
+aispam_only_risky_notice: "<b>IA solo ante riesgo</b> está activado: se revisa a los recién llegados y, de los demás, solo los mensajes con un enlace, un reenvío, una historia, una cita de otro chat o un contacto."
+aispam_pictures_notice: "Las imágenes nuevas o editadas de miembros que entraron en las últimas 24 horas, o que siguen siendo nuevos según un ajuste de la página Recién llegados (hasta 30 días), también se envían al proveedor de IA de imágenes, sin nombres ni pie de foto."
 aispam_data_notice: |
   <b>Qué se envía por cada mensaje revisado:</b>
   • El título, la descripción, las reglas y el idioma del chat
@@ -3662,17 +3663,18 @@ settings_btn_as_improve: "{state} Mejorar filtro"
 settings_btn_as_mode_on: "Sí"
 settings_btn_as_mode_practice: "Práctica"
 settings_btn_as_mode_off: "No"
-settings_as_hint: "Para borrar imágenes de spam, el filtro debe estar activado o en práctica. Fotos, archivos de imagen, stickers, GIF y vídeos (un fotograma), nuevos o editados, de miembros de las últimas 24 horas, o aún nuevos según una regla para recién llegados (hasta 30 días), van al proveedor de imágenes; si está activado, el spam se borra."
+settings_as_hint: "Para borrar imágenes de spam, el filtro debe estar activado o en práctica. Fotos, archivos de imagen, stickers, GIF y vídeos (un fotograma), nuevos o editados, de miembros de las últimas 24 horas, o aún nuevos según un ajuste de la página Recién llegados (hasta 30 días), van al proveedor de imágenes; si está activado, el spam se borra."
 settings_as_no_provider: "No tengo ningún proveedor de imágenes configurado, así que no puedo borrar imágenes spam."
 settings_as_group_note: "Esta página solo funciona en mi chat privado."
 settings_page_newcomers: "Recién llegados"
 settings_btn_mreq_newcomers: "🌱 Recién llegados"
 settings_nc_intro: "Un mensaje de alguien recién llegado que incumple una regla activada abajo se borra, con un aviso breve. Estas cuatro reglas no advierten ni silencian."
-settings_nc_who: "Quién es nuevo: quien entró con alguna regla de esta página activa, hasta que lleve 24 horas y haya enviado 5 mensajes, o un admin lo apruebe; como máximo 30 días."
-settings_nc_existing: "Las reglas para recién llegados nunca afectan a quienes ya estaban. Una regla que actives ahora se aplica a quienes entren a partir de ahora."
-settings_nc_ai: "<b>IA solo ante riesgo:</b> el filtro de spam con IA revisa a los recién llegados y, de los demás, solo los mensajes con un enlace, un reenvío, una historia, una cita de otro chat o un contacto. El texto simple de quien ya no es nuevo no se revisa."
-settings_nc_repeat: "<b>Mismo mensaje:</b> la tercera copia de una persona, o copias de tres personas, en 10 minutos se borran. «Borrar y silenciar» además silencia una hora a quien envió tres y a los recién llegados entre ellos. Vale para todos salvo admins y aprobados; los textos de menos de 20 caracteres no cuentan."
-settings_nc_repeat_advice: "Recomiendo «Borrar»: con esta regla, el mismo saludo de tres personas en 10 minutos también se borra."
+settings_nc_who: "Quién es nuevo: quien entró con algún ajuste de aquí que mira a los nuevos activo (todos salvo Repetidos: Borrar), hasta que lleve 24 horas y haya enviado 5 mensajes, o un admin lo apruebe; como máximo 30 días."
+settings_nc_existing: "A quienes ya estaban antes de activar el primero de esos ajustes nunca les afecta. Mientras haya uno activo, cada regla que actives vale para todos los que entraron desde entonces y siguen siendo nuevos."
+settings_nc_ai: "<b>IA solo ante riesgo:</b> con el filtro de spam con IA activado, revisa a los recién llegados y, de los demás, solo los mensajes con un enlace, un reenvío, una historia, una cita de otro chat o un contacto. El texto simple de quien ya no es nuevo no se revisa."
+settings_nc_repeat: "<b>Mismo mensaje:</b> la tercera copia de una persona, o copias de tres personas, en 10 minutos se borran. «Borrar y silenciar» además silencia una hora a quien envió tres y a los recién llegados entre ellos; silenciar requiere el permiso de restringir miembros. Vale para todos salvo admins, aprobados, bots y mensajes anónimos o como canal; los textos de menos de 20 caracteres no cuentan."
+settings_nc_repeat_advice: "Recomiendo «Borrar»: con «Borrar y silenciar», tres recién llegados con el mismo saludo en 10 minutos también quedarían silenciados."
+settings_nc_no_restrict: "No puedo restringir miembros aquí, así que «Borrar y silenciar» solo borra. Hazme admin con el permiso de restringir miembros."
 settings_nc_reaction: "<b>Spam de reacciones:</b> a quien es nuevo, nunca ha escrito y reacciona a 20 mensajes distintos en una hora le quito las reacciones y lo publico en el canal de registros. Necesito el permiso de borrar mensajes."
 settings_nc_group_note: "Las reglas para recién llegados se ajustan en mi chat privado."
 settings_nc_rule_links: "Enlaces"
@@ -3681,6 +3683,7 @@ settings_nc_rule_media: "Multimedia"
 settings_nc_rule_mentions: "Menciones"
 settings_btn_nc_ai: "{state} IA solo ante riesgo"
 settings_btn_nc_repeat: "Repetidos: {mode}"
+settings_nc_stored: "De alguien nuevo recuerdo cuándo entró y cuántos mensajes lleva, hasta dos meses; al salir del grupo se borra."
 settings_nc_repeat_off: "No"
 settings_nc_repeat_delete: "Borrar"
 settings_nc_repeat_mute: "Borrar y silenciar"

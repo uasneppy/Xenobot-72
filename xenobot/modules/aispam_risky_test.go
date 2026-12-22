@@ -3,6 +3,10 @@
 package modules
 
 import (
+	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
+	"strings"
+	"fmt"
 	"context"
 	"errors"
 	"testing"
@@ -244,5 +248,33 @@ func TestAISpamOnlyRiskyWhilePaused(t *testing.T) {
 	e.post(t, gotgbot.Message{Text: bad}, false)
 	if got := len(e.botSite.client.callsFor("deleteMessage")); got != 1 || e.asked.Load() != 0 {
 		t.Errorf("marked spam: deletes %d, provider calls %d", got, e.asked.Load())
+	}
+}
+
+// /aispam says that only newcomers and risky messages are checked while that is so.
+func TestAISpamStatusNamesOnlyRisky(t *testing.T) {
+	withModerationGoldenLocales(t)
+	env := newPictureEnv(t)
+	LoadAISpam(env.dispatcher)
+	code, err := lang.LoadGroupLanguageContext(context.Background(), env.chat.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	note, _ := i18n.MustNewTranslator(code).GetString("aispam_only_risky_notice")
+	for _, on := range []bool{false, true} {
+		pictureSwitches(t, env.chat.Id, true, false)
+		aiOnlyRisky(t, env.chat.Id, on)
+		before := len(env.fake.sentTo(env.chat.Id))
+		env.dispatchMessage(env.chat, gotgbot.Message{
+			From: &env.admin, Text: "/aispam", Entities: []gotgbot.MessageEntity{{Type: "bot_command", Length: 7}},
+		})
+		sent := env.fake.sentTo(env.chat.Id)
+		if len(sent) != before+1 {
+			t.Fatalf("option %v: replies = %d, want one", on, len(sent)-before)
+		}
+		reply := fmt.Sprint(sent[len(sent)-1])
+		if got := note != "" && strings.Contains(reply, note); got != on {
+			t.Errorf("option %v: /aispam names it = %v: %s", on, got, reply)
+		}
 	}
 }
