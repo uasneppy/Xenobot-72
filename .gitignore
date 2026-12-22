@@ -40,11 +40,9 @@ specs/.current-spec
 # Git worktrees
 .worktrees/
 
-# Local make inventory output (the rest of .planning/ holds tracked GSD planning docs)
-.planning/INVENTORY.json
-.planning/INVENTORY.md
-# GSD research lookup caches
-.planning/**/.cache/
+# Local planning notes and the output of make inventory
+/.planning/
+/.superpowers/
 
 # Lean build cache
 formal/antiflood/lean/.lake/

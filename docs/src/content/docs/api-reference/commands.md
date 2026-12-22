@@ -10,8 +10,7 @@ This page provides a complete reference of all commands available in Xenobot-72.
 
 ## Overview
 
-- **Total Modules**: 39
-- **Total Commands**: 231 (command names, aliases included)
+This page groups commands by module. For every command, with its aliases and who may use it, see the [command guide](/getting-started/command-guide/).
 
 ## Commands by Module
 
