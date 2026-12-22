@@ -83,7 +83,7 @@ func chatEmbedQuery(ctx context.Context, client *redis.Client, chatID int64, tex
 	if callCtx.Err() != nil {
 		return nil, false
 	}
-	vec, err := chatEmbedText(callCtx, text)
+	vec, err := chatEmbedText(callCtx, chatID, text)
 	if err != nil || len(vec) != recall.Dim {
 		return nil, false
 	}

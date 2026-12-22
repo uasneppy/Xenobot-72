@@ -15,6 +15,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
@@ -613,7 +614,7 @@ func chatReactProcessJob(job chatReactJob) {
 		req.UserNoMedia = chatprompt.ReactionUserWithMedia(recentTurns, job.quoted, job.quoteText, job.turn, media.noMediaNotes(job.audioSeen))
 	}
 
-	answer, err := chatConverse(ctx, root, chatCall{Lane: "reaction", ChatID: job.chatID}, job.provider, req)
+	answer, err := chatConverse(ctx, root, chatCall{Lane: aiusage.LaneReaction, ChatID: job.chatID}, job.provider, req)
 	if err != nil {
 		log.WithFields(log.Fields{"chat_id": job.chatID, "user_id": job.userID}).Debugf("[Presence] AI reaction provider error: %s", chatErrorClass(err))
 		chatReactShedCount.Add(1)

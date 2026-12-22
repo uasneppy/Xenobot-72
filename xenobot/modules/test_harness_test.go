@@ -384,6 +384,7 @@ func TestMain(m *testing.M) {
 		&models.ChatLorebookEntry{},
 		&models.ChatRecallChunk{},
 		&models.ChatModRecord{},
+		&models.ChatAIUsage{},
 		&models.ChatModEvidence{},
 		&models.ChatSpamMark{},
 		&models.ChatReport{},

@@ -54,7 +54,7 @@ func TestRecallLogsCarryIDsOnly(t *testing.T) {
 		task := recallTask(env.chatID, entries...)
 
 		mark := len(mreqLogLines(hook))
-		chatSwap(t, &chatEmbedText, func(ctx context.Context, text string) ([]float32, error) {
+		chatSwap(t, &chatEmbedText, func(ctx context.Context, _ int64, text string) ([]float32, error) {
 			return nil, errors.New(sentinelErr + " " + sentinelKeyVal)
 		})
 		chatEmbedProcessTask(task)
@@ -78,7 +78,7 @@ func TestRecallLogsCarryIDsOnly(t *testing.T) {
 		// Query path: an embed error carrying a sentinel never reaches a log line.
 		chatSwap(t, &chatEmbedOffer, func(chatEmbedTask) bool { return true })
 		mark = len(mreqLogLines(hook))
-		chatSwap(t, &chatEmbedText, func(ctx context.Context, text string) ([]float32, error) {
+		chatSwap(t, &chatEmbedText, func(ctx context.Context, _ int64, text string) ([]float32, error) {
 			return nil, errors.New(sentinelErr + " " + sentinelChunk)
 		})
 		alice := env.member("Alice")

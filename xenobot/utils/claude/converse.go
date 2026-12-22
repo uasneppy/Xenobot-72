@@ -221,7 +221,8 @@ func (c *Client) Converse(ctx context.Context, in ConverseRequest) (*Reply, erro
 	if err != nil {
 		return nil, err
 	}
-	return parseConverseReply(body)
+	reply, err := parseConverseReply(body)
+	return reply, withUsage(body, err)
 }
 
 type converseResponse struct {

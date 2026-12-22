@@ -15,6 +15,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
@@ -560,7 +561,7 @@ func chatProcessJob(job chatJob) {
 	if !ok {
 		return
 	}
-	answer, err := chatConverse(ctx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, request)
+	answer, err := chatConverse(ctx, root, chatCall{Lane: aiusage.LaneConversation, ChatID: job.chatID}, job.provider, request)
 	if err != nil {
 		if root.Err() != nil || errors.Is(err, context.Canceled) {
 			// Shutdown: neither a failure nor a success, and nothing is said.
@@ -584,7 +585,7 @@ func chatProcessJob(job chatJob) {
 	}
 
 	if utf8.RuneCountInString(answer.Text) < chatContinueShortReplyRunes {
-		answer = chatContinue(ctx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, request, answer, func() bool {
+		answer = chatContinue(ctx, root, chatCall{Lane: aiusage.LaneConversation, ChatID: job.chatID}, job.provider, request, answer, func() bool {
 			return chatReserve(client, job.chatID, job.userID) == chatBudgetReserved
 		})
 	}
@@ -656,7 +657,7 @@ func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fiel
 			log.WithFields(fields).Debug("[Chat] the reply was in the wrong script for the group's language, retrying once")
 			langReq := chatWithLanguageRetry(request, replyLanguage)
 			callCtx, cancel := chatOptionalCallContext(ctx)
-			retry, retryErr := chatConverse(callCtx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, langReq)
+			retry, retryErr := chatConverse(callCtx, root, chatCall{Lane: aiusage.LaneConversation, ChatID: job.chatID}, job.provider, langReq)
 			cancel()
 			if chatGuardIsShutdown(ctx, root, retryErr) {
 				return "", chatRunShed
@@ -678,7 +679,7 @@ func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fiel
 		return "", chatRunMalfunction
 	}
 	guarded, retryAns, status := chatGuardEnforce(ctx, root, chatGuardSpec[string]{
-		Lane:     "conversation",
+		Lane:     aiusage.LaneConversation,
 		ChatID:   job.chatID,
 		Provider: job.provider,
 		Req:      activeReq,
@@ -739,7 +740,7 @@ func chatRunStyleRetryCall(ctx, root context.Context, job chatJob, fields log.Fi
 	}
 	callCtx, cancel := chatOptionalCallContext(ctx)
 	defer cancel()
-	second, err := chatConverse(callCtx, root, chatCall{Lane: "conversation", ChatID: job.chatID}, job.provider, styleReq)
+	second, err := chatConverse(callCtx, root, chatCall{Lane: aiusage.LaneConversation, ChatID: job.chatID}, job.provider, styleReq)
 	if chatGuardIsShutdown(ctx, root, err) {
 		return "", chatRunShed
 	}
@@ -755,7 +756,7 @@ func chatRunStyleRetryCall(ctx, root context.Context, job chatJob, fields log.Fi
 		return guarded, chatRunSend
 	}
 	again, againAns, status := chatGuardEnforce(callCtx, root, chatGuardSpec[string]{
-		Lane:     "conversation",
+		Lane:     aiusage.LaneConversation,
 		ChatID:   job.chatID,
 		Provider: job.provider,
 		Req:      styleReq,

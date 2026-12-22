@@ -301,7 +301,11 @@ func (c Client) post(ctx context.Context, state any) (*Verdict, error) {
 		return nil, fmt.Errorf("aispam: decode response: %w", err)
 	}
 
-	return verdictFrom(&parsed)
+	verdict, err := verdictFrom(&parsed)
+	if err != nil && parsed.Usage.InputTokens+parsed.Usage.OutputTokens > 0 {
+		err = &UsageError{Err: err, input: parsed.Usage.InputTokens, output: parsed.Usage.OutputTokens}
+	}
+	return verdict, err
 }
 
 // withoutURL unwraps the *url.Error net/http returns, whose text holds the request URL.

@@ -12,6 +12,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
@@ -507,7 +508,7 @@ func (r *followupRun) request() chatRequest {
 // without a failure. None of it counts toward the group's breaker.
 func (r *followupRun) ask() (string, followupVerdict) {
 	req := r.request()
-	answer, err := chatConverse(r.ctx, r.root, chatCall{Lane: "followup", ChatID: r.row.ChatID}, r.conv.Provider, req)
+	answer, err := chatConverse(r.ctx, r.root, chatCall{Lane: aiusage.LaneFollowup, ChatID: r.row.ChatID}, r.conv.Provider, req)
 	if err != nil {
 		if r.root.Err() != nil {
 			return "", r.shutdown()
@@ -523,7 +524,7 @@ func (r *followupRun) ask() (string, followupVerdict) {
 		return "", followupVerdict{end: followupDrop, gapBack: true, why: "nothing to say"}
 	}
 	guarded, _, guardStatus := chatGuardEnforce(r.ctx, r.root, chatGuardSpec[string]{
-		Lane:     "followup",
+		Lane:     aiusage.LaneFollowup,
 		ChatID:   r.row.ChatID,
 		Provider: r.conv.Provider,
 		Req:      req,

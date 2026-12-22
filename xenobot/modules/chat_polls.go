@@ -15,6 +15,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
@@ -371,7 +372,7 @@ func chatReferendumProcess(job chatReferendumJob) {
 		User:      chatprompt.ReferendumUser(job.reply, job.recent, job.topic),
 		MaxTokens: chatprompt.ReferendumMaxTokens,
 	}
-	answer, err := chatConverse(ctx, root, chatCall{Lane: "referendum", ChatID: job.chatID}, job.provider, req)
+	answer, err := chatConverse(ctx, root, chatCall{Lane: aiusage.LaneReferendum, ChatID: job.chatID}, job.provider, req)
 	if err != nil {
 		if root.Err() != nil || errors.Is(err, context.Canceled) {
 			chatToyShedCount.Add(1)
@@ -421,7 +422,7 @@ func chatReferendumTexts(d chatprompt.ReferendumDraft) []string {
 
 func chatReferendumGuardDraft(ctx, root context.Context, job chatReferendumJob, req chatRequest, sanitized chatprompt.ReferendumDraft) (chatprompt.ReferendumDraft, chatGuardStatus) {
 	guarded, _, status := chatGuardEnforce(ctx, root, chatGuardSpec[chatprompt.ReferendumDraft]{
-		Lane:     "referendum",
+		Lane:     aiusage.LaneReferendum,
 		ChatID:   job.chatID,
 		Provider: job.provider,
 		Req:      req,
@@ -754,7 +755,7 @@ func chatPollTieBreakerVerdict(runCtx context.Context, meta chatPollMeta, p *got
 		User:      chatprompt.TieBreakerUser(question, tiedOptions, maxVotes, p.TotalVoterCount),
 		MaxTokens: chatprompt.TieBreakerMaxTokens,
 	}
-	answer, err := chatConverse(runCtx, chatContext(), chatCall{Lane: "tiebreak", ChatID: meta.ChatID}, conv.Provider, req)
+	answer, err := chatConverse(runCtx, chatContext(), chatCall{Lane: aiusage.LaneTiebreak, ChatID: meta.ChatID}, conv.Provider, req)
 	if err != nil {
 		if chatContext().Err() != nil || errors.Is(err, context.Canceled) {
 			return "", "", chatTieShutdown
@@ -771,7 +772,7 @@ func chatPollTieBreakerVerdict(runCtx context.Context, meta chatPollMeta, p *got
 		return "", "", chatTieFallback
 	}
 	guarded, _, guardStatus := chatGuardEnforce(runCtx, chatContext(), chatGuardSpec[string]{
-		Lane:     "tiebreak",
+		Lane:     aiusage.LaneTiebreak,
 		ChatID:   meta.ChatID,
 		Provider: conv.Provider,
 		Req:      req,

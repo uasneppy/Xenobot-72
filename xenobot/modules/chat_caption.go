@@ -12,6 +12,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
@@ -246,7 +247,7 @@ func chatCaptionDescribe(ctx, root context.Context, client *redis.Client, task c
 		MaxTokens:   chatprompt.CaptionMaxTokens,
 		Attachments: downloaded.Attachments,
 	}
-	answer, err := chatConverse(ctx, root, chatCall{Lane: "caption", ChatID: task.chatID}, provider, request)
+	answer, err := chatConverse(ctx, root, chatCall{Lane: aiusage.LaneCaption, ChatID: task.chatID}, provider, request)
 	if err != nil {
 		if root.Err() != nil || ctx.Err() != nil {
 			showsUpCount(&chatCaptionShedCount, "caption", "shed")

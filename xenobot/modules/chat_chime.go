@@ -18,6 +18,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
@@ -587,7 +588,7 @@ func chatChimeDecide(ctx, root context.Context, client *redis.Client, job chatCh
 	})
 	request := chatChimeRequestWithMedia(ctx, job, entries, transcript, media)
 
-	answer, err := chatConverse(ctx, root, chatCall{Lane: "chime", ChatID: job.chatID}, job.provider, request)
+	answer, err := chatConverse(ctx, root, chatCall{Lane: aiusage.LaneChime, ChatID: job.chatID}, job.provider, request)
 	if err != nil {
 		if root.Err() != nil || errors.Is(err, context.Canceled) {
 			return chatChimeOutput{}, nil, answer, chimeShedBecause("shutdown")
@@ -626,7 +627,7 @@ func chatChimeDecide(ctx, root context.Context, client *redis.Client, job chatCh
 // before typing or stale checks run, keeping cooldowns releasable on drop or silence.
 func chatChimeGuardSay(ctx, root context.Context, job chatChimeJob, profile chimeProfile, request chatRequest, initial chatChimeOutput) (chatChimeOutput, chatAnswer, chimeVerdict) {
 	guarded, retryAns, status := chatGuardEnforce(ctx, root, chatGuardSpec[chatChimeOutput]{
-		Lane:     "chime",
+		Lane:     aiusage.LaneChime,
 		ChatID:   job.chatID,
 		Provider: job.provider,
 		Req:      request,

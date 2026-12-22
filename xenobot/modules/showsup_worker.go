@@ -108,8 +108,9 @@ func showsUpWorkerRunning() bool {
 }
 
 // showsUpTickOnce is one tick of the loop: the reminder cycle, the ritual cycle, then the birthday greeting cycle
-// (presence_community.go), which needs no provider.
+// (presence_community.go), which needs no provider. It starts by storing the AI usage counts (ai_usage.go).
 func showsUpTickOnce(ctx context.Context, b *gotgbot.Bot) {
+	aiUsageFlush(ctx)
 	runShowsUpRemindCycle(ctx, b)
 	runShowsUpRitualCycle(ctx, b)
 	runShowsUpBirthdayCycle(ctx, b)

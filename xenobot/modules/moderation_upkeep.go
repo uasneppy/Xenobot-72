@@ -7,6 +7,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
@@ -52,6 +53,7 @@ func sweepModRecords(ctx context.Context, b *gotgbot.Bot) {
 		{"spam marks", now.Add(-spammarks.Lifetime), spamMarkDeleteOld},
 		{"reports", now.Add(-reportRetention), reportDeleteOld},
 		{"newcomer rows", now.Add(-newcomers.Retention), newcomers.DeleteOlderThan},
+		{"AI usage", now.Add(-aiUsageRetention), aiusage.DeleteOlderThan},
 	} {
 		for range modRecordSweepBatches {
 			if ctx.Err() != nil {

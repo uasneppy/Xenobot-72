@@ -118,5 +118,6 @@ func (c *Client) ClassifyNames(ctx context.Context, names Names) (*Verdict, erro
 	if err != nil {
 		return nil, err
 	}
-	return parseVerdict(body)
+	verdict, err := parseVerdict(body)
+	return verdict, withUsage(body, err)
 }

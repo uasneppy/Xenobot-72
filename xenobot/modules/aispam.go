@@ -21,6 +21,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
@@ -468,7 +469,9 @@ func processAISpam(task aispamTask) {
 	// its verdict counts toward no lockdown.
 	counts := task.raid != nil && raidAIReserveTextBudget(raidRedis(), task.chatID, task.userID)
 
+	sent := ctx.Err() == nil
 	verdict, err := aispamJevDecide(ctx, config.AppConfig.TypeSafeAPIKey, task.state(recent, lastHour))
+	aiCountJev(sent, task.chatID, aiusage.LaneAISpam, verdict, err)
 	if err != nil && ctx.Err() != nil {
 		aispamShed.Add(1)
 		modViewForget(task.chatID, task.messageID)

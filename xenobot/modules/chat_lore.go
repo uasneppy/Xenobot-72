@@ -14,6 +14,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
@@ -490,7 +491,7 @@ func chatLoreProcessTask(task chatLoreTask) {
 		return
 	}
 	existing := run.existing
-	answer, err := chatConverse(ctx, root, chatCall{Lane: "lore", ChatID: task.chatID}, task.provider, run.request)
+	answer, err := chatConverse(ctx, root, chatCall{Lane: aiusage.LaneLore, ChatID: task.chatID}, task.provider, run.request)
 	if err != nil {
 		if root.Err() != nil || ctx.Err() != nil {
 			chatLoreShedCount.Add(1)

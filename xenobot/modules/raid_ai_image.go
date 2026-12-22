@@ -16,6 +16,8 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/featherless"
@@ -131,7 +133,9 @@ type raidAIImageCaller struct {
 	classify func(ctx context.Context, img claude.Image) (float64, error)
 }
 
-func raidAIImageCallerFor() *raidAIImageCaller {
+// raidAIImageCallerFor returns the image check of the configured provider, whose requests count
+// for chatID, or nil without one.
+func raidAIImageCallerFor(chatID int64) *raidAIImageCaller {
 	switch moderationAIProvider() {
 	case "anthropic":
 		client := raidAIClaudeClient()
@@ -141,7 +145,13 @@ func raidAIImageCallerFor() *raidAIImageCaller {
 		return &raidAIImageCaller{
 			apiKey: client.APIKey,
 			classify: func(ctx context.Context, img claude.Image) (float64, error) {
+				sent := ctx.Err() == nil
 				verdict, err := client.Classify(ctx, img)
+				var used aiTokens
+				if err == nil {
+					used = aiTokens{Input: int64(verdict.InputTokens), Output: int64(verdict.OutputTokens)}
+				}
+				aiCountCall(sent, chatID, aiusage.LaneRaidImage, chatconv.ProviderAnthropic, err, false, used)
 				if err != nil {
 					return 0, err
 				}
@@ -156,7 +166,13 @@ func raidAIImageCallerFor() *raidAIImageCaller {
 		return &raidAIImageCaller{
 			apiKey: client.APIKey,
 			classify: func(ctx context.Context, img claude.Image) (float64, error) {
+				sent := ctx.Err() == nil
 				verdict, err := client.Classify(ctx, featherless.Image{MIMEType: img.MIMEType, Data: img.Data})
+				var used aiTokens
+				if err == nil {
+					used = aiTokens{Input: int64(verdict.InputTokens), Output: int64(verdict.OutputTokens)}
+				}
+				aiCountCall(sent, chatID, aiusage.LaneRaidImage, chatconv.ProviderFeatherless, err, false, used)
 				if err != nil {
 					return 0, err
 				}
@@ -219,7 +235,7 @@ func raidAIJudgeImage(ctx context.Context, job raidAIJob) (removing bool) {
 			return false
 		}
 	}
-	caller := raidAIImageCallerFor()
+	caller := raidAIImageCallerFor(job.chat.Id)
 	if caller == nil {
 		return false
 	}

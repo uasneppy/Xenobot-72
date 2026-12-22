@@ -19,6 +19,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
@@ -689,7 +690,9 @@ func raidAIProcessText(job raidAIJob) {
 
 	// The call derives from the pool's context, so the shutdown drain aborts it.
 	poolCtx := raidAIContext()
+	sent := poolCtx.Err() == nil
 	verdict, err := aispamJevDecide(poolCtx, config.AppConfig.TypeSafeAPIKey, raidAIStateOf(job))
+	aiCountJev(sent, job.chat.Id, aiusage.LaneRaidText, verdict, err)
 	if err != nil {
 		if poolCtx.Err() != nil {
 			// Cut off by the shutdown drain: no verdict, and not the provider's failure, so

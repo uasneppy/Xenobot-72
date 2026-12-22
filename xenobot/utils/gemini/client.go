@@ -145,7 +145,8 @@ func (c *Client) Generate(ctx context.Context, in Request) (*Reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseReply(body)
+	reply, err := parseReply(body)
+	return reply, withUsage(body, err)
 }
 
 // exec makes the request and, for a retryable failure, one more attempt when

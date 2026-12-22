@@ -144,7 +144,8 @@ func (c *Client) Classify(ctx context.Context, img Image) (*Verdict, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseVerdict(body)
+	verdict, err := parseVerdict(body)
+	return verdict, withUsage(body, err)
 }
 
 // ModelInfo is the metadata the models endpoint reports for a model. The spike

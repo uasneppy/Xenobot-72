@@ -16,6 +16,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
@@ -487,7 +488,7 @@ func chatSummaryProcessTask(task chatSummaryTask) {
 	if !ok {
 		return
 	}
-	answer, err := chatConverse(ctx, root, chatCall{Lane: "summary", ChatID: task.chatID}, task.provider, run.request)
+	answer, err := chatConverse(ctx, root, chatCall{Lane: aiusage.LaneSummary, ChatID: task.chatID}, task.provider, run.request)
 	if err != nil {
 		if root.Err() != nil || ctx.Err() != nil {
 			showsUpCount(&chatSummaryShedCount, "summary", "shed")

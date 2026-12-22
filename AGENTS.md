@@ -4583,6 +4583,16 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   store path only), the `cap:b` caption budget (30/chat/hr, 600/hr global) and the album gate
   `xenobot:presence:{<chat>}:cap:album:<groupID>` (10 min). Recall chunks older than 90 days are deleted by the sweep inside
   the Shows Up tick (`runRecallSweepCycle` in `showsUpTickOnce`).
+- AI usage (Phase 55, `modules/ai_usage.go`, `xenobot/db/aiusage`): every request to an AI provider is counted once with
+  `aiCountCall` (conversation lanes inside `chatConverse`; the spam filter, raid checks, name check and embedding at their
+  own call). A new provider call needs a count and an `aiusage.Lane*` constant in `aiusage.Lanes`
+  (`TestAIUsageLanesAreListed`). Requests are counted, not the retries a client makes inside one; a call never sent (context
+  ended, not configured, cache hit) is not. `aiTokens.Input` is the whole prompt, cached parts included (Anthropic's are
+  added to it), and `Output` includes billed thinking; a billed answer with no result carries its tokens on a `UsageError`.
+  The tally is added to `ai_usage_daily` (UTC days, `chat_id` not a foreign key) at the start of each Shows Up tick; at most
+  10,000 keys, beyond which only Prometheus counts. Rows go back into the tally unless the commit's outcome is unknown, so a
+  call is never counted twice; a shutdown may lose a minute and there is no drain. The staff sweep deletes days older than
+  90. Not in backups; a supergroup migration leaves the old chat's rows. Labels carry no ID.
 - `chat_mod_records` (migration `20261221120000_add_mod_records.sql`, Phase 51; package `modrecords`) holds one row per moderation
   decision. `actor_kind`, `action` and `source` are validated in Go (no `CHECK`, so a new value needs no migration) and `reason`
   keeps its first 500 runes. Read fresh, never cached, never in backup, copy or reset. `practice` rows are left out of
