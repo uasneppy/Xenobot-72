@@ -118,13 +118,13 @@ func raidAIConfigured() bool {
 	return raidAITextConfigured() || raidAIImageConfigured()
 }
 
-// aispamWillJudge reports whether /aispam will judge a text of the chat at group 3: the
-// gates at the top of checkAISpam, the TypeSafe configuration, the chat's own /aispam
-// mode (practice included) and a breaker that is not paused. Where it holds, the raid path leaves the text
-// to /aispam, whose delete verdict feeds the same burst counter (D-03, D-19).
-func aispamWillJudge(chatID int64) bool {
+// aispamWillJudge reports whether /aispam will judge the update's text at group 3: the gates of
+// checkAISpam, the TypeSafe configuration, the chat's own /aispam mode (practice included), a
+// breaker that is not paused and a message it does not leave unchecked. Where it holds, the raid
+// path leaves the text to /aispam, whose delete verdict feeds the same burst counter (D-03, D-19).
+func aispamWillJudge(ctx *ext.Context, chatID, userID int64) bool {
 	return raidAITextConfigured() && !aispamBreakerPaused(chatID) &&
-		aispamModeNow(context.Background(), chatID) != aispam.ModeOff
+		aispamModeNow(context.Background(), chatID) != aispam.ModeOff && !aispamSkips(ctx, userID)
 }
 
 // raidAITextHash is the repeat test's fingerprint of a text: lower-cased, whitespace
@@ -300,7 +300,7 @@ func raidAIWatchText(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userI
 	// one TypeSafe call. A practice verdict is no delete verdict, so there the rules below
 	// still pick the candidate and the practice check carries it.
 	practice := false
-	if aispamWillJudge(chat.Id) {
+	if aispamWillJudge(ctx, chat.Id, userID) {
 		if practice = aispamModeNow(context.Background(), chat.Id) == aispam.ModePractice; !practice {
 			return
 		}
@@ -366,7 +366,13 @@ func raidAIWatchImage(
 	if edited && modPictureJudged(chat.Id, msg.MessageId, media.FileUniqueID) {
 		return
 	}
-	countRaid, deletePicture := raidAIImageAskedBy(client, chat.Id, userID, edited)
+	stillNew := func() bool {
+		stateCtx, cancel := context.WithTimeout(context.Background(), newcomerTimeout)
+		defer cancel()
+		isNew, _ := newcomerState(stateCtx, chat.Id, userID)
+		return isNew && !presenceIsStaffGroupMemo(ctx, chat.Id)
+	}
+	countRaid, deletePicture := raidAIImageAskedBy(client, chat.Id, userID, edited, stillNew)
 	// A picture the newcomer rules are about to delete needs no verdict to delete it.
 	deletePicture = deletePicture && !newcomerWillRemove(b, ctx)
 	if !countRaid && !deletePicture {
@@ -408,9 +414,11 @@ func raidAIWatchImage(
 
 // raidAIImageAskedBy says who wants one picture of userID judged: the raid trigger (the sender is
 // new by the group's own window) and the picture switch (the sender joined within 24 hours,
-// whatever that window is). Unreadable raid settings ask for nothing, and the raid trigger never
-// asks about an edit.
-func raidAIImageAskedBy(client *redis.Client, chatID, userID int64, edited bool) (countRaid, deletePicture bool) {
+// whatever that window is, or is stillNew). Unreadable raid settings ask for nothing, and the raid
+// trigger never asks about an edit.
+func raidAIImageAskedBy(
+	client *redis.Client, chatID, userID int64, edited bool, stillNew func() bool,
+) (countRaid, deletePicture bool) {
 	settingsCtx, cancel := context.WithTimeout(context.Background(), raidSettingsTimeout)
 	settings, err := raidSettingsLookup(settingsCtx, chatID)
 	cancel()
@@ -432,7 +440,7 @@ func raidAIImageAskedBy(client *redis.Client, chatID, userID int64, edited bool)
 		return err == nil && isNew
 	}
 	countRaid = countRaid && newWithin(advRaidRecentWindow(advThresholdsFor(context.Background(), chatID)))
-	deletePicture = deletePicture && newWithin(raidRecentWindow)
+	deletePicture = deletePicture && (newWithin(raidRecentWindow) || stillNew())
 	return countRaid, deletePicture
 }
 

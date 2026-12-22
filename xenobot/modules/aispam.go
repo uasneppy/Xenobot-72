@@ -153,8 +153,9 @@ type aispamTask struct {
 	pictureID string
 	// view is everything the message was judged by, the link targets its text does not show included.
 	view moderationView
-	// paused marks a check queued while the provider's breaker was open: only a mark can decide it.
-	paused bool
+	// noCall marks a check that only a mark can decide: the provider's breaker was open, or the group
+	// asks to leave the message unchecked.
+	noCall bool
 	// messageLanguage is the language the verdict gave the text, "" without a verdict.
 	messageLanguage string
 	// practice marks a check queued in practice mode: it records and posts, and changes nothing.
@@ -235,6 +236,13 @@ func queueAISpam(b *gotgbot.Bot, ctx *ext.Context, candidate *raidAIJob) bool {
 	if newcomerWillRemove(b, ctx) {
 		return false
 	}
+	// A message the group asks to leave unchecked still meets the group's marks, which cost nothing.
+	// Only one marked as spam is queued, to be deleted with no provider call. Nothing else of it is
+	// kept or counted, and the room memory has no verdict to wait for.
+	skipped := aispamSkips(ctx, user.Id)
+	if skipped && aispamMark(context.Background(), chat.Id, fingerprint) != spammarks.VerdictBad {
+		return false
+	}
 
 	// The hash covers the parts the lists judge and the exact text sent, so an edit that changes
 	// neither (a link preview) costs no provider call.
@@ -279,7 +287,7 @@ func queueAISpam(b *gotgbot.Bot, ctx *ext.Context, candidate *raidAIJob) bool {
 		edited:         modIsEdit(ctx),
 		fingerprint:    fingerprint,
 		view:           view,
-		paused:         paused,
+		noCall:         paused || skipped,
 		practice:       practice,
 		raid:           candidate,
 	}) {
@@ -333,6 +341,42 @@ func aispamIsCommandForBot(text, botUsername string) bool {
 		return true
 	}
 	return botUsername != "" && strings.EqualFold(addressedTo, botUsername)
+}
+
+// aispamSkipMemoKey keeps one update's answer of aispamSkips, which the raid text check and the
+// filter share.
+const aispamSkipMemoKey = "aispam.skips"
+
+// aispamSkips reports whether the group has the filter check only newcomers and risky messages, and
+// this is neither. Whatever cannot be read is judged: the safe side here is asking the provider. A
+// Staff Group's messages are all judged.
+func aispamSkips(ctx *ext.Context, userID int64) bool {
+	if skip, ok := ctx.Data[aispamSkipMemoKey].(bool); ok {
+		return skip
+	}
+	msg := ctx.EffectiveMessage
+	skip := newcomerSettingsOf(ctx, msg.Chat.Id).AIOnlyRisky && !aispamRisky(msg) &&
+		!presenceIsStaffGroupMemo(ctx, msg.Chat.Id) && aispamTrusted(msg.Chat.Id, userID)
+	newcomerMemo(ctx, aispamSkipMemoKey, skip)
+	return skip
+}
+
+// aispamRisky reports a link, a forward, a story, a quote from another chat or a shared contact,
+// judged as the newcomer rules judge them.
+func aispamRisky(msg *gotgbot.Message) bool {
+	return newcomerHasLink(msg, moderationViewOf(msg)) || newcomerIsForward(msg) || msg.Contact != nil
+}
+
+// aispamTrusted reports a member who is no newcomer; false when that cannot be read.
+func aispamTrusted(chatID, userID int64) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), newcomerTimeout)
+	defer cancel()
+	isNew, _, err := newcomerStateLookup(ctx, chatID, userID)
+	if err != nil {
+		newcomerWarnf(chatID, "a member's row could not be read", err)
+		return false
+	}
+	return !isNew
 }
 
 // aispamCarvedOut reports the carve-outs that need a lookup: members still
@@ -415,7 +459,7 @@ func processAISpam(task aispamTask) {
 		task.askRaid()
 		return
 	}
-	if task.paused {
+	if task.noCall {
 		modViewForget(task.chatID, task.messageID)
 		task.hold.Release()
 		task.askRaid()

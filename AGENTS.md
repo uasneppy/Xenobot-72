@@ -392,7 +392,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   minutes after the album removes only that item.
 - Spam pictures (Phase 52, P52-03): with the AI spam filter on, `ai_spam_settings.delete_images` on (off by default) and
   `raidAIImageConfigured()` (`aispamPicturesOn`; a setting that cannot be read is off), the raid image check also judges the
-  media of members who joined in the last 24 hours, whatever the raid AI trigger and the group's new-member window say (the
+  media of members who joined in the last 24 hours or are still newcomers (`newcomerState`, not in a Staff Group), whatever
+  the raid AI trigger and the group's new-member window say (the
   join list keeps at least 24 hours while the switch is on). One
   `raidAIJob` serves both (`noRaid` when only the switch asked: no lockdown count; `deletePicture`), with the same album gate,
   fire latch, cache, budgets and breakers. The delete bar is the higher of the group's image bar and `aispamPictureBar` (0.90).
@@ -4695,6 +4696,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `memberDeletionExempt`, and any unreadable row or lookup. The blacklist, locks, antiflood and the forward blocklist go
   first. `newcomerWillRemove` keeps the AI filter and the picture switch (earlier groups) off a message the rule will
   delete, so it is not judged, counted as sent or recorded twice; the raid AI burst does not see it either.
+- AI checks only newcomers and risky messages (`ai_only_risky`, `aispamSkips`): the text filter, On and practice alike,
+  leaves a message alone when it is not risky (`aispamRisky`: the rule's own link and forward functions, plus contacts)
+  and its sender is no newcomer. An unreadable row is judged (the opposite of the deleting rules), so is a Staff Group. A
+  skipped message still meets the group's marks (only `bad` is queued, `noCall`) and is otherwise not counted, kept in the
+  sender history or held; the raid text check may judge it under its own rules and budgets.
 - AI spam mode: `ai_spam_settings.practice` wins over `enabled` (an older replica can set `enabled` beside it), so read
   `aispam.LoadSettings`, `LoadEnabledContext` or `IsAISpamEnabled`, never the column; `SetMode` and `SetAISpamEnabled` store one
   of the two. `improve` is the labelled-text switch. None of the AI spam settings is in a backup.
@@ -6319,7 +6325,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   TypeSafe server receives. The `/lockdown` help never claimed more than "suspicious text ... is checked by TypeSafe",
   so it is unchanged.
 - The raid path's text checks never double the `/aispam` call: `aispamWillJudge` (the TypeSafe configuration,
-  `aispamModeNow` not Off, so practice too, and a breaker that is not paused, the gates at the top of `checkAISpam`) hands a text to
+  `aispamModeNow` not Off, so practice too, a breaker that is not paused, the gates at the top of `checkAISpam`, and not
+  `aispamSkips`) hands a text to
   `/aispam` whenever `/aispam` will judge it, and the watcher then sends nothing, so a message makes at most one
   TypeSafe call; `/aispam`'s own delete verdict is what feeds the burst counter there (D-03, D-19). Where `/aispam` is
   off, the raid-only check reports a verdict and never deletes. Raid-only checks never record the `/aispam` sender
