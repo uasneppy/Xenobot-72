@@ -28,13 +28,13 @@ var errNoQueryID = errors.New("the join request had no query_id")
 
 func (s *session) join(ctx context.Context, webURL string) error {
 	s.say("join_need")
-cases:
 	for _, c := range joinCases {
 		err := s.joinOnce(ctx, c, webURL)
 		switch {
 		case errors.Is(err, errNoQueryID):
 			s.note("The request had no query_id. The other join cases were skipped.")
-			break cases
+			// The next run needs the account outside the group, so it is not asked back.
+			return nil
 		case errors.Is(err, errNothing):
 			s.say("no_request")
 			s.note("No join request arrived.")
@@ -84,7 +84,7 @@ func (s *session) joinOnce(ctx context.Context, c joinCase, webURL string) error
 		}
 	}
 	if c.late {
-		s.say("late_wait", s.cfg.lateDelay)
+		s.say("late_wait", int(s.cfg.lateDelay/time.Second))
 		if err := pause(ctx, s.cfg.lateDelay); err != nil {
 			return err
 		}

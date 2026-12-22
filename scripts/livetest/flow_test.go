@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"strings"
 	"testing"
@@ -229,4 +230,46 @@ func TestALostConnectionIsReportedAsSuch(t *testing.T) {
 	}
 	mustContain(t, res.report, "connection to Telegram was lost")
 	mustNotContain(t, res.report, "No join request arrived")
+}
+
+func TestNothingFromTheSecondAccountIsSaidInUkrainian(t *testing.T) {
+	f := newFake(t)
+	res := runLive(context.Background(), t, f, "", append([]string{"tag", "-lang", "uk"}, groupArg()...)...)
+	if res.code == 0 {
+		t.Fatal("want a failure")
+	}
+	mustContain(t, res.screen, texts["timed_out"].uk)
+	mustNotContain(t, res.screen, "nothing arrived")
+}
+
+func TestTheCommandIsAskedForAgain(t *testing.T) {
+	f := newFake(t)
+	f.results["getChatMember"] = []string{adminMember, leftMember}
+	f.batches = [][]string{{command(testGroup, "/tagme")}}
+	res := runLive(context.Background(), t, f, "", append([]string{"tag"}, groupArg()...)...)
+	mustContain(t, res.screen, "Then send the command again.")
+}
+
+func TestTheMembershipWaitSaysHowToLeaveIt(t *testing.T) {
+	f := newFake(t)
+	f.errors["getChatMember"] = "Bad Request: member not found"
+	s := newTestSession(t, f)
+	var out bytes.Buffer
+	s.cfg = testConfig(t, f, "s\n", &out)
+	s.lang = "en"
+	s.startInput(context.Background())
+	if err := s.ensureInGroup(context.Background(), memberID); err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, out.String(), "Could not check", "s and Enter to go on without it")
+	mustNotContain(t, out.String(), "is not in the group")
+}
+
+func TestJoinWithoutAQueryIDDoesNotAskForTheAccountBack(t *testing.T) {
+	f := newFake(t)
+	f.results["getChatMember"] = []string{adminMember, leftMember}
+	f.batches = [][]string{{joinRequest(testGroup, "")}}
+	res := runLive(context.Background(), t, f, yes(3), append([]string{"join"}, groupArg()...)...)
+	mustContain(t, res.screen, "No join request from it may be waiting")
+	mustNotContain(t, res.screen, "is not in the group")
 }

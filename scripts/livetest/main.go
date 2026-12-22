@@ -130,6 +130,10 @@ func run(ctx context.Context, args []string, cfg config) int {
 	case errors.Is(err, errStopped) || ctx.Err() != nil:
 		s.note("The test was stopped before the end.")
 		code = exitStopped
+	case errors.Is(err, errNothing):
+		s.say("timed_out")
+		s.note("The test stopped: nothing arrived from Telegram in time.")
+		code = exitFailed
 	case err != nil:
 		s.say("failed", inLang(err, lang))
 		s.noteUntrusted("The test failed: ", err.Error())

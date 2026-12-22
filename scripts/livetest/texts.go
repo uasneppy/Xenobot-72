@@ -89,11 +89,11 @@ The throwaway bot's token is read from the LIVETEST_TOKEN environment variable.`
 	},
 	"same_bot_env": {
 		"refusing to start: LIVETEST_TOKEN is the bot in BOT_TOKEN from the environment. This test changes group members and answers join requests, so it must never run on your real bot. Make a new throwaway bot with @BotFather",
-		"не запускаюся: LIVETEST_TOKEN — це той самий бот, що в BOT_TOKEN зі змінних середовища. Тест змінює учасників і відповідає на заявки, тому його не можна запускати на справжньому боті. Створіть новий тестовий бот у @BotFather",
+		"не запускаюся: LIVETEST_TOKEN — це токен того самого бота, що й у змінній середовища BOT_TOKEN. Тест змінює учасників і відповідає на заявки, тому його не можна запускати на справжньому боті. Створіть нового тестового бота в @BotFather",
 	},
 	"same_bot_file": {
 		"refusing to start: LIVETEST_TOKEN is the bot in BOT_TOKEN in %s. This test changes group members and answers join requests, so it must never run on your real bot. Make a new throwaway bot with @BotFather",
-		"не запускаюся: LIVETEST_TOKEN — це той самий бот, що в BOT_TOKEN у файлі %s. Тест змінює учасників і відповідає на заявки, тому його не можна запускати на справжньому боті. Створіть новий тестовий бот у @BotFather",
+		"не запускаюся: LIVETEST_TOKEN — це токен того самого бота, що й у BOT_TOKEN у файлі %s. Тест змінює учасників і відповідає на заявки, тому його не можна запускати на справжньому боті. Створіть нового тестового бота в @BotFather",
 	},
 	"env_unreadable": {
 		"refusing to start: cannot read %s to check it does not hold this bot",
@@ -129,8 +129,8 @@ The throwaway bot's token is read from the LIVETEST_TOKEN environment variable.`
 	},
 
 	// talking
-	"yn":          {"%s (y/n)", "%s (y — так, n — ні)"},
-	"yn_again":    {"Please type y or n and press Enter.", "Напишіть y (так) або n (ні) і натисніть Enter."},
+	"yn":          {"%s (y/n)", "%s (напишіть так або ні)"},
+	"yn_again":    {"Please type y or n and press Enter.", "Напишіть так або ні (чи y або n) і натисніть Enter."},
 	"free":        {"%s (a few words, no names; Enter to skip)", "%s (кілька слів, без імен; Enter — пропустити)"},
 	"enter":       {"Press Enter when you are ready.", "Натисніть Enter, коли будете готові."},
 	"step":        {"Step %d. %s", "Крок %d. %s"},
@@ -141,16 +141,26 @@ The throwaway bot's token is read from the LIVETEST_TOKEN environment variable.`
 	"in_use":      {"another program is using this bot, or the token is wrong", "цим ботом користується інша програма, або токен неправильний"},
 	"skipped":     {"Skipped.", "Пропущено."},
 	"error_line":  {"  Telegram: %s error: %s (%d ms)", "  Telegram: %s — помилка: %s (%d мс)"},
-	"ok_line":     {"  Telegram: %s ok (%d ms)", "  Telegram: %s — добре (%d мс)"},
+	"ok_line":     {"  Telegram: %s ok (%d ms)", "  Telegram: %s — успішно (%d мс)"},
 	"not_sent":    {"%s was not sent: the program only acts in the test group", "%s не надіслано: програма діє лише в тестовій групі"},
-	"failed":      {"The test could not go on: %v", "Тест не може тривати далі: %v"},
+	"failed":      {"The test could not go on: %v", "Тест не вдалося продовжити: %v"},
 	"no_report":   {"Could not write the report: %v", "Не вдалося записати звіт: %v"},
 	"report_path": {"The report is in this file. Send it back:\n%s", "Звіт у цьому файлі. Надішліть його:\n%s"},
 
 	// the second account
+	"send_again": {"Then send the command again.", "Потім надішліть команду ще раз."},
+	"go_without": {"(s and Enter to go on without it)", "(s і Enter — продовжити без нього)"},
+	"check_failed": {
+		"Could not check whether the second account is in the group.",
+		"Не вдалося перевірити, чи є другий акаунт у групі.",
+	},
+	"timed_out": {
+		"The test stopped: nothing arrived from Telegram in time.",
+		"Тест зупинено: від Telegram вчасно нічого не надійшло.",
+	},
 	"not_in_group": {
 		"The second account is not in the group. From the second account, open the invite link and ask to join, then accept it by hand. If the account is in \"Removed users\" (group settings), take it off that list first.",
-		"Другого акаунта немає в групі. З другого акаунта відкрийте посилання-запрошення й подайте заявку, а потім прийміть її вручну. Якщо акаунт є в списку «Видалені користувачі» (налаштування групи), спершу приберіть його звідти.",
+		"Другого акаунта немає в групі. З другого акаунта відкрийте посилання-запрошення й подайте заявку, а потім прийміть її вручну. Якщо акаунт є у списку «Видалені користувачі» (налаштування групи), спершу приберіть його звідти.",
 	},
 	"is_admin": {
 		"That account is an admin. Use an account that is not an admin.",
@@ -164,8 +174,8 @@ The throwaway bot's token is read from the LIVETEST_TOKEN environment variable.`
 
 	// join
 	"join_need": {
-		"You need: the second account is NOT in the group, and an invite link with \"Request admin approval\" on.",
-		"Потрібно: другого акаунта НЕМАЄ в групі, а в посилання-запрошення увімкнено схвалення адміністратором.",
+		"You need: the second account is NOT in the group, and an invite link with \"Request admin approval\" on. No join request from it may be waiting: if one is, accept or decline it by hand.",
+		"Потрібно: другого акаунта НЕМАЄ в групі, а в посиланні-запрошенні увімкнено схвалення адміністратором. Від нього не має бути заявки, що чекає: якщо є, прийміть або відхиліть її вручну.",
 	},
 	"join_step": {
 		"Test: %s. If the second account is in the group, it must leave the group itself (do NOT remove it: removing bans it; if you did, take it off \"Removed users\" in the group settings). Then, from the second account, open the invite link and ask to join.",
@@ -179,17 +189,17 @@ The throwaway bot's token is read from the LIVETEST_TOKEN environment variable.`
 	"no_request":   {"No join request arrived. Going on to the next case.", "Заявка не надійшла. Переходжу до наступної перевірки."},
 	"no_query": {
 		"The request arrived, but with no query_id, so the bot cannot screen it. The bot must be chosen to process join requests: look in the group settings (join requests or invite links) and in the bot's settings in @BotFather. Then run this test again.",
-		"Заявка надійшла, але без query_id, тому бот не може її перевіряти. Бота треба призначити обробляти заявки на вступ: пошукайте це в налаштуваннях групи (заявки або посилання-запрошення) та в налаштуваннях бота в @BotFather. Потім запустіть тест ще раз.",
+		"Заявка надійшла, але без query_id, тому бот не може її перевіряти. Боту треба доручити обробляти заявки на вступ: пошукайте це в налаштуваннях групи (заявки або посилання-запрошення) та в налаштуваннях бота в @BotFather. Потім запустіть тест ще раз.",
 	},
 	"by_hand": {
 		"Accept or decline the waiting request by hand, so the account can ask again.",
 		"Прийміть або відхиліть заявку вручну, щоб акаунт міг подати нову.",
 	},
-	"late_wait":  {"Waiting %s before answering, on purpose. Telegram's limit is 10 seconds.", "Навмисно чекаю %s перед відповіддю. Ліміт Telegram — 10 секунд."},
+	"late_wait":  {"Waiting %d s before answering, on purpose. Telegram's limit is 10 seconds.", "Навмисно чекаю %d с перед відповіддю. Ліміт Telegram — 10 секунд."},
 	"q_opened":   {"Did a page open on the second account?", "Чи відкрилася сторінка в другому акаунті?"},
 	"q_how":      {"How did the page appear (by itself, after a button, not at all)?", "Як з'явилася сторінка (сама, після кнопки, ніяк)?"},
 	"close_page": {"Close the page. The program then lets the person in.", "Закрийте сторінку. Після цього програма впустить людину."},
-	"q_member":   {"Is the second account in the group now?", "Чи є другий акаунт у групі зараз?"},
+	"q_member":   {"Is the second account in the group now?", "Чи другий акаунт тепер у групі?"},
 	"q_saw":      {"What did the second account see?", "Що побачив другий акаунт?"},
 	"q_waiting":  {"Do you, as an admin, see the request waiting for a decision?", "Чи бачите ви як адмін, що заявка чекає на рішення?"},
 
@@ -204,32 +214,32 @@ The throwaway bot's token is read from the LIVETEST_TOKEN environment variable.`
 	"q_tag_gone": {"Is the tag gone?", "Чи зник тег?"},
 	"tag_byhand": {
 		"The bot sets its tag again. Then you, as an admin, change that member's tag BY HAND to a different word (not a name).",
-		"Бот знову ставить свій тег. Потім ви як адмін змініть тег цього учасника ВРУЧНУ на інше слово (не ім'я).",
+		"Бот знову ставить свій тег. Потім як адмін змініть тег цього учасника ВРУЧНУ на інше слово (не ім'я).",
 	},
-	"q_could":   {"Did the app let you change the tag by hand?", "Чи дав застосунок змінити тег вручну?"},
+	"q_could":   {"Did the app let you change the tag by hand?", "Чи дозволив застосунок змінити тег вручну?"},
 	"tag_over":  {"The bot now tries to replace the tag you set by hand.", "Тепер бот пробує замінити тег, який ви поставили вручну."},
-	"q_tag_now": {"What tag does the member have now: yours, the bot's (lt-again), or none?", "Який тег в учасника зараз: ваш, ботів (lt-again) чи ніякого?"},
-	"read_back": {"  Read back: the tag is %s.", "  Прочитано назад: тег %s."},
+	"q_tag_now": {"What tag does the member have now: yours, the bot's (lt-again), or none?", "Який тег тепер в учасника: ваш, поставлений ботом (lt-again), чи тега немає?"},
+	"read_back": {"  Read back: the tag is %s.", "  Перевірка: тег %s."},
 
 	// ephemeral
 	"eph_need": {
-		"You need: the first account (you) and the second account, both looking at the test group. The second account must be logged in on ONE phone only: no computer, tablet or second phone.",
-		"Потрібно: перший акаунт (ваш) і другий, обидва відкрили тестову групу. У другий акаунт треба увійти ЛИШЕ на одному телефоні: без комп'ютера, планшета чи другого телефона.",
+		"You need: the first account (you) and the second account, both looking at the test group. The second account must be logged in on ONE phone only: no computer, tablet or second phone. In airplane mode, Wi-Fi must be off too.",
+		"Потрібно: перший акаунт (ваш) і другий, на обох відкрита тестова група. У другий акаунт треба увійти ЛИШЕ на одному телефоні: без комп'ютера, планшета чи другого телефона. У режимі польоту Wi-Fi теж має бути вимкнений.",
 	},
 	"here_step": {
 		"From the second account (an ordinary member of the group), send /here in the test group.",
 		"З другого акаунта (звичайного учасника групи) надішліть /here в тестову групу.",
 	},
 	"mode_online":  {"Keep the second account online.", "Другий акаунт має бути в мережі."},
-	"mode_offline": {"This is the offline test: be ready to switch on airplane mode on the second phone right after you do it.", "Це перевірка без мережі: щойно зробите це, увімкніть на другому телефоні режим польоту."},
+	"mode_offline": {"This is the offline test: be ready to switch on airplane mode on the second phone right after you do it.", "Це перевірка без мережі: після надсилання будьте готові увімкнути режим польоту на другому телефоні."},
 	"send_step":    {"From the second account, send /%s in the test group. %s", "З другого акаунта надішліть /%s у тестову групу. %s"},
 	"press_step":   {"From the second account, press the button \"%s\" under the bot's message. %s", "З другого акаунта натисніть кнопку «%s» під повідомленням бота. %s"},
 	"press_msg":    {"Live test: press the button.", "Тест: натисніть кнопку."},
-	"press_btn":    {"Show me", "Покажи"},
+	"press_btn":    {"Show me", "Показати"},
 	"no_button":    {"The button message could not be sent, so the button cases are skipped.", "Повідомлення з кнопкою не вдалося надіслати, тому перевірки з кнопкою пропущено."},
 	"private_msg":  {"Only you can see this. Live test.", "Це бачите тільки ви. Тест."},
 	"changed_msg":  {"Changed. Live test.", "Змінено. Тест."},
-	"go_offline":   {"Switch on airplane mode on the second phone NOW. The message is sent in %s.", "Увімкніть режим польоту на другому телефоні ЗАРАЗ. Повідомлення піде через %s."},
+	"go_offline":   {"Switch on airplane mode on the second phone NOW. The message is sent in %d s.", "Увімкніть режим польоту на другому телефоні ЗАРАЗ. Повідомлення піде через %d с."},
 	"offline_on":   {"Switch airplane mode ON again on the second phone.", "Знову УВІМКНІТЬ режим польоту на другому телефоні."},
 	"offline_off":  {"Switch airplane mode off on the second phone and wait a few seconds.", "Вимкніть режим польоту на другому телефоні й зачекайте кілька секунд."},
 	"nothing":      {"Nothing arrived. Going on to the next case.", "Нічого не надійшло. Переходжу до наступної перевірки."},
@@ -239,5 +249,5 @@ The throwaway bot's token is read from the LIVETEST_TOKEN environment variable.`
 	"q_first_sees": {"Does the FIRST account (you) see that message?", "Чи бачить це повідомлення ПЕРШИЙ акаунт (ви)?"},
 	"q_changed":    {"Does the message now say \"%s\"?", "Чи тепер у повідомленні написано «%s»?"},
 	"q_gone":       {"Is the message gone from the second account?", "Чи зникло повідомлення в другому акаунті?"},
-	"q_odd":        {"Anything odd here (a second copy, a notification, a late arrival)?", "Щось дивне (друга копія, сповіщення, запізнення)?"},
+	"q_odd":        {"Anything odd here (a second copy, a notification, a late arrival)?", "Чи було щось дивне (друга копія, сповіщення, запізнення)?"},
 }

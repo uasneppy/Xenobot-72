@@ -200,7 +200,7 @@ func (s *session) line(ctx context.Context) (string, error) {
 
 func isSkip(line string) bool {
 	switch strings.ToLower(line) {
-	case "s", "п":
+	case "s", "і", "п": // "і" is the s key of a Ukrainian keyboard
 		return true
 	}
 	return false
@@ -242,9 +242,10 @@ func (s *session) yesNo(ctx context.Context, question string) (bool, error) {
 			return false, err
 		}
 		switch strings.ToLower(text) {
-		case "y", "yes", "т", "так", "д", "да":
+		// Whole words only: on a Ukrainian keyboard the y key types "н" and n types "т".
+		case "y", "yes", "так", "да":
 			return true, nil
-		case "n", "no", "н", "ні", "нет":
+		case "n", "no", "ні", "нет":
 			return false, nil
 		}
 		s.say("yn_again")
@@ -467,6 +468,7 @@ func (s *session) secondAccount(ctx context.Context, command string) (*gotgbot.M
 			s.second = msg.From.Id
 			return msg, m, nil
 		}
+		s.say("send_again")
 	}
 }
 
@@ -474,12 +476,18 @@ func (s *session) secondAccount(ctx context.Context, command string) (*gotgbot.M
 // the person types s.
 func (s *session) ensureInGroup(ctx context.Context, userID int64) error {
 	for {
-		if m, err := s.member(ctx, userID); err == nil && inGroup(m) {
+		m, err := s.member(ctx, userID)
+		switch {
+		case err != nil:
+			s.say("check_failed")
+		case inGroup(m):
 			s.say("in_group")
 			s.note("The second account is in the group.")
 			return nil
+		default:
+			s.say("not_in_group")
 		}
-		s.say("not_in_group")
+		s.say("go_without")
 		typed, err := s.pressEnter(ctx)
 		if err != nil || isSkip(typed) {
 			s.note("The second account was not put back into the group.")

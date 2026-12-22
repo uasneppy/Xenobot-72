@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 )
@@ -156,7 +157,7 @@ func (s *session) ephemeralOnce(ctx context.Context, c ephemeralCase) error {
 		return err
 	}
 	if c.offline {
-		s.say("go_offline", s.cfg.offlineDelay)
+		s.say("go_offline", int(s.cfg.offlineDelay/time.Second))
 		s.note("The second account is offline; sending after %s.", s.cfg.offlineDelay)
 		if err := pause(ctx, s.cfg.offlineDelay); err != nil {
 			return err

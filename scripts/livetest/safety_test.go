@@ -167,3 +167,32 @@ func TestUkrainianByDefault(t *testing.T) {
 	run(context.Background(), nil, config{out: &usage})
 	mustContain(t, usage.String(), texts["usage"].uk)
 }
+
+// On a Ukrainian keyboard the y key types "н" and the n key types "т", so a
+// single letter of those must never count as an answer.
+func TestOnlyUnambiguousWordsAnswerYesOrNo(t *testing.T) {
+	for input, want := range map[string]bool{
+		"н\nт\nд\ny\n": true, "н\nyes\n": true, "Так\n": true, "да\n": true,
+		"т\nд\nn\n": false, "т\nno\n": false, "Ні\n": false, "нет\n": false,
+	} {
+		var out bytes.Buffer
+		cfg := testConfig(t, newFake(t), input, &out)
+		s, err := newSession(testToken, testGroup, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.startInput(context.Background())
+		got, err := s.yesNo(context.Background(), "?")
+		if err != nil || got != want {
+			t.Errorf("%q: got %t, %v; want %t\n%s", input, got, err, want, out.String())
+		}
+	}
+}
+
+func TestTheSkipKeyOnAUkrainianKeyboard(t *testing.T) {
+	for _, line := range []string{"s", "S", "і", "І", "п"} {
+		if !isSkip(line) {
+			t.Errorf("%q does not skip", line)
+		}
+	}
+}

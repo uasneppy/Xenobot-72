@@ -18,7 +18,7 @@ The program speaks Ukrainian. Add `-lang en` to a command for English; the comma
 ## What you need
 
 - Two Telegram accounts. The **first** is yours, and it is the group owner. The **second** is another account.
-  Log in to the second account on **one phone only** (no computer, tablet or second phone). The phone needs airplane mode.
+  Log in to the second account on **one phone only** (no computer, tablet or second phone). The phone needs airplane mode, with Wi-Fi off too while it is on.
 - A new, empty test group.
 - A new test bot.
 - A computer with this project's folder. If you do not have it: on the project's GitHub page choose the branch you were
@@ -36,6 +36,7 @@ The program speaks Ukrainian. Add `-lang en` to a command for English; the comma
 2. In the group settings, set **Chat history for new members** to **Visible**.
 3. Make the bot an admin. Turn on **Invite users via link** and **Manage tags** (the name may differ a little).
 4. Create an invite link with **Request admin approval** turned on. You need it for `join`.
+   Send this link to the second account in a private message.
 5. For `join`, the bot must also be chosen to **process join requests**.
    Look for this in the group settings (join requests or invite links) and in the bot's settings in @BotFather.
    We could not check the exact menu names. The program tells you if this is not done.
@@ -57,7 +58,8 @@ Use **one** of the two ways.
 
 Now open a terminal in the project folder (the one that has `go.mod` in it):
 
-- **Windows:** right-click the folder and choose **Open in Terminal**.
+- **Windows 11:** right-click the folder and choose **Open in Terminal**.
+- **Windows 10:** hold **Shift**, right-click the folder and choose **Open PowerShell window here**.
 - **macOS:** open **Terminal**, type `cd ` (with a space), drag the folder into the window, press Enter.
 - **Linux:** right-click inside the folder and choose **Open in Terminal**.
 
@@ -162,10 +164,10 @@ The files have no token and no names, only ID numbers. Please look through them 
 ## Що потрібно
 
 - Два акаунти Telegram. **Перший** — ваш, він власник групи. **Другий** — будь-який інший.
-  У другий акаунт увійдіть **лише на одному телефоні** (без комп'ютера, планшета чи другого телефона). У телефоні має бути режим польоту.
+  У другий акаунт увійдіть **лише на одному телефоні** (без комп'ютера, планшета чи другого телефона). На телефоні має бути режим польоту. У режимі польоту Wi-Fi теж має бути вимкнений.
 - Нова порожня тестова група.
 - Новий тестовий бот.
-- Комп'ютер із папкою цього проєкту. Якщо її немає: на сторінці проєкту в GitHub виберіть гілку, яку вам назвали,
+- Комп'ютер із папкою цього проєкту. Якщо її немає: на сторінці проєкту на GitHub виберіть гілку, яку вам назвали,
   натисніть **Code**, потім **Download ZIP** і розпакуйте архів. Якщо папку вам надіслали, користуйтеся нею.
 
 ## 1. Створіть тестового бота
@@ -180,6 +182,7 @@ The files have no token and no names, only ID numbers. Please look through them 
 2. У налаштуваннях групи зробіть **історію чату видимою** для нових учасників.
 3. Зробіть бота адміном. Увімкніть права **запрошувати за посиланням** і **керувати тегами** (назви можуть трохи відрізнятися).
 4. Створіть посилання-запрошення з увімкненим **схваленням адміністратором**. Воно потрібне для `join`.
+   Надішліть це посилання другому акаунту в особисті повідомлення.
 5. Для `join` бота також треба призначити **обробляти заявки на вступ**.
    Пошукайте це в налаштуваннях групи (заявки на вступ або посилання-запрошення) та в налаштуваннях бота в @BotFather.
    Точних назв меню ми перевірити не могли. Якщо цього не зроблено, програма скаже.
@@ -201,7 +204,8 @@ The files have no token and no names, only ID numbers. Please look through them 
 
 Тепер відкрийте термінал у папці проєкту (у тій, де лежить файл `go.mod`):
 
-- **Windows:** клацніть папку правою кнопкою й виберіть **Відкрити в Терміналі**.
+- **Windows 11:** клацніть папку правою кнопкою й виберіть **Відкрити в Терміналі**.
+- **Windows 10:** утримуючи **Shift**, клацніть папку правою кнопкою й виберіть **Відкрити вікно PowerShell тут**.
 - **macOS:** відкрийте **Термінал**, введіть `cd ` (з пробілом), перетягніть папку у вікно й натисніть Enter.
 - **Linux:** клацніть правою кнопкою всередині папки й виберіть **Відкрити в терміналі**.
 
@@ -226,9 +230,9 @@ $env:LIVETEST_TOKEN = Read-Host "token"
 ## 6. Запустіть тести
 
 Запускайте по одному.
-Спершу програма питає: «Це ваш тестовий бот — @name?» Відповідайте `y`, лише якщо це тестовий бот.
+Спершу програма питає: «Це ваш тестовий бот — @name?» Відповідайте «так», лише якщо це тестовий бот.
 
-Для `join` другого акаунта **не має бути** в групі. Щоб його там не було, він **сам виходить** із групи.
+Для `join` другого акаунта **не має бути** в групі. Якщо він уже там, нехай **сам вийде** з групи.
 Не видаляйте його: видалення банить. Якщо вже видалили, приберіть його зі списку **«Видалені користувачі»** в налаштуваннях групи.
 Для `tag` і `ephemeral` другий акаунт **має бути** в групі.
 
@@ -272,12 +276,12 @@ go run ./scripts/livetest join -group -1001234567890 -url https://example.org
 ## Під час роботи
 
 - Прочитайте крок і виконайте його. Потім відповідайте.
-- Відповідайте `y` або `т` (так), `n` або `н` (ні) і натискайте Enter.
+- Відповідайте `так` або `ні` (чи `y` або `n`) і натискайте Enter.
 - Не пишіть у відповідях імен людей.
 - Коли програма пише «Чекаю...», введіть `s` і натисніть Enter, щоб пропустити цей крок.
 - **Ctrl+C** зупиняє програму. Вона прибере за собою й усе одно запише звіт.
 - В офлайн-частині `ephemeral` у вас є 10 секунд, щоб увімкнути режим польоту на другому телефоні.
-  Коли програма скаже, вимкніть його.
+  Коли програма скаже, вимкніть режим польоту.
 - Якщо на заявку не вдалося відповісти, прийміть або відхиліть її вручну й натисніть Enter.
 
 ## Що надіслати назад
