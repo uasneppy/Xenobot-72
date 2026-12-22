@@ -16,8 +16,8 @@ import (
 
 // Texts kept to improve the AI spam filter (Phase 53, P53-04): while a group's Help improve switch is
 // on, a decision of an admin keeps the text for spamLabelledLife under the label good or bad, with
-// user IDs, @names and phone numbers removed first. The sender is never stored with it; first names
-// written in the text are not looked for.
+// user IDs, @names and phone numbers removed first; first names written in the text are not looked
+// for. The text stays tied to its record, which names the member; the export names nobody.
 
 const spamLabelledLife = 90 * 24 * time.Hour
 

@@ -654,42 +654,31 @@ purges_help_msg: "*Solo administrador:*
   - Eliminar todos los mensajes desde el mensaje respondido, hasta ahora.
 
   -> `/purge`"
-reports_help_msg:
-  "Todos somos personas ocupadas que no tenemos tiempo para monitorear nuestros grupos
-  24/7. ¿Pero cómo reaccionas si alguien en tu grupo está haciendo spam?
-
+reports_help_msg: |-
+  Todos somos personas ocupadas que no tenemos tiempo para monitorear nuestros grupos 24/7. ¿Pero cómo reaccionas si alguien en tu grupo está haciendo spam?
 
   × /report `<razón>`: responder a un mensaje para reportarlo a los administradores.
-
   - @admin: igual que /report pero no es un comando.
 
-
   *Solo Administradores:*
-
   × /reports `<on/off/yes/no>`: cambiar configuración de reporte, o ver estado actual.
-
   - Si se hace en PM, cambia tu estado.
-
   - Si en un grupo, cambia el estado de ese grupo.
-
   • /reports <code>ping &lt;1-5&gt;</code> — cuántas personas distintas deben reportar un mensaje para que mencione a los admins.
-
   × /reports `block` (solo vía respuesta): Bloquear a un usuario de usar /report o @admin.
-
   × /reports `unblock` (solo vía respuesta): Desbloquear a un usuario de usar /report o @admin.
+  × /reports `showblocklist`: Verificar todos los usuarios bloqueados que no pueden usar /report o @admin.
 
-  × /reports `showblocklist`: Verificar todos los usuarios bloqueados que no pueden usar /report o
-  @admin.
+  Para reportar a un usuario, simplemente responde a su mensaje con @admin o /report; Xenobot-72 entonces responderá con un mensaje indicando que los administradores han sido notificados.
+  DEBES responder a un mensaje para reportar a un usuario; ¡no puedes usar @admin para etiquetar administradores sin razón!
 
+  *Tarjetas de reporte:*
+  • Una tarjeta por mensaje reportado, con cuántas personas lo reportaron. Menciono a los admins una vez, cuando son tantas como indica /reports <code>ping</code> (1 por defecto).
+  • Un miembro puede reportar 3 veces cada 10 minutos.
+  • Botones: <b>Silenciar 1h</b>, <b>Advertir</b>, <b>Expulsar</b>, <b>Banear</b> y <b>Eliminar Mensaje</b> hacen eso, para admins con ese permiso; <b>Historial</b> te muestra solo a ti el historial del miembro; <b>Marcar Resuelto</b> cierra la tarjeta.
+  • Los reportes se borran 90 días después de cerrarse o, si nadie los cierra, de crearse.
 
-  Para reportar a un usuario, simplemente responde a su mensaje con @admin o /report; Xenobot-72
-  entonces responderá con un mensaje indicando que los administradores han sido notificados.
-
-  DEBES responder a un mensaje para reportar a un usuario; ¡no puedes usar @admin para etiquetar
-  administradores sin razón!
-
-
-  *NOTA:* Ninguno de estos se activará si es usado por administradores."
+  *NOTA:* Ninguno de estos se activará si es usado por administradores.
 rules_help_msg:
   "Cada chat funciona con diferentes reglas; ¡este módulo ayudará a hacer
   esas reglas más claras!
@@ -1790,7 +1779,7 @@ aispam_help_msg: |
 
   × /aispam: Muestra si el filtro está activo y exactamente qué se envía al modelo.
 
-  × /aispam <code>&lt;on/off/practice&gt;</code>: Activa o desactiva el filtro en este chat, o lo pone a prueba: <code>practice</code> no elimina nada y publica en el canal de registro lo que habría eliminado, con los botones <b>Correcto</b> y <b>No es spam</b>.
+  × /aispam <code>&lt;on/off/practice&gt;</code>: Activa o desactiva el filtro en este chat, o lo pone a prueba: <code>practice</code> no elimina nada y publica en el canal de registro lo que habría eliminado, con los botones <b>Correcto</b> y <b>No es spam</b>. Requiere un canal de registro con la categoría de acciones automáticas activada.
 
   × /spam: Como respuesta, elimina un mensaje que el filtro dejó pasar; con el filtro activado, el mismo texto se elimina después al instante. Para admins que pueden restringir miembros.
 
@@ -1798,9 +1787,12 @@ aispam_help_msg: |
   El filtro está desactivado en todos los chats hasta que un administrador lo active, y requiere que el operador del bot haya configurado una clave de API.
 
 
+  <b>Qué se guarda:</b>
+  El texto de un mensaje eliminado se guarda 7 días para que los admins del grupo revisen la decisión. /forgetme no lo borra en ese plazo.
+
   <b>Ayudar a mejorar el filtro de spam:</b>
 
-  × Un interruptor de la página de spam de IA de /settings, desactivado por defecto y solo para el propietario del grupo. Activado, los mensajes marcados se guardan 90 días sin el remitente, y mi desarrollador puede leerlos. Se quitan los nombres de usuario, los ID y los teléfonos, y de los enlaces queda solo el sitio; los nombres escritos en el texto permanecen.
+  × Un interruptor de la página de spam de IA de /settings, desactivado por defecto y solo para el propietario del grupo. Activado, los mensajes marcados se guardan 90 días, también después de /forgetme, y mi desarrollador puede leerlos. La copia que lee el desarrollador no lleva remitente, grupo ni fecha. Se quitan los nombres de usuario, los ID y los teléfonos, y de los enlaces queda solo el sitio; los nombres escritos en el texto permanecen. Al desactivarlo se borran.
 aispam_status_enabled: "El filtro de spam con IA está <b>activado</b> en este chat."
 aispam_status_disabled: "El filtro de spam con IA está <b>desactivado</b> en este chat. Actívalo con <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ No disponible: el operador del bot no ha configurado una clave de API, así que no se está revisando ningún mensaje."
@@ -3653,7 +3645,7 @@ settings_as_line_pictures: "Borrar imágenes spam: {state}"
 settings_as_practice_needs_log: "La práctica necesita un canal de registro con la categoría de acciones automáticas activada."
 settings_as_practice_no_log: "La práctica no está revisando nada: vincula un canal de registro y activa su categoría de acciones automáticas."
 settings_as_line_week: "Últimos 7 días: {deleted} borrados, {corrected} marcados como no spam, {practice} se habrían borrado."
-settings_as_improve_text: "<b>Ayudar a mejorar el filtro de spam</b>: los mensajes que marque un administrador se guardan 90 días sin el remitente, y el desarrollador del bot puede leerlos. Se quitan los ID, los @nombres y los teléfonos, no los nombres de pila del texto. Al desactivarlo se borran enseguida. Solo lo cambia el propietario."
+settings_as_improve_text: "<b>Ayudar a mejorar el filtro</b>: los mensajes marcados se guardan 90 días; el desarrollador del bot lee copias sin remitente, grupo ni fecha. Se quitan ID, @nombres y teléfonos, no los nombres de pila. Al desactivarlo se borran. Solo el propietario."
 settings_as_line_improve: "Ayudar a mejorar el filtro: {state}"
 settings_as_line_mode: "Modo: {state}"
 settings_btn_as_pictures: "{state} Borrar imágenes spam"

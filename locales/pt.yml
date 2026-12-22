@@ -641,42 +641,31 @@ purges_help_msg: "*Apenas Admin:*
   - Delete todas as mensagens da mensagem respondida até agora.
 
   -> `/purge`"
-reports_help_msg:
-  "Somos todos pessoas ocupadas que não têm tempo para monitorar nossos grupos
-  24/7. Mas como você reage se alguém em seu grupo estiver fazendo spam?
-
+reports_help_msg: |-
+  Somos todos pessoas ocupadas que não têm tempo para monitorar nossos grupos 24/7. Mas como você reage se alguém em seu grupo estiver fazendo spam?
 
   × /report `<motivo>`: responda a uma mensagem para reportá-la aos admins.
-
   - @admin: mesmo que /report mas não é um comando.
 
-
   *Apenas Admins:*
-
   × /reports `<on/off/yes/no>`: muda configuração de report, ou vê status atual.
-
   - Se feito no PM, alterna seu status.
-
   - Se em um grupo, alterna o status daquele grupo.
-
   • /reports <code>ping &lt;1-5&gt;</code> — quantas pessoas diferentes precisam reportar uma mensagem para eu mencionar os admins.
-
   × /reports `block` (apenas via reply): Bloqueia um usuário de usar /report ou @admin.
-
   × /reports `unblock` (apenas via reply): Desbloqueia um usuário de usar /report ou @admin.
+  × /reports `showblocklist`: Verifica todos os usuários bloqueados que não podem usar /report ou @admin.
 
-  × /reports `showblocklist`: Verifica todos os usuários bloqueados que não podem usar /report ou
-  @admin.
+  Para reportar um usuário, simplesmente responda à mensagem dele com @admin ou /report; Xenobot-72 responderá com uma mensagem afirmando que os admins foram notificados.
+  Você DEVE responder a uma mensagem para reportar um usuário; não pode simplesmente usar @admin para marcar admins sem motivo!
 
+  *Cartões de denúncia:*
+  • Um cartão por mensagem reportada, com quantas pessoas a reportaram. Menciono os admins uma vez, quando forem tantas quanto em /reports <code>ping</code> (1 por padrão).
+  • Um membro pode reportar 3 vezes em 10 minutos.
+  • Botões: <b>Silenciar 1h</b>, <b>Advertir</b>, <b>Expulsar</b>, <b>Banir</b> e <b>Deletar Mensagem</b> fazem isso, para admins com essa permissão; <b>Histórico</b> mostra só a você o registro do membro; <b>Marcar Resolvido</b> fecha o cartão.
+  • Os reports são apagados 90 dias depois de fechados ou, se ninguém os fechar, de criados.
 
-  Para reportar um usuário, simplesmente responda à mensagem dele com @admin ou /report; Xenobot-72
-  responderá com uma mensagem afirmando que os admins foram notificados.
-
-  Você DEVE responder a uma mensagem para reportar um usuário; não pode simplesmente usar @admin para marcar
-  admins sem motivo!
-
-
-  *NOTA:* Nenhum destes será acionado se usado por admins."
+  *NOTA:* Nenhum destes será acionado se usado por admins.
 rules_help_msg:
   "Todo chat funciona com regras diferentes; este módulo ajudará a tornar
   essas regras mais claras!
@@ -1775,7 +1764,7 @@ aispam_help_msg: |
 
   × /aispam: Mostra se o filtro está ativo e exatamente o que é enviado ao modelo.
 
-  × /aispam <code>&lt;on/off/practice&gt;</code>: Ativa ou desativa o filtro neste chat, ou o testa: <code>practice</code> não apaga nada e publica no canal de log o que teria apagado, com os botões <b>Certo</b> e <b>Não é spam</b>.
+  × /aispam <code>&lt;on/off/practice&gt;</code>: Ativa ou desativa o filtro neste chat, ou o testa: <code>practice</code> não apaga nada e publica no canal de log o que teria apagado, com os botões <b>Certo</b> e <b>Não é spam</b>. É preciso um canal de log com a categoria de ações automáticas ligada.
 
   × /spam: Como resposta, apaga uma mensagem que o filtro deixou passar; com o filtro ligado, o mesmo texto passa a ser apagado na hora. Para admins que podem restringir membros.
 
@@ -1783,9 +1772,12 @@ aispam_help_msg: |
   O filtro fica desativado em todos os chats até um administrador ativá-lo, e exige que o operador do bot tenha configurado uma chave de API.
 
 
+  <b>O que é guardado:</b>
+  O texto de uma mensagem apagada é guardado por 7 dias para os admins do grupo conferirem a decisão. /forgetme não o apaga nesse prazo.
+
   <b>Ajudar a melhorar o filtro de spam:</b>
 
-  × Uma chave na página de spam com IA em /settings, desligada por padrão e só para o dono do grupo. Ligada, as mensagens marcadas são guardadas por 90 dias sem o remetente, e meu desenvolvedor pode lê-las. Nomes de usuário, IDs e telefones são removidos e dos links fica só o site; nomes escritos no texto permanecem.
+  × Uma chave na página de spam com IA em /settings, desligada por padrão e só para o dono do grupo. Ligada, as mensagens marcadas são guardadas por 90 dias, mesmo depois de /forgetme, e meu desenvolvedor pode lê-las. A cópia que o desenvolvedor lê não traz remetente, grupo nem data. Nomes de usuário, IDs e telefones são removidos e dos links fica só o site; nomes escritos no texto permanecem. Desligar apaga esses textos.
 aispam_status_enabled: "O filtro de spam com IA está <b>ativado</b> neste chat."
 aispam_status_disabled: "O filtro de spam com IA está <b>desativado</b> neste chat. Ative-o com <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Indisponível: o operador do bot não configurou uma chave de API, então nenhuma mensagem está sendo avaliada."
@@ -3639,7 +3631,7 @@ settings_as_line_pictures: "Apagar imagens de spam: {state}"
 settings_as_practice_needs_log: "O treino precisa de um canal de registro com a categoria de ações automáticas ativada."
 settings_as_practice_no_log: "O treino não está verificando nada: vincule um canal de registro e ative a categoria de ações automáticas."
 settings_as_line_week: "Últimos 7 dias: {deleted} apagadas, {corrected} marcadas como não spam, {practice} teriam sido apagadas."
-settings_as_improve_text: "<b>Ajudar a melhorar o filtro de spam</b>: mensagens marcadas por um admin ficam 90 dias sem o remetente, e o desenvolvedor do bot pode lê-las. IDs, @nomes e telefones são removidos, os primeiros nomes no texto não. Desativar apaga na hora os textos guardados. Só o dono do grupo altera isso."
+settings_as_improve_text: "<b>Ajudar a melhorar o filtro</b>: as mensagens marcadas são guardadas por 90 dias; o desenvolvedor do bot lê cópias sem remetente, grupo nem data. IDs, @nomes e telefones são removidos, primeiros nomes não. Desligar os apaga. Só o dono."
 settings_as_line_improve: "Ajudar a melhorar o filtro: {state}"
 settings_as_line_mode: "Modo: {state}"
 settings_btn_as_pictures: "{state} Apagar imagens spam"

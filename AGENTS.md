@@ -9017,6 +9017,11 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   real dispatcher with Telegram and both providers faked: the owner presses **Catch disguised words** and **Delete spam
   pictures**, then one row per case for the blacklist and the AI filter (new, edited, edited with no change, album, external
   quote, admin, approved member, channel, two replicas), plus Redis down and a new member's spam picture.
+- Phase 53 (**Corrections, Practice and Reports**): `TestPhase53EndToEnd` and `TestPhase53Privacy` (`phase53_e2e_test.go`)
+  drive corrections, practice, `/spam`, report cards and the export through the real dispatcher. No member text or name and no
+  admin's name may reach a log line (never log a whole user row) or `/why`; an export line is text, label and language. The
+  help of AI spam and Reports and the aispam and reports docs pages state what is kept, how long and who reads it: change
+  them with the lifetimes (`modevidence.Life`, `spamLabelledLife`, `spammarks.Lifetime`, the report sweep, `reportLimit`).
 
 ## Commits
 

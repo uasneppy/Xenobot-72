@@ -1394,6 +1394,12 @@ reports_help_msg: |
   pour taguer les admins sans raison !
 
 
+  *Cartes de signalement :*
+  • Une carte par message signalé, avec le nombre de personnes qui l'ont signalé. Je mentionne les admins une fois, quand ce nombre atteint /reports <code>ping</code> (1 par défaut).
+  • Un membre peut signaler 3 fois en 10 minutes.
+  • Boutons : <b>Muet 1h</b>, <b>Avertir</b>, <b>Expulser</b>, <b>Bannir</b> et <b>Supprimer le message</b> font cela, pour les admins ayant ce droit ; <b>Historique</b> ne montre qu'à vous le dossier du membre ; <b>Marquer comme résolu</b> ferme la carte.
+  • Les signalements sont supprimés 90 jours après leur fermeture ou, s'ils ne sont pas fermés, après leur envoi.
+
   *NOTE :* Aucun de ces deux ne se déclenchera s'il est utilisé par des admins.
 reports_reply_to_report: Vous devez répondre à un message pour le signaler.
 reports_expose_yourself: Vous devez d'abord vous exposer !
@@ -1637,7 +1643,7 @@ aispam_help_msg: |
 
   × /aispam : Indique si le filtre est actif et exactement ce qui est envoyé au modèle.
 
-  × /aispam <code>&lt;on/off/practice&gt;</code> : Active ou désactive le filtre pour ce chat.
+  × /aispam <code>&lt;on/off/practice&gt;</code> : Active ou désactive le filtre pour ce chat, ou le met à l'essai : <code>practice</code> ne supprime rien et publie dans le salon de journal ce qui aurait été supprimé, avec les boutons <b>Correct</b> et <b>Pas un spam</b>. Il faut un salon de journal avec la catégorie des actions automatiques activée.
 
   × /spam : En réponse, supprime un message que le filtre a manqué ; filtre activé, le même texte est ensuite supprimé aussitôt. Pour les admins pouvant restreindre des membres.
 
@@ -1645,9 +1651,12 @@ aispam_help_msg: |
   Le filtre est désactivé dans tous les chats tant qu'un administrateur ne l'active pas, et nécessite que l'opérateur du bot ait configuré une clé d'API.
 
 
+  <b>Ce qui est conservé :</b>
+  Le texte d'un message supprimé est conservé 7 jours pour que les admins du groupe puissent vérifier la décision. /forgetme ne l'efface pas pendant ce délai.
+
   <b>Aider à améliorer le filtre anti-spam :</b>
 
-  × Un réglage de la page du spam IA dans /settings, désactivé par défaut et réservé au propriétaire du groupe. Activé, les messages marqués sont conservés 90 jours sans l'expéditeur, et mon développeur peut les lire. Les noms d'utilisateur, les ID et les numéros de téléphone sont retirés et il ne reste des liens que le site ; les prénoms écrits dans le texte restent.
+  × Un réglage de la page du spam IA dans /settings, désactivé par défaut et réservé au propriétaire du groupe. Activé, les messages marqués sont conservés 90 jours, même après /forgetme, et mon développeur peut les lire. La copie lue par le développeur ne porte ni expéditeur, ni groupe, ni date. Les noms d'utilisateur, les ID et les numéros de téléphone sont retirés et il ne reste des liens que le site ; les prénoms écrits dans le texte restent. La désactivation les supprime.
 aispam_status_enabled: "Le filtre anti-spam par IA est <b>activé</b> dans ce chat."
 aispam_status_disabled: "Le filtre anti-spam par IA est <b>désactivé</b> dans ce chat. Activez-le avec <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Indisponible : l'opérateur du bot n'a pas configuré de clé d'API, aucun message n'est donc analysé."
@@ -3591,7 +3600,7 @@ settings_as_line_pictures: "Supprimer les images spam : {state}"
 settings_as_practice_needs_log: "L'entraînement demande un canal de journal avec la catégorie des actions automatiques activée."
 settings_as_practice_no_log: "L'entraînement ne vérifie rien : liez un canal de journal et activez sa catégorie des actions automatiques."
 settings_as_line_week: "7 derniers jours : {deleted} supprimés, {corrected} marqués non spam, {practice} auraient été supprimés."
-settings_as_improve_text: "<b>Aider à améliorer le filtre</b> : les messages marqués par un admin sont gardés 90 jours sans l'expéditeur, et le développeur du bot peut les lire. ID, @noms et téléphones sont retirés, pas les prénoms du texte. La désactivation les supprime aussitôt. Seul le propriétaire peut changer ce réglage."
+settings_as_improve_text: "<b>Aider à améliorer le filtre</b> : les messages marqués sont gardés 90 jours ; le développeur du bot lit des copies sans expéditeur, groupe ni date. ID, @noms et téléphones sont retirés, pas les prénoms. La désactivation les supprime. Propriétaire seul."
 settings_as_line_improve: "Aider à améliorer le filtre : {state}"
 settings_as_line_mode: "Mode : {state}"
 settings_btn_as_pictures: "{state} Supprimer images spam"

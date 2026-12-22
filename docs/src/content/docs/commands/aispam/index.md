@@ -39,7 +39,8 @@ mirrored.
 ## Correcting The Filter
 
 The text of a deleted message (at most 1,000 characters; for a deleted picture `[photo]` and its caption) is kept
-for 7 days with its moderation record. The log channel post shows it in a code block, so its links cannot be tapped,
+for 7 days with its moderation record, so the group's admins can check the decision; `/forgetme` does not erase it
+in that time. The log channel post shows it in a code block, so its links cannot be tapped,
 followed by the targets of links hidden behind words, with two buttons:
 
 - **Not spam** marks the deletion as corrected, stops the filter from deleting that text again in this group, and
@@ -78,11 +79,13 @@ practice would have deleted.
 ## Help Improve The Spam Filter
 
 A switch on the AI spam page, off by default, that only the group's creator can turn on or off. With it on, the
-text of each decision (**Not spam**, **Right**, **Ban**, `/spam`) is labelled good or spam and kept for 90 days
-without the sender, so the bot's developer team can read it and export it with `/exportspam`. `@names`, user IDs
-and phone numbers are removed first, and links keep only their domain. First names written inside a message and
-email addresses are not removed. A text that was cut when stored is never kept as good. Turning the switch off
-deletes the kept texts at once.
+text of each decision (**Not spam**, **Right**, **Ban**, `/spam`) is labelled good or spam and kept for 90 days,
+and the bot's developer team can read it and export it with `/exportspam`. The exported copy carries no sender,
+group or date (in the bot's database the text still belongs to the moderation record it was kept for). `@names`,
+user IDs and phone numbers are removed first: any 7 or more digits with no letter between them count as a phone
+number, and a link written with `http` or `https` keeps only its domain. First names written inside a message and
+email addresses are not removed. A text that was cut when stored is never kept as good. `/forgetme` does not erase
+these texts. Turning the switch off deletes them at once.
 
 ## Edits, Quotes And Albums
 

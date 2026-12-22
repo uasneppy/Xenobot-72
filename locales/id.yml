@@ -684,6 +684,12 @@ reports_help_msg: |
   admin tanpa alasan!
 
 
+  *Kartu laporan:*
+  • Satu kartu per pesan yang dilaporkan, berisi jumlah orang yang melaporkannya. Admin saya sebut sekali, saat jumlahnya mencapai /reports <code>ping</code> (bawaan 1).
+  • Seorang anggota bisa melapor 3 kali dalam 10 menit.
+  • Tombol: <b>Bisukan 1j</b>, <b>Peringatkan</b>, <b>Keluarkan</b>, <b>Blokir</b>, dan <b>Hapus Pesan</b> melakukan itu, untuk admin yang punya haknya; <b>Riwayat</b> menampilkan catatan anggota hanya kepada Anda; <b>Tandai Selesai</b> menutup kartu.
+  • Laporan dihapus 90 hari setelah ditutup, atau setelah dibuat bila tidak pernah ditutup.
+
   *CATATAN:* Tidak satu pun dari ini akan dipicu jika digunakan oleh admin."
 rules_help_msg: |
   "Setiap obrolan bekerja dengan aturan yang berbeda; modul ini akan membantu membuat
@@ -1785,7 +1791,7 @@ aispam_help_msg: |
 
   × /aispam: Menampilkan apakah filter aktif dan persisnya data apa yang dikirim ke model.
 
-  × /aispam <code>&lt;on/off/practice&gt;</code>: Mengaktifkan atau menonaktifkan filter untuk chat ini, atau mencobanya: <code>practice</code> tidak menghapus apa pun dan mengirim ke saluran log apa yang seharusnya dihapus, dengan tombol <b>Benar</b> dan <b>Bukan spam</b>.
+  × /aispam <code>&lt;on/off/practice&gt;</code>: Mengaktifkan atau menonaktifkan filter untuk chat ini, atau mencobanya: <code>practice</code> tidak menghapus apa pun dan mengirim ke saluran log apa yang seharusnya dihapus, dengan tombol <b>Benar</b> dan <b>Bukan spam</b>. Perlu saluran log dengan kategori tindakan otomatis yang aktif.
 
   × /spam: Sebagai balasan, menghapus pesan yang lolos dari filter; bila filter aktif, teks yang sama berikutnya langsung dihapus. Untuk admin yang bisa membatasi anggota.
 
@@ -1793,9 +1799,12 @@ aispam_help_msg: |
   Filter nonaktif di semua chat sampai seorang admin mengaktifkannya, dan memerlukan kunci API yang sudah dikonfigurasi oleh operator bot.
 
 
+  <b>Yang disimpan:</b>
+  Teks pesan yang dihapus disimpan 7 hari agar admin grup bisa memeriksa keputusannya. /forgetme tidak menghapusnya selama itu.
+
   <b>Bantu tingkatkan filter spam:</b>
 
-  × Sakelar di halaman spam AI pada /settings, nonaktif secara bawaan dan hanya untuk pemilik grup. Jika aktif, pesan yang ditandai disimpan 90 hari tanpa pengirim, dan pengembang saya bisa membacanya. Nama pengguna, ID pengguna, dan nomor telepon dihapus dan dari tautan hanya tersisa situsnya; nama yang ditulis dalam teks tetap ada.
+  × Sakelar di halaman spam AI pada /settings, nonaktif secara bawaan dan hanya untuk pemilik grup. Jika aktif, pesan yang ditandai disimpan 90 hari, juga setelah /forgetme, dan pengembang saya bisa membacanya. Salinan yang dibaca pengembang tidak memuat pengirim, grup, atau tanggal. Nama pengguna, ID pengguna, dan nomor telepon dihapus dan dari tautan hanya tersisa situsnya; nama yang ditulis dalam teks tetap ada. Mematikannya menghapus teks tersebut.
 aispam_status_enabled: "Filter spam AI sedang <b>aktif</b> di chat ini."
 aispam_status_disabled: "Filter spam AI sedang <b>nonaktif</b> di chat ini. Aktifkan dengan <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Tidak tersedia: operator bot belum mengonfigurasi kunci API, jadi tidak ada pesan yang diperiksa."
@@ -3647,7 +3656,7 @@ settings_as_line_pictures: "Hapus gambar spam: {state}"
 settings_as_practice_needs_log: "Latihan memerlukan kanal log dengan kategori tindakan otomatis aktif."
 settings_as_practice_no_log: "Latihan tidak memeriksa apa pun: hubungkan kanal log dan aktifkan kategori tindakan otomatisnya."
 settings_as_line_week: "7 hari terakhir: {deleted} dihapus, {corrected} ditandai bukan spam, {practice} akan dihapus."
-settings_as_improve_text: "<b>Bantu tingkatkan filter spam</b>: pesan yang ditandai admin disimpan 90 hari tanpa pengirim, dan pengembang bot bisa membacanya. ID, @nama, dan nomor telepon dihapus, nama depan dalam teks tidak. Mematikannya langsung menghapus teks tersimpan. Hanya pemilik grup yang bisa mengubahnya."
+settings_as_improve_text: "<b>Bantu tingkatkan filter spam</b>: pesan yang ditandai disimpan 90 hari; pengembang bot membaca salinan tanpa pengirim, grup, atau tanggal. ID, @nama, dan nomor telepon dihapus, nama depan tidak. Mematikannya menghapusnya. Hanya pemilik."
 settings_as_line_improve: "Bantu tingkatkan filter spam: {state}"
 settings_as_line_mode: "Mode: {state}"
 settings_btn_as_pictures: "{state} Hapus gambar spam"
