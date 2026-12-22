@@ -224,6 +224,33 @@ func TestAlbumRemovedAsOne(t *testing.T) {
 		env.wantAlbumDeletes(t, ids)
 	})
 
+	t.Run("a late item with a blocked word punishes nobody again after the blacklist", func(t *testing.T) {
+		env := newAlbumEnv(t, "none", "mute")
+		member := env.member()
+		env.process(env.photo(member, "a1", "spam"))
+		late := env.photo(member, "a1", "spam")
+		env.process(late)
+		env.wantPunishments(t, "restrictChatMember")
+		if !slices.Contains(env.deletedIDs(), late.Message.MessageId) {
+			t.Fatalf("deleted %v, want the late item %d", env.deletedIDs(), late.Message.MessageId)
+		}
+	})
+
+	t.Run("a late item with a blocked word is punished once after a lock removed the album", func(t *testing.T) {
+		env := newAlbumEnv(t, "none", "mute")
+		t.Cleanup(func() { db.DB.Where("chat_id = ?", env.group).Delete(&models.LockSettings{}) })
+		LoadLocks(env.dispatcher)
+		member := env.member()
+		if err := locks.UpdateLock(env.group, "photo", true); err != nil {
+			t.Fatalf("UpdateLock: %v", err)
+		}
+		env.process(env.photo(member, "a1", ""))
+		env.wantPunishments(t)
+		env.process(env.photo(member, "a1", "spam"))
+		env.process(env.photo(member, "a1", "spam"))
+		env.wantPunishments(t, "restrictChatMember")
+	})
+
 	t.Run("without Redis the one item goes as before", func(t *testing.T) {
 		env := newAlbumEnv(t, "none", "mute")
 		member := env.member()

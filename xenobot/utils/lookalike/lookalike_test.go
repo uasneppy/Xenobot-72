@@ -33,6 +33,10 @@ func TestFold(t *testing.T) {
 		{"phrase over a disguised word", "frее money now", "free money", true},
 		{"empty pattern", "cаsino", "", false},
 		{"not there", "cаsino", "poker", false},
+		{"micro sign is not m", "10\u00b5g", "mg", false},
+		{"Greek mu is not m", "10\u03bcg", "mg", false},
+		{"capital Greek mu is m", "\u039coney", "money", true},
+		{"disguise after a modifier apostrophe", "м\u02bcяco", "яco", true},
 	}
 	for _, c := range contains {
 		t.Run(c.name, func(t *testing.T) {
@@ -46,11 +50,19 @@ func TestFold(t *testing.T) {
 		"cаsino": true, "ca\u200bsino": true, "ｃａsino": true,
 		"casino": false, "casino❤️": false, "é": false, "e\u0301": false, "сор": false, "ἀγάπη": false,
 		"привіт, world": false, "👨\u200d👩\u200d👧": false, "a \u200b b": false, "casino\u200b": false, "": false,
+		"Telegram\u02bcу": false, "м\u02bcяч": false,
 	}
 	for text, want := range disguised {
 		if got := Fold(text).HasDisguise(); got != want {
 			t.Errorf("Fold(%q).HasDisguise() = %v, want %v", text, got, want)
 		}
+	}
+}
+
+// TestPlainCyrillicNeedsNoNormalisation holds the shortcut for the basic Cyrillic letters.
+func TestPlainCyrillicNeedsNoNormalisation(t *testing.T) {
+	if n := testing.AllocsPerRun(100, func() { disguisedWord("Привітання") }); n != 0 {
+		t.Errorf("disguisedWord of a Cyrillic word allocates %v times, want 0", n)
 	}
 }
 

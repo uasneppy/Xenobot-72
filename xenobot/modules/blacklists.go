@@ -346,6 +346,9 @@ func applyCatchDisguised(ctx context.Context, chatID int64, on bool, by int64) e
 	return err
 }
 
+// blacklistOptionsWarnGate lets one Warn line per chat per hour through for an unreadable option.
+var blacklistOptionsWarnGate = memberDeleteWarnGate{label: "the filter options log"}
+
 // blacklistDisguisedMatch is the watcher's second look at a text no listed word occurs in: with the
 // group's Catch disguised words switch on, the first word that occurs over a word written with
 // look-alike letters (lookalike.Fold). The stored words are folded only for a text that has such a
@@ -353,10 +356,12 @@ func applyCatchDisguised(ctx context.Context, chatID int64, on bool, by int64) e
 func blacklistDisguisedMatch(ctx context.Context, chatID int64, text string, words []string) (string, bool) {
 	options, err := filterOptionsLookup(ctx, chatID)
 	if err != nil {
-		log.WithFields(log.Fields{
-			"chatId": chatID,
-			"error":  escalationErrClass(err),
-		}).Warn("[Blacklists] Failed to read the filter options")
+		if blacklistOptionsWarnGate.allow(chatID, punishNow()) {
+			log.WithFields(log.Fields{
+				"chatId": chatID,
+				"error":  escalationErrClass(err),
+			}).Warn("[Blacklists] Failed to read the filter options")
+		}
 		return "", false
 	}
 	if !options.CatchDisguised {

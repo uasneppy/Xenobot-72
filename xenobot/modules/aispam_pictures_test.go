@@ -252,6 +252,27 @@ func TestAISpamPicturesNeverSent(t *testing.T) {
 	})
 }
 
+// A shutdown while the member is looked up again spares the picture.
+func TestAISpamPicturesStillDueAfterShutdown(t *testing.T) {
+	env := newPictureEnv(t)
+	pictureSwitches(t, env.chat.Id, true, true)
+	member := env.newMembers(1, time.Hour)[0]
+	job := raidAIJob{bot: env.bot, chat: env.chat, userID: member.Id}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if !raidAIPictureStillDue(ctx, job) {
+		t.Fatal("a new member's picture is not due, want due")
+	}
+	lookup := memberDeletionApprovedLookup
+	mreqSwap(t, &memberDeletionApprovedLookup, func(lookupCtx context.Context, chatID, userID int64) (bool, error) {
+		cancel()
+		return lookup(lookupCtx, chatID, userID)
+	})
+	if raidAIPictureStillDue(ctx, job) {
+		t.Error("the picture is still due after the shutdown, want spared")
+	}
+}
+
 func TestAISpamPicturesTrail(t *testing.T) {
 	env := newPictureEnv(t)
 	pictureSwitches(t, env.chat.Id, true, true)

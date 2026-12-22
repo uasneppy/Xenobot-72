@@ -386,7 +386,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   forget the judged message (locks, blacklist, antiflood, AI verdict) do the same for the other items
   (`modRemoveModerated`). A record of a deletion alone is written only for `first`, the album's first confirmed delete (the
   forward blocklist also latches per message or album, so another forward in the window has its own). `/report` keeps the
-  album 48 h for the card's Delete. Limits: an earlier album of a flood burst is found for 10 minutes only; a late item is
+  album 48 h for the card's Delete, when the report arrives within the album's 10 minute life. Limits: an earlier album of a flood burst is found for 10 minutes only; a late item is
   still seen by later watchers, and one holding a blocked word after a lock or AI removal can still punish once.
 - Spam pictures (Phase 52, P52-03): with the AI spam filter on, `ai_spam_settings.delete_images` on (off by default) and
   `raidAIImageConfigured()` (`aispamPicturesOn`; a setting that cannot be read is off), the raid image check also judges the
@@ -407,8 +407,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   of `moduleStruct` whose result is a named value preset to `ext.ContinueGroups` with `defer error_handling.RecoverFromPanic`
   first, so no path and no recovered panic returns `nil` or ends an update: the raid flood counter, the users tracker, later
   groups and the blacklist watcher still see the message (a forward that a blacklist word also matches is punished once,
-  see the edited messages bullet). It starts no goroutine, writes only that punishment claim to Redis and adds no shutdown
-  drain. The order is cheapest first, each step
+  see the edited messages bullet). It starts no goroutine, writes only that punishment claim and the album state (albums
+  bullet) to Redis and adds no shutdown drain. The order is cheapest first, each step
   returning before the next: the chat type (group or supergroup); `forwardBlockSourceOf` (pure: the chat ID of a `channel`
   origin's `Chat`, or of a `chat` origin's `SenderChat` when that is a message an anonymous administrator of a group posted,
   only for type channel, supergroup or group with a negative ID; a `user` or `hidden_user` origin has no chat and stops here,
@@ -2482,7 +2482,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   choice 40 and ban 39, Main cell 37 private and 33 group) and `Omitted` at 0, a row with an 18-digit ID getting no delete button
   and counting 1; `TestSettingsListBlacklistPageFitsEveryLocale` holds the list page of 32-ampersand entries with the two longest
   notices, the mixed action screen with eight count lines, the card with a 100-code-point entry and the group note to 3800 UTF-16
-  units in all 8 languages with a 64-rune title, and the row widths to the UI-SPEC (`{4,4,2,2,2}` middle page with the Add button, `{3,2,2,2}` action
+  units in all 8 languages with a 64-rune title, and the row widths to the UI-SPEC (`{4,4,2,1,2,2}` middle page with the Add button (the **Catch disguised words** row included), `{3,2,2,2}` action
   since plan 26-05 (also the mixed timed and uniform timed screens, and `{2,2,2,2,2}` for the duration screen),
   `{2,2}` card, `{1,2}` and `{2}` note); `TestSettingsBlacklistReadsCreateNothing` that opening Main, the page, the action screen and a
   forged ask on a chat with no rows creates no row and fills no key in either menu. The page's action codes are `bp bx by bo bs bn bc`

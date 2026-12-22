@@ -2,9 +2,9 @@
 // another alphabet, invisible characters inside a word and compatibility letters (full-width,
 // mathematical, circled). It imports the standard library and golang.org/x/text only.
 //
-// Fold's output is stable: the same input always gives the same text and folding a folded text
-// changes nothing, so it can be the base of a message fingerprint. A change to the table or to the
-// rules changes what such a fingerprint means.
+// The same input always gives the same text, so Fold can be the base of a message fingerprint. It is
+// not promised that folding a folded text changes nothing: some sequences of symbols and marks can
+// change again. A change to the table or to the rules changes what such a fingerprint means.
 package lookalike
 
 import (
@@ -18,14 +18,15 @@ import (
 // lookalikes lists the letters that look the same in ordinary fonts in two of the three alphabets,
 // in the lower-case or the upper-case form, written lower-case. Each from is folded to its to:
 // Cyrillic and Greek to the Latin letter, and Greek to the Cyrillic letter where no Latin one looks
-// like it.
+// like it. Greek mu is not here: only the capital Μ looks like a Latin M, so foldSegment maps it
+// before lower-casing and "10µg" never reads as "10mg".
 var lookalikes = []struct{ from, to string }{
 	// Cyrillic, Ukrainian included, to Latin.
 	{"а", "a"}, {"в", "b"}, {"е", "e"}, {"ё", "ë"}, {"ѐ", "è"}, {"к", "k"}, {"м", "m"}, {"н", "h"},
 	{"о", "o"}, {"р", "p"}, {"с", "c"}, {"т", "t"}, {"у", "y"}, {"х", "x"}, {"і", "i"}, {"ї", "ï"},
 	{"ј", "j"}, {"ѕ", "s"}, {"ԁ", "d"}, {"ԛ", "q"}, {"ԝ", "w"}, {"һ", "h"}, {"ӏ", "l"},
 	// Greek to Latin.
-	{"α", "a"}, {"β", "b"}, {"ε", "e"}, {"ζ", "z"}, {"η", "h"}, {"ι", "i"}, {"κ", "k"}, {"μ", "m"},
+	{"α", "a"}, {"β", "b"}, {"ε", "e"}, {"ζ", "z"}, {"η", "h"}, {"ι", "i"}, {"κ", "k"},
 	{"ν", "v"}, {"ο", "o"}, {"ρ", "p"}, {"τ", "t"}, {"υ", "y"}, {"χ", "x"},
 	// Greek to Cyrillic.
 	{"γ", "г"}, {"λ", "л"}, {"π", "п"}, {"φ", "ф"},
@@ -145,7 +146,12 @@ func asLetter(r rune) (rune, bool) {
 	return letter, size == len(n) && unicode.IsLetter(letter)
 }
 
+// wordRune reports whether r can be part of a word. U+02BC, the Ukrainian apostrophe, is a letter
+// to Unicode and ends a word here like the other apostrophes ("Telegramʼу" is two words).
 func wordRune(r rune) bool {
+	if r == '\u02bc' {
+		return false
+	}
 	if unicode.IsMark(r) || unicode.IsNumber(r) || invisible(r) {
 		return true
 	}
@@ -165,7 +171,7 @@ func foldSegment(segment string) string {
 			return to
 		}
 		return r
-	}, strings.ToLower(norm.NFKC.String(visible)))
+	}, strings.ToLower(strings.ReplaceAll(norm.NFKC.String(visible), "\u039c", "m")))
 	// A mark after a mapped letter can now compose with it.
 	return norm.NFKC.String(mapped)
 }
@@ -191,6 +197,14 @@ func disguisedWord(word string) bool {
 			gap = letterSeen
 			continue
 		case unicode.IsMark(r):
+			continue
+		case r >= 0x0400 && r <= 0x045f:
+			// The basic Cyrillic letters: nothing to normalise.
+			if gap {
+				return true
+			}
+			letterSeen = true
+			alphabets |= alphabetOf(r)
 			continue
 		}
 		letter, ok := asLetter(r)

@@ -1618,7 +1618,7 @@ aispam_data_notice: |
   • Les quelques messages les plus récents de l'expéditeur dans ce chat
 
 
-  Aucun nom, nom d'utilisateur, identifiant ni numéro de téléphone n'est envoyé, et rien d'autres chats hormis ce que le message cite lui-même.
+  Aucun nom, nom d'utilisateur, identifiant ni numéro de téléphone n'est envoyé, et rien venant d'autres chats hormis ce que le message cite lui-même.
 aispam_enabled_success: "✅ Le filtre anti-spam par IA est maintenant <b>activé</b>. Les messages dont le modèle est sûr qu'il s'agit de spam seront supprimés."
 aispam_disabled_success: "❌ Le filtre anti-spam par IA est maintenant <b>désactivé</b>."
 aispam_no_key: "❌ Je ne peux pas activer le filtre anti-spam par IA : l'opérateur du bot n'a pas configuré de clé d'API TypeSafe. Rien n'a changé."

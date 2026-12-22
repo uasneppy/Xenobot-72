@@ -83,6 +83,9 @@ func TestBlacklistWatcherDisguisedWords(t *testing.T) {
 		hook := logrustest.NewGlobal()
 		s := run(t, true, disguised)
 		untouched(t, s)
+		if err := blacklistsModule.blacklistWatcher(s.bot, noticeGoldenMessage(s, 102, disguised, false)); err != ext.ContinueGroups {
+			t.Fatalf("blacklistWatcher error = %v, want ContinueGroups", err)
+		}
 		var warnings []string
 		for _, entry := range hook.AllEntries() {
 			if entry.Level <= log.WarnLevel && strings.Contains(entry.Message, "[Blacklists]") {

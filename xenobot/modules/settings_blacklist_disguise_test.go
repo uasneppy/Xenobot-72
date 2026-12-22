@@ -66,7 +66,7 @@ func TestSettingsDriftCatchDisguised(t *testing.T) {
 		m.press("a", settingsActOpen, "p", settingsPageBlacklist)
 		text, _ := m.last()
 		button, ok := m.markedButton("settings_btn_bl_catch")
-		if !ok || !strings.HasPrefix(button.Text, "@@") && !strings.Contains(button.Text, icon) {
+		if !ok {
 			t.Fatalf("the page has no switch showing %s: %q", icon, button.Text)
 		}
 		if !strings.Contains(text, staffMarker("settings_bl_catch_line")) || !strings.Contains(button.Text, icon) {
