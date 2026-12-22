@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,6 +39,9 @@ type fakeTelegram struct {
 	results map[string][]string // method -> results, the last one repeats
 	errors  map[string]string   // method -> error description
 	onIdle  func()              // called when a waiting poll finds no batch left
+	onWait  func(*typist)       // what the person types while the program waits
+	polls   int                 // getUpdates calls
+	lost    bool                // every waiting poll fails, as without a connection
 	nextID  int
 }
 
@@ -91,6 +96,11 @@ func (f *fakeTelegram) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *fakeTelegram) updates(w http.ResponseWriter, params map[string]string) {
+	f.polls++
+	if f.lost && params["timeout"] != "" {
+		_, _ = w.Write([]byte(`{"ok":false,"error_code":502,"description":"Bad Gateway"}`))
+		return
+	}
 	var batch []string
 	if params["timeout"] != "" {
 		if len(f.batches) == 0 {
@@ -139,18 +149,56 @@ type result struct {
 	reports int
 }
 
-// runLive runs the program against the fake with scripted answers.
+// typist is the person: a line is typed only when a question is on the screen.
+type typist struct {
+	answers []string
+	w       *io.PipeWriter
+}
+
+func (p *typist) prompted() {
+	if len(p.answers) == 0 {
+		_ = p.w.Close()
+		return
+	}
+	line := p.answers[0]
+	p.answers = p.answers[1:]
+	p.typeLine(line)
+}
+
+func (p *typist) typeLine(line string) { _, _ = p.w.Write([]byte(line + "\n")) }
+
+func testConfig(t *testing.T, f *fakeTelegram, input string, out io.Writer) config {
+	t.Helper()
+	r, w := io.Pipe()
+	t.Cleanup(func() { _ = r.Close() })
+	p := &typist{w: w}
+	if input != "" {
+		p.answers = strings.Split(strings.TrimSuffix(input, "\n"), "\n")
+	}
+	return config{
+		getenv: func(k string) string { return map[string]string{"LIVETEST_TOKEN": testToken}[k] },
+		dir:    t.TempDir(), apiURL: f.server.URL, in: r, out: out,
+		waitLimit: 300 * time.Millisecond,
+		prompted: func(waiting bool) {
+			if !waiting {
+				p.prompted()
+			} else if f.onWait != nil {
+				f.onWait(p)
+			}
+		},
+	}
+}
+
+// runLive runs the program against the fake with scripted answers. The first
+// answer, "yes, this is my throwaway bot", is added, and the language is English
+// unless args say otherwise.
 func runLive(ctx context.Context, t *testing.T, f *fakeTelegram, input string, args ...string) result {
 	t.Helper()
-	dir := t.TempDir()
 	var out bytes.Buffer
-	cfg := config{
-		getenv:    func(k string) string { return map[string]string{"LIVETEST_TOKEN": testToken}[k] },
-		dir:       dir,
-		apiURL:    f.server.URL,
-		in:        strings.NewReader(input),
-		out:       &out,
-		waitLimit: 300 * time.Millisecond,
+	cfg := testConfig(t, f, "y\n"+input, &out)
+	dir := cfg.dir
+	if !slices.Contains(args, "-lang") {
+		args = append(args, "-lang", "en")
 	}
 	res := result{code: run(ctx, args, cfg), screen: out.String()}
 	files, err := filepath.Glob(filepath.Join(dir, "livetest-*.txt"))
@@ -195,7 +243,7 @@ func mustNotContain(t *testing.T, text string, parts ...string) {
 
 func newTestSession(t *testing.T, f *fakeTelegram) *session {
 	t.Helper()
-	s, err := newSession(testToken, testGroup, config{dir: t.TempDir(), apiURL: f.server.URL, in: strings.NewReader(""), out: &bytes.Buffer{}})
+	s, err := newSession(testToken, testGroup, testConfig(t, f, "", &bytes.Buffer{}))
 	if err != nil {
 		t.Fatal(err)
 	}

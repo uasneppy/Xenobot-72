@@ -15,6 +15,7 @@ import (
 
 var (
 	errStopped = errors.New("stopped")
+	errSkipped = errors.New("skipped by the person")
 	errNothing = errors.New("nothing arrived from Telegram in time")
 )
 
@@ -24,6 +25,7 @@ type session struct {
 	bot   *gotgbot.Bot
 	guard *guardClient
 	group int64
+	lang  string
 
 	lines    <-chan string
 	steps    int
@@ -31,6 +33,7 @@ type session struct {
 	seen     []gotgbot.Update // updates of the group that nothing was waiting for
 	cleanups []*cleanupStep
 
+	second  int64 // the second account, once it has been seen
 	entries []entry
 	names   map[string]bool
 }
@@ -58,24 +61,33 @@ func newSession(token string, group int64, cfg config) (*session, error) {
 func (s *session) start(ctx context.Context) error {
 	me, err := s.bot.GetMeWithContext(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("could not reach the bot: %w", err)
+		return failBecause(err, "no_bot")
 	}
 	s.bot.User = *me
 	s.learn(*me)
+	// Asked before anything is read: reading updates takes them away from whoever else reads them.
+	mine, err := s.yesNo(ctx, render(s.lang, "confirm_bot", me.Username))
+	if err != nil {
+		return err
+	}
+	if !mine {
+		return fail("not_my_bot")
+	}
+	s.note("The person confirmed that bot %d is the throwaway bot.", me.Id)
 	hook, err := s.bot.GetWebhookInfoWithContext(ctx, nil)
 	if err != nil {
 		return err
 	}
 	if hook.Url != "" {
-		return errors.New("this bot has a web hook set, so something else is using it. It does not look like a throwaway bot. Nothing was changed")
+		return fail("webhook")
 	}
 	chat, err := s.bot.GetChatWithContext(ctx, s.group, nil)
 	if err != nil {
-		return fmt.Errorf("the bot cannot see the test group (is it added there, is the -group number right?): %w", err)
+		return failBecause(err, "no_chat")
 	}
 	s.learnName(chat.Title)
 	if chat.Type != "supergroup" {
-		return errors.New("the test group must be a supergroup (see README.md)")
+		return fail("not_supergroup")
 	}
 	rights, err := s.member(ctx, me.Id)
 	if err != nil {
@@ -89,7 +101,7 @@ func (s *session) start(ctx context.Context) error {
 	}
 	s.note("getMe supports_join_request_queries: %t. getChat guard_bot is this bot: %t.", me.SupportsJoinRequestQueries, guardBot == me.Id)
 	if rights.Status != "administrator" {
-		s.say("The bot is not an admin of the group. Make it an admin (see README.md), or most answers will be errors.")
+		s.say("not_admin")
 	}
 	return nil
 }
@@ -118,19 +130,29 @@ func (s *session) learnName(name string) {
 
 // --- the person ---
 
-func (s *session) say(format string, args ...any) {
-	_, _ = fmt.Fprintln(s.cfg.out, hideToken(fmt.Sprintf(format, args...), s.guard.token))
+// show prints a line, without the token.
+func (s *session) show(line string) {
+	_, _ = fmt.Fprintln(s.cfg.out, hideToken(line, s.guard.token))
 }
 
-func (s *session) step(format string, args ...any) {
+func (s *session) say(key string, args ...any) { s.show(render(s.lang, key, args...)) }
+
+// step says what to do, in the chosen language, and records it in English.
+func (s *session) step(key string, args func(lang string) []any) {
 	s.steps++
-	text := fmt.Sprintf(format, args...)
-	s.say("\nStep %d. %s", s.steps, text)
-	s.note("Step %d. %s", s.steps, text)
+	words := func(lang string) string {
+		var a []any
+		if args != nil {
+			a = args(lang)
+		}
+		return render(lang, key, a...)
+	}
+	s.show("\n" + render(s.lang, "step", s.steps, words(s.lang)))
+	s.note("Step %d. %s", s.steps, words("en"))
 }
 
 func (s *session) startInput(ctx context.Context) {
-	lines := make(chan string)
+	lines := make(chan string, 64)
 	s.lines = lines
 	go func() {
 		defer close(lines)
@@ -143,6 +165,22 @@ func (s *session) startInput(ctx context.Context) {
 			}
 		}
 	}()
+}
+
+// prompt puts a question on the screen. Lines typed before it are thrown away,
+// so that an impatient Enter does not answer it.
+func (s *session) prompt(line string, waiting bool) {
+	for typed := true; typed; {
+		select {
+		case _, typed = <-s.lines:
+		default:
+			typed = false
+		}
+	}
+	s.show(line)
+	if s.cfg.prompted != nil {
+		s.cfg.prompted(waiting)
+	}
 }
 
 func (s *session) line(ctx context.Context) (string, error) {
@@ -160,38 +198,79 @@ func (s *session) line(ctx context.Context) (string, error) {
 	}
 }
 
-func (s *session) enter(ctx context.Context) error {
-	s.say("Press Enter when you are ready.")
-	_, err := s.line(ctx)
-	return err
+func isSkip(line string) bool {
+	switch strings.ToLower(line) {
+	case "s", "п":
+		return true
+	}
+	return false
 }
 
-func (s *session) askYN(ctx context.Context, question string) error {
+// skipTyped reports whether the person asked to skip the step being waited for.
+func (s *session) skipTyped() bool {
 	for {
-		s.say("%s (y/n)", question)
-		text, err := s.line(ctx)
-		if err != nil {
-			return err
+		select {
+		case line, ok := <-s.lines:
+			if !ok {
+				return false
+			}
+			if isSkip(line) {
+				return true
+			}
+		default:
+			return false
 		}
-		switch strings.ToLower(text) {
-		case "y", "yes", "т", "так", "д", "да":
-			s.note("Question: %s Answer: yes", question)
-			return nil
-		case "n", "no", "н", "ні", "нет":
-			s.note("Question: %s Answer: no", question)
-			return nil
-		}
-		s.say("Please type y or n and press Enter.")
 	}
 }
 
-func (s *session) askText(ctx context.Context, question string) error {
-	s.say("%s (a few words, no names; Enter to skip)", question)
+// pressEnter waits for Enter and returns what was typed before it.
+func (s *session) pressEnter(ctx context.Context) (string, error) {
+	s.prompt(render(s.lang, "enter"), false)
+	return s.line(ctx)
+}
+
+func (s *session) enter(ctx context.Context) error {
+	_, err := s.pressEnter(ctx)
+	return err
+}
+
+func (s *session) yesNo(ctx context.Context, question string) (bool, error) {
+	for {
+		s.prompt(render(s.lang, "yn", question), false)
+		text, err := s.line(ctx)
+		if err != nil {
+			return false, err
+		}
+		switch strings.ToLower(text) {
+		case "y", "yes", "т", "так", "д", "да":
+			return true, nil
+		case "n", "no", "н", "ні", "нет":
+			return false, nil
+		}
+		s.say("yn_again")
+	}
+}
+
+func (s *session) askYN(ctx context.Context, key string, args ...any) error {
+	yes, err := s.yesNo(ctx, render(s.lang, key, args...))
+	if err != nil {
+		return err
+	}
+	answer := "no"
+	if yes {
+		answer = "yes"
+	}
+	s.note("Question: %s Answer: %s", render("en", key, args...), answer)
+	return nil
+}
+
+func (s *session) askText(ctx context.Context, key string) error {
+	s.prompt(render(s.lang, "free", render(s.lang, key)), false)
 	text, err := s.line(ctx)
 	if err != nil {
 		return err
 	}
-	s.noteUntrusted("Question: "+question+" Answer: ", text)
+	s.noteUntrusted("Question: "+render("en", key)+" Answer: ", text)
 	return nil
 }
 
@@ -264,21 +343,18 @@ func (s *session) drain(ctx context.Context) error {
 
 // await waits for the first update of the group that match accepts.
 func (s *session) await(ctx context.Context, match func(gotgbot.Update) bool) (gotgbot.Update, error) {
-	s.say("Waiting... (Ctrl+C stops the test)")
+	var none gotgbot.Update
+	s.prompt(render(s.lang, "waiting"), true)
 	deadline := time.Now().Add(s.cfg.waitLimit)
-	warned := false
+	failing := false
 	for time.Now().Before(deadline) {
+		if s.skipTyped() {
+			s.say("skipped")
+			return none, errSkipped
+		}
 		n, mine, err := s.poll(ctx, true)
-		var tg *gotgbot.TelegramError
-		switch {
-		case errors.Is(err, errStopped):
-			return gotgbot.Update{}, err
-		case errors.As(err, &tg) && (tg.Code == 401 || tg.Code == 409):
-			return gotgbot.Update{}, fmt.Errorf("another program is using this bot, or the token is wrong: %w", err)
-		case err != nil && !warned:
-			warned = true
-			s.say("Telegram did not answer, trying again: %v", err)
-			s.noteUntrusted("getUpdates error: ", err.Error())
+		if err := s.pollFailure(err, &failing); err != nil {
+			return none, err
 		}
 		for i, u := range mine {
 			if match(u) {
@@ -289,15 +365,41 @@ func (s *session) await(ctx context.Context, match func(gotgbot.Update) bool) (g
 		}
 		if n == 0 {
 			wait := 50 * time.Millisecond
-			if err != nil {
+			if failing {
 				wait = time.Second
 			}
 			if err := pause(ctx, wait); err != nil {
-				return gotgbot.Update{}, err
+				return none, err
 			}
 		}
 	}
-	return gotgbot.Update{}, errNothing
+	if failing {
+		return none, fail("lost")
+	}
+	return none, errNothing
+}
+
+// pollFailure returns the errors that end a wait. Others are retried, and said
+// once until the connection is back.
+func (s *session) pollFailure(err error, failing *bool) error {
+	var tg *gotgbot.TelegramError
+	switch {
+	case err == nil:
+		if *failing {
+			*failing = false
+			s.say("back")
+			s.note("The connection is back.")
+		}
+	case errors.Is(err, errStopped):
+		return err
+	case errors.As(err, &tg) && (tg.Code == 401 || tg.Code == 409):
+		return failBecause(err, "in_use")
+	case !*failing:
+		*failing = true
+		s.show(render(s.lang, "retrying") + ": " + err.Error())
+		s.noteUntrusted("getUpdates error: ", err.Error())
+	}
+	return nil
 }
 
 // collect adds whatever else has arrived to seen.
@@ -330,6 +432,60 @@ func (s *session) awaitCommand(ctx context.Context, name string) (*gotgbot.Messa
 	}
 	s.learn(*u.Message.From)
 	return u.Message, nil
+}
+
+// --- the second account ---
+
+func inGroup(m gotgbot.MergedChatMember) bool {
+	switch m.Status {
+	case "member", "administrator", "creator":
+		return true
+	}
+	return m.Status == "restricted" && m.IsMember
+}
+
+// secondAccount waits for /command from an ordinary member of the group.
+func (s *session) secondAccount(ctx context.Context, command string) (*gotgbot.Message, gotgbot.MergedChatMember, error) {
+	for {
+		msg, err := s.awaitCommand(ctx, command)
+		if errors.Is(err, errNothing) {
+			s.say("no_command_seen")
+		}
+		if err != nil {
+			return nil, gotgbot.MergedChatMember{}, err
+		}
+		m, err := s.member(ctx, msg.From.Id)
+		if err != nil {
+			return nil, m, err
+		}
+		switch {
+		case !inGroup(m):
+			s.say("not_in_group")
+		case m.Status == "administrator" || m.Status == "creator":
+			s.say("is_admin")
+		default:
+			s.second = msg.From.Id
+			return msg, m, nil
+		}
+	}
+}
+
+// ensureInGroup asks for the second account to be put back, until it is there or
+// the person types s.
+func (s *session) ensureInGroup(ctx context.Context, userID int64) error {
+	for {
+		if m, err := s.member(ctx, userID); err == nil && inGroup(m) {
+			s.say("in_group")
+			s.note("The second account is in the group.")
+			return nil
+		}
+		s.say("not_in_group")
+		typed, err := s.pressEnter(ctx)
+		if err != nil || isSkip(typed) {
+			s.note("The second account was not put back into the group.")
+			return err
+		}
+	}
 }
 
 // --- cleaning up ---

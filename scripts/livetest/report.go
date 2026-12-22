@@ -27,7 +27,7 @@ func (s *session) noteUntrusted(prefix, untrusted string) {
 func (s *session) answered(method string, took time.Duration, err error) {
 	ms := took.Milliseconds()
 	if err == nil {
-		s.say("  Telegram: %s ok (%d ms)", method, ms)
+		s.say("ok_line", method, ms)
 		s.note("  %s ok (%d ms)", method, ms)
 		return
 	}
@@ -38,7 +38,7 @@ func (s *session) answered(method string, took time.Duration, err error) {
 		text = tg.Description
 		prefix = fmt.Sprintf("  %s error %d: ", method, tg.Code)
 	}
-	s.say("  Telegram: %s error: %s (%d ms)", method, text, ms)
+	s.say("error_line", method, text, ms)
 	if tg != nil {
 		text = fmt.Sprintf("%s (%d ms)", text, ms)
 	}
@@ -55,5 +55,5 @@ func (s *session) writeReport(command string) (string, error) {
 	path := filepath.Join(s.cfg.dir, fmt.Sprintf("livetest-%s-%s.txt", command, now.Format("20060102-150405")))
 	// Readable by everyone: it holds no secret, and a file written inside docker
 	// must open outside it.
-	return path, os.WriteFile(path, []byte(hideToken(b.String(), s.guard.token)), 0o644)
+	return path, os.WriteFile(path, []byte(hideToken(b.String(), s.guard.token)), 0o644) // #nosec G306 -- the report holds no token and no names, and one written inside docker must open outside it
 }

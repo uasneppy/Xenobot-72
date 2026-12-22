@@ -5,6 +5,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -49,7 +51,7 @@ func TestRefusesTheRealBot(t *testing.T) {
 				}
 			}
 			var out bytes.Buffer
-			code := run(context.Background(), append([]string{"join"}, groupArg()...), config{
+			code := run(context.Background(), append([]string{"join", "-lang", "en"}, groupArg()...), config{
 				getenv: func(k string) string {
 					return map[string]string{"LIVETEST_TOKEN": testToken, "BOT_TOKEN": tc.env}[k]
 				},
@@ -80,7 +82,7 @@ func TestRefusesBadInput(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newFake(t)
 			var out bytes.Buffer
-			code := run(context.Background(), tc.args, config{
+			code := run(context.Background(), append(tc.args, "-lang", "en"), config{
 				getenv: func(k string) string { return map[string]string{"LIVETEST_TOKEN": tc.token}[k] },
 				dir:    t.TempDir(), apiURL: f.server.URL, in: strings.NewReader(""), out: &out,
 			})
@@ -122,4 +124,46 @@ func TestClientRefusesAnotherChat(t *testing.T) {
 	if _, err := s.bot.SendMessageWithContext(ctx, testGroup, "hi", nil); err != nil {
 		t.Errorf("the test group is refused: %v", err)
 	}
+}
+
+func TestAFolderCalledDotEnvIsNotARefusal(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, ".env"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkToken(testToken, config{dir: dir, getenv: func(string) string { return "" }}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAsksWhetherItIsTheThrowawayBotBeforeReadingUpdates(t *testing.T) {
+	f := newFake(t)
+	var out bytes.Buffer
+	code := run(context.Background(), append([]string{"join", "-lang", "en"}, groupArg()...), testConfig(t, f, "n\n", &out))
+	if code == 0 || f.polls != 0 || len(f.called("getWebhookInfo")) != 0 {
+		t.Fatalf("code %d, %d polls:\n%s", code, f.polls, out.String())
+	}
+	mustContain(t, out.String(), "Is @lt_bot your throwaway bot?")
+}
+
+func TestEveryTextIsInBothLanguages(t *testing.T) {
+	verbs := regexp.MustCompile(`%[a-z%]`)
+	for key, text := range texts {
+		if text.en == "" || text.uk == "" {
+			t.Errorf("%s: a language is missing", key)
+		}
+		if en, uk := verbs.FindAllString(text.en, -1), verbs.FindAllString(text.uk, -1); !slices.Equal(en, uk) {
+			t.Errorf("%s: placeholders differ: %v and %v", key, en, uk)
+		}
+	}
+}
+
+func TestUkrainianByDefault(t *testing.T) {
+	f := newFake(t)
+	var out bytes.Buffer
+	run(context.Background(), append([]string{"join"}, groupArg()...), testConfig(t, f, "n\n", &out))
+	mustContain(t, out.String(), "ваш тестовий бот")
+	var usage bytes.Buffer
+	run(context.Background(), nil, config{out: &usage})
+	mustContain(t, usage.String(), texts["usage"].uk)
 }

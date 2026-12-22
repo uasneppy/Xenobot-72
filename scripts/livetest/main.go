@@ -25,18 +25,16 @@ type config struct {
 	apiURL       string // empty means Telegram
 	in           io.Reader
 	out          io.Writer
-	lateDelay    time.Duration // how long the late join answer waits
-	offlineDelay time.Duration // time to go offline before a send
-	waitLimit    time.Duration // how long to wait for an update; 0 means 5 minutes
+	lateDelay    time.Duration      // how long the late join answer waits
+	offlineDelay time.Duration      // time to go offline before a send
+	waitLimit    time.Duration      // how long to wait for an update; 0 means 5 minutes
+	prompted     func(waiting bool) // tests type here, once a question is on screen
 }
 
 const (
 	exitFailed  = 1
 	exitUsage   = 2
 	exitStopped = 130
-
-	usage = `usage: livetest <join|tag|ephemeral> -group <ID of the test group, like -1001234567890> [-url <https page for join>]
-The throwaway bot's token is read from the LIVETEST_TOKEN environment variable.`
 )
 
 func main() {
@@ -45,7 +43,7 @@ func main() {
 	context.AfterFunc(ctx, stop)
 	dir, err := os.Getwd()
 	if err != nil {
-		fmt.Println("cannot find the current folder:", err)
+		fmt.Println(render(langOf(os.Args[1:]), "no_folder")+":", err)
 		os.Exit(exitFailed)
 	}
 	os.Exit(run(ctx, os.Args[1:], config{
@@ -58,43 +56,49 @@ type options struct {
 	command string
 	group   int64
 	webURL  string
+	lang    string
 }
 
 // parseArgs never repeats an argument back: a person may paste the token there.
 func parseArgs(args []string) (options, error) {
 	var o options
 	if len(args) == 0 {
-		return o, errors.New("say which test: join, tag or ephemeral")
+		return o, fail("no_command")
 	}
 	o.command = args[0]
 	if o.command != "join" && o.command != "tag" && o.command != "ephemeral" {
-		return o, errors.New("the first word must be join, tag or ephemeral")
+		return o, fail("bad_command")
 	}
 	fs := flag.NewFlagSet("livetest", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.Int64Var(&o.group, "group", 0, "")
 	fs.StringVar(&o.webURL, "url", "https://example.com", "")
+	fs.StringVar(&o.lang, "lang", "uk", "")
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 {
-		return o, errors.New("could not understand the options")
+		return o, fail("bad_options")
+	}
+	if o.lang != "uk" && o.lang != "en" {
+		return o, fail("bad_lang")
 	}
 	if o.group >= 0 {
-		return o, errors.New("-group is needed: the ID of the test group, a number that starts with -100")
+		return o, fail("no_group")
 	}
 	if u, err := url.Parse(o.webURL); err != nil || u.Scheme != "https" || u.Host == "" {
-		return o, errors.New("-url must be an https address")
+		return o, fail("bad_url")
 	}
 	return o, nil
 }
 
 func run(ctx context.Context, args []string, cfg config) int {
+	lang := langOf(args)
 	o, err := parseArgs(args)
 	if err != nil {
-		_, _ = fmt.Fprintf(cfg.out, "%v\n%s\n", err, usage)
+		_, _ = fmt.Fprintf(cfg.out, "%s\n%s\n", inLang(err, lang), render(lang, "usage"))
 		return exitUsage
 	}
 	token := strings.TrimSpace(cfg.getenv("LIVETEST_TOKEN"))
 	if err := checkToken(token, cfg); err != nil {
-		_, _ = fmt.Fprintln(cfg.out, err)
+		_, _ = fmt.Fprintln(cfg.out, inLang(err, lang))
 		return exitUsage
 	}
 	s, err := newSession(token, o.group, cfg)
@@ -102,6 +106,7 @@ func run(ctx context.Context, args []string, cfg config) int {
 		_, _ = fmt.Fprintln(cfg.out, err)
 		return exitFailed
 	}
+	s.lang = lang
 	s.startInput(ctx)
 
 	err = s.start(ctx)
@@ -120,19 +125,30 @@ func run(ctx context.Context, args []string, cfg config) int {
 
 	code := 0
 	switch {
+	case errors.Is(err, errSkipped):
+		s.note("Skipped by the person.")
 	case errors.Is(err, errStopped) || ctx.Err() != nil:
 		s.note("The test was stopped before the end.")
 		code = exitStopped
 	case err != nil:
-		s.say("\nThe test could not go on: %v", err)
+		s.say("failed", inLang(err, lang))
 		s.noteUntrusted("The test failed: ", err.Error())
 		code = exitFailed
 	}
 	path, err := s.writeReport(o.command)
 	if err != nil {
-		s.say("Could not write the report: %v", err)
+		s.say("no_report", err)
 		return exitFailed
 	}
-	s.say("\nThe report is in this file. Send it back:\n%s", path)
+	s.say("report_path", path)
 	return code
+}
+
+// inLang words an error for the person.
+func inLang(err error, lang string) string {
+	var u *userError
+	if errors.As(err, &u) {
+		return u.in(lang)
+	}
+	return err.Error()
 }

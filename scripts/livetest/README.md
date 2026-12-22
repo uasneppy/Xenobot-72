@@ -11,15 +11,18 @@ No automatic test can prove that they work.
 
 The program asks you to do things on your phone. Then it asks what you saw.
 It writes everything into a report file.
+The program speaks Ukrainian. Add `-lang en` to a command for English; the commands below have it.
 
 **Never use your real bot.** The program refuses to start if it sees that the token is your real bot's.
 
 ## What you need
 
 - Two Telegram accounts. The **first** is yours, and it is the group owner. The **second** is another account.
+  Log in to the second account on **one phone only** (no computer, tablet or second phone). The phone needs airplane mode.
 - A new, empty test group.
 - A new test bot.
-- A computer with this project's folder.
+- A computer with this project's folder. If you do not have it: on the project's GitHub page choose the branch you were
+  told to use, press **Code**, then **Download ZIP**, and unpack it. If you were sent the folder, use that.
 
 ## 1. Make a test bot
 
@@ -49,10 +52,16 @@ Below, replace `-1001234567890` with your number.
 
 Use **one** of the two ways.
 
-- **Go:** install it from <https://go.dev/dl/> (version 1.26 or newer).
-- **Docker:** install Docker Desktop. You do not need Go.
+- **Go:** install it from <https://go.dev/dl/> (version 1.26 or newer). Then close any terminal that was open and open a new one.
+- **Docker:** install Docker Desktop, start it, and wait until it says it is running. You do not need Go.
 
-Open a terminal in the project folder.
+Now open a terminal in the project folder (the one that has `go.mod` in it):
+
+- **Windows:** right-click the folder and choose **Open in Terminal**.
+- **macOS:** open **Terminal**, type `cd ` (with a space), drag the folder into the window, press Enter.
+- **Linux:** right-click inside the folder and choose **Open in Terminal**.
+
+The first run downloads what it needs. It can stay silent for a few minutes. Wait.
 
 ## 5. Give the program the token
 
@@ -64,7 +73,7 @@ macOS or Linux (the token stays hidden while you paste it):
 read -rs LIVETEST_TOKEN && export LIVETEST_TOKEN
 ```
 
-Windows PowerShell:
+Windows PowerShell (**the token is visible** on the screen: close the window when you have finished all tests):
 
 ```powershell
 $env:LIVETEST_TOKEN = Read-Host "token"
@@ -73,33 +82,38 @@ $env:LIVETEST_TOKEN = Read-Host "token"
 ## 6. Run the tests
 
 Run them one at a time.
+The program first asks: "Is @name your throwaway bot?" Answer `y` only if it is the test bot.
+
+For `join` the second account must **not** be in the group. To get it out, it **leaves the group itself**.
+Do not remove it: removing bans it. If you did, take it off **Removed users** in the group settings.
+For `tag` and `ephemeral` the second account must **be** in the group.
 
 ### With Go
 
 ```bash
-go run ./scripts/livetest join -group -1001234567890
+go run ./scripts/livetest join -group -1001234567890 -lang en
 ```
 
 ```bash
-go run ./scripts/livetest tag -group -1001234567890
+go run ./scripts/livetest tag -group -1001234567890 -lang en
 ```
 
 ```bash
-go run ./scripts/livetest ephemeral -group -1001234567890
+go run ./scripts/livetest ephemeral -group -1001234567890 -lang en
 ```
 
 ### With Docker
 
 ```bash
-docker run --rm -it --init -e LIVETEST_TOKEN -v "${PWD}:/src" -w /src golang:1.26 go run ./scripts/livetest join -group -1001234567890
+docker run --rm -it --init -e LIVETEST_TOKEN -v "${PWD}:/src" -w /src golang:1.26 go run ./scripts/livetest join -group -1001234567890 -lang en
 ```
 
 ```bash
-docker run --rm -it --init -e LIVETEST_TOKEN -v "${PWD}:/src" -w /src golang:1.26 go run ./scripts/livetest tag -group -1001234567890
+docker run --rm -it --init -e LIVETEST_TOKEN -v "${PWD}:/src" -w /src golang:1.26 go run ./scripts/livetest tag -group -1001234567890 -lang en
 ```
 
 ```bash
-docker run --rm -it --init -e LIVETEST_TOKEN -v "${PWD}:/src" -w /src golang:1.26 go run ./scripts/livetest ephemeral -group -1001234567890
+docker run --rm -it --init -e LIVETEST_TOKEN -v "${PWD}:/src" -w /src golang:1.26 go run ./scripts/livetest ephemeral -group -1001234567890 -lang en
 ```
 
 ### A different page for `join`
@@ -108,7 +122,7 @@ The program shows `https://example.com` to the person who asks to join.
 To show another page, add `-url` with an `https` address:
 
 ```bash
-go run ./scripts/livetest join -group -1001234567890 -url https://example.org
+go run ./scripts/livetest join -group -1001234567890 -lang en -url https://example.org
 ```
 
 ## While it runs
@@ -116,8 +130,11 @@ go run ./scripts/livetest join -group -1001234567890 -url https://example.org
 - Read each step and do it. Then answer.
 - Answer `y` (yes) or `n` (no) and press Enter.
 - Do not type people's names in your answers.
+- While it says "Waiting...", type `s` and press Enter to skip that step.
 - **Ctrl+C** stops the program. It tidies up and still writes the report.
-- In the offline part of `ephemeral`, you have 10 seconds to switch on airplane mode.
+- In the offline part of `ephemeral`, you have 10 seconds to switch on airplane mode on the second phone.
+  When the program says so, switch it off again.
+- If it says a join request could not be answered, accept or decline it by hand, then press Enter.
 
 ## What to send back
 
@@ -138,17 +155,18 @@ The files have no token and no names, only ID numbers. Please look through them 
 
 Програма просить вас щось зробити в телефоні, а потім питає, що ви побачили.
 Усе це вона записує у файл звіту.
+Програма пише українською. Щоб вона писала англійською, додайте до команди `-lang en`.
 
 **Ніколи не використовуйте справжнього бота.** Програма не запуститься, якщо побачить, що це токен вашого справжнього бота.
-
-Програма пише англійською, простими реченнями.
 
 ## Що потрібно
 
 - Два акаунти Telegram. **Перший** — ваш, він власник групи. **Другий** — будь-який інший.
+  У другий акаунт увійдіть **лише на одному телефоні** (без комп'ютера, планшета чи другого телефона). У телефоні має бути режим польоту.
 - Нова порожня тестова група.
 - Новий тестовий бот.
-- Комп'ютер із папкою цього проєкту.
+- Комп'ютер із папкою цього проєкту. Якщо її немає: на сторінці проєкту в GitHub виберіть гілку, яку вам назвали,
+  натисніть **Code**, потім **Download ZIP** і розпакуйте архів. Якщо папку вам надіслали, користуйтеся нею.
 
 ## 1. Створіть тестового бота
 
@@ -161,7 +179,7 @@ The files have no token and no names, only ID numbers. Please look through them 
 1. Створіть нову групу й додайте туди бота.
 2. У налаштуваннях групи зробіть **історію чату видимою** для нових учасників.
 3. Зробіть бота адміном. Увімкніть права **запрошувати за посиланням** і **керувати тегами** (назви можуть трохи відрізнятися).
-4. Створіть посилання-запрошення з увімкненим **схваленням адміна**. Воно потрібне для `join`.
+4. Створіть посилання-запрошення з увімкненим **схваленням адміністратором**. Воно потрібне для `join`.
 5. Для `join` бота також треба призначити **обробляти заявки на вступ**.
    Пошукайте це в налаштуваннях групи (заявки на вступ або посилання-запрошення) та в налаштуваннях бота в @BotFather.
    Точних назв меню ми перевірити не могли. Якщо цього не зроблено, програма скаже.
@@ -178,10 +196,16 @@ The files have no token and no names, only ID numbers. Please look through them 
 
 Потрібен **один** із двох способів.
 
-- **Go:** встановіть із <https://go.dev/dl/> (версія 1.26 або новіша).
-- **Docker:** встановіть Docker Desktop. Go тоді не потрібен.
+- **Go:** встановіть із <https://go.dev/dl/> (версія 1.26 або новіша). Потім закрийте відкриті термінали й відкрийте новий.
+- **Docker:** встановіть Docker Desktop, запустіть його й дочекайтеся, поки він покаже, що працює. Go тоді не потрібен.
 
-Відкрийте термінал у папці проєкту.
+Тепер відкрийте термінал у папці проєкту (у тій, де лежить файл `go.mod`):
+
+- **Windows:** клацніть папку правою кнопкою й виберіть **Відкрити в Терміналі**.
+- **macOS:** відкрийте **Термінал**, введіть `cd ` (з пробілом), перетягніть папку у вікно й натисніть Enter.
+- **Linux:** клацніть правою кнопкою всередині папки й виберіть **Відкрити в терміналі**.
+
+Під час першого запуску завантажується все потрібне. Кілька хвилин на екрані може нічого не з'являтися. Зачекайте.
 
 ## 5. Передайте програмі токен
 
@@ -193,7 +217,7 @@ macOS або Linux (токен не видно, коли ви його вста�
 read -rs LIVETEST_TOKEN && export LIVETEST_TOKEN
 ```
 
-Windows PowerShell:
+Windows PowerShell (**токен буде видно** на екрані: закрийте вікно, коли закінчите всі тести):
 
 ```powershell
 $env:LIVETEST_TOKEN = Read-Host "token"
@@ -202,6 +226,11 @@ $env:LIVETEST_TOKEN = Read-Host "token"
 ## 6. Запустіть тести
 
 Запускайте по одному.
+Спершу програма питає: «Це ваш тестовий бот — @name?» Відповідайте `y`, лише якщо це тестовий бот.
+
+Для `join` другого акаунта **не має бути** в групі. Щоб його там не було, він **сам виходить** із групи.
+Не видаляйте його: видалення банить. Якщо вже видалили, приберіть його зі списку **«Видалені користувачі»** в налаштуваннях групи.
+Для `tag` і `ephemeral` другий акаунт **має бути** в групі.
 
 ### Через Go
 
@@ -245,8 +274,11 @@ go run ./scripts/livetest join -group -1001234567890 -url https://example.org
 - Прочитайте крок і виконайте його. Потім відповідайте.
 - Відповідайте `y` або `т` (так), `n` або `н` (ні) і натискайте Enter.
 - Не пишіть у відповідях імен людей.
+- Коли програма пише «Чекаю...», введіть `s` і натисніть Enter, щоб пропустити цей крок.
 - **Ctrl+C** зупиняє програму. Вона прибере за собою й усе одно запише звіт.
-- В офлайн-частині `ephemeral` у вас є 10 секунд, щоб увімкнути режим польоту.
+- В офлайн-частині `ephemeral` у вас є 10 секунд, щоб увімкнути режим польоту на другому телефоні.
+  Коли програма скаже, вимкніть його.
+- Якщо на заявку не вдалося відповісти, прийміть або відхиліть її вручну й натисніть Enter.
 
 ## Що надіслати назад
 

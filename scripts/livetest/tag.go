@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strconv"
 	"unicode/utf8"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -22,31 +23,30 @@ func (s *session) tag(ctx context.Context) error {
 		s.setTag(ctx, userID, original, "the tag from before the test")
 	})
 
-	s.step("The bot sets the tag %q on the second account.", botTag)
+	s.step("tag_set", func(string) []any { return []any{botTag} })
 	s.setTag(ctx, userID, botTag, "what the bot set")
-	if err := s.askYN(ctx, "Do you see the tag next to the second account's name? (Send a message from it to check.)"); err != nil {
+	if err := s.askYN(ctx, "q_tag_seen"); err != nil {
 		return err
 	}
-	s.step("The bot removes the tag.")
+	s.step("tag_remove", nil)
 	s.setTag(ctx, userID, "", "empty")
-	if err := s.askYN(ctx, "Is the tag gone?"); err != nil {
+	if err := s.askYN(ctx, "q_tag_gone"); err != nil {
 		return err
 	}
 
-	s.step("The bot sets its tag again. Then you, as an admin, change that member's tag BY HAND to a different word " +
-		"(not a name).")
+	s.step("tag_byhand", nil)
 	_, _ = s.bot.SetChatMemberTagWithContext(ctx, s.group, userID, &gotgbot.SetChatMemberTagOpts{Tag: botTag})
 	if err := s.enter(ctx); err != nil {
 		return err
 	}
 	s.readTag(ctx, userID, botTag, "what the bot set")
-	if err := s.askYN(ctx, "Did the app let you change the tag by hand?"); err != nil {
+	if err := s.askYN(ctx, "q_could"); err != nil {
 		return err
 	}
 
-	s.step("The bot now tries to replace the tag you set by hand.")
+	s.step("tag_over", nil)
 	s.setTag(ctx, userID, botTagAgain, "what the bot set")
-	if err := s.askText(ctx, "What tag does the member have now: yours, the bot's (lt-again), or none?"); err != nil {
+	if err := s.askText(ctx, "q_tag_now"); err != nil {
 		return err
 	}
 	if err := s.collect(ctx); err != nil {
@@ -61,22 +61,13 @@ func (s *session) tagTarget(ctx context.Context) (userID int64, original string,
 	if err := s.drain(ctx); err != nil {
 		return 0, "", err
 	}
-	s.step("From the second account (an ordinary member, NOT an admin), send /tagme in the test group.")
-	for {
-		msg, err := s.awaitCommand(ctx, "tagme")
-		if err != nil {
-			return 0, "", err
-		}
-		m, err := s.member(ctx, msg.From.Id)
-		if err != nil {
-			return 0, "", err
-		}
-		if m.Status == "member" || m.Status == "restricted" {
-			s.note("The test member is user %d, status %s; had a tag before: %t.", msg.From.Id, m.Status, m.Tag != "")
-			return msg.From.Id, m.Tag, nil
-		}
-		s.say("That account is %q. Tags are for ordinary members: send /tagme from an account that is not an admin.", m.Status)
+	s.step("tag_step", nil)
+	msg, m, err := s.secondAccount(ctx, "tagme")
+	if err != nil {
+		return 0, "", err
 	}
+	s.note("The test member is user %d, status %s; had a tag before: %t.", msg.From.Id, m.Status, m.Tag != "")
+	return msg.From.Id, m.Tag, nil
 }
 
 func (s *session) setTag(ctx context.Context, userID int64, tag, expectation string) {
@@ -92,19 +83,53 @@ func (s *session) readTag(ctx context.Context, userID int64, want, expectation s
 	if err != nil {
 		return
 	}
-	result := compareTag(m.Tag, want, expectation)
-	s.say("  Read back: the tag is %s.", result)
-	s.note("Read back with getChatMember: the tag is %s.", result)
+	match := compareTag(m.Tag, want, expectation)
+	s.say("read_back", match.in(s.lang))
+	s.note("Read back with getChatMember: the tag is %s.", match.in("en"))
 }
 
-func compareTag(got, want, expectation string) string {
+// tagMatch is how a tag read back compares with the expected one, in both languages.
+type tagMatch struct{ text }
+
+func (m tagMatch) in(lang string) string {
+	if lang == "en" {
+		return m.en
+	}
+	return m.uk
+}
+
+var expectations = map[string]string{
+	"what the bot set":             "той, що поставив бот",
+	"empty":                        "порожній",
+	"the tag from before the test": "той, що був до тесту",
+}
+
+func compareTag(got, want, expectation string) tagMatch {
+	uk := expectations[expectation]
 	switch got {
 	case want:
-		return "the same as " + expectation
+		return tagMatch{text{"the same as " + expectation, "такий самий, як " + uk}}
 	case "":
-		return "empty, not " + expectation
+		return tagMatch{text{"empty, not " + expectation, "порожній, а не " + uk}}
 	}
-	return "different from " + expectation + " (" + plural(utf8.RuneCountInString(got)) + ")"
+	n := utf8.RuneCountInString(got)
+	return tagMatch{text{
+		"different from " + expectation + " (" + plural(n) + ")",
+		"не " + uk + " (символів: " + strconv.Itoa(n) + ")",
+	}}
+}
+
+// whichTag names a tag from a chat_member update without repeating its text.
+func whichTag(tag string) string {
+	switch tag {
+	case botTag:
+		return "the bot's first tag"
+	case botTagAgain:
+		return "the bot's second tag"
+	case "":
+		return "empty"
+	}
+	return "not a tag the bot set (" + plural(utf8.RuneCountInString(tag)) + ")"
 }
 
 // tagUpdates records whether Telegram told the bot who changed the tag.
@@ -121,8 +146,7 @@ func (s *session) tagUpdates(userID int64) {
 			s.learn(c.From)
 			who = "user " + itoa(c.From.Id)
 		}
-		s.note("chat_member update: changed by %s; the new tag is %s.", who,
-			compareTag(c.NewChatMember.MergeChatMember().Tag, botTag, "what the bot set"))
+		s.note("chat_member update: changed by %s; the new tag is %s.", who, whichTag(c.NewChatMember.MergeChatMember().Tag))
 	}
 	s.note("chat_member updates about this member during the test: %d.", found)
 }

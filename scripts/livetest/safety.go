@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
@@ -12,7 +11,6 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -26,44 +24,52 @@ var tokenShape = regexp.MustCompile(`^[0-9]+:[A-Za-z0-9_-]+$`)
 // secret of the same bot is refused too. No message holds a token.
 func checkToken(token string, cfg config) error {
 	if token == "" {
-		return errors.New("set LIVETEST_TOKEN to the token of your THROWAWAY bot first (see README.md)")
+		return fail("no_token")
 	}
 	if !tokenShape.MatchString(token) {
-		return errors.New("LIVETEST_TOKEN does not look like a bot token. Copy it again from @BotFather")
+		return fail("bad_token")
 	}
 	id, _, _ := strings.Cut(token, ":")
 	sameBot := func(other string) bool {
 		otherID, _, _ := strings.Cut(strings.TrimSpace(other), ":")
 		return otherID == id
 	}
-	const refusal = "refusing to start: LIVETEST_TOKEN is the bot in BOT_TOKEN (%s). " +
-		"This test changes group members and answers join requests, so it must never run on your real bot. " +
-		"Make a new throwaway bot with @BotFather"
 	if sameBot(cfg.getenv("BOT_TOKEN")) {
-		return fmt.Errorf(refusal, "from the environment")
+		return fail("same_bot_env")
 	}
 	for dir := cfg.dir; ; dir = filepath.Dir(dir) {
-		path := filepath.Join(dir, ".env")
-		data, err := os.ReadFile(path)
-		switch {
-		// A folder called .env (a Python environment) holds no BOT_TOKEN.
-		case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.EISDIR):
-		case err != nil:
-			return fmt.Errorf("refusing to start: cannot read %s to check it does not hold this bot", path)
-		default:
-			// The parse error is dropped on purpose: it can quote a secret.
-			values, err := godotenv.UnmarshalBytes(data)
-			if err != nil {
-				return fmt.Errorf("refusing to start: cannot understand %s, so I cannot check that BOT_TOKEN there is another bot", path)
-			}
-			if sameBot(values["BOT_TOKEN"]) {
-				return fmt.Errorf(refusal, "in "+path)
-			}
+		if err := checkEnvFile(filepath.Join(dir, ".env"), sameBot); err != nil {
+			return err
 		}
 		if filepath.Dir(dir) == dir {
 			return nil
 		}
 	}
+}
+
+// checkEnvFile refuses a .env that names this bot, or that cannot be checked.
+func checkEnvFile(path string, sameBot func(string) bool) error {
+	info, err := os.Stat(path)
+	switch {
+	// A folder called .env (a Python environment) holds no BOT_TOKEN.
+	case errors.Is(err, fs.ErrNotExist) || (err == nil && info.IsDir()):
+		return nil
+	case err != nil:
+		return fail("env_unreadable", path)
+	}
+	data, err := os.ReadFile(path) // #nosec G304 -- only files named .env in the current folder and above it, and nothing read from them is shown
+	if err != nil {
+		return fail("env_unreadable", path)
+	}
+	// The parse error is dropped on purpose: it can quote a secret.
+	values, err := godotenv.UnmarshalBytes(data)
+	if err != nil {
+		return fail("env_broken", path)
+	}
+	if sameBot(values["BOT_TOKEN"]) {
+		return fail("same_bot_file", path)
+	}
+	return nil
 }
 
 // guardClient is the only way out to Telegram. It lets through the few methods
@@ -128,7 +134,7 @@ func (g *guardClient) allowed(method string, params map[string]any) bool {
 
 func (g *guardClient) RequestWithContext(ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts) (json.RawMessage, error) {
 	if !g.allowed(method, params) {
-		return nil, fmt.Errorf("%s was not sent: the program only acts in the test group", method)
+		return nil, fail("not_sent", method)
 	}
 	started := time.Now()
 	res, err := g.inner.RequestWithContext(ctx, token, method, params, opts)

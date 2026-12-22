@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestJoin(t *testing.T) {
@@ -81,7 +82,9 @@ func TestTag(t *testing.T) {
 	f.batches = [][]string{
 		{command(otherChat, "/tagme"), command(testGroup, "/tagme@lt_bot")},
 		{`"chat_member":{"chat":{"id":-1001234567890,"type":"supergroup"},"from":{"id":900,"is_bot":false,"first_name":"Boss"},"date":1,` +
-			`"old_chat_member":` + member("lt-bot") + `,"new_chat_member":` + member("Boss pick") + `}`},
+			`"old_chat_member":` + member("lt-bot") + `,"new_chat_member":` + member("Boss pick") + `}`,
+			`"chat_member":{"chat":{"id":-1001234567890,"type":"supergroup"},"from":{"id":111111,"is_bot":true,"first_name":"Robot"},"date":1,` +
+				`"old_chat_member":` + member("Boss pick") + `,"new_chat_member":` + member("lt-again") + `}`},
 	}
 	f.results["getChatMember"] = []string{
 		adminMember,         // the bot's rights
@@ -106,7 +109,7 @@ func TestTag(t *testing.T) {
 	if got, want := strings.Join(tags, ","), "lt-bot,,lt-bot,lt-again,before"; got != want {
 		t.Errorf("tags %q, want %q", got, want)
 	}
-	mustContain(t, res.report, "setChatMemberTag ok", "changed by user 900", "different from what the bot set")
+	mustContain(t, res.report, "setChatMemberTag ok", "changed by user 900", "not a tag the bot set", "changed by the bot; the new tag is the bot's second tag")
 	mustNotContain(t, res.report, "Boss pick", "Olena", "olena_k")
 }
 
@@ -114,7 +117,9 @@ func TestEphemeral(t *testing.T) {
 	press := `"callback_query":{"id":"cb","chat_instance":"x","data":"lt-show","from":{"id":5550001,"is_bot":false,"first_name":"Olena"},` +
 		`"message":{"message_id":90,"date":1,"chat":{"id":-1001234567890,"type":"supergroup"}}}`
 	f := newFake(t)
+	f.results["getChatMember"] = []string{adminMember, member("")}
 	f.batches = [][]string{
+		{command(testGroup, "/here")},
 		{command(testGroup, "/plain")},
 		{command(testGroup, "/secret")},
 		{press},
@@ -151,10 +156,77 @@ func TestEphemeral(t *testing.T) {
 func TestEphemeralRefusedByTelegram(t *testing.T) {
 	f := newFake(t)
 	f.errors["sendMessage"] = "Bad Request: not enough rights"
-	f.batches = [][]string{{command(testGroup, "/plain")}}
+	f.results["getChatMember"] = []string{adminMember, member("")}
+	f.batches = [][]string{{command(testGroup, "/here")}, {command(testGroup, "/plain")}}
 	res := runLive(context.Background(), t, f, strings.Repeat("y\n", 20), append([]string{"ephemeral"}, groupArg()...)...)
 	if n := len(f.called("editEphemeralMessageText")); n != 0 {
 		t.Errorf("%d edits of a message that was never sent", n)
 	}
 	mustContain(t, res.report, "sendMessage error 400: Bad Request: not enough rights")
+}
+
+const leftMember = `{"status":"left","user":{"id":5550001,"is_bot":false,"first_name":"Olena"}}`
+
+func TestJoinTellsThePersonToLeaveAndToDecideAFailedRequest(t *testing.T) {
+	f := newFake(t)
+	f.errors["answerChatJoinRequestQuery"] = "Bad Request: query is too old"
+	f.results["getChatMember"] = []string{adminMember, leftMember, leftMember, member("")}
+	f.batches = [][]string{{joinRequest(testGroup, "q-1")}}
+	// Page opened, how, Enter, in the group, seen, Enter after deciding by hand,
+	// then Enter after adding the account back.
+	res := runLive(context.Background(), t, f, "y\npage\n\nn\nsaw\n\n\n", append([]string{"join"}, groupArg()...)...)
+	mustContain(t, res.screen, "leave the group itself", "Removed users",
+		"Accept or decline the waiting request by hand", "The second account is not in the group")
+	mustContain(t, res.report, "The second account is in the group.")
+}
+
+func TestTagAndEphemeralWantTheSecondAccountInTheGroup(t *testing.T) {
+	for _, tc := range []struct{ test, command string }{{"tag", "/tagme"}, {"ephemeral", "/here"}} {
+		f := newFake(t)
+		f.results["getChatMember"] = []string{adminMember, leftMember}
+		f.batches = [][]string{{command(testGroup, tc.command)}}
+		res := runLive(context.Background(), t, f, "", append([]string{tc.test}, groupArg()...)...)
+		mustContain(t, res.screen, "The second account is not in the group")
+		if n := len(f.called("setChatMemberTag")) + len(f.called("sendMessage")); n != 0 {
+			t.Errorf("%s: %d actions for someone who is not in the group", tc.test, n)
+		}
+	}
+}
+
+func TestWhatWasTypedAheadIsDropped(t *testing.T) {
+	f := newFake(t)
+	f.batches = [][]string{{joinRequest(testGroup, "q-web")}}
+	f.onWait = func(p *typist) {
+		p.typeLine("")
+		p.typeLine("n")
+	}
+	res := runLive(context.Background(), t, f, "y\n", append([]string{"join"}, groupArg()...)...)
+	mustContain(t, res.report, "Did a page open on the second account? Answer: yes")
+	mustNotContain(t, res.report, "Answer: no")
+}
+
+func TestAWaitingStepCanBeSkipped(t *testing.T) {
+	f := newFake(t)
+	f.onWait = func(p *typist) { p.typeLine("s") }
+	started := time.Now()
+	res := runLive(context.Background(), t, f, "", append([]string{"join"}, groupArg()...)...)
+	if res.code != 0 {
+		t.Fatalf("code %d:\n%s", res.code, res.screen)
+	}
+	mustContain(t, res.report, "Skipped by the person")
+	mustNotContain(t, res.report, "No join request arrived")
+	if took := time.Since(started); took > time.Second {
+		t.Errorf("five skipped steps took %s", took)
+	}
+}
+
+func TestALostConnectionIsReportedAsSuch(t *testing.T) {
+	f := newFake(t)
+	f.lost = true
+	res := runLive(context.Background(), t, f, "", append([]string{"join"}, groupArg()...)...)
+	if res.code == 0 {
+		t.Fatal("want a failure")
+	}
+	mustContain(t, res.report, "connection to Telegram was lost")
+	mustNotContain(t, res.report, "No join request arrived")
 }
