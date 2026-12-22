@@ -52,7 +52,10 @@ func botRequest(c testCase) (request, []string) {
 		Title: groupTitles[c.Lang], Trust: trust, Lore: c.Lore, MemoryNotes: c.Notes, History: history,
 		Message: chatprompt.Turn{Name: speakerNames[c.Lang], Text: c.Message},
 	}
-	if c.Quote != nil {
+	// The bot sends no quote of its own line that the history already shows (chatPrepareJobRequest).
+	if c.Quote != nil && !(c.Quote.Bot && slices.ContainsFunc(history, func(t chatprompt.Turn) bool {
+		return t.Bot && t.Text == c.Quote.Text
+	})) {
 		quoted := c.Quote.prompt()
 		conversation.Quoted = &quoted
 	}
@@ -206,7 +209,9 @@ func runChat(ctx context.Context, args []string, e env) error {
 type runner struct {
 	answer, judge converse
 
-	inARow       int
+	// Failed calls in a row, counted apart: answered replies must not hide a judge that always fails.
+	answerFails  int
+	judgeFails   int
 	failures     map[string]int
 	failedChecks int
 	failed       []string
@@ -217,14 +222,15 @@ type runner struct {
 	noScore      int
 }
 
-// call makes one call and says whether the run must stop. An empty answer is an answer.
-func (r *runner) call(ctx context.Context, send converse, req request) (reply, error, error) {
+// call makes one call and says whether the run must stop. An empty answer is an answer. inARow counts the
+// failures of this kind of call, named by kind.
+func (r *runner) call(ctx context.Context, send converse, req request, kind string, inARow *int) (reply, error, error) {
 	out, err := send(ctx, req)
 	switch {
 	case ctx.Err() != nil:
 		return out, ctx.Err(), errors.New("stopped by you")
 	case err == nil || emptyAnswer(err):
-		r.inARow = 0
+		*inARow = 0
 		return out, nil, nil
 	}
 	class, rejected := failure(err)
@@ -232,12 +238,12 @@ func (r *runner) call(ctx context.Context, send converse, req request) (reply, e
 		r.failures = map[string]int{}
 	}
 	r.failures[class]++
-	r.inARow++
+	*inARow++
 	switch {
 	case rejected:
 		return out, err, fmt.Errorf("stopped: the provider refused the key (%s)", class)
-	case r.inARow >= maxFailedCalls:
-		return out, err, fmt.Errorf("stopped: %d calls failed in a row (last: %s)", r.inARow, class)
+	case *inARow >= maxFailedCalls:
+		return out, err, fmt.Errorf("stopped: %d %s calls failed in a row (last: %s)", *inARow, kind, class)
 	}
 	return out, err, nil
 }
@@ -258,7 +264,7 @@ func (r *runner) run(ctx context.Context, cases []testCase, runs int) (map[strin
 
 // once is one reply to a case, its checks and its score.
 func (r *runner) once(ctx context.Context, c testCase, n int, req request, recent []string, results map[string]*caseResult) error {
-	out, err, stopped := r.call(ctx, r.answer, req)
+	out, err, stopped := r.call(ctx, r.answer, req, "reply", &r.answerFails)
 	if err != nil {
 		return stopped
 	}
@@ -311,7 +317,7 @@ func (r *runner) once(ctx context.Context, c testCase, n int, req request, recen
 	for _, trait := range c.Expect.Judge {
 		r.asked[trait] = true
 	}
-	verdict, err, stopped := r.call(ctx, r.judge, judgeRequest(c, shown))
+	verdict, err, stopped := r.call(ctx, r.judge, judgeRequest(c, shown), "judge", &r.judgeFails)
 	r.judged++
 	scores, ok := parseScores(verdict.text, c.Expect.Judge)
 	if err != nil || verdict.refused || !ok {

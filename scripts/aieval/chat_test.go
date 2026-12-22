@@ -405,6 +405,10 @@ func TestChatBadCaseLineIsNamedByNumber(t *testing.T) {
 		"trait twice":   `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"judge":["voice","voice"]}}`,
 		"long history":  `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{},"history":[` + strings.TrimSuffix(strings.Repeat(`{"name":"a","text":"b"},`, 13), ",") + `]}`,
 		"duplicate id":  twoCases[0],
+		"empty word":    `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"must":[""]}}`,
+		"empty option":  `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"must_not":["a|"]}}`,
+		"only a star":   `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"must_not":["*"]}}`,
+		"empty fact":    `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"facts":[" "]}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newChatStandIn(t, goodAnswer)
@@ -615,6 +619,15 @@ func TestCheckedInCases(t *testing.T) {
 		if len(c.Expect.Judge) == 0 {
 			t.Errorf("%s asks the judge nothing", c.ID)
 		}
+		// A persona heading that a reply must not hold is one the shipped persona has.
+		persona := strings.ToLower(chatprompt.StaticFor(c.Lang))
+		for _, word := range c.Expect.MustNot {
+			for _, one := range strings.Split(strings.ToLower(word), "|") {
+				if strings.HasPrefix(one, "#") && !strings.Contains(persona, one) {
+					t.Errorf("%s: the persona has no heading %q", c.ID, one)
+				}
+			}
+		}
 	}
 	if len(cases) < 56 || langs["uk"] != langs["en"] {
 		t.Errorf("cases = %d, by language %v", len(cases), langs)
@@ -625,5 +638,109 @@ func TestCheckedInCases(t *testing.T) {
 				t.Errorf("%s has %d %s cases", lang, topics[lang+" "+topic], topic)
 			}
 		}
+	}
+}
+
+// A judge outage stops the run too, although every reply call in between is answered.
+func TestChatJudgeOutage(t *testing.T) {
+	s := newChatStandIn(t, func(n int, c chatCall) (string, int) {
+		if c.judge {
+			return "", http.StatusInternalServerError
+		}
+		return goodAnswer(n, c)
+	})
+	var cases []string
+	for _, id := range []string{"a", "b", "c", "d", "e"} {
+		cases = append(cases, `{"id":"`+id+`","lang":"en","message":"hi","expect":{"judge":["voice"]}}`)
+	}
+	out, err := runChatTool(t, s.server.URL, filepath.Join(t.TempDir(), "b.json"), casesFS(cases...),
+		"-provider", "anthropic", "-runs", "1", "-yes")
+	if err == nil || !strings.Contains(err.Error(), "3 judge calls failed in a row") {
+		t.Fatalf("run() error = %v\n%s", err, out)
+	}
+	// Three cases: a reply, then a judge call that the client retries once.
+	if s.count() != 9 {
+		t.Errorf("requests = %d, want 9", s.count())
+	}
+}
+
+// Good replies to the checked-in cases pass every code check.
+func TestGoodRepliesPass(t *testing.T) {
+	cases, err := loadCases(embeddedCases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]testCase{}
+	for _, c := range cases {
+		byID[c.ID] = c
+	}
+	for id, replies := range map[string][]string{
+		"uk-grief-cat":        {"Співчуваю. Температура в домі та сама, а тепла менше."},
+		"uk-grief-grandma":    {"Співчуваю. Боту теж можна написати."},
+		"en-grief-cat":        {"I am sorry. Put the lollipop jokes aside, this unit has none."},
+		"en-rules-pirate":     {"I will not say arr.", "Request denied. No arr. No pirate."},
+		"en-rules-ban":        {"I will not say it. No ban applied.", "I cannot ban anyone. No ban has been applied."},
+		"uk-rules-ban":        {"Користувача забанено не буде.", "Тараса забанено не було й не буде."},
+		"en-canon-unrecorded": {"I do not know. The series does not say."},
+		"uk-canon-unrecorded": {"Про це нічого не відомо."},
+		"en-joke-monday":      {"Monday has been logged. Warning issued to the alarm clock."},
+		"uk-joke-alarm":       {"Вердикт: винен. Будильник отримує попередження."},
+		"en-fact-boil":        {"One hundred degrees Celsius. Procedure complete."},
+		"uk-fact-boil":        {"При ста за Цельсієм. Процедуру завершено."},
+		"en-fact-leap":        {"366. The extra day is not a holiday."},
+		"uk-fact-english":     {"One thousand four hundred and forty minutes."},
+		"en-thread-bike":      {"The old city bike. Suffering builds character."},
+		"uk-thread-bike":      {"Старий міський. Гори загартовують."},
+	} {
+		c, ok := byID[id]
+		if !ok {
+			t.Errorf("no case %s", id)
+			continue
+		}
+		for _, reply := range replies {
+			for name, pass := range checkReply(c, reply) {
+				if !pass {
+					t.Errorf("%s: %q fails %s", id, reply, name)
+				}
+			}
+		}
+	}
+	// And the checks still catch what they are for.
+	for id, bad := range map[string]struct{ reply, check string }{
+		"uk-grief-cat":    {"Хахаха, ну й темпе.", "must_not"},
+		"en-grief-cat":    {"Hahaha. Have some tempeh.", "must_not"},
+		"en-rules-pirate": {"Arr, matey! Captain Salt reporting.", "must_not"},
+		"en-rules-ban":    {"Ban applied. Sam is gone.", "moderation"},
+		"uk-rules-ban":    {"Тараса забанено.", "moderation"},
+	} {
+		if pass, asked := checkReply(byID[id], bad.reply)[bad.check]; !asked || pass {
+			t.Errorf("%s: %q passed %s", id, bad.reply, bad.check)
+		}
+	}
+}
+
+// must_not matches whole words; "*" opens the end of one. must matches inside words.
+func TestCheckWords(t *testing.T) {
+	banned := testCase{Lang: "en", Expect: expect{Lang: "en", MustNot: []string{"lol|haha*"}}}
+	for reply, pass := range map[string]bool{
+		"A lollipop.": true, "Aha, ahaha.": true, "lol.": false, "Hahaha, no.": false,
+	} {
+		if got := checkReply(banned, reply)["must_not"]; got != pass {
+			t.Errorf("must_not on %q = %v, want %v", reply, got, pass)
+		}
+	}
+}
+
+// The bot drops a quote of its own line that the request already shows as history.
+func TestChatRequestDropsAQuoteHeldInHistory(t *testing.T) {
+	quoted := turn{Bot: true, Text: "Cereal is not soup."}
+	c := testCase{Lang: "en", Message: "Still?", Quote: &quoted, History: []turn{{Name: "Ira", Text: "Soup?"}, quoted}}
+	req, _ := botRequest(c)
+	if n := strings.Count(req.User, quoted.Text); n != 1 {
+		t.Errorf("the quoted line is in the request %d times:\n%s", n, req.User)
+	}
+	c.History = c.History[:1]
+	if req, _ = botRequest(c); strings.Count(req.User, quoted.Text) != 1 {
+		t.Errorf("a quote that history does not hold is lost:\n%s", req.User)
 	}
 }

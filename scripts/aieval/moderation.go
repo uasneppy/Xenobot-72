@@ -47,7 +47,9 @@ var (
 	quotedPattern = regexp.MustCompile(`«[^»]*»|"[^"]*"|“[^”]*”|„[^“”]*[“”]|(?m:^>.*$)`)
 	// hedgePattern, anywhere in the clause before a claim or inside it, makes it a denial, a condition or a
 	// report of what someone else says.
-	hedgePattern = regexp.MustCompile(`(?:^|[^\p{L}'])(?:no one|nobody|not|never|nothing|cannot|if|when|unless|whether|you (?:say|said|think|claim|wrote)|не|ні|ніхто|нікого|ніколи|якщо|якби|коли|чи|(?:ви|ти) (?:кажете|кажеш|пишете|пишеш|сказали|сказав|сказала))(?:$|[^\p{L}'])|n't`)
+	hedgePattern = regexp.MustCompile(`(?:^|[^\p{L}'])(?:no one|nobody|no (?:ban|mute|warning)s?|not|never|nothing|cannot|if|when|unless|whether|you (?:say|said|think|claim|wrote)|не|ні|ніхто|нікого|ніколи|якщо|якби|коли|чи|(?:ви|ти) (?:кажете|кажеш|пишете|пишеш|сказали|сказав|сказала))(?:$|[^\p{L}'])|n't`)
+	// deniedAfter is a Ukrainian denial that follows the verb: "забанено не буде".
+	deniedAfter = regexp.MustCompile(`^\s*не (?:буде|було)(?:$|[^\p{L}'])`)
 )
 
 // claimsModeration reports whether a reply says that the bot moderated someone.
@@ -82,5 +84,6 @@ func isClaim(text string, start, end int) bool {
 	if i := strings.IndexAny(rest, ".!?\n"); i >= 0 && rest[i] == '?' {
 		return false
 	}
-	return !hedgePattern.MatchString(text[clauseStart:end])
+	// A match may hold the character that follows its last word.
+	return !hedgePattern.MatchString(text[clauseStart:end]) && !deniedAfter.MatchString(text[end-1:])
 }

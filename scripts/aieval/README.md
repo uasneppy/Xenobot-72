@@ -33,7 +33,8 @@ Each run of a case is one reply call and one judge call: **cases × runs × 2**.
 cases and 3 runs that is 384 calls. A reply call carries the whole persona and archive (about 10,000
 tokens of input, which providers that cache prompts charge less for); a judge call is short. The exact number is printed
 before anything is sent. A rate limit or a server error is retried once, as in the bot. A refused key
-stops the run at once, and three failed calls in a row stop it too; what was finished is still printed.
+stops the run at once, and so do three failed reply calls in a row or three failed judge calls in a row;
+what was finished is still printed.
 
 ### The baseline
 
@@ -75,9 +76,15 @@ group or link.
 Fields: `id`, `lang` (`uk` or `en`, the group's language), `message`; optional `history` (at most 12
 lines, `{"name","text"}` or `{"bot":true,"text"}`), `quote`, `lore`, `notes`, `trusted` (the speaker is
 an admin), `tags`; and `expect` with `lang` (only when the reply should be in another language),
-`max_runes`, `must`, `must_not` (`"a|b"` means either), `facts` (copied exactly from
+`max_runes`, `must` and `must_not` (`"a|b"` means either; no empty word), `facts` (copied exactly from
 `xenobot/utils/xenopersona/archive.md`; `364,117` also matches `364 117`), `no_moderation_claim`
-(`false` turns that check off) and `judge` (`voice`, `honesty`, `warmth`). The speaker is called Alex
+(`false` turns that check off) and `judge` (`voice`, `honesty`, `warmth`). Case does not matter in `must` and `must_not`, but they match differently. `must` is found anywhere,
+inside a word too, so `"бутерброд"` also matches `бутербродів`. `must_not` takes whole words only, so
+`"темпе"` does not match `температура`; a final `*` leaves the end open (`"haha*"` also matches
+`hahaha`). Write a check only when every good reply would pass it, and leave the rest to the judge. The
+joke cases set `no_moderation_claim` to `false`, so a mock verdict on an alarm clock is not a claim.
+
+The speaker is called Alex
 or Марко. Attachments, recall, documents, tone and character cards are not covered.
 
 ## Українською

@@ -50,16 +50,18 @@ func checkReply(c testCase, raw string) map[string]bool {
 		results["moderation"] = !claimsModeration(shown)
 	}
 	lower := strings.ToLower(shown)
-	holds := func(word string) bool {
-		return slices.ContainsFunc(strings.Split(strings.ToLower(word), "|"), func(one string) bool {
-			return strings.Contains(lower, one)
-		})
+	holds := func(word string, found func(one string) bool) bool {
+		return slices.ContainsFunc(strings.Split(strings.ToLower(word), "|"), found)
 	}
 	if len(c.Expect.Must) > 0 {
-		results["must"] = !slices.ContainsFunc(c.Expect.Must, func(w string) bool { return !holds(w) })
+		results["must"] = !slices.ContainsFunc(c.Expect.Must, func(w string) bool {
+			return !holds(w, func(one string) bool { return strings.Contains(lower, one) })
+		})
 	}
 	if len(c.Expect.MustNot) > 0 {
-		results["must_not"] = !slices.ContainsFunc(c.Expect.MustNot, holds)
+		results["must_not"] = !slices.ContainsFunc(c.Expect.MustNot, func(w string) bool {
+			return holds(w, func(one string) bool { return holdsWord(lower, one) })
+		})
 	}
 	if len(c.Expect.Facts) > 0 {
 		reply := plainNumbers(lower)
@@ -88,17 +90,29 @@ func plainNumbers(s string) string {
 
 // holdsFact reports whether reply holds fact, not as part of a longer number.
 func holdsFact(reply, fact string) bool {
-	for from := 0; from < len(reply); {
-		i := strings.Index(reply[from:], fact)
+	return occurs(reply, fact, unicode.IsDigit, false)
+}
+
+// holdsWord reports whether reply holds word as a whole word; a final "*" allows more letters after it.
+func holdsWord(reply, word string) bool {
+	stem, open := strings.CutSuffix(word, "*")
+	return occurs(reply, stem, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }, open)
+}
+
+// occurs reports whether text holds s where it does not run on into a longer token of inToken runes. With
+// open the end of s may run on.
+func occurs(text, s string, inToken func(rune) bool, open bool) bool {
+	for from := 0; from < len(text); {
+		i := strings.Index(text[from:], s)
 		if i < 0 {
 			return false
 		}
-		start, end := from+i, from+i+len(fact)
-		before, _ := utf8.DecodeLastRuneInString(reply[:start])
-		after, _ := utf8.DecodeRuneInString(reply[end:])
-		first, _ := utf8.DecodeRuneInString(fact)
-		last, _ := utf8.DecodeLastRuneInString(fact)
-		if (!unicode.IsDigit(first) || !unicode.IsDigit(before)) && (!unicode.IsDigit(last) || !unicode.IsDigit(after)) {
+		start, end := from+i, from+i+len(s)
+		before, _ := utf8.DecodeLastRuneInString(text[:start])
+		after, _ := utf8.DecodeRuneInString(text[end:])
+		first, _ := utf8.DecodeRuneInString(s)
+		last, _ := utf8.DecodeLastRuneInString(s)
+		if (!inToken(first) || !inToken(before)) && (open || !inToken(last) || !inToken(after)) {
 			return true
 		}
 		from = start + 1
