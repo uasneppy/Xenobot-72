@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strings"
 	"time"
@@ -91,7 +92,10 @@ func spamDropIfOff(ctx context.Context, chatID, recordID int64) {
 		log.Warnf("[AISpam] settings of chat %d could not be read: %s", chatID, escalationErrClass(err))
 		err = modevidence.Delete(ctx, recordID)
 	case !settings.Improve:
-		err = aispamDropLabelled(ctx, chatID)
+		if err = aispamDropLabelled(ctx, chatID); err != nil {
+			// At least the text just written must not stay.
+			err = errors.Join(err, modevidence.Delete(ctx, recordID))
+		}
 	}
 	if err != nil {
 		log.Warnf("[AISpam] the kept texts of chat %d were not deleted: %s", chatID, escalationErrClass(err))
@@ -102,16 +106,14 @@ var (
 	spamScrubLink = regexp.MustCompile(`(?i)\b(?:tg://\S*|(?:https?://)?(?:www\.)?(t\.me|telegram\.me|telegram\.dog)/[^\s<>"']*|https?://[^\s<>"']+)`)
 	spamScrubSub  = regexp.MustCompile(`(?i)\b[a-z0-9_]+\.t\.me\b`)
 	spamScrubName = regexp.MustCompile(`(^|[^\p{L}\p{N}_])@[A-Za-z0-9_]{2,}(?:@[A-Za-z0-9_]+)*`)
-	// A run of digits with the signs a phone number is written with.
-	spamScrubNumber = regexp.MustCompile(`\+?\(?\p{Nd}(?:[\p{Nd}\p{Zs}\p{Pd}()._/]*\p{Nd})?`)
-	// A number is part of a domain name only when it is bare digits and the rest of a domain and a
-	// path follow it; anything less certain is removed.
-	spamScrubBare = regexp.MustCompile(`^[0-9]+$`)
-	spamScrubTail = regexp.MustCompile(`^\.(?:[a-z0-9-]+\.)*[a-z]{2,}/`)
+	// Digits with anything but letters between them, so no separator splits a phone number. The
+	// Hangul fillers are letters that show as nothing.
+	spamScrubNumber = regexp.MustCompile(`\+?\(?\p{Nd}(?:(?:[^\p{L}\p{Nd}]|[\x{115F}\x{1160}\x{3164}\x{FFA0}])*\p{Nd})*`)
 )
 
-// spamScrub removes user IDs, @names and phone numbers from a text. A link keeps its domain; a
-// run of 7 digits or more is a number, whatever it was.
+// spamScrub removes user IDs, @names and phone numbers from a text. A link written with http or
+// https keeps its domain; anything else with 7 digits or more and no letter between them is a
+// number, whatever it was.
 func spamScrub(s string) string {
 	s = spamScrubSub.ReplaceAllString(s, "user.t.me")
 	var out strings.Builder
@@ -125,18 +127,28 @@ func spamScrub(s string) string {
 		case strings.HasPrefix(strings.ToLower(link), "tg:"):
 			out.WriteString("tg://…")
 		default:
-			// Another site: the domain stays as written, only what follows is cleaned.
-			host := strings.Index(link, "://") + 3
-			if end := strings.IndexAny(link[host:], "/?#"); end >= 0 {
-				out.WriteString(link[:host+end] + spamScrubPlain(link[host+end:]))
-			} else {
-				out.WriteString(link)
-			}
+			out.WriteString(spamScrubSite(link))
 		}
 		last = m[1]
 	}
 	out.WriteString(spamScrubPlain(s[last:]))
 	return out.String()
+}
+
+// spamScrubSite cleans a link to another site: the domain stays as written, the user part before
+// it and what follows are cleaned. A host with no letter is no domain.
+func spamScrubSite(link string) string {
+	start := strings.Index(link, "://") + 3
+	end := len(link)
+	if i := strings.IndexAny(link[start:], "/?#"); i >= 0 {
+		end = start + i
+	}
+	host := start + strings.LastIndex(link[start:end], "@") + 1
+	domain := link[host:end]
+	if strings.IndexFunc(domain, unicode.IsLetter) < 0 {
+		domain = spamScrubDigits(domain)
+	}
+	return link[:start] + spamScrubDigits(link[start:host]) + domain + spamScrubPlain(link[end:])
 }
 
 // spamScrubPlain is spamScrub for text with no link in it.
@@ -145,24 +157,18 @@ func spamScrubPlain(s string) string {
 	return spamScrubDigits(s)
 }
 
-// spamScrubDigits replaces every number of 7 digits or more, unless it is part of a domain name.
+// spamScrubDigits replaces every number of 7 digits or more.
 func spamScrubDigits(s string) string {
-	var out strings.Builder
-	last := 0
-	for _, m := range spamScrubNumber.FindAllStringIndex(s, -1) {
+	return spamScrubNumber.ReplaceAllStringFunc(s, func(number string) string {
 		digits := 0
-		for _, r := range s[m[0]:m[1]] {
+		for _, r := range number {
 			if unicode.IsDigit(r) {
 				digits++
 			}
 		}
-		domain := spamScrubBare.MatchString(s[m[0]:m[1]]) && spamScrubTail.MatchString(s[m[1]:])
-		if digits < 7 || domain {
-			continue
+		if digits < 7 {
+			return number
 		}
-		out.WriteString(s[last:m[0]] + "[number]")
-		last = m[1]
-	}
-	out.WriteString(s[last:])
-	return out.String()
+		return "[number]"
+	})
 }

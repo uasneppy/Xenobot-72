@@ -31,7 +31,19 @@ func TestSpamScrub(t *testing.T) {
 		"T.ME/name and telegram.me/other":                "T.ME/… and telegram.me/…",
 		"tg://user?id=12345 tg://resolve?domain=bob":     "tg://… tg://…",
 		"see https://coins.example/u/6123456789/@bob":    "see https://coins.example/u/[number]/@user",
-		"go to 1234567.example/offer":                    "go to 1234567.example/offer",
+		"go to https://1234567.example/offer":            "go to https://1234567.example/offer",
+		"go to 1234567.example/offer":                    "go to [number].example/offer",
+		"0501234567.me/x":                                "[number].me/x",
+		"call 0501234567.thanks/bye":                     "call [number].thanks/bye",
+		"050*123*45*67 or 050,123,45,67":                 "[number] or [number]",
+		"050·123·45·67 or 050:123:45:67":                 "[number] or [number]",
+		"050|123|45|67 or 050\u2212123\u221245\u221267":  "[number] or [number]",
+		"050\n123\n45\n67":                               "[number]",
+		"050\u200b123\u200d45\u206067":                   "[number]",
+		"050\u3164123\u31644567":                         "[number]",
+		"050%20123%2045%2067":                            "[number]",
+		"https://+380501234567":                          "https://[number]",
+		"https://050-123-45-67@scam.example/x":           "https://[number]@scam.example/x",
 		"+380501234567.Пиши":                             "[number].Пиши",
 		"call 0501234567.thanks":                         "call [number].thanks",
 		"0501234567.com":                                 "[number].com",
@@ -108,6 +120,27 @@ func labelledOfChat(t *testing.T, chatID int64) int64 {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// A drop of the chat's texts that fails still takes the text just written.
+func TestSpamLabellingDropFails(t *testing.T) {
+	e := newCorrectEnv(t)
+	setImprove(t, e.chat.Id, true)
+	rec, post := e.deletionOf(t, gotgbot.Message{Text: "an offer from the coin people, again"})
+	read := spamSettingsFresh
+	reads := 0
+	mreqSwap(t, &spamSettingsFresh, func(ctx context.Context, chatID int64) (aispam.Settings, error) {
+		s, err := read(ctx, chatID)
+		if reads++; reads > 1 {
+			s.Improve = false
+		}
+		return s, err
+	})
+	mreqSwap(t, &aispamDropLabelled, func(context.Context, int64) error { return errors.New("database is down") })
+	e.press(t, e.admin, e.logChat(), post.Params["reply_markup"], spamData(spamNotSpam, rec.ID))
+	if n := labelledOfChat(t, e.chat.Id); n != 0 {
+		t.Fatalf("kept texts = %d after the drop failed, want 0", n)
+	}
 }
 
 // The switch turned off on another replica, or while a text is being written, keeps nothing; a read

@@ -419,3 +419,15 @@ func TestSpamRepostKeptOnServerError(t *testing.T) {
 		t.Errorf("repost = %q after a 502, want it kept", ev.Repost)
 	}
 }
+
+// A rate limit means nothing was posted, so the repost can be pressed again.
+func TestSpamRepostGivenBackOnRateLimit(t *testing.T) {
+	e := newCorrectEnv(t)
+	rec, post := e.deletionOf(t, gotgbot.Message{Text: "an offer the admin also liked"})
+	e.press(t, e.admin, e.logChat(), post.Params["reply_markup"], spamData(spamNotSpam, rec.ID))
+	e.failMethod("sendMessage", &gotgbot.TelegramError{Code: 429, Description: "Too Many Requests: retry after 5"})
+	e.press(t, e.admin, e.logChat(), nil, spamData(spamRepost, rec.ID))
+	if ev := evidenceOfRecord(t, rec.ID); ev.Repost != modevidence.RepostOffered {
+		t.Errorf("repost = %q after a 429, want it offered again", ev.Repost)
+	}
+}

@@ -486,8 +486,10 @@ func spamDoRepost(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record
 	})
 	if err != nil {
 		log.Warnf("[AISpam] record %d of chat %d was not reposted: %s", rec.ID, rec.ChatID, escalationErrClass(err))
-		// Only a refusal says nothing was sent; after a timeout or a 5xx the claim stays.
-		if isTelegramClientError(err) {
+		// Only an error answer of Telegram says nothing was sent, a rate limit included; after a
+		// timeout or a 5xx the claim stays.
+		var tgErr *gotgbot.TelegramError
+		if errors.As(err, &tgErr) && tgErr.Code >= 400 && tgErr.Code < 500 {
 			if err := modevidence.ReleaseRepost(press.ctx, rec.ID); err != nil {
 				log.Warnf("[AISpam] the repost of record %d was not released: %s", rec.ID, escalationErrClass(err))
 			}
