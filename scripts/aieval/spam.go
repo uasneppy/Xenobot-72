@@ -44,7 +44,7 @@ type scored struct {
 // readExamples reads one JSON object per line. An error names a bad line by its number
 // only: the lines hold members' messages.
 func readExamples(path string) ([]example, error) {
-	file, err := os.Open(path)
+	file, err := os.Open(path) // #nosec G304 -- the developer names the file on the command line
 	if err != nil {
 		return nil, err
 	}
