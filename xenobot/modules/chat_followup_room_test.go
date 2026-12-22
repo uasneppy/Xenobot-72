@@ -98,6 +98,29 @@ func TestFollowupReadsTheRoom(t *testing.T) {
 		}
 	})
 
+	t.Run("an old line is read, with the newest line's day", func(t *testing.T) {
+		start(t)
+		seed := func(msgID, at int64, text string) {
+			entry := chatLogEntry{MessageID: msgID, UserID: 5, Name: "Bob", Text: text, Thread: followupTestThread, At: at}
+			if err := chatLogRecord(env.rc, env.chatID, entry); err != nil {
+				t.Fatalf("chatLogRecord: %v", err)
+			}
+		}
+		seed(801, 0, "a line with no time")
+		seed(802, followupDefaultNow(t).Add(-72*time.Hour).Unix(), "the exam was cancelled")
+		env.script(chatAnswerText(followupTestReply))
+		env.cycle()
+		req := followupOnlyCall(t, env)
+		for _, want := range []string{"the newest is from 2026-11-28", "Bob: a line with no time", "Bob: the exam was cancelled"} {
+			if !strings.Contains(req.User, want) {
+				t.Errorf("the user text lacks %q:\n%s", want, req.User)
+			}
+		}
+		if !strings.Contains(req.Dynamic, "today or yesterday") {
+			t.Errorf("the instruction does not date \"right now\":\n%s", req.Dynamic)
+		}
+	})
+
 	t.Run("forgotten and blocked lines are left out", func(t *testing.T) {
 		alice := start(t)
 		bob, carol := env.member("Bob"), env.member("Carol")
