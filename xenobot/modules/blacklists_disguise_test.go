@@ -75,7 +75,17 @@ func TestBlacklistWatcherDisguisedWords(t *testing.T) {
 	t.Run("a plain match wins", func(t *testing.T) {
 		punished(t, run(t, true, disguised+" and poker"), "banChatMember", "poker")
 	})
-	t.Run("no disguise, no match", func(t *testing.T) { untouched(t, run(t, true, "best caz\u00edno in town \u2764\ufe0f")) })
+	t.Run("no disguise, no match and no switch read", func(t *testing.T) {
+		reads := 0
+		mreqSwap(t, &filterOptionsLookup, func(context.Context, int64) (filteropts.Options, error) {
+			reads++
+			return filteropts.Options{CatchDisguised: true}, nil
+		})
+		untouched(t, run(t, true, "best caz\u00edno in town \u2764\ufe0f"))
+		if reads != 0 {
+			t.Errorf("switch reads = %d, want 0 for a text with no disguised word", reads)
+		}
+	})
 	t.Run("an unreadable option is off with one warning", func(t *testing.T) {
 		mreqSwap(t, &filterOptionsLookup, func(context.Context, int64) (filteropts.Options, error) {
 			return filteropts.Options{CatchDisguised: true}, errors.New("read failed")

@@ -351,9 +351,13 @@ var blacklistOptionsWarnGate = memberDeleteWarnGate{label: "the filter options l
 
 // blacklistDisguisedMatch is the watcher's second look at a text no listed word occurs in: with the
 // group's Catch disguised words switch on, the first word that occurs over a word written with
-// look-alike letters (lookalike.Fold). The stored words are folded only for a text that has such a
-// word. A switch that cannot be read is off.
+// look-alike letters (lookalike.Fold). The switch is read and the stored words are folded only for a
+// text that has such a word. A switch that cannot be read is off.
 func blacklistDisguisedMatch(ctx context.Context, chatID int64, text string, words []string) (string, bool) {
+	folded := lookalike.Fold(text)
+	if !folded.HasDisguise() {
+		return "", false
+	}
 	options, err := filterOptionsLookup(ctx, chatID)
 	if err != nil {
 		if blacklistOptionsWarnGate.allow(chatID, punishNow()) {
@@ -365,10 +369,6 @@ func blacklistDisguisedMatch(ctx context.Context, chatID int64, text string, wor
 		return "", false
 	}
 	if !options.CatchDisguised {
-		return "", false
-	}
-	folded := lookalike.Fold(text)
-	if !folded.HasDisguise() {
 		return "", false
 	}
 	for _, word := range words {
@@ -859,7 +859,9 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	markUpdateModerated(ctx)
-	removed := modRemoveModerated(b, modItemOf(msg), modDeleteSingle(b, chat.Id, msg.MessageId))
+	item := modItemOf(msg)
+	item.taken = albumTaken(ctx)
+	removed := modRemoveModerated(b, item, modDeleteSingle(b, chat.Id, msg.MessageId))
 	if modIsEdit(ctx) {
 		// The log watcher recorded the earlier text and skips this edit.
 		chatForgetModerated(chat.Id, msg.MessageId)
