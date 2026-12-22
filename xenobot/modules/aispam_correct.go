@@ -120,6 +120,9 @@ func aispamEvidence(task aispamTask) *modevidence.Evidence {
 		Language: aispamTruncate(task.messageLanguage, 16), Fingerprint: task.fingerprint,
 	}
 	textCut, linksCut := spamCut(text, modevidence.MaxTextRunes), spamCut(links, modevidence.MaxLinksRunes)
+	if textCut != text {
+		evidence.Repost = modevidence.RepostCut
+	}
 	if textCut != text || linksCut != links || !spamShownWhole(spamBlock(text, links)) {
 		evidence.Text, evidence.Links, evidence.Fingerprint = textCut, linksCut, ""
 	}
@@ -367,18 +370,13 @@ func spamProtected(b *gotgbot.Bot, rec *modrecords.Record) bool {
 		chat_status.IsUserAdmin(b, rec.ChatID, rec.TargetID)
 }
 
-// spamUnknownOutcome reports a failure that may still have taken effect.
-func spamUnknownOutcome(err error) bool {
-	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
-}
-
 // spamDoMark remembers the text as good (not spam) or bad (the practice verdict was right). A text
 // deleted for real, shown whole and called good can then be reposted. failed says for certain that
 // nothing was remembered of a text that could be.
 func spamDoMark(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, what string) (answer string, failed bool) {
-	verdict, answer := spammarks.VerdictGood, "spam_marked"
+	verdict, answer, forgotten := spammarks.VerdictGood, "spam_marked", "spam_not_remembered"
 	if what == spamRight {
-		verdict, answer = spammarks.VerdictBad, "spam_confirmed"
+		verdict, answer, forgotten = spammarks.VerdictBad, "spam_confirmed", "spam_confirmed_not_remembered"
 	}
 	evidence, err := modevidence.Get(press.ctx, rec.ID)
 	if err != nil {
@@ -386,17 +384,17 @@ func spamDoMark(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, 
 		return settingsText(press.tr, "spam_mark_failed"), true
 	}
 	if evidence == nil || evidence.Fingerprint == "" {
-		answer = "spam_not_remembered"
+		answer = forgotten
 	} else if err := spamMarkSet(press.ctx, rec.ChatID, evidence.Fingerprint, verdict, press.query.From.Id); err != nil {
 		log.Warnf("[AISpam] the text of record %d in chat %d was not marked: %s", rec.ID, rec.ChatID, escalationErrClass(err))
-		if spamUnknownOutcome(err) {
-			return settingsText(press.tr, "spam_unknown"), false
+		if errors.Is(err, spammarks.ErrNotStored) {
+			return settingsText(press.tr, "spam_mark_failed"), true
 		}
-		return settingsText(press.tr, "spam_mark_failed"), true
+		return settingsText(press.tr, "spam_unknown"), false
 	}
 	repost := false
 	if what == spamNotSpam && !rec.Practice && evidence != nil && evidence.MediaID == "" &&
-		spamShownWhole(spamBlock(evidence.Text, evidence.Links)) {
+		spamShownWhole(evidence.Text) {
 		if repost, err = modevidence.OfferRepost(press.ctx, rec.ID); err != nil {
 			log.Warnf("[AISpam] record %d of chat %d cannot be reposted: %s", rec.ID, rec.ChatID, escalationErrClass(err))
 		}
@@ -410,8 +408,8 @@ func spamDoMark(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, 
 func spamDoBan(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, anonymous bool) (answer string, failed bool) {
 	if _, err := b.BanChatMemberWithContext(press.ctx, rec.ChatID, rec.TargetID, nil); err != nil {
 		log.Warnf("[AISpam] the ban of user %d in chat %d failed: %s", rec.TargetID, rec.ChatID, escalationErrClass(err))
-		var tgErr *gotgbot.TelegramError
-		if errors.As(err, &tgErr) {
+		// Anything but a 4xx refusal may follow a ban that took effect.
+		if isTelegramClientError(err) {
 			return settingsText(press.tr, "spam_ban_failed"), true
 		}
 		return settingsText(press.tr, "spam_unknown"), false

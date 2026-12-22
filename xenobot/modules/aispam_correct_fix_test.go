@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -217,7 +218,7 @@ func TestSpamFailedEffectGivesTheCorrectionBack(t *testing.T) {
 	e.failMethod("banChatMember", nil)
 
 	mreqSwap(t, &spamMarkSet, func(context.Context, int64, string, string, int64) error {
-		return fmt.Errorf("database refused")
+		return fmt.Errorf("database refused: %w", spammarks.ErrNotStored)
 	})
 	if got := e.press(t, e.admin, e.logChat(), keyboard, spamData(spamNotSpam, rec.ID)); got != "I could not remember this text, so nothing was changed. Try again." {
 		t.Fatalf("answer = %q", got)
@@ -239,6 +240,23 @@ func TestSpamFailedEffectGivesTheCorrectionBack(t *testing.T) {
 		t.Fatalf("answer = %q", got)
 	}
 	e.wantUncorrected(t, unknown.ID, false)
+
+	// A server error may follow a ban that took effect, and so may a failed commit.
+	server, serverPost := e.deletionOf(t, gotgbot.Message{Text: "one more long advertisement of coins"})
+	e.failMethod("banChatMember", &gotgbot.TelegramError{Code: 502, Description: "Bad Gateway"})
+	if got := e.press(t, e.admin, e.logChat(), serverPost.Params["reply_markup"], spamData(spamBan, server.ID)); got != "I could not confirm the result. Check in the group." {
+		t.Fatalf("answer to a 502 = %q", got)
+	}
+	e.wantUncorrected(t, server.ID, false)
+
+	commit, commitPost := e.deletionOf(t, gotgbot.Message{Text: "yet another long advertisement of coins"})
+	mreqSwap(t, &spamMarkSet, func(context.Context, int64, string, string, int64) error {
+		return fmt.Errorf("commit: connection reset")
+	})
+	if got := e.press(t, e.admin, e.logChat(), commitPost.Params["reply_markup"], spamData(spamNotSpam, commit.ID)); got != "I could not confirm the result. Check in the group." {
+		t.Fatalf("answer to a failed commit = %q", got)
+	}
+	e.wantUncorrected(t, commit.ID, false)
 }
 
 func TestSpamDecidedByAnonymousAdmin(t *testing.T) {
@@ -312,6 +330,44 @@ func TestSpamRepostOutcomes(t *testing.T) {
 	wg.Wait()
 	if n := posted("the second cleared"); n != 1 {
 		t.Fatalf("two presses at once posted %d times", n)
+	}
+}
+
+// A text cut to fit the store is never posted again under the member's name; a cut list of link
+// targets does not matter, because only the text is posted.
+func TestSpamCutTextIsNotReposted(t *testing.T) {
+	e := newCorrectEnv(t)
+	manyLinks := hiddenLink("click here to get the free coins", "https://scam.example/0")
+	for i := range 40 {
+		entity := manyLinks.Entities[0]
+		entity.Url = fmt.Sprintf("https://scam.example/%060d", i)
+		manyLinks.Entities = append(manyLinks.Entities, entity)
+	}
+	for name, tc := range map[string]struct {
+		msg    gotgbot.Message
+		repost bool
+	}{
+		"a cut text":      {msg: gotgbot.Message{Text: strings.Repeat("buy coins now ", 100)}},
+		"cut links alone": {msg: manyLinks, repost: true},
+		"a short text":    {msg: gotgbot.Message{Text: "buy coins now"}, repost: true},
+	} {
+		rec, post := e.deletionOf(t, tc.msg)
+		e.press(t, e.admin, e.logChat(), post.Params["reply_markup"], spamData(spamNotSpam, rec.ID))
+		want := []string{}
+		if tc.repost {
+			want = []string{"Repost|" + spamData(spamRepost, rec.ID)}
+		}
+		if got := e.lastEdit(t); !slices.Equal(got, want) {
+			t.Errorf("%s: buttons = %q, want %q", name, got, want)
+		}
+		if !tc.repost {
+			// A forged press posts nothing either.
+			sent := len(e.callsTo("sendMessage", e.chat.Id))
+			e.press(t, e.admin, e.logChat(), nil, spamData(spamRepost, rec.ID))
+			if n := len(e.callsTo("sendMessage", e.chat.Id)); n != sent {
+				t.Errorf("%s: a forged press posted %d messages", name, n-sent)
+			}
+		}
 	}
 }
 

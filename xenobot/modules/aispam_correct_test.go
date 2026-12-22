@@ -520,6 +520,19 @@ func TestSpamRightOnPractice(t *testing.T) {
 	if mark := verdictOf(t, e.chat.Id, aispamNoticeSpamText); mark != spammarks.VerdictBad {
 		t.Fatalf("mark = %q, want bad", mark)
 	}
+
+	// Nothing to remember: the answer must not read as if the admin had cleared the text.
+	forgotten, err := modrecords.Add(context.Background(), modrecords.Record{
+		ChatID: e.chat.Id, TargetID: e.member.Id, ActorKind: modrecords.ActorAI, Practice: true,
+		Action: modrecords.ActionDelete, Source: modrecords.SourceAISpam,
+	})
+	if err != nil {
+		t.Fatalf("modrecords.Add: %v", err)
+	}
+	const want = "Marked as spam. I cannot remember this text (too short, not shown whole or no longer kept), so it will be judged afresh next time."
+	if got := e.press(t, e.admin, e.logChat(), nil, spamData(spamRight, forgotten)); got != want {
+		t.Fatalf("answer = %q, want %q", got, want)
+	}
 }
 
 func TestSpamCommand(t *testing.T) {

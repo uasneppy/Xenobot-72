@@ -27,6 +27,8 @@ const (
 const (
 	RepostOffered = "offered"
 	RepostDone    = "done"
+	// RepostCut is stored with a text that was cut to fit: it is never posted again.
+	RepostCut = "cut"
 )
 
 // MaxTextRunes and MaxLinksRunes are the longest text and link list stored; longer ones are cut.
@@ -62,7 +64,8 @@ func database(ctx context.Context, what string) (*gorm.DB, error) {
 	return db.DB.WithContext(ctx), nil
 }
 
-// Put stores a record's evidence. A record that already has some keeps it.
+// Put stores a record's evidence. A record that already has some keeps it. Of the repost states only
+// RepostCut is stored.
 func Put(ctx context.Context, e Evidence) error {
 	if e.RecordID <= 0 || e.ChatID == 0 || e.ExpiresAt.IsZero() ||
 		!slices.Contains([]string{"", LabelGood, LabelBad}, e.Label) {
@@ -71,6 +74,11 @@ func Put(ctx context.Context, e Evidence) error {
 	tx, err := database(ctx, "store evidence")
 	if err != nil {
 		return err
+	}
+	if utf8.RuneCountInString(e.Text) > MaxTextRunes || e.Repost == RepostCut {
+		e.Repost = RepostCut
+	} else {
+		e.Repost = ""
 	}
 	if utf8.RuneCountInString(e.Text) > MaxTextRunes {
 		e.Text = string([]rune(e.Text)[:MaxTextRunes])
@@ -82,6 +90,7 @@ func Put(ctx context.Context, e Evidence) error {
 		RecordID: e.RecordID, ChatID: e.ChatID, Text: e.Text, MediaID: e.MediaID, ThreadID: e.ThreadID,
 		Labelled: e.Labelled, Label: e.Label, Language: e.Language,
 		ExpiresAt: e.ExpiresAt.UTC(), CreatedAt: time.Now().UTC(), Fingerprint: e.Fingerprint, Links: e.Links,
+		Repost: e.Repost,
 	}
 	if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
 		return xenoerrors.Wrapf(err, "store the evidence of record %d", e.RecordID)

@@ -4638,11 +4638,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   is none. A mark is about a text, never a member.
   An admin never clears what they were not shown: `aispamEvidence` keeps the text and, in `links`, every judged word the
   text does not show; post and view show both (`spamBlock`). Anything cut, or wider than `spamBlockUnits`, keeps no
-  fingerprint and is not reposted. `modEntry.Evidence` is stored after the record for 7 days; the post carries `spam|v1`
+  fingerprint. A cut text is stored with `repost` `cut` and is never reposted (a cut link list alone may be), and only a
+  text shown whole is. `modEntry.Evidence` is stored after the record for 7 days; the post carries `spam|v1`
   buttons (`a`, `r` only). A press is checked in this order: parse, record read fresh (an AI `aispam` deletion), place
   (the group's current log channel, or the presser's private chat), live restrict right, `modrecords.Correct` (one
-  winner), effect, then the buttons. A certain failure of the effect gives the correction back (`modrecords.Uncorrect`,
-  same admin and time) and leaves the buttons; a timeout keeps it. `/history` corrects only from the evidence view
+  winner), effect, then the buttons. A certain failure of the effect (a ban's 4xx other than 429, a mark that
+  `spammarks.ErrNotStored`) gives the correction back (`modrecords.Uncorrect`, same admin and time) and leaves the
+  buttons; anything else keeps it. `/history` corrects only from the evidence view
   (`a=view`, private, same checks). An anonymous first decider is "an admin". Every refusal reads `spam_unavailable`.
   Repost has its own single winner: `chat_mod_evidence.repost` `''` → `offered` (Not spam) → `done`, by conditional
   update; only a Telegram error answer gives it back. `/spam` needs `requireLockdownAuthority(true)` and deletes through

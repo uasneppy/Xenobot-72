@@ -34,6 +34,9 @@ var (
 	errNoDatabase = errors.New("database not initialized")
 	// ErrInvalid is returned for a mark that cannot be stored; nothing is written.
 	ErrInvalid = errors.New("spammarks: invalid mark")
+	// ErrNotStored marks a failed Set that certainly stored nothing. Without it the mark may have
+	// been stored (the commit's answer was lost).
+	ErrNotStored = errors.New("spammarks: the mark was not stored")
 )
 
 func database(ctx context.Context, what string) (*gorm.DB, error) {
@@ -47,13 +50,14 @@ func database(ctx context.Context, what string) (*gorm.DB, error) {
 // and drops the chat's oldest marks beyond MaxPerChat.
 func Set(ctx context.Context, chatID int64, fingerprint, verdict string, by int64) error {
 	if chatID == 0 || len(fingerprint) != fingerprintLen || (verdict != VerdictGood && verdict != VerdictBad) {
-		return ErrInvalid
+		return errors.Join(ErrNotStored, ErrInvalid)
 	}
 	conn, err := database(ctx, "store a spam mark")
 	if err != nil {
-		return err
+		return errors.Join(ErrNotStored, err)
 	}
-	err = conn.Transaction(func(tx *gorm.DB) error {
+	ran, failed := false, false
+	write := func(tx *gorm.DB) error {
 		row := models.ChatSpamMark{
 			ChatID: chatID, Fingerprint: fingerprint, Verdict: verdict, MarkedBy: by, CreatedAt: time.Now().UTC(),
 		}
@@ -71,9 +75,20 @@ func Set(ctx context.Context, chatID int64, fingerprint, verdict string, by int6
 		// The age is checked again, so a mark made again while this waited for its row stays.
 		return tx.Where("chat_id = ? AND fingerprint NOT IN (?) AND created_at <= (?)", chatID, kept, newestOver).
 			Delete(&models.ChatSpamMark{}).Error
+	}
+	err = conn.Transaction(func(tx *gorm.DB) error {
+		ran = true
+		err := write(tx)
+		failed = err != nil
+		return err
 	})
 	if err != nil {
-		return xenoerrors.Wrapf(err, "store a spam mark of chat %d", chatID)
+		err = xenoerrors.Wrapf(err, "store a spam mark of chat %d", chatID)
+		// A transaction that never ran, or whose statement failed, was not committed.
+		if !ran || failed {
+			return errors.Join(ErrNotStored, err)
+		}
+		return err
 	}
 	return nil
 }
