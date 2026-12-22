@@ -173,6 +173,13 @@ func spamPostButtons(tr *i18n.Translator, recordID int64, practice bool) *gotgbo
 	return &gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{row}}
 }
 
+// spamBanOnly is the button under the log post of a record that has no text to judge.
+func spamBanOnly(tr *i18n.Translator, recordID int64) *gotgbot.InlineKeyboardMarkup {
+	return &gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{{
+		{Text: settingsText(tr, "spam_btn_ban"), CallbackData: spamData(spamBan, recordID)},
+	}}}
+}
+
 // spamCorrectable reports whether a record is an AI deletion nobody decided on yet.
 func spamCorrectable(r modrecords.Record) bool {
 	return spamJudged(r) && r.CorrectedAt == nil
@@ -238,7 +245,9 @@ func spamApply(b *gotgbot.Bot, press *correctionPress, what string) string {
 		return ""
 	}
 	rec, err := modrecords.Get(press.ctx, press.recordID)
-	if err != nil || rec == nil || !spamJudged(*rec) || !spamPlace(press.ctx, query, rec.ChatID) {
+	// The reaction rule's record takes Ban and nothing else.
+	if err != nil || rec == nil || !spamJudged(*rec) && (what != spamBan || !reactionRecord(*rec)) ||
+		!spamPlace(press.ctx, query, rec.ChatID) {
 		return ""
 	}
 	presser, err := lockdownLiveMemberContext(press.ctx, b, rec.ChatID, query.From.Id)

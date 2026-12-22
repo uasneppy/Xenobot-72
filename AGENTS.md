@@ -4612,7 +4612,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   language, `historyPageSize` (8) records a page. The size is fixed and is the largest whose worst case stays within 3800
   UTF-16 units of visible text in every language; a longer label or name cut needs it measured again. Its `hist|v1` buttons (`c`, `t`, `o`) are unauthenticated: a press counts only in the
   presser's own private chat and repeats the live admin check before any read. `/why` (and `/start why`) shows the sender's
-  own warn, mute, kick and ban rows of 30 days, then, in the room they leave, the newcomer and repeat rules' deletions (`whyDeleteSources`), without corrected ones, in private only: the newest `whyMaxRows` (20), with
+  own warn, mute, kick and ban rows of 30 days, then, in the room they leave, the newcomer, repeat and reaction rules' deletions (`whyDeleteSources`), without corrected ones, in private only: the newest `whyMaxRows` (20), with
   `why_more` when there are more, each naming its rule when `modLogRuleKeys` has the source (never staff or command rows). It names no admin, Staff Group, chat
   ID or other person, and a `staff` row has no reason.
 - `UpdateRecord` skips zero values. Use `UpdateRecordWithZeroValues` to write `false`/`0`/`""`. Both return
@@ -4632,7 +4632,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   text does not show; post and view show both (`spamBlock`). Anything cut, or wider than `spamBlockUnits`, keeps no
   fingerprint, and neither does a picture verdict (`pictureID`): it judged the picture, not the caption. A cut text is stored with `repost` `cut` and is never reposted (a cut link list alone may be), and only a
   text shown whole is. `modEntry.Evidence` is stored after the record for 7 days; the post carries `spam|v1`
-  buttons (`a`, `r` only). A press is checked in this order: parse, record read fresh (an AI `aispam` deletion), place
+  buttons (`a`, `r` only). A press is checked in this order: parse, record read fresh (an AI `aispam` deletion, or for Ban
+  alone a reaction rule's record), place
   (the group's current log channel, or the presser's private chat), live restrict right, `modrecords.Correct` (one
   winner), effect, then the buttons. A certain failure of the effect (a ban's 4xx other than 429, a mark that
   `spammarks.ErrNotStored`) gives the correction back (`modrecords.Uncorrect`, same admin and time) and leaves the
@@ -4696,6 +4697,15 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `memberDeletionExempt`, and any unreadable row or lookup. The blacklist, locks, antiflood and the forward blocklist go
   first. `newcomerWillRemove` keeps the AI filter and the picture switch (earlier groups) off a message the rule will
   delete, so it is not judged, counted as sent or recorded twice; the raid AI burst does not see it either.
+- Reaction spam (`reaction_guard`, `modules/reaction_guard.go`): `handleReaction` asks `reactionGuard` before any presence
+  feature, custom emoji included. With the rule off it costs the cached newcomer settings read, and without Redis nothing
+  happens; anonymous and bot reactions and Staff Groups are left out. Messages reacted to are a set for one hour
+  (`xenobot:mod:react:{<chat>}:<user>`; a removal does not count). Only the update that brings it to 20 reads the row:
+  a newcomer who has not written, not exempt (`memberDeletionExempt`), is held for an hour (`SET NX`
+  `xenobot:mod:react:held:{<chat>}:<user>`), their reactions removed (`deleteAllMessageReactions`, delete right only,
+  `reactionPacer`), a `delete` record (source `reaction`; its reason says when nothing was removed) posted with **Ban**
+  alone. While held, their updates reach no presence feature and new reactions are removed with no record; an approval
+  lifts the hold. A failed read at the 20th message means no action for that hour. Nothing is said, muted or banned.
 - AI checks only newcomers and risky messages (`ai_only_risky`, `aispamSkips`): the text filter, On and practice alike,
   leaves a message alone when it is not risky (`aispamRisky`: the rule's own link and forward functions, plus contacts)
   and its sender is no newcomer. An unreadable row is judged (the opposite of the deleting rules), so is a Staff Group. A

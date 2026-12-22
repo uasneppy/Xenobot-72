@@ -34,7 +34,7 @@ var whyActions = []string{modrecords.ActionWarn, modrecords.ActionMute, modrecor
 
 // whyDeleteSources are the rules whose deletion alone a member is told about: they punish nobody, so
 // the record is the only word of why the message went.
-var whyDeleteSources = []string{modrecords.SourceNewcomer, modrecords.SourceRepeat}
+var whyDeleteSources = []string{modrecords.SourceNewcomer, modrecords.SourceRepeat, modrecords.SourceReaction}
 
 // whyAnswer is everything one /why shows.
 type whyAnswer struct {

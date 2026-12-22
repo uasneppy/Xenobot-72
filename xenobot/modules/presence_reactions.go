@@ -239,6 +239,10 @@ func presenceHandleReaction(runCtx context.Context, b *gotgbot.Bot, ctx *ext.Con
 	if mru == nil || !presenceChatTypeAllowed(&mru.Chat) || (mru.User != nil && mru.User.IsBot) {
 		return
 	}
+	// Reaction spam is judged first, on every reaction, custom ones included.
+	if reactionGuard(b, mru) {
+		return
+	}
 	added, removed := presenceDiffReactions(mru.OldReaction, mru.NewReaction)
 	if len(added) == 0 && len(removed) == 0 {
 		return

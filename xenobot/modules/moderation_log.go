@@ -46,8 +46,8 @@ var (
 	modLogRedis = raidRedis
 )
 
-// modLogRuleKeys name the rule of a post; a source without one (an admin's command, report,
-// reaction or Staff Group action) has no rule line.
+// modLogRuleKeys name the rule of a post; a source without one (an admin's command, report or
+// Staff Group action) has no rule line.
 var modLogRuleKeys = map[string]string{
 	modrecords.SourceFlood:       "modlog_rule_flood",
 	modrecords.SourceBlacklist:   "modlog_rule_blacklist",
@@ -58,6 +58,7 @@ var modLogRuleKeys = map[string]string{
 	modrecords.SourceAISpam:      "modlog_rule_aispam",
 	modrecords.SourceNewcomer:    "modlog_rule_newcomer",
 	modrecords.SourceRepeat:      "modlog_rule_repeat",
+	modrecords.SourceReaction:    "modlog_rule_reaction",
 }
 
 // modLogCountKeys are the words of the summary line, one per action.
@@ -127,6 +128,9 @@ func modPostLog(b *gotgbot.Bot, e modEntry, id int64) {
 		if id > 0 {
 			markup = spamPostButtons(tr, id, e.Practice)
 		}
+	}
+	if e.Source == modrecords.SourceReaction && id > 0 {
+		markup = spamBanOnly(tr, id)
 	}
 	modLogSend(ctx, b, e.Chat.Id, e.TargetID, channelID, text, markup)
 }
