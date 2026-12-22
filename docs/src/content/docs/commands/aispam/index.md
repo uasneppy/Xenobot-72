@@ -188,6 +188,7 @@ never left believing their chat is protected when it is not.
 | Variable | Meaning |
 |----------|---------|
 | `TYPESAFE_API_KEY` | TypeSafe API key used for every check. One credential for the whole bot; chats cannot bring their own. Empty disables the feature. |
+| `AISPAM_MODEL` | TypeSafe model version used for every check. Default `jev-latest`; `scripts/aieval` measures what a version catches and loses at each cutoff. |
 | `ENABLE_AISPAM` | Global kill switch for every AI check, `/aispam`, the raid checks (text and images) and the AI spam-name rule of the Member requirements page. Default `true`; `/aispam` still stays off in chats that never enabled it, and the name rule stays off until an owner sets it to a punishment. Set to `false`, nothing goes to TypeSafe, Anthropic or Featherless AI even with the keys set. |
 | `ANTHROPIC_API_KEY` | Anthropic key for the raid protection's image checks and the AI spam-name rule (and Anthropic conversations). Every check sends that image or member's names to Anthropic under the terms of the owner's API account. |
 | `FEATHERLESS_API_KEY` | Featherless AI key for raid image checks and the AI spam-name rule (requires explicit `FEATHERLESS_MODEL`), and for Featherless AI conversations (requires explicit `CHAT_FEATHERLESS_MODEL`). |

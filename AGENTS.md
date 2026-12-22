@@ -4691,7 +4691,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `external_reply` from another chat; a quote of this group, another forum topic included, is never judged). The
   blacklist matches `MatchText()`; the AI filter's own text comes from `aispamMessageText` (not `Own`) and only
   `QuotedExternal` from the view, sent as `message.quoted_external` and only then adding its instruction sentence. `/filter` keeps `buildModerationMatchText`. A request for a message with no poll and no
-  external quote stays byte for byte (`TestAISpamJudgesQuotesAndPolls`).
+  external quote stays byte for byte (`TestAISpamJudgesQuotesAndPolls`). The TypeSafe request, questions, parser and
+  retry live in the leaf `xenobot/utils/jev` (standard library only, no logging, no error holds the key or URL), shared
+  with `scripts/aieval`, which must import nothing else of the repository; the model is `AISPAM_MODEL`
+  (`TestAISpamJevRequestBytes` pins the default request).
 - `/lock` and `/unlock` (raw handlers, `lockCommandAuthorized`) decide authority in the connected chat (the group, or the
   connected group in the bot's private chat): an anonymous admin is an admin while the chat's AnonAdmin mode is on and
   otherwise gets the proof prompt (`chat_status.CheckAnonymousAdmin`), whose tap re-enters the command through the
@@ -7309,7 +7312,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   and `.dockerignore` (`backups/`) keep out of commits and Docker build contexts
   (`TestBackupScriptNeverPrintsTheDatabaseAddress` and `TestBackupFolderIsIgnored` in `backup_script_test.go`).
   A script prints a secret's variable name, never its value.
-- Defaults that surprise: `ENABLE_CHAT=false` (group conversations are off on the whole server until it is set, and then
+- Defaults that surprise: `AISPAM_MODEL=jev-latest` (the TypeSafe version of every AI text check; 1 to 64 of
+  `[A-Za-z0-9._-]`, else the default with a warning); `ENABLE_CHAT=false` (group conversations are off on the whole server until it is set, and then
   each group's owner still turns them on; it is also the kill switch of the message log and the brief commands, which the owner's
   Message log switch then turns on per group; `CHAT_ANTHROPIC_MODEL` and `CHAT_GEMINI_MODEL` are separate from
   `ANTHROPIC_MODEL` and fall back to `claude-haiku-5-5` and `gemini-4-hydrogen` with a warning; `CHAT_EMBED_MODEL`

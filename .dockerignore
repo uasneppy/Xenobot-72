@@ -37,3 +37,4 @@ Makefile
 
 # OS files
 .DS_Store
+aieval-data/

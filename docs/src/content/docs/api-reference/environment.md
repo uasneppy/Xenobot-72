@@ -61,6 +61,20 @@ rule is inert in every group and its page says "AI not configured".
 | **Required** | No |
 | **Default** | `true` |
 
+### `AISPAM_MODEL`
+
+TypeSafe model version used by every AI text check, `/aispam` and the raid checks
+alike. Pinning a version keeps the scores under the fixed cutoffs from moving with
+a provider release; `go run ./scripts/aieval spam` measures a version on your own
+labelled messages first (see `scripts/aieval/README.md`). 1 to 64 characters of
+`A-Z a-z 0-9 . _ -`; an invalid value falls back to the default with a warning.
+
+| Property | Value |
+|----------|-------|
+| **Type** | `string` |
+| **Required** | No |
+| **Default** | `jev-latest` |
+
 ### `TYPESAFE_API_KEY`
 
 TypeSafe API key used by every AI spam check. One credential for the whole bot;
@@ -797,6 +811,7 @@ OWNER_ID=
 ```bash
 ACTIVITY_CHECK_INTERVAL=# hours between activity checks (default: 1)
 AI_MODERATION_PROVIDER=# AI moderation provider: empty (auto: anthropic else featherless), anthropic, or featherless
+AISPAM_MODEL=# TypeSafe model version for the AI text checks (default: jev-latest)
 ANTHROPIC_API_KEY=# Anthropic key for the image checks of the AI raid trigger, the AI spam-name check and Anthropic conversations
 ANTHROPIC_MODEL=# Claude model for moderation checks, must accept a forced tool call (default: claude-haiku-5-5)
 API_SERVER=# custom API server URL (default: https://api.telegram.org)

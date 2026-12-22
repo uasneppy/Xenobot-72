@@ -1000,6 +1000,7 @@ I read every variable below in [`xenobot/config/config.go`](xenobot/config/confi
 | Variable | Default | Description |
 | --- | --- | --- |
 | `TYPESAFE_API_KEY` | — | TypeSafe API key. The AI spam filter and the raid AI text checks do nothing without it |
+| `AISPAM_MODEL` | `jev-latest` | TypeSafe model version for every AI text check. Pin one so a provider release cannot move the scores; `scripts/aieval` measures it. An invalid name is replaced by the default, with a warning |
 | `ENABLE_AISPAM` | `true` | Master switch for every AI check: text, images and names. `/aispam` still has to be turned on per chat, and the AI spam-name rule stays off until an owner sets it to a punishment |
 | `ANTHROPIC_API_KEY` | — | Anthropic API key for the raid image checks, the AI spam-name rule and Anthropic group conversations. Registered with the log redactor |
 | `ANTHROPIC_MODEL` | `claude-haiku-5-5` | Claude model for the image and name checks. It must accept a forced tool call. An invalid name is replaced by the default, with a warning |

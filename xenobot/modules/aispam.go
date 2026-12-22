@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"html"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -34,6 +33,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/jev"
 )
 
 const (
@@ -64,8 +64,7 @@ const (
 	aispamMaxTitleLen       = 200
 	aispamMaxDescriptionLen = 500
 	aispamMaxRulesLen       = 1500
-	aispamMaxMessageLen     = 1000
-	aispamMaxLinkDomains    = 5
+	aispamMaxMessageLen     = jev.MaxMessageRunes
 
 	aispamDescriptionMaxChats = 5000
 	aispamBreakerMaxChats     = 10000
@@ -928,7 +927,7 @@ func aispamWarnCount(userID, chatID int64) int {
 }
 
 var (
-	aispamURLPattern = regexp.MustCompile(`(?i)\b(?:https?://|www\.)[^\s<>"]+|(?i)\bt\.me/[^\s<>"]+`)
+	aispamURLPattern = jev.URLPattern
 	aispamTagPattern = regexp.MustCompile(`<[^>]*>`)
 	aispamSpaceRun   = regexp.MustCompile(`\s+`)
 )
@@ -943,7 +942,7 @@ func aispamLinkDomains(msg *gotgbot.Message, text string) []string {
 
 	raw := aispamURLPattern.FindAllString(text, -1)
 	raw = append(raw, extractEntityURLs(text, entities)...)
-	return aispamHosts(raw)
+	return jev.LinkDomains(raw)
 }
 
 // aispamViewDomains is aispamLinkDomains followed by the targets of a poll's links and the
@@ -961,50 +960,7 @@ func aispamViewDomains(msg *gotgbot.Message, text, quoted string) []string {
 	if len(extra) == 0 {
 		return domains
 	}
-	return aispamHosts(append(domains, extra...))
-}
-
-// aispamHosts turns link candidates into distinct domains, capped at aispamMaxLinkDomains.
-func aispamHosts(raw []string) []string {
-	var (
-		domains []string
-		seen    = make(map[string]struct{}, len(raw))
-	)
-	for _, candidate := range raw {
-		host := aispamHost(candidate)
-		if host == "" {
-			continue
-		}
-		if _, ok := seen[host]; ok {
-			continue
-		}
-		seen[host] = struct{}{}
-		domains = append(domains, host)
-		if len(domains) == aispamMaxLinkDomains {
-			break
-		}
-	}
-	return domains
-}
-
-func aispamHost(raw string) string {
-	trimmed := strings.TrimRight(strings.TrimSpace(raw), ".,;:!?)]}")
-	if trimmed == "" {
-		return ""
-	}
-	parsed, err := url.Parse(trimmed)
-	if err != nil || parsed.Host == "" {
-		parsed, err = url.Parse("https://" + trimmed)
-		if err != nil || parsed.Host == "" {
-			return ""
-		}
-	}
-	host := strings.ToLower(parsed.Hostname())
-	host = strings.TrimPrefix(host, "www.")
-	if host == "" || !strings.Contains(host, ".") {
-		return ""
-	}
-	return host
+	return jev.LinkDomains(append(domains, extra...))
 }
 
 // aispamPlainText drops the HTML the bot stores rules and greetings in: tags
@@ -1018,14 +974,7 @@ func aispamPlainText(s string) string {
 }
 
 func aispamTruncate(s string, limit int) string {
-	if limit <= 0 || len(s) <= limit {
-		return s
-	}
-	runes := []rune(s)
-	if len(runes) <= limit {
-		return s
-	}
-	return string(runes[:limit])
+	return jev.Truncate(s, limit)
 }
 
 // aispamWrites holds the AI spam repository write the apply function calls. It is a variable
