@@ -67,6 +67,8 @@ func (moduleStruct) rebootCommand(c *helpers.CommandContext) error {
 		chatReplyText(c, "chat_reboot_failed")
 		return ext.EndGroups
 	}
+	// The topic's open active floor closes too: a loop it feeds would otherwise go on without anyone asking.
+	chatClearActiveFloor(ctx, client, chat.Id, threadID)
 	text, err := c.Tr.GetString(chatRebootLines[chatRebootPick(len(chatRebootLines))])
 	if err != nil || strings.TrimSpace(text) == "" {
 		return ext.EndGroups

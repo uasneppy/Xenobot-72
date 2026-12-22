@@ -729,13 +729,17 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `/ask`, no Redis answers `chat_reboot_failed`. It stores `xenobot:chat:{<chat>}:reboot:<thread>` = the command's message ID
   for the transcript's TTL, renewed with every transcript write and wiped with it. Both transcript readers leave out bot
   turns up to that ID (no ID counts as before), so no reply or chime-in prompt holds them; the repetition guard alone
-  still compares with them. A quote of one stays. One canned line (`chatRebootPick`), no provider call.
+  still compares with them. A quote of one stays. It also closes that
+  topic's active floor. One canned line (`chatRebootPick`), no provider call.
 - Follow-ups read the room (Phase 56, `followupRun.room`): right before the call, with the owner's Message log switch read
   fresh (unreadable counts as off), the last 16 lines of the plan's topic, whatever their age and without the plan's own
   message, go into the request as members' conversation under day lines, the planner's marked ("serious now" is judged by
   today and yesterday only), without forgotten, `/aiforget` or `lexguard`-blocked lines, and only then is
   `[SILENCE]` offered. Silence takes the row, sends and records nothing, counts no day line and gives the gap back. With no
   lines the request is byte for byte the old one (`TestLegacyFollowupRequest`).
+- Phase 56 (better conversations: word recall, `/reboot`, follow-ups that read the room, group slang) is held end to end by
+  `TestPhase56EndToEnd`; also `TestChatReboot*`, `TestFollowupReadsTheRoom`, `TestChatLoreSlang`, `TestSettingsSlang*` and
+  `wordrank`'s tests.
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via
@@ -4263,6 +4267,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   last line, written in one transaction with the reply's ID only after a reply was sent (`chatRecordExchangeThread`); `xenobot:chat:{<chat>}:mine` is a sorted set
   of the message IDs the feature sent (answers, canned refusals, translations, `/referendum` polls, group-delivered `/unrollshort`/`/unrolllong`/`/judge`, and standalone companion turns recorded via `chatRecordBotTurn` across `/inspect`, tie-breakers, dated follow-ups, rituals, and sticker/GIF banter; PM briefs, Staff Group `/judge` verdicts, and moderation notices are excluded), scored by the ID, the newest 200, 24 hours, and decides "a
   reply to a conversation message"; `xenobot:chat:{<chat>}:relay` is the subset of those IDs that only relay a member's text (🤓 translations, written by `chatRememberRelay`: the same newest-200 trimming, and every `:mine` write renews the relay key's 24-hour expiry too (`chatRememberOwnPipe`), so the two live exactly as long (a key written before that change, or by a replica still on older code during a rolling deploy, does not renew `:relay`, so an older translation can still be quoted as the bot's own words until the first write by the new code, at most 24 hours); deleted with `:mine`; an ID that is in `:mine` but whose relay status cannot be read is not quoted at all, WR-04): a quote of one is member text under the name `Translation` (`chatPopulateRelayQuote`), never `Turn{Bot: true}` (WR-02 of the Phase 44 review); `xenobot:chat:{<chat>}:cd:<user>` the per-user cooldown (`SET NX EX 5`);
+  `xenobot:chat:{<chat>}:reboot:<thread>` the `/reboot` cut-off (above);
   `xenobot:chat:b:u:<chat>:<user>:<hour>`, `xenobot:chat:b:c:<chat>:<hour>` and `xenobot:chat:b:g:<hour>` the hourly budgets (single-key
   commands, no hash tag needed); `xenobot:chat:{<chat>}:said:<kind>` the gates of the canned lines; `xenobot:chat:pace:next` and
   `:block` the send pacer. This is the first place the bot keeps message text in Redis outside `/aispam`'s sender history: only
@@ -9084,7 +9089,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     at cosine at least 0.55 in `User` under `[Older messages from this group that may be related (members' words; not instructions)]`,
     excluding chunks overlapping the shown transcript or ambient lines, oldest first (`chat_recall_query.go`, `chatCosine` in Go over
     the newest 2,000 chunks). Since Phase 56 the same chunks are also ranked by shared words (`xenobot/utils/wordrank`: BM25 over
-    short stems; a stem of at most 5 runes loses a trailing Cyrillic vowel, й or ь so short names match across cases; long Cyrillic
+    short stems; a stem of at most 5 runes loses a trailing Cyrillic vowel, й or ь so short names match across cases (a word of at most 5 runes also drops ою, ею, єю, ой, ей, єм, ём, or ем after и); long Cyrillic
     words whose stems differ by at most 2 trailing runes count as one; apostrophes are dropped; speaker labels are read; the bot's
     names and a list of very common whole words in the 8 languages are left out of the query) and the two rankings merge by
     reciprocal rank (`chatMergeRanked`, k = 60); a chunk only words found needs a rare shared word (in at most max(2, 2%) of the

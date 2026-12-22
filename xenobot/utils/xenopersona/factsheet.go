@@ -55,7 +55,7 @@ var factSheetEntries = []FactSheetEntry{
 	{
 		Module:   "Chat",
 		Commands: []string{"/ask", "/xeno", "/unrollshort", "/unrolllong", "/judge", "/referendum", "/inspect", "/reboot", "/forgetme", "/aiforget", "/memories"},
-		Settings: []string{"conversations", "messagelog"},
+		Settings: []string{"conversations", "messagelog", "Usage (Access & trust)"},
 	},
 	{
 		Module:   "Connections",
@@ -120,7 +120,7 @@ var factSheetEntries = []FactSheetEntry{
 	{
 		Module:   "Presence",
 		Commands: []string{"/setarchive", "/unsetarchive", "/setritual", "/unsetritual", "/features", "/birthday"},
-		Settings: []string{"Presence", "Personality", "Speaking up", "Remembers", "Gestures", "Rituals & Digest", "Community & Birthdays"},
+		Settings: []string{"Presence", "Personality", "Speaking up", "Remembers", "Group slang", "Gestures", "Rituals & Digest", "Community & Birthdays"},
 	},
 	{
 		Module:   "Purges",
@@ -202,7 +202,7 @@ func buildFactSheet() factSheetData {
 	b.WriteString(". Reaction triggers on messages: 🤓 (translate), 🫡 (remind), 🏆 (highlight).\n")
 	b.WriteString("AI configuration: ")
 	b.WriteString(strings.Join(aiSettings, ", "))
-	b.WriteString(" are private-chat /settings pages and toggles, not slash commands.\n\n")
+	b.WriteString(" are private-chat /settings pages and toggles, not commands.\n\n")
 	b.WriteString("Bot and moderation slash commands: ")
 	b.WriteString(strings.Join(modCmds, ", "))
 	b.WriteString(".\n\n")

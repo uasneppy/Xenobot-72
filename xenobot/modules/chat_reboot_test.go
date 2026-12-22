@@ -14,6 +14,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 )
 
 // rebootSeed records one answered exchange of the topic: a member's line and the bot's reply.
@@ -64,6 +65,14 @@ func TestChatReboot(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// An open active floor (the minute in which the bot answers without being addressed) closes with its
+	// burst counter in this topic only, or a loop driven by it would go on.
+	chatArmActiveFloor(context.Background(), env.chatID, 7, false)
+	chatArmActiveFloor(context.Background(), env.chatID, 0, false)
+	if err := env.mr.Set(presenceActiveFloorBurstKey(env.chatID, 7), "2"); err != nil {
+		t.Fatal(err)
+	}
+
 	cmd := rebootCommand(env, admin, 7)
 	env.markDeleted(cmd.MessageId) // the "Commands" deletion removes it before the answer goes out
 	env.deliver(cmd)
@@ -88,6 +97,12 @@ func TestChatReboot(t *testing.T) {
 		if entry.Role == "b" && entry.Text != line {
 			t.Errorf("the chime-in reader still holds the bot line %q", entry.Text)
 		}
+	}
+	if env.mr.Exists(presenceActiveFloorKey(env.chatID, 7)) || env.mr.Exists(presenceActiveFloorBurstKey(env.chatID, 7)) {
+		t.Error("the topic's active floor stayed open")
+	}
+	if !env.mr.Exists(presenceActiveFloorKey(env.chatID, 0)) {
+		t.Error("another topic's active floor was closed")
 	}
 	noteKey := chatRebootKey(env.chatID, 7)
 	if ttl := env.mr.TTL(noteKey); ttl != chatHistoryTTL {
@@ -171,9 +186,22 @@ func TestChatRebootRefusals(t *testing.T) {
 		t.Fatalf("a member's /reboot sent %q, note %v", sent, env.mr.Exists(key))
 	}
 
+	// The cached admin list still names Eve, whose live record is a plain member.
+	eve := env.member("Eve")
+	env.fake.setStatus(eve.Id, gotgbot.ChatMemberStatusMember)
+	env.fake.listAdmins(eve.Id)
+	t.Cleanup(func() { cache.InvalidateAdminCache(env.chatID) })
+	if !chat_status.IsUserAdmin(env.bot, env.chatID, eve.Id) {
+		t.Fatal("the cached admin list does not name Eve")
+	}
+	env.deliver(rebootCommand(env, eve, 0))
+	if sent := env.sends(); len(sent) != 2 || sent[1] != chatCanned(t, "chat_status_user_admin_cmd_error") || env.mr.Exists(key) {
+		t.Fatalf("a stale cached admin's /reboot sent %q, note %v", sent, env.mr.Exists(key))
+	}
+
 	// A topic the bot never spoke in still gets the answer and the note; /aiforget leaves the note.
 	env.deliver(rebootCommand(env, admin, 9))
-	if !env.mr.Exists(chatRebootKey(env.chatID, 9)) || len(env.sends()) != 2 {
+	if !env.mr.Exists(chatRebootKey(env.chatID, 9)) || len(env.sends()) != 3 {
 		t.Fatalf("a silent topic: sends %q", env.sends())
 	}
 	rebootSeed(t, env, 0, 30, "forget me", "bot line")
