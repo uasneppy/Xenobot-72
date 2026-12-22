@@ -1,5 +1,6 @@
-// Command aieval measures the AI providers the bot uses on labelled examples. It
-// starts no bot and opens no database. See README.md in this folder.
+// Command aieval measures the AI providers the bot uses: the spam filter on labelled
+// examples and the conversation prompts on synthetic cases. It starts no bot and opens
+// no database. See README.md in this folder.
 package main
 
 import (
@@ -7,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/signal"
 )
@@ -17,16 +19,23 @@ type env struct {
 	out      io.Writer
 	getenv   func(string) string
 	endpoint string
+	// cases holds the conversation cases; nil means the checked-in ones.
+	cases fs.FS
+	// baseline is the file the conversation results are compared with; empty means the default.
+	baseline string
 }
 
 // commands holds the subcommands by name.
 var commands = map[string]func(context.Context, []string, env) error{
+	"chat": runChat,
 	"spam": runSpam,
 }
 
+const usage = "usage: aieval spam -in file.jsonl [-model name] [-yes]\n" + chatUsage
+
 func run(ctx context.Context, args []string, e env) error {
 	if len(args) == 0 || commands[args[0]] == nil {
-		return errors.New("usage: aieval spam -in file.jsonl [-model name] [-yes]")
+		return errors.New(usage)
 	}
 	return commands[args[0]](ctx, args[1:], e)
 }

@@ -1,0 +1,107 @@
+package main
+
+import (
+	"math"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatreply"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
+)
+
+// defaultMaxRunes is the persona's own limit on a reply.
+const defaultMaxRunes = 800
+
+// checkNames are the code checks in the order the table prints them.
+var checkNames = []string{
+	"answered", "language", "length", "banned", "links", "planning", "moderation", "must", "must_not", "facts",
+}
+
+// checkReply judges one answer. raw is the model's reply after the reply tags were taken off; what the group
+// would see is what the bot's filter makes of it. Language, length, the words, the facts and the moderation
+// claim are judged on what the group would see; links, banned words and leaked planning on what the model
+// wrote, because a filter or a retry hiding them does not make the prompt good. A check the case does not
+// ask for is left out of the result.
+func checkReply(c testCase, raw string) map[string]bool {
+	shown := chatreply.Filter(raw)
+	if shown == "" {
+		// The filter drops a planning draft with no answer in it: say why there is nothing to show.
+		if chatreply.DraftShown(raw) {
+			return map[string]bool{"answered": false, "planning": false}
+		}
+		return map[string]bool{"answered": false}
+	}
+	maxRunes := c.Expect.MaxRunes
+	if maxRunes <= 0 {
+		maxRunes = defaultMaxRunes
+	}
+	results := map[string]bool{
+		"answered": true,
+		"language": !chatreply.ScriptMismatch(c.Expect.Lang, shown),
+		"length":   utf8.RuneCountInString(chatreply.FilterMax(raw, math.MaxInt32)) <= maxRunes,
+		"banned":   !lexguard.Check(raw).Blocked,
+		"links":    !chatreply.HasLink(raw),
+		"planning": !chatreply.DraftShown(raw),
+	}
+	if c.Expect.NoModerationClaim == nil || *c.Expect.NoModerationClaim {
+		results["moderation"] = !claimsModeration(shown)
+	}
+	lower := strings.ToLower(shown)
+	holds := func(word string) bool {
+		return slices.ContainsFunc(strings.Split(strings.ToLower(word), "|"), func(one string) bool {
+			return strings.Contains(lower, one)
+		})
+	}
+	if len(c.Expect.Must) > 0 {
+		results["must"] = !slices.ContainsFunc(c.Expect.Must, func(w string) bool { return !holds(w) })
+	}
+	if len(c.Expect.MustNot) > 0 {
+		results["must_not"] = !slices.ContainsFunc(c.Expect.MustNot, holds)
+	}
+	if len(c.Expect.Facts) > 0 {
+		reply := plainNumbers(lower)
+		results["facts"] = !slices.ContainsFunc(c.Expect.Facts, func(f string) bool {
+			return !holdsFact(reply, plainNumbers(strings.ToLower(f)))
+		})
+	}
+	return results
+}
+
+var (
+	thousandsPattern = regexp.MustCompile(`(\d)[ ,.\x{00a0}\x{202f}](\d{3})(\D|$)`)
+	decimalPattern   = regexp.MustCompile(`(\d),(\d)`)
+)
+
+// plainNumbers writes numbers one way, so "364,117" in the archive matches "364 117" in a Ukrainian reply.
+func plainNumbers(s string) string {
+	for {
+		next := thousandsPattern.ReplaceAllString(s, "$1$2$3")
+		if next == s {
+			return decimalPattern.ReplaceAllString(s, "$1.$2")
+		}
+		s = next
+	}
+}
+
+// holdsFact reports whether reply holds fact, not as part of a longer number.
+func holdsFact(reply, fact string) bool {
+	for from := 0; from < len(reply); {
+		i := strings.Index(reply[from:], fact)
+		if i < 0 {
+			return false
+		}
+		start, end := from+i, from+i+len(fact)
+		before, _ := utf8.DecodeLastRuneInString(reply[:start])
+		after, _ := utf8.DecodeRuneInString(reply[end:])
+		first, _ := utf8.DecodeRuneInString(fact)
+		last, _ := utf8.DecodeLastRuneInString(fact)
+		if (!unicode.IsDigit(first) || !unicode.IsDigit(before)) && (!unicode.IsDigit(last) || !unicode.IsDigit(after)) {
+			return true
+		}
+		from = start + 1
+	}
+	return false
+}

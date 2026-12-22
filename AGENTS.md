@@ -4811,7 +4811,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `QuotedExternal` from the view, sent as `message.quoted_external` and only then adding its instruction sentence. `/filter` keeps `buildModerationMatchText`. A request for a message with no poll and no
   external quote stays byte for byte (`TestAISpamJudgesQuotesAndPolls`). The TypeSafe request, questions, parser and
   retry live in the leaf `xenobot/utils/jev` (standard library only, no logging, no error holds the key or URL), shared
-  with `scripts/aieval`, which must import nothing else of the repository; the model is `AISPAM_MODEL`
+  with `scripts/aieval`, which imports only leaf packages of the repository; the model is `AISPAM_MODEL`
   (`TestAISpamJevRequestBytes` pins the default request).
 - `scripts/livetest` is the owner's hand-run test of join request queries, member tags and ephemeral messages on a throwaway bot and group (P54-01): it imports nothing else of the repository, takes `LIVETEST_TOKEN` only, refuses the bot of `BOT_TOKEN` and acts only in its `-group`.
 - `/lock` and `/unlock` (raw handlers, `lockCommandAuthorized`) decide authority in the connected chat (the group, or the
@@ -7352,6 +7352,11 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   reminders), the reply filters (`Filter`, `FilterMax`, `Sanitize`, the leaked-planning cues `DraftShown`), the script check (`ScriptMismatch`) and the
   repetition test (`RepeatsItself`). The module keeps thin `chat*` wrappers; a change to any of it goes into the package, not into the wrapper. Only
   `chat_prompt.go` may call `chatreply.Assemble` (the memory, lore and chime guards).
+- `go run ./scripts/aieval chat` (Phase 55, never part of `make test` or CI) scores the conversation prompts on the synthetic cases in
+  `scripts/aieval/cases/` with the owner's keys, against `scripts/aieval/baseline.json` (written by `-save`; absent until the owner's first run).
+  **P55-01:** a change to a prompt, the persona or a default chat model includes that table in its PR; a failed code check blocks, the judge's score is
+  advice. A case's `facts` are copied exactly from `archive.md`, and a case names no real person, group or link (`TestCheckedInCases`).
+  `scripts/aieval` imports only leaf packages under `xenobot/utils` (`TestImportsOnlyTheLeafPackage`).
 - Conversation reply language (Phase 38, `xenobot/utils/xenopersona/persona_uk.md`, `chatprompt.StaticFor`, `chat_language.go`, `chatreply/language.go`). The language is an
   instruction chosen by the group's stored language (`lang.GetGroupLanguage`), never a guess about the message. (1) `chatprompt.Dynamic` adds
   `ReplyLanguageLine` ("Reply language: reply in Ukrainian (Українська). ...") beside the old `Group language:` label, and `chatBuildRequest` and

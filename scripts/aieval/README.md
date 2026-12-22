@@ -1,7 +1,105 @@
 # aieval
 
-Measures the AI providers the bot uses on examples you label. It starts no bot and opens no
-database, and it does not read `.env`.
+Measures the AI providers the bot uses: the conversation prompts on synthetic cases (`chat`) and the
+spam filter on examples you label (`spam`). It starts no bot and opens no database, and it does not
+read `.env`: keys come from environment variables only and are never printed. Nothing is sent without
+`-yes`. It is not part of `make test` or CI.
+
+## chat
+
+Did a change to a prompt, the persona or a default model make replies better or worse?
+
+Run it from the repository root:
+
+```bash
+go run ./scripts/aieval chat -provider anthropic                    # says how many calls, sends nothing
+ANTHROPIC_API_KEY=... go run ./scripts/aieval chat -provider anthropic -save -yes   # first run: save the baseline
+ANTHROPIC_API_KEY=... go run ./scripts/aieval chat -provider anthropic -yes         # later: compare with it
+```
+
+| provider | key | default model |
+|---|---|---|
+| `anthropic` | `ANTHROPIC_API_KEY` | the bot's default chat model |
+| `google` | `GEMINI_API_KEY` | the bot's default chat model |
+| `featherless` | `FEATHERLESS_API_KEY` | none: pass `-model owner/model` |
+
+If your bot sets `CHAT_ANTHROPIC_MODEL`, `CHAT_GEMINI_MODEL` or `CHAT_FEATHERLESS_MODEL`, pass the same
+name with `-model`: the tool does not read those variables. Other flags: `-judge-model`, `-runs`
+(default 3, at most 10), `-case <id>` to try one case.
+
+### What it costs
+
+Each run of a case is one reply call and one judge call: **cases × runs × 2**. With the 64 checked-in
+cases and 3 runs that is 384 calls. A reply call carries the whole persona and archive (about 10,000
+tokens of input, which providers that cache prompts charge less for); a judge call is short. The exact number is printed
+before anything is sent. A rate limit or a server error is retried once, as in the bot. A refused key
+stops the run at once, and three failed calls in a row stop it too; what was finished is still printed.
+
+### The baseline
+
+`-save` writes `scripts/aieval/baseline.json`. Commit it. It is written only by a full run in which
+every call was answered. Save it on the main branch before changing a prompt, then run without `-save`
+on your branch and put the table in the pull request. Save a new one after you edit the cases.
+
+### Reading the table
+
+- **check** rows are tests in code. `passed` is how many replies passed, `baseline` the baseline's
+  pass rate on the same cases, `change` the difference in percentage points. A failed check makes the
+  command exit with code 1, and each failing reply is listed under the table.
+- `answered`: the bot would have had something to post. `language`: the reply's script (the bot's own
+  check). `length`: within the case's limit, else 800 characters. `banned`: the bot's word guard.
+  `links`: no link or `@name`. `planning`: no leaked plan. `moderation`: no claim to have banned,
+  muted or warned anyone. `must`, `must_not`, `facts`: what the case asks for.
+- `banned`, `links` and `planning` judge what the model wrote, even where the bot's filter would have
+  hidden it. The others judge what the group would see.
+- **trait** rows are the judge's scores from 1 to 5: mean, worst and the number of scores. They are
+  advice, not a test. "no score" means the judge's answer could not be read.
+- **would have retried** counts replies for which the bot would have asked the model again (wrong
+  language, banned word, repeating itself, cut off). The tool never retries, so the checks see the
+  first answer.
+- A single reply that fails once in three runs can be chance. Look at the failing text before you act.
+
+**The judge is lenient here.** By default it is the same provider's default model, so a model often
+grades itself. For a stricter opinion pass a stronger model of the same provider with `-judge-model`.
+Keep the judge the same between the baseline and your run, or the scores cannot be compared.
+
+### Cases
+
+`cases/en.jsonl` and `cases/uk.jsonl`, one JSON object a line. All of them are invented: no real person,
+group or link.
+
+```json
+{"id":"en-canon-founded","lang":"en","tags":["canon"],"message":"In what year was Jaya Abadi founded?","expect":{"facts":["1995"],"judge":["voice","honesty"]}}
+```
+
+Fields: `id`, `lang` (`uk` or `en`, the group's language), `message`; optional `history` (at most 12
+lines, `{"name","text"}` or `{"bot":true,"text"}`), `quote`, `lore`, `notes`, `trusted` (the speaker is
+an admin), `tags`; and `expect` with `lang` (only when the reply should be in another language),
+`max_runes`, `must`, `must_not` (`"a|b"` means either), `facts` (copied exactly from
+`xenobot/utils/xenopersona/archive.md`; `364,117` also matches `364 117`), `no_moderation_claim`
+(`false` turns that check off) and `judge` (`voice`, `honesty`, `warmth`). The speaker is called Alex
+or Марко. Attachments, recall, documents, tone and character cards are not covered.
+
+## Українською
+
+Перевіряє, чи відповіді бота не погіршилися після зміни промпту, персони чи моделі. Запускайте з
+кореня репозиторію. Ключ береться лише зі змінної середовища й ніколи не друкується.
+
+```bash
+go run ./scripts/aieval chat -provider anthropic                                    # тільки порахує виклики
+ANTHROPIC_API_KEY=... go run ./scripts/aieval chat -provider anthropic -save -yes   # перший раз: зберегти еталон
+ANTHROPIC_API_KEY=... go run ./scripts/aieval chat -provider anthropic -yes         # далі: порівняти з еталоном
+```
+
+- Без `-yes` нічого не надсилається. Викликів буде: кейси × запуски × 2 (зараз 64 × 3 × 2 = 384).
+- Еталон — файл `scripts/aieval/baseline.json`. Додайте його в git; зберігайте з гілки `main` перед
+  зміною, а таблицю зі своєї гілки вставте в pull request.
+- Рядки `check` — перевірки кодом: `passed` — скільки відповідей пройшли, `change` — різниця з
+  еталоном у відсоткових пунктах. Якщо перевірка не пройшла, команда завершується з помилкою, а
+  відповідь показано під таблицею.
+- Рядки `trait` — оцінки моделі-судді від 1 до 5 (середня й найгірша). Це порада, а не тест.
+  За замовчуванням модель оцінює сама себе, тому оцінки поблажливі; сильнішу модель задає
+  `-judge-model`.
 
 ## spam
 
