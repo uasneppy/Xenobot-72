@@ -1780,7 +1780,7 @@ aispam_help_msg: |
 
   <b>Imágenes spam:</b>
 
-  Activa «Borrar imágenes spam» en la página «Spam IA» de /settings en mi chat privado; el filtro también debe estar activo. Entonces las fotos, imágenes enviadas como archivo, stickers, GIF y vídeos (un fotograma), nuevos o editados, de miembros que entraron en las últimas 24 horas, o que siguen siendo nuevos según un ajuste de la página Recién llegados (hasta 30 días), se envían al proveedor de IA de imágenes y el spam se borra. De un álbum nuevo solo se revisa la primera imagen. El operador del bot debe haber configurado ese proveedor.
+  Activa «Borrar imágenes spam» en la página «Spam IA» de /settings en mi chat privado; el filtro también debe estar activo. Entonces las fotos, imágenes enviadas como archivo, stickers, GIF y vídeos (un fotograma), nuevos o editados, de miembros que entraron en las últimas 24 horas, o que siguen siendo nuevos según un ajuste de la página Recién llegados (hasta 30 días), se envían al proveedor de IA de imágenes y el spam se borra. De un álbum se revisan todas las imágenes hasta que una sea spam. El operador del bot debe haber configurado ese proveedor.
 
 
   <b>Comandos de administrador:</b>

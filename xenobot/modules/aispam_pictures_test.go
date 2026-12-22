@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -269,6 +270,29 @@ func TestAISpamPicturesStillDueAfterShutdown(t *testing.T) {
 	}
 }
 
+// An advertisement behind a clean first picture takes the whole album with it, also when a picture
+// before it reached only the lockdown's lower bar.
+func TestAISpamPicturesLaterAlbumItem(t *testing.T) {
+	env := newPictureEnv(t)
+	pictureSwitches(t, env.chat.Id, true, true)
+	member := env.newMembers(1, time.Hour)[0]
+
+	var ids []string
+	for i, probability := range []float64{0.1, 0.87, 0.95} {
+		env.answerProbability(probability)
+		id := env.deliverPicture(member, gotgbot.Message{Photo: photoNamed(fmt.Sprintf("later%d", i)), MediaGroupId: "later"}, false)
+		ids = append(ids, strconv.FormatInt(id, 10))
+		if i < 2 && len(env.deletedIDs()) != 0 {
+			t.Fatalf("deleted = %v after picture %d", env.deletedIDs(), i+1)
+		}
+	}
+	if got := env.deletedIDs(); !slices.Equal(got, ids) {
+		t.Errorf("deleted = %v, want the whole album %v", got, ids)
+	}
+	autoRows(t, env.chat.Id, member.Id, "delete aispam ai 0")
+	env.wantVerdictItems(1)
+}
+
 func TestAISpamPicturesTrail(t *testing.T) {
 	env := newPictureEnv(t)
 	pictureSwitches(t, env.chat.Id, true, true)
@@ -282,7 +306,7 @@ func TestAISpamPicturesTrail(t *testing.T) {
 	}
 	member := env.newMembers(1, time.Hour)[0]
 
-	// An album of three: the first item is the one judged.
+	// An album of three spam pictures, all judged at once: one record, one post and one notice.
 	var ids []int64
 	for i := range 3 {
 		env.sendMedia(member, gotgbot.Message{Photo: photoNamed(fmt.Sprintf("trail%d", i)), MediaGroupId: "trail"})
@@ -400,13 +424,13 @@ func TestAISpamPicturesEdited(t *testing.T) {
 		wantEdit(t, env, member, msg, 1)
 	})
 
-	t.Run("an album item is not swallowed by the album gate", func(t *testing.T) {
+	t.Run("an edited album item is judged again", func(t *testing.T) {
 		env, member := setup(t)
 		first := env.deliverPicture(member, gotgbot.Message{Photo: photoNamed("edit-a1"), MediaGroupId: "edited"}, false)
 		msg := gotgbot.Message{Photo: photoNamed("edit-a2"), MediaGroupId: "edited"}
 		msg.MessageId = env.deliverPicture(member, msg, false)
 		msg.Photo = photoNamed("edit-a2-spam")
-		wantEdit(t, env, member, msg, 2, first, msg.MessageId)
+		wantEdit(t, env, member, msg, 3, first, msg.MessageId)
 	})
 
 	t.Run("an old message is ignored", func(t *testing.T) {

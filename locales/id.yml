@@ -1792,7 +1792,7 @@ aispam_help_msg: |
 
   <b>Gambar spam:</b>
 
-  Aktifkan "Hapus gambar spam" di halaman "Spam AI" pada /settings di chat pribadi saya; filternya juga harus aktif. Setelah itu foto, gambar yang dikirim sebagai file, stiker, GIF, dan video (satu bingkai), baru atau diedit, dari anggota yang bergabung dalam 24 jam terakhir, atau yang masih baru menurut pengaturan di halaman Anggota baru (hingga 30 hari), dikirim ke penyedia AI gambar, lalu spam dihapus. Dari satu album baru hanya gambar pertama yang diperiksa. Penyedia itu harus sudah dikonfigurasi oleh operator bot.
+  Aktifkan "Hapus gambar spam" di halaman "Spam AI" pada /settings di chat pribadi saya; filternya juga harus aktif. Setelah itu foto, gambar yang dikirim sebagai file, stiker, GIF, dan video (satu bingkai), baru atau diedit, dari anggota yang bergabung dalam 24 jam terakhir, atau yang masih baru menurut pengaturan di halaman Anggota baru (hingga 30 hari), dikirim ke penyedia AI gambar, lalu spam dihapus. Semua gambar dalam album diperiksa sampai ada yang ternyata spam. Penyedia itu harus sudah dikonfigurasi oleh operator bot.
 
 
   <b>Perintah admin:</b>

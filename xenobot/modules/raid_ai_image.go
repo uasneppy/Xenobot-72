@@ -40,7 +40,8 @@ import (
 const raidAIImageBar = 0.85
 
 const (
-	// raidPartAIAlbum starts the key of an album's gate; the media group ID follows.
+	// raidPartAIAlbum starts the key of an album's gate, set once a picture of it settled the album;
+	// the media group ID follows.
 	raidPartAIAlbum = "ag"
 	// raidPartAIBudget starts the key of a chat's hourly budget; the hour stamp follows.
 	raidPartAIBudget = "ab"
@@ -54,7 +55,7 @@ const (
 
 	// raidAIVerdictCacheTTL is how long one image's verdict is reused.
 	raidAIVerdictCacheTTL = time.Hour
-	// raidAIAlbumGateTTL is how long the first photo of an album keeps the others out.
+	// raidAIAlbumGateTTL is how long a settled album keeps its other pictures from being judged.
 	raidAIAlbumGateTTL = 120 * time.Second
 	// raidAIBudgetTTL lets an hour's budget counters expire on their own.
 	raidAIBudgetTTL = 2 * time.Hour
@@ -200,14 +201,10 @@ type raidAIImageResult struct {
 	probability float64
 	cached      bool
 	ok          bool
-	// refused is set when the step stopped before any provider call for a reason that belongs
-	// to this moment (a paused breaker, a budget refusal, a Redis error), so the rest of the
-	// image's album may still be judged.
-	refused bool
 }
 
 // raidAIProcessImage runs one image job. Before any provider call it passes, in order: the
-// album gate (an album is judged once), the fire-latch skip (a lockdown was just attempted, so
+// album gate (a picture of the album already settled it), the fire-latch skip (a lockdown was just attempted, so
 // more checks are wasted), the verdict cache (one image is judged once an hour), the budgets
 // (20 calls per account, 150 per group and 500 in all per hour, D-20), and only then the download and the
 // call. Every refusal is no verdict and is counted, and a Redis error on any guard sends
@@ -251,11 +248,7 @@ func raidAIJudgeImage(ctx context.Context, job raidAIJob) (removing bool) {
 		"media":      job.media.Kind,
 	}
 
-	if !raidAIAlbumFirst(redisClient, job) {
-		return false
-	}
-	if !raidAINoFire(redisClient, job) {
-		raidAIAlbumRelease(redisClient, job)
+	if !raidAIAlbumOpen(redisClient, job) || !raidAINoFire(redisClient, job) {
 		return false
 	}
 
@@ -278,23 +271,27 @@ func raidAIJudgeImage(ctx context.Context, job raidAIJob) (removing bool) {
 		result = raidAIImageVerdict(ctx, caller, redisClient, job, fields)
 	}
 	if !result.ok {
-		if result.refused {
-			raidAIAlbumRelease(redisClient, job)
-		}
 		return false
 	}
 	if result.cached {
 		raidAICached.Add(1)
 	}
 
-	return raidAIApplyImageVerdict(ctx, job, result, fields)
+	removing, settled := raidAIApplyImageVerdict(ctx, job, result, fields)
+	if settled {
+		raidAIAlbumSettle(redisClient, job)
+	}
+	return removing
 }
 
 // raidAIApplyImageVerdict acts on one image verdict: it deletes the picture when the picture switch
 // asked and the verdict reaches the higher of the group's image bar and aispamPictureBar (in practice
 // it records that instead), and counts a spam verdict toward the lockdown when the raid trigger asked.
-// It reports whether it removed.
-func raidAIApplyImageVerdict(ctx context.Context, job raidAIJob, result raidAIImageResult, fields log.Fields) bool {
+// It reports whether it removed, and whether the album needs no further look: its deletion is
+// confirmed, practice posted it, or it was spam for the only trigger that asked.
+func raidAIApplyImageVerdict(
+	ctx context.Context, job raidAIJob, result raidAIImageResult, fields log.Fields,
+) (remove, settled bool) {
 	bar := advRaidAIImageBar(advThresholdsFor(ctx, job.chat.Id))
 	spam := result.probability >= bar
 	due := job.deletePicture && result.probability >= max(bar, aispamPictureBar) &&
@@ -303,7 +300,7 @@ func raidAIApplyImageVerdict(ctx context.Context, job raidAIJob, result raidAIIm
 	if due {
 		mode = aispamModeNow(ctx, job.chat.Id)
 	}
-	remove := mode == aispam.ModeOn
+	remove = mode == aispam.ModeOn
 	// A picture judged clean needs no second look when its message is edited. One spared for another
 	// reason, or whose delete may still fail, does.
 	if job.deletePicture && result.probability < max(bar, aispamPictureBar) {
@@ -334,7 +331,7 @@ func raidAIApplyImageVerdict(ctx context.Context, job raidAIJob, result raidAIIm
 	}
 	if !spam {
 		raidAIKept.Add(1)
-		return remove
+		return false, false // a deletion or a practice hit is always above the spam bar
 	}
 	raidAISpam.Add(1)
 	if !job.noRaid {
@@ -343,7 +340,7 @@ func raidAIApplyImageVerdict(ctx context.Context, job raidAIJob, result raidAIIm
 	if remove {
 		aispamReportRemoval(ctx, task, removed)
 	}
-	return remove
+	return remove, removed.confirmed || mode == aispam.ModePractice || !job.deletePicture
 }
 
 // raidAIPictureStillDue is asked right before a picture is deleted, because the check took a while:
@@ -357,42 +354,41 @@ func raidAIPictureStillDue(ctx context.Context, job raidAIJob) bool {
 	return ctx.Err() == nil
 }
 
-// raidAIAlbumFirst lets the first photo of an album through and drops the rest: an album is
-// judged once (its item key is g:<media_group_id>, one item for the burst count). A message
-// outside an album passes, and so does an edit, which carries a picture the gate did not see. A
-// dropped photo counts as cached; a Redis error is no verdict.
-func raidAIAlbumFirst(client *redis.Client, job raidAIJob) bool {
+// raidAIAlbumOpen reports whether the picture's album still needs a look. Every picture of an album
+// is judged until one settles it (raidAIAlbumSettle). A message outside an album passes, and so does
+// an edit, which carries a picture nobody judged. A skipped picture counts as cached; a Redis error is
+// no verdict.
+func raidAIAlbumOpen(client *redis.Client, job raidAIJob) bool {
 	group, isAlbum := strings.CutPrefix(job.itemKey, "g:")
 	if !isAlbum || job.edited {
 		return true
 	}
 	ctx, cancel := context.WithTimeout(cache.Context, raidRedisTimeout)
 	defer cancel()
-	first, err := client.SetNX(ctx, raidKey(job.chat.Id, raidPartAIAlbum+":"+group), "1", raidAIAlbumGateTTL).Result()
+	settled, err := client.Exists(ctx, raidKey(job.chat.Id, raidPartAIAlbum+":"+group)).Result()
 	if err != nil {
 		raidAIShed.Add(1)
 		log.Debugf("[RaidDetection] AI image album gate for chat %d failed, no verdict: %v", job.chat.Id, err)
 		return false
 	}
-	if !first {
+	if settled > 0 {
 		raidAICached.Add(1)
 	}
-	return first
+	return settled == 0
 }
 
-// raidAIAlbumRelease gives the album's gate back after the photo that took it was refused for a
-// transient reason before any provider call, so the next photo of the album can be judged instead
-// of the whole album being dropped for the gate's 120 seconds. A photo outside an album has no
-// gate. Best effort: a failed delete leaves the gate to expire.
-func raidAIAlbumRelease(client *redis.Client, job raidAIJob) {
+// raidAIAlbumSettle keeps the other pictures of the album from costing a provider call. Pictures being
+// judged at that moment still get their answer; the album's removal and its count are single either way.
+// Best effort: a failed write costs calls only.
+func raidAIAlbumSettle(client *redis.Client, job raidAIJob) {
 	group, isAlbum := strings.CutPrefix(job.itemKey, "g:")
-	if !isAlbum || job.edited {
+	if !isAlbum {
 		return
 	}
 	ctx, cancel := context.WithTimeout(cache.Context, raidRedisTimeout)
 	defer cancel()
-	if err := client.Del(ctx, raidKey(job.chat.Id, raidPartAIAlbum+":"+group)).Err(); err != nil {
-		log.Debugf("[RaidDetection] AI image album gate for chat %d could not be released: %v", job.chat.Id, err)
+	if err := client.Set(ctx, raidKey(job.chat.Id, raidPartAIAlbum+":"+group), "1", raidAIAlbumGateTTL).Err(); err != nil {
+		log.Debugf("[RaidDetection] AI image album gate for chat %d could not be set: %v", job.chat.Id, err)
 	}
 }
 
@@ -485,7 +481,7 @@ func raidAIImageVerdict(
 		if err != nil {
 			raidAIShed.Add(1)
 			log.Debugf("[RaidDetection] AI image verdict cache read for chat %d failed, no verdict: %v", job.chat.Id, err)
-			return raidAIImageResult{refused: true}
+			return raidAIImageResult{}
 		}
 		if hit {
 			return raidAIImageResult{probability: probability, cached: true, ok: true}
@@ -494,10 +490,10 @@ func raidAIImageVerdict(
 	// The breakers come before the budget: a paused chat, or a paused provider, spends no unit.
 	if raidAIImagePaused(job.chat.Id) {
 		raidAIShed.Add(1)
-		return raidAIImageResult{refused: true}
+		return raidAIImageResult{}
 	}
 	if !raidAIReserveBudget(redisClient, job.chat.Id, job.userID) {
-		return raidAIImageResult{refused: true}
+		return raidAIImageResult{}
 	}
 
 	token := ""

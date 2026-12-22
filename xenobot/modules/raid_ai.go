@@ -505,7 +505,7 @@ var (
 	// budget refused.
 	raidAICapped atomic.Int64
 	// raidAICached counts the image checks that cost no provider call: a verdict served from
-	// the cache, a photo dropped by the album gate or a check skipped for the fire latch.
+	// the cache, a photo of a settled album or a check skipped for the fire latch.
 	raidAICached atomic.Int64
 )
 
@@ -532,7 +532,7 @@ type RaidAIStats struct {
 	// 200 per group, 1000 in all). A capped check is no verdict and costs nothing.
 	Capped int64
 	// Cached is the image checks that needed no provider call: the image's verdict was cached,
-	// the photo belonged to an album already judged, or a lockdown was being started.
+	// another photo already settled its album, or a lockdown was being started.
 	Cached int64
 }
 

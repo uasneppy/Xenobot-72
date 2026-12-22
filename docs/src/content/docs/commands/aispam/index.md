@@ -112,8 +112,8 @@ files sent as documents, stickers, GIFs and videos (one preview frame), new or
 edited, from members who joined in the last 24 hours, or who are still new by a
 setting on the Newcomers page (up to 30 days), are sent to that provider
 without names or the caption, and a picture it rates as spam at 0.90 or higher (or
-the group's own image bar, when higher) is deleted. Only the first picture of a
-new album is checked. `/aispam` says that pictures are sent while this is on.
+the group's own image bar, when higher) is deleted. Every picture of
+an album is checked until one is spam; the whole album is then deleted. `/aispam` says that pictures are sent while this is on.
 
 ## The AI Spam Notice
 

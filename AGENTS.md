@@ -401,8 +401,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   removal, notice, record); the message dump gets nothing. Right before it deletes, the worker reads the switches again and the member
   with `memberDeletionExempt` (approved, administrator or unknown: spared). The join list
   (`raidJoinSettings`) is written while the switch is on even with every raid trigger off. A captioned picture parks the room
-  memory on a `moderationHold` (a message can have two: `deferModerated` waits for all). Only the first new item of an album is
-  judged. While `aispamPicturesOn`, `/aispam` and the Switches page add `aispam_pictures_notice` after the data notice
+  memory on a `moderationHold` (a message can have two: `deferModerated` waits for all). Every item of an
+  album is judged until one settles it (`TestAISpamPicturesLaterAlbumItem`). While `aispamPicturesOn`, `/aispam` and the Switches page add `aispam_pictures_notice` after the data notice
   (`aispam_data_notice` is golden-held). The switch is in no backup and not copied. Edits: the group `2` watcher takes edited messages too, for this switch
   alone (`noRaid`, same members, judged at the edit, nothing older than `deletionDropAge`; an edited text is ignored). An
   edited album item skips the album gate, and the picture last judged per message (`xenobot:mod:pic:{<chat>}:<msg>`, 48 h)
@@ -3449,10 +3449,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   hash for a new member only, so an established member leaves no key. Raw message text is never stored, here or by
   the raid path anywhere else. It is Redis only, like the other raid counters.
 - The image checks' cost guards (`raid_ai_image.go`, D-20) keep five Redis key families, all outside the cache prefix.
-  `xenobot:raid:{<chat>}:ag:<media_group_id>` is the album gate, `SET NX EX 120` (`raidAIAlbumGateTTL`): the first photo of
-  an album is judged and the others are dropped, except that a first photo refused for a reason of that moment before any
-  provider call (a paused breaker, a budget refusal, a Redis error, the fire latch) gives the gate back with `DEL`
-  (`raidAIAlbumRelease`), so the next photo of the album can still be judged; a photo that reached the provider keeps it.
+  `xenobot:raid:{<chat>}:ag:<media_group_id>` is the album gate, `SET EX 120` (`raidAIAlbumGateTTL`), written by
+  `raidAIAlbumSettle` only once a photo settled its album: its deletion was confirmed, practice posted it, or it was spam
+  for the raid trigger alone. Until then every photo of the album is judged, each spending its own budget unit; a spam photo
+  under the delete bar, a clean, failed or refused one settles nothing. Photos judged at the same moment all get an answer,
+  and the album is still one removal, one record and one burst item.
   `xenobot:raid:{<chat>}:ab:<yyyymmddhh>` and `xenobot:raid:aibudget:<yyyymmddhh>`
   are the hourly budgets, 150 provider calls per group (`raidAIChatHourlyBudget`) and 500 in all
   (`raidAIGlobalHourlyBudget`), counted by `INCR` plus a 2 h expiry (`raidAIBudgetTTL`) in one transaction, the UTC hour
@@ -6454,7 +6455,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   fire-latch skip (`EXISTS xenobot:raid:{<chat>}:fire`: a lockdown was just attempted, so more checks are wasted), the verdict
   cache by `file_unique_id`, then the hourly budgets, then the download and the call. Each refusal is no verdict and is
   counted: `RaidAIStats.Capped` for a budget refusal, `RaidAIStats.Cached` for a verdict served from the cache, a photo
-  dropped by the album gate or a check skipped for the latch (a Redis error counts as `Shed`). A cached verdict costs no
+  of a settled album or a check skipped for the latch (a Redis error counts as `Shed`). A cached verdict costs no
   budget and no provider call; it is judged against the same bar and counted as spam or kept like a fresh one, but it is
   not `Checked`, which counts only provider answers that carried a verdict. Jobs that carry one image at the same moment
   share one verdict step (`raidAIImageFlight`, a singleflight keyed by chat ID and `file_unique_id`), so overlapping

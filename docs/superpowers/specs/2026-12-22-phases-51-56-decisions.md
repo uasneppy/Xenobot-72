@@ -8,7 +8,7 @@ the owner had approved autonomous development. Each can be reversed on its own.
 | Decision | Why | If it was wrong |
 |---|---|---|
 | Edited pictures are checked too when **Delete spam pictures** is on (the plan said no) | An edit was an easy way past the check | Costs from the same hourly limits |
-| Only the first picture of an album is checked | Checking all would multiply the cost | An ad behind a clean first picture is missed |
+| Every picture of an album is checked until one is spam (the owner's decision; at first only the first picture was) | An ad could hide behind a clean first picture | An account's 20 checks an hour are two full albums; later pictures in that hour are not checked |
 | The text of a message the AI filter deleted stays for 7 days even after `/forgetme` | Otherwise a spammer erases the case against them | Help says so; shorten the time |
 | `/forgetme` keeps moderation history | Same reason | Its answer says so |
 | A text an admin marked **Not spam** is never acted on by the repeated-message rule | The admin's word wins | A marked text can be repeated |

@@ -1644,7 +1644,7 @@ aispam_help_msg: |
 
   <b>Images spam :</b>
 
-  Activez « Supprimer images spam » sur la page « Spam IA » de /settings dans mon chat privé ; le filtre doit aussi être actif. Les photos, images envoyées en fichier, stickers, GIF et vidéos (une image), nouveaux ou modifiés, des membres arrivés depuis moins de 24 heures, ou encore nouveaux selon un réglage de la page Nouveaux venus (jusqu'à 30 jours), sont alors envoyés au fournisseur d'IA d'images, et le spam est supprimé. Seule la première image d'un nouvel album est vérifiée. L'opérateur du bot doit avoir configuré ce fournisseur.
+  Activez « Supprimer images spam » sur la page « Spam IA » de /settings dans mon chat privé ; le filtre doit aussi être actif. Les photos, images envoyées en fichier, stickers, GIF et vidéos (une image), nouveaux ou modifiés, des membres arrivés depuis moins de 24 heures, ou encore nouveaux selon un réglage de la page Nouveaux venus (jusqu'à 30 jours), sont alors envoyés au fournisseur d'IA d'images, et le spam est supprimé. Toutes les images d'un album sont vérifiées jusqu'à ce que l'une soit du spam. L'opérateur du bot doit avoir configuré ce fournisseur.
 
 
   <b>Commandes d'administration :</b>
