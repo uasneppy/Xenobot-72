@@ -1173,7 +1173,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_pm_cleared":               {24, 34},
 	"settings_pm_need_memories":         {60, 90},
 	"settings_pm_inactive_note":         {200, 260},
-	"settings_pm_notice":                {700, 850},
+	"settings_pm_notice":                {800, 900},
 	"settings_pm_hint":                  {240, 300},
 	"settings_pm_hint_summaries":        {60, 90},
 	"settings_ps_need_owner":            {62, 82},
