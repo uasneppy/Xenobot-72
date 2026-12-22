@@ -4376,7 +4376,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`gl`, `ga`, `gw`, `gn`, typed part `g`); Add and Edit go through `slang.Accept` (`lorebook.AddClaimed`: entry and deletion in one
   transaction), a full lorebook or a taken title keeps the proposal. Group slang Off, Lore Off, Message log Off and Conversations Off
   delete the waiting rows and keep `never`; a presence reset deletes all; only the switch is backed up. A seen leave, `/forgetme` and
-  `/aiforget` leave them (they name nobody). New writers of proposals must go through `slang.Propose`.
+  `/aiforget` leave them (they name nobody). New writers of proposals must go through `slang.Propose`. Its Remembers switch is control `gz`, turned on only past the Lore gates with Lore on (`settings_pm_need_lore`), and drawn with the
+  inactive note while Lore is off; the slang request's output cap is `LoreSlangMaxTokens`.
 - `chat_followups` (same migration, Phase 38) holds one dated follow-up: `id` (`BIGSERIAL`), `chat_id`, `user_id`, `message_id` (the member's
   own message the line replies to), `thread_id` (`NOT NULL DEFAULT 0`), `what` (`chk_chat_followups_what` 1 to 200 characters, written
   by the code at 1 to `followup.MaxWhatRunes` 120 runes), `event_on` (`VARCHAR(10)`, `YYYY-MM-DD`, `chk_chat_followups_event_on` length

@@ -97,7 +97,7 @@ func settingsSlangDraw(p *settingsPress, page int, notice string) *settingsScree
 	defer cancel()
 	proposals, err := settingsSlangWaiting(ctx, p.group.Id)
 	if err != nil {
-		log.Warnf("[Settings] the slang suggestions of chat %d could not be read", p.group.Id)
+		log.Warnf("[Settings] the slang suggestions of chat %d could not be read: %s", p.group.Id, aiUsageErrClass(err))
 		p.cannotOpen()
 		return nil
 	}
@@ -118,7 +118,7 @@ func settingsSlangRow(p *settingsPress) (*slang.Proposal, *settingsScreen) {
 	defer cancel()
 	proposal, err := settingsSlangByID(ctx, p.group.Id, id)
 	if err != nil {
-		log.Warnf("[Settings] a slang suggestion of chat %d could not be read", p.group.Id)
+		log.Warnf("[Settings] a slang suggestion of chat %d could not be read: %s", p.group.Id, aiUsageErrClass(err))
 		p.cannotOpen()
 		return nil, nil
 	}
@@ -161,7 +161,7 @@ func settingsSlangRunAdd(p *settingsPress) *settingsScreen {
 	if added {
 		log.Infof("[Settings] user %d added a slang suggestion to the lorebook of chat %d", p.query.From.Id, p.group.Id)
 	} else if err != nil {
-		log.Warnf("[Settings] adding a slang suggestion of chat %d failed", p.group.Id)
+		log.Warnf("[Settings] adding a slang suggestion of chat %d failed: %s", p.group.Id, aiUsageErrClass(err))
 	}
 	p.answer("", false)
 	page, _ := settingsListPageField(p.fields)
@@ -179,7 +179,7 @@ func settingsSlangRunNever(p *settingsPress) *settingsScreen {
 	notice := settingsNoticeOK(settingsListEntryText(p.tr, "settings_sl_never_done", "title", proposal.Term))
 	switch {
 	case err != nil:
-		log.Warnf("[Settings] refusing a slang suggestion of chat %d failed", p.group.Id)
+		log.Warnf("[Settings] refusing a slang suggestion of chat %d failed: %s", p.group.Id, aiUsageErrClass(err))
 		notice = settingsNoticeWarn(settingsText(p.tr, "common_settings_save_failed"))
 	case !changed:
 		notice = settingsNoticeWarn(settingsText(p.tr, "settings_sl_gone"))
@@ -216,6 +216,7 @@ func settingsSlangRunWrite(p *settingsPress) *settingsScreen {
 	}
 	nonce, err := newSettingsInputNonce()
 	if err != nil {
+		log.Errorf("[Settings] no nonce for a slang wait in chat %d: %s", p.group.Id, aiUsageErrClass(err))
 		p.answer(settingsText(p.tr, "settings_entries_add_unavailable"), true)
 		return nil
 	}
@@ -265,6 +266,7 @@ func settingsSlangTyped(r *settingsInputReply) {
 	defer cancel()
 	proposal, err := settingsSlangByID(ctx, r.wait.GroupID, r.wait.EntryID)
 	if err != nil {
+		log.Warnf("[Settings] a slang suggestion of chat %d could not be read: %s", r.wait.GroupID, aiUsageErrClass(err))
 		r.releaseWait(claim)
 		r.refuse(r.text("common_settings_save_failed"))
 		return
@@ -286,7 +288,7 @@ func settingsSlangTyped(r *settingsInputReply) {
 		r.releaseWait(claim)
 		r.refuse(r.text("settings_pf_refuse_lexical"))
 	case err != nil:
-		log.Errorf("[Settings] adding a slang suggestion of chat %d failed for user %d", r.wait.GroupID, r.user.Id)
+		log.Errorf("[Settings] adding a slang suggestion of chat %d failed for user %d: %s", r.wait.GroupID, r.user.Id, aiUsageErrClass(err))
 		r.releaseWait(claim)
 		r.refuse(r.text("common_settings_save_failed"))
 	default:

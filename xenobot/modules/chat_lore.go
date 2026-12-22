@@ -473,6 +473,7 @@ func chatLorePrepare(ctx context.Context, client *redis.Client, task chatLoreTas
 	if wantSlang {
 		request.Static = chatprompt.LoreSlangStatic()
 		request.User = chatprompt.LoreSlangUser(chatFilterLexClean(existing.Items), turns)
+		request.MaxTokens = chatprompt.LoreSlangMaxTokens
 	}
 	return chatLoreRun{existing: existing, slang: wantSlang, highestID: highestID, request: request, names: names}, true
 }

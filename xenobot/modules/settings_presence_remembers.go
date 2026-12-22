@@ -145,10 +145,10 @@ func renderSettingsPresenceRemembers(v settingsView, stored presence.Settings, s
 			"lore": strconv.Itoa(st.LoreItems), "followups": strconv.FormatInt(st.Followups, 10),
 		}),
 	}
-	// Say so when a switch cannot act (an owner switch it needs is off), so a setting is never stored and
-	// silently ignored.
+	// Say so when a switch cannot act (an owner switch it needs is off, or Lore under Group slang), so a setting
+	// is never stored and silently ignored.
 	if (stored.LoreEnabled && !st.LoreUnlocked) || (stored.SummariesEnabled && !st.LoreUnlocked) ||
-		(stored.SlangEnabled && !st.LoreUnlocked) || (stored.FollowupsEnabled && !st.FollowupsUnlocked) || (stored.RoomMemoryEnabled && !st.RoomUnlocked) ||
+		(stored.SlangEnabled && (!stored.LoreEnabled || !st.LoreUnlocked)) || (stored.FollowupsEnabled && !st.FollowupsUnlocked) || (stored.RoomMemoryEnabled && !st.RoomUnlocked) ||
 		(!st.LoreUnlocked && !st.FollowupsUnlocked) {
 		body = append(body, "", settingsText(v.Tr, "settings_pm_inactive_note"))
 	}

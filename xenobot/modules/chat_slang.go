@@ -30,7 +30,7 @@ func chatSlangWanted(ctx context.Context, chatID int64) bool {
 func chatSlangPropose(ctx context.Context, chatID int64, terms []chatprompt.SlangTerm, names []string) {
 	book, err := lorebook.GetFresh(ctx, chatID)
 	if err != nil {
-		log.WithField("chat_id", chatID).Debug("[Chat] the lorebook could not be read for slang")
+		log.WithField("chat_id", chatID).Debugf("[Chat] the lorebook could not be read for slang: %s", aiUsageErrClass(err))
 		return
 	}
 	items := chatSlangAccept(terms, names, book.Entries)
@@ -38,7 +38,7 @@ func chatSlangPropose(ctx context.Context, chatID int64, terms []chatprompt.Slan
 		return
 	}
 	if _, err := slang.Propose(ctx, chatID, items); err != nil {
-		log.WithField("chat_id", chatID).Warn("[Chat] the slang suggestions could not be stored")
+		log.WithField("chat_id", chatID).Warnf("[Chat] the slang suggestions could not be stored: %s", aiUsageErrClass(err))
 	}
 }
 

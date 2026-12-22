@@ -212,15 +212,24 @@ func Never(ctx context.Context, chatID, id int64) (bool, error) {
 
 // Accept makes the lorebook entry of a waiting proposal (title and key are term, the content is content, the
 // other fields as the page's add leaves them) and deletes the proposal in the same transaction. A proposal that
-// is gone is lorebook.Unclaimed; a full lorebook or a taken title keeps the proposal.
+// is gone is lorebook.Unclaimed, said before anything about the lorebook; a full lorebook or a taken title keeps
+// the proposal.
 func Accept(ctx context.Context, chatID, id int64, term, content string, by int64) (lorebook.AddResult, error) {
-	return lorebook.AddClaimed(ctx, chatID, lorebook.Entry{
+	res, err := lorebook.AddClaimed(ctx, chatID, lorebook.Entry{
 		Title: term, Keys: []string{term}, Content: content, ChancePct: lorebook.DefaultChancePct, Enabled: true,
 	}, by, func(tx *gorm.DB) (bool, error) {
 		res := tx.Where("id = ? AND chat_id = ? AND state = ?", id, chatID, models.SlangNew).
 			Delete(&models.ChatSlangProposal{})
 		return res.RowsAffected == 1, res.Error
 	})
+	// The lorebook checks its title and cap before the claim, so the loser of two presses meets the winner's
+	// entry: when the proposal is gone, that is the answer. A read that fails keeps the lorebook's.
+	if err == nil && (res == lorebook.Duplicate || res == lorebook.Full) {
+		if waiting, readErr := ByID(ctx, chatID, id); readErr == nil && waiting == nil {
+			return lorebook.Unclaimed, nil
+		}
+	}
+	return res, err
 }
 
 // DeleteWaiting removes the group's waiting proposals and keeps the refused terms.

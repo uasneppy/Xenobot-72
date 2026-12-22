@@ -258,6 +258,27 @@ func TestSlangAccept(t *testing.T) {
 		}
 	})
 
+	t.Run("a gone proposal is said to be gone, whatever the lorebook holds", func(t *testing.T) {
+		chat := testChat(t)
+		propose(t, chat, Item{"kvitka", "a flower pot"})
+		p := waiting(t, chat)[0]
+		if res, err := Accept(ctx, chat, p.ID, p.Term, p.Meaning, 7); err != nil || res != lorebook.Added {
+			t.Fatalf("Accept = %v, %v", res, err)
+		}
+		// The second of two presses: the title is taken by the first one's entry.
+		if res, err := Accept(ctx, chat, p.ID, p.Term, p.Meaning, 7); err != nil || res != lorebook.Unclaimed {
+			t.Errorf("second Accept = %v, %v, want Unclaimed", res, err)
+		}
+		for i := 1; i < lorebook.MaxEntries; i++ {
+			if _, err := lorebook.Add(ctx, chat, lorebook.Entry{Title: fmt.Sprintf("t%02d", i), Content: "x", ChancePct: 100}, 7); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if res, err := Accept(ctx, chat, p.ID, "other", p.Meaning, 7); err != nil || res != lorebook.Unclaimed {
+			t.Errorf("Accept of a gone row with a full lorebook = %v, %v, want Unclaimed", res, err)
+		}
+	})
+
 	t.Run("another group's row is not accepted", func(t *testing.T) {
 		chat, other := testChat(t), testChat(t)
 		propose(t, chat, Item{"kvitka", "a flower pot"})

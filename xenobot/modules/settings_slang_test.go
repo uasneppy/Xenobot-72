@@ -233,6 +233,16 @@ func TestSettingsSlangSwitch(t *testing.T) {
 		t.Errorf("the page lacks the slang line or the disclosure:\n%s", text)
 	}
 
+	// Group slang stored on while Lore is off can do nothing, and the page says so.
+	if text, _ := m.last(); containsMarker(text, "settings_pm_inactive_note") {
+		t.Errorf("an inactive note with Lore and Group slang on:\n%s", text)
+	}
+	m.press(toggle(settingsPresenceControlLore, "0")...)
+	if text, _ := m.last(); !containsMarker(text, "settings_pm_inactive_note") {
+		t.Errorf("Group slang on with Lore off draws no inactive note:\n%s", text)
+	}
+	m.press(toggle(settingsPresenceControlLore, "1")...)
+
 	seedSlang(t, chatID, "kvitka", "bunker")
 	if _, err := slang.Never(ctx, chatID, seedSlang(t, chatID)[0].ID); err != nil {
 		t.Fatal(err)

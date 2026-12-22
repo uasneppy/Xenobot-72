@@ -64,6 +64,9 @@ func TestChatLoreSlang(t *testing.T) {
 		if len(calls) != 1 {
 			t.Fatalf("provider calls = %d", len(calls))
 		}
+		if calls[0].MaxTokens != chatprompt.LoreSlangMaxTokens {
+			t.Errorf("max_tokens = %d, want %d", calls[0].MaxTokens, chatprompt.LoreSlangMaxTokens)
+		}
 		if calls[0].Static != chatprompt.LoreSlangStatic() || !strings.HasSuffix(calls[0].User, `"slang":[...]}.`) {
 			t.Errorf("the request does not ask for slang:\n%s", calls[0].User)
 		}

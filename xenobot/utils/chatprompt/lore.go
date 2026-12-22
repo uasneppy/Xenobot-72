@@ -39,6 +39,10 @@ const loreSlangAddendum = `
 
 Group slang: in the same answer also list at most 3 words or short phrases that this group uses with a meaning of its own, which a newcomer would not understand, each with a meaning of one short plain sentence in the group's language. Take only terms used in the messages you were shown, and only when the messages make the meaning clear. Never a member's name or nickname, an insult, profanity, a link, an @username or a number. This replaces the output format above: reply with ONLY {"lore":[...],"slang":[{"term":"...","meaning":"..."}]}, with "slang":[] when there is none.`
 
+// LoreSlangMaxTokens is the writer's output cap while Group slang is on: thinking counts against it, and a cut
+// answer would lose the lore along with the slang.
+const LoreSlangMaxTokens = 4000
+
 // MaxLoreSlang is the most slang terms one answer may add.
 const MaxLoreSlang = 3
 
