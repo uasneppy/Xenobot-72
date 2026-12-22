@@ -625,7 +625,8 @@ func TestNewcomerMentionOutsiders(t *testing.T) {
 	}
 	env.seen(friend)
 	outsider := func(name string, mentioned *gotgbot.User) bool {
-		return newcomerOutsider(env.bot, &env.chat, sender, name, mentioned)
+		return newcomerOutsider(env.bot, &env.chat, sender, name, mentioned,
+			func() newcomerChannel { return newcomerLinkedChannel(env.bot, env.chat.Id) })
 	}
 	for name, want := range map[string]bool{
 		"friend_seen": false, "theadmin": false, "XenobotTestBot": false, "thisgroup": false,
@@ -645,6 +646,30 @@ func TestNewcomerMentionOutsiders(t *testing.T) {
 	mreqSwap(t, &newcomerSeenUsers, func(context.Context, int64) ([]int64, error) { return nil, errors.New("down") })
 	if outsider("nobody_known", nil) || outsider("", &gotgbot.User{Id: elsewhere}) {
 		t.Error("a failed lookup called somebody an outsider")
+	}
+}
+
+// The linked channel is read once per message, however often it is mentioned.
+func TestNewcomerLinkedChannelReadOnce(t *testing.T) {
+	env := newNewcomerRuleEnv(t)
+	newcomer := env.member(0)
+	env.seen(newcomer)
+	const name = "@linkednews "
+	msg := env.from(newcomer, func(m *gotgbot.Message) {
+		m.Text = strings.Repeat(name, 3)
+		for i := range int64(3) {
+			m.Entities = append(m.Entities, gotgbot.MessageEntity{Type: "mention", Offset: i * 12, Length: 11})
+		}
+	})
+	env.deliver(msg, false)
+	reads := 0
+	for _, call := range env.client.callsFor("getChat") {
+		if fmt.Sprint(call.Params["chat_id"]) == strconv.FormatInt(env.linked.Id, 10) {
+			reads++
+		}
+	}
+	if reads != 1 || env.deleted() != 0 {
+		t.Fatalf("getChat of the linked channel = %d, deleted = %d, want 1 and 0", reads, env.deleted())
 	}
 }
 

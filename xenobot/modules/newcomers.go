@@ -64,6 +64,34 @@ func newcomerState(ctx context.Context, chatID, userID int64) (isNew, wrote bool
 	return isNew, wrote
 }
 
+// newcomerRowMemoKey keeps one update's read of its sender's row, which the AI filter, the picture
+// check, the rules and the count share.
+const newcomerRowMemoKey = "newcomer.row"
+
+type newcomerRow struct {
+	userID       int64
+	isNew, wrote bool
+	err          error
+}
+
+// newcomerRowOf is newcomerStateLookup asked once per update. Like it, it does not ask whether a
+// rule is on.
+func newcomerRowOf(ctx *ext.Context, chatID, userID int64) newcomerRow {
+	if row, ok := ctx.Data[newcomerRowMemoKey].(newcomerRow); ok && row.userID == userID {
+		return row
+	}
+	readCtx, cancel := context.WithTimeout(context.Background(), newcomerTimeout)
+	defer cancel()
+	row := newcomerRow{userID: userID}
+	row.isNew, row.wrote, row.err = newcomerStateLookup(readCtx, chatID, userID)
+	if row.err != nil {
+		newcomerWarnf(chatID, "a member's row could not be read", row.err)
+		row.isNew, row.wrote = false, false
+	}
+	newcomerMemo(ctx, newcomerRowMemoKey, row)
+	return row
+}
+
 // newcomerJoined records a join. Bots never get a row.
 func newcomerJoined(chatID int64, chatType string, user gotgbot.User, at time.Time) {
 	if (chatType != "group" && chatType != "supergroup") || user.IsBot || user.Id <= 0 {
@@ -158,22 +186,48 @@ func newcomerCountMessage(b *gotgbot.Bot, ctx *ext.Context) {
 	if !ok || ctx.EffectiveSender.User.IsBot {
 		return
 	}
-	if unclean, _ := ctx.Data[updateUncleanKey].(bool); unclean || updateModerated(ctx) {
+	// A message only handed to a requirement job counts, as the message log records it: the job takes
+	// the count back when it deletes the message.
+	if unclean, _ := ctx.Data[updateUncleanKey].(bool); unclean || updateRemovedByModeration(ctx) {
 		return
 	}
 	// With no rule on, the settings the rules already read for this update end it here.
 	if settings, ok := ctx.Data[newcomerSettingsMemoKey].(newcomers.Settings); ok && !settings.NeedsRows() {
 		return
 	}
-	chatID, messageID, group := msg.Chat.Id, msg.MessageId, msg.MediaGroupId
-	deferModerated(ctx, func() { newcomerCount(chatID, userID, messageID, group) })
+	// A row this update already read is not read again.
+	known := false
+	if row, ok := ctx.Data[newcomerRowMemoKey].(newcomerRow); ok && row.userID == userID && row.err == nil {
+		if !row.isNew {
+			return
+		}
+		known = true
+	}
+	chatID, messageID, group, pending := msg.Chat.Id, msg.MessageId, msg.MediaGroupId, updateModerated(ctx)
+	deferModerated(ctx, func() {
+		if pending && newcomerAlreadyDeleted(chatID, messageID) {
+			return
+		}
+		newcomerCount(chatID, userID, messageID, group, known)
+	})
 }
 
-func newcomerCount(chatID, userID, messageID int64, album string) {
+// newcomerAlreadyDeleted reports a requirement job that was faster than the count.
+func newcomerAlreadyDeleted(chatID, messageID int64) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), newcomerTimeout)
 	defer cancel()
-	if isNew, _ := newcomerState(ctx, chatID, userID); !isNew {
-		return
+	client := chatRedisClient()
+	return client != nil && chatIsModerated(ctx, client, chatID, messageID)
+}
+
+// newcomerCount counts the message. known says the sender was just read as new.
+func newcomerCount(chatID, userID, messageID int64, album string, known bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), newcomerTimeout)
+	defer cancel()
+	if !known {
+		if isNew, _ := newcomerState(ctx, chatID, userID); !isNew {
+			return
+		}
 	}
 	if album != "" && !newcomerAlbumFirst(ctx, chatID, album) {
 		return

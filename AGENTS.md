@@ -4684,10 +4684,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   the staff sweep deletes rows 30 days after trust or join, a seen leave deletes the member's row (`/forgetme` does not).
   Only a join dated more than 5 s after the recorded one rewrites a row, so a redelivered join changes nothing.
   `/approve` clears the count (`newcomers.Trust`), which keeps that trust out of reach of the take-back below.
+  An update's own sender is read once (`newcomerRowOf`: AI filter, picture check, rules, count).
   Ask `newcomerState`: rules off or an unreadable row is "not new". It does not check Staff Groups or approvals: a rule
   that acts on newcomers does.
   A message counts at the log watcher's handler (group 14, log on or off), never when edited, a command, marked
-  (`updateModerated`, pending included, or `markUpdateUnclean` of the forward blocklist) or still held by the AI filter;
+  (`updateRemovedByModeration`, or `markUpdateUnclean` of the forward blocklist) or still held by the AI filter; a message
+  only handed to a requirement job counts, as the message log records it, unless the job's delete marker is already
+  there, and `memberReqDeleteMessage` takes the count back;
   an album counts once (`xenobot:mod:newc:{<chat>}:<group>`; without Redis albums do not count). A counted message that
   moderation removes later restarts the count and the trust it earned (`newcomerUnclean`, from `modRemoveModerated`,
   earlier flood messages and the report card's Delete); with no message counted any more the member also counts as never
@@ -4696,7 +4699,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - What newcomers cannot post (`modules/newcomer_rules.go`): `newcomerRuleHit` (links, forwards, media, mentions of
   outsiders) on new messages and edits, in the blacklist's group right after it. A shared story is a forward; paid
   media and live photos are media; a shared contact is a mention of an outsider unless its user ID is one; polls, checklists
-  and rich messages are read for all but forwards, so a new content
+  and rich messages are read for all but forwards (the linked channel's name is read once per message), so a new content
   field of `gotgbot.Message` must be sorted into a rule. A hit deletes the album and only that: one `delete` record
   (source `newcomer`), one notice per member per 5 minutes and 3 per group per minute (`aispamNoticeScript`,
   `xenobot:mod:newcnote:{<chat>}:u:<user>` and `:m:<minute>`, else in memory; queued as `bot:punish_auto`), no

@@ -760,6 +760,8 @@ func memberReqDeleteMessage(ctx context.Context, b *gotgbot.Bot, c memberReqCase
 	}
 	// The Message log, the topic summary and recall must not keep what the requirements removed (review B14).
 	chatForgetModerated(c.Chat.Id, c.MessageID)
+	// Nor does it count toward a newcomer's trust (Phase 54).
+	newcomerUnclean(c.Chat.Id, c.User.Id, c.MessageID)
 }
 
 // memberReqNameBreach reports whether the case's own member breaks a name rule of the case's

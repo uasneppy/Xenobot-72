@@ -259,7 +259,10 @@ func newcomerMentions(msg *gotgbot.Message, outsider func(string, *gotgbot.User)
 // newcomerOutsider reports whether the mentioned name or user is someone the bot has not seen in
 // this chat. The sender, the bot, the group's name, its administrators, its linked channel and the
 // words that call the admins are never outsiders, and neither is anyone a failed lookup leaves open.
-func newcomerOutsider(b *gotgbot.Bot, chat *gotgbot.Chat, senderID int64, name string, mentioned *gotgbot.User) bool {
+func newcomerOutsider(
+	b *gotgbot.Bot, chat *gotgbot.Chat, senderID int64, name string, mentioned *gotgbot.User,
+	channel func() newcomerChannel,
+) bool {
 	same := func(other string) bool { return name != "" && strings.EqualFold(name, other) }
 	var id int64
 	if mentioned != nil {
@@ -285,7 +288,11 @@ func newcomerOutsider(b *gotgbot.Bot, chat *gotgbot.Chat, senderID int64, name s
 			return false
 		}
 	}
-	return mentioned != nil || !newcomerIsLinkedChannel(ctx, b, chat.Id, name)
+	if mentioned != nil {
+		return true
+	}
+	linked := channel()
+	return !linked.unknown && !same(linked.name)
 }
 
 // newcomerMaySeen reports whether the user (id, or else whoever holds name) was seen in this chat,
@@ -309,22 +316,29 @@ func newcomerMaySeen(ctx context.Context, chatID, senderID int64, name string, i
 	})
 }
 
-// newcomerIsLinkedChannel reports whether name is the group's linked channel, or could be: true
-// when Telegram could not say.
-func newcomerIsLinkedChannel(ctx context.Context, b *gotgbot.Bot, chatID int64, name string) bool {
+// newcomerChannel is the group's linked channel: its public name, empty for none, and whether
+// Telegram could not say (any name could then be it).
+type newcomerChannel struct {
+	name    string
+	unknown bool
+}
+
+func newcomerLinkedChannel(b *gotgbot.Bot, chatID int64) newcomerChannel {
+	ctx, cancel := context.WithTimeout(context.Background(), newcomerTimeout)
+	defer cancel()
 	linked, known := memberReqLinkedChannel(ctx, b, chatID, memberReqLookupMode{})
 	if !known {
-		return true
+		return newcomerChannel{unknown: true}
 	}
 	if linked == 0 {
-		return false
+		return newcomerChannel{}
 	}
 	channel, err := b.GetChatWithContext(ctx, linked, nil)
 	if err != nil {
 		// A channel the bot may not look at is private, so it has no name to mention.
-		return !isTelegramClientError(err)
+		return newcomerChannel{unknown: !isTelegramClientError(err)}
 	}
-	return strings.EqualFold(channel.Username, name)
+	return newcomerChannel{name: channel.Username}
 }
 
 // newcomerSettingsOf reads the group's settings once per update. Unreadable settings are all off.
@@ -391,16 +405,16 @@ func newcomerJudge(b *gotgbot.Bot, ctx *ext.Context) string {
 	if presenceIsStaffGroupMemo(ctx, msg.Chat.Id) {
 		return ""
 	}
-	stateCtx, cancel := context.WithTimeout(context.Background(), newcomerTimeout)
-	defer cancel()
-	if isNew, _ := newcomerState(stateCtx, msg.Chat.Id, userID); !isNew {
+	if !newcomerRowOf(ctx, msg.Chat.Id, userID).isNew {
 		return ""
 	}
 	if memberDeletionExempt(b, msg.Chat.Id, userID) {
 		return ""
 	}
+	// The linked channel is read once for the message, however many names it mentions.
+	channel := sync.OnceValue(func() newcomerChannel { return newcomerLinkedChannel(b, msg.Chat.Id) })
 	return newcomerRuleHit(msg, view, s, func(name string, mentioned *gotgbot.User) bool {
-		return newcomerOutsider(b, &msg.Chat, userID, name, mentioned)
+		return newcomerOutsider(b, &msg.Chat, userID, name, mentioned, channel)
 	})
 }
 

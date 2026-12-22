@@ -112,8 +112,7 @@ func TestNewcomerCleanMessages(t *testing.T) {
 	}
 
 	notClean := map[string]func(*ext.Context){
-		"moderated":                            markUpdateModerated,
-		"may be removed by a requirements job": markUpdateModerationPending,
+		"moderated": markUpdateModerated,
 		"the forward blocklist acted": func(ctx *ext.Context) {
 			forwardBlockEnforce(env.bot, ctx, ctx.EffectiveMessage, user, "none")
 		},
@@ -306,5 +305,60 @@ func TestNewcomerApproveUpkeepAndMigration(t *testing.T) {
 	}
 	if s, err := newcomers.GetFresh(context.Background(), env.chat.Id); err != nil || s != (newcomers.Settings{}) || env.row(young) != nil {
 		t.Fatalf("the old chat kept its newcomer data: %+v, %v", s, err)
+	}
+}
+
+// A message only handed to a member requirement job counts, as the message log records it; the job
+// takes the count back when it deletes the message.
+func TestNewcomerMessagePendingARequirementJob(t *testing.T) {
+	env := newNewcomerEnv(t)
+	server := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { _ = rdb.Close() })
+	chatSwap(t, &chatRedisClient, func() *redis.Client { return rdb })
+	env.rule(true)
+	user := env.member(0)
+	pending := func() *ext.Context {
+		ctx := env.message(user, "hello")
+		markUpdateModerationPending(ctx)
+		return ctx
+	}
+	env.see(pending())
+	if got := env.clean(user); got != 1 {
+		t.Fatalf("a message nothing removed: clean = %d, want 1", got)
+	}
+	memberReqDeleteMessage(context.Background(), env.bot, memberReqCase{
+		Source: memberReqFromMessage, Chat: env.chat, User: gotgbot.User{Id: user}, MessageID: env.msgID,
+		Settings: &models.ChatRequirements{DeleteMessages: true},
+	})
+	if got := env.clean(user); got != 0 {
+		t.Fatalf("after the job deleted it: clean = %d, want 0", got)
+	}
+	// The job may be faster than the count.
+	late := pending()
+	chatMarkModerated(env.chat.Id, env.msgID)
+	env.see(late)
+	if got := env.clean(user); got != 0 {
+		t.Fatalf("a message already deleted counted: clean = %d", got)
+	}
+}
+
+// One update reads the sender's row once, however many ask.
+func TestNewcomerRowReadOncePerUpdate(t *testing.T) {
+	env := newNewcomerEnv(t)
+	aiOnlyRisky(t, env.chat.Id, true)
+	user := env.member(0)
+	reads := 0
+	mreqSwap(t, &newcomerStateLookup, func(ctx context.Context, chatID, userID int64) (bool, bool, error) {
+		reads++
+		return newcomers.State(ctx, chatID, userID)
+	})
+	ctx := env.message(user, "hello")
+	if aispamSkips(ctx, user) {
+		t.Fatal("a newcomer's message was skipped")
+	}
+	env.see(ctx)
+	if reads != 1 || env.clean(user) != 1 {
+		t.Fatalf("row reads = %d, clean = %d, want 1 and 1", reads, env.clean(user))
 	}
 }

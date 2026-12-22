@@ -361,7 +361,7 @@ func aispamSkips(ctx *ext.Context, userID int64) bool {
 	}
 	msg := ctx.EffectiveMessage
 	skip := newcomerSettingsOf(ctx, msg.Chat.Id).AIOnlyRisky && !aispamRisky(msg) &&
-		!presenceIsStaffGroupMemo(ctx, msg.Chat.Id) && aispamTrusted(msg.Chat.Id, userID)
+		!presenceIsStaffGroupMemo(ctx, msg.Chat.Id) && aispamTrusted(ctx, msg.Chat.Id, userID)
 	newcomerMemo(ctx, aispamSkipMemoKey, skip)
 	return skip
 }
@@ -373,15 +373,9 @@ func aispamRisky(msg *gotgbot.Message) bool {
 }
 
 // aispamTrusted reports a member who is no newcomer; false when that cannot be read.
-func aispamTrusted(chatID, userID int64) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), newcomerTimeout)
-	defer cancel()
-	isNew, _, err := newcomerStateLookup(ctx, chatID, userID)
-	if err != nil {
-		newcomerWarnf(chatID, "a member's row could not be read", err)
-		return false
-	}
-	return !isNew
+func aispamTrusted(ctx *ext.Context, chatID, userID int64) bool {
+	row := newcomerRowOf(ctx, chatID, userID)
+	return row.err == nil && !row.isNew
 }
 
 // aispamCarvedOut reports the carve-outs that need a lookup: members still

@@ -370,10 +370,8 @@ func raidAIWatchImage(
 		return
 	}
 	stillNew := func() bool {
-		stateCtx, cancel := context.WithTimeout(context.Background(), newcomerTimeout)
-		defer cancel()
-		isNew, _ := newcomerState(stateCtx, chat.Id, userID)
-		return isNew && !presenceIsStaffGroupMemo(ctx, chat.Id)
+		return newcomerSettingsOf(ctx, chat.Id).NeedsRows() && newcomerRowOf(ctx, chat.Id, userID).isNew &&
+			!presenceIsStaffGroupMemo(ctx, chat.Id)
 	}
 	countRaid, deletePicture := raidAIImageAskedBy(client, chat.Id, userID, edited, stillNew)
 	// A picture the newcomer rules are about to delete needs no verdict to delete it.
