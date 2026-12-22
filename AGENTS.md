@@ -4690,7 +4690,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`updateModerated`, pending included, or `markUpdateUnclean` of the forward blocklist) or still held by the AI filter;
   an album counts once (`xenobot:mod:newc:{<chat>}:<group>`; without Redis albums do not count). A counted message that
   moderation removes later restarts the count and the trust it earned (`newcomerUnclean`, from `modRemoveModerated`,
-  earlier flood messages and the report card's Delete). `moderationHold` runs every parked offer, not only the last.
+  earlier flood messages and the report card's Delete); with no message counted any more the member also counts as never
+  having written. `moderationHold` runs every parked offer, not only the last.
   A migrated group's settings and rows are deleted, not moved. Backup module `newcomers` carries the settings row only.
 - What newcomers cannot post (`modules/newcomer_rules.go`): `newcomerRuleHit` (links, forwards, media, mentions of
   outsiders) on new messages and edits, in the blacklist's group right after it. A shared story is a forward; paid
@@ -4711,7 +4712,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`xenobot:mod:react:held:{<chat>}:<user>`, its value names the update that made it, so a lost reply leaves no hold
   without a record). That update, and each later reaction of a held member, judges `reactionStandingOf`: a newcomer who
   has not written, is not approved and no admin has their reactions removed (`deleteAllMessageReactions`, delete right
-  only, `reactionPacer`); anyone else lifts the hold; an unreadable answer removes nothing (the 20th also lifts). While
+  only, `reactionPacer`); anyone else lifts the hold; an unreadable answer removes nothing (at the 20th the hold becomes
+  `ask`: the next reaction added is judged again, and nothing is held until then). While
   held, updates reach no presence feature. The record (action `delete`; source `reaction`, or `reaction_kept` when
   nothing was removed) is posted with **Ban** alone. `modrecords.Kind` words and counts both as reactions removed or not
   removed, never as a deletion, and `/why` lists only `reaction`. Nothing is said, muted or banned.

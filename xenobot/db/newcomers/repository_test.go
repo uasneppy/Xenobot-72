@@ -271,7 +271,8 @@ func TestNewcomerUnclean(t *testing.T) {
 	if err := Unclean(ctx, chat, user, 3); err != nil {
 		t.Fatal(err)
 	}
-	if isNew, wrote := state(t, chat, user); !isNew || !wrote {
+	// Nothing of theirs is counted any more: the member counts as never having written.
+	if isNew, wrote := state(t, chat, user); !isNew || wrote {
 		t.Fatalf("after Unclean: isNew=%v wrote=%v", isNew, wrote)
 	}
 	if r := row(t, chat, user); r.TrustedAt != nil || r.CleanMessages != 0 {

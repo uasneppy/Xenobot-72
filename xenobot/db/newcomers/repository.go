@@ -244,14 +244,15 @@ func CountClean(ctx context.Context, chatID, userID, messageID int64, now time.T
 }
 
 // Unclean takes back what a member's messages earned when a filter later removes one that may have
-// been counted: the count starts over and the trust it gave goes. Trust an admin gave stays.
+// been counted: the count starts over and the trust it gave goes. With none of their messages counted
+// the member also counts as never having written. Trust an admin gave stays.
 func Unclean(ctx context.Context, chatID, userID, messageID int64) error {
 	q, err := member(ctx, chatID, userID)
 	if err != nil {
 		return err
 	}
 	err = q.Where("last_message_id >= ? AND (trusted_at IS NULL OR clean_messages >= ?)", messageID, TrustMessages).
-		UpdateColumns(map[string]any{"clean_messages": 0, "trusted_at": nil}).Error
+		UpdateColumns(map[string]any{"clean_messages": 0, "trusted_at": nil, "wrote": false}).Error
 	if err != nil {
 		return xenoerrors.Wrapf(err, "take back the count of user %d in chat %d", userID, chatID)
 	}

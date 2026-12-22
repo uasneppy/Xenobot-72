@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"html"
 	"slices"
 	"strconv"
@@ -46,7 +47,12 @@ var (
 	reactionRemoveWarnGate = memberDeleteWarnGate{label: "Newcomers"}
 )
 
-// reactionCountScript answers -1 while the member is held (KEYS[1]). Otherwise it adds the message
+// reactionAskAgain is the hold's value while the member's standing could not be read: the next
+// reaction is judged, and until then nothing is held against them.
+const reactionAskAgain = "ask"
+
+// reactionCountScript answers -1 while the member is held (KEYS[1]), or the limit, taking the hold,
+// for a reaction added while the standing is still to be asked. Otherwise it adds the message
 // (ARGV[1], empty for a removal) to the hour's set (KEYS[2]) and returns how many messages the set
 // holds when this one is new to it, else 0. The message that brings the set to the limit (ARGV[4])
 // holds the member in the same step, so no later reaction waits for the decision; the hold's value
@@ -54,6 +60,13 @@ var (
 var reactionCountScript = redis.NewScript(`
 local owner = redis.call('GET', KEYS[1])
 if owner == ARGV[3] then
+	return tonumber(ARGV[4])
+end
+if owner == ARGV[5] then
+	if ARGV[1] == '' then
+		return 0
+	end
+	redis.call('SET', KEYS[1], ARGV[3], 'KEEPTTL')
 	return tonumber(ARGV[4])
 end
 if owner then
@@ -118,6 +131,17 @@ func reactionLift(ctx context.Context, client *redis.Client, chatID int64, held 
 	}
 }
 
+// reactionAskLater turns a hold nobody could judge into one the next reaction judges again.
+func reactionAskLater(ctx context.Context, client *redis.Client, chatID int64, held string) {
+	// The checks may have used up the handler's time.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), raidRedisTimeout)
+	defer cancel()
+	err := client.SetArgs(ctx, held, reactionAskAgain, redis.SetArgs{Mode: "XX", KeepTTL: true}).Err()
+	if err != nil && !errors.Is(err, redis.Nil) {
+		newcomerWarnf(chatID, "a hold could not be kept for later", err)
+	}
+}
+
 // reactionHoldIs reports whether the hold exists and is the one this update made: the script may have
 // run although its reply was lost.
 func reactionHoldIs(ctx context.Context, client *redis.Client, held, token string) bool {
@@ -158,7 +182,7 @@ func reactionGuard(b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated) bool {
 	}
 	token := rand.Text()
 	count, err := reactionCountScript.Run(ctx, client, []string{held, set},
-		message, int(reactionGuardWindow.Seconds()), token, reactionGuardLimit).Int()
+		message, int(reactionGuardWindow.Seconds()), token, reactionGuardLimit, reactionAskAgain).Int()
 	if err != nil {
 		if !reactionHoldIs(ctx, client, held, token) {
 			newcomerWarnf(chatID, "a reaction could not be counted", err)
@@ -183,8 +207,13 @@ func reactionGuard(b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated) bool {
 	if count != reactionGuardLimit { // only the one update that brings the set to the limit goes on
 		return false
 	}
-	if reactionStandingOf(ctx, b, chatID, userID) != reactionNewcomer {
+	switch reactionStandingOf(ctx, b, chatID, userID) {
+	case reactionNewcomer:
+	case reactionSpared:
 		reactionLift(ctx, client, chatID, held)
+		return false
+	case reactionUnknown:
+		reactionAskLater(ctx, client, chatID, held)
 		return false
 	}
 

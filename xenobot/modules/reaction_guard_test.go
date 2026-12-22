@@ -699,3 +699,30 @@ func TestReactionGuardBanButton(t *testing.T) {
 		t.Error("banned twice")
 	}
 }
+
+// A member whose standing cannot be read at the limit is asked about again at the next reaction.
+func TestReactionGuardAsksAgainAfterAnUnknownStanding(t *testing.T) {
+	env := newReactionGuardEnv(t)
+	user := env.member(0)
+	env.reactMany(user, 1, 19)
+	held := fmt.Sprintf("xenobot:mod:react:held:{%d}:%d", env.chat.Id, user)
+	t.Run("down", func(t *testing.T) {
+		mreqSwap(t, &newcomerStateLookup, func(context.Context, int64, int64) (bool, bool, error) {
+			return false, false, errors.New("down")
+		})
+		reached := env.reached.Load()
+		env.react(user, 20, "👍")
+		env.react(user, 21, "👍") // still unreadable: still asked, still nothing done
+		if len(env.removals()) != 0 || env.reached.Load() != reached+2 {
+			t.Fatalf("removals %d, reached %d", len(env.removals()), env.reached.Load()-reached)
+		}
+	})
+	ttl := env.mr.TTL(held)
+	env.react(user, 22, "👍")
+	if len(env.removals()) != 1 || len(env.records()) != 1 {
+		t.Fatalf("removals %d, records %d after the standing could be read", len(env.removals()), len(env.records()))
+	}
+	if got := env.mr.TTL(held); got <= 0 || got > ttl {
+		t.Errorf("hold TTL = %v, was %v", got, ttl)
+	}
+}
