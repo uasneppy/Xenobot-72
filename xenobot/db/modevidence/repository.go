@@ -174,12 +174,25 @@ func moveRepost(ctx context.Context, recordID int64, from, to string) (bool, err
 		return false, err
 	}
 	res := tx.Model(&models.ChatModEvidence{}).
-		Where("record_id = ? AND repost = ? AND expires_at > ?", recordID, from, time.Now().UTC()).
+		Where("record_id = ? AND repost = ? AND expires_at > ? AND created_at > ?",
+			recordID, from, time.Now().UTC(), time.Now().Add(-Life).UTC()).
 		Update("repost", to)
 	if res.Error != nil {
 		return false, xenoerrors.Wrapf(res.Error, "change the repost of record %d", recordID)
 	}
 	return res.RowsAffected == 1, nil
+}
+
+// Delete removes one record's text.
+func Delete(ctx context.Context, recordID int64) error {
+	tx, err := database(ctx, "delete evidence")
+	if err != nil {
+		return err
+	}
+	if err := tx.Where("record_id = ?", recordID).Delete(&models.ChatModEvidence{}).Error; err != nil {
+		return xenoerrors.Wrapf(err, "delete the evidence of record %d", recordID)
+	}
+	return nil
 }
 
 // DropLabelled deletes a chat's labelled texts.
@@ -222,7 +235,8 @@ func DeleteExpired(ctx context.Context, now time.Time, limit int) (int64, error)
 	if err != nil {
 		return 0, err
 	}
-	err = tx.Model(&models.ChatModEvidence{}).Where("repost_text <> '' AND created_at <= ?", now.Add(-Life).UTC()).
+	err = tx.Model(&models.ChatModEvidence{}).
+		Where("(repost_text <> '' OR repost = ?) AND created_at <= ?", RepostOffered, now.Add(-Life).UTC()).
 		Updates(map[string]any{"repost_text": "", "repost": ""}).Error
 	if err != nil {
 		return 0, xenoerrors.Wrap(err, "drop the texts kept for a repost")

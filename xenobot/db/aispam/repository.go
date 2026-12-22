@@ -116,10 +116,28 @@ func LoadSettings(ctx context.Context, chatID int64) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
+	return switchesOf(settings), nil
+}
+
+// LoadSettingsFresh reads the switches from the database, for a write that must not rest on a
+// cached value. A chat with no row reads them off.
+func LoadSettingsFresh(ctx context.Context, chatID int64) (Settings, error) {
+	settings := &models.AISpamSettings{}
+	err := db.GetRecordContext(ctx, settings, models.AISpamSettings{ChatID: chatID})
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return Settings{}, nil
+	}
+	if err != nil {
+		return Settings{}, err
+	}
+	return switchesOf(settings), nil
+}
+
+func switchesOf(settings *models.AISpamSettings) Settings {
 	return Settings{
 		Enabled: effectiveEnabled(settings), DeleteImages: settings.DeleteImages,
 		Practice: settings.Practice, Improve: settings.Improve,
-	}, nil
+	}
 }
 
 // SetDeleteImages turns the deletion of new members' spam pictures on or off, leaving the filter's

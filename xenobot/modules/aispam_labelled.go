@@ -20,11 +20,14 @@ import (
 
 const spamLabelledLife = 90 * 24 * time.Hour
 
+// spamSettingsFresh is the read the store path judges by. A variable only for tests.
+var spamSettingsFresh = aispam.LoadSettingsFresh
+
 // spamImprove reports whether the chat helps improve the filter; a read that fails is no.
 func spamImprove(ctx context.Context, chatID int64) bool {
 	ctx, cancel := context.WithTimeout(ctx, modRecordTimeout)
 	defer cancel()
-	settings, err := aispam.LoadSettings(ctx, chatID)
+	settings, err := spamSettingsFresh(ctx, chatID)
 	if err != nil {
 		log.Warnf("[AISpam] settings of chat %d could not be read: %s", chatID, escalationErrClass(err))
 		return false
@@ -55,7 +58,7 @@ func spamKeepLabelled(ctx context.Context, chatID, recordID int64, label string)
 		log.Warnf("[AISpam] the text of record %d in chat %d was not labelled: %s", recordID, chatID, escalationErrClass(err))
 		return
 	}
-	spamDropIfOff(ctx, chatID)
+	spamDropIfOff(ctx, chatID, recordID)
 }
 
 // spamKeepMissed stores the text of a /spam, labelled bad, when the group helps improve the filter.
@@ -74,15 +77,23 @@ func spamKeepMissed(chatID, recordID int64, task aispamTask) {
 		log.Warnf("[AISpam] the text of record %d in chat %d was not stored: %s", recordID, chatID, escalationErrClass(err))
 		return
 	}
-	spamDropIfOff(ctx, chatID)
+	spamDropIfOff(ctx, chatID, recordID)
 }
 
 // spamDropIfOff drops the kept texts again when the switch went off while one was being written.
-func spamDropIfOff(ctx context.Context, chatID int64) {
-	if spamImprove(ctx, chatID) {
-		return
+// When the switch cannot be read, only the text just written goes.
+func spamDropIfOff(ctx context.Context, chatID, recordID int64) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), modRecordTimeout)
+	defer cancel()
+	settings, err := spamSettingsFresh(ctx, chatID)
+	switch {
+	case err != nil:
+		log.Warnf("[AISpam] settings of chat %d could not be read: %s", chatID, escalationErrClass(err))
+		err = modevidence.Delete(ctx, recordID)
+	case !settings.Improve:
+		err = aispamDropLabelled(ctx, chatID)
 	}
-	if err := aispamDropLabelled(ctx, chatID); err != nil {
+	if err != nil {
 		log.Warnf("[AISpam] the kept texts of chat %d were not deleted: %s", chatID, escalationErrClass(err))
 	}
 }
@@ -90,9 +101,13 @@ func spamDropIfOff(ctx context.Context, chatID int64) {
 var (
 	spamScrubLink = regexp.MustCompile(`(?i)\b(?:tg://\S*|(?:https?://)?(?:www\.)?(t\.me|telegram\.me|telegram\.dog)/[^\s<>"']*|https?://[^\s<>"']+)`)
 	spamScrubSub  = regexp.MustCompile(`(?i)\b[a-z0-9_]+\.t\.me\b`)
-	spamScrubName = regexp.MustCompile(`(^|[^\p{L}\p{N}_])@[A-Za-z0-9_]{2,}`)
+	spamScrubName = regexp.MustCompile(`(^|[^\p{L}\p{N}_])@[A-Za-z0-9_]{2,}(?:@[A-Za-z0-9_]+)*`)
 	// A run of digits with the signs a phone number is written with.
-	spamScrubNumber = regexp.MustCompile(`\+?\(?\p{Nd}(?:[\p{Nd}\p{Zs}\p{Pd}().]*\p{Nd})?`)
+	spamScrubNumber = regexp.MustCompile(`\+?\(?\p{Nd}(?:[\p{Nd}\p{Zs}\p{Pd}()._/]*\p{Nd})?`)
+	// A number is part of a domain name only when it is bare digits and the rest of a domain and a
+	// path follow it; anything less certain is removed.
+	spamScrubBare = regexp.MustCompile(`^[0-9]+$`)
+	spamScrubTail = regexp.MustCompile(`^\.(?:[a-z0-9-]+\.)*[a-z]{2,}/`)
 )
 
 // spamScrub removes user IDs, @names and phone numbers from a text. A link keeps its domain; a
@@ -141,9 +156,7 @@ func spamScrubDigits(s string) string {
 				digits++
 			}
 		}
-		rest := s[m[1]:]
-		domain := !strings.ContainsFunc(s[m[0]:m[1]], unicode.IsSpace) &&
-			len(rest) > 1 && rest[0] == '.' && unicode.IsLetter([]rune(rest[1:])[0])
+		domain := spamScrubBare.MatchString(s[m[0]:m[1]]) && spamScrubTail.MatchString(s[m[1]:])
 		if digits < 7 || domain {
 			continue
 		}

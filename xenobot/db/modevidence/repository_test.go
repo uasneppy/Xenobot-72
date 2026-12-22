@@ -268,3 +268,37 @@ func TestModEvidenceRepostTextExpires(t *testing.T) {
 		t.Fatalf("after its life = %+v", got)
 	}
 }
+
+// A labelled text older than an ordinary one lives to be keeps no repost, offered or not.
+func TestModEvidenceLabelledRepostLife(t *testing.T) {
+	ctx := context.Background()
+	chat := newChat(t)
+	labelled := func() int64 {
+		t.Helper()
+		id := newID()
+		put(t, Evidence{RecordID: id, ChatID: chat, Text: "plain", ExpiresAt: soon()})
+		if _, err := OfferRepost(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		if err := Label(ctx, id, LabelGood, Kept{Text: "plain"}, time.Now().Add(90*24*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	swept := labelled()
+	if _, err := DeleteExpired(ctx, time.Now().Add(Life+time.Minute), 100); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, swept); got.Repost != "" {
+		t.Errorf("after the sweep repost = %q, want none", got.Repost)
+	}
+	old := labelled()
+	err := db.DB.Model(&models.ChatModEvidence{}).Where("record_id = ?", old).
+		Update("created_at", time.Now().Add(-Life-time.Minute).UTC()).Error
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claimed, err := ClaimRepost(ctx, old); err != nil || claimed {
+		t.Errorf("claim past the life = %t, %v, want refused before any sweep", claimed, err)
+	}
+}

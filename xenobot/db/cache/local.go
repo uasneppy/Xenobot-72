@@ -65,6 +65,8 @@ var (
 	chatLorebookPrefix           = CacheKey("chat_lorebook") + ":"
 	reactionRulesPrefix          = CacheKey("reaction_rules") + ":"
 	fedAdminsPrefix              = CacheKey("fed_admins") + ":"
+	// The AI spam switches: a filter or Help improve turned off stops on every replica at once.
+	aiSpamSettingsPrefix = CacheKey("ai_spam_settings") + ":"
 )
 
 // skipLocal reports whether key must never be served from process memory.
@@ -147,7 +149,8 @@ func skipLocal(key string) bool {
 		strings.HasPrefix(key, chatPresencePrefix) ||
 		strings.HasPrefix(key, chatLorebookPrefix) ||
 		strings.HasPrefix(key, reactionRulesPrefix) ||
-		strings.HasPrefix(key, fedAdminsPrefix)
+		strings.HasPrefix(key, fedAdminsPrefix) ||
+		strings.HasPrefix(key, aiSpamSettingsPrefix)
 }
 
 func localSettings() (ttl, size int) {

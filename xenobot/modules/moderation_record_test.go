@@ -338,6 +338,21 @@ func TestModerationLogCap(t *testing.T) {
 		}
 	})
 
+	t.Run("practice posts do not use up the count of real ones", func(t *testing.T) {
+		s := newModLogSite(t)
+		target := uniqueLinkOwnerID()
+		practice := s.rule(target, modrecords.ActionDelete)
+		practice.ActorKind, practice.Source, practice.Practice = modrecords.ActorAI, modrecords.SourceAISpam, true
+		for range modLogPerMinute + 1 {
+			recordModeration(s.bot, practice)
+		}
+		recordModeration(s.bot, s.rule(target, modrecords.ActionKick))
+		posts := s.posts()
+		if len(posts) != modLogPerMinute+1 || !strings.Contains(posts[modLogPerMinute], "#AUTO_KICK") {
+			t.Fatalf("posts = %d %q, want the kick after ten practice posts", len(posts), posts)
+		}
+	})
+
 	t.Run("only the first post of a minute takes the summary", func(t *testing.T) {
 		s := newModLogSite(t)
 		s.mr.HSet(modLogSkipKey(s.chat.Id), modrecords.ActionMute, "3")

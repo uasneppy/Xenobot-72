@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -31,6 +32,13 @@ func TestSpamScrub(t *testing.T) {
 		"tg://user?id=12345 tg://resolve?domain=bob":     "tg://… tg://…",
 		"see https://coins.example/u/6123456789/@bob":    "see https://coins.example/u/[number]/@user",
 		"go to 1234567.example/offer":                    "go to 1234567.example/offer",
+		"+380501234567.Пиши":                             "[number].Пиши",
+		"call 0501234567.thanks":                         "call [number].thanks",
+		"0501234567.com":                                 "[number].com",
+		"+380501234567.example/x":                        "[number].example/x",
+		"050-123-45-67.example/x":                        "[number].example/x",
+		"@abc@def and (@ghi@jkl)":                        "@user and (@user)",
+		"050_123_45_67 or 050/123/45/67":                 "[number] or [number]",
 		"earn 500$ a day, 10 000 a month, meet at 18:30": "earn 500$ a day, 10 000 a month, meet at 18:30",
 		"ping @ab and name@ x.t.me":                      "ping @user and name@ user.t.me",
 		"١٢٣٤٥٦٧٨٩ and ０５０１２３４５６７":                       "[number] and [number]",
@@ -89,6 +97,81 @@ func TestSpamLabelling(t *testing.T) {
 	e.press(t, e.admin, e.logChat(), post.Params["reply_markup"], spamData(spamNotSpam, plain.ID))
 	if ev := evidenceOfRecord(t, plain.ID); ev.Labelled {
 		t.Error("labelled with the switch off")
+	}
+}
+
+// labelledOfChat counts the chat's kept texts.
+func labelledOfChat(t *testing.T, chatID int64) int64 {
+	t.Helper()
+	var n int64
+	if err := db.DB.Model(&models.ChatModEvidence{}).Where("chat_id = ? AND labelled = ?", chatID, true).Count(&n).Error; err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// The switch turned off on another replica, or while a text is being written, keeps nothing; a read
+// that fails after the write drops that text alone.
+func TestSpamLabellingSwitchOff(t *testing.T) {
+	e := newCorrectEnv(t)
+	decide := func(text string) int64 {
+		t.Helper()
+		rec, post := e.deletionOf(t, gotgbot.Message{Text: text})
+		e.press(t, e.admin, e.logChat(), post.Params["reply_markup"], spamData(spamNotSpam, rec.ID))
+		return rec.ID
+	}
+	setImprove(t, e.chat.Id, true)
+	kept := decide("the first offer from the coin people")
+
+	// Another replica turned it off: this one's cache still says on.
+	if s, err := aispam.LoadSettings(context.Background(), e.chat.Id); err != nil || !s.Improve {
+		t.Fatalf("LoadSettings = %+v, %v", s, err)
+	}
+	row := db.DB.Model(&models.AISpamSettings{}).Where("chat_id = ?", e.chat.Id)
+	if err := row.Update("improve", false).Error; err != nil {
+		t.Fatal(err)
+	}
+	decide("the second offer from the coin people")
+	if n := labelledOfChat(t, e.chat.Id); n != 1 {
+		t.Fatalf("kept texts = %d after the switch went off elsewhere, want 1", n)
+	}
+
+	// The read after the write fails: only the text just stored goes.
+	setImprove(t, e.chat.Id, true)
+	read := spamSettingsFresh
+	reads := 0
+	mreqSwap(t, &spamSettingsFresh, func(ctx context.Context, chatID int64) (aispam.Settings, error) {
+		if reads++; reads > 1 {
+			return aispam.Settings{}, errors.New("database is down")
+		}
+		return read(ctx, chatID)
+	})
+	dropped := decide("the third offer from the coin people")
+	if ev, err := modevidence.Get(context.Background(), dropped); err != nil || (ev != nil && ev.Labelled) {
+		t.Errorf("evidence = %+v, %v, want the unconfirmed text gone", ev, err)
+	}
+	e.wantLabelled(t, kept, modevidence.LabelGood, "the first offer from the coin people")
+
+	// A read that fails before the write stores nothing.
+	decide("the fourth offer from the coin people")
+	if n := labelledOfChat(t, e.chat.Id); n != 1 {
+		t.Fatalf("kept texts = %d with unreadable settings, want 1", n)
+	}
+
+	// Off lands between the check and the write.
+	reads = 0
+	mreqSwap(t, &spamSettingsFresh, func(ctx context.Context, chatID int64) (aispam.Settings, error) {
+		s, err := read(ctx, chatID)
+		if reads++; reads == 1 {
+			if result := applyAISpamImprove(ctx, chatID, false); result.Outcome != aispamApplied {
+				t.Errorf("Off = %+v", result)
+			}
+		}
+		return s, err
+	})
+	decide("the fifth offer from the coin people")
+	if n := labelledOfChat(t, e.chat.Id); n != 0 {
+		t.Fatalf("kept texts = %d after Off raced a write, want 0", n)
 	}
 }
 

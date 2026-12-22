@@ -407,3 +407,15 @@ func TestSpamCommandDisabled(t *testing.T) {
 		t.Fatal("a disabled /spam acted")
 	}
 }
+
+// A 5xx does not say nothing was posted, so the repost is not given back.
+func TestSpamRepostKeptOnServerError(t *testing.T) {
+	e := newCorrectEnv(t)
+	rec, post := e.deletionOf(t, gotgbot.Message{Text: "an offer the admin liked"})
+	e.press(t, e.admin, e.logChat(), post.Params["reply_markup"], spamData(spamNotSpam, rec.ID))
+	e.failMethod("sendMessage", &gotgbot.TelegramError{Code: 502, Description: "Bad Gateway"})
+	e.press(t, e.admin, e.logChat(), nil, spamData(spamRepost, rec.ID))
+	if ev := evidenceOfRecord(t, rec.ID); ev.Repost != modevidence.RepostDone {
+		t.Errorf("repost = %q after a 502, want it kept", ev.Repost)
+	}
+}

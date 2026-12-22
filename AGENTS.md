@@ -4635,20 +4635,22 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   buttons; anything else keeps it. `/history` corrects only from the evidence view
   (`a=view`, private, same checks). An anonymous first decider is "an admin". Every refusal reads `spam_unavailable`.
   Repost has its own single winner: `chat_mod_evidence.repost` `''` → `offered` (Not spam) → `done`, by conditional
-  update; only a Telegram error answer gives it back. `/spam` needs `requireLockdownAuthority(true)` and deletes through
+  update; only a Telegram refusal (4xx other than 429) gives it back. `/spam` needs `requireLockdownAuthority(true)` and deletes through
   `aispamRemove`; with Help improve on it stores its text as evidence labelled `bad`.
 - Practice mode and labelled text (Phase 53, `aispam_practice.go`, `aispam_labelled.go`, `aispam_export.go`): practice needs
   a log channel with the automatic category (command and page alike); `aispamModeNow` reads it as Off without one, so
   nothing is asked. A practice hit changes nothing in the group (no delete, notice, moderation marker, hold or lockdown Off
   would not start): it stores a `delete` record with `practice` and evidence and posts "Would have deleted" (`#PRACTICE`,
-  its own automatic cap count) with `Right` and `Not spam`, once per item (`xenobot:aispam:practice:<done key>`, 48 h). The
+  a 10-a-minute count of its own, so it never pushes a punishment post into the summary) with `Right` and `Not spam`, once per item (`xenobot:aispam:practice:<done key>`, 48 h). The
   raid watcher only parks its candidate (`setRaidCandidate`); the filter's one request serves both, so a verdict counts
   toward the raid trigger only for a message the candidate rules took, within the raid budgets
   (`TestAISpamPracticeRaidAsOff`). Pictures follow the same rule. Not spam sets `chat_mod_records.overturned` (the page's
   "corrected"; Ban and Right never do). With `ai_spam_settings.improve` on, a decision labels its evidence `good` or `bad` for
   90 days after `spamScrub` removed `@names`, `t.me` and `tg://` targets and phone numbers (links keep the domain; first
   names and emails stay); a cut text is never labelled good; `repost_text` keeps the unscrubbed text for Repost until the
-  7-day evidence life ends. Turning Help improve off drops the group's labelled text before answering; a failed drop is a failed
+  7-day evidence life ends, and no record keeps a Repost past that. The switch is read fresh (`aispam.LoadSettingsFresh`) before a
+  text is kept and again after: an unreadable switch keeps nothing (after the write it drops that text alone), and the
+  `ai_spam_settings` key is in `skipLocal`. Turning Help improve off drops the group's labelled text before answering; a failed drop is a failed
   save. `/exportspam` (developer team, private chat) streams all labelled texts as `{"text","label","language"}` lines, no
   chat, record or date, cut at 45 MiB.
 - Corrections and reports storage (migration `20261223120000_add_corrections_and_reports.sql`, Phase 53; no foreign keys, all
@@ -6737,7 +6739,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   replies and maps the typed result to them, and each command's golden `TestLegacy*Requests` was recorded before its
   extraction and is never re-recorded or weakened. None of the cache keys these settings use is in `skipLocal`, so after a
   write another replica can serve the old value for up to `CACHE_LOCAL_TTL`, exactly as it can after the command:
-  `warn_settings`, `ai_spam_settings`, `greetings` (the commands' cached reads; the page's own read of it is a plain query),
+  `warn_settings`, `greetings` (the commands' cached reads; the page's own read of it is a plain query),
   `chat_lang`, `chat_settings`, `chat`, `log_channel` and `locks_map` (cached for an hour and dropped on every write). Reports
   and the `admin` row are not cached, so there is nothing to lag. The replica that took the press is always consistent.
   The warn settings (Phase 18) follow the same rule: `applyWarnLimit` (the limit, 1..100) and `applyWarnMode` (the action
@@ -6788,7 +6790,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   member-requirement AI rule (`memberReqAIConfigured`), so the two are separate facts and neither page line names a cause.
   The page reads through `aispam.LoadEnabledContext`, the command's own cached getter and `ai_spam_settings:<chat>` key
   with its error returned and no row created (a chat with no row is off); `/aispam` itself still reads
-  `aispam.IsAISpamEnabled`, which hides a read error as off. `ai_spam_settings` is not in `skipLocal`: another replica can
+  `aispam.IsAISpamEnabled`, which hides a read error as off. `ai_spam_settings` is in `skipLocal`, so another replica cannot
   show an old value for up to `CACHE_LOCAL_TTL`, exactly as the command can. Practice is `applyAISpamPractice`
   (`aispamNoLogChannel` without a log channel) and Help improve `applyAISpamImprove`.
   The group language (Phase 18) is `applyGroupLanguage` in `language.go`, written through the `languageWrites` seam (default

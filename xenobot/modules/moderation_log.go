@@ -81,6 +81,11 @@ func modLogCountKey(chatID, minute int64) string {
 	return fmt.Sprintf("xenobot:mod:log:{%d}:%d", chatID, minute)
 }
 
+// modLogPracticeKey counts practice posts apart, so a practice never uses up the cap of real ones.
+func modLogPracticeKey(chatID, minute int64) string {
+	return fmt.Sprintf("xenobot:mod:log:{%d}:p:%d", chatID, minute)
+}
+
 func modLogSkipKey(chatID int64) string {
 	return fmt.Sprintf("xenobot:mod:logskip:{%d}", chatID)
 }
@@ -262,17 +267,22 @@ func modLogAdmit(ctx context.Context, chatID int64, action string) (admit, first
 	}
 	ctx, cancel := context.WithTimeout(ctx, raidRedisTimeout)
 	defer cancel()
-	key := modLogCountKey(chatID, modLogNow().Unix()/60)
-	var count *redis.IntCmd
+	minute := modLogNow().Unix() / 60
+	key, other := modLogCountKey(chatID, minute), modLogPracticeKey(chatID, minute)
+	if action == modLogPractice {
+		key, other = other, key
+	}
+	var count, others *redis.IntCmd
 	if _, err := client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
 		count = pipe.Incr(ctx, key)
 		pipe.Expire(ctx, key, modLogCounterTTL)
+		others = pipe.Exists(ctx, other)
 		return nil
 	}); err != nil {
 		return true, false
 	}
 	if n := count.Val(); n <= modLogPerMinute {
-		return true, n == 1
+		return true, n == 1 && others.Val() == 0
 	}
 	// The hash is written before the chat joins the set: modLogTake removes in the other order, so
 	// a count added between the two is never left without its chat in the set.

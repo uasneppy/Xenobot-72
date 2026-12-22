@@ -259,13 +259,17 @@ func TestSettingsAISpamForged(t *testing.T) {
 		{"st", []string{"a", "st", "p", settingsPageAISpam, "t", settingsASPicturesKey, "v", "1"}, false},
 		{"v=2", []string{"a", "tg", "p", settingsPageAISpam, "t", settingsASNoticeKey, "v", "2"}, false},
 		{"an unknown control", []string{"a", "tg", "p", settingsPageAISpam, "t", "x", "v", "1"}, false},
+		{"the mode from a group menu", []string{"a", "st", "p", settingsPageAISpam, "t", settingsASModeKey, "v", "2"}, true},
+		{"Help improve from a group menu", []string{"a", "tg", "p", settingsPageAISpam, "t", settingsASImproveKey, "v", "1"}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			env := newSettingsASEnv(t)
+			// The group's owner passes every right, so only the menu's place can refuse.
+			owner := env.newOwner(env.chat)
 			before := settingsMenuMarkOf(env)
 			if c.group {
-				env.press(env.admin, settingsASMsgID, env.groupFields(env.admin, c.kv...))
+				env.press(owner, settingsASMsgID, env.groupFields(owner, c.kv...))
 			} else {
 				settingsASPress(env, env.admin, c.kv...)
 			}
@@ -275,7 +279,7 @@ func TestSettingsAISpamForged(t *testing.T) {
 			if env.answerCount() != before.answers+1 {
 				t.Error("want exactly one answer")
 			}
-			if s, notice := settingsASStored(t, env.chat.Id); s.DeleteImages || notice {
+			if s, notice := settingsASStored(t, env.chat.Id); s.DeleteImages || s.Improve || s.Mode() != aispam.ModeOff || notice {
 				t.Errorf("a forged press wrote %+v %v", s, notice)
 			}
 		})
@@ -490,5 +494,52 @@ func TestSettingsAISpamUnavailable(t *testing.T) {
 	_, keyboard := env.lastEdit(owner.Id, settingsASMsgID)
 	if _, drawn := settingsButtonByMarker(keyboard, "settings_btn_as_mode_on"); drawn {
 		t.Error("the mode row is drawn for a filter that is off and unavailable")
+	}
+}
+
+func TestSettingsAISpamRefusals(t *testing.T) {
+	env := newSettingsASEnv(t)
+	owner := env.newOwner(env.chat)
+	withAISpamNotConfigured(t, aispamSwitchOff)
+	settingsASMode(env, owner, aispam.ModeOn)
+	if answer, alert := env.lastAnswer(); !alert || !strings.Contains(answer, staffMarker("settings_sw_ai_unavailable")) {
+		t.Errorf("On while unavailable: answer = %q (alert %v)", answer, alert)
+	}
+	if s, _ := settingsASStored(t, env.chat.Id); s.Mode() != aispam.ModeOff {
+		t.Fatalf("mode = %v after a refused On", s.Mode())
+	}
+
+	withAISpamConfigured(t)
+	writes := aispamWrites
+	writes.SetEnabled = func(int64, bool) error { return errors.New("database is down") }
+	mreqSwap(t, &aispamWrites, writes)
+	settingsASMode(env, owner, aispam.ModeOn)
+	if text, _ := env.lastEdit(owner.Id, settingsASMsgID); !strings.Contains(text, staffMarker("common_settings_save_failed")) {
+		t.Errorf("page = %q, want the failed save", text)
+	}
+}
+
+// A count that fails leaves its line unknown; the page opens and Off can be pressed.
+func TestSettingsAISpamWeekUnknown(t *testing.T) {
+	env := newSettingsASEnv(t)
+	withAISpamConfigured(t)
+	owner := env.newOwner(env.chat)
+	if err := aispam.SetAISpamEnabled(env.chat.Id, true); err != nil {
+		t.Fatal(err)
+	}
+	mreqSwap(t, &aispamCounts, func(context.Context, int64, time.Time) (modrecords.AISpamCounts, error) {
+		return modrecords.AISpamCounts{}, errors.New("database is down")
+	})
+	settingsASPress(env, owner, "a", "op", "p", settingsPageAISpam)
+	text, keyboard := env.lastEdit(owner.Id, settingsASMsgID)
+	if !strings.Contains(text, staffMarker("settings_as_line_week")) || !strings.Contains(text, settingsUnknownState) {
+		t.Fatalf("page = %q, want the week line unknown", text)
+	}
+	if _, ok := settingsButtonByMarker(keyboard, "settings_btn_as_mode_off"); !ok {
+		t.Fatalf("no Off button: %+v", keyboard)
+	}
+	settingsASMode(env, owner, aispam.ModeOff)
+	if s, _ := settingsASStored(t, env.chat.Id); s.Mode() != aispam.ModeOff {
+		t.Errorf("mode = %v, want off", s.Mode())
 	}
 }

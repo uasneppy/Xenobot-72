@@ -42,6 +42,7 @@ type settingsASState struct {
 	ImageAvailable, Available bool
 	NoNotice, NoLog           bool
 	Week                      modrecords.AISpamCounts
+	WeekUnknown               bool
 }
 
 // aispamCounts counts the page's last week. A variable only so a test can script it.
@@ -110,8 +111,10 @@ func settingsASReadState(ctx context.Context, chatID int64) (settingsASState, er
 		NoNotice:       settingsASStaffGroup(chatID),
 	}
 	state.NoLog = state.Mode == aispam.ModePractice && !aispamPracticeLog(ctx, chatID)
+	// The figures are only shown: without them the page still opens, so the filter can be turned off.
 	if state.Week, err = aispamCounts(ctx, chatID, time.Now().Add(-aispamCountsSince)); err != nil {
-		return settingsASState{}, err
+		log.Warnf("[Settings] AI spam figures of chat %d could not be read: %s", chatID, escalationErrClass(err))
+		state.WeekUnknown = true
 	}
 	if state.NoNotice {
 		return state, nil
@@ -149,11 +152,15 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 	if !s.NoNotice {
 		body = append(body, line("settings_msg_line_notice", s.Notice))
 	}
+	week := i18n.TranslationParams{"deleted": s.Week.Deleted, "corrected": s.Week.Overturned, "practice": s.Week.Practice}
+	if s.WeekUnknown {
+		week = i18n.TranslationParams{
+			"deleted": settingsUnknownState, "corrected": settingsUnknownState, "practice": settingsUnknownState,
+		}
+	}
 	body = append(body,
 		line("settings_as_line_improve", s.Improve),
-		settingsText(v.Tr, "settings_as_line_week", i18n.TranslationParams{
-			"deleted": s.Week.Deleted, "corrected": s.Week.Overturned, "practice": s.Week.Practice,
-		}),
+		settingsText(v.Tr, "settings_as_line_week", week),
 		"", settingsText(v.Tr, "settings_as_hint"),
 		"", settingsText(v.Tr, "settings_as_improve_text"))
 	if !s.Available {
