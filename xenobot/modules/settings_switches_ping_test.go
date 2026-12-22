@@ -57,6 +57,17 @@ func TestSettingsReportThreshold(t *testing.T) {
 		}
 	})
 
+	t.Run("a threshold set by command is drawn on the page", func(t *testing.T) {
+		env := newSettingsSwitchesEnv(t)
+		settingsSwRunReports(env, env.chat, "ping 4")
+		_, _, keyboard := settingsSwOpenPage(t, env)
+		if !slices.ContainsFunc(settingsAllButtons(keyboard), func(b gotgbot.InlineKeyboardButton) bool {
+			return b.Text == settingsSelectedPrefix+"4"
+		}) {
+			t.Errorf("keyboard = %+v, want 4 selected", keyboard)
+		}
+	})
+
 	t.Run("a value outside 1 to 5 and a forged press write nothing", func(t *testing.T) {
 		env := newSettingsSwitchesEnv(t)
 		for _, args := range []string{"ping 0", "ping 6", "ping", "ping two", "ping 03"} {

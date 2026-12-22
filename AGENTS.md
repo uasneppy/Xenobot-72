@@ -4716,9 +4716,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   at once the last shows everything). `report|v2` carries only `a` and the report ID (`callbackcodec.EncodeVersion`); a
   press counts only on that row's own card, asks a live `getChatMember` for the button's right, reads the target live
   (never an admin, the bot or a service account) and takes the action with `reportcards.Claim` before doing it (one
-  winner; `Release` when it did not happen). Mute and Warn run `/tmute 1h` and `/warn` (`warnSourceReport`), no ladder.
+  winner; `Release` when it did not happen). Delete reads nothing about the author, and one that deleted nothing keeps
+  no line. Mute and Warn run `/tmute 1h` and `/warn` (`warnSourceReport`), no ladder.
   Ping: with `ping_after` 1 the card carries the mentions and the ping is claimed before it is sent; else the vote that
-  reaches it replies to the card. Over 3 reports per member per 10 minutes (`xenobot:report:limit:{<chat>}:<user>`, no
+  reaches it replies to the card (`ReleasePing` when Telegram certainly did not send it). Over 3 reports per member per 10 minutes (`xenobot:report:limit:{<chat>}:<user>`, no
   limit without Redis) the command is deleted. A card Telegram no longer has, or one never posted, is closed and
   replaced. When the row cannot be written the `report|v1` card is posted; its buttons keep working.
 - `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist and the AI spam filter: `Own` (text,

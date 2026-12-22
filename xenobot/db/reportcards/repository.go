@@ -165,9 +165,9 @@ func Read(ctx context.Context, id int64) (Report, []int64, error) {
 // already taken.
 func Claim(ctx context.Context, id int64, action, line string, closes bool) (bool, error) {
 	won := false
-	err := change(ctx, id, func(row *models.ChatReport, fields map[string]any) {
+	err := change(ctx, id, func(_ *gorm.DB, row *models.ChatReport, fields map[string]any) error {
 		if row.State != StateOpen || slices.ContainsFunc(splitActions(row.Actions), func(a actionLine) bool { return a.action == action }) {
-			return
+			return nil
 		}
 		won = true
 		entry := action + "\t" + line
@@ -178,14 +178,16 @@ func Claim(ctx context.Context, id int64, action, line string, closes bool) (boo
 		if closes {
 			fields["state"], fields["closed_at"] = StateClosed, time.Now().UTC()
 		}
+		return nil
 	})
 	return won && err == nil, err
 }
 
 // Release gives back an action whose effect did not happen: its line goes and, with reopen, the
-// report it closed opens again, unless the message has a newer open report by now.
+// report it closed opens again, both in one transaction. While the message has a newer open report
+// the old one stays closed.
 func Release(ctx context.Context, id int64, action string, reopen bool) error {
-	err := change(ctx, id, func(row *models.ChatReport, fields map[string]any) {
+	return change(ctx, id, func(tx *gorm.DB, row *models.ChatReport, fields map[string]any) error {
 		var kept []string
 		for _, a := range splitActions(row.Actions) {
 			if a.action != action {
@@ -193,25 +195,44 @@ func Release(ctx context.Context, id int64, action string, reopen bool) error {
 			}
 		}
 		fields["actions"] = strings.Join(kept, "\n")
+		if !reopen || row.State != StateClosed {
+			return nil
+		}
+		// A savepoint: the partial unique index refuses a second open report of the message.
+		refused := tx.Transaction(func(sp *gorm.DB) error {
+			return sp.Model(&models.ChatReport{}).Where("id = ?", row.ID).
+				Updates(map[string]any{"state": StateOpen, "closed_at": nil}).Error
+		})
+		if refused == nil {
+			return nil
+		}
+		var newer int64
+		err := tx.Model(&models.ChatReport{}).
+			Where("chat_id = ? AND message_id = ? AND state = ?", row.ChatID, row.MessageID, StateOpen).
+			Count(&newer).Error
+		if err != nil || newer == 0 {
+			return refused
+		}
+		return nil
 	})
-	if err != nil || !reopen {
-		return err
-	}
-	tx, err := database(ctx, "reopen a report")
+}
+
+// ReleasePing gives back the ping of a report whose message was certainly not sent.
+func ReleasePing(ctx context.Context, id int64) error {
+	tx, err := database(ctx, "give back a report ping")
 	if err != nil {
 		return err
 	}
-	// The partial unique index refuses it while a newer report of the message is open.
-	err = tx.Model(&models.ChatReport{}).Where("id = ? AND state = ?", id, StateClosed).
-		Updates(map[string]any{"state": StateOpen, "closed_at": nil}).Error
-	if err != nil {
-		return xenoerrors.Wrapf(err, "reopen report %d", id)
+	if err := tx.Model(&models.ChatReport{}).Where("id = ?", id).Update("pinged_at", nil).Error; err != nil {
+		return xenoerrors.Wrapf(err, "give back the ping of report %d", id)
 	}
 	return nil
 }
 
 // change locks the report's row, lets edit say which columns to write, and writes them.
-func change(ctx context.Context, id int64, edit func(row *models.ChatReport, fields map[string]any)) error {
+func change(
+	ctx context.Context, id int64, edit func(tx *gorm.DB, row *models.ChatReport, fields map[string]any) error,
+) error {
 	conn, err := database(ctx, "change a report")
 	if err != nil {
 		return err
@@ -222,7 +243,9 @@ func change(ctx context.Context, id int64, edit func(row *models.ChatReport, fie
 			return err
 		}
 		fields := map[string]any{}
-		edit(&row, fields)
+		if err := edit(tx, &row, fields); err != nil {
+			return err
+		}
 		if len(fields) == 0 {
 			return nil
 		}

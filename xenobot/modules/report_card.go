@@ -45,10 +45,13 @@ const (
 	// reportCardGrace is how long a report may be without a card before it counts as lost.
 	reportCardGrace = time.Minute
 
-	reportTimeout      = 10 * time.Second
 	reportHistorySpan  = 90 * 24 * time.Hour
 	reportMuteDuration = "1h"
 )
+
+// reportTimeout bounds a report's or a press's database and Telegram reads, and each redraw of its own.
+// A variable only so a test can shorten it.
+var reportTimeout = 10 * time.Second
 
 // The card's buttons, the a field of report|v2.
 const (
@@ -156,7 +159,10 @@ func reportPost(b *gotgbot.Bot, ctx *ext.Context, reporter, reported *gotgbot.Us
 		case r.CardMessageID == 0 && time.Since(r.CreatedAt) < reportCardGrace:
 			return ext.EndGroups // being posted right now; its poster draws this vote
 		case r.CardMessageID != 0 && !voted:
-			return ext.EndGroups
+			// A repeat changes nothing, unless the card is gone and the report would be lost.
+			if !p.cardGone(callCtx, r) {
+				return ext.EndGroups
+			}
 		case r.CardMessageID != 0:
 			if !reportRedraw(callCtx, b, p.chat, p.tr, r.ID) {
 				p.ping(callCtx, r.ID, r.CardMessageID, votes)
@@ -169,6 +175,22 @@ func reportPost(b *gotgbot.Bot, ctx *ext.Context, reporter, reported *gotgbot.Us
 		}
 	}
 	return ext.EndGroups
+}
+
+// cardGone reports whether Telegram no longer has the card. Setting the buttons it already has
+// changes nothing on a card that is there.
+func (p reportPosting) cardGone(ctx context.Context, r reportcards.Report) bool {
+	_, _, err := p.b.EditMessageReplyMarkupWithContext(ctx, &gotgbot.EditMessageReplyMarkupOpts{
+		ChatId: p.chat.Id, MessageId: r.CardMessageID,
+		ReplyMarkup: reportCardKeyboard(p.tr, p.chat, r.ID, r.MessageID, false),
+	})
+	return isCardGone(err)
+}
+
+// isCardGone reports Telegram's answer for a message that is no more.
+func isCardGone(err error) bool {
+	var tgErr *gotgbot.TelegramError
+	return errors.As(err, &tgErr) && strings.Contains(tgErr.Description, "message to edit not found")
 }
 
 // postCard posts the card of a new report.
@@ -271,6 +293,15 @@ func (p reportPosting) ping(ctx context.Context, id, cardID int64, votes int) {
 	})
 	if err != nil {
 		log.WithField("chat_id", p.chat.Id).Warnf("[Reports] the admins were not mentioned: %s", forwardBlockErrClass(err))
+		// Telegram answered that it did not send it, so a later vote pings. An unsure answer keeps the claim.
+		var tgErr *gotgbot.TelegramError
+		if errors.As(err, &tgErr) && tgErr.Code >= 400 && tgErr.Code <= 499 {
+			ctx, cancel := context.WithTimeout(context.Background(), modRecordTimeout)
+			defer cancel()
+			if err := reportcards.ReleasePing(ctx, id); err != nil {
+				log.Warnf("[Reports] the ping of report %d was not given back: %s", id, escalationErrClass(err))
+			}
+		}
 	}
 }
 
@@ -358,8 +389,7 @@ func reportRedraw(ctx context.Context, b *gotgbot.Bot, chat *gotgbot.Chat, tr *i
 			ReplyMarkup: reportCardKeyboard(tr, chat, r.ID, r.MessageID, closed),
 		})
 		if err != nil {
-			var tgErr *gotgbot.TelegramError
-			if errors.As(err, &tgErr) && strings.Contains(tgErr.Description, "message to edit not found") {
+			if isCardGone(err) {
 				return true
 			}
 			log.WithField("chat_id", chat.Id).Debugf("[Reports] a card was not edited: %s", forwardBlockErrClass(err))
@@ -419,6 +449,7 @@ type cardPress struct {
 	anonymous bool
 	action    string
 	report    reportcards.Report
+	failKey   string // what to answer when the action did not happen, when not the usual line
 }
 
 // reportCardPress does what a card button asks and answers the press exactly once.
@@ -460,13 +491,16 @@ func (p *cardPress) apply(query *gotgbot.CallbackQuery) (text string, alert bool
 		return p.history()
 	}
 	if report.State != reportcards.StateOpen {
-		reportRedraw(p.callCtx, p.b, p.chat, p.tr, id)
+		p.redraw()
 		return p.refuse("reports_already_closed")
 	}
 	if action != reportActResolved {
 		if key := p.botRefusal(); key != "" {
 			return p.refuse(key)
 		}
+	}
+	// Deleting a message punishes nobody, so like /del it asks nothing about who wrote it.
+	if action != reportActResolved && action != reportActDelete {
 		if key := p.targetRefusal(); key != "" {
 			return p.refuse(key)
 		}
@@ -514,6 +548,13 @@ func (p *cardPress) botRefusal() string {
 	return ""
 }
 
+// redraw draws the card from its row with its own time, however long the action took.
+func (p *cardPress) redraw() {
+	ctx, cancel := context.WithTimeout(context.Background(), reportTimeout)
+	defer cancel()
+	reportRedraw(ctx, p.b, p.chat, p.tr, p.report.ID)
+}
+
 // targetRefusal reads the reported member live: a card can outlive a promotion, so the bot, the
 // Telegram service accounts and administrators are never acted on. A mute, warn or kick also needs
 // the member in the group.
@@ -530,7 +571,7 @@ func (p *cardPress) targetRefusal() string {
 	case gotgbot.ChatMemberStatusCreator, gotgbot.ChatMemberStatusAdministrator:
 		return "common_cannot_target_admin"
 	}
-	if p.action != reportActBan && p.action != reportActDelete && !memberRecordInChat(member) {
+	if p.action != reportActBan && !memberRecordInChat(member) {
 		return "common_user_not_in_chat"
 	}
 	return ""
@@ -545,7 +586,7 @@ func (p *cardPress) run() (text string, alert bool) {
 		return p.refuse("reports_action_failed")
 	}
 	if !won {
-		reportRedraw(p.callCtx, p.b, p.chat, p.tr, p.report.ID)
+		p.redraw()
 		return p.refuse("reports_already_done")
 	}
 	done := p.perform()
@@ -556,9 +597,9 @@ func (p *cardPress) run() (text string, alert bool) {
 			log.Warnf("[Reports] an action on report %d was not given back: %s", p.report.ID, escalationErrClass(err))
 		}
 	}
-	reportRedraw(p.callCtx, p.b, p.chat, p.tr, p.report.ID)
+	p.redraw()
 	if !done {
-		return p.refuse("reports_action_failed")
+		return p.refuse(cmp.Or(p.failKey, "reports_action_failed"))
 	}
 	return settingsText(p.tr, reportDoneKeys[p.action]), false
 }
@@ -603,7 +644,12 @@ func (p *cardPress) perform() bool {
 	case reportActDelete:
 		item := modItem{chatID: p.chat.Id, msgID: p.report.MessageID, group: modAlbumOf(p.chat.Id, p.report.MessageID)}
 		removed := modRemove(p.b, item, modDeleteSingle(p.b, p.chat.Id, p.report.MessageID), nil)
-		if err = removed.err; err == nil && removed.confirmed && removed.first {
+		if removed.err == nil && !removed.confirmed {
+			// Already gone, or too old: nothing was deleted, so no line says who did.
+			p.failKey = "reports_not_deleted"
+			return false
+		}
+		if err = removed.err; err == nil && removed.first {
 			p.record(modEntry{Action: modrecords.ActionDelete, MessageID: p.report.MessageID})
 		}
 	}

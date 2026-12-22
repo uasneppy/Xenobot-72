@@ -120,7 +120,7 @@ func TestSettingsSwitchesAIStatus(t *testing.T) {
 						t.Errorf("no row to the AI spam page: %+v", keyboard)
 					}
 					if got := settingsSwWidths(keyboard); !slices.Equal(got, []int{1, 5, 1, 1, 2}) {
-						t.Errorf("keyboard widths = %v, want [1 1 1 2]", got)
+						t.Errorf("keyboard widths = %v, want [1 5 1 1 2]", got)
 					}
 					// The read made no request beyond what the press pipeline asks of Telegram.
 					for _, method := range settingsSwUsedMethods(env) {

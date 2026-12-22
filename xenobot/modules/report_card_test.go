@@ -4,12 +4,14 @@ package modules
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -405,7 +407,7 @@ func TestReportActionRefused(t *testing.T) {
 	// A member promoted since the report is left alone, whatever the card says.
 	e.client.members[fmt.Sprint(e.admin.Id)] = reportAdminJSON(e.admin.Id, true, true, false)
 	e.client.members[fmt.Sprint(e.member.Id)] = reportAdminJSON(e.member.Id, true, true, false)
-	for _, action := range []string{reportActMute, reportActWarn, reportActKick, reportActBan, reportActDelete} {
+	for _, action := range []string{reportActMute, reportActWarn, reportActKick, reportActBan} {
 		e.act(t, e.admin, action)
 	}
 	if e.punishCalls() != 0 || len(e.records(t)) != 0 || e.row(t).State != reportcards.StateOpen {
@@ -507,5 +509,204 @@ func TestReportHistoryFitsAnAlert(t *testing.T) {
 		if text == "" || utf16Units(text) > 200 || strings.Contains(text, "{") {
 			t.Errorf("%s: history = %q (%d units)", code, text, utf16Units(text))
 		}
+	}
+}
+
+// reportHook runs before a request goes out.
+type reportHook struct {
+	gotgbot.BotClient
+	before func(method string)
+}
+
+func (h *reportHook) RequestWithContext(
+	ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts,
+) (json.RawMessage, error) {
+	h.before(method)
+	return h.BotClient.RequestWithContext(ctx, token, method, params, opts)
+}
+
+func (e *reportEnv) hook(before func(method string)) {
+	e.bot.BotClient = &reportHook{BotClient: e.bot.BotClient, before: before}
+}
+
+// TestReportDeleteNeedsNoTargetCheck: deleting a message punishes nobody, so the card's Delete works
+// whoever wrote it, like /del.
+func TestReportDeleteNeedsNoTargetCheck(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		author func(t *testing.T, e *reportEnv) // runs after the card is posted
+		row    int64                            // when set, the card's target, made without /report
+	}{
+		{name: "a post of Channel_Bot", row: 136817688},
+		{name: "the author cannot be read", author: func(_ *testing.T, e *reportEnv) {
+			e.client.members[fmt.Sprint(e.member.Id)] = "{"
+		}},
+		{name: "the author became an administrator", author: func(_ *testing.T, e *reportEnv) {
+			e.client.members[fmt.Sprint(e.member.Id)] = reportAdminJSON(e.member.Id, true, true, false)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newReportEnv(t)
+			if tc.row != 0 {
+				// /report refuses this account itself, so the row is made directly.
+				r, _, _, _, err := reportcards.Open(context.Background(), e.chat.Id, 505, tc.row, e.users[0].Id)
+				if err != nil {
+					t.Fatalf("Open: %v", err)
+				}
+				if err := reportcards.SetCard(context.Background(), r.ID, reportTestCard); err != nil {
+					t.Fatalf("SetCard: %v", err)
+				}
+			} else {
+				e.report(t, e.users[0], 505)
+				tc.author(t, e)
+			}
+			e.act(t, e.admin, reportActDelete)
+			if n := len(e.raw.callsFor("deleteMessage")); n != 1 {
+				t.Fatalf("deleteMessage calls = %d, want 1", n)
+			}
+			if text, _ := e.lastCard(t); !strings.Contains(text, "Message deleted by") {
+				t.Errorf("card = %q", text)
+			}
+		})
+	}
+}
+
+func TestReportDeleteOfAGoneMessage(t *testing.T) {
+	e := newReportEnv(t)
+	e.report(t, e.users[0], 505)
+	e.client.fail["deleteMessage"] = &gotgbot.TelegramError{Code: 400, Description: "Bad Request: message to delete not found"}
+	answer := e.act(t, e.admin, reportActDelete)
+	if answer != "The message was not deleted: it is already gone, or too old to delete." {
+		t.Errorf("answer = %q", answer)
+	}
+	text, buttons := e.lastCard(t)
+	if row := e.row(t); row.Actions != "" || strings.Contains(text, "deleted by") || len(buttons) < 8 || len(e.records(t)) != 0 {
+		t.Errorf("card = %q %v actions = %q, want no line and no claim", text, buttons, row.Actions)
+	}
+}
+
+func TestReportPingIsGivenBack(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		err   error
+		again bool // the next vote pings
+	}{
+		{"rate limited", &gotgbot.TelegramError{Code: 429, Description: "Too Many Requests"}, true},
+		{"refused", &gotgbot.TelegramError{Code: 400, Description: "Bad Request"}, true},
+		{"unsure", errors.New("connection reset"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newReportEnv(t)
+			if err := reports.SetPingAfter(context.Background(), e.chat.Id, 2); err != nil {
+				t.Fatalf("SetPingAfter: %v", err)
+			}
+			e.report(t, e.users[0], 505)
+			e.client.fail["sendMessage"] = tc.err
+			e.report(t, e.users[1], 505)
+			delete(e.client.fail, "sendMessage")
+			e.report(t, e.users[2], 505)
+			want := 2 // the card and the failed ping
+			if tc.again {
+				want = 3
+			}
+			if n := len(e.raw.callsFor("sendMessage")); n != want {
+				t.Errorf("sendMessage calls = %d, want %d", n, want)
+			}
+		})
+	}
+}
+
+func TestReportRepeatOnAGoneCard(t *testing.T) {
+	e := newReportEnv(t)
+	e.report(t, e.users[0], 505)
+	e.report(t, e.users[0], 505)
+	if n := len(e.raw.callsFor("sendMessage")) + len(e.raw.callsFor("editMessageText")); n != 1 {
+		t.Fatalf("a repeat on a live card sent or edited %d messages in all, want the card alone", n)
+	}
+	e.client.fail["editMessageReplyMarkup"] = &gotgbot.TelegramError{Code: 400, Description: "Bad Request: message to edit not found"}
+	e.report(t, e.users[0], 505)
+	if n := len(e.raw.callsFor("sendMessage")); n != 2 {
+		t.Errorf("sendMessage calls = %d, want a new card", n)
+	}
+}
+
+// TestReportSlowActionIsStillDrawn: the redraw has its own time, whatever the action took.
+func TestReportSlowActionIsStillDrawn(t *testing.T) {
+	e := newReportEnv(t)
+	e.report(t, e.users[0], 505)
+	mreqSwap(t, &reportTimeout, time.Second)
+	e.hook(func(method string) {
+		if method == "banChatMember" {
+			time.Sleep(1100 * time.Millisecond)
+		}
+	})
+	e.act(t, e.admin, reportActBan)
+	if text, _ := e.lastCard(t); !strings.Contains(text, "Banned by") {
+		t.Errorf("card = %q", text)
+	}
+}
+
+func TestReportTwoAdminsAtOnce(t *testing.T) {
+	e := newReportEnv(t)
+	other := gotgbot.User{Id: uniqueLinkOwnerID(), FirstName: "Bo"}
+	e.client.members[fmt.Sprint(other.Id)] = reportAdminJSON(other.Id, true, true, false)
+	e.report(t, e.users[0], 505)
+	row := e.row(t)
+	var wg sync.WaitGroup
+	wg.Go(func() { e.press2(e.admin, reportCardData(reportActBan, row.ID)) })
+	wg.Go(func() { e.press2(other, reportCardData(reportActKick, row.ID)) })
+	wg.Wait()
+	calls := len(e.raw.callsFor("banChatMember")) + len(e.raw.callsFor("unbanChatMember"))
+	if lines := strings.Count(e.row(t).Actions, "\t"); calls != 1 || lines != 1 || len(e.records(t)) != 1 {
+		t.Errorf("punishments=%d lines=%d records=%d, want one of each", calls, lines, len(e.records(t)))
+	}
+}
+
+// press2 is press for a goroutine: it checks nothing.
+func (e *reportEnv) press2(from gotgbot.User, data string) {
+	query := &gotgbot.CallbackQuery{Id: "cb", From: from, Data: data, Message: gotgbot.Message{MessageId: reportTestCard, Date: 1, Chat: e.chat}}
+	_ = reportsModule.markResolvedButtonHandler(e.bot, ext.NewContext(e.bot, &gotgbot.Update{UpdateId: 9, CallbackQuery: query}, nil))
+}
+
+func TestReportVoteDuringARedraw(t *testing.T) {
+	e := newReportEnv(t)
+	e.report(t, e.users[0], 505)
+	var once sync.Once
+	e.hook(func(method string) {
+		if method == "editMessageText" {
+			once.Do(func() {
+				if _, _, _, _, err := reportcards.Open(context.Background(), e.chat.Id, 505, e.member.Id, e.users[2].Id); err != nil {
+					t.Errorf("Open: %v", err)
+				}
+			})
+		}
+	})
+	e.report(t, e.users[1], 505)
+	if text, _ := e.lastCard(t); !strings.Contains(text, "Reported by 3 people") {
+		t.Errorf("card = %q, want the vote that came during the edit", text)
+	}
+}
+
+// TestReportPingAfterLowered: the next vote pings when the report already has as many as the new
+// threshold asks.
+func TestReportPingAfterLowered(t *testing.T) {
+	e := newReportEnv(t)
+	ctx := context.Background()
+	if err := reports.SetPingAfter(ctx, e.chat.Id, 5); err != nil {
+		t.Fatalf("SetPingAfter: %v", err)
+	}
+	e.report(t, e.users[0], 505)
+	e.report(t, e.users[1], 505)
+	if err := reports.SetPingAfter(ctx, e.chat.Id, 2); err != nil {
+		t.Fatalf("SetPingAfter: %v", err)
+	}
+	if n := len(e.raw.callsFor("sendMessage")); n != 1 {
+		t.Fatalf("sendMessage calls = %d, want lowering to send nothing", n)
+	}
+	e.report(t, e.users[2], 505)
+	e.report(t, e.users[3], 505)
+	sends := e.raw.callsFor("sendMessage")
+	if len(sends) != 2 || !strings.Contains(fmt.Sprint(sends[1].Params["text"]), "3 people") {
+		t.Errorf("sends = %d, want one ping at the next vote", len(sends))
 	}
 }

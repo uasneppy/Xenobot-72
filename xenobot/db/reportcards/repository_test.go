@@ -198,6 +198,18 @@ func TestReportCardPingActions(t *testing.T) {
 	if got, _, _ := Read(ctx, r.ID); got.State != StateOpen || got.ClosedAt != nil || !slices.Equal(got.Lines(), []string{"deleted by B"}) {
 		t.Errorf("after Release = %+v", got)
 	}
+	// While a newer report of the message is open the old one stays closed, with no line of what did
+	// not happen.
+	old, _, _, _ := openReport(t, chat, 30, 100, 1)
+	claim(old.ID, "ki", "kicked by A", true)
+	newer, _, created, _ := openReport(t, chat, 30, 100, 2)
+	if err := Release(ctx, old.ID, "ki", true); err != nil {
+		t.Errorf("Release with a newer report: %v", err)
+	}
+	if got, _, _ := Read(ctx, old.ID); !created || newer.ID == old.ID || got.State != StateClosed || len(got.Lines()) != 0 {
+		t.Errorf("old = %+v newer = %d, want the old one closed with no line", got, newer.ID)
+	}
+
 	if _, err := Claim(ctx, -1, "wa", "x", false); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Claim of nothing = %v, want ErrNotFound", err)
 	}
