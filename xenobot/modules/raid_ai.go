@@ -226,6 +226,8 @@ type raidAIJob struct {
 	member        gotgbot.User
 	threadID      int64
 	hold          *moderationHold
+	// fingerprint is spamFingerprint of a picture's caption, for a later "Not spam".
+	fingerprint string
 }
 
 // raidAIWatcher is the group 2 candidate watcher. It returns ext.ContinueGroups on every
@@ -373,6 +375,7 @@ func raidAIWatchImage(
 	}
 	if deletePicture {
 		job.deletePicture = true
+		job.fingerprint = spamFingerprint(moderationViewOf(msg))
 		job.language = lang.GetLanguage(ctx)
 		if msg.From != nil {
 			job.member = *msg.From

@@ -1761,6 +1761,8 @@ aispam_help_msg: |
 
   × /aispam <code>&lt;on/off&gt;</code>: Mengaktifkan atau menonaktifkan filter untuk chat ini.
 
+  × /spam: Sebagai balasan, menghapus pesan yang lolos dari filter; bila filter aktif, teks yang sama berikutnya langsung dihapus. Untuk admin yang bisa membatasi anggota.
+
 
   Filter nonaktif di semua chat sampai seorang admin mengaktifkannya, dan memerlukan kunci API yang sudah dikonfigurasi oleh operator bot.
 aispam_status_enabled: "Filter spam AI sedang <b>aktif</b> di chat ini."
@@ -4420,3 +4422,21 @@ why_more: "Catatan yang lebih lama tidak ditampilkan."
 why_failed: "Catatan Anda belum bisa dibaca. Coba lagi sebentar lagi."
 help_module_name_history: "Riwayat"
 history_help_msg: "<b>🗂 Riwayat</b>\n\n<b>Perintah untuk semua</b>\n• /why — menampilkan di chat pribadi peringatan, pembisuan, tendangan, dan ban Anda dalam 30 hari terakhir.\n\n<b>Perintah admin</b>\n• /history <code>&lt;anggota&gt;</code> — mengirimi Anda secara pribadi semua catatan seorang anggota; balas pesannya atau beri ID atau @username.\n\n<b>Catatan</b>\nCatatan tidak pernah tampil di grup. /why tidak menyebut admin mana pun."
+spam_btn_not_spam: "Bukan spam"
+spam_btn_ban: "Ban"
+spam_btn_repost: "Kirim ulang"
+spam_marked: "Ditandai bukan spam."
+spam_confirmed: "Ditandai sebagai spam."
+spam_mark_failed: "Sudah dikoreksi, tetapi teks ini tidak bisa saya ingat."
+spam_banned: "Sudah diban."
+spam_ban_failed: "Saya tidak bisa memban anggota ini. Gunakan /ban di grup."
+spam_reposted: "Sudah dikirim ulang."
+spam_repost_failed: "Saya tidak bisa mengirim ulang pesan itu."
+spam_already_reposted: "Pesan itu sudah dikirim ulang."
+spam_decided: "{name} sudah memutuskan ini."
+spam_unavailable: "Ini tidak tersedia."
+spam_wrote: "{name} menulis:"
+spam_a_member: "seorang anggota"
+spam_usage: "Balas pesan spam dengan /spam."
+spam_delete_failed: "Saya tidak bisa menghapus pesan itu."
+spam_cannot_target: "Saya tidak bisa menindak pesan dari pengirim itu."

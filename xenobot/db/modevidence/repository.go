@@ -23,6 +23,12 @@ const (
 	LabelBad  = "bad"
 )
 
+// The states of a record's repost.
+const (
+	RepostOffered = "offered"
+	RepostDone    = "done"
+)
+
 // MaxTextRunes is the longest text stored; a longer one is cut.
 const MaxTextRunes = 1000
 
@@ -40,6 +46,8 @@ type Evidence struct {
 	Labelled         bool
 	Label, Language  string
 	ExpiresAt        time.Time
+	// Fingerprint is what a mark on the message would be about; Repost is one of the repost states.
+	Fingerprint, Repost string
 }
 
 func database(ctx context.Context, what string) (*gorm.DB, error) {
@@ -65,7 +73,7 @@ func Put(ctx context.Context, e Evidence) error {
 	row := models.ChatModEvidence{
 		RecordID: e.RecordID, ChatID: e.ChatID, Text: e.Text, MediaID: e.MediaID, ThreadID: e.ThreadID,
 		Labelled: e.Labelled, Label: e.Label, Language: e.Language,
-		ExpiresAt: e.ExpiresAt.UTC(), CreatedAt: time.Now().UTC(),
+		ExpiresAt: e.ExpiresAt.UTC(), CreatedAt: time.Now().UTC(), Fingerprint: e.Fingerprint,
 	}
 	if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
 		return xenoerrors.Wrapf(err, "store the evidence of record %d", e.RecordID)
@@ -108,6 +116,37 @@ func Label(ctx context.Context, recordID int64, label string, until time.Time) e
 		return xenoerrors.Wrapf(err, "label the evidence of record %d", recordID)
 	}
 	return nil
+}
+
+// OfferRepost allows a record's text to be posted again, once. true means this call offered it.
+func OfferRepost(ctx context.Context, recordID int64) (bool, error) {
+	return moveRepost(ctx, recordID, "", RepostOffered)
+}
+
+// ClaimRepost takes an offered repost. true is for the one caller that may post.
+func ClaimRepost(ctx context.Context, recordID int64) (bool, error) {
+	return moveRepost(ctx, recordID, RepostOffered, RepostDone)
+}
+
+// ReleaseRepost gives back a claimed repost that was not posted.
+func ReleaseRepost(ctx context.Context, recordID int64) error {
+	_, err := moveRepost(ctx, recordID, RepostDone, RepostOffered)
+	return err
+}
+
+// moveRepost changes the repost state with one conditional update, so of two callers one wins.
+func moveRepost(ctx context.Context, recordID int64, from, to string) (bool, error) {
+	tx, err := database(ctx, "claim a repost")
+	if err != nil {
+		return false, err
+	}
+	res := tx.Model(&models.ChatModEvidence{}).
+		Where("record_id = ? AND repost = ? AND expires_at > ?", recordID, from, time.Now().UTC()).
+		Update("repost", to)
+	if res.Error != nil {
+		return false, xenoerrors.Wrapf(res.Error, "change the repost of record %d", recordID)
+	}
+	return res.RowsAffected == 1, nil
 }
 
 // DropLabelled deletes a chat's labelled texts.
@@ -184,5 +223,6 @@ func evidenceOf(r models.ChatModEvidence) Evidence {
 	return Evidence{
 		RecordID: r.RecordID, ChatID: r.ChatID, Text: r.Text, MediaID: r.MediaID, ThreadID: r.ThreadID,
 		Labelled: r.Labelled, Label: r.Label, Language: r.Language, ExpiresAt: r.ExpiresAt,
+		Fingerprint: r.Fingerprint, Repost: r.Repost,
 	}
 }

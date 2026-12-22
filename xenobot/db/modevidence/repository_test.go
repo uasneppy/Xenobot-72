@@ -217,3 +217,26 @@ func TestModEvidenceDeleteExpiredAndRekey(t *testing.T) {
 		t.Errorf("after Rekey: old %v, new %v", rows(t, chat), rows(t, moved))
 	}
 }
+
+func TestModEvidenceRepostOnce(t *testing.T) {
+	ctx, chat, id := context.Background(), newChat(t), newID()
+	put(t, Evidence{RecordID: id, ChatID: chat, Text: "x", Fingerprint: strings.Repeat("a", 32), ExpiresAt: soon()})
+	step := func(name string, move func(context.Context, int64) (bool, error), want bool) {
+		t.Helper()
+		if got, err := move(ctx, id); err != nil || got != want {
+			t.Fatalf("%s = %t, %v, want %t", name, got, err, want)
+		}
+	}
+	step("claim before offer", ClaimRepost, false)
+	step("offer", OfferRepost, true)
+	step("claim", ClaimRepost, true)
+	step("second claim", ClaimRepost, false)
+	step("offer after done", OfferRepost, false)
+	if err := ReleaseRepost(ctx, id); err != nil {
+		t.Fatalf("ReleaseRepost: %v", err)
+	}
+	step("claim after release", ClaimRepost, true)
+	if got := get(t, id); got.Repost != RepostDone || got.Fingerprint != strings.Repeat("a", 32) {
+		t.Errorf("evidence = %+v", got)
+	}
+}

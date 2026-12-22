@@ -14,6 +14,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/callbackquery"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/message"
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
@@ -23,8 +24,10 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/rules"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/spammarks"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/warns"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
@@ -97,6 +100,16 @@ var aispamModule = moduleStruct{
 	handlerGroup: aispamHandlerGroup,
 }
 
+// spamDesc is /spam: administrators who may restrict members, by a live check that sends an
+// anonymous admin the proof prompt.
+var spamDesc = helpers.CommandDescriptor{
+	Name:        "spam",
+	Disableable: true,
+	RequiredChecks: []helpers.CheckFunc{
+		helpers.CheckDisabled("spam"), helpers.RequireGroup(), requireLockdownAuthority(true),
+	},
+}
+
 var aispamDesc = helpers.CommandDescriptor{
 	Name:        "aispam",
 	Group:       aispamModule.handlerGroup,
@@ -134,6 +147,12 @@ type aispamTask struct {
 	hold *moderationHold
 	// edited marks an edit, which does not count as another message of its sender.
 	edited bool
+	// fingerprint is spamFingerprint of the message, "" for one too short to be marked.
+	fingerprint string
+	// pictureID is set for a deletion of the picture check: the picture's unique ID.
+	pictureID string
+	// messageLanguage is the language the verdict gave the text, "" without a verdict.
+	messageLanguage string
 }
 
 func (t aispamTask) state(recent []string, lastHour int) aispamState {
@@ -224,6 +243,7 @@ func (m moduleStruct) checkAISpam(b *gotgbot.Bot, ctx *ext.Context) error {
 		language:       lang.GetLanguage(ctx),
 		hold:           hold,
 		edited:         modIsEdit(ctx),
+		fingerprint:    spamFingerprint(view),
 	}) {
 		setUpdateModerationHold(ctx, hold)
 	} else {
@@ -338,6 +358,21 @@ func processAISpam(task aispamTask) {
 		recent, lastHour = observeAISpamSender(task.chatID, task.userID, task.messageID, aispamTruncate(task.text, aispamHistoryTextLen), time.Now())
 	}
 
+	// The group's mark on this text decides it without the provider (Phase 53). It speaks for the
+	// text alone, never for its sender.
+	switch aispamMark(ctx, task.chatID, task.fingerprint) {
+	case spammarks.VerdictGood:
+		aispamKept.Add(1)
+		task.hold.Release()
+		return
+	case spammarks.VerdictBad:
+		log.WithFields(log.Fields{
+			"chat_id": task.chatID, "user_id": task.userID, "message_id": task.messageID,
+		}).Info("[AISpam] a text marked as spam")
+		aispamDelete(task, nil)
+		return
+	}
+
 	verdict, err := aispamJevDecide(ctx, config.AppConfig.TypeSafeAPIKey, task.state(recent, lastHour))
 	if err != nil && ctx.Err() != nil {
 		aispamShed.Add(1)
@@ -390,10 +425,18 @@ func processAISpam(task aispamTask) {
 		return
 	}
 
+	task.messageLanguage = verdict.Language
+	aispamDelete(task, verdict)
+}
+
+// aispamDelete is a deletion of the text filter. verdict is nil for a text marked as spam.
+func aispamDelete(task aispamTask, verdict *aispamVerdict) {
 	aispamDeleted.Add(1)
 	removed := aispamRemove(task)
 
-	aispamMirrorDeletion(task, verdict)
+	if verdict != nil {
+		aispamMirrorDeletion(task, verdict)
+	}
 
 	// D-03, D-19: every delete verdict, from any account, is also one item of the AI burst
 	// counter; a keep verdict never is. This only counts: the deletion above is the only
@@ -425,7 +468,7 @@ func aispamRemove(task aispamTask) modRemoval {
 			"chat_id":    task.chatID,
 			"message_id": task.messageID,
 			"error":      removed.err,
-		}).Warn("[AISpam] failed to delete a message the model flagged as spam")
+		}).Warn("[AISpam] failed to delete a message flagged as spam")
 	}
 	// The Message log, the topic summary and recall must not keep what this verdict removed (review B14).
 	chatForgetModerated(task.chatID, task.messageID)
@@ -446,6 +489,10 @@ func aispamReportRemoval(ctx context.Context, task aispamTask, removed modRemova
 		recordModeration(task.bot, modEntry{
 			Chat: &task.chat, TargetID: task.userID, TargetName: task.user.FirstName, ActorKind: modrecords.ActorAI,
 			Action: modrecords.ActionDelete, Source: modrecords.SourceAISpam, MessageID: task.messageID,
+			Evidence: &modevidence.Evidence{
+				Text: aispamEvidenceText(task), MediaID: task.pictureID, ThreadID: task.threadID,
+				Language: aispamTruncate(task.messageLanguage, 16), Fingerprint: task.fingerprint,
+			},
 		})
 	}
 }
@@ -1187,6 +1234,10 @@ func LoadAISpam(dispatcher *ext.Dispatcher) {
 	aispamEnsureWorkers()
 
 	helpers.WrapCommand(dispatcher, aispamDesc, aispamModule.aispam)
+	helpers.WrapCommand(dispatcher, spamDesc, aispamModule.spam)
+	// A log channel's post is pressed too, which gotgbot drops unless the handler allows it.
+	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix(spamCallbackNamespace+"|"), aispamModule.spamCallback).
+		SetAllowChannel(true))
 
 	dispatcher.AddHandlerToGroup(
 		handlers.NewMessage(message.All, aispamModule.checkAISpam).SetAllowEdited(true),
@@ -1195,6 +1246,7 @@ func LoadAISpam(dispatcher *ext.Dispatcher) {
 }
 
 func init() {
+	RegisterAnonymousAdminHandler("spam", anonPipelineHandler(spamDesc, spamAnon))
 	RegisterLegacyModule("AISpam", 12, LoadAISpam)
 	go aispamCleanupLoop()
 }

@@ -9,6 +9,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 )
@@ -37,6 +38,9 @@ type modEntry struct {
 	Until        int64 // unix seconds, 0 for none
 	MessageID    int64
 	SkipLog      bool // the site already posts its own log line
+	// Evidence is the text of an AI deletion, kept with the record and shown in its log post; the
+	// record's ID, chat and expiry are filled in here.
+	Evidence *modevidence.Evidence
 }
 
 // byAdmin fills in who took an action from the update that asked for it: the acting admin, or for an
@@ -163,6 +167,16 @@ func recordModeration(b *gotgbot.Bot, e modEntry) int64 {
 	if err != nil {
 		id = 0
 		log.Warnf("[ModRecord] an action in chat %d on user %d was not stored: %s", e.Chat.Id, e.TargetID, escalationErrClass(err))
+	}
+	if e.Evidence != nil && id > 0 {
+		evidence := *e.Evidence
+		evidence.RecordID, evidence.ChatID, evidence.ExpiresAt = id, e.Chat.Id, time.Now().Add(modEvidenceLife)
+		ctx, cancel := context.WithTimeout(context.Background(), modRecordTimeout)
+		err := modevidence.Put(ctx, evidence)
+		cancel()
+		if err != nil {
+			log.Warnf("[ModRecord] the text of record %d in chat %d was not stored: %s", id, e.Chat.Id, escalationErrClass(err))
+		}
 	}
 	if !e.SkipLog && b != nil {
 		modPostLog(b, e, id)

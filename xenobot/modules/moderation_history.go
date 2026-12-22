@@ -236,6 +236,15 @@ func historyRender(tr *i18n.Translator, p historyPage) (string, gotgbot.InlineKe
 		button("staff_panel_next", next)
 	}
 	markup := gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{}}
+	// An AI deletion is corrected here when the group has no log channel, or its post was left out.
+	for _, r := range rows {
+		if spamCorrectable(r) {
+			markup.InlineKeyboard = append(markup.InlineKeyboard, []gotgbot.InlineKeyboardButton{{
+				Text:         settingsText(tr, "spam_btn_not_spam") + " · " + recordDate(r.CreatedAt, p.loc),
+				CallbackData: spamData(spamNotSpam, r.ID),
+			}})
+		}
+	}
 	if len(row) > 0 {
 		markup.InlineKeyboard = append(markup.InlineKeyboard, row)
 	}

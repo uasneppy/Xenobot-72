@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/redis/go-redis/v9"
@@ -32,6 +33,8 @@ const (
 	modLogPerMinute  = 10
 	modLogCounterTTL = 2 * time.Hour
 	modLogSkipTTL    = 24 * time.Hour
+	// modLogMaxUnits is the longest message Telegram takes, in UTF-16 units.
+	modLogMaxUnits = 4096
 	// modLogPostTimeout bounds everything one action's post does over the network, summary and post
 	// together, so a post never holds a handler longer than the record's write does.
 	modLogPostTimeout  = modRecordTimeout
@@ -104,7 +107,41 @@ func modPostLog(b *gotgbot.Bot, e modEntry, id int64) {
 	if first {
 		modLogSummary(ctx, b, e.Chat.Id, channelID, header, tr)
 	}
-	modLogSend(ctx, b, e.Chat.Id, e.TargetID, channelID, header+modLogText(ctx, tr, e, id, auto))
+	text := header + modLogText(ctx, tr, e, id, auto)
+	var markup *gotgbot.InlineKeyboardMarkup
+	if e.Evidence != nil {
+		text = modLogWithEvidence(text, e.Evidence.Text)
+		if id > 0 {
+			markup = spamPostButtons(tr, id)
+		}
+	}
+	modLogSend(ctx, b, e.Chat.Id, e.TargetID, channelID, text, markup)
+}
+
+// modLogWithEvidence appends the deleted text to a post as a code block, where its links cannot be
+// tapped, cut on a whole character so the escaped post stays within one message.
+func modLogWithEvidence(post, text string) string {
+	const open, closing, cut = "\n<code>", "</code>", "…"
+	room := modLogMaxUnits - utf16Units(post+open+closing+cut)
+	var out strings.Builder
+	for _, r := range memberReqStripBidi(text) {
+		escaped := html.EscapeString(string(r))
+		if room -= utf16Units(escaped); room < 0 {
+			out.WriteString(cut)
+			break
+		}
+		out.WriteString(escaped)
+	}
+	return post + open + out.String() + closing
+}
+
+// utf16Units is the length of s as Telegram counts it.
+func utf16Units(s string) int {
+	n := 0
+	for _, r := range s {
+		n += utf16.RuneLen(r)
+	}
+	return n
 }
 
 // modLogTranslator speaks the group's language.
@@ -183,11 +220,15 @@ func modLogAdmin(tr *i18n.Translator, e modEntry) string {
 
 // modLogSend posts to the log channel within ctx. userID is 0 for a summary. A post Telegram failed
 // or refused (the helper answers no message and no error) leaves one Warn line.
-func modLogSend(ctx context.Context, b *gotgbot.Bot, chatID, userID, channelID int64, text string) {
-	sent, err := helpers.SendMessageWithErrorHandlingContext(ctx, b, channelID, text, &gotgbot.SendMessageOpts{
+func modLogSend(ctx context.Context, b *gotgbot.Bot, chatID, userID, channelID int64, text string, markup *gotgbot.InlineKeyboardMarkup) {
+	opts := &gotgbot.SendMessageOpts{
 		ParseMode:          formatting.HTML,
 		LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
-	})
+	}
+	if markup != nil {
+		opts.ReplyMarkup = *markup
+	}
+	sent, err := helpers.SendMessageWithErrorHandlingContext(ctx, b, channelID, text, opts)
 	if err == nil && sent != nil {
 		return
 	}
@@ -287,7 +328,7 @@ func modLogSummary(ctx context.Context, b *gotgbot.Bot, chatID, channelID int64,
 		parts = append(parts, part)
 	}
 	text, _ := tr.GetString("modlog_more", i18n.TranslationParams{"n": total, "list": strings.Join(parts, ", ")})
-	modLogSend(ctx, b, chatID, 0, channelID, header+text)
+	modLogSend(ctx, b, chatID, 0, channelID, header+text, nil)
 }
 
 // modFlushLogSummaries posts the summary of every group that has skipped posts waiting. A group with

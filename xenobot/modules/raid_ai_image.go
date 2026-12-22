@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -295,6 +296,7 @@ func raidAIApplyImageVerdict(ctx context.Context, job raidAIJob, result raidAIIm
 	task := aispamTask{
 		bot: job.bot, chat: job.chat, chatID: job.chat.Id, messageID: job.messageID, itemKey: job.itemKey,
 		userID: job.userID, user: job.member, threadID: job.threadID, language: job.language,
+		pictureID: cmp.Or(job.media.FileUniqueID, "photo"), fingerprint: job.fingerprint,
 	}
 	var removed modRemoval
 	if remove {

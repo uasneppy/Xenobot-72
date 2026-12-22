@@ -4631,6 +4631,17 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   filter switches, today `catch_disguised` (**Catch disguised words**); no row means off. Read through `cache.CacheKey("filter_options", chat)`,
   listed in `skipLocal`; `SetCatchDisguised` upserts and drops the key. The blacklists backup module carries it as `catch_disguised`
   (`omitempty`): an import replaces it, a reset deletes the row. The same migration adds `ai_spam_settings.delete_images` (default false).
+- Corrections of the AI spam filter (Phase 53, `aispam_correct.go`): the text filter reads a group's mark
+  (`spamMarkGet`) in the worker, only for a message it would send to the provider; `good` keeps it with no call, `bad`
+  deletes it with no call like an AI deletion, an unreadable mark asks the provider. `spamFingerprint` folds the raw text
+  once and adds every link-like word unfolded; under 20 characters there is none. A mark is about a text, never a member.
+  `modEntry.Evidence` (AI deletions) is stored after the record for 7 days and shown in the log post as `<code>`, cut to
+  4096 units, with `spam|v1` buttons (`a`, `r` only). A press is checked in this order: parse, record read fresh (an AI
+  `aispam` deletion), place (the group's current log channel, or the presser's private chat), live restrict right,
+  `modrecords.Correct` (one winner), effect. Every refusal reads `spam_unavailable`. Repost has its own single winner:
+  `chat_mod_evidence.repost` `''` → `offered` (Not spam) → `done`, by conditional update; only a Telegram error answer
+  gives it back. A new AI-deletion site passes `pictureID` or the text so its evidence says which. `/spam` needs
+  `requireLockdownAuthority(true)` and deletes through `aispamRemove`; it stores no evidence.
 - Corrections and reports storage (migration `20261223120000_add_corrections_and_reports.sql`, Phase 53; no foreign keys, all
   read fresh): `chat_mod_evidence` (`modevidence`: a record's text, at most 1,000 characters, gone after `expires_at`; `Label`
   keeps a marked one longer), `chat_spam_marks` (`spammarks`: `good` or `bad` per message fingerprint, 500 a chat, 90 days),

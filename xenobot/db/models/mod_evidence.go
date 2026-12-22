@@ -15,6 +15,10 @@ type ChatModEvidence struct {
 	Language  string    `gorm:"column:language;size:16;not null" json:"-"`
 	ExpiresAt time.Time `gorm:"column:expires_at;not null;index" json:"-"`
 	CreatedAt time.Time `gorm:"column:created_at;not null" json:"-"`
+	// Fingerprint is what a mark on the message would be about, "" for none. Repost is "" until
+	// "Not spam" offers one, then "offered", then "done".
+	Fingerprint string `gorm:"column:fingerprint;size:32;not null" json:"-"`
+	Repost      string `gorm:"column:repost;size:8;not null" json:"-"`
 }
 
 // TableName returns the migration's table name.

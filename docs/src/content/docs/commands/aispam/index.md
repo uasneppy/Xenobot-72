@@ -21,6 +21,7 @@ off in every chat until an admin turns it on.
 | `/aispam` | Show whether the filter is on, and exactly what is sent to the model | ✅ |
 | `/aispam on` | Turn the filter on for this chat | ✅ |
 | `/aispam off` | Turn the filter off for this chat | ✅ |
+| `/spam` | As a reply, delete a message the filter missed and remember its text | ✅ |
 
 `on`/`off` also accept `yes`/`no`. A bare `/aispam` reports status and lists the
 data sent to the model.
@@ -32,6 +33,27 @@ restriction and no reply. A deleted text message is mirrored to `MESSAGE_DUMP`
 with the probability, category, model version and the message text, which is the
 audit trail and the only feedback loop for tuning. A deleted picture is not
 mirrored.
+
+## Correcting The Filter
+
+The text of a deleted message (at most 1,000 characters; for a deleted picture only `[photo]`) is kept for 7 days
+with its moderation record. The log channel post shows it in a code block, so its links cannot be tapped, with two
+buttons:
+
+- **Not spam** marks the deletion as corrected, stops the filter from deleting that text again in this group, and
+  turns the button into **Repost**, which posts "<name> wrote:" and the text once, in its topic. A picture cannot
+  be reposted.
+- **Ban** bans the member for good.
+
+Without a log channel, or when the post was left out by the 10-a-minute limit, **Not spam** is on the `/history`
+page of the member. A button works only in the group's current log channel or in your private chat, and only for an
+admin who can restrict members, checked at the press. The first press decides; the next admin is told who did.
+
+`/spam`, sent as a reply by an admin who can restrict members, deletes the message (or its whole album), records it
+and marks its text as spam: with the filter on, the same text is then deleted at once, without asking the model.
+
+A mark is about **that text only** (at least 20 characters; upper and lower case, spacing and look-alike letters do
+not count, links do). It never exempts or condemns a person, is kept 90 days, and a group holds at most 500.
 
 ## Edits, Quotes And Albums
 
@@ -178,6 +200,7 @@ means "not checked", and antiflood still owns floods.
 | Command | Permissions |
 |---------|-------------|
 | `/aispam`, `/aispam on`, `/aispam off` | Admin only — requires `IsUserAdmin` |
+| `/spam` and the correction buttons | Admin with the right to restrict members, checked live |
 
 Enabling is refused, with a message explaining why, when the bot operator has
 not configured an API key or has switched the filter off globally — an admin is

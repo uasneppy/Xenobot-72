@@ -1751,6 +1751,8 @@ aispam_help_msg: |
 
   × /aispam <code>&lt;on/off&gt;</code>: Ativa ou desativa o filtro neste chat.
 
+  × /spam: Como resposta, apaga uma mensagem que o filtro deixou passar; com o filtro ligado, o mesmo texto passa a ser apagado na hora. Para admins que podem restringir membros.
+
 
   O filtro fica desativado em todos os chats até um administrador ativá-lo, e exige que o operador do bot tenha configurado uma chave de API.
 aispam_status_enabled: "O filtro de spam com IA está <b>ativado</b> neste chat."
@@ -4412,3 +4414,21 @@ why_more: "Registros mais antigos não aparecem."
 why_failed: "Não consegui ler seus registros agora. Tente em um minuto."
 help_module_name_history: "Histórico"
 history_help_msg: "<b>🗂 Histórico</b>\n\n<b>Comandos para todos</b>\n• /why — mostra no privado suas advertências, silenciamentos, expulsões e banimentos dos últimos 30 dias.\n\n<b>Comandos de admins</b>\n• /history <code>&lt;usuário&gt;</code> — envia no privado todos os registros de um membro; responda a ele ou informe um ID ou @usuário.\n\n<b>Notas</b>\nNenhum registro aparece no grupo. /why não cita nenhum admin."
+spam_btn_not_spam: "Não é spam"
+spam_btn_ban: "Banir"
+spam_btn_repost: "Repostar"
+spam_marked: "Marcado como não spam."
+spam_confirmed: "Marcado como spam."
+spam_mark_failed: "Corrigido, mas não consegui memorizar este texto."
+spam_banned: "Banido."
+spam_ban_failed: "Não consegui banir este membro. Use /ban no grupo."
+spam_reposted: "Repostado."
+spam_repost_failed: "Não consegui repostar a mensagem."
+spam_already_reposted: "Ela já foi repostada."
+spam_decided: "{name} já decidiu isto."
+spam_unavailable: "Isto não está disponível."
+spam_wrote: "{name} escreveu:"
+spam_a_member: "um membro"
+spam_usage: "Responda à mensagem de spam com /spam."
+spam_delete_failed: "Não consegui apagar essa mensagem."
+spam_cannot_target: "Não posso agir sobre mensagens desse remetente."
