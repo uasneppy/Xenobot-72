@@ -387,7 +387,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`modRemoveModerated`). A record of a deletion alone is written only for `first`, the album's first confirmed delete (the
   forward blocklist also latches per message or album, so another forward in the window has its own). `/report` keeps the
   album 48 h for the card's Delete, when the report arrives within the album's 10 minute life. Limits: an earlier album of a flood burst is found for 10 minutes only; a late item is
-  still seen by later watchers, and one holding a blocked word after a lock or AI removal can still punish once.
+  still seen by later watchers, and one holding a blocked word after a lock or AI removal can still punish once. A late item
+  the collector deleted is not deleted again by a later site in that update (`albumTaken`). Editing an album item more than 10
+  minutes after the album removes only that item.
 - Spam pictures (Phase 52, P52-03): with the AI spam filter on, `ai_spam_settings.delete_images` on (off by default) and
   `raidAIImageConfigured()` (`aispamPicturesOn`; a setting that cannot be read is off), the raid image check also judges the
   media of members who joined in the last 24 hours, whatever the raid AI trigger and the group's new-member window say (the

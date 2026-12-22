@@ -404,7 +404,7 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 
 		if len(floodCrc.messageIDs) <= 3 {
 			for _, i := range floodCrc.messageIDs {
-				recordError(floodDelete(b, msg, i), i)
+				recordError(floodDelete(b, ctx, msg, i), i)
 			}
 		} else {
 			sem := make(chan struct{}, maxConcurrentMsgDeletions)
@@ -419,7 +419,7 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 					defer func() { <-sem }()
 					defer error_handling.RecoverFromPanic("floodMsgDelete", "antiflood")
 
-					recordError(floodDelete(b, msg, messageId), messageId)
+					recordError(floodDelete(b, ctx, msg, messageId), messageId)
 				}(msgId)
 			}
 
@@ -430,7 +430,7 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 			log.Warnf("[Antiflood] Some flood messages could not be deleted (may be too old): %v", firstError)
 		}
 	} else {
-		_, _ = modDeleteItem(b, msg)
+		_, _ = modDeleteItem(b, ctx, msg)
 	}
 
 	p = escalate(tracing.UpdateContext(ctx), b, chatId, userId, "flood", p)
@@ -934,9 +934,9 @@ func LoadAntiflood(dispatcher *ext.Dispatcher) {
 
 // floodDelete deletes one message of a flood burst: msg, which made it, or an earlier one. An album,
 // of which the counter holds the first item only, goes whole.
-func floodDelete(b *gotgbot.Bot, msg *gotgbot.Message, messageID int64) error {
+func floodDelete(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message, messageID int64) error {
 	if messageID == msg.MessageId {
-		_, err := modDeleteItem(b, msg)
+		_, err := modDeleteItem(b, ctx, msg)
 		return err
 	}
 	chatID := msg.Chat.Id

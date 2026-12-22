@@ -251,6 +251,22 @@ func TestAlbumRemovedAsOne(t *testing.T) {
 		env.wantPunishments(t, "restrictChatMember")
 	})
 
+	t.Run("a late item under a lock or the blacklist is deleted by the collector alone", func(t *testing.T) {
+		env := newAlbumEnv(t, "none", "mute")
+		t.Cleanup(func() { db.DB.Where("chat_id = ?", env.group).Delete(&models.LockSettings{}) })
+		LoadLocks(env.dispatcher)
+		member := env.member()
+		if err := locks.UpdateLock(env.group, "photo", true); err != nil {
+			t.Fatalf("UpdateLock: %v", err)
+		}
+		first := env.album(member, "a1", 1)
+		late := env.photo(member, "a1", "spam")
+		env.process(late)
+		env.wantDeletes(t, late.Message.MessageId)
+		env.wantAlbumDeletes(t, first)
+		env.wantPunishments(t, "restrictChatMember")
+	})
+
 	t.Run("without Redis the one item goes as before", func(t *testing.T) {
 		env := newAlbumEnv(t, "none", "mute")
 		member := env.member()
@@ -271,7 +287,7 @@ func TestAlbumRemovedAsOne(t *testing.T) {
 			msg := env.photo(member, "a1", "").Message
 			msg.MessageId = int64(100 + i)
 			wg.Go(func() {
-				if first, err := modDeleteItem(env.bot, msg); err == nil && first {
+				if first, err := modDeleteItem(env.bot, nil, msg); err == nil && first {
 					firsts.Add(1)
 				}
 			})

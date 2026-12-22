@@ -507,7 +507,7 @@ func (moduleStruct) restHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		}
 
 		markUpdateModerated(ctx)
-		_, _ = modDeleteItem(b, msg)
+		_, _ = modDeleteItem(b, ctx, msg)
 		break
 	}
 
@@ -554,7 +554,7 @@ func (moduleStruct) permHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		}
 
 		markUpdateModerated(ctx)
-		_, _ = modDeleteItem(b, msg)
+		_, _ = modDeleteItem(b, ctx, msg)
 		break
 	}
 

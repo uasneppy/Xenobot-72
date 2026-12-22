@@ -165,10 +165,19 @@ func modAlbumRecordFirst(chatID int64, group string) bool {
 	return first
 }
 
-// modItem is the message a site decided to delete. senderID is 0 and group "" when unknown.
+// albumTakenKey marks an update whose message, a late album item, the collector already deleted.
+const albumTakenKey = "moderationAlbumTaken"
+
+func albumTaken(ctx *ext.Context) bool {
+	return ctx != nil && ctx.Data[albumTakenKey] == true
+}
+
+// modItem is the message a site decided to delete. senderID is 0 and group "" when unknown. taken says
+// the collector deleted it in this update, so no site deletes it, or its album, again.
 type modItem struct {
 	chatID, msgID, senderID int64
 	group                   string
+	taken                   bool
 }
 
 func modItemOf(msg *gotgbot.Message) modItem {
@@ -196,6 +205,9 @@ func modRemove(b *gotgbot.Bot, it modItem, single func() (bool, error), before f
 	alone := func() modRemoval {
 		confirmed, err := single()
 		return modRemoval{confirmed: confirmed, first: true, err: err}
+	}
+	if it.taken {
+		return modRemoval{confirmed: true, first: modAlbumRecordFirst(it.chatID, it.group)}
 	}
 	if it.group == "" {
 		return alone()
@@ -247,8 +259,10 @@ func modRemoveModerated(b *gotgbot.Bot, it modItem, single func() (bool, error))
 
 // modDeleteItem deletes a message a moderation rule judged, with its album. first says this call may
 // record the deletion (see modRemoval).
-func modDeleteItem(b *gotgbot.Bot, msg *gotgbot.Message) (first bool, err error) {
-	r := modRemoveModerated(b, modItemOf(msg), modDeleteSingle(b, msg.Chat.Id, msg.MessageId))
+func modDeleteItem(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message) (first bool, err error) {
+	it := modItemOf(msg)
+	it.taken = albumTaken(ctx)
+	r := modRemoveModerated(b, it, modDeleteSingle(b, msg.Chat.Id, msg.MessageId))
 	return r.first, r.err
 }
 
@@ -276,6 +290,8 @@ func (moduleStruct) albumCollector(b *gotgbot.Bot, ctx *ext.Context) (result err
 	if state == modAlbumLate {
 		if err := helpers.DeleteMessageWithErrorHandling(b, it.chatID, it.msgID); err != nil {
 			log.WithField("chat_id", it.chatID).Debugf("[Moderation] a late album item could not be deleted: %s", forwardBlockErrClass(err))
+		} else {
+			ctx.Data[albumTakenKey] = true // markUpdateModerated made the map
 		}
 	}
 	return result
