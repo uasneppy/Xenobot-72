@@ -1,8 +1,10 @@
 package modules
 
 import (
+	"cmp"
 	"context"
 	"html"
+	"slices"
 	"strings"
 	"time"
 
@@ -49,11 +51,22 @@ func whyRead(ctx context.Context, userID int64) (whyAnswer, error) {
 	a := whyAnswer{
 		titles: map[int64]string{}, clocks: map[int64]*time.Location{}, appeals: map[int64]string{}, now: time.Now(),
 	}
-	rows, err := modrecords.ListForMember(ctx, userID, a.now.Add(-whyWindow), whyActions, whyMaxRows+1, whyDeleteSources...)
+	rows, err := modrecords.ListForMember(ctx, userID, a.now.Add(-whyWindow), whyActions, whyMaxRows+1)
 	if err != nil {
 		return a, err
 	}
 	a.rows, a.more = rows[:min(len(rows), whyMaxRows)], len(rows) > whyMaxRows
+	// Deletions only fill what the punishments leave; one more is read to tell that some were left out.
+	room := whyMaxRows - len(a.rows)
+	deletions, err := modrecords.ListForMemberDeletions(ctx, userID, a.now.Add(-whyWindow), whyDeleteSources, room+1)
+	if err != nil {
+		return a, err
+	}
+	a.more = a.more || len(deletions) > room
+	a.rows = append(a.rows, deletions[:min(len(deletions), room)]...)
+	slices.SortStableFunc(a.rows, func(x, y modrecords.Record) int {
+		return cmp.Or(y.CreatedAt.Compare(x.CreatedAt), cmp.Compare(y.ID, x.ID))
+	})
 	for _, r := range a.rows {
 		if _, seen := a.clocks[r.ChatID]; !seen {
 			a.titles[r.ChatID] = chats.GetChatSettings(r.ChatID).ChatName
@@ -102,24 +115,41 @@ func whyRender(tr *i18n.Translator, a whyAnswer) (string, gotgbot.InlineKeyboard
 	more := settingsText(tr, "why_more")
 	room := historyMaxUnits - visibleUnits(title) - visibleUnits("\n\n"+more)
 
+	// Room goes to the punishments first, so a newer deletion never pushes one out of the message.
+	texts := make([]string, len(a.rows))
+	seen := map[int64]bool{}
+	cut := a.more
+	fit := func(deletions bool) {
+		for i, r := range a.rows {
+			if deletions != (r.Action == modrecords.ActionDelete) {
+				continue
+			}
+			text := a.entry(tr, r)
+			cost := visibleUnits("\n" + text)
+			if !seen[r.ChatID] {
+				cost += visibleUnits("\n\n<b>" + html.EscapeString(a.title(tr, r.ChatID)) + "</b>")
+			}
+			if cost > room {
+				cut = true
+				return
+			}
+			room -= cost
+			seen[r.ChatID], texts[i] = true, text
+		}
+	}
+	fit(false)
+	fit(true)
+
 	var order []int64
 	entries := map[int64][]string{}
-	cut := a.more
-	for _, r := range a.rows {
-		text := a.entry(tr, r)
-		cost := visibleUnits("\n" + text)
-		if _, seen := entries[r.ChatID]; !seen {
-			cost += visibleUnits("\n\n<b>" + html.EscapeString(a.title(tr, r.ChatID)) + "</b>")
+	for i, r := range a.rows {
+		if texts[i] == "" {
+			continue
 		}
-		if cost > room {
-			cut = true
-			break
-		}
-		room -= cost
-		if _, seen := entries[r.ChatID]; !seen {
+		if _, listed := entries[r.ChatID]; !listed {
 			order = append(order, r.ChatID)
 		}
-		entries[r.ChatID] = append(entries[r.ChatID], text)
+		entries[r.ChatID] = append(entries[r.ChatID], texts[i])
 	}
 
 	out := title

@@ -67,6 +67,29 @@ func TestNewcomerRuleHit(t *testing.T) {
 		{"insider", entity("mention", "@friend"), all, ""},
 		{"text mention", &gotgbot.Message{Chat: chat, Text: "x", Entities: []gotgbot.MessageEntity{{Type: "text_mention", Length: 1, User: &gotgbot.User{Id: 7}}}}, all, newcomerKindMentions},
 		{"links off", entity("url", "spam.example"), newcomers.Settings{NoForwards: true, NoMedia: true, NoMentions: true}, ""},
+		{"story", &gotgbot.Message{Chat: chat, Story: &gotgbot.Story{}}, all, newcomerKindForwards},
+		{"paid media", &gotgbot.Message{Chat: chat, PaidMedia: &gotgbot.PaidMediaInfo{}}, all, newcomerKindMedia},
+		{"live photo", &gotgbot.Message{Chat: chat, LivePhoto: &gotgbot.LivePhoto{}}, all, newcomerKindMedia},
+		{"link preview", &gotgbot.Message{Chat: chat, Text: "x", LinkPreviewOptions: &gotgbot.LinkPreviewOptions{Url: "https://x.example"}}, all, newcomerKindLinks},
+		{"preview off", &gotgbot.Message{Chat: chat, Text: "x", LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true}}, all, ""},
+		{"poll media", &gotgbot.Message{Chat: chat, Poll: &gotgbot.Poll{Media: &gotgbot.PollMedia{Video: &gotgbot.Video{}}}}, all, newcomerKindMedia},
+		{"poll option media", &gotgbot.Message{Chat: chat, Poll: &gotgbot.Poll{Options: []gotgbot.PollOption{{Media: &gotgbot.PollMedia{Sticker: &gotgbot.Sticker{}}}}}}, all, newcomerKindMedia},
+		{"poll link", &gotgbot.Message{Chat: chat, Poll: &gotgbot.Poll{Media: &gotgbot.PollMedia{Link: &gotgbot.Link{Url: "https://x.example"}}}}, all, newcomerKindLinks},
+		{"poll option link", &gotgbot.Message{Chat: chat, Poll: &gotgbot.Poll{Options: []gotgbot.PollOption{{Text: "go", TextEntities: []gotgbot.MessageEntity{{Type: "text_link", Length: 2, Url: "https://x.example"}}}}}}, all, newcomerKindLinks},
+		{"checklist link", &gotgbot.Message{Chat: chat, Checklist: &gotgbot.Checklist{Title: "t", Tasks: []gotgbot.ChecklistTask{{Text: "see t.me/abc"}}}}, all, newcomerKindLinks},
+		{"checklist mention", &gotgbot.Message{Chat: chat, Checklist: &gotgbot.Checklist{Title: "@stranger", TitleEntities: []gotgbot.MessageEntity{{Type: "mention", Length: 9}}}}, all, newcomerKindMentions},
+		{"rich link", rich(chat, gotgbot.RichBlockParagraph{Text: gotgbot.RichTextUrl{Text: gotgbot.RichTextString("x"), Url: "https://x.example"}}), all, newcomerKindLinks},
+		{"rich photo", rich(chat, gotgbot.RichBlockCollage{Blocks: gotgbot.RichBlockArray{gotgbot.RichBlockPhoto{}}}), all, newcomerKindMedia},
+		{"rich mention", rich(chat, gotgbot.RichBlockParagraph{Text: gotgbot.RichTextArray{gotgbot.RichTextMention{Text: gotgbot.RichTextString("@stranger"), Username: "stranger"}}}), all, newcomerKindMentions},
+		{"rich text mention", rich(chat, gotgbot.RichBlockParagraph{Text: gotgbot.RichTextTextMention{Text: gotgbot.RichTextString("x"), User: gotgbot.User{Id: 7}}}), all, newcomerKindMentions},
+		{"rich plain", rich(chat, gotgbot.RichBlockParagraph{Text: gotgbot.RichTextString("hello")}), all, ""},
+		{"external quote link", &gotgbot.Message{
+			Chat: chat, Text: "look", ExternalReply: &gotgbot.ExternalReplyInfo{Chat: &gotgbot.Chat{Id: -100900}},
+			Quote: &gotgbot.TextQuote{Text: "spam.example", Entities: []gotgbot.MessageEntity{{Type: "url", Length: 12}}},
+		}, newcomers.Settings{NoLinks: true}, newcomerKindLinks},
+		{"own quote link", &gotgbot.Message{
+			Chat: chat, Text: "look", Quote: &gotgbot.TextQuote{Text: "https://x.example"},
+		}, newcomers.Settings{NoLinks: true}, ""},
 		{"all off", &gotgbot.Message{Chat: chat, Photo: []gotgbot.PhotoSize{{}}, Caption: "t.me/a"}, newcomers.Settings{}, ""},
 	}
 	for _, c := range cases {
@@ -74,6 +97,10 @@ func TestNewcomerRuleHit(t *testing.T) {
 			t.Errorf("%s: hit = %q, want %q", c.name, got, c.want)
 		}
 	}
+}
+
+func rich(chat gotgbot.Chat, blocks ...gotgbot.RichBlock) *gotgbot.Message {
+	return &gotgbot.Message{Chat: chat, RichMessage: &gotgbot.RichMessage{Blocks: blocks}}
 }
 
 // newcomerRuleClient answers the member lookups the rule makes; the embedded client records all calls.
@@ -354,6 +381,20 @@ func TestNewcomerRuleSpares(t *testing.T) {
 	}
 	spared("approved", env.from(approved, linkMessage))
 
+	// A message another rule already acted on is left to it, by this rule and by the AI filter alike.
+	handled := env.from(newcomer, linkMessage)
+	ctx := ext.NewContext(env.bot, &gotgbot.Update{UpdateId: 1, Message: &handled}, nil)
+	if !newcomerWillRemove(env.bot, ctx) {
+		t.Fatal("a newcomer's link is not to be removed")
+	}
+	for name, mark := range map[string]func(*ext.Context){"forward blocklist": markUpdateUnclean, "removed": markUpdateModerated} {
+		ctx := ext.NewContext(env.bot, &gotgbot.Update{UpdateId: 1, Message: &handled}, nil)
+		mark(ctx)
+		if newcomerWillRemove(env.bot, ctx) {
+			t.Errorf("%s: the AI filter would skip a message the rule leaves", name)
+		}
+	}
+
 	spared("linked channel", env.from(newcomer, func(m *gotgbot.Message) {
 		linkMessage(m)
 		m.SenderChat, m.IsAutomaticForward = &env.linked, true
@@ -430,7 +471,8 @@ func TestNewcomerRuleAlbum(t *testing.T) {
 		env.deliver(msg, false)
 	}
 	env.deliver(msgs[1], false) // a redelivery
-	if got := env.deleted(); got < 4 || len(env.records()) != 1 || len(env.notices()) != 1 {
+	// Two items with the album call, the two that came after it one by one.
+	if got := env.deleted(); got != 4 || len(env.records()) != 1 || len(env.notices()) != 1 {
 		t.Fatalf("album: deleted %d, records %d, notices %d", got, len(env.records()), len(env.notices()))
 	}
 }
@@ -448,6 +490,104 @@ func TestNewcomerNoticeOncePerMember(t *testing.T) {
 		}
 		if env.deleted() != 3 || len(env.notices()) != 2 {
 			t.Errorf("%s: deleted %d, notices %d, want 3 and 2", name, env.deleted(), len(env.notices()))
+		}
+	}
+}
+
+// Two bot instances on one Redis, each given its own items of an album, record and notify once.
+func TestNewcomerTwoInstances(t *testing.T) {
+	server := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { _ = rdb.Close() })
+	mreqSwap(t, &modRedisClient, func() *redis.Client { return rdb })
+	first := newNewcomerRuleEnv(t)
+	second := *first
+	second.dispatcher = ext.NewDispatcher(&ext.DispatcherOpts{})
+	LoadBlacklists(second.dispatcher)
+	user := first.member(0)
+	for i := range 4 {
+		msg := first.from(user, func(m *gotgbot.Message) {
+			m.MediaGroupId, m.Caption = "newc-two", "t.me/spam"
+		})
+		if i%2 == 0 {
+			first.deliver(msg, false)
+		} else {
+			second.deliver(msg, false)
+		}
+	}
+	if len(first.records()) != 1 || len(first.notices()) != 1 {
+		t.Fatalf("records %d, notices %d, want one each", len(first.records()), len(first.notices()))
+	}
+}
+
+func TestNewcomerNoticeGroupCap(t *testing.T) {
+	server := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { _ = rdb.Close() })
+	for name, client := range map[string]*redis.Client{"redis": rdb, "no redis": nil} {
+		env := newNewcomerRuleEnv(t)
+		mreqSwap(t, &modRedisClient, func() *redis.Client { return client })
+		now := time.Unix(6000, 0)
+		mreqSwap(t, &newcomerNoticeNow, func() time.Time { return now })
+		for range 5 {
+			env.deliver(env.from(env.member(0), linkMessage), false)
+		}
+		if env.deleted() != 5 || len(env.records()) != 5 || len(env.notices()) != 3 {
+			t.Errorf("%s: deleted %d, records %d, notices %d, want 5, 5 and 3", name, env.deleted(), len(env.records()), len(env.notices()))
+		}
+		now = now.Add(time.Minute)
+		env.deliver(env.from(env.member(0), linkMessage), false)
+		if len(env.notices()) != 4 {
+			t.Errorf("%s: notices in the next minute = %d, want 4", name, len(env.notices()))
+		}
+	}
+}
+
+// Newcomer deletions fill /why only after the punishments.
+func TestNewcomerWhyKeepsPunishments(t *testing.T) {
+	withRealLocales(t)
+	chatID, userID := uniqueModuleChatID(), uniqueLinkOwnerID()
+	manualRecordsCleanup(t, chatID)
+	add := func(action, source, reason string) {
+		t.Helper()
+		if _, err := modrecords.Add(context.Background(), modrecords.Record{
+			ChatID: chatID, TargetID: userID, ActorKind: modrecords.ActorRule, Action: action, Source: source, Reason: reason,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(modrecords.ActionMute, modrecords.SourceFlood, "")
+	add(modrecords.ActionDelete, modrecords.SourceBlacklist, "")
+	for range 25 {
+		add(modrecords.ActionDelete, modrecords.SourceNewcomer, "")
+	}
+	why, err := whyRead(context.Background(), userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]int{}
+	for _, r := range why.rows {
+		counts[r.Source]++
+	}
+	if len(why.rows) != whyMaxRows || counts[modrecords.SourceFlood] != 1 || counts[modrecords.SourceBlacklist] != 0 || !why.more {
+		t.Fatalf("rows %d by source %v, more %v", len(why.rows), counts, why.more)
+	}
+
+	// Nor does the message's size limit drop a punishment for a newer deletion.
+	tr := i18n.MustNewTranslator("en")
+	answer := whyAnswer{titles: map[int64]string{}, clocks: map[int64]*time.Location{}, appeals: map[int64]string{}, now: time.Now()}
+	for i := range int64(20) {
+		r := modrecords.Record{ChatID: -i - 1, Action: modrecords.ActionDelete, Source: modrecords.SourceNewcomer, Reason: strings.Repeat("d", 500)}
+		if i >= 12 {
+			r.Action, r.Source, r.Reason = modrecords.ActionWarn, modrecords.SourceCommand, fmt.Sprintf("warned-%d ", i)+strings.Repeat("w", 500)
+		}
+		answer.titles[r.ChatID], answer.clocks[r.ChatID] = strings.Repeat("g", 250), time.UTC
+		answer.rows = append(answer.rows, r)
+	}
+	text, _ := whyRender(tr, answer)
+	for i := 12; i < 20; i++ {
+		if !strings.Contains(text, fmt.Sprintf("warned-%d", i)) {
+			t.Errorf("/why dropped warn %d for a deletion:\n%s", i, text)
 		}
 	}
 }

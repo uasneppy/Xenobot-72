@@ -4611,7 +4611,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   language, `historyPageSize` (8) records a page. The size is fixed and is the largest whose worst case stays within 3800
   UTF-16 units of visible text in every language; a longer label or name cut needs it measured again. Its `hist|v1` buttons (`c`, `t`, `o`) are unauthenticated: a press counts only in the
   presser's own private chat and repeats the live admin check before any read. `/why` (and `/start why`) shows the sender's
-  own warn, mute, kick and ban rows (and the newcomer rules' deletions, `whyDeleteSources`) of 30 days, without corrected ones, in private only: the newest `whyMaxRows` (20), with
+  own warn, mute, kick and ban rows of 30 days, then, in the room they leave, the newcomer rules' deletions (`whyDeleteSources`), without corrected ones, in private only: the newest `whyMaxRows` (20), with
   `why_more` when there are more, each naming its rule when `modLogRuleKeys` has the source (never staff or command rows). It names no admin, Staff Group, chat
   ID or other person, and a `staff` row has no reason.
 - `UpdateRecord` skips zero values. Use `UpdateRecordWithZeroValues` to write `false`/`0`/`""`. Both return
@@ -4685,9 +4685,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   earlier flood messages and the report card's Delete). `moderationHold` runs every parked offer, not only the last.
   A migrated group's settings and rows are deleted, not moved. Backup module `newcomers` carries the settings row only.
 - What newcomers cannot post (`modules/newcomer_rules.go`): `newcomerRuleHit` (links, forwards, media, mentions of
-  outsiders) on new messages and edits, in the blacklist's group right after it. A hit deletes the album and only that:
-  one `delete` record (source `newcomer`), one notice per member per 5 minutes (`xenobot:mod:newcnote:{<chat>}:<user>`,
-  else in memory; queued as `bot:punish_auto`), no punishment and no claim. Spared: Staff Groups, bots, `sender_chat`,
+  outsiders) on new messages and edits, in the blacklist's group right after it. A shared story is a forward; paid
+  media and live photos are media; polls, checklists and rich messages are read for all but forwards, so a new content
+  field of `gotgbot.Message` must be sorted into a rule. A hit deletes the album and only that: one `delete` record
+  (source `newcomer`), one notice per member per 5 minutes and 3 per group per minute (`aispamNoticeScript`,
+  `xenobot:mod:newcnote:{<chat>}:u:<user>` and `:m:<minute>`, else in memory; queued as `bot:punish_auto`), no
+  punishment and no claim. Spared: Staff Groups, bots, `sender_chat`,
   `memberDeletionExempt`, and any unreadable row or lookup. The blacklist, locks, antiflood and the forward blocklist go
   first. `newcomerWillRemove` keeps the AI filter and the picture switch (earlier groups) off a message the rule will
   delete, so it is not judged, counted as sent or recorded twice; the raid AI burst does not see it either.

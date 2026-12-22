@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -46,6 +47,8 @@ const (
 	newcomerVerdictKey      = "newcomer.verdict"
 
 	newcomerNoticeWindow = 5 * time.Minute
+	// newcomerNoticePerMinute caps one group's notices, so a wave of newcomers cannot flood the chat.
+	newcomerNoticePerMinute = 3
 	// newcomerNoticeMax bounds the notices remembered in this process while Redis cannot.
 	newcomerNoticeMax = 10_000
 )
@@ -74,42 +77,163 @@ func newcomerRuleHit(
 	return ""
 }
 
-// newcomerHasLink reports a link entity, a written link (t.me included) or a link button.
+// newcomerText is one written part of a message with its entities.
+type newcomerText struct {
+	text     string
+	entities []gotgbot.MessageEntity
+}
+
+// newcomerTexts are the parts a member writes links and mentions in.
+func newcomerTexts(msg *gotgbot.Message) []newcomerText {
+	texts := []newcomerText{{msg.Text, msg.Entities}, {msg.Caption, msg.CaptionEntities}}
+	if p := msg.Poll; p != nil {
+		texts = append(texts, newcomerText{p.Question, p.QuestionEntities},
+			newcomerText{p.Description, p.DescriptionEntities}, newcomerText{p.Explanation, p.ExplanationEntities})
+		for _, o := range p.Options {
+			texts = append(texts, newcomerText{o.Text, o.TextEntities})
+		}
+	}
+	if c := msg.Checklist; c != nil {
+		texts = append(texts, newcomerText{c.Title, c.TitleEntities})
+		for _, t := range c.Tasks {
+			texts = append(texts, newcomerText{t.Text, t.TextEntities})
+		}
+	}
+	return texts
+}
+
+// newcomerPollMedia are the attachments of a poll, its explanation and its options.
+func newcomerPollMedia(poll *gotgbot.Poll) []*gotgbot.PollMedia {
+	if poll == nil {
+		return nil
+	}
+	media := []*gotgbot.PollMedia{poll.Media, poll.ExplanationMedia}
+	for _, o := range poll.Options {
+		media = append(media, o.Media)
+	}
+	return slices.DeleteFunc(media, func(m *gotgbot.PollMedia) bool { return m == nil })
+}
+
+// newcomerRich is what the blocks of a rich message hold.
+type newcomerRich struct {
+	link, media bool
+	names       []string
+	users       []gotgbot.User
+}
+
+// newcomerRichOf walks a rich message in its wire form, where every block and every piece of text
+// names its type, so no kind of nesting is missed.
+func newcomerRichOf(msg *gotgbot.Message) (found newcomerRich) {
+	if msg.RichMessage == nil {
+		return found
+	}
+	raw, err := json.Marshal(msg.RichMessage)
+	if err != nil {
+		return found
+	}
+	var tree any
+	if json.Unmarshal(raw, &tree) != nil {
+		return found
+	}
+	var walk func(any)
+	walk = func(node any) {
+		switch v := node.(type) {
+		case string:
+			found.link = found.link || aispamURLPattern.MatchString(v)
+		case []any:
+			for _, child := range v {
+				walk(child)
+			}
+		case map[string]any:
+			if url, _ := v["url"].(string); url != "" {
+				found.link = true
+			}
+			switch v["type"] {
+			case "url":
+				found.link = true
+			case "mention":
+				if name, _ := v["username"].(string); name != "" {
+					found.names = append(found.names, strings.TrimPrefix(name, "@"))
+				}
+			case "text_mention":
+				if u, ok := v["user"].(map[string]any); ok {
+					if id, ok := u["id"].(float64); ok {
+						found.users = append(found.users, gotgbot.User{Id: int64(id)})
+					}
+				}
+			case "photo", "video", "animation", "audio", "voice_note", "document":
+				found.media = true
+			}
+			for _, child := range v {
+				walk(child)
+			}
+		}
+	}
+	walk(tree)
+	return found
+}
+
+func newcomerLinkEntity(entities []gotgbot.MessageEntity) bool {
+	return slices.ContainsFunc(entities, func(e gotgbot.MessageEntity) bool {
+		return e.Type == "url" || e.Type == "text_link" || e.Url != ""
+	})
+}
+
+// newcomerHasLink reports a written link (t.me included) or link entity, in the message or in what
+// it quotes from another chat, and a link button, link preview or linked attachment.
 func newcomerHasLink(msg *gotgbot.Message, view moderationView) bool {
-	if hasURLEntity(msg) || aispamURLPattern.MatchString(view.Own) {
+	if aispamURLPattern.MatchString(view.Own) || aispamURLPattern.MatchString(view.QuotedExternal) {
 		return true
 	}
-	if msg.ReplyMarkup == nil {
-		return false
+	if view.QuotedExternal != "" && msg.Quote != nil && newcomerLinkEntity(msg.Quote.Entities) {
+		return true
 	}
-	for _, row := range msg.ReplyMarkup.InlineKeyboard {
-		for _, button := range row {
-			if button.Url != "" {
+	for _, t := range newcomerTexts(msg) {
+		if newcomerLinkEntity(t.entities) || aispamURLPattern.MatchString(t.text) {
+			return true
+		}
+	}
+	if o := msg.LinkPreviewOptions; o != nil && !o.IsDisabled && o.Url != "" {
+		return true
+	}
+	if slices.ContainsFunc(newcomerPollMedia(msg.Poll), func(m *gotgbot.PollMedia) bool { return m.Link != nil }) {
+		return true
+	}
+	if msg.ReplyMarkup != nil {
+		for _, row := range msg.ReplyMarkup.InlineKeyboard {
+			if slices.ContainsFunc(row, func(button gotgbot.InlineKeyboardButton) bool { return button.Url != "" }) {
 				return true
 			}
 		}
 	}
-	return false
+	return newcomerRichOf(msg).link
 }
 
-// newcomerIsForward reports a forward, or a quote from another chat. A reply across the topics of
-// one forum is not one.
+// newcomerIsForward reports a forward, a shared story, or a quote from another chat. A reply across
+// the topics of one forum is not one.
 func newcomerIsForward(msg *gotgbot.Message) bool {
 	reply := msg.ExternalReply
-	return msg.ForwardOrigin != nil || (reply != nil && (reply.Chat == nil || reply.Chat.Id != msg.Chat.Id))
+	return msg.ForwardOrigin != nil || msg.Story != nil ||
+		(reply != nil && (reply.Chat == nil || reply.Chat.Id != msg.Chat.Id))
 }
 
 func newcomerHasMedia(msg *gotgbot.Message) bool {
-	return len(msg.Photo) > 0 || msg.Video != nil || msg.Animation != nil || msg.Document != nil ||
-		msg.Audio != nil || msg.Voice != nil || msg.VideoNote != nil || msg.Sticker != nil
+	attached := len(msg.Photo) > 0 || msg.Video != nil || msg.Animation != nil || msg.Document != nil ||
+		msg.Audio != nil || msg.Voice != nil || msg.VideoNote != nil || msg.Sticker != nil ||
+		msg.PaidMedia != nil || msg.LivePhoto != nil
+	inPoll := func(m *gotgbot.PollMedia) bool {
+		return len(m.Photo) > 0 || m.Video != nil || m.Animation != nil || m.Document != nil ||
+			m.Audio != nil || m.Sticker != nil || m.LivePhoto != nil
+	}
+	return attached || slices.ContainsFunc(newcomerPollMedia(msg.Poll), inPoll) || newcomerRichOf(msg).media
 }
 
 func newcomerMentions(msg *gotgbot.Message, outsider func(string, *gotgbot.User) bool) bool {
-	check := func(text string, entities []gotgbot.MessageEntity) bool {
-		for _, e := range entities {
+	for _, t := range newcomerTexts(msg) {
+		for _, e := range t.entities {
 			switch {
 			case e.Type == "mention":
-				name := strings.TrimPrefix(extractEntityText(text, e.Offset, e.Length), "@")
+				name := strings.TrimPrefix(extractEntityText(t.text, e.Offset, e.Length), "@")
 				if name != "" && outsider(name, nil) {
 					return true
 				}
@@ -119,9 +243,10 @@ func newcomerMentions(msg *gotgbot.Message, outsider func(string, *gotgbot.User)
 				}
 			}
 		}
-		return false
 	}
-	return check(msg.Text, msg.Entities) || check(msg.Caption, msg.CaptionEntities)
+	rich := newcomerRichOf(msg)
+	return slices.ContainsFunc(rich.names, func(name string) bool { return outsider(name, nil) }) ||
+		slices.ContainsFunc(rich.users, func(u gotgbot.User) bool { return outsider("", &u) })
 }
 
 // newcomerOutsider reports whether the mentioned name or user is someone the bot has not seen in
@@ -219,8 +344,12 @@ func newcomerMemo(ctx *ext.Context, key string, value any) {
 }
 
 // newcomerVerdict names the rule the update's message breaks and its sender is bound by, "" for
-// none. It is asked once per update.
+// none, and "" for a message the blacklist, a lock or antiflood is removing or the forward blocklist
+// acted on: that one is theirs. The rest is asked once per update.
 func newcomerVerdict(b *gotgbot.Bot, ctx *ext.Context) string {
+	if acted, _ := ctx.Data[updateUncleanKey].(bool); acted || updateRemovedByModeration(ctx) {
+		return ""
+	}
 	if kind, ok := ctx.Data[newcomerVerdictKey].(string); ok {
 		return kind
 	}
@@ -280,11 +409,6 @@ func (moduleStruct) newcomerWatcher(b *gotgbot.Bot, ctx *ext.Context) (result er
 	result = ext.ContinueGroups
 	defer error_handling.RecoverFromPanic("newcomerWatcher", "Newcomers")
 
-	// A message the blacklist, a lock or antiflood is removing, or the forward blocklist acted on,
-	// is theirs.
-	if acted, _ := ctx.Data[updateUncleanKey].(bool); acted || updateRemovedByModeration(ctx) {
-		return result
-	}
 	kind := newcomerVerdict(b, ctx)
 	if kind == "" {
 		return result
@@ -342,26 +466,36 @@ func newcomerNotice(b *gotgbot.Bot, msg *gotgbot.Message, member *gotgbot.User, 
 	scheduleBotMessage(sent, deletion.KindBotAuto)
 }
 
+// newcomerNoticeNow dates the group's minute. A variable only so a test can stand it still.
+var newcomerNoticeNow = time.Now
+
+// newcomerNotices limits the notices in this process while Redis cannot.
 var newcomerNotices = struct {
 	sync.Mutex
-	until map[[2]int64]time.Time
-}{until: map[[2]int64]time.Time{}}
+	until  map[[2]int64]time.Time // a member's window
+	minute int64
+	sent   map[int64]int // a group's notices of that minute
+}{until: map[[2]int64]time.Time{}, sent: map[int64]int{}}
 
-// newcomerNoticeAllow takes the member's one notice of the window, in Redis, or in this process
-// while Redis cannot answer. A full table allows none.
+// newcomerNoticeAllow takes the member's one notice of the window and one of the group's of the
+// minute, with the AI spam notice's script, or in this process while Redis cannot answer.
 func newcomerNoticeAllow(chatID, userID int64) bool {
+	now := newcomerNoticeNow()
+	minute := now.Unix() / 60
 	if client := modRedisClient(); client != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
 		defer cancel()
-		key := "xenobot:mod:newcnote:{" + strconv.FormatInt(chatID, 10) + "}:" + strconv.FormatInt(userID, 10)
-		first, err := client.SetNX(ctx, key, "1", newcomerNoticeWindow).Result()
+		prefix := "xenobot:mod:newcnote:{" + strconv.FormatInt(chatID, 10) + "}:"
+		allowed, err := aispamNoticeScript.Run(ctx, client,
+			[]string{prefix + "u:" + strconv.FormatInt(userID, 10), prefix + "m:" + strconv.FormatInt(minute, 10)},
+			int64(newcomerNoticeWindow/time.Second), newcomerNoticePerMinute, 120).Int64()
 		if err == nil {
-			return first
+			return allowed == 1
 		}
 	}
 	newcomerNotices.Lock()
 	defer newcomerNotices.Unlock()
-	key, now := [2]int64{chatID, userID}, time.Now()
+	key := [2]int64{chatID, userID}
 	if now.Before(newcomerNotices.until[key]) {
 		return false
 	}
@@ -376,5 +510,10 @@ func newcomerNoticeAllow(chatID, userID int64) bool {
 		}
 	}
 	newcomerNotices.until[key] = now.Add(newcomerNoticeWindow)
-	return true
+	if newcomerNotices.minute != minute {
+		newcomerNotices.minute = minute
+		clear(newcomerNotices.sent)
+	}
+	newcomerNotices.sent[chatID]++
+	return newcomerNotices.sent[chatID] <= newcomerNoticePerMinute
 }

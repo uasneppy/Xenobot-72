@@ -210,6 +210,18 @@ func TestModRecordLists(t *testing.T) {
 		}
 	}
 
+	// The deletions asked for are those of the named sources alone.
+	sole := newUser()
+	wanted := record(chat, sole, ActionDelete, now.Add(-time.Hour))
+	wanted.Source = SourceNewcomer
+	newcomerID := add(t, wanted)
+	add(t, record(chat, sole, ActionDelete, now))
+	add(t, record(chat, sole, ActionWarn, now))
+	deletions, err := ListForMemberDeletions(ctx, sole, time.Time{}, []string{SourceNewcomer}, 10)
+	if got := ids(t, deletions, err); !slices.Equal(got, []int64{newcomerID}) {
+		t.Errorf("ListForMemberDeletions = %v, want %v", got, []int64{newcomerID})
+	}
+
 	// Rows of one instant: the one stored later comes first.
 	tied := newUser()
 	first := add(t, record(chat, tied, ActionWarn, now))
