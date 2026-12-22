@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
@@ -153,18 +154,6 @@ func chatMergeRanked(words string, docs []string, embeddings []models.Vector, qu
 	return order
 }
 
-// chatRecallWords is a chunk's text without the speaker label of each line: a name that opens a
-// line says who wrote it, and would match every message of a member who is only mentioned.
-func chatRecallWords(text string) string {
-	lines := strings.Split(text, "\n")
-	for i, line := range lines {
-		if _, said, ok := strings.Cut(line, ": "); ok {
-			lines[i] = said
-		}
-	}
-	return strings.Join(lines, "\n")
-}
-
 // chatRecallForReply returns the texts of the recall chunks nearest in meaning or sharing words with
 // words (see chatMergeRanked), oldest first. Chunks overlapping the shown transcript or ambient lines
 // are dropped.
@@ -178,10 +167,8 @@ func chatRecallForReply(ctx context.Context, chatID int64, words string, query [
 	docs := make([]string, len(rows))
 	embeddings := make([]models.Vector, len(rows))
 	for i, c := range rows {
-		embeddings[i] = c.Embedding
-		if words != "" {
-			docs[i] = chatRecallWords(c.Text)
-		}
+		// The speaker labels stay: a question about what somebody said finds their lines.
+		docs[i], embeddings[i] = c.Text, c.Embedding
 	}
 	picked := chatMergeRanked(words, docs, embeddings, query, chatRecallMaxHits)
 	sort.SliceStable(picked, func(i, j int) bool { return rows[picked[i]].FirstMsgID < rows[picked[j]].FirstMsgID })
@@ -213,8 +200,22 @@ func chatKnowledgeForReply(ctx context.Context, chatID int64, words string, quer
 	return texts
 }
 
-// chatRecallBotNames are the built-in names a member may call the bot by.
-const chatRecallBotNames = "Xenobot Ксенобот Кзенобот Ксеноботе Кзеноботе Ксеноботик"
+// chatRecallBotNames are the starts of the built-in names a member may call the bot by, every case
+// form included.
+var chatRecallBotNames = []string{"xenobot", "ксенобот", "кзенобот"}
+
+// chatRecallNamesBot reports whether a word of the member's text is the bot's name: a built-in one,
+// or one of own, the stems of the bot's first name and the group's extra names.
+func chatRecallNamesBot(word string, own []string) bool {
+	bare := strings.ToLower(strings.TrimFunc(word, func(r rune) bool { return !unicode.IsLetter(r) }))
+	for _, name := range chatRecallBotNames {
+		if strings.HasPrefix(bare, name) {
+			return true
+		}
+	}
+	tokens := wordrank.Tokens(word)
+	return len(tokens) > 0 && slices.Contains(own, tokens[0])
+}
 
 // chatRecallQueryWords is the member's text as searched by words: without the bot's own names, which
 // say nothing about what is asked. A turn that is only a media label has nothing to search.
@@ -222,18 +223,17 @@ func chatRecallQueryWords(ctx context.Context, job *chatJob) string {
 	if !job.hasText {
 		return ""
 	}
-	names := chatRecallBotNames
+	var names []string
 	if job.bot != nil {
-		names += " " + job.bot.FirstName
+		names = append(names, job.bot.FirstName)
 	}
 	if pres, err := chatJobPresence(ctx, job); err == nil {
-		names += " " + strings.Join(pres.BotNameList(), " ")
+		names = append(names, pres.BotNameList()...)
 	}
-	own := wordrank.Tokens(names)
-	kept := slices.DeleteFunc(strings.Fields(job.turn.Text), func(word string) bool {
-		tokens := wordrank.Tokens(word)
-		return len(tokens) > 0 && slices.Contains(own, tokens[0])
-	})
+	// A built-in name is matched by its start alone: its short stem would swallow other names.
+	names = slices.DeleteFunc(names, func(name string) bool { return chatRecallNamesBot(name, nil) })
+	own := wordrank.Tokens(strings.Join(names, " "))
+	kept := slices.DeleteFunc(strings.Fields(job.turn.Text), func(word string) bool { return chatRecallNamesBot(word, own) })
 	return strings.Join(kept, " ")
 }
 

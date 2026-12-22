@@ -4,8 +4,10 @@
 package wordrank
 
 import (
+	"bytes"
 	"math"
 	"slices"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -13,53 +15,75 @@ import (
 const (
 	minRunes  = 3
 	stemRunes = 5
-	// Two long words whose stems differ only by up to stemSlack trailing runes are one word.
-	stemSlack = 2
-	k1        = 1.2
-	lengthW   = 0.75
+	// Two Cyrillic words are also one when a stem of at least slackRunes runes starts the other,
+	// at most stemSlack runes shorter, and the whole words part only in their last stemSlack runes.
+	stemSlack  = 2
+	slackRunes = 6
+	k1         = 1.2
+	lengthW    = 0.75
 	// A query word is rare when at most max(rareDocs, rarePercent of the documents) hold it.
 	rareDocs    = 2
 	rarePercent = 2
 )
 
-// Tokens splits s into words of letters and digits: lower case, at least 3 runes, and a word of
-// more than 5 runes cut to its first max(5, length-3). A token with a digit (a number, a code) is
-// never cut.
+// Tokens splits s into words of letters and digits: lower case, at least 3 runes, apostrophes
+// between letters dropped, and a word of more than 5 runes cut to its first max(5, length-3). A stem
+// of at most 5 runes then loses a trailing Cyrillic vowel, й or ь while 3 runes remain, so that
+// short names match across cases. A token with a digit (a number, a code) is never cut.
 func Tokens(s string) []string {
 	var out []string
-	eachToken(s, make([]byte, 0, 64), func(tok []byte) { out = append(out, string(tok)) })
+	eachToken(s, make([]byte, 0, 64), func(_, stem []byte) { out = append(out, string(stem)) })
 	return out
 }
 
-// eachToken calls fn with every token of s. The token lives in buf and is only valid during the
-// call, so a caller that only looks it up allocates nothing.
-func eachToken(s string, buf []byte, fn func(tok []byte)) {
+// eachToken calls fn with every token of s: the whole word and its stem. Both live in buf and are
+// only valid during the call, so a caller that only looks them up allocates nothing.
+func eachToken(s string, buf []byte, fn func(word, stem []byte)) {
 	buf = buf[:0]
 	runes, digit := 0, false
+	var last rune
 	// ends and five remember byte lengths of the token, to stem it without a second pass.
 	var ends [3]int
 	var five int
 	flush := func() {
 		if runes >= minRunes {
-			tok := buf
-			if runes > stemRunes && !digit {
-				if runes-3 > stemRunes {
-					tok = buf[:ends[runes%3]]
+			stem, n := buf, runes
+			if n > stemRunes && !digit {
+				if n-3 > stemRunes {
+					stem, n = buf[:ends[n%3]], n-3
 				} else {
-					tok = buf[:five]
+					stem, n = buf[:five], stemRunes
 				}
 			}
-			fn(tok)
+			if n <= stemRunes && n > minRunes && !digit {
+				if end, size := utf8.DecodeLastRune(stem); softEnding(end) {
+					stem = stem[:len(stem)-size]
+				}
+			}
+			fn(buf, stem)
 		}
 		buf, runes, digit = buf[:0], 0, false
 	}
-	for _, r := range s {
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		i += size
+		if apostrophe(r) {
+			next, _ := utf8.DecodeRuneInString(s[i:])
+			switch {
+			case runes == 0 || !unicode.IsLetter(last) || !unicode.IsLetter(next) || apostrophe(next):
+				flush()
+			case possessive(last, s[i:]):
+				flush()
+				i++
+			}
+			continue
+		}
 		r, part, isDigit := class(r)
 		if !part {
 			flush()
 			continue
 		}
-		digit = digit || isDigit
+		digit, last = digit || isDigit, r
 		// ends[i%3] holds the length before rune i, so at the end ends[runes%3] is the length
 		// without the last 3 runes.
 		ends[runes%3] = len(buf)
@@ -71,6 +95,23 @@ func eachToken(s string, buf []byte, fn func(tok []byte)) {
 	}
 	flush()
 }
+
+// apostrophe reports whether r is one of the ways an apostrophe is typed (U+02BC is a letter to
+// Unicode, so it is named here before the letters are).
+func apostrophe(r rune) bool { return r == '\'' || r == '’' || r == 'ʼ' }
+
+// possessive reports whether rest, which follows an apostrophe after last, is the English "'s" that
+// ends a word: it is dropped whole, so that "John's" still reads "john".
+func possessive(last rune, rest string) bool {
+	if last >= 0x250 || (rest[0] != 's' && rest[0] != 'S') {
+		return false
+	}
+	after, _ := utf8.DecodeRuneInString(rest[1:])
+	return !unicode.IsLetter(after) && !unicode.IsNumber(after)
+}
+
+// softEnding reports a letter that Ukrainian and Russian case endings change: a vowel, й or ь.
+func softEnding(r rune) bool { return strings.ContainsRune("аеєиіїоуюяыэёйь", r) }
 
 // class lower-cases r and says whether it belongs to a word and whether it is a digit. ASCII and
 // the basic Cyrillic letters are read without the Unicode tables: they are most of every text.
@@ -113,56 +154,74 @@ type docStat struct {
 	counts []int
 }
 
-// termSet holds the query's stems, numbered in full, and their shortened forms in short.
-type termSet struct{ full, short map[string]int }
+// termSet holds the query's stems, numbered, and the long Cyrillic ones with their words.
+type termSet struct {
+	full map[string]int
+	long []longTerm
+}
+
+type longTerm struct {
+	term       int
+	word, stem []byte
+}
 
 func queryTerms(query string) termSet {
-	set := termSet{full: map[string]int{}, short: map[string]int{}}
-	for _, tok := range Tokens(query) {
-		if _, skip := common[tok]; skip {
-			continue
+	set := termSet{full: map[string]int{}}
+	eachToken(query, make([]byte, 0, 64), func(word, stem []byte) {
+		if _, skip := common[string(word)]; skip {
+			return
 		}
-		if _, ok := set.full[tok]; ok {
-			continue
+		if _, ok := set.full[string(stem)]; ok {
+			return
 		}
 		term := len(set.full)
-		set.full[tok] = term
-		for cut, i := []byte(tok), 0; i < stemSlack; i++ {
-			if cut = shorten(cut); cut == nil {
-				break
-			}
-			set.short[string(cut)] = term
+		set.full[string(stem)] = term
+		if longCyrillic(stem) {
+			set.long = append(set.long, longTerm{term: term, word: slices.Clone(word), stem: slices.Clone(stem)})
 		}
-	}
+	})
 	return set
 }
 
-// shorten drops the last rune of a stem, or returns nil when fewer than stemRunes would be left.
-func shorten(tok []byte) []byte {
-	_, size := utf8.DecodeLastRune(tok)
-	if tok = tok[:len(tok)-size]; utf8.RuneCount(tok) < stemRunes {
-		return nil
-	}
-	return tok
+func longCyrillic(stem []byte) bool {
+	first, _ := utf8.DecodeRune(stem)
+	return unicode.Is(unicode.Cyrillic, first) && utf8.RuneCount(stem) >= slackRunes
 }
 
-// find returns the query term a document's token stands for.
-func (set termSet) find(tok []byte) (int, bool) {
-	if term, ok := set.full[string(tok)]; ok {
+// find returns the query term a document's word stands for.
+func (set termSet) find(word, stem []byte) (int, bool) {
+	if term, ok := set.full[string(stem)]; ok {
 		return term, true
 	}
-	if term, ok := set.short[string(tok)]; ok {
-		return term, true
+	if len(set.long) == 0 || len(stem) < 2*slackRunes || !longCyrillic(stem) {
+		return 0, false
 	}
-	for i := 0; i < stemSlack; i++ {
-		if tok = shorten(tok); tok == nil {
-			break
+	for _, t := range set.long {
+		short, long := t.stem, stem
+		if len(short) > len(long) {
+			short, long = long, short
 		}
-		if term, ok := set.full[string(tok)]; ok {
-			return term, true
+		if bytes.HasPrefix(long, short) && utf8.RuneCount(long)-utf8.RuneCount(short) <= stemSlack &&
+			commonRunes(t.word, word) >= min(utf8.RuneCount(t.word), utf8.RuneCount(word))-stemSlack {
+			return t.term, true
 		}
 	}
 	return 0, false
+}
+
+// commonRunes counts the runes a and b start with alike.
+func commonRunes(a, b []byte) int {
+	n := 0
+	for len(a) > 0 && len(b) > 0 {
+		r, size := utf8.DecodeRune(a)
+		other, _ := utf8.DecodeRune(b)
+		if r != other {
+			break
+		}
+		a, b = a[size:], b[size:]
+		n++
+	}
+	return n
 }
 
 // Rank scores docs against query by BM25 over Tokens, best first (ties in document order).
@@ -182,9 +241,9 @@ func Rank(query string, docs []string) []Hit {
 	for i, doc := range docs {
 		length := 0
 		var counts []int
-		eachToken(doc, buf, func(tok []byte) {
+		eachToken(doc, buf, func(word, stem []byte) {
 			length++
-			term, ok := terms.find(tok)
+			term, ok := terms.find(word, stem)
 			if !ok {
 				return
 			}

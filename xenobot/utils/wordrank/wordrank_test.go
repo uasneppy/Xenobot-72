@@ -57,17 +57,64 @@ func TestRankEndings(t *testing.T) {
 }
 
 // Small talk shares words with old messages in every group, a tiny one included: it must find nothing.
+// Every phrase is also a document, so any word of it that is missing from the common list matches.
 func TestRankSmallTalkFindsNothing(t *testing.T) {
-	docs := []string{
+	phrases := []string{
 		"Дякую, добре, так і зробимо", "thanks, good, ok then", "привіт всім, як справи?",
 		"спасибо, хорошо", "добрий ранок, дякуємо", "what is that, please tell me",
-	}
-	for _, query := range []string{
 		"Дякую, добре", "thanks, that is good!", "Привіт! Як справи?", "спасибо большое", "Доброго ранку всім",
 		"what do you think about this?", "gracias, muy bien", "добре, дуже дякую",
-	} {
-		if got := Rank(query, docs); len(got) != 0 {
+		"нічого страшного", "мені здається це жарт", "потім напишу", "ну що, як робота?", "пішли гуляти", "смачно!",
+		"тільки після обіду, тобто завжди", "вообще ничего, только потом", "кажется, это шутка",
+		"because only after something, never before", "I don't know, we're going now", "it's always like that",
+		// Ten more.
+		"ну не знаю, подивимось", "я вже вдома, скоро буду", "та ладно, не переживай", "всім гарних вихідних!",
+		"давайте завтра поговоримо", "ребята, кто сегодня идет?", "сейчас гляну и напишу", "see you later, take care",
+		"can anyone help me with this?", "that's so funny, I can't even", "no sé, creo que sí", "je ne sais pas du tout",
+	}
+	for _, query := range phrases {
+		if got := Rank(query, phrases); len(got) != 0 {
 			t.Errorf("Rank(%q) = %+v, want no hit", query, got)
+		}
+	}
+}
+
+// Short Ukrainian and Russian names must match across cases, and look-alike words must not.
+func TestRankNameForms(t *testing.T) {
+	for _, tc := range []struct {
+		query, doc string
+		want       bool
+	}{
+		{"Олена", "бачив Олену", true},
+		{"Олену", "гуляли з Оленою", true},
+		{"Оленою", "Олена прийшла", true},
+		{"Іван", "подзвони Івана", true},
+		{"Івана", "поїхали з Іваном", true},
+		{"Марк", "кіт у Марка", true},
+		{"Иван", "встретил Ивана", true},
+		// 3 runes are too short to lose the vowel: these stay apart.
+		{"Оля", "привітай Олю", false},
+		{"кіт", "ходили в кіно", false},
+		{"Іван", "прийшла Іванка", false},
+		// Apostrophes are part of the word, however they are typed.
+		{"пам'ять", "пам’ять підводить", true},
+		{"пам’ять", "памʼять", true},
+		{"м'яч", "мʼяч у дворі", true},
+		{"Alice", "Alice's bike", true},
+		{"John", "John's bike", true},
+		// Long words leave stems of different lengths.
+		{"Квітослави", "бачили Квітославою", true},
+		{"Квітославами", "бачили Квітославою", true},
+		{"перевірка", "перед перевіркою", true},
+		{"перевірка", "прийшов перевізник", false},
+		{"station", "old statistics", false},
+		{"computer", "compulsory reading", false},
+		// A common word is one only as typed: a word that merely shares its stem is not.
+		{"вечірка", "буде вечірка", true},
+		{"добрива", "купив добрива", true},
+	} {
+		if got := len(Rank(tc.query, []string{tc.doc})) > 0; got != tc.want {
+			t.Errorf("Rank(%q, %q) matched = %v, want %v", tc.query, tc.doc, got, tc.want)
 		}
 	}
 }

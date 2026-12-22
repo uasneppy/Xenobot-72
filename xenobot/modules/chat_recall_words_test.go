@@ -11,6 +11,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/knowledgebase"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 )
 
@@ -19,11 +20,11 @@ func TestRecallWordsAndMeaning(t *testing.T) {
 	ctx := context.Background()
 	query := recallVec(1, 0)
 
-	insertRecallChunk(t, env.chatID, 10, []int64{10}, "Зоряна: дякую, добре", recallVec(1, 0))       // meaning 1.0
-	insertRecallChunk(t, env.chatID, 20, []int64{20}, "Alice: the plan is on", recallVec(4, 3))      // 0.8
-	insertRecallChunk(t, env.chatID, 30, []int64{30}, "Bob: maybe the plan", recallVec(1, 1))        // 0.707
-	insertRecallChunk(t, env.chatID, 40, []int64{40}, "Carol: we met Квітославою", recallVec(0, 1))  // words only
-	insertRecallChunk(t, env.chatID, 50, []int64{50}, "Dan: gate 067-123-45-67", nil)                // no embedding
+	insertRecallChunk(t, env.chatID, 10, []int64{10}, "Зоряна: дякую, добре", recallVec(1, 0))      // meaning 1.0
+	insertRecallChunk(t, env.chatID, 20, []int64{20}, "Alice: the plan is on", recallVec(4, 3))     // 0.8
+	insertRecallChunk(t, env.chatID, 30, []int64{30}, "Bob: maybe the plan", recallVec(1, 1))       // 0.707
+	insertRecallChunk(t, env.chatID, 40, []int64{40}, "Carol: we met Квітославою", recallVec(0, 1)) // words only
+	insertRecallChunk(t, env.chatID, 50, []int64{50}, "Dan: gate 067-123-45-67", nil)               // no embedding
 	insertRecallChunk(t, env.chatID, 60, []int64{60}, "Квітослава: unrelated chatter", recallVec(0, 1))
 
 	recallFor := func(words string, vec []float32, shown map[int64]bool) []string {
@@ -36,12 +37,17 @@ func TestRecallWordsAndMeaning(t *testing.T) {
 		}
 	}
 
-	// A rare name in another case ending is pulled in: it takes the place of the weakest meaning
-	// hit, and the chunk whose speaker label alone carries the name is not a match.
+	// A rare name in another case ending is found, in the speaker label or in the text. With meaning
+	// hits beside it the best word hit takes a place.
 	got := recallFor("що там Квітослави?", query, nil)
-	want := []string{"Зоряна: дякую, добре", "Alice: the plan is on", "Carol: we met Квітославою"}
+	want := []string{"Зоряна: дякую, добре", "Alice: the plan is on", "Квітослава: unrelated chatter"}
 	if !slices.Equal(got, want) {
 		t.Errorf("rare name: %v, want %v", got, want)
+	}
+	got = recallFor("що там Квітослави?", nil, nil)
+	want = []string{"Carol: we met Квітославою", "Квітослава: unrelated chatter"}
+	if !slices.Equal(got, want) {
+		t.Errorf("rare name by words alone: %v, want %v", got, want)
 	}
 
 	// With no embedding word search answers alone, an unembedded chunk included.
@@ -55,11 +61,36 @@ func TestRecallWordsAndMeaning(t *testing.T) {
 	if got := recallFor("067", nil, map[int64]bool{50: true}); len(got) != 0 {
 		t.Errorf("shown chunk: %v", got)
 	}
+}
 
-	// A chunk both rankings name outranks one only the meaning names.
-	got = recallFor("the plan for bob", query, nil)
-	if !slices.Contains(got, "Bob: maybe the plan") || len(got) != 3 {
-		t.Errorf("merged: %v", got)
+// A chunk both rankings name overtakes chunks only the meaning names.
+func TestChatMergeRanked(t *testing.T) {
+	docs := []string{"alpha", "beta", "gamma", "quokka", "narwhal"}
+	embeddings := []models.Vector{recallVec(1, 0), recallVec(9, 1), recallVec(4, 3), recallVec(1, 1), recallVec(0, 1)}
+	for name, tc := range map[string]struct {
+		words string
+		query []float32
+		want  []int
+	}{
+		"meaning alone":              {"", recallVec(1, 0), []int{0, 1, 2}},
+		"fourth displaces the third": {"quokka", recallVec(1, 0), []int{3, 0, 1}},
+		"a word-only rare hit":       {"narwhal", recallVec(1, 0), []int{0, 4, 1}},
+		"no embedding":               {"quokka narwhal", nil, []int{3, 4}},
+	} {
+		if got := chatMergeRanked(tc.words, docs, embeddings, tc.query, 3); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+// The speaker label is read: a question about what somebody said finds their lines.
+func TestRecallBySpeaker(t *testing.T) {
+	env := newChatRecallEnv(t)
+	insertRecallChunk(t, env.chatID, 10, []int64{10}, "Квітослава: ремонт почнемо в суботу", nil)
+	insertRecallChunk(t, env.chatID, 20, []int64{20}, "Bob: the lift is stuck", nil)
+	got := chatRecallForReply(context.Background(), env.chatID, "що казала Квітослава про ремонт?", nil, nil)
+	if !slices.Equal(got, []string{"Квітослава: ремонт почнемо в суботу"}) {
+		t.Fatalf("by speaker = %v", got)
 	}
 }
 
@@ -103,8 +134,13 @@ func TestRecallWordsFillJob(t *testing.T) {
 	if got := fill("where is Квітослава?", true); len(got) != 1 || !strings.Contains(got[0], "cake") {
 		t.Fatalf("embed failed, words = %v", got)
 	}
+	// A name that only starts like the bot's is a search word.
+	insertRecallChunk(t, env.chatID, 30, []int64{30}, "Carol: Ксенія малює", nil)
+	if got := fill("де Ксенія?", true); len(got) != 1 {
+		t.Fatalf("Ксенія = %v", got)
+	}
 	// The bot's own name is no search word, and a media label is not the member's text.
-	for _, got := range [][]string{fill("ask Xenobot then", true), fill("[photo] Квітослава", false)} {
+	for _, got := range [][]string{fill("ask Xenobot then", true), fill("Ксеноботе, Xenobot's", true), fill("[photo] Квітослава", false)} {
 		if len(got) != 0 {
 			t.Errorf("unexpected recall %v", got)
 		}
