@@ -18,6 +18,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 )
 
@@ -145,6 +146,23 @@ func (e *phase54E2E) sentBoth(key string) int {
 	return n
 }
 
+// logged checks that the step made want records of source and as many posts to the log channel.
+func (e *phase54E2E) logged(step, source string, want, postsBefore int) {
+	e.t.Helper()
+	var rows int64
+	err := db.DB.Model(&models.ChatModRecord{}).Where("chat_id = ? AND source = ?", e.chat.Id, source).Count(&rows).Error
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if got := e.logPosts() - postsBefore; rows != int64(want) || got != want {
+		e.t.Errorf("%s: records = %d, log posts = %d, want %d of each", step, rows, got, want)
+	}
+}
+
+func (e *phase54E2E) logPosts() int {
+	return len(e.fake.sentTo(e.channel)) + len(e.other.fake.sentTo(e.channel))
+}
+
 // press taps, in env's private menu of the owner, the drawn button whose label carries the marker.
 func (e *phase54E2E) press(env *settingsEnv, key string) {
 	e.t.Helper()
@@ -178,6 +196,8 @@ func TestPhase54EndToEnd(t *testing.T) {
 		t.Fatalf("stored = %+v, want %+v", got, want)
 	}
 
+	posts := e.logPosts()
+
 	// Someone who was already there keeps their link; a joiner's goes, with one notice.
 	if id := e.say(e.settingsEnv, old, link); e.removed(id) {
 		t.Fatal("an existing member's link was removed")
@@ -193,19 +213,27 @@ func TestPhase54EndToEnd(t *testing.T) {
 		t.Fatalf("notices = %d, want 1", n)
 	}
 
-	// A day and five messages later the joiner is trusted.
+	e.logged("newcomer links", modrecords.SourceNewcomer, 2, posts)
+
+	// A day and five messages later the joiner is trusted, and not one message sooner.
 	err := db.DB.Model(&models.ChatNewcomer{}).Where("chat_id = ? AND user_id = ?", e.chat.Id, joiner.Id).
 		Update("joined_at", time.Now().Add(-25*time.Hour)).Error
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := range newcomers.TrustMessages {
+	for i := range newcomers.TrustMessages - 1 {
 		e.say(e.settingsEnv, joiner, fmt.Sprintf("hello number %d", i))
 	}
-	if id := e.say(e.other, joiner, link); e.removed(id) {
+	// Each link differs, or the repeat rule would take the third copy.
+	if id := e.say(e.other, joiner, link+"?early"); !e.removed(id) {
+		t.Fatal("a link stayed before the fifth message")
+	}
+	e.say(e.settingsEnv, joiner, "the fifth message of mine")
+	if id := e.say(e.other, joiner, link+"?late"); e.removed(id) {
 		t.Fatal("a trusted member's link was removed")
 	}
 
+	posts = e.logPosts()
 	// Three accounts post one advertisement, across both instances.
 	const ad = "cheap watches for everyone, write to me today"
 	var ads []int64
@@ -217,6 +245,9 @@ func TestPhase54EndToEnd(t *testing.T) {
 			t.Errorf("copy %d of the advertisement stayed", i)
 		}
 	}
+
+	e.logged("repeated advertisement", modrecords.SourceRepeat, 3, posts)
+	posts = e.logPosts()
 
 	// A newcomer who never wrote and reacts to twenty messages loses the reactions.
 	spammer := e.joiner("Reactor")
@@ -232,6 +263,8 @@ func TestPhase54EndToEnd(t *testing.T) {
 	if n := len(e.fake.callsFor("deleteAllMessageReactions")) + len(e.other.fake.callsFor("deleteAllMessageReactions")); n != 1 {
 		t.Errorf("reaction removals = %d, want 1", n)
 	}
+
+	e.logged("reaction spam", modrecords.SourceReaction, 1, posts)
 
 	// AI only when risky: an existing member's plain text costs nothing, a newcomer's and a risky
 	// message are asked once each.
