@@ -608,6 +608,10 @@ newcomers_notice_forwards: "{user}, anggota baru belum bisa meneruskan atau meng
 newcomers_notice_links: "{user}, anggota baru belum bisa mengirim tautan."
 newcomers_notice_media: "{user}, anggota baru belum bisa mengirim media atau stiker."
 newcomers_notice_mentions: "{user}, anggota baru belum bisa menyebut orang di luar grup ini."
+repeat_notice_many: "Beberapa akun mengirim pesan yang sama, jadi salinannya dihapus."
+repeat_notice_one: "{user}, mengirim pesan yang sama berulang kali tidak diizinkan di sini. Salinannya dihapus."
+repeat_reason: "salinan dihapus: {n}"
+repeat_staff_alert: "<b>Pesan berulang</b>\n{user} (<code>{id}</code>) mengirim pesan yang sama di {n} grup tertaut dalam 10 menit:\n{groups}"
 notes_help_msg: "Simpan data untuk pengguna masa depan dengan catatan!\nCatatan bagus untuk menyimpan potongan informasi acak; nomor telepon, gif bagus, gambar lucu - apa saja!\n*Perintah Pengguna:*\n- /get <namacatatan>: Dapatkan catatan.\n- #namacatatan: Sama seperti /get.\nPerintah Admin:\n- /save <namacatatan> <teks catatan>: Simpan catatan baru dengan nama itu. Membalas pesan akan menyimpan pesan itu. Bahkan berfungsi pada media!\n- /clear <namacatatan>: Hapus catatan terkait.\n- /notes: Daftar semua catatan di obrolan saat ini.\n- /saved: Sama seperti /notes.\n- /clearall: Hapus SEMUA catatan di obrolan. Ini tidak dapat dibatalkan.\n- /privatenotes: Apakah akan mengirim catatan di PM atau tidak. Akan mengirim pesan dengan tombol yang dapat diklik pengguna untuk mendapatkan catatan di PM."
 pins_help_msg: |
   "Semua perintah terkait pin dapat ditemukan di sini; jaga obrolan Anda tetap

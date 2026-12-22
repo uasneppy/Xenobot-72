@@ -612,6 +612,10 @@ newcomers_notice_forwards: "{user}, los miembros nuevos aún no pueden reenviar 
 newcomers_notice_links: "{user}, los miembros nuevos aún no pueden enviar enlaces."
 newcomers_notice_media: "{user}, los miembros nuevos aún no pueden enviar archivos multimedia ni stickers."
 newcomers_notice_mentions: "{user}, los miembros nuevos aún no pueden mencionar a personas ajenas a este grupo."
+repeat_notice_many: "Varias cuentas enviaron el mismo mensaje, así que se eliminaron las copias."
+repeat_notice_one: "{user}, aquí no se permite enviar el mismo mensaje una y otra vez. Se eliminaron las copias."
+repeat_reason: "copias eliminadas: {n}"
+repeat_staff_alert: "<b>Mensaje repetido</b>\n{user} (<code>{id}</code>) envió el mismo mensaje en {n} grupos vinculados en 10 minutos:\n{groups}"
 notes_help_msg: "¡Guarda datos para futuros usuarios con notas!\nLas notas son geniales para guardar pedazos aleatorios de información; un número de teléfono, un gif agradable, una imagen divertida - ¡cualquier cosa!\n*Comandos de usuario:*\n- /get <nombredenota>: Obtener una nota.\n- #nombredenota: Igual que /get.\nComandos de administrador:\n- /save <nombredenota> <texto de nota>: Guardar una nueva nota con ese nombre. Responder a un mensaje guardará ese mensaje. ¡Incluso funciona con medios!\n- /clear <nombredenota>: Eliminar la nota asociada.\n- /notes: Listar todas las notas en el chat actual.\n- /saved: Igual que /notes.\n- /clearall: Eliminar TODAS las notas en un chat. Esto no se puede deshacer.\n- /privatenotes: Si enviar o no notas en PM. Enviará un mensaje con un botón en el que los usuarios pueden hacer clic para obtener la nota en PM."
 pins_help_msg:
   "Todos los comandos relacionados con anclar se pueden encontrar aquí; mantén tu chat actualizado

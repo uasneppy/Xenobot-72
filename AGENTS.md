@@ -299,7 +299,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   antiraid handler any more) · `-3` staff watchers (chat-migration re-key; later ownership and bot health) · `-2` admin-cache (`my_chat_member` only) and the member requirements watcher (supergroup messages only, the only message handler of the group, `ext.ContinueGroups` on every path; never add another message handler to group -2) ·
   `-1` users tracker (records real users only: no `sender_chat`, no non-positive ID, no Telegram service account, `trackableUser`) · `0` commands/help/greetings (Phase 47 adds `/features`, `/birthday` and the `bdy|v1` button here, all registered by `LoadPresence`) and `LoadPresence`'s `handlers.NewReaction(reaction.All, presenceModule.handleReaction)` (since Phase 39 its `presenceDispatchReaction` also routes the reaction commands of `showsUpCommands`: 🤓 translate, 🫡 remind and 🏆 highlight; see the `Presence` bullet) plus `handlers.NewPoll(poll.All, chatModule.handlePollUpdate)` (non-message updates; neither contends with message handlers and `CommandDeletionProcessor` returns immediately when `ctx.Message == nil`; `"message_reaction"` and `"poll"` are subscribed in `config.AppConfig.AllowedUpdates`, rolling deploys must terminate all v1.2 replicas before final `getWebhookInfo` verification, and `"message_reaction_count"` must never be added) · `1` settings typed-reply door (private messages only;
   `ext.ContinueGroups` for anyone with no wait and no marker, consumes and ends the update otherwise) · `2` raid AI candidate watcher (hands a new member's suspicious
-  item to the raid AI pool, never ends an update) · `3` aispam · `4` antiflood · `5`/`6` locks · `7` blacklists, then the newcomer rules (`newcomerWatcher`, same group) ·
+  item to the raid AI pool, never ends an update) · `3` aispam · `4` antiflood · `5`/`6` locks · `7` blacklists, then the newcomer rules (`newcomerWatcher`) and the repeat rule (`repeatWatcher`), same group ·
   `8` reports+reactions (the `@admin` watcher, `reportWatch`, returns `nil` after reporting so groups 9 to 12 still run; `checkReactions` in `reactions.go` gates with `presenceMessageAllowed` + lazy `presenceIsLockedDown` and sets `ctx.Data[presenceStaticReactedKey] = true` on a static or cat-sticker reaction) · `9` filters · `10` pins · `11` log-channel (including `captureSetArchiveForward` for `/setarchive` forwards) · `12` late raid flood counter (slash-prefixed texts only; keep it
   after every group that can end a slash text) · `13` conversation watcher (the Chat module, the only handler of the group; handles no command,
   ignores slash texts and ends no update, which is why it may come after group 12; handles `@mention`/reply addressing and
@@ -4612,7 +4612,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   language, `historyPageSize` (8) records a page. The size is fixed and is the largest whose worst case stays within 3800
   UTF-16 units of visible text in every language; a longer label or name cut needs it measured again. Its `hist|v1` buttons (`c`, `t`, `o`) are unauthenticated: a press counts only in the
   presser's own private chat and repeats the live admin check before any read. `/why` (and `/start why`) shows the sender's
-  own warn, mute, kick and ban rows of 30 days, then, in the room they leave, the newcomer rules' deletions (`whyDeleteSources`), without corrected ones, in private only: the newest `whyMaxRows` (20), with
+  own warn, mute, kick and ban rows of 30 days, then, in the room they leave, the newcomer and repeat rules' deletions (`whyDeleteSources`), without corrected ones, in private only: the newest `whyMaxRows` (20), with
   `why_more` when there are more, each naming its rule when `modLogRuleKeys` has the source (never staff or command rows). It names no admin, Staff Group, chat
   ID or other person, and a `staff` row has no reason.
 - `UpdateRecord` skips zero values. Use `UpdateRecordWithZeroValues` to write `false`/`0`/`""`. Both return
@@ -4701,6 +4701,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   and its sender is no newcomer. An unreadable row is judged (the opposite of the deleting rules), so is a Staff Group. A
   skipped message still meets the group's marks (only `bad` is queued, `noCall`) and is otherwise not counted, kept in the
   sender history or held; the raid text check may judge it under its own rules and budgets.
+- Repeated messages (`modules/repeat.go`, `repeat_action`; Off reads the settings and nothing else, no Redis rule is
+  inert): a new non-command message with a `spamFingerprint` from a non-exempt member is counted once per message or album
+  in `xenobot:mod:rep:{<chat>}:<fingerprint>` (10 min). Three by one member, or three members, delete every counted copy;
+  later ones go at once. Delete and mute: one hour for whoever posted three, and, once three members posted, for those
+  still new. A `good` or unreadable mark spares the text. One notice per trigger, one record per member (a second if a
+  later copy earns the mute). `modReportClaim` (`xenobot:mod:told:{<chat>}:<item>`) keeps this and the AI filter from both
+  reporting one message. In a linked group each counted copy also joins `xenobot:mod:repx:{<staff>}:<user>:<fingerprint>`;
+  three such groups with the rule on send the Staff Group one alert an hour (`:repalert:`), with no message text.
 - AI spam mode: `ai_spam_settings.practice` wins over `enabled` (an older replica can set `enabled` beside it), so read
   `aispam.LoadSettings`, `LoadEnabledContext` or `IsAISpamEnabled`, never the column; `SetMode` and `SetAISpamEnabled` store one
   of the two. `improve` is the labelled-text switch. None of the AI spam settings is in a backup.

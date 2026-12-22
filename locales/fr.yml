@@ -375,6 +375,10 @@ newcomers_notice_forwards: "{user}, les nouveaux membres ne peuvent pas encore t
 newcomers_notice_links: "{user}, les nouveaux membres ne peuvent pas encore envoyer de liens."
 newcomers_notice_media: "{user}, les nouveaux membres ne peuvent pas encore envoyer de médias ni de stickers."
 newcomers_notice_mentions: "{user}, les nouveaux membres ne peuvent pas encore mentionner des personnes extérieures à ce groupe."
+repeat_notice_many: "Plusieurs comptes ont envoyé le même message, les copies ont donc été supprimées."
+repeat_notice_one: "{user}, il n’est pas permis d’envoyer sans cesse le même message ici. Les copies ont été supprimées."
+repeat_reason: "copies supprimées : {n}"
+repeat_staff_alert: "<b>Message répété</b>\n{user} (<code>{id}</code>) a envoyé le même message dans {n} groupes liés en 10 minutes :\n{groups}"
 warns_help_msg:
   "Gardez vos membres sous contrôle avec les avertissements ; empêchons-les de
   déraper !

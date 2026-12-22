@@ -1022,6 +1022,8 @@ func LoadBlacklists(dispatcher *ext.Dispatcher) {
 	// What newcomers cannot post is asked right after the word list, in the same group.
 	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, blacklistsModule.newcomerWatcher).SetAllowEdited(true),
 		blacklistsModule.handlerGroup)
+	// The same message posted again and again is asked last; edits are never copies.
+	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, blacklistsModule.repeatWatcher), blacklistsModule.handlerGroup)
 }
 
 func init() {

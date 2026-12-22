@@ -451,11 +451,17 @@ func newcomerNotice(b *gotgbot.Bot, msg *gotgbot.Message, member *gotgbot.User, 
 	if !newcomerNoticeAllow(msg.Chat.Id, member.Id) {
 		return
 	}
-	tr := i18n.MustNewTranslator(lang.GetLanguage(&ext.Context{EffectiveChat: &msg.Chat}))
-	text, err := tr.GetString("newcomers_notice_"+kind,
+	newcomerSendNotice(b, msg, "newcomers_notice_"+kind,
 		i18n.TranslationParams{"user": memberReqMention(*member, strconv.FormatInt(member.Id, 10))})
+}
+
+// newcomerSendNotice posts a rule's notice in the message's topic, to be deleted as the bot's
+// automatic messages are.
+func newcomerSendNotice(b *gotgbot.Bot, msg *gotgbot.Message, key string, params i18n.TranslationParams) {
+	tr := i18n.MustNewTranslator(lang.GetLanguage(&ext.Context{EffectiveChat: &msg.Chat}))
+	text, err := tr.GetString(key, params)
 	if err != nil || text == "" {
-		log.WithField("chat_id", msg.Chat.Id).Warnf("[Newcomers] no notice text for %s", kind)
+		log.WithField("chat_id", msg.Chat.Id).Warnf("[Newcomers] no notice text for %s", key)
 		return
 	}
 	opts := &gotgbot.SendMessageOpts{ParseMode: formatting.HTML}

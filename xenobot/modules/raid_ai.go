@@ -19,6 +19,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
@@ -230,6 +231,8 @@ type raidAIJob struct {
 	// caption and view are what a deleted picture's evidence shows and what a mark would be about.
 	caption string
 	view    moderationView
+	// repeatOn is aispamTask.repeatOn.
+	repeatOn bool
 }
 
 // raidAIWatcher is the group 2 candidate watcher. It returns ext.ContinueGroups on every
@@ -396,6 +399,7 @@ func raidAIWatchImage(
 		job.deletePicture = true
 		job.caption, job.view = msg.Caption, moderationViewOf(msg)
 		job.language = lang.GetLanguage(ctx)
+		job.repeatOn = newcomerSettingsOf(ctx, chat.Id).RepeatAction != newcomers.RepeatOff
 		if msg.From != nil {
 			job.member = *msg.From
 		}

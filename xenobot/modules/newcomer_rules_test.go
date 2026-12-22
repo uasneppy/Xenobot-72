@@ -121,7 +121,7 @@ func (c newcomerRuleClient) RequestWithContext(ctx context.Context, token, metho
 	id := fmt.Sprint(params["user_id"])
 	switch {
 	case method == "getChatMember" && id == "999":
-		return json.RawMessage(fmt.Sprintf(`{"status":"administrator","can_delete_messages":%t,"user":{"id":999,"is_bot":true,"first_name":"Bot"}}`, c.env.canDelete)), nil
+		return json.RawMessage(fmt.Sprintf(`{"status":"administrator","can_delete_messages":%t,"can_restrict_members":true,"user":{"id":999,"is_bot":true,"first_name":"Bot"}}`, c.env.canDelete)), nil
 	case method == "getChatMember" && id == strconv.FormatInt(c.env.admin.Id, 10):
 		return json.Marshal(map[string]any{"status": "administrator", "user": c.env.admin})
 	case method == "getChatAdministrators":

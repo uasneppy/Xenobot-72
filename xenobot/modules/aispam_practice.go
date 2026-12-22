@@ -45,6 +45,10 @@ func aispamModeNow(ctx context.Context, chatID int64) aispam.Mode {
 
 // aispamPractice records what a practice verdict would have deleted and posts it, once per item.
 func aispamPractice(task aispamTask) {
+	// A message the repeat rule removed gets no "would have deleted" beside it.
+	if task.repeatOn && modReported(task.chatID, task.itemKey) {
+		return
+	}
 	if !aispamPracticeFirst(task.chatID, task.itemKey, task.edited) {
 		return
 	}

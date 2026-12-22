@@ -26,6 +26,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/rules"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/spammarks"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
@@ -149,6 +150,8 @@ type aispamTask struct {
 	edited bool
 	// fingerprint is spamFingerprint of the message, "" for one too short to be marked.
 	fingerprint string
+	// repeatOn says the repeat rule was on: it may delete and report this message first.
+	repeatOn bool
 	// pictureID is set for a deletion of the picture check: the picture's unique ID.
 	pictureID string
 	// view is everything the message was judged by, the link targets its text does not show included.
@@ -287,6 +290,7 @@ func queueAISpam(b *gotgbot.Bot, ctx *ext.Context, candidate *raidAIJob) bool {
 		edited:         modIsEdit(ctx),
 		fingerprint:    fingerprint,
 		view:           view,
+		repeatOn:       newcomerSettingsOf(ctx, chat.Id).RepeatAction != newcomers.RepeatOff,
 		noCall:         paused || skipped,
 		practice:       practice,
 		raid:           candidate,
@@ -591,7 +595,8 @@ func aispamRemove(task aispamTask) modRemoval {
 // deleted. ctx bounds the notice's wait.
 func aispamReportRemoval(ctx context.Context, task aispamTask, removed modRemoval) {
 	// The AI spam notice (off by default) is the last step, and only after the message was deleted.
-	if !removed.confirmed {
+	// Where the repeat rule is on it may have reported this very message already.
+	if !removed.confirmed || (task.repeatOn && !modReportClaim(task.chatID, task.itemKey)) {
 		return
 	}
 	postAISpamNotice(ctx, task)

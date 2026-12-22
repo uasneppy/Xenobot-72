@@ -71,6 +71,10 @@ newcomers_notice_forwards: "{user}, नए सदस्य अभी दूस�
 newcomers_notice_links: "{user}, नए सदस्य अभी लिंक नहीं भेज सकते।"
 newcomers_notice_media: "{user}, नए सदस्य अभी मीडिया या स्टिकर नहीं भेज सकते।"
 newcomers_notice_mentions: "{user}, नए सदस्य अभी इस समूह के बाहर के लोगों का उल्लेख नहीं कर सकते।"
+repeat_notice_many: "कई खातों ने एक ही संदेश भेजा, इसलिए प्रतियाँ हटा दी गईं।"
+repeat_notice_one: "{user}, यहाँ एक ही संदेश बार-बार भेजने की अनुमति नहीं है। प्रतियाँ हटा दी गईं।"
+repeat_reason: "हटाई गई प्रतियाँ: {n}"
+repeat_staff_alert: "<b>दोहराया गया संदेश</b>\n{user} (<code>{id}</code>) ने 10 मिनट के भीतर {n} जुड़े समूहों में एक ही संदेश भेजा:\n{groups}"
 utils_string_handling_extract_time_invalid_time_amount: अमान्य समय राशि निर्दिष्ट।
 utils_string_handling_extract_time_invalid_time_type: "अमान्य समय प्रकार निर्दिष्ट। अपेक्षित m, h, या d मिला: %s"
 

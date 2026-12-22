@@ -59,6 +59,35 @@ func modClaimPunish(chatID int64, item string, edited bool) (won bool, release f
 	}
 }
 
+// modReportClaim lets one rule report the removal of an item that the AI filter and the repeat rule
+// may both delete, so one message gives one record and one notice. Without an answer it is allowed.
+func modReportClaim(chatID int64, item string) bool {
+	rdb := modRedisClient()
+	if rdb == nil {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
+	defer cancel()
+	first, err := rdb.SetNX(ctx, modToldKey(chatID, item), 1, modStateTTL).Result()
+	return err != nil || first
+}
+
+// modReported reports that another rule already reported the item's removal.
+func modReported(chatID int64, item string) bool {
+	rdb := modRedisClient()
+	if rdb == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
+	defer cancel()
+	n, err := rdb.Exists(ctx, modToldKey(chatID, item)).Result()
+	return err == nil && n > 0
+}
+
+func modToldKey(chatID int64, item string) string {
+	return "xenobot:mod:told:{" + strconv.FormatInt(chatID, 10) + "}:" + item
+}
+
 // modRefused reports that Telegram answered a punishment with a refusal (any 4xx, a 429
 // included), so nothing happened. A timeout or a 5xx is an unknown answer, not a refusal.
 func modRefused(err error) bool {

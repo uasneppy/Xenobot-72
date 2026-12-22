@@ -304,7 +304,7 @@ func raidAIApplyImageVerdict(ctx context.Context, job raidAIJob, result raidAIIm
 		bot: job.bot, chat: job.chat, chatID: job.chat.Id, messageID: job.messageID, itemKey: job.itemKey,
 		userID: job.userID, user: job.member, threadID: job.threadID, language: job.language,
 		pictureID: cmp.Or(job.media.FileUniqueID, "photo"), text: job.caption, quotedExternal: job.view.QuotedExternal,
-		view: job.view, fingerprint: spamFingerprint(job.view),
+		view: job.view, fingerprint: spamFingerprint(job.view), repeatOn: job.repeatOn,
 	}
 	var removed modRemoval
 	if remove {

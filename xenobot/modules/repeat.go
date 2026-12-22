@@ -1,0 +1,490 @@
+package modules
+
+import (
+	"context"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext"
+	"github.com/redis/go-redis/v9"
+	log "github.com/sirupsen/logrus"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/spammarks"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
+)
+
+// The same message posted again and again (Phase 54). Copies are recognised by the Phase 53
+// fingerprint and remembered in Redis for repeatWindow: the third by one member, or a third member
+// posting it, removes them all, and later copies go at once. Without Redis the rule does nothing.
+
+const (
+	repeatWindow = 10 * time.Minute
+	// repeatCopies by one member, or as many members, set the rule off.
+	repeatCopies     = 3
+	repeatMuteSecs   = 60 * 60
+	repeatAlertEvery = time.Hour
+	// repeatAlertGroups is how many linked groups one member's copies reach before the staff hear.
+	repeatAlertGroups = 3
+	repeatPostTimeout = 10 * time.Second
+)
+
+// The states repeatAddScript answers for a counted copy; a known one (a redelivery or a further
+// album item) answers {'0'} alone.
+const (
+	repeatNow  = "2" // this copy set the rule off
+	repeatLate = "3" // the rule was already off
+)
+
+// repeatAddScript notes one copy of a text in a group. KEYS: 1 the text's hash. ARGV: 1 item,
+// 2 message ID, 3 sender ID, 4 now (s), 5 window (s). Each value of the hash ends with its time and
+// is dropped once older than the window: "c:<item>" is a copy ("message sender time"), "!" the mark
+// that the rule is off, "u:<id>" a member recorded and "x:<id>" one muted. It answers the state, the
+// sender's copies, the members who posted and, for the copy that sets the rule off, every copy as
+// field, value pairs.
+var repeatAddScript = redis.NewScript(`
+local now, window = tonumber(ARGV[4]), tonumber(ARGV[5])
+local all = redis.call('HGETALL', KEYS[1])
+for i = 1, #all, 2 do
+  if tonumber(string.match(all[i + 1], '%d+$')) <= now - window then redis.call('HDEL', KEYS[1], all[i]) end
+end
+if redis.call('HSETNX', KEYS[1], 'c:' .. ARGV[1], ARGV[2] .. ' ' .. ARGV[3] .. ' ' .. now) == 0 then return {'0'} end
+redis.call('EXPIRE', KEYS[1], window)
+all = redis.call('HGETALL', KEYS[1])
+local out, senders, mine, people = {}, {}, 0, 0
+for i = 1, #all, 2 do
+  if string.sub(all[i], 1, 2) == 'c:' then
+    local sender = string.match(all[i + 1], '^%d+ (%d+)')
+    if not senders[sender] then senders[sender] = true; people = people + 1 end
+    if sender == ARGV[3] then mine = mine + 1 end
+    out[#out + 1] = all[i]
+    out[#out + 1] = all[i + 1]
+  end
+end
+local state = '1'
+if redis.call('HEXISTS', KEYS[1], '!') == 1 then
+  state = '3'
+elseif mine >= 3 or people >= 3 then
+  state = '2'
+  for i = 1, #all, 2 do
+    local kind = string.sub(all[i], 1, 2)
+    if kind == 'u:' or kind == 'x:' then redis.call('HDEL', KEYS[1], all[i]) end
+  end
+  redis.call('HSET', KEYS[1], '!', now)
+end
+if state ~= '2' then out = {} end
+table.insert(out, 1, tostring(people))
+table.insert(out, 1, tostring(mine))
+table.insert(out, 1, state)
+return out
+`)
+
+// repeatCopy is one counted post of a text: a message, or a whole album.
+type repeatCopy struct {
+	item          string
+	msgID, sender int64
+}
+
+// repeatCase is one copy that was just counted, with the other copies of its text.
+type repeatCase struct {
+	b           *gotgbot.Bot
+	ctx         *ext.Context
+	msg         *gotgbot.Message
+	client      *redis.Client
+	settings    newcomers.Settings
+	key         string
+	fingerprint string
+	state       string
+	// own counts the sender's copies and people the members who posted the text; copies holds
+	// every copy when this one set the rule off.
+	own, people int
+	copies      []repeatCopy
+	mine        repeatCopy
+}
+
+// repeatWatcher runs after the newcomer rules, in their group, on new messages only. It never ends
+// an update.
+func (moduleStruct) repeatWatcher(b *gotgbot.Bot, ctx *ext.Context) (result error) {
+	result = ext.ContinueGroups
+	defer error_handling.RecoverFromPanic("repeatWatcher", "Repeats")
+
+	r := repeatCount(b, ctx)
+	if r == nil {
+		return result
+	}
+	r.alertStaff()
+	if r.state == repeatNow || r.state == repeatLate {
+		r.act()
+	}
+	return result
+}
+
+// repeatCount counts the update's message as a copy of its text, nil when there is nothing to do.
+// With the rule off it reads the settings and nothing else.
+func repeatCount(b *gotgbot.Bot, ctx *ext.Context) *repeatCase {
+	msg := ctx.Message
+	if msg == nil || (msg.Chat.Type != "group" && msg.Chat.Type != "supergroup") {
+		return nil
+	}
+	settings := newcomerSettingsOf(ctx, msg.Chat.Id)
+	if settings.RepeatAction == newcomers.RepeatOff {
+		return nil
+	}
+	// A message another rule removed, or the forward blocklist acted on, is theirs alone.
+	if acted, _ := ctx.Data[updateUncleanKey].(bool); acted || updateRemovedByModeration(ctx) {
+		return nil
+	}
+	if _, slash, ok := raidFloodItemKey(msg); !ok || slash {
+		return nil
+	}
+	userID, ok := raidFloodSenderCounts(b, ctx)
+	if !ok || ctx.EffectiveSender.User.IsBot {
+		return nil
+	}
+	fingerprint := spamFingerprint(moderationViewOf(msg))
+	client := modRedisClient()
+	if fingerprint == "" || client == nil || presenceIsStaffGroupMemo(ctx, msg.Chat.Id) ||
+		memberDeletionExempt(b, msg.Chat.Id, userID) {
+		return nil
+	}
+
+	r := &repeatCase{
+		b: b, ctx: ctx, msg: msg, client: client, settings: settings, fingerprint: fingerprint,
+		key:  "xenobot:mod:rep:{" + strconv.FormatInt(msg.Chat.Id, 10) + "}:" + fingerprint,
+		mine: repeatCopy{item: raidAIItemKey(msg), msgID: msg.MessageId, sender: userID},
+	}
+	redisCtx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
+	defer cancel()
+	out, err := repeatAddScript.Run(redisCtx, client, []string{r.key},
+		r.mine.item, r.mine.msgID, userID, time.Now().Unix(), int64(repeatWindow/time.Second)).StringSlice()
+	if err != nil {
+		newcomerWarnf(msg.Chat.Id, "a copy could not be counted", err)
+		return nil
+	}
+	if len(out) < 3 {
+		return nil // already counted
+	}
+	r.state = out[0]
+	r.own, _ = strconv.Atoi(out[1])
+	r.people, _ = strconv.Atoi(out[2])
+	for i := 3; i+1 < len(out); i += 2 {
+		parts := strings.Fields(out[i+1])
+		if len(parts) != 3 {
+			continue
+		}
+		msgID, _ := strconv.ParseInt(parts[0], 10, 64)
+		sender, _ := strconv.ParseInt(parts[1], 10, 64)
+		r.copies = append(r.copies, repeatCopy{item: strings.TrimPrefix(out[i], "c:"), msgID: msgID, sender: sender})
+	}
+	return r
+}
+
+// hashDo runs one command on the text's hash and reports whether Redis answered.
+func (r *repeatCase) hashDo(run func(ctx context.Context) error) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
+	defer cancel()
+	if err := run(ctx); err != nil {
+		newcomerWarnf(r.msg.Chat.Id, "the copies could not be updated", err)
+		return false
+	}
+	return true
+}
+
+// once claims a mark of the text's hash, so a member is recorded and muted once per trigger.
+func (r *repeatCase) once(field string) (won bool) {
+	r.hashDo(func(ctx context.Context) (err error) {
+		won, err = r.client.HSetNX(ctx, r.key, field, time.Now().Unix()).Result()
+		return err
+	})
+	return won
+}
+
+func (r *repeatCase) drop(field string) {
+	r.hashDo(func(ctx context.Context) error { return r.client.HDel(ctx, r.key, field).Err() })
+}
+
+// allowed reads the group's mark on the text. A text marked as not spam, and a mark that cannot be
+// read, spare it: the rule is then not left off, so a later copy asks again.
+func (r *repeatCase) allowed() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), raidSettingsTimeout)
+	defer cancel()
+	verdict, err := spammarks.Get(ctx, r.msg.Chat.Id, r.fingerprint)
+	if err != nil {
+		newcomerWarnf(r.msg.Chat.Id, "a text's mark could not be read", err)
+	} else if verdict != spammarks.VerdictGood {
+		return true
+	}
+	r.drop("!")
+	return false
+}
+
+// repeatPerson is what became of one member's copies.
+type repeatPerson struct {
+	removed     int
+	first, last int64 // the oldest and newest message ID
+	item        string
+	mute, isNew bool
+}
+
+// act removes the copies and, when the group asks, mutes: on the trigger every known copy, later
+// only this one.
+func (r *repeatCase) act() {
+	if !r.allowed() {
+		return
+	}
+	chat := &r.msg.Chat
+	// own counts each member's copies: repeatCopies of them make a repeater, however many posted.
+	own := map[int64]int{r.mine.sender: r.own}
+	if r.state == repeatNow {
+		clear(own)
+		for _, c := range r.copies {
+			own[c.sender]++
+		}
+	}
+	targets := []repeatCopy{r.mine}
+	if r.state == repeatNow {
+		targets = r.copies
+	}
+	people := map[int64]*repeatPerson{}
+	var spared []int64
+	targets = slices.DeleteFunc(slices.Clone(targets), func(c repeatCopy) bool {
+		if slices.Contains(spared, c.sender) {
+			return true
+		}
+		p := people[c.sender]
+		if p == nil {
+			// Someone approved or promoted since their copy was counted is left alone.
+			if c.sender != r.mine.sender && memberDeletionExempt(r.b, chat.Id, c.sender) {
+				spared = append(spared, c.sender)
+				return true
+			}
+			p = &repeatPerson{first: c.msgID}
+			people[c.sender] = p
+		}
+		p.first = min(p.first, c.msgID)
+		if c.msgID >= p.last {
+			p.last, p.item = c.msgID, c.item
+		}
+		return false
+	})
+	// Who is still new is read before the removal takes their count back.
+	if r.settings.RepeatAction == newcomers.RepeatDeleteMute {
+		ctx, cancel := context.WithTimeout(context.Background(), newcomerTimeout)
+		defer cancel()
+		for id, p := range people {
+			if r.people >= repeatCopies && own[id] < repeatCopies {
+				p.isNew, _ = newcomerState(ctx, chat.Id, id)
+			}
+			p.mute = own[id] >= repeatCopies || p.isNew
+		}
+	}
+	mineReported := r.remove(targets, people)
+
+	removed := 0
+	for id, p := range people {
+		removed += p.removed
+		r.punish(id, p)
+	}
+	if r.state == repeatNow && removed > 0 && mineReported {
+		r.notice(own[r.mine.sender] >= repeatCopies)
+	}
+}
+
+// remove deletes the copies, albums whole, in one call, and counts for each member those this rule
+// is the one to report. It reports whether the update's own message is one of them.
+func (r *repeatCase) remove(targets []repeatCopy, people map[int64]*repeatPerson) (mine bool) {
+	chat := &r.msg.Chat
+	if !chat_status.CanBotDelete(r.b, r.ctx, chat) {
+		markUpdateUnclean(r.ctx)
+		return false
+	}
+	markUpdateModerated(r.ctx)
+	idsOf := make([][]int64, len(targets))
+	var ids []int64
+	for i, c := range targets {
+		idsOf[i] = []int64{c.msgID}
+		if group, album := strings.CutPrefix(c.item, "g:"); album {
+			if c.msgID == r.msg.MessageId {
+				modAlbumAdd(chat.Id, group, c.msgID, c.sender)
+			}
+			items, _ := modAlbumCondemn(chat.Id, group)
+			idsOf[i] = append(idsOf[i], items...)
+		}
+		ids = append(ids, idsOf[i]...)
+	}
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	for _, id := range ids {
+		chatMarkModerated(chat.Id, id)
+	}
+	deleted := map[int64]bool{}
+	for chunk := range slices.Chunk(ids, modDeleteBatch) {
+		if _, err := r.b.DeleteMessages(chat.Id, chunk, nil); err == nil {
+			for _, id := range chunk {
+				deleted[id] = true
+			}
+			continue
+		} else {
+			log.WithField("chat_id", chat.Id).Warnf("[Repeats] the copies could not be deleted at once: %s", forwardBlockErrClass(err))
+		}
+		for _, id := range chunk {
+			deleted[id], _ = helpers.DeleteMessageReporting(r.b, chat.Id, id)
+		}
+	}
+	for _, id := range ids {
+		// The log watcher skips this update's own message; the earlier ones are in it already.
+		if deleted[id] && id != r.msg.MessageId {
+			chatForgetModerated(chat.Id, id)
+		}
+	}
+	for i, c := range targets {
+		if !slices.ContainsFunc(idsOf[i], func(id int64) bool { return deleted[id] }) || !modReportClaim(chat.Id, c.item) {
+			continue
+		}
+		people[c.sender].removed++
+		mine = mine || c.item == r.mine.item
+	}
+	return mine
+}
+
+// punish mutes the member when their copies call for it, takes back the trust those copies earned,
+// and records what was done, one row per member and trigger.
+func (r *repeatCase) punish(userID int64, p *repeatPerson) {
+	chat := &r.msg.Chat
+	muteField := "x:" + strconv.FormatInt(userID, 10)
+	var until int64
+	if p.mute && chat_status.CanBotRestrict(r.b, r.ctx, chat) && r.once(muteField) {
+		won, release := modClaimPunish(chat.Id, p.item, false)
+		if won {
+			var err error
+			until, err = applyTimedPunishment(r.b, chat.Id, userID, "tmute", repeatMuteSecs)
+			if err != nil {
+				log.WithFields(log.Fields{"chat_id": chat.Id, "user_id": userID}).
+					Warnf("[Repeats] the mute failed: %s", forwardBlockErrClass(err))
+				if modRefused(err) {
+					release()
+				}
+			}
+		}
+		if until == 0 {
+			r.drop(muteField)
+		}
+	}
+	if p.removed > 0 {
+		newcomerUnclean(chat.Id, userID, p.first)
+	}
+	first := r.once("u:" + strconv.FormatInt(userID, 10))
+	if until == 0 && (!first || p.removed == 0) {
+		return
+	}
+	var name string
+	if userID == r.mine.sender {
+		name = r.ctx.EffectiveSender.User.FirstName
+	} else {
+		_, name, _ = extraction.GetUserInfo(userID)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), modRecordTimeout)
+	defer cancel()
+	reason, _ := modLogTranslator(ctx, chat.Id).GetString("repeat_reason",
+		map[string]any{"n": p.removed})
+	entry := modEntry{
+		Chat: chat, TargetID: userID, TargetName: name, ActorKind: modrecords.ActorRule,
+		Action: modrecords.ActionDelete, Source: modrecords.SourceRepeat, Reason: reason,
+		MessageID: p.last,
+	}
+	if until > 0 {
+		entry.Action, entry.Until = modrecords.ActionMute, until
+	}
+	recordModeration(r.b, entry)
+}
+
+// notice says once per trigger why the copies went. It names the member only when one member
+// repeated the message, and shares the newcomer notices' cap.
+func (r *repeatCase) notice(one bool) {
+	key, params := "repeat_notice_many", map[string]any{}
+	var target int64
+	if one {
+		member := r.ctx.EffectiveSender.User
+		key, target = "repeat_notice_one", member.Id
+		params["user"] = memberReqMention(*member, strconv.FormatInt(member.Id, 10))
+	}
+	if !newcomerNoticeAllow(r.msg.Chat.Id, target) {
+		return
+	}
+	newcomerSendNotice(r.b, r.msg, key, params)
+}
+
+// repeatStaffScript notes the group a member's copy reached and answers every group inside the
+// window. KEYS: 1 the set. ARGV: 1 chat ID, 2 now (s), 3 window (s).
+var repeatStaffScript = redis.NewScript(`
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', tonumber(ARGV[2]) - tonumber(ARGV[3]))
+redis.call('ZADD', KEYS[1], ARGV[2], ARGV[1])
+redis.call('EXPIRE', KEYS[1], ARGV[3])
+return redis.call('ZRANGE', KEYS[1], 0, -1)
+`)
+
+// alertStaff tells the Staff Group of a linked chat that one member posted one text in
+// repeatAlertGroups of its groups. It shows no text and acts on nothing.
+func (r *repeatCase) alertStaff() {
+	link := staff.GetLinkOfGroup(r.msg.Chat.Id)
+	if link == nil {
+		return
+	}
+	suffix := "{" + strconv.FormatInt(link.StaffChatID, 10) + "}:" +
+		strconv.FormatInt(r.mine.sender, 10) + ":" + r.fingerprint
+	ctx, cancel := context.WithTimeout(context.Background(), repeatPostTimeout)
+	defer cancel()
+	chats, err := repeatStaffScript.Run(ctx, r.client, []string{"xenobot:mod:repx:" + suffix},
+		r.msg.Chat.Id, time.Now().Unix(), int64(repeatWindow/time.Second)).StringSlice()
+	if err != nil {
+		newcomerWarnf(r.msg.Chat.Id, "a copy could not be counted across groups", err)
+		return
+	}
+	if len(chats) < repeatAlertGroups {
+		return
+	}
+	// Only groups that still have the rule on and are still linked to this Staff Group count.
+	var titles []string
+	for _, field := range chats {
+		chatID, _ := strconv.ParseInt(field, 10, 64)
+		settings, err := newcomers.Get(ctx, chatID)
+		other := staff.GetLinkOfGroup(chatID)
+		if err != nil || settings.RepeatAction == newcomers.RepeatOff || other == nil || other.StaffChatID != link.StaffChatID {
+			continue
+		}
+		titles = append(titles, "• "+staffDisplayTitle(other.GroupTitle))
+	}
+	if len(titles) < repeatAlertGroups {
+		return
+	}
+	latch := "xenobot:mod:repalert:" + suffix
+	if first, err := r.client.SetNX(ctx, latch, 1, repeatAlertEvery).Result(); err != nil || !first {
+		return
+	}
+	member := r.ctx.EffectiveSender.User
+	text, _ := staffChatTranslator(link.StaffChatID).GetString("repeat_staff_alert", map[string]any{
+		"user": memberReqMention(*member, strconv.FormatInt(member.Id, 10)),
+		"id":   strconv.FormatInt(member.Id, 10), "n": len(titles), "groups": strings.Join(titles, "\n"),
+	})
+	err = lockdownPaced(ctx, func(callCtx context.Context) error {
+		_, err := r.b.SendMessageWithContext(callCtx, link.StaffChatID, text, &gotgbot.SendMessageOpts{
+			ParseMode:          formatting.HTML,
+			LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
+		})
+		return err
+	})
+	if err != nil {
+		log.WithField("chat_id", link.StaffChatID).Warnf("[Repeats] the staff alert failed: %s", forwardBlockErrClass(err))
+		// Nobody was told, so the next copy tries again.
+		r.client.Del(ctx, latch)
+	}
+}

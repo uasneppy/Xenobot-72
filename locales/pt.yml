@@ -600,6 +600,10 @@ newcomers_notice_forwards: "{user}, novos membros ainda não podem encaminhar ne
 newcomers_notice_links: "{user}, novos membros ainda não podem enviar links."
 newcomers_notice_media: "{user}, novos membros ainda não podem enviar mídia nem figurinhas."
 newcomers_notice_mentions: "{user}, novos membros ainda não podem mencionar pessoas de fora deste grupo."
+repeat_notice_many: "Várias contas enviaram a mesma mensagem, por isso as cópias foram removidas."
+repeat_notice_one: "{user}, não é permitido enviar a mesma mensagem várias vezes aqui. As cópias foram removidas."
+repeat_reason: "cópias removidas: {n}"
+repeat_staff_alert: "<b>Mensagem repetida</b>\n{user} (<code>{id}</code>) enviou a mesma mensagem em {n} grupos vinculados em 10 minutos:\n{groups}"
 notes_help_msg: "Guarde dados para usuários futuros com notas!\nNotas são ótimas para salvar pedacinhos de informação; um número de telefone, um gif legal, uma foto engraçada - qualquer coisa!\n*Comandos de Usuário:*\n- /get <notename>: Obtém uma nota.\n- #notename: Mesmo que /get.\nComandos de Admin:\n- /save <notename> <texto da nota>: Salva uma nova nota com esse nome. Respondendo a uma mensagem vai salvar aquela mensagem. Funciona até em mídia!\n- /clear <notename>: Deleta a nota associada.\n- /notes: Lista todas as notas no chat atual.\n- /saved: Mesmo que /notes.\n- /clearall: Deleta TODAS as notas em um chat. Isso não pode ser desfeito.\n- /privatenotes: Enviar ou não notas no PM. Enviará uma mensagem com um botão que usuários podem clicar para obter a nota no PM."
 pins_help_msg:
   "Todos os comandos relacionados a fixar mensagens podem ser encontrados aqui; mantenha seu chat atualizado
