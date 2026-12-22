@@ -244,6 +244,10 @@ func newcomerMentions(msg *gotgbot.Message, outsider func(string, *gotgbot.User)
 			}
 		}
 	}
+	// A shared contact points at a person as a mention does; one without a user ID is nobody seen here.
+	if c := msg.Contact; c != nil && (c.UserId == 0 || outsider("", &gotgbot.User{Id: c.UserId})) {
+		return true
+	}
 	rich := newcomerRichOf(msg)
 	return slices.ContainsFunc(rich.names, func(name string) bool { return outsider(name, nil) }) ||
 		slices.ContainsFunc(rich.users, func(u gotgbot.User) bool { return outsider("", &u) })

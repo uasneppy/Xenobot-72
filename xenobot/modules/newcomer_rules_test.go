@@ -90,6 +90,10 @@ func TestNewcomerRuleHit(t *testing.T) {
 		{"own quote link", &gotgbot.Message{
 			Chat: chat, Text: "look", Quote: &gotgbot.TextQuote{Text: "https://x.example"},
 		}, newcomers.Settings{NoLinks: true}, ""},
+		{"outsider contact", &gotgbot.Message{Chat: chat, Contact: &gotgbot.Contact{UserId: 7}}, all, newcomerKindMentions},
+		{"contact without an ID", &gotgbot.Message{Chat: chat, Contact: &gotgbot.Contact{}}, all, newcomerKindMentions},
+		{"insider contact", &gotgbot.Message{Chat: chat, Contact: &gotgbot.Contact{UserId: 8}}, all, ""},
+		{"contact, mentions off", &gotgbot.Message{Chat: chat, Contact: &gotgbot.Contact{}}, newcomers.Settings{NoLinks: true}, ""},
 		{"all off", &gotgbot.Message{Chat: chat, Photo: []gotgbot.PhotoSize{{}}, Caption: "t.me/a"}, newcomers.Settings{}, ""},
 	}
 	for _, c := range cases {

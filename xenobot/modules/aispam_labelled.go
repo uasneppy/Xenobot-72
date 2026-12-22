@@ -104,15 +104,15 @@ func spamDropIfOff(ctx context.Context, chatID, recordID int64) {
 }
 
 var (
-	spamScrubLink = regexp.MustCompile(`(?i)\b(?:tg://\S*|(?:https?://)?(?:www\.)?(t\.me|telegram\.me|telegram\.dog)/[^\s<>"']*|https?://[^\s<>"']+)`)
+	spamScrubLink = regexp.MustCompile(`(?i)\b(?:tg://\S*|(?:https?://)?(?:www\.)?(t\.me|telegram\.me|telegram\.dog)/[^\s<>]*|https?://[^\s<>]+)`)
 	spamScrubSub  = regexp.MustCompile(`(?i)\b[a-z0-9_]+\.t\.me\b`)
 	spamScrubName = regexp.MustCompile(`(^|[^\p{L}\p{N}_])@[A-Za-z0-9_]{2,}(?:@[A-Za-z0-9_]+)*`)
 	// Digits with anything but letters between them, so no separator splits a phone number. The
 	// Hangul fillers are letters that show as nothing.
 	spamScrubNumber = regexp.MustCompile(`\+?\(?\p{Nd}(?:(?:[^\p{L}\p{Nd}]|[\x{115F}\x{1160}\x{3164}\x{FFA0}])*\p{Nd})*`)
 	// A link written without a scheme: a host name or IPv4 address with a path, query or fragment.
-	spamScrubBare = regexp.MustCompile(`(?:(?:[\p{L}\p{M}\p{N}_-]+\.)+(?:\p{L}{2,}|xn--[A-Za-z0-9-]+)|(?:[0-9]{1,3}\.){3}[0-9]{1,3})` +
-		`(?::[0-9]+)?(?:/|[?#][\p{L}\p{N}_])[^\s<>"']*`)
+	spamScrubBare = regexp.MustCompile(`(?:(?:[\p{L}\p{M}\p{N}_-]+\.)+(?:\p{L}{2,}|xn--[A-Za-z0-9-]+)|(?:[0-9]{1,3}\.){3}[0-9]{1,3})\.?` +
+		`(?::[0-9]+)?(?:/|[?#][\p{L}\p{N}_])[^\s<>]*`)
 )
 
 // spamScrub removes user IDs, @names and phone numbers from a text. A link keeps only its site,
@@ -146,6 +146,10 @@ func spamScrubSite(link string) string {
 	start := strings.Index(body, "://") + 3
 	domain := spamLinkHost(body[start:])
 	domain = domain[strings.LastIndex(domain, "@")+1:]
+	// A quote ends a host; whatever follows it unspaced goes with the path.
+	if i := strings.IndexAny(domain, `"'`); i >= 0 {
+		domain = domain[:i]
+	}
 	if strings.IndexFunc(domain, unicode.IsLetter) < 0 {
 		domain = spamScrubDigits(domain)
 	}
@@ -154,7 +158,7 @@ func spamScrubSite(link string) string {
 
 // spamLinkTail splits off the punctuation of the sentence that ends a link.
 func spamLinkTail(link string) (body, tail string) {
-	body = strings.TrimRight(link, ".,;:!?)]}»…")
+	body = strings.TrimRight(link, `.,;:!?)]}»…"'`)
 	return body, link[len(body):]
 }
 

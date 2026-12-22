@@ -60,6 +60,13 @@ func TestSpamScrub(t *testing.T) {
 		"(http://a.example:8080/j.doe), ftp://b.example/j.doe!":    "(http://a.example:8080), ftp://b.example!",
 		"сайт.укр/іван та 192.168.10.5/john":                       "сайт.укр та [number]",
 		"really.Why? and/or e.g. v1.2/3":                           "really.Why? and/or e.g. v1.2/3",
+		// A quote or apostrophe is part of the path; the sentence's own quote stays.
+		"see https://a.example/u/o'brien now":   "see https://a.example now",
+		`see https://a.example/u/o"brien`:       "see https://a.example",
+		"'https://a.example/x'.":                "'https://a.example'.",
+		"t.me/o'brien":                          "t.me/…",
+		`"https://a.example","0501234567"`:      `"https://a.example"`,
+		"see a.example./u/john and b.example.?": "see a.example. and b.example.?",
 } {
 		if got := spamScrub(in); got != want {
 			t.Errorf("spamScrub(%q) = %q, want %q", in, got, want)

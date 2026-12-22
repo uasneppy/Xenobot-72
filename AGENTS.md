@@ -4686,7 +4686,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   A migrated group's settings and rows are deleted, not moved. Backup module `newcomers` carries the settings row only.
 - What newcomers cannot post (`modules/newcomer_rules.go`): `newcomerRuleHit` (links, forwards, media, mentions of
   outsiders) on new messages and edits, in the blacklist's group right after it. A shared story is a forward; paid
-  media and live photos are media; polls, checklists and rich messages are read for all but forwards, so a new content
+  media and live photos are media; a shared contact is a mention of an outsider unless its user ID is one; polls, checklists
+  and rich messages are read for all but forwards, so a new content
   field of `gotgbot.Message` must be sorted into a rule. A hit deletes the album and only that: one `delete` record
   (source `newcomer`), one notice per member per 5 minutes and 3 per group per minute (`aispamNoticeScript`,
   `xenobot:mod:newcnote:{<chat>}:u:<user>` and `:m:<minute>`, else in memory; queued as `bot:punish_auto`), no
