@@ -318,7 +318,12 @@ func (r *settingsInputReply) sendSavedList(def settingsListDef, holding, notice 
 	if i := slices.IndexFunc(entries, func(e settingsListEntry) bool { return e.Text == holding }); i >= 0 {
 		page = i/settingsListPageSize + 1
 	}
-	screen := renderSettingsList(r.view(), def, entries, page, notice)
+	screen, err := settingsListRender(r.view(), def, r.wait.GroupID, entries, page, notice)
+	if err != nil {
+		log.Warnf("[Settings] the %s list of chat %d could not be read after a typed save: %v", def.Key, r.wait.GroupID, err)
+		r.send(notice, nil, false)
+		return
+	}
 	r.send(screen.Text, &screen.Keyboard, false)
 }
 

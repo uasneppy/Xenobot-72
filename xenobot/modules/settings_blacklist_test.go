@@ -75,8 +75,8 @@ func TestSettingsBlacklistOpens(t *testing.T) {
 			}
 			last = at
 		}
-		if got := settingsListRowWidths(keyboard); fmt.Sprint(got) != fmt.Sprint([]int{3, 2, 2}) {
-			t.Errorf("row widths = %v, want the delete row, the Add and Action row and the navigation row", got)
+		if got := settingsListRowWidths(keyboard); fmt.Sprint(got) != fmt.Sprint([]int{3, 1, 2, 2}) {
+			t.Errorf("row widths = %v, want the delete row, the switch, the Add and Action row and the navigation row", got)
 		}
 		if back := keyboard[len(keyboard)-1]; len(back) != 2 || !strings.Contains(back[0].Text, staffMarker("settings_btn_back")) {
 			t.Errorf("the page does not end with Back and Close: %+v", back)
@@ -860,8 +860,8 @@ func TestSettingsBlacklistAction(t *testing.T) {
 	t.Run("an empty list has no Action button, a stale bo draws the no-words line and a stale bs answers the notice", func(t *testing.T) {
 		env := newSettingsListEnv(t)
 		m := settingsBlacklistOpenMenu(env, env.chat)
-		if _, keyboard := m.last(); len(settingsAllButtons(keyboard)) != 3 {
-			t.Errorf("an empty list draws %d buttons, want Add, Back and Close", len(settingsAllButtons(keyboard)))
+		if _, keyboard := m.last(); len(settingsAllButtons(keyboard)) != 4 {
+			t.Errorf("an empty list draws %d buttons, want the switch, Add, Back and Close", len(settingsAllButtons(keyboard)))
 		}
 		if _, keyboard := m.last(); keyboard != nil {
 			if _, ok := settingsButtonByMarker(keyboard, "settings_btn_bl_action"); ok {
@@ -1212,6 +1212,9 @@ func TestSettingsListBlacklistCallbackBytes(t *testing.T) {
 	// 79,992 entries are 9,999 pages: the pager cursor v reaches its four digits.
 	worst := settingsBlacklistWorstEntries(settingsListPageSize * 9999)
 
+	catch := false
+	private.ListSwitch = &catch
+
 	// sizes records the largest button of each action code on a screen.
 	sizes := make(map[string]int)
 	measure := func(name string, screen settingsScreen) {
@@ -1258,7 +1261,7 @@ func TestSettingsListBlacklistCallbackBytes(t *testing.T) {
 	measure("the group note", renderSettingsPrivateOnlyNote(views["group"], def.TitleKey, "XenobotTestBot"))
 
 	for code, want := range map[string]int{
-		"bp": 40, "bx": 60, "by": 64, "bo": 33, "bd": 37, "bz": 47,
+		"bp": 40, "bx": 60, "by": 64, "bo": 33, "bd": 37, "bz": 47, "bf": 37,
 		settingsActBlacklistSet + ":warn": 40, settingsActBlacklistSet + ":mute": 40,
 		settingsActBlacklistSet + ":kick": 40, settingsActBlacklistSet + ":none": 40, settingsActBlacklistSet + ":ban": 39,
 	} {
@@ -1345,6 +1348,8 @@ func TestSettingsListBlacklistPageFitsEveryLocale(t *testing.T) {
 				views[name] = v
 			}
 			private := views["private"]
+			catch := false
+			private.ListSwitch = &catch
 
 			// A notice adds only its own length, so the two longest of the notices a page of this table can show hold the
 			// worst case of every combination.
@@ -1369,13 +1374,18 @@ func TestSettingsListBlacklistPageFitsEveryLocale(t *testing.T) {
 					t.Errorf("%s has row widths %s, want %s", name, got, wantWidths)
 				}
 				for _, button := range settingsAllButtons(screen.Keyboard.InlineKeyboard) {
-					if label := []rune(button.Text); len(label) > 20 && !strings.HasPrefix(button.Text, "🗑") && button.Url == "" {
-						t.Errorf("%s: button %q has %d code points, want at most 20", name, button.Text, len(label))
+					// The switch is alone on its row, so it has a full row's width.
+					limit := 20
+					if strings.HasPrefix(button.Text, settingsStateIcon(catch)) {
+						limit = 40
+					}
+					if label := []rune(button.Text); len(label) > limit && !strings.HasPrefix(button.Text, "🗑") && button.Url == "" {
+						t.Errorf("%s: button %q has %d code points, want at most %d", name, button.Text, len(label), limit)
 					}
 				}
 			}
 			for i, notice := range notices {
-				check(fmt.Sprintf("the list page with notice %d", i), renderSettingsList(private, def, entries, 2, notice), "[4 4 2 2 2]")
+				check(fmt.Sprintf("the list page with notice %d", i), renderSettingsList(private, def, entries, 2, notice), "[4 4 2 1 2 2]")
 				check(fmt.Sprintf("the mixed action screen with notice %d", i), renderSettingsBlacklistAction(private, eight, notice), "[3 2 2 2]")
 				check(fmt.Sprintf("the mixed timed action screen with notice %d", i), renderSettingsBlacklistAction(private, eightTimed, notice), "[3 2 2 2]")
 				check(fmt.Sprintf("the uniform timed action screen with notice %d", i), renderSettingsBlacklistAction(private, uniformTimed, notice), "[3 2 2 2]")
@@ -1404,6 +1414,16 @@ func TestSettingsBlacklistReadsCreateNothing(t *testing.T) {
 		return rows, chats
 	}
 	cacheKey := dbcache.CacheKey("blacklist", chat.Id)
+
+	optionRows := func() (n int64) {
+		db.DB.Model(&models.ChatFilterOptions{}).Where("chat_id = ?", chat.Id).Count(&n)
+		return n
+	}
+	defer func() {
+		if got := optionRows(); got != 0 {
+			t.Errorf("opening the screens created %d filter option rows", got)
+		}
+	}()
 
 	// A private menu: Main, the list page, the action screen and a forged ask on a chat with no rows.
 	rows, chats := count()

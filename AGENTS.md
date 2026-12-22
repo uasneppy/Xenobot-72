@@ -2459,6 +2459,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `{2,2}` card, `{1,2}` and `{2}` note); `TestSettingsBlacklistReadsCreateNothing` that opening Main, the page, the action screen and a
   forged ask on a chat with no rows creates no row and fills no key in either menu. The page's action codes are `bp bx by bo bs bn bc`
   (since plan 26-05 also `bd bz`, so `bp bx by bo bs bn bc bd bz`)
+  Phase 52 adds `bf`, the full-width **Catch disguised words** switch (field `v` `0` or `1`, the ninth right, one `settingsToggleSet` press),
+  drawn under the entries on an empty list too and written only through `applyCatchDisguised`. It is the list table's `Switch`
+  (`settingsListSwitch`): the engine reads its state fresh with every draw (`settingsListRender`, `settingsView.ListSwitch`), and a failed
+  read is the cannot-open edit. The switch has no command, so `TestSettingsDriftCatchDisguised` and `TestSettingsAuthorityCatchDisguised`
+  stand in for a parity test.
   (the pager is `bp` and Add is `bn` because the Deletion page's bot row codes `bw bg br ba bm` must stay unique among the codes of
   the section and row tables and the actions). Plan 19-04 adds the typed add. `bn` (Add words, the table's `AddCode`) needs the
   owner field `c` and the page's write right and writes the one wait of the user (`settingsInputSet`: page `b`, part `w`, the menu
@@ -6809,6 +6814,12 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   value is the action and the seconds: every word with the same plain action and seconds 0, or the same effective timed action
   and the same seconds, gives a new word both, and mixed actions or seconds, or a timed action stored with no duration, give warn
   and 0 (D-21).
+  Disguised words (Phase 52): when no listed word occurs in `MatchText()`, the watcher's `blacklistDisguisedMatch` reads the group's
+  `filter_options` (cached; a failed read is off, one Warn) and, only with `catch_disguised` on, folds the text with `lookalike.Fold`
+  (`xenobot/utils/lookalike`); only a text with a disguised word gets the stored words folded. A match must overlap a disguised word
+  (letters of two of Latin, Cyrillic and Greek, an invisible character between letters, or a letter NFKC changes; accents are not one),
+  so it then acts as a plain match of the stored word. A plain match always wins. `Fold(s).Text()` must stay stable (the base of Phase 53's
+  message fingerprint): a change to the table or the rules changes what a stored fingerprint means.
   The filters (Phase 19) are written by `applyFilterAdd`, `applyFilterRemove` and `checkFilterKeyword` in `filters.go`, through the
   `filterWrites` seam (defaults `filters.AddFilterContext`, `RemoveFilterContext`, `CountFiltersContext` and `FilterExistsContext`;
   `AddFilter`, `RemoveFilter`, `CountFilters` and `DoesFilterExists` stay as wrappers with their old hiding behaviour, and

@@ -16,6 +16,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/blacklists"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/filteropts"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
@@ -24,6 +25,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/keyword_matcher"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lookalike"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/tracing"
 )
 
@@ -31,6 +33,10 @@ var blacklistsModule = moduleStruct{
 	moduleName:   "Blacklists",
 	handlerGroup: 7,
 }
+
+// filterOptionsLookup reads the group's filter switches for the watcher, a variable so a test can
+// make it fail.
+var filterOptionsLookup = filteropts.Get
 
 // blacklistWordPreviewRunes is how many code points of a too-long word its refusal shows.
 const blacklistWordPreviewRunes = 20
@@ -54,6 +60,8 @@ type blacklistWriteSeams struct {
 	RemoveByID func(ctx context.Context, chatID, id int64) (word string, removed bool, err error)
 	// SetAction sets the action and its seconds of every word of the chat.
 	SetAction func(ctx context.Context, chatID int64, action string, secs int) (int64, error)
+	// CatchDisguised writes the Catch disguised words switch.
+	CatchDisguised func(ctx context.Context, chatID int64, on bool, by int64) error
 }
 
 // blacklistWrites is the one place the blacklist commands and the settings menu reach the
@@ -63,6 +71,8 @@ var blacklistWrites = blacklistWriteSeams{
 	Remove:     blacklists.RemoveBlacklistContext,
 	RemoveByID: blacklists.RemoveBlacklistByID,
 	SetAction:  blacklists.SetBlacklistActionTimedContext,
+
+	CatchDisguised: filteropts.SetCatchDisguised,
 }
 
 // blacklistAddOutcome is what applyBlacklistAdd did overall; its zero value is applied.
@@ -321,6 +331,47 @@ func applyBlacklistAction(ctx context.Context, chatID int64, action string, secs
 		return blacklistActionResult{Outcome: blacklistActionNoWords}
 	}
 	return blacklistActionResult{Outcome: blacklistActionApplied, Rows: rows}
+}
+
+// applyCatchDisguised turns the Catch disguised words switch of the chat on or off, the one write
+// path of the switch. It judges no person's rights and logs the chat ID and the error only.
+func applyCatchDisguised(ctx context.Context, chatID int64, on bool, by int64) error {
+	err := blacklistWrites.CatchDisguised(ctx, chatID, on, by)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"chatId": chatID,
+			"error":  escalationErrClass(err),
+		}).Error("[Blacklists] Failed to persist the disguised words switch")
+	}
+	return err
+}
+
+// blacklistDisguisedMatch is the watcher's second look at a text no listed word occurs in: with the
+// group's Catch disguised words switch on, the first word that occurs over a word written with
+// look-alike letters (lookalike.Fold). The stored words are folded only for a text that has such a
+// word. A switch that cannot be read is off.
+func blacklistDisguisedMatch(ctx context.Context, chatID int64, text string, words []string) (string, bool) {
+	options, err := filterOptionsLookup(ctx, chatID)
+	if err != nil {
+		log.WithFields(log.Fields{
+			"chatId": chatID,
+			"error":  escalationErrClass(err),
+		}).Warn("[Blacklists] Failed to read the filter options")
+		return "", false
+	}
+	if !options.CatchDisguised {
+		return "", false
+	}
+	folded := lookalike.Fold(text)
+	if !folded.HasDisguise() {
+		return "", false
+	}
+	for _, word := range words {
+		if folded.Contains(lookalike.Fold(word).Text()) {
+			return word, true
+		}
+	}
+	return "", false
 }
 
 func (m moduleStruct) addBlacklist(b *gotgbot.Bot, ctx *ext.Context) error {
@@ -774,6 +825,9 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	matcher := cache.GetOrCreateMatcher(chat.Id, triggers)
 
 	firstPattern, found := matcher.FirstMatch(matchText)
+	if !found {
+		firstPattern, found = blacklistDisguisedMatch(tracing.UpdateContext(ctx), chat.Id, matchText, triggers)
+	}
 	if !found {
 		return ext.ContinueGroups
 	}

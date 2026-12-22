@@ -11,6 +11,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/blacklists"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/filteropts"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
@@ -35,6 +36,8 @@ const (
 	// preset's seconds for every word (fields k and v, a preset of settingsDurationPresets).
 	settingsActBlacklistDuration = "bd"
 	settingsActBlacklistTimed    = "bz"
+	// settingsActBlacklistCatch is the press of the Catch disguised words switch (field v, "0" or "1").
+	settingsActBlacklistCatch = "bf"
 	// settingsBlacklistActionMaxRunes caps a stored action value that has no option word when it is shown.
 	settingsBlacklistActionMaxRunes = 16
 	// settingsBlacklistApplyTimeout bounds the writes of one typed message: a message holds at most about two thousand
@@ -395,6 +398,43 @@ func settingsBlacklistAddRow(k *settingsKeyboard, entries []settingsListEntry) [
 	return []gotgbot.InlineKeyboardButton{button}
 }
 
+// settingsBlacklistCatchRead is the fresh state of the Catch disguised words switch.
+func settingsBlacklistCatchRead(ctx context.Context, chatID int64) (bool, error) {
+	options, err := filteropts.GetFresh(ctx, chatID)
+	return options.CatchDisguised, err
+}
+
+// settingsBlacklistRunCatch handles bf: the switch through applyCatchDisguised, then page 1 redrawn from a fresh
+// read of the list and of the switch; a failed save redraws the stored state with the save-failed notice.
+func settingsBlacklistRunCatch(p *settingsPress) *settingsScreen {
+	def, _ := settingsListByPage(settingsPageBlacklist)
+	type state struct {
+		entries []settingsListEntry
+		on      bool
+	}
+	return settingsToggleSet(p, p.fields["v"],
+		func(ctx context.Context) (state, error) {
+			entries, err := settingsListLoad(p, def)
+			if err != nil {
+				return state{}, err
+			}
+			on, err := def.Switch.Read(ctx, p.group.Id)
+			return state{entries: entries, on: on}, err
+		},
+		func(ctx context.Context, before state, on bool) settingsToggleResult[state] {
+			if applyCatchDisguised(ctx, p.group.Id, on, p.query.From.Id) != nil {
+				return settingsToggleResult[state]{Key: "common_settings_save_failed"}
+			}
+			// Not Stored: the helper reads the page again.
+			return settingsToggleResult[state]{}
+		},
+		func(s state, notice string) settingsScreen {
+			v := p.view()
+			v.ListSwitch = &s.on
+			return renderSettingsList(v, def, s.entries, 1, notice)
+		})
+}
+
 // settingsBlacklistActions are the page's own actions: the action screen, the action set, the duration screen and the
 // timed action set.
 func settingsBlacklistActions() map[string]settingsPageAction {
@@ -403,6 +443,14 @@ func settingsBlacklistActions() map[string]settingsPageAction {
 			Right:    settingsRightAdmin,
 			Validate: settingsListPrivateField,
 			Run:      settingsBlacklistRunOpen,
+		},
+		settingsActBlacklistCatch: {
+			Fields: []string{"v"},
+			Right:  settingsRightRestrictBotRestrict,
+			Validate: func(fields map[string]string) bool {
+				return settingsListPrivateField(fields) && settingsEditSwitchValue(fields["v"])
+			},
+			Run: settingsBlacklistRunCatch,
 		},
 		settingsActBlacklistSet: {
 			Fields: []string{"v"},
@@ -643,6 +691,12 @@ func settingsBlacklistDef() settingsListDef {
 			return settingsBlacklistEntry(ctx, chatID, id)
 		},
 		Count:       func(ctx context.Context, chatID int64) (int, error) { return settingsBlacklistCount(ctx, chatID) },
+		Switch: &settingsListSwitch{
+			Code:     settingsActBlacklistCatch,
+			LineKey:  "settings_bl_catch_line",
+			LabelKey: "settings_btn_bl_catch",
+			Read:     settingsBlacklistCatchRead,
+		},
 		AddCode:     "bn",
 		CancelCode:  "bc",
 		AddKey:      "settings_btn_bl_add",

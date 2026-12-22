@@ -52,6 +52,7 @@ func settingsPhase19Codes(minute string) []settingsPhase19Code {
 		{"bs", settingsPageBlacklist, map[string]string{"v": "warn"}},
 		{"bd", settingsPageBlacklist, map[string]string{"k": "m"}},
 		{"bz", settingsPageBlacklist, map[string]string{"k": "b", "v": "86400"}},
+		{"bf", settingsPageBlacklist, map[string]string{"v": "1"}},
 		{"ig", settingsPageFilters, map[string]string{"v": "1"}},
 		{"ix", settingsPageFilters, map[string]string{"r": "5", "v": "1"}},
 		{"iy", settingsPageFilters, map[string]string{"r": "5", "e": minute}},

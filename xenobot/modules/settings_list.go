@@ -114,6 +114,9 @@ type settingsListDef struct {
 	// AddRowExtra returns the buttons of the row after the pager that follow the Add button (the Action button); none
 	// draws no extra button.
 	AddRowExtra func(k *settingsKeyboard, entries []settingsListEntry) []gotgbot.InlineKeyboardButton
+	// Switch, when set, is a switch of the whole list: a full-width row under the entries, on an empty list too,
+	// with its line in the body. Its state is read with the entries and drawn from settingsView.ListSwitch.
+	Switch *settingsListSwitch
 	// AddCode, CancelCode and AddKey are the typed add's actions and the Add button's label key. An empty AddCode
 	// draws and registers no Add. Prompt gives the lines of the add prompt before its footer for a part, and Typed is
 	// the door's handler of a typed reply to the page's wait; both are set with AddCode.
@@ -144,6 +147,13 @@ type settingsListDef struct {
 	// Redraw maps an action code of the page to the screen a notice refusal of that action redraws, which
 	// is page 1 unless the action says otherwise.
 	Redraw map[string]func(p *settingsPress, notice string) (settingsScreen, error)
+}
+
+// settingsListSwitch is the switch of a list page. The page registers the action Code itself (field v, "0" or "1");
+// LineKey is the body line and LabelKey the button, each taking {state}; Read is the fresh stored state.
+type settingsListSwitch struct {
+	Code, LineKey, LabelKey string
+	Read                    func(ctx context.Context, chatID int64) (bool, error)
 }
 
 var (
@@ -326,6 +336,7 @@ func renderSettingsList(v settingsView, def settingsListDef, entries []settingsL
 	body := []string{settingsText(v.Tr, def.IntroKey)}
 	if len(entries) == 0 {
 		body = append(body, "", settingsText(v.Tr, def.EmptyKey))
+		body = append(body, settingsListSwitchLine(v, def)...)
 	} else {
 		page = settingsListClampPage(page, len(entries))
 		pages := settingsListPages(len(entries))
@@ -333,6 +344,7 @@ func renderSettingsList(v settingsView, def settingsListDef, entries []settingsL
 		if def.BodyExtra != nil {
 			body = append(body, def.BodyExtra(v, entries)...)
 		}
+		body = append(body, settingsListSwitchLine(v, def)...)
 		body = append(body, "")
 		first := (page - 1) * settingsListPageSize
 		shown := entries[first:min(first+settingsListPageSize, len(entries))]
@@ -346,9 +358,48 @@ func renderSettingsList(v settingsView, def settingsListDef, entries []settingsL
 		settingsListDeleteRows(k, def, first, shown, page)
 		settingsListPagerRow(k, def, page, pages)
 	}
+	settingsListSwitchRow(k, def)
 	k.row(settingsListAddRow(k, def, entries)...)
 	k.navRowBack(false, def.BackFields)
 	return k.screen(settingsCompose(v, def.TitleKey, body, notice, false))
+}
+
+// settingsListSwitchLine is the body line of the page's switch, none without a switch or its state.
+func settingsListSwitchLine(v settingsView, def settingsListDef) []string {
+	if def.Switch == nil || v.ListSwitch == nil {
+		return nil
+	}
+	return []string{settingsText(v.Tr, def.Switch.LineKey, i18n.TranslationParams{"state": settingsStateWord(v.Tr, *v.ListSwitch)})}
+}
+
+// settingsListSwitchRow adds the switch's full-width button, which carries the opposite of the stored state.
+func settingsListSwitchRow(k *settingsKeyboard, def settingsListDef) {
+	if def.Switch == nil || k.view.ListSwitch == nil {
+		return
+	}
+	on := *k.view.ListSwitch
+	target := "1"
+	if on {
+		target = "0"
+	}
+	label := settingsText(k.view.Tr, def.Switch.LabelKey, i18n.TranslationParams{"state": settingsStateIcon(on)})
+	if button, ok := k.button(label, map[string]string{"a": def.Switch.Code, "v": target}); ok {
+		k.row(button)
+	}
+}
+
+// settingsListRender renders page of the list with the page's switch read fresh. The error is the read's.
+func settingsListRender(v settingsView, def settingsListDef, chatID int64, entries []settingsListEntry, page int, notice string) (settingsScreen, error) {
+	if def.Switch != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
+		defer cancel()
+		on, err := def.Switch.Read(ctx, chatID)
+		if err != nil {
+			return settingsScreen{}, err
+		}
+		v.ListSwitch = &on
+	}
+	return renderSettingsList(v, def, entries, page, notice), nil
 }
 
 // settingsListDetailSep joins an entry's text and its Detail on the entry's line.
@@ -464,7 +515,7 @@ func settingsListDraw(p *settingsPress, def settingsListDef, page int, notice st
 	if err != nil {
 		return settingsScreen{}, err
 	}
-	return renderSettingsList(p.view(), def, entries, page, notice), nil
+	return settingsListRender(p.view(), def, p.group.Id, entries, page, notice)
 }
 
 // settingsListDrawHolding draws the page that holds the entry id (page 1 when it is gone).
@@ -477,7 +528,7 @@ func settingsListDrawHolding(p *settingsPress, def settingsListDef, id int64, no
 	if i := slices.IndexFunc(entries, func(e settingsListEntry) bool { return e.ID == id }); i >= 0 {
 		page = i/settingsListPageSize + 1
 	}
-	return renderSettingsList(p.view(), def, entries, page, notice), nil
+	return settingsListRender(p.view(), def, p.group.Id, entries, page, notice)
 }
 
 // settingsListDrawBefore draws the page where an entry with the given text and ID stood: the number of
@@ -494,7 +545,7 @@ func settingsListDrawBefore(p *settingsPress, def settingsListDef, text string, 
 			before++
 		}
 	}
-	return renderSettingsList(p.view(), def, entries, before/settingsListPageSize+1, notice), nil
+	return settingsListRender(p.view(), def, p.group.Id, entries, before/settingsListPageSize+1, notice)
 }
 
 // settingsListShow turns a draw into the screen of a page action: a read error is the cannot-open edit and
