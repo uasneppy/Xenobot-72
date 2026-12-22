@@ -7,53 +7,87 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/reportcards"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/spammarks"
 )
 
-// Upkeep of the moderation records (Phase 51): they are kept for a year and follow a group to its
-// new ID.
+// Upkeep of the moderation records (Phase 51) and of what goes with them (Phase 53): records are kept
+// for a year, evidence until it expires, spam marks and closed reports for 90 days, and all of them
+// follow a group to its new ID.
 
-// modRecordRetention is how long a record is kept.
-const modRecordRetention = 365 * 24 * time.Hour
+const (
+	// modRecordRetention is how long a record is kept.
+	modRecordRetention = 365 * 24 * time.Hour
+	// reportRetention is how long a closed report is kept.
+	reportRetention = 90 * 24 * time.Hour
+)
 
 // Variables rather than constants so tests can shorten or fail them.
 var (
-	// modRecordSweepBatch records go in one delete, at most modRecordSweepBatches deletes a cycle.
+	// modRecordSweepBatch rows go in one delete, at most modRecordSweepBatches deletes a cycle and table.
 	modRecordSweepBatch   = 1000
 	modRecordSweepBatches = 20
 	modRecordDeleteOld    = modrecords.DeleteOlderThan
+	modEvidenceDeleteOld  = modevidence.DeleteExpired
+	spamMarkDeleteOld     = spammarks.DeleteOlderThan
+	reportDeleteClosed    = reportcards.DeleteClosedBefore
 	modRecordRekey        = modrecords.Rekey
 )
 
 // sweepModRecords is the hourly staff sweep's part of the upkeep, run under its lock and context: it
-// deletes the records past their year, a bounded number of batches at a time, and posts the log
-// summaries that are still waiting. A failed delete is left for the next cycle.
+// deletes what is past its time, a bounded number of batches at a time, and posts the log summaries
+// that are still waiting. A failed delete is left for the next cycle and stops no other.
 func sweepModRecords(ctx context.Context, b *gotgbot.Bot) {
-	cutoff := time.Now().Add(-modRecordRetention)
-	for range modRecordSweepBatches {
-		if ctx.Err() != nil {
-			return
-		}
-		n, err := modRecordDeleteOld(ctx, cutoff, modRecordSweepBatch)
-		if ctx.Err() != nil {
-			return // shutting down: no warning, and the summaries wait for the next cycle
-		}
-		if err != nil {
-			log.Warnf("[ModRecord] the old records could not be deleted: %s", escalationErrClass(err))
-			break
-		}
-		if n < int64(modRecordSweepBatch) {
-			break
+	now := time.Now()
+	for _, old := range []struct {
+		what   string
+		cutoff time.Time
+		delete func(context.Context, time.Time, int) (int64, error)
+	}{
+		{"records", now.Add(-modRecordRetention), modRecordDeleteOld},
+		{"evidence", now, modEvidenceDeleteOld},
+		{"spam marks", now.Add(-spammarks.Lifetime), spamMarkDeleteOld},
+		{"reports", now.Add(-reportRetention), reportDeleteClosed},
+	} {
+		for range modRecordSweepBatches {
+			if ctx.Err() != nil {
+				return
+			}
+			n, err := old.delete(ctx, old.cutoff, modRecordSweepBatch)
+			if ctx.Err() != nil {
+				return // shutting down: no warning, and the summaries wait for the next cycle
+			}
+			if err != nil {
+				log.Warnf("[ModRecord] the old %s could not be deleted: %s", old.what, escalationErrClass(err))
+				break
+			}
+			if n < int64(modRecordSweepBatch) {
+				break
+			}
 		}
 	}
 	modFlushLogSummaries(ctx, b)
 }
 
-// rekeyModRecords moves a group's records when the group changes its ID. It is safe to repeat.
+// rekeyModRecords moves a group's records, evidence, spam marks and reports when the group changes its
+// ID. It is safe to repeat.
 func rekeyModRecords(oldChatID, newChatID int64) {
 	ctx, cancel := context.WithTimeout(context.Background(), modRecordTimeout)
 	defer cancel()
-	if err := modRecordRekey(ctx, oldChatID, newChatID); err != nil {
-		log.Warnf("[ModRecord] the records of chat %d were not moved to chat %d: %s", oldChatID, newChatID, escalationErrClass(err))
+	for _, table := range []struct {
+		what  string
+		rekey func(context.Context, int64, int64) error
+	}{
+		{"records", modRecordRekey},
+		{"evidence", modevidence.Rekey},
+		{"spam marks", spammarks.Rekey},
+		{"reports", reportcards.Rekey},
+	} {
+		if err := table.rekey(ctx, oldChatID, newChatID); err != nil {
+			log.Warnf("[ModRecord] the %s of chat %d were not moved to chat %d: %s",
+				table.what, oldChatID, newChatID, escalationErrClass(err))
+		}
 	}
 }

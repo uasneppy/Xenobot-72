@@ -17,7 +17,10 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/reportcards"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/spammarks"
 )
 
 // upkeepRecord stores one ban of target in chat, created at.
@@ -273,5 +276,74 @@ func TestModRecordLogsCarryIDsOnly(t *testing.T) {
 	// The failed store, the refused post, the failed delete and the failed move.
 	if len(lines) != 4 {
 		t.Errorf("[ModRecord] lines = %d, want 4: %q", len(lines), lines)
+	}
+}
+
+// upkeepCase stores one evidence text, one spam mark and one closed report of the chat.
+func upkeepCase(t *testing.T, chat int64, expires time.Time) (recordID, reportID int64) {
+	t.Helper()
+	ctx := context.Background()
+	recordID = uniqueLinkOwnerID()
+	if err := modevidence.Put(ctx, modevidence.Evidence{RecordID: recordID, ChatID: chat, ExpiresAt: expires}); err != nil {
+		t.Fatalf("modevidence.Put: %v", err)
+	}
+	if err := spammarks.Set(ctx, chat, strings.Repeat("b", 32), spammarks.VerdictBad, 1); err != nil {
+		t.Fatalf("spammarks.Set: %v", err)
+	}
+	report, _, _, _, err := reportcards.Open(ctx, chat, 5, 100, 1)
+	if err != nil {
+		t.Fatalf("reportcards.Open: %v", err)
+	}
+	if _, err := reportcards.Close(ctx, report.ID); err != nil {
+		t.Fatalf("reportcards.Close: %v", err)
+	}
+	t.Cleanup(func() {
+		db.DB.Where("report_id = ?", report.ID).Delete(&models.ChatReportVote{})
+		for _, model := range []any{&models.ChatModEvidence{}, &models.ChatSpamMark{}, &models.ChatReport{}} {
+			db.DB.Where("chat_id IN ?", []int64{chat, chat - 1}).Delete(model)
+		}
+	})
+	return recordID, report.ID
+}
+
+// upkeepCaseRows counts the chat's evidence texts, marks and reports.
+func upkeepCaseRows(t *testing.T, chat int64) [3]int64 {
+	t.Helper()
+	var out [3]int64
+	for i, model := range []any{&models.ChatModEvidence{}, &models.ChatSpamMark{}, &models.ChatReport{}} {
+		if err := db.DB.Model(model).Where("chat_id = ?", chat).Count(&out[i]).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	return out
+}
+
+// TestModCaseUpkeep: the sweep deletes expired evidence and marks and closed reports older than 90
+// days, and a supergroup migration moves all three.
+func TestModCaseUpkeep(t *testing.T) {
+	old := time.Now().Add(-91 * 24 * time.Hour).UTC()
+	stale, young := uniqueModuleChatID(), uniqueModuleChatID()
+	upkeepCase(t, stale, time.Now().Add(-time.Minute))
+	upkeepCase(t, young, time.Now().Add(time.Hour))
+	for model, column := range map[any]string{&models.ChatSpamMark{}: "created_at", &models.ChatReport{}: "closed_at"} {
+		if err := db.DB.Model(model).Where("chat_id = ?", stale).Update(column, old).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	runStaffSweep(context.Background(), newModuleTestBot(newStaffBotClient().moduleBotClient))
+	if got := upkeepCaseRows(t, stale); got != [3]int64{} {
+		t.Errorf("evidence, marks, reports after the sweep = %v, want none", got)
+	}
+	if got := upkeepCaseRows(t, young); got != [3]int64{1, 1, 1} {
+		t.Errorf("young evidence, marks, reports = %v, want one each", got)
+	}
+
+	rekeyModRecords(young, young-1)
+	if got := upkeepCaseRows(t, young-1); got != [3]int64{1, 1, 1} {
+		t.Errorf("new chat holds %v after the migration, want one each", got)
+	}
+	if got := upkeepCaseRows(t, young); got != [3]int64{} {
+		t.Errorf("old chat holds %v after the migration", got)
 	}
 }

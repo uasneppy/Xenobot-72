@@ -63,6 +63,43 @@ func SetChatReportStatus(chatID int64, pref bool) error {
 	return err
 }
 
+// The bounds of the ping threshold; DefaultPingAfter mentions the admins at the first report.
+const (
+	DefaultPingAfter = 1
+	MaxPingAfter     = 5
+)
+
+// ErrPingAfter is returned for a threshold outside 1 to 5; nothing is written.
+var ErrPingAfter = errors.New("reports: ping threshold out of range")
+
+// PingAfter reads how many different people must report a message before the admins are mentioned,
+// with one plain SELECT that creates no row. A chat with no row reads DefaultPingAfter.
+func PingAfter(ctx context.Context, chatID int64) (int, error) {
+	var settings models.ReportChatSettings
+	err := db.DB.WithContext(ctx).Select("ping_after").Where("chat_id = ?", chatID).Take(&settings).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return DefaultPingAfter, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return settings.PingAfter, nil
+}
+
+// SetPingAfter writes the threshold with one column-targeted upsert; a new row has reports on.
+func SetPingAfter(ctx context.Context, chatID int64, n int) error {
+	if n < DefaultPingAfter || n > MaxPingAfter {
+		return ErrPingAfter
+	}
+	if err := chats.EnsureChatInDb(chatID, ""); err != nil {
+		return err
+	}
+	return db.DB.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "chat_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"ping_after", "updated_at"}),
+	}).Create(&models.ReportChatSettings{ChatId: chatID, Enabled: true, Status: true, PingAfter: n}).Error
+}
+
 func BlockReportUser(chatId, userId int64) error {
 	err := updateReportBlockList(chatId, userId, true)
 	if err != nil {

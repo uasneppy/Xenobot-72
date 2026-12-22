@@ -4631,6 +4631,19 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   filter switches, today `catch_disguised` (**Catch disguised words**); no row means off. Read through `cache.CacheKey("filter_options", chat)`,
   listed in `skipLocal`; `SetCatchDisguised` upserts and drops the key. The blacklists backup module carries it as `catch_disguised`
   (`omitempty`): an import replaces it, a reset deletes the row. The same migration adds `ai_spam_settings.delete_images` (default false).
+- Corrections and reports storage (migration `20261223120000_add_corrections_and_reports.sql`, Phase 53; no foreign keys, all
+  read fresh): `chat_mod_evidence` (`modevidence`: a record's text, at most 1,000 characters, gone after `expires_at`; `Label`
+  keeps a marked one longer), `chat_spam_marks` (`spammarks`: `good` or `bad` per message fingerprint, 500 a chat, 90 days),
+  `chat_reports` and `chat_report_votes` (`reportcards`: one open report per message by a partial unique index; closed ones kept
+  90 days). `modrecords.Correct` is a conditional update: the first admin wins. None is in a backup; a reset of `reports` deletes
+  the reports and votes, a reset of `blacklists` the marks and evidence, and neither touches records. The record upkeep also
+  sweeps all of these and moves them on a supergroup migration; moved reports are closed and lose their card ID, because the new
+  supergroup numbers messages anew.
+- AI spam mode: `ai_spam_settings.practice` wins over `enabled` (an older replica can set `enabled` beside it), so read
+  `aispam.LoadSettings`, `LoadEnabledContext` or `IsAISpamEnabled`, never the column; `SetMode` and `SetAISpamEnabled` store one
+  of the two. `improve` is the labelled-text switch. None of the AI spam settings is in a backup.
+- `report_chat_settings.ping_after` (1 to 5, default 1; `reports.PingAfter`, `SetPingAfter`) is in the reports backup module:
+  left out at 1, clamped to the range on import.
 
 ## Migrations
 

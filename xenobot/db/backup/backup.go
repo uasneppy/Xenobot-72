@@ -23,10 +23,14 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/memberactivity"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/milestones"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reactions"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/recall"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/reportcards"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/reports"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/spammarks"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/topicsummary"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/content"
 	"gorm.io/gorm"
@@ -479,6 +483,10 @@ func exportReactionsData(chatID int64) (*ReactionsBackup, error) {
 
 func exportReportsData(chatID int64) (*ReportsBackup, error) {
 	settings, err := findChatSetting[models.ReportChatSettings](chatID)
+	// The default ping threshold is left out, so a group that changes nothing keeps the export it had.
+	if settings != nil && settings.PingAfter == reports.DefaultPingAfter {
+		settings.PingAfter = 0
+	}
 	return &ReportsBackup{Settings: settings}, err
 }
 
@@ -988,6 +996,7 @@ func importReports(tx *gorm.DB, chatID int64, payload interface{}) ([]string, er
 	if data.Settings != nil {
 		data.Settings.ChatId = chatID
 		data.Settings.Status = data.Settings.Enabled
+		data.Settings.PingAfter = min(max(data.Settings.PingAfter, reports.DefaultPingAfter), reports.MaxPingAfter)
 	}
 	return nil, replaceChatSetting(tx, chatID, data.Settings)
 }
@@ -1252,6 +1261,13 @@ func clearBlacklists(tx *gorm.DB, chatID int64) ([]string, error) {
 	if err := replaceChatSetting[models.ChatFilterOptions](tx, chatID, nil); err != nil {
 		return nil, err
 	}
+	// The spam marks and the kept texts travel in no backup either; they go with the spam filters.
+	if err := spammarks.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
+	if err := modevidence.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
+	}
 	keys := []string{cacheKey("blacklist", chatID), cacheKey("filter_options", chatID)}
 	return keys, replaceChatRows[models.BlacklistSettings](tx, chatID, nil)
 }
@@ -1333,6 +1349,11 @@ func clearReports(tx *gorm.DB, chatID int64) ([]string, error) {
 		Enabled:     true,
 		Status:      true,
 		BlockedList: models.Int64Array{},
+		PingAfter:   reports.DefaultPingAfter,
+	}
+	// The report cards are no setting and travel in no backup, so a reset is how they go.
+	if err := reportcards.DeleteChatTx(tx, chatID); err != nil {
+		return nil, err
 	}
 	return nil, replaceChatSetting(tx, chatID, settings)
 }

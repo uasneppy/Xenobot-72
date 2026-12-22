@@ -1,0 +1,219 @@
+//go:build testtools
+
+package modevidence
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+)
+
+var idSeq atomic.Int64
+
+func newID() int64 { return time.Now().UnixNano()%1_000_000_000_000 + idSeq.Add(1) }
+
+// newChat returns a fresh negative chat ID and removes its rows when the test ends.
+func newChat(t *testing.T) int64 {
+	t.Helper()
+	id := -newID()
+	t.Cleanup(func() {
+		if err := db.DB.Where("chat_id = ?", id).Delete(&models.ChatModEvidence{}).Error; err != nil {
+			t.Errorf("remove rows: %v", err)
+		}
+	})
+	return id
+}
+
+func put(t *testing.T, e Evidence) {
+	t.Helper()
+	if err := Put(context.Background(), e); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+}
+
+func get(t *testing.T, id int64) *Evidence {
+	t.Helper()
+	got, err := Get(context.Background(), id)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got != nil {
+		got.ExpiresAt = got.ExpiresAt.UTC()
+	}
+	return got
+}
+
+func rows(t *testing.T, chat int64) []int64 {
+	t.Helper()
+	var ids []int64
+	if err := db.DB.Model(&models.ChatModEvidence{}).Where("chat_id = ?", chat).
+		Order("record_id").Pluck("record_id", &ids).Error; err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
+func soon() time.Time { return time.Now().Add(7 * 24 * time.Hour).Truncate(time.Second).UTC() }
+
+func TestModEvidencePutGet(t *testing.T) {
+	chat := newChat(t)
+	want := Evidence{
+		RecordID: newID(), ChatID: chat, Text: "buy </code> now", MediaID: "AQADabc", ThreadID: 9,
+		Language: "uk", ExpiresAt: soon(),
+	}
+	put(t, want)
+	if got := get(t, want.RecordID); got == nil || !reflect.DeepEqual(*got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	// A second put of the same record changes nothing.
+	again := want
+	again.Text = "other"
+	put(t, again)
+	if got := get(t, want.RecordID); got.Text != want.Text {
+		t.Errorf("a repeated Put replaced the text with %q", got.Text)
+	}
+
+	long := Evidence{RecordID: newID(), ChatID: chat, Text: strings.Repeat("😀", 1001), ExpiresAt: soon()}
+	put(t, long)
+	if got := get(t, long.RecordID).Text; got != strings.Repeat("😀", MaxTextRunes) {
+		t.Errorf("kept %d runes, want %d", len([]rune(got)), MaxTextRunes)
+	}
+
+	expired := Evidence{RecordID: newID(), ChatID: chat, Text: "old", ExpiresAt: time.Now().Add(-time.Second)}
+	put(t, expired)
+	if got := get(t, expired.RecordID); got != nil {
+		t.Errorf("Get after expiry = %+v, want nil", got)
+	}
+	if got := get(t, newID()); got != nil {
+		t.Errorf("Get of nothing = %+v, want nil", got)
+	}
+
+	for name, bad := range map[string]Evidence{
+		"no record": {ChatID: chat, ExpiresAt: soon()},
+		"no chat":   {RecordID: newID(), ExpiresAt: soon()},
+		"no expiry": {RecordID: newID(), ChatID: chat},
+		"bad label": {RecordID: newID(), ChatID: chat, ExpiresAt: soon(), Label: "meh"},
+	} {
+		if err := Put(context.Background(), bad); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: err %v, want ErrInvalid", name, err)
+		}
+	}
+}
+
+func TestModEvidenceLabel(t *testing.T) {
+	ctx := context.Background()
+	chat, other := newChat(t), newChat(t)
+	first, second, plain, foreign := newID(), newID(), newID(), newID()
+	for id, c := range map[int64]int64{first: chat, second: chat, plain: chat, foreign: other} {
+		put(t, Evidence{RecordID: id, ChatID: c, Text: "@name said", ThreadID: 3, Language: "en", ExpiresAt: soon()})
+	}
+	until := time.Now().Add(90 * 24 * time.Hour).Truncate(time.Second).UTC()
+	for _, id := range []int64{second, first, foreign} {
+		if err := Label(ctx, id, LabelGood, until); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Label(ctx, first, LabelBad, until); err != nil {
+		t.Fatal(err)
+	}
+	got := get(t, first)
+	want := Evidence{
+		RecordID: first, ChatID: chat, Text: "@name said", ThreadID: 3, Labelled: true,
+		Label: LabelBad, Language: "en", ExpiresAt: until,
+	}
+	if !reflect.DeepEqual(*got, want) {
+		t.Errorf("labelled = %+v, want %+v", *got, want)
+	}
+	for _, label := range []string{"", "spam"} {
+		if err := Label(ctx, plain, label, until); !errors.Is(err, ErrInvalid) {
+			t.Errorf("Label(%q) = %v, want ErrInvalid", label, err)
+		}
+	}
+	// An expired text is gone and a label does not bring it back.
+	gone := newID()
+	put(t, Evidence{RecordID: gone, ChatID: chat, Text: "old", ExpiresAt: time.Now().Add(-time.Second)})
+	if err := Label(ctx, gone, LabelGood, until); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, gone); got != nil {
+		t.Errorf("an expired text came back: %+v", got)
+	}
+
+	listed := func(after int64, limit int) []int64 {
+		t.Helper()
+		out, err := ListLabelled(ctx, after, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []int64
+		for _, e := range out {
+			if e.ChatID == chat || e.ChatID == other {
+				ids = append(ids, e.RecordID)
+			}
+		}
+		return ids
+	}
+	all := []int64{first, second, foreign}
+	slices.Sort(all)
+	if got := listed(all[0]-1, 100); !slices.Equal(got, all) {
+		t.Errorf("ListLabelled = %v, want %v", got, all)
+	}
+	if got := listed(all[0], 100); !slices.Equal(got, all[1:]) {
+		t.Errorf("ListLabelled after the first = %v, want %v", got, all[1:])
+	}
+	if got := listed(all[0]-1, 1); !slices.Equal(got, all[:1]) {
+		t.Errorf("ListLabelled limit 1 = %v, want %v", got, all[:1])
+	}
+	if got := listed(0, 0); got != nil {
+		t.Errorf("ListLabelled limit 0 = %v, want none", got)
+	}
+
+	if err := DropLabelled(ctx, chat); err != nil {
+		t.Fatal(err)
+	}
+	if got := rows(t, chat); !slices.Equal(got, []int64{plain, gone}) && !slices.Equal(got, []int64{gone, plain}) {
+		t.Errorf("rows after DropLabelled = %v, want the unlabelled ones", got)
+	}
+	if got := rows(t, other); !slices.Equal(got, []int64{foreign}) {
+		t.Errorf("DropLabelled touched another chat: %v", got)
+	}
+}
+
+func TestModEvidenceDeleteExpiredAndRekey(t *testing.T) {
+	ctx := context.Background()
+	chat, moved := newChat(t), newChat(t)
+	now := time.Now().Add(-1000 * time.Hour) // nothing else in the table is this old
+	var old []int64
+	for range 3 {
+		id := newID()
+		old = append(old, id)
+		put(t, Evidence{RecordID: id, ChatID: chat, ExpiresAt: now.Add(-time.Hour)})
+	}
+	keep := newID()
+	put(t, Evidence{RecordID: keep, ChatID: chat, ExpiresAt: soon()})
+
+	for _, want := range []int64{2, 1, 0} {
+		n, err := DeleteExpired(ctx, now, 2)
+		if err != nil || n != want {
+			t.Fatalf("DeleteExpired = %d, %v, want %d", n, err, want)
+		}
+	}
+	if got := rows(t, chat); !slices.Equal(got, []int64{keep}) {
+		t.Fatalf("rows = %v, want only %d (deleted %v)", got, keep, old)
+	}
+
+	if err := Rekey(ctx, chat, moved); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows(t, chat)) != 0 || !slices.Equal(rows(t, moved), []int64{keep}) {
+		t.Errorf("after Rekey: old %v, new %v", rows(t, chat), rows(t, moved))
+	}
+}

@@ -141,6 +141,23 @@ func Get(ctx context.Context, id int64) (*Record, error) {
 	return &r, nil
 }
 
+// Correct marks a record corrected by an admin with one conditional update. won is true for the one
+// caller that did it; rec is the record as stored, which names the admin who won, and nil when there
+// is no such record.
+func Correct(ctx context.Context, id, adminID int64, now time.Time) (won bool, rec *Record, err error) {
+	if db.DB == nil {
+		return false, nil, xenoerrors.Wrap(errNoDatabase, "correct moderation record")
+	}
+	res := db.DB.WithContext(ctx).Model(&models.ChatModRecord{}).
+		Where("id = ? AND corrected_at IS NULL", id).
+		Updates(map[string]any{"corrected_at": now.UTC(), "corrected_by": adminID})
+	if res.Error != nil {
+		return false, nil, xenoerrors.Wrapf(res.Error, "correct moderation record %d", id)
+	}
+	rec, err = Get(ctx, id)
+	return res.RowsAffected == 1, rec, err
+}
+
 // ListForTarget returns the chat's records about one target, newest first, without practice
 // rows. A limit of 0 or less returns nothing.
 func ListForTarget(ctx context.Context, chatID, targetID int64, offset, limit int) ([]Record, error) {

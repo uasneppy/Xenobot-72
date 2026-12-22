@@ -103,6 +103,10 @@ func TestMain(m *testing.M) {
 			&models.ChatMilestone{},
 			&models.ChatMemberActivity{},
 			&models.ChatModRecord{},
+			&models.ChatModEvidence{},
+			&models.ChatSpamMark{},
+			&models.ChatReport{},
+			&models.ChatReportVote{},
 			&models.ChatFilterOptions{},
 		)
 		if err != nil {

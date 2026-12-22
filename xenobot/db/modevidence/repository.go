@@ -1,0 +1,188 @@
+// Package modevidence keeps the text of a message a moderation record is about
+// (chat_mod_evidence, Phase 53). Every read is fresh and never cached. Times are stored in UTC.
+package modevidence
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+	"unicode/utf8"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	xenoerrors "github.com/uasneppy/Xenobot-72/xenobot/utils/errors"
+)
+
+// The labels an admin's decision gives a kept text.
+const (
+	LabelGood = "good"
+	LabelBad  = "bad"
+)
+
+// MaxTextRunes is the longest text stored; a longer one is cut.
+const MaxTextRunes = 1000
+
+var (
+	errNoDatabase = errors.New("database not initialized")
+	// ErrInvalid is returned for evidence or a label that cannot be stored; nothing is written.
+	ErrInvalid = errors.New("modevidence: invalid evidence")
+)
+
+// Evidence is the kept text of one moderation record. It names no sender.
+type Evidence struct {
+	RecordID, ChatID int64
+	Text, MediaID    string
+	ThreadID         int64
+	Labelled         bool
+	Label, Language  string
+	ExpiresAt        time.Time
+}
+
+func database(ctx context.Context, what string) (*gorm.DB, error) {
+	if db.DB == nil {
+		return nil, xenoerrors.Wrap(errNoDatabase, what)
+	}
+	return db.DB.WithContext(ctx), nil
+}
+
+// Put stores a record's evidence. A record that already has some keeps it.
+func Put(ctx context.Context, e Evidence) error {
+	if e.RecordID <= 0 || e.ChatID == 0 || e.ExpiresAt.IsZero() ||
+		!slices.Contains([]string{"", LabelGood, LabelBad}, e.Label) {
+		return ErrInvalid
+	}
+	tx, err := database(ctx, "store evidence")
+	if err != nil {
+		return err
+	}
+	if utf8.RuneCountInString(e.Text) > MaxTextRunes {
+		e.Text = string([]rune(e.Text)[:MaxTextRunes])
+	}
+	row := models.ChatModEvidence{
+		RecordID: e.RecordID, ChatID: e.ChatID, Text: e.Text, MediaID: e.MediaID, ThreadID: e.ThreadID,
+		Labelled: e.Labelled, Label: e.Label, Language: e.Language,
+		ExpiresAt: e.ExpiresAt.UTC(), CreatedAt: time.Now().UTC(),
+	}
+	if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
+		return xenoerrors.Wrapf(err, "store the evidence of record %d", e.RecordID)
+	}
+	return nil
+}
+
+// Get returns a record's evidence, nil and no error when there is none or it has expired.
+func Get(ctx context.Context, recordID int64) (*Evidence, error) {
+	tx, err := database(ctx, "read evidence")
+	if err != nil {
+		return nil, err
+	}
+	var rows []models.ChatModEvidence
+	err = tx.Where("record_id = ? AND expires_at > ?", recordID, time.Now().UTC()).Limit(1).Find(&rows).Error
+	if err != nil {
+		return nil, xenoerrors.Wrapf(err, "read the evidence of record %d", recordID)
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	e := evidenceOf(rows[0])
+	return &e, nil
+}
+
+// Label marks a record's kept text good or bad and keeps it until the given time. A record with no
+// evidence, or an expired one, stays without.
+func Label(ctx context.Context, recordID int64, label string, until time.Time) error {
+	if (label != LabelGood && label != LabelBad) || until.IsZero() {
+		return ErrInvalid
+	}
+	tx, err := database(ctx, "label evidence")
+	if err != nil {
+		return err
+	}
+	err = tx.Model(&models.ChatModEvidence{}).
+		Where("record_id = ? AND expires_at > ?", recordID, time.Now().UTC()).
+		Updates(map[string]any{"labelled": true, "label": label, "expires_at": until.UTC()}).Error
+	if err != nil {
+		return xenoerrors.Wrapf(err, "label the evidence of record %d", recordID)
+	}
+	return nil
+}
+
+// DropLabelled deletes a chat's labelled texts.
+func DropLabelled(ctx context.Context, chatID int64) error {
+	tx, err := database(ctx, "delete labelled evidence")
+	if err != nil {
+		return err
+	}
+	err = tx.Where("chat_id = ? AND labelled = ?", chatID, true).Delete(&models.ChatModEvidence{}).Error
+	if err != nil {
+		return xenoerrors.Wrapf(err, "delete the labelled evidence of chat %d", chatID)
+	}
+	return nil
+}
+
+// ListLabelled returns at most limit labelled, unexpired texts of every chat with a record ID above
+// afterRecordID, in record ID order. A limit of 0 or less returns nothing.
+func ListLabelled(ctx context.Context, afterRecordID int64, limit int) ([]Evidence, error) {
+	tx, err := database(ctx, "list labelled evidence")
+	if err != nil {
+		return nil, err
+	}
+	var rows []models.ChatModEvidence
+	err = tx.Where("labelled = ? AND record_id > ? AND expires_at > ?", true, afterRecordID, time.Now().UTC()).
+		Order("record_id").Limit(max(limit, 0)).Find(&rows).Error
+	if err != nil {
+		return nil, xenoerrors.Wrap(err, "list the labelled evidence")
+	}
+	var out []Evidence
+	for _, row := range rows {
+		out = append(out, evidenceOf(row))
+	}
+	return out, nil
+}
+
+// DeleteExpired removes at most limit texts that expired by now and returns how many went.
+func DeleteExpired(ctx context.Context, now time.Time, limit int) (int64, error) {
+	tx, err := database(ctx, "delete expired evidence")
+	if err != nil {
+		return 0, err
+	}
+	ids := tx.Model(&models.ChatModEvidence{}).Select("record_id").
+		Where("expires_at <= ?", now.UTC()).Limit(max(limit, 0))
+	// The expiry is checked again, so a label given between the two reads keeps its text.
+	res := tx.Where("record_id IN (?) AND expires_at <= ?", ids, now.UTC()).Delete(&models.ChatModEvidence{})
+	if res.Error != nil {
+		return 0, xenoerrors.Wrap(res.Error, "delete the expired evidence")
+	}
+	return res.RowsAffected, nil
+}
+
+// Rekey moves a chat's evidence to its new ID. A zero or unchanged ID does nothing.
+func Rekey(ctx context.Context, oldChatID, newChatID int64) error {
+	if oldChatID == 0 || newChatID == 0 || oldChatID == newChatID {
+		return nil
+	}
+	tx, err := database(ctx, "move evidence")
+	if err != nil {
+		return err
+	}
+	err = tx.Model(&models.ChatModEvidence{}).Where("chat_id = ?", oldChatID).Update("chat_id", newChatID).Error
+	if err != nil {
+		return xenoerrors.Wrapf(err, "move the evidence of chat %d to %d", oldChatID, newChatID)
+	}
+	return nil
+}
+
+// DeleteChatTx deletes a chat's evidence inside the caller's transaction.
+func DeleteChatTx(tx *gorm.DB, chatID int64) error {
+	return tx.Where("chat_id = ?", chatID).Delete(&models.ChatModEvidence{}).Error
+}
+
+func evidenceOf(r models.ChatModEvidence) Evidence {
+	return Evidence{
+		RecordID: r.RecordID, ChatID: r.ChatID, Text: r.Text, MediaID: r.MediaID, ThreadID: r.ThreadID,
+		Labelled: r.Labelled, Label: r.Label, Language: r.Language, ExpiresAt: r.ExpiresAt,
+	}
+}
