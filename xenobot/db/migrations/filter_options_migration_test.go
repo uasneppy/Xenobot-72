@@ -95,6 +95,10 @@ func TestFilterOptionsMigrationDefaults(t *testing.T) {
 	if err := tx.Exec(`CREATE TABLE IF NOT EXISTS ai_spam_settings (id BIGSERIAL PRIMARY KEY, chat_id BIGINT NOT NULL UNIQUE)`).Error; err != nil {
 		t.Fatalf("prepare ai_spam_settings: %v", err)
 	}
+	// On the migrated database the row's chat must exist; the test is about the default, and the transaction is rolled back.
+	if err := tx.Exec(`ALTER TABLE ai_spam_settings DROP CONSTRAINT IF EXISTS fk_ai_spam_settings_chat`).Error; err != nil {
+		t.Fatalf("drop the chat foreign key: %v", err)
+	}
 	for pass := 1; pass <= 2; pass++ {
 		for i, stmt := range filterOptionsStatements(t) {
 			if err := tx.Exec(stmt).Error; err != nil {
