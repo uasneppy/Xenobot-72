@@ -16,6 +16,7 @@ import (
 	logrustest "github.com/sirupsen/logrus/hooks/test"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
@@ -87,6 +88,26 @@ func TestModRecordSweep(t *testing.T) {
 		runStaffSweep(context.Background(), newModuleTestBot(newStaffBotClient().moduleBotClient))
 		if got := upkeepRecords(t, chat, target); !slices.Equal(got, []int64{young}) {
 			t.Fatalf("rows = %v, want only the record of 364 days ago", got)
+		}
+	})
+
+	t.Run("AI usage older than 90 days goes", func(t *testing.T) {
+		chat := uniqueModuleChatID()
+		t.Cleanup(func() {
+			if err := db.DB.Where("chat_id = ?", chat).Delete(&models.ChatAIUsage{}).Error; err != nil {
+				t.Errorf("remove the usage rows: %v", err)
+			}
+		})
+		for _, age := range []time.Duration{91 * day, 89 * day} {
+			row := aiusage.Row{ChatID: chat, Lane: aiusage.LaneBrief, Provider: "google", Calls: int64(age / day)}
+			if err := aiusage.Add(context.Background(), time.Now().Add(-age), []aiusage.Row{row}); err != nil {
+				t.Fatalf("aiusage.Add: %v", err)
+			}
+		}
+		runStaffSweep(context.Background(), newModuleTestBot(newStaffBotClient().moduleBotClient))
+		rows, err := aiusage.Sum(context.Background(), chat, time.Now().Add(-200*day))
+		if err != nil || len(rows) != 1 || rows[0].Calls != 89 {
+			t.Fatalf("rows = %+v (err %v), want only the day 89 days ago", rows, err)
 		}
 	})
 

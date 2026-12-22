@@ -4598,6 +4598,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   10,000 keys, beyond which only Prometheus counts. Rows go back into the tally unless the commit's outcome is unknown, so a
   call is never counted twice; a shutdown may lose a minute and there is no drain. The staff sweep deletes days older than
   90. Not in backups; a supergroup migration leaves the old chat's rows. Labels carry no ID.
+  A provider client wraps every error it returns before sending in `notSent`, which is how the count skips it. A panic in
+  one Shows Up tick is recovered and the next tick runs.
 - `chat_mod_records` (migration `20261221120000_add_mod_records.sql`, Phase 51; package `modrecords`) holds one row per moderation
   decision. `actor_kind`, `action` and `source` are validated in Go (no `CHECK`, so a new value needs no migration) and `reason`
   keeps its first 500 runes. Read fresh, never cached, never in backup, copy or reset. `practice` rows are left out of

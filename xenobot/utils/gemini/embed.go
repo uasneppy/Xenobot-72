@@ -58,10 +58,10 @@ func (c *Client) EmbedWithUsage(ctx context.Context, text string, dim int) ([]fl
 		dim = EmbedDim
 	}
 	if dim > maxEmbedDim {
-		return nil, 0, errors.New("gemini: embed: dimension out of range")
+		return nil, 0, notSent(errors.New("gemini: embed: dimension out of range"))
 	}
 	if strings.TrimSpace(text) == "" {
-		return nil, 0, errors.New("gemini: embed: empty text")
+		return nil, 0, notSent(errors.New("gemini: embed: empty text"))
 	}
 
 	payload, err := json.Marshal(embedBody{
@@ -70,7 +70,7 @@ func (c *Client) EmbedWithUsage(ctx context.Context, text string, dim int) ([]fl
 		OutputDimensionality: dim,
 	})
 	if err != nil {
-		return nil, 0, errors.New("gemini: embed: encode request")
+		return nil, 0, notSent(errors.New("gemini: embed: encode request"))
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, Timeout)

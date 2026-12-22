@@ -46,13 +46,13 @@ const (
 
 var (
 	// ErrNotConfigured means the client has no API key.
-	ErrNotConfigured = errors.New("featherless: no API key configured")
+	ErrNotConfigured = notSent(errors.New("featherless: no API key configured"))
 	// ErrInvalidModel means the model name is not a valid Hugging Face repo id.
-	ErrInvalidModel = errors.New("featherless: invalid model name")
+	ErrInvalidModel = notSent(errors.New("featherless: invalid model name"))
 	// ErrUnsupportedImage means the image type or size cannot be sent.
-	ErrUnsupportedImage = errors.New("featherless: unsupported image")
+	ErrUnsupportedImage = notSent(errors.New("featherless: unsupported image"))
 	// ErrUnsupportedNames means all three profile strings are empty.
-	ErrUnsupportedNames = errors.New("featherless: no names to classify")
+	ErrUnsupportedNames = notSent(errors.New("featherless: no names to classify"))
 )
 
 // modelPattern matches a Hugging Face repository id (owner/model) as used by
@@ -183,7 +183,7 @@ func (c *Client) send(ctx context.Context, hc *http.Client, target string, paylo
 	// The request error is not wrapped: it would carry the URL.
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(payload))
 	if err != nil {
-		return nil, errors.New("featherless: build request")
+		return nil, notSent(errors.New("featherless: build request"))
 	}
 	req.Header.Set(authHeaderName, bearerPrefix+c.APIKey)
 	req.Header.Set("Content-Type", "application/json")

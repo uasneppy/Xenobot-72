@@ -263,12 +263,12 @@ func (c Client) post(ctx context.Context, state any) (*Verdict, error) {
 
 	payload, err := json.Marshal(request{State: state, Model: model, Questions: questionsFor(state)})
 	if err != nil {
-		return nil, fmt.Errorf("aispam: encode request: %w", err)
+		return nil, notSent(fmt.Errorf("aispam: encode request: %w", err))
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
-		return nil, fmt.Errorf("aispam: build request: %w", withoutURL(err))
+		return nil, notSent(fmt.Errorf("aispam: build request: %w", withoutURL(err)))
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Key)
 	req.Header.Set("Content-Type", "application/json")

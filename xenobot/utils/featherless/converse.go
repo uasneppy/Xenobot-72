@@ -178,7 +178,7 @@ func (c *Client) Converse(ctx context.Context, in ConverseRequest) (*Reply, erro
 		return nil, ErrInvalidModel
 	}
 	if in.MaxTokens <= 0 || strings.TrimSpace(in.Static) == "" || strings.TrimSpace(in.User) == "" {
-		return nil, errors.New("featherless: incomplete conversation request")
+		return nil, notSent(errors.New("featherless: incomplete conversation request"))
 	}
 	for _, img := range in.Images {
 		if !imageSupported(img) {
@@ -188,7 +188,7 @@ func (c *Client) Converse(ctx context.Context, in ConverseRequest) (*Reply, erro
 
 	payload, err := json.Marshal(buildConverseBody(c.Model, in))
 	if err != nil {
-		return nil, errors.New("featherless: encode request")
+		return nil, notSent(errors.New("featherless: encode request"))
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, ConverseTimeout)

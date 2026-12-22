@@ -5,6 +5,7 @@ package modules
 import (
 	"context"
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -15,27 +16,39 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
+	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/featherless"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/gemini"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/jev"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/metrics"
 )
 
 // aiUsageReset empties the tally for the test and removes the chats' stored rows after it.
 func aiUsageReset(t *testing.T, chatIDs ...int64) {
 	t.Helper()
-	aiUsageTake()
-	t.Cleanup(func() {
+	empty := func() {
 		aiUsageTake()
+		aiTally.Lock()
+		aiTally.dropped = 0
+		aiTally.Unlock()
+	}
+	empty()
+	t.Cleanup(func() {
+		empty()
 		if err := db.DB.Where("chat_id IN ?", chatIDs).Delete(&models.ChatAIUsage{}).Error; err != nil {
 			t.Errorf("remove the usage rows: %v", err)
 		}
@@ -122,18 +135,26 @@ func TestAIUsageChatLanes(t *testing.T) {
 // TestAIUsageModerationLanes: the spam filter, the raid text and image checks, the name check and
 // the embedding each count under their own lane with the tokens their answer names.
 func TestAIUsageModerationLanes(t *testing.T) {
-	t.Run("aispam and raid_text", func(t *testing.T) {
-		chat := uniqueModuleChatID()
+	t.Run("aispam", func(t *testing.T) {
+		env := newRaidAIEnv(t)
+		chat := env.chat.Id
 		aiUsageReset(t, chat)
 		withAISpamJevServer(t, func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = io.WriteString(w, aispamDecisionBody(0.01, "none"))
 		})
-		verdict, err := aispamJevDecide(context.Background(), "ts-key", aispamTestState())
-		aiCountJev(true, chat, aiusage.LaneAISpam, verdict, err)
-		aiCountJev(true, chat, aiusage.LaneRaidText, nil, errors.New("down"))
-		aiCountJev(false, chat, aiusage.LaneRaidText, nil, context.Canceled)
-		wantAIUsage(t, chat, aiusage.LaneAISpam, "typesafe", 1, int64(verdict.InputTokens), int64(verdict.OutputTokens))
-		wantAIUsage(t, chat, aiusage.LaneRaidText, "typesafe", 1, 0, 0)
+		kept := metrics.AICalls.WithLabelValues(aiusage.LaneAISpam, "typesafe", aiOK)
+		before := testutil.ToFloat64(kept)
+		member := env.newMembers(1, 2*time.Hour)[0]
+		processAISpam(aispamTask{
+			bot: env.bot, chat: env.chat, chatID: chat, user: member, userID: member.Id, messageID: 4101,
+			text: "see you at seven", language: "en",
+		})
+		if row := aiUsageOf(chat)[aiusage.LaneAISpam+"/typesafe"]; row.Calls != 1 || row.Input == 0 || row.Output == 0 {
+			t.Errorf("aispam row = %+v, want 1 call with the answer's tokens (all: %v)", row, aiUsageOf(chat))
+		}
+		if got := testutil.ToFloat64(kept) - before; got != 1 {
+			t.Errorf("ok calls rose by %v, want 1", got)
+		}
 	})
 
 	t.Run("raid_text job", func(t *testing.T) {
@@ -173,6 +194,35 @@ func TestAIUsageModerationLanes(t *testing.T) {
 		if row := aiUsageOf(env.chat.Id)[aiusage.LaneNames+"/anthropic"]; row.Calls != 1 || row.Input == 0 {
 			t.Errorf("names row = %+v, want 1 call with tokens", row)
 		}
+	})
+
+	t.Run("featherless raid_image and names", func(t *testing.T) {
+		env := newMemberReqEnv(t)
+		aiUsageReset(t, env.chat.Id)
+		withAIConfigured(t)
+		mreqAICleanup(t, []int64{env.chat.Id}, nil)
+		cfg := config.AppConfig
+		mreqSwap(t, &cfg.AnthropicAPIKey, "")
+		mreqSwap(t, &cfg.FeatherlessAPIKey, featherlessModTestKey)
+		mreqSwap(t, &cfg.FeatherlessModel, featherlessModTestModel)
+		mreqSwap(t, &cfg.AIModerationProvider, "")
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"{\"spam_probability\":0.1}"},"finish_reason":"stop"}],`+
+				`"usage":{"prompt_tokens":30,"completion_tokens":5}}`)
+		}))
+		t.Cleanup(server.Close)
+		mreqSwap(t, &raidAIFeatherlessEndpoint, server.URL)
+		mreqSwap(t, &raidAIFeatherlessHTTP, server.Client())
+		mreqSwap(t, &memberReqFeatherlessEndpoint, server.URL)
+		mreqSwap(t, &memberReqFeatherlessHTTP, server.Client())
+
+		caller := raidAIImageCallerFor(env.chat.Id)
+		if _, err := caller.classify(context.Background(), claude.Image{MIMEType: "image/jpeg", Data: raidAITestJPEG("x")}); err != nil {
+			t.Fatal(err)
+		}
+		mreqAIAsk(env, &memberReqNames{First: "Featherless " + strconv.FormatInt(env.chat.Id, 10)}, memberReqLookupMode{})
+		wantAIUsage(t, env.chat.Id, aiusage.LaneRaidImage, "featherless", 1, 30, 5)
+		wantAIUsage(t, env.chat.Id, aiusage.LaneNames, "featherless", 1, 30, 5)
 	})
 
 	t.Run("embed", func(t *testing.T) {
@@ -369,5 +419,92 @@ func TestAIUsageLanesAreListed(t *testing.T) {
 	}
 	if len(lanesUsed) != len(aiusage.Lanes) {
 		t.Errorf("call sites use %d lanes, aiusage.Lanes holds %d: %v", len(lanesUsed), len(aiusage.Lanes), lanesUsed)
+	}
+}
+
+// TestAIUsageNeverSent: an error a client returns before it sends anything counts no call.
+func TestAIUsageNeverSent(t *testing.T) {
+	ctx := context.Background()
+	cl := &claude.Client{APIKey: "k", Model: "claude-test-1", Endpoint: "://bad"}
+	gem := &gemini.Client{APIKey: "k", Model: gemini.DefaultEmbedModel, Endpoint: "://bad"}
+	fl := &featherless.Client{APIKey: "k", Model: featherlessModTestModel, Endpoint: "://bad"}
+	errs := map[string]error{}
+	_, errs["claude not configured"] = (&claude.Client{}).Converse(ctx, claude.ConverseRequest{})
+	_, errs["claude incomplete"] = cl.Converse(ctx, claude.ConverseRequest{})
+	_, errs["claude no names"] = cl.ClassifyNames(ctx, claude.Names{})
+	_, errs["claude build"] = cl.Converse(ctx, claude.ConverseRequest{Static: "s", User: "u", MaxTokens: 1})
+	_, errs["gemini incomplete"] = gem.Generate(ctx, gemini.Request{})
+	_, errs["gemini build"] = gem.Generate(ctx, gemini.Request{Static: "s", User: "u", MaxTokens: 1})
+	_, errs["embed empty"] = gem.Embed(ctx, " ", 0)
+	_, errs["embed dimension"] = gem.Embed(ctx, "x", 1<<20)
+	_, errs["featherless incomplete"] = fl.Converse(ctx, featherless.ConverseRequest{})
+	_, errs["featherless build"] = fl.Converse(ctx, featherless.ConverseRequest{Static: "s", User: "u", MaxTokens: 1})
+	_, errs["featherless no names"] = fl.ClassifyNames(ctx, featherless.Names{})
+	_, errs["jev build"] = jev.Client{Endpoint: "://bad"}.Decide(ctx, jev.State{})
+	for name, err := range errs {
+		if err == nil || !aiNeverSent(err) {
+			t.Errorf("%s: %v counts as sent", name, err)
+		}
+	}
+	if aiNeverSent(errors.New("connection reset")) {
+		t.Error("another error counts as never sent")
+	}
+}
+
+// TestAIUsageFlushWarnings: a full tally is reported once per flush as a number, and a failed write
+// by its database error class without the error's values.
+func TestAIUsageFlushWarnings(t *testing.T) {
+	chat := uniqueModuleChatID()
+	aiUsageReset(t, chat)
+	hook := captureLogs(t, log.WarnLevel)
+	chatSwap(t, &aiUsageMaxKeys, 1)
+	chatSwap(t, &aiUsageAdd, func(context.Context, time.Time, []aiusage.Row) error {
+		return fmt.Errorf("add: %w", &pgconn.PgError{Code: "23505", Detail: "Key (chat_id)=(-100777) already exists."})
+	})
+	for _, lane := range []string{aiusage.LaneBrief, aiusage.LaneLore, aiusage.LaneChime} {
+		aiCount(chat, lane, "google", aiOK, aiTokens{})
+	}
+	aiUsageFlush(context.Background())
+	var lines []string
+	for _, entry := range hook.AllEntries() {
+		lines = append(lines, entry.Message)
+	}
+	got := strings.Join(lines, "\n")
+	if len(lines) != 2 || !strings.Contains(got, "2 calls") || !strings.Contains(got, "SQLSTATE 23505") || strings.Contains(got, "-100777") {
+		t.Errorf("warnings = %q, want the dropped number and the SQLSTATE alone", got)
+	}
+	aiUsageTake()
+	hook.Reset()
+	aiUsageFlush(context.Background())
+	if len(hook.AllEntries()) != 0 {
+		t.Errorf("an empty flush warned again: %v", hook.LastEntry().Message)
+	}
+}
+
+// TestShowsUpWorkerSurvivesAPanic: a panic in one tick leaves the loop running.
+func TestShowsUpWorkerSurvivesAPanic(t *testing.T) {
+	env := newChatEnv(t)
+	aiUsageReset(t, env.chatID)
+	StopShowsUpWorkerForTest()
+	t.Cleanup(StopShowsUpWorkerForTest)
+	chatSwap(t, &showsUpTick, 10*time.Millisecond)
+	var ticks atomic.Int64
+	recovered := make(chan struct{})
+	chatSwap(t, &aiUsageAdd, func(context.Context, time.Time, []aiusage.Row) error {
+		switch ticks.Add(1) {
+		case 1:
+			aiCount(env.chatID, aiusage.LaneBrief, "google", aiOK, aiTokens{}) // for the next tick
+			panic("tick")
+		case 2:
+			close(recovered)
+		}
+		return nil
+	})
+	aiCount(env.chatID, aiusage.LaneBrief, "google", aiOK, aiTokens{})
+	StartShowsUpWorker(env.bot)
+	select {
+	case <-recovered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no tick ran after the one that panicked")
 	}
 }

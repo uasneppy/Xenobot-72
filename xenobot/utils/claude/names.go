@@ -22,7 +22,7 @@ const (
 
 // ErrUnsupportedNames means all three strings are empty, so there is nothing
 // to judge.
-var ErrUnsupportedNames = errors.New("claude: no names to classify")
+var ErrUnsupportedNames = notSent(errors.New("claude: no names to classify"))
 
 // NamesInstruction is the code-owned instruction sent with every names
 // request. It is the only place the model is told what to do; the three
@@ -72,7 +72,7 @@ func buildNamesRequest(model string, opts Options, names Names) (*request, error
 		Username: truncateRunes(names.Username, maxNameUsernameRunes),
 	})
 	if err != nil {
-		return nil, errors.New("claude: encode request")
+		return nil, notSent(errors.New("claude: encode request"))
 	}
 	return newRequest(model, opts, requestSpec{
 		system:            NamesInstruction,
@@ -108,7 +108,7 @@ func (c *Client) ClassifyNames(ctx context.Context, names Names) (*Verdict, erro
 	}
 	payload, err := json.Marshal(req)
 	if err != nil {
-		return nil, errors.New("claude: encode request")
+		return nil, notSent(errors.New("claude: encode request"))
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, Timeout)

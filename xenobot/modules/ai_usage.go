@@ -12,7 +12,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/featherless"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/gemini"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/metrics"
 )
 
@@ -50,6 +49,8 @@ type aiUsageKey struct {
 var aiTally struct {
 	sync.Mutex
 	rows map[aiUsageKey]*aiusage.Row
+	// dropped counts the calls the full tally did not take since the last flush.
+	dropped int64
 }
 
 // Variables so tests can shrink the tally or fail a write.
@@ -84,6 +85,7 @@ func aiUsageMerge(day time.Time, row aiusage.Row) {
 	have := aiTally.rows[key]
 	if have == nil {
 		if len(aiTally.rows) >= aiUsageMaxKeys {
+			aiTally.dropped += row.Calls
 			return
 		}
 		if aiTally.rows == nil {
@@ -115,6 +117,13 @@ func aiUsageTake() map[time.Time][]aiusage.Row {
 // aiUsageFlush adds the tally to the stored counts. Counts that certainly did not land go back into
 // the tally for the next flush; after an unknown outcome they are dropped, so none is added twice.
 func aiUsageFlush(ctx context.Context) {
+	aiTally.Lock()
+	dropped := aiTally.dropped
+	aiTally.dropped = 0
+	aiTally.Unlock()
+	if dropped > 0 {
+		log.Warnf("[AIUsage] the tally was full: %d calls were not counted for their group", dropped)
+	}
 	for day, rows := range aiUsageTake() {
 		record, cancel := context.WithTimeout(ctx, aiUsageTimeout)
 		err := aiUsageAdd(record, day, rows)
@@ -127,8 +136,18 @@ func aiUsageFlush(ctx context.Context) {
 				aiUsageMerge(day, row)
 			}
 		}
-		log.Warnf("[AIUsage] the counts could not be stored: %s", escalationErrClass(err))
+		log.Warnf("[AIUsage] the counts could not be stored: %s", aiUsageErrClass(err))
 	}
+}
+
+// aiUsageErrClass names a failed write for the log: the database's SQLSTATE when there is one, never
+// its message, which can quote values.
+func aiUsageErrClass(err error) string {
+	var state interface{ SQLState() string }
+	if errors.As(err, &state) {
+		return "SQLSTATE " + state.SQLState()
+	}
+	return escalationErrClass(err)
 }
 
 // aiCountCall records a request that was answered or failed. sent is false when its context had
@@ -152,18 +171,10 @@ func aiCountJev(sent bool, chatID int64, lane string, verdict *aispamVerdict, er
 	aiCountCall(sent, chatID, lane, aiProviderTypeSafe, err, false, u)
 }
 
-// aiNeverSent reports an error a client returns before it sends anything.
+// aiNeverSent reports an error a provider client returned before it sent anything.
 func aiNeverSent(err error) bool {
-	for _, target := range []error{
-		claude.ErrNotConfigured, claude.ErrInvalidModel, claude.ErrUnsupportedImage,
-		gemini.ErrNotConfigured, gemini.ErrInvalidModel, gemini.ErrUnsupportedAttachment,
-		featherless.ErrNotConfigured, featherless.ErrInvalidModel, featherless.ErrUnsupportedImage,
-	} {
-		if errors.Is(err, target) {
-			return true
-		}
-	}
-	return false
+	var unsent interface{ NotSent() bool }
+	return errors.As(err, &unsent) && unsent.NotSent()
 }
 
 func aiOutcomeOf(err error, refused bool) string {
