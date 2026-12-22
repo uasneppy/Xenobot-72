@@ -7368,7 +7368,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   repetition test (`RepeatsItself`). The module keeps thin `chat*` wrappers; a change to any of it goes into the package, not into the wrapper. Only
   `chat_prompt.go` may call `chatreply.Assemble` (the memory, lore and chime guards).
 - `go run ./scripts/aieval chat` (Phase 55, never part of `make test` or CI) scores the conversation prompts on the synthetic cases in
-  `scripts/aieval/cases/` with the owner's keys, against `scripts/aieval/baseline.json` (written by `-save`; absent until the owner's first run).
+  `scripts/aieval/cases/` with the owner's keys, against `scripts/aieval/baseline-<provider>.json` (written by `-save`; absent until the owner's first run).
   **P55-01:** a change to a conversation prompt, the persona or a default chat model includes that table in its PR; a failed code check blocks, the judge's score is
   advice. A case's `facts` are copied exactly from `archive.md`, and a case names no real person, group or link (`TestCheckedInCases`).
   `scripts/aieval` imports only leaf packages under `xenobot/utils` (`TestImportsOnlyTheLeafPackage`).
