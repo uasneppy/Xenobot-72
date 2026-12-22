@@ -604,6 +604,10 @@ mutes_help_msg: |
   m = menit, h = jam, d = hari.
 
   × /unmute <userhandle>: membuka bisu pengguna. (melalui handle, atau balasan)"
+newcomers_notice_forwards: "{user}, anggota baru belum bisa meneruskan atau mengutip dari obrolan lain."
+newcomers_notice_links: "{user}, anggota baru belum bisa mengirim tautan."
+newcomers_notice_media: "{user}, anggota baru belum bisa mengirim media atau stiker."
+newcomers_notice_mentions: "{user}, anggota baru belum bisa menyebut orang di luar grup ini."
 notes_help_msg: "Simpan data untuk pengguna masa depan dengan catatan!\nCatatan bagus untuk menyimpan potongan informasi acak; nomor telepon, gif bagus, gambar lucu - apa saja!\n*Perintah Pengguna:*\n- /get <namacatatan>: Dapatkan catatan.\n- #namacatatan: Sama seperti /get.\nPerintah Admin:\n- /save <namacatatan> <teks catatan>: Simpan catatan baru dengan nama itu. Membalas pesan akan menyimpan pesan itu. Bahkan berfungsi pada media!\n- /clear <namacatatan>: Hapus catatan terkait.\n- /notes: Daftar semua catatan di obrolan saat ini.\n- /saved: Sama seperti /notes.\n- /clearall: Hapus SEMUA catatan di obrolan. Ini tidak dapat dibatalkan.\n- /privatenotes: Apakah akan mengirim catatan di PM atau tidak. Akan mengirim pesan dengan tombol yang dapat diklik pengguna untuk mendapatkan catatan di PM."
 pins_help_msg: |
   "Semua perintah terkait pin dapat ditemukan di sini; jaga obrolan Anda tetap

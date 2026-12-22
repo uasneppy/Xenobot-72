@@ -1,0 +1,380 @@
+package modules
+
+import (
+	"context"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext"
+	log "github.com/sirupsen/logrus"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
+	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
+)
+
+// What newcomers cannot post (Phase 54): a newcomer's message that breaks one of the group's four
+// rules is deleted, with its whole album. Nothing here warns, mutes or bans, and whatever cannot be
+// read keeps the message.
+
+// The kinds a rule names, in the order they are asked; also the ends of the notice's locale keys.
+const (
+	newcomerKindLinks    = "links"
+	newcomerKindForwards = "forwards"
+	newcomerKindMedia    = "media"
+	newcomerKindMentions = "mentions"
+)
+
+const (
+	// newcomerSettingsMemoKey and newcomerVerdictKey keep one update's settings read and verdict,
+	// which the AI filter, the picture check, the rule and the count share.
+	newcomerSettingsMemoKey = "newcomer.settings"
+	newcomerVerdictKey      = "newcomer.verdict"
+
+	newcomerNoticeWindow = 5 * time.Minute
+	// newcomerNoticeMax bounds the notices remembered in this process while Redis cannot.
+	newcomerNoticeMax = 10_000
+)
+
+// Variables only so a test can fail the read of the members seen in a chat.
+var newcomerSeenUsers = func(ctx context.Context, chatID int64) ([]int64, error) {
+	return chats.GetChatUsersCachedContext(ctx, chatID)
+}
+
+// newcomerRuleHit names the first rule of s that msg breaks, "" for none. It reads nothing itself:
+// outsider answers whether a mentioned name (without its @) or user is someone from outside the
+// group, false when that cannot be told.
+func newcomerRuleHit(
+	msg *gotgbot.Message, view moderationView, s newcomers.Settings, outsider func(name string, mentioned *gotgbot.User) bool,
+) string {
+	switch {
+	case s.NoLinks && newcomerHasLink(msg, view):
+		return newcomerKindLinks
+	case s.NoForwards && newcomerIsForward(msg):
+		return newcomerKindForwards
+	case s.NoMedia && newcomerHasMedia(msg):
+		return newcomerKindMedia
+	case s.NoMentions && newcomerMentions(msg, outsider):
+		return newcomerKindMentions
+	}
+	return ""
+}
+
+// newcomerHasLink reports a link entity, a written link (t.me included) or a link button.
+func newcomerHasLink(msg *gotgbot.Message, view moderationView) bool {
+	if hasURLEntity(msg) || aispamURLPattern.MatchString(view.Own) {
+		return true
+	}
+	if msg.ReplyMarkup == nil {
+		return false
+	}
+	for _, row := range msg.ReplyMarkup.InlineKeyboard {
+		for _, button := range row {
+			if button.Url != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// newcomerIsForward reports a forward, or a quote from another chat. A reply across the topics of
+// one forum is not one.
+func newcomerIsForward(msg *gotgbot.Message) bool {
+	reply := msg.ExternalReply
+	return msg.ForwardOrigin != nil || (reply != nil && (reply.Chat == nil || reply.Chat.Id != msg.Chat.Id))
+}
+
+func newcomerHasMedia(msg *gotgbot.Message) bool {
+	return len(msg.Photo) > 0 || msg.Video != nil || msg.Animation != nil || msg.Document != nil ||
+		msg.Audio != nil || msg.Voice != nil || msg.VideoNote != nil || msg.Sticker != nil
+}
+
+func newcomerMentions(msg *gotgbot.Message, outsider func(string, *gotgbot.User) bool) bool {
+	check := func(text string, entities []gotgbot.MessageEntity) bool {
+		for _, e := range entities {
+			switch {
+			case e.Type == "mention":
+				name := strings.TrimPrefix(extractEntityText(text, e.Offset, e.Length), "@")
+				if name != "" && outsider(name, nil) {
+					return true
+				}
+			case e.Type == "text_mention" && e.User != nil:
+				if outsider("", e.User) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return check(msg.Text, msg.Entities) || check(msg.Caption, msg.CaptionEntities)
+}
+
+// newcomerOutsider reports whether the mentioned name or user is someone the bot has not seen in
+// this chat. The sender, the bot, the group's name, its administrators, its linked channel and the
+// words that call the admins are never outsiders, and neither is anyone a failed lookup leaves open.
+func newcomerOutsider(b *gotgbot.Bot, chat *gotgbot.Chat, senderID int64, name string, mentioned *gotgbot.User) bool {
+	same := func(other string) bool { return name != "" && strings.EqualFold(name, other) }
+	var id int64
+	if mentioned != nil {
+		id = mentioned.Id
+		if id == b.Id || id == senderID {
+			return false
+		}
+	} else if same(b.Username) || same(chat.Username) || same("admin") || same("admins") {
+		return false
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), newcomerTimeout)
+	defer cancel()
+	if newcomerMaySeen(ctx, chat.Id, senderID, name, id) {
+		return false
+	}
+	admins := cache.LoadAdminCache(b, chat.Id)
+	if !admins.Cached || len(admins.UserInfo) == 0 {
+		return false
+	}
+	for _, a := range admins.UserInfo {
+		if (mentioned != nil && a.User.Id == id) || same(a.User.Username) {
+			return false
+		}
+	}
+	return mentioned != nil || !newcomerIsLinkedChannel(ctx, b, chat.Id, name)
+}
+
+// newcomerMaySeen reports whether the user (id, or else whoever holds name) was seen in this chat,
+// or may have been: true when that cannot be read.
+func newcomerMaySeen(ctx context.Context, chatID, senderID int64, name string, id int64) bool {
+	seen, err := newcomerSeenUsers(ctx, chatID)
+	if err != nil {
+		newcomerWarnf(chatID, "the members seen could not be read", err)
+		return true
+	}
+	if id != 0 {
+		return slices.Contains(seen, id)
+	}
+	known, err := user.FindUsersByUsername(name, 10)
+	if err != nil {
+		newcomerWarnf(chatID, "a mentioned name could not be looked up", err)
+		return true
+	}
+	return slices.ContainsFunc(known, func(u models.User) bool {
+		return u.UserId == senderID || slices.Contains(seen, u.UserId)
+	})
+}
+
+// newcomerIsLinkedChannel reports whether name is the group's linked channel, or could be: true
+// when Telegram could not say.
+func newcomerIsLinkedChannel(ctx context.Context, b *gotgbot.Bot, chatID int64, name string) bool {
+	linked, known := memberReqLinkedChannel(ctx, b, chatID, memberReqLookupMode{})
+	if !known {
+		return true
+	}
+	if linked == 0 {
+		return false
+	}
+	channel, err := b.GetChatWithContext(ctx, linked, nil)
+	if err != nil {
+		// A channel the bot may not look at is private, so it has no name to mention.
+		return !isTelegramClientError(err)
+	}
+	return strings.EqualFold(channel.Username, name)
+}
+
+// newcomerSettingsOf reads the group's settings once per update. Unreadable settings are all off.
+func newcomerSettingsOf(ctx *ext.Context, chatID int64) newcomers.Settings {
+	if memo, ok := ctx.Data[newcomerSettingsMemoKey].(newcomers.Settings); ok {
+		return memo
+	}
+	readCtx, cancel := context.WithTimeout(context.Background(), newcomerTimeout)
+	defer cancel()
+	settings, err := newcomers.Get(readCtx, chatID)
+	if err != nil {
+		newcomerWarnf(chatID, "the settings could not be read", err)
+		settings = newcomers.Settings{}
+	}
+	newcomerMemo(ctx, newcomerSettingsMemoKey, settings)
+	return settings
+}
+
+func newcomerMemo(ctx *ext.Context, key string, value any) {
+	if ctx.Data == nil {
+		ctx.Data = map[string]any{}
+	}
+	ctx.Data[key] = value
+}
+
+// newcomerVerdict names the rule the update's message breaks and its sender is bound by, "" for
+// none. It is asked once per update.
+func newcomerVerdict(b *gotgbot.Bot, ctx *ext.Context) string {
+	if kind, ok := ctx.Data[newcomerVerdictKey].(string); ok {
+		return kind
+	}
+	kind := newcomerJudge(b, ctx)
+	newcomerMemo(ctx, newcomerVerdictKey, kind)
+	return kind
+}
+
+// newcomerJudge asks cheapest first: the settings, the message, the sender's shape, and only for a
+// message that breaks a rule the Staff Group, the member's row, the exemptions and the mentions.
+func newcomerJudge(b *gotgbot.Bot, ctx *ext.Context) string {
+	msg := ctx.Message
+	if msg == nil {
+		msg = ctx.EditedMessage
+	}
+	if msg == nil || (msg.Chat.Type != "group" && msg.Chat.Type != "supergroup") || modStaleEdit(ctx) {
+		return ""
+	}
+	s := newcomerSettingsOf(ctx, msg.Chat.Id)
+	if !s.NoLinks && !s.NoForwards && !s.NoMedia && !s.NoMentions {
+		return ""
+	}
+	userID, ok := raidFloodSenderCounts(b, ctx)
+	if !ok || ctx.EffectiveSender.User.IsBot {
+		return ""
+	}
+	view := moderationViewOf(msg)
+	// Any mention may be a hit until it is looked up.
+	if newcomerRuleHit(msg, view, s, func(string, *gotgbot.User) bool { return true }) == "" {
+		return ""
+	}
+	if presenceIsStaffGroupMemo(ctx, msg.Chat.Id) {
+		return ""
+	}
+	stateCtx, cancel := context.WithTimeout(context.Background(), newcomerTimeout)
+	defer cancel()
+	if isNew, _ := newcomerState(stateCtx, msg.Chat.Id, userID); !isNew {
+		return ""
+	}
+	if memberDeletionExempt(b, msg.Chat.Id, userID) {
+		return ""
+	}
+	return newcomerRuleHit(msg, view, s, func(name string, mentioned *gotgbot.User) bool {
+		return newcomerOutsider(b, &msg.Chat, userID, name, mentioned)
+	})
+}
+
+// newcomerWillRemove reports whether the rule, which runs later, is going to delete the message:
+// the AI filter and the picture check then leave it alone.
+func newcomerWillRemove(b *gotgbot.Bot, ctx *ext.Context) bool {
+	return newcomerVerdict(b, ctx) != "" && chat_status.CanBotDelete(b, ctx, ctx.EffectiveChat)
+}
+
+// newcomerWatcher applies the rules, right after the blacklist in its group, to new messages and
+// edits. It takes no punishment claim. It never ends an update.
+func (moduleStruct) newcomerWatcher(b *gotgbot.Bot, ctx *ext.Context) (result error) {
+	result = ext.ContinueGroups
+	defer error_handling.RecoverFromPanic("newcomerWatcher", "Newcomers")
+
+	// A message the blacklist, a lock or antiflood is removing, or the forward blocklist acted on,
+	// is theirs.
+	if acted, _ := ctx.Data[updateUncleanKey].(bool); acted || updateRemovedByModeration(ctx) {
+		return result
+	}
+	kind := newcomerVerdict(b, ctx)
+	if kind == "" {
+		return result
+	}
+	msg := ctx.EffectiveMessage
+	markUpdateUnclean(ctx) // never counts toward trust, deleted or not
+	if !chat_status.CanBotDelete(b, ctx, &msg.Chat) {
+		return result
+	}
+	markUpdateModerated(ctx)
+	item := modItemOf(msg)
+	item.taken = albumTaken(ctx)
+	removed := modRemoveModerated(b, item, modDeleteSingle(b, msg.Chat.Id, msg.MessageId))
+	if modIsEdit(ctx) {
+		// The log watcher recorded the earlier text and skips this edit.
+		chatForgetModerated(msg.Chat.Id, msg.MessageId)
+	}
+	if removed.err != nil {
+		newcomerWarnf(msg.Chat.Id, "a message could not be deleted", removed.err)
+	}
+	// Gone already, or a further item of an album: one deletion is one record and one notice.
+	if !removed.confirmed || !removed.first {
+		return result
+	}
+	member := ctx.EffectiveSender.User
+	newcomerNotice(b, msg, member, kind)
+	recordModeration(b, modEntry{
+		Chat: &msg.Chat, TargetID: member.Id, TargetName: member.FirstName, ActorKind: modrecords.ActorRule,
+		Action: modrecords.ActionDelete, Source: modrecords.SourceNewcomer, MessageID: msg.MessageId,
+	})
+	return result
+}
+
+// newcomerNotice says in the group what the member may not post yet, once per member per window.
+func newcomerNotice(b *gotgbot.Bot, msg *gotgbot.Message, member *gotgbot.User, kind string) {
+	if !newcomerNoticeAllow(msg.Chat.Id, member.Id) {
+		return
+	}
+	tr := i18n.MustNewTranslator(lang.GetLanguage(&ext.Context{EffectiveChat: &msg.Chat}))
+	text, err := tr.GetString("newcomers_notice_"+kind,
+		i18n.TranslationParams{"user": memberReqMention(*member, strconv.FormatInt(member.Id, 10))})
+	if err != nil || text == "" {
+		log.WithField("chat_id", msg.Chat.Id).Warnf("[Newcomers] no notice text for %s", kind)
+		return
+	}
+	opts := &gotgbot.SendMessageOpts{ParseMode: formatting.HTML}
+	if msg.IsTopicMessage {
+		opts.MessageThreadId = msg.MessageThreadId
+	}
+	sent, err := helpers.SendMessageWithErrorHandling(b, msg.Chat.Id, text, opts)
+	if err != nil {
+		newcomerWarnf(msg.Chat.Id, "a notice could not be sent", err)
+		return
+	}
+	scheduleBotMessage(sent, deletion.KindBotAuto)
+}
+
+var newcomerNotices = struct {
+	sync.Mutex
+	until map[[2]int64]time.Time
+}{until: map[[2]int64]time.Time{}}
+
+// newcomerNoticeAllow takes the member's one notice of the window, in Redis, or in this process
+// while Redis cannot answer. A full table allows none.
+func newcomerNoticeAllow(chatID, userID int64) bool {
+	if client := modRedisClient(); client != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
+		defer cancel()
+		key := "xenobot:mod:newcnote:{" + strconv.FormatInt(chatID, 10) + "}:" + strconv.FormatInt(userID, 10)
+		first, err := client.SetNX(ctx, key, "1", newcomerNoticeWindow).Result()
+		if err == nil {
+			return first
+		}
+	}
+	newcomerNotices.Lock()
+	defer newcomerNotices.Unlock()
+	key, now := [2]int64{chatID, userID}, time.Now()
+	if now.Before(newcomerNotices.until[key]) {
+		return false
+	}
+	if len(newcomerNotices.until) >= newcomerNoticeMax {
+		for k, until := range newcomerNotices.until {
+			if !now.Before(until) {
+				delete(newcomerNotices.until, k)
+			}
+		}
+		if len(newcomerNotices.until) >= newcomerNoticeMax {
+			return false
+		}
+	}
+	newcomerNotices.until[key] = now.Add(newcomerNoticeWindow)
+	return true
+}

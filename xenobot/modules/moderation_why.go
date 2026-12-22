@@ -30,6 +30,10 @@ const (
 
 var whyActions = []string{modrecords.ActionWarn, modrecords.ActionMute, modrecords.ActionKick, modrecords.ActionBan}
 
+// whyDeleteSources are the rules whose deletion alone a member is told about: they punish nobody, so
+// the record is the only word of why the message went.
+var whyDeleteSources = []string{modrecords.SourceNewcomer}
+
 // whyAnswer is everything one /why shows.
 type whyAnswer struct {
 	rows    []modrecords.Record // newest first
@@ -45,7 +49,7 @@ func whyRead(ctx context.Context, userID int64) (whyAnswer, error) {
 	a := whyAnswer{
 		titles: map[int64]string{}, clocks: map[int64]*time.Location{}, appeals: map[int64]string{}, now: time.Now(),
 	}
-	rows, err := modrecords.ListForMember(ctx, userID, a.now.Add(-whyWindow), whyActions, whyMaxRows+1)
+	rows, err := modrecords.ListForMember(ctx, userID, a.now.Add(-whyWindow), whyActions, whyMaxRows+1, whyDeleteSources...)
 	if err != nil {
 		return a, err
 	}

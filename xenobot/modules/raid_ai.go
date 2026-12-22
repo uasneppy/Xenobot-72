@@ -367,6 +367,8 @@ func raidAIWatchImage(
 		return
 	}
 	countRaid, deletePicture := raidAIImageAskedBy(client, chat.Id, userID, edited)
+	// A picture the newcomer rules are about to delete needs no verdict to delete it.
+	deletePicture = deletePicture && !newcomerWillRemove(b, ctx)
 	if !countRaid && !deletePicture {
 		return
 	}

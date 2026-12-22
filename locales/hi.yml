@@ -67,6 +67,10 @@ admin_notes_docs: |
 # Utils/Chat Status strings
 
 # Utils/Extraction strings
+newcomers_notice_forwards: "{user}, नए सदस्य अभी दूसरी चैट से फ़ॉरवर्ड या कोट नहीं कर सकते।"
+newcomers_notice_links: "{user}, नए सदस्य अभी लिंक नहीं भेज सकते।"
+newcomers_notice_media: "{user}, नए सदस्य अभी मीडिया या स्टिकर नहीं भेज सकते।"
+newcomers_notice_mentions: "{user}, नए सदस्य अभी इस समूह के बाहर के लोगों का उल्लेख नहीं कर सकते।"
 utils_string_handling_extract_time_invalid_time_amount: अमान्य समय राशि निर्दिष्ट।
 utils_string_handling_extract_time_invalid_time_type: "अमान्य समय प्रकार निर्दिष्ट। अपेक्षित m, h, या d मिला: %s"
 

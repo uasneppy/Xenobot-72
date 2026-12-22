@@ -371,6 +371,10 @@ mutes_extended_docs: |
   Le bot doit également avoir les privilèges d'admin avec la permission de restreindre les membres.
 
 # Warns module strings
+newcomers_notice_forwards: "{user}, les nouveaux membres ne peuvent pas encore transférer ni citer d'autres discussions."
+newcomers_notice_links: "{user}, les nouveaux membres ne peuvent pas encore envoyer de liens."
+newcomers_notice_media: "{user}, les nouveaux membres ne peuvent pas encore envoyer de médias ni de stickers."
+newcomers_notice_mentions: "{user}, les nouveaux membres ne peuvent pas encore mentionner des personnes extérieures à ce groupe."
 warns_help_msg:
   "Gardez vos membres sous contrôle avec les avertissements ; empêchons-les de
   déraper !

@@ -231,6 +231,10 @@ func queueAISpam(b *gotgbot.Bot, ctx *ext.Context, candidate *raidAIJob) bool {
 	if aispamCarvedOut(b, ctx, chat.Id, user.Id) {
 		return false
 	}
+	// A message the newcomer rules are about to delete is not judged and not counted as sent.
+	if newcomerWillRemove(b, ctx) {
+		return false
+	}
 
 	// The hash covers the parts the lists judge and the exact text sent, so an edit that changes
 	// neither (a link preview) costs no provider call.

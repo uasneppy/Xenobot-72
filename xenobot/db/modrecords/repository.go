@@ -236,11 +236,18 @@ func ListForTarget(ctx context.Context, chatID, targetID int64, offset, limit in
 // ListForMember returns the records about one member with one of the given actions, in every
 // chat, since the given time (all of them for a zero since), newest first, without practice or
 // corrected rows. A limit of 0 or less, or no action, returns nothing.
-func ListForMember(ctx context.Context, userID int64, since time.Time, actions []string, limit int) ([]Record, error) {
+// deleteSources adds the deletions those sources made.
+func ListForMember(
+	ctx context.Context, userID int64, since time.Time, actions []string, limit int, deleteSources ...string,
+) ([]Record, error) {
 	if db.DB == nil {
 		return nil, xenoerrors.Wrap(errNoDatabase, "read moderation records")
 	}
-	query := db.DB.WithContext(ctx).Where("target_id = ? AND action IN ? AND corrected_at IS NULL", userID, actions)
+	which := db.DB.Where("action IN ?", actions)
+	if len(deleteSources) > 0 {
+		which = which.Or("action = ? AND source IN ?", ActionDelete, deleteSources)
+	}
+	query := db.DB.WithContext(ctx).Where("target_id = ? AND corrected_at IS NULL", userID).Where(which)
 	rows, err := list(after(query, since), limit)
 	if err != nil {
 		return nil, xenoerrors.Wrapf(err, "read the moderation records of user %d", userID)

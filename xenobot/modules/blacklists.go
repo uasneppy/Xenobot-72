@@ -12,6 +12,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/callbackquery"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/message"
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/blacklists"
@@ -1018,6 +1019,9 @@ func LoadBlacklists(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandlerToGroup(handlers.NewMessage(func(msg *gotgbot.Message) bool {
 		return msg.Text != "" || msg.Caption != "" || msg.Poll != nil || msg.ExternalReply != nil
 	}, blacklistsModule.blacklistWatcher).SetAllowEdited(true), blacklistsModule.handlerGroup)
+	// What newcomers cannot post is asked right after the word list, in the same group.
+	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, blacklistsModule.newcomerWatcher).SetAllowEdited(true),
+		blacklistsModule.handlerGroup)
 }
 
 func init() {

@@ -152,6 +152,10 @@ func newcomerCountMessage(b *gotgbot.Bot, ctx *ext.Context) {
 	if unclean, _ := ctx.Data[updateUncleanKey].(bool); unclean || updateModerated(ctx) {
 		return
 	}
+	// With no rule on, the settings the rules already read for this update end it here.
+	if settings, ok := ctx.Data[newcomerSettingsMemoKey].(newcomers.Settings); ok && !settings.NeedsRows() {
+		return
+	}
 	chatID, messageID, group := msg.Chat.Id, msg.MessageId, msg.MediaGroupId
 	deferModerated(ctx, func() { newcomerCount(chatID, userID, messageID, group) })
 }
