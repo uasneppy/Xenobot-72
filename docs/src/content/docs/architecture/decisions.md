@@ -65,7 +65,7 @@ Short records of choices that are easy to undo by accident. The code and [AGENTS
 Changed after review:
 
 - Follow-up delivery takes the row (`followup.Take`) right before the send instead of `StillHeld` then `Complete` after it, and puts it back (`followup.Restore`) only when Telegram refused with a 429 or the pacer declined, so a fault after the send can never make the bot ask twice (WR-02).
-- `/forgetme` and a seen leave write a forget marker (`xenobot:chat:{<chat>}:forgot:<user>`, 65 days); the notes writer and the follow-up worker refuse to act on anything created before it (CR-01). `membermem.Touch` no longer revives a row past the 180-day idle expiry (WR-01).
+- `/forgetme` and a seen leave write a forget marker (`xenobot:chat:{<chat>}:forgot:<user>`, 75 days since phase 60, because a follow-up can wait longer after a quiet time); the notes writer and the follow-up worker refuse to act on anything created before it (CR-01). `membermem.Touch` no longer revives a row past the 180-day idle expiry (WR-01).
 - A presence `/reset` deletes the lore and follow-ups, and an import that writes a Remembers switch off, or turns it on from off, deletes or empties that switch's data; the two tables are still never exported or imported (WR-03).
 - The lore list view (`pl`) has pages 1 to 9, not 1 to 4.
 - The Conversations page texts of fr, es and pt were shortened so every stored state fits the 3800-unit cap (WR-04).
@@ -181,3 +181,64 @@ the owner had approved autonomous development. Each can be reversed on its own.
 - `/forgetme` and `/aiforget` leave suggested words alone: they name nobody and reach no prompt until an admin adds them.
 - An added word is recognised only in the form it was saved in; other endings need extra keywords.
 - The changed follow-up and lore prompts have not been scored on a real model.
+
+## Repairs, clean-up and the companion's manners (phases 57 to 60)
+
+The owner approved the list of ideas as a whole on 2026-12-23. The points below were open in it and were decided
+while building. Each can be reversed on its own.
+
+### Worth the owner's look
+
+| Decision | Why | If it was wrong |
+|---|---|---|
+| Blocked words added before this change keep matching inside other words and are listed as `*word*` | Nobody's list changes behind their back | Remove the word and add it again |
+| Antiflood counts within a time: more than N in a row in 60 seconds, or more than 2N in 20 seconds whoever else writes. There is no setting for the two times | The old count punished a slow story and missed a flood in a busy room | The times are two numbers in `antiflood.go`, chosen and not measured |
+| The first mute of a new group lasts 1 hour. Stored settings stay, also an endless mute that was only the old default | An endless mute is a harsh default | `/setfloodmode mute` still mutes until an admin lifts it |
+| An automatic lockdown with no Staff Group and no log channel alerts the group itself and mentions its admins | Nobody heard of it before | Link a log channel and the alert moves there |
+| The AI filter asks admins about doubtful messages: from 60 percent up to the deletion limit, newcomers and risky messages only, at most 10 a day | Silent misses taught nobody anything | The numbers are chosen, not measured |
+| **Right**, **Spam** and **Not spam** also teach the group: that text is removed, or left alone, next time | One press should be enough | The opposite press on a later message, or 90 days |
+| What the bot deletes also leaves the message log, the transcript, the recall memory and the topic's summary | A deleted insult came back in an AI answer | Summaries rarely survive in a group where messages delete themselves |
+| Up to 50 message IDs per person are kept for 47 hours, for the button after a ban | A bot cannot look up what a person wrote, so it has to remember the numbers. No text is kept | Nothing is deleted without the press |
+| Every answer of the companion waits about 2 seconds, so quick messages get one answer | Three lines used to get three answers | The times are in `chat_intake.go` |
+| A note a person asked for (📌) can only be removed by that person | They asked for it | `/memories` |
+| **Quiet** drops daily lines, birthdays and welcome-backs that fall in it; follow-ups wait up to 3 days | Catching up all at once would be louder than the quiet was worth | A birthday can be missed |
+| 👎 deletes the bot's own line when the person it answered, or an admin, presses it | It is the shortest way to say "not that" | Commands' answers, verdicts and translations stay |
+
+### Filters and blocked words (57)
+
+- The `url` lock sees every link a reader can tap: in polls, buttons, contacts and quotes from other chats. The `previews`
+  lock is unchanged. File names and ordinary buttons are not read.
+- A text an admin marked as spam is removed also with the AI filter off. The deletion counts as a rule, not as an AI
+  verdict.
+- Chinese, Japanese, Thai, Lao, Khmer and Burmese words match anywhere, because these scripts put no spaces between words.
+- "casino" does not match "casino's", and "argent" does not match "l'argent". A star at that edge catches them.
+- A link is read like text: `casino` matches casino-bonus.com, and supercasino.com needs `*casino*`.
+- A poll option or a checklist task that a member adds later is not read: deleting Telegram's notice would not remove it.
+- A 401 or 402 from the text provider pauses every group for 5 minutes and tells the bot owner. A 403 counts as that one
+  group's failure, because one message can cause it.
+
+### Clean-up and alarms (57 and 58)
+
+- **Kick** and **Ban** on a report card also delete the reported message, when the admin may delete messages.
+- After `/purge` the button can still count messages that are already gone. Pressing it is harmless.
+- A lost right is told to the log channel, else to the owner in private, else to the group. In a basic group nothing is
+  said.
+- The result of **Ban recent joiners** on a card in the group shows numbers and no names.
+
+### The AI's decisions (58)
+
+- **Very sure** starts at 97 percent. Pictures are never asked about.
+- The list shows no text after 7 days, also when **Help improve** keeps it longer for the bot's developers.
+- `/why` keeps a deletion an admin agreed with and leaves out one an admin called wrong.
+- In practice mode, **Spam** on a doubtful message really deletes it, because an admin pressed it.
+- The pause for a missing delete right is kept in memory, so each replica needs one refused deletion of its own.
+
+### Companion (59 and 60)
+
+- A forwarded message joins the talk marked as somebody else's words. It has no authority and writes no notes.
+- One place per person and at most 4 people wait for an answer in a topic.
+- In a busy room the newest 12 lines of the talk with the bot always stay inside the 40 lines it reads.
+- `/remember` refuses links, usernames, angle brackets and long numbers, and says so.
+- Everyone can save a fact; "be quiet" works only for admins. From anyone else it is ordinary talk.
+- An edit made in the 2 seconds before an answer is not seen.
+- The changed prompts have not been scored on a real model (decision P55-01 needs the owner's keys).
