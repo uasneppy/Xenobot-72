@@ -32,6 +32,14 @@ This is useful when you can't easily scroll to the starting point or need to ver
 - **Message age limit:** Messages older than 48 hours may not be deletable (Telegram API restriction)
 - **Permissions required:** Both the user and the bot must have "Delete Messages" permission
 
+**What the bot remembers of a deleted message:**
+A message deleted with `/del`, `/purge`, `/purgefrom` and `/purgeto`, `/dban`, `/dkick`, `/dmute` or `/dwarn` also leaves
+the bot's AI memory: the message log, the conversation, the topic summary that had read it and long-term recall. The same
+holds for what antiflood, the blocked sources and the self-destruct and edited message rules delete.
+
+A message you delete by hand in the Telegram app stays in that memory, because Telegram does not tell a bot about it. For
+private data use `/del` or `/aiforget`.
+
 
 ## Module Aliases
 

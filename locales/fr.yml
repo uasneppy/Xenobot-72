@@ -1349,7 +1349,10 @@ purges_help_msg: "*Admin uniquement :*
 
   × /purgefrom : Marque l'endroit depuis où supprimer.
 
-  × /del : Supprime le message auquel vous avez répondu."
+  × /del : Supprime le message auquel vous avez répondu.
+
+
+  Ce que je supprime ici quitte aussi ma mémoire IA : le journal des messages, les résumés et les souvenirs. Telegram ne signale pas à un bot un message supprimé à la main : celui-là y reste. Pour des données privées, utilisez /del ou /aiforget."
 purges_cannot_delete_old: Vous ne pouvez pas supprimer des messages de plus de deux jours. Veuillez choisir un message plus récent.
 purges_purged_messages: "%d messages supprimés."
 purges_purged_with_reason: "%d messages supprimés.\n<b>Raison</b> :\n%s"

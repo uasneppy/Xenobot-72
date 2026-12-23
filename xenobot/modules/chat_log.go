@@ -25,7 +25,8 @@ import (
 // method that returns history. The score is the Telegram message ID (IDs grow within a chat, and a
 // reply's target ID is the start of the stretch), the member a compact JSON entry. The log is Redis
 // only, outside the xenobot:cache: prefix, written by two Lua scripts and deleted when the switch is
-// turned off. Deleted messages are not tracked and stay in the ring.
+// turned off. What the bot itself deletes on purpose leaves the ring (chatForgetModerated); a message
+// deleted by hand stays, because Telegram does not tell a bot about it.
 
 const (
 	// chatLogGroup is the handler group of the log watcher, right after the conversation watcher

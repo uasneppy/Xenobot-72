@@ -646,6 +646,9 @@ purges_help_msg: "*Apenas Admin:*
   - /del: deleta a mensagem que você respondeu.
 
 
+  O que eu deleto aqui também sai da minha memória de IA: o registro de mensagens, os resumos e as lembranças. O Telegram não avisa um bot sobre uma mensagem apagada à mão, então essa fica. Para dados privados use /del ou /aiforget.
+
+
   *Exemplos*:
 
   - Delete todas as mensagens da mensagem respondida até agora.

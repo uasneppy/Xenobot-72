@@ -654,6 +654,9 @@ purges_help_msg: "*Admin saja:*
   - /del: menghapus pesan yang Anda balas.
 
 
+  Yang saya hapus di sini juga hilang dari memori AI saya: log pesan, ringkasan, dan ingatan. Telegram tidak memberi tahu bot tentang pesan yang dihapus manual, jadi pesan itu tetap ada di sana. Untuk data pribadi, gunakan /del atau /aiforget.
+
+
   *Contoh*:
 
   - Hapus semua pesan dari pesan yang dibalas, sampai sekarang.

@@ -659,6 +659,9 @@ purges_help_msg: "*Solo administrador:*
   - /del: elimina el mensaje al que respondiste.
 
 
+  Lo que elimino aquí también sale de mi memoria de IA: el registro de mensajes, los resúmenes y los recuerdos. Telegram no avisa a un bot de un mensaje borrado a mano, así que ese se queda. Para datos privados usa /del o /aiforget.
+
+
   *Ejemplos*:
 
   - Eliminar todos los mensajes desde el mensaje respondido, hasta ahora.

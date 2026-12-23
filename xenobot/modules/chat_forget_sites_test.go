@@ -1,0 +1,198 @@
+//go:build testtools
+
+package modules
+
+import (
+	"context"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/message"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/antiflood"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+)
+
+// withForgetting gives the group a Message log, so that what the bot deletes on purpose leaves a tombstone.
+func withForgetting(t *testing.T, chatID int64) {
+	t.Helper()
+	withChatProviders(t, true, true, false)
+	client := modRedisClient()
+	mreqSwap(t, &chatRedisClient, func() *redis.Client { return client })
+	chatConvCleanup(t, chatID)
+	if err := chatconv.SetLogEnabled(t.Context(), chatID, true, 1); err != nil {
+		t.Fatalf("SetLogEnabled: %v", err)
+	}
+}
+
+// wantForgotten fails unless the AI was told to forget every one of ids and none of kept.
+func wantForgotten(t *testing.T, chatID int64, ids []int64, kept ...int64) {
+	t.Helper()
+	for _, id := range slices.Concat(ids, kept) {
+		forgotten, err := chatSummaryAIForgotten(context.Background(), chatRedisClient(), chatID, id)
+		if err != nil {
+			t.Fatalf("tombstone of %d: %v", id, err)
+		}
+		if want := slices.Contains(ids, id); forgotten != want {
+			t.Errorf("message %d forgotten = %v, want %v", id, forgotten, want)
+		}
+	}
+}
+
+// TestDeletingCommandsForget: what an admin has the bot delete leaves what the AI keeps.
+func TestDeletingCommandsForget(t *testing.T) {
+	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
+	newChat := func(t *testing.T) (*gotgbot.Bot, gotgbot.Chat) {
+		withMiniredisServer(t)
+		chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Forget Chat"}
+		withForgetting(t, chat.Id)
+		return newModuleTestBot(newModuleBotClient()), chat
+	}
+	run := func(t *testing.T, err error) {
+		t.Helper()
+		if err != nil && err != ext.EndGroups {
+			t.Fatalf("command error = %v", err)
+		}
+	}
+
+	t.Run("purge", func(t *testing.T) {
+		bot, chat := newChat(t)
+		run(t, purgesModule.purge(bot, newPurgeReplyContext(bot, chat, admin, "/purge", 105, 101)))
+		wantForgotten(t, chat.Id, []int64{101, 102, 103, 104}, 100, 106)
+	})
+	t.Run("purgefrom and purgeto", func(t *testing.T) {
+		bot, chat := newChat(t)
+		run(t, purgesModule.purgeFrom(bot, newPurgeReplyContext(bot, chat, admin, "/purgefrom", 210, 201)))
+		run(t, purgesModule.purgeTo(bot, newPurgeReplyContext(bot, chat, admin, "/purgeto", 211, 203)))
+		wantForgotten(t, chat.Id, []int64{201, 202, 203}, 200, 204)
+	})
+	t.Run("del", func(t *testing.T) {
+		bot, chat := newChat(t)
+		lastMessagesSeed(t, chat.Id, 42, deletionNow(), 100, 101)
+		run(t, purgesModule.delCmd(bot, newPurgeReplyContext(bot, chat, admin, "/del", 105, 101)))
+		wantForgotten(t, chat.Id, []int64{101}, 100)
+		wantLastMessages(t, chat.Id, 42, 100)
+	})
+	t.Run("the delete button", func(t *testing.T) {
+		bot, chat := newChat(t)
+		run(t, purgesModule.deleteButtonHandler(bot, newModuleCallbackContext(bot, chat, admin,
+			encodeCallbackData("deleteMsg", map[string]string{"m": "101"}))))
+		wantForgotten(t, chat.Id, []int64{101}, 100)
+	})
+
+	for name, tc := range map[string]struct {
+		text string
+		call func(*gotgbot.Bot, *ext.Context) error
+	}{
+		"dban":  {"/dban bad", bansModule.dBan},
+		"dkick": {"/dkick bad", bansModule.dkick},
+		"dmute": {"/dmute bad", mutesModule.dMute},
+		"dwarn": {"/dwarn bad", warnsModule.dWarnUser},
+		"ban":   {"/ban bad", bansModule.ban}, // deletes nothing
+	} {
+		t.Run(name, func(t *testing.T) {
+			withMiniredisServer(t)
+			s := newModerationGoldenSite(t)
+			withForgetting(t, s.chat.Id)
+			lastMessagesSeed(t, s.chat.Id, 42, s.now, 302, 303)
+			run(t, tc.call(s.bot, s.commandCtx(tc.text, true, false)))
+			if name == "ban" {
+				wantForgotten(t, s.chat.Id, nil, 303)
+				wantLastMessages(t, s.chat.Id, 42, 302, 303)
+				return
+			}
+			wantForgotten(t, s.chat.Id, []int64{303}, 302)
+			wantLastMessages(t, s.chat.Id, 42, 302)
+		})
+	}
+}
+
+// TestDeletingRulesForget: so does what the rules delete after it was logged.
+func TestDeletingRulesForget(t *testing.T) {
+	t.Run("the earlier messages of a flood", func(t *testing.T) {
+		env := newAlbumEnv(t, "none", "mute")
+		withForgetting(t, env.group)
+		t.Cleanup(func() { db.DB.Where("chat_id = ?", env.group).Delete(&models.AntifloodSettings{}) })
+		if err := antiflood.SetFlood(env.group, 3); err != nil {
+			t.Fatalf("SetFlood: %v", err)
+		}
+		if err := antiflood.SetFloodMsgDel(env.group, true); err != nil {
+			t.Fatalf("SetFloodMsgDel: %v", err)
+		}
+		member := env.member()
+		var ids []int64
+		for range 4 {
+			update := env.message(member, "hello")
+			env.process(update)
+			ids = append(ids, update.Message.MessageId)
+		}
+		// The fourth was never logged: its update was marked while it was handled.
+		wantForgotten(t, env.group, ids[:3], ids[3])
+		wantLastMessages(t, env.group, member.Id)
+	})
+
+	t.Run("a blocked forward and the album it is in", func(t *testing.T) {
+		env := newAlbumEnv(t, "none", "mute")
+		withForgetting(t, env.group)
+		marked := false
+		env.dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, func(_ *gotgbot.Bot, ctx *ext.Context) error {
+			marked = updateRemovedByModeration(ctx)
+			return ext.ContinueGroups
+		}), chatLogGroup)
+		member := env.member()
+		env.process(env.message(member, "hello"))
+		if marked {
+			t.Fatal("an ordinary message is marked")
+		}
+		env.forward(member)
+		if !marked {
+			t.Error("the message log still sees a blocked forward")
+		}
+		ids := env.album(member, "a1", 2)
+		update := env.photo(member, "a1", "")
+		update.Message.ForwardOrigin = channelOrigin(env.source)
+		env.process(update)
+		wantForgotten(t, env.group, ids)
+		if got := lastMessagesOf(t, env.group, member.Id); len(got) != 1 {
+			t.Errorf("remembered %v, want the ordinary message alone", got)
+		}
+	})
+
+	t.Run("a message that deletes itself", func(t *testing.T) {
+		env := newSelfDestructEnv(t, 60)
+		withForgetting(t, env.chat.Id)
+		setNow := selfDestructClock(t, env.now)
+		member := env.member()
+		first := env.sendMember(&member, func(m *gotgbot.Message) { m.Text = "hello" })
+		second := env.sendMember(&member, func(m *gotgbot.Message) { m.Text = "again" })
+		memberDeleteTestFlush(t)
+		env.pass()
+		wantForgotten(t, env.chat.Id, nil, first, second)
+		setNow(env.now.Add(61 * time.Second))
+		env.pass()
+		wantForgotten(t, env.chat.Id, []int64{first, second})
+	})
+
+	t.Run("a message edited too late, and no notice", func(t *testing.T) {
+		env := newMemberDeletionEnv(t)
+		withForgetting(t, env.chat.Id)
+		env.storeMemberRule(deletion.KindMemberEdited, memberEditedRuleDelay)
+		if err := deletion.SetRule(t.Context(), env.chat.Id, deletion.KindPinned, 0); err != nil {
+			t.Fatalf("SetRule: %v", err)
+		}
+		env.primeAdminCache()
+		member := env.member()
+		id, pin := env.lateEdit(&member, 90, nil), env.sendPin()
+		env.wantDeletedOnce(id)
+		env.wantDeletedOnce(pin)
+		wantForgotten(t, env.chat.Id, []int64{id}, pin)
+	})
+}

@@ -451,6 +451,7 @@ func (moduleStruct) warnAndPost(
 				if _, deleteErr := reply.Delete(b, nil); deleteErr != nil {
 					log.Errorf("[Warns] Failed to delete message: %v", deleteErr)
 				}
+				modForgetDeleted(chat.Id, messageSenderID(reply), reply.MessageId)
 			}
 		case "swarn":
 			_ = helpers.DeleteMessageWithErrorHandling(b, chat.Id, msg.MessageId)

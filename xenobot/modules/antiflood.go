@@ -471,6 +471,8 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 
 			wg.Wait()
 		}
+		// The burst's earlier messages were logged when they arrived; this one is marked as going.
+		chatForgetModerated(chatId, slices.DeleteFunc(slices.Clone(floodCrc.messageIDs), func(id int64) bool { return id == msg.MessageId })...)
 
 		if firstError != nil {
 			log.Warnf("[Antiflood] Some flood messages could not be deleted (may be too old): %v", firstError)
@@ -985,12 +987,10 @@ func floodDelete(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message, message
 		_, err := modDeleteItem(b, ctx, msg)
 		return err
 	}
+	// An earlier message of the burst had passed: it no longer counts toward the sender's trust.
 	chatID := msg.Chat.Id
-	if sender := msg.GetSender(); sender != nil {
-		newcomerUnclean(chatID, sender.Id(), messageID) // an earlier message of the burst had passed
-	}
-	it := modItem{chatID: chatID, msgID: messageID, group: modAlbumOf(chatID, messageID)}
-	return modRemove(b, it, modDeleteSingle(b, chatID, messageID), nil).err
+	it := modItem{chatID: chatID, msgID: messageID, senderID: messageSenderID(msg), group: modAlbumOf(chatID, messageID)}
+	return modRemoveModerated(b, it, modDeleteSingle(b, chatID, messageID)).err
 }
 
 // antifloodAlbumWindow is how long the later items of one album are recognised as part of it,

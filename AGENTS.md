@@ -383,7 +383,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   blacklist, antiflood, forward blocklist, AI verdict, report card Delete): it condemns the album and deletes all known
   items with one `deleteMessages`; a later item of the same sender is deleted by the collector and marked moderated. Without
   Redis, on a Redis error or when the bulk call fails, the one judged message is deleted as before. Sites that mark or
-  forget the judged message (locks, blacklist, antiflood, AI verdict) do the same for the other items
+  forget the judged message (all of these) do the same for the other items
   (`modRemoveModerated`). A record of a deletion alone is written only for `first`, the album's first confirmed delete (the
   forward blocklist also latches per message or album, so another forward in the window has its own). `/report` keeps the
   album 48 h for the card's Delete, when the report arrives within the album's 10 minute life. Limits: an earlier album of a flood burst is found for 10 minutes only; a late item is
@@ -414,8 +414,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   of `moduleStruct` whose result is a named value preset to `ext.ContinueGroups` with `defer error_handling.RecoverFromPanic`
   first, so no path and no recovered panic returns `nil` or ends an update: the raid flood counter, the users tracker, later
   groups and the blacklist watcher still see the message (a forward that a blacklist word also matches is punished once,
-  see the edited messages bullet). It starts no goroutine, writes only that punishment claim and the album state (albums
-  bullet) to Redis and adds no shutdown drain. The order is cheapest first, each step
+  see the edited messages bullet). It marks the update (`markUpdateModerated`) before it deletes, starts no goroutine, writes only
+  that punishment claim, the album state (albums bullet) and the forgetting of what it deleted to Redis and adds no shutdown drain. The order is cheapest first, each step
   returning before the next: the chat type (group or supergroup); `forwardBlockSourceOf` (pure: the chat ID of a `channel`
   origin's `Chat`, or of a `chat` origin's `SenderChat` when that is a message an anonymous administrator of a group posted,
   only for type channel, supergroup or group with a negative ID; a `user` or `hidden_user` origin has no chat and stops here,
@@ -810,7 +810,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`chatRememberOwn`, so a bare reply to one is an address; a delivery that fails part-way records none of its parts, and PM briefs and Staff Group verdicts are not added). The counters (answered, refused, failed, shed,
   capped) are in memory per replica and appended to the developer `/stats` line of conversations (`chatBriefStatsSection`). Logs carry
   chat and user IDs and error classes only. The brief is an AI opinion of the logged messages and nothing automated acts on it. A
-  brief can include a message that was deleted after it was logged, because deletions are not tracked (a stated limit).
+  brief can include a message that someone deleted by hand after it was logged, because Telegram tells a bot nothing about it (a stated limit).
 - `/unrolllong` and `/judge` (Quick 261125-0iq, task 2; updated Phase 34 CHAT-04) extend the brief: both reuse `chatBriefPrepare` (the shared checks of
   `/unrollshort` above: group, sender, `chatBriefParseArgs` for `/unrolllong` vs strict `extraction.ReplyTarget` for `/judge` which stays reply-only, the gate, `chatLogHas` in reply mode), the brief queue and worker, the cooldown, the
   hourly budgets, the breaker and delivery, and add no queue, worker, drain or Redis family. Their descriptors `unrollLongDesc` and
@@ -4300,8 +4300,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   with `ZCOUNT` of the score (`chatLogHas`: the members are JSON, so `ZSCORE`
   cannot be used), `ZRANGE ... BYSCORE` (`chatLogEntryAt` at one ID, `chatLogSince` from an ID, skipping entries that do not parse),
   and reverse thread-isolated scans (`chatLogRecentThread`, `chatLogRecent`, `chatLogSinceUser`, `chatLogSinceTime`, isolating queries
-  strictly by `entry.Thread == threadID` and skipping legacy `entry.At <= 0` entries in `chatLogSinceTime`). Deleted messages are
-  not tracked and stay in the ring; slash texts and service messages are not logged; the user ID is stored for telling two people of
+  strictly by `entry.Thread == threadID` and skipping legacy `entry.At <= 0` entries in `chatLogSinceTime`). A message deleted by hand
+  stays in the ring, one the bot deleted leaves it (`chatForgetModerated`); slash texts and service messages are not logged; the user ID is stored for telling two people of
   one name apart and is never sent to a provider. Turning the switch off deletes the key at once (`applyChatLog`); a message already
   past the switch check on another replica can still write once afterwards (accepted, the residual of a switch with no shared lock),
   and the key then expires after its idle time. A supergroup migration orphans the old chat's log (not migrated). Without Redis the log
@@ -4917,7 +4917,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   on the first write) would change `/setfloodmode` and `/delflood` too, so it is a separate follow-up and must update
   those two tests and this bullet.
 - The message log and the briefs (Quick 261125-0iq, `chat_log.go`, `chat_brief.go`) have stated limits, none a bug: a message
-  deleted after it was logged stays in the ring and can appear in a brief (deletions are not tracked, except an AI spam verdict's, a member requirement job's and a blacklisted edit's, which call `chatForgetModerated`); an edit replaces its entry in
+  deleted by hand after it was logged stays in the ring and can appear in a brief (Telegram tells a bot nothing about it; what the bot deletes goes through `chatForgetModerated`); an edit replaces its entry in
   place (and an edit of a message the ring never held or already dropped inserts nothing); slash texts, service messages, bots and
   `sender_chat` senders are never logged; a supergroup migration orphans the old chat's log until it expires (7 days idle); after Off,
   a message already past the switch check on another replica can write one entry once more (no shared lock), bounded by the idle

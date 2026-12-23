@@ -439,6 +439,7 @@ func deleteReplyAfterPunish(c *moderationCtx, command string) {
 		log.Warnf("[Moderation] /%s could not delete message %d in chat %d after the punishment: %v",
 			command, reply.MessageId, c.Chat.Id, err)
 	}
+	modForgetDeleted(c.Chat.Id, messageSenderID(reply), reply.MessageId)
 }
 
 // liveTargetState is what a target's live member record says before a button
