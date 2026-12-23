@@ -29,6 +29,7 @@ type delMsgEntry struct {
 	userID    int64
 	timestamp time.Time
 	msgID     int64
+	senderID  int64 // who sent the marked message, 0 when unknown
 }
 
 // purgeMarkKey keys a /purgefrom mark by chat and admin, so two admins cleaning up at
@@ -197,13 +198,18 @@ func (moduleStruct) purgeMsgs(bot *gotgbot.Bot, chat *gotgbot.Chat, pFrom bool, 
 	return purgesModule.purgeMsgsConcurrent(bot, chat, pFrom, msgId, deleteTo)
 }
 
-// purgeForget takes a purged range, at most 1000 messages, out of what the AI keeps.
-func purgeForget(chatID, from, to int64) {
+// purgeForget takes a purged range, at most 1000 messages, out of what the AI keeps and, when the messages are
+// deleted, out of the last messages of those who sent them, as far as they are known (modForgetDeleted).
+func purgeForget(chatID, from, to int64, deleted bool, senderIDs ...int64) {
 	ids := make([]int64, 0, max(to-from+1, 0))
 	for id := from; id <= to; id++ {
 		ids = append(ids, id)
 	}
-	chatForgetModerated(chatID, ids...)
+	if deleted {
+		modForgetDeleted(chatID, ids, senderIDs...)
+	} else {
+		chatForgetModerated(chatID, ids...)
+	}
 }
 
 func (m moduleStruct) purge(bot *gotgbot.Bot, ctx *ext.Context) error {
@@ -236,7 +242,7 @@ func (m moduleStruct) purge(bot *gotgbot.Bot, ctx *ext.Context) error {
 
 		purge := m.purgeMsgs(bot, chat, false, msgId, deleteTo)
 		_ = helpers.DeleteMessageWithErrorHandling(bot, chat.Id, msg.MessageId)
-		purgeForget(chat.Id, msgId, deleteTo)
+		purgeForget(chat.Id, msgId, deleteTo, purge, messageSenderID(reply))
 
 		if purge {
 			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
@@ -287,7 +293,7 @@ func (moduleStruct) delCmd(bot *gotgbot.Bot, ctx *ext.Context) error {
 		msgId := reply.MessageId
 		_ = helpers.DeleteMessageWithErrorHandling(bot, chat.Id, msgId)
 		_, _ = msg.Delete(bot, nil)
-		modForgetDeleted(chat.Id, messageSenderID(reply), msgId)
+		modForgetDeleted(chat.Id, []int64{msgId}, messageSenderID(reply))
 	}
 
 	return ext.EndGroups
@@ -343,7 +349,7 @@ func (moduleStruct) deleteButtonHandler(b *gotgbot.Bot, ctx *ext.Context) error 
 	if err := helpers.DeleteMessageWithErrorHandling(b, chat.Id, msgId); err != nil {
 		return err
 	}
-	modForgetDeleted(chat.Id, 0, msgId)
+	modForgetDeleted(chat.Id, []int64{msgId})
 
 	_, err = query.Answer(b, nil)
 	if err != nil {
@@ -401,7 +407,7 @@ func (moduleStruct) purgeFrom(bot *gotgbot.Bot, ctx *ext.Context) error {
 			log.Error(err)
 			return err
 		}
-		delMsgs.Store(mark, delMsgEntry{userID: user.Id, timestamp: time.Now(), msgID: TodelId})
+		delMsgs.Store(mark, delMsgEntry{userID: user.Id, timestamp: time.Now(), msgID: TodelId, senderID: messageSenderID(reply)})
 
 		go func(chatId, toDelId int64, msgToDelete *gotgbot.Message) {
 			defer error_handling.RecoverFromPanic("purgeFromCleanup", "purges")
@@ -447,10 +453,10 @@ func (m moduleStruct) purgeTo(bot *gotgbot.Bot, ctx *ext.Context) error {
 	if reply := extraction.ReplyTarget(msg); reply != nil {
 		mark := purgeMark(chat.Id, user.Id)
 		msgIdInterface, ok := delMsgs.Load(mark)
-		msgId := int64(0)
+		msgId, markedSender := int64(0), int64(0)
 		if ok {
 			if entry, ok := msgIdInterface.(delMsgEntry); ok {
-				msgId = entry.msgID
+				msgId, markedSender = entry.msgID, entry.senderID
 			} else if legacy, ok := msgIdInterface.(int64); ok {
 				msgId = legacy
 			}
@@ -499,7 +505,7 @@ func (m moduleStruct) purgeTo(bot *gotgbot.Bot, ctx *ext.Context) error {
 		if err := helpers.DeleteMessageWithErrorHandling(bot, chat.Id, msg.MessageId); err != nil {
 			log.Error(err)
 		}
-		purgeForget(chat.Id, startId, endId)
+		purgeForget(chat.Id, startId, endId, purge, markedSender, messageSenderID(reply))
 		if purge {
 			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 			Text := purgeDoneText(tr, totalMsgs, args)

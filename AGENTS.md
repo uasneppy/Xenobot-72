@@ -790,6 +790,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `/forgetme` also takes the member's own lines out of every topic's transcript (`chatHistoryDeleteUser`), and
   `chatRecordExchangeThread` leaves out the line of a member forgotten after they wrote it, so every member line it gets
   carries `UserID` and `At` (`TestForgetMeTranscripts`).
+  `modForgetDeleted` knows a sender from the replied message or the message log (`chatForgetModerated` returns whom the log
+  names), so after a purge the clean-up button may still count a message of anybody else (`TestDeletingCommandsForget`).
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via
@@ -4940,8 +4942,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   rate limit or an outage left (or all, when nothing went) goes back and keeps the button; a list that cannot be read changes
   nothing. A card's Kick and Ban then delete the message (`reportRemove`) if presser and bot may delete.
   Whatever the bot deletes on purpose leaves the AI's memory through `chatForgetModerated(chat, ids...)`, bounded and best
-  effort (a flood is punished first); a new deleting command or rule calls it (`modForgetDeleted` for one message, which also
-  drops it from the last 50; `/purge` cannot, not knowing the senders). The Commands and service message rules do not. Tests:
+  effort (a flood is punished first); a new deleting command or rule calls it (`modForgetDeleted` for an admin's command, which also
+  drops the messages from the last 50 of the senders it knows). The Commands and service message rules do not. Tests:
   `TestLastMessagesRemembered`, `TestBanThenCleanUp`, `TestBanReplyWipeButton`, `TestWipePress*`,
   `TestReportCardBanRemovesTheMessage`, `TestForgetModeratedMessages`, `TestDeleting*Forget`.
 - `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist, the AI spam filter, the repeat rule and
