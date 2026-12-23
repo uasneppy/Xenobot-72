@@ -387,11 +387,7 @@ filters_help_msg:
 
   - Definir um filtro de múltiplas palavras:
 
-  -> /filter olá amigo Olá de volta! Quanto tempo!
-
-  - Definir um filtro que só pode ser usado por admins:
-
-  -> /filter exemplo Este filtro não acontecerá se um usuário normal disser {admin}
+  -> /filter \"olá amigo\" Olá de volta! Quanto tempo!
 
   - Para salvar um arquivo, imagem, gif, ou qualquer outro anexo, simplesmente responda ao arquivo
   com:
