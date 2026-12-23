@@ -178,9 +178,9 @@ func TestRemoveBlacklistByID(t *testing.T) {
 		if err := db.DB.Where("chat_id = ?", chatB).Delete(&models.BlacklistSettings{}).Error; err != nil {
 			t.Fatalf("delete straight: %v", err)
 		}
-		word, removed, err := RemoveBlacklistByID(ctx, chatA, idsB[0])
-		if err != nil || removed || word != "" {
-			t.Errorf("RemoveBlacklistByID() = %q, %v, %v, want no removal", word, removed, err)
+		entry, removed, err := RemoveBlacklistByID(ctx, chatA, idsB[0])
+		if err != nil || removed || entry.Word != "" {
+			t.Errorf("RemoveBlacklistByID() = %q, %v, %v, want no removal", entry.Word, removed, err)
 		}
 		if got := GetBlacklistSettings(chatB); len(got) != 1 {
 			t.Errorf("chat B's cache was dropped by a foreign ID (reads %d words)", len(got))
@@ -191,9 +191,9 @@ func TestRemoveBlacklistByID(t *testing.T) {
 	})
 
 	t.Run("own ID deletes the row and drops the cache", func(t *testing.T) {
-		word, removed, err := RemoveBlacklistByID(ctx, chatA, idsA[0])
-		if err != nil || !removed || word != "spam" {
-			t.Fatalf("RemoveBlacklistByID() = %q, %v, %v, want spam removed", word, removed, err)
+		entry, removed, err := RemoveBlacklistByID(ctx, chatA, idsA[0])
+		if err != nil || !removed || entry.Word != "spam" {
+			t.Fatalf("RemoveBlacklistByID() = %q, %v, %v, want spam removed", entry.Word, removed, err)
 		}
 		if got := GetBlacklistSettings(chatA).Triggers(); !slices.Equal(got, []string{"eggs"}) {
 			t.Errorf("chat A reads %q after the delete, want [eggs]", got)
@@ -204,9 +204,9 @@ func TestRemoveBlacklistByID(t *testing.T) {
 	})
 
 	t.Run("a second delete of the same ID removes nothing", func(t *testing.T) {
-		word, removed, err := RemoveBlacklistByID(ctx, chatA, idsA[0])
-		if err != nil || removed || word != "" {
-			t.Errorf("RemoveBlacklistByID() = %q, %v, %v, want no removal", word, removed, err)
+		entry, removed, err := RemoveBlacklistByID(ctx, chatA, idsA[0])
+		if err != nil || removed || entry.Word != "" {
+			t.Errorf("RemoveBlacklistByID() = %q, %v, %v, want no removal", entry.Word, removed, err)
 		}
 	})
 

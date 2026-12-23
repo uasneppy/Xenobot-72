@@ -304,7 +304,7 @@ func (r *settingsInputReply) runList(def settingsListDef, part settingsListPart)
 }
 
 // sendSavedList sends the list page as a new message in the private chat with the notice, at the page that holds the
-// entry with the given text (page 1 when none does). When the list cannot be read the notice alone is sent.
+// entry shown as holding (page 1 when none is). When the list cannot be read the notice alone is sent.
 func (r *settingsInputReply) sendSavedList(def settingsListDef, holding, notice string) {
 	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
 	defer cancel()
@@ -316,7 +316,7 @@ func (r *settingsInputReply) sendSavedList(def settingsListDef, holding, notice 
 	}
 	entries = settingsListSort(entries)
 	page := 1
-	if i := slices.IndexFunc(entries, func(e settingsListEntry) bool { return e.Text == holding }); i >= 0 {
+	if i := slices.IndexFunc(entries, func(e settingsListEntry) bool { return e.shown() == holding }); i >= 0 {
 		page = i/settingsListPageSize + 1
 	}
 	screen, err := settingsListRender(r.view(), def, r.wait.GroupID, entries, page, notice)

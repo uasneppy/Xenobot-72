@@ -106,6 +106,27 @@ func takeRuleActed(ctx *ext.Context) bool {
 	return acted
 }
 
+// recordReasonKey holds, in the update's data, the reason a rule wants in the record of the warn it is
+// about to give, where it differs from the one the group reads.
+const recordReasonKey = "modRecordReason"
+
+// markRecordReason sets that reason for the warn that follows and returns the function that removes it.
+func markRecordReason(ctx *ext.Context, reason string) (clear func()) {
+	if ctx.Data == nil {
+		ctx.Data = map[string]any{}
+	}
+	ctx.Data[recordReasonKey] = reason
+	return func() { delete(ctx.Data, recordReasonKey) }
+}
+
+// recordReasonOf is the reason the warn's record gets: the rule's own, else the warn's.
+func recordReasonOf(ctx *ext.Context, reason string) string {
+	if own, ok := ctx.Data[recordReasonKey].(string); ok {
+		return own
+	}
+	return reason
+}
+
 // recordRuleDelete records e as a delete when the rule's only effect was the confirmed delete.
 func recordRuleDelete(b *gotgbot.Bot, e modEntry, deleteOnly bool) {
 	if !deleteOnly {

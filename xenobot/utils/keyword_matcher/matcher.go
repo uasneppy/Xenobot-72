@@ -57,28 +57,39 @@ func (km *KeywordMatcher) build() {
 	}).Debug("Built Aho-Corasick matcher")
 }
 
+// FirstMatch returns the pattern the scan of text meets first.
 func (km *KeywordMatcher) FirstMatch(text string) (string, bool) {
+	hits := km.scan(text)
+	if len(hits) == 0 {
+		return "", false
+	}
+	return km.patterns[hits[0]], true
+}
+
+// Matches returns every pattern that occurs in text, each once, in the order the scan meets them.
+func (km *KeywordMatcher) Matches(text string) []string {
+	hits := km.scan(text)
+	matches := make([]string, 0, len(hits))
+	for _, hit := range hits {
+		matches = append(matches, km.patterns[hit])
+	}
+	return matches
+}
+
+// scan returns the indexes of the patterns that occur in text.
+func (km *KeywordMatcher) scan(text string) []int {
 	lowerText := strings.ToLower(text)
 
 	km.mu.RLock()
 	defer km.mu.RUnlock()
 
-	if km.matcher == nil || len(km.patterns) == 0 {
-		return "", false
+	if km.matcher == nil {
+		return nil
 	}
 
 	// Matcher.Match is not safe for concurrent readers (it mutates m.counter and
 	// node counters); MatchThreadSafe is the library's concurrency-safe variant.
 	// The []byte conversion does not escape, so it allocates nothing and measures
 	// no slower than an unsafe.StringData view; the plain copy is kept.
-	hits := km.matcher.MatchThreadSafe([]byte(lowerText))
-	if len(hits) == 0 {
-		return "", false
-	}
-
-	firstIdx := hits[0]
-	if firstIdx >= 0 && firstIdx < len(km.patterns) {
-		return km.patterns[firstIdx], true
-	}
-	return "", false
+	return km.matcher.MatchThreadSafe([]byte(lowerText))
 }

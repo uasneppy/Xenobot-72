@@ -58,9 +58,20 @@ type settingsListEntry struct {
 	AdminOnly bool
 	Action    string
 	Secs      int
+	// Shown, when set, is what the page shows in place of Text, which stays what the list is sorted by (the
+	// Blacklist page's words with their stars and quotes).
+	Shown string
 	// Detail, when set, follows the entry's text on its line after an arrow (the Reactions page's emoji). It is
 	// escaped like the text and never reaches a button, callback data or a log line.
 	Detail string
+}
+
+// shown is the entry as its line, its card and its notice name it.
+func (e settingsListEntry) shown() string {
+	if e.Shown != "" {
+		return e.Shown
+	}
+	return e.Text
 }
 
 // settingsListRemoveOutcome is what a table's Remove did; its zero value is removed.
@@ -75,10 +86,12 @@ const (
 	settingsListRemoveFailed
 )
 
-// settingsListRemoval is what a table's Remove returns: the outcome and the stored text of the row that went.
+// settingsListRemoval is what a table's Remove returns: the outcome, the stored text of the row that went
+// and, when it differs, what the page showed for it.
 type settingsListRemoval struct {
 	Outcome settingsListRemoveOutcome
 	Text    string
+	Shown   string
 }
 
 // settingsListDef is the table of one list page.
@@ -440,7 +453,7 @@ func settingsListLine(v settingsView, def settingsListDef, number int, e setting
 	if def.DetailSep != "" {
 		detailSep = def.DetailSep
 	}
-	line := strconv.Itoa(number) + ". <code>" + settingsListLabel(e.Text, lineMax) + "</code>"
+	line := strconv.Itoa(number) + ". <code>" + settingsListLabel(e.shown(), lineMax) + "</code>"
 	switch {
 	case e.Detail != "":
 		line += detailSep + settingsListLabel(e.Detail, lineMax)
@@ -518,7 +531,7 @@ func renderSettingsListCard(v settingsView, def settingsListDef, entry settingsL
 		map[string]string{"a": def.YesCode, "r": strconv.FormatInt(entry.ID, 10)},
 		map[string]string{"a": def.PagerCode, "v": strconv.Itoa(page)},
 	)
-	body := []string{settingsListEntryText(v.Tr, def.DeleteAskKey, def.EntryParam, entry.Text)}
+	body := []string{settingsListEntryText(v.Tr, def.DeleteAskKey, def.EntryParam, entry.shown())}
 	return k.screen(settingsCompose(v, def.TitleKey, body, "", false))
 }
 
@@ -656,7 +669,8 @@ func settingsListRunYes(def settingsListDef) func(*settingsPress) *settingsScree
 		)
 		switch removal.Outcome {
 		case settingsListRemoved:
-			notice := settingsNoticeOK(settingsListEntryText(p.tr, def.RemovedKey, def.EntryParam, removal.Text))
+			gone := settingsListEntry{Text: removal.Text, Shown: removal.Shown}
+			notice := settingsNoticeOK(settingsListEntryText(p.tr, def.RemovedKey, def.EntryParam, gone.shown()))
 			screen, err = settingsListDrawBefore(p, def, removal.Text, id, notice)
 		case settingsListRemoveGone:
 			screen, err = settingsListDraw(p, def, 1, settingsNoticeWarn(settingsText(p.tr, "settings_entries_already_removed")))

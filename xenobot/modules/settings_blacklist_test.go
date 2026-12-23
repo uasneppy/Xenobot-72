@@ -21,6 +21,7 @@ import (
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/wordmatch"
 )
 
 // settingsBlacklistTexts is every text the bot sent or edited and every callback answer of the fake so far, joined, so a
@@ -556,8 +557,8 @@ func TestSettingsBlacklistDelete(t *testing.T) {
 		m.tap(m.button("🗑 2"))
 		yes, _ := m.markedButton("settings_btn_yes")
 		removeByID := blacklistWrites.RemoveByID
-		blacklistWrites.RemoveByID = func(context.Context, int64, int64) (string, bool, error) {
-			return "", false, errors.New("delete failed")
+		blacklistWrites.RemoveByID = func(context.Context, int64, int64) (wordmatch.Entry, bool, error) {
+			return wordmatch.Entry{}, false, errors.New("delete failed")
 		}
 		t.Cleanup(func() { blacklistWrites.RemoveByID = removeByID })
 		m.tap(yes)

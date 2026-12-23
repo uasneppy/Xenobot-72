@@ -539,7 +539,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 
 	// Phase 19 (plan 19-03, task 1), the Blacklist page (UI-SPEC rows 15 to 20 and 27).
 	"settings_page_blacklist":  {18, 18},
-	"settings_bl_intro":        {230, 320},
+	"settings_bl_intro":        {280, 320},
 	"settings_bl_catch_line":   {130, 180},
 	"settings_btn_bl_catch":    {34, 40},
 	"settings_bl_count":        {16, 24},
@@ -566,7 +566,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	// saved-notice count lines (UI-SPEC rows 4, 28, 30, 31 and 34 to 38).
 	"settings_entries_add_unavailable": {90, 150},
 	"settings_btn_bl_add":              {20, 20},
-	"settings_bl_wait":                 {200, 290},
+	"settings_bl_wait":                 {340, 420},
 	"settings_bl_wait_rules":           {160, 230},
 	"settings_bl_saved_added":          {16, 28},
 	"settings_bl_saved_already":        {32, 50},

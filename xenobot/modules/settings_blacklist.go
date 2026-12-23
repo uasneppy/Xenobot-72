@@ -14,6 +14,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/filteropts"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/wordmatch"
 )
 
 // The Blacklist page of the settings menu (page b, Phase 19) is a table of the list engine
@@ -78,7 +79,7 @@ var (
 
 // settingsBlacklistEntryOf is the engine's entry of a stored word.
 func settingsBlacklistEntryOf(row models.BlacklistSettings) settingsListEntry {
-	return settingsListEntry{ID: int64(row.ID), Text: row.Word, Action: row.Action, Secs: row.ActionSecs}
+	return settingsListEntry{ID: int64(row.ID), Text: row.Word, Shown: blacklistShown(row), Action: row.Action, Secs: row.ActionSecs}
 }
 
 // settingsBlacklistActionWord is the word of a stored action: the four option words of the commands, the
@@ -487,7 +488,7 @@ func settingsBlacklistRemove(ctx context.Context, chatID, id int64) settingsList
 	result := applyBlacklistRemoveByID(ctx, chatID, id)
 	switch result.Outcome {
 	case blacklistRemovedByID:
-		return settingsListRemoval{Outcome: settingsListRemoved, Text: result.Word}
+		return settingsListRemoval{Outcome: settingsListRemoved, Text: result.Entry.Word, Shown: result.Entry.Shown()}
 	case blacklistRemoveGone:
 		return settingsListRemoval{Outcome: settingsListRemoveGone}
 	}
@@ -569,13 +570,13 @@ func settingsBlacklistRefusalText(tr *i18n.Translator, c settingsBlacklistCounts
 	return text
 }
 
-// settingsBlacklistTypedWords splits the typed text like /addblacklist's arguments (strings.Fields), keeping each word as
-// typed and counting a repeat once (words that differ only in case are one word, as they are stored lower-cased).
+// settingsBlacklistTypedWords splits the typed text as /addblacklist does (wordmatch.Split), keeping each entry as
+// typed and counting a repeat once (entries with the same letters are one, whatever their case, stars and quotes).
 func settingsBlacklistTypedWords(text string) []string {
 	seen := make(map[string]struct{})
 	var words []string
-	for _, word := range strings.Fields(text) {
-		key := strings.ToLower(word)
+	for _, word := range wordmatch.Split(text) {
+		key := wordmatch.Parse(word).Word
 		if _, dup := seen[key]; dup {
 			continue
 		}
@@ -600,15 +601,16 @@ func settingsBlacklistRows(entries []settingsListEntry) models.BlacklistSettings
 func settingsBlacklistPrecheck(words []string, existing models.BlacklistSettingsSlice) (settingsBlacklistCounts, int) {
 	var counts settingsBlacklistCounts
 	listed := make(map[string]struct{}, len(existing))
-	for _, word := range existing.Triggers() {
+	for _, word := range blacklistWords(existing) {
 		listed[word] = struct{}{}
 	}
 	valid, tooLong := blacklistSortWords(words)
 	counts.TooLong = len(tooLong)
 	addable := 0
 	for _, word := range valid {
-		switch _, isListed := listed[strings.ToLower(word)]; {
-		case keywordTooBroad(word):
+		letters := wordmatch.Parse(word).Word
+		switch _, isListed := listed[letters]; {
+		case keywordTooBroad(letters):
 			counts.TooBroad++
 		case isListed:
 			counts.Already++
@@ -690,7 +692,7 @@ func settingsBlacklistDef() settingsListDef {
 		Entry: func(ctx context.Context, chatID, id int64) (*settingsListEntry, error) {
 			return settingsBlacklistEntry(ctx, chatID, id)
 		},
-		Count:       func(ctx context.Context, chatID int64) (int, error) { return settingsBlacklistCount(ctx, chatID) },
+		Count: func(ctx context.Context, chatID int64) (int, error) { return settingsBlacklistCount(ctx, chatID) },
 		Switch: &settingsListSwitch{
 			Code:     settingsActBlacklistCatch,
 			LineKey:  "settings_bl_catch_line",

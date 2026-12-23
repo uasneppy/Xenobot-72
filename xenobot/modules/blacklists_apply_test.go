@@ -17,6 +17,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/blacklists"
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/wordmatch"
 )
 
 // blacklistApplyChat returns a fresh chat ID whose blacklist rows and cache entry are
@@ -57,10 +58,12 @@ func blacklistApplyStoredWords(t *testing.T, chatID int64) []string {
 	return words
 }
 
+// blacklistApplySeed stores whole words, as /addblacklist does.
 func blacklistApplySeed(t *testing.T, chatID int64, action string, words ...string) {
 	t.Helper()
 	for _, word := range words {
-		if err := blacklists.AddBlacklistContext(context.Background(), chatID, word, action); err != nil {
+		entry := wordmatch.Entry{Word: word, Mode: wordmatch.Whole}
+		if err := blacklists.AddBlacklistEntryContext(context.Background(), chatID, entry, action, 0); err != nil {
 			t.Fatalf("seed %q: %v", word, err)
 		}
 	}
@@ -91,11 +94,11 @@ func TestApplyBlacklist(t *testing.T) {
 	t.Run("add sorts words", func(t *testing.T) {
 		chatID := blacklistApplyChat(t)
 		failing := blacklistWrites
-		failing.Add = func(ctx context.Context, chat int64, word, action string, secs int) error {
-			if word == secretWord {
+		failing.Add = func(ctx context.Context, chat int64, entry wordmatch.Entry, action string, secs int) error {
+			if entry.Word == secretWord {
 				return errors.New("database is down")
 			}
-			return blacklists.AddBlacklistTimedContext(ctx, chat, word, action, secs)
+			return blacklists.AddBlacklistEntryContext(ctx, chat, entry, action, secs)
 		}
 		blacklistApplySeams(t, failing)
 		hook.Reset()
@@ -129,7 +132,9 @@ func TestApplyBlacklist(t *testing.T) {
 			t.Errorf("outcome of an already listed word = %v, want nothing added", got)
 		}
 		blacklistApplySeams(t, blacklistWriteSeams{
-			Add: func(context.Context, int64, string, string, int) error { return errors.New("database is down") },
+			Add: func(context.Context, int64, wordmatch.Entry, string, int) error {
+				return errors.New("database is down")
+			},
 		})
 		if got := applyBlacklistAdd(ctx, chatID, []string{"spam"}, nil).Outcome; got != blacklistAddSaveFailed {
 			t.Errorf("outcome of a failed write = %v, want save failed", got)
@@ -211,14 +216,14 @@ func TestApplyBlacklist(t *testing.T) {
 		ownID, foreignID, eggsID := rowID(chatID, secretWord), rowID(other, "foreign"), rowID(chatID, "eggs")
 
 		hook.Reset()
-		if got := applyBlacklistRemoveByID(ctx, chatID, foreignID); got.Outcome != blacklistRemoveGone || got.Word != "" {
+		if got := applyBlacklistRemoveByID(ctx, chatID, foreignID); got.Outcome != blacklistRemoveGone || got.Entry.Word != "" {
 			t.Errorf("another chat's ID: result = %+v, want gone", got)
 		}
 		if got := blacklistApplyStoredWords(t, other); !slices.Equal(got, []string{"foreign=warn"}) {
 			t.Errorf("another chat's row changed: %q", got)
 		}
 		got := applyBlacklistRemoveByID(ctx, chatID, ownID)
-		if got.Outcome != blacklistRemovedByID || got.Word != secretWord {
+		if got.Outcome != blacklistRemovedByID || got.Entry.Word != secretWord {
 			t.Errorf("own ID: result = %+v, want removed with the stored word", got)
 		}
 		if got := blacklists.GetBlacklistSettingsContext(ctx, chatID).Triggers(); !slices.Equal(got, []string{"eggs"}) {
@@ -229,8 +234,8 @@ func TestApplyBlacklist(t *testing.T) {
 		}
 
 		failing := blacklistWrites
-		failing.RemoveByID = func(context.Context, int64, int64) (string, bool, error) {
-			return "", false, errors.New("database is down")
+		failing.RemoveByID = func(context.Context, int64, int64) (wordmatch.Entry, bool, error) {
+			return wordmatch.Entry{}, false, errors.New("database is down")
 		}
 		blacklistApplySeams(t, failing)
 		if got := applyBlacklistRemoveByID(ctx, chatID, eggsID); got.Outcome != blacklistRemoveByIDSaveFailed || got.Err == nil {

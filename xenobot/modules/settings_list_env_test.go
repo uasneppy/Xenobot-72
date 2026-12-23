@@ -19,6 +19,7 @@ import (
 	db_notes "github.com/uasneppy/Xenobot-72/xenobot/db/notes"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/content"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/wordmatch"
 )
 
 // settingsListSentinel is the word the privacy tests seed and then search every group-menu edit and answer for: it
@@ -75,7 +76,8 @@ func settingsListSeedBlacklist(t *testing.T, chatID int64, words ...string) {
 // settingsListSeedBlacklistAction stores one word with the given stored action.
 func settingsListSeedBlacklistAction(t *testing.T, chatID int64, word, action string) {
 	t.Helper()
-	if err := blacklists.AddBlacklistContext(context.Background(), chatID, word, action); err != nil {
+	entry := wordmatch.Entry{Word: word, Mode: wordmatch.Whole}
+	if err := blacklists.AddBlacklistEntryContext(context.Background(), chatID, entry, action, 0); err != nil {
 		t.Fatalf("seed blacklist word %q (%s): %v", word, action, err)
 	}
 }
