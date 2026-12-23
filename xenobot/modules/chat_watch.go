@@ -453,8 +453,36 @@ func chatJobOf(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, provider stri
 	chatAppendMessageMedia(&job, msg, provider)
 	if reply := extraction.ReplyTarget(msg); reply != nil {
 		chatPopulateQuoted(b, &job, reply, provider)
+		chatPopulateQuotedPart(&job, msg.Quote)
+	} else if msg.ExternalReply != nil && msg.Quote != nil {
+		chatPopulateExternalQuote(&job, msg)
 	}
 	return job
+}
+
+// chatPopulateQuotedPart adds the piece of the quoted message the speaker selected. A quote the server added by
+// itself points at nothing, and neither does a selection of the whole message.
+func chatPopulateQuotedPart(job *chatJob, quote *gotgbot.TextQuote) {
+	if job.quoted == nil || quote == nil || !quote.IsManual {
+		return
+	}
+	part := chatprompt.Clean(quote.Text, chatprompt.MaxQuotedRunes)
+	if part == "" || part == chatprompt.Clean(job.quoted.Text, chatprompt.MaxQuotedRunes) {
+		return
+	}
+	// The bot's own words are checked as in chatPopulateBotQuote: what is past the shown start of the message was not.
+	if job.quotedFromBot && (lexguard.Check(part).Blocked || chatDraftShown(part)) {
+		return
+	}
+	job.quoted.Part = part
+}
+
+// chatPopulateExternalQuote quotes what the speaker replies to in another chat or topic: Telegram sends the quoted
+// text only, and of the source the bot shows nothing but the chat's title.
+func chatPopulateExternalQuote(job *chatJob, msg *gotgbot.Message) {
+	if text := strings.TrimSpace(msg.Quote.Text); text != "" {
+		job.quoted = &chatprompt.Turn{Name: externalReplyTitle(msg.ExternalReply), Text: text, Elsewhere: true}
+	}
 }
 
 func chatAppendMessageMedia(job *chatJob, msg *gotgbot.Message, provider string) {

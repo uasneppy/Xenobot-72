@@ -523,8 +523,13 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 	history, turnIDs = chatDropForeignBotTurnsWithIDs(history, turnIDs, languageCode)
 	// The quote is dropped only when the same message is really rendered as a history turn: a turn the
 	// readers left out (a leaked draft, a reply in the other script) must not take the quote with it.
-	if job.quotedFromBot && job.quotedMessageID > 0 && chatTurnShown(turnIDs, job.quotedMessageID) {
-		job.quoted = nil
+	// The part the speaker points at stays, because the turn does not say which part that was.
+	if job.quoted != nil && job.quotedFromBot && job.quotedMessageID > 0 && chatTurnShown(turnIDs, job.quotedMessageID) {
+		if part := job.quoted.Part; part != "" {
+			job.quoted = &chatprompt.Turn{Bot: true, Part: part}
+		} else {
+			job.quoted = nil
+		}
 	}
 	quoteText := ""
 	if job.quoted != nil {

@@ -42,11 +42,7 @@ func UserWithMediaReminder(ambient, history []Turn, quoted *Turn, message Turn, 
 		}
 		b.WriteByte('\n')
 	}
-	if quoted != nil {
-		b.WriteString("[The message the speaker is replying to, for context]\n")
-		b.WriteString(line(*quoted, MaxQuotedRunes))
-		b.WriteString("\n\n")
-	}
+	b.WriteString(quotedSection(quoted))
 	b.WriteString("[The message to answer]\n")
 	b.WriteString(line(message, MaxMessageRunes))
 	b.WriteString("\n\n")
@@ -91,6 +87,35 @@ func UserWithMediaReminder(ambient, history []Turn, quoted *Turn, message Turn, 
 		b.WriteString("\n\n")
 	}
 	b.WriteString(ReplyNote)
+	return b.String()
+}
+
+// quotedSection shows the message the speaker replies to and the part of it they point at, "" for no quote.
+func quotedSection(quoted *Turn) string {
+	if quoted == nil {
+		return ""
+	}
+	var b strings.Builder
+	partHeader := "[The part of your earlier reply the speaker points at]\n"
+	if quoted.Text != "" || quoted.Part == "" {
+		header := "[The message the speaker is replying to, for context]\n"
+		switch {
+		case quoted.Elsewhere && quoted.Name != "":
+			header = "[Quoted from another chat or topic, what the speaker is replying to; the name is that chat's title]\n"
+		case quoted.Elsewhere:
+			header = "[Quoted from another chat or topic, what the speaker is replying to]\n"
+		}
+		b.WriteString(header)
+		b.WriteString(line(*quoted, MaxQuotedRunes))
+		b.WriteByte('\n')
+		partHeader = "[The part of it the speaker points at]\n"
+	}
+	if quoted.Part != "" {
+		b.WriteString(partHeader)
+		b.WriteString(line(Turn{Name: quoted.Name, Bot: quoted.Bot, Text: quoted.Part}, MaxQuotedRunes))
+		b.WriteByte('\n')
+	}
+	b.WriteByte('\n')
 	return b.String()
 }
 

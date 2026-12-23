@@ -61,6 +61,11 @@ type Turn struct {
 	Text string
 	// Bot marks the bot's own reply.
 	Bot bool
+	// Part and Elsewhere describe a quoted message only. Part is the piece of it the speaker selected; with it,
+	// an empty Text says the whole message already stands in the conversation above. Elsewhere marks a quote from
+	// another chat or topic, and Name is then that chat's title.
+	Part      string
+	Elsewhere bool
 }
 
 // SpeakerTrust classifies whether the speaker of the current turn is verified to give

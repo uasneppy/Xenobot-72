@@ -755,7 +755,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `chatIntake.mu`, is counted in `chatJobs` and dropped by `chatIntakeDrop` (`TestChatBurst*`, `TestChatOneAnswerPerTopic`,
   `TestChatCooldownWaits`, `TestChatTyping`; tests set `chatBurstWait` 0 through `withChatRuntime`).
   The user text of a reply and a chime-in starts with `chatprompt.ClockLine` (weekday, date, time and offset in the group's zone), never
-  a cached part (`TestChatClockInPrompts`).
+  a cached part (`TestChatClockInPrompts`). A manual `msg.Quote` is `Turn.Part`, shown after the start of the whole message (alone when the
+  transcript shows that bot turn); an external reply gives its quoted text under that chat's title (`Turn.Elsewhere`, `TestChatQuotedPart`).
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via
