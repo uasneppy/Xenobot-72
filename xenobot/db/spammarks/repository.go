@@ -102,6 +102,22 @@ func Set(ctx context.Context, chatID int64, fingerprint, verdict string, by int6
 	return nil
 }
 
+// ClearBad removes a "bad" mark; a "good" one stays. After an error the mark may or may not be there,
+// and calling it again is safe.
+func ClearBad(ctx context.Context, chatID int64, fingerprint string) error {
+	conn, err := database(ctx, "clear a spam mark")
+	if err != nil {
+		return err
+	}
+	defer cache.DeleteCache(CacheKey(chatID))
+	err = conn.Where("chat_id = ? AND fingerprint = ? AND verdict = ?", chatID, fingerprint, VerdictBad).
+		Delete(&models.ChatSpamMark{}).Error
+	if err != nil {
+		return xenoerrors.Wrapf(err, "clear a spam mark of chat %d", chatID)
+	}
+	return nil
+}
+
 // Get returns the verdict on a fingerprint, "" when there is none or it is older than Lifetime.
 func Get(ctx context.Context, chatID int64, fingerprint string) (string, error) {
 	tx, err := database(ctx, "read a spam mark")

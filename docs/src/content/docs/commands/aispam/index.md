@@ -54,7 +54,8 @@ followed by the targets of links hidden behind words, with two buttons:
 - **Ban** bans the member for good.
 
 A message that cannot be shown whole (or is under 20 characters) can still be marked as corrected, but the filter
-does not remember its text and may delete it again; the answer says so. If the mark cannot be stored, or Telegram
+does not remember its text and may delete it again; the answer says so. If it was deleted because of a `/spam` mark,
+that mark is taken away. If the mark cannot be stored, or Telegram
 refuses the ban, nothing changes and the button can be pressed again.
 
 A verdict about a picture says nothing about its caption, so **Not spam** and **Right** on it remember no text and the

@@ -284,6 +284,67 @@ func TestMarkedTextPracticeWithoutAI(t *testing.T) {
 	}
 }
 
+// TestMarkedLongText: Not spam on a marked text too long to be shown whole takes the group's mark away, so
+// it is not deleted for ever, and does not call the text good, so the filter still judges it.
+func TestMarkedLongText(t *testing.T) {
+	long := strings.Repeat("the agenda of the meeting, point by point; ", 30)
+	for _, mode := range []aispam.Mode{aispam.ModeOff, aispam.ModeOn} {
+		e := newCorrectEnv(t)
+		e.mode(t, mode)
+		e.markBad(t, long)
+		if id := e.post(t, gotgbot.Message{Text: long}, false); !e.wasDeleted(id) || e.asked.Load() != 0 {
+			t.Fatalf("mode %v: deleted = %v, provider calls %d", mode, e.wasDeleted(id), e.asked.Load())
+		}
+		rows, posts := e.records(t), e.callsTo("sendMessage", e.channel)
+		keyboard, data := posts[0].Params["reply_markup"], spamData(spamNotSpam, rows[0].ID)
+
+		mreqSwap(t, &spamMarkClear, func(context.Context, int64, string) error { return errors.New("database down") })
+		if said := e.press(t, e.admin, e.logChat(), keyboard, data); !strings.Contains(said, "nothing was changed") {
+			t.Errorf("mode %v: a failed correction said %q", mode, said)
+		}
+		spamMarkClear = spammarks.ClearBad
+		if said := e.press(t, e.admin, e.logChat(), keyboard, data); !strings.Contains(said, "I cannot remember this text") {
+			t.Errorf("mode %v: Not spam said %q", mode, said)
+		}
+		if mark := verdictOf(t, e.chat.Id, long); mark != "" {
+			t.Errorf("mode %v: the mark is %q, want none", mode, mark)
+		}
+		id := e.post(t, gotgbot.Message{Text: long}, false)
+		if judged := e.asked.Load() == 1; judged != (mode == aispam.ModeOn) || e.wasDeleted(id) != judged {
+			t.Errorf("mode %v: afterwards deleted = %v, provider calls %d", mode, e.wasDeleted(id), e.asked.Load())
+		}
+	}
+}
+
+// TestMarkedContact: a shared contact has no text of its own, so its card is shown line by line and there is
+// nothing to repost.
+func TestMarkedContact(t *testing.T) {
+	e := newCorrectEnv(t)
+	e.mode(t, aispam.ModeOff)
+	card := gotgbot.Contact{FirstName: "Cheap", LastName: "Coins", PhoneNumber: "+380501112233"}
+	e.nextID++
+	spam := aispamMessageUpdate(e.chat, e.admin, e.nextID, "/spam")
+	spam.Message.Date = time.Now().Unix()
+	spam.Message.ReplyToMessage = &gotgbot.Message{MessageId: 5, Date: time.Now().Unix(), Chat: e.chat, From: &e.member, Contact: &card}
+	aispamProcessRawUpdate(t, e.dispatcher, e.bot, spam)
+	posts := len(e.callsTo("sendMessage", e.channel))
+	if id := e.post(t, gotgbot.Message{Contact: &card}, false); !e.wasDeleted(id) {
+		t.Fatal("a marked contact stayed")
+	}
+	logged := e.callsTo("sendMessage", e.channel)[posts:]
+	if len(logged) != 1 || !strings.Contains(fmt.Sprint(logged[0].Params["text"]), "\n\n→ Cheap Coins\n→ +380501112233") ||
+		strings.Contains(fmt.Sprint(logged[0].Params["text"]), "\n\n\n") {
+		t.Errorf("log posts = %v", logged)
+	}
+	e.press(t, e.admin, e.logChat(), logged[0].Params["reply_markup"], spamData(spamNotSpam, e.records(t)[0].ID))
+	if buttons := e.lastEdit(t); len(buttons) != 0 {
+		t.Errorf("buttons after Not spam = %q, want none: there is no text to repost", buttons)
+	}
+	if id := e.post(t, gotgbot.Message{Contact: &card}, false); e.wasDeleted(id) {
+		t.Error("a cleared contact was deleted")
+	}
+}
+
 // TestMarkedTextCost: with the filter off a message costs one read of the cached marks and nothing
 // else, and a text too short to be marked not even that.
 func TestMarkedTextCost(t *testing.T) {

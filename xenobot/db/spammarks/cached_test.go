@@ -36,6 +36,17 @@ func TestBadFingerprintsCached(t *testing.T) {
 	set(t, chat, print32(2), VerdictGood)
 	want("after Set to good", chat, print32(1))
 
+	set(t, chat, print32(5), VerdictBad)
+	for _, print := range []string{print32(5), print32(2)} {
+		if err := ClearBad(ctx, chat, print); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want("after ClearBad", chat, print32(1))
+	if verdict, err := Get(ctx, chat, print32(2)); err != nil || verdict != VerdictGood {
+		t.Errorf("a good mark after ClearBad = %q, %v, want it kept", verdict, err)
+	}
+
 	seed(t, chat, print32(3), VerdictBad, Lifetime+time.Hour)
 	set(t, chat, print32(4), VerdictBad)
 	want("an expired mark does not count", chat, print32(1), print32(4))

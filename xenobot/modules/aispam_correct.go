@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -53,10 +54,11 @@ const (
 
 var spamActions = []string{spamNotSpam, spamBan, spamRight, spamRepost, spamView}
 
-// The reads and the write of a group's marks. Variables only so a test can fail or count them.
+// The reads and the writes of a group's marks. Variables only so a test can fail or count them.
 var (
 	spamMarkGet   = spammarks.Get
 	spamMarkSet   = spammarks.Set
+	spamMarkClear = spammarks.ClearBad
 	spamBadPrints = spammarks.BadFingerprints
 )
 
@@ -161,9 +163,10 @@ func spamShownWhole(block string) bool {
 }
 
 // aispamEvidence is what is kept of a deleted message: the text (for a picture "[photo]" and the
-// caption), what it quoted from another chat, marked with ">", and the judged words none of that
-// shows. A message that cannot be shown whole keeps no fingerprint, so nobody can clear what they
-// did not see, and neither does a picture verdict, which judged the picture and not those words.
+// caption), what it quoted from another chat, marked with ">", and the judged lines with a word none
+// of that shows. A message that cannot be shown whole keeps no fingerprint, so nobody can clear what
+// they did not see, and neither does a picture verdict, which judged the picture and not those words.
+// One deleted for the group's own mark keeps it all the same: Not spam then only takes that mark away.
 func aispamEvidence(task aispamTask) *modevidence.Evidence {
 	text := task.text
 	if task.pictureID != "" {
@@ -176,12 +179,17 @@ func aispamEvidence(task aispamTask) *modevidence.Evidence {
 	for _, word := range strings.Fields(text) {
 		seen[word] = true
 	}
+	// Line by line, so a button's label or a contact's name stays readable.
 	var hidden []string
-	for _, word := range strings.Fields(task.view.MatchText()) {
-		if !seen[word] {
-			seen[word] = true
-			hidden = append(hidden, word)
+	for line := range strings.SplitSeq(task.view.MatchText(), "\n") {
+		words := strings.Fields(line)
+		if !slices.ContainsFunc(words, func(word string) bool { return !seen[word] }) {
+			continue
 		}
+		for _, word := range words {
+			seen[word] = true
+		}
+		hidden = append(hidden, strings.Join(words, " "))
 	}
 	links := strings.Join(hidden, "\n")
 
@@ -197,9 +205,18 @@ func aispamEvidence(task aispamTask) *modevidence.Evidence {
 		evidence.Repost = modevidence.RepostCut
 	}
 	if textCut != text || linksCut != links || !spamShownWhole(spamBlock(text, links)) {
-		evidence.Text, evidence.Links, evidence.Fingerprint = textCut, linksCut, ""
+		evidence.Text, evidence.Links = textCut, linksCut
+		if !task.marked {
+			evidence.Fingerprint = ""
+		}
 	}
 	return evidence
+}
+
+// spamKeptWhole reports whether an admin is shown all of a kept text.
+func spamKeptWhole(e *modevidence.Evidence) bool {
+	return e.Repost != modevidence.RepostCut && utf8.RuneCountInString(e.Links) < modevidence.MaxLinksRunes &&
+		spamShownWhole(spamBlock(e.Text, e.Links))
 }
 
 // spamCut cuts s to at most n characters, the last of them showing that it was cut.
@@ -500,17 +517,28 @@ func spamDoMark(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, 
 		log.Warnf("[AISpam] the text of record %d in chat %d could not be read: %s", rec.ID, rec.ChatID, escalationErrClass(err))
 		return settingsText(press.tr, "spam_mark_failed"), true
 	}
-	if evidence == nil || evidence.Fingerprint == "" {
+	switch {
+	case evidence == nil || evidence.Fingerprint == "":
 		answer = forgotten
-	} else if err := spamMarkSet(press.ctx, rec.ChatID, evidence.Fingerprint, verdict, press.query.From.Id); err != nil {
-		log.Warnf("[AISpam] the text of record %d in chat %d was not marked: %s", rec.ID, rec.ChatID, escalationErrClass(err))
-		if errors.Is(err, spammarks.ErrNotStored) {
+	case rec.Source == modrecords.SourceSpamMark && what == spamNotSpam && !spamKeptWhole(evidence):
+		// Deleted for the group's mark and not shown whole: the mark goes, but nothing calls the text good.
+		if err := spamMarkClear(press.ctx, rec.ChatID, evidence.Fingerprint); err != nil {
+			log.Warnf("[AISpam] the mark of record %d in chat %d was not removed: %s", rec.ID, rec.ChatID, escalationErrClass(err))
 			return settingsText(press.tr, "spam_mark_failed"), true
 		}
-		return settingsText(press.tr, "spam_unknown"), false
+		answer = forgotten
+	default:
+		if err := spamMarkSet(press.ctx, rec.ChatID, evidence.Fingerprint, verdict, press.query.From.Id); err != nil {
+			log.Warnf("[AISpam] the text of record %d in chat %d was not marked: %s", rec.ID, rec.ChatID, escalationErrClass(err))
+			if errors.Is(err, spammarks.ErrNotStored) {
+				return settingsText(press.tr, "spam_mark_failed"), true
+			}
+			return settingsText(press.tr, "spam_unknown"), false
+		}
 	}
 	repost := false
-	if what == spamNotSpam && !rec.Practice && evidence != nil && evidence.MediaID == "" &&
+	// A contact, or a button under a picture, has no text of its own to post again.
+	if what == spamNotSpam && !rec.Practice && evidence != nil && evidence.MediaID == "" && evidence.Text != "" &&
 		spamShownWhole(evidence.Text) {
 		if repost, err = modevidence.OfferRepost(press.ctx, rec.ID); err != nil {
 			log.Warnf("[AISpam] record %d of chat %d cannot be reposted: %s", rec.ID, rec.ChatID, escalationErrClass(err))

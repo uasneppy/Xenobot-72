@@ -4682,7 +4682,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   is none. A mark is about a text, never a member.
   An admin never clears what they were not shown: `aispamEvidence` keeps the text and, in `links`, every judged word the
   text does not show; post and view show both (`spamBlock`). Anything cut, or wider than `spamBlockUnits`, keeps no
-  fingerprint, and neither does a picture verdict (`pictureID`): it judged the picture, not the caption. A cut text is stored with `repost` `cut` and is never reposted (a cut link list alone may be), and only a
+  fingerprint, and neither does a picture verdict (`pictureID`): it judged the picture, not the caption. A cut `spammark` deletion keeps it: Not spam then only takes the
+  mark away (`spammarks.ClearBad`) and never calls the text good (`TestMarkedLongText`). A cut text is stored with `repost` `cut` and is never reposted (a cut link list alone may be), and only a
   text shown whole is. `modEntry.Evidence` is stored after the record for 7 days; the post carries `spam|v1`
   buttons (`a`, `r` only). A press is checked in this order: parse, record read fresh (an AI `aispam` or a `spammark` deletion, or for Ban
   alone a reaction rule's record), place
