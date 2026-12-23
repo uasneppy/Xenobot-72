@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	convertUsage = "usage: aieval convert [-out file.jsonl] [-label spam|good] [-lang uk] [-split line|blank] file..."
+	convertUsage = "usage: aieval convert [-out file.jsonl] [-label spam|good] [-lang uk] [-split line|blank] <file> [more files]"
 	// defaultConverted lies in the folder git ignores: the texts can be members' messages.
 	defaultConverted = "aieval-data/examples.jsonl"
 )
