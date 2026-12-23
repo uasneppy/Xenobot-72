@@ -165,9 +165,9 @@ The filter is opt-in per chat. These are the commands. The rest is under Feature
 
 | Command | What it does |
 | --- | --- |
-| `/aispam` | Show whether the filter is on and exactly what is sent to the model |
+| `/aispam` | Show whether the filter is on and exactly what is sent to the model (admins) |
 | `/aispam <on/off/practice>` | Turn the filter on or off for this chat, or try it out: `practice` deletes nothing and posts what it would have deleted to the log channel (admins) |
-| `/spam` | Reply to a message: delete it as spam and remember its text for 90 days, so that the same text is deleted at once, also when the filter is off. In `practice` the same text is only reported. The live creator or an admin who can restrict members |
+| `/spam` | Reply to a message: delete it as spam and, when its text has at least 20 characters, remember the text for 90 days, so that it is deleted at once when it comes back, also when the filter is off. In `practice` the same text is only reported. The live creator or an admin who can restrict members |
 
 </details>
 
@@ -397,7 +397,7 @@ I keep moderation records for a year. A record never appears in the group.
 | Command | What it does |
 | --- | --- |
 | `/history <user>` | I send you, in private, every record about that user in this group. Any live creator or admin |
-| `/why` | In private: your own warnings, mutes, kicks and bans of the last 30 days, and your messages that I deleted by a rule or as spam. No admin is named. Anyone |
+| `/why` | In private: your own warnings, mutes, kicks and bans of the last 30 days, and your messages that I deleted by a rule or as spam. What a lock deleted is not listed. No admin is named. Anyone |
 
 </details>
 
@@ -420,7 +420,7 @@ A disabled command stops working for non-admins only. Changing the list needs an
 <details>
 <summary><b>Conversations</b>: <code>/ask</code> <code>/unrollshort</code> <code>/judge</code> …</summary>
 
-All of them need `ENABLE_CHAT=true` on the server and answer only people the group's audience setting allows. `/ask`, `/referendum`, `/inspect` and `/reboot` need the owner's Conversations switch; `/referendum` and `/inspect` also need an admin's own switch for each. The briefs and `/judge` need the owner's Message log switch. None of them has any power over members.
+All of them need `ENABLE_CHAT=true` on the server, and all but `/reboot` answer only people the group's audience setting allows. `/ask`, `/referendum`, `/inspect` and `/reboot` need the owner's Conversations switch; `/referendum` and `/inspect` also need an admin's own switch for each. The briefs and `/judge` need the owner's Message log switch. None of them has any power over members.
 
 | Command | What it does |
 | --- | --- |
@@ -430,7 +430,7 @@ All of them need `ENABLE_CHAT=true` on the server and answer only people the gro
 | `/judge [group\|pm\|staff]` | Admins: reply to the first message of a quarrel for an AI opinion with a score for each person. With no word it goes where the owner chose in `/settings` |
 | `/referendum [topic]` | A native poll drafted from the topic, the replied-to message or the recent thread, open for 15 minutes. A tie gets a deadpan tie-breaker |
 | `/inspect` | Reply to a message, photo, sticker, GIF or video for a playful verdict |
-| `/reboot` | Any live creator or admin, whatever the audience: I drop my own earlier replies in this topic, when I keep repeating myself |
+| `/reboot` | Any live creator or admin: I drop my own earlier replies in this topic, when I keep repeating myself |
 
 </details>
 
@@ -454,7 +454,7 @@ All of them need `ENABLE_CHAT=true` on the server and answer only people the gro
 | Command | What it does |
 | --- | --- |
 | `/features` | List the companion features that are on in this group. Rate limited to one answer every 15 seconds |
-| `/birthday [date\|remove]` | Save, show or delete your own birthday in this group, for example `/birthday 14 March`. Only the month and the day are kept. It works once the admins turn Birthdays on |
+| `/birthday [date\|remove]` | Save, show or delete your own birthday in this group, for example `/birthday 14 March`. Only the month and the day are kept. Saving works once the admins turn Birthdays on |
 | `/setarchive` · `/unsetarchive` | Admins who can change group info: link or unlink the highlights archive. To link a channel or another supergroup, send `/setarchive` there and forward the post into the group, or run it inside a forum topic |
 | `/setritual` · `/unsetritual` | The same admins: bind the daily rituals and the weekly digest to the current forum topic, or free them |
 | `/quiet [time\|off]` | Any live creator or admin: I start nothing by myself for 12 hours, or for the time you give, from 1 minute to 7 days. `off` ends it. Questions to me and commands still work |
