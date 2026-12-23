@@ -68,7 +68,7 @@ var (
 const chatApostrophes = "'’ʼ`´‘"
 
 // chatFactSigns are the signs that may stand around a fact and are not part of it.
-const chatFactSigns = ",.:;!-—–"
+const chatFactSigns = ",.:;!?-—–"
 
 // chatCutWords cuts words off the start of text, in any letter case and with or without the text's apostrophes, and
 // reports whether they stand there as whole words.
@@ -138,7 +138,7 @@ func chatCutNod(rest string, order bool) (string, bool) {
 	if _, asks := chatCutAnyWords(first, chatRememberAsks); asks || !order {
 		return rest, false
 	}
-	said = strings.TrimRight(said, "?!")
+	said = strings.TrimRight(said, "?! ")
 	if i := strings.LastIndexAny(said, chatFactSigns); i >= 0 {
 		nod := strings.TrimLeftFunc(said[i:], func(r rune) bool { return !unicode.IsLetter(r) })
 		if after, ok := chatCutAnyWords(nod, chatPhraseNods); ok && after == "" {
