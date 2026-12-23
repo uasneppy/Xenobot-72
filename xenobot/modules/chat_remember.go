@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -76,25 +77,31 @@ var chatRememberMaxRunes = membermem.MaxNoteRunes - utf8.RuneCountInString(chatN
 
 // The numbers a member may put into a fact on purpose: a time (9:00, 18.30), a date (12.10.1999, 1999-10-12, 31/12, a
 // month before the day only with slashes) and a year, alone or one after another ("9:00-18:00", "12.10.1999 18:30").
-// Everything else may be a phone number, also one written with dots or dashes.
+// Everything else may be a phone number, also one written with dots or dashes. chatFactSure is a word that can be
+// nothing but a time or a date, a colon or a whole year in it, whatever numbers stand beside it.
 var (
-	chatFactNumbers = regexp.MustCompile(`\d(?:[\s.:/()+\-–—]*\d)*`)
-	chatFactTimes   = func() *regexp.Regexp {
+	chatFactNumbers             = regexp.MustCompile(`\d(?:[\s.:/()+\-–—]*\d)*`)
+	chatFactTimes, chatFactSure = func() (times, sure *regexp.Regexp) {
 		const (
+			hour, minute     = `(?:[01]?\d|2[0-3])`, `[0-5]\d`
 			day, month, year = `(?:0?[1-9]|[12]\d|3[01])`, `(?:0?[1-9]|1[0-2])`, `(?:19|20)\d\d`
-			clock            = `(?:[01]?\d|2[0-3])[:.][0-5]\d`
-			date             = day + `[./]` + month + `(?:[./](?:` + year + `|\d\d))?|` + day + `-` + month + `-` + year +
-				`|` + month + `/` + day + `(?:/` + year + `)?|` + year + `[-./]` + month + `[-./]` + day + `|` + year
-			one = `(?:` + clock + `|` + date + `)`
+			whole            = day + `[./]` + month + `[./]` + year + `|` + day + `-` + month + `-` + year +
+				`|` + month + `/` + day + `/` + year + `|` + year + `[-./]` + month + `[-./]` + day
+			short  = day + `[./]` + month + `(?:[./]\d\d)?|` + month + `/` + day + `|` + year
+			some   = `(?:` + hour + `[:.]` + minute + `|` + whole + `|` + short + `)`
+			surely = `(?:` + hour + `:` + minute + `|` + whole + `)`
 		)
-		return regexp.MustCompile(`^` + one + `(?:(?:\s+|\s*[-–—]\s*)` + one + `)*$`)
+		return regexp.MustCompile(`^` + some + `(?:(?:\s+|\s*[-–—]\s*)` + some + `)*$`),
+			regexp.MustCompile(`^\D*` + surely + `(?:[-–—]` + surely + `)*\D*$`)
 	}()
 )
 
 // chatFactDigits counts the digits of a fact that may belong to a phone number.
 func chatFactDigits(fact string) int {
+	words := strings.FieldsFunc(fact, func(r rune) bool { return unicode.IsSpace(r) || r == '(' || r == ')' })
+	words = slices.DeleteFunc(words, chatFactSure.MatchString)
 	digits := 0
-	for _, number := range chatFactNumbers.FindAllString(fact, -1) {
+	for _, number := range chatFactNumbers.FindAllString(strings.Join(words, " "), -1) {
 		if !chatFactTimes.MatchString(number) {
 			digits += len(chatMemoryDigits.FindAllString(number, -1))
 		}
