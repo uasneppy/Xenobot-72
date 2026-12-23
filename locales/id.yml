@@ -2478,7 +2478,7 @@ backup_module_messages: "Pesan kustom"
 backup_module_antiraid: "Anti-raid"
 backup_module_approvals: "Persetujuan"
 backup_module_federations: "Federasi"
-backup_module_logchannels: "Saluran log"
+backup_module_logchannels: "Kanal log"
 backup_module_reactions: "Reaksi"
 
 # Callback validation strings (previously hardcoded)

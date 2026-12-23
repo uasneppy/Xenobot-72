@@ -26,6 +26,12 @@ var (
 	localeStyleTag = regexp.MustCompile(`<(/?)([a-zA-Z][a-zA-Z0-9-]*)[^>]*>`)
 	// localeStyleAllowedTags are the tags Telegram's HTML takes that the texts may use.
 	localeStyleAllowedTags = []string{"b", "i", "u", "s", "code", "pre", "a", "blockquote", "tg-spoiler"}
+	// localeStyleWrongWords are names of the log channel that its page, /setlog and the glossary do not use.
+	localeStyleWrongWords = map[string]*regexp.Regexp{
+		"uk": regexp.MustCompile(`(?i)канал\p{L}* логів`),
+		"id": regexp.MustCompile(`(?i)saluran log`),
+		"fr": regexp.MustCompile(`(?i)(salon|canal) (de|du) journal`),
+	}
 	// localeStyleShortOpener is a first line that is one short sentence with no value in it: a persona
 	// phrase such as "Noted." or "Access restored.".
 	localeStyleShortOpener = regexp.MustCompile(`^[^%{}<>.!?:\n]+[.!]$`)
@@ -128,6 +134,13 @@ func TestLocaleStyle(t *testing.T) {
 				failures = append(failures, fmt.Sprintf("%s: %s", id, strings.Join(problems, ", ")))
 			case len(problems) == 0 && allowed:
 				failures = append(failures, fmt.Sprintf("%s passes the style rules now: take it off localeStyleAllowList", id))
+			}
+		}
+	}
+	for lang, word := range localeStyleWrongWords {
+		for key, value := range loadStaffLocale(t, lang) {
+			if text, _ := value.(string); word.MatchString(text) {
+				failures = append(failures, fmt.Sprintf("%s:%s names the log channel %q, unlike its page", lang, key, word.FindString(text)))
 			}
 		}
 	}

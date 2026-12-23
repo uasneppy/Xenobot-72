@@ -1702,7 +1702,7 @@ aispam_status_key_missing: "⚠️ Indisponible : l'opérateur du bot n'a pas co
 aispam_status_globally_disabled: "⚠️ Indisponible : l'opérateur du bot a désactivé le filtre anti-spam par IA globalement, aucun message n'est donc analysé."
 aispam_only_risky_notice: "<b>IA seulement si risque</b> est activé : les nouveaux sont vérifiés, et les autres seulement pour un message avec un lien, un transfert, une story, une citation d'un autre chat, un contact ou des lettres imitées."
 aispam_pictures_notice: "Les images nouvelles ou modifiées des membres arrivés depuis moins de 24 heures, ou encore nouveaux selon un réglage de la page Nouveaux venus (jusqu'à 30 jours), sont aussi envoyées au fournisseur d'IA d'images, sans noms ni légende."
-aispam_doubt_notice: "Quand j'ai un doute sur le message d'un nouveau membre, ou sur un message avec un lien, un transfert, une story, une citation d'un autre chat, un contact ou des lettres imitées, je le laisse dans le groupe et je demande dans le canal de journal : <b>Spam</b> ou <b>Normal</b>, 10 fois par jour au plus. Le texte de ces messages est aussi conservé 7 jours."
+aispam_doubt_notice: "Quand j'ai un doute sur le message d'un nouveau membre, ou sur un message avec un lien, un transfert, une story, une citation d'un autre chat, un contact ou des lettres imitées, je le laisse dans le groupe et je demande dans le canal de logs : <b>Spam</b> ou <b>Normal</b>, 10 fois par jour au plus. Le texte de ces messages est aussi conservé 7 jours."
 aispam_data_notice: |
   <b>Ce qui est envoyé pour chaque message analysé :</b>
   • Le titre, la description, les règles et la langue du chat
@@ -1722,9 +1722,9 @@ aispam_export_caption: "Textes étiquetés spam ou non."
 aispam_export_empty: "Il n'y a aucun texte étiqueté à exporter."
 aispam_export_failed: "❌ Impossible d'envoyer l'export. Réessayez plus tard."
 aispam_export_private: "/exportspam ne fonctionne que dans ma conversation privée."
-aispam_practice_needs_log: "❌ Impossible de démarrer l'entraînement : il me faut un canal de journal avec la catégorie des actions automatiques activée. Rien n'a changé."
-aispam_practice_success: "✅ Le filtre anti-spam IA est maintenant en mode <b>entraînement</b>. Il ne supprime rien et publie dans le canal de journal ce qu'il aurait supprimé."
-aispam_status_practice_no_log: "⚠️ Rien n'est vérifié : l'entraînement demande un canal de journal avec la catégorie des actions automatiques activée."
+aispam_practice_needs_log: "❌ Impossible de démarrer l'entraînement : il me faut un canal de logs avec la catégorie des actions automatiques activée. Rien n'a changé."
+aispam_practice_success: "✅ Le filtre anti-spam IA est maintenant en mode <b>entraînement</b>. Il ne supprime rien et publie dans le canal de logs ce qu'il aurait supprimé."
+aispam_status_practice_no_log: "⚠️ Rien n'est vérifié : l'entraînement demande un canal de logs avec la catégorie des actions automatiques activée."
 aispam_status_practice: "Le filtre anti-spam IA est en mode <b>entraînement</b> dans ce chat : il évalue les messages et ne supprime rien."
 aispam_no_key: "❌ Je ne peux pas activer le filtre anti-spam par IA : l'opérateur du bot n'a pas configuré de clé d'API TypeSafe. Rien n'a changé."
 aispam_globally_disabled: "❌ Je ne peux pas activer le filtre anti-spam par IA : l'opérateur du bot l'a désactivé globalement. Rien n'a changé."
@@ -2356,7 +2356,7 @@ backup_import_success: |
   {list}
 
 backup_import_skipped_entries: "⚠️ <b>{count}</b> filtres, mots de la liste noire ou notes ont été ignorés car ils ne sont pas valides ici."
-backup_import_log_skipped: "⚠️ Les réglages du canal de journal n'ont pas été importés : ce groupe n'a pas de canal de journal. Liez-en un avec /setlog, puis importez à nouveau."
+backup_import_log_skipped: "⚠️ Les réglages du canal de logs n'ont pas été importés : ce groupe n'a pas de canal de logs. Liez-en un avec /setlog, puis importez à nouveau."
 backup_import_rate_limited: "⏳ Veuillez attendre <b>{time}</b> avant d'importer à nouveau."
 backup_import_no_reply: "❌ Veuillez répondre à un fichier de sauvegarde avec <code>/import</code>."
 backup_import_invalid_file: "❌ Format de fichier de sauvegarde invalide. Veuillez envoyer un fichier JSON de sauvegarde valide."
@@ -2682,7 +2682,7 @@ staff_help_msg: |
   Chaque action affiche d'abord une carte. Seul l'auteur de la commande peut appuyer sur Confirmer ou Annuler, et la carte expire après 5 minutes.
   Je n'agis que dans les groupes liés où vous êtes administrateur avec le droit de restreindre des membres à cet instant, jamais contre les administrateurs ou le propriétaire d'un groupe. Le résultat indique chaque groupe comme fait, ignoré ou échoué.
   Chaque résumé terminé a un bouton "↩ Annuler partout", aussi proposé dans Actions récentes. Tout membre du groupe Staff peut appuyer dessus, et la même personne confirme. Chaque groupe n'est remis comme avant que là où elle peut restreindre des membres à cet instant ; les groupes modifiés depuis restent tels quels. Une expulsion ne peut pas être annulée. Si une annulation ne peut modifier aucun groupe (par exemple, cette personne ne peut restreindre des membres dans aucun), rien n'est consommé et quelqu'un qui le peut pourra appuyer de nouveau sur Annuler. Dès qu'une annulation a tenté de modifier un groupe, l'action ne peut plus être annulée.
-  Chaque action appliquée et chaque annulation est publiée dans le canal de journal du groupe concerné (catégorie de journal admin).
+  Chaque action appliquée et chaque annulation est publiée dans le canal de logs du groupe concerné (catégorie de journal admin).
   /sban, /dban, /skick, /dkick, /smute et /dmute ne sont pas utilisées ici.
   Envoyez ces commandes en votre nom, pas de façon anonyme.
 
@@ -2901,9 +2901,9 @@ lockdown_help_msg: |
   Les admins anonymes doivent d'abord confirmer qui ils sont.
   Les demandes d'adhésion sont refusées jusqu'à la levée ; les personnes peuvent ensuite redemander.
 
-  Quand ce groupe est verrouillé, je publie une alerte dans son groupe Staff (s'il est lié) et son canal de journal (si la catégorie admin est activée) : le déclencheur, combien de personnes sont arrivées juste avant et depuis, jusqu'à 10 de ces comptes, et le lien d'invitation le plus utilisé. S'il n'a ni l'un ni l'autre, l'alerte d'un verrouillage automatique paraît dans ce groupe, sans comptes ni lien.
+  Quand ce groupe est verrouillé, je publie une alerte dans son groupe Staff (s'il est lié) et son canal de logs (si la catégorie admin est activée) : le déclencheur, combien de personnes sont arrivées juste avant et depuis, jusqu'à 10 de ces comptes, et le lien d'invitation le plus utilisé. S'il n'a ni l'un ni l'autre, l'alerte d'un verrouillage automatique paraît dans ce groupe, sans comptes ni lien.
 
-  Je verrouille aussi ce groupe de moi-même quand un raid commence : 15 arrivées en 60 secondes (vague), ou 30 messages, photos, GIF ou stickers en 30 secondes, dont au moins 60 % viennent d'au moins 3 membres arrivés depuis moins de 24 heures (déluge). Valeurs par défaut, les deux actifs ; <code>/autolockdown</code> affiche celles de ce groupe. Ne comptent jamais les admins, les utilisateurs approuvés ni les commandes que je traite. Je publie un court avis au verrouillage, et l'alerte indique le déclencheur. Dans les 10 minutes après une levée, je ne reverrouille pas seul. Si je vois un raid sans pouvoir verrouiller, j'en avertis le groupe Staff et le canal de journal, ou ce groupe s'il n'a ni l'un ni l'autre, au plus une fois par jour.
+  Je verrouille aussi ce groupe de moi-même quand un raid commence : 15 arrivées en 60 secondes (vague), ou 30 messages, photos, GIF ou stickers en 30 secondes, dont au moins 60 % viennent d'au moins 3 membres arrivés depuis moins de 24 heures (déluge). Valeurs par défaut, les deux actifs ; <code>/autolockdown</code> affiche celles de ce groupe. Ne comptent jamais les admins, les utilisateurs approuvés ni les commandes que je traite. Je publie un court avis au verrouillage, et l'alerte indique le déclencheur. Dans les 10 minutes après une levée, je ne reverrouille pas seul. Si je vois un raid sans pouvoir verrouiller, j'en avertis le groupe Staff et le canal de logs, ou ce groupe s'il n'a ni l'un ni l'autre, au plus une fois par jour.
 
   Déclencheur IA : les textes suspects de membres arrivés depuis moins de 24 h sont vérifiés par TypeSafe, leurs images, GIF, stickers et miniatures vidéo par l'IA (si configurée). Avec /aispam activé, chaque message qu'il supprime compte aussi, de tout membre. 5 verdicts de spam venant de 3 comptes en 120 s verrouillent le groupe ; un seul, jamais.
 
@@ -2985,7 +2985,7 @@ lockdown_alert_bot_mark: "bot"
 lockdown_alert_link_line: "Lien d'invitation utilisé : {link} ({count} sont arrivés par ce lien)"
 lockdown_alert_link_others: "+{count} autres liens"
 lockdown_alert_link_foreign: "Ce lien a été créé par un autre administrateur, je ne peux donc pas le révoquer : révoquez-le dans les liens d'invitation du groupe dans Telegram."
-lockdown_alert_group_hint: "Seuls les admins qui peuvent restreindre des membres peuvent utiliser ces boutons. Pour recevoir ces alertes hors du groupe, liez un canal de journal avec /setlog et laissez sa catégorie admin activée."
+lockdown_alert_group_hint: "Seuls les admins qui peuvent restreindre des membres peuvent utiliser ces boutons. Pour recevoir ces alertes hors du groupe, liez un canal de logs avec /setlog et laissez sa catégorie admin activée."
 lockdown_alert_btn_ban: "🚫 Bannir {count} nouveaux arrivants"
 lockdown_alert_btn_ban_any: "🚫 Bannir les nouveaux arrivants"
 lockdown_ban_ask: "Bannir {count} comptes arrivés dans {group} pendant la vague ? Ils sont bannis définitivement et ne pourront pas revenir, et je ne peux pas l'annuler. Les administrateurs, les utilisateurs approuvés et les personnes qu'un administrateur a laissées entrer sont exclus."
@@ -3685,8 +3685,8 @@ settings_sw_ai_unavailable: "Le filtre anti-spam par IA n'est pas disponible sur
 settings_page_aispam: "Spam IA"
 settings_btn_sw_aipage: "Spam IA : {state}"
 settings_as_line_pictures: "Supprimer les images spam : {state}"
-settings_as_practice_needs_log: "L'entraînement demande un canal de journal avec la catégorie des actions automatiques activée."
-settings_as_practice_no_log: "L'entraînement ne vérifie rien : liez un canal de journal et activez sa catégorie des actions automatiques."
+settings_as_practice_needs_log: "L'entraînement demande un canal de logs avec la catégorie des actions automatiques activée."
+settings_as_practice_no_log: "L'entraînement ne vérifie rien : liez un canal de logs et activez sa catégorie des actions automatiques."
 settings_as_doubt_no_log: "Liez un canal de logs et activez sa catégorie des actions automatiques : j'y poserai la question pour les messages douteux."
 settings_as_line_week: "7 derniers jours : {found} trouvés, {right} justes, {wrong} erronés, {open} sans réponse."
 settings_as_improve_text: "<b>Aider à améliorer le filtre</b> : les messages marqués sont gardés 90 jours ; le développeur du bot lit des copies sans expéditeur, groupe ni date. ID, @noms et téléphones sont retirés, pas les prénoms. La désactivation les supprime. Propriétaire seul."
