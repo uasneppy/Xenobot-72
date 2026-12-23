@@ -1845,6 +1845,9 @@ aispam_no_key: "❌ Saya tidak dapat mengaktifkan filter spam AI: operator bot b
 aispam_globally_disabled: "❌ Saya tidak dapat mengaktifkan filter spam AI: operator bot telah menonaktifkannya secara global. Tidak ada yang berubah."
 aispam_invalid_option: "Saya hanya memahami salah satu opsi: <code>on</code>/<code>off</code>/<code>yes</code>/<code>no</code>"
 aispam_breaker_notice: "⚠️ Pemeriksaan spam AI dijeda di chat ini selama beberapa menit setelah penyedia AI gagal berulang kali. Pemeriksaan lanjut sendiri, dan filter tetap aktif."
+aispam_outage_log: "⚠️ Pemeriksaan spam AI dijeda: penyedia AI terus gagal. Pesan baru tidak diperiksa sampai ia menjawab lagi; teks yang ditandai dengan /spam tetap dikenali. Saya akan menulis di sini sekali saat pemeriksaan kembali."
+aispam_outage_back: "✅ Pemeriksaan spam AI berfungsi lagi."
+aispam_key_rejected: "⚠️ <b>Penyedia antispam AI menolak kunci saya</b> (HTTP {status})\n\nPemeriksaan spam AI dijeda di semua grup. Periksa <code>TYPESAFE_API_KEY</code> dan akun di penyedia: kunci kedaluwarsa, tagihan belum dibayar, atau izin yang kurang terlihat seperti ini. Saya mencoba lagi setiap 5 menit dan tidak mengulang pesan ini sampai ada pemeriksaan yang berhasil."
 aispam_notice_deleted: "🧠 Saya menghapus pesan dari {name}: tampak seperti spam."
 fwdblock_notice_deleted: "🗑 Saya menghapus pesan terusan dari {name}: pesan terusan dari sumber itu diblokir di sini."
 

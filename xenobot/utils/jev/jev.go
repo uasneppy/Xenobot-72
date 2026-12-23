@@ -203,6 +203,12 @@ func (e *HTTPError) Error() string {
 	return fmt.Sprintf("aispam: typesafe returned status %d", e.Status)
 }
 
+// KeyRejected reports an answer about the key or its account and not about the request: every other
+// request gets the same.
+func (e *HTTPError) KeyRejected() bool {
+	return e.Status == http.StatusUnauthorized || e.Status == http.StatusPaymentRequired || e.Status == http.StatusForbidden
+}
+
 func (e *HTTPError) retryable() bool {
 	return e.Status == http.StatusTooManyRequests || e.Status >= 500
 }

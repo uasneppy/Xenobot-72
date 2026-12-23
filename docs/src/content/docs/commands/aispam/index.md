@@ -237,8 +237,17 @@ change its threshold with `/autolockdown ai <N>`. This does not change what
 The filter fails open: a timeout, rate limit, server error or unparseable
 answer produces no verdict and no action. `429` and `5xx` get exactly one retry,
 honouring `Retry-After`. After five consecutive failures in a chat, checks for
-that chat pause for five minutes and the chat gets one notice; the stored
-setting is untouched, so protection resumes on its own.
+that chat pause for five minutes; the stored setting is untouched, so protection
+resumes on its own, and texts marked with `/spam` are recognised meanwhile.
+
+The admins hear of an outage once, however many pauses it has: in the log channel
+(automatic actions category), with one more post when a check works again. Without
+such a log channel the group gets a notice at most once in 24 hours; practice mode
+says nothing in the group.
+
+A key the provider refuses (401, 402 or 403: expired, unpaid or without a right)
+pauses the text checks of every group for five minutes at a time and sends the bot
+owner (`OWNER_ID`) one private message, once until a check has worked again.
 
 Checks run on a bounded worker queue. When the queue is full — a raid, or a
 provider brownout — checks are shed rather than queued unbounded. A shed check

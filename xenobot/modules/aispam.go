@@ -508,6 +508,10 @@ func processAISpam(task aispamTask) {
 		modViewForget(task.chatID, task.messageID)
 		task.hold.Release()
 		task.askRaid()
+		// The pause may have begun with another group's check, or with the raid check, which says nothing.
+		if !task.markOnly && aispamBreakerPaused(task.chatID) {
+			aispamOutageStarted(ctx, task)
+		}
 		return
 	}
 	// The candidate spends the raid check's own hourly budgets, as with the filter off: over them
@@ -535,13 +539,14 @@ func processAISpam(task aispamTask) {
 			"error":      err,
 		}).Warn("[AISpam] check failed, no action taken")
 
-		// A practice says nothing in the group.
-		if aispamBreakerRecordFailure(task.chatID) && !task.practice {
-			aispamNotifyBreaker(task.bot, task.chatID, task.language)
+		tripped := aispamBreakerRecordFailure(task.chatID)
+		if aispamKeyRefused(ctx, task.bot, err) || tripped {
+			aispamOutageStarted(ctx, task)
 		}
 		return
 	}
 	aispamBreakerRecordSuccess(task.chatID)
+	aispamOutageEnded(ctx, task)
 	aispamChecked.Add(1)
 
 	threshold := aispamBar(verdict)
@@ -698,10 +703,9 @@ func aispamDecisionName(deleting bool) string {
 	return "keep"
 }
 
-// aispamNotifyBreaker tells the chat once that checks have paused, so a broken
-// key is visible without reading logs. It posts in the chat because the Bot API
-// has no admin-only channel, and a DM per admin is N calls that silently fail
-// for admins who block the bot.
+// aispamNotifyBreaker tells a group with no log channel that checks have paused, so a broken
+// provider is visible without reading logs (aispamOutageStarted decides when). A DM per admin
+// would be N calls that silently fail for admins who block the bot.
 func aispamNotifyBreaker(b *gotgbot.Bot, chatID int64, language string) {
 	text, _ := i18n.MustNewTranslator(language).GetString("aispam_breaker_notice")
 	if text == "" {
@@ -900,7 +904,12 @@ var aispamBreakers = struct {
 	m  map[int64]*aispamBreaker
 }{m: make(map[int64]*aispamBreaker)}
 
+// aispamBreakerPaused reports whether the chat's text checks are paused, by its own failures or
+// because the provider refused the key.
 func aispamBreakerPaused(chatID int64) bool {
+	if aispamKeyPaused() {
+		return true
+	}
 	aispamBreakers.mu.Lock()
 	defer aispamBreakers.mu.Unlock()
 

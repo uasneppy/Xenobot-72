@@ -710,9 +710,12 @@ func raidAIProcessText(job raidAIJob) {
 		}).Warn("[RaidDetection] AI text check failed, no verdict")
 		// The tripped return is ignored on purpose: no breaker notice is posted from the raid path.
 		_ = aispamBreakerRecordFailure(job.chat.Id)
+		// A refused key is told to the owner of the bot, never to the group.
+		_ = aispamKeyRefused(poolCtx, job.bot, err)
 		return
 	}
 	aispamBreakerRecordSuccess(job.chat.Id)
+	aispamKeyWorks(poolCtx)
 	raidAIChecked.Add(1)
 
 	spam := aispamIsDelete(verdict)

@@ -1145,6 +1145,9 @@ aispam_no_key: "❌ I cannot turn the AI spam filter on: my operator has not con
 aispam_globally_disabled: "❌ I cannot turn the AI spam filter on: my operator has switched it off globally. Nothing has changed."
 aispam_invalid_option: "Unrecognised input. I accept <code>on</code>/<code>off</code>/<code>yes</code>/<code>no</code> only."
 aispam_breaker_notice: "⚠️ AI spam checks are paused in this chat for a few minutes after repeated failures from the AI provider. They resume on their own, and the filter stays on."
+aispam_outage_log: "⚠️ AI spam checks are paused: the AI provider keeps failing. New messages are not checked until it answers again; texts marked with /spam are still recognised. I will post here once when checks are back."
+aispam_outage_back: "✅ AI spam checks work again."
+aispam_key_rejected: "⚠️ <b>The AI spam provider refused my key</b> (HTTP {status})\n\nAI spam checks are paused in every group. Check <code>TYPESAFE_API_KEY</code> and the account at the provider: an expired key, an unpaid bill or a missing right looks like this. I try again every 5 minutes and will not repeat this message until a check has worked."
 aispam_notice_deleted: "🧠 I removed a message from {name}: it looked like spam."
 fwdblock_notice_deleted: "🗑 I removed a forward from {name}: forwards from that source are blocked here."
 

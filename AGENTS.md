@@ -4706,6 +4706,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   leaves can comment that long (`TestCommentsLockMembership`).
   **AI request:** a text goes through `jev.MessageText` (3,000 characters, else the first and last 1,500; the raid check too), and
   `has_disguised_letters` (`lookalike`) is sent, and explained in the question, only when true (`TestAISpamMessageState`).
+  **Outages** (`aispam_outage.go`): a group hears once from the first pause to the next check that works, in the log channel
+  (automatic category) with one post when it is over, else in the group once in 24 h (never in practice). A refused key (401, 402,
+  403) pauses every group's text checks 5 minutes, on each replica, and sends `OWNER_ID` one message. Latches
+  `xenobot:aispam:outage:*`, in process without Redis; the raid text check only tells the owner (`TestAISpamOutage*`, `TestAISpamKeyRejected`).
 - Practice mode and labelled text (Phase 53, `aispam_practice.go`, `aispam_labelled.go`, `aispam_export.go`): practice needs
   a log channel with the automatic category (command and page alike); `aispamModeNow` reads it as Off without one, so
   nothing is asked. A practice hit changes nothing in the group (no delete, notice, moderation marker, hold or lockdown Off
@@ -6435,7 +6439,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   off, the raid-only check reports a verdict and never deletes. Raid-only checks never record the `/aispam` sender
   history (it stores raw text), never post the `/aispam` breaker notice (the tripped return of
   `aispamBreakerRecordFailure` is ignored, because the chat may never have enabled `/aispam`) and share its per-chat
-  breaker silently: a paused chat is not asked and the check counts as shed. Without Redis the watcher does nothing.
+  breaker and the pause of a refused key silently: a paused chat is not asked and the check counts as shed. Without Redis the watcher does nothing.
 - The raid AI pool (`raid_ai.go`, D-18) is separate from the `/aispam` queue and shared by raid-only text and image
   checks: 128 queued jobs (`raidAIQueueCapacity`), 4 workers (`raidAIWorkerCount`) started once, each recovering from
   panics, per job too. A full queue or a draining process sheds the job (`raidAIShed`); the in-flight count is a
