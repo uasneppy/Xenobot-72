@@ -43,6 +43,8 @@ type settingsASState struct {
 	NoNotice, NoLog           bool
 	Week                      modrecords.AISpamCounts
 	WeekUnknown               bool
+	// Right is the Deletion page's right line, read only while the filter is on and can run.
+	Right string
 }
 
 // aispamCounts counts the page's last week. A variable only so a test can script it.
@@ -134,7 +136,17 @@ func settingsASOpen(p *settingsPress, notice string) (settingsScreen, error) {
 	if err != nil {
 		return settingsScreen{}, err
 	}
-	return renderSettingsAISpam(p.view(), state, notice), nil
+	return settingsASDraw(p, state, notice), nil
+}
+
+// settingsASDraw draws the page. While the filter is on it answers the press first and then reads the bot's
+// right to delete live.
+func settingsASDraw(p *settingsPress, state settingsASState, notice string) settingsScreen {
+	if state.Mode == aispam.ModeOn && state.Available {
+		p.answer("", false)
+		state.Right = settingsDelReadRight(p)
+	}
+	return renderSettingsAISpam(p.view(), state, notice)
 }
 
 // renderSettingsAISpam draws the page: the state lines (no notice line or toggle in a Staff Group)
@@ -166,6 +178,9 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 		"", settingsText(v.Tr, "settings_as_improve_text"))
 	if !s.Available {
 		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_sw_ai_unavailable"))
+	}
+	if s.Right != "" {
+		body = append(body, "", s.Right)
 	}
 	if s.NoLog {
 		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_as_practice_no_log"))
@@ -239,7 +254,7 @@ func settingsASModePress(p *settingsPress, value string) *settingsScreen {
 		p.cannotOpen()
 		return nil
 	}
-	screen := renderSettingsAISpam(p.view(), state, notice)
+	screen := settingsASDraw(p, state, notice)
 	return &screen
 }
 
@@ -268,9 +283,7 @@ func settingsASControl(
 			func(ctx context.Context, before settingsASState, on bool) settingsToggleResult[settingsASState] {
 				return apply(ctx, p, before, on)
 			},
-			func(state settingsASState, notice string) settingsScreen {
-				return renderSettingsAISpam(p.view(), state, notice)
-			})
+			func(state settingsASState, notice string) settingsScreen { return settingsASDraw(p, state, notice) })
 	}
 }
 

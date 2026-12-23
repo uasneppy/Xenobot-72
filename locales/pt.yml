@@ -1735,6 +1735,7 @@ bot_alarm_back_delete: "✅ Já posso apagar mensagens outra vez, por isso o que
 bot_alarm_back_restrict: "✅ Já posso restringir membros outra vez, por isso o que tinha parado sem essa permissão volta a funcionar."
 bot_alarm_back_both: "✅ Já posso apagar mensagens e restringir membros outra vez, por isso o que tinha parado volta a funcionar."
 bot_alarm_captcha: "⚠️ <b>O captcha não consegue reter os novos membros deste grupo.</b>\nNão tenho permissão para restringir membros, por isso as pessoas entram sem o resolver.\nFaça-me admin com essa permissão ou desligue o captcha: <code>/captcha off</code>."
+bot_alarm_aispam: "⚠️ <b>O antispam com IA não consegue apagar o spam neste grupo.</b>\nNão tenho permissão para apagar mensagens, então as verificações com IA estão pausadas até eu ter.\nTorne-me administrador com essa permissão ou desligue o filtro: <code>/aispam off</code>."
 bot_alarm_feature_repeat: "Mensagens repetidas"
 bot_alarm_feature_lockdown: "Bloqueio automático do grupo"
 
@@ -1817,6 +1818,7 @@ aispam_data_notice: |
 
   Nomes, nomes de usuário, identificadores e números de telefone não são enviados, e de outros chats vai apenas o que a própria mensagem cita.
 aispam_enabled_success: "✅ O filtro de spam com IA agora está <b>ativado</b>. Mensagens sobre as quais o modelo tem confiança de serem spam serão apagadas."
+aispam_no_right: "🚫 Não posso apagar mensagens aqui, então o spam vai ficar. Torne-me administrador com a permissão “Apagar mensagens”."
 aispam_disabled_success: "❌ O filtro de spam com IA agora está <b>desativado</b>."
 aispam_export_cut: "O arquivo foi cortado no limite de tamanho: alguns textos ficaram de fora."
 aispam_export_caption: "Textos rotulados como spam ou válidos."
@@ -4571,9 +4573,10 @@ why_a_group: "um grupo"
 why_ended: "encerrado"
 why_appeal: "Recorrer: {group}"
 why_more: "Registros mais antigos não aparecem."
+why_ai_hint: "Se tomei alguma destas mensagens por spam por engano, escreva a um administrador do grupo."
 why_failed: "Não consegui ler seus registros agora. Tente em um minuto."
 help_module_name_history: "Histórico"
-history_help_msg: "<b>🗂 Histórico</b>\n\n<b>Comandos para todos</b>\n• /why — mostra no privado suas advertências, silenciamentos, expulsões e banimentos dos últimos 30 dias.\n\n<b>Comandos de admins</b>\n• /history <code>&lt;usuário&gt;</code> — envia no privado todos os registros de um membro; responda a ele ou informe um ID ou @usuário.\n\n<b>Notas</b>\nNenhum registro aparece no grupo. /why não cita nenhum admin."
+history_help_msg: "<b>🗂 Histórico</b>\n\n<b>Comandos para todos</b>\n• /why — mostra no privado suas advertências, silenciamentos, expulsões e banimentos dos últimos 30 dias, e as suas mensagens que apaguei por uma regra ou por spam.\n\n<b>Comandos de admins</b>\n• /history <code>&lt;usuário&gt;</code> — envia no privado todos os registros de um membro; responda a ele ou informe um ID ou @usuário.\n\n<b>Notas</b>\nNenhum registro aparece no grupo. /why não cita nenhum admin."
 spam_btn_not_spam: "Não é spam"
 spam_btn_ban: "Banir"
 spam_btn_right: "Certo"

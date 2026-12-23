@@ -2267,7 +2267,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   notice (`applyEventSilent` of `aispam`, right `settingsRightChangeInfo`; not drawn in a Staff Group or when that read fails);
   `h` Help improve the spam filter (`settingsRightOwner`, the press's own member record). All refuse a press from a group
   menu. The page shows the last 7 days from `modrecords.CountAISpam` (the filter's verdicts, practice included: found, right,
-  wrong, not answered). While the filter cannot run and is Off the mode row is not drawn.
+  wrong, not answered). While the filter is On it carries the Deletion page's right line. While the filter cannot run and is Off
+  the mode row is not drawn.
 - The Newcomers page (`settings_newcomers.go`, page `nc`, `OffMain`, `PrivateOnly`, Phase 54) opens from a row of page `m`
   and backs to it; `Hidden` in a Staff Group and when that cannot be read. `tg` controls `l f m n` (the four rules), `a`
   (AI only when risky: On is refused with an alert while `aispamConfigured()` is false) and `r` (reaction spam), and `st`
@@ -4679,7 +4680,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   language, `historyPageSize` (8) records a page. The size is fixed and is the largest whose worst case stays within 3800
   UTF-16 units of visible text in every language; a longer label or name cut needs it measured again. Its `hist|v1` buttons (`c`, `t`, `o`) are unauthenticated: a press counts only in the
   presser's own private chat and repeats the live admin check before any read. `/why` (and `/start why`) shows the sender's
-  own warn, mute, kick and ban rows of 30 days, then, in the room they leave, the newcomer, repeat and reaction rules' deletions (`whyDeleteSources`), without corrected ones, in private only: the newest `whyMaxRows` (20), with
+  own warn, mute, kick and ban rows of 30 days, then, in the room they leave, the newcomer, repeat and reaction rules' deletions and those of the AI filter and of marked texts (`whyDeleteSources`: the bot's own, without
+  the ones an admin called wrong; the AI ones without text or kind, with one line that sends to an admin, `TestWhyAIDeletions`), in private only: the newest `whyMaxRows` (20), with
   `why_more` when there are more, each naming its rule when `modLogRuleKeys` has the source (never staff or command rows). It names no admin, Staff Group, chat
   ID or other person, and a `staff` row has no reason.
 - `UpdateRecord` skips zero values. Use `UpdateRecordWithZeroValues` to write `false`/`0`/`""`. Both return
@@ -4749,7 +4751,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   stored as source `aispam_doubt` with `practice` true, so no history, `/why` or count of actions has it, and asked about in the log
   channel with **Spam** (the `right` action: mark, then delete as the presser's) and **Fine** (`good`), once per item and
   `aispamDoubtsPerDay` (10) a day of the group's clock; without Redis nobody is asked. It never counts as a raid verdict
-  (`TestAISpamDoubt*`).
+  (`TestAISpamDoubt*`). **No delete right** (`aispam_right.go`): `/aispam on` says so. A refused delete that a live read
+  (`deletionReadBotRight`) confirms raises `bot_alarm_aispam` once in 24 h and pauses the group's checks on this replica in mode On
+  (texts, and pictures for the picture switch; the raid checks go on), until `botRightsNews` or a look every `aispamRightEvery`
+  (10 min) finds the right back (`TestAISpamWithoutTheDeleteRight`).
 - Corrections and reports storage (migration `20261223120000_add_corrections_and_reports.sql`, Phase 53; no foreign keys, all
   read fresh but `spammarks.BadFingerprints`): `chat_mod_evidence` (`modevidence`: a record's text, at most 1,000 characters, gone after `expires_at`; `Label`
   keeps a marked one longer), `chat_spam_marks` (`spammarks`: `good` or `bad` per message fingerprint, 500 a chat, 90 days),

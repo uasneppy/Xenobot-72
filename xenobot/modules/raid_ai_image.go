@@ -324,6 +324,7 @@ func raidAIApplyImageVerdict(
 	var removed modRemoval
 	if remove {
 		removed = aispamRemove(task)
+		aispamDeleteRefused(ctx, task, removed.err)
 	}
 	if mode == aispam.ModePractice {
 		// Judged and recorded: an edit that keeps this picture needs no second look.

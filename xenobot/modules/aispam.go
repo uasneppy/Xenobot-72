@@ -246,6 +246,10 @@ func queueAISpam(b *gotgbot.Bot, ctx *ext.Context, candidate *raidAIJob) bool {
 		}
 		return false
 	}
+	// Without the right to delete, a check would cost money and change nothing.
+	if mode == aispam.ModeOn && aispamRightMissing(b, chat.Id) {
+		return false
+	}
 	// A paused provider leaves only the group's own marks, which need no call.
 	paused, fingerprint := aispamBreakerPaused(chat.Id), spamFingerprint(view)
 	if paused && fingerprint == "" {
@@ -615,6 +619,7 @@ func aispamDelete(task aispamTask, verdict *aispamVerdict) {
 	// there was no verdict.
 	if !task.markOnly {
 		raidAIRecordVerdict(task.bot, task.chat, task.userID, task.itemKey)
+		aispamDeleteRefused(aispamContext(), task, removed.err)
 	}
 
 	aispamReportRemoval(aispamContext(), task, removed)
@@ -1429,6 +1434,10 @@ func (m moduleStruct) aispam(c *helpers.CommandContext) error {
 		result = applyAISpamEnabled(applyCtx, c.Chat.Id, want)
 	}
 	text, _ := c.Tr.GetString(result.Key)
+	if want && !practice && result.Outcome == aispamApplied && deletionReadBotRight(applyCtx, c.Bot, c.Chat.Id,
+		settingsDelHereTimeout, c.Chat.Type != "group") == deletionRightCannot {
+		text += "\n\n" + settingsText(c.Tr, "aispam_no_right")
+	}
 	if replyErr := aispamReply(c, text); replyErr != nil {
 		return replyErr
 	}

@@ -1762,6 +1762,7 @@ bot_alarm_back_delete: "✅ Saya bisa menghapus pesan lagi, jadi yang tadinya be
 bot_alarm_back_restrict: "✅ Saya bisa membatasi anggota lagi, jadi yang tadinya berhenti tanpa hak itu berfungsi lagi."
 bot_alarm_back_both: "✅ Saya bisa menghapus pesan dan membatasi anggota lagi, jadi yang tadinya berhenti berfungsi lagi."
 bot_alarm_captcha: "⚠️ <b>Captcha tidak bisa menahan anggota baru di grup ini.</b>\nSaya tidak punya hak membatasi anggota, jadi orang masuk tanpa menyelesaikannya.\nJadikan saya admin dengan hak itu, atau matikan captcha: <code>/captcha off</code>."
+bot_alarm_aispam: "⚠️ <b>Filter spam AI tidak dapat menghapus spam di grup ini.</b>\nSaya tidak punya hak menghapus pesan, jadi pemeriksaan AI dijeda sampai saya memilikinya.\nJadikan saya admin dengan hak itu, atau matikan filternya: <code>/aispam off</code>."
 bot_alarm_feature_repeat: "Pesan berulang"
 bot_alarm_feature_lockdown: "Penguncian otomatis"
 
@@ -1844,6 +1845,7 @@ aispam_data_notice: |
 
   Nama, nama pengguna, ID pengguna, dan nomor telepon tidak dikirim, dan dari chat lain hanya apa yang dikutip pesan itu sendiri.
 aispam_enabled_success: "✅ Filter spam AI sekarang <b>aktif</b>. Pesan yang diyakini model sebagai spam akan dihapus."
+aispam_no_right: "🚫 Saya tidak dapat menghapus pesan di sini, jadi spam akan tetap ada. Jadikan saya admin dengan hak “Hapus pesan”."
 aispam_disabled_success: "❌ Filter spam AI sekarang <b>nonaktif</b>."
 aispam_export_cut: "File dipotong pada batas ukuran: sebagian teks tidak disertakan."
 aispam_export_caption: "Teks berlabel spam atau bukan."
@@ -4596,9 +4598,10 @@ why_a_group: "sebuah grup"
 why_ended: "berakhir"
 why_appeal: "Banding: {group}"
 why_more: "Catatan yang lebih lama tidak ditampilkan."
+why_ai_hint: "Jika saya keliru menganggap salah satu pesan ini spam, hubungi admin grup."
 why_failed: "Catatan Anda belum bisa dibaca. Coba lagi sebentar lagi."
 help_module_name_history: "Riwayat"
-history_help_msg: "<b>🗂 Riwayat</b>\n\n<b>Perintah untuk semua</b>\n• /why — menampilkan di chat pribadi peringatan, pembisuan, tendangan, dan ban Anda dalam 30 hari terakhir.\n\n<b>Perintah admin</b>\n• /history <code>&lt;anggota&gt;</code> — mengirimi Anda secara pribadi semua catatan seorang anggota; balas pesannya atau beri ID atau @username.\n\n<b>Catatan</b>\nCatatan tidak pernah tampil di grup. /why tidak menyebut admin mana pun."
+history_help_msg: "<b>🗂 Riwayat</b>\n\n<b>Perintah untuk semua</b>\n• /why — menampilkan di chat pribadi peringatan, pembisuan, tendangan, dan ban Anda dalam 30 hari terakhir, serta pesan Anda yang saya hapus karena aturan atau spam.\n\n<b>Perintah admin</b>\n• /history <code>&lt;anggota&gt;</code> — mengirimi Anda secara pribadi semua catatan seorang anggota; balas pesannya atau beri ID atau @username.\n\n<b>Catatan</b>\nCatatan tidak pernah tampil di grup. /why tidak menyebut admin mana pun."
 spam_btn_not_spam: "Bukan spam"
 spam_btn_ban: "Ban"
 spam_btn_right: "Benar"

@@ -13,6 +13,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modtuning"
@@ -187,5 +188,116 @@ func TestWhyNamesTheRuleAndSaysWhenRowsAreLeftOut(t *testing.T) {
 	add(modrecords.Record{ActorKind: modrecords.ActorRule, Action: modrecords.ActionWarn, Source: modrecords.SourceWarnLimit})
 	if text := ask(); !said(text, "why_more") || strings.Count(text, "• ") != whyMaxRows {
 		t.Errorf("one row more: %d shown, want %d and the note:\n%s", strings.Count(text, "• "), whyMaxRows, text)
+	}
+}
+
+// TestWhyAIDeletions: the messages the AI spam filter deleted, and texts an admin had marked, are listed as
+// deletions that name the rule and nothing else, with one line that sends the member to an admin. What was
+// only practice or doubt, what an admin called wrong and what an admin deleted by hand is not.
+func TestWhyAIDeletions(t *testing.T) {
+	e := newHistoryEnv(t)
+	withRealLocales(t)
+	member := e.target
+	pm := gotgbot.Chat{Id: member.Id, Type: "private", FirstName: member.FirstName}
+	if err := lang.ChangeUserLanguage(member.Id, "en"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.DB.Where("user_id = ?", member.Id).Delete(&models.User{}) })
+	ask := func() string {
+		t.Helper()
+		before := len(e.privateTo(member.Id))
+		e.sendIn(pm, member, "/why")
+		sent := e.privateTo(member.Id)
+		if len(sent) != before+1 {
+			t.Fatalf("/why sends = %d, want %d", len(sent), before+1)
+		}
+		return fmt.Sprint(sent[before].Params["text"])
+	}
+	const hint = "If I took one of these messages for spam by mistake, write to an admin of the group."
+	add := func(r modrecords.Record) int64 {
+		t.Helper()
+		r.ChatID, r.TargetID = e.chat.Id, member.Id
+		id, err := modrecords.Add(t.Context(), r)
+		if err != nil {
+			t.Fatalf("modrecords.Add: %v", err)
+		}
+		return id
+	}
+	ai := modrecords.Record{
+		ActorKind: modrecords.ActorAI, Action: modrecords.ActionDelete, Source: modrecords.SourceAISpam,
+		Category: modrecords.CategoryScam, Certainty: modrecords.CertaintyVery,
+	}
+	mark := modrecords.Record{ActorKind: modrecords.ActorRule, Action: modrecords.ActionDelete, Source: modrecords.SourceSpamMark}
+
+	practice, doubt, byHand := ai, ai, ai
+	practice.Practice = true
+	doubt.Source, doubt.Practice = modrecords.SourceAIDoubt, true
+	byHand.ActorKind, byHand.ActorID, byHand.Category, byHand.Certainty = modrecords.ActorAdmin, e.admin.Id, "", ""
+	for _, r := range []modrecords.Record{practice, doubt, byHand} {
+		add(r)
+	}
+	wrong := add(ai)
+	if err := modrecords.Overturn(t.Context(), wrong); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask(); got != "There is nothing about you from the last 30 days." {
+		t.Errorf("/why = %q, want nothing", got)
+	}
+
+	add(modrecords.Record{ActorKind: modrecords.ActorRule, Action: modrecords.ActionDelete, Source: modrecords.SourceNewcomer})
+	if got := ask(); strings.Contains(got, hint) {
+		t.Errorf("a newcomer rule's deletion sends to an admin: %q", got)
+	}
+	right := ai
+	now := time.Now()
+	right.CorrectedAt, right.CorrectedBy = &now, e.admin.Id
+	add(ai)
+	add(right) // an admin agreed with it
+	add(mark)
+	got := ask()
+	for want, n := range map[string]int{"Rule: AI spam filter": 2, "Rule: text an admin marked as spam": 1, "• ": 4, hint: 1} {
+		if strings.Count(got, want) != n {
+			t.Errorf("%q is there %d times, want %d:\n%s", want, strings.Count(got, want), n, got)
+		}
+	}
+	for _, bad := range []string{"scam", "sure", "verdict", strconv.FormatInt(e.admin.Id, 10)} {
+		if strings.Contains(got, bad) {
+			t.Errorf("/why holds %q:\n%s", bad, got)
+		}
+	}
+}
+
+// The line that sends to an admin always fits, also when it is the rows that fill the message.
+func TestWhyHintFits(t *testing.T) {
+	withRealLocales(t)
+	for _, code := range historyLanguages {
+		tr := i18n.MustNewTranslator(code)
+		a := whyAnswer{titles: map[int64]string{}, clocks: map[int64]*time.Location{}, appeals: map[int64]string{}, now: time.Now(), more: true}
+		for i := range whyMaxRows {
+			chatID := int64(-1000 - i)
+			a.titles[chatID], a.clocks[chatID] = strings.Repeat("Ж", 64), time.UTC
+			a.rows = append(a.rows, modrecords.Record{
+				ID: int64(i), ChatID: chatID, ActorKind: modrecords.ActorAI, Action: modrecords.ActionDelete,
+				Source: modrecords.SourceAISpam, CreatedAt: time.Now(),
+			}, modrecords.Record{
+				ID: int64(100 + i), ChatID: chatID, ActorKind: modrecords.ActorAdmin, Action: modrecords.ActionMute,
+				Source: modrecords.SourceCommand, Reason: strings.Repeat("Ж", 400), CreatedAt: time.Now(),
+			})
+		}
+		text, _ := whyRender(tr, a)
+		if n := visibleUnits(text); n > historyMaxUnits {
+			t.Errorf("%s: %d units, want at most %d", code, n, historyMaxUnits)
+		}
+		// With only deletions there is room for them, and the line is there.
+		var deletions []modrecords.Record
+		for _, r := range a.rows {
+			if r.Action == modrecords.ActionDelete {
+				deletions = append(deletions, r)
+			}
+		}
+		a.rows = deletions
+		if text, _ = whyRender(tr, a); !strings.Contains(text, settingsText(tr, "why_ai_hint")) || visibleUnits(text) > historyMaxUnits {
+			t.Errorf("%s: %d units, hint there %v", code, visibleUnits(text), strings.Contains(text, settingsText(tr, "why_ai_hint")))
+		}
 	}
 }

@@ -78,6 +78,10 @@ recorded.
 A mark is about **that text only** (at least 20 characters; upper and lower case, spacing and look-alike letters do
 not count, links do). It never exempts or condemns a person, is kept 90 days, and a group holds at most 500.
 
+A member can see with `/why`, in private, that messages of theirs were deleted by the filter or as a marked text: the date
+and the rule, without the text or the kind of spam, and the advice to write to an admin. Deletions an admin corrected are
+not listed.
+
 ## Practice Mode
 
 `/aispam practice`, or **Mode** on the AI spam page, judges messages and pictures as **On** would and changes
@@ -273,6 +277,11 @@ and sends the bot owner (`OWNER_ID`) one private message, once until a check has
 worked again. Any other 403 can be about one message, so it counts as a failure of
 that group alone; when such failures pause a group, the bot owner is told once until
 a check of that group has worked, and at most once a day.
+
+Without the right to delete messages the filter can do nothing. `/aispam on` and the AI spam page say so. When Telegram
+refuses a deletion for that reason, the group is told once in 24 hours (in its log channel, else its owner in private, else
+the group), and its messages are no longer sent to the provider until the bot has the right again; it looks at most every
+10 minutes. Practice mode deletes nothing and goes on.
 
 Checks run on a bounded worker queue. When the queue is full — a raid, or a
 provider brownout — checks are shed rather than queued unbounded. A shed check

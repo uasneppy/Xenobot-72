@@ -317,6 +317,9 @@ func botRightsNews(b *gotgbot.Bot, u *gotgbot.ChatMemberUpdated) (post func()) {
 		return nothing
 	}
 	lost, back := before&^after, after&^before
+	if back&botRightDelete != 0 {
+		aispamRightBack(chat.Id)
+	}
 	var targets []botAlarmTarget
 	if lost != 0 {
 		targets = botAlarmTargets(&chat)
@@ -370,6 +373,9 @@ func botRightsLost(b *gotgbot.Bot, chat *gotgbot.Chat, targets []botAlarmTarget,
 	}
 	if slices.Contains(names, "settings_page_captcha") {
 		botAlarmMark(chat.Id, botAlarmCaptcha, botAlarmEvery) // said just now, so the next joiner does not repeat it
+	}
+	if slices.Contains(names, "settings_page_aispam") {
+		botAlarmMark(chat.Id, botAlarmAISpam, botAlarmEvery) // nor the next refused deletion
 	}
 }
 

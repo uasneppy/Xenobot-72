@@ -48,6 +48,9 @@ func resetAISpamRuntime() {
 	aispamBreakers.mu.Unlock()
 	aispamKeyPauseSet(time.Time{})
 	aispamOutages.reset()
+	aispamRightless.mu.Lock()
+	aispamRightless.next = make(map[int64]time.Time)
+	aispamRightless.mu.Unlock()
 
 	aispamDescriptions.mu.Lock()
 	aispamDescriptions.entries = make(map[int64]aispamChatDescriptionEntry)
