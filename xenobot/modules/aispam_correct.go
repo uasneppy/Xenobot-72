@@ -384,10 +384,14 @@ func spamApply(b *gotgbot.Bot, press *correctionPress, what string) string {
 		spamShowEvidence(b, press, rec)
 		return ""
 	case spamRight:
-		// The post of a deletion has no Right, only the page's list has. Spam deletes the message, so it spares
-		// whom /spam spares.
-		if !rec.Practice && (!private || !spamDeletedByAI(rec)) || rec.Source == modrecords.SourceAIDoubt && spamProtected(b, rec) {
+		// The post of a deletion has no Right, only the page's list has.
+		if !rec.Practice && (!private || !spamDeletedByAI(rec)) {
 			return ""
+		}
+		if rec.Source == modrecords.SourceAIDoubt {
+			if refusal := spamDoubtRefusal(b, press, rec); refusal != "" {
+				return refusal
+			}
 		}
 	case spamBan:
 		if rec.Practice || spamProtected(b, rec) {
@@ -616,7 +620,7 @@ func spamDoTrust(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record,
 	already, err := approveMember(b, rec.ChatID, rec.TargetID, approver, "")
 	if err != nil {
 		log.Warnf("[AISpam] user %d was not approved in chat %d: %s", rec.TargetID, rec.ChatID, escalationErrClass(err))
-		return settingsText(press.tr, "spam_trust_failed")
+		return settingsText(press.tr, "spam_try_again")
 	}
 	spamEditButtons(b, press, rec, spamRepost)
 	if already {

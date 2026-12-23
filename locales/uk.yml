@@ -3336,7 +3336,7 @@ spam_repost_failed: "Опублікувати повідомлення не вд
 spam_already_reposted: "Це вже опубліковано."
 spam_trusted: "Учаснику довіряють. Тепер його не чіпає жоден фільтр: AI-спам, чорний список, замки, антифлуд, капча. Скасувати: /unapprove."
 spam_already_trusted: "Цьому учаснику вже довіряють."
-spam_trust_failed: "Зараз не вдалося. Спробуйте ще раз."
+spam_try_again: "Зараз не вдалося. Спробуйте ще раз."
 spam_decided: "Рішення вже прийняв {name}."
 spam_unavailable: "Це недоступно."
 spam_wrote: "{name} пише:"

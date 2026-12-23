@@ -4357,7 +4357,7 @@ spam_repost_failed: "मैं संदेश दोबारा नहीं �
 spam_already_reposted: "यह पहले ही दोबारा भेजा जा चुका है।"
 spam_trusted: "अब इस सदस्य पर भरोसा है। कोई फ़िल्टर उन्हें नहीं छुएगा: AI स्पैम, ब्लैकलिस्ट, लॉक, एंटीफ़्लड, कैप्चा। /unapprove से वापस लें।"
 spam_already_trusted: "इस सदस्य पर पहले से भरोसा है।"
-spam_trust_failed: "अभी यह नहीं हो सका। फिर कोशिश करें।"
+spam_try_again: "अभी यह नहीं हो सका। फिर कोशिश करें।"
 spam_decided: "{name} पहले ही फ़ैसला कर चुके हैं।"
 spam_unavailable: "यह उपलब्ध नहीं है।"
 spam_wrote: "{name} ने लिखा:"

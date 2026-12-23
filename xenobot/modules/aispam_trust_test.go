@@ -142,7 +142,7 @@ func TestSpamTrustAnswerFits(t *testing.T) {
 	withRealLocales(t)
 	for _, code := range []string{"uk", "en", "es", "fr", "hi", "id", "pt", "ru"} {
 		tr := i18n.MustNewTranslator(code)
-		for _, key := range []string{"spam_btn_trust", "spam_trusted", "spam_already_trusted", "spam_trust_failed"} {
+		for _, key := range []string{"spam_btn_trust", "spam_trusted", "spam_already_trusted", "spam_try_again"} {
 			if text := settingsText(tr, key); text == "" || utf16Units(text) > 200 {
 				t.Errorf("%s: %s = %q (%d)", code, key, text, utf16Units(text))
 			}

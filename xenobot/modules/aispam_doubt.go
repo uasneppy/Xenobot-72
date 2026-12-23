@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
+	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
@@ -75,6 +76,21 @@ func aispamDoubtClaim(ctx context.Context, task aispamTask) bool {
 	return err == nil && n <= aispamDoubtsPerDay
 }
 
+// spamDoubtRefusal is the answer to Spam on a message that stays all the same, "" when it may go. Spam deletes
+// the message, so it spares an administrator as /spam does, and it does nothing about a member nobody could look
+// up. An error answer of Telegram means the member is not in the group.
+func spamDoubtRefusal(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record) string {
+	member, err := lockdownLiveMemberContext(press.ctx, b, rec.ChatID, rec.TargetID)
+	switch {
+	case err != nil && !isTelegramClientError(err):
+		log.Warnf("[AISpam] live check of user %d in chat %d failed: %s", rec.TargetID, rec.ChatID, escalationErrClass(err))
+		return settingsText(press.tr, "spam_try_again")
+	case member.Status == gotgbot.ChatMemberStatusCreator || member.Status == gotgbot.ChatMemberStatusAdministrator:
+		return settingsText(press.tr, "spam_unavailable")
+	}
+	return ""
+}
+
 // spamDeleteDoubt deletes the message an admin called spam, with its album, and records that as the admin's
 // deletion. It returns what to tell the admin.
 func spamDeleteDoubt(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, anonymous bool) string {
@@ -83,10 +99,10 @@ func spamDeleteDoubt(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Rec
 		item = "g:" + group
 	}
 	removed := aispamRemove(aispamTask{bot: b, chatID: rec.ChatID, messageID: rec.MessageID, userID: rec.TargetID, itemKey: item})
-	if removed.err != nil && !aispamGone(removed.err) {
+	if !removed.confirmed && !aispamGone(removed.err) {
 		return settingsText(press.tr, "spam_doubt_not_deleted")
 	}
-	if removed.first {
+	if removed.confirmed && removed.first {
 		entry := spamPresserEntry(press, rec, modrecords.ActionDelete, anonymous)
 		entry.Source, entry.MessageID = modrecords.SourceAISpam, rec.MessageID
 		recordModeration(b, entry)
