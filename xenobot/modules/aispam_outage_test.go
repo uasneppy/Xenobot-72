@@ -172,7 +172,7 @@ func TestAISpamKeyRejected(t *testing.T) {
 			})
 
 			e.messages(t, 2, status)
-			e.botSite.chat = second
+			e.chat = second
 			e.messages(t, 2, status)
 			if got := e.asks.Load(); got != 1 {
 				t.Fatalf("the provider was asked %d times, want once for every group", got)
