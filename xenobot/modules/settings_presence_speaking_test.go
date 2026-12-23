@@ -755,11 +755,11 @@ func TestSettingsSpeakingPageFitsEveryLocale(t *testing.T) {
 // the three controls are registered, the two new typed parts are served by the existing typed-reply table,
 // and the page and Main row counts are unchanged.
 func TestPhase37Codes(t *testing.T) {
-	if len(settingsPages) != 35 {
-		t.Errorf("registered pages = %d, want 35", len(settingsPages))
+	if len(settingsPages) != 36 {
+		t.Errorf("registered pages = %d, want 36", len(settingsPages))
 	}
-	if settingsMainOwnerRows != 17 {
-		t.Errorf("settingsMainOwnerRows = %d, want 17", settingsMainOwnerRows)
+	if settingsMainOwnerRows != 18 {
+		t.Errorf("settingsMainOwnerRows = %d, want 18", settingsMainOwnerRows)
 	}
 	if settingsActPresenceSpeaking != "ps" {
 		t.Errorf("the open action = %q, want ps", settingsActPresenceSpeaking)

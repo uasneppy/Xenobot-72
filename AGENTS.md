@@ -1204,8 +1204,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   second repair path after `/admincache` (D-07, MENU-10). It runs after the reply, so a slow or failed refresh never
   delays or changes what the sender sees, and a gated or refused sender, who never reaches the handler, never triggers it.
 - The settings menu's private entry is `RegisterDeepLinkHandler("settings_", settingsStartDeepLink)`, the Open in private
-  button's `/start settings_<chat id>`; `help.go`'s `start` is not edited and the router picks the longest prefix. The
-  payload is parsed strictly (`parseStaffChatIDArg`: an optional minus, digits, at most 20 characters, a negative
+  button's `/start settings_<chat id>`; `help.go`'s `start` is not edited and the router picks the longest prefix. Its checks are
+  `settingsStartScreen`, shared with `protect_`. The payload is parsed strictly (`parseStaffChatIDArg`: an optional minus, digits, at most 20 characters, a negative
   result; anything else is `settings_start_invalid` with no Telegram call) and never authorizes anything. The order is
   fixed and each step refuses before the next runs: the strict parse; a live `getChatMember` of the user in that group,
   which must show the creator or an administrator (a Telegram 4xx other than 429, and any non-admin status, answer
@@ -1423,7 +1423,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   right in page order (`Order`, then `Key`), and an odd last one stays alone on a full-width row. An `OwnerOnly` page
   (`settingsMainEntry.OwnerOnly`, copied from the page) is never paired into the grid: for the live owner it gets its own
   full-width row after the last grid row, so the owner's grid and an administrator's differ by that row only, and an
-  administrator's Main has neither the row nor the line. Each page's state is one `settings_main_state_line` (icon, page
+  administrator's Main has neither the row nor the line. A `First` page (Protection alone) has its own full-width row above the
+  grid and the first status line. Each page's state is one `settings_main_state_line` (icon, page
   name and the page's `MainState`, or the unknown mark `settingsUnknownState` when it could not be read) in a status
   block of the body, in the grid's order with the owner-only line last, after the hint (and the owner line in a group
   menu) and one blank line; with no visible page there is no status block and no blank line, only the hint and the
@@ -2283,7 +2284,19 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   limit only, so it has no timed word. The largest button of the duration screen is the 30-day preset, 47 bytes private and 43
   group. `TestSettingsAntifloodTimed`, `TestSettingsParityFloodTimed`, `TestSettingsDriftFloodTimed`,
   `TestSettingsAuthorityParityFloodTimed` and `TestSettingsAntifloodTimedForged` (`settings_antiflood_timed_test.go`) hold it.
-- The AI spam page (`settings_aispam.go`, page `sp`, `OffMain`, `PrivateOnly`, Phases 52 and 53; `len(settingsPages) == 35`) opens
+- The Protection page (`settings_protection.go`, page `gd`, `First`, `PrivateOnly`; `len(settingsPages) == 36`, `settingsMainOwnerRows == 18`)
+  shows whether a group is protected; `Hidden` in a Staff Group and when that cannot be read. `protection.go` is the one reader:
+  `protectionRead` (fresh, creates nothing), the seven `protectionParts` (AI practice is not on), `protectionKnownProblems` (no Telegram
+  call, so Main can show `settings_state_prot_problem`) and `protectionLiveProblems` (at most two reads of the bot's own record, in the
+  group and in its log channel, through the deletion pacer; no answer is one ❔ line). Missing rights come from `botRightFeatures`; a
+  missing `botRightInvite` is shown here and never alarmed (`botAlarmRights`). Hints about Telegram's own switches come from the press's
+  `getChat` (`settingsPress.full`). It names no Staff Group and no log channel. **Turn on the recommended set** (`ra`, its Yes `ry` with
+  `e` and `v`, one bit per listed item of `protectionSet`; `settingsRightRestrictBotRestrict` both times) turns on what the card listed and
+  a fresh read still finds off, each item through its setting's apply function, going on after a failure; never the AI filter.
+  `/start protect_<chat id>` opens the page; the text after the bot was added (`botJoinedText`) and the last set-up step lead there. A
+  new protection needs a part here. `TestSettingsProtection*`, `TestSettingsAuthorityProtectionSet`, `TestProtectionSetEndToEnd`,
+  `TestProtectionStartDeepLink`, `TestAddedToGroupLeadsToProtection`.
+- The AI spam page (`settings_aispam.go`, page `sp`, `OffMain`, `PrivateOnly`, Phases 52 and 53) opens
   from a full-width row of the Switches page and backs to it (a group menu draws `settings_as_group_note`). Its one action
   is the review list, `ak` (below). `m` Mode is `st` only, `v` `0` Off, `1` Practice, `2` On (the right of `/aispam`; Practice without a log channel with
   the automatic category is the alert `settings_as_practice_needs_log`); `d` Delete spam pictures (the same right,

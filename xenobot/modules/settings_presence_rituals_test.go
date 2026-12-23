@@ -417,11 +417,11 @@ func TestSettingsRitualsPageFitsEveryLocale(t *testing.T) {
 }
 
 func TestPhase45RitualsCodes(t *testing.T) {
-	if len(settingsPages) != 35 {
-		t.Errorf("registered pages = %d, want 35", len(settingsPages))
+	if len(settingsPages) != 36 {
+		t.Errorf("registered pages = %d, want 36", len(settingsPages))
 	}
-	if settingsMainOwnerRows != 17 {
-		t.Errorf("settingsMainOwnerRows = %d, want 17", settingsMainOwnerRows)
+	if settingsMainOwnerRows != 18 {
+		t.Errorf("settingsMainOwnerRows = %d, want 18", settingsMainOwnerRows)
 	}
 	if settingsActPresenceRituals != "pi" || settingsActPresenceRitualUnlink != "po" {
 		t.Errorf("ritual actions = (%q, %q), want (pi, po)", settingsActPresenceRituals, settingsActPresenceRitualUnlink)

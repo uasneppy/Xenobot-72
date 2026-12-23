@@ -20,6 +20,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/blacklists"
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/greetings"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/locks"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
@@ -232,6 +233,20 @@ func TestBotRightsLost(t *testing.T) {
 		e.features()
 		e.fake.script("sendMessage", e.owner.Id, errors.New("timeout awaiting response headers"))
 		e.change(alarmBotAdmin(e.bot, true, true), alarmBotAdmin(e.bot, true, false))
+		e.wantTexts(t, "group", e.chat.Id)
+	})
+
+	t.Run("the right to invite is no alarm, although auto-approval needs it", func(t *testing.T) {
+		e := newAlarmEnv(t)
+		if err := greetings.SetShouldAutoApprove(e.chat.Id, true); err != nil {
+			t.Fatal(err)
+		}
+		admin := func(invite bool) gotgbot.ChatMember {
+			return gotgbot.ChatMemberAdministrator{User: e.bot.User, CanDeleteMessages: true, CanRestrictMembers: true, CanInviteUsers: invite}
+		}
+		e.change(admin(true), admin(false))
+		e.change(admin(false), admin(true))
+		e.wantTexts(t, "owner", e.owner.Id)
 		e.wantTexts(t, "group", e.chat.Id)
 	})
 

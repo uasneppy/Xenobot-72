@@ -396,6 +396,8 @@ type settingsPage struct {
 	PrivateNoteKey string
 	// OffMain marks a page omitted from the Main grid and status block (reached from another page).
 	OffMain bool
+	// First marks a page Main draws on its own full-width row above the grid, its status line first.
+	First bool
 }
 
 // settingsControl is one toggle or setting of a page.
@@ -497,6 +499,8 @@ type settingsMainEntry struct {
 	// OwnerOnly is copied from the page: the entry is drawn on its own full-width row after the
 	// grid and its status line comes last.
 	OwnerOnly bool
+	// First is copied from the page: the same, before the grid.
+	First bool
 }
 
 // settingsMainEntries asks every registered page for its Main state, in page order. It
@@ -517,7 +521,9 @@ func settingsMainEntries(b *gotgbot.Bot, tr *i18n.Translator, group *gotgbot.Cha
 		if pg.Hidden != nil && pg.Hidden(group) {
 			continue
 		}
-		entry := settingsMainEntry{Key: pg.Key, Icon: pg.Icon, Title: settingsText(tr, pg.TitleKey), OwnerOnly: pg.OwnerOnly}
+		entry := settingsMainEntry{
+			Key: pg.Key, Icon: pg.Icon, Title: settingsText(tr, pg.TitleKey), OwnerOnly: pg.OwnerOnly, First: pg.First,
+		}
 		switch {
 		case pg.PrivateOnly && !private:
 			entry.State, entry.Known = settingsText(tr, "settings_state_private_only"), true
@@ -531,8 +537,8 @@ func settingsMainEntries(b *gotgbot.Bot, tr *i18n.Translator, group *gotgbot.Cha
 
 // renderSettingsMain draws the Main page. The body is the hint, the opener's name in a group
 // menu and, when at least one page is visible, a blank line and the status block: one
-// status line per page in the grid's order, the owner-only pages last. The keyboard
-// is a two-column grid of "icon name" buttons filled left to right in the order given (an odd
+// status line per page in the keyboard's order. The keyboard is each First page on its own full-width
+// row, then a two-column grid of "icon name" buttons filled left to right in the order given (an odd
 // last one stays alone on a full-width row), then each owner-only page on its own full-width row,
 // then the navigation row. The state sits in the body, never in a button, and is spliced as the
 // page's MainState returned it, which never names the Staff Group (D-21).
@@ -543,15 +549,18 @@ func renderSettingsMain(v settingsView, entries []settingsMainEntry, notice stri
 		body = append(body, lockdownSplice(owner, settingsNameToken, staffDisplayTitle(v.OpenerName)))
 	}
 
-	var grid, anchored []settingsMainEntry
+	var first, grid, anchored []settingsMainEntry
 	for _, entry := range entries {
-		if entry.OwnerOnly {
+		switch {
+		case entry.First:
+			first = append(first, entry)
+		case entry.OwnerOnly:
 			anchored = append(anchored, entry)
-		} else {
+		default:
 			grid = append(grid, entry)
 		}
 	}
-	ordered := slices.Concat(grid, anchored)
+	ordered := slices.Concat(first, grid, anchored)
 	if len(ordered) > 0 {
 		body = append(body, "")
 	}
@@ -566,6 +575,14 @@ func renderSettingsMain(v settingsView, entries []settingsMainEntry, notice stri
 	}
 
 	k := newSettingsKeyboard(v)
+	fullWidth := func(entries []settingsMainEntry) {
+		for _, entry := range entries {
+			if button, ok := k.button(entry.Icon+" "+entry.Title, map[string]string{"a": settingsActOpen, "p": entry.Key}); ok {
+				k.row(button)
+			}
+		}
+	}
+	fullWidth(first)
 	var pair []gotgbot.InlineKeyboardButton
 	for _, entry := range grid {
 		if button, ok := k.button(entry.Icon+" "+entry.Title, map[string]string{"a": settingsActOpen, "p": entry.Key}); ok {
@@ -577,11 +594,7 @@ func renderSettingsMain(v settingsView, entries []settingsMainEntry, notice stri
 		}
 	}
 	k.row(pair...)
-	for _, entry := range anchored {
-		if button, ok := k.button(entry.Icon+" "+entry.Title, map[string]string{"a": settingsActOpen, "p": entry.Key}); ok {
-			k.row(button)
-		}
-	}
+	fullWidth(anchored)
 	k.navRow(true)
 	return k.screen(settingsCompose(v, "", body, notice, false))
 }
