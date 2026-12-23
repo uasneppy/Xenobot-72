@@ -4705,7 +4705,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   **AI request:** `jev.MessageText` keeps the first and last 1,500 characters of a text over 3,000; `has_disguised_letters` is sent
   only when true (`TestAISpamMessageState`) and, like the risky test, reads `lookalike.LooksDisguised`, which leaves out what ordinary
   writing has (`nº`, Hindi and Persian joiners, `SMSка`). **Outages** (`aispam_outage.go`, `xenobot:aispam:outage:*`): one notice from the first pause
-  to the next check that works, in the log channel (and one when it is over), else in the group once in 24 h, never in practice. A
+  to the next check that works (one sent before the pause does not count, `aispamCheckWorked`), in the log channel (and one when it is
+  over), else in the group once in 24 h, never in practice. A
   refused key (401, 402, 403) pauses all text checks of the replica 5 minutes and sends `OWNER_ID` one message; the raid check tells
   only the owner (`TestAISpamOutage*`, `TestAISpamKeyRejected`). **`/exportspam`** takes a text's language from its letters (`TestSpamLanguage`).
 - Practice mode and labelled text (Phase 53, `aispam_practice.go`, `aispam_labelled.go`, `aispam_export.go`): practice needs

@@ -545,8 +545,9 @@ func processAISpam(task aispamTask) {
 		}
 		return
 	}
-	aispamBreakerRecordSuccess(task.chatID)
-	aispamOutageEnded(ctx, task)
+	if aispamCheckWorked(ctx, task.chatID) {
+		aispamOutageEnded(ctx, task)
+	}
 	aispamChecked.Add(1)
 
 	threshold := aispamBar(verdict)

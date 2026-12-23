@@ -89,10 +89,16 @@ func aispamKeyRefused(ctx context.Context, b *gotgbot.Bot, err error) bool {
 	return true
 }
 
-// aispamKeyWorks ends the outage of a refused key.
-func aispamKeyWorks(ctx context.Context) {
-	aispamKeyPauseSet(time.Time{})
+// aispamCheckWorked notes a check of the chat that succeeded: its failures are forgotten and the outage of
+// a refused key is over. One that comes back while the checks are paused was sent before the pause began,
+// so it says nothing about it and false is returned.
+func aispamCheckWorked(ctx context.Context, chatID int64) bool {
+	if aispamBreakerPaused(chatID) {
+		return false
+	}
+	aispamBreakerRecordSuccess(chatID)
 	aispamLatchTake(ctx, aispamKeyOutage)
+	return true
 }
 
 // aispamTellOwner sends the owner of the bot the one message about a refused key. It names no group.
@@ -127,7 +133,6 @@ func aispamOutageStarted(ctx context.Context, task aispamTask) {
 
 // aispamOutageEnded closes the group's outage after a check that worked and says so in the log channel.
 func aispamOutageEnded(ctx context.Context, task aispamTask) {
-	aispamKeyWorks(ctx)
 	if aispamLatchTake(ctx, aispamOutageKey(task.chatID)) {
 		aispamOutagePost(ctx, task, "#AI_CHECKS_BACK", "aispam_outage_back")
 	}

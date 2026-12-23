@@ -714,8 +714,7 @@ func raidAIProcessText(job raidAIJob) {
 		_ = aispamKeyRefused(poolCtx, job.bot, err)
 		return
 	}
-	aispamBreakerRecordSuccess(job.chat.Id)
-	aispamKeyWorks(poolCtx)
+	_ = aispamCheckWorked(poolCtx, job.chat.Id)
 	raidAIChecked.Add(1)
 
 	spam := aispamIsDelete(verdict)

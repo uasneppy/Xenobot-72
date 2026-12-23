@@ -202,6 +202,54 @@ func TestAISpamKeyRejected(t *testing.T) {
 	}
 }
 
+// TestAISpamOutageLateSuccess: an answer to a request sent before the key was refused, or before the pause
+// began, does not end the outage, so nobody is told of it twice.
+func TestAISpamOutageLateSuccess(t *testing.T) {
+	for status, failures := range map[int]int{http.StatusUnauthorized: 1, http.StatusInternalServerError: aispamBreakerFailures} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			e := newOutageEnv(t)
+			started, release := make(chan struct{}), make(chan struct{})
+			withAISpamJevServer(t, func(w http.ResponseWriter, _ *http.Request) {
+				if e.asks.Add(1) == 1 {
+					close(started)
+					<-release
+					_, _ = fmt.Fprint(w, aispamDecisionBody(0.1, "none"))
+					return
+				}
+				w.Header().Set("Retry-After", "30")
+				w.WriteHeader(status)
+			})
+			send := func(n int) {
+				e.nextID++
+				update := aispamMessageUpdate(e.chat, e.member, e.nextID, fmt.Sprintf("an ordinary message of the day, number %d", n))
+				update.Message.Date = time.Now().Unix()
+				aispamProcessRawUpdate(t, e.dispatcher, e.bot, update)
+			}
+			send(0)
+			<-started
+			for i := range failures {
+				send(i + 1)
+			}
+			for deadline := time.Now().Add(10 * time.Second); !aispamBreakerPaused(e.chat.Id); time.Sleep(5 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("the checks were never paused")
+				}
+			}
+			close(release)
+			waitAISpamChecks()
+			send(100)
+			waitAISpamChecks()
+			e.want(t, "after the late answer", e.channel, outagePaused)
+			if status == http.StatusUnauthorized {
+				e.want(t, "the owner of the bot", e.owner, fmt.Sprint(status))
+			}
+			if !aispamBreakerPaused(e.chat.Id) {
+				t.Error("the late answer ended the pause")
+			}
+		})
+	}
+}
+
 // TestRaidAITextKeyRejected: the raid check shares the key, so a refusal it meets pauses every group and
 // reaches the owner of the bot, and the group hears nothing.
 func TestRaidAITextKeyRejected(t *testing.T) {
