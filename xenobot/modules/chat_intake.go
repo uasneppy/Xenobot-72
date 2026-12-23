@@ -4,17 +4,21 @@ import (
 	"cmp"
 	"context"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 )
 
 // The intake of a conversation, between the watcher and the workers (phases 57-60). People write one thought
@@ -79,12 +83,26 @@ type chatBurst struct {
 	typed time.Time
 }
 
+// messages is how many messages the burst holds. An album is one message, however many pictures it has.
 func (b *chatBurst) messages() int {
 	n := 0
 	for i := range b.parts {
-		n += b.parts[i].messages()
+		if part := &b.parts[i]; !chatHasAlbum(b.parts[:i], part.albumID) {
+			n += part.messages()
+		}
 	}
 	return n
+}
+
+// takes reports whether one more message joins: a full burst still takes the rest of an album it holds, and
+// everything while it waits for the member's cooldown, because it cannot be answered before.
+func (b *chatBurst) takes(albumID string, now time.Time) bool {
+	return b.messages() < chatBurstMaxMessages || b.hold.After(now) || chatHasAlbum(b.parts, albumID)
+}
+
+// chatHasAlbum reports whether one of the parts is a picture of the album.
+func chatHasAlbum(parts []chatJob, albumID string) bool {
+	return albumID != "" && slices.ContainsFunc(parts, func(p chatJob) bool { return p.albumID == albumID })
 }
 
 // chatPassed is a message that found no open burst.
@@ -113,7 +131,7 @@ func chatOffer(job chatJob) bool {
 	key, now := job.burstKey(), time.Now()
 	chatIntake.mu.Lock()
 	burst, answered := chatIntake.bursts[key], (*chatBurst)(nil)
-	joins := burst != nil && !job.aside && burst.messages() < chatBurstMaxMessages
+	joins := burst != nil && !job.aside && burst.takes(job.albumID, now)
 	opens := false
 	if joins {
 		if chatBurstAdd(key, burst, job) {
@@ -157,7 +175,7 @@ func chatBurstJoin(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {
 	key := chatBurstKey{chatTopic{ctx.EffectiveChat.Id, chatMessageThreadID(msg)}, userID}
 	chatIntake.mu.Lock()
 	burst := chatIntake.bursts[key]
-	if burst == nil || burst.messages() >= chatBurstMaxMessages {
+	if burst == nil || !burst.takes(msg.MediaGroupId, time.Now()) {
 		chatNotePassed(key, msg)
 		chatIntake.mu.Unlock()
 		return false
@@ -178,7 +196,7 @@ func chatBurstJoinMessage(b *gotgbot.Bot, msg *gotgbot.Message, key chatBurstKey
 	if first.activeFloor {
 		// Follow-on talk stays follow-on talk until one of its messages is meant for the bot.
 		addressed, _ := chatAddressed(b, msg)
-		part.activeFloor = !addressed
+		part.activeFloor = !addressed && !chatNamesBot(b, msg)
 	}
 	chatIntake.mu.Lock()
 	if chatIntake.bursts[key] != burst {
@@ -197,15 +215,28 @@ func chatBurstJoinMessage(b *gotgbot.Bot, msg *gotgbot.Message, key chatBurstKey
 	return true
 }
 
+// chatNamesBot reports whether the message calls the bot by a name, where the group's admins let it answer to one.
+func chatNamesBot(b *gotgbot.Bot, msg *gotgbot.Message) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), chatWatchTimeout)
+	defer cancel()
+	pres, err := presenceSettingsGet(ctx, msg.Chat.Id)
+	if err != nil || !pres.VocativeEnabled || msg.ForwardOrigin != nil {
+		return false
+	}
+	_, named := chatprompt.ParseVocativePrefix(chatMessageText(msg), b.FirstName, pres.BotNameList()...)
+	return named
+}
+
 // chatBurstAdd adds a part to an open burst, once, and reports whether the burst is full: it is then removed and
-// the caller submits it. The caller holds chatIntake.mu.
+// the caller submits it. A picture of an album leaves a full burst open for the others, which arrive with it. The
+// caller holds chatIntake.mu.
 func chatBurstAdd(key chatBurstKey, burst *chatBurst, part chatJob) bool {
 	if slices.ContainsFunc(burst.parts, func(p chatJob) bool { return slices.Contains(p.messageIDs(), part.messageID) }) {
 		return false
 	}
 	now := time.Now()
 	burst.parts = append(burst.parts, part)
-	if burst.messages() >= chatBurstMaxMessages && !burst.hold.After(now) {
+	if burst.messages() >= chatBurstMaxMessages && !burst.hold.After(now) && part.albumID == "" {
 		chatTakeBurst(key)
 		return true
 	}
@@ -256,8 +287,9 @@ func chatTakePassed(key chatBurstKey, job chatJob, now time.Time) []*gotgbot.Mes
 }
 
 // chatReplyTargetsSomebodyElse reports whether the message replies to neither the bot nor its own sender.
+// A comment under a linked channel's post answers the post and no person.
 func chatReplyTargetsSomebodyElse(msg *gotgbot.Message, botID, userID int64) bool {
-	if !chatReplyTargetsOtherUser(msg, botID) {
+	if !chatReplyTargetsOtherUser(msg, botID) || helpers.IsAutomaticForward(msg.ReplyToMessage) {
 		return false
 	}
 	from := msg.ReplyToMessage.From
@@ -369,7 +401,10 @@ func chatJoinParts(parts []chatJob) chatJob {
 	texts := make([]string, 0, len(parts))
 	for i := range parts {
 		part := &parts[i]
-		texts = append(texts, strings.TrimSpace(part.turn.Text))
+		// The other pictures of an album say nothing new.
+		if part.hasText || !chatHasAlbum(parts[:i], part.albumID) {
+			texts = append(texts, strings.TrimSpace(part.turn.Text))
+		}
 		job.joinedIDs = append(job.joinedIDs, part.messageIDs()...)
 		job.hasText = job.hasText || part.hasText
 		job.audioSeen += part.audioSeen
@@ -384,8 +419,33 @@ func chatJoinParts(parts []chatJob) chatJob {
 		}
 	}
 	job.joinedIDs = job.joinedIDs[:len(job.joinedIDs)-1]
-	job.turn.Text = strings.Join(texts, chatBurstJoiner)
+	job.turn.Text = strings.Join(chatFitTexts(texts, chatprompt.MaxMessageRunes), chatBurstJoiner)
 	return job
+}
+
+// chatFitTexts cuts the longest texts so that all of them, joined, fit in room: the model is shown one line of
+// that length, and a long message must not push out the question that follows it.
+func chatFitTexts(texts []string, room int) []string {
+	room -= (len(texts) - 1) * utf8.RuneCountInString(chatBurstJoiner)
+	lengths := make([]int, len(texts))
+	for i, text := range texts {
+		lengths[i] = utf8.RuneCountInString(text)
+	}
+	slices.Sort(lengths)
+	limit := math.MaxInt
+	for i, n := range lengths {
+		if share := room / (len(lengths) - i); n > share {
+			limit = max(share, 1)
+			break
+		}
+		room -= n
+	}
+	for i, text := range texts {
+		if utf8.RuneCountInString(text) > limit {
+			texts[i] = string([]rune(text)[:limit-1]) + "…"
+		}
+	}
+	return texts
 }
 
 // chatWaitForCooldown puts back a job that met the member's cooldown: it is a burst again until the cooldown
@@ -424,8 +484,9 @@ func chatWaitForCooldown(ctx context.Context, client *redis.Client, job chatJob)
 	return true
 }
 
-// chatTopicQueue queues a job, or keeps it waiting while its topic is being answered. It is false when the
-// queue is full, chatTopicWaitMax jobs already wait for the topic, or the process is draining.
+// chatTopicQueue queues a job, or keeps it waiting while its topic is being answered, joined to the one its
+// member already has waiting there. It is false when the queue is full, chatTopicWaitMax jobs already wait for the
+// topic, or the process is draining.
 func chatTopicQueue(job chatJob) bool {
 	topic := job.topic()
 	chatIntake.mu.Lock()
@@ -434,10 +495,17 @@ func chatTopicQueue(job chatJob) bool {
 		return false
 	}
 	if waiting, busy := chatIntake.topics[topic]; busy {
+		job.waited = true
+		// What one member writes meanwhile is one job, so nobody takes the places of the others.
+		mine := slices.IndexFunc(waiting, func(w chatJob) bool { return w.userID == job.userID && !w.aside })
+		if mine >= 0 && !job.aside {
+			waiting[mine] = chatJoinParts([]chatJob{waiting[mine], job})
+			chatJobs.finish()
+			return true
+		}
 		if len(waiting) >= chatTopicWaitMax {
 			return false
 		}
-		job.waited = true
 		chatIntake.topics[topic] = append(waiting, job)
 		return true
 	}

@@ -128,6 +128,8 @@ type chatJob struct {
 	speakerTrusted bool
 	// aside marks a message that replies to somebody else, which never joins the member's other messages.
 	aside bool
+	// albumID is the media group of the message.
+	albumID string
 	// waited marks a job that stood in the intake (a burst, a cooldown, a busy topic), so the worker checks that
 	// conversations are still on; cooldownTries counts the cooldowns it waited out.
 	waited        bool

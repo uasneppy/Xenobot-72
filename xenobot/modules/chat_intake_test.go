@@ -15,6 +15,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 )
 
@@ -298,6 +299,62 @@ func TestChatBurst(t *testing.T) {
 		}
 	})
 
+	t.Run("an album is one message, however many pictures it has", func(t *testing.T) {
+		env := newChatFlowEnv(t)
+		alice := env.member("Alice")
+		env.deliver(env.mention(alice, "status?")) // opens the floor, so any later picture could be follow-on talk
+		env.mr.FastForward(chatCooldown)
+		chatSwap(t, &chatBurstWait, quiet)
+		jobs := withChatJobRecorder(t)
+		for i := range 8 {
+			msg := env.message(alice, "")
+			if i == 0 {
+				msg = env.mention(alice, "what is on these?")
+				msg.Caption, msg.CaptionEntities, msg.Text, msg.Entities = msg.Text, msg.Entities, "", nil
+			}
+			msg.MediaGroupId = "album"
+			msg.Photo = []gotgbot.PhotoSize{{FileId: fmt.Sprint(i), FileUniqueId: fmt.Sprint(i, "u"), Width: 800, Height: 600}}
+			env.post(msg)
+		}
+		env.post(env.message(alice, "be quick"))
+		chatJobs.wait()
+		if got := jobs.texts(); !slices.Equal(got, []string{"what is on these? / be quick"}) {
+			t.Fatalf("jobs = %q, want one", got)
+		}
+		if job := jobs.jobs[0]; len(job.media) != 1 || job.media[0].FileID != "0" || job.messages() != 9 || job.activeFloor {
+			t.Errorf("job = %+v", job)
+		}
+	})
+
+	t.Run("a long message does not push the question out", func(t *testing.T) {
+		env := newChatIntakeEnv(t, quiet, all)
+		alice := env.member("Alice")
+		env.post(env.mention(alice, "read this"))
+		env.post(env.message(alice, strings.Repeat("long text ", 300)))
+		env.post(env.message(alice, "is the bridge open?"))
+		chatJobs.wait()
+		user := env.provider.calls()[0].User
+		if !strings.Contains(user, "Alice: read this / long text long text") || !strings.Contains(user, "… / is the bridge open?\n") {
+			t.Fatalf("the joined text lost a message:\n%s", user)
+		}
+	})
+
+	t.Run("a comment under a channel post is no reply to somebody else", func(t *testing.T) {
+		env := newChatIntakeEnv(t, quiet, all)
+		jobs := withChatJobRecorder(t)
+		alice := env.member("Alice")
+		post := env.message(&gotgbot.User{Id: 777000, FirstName: "Telegram"}, "We open on Friday")
+		post.SenderChat, post.IsAutomaticForward = &gotgbot.Chat{Id: -1007, Type: "channel", Title: "News"}, true
+		first, second := env.mention(alice, "listen"), env.message(alice, "at what time?")
+		first.ReplyToMessage, second.ReplyToMessage = post, post
+		env.post(first)
+		env.post(second)
+		chatJobs.wait()
+		if got := jobs.texts(); !slices.Equal(got, []string{"listen / at what time?"}) {
+			t.Fatalf("jobs = %q", got)
+		}
+	})
+
 	t.Run("conversations switched off meanwhile answer nothing", func(t *testing.T) {
 		env := newChatIntakeEnv(t, quiet, all)
 		jobs := withChatJobRecorder(t)
@@ -342,12 +399,19 @@ func TestChatBurst(t *testing.T) {
 		if !strings.Contains(calls[1].User, chatprompt.ActiveFloorNote) {
 			t.Error("joined follow-on talk is no longer follow-on talk")
 		}
-		env.mr.FastForward(chatCooldown)
-		env.post(env.message(alice, "well"))
-		env.post(env.mention(alice, "answer me"))
-		chatJobs.wait()
-		if calls = env.provider.calls(); len(calls) != 3 || strings.Contains(calls[2].User, chatprompt.ActiveFloorNote) {
-			t.Errorf("a mention in the burst does not make it an address (%d calls)", len(calls))
+		if err := presence.SetVocativeEnabled(context.Background(), env.chatID, true, 1); err != nil {
+			t.Fatal(err)
+		}
+		for i, address := range []*gotgbot.Message{env.mention(alice, "answer me"), env.message(alice, "Xenobot, answer me")} {
+			env.mr.FastForward(chatCooldown)
+			well := env.message(alice, "well")
+			well.MessageId, address.MessageId = address.MessageId, well.MessageId
+			env.post(well)
+			env.post(address)
+			chatJobs.wait()
+			if calls = env.provider.calls(); len(calls) != 3+i || strings.Contains(calls[2+i].User, chatprompt.ActiveFloorNote) {
+				t.Errorf("%q in the burst does not make it an address (%d calls)", address.Text, len(calls))
+			}
 		}
 	})
 }
@@ -419,6 +483,27 @@ func TestChatOneAnswerPerTopic(t *testing.T) {
 		}
 	})
 
+	t.Run("one member who keeps writing takes one place", func(t *testing.T) {
+		env := newChatEnv(t)
+		chatSwap(t, &chatCooldown, time.Millisecond)
+		release := make(chan struct{})
+		gate(env, release)
+		alice := env.member("Alice")
+		env.post(env.mention(alice, "one"))
+		chatWaitFor(t, "the first call", func() bool { return len(env.provider.calls()) == 1 })
+		for i := range chatTopicWaitMax + 2 {
+			env.post(env.mention(alice, fmt.Sprint("more ", i)))
+		}
+		env.post(env.mention(env.member("Bob"), "and me"))
+		env.mr.FastForward(time.Second)
+		close(release)
+		chatJobs.wait()
+		calls := env.provider.calls()
+		if len(calls) != 3 || !strings.Contains(calls[1].User, "Alice: more 0 / more 1 / more 2 / more 3 / more 4 / more 5\n") || !strings.Contains(calls[2].User, "Bob: and me\n") {
+			t.Fatalf("%d calls, want one for all Alice wrote meanwhile and one for Bob", len(calls))
+		}
+	})
+
 	t.Run("a job that panics frees its topic", func(t *testing.T) {
 		env := newChatEnv(t)
 		chatSwap(t, &chatProcess, func(chatJob) { panic("boom") })
@@ -483,6 +568,31 @@ func TestChatCooldownWaits(t *testing.T) {
 		calls := env.provider.calls()
 		if len(calls) != 2 || len(env.sends()) != 2 || !strings.Contains(calls[1].User, "Alice: two / three\n") {
 			t.Fatalf("calls = %d, sends = %q", len(calls), env.sends())
+		}
+	})
+
+	t.Run("a flood inside one cooldown loses nothing", func(t *testing.T) {
+		env := newChatIntakeEnv(t, time.Millisecond, time.Millisecond)
+		chatSwap(t, &chatCooldown, 500*time.Millisecond)
+		alice := env.member("Alice")
+		env.deliver(env.mention(alice, "one"))
+		env.post(env.mention(alice, "0"))
+		chatWaitFor(t, "the cooldown wait", func() bool {
+			chatIntake.mu.Lock()
+			defer chatIntake.mu.Unlock()
+			for _, burst := range chatIntake.bursts {
+				return !burst.hold.IsZero()
+			}
+			return false
+		})
+		for i := 1; i <= 8; i++ {
+			env.post(env.mention(alice, fmt.Sprint(i)))
+		}
+		env.mr.FastForward(chatCooldown)
+		chatJobs.wait()
+		calls := env.provider.calls()
+		if len(calls) != 2 || !strings.Contains(calls[1].User, "Alice: 0 / 1 / 2 / 3 / 4 / 5 / 6 / 7 / 8\n") {
+			t.Fatalf("%d calls, want one more with everything", len(calls))
 		}
 	})
 
