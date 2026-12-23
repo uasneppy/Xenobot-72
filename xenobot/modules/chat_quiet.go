@@ -1,10 +1,10 @@
 package modules
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -46,19 +46,32 @@ var (
 	chatPhraseFillers = []string{
 		"будь", "ласка", "трохи", "зараз", "вже", "на", "пожалуйста", "немного", "сейчас", "уже",
 		"please", "just", "for", "now", "a", "an", "bit",
-		"por", "favor", "un", "poco", "durante", "ahora", "s", "il", "te", "plaît", "peu", "pendant", "um", "pouco", "agora",
+		"por", "favor", "un", "poco", "durante", "ahora", "sil", "te", "plaît", "peu", "pendant", "um", "pouco", "agora",
 		"tolong", "dulu", "sebentar", "selama", "कृपया", "थोड़ा", "अभी",
 	}
 	// chatQuietUnits are the short forms of a unit of time and how its words begin, longest unit first ("minggu" is a
 	// week, not a minute).
 	chatQuietUnits = []struct {
-		unit            string
+		length          time.Duration
 		short, prefixes []string
 	}{
-		{"w", []string{"w"}, []string{"тиж", "нед", "week", "seman", "semaine", "minggu", "हफ़्त", "हफ्त"}},
-		{"d", []string{"d", "д", "j"}, []string{"дн", "ден", "доб", "day", "día", "dia", "jour", "hari", "दिन"}},
-		{"h", []string{"h", "г", "ч"}, []string{"год", "час", "hour", "hr", "hora", "heure", "jam", "घंट"}},
-		{"m", []string{"m", "м"}, []string{"хв", "мин", "min", "menit", "मिनट"}},
+		{7 * 24 * time.Hour, []string{"w"}, []string{"тиж", "нед", "week", "seman", "semaine", "minggu", "हफ़्त", "हफ्त"}},
+		{24 * time.Hour, []string{"d", "д", "j"}, []string{"дн", "ден", "доб", "day", "día", "dia", "jour", "hari", "दिन"}},
+		{time.Hour, []string{"h", "г", "ч"}, []string{"год", "час", "hour", "hr", "hora", "heure", "jam", "घंट"}},
+		{time.Minute, []string{"m", "м"}, []string{"хв", "мин", "min", "menit", "मिनट"}},
+	}
+	// Times written in words, Ukrainian, Russian and English. chatQuietNumbers are one to twelve in order.
+	chatQuietNumbers = [][]string{
+		{"один", "одна", "одну", "one"}, {"два", "дві", "две", "two"}, {"три", "three"}, {"чотири", "четыре", "four"},
+		{"пять", "five"}, {"шість", "шесть", "six"}, {"сім", "семь", "seven"}, {"вісім", "восемь", "eight"},
+		{"девять", "nine"}, {"десять", "ten"}, {"одинадцять", "одиннадцать", "eleven"}, {"дванадцять", "двенадцать", "twelve"},
+	}
+	chatQuietHalves       = []string{"пів", "пол", "half"}                                     // before a unit, or its first letters
+	chatQuietOneAndHalf   = []string{"півтори", "півтора", "полтора", "полторы"}               // before a unit
+	chatQuietAndHalves    = []string{"з половиною", "із половиною", "с половиной", "and half"} // after a number or a unit
+	chatQuietUntilMorning = []string{
+		"до ранку", "до завтра", "до утра", "until morning", "until the morning", "until tomorrow", "until tomorrow morning",
+		"till morning", "till the morning", "till tomorrow", "till tomorrow morning",
 	}
 )
 
@@ -180,7 +193,7 @@ func chatQuietFailed(chatID int64, err error) string {
 
 // chatQuietAsked answers an addressed "be quiet" of an administrator, judged live. From anybody else it is ordinary
 // talk; when the rights cannot be checked, the answer says so and nothing changes.
-func chatQuietAsked(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, span time.Duration) bool {
+func chatQuietAsked(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, phrase chatPhrase) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), chatWatchTimeout)
 	defer cancel()
 	role, err := chatLiveMemberRole(ctx, b, msg.Chat.Id, userID)
@@ -190,35 +203,100 @@ func chatQuietAsked(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, span tim
 	case role != chatRoleAdmin && role != chatRoleOwner:
 		return false
 	default:
-		chatPhraseAnswer(b, msg, userID, chatQuietStart(msg.Chat.Id, span))
+		if phrase.morning {
+			now := chatQuietNow()
+			phrase.span = chatNextMorning(now, chatClock(ctx, msg.Chat.Id)).Sub(now)
+		}
+		chatPhraseAnswer(b, msg, userID, chatQuietStart(msg.Chat.Id, phrase.span))
 	}
 	return true
 }
 
-// chatQuietSpan reads what follows the words: nothing, polite words, and a time written as 6h, "2 hours" or "an hour".
-// ok is false when anything else was said, which is talk and no request.
-func chatQuietSpan(rest string) (span time.Duration, ok bool) {
-	words := strings.FieldsFunc(strings.ToLower(rest), func(r rune) bool { return unicode.IsSpace(r) || unicode.IsPunct(r) })
-	words = slices.DeleteFunc(words, func(w string) bool { return slices.Contains(chatPhraseFillers, w) })
-	if len(words) == 0 {
-		return chatQuietDefault, true
+// chatQuietMorningHour is when "until morning" ends, in the group's zone.
+const chatQuietMorningHour = 8
+
+// chatNextMorning is the next morning that is at least the shortest quiet time away.
+func chatNextMorning(now time.Time, zone *time.Location) time.Time {
+	local := now.In(zone)
+	morning := time.Date(local.Year(), local.Month(), local.Day(), chatQuietMorningHour, 0, 0, 0, zone)
+	if morning.Sub(now) < chatQuietMin {
+		morning = time.Date(local.Year(), local.Month(), local.Day()+1, chatQuietMorningHour, 0, 0, 0, zone)
 	}
-	said := strings.Join(words, " ")
-	unit := strings.TrimLeft(said, "0123456789")
-	amount := strings.TrimSuffix(said, unit)
-	return chatQuietTime(cmp.Or(amount, "1") + chatQuietUnit(strings.TrimSpace(unit)))
+	return morning
 }
 
-// chatQuietUnit is the short form of a unit of time, or a sign that no time ends in.
-func chatQuietUnit(word string) string {
+// chatQuietSpan reads what follows the words: nothing, polite words, "until morning", or a time written as 6h, "2
+// hours", "two hours" or "an hour and a half"; the span is negative when it is out of bounds. ok is false when
+// anything else was said, which is talk and no request.
+func chatQuietSpan(rest string) (span time.Duration, morning, ok bool) {
+	rest = strings.Map(func(r rune) rune {
+		if strings.ContainsRune(chatApostrophes, r) {
+			return -1
+		}
+		return unicode.ToLower(r)
+	}, rest)
+	words := strings.FieldsFunc(rest, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsPunct(r) })
+	words = slices.DeleteFunc(words, func(w string) bool { return slices.Contains(chatPhraseFillers, w) })
+	said := strings.Join(words, " ")
+	switch {
+	case said == "":
+		return chatQuietDefault, false, true
+	case slices.Contains(chatQuietUntilMorning, said):
+		return 0, true, true
+	}
+	halves, unit := chatQuietAmount(said)
+	length := chatQuietUnit(unit)
+	if length == 0 {
+		return 0, false, false
+	}
+	if span = length / 2 * time.Duration(halves); span < chatQuietMin || span > chatQuietMax {
+		span = -1
+	}
+	return span, false, true
+}
+
+// chatQuietAmount splits a time into how many halves of its unit it is and the unit.
+func chatQuietAmount(said string) (halves int, unit string) {
+	extra := 0
+	for _, half := range chatQuietAndHalves {
+		if before, after, found := strings.Cut(" "+said+" ", " "+half+" "); found {
+			said, extra = strings.TrimSpace(before+" "+after), 1
+			break
+		}
+	}
+	first, following, _ := strings.Cut(said, " ")
+	if extra == 0 {
+		if slices.Contains(chatQuietOneAndHalf, first) {
+			return 3, following
+		}
+		for _, half := range chatQuietHalves {
+			if unit, ok := strings.CutPrefix(said, half); ok {
+				return 1, strings.TrimSpace(unit)
+			}
+		}
+	}
+	if i := slices.IndexFunc(chatQuietNumbers, func(names []string) bool { return slices.Contains(names, first) }); i >= 0 {
+		return 2*(i+1) + extra, following
+	}
+	unit = strings.TrimLeft(said, "0123456789")
+	if unit == said {
+		return 2 + extra, unit
+	}
+	// Any number past the longest quiet time in minutes is too much in every unit.
+	n, _ := strconv.Atoi(strings.TrimSuffix(said, unit))
+	return 2*min(n, int(chatQuietMax/time.Minute)+1) + extra, strings.TrimSpace(unit)
+}
+
+// chatQuietUnit is the length of a unit of time, 0 for a word that is none.
+func chatQuietUnit(word string) time.Duration {
 	for _, u := range chatQuietUnits {
 		if slices.Contains(u.short, word) || slices.ContainsFunc(u.prefixes, func(p string) bool {
 			return strings.HasPrefix(word, p) && !strings.Contains(word, " ")
 		}) {
-			return u.unit
+			return u.length
 		}
 	}
-	return "?"
+	return 0
 }
 
 // chatQuietTime reads a time such as 6h; it is negative when it is out of bounds.

@@ -768,8 +768,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Remember, quiet and thumbs-down (phases 57-60, 2026-12-23). What a member asks for in fixed words is done by code, never by a model:
   `chatPhraseWatch` (`chat_phrase.go`, called in `chatWatch` before `chatBurstJoin`) reads the word lists of all 8 languages at the start of
   a message (after polite words) that mentions the bot, replies to one of its lines (a greeting included), belongs to an open burst or
-  begins with its name; a question and a forward are ordinary talk. `/remember` and "remember ..." (`chat_remember.go`) save the sender's own words as a pinned note
-  (`chatNotePin`) through `chatMemoryAcceptNotes`; every refusal has its own `remember_` text (`TestChatPhraseOf`, `TestChatRemember*`).
+  begins with its name; a forward is ordinary talk, and so is a question (next bullet). `/remember` and "remember ..." (`chat_remember.go`) save the sender's own words as a pinned note
+  (`chatNotePin`) through `chatMemoryAcceptsNote`; every refusal has its own `remember_` text (`TestChatPhraseOf`, `TestChatRemember*`).
   `/quiet [duration|off]` (`chat_quiet.go`, a live administrator, 1 minute to 7 days, default 12 hours) and an admin's "be quiet" store the
   end in `xenobot:presence:{<chat>}:quiet`; the key outlives it by 4 days, so a follow-up that waited is not dropped as overdue
   (`checkOverdue`). A lane that starts by itself asks `presenceHushed` (quiet or lockdown, unreadable is yes) before it starts and
@@ -777,6 +777,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   companion says in its own voice is kept by `chatRememberLine` (`xenobot:chat:{<chat>}:line:<msg>`, 24 h: whom it answered, chime-in or
   not), and a 👎 of that person or a live administrator deletes it (`presenceRetractLine`); a new lane that speaks calls it. Briefs,
   verdicts, polls, translations, what `/remember` and `/quiet` answer and moderation notices never do (`TestThumbsDown*`).
+- Settled after the second wave (phases 57-60, 2026-12-23). A final question mark makes a question of "remember ..." except after the
+  Ukrainian and Russian orders (`chatRememberOrders`), where only a question word right behind them does; "..., добре?" is cut from
+  the fact (`TestChatPhraseOf`). Valid dates, times and years do not count toward the seven digits of a fact saved on purpose
+  (`chatFactDigits`, `TestChatFactDigits`); the notes writer counts every digit. "Be quiet" takes times in words (`chatQuietSpan`);
+  "until morning" and "until tomorrow" end at the next 08:00 of the group's zone (`TestChatNextMorning`).
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via

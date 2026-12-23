@@ -26,8 +26,10 @@ func TestChatPhraseOf(t *testing.T) {
 		kind chatPhraseKind
 		fact string
 		span time.Duration
+		morn bool
 	}
 	quiet := func(span time.Duration) want { return want{kind: chatPhraseQuiet, span: span} }
+	morning := want{kind: chatPhraseQuiet, morn: true}
 	remember := func(fact string) want { return want{kind: chatPhraseRemember, fact: fact} }
 	for text, w := range map[string]want{
 		"запам'ятай, що я веган":         remember("я веган"),
@@ -56,14 +58,26 @@ func TestChatPhraseOf(t *testing.T) {
 		"запам'ятай":     remember(""),
 		"запам'ятай це":  remember(""),
 		"remember this!": remember(""),
+		// The Ukrainian and Russian words can only be an order, so a question mark after them asks for a nod.
+		"запам'ятай, що я веган, добре?":            remember("я веган"),
+		"Запам’ятай, що я веган. Добре?) 🙏":         remember("я веган"),
+		"запомни, что я веган, хорошо?":             remember("я веган"),
+		"запам'ятай, що я не їм глютен?":            remember("я не їм глютен?"),
+		"запам'ятай мій фільм «Quo vadis?»":         remember("мій фільм «Quo vadis?»"),
+		"запам'ятай, що коли я сплю, я не тут, ок?": remember("коли я сплю, я не тут"),
+		"запам'ятай це, добре?":                     remember(""),
+		"запам'ятай, як мене звати?":                {},
+		"запам'ятай, чи я веган?":                   {},
+		"запомни, где я живу?":                      {},
 		// A question and a reminiscence are talk.
 		"remember me?":             {},
 		"remember when we met":     {},
 		"recuerda cuando llegaste": {},
-		"запам'ятай, що я веган, добре?": {},
-		"remembering is hard": {},
-		"запам'ятайка моя":    {},
-		"я запам'ятай":        {},
+		"remember I am vegan, ok?": {},
+		"запам'ятав, що я веган?":  {},
+		"remembering is hard":      {},
+		"запам'ятайка моя":         {},
+		"я запам'ятай":             {},
 
 		"помовч":                       quiet(chatQuietDefault),
 		"Помовч, будь ласка!":          quiet(chatQuietDefault),
@@ -94,14 +108,84 @@ func TestChatPhraseOf(t *testing.T) {
 		"चुप रहो":                      quiet(chatQuietDefault),
 		"помовч 0h":                    quiet(-1),
 		"помовч про політику":          {},
-		"мовчання золото":              {},
-		"quietly, what is tempe":       {},
-		"привіт":                       {},
-		"":                             {},
+		// The time in words.
+		"помовч п'ять хвилин":                 quiet(5 * time.Minute),
+		"помовч на дві години, будь ласка":    quiet(2 * time.Hour),
+		"помовч дванадцять годин":             quiet(12 * time.Hour),
+		"помовч два дні":                      quiet(48 * time.Hour),
+		"помовч півгодини":                    quiet(30 * time.Minute),
+		"помовч на пів години":                quiet(30 * time.Minute),
+		"помовч півтори години":               quiet(90 * time.Minute),
+		"помовч на годину з половиною":        quiet(90 * time.Minute),
+		"помовч дві з половиною години":       quiet(150 * time.Minute),
+		"помолчи полчаса":                     quiet(30 * time.Minute),
+		"помолчи пять минут":                  quiet(5 * time.Minute),
+		"помолчи полтора часа":                quiet(90 * time.Minute),
+		"помолчи час с половиной":             quiet(90 * time.Minute),
+		"помолчи на одиннадцать дней":         quiet(-1),
+		"be quiet for two hours":              quiet(2 * time.Hour),
+		"be quiet for half an hour":           quiet(30 * time.Minute),
+		"be quiet for an hour and a half":     quiet(90 * time.Minute),
+		"be quiet for one and a half hours":   quiet(90 * time.Minute),
+		"be quiet for a day and a half":       quiet(36 * time.Hour),
+		"be quiet for half a minute":          quiet(-1),
+		"be quiet 99999999999999999999 weeks": quiet(-1),
+		"помовч до ранку":                     morning,
+		"помовч до завтра, будь ласка":        morning,
+		"помолчи до утра":                     morning,
+		"помолчи до завтра":                   morning,
+		"be quiet until morning":              morning,
+		"be quiet till the morning please":    morning,
+		"be quiet until tomorrow":             morning,
+		"tais-toi, s'il te plaît":             quiet(chatQuietDefault),
+		"помовч дві":                          {},
+		"помовч п'ять разів":                  {},
+		"помовч половину":                     {},
+		"помовч годину дві":                   {},
+		"помовч, до ранку далеко":             {},
+		"be quiet until Friday":               {},
+		"be quiet and a half":                 {},
+		"мовчання золото":                     {},
+		"quietly, what is tempe":              {},
+		"привіт":                              {},
+		"":                                    {},
 	} {
 		got := chatPhraseOf(text)
-		if got.kind != w.kind || got.fact != w.fact || got.span != w.span {
+		if got.kind != w.kind || got.fact != w.fact || got.span != w.span || got.morning != w.morn {
 			t.Errorf("chatPhraseOf(%q) = %+v, want %+v", text, got, w)
+		}
+	}
+}
+
+// TestChatFactDigits: a fact may hold times, dates and years; everything else with seven digits may be a phone number.
+func TestChatFactDigits(t *testing.T) {
+	for fact, want := range map[string]int{
+		"працюю з 9:00 до 18:00":                       0,
+		"працюю 9.00-18.30":                            0,
+		"працюю 9:00 – 18:30, обід 13:00":              0,
+		"народилась 12.10.1999 о 18:30":                0,
+		"born 2026-12-23, wedding 31/12":               0,
+		"born 12/31/1999":                              0,
+		"born on 1-2-1999":                             0,
+		"вчилась 2001-2006, переїхала у 2010 і 2014":   0,
+		"день народження 05.03":                        0,
+		"з 1999р. по 2004р.":                           0,
+		"двоє дітей, 7 і 12 років":                     3,
+		"мій номер 067 123 45 67":                      10,
+		"мій номер 067.123.45.67":                      10,
+		"мій номер 067-12-10-19":                       9,
+		"мій номер 12.10.19.45":                        8,
+		"мій номер 12-10-19-45":                        8,
+		"мій номер 050 12.11.10":                       9,
+		"мій номер (050) 12.11 19.45":                  11,
+		"мій номер +38 050 1999 12.10":                 13,
+		"рахунок 1999.2001.2003":                       12,
+		"карта 4149 1999 2001 2003":                    16,
+		"о 29:00 і 12:75 нічого немає, 45.10.1999 теж": 16,
+		"код 12101999":                                 8,
+	} {
+		if got := chatFactDigits(fact); got != want {
+			t.Errorf("chatFactDigits(%q) = %d, want %d", fact, got, want)
 		}
 	}
 }
@@ -152,7 +236,9 @@ func TestChatRemember(t *testing.T) {
 		{name: "a link", fact: "мій сайт https://example.com", key: "remember_refused"},
 		{name: "a username", fact: "мій друг @someone_else", key: "remember_refused"},
 		{name: "a phone number", fact: "мій номер 067 123 45 67", key: "remember_refused"},
-		{name: "seven digits that are no phone number", fact: "працюю з 9:00 до 18:00", key: "remember_refused"},
+		{name: "times and a date are no phone number", fact: "народилась 12.10.1999, працюю з 9:00 до 18:30", key: saved,
+			notes: chatRememberPinned("народилась 12.10.1999, працюю з 9:00 до 18:30")},
+		{name: "a phone number written like a date", fact: "мій номер 067.12.10.1999", key: "remember_refused"},
 		{name: "an angle bracket", fact: "люблю свого пса <3", key: "remember_refused"},
 		{name: "foul language", fact: "Петро блядь", key: "remember_refused"},
 		{name: "too long", fact: long, key: "remember_too_long"},

@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,6 +64,34 @@ func chatRememberText(chatID int64, key string) string {
 // chatRememberMaxRunes is the longest fact: a note with its pin.
 var chatRememberMaxRunes = membermem.MaxNoteRunes - utf8.RuneCountInString(chatNotePin)
 
+// The numbers a member may put into a fact on purpose: a time (9:00, 18.30), a date (12.10.1999, 1999-10-12, 31/12, a
+// month before the day only with slashes) and a year, alone or one after another ("9:00-18:00", "12.10.1999 18:30").
+// Everything else may be a phone number, also one written with dots or dashes.
+var (
+	chatFactNumbers = regexp.MustCompile(`\d(?:[\s.:/()+\-–—]*\d)*`)
+	chatFactTimes   = func() *regexp.Regexp {
+		const (
+			day, month, year = `(?:0?[1-9]|[12]\d|3[01])`, `(?:0?[1-9]|1[0-2])`, `(?:19|20)\d\d`
+			clock            = `(?:[01]?\d|2[0-3])[:.][0-5]\d`
+			date             = day + `[./]` + month + `(?:[./](?:` + year + `|\d\d))?|` + day + `-` + month + `-` + year +
+				`|` + month + `/` + day + `(?:/` + year + `)?|` + year + `[-./]` + month + `[-./]` + day + `|` + year
+			one = `(?:` + clock + `|` + date + `)`
+		)
+		return regexp.MustCompile(`^` + one + `(?:(?:\s+|\s*[-–—]\s*)` + one + `)*$`)
+	}()
+)
+
+// chatFactDigits counts the digits of a fact that may belong to a phone number.
+func chatFactDigits(fact string) int {
+	digits := 0
+	for _, number := range chatFactNumbers.FindAllString(fact, -1) {
+		if !chatFactTimes.MatchString(number) {
+			digits += len(chatMemoryDigits.FindAllString(number, -1))
+		}
+	}
+	return digits
+}
+
 // chatRememberSave saves one fact to the member's own notes and returns the key of the answer that is true: saved,
 // or why not. Anything that cannot be read saves nothing.
 func chatRememberSave(chatID, userID, sentAt int64, fact string) string {
@@ -80,7 +109,7 @@ func chatRememberSave(chatID, userID, sentAt int64, fact string) string {
 		return "remember_off"
 	case utf8.RuneCountInString(fact) > chatRememberMaxRunes:
 		return "remember_too_long"
-	case len(chatMemoryAcceptNotes([]string{fact})) == 0:
+	case !chatMemoryAcceptsNote(fact, chatFactDigits(fact)):
 		return "remember_refused"
 	}
 	// A /forgetme sent after this message wins, whichever of the two is handled first.

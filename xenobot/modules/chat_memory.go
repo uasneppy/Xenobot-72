@@ -647,19 +647,21 @@ func chatMemoryHasLink(note string) bool {
 func chatMemoryAcceptNotes(notes []string) []string {
 	kept := make([]string, 0, len(notes))
 	for _, note := range notes {
-		cleaned := membermem.Clean(note)
-		if cleaned == "" || cleaned != note || chatSanitizeText(cleaned) != cleaned || strings.ContainsAny(cleaned, "@<>") || chatMemoryHasLink(cleaned) {
-			continue
+		if chatMemoryAcceptsNote(note, len(chatMemoryDigits.FindAllString(note, -1))) {
+			kept = append(kept, note)
 		}
-		if len(chatMemoryDigits.FindAllString(cleaned, -1)) >= 7 {
-			continue
-		}
-		if lexguard.Check(cleaned).Blocked {
-			continue
-		}
-		kept = append(kept, cleaned)
 	}
 	return membermem.Normalize(kept)
+}
+
+// chatMemoryMaxDigits is how many digits of a note may belong to a number; seven may be a phone number.
+const chatMemoryMaxDigits = 6
+
+// chatMemoryAcceptsNote is the filter for one note; digits is how many of its digits count toward a long number.
+func chatMemoryAcceptsNote(note string, digits int) bool {
+	cleaned := membermem.Clean(note)
+	return cleaned != "" && cleaned == note && chatSanitizeText(cleaned) == cleaned && !strings.ContainsAny(cleaned, "@<>") &&
+		!chatMemoryHasLink(cleaned) && digits <= chatMemoryMaxDigits && !lexguard.Check(cleaned).Blocked
 }
 
 // chatMemoryAdmit runs the cheap guards of a writer job, in order, before any provider call: Redis, the provider
