@@ -246,8 +246,8 @@ func lockdownAlreadyLiftedText(tr *i18n.Translator, ld *models.ChatLockdown, asH
 // lockdownGroupText translates key with the locked group's label spliced in after the
 // translation.
 func lockdownGroupText(tr *i18n.Translator, key string, ld *models.ChatLockdown, extra ...string) string {
-	text := lockdownText(tr, key, i18n.TranslationParams{"group": lockdownGroupToken, "name": lockdownNameToken})
-	pairs := append([]string{lockdownGroupToken, lockdownGroupLabel(ld)}, extra...)
+	text := lockdownText(tr, key, i18n.TranslationParams{"group": lockdownGroupPlaceholder, "name": lockdownNameToken})
+	pairs := append([]string{lockdownGroupPlaceholder, lockdownGroupLabel(ld)}, extra...)
 	return lockdownSplice(text, pairs...)
 }
 
@@ -387,9 +387,9 @@ func lockdownAnnounceLift(b *gotgbot.Bot, ld *models.ChatLockdown, actorID int64
 func lockdownBanText(tr *i18n.Translator, key string, ld *models.ChatLockdown, count int64) string {
 	text := lockdownText(tr, key, i18n.TranslationParams{
 		"count": strconv.FormatInt(count, 10),
-		"group": lockdownGroupToken,
+		"group": lockdownGroupPlaceholder,
 	})
-	return lockdownSplice(text, lockdownGroupToken, lockdownGroupLabel(ld))
+	return lockdownSplice(text, lockdownGroupPlaceholder, lockdownGroupLabel(ld))
 }
 
 // lockdownBanAsk answers the alert's Ban recent joiners button. The presser must be a
@@ -650,11 +650,11 @@ func (m moduleStruct) lockdownRevokeAsk(
 
 	text := lockdownSplice(
 		lockdownText(tr, "lockdown_revoke_ask", i18n.TranslationParams{
-			"link":  lockdownLinkToken,
-			"group": lockdownGroupToken,
+			"link":  lockdownLinkPlaceholder,
+			"group": lockdownGroupPlaceholder,
 		}),
-		lockdownLinkToken, "<code>"+html.EscapeString(slot.Link)+"</code>",
-		lockdownGroupToken, lockdownGroupLabel(ld),
+		lockdownLinkPlaceholder, "<code>"+html.EscapeString(slot.Link)+"</code>",
+		lockdownGroupPlaceholder, lockdownGroupLabel(ld),
 	)
 	answerStaffCallback(b, query, "", false)
 	if _, err := b.SendMessage(query.Message.GetChat().Id, text, &gotgbot.SendMessageOpts{

@@ -439,11 +439,11 @@ func raidWarnCannotLock(b *gotgbot.Bot, chat *gotgbot.Chat, trig raidTrigger, ou
 	})
 	render := func(tr *i18n.Translator) string {
 		text := lockdownText(tr, key, i18n.TranslationParams{
-			"group":   lockdownGroupToken,
+			"group":   lockdownGroupPlaceholder,
 			"trigger": raidTriggerMarker,
 		})
 		return lockdownSplice(text,
-			lockdownGroupToken, group,
+			lockdownGroupPlaceholder, group,
 			raidTriggerMarker, lockdownTriggerSentence(tr, trig.Kind, trig.Count, trig.Window, trig.Percent),
 		)
 	}

@@ -448,7 +448,7 @@ func lockdownBanResultText(
 ) string {
 	failed := lockdownTallySum(tally, models.BurstStateFailed)
 	lines := []string{lockdownText(tr, "lockdown_ban_result", i18n.TranslationParams{
-		"group":   lockdownGroupToken,
+		"group":   lockdownGroupPlaceholder,
 		"banned":  strconv.FormatInt(lockdownTallySum(tally, models.BurstStateBanned), 10),
 		"skipped": strconv.FormatInt(lockdownTallySum(tally, models.BurstStateSkipped), 10),
 		"failed":  strconv.FormatInt(failed, 10),
@@ -483,7 +483,7 @@ func lockdownBanResultText(
 		lines = append(lines, lockdownText(tr, "lockdown_ban_stopped"))
 	}
 	return lockdownSplice(lockdownJoinLines(lines),
-		lockdownGroupToken, lockdownGroupLabel(ld),
+		lockdownGroupPlaceholder, lockdownGroupLabel(ld),
 		lockdownListToken, list)
 }
 

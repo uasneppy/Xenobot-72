@@ -33,15 +33,15 @@ import (
 const (
 	// lockdownAlertBatch is how many pending copies one cycle posts.
 	lockdownAlertBatch = 20
-	// lockdownGroupToken stands in for the locked group's name until the translated
+	// lockdownGroupPlaceholder stands in for the locked group's name until the translated
 	// text is assembled, so a group title is never run through the translator.
-	lockdownGroupToken = "<<lockdown-group>>"
-	// lockdownSampleToken stands in for the burst sample's account lines until the
+	lockdownGroupPlaceholder = "<<lockdown-group>>"
+	// lockdownSamplePlaceholder stands in for the burst sample's account lines until the
 	// translated text is assembled, so a name is never run through the translator.
-	lockdownSampleToken = "<<lockdown-sample>>"
-	// lockdownLinkToken stands in for an invite link until the translated text is
+	lockdownSamplePlaceholder = "<<lockdown-sample>>"
+	// lockdownLinkPlaceholder stands in for an invite link until the translated text is
 	// assembled, so a link is never run through the translator.
-	lockdownLinkToken = "<<lockdown-link>>"
+	lockdownLinkPlaceholder = "<<lockdown-link>>"
 	// lockdownAlertSampleMax is how many accounts of the burst an alert lists.
 	lockdownAlertSampleMax = 10
 	// lockdownDetailSuperseded is the detail of a reminder copy that was never posted
@@ -634,7 +634,7 @@ func lockdownRenderSample(tr *i18n.Translator, accounts []lockdown.BurstAccount,
 	if total == 0 {
 		return lockdownJoinLines(lines)
 	}
-	lines = append(lines, lockdownText(tr, "lockdown_alert_sample_title"), lockdownSampleToken)
+	lines = append(lines, lockdownText(tr, "lockdown_alert_sample_title"), lockdownSamplePlaceholder)
 	if rest := total - int64(len(accounts)); rest > 0 {
 		lines = append(lines, lockdownText(tr, "lockdown_alert_sample_more", i18n.TranslationParams{
 			"count": strconv.FormatInt(rest, 10),
@@ -644,7 +644,7 @@ func lockdownRenderSample(tr *i18n.Translator, accounts []lockdown.BurstAccount,
 	for _, account := range accounts {
 		listed = append(listed, lockdownRenderSampleAccount(tr, account))
 	}
-	return lockdownSplice(lockdownJoinLines(lines), lockdownSampleToken, strings.Join(listed, "\n"))
+	return lockdownSplice(lockdownJoinLines(lines), lockdownSamplePlaceholder, strings.Join(listed, "\n"))
 }
 
 // lockdownLinkRevocable reports whether the bot could revoke an invite link it saw:
@@ -667,10 +667,10 @@ func lockdownRenderLinkLine(tr *i18n.Translator, links []lockdown.InviteLinkCoun
 	top = links[0].Link
 	lines := []string{lockdownSplice(
 		lockdownText(tr, "lockdown_alert_link_line", i18n.TranslationParams{
-			"link":  lockdownLinkToken,
+			"link":  lockdownLinkPlaceholder,
 			"count": strconv.FormatInt(links[0].Count, 10),
 		}),
-		lockdownLinkToken, "<code>"+html.EscapeString(top)+"</code>",
+		lockdownLinkPlaceholder, "<code>"+html.EscapeString(top)+"</code>",
 	)}
 	if !lockdownLinkRevocable(top) {
 		lines = append(lines, lockdownText(tr, "lockdown_alert_link_foreign"))
@@ -732,8 +732,8 @@ func lockdownAlertHead(tr *i18n.Translator, ld *models.ChatLockdown, loc *time.L
 		lockedAt = *ld.LockedAt
 	}
 	title := lockdownSplice(
-		lockdownText(tr, "lockdown_alert_title", i18n.TranslationParams{"group": lockdownGroupToken}),
-		lockdownGroupToken, lockdownGroupLabel(ld),
+		lockdownText(tr, "lockdown_alert_title", i18n.TranslationParams{"group": lockdownGroupPlaceholder}),
+		lockdownGroupPlaceholder, lockdownGroupLabel(ld),
 	)
 	return []string{title, lockdownAlertTriggerLine(tr, ld, lockedAt, loc), lockdownReasonLine(tr, ld.Reason)}
 }
@@ -773,10 +773,10 @@ func lockdownReminderHead(tr *i18n.Translator, ld *models.ChatLockdown, loc *tim
 	}
 	title := lockdownSplice(
 		lockdownText(tr, "lockdown_reminder_title", i18n.TranslationParams{
-			"group": lockdownGroupToken,
+			"group": lockdownGroupPlaceholder,
 			"since": lockdownTime(lockedAt, loc),
 		}),
-		lockdownGroupToken, lockdownGroupLabel(ld),
+		lockdownGroupPlaceholder, lockdownGroupLabel(ld),
 	)
 	// An automatic lockdown has no reason: the trigger sentence, rendered from the row's
 	// trigger columns, takes its place.
