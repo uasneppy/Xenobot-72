@@ -129,10 +129,20 @@ func TestDeletingRulesForget(t *testing.T) {
 		}
 		member := env.member()
 		var ids []int64
+		muted, forgottenFirst := false, false
+		env.bot.BotClient = &reportHook{BotClient: env.bot.BotClient, before: func(method string) {
+			if method == "restrictChatMember" {
+				muted = true
+				forgottenFirst, _ = chatSummaryAIForgotten(context.Background(), chatRedisClient(), env.group, ids[0])
+			}
+		}}
 		for range 4 {
 			update := env.message(member, "hello")
 			env.process(update)
 			ids = append(ids, update.Message.MessageId)
+		}
+		if !muted || forgottenFirst {
+			t.Errorf("muted %v, forgotten before that %v: the clean-up may not hold up the mute", muted, forgottenFirst)
 		}
 		// The fourth was never logged: its update was marked while it was handled.
 		wantForgotten(t, env.group, ids[:3], ids[3])

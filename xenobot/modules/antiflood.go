@@ -471,8 +471,9 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 
 			wg.Wait()
 		}
-		// The burst's earlier messages were logged when they arrived; this one is marked as going.
-		chatForgetModerated(chatId, slices.DeleteFunc(slices.Clone(floodCrc.messageIDs), func(id int64) bool { return id == msg.MessageId })...)
+		// The burst's earlier messages were logged when they arrived; this one is marked as going. Deferred:
+		// the clean-up can take seconds, and the punishment does not wait for it.
+		defer chatForgetModerated(chatId, slices.DeleteFunc(slices.Clone(floodCrc.messageIDs), func(id int64) bool { return id == msg.MessageId })...)
 
 		if firstError != nil {
 			log.Warnf("[Antiflood] Some flood messages could not be deleted (may be too old): %v", firstError)
