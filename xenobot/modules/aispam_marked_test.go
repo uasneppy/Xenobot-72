@@ -337,8 +337,8 @@ func TestMarkedContact(t *testing.T) {
 		t.Errorf("log posts = %v", logged)
 	}
 	e.press(t, e.admin, e.logChat(), logged[0].Params["reply_markup"], spamData(spamNotSpam, e.records(t)[0].ID))
-	if buttons := e.lastEdit(t); len(buttons) != 0 {
-		t.Errorf("buttons after Not spam = %q, want none: there is no text to repost", buttons)
+	if buttons := e.lastEdit(t); len(buttons) != 1 || !strings.HasPrefix(buttons[0], "Trust this member|") {
+		t.Errorf("buttons after Not spam = %q, want Trust alone: there is no text to repost", buttons)
 	}
 	if id := e.post(t, gotgbot.Message{Contact: &card}, false); e.wasDeleted(id) {
 		t.Error("a cleared contact was deleted")

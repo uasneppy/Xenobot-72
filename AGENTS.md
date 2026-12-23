@@ -4754,7 +4754,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`TestAISpamDoubt*`). **No delete right** (`aispam_right.go`): `/aispam on` says so. A refused delete that a live read
   (`deletionReadBotRight`) confirms raises `bot_alarm_aispam` once in 24 h and pauses the group's checks on this replica in mode On
   (texts, and pictures for the picture switch; the raid checks go on), until `botRightsNews` or a look every `aispamRightEvery`
-  (10 min) finds the right back (`TestAISpamWithoutTheDeleteRight`).
+  (10 min) finds the right back (`TestAISpamWithoutTheDeleteRight`). **Trust this member** (the `trust` action) needs an overturned
+  record of a person, no doubt, and runs `approveMember`, the body of `/approve` (`TestSpamTrust*`).
 - Corrections and reports storage (migration `20261223120000_add_corrections_and_reports.sql`, Phase 53; no foreign keys, all
   read fresh but `spammarks.BadFingerprints`): `chat_mod_evidence` (`modevidence`: a record's text, at most 1,000 characters, gone after `expires_at`; `Label`
   keeps a marked one longer), `chat_spam_marks` (`spammarks`: `good` or `bad` per message fingerprint, 500 a chat, 90 days),

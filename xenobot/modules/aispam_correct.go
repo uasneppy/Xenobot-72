@@ -50,10 +50,11 @@ const (
 	spamBan     = "ban"
 	spamRight   = "right"
 	spamRepost  = "repost"
+	spamTrust   = "trust"
 	spamView    = "view"
 )
 
-var spamActions = []string{spamNotSpam, spamBan, spamRight, spamRepost, spamView}
+var spamActions = []string{spamNotSpam, spamBan, spamRight, spamRepost, spamTrust, spamView}
 
 // The reads and the writes of a group's marks. Variables only so a test can fail or count them.
 var (
@@ -316,8 +317,8 @@ func (moduleStruct) spamCallback(b *gotgbot.Bot, ctx *ext.Context) error {
 }
 
 // spamCorrect does what a button asks and answers the press exactly once. what is "good" (not
-// spam), "ban", "right" (a practice verdict was right), "repost" or "view" (the evidence, from
-// /history).
+// spam), "ban", "right" (a practice verdict was right), "repost", "trust" (what /approve does) or "view"
+// (the evidence, from /history).
 func spamCorrect(b *gotgbot.Bot, press correctionPress, what string) {
 	text := settingsText(press.tr, "spam_unavailable")
 	defer func() {
@@ -358,6 +359,8 @@ func spamApply(b *gotgbot.Bot, press *correctionPress, what string) string {
 	switch what {
 	case spamRepost:
 		return spamDoRepost(b, press, rec)
+	case spamTrust:
+		return spamDoTrust(b, press, rec, presser.IsAnonymous)
 	case spamView:
 		if query.Message.GetChat().Type != "private" {
 			return ""
@@ -557,8 +560,42 @@ func spamDoMark(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, 
 			log.Warnf("[AISpam] record %d of chat %d cannot be reposted: %s", rec.ID, rec.ChatID, escalationErrClass(err))
 		}
 	}
-	spamEditButtons(b, press, rec, repost)
+	var next []string
+	if repost {
+		next = append(next, spamRepost)
+	}
+	if what == spamNotSpam && spamTrustable(rec) {
+		next = append(next, spamTrust)
+	}
+	spamEditButtons(b, press, rec, "", next...)
 	return settingsText(press.tr, answer), false
+}
+
+// spamTrustable reports a member whose message the filter took by mistake: a person, and a message that was, or in
+// practice would have been, deleted.
+func spamTrustable(rec *modrecords.Record) bool {
+	return !rec.TargetIsChat && rec.TargetID > 0 && rec.Source != modrecords.SourceAIDoubt
+}
+
+// spamDoTrust approves the member of a record an admin called not spam, as /approve does.
+func spamDoTrust(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, anonymous bool) string {
+	if !rec.Overturned || !spamTrustable(rec) {
+		return ""
+	}
+	approver := press.query.From.Id
+	if anonymous {
+		approver = lockdownGroupAnonymousBot // as /approve of an anonymous admin
+	}
+	already, err := approveMember(b, rec.ChatID, rec.TargetID, approver, "")
+	if err != nil {
+		log.Warnf("[AISpam] user %d was not approved in chat %d: %s", rec.TargetID, rec.ChatID, escalationErrClass(err))
+		return settingsText(press.tr, "spam_trust_failed")
+	}
+	spamEditButtons(b, press, rec, spamRepost)
+	if already {
+		return settingsText(press.tr, "spam_already_trusted")
+	}
+	return settingsText(press.tr, "spam_trusted")
 }
 
 // spamDoBan is the permanent ban of /ban, recorded as the presser's. failed says Telegram refused
@@ -572,7 +609,7 @@ func spamDoBan(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, a
 		}
 		return settingsText(press.tr, "spam_unknown"), false
 	}
-	spamEditButtons(b, press, rec, false)
+	spamEditButtons(b, press, rec, "")
 	recordModeration(b, spamPresserEntry(press, rec, modrecords.ActionBan, anonymous))
 	return settingsText(press.tr, "spam_banned"), false
 }
@@ -620,13 +657,16 @@ func spamDoRepost(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record
 		}
 		return settingsText(press.tr, "spam_repost_failed")
 	}
-	spamEditButtons(b, press, rec, false)
+	spamEditButtons(b, press, rec, spamTrust)
 	return settingsText(press.tr, "spam_reposted")
 }
 
-// spamEditButtons takes the record's buttons off the pressed message and, with repost, puts Repost
-// where the first of them was. Other buttons (the /history pager, other records) stay.
-func spamEditButtons(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, repost bool) {
+// spamNextLabels are the buttons that follow a decision.
+var spamNextLabels = map[string]string{spamRepost: "spam_btn_repost", spamTrust: "spam_btn_trust"}
+
+// spamEditButtons takes the record's buttons off the pressed message, all but the one that does keep, and puts
+// the buttons of next where the first of them was. Other buttons (the /history pager, other records) stay.
+func spamEditButtons(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, keep string, next ...string) {
 	var markup *gotgbot.InlineKeyboardMarkup
 	switch msg := press.query.Message.(type) {
 	case gotgbot.Message:
@@ -638,24 +678,23 @@ func spamEditButtons(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Rec
 		return
 	}
 	chat := press.query.Message.GetChat()
-	label := ""
-	if repost {
-		tr := press.tr
-		if chat.Type != "private" {
-			tr = modLogTranslator(press.ctx, rec.ChatID)
-		}
-		label = settingsText(tr, "spam_btn_repost")
+	tr := press.tr
+	if len(next) > 0 && chat.Type != "private" {
+		tr = modLogTranslator(press.ctx, rec.ChatID)
 	}
 	rows := [][]gotgbot.InlineKeyboardButton{}
 	for _, row := range markup.InlineKeyboard {
 		var kept []gotgbot.InlineKeyboardButton
 		for _, button := range row {
-			if _, id, ok := spamDecode(button.CallbackData); !ok || id != rec.ID {
+			what, id, ok := spamDecode(button.CallbackData)
+			if !ok || id != rec.ID || what == keep {
 				kept = append(kept, button)
-			} else if label != "" {
-				kept = append(kept, gotgbot.InlineKeyboardButton{Text: label, CallbackData: spamData(spamRepost, rec.ID)})
-				label = ""
+				continue
 			}
+			for _, what := range next {
+				kept = append(kept, gotgbot.InlineKeyboardButton{Text: settingsText(tr, spamNextLabels[what]), CallbackData: spamData(what, rec.ID)})
+			}
+			next = nil
 		}
 		if len(kept) > 0 {
 			rows = append(rows, kept)

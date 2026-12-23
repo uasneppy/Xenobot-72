@@ -49,9 +49,10 @@ in that time. The log channel post shows it in a code block, so its links cannot
 followed by the targets of links hidden behind words. It also says what kind of spam the filter saw and how sure it was, in
 words and never as a number: "scam, very sure". It has two buttons:
 
-- **Not spam** marks the deletion as corrected, stops the filter from deleting that text again in this group, and
-  turns the button into **Repost**, which posts "<name> wrote:" and the text once, in its topic. A picture cannot
-  be reposted.
+- **Not spam** marks the deletion as corrected and stops the filter from deleting that text again in this group. Two
+  buttons take its place: **Repost** posts "<name> wrote:" and the text once, in its topic (a picture cannot be
+  reposted), and **Trust this member** does what `/approve` does, so no filter touches the member any more, until
+  `/unapprove`. A channel has no Trust button.
 - **Ban** bans the member for good.
 
 A message that cannot be shown whole (or is under 20 characters) can still be marked as corrected, but the filter

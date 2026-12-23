@@ -324,8 +324,8 @@ func TestSpamNotSpamAndRepost(t *testing.T) {
 		t.Fatalf("mark = %q, want good", mark)
 	}
 	repost := spamData(spamRepost, rec.ID)
-	if got := e.lastEdit(t); len(got) != 1 || got[0] != "Repost|"+repost {
-		t.Fatalf("buttons = %q, want Repost", got)
+	if got := e.lastEdit(t); len(got) != 2 || got[0] != "Repost|"+repost || got[1] != "Trust this member|"+spamData(spamTrust, rec.ID) {
+		t.Fatalf("buttons = %q, want Repost and Trust", got)
 	}
 	// The same text is no longer deleted.
 	deleted := len(e.callsTo("deleteMessage", e.chat.Id))
