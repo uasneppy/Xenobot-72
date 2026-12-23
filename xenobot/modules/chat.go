@@ -76,8 +76,8 @@ var forgetMeDesc = helpers.CommandDescriptor{
 	RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled("forgetme"), helpers.RequireGroup()},
 }
 
-// LoadChat registers /ask (alias /xeno), /unrollshort, /unrolllong, /judge, /referendum, /inspect, /reboot, /memories,
-// the conversation watcher, alone at its own handler group after every other group, with no
+// LoadChat registers /ask (alias /xeno), /unrollshort, /unrolllong, /judge, /referendum, /inspect, /reboot, /remember,
+// /memories, the conversation watcher, alone at its own handler group after every other group, with no
 // setter (new messages of real users only), and the message log watcher at the group after it.
 func LoadChat(dispatcher *ext.Dispatcher) {
 	helpers.WrapCommand(dispatcher, helpers.CommandDescriptor{
@@ -97,6 +97,7 @@ func LoadChat(dispatcher *ext.Dispatcher) {
 	helpers.WrapCommand(dispatcher, referendumDesc, chatModule.referendumCommand)
 	helpers.WrapCommand(dispatcher, inspectDesc, chatModule.inspectCommand)
 	helpers.WrapCommand(dispatcher, rebootDesc, chatModule.rebootCommand)
+	helpers.WrapCommand(dispatcher, rememberDesc, chatModule.rememberCommand)
 	helpers.WrapCommand(dispatcher, forgetMeDesc, chatModule.forgetMe)
 	helpers.WrapCommand(dispatcher, aiforgetDesc, chatModule.aiForget)
 	// /memories (Phase 46): the member's private inspector of their notes, its deep link and its buttons.
@@ -109,7 +110,7 @@ func LoadChat(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, chatModule.chatLogWatcher).SetAllowEdited(true), chatLogGroup)
 
 	SetModuleEnabled(chatModule.moduleName, true)
-	DefaultHelpRegistry().AltHelpOptions["Chat"] = []string{"conversations", "ask", "xeno", "unrollshort", "unrolllong", "judge", "messagelog", "referendum", "inspect", "forgetme", "aiforget", "memories", "reboot"}
+	DefaultHelpRegistry().AltHelpOptions["Chat"] = []string{"conversations", "ask", "xeno", "unrollshort", "unrolllong", "judge", "messagelog", "referendum", "inspect", "forgetme", "aiforget", "memories", "remember", "reboot"}
 	log.Info("[Modules] Chat module loaded")
 }
 

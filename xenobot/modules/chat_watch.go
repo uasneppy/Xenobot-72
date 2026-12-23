@@ -79,7 +79,7 @@ func chatWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	if !presenceIsStaffGroupMemo(ctx, chat.Id) {
 		lorebookCountChatMessage(context.Background(), chatRedisClient(), chat.Id, chatMessageThreadID(msg))
 	}
-	if chatBurstJoin(b, ctx, userID) {
+	if chatPhraseWatch(b, ctx, userID) || chatBurstJoin(b, ctx, userID) {
 		return
 	}
 	if addressed, _ := chatAddressed(b, msg); addressed {

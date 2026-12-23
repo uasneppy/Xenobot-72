@@ -644,7 +644,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - The `Chat` module (priority 245, `chat.go`, Phase 20) registers the conversation watcher alone at handler group `13`
   (`chatWatchGroup`, `chat_watch.go`) with `handlers.NewMessage(message.All, ...)` and no setter (new messages of real users only).
   Its result is a named value preset to `ext.ContinueGroups` with `defer error_handling.RecoverFromPanic`, so it ends no update.
-  It never converses in a private chat (the chat type is its first check, before any I/O) and never calls a provider or sends:
+  It never converses in a private chat (the chat type is its first check, before any I/O), never calls a provider and sends nothing but
+  the answer to an addressed fixed phrase (`chatPhraseWatch`, see "Remember, quiet" below):
   it hands one `chatJob` to the intake (`chat_intake.go`, below) and that to the pool (`chat_run.go`). Its order, cheapest first, with no I/O before the message is known to be
   addressed: the chat is a group or supergroup; not a slash text (`raidFloodIsSlashText`); the sender's shape
   (`raidFloodSenderCounts`: no `sender_chat`, automatic forward, service ID or the bot) and not a bot, so anonymous admins and
@@ -754,6 +755,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   with none left the member gets `chat_reply_held_back` (`TestChatGuardConversationLane`). The user text starts with `chatprompt.ClockLine`,
   never a cached part (`TestChatClockInPrompts`); a manual `msg.Quote` is `Turn.Part` and an external reply `Turn.Elsewhere`
   (`TestChatQuotedPart`); the recall search includes the quote (`TestRecallSearchesTheQuote`).
+- Remember, quiet and thumbs-down (phases 57-60, 2026-12-23). What a member asks for in fixed words is done by code, never by a model:
+  `chatPhraseWatch` (`chat_phrase.go`, called in `chatWatch` before `chatBurstJoin`) reads the word lists of all 8 languages at the start of
+  a message that mentions the bot, replies to one of its lines, belongs to an open burst or begins with its name; a question and a
+  forward are ordinary talk. `/remember` and "remember ..." (`chat_remember.go`) save the sender's own words as a pinned note
+  (`chatNotePin`) through `chatMemoryAcceptNotes`, and every refusal has its own `remember_` text (`TestChatPhraseOf`, `TestChatRemember*`).
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via
@@ -883,7 +889,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     provider through `chatConverse` (lane `memory`, `chatprompt.MemoryMaxTokens` 1500) and takes a strict `{"notes":[...]}` object
     (`ParseMemoryJSON`: one key, at most 12 strings, a note over 200 runes dropped, anything else is no answer) as the member's
     complete new list, written by `membermem.ReplaceIf`, a compare-and-swap in one transaction with the row locked that writes only while the stored list is still the one the run read (an empty list deletes the row), so a `/forgetme` or any other change that lands while the provider is thinking is never undone by the run (`TestChatMemoryForgetDuringWriter`, `TestMemberMemoryReplaceIf`; a discarded write counts as shed). `chatMemoryAcceptNotes` then
-    drops, never edits, a note with a link, an `@handle`, angle brackets or seven digits. The code-owned instruction keeps only stable
+    drops, never edits, a note with a link, an `@handle`, angle brackets or seven digits, and `chatMemoryKeepPinned` puts the notes the
+    member asked for (`/remember`, `chatNotePin`) back unchanged. The code-owned instruction keeps only stable
     facts the member volunteered about themselves and never health, religion, politics, sexuality, ethnicity, money, a precise
     location, an address, contact details, other people or an instruction for the bot.
   - **P36-04 (cost and failure):** one writer call per member per 15 minutes (`SET NX` on `xenobot:chat:{<chat>}:mem:cd:<user>`) and
