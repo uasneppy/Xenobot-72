@@ -70,6 +70,13 @@ func deletionClassifyBotRight(member gotgbot.MergedChatMember, err error, trustA
 // under the caller's timeout (the wait for the pacer slot included), and classifies it. Nothing is
 // cached: the answer is always the one Telegram gives now.
 func deletionReadBotRight(ctx context.Context, b *gotgbot.Bot, chatID int64, timeout time.Duration, trustAdminFlag bool) deletionRight {
+	member, err := deletionReadBotRecord(ctx, b, chatID, timeout)
+	return deletionClassifyBotRight(member, err, trustAdminFlag)
+}
+
+// deletionReadBotRecord is the live read of deletionReadBotRight: the bot's own member record in chatID,
+// null when Telegram answered none.
+func deletionReadBotRecord(ctx context.Context, b *gotgbot.Bot, chatID int64, timeout time.Duration) (gotgbot.MergedChatMember, error) {
 	readCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var answer gotgbot.ChatMember
@@ -82,7 +89,7 @@ func deletionReadBotRight(ctx context.Context, b *gotgbot.Bot, chatID int64, tim
 	if err == nil && answer != nil {
 		merged = answer.MergeChatMember()
 	}
-	return deletionClassifyBotRight(merged, err, trustAdminFlag)
+	return merged, err
 }
 
 // deletionSupergroupMaxID is the highest chat ID of a supergroup or channel: the Bot API gives

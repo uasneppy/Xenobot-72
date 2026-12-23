@@ -392,6 +392,32 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_as_hint":               {340, 400},
 	"settings_as_no_provider":        {100, 130},
 	"settings_as_group_note":         {60, 80},
+	// The Protection page and its line on Main.
+	"settings_page_protection":    {15, 15},
+	"settings_state_prot_on":      {20, 25},
+	"settings_state_prot_problem": {30, 35},
+	"settings_prot_group_note":    {60, 70},
+	"settings_prot_broken":        {35, 40},
+	"settings_prot_no_admin":      {155, 195},
+	"settings_prot_no_delete":     {105, 130},
+	"settings_prot_no_restrict":   {105, 135},
+	"settings_prot_no_invite":     {85, 115},
+	"settings_prot_basic":         {140, 165},
+	"settings_prot_unknown":       {80, 85},
+	"settings_prot_ai_cannot":     {150, 180},
+	"settings_prot_ai_paused":     {100, 120},
+	"settings_prot_practice":      {160, 190},
+	"settings_prot_captcha_web":   {145, 175},
+	"settings_prot_no_redis":      {125, 150},
+	"settings_prot_log_refused":   {105, 120},
+	"settings_prot_autoapprove":   {35, 45},
+	"settings_prot_repeat":        {20, 20},
+	"settings_prot_newcomers":     {20, 20},
+	"settings_prot_ai":            {15, 20},
+	"settings_prot_disguised":     {20, 20},
+	"settings_prot_telegram":      {30, 30},
+	"settings_prot_slow":          {100, 115},
+	"settings_prot_open_write":    {115, 125},
 	// Phase 54: the Newcomers page and its row on the Requirements page.
 	"settings_btn_mreq_newcomers": {20, 25},
 	"settings_btn_nc_ai":          {35, 40},
@@ -1645,6 +1671,7 @@ func TestSettingsLabelLengths(t *testing.T) {
 		page string
 	}
 	pages := []gridPage{
+		{"🛡", "settings_page_protection"},
 		{"👥", "settings_page_staff"},
 		{"🔒", "settings_page_lockdown"},
 		{"🧩", "settings_page_captcha"},
@@ -1677,6 +1704,11 @@ func TestSettingsLabelLengths(t *testing.T) {
 		{"🕒", "settings_page_tz"},
 		{"🗨", "settings_page_chat"},
 		{"✨", "settings_page_presence"},
+		// The half-width buttons of the Protection page whose name is not a page's own.
+		{"🌱", "settings_prot_repeat"},
+		{"🌱", "settings_prot_newcomers"},
+		{"🧠", "settings_prot_ai"},
+		{"🔤", "settings_prot_disguised"},
 	}
 	options := []string{
 		"settings_opt_math", "settings_opt_text", "settings_opt_turnstile",

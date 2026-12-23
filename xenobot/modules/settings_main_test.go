@@ -33,9 +33,9 @@ func settingsMainStateLine(text, titleKey string) (string, bool) {
 // private shape ends with the Groups and Close row; the hand-built subtests of
 // TestSettingsMainGrid keep their own literals.
 const (
-	settingsMainShapeGroup   = "s|l / c|f / q|n / j|k / rs|b / i|w / g|r / e|x / h|m / av|cp / ba|d / t|u / z|o / y|pr / p / a / close"
-	settingsMainShapePrivate = "s|l / c|f / q|n / j|k / rs|b / i|w / g|r / e|x / h|m / av|cp / ba|d / t|u / z|o / y|pr / p / a / groups|close"
-	settingsMainOwnerRows    = 17
+	settingsMainShapeGroup   = "gd / s|l / c|f / q|n / j|k / rs|b / i|w / g|r / e|x / h|m / av|cp / ba|d / t|u / z|o / y|pr / p / a / close"
+	settingsMainShapePrivate = "gd / s|l / c|f / q|n / j|k / rs|b / i|w / g|r / e|x / h|m / av|cp / ba|d / t|u / z|o / y|pr / p / a / groups|close"
+	settingsMainOwnerRows    = 18
 	// settingsMainOwnerOnlyRows is the number of owner-only rows (Conversations and Access) an
 	// administrator's Main lacks.
 	settingsMainOwnerOnlyRows = 2
@@ -319,22 +319,24 @@ func TestSettingsMainGrid(t *testing.T) {
 		}
 		// The grid the registry gives an owner and the one it gives an admin.
 		wantShape := func(keys []string, nav string) string {
-			var rows []string
-			var grid, anchored []string
+			var rows, grid, anchored []string
 			for _, pg := range settingsPagesInOrder() {
-				if pg.OwnerOnly {
-					anchored = append(anchored, pg.Key)
-				} else if slices.Contains(keys, pg.Key) {
+				switch {
+				case pg.OwnerOnly:
+					if slices.Contains(keys, pg.Key) {
+						anchored = append(anchored, pg.Key)
+					}
+				case !slices.Contains(keys, pg.Key):
+				case pg.First:
+					rows = append(rows, pg.Key)
+				default:
 					grid = append(grid, pg.Key)
 				}
 			}
 			for i := 0; i < len(grid); i += 2 {
 				rows = append(rows, strings.Join(grid[i:min(i+2, len(grid))], "|"))
 			}
-			if len(keys) > len(grid) {
-				rows = append(rows, anchored...)
-			}
-			return strings.Join(append(rows, nav), " / ")
+			return strings.Join(slices.Concat(rows, anchored, []string{nav}), " / ")
 		}
 
 		owner := env.newOwner(env.chat)
@@ -399,6 +401,7 @@ func settingsMainWorstState(tr *i18n.Translator) string {
 		// reads n/150, digits only, so five digits is the widest).
 		settingsText(tr, "settings_state_private_only"),
 		"99999/150",
+		settingsText(tr, "settings_state_prot_problem"),
 		// Phase 21: the Messages line at its widest.
 		settingsText(tr, "settings_state_msg_n", i18n.TranslationParams{"n": 99}),
 	}
@@ -568,9 +571,10 @@ func settingsMainLines(text string) []string {
 	return lines
 }
 
-// settingsMainTitleKeys are the title keys of the twenty-three pages in the order Main draws them for the
-// owner: the twenty-one grid pages in grid order, then Access.
+// settingsMainTitleKeys are the title keys of the pages in the order Main draws them for the owner:
+// Protection, the grid pages in grid order, then the owner-only pages.
 var settingsMainTitleKeys = []string{
+	"settings_page_protection",
 	"settings_page_staff", "settings_page_lockdown", "settings_page_captcha", "settings_page_antiflood",
 	"settings_page_moddefaults", "settings_page_warns", "settings_page_esc", "settings_page_locks", "settings_page_reasons", "settings_page_blacklist", "settings_page_filters", "settings_page_welcome", "settings_page_goodbye",
 	"settings_page_rules", "settings_page_notes", "settings_page_reactions", "settings_page_msgs", "settings_page_mreq", "settings_page_advanced", "settings_page_copy", "settings_page_backup", "settings_page_del", "settings_page_switches",

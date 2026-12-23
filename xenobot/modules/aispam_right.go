@@ -68,6 +68,14 @@ func aispamRightMissing(b *gotgbot.Bot, chatID int64) bool {
 	return paused
 }
 
+// aispamPausedForRight reports the same and starts nothing: the settings menu asks it.
+func aispamPausedForRight(chatID int64) bool {
+	aispamRightless.mu.Lock()
+	defer aispamRightless.mu.Unlock()
+	_, paused := aispamRightless.next[chatID]
+	return paused
+}
+
 // aispamRightBack ends the pause.
 func aispamRightBack(chatID int64) {
 	aispamRightless.mu.Lock()

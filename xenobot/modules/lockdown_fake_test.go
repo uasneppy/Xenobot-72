@@ -39,6 +39,8 @@ type lockdownFake struct {
 	lmu       sync.Mutex
 	rawPerms  map[int64]string
 	chatTypes map[int64]string
+	// chatExtra holds more members of a getChat answer, as raw JSON that starts with a comma.
+	chatExtra map[int64]string
 	botJSON   map[int64]string
 	// memberRaw holds the raw getChatMember answer of a non-bot user, by (chat, user).
 	memberRaw map[[2]int64]string
@@ -58,6 +60,7 @@ func newLockdownFake() *lockdownFake {
 		staffActionFake: newStaffActionFake(),
 		rawPerms:        make(map[int64]string),
 		chatTypes:       make(map[int64]string),
+		chatExtra:       make(map[int64]string),
 		botJSON:         make(map[int64]string),
 		memberRaw:       make(map[[2]int64]string),
 	}
@@ -107,6 +110,13 @@ func (f *lockdownFake) setChatType(chatID int64, typ string) {
 	f.lmu.Lock()
 	defer f.lmu.Unlock()
 	f.chatTypes[chatID] = typ
+}
+
+// setChatExtra adds members to getChat's answer for chatID: raw JSON that starts with a comma.
+func (f *lockdownFake) setChatExtra(chatID int64, raw string) {
+	f.lmu.Lock()
+	defer f.lmu.Unlock()
+	f.chatExtra[chatID] = raw
 }
 
 // setBotMember sets the raw getChatMember answer for the bot in chatID.
@@ -217,7 +227,7 @@ func (f *lockdownFake) RequestWithContext(
 		if raw, ok := f.rawPerms[chatID]; ok {
 			answer += `,"permissions":` + raw
 		}
-		return json.RawMessage(answer + `}`), nil
+		return json.RawMessage(answer + f.chatExtra[chatID] + `}`), nil
 
 	case "getChatMember":
 		if staffParamInt(params, "user_id") != staffTestBotID {

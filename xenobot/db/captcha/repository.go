@@ -30,27 +30,32 @@ func GetCaptchaSettings(chatID int64) (*models.CaptchaSettings, error) {
 
 func GetCaptchaSettingsContext(ctx context.Context, chatID int64) (*models.CaptchaSettings, error) {
 	return cache.GetFromCacheOrLoad(ctx, cache.CacheKey("captcha_settings", chatID), cache.CacheTTLCaptchaSettings, func(ctx context.Context) (*models.CaptchaSettings, error) {
-		settings := &models.CaptchaSettings{}
-		err := db.GetRecordContext(ctx, settings, map[string]any{"chat_id": chatID})
-
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return &models.CaptchaSettings{
-				ChatID:        chatID,
-				Enabled:       false,
-				CaptchaMode:   "math",
-				Timeout:       2,
-				FailureAction: "kick",
-				MaxAttempts:   3,
-			}, nil
-		}
-
-		if err != nil {
-			log.Errorf("[Database][GetCaptchaSettings]: %v", err)
-			return nil, err
-		}
-
-		return settings, nil
+		return GetCaptchaSettingsFresh(ctx, chatID)
 	})
+}
+
+// GetCaptchaSettingsFresh is the same read without the cache. A chat without a row gets the defaults, off.
+func GetCaptchaSettingsFresh(ctx context.Context, chatID int64) (*models.CaptchaSettings, error) {
+	settings := &models.CaptchaSettings{}
+	err := db.GetRecordContext(ctx, settings, map[string]any{"chat_id": chatID})
+
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return &models.CaptchaSettings{
+			ChatID:        chatID,
+			Enabled:       false,
+			CaptchaMode:   "math",
+			Timeout:       2,
+			FailureAction: "kick",
+			MaxAttempts:   3,
+		}, nil
+	}
+
+	if err != nil {
+		log.Errorf("[Database][GetCaptchaSettings]: %v", err)
+		return nil, err
+	}
+
+	return settings, nil
 }
 
 func SetCaptchaEnabled(chatID int64, enabled bool) error {

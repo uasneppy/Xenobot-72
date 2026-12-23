@@ -58,11 +58,11 @@ func settingsKnowledgeOpen(t *testing.T, env *settingsListEnv, user gotgbot.User
 }
 
 func TestSettingsKnowledgeOffMain(t *testing.T) {
-	if len(settingsPages) != 35 {
-		t.Fatalf("len(settingsPages) = %d, want 35", len(settingsPages))
+	if len(settingsPages) != 36 {
+		t.Fatalf("len(settingsPages) = %d, want 36", len(settingsPages))
 	}
-	if settingsMainOwnerRows != 17 {
-		t.Fatalf("settingsMainOwnerRows = %d, want 17", settingsMainOwnerRows)
+	if settingsMainOwnerRows != 18 {
+		t.Fatalf("settingsMainOwnerRows = %d, want 18", settingsMainOwnerRows)
 	}
 	pg, ok := settingsPageByKey(settingsPageKnowledge)
 	if !ok || !pg.OffMain || !pg.PrivateOnly {

@@ -16,6 +16,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/antiflood"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/blacklists"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/greetings"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/locks"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
@@ -188,6 +189,10 @@ type botRight uint8
 const (
 	botRightDelete botRight = 1 << iota
 	botRightRestrict
+	botRightInvite
+
+	// botAlarmRights are the rights whose loss is told; the Protection page names a missing one of any.
+	botAlarmRights = botRightDelete | botRightRestrict
 )
 
 // botRightMarks are the marks that remember, per right, that its loss was told.
@@ -255,9 +260,17 @@ var botRightFeatures = []struct {
 	}},
 	{"bot_alarm_feature_lockdown", func(ctx context.Context, chatID int64) (botRight, error) {
 		s, err := raidSettingsLookup(ctx, chatID)
-		on := err == nil && s != nil && raidRedis() != nil && (s.JoinEnabled || s.FloodEnabled || (s.AIEnabled && raidAIConfigured()))
-		return botRightIf(on, botRightRestrict), err
+		return botRightIf(err == nil && raidRedis() != nil && raidAnyTriggerOn(s), botRightRestrict), err
 	}},
+	{"settings_prot_autoapprove", func(ctx context.Context, chatID int64) (botRight, error) {
+		s, err := greetings.LoadSettingsContext(ctx, chatID)
+		return botRightIf(err == nil && s != nil && s.ShouldAutoApprove, botRightInvite), err
+	}},
+}
+
+// raidAnyTriggerOn reports whether an automatic lockdown can start in a group with these settings.
+func raidAnyTriggerOn(s *models.ChatRaidDetection) bool {
+	return s != nil && (s.JoinEnabled || s.FloodEnabled || (s.AIEnabled && raidAIConfigured()))
 }
 
 func botRightIf(on bool, right botRight) botRight {
@@ -287,16 +300,27 @@ func botRightFeaturesOf(chatID int64, lost botRight) (names []string, used botRi
 	return names, used
 }
 
+// botRightFeatureWords joins the names of features in the reader's language.
+func botRightFeatureWords(tr *i18n.Translator, names []string) string {
+	words := make([]string, len(names))
+	for i, name := range names {
+		words[i] = settingsText(tr, name)
+	}
+	return strings.Join(words, ", ")
+}
+
 // botRightsOf returns the rights a member record of the bot gives it. In a basic group an administrator
-// has no single rights and Telegram restricts nobody, so the role stands for the right to delete.
+// has no single rights and Telegram restricts nobody, so the role stands for the rights to delete and to
+// invite.
 func botRightsOf(chatType string, m gotgbot.MergedChatMember) botRight {
 	switch {
 	case m.Status != gotgbot.ChatMemberStatusAdministrator:
 		return 0
 	case chatType == gotgbot.ChatTypeGroup:
-		return botRightDelete
+		return botRightDelete | botRightInvite
 	}
-	return botRightIf(m.CanDeleteMessages, botRightDelete) | botRightIf(m.CanRestrictMembers, botRightRestrict)
+	return botRightIf(m.CanDeleteMessages, botRightDelete) | botRightIf(m.CanRestrictMembers, botRightRestrict) |
+		botRightIf(m.CanInviteUsers, botRightInvite)
 }
 
 // botRightsNews reads the bot's own my_chat_member update and returns the post it calls for: what
@@ -312,7 +336,8 @@ func botRightsNews(b *gotgbot.Bot, u *gotgbot.ChatMemberUpdated) (post func()) {
 		return nothing
 	}
 	now, chat := u.NewChatMember.MergeChatMember(), u.Chat
-	before, after := botRightsOf(chat.Type, u.OldChatMember.MergeChatMember()), botRightsOf(chat.Type, now)
+	before := botRightsOf(chat.Type, u.OldChatMember.MergeChatMember()) & botAlarmRights
+	after := botRightsOf(chat.Type, now) & botAlarmRights
 	if before == after || now.Status == gotgbot.ChatMemberStatusLeft || now.Status == gotgbot.ChatMemberStatusKicked {
 		return nothing
 	}
@@ -358,11 +383,7 @@ func botRightsLost(b *gotgbot.Bot, chat *gotgbot.Chat, targets []botAlarmTarget,
 		key = "bot_alarm_lost_both"
 	}
 	if !sendBotAlarm(b, chat.Id, targets, key, func(tr *i18n.Translator) i18n.TranslationParams {
-		words := make([]string, len(names))
-		for i, name := range names {
-			words[i] = settingsText(tr, name)
-		}
-		return i18n.TranslationParams{"features": strings.Join(words, ", ")}
+		return i18n.TranslationParams{"features": botRightFeatureWords(tr, names)}
 	}) {
 		return
 	}
