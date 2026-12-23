@@ -30,7 +30,8 @@ off in every chat until an admin turns it on.
 | `/exportspam` | Developer team, private chat: the labelled texts of all groups as `.jsonl` | ❌ |
 
 `on`/`off` also accept `yes`/`no`. A bare `/aispam` reports status and lists the
-data sent to the model.
+data sent to the model. While the filter is on it also says when the bot cannot
+delete messages, or that checks are paused because it could not.
 
 ## What Happens To A Flagged Message
 
@@ -290,10 +291,10 @@ worked again. Any other 403 can be about one message, so it counts as a failure 
 that group alone; when such failures pause a group, the bot owner is told once until
 a check of that group has worked, and at most once a day.
 
-Without the right to delete messages the filter can do nothing. `/aispam on` and the AI spam page say so. When Telegram
+Without the right to delete messages the filter can do nothing. `/aispam`, `/aispam on` and the AI spam page say so. When Telegram
 refuses a deletion for that reason, the group is told once in 24 hours (in its log channel, else its owner in private, else
-the group), and its messages are no longer sent to the provider until the bot has the right again; it looks at most every
-10 minutes. Practice mode deletes nothing and goes on.
+the group), and the filter no longer sends its messages to the provider until the bot has the right again; it looks at most
+every 10 minutes. The raid check of new members' links, forwards and repeated texts (above) goes on: it deletes nothing. Practice mode deletes nothing and goes on.
 
 Checks run on a bounded worker queue. When the queue is full — a raid, or a
 provider brownout — checks are shed rather than queued unbounded. A shed check

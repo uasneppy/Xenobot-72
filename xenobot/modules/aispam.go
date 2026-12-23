@@ -1370,6 +1370,9 @@ func (m moduleStruct) aispam(c *helpers.CommandContext) error {
 		}
 		status := aispamStatusText(c.Tr, settings.Mode(), aispamPicturesOn(context.Background(), c.Chat.Id),
 			aispamPracticeLog(context.Background(), c.Chat.Id), aispamOnlyRiskyOn(c.Chat.Id))
+		if settings.Mode() == aispam.ModeOn && aispamConfigured() {
+			status += aispamRightLine(c)
+		}
 		return aispamReply(c, status)
 	}
 
@@ -1389,9 +1392,8 @@ func (m moduleStruct) aispam(c *helpers.CommandContext) error {
 		result = applyAISpamEnabled(applyCtx, c.Chat.Id, want)
 	}
 	text, _ := c.Tr.GetString(result.Key)
-	if want && !practice && result.Outcome == aispamApplied && deletionReadBotRight(applyCtx, c.Bot, c.Chat.Id,
-		settingsDelHereTimeout, c.Chat.Type != "group") == deletionRightCannot {
-		text += "\n\n" + settingsText(c.Tr, "aispam_no_right")
+	if want && !practice && result.Outcome == aispamApplied {
+		text += aispamRightLine(c)
 	}
 	if replyErr := aispamReply(c, text); replyErr != nil {
 		return replyErr

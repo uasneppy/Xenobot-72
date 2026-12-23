@@ -4809,7 +4809,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   stored as source `aispam_doubt` with `practice` true, so no history, `/why` or count of actions has it, and asked about in the log
   channel with **Spam** (the `right` action: mark, then delete as the presser's) and **Fine** (`good`), once per item and
   `aispamDoubtsPerDay` (10) a day of the group's clock; without Redis nobody is asked, nor about a message another rule took
-  meanwhile (`aispamTaken`, `updateTakenFlag`). It never counts as a raid verdict (`TestAISpamDoubt*`). **No delete right** (`aispam_right.go`): `/aispam on` says so. A refused delete that a live read
+  meanwhile (`aispamTaken`, `updateTakenFlag`). It never counts as a raid verdict (`TestAISpamDoubt*`). **No delete right** (`aispam_right.go`): `/aispam` and `/aispam on` say so, or that checks are paused (`aispamRightLine`). A refused delete that a live read
   (`deletionReadBotRight`) confirms raises `bot_alarm_aispam` once in 24 h and pauses the group's checks on this replica in mode On
   (texts, and pictures for the picture switch; the raid checks go on), until `botRightsNews` or a look every `aispamRightEvery`
   (10 min) finds the right back (`TestAISpamWithoutTheDeleteRight`). **Trust this member** (the `trust` action) needs an overturned

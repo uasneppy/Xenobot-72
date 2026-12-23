@@ -196,8 +196,8 @@ func TestAISpamPictureWithoutTheDeleteRight(t *testing.T) {
 	}
 }
 
-// TestAISpamOnSaysTheRightIsMissing: turning the filter on answers that nothing can be deleted, and practice,
-// which deletes nothing, does not.
+// TestAISpamOnSaysTheRightIsMissing: turning the filter on answers that nothing can be deleted, and so does its
+// status; practice, which deletes nothing, does not.
 func TestAISpamOnSaysTheRightIsMissing(t *testing.T) {
 	const line = "I cannot delete messages here, so spam will stay."
 	e := newRightEnv(t)
@@ -223,6 +223,32 @@ func TestAISpamOnSaysTheRightIsMissing(t *testing.T) {
 		if got := say(text); strings.Contains(got, line) {
 			t.Errorf("%s: %q", text, got)
 		}
+	}
+	if got := say("/aispam"); strings.Contains(got, line) {
+		t.Errorf("a status while the filter is off: %q", got)
+	}
+
+	// The status says it too, and that the checks are paused once a deletion was refused.
+	const paused = "The AI spam filter is paused, because I had no right to delete messages."
+	say("/aispam on")
+	if got := say("/aispam"); !strings.Contains(got, "The AI spam filter is <b>on</b>") || !strings.Contains(got, line) || strings.Contains(got, paused) {
+		t.Errorf("status without the right: %q", got)
+	}
+	e.write(t, "easy money for all, write me")
+	if got := say("/aispam"); !strings.Contains(got, paused) || strings.Contains(got, line) {
+		t.Errorf("status while the checks are paused: %q", got)
+	}
+	e.failMethod("getChatMember", errors.New("connection reset"))
+	if got := say("/aispam"); !strings.Contains(got, paused) {
+		t.Errorf("paused, and the right cannot be read: %q", got)
+	}
+	e.failMethod("getChatMember", nil)
+	e.botMay(true)
+	if got := say("/aispam"); strings.Contains(got, paused) || strings.Contains(got, line) {
+		t.Errorf("status with the right back: %q", got)
+	}
+	if !e.write(t, "easy money for all, write me") {
+		t.Error("the status says the filter is on while its checks are paused")
 	}
 	e.failMethod("getChatMember", errors.New("connection reset"))
 	if got := say("/aispam on"); strings.Contains(got, line) {
