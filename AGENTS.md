@@ -4962,11 +4962,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   rate limit or an outage left (or all, when nothing went) goes back and keeps the button; a list that cannot be read changes
   nothing. A card's Kick and Ban then delete the message (`reportRemove`) if presser and bot may delete.
   Whatever the bot deletes on purpose is marked as taken before the delete (`chatMarkModerated`, in `modRemove`,
-  `modDeleteMany`, `modDeleteForAdmin` and the purge: nobody is asked about it, whatever Telegram answers) and leaves the AI's
-  memory only once it is gone, deleted or "not found" (`modRemoval.gone`; not when it is too old, nor at a 429 or a 5xx),
-  through `chatForgetModerated(chat, ids...)`, bounded and best effort (a flood is punished first). A new deleting command or
-  rule goes through one of these (`modDeleteForAdmin` also drops the message from its sender's last 50). The Commands and
-  service message rules do not. Tests: `TestDeletedByAnAdmin`, `TestAISpamDoubtOfAFloodBurst`, `TestRuleKeepsWhatItCouldNotDelete`,
+  `modDeleteMany`, `modDeleteForAdmin`, the purge and, for a late edit, `deletionAct`: nobody is asked about it, whatever
+  Telegram answers) and leaves the AI's memory only once it is gone, deleted or "not found" (`modRemoval.gone`; not when it is
+  too old, nor at a 429 or a 5xx), through `chatForgetModerated(chat, ids...)`, bounded and best effort (a flood is punished
+  first). A new deleting command or rule goes through one of these (`modDeleteForAdmin` also drops the message from its
+  sender's last 50). The Commands and service message rules do not. Tests: `TestDeletedByAnAdmin`,
+  `TestAISpamDoubtOfAFloodBurst`, `TestAISpamDoubtOfALateEdit`, `TestRuleKeepsWhatItCouldNotDelete`,
   `TestLastMessagesRemembered`, `TestBanThenCleanUp`, `TestBanReplyWipeButton`, `TestWipePress*`,
   `TestReportCardBanRemovesTheMessage`, `TestForgetModeratedMessages`, `TestDeleting*Forget`.
 - `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist, the AI spam filter, the repeat rule and

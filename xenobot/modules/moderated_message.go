@@ -149,7 +149,8 @@ func chatModeratedKey(chatID, messageID int64) string {
 
 // chatMarkModerated writes the markers of messages the bot is about to delete on purpose, whether or not the
 // delete then succeeds. Every such deletion comes through one of modRemove, modDeleteMany, modDeleteForAdmin,
-// purgeMsgsConcurrent and memberReqDeleteMessage, which call it. It is best effort and Redis only: without a
+// purgeMsgsConcurrent, memberReqDeleteMessage and deletionAct (a late edit), which call it; a self-destruct,
+// which comes a minute after its message at the earliest, does not. It is best effort and Redis only: without a
 // client nothing is written, because no reader of the markers runs without one. A failed write is logged by
 // IDs and the error class.
 func chatMarkModerated(chatID int64, messageIDs ...int64) {

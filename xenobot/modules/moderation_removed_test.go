@@ -20,7 +20,9 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/antiflood"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 )
 
 // deleteAnswer answers every deletion that names messageID with err.
@@ -175,6 +177,50 @@ func TestAISpamDoubtOfAFloodBurst(t *testing.T) {
 			waitAISpamChecks()
 			if rows := e.doubts(t); len(rows) != 0 {
 				t.Errorf("asked about %d deleted messages: %+v", len(rows), rows)
+			}
+		})
+	}
+}
+
+// TestAISpamDoubtOfALateEdit: the Deletion page's rule for late edits deletes a message while the provider is
+// still being asked about the edit, and nobody is asked whether it is spam.
+func TestAISpamDoubtOfALateEdit(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		t.Run(fmt.Sprint("late ", late), func(t *testing.T) {
+			e := newReviewEnv(t)
+			e.mode(t, aispam.ModeOn)
+			withFastDeletionPacer(t)
+			deletionCleanup(t, e.chat.Id)
+			LoadMemberDeletion(e.dispatcher)
+			if err := deletion.SetRule(t.Context(), e.chat.Id, deletion.KindMemberEdited, 60); err != nil {
+				t.Fatal(err)
+			}
+			cache.LoadAdminCache(e.bot, e.chat.Id)
+			t.Cleanup(deletionInline.wait)
+			release := make(chan struct{})
+			withAISpamJevServer(t, func(w http.ResponseWriter, _ *http.Request) {
+				<-release
+				_, _ = fmt.Fprint(w, aispamDecisionBody(0.7, "scam"))
+			})
+			e.nextID++
+			now := time.Now().Unix()
+			msg := gotgbot.Message{
+				MessageId: e.nextID, Chat: e.chat, From: &e.member, Date: now - 300, EditDate: now - 280,
+				Text: "the best prices are at t.me/somewhere today",
+			}
+			deleted, asked := 0, 1
+			if late {
+				msg.EditDate, deleted, asked = now, 1, 0
+			}
+			aispamProcessRawUpdate(t, e.dispatcher, e.bot, &gotgbot.Update{UpdateId: uniqueLinkOwnerID(), EditedMessage: &msg})
+			deletionInline.wait()
+			close(release)
+			waitAISpamChecks()
+			if got := len(e.callsTo("deleteMessage", e.chat.Id)); got != deleted {
+				t.Fatalf("%d messages were deleted, want %d", got, deleted)
+			}
+			if rows := e.doubts(t); len(rows) != asked {
+				t.Errorf("asked about the message %d times, want %d", len(rows), asked)
 			}
 		})
 	}
