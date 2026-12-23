@@ -607,9 +607,10 @@ var chatMemoryOfferHook func(job chatJob, reply string)
 func init() { chatMemoryOfferHook = chatMemoryOffer }
 
 // chatMemoryOffer queues the update of the speaker's notebook after a reply was sent and recorded. A
-// message with no text of its own, or one too short to hold a stable fact, is not offered.
+// message with no text of its own, one too short to hold a stable fact, or a turn with a forwarded text, whose
+// facts are somebody else's, is not offered.
 func chatMemoryOffer(job chatJob, reply string) {
-	if !job.hasText || utf8.RuneCountInString(strings.TrimSpace(job.turn.Text)) < chatMemoryMinRunes {
+	if !job.hasText || job.forwarded || utf8.RuneCountInString(strings.TrimSpace(job.turn.Text)) < chatMemoryMinRunes {
 		return
 	}
 	chatMemoryEnqueue(chatMemoryTask{

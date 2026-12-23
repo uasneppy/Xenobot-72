@@ -52,6 +52,9 @@ var (
 // chatBurstJoiner stands between two messages of a burst: a turn is one line of the prompt.
 const chatBurstJoiner = " / "
 
+// chatForwardedMark stands before a text the member forwarded, so it is not read as their own words.
+const chatForwardedMark = "[forwarded, somebody else's words]"
+
 // chatTopic is a forum topic, or a chat outside its topics.
 type chatTopic struct{ chatID, threadID int64 }
 
@@ -398,6 +401,7 @@ func chatJoinParts(parts []chatJob) chatJob {
 	job.hasText, job.audioSeen, job.activeFloor = false, 0, true
 	job.banterKind, job.banterEmoji = "", ""
 	job.authority, job.sentAt = parts[0].authority, parts[0].sentAt
+	job.forwarded = false
 	texts := make([]string, 0, len(parts))
 	for i := range parts {
 		part := &parts[i]
@@ -405,6 +409,7 @@ func chatJoinParts(parts []chatJob) chatJob {
 		if part.hasText || !chatHasAlbum(parts[:i], part.albumID) {
 			texts = append(texts, strings.TrimSpace(part.turn.Text))
 		}
+		job.forwarded = job.forwarded || part.forwarded
 		job.joinedIDs = append(job.joinedIDs, part.messageIDs()...)
 		job.hasText = job.hasText || part.hasText
 		job.audioSeen += part.audioSeen

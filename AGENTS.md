@@ -744,7 +744,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   message to the bot, or follow-on talk, opens a burst for its member and topic (2 s after each message, at most 6 s and 5 messages, an
   album being one); their next messages join it unless they reply to somebody else (a channel's post is nobody) or a watcher is
   removing them (`passed` keeps those of the last second, because updates are handled side by side), and one job answers the joined text,
-  the longest message cut first (`chatFitTexts`). `joinedIDs` carries the earlier IDs to transcript, `/aiforget`, recall and notes. One
+  the longest message cut first (`chatFitTexts`). A text the member forwarded is marked (`chatForwardedMark`), and its turn gets no directive trust and writes no notes
+  (`TestChatForwardedIsNotTheSpeaker`). `joinedIDs` carries the earlier IDs to transcript, `/aiforget`, recall and notes. One
   job per topic runs at a time and up to 4 wait without a worker, one for each member; a job inside the cooldown is a burst again, with
   no limit of messages, until it ends; `/ask` skips the burst only. New state goes under
   `chatIntake.mu`, is counted in `chatJobs` and dropped by `chatIntakeDrop`. Tests set `chatBurstWait` 0 through `withChatRuntime`

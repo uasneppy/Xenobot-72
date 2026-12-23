@@ -128,8 +128,10 @@ type chatJob struct {
 	speakerTrusted bool
 	// aside marks a message that replies to somebody else, which never joins the member's other messages.
 	aside bool
-	// albumID is the media group of the message.
-	albumID string
+	// albumID is the media group of the message; forwarded marks a turn that holds a forwarded text, which gets no
+	// directive trust and writes no notes about the member.
+	albumID   string
+	forwarded bool
 	// waited marks a job that stood in the intake (a burst, a cooldown, a busy topic), so the worker checks that
 	// conversations are still on; cooldownTries counts the cooldowns it waited out.
 	waited        bool
@@ -515,7 +517,7 @@ func chatTurnShown(turnIDs []int64, messageID int64) bool {
 func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job *chatJob) (string, string, chatRequest, bool, bool) {
 	// Directive trust is judged here, after the cooldown and the budgets, so where everyone may talk a
 	// flood of messages never becomes a flood of lookups.
-	job.speakerTrusted = chatSpeakerTrusted(ctx, job.bot, job.chatID, job.userID, job.authority)
+	job.speakerTrusted = !job.forwarded && chatSpeakerTrusted(ctx, job.bot, job.chatID, job.userID, job.authority)
 
 	memories := chatMemoriesOn(ctx, job.chatID)
 	if memories {

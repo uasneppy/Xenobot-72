@@ -428,6 +428,10 @@ func chatJobOf(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, provider stri
 	if !hasText {
 		text = chatMediaLabel(msg)
 	}
+	forwarded := chatForwardsOthers(msg, userID)
+	if forwarded && text != "" {
+		text = chatForwardedMark + " " + text
+	}
 	banterKind := showsUpBanterKindOf(b, msg)
 	banterEmoji := ""
 	if banterKind == showsUpBanterSticker && msg.Sticker != nil {
@@ -447,6 +451,7 @@ func chatJobOf(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, provider stri
 		banterEmoji: banterEmoji,
 		aside:       chatReplyTargetsSomebodyElse(msg, b.Id, userID),
 		albumID:     msg.MediaGroupId,
+		forwarded:   forwarded,
 		turn: chatprompt.Turn{
 			Name: msg.From.FirstName,
 			Text: text,
@@ -460,6 +465,15 @@ func chatJobOf(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, provider stri
 		chatPopulateExternalQuote(&job, msg)
 	}
 	return job
+}
+
+// chatForwardsOthers reports whether the message forwards anything but its sender's own words.
+func chatForwardsOthers(msg *gotgbot.Message, userID int64) bool {
+	if msg.ForwardOrigin == nil {
+		return false
+	}
+	author := msg.ForwardOrigin.MergeMessageOrigin().SenderUser
+	return author == nil || author.Id != userID
 }
 
 // chatPopulateQuotedPart adds the piece of the quoted message the speaker selected. A quote the server added by
