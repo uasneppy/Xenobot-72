@@ -208,14 +208,14 @@ button_rules_default: "नियम"
 antiflood_help_msg: "क्या आप जानते हैं कि कभी-कभी लोग जुड़ते हैं, 100 संदेश भेजते हैं, और आपकी चैट को बर्बाद कर देते हैं? Antiflood के साथ, अब ऐसा नहीं होगा!
 
 
-  Antiflood आपको उन उपयोगकर्ताओं पर कार्रवाई करने की अनुमति देता है जो एक के बाद एक x संदेश भेजते हैं। कार्रवाई हैं: ban/kick/mute
+  Antiflood आपको उन उपयोगकर्ताओं पर कार्रवाई करने की अनुमति देता है जो बहुत तेज़ी से बहुत सारे संदेश भेजते हैं। मैं एक व्यक्ति के संदेश दो तरह से गिनता हूँ: एक मिनट में लगातार सीमा से ज़्यादा, या 20 सेकंड में सीमा के दोगुने से ज़्यादा, चाहे बीच में कोई और भी लिख रहा हो। एक एल्बम एक संदेश गिना जाता है। कार्रवाई हैं: ban/kick/mute
 
 
   *एडमिन कमांड*:
 
   × /flood: वर्तमान antiflood सेटिंग्स प्राप्त करें।
 
-  × /setflood `<number/off/no>`: संदेशों की संख्या सेट करें जिसके बाद उपयोगकर्ता पर कार्रवाई की जाएगी। अक्षम करने के लिए '0', 'off', या 'no' सेट करें।
+  × /setflood `<number/off/no>`: संदेशों की सीमा सेट करें, 3 से 100 तक। अक्षम करने के लिए '0', 'off', या 'no' सेट करें।
 
   × /setfloodmode `<action type>`: चुनें कि flooding करने वाले उपयोगकर्ता पर कौन सी कार्रवाई की जाए। विकल्प: ban/kick/mute
 
@@ -1894,7 +1894,7 @@ eventmsg_action_warn: "चेतावनी दी गई"
 eventmsg_action_mute: "म्यूट किया गया"
 eventmsg_action_kick: "किक किया गया"
 eventmsg_action_ban: "बैन किया गया"
-eventmsg_reason_flood: "लगातार बहुत सारे संदेश भेजना"
+eventmsg_reason_flood: "कम समय में बहुत सारे संदेश भेजना"
 eventmsg_action_delete: "हटाया गया"
 eventmsg_reason_captcha: "समय पर कैप्चा पूरा नहीं किया"
 eventmsg_reason_aispam: "संदेश स्पैम जैसा लगा"
@@ -2798,6 +2798,7 @@ settings_antiflood_action: "कार्रवाई: <b>{action}</b>"
 settings_antiflood_action_note: "यह कार्रवाई मेन्यू से सेट नहीं की जा सकती। इसे बदलने के लिए नीचे का कोई बटन चुनें।"
 settings_antiflood_delete: "फ्लड संदेश हटाएँ: {state}"
 settings_antiflood_limit: "संदेश सीमा: <b>{n}</b>"
+settings_antiflood_rule: "एक मिनट में लगातार {n} से ज़्यादा संदेश, या 20 सेकंड में {m} से ज़्यादा संदेश आने पर मैं कार्रवाई करता हूँ, चाहे बीच में कोई और भी लिख रहा हो।"
 settings_antiflood_off: "एंटीफ्लड <b>बंद</b> है। चालू करने के लिए सीमा सेट करें।"
 settings_btn_antiflood_delete: "फ्लड संदेश हटाएँ: {state}"
 settings_btn_captcha_toggle: "कैप्चा: {state}"
@@ -3028,7 +3029,7 @@ settings_msg_ev_blacklist: "ब्लैकलिस्ट"
 settings_msg_ev_fwdblock: "ब्लॉक स्रोत"
 settings_msg_desc_warn: "<code>/warn</code>, <code>/dwarn</code> और <code>/swarn</code> के बाद, और जब ब्लैकलिस्ट या ब्लॉक स्रोत चेतावनी देता है, भेजा जाता है।"
 settings_msg_desc_warnlimit: "जब कोई सदस्य चेतावनी सीमा तक पहुँचता है और मैं उसे म्यूट, किक या बैन करता हूँ, भेजा जाता है (<code>/setwarnmode</code>)।"
-settings_msg_desc_flood: "जब एंटीफ्लड किसी को लगातार बहुत सारे संदेश भेजने पर म्यूट, किक या बैन करता है, भेजा जाता है।"
+settings_msg_desc_flood: "जब एंटीफ्लड किसी को कम समय में बहुत सारे संदेश भेजने पर म्यूट, किक या बैन करता है, भेजा जाता है।"
 settings_msg_desc_blacklist: "जब ब्लैकलिस्ट का कोई शब्द किसी को म्यूट, किक या बैन करवाता है, भेजा जाता है।"
 settings_msg_desc_fwdblock: "जब ब्लॉक स्रोत से फ़ॉरवर्ड किसी को म्यूट, किक या बैन करवाता है, भेजा जाता है। स्रोत का नाम वहीं आता है जहाँ आपके अपने टेक्स्ट में <code>{bannedsource}</code> है।"
 settings_msg_ev_fwddelete: "फ़ॉरवर्ड हटाया"

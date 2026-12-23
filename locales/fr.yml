@@ -161,7 +161,7 @@ eventmsg_action_warn: "averti"
 eventmsg_action_mute: "rendu muet"
 eventmsg_action_kick: "expulsé"
 eventmsg_action_ban: "banni"
-eventmsg_reason_flood: "trop de messages envoyés d'affilée"
+eventmsg_reason_flood: "trop de messages envoyés en peu de temps"
 eventmsg_action_delete: "supprimé"
 eventmsg_reason_captcha: "n'a pas terminé le captcha à temps"
 eventmsg_reason_aispam: "le message ressemblait à du spam"
@@ -1604,15 +1604,16 @@ antiflood_help_msg: |
   Vous savez comment parfois, des gens rejoignent, envoient 100 messages, et ruinent
   votre chat ? Avec antiflood, ça n'arrive plus !
 
-  Antiflood vous permet d'agir sur les utilisateurs qui envoient plus de x messages
-  d'affilée. Actions : ban/kick/mute
+  Antiflood vous permet d'agir sur les utilisateurs qui envoient trop de messages trop vite.
+  Je compte les messages d'une personne de deux façons : plus que la limite d'affilée en une minute,
+  ou plus du double de la limite en 20 secondes, même si d'autres écrivent entre-temps. Un album compte pour un message.
+  Actions : ban/kick/mute
 
   *Commandes Admin* :
 
   × /flood : Obtenir les paramètres antiflood actuels.
 
-  × /setflood `<nombre/off/no>` : Définir le nombre de messages après lequel agir
-  sur un utilisateur. Mettez '0', 'off', ou 'no' pour désactiver.
+  × /setflood `<nombre/off/no>` : Définir la limite de messages, de 3 à 100. Mettez '0', 'off', ou 'no' pour désactiver.
 
   × /setfloodmode `<type d'action>` : Choisir l'action à prendre sur un utilisateur qui a
   floodé. Options : ban/kick/mute
@@ -3030,6 +3031,7 @@ settings_antiflood_action: "Action : <b>{action}</b>"
 settings_antiflood_action_note: "Cette action ne peut pas être définie depuis le menu. Choisissez l'un des boutons ci-dessous pour la remplacer."
 settings_antiflood_delete: "Supprimer les messages de flood : {state}"
 settings_antiflood_limit: "Limite de messages : <b>{n}</b>"
+settings_antiflood_rule: "J'agis au-delà de {n} messages d'affilée en une minute, ou de {m} en 20 secondes, même si d'autres écrivent entre-temps."
 settings_antiflood_off: "L'antiflood est <b>désactivé</b>. Définissez une limite pour l'activer."
 settings_btn_antiflood_delete: "Suppr. les messages de flood : {state}"
 settings_btn_captcha_toggle: "Captcha : {state}"
@@ -3260,7 +3262,7 @@ settings_msg_ev_blacklist: "Liste noire"
 settings_msg_ev_fwdblock: "Source bloquée"
 settings_msg_desc_warn: "Publié après <code>/warn</code>, <code>/dwarn</code> et <code>/swarn</code>, et quand la liste noire ou une source bloquée donne un avertissement."
 settings_msg_desc_warnlimit: "Publié quand un membre atteint la limite d'avertissements et que je le rends muet, l'expulse ou le bannis (<code>/setwarnmode</code>)."
-settings_msg_desc_flood: "Publié quand l'antiflood rend muet, expulse ou bannit quelqu'un qui envoie trop de messages d'affilée."
+settings_msg_desc_flood: "Publié quand l'antiflood rend muet, expulse ou bannit quelqu'un qui envoie trop de messages en peu de temps."
 settings_msg_desc_blacklist: "Publié quand un mot de la liste noire vaut à quelqu'un d'être rendu muet, expulsé ou banni."
 settings_msg_desc_fwdblock: "Publié quand un transfert depuis une source bloquée vaut à quelqu'un d'être rendu muet, expulsé ou banni. Il nomme la source seulement là où votre propre texte contient <code>{bannedsource}</code>."
 settings_msg_ev_fwddelete: "Transfert supprimé"

@@ -101,6 +101,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_opt_tban":                {14, 18},
 	"settings_opt_tmute":               {14, 18},
 	"settings_antiflood_limit":         {36, 50},
+	"settings_antiflood_rule":          {130, 182},
 	"settings_antiflood_off":           {70, 98},
 	"settings_antiflood_action":        {36, 50},
 	"settings_antiflood_delete":        {40, 56},

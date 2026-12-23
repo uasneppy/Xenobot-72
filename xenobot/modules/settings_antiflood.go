@@ -188,7 +188,8 @@ func settingsFloodPageActionWord(tr *i18n.Translator, s *models.AntifloodSetting
 	return settingsFloodActionWord(tr, s.Action)
 }
 
-// renderSettingsAntiflood draws the Antiflood page: the limit (or the off line), the action
+// renderSettingsAntiflood draws the Antiflood page: the limit and what counts as a flood under it (or
+// the off line), the action
 // with a note when it cannot be set from the menu, the delete switch, and the controls: the
 // stepper, the choice of a plain action, the timed row, the delete switch and the navigation
 // row (widths 5, 3, 2, 1 and 2). A plain action is marked in the choice row, an effective timed
@@ -198,7 +199,9 @@ func renderSettingsAntiflood(v settingsView, s *models.AntifloodSettings, notice
 	if s.Limit == 0 {
 		body = append(body, settingsText(v.Tr, "settings_antiflood_off"))
 	} else {
-		body = append(body, settingsText(v.Tr, "settings_antiflood_limit", i18n.TranslationParams{"n": s.Limit}))
+		body = append(body,
+			settingsText(v.Tr, "settings_antiflood_limit", i18n.TranslationParams{"n": s.Limit}),
+			settingsText(v.Tr, "settings_antiflood_rule", i18n.TranslationParams{"n": s.Limit, "m": floodBusyFactor * s.Limit}))
 	}
 	body = append(body, settingsText(v.Tr, "settings_antiflood_action", i18n.TranslationParams{
 		"action": settingsFloodPageActionWord(v.Tr, s),

@@ -96,16 +96,17 @@ antiflood_help_msg: |
   obrolan Anda? Dengan antiflood, itu tidak terjadi lagi!
 
 
-  Antiflood memungkinkan Anda mengambil tindakan pada pengguna yang mengirim lebih dari x pesan secara
-  berurutan. Tindakan adalah: ban/kick/mute
+  Antiflood memungkinkan Anda mengambil tindakan pada pengguna yang mengirim terlalu banyak pesan terlalu cepat.
+  Saya menghitung pesan satu orang dengan dua cara: lebih dari batas berturut-turut dalam satu menit,
+  atau lebih dari dua kali batas dalam 20 detik, meskipun orang lain juga menulis. Satu album dihitung satu pesan.
+  Tindakan adalah: ban/kick/mute
 
 
   *Perintah Admin*:
 
   × /flood: Dapatkan pengaturan antiflood saat ini.
 
-  × /setflood `<number/off/no>`: Atur jumlah pesan setelah itu untuk mengambil tindakan
-  pada pengguna. Atur ke '0', 'off', atau 'no' untuk menonaktifkan.
+  × /setflood `<number/off/no>`: Atur batas pesan, dari 3 sampai 100. Atur ke '0', 'off', atau 'no' untuk menonaktifkan.
 
   × /setfloodmode `<action type>`: Pilih tindakan mana yang akan diambil pada pengguna yang telah
   melakukan flooding. Opsi: ban/kick/mute
@@ -1002,7 +1003,7 @@ eventmsg_action_warn: "diperingatkan"
 eventmsg_action_mute: "dibisukan"
 eventmsg_action_kick: "ditendang"
 eventmsg_action_ban: "diblokir"
-eventmsg_reason_flood: "mengirim terlalu banyak pesan berturut-turut"
+eventmsg_reason_flood: "mengirim terlalu banyak pesan dalam waktu singkat"
 eventmsg_action_delete: "dihapus"
 eventmsg_reason_captcha: "tidak menyelesaikan captcha tepat waktu"
 eventmsg_reason_aispam: "pesan itu tampak seperti spam"
@@ -3086,6 +3087,7 @@ settings_antiflood_action: "Tindakan: <b>{action}</b>"
 settings_antiflood_action_note: "Tindakan ini tidak bisa diatur dari menu. Pilih salah satu tombol di bawah untuk menggantinya."
 settings_antiflood_delete: "Hapus pesan flood: {state}"
 settings_antiflood_limit: "Batas pesan: <b>{n}</b>"
+settings_antiflood_rule: "Saya bertindak jika seseorang mengirim lebih dari {n} pesan berturut-turut dalam satu menit, atau lebih dari {m} dalam 20 detik, meskipun orang lain juga menulis."
 settings_antiflood_off: "Antiflood <b>mati</b>. Atur batas untuk menyalakannya."
 settings_btn_antiflood_delete: "Hapus pesan flood: {state}"
 settings_btn_captcha_toggle: "Captcha: {state}"
@@ -3316,7 +3318,7 @@ settings_msg_ev_blacklist: "Daftar hitam"
 settings_msg_ev_fwdblock: "Sumber diblokir"
 settings_msg_desc_warn: "Dikirim setelah <code>/warn</code>, <code>/dwarn</code>, dan <code>/swarn</code>, serta saat daftar hitam atau sumber diblokir memberi peringatan."
 settings_msg_desc_warnlimit: "Dikirim saat anggota mencapai batas peringatan dan saya membisukan, mengeluarkan, atau memban mereka (<code>/setwarnmode</code>)."
-settings_msg_desc_flood: "Dikirim saat antiflood membisukan, mengeluarkan, atau memban seseorang karena mengirim terlalu banyak pesan berturut-turut."
+settings_msg_desc_flood: "Dikirim saat antiflood membisukan, mengeluarkan, atau memban seseorang karena mengirim terlalu banyak pesan dalam waktu singkat."
 settings_msg_desc_blacklist: "Dikirim saat kata di daftar hitam membuat seseorang dibisukan, dikeluarkan, atau diban."
 settings_msg_desc_fwdblock: "Dikirim saat pesan terusan dari sumber diblokir membuat seseorang dibisukan, dikeluarkan, atau diban. Sumbernya disebut hanya di tempat teks Anda sendiri memuat <code>{bannedsource}</code>."
 settings_msg_ev_fwddelete: "Terusan dihapus"
