@@ -199,10 +199,10 @@ while building. Each can be reversed on its own.
 | **Right**, **Spam** and **Not spam** also teach the group: that text is removed, or left alone, next time | One press should be enough | The opposite press on a later message, or 90 days |
 | What the bot deletes also leaves the message log, the transcript, the recall memory and the topic's summary | A deleted insult came back in an AI answer | Summaries rarely survive in a group where messages delete themselves |
 | Up to 50 message IDs per person are kept for 47 hours, for the button after a ban | A bot cannot look up what a person wrote, so it has to remember the numbers. No text is kept | Nothing is deleted without the press |
-| Every answer of the companion waits about 2 seconds, so quick messages get one answer | Three lines used to get three answers | The times are in `chat_intake.go` |
+| An answer to a mention or a reply waits about 2 seconds, so quick messages get one answer. `/ask` does not wait | Three lines used to get three answers | The times are in `chat_intake.go` |
 | A note a person asked for (📌) can only be removed by that person | They asked for it | `/memories` |
 | **Quiet** drops daily lines, birthdays and welcome-backs that fall in it; follow-ups wait up to 3 days | Catching up all at once would be louder than the quiet was worth | A birthday can be missed |
-| 👎 deletes the bot's own line when the person it answered, or an admin, presses it | It is the shortest way to say "not that" | Commands' answers, verdicts and translations stay |
+| 👎 deletes the bot's own line when the person it answered, or an admin, presses it | It is the shortest way to say "not that" | Briefs, verdicts, polls, translations and the answers of `/remember` and `/quiet` stay |
 
 ### Filters and blocked words (57)
 
@@ -214,6 +214,8 @@ while building. Each can be reversed on its own.
 - "casino" does not match "casino's", and "argent" does not match "l'argent". A star at that edge catches them.
 - A link is read like text: `casino` matches casino-bonus.com, and supercasino.com needs `*casino*`.
 - A poll option or a checklist task that a member adds later is not read: deleting Telegram's notice would not remove it.
+- A **Not spam** or `/spam` given before this change does not count for a message with a link button, a checklist or a
+  contact any more, because more of the message is read now. Give it again when it matters.
 - A 401 or 402 from the text provider pauses every group for 5 minutes and tells the bot owner. A 403 counts as that one
   group's failure, because one message can cause it.
 
@@ -221,8 +223,8 @@ while building. Each can be reversed on its own.
 
 - **Kick** and **Ban** on a report card also delete the reported message, when the admin may delete messages.
 - After `/purge` the button can still count messages that are already gone. Pressing it is harmless.
-- A lost right is told to the log channel, else to the owner in private, else to the group. In a basic group nothing is
-  said.
+- A lost right is told to the log channel, else to the owner in private, else to the group. In a basic group only the
+  loss of the admin role is told.
 - The result of **Ban recent joiners** on a card in the group shows numbers and no names.
 
 ### The AI's decisions (58)
