@@ -18,7 +18,9 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -38,6 +40,7 @@ const (
 	maxRetryWait = 2 * time.Second
 
 	maxResponseBytes = 1 << 20
+	maxErrorBytes    = 1 << 16
 	maxModelLen      = 64
 )
 
@@ -197,6 +200,8 @@ func questionsFor(state any) map[string]Question {
 type HTTPError struct {
 	Status     int
 	retryAfter time.Duration
+	// account is set when the answer's error type names the key, the bill or the account's credit.
+	account bool
 }
 
 func (e *HTTPError) Error() string {
@@ -204,13 +209,51 @@ func (e *HTTPError) Error() string {
 }
 
 // KeyRejected reports an answer about the key or its account and not about the request: every other
-// request gets the same.
+// request gets the same. A 403 is one only when its error type says so, because it can also be about
+// the one message.
 func (e *HTTPError) KeyRejected() bool {
-	return e.Status == http.StatusUnauthorized || e.Status == http.StatusPaymentRequired || e.Status == http.StatusForbidden
+	return e.Status == http.StatusUnauthorized || e.Status == http.StatusPaymentRequired || e.account
 }
 
 func (e *HTTPError) retryable() bool {
-	return e.Status == http.StatusTooManyRequests || e.Status >= 500
+	return !e.KeyRejected() && (e.Status == http.StatusTooManyRequests || e.Status >= 500)
+}
+
+// accountWords are the parts of an error type or code that name the key or billing.
+var accountWords = []string{"api_key", "authentication", "billing", "payment_required", "insufficient_quota"}
+
+// namesAccount reads the error type and code of a 4xx answer, in the common shapes {"error":{"type","code"}},
+// {"error":"code"} and {"type","code"}. A sentence is never read: it can quote the request.
+func namesAccount(status int, body io.Reader) bool {
+	if status < 400 || status > 499 {
+		return false
+	}
+	type named struct {
+		Type any `json:"type"`
+		Code any `json:"code"`
+	}
+	var answer struct {
+		named
+		Error json.RawMessage `json:"error"`
+	}
+	if json.NewDecoder(io.LimitReader(body, maxErrorBytes)).Decode(&answer) != nil {
+		return false
+	}
+	var inner named
+	if json.Unmarshal(answer.Error, &inner) != nil {
+		var code string
+		_ = json.Unmarshal(answer.Error, &code)
+		inner.Code = code
+	}
+	for _, value := range []any{answer.Type, answer.Code, inner.Type, inner.Code} {
+		text, _ := value.(string)
+		if !strings.ContainsAny(text, " \t\n") && slices.ContainsFunc(accountWords, func(word string) bool {
+			return strings.Contains(strings.ToLower(text), word)
+		}) {
+			return true
+		}
+	}
+	return false
 }
 
 // Client calls TypeSafe. Endpoint and Model default to DefaultEndpoint and
@@ -310,6 +353,7 @@ func (c Client) post(ctx context.Context, state any) (*Verdict, error) {
 		return nil, &HTTPError{
 			Status:     resp.StatusCode,
 			retryAfter: parseRetryAfter(resp.Header.Get("Retry-After")),
+			account:    namesAccount(resp.StatusCode, resp.Body),
 		}
 	}
 

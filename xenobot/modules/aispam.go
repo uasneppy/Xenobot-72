@@ -539,8 +539,7 @@ func processAISpam(task aispamTask) {
 			"error":      err,
 		}).Warn("[AISpam] check failed, no action taken")
 
-		tripped := aispamBreakerRecordFailure(task.chatID)
-		if aispamKeyRefused(ctx, task.bot, err) || tripped {
+		if aispamNoteFailure(ctx, task.bot, task.chatID, err) {
 			aispamOutageStarted(ctx, task)
 		}
 		return

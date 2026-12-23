@@ -297,7 +297,7 @@ func TestSettingsAISpamPageFitsEveryLocale(t *testing.T) {
 				state := settingsASState{
 					Mode: aispam.Mode(i % 3), Pictures: i&1 != 0, Notice: i&2 != 0, Improve: i&2 != 0,
 					ImageAvailable: i&8 != 0, Available: i&8 != 0, NoLog: i&8 == 0, NoNotice: i&16 != 0,
-					Week: modrecords.AISpamCounts{Deleted: 99999, Overturned: 99999, Practice: 99999},
+					Week: modrecords.AISpamCounts{Found: 99999, Right: 99999, Wrong: 99999, Open: 99999},
 				}
 				for _, notice := range notices {
 					label := fmt.Sprintf("%s %s %+v", code, variant.name, state)
@@ -415,11 +415,11 @@ func TestSettingsAISpamWeek(t *testing.T) {
 		if chatID != env.chat.Id || time.Since(since) < 7*24*time.Hour-time.Minute || time.Since(since) > 7*24*time.Hour+time.Minute {
 			t.Errorf("counted chat %d since %v", chatID, since)
 		}
-		return modrecords.AISpamCounts{Deleted: 41, Overturned: 3, Practice: 12}, nil
+		return modrecords.AISpamCounts{Found: 41, Right: 3, Wrong: 12, Open: 26}, nil
 	})
 	settingsASPress(env, owner, "a", "op", "p", settingsPageAISpam)
 	text, _ := env.lastEdit(owner.Id, settingsASMsgID)
-	for _, want := range []string{"41", "3", "12"} {
+	for _, want := range []string{"41", "3", "12", "26"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("page = %q, lacks %s", text, want)
 		}

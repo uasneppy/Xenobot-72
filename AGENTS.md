@@ -2266,8 +2266,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `applyAISpamPictures`; On without an image provider is the alert `settings_as_no_provider`, Off always works); `n` the AI spam
   notice (`applyEventSilent` of `aispam`, right `settingsRightChangeInfo`; not drawn in a Staff Group or when that read fails);
   `h` Help improve the spam filter (`settingsRightOwner`, the press's own member record). All refuse a press from a group
-  menu. The page shows the last 7 days from `modrecords.CountAISpam` (AI `aispam` deletions, those a Not spam overturned,
-  practice hits). While the filter cannot run and is Off the mode row is not drawn.
+  menu. The page shows the last 7 days from `modrecords.CountAISpam` (the filter's verdicts, practice included: found, right,
+  wrong, not answered). While the filter cannot run and is Off the mode row is not drawn.
 - The Newcomers page (`settings_newcomers.go`, page `nc`, `OffMain`, `PrivateOnly`, Phase 54) opens from a row of page `m`
   and backs to it; `Hidden` in a Staff Group and when that cannot be read. `tg` controls `l f m n` (the four rules), `a`
   (AI only when risky: On is refused with an alert while `aispamConfigured()` is false) and `r` (reaction spam), and `st`
@@ -4721,8 +4721,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   writing has (`nº`, Hindi and Persian joiners, `SMSка`). **Outages** (`aispam_outage.go`, `xenobot:aispam:outage:*`): one notice from the first pause
   to the next check that works (one sent before the pause does not count, `aispamCheckWorked`), in the log channel (and one when it is
   over), else in the group once in 24 h, never in practice. A
-  refused key (401, 402, 403) pauses all text checks of the replica 5 minutes and sends `OWNER_ID` one message; the raid check tells
-  only the owner (`TestAISpamOutage*`, `TestAISpamKeyRejected`). **`/exportspam`** takes a text's language from its letters (`TestSpamLanguage`).
+  refused key (401, 402, or an error type that names the key or billing) pauses all text checks of the replica 5 minutes and sends
+  `OWNER_ID` one message. Any other 403 can be about one message: it is an ordinary failure of its group, and one that pauses the
+  group is told to `OWNER_ID` once per outage and once a day in all (`TestAISpamForbidden`). The raid check tells only the owner
+  (`TestAISpamOutage*`, `TestAISpamKeyRejected`). **`/exportspam`** takes a text's language from its letters (`TestSpamLanguage`).
 - Practice mode and labelled text (Phase 53, `aispam_practice.go`, `aispam_labelled.go`, `aispam_export.go`): practice needs
   a log channel with the automatic category (command and page alike); `aispamModeNow` reads it as Off without one, so
   nothing is asked. A practice hit changes nothing in the group (no delete, notice, moderation marker, hold or lockdown Off

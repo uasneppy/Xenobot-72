@@ -87,8 +87,9 @@ nothing is checked until it is back, and `/aispam` says so. Practice decisions a
 punishment count. They count toward automatic raid protection only when its own check would have looked at the
 message, and they spend the provider budget as **On** does.
 
-The AI spam page also shows the last 7 days: messages the filter deleted (not those of a text an admin marked), deletions corrected with **Not spam**, and messages
-practice would have deleted.
+The AI spam page also shows the last 7 days: how many messages the filter found (deleted, or in practice would have
+deleted; not those of a text an admin marked), and how many of them the admins called right (**Right** or **Ban**), called
+wrong (**Not spam**) or have not answered yet.
 
 ## Help Improve The Spam Filter
 
@@ -249,9 +250,12 @@ The admins hear of an outage once, however many pauses it has: in the log channe
 such a log channel the group gets a notice at most once in 24 hours; practice mode
 says nothing in the group.
 
-A key the provider refuses (401, 402 or 403: expired, unpaid or without a right)
-pauses the text checks of every group for five minutes at a time and sends the bot
-owner (`OWNER_ID`) one private message, once until a check has worked again.
+A key the provider refuses (401 or 402, or an error that names the key or the bill:
+expired or unpaid) pauses the text checks of every group for five minutes at a time
+and sends the bot owner (`OWNER_ID`) one private message, once until a check has
+worked again. Any other 403 can be about one message, so it counts as a failure of
+that group alone; when such failures pause a group, the bot owner is told once until
+a check of that group has worked, and at most once a day.
 
 Checks run on a bounded worker queue. When the queue is full — a raid, or a
 provider brownout — checks are shed rather than queued unbounded. A shed check

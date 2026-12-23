@@ -152,10 +152,10 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 	if !s.NoNotice {
 		body = append(body, line("settings_msg_line_notice", s.Notice))
 	}
-	week := i18n.TranslationParams{"deleted": s.Week.Deleted, "corrected": s.Week.Overturned, "practice": s.Week.Practice}
+	week := i18n.TranslationParams{"found": s.Week.Found, "right": s.Week.Right, "wrong": s.Week.Wrong, "open": s.Week.Open}
 	if s.WeekUnknown {
-		week = i18n.TranslationParams{
-			"deleted": settingsUnknownState, "corrected": settingsUnknownState, "practice": settingsUnknownState,
+		for name := range week {
+			week[name] = settingsUnknownState
 		}
 	}
 	body = append(body,
