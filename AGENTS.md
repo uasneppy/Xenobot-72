@@ -788,7 +788,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   "remember" always needs one. `/remember` answers only the owner's audience (`TestChatRememberAudience`); `/memories` and
   `/forgetme` stay open to everyone.
   A name the request numbers ("Bob #2") leaves `chatConverse` without its number (`chatRequest.NumberedNames`, `chatPlainNames`,
-  `TestNumberedNamesStayInThePrompt`), so a new lane that shows `chatLineTurns` sets that field; briefs keep the numbers.
+  `TestNumberedNamesStayInThePrompt`), so a new lane that shows `chatLineTurns` sets that field, or calls `chatPlainNames` on the
+  parsed text when its answer is JSON, as chime-ins do; briefs keep the numbers.
   `/forgetme` also takes the member's own lines out of every topic's transcript (`chatHistoryDeleteUser`), and
   `chatRecordExchangeThread` leaves out the line of a member forgotten after they wrote it, so every member line it gets
   carries `UserID` and `At` (`TestForgetMeTranscripts`).

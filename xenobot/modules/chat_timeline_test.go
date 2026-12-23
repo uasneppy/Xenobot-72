@@ -440,19 +440,25 @@ func TestNumberedNamesStayInThePrompt(t *testing.T) {
 		}
 	})
 
-	t.Run("a chime-in", func(t *testing.T) {
-		env := newChimeEnv(t, presence.ChimeModeOften)
-		bob, other := env.member(`Bob "B"`), env.member(`Bob "B"`)
-		timelineLog(t, env.chatEnv, other, 20*time.Minute, chatLogEntry{Text: "news"})
-		env.provider.script(chatAnswerText(`{"score":5,"say":"Bob \"B\" #2, ask Bob \"B\" #1."}`))
-		const trigger = "does anybody know a good soup"
-		msg := env.message(bob, trigger)
-		msg.MessageId = timelineLog(t, env.chatEnv, bob, 0, chatLogEntry{Text: trigger})
-		chatChimeProcessJob(env.job(msg, chatprompt.ChimeMessage, presence.ChimeModeOften))
-		if got := env.sends(); len(got) != 1 || got[0] != `Bob "B", ask Bob "B".` {
-			t.Errorf("sent = %q", got)
-		}
-	})
+	for name, answer := range map[string]string{
+		"a chime-in":              `{"score":5,"say":"Bob \"B\" #2, ask Bob \"B\" #1."}`,
+		"a chime-in's line break": `{"score":5,"say":"Hm.\nBob \"B\" #2, ask Bob \"B\" #1."}`,
+		"a chime-in with escapes": `{"score":5,"say":"\u0042ob \"B\" #2, ask \u0042ob \"B\" #1."}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newChimeEnv(t, presence.ChimeModeOften)
+			bob, other := env.member(`Bob "B"`), env.member(`Bob "B"`)
+			timelineLog(t, env.chatEnv, other, 20*time.Minute, chatLogEntry{Text: "news"})
+			env.provider.script(chatAnswerText(answer))
+			const trigger = "does anybody know a good soup"
+			msg := env.message(bob, trigger)
+			msg.MessageId = timelineLog(t, env.chatEnv, bob, 0, chatLogEntry{Text: trigger})
+			chatChimeProcessJob(env.job(msg, chatprompt.ChimeMessage, presence.ChimeModeOften))
+			if got := env.sends(); len(got) != 1 || !strings.HasSuffix(got[0], `Bob "B", ask Bob "B".`) {
+				t.Errorf("sent = %q", got)
+			}
+		})
+	}
 }
 
 func TestChatPlainNames(t *testing.T) {

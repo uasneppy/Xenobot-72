@@ -55,7 +55,7 @@ type chatRequest struct {
 	// sends none. Every retry that copies the request keeps it as it is.
 	Background string
 	// NumberedNames is the plain name behind each name the request numbers; chatConverse writes the plain one into
-	// the answer. No provider gets it.
+	// the answer. No provider gets it. A lane whose answer is JSON does that itself, once it is parsed.
 	NumberedNames map[string]string
 }
 
