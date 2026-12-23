@@ -201,6 +201,8 @@ while building. Each can be reversed on its own.
 | Up to 50 message IDs per person are kept for 47 hours, for the button after a ban | A bot cannot look up what a person wrote, so it has to remember the numbers. No text is kept | Nothing is deleted without the press |
 | An answer to a mention or a reply waits about 2 seconds, so quick messages get one answer. `/ask` does not wait | Three lines used to get three answers | The times are in `chat_intake.go` |
 | A note a person asked for (📌) can only be removed by that person | They asked for it | `/memories` |
+| The recommended set on the Protection page: captcha, antiflood at 10 messages, repeated messages deleted, no links and no forwards from newcomers, disguised words. AI is not in it | It costs nothing and sends nothing anywhere | Each part is one switch on its own page |
+| In open follow-on talk an admin's bare "be quiet" silences the bot, also when it was meant for a person | An admin who says it to the bot rarely adds its name | `/quiet off` |
 | **Quiet** drops daily lines, birthdays and welcome-backs that fall in it; follow-ups wait up to 3 days | Catching up all at once would be louder than the quiet was worth | A birthday can be missed |
 | 👎 deletes the bot's own line when the person it answered, or an admin, presses it | It is the shortest way to say "not that" | Briefs, verdicts, polls, translations and the answers of `/remember` and `/quiet` stay |
 
@@ -227,6 +229,14 @@ while building. Each can be reversed on its own.
   loss of the admin role is told.
 - The result of **Ban recent joiners** on a card in the group shows numbers and no names.
 
+### Protection page (58)
+
+- The set turns on only what its card listed and what is still off. A captcha kind or an antiflood action already stored is
+  kept.
+- The AI filter in practice mode counts as off there, because it deletes nothing.
+- Without Redis every group with the raid watch on reads "something does not work". It is true.
+- The page opens from the button under the text after the bot is added. That text no longer says that setup is complete.
+
 ### The AI's decisions (58)
 
 - **Very sure** starts at 97 percent. Pictures are never asked about.
@@ -241,6 +251,18 @@ while building. Each can be reversed on its own.
 - One place per person and at most 4 people wait for an answer in a topic.
 - In a busy room the newest 12 lines of the talk with the bot always stay inside the 40 lines it reads.
 - `/remember` refuses links, usernames, angle brackets and long numbers, and says so.
-- Everyone can save a fact; "be quiet" works only for admins. From anyone else it is ordinary talk.
+- `/remember` follows the owner's **Access** setting: a note is read only when the bot answers that person. "Be quiet"
+  works only for admins. From anyone else it is ordinary talk.
+- Dates and times in a fact are fine; seven or more other digits are refused, because they look like a phone number.
+- "Запам'ятай, що я веган, добре?" is saved. In languages where "remember" is also a question, a question mark makes it
+  ordinary talk.
+- `/forgetme` also clears the person's lines in the recent conversation.
 - An edit made in the 2 seconds before an answer is not seen.
 - The changed prompts have not been scored on a real model (decision P55-01 needs the owner's keys).
+
+### Measuring (59)
+
+- `go run ./scripts/aieval spam` sends exactly what the bot sends. Its 120 examples are invented; they are a start and no
+  proof that 80 and 90 percent are the right limits.
+- It suggests a limit only from at least 10 spam and 10 good messages, and puts lost good messages first.
+- Exported spam texts have lost their hidden links, so their score is an estimate.
