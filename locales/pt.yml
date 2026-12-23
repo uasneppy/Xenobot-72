@@ -1799,7 +1799,7 @@ aispam_help_msg: |
 
   × /aispam: Mostra se o filtro está ativo e exatamente o que é enviado ao modelo.
 
-  × /aispam <code>&lt;on/off/practice&gt;</code>: Ativa ou desativa o filtro neste chat, ou o testa: <code>practice</code> não apaga nada e publica no canal de log o que teria apagado, com os botões <b>Certo</b> e <b>Não é spam</b>. É preciso um canal de log com a categoria de ações automáticas ligada.
+  × /aispam <code>&lt;on/off/practice&gt;</code>: Ativa ou desativa o filtro neste chat, ou o testa: <code>practice</code> não apaga nada e publica no canal de logs o que teria apagado, com os botões <b>Certo</b> e <b>Não é spam</b>. É preciso um canal de logs com a categoria de ações automáticas ligada.
 
   × /spam: Como resposta, apaga uma mensagem como spam e lembra o texto (a partir de 20 caracteres) por 90 dias: o mesmo texto passa a ser apagado na hora, mesmo com o filtro desligado ou não configurado. Em practice, ele só é informado. Para admins que podem restringir membros. Em uma imagem ou outra mídia, o texto só é lembrado se a legenda tiver um link ou um @nome, ou se a mensagem tiver um botão com link.
 
@@ -1809,7 +1809,7 @@ aispam_help_msg: |
 
   <b>Conferir o filtro:</b>
 
-  O aviso de uma decisão no canal de log, e <b>Ver as decisões</b> na página de spam com IA em /settings, têm botões para admins que podem restringir membros. Depois de <b>Não é spam</b> aparece também <b>Confiar neste membro</b>, que tira dele todos os filtros, como /approve. Quando tenho dúvida sobre a mensagem de um recém-chegado ou uma arriscada, deixo-a e pergunto no canal de log, até 10 vezes por dia: <b>Spam</b> ou <b>Tudo bem</b>.
+  O aviso de uma decisão no canal de logs, e <b>Ver as decisões</b> na página de spam com IA em /settings, têm botões para admins que podem restringir membros. Depois de <b>Não é spam</b> aparece também <b>Confiar neste membro</b>, que tira dele todos os filtros, como /approve. Quando tenho dúvida sobre a mensagem de um recém-chegado ou uma arriscada, deixo-a e pergunto no canal de logs, até 10 vezes por dia: <b>Spam</b> ou <b>Tudo bem</b>.
 
   <b>O que é guardado:</b>
   O texto de uma mensagem apagada, de uma sobre a qual tive dúvida ou, no modo de teste, de uma que seria apagada, é guardado por 7 dias para os admins do grupo conferirem a decisão. /forgetme não o apaga nesse prazo. O texto de cada mensagem apagada por decisão da IA vai também, com o remetente e o grupo, para o registro privado do meu operador e fica lá.
@@ -1823,7 +1823,7 @@ aispam_status_key_missing: "⚠️ Indisponível: o operador do bot não configu
 aispam_status_globally_disabled: "⚠️ Indisponível: o operador do bot desativou o filtro de spam com IA globalmente, então nenhuma mensagem está sendo avaliada."
 aispam_only_risky_notice: "<b>IA só em risco</b> está ligada: os recém-chegados são verificados e, dos demais, só mensagens com link, encaminhamento, story, citação de outro chat, contato ou letras que imitam outras."
 aispam_pictures_notice: "Imagens novas ou editadas de membros que entraram nas últimas 24 horas, ou que ainda são novos por uma opção da página Recém-chegados (até 30 dias), também são enviadas ao provedor de IA de imagens, sem nomes nem legenda."
-aispam_doubt_notice: "Quando tenho dúvida sobre a mensagem de um membro novo, ou uma com link, encaminhamento, story, citação de outro chat, contato ou letras que imitam outras, deixo-a no grupo e pergunto no canal de registro: <b>Spam</b> ou <b>Tudo bem</b>, até 10 por dia. O texto dessas mensagens também é guardado por 7 dias."
+aispam_doubt_notice: "Quando tenho dúvida sobre a mensagem de um membro novo, ou uma com link, encaminhamento, story, citação de outro chat, contato ou letras que imitam outras, deixo-a no grupo e pergunto no canal de logs: <b>Spam</b> ou <b>Tudo bem</b>, até 10 por dia. O texto dessas mensagens também é guardado por 7 dias."
 aispam_data_notice: |
   <b>O que é enviado a cada mensagem avaliada:</b>
   • O título, a descrição, as regras e o idioma do chat
@@ -1843,9 +1843,9 @@ aispam_export_caption: "Textos rotulados como spam ou válidos."
 aispam_export_empty: "Não há textos rotulados para exportar."
 aispam_export_failed: "❌ Não consegui enviar a exportação. Tente mais tarde."
 aispam_export_private: "/exportspam só funciona no meu chat privado."
-aispam_practice_needs_log: "❌ Não posso iniciar o treino: preciso de um canal de registro com a categoria de ações automáticas ativada. Nada mudou."
-aispam_practice_success: "✅ O filtro de spam com IA está agora em modo <b>treino</b>. Não apaga nada e publica no canal de registro o que teria apagado."
-aispam_status_practice_no_log: "⚠️ Nada está sendo verificado: o treino precisa de um canal de registro com a categoria de ações automáticas ativada."
+aispam_practice_needs_log: "❌ Não posso iniciar o treino: preciso de um canal de logs com a categoria de ações automáticas ativada. Nada mudou."
+aispam_practice_success: "✅ O filtro de spam com IA está agora em modo <b>treino</b>. Não apaga nada e publica no canal de logs o que teria apagado."
+aispam_status_practice_no_log: "⚠️ Nada está sendo verificado: o treino precisa de um canal de logs com a categoria de ações automáticas ativada."
 aispam_status_practice: "O filtro de spam com IA está em modo <b>treino</b> neste chat: avalia as mensagens e não apaga nada."
 aispam_no_key: "❌ Não consigo ativar o filtro de spam com IA: o operador do bot não configurou uma chave de API da TypeSafe. Nada mudou."
 aispam_globally_disabled: "❌ Não consigo ativar o filtro de spam com IA: o operador do bot o desativou globalmente. Nada mudou."
@@ -2387,7 +2387,7 @@ backup_import_success: |
   {list}
 
 backup_import_skipped_entries: "⚠️ <b>{count}</b> filtros, palavras da lista negra ou notas foram ignorados porque não são válidos aqui."
-backup_import_log_skipped: "⚠️ As configurações do canal de registro não foram importadas: este grupo não tem canal de registro. Vincule um com /setlog e importe de novo."
+backup_import_log_skipped: "⚠️ As configurações do canal de logs não foram importadas: este grupo não tem canal de logs. Vincule um com /setlog e importe de novo."
 backup_import_rate_limited: "⏳ Por favor aguarde <b>{time}</b> antes de importar novamente."
 backup_import_no_reply: "❌ Por favor responda a um arquivo de backup com <code>/import</code>."
 backup_import_invalid_file: "❌ Formato de arquivo de backup inválido. Por favor envie um arquivo de backup JSON válido."
@@ -3716,9 +3716,9 @@ settings_sw_ai_unavailable: "O filtro de spam com IA não está disponível nest
 settings_page_aispam: "Spam IA"
 settings_btn_sw_aipage: "Spam com IA: {state}"
 settings_as_line_pictures: "Apagar imagens de spam: {state}"
-settings_as_practice_needs_log: "O treino precisa de um canal de registro com a categoria de ações automáticas ativada."
-settings_as_practice_no_log: "O treino não está verificando nada: vincule um canal de registro e ative a categoria de ações automáticas."
-settings_as_doubt_no_log: "Vincule um canal de registro e ative a categoria de ações automáticas, e perguntarei lá sobre as mensagens duvidosas."
+settings_as_practice_needs_log: "O treino precisa de um canal de logs com a categoria de ações automáticas ativada."
+settings_as_practice_no_log: "O treino não está verificando nada: vincule um canal de logs e ative a categoria de ações automáticas."
+settings_as_doubt_no_log: "Vincule um canal de logs e ative a categoria de ações automáticas, e perguntarei lá sobre as mensagens duvidosas."
 settings_as_line_week: "Últimos 7 dias: {found} encontrados, {right} certos, {wrong} errados, {open} sem resposta."
 settings_as_improve_text: "<b>Ajudar a melhorar o filtro</b>: as mensagens marcadas são guardadas por 90 dias; o desenvolvedor do bot lê cópias sem remetente, grupo nem data. IDs, @nomes e telefones são removidos, primeiros nomes não. Desligar os apaga. Só o dono."
 settings_as_operator_log: "Meu operador tem um registro privado: o texto de cada mensagem apagada por decisão da IA vai para lá com o remetente e o grupo, e fica lá."

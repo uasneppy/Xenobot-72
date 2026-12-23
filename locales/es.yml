@@ -1796,7 +1796,7 @@ aispam_help_msg: |
 
   El filtro solo elimina: ni advertencia, ni silencio, ni respuesta. El propietario del grupo puede activar el aviso de spam de IA en la página «Mensajes» de /settings en mi chat privado; entonces se publica en el grupo como máximo un aviso breve por miembro cada 5 minutos, y como máximo 3 por minuto.
 
-  Un mensaje en inglés se elimina a partir del 80% de confianza y en cualquier otro idioma a partir del 90%, porque el modelo es sobre todo para inglés.
+  Un mensaje en inglés se elimina a partir del 80% de confianza y en cualquier otro idioma a partir del 90%, porque el modelo está pensado sobre todo para el inglés.
 
 
   <b>Qué se revisa:</b>

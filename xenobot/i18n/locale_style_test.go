@@ -31,6 +31,8 @@ var (
 		"uk": regexp.MustCompile(`(?i)канал\p{L}* логів`),
 		"id": regexp.MustCompile(`(?i)saluran log`),
 		"fr": regexp.MustCompile(`(?i)(salon|canal) (de|du) journal`),
+		"pt": regexp.MustCompile(`(?i)canal de (registro|log\b)`),
+		"ru": regexp.MustCompile(`(?i)канал\p{L}* журнала`),
 	}
 	// localeStyleShortOpener is a first line that is one short sentence with no value in it: a persona
 	// phrase such as "Noted." or "Access restored.".

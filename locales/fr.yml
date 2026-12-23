@@ -1656,7 +1656,7 @@ antiflood_notes_docs: |
 aispam_help_msg: |
   <b>🤖 Filtre anti-spam par IA</b>
 
-  Un filtre optionnel : un modèle d'IA évalue les messages de ce chat et supprime ceux qu'il juge sûrement être du spam. Il les évalue tous, sauf avec <b>IA seulement si risque</b> (page Nouveaux venus) : alors ceux des nouveaux, et des autres seulement avec un lien, transfert, story, citation d'un autre chat, contact ou lettres imitées.
+  Un filtre optionnel : un modèle d'IA évalue les messages de ce chat et supprime ceux qu'il considère avec certitude comme du spam. Il les évalue tous, sauf avec <b>IA seulement si risque</b> (page Nouveaux venus) : alors ceux des nouveaux, et des autres seulement avec un lien, transfert, story, citation d'un autre chat, contact ou lettres imitées.
 
   Le filtre ne fait que supprimer : ni avertissement, ni silence, ni réponse. Le propriétaire du groupe peut activer l'avis de spam IA sur la page « Messages » de /settings dans mon chat privé ; le groupe reçoit alors au plus un court avis par membre toutes les 5 minutes, et au plus 3 par minute.
 
