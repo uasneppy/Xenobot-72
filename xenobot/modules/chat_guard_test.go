@@ -169,6 +169,26 @@ func TestChatGuardCoreAndRetry(t *testing.T) {
 	})
 }
 
+// TestChatCleanSentences holds the sentence trimmer: only blocked sentences go, list numbers and short
+// abbreviations are no sentence ends, and a text that is still blocked when joined is nothing.
+func TestChatCleanSentences(t *testing.T) {
+	for _, tc := range []struct{ name, in, want string }{
+		{"all clean", "Перше. Друге!", "Перше. Друге!"},
+		{"middle", "Перше. Це хуйня. Третє.", "Перше. Третє."},
+		{"lines", "Перше\nце хуйня\nтретє", "Перше\nтретє"},
+		{"quote after the stop", "«Це хуйня!» Далі спокійно.", "Далі спокійно."},
+		{"list number stays with its line", "Порядок:\n1. це хуйня\n2. вхід", "Порядок:\n2. вхід"},
+		{"abbreviation", "Живе в м. Київ. Це хуйня.", "Живе в м. Київ."},
+		{"nothing left", "Це хуйня.", ""},
+		{"only marks left", "… Це хуйня. …", ""},
+		{"blocked across sentences", "Ну f u. c k тут.", ""},
+	} {
+		if got := chatCleanSentences(tc.in); got != tc.want {
+			t.Errorf("%s: chatCleanSentences(%q) = %q, want %q", tc.name, tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestChatGuardConversationLane(t *testing.T) {
 	t.Run("1-retry recovery sends clean reply and preserves Static and Dynamic", func(t *testing.T) {
 		env := newChatEnv(t)
@@ -200,7 +220,45 @@ func TestChatGuardConversationLane(t *testing.T) {
 		assertChatBreakersClean(t)
 	})
 
-	t.Run("repeat violation drops silently without malfunction, exchange, memory, or breaker impact", func(t *testing.T) {
+	t.Run("a blocked second answer loses only its blocked sentences", func(t *testing.T) {
+		env := newChatEnv(t)
+		alice := env.member("Alice")
+		trimmedBefore := chatGuardTrimmedCount.Load()
+		droppedBefore := chatGuardDroppedCount.Load()
+		env.provider.script(
+			chatAnswerText("Перша хуйня відповідь."),
+			chatAnswerText("Регламент простий. Друга p1zda відповідь! Двері зачиняємо о десятій."),
+		)
+		env.deliver(env.mention(alice, "поясни регламент"))
+
+		if sends := env.sends(); len(sends) != 1 || sends[0] != "Регламент простий. Двері зачиняємо о десятій." {
+			t.Fatalf("sends = %q, want the clean sentences only", sends)
+		}
+		turns, _ := chatReadHistoryWithIDs(context.Background(), env.rc, env.chatID)
+		if len(turns) != 2 || turns[1].Text != "Регламент простий. Двері зачиняємо о десятій." {
+			t.Fatalf("recorded history = %+v, want the text that was sent", turns)
+		}
+		if chatGuardTrimmedCount.Load() != trimmedBefore+1 || chatGuardDroppedCount.Load() != droppedBefore {
+			t.Error("a trimmed answer is counted as trimmed and not as dropped")
+		}
+		assertChatBreakersClean(t)
+	})
+
+	t.Run("a failed second answer falls back to the clean sentences of the first", func(t *testing.T) {
+		env := newChatEnv(t)
+		alice := env.member("Alice")
+		env.provider.script(
+			chatAnswerText("Двері зачиняємо о десятій. Це хуйня повна."),
+			chatAnswerErr(&claude.HTTPError{Status: 500, Type: "api_error"}),
+		)
+		env.deliver(env.mention(alice, "коли зачиняєте?"))
+		if sends := env.sends(); len(sends) != 1 || sends[0] != "Двері зачиняємо о десятій." {
+			t.Fatalf("sends = %q, want the clean sentence of the first answer", sends)
+		}
+		assertChatBreakersClean(t)
+	})
+
+	t.Run("nothing clean left sends the canned line without malfunction, exchange, memory, or breaker impact", func(t *testing.T) {
 		env := newChatEnv(t)
 		alice := env.member("Alice")
 		var memoryOffers atomic.Int64
@@ -215,8 +273,9 @@ func TestChatGuardConversationLane(t *testing.T) {
 		)
 		env.deliver(env.mention(alice, "розкажи щось"))
 
-		if sends := env.sends(); len(sends) != 0 {
-			t.Fatalf("sends = %q, want zero Telegram messages on drop", sends)
+		want := chatCanned(t, "chat_reply_held_back")
+		if sends := env.sends(); len(sends) != 1 || sends[0] != want {
+			t.Fatalf("sends = %q, want the canned line %q", sends, want)
 		}
 		if got := chatGuardDroppedCount.Load(); got != droppedBefore+1 {
 			t.Errorf("chatGuardDroppedCount = %d, want %d", got, droppedBefore+1)
@@ -231,6 +290,9 @@ func TestChatGuardConversationLane(t *testing.T) {
 		turns, _ := chatReadHistoryWithIDs(context.Background(), env.rc, env.chatID)
 		if len(turns) != 0 {
 			t.Fatalf("recorded history = %+v, want empty on drop", turns)
+		}
+		if own, err := env.rc.ZCard(context.Background(), chatMineKey(env.chatID)).Result(); err != nil || own != 1 {
+			t.Errorf("a reply to the canned line must be an address (own messages %d, err %v)", own, err)
 		}
 		assertChatBreakersClean(t)
 	})
@@ -497,7 +559,7 @@ func TestChatGuardBudgetAndShutdown(t *testing.T) {
 		}
 	})
 
-	t.Run("tight deadline inside chat_run skips retry and drops silently", func(t *testing.T) {
+	t.Run("tight deadline inside chat_run skips retry and says the canned line", func(t *testing.T) {
 		env := newChatEnv(t)
 		alice := env.member("Alice")
 		chatSwap(t, &chatGuardMinRetryRemaining, 2*time.Minute)
@@ -507,8 +569,8 @@ func TestChatGuardBudgetAndShutdown(t *testing.T) {
 		env.provider.script(chatAnswerText("Перша хуйня відповідь."))
 		env.deliver(env.mention(alice, "перевір бюджет"))
 
-		if sends := env.sends(); len(sends) != 0 {
-			t.Fatalf("sends = %q, want 0", sends)
+		if sends := env.sends(); len(sends) != 1 || sends[0] != chatCanned(t, "chat_reply_held_back") {
+			t.Fatalf("sends = %q, want the canned line", sends)
 		}
 		if calls := env.provider.calls(); len(calls) != 1 {
 			t.Fatalf("provider calls = %d, want 1 (retry skipped)", len(calls))

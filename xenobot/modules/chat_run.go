@@ -406,22 +406,29 @@ func chatMaybeSayGated(ctx context.Context, client *redis.Client, job chatJob, k
 	chatSayGated(ctx, job.bot, client, job, kind, key, window)
 }
 
-func chatHandleRefusal(ctx context.Context, client *redis.Client, job chatJob, fields log.Fields) {
+func chatHandleRefusal(ctx context.Context, client *redis.Client, job chatJob) {
 	chatRefusedCount.Add(1)
 	if job.activeFloor {
 		return
 	}
-	text := chatCannedText(job.chatID, "chat_reply_refused")
+	chatSayCanned(ctx, client, job, "chat_reply_refused")
+}
+
+// chatSayCanned answers job with a canned line of the bot's own and remembers it, so a reply to it is an
+// address. It joins no transcript.
+func chatSayCanned(ctx context.Context, client *redis.Client, job chatJob, key string) {
+	fields := log.Fields{"chat_id": job.chatID, "user_id": job.userID}
+	text := chatCannedText(job.chatID, key)
 	if text == "" {
 		return
 	}
 	sent, err := chatSendReply(ctx, job.bot, job, text)
 	if err != nil {
-		log.WithFields(fields).Debugf("[Chat] the refusal line could not be sent: %s", chatSendErrClass(err))
+		log.WithFields(fields).Debugf("[Chat] the canned line %s could not be sent: %s", key, chatSendErrClass(err))
 		return
 	}
 	if err := chatRememberOwn(client, job.chatID, sent.MessageId); err != nil {
-		log.WithFields(fields).Debug("[Chat] the refusal line could not be remembered")
+		log.WithFields(fields).Debugf("[Chat] the canned line %s could not be remembered", key)
 	}
 }
 
@@ -547,6 +554,9 @@ func chatHandleRunOutcome(ctx context.Context, client *redis.Client, job chatJob
 	case chatRunMalfunction:
 		chatFailedCount.Add(1)
 		chatMaybeSayGated(ctx, client, job, chatSaidMalfunction, "chat_reply_malfunction", chatMalfunctionGate)
+	case chatRunDropped:
+		// The members saw "typing", follow-on talk included: say one line instead of nothing.
+		chatSayCanned(ctx, client, job, "chat_reply_held_back")
 	}
 	return false
 }
@@ -581,7 +591,7 @@ func chatProcessJob(job chatJob) {
 	breaker.clear(job.chatID)
 
 	if answer.Outcome == chatRefused {
-		chatHandleRefusal(ctx, client, job, fields)
+		chatHandleRefusal(ctx, client, job)
 		return
 	}
 	if job.activeFloor && chatIsSilenceReply(answer.Text) {
@@ -691,6 +701,7 @@ func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fiel
 		Initial:  text,
 		Texts:    []string{text},
 		Parse:    chatGuardParsePlain(func(a chatAnswer) string { return chatFilterReply(a.Text) }),
+		Salvage:  chatGuardSalvageReply,
 	})
 	switch status {
 	case chatGuardShutdown:
