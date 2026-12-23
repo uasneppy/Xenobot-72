@@ -24,6 +24,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/jev"
 )
 
 // The AI candidate watcher and the raid AI pool of automatic raid detection (RAID-04,
@@ -662,7 +663,7 @@ func raidAIStateOf(job raidAIJob) raidAIState {
 			MessagesLastHour: 1,
 		},
 		Message: raidAIMessageState{
-			Text:        aispamTruncate(job.text, aispamMaxMessageLen),
+			Text:        jev.MessageText(job.text),
 			HasLink:     len(job.linkDomains) > 0,
 			LinkDomains: job.linkDomains,
 			IsForward:   job.isForward,

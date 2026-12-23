@@ -36,9 +36,11 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/jev"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lookalike"
 )
 
 const (
@@ -70,6 +72,9 @@ const (
 	aispamMaxDescriptionLen = 500
 	aispamMaxRulesLen       = 1500
 	aispamMaxMessageLen     = jev.MaxMessageRunes
+	// aispamMaxMirrorLen is how much of a text and of a quote the operator's copy holds, so both fit
+	// one message.
+	aispamMaxMirrorLen = 1000
 
 	aispamDescriptionMaxChats = 5000
 	aispamBreakerMaxChats     = 10000
@@ -189,12 +194,14 @@ func (t aispamTask) state(recent []string, lastHour int) aispamState {
 			WarnCount:        aispamWarnCount(t.userID, t.chatID),
 		},
 		Message: aispamMessageState{
-			Text:           aispamTruncate(t.text, aispamMaxMessageLen),
+			Text:           jev.MessageText(t.text),
 			QuotedExternal: aispamTruncate(t.quotedExternal, aispamMaxMessageLen),
 			HasLink:        t.hasLink,
 			LinkDomains:    t.linkDomains,
 			IsForward:      t.isForward,
 			IsReply:        t.isReply,
+
+			HasDisguisedLetters: aispamDisguised(t.view),
 		},
 		RecentFromSender: recent,
 	}
@@ -297,7 +304,7 @@ func aispamTaskOf(b *gotgbot.Bot, ctx *ext.Context, user gotgbot.User, text stri
 		hasLink:        len(domains) > 0,
 		linkDomains:    domains,
 		isForward:      msg.ForwardOrigin != nil,
-		isReply:        msg.ReplyToMessage != nil,
+		isReply:        extraction.ReplyTarget(msg) != nil,
 		title:          chat.Title,
 		language:       lang.GetLanguage(ctx),
 		edited:         modIsEdit(ctx),
@@ -391,9 +398,15 @@ func aispamSkips(ctx *ext.Context, userID int64) bool {
 }
 
 // aispamRisky reports a link, a forward, a story, a quote from another chat or a shared contact,
-// judged as the newcomer rules judge them.
+// judged as the newcomer rules judge them, and a text with disguised letters.
 func aispamRisky(msg *gotgbot.Message) bool {
-	return newcomerHasLink(msg, moderationViewOf(msg)) || newcomerIsForward(msg) || msg.Contact != nil
+	view := moderationViewOf(msg)
+	return newcomerHasLink(msg, view) || newcomerIsForward(msg) || msg.Contact != nil || aispamDisguised(view)
+}
+
+// aispamDisguised reports a message with look-alike letters or hidden characters inside a word.
+func aispamDisguised(view moderationView) bool {
+	return lookalike.Fold(view.MatchText()).HasDisguise()
 }
 
 // aispamTrusted reports a member who is no newcomer; false when that cannot be read.
@@ -721,11 +734,11 @@ func aispamMirrorDeletion(task aispamTask, verdict *aispamVerdict) {
 		formatting.HtmlEscape(task.userName), task.userID,
 		verdict.DeleteProbability, formatting.HtmlEscape(verdict.Category),
 		formatting.HtmlEscape(verdict.Model), verdict.InputTokens, verdict.OutputTokens,
-		formatting.HtmlEscape(aispamTruncate(task.text, aispamMaxMessageLen)),
+		formatting.HtmlEscape(aispamTruncate(task.text, aispamMaxMirrorLen)),
 	)
 	if task.quotedExternal != "" {
 		text += "\n<b>Quoted from another chat:</b>\n" +
-			formatting.HtmlEscape(aispamTruncate(task.quotedExternal, aispamMaxMessageLen))
+			formatting.HtmlEscape(aispamTruncate(task.quotedExternal, aispamMaxMirrorLen))
 	}
 
 	if _, err := helpers.SendMessageWithErrorHandling(task.bot, dump, text, &gotgbot.SendMessageOpts{

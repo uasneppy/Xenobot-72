@@ -1777,7 +1777,7 @@ button_rules_default: "Aturan"
 aispam_help_msg: |
   <b>🤖 Filter Spam AI</b>
 
-  Filter opsional yang menilai pesan di chat ini dengan model AI dan menghapus pesan yang diyakininya sebagai spam. Semua pesan dinilai, kecuali bila <b>AI hanya bila berisiko</b> aktif (halaman Anggota baru): maka pesan anggota baru, dan dari yang lain hanya yang berisi tautan, terusan, cerita, kutipan dari obrolan lain, atau kontak.
+  Filter opsional yang menilai pesan di chat ini dengan model AI dan menghapus pesan yang diyakininya sebagai spam. Semua pesan dinilai, kecuali bila <b>AI hanya bila berisiko</b> aktif (halaman Anggota baru): maka pesan anggota baru, dan dari yang lain hanya yang berisi tautan, terusan, cerita, kutipan dari obrolan lain, kontak, atau huruf yang mirip huruf lain.
 
   Filter ini hanya menghapus: tidak ada peringatan, mute, atau balasan. Pemilik grup dapat mengaktifkan pemberitahuan spam AI di halaman "Pesan" pada /settings di chat pribadi saya; setelah itu grup menerima paling banyak satu pemberitahuan singkat per anggota setiap 5 menit, dan paling banyak 3 per menit.
 
@@ -1817,7 +1817,7 @@ aispam_status_enabled: "Filter spam AI sedang <b>aktif</b> di chat ini."
 aispam_status_disabled: "Filter spam AI sedang <b>nonaktif</b> di chat ini. Aktifkan dengan <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Tidak tersedia: operator bot belum mengonfigurasi kunci API, jadi tidak ada pesan yang diperiksa."
 aispam_status_globally_disabled: "⚠️ Tidak tersedia: operator bot telah menonaktifkan filter spam AI secara global, jadi tidak ada pesan yang diperiksa."
-aispam_only_risky_notice: "<b>AI hanya bila berisiko</b> aktif: anggota baru diperiksa, dan yang lain hanya bila pesannya berisi tautan, terusan, cerita, kutipan dari obrolan lain, atau kontak."
+aispam_only_risky_notice: "<b>AI hanya bila berisiko</b> aktif: anggota baru diperiksa, dan yang lain hanya bila pesannya berisi tautan, terusan, cerita, kutipan dari obrolan lain, kontak, atau huruf yang mirip huruf lain."
 aispam_pictures_notice: "Gambar baru atau yang diedit dari anggota yang bergabung dalam 24 jam terakhir, atau yang masih baru menurut pengaturan di halaman Anggota baru (hingga 30 hari), juga dikirim ke penyedia AI gambar, tanpa nama atau keterangan."
 aispam_data_notice: |
   <b>Yang dikirim untuk setiap pesan yang diperiksa:</b>
@@ -3682,7 +3682,7 @@ settings_btn_mreq_newcomers: "🌱 Anggota baru"
 settings_nc_intro: "Pesan anggota baru yang melanggar aturan aktif di bawah dihapus, dengan pemberitahuan singkat. Keempat aturan ini tidak memperingatkan atau membisukan."
 settings_nc_who: "Siapa yang baru: yang bergabung saat ada pengaturan di sini yang memperhatikan anggota baru aktif (selain “Pesan sama: Hapus”), sampai sudah 24 jam dan mengirim 5 pesan, atau disetujui admin; paling lama 30 hari."
 settings_nc_existing: "Aturan anggota baru tidak pernah mengenai yang sudah ada sebelum pengaturan seperti itu pertama diaktifkan. Selama ada yang aktif, tiap aturan yang diaktifkan berlaku bagi semua yang bergabung sejak itu dan masih baru."
-settings_nc_ai: "<b>AI hanya bila berisiko:</b> bila filter spam AI aktif, ia memeriksa anggota baru, dan yang lain hanya bila pesannya berisi tautan, terusan, cerita, kutipan dari obrolan lain, atau kontak. Teks biasa dari anggota yang tidak lagi baru tidak diperiksa."
+settings_nc_ai: "<b>AI hanya bila berisiko:</b> bila filter spam AI aktif, ia memeriksa anggota baru, dan yang lain hanya bila pesannya berisi tautan, terusan, cerita, kutipan dari obrolan lain, kontak, atau huruf yang mirip huruf lain. Teks biasa dari anggota yang tidak lagi baru tidak diperiksa."
 settings_nc_repeat: "<b>Pesan sama:</b> salinan ketiga dari satu anggota, atau salinan dari tiga anggota, dalam 10 menit dihapus. “Hapus dan bisukan” juga membisukan satu jam pengirim tiga salinan dan anggota baru di antara mereka; membisukan perlu hak membatasi anggota. Berlaku untuk semua kecuali admin, yang disetujui, bot, dan kiriman anonim atau atas nama kanal; teks di bawah 20 karakter tidak dihitung."
 settings_nc_repeat_advice: "Saya sarankan “Hapus”: dengan “Hapus dan bisukan”, tiga anggota baru dengan salam yang sama dalam 10 menit juga akan dibisukan."
 settings_nc_no_restrict: "Saya tidak bisa membatasi anggota di sini, jadi “Hapus dan bisukan” hanya menghapus. Jadikan saya admin dengan hak membatasi anggota."

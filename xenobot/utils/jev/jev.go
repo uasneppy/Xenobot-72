@@ -89,6 +89,9 @@ type MessageState struct {
 	LinkDomains    []string `json:"link_domains,omitempty"`
 	IsForward      bool     `json:"is_forward"`
 	IsReply        bool     `json:"is_reply"`
+	// HasDisguisedLetters says some words mix look-alike letters or hide characters. It is left out of
+	// an ordinary message.
+	HasDisguisedLetters bool `json:"has_disguised_letters,omitempty"`
 }
 
 // Question is one typed decision asked of the model.
@@ -169,15 +172,23 @@ func questions() map[string]Question {
 	}
 }
 
-// questionsFor adds what the decision question must say about a field this state
-// carries. A state with no external quote gets the questions unchanged.
+// questionsFor adds what the decision question must say about the fields this state carries. An
+// ordinary message, with no external quote and no disguised letters, gets the questions unchanged.
 func questionsFor(state any) map[string]Question {
 	asked := questions()
-	if s, ok := state.(State); ok && s.Message.QuotedExternal != "" {
-		decision := asked["decision"]
-		decision.Instructions += " message.quoted_external is text quoted from another chat, sent along with this message."
-		asked["decision"] = decision
+	s, ok := state.(State)
+	if !ok {
+		return asked
 	}
+	decision := asked["decision"]
+	if s.Message.QuotedExternal != "" {
+		decision.Instructions += " message.quoted_external is text quoted from another chat, sent along with this message."
+	}
+	if s.Message.HasDisguisedLetters {
+		decision.Instructions += " message.has_disguised_letters means some words are written with look-alike letters of another" +
+			" alphabet or with hidden characters, as is done to get past word filters."
+	}
+	asked["decision"] = decision
 	return asked
 }
 

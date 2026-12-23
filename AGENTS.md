@@ -4704,6 +4704,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   **`comments` lock:** only a sender Telegram says is not in the group loses the message (`commentFromOutside`; a channel is never
   a member); a confirmed member is remembered 10 minutes (`xenobot:mod:member:{<chat>}:<user>`, else in process), so one who
   leaves can comment that long (`TestCommentsLockMembership`).
+  **AI request:** a text goes through `jev.MessageText` (3,000 characters, else the first and last 1,500; the raid check too), and
+  `has_disguised_letters` (`lookalike`) is sent, and explained in the question, only when true (`TestAISpamMessageState`).
 - Practice mode and labelled text (Phase 53, `aispam_practice.go`, `aispam_labelled.go`, `aispam_export.go`): practice needs
   a log channel with the automatic category (command and page alike); `aispamModeNow` reads it as Off without one, so
   nothing is asked. A practice hit changes nothing in the group (no delete, notice, moderation marker, hold or lockdown Off
@@ -4776,7 +4778,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   nothing was removed) is posted with **Ban** alone. `modrecords.Kind` words and counts both as reactions removed or not
   removed, never as a deletion, and `/why` lists only `reaction`. Nothing is said, muted or banned.
 - AI checks only newcomers and risky messages (`ai_only_risky`, `aispamSkips`): the text filter, On and practice alike,
-  leaves a message alone when it is not risky (`aispamRisky`: the rule's own link and forward functions, plus contacts)
+  leaves a message alone when it is not risky (`aispamRisky`: the rule's own link and forward functions, plus contacts and disguised letters)
   and its sender is no newcomer. An unreadable row is judged (the opposite of the deleting rules), so is a Staff Group. A
   skipped message still meets the group's marks (only `bad` is queued, `noCall`) and is otherwise not counted, kept in the
   sender history or held; the raid text check may judge it under its own rules and budgets.

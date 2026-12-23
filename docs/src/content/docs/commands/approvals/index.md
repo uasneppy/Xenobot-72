@@ -25,7 +25,7 @@ Approved users are exempt from: antiflood, blacklists, locks, and CAPTCHA.
 In `/settings` in the bot's private chat, open Requirements, then Newcomers. It can:
 
 - delete links, forwards, media or mentions posted by people who have just joined;
-- have the AI spam filter check only newcomers and risky messages (a link, a forward, a story, a quote from another chat or a contact);
+- have the AI spam filter check only newcomers and risky messages (a link, a forward, a story, a quote from another chat, a contact or look-alike letters);
 - remove the same message posted again and again;
 - remove the reactions of a new account that only reacts.
 

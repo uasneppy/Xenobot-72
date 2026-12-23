@@ -11,7 +11,8 @@ message in the chat is judged by TypeSafe's Jev decision model against the
 chat's own title, description and rules, and messages the model is confident
 are spam are deleted. With **AI only when risky** on (the Newcomers page of
 `/settings`), it judges newcomers' messages, and other members' only when they
-carry a link, a forward, a story, a quote from another chat or a contact;
+carry a link, a forward, a story, a quote from another chat, a contact or
+look-alike letters of another alphabet;
 `/aispam` says so while it is on.
 
 It is the only module that deletes on a judgement rather than a rule, and it is
@@ -168,7 +169,10 @@ For each checked message:
   hour, warn count.
 - The message text or caption (for a poll, its question, options, description
   and quiz explanation; for a rich message or a checklist, its words), the domains it links to, those
-  behind its buttons included, and whether it is a forward or a reply.
+  behind its buttons included, and whether it is a forward or a reply to somebody. Of a text over 3,000
+  characters the first and the last 1,500 are sent, with a mark between them.
+- Whether some words are written with look-alike letters of another alphabet or hidden characters. It is
+  sent only for a message that has them.
 - If the message quotes another chat: the quoted text, the links in it and that
   chat's title.
 - The sender's few most recent messages in this chat, and how many messages they

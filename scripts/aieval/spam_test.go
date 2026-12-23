@@ -260,7 +260,7 @@ func TestSpamRefusals(t *testing.T) {
 // The tool must start no bot and open no database: xenobot/config and xenobot/db connect on import.
 func TestImportsOnlyTheLeafPackage(t *testing.T) {
 	leaves := map[string]bool{}
-	for _, name := range []string{"jev", "chatreply", "chatprompt", "xenopersona", "claude", "gemini", "featherless", "lexguard"} {
+	for _, name := range []string{"jev", "lookalike", "chatreply", "chatprompt", "xenopersona", "claude", "gemini", "featherless", "lexguard"} {
 		leaves["github.com/uasneppy/Xenobot-72/xenobot/utils/"+name] = true
 	}
 	files, err := filepath.Glob("*.go")

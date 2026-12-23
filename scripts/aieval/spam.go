@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/jev"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lookalike"
 )
 
 const (
@@ -95,9 +96,11 @@ func stateOf(ex example) jev.State {
 		Chat:   jev.ChatState{Language: ex.Language},
 		Sender: jev.SenderState{FirstSeenDaysAgo: 30, MessagesLastHour: 1},
 		Message: jev.MessageState{
-			Text:        jev.Truncate(ex.Text, jev.MaxMessageRunes),
+			Text:        jev.MessageText(ex.Text),
 			HasLink:     len(domains) > 0,
 			LinkDomains: domains,
+
+			HasDisguisedLetters: lookalike.Fold(ex.Text).HasDisguise(),
 		},
 	}
 }
