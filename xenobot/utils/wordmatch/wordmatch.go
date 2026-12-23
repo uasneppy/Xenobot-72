@@ -161,6 +161,21 @@ func (e Entry) Shown() string {
 	return shown
 }
 
+// blanks look like a space without being white space: the blank Braille pattern and the Hangul fillers.
+const blanks = "\u2800\u115f\u1160\u3164\uffa0"
+
+// Views returns text as an entry is looked for in it: collapsed, and once more with blanks as spaces when
+// it holds any, so they neither join a word to its neighbours nor break a phrase.
+func Views(text string) []string {
+	views := []string{Collapse(text)}
+	if strings.ContainsAny(text, blanks) {
+		views = append(views, strings.Join(strings.FieldsFunc(text, func(r rune) bool {
+			return unicode.IsSpace(r) || strings.ContainsRune(blanks, r)
+		}), " "))
+	}
+	return views
+}
+
 // Collapse turns every run of white space of any kind into one space and drops it at the ends. In and
 // Fits expect a text it went through, so a phrase matches over a line break.
 func Collapse(text string) string {
@@ -189,12 +204,15 @@ func (e Entry) In(text string) bool {
 	}
 }
 
-// Fits reports whether the entry's closed edges hold for the occurrence text[start:end].
+// Fits reports whether the entry's closed edges hold for the occurrence text[start:end]. An edge that is
+// an invisible character itself, such as a blocked blank character, needs no boundary.
 func (e Entry) Fits(text string, start, end int) bool {
-	if e.Mode&LeftClosed != 0 && joined(text[:start], text[start:]) {
+	first, _ := utf8.DecodeRuneInString(text[start:end])
+	last, _ := utf8.DecodeLastRuneInString(text[start:end])
+	if e.Mode&LeftClosed != 0 && !lookalike.Invisible(first) && joined(text[:start], text[start:]) {
 		return false
 	}
-	return e.Mode&RightClosed == 0 || !joined(text[:end], text[end:])
+	return e.Mode&RightClosed == 0 || lookalike.Invisible(last) || !joined(text[:end], text[end:])
 }
 
 // joined reports whether a word goes on from left into right, two parts of one text that touch. Letters,

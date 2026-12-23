@@ -396,12 +396,13 @@ var blacklistOptionsWarnGate = memberDeleteWarnGate{label: "the filter options l
 // blacklistMatch returns the first entry that really stands in text, nil for none: one scan finds the
 // words that occur in it, and each is then asked at every place it occurs whether its closed edges hold.
 func blacklistMatch(chatID int64, text string, rows models.BlacklistSettingsSlice) *models.BlacklistSettings {
-	text = strings.ToLower(wordmatch.Collapse(text))
 	matcher := keyword_matcher.GetNamedCache("blacklists").GetOrCreateMatcher(chatID, blacklistWords(rows))
-	for _, word := range matcher.Matches(text) {
-		for _, row := range rows {
-			if entry := blacklistEntryOf(row); entry.Word == word && entry.In(text) {
-				return row
+	for _, view := range wordmatch.Views(strings.ToLower(text)) {
+		for _, word := range matcher.Matches(view) {
+			for _, row := range rows {
+				if entry := blacklistEntryOf(row); entry.Word == word && entry.In(view) {
+					return row
+				}
 			}
 		}
 	}
@@ -413,8 +414,13 @@ func blacklistMatch(chatID int64, text string, rows models.BlacklistSettingsSlic
 // letters (lookalike.Fold), its closed edges asked on the folded text. The switch is read and the stored
 // words are folded only for a text that has such a word. A switch that cannot be read is off.
 func blacklistDisguisedMatch(ctx context.Context, chatID int64, text string, rows models.BlacklistSettingsSlice) *models.BlacklistSettings {
-	folded := lookalike.Fold(wordmatch.Collapse(text))
-	if !folded.HasDisguise() {
+	var views []lookalike.Folded
+	for _, view := range wordmatch.Views(text) {
+		if folded := lookalike.Fold(view); folded.HasDisguise() {
+			views = append(views, folded)
+		}
+	}
+	if len(views) == 0 {
 		return nil
 	}
 	options, err := filterOptionsLookup(ctx, chatID)
@@ -432,7 +438,8 @@ func blacklistDisguisedMatch(ctx context.Context, chatID int64, text string, row
 	}
 	for _, row := range rows {
 		entry := blacklistEntryOf(row)
-		if folded.ContainsWhere(lookalike.Fold(entry.Word).Text(), entry.Fits) {
+		word := lookalike.Fold(entry.Word).Text()
+		if slices.ContainsFunc(views, func(v lookalike.Folded) bool { return v.ContainsWhere(word, entry.Fits) }) {
 			return row
 		}
 	}

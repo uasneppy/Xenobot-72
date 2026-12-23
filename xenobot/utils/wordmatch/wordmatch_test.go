@@ -8,7 +8,7 @@ import (
 
 // matches reads token as a typed entry and asks whether it occurs in text, as the word list does.
 func matches(token, text string) bool {
-	return Parse(token).In(strings.ToLower(Collapse(text)))
+	return slices.ContainsFunc(Views(strings.ToLower(text)), Parse(token).In)
 }
 
 func TestWholeWords(t *testing.T) {
@@ -59,6 +59,11 @@ func TestWholeWords(t *testing.T) {
 		{"a soft hyphen hides no boundary", "кур", "кур\u00adси", false},
 		{"a zero-width space hides no boundary", "кур", "до\u200bкур", false},
 		{"an invisible character at the end", "кур", "кур\u200b!", true},
+
+		{"blank characters around the word", "кур", "до\u2800кур\u3164сі", true},
+		{"a blank character inside a word", "кур", "к\u2800ур", false},
+		{"a phrase over blank characters", `"free money"`, "get free\u2800 \uffa0money", true},
+		{"a blank character as the entry", "\u2800", "a\u2800b", true},
 
 		{"a script without spaces", "免费", "点击免费领取", true},
 		{"a word beside such a script", "casino", "免费casino领取", true},

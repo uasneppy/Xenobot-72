@@ -55,6 +55,8 @@ The following actions can be set using `/blaction`:
 - Letters, digits, `_` and an apostrophe between two letters make up a word, so `bot`
   does not match "bot2" or "my_bot". An edge that is not one of them needs no boundary:
   `$$$` matches "easy$$$money", and `@name` matches "write@name" but not "@names".
+- Blank characters that only look like a space, such as the empty Braille pattern, count
+  as spaces.
 - A link is read like any text: `casino` matches `casino-bonus.com`, and only `*casino*`
   also matches `supercasino.com`.
 - Scripts written without spaces between words (Chinese, Japanese, Thai, Lao, Khmer,

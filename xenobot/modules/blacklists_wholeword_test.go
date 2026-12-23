@@ -83,6 +83,10 @@ func TestBlacklistWatcherWholeWords(t *testing.T) {
 		{name: "a phrase's words alone", command: `"заробіток без вкладень"`, text: "заробіток є, вкладень нема"},
 		{name: "the first entry that really matches", command: "бот робота", text: "субота, роботи і робота", want: "робота"},
 		{name: "a sign needs no boundary", command: "$$$", text: "легкі$$$гроші", want: "$$$"},
+		// The blank Braille pattern and the Hangul filler look like a space.
+		{name: "blank characters around a word", command: "бот", text: "купи\u2800бот\u3164тут", want: "бот"},
+		{name: "blank characters inside a phrase", command: "«легкі гроші»", text: "це легкі\u2800\u2800гроші", want: "легкі гроші"},
+		{name: "a blank character blocked by itself", command: "\u2800", text: "а\u2800б", want: "\u2800"},
 		{name: "a phrase over two lines", command: "\"заробіток\nбез вкладень\"", text: "чай без цукру"},
 		{name: "an old word", old: "бот", text: "У суботу", want: "бот"},
 		{name: "an old word beside a new one", old: "бот", command: "субот*", text: "робота", want: "бот"},
@@ -135,6 +139,7 @@ func TestBlacklistDisguisedWholeWords(t *testing.T) {
 		{"inside a longer word", "casino", "superc\u0430sino in town", false},
 		{"an open end", "casino*", "c\u0430sinos in town", true},
 		{"a phrase over a line break", `"free money"`, "get free m\u043eney\nor free\nm\u043eney", true},
+		{"between blank characters", "casino", "best\u2800c\u0430sino\u2800in town", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := wholeWordSite(t)

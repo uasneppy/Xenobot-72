@@ -7041,7 +7041,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   name the bare word (goldens), so a rule's own record reason goes through `markRecordReason`. The same letters are one entry.
   `blacklistMatch` asks every place a found word stands (`Entry.In`), and the disguised look asks the same edges of the folded text
   (`Folded.ContainsWhere`). A word is letters, digits, `_`, marks and an apostrophe between letters; invisible characters never
-  make an edge, and scripts written without spaces (Han, kana, Thai, Lao, Khmer, Myanmar) have none. An import turns a mode no
+  make an edge, except those that look like a space (blank Braille, Hangul fillers: both looks read `wordmatch.Views`), and scripts written without spaces (Han, kana, Thai, Lao, Khmer, Myanmar) have none. An import turns a mode no
   entry can have into a whole word. `TestWholeWords`, `TestParseAndShown`, `TestBlacklistWatcherWholeWords`,
   `TestBlacklistCommandsReadEntries`, `TestSettingsBlacklistWholeWords` and `TestImportBlacklistMatchMode` hold it.
   Disguised words (Phase 52): when no entry stands in `MatchText()`, the watcher's `blacklistDisguisedMatch` reads the group's
