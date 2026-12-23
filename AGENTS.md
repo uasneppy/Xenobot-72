@@ -4678,13 +4678,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Corrections of the AI spam filter (Phase 53, `aispam_correct.go`): the text filter reads a group's mark
   (`spamMarkGet`) in the worker, only for a message it would send to the provider, and also while the breaker is paused
   (only a mark decides then); `good` keeps it with no call, `bad` deletes it like an AI deletion, an unreadable mark asks
-  the provider. `spamFingerprint` folds the raw text once and adds every link-like word unfolded; under 20 characters there
+  the provider. Where the filter is not on the marks still act (the Phase 57 filters bullet). `spamFingerprint` folds the raw text once and adds every link-like word unfolded; under 20 characters there
   is none. A mark is about a text, never a member.
   An admin never clears what they were not shown: `aispamEvidence` keeps the text and, in `links`, every judged word the
   text does not show; post and view show both (`spamBlock`). Anything cut, or wider than `spamBlockUnits`, keeps no
-  fingerprint, and neither does a picture verdict (`pictureID`): it judged the picture, not the caption. A cut text is stored with `repost` `cut` and is never reposted (a cut link list alone may be), and only a
+  fingerprint, and neither does a picture verdict (`pictureID`): it judged the picture, not the caption. A cut `spammark` deletion keeps it: Not spam then only takes the
+  mark away (`spammarks.ClearBad`) and never calls the text good (`TestMarkedLongText`). A cut text is stored with `repost` `cut` and is never reposted (a cut link list alone may be), and only a
   text shown whole is. `modEntry.Evidence` is stored after the record for 7 days; the post carries `spam|v1`
-  buttons (`a`, `r` only). A press is checked in this order: parse, record read fresh (an AI `aispam` deletion, or for Ban
+  buttons (`a`, `r` only). A press is checked in this order: parse, record read fresh (an AI `aispam` or a `spammark` deletion, or for Ban
   alone a reaction rule's record), place
   (the group's current log channel, or the presser's private chat), live restrict right, `modrecords.Correct` (one
   winner), effect, then the buttons. A certain failure of the effect (a ban's 4xx other than 429, a mark that
@@ -4694,7 +4695,20 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   Repost has its own single winner: `chat_mod_evidence.repost` `''` → `offered` (Not spam) → `done`, by conditional
   update; only a Telegram error answer (4xx, 429 included) gives it back. `/spam` needs `requireLockdownAuthority(true)` and deletes through
   `aispamRemove`; with Help improve on it stores its text as evidence labelled `bad`. On media (no text, poll or rich
-  message) it marks and keeps the caption only when `spamRemembers`: a link or an `@name` in it.
+  message) it marks and keeps the caption only when `spamRemembers`: a link or an `@name` in it, or a link button.
+- Filters (Phase 57). **Marked texts:** a text marked `bad` goes also with the AI filter off, not configured, paused or in practice
+  (then only reported), from members and channels, edits included. `markedTextTask` finds it in `spammarks.BadFingerprints`
+  (cached, `spam_marks:<chat>` in `skipLocal`; every write of a mark drops it) and queues a `markOnly` check. Anything unknown
+  spares it. The record's source is `spammark`, its actor `rule`, so the AI spam page counts verdicts only (`TestMarkedText*`).
+  **`comments` lock:** only a sender Telegram says is not in the group loses the message (`commentFromOutside`); a member is
+  remembered 10 minutes (`xenobot:mod:member:{<chat>}:<user>`) and can comment that long after leaving (`TestCommentsLockMembership`).
+  **AI request:** `jev.MessageText` keeps the first and last 1,500 characters of a text over 3,000; `has_disguised_letters` is sent
+  only when true (`TestAISpamMessageState`) and, like the risky test, reads `lookalike.LooksDisguised`, which leaves out what ordinary
+  writing has (`nº`, Hindi and Persian joiners, `SMSка`). **Outages** (`aispam_outage.go`, `xenobot:aispam:outage:*`): one notice from the first pause
+  to the next check that works (one sent before the pause does not count, `aispamCheckWorked`), in the log channel (and one when it is
+  over), else in the group once in 24 h, never in practice. A
+  refused key (401, 402, 403) pauses all text checks of the replica 5 minutes and sends `OWNER_ID` one message; the raid check tells
+  only the owner (`TestAISpamOutage*`, `TestAISpamKeyRejected`). **`/exportspam`** takes a text's language from its letters (`TestSpamLanguage`).
 - Practice mode and labelled text (Phase 53, `aispam_practice.go`, `aispam_labelled.go`, `aispam_export.go`): practice needs
   a log channel with the automatic category (command and page alike); `aispamModeNow` reads it as Off without one, so
   nothing is asked. A practice hit changes nothing in the group (no delete, notice, moderation marker, hold or lockdown Off
@@ -4713,7 +4727,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   save. `/exportspam` (developer team, private chat) streams all labelled texts as `{"text","label","language"}` lines, no
   chat, record or date, cut at 45 MiB.
 - Corrections and reports storage (migration `20261223120000_add_corrections_and_reports.sql`, Phase 53; no foreign keys, all
-  read fresh): `chat_mod_evidence` (`modevidence`: a record's text, at most 1,000 characters, gone after `expires_at`; `Label`
+  read fresh but `spammarks.BadFingerprints`): `chat_mod_evidence` (`modevidence`: a record's text, at most 1,000 characters, gone after `expires_at`; `Label`
   keeps a marked one longer), `chat_spam_marks` (`spammarks`: `good` or `bad` per message fingerprint, 500 a chat, 90 days),
   `chat_reports` and `chat_report_votes` (`reportcards`: one open report per message by a partial unique index; kept 90 days
   from creation while open, from closing once closed). `modrecords.Correct` is a conditional update: the first admin wins. None is in a backup; a reset of `reports` deletes
@@ -4746,7 +4760,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   outsiders) on new messages and edits, in the blacklist's group right after it. A shared story is a forward; paid
   media and live photos are media; a shared contact is a mention of an outsider unless its user ID is one; polls, checklists
   and rich messages are read for all but forwards (the linked channel's name is read once per message), so a new content
-  field of `gotgbot.Message` must be sorted into a rule. A hit deletes the album and only that: one `delete` record
+  field of `gotgbot.Message` must be sorted into a rule. The readers are `moderation_input.go`'s. A hit deletes the album and only that: one `delete` record
   (source `newcomer`), one notice per member per 5 minutes and 3 per group per minute (`aispamNoticeScript`,
   `xenobot:mod:newcnote:{<chat>}:u:<user>` and `:m:<minute>`, else in memory; queued as `bot:punish_auto`), no
   punishment and no claim. Spared: Staff Groups, bots, `sender_chat`,
@@ -4767,13 +4781,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   nothing was removed) is posted with **Ban** alone. `modrecords.Kind` words and counts both as reactions removed or not
   removed, never as a deletion, and `/why` lists only `reaction`. Nothing is said, muted or banned.
 - AI checks only newcomers and risky messages (`ai_only_risky`, `aispamSkips`): the text filter, On and practice alike,
-  leaves a message alone when it is not risky (`aispamRisky`: the rule's own link and forward functions, plus contacts)
+  leaves a message alone when it is not risky (`aispamRisky`: the rule's own link and forward functions, plus contacts and disguised letters)
   and its sender is no newcomer. An unreadable row is judged (the opposite of the deleting rules), so is a Staff Group. A
   skipped message still meets the group's marks (only `bad` is queued, `noCall`) and is otherwise not counted, kept in the
   sender history or held; the raid text check may judge it under its own rules and budgets.
 - Repeated messages (`modules/repeat.go`, `repeat_action`; Off reads the settings and nothing else, no Redis rule is
-  inert): a new non-command message with a `spamFingerprint` from a non-exempt member is counted once per message or album
-  in `xenobot:mod:rep:{<chat>}:<fingerprint>` (and `:at`, its items by time; 10 min, newest 2000). Three by one member, or
+  inert): a new non-command message with a `spamFingerprint` from a non-exempt member (never a story, nor media whose only
+  words are its buttons: `repeatComparable`) is counted once per message or album in `xenobot:mod:rep:{<chat>}:<fingerprint>` (and `:at`, its items by time; 10 min, newest 2000). Three by one member, or
   three members, delete every counted copy; later ones go at once. Delete and mute: one hour for whoever posted three, and,
   once three members posted, for those still new. A message the newcomer rule went to delete (`newcomerTookKey`) is
   counted all the same, stored with a negative message ID when the delete did not fail: it completes a trigger, earns the
@@ -4847,12 +4861,16 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   reaches it replies to the card (`ReleasePing` when Telegram certainly did not send it). Over 3 reports per member per 10 minutes (`xenobot:report:limit:{<chat>}:<user>`, no
   limit without Redis) a `/report` command is deleted; a message that mentions `@admin` stays and is just not counted. A card Telegram no longer has, or one never posted, is closed and
   replaced. When the row cannot be written the `report|v1` card is posted; its buttons keep working.
-- `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist and the AI spam filter: `Own` (text,
-  caption, link targets, poll question, options, description and quiz explanation) and `QuotedExternal` (the quote and origin chat title of an
+- `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist, the AI spam filter, the repeat rule and
+  `/spam`: `Own` (text, caption, poll and their link targets, then `moderationMoreText` and `moderationMoreLinks`: rich
+  messages, checklists, contacts with the links of their card, story, giveaway, venue, game and invoice titles, link, web app
+  and login buttons, poll attachments and the preview's link; file names are not read) and `QuotedExternal` (the quote and origin chat title of an
   `external_reply` from another chat; a quote of this group, another forum topic included, is never judged). The
-  blacklist matches `MatchText()`; the AI filter's own text comes from `aispamMessageText` (not `Own`) and only
-  `QuotedExternal` from the view, sent as `message.quoted_external` and only then adding its instruction sentence. `/filter` keeps `buildModerationMatchText`. A request for a message with no poll and no
-  external quote stays byte for byte (`TestAISpamJudgesQuotesAndPolls`). The TypeSafe request, questions, parser and
+  blacklist matches `MatchText()`; the AI filter's own text comes from `aispamMessageText` (not `Own`: text, poll, rich message, checklist or caption), its
+  domains from every form, and only
+  `QuotedExternal` from the view, sent as `message.quoted_external` and only then adding its instruction sentence. `/filter` keeps `buildModerationMatchText`. A request for a message with none of these
+  stays byte for byte (`TestAISpamJudgesQuotesAndPolls`). The `url` lock and the newcomer rules share `moderationHasLink`; `previews` keeps text and
+  caption links alone. A new content field of `gotgbot.Message` must be sorted in `TestModerationSortsEveryMessageField`. The TypeSafe request, questions, parser and
   retry live in the leaf `xenobot/utils/jev` (standard library only, no logging, no error holds the key or URL), shared
   with `scripts/aieval`, which imports only leaf packages of the repository; the model is `AISPAM_MODEL`
   (`TestAISpamJevRequestBytes` pins the default request).
@@ -6420,7 +6438,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   off, the raid-only check reports a verdict and never deletes. Raid-only checks never record the `/aispam` sender
   history (it stores raw text), never post the `/aispam` breaker notice (the tripped return of
   `aispamBreakerRecordFailure` is ignored, because the chat may never have enabled `/aispam`) and share its per-chat
-  breaker silently: a paused chat is not asked and the check counts as shed. Without Redis the watcher does nothing.
+  breaker and the pause of a refused key silently: a paused chat is not asked and the check counts as shed. Without Redis the watcher does nothing.
 - The raid AI pool (`raid_ai.go`, D-18) is separate from the `/aispam` queue and shared by raid-only text and image
   checks: 128 queued jobs (`raidAIQueueCapacity`), 4 workers (`raidAIWorkerCount`) started once, each recovering from
   panics, per job too. A full queue or a draining process sheds the job (`raidAIShed`); the in-flight count is a

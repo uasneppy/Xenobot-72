@@ -56,6 +56,7 @@ var modLogRuleKeys = map[string]string{
 	modrecords.SourceRequirement: "modlog_rule_requirement",
 	modrecords.SourceCaptcha:     "modlog_rule_captcha",
 	modrecords.SourceAISpam:      "modlog_rule_aispam",
+	modrecords.SourceSpamMark:    "modlog_rule_spammark",
 	modrecords.SourceNewcomer:    "modlog_rule_newcomer",
 	modrecords.SourceRepeat:      "modlog_rule_repeat",
 	modrecords.SourceReaction:    "modlog_rule_reaction",
@@ -130,7 +131,7 @@ func modPostLog(b *gotgbot.Bot, e modEntry, id int64) {
 	if e.Evidence != nil {
 		text = modLogWithEvidence(text, spamBlock(e.Evidence.Text, e.Evidence.Links))
 		if id > 0 {
-			markup = spamPostButtons(tr, id, e.Practice)
+			markup = spamPostButtons(tr, id, e.Practice, e.TargetIsChat)
 		}
 	}
 	if reactionSource(e.Source) && id > 0 {

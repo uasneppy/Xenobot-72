@@ -456,7 +456,7 @@ func getLockDescription(lockName, category string) string {
 		"contact":     "Blocks contact card messages",
 		"photo":       "Blocks photo messages",
 		"gif":         "Blocks GIF/animation messages",
-		"url":         "Blocks messages containing URLs",
+		"url":         "Blocks messages with a link, also one behind a button, in a rich message or in a checklist",
 		"bots":        "Prevents non-admins from adding bots to the group",
 		"forward":     "Blocks forwarded messages",
 		"game":        "Blocks game messages",
@@ -465,8 +465,8 @@ func getLockDescription(lockName, category string) string {
 		"anonchannel": "Blocks messages from anonymous channels",
 
 		// Restriction locks (from restrMap)
-		"messages": "Blocks all text, media, contacts, locations, games, stickers, and GIFs",
-		"comments": "Blocks messages from non-members (discussion comments)",
+		"messages": "Blocks all text, rich messages, checklists, media, contacts, locations, games, stickers, and GIFs",
+		"comments": "Blocks messages from people who are not in the group (discussion comments); one whose membership Telegram does not confirm or deny stays",
 		"media":    "Blocks all media files (audio, document, video, photo, video note, voice)",
 		"other":    "Blocks games, stickers, and GIFs",
 		"previews": "Blocks messages with URL previews",

@@ -1016,9 +1016,9 @@ func LoadBlacklists(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandler(helpers.NewBotCommand("blacklistaction", blacklistsModule.setBlacklistAction))
 	helpers.MultiCommand(dispatcher, []string{"remallbl", "rmallbl", "rmblocklistall", "rmallblocklist"}, blacklistsModule.rmAllBlacklists)
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix("rmAllBlacklist"), blacklistsModule.buttonHandler))
-	dispatcher.AddHandlerToGroup(handlers.NewMessage(func(msg *gotgbot.Message) bool {
-		return msg.Text != "" || msg.Caption != "" || msg.Poll != nil || msg.ExternalReply != nil
-	}, blacklistsModule.blacklistWatcher).SetAllowEdited(true), blacklistsModule.handlerGroup)
+	// The watcher sees every form of message: what one says is moderationViewOf's to know.
+	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, blacklistsModule.blacklistWatcher).SetAllowEdited(true),
+		blacklistsModule.handlerGroup)
 	// What newcomers cannot post is asked right after the word list, in the same group.
 	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, blacklistsModule.newcomerWatcher).SetAllowEdited(true),
 		blacklistsModule.handlerGroup)

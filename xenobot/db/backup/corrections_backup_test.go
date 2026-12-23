@@ -19,12 +19,14 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reportcards"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/spammarks"
+	utilscache "github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 )
 
 // TestCorrectionsStayOutOfBackup: evidence, marks and reports are neither exported nor imported, and a
 // reset deletes the chat's own and leaves the moderation records.
 func TestCorrectionsStayOutOfBackup(t *testing.T) {
 	skipIfNoDb(t)
+	utilscache.SetupTestMemoryMarshaler(t)
 	ctx := context.Background()
 	src := time.Now().UnixNano()
 	dst, neighbour := src+1, src+2
@@ -85,7 +87,13 @@ func TestCorrectionsStayOutOfBackup(t *testing.T) {
 		assert.Zero(t, count(model, dst), "an import creates no %T", model)
 	}
 
+	marked, err := spammarks.BadFingerprints(ctx, src)
+	require.NoError(t, err)
+	assert.Equal(t, []string{print}, marked)
 	require.NoError(t, ClearChatData(src, nil))
+	marked, err = spammarks.BadFingerprints(ctx, src)
+	require.NoError(t, err)
+	assert.Empty(t, marked, "a reset drops the cached marks too")
 	assert.Zero(t, count(&models.ChatModEvidence{}, src), "evidence")
 	assert.Zero(t, count(&models.ChatSpamMark{}, src), "marks")
 	assert.Zero(t, count(&models.ChatReport{}, src), "reports")

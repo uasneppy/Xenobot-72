@@ -246,8 +246,39 @@ func TestSpamCommandKeepsText(t *testing.T) {
 	e.wantLabelled(t, id, modevidence.LabelBad, "a second missed offer from @user")
 }
 
+// TestSpamLanguage: the letters of a text decide its language, then the filter's word that it is
+// English, then the group's language where the text is in its alphabet.
+func TestSpamLanguage(t *testing.T) {
+	for name, tc := range map[string]struct {
+		text    string
+		english bool
+		group   string
+		want    string
+	}{
+		"Ukrainian letters":           {"Заробіток щодня, пиши", false, "en", "uk"},
+		"Russian letters":             {"Быстрый заработок, пиши", false, "uk", "ru"},
+		"both, mostly Ukrainian":      {"Їжте її щодня, а не это", false, "en", "uk"},
+		"Cyrillic with neither":       {"Работа рядом, пиши сразу", false, "ru", "ru"},
+		"the same in an English chat": {"Работа рядом, пиши сразу", false, "en", "other"},
+		"English, as the filter says": {"Easy money every day", true, "uk", "en"},
+		"English letters disguised":   {"Eаsy mоney fоr yоu, fіrst day", true, "uk", "en"}, // Cyrillic а, о, і
+		"Latin, not said English":     {"Dinero fácil cada día", false, "es", "es"},
+		"Latin in a Ukrainian chat":   {"Dinero fácil cada día", false, "uk", "other"},
+		"a link does not count":       {"Пишіть https://a-very-long-latin-address.example/with/a/path @some_long_name [number]", true, "en", "uk"},
+		"no letters":                  {"+++ 100 %", false, "uk", "uk"},
+		"no letters, no group":        {"+++", false, "", "other"},
+	} {
+		if got := spamLanguage(tc.text, tc.english, tc.group); got != tc.want {
+			t.Errorf("%s: language = %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
 func TestExportSpam(t *testing.T) {
 	e := newCorrectEnv(t)
+	if err := lang.ChangeGroupLanguage(e.chat.Id, "uk"); err != nil {
+		t.Fatal(err)
+	}
 	LoadDev(e.dispatcher)
 	t.Cleanup(func() { db.DB.Where("chat_id = ?", e.chat.Id).Delete(&models.ChatModEvidence{}) })
 	// Rows of other tests share the table, so the export is looked at for this test's own.
@@ -255,9 +286,11 @@ func TestExportSpam(t *testing.T) {
 	first := uniqueLinkOwnerID()
 	for i, row := range []modevidence.Evidence{
 		{Text: mark + " buy", Label: modevidence.LabelBad, Language: "english"},
-		{Text: "[photo]\n" + mark + " caption", Label: modevidence.LabelGood, Language: "ukrainian"},
+		{Text: "[photo]\n" + mark + " підпис під картинкою", Label: modevidence.LabelGood, Language: "other"},
 		{Text: "[photo]", Label: modevidence.LabelBad},
-		{Text: mark + " by hand", Label: modevidence.LabelBad},
+		// /spam: the filter said nothing of the language.
+		{Text: mark + " быстрый заработок", Label: modevidence.LabelBad},
+		{Text: mark + " пиши сюди негайно", Label: modevidence.LabelBad},
 	} {
 		row.RecordID, row.ChatID, row.Labelled, row.ExpiresAt = first+int64(i), e.chat.Id, true, time.Now().Add(time.Hour)
 		if err := modevidence.Put(context.Background(), row); err != nil {
@@ -305,8 +338,9 @@ func TestExportSpam(t *testing.T) {
 	}
 	want := []string{
 		`{"text":"` + mark + ` buy","label":"spam","language":"en"}`,
-		`{"text":"` + mark + ` caption","label":"good","language":"uk"}`,
-		`{"text":"` + mark + ` by hand","label":"spam","language":"other"}`,
+		`{"text":"` + mark + ` підпис під картинкою","label":"good","language":"uk"}`,
+		`{"text":"` + mark + ` быстрый заработок","label":"spam","language":"ru"}`,
+		`{"text":"` + mark + ` пиши сюди негайно","label":"spam","language":"uk"}`,
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("lines = %q, want %q", got, want)

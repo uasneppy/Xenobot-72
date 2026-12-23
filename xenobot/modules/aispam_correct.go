@@ -9,11 +9,13 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
@@ -52,11 +54,12 @@ const (
 
 var spamActions = []string{spamNotSpam, spamBan, spamRight, spamRepost, spamView}
 
-// spamMarkGet reads a group's verdict on a fingerprint. A variable only so a test can fail or
-// count it.
+// The reads and the writes of a group's marks. Variables only so a test can fail or count them.
 var (
-	spamMarkGet = spammarks.Get
-	spamMarkSet = spammarks.Set
+	spamMarkGet   = spammarks.Get
+	spamMarkSet   = spammarks.Set
+	spamMarkClear = spammarks.ClearBad
+	spamBadPrints = spammarks.BadFingerprints
 )
 
 // aispamMark is the group's mark on a text the filter is about to ask the provider about, "" for
@@ -75,6 +78,75 @@ func aispamMark(ctx context.Context, chatID int64, fingerprint string) string {
 	return verdict
 }
 
+// markedTextTask is the check of a message where the AI filter is not on: in a group without it, with
+// no provider, and for a channel posting as itself. Only a text the group marked as spam has one, and
+// it goes the same way as a deletion of the filter. ok is false for everyone the filter spares and
+// for whatever cannot be read; a group in practice gets only the report.
+//
+// It costs a message one read of the group's cached marks. The worker reads the mark again before it
+// acts.
+func markedTextTask(b *gotgbot.Bot, ctx *ext.Context, text string, view moderationView) (task aispamTask, ok bool) {
+	chat, sender := ctx.EffectiveChat, ctx.EffectiveSender
+	if chat == nil || sender == nil || chat.Type != "group" && chat.Type != "supergroup" {
+		return task, false
+	}
+	channel := sender.IsAnonymousChannel()
+	if _, counts := raidFloodSenderCounts(b, ctx); !channel && (!counts || sender.IsBot()) {
+		return task, false
+	}
+	fingerprint := spamFingerprint(view)
+	if fingerprint == "" || !spamIsMarked(chat.Id, fingerprint) || aispamIsOwnCommand(b.Username, ctx.EffectiveMessage) ||
+		markExempt(b, chat.Id, sender.Id(), channel) || newcomerWillRemove(b, ctx) {
+		return task, false
+	}
+	practice, act := markedTextMode(chat.Id)
+	if !act {
+		return task, false
+	}
+	// A channel's message may name no user.
+	task = aispamTaskOf(b, ctx, eventSenderTarget(sender), text, view, fingerprint)
+	task.markOnly, task.noCall, task.isChat, task.practice = true, true, channel, practice
+	return task, true
+}
+
+// spamIsMarked reports whether the group's cached marks hold the text as spam; a read that fails is no.
+func spamIsMarked(chatID int64, fingerprint string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), modRecordTimeout)
+	defer cancel()
+	marked, err := spamBadPrints(ctx, chatID)
+	if err != nil {
+		log.Warnf("[AISpam] the marks of chat %d could not be read: %s", chatID, escalationErrClass(err))
+		return false
+	}
+	return slices.Contains(marked, fingerprint)
+}
+
+// markExempt reports a sender whose marked text stays: approved, an administrator, or either of the
+// two that could not be read. A channel is never an administrator.
+func markExempt(b *gotgbot.Bot, chatID, senderID int64, channel bool) bool {
+	if !channel {
+		return memberDeletionExempt(b, chatID, senderID)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), deletionRecordTimeout)
+	defer cancel()
+	approved, err := memberDeletionApprovedLookup(ctx, chatID, senderID)
+	return err != nil || approved
+}
+
+// markedTextMode reports whether a marked text is acted on in the group, and whether only as a
+// practice. Settings that cannot be read, and a practice with nowhere to post, do nothing.
+func markedTextMode(chatID int64) (practice, act bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), raidSettingsTimeout)
+	defer cancel()
+	settings, err := aispamSettingsRead(ctx, chatID)
+	if err != nil {
+		log.Warnf("[AISpam] settings of chat %d could not be read: %s", chatID, escalationErrClass(err))
+		return false, false
+	}
+	practice = settings.Mode() == aispam.ModePractice
+	return practice, !practice || aispamPracticeLog(ctx, chatID)
+}
+
 // spamBlock is what an admin is shown of a deleted message: the text, then the link targets it
 // does not show.
 func spamBlock(text, links string) string {
@@ -91,9 +163,10 @@ func spamShownWhole(block string) bool {
 }
 
 // aispamEvidence is what is kept of a deleted message: the text (for a picture "[photo]" and the
-// caption), what it quoted from another chat, marked with ">", and the judged words none of that
-// shows. A message that cannot be shown whole keeps no fingerprint, so nobody can clear what they
-// did not see, and neither does a picture verdict, which judged the picture and not those words.
+// caption), what it quoted from another chat, marked with ">", and the judged lines with a word none
+// of that shows. A message that cannot be shown whole keeps no fingerprint, so nobody can clear what
+// they did not see, and neither does a picture verdict, which judged the picture and not those words.
+// One deleted for the group's own mark keeps it all the same: Not spam then only takes that mark away.
 func aispamEvidence(task aispamTask) *modevidence.Evidence {
 	text := task.text
 	if task.pictureID != "" {
@@ -106,12 +179,17 @@ func aispamEvidence(task aispamTask) *modevidence.Evidence {
 	for _, word := range strings.Fields(text) {
 		seen[word] = true
 	}
+	// Line by line, so a button's label or a contact's name stays readable.
 	var hidden []string
-	for _, word := range strings.Fields(task.view.MatchText()) {
-		if !seen[word] {
-			seen[word] = true
-			hidden = append(hidden, word)
+	for line := range strings.SplitSeq(task.view.MatchText(), "\n") {
+		words := strings.Fields(line)
+		if !slices.ContainsFunc(words, func(word string) bool { return !seen[word] }) {
+			continue
 		}
+		for _, word := range words {
+			seen[word] = true
+		}
+		hidden = append(hidden, strings.Join(words, " "))
 	}
 	links := strings.Join(hidden, "\n")
 
@@ -127,9 +205,18 @@ func aispamEvidence(task aispamTask) *modevidence.Evidence {
 		evidence.Repost = modevidence.RepostCut
 	}
 	if textCut != text || linksCut != links || !spamShownWhole(spamBlock(text, links)) {
-		evidence.Text, evidence.Links, evidence.Fingerprint = textCut, linksCut, ""
+		evidence.Text, evidence.Links = textCut, linksCut
+		if !task.marked {
+			evidence.Fingerprint = ""
+		}
 	}
 	return evidence
+}
+
+// spamKeptWhole reports whether an admin is shown all of a kept text.
+func spamKeptWhole(e *modevidence.Evidence) bool {
+	return e.Repost != modevidence.RepostCut && utf8.RuneCountInString(e.Links) < modevidence.MaxLinksRunes &&
+		spamShownWhole(spamBlock(e.Text, e.Links))
 }
 
 // spamCut cuts s to at most n characters, the last of them showing that it was cut.
@@ -158,17 +245,20 @@ func spamDecode(data string) (what string, recordID int64, ok bool) {
 	return decoded.Fields["a"], recordID, true
 }
 
-// spamPostButtons are the buttons under the log post of an AI verdict: Not spam and Ban, or in
-// practice Right and Not spam.
-func spamPostButtons(tr *i18n.Translator, recordID int64, practice bool) *gotgbot.InlineKeyboardMarkup {
+// spamPostButtons are the buttons under the log post of a deletion: Not spam and Ban, or in practice
+// Right and Not spam. A channel gets no Ban, which spamProtected refuses.
+func spamPostButtons(tr *i18n.Translator, recordID int64, practice, channel bool) *gotgbot.InlineKeyboardMarkup {
 	row := []gotgbot.InlineKeyboardButton{
 		{Text: settingsText(tr, "spam_btn_not_spam"), CallbackData: spamData(spamNotSpam, recordID)},
 		{Text: settingsText(tr, "spam_btn_ban"), CallbackData: spamData(spamBan, recordID)},
 	}
-	if practice {
+	switch {
+	case practice:
 		row = []gotgbot.InlineKeyboardButton{
 			{Text: settingsText(tr, "spam_btn_right"), CallbackData: spamData(spamRight, recordID)}, row[0],
 		}
+	case channel:
+		row = row[:1]
 	}
 	return &gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{row}}
 }
@@ -180,15 +270,16 @@ func spamBanOnly(tr *i18n.Translator, recordID int64) *gotgbot.InlineKeyboardMar
 	}}}
 }
 
-// spamCorrectable reports whether a record is an AI deletion nobody decided on yet.
+// spamCorrectable reports whether a record is a deletion of the filter nobody decided on yet.
 func spamCorrectable(r modrecords.Record) bool {
 	return spamJudged(r) && r.CorrectedAt == nil
 }
 
-// spamJudged reports whether a record is a verdict of the AI spam filter, the only kind the buttons
-// act on.
+// spamJudged reports whether a record is a verdict of the AI spam filter or of an admin's mark, the
+// kinds that have a text and that the buttons act on. A deletion by /spam itself is not one.
 func spamJudged(r modrecords.Record) bool {
-	return r.Source == modrecords.SourceAISpam && r.Action == modrecords.ActionDelete && r.ActorKind == modrecords.ActorAI
+	return r.Action == modrecords.ActionDelete &&
+		(r.Source == modrecords.SourceAISpam && r.ActorKind == modrecords.ActorAI || r.Source == modrecords.SourceSpamMark)
 }
 
 // correctionPress is one press of a spam| button.
@@ -365,7 +456,9 @@ func spamShowEvidence(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Re
 
 	_, name, _ := extraction.GetUserInfo(rec.TargetID)
 	user := "<code>" + strconv.FormatInt(rec.TargetID, 10) + "</code>"
-	if name = plainName(name); name != "" {
+	if name = plainName(name); name != "" && rec.TargetIsChat {
+		user = html.EscapeString(name) + " (" + user + ")"
+	} else if name != "" {
 		user = formatting.MentionHtml(rec.TargetID, name) + " (" + user + ")"
 	}
 	text := settingsText(press.tr, "history_title", i18n.TranslationParams{"group": html.EscapeString(plainName(memoriesTitle(press.ctx, rec.ChatID)))}) +
@@ -424,17 +517,28 @@ func spamDoMark(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, 
 		log.Warnf("[AISpam] the text of record %d in chat %d could not be read: %s", rec.ID, rec.ChatID, escalationErrClass(err))
 		return settingsText(press.tr, "spam_mark_failed"), true
 	}
-	if evidence == nil || evidence.Fingerprint == "" {
+	switch {
+	case evidence == nil || evidence.Fingerprint == "":
 		answer = forgotten
-	} else if err := spamMarkSet(press.ctx, rec.ChatID, evidence.Fingerprint, verdict, press.query.From.Id); err != nil {
-		log.Warnf("[AISpam] the text of record %d in chat %d was not marked: %s", rec.ID, rec.ChatID, escalationErrClass(err))
-		if errors.Is(err, spammarks.ErrNotStored) {
+	case rec.Source == modrecords.SourceSpamMark && what == spamNotSpam && !spamKeptWhole(evidence):
+		// Deleted for the group's mark and not shown whole: the mark goes, but nothing calls the text good.
+		if err := spamMarkClear(press.ctx, rec.ChatID, evidence.Fingerprint); err != nil {
+			log.Warnf("[AISpam] the mark of record %d in chat %d was not removed: %s", rec.ID, rec.ChatID, escalationErrClass(err))
 			return settingsText(press.tr, "spam_mark_failed"), true
 		}
-		return settingsText(press.tr, "spam_unknown"), false
+		answer = forgotten
+	default:
+		if err := spamMarkSet(press.ctx, rec.ChatID, evidence.Fingerprint, verdict, press.query.From.Id); err != nil {
+			log.Warnf("[AISpam] the text of record %d in chat %d was not marked: %s", rec.ID, rec.ChatID, escalationErrClass(err))
+			if errors.Is(err, spammarks.ErrNotStored) {
+				return settingsText(press.tr, "spam_mark_failed"), true
+			}
+			return settingsText(press.tr, "spam_unknown"), false
+		}
 	}
 	repost := false
-	if what == spamNotSpam && !rec.Practice && evidence != nil && evidence.MediaID == "" &&
+	// A contact, or a button under a picture, has no text of its own to post again.
+	if what == spamNotSpam && !rec.Practice && evidence != nil && evidence.MediaID == "" && evidence.Text != "" &&
 		spamShownWhole(evidence.Text) {
 		if repost, err = modevidence.OfferRepost(press.ctx, rec.ID); err != nil {
 			log.Warnf("[AISpam] record %d of chat %d cannot be reposted: %s", rec.ID, rec.ChatID, escalationErrClass(err))
@@ -574,11 +678,11 @@ func spamAnon(b *gotgbot.Bot, ctx *ext.Context) error {
 // spamRemembers reports whether /spam on msg marks and keeps its text. Words under a picture or
 // other media are spam of their own only when they point somewhere, with a link or an @name.
 func spamRemembers(msg *gotgbot.Message) bool {
-	if msg.Text != "" || msg.Poll != nil || msg.RichMessage != nil {
+	if msg.Text != "" || msg.Poll != nil || msg.RichMessage != nil || msg.Checklist != nil || msg.Contact != nil {
 		return true
 	}
 	// Telegram marks a bare domain as a link; the pattern also covers one written with a path.
-	return len(aispamLinkDomains(msg, msg.Caption)) > 0 || spamScrubBare.MatchString(msg.Caption) ||
+	return moderationHasLink(msg) || len(aispamLinkDomains(msg, msg.Caption)) > 0 || spamScrubBare.MatchString(msg.Caption) ||
 		spamScrubName.MatchString(msg.Caption)
 }
 

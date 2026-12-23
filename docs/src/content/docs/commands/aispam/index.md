@@ -11,7 +11,8 @@ message in the chat is judged by TypeSafe's Jev decision model against the
 chat's own title, description and rules, and messages the model is confident
 are spam are deleted. With **AI only when risky** on (the Newcomers page of
 `/settings`), it judges newcomers' messages, and other members' only when they
-carry a link, a forward, a story, a quote from another chat or a contact;
+carry a link, a forward, a story, a quote from another chat, a contact or
+look-alike letters of another alphabet;
 `/aispam` says so while it is on.
 
 It is the only module that deletes on a judgement rather than a rule, and it is
@@ -25,7 +26,7 @@ off in every chat until an admin turns it on.
 | `/aispam on` | Turn the filter on for this chat | ✅ |
 | `/aispam off` | Turn the filter off for this chat | ✅ |
 | `/aispam practice` | Judge messages but delete nothing (needs a log channel) | ✅ |
-| `/spam` | As a reply, delete a message the filter missed and remember its text | ✅ |
+| `/spam` | As a reply, delete a message as spam and remember its text; works without the AI filter | ✅ |
 | `/exportspam` | Developer team, private chat: the labelled texts of all groups as `.jsonl` | ❌ |
 
 `on`/`off` also accept `yes`/`no`. A bare `/aispam` reports status and lists the
@@ -53,7 +54,8 @@ followed by the targets of links hidden behind words, with two buttons:
 - **Ban** bans the member for good.
 
 A message that cannot be shown whole (or is under 20 characters) can still be marked as corrected, but the filter
-does not remember its text and may delete it again; the answer says so. If the mark cannot be stored, or Telegram
+does not remember its text and may delete it again; the answer says so. If it was deleted because of a `/spam` mark,
+that mark is taken away. If the mark cannot be stored, or Telegram
 refuses the ban, nothing changes and the button can be pressed again.
 
 A verdict about a picture says nothing about its caption, so **Not spam** and **Right** on it remember no text and the
@@ -64,9 +66,13 @@ Without a log channel, or when the post was left out by the 10-a-minute limit, t
 admin who can restrict members, checked at the press. The first press decides; the next admin is told who did.
 
 `/spam`, sent as a reply by an admin who can restrict members, deletes the message (or its whole album), records it
-and marks its text as spam: with the filter on, the same text is then deleted at once, without asking the model,
-also while checks are paused after provider failures. For a picture or other media the text is remembered only when
-the caption has a link or an `@name`; otherwise the message is only deleted and recorded.
+and marks its text as spam. It works without the AI filter: the same text is then deleted at once, without asking the
+model, also when the filter is off, not set up or paused after provider failures. This holds for members and for channels
+that post as themselves, for new messages and for edits; admins, approved members and bots are spared. The record and
+the log post say the rule was "text an admin marked as spam", with the same **Not spam** button. In practice mode such a
+message is only reported. For a picture or other media the text is remembered only when
+the caption has a link or an `@name`, or the message has a link button; otherwise the message is only deleted and
+recorded.
 
 A mark is about **that text only** (at least 20 characters; upper and lower case, spacing and look-alike letters do
 not count, links do). It never exempts or condemns a person, is kept 90 days, and a group holds at most 500.
@@ -75,13 +81,13 @@ not count, links do). It never exempts or condemns a person, is kept 90 days, an
 
 `/aispam practice`, or **Mode** on the AI spam page, judges messages and pictures as **On** would and changes
 nothing in the group: no deletion, no notice, no strike against the member. Each message it would have deleted is posted
-to the log channel as **Would have deleted**, with **Right** (the same text is then deleted at once when the filter
-is on) and **Not spam**. Practice needs a log channel with the automatic actions category on; if that goes away,
+to the log channel as **Would have deleted**, with **Right** (the same text is then deleted at once when practice
+ends) and **Not spam**. Practice needs a log channel with the automatic actions category on; if that goes away,
 nothing is checked until it is back, and `/aispam` says so. Practice decisions are not in `/history`, `/why` or any
 punishment count. They count toward automatic raid protection only when its own check would have looked at the
 message, and they spend the provider budget as **On** does.
 
-The AI spam page also shows the last 7 days: messages deleted, deletions corrected with **Not spam**, and messages
+The AI spam page also shows the last 7 days: messages the filter deleted (not those of a text an admin marked), deletions corrected with **Not spam**, and messages
 practice would have deleted.
 
 ## Help Improve The Spam Filter
@@ -89,7 +95,8 @@ practice would have deleted.
 A switch on the AI spam page, off by default, that only the group's creator can turn on or off. With it on, the
 text of each decision (**Not spam**, **Right**, **Ban**, `/spam`) is labelled good or spam and kept for 90 days,
 and the bot's developer team can read it and export it with `/exportspam`. The exported copy carries no sender,
-group or date (in the bot's database the text still belongs to the moderation record it was kept for). `@names`,
+group or date (in the bot's database the text still belongs to the moderation record it was kept for), only the
+language of the text, which the bot works out from its letters and, where they do not tell, from the group's language. `@names`,
 user IDs and phone numbers are removed first: any 7 or more digits with no letter between them count as a phone
 number, and a link keeps only its site (no path, query or fragment), with or without `http`. First names written inside a message and
 email addresses are not removed. A text that was cut when stored is never kept as good, and a verdict about a picture labels no text. When a group
@@ -100,7 +107,7 @@ these texts. Turning the switch off deletes them at once.
 
 An edited message is judged again when its text or caption changes, and with
 **Delete spam pictures** on an edited picture is checked too. Media captions,
-polls and text quoted from another chat are judged. A spam verdict on an album item removes the
+polls, rich messages, checklists and text quoted from another chat are judged. A spam verdict on an album item removes the
 whole album.
 
 ## Spam Pictures
@@ -152,7 +159,7 @@ These messages are never sent to the model:
 - Members still solving a captcha challenge.
 - This bot's own commands: a bare `/command`, or `/command@thisbot`. A slash
   message aimed at another bot is judged like any other text.
-- Messages with no text, caption, poll or quote from another chat (pictures are
+- Messages with no text, rich message, checklist, caption, poll or quote from another chat (pictures are
   the separate switch above), and messages
   from bots, channels, anonymous admins or linked channels.
 
@@ -164,8 +171,12 @@ For each checked message:
 - The sender's profile: days since the bot first saw them, messages in the last
   hour, warn count.
 - The message text or caption (for a poll, its question, options, description
-  and quiz explanation), the domains it links to, and whether it is a forward or
-  a reply.
+  and quiz explanation; for a rich message or a checklist, its words), the domains it links to, those
+  behind its buttons included, and whether it is a forward or a reply to somebody. Of a text over 3,000
+  characters the first and the last 1,500 are sent, with a mark between them.
+- Whether some words are written with look-alike letters of another alphabet or hidden characters. It is
+  sent only for a message that has them; ordinary signs (`nº 5`), the joiners of Hindi and Persian and
+  abbreviations with a Cyrillic ending do not count.
 - If the message quotes another chat: the quoted text, the links in it and that
   chat's title.
 - The sender's few most recent messages in this chat, and how many messages they
@@ -230,8 +241,17 @@ change its threshold with `/autolockdown ai <N>`. This does not change what
 The filter fails open: a timeout, rate limit, server error or unparseable
 answer produces no verdict and no action. `429` and `5xx` get exactly one retry,
 honouring `Retry-After`. After five consecutive failures in a chat, checks for
-that chat pause for five minutes and the chat gets one notice; the stored
-setting is untouched, so protection resumes on its own.
+that chat pause for five minutes; the stored setting is untouched, so protection
+resumes on its own, and texts marked with `/spam` are recognised meanwhile.
+
+The admins hear of an outage once, however many pauses it has: in the log channel
+(automatic actions category), with one more post when a check works again. Without
+such a log channel the group gets a notice at most once in 24 hours; practice mode
+says nothing in the group.
+
+A key the provider refuses (401, 402 or 403: expired, unpaid or without a right)
+pauses the text checks of every group for five minutes at a time and sends the bot
+owner (`OWNER_ID`) one private message, once until a check has worked again.
 
 Checks run on a bounded worker queue. When the queue is full — a raid, or a
 provider brownout — checks are shed rather than queued unbounded. A shed check

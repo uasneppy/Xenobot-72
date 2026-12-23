@@ -24,6 +24,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/jev"
 )
 
 // The AI candidate watcher and the raid AI pool of automatic raid detection (RAID-04,
@@ -662,7 +663,7 @@ func raidAIStateOf(job raidAIJob) raidAIState {
 			MessagesLastHour: 1,
 		},
 		Message: raidAIMessageState{
-			Text:        aispamTruncate(job.text, aispamMaxMessageLen),
+			Text:        jev.MessageText(job.text),
 			HasLink:     len(job.linkDomains) > 0,
 			LinkDomains: job.linkDomains,
 			IsForward:   job.isForward,
@@ -709,9 +710,11 @@ func raidAIProcessText(job raidAIJob) {
 		}).Warn("[RaidDetection] AI text check failed, no verdict")
 		// The tripped return is ignored on purpose: no breaker notice is posted from the raid path.
 		_ = aispamBreakerRecordFailure(job.chat.Id)
+		// A refused key is told to the owner of the bot, never to the group.
+		_ = aispamKeyRefused(poolCtx, job.bot, err)
 		return
 	}
-	aispamBreakerRecordSuccess(job.chat.Id)
+	_ = aispamCheckWorked(poolCtx, job.chat.Id)
 	raidAIChecked.Add(1)
 
 	spam := aispamIsDelete(verdict)

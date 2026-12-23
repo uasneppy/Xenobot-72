@@ -1108,7 +1108,7 @@ locks_help_msg: "*Admin uniquement* :
 
   Les verrous peuvent être utilisés pour restreindre les utilisateurs d'un groupe.
 
-  Verrouiller les URLs supprimera automatiquement tous les messages avec des URLs, verrouiller les stickers supprimera
+  Verrouiller les URLs supprimera automatiquement tous les messages avec des URLs, même derrière un bouton ou dans une liste de tâches, verrouiller les stickers supprimera
   tous les stickers, etc.
 
   Verrouiller les bots empêchera les non-admins d'ajouter des bots au chat.
@@ -1629,7 +1629,7 @@ antiflood_notes_docs: |
 aispam_help_msg: |
   <b>🤖 Filtre anti-spam par IA</b>
 
-  Un filtre optionnel qui évalue les messages de ce chat avec un modèle d'IA et supprime ceux qu'il juge manifestement indésirables. Il les évalue tous, sauf avec <b>IA seulement si risque</b> (page Nouveaux venus) : alors ceux des nouveaux, et des autres seulement avec un lien, transfert, story, citation d'un autre chat ou contact.
+  Un filtre optionnel qui évalue les messages de ce chat avec un modèle d'IA et supprime ceux qu'il juge manifestement indésirables. Il les évalue tous, sauf avec <b>IA seulement si risque</b> (page Nouveaux venus) : alors ceux des nouveaux, et des autres seulement avec un lien, transfert, story, citation d'un autre chat, contact ou lettres imitées.
 
   Le filtre ne fait que supprimer : ni avertissement, ni silence, ni réponse. Le propriétaire du groupe peut activer l'avis de spam IA sur la page « Messages » de /settings dans mon chat privé ; le groupe reçoit alors au plus un court avis par membre toutes les 5 minutes, et au plus 3 par minute.
 
@@ -1653,7 +1653,7 @@ aispam_help_msg: |
 
   × /aispam <code>&lt;on/off/practice&gt;</code> : Active ou désactive le filtre pour ce chat, ou le met à l'essai : <code>practice</code> ne supprime rien et publie dans le salon de journal ce qui aurait été supprimé, avec les boutons <b>Correct</b> et <b>Pas un spam</b>. Il faut un salon de journal avec la catégorie des actions automatiques activée.
 
-  × /spam : En réponse, supprime un message que le filtre a manqué ; filtre activé, le même texte est ensuite supprimé aussitôt. Pour les admins pouvant restreindre des membres. Pour une image ou un autre média, le texte n'est retenu que si la légende contient un lien ou un @nom.
+  × /spam : En réponse, supprime un message comme spam et retient son texte pendant 90 jours : le même texte est ensuite supprimé aussitôt, même si le filtre est désactivé ou non configuré. En practice, il est seulement signalé. Pour les admins pouvant restreindre des membres. Pour une image ou un autre média, le texte n'est retenu que si la légende contient un lien ou un @nom, ou si le message porte un bouton avec un lien.
 
 
   Le filtre est désactivé dans tous les chats tant qu'un administrateur ne l'active pas, et nécessite que l'opérateur du bot ait configuré une clé d'API.
@@ -1669,7 +1669,7 @@ aispam_status_enabled: "Le filtre anti-spam par IA est <b>activé</b> dans ce ch
 aispam_status_disabled: "Le filtre anti-spam par IA est <b>désactivé</b> dans ce chat. Activez-le avec <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Indisponible : l'opérateur du bot n'a pas configuré de clé d'API, aucun message n'est donc analysé."
 aispam_status_globally_disabled: "⚠️ Indisponible : l'opérateur du bot a désactivé le filtre anti-spam par IA globalement, aucun message n'est donc analysé."
-aispam_only_risky_notice: "<b>IA seulement si risque</b> est activé : les nouveaux sont vérifiés, et les autres seulement pour un message avec un lien, un transfert, une story, une citation d'un autre chat ou un contact."
+aispam_only_risky_notice: "<b>IA seulement si risque</b> est activé : les nouveaux sont vérifiés, et les autres seulement pour un message avec un lien, un transfert, une story, une citation d'un autre chat, un contact ou des lettres imitées."
 aispam_pictures_notice: "Les images nouvelles ou modifiées des membres arrivés depuis moins de 24 heures, ou encore nouveaux selon un réglage de la page Nouveaux venus (jusqu'à 30 jours), sont aussi envoyées au fournisseur d'IA d'images, sans noms ni légende."
 aispam_data_notice: |
   <b>Ce qui est envoyé pour chaque message analysé :</b>
@@ -1697,6 +1697,9 @@ aispam_no_key: "❌ Je ne peux pas activer le filtre anti-spam par IA : l'opéra
 aispam_globally_disabled: "❌ Je ne peux pas activer le filtre anti-spam par IA : l'opérateur du bot l'a désactivé globalement. Rien n'a changé."
 aispam_invalid_option: "Je ne comprends qu'une option parmi : <code>on</code>/<code>off</code>/<code>yes</code>/<code>no</code>"
 aispam_breaker_notice: "⚠️ Les analyses anti-spam par IA sont en pause dans ce chat pendant quelques minutes après des échecs répétés du fournisseur d'IA. Elles reprennent d'elles-mêmes et le filtre reste activé."
+aispam_outage_log: "⚠️ Les analyses anti-spam par IA sont en pause : le fournisseur d'IA échoue à répétition. Les nouveaux messages ne sont pas analysés tant qu'il ne répond pas ; les textes marqués avec /spam restent reconnus. J'écrirai ici une fois au retour des analyses."
+aispam_outage_back: "✅ Les analyses anti-spam par IA fonctionnent de nouveau."
+aispam_key_rejected: "⚠️ <b>Le fournisseur de l'anti-spam IA a refusé ma clé</b> (HTTP {status})\n\nLes analyses anti-spam par IA sont en pause dans tous les groupes. Vérifiez <code>TYPESAFE_API_KEY</code> et le compte chez le fournisseur : une clé expirée, une facture impayée ou un droit manquant donnent ce résultat. Je réessaie toutes les 5 minutes et ne répéterai pas ce message tant qu'aucune analyse n'aura réussi."
 aispam_notice_deleted: "🧠 J'ai supprimé un message de {name} : il ressemblait à du spam."
 fwdblock_notice_deleted: "🗑 J'ai supprimé un transfert de {name} : les transferts depuis cette source sont bloqués ici."
 
@@ -3626,7 +3629,7 @@ settings_btn_mreq_newcomers: "🌱 Nouveaux venus"
 settings_nc_intro: "Le message d'un nouveau venu qui enfreint une règle activée ci-dessous est supprimé, avec un court avis. Ces quatre règles n'avertissent ni ne rendent muet."
 settings_nc_who: "Qui est nouveau : quelqu'un arrivé quand un réglage d'ici qui regarde les nouveaux était actif (tous sauf « Répétitions : Supprimer »), tant qu'il n'a pas à la fois 24 heures de présence et 5 messages, ou l'approbation d'un admin ; 30 jours au plus."
 settings_nc_existing: "Les règles pour les nouveaux ne touchent jamais les membres présents avant le premier de ces réglages. Tant que l'un d'eux est actif, chaque règle activée vaut pour tous ceux arrivés depuis et encore nouveaux."
-settings_nc_ai: "<b>IA seulement si risque :</b> quand le filtre antispam IA est actif, il vérifie les nouveaux, et les autres seulement pour un message avec un lien, un transfert, une story, une citation d'un autre chat ou un contact. Le texte simple d'un membre qui n'est plus nouveau n'est pas vérifié."
+settings_nc_ai: "<b>IA seulement si risque :</b> quand le filtre antispam IA est actif, il vérifie les nouveaux, et les autres seulement pour un message avec lien, transfert, story, citation d'un autre chat, contact ou lettres imitées. Le texte simple d'un membre qui n'est plus nouveau n'est pas vérifié."
 settings_nc_repeat: "<b>Même message :</b> la troisième copie d'un membre, ou des copies de trois membres, en 10 minutes sont supprimées. « Supprimer et muter » rend aussi muet une heure qui en a posté trois, et les nouveaux parmi eux ; il faut le droit de restreindre les membres. Vaut pour tous sauf admins, membres approuvés, bots et messages anonymes ou au nom d'un canal ; les textes de moins de 20 caractères ne comptent pas."
 settings_nc_repeat_advice: "Je conseille « Supprimer » : avec « Supprimer et muter », trois nouveaux au même bonjour en 10 minutes seraient aussi rendus muets."
 settings_nc_no_restrict: "Je ne peux pas restreindre les membres ici : « Supprimer et muter » ne fait que supprimer. Nommez-moi admin avec le droit de restreindre les membres."
@@ -4467,6 +4470,7 @@ modlog_rule_warnlimit: "limite d'avertissements"
 modlog_rule_requirement: "exigences pour les membres"
 modlog_rule_captcha: "CAPTCHA"
 modlog_rule_aispam: "filtre anti-spam IA"
+modlog_rule_spammark: "texte marqué comme spam par un admin"
 modlog_would_delete: "<b>Aurait supprimé</b>"
 modlog_rule_newcomer: "limites des nouveaux"
 modlog_rule_repeat: "messages répétés"
@@ -4536,7 +4540,7 @@ spam_decided: "{name} a déjà tranché."
 spam_unavailable: "Ce n'est pas disponible."
 spam_wrote: "{name} a écrit :"
 spam_a_member: "un membre"
-spam_usage: "Répondez au message de spam avec /spam."
+spam_usage: "Répondez au message de spam avec /spam. Cela fonctionne sans le filtre IA : je supprime le message, puis le même texte aussitôt s'il est renvoyé."
 spam_delete_failed: "Impossible de supprimer ce message."
 spam_cannot_target: "Je ne peux pas agir sur les messages de cet expéditeur."
 spam_not_remembered: "Corrigé. Je ne peux pas retenir ce texte (trop court, pas affiché en entier ou plus conservé), le filtre peut donc le supprimer de nouveau."

@@ -2,8 +2,8 @@ package models
 
 import "time"
 
-// ChatSpamMark is a group's verdict on one message fingerprint (chat_spam_marks, Phase 53). Read
-// fresh, never cached, never exported or copied. See package spammarks.
+// ChatSpamMark is a group's verdict on one message fingerprint (chat_spam_marks, Phase 53). Never
+// exported or copied. See package spammarks.
 type ChatSpamMark struct {
 	ChatID      int64     `gorm:"column:chat_id;primaryKey;autoIncrement:false" json:"-"`
 	Fingerprint string    `gorm:"column:fingerprint;size:32;primaryKey" json:"-"`

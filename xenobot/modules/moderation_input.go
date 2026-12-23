@@ -3,7 +3,10 @@ package modules
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -12,8 +15,8 @@ import (
 
 // moderationView is what the blacklist and the AI spam filter judge of one message.
 type moderationView struct {
-	// Own is the member's text, caption and link targets, then the poll question, options,
-	// description, quiz explanation and their link targets, one per line.
+	// Own is what the member's message says and links to, one part per line: text, caption, poll and
+	// their link targets, then every other form of moderationMoreText and moderationMoreLinks.
 	Own string
 	// QuotedExternal is the part quoted from another chat, its link targets and that
 	// chat's title. A quote of this group's own messages is never in it, so nobody is
@@ -27,11 +30,15 @@ func moderationViewOf(msg *gotgbot.Message) moderationView {
 	}
 	own := []string{buildModerationMatchText(msg), moderationPollText(msg.Poll)}
 	view := moderationView{Own: joinNonEmpty(append(own, moderationPollLinks(msg.Poll)...)...)}
+	view.Own = joinNonEmpty(append([]string{view.Own}, moderationMoreText(msg)...)...)
+	for _, link := range moderationMoreLinks(msg) {
+		// A link the message already shows is not repeated.
+		if !strings.Contains(view.Own, link) {
+			view.Own = joinNonEmpty(view.Own, link)
+		}
+	}
 
-	// Telegram also sets external_reply for a reply across topics of one forum, which is
-	// not another chat.
-	reply := msg.ExternalReply
-	if reply == nil || (reply.Chat != nil && reply.Chat.Id == msg.Chat.Id) {
+	if !moderationQuotesOutside(msg) {
 		return view
 	}
 	var parts []string
@@ -39,8 +46,15 @@ func moderationViewOf(msg *gotgbot.Message) moderationView {
 		parts = append(parts, msg.Quote.Text)
 		parts = append(parts, extractEntityURLs(msg.Quote.Text, msg.Quote.Entities)...)
 	}
-	view.QuotedExternal = joinNonEmpty(append(parts, externalReplyTitle(reply))...)
+	view.QuotedExternal = joinNonEmpty(append(parts, externalReplyTitle(msg.ExternalReply))...)
 	return view
+}
+
+// moderationQuotesOutside reports a reply to another chat's message. Telegram also sets external_reply
+// for a reply across topics of one forum, which is not another chat.
+func moderationQuotesOutside(msg *gotgbot.Message) bool {
+	reply := msg.ExternalReply
+	return reply != nil && (reply.Chat == nil || reply.Chat.Id != msg.Chat.Id)
 }
 
 // externalReplyTitle is the title of the chat an external reply comes from, "" for a
@@ -92,6 +106,271 @@ func joinNonEmpty(parts ...string) string {
 		}
 	}
 	return strings.Join(kept, "\n")
+}
+
+// moderationRichText is the text of a rich message, "" for none: what the library's PlainText gives,
+// then the parts it leaves out (folded quotes, the captions of tables and files, buttons inside a line).
+func moderationRichText(rich *gotgbot.RichMessage) string {
+	if rich == nil {
+		return ""
+	}
+	parts := []string{rich.PlainText()}
+	add := func(texts ...gotgbot.RichText) {
+		for _, text := range texts {
+			parts = append(parts, gotgbot.RichTextContent(text))
+		}
+	}
+	rich.Walk(func(block gotgbot.RichBlock) bool {
+		switch v := block.(type) {
+		case gotgbot.RichBlockExpandableBlockQuotation:
+			add(v.Text, v.Credit)
+		case gotgbot.RichBlockTable:
+			add(v.Caption)
+		case gotgbot.RichBlockDocument:
+			if v.Caption != nil {
+				add(v.Caption.Text, v.Caption.Credit)
+			}
+		}
+		return true
+	}, func(text gotgbot.RichText) bool {
+		if button, ok := text.(gotgbot.RichTextButton); ok {
+			add(button.Button.Text)
+		}
+		return true
+	})
+	return joinNonEmpty(parts...)
+}
+
+// moderationChecklistText is the title and the tasks of a checklist, one per line.
+func moderationChecklistText(list *gotgbot.Checklist) string {
+	if list == nil {
+		return ""
+	}
+	parts := []string{list.Title}
+	for _, task := range list.Tasks {
+		parts = append(parts, task.Text)
+	}
+	return joinNonEmpty(parts...)
+}
+
+// moderationMoreText are the words a message carries outside its text, caption and poll: a rich message,
+// a checklist, a contact, the title of a shared story or giveaway, a venue, a game, an invoice and the
+// labels of link buttons. File names are not read.
+func moderationMoreText(msg *gotgbot.Message) []string {
+	parts := []string{moderationRichText(msg.RichMessage), moderationChecklistText(msg.Checklist)}
+	if c := msg.Contact; c != nil {
+		parts = append(parts, strings.TrimSpace(c.FirstName+" "+c.LastName), c.PhoneNumber)
+	}
+	if msg.Story != nil {
+		parts = append(parts, msg.Story.Chat.Title)
+	}
+	if g := msg.Giveaway; g != nil {
+		for _, chat := range g.Chats {
+			parts = append(parts, chat.Title)
+		}
+		parts = append(parts, g.PrizeDescription)
+	}
+	if w := msg.GiveawayWinners; w != nil {
+		parts = append(parts, w.Chat.Title, w.PrizeDescription)
+	}
+	if v := msg.Venue; v != nil {
+		parts = append(parts, v.Title, v.Address)
+	}
+	if g := msg.Game; g != nil {
+		parts = append(parts, g.Title, g.Description, g.Text)
+	}
+	if i := msg.Invoice; i != nil {
+		parts = append(parts, i.Title, i.Description)
+	}
+	for _, button := range moderationLinkButtons(msg) {
+		parts = append(parts, button.Text)
+	}
+	return parts
+}
+
+// moderationMoreLinks are the link targets a message carries outside its text, caption and poll texts:
+// of a rich message, a checklist, a poll attachment, a contact's card, its buttons and the link its
+// preview shows.
+func moderationMoreLinks(msg *gotgbot.Message) []string {
+	links := moderationRichOf(msg).links
+	if list := msg.Checklist; list != nil {
+		links = append(links, extractEntityURLs(list.Title, list.TitleEntities)...)
+		for _, task := range list.Tasks {
+			links = append(links, extractEntityURLs(task.Text, task.TextEntities)...)
+		}
+	}
+	for _, media := range moderationPollMedia(msg.Poll) {
+		if media.Link != nil {
+			links = append(links, media.Link.Url)
+		}
+	}
+	if msg.Contact != nil {
+		links = append(links, moderationVcardLinks(msg.Contact.Vcard)...)
+	}
+	for _, button := range moderationLinkButtons(msg) {
+		links = append(links, moderationButtonURL(button))
+	}
+	if o := msg.LinkPreviewOptions; o != nil && !o.IsDisabled {
+		links = append(links, o.Url)
+	}
+	return slices.DeleteFunc(links, func(link string) bool { return strings.TrimSpace(link) == "" })
+}
+
+// moderationVcardLinks are the links of a contact's card: its URL lines, and any other link written in it.
+func moderationVcardLinks(vcard string) []string {
+	links := aispamURLPattern.FindAllString(vcard, -1)
+	for line := range strings.Lines(vcard) {
+		name, value, _ := strings.Cut(strings.TrimSpace(line), ":")
+		name, _, _ = strings.Cut(name, ";")
+		if name = name[strings.LastIndex(name, ".")+1:]; strings.EqualFold(name, "URL") && !slices.Contains(links, value) {
+			links = append([]string{value}, links...)
+		}
+	}
+	return links
+}
+
+// moderationButtonURL is where a button leads, "" for one that opens nothing.
+func moderationButtonURL(button gotgbot.InlineKeyboardButton) string {
+	switch {
+	case button.Url != "":
+		return button.Url
+	case button.WebApp != nil:
+		return button.WebApp.Url
+	case button.LoginUrl != nil:
+		return button.LoginUrl.Url
+	}
+	return ""
+}
+
+func moderationLinkButtons(msg *gotgbot.Message) (buttons []gotgbot.InlineKeyboardButton) {
+	if msg.ReplyMarkup == nil {
+		return nil
+	}
+	for _, row := range msg.ReplyMarkup.InlineKeyboard {
+		for _, button := range row {
+			if moderationButtonURL(button) != "" {
+				buttons = append(buttons, button)
+			}
+		}
+	}
+	return buttons
+}
+
+// moderationText is one written part of a message with its entities.
+type moderationText struct {
+	text     string
+	entities []gotgbot.MessageEntity
+}
+
+// moderationTexts are the parts a member writes links and mentions in.
+func moderationTexts(msg *gotgbot.Message) []moderationText {
+	texts := []moderationText{{msg.Text, msg.Entities}, {msg.Caption, msg.CaptionEntities}}
+	if p := msg.Poll; p != nil {
+		texts = append(texts, moderationText{p.Question, p.QuestionEntities},
+			moderationText{p.Description, p.DescriptionEntities}, moderationText{p.Explanation, p.ExplanationEntities})
+		for _, o := range p.Options {
+			texts = append(texts, moderationText{o.Text, o.TextEntities})
+		}
+	}
+	if c := msg.Checklist; c != nil {
+		texts = append(texts, moderationText{c.Title, c.TitleEntities})
+		for _, t := range c.Tasks {
+			texts = append(texts, moderationText{t.Text, t.TextEntities})
+		}
+	}
+	return texts
+}
+
+// moderationPollMedia are the attachments of a poll, its explanation and its options.
+func moderationPollMedia(poll *gotgbot.Poll) []*gotgbot.PollMedia {
+	if poll == nil {
+		return nil
+	}
+	media := []*gotgbot.PollMedia{poll.Media, poll.ExplanationMedia}
+	for _, o := range poll.Options {
+		media = append(media, o.Media)
+	}
+	return slices.DeleteFunc(media, func(m *gotgbot.PollMedia) bool { return m == nil })
+}
+
+// moderationRich is what the blocks of a rich message hold beside their text.
+type moderationRich struct {
+	link, media bool
+	links       []string
+	names       []string
+	users       []gotgbot.User
+}
+
+// moderationRichOf walks a rich message in its wire form, where every block and every piece of text
+// names its type, so no kind of nesting is missed.
+func moderationRichOf(msg *gotgbot.Message) (found moderationRich) {
+	if msg.RichMessage == nil {
+		return found
+	}
+	raw, err := json.Marshal(msg.RichMessage)
+	if err != nil {
+		return found
+	}
+	var tree any
+	if json.Unmarshal(raw, &tree) != nil {
+		return found
+	}
+	var walk func(any)
+	walk = func(node any) {
+		switch v := node.(type) {
+		case string:
+			found.link = found.link || aispamURLPattern.MatchString(v)
+		case []any:
+			for _, child := range v {
+				walk(child)
+			}
+		case map[string]any:
+			if url, _ := v["url"].(string); url != "" {
+				found.link = true
+				found.links = append(found.links, url)
+			}
+			switch v["type"] {
+			case "url":
+				found.link = true
+			case "mention":
+				if name, _ := v["username"].(string); name != "" {
+					found.names = append(found.names, strings.TrimPrefix(name, "@"))
+				}
+			case "text_mention":
+				if u, ok := v["user"].(map[string]any); ok {
+					if id, ok := u["id"].(float64); ok {
+						found.users = append(found.users, gotgbot.User{Id: int64(id)})
+					}
+				}
+			case "photo", "video", "animation", "audio", "voice_note", "document":
+				found.media = true
+			}
+			// In the order of the names, so one message always gives one list.
+			for _, name := range slices.Sorted(maps.Keys(v)) {
+				walk(v[name])
+			}
+		}
+	}
+	walk(tree)
+	return found
+}
+
+func moderationLinkEntity(entities []gotgbot.MessageEntity) bool {
+	return slices.ContainsFunc(entities, func(e gotgbot.MessageEntity) bool {
+		return e.Type == "url" || e.Type == "text_link" || e.Url != ""
+	})
+}
+
+// moderationHasLink reports a link a reader can tap, in any form of the message or in what it quotes
+// from another chat. The url lock and the newcomer rules share it.
+func moderationHasLink(msg *gotgbot.Message) bool {
+	if len(moderationMoreLinks(msg)) > 0 || moderationRichOf(msg).link {
+		return true
+	}
+	if slices.ContainsFunc(moderationTexts(msg), func(t moderationText) bool { return moderationLinkEntity(t.entities) }) {
+		return true
+	}
+	return msg.Quote != nil && moderationLinkEntity(msg.Quote.Entities) && moderationQuotesOutside(msg)
 }
 
 // MatchText is everything the word lists are matched against.

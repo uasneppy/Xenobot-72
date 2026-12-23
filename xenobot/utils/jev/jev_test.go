@@ -119,3 +119,11 @@ func TestDecideCapsTheResponse(t *testing.T) {
 		t.Fatal("Decide() accepted an answer past the size cap")
 	}
 }
+
+func TestKeyRejected(t *testing.T) {
+	for status, want := range map[int]bool{401: true, 402: true, 403: true, 400: false, 404: false, 429: false, 500: false} {
+		if got := (&HTTPError{Status: status}).KeyRejected(); got != want {
+			t.Errorf("%d: KeyRejected = %v, want %v", status, got, want)
+		}
+	}
+}

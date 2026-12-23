@@ -68,6 +68,8 @@ var (
 	fedAdminsPrefix              = CacheKey("fed_admins") + ":"
 	// The AI spam switches: a filter or Help improve turned off stops on every replica at once.
 	aiSpamSettingsPrefix = CacheKey("ai_spam_settings") + ":"
+	// The texts a group marked as spam: one an admin has just cleared must not be deleted elsewhere.
+	spamMarksPrefix = CacheKey("spam_marks") + ":"
 )
 
 // skipLocal reports whether key must never be served from process memory.
@@ -154,7 +156,8 @@ func skipLocal(key string) bool {
 		strings.HasPrefix(key, chatLorebookPrefix) ||
 		strings.HasPrefix(key, reactionRulesPrefix) ||
 		strings.HasPrefix(key, fedAdminsPrefix) ||
-		strings.HasPrefix(key, aiSpamSettingsPrefix)
+		strings.HasPrefix(key, aiSpamSettingsPrefix) ||
+		strings.HasPrefix(key, spamMarksPrefix)
 }
 
 func localSettings() (ttl, size int) {

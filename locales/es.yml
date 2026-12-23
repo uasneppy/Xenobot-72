@@ -566,7 +566,7 @@ locks_help_msg: "*Solo administrador*:
 
   Los bloqueos se pueden usar para restringir a los usuarios de un grupo.
 
-  Bloquear URLs eliminará automáticamente todos los mensajes con URLs, bloquear stickers eliminará
+  Bloquear URLs eliminará automáticamente todos los mensajes con URLs, también tras un botón o en una lista de tareas, bloquear stickers eliminará
   todos los stickers, etc.
 
   Bloquear bots evitará que los no administradores añadan bots al chat.
@@ -1765,7 +1765,7 @@ button_rules_default: "Reglas"
 aispam_help_msg: |
   <b>🤖 Filtro de spam con IA</b>
 
-  Un filtro opcional que evalúa los mensajes de este chat con un modelo de IA y elimina los que considera con seguridad spam. Evalúa todos, salvo con <b>IA solo ante riesgo</b> (página Recién llegados): entonces los de recién llegados y, de los demás, solo los que traen enlace, reenvío, historia, cita de otro chat o contacto.
+  Un filtro opcional que evalúa los mensajes de este chat con un modelo de IA y elimina los que considera con seguridad spam. Evalúa todos, salvo con <b>IA solo ante riesgo</b> (página Recién llegados): entonces los de recién llegados y, de los demás, solo los que traen enlace, reenvío, historia, cita de otro chat, contacto o letras que imitan a otras.
 
   El filtro solo elimina: ni advertencia, ni silencio, ni respuesta. El propietario del grupo puede activar el aviso de spam de IA en la página «Mensajes» de /settings en mi chat privado; entonces se publica en el grupo como máximo un aviso breve por miembro cada 5 minutos, y como máximo 3 por minuto.
 
@@ -1789,7 +1789,7 @@ aispam_help_msg: |
 
   × /aispam <code>&lt;on/off/practice&gt;</code>: Activa o desactiva el filtro en este chat, o lo pone a prueba: <code>practice</code> no elimina nada y publica en el canal de registro lo que habría eliminado, con los botones <b>Correcto</b> y <b>No es spam</b>. Requiere un canal de registro con la categoría de acciones automáticas activada.
 
-  × /spam: Como respuesta, elimina un mensaje que el filtro dejó pasar; con el filtro activado, el mismo texto se elimina después al instante. Para admins que pueden restringir miembros. Con una imagen u otro archivo, el texto se recuerda solo si el pie tiene un enlace o un @nombre.
+  × /spam: Como respuesta, elimina un mensaje como spam y recuerda su texto durante 90 días: el mismo texto se elimina después al instante, aunque el filtro esté desactivado o sin configurar. En practice solo se informa de él. Para admins que pueden restringir miembros. Con una imagen u otro archivo, el texto se recuerda solo si el pie tiene un enlace o un @nombre, o el mensaje lleva un botón con enlace.
 
 
   El filtro está desactivado en todos los chats hasta que un administrador lo active, y requiere que el operador del bot haya configurado una clave de API.
@@ -1805,7 +1805,7 @@ aispam_status_enabled: "El filtro de spam con IA está <b>activado</b> en este c
 aispam_status_disabled: "El filtro de spam con IA está <b>desactivado</b> en este chat. Actívalo con <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ No disponible: el operador del bot no ha configurado una clave de API, así que no se está revisando ningún mensaje."
 aispam_status_globally_disabled: "⚠️ No disponible: el operador del bot ha desactivado el filtro de spam con IA globalmente, así que no se está revisando ningún mensaje."
-aispam_only_risky_notice: "<b>IA solo ante riesgo</b> está activado: se revisa a los recién llegados y, de los demás, solo los mensajes con un enlace, un reenvío, una historia, una cita de otro chat o un contacto."
+aispam_only_risky_notice: "<b>IA solo ante riesgo</b> está activado: se revisa a los recién llegados y, de los demás, solo los mensajes con un enlace, un reenvío, una historia, una cita de otro chat, un contacto o letras que imitan a otras."
 aispam_pictures_notice: "Las imágenes nuevas o editadas de miembros que entraron en las últimas 24 horas, o que siguen siendo nuevos según un ajuste de la página Recién llegados (hasta 30 días), también se envían al proveedor de IA de imágenes, sin nombres ni pie de foto."
 aispam_data_notice: |
   <b>Qué se envía por cada mensaje revisado:</b>
@@ -1833,6 +1833,9 @@ aispam_no_key: "❌ No puedo activar el filtro de spam con IA: el operador del b
 aispam_globally_disabled: "❌ No puedo activar el filtro de spam con IA: el operador del bot lo ha desactivado globalmente. No ha cambiado nada."
 aispam_invalid_option: "Solo entiendo una opción de: <code>on</code>/<code>off</code>/<code>yes</code>/<code>no</code>"
 aispam_breaker_notice: "⚠️ Las revisiones de spam con IA están en pausa en este chat durante unos minutos tras fallos repetidos del proveedor de IA. Se reanudan solas y el filtro sigue activado."
+aispam_outage_log: "⚠️ Las revisiones de spam con IA están en pausa: el proveedor de IA falla una y otra vez. Los mensajes nuevos no se revisan hasta que vuelva a responder; los textos marcados con /spam se siguen reconociendo. Avisaré aquí una vez cuando vuelvan las revisiones."
+aispam_outage_back: "✅ Las revisiones de spam con IA vuelven a funcionar."
+aispam_key_rejected: "⚠️ <b>El proveedor del antispam con IA rechazó mi clave</b> (HTTP {status})\n\nLas revisiones de spam con IA están en pausa en todos los grupos. Revisa <code>TYPESAFE_API_KEY</code> y la cuenta del proveedor: así se ve una clave caducada, una factura sin pagar o un permiso que falta. Lo intento de nuevo cada 5 minutos y no repetiré este mensaje hasta que una revisión funcione."
 aispam_notice_deleted: "🧠 Eliminé un mensaje de {name}: parecía spam."
 fwdblock_notice_deleted: "🗑 Eliminé un reenvío de {name}: los reenvíos de esa fuente están bloqueados aquí."
 
@@ -3671,7 +3674,7 @@ settings_btn_mreq_newcomers: "🌱 Recién llegados"
 settings_nc_intro: "Un mensaje de alguien recién llegado que incumple una regla activada abajo se borra, con un aviso breve. Estas cuatro reglas no advierten ni silencian."
 settings_nc_who: "Quién es nuevo: quien entró con algún ajuste de aquí que mira a los nuevos activo (todos salvo Repetidos: Borrar), hasta que lleve 24 horas y haya enviado 5 mensajes, o un admin lo apruebe; como máximo 30 días."
 settings_nc_existing: "Las reglas para recién llegados nunca afectan a quienes ya estaban antes de activar el primero de esos ajustes. Mientras haya uno activo, cada regla que actives vale para todos los que entraron desde entonces y siguen siendo nuevos."
-settings_nc_ai: "<b>IA solo ante riesgo:</b> con el filtro de spam con IA activado, revisa a los recién llegados y, de los demás, solo los mensajes con un enlace, un reenvío, una historia, una cita de otro chat o un contacto. El texto simple de quien ya no es nuevo no se revisa."
+settings_nc_ai: "<b>IA solo ante riesgo:</b> con el filtro de spam con IA activado, revisa a los recién llegados y, de los demás, solo los mensajes con un enlace, un reenvío, una historia, una cita de otro chat, un contacto o letras que imitan a otras. El texto simple de quien ya no es nuevo no se revisa."
 settings_nc_repeat: "<b>Mismo mensaje:</b> la tercera copia de una persona, o copias de tres personas, en 10 minutos se borran. «Borrar y silenciar» además silencia una hora a quien envió tres y a los recién llegados entre ellos; silenciar requiere el permiso de restringir miembros. Vale para todos salvo admins, aprobados, bots y mensajes anónimos o como canal; los textos de menos de 20 caracteres no cuentan."
 settings_nc_repeat_advice: "Recomiendo «Borrar»: con «Borrar y silenciar», tres recién llegados con el mismo saludo en 10 minutos también quedarían silenciados."
 settings_nc_no_restrict: "No puedo restringir miembros aquí, así que «Borrar y silenciar» solo borra. Hazme admin con el permiso de restringir miembros."
@@ -4512,6 +4515,7 @@ modlog_rule_warnlimit: "límite de advertencias"
 modlog_rule_requirement: "requisitos de miembros"
 modlog_rule_captcha: "CAPTCHA"
 modlog_rule_aispam: "filtro de spam con IA"
+modlog_rule_spammark: "texto que un administrador marcó como spam"
 modlog_would_delete: "<b>Habría borrado</b>"
 modlog_rule_newcomer: "límites para nuevos"
 modlog_rule_repeat: "mensajes repetidos"
@@ -4581,7 +4585,7 @@ spam_decided: "{name} ya decidió esto."
 spam_unavailable: "Esto no está disponible."
 spam_wrote: "{name} escribió:"
 spam_a_member: "un miembro"
-spam_usage: "Responde al mensaje de spam con /spam."
+spam_usage: "Responde al mensaje de spam con /spam. Funciona sin el filtro de IA: borro el mensaje y, si alguien envía de nuevo el mismo texto, lo borro al instante."
 spam_delete_failed: "No pude eliminar ese mensaje."
 spam_cannot_target: "No puedo actuar sobre mensajes de ese remitente."
 spam_not_remembered: "Corregido. No puedo recordar este texto (demasiado corto, no se mostró entero o ya no se guarda), así que el filtro puede volver a eliminarlo."

@@ -53,6 +53,8 @@ const (
 	SourceRepeat      = "repeat"
 	SourceReaction    = "reaction"
 	SourceStaff       = "staff"
+	// SourceSpamMark is a text an admin marked as spam before.
+	SourceSpamMark = "spammark"
 	// SourceReactionKept is the reaction rule when it could remove nothing: the record only carries
 	// the Ban button, and the member is not told of a deletion.
 	SourceReactionKept = "reaction_kept"
@@ -93,7 +95,7 @@ var (
 	sources = []string{
 		SourceCommand, SourceReport, SourceFlood, SourceBlacklist, SourceFwdBlock, SourceWarnLimit,
 		SourceRequirement, SourceCaptcha, SourceAISpam, SourceNewcomer, SourceRepeat, SourceReaction, SourceStaff,
-		SourceReactionKept,
+		SourceReactionKept, SourceSpamMark,
 	}
 )
 

@@ -54,6 +54,9 @@ func TestAISpamRisky(t *testing.T) {
 		"story":            {gotgbot.Message{Story: &gotgbot.Story{}}, true},
 		"contact":          {gotgbot.Message{Contact: &gotgbot.Contact{}}, true},
 		"external quote":   {gotgbot.Message{Text: "x", ExternalReply: &gotgbot.ExternalReplyInfo{Chat: &gotgbot.Chat{Id: -100900}}}, true},
+		"look-alikes":      {gotgbot.Message{Text: "еаsy mоney"}, true}, // Cyrillic е, а, о
+		"plain Cyrillic":   {gotgbot.Message{Text: "привіт, як справи"}, false},
+		"an ordinal":       {gotgbot.Message{Text: "Quedó en 1º lugar, el nº 5"}, false},
 		"this chat quoted": {gotgbot.Message{Text: "x", Quote: &gotgbot.TextQuote{Text: "https://x.example"}}, false},
 	} {
 		c.msg.Chat = chat

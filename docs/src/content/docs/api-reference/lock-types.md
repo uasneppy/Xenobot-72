@@ -33,9 +33,9 @@ Restriction locks affect broad categories of messages. These are powerful locks 
 | Lock Type | Description |
 |-----------|-------------|
 | `all` | Blocks all messages from non-admins |
-| `comments` | Blocks messages from non-members (discussion comments) |
+| `comments` | Blocks messages from people who are not in the group (discussion comments); one whose membership Telegram does not confirm or deny stays |
 | `media` | Blocks all media files (audio, document, video, photo, video note, voice) |
-| `messages` | Blocks all text, media, contacts, locations, games, stickers, and GIFs |
+| `messages` | Blocks all text, rich messages, checklists, media, contacts, locations, games, stickers, and GIFs |
 | `other` | Blocks games, stickers, and GIFs |
 | `previews` | Blocks messages with URL previews |
 
@@ -57,7 +57,7 @@ Permission locks target specific types of content or actions. Use these for fine
 | `photo` | Blocks photo messages |
 | `rtl` | Blocks messages containing right-to-left (Arabic) text |
 | `sticker` | Blocks sticker messages |
-| `url` | Blocks messages containing URLs |
+| `url` | Blocks messages with a link, also one behind a button, in a rich message or in a checklist |
 | `video` | Blocks video messages |
 | `videonote` | Blocks video note messages (round videos) |
 | `voice` | Blocks voice messages |
@@ -80,11 +80,11 @@ These locks control specific types of media content:
 These locks control how content behaves:
 
 - **`forward`**: Blocks forwarded messages
-- **`url`**: Blocks messages containing URLs
+- **`url`**: Blocks messages with a link, also one behind a button, in a rich message or in a checklist
 - **`previews`**: Blocks messages with URL previews
 - **`rtl`**: Blocks messages containing right-to-left (Arabic) text
 - **`anonchannel`**: Blocks messages from anonymous channels
-- **`comments`**: Blocks messages from non-members (discussion comments)
+- **`comments`**: Blocks messages from people who are not in the group (discussion comments); one whose membership Telegram does not confirm or deny stays
 
 ## Special Locks
 

@@ -15,7 +15,8 @@ description: Complete guide to Locks module commands and features
 × /locktypes: Check available lock types!
 
 Locks can be used to restrict a group's users.
-Locking URLs will auto-delete all messages with URLs, locking stickers will delete all stickers, etc.
+Locking URLs will auto-delete all messages with URLs, also a link behind a button, in a rich message, in a checklist or
+on a contact card; locking stickers will delete all stickers, etc.
 Locking bots will stop non-admins from adding bots to the chat.
 
 **Example:**

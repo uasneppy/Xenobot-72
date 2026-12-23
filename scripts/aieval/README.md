@@ -156,6 +156,9 @@ too few.
 
 `/exportspam` in the bot's private chat (developer team) sends the texts that admins marked in
 groups with **Help improve the spam filter** on, in this format. Save the file under `aieval-data/`.
+Its `language` comes from the letters of the text: those only Ukrainian or only Russian has, Latin text
+as `en` when TypeSafe called it English, else the group's language where that uses the text's alphabet,
+and `other`.
 
 A request is retried as the bot retries it: once, on a 429 or a 5xx, when the wait is at most 2 s.
 A request that still fails is counted and left out of the rates. A refused key (401, 403) stops the run.

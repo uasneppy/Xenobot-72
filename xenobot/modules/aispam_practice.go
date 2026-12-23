@@ -9,7 +9,6 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
-	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 )
 
 // Practice mode of the AI spam filter (Phase 53): the filter judges and pays as when it is on, and
@@ -48,11 +47,9 @@ func aispamPractice(task aispamTask) {
 	if !aispamPracticeFirst(task.chatID, task.itemKey, task.edited) {
 		return
 	}
-	recordModeration(task.bot, modEntry{
-		Chat: &task.chat, TargetID: task.userID, TargetName: task.user.FirstName, ActorKind: modrecords.ActorAI,
-		Action: modrecords.ActionDelete, Source: modrecords.SourceAISpam, MessageID: task.messageID,
-		Practice: true, Evidence: aispamEvidence(task),
-	})
+	entry := aispamEntry(task)
+	entry.Practice = true
+	recordModeration(task.bot, entry)
 }
 
 // aispamPracticeFirst claims the one post of an item. Without Redis a new message is posted and an

@@ -182,6 +182,9 @@ func repeatCount(b *gotgbot.Bot, ctx *ext.Context) *repeatCase {
 	if !ok || ctx.EffectiveSender.User.IsBot {
 		return nil
 	}
+	if !repeatComparable(msg) {
+		return nil
+	}
 	fingerprint := spamFingerprint(moderationViewOf(msg))
 	client := modRedisClient()
 	if fingerprint == "" || client == nil || presenceIsStaffGroupMemo(ctx, msg.Chat.Id) ||
@@ -211,6 +214,17 @@ func repeatCount(b *gotgbot.Bot, ctx *ext.Context) *repeatCase {
 	}
 	r.read(out)
 	return r
+}
+
+// repeatComparable reports whether the words of a message tell it from others. The title of a shared
+// story, and the buttons under media with no words of its own, are the same for every post of one
+// channel, so different posts would count as copies.
+func repeatComparable(msg *gotgbot.Message) bool {
+	if msg.Story != nil {
+		return false
+	}
+	return msg.Poll != nil || msg.RichMessage != nil || msg.Quote != nil || buildModerationMatchText(msg) != "" ||
+		!newcomerHasMedia(msg)
 }
 
 // read takes the script's answer: the state, the member's own copies, the people, then each copy.

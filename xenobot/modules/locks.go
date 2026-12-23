@@ -7,8 +7,10 @@ import (
 	"html"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/message"
@@ -42,22 +44,12 @@ var (
 		return msg.Audio != nil || msg.Document != nil || msg.VideoNote != nil || msg.Video != nil || msg.Voice != nil || msg.Photo != nil
 	}
 	MESSAGES filters.Message = func(msg *gotgbot.Message) bool {
-		return msg.Text != "" || msg.Contact != nil || msg.Location != nil || msg.Venue != nil || MEDIA(msg) || OTHER(msg)
+		return msg.Text != "" || msg.RichMessage != nil || msg.Checklist != nil || msg.Contact != nil || msg.Location != nil || msg.Venue != nil || MEDIA(msg) || OTHER(msg)
 	}
-	hasURLEntity = func(msg *gotgbot.Message) bool {
-		for _, entity := range msg.Entities {
-			if entity.Type == "url" || entity.Type == "text_link" || entity.Url != "" {
-				return true
-			}
-		}
-		for _, entity := range msg.CaptionEntities {
-			if entity.Type == "url" || entity.Type == "text_link" || entity.Url != "" {
-				return true
-			}
-		}
-		return false
+	// PREVIEW is a link written in the text or caption, the kind that shows a preview.
+	PREVIEW filters.Message = func(msg *gotgbot.Message) bool {
+		return moderationLinkEntity(msg.Entities) || moderationLinkEntity(msg.CaptionEntities)
 	}
-	PREVIEW filters.Message = hasURLEntity
 
 	lockMap = map[string]filters.Message{
 		"sticker": message.Sticker,
@@ -71,7 +63,7 @@ var (
 		"contact":   message.Contact,
 		"photo":     message.Photo,
 		"gif":       message.Animation,
-		"url":       hasURLEntity,
+		"url":       moderationHasLink,
 		"bots":      message.NewChatMembers,
 		"forward":   message.Forwarded,
 		"game":      message.Game,
@@ -461,6 +453,67 @@ func anyLockHit(chatLocks map[string]bool, lockFilters map[string]filters.Messag
 	return false
 }
 
+// commentMemberTTL is how long a confirmed member is not asked about again under the comments lock,
+// so a member who leaves can comment for that long at most. Chosen by the author, not measured.
+const commentMemberTTL = 10 * time.Minute
+
+// commentMembers holds the confirmed members in this process while Redis cannot.
+var commentMembers forwardBlockTable[[2]int64]
+
+// commentWarn lets one line per chat and hour through about a membership Telegram did not answer.
+var commentWarn = memberDeleteWarnGate{label: "the comments lock log"}
+
+// commentFromOutside reports a sender Telegram says is not in the group: the comments lock deletes
+// their message. A channel posting as itself is never a member; an answer that is no answer is not a
+// no, so the message stays.
+func commentFromOutside(b *gotgbot.Bot, chat *gotgbot.Chat, senderID int64) bool {
+	if senderID <= 0 {
+		return true
+	}
+	if commentMemberKnown(chat.Id, senderID) {
+		return false
+	}
+	member, err := chat_status.IsUserInChatWithError(b, chat, senderID)
+	if err != nil {
+		if commentWarn.allow(chat.Id, time.Now()) {
+			log.Warnf("[Locks] the membership of user %d in chat %d is unknown, the comment stays: %s", senderID, chat.Id, escalationErrClass(err))
+		}
+		return false
+	}
+	if member {
+		commentMemberSet(chat.Id, senderID)
+	}
+	return !member
+}
+
+func commentMemberKey(chatID, userID int64) string {
+	return "xenobot:mod:member:{" + strconv.FormatInt(chatID, 10) + "}:" + strconv.FormatInt(userID, 10)
+}
+
+func commentMemberKnown(chatID, userID int64) bool {
+	if client := modRedisClient(); client != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
+		defer cancel()
+		if n, err := client.Exists(ctx, commentMemberKey(chatID, userID)).Result(); err == nil {
+			return n > 0
+		}
+	}
+	_, known := commentMembers.live([2]int64{chatID, userID}, deletionNow())
+	return known
+}
+
+func commentMemberSet(chatID, userID int64) {
+	if client := modRedisClient(); client != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
+		defer cancel()
+		if client.Set(ctx, commentMemberKey(chatID, userID), 1, commentMemberTTL).Err() == nil {
+			return
+		}
+	}
+	now := deletionNow()
+	commentMembers.put([2]int64{chatID, userID}, forwardBlockEntry{expires: now.Add(commentMemberTTL)}, now)
+}
+
 func (moduleStruct) restHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 	chat := ctx.EffectiveChat
 	msg := ctx.EffectiveMessage
@@ -501,7 +554,7 @@ func (moduleStruct) restHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 			if msg.From != nil && msg.From.Id == 777000 {
 				continue
 			}
-			if chat_status.IsUserInChat(b, chat, senderID) {
+			if !commentFromOutside(b, chat, senderID) {
 				continue
 			}
 		}

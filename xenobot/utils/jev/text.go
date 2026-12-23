@@ -7,8 +7,11 @@ import (
 )
 
 const (
-	// MaxMessageRunes is how much of a message is sent to the model.
-	MaxMessageRunes = 1000
+	// MaxMessageRunes is how much of a message is sent to the model. Chosen by the author, not
+	// measured.
+	MaxMessageRunes = 3000
+	// CutMark stands where MessageText left out the middle of a text.
+	CutMark = "\n[… the middle of the message is left out …]\n"
 	// MaxLinkDomains is how many link domains are sent.
 	MaxLinkDomains = 5
 )
@@ -26,6 +29,21 @@ func Truncate(s string, limit int) string {
 		return s
 	}
 	return string(runes[:limit])
+}
+
+// MessageText is what of a message's text is sent: all of it, or of one longer than MaxMessageRunes
+// its first and its last half of that many characters, so an advertisement at the end of a long text
+// is seen too.
+func MessageText(s string) string {
+	if len(s) <= MaxMessageRunes {
+		return s
+	}
+	runes := []rune(s)
+	if len(runes) <= MaxMessageRunes {
+		return s
+	}
+	const half = MaxMessageRunes / 2
+	return string(runes[:half]) + CutMark + string(runes[len(runes)-half:])
 }
 
 // LinkDomains turns link candidates into distinct domains, capped at MaxLinkDomains.
