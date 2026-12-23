@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"errors"
+	"strconv"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	log "github.com/sirupsen/logrus"
@@ -10,10 +11,12 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/antiflood"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/filteropts"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
+	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/ratelimit"
 )
@@ -217,4 +220,126 @@ func protectionHints(full *gotgbot.ChatFullInfo) (keys []string) {
 		keys = append(keys, "settings_prot_open_write")
 	}
 	return keys
+}
+
+// protectionFloodLimit is the antiflood limit of the recommended set. Chosen by the author, not measured.
+const protectionFloodLimit = 10
+
+// protectionSetItem is one part of the recommended set.
+type protectionSetItem struct {
+	Name func(tr *i18n.Translator) string                    // in the result
+	Line func(tr *i18n.Translator, s protectionState) string // on the card: what will change
+	Off  func(protectionState) bool
+	// TurnOn goes through the setting's own apply function. It changes nothing that is already set.
+	TurnOn func(ctx context.Context, b *gotgbot.Bot, chatID, by int64) error
+}
+
+// protectionSet is the recommended set, in the order it is turned on. The AI spam filter is not in it,
+// because it sends members' messages to a provider.
+var protectionSet = []protectionSetItem{
+	{
+		Name: protectionWord("settings_page_captcha"),
+		Line: func(tr *i18n.Translator, s protectionState) string {
+			mode, _ := settingsCaptchaModeWords(tr, s.Captcha.CaptchaMode)
+			return settingsText(tr, "settings_prot_set_captcha", i18n.TranslationParams{
+				"mode": mode, "action": settingsCaptchaActionWord(tr, s.Captcha.FailureAction),
+			})
+		},
+		Off: func(s protectionState) bool { return !s.Captcha.Enabled },
+		TurnOn: func(_ context.Context, b *gotgbot.Bot, chatID, _ int64) error {
+			return applyCaptchaEnabled(b, chatID, true).Err
+		},
+	},
+	{
+		Name: protectionWord("settings_page_antiflood"),
+		Line: func(tr *i18n.Translator, s protectionState) string {
+			return settingsText(tr, "settings_prot_set_flood", i18n.TranslationParams{
+				"limit": strconv.Itoa(protectionFloodLimit), "action": settingsFloodPageActionWord(tr, s.Flood),
+			})
+		},
+		Off: func(s protectionState) bool { return s.Flood.Limit == 0 },
+		TurnOn: func(ctx context.Context, _ *gotgbot.Bot, chatID, _ int64) error {
+			return applyFloodLimit(ctx, chatID, protectionFloodLimit).Err
+		},
+	},
+	protectionNewcomerItem(protectionWord("settings_prot_repeat"), "settings_prot_set_repeat",
+		func(s newcomers.Settings) bool { return s.RepeatAction == newcomers.RepeatOff },
+		func(s *newcomers.Settings) { s.RepeatAction = newcomers.RepeatDelete }),
+	protectionNewcomerItem(protectionNewcomerWord("settings_nc_rule_links"), "settings_prot_set_links",
+		func(s newcomers.Settings) bool { return !s.NoLinks },
+		func(s *newcomers.Settings) { s.NoLinks = true }),
+	protectionNewcomerItem(protectionNewcomerWord("settings_nc_rule_forwards"), "settings_prot_set_forwards",
+		func(s newcomers.Settings) bool { return !s.NoForwards },
+		func(s *newcomers.Settings) { s.NoForwards = true }),
+	{
+		Name: protectionWord("settings_prot_disguised"),
+		Line: func(tr *i18n.Translator, _ protectionState) string {
+			return settingsText(tr, "settings_prot_set_disguised")
+		},
+		Off: func(s protectionState) bool { return !s.Disguised },
+		TurnOn: func(ctx context.Context, _ *gotgbot.Bot, chatID, by int64) error {
+			return applyCatchDisguised(ctx, chatID, true, by)
+		},
+	},
+}
+
+func protectionWord(key string) func(*i18n.Translator) string {
+	return func(tr *i18n.Translator) string { return settingsText(tr, key) }
+}
+
+func protectionNewcomerWord(ruleKey string) func(*i18n.Translator) string {
+	return func(tr *i18n.Translator) string {
+		return settingsText(tr, "settings_prot_newcomers") + " (" + settingsText(tr, ruleKey) + ")"
+	}
+}
+
+// protectionNewcomerItem is an item kept in the newcomer settings. Whether it is off is asked again on the
+// locked row, so another admin's choice of a moment ago stands.
+func protectionNewcomerItem(
+	name func(*i18n.Translator) string, lineKey string, off func(newcomers.Settings) bool, set func(*newcomers.Settings),
+) protectionSetItem {
+	return protectionSetItem{
+		Name: name,
+		Line: func(tr *i18n.Translator, _ protectionState) string { return settingsText(tr, lineKey) },
+		Off:  func(s protectionState) bool { return off(s.Newcomers) },
+		TurnOn: func(ctx context.Context, _ *gotgbot.Bot, chatID, by int64) error {
+			_, err := applyNewcomerSettings(ctx, chatID, by, func(s *newcomers.Settings) {
+				if off(*s) {
+					set(s)
+				}
+			})
+			return err
+		},
+	}
+}
+
+// protectionSetOff returns the items of the recommended set that are off.
+func protectionSetOff(s protectionState) (off []protectionSetItem) {
+	for _, item := range protectionSet {
+		if item.Off(s) {
+			off = append(off, item)
+		}
+	}
+	return off
+}
+
+// protectionTurnOn turns the items on one after another and goes on after one that fails. It judges no
+// person's rights. The captcha and antiflood rows need the group's own row, which a group whose only word so
+// far was an anonymous admin's does not have.
+func protectionTurnOn(b *gotgbot.Bot, group *gotgbot.Chat, by int64, items []protectionSetItem) (done, failed []protectionSetItem) {
+	if err := chats.EnsureChatInDb(group.Id, group.Title); err != nil {
+		log.Warnf("[Protection] the row of chat %d could not be made: %s", group.Id, escalationErrClass(err))
+	}
+	for _, item := range items {
+		ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
+		err := item.TurnOn(ctx, b, group.Id, by)
+		cancel()
+		if err != nil {
+			log.Warnf("[Protection] a part of the recommended set was not turned on in chat %d: %s", group.Id, escalationErrClass(err))
+			failed = append(failed, item)
+			continue
+		}
+		done = append(done, item)
+	}
+	return done, failed
 }

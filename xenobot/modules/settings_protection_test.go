@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/raiddetection"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 )
 
 const settingsProtMsgID = 9191
@@ -108,6 +110,26 @@ func (e *protectionEnv) must(errs ...error) {
 	}
 }
 
+// stored reads the group's protection back.
+func (e *protectionEnv) stored() protectionState {
+	e.t.Helper()
+	s, err := readProtection(context.Background(), e.chat.Id)
+	e.must(err)
+	return s
+}
+
+// tap presses, in the owner's private menu, the drawn button that carries the marker.
+func (e *protectionEnv) tap(key string) (string, [][]gotgbot.InlineKeyboardButton) {
+	e.t.Helper()
+	_, keyboard := e.page()
+	button, ok := settingsButtonByMarker(keyboard, key)
+	if !ok {
+		e.t.Fatalf("no button %s on %+v", key, keyboard)
+	}
+	e.pressRaw(settingsPrivateChat(e.owner), e.owner, settingsProtMsgID, button.CallbackData)
+	return e.page()
+}
+
 func (e *protectionEnv) newcomerRules(change func(*newcomers.Settings)) error {
 	_, err := newcomers.Set(context.Background(), e.chat.Id, 1, change)
 	return err
@@ -174,7 +196,7 @@ func TestSettingsProtectionOpens(t *testing.T) {
 			t.Errorf("problems in a group whose bot holds every right: %q", got)
 		}
 		var pages []string
-		for _, row := range keyboard[:4] {
+		for _, row := range keyboard[1:5] {
 			for _, button := range row {
 				pages = append(pages, settingsButtonFields(t, button)["p"])
 			}
@@ -185,12 +207,12 @@ func TestSettingsProtectionOpens(t *testing.T) {
 		}; !slices.Equal(pages, want) {
 			t.Errorf("the buttons open %v, want %v", pages, want)
 		}
-		if got := settingsNCWidths(keyboard); !slices.Equal(got, []int{2, 2, 2, 1, 2}) {
+		if got := settingsNCWidths(keyboard); !slices.Equal(got, []int{1, 2, 2, 2, 1, 2}) {
 			t.Errorf("rows = %v", got)
 		}
 		for i, name := range protectionNames {
-			if !strings.Contains(settingsAllButtons(keyboard)[i].Text, staffMarker(name)) {
-				t.Errorf("button %d = %q, want %s", i, settingsAllButtons(keyboard)[i].Text, name)
+			if !strings.Contains(settingsAllButtons(keyboard)[i+1].Text, staffMarker(name)) {
+				t.Errorf("button %d = %q, want %s", i, settingsAllButtons(keyboard)[i+1].Text, name)
 			}
 		}
 	})
@@ -551,8 +573,17 @@ func TestSettingsProtectionStaffGroup(t *testing.T) {
 			if slicesHasKey(settingsMainEntries(e.bot, i18n.MustNewTranslator("en"), &e.chat, true, true), settingsPageProtection) {
 				t.Error("Protection is on Main")
 			}
-			e.press("a", settingsActOpen, "p", settingsPageProtection)
-			settingsNCWantAlert(t, e.settingsEnv, "common_callback_invalid_request")
+			for _, fields := range [][]string{
+				{"a", settingsActOpen, "p", settingsPageProtection},
+				{"a", settingsActProtSet},
+				{"a", settingsActProtSetYes, "e", settingsCardExpiry(time.Now())},
+			} {
+				e.press(fields...)
+				settingsNCWantAlert(t, e.settingsEnv, "common_callback_invalid_request")
+			}
+			if s := e.stored(); protectionCount(s) != 0 {
+				t.Errorf("a refused press wrote %+v", s)
+			}
 		})
 	}
 	t.Run("a linked group's page names nobody", func(t *testing.T) {
@@ -592,7 +623,10 @@ func protectionWorstFacts(on bool) settingsProtFacts {
 	for _, f := range botRightFeatures {
 		features = append(features, f.NameKey)
 	}
-	s := protectionState{Captcha: &models.CaptchaSettings{Enabled: on}, Flood: &models.AntifloodSettings{}, AI: aispam.ModePractice, Disguised: on}
+	s := protectionState{
+		Captcha: &models.CaptchaSettings{Enabled: on, CaptchaMode: "turnstile"}, Flood: &models.AntifloodSettings{Action: "tmute", ActionSecs: 5400},
+		AI: aispam.ModePractice, Disguised: on,
+	}
 	facts := settingsProtFacts{State: s, Unknown: true, Hints: []string{"settings_prot_slow", "settings_prot_open_write"}}
 	for _, key := range []string{
 		"settings_prot_no_delete", "settings_prot_basic", "settings_prot_no_invite", "settings_prot_ai_paused",
@@ -612,6 +646,8 @@ func TestSettingsProtectionFitsEveryLocale(t *testing.T) {
 		for name, screen := range map[string]settingsScreen{
 			"worst page": renderSettingsProtection(view, protectionWorstFacts(false), notice),
 			"calm page":  renderSettingsProtection(view, settingsProtFacts{State: protectionWorstFacts(true).State}, ""),
+			"card":       renderSettingsProtectionCard(view, protectionWorstFacts(false).State, protectionSetOff(protectionWorstFacts(false).State)),
+			"result":     renderSettingsProtection(view, protectionWorstFacts(false), settingsProtSetNotice(tr, protectionSet, protectionSet)),
 		} {
 			settingsProtWantFit(t, code+" "+name, screen)
 		}
@@ -644,5 +680,281 @@ func settingsProtWantFit(t *testing.T, name string, screen settingsScreen) {
 				t.Errorf("%s: button %q has %d characters and %d bytes of data", name, button.Text, n, len(button.CallbackData))
 			}
 		}
+	}
+}
+
+func TestSettingsProtectionSet(t *testing.T) {
+	bg := context.Background()
+	cardLines := func(text string) (lines []string) {
+		for _, line := range strings.Split(text, "\n") {
+			if rest, ok := strings.CutPrefix(line, "• "); ok {
+				lines = append(lines, rest)
+			}
+		}
+		return lines
+	}
+	captchaLine := func(mode, action string) string {
+		return staffMarker("settings_prot_set_captcha") + " " + staffMarker(mode) + " " + staffMarker(action)
+	}
+	floodLine := func(limit int, action string) string {
+		return fmt.Sprintf("%s %d %s", staffMarker("settings_prot_set_flood"), limit, action)
+	}
+	timedMute := staffMarker("settings_opt_timed") + " " + staffMarker("settings_opt_tmute")
+	const newcomerLimits = "settings_prot_newcomers"
+	links := staffMarker(newcomerLimits) + " (" + staffMarker("settings_nc_rule_links") + ")"
+	forwards := staffMarker(newcomerLimits) + " (" + staffMarker("settings_nc_rule_forwards") + ")"
+	done := func(names ...string) string {
+		return staffMarker("settings_prot_set_done") + " " + strings.Join(names, ", ")
+	}
+
+	t.Run("a group with nothing on gets the whole set", func(t *testing.T) {
+		e := newProtectionEnv(t)
+		e.open()
+		card, _ := e.tap("settings_btn_prot_set")
+		lines := cardLines(card)
+		if len(lines) != 6 || lines[0] != captchaLine("settings_opt_math", "settings_opt_kick") ||
+			!strings.HasPrefix(lines[1], floodLine(protectionFloodLimit, timedMute)) || lines[2] != staffMarker("settings_prot_set_repeat") ||
+			lines[3] != staffMarker("settings_prot_set_links") || lines[4] != staffMarker("settings_prot_set_forwards") ||
+			lines[5] != staffMarker("settings_prot_set_disguised") || !strings.Contains(card, staffMarker("settings_prot_set_keep")) {
+			t.Fatalf("the card lists %q", lines)
+		}
+		if n := protectionCount(e.stored()); n != 0 {
+			t.Fatalf("the card alone turned %d parts on", n)
+		}
+
+		text, keyboard := e.tap("settings_btn_yes")
+		s := e.stored()
+		if !s.Captcha.Enabled || s.Captcha.CaptchaMode != "math" || s.Captcha.FailureAction != "kick" {
+			t.Errorf("captcha = %+v", s.Captcha)
+		}
+		if s.Flood.Limit != protectionFloodLimit || s.Flood.Action != "tmute" || s.Flood.ActionSecs != 3600 {
+			t.Errorf("antiflood = %+v, want %d and a mute of an hour", s.Flood, protectionFloodLimit)
+		}
+		if want := (newcomers.Settings{NoLinks: true, NoForwards: true, RepeatAction: newcomers.RepeatDelete}); s.Newcomers != want {
+			t.Errorf("newcomers = %+v, want %+v", s.Newcomers, want)
+		}
+		if !s.Disguised || s.AI != aispam.ModeOff || s.Log != nil {
+			t.Errorf("disguised %v, AI %v, log %v: want the first on and the others untouched", s.Disguised, s.AI, s.Log)
+		}
+		want := done(staffMarker("settings_page_captcha"), staffMarker("settings_page_antiflood"), staffMarker("settings_prot_repeat"),
+			links, forwards, staffMarker("settings_prot_disguised"))
+		if !strings.Contains(text, want) || strings.Contains(text, staffMarker("settings_prot_set_failed")) {
+			t.Errorf("the page does not say %q:\n%s", want, text)
+		}
+		if _, ok := settingsButtonByMarker(keyboard, "settings_btn_prot_set"); ok {
+			t.Error("the button is still drawn with the whole set on")
+		}
+		if on := protectionOn(t, text); len(on) != 5 {
+			t.Errorf("on = %v, want everything but the AI filter and the log channel", on)
+		}
+	})
+
+	t.Run("what is set already is not listed and not touched", func(t *testing.T) {
+		e := newProtectionEnv(t)
+		e.must(captcha.SetCaptchaMode(e.chat.Id, "text"), captcha.SetCaptchaFailureAction(e.chat.Id, "ban"),
+			antiflood.SetFlood(e.chat.Id, 5), antiflood.SetFloodMode(e.chat.Id, "ban"),
+			e.newcomerRules(func(s *newcomers.Settings) {
+				s.NoLinks, s.NoMedia, s.RepeatAction = true, true, newcomers.RepeatDeleteMute
+			}))
+		e.open()
+		card, _ := e.tap("settings_btn_prot_set")
+		want := []string{captchaLine("settings_opt_text", "settings_opt_ban"), staffMarker("settings_prot_set_forwards"), staffMarker("settings_prot_set_disguised")}
+		if got := cardLines(card); !slices.Equal(got, want) {
+			t.Fatalf("the card lists %q, want %q", got, want)
+		}
+		text, _ := e.tap("settings_btn_yes")
+		s := e.stored()
+		if !s.Captcha.Enabled || s.Captcha.CaptchaMode != "text" || s.Captcha.FailureAction != "ban" || s.Flood.Limit != 5 || s.Flood.Action != "ban" {
+			t.Errorf("captcha %+v, antiflood %+v", s.Captcha, s.Flood)
+		}
+		if want := (newcomers.Settings{NoLinks: true, NoForwards: true, NoMedia: true, RepeatAction: newcomers.RepeatDeleteMute}); s.Newcomers != want {
+			t.Errorf("newcomers = %+v, want %+v", s.Newcomers, want)
+		}
+		if want := done(staffMarker("settings_page_captcha"), forwards, staffMarker("settings_prot_disguised")); !strings.Contains(text, want) {
+			t.Errorf("the page does not say %q:\n%s", want, text)
+		}
+	})
+
+	t.Run("the action of an antiflood that was off is kept", func(t *testing.T) {
+		e := newProtectionEnv(t)
+		e.must(antiflood.SetFlood(e.chat.Id, 5), antiflood.SetFloodMode(e.chat.Id, "kick"), antiflood.SetFlood(e.chat.Id, 0))
+		e.press("a", settingsActProtSet)
+		card, _ := e.page()
+		if want := floodLine(protectionFloodLimit, staffMarker("settings_opt_kick")); !slices.Contains(cardLines(card), want) {
+			t.Errorf("the card lists %q, want %q", cardLines(card), want)
+		}
+		e.tap("settings_btn_yes")
+		if s := e.stored(); s.Flood.Limit != protectionFloodLimit || s.Flood.Action != "kick" {
+			t.Errorf("antiflood = %+v", s.Flood)
+		}
+	})
+
+	t.Run("another admin's change between the two taps stands", func(t *testing.T) {
+		e := newProtectionEnv(t)
+		e.press("a", settingsActProtSet)
+		e.must(antiflood.SetFlood(e.chat.Id, 4), e.newcomerRules(func(s *newcomers.Settings) { s.RepeatAction = newcomers.RepeatDeleteMute }))
+		text, _ := e.tap("settings_btn_yes")
+		if s := e.stored(); s.Flood.Limit != 4 || s.Newcomers.RepeatAction != newcomers.RepeatDeleteMute || !s.Captcha.Enabled {
+			t.Errorf("antiflood %+v, newcomers %+v, captcha %+v", s.Flood, s.Newcomers, s.Captcha)
+		}
+		if strings.Contains(text, done()+staffMarker("settings_page_captcha")+", "+staffMarker("settings_page_antiflood")) {
+			t.Errorf("the page claims to have turned antiflood on:\n%s", text)
+		}
+	})
+
+	t.Run("a choice made while the set is being turned on stands", func(t *testing.T) {
+		e := newProtectionEnv(t)
+		mreqSwap(t, &newcomerSettingsWrite, func(ctx context.Context, chatID, by int64, change func(*newcomers.Settings)) (newcomers.Settings, error) {
+			if err := e.newcomerRules(func(s *newcomers.Settings) { s.RepeatAction = newcomers.RepeatDeleteMute }); err != nil {
+				return newcomers.Settings{}, err
+			}
+			return newcomers.Set(ctx, chatID, by, change)
+		})
+		e.press("a", settingsActProtSet)
+		e.tap("settings_btn_yes")
+		if s := e.stored(); s.Newcomers.RepeatAction != newcomers.RepeatDeleteMute || !s.Newcomers.NoLinks {
+			t.Errorf("newcomers = %+v, want the other admin's Delete and mute kept", s.Newcomers)
+		}
+	})
+
+	t.Run("an expired card changes nothing", func(t *testing.T) {
+		e := newProtectionEnv(t)
+		mreqSwap(t, &settingsCardLifetime, -2*time.Minute)
+		e.press("a", settingsActProtSet)
+		text, _ := e.tap("settings_btn_yes")
+		if n := protectionCount(e.stored()); n != 0 || !strings.Contains(text, staffMarker("settings_card_expired")) {
+			t.Errorf("%d parts on, page:\n%s", n, text)
+		}
+	})
+
+	t.Run("a failure does not stop the rest", func(t *testing.T) {
+		e := newProtectionEnv(t)
+		mreqSwap(t, &newcomerSettingsWrite, func(context.Context, int64, int64, func(*newcomers.Settings)) (newcomers.Settings, error) {
+			return newcomers.Settings{}, errors.New("the database is gone")
+		})
+		e.press("a", settingsActProtSet)
+		text, keyboard := e.tap("settings_btn_yes")
+		if s := e.stored(); !s.Captcha.Enabled || s.Flood.Limit == 0 || !s.Disguised {
+			t.Errorf("stored = %+v", s)
+		}
+		ok := done(staffMarker("settings_page_captcha"), staffMarker("settings_page_antiflood"), staffMarker("settings_prot_disguised"))
+		failed := staffMarker("settings_prot_set_failed") + " " + staffMarker("settings_prot_repeat") + ", " + links + ", " + forwards
+		if !strings.Contains(text, ok) || !strings.Contains(text, failed) {
+			t.Errorf("the page does not say %q and %q:\n%s", ok, failed, text)
+		}
+		if _, drawn := settingsButtonByMarker(keyboard, "settings_btn_prot_set"); !drawn {
+			t.Error("the button is gone with a part of the set still off")
+		}
+	})
+
+	t.Run("nothing left to turn on", func(t *testing.T) {
+		e := newProtectionEnv(t)
+		e.must(captcha.SetCaptchaEnabled(e.chat.Id, true), antiflood.SetFlood(e.chat.Id, 3), filteropts.SetCatchDisguised(bg, e.chat.Id, true, 1),
+			e.newcomerRules(func(s *newcomers.Settings) {
+				s.NoLinks, s.NoForwards, s.RepeatAction = true, true, newcomers.RepeatDelete
+			}))
+		for _, fields := range [][]string{{"a", settingsActProtSet}, {"a", settingsActProtSetYes, "e", settingsCardExpiry(time.Now())}} {
+			e.press(fields...)
+			if text, _ := e.page(); !strings.Contains(text, staffMarker("settings_prot_set_none")) {
+				t.Errorf("%v: page = %q", fields, text)
+			}
+		}
+	})
+}
+
+func TestSettingsAuthorityProtectionSet(t *testing.T) {
+	yes := func() []string { return []string{"a", settingsActProtSetYes, "e", settingsCardExpiry(time.Now())} }
+	untouched := func(t *testing.T, e *protectionEnv) {
+		t.Helper()
+		if n := protectionCount(e.stored()); n != 0 {
+			t.Errorf("%d parts were turned on", n)
+		}
+	}
+
+	t.Run("an admin without the right to restrict reads the page and changes nothing", func(t *testing.T) {
+		e := newProtectionEnv(t)
+		e.fake.setMember(e.chat.Id, e.admin.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusAdministrator})
+		e.pressBy(e.admin, "a", settingsActOpen, "p", settingsPageProtection)
+		if text, _ := e.lastEdit(e.admin.Id, settingsProtMsgID); !strings.Contains(text, staffMarker("settings_prot_ai")) {
+			t.Errorf("page = %q", text)
+		}
+		for _, fields := range [][]string{{"a", settingsActProtSet}, yes()} {
+			e.pressBy(e.admin, fields...)
+			settingsNCWantAlert(t, e.settingsEnv, "settings_no_restrict")
+		}
+		untouched(t, e)
+	})
+	t.Run("an admin with the right may", func(t *testing.T) {
+		e := newProtectionEnv(t)
+		e.fake.setMember(e.chat.Id, e.admin.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusAdministrator, CanRestrictMembers: true})
+		e.pressBy(e.admin, yes()...)
+		if s := e.stored(); !s.Captcha.Enabled {
+			t.Errorf("stored = %+v", s)
+		}
+	})
+	t.Run("demoted between the two taps", func(t *testing.T) {
+		e := newProtectionEnv(t)
+		e.fake.setMember(e.chat.Id, e.admin.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusAdministrator, CanRestrictMembers: true})
+		e.pressBy(e.admin, "a", settingsActProtSet)
+		e.fake.setMember(e.chat.Id, e.admin.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusMember})
+		e.pressBy(e.admin, yes()...)
+		settingsNCWantAlert(t, e.settingsEnv, "settings_not_admin")
+		untouched(t, e)
+	})
+	t.Run("the owner let no admin in", func(t *testing.T) {
+		e := newProtectionEnv(t)
+		e.setAdminsAllowed(e.chat.Id, false)
+		e.pressBy(e.admin, yes()...)
+		settingsNCWantAlert(t, e.settingsEnv, "settings_gate_owner_only")
+		untouched(t, e)
+	})
+	t.Run("a bot that may not restrict", func(t *testing.T) {
+		e := newProtectionEnv(t)
+		e.fake.setBotRole(e.chat.Id, staffRoleAdminNoRestrict)
+		e.fake.setBotMember(e.chat.Id, lockdownBotAdminJSON(false, true, true))
+		cache.InvalidateAdminCache(e.chat.Id)
+		e.press(yes()...)
+		text, _ := e.page()
+		if !strings.Contains(text, settingsNoticeWarnIcon+staffMarker("chat_status_bot_restrict_error")) || !strings.Contains(text, staffMarker("settings_prot_ai")) {
+			t.Errorf("page = %q, want the page with the refusal", text)
+		}
+		untouched(t, e)
+	})
+}
+
+func TestSettingsProtectionForged(t *testing.T) {
+	e := newProtectionEnv(t)
+	expiry := settingsCardExpiry(time.Now())
+	members := len(e.fake.callsFor("getChatMember"))
+	for name, fields := range map[string][]string{
+		"an ask with an extra key":            {"a", settingsActProtSet, "v", "1"},
+		"an ask with an expiry":               {"a", settingsActProtSet, "e", expiry},
+		"a Yes without an expiry":             {"a", settingsActProtSetYes},
+		"a Yes with a signed expiry":          {"a", settingsActProtSetYes, "e", "+" + expiry},
+		"a Yes with an empty expiry":          {"a", settingsActProtSetYes, "e", ""},
+		"a Yes with words":                    {"a", settingsActProtSetYes, "e", "soon"},
+		"a Yes with an extra key":             {"a", settingsActProtSetYes, "e", expiry, "t", "x"},
+		"a toggle on a page with no switches": {"a", settingsActToggle, "p", settingsPageProtection, "t", "a", "v", "1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e.press(fields...)
+			settingsNCWantAlert(t, e.settingsEnv, "common_callback_invalid_request")
+		})
+	}
+	t.Run("a press from a group menu", func(t *testing.T) {
+		msgID := e.openMenu(e.owner)
+		members = len(e.fake.callsFor("getChatMember"))
+		for _, fields := range []map[string]string{
+			{"a": settingsActProtSet, "u": fmt.Sprint(e.owner.Id)}, {"a": settingsActProtSetYes, "e": expiry, "u": fmt.Sprint(e.owner.Id)},
+		} {
+			e.pressRaw(e.chat, e.owner, msgID, encodeCallbackData(settingsCallbackNamespace, fields))
+			settingsNCWantAlert(t, e.settingsEnv, "common_callback_invalid_request")
+		}
+	})
+	if got := len(e.fake.callsFor("getChatMember")); got != members {
+		t.Errorf("forged presses made %d member lookups, want none", got-members)
+	}
+	if n := protectionCount(e.stored()); n != 0 {
+		t.Errorf("forged presses turned %d parts on", n)
 	}
 }

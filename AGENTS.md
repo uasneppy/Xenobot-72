@@ -2285,14 +2285,15 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   group. `TestSettingsAntifloodTimed`, `TestSettingsParityFloodTimed`, `TestSettingsDriftFloodTimed`,
   `TestSettingsAuthorityParityFloodTimed` and `TestSettingsAntifloodTimedForged` (`settings_antiflood_timed_test.go`) hold it.
 - The Protection page (`settings_protection.go`, page `gd`, `First`, `PrivateOnly`; `len(settingsPages) == 36`, `settingsMainOwnerRows == 18`)
-  is what an admin reads to see whether the group is protected; `Hidden` in a Staff Group and when that cannot be read.
-  `protection.go` is the one reader: `protectionRead` (fresh, creates nothing), the seven `protectionParts` (each a name, the page that
-  owns it and what counts as on: AI practice does not), `protectionKnownProblems` (no Telegram call, so Main shows
-  `settings_state_prot_problem`) and `protectionLiveProblems` (at most two reads of the bot's own record, in the group and in the log
-  channel, through the deletion pacer; no answer is one ❔ line and names nothing). Missing rights come from `botRightFeatures`,
-  whose loss of `botRightInvite` is shown here and never alarmed (`botAlarmRights`). Hints about Telegram's own switches come from the
-  press's own `getChat` (`settingsPress.full`). It names no Staff Group and no log channel. A new protection needs a part here.
-  `TestSettingsProtectionLinesMatchFeatures` holds every line to its feature's own read; also `TestSettingsProtection*`.
+  shows whether a group is protected; `Hidden` in a Staff Group and when that cannot be read. `protection.go` is the one reader:
+  `protectionRead` (fresh, creates nothing), the seven `protectionParts` (AI practice is not on), `protectionKnownProblems` (no Telegram
+  call, so Main can show `settings_state_prot_problem`) and `protectionLiveProblems` (at most two reads of the bot's own record, in the
+  group and in its log channel, through the deletion pacer; no answer is one ❔ line). Missing rights come from `botRightFeatures`; a
+  missing `botRightInvite` is shown here and never alarmed (`botAlarmRights`). Hints about Telegram's own switches come from the press's
+  `getChat` (`settingsPress.full`). It names no Staff Group and no log channel. **Turn on the recommended set** (`ra`, its Yes `ry` with
+  `e`, `settingsRightRestrictBotRestrict` both times) turns on what a fresh read finds off of `protectionSet`, each item through its
+  setting's apply function, going on after a failure; never the AI filter. A new protection needs a part here. `TestSettingsProtection*`,
+  `TestSettingsAuthorityProtectionSet`, `TestProtectionSetEndToEnd`.
 - The AI spam page (`settings_aispam.go`, page `sp`, `OffMain`, `PrivateOnly`, Phases 52 and 53) opens
   from a full-width row of the Switches page and backs to it (a group menu draws `settings_as_group_note`). Its one action
   is the review list, `ak` (below). `m` Mode is `st` only, `v` `0` Off, `1` Practice, `2` On (the right of `/aispam`; Practice without a log channel with

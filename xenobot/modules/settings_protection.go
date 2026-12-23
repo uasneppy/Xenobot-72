@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
@@ -16,7 +17,12 @@ import (
 // exists only in the bot's private chat and is hidden in a Staff Group. What it says is read in
 // protection.go; it names neither a Staff Group nor the log channel.
 
-const settingsPageProtection = "gd"
+const (
+	settingsPageProtection = "gd"
+
+	settingsActProtSet    = "ra" // ask for the recommended set
+	settingsActProtSetYes = "ry" // its Yes, with the card's expiry e
+)
 
 // settingsProtStaffLookup is a variable only so a test can fail it.
 var settingsProtStaffLookup = staff.GetStaffGroupFresh
@@ -33,6 +39,16 @@ func init() {
 		Hidden:         settingsProtHidden,
 		MainState:      settingsProtMainState,
 		Open:           settingsProtOpen,
+		Actions: map[string]settingsPageAction{
+			settingsActProtSet: {
+				Right: settingsRightRestrictBotRestrict, Run: settingsProtSetAsk,
+				Validate: func(f map[string]string) bool { return f["c"] != "" },
+			},
+			settingsActProtSetYes: {
+				Right: settingsRightRestrictBotRestrict, Run: settingsProtSetYes, Fields: []string{"e"},
+				Validate: func(f map[string]string) bool { return f["c"] != "" && settingsCardExpiryField(f) },
+			},
+		},
 	})
 }
 
@@ -103,6 +119,11 @@ func renderSettingsProtection(v settingsView, facts settingsProtFacts, notice st
 	}
 
 	k := newSettingsKeyboard(v)
+	if len(protectionSetOff(facts.State)) > 0 {
+		if button, ok := k.button(settingsText(v.Tr, "settings_btn_prot_set"), map[string]string{"a": settingsActProtSet}); ok {
+			k.row(button)
+		}
+	}
 	body = append(body, "<b>"+settingsProtCountText(v.Tr, facts.State)+"</b>")
 	var pair []gotgbot.InlineKeyboardButton
 	for _, part := range protectionParts {
@@ -130,4 +151,78 @@ func renderSettingsProtection(v settingsView, facts settingsProtFacts, notice st
 		}
 	}
 	return k.screen(settingsCompose(v, "settings_page_protection", body, notice, false))
+}
+
+// settingsProtSetRead reads the state and what of the recommended set is off in it now. No items mean the
+// press is done: the state could not be read, or everything is on and the page says so.
+func settingsProtSetRead(p *settingsPress) (protectionState, []protectionSetItem) {
+	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
+	defer cancel()
+	s, err := protectionRead(ctx, p.group.Id)
+	if err != nil {
+		p.cannotOpen()
+		return s, nil
+	}
+	off := protectionSetOff(s)
+	if len(off) == 0 {
+		p.openPage(settingsPages[settingsPageProtection], settingsNoticeOK(settingsText(p.tr, "settings_prot_set_none")))
+	}
+	return s, off
+}
+
+// settingsProtSetAsk draws the card with what would change now. It writes nothing.
+func settingsProtSetAsk(p *settingsPress) *settingsScreen {
+	s, off := settingsProtSetRead(p)
+	if len(off) == 0 {
+		return nil
+	}
+	screen := renderSettingsProtectionCard(p.view(), s, off)
+	return &screen
+}
+
+func renderSettingsProtectionCard(v settingsView, s protectionState, off []protectionSetItem) settingsScreen {
+	body := []string{settingsText(v.Tr, "settings_prot_set_ask")}
+	for _, item := range off {
+		body = append(body, "• "+item.Line(v.Tr, s))
+	}
+	body = append(body, "", settingsText(v.Tr, "settings_prot_set_keep"))
+	k := newSettingsKeyboard(v)
+	settingsCardRows(k, map[string]string{"a": settingsActProtSetYes}, settingsPageProtection)
+	return k.screen(settingsCompose(v, "settings_page_protection", body, "", false))
+}
+
+// settingsProtSetYes turns on what is still off, item by item, and says by name what came of it.
+func settingsProtSetYes(p *settingsPress) *settingsScreen {
+	page := settingsPages[settingsPageProtection]
+	if expired, _ := settingsCardExpired(p.fields); expired {
+		p.openPage(page, settingsNoticeWarn(settingsText(p.tr, "settings_card_expired")))
+		return nil
+	}
+	_, off := settingsProtSetRead(p)
+	if len(off) == 0 {
+		return nil
+	}
+	p.answer("", false)
+	done, failed := protectionTurnOn(p.b, p.group, p.query.From.Id, off)
+	p.openPage(page, settingsProtSetNotice(p.tr, done, failed))
+	return nil
+}
+
+// settingsProtSetNotice names what was turned on and what could not be.
+func settingsProtSetNotice(tr *i18n.Translator, done, failed []protectionSetItem) string {
+	names := func(items []protectionSetItem) i18n.TranslationParams {
+		words := make([]string, len(items))
+		for i, item := range items {
+			words[i] = item.Name(tr)
+		}
+		return i18n.TranslationParams{"names": strings.Join(words, ", ")}
+	}
+	var lines []string
+	if len(done) > 0 {
+		lines = append(lines, settingsNoticeOK(settingsText(tr, "settings_prot_set_done", names(done))))
+	}
+	if len(failed) > 0 {
+		lines = append(lines, settingsNoticeWarn(settingsText(tr, "settings_prot_set_failed", names(failed))))
+	}
+	return strings.Join(lines, "\n")
 }
