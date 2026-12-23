@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"unicode"
 
@@ -180,9 +181,10 @@ func chatCommandArgument(text string) string {
 	return strings.TrimSpace(text[i:])
 }
 
-// forgetMe answers /forgetme: it deletes the sender's own notes, follow-ups, reminders, birthday and activity of this group, nobody
-// else's, and says whether there were any; any delete failing is chat_forgetme_failed. Anonymous admins, channels
-// and bots get nothing, as for /ask.
+// forgetMe answers /forgetme: it deletes the sender's own notes, follow-ups, reminders, birthday, activity and lines
+// (of the message log, the recall and the conversation transcripts) of this group, nobody else's, and says whether
+// there were any; any delete failing is chat_forgetme_failed. Anonymous admins, channels and bots get nothing, as for
+// /ask.
 func (moduleStruct) forgetMe(c *helpers.CommandContext) error {
 	chat := c.Chat
 	if chat.Type != "group" && chat.Type != "supergroup" {
@@ -208,13 +210,15 @@ func (moduleStruct) forgetMe(c *helpers.CommandContext) error {
 	birthdayRemoved, birthdayErr := chatBirthdaysDeleteMember(ctx, chat.Id, userID)
 	activityRemoved, activityErr := chatActivityDeleteMember(ctx, chat.Id, userID)
 	logRemoved, logErr := chatLogDeleteUserFor(ctx, chatRedisClient(), chat.Id, userID)
+	linesRemoved, linesErr := chatHistoryDeleteUserFor(ctx, chatRedisClient(), chat.Id, userID)
 	sumErr := chatSummariesDeleteChat(ctx, chat.Id)
 	recallRemoved, recallErr := chatRecallDeleteByUser(ctx, chat.Id, userID)
+	rowsRemoved := followupsRemoved + remindersRemoved + recallRemoved + int64(logRemoved+linesRemoved)
 	switch {
-	case notesErr != nil || followupErr != nil || remindErr != nil || birthdayErr != nil || activityErr != nil || logErr != nil || sumErr != nil || recallErr != nil:
+	case errors.Join(notesErr, followupErr, remindErr, birthdayErr, activityErr, logErr, linesErr, sumErr, recallErr) != nil:
 		log.WithFields(log.Fields{"chat_id": chat.Id, "user_id": userID}).Warn("[Chat] /forgetme could not delete everything it keeps about the member")
 		chatReplyText(c, "chat_forgetme_failed")
-	case notesRemoved || followupsRemoved > 0 || remindersRemoved > 0 || birthdayRemoved || activityRemoved || logRemoved > 0 || recallRemoved > 0:
+	case notesRemoved || birthdayRemoved || activityRemoved || rowsRemoved > 0:
 		chatReplyText(c, "chat_forgetme_done")
 	default:
 		chatReplyText(c, "chat_forgetme_nothing")
