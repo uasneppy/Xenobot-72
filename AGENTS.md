@@ -742,19 +742,18 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `wordrank`'s tests.
 - Conversation intake (phases 57-60, 2026-12-23). `chat_intake.go` stands between the watcher and the pool, in memory per replica: a
   message to the bot, or follow-on talk, opens a burst for its member and topic (2 s after each message, at most 6 s and 5 messages, an
-  album being one); their next messages join it unless they reply to somebody else (a channel's post is nobody) or a watcher is
-  removing them (`passed` keeps those of the last second, because updates are handled side by side), and one job answers the joined text,
-  the longest message cut first (`chatFitTexts`). A text the member forwarded is marked (`chatForwardedMark`), and its turn gets no directive trust and writes no notes
-  (`TestChatForwardedIsNotTheSpeaker`). `joinedIDs` carries the earlier IDs to transcript, `/aiforget`, recall and notes. One
-  job per topic runs at a time and up to 4 wait without a worker, one for each member; a job inside the cooldown is a burst again, with
-  no limit of messages, until it ends; `/ask` skips the burst only. New state goes under
-  `chatIntake.mu`, is counted in `chatJobs` and dropped by `chatIntakeDrop`. Tests set `chatBurstWait` 0 through `withChatRuntime`
-  (`TestChatBurst*`, `TestChatOneAnswerPerTopic`, `TestChatCooldownWaits`, `TestChatTyping`). The word guard spares everyday words
-  (`lexguard/ordinary.go`; add to the frozen list of `TestOrdinaryWordsPass`, never take from it, and keep
-  `TestOrdinaryExceptionsKeepInsults`); of a reply still blocked after its retry only the blocked sentences go, and with none left the
-  member gets `chat_reply_held_back` (`TestChatGuardConversationLane`). The user text starts with `chatprompt.ClockLine`, never a cached
-  part (`TestChatClockInPrompts`); a manual `msg.Quote` is `Turn.Part` and an external reply `Turn.Elsewhere` (`TestChatQuotedPart`); the
-  recall search includes the quote (`TestRecallSearchesTheQuote`).
+  album being one); their next messages join it unless they reply to somebody else (a channel's post is nobody) or a watcher is removing
+  them (`passed` keeps those of the last second, because updates are handled side by side), and one job answers the joined text, the
+  longest message cut first (`chatFitTexts`). A forwarded text is marked, and its turn has no directive trust and writes no notes.
+  `joinedIDs` carries the earlier IDs to transcript, `/aiforget`, recall and notes. One job per topic runs at a time and up to 4 wait, one
+  per member; a job inside the cooldown is a burst again until it ends; `/ask` skips the burst only. New state goes under `chatIntake.mu`,
+  is counted in `chatJobs` and dropped by `chatIntakeDrop`. Tests set `chatBurstWait` 0 through `withChatRuntime` (`TestChatBurst*`,
+  `TestChatForwardedIsNotTheSpeaker`, `TestChatOneAnswerPerTopic`, `TestChatCooldownWaits`, `TestChatTyping`). The word guard spares everyday
+  words (`lexguard/ordinary.go`: write a homonym's near words as whole forms; add to the lists of `TestOrdinaryWordsPass` and
+  `TestOrdinaryExceptionsKeepInsults`, never take from them); of a reply still blocked after its retry only the blocked sentences go, and
+  with none left the member gets `chat_reply_held_back` (`TestChatGuardConversationLane`). The user text starts with `chatprompt.ClockLine`,
+  never a cached part (`TestChatClockInPrompts`); a manual `msg.Quote` is `Turn.Part` and an external reply `Turn.Elsewhere`
+  (`TestChatQuotedPart`); the recall search includes the quote (`TestRecallSearchesTheQuote`).
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via

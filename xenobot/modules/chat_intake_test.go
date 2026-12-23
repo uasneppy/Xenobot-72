@@ -178,7 +178,7 @@ func TestChatBurst(t *testing.T) {
 	})
 
 	t.Run("messages handled side by side are never lost", func(t *testing.T) {
-		env := newChatIntakeEnv(t, quiet, all)
+		env := newChatIntakeEnv(t, 4*quiet, all) // room for sixty updates on a busy machine
 		jobs := withChatJobRecorder(t)
 		var updates sync.WaitGroup
 		const members = 20

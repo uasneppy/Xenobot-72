@@ -194,4 +194,11 @@ func TestRecallSearchesTheQuote(t *testing.T) {
 	if last := embedded[len(embedded)-1]; last != "is that still so?" {
 		t.Errorf("a picture's label is searched: %q", last)
 	}
+	ask(func(msg *gotgbot.Message) {
+		msg.ReplyToMessage = nil
+		msg.ForwardOrigin = gotgbot.MessageOriginHiddenUser{SenderUserName: "Somebody"}
+	})
+	if last := embedded[len(embedded)-1]; last != "is that still so?" {
+		t.Errorf("the mark of a forwarded text is searched: %q", last)
+	}
 }

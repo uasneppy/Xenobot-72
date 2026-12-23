@@ -238,7 +238,7 @@ func chatRecallSearchText(job *chatJob) string {
 	if !job.hasText {
 		return job.quoteSearch
 	}
-	return strings.TrimSpace(job.turn.Text + " " + job.quoteSearch)
+	return strings.TrimSpace(strings.ReplaceAll(job.turn.Text, chatForwardedMark+" ", "") + " " + job.quoteSearch)
 }
 
 // chatRecallQueryWords is the search text as searched by words: without the bot's own names, which
