@@ -574,11 +574,11 @@ func spamAnon(b *gotgbot.Bot, ctx *ext.Context) error {
 // spamRemembers reports whether /spam on msg marks and keeps its text. Words under a picture or
 // other media are spam of their own only when they point somewhere, with a link or an @name.
 func spamRemembers(msg *gotgbot.Message) bool {
-	if msg.Text != "" || msg.Poll != nil || msg.RichMessage != nil {
+	if msg.Text != "" || msg.Poll != nil || msg.RichMessage != nil || msg.Checklist != nil || msg.Contact != nil {
 		return true
 	}
 	// Telegram marks a bare domain as a link; the pattern also covers one written with a path.
-	return len(aispamLinkDomains(msg, msg.Caption)) > 0 || spamScrubBare.MatchString(msg.Caption) ||
+	return moderationHasLink(msg) || len(aispamLinkDomains(msg, msg.Caption)) > 0 || spamScrubBare.MatchString(msg.Caption) ||
 		spamScrubName.MatchString(msg.Caption)
 }
 

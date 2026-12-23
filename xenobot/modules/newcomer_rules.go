@@ -2,7 +2,6 @@ package modules
 
 import (
 	"context"
-	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -80,136 +79,11 @@ func newcomerRuleHit(
 	return ""
 }
 
-// newcomerText is one written part of a message with its entities.
-type newcomerText struct {
-	text     string
-	entities []gotgbot.MessageEntity
-}
-
-// newcomerTexts are the parts a member writes links and mentions in.
-func newcomerTexts(msg *gotgbot.Message) []newcomerText {
-	texts := []newcomerText{{msg.Text, msg.Entities}, {msg.Caption, msg.CaptionEntities}}
-	if p := msg.Poll; p != nil {
-		texts = append(texts, newcomerText{p.Question, p.QuestionEntities},
-			newcomerText{p.Description, p.DescriptionEntities}, newcomerText{p.Explanation, p.ExplanationEntities})
-		for _, o := range p.Options {
-			texts = append(texts, newcomerText{o.Text, o.TextEntities})
-		}
-	}
-	if c := msg.Checklist; c != nil {
-		texts = append(texts, newcomerText{c.Title, c.TitleEntities})
-		for _, t := range c.Tasks {
-			texts = append(texts, newcomerText{t.Text, t.TextEntities})
-		}
-	}
-	return texts
-}
-
-// newcomerPollMedia are the attachments of a poll, its explanation and its options.
-func newcomerPollMedia(poll *gotgbot.Poll) []*gotgbot.PollMedia {
-	if poll == nil {
-		return nil
-	}
-	media := []*gotgbot.PollMedia{poll.Media, poll.ExplanationMedia}
-	for _, o := range poll.Options {
-		media = append(media, o.Media)
-	}
-	return slices.DeleteFunc(media, func(m *gotgbot.PollMedia) bool { return m == nil })
-}
-
-// newcomerRich is what the blocks of a rich message hold.
-type newcomerRich struct {
-	link, media bool
-	names       []string
-	users       []gotgbot.User
-}
-
-// newcomerRichOf walks a rich message in its wire form, where every block and every piece of text
-// names its type, so no kind of nesting is missed.
-func newcomerRichOf(msg *gotgbot.Message) (found newcomerRich) {
-	if msg.RichMessage == nil {
-		return found
-	}
-	raw, err := json.Marshal(msg.RichMessage)
-	if err != nil {
-		return found
-	}
-	var tree any
-	if json.Unmarshal(raw, &tree) != nil {
-		return found
-	}
-	var walk func(any)
-	walk = func(node any) {
-		switch v := node.(type) {
-		case string:
-			found.link = found.link || aispamURLPattern.MatchString(v)
-		case []any:
-			for _, child := range v {
-				walk(child)
-			}
-		case map[string]any:
-			if url, _ := v["url"].(string); url != "" {
-				found.link = true
-			}
-			switch v["type"] {
-			case "url":
-				found.link = true
-			case "mention":
-				if name, _ := v["username"].(string); name != "" {
-					found.names = append(found.names, strings.TrimPrefix(name, "@"))
-				}
-			case "text_mention":
-				if u, ok := v["user"].(map[string]any); ok {
-					if id, ok := u["id"].(float64); ok {
-						found.users = append(found.users, gotgbot.User{Id: int64(id)})
-					}
-				}
-			case "photo", "video", "animation", "audio", "voice_note", "document":
-				found.media = true
-			}
-			for _, child := range v {
-				walk(child)
-			}
-		}
-	}
-	walk(tree)
-	return found
-}
-
-func newcomerLinkEntity(entities []gotgbot.MessageEntity) bool {
-	return slices.ContainsFunc(entities, func(e gotgbot.MessageEntity) bool {
-		return e.Type == "url" || e.Type == "text_link" || e.Url != ""
-	})
-}
-
-// newcomerHasLink reports a written link (t.me included) or link entity, in the message or in what
-// it quotes from another chat, and a link button, link preview or linked attachment.
+// newcomerHasLink reports a link of any form (moderationHasLink), or one only written (t.me included)
+// in the message or in what it quotes from another chat.
 func newcomerHasLink(msg *gotgbot.Message, view moderationView) bool {
-	if aispamURLPattern.MatchString(view.Own) || aispamURLPattern.MatchString(view.QuotedExternal) {
-		return true
-	}
-	if view.QuotedExternal != "" && msg.Quote != nil && newcomerLinkEntity(msg.Quote.Entities) {
-		return true
-	}
-	for _, t := range newcomerTexts(msg) {
-		if newcomerLinkEntity(t.entities) || aispamURLPattern.MatchString(t.text) {
-			return true
-		}
-	}
-	if o := msg.LinkPreviewOptions; o != nil && !o.IsDisabled && o.Url != "" {
-		return true
-	}
-	if slices.ContainsFunc(newcomerPollMedia(msg.Poll), func(m *gotgbot.PollMedia) bool { return m.Link != nil }) {
-		return true
-	}
-	if msg.ReplyMarkup != nil {
-		for _, row := range msg.ReplyMarkup.InlineKeyboard {
-			if slices.ContainsFunc(row, func(button gotgbot.InlineKeyboardButton) bool { return button.Url != "" }) {
-				return true
-			}
-		}
-	}
-	return newcomerRichOf(msg).link
+	return aispamURLPattern.MatchString(view.Own) || aispamURLPattern.MatchString(view.QuotedExternal) ||
+		moderationHasLink(msg)
 }
 
 // newcomerIsForward reports a forward, a shared story, or a quote from another chat. A reply across
@@ -228,11 +102,11 @@ func newcomerHasMedia(msg *gotgbot.Message) bool {
 		return len(m.Photo) > 0 || m.Video != nil || m.Animation != nil || m.Document != nil ||
 			m.Audio != nil || m.Sticker != nil || m.LivePhoto != nil
 	}
-	return attached || slices.ContainsFunc(newcomerPollMedia(msg.Poll), inPoll) || newcomerRichOf(msg).media
+	return attached || slices.ContainsFunc(moderationPollMedia(msg.Poll), inPoll) || moderationRichOf(msg).media
 }
 
 func newcomerMentions(msg *gotgbot.Message, outsider func(string, *gotgbot.User) bool) bool {
-	for _, t := range newcomerTexts(msg) {
+	for _, t := range moderationTexts(msg) {
 		for _, e := range t.entities {
 			switch {
 			case e.Type == "mention":
@@ -251,7 +125,7 @@ func newcomerMentions(msg *gotgbot.Message, outsider func(string, *gotgbot.User)
 	if c := msg.Contact; c != nil && (c.UserId == 0 || outsider("", &gotgbot.User{Id: c.UserId})) {
 		return true
 	}
-	rich := newcomerRichOf(msg)
+	rich := moderationRichOf(msg)
 	return slices.ContainsFunc(rich.names, func(name string) bool { return outsider(name, nil) }) ||
 		slices.ContainsFunc(rich.users, func(u gotgbot.User) bool { return outsider("", &u) })
 }

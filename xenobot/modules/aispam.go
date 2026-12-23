@@ -321,8 +321,8 @@ func aispamEligible(botUsername string, chat *gotgbot.Chat, msg *gotgbot.Message
 	if user == nil || user.IsBot {
 		return false
 	}
-	// Only a text or caption can be a command; a poll question that looks like one is judged.
-	command := msg.Poll == nil && aispamIsCommandForBot(aispamMessageText(msg), botUsername)
+	// Only a text or caption can be a command; a poll or a checklist that looks like one is judged.
+	command := msg.Poll == nil && msg.Checklist == nil && aispamIsCommandForBot(aispamMessageText(msg), botUsername)
 	return content != "" && !command
 }
 
@@ -394,15 +394,20 @@ func aispamCarvedOut(b *gotgbot.Bot, ctx *ext.Context, chatID, userID int64) boo
 	return chat_status.IsUserAdminForUpdate(b, ctx, chatID, userID) || chat_status.IsApprovedForUpdate(b, ctx, chatID, userID)
 }
 
+// aispamMessageText is the member's own text as the provider is sent it. Button labels, contacts and
+// the like are judged by the lists only (moderationView).
 func aispamMessageText(msg *gotgbot.Message) string {
-	if msg == nil {
+	switch {
+	case msg == nil:
 		return ""
-	}
-	if msg.Text != "" {
+	case msg.Text != "":
 		return msg.Text
-	}
-	if msg.Poll != nil {
+	case msg.Poll != nil:
 		return moderationPollText(msg.Poll)
+	case msg.RichMessage != nil:
+		return moderationRichText(msg.RichMessage)
+	case msg.Checklist != nil:
+		return moderationChecklistText(msg.Checklist)
 	}
 	return msg.Caption
 }
@@ -1113,9 +1118,9 @@ func aispamLinkDomains(msg *gotgbot.Message, text string) []string {
 	return jev.LinkDomains(raw)
 }
 
-// aispamViewDomains is aispamLinkDomains followed by the targets of a poll's links and the
-// domains of the part quoted from another chat: the links written in it and the targets of
-// the quote's entities.
+// aispamViewDomains is aispamLinkDomains followed by the targets of a poll's links, the domains of the
+// part quoted from another chat (the links written in it and the targets of the quote's entities) and
+// the links of every other form (moderationMoreLinks), buttons included.
 func aispamViewDomains(msg *gotgbot.Message, text, quoted string) []string {
 	domains := aispamLinkDomains(msg, text)
 	extra := moderationPollLinks(msg.Poll)
@@ -1125,6 +1130,7 @@ func aispamViewDomains(msg *gotgbot.Message, text, quoted string) []string {
 			extra = append(extra, extractEntityURLs(msg.Quote.Text, msg.Quote.Entities)...)
 		}
 	}
+	extra = append(extra, moderationMoreLinks(msg)...)
 	if len(extra) == 0 {
 		return domains
 	}

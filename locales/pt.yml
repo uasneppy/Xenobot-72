@@ -553,7 +553,7 @@ locks_help_msg: "*Apenas Admin*:
 
   Locks podem ser usados para restringir usuários de um grupo.
 
-  Bloquear URLs vai auto-deletar todas as mensagens com URLs, bloquear figurinhas vai deletar
+  Bloquear URLs vai auto-deletar todas as mensagens com URLs, também atrás de um botão ou numa lista de tarefas, bloquear figurinhas vai deletar
   todas as figurinhas, etc.
 
   Bloquear bots vai impedir não-admins de adicionar bots ao chat.

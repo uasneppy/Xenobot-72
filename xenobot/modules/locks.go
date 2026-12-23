@@ -42,22 +42,12 @@ var (
 		return msg.Audio != nil || msg.Document != nil || msg.VideoNote != nil || msg.Video != nil || msg.Voice != nil || msg.Photo != nil
 	}
 	MESSAGES filters.Message = func(msg *gotgbot.Message) bool {
-		return msg.Text != "" || msg.Contact != nil || msg.Location != nil || msg.Venue != nil || MEDIA(msg) || OTHER(msg)
+		return msg.Text != "" || msg.RichMessage != nil || msg.Checklist != nil || msg.Contact != nil || msg.Location != nil || msg.Venue != nil || MEDIA(msg) || OTHER(msg)
 	}
-	hasURLEntity = func(msg *gotgbot.Message) bool {
-		for _, entity := range msg.Entities {
-			if entity.Type == "url" || entity.Type == "text_link" || entity.Url != "" {
-				return true
-			}
-		}
-		for _, entity := range msg.CaptionEntities {
-			if entity.Type == "url" || entity.Type == "text_link" || entity.Url != "" {
-				return true
-			}
-		}
-		return false
+	// PREVIEW is a link written in the text or caption, the kind that shows a preview.
+	PREVIEW filters.Message = func(msg *gotgbot.Message) bool {
+		return moderationLinkEntity(msg.Entities) || moderationLinkEntity(msg.CaptionEntities)
 	}
-	PREVIEW filters.Message = hasURLEntity
 
 	lockMap = map[string]filters.Message{
 		"sticker": message.Sticker,
@@ -71,7 +61,7 @@ var (
 		"contact":   message.Contact,
 		"photo":     message.Photo,
 		"gif":       message.Animation,
-		"url":       hasURLEntity,
+		"url":       moderationHasLink,
 		"bots":      message.NewChatMembers,
 		"forward":   message.Forwarded,
 		"game":      message.Game,

@@ -566,7 +566,7 @@ locks_help_msg: "*Solo administrador*:
 
   Los bloqueos se pueden usar para restringir a los usuarios de un grupo.
 
-  Bloquear URLs eliminará automáticamente todos los mensajes con URLs, bloquear stickers eliminará
+  Bloquear URLs eliminará automáticamente todos los mensajes con URLs, también tras un botón o en una lista de tareas, bloquear stickers eliminará
   todos los stickers, etc.
 
   Bloquear bots evitará que los no administradores añadan bots al chat.

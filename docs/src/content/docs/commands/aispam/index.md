@@ -100,7 +100,7 @@ these texts. Turning the switch off deletes them at once.
 
 An edited message is judged again when its text or caption changes, and with
 **Delete spam pictures** on an edited picture is checked too. Media captions,
-polls and text quoted from another chat are judged. A spam verdict on an album item removes the
+polls, rich messages, checklists and text quoted from another chat are judged. A spam verdict on an album item removes the
 whole album.
 
 ## Spam Pictures
@@ -152,7 +152,7 @@ These messages are never sent to the model:
 - Members still solving a captcha challenge.
 - This bot's own commands: a bare `/command`, or `/command@thisbot`. A slash
   message aimed at another bot is judged like any other text.
-- Messages with no text, caption, poll or quote from another chat (pictures are
+- Messages with no text, rich message, checklist, caption, poll or quote from another chat (pictures are
   the separate switch above), and messages
   from bots, channels, anonymous admins or linked channels.
 
@@ -164,8 +164,8 @@ For each checked message:
 - The sender's profile: days since the bot first saw them, messages in the last
   hour, warn count.
 - The message text or caption (for a poll, its question, options, description
-  and quiz explanation), the domains it links to, and whether it is a forward or
-  a reply.
+  and quiz explanation; for a rich message or a checklist, its words), the domains it links to, those
+  behind its buttons included, and whether it is a forward or a reply.
 - If the message quotes another chat: the quoted text, the links in it and that
   chat's title.
 - The sender's few most recent messages in this chat, and how many messages they

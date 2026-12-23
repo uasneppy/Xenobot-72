@@ -4746,7 +4746,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   outsiders) on new messages and edits, in the blacklist's group right after it. A shared story is a forward; paid
   media and live photos are media; a shared contact is a mention of an outsider unless its user ID is one; polls, checklists
   and rich messages are read for all but forwards (the linked channel's name is read once per message), so a new content
-  field of `gotgbot.Message` must be sorted into a rule. A hit deletes the album and only that: one `delete` record
+  field of `gotgbot.Message` must be sorted into a rule. The readers are `moderation_input.go`'s. A hit deletes the album and only that: one `delete` record
   (source `newcomer`), one notice per member per 5 minutes and 3 per group per minute (`aispamNoticeScript`,
   `xenobot:mod:newcnote:{<chat>}:u:<user>` and `:m:<minute>`, else in memory; queued as `bot:punish_auto`), no
   punishment and no claim. Spared: Staff Groups, bots, `sender_chat`,
@@ -4847,12 +4847,16 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   reaches it replies to the card (`ReleasePing` when Telegram certainly did not send it). Over 3 reports per member per 10 minutes (`xenobot:report:limit:{<chat>}:<user>`, no
   limit without Redis) a `/report` command is deleted; a message that mentions `@admin` stays and is just not counted. A card Telegram no longer has, or one never posted, is closed and
   replaced. When the row cannot be written the `report|v1` card is posted; its buttons keep working.
-- `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist and the AI spam filter: `Own` (text,
-  caption, link targets, poll question, options, description and quiz explanation) and `QuotedExternal` (the quote and origin chat title of an
+- `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist, the AI spam filter, the repeat rule and
+  `/spam`: `Own` (text, caption, poll and their link targets, then `moderationMoreText` and `moderationMoreLinks`: rich
+  messages, checklists, contacts with the links of their card, story, giveaway, venue, game and invoice titles, link, web app
+  and login buttons, poll attachments and the preview's link; file names are not read) and `QuotedExternal` (the quote and origin chat title of an
   `external_reply` from another chat; a quote of this group, another forum topic included, is never judged). The
-  blacklist matches `MatchText()`; the AI filter's own text comes from `aispamMessageText` (not `Own`) and only
-  `QuotedExternal` from the view, sent as `message.quoted_external` and only then adding its instruction sentence. `/filter` keeps `buildModerationMatchText`. A request for a message with no poll and no
-  external quote stays byte for byte (`TestAISpamJudgesQuotesAndPolls`). The TypeSafe request, questions, parser and
+  blacklist matches `MatchText()`; the AI filter's own text comes from `aispamMessageText` (not `Own`: text, poll, rich message, checklist or caption), its
+  domains from every form, and only
+  `QuotedExternal` from the view, sent as `message.quoted_external` and only then adding its instruction sentence. `/filter` keeps `buildModerationMatchText`. A request for a message with none of these
+  stays byte for byte (`TestAISpamJudgesQuotesAndPolls`). The `url` lock and the newcomer rules share `moderationHasLink`; `previews` keeps text and
+  caption links alone. A new content field of `gotgbot.Message` must be sorted in `TestModerationSortsEveryMessageField`. The TypeSafe request, questions, parser and
   retry live in the leaf `xenobot/utils/jev` (standard library only, no logging, no error holds the key or URL), shared
   with `scripts/aieval`, which imports only leaf packages of the repository; the model is `AISPAM_MODEL`
   (`TestAISpamJevRequestBytes` pins the default request).

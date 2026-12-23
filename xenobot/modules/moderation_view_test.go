@@ -165,6 +165,8 @@ func TestBlacklistJudgesQuotesAndPolls(t *testing.T) {
 				{Type: "text_link", Offset: 0, Length: 4, Url: "https://casino.example"},
 			},
 		}}, true},
+		{"link button", *buttonMessage(gotgbot.InlineKeyboardButton{Text: "Play now", Url: "https://casino.example"}), true},
+		{"rich message", *rich(chat, gotgbot.RichBlockParagraph{Text: gotgbot.RichTextString("the casino")}), true},
 		{"quote of this group", gotgbot.Message{Text: "lol", Quote: quote}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

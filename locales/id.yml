@@ -562,7 +562,7 @@ locks_help_msg: "*Admin saja*:
 
   Kunci dapat digunakan untuk membatasi pengguna grup.
 
-  Mengunci URL akan menghapus semua pesan dengan URL secara otomatis, mengunci stiker akan menghapus
+  Mengunci URL akan menghapus semua pesan dengan URL secara otomatis, juga di balik tombol atau di daftar tugas, mengunci stiker akan menghapus
   semua stiker, dll.
 
   Mengunci bot akan menghentikan non-admin menambahkan bot ke obrolan.

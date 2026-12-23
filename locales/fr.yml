@@ -1108,7 +1108,7 @@ locks_help_msg: "*Admin uniquement* :
 
   Les verrous peuvent être utilisés pour restreindre les utilisateurs d'un groupe.
 
-  Verrouiller les URLs supprimera automatiquement tous les messages avec des URLs, verrouiller les stickers supprimera
+  Verrouiller les URLs supprimera automatiquement tous les messages avec des URLs, même derrière un bouton ou dans une liste de tâches, verrouiller les stickers supprimera
   tous les stickers, etc.
 
   Verrouiller les bots empêchera les non-admins d'ajouter des bots au chat.
