@@ -318,7 +318,7 @@ func (moduleStruct) newcomerWatcher(b *gotgbot.Bot, ctx *ext.Context) (result er
 	item.taken = albumTaken(ctx)
 	removed := modRemoveModerated(b, item, modDeleteSingle(b, msg.Chat.Id, msg.MessageId))
 	newcomerMemo(ctx, newcomerTookKey, removed.err == nil)
-	if modIsEdit(ctx) {
+	if modIsEdit(ctx) && removed.gone {
 		// The log watcher recorded the earlier text and skips this edit.
 		chatForgetModerated(msg.Chat.Id, msg.MessageId)
 	}

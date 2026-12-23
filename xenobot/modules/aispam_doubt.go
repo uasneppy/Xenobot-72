@@ -105,7 +105,7 @@ func spamDeleteDoubt(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Rec
 		item = "g:" + group
 	}
 	removed := aispamRemove(aispamTask{bot: b, chatID: rec.ChatID, messageID: rec.MessageID, userID: rec.TargetID, itemKey: item})
-	if !removed.confirmed && !aispamGone(removed.err) {
+	if !removed.gone {
 		return settingsText(press.tr, "spam_doubt_not_deleted")
 	}
 	if removed.confirmed && removed.first {

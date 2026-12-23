@@ -6,34 +6,41 @@ import (
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
+	log "github.com/sirupsen/logrus"
+
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/errors"
-	log "github.com/sirupsen/logrus"
 )
 
 func DeleteMessageWithErrorHandling(bot *gotgbot.Bot, chatId, messageId int64) error {
-	_, err := DeleteMessageReporting(bot, chatId, messageId)
+	_, _, err := DeleteMessageReporting(bot, chatId, messageId)
 	return err
 }
 
-// DeleteMessageReporting is DeleteMessageWithErrorHandling that also says whether Telegram deleted the
-// message: a message already gone or that cannot be deleted is deleted false with no error.
-func DeleteMessageReporting(bot *gotgbot.Bot, chatId, messageId int64) (deleted bool, err error) {
+// IsMessageGone reports a failed delete of a message that is no longer there.
+func IsMessageGone(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "message to delete not found")
+}
+
+// DeleteMessageReporting is DeleteMessageWithErrorHandling that also says what became of the message.
+// deleted: Telegram deleted it now. gone: it is not in the chat any more, whoever deleted it. A message
+// that cannot be deleted is neither, with no error.
+func DeleteMessageReporting(bot *gotgbot.Bot, chatId, messageId int64) (deleted, gone bool, err error) {
 	_, err = bot.DeleteMessage(chatId, messageId, nil)
 	if err != nil {
 		errStr := err.Error()
-		if strings.Contains(errStr, "message to delete not found") ||
-			strings.Contains(errStr, "message can't be deleted") {
+		gone = IsMessageGone(err)
+		if gone || strings.Contains(errStr, "message can't be deleted") {
 			log.WithFields(log.Fields{
 				"chat_id":    chatId,
 				"message_id": messageId,
 				"error":      errStr,
 			}).Debug("Message already deleted or can't be deleted")
-			return false, nil
+			return false, gone, nil
 		}
-		return false, errors.Wrapf(err, "failed to delete message %d in chat %d", messageId, chatId)
+		return false, false, errors.Wrapf(err, "failed to delete message %d in chat %d", messageId, chatId)
 	}
-	return true, nil
+	return true, true, nil
 }
 
 func IsPermissionError(errStr string) bool {

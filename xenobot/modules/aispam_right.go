@@ -9,6 +9,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 )
 
 // The AI spam filter without the right to delete messages (Phase 58). A deletion Telegram refuses for that
@@ -33,7 +34,7 @@ var aispamRightless = struct {
 // the group's checks when it is missing. Any other reason changes nothing, a bot that was removed from the
 // group included.
 func aispamDeleteRefused(ctx context.Context, task aispamTask, err error) {
-	if !isTelegramClientError(err) || aispamGone(err) || chat_status.IsBotMissingError(err) ||
+	if !isTelegramClientError(err) || helpers.IsMessageGone(err) || chat_status.IsBotMissingError(err) ||
 		deletionReadBotRight(ctx, task.bot, task.chatID, deletionCallTimeout, deletionTrustAdminFlag(task.chatID)) != deletionRightCannot {
 		return
 	}

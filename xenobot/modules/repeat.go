@@ -411,9 +411,6 @@ func (r *repeatCase) remove(targets []repeatCopy, people map[int64]*repeatPerson
 	}
 	slices.Sort(ids)
 	ids = slices.Compact(ids)
-	for _, id := range ids {
-		chatMarkModerated(chat.Id, id)
-	}
 	gone, _ := modDeleteMany(r.b, chat.Id, ids)
 	deleted := map[int64]bool{}
 	for _, id := range gone {

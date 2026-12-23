@@ -611,8 +611,6 @@ func aispamDelete(task aispamTask, verdict *aispamVerdict) {
 // the conversation's stores. It is the one removal of the text check and the picture check, and it
 // reads task's bot, chatID, messageID, userID and itemKey.
 func aispamRemove(task aispamTask) modRemoval {
-	// The ambient room memory must never capture what this verdict removes (Phase 46 review WR-04).
-	chatMarkModerated(task.chatID, task.messageID)
 	// Tolerates an already-deleted message, so racing another watcher is fine.
 	group, album := strings.CutPrefix(task.itemKey, "g:")
 	if !album {
@@ -620,16 +618,16 @@ func aispamRemove(task aispamTask) modRemoval {
 	}
 	removed := modRemoveModerated(task.bot,
 		modItem{chatID: task.chatID, msgID: task.messageID, senderID: task.userID, group: group},
-		func() (bool, error) {
-			deleted, err := task.bot.DeleteMessage(task.chatID, task.messageID, nil)
-			return deleted && err == nil, err
+		func() (bool, bool, error) {
+			// The error stays: it may say that the right to delete is missing (aispamDeleteRefused).
+			_, err := task.bot.DeleteMessage(task.chatID, task.messageID, nil)
+			return err == nil, err == nil || helpers.IsMessageGone(err), err
 		})
-	gone := aispamGone(removed.err)
 	// Gone because the repeat rule took it first: the verdict still gets its record.
-	if gone && task.repeatOn && modReportedBy(task.chatID, task.itemKey) == modClaimRepeat {
+	if removed.gone && !removed.confirmed && task.repeatOn && modReportedBy(task.chatID, task.itemKey) == modClaimRepeat {
 		removed.confirmed, removed.first = true, true
 	}
-	if removed.err != nil && !gone {
+	if !removed.gone {
 		log.WithFields(log.Fields{
 			"chat_id":    task.chatID,
 			"message_id": task.messageID,
@@ -637,13 +635,10 @@ func aispamRemove(task aispamTask) modRemoval {
 		}).Warn("[AISpam] failed to delete a message flagged as spam")
 	}
 	// The Message log, the topic summary and recall must not keep what this verdict removed (review B14).
-	chatForgetModerated(task.chatID, task.messageID)
+	if removed.gone {
+		chatForgetModerated(task.chatID, task.messageID)
+	}
 	return removed
-}
-
-// aispamGone reports a failed delete of a message that is no longer there.
-func aispamGone(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "message to delete not found")
 }
 
 // aispamReportRemoval posts the AI spam notice and records the deletion, only when the message was

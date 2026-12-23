@@ -139,7 +139,7 @@ func TestDeletingCommandsForget(t *testing.T) {
 			bot.BotClient = deleteLimited{bot.BotClient, 104}
 			run(t, purgesModule.purge(bot, newPurgeReplyContext(bot, chat, admin, "/purge", command, 101)))
 			want(101, 102, 103)
-			wantForgotten(t, chat.Id, []int64{101, 102, 103})
+			wantForgotten(t, chat.Id, []int64{101, 102, 103}, 104)
 		})
 	}
 	t.Run("purgefrom, purgeto and the last messages", func(t *testing.T) {
