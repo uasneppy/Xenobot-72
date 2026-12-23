@@ -660,8 +660,8 @@ func TestSettingsDriftAntiflood(t *testing.T) {
 				}
 				settingsAntifloodPress(t, env, menuChat, menuMsgID, "a", "st", "p", "f", "t", "l", "v", tc.menu)
 
-				settingsAntifloodWantRow(t, env.chat.Id, tc.want, "mute", false)
-				settingsAntifloodWantRow(t, menuChat.Id, tc.want, "mute", false)
+				settingsAntifloodWantRow(t, env.chat.Id, tc.want, "tmute", false)
+				settingsAntifloodWantRow(t, menuChat.Id, tc.want, "tmute", false)
 				if tc.refused {
 					text, _ := env.lastEdit(menuChat.Id, menuMsgID)
 					if !strings.Contains(text, staffMarker("antiflood_errors_set_in_limit")) {
@@ -777,7 +777,7 @@ func TestSettingsAuthorityParityAntiflood(t *testing.T) {
 			t.Fatal("/setflood 5 was not accepted for a bot that is an admin")
 		}
 		settingsAntifloodPress(t, env, chat, menuMsgID, "a", "st", "p", "f", "t", "l", "v", "6")
-		settingsAntifloodWantRow(t, chat.Id, 6, "mute", false)
+		settingsAntifloodWantRow(t, chat.Id, 6, "tmute", false)
 		text, _ := env.lastEdit(chat.Id, menuMsgID)
 		if strings.Contains(text, staffMarker("connections_is_user_connected_bot_not_admin")) {
 			t.Errorf("the menu refused %q although the bot is an admin", text)

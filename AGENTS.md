@@ -2238,7 +2238,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   its side-effect flag, so the first timed write on a chat with no row shows `settings_antiflood_now_on` like the action press
   (D-27, D-34). `settingsFloodSettable(action, secs)` is `autoActionEffective`: the read-only note
   `settings_antiflood_action_note` shows only for a stored warn or a timed action with no duration, an effective timed action's
-  line reads `settingsTimedWord` ("Timed ban, 1 day(s)", `settingsFloodPageActionWord`) and marks its timed cell, and a plain action
+  line reads `settingsTimedWord` ("Timed ban, 1 day(s)", `settingsFloodPageActionWord`, which reads an endless mute as "Mute until an admin lifts it") and marks its timed cell, and a plain action
   is marked in the choice row; `settingsFloodActionWord` is unchanged (the Warnings page shares it). A command's duration that is
   no preset (`/setfloodmode tmute 90m`) is drawn in the action line with no preset marked. `settingsFloodNotice` maps
   `floodBadDuration` to `antiflood_setfloodmode_bad_duration` (unreachable from a valid press). Main's Antiflood line shows the
