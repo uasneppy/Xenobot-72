@@ -38,7 +38,13 @@ $env:TYPESAFE_API_KEY = Read-Host "key"
 
 For `chat` write `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` instead.
 
-**With Docker** put this in front of every command below, with the name of your key after `-e`:
+**With Docker** put this in front of every `go run` below, with the name of your key after `-e`:
+
+```bash
+docker run --rm -it --init -e TYPESAFE_API_KEY -v "${PWD}:/src" -w /src golang:1.26
+```
+
+All of it is one line. The small try of the next section then reads:
 
 ```bash
 docker run --rm -it --init -e TYPESAFE_API_KEY -v "${PWD}:/src" -w /src golang:1.26 go run ./scripts/aieval spam -limit 30 -yes
@@ -72,7 +78,8 @@ suggested bar: 0.70 (good lost 0/20 0.0%, spam caught 17/20 85.0%)
   lost a message. **Missed** is spam that stayed.
 - The **bar** is how sure the model must be before the bot deletes. A lower bar catches more spam and deletes more
   honest messages.
-- The **suggested bar** has the fewest honest messages lost, then the most spam caught, then is the higher one.
+- The **suggested bar** has the fewest honest messages lost, then the most spam caught, then is the higher one. It
+  takes at least 10 spam and 10 honest messages.
 - The end of the output names the lines it got wrong by number. Open `scripts/aieval/samples/spam.jsonl` and count to
   that line to see the message.
 - The bot has **two** bars, one for messages the model reads as English and one for all others. The last lines suggest a
@@ -82,10 +89,10 @@ suggested bar: 0.70 (good lost 0/20 0.0%, spam caught 17/20 85.0%)
 
 1. Send the whole output to whoever changes the code. The two bars are `BarEnglish` and `BarOther` in
    `xenobot/utils/jev/state.go`.
-2. Set `AISPAM_MODEL` on the bot's server to the name after `answered by`. Otherwise a new version can move every
-   score overnight.
+2. Set `AISPAM_MODEL` on the bot's server to the name after `answered by`, without the quotes. Otherwise a new version
+   can move every score overnight.
 3. After a bar was changed, let your group run a week with `/aispam practice` before `/aispam on`: the bot then only
-   says what it would have deleted.
+   says in the group's log channel what it would have deleted (without a log channel practice does not start).
 4. 120 invented messages are a start, not a proof. Add real ones, as described next.
 
 ### Your group's own messages
@@ -93,16 +100,17 @@ suggested bar: 0.70 (good lost 0/20 0.0%, spam caught 17/20 85.0%)
 1. In the bot, open `/settings` in private, then **Switches**, **AI spam**, and turn on **Improve filter**. From then on
    the messages admins mark as spam or not spam are kept. `/exportspam` in the bot's private chat sends them to you as a
    file (it works for the bot's owner and developers).
-2. You can also write messages into two plain text files, one message per line: `spam.txt` and `good.txt`.
-3. Join them. Nothing is sent, and only counts are printed:
+2. Make a folder `aieval-data` in the project's folder and put that file there. You can also write two plain text files
+   there, one message per line: `spam.txt` and `good.txt`. Honest messages matter as much as spam.
+3. Join them (leave out a file you do not have). Nothing is sent, and only counts are printed:
 
 ```bash
-go run ./scripts/aieval convert spam.txt good.txt spam-labelled.jsonl
+go run ./scripts/aieval convert aieval-data/spam.txt aieval-data/good.txt aieval-data/spam-labelled.jsonl
 go run ./scripts/aieval spam -in aieval-data/examples.jsonl -yes
 ```
 
-The program never writes over a file: the next time delete the old `examples.jsonl` first. These are people's messages.
-They stay in the folder `aieval-data`, which git ignores. Do not send them to anyone.
+The program never writes over a file: the next time delete the old `examples.jsonl` first. These are people's messages:
+keep them in the folder `aieval-data`, which git ignores, and do not send them to anyone.
 
 ## Measure the replies
 
@@ -136,7 +144,8 @@ The bars are 0.80 for a message TypeSafe reads as English and 0.90 for any other
 output gives what those bars get right, miss and wrongly delete, a table of bars from 0.30 to 0.95 and a
 suggested one: the bar with the fewest good messages lost, then the most spam caught, then the higher one.
 At the end come the lines of the file it got wrong, by number, and a suggestion for each of the bot's two
-bars. A group with fewer than 20 examples is marked as too few.
+bars. A group with fewer than 20 examples is marked as too few, and one with fewer than 10 spam or 10 good
+gets no suggestion.
 
 A request is retried as the bot retries it: once, on a 429 or a 5xx, when the wait is at most 2 s. A request
 that still fails is counted and left out of the rates. A refused key and three failures in a row stop the
@@ -160,7 +169,7 @@ a word or a button), `quote` (what it quotes from another chat) and `forward`.
 **Help improve the spam filter** on, in this format. `convert` joins such files and plain text files into one:
 
 ```bash
-go run ./scripts/aieval convert spam.txt good.txt spam-labelled.jsonl
+go run ./scripts/aieval convert aieval-data/spam.txt aieval-data/good.txt aieval-data/spam-labelled.jsonl
 ```
 
 It writes `aieval-data/examples.jsonl` (`-out` for another name; it never writes over a file), sends nothing
@@ -170,7 +179,9 @@ from `-label`. The language comes from the letters as in `/exportspam`, `-lang` 
 else it is `other`. A text that comes twice is kept once, and one with both labels is left out.
 
 Read the numbers as an estimate: each text goes alone, as from a member first seen 30 days ago with no warns,
-in a group with a title but no description, rules or earlier messages.
+in a group with a title but no description, rules or earlier messages. `/exportspam` holds the text alone: a link
+behind a word or a button is missing and a quote is part of the text. A link written without `https://` or `www.`
+is sent as plain text, where Telegram would have made a link of it: name it under `links` if it matters.
 
 ## Reference: chat
 
@@ -300,7 +311,13 @@ $env:TYPESAFE_API_KEY = Read-Host "key"
 
 Для `chat` напишіть замість цього `ANTHROPIC_API_KEY` або `GEMINI_API_KEY`.
 
-**Через Docker** ставте це перед кожною командою нижче, з назвою свого ключа після `-e`:
+**Через Docker** ставте це перед кожним `go run` нижче, з назвою свого ключа після `-e`:
+
+```bash
+docker run --rm -it --init -e TYPESAFE_API_KEY -v "${PWD}:/src" -w /src golang:1.26
+```
+
+Усе разом — один рядок. Маленька проба з наступного розділу тоді виглядає так:
 
 ```bash
 docker run --rm -it --init -e TYPESAFE_API_KEY -v "${PWD}:/src" -w /src golang:1.26 go run ./scripts/aieval spam -limit 30 -yes
@@ -335,7 +352,7 @@ suggested bar: 0.70 (good lost 0/20 0.0%, spam caught 17/20 85.0%)
 - **`bar` (поріг)** — наскільки певною має бути модель, щоб бот видалив повідомлення. Нижчий поріг ловить більше спаму
   й видаляє більше чесних повідомлень.
 - **`suggested bar`** — порада: поріг, за якого втрачено найменше чесних повідомлень; серед таких — той, що ловить
-  найбільше спаму; якщо й тут порівну — вищий.
+  найбільше спаму; якщо й тут порівну — вищий. Для поради треба щонайменше 10 спам-повідомлень і 10 чесних.
 - Наприкінці названо номери рядків, у яких бот помилився. Відкрийте `scripts/aieval/samples/spam.jsonl` і
   відрахуйте рядок із цим номером, щоб побачити повідомлення.
 - Порогів у бота **два**: для повідомлень, які модель вважає англійськими, і для всіх інших. Останні рядки радять
@@ -345,10 +362,10 @@ suggested bar: 0.70 (good lost 0/20 0.0%, spam caught 17/20 85.0%)
 
 1. Надішліть увесь результат тому, хто змінює код. Пороги — це `BarEnglish` і `BarOther` у файлі
    `xenobot/utils/jev/state.go`.
-2. На сервері бота запишіть в `AISPAM_MODEL` назву, що стоїть після `answered by`. Інакше нова версія моделі може за
-   ніч змінити всі оцінки.
+2. На сервері бота запишіть в `AISPAM_MODEL` назву, що стоїть після `answered by`, без лапок. Інакше нова версія моделі
+   може за ніч змінити всі оцінки.
 3. Після зміни порога нехай група тиждень попрацює з `/aispam practice`, а вже потім увімкніть `/aispam on`: у
-   тренуванні бот лише каже, що видалив би.
+   тренуванні бот лише пише в канал журналу групи, що видалив би (без каналу журналу тренування не ввімкнеться).
 4. 120 вигаданих повідомлень — це початок, а не доказ. Додайте справжні, як описано далі.
 
 ### Повідомлення вашої групи
@@ -356,16 +373,17 @@ suggested bar: 0.70 (good lost 0/20 0.0%, spam caught 17/20 85.0%)
 1. Відкрийте `/settings` у приватному чаті з ботом, далі **Перемикачі**, **AI-спам** і увімкніть **Покращувати**. Відтоді
    бот зберігає повідомлення, які адміни позначили як спам або не спам. Команда `/exportspam` у приватному чаті з ботом
    надішле їх вам файлом (вона працює для власника й розробників бота).
-2. Можна також записати повідомлення у два звичайні текстові файли, по одному в рядку: `spam.txt` і `good.txt`.
-3. Об'єднайте їх. Нічого не надсилається, показано лише кількість:
+2. Створіть у папці проєкту папку `aieval-data` і покладіть цей файл туди. Там само можна записати повідомлення у два
+   звичайні текстові файли, по одному в рядку: `spam.txt` і `good.txt`. Чесні повідомлення потрібні не менше за спам.
+3. Об'єднайте їх (файл, якого не маєте, пропустіть). Нічого не надсилається, показано лише кількість:
 
 ```bash
-go run ./scripts/aieval convert spam.txt good.txt spam-labelled.jsonl
+go run ./scripts/aieval convert aieval-data/spam.txt aieval-data/good.txt aieval-data/spam-labelled.jsonl
 go run ./scripts/aieval spam -in aieval-data/examples.jsonl -yes
 ```
 
-Програма ніколи не перезаписує файл: наступного разу спершу видаліть старий `examples.jsonl`. Це повідомлення людей.
-Вони лишаються в папці `aieval-data`, яку git не бачить. Нікому їх не надсилайте.
+Програма ніколи не перезаписує файл: наступного разу спершу видаліть старий `examples.jsonl`. Це повідомлення людей:
+тримайте їх у папці `aieval-data`, яку git не бачить, і нікому не надсилайте.
 
 ## Перевірка відповідей
 
