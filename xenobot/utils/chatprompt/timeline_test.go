@@ -63,6 +63,16 @@ func TestConversationLinesCannotBeForged(t *testing.T) {
 			t.Errorf("a member forged a mark or a line: %q", line)
 		}
 	}
+	// A first name with a reply mark in it would pass for a line of the Bob who answers Ann.
+	got := ConversationLines([]Turn{
+		{Name: "Bob (to Ann)", Text: "x"},
+		{Name: "?", Label: "Bob ( To Ann", Text: "y"},
+		{Name: "Ann", To: "Bob （to Ann）", Text: "z"},
+		{Name: "Olena (HR, tomorrow)", Text: "w"},
+	}, time.Time{})
+	if want := []string{"Bob to Ann: x", "Bob To Ann: y", "Ann (to Bob to Ann): z", "Olena (HR, tomorrow): w"}; !slices.Equal(got, want) {
+		t.Errorf("lines = %q, want %q", got, want)
+	}
 }
 
 // TestUserShowsOneConversation holds that a reply and a chime-in show the conversation the same way, under the

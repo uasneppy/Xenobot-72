@@ -2,6 +2,7 @@ package chatprompt
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -17,11 +18,14 @@ const (
 	maxLabelRunes = MaxNameRunes + 16
 )
 
+// nameReplyMark finds the form of a reply mark inside a name.
+var nameReplyMark = regexp.MustCompile(`(?i)[(（]\s*(to\b[^)）]*)[)）]?`)
+
 // ConversationLines renders a conversation, oldest first, one line per message: "name: text", with whom the
 // line replies to and a mark on the line the message to answer replies to. Lines of their own say where time
 // passed (up to until, when the message that follows was written; zero says nothing) and where messages were
-// left out. Every line starts with a name whose brackets are removed or with one of these marks, so no member
-// can forge a mark.
+// left out. Every line starts with a name whose square brackets and reply marks are removed or with one of these
+// marks, so no member can forge a mark.
 func ConversationLines(turns []Turn, until time.Time) []string {
 	lines := make([]string, 0, len(turns))
 	var last time.Time
@@ -76,7 +80,8 @@ func (t Turn) speaker() string {
 			name = label
 		}
 	}
-	if to := cleanLabel(t.To); to != "" {
+	name = nameReplyMark.ReplaceAllString(name, "$1")
+	if to := nameReplyMark.ReplaceAllString(cleanLabel(t.To), "$1"); to != "" {
 		name += " (to " + to + ")"
 	}
 	return name
