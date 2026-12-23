@@ -571,6 +571,10 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 }
 
 func chatHandleRunOutcome(ctx context.Context, client *redis.Client, job chatJob, outcome chatRunOutcome) bool {
+	if job.activeFloor && chatIsQuiet(job.chatID) {
+		// An admin asked for quiet while a line nobody addressed to the bot was on its way.
+		outcome = chatRunSilence
+	}
 	switch outcome {
 	case chatRunSend:
 		return true

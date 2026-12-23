@@ -276,10 +276,11 @@ func quietLanes(t *testing.T) map[string]func(t *testing.T, quiet func(chatID in
 		"follow-on talk": func(t *testing.T, quiet func(int64), during bool) int {
 			env := newChatFlowEnv(t)
 			alice := env.member("Alice")
+			env.provider.script(chatAnswerText("Stable."), step(quiet, env.chatID, during, "Rising."))
 			env.deliver(env.mention(alice, "what is the reactor temp?"))
 			answered := len(env.sends())
 			env.mr.FastForward(time.Second)
-			quiet(env.chatID)
+			before(quiet, env.chatID, during)
 			env.deliver(env.message(alice, "and the pressure?"))
 			return len(env.sends()) - answered
 		},
@@ -377,7 +378,7 @@ func TestQuietSilencesTheCompanion(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	model := []string{"AI reaction", "chime-in", "morning line", "digest", "follow-up"}
+	model := []string{"AI reaction", "chime-in", "follow-on talk", "morning line", "digest", "follow-up"}
 	for name, run := range quietLanes(t) {
 		for _, state := range []struct {
 			name   string
