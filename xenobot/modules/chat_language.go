@@ -22,19 +22,13 @@ func chatExplicitLanguageRequest(message string) bool {
 	return chatreply.ExplicitLanguageRequest(message)
 }
 
-// chatDropForeignBotTurns is chatDropForeignBotTurnsWithIDs without message IDs.
-func chatDropForeignBotTurns(turns []chatprompt.Turn, code string) []chatprompt.Turn {
-	kept, _ := chatDropForeignBotTurnsWithIDs(turns, nil, code)
-	return kept
-}
-
-// chatDropForeignBotTurnsWithIDs removes the bot's own earlier replies in the other script (see
+// chatDropForeignBotTurns removes the bot's own earlier replies in the other script (see
 // chatreply.DropForeignBotTurns) while the guard is on.
-func chatDropForeignBotTurnsWithIDs(turns []chatprompt.Turn, ids []int64, code string) ([]chatprompt.Turn, []int64) {
+func chatDropForeignBotTurns(turns []chatprompt.Turn, code string) []chatprompt.Turn {
 	if !chatLanguageGuard {
-		return turns, ids
+		return turns
 	}
-	return chatreply.DropForeignBotTurns(turns, ids, code)
+	return chatreply.DropForeignBotTurns(turns, code)
 }
 
 // chatLanguageRetryNote is the stronger instruction a retry ends with.

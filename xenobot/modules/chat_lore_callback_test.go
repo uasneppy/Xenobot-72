@@ -50,7 +50,7 @@ func TestChatBuildRequestLore(t *testing.T) {
 			memoryNotes: []string{"Ann likes tea"},
 		}
 		job.lore = chatLoreFor(ctx, env.chatID)
-		return chatBuildRequest(ctx, job, "xeno_bot", nil, nil, chatDownloadedMedia{})
+		return chatBuildRequest(ctx, job, "xeno_bot", nil, chatDownloadedMedia{})
 	}
 	newEnv := func(t *testing.T) *chatEnv {
 		t.Helper()

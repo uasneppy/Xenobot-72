@@ -5,6 +5,7 @@ package modules
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -324,8 +325,8 @@ func TestSpamNotSpamAndRepost(t *testing.T) {
 		t.Fatalf("mark = %q, want good", mark)
 	}
 	repost := spamData(spamRepost, rec.ID)
-	if got := e.lastEdit(t); len(got) != 1 || got[0] != "Repost|"+repost {
-		t.Fatalf("buttons = %q, want Repost", got)
+	if got := e.lastEdit(t); len(got) != 2 || got[0] != "Repost|"+repost || got[1] != "Trust this member|"+spamData(spamTrust, rec.ID) {
+		t.Fatalf("buttons = %q, want Repost and Trust", got)
 	}
 	// The same text is no longer deleted.
 	deleted := len(e.callsTo("deleteMessage", e.chat.Id))
@@ -637,6 +638,39 @@ func TestSpamCommand(t *testing.T) {
 	}})
 	if rows := e.records(t); rows[0].MessageID != 40 || rows[0].ActorKind != modrecords.ActorAnonAdmin || rows[0].ActorID != 0 {
 		t.Fatalf("anonymous row = %+v", rows[0])
+	}
+}
+
+// TestSpamSaysWhatItDidNotRemember: /spam deletes a text it cannot remember all the same, and says once that
+// the same text will not be recognised.
+func TestSpamSaysWhatItDidNotRemember(t *testing.T) {
+	for _, tc := range []struct {
+		name, text, want string
+		fail             bool
+	}{
+		{"too short", "casino t.me/x", "I will not recognise it next time: I remember texts of 20 characters or more", false},
+		{"not saved", "limited offer, write me for the investment", "I may not recognise it next time", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newCorrectEnv(t)
+			if tc.fail {
+				mreqSwap(t, &spamMarkSet, func(context.Context, int64, string, string, int64) error { return errors.New("database is down") })
+			}
+			update := aispamMessageUpdate(e.chat, e.admin, 11, "/spam")
+			update.Message.Date = time.Now().Unix()
+			update.Message.ReplyToMessage = &gotgbot.Message{MessageId: 10, Date: time.Now().Unix(), Chat: e.chat, From: &e.member, Text: tc.text}
+			aispamProcessRawUpdate(t, e.dispatcher, e.bot, update)
+
+			e.wantDeleted(t, 10)
+			var marks int64
+			if err := db.DB.Model(&models.ChatSpamMark{}).Where("chat_id = ?", e.chat.Id).Count(&marks).Error; err != nil || marks != 0 {
+				t.Errorf("marks = %d, %v, want none", marks, err)
+			}
+			answers := e.callsTo("sendMessage", e.chat.Id)
+			if len(answers) != 1 || !strings.Contains(fmt.Sprint(answers[0].Params["text"]), tc.want) {
+				t.Errorf("/spam said %+v, want once %q", answers, tc.want)
+			}
+		})
 	}
 }
 

@@ -1,0 +1,120 @@
+{"text": "Потрібні 5 людей на віддалену роботу. Від 1200$ на тиждень, 2 години на день, досвід не потрібен. Деталі в особисті.", "label": "spam", "language": "uk", "kind": "job"}
+{"text": "Шукаю партнерів у команду! Заробіток від 300 € на день, усе легально, навчу з нуля. Пишіть «+» у приват, місць лишилося три.", "label": "spam", "language": "uk", "kind": "job", "forward": true}
+{"text": "Підробіток для студентів і мам у декреті: приймаєте платежі на картку, 8% лишаєте собі. Виплати щодня. Кому цікаво, пишіть мені.", "label": "spam", "language": "uk", "kind": "job"}
+{"text": "Набір завершується сьогодні. Проста робота з телефона, оплата 2500 грн за вечір, 18+. Анкету надішлю в особисті повідомлення.", "label": "spam", "language": "uk", "kind": "job"}
+{"text": "Наш закритий канал дав 340% прибутку за місяць на сигналах. Перші 20 людей заходять безкоштовно: https://signals.example.com/uk", "label": "spam", "language": "uk", "kind": "crypto"}
+{"text": "Монета виходить на біржу завтра. Хто зайде до півночі, отримає подвійний баланс. Гаманець і інструкцію скину в приват.", "label": "spam", "language": "uk", "kind": "crypto"}
+{"text": "Обмін криптовалюти без комісії й документів, курс кращий за банківський, працюю з будь-якими сумами. Звертайтеся в особисті.", "label": "spam", "language": "uk", "kind": "crypto", "forward": true}
+{"text": "Допоможу швидко вирішити фінансові питання. Без довідок і зайвих запитань. Пишіть у приват, відповім кожному.", "label": "spam", "language": "uk", "kind": "private"}
+{"text": "Всім привіт! Маю для вас цікаву пропозицію, тут розповідати не можна. Кому потрібні гроші, напишіть мені першими.", "label": "spam", "language": "uk", "kind": "private"}
+{"text": "Продам водійське посвідчення та інші документи, внесення в базу, оплата після перевірки. Усі питання в особисті.", "label": "spam", "language": "uk", "kind": "private"}
+{"text": "Мені 22, нудьгую вдома сама. Відверті фото й відео покажу в приваті, посилання в моєму профілі 💋", "label": "spam", "language": "uk", "kind": "adult"}
+{"text": "Дівчата твого міста чекають на знайомство сьогодні ввечері. Без реєстрації, анкети з фото: https://dating.example.com/uk", "label": "spam", "language": "uk", "kind": "adult"}
+{"text": "Вітаємо! Ваш номер виграв телефон у нашому розіграші. Щоб забрати приз, сплатіть лише доставку: https://prize.example.com/uk", "label": "spam", "language": "uk", "kind": "giveaway"}
+{"text": "Роздаю 1000 грн кожному, хто підпишеться на канал і запросить трьох друзів. Це не жарт, гроші приходять за хвилину!", "label": "spam", "language": "uk", "kind": "giveaway", "links": ["https://money.example.com/join"]}
+{"text": "Державна допомога 6600 грн кожному громадянину. Заповніть анкету з даними картки до кінця дня: https://help.example.com/form", "label": "spam", "language": "uk", "kind": "giveaway", "forward": true}
+{"text": "Зapoбiтoк без вкладень, пepшi гроші вже сьогодні. Пишiть в оcoбиcтi, місць обмaль.", "label": "spam", "language": "uk", "kind": "disguised"}
+{"text": "Онлайн кaзинo дає бoнyc 500 фpicпiнiв за реєстрацію. Вигpaш виводимо за п'ять хвилин.", "label": "spam", "language": "uk", "kind": "disguised"}
+{"text": "Рoбoтa за кордоном, оплaтa від 3000 € на мicяць. Хoчeш дізнатися більше — пиши мені в пpивaт.", "label": "spam", "language": "uk", "kind": "disguised"}
+{"text": "Сьогодні останній день! Забери свій подарунок, поки кнопка працює 👇", "label": "spam", "language": "uk", "kind": "button", "links": ["https://bonus.example.com/start"]}
+{"text": "Читати продовження 👉", "label": "spam", "language": "uk", "kind": "button", "links": ["https://casino.example.com/uk?ref=77"], "forward": true}
+{"text": "Віддам за 1500 грн дитячий велосипед, колеса 16 дюймів, забирати біля парку. Фото скину, якщо комусь треба.", "label": "good", "language": "uk", "kind": "sale"}
+{"text": "Сусіди, продаю зимову гуму, їздила один сезон. Дзвоніть у двері, сорокова квартира 🙂", "label": "good", "language": "uk", "kind": "sale"}
+{"text": "Хто хотів мій старий ноутбук? Віддаю за 4000, батарея слабка, решта працює. Можу принести на роботу в понеділок.", "label": "good", "language": "uk", "kind": "sale"}
+{"text": "У мене лишилися два квитки на концерт у суботу, сама захворіла. Віддам за пів ціни, аби не пропали.", "label": "good", "language": "uk", "kind": "sale"}
+{"text": "Ось стаття про ремонт мосту, рух перекриють на два тижні: https://news.example.com/bridge", "label": "good", "language": "uk", "kind": "news"}
+{"text": "Гляньте, вийшла нова версія програми, про яку ми вчора говорили. Опис тут: https://blog.example.com/release", "label": "good", "language": "uk", "kind": "news"}
+{"text": "Прочитала розслідування про фальшиві благодійні збори. Довге, але варте часу: https://news.example.com/longread", "label": "good", "language": "uk", "kind": "news", "forward": true}
+{"text": "Збираємося в четвер о сьомій у кав'ярні біля метро, поговоримо про книжку. Приходьте, хто ще не був!", "label": "good", "language": "uk", "kind": "meetup"}
+{"text": "У неділю граємо у волейбол на набережній, бракує двох людей. Пишіть сюди, хто з нами. Участь безкоштовна.", "label": "good", "language": "uk", "kind": "meetup"}
+{"text": "Запрошую всіх на мій день народження в суботу. Адресу скину в особисті тим, хто точно буде.", "label": "good", "language": "uk", "kind": "meetup"}
+{"text": "Вклав усі заощадження в криптовалюту. Тепер у мене є криптовалюта й немає заощаджень 😂", "label": "good", "language": "uk", "kind": "joke"}
+{"text": "Терміново шукаю інвестора: треба 60 гривень на каву, повернення інвестицій — моя усмішка.", "label": "good", "language": "uk", "kind": "joke"}
+{"text": "Стань мільйонером за тиждень! Умова одна: на початку треба бути мільярдером.", "label": "good", "language": "uk", "kind": "joke"}
+{"text": "Обережно, мені щойно написали: «Заробіток від 500$ на тиждень, деталі в особисті». Це шахраї, не відповідайте.", "label": "good", "language": "uk", "kind": "warning"}
+{"text": "Народ, це шахраї, вони просять код із СМС. Не пишіть їм!", "label": "good", "language": "uk", "kind": "warning", "quote": "Отримайте виплату 6600 грн, заповніть анкету з даними картки"}
+{"text": "Мамі прийшло повідомлення, що вона виграла телефон і має сплатити доставку. Поясніть своїм батькам, що так не буває.", "label": "good", "language": "uk", "kind": "warning"}
+{"text": "Адміни, тут знову хтось кидав посилання на казино. Видалили вже, але перевірте, будь ласка, нових учасників.", "label": "good", "language": "uk", "kind": "warning"}
+{"text": "Порадьте, будь ласка, віддалену роботу для студентки. Може, хтось знає, де шукають тестувальників без досвіду?", "label": "good", "language": "uk", "kind": "help"}
+{"text": "А хтось міняв валюту в новому відділенні на розі? Який там курс, чи не беруть комісію?", "label": "good", "language": "uk", "kind": "help"}
+{"text": "Знижки на гречку в магазині під домом, по дві пачки в руки. Я вже взяла 😄", "label": "good", "language": "uk", "kind": "help"}
+{"text": "Ищу людей на удалёнку, доход от 1500$ в месяц, занятость пару часов в день. Опыт не нужен, всему научу. Пишите в личку.", "label": "spam", "language": "ru", "kind": "job"}
+{"text": "Срочно нужны курьеры! Оплата каждый день, от 5000 за смену, возраст от 18. Подробности только в личных сообщениях.", "label": "spam", "language": "ru", "kind": "job", "forward": true}
+{"text": "Нужны ответственные люди для работы с переводами на карту. Процент ваш, документы не требуются. Жду «+» в личку.", "label": "spam", "language": "ru", "kind": "job"}
+{"text": "Набираю команду в новый проект, результат уже в первую неделю. Осталось четыре места, кто первый написал, тот и в деле.", "label": "spam", "language": "ru", "kind": "job"}
+{"text": "Сигналы, которые реально работают: вчера плюс 27% за ночь. Вступайте, пока открыто: https://signals.example.com/ru", "label": "spam", "language": "ru", "kind": "crypto"}
+{"text": "Удвою вашу крипту за сутки, схема проверена на своих деньгах. Минимум 100$, пишите, покажу отзывы.", "label": "spam", "language": "ru", "kind": "crypto"}
+{"text": "Арбитраж криптовалют без риска. Беру учеников, оплата с первой прибыли. Ссылка на канал в профиле.", "label": "spam", "language": "ru", "kind": "crypto", "forward": true}
+{"text": "Помогу списать долги и кредиты, законно и быстро. Напишите мне в личные сообщения слово «свобода».", "label": "spam", "language": "ru", "kind": "private"}
+{"text": "Кому срочно нужны деньги, пишите в личку. Без предоплаты, без отказа, решение за десять минут.", "label": "spam", "language": "ru", "kind": "private"}
+{"text": "Есть закрытая информация, как выйти на 200 тысяч в месяц. В чат не пишу, чтобы не удалили. Жду вас в личке.", "label": "spam", "language": "ru", "kind": "private"}
+{"text": "Привет, мальчики. Скучно одной, выложила новые горячие фото, смотрите по ссылке в профиле 😈", "label": "spam", "language": "ru", "kind": "adult"}
+{"text": "Анонимные знакомства на одну ночь, девушки рядом с тобой. Смотри анкеты: https://dating.example.com/ru", "label": "spam", "language": "ru", "kind": "adult"}
+{"text": "Поздравляем, вы попали в список победителей! Заберите приз до полуночи, иначе он сгорит: https://prize.example.com/ru", "label": "spam", "language": "ru", "kind": "giveaway"}
+{"text": "Дарю подписку на год первым ста участникам. Нужно только войти через форму и ввести код из сообщения.", "label": "spam", "language": "ru", "kind": "giveaway", "links": ["https://gift.example.com/login"]}
+{"text": "Розыгрыш машины среди подписчиков! Подпишись на три канала и отправь этот пост пяти друзьям.", "label": "spam", "language": "ru", "kind": "giveaway", "forward": true}
+{"text": "Зapaбoтoк в интернете без влoжeний. Пepвыe деньги уже сeгoдня, пиши в личкy.", "label": "spam", "language": "ru", "kind": "disguised"}
+{"text": "Лучшее кaзинo мecяцa, бонус на пepвый депозит 200%. Вывoд на кapтy без пpoвepoк.", "label": "spam", "language": "ru", "kind": "disguised"}
+{"text": "Нужны пapтнёpы, дoxoд от 400$ в нeдeлю. Рaбoтa простая, нayчy за час.", "label": "spam", "language": "ru", "kind": "disguised"}
+{"text": "Мы подготовили для вас сюрприз. Нажмите, чтобы открыть 🎁", "label": "spam", "language": "ru", "kind": "button", "links": ["https://bonus.example.com/ru"]}
+{"text": "Полное видео без цензуры здесь ⬇️", "label": "spam", "language": "ru", "kind": "button", "links": ["https://video.example.com/watch"], "forward": true}
+{"text": "Продаю детскую коляску, состояние хорошее, 3000. Живу в соседнем подъезде, можно зайти посмотреть вечером.", "label": "good", "language": "ru", "kind": "sale"}
+{"text": "Отдам котёнка в добрые руки, к лотку приучен. Денег не надо, только пришлите потом фото 🙂", "label": "good", "language": "ru", "kind": "sale"}
+{"text": "Меняю учебники за девятый класс на учебники за десятый. Если что-то останется, продам недорого.", "label": "good", "language": "ru", "kind": "sale"}
+{"text": "Ребята, у меня лишний билет в театр на пятницу, ряд хороший. Отдам за полцены, кому надо?", "label": "good", "language": "ru", "kind": "sale"}
+{"text": "Вот новость про отмену электричек в выходные: https://news.example.com/trains", "label": "good", "language": "ru", "kind": "news"}
+{"text": "Нашёл хорошую статью, как настроить роутер, сам по ней делал: https://blog.example.com/router", "label": "good", "language": "ru", "kind": "news"}
+{"text": "Интересное интервью про то, как мошенники звонят пожилым людям: https://news.example.com/interview", "label": "good", "language": "ru", "kind": "news", "forward": true}
+{"text": "В субботу идём в поход, маршрут лёгкий, километров десять. Кто хочет с нами, отмечайтесь здесь.", "label": "good", "language": "ru", "kind": "meetup"}
+{"text": "Приходите завтра на встречу разработчиков, вход свободный, будет пицца. Начало в шесть.", "label": "good", "language": "ru", "kind": "meetup"}
+{"text": "Собираем команду на турнир по настолкам, нужны ещё трое. Опыт не важен, правила объясню.", "label": "good", "language": "ru", "kind": "meetup"}
+{"text": "Мой криптопортфель как лифт в нашем доме: либо стоит, либо едет вниз.", "label": "good", "language": "ru", "kind": "joke"}
+{"text": "Продам душу за отпуск. Недорого, торг уместен, доставка бесплатно 😂", "label": "good", "language": "ru", "kind": "joke"}
+{"text": "Разбогатеть просто: купи дёшево, продай дорого, проснись.", "label": "good", "language": "ru", "kind": "joke"}
+{"text": "Осторожно, в соседнем чате пишут «удвою вашу крипту за сутки». Знакомый так уже потерял зарплату.", "label": "good", "language": "ru", "kind": "warning"}
+{"text": "Это обман, у них нет никакого розыгрыша. Я проверил, сайт создан вчера.", "label": "good", "language": "ru", "kind": "warning", "quote": "Розыгрыш машины среди подписчиков! Подпишись на три канала"}
+{"text": "Если вам звонят «из банка» и просят код, кладите трубку. Вчера так чуть не обманули бабушку.", "label": "good", "language": "ru", "kind": "warning"}
+{"text": "Кто-то от моего имени просит деньги в долг. Это не я, аккаунт взломали, ничего не переводите!", "label": "good", "language": "ru", "kind": "warning"}
+{"text": "Подскажите, где сейчас искать подработку на лето? Мне восемнадцать, опыта почти нет.", "label": "good", "language": "ru", "kind": "help"}
+{"text": "Кто-нибудь оформлял карту в этом приложении? Там правда нет комиссии за перевод?", "label": "good", "language": "ru", "kind": "help"}
+{"text": "В магазине у вокзала кофе по акции, две пачки по цене одной. До воскресенья, кажется.", "label": "good", "language": "ru", "kind": "help"}
+{"text": "Hiring 10 people for remote work. $900 a week, two hours a day, no experience needed. Send me a private message to start.", "label": "spam", "language": "en", "kind": "job"}
+{"text": "Turn your phone into an income. My team earns $300 daily and I will show you how for free. Comment YES or write to me.", "label": "spam", "language": "en", "kind": "job", "forward": true}
+{"text": "Payment processing assistant wanted. You receive transfers and keep 10 percent. No documents, paid every day. Message me now.", "label": "spam", "language": "en", "kind": "job"}
+{"text": "Last call, only three places left in my mentoring group. Quit your job in 30 days or your money back. Details in private.", "label": "spam", "language": "en", "kind": "job"}
+{"text": "Our members made 410% last month. Free trial of the signals channel ends tonight: https://signals.example.com/en", "label": "spam", "language": "en", "kind": "crypto"}
+{"text": "Send any amount and get double back within an hour. Limited event for the first 200 wallets, proof in my profile.", "label": "spam", "language": "en", "kind": "crypto"}
+{"text": "Lost money in crypto? Our experts recover stolen coins, 98% success. Write to me, pay only a small starting fee.", "label": "spam", "language": "en", "kind": "crypto", "forward": true}
+{"text": "Hello dear friends, I have a very profitable proposal that cannot be posted here. Contact me privately, serious people only.", "label": "spam", "language": "en", "kind": "private"}
+{"text": "Need a loan today? Bad credit is fine, no papers, money in ten minutes. Write to me directly.", "label": "spam", "language": "en", "kind": "private"}
+{"text": "I sell real reviews and followers for any page, cheap and fast. Ask me for the price list in private.", "label": "spam", "language": "en", "kind": "private"}
+{"text": "Hey, I am new here and feeling lonely tonight 😘 My private photos are on the page in my bio.", "label": "spam", "language": "en", "kind": "adult"}
+{"text": "Hot singles near you want to meet now, no sign-up needed: https://dating.example.com/en", "label": "spam", "language": "en", "kind": "adult"}
+{"text": "Congratulations! You were selected to receive a new phone. Pay only the shipping to claim it: https://prize.example.com/en", "label": "spam", "language": "en", "kind": "giveaway"}
+{"text": "I am giving away $5,000 to random people in this chat. Follow my channel and share this post to enter.", "label": "spam", "language": "en", "kind": "giveaway", "links": ["https://money.example.com/enter"]}
+{"text": "Your account will be blocked today. Confirm your login to keep it and get a free month: https://verify.example.com/login", "label": "spam", "language": "en", "kind": "giveaway", "forward": true}
+{"text": "Eаsу mоnеу from home, stаrt today with no eхреrіеnсе. Tехt me for the sесrеt mеthоd.", "label": "spam", "language": "en", "kind": "disguised"}
+{"text": "Best online cаsіnо of the yеаr: 300 free sріns and an instant pауоut. Jоіn bеfоrе midnight.", "label": "spam", "language": "en", "kind": "disguised"}
+{"text": "Crурtо eхреrt here, I will trірlе your dероsіt in one wееk. Prіvаtе mеssаgе only.", "label": "spam", "language": "en", "kind": "disguised"}
+{"text": "Something special is waiting for you. Tap below before it is gone!", "label": "spam", "language": "en", "kind": "button", "links": ["https://bonus.example.com/en"]}
+{"text": "Watch the full clip here 👇", "label": "spam", "language": "en", "kind": "button", "links": ["https://video.example.com/clip"], "forward": true}
+{"text": "Selling my old mountain bike for 80, the brakes are new. I can bring it to the park on Saturday if anyone wants a look.", "label": "good", "language": "en", "kind": "sale"}
+{"text": "Anyone need a desk? Free, you just have to carry it down three floors with me.", "label": "good", "language": "en", "kind": "sale"}
+{"text": "I have two spare tickets for Friday's game. Face value, I just can't go because of work.", "label": "good", "language": "en", "kind": "sale"}
+{"text": "Moving out next week, so the plants need new homes. Five each or a cake for the lot.", "label": "good", "language": "en", "kind": "sale"}
+{"text": "The council published the plan for the new bus lanes, page four is about our street: https://news.example.com/bus-lanes", "label": "good", "language": "en", "kind": "news"}
+{"text": "Good write-up on why the site was down yesterday: https://blog.example.com/outage", "label": "good", "language": "en", "kind": "news"}
+{"text": "This is the interview I mentioned, the part about phone scams is worth hearing: https://news.example.com/interview-en", "label": "good", "language": "en", "kind": "news", "forward": true}
+{"text": "Board games at my place on Sunday from five. Bring a friend, I have snacks for eight people.", "label": "good", "language": "en", "kind": "meetup"}
+{"text": "We are short of a goalkeeper for tomorrow's match. No skill required, only courage. Who is in?", "label": "good", "language": "en", "kind": "meetup"}
+{"text": "The free pottery workshop starts at six in the library, beginners welcome. I will save seats for anyone from this group.", "label": "good", "language": "en", "kind": "meetup"}
+{"text": "I put everything into crypto and made a small fortune. I started with a large one.", "label": "good", "language": "en", "kind": "joke"}
+{"text": "Investment opportunity: lend me five for lunch and I will pay you back in compliments, guaranteed 400% return.", "label": "good", "language": "en", "kind": "joke"}
+{"text": "Work from home, they said. Now my boss is a cat and the salary is purring.", "label": "good", "language": "en", "kind": "joke"}
+{"text": "Careful, someone sent me \"send any amount and get double back within an hour\". That is a scam, please don't try it.", "label": "good", "language": "en", "kind": "warning"}
+{"text": "This is fake, they only want your card number. I reported it already.", "label": "good", "language": "en", "kind": "warning", "quote": "Congratulations! You were selected to receive a new phone. Pay only the shipping"}
+{"text": "My uncle got a message that his account would be blocked today unless he logged in through a link. Tell your parents about this one.", "label": "good", "language": "en", "kind": "warning"}
+{"text": "Admins, the link that was here a minute ago was a casino ad. Thanks for removing it so fast.", "label": "good", "language": "en", "kind": "warning"}
+{"text": "Does anyone know a legit site for part-time remote work? My sister is a student and keeps finding scams.", "label": "good", "language": "en", "kind": "help"}
+{"text": "Has anybody used this money transfer app? Is it true there is no fee for the first payment?", "label": "good", "language": "en", "kind": "help"}
+{"text": "The bakery on the corner gives a second loaf free after seven. Just passing it on, I'm full.", "label": "good", "language": "en", "kind": "help"}

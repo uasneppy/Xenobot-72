@@ -212,6 +212,8 @@ func TestStaticSystemTextGuardrails(t *testing.T) {
 				"not sure",
 				"Xenobot-72 Capabilities and Commands",
 				"Command accuracy rule",
+				// The words the code acts on when a member says them to the bot, beside the two commands.
+				`"remember ..."`, `"be quiet"`,
 			},
 		},
 		{
@@ -224,6 +226,8 @@ func TestStaticSystemTextGuardrails(t *testing.T) {
 				"не впевнена",
 				"Xenobot-72 Capabilities and Commands",
 				"Command accuracy rule",
+				// The words the code acts on when a member says them to the bot, beside the two commands.
+				`"remember ..."`, `"be quiet"`,
 			},
 		},
 	}

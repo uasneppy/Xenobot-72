@@ -55,7 +55,7 @@ func settingsPhase33Codes() []settingsPhase33Code {
 }
 
 // TestPhase33Codes verifies that Phase 33/34 keep len(settingsPages) == 31 and
-// settingsMainOwnerRows == 17 unchanged, register ph, pu, and pc as actions on private-only
+// settingsMainOwnerRows == 18 unchanged, register ph, pu, and pc as actions on private-only
 // page pr with zero collisions against core actions or other pages, and
 // refuse extra unknown fields or group-menu presses (u instead of c) in step 1 with 0
 // getChatMember calls.
@@ -63,10 +63,10 @@ func TestPhase33Codes(t *testing.T) {
 	allPages := []string{
 		"s", "v", "l", "c", "f", "q", "n", "j", "k", "rs",
 		"b", "i", "w", "g", "r", "e", "x", "h", "m", "av",
-		"cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "a", "lb", "kb", "sp", "nc",
+		"cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "a", "lb", "kb", "sp", "nc", "gd",
 	}
-	if len(allPages) != 35 {
-		t.Fatalf("expected 35 registered pages in test list, got %d", len(allPages))
+	if len(allPages) != 36 {
+		t.Fatalf("expected 36 registered pages in test list, got %d", len(allPages))
 	}
 	if len(settingsPages) != len(allPages) {
 		t.Errorf("registered settingsPages count = %d, want %d", len(settingsPages), len(allPages))
@@ -81,8 +81,8 @@ func TestPhase33Codes(t *testing.T) {
 			t.Errorf("page %q is not registered", key)
 		}
 	}
-	if settingsMainOwnerRows != 17 {
-		t.Fatalf("settingsMainOwnerRows = %d, want 17", settingsMainOwnerRows)
+	if settingsMainOwnerRows != 18 {
+		t.Fatalf("settingsMainOwnerRows = %d, want 18", settingsMainOwnerRows)
 	}
 
 	prPage, ok := settingsPageByKey(settingsPagePresence)

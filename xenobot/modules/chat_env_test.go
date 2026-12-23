@@ -131,6 +131,8 @@ func withChatRuntime(t *testing.T) {
 		chatconv.ProviderGoogle:      newMemberReqAIBreaker(),
 		chatconv.ProviderFeatherless: newMemberReqAIBreaker(),
 	})
+	// Every message is answered on its own at once; a burst test sets its own waits.
+	chatSwap(t, &chatBurstWait, 0)
 	chatSwap(t, &chatCooldown, chatCooldown)
 	chatSwap(t, &chatUserHourlyBudget, chatUserHourlyBudget)
 	chatSwap(t, &chatChatHourlyBudget, chatChatHourlyBudget)

@@ -87,6 +87,7 @@ func TestModRecordAdd(t *testing.T) {
 	want := Record{
 		ChatID: chat, TargetID: -target, TargetIsChat: true, ActorKind: ActorStaff, ActorID: 99,
 		Action: ActionMute, Source: SourceStaff, Practice: true, Reason: "spam <b>&",
+		Category: CategoryLinkSpam, Certainty: CertaintyUnsure,
 		UntilAt: &until, MessageID: 42, CorrectedBy: 5, CorrectedAt: &corrected,
 		CreatedAt: time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC),
 	}
@@ -129,6 +130,8 @@ func TestModRecordAdd(t *testing.T) {
 		"unknown action":     func(r *Record) { r.Action = "shout" },
 		"unknown source":     func(r *Record) { r.Source = "rumour" },
 		"unknown actor kind": func(r *Record) { r.ActorKind = "cat" },
+		"unknown category":   func(r *Record) { r.Category = "none" },
+		"unknown certainty":  func(r *Record) { r.Certainty = "0.93" },
 		"zero chat":          func(r *Record) { r.ChatID = 0 },
 		"zero target":        func(r *Record) { r.TargetID = 0 },
 	} {
@@ -213,13 +216,25 @@ func TestModRecordLists(t *testing.T) {
 	// The deletions asked for are those of the named sources alone.
 	sole := newUser()
 	wanted := record(chat, sole, ActionDelete, now.Add(-time.Hour))
-	wanted.Source = SourceNewcomer
+	wanted.Source, wanted.ActorKind = SourceNewcomer, ActorRule
 	newcomerID := add(t, wanted)
 	add(t, record(chat, sole, ActionDelete, now))
+	// An admin's own deletion with a wanted source, and a rule's that an admin called wrong, stay out; one an
+	// admin decided on otherwise (Ban, Right) stays in.
+	byHand := record(chat, sole, ActionDelete, now)
+	byHand.Source = SourceNewcomer
+	add(t, byHand)
+	wrong := wanted
+	if err := Overturn(ctx, add(t, wrong)); err != nil {
+		t.Fatal(err)
+	}
+	confirmed := wanted
+	confirmed.CreatedAt, confirmed.CorrectedAt, confirmed.CorrectedBy = now.Add(-2*time.Hour), &now, 7
+	confirmedID := add(t, confirmed)
 	add(t, record(chat, sole, ActionWarn, now))
 	deletions, err := ListForMemberDeletions(ctx, sole, time.Time{}, []string{SourceNewcomer}, 10)
-	if got := ids(t, deletions, err); !slices.Equal(got, []int64{newcomerID}) {
-		t.Errorf("ListForMemberDeletions = %v, want %v", got, []int64{newcomerID})
+	if got := ids(t, deletions, err); !slices.Equal(got, []int64{newcomerID, confirmedID}) {
+		t.Errorf("ListForMemberDeletions = %v, want %v", got, []int64{newcomerID, confirmedID})
 	}
 
 	// Rows of one instant: the one stored later comes first.
@@ -253,8 +268,11 @@ func TestModRecordRekey(t *testing.T) {
 	ctx := context.Background()
 	oldChat, newChatID, other := newChat(t), newChat(t), newChat(t)
 	target := newUser()
-	moved := add(t, record(oldChat, target, ActionWarn, time.Time{}))
-	stays := add(t, record(other, target, ActionWarn, time.Time{}))
+	row := record(oldChat, target, ActionWarn, time.Time{})
+	row.MessageID = 300
+	moved := add(t, row)
+	row.ChatID = other
+	stays := add(t, row)
 
 	for _, pair := range [][2]int64{{oldChat, oldChat}, {oldChat, 0}, {0, newChatID}} {
 		if err := Rekey(ctx, pair[0], pair[1]); err != nil {
@@ -268,11 +286,12 @@ func TestModRecordRekey(t *testing.T) {
 	if err := Rekey(ctx, oldChat, newChatID); err != nil {
 		t.Fatal(err)
 	}
-	if got := get(t, moved).ChatID; got != newChatID {
-		t.Errorf("moved row is in chat %d, want %d", got, newChatID)
+	// The new supergroup numbers its messages anew, so the old ID names somebody else's message there.
+	if got := get(t, moved); got.ChatID != newChatID || got.MessageID != 0 {
+		t.Errorf("moved row is in chat %d with message %d, want %d and none", got.ChatID, got.MessageID, newChatID)
 	}
-	if got := get(t, stays).ChatID; got != other {
-		t.Errorf("another chat's row moved to %d", got)
+	if got := get(t, stays); got.ChatID != other || got.MessageID != 300 {
+		t.Errorf("another chat's row is in chat %d with message %d", got.ChatID, got.MessageID)
 	}
 }
 
@@ -336,8 +355,61 @@ func TestModRecordAISpamCounts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Neither a doubtful message nor one an admin had marked was found by the filter.
+	for _, source := range []string{SourceAIDoubt, SourceSpamMark} {
+		r := record(chat, newUser(), ActionDelete, time.Time{})
+		r.ActorKind, r.Source, r.Practice = ActorAI, source, source == SourceAIDoubt
+		add(t, r)
+	}
 	got, err := CountAISpam(ctx, chat, time.Now().Add(-7*24*time.Hour))
-	if err != nil || got != (AISpamCounts{Deleted: 2, Overturned: 2, Practice: 2}) {
+	if err != nil || got != (AISpamCounts{Found: 4, Right: 1, Wrong: 2, Open: 1}) {
 		t.Errorf("counts = %+v, %v", got, err)
+	}
+	if got, err := CountAISpam(ctx, newChat(t), time.Time{}); err != nil || got != (AISpamCounts{}) {
+		t.Errorf("counts of a chat with no record = %+v, %v", got, err)
+	}
+}
+
+// TestModRecordAIDecisions: the review list holds what the filter decided, practice and doubt included, and
+// the deletions of marked texts, newest first, and nothing else of the chat; a page can be found by a
+// record.
+func TestModRecordAIDecisions(t *testing.T) {
+	ctx := context.Background()
+	chat, other := newChat(t), newChat(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	put := func(c int64, source, actor string, practice bool, ago time.Duration) int64 {
+		t.Helper()
+		r := record(c, newUser(), ActionDelete, now.Add(-ago))
+		r.ActorKind, r.Source, r.Practice = actor, source, practice
+		return add(t, r)
+	}
+	deleted := put(chat, SourceAISpam, ActorAI, false, 3*time.Hour)
+	practice := put(chat, SourceAISpam, ActorAI, true, 2*time.Hour)
+	doubt := put(chat, SourceAIDoubt, ActorAI, true, time.Hour)
+	marked := put(chat, SourceSpamMark, ActorRule, false, time.Hour) // the same second as doubt
+	put(chat, SourceAISpam, ActorAdmin, false, 0)                    // /spam
+	put(chat, SourceNewcomer, ActorRule, false, 0)
+	put(other, SourceAISpam, ActorAI, false, 0)
+
+	want := []int64{marked, doubt, practice, deleted}
+	for _, tc := range []struct{ offset, limit, from, to int }{{0, 10, 0, 4}, {0, 2, 0, 2}, {2, 2, 2, 4}, {4, 2, 4, 4}} {
+		rows, err := ListAIDecisions(ctx, chat, tc.offset, tc.limit)
+		if got := ids(t, rows, err); !slices.Equal(got, want[tc.from:tc.to]) {
+			t.Errorf("ListAIDecisions(%d, %d) = %v, want %v", tc.offset, tc.limit, got, want[tc.from:tc.to])
+		}
+	}
+	if n, err := CountAIDecisions(ctx, chat); err != nil || n != 4 {
+		t.Errorf("CountAIDecisions = %d, %v, want 4", n, err)
+	}
+	for i, id := range want {
+		if n, err := AIDecisionsAfter(ctx, *get(t, id)); err != nil || n != i {
+			t.Errorf("AIDecisionsAfter(record %d) = %d, %v, want %d", id, n, err, i)
+		}
+	}
+	// A doubtful message is no action, so no list of what was done to a person has it.
+	rec := get(t, doubt)
+	rows, err := ListForTarget(ctx, chat, rec.TargetID, 0, 10)
+	if got := ids(t, rows, err); len(got) != 0 {
+		t.Errorf("ListForTarget holds the doubtful record: %v", got)
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/ratelimit"
 )
 
@@ -758,8 +759,11 @@ func memberReqDeleteMessage(ctx context.Context, b *gotgbot.Bot, c memberReqCase
 	if err != nil {
 		log.Warnf("[MemberReq] deleting message %d of user %d in chat %d failed: %s", c.MessageID, c.User.Id, c.Chat.Id, memberReqErrText(err))
 	}
-	// The Message log, the topic summary and recall must not keep what the requirements removed (review B14).
-	chatForgetModerated(c.Chat.Id, c.MessageID)
+	if err == nil || helpers.IsMessageGone(err) {
+		lastMessagesDrop(c.Chat.Id, c.User.Id, c.MessageID)
+		// The Message log, the topic summary and recall must not keep what the requirements removed (review B14).
+		chatForgetModerated(c.Chat.Id, c.MessageID)
+	}
 	// Nor does it count toward a newcomer's trust (Phase 54).
 	newcomerUnclean(c.Chat.Id, c.User.Id, c.MessageID)
 }

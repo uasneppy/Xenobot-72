@@ -448,7 +448,7 @@ func (moduleStruct) warnAndPost(
 		switch warnType {
 		case "dwarn":
 			if reply := extraction.ReplyTarget(msg); reply != nil {
-				if _, deleteErr := reply.Delete(b, nil); deleteErr != nil {
+				if deleteErr := modDeleteForAdmin(b, chat.Id, messageSenderID(reply), reply.MessageId); deleteErr != nil {
 					log.Errorf("[Warns] Failed to delete message: %v", deleteErr)
 				}
 			}
@@ -456,13 +456,17 @@ func (moduleStruct) warnAndPost(
 			_ = helpers.DeleteMessageWithErrorHandling(b, chat.Id, msg.MessageId)
 		}
 	})
+	recorded := recordReasonOf(ctx, reason)
+	if res.limit != nil {
+		res.limit.Reason = recorded
+	}
 	if res.Recorded {
 		// Deferred, and last registered runs first: after the group's message, the warn's record and
 		// then the limit's.
 		defer res.recordLimit(b, u.FirstName)
 		entry := modEntry{
 			Chat: chat, TargetID: userId, TargetName: u.FirstName, Action: modrecords.ActionWarn,
-			Source: source.recordSource(), Reason: reason,
+			Source: source.recordSource(), Reason: recorded,
 		}
 		if !source.issuedByAdmin() {
 			// A rule's warn names the message it matched.

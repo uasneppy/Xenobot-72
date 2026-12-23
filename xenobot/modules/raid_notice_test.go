@@ -361,30 +361,32 @@ func TestRaidCannotLockWarnsOncePerDay(t *testing.T) {
 		if row := env.activeLockdown(); row != nil {
 			t.Fatalf("a lockdown exists although the bot cannot restrict members: %+v", row)
 		}
-		if got := len(env.sentChats()); got != 0 {
-			t.Errorf("%d messages were sent, want none: nobody is linked and no log channel is set", got)
+		if got := env.sentChats(); len(got) != 1 || got[0] != env.chat.Id {
+			t.Errorf("messages went to %v, want one, to the group itself: nobody is linked and no log channel is set", got)
 		}
-		if env.redis.Exists(raidKey(env.chat.Id, raidPartWarn)) {
-			t.Error("the once-a-day gate is set although nobody could be warned")
+		if !env.redis.Exists(raidKey(env.chat.Id, raidPartWarn)) {
+			t.Error("the once-a-day gate is not set although the group was warned")
 		}
 	})
 
-	t.Run("a Staff Group linked after a warning with no destination still gets it", func(t *testing.T) {
+	t.Run("a Staff Group linked after a warning in the group gets the next one", func(t *testing.T) {
 		env := newLockdownEnv(t)
 		raidCleanup(t, env.chat.Id)
 		env.fake.setBotRole(env.chat.Id, staffRoleAdminNoRestrict)
 
 		env.selfJoins(15)
-		if got := len(env.sentChats()); got != 0 {
-			t.Fatalf("%d messages were sent, want none: nobody is linked and no log channel is set", got)
-		}
-
 		staffChat := linkLockdownStaffGroup(env)
 		env.dropRaidLatch()
 		env.selfJoins(1)
+		if got := env.sentChats(); len(got) != 1 || got[0] != env.chat.Id {
+			t.Fatalf("messages went to %v, want the group's one warning of the day", got)
+		}
 
-		if got := len(env.fake.sentTo(staffChat.Id)); got != 1 {
-			t.Errorf("%d messages reached the newly linked Staff Group, want the warning within the same day", got)
+		env.redis.FastForward(raidWarnEvery + time.Minute)
+		env.selfJoins(15)
+
+		if got := env.sentChats(); len(got) != 2 || got[1] != staffChat.Id {
+			t.Errorf("messages went to %v, want the next day's warning in the Staff Group alone", got)
 		}
 	})
 

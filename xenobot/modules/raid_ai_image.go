@@ -18,6 +18,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/claude"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/featherless"
@@ -318,10 +319,12 @@ func raidAIApplyImageVerdict(
 		userID: job.userID, user: job.member, threadID: job.threadID, language: job.language,
 		pictureID: cmp.Or(job.media.FileUniqueID, "photo"), text: job.caption, quotedExternal: job.view.QuotedExternal,
 		view: job.view, fingerprint: spamFingerprint(job.view), repeatOn: job.repeatOn,
+		category: modrecords.CategoryPicture, certainty: aispamCertainty(result.probability, max(bar, aispamPictureBar)),
 	}
 	var removed modRemoval
 	if remove {
 		removed = aispamRemove(task)
+		aispamDeleteRefused(ctx, task, removed.err)
 	}
 	if mode == aispam.ModePractice {
 		// Judged and recorded: an edit that keeps this picture needs no second look.

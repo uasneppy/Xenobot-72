@@ -18,7 +18,9 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -38,6 +40,7 @@ const (
 	maxRetryWait = 2 * time.Second
 
 	maxResponseBytes = 1 << 20
+	maxErrorBytes    = 1 << 16
 	maxModelLen      = 64
 )
 
@@ -89,6 +92,9 @@ type MessageState struct {
 	LinkDomains    []string `json:"link_domains,omitempty"`
 	IsForward      bool     `json:"is_forward"`
 	IsReply        bool     `json:"is_reply"`
+	// HasDisguisedLetters says some words mix look-alike letters or hide characters. It is left out of
+	// an ordinary message.
+	HasDisguisedLetters bool `json:"has_disguised_letters,omitempty"`
 }
 
 // Question is one typed decision asked of the model.
@@ -169,15 +175,23 @@ func questions() map[string]Question {
 	}
 }
 
-// questionsFor adds what the decision question must say about a field this state
-// carries. A state with no external quote gets the questions unchanged.
+// questionsFor adds what the decision question must say about the fields this state carries. An
+// ordinary message, with no external quote and no disguised letters, gets the questions unchanged.
 func questionsFor(state any) map[string]Question {
 	asked := questions()
-	if s, ok := state.(State); ok && s.Message.QuotedExternal != "" {
-		decision := asked["decision"]
-		decision.Instructions += " message.quoted_external is text quoted from another chat, sent along with this message."
-		asked["decision"] = decision
+	s, ok := state.(State)
+	if !ok {
+		return asked
 	}
+	decision := asked["decision"]
+	if s.Message.QuotedExternal != "" {
+		decision.Instructions += " message.quoted_external is text quoted from another chat, sent along with this message."
+	}
+	if s.Message.HasDisguisedLetters {
+		decision.Instructions += " message.has_disguised_letters means some words are written with look-alike letters of another" +
+			" alphabet or with hidden characters, as is done to get past word filters."
+	}
+	asked["decision"] = decision
 	return asked
 }
 
@@ -186,14 +200,60 @@ func questionsFor(state any) map[string]Question {
 type HTTPError struct {
 	Status     int
 	retryAfter time.Duration
+	// account is set when the answer's error type names the key, the bill or the account's credit.
+	account bool
 }
 
 func (e *HTTPError) Error() string {
 	return fmt.Sprintf("aispam: typesafe returned status %d", e.Status)
 }
 
+// KeyRejected reports an answer about the key or its account and not about the request: every other
+// request gets the same. A 403 is one only when its error type says so, because it can also be about
+// the one message.
+func (e *HTTPError) KeyRejected() bool {
+	return e.Status == http.StatusUnauthorized || e.Status == http.StatusPaymentRequired || e.account
+}
+
 func (e *HTTPError) retryable() bool {
-	return e.Status == http.StatusTooManyRequests || e.Status >= 500
+	return !e.KeyRejected() && (e.Status == http.StatusTooManyRequests || e.Status >= 500)
+}
+
+// accountWords are the parts of an error type or code that name the key or billing.
+var accountWords = []string{"api_key", "authentication", "billing", "payment_required", "insufficient_quota"}
+
+// namesAccount reads the error type and code of a 4xx answer, in the common shapes {"error":{"type","code"}},
+// {"error":"code"} and {"type","code"}. A sentence is never read: it can quote the request.
+func namesAccount(status int, body io.Reader) bool {
+	if status < 400 || status > 499 {
+		return false
+	}
+	type named struct {
+		Type any `json:"type"`
+		Code any `json:"code"`
+	}
+	var answer struct {
+		named
+		Error json.RawMessage `json:"error"`
+	}
+	if json.NewDecoder(io.LimitReader(body, maxErrorBytes)).Decode(&answer) != nil {
+		return false
+	}
+	var inner named
+	if json.Unmarshal(answer.Error, &inner) != nil {
+		var code string
+		_ = json.Unmarshal(answer.Error, &code)
+		inner.Code = code
+	}
+	for _, value := range []any{answer.Type, answer.Code, inner.Type, inner.Code} {
+		text, _ := value.(string)
+		if !strings.ContainsAny(text, " \t\n") && slices.ContainsFunc(accountWords, func(word string) bool {
+			return strings.Contains(strings.ToLower(text), word)
+		}) {
+			return true
+		}
+	}
+	return false
 }
 
 // Client calls TypeSafe. Endpoint and Model default to DefaultEndpoint and
@@ -293,6 +353,7 @@ func (c Client) post(ctx context.Context, state any) (*Verdict, error) {
 		return nil, &HTTPError{
 			Status:     resp.StatusCode,
 			retryAfter: parseRetryAfter(resp.Header.Get("Retry-After")),
+			account:    namesAccount(resp.StatusCode, resp.Body),
 		}
 	}
 

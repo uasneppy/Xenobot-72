@@ -28,7 +28,7 @@ func TestChatBackgroundCarriesLore(t *testing.T) {
 	env := newChatEnv(t)
 	items := []string{"Fridays are quiz night", "The kettle is called Boris"}
 
-	req := chatBuildRequest(ctx, chatBackgroundJob(env, "Ann", items), "xeno_bot", nil, nil, chatDownloadedMedia{})
+	req := chatBuildRequest(ctx, chatBackgroundJob(env, "Ann", items), "xeno_bot", nil, chatDownloadedMedia{})
 	want := chatprompt.LoreSection(items)
 	if want == "" || req.Background != want {
 		t.Fatalf("Background = %q, want the lore section %q", req.Background, want)
@@ -38,7 +38,7 @@ func TestChatBackgroundCarriesLore(t *testing.T) {
 			t.Errorf("lore item %q must be in Background and not in User", item)
 		}
 	}
-	if none := chatBuildRequest(ctx, chatBackgroundJob(env, "Ann", nil), "xeno_bot", nil, nil, chatDownloadedMedia{}); none.Background != "" {
+	if none := chatBuildRequest(ctx, chatBackgroundJob(env, "Ann", nil), "xeno_bot", nil, chatDownloadedMedia{}); none.Background != "" {
 		t.Errorf("a job without lore has Background %q, want empty", none.Background)
 	}
 }
@@ -64,7 +64,7 @@ func TestChatBackgroundReachesAnthropic(t *testing.T) {
 	items := []string{"Fridays are quiz night"}
 	provider := chatProviderFor(chatconv.ProviderAnthropic)
 	for _, name := range []string{"Ann", "Bob"} {
-		req := chatBuildRequest(ctx, chatBackgroundJob(env, name, items), "xeno_bot", nil, nil, chatDownloadedMedia{})
+		req := chatBuildRequest(ctx, chatBackgroundJob(env, name, items), "xeno_bot", nil, chatDownloadedMedia{})
 		if _, err := provider.converse(ctx, req); err != nil {
 			t.Fatalf("converse: %v", err)
 		}

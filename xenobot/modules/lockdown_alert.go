@@ -27,20 +27,21 @@ import (
 // A lockdown's alert is a message posted where staff will see it. The worker decides
 // it once per lockdown (lockdownPlanAlerts, one conditional update that also creates
 // one copy row per destination) and then posts each pending copy through the lockdown
-// pacer (lockdownPostAlerts). The locked group itself never gets one.
+// pacer (lockdownPostAlerts). The locked group itself gets one only when a trigger locked it
+// and there is no other place, and that copy names no account and no invite link.
 
 const (
 	// lockdownAlertBatch is how many pending copies one cycle posts.
 	lockdownAlertBatch = 20
-	// lockdownGroupToken stands in for the locked group's name until the translated
+	// lockdownGroupPlaceholder stands in for the locked group's name until the translated
 	// text is assembled, so a group title is never run through the translator.
-	lockdownGroupToken = "<<lockdown-group>>"
-	// lockdownSampleToken stands in for the burst sample's account lines until the
+	lockdownGroupPlaceholder = "<<lockdown-group>>"
+	// lockdownSamplePlaceholder stands in for the burst sample's account lines until the
 	// translated text is assembled, so a name is never run through the translator.
-	lockdownSampleToken = "<<lockdown-sample>>"
-	// lockdownLinkToken stands in for an invite link until the translated text is
+	lockdownSamplePlaceholder = "<<lockdown-sample>>"
+	// lockdownLinkPlaceholder stands in for an invite link until the translated text is
 	// assembled, so a link is never run through the translator.
-	lockdownLinkToken = "<<lockdown-link>>"
+	lockdownLinkPlaceholder = "<<lockdown-link>>"
 	// lockdownAlertSampleMax is how many accounts of the burst an alert lists.
 	lockdownAlertSampleMax = 10
 	// lockdownDetailSuperseded is the detail of a reminder copy that was never posted
@@ -49,6 +50,9 @@ const (
 	// lockdownDetailNoLongerLinked is the detail of a staff copy that was never posted
 	// because the locked group is not linked to that Staff Group any more.
 	lockdownDetailNoLongerLinked = "no longer linked"
+	// lockdownDetailElsewhere is the detail of a group copy that was never posted because the
+	// group got a Staff Group or a log channel first.
+	lockdownDetailElsewhere = "another destination now"
 )
 
 // The lockdown| callback namespace: the buttons of an alert and of the confirm cards
@@ -76,6 +80,11 @@ const (
 // counted from the moment its alert was decided (alert_started_at), not from the lock.
 // A variable so a test can age an alert instead of sleeping.
 var lockdownReminderEvery = time.Hour
+
+// lockdownGroupReminderEvery is how often the locked group itself is reminded after its first
+// reminder, which comes at the usual time: every member reads it, so it comes less often than a
+// Staff Group's. Chosen by the author, not measured.
+var lockdownGroupReminderEvery = 6 * time.Hour
 
 // lockdownCardLifetime is how long a confirm card's Confirm button stays valid. It is
 // written into the button as an expiry minute, so the card needs no stored state and
@@ -164,9 +173,10 @@ func lockdownLogChat(ld *models.ChatLockdown) *gotgbot.Chat {
 // lockdownAlertDestinations lists the copies a lockdown's alert is posted as: one for
 // the Staff Group the locked group is linked to, read uncached at decision time, and one
 // for the group's log channel when its admin category is on (the same resolver as every
-// log post, actionlog.Destination). A group with neither has no copy. The locked group
-// itself is never a destination. A failed lookup of the link is returned, so the cycle
-// retries and nothing is decided.
+// log post, actionlog.Destination). With neither, a lockdown a trigger started is told in the
+// locked group itself, because its admins would not hear of it otherwise, and one an admin
+// started has no copy. A failed lookup of the link is returned, so the cycle retries and
+// nothing is decided.
 func lockdownAlertDestinations(ld *models.ChatLockdown) ([]models.ChatLockdownAlert, error) {
 	var slots []models.ChatLockdownAlert
 	link, err := staff.GetLinkOfGroupFresh(ld.ChatID)
@@ -191,6 +201,16 @@ func lockdownAlertDestinations(ld *models.ChatLockdown) ([]models.ChatLockdownAl
 			Seq:        0,
 			Dest:       models.AlertDestLog,
 			DestChatID: channelID,
+		})
+	}
+	if len(slots) == 0 && lockdownStartedAutomatically(ld) {
+		slots = append(slots, models.ChatLockdownAlert{
+			LockdownID: ld.ID,
+			ChatID:     ld.ChatID,
+			Kind:       models.AlertKindAlert,
+			Seq:        0,
+			Dest:       models.AlertDestGroup,
+			DestChatID: ld.ChatID,
 		})
 	}
 	return slots, nil
@@ -341,9 +361,9 @@ func lockdownMergeSnapshot(
 // lockdownPlanAlerts decides the alert of every confirmed active lockdown that has
 // none yet. Whoever wins lockdown.BeginAlert for a lockdown creates its copies and
 // saves the tracker's pre-lockdown joins as its burst rows; a lockdown with no
-// destination is still stamped, so a Staff Group linked later never gets an alert for
-// a lockdown that began before the link. It reports whether any lockdown was decided
-// here.
+// destination (one an admin started) is still stamped, so a Staff Group linked later never
+// gets an alert for a lockdown that began before the link. It reports whether any lockdown
+// was decided here.
 func lockdownPlanAlerts(ctx context.Context, b *gotgbot.Bot) bool {
 	rows, err := lockdown.ListAlertsToPlanFresh(lockdownWorkerBatch)
 	if err != nil {
@@ -421,14 +441,15 @@ func lockdownNextReminderSeq(ld *models.ChatLockdown, now time.Time, every time.
 }
 
 // lockdownReminderSuperseded reports whether a pending reminder slot is behind a newer
-// reminder seq (either due under the current interval or already planned).
-func lockdownReminderSuperseded(ctx context.Context, ld *models.ChatLockdown, slotSeq int) bool {
+// reminder seq (either due under the current interval or already planned). The locked group is
+// reminded less often than the interval, so only a planned one is newer there.
+func lockdownReminderSuperseded(ctx context.Context, ld *models.ChatLockdown, slot *models.ChatLockdownAlert) bool {
 	interval := lockdownReminderIntervalFor(ctx, ld.ChatID)
-	if slotSeq < lockdownReminderSeqFor(ld, time.Now(), interval) {
+	if slot.Dest != models.AlertDestGroup && slot.Seq < lockdownReminderSeqFor(ld, time.Now(), interval) {
 		return true
 	}
 	lastSeq, _, err := lockdown.LatestReminder(ld.ID)
-	return err == nil && slotSeq < lastSeq
+	return err == nil && slot.Seq < lastSeq
 }
 
 // lockdownReminderBatch is how many lockdowns one cycle of the reminder planner reads.
@@ -445,12 +466,8 @@ var lockdownReminderBatch = lockdownWorkerBatch
 var lockdownReminderCursor atomic.Uint64
 
 // lockdownPlanReminders plans the reminder that is due for every confirmed active
-// lockdown whose alert was decided. The destinations are the alert's destination kinds,
-// each resolved again now (lockdownAlertDestinations): a Staff Group the group was
-// unlinked from, a log channel whose admin category is off and a kind the alert never
-// went to get no reminder. The copies are inserted with ON CONFLICT DO NOTHING, so
-// whichever replica plans first creates them and the others add nothing. It reports
-// whether any copy was planned here.
+// lockdown whose alert was decided (lockdownPlanReminder). It reports whether any copy was
+// planned here.
 func lockdownPlanReminders(ctx context.Context, _ *gotgbot.Bot) bool {
 	after := uint(lockdownReminderCursor.Load())
 	rows, err := lockdown.ListRemindableFresh(after, lockdownReminderBatch)
@@ -470,52 +487,71 @@ func lockdownPlanReminders(ctx context.Context, _ *gotgbot.Bot) bool {
 		if ctx.Err() != nil {
 			return progress
 		}
-		ld := &rows[i]
-		interval := lockdownReminderIntervalFor(ctx, ld.ChatID)
-		lastSeq, lastAt, err := lockdown.LatestReminder(ld.ID)
+		planned, err := lockdownPlanReminder(ctx, &rows[i], now)
 		if err != nil {
-			log.Warnf("[Lockdown] latest reminder of lockdown %d could not be looked up: %v", ld.ID, err)
+			log.Warnf("[Lockdown] a reminder of lockdown %d could not be planned: %v", rows[i].ID, err)
 			continue
 		}
-		seq := lockdownNextReminderSeq(ld, now, interval, lastSeq, lastAt)
-		if seq < 1 {
-			continue
-		}
-		kinds, err := lockdown.AlertDestKinds(ld.ID)
-		if err != nil {
-			log.Warnf("[Lockdown] the alert destinations of lockdown %d could not be read: %v", ld.ID, err)
-			continue
-		}
-		if len(kinds) == 0 {
-			continue
-		}
-		slots, err := lockdownAlertDestinations(ld)
-		if err != nil {
-			log.Warnf("[Lockdown] reminder destinations of lockdown %d could not be read: %v", ld.ID, err)
-			continue
-		}
-		var plan []models.ChatLockdownAlert
-		for _, slot := range slots {
-			if !slices.Contains(kinds, slot.Dest) {
-				continue
-			}
-			slot.Kind = models.AlertKindReminder
-			slot.Seq = seq
-			plan = append(plan, slot)
-		}
-		if len(plan) == 0 {
-			continue
-		}
-		inserted, err := lockdown.PlanReminderSlots(ld.ID, seq, plan)
-		if err != nil {
-			log.Warnf("[Lockdown] reminder %d of lockdown %d could not be planned: %v", seq, ld.ID, err)
-			continue
-		}
-		if inserted > 0 {
-			progress = true
-		}
+		progress = progress || planned
 	}
 	return progress
+}
+
+// lockdownPlanReminder plans the reminder of one lockdown when it is due. The destinations are
+// the alert's destination kinds, each resolved again now (lockdownAlertDestinations): a Staff
+// Group the group was unlinked from, a log channel whose admin category is off and a kind the
+// alert never went to get no reminder. The copies are inserted with ON CONFLICT DO NOTHING, so
+// whichever replica plans first creates them and the others add nothing.
+//
+// A lockdown whose alert went to the locked group itself is different in two ways. A Staff
+// Group or log channel that appears during it gets an alert of its own at once, and from then
+// on the reminders, the first a full interval after that alert, while the group gets no more.
+// And the group's own reminders come every lockdownGroupReminderEvery after the first.
+func lockdownPlanReminder(ctx context.Context, ld *models.ChatLockdown, now time.Time) (bool, error) {
+	kinds, err := lockdown.AlertDestKinds(ld.ID)
+	if err != nil || len(kinds) == 0 {
+		return false, err
+	}
+	interval := lockdownReminderIntervalFor(ctx, ld.ChatID)
+	lastSeq, lastAt, err := lockdown.LatestReminder(ld.ID)
+	if err != nil {
+		return false, err
+	}
+	seq := lockdownNextReminderSeq(ld, now, interval, lastSeq, lastAt)
+	toldInGroup := slices.Contains(kinds, models.AlertDestGroup)
+	if seq < 1 && !toldInGroup {
+		return false, nil
+	}
+	slots, err := lockdownAlertDestinations(ld)
+	if err != nil {
+		return false, err
+	}
+	var plan, late []models.ChatLockdownAlert
+	for _, slot := range slots {
+		if slices.Contains(kinds, slot.Dest) {
+			plan = append(plan, slot)
+		} else if toldInGroup {
+			late = append(late, slot)
+		}
+	}
+	if len(late) > 0 {
+		inserted, err := lockdown.PlanLateAlerts(ld.ID, late)
+		return inserted > 0, err
+	}
+	if seq < 1 || len(plan) == 0 {
+		return false, nil
+	}
+	if toldInGroup {
+		if plan[0].Dest == models.AlertDestGroup {
+			if lastSeq > 0 && now.Sub(lastAt) < max(interval, lockdownGroupReminderEvery) {
+				return false, nil
+			}
+		} else if alertAt, err := lockdown.LatestAlertAt(ld.ID); err != nil || now.Sub(alertAt) < interval {
+			return false, err
+		}
+	}
+	inserted, err := lockdown.PlanReminderSlots(ld.ID, seq, plan)
+	return inserted > 0, err
 }
 
 // lockdownSlotTranslator is the translator of the chat a copy is posted in: the Staff
@@ -569,6 +605,21 @@ func lockdownRenderSampleAccount(tr *i18n.Translator, account lockdown.BurstAcco
 	return line.String()
 }
 
+// lockdownCountsLine is an alert's line of how many accounts are behind the trigger.
+func lockdownCountsLine(tr *i18n.Translator, counts lockdown.BurstCounts, kind string) string {
+	key := "lockdown_alert_counts"
+	switch kind {
+	case models.LockdownTriggerFlood:
+		key = "lockdown_alert_counts_flood"
+	case models.LockdownTriggerAIBurst:
+		key = "lockdown_alert_counts_ai"
+	}
+	return lockdownText(tr, key, i18n.TranslationParams{
+		"before": strconv.FormatInt(counts.Before, 10),
+		"since":  strconv.FormatInt(counts.Since, 10),
+	})
+}
+
 // lockdownRenderSample is the burst part of an alert: the counts behind the trigger,
 // then, when the burst is not empty, a title, one line per listed account and an "and N
 // more" line for the accounts not listed. The counts line of a flood lockdown says that
@@ -578,22 +629,12 @@ func lockdownRenderSampleAccount(tr *i18n.Translator, account lockdown.BurstAcco
 // joined. The account lines hold user text, so they are
 // built outside the translator and spliced in after it, in place of a token.
 func lockdownRenderSample(tr *i18n.Translator, accounts []lockdown.BurstAccount, counts lockdown.BurstCounts, kind string) string {
-	countsKey := "lockdown_alert_counts"
-	switch kind {
-	case models.LockdownTriggerFlood:
-		countsKey = "lockdown_alert_counts_flood"
-	case models.LockdownTriggerAIBurst:
-		countsKey = "lockdown_alert_counts_ai"
-	}
-	lines := []string{lockdownText(tr, countsKey, i18n.TranslationParams{
-		"before": strconv.FormatInt(counts.Before, 10),
-		"since":  strconv.FormatInt(counts.Since, 10),
-	})}
+	lines := []string{lockdownCountsLine(tr, counts, kind)}
 	total := counts.Before + counts.Since
 	if total == 0 {
 		return lockdownJoinLines(lines)
 	}
-	lines = append(lines, lockdownText(tr, "lockdown_alert_sample_title"), lockdownSampleToken)
+	lines = append(lines, lockdownText(tr, "lockdown_alert_sample_title"), lockdownSamplePlaceholder)
 	if rest := total - int64(len(accounts)); rest > 0 {
 		lines = append(lines, lockdownText(tr, "lockdown_alert_sample_more", i18n.TranslationParams{
 			"count": strconv.FormatInt(rest, 10),
@@ -603,7 +644,7 @@ func lockdownRenderSample(tr *i18n.Translator, accounts []lockdown.BurstAccount,
 	for _, account := range accounts {
 		listed = append(listed, lockdownRenderSampleAccount(tr, account))
 	}
-	return lockdownSplice(lockdownJoinLines(lines), lockdownSampleToken, strings.Join(listed, "\n"))
+	return lockdownSplice(lockdownJoinLines(lines), lockdownSamplePlaceholder, strings.Join(listed, "\n"))
 }
 
 // lockdownLinkRevocable reports whether the bot could revoke an invite link it saw:
@@ -626,10 +667,10 @@ func lockdownRenderLinkLine(tr *i18n.Translator, links []lockdown.InviteLinkCoun
 	top = links[0].Link
 	lines := []string{lockdownSplice(
 		lockdownText(tr, "lockdown_alert_link_line", i18n.TranslationParams{
-			"link":  lockdownLinkToken,
+			"link":  lockdownLinkPlaceholder,
 			"count": strconv.FormatInt(links[0].Count, 10),
 		}),
-		lockdownLinkToken, "<code>"+html.EscapeString(top)+"</code>",
+		lockdownLinkPlaceholder, "<code>"+html.EscapeString(top)+"</code>",
 	)}
 	if !lockdownLinkRevocable(top) {
 		lines = append(lines, lockdownText(tr, "lockdown_alert_link_foreign"))
@@ -683,6 +724,20 @@ func lockdownAlertTriggerLine(tr *i18n.Translator, ld *models.ChatLockdown, lock
 	)
 }
 
+// lockdownAlertHead is the start of an alert: which group, how and when the lockdown was
+// triggered and the reason.
+func lockdownAlertHead(tr *i18n.Translator, ld *models.ChatLockdown, loc *time.Location) []string {
+	lockedAt := ld.CreatedAt
+	if ld.LockedAt != nil {
+		lockedAt = *ld.LockedAt
+	}
+	title := lockdownSplice(
+		lockdownText(tr, "lockdown_alert_title", i18n.TranslationParams{"group": lockdownGroupPlaceholder}),
+		lockdownGroupPlaceholder, lockdownGroupLabel(ld),
+	)
+	return []string{title, lockdownAlertTriggerLine(tr, ld, lockedAt, loc), lockdownReasonLine(tr, ld.Reason)}
+}
+
 // lockdownRenderAlert is the text of a lockdown's first alert: which group, how the
 // lockdown was triggered (by whom and when), the reason, the burst behind it (the
 // counts and a sample of its accounts) and the invite link it used, all read fresh from
@@ -691,15 +746,7 @@ func lockdownAlertTriggerLine(tr *i18n.Translator, ld *models.ChatLockdown, lock
 // translation, in place of their tokens. It also returns the link the alert shows, to
 // be stored on the copy, empty when none is shown.
 func lockdownRenderAlert(tr *i18n.Translator, ld *models.ChatLockdown, loc *time.Location) (text, link string) {
-	lockedAt := ld.CreatedAt
-	if ld.LockedAt != nil {
-		lockedAt = *ld.LockedAt
-	}
-	title := lockdownSplice(
-		lockdownText(tr, "lockdown_alert_title", i18n.TranslationParams{"group": lockdownGroupToken}),
-		lockdownGroupToken, lockdownGroupLabel(ld),
-	)
-	lines := []string{title, lockdownAlertTriggerLine(tr, ld, lockedAt, loc), lockdownReasonLine(tr, ld.Reason)}
+	lines := lockdownAlertHead(tr, ld, loc)
 	accounts, counts, err := lockdown.BurstSampleFresh(ld.ID, lockdownAlertSampleMax)
 	if err != nil {
 		log.Warnf("[Lockdown] the burst of lockdown %d could not be read for its alert: %v", ld.ID, err)
@@ -717,27 +764,19 @@ func lockdownRenderAlert(tr *i18n.Translator, ld *models.ChatLockdown, loc *time
 	return lockdownJoinLines(lines), link
 }
 
-// lockdownRenderReminder is the text of a lockdown's hourly reminder: which group is still
-// locked and since when, the reason (for an automatic lockdown the trigger sentence with
-// its numbers instead), how many joiners the lockdown removed so far (its own
-// bans plus the response bans, the number /lockdownstatus gives) and how many are still
-// pending, and the invite link line of the alert. It carries no burst sample. It also
-// returns the invite link the text shows, to be stored on the copy, empty when none is
-// shown. The group, the reason and the link are user-controlled, so they go in after
-// translation, in place of their tokens. A failed read leaves that line out and the
-// reminder still posts. The footers for what happened since (a revoked link) are not part
-// of it: the post adds them to what it sends, as a refresh does.
-func lockdownRenderReminder(tr *i18n.Translator, ld *models.ChatLockdown, loc *time.Location) (text, link string) {
+// lockdownReminderHead is the start of a reminder: which group is still locked and since when,
+// why, and how many joiners the lockdown removed so far.
+func lockdownReminderHead(tr *i18n.Translator, ld *models.ChatLockdown, loc *time.Location) []string {
 	lockedAt := ld.CreatedAt
 	if ld.LockedAt != nil {
 		lockedAt = *ld.LockedAt
 	}
 	title := lockdownSplice(
 		lockdownText(tr, "lockdown_reminder_title", i18n.TranslationParams{
-			"group": lockdownGroupToken,
+			"group": lockdownGroupPlaceholder,
 			"since": lockdownTime(lockedAt, loc),
 		}),
-		lockdownGroupToken, lockdownGroupLabel(ld),
+		lockdownGroupPlaceholder, lockdownGroupLabel(ld),
 	)
 	// An automatic lockdown has no reason: the trigger sentence, rendered from the row's
 	// trigger columns, takes its place.
@@ -755,6 +794,21 @@ func lockdownRenderReminder(tr *i18n.Translator, ld *models.ChatLockdown, loc *t
 			"pending": strconv.FormatInt(tally[models.JoinerStatePending]+tally[models.JoinerStateActing], 10),
 		}))
 	}
+	return lines
+}
+
+// lockdownRenderReminder is the text of a lockdown's hourly reminder: which group is still
+// locked and since when, the reason (for an automatic lockdown the trigger sentence with
+// its numbers instead), how many joiners the lockdown removed so far (its own
+// bans plus the response bans, the number /lockdownstatus gives) and how many are still
+// pending, and the invite link line of the alert. It carries no burst sample. It also
+// returns the invite link the text shows, to be stored on the copy, empty when none is
+// shown. The group, the reason and the link are user-controlled, so they go in after
+// translation, in place of their tokens. A failed read leaves that line out and the
+// reminder still posts. The footers for what happened since (a revoked link) are not part
+// of it: the post adds them to what it sends, as a refresh does.
+func lockdownRenderReminder(tr *i18n.Translator, ld *models.ChatLockdown, loc *time.Location) (text, link string) {
+	lines := lockdownReminderHead(tr, ld, loc)
 	links, err := lockdown.TopInviteLinksFresh(ld.ID)
 	if err != nil {
 		log.Warnf("[Lockdown] the invite links of lockdown %d could not be read for its reminder: %v", ld.ID, err)
@@ -764,6 +818,26 @@ func lockdownRenderReminder(tr *i18n.Translator, ld *models.ChatLockdown, loc *t
 		lines = append(lines, linkLine)
 	}
 	return lockdownJoinLines(lines), link
+}
+
+// lockdownRenderGroupCopy is the text of an alert or a reminder posted in the locked group
+// itself. Everybody there reads it, so it names no account and shows no invite link: what a
+// trigger saw, how many accounts are behind it, who can use the buttons, and invisible mentions
+// of the admins who take reports.
+func lockdownRenderGroupCopy(b *gotgbot.Bot, tr *i18n.Translator, ld *models.ChatLockdown, loc *time.Location, reminder bool) string {
+	var lines []string
+	if reminder {
+		lines = lockdownReminderHead(tr, ld, loc)
+	} else {
+		lines = lockdownAlertHead(tr, ld, loc)
+		if _, counts, err := lockdown.BurstSampleFresh(ld.ID, 1); err != nil {
+			log.Warnf("[Lockdown] the burst of lockdown %d could not be read for its alert: %v", ld.ID, err)
+		} else {
+			lines = append(lines, lockdownCountsLine(tr, counts, ld.TriggerKind))
+		}
+	}
+	lines = append(lines, lockdownText(tr, "lockdown_alert_group_hint"))
+	return lockdownJoinLines(lines) + reportMentions(reportAdminIDs(b, ld.ChatID))
 }
 
 // lockdownPostAlerts posts the pending copies of active lockdowns, oldest first. Each
@@ -788,6 +862,46 @@ func lockdownPostAlerts(ctx context.Context, b *gotgbot.Bot) bool {
 		}
 	}
 	return progress
+}
+
+// lockdownRenderCopy is the text of a copy for its destination and the invite link it shows,
+// which is empty for the locked group's own copy.
+func lockdownRenderCopy(b *gotgbot.Bot, tr *i18n.Translator, slot *models.ChatLockdownAlert, ld *models.ChatLockdown) (text, link string) {
+	loc, reminder := lockdownSlotClock(slot), slot.Kind == models.AlertKindReminder
+	switch {
+	case slot.Dest == models.AlertDestGroup:
+		return lockdownRenderGroupCopy(b, tr, ld, loc, reminder), ""
+	case reminder:
+		return lockdownRenderReminder(tr, ld, loc)
+	default:
+		return lockdownRenderAlert(tr, ld, loc)
+	}
+}
+
+// lockdownCopyMisplaced says, right before the send, why a copy must not go to the destination
+// chosen when it was planned; empty means it may. A group unlinked since, or linked to another
+// Staff Group, must not have its alert land in a former one, and a group that has a Staff Group
+// or a log channel by now is not told in front of everybody.
+func lockdownCopyMisplaced(slot *models.ChatLockdownAlert, ld *models.ChatLockdown) (string, error) {
+	switch slot.Dest {
+	case models.AlertDestStaff:
+		link, err := staff.GetLinkOfGroupFresh(ld.ChatID)
+		if err != nil {
+			return "", err
+		}
+		if link == nil || link.StaffChatID != slot.DestChatID {
+			return lockdownDetailNoLongerLinked, nil
+		}
+	case models.AlertDestGroup:
+		slots, err := lockdownAlertDestinations(ld)
+		if err != nil {
+			return "", err
+		}
+		if len(slots) == 0 || slots[0].Dest != models.AlertDestGroup {
+			return lockdownDetailElsewhere, nil
+		}
+	}
+	return "", nil
 }
 
 // lockdownPostAlertSlot claims and posts one copy. It reports whether the copy was
@@ -815,21 +929,16 @@ func lockdownPostAlertSlot(ctx context.Context, b *gotgbot.Bot, slot *models.Cha
 
 	tr := lockdownSlotTranslator(slot)
 	reminder := slot.Kind == models.AlertKindReminder
-	var text, link string
-	if reminder {
-		// A reminder that is behind the current one (its send failed or waited out an
-		// outage) is never posted late: only the current reminder is ever sent.
-		if lockdownReminderSuperseded(ctx, ld, slot.Seq) {
-			if _, err := lockdown.FailAlertSlot(slot.ID, lockdownDetailSuperseded); err != nil {
-				log.Errorf("[Lockdown] reminder copy %d could not be ended: %v", slot.ID, err)
-				return false
-			}
-			return true
+	// A reminder that is behind the current one (its send failed or waited out an
+	// outage) is never posted late: only the current reminder is ever sent.
+	if reminder && lockdownReminderSuperseded(ctx, ld, slot) {
+		if _, err := lockdown.FailAlertSlot(slot.ID, lockdownDetailSuperseded); err != nil {
+			log.Errorf("[Lockdown] reminder copy %d could not be ended: %v", slot.ID, err)
+			return false
 		}
-		text, link = lockdownRenderReminder(tr, ld, lockdownSlotClock(slot))
-	} else {
-		text, link = lockdownRenderAlert(tr, ld, lockdownSlotClock(slot))
+		return true
 	}
+	text, link := lockdownRenderCopy(b, tr, slot, ld)
 	if slot.Dest == models.AlertDestLog {
 		// The log channel's owner chose which categories it receives, and may have
 		// changed that since the alert was decided: nothing is sent to a channel that
@@ -851,24 +960,19 @@ func lockdownPostAlertSlot(ctx context.Context, b *gotgbot.Bot, slot *models.Cha
 		}
 		text = header + text
 	}
-	if slot.Dest == models.AlertDestStaff {
-		// The Staff Group was chosen when the copy was planned. A group unlinked since, or
-		// linked to another Staff Group, must not have its alert land in a former one, so
-		// the link is read fresh once more right before the send.
-		link, linkErr := staff.GetLinkOfGroupFresh(ld.ChatID)
-		if linkErr != nil {
-			// Nothing is known about the link, so nothing is sent; the copy waits.
-			log.Warnf("[Lockdown] the Staff Group link of chat %d could not be read for alert copy %d: %v", ld.ChatID, slot.ID, linkErr)
-			release("", false)
+	misplaced, err := lockdownCopyMisplaced(slot, ld)
+	if err != nil {
+		// Nothing is known about the destination, so nothing is sent; the copy waits.
+		log.Warnf("[Lockdown] the destinations of chat %d could not be read for alert copy %d: %v", ld.ChatID, slot.ID, err)
+		release("", false)
+		return false
+	}
+	if misplaced != "" {
+		if _, err := lockdown.FailAlertSlot(slot.ID, misplaced); err != nil {
+			log.Errorf("[Lockdown] alert copy %d could not be ended: %v", slot.ID, err)
 			return false
 		}
-		if link == nil || link.StaffChatID != slot.DestChatID {
-			if _, err := lockdown.FailAlertSlot(slot.ID, lockdownDetailNoLongerLinked); err != nil {
-				log.Errorf("[Lockdown] alert copy %d could not be ended: %v", slot.ID, err)
-				return false
-			}
-			return true
-		}
+		return true
 	}
 	opts := &gotgbot.SendMessageOpts{
 		ParseMode:          formatting.HTML,

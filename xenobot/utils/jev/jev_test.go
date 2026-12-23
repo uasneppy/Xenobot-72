@@ -119,3 +119,51 @@ func TestDecideCapsTheResponse(t *testing.T) {
 		t.Fatal("Decide() accepted an answer past the size cap")
 	}
 }
+
+// Only a refusal of the key or its account is one every other request would get too: a 403 can be about
+// the one message, unless its error type names the key or billing.
+func TestKeyRejected(t *testing.T) {
+	const forbidden = http.StatusForbidden
+	for _, tc := range []struct {
+		status int
+		body   string
+		want   bool
+	}{
+		{401, "", true}, {402, "", true}, {400, "", false}, {404, "", false}, {429, "", false}, {500, "", false},
+		{forbidden, "", false},
+		{forbidden, "<html>Forbidden</html>", false},
+		{forbidden, `{"error":{"type":"permission_error","message":"your api_key may not send this text"}}`, false},
+		{forbidden, `{"error":{"type":"content_policy"}}`, false},
+		{forbidden, `{"error":{"type":"billing_error"}}`, true},
+		{forbidden, `{"error":{"type":"forbidden","code":"invalid_api_key"}}`, true},
+		{forbidden, `{"error":{"type":"Authentication_Error","code":403}}`, true},
+		{forbidden, `{"type":"payment_required"}`, true},
+		{forbidden, `{"error":"api_key_expired"}`, true},
+		{forbidden, `{"error":"The text \"my api_key is\" was refused"}`, false},
+		{429, `{"error":{"code":"insufficient_quota"}}`, true},
+		{429, `{"error":{"type":"rate_limit_error"}}`, false},
+		{500, `{"error":{"type":"authentication_error"}}`, false},
+	} {
+		asks := 0
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			asks++
+			w.WriteHeader(tc.status)
+			_, _ = w.Write([]byte(tc.body))
+		}))
+		_, err := Client{Endpoint: server.URL, Key: "k-123456"}.Decide(context.Background(), State{})
+		server.Close()
+		var httpErr *HTTPError
+		if !errors.As(err, &httpErr) || httpErr.Status != tc.status {
+			t.Fatalf("%d %s: error = %v", tc.status, tc.body, err)
+		}
+		if got := httpErr.KeyRejected(); got != tc.want {
+			t.Errorf("%d %s: KeyRejected = %v, want %v", tc.status, tc.body, got, tc.want)
+		}
+		if tc.want && asks != 1 {
+			t.Errorf("%d %s: a refused key was asked with %d times", tc.status, tc.body, asks)
+		}
+		if tc.body != "" && strings.Contains(err.Error(), tc.body) {
+			t.Errorf("%d: the error holds the body: %v", tc.status, err)
+		}
+	}
+}

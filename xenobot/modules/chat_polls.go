@@ -283,6 +283,9 @@ func (moduleStruct) referendumCommand(c *helpers.CommandContext) error {
 	return ext.EndGroups
 }
 
+// chatReferendumContextLimit is how many of the topic's newest logged messages /referendum quotes.
+const chatReferendumContextLimit = 16
+
 func chatReferendumRecentTurns(chatID, threadID, msgID, replyMsgID int64, logEnabled bool) []chatprompt.Turn {
 	if !logEnabled {
 		return nil
@@ -292,7 +295,7 @@ func chatReferendumRecentTurns(chatID, threadID, msgID, replyMsgID int64, logEna
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), chatLogReadTimeout)
-	entries, err := chatLogRecent(ctx, client, chatID, threadID, msgID, chatAmbientContextLimit)
+	entries, err := chatLogRecent(ctx, client, chatID, threadID, msgID, chatReferendumContextLimit)
 	cancel()
 	if err != nil {
 		log.WithField("chat_id", chatID).Debugf("[Chat] referendum thread log lookup skipped: %s", chatRedisErrClass(err))
@@ -333,15 +336,7 @@ func chatReferendumTurnsFromLog(entries []chatLogEntry, cmdMsgID, replyMsgID int
 		if entry.MessageID == cmdMsgID || (replyMsgID > 0 && entry.MessageID == replyMsgID) {
 			continue
 		}
-		var text string
-		switch {
-		case entry.Media != "" && entry.Text != "":
-			text = entry.Media + " " + entry.Text
-		case entry.Text != "":
-			text = entry.Text
-		default:
-			text = entry.Media
-		}
+		text := entry.shownText()
 		if text == "" {
 			continue
 		}

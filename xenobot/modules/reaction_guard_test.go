@@ -675,7 +675,7 @@ func TestReactionGuardBanButton(t *testing.T) {
 	}
 	keyboard := posts[0].Params["reply_markup"]
 	id := records[0].ID
-	for _, what := range []string{spamNotSpam, spamRight, spamRepost, spamView} {
+	for _, what := range []string{spamNotSpam, spamRight, spamRepost, spamTrust, spamView, spamLook} {
 		if answer := env.press(keyboard, spamData(what, id)); answer != "This is not available." {
 			t.Errorf("%s = %q", what, answer)
 		}

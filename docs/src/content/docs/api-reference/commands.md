@@ -1,12 +1,12 @@
 ---
 title: Command Reference
-description: Complete reference of all commands in Xenobot-72
+description: The main commands of Xenobot-72 by module
 ---
 <!-- MANUALLY MAINTAINED: do not regenerate -->
 
 # Command Reference
 
-This page provides a complete reference of all commands available in Xenobot-72.
+This page lists the main commands of Xenobot-72.
 
 ## Overview
 

@@ -212,7 +212,7 @@ func showsUpBirthdayOffer(ctx context.Context, b *gotgbot.Bot, client *redis.Cli
 	if !showsUpRitualQueue(task.key()) {
 		return false
 	}
-	if presenceIsStaffGroup(group.ChatID) || presenceIsLockedDown(group.ChatID) {
+	if presenceIsStaffGroup(group.ChatID) || presenceHushed(group.ChatID) {
 		showsUpCount(&showsUpBirthdaySkippedCount, communityFeatureBirthday, "skipped")
 		showsUpRitualUnqueue(task.key())
 		return false
@@ -290,9 +290,9 @@ func chatCommunityBirthdayRun(ctx, root context.Context, client *redis.Client, t
 	if !showsUpTake(ctx, client, showsUpRitualClaimKey(task.chatID, chatCommunityBirthday, task.day), showsUpRitualClaimTTL) {
 		return showsUpRitualLost, "claimed elsewhere"
 	}
-	if presenceIsStaffGroup(task.chatID) || presenceIsLockedDown(task.chatID) {
+	if presenceIsStaffGroup(task.chatID) || presenceHushed(task.chatID) {
 		chatCommunitySkipped(chatCommunityBirthday)
-		return showsUpRitualGiveBack, "staff group or lockdown"
+		return showsUpRitualGiveBack, "staff group, quiet or lockdown"
 	}
 	settings, err := communityBirthdaySwitch(ctx, task.chatID)
 	if err != nil {
@@ -348,7 +348,7 @@ func communityBirthdayCount(why string) {
 	switch why {
 	case "sent":
 		showsUpCount(&showsUpBirthdaySentCount, communityFeatureBirthday, "sent")
-	case "shutdown", "thread not found", "rate limited":
+	case "shutdown", "thread not found", "rate limited", "quiet":
 		chatCommunitySkipped(chatCommunityBirthday)
 	default:
 		showsUpCount(&showsUpBirthdayFailedCount, communityFeatureBirthday, "failed")
@@ -446,6 +446,9 @@ func communityBirthdayReleaseAll(ctx context.Context, chatID int64, year int, cl
 // while it is still the stored one; any other failure is an unknown outcome and keeps the claim, so a greeting is never
 // sent twice.
 func communityPost(ctx, root context.Context, task chatRitualTask, text string, reply *gotgbot.ReplyParameters) (showsUpRitualEnd, string) {
+	if chatIsQuiet(task.chatID) {
+		return showsUpRitualGiveBack, "quiet"
+	}
 	opts := &gotgbot.SendMessageOpts{
 		ParseMode:           "HTML",
 		DisableNotification: true,
@@ -455,12 +458,15 @@ func communityPost(ctx, root context.Context, task chatRitualTask, text string, 
 	if task.threadID > 0 {
 		opts.MessageThreadId = task.threadID
 	}
+	var sent *gotgbot.Message
 	err, issued := showsUpPaced(ctx, func(callCtx context.Context) error {
-		_, sendErr := task.bot.SendMessageWithContext(callCtx, task.chatID, text, opts)
+		var sendErr error
+		sent, sendErr = task.bot.SendMessageWithContext(callCtx, task.chatID, text, opts)
 		return sendErr
 	})
 	switch {
 	case err == nil:
+		chatRememberLine(chatRedisClient(), task.chatID, sent, chatOwnLine{UserID: task.userID})
 		return showsUpRitualKeep, "sent"
 	case root.Err() != nil && (!issued || errors.Is(err, context.Canceled)):
 		return showsUpRitualGiveBack, "shutdown"
@@ -581,9 +587,9 @@ func communityJoinOffer(bot *gotgbot.Bot, chat *gotgbot.Chat, user gotgbot.User)
 // pass gives the mark back. The job returns showsUpRitualKeep or showsUpRitualLost only: it owns its claim and a ritual
 // day claim does not exist for it.
 func chatCommunityMilestoneRun(ctx, root context.Context, _ *redis.Client, task chatRitualTask) (showsUpRitualEnd, string) {
-	if presenceIsStaffGroup(task.chatID) || presenceIsLockedDown(task.chatID) {
+	if presenceIsStaffGroup(task.chatID) || presenceHushed(task.chatID) {
 		chatCommunitySkipped(chatCommunityMilestone)
-		return showsUpRitualLost, "staff group or lockdown"
+		return showsUpRitualLost, "staff group, quiet or lockdown"
 	}
 	settings, err := communityMilestoneSwitch(ctx, task.chatID)
 	if err != nil || !settings.MilestonesEnabled {
@@ -713,7 +719,7 @@ func communityActivityGate(ctx *ext.Context) *redis.Client {
 // answers whether this message makes a welcome-back job. The per-member throttle claim comes first, so a member who
 // spoke in the last communityActivitySeenTTL costs no database write; then no lockdown and no forget marker at or after
 // the message, the group's welcome-back cooldown read (a Redis error counts as cooling), the one activity write that
-// also decides the welcome (memberactivity.Observe), a second forget check that deletes a row written across a
+// also decides the welcome (memberactivity.Observe; in a quiet time the day is noted and nobody is welcomed), a second forget check that deletes a row written across a
 // /forgetme or a seen leave, and last the group's own cooldown claim.
 func communityActivityRecord(ctx context.Context, client *redis.Client, chatID, userID, sentAt int64) bool {
 	if !showsUpTake(ctx, client, communityActivitySeenKey(chatID, userID), communityActivitySeenTTL) {
@@ -727,7 +733,7 @@ func communityActivityRecord(ctx context.Context, client *redis.Client, chatID, 
 		cooling = n > 0
 	}
 	welcome, err := communityActivityObserve(ctx, chatID, userID, showsUpNow(), memberactivity.WelcomeRule{
-		Allow:    !cooling,
+		Allow:    !cooling && !chatIsQuiet(chatID),
 		MinDays:  communityWelcomeBackMinDays,
 		Gap:      communityWelcomeBackGap,
 		Cooldown: communityWelcomeBackMemberCooldown,
@@ -752,10 +758,10 @@ func communityActivityRecord(ctx context.Context, client *redis.Client, chatID, 
 // that posts nothing for a reason that may pass gives the group's cooldown back and leaves the member's claim used: a
 // welcome-back can be lost but is never sent twice. It owns its claims, so it never asks for the ritual day claim back.
 func chatCommunityWelcomeBackRun(ctx, root context.Context, client *redis.Client, task chatRitualTask) (showsUpRitualEnd, string) {
-	if presenceIsStaffGroup(task.chatID) || presenceIsLockedDown(task.chatID) {
+	if presenceIsStaffGroup(task.chatID) || presenceHushed(task.chatID) {
 		chatCommunitySkipped(chatCommunityWelcomeBack)
 		communityWelcomeBackGiveBack(ctx, client, task.chatID)
-		return showsUpRitualLost, "staff group or lockdown"
+		return showsUpRitualLost, "staff group, quiet or lockdown"
 	}
 	settings, err := communityWelcomeBackSwitch(ctx, task.chatID)
 	if err != nil || !settings.WelcomeBackEnabled {

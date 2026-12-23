@@ -59,6 +59,26 @@ func TestFold(t *testing.T) {
 	}
 }
 
+// TestContainsWhere: an occurrence the caller refuses is passed over for the next one, and only an
+// occurrence over a disguised word is offered.
+func TestContainsWhere(t *testing.T) {
+	folded := Fold("casino superc\u0430sino c\u0430sino") // the last two hold a Cyrillic a
+	var offered []int
+	alone := func(text string, start, end int) bool {
+		offered = append(offered, start)
+		if text[start:end] != "casino" {
+			t.Errorf("offered %q", text[start:end])
+		}
+		return text[start-1] == ' '
+	}
+	if !folded.ContainsWhere("casino", alone) || len(offered) != 2 {
+		t.Errorf("offered at %v, want the two disguised words and the second accepted", offered)
+	}
+	if folded.ContainsWhere("casino", func(string, int, int) bool { return false }) {
+		t.Error("every occurrence was refused, want no match")
+	}
+}
+
 // TestPlainCyrillicNeedsNoNormalisation holds the shortcut for the basic Cyrillic letters.
 func TestPlainCyrillicNeedsNoNormalisation(t *testing.T) {
 	if n := testing.AllocsPerRun(100, func() { disguisedWord("Привітання") }); n != 0 {

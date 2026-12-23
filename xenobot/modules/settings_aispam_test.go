@@ -13,6 +13,7 @@ import (
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
@@ -77,8 +78,8 @@ func TestSettingsAISpamOpens(t *testing.T) {
 				t.Errorf("page %q lacks %s", text, key)
 			}
 		}
-		if len(page) != 5 || len(page[0]) != 3 || len(page[1]) != 1 {
-			t.Errorf("keyboard = %+v, want the mode row, three toggle rows and the navigation row", page)
+		if len(page) != 6 || len(page[0]) != 3 || len(page[1]) != 1 || len(page[4]) != 1 {
+			t.Errorf("keyboard = %+v, want the mode row, three toggle rows, the review list and the navigation row", page)
 		}
 		if settingsAS := settingsMainEntries(env.bot, i18n.MustNewTranslator("en"), &env.chat, true, true); slicesHasKey(settingsAS, settingsPageAISpam) {
 			t.Error("the AI spam page is on Main")
@@ -235,7 +236,7 @@ func TestSettingsAISpamStaffGroup(t *testing.T) {
 			mreqSwap(t, &settingsASStaffLookup, lookup)
 			settingsASPress(env, owner, "a", "op", "p", settingsPageAISpam)
 			text, keyboard := env.lastEdit(owner.Id, settingsASMsgID)
-			if strings.Contains(text, staffMarker("settings_msg_line_notice")) || len(keyboard) != 4 {
+			if strings.Contains(text, staffMarker("settings_msg_line_notice")) || len(keyboard) != 5 {
 				t.Errorf("page = %q %+v, want no notice line or toggle", text, keyboard)
 			}
 			settingsASPress(env, owner, "a", "tg", "p", settingsPageAISpam, "t", settingsASNoticeKey, "v", "1")
@@ -295,9 +296,10 @@ func TestSettingsAISpamPageFitsEveryLocale(t *testing.T) {
 			for i := range 32 {
 				// The three modes, and the worst case of everything else: the figures and every warning.
 				state := settingsASState{
-					Mode: aispam.Mode(i % 3), Pictures: i&1 != 0, Notice: i&2 != 0, Improve: i&2 != 0,
-					ImageAvailable: i&8 != 0, Available: i&8 != 0, NoLog: i&8 == 0, NoNotice: i&16 != 0,
-					Week: modrecords.AISpamCounts{Deleted: 99999, Overturned: 99999, Practice: 99999},
+					Mode: aispam.Mode(i % 3), Pictures: i&1 != 0, Notice: i&2 != 0, Improve: i&2 != 0, OperatorLog: true,
+					ImageAvailable: i&8 != 0, Available: i&8 != 0, NoLog: i&4 != 0, NoNotice: i&16 != 0,
+					Right: "🚫 " + settingsText(tr, "settings_del_no_right"),
+					Week:  modrecords.AISpamCounts{Found: 99999, Right: 99999, Wrong: 99999, Open: 99999},
 				}
 				for _, notice := range notices {
 					label := fmt.Sprintf("%s %s %+v", code, variant.name, state)
@@ -317,6 +319,43 @@ func TestSettingsAISpamPageFitsEveryLocale(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestSettingsAISpamLogLines: the page promises questions only in a group whose log channel can take them and
+// says what to link otherwise, and it names the operator's own log where there is one.
+func TestSettingsAISpamLogLines(t *testing.T) {
+	env := newSettingsASEnv(t)
+	owner := env.newOwner(env.chat)
+	page := func() string {
+		settingsASPress(env, owner, "a", "op", "p", settingsPageAISpam)
+		text, _ := env.lastEdit(owner.Id, settingsASMsgID)
+		return text
+	}
+	step := func(name string, asks, link, practice, operator bool) {
+		t.Helper()
+		text := page()
+		for key, want := range map[string]bool{
+			"aispam_doubt_notice": asks, "settings_as_doubt_no_log": link, "settings_as_practice_no_log": practice,
+			"settings_as_operator_log": operator,
+		} {
+			if strings.Contains(text, staffMarker(key)) != want {
+				t.Errorf("%s: %s drawn %v, want %v", name, key, !want, want)
+			}
+		}
+	}
+	if err := aispam.SetAISpamEnabled(env.chat.Id, true); err != nil {
+		t.Fatal(err)
+	}
+	step("on, no log channel", false, true, false, false)
+	settingsASLogChannel(t, env.chat)
+	step("on, a log channel", true, false, false, false)
+	settingsASMode(env, owner, aispam.ModePractice)
+	if err := logchannels.SetCategory(env.chat.Id, logchannels.CategoryAutomated, false); err != nil {
+		t.Fatal(err)
+	}
+	step("practice, the category off", false, false, true, false)
+	config.AppConfig.MessageDump = uniqueModuleChatID() // put back by the environment's config helper
+	step("with the operator's log", false, false, true, true)
 }
 
 func settingsASMode(env *settingsEnv, from gotgbot.User, mode aispam.Mode) {
@@ -415,11 +454,11 @@ func TestSettingsAISpamWeek(t *testing.T) {
 		if chatID != env.chat.Id || time.Since(since) < 7*24*time.Hour-time.Minute || time.Since(since) > 7*24*time.Hour+time.Minute {
 			t.Errorf("counted chat %d since %v", chatID, since)
 		}
-		return modrecords.AISpamCounts{Deleted: 41, Overturned: 3, Practice: 12}, nil
+		return modrecords.AISpamCounts{Found: 41, Right: 3, Wrong: 12, Open: 26}, nil
 	})
 	settingsASPress(env, owner, "a", "op", "p", settingsPageAISpam)
 	text, _ := env.lastEdit(owner.Id, settingsASMsgID)
-	for _, want := range []string{"41", "3", "12"} {
+	for _, want := range []string{"41", "3", "12", "26"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("page = %q, lacks %s", text, want)
 		}

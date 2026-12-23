@@ -4,6 +4,7 @@ package recall
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -141,6 +142,28 @@ func TestRecallRepositorySweepAndClamp(t *testing.T) {
 	}
 }
 
+// TestRecallChunkDate holds that a chunk keeps the time its messages were written, and never one in the future.
+func TestRecallChunkDate(t *testing.T) {
+	chatID := recallChat(t, 9)
+	written := time.Now().Add(-72 * time.Hour).UTC().Truncate(time.Second)
+	for i, at := range []time.Time{written, {}, time.Now().Add(48 * time.Hour)} {
+		id := int64(i + 1)
+		chunkRow(t, chatID, Chunk{FirstMsgID: id, LastMsgID: id, MsgIDs: []int64{id}, Text: "A: b", CreatedAt: at})
+	}
+	got, err := Candidates(context.Background(), chatID, 10)
+	if err != nil || len(got) != 3 {
+		t.Fatalf("Candidates = %d, %v", len(got), err)
+	}
+	if !got[2].CreatedAt.Equal(written) {
+		t.Errorf("the written time became %v, want %v", got[2].CreatedAt, written)
+	}
+	for _, c := range got[:2] {
+		if d := time.Since(c.CreatedAt); d < -time.Second || d > time.Minute {
+			t.Errorf("chunk %d is dated %v, want now", c.FirstMsgID, c.CreatedAt)
+		}
+	}
+}
+
 func TestVectorValueScan(t *testing.T) {
 	v := make(models.Vector, Dim)
 	v[0], v[1], v[770-3] = -1.5, 0, 42.25
@@ -173,5 +196,43 @@ func TestVectorValueScan(t *testing.T) {
 	}
 	if err := empty.Scan(5); err == nil {
 		t.Fatal("Scan of an int succeeded, want refusal")
+	}
+}
+
+func TestDeleteByMessages(t *testing.T) {
+	ctx := context.Background()
+	chatID, otherChat := recallChat(t, 5), recallChat(t, 6)
+	store := func(chat int64, ids ...int64) {
+		chunkRow(t, chat, Chunk{FirstMsgID: ids[0], LastMsgID: ids[len(ids)-1], MsgIDs: ids, UserIDs: []int64{7}, Text: "x", Embedding: dimVector(1)})
+	}
+	left := func(chat int64) []int64 {
+		got, err := Candidates(ctx, chat, 10)
+		if err != nil {
+			t.Fatalf("Candidates: %v", err)
+		}
+		var first []int64
+		for _, c := range got {
+			first = append(first, c.FirstMsgID)
+		}
+		slices.Sort(first)
+		return first
+	}
+	store(chatID, 10, 12)
+	store(chatID, 11, 19) // its range meets the messages, but it holds none of them
+	store(chatID, 20, 21)
+	store(chatID, 30)
+	store(otherChat, 12, 20)
+
+	if n, err := DeleteByMessages(ctx, chatID); err != nil || n != 0 {
+		t.Errorf("no messages = %d, %v, want nothing", n, err)
+	}
+	if n, err := DeleteByMessages(ctx, chatID, 20, 12, 15); err != nil || n != 2 {
+		t.Errorf("DeleteByMessages = %d, %v, want 2", n, err)
+	}
+	if got := left(chatID); !slices.Equal(got, []int64{11, 30}) {
+		t.Errorf("left %v, want 11 and 30", got)
+	}
+	if got := left(otherChat); len(got) != 1 {
+		t.Error("another chat lost its chunk")
 	}
 }

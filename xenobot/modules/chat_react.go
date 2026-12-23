@@ -489,15 +489,7 @@ func chatReactRecentTurns(ctx context.Context, client *redis.Client, job chatRea
 	}
 	turns := make([]chatprompt.Turn, 0, len(entries))
 	for _, entry := range entries {
-		var text string
-		switch {
-		case entry.Media != "" && entry.Text != "":
-			text = entry.Media + " " + entry.Text
-		case entry.Text != "":
-			text = entry.Text
-		default:
-			text = entry.Media
-		}
+		text := entry.shownText()
 		if text == "" {
 			continue
 		}
@@ -527,7 +519,8 @@ func chatReactApplyAnswer(ctx context.Context, job chatReactJob, palette []strin
 		chatReactNoneCount.Add(1)
 		return len(job.topics) == 0
 	case chatprompt.ReactionParseEmoji:
-		if presenceSetReaction(ctx, job.bot, job.chatID, job.messageID, job.userID, emoji, "ai") {
+		// An admin may have asked for quiet while the provider thought.
+		if !chatIsQuiet(job.chatID) && presenceSetReaction(ctx, job.bot, job.chatID, job.messageID, job.userID, emoji, "ai") {
 			chatReactSentCount.Add(1)
 			return true
 		}
@@ -541,7 +534,7 @@ func chatReactApplyAnswer(ctx context.Context, job chatReactJob, palette []strin
 }
 
 // chatReactProcessJob runs one background contextual AI reaction job under chatContext().
-// It enforces lazy fail-closed lockdown, read-only breaker status, dedicated "react:b" budgets,
+// It enforces the lazy fail-closed quiet and lockdown checks, read-only breaker status, dedicated "react:b" budgets,
 // allowed chat palette, same-thread context + photo/sticker vision with Featherless 400/422
 // text-only fallback, and silent non-tripping error shedding (never mutating chatBreakers).
 func chatReactProcessJob(job chatReactJob) {
@@ -563,7 +556,7 @@ func chatReactProcessJob(job chatReactJob) {
 		chatReactShedCount.Add(1)
 		return
 	}
-	if presenceIsLockedDown(job.chatID) {
+	if presenceHushed(job.chatID) {
 		chatReactShedCount.Add(1)
 		return
 	}

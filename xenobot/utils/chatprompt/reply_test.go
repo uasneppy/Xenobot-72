@@ -39,8 +39,8 @@ func TestExtractReply(t *testing.T) {
 func TestReplyNoteEndsEveryPlainTextPrompt(t *testing.T) {
 	message := Turn{Name: "Huntress", Text: "is that true?"}
 	plain := map[string]string{
-		"conversation":        UserWithMedia(nil, nil, nil, message, nil, nil),
-		"conversation, files": UserWithMedia(nil, nil, nil, message, []File{{Name: "a.txt", Content: "x"}}, []string{"a note"}),
+		"conversation":        UserWithMedia(nil, nil, message, nil, nil),
+		"conversation, files": UserWithMedia(nil, nil, message, []File{{Name: "a.txt", Content: "x"}}, []string{"a note"}),
 		"tie-breaker":         TieBreakerUser("Pizza or soup?", []string{"Pizza", "Soup"}, 3, 6),
 	}
 	for name, prompt := range plain {

@@ -166,7 +166,7 @@ func Read(ctx context.Context, id int64) (Report, []int64, error) {
 func Claim(ctx context.Context, id int64, action, line string, closes bool) (bool, error) {
 	won := false
 	err := change(ctx, id, func(_ *gorm.DB, row *models.ChatReport, fields map[string]any) error {
-		if row.State != StateOpen || slices.ContainsFunc(splitActions(row.Actions), func(a actionLine) bool { return a.action == action }) {
+		if row.State != StateOpen || (Report{Actions: row.Actions}).Did(action) {
 			return nil
 		}
 		won = true
@@ -279,6 +279,11 @@ func (r Report) Lines() []string {
 		out = append(out, a.line)
 	}
 	return out
+}
+
+// Did reports whether an action was taken on the report.
+func (r Report) Did(action string) bool {
+	return slices.ContainsFunc(splitActions(r.Actions), func(a actionLine) bool { return a.action == action })
 }
 
 // Close closes an open report and is true for the one caller that did it.

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -345,9 +344,8 @@ func (r *followupRun) checkSwitches() followupVerdict {
 	if err != nil {
 		return followupDropped("unreadable day")
 	}
-	last := time.Date(eventDay.Year(), eventDay.Month(), eventDay.Day()+followupOverdueDays, 0, 0, 0, 0, r.loc)
-	if r.local().Format(followupDayLayout) > last.Format(followupDayLayout) {
-		return followupDropped("overdue")
+	if v := r.checkOverdue(eventDay); v.end != followupGo {
+		return v
 	}
 	if presenceIsStaffGroup(r.row.ChatID) {
 		return followupDropped("staff group")
@@ -371,17 +369,45 @@ func (r *followupRun) checkSwitches() followupVerdict {
 	return followupVerdict{}
 }
 
+// checkOverdue drops a plan whose moment has passed. The days an admin asked for quiet do not count, up to the
+// longest quiet time there is, so a follow-up that waited for its end is asked and not lost.
+func (r *followupRun) checkOverdue(eventDay time.Time) followupVerdict {
+	today := r.local().Format(followupDayLayout)
+	last := eventDay.AddDate(0, 0, followupOverdueDays)
+	if today <= last.Format(followupDayLayout) {
+		return followupVerdict{}
+	}
+	quietEnd, err := chatQuietEnd(r.ctx, r.row.ChatID)
+	if err != nil {
+		return followupDeferred(followupNow().Add(followupBusyWait), "quiet unreadable")
+	}
+	waited := quietEnd.In(r.loc).AddDate(0, 0, followupOverdueDays)
+	if last = last.AddDate(0, 0, chatQuietMaxDays+followupOverdueDays); waited.Before(last) {
+		last = waited
+	}
+	if today > last.Format(followupDayLayout) {
+		return followupDropped("overdue")
+	}
+	return followupVerdict{}
+}
+
 // checkForgotten drops a row created at or before the member's forget marker: the member ran /forgetme or
-// left after telling the plan, and a delete that could not run then must not be undone by a line now. A
-// marker that cannot be read waits.
+// left after telling the plan, and a delete that could not run then must not be undone by a line now. So does
+// a row whose message was taken back with /aiforget or by moderation. A marker that cannot be read waits.
 func (r *followupRun) checkForgotten() followupVerdict {
 	at, err := chatForgottenAt(r.ctx, r.client, r.row.ChatID, r.row.UserID)
+	takenBack := false
+	if err == nil {
+		takenBack, err = chatSummaryAIForgotten(r.ctx, r.client, r.row.ChatID, r.row.MessageID)
+	}
 	switch {
 	case err != nil:
 		log.WithFields(r.fields()).Debugf("[Followup] the forget marker could not be read: %s", chatRedisErrClass(err))
 		return followupVerdict{end: followupDefer, due: followupNow().Add(followupBusyWait), gapBack: true, why: "forget marker unreadable"}
 	case at > 0 && r.row.CreatedAt.Unix() <= at:
 		return followupVerdict{end: followupDrop, gapBack: true, why: "member forgotten"}
+	case takenBack:
+		return followupVerdict{end: followupDrop, gapBack: true, why: "message taken back"}
 	}
 	return followupVerdict{}
 }
@@ -395,10 +421,10 @@ func (r *followupRun) checkHygiene() followupVerdict {
 	return followupVerdict{}
 }
 
-// checkTiming defers during a lockdown and outside the 09:00 to 21:00 window of the group's zone.
+// checkTiming defers during a quiet time or a lockdown and outside the 09:00 to 21:00 window of the group's zone.
 func (r *followupRun) checkTiming() followupVerdict {
-	if presenceIsLockedDown(r.row.ChatID) {
-		return followupDeferred(followupNow().Add(followupRetryWait), "lockdown")
+	if presenceHushed(r.row.ChatID) {
+		return followupDeferred(followupNow().Add(followupRetryWait), "quiet or lockdown")
 	}
 	if hour := r.local().Hour(); hour < followupWindowStart || hour >= followupWindowEnd {
 		return followupDeferred(followupNextTen(followupNow(), r.loc), "outside the window")
@@ -508,7 +534,7 @@ func (r *followupRun) room() []chatprompt.RoomLine {
 	}
 	lines := make([]chatprompt.RoomLine, 0, len(kept))
 	for _, entry := range kept {
-		text := strings.TrimSpace(entry.Media + " " + entry.Text)
+		text := entry.shownText()
 		if entry.MessageID == r.row.MessageID || text == "" || lexguard.CheckAny(entry.Name, text).Blocked {
 			continue
 		}
@@ -636,6 +662,9 @@ func (r *followupRun) deliver(text string) followupVerdict {
 	if hour := r.local().Hour(); hour < followupWindowStart || hour >= followupWindowEnd {
 		return followupVerdict{end: followupDefer, due: followupNextTen(followupNow(), r.loc), gapBack: true, why: "outside the window"}
 	}
+	if chatIsQuiet(r.row.ChatID) {
+		return followupVerdict{end: followupDefer, due: followupNow().Add(followupRetryWait), gapBack: true, why: "quiet"}
+	}
 	// A forget that landed during the provider call and whose delete failed is still honoured here.
 	if v := r.checkForgotten(); v.end != followupGo {
 		return v
@@ -681,10 +710,12 @@ func (r *followupRun) afterSend(sent *gotgbot.Message, text string) {
 		if err := chatRecordBotTurn(r.client, r.row.ChatID, r.row.ThreadID, chatHistoryEntry{
 			Text:      text,
 			MessageID: sent.MessageId,
+			ReplyTo:   r.row.MessageID,
 			At:        followupNow().Unix(),
 		}); err != nil {
 			log.WithFields(r.fields()).Debugf("[Followup] the line could not be remembered: %s", chatRedisErrClass(err))
 		}
+		chatRememberLine(r.client, r.row.ChatID, sent, chatOwnLine{UserID: r.row.UserID})
 	}
 	followupSentCount.Add(1)
 }

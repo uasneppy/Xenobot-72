@@ -246,8 +246,8 @@ func lockdownAlreadyLiftedText(tr *i18n.Translator, ld *models.ChatLockdown, asH
 // lockdownGroupText translates key with the locked group's label spliced in after the
 // translation.
 func lockdownGroupText(tr *i18n.Translator, key string, ld *models.ChatLockdown, extra ...string) string {
-	text := lockdownText(tr, key, i18n.TranslationParams{"group": lockdownGroupToken, "name": lockdownNameToken})
-	pairs := append([]string{lockdownGroupToken, lockdownGroupLabel(ld)}, extra...)
+	text := lockdownText(tr, key, i18n.TranslationParams{"group": lockdownGroupPlaceholder, "name": lockdownNameToken})
+	pairs := append([]string{lockdownGroupPlaceholder, lockdownGroupLabel(ld)}, extra...)
 	return lockdownSplice(text, pairs...)
 }
 
@@ -355,9 +355,14 @@ func (m moduleStruct) lockdownLiftConfirm(
 		return ext.EndGroups
 	}
 
-	editStaffCallbackMessage(b, query, lockdownGroupText(tr, "lockdown_alert_lift_done", ld,
-		lockdownNameToken, lockdownMention(query.From.Id, name)))
-	lockdownAnnounceLift(b, ld, query.From.Id, name, res)
+	done := lockdownGroupText(tr, "lockdown_alert_lift_done", ld, lockdownNameToken, lockdownMention(query.From.Id, name))
+	// In the locked group itself the card is the public notice.
+	inGroup := query.Message.GetChat().Id == ld.ChatID
+	if inGroup {
+		done = lockdownLiftedText(tr, query.From.Id, name, res)
+	}
+	editStaffCallbackMessage(b, query, done)
+	lockdownAnnounceLift(b, ld, query.From.Id, name, res, !inGroup)
 	lockdownPostInlineTally(b, ld, res)
 	return ext.EndGroups
 }
@@ -369,10 +374,12 @@ func (m moduleStruct) lockdownLiftConfirm(
 // message when one is stored, else today's lockdown_lifted notice posted through
 // lockdownPostLiftNotice (under the lockdown pacer, a failure only logged). The alert's
 // Lift Confirm and a private settings menu's Lift both announce through it, so a lift by
-// button is never silent unless the group silenced the message (D-26).
-func lockdownAnnounceLift(b *gotgbot.Bot, ld *models.ChatLockdown, actorID int64, actorName string, res lockdownLiftResult) {
+// button is never silent unless the group silenced the message (D-26). withDefault is false
+// when the group already reads who lifted the lockdown on the card that was pressed there; then
+// only the group's own message is posted, as after a menu opened in the group.
+func lockdownAnnounceLift(b *gotgbot.Bot, ld *models.ChatLockdown, actorID int64, actorName string, res lockdownLiftResult, withDefault bool) {
 	wakeLockdownWorker()
-	postLockdownLiftEvent(b, ld, actorID, actorName, res, true)
+	postLockdownLiftEvent(b, ld, actorID, actorName, res, withDefault)
 }
 
 // lockdownBanText translates a Ban card key with the account count and the locked
@@ -380,9 +387,9 @@ func lockdownAnnounceLift(b *gotgbot.Bot, ld *models.ChatLockdown, actorID int64
 func lockdownBanText(tr *i18n.Translator, key string, ld *models.ChatLockdown, count int64) string {
 	text := lockdownText(tr, key, i18n.TranslationParams{
 		"count": strconv.FormatInt(count, 10),
-		"group": lockdownGroupToken,
+		"group": lockdownGroupPlaceholder,
 	})
-	return lockdownSplice(text, lockdownGroupToken, lockdownGroupLabel(ld))
+	return lockdownSplice(text, lockdownGroupPlaceholder, lockdownGroupLabel(ld))
 }
 
 // lockdownBanAsk answers the alert's Ban recent joiners button. The presser must be a
@@ -643,11 +650,11 @@ func (m moduleStruct) lockdownRevokeAsk(
 
 	text := lockdownSplice(
 		lockdownText(tr, "lockdown_revoke_ask", i18n.TranslationParams{
-			"link":  lockdownLinkToken,
-			"group": lockdownGroupToken,
+			"link":  lockdownLinkPlaceholder,
+			"group": lockdownGroupPlaceholder,
 		}),
-		lockdownLinkToken, "<code>"+html.EscapeString(slot.Link)+"</code>",
-		lockdownGroupToken, lockdownGroupLabel(ld),
+		lockdownLinkPlaceholder, "<code>"+html.EscapeString(slot.Link)+"</code>",
+		lockdownGroupPlaceholder, lockdownGroupLabel(ld),
 	)
 	answerStaffCallback(b, query, "", false)
 	if _, err := b.SendMessage(query.Message.GetChat().Id, text, &gotgbot.SendMessageOpts{

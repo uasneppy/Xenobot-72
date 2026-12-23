@@ -20,7 +20,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 )
 
 // The same message posted again and again (Phase 54). Copies are recognised by the Phase 53
@@ -182,6 +181,9 @@ func repeatCount(b *gotgbot.Bot, ctx *ext.Context) *repeatCase {
 	if !ok || ctx.EffectiveSender.User.IsBot {
 		return nil
 	}
+	if !repeatComparable(msg) {
+		return nil
+	}
 	fingerprint := spamFingerprint(moderationViewOf(msg))
 	client := modRedisClient()
 	if fingerprint == "" || client == nil || presenceIsStaffGroupMemo(ctx, msg.Chat.Id) ||
@@ -211,6 +213,17 @@ func repeatCount(b *gotgbot.Bot, ctx *ext.Context) *repeatCase {
 	}
 	r.read(out)
 	return r
+}
+
+// repeatComparable reports whether the words of a message tell it from others. The title of a shared
+// story, and the buttons under media with no words of its own, are the same for every post of one
+// channel, so different posts would count as copies.
+func repeatComparable(msg *gotgbot.Message) bool {
+	if msg.Story != nil {
+		return false
+	}
+	return msg.Poll != nil || msg.RichMessage != nil || msg.Quote != nil || buildModerationMatchText(msg) != "" ||
+		!newcomerHasMedia(msg)
 }
 
 // read takes the script's answer: the state, the member's own copies, the people, then each copy.
@@ -398,36 +411,22 @@ func (r *repeatCase) remove(targets []repeatCopy, people map[int64]*repeatPerson
 	}
 	slices.Sort(ids)
 	ids = slices.Compact(ids)
-	for _, id := range ids {
-		chatMarkModerated(chat.Id, id)
-	}
+	gone, _ := modDeleteMany(r.b, chat.Id, ids)
 	deleted := map[int64]bool{}
-	for chunk := range slices.Chunk(ids, modDeleteBatch) {
-		if _, err := r.b.DeleteMessages(chat.Id, chunk, nil); err == nil {
-			for _, id := range chunk {
-				deleted[id] = true
-			}
-			continue
-		} else {
-			log.WithField("chat_id", chat.Id).Warnf("[Repeats] the copies could not be deleted at once: %s", forwardBlockErrClass(err))
-		}
-		for _, id := range chunk {
-			deleted[id], _ = helpers.DeleteMessageReporting(r.b, chat.Id, id)
-		}
+	for _, id := range gone {
+		deleted[id] = true
 	}
-	for _, id := range ids {
-		// The log watcher skips this update's own message; the earlier ones are in it already.
-		if deleted[id] && id != r.msg.MessageId {
-			chatForgetModerated(chat.Id, id)
-		}
-	}
+	// The log watcher skips this update's own message; the earlier ones are in it already.
+	chatForgetModerated(chat.Id, slices.DeleteFunc(gone, func(id int64) bool { return id == r.msg.MessageId })...)
 	for i, c := range targets {
-		if !slices.ContainsFunc(idsOf[i], func(id int64) bool { return deleted[id] }) {
+		removed := slices.DeleteFunc(idsOf[i], func(id int64) bool { return !deleted[id] })
+		if len(removed) == 0 {
 			if won[i] {
 				modReportDrop(chat.Id, c.item)
 			}
 			continue
 		}
+		lastMessagesDrop(chat.Id, c.sender, removed...)
 		if !won[i] {
 			continue
 		}

@@ -625,7 +625,7 @@ func TestChatSummaryOffChangesNothing(t *testing.T) {
 		}
 		job.lore = chatLoreFor(ctx, env.chatID)
 		job.summary = chatSummaryFor(ctx, env.chatID, job.threadID)
-		return chatBuildRequest(ctx, job, "xeno_bot", nil, nil, chatDownloadedMedia{})
+		return chatBuildRequest(ctx, job, "xeno_bot", nil, chatDownloadedMedia{})
 	}
 
 	t.Run("summaries switch off", func(t *testing.T) {

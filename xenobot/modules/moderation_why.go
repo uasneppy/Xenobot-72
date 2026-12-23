@@ -32,9 +32,15 @@ const (
 
 var whyActions = []string{modrecords.ActionWarn, modrecords.ActionMute, modrecords.ActionKick, modrecords.ActionBan}
 
-// whyDeleteSources are the rules whose deletion alone a member is told about: they punish nobody, so
-// the record is the only word of why the message went.
-var whyDeleteSources = []string{modrecords.SourceNewcomer, modrecords.SourceRepeat, modrecords.SourceReaction}
+// whyDeleteSources are the rules whose deletion alone a member is told about: no punishment came with it, so
+// the record is the only word of why the message went. history_help_msg names them; a new one belongs there too.
+var whyDeleteSources = append([]string{
+	modrecords.SourceNewcomer, modrecords.SourceRepeat, modrecords.SourceReaction, modrecords.SourceBlacklist, modrecords.SourceFwdBlock,
+}, whySpamSources...)
+
+// whySpamSources are the deletions of the AI spam filter and of texts an admin had marked as spam. The
+// member is told neither the text nor what kind of spam it was taken for, only whom to ask.
+var whySpamSources = []string{modrecords.SourceAISpam, modrecords.SourceSpamMark}
 
 // whyAnswer is everything one /why shows.
 type whyAnswer struct {
@@ -46,7 +52,7 @@ type whyAnswer struct {
 	now     time.Time
 }
 
-// whyRead collects the member's own rows of the window, without corrected ones.
+// whyRead collects the member's own rows of the window, without the ones an admin called wrong.
 func whyRead(ctx context.Context, userID int64) (whyAnswer, error) {
 	a := whyAnswer{
 		titles: map[int64]string{}, clocks: map[int64]*time.Location{}, appeals: map[int64]string{}, now: time.Now(),
@@ -113,7 +119,8 @@ func whyRender(tr *i18n.Translator, a whyAnswer) (string, gotgbot.InlineKeyboard
 	}
 	title := settingsText(tr, "why_title")
 	more := settingsText(tr, "why_more")
-	room := historyMaxUnits - visibleUnits(title) - visibleUnits("\n\n"+more)
+	hint := settingsText(tr, "why_ai_hint")
+	room := historyMaxUnits - visibleUnits(title) - visibleUnits("\n\n"+hint+"\n\n"+more)
 
 	// Room goes to the punishments first, so a newer deletion never pushes one out of the message.
 	texts := make([]string, len(a.rows))
@@ -141,6 +148,7 @@ func whyRender(tr *i18n.Translator, a whyAnswer) (string, gotgbot.InlineKeyboard
 	fit(true)
 
 	var order []int64
+	spam := false
 	entries := map[int64][]string{}
 	for i, r := range a.rows {
 		if texts[i] == "" {
@@ -150,6 +158,7 @@ func whyRender(tr *i18n.Translator, a whyAnswer) (string, gotgbot.InlineKeyboard
 			order = append(order, r.ChatID)
 		}
 		entries[r.ChatID] = append(entries[r.ChatID], texts[i])
+		spam = spam || slices.Contains(whySpamSources, r.Source)
 	}
 
 	out := title
@@ -161,6 +170,9 @@ func whyRender(tr *i18n.Translator, a whyAnswer) (string, gotgbot.InlineKeyboard
 				Text: settingsText(tr, "why_appeal", i18n.TranslationParams{"group": name}), Url: url,
 			}})
 		}
+	}
+	if spam {
+		out += "\n\n" + hint
 	}
 	if cut {
 		out += "\n\n" + more

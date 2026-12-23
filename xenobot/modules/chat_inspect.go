@@ -428,6 +428,7 @@ func chatInspectSendVerdict(ctx, root context.Context, job chatInspectJob, parse
 		if rErr := chatRecordBotTurn(chatRedisClient(), job.chatID, job.threadID, chatHistoryEntry{
 			Text:      verdict,
 			MessageID: sent.MessageId,
+			ReplyTo:   job.targetMsgID,
 			At:        time.Now().Unix(),
 		}); rErr != nil {
 			log.WithFields(log.Fields{"chat_id": job.chatID, "user_id": job.userID}).Debugf("[Chat] inspect verdict could not be recorded: %s", chatRedisErrClass(rErr))

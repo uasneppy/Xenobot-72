@@ -177,8 +177,9 @@ func TestSpamFromHistory(t *testing.T) {
 	if got := e.press(t, e.admin, private, shown, spamData(spamNotSpam, rec.ID)); got != "Marked as not spam." {
 		t.Fatalf("answer = %q", got)
 	}
-	if got := e.lastEdit(t); len(got) != 2 || got[0] != "Repost|"+spamData(spamRepost, rec.ID) || !strings.HasSuffix(got[1], "|"+back) {
-		t.Fatalf("buttons = %q, want Repost and Back", got)
+	if got := e.lastEdit(t); len(got) != 3 || got[0] != "Repost|"+spamData(spamRepost, rec.ID) ||
+		got[1] != "Trust this member|"+spamData(spamTrust, rec.ID) || !strings.HasSuffix(got[2], "|"+back) {
+		t.Fatalf("buttons = %q, want Repost, Trust and Back", got)
 	}
 
 	// Past 7 days the view says the text is gone and offers the correction of the record only.
@@ -353,9 +354,9 @@ func TestSpamCutTextIsNotReposted(t *testing.T) {
 	} {
 		rec, post := e.deletionOf(t, tc.msg)
 		e.press(t, e.admin, e.logChat(), post.Params["reply_markup"], spamData(spamNotSpam, rec.ID))
-		want := []string{}
+		want := []string{"Trust this member|" + spamData(spamTrust, rec.ID)}
 		if tc.repost {
-			want = []string{"Repost|" + spamData(spamRepost, rec.ID)}
+			want = append([]string{"Repost|" + spamData(spamRepost, rec.ID)}, want...)
 		}
 		if got := e.lastEdit(t); !slices.Equal(got, want) {
 			t.Errorf("%s: buttons = %q, want %q", name, got, want)

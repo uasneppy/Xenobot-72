@@ -362,7 +362,7 @@ func settingsLockdownLiftYes(p *settingsPress) *settingsScreen {
 	}
 	p.edit(*settingsLockdownRedraw(p, nil, settingsNoticeOK(lockdownLiftApplyText(p.tr, result, p.query.From.Id))))
 	if p.private {
-		lockdownAnnounceLift(p.b, result.Row, p.query.From.Id, result.ActorName, result.Lift)
+		lockdownAnnounceLift(p.b, result.Row, p.query.From.Id, result.ActorName, result.Lift, true)
 	} else {
 		wakeLockdownWorker()
 		// The redraw is the notice in this chat, so only a stored custom lifted message is

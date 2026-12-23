@@ -379,11 +379,11 @@ func raidPostNotice(b *gotgbot.Bot, chat *gotgbot.Chat, trig raidTrigger, res lo
 // the lock. No lockdown exists in any of those cases. One copy goes to the group's Staff
 // Group (written in the Staff Group's language) and one to its log channel when the admin
 // category is on (in the group's language, starting with the usual log header), each through
-// the lockdown pacer.
+// the lockdown pacer. A group with neither is warned itself, with its admins mentioned as in a
+// report.
 //
-// The destinations are resolved first, and with none the warning is not even attempted and
-// nothing is recorded, so a Staff Group linked later is still warned. Then one SET NX with a
-// 24 hour expiry gates both copies for the group, across replicas, so a sustained raid warns
+// The destinations are resolved first. Then one SET NX with a
+// 24 hour expiry gates every copy for the group, across replicas, so a sustained raid warns
 // once a day; a Redis error or a lost SetNX sends nothing. The gate is the record of a
 // warning that reached somebody: when no copy was delivered it is given back with DEL, so
 // the next qualifying trigger tries again, and when at least one copy was delivered it
@@ -410,14 +410,15 @@ func raidWarnCannotLock(b *gotgbot.Bot, chat *gotgbot.Chat, trig raidTrigger, ou
 	}
 
 	// Resolve where the warning would go before the gate is touched.
-	link, err := staff.GetLinkOfGroupFresh(chat.Id)
-	if err != nil {
-		log.Warnf("[RaidDetection] the Staff Group link of chat %d could not be read for the warning: %v", chat.Id, err)
+	link, linkErr := staff.GetLinkOfGroupFresh(chat.Id)
+	if linkErr != nil {
+		log.Warnf("[RaidDetection] the Staff Group link of chat %d could not be read for the warning: %v", chat.Id, linkErr)
 		link = nil
 	}
 	channelID, header, hasChannel := actionlog.Destination(chat, logchannels.CategoryAdmin)
-	if link == nil && !hasChannel {
-		return
+	inGroup := link == nil && !hasChannel
+	if inGroup && linkErr != nil {
+		return // there may be a Staff Group, so the group itself is not told yet
 	}
 
 	gateKey := raidKey(chat.Id, raidPartWarn)
@@ -438,11 +439,11 @@ func raidWarnCannotLock(b *gotgbot.Bot, chat *gotgbot.Chat, trig raidTrigger, ou
 	})
 	render := func(tr *i18n.Translator) string {
 		text := lockdownText(tr, key, i18n.TranslationParams{
-			"group":   lockdownGroupToken,
+			"group":   lockdownGroupPlaceholder,
 			"trigger": raidTriggerMarker,
 		})
 		return lockdownSplice(text,
-			lockdownGroupToken, group,
+			lockdownGroupPlaceholder, group,
 			raidTriggerMarker, lockdownTriggerSentence(tr, trig.Kind, trig.Count, trig.Window, trig.Percent),
 		)
 	}
@@ -464,10 +465,36 @@ func raidWarnCannotLock(b *gotgbot.Bot, chat *gotgbot.Chat, trig raidTrigger, ou
 			delivered++
 		}
 	}
+	if inGroup {
+		if err := raidSend(b, chat.Id, render(staffChatTranslator(chat.Id))+reportMentions(raidWarnAdminIDs(b, chat.Id))); err != nil {
+			log.Warnf("[RaidDetection] the warning for chat %d was not delivered to the group: %v", chat.Id, err)
+		} else {
+			delivered++
+		}
+	}
 
 	if delivered == 0 {
 		raidReleaseWarnGate(client, chat.Id, gateKey)
 	}
+}
+
+// raidWarnAdminIDs are the admins a warning in the group itself mentions. The admin cache stays empty
+// while the bot is no administrator, which is one reason it cannot lock, so Telegram is asked then.
+func raidWarnAdminIDs(b *gotgbot.Bot, chatID int64) []int64 {
+	if ids := reportAdminIDs(b, chatID); len(ids) > 0 {
+		return ids
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), lockdownCallTimeout)
+	defer cancel()
+	admins, err := b.GetChatAdministratorsWithContext(ctx, chatID, nil)
+	if err != nil {
+		log.Warnf("[RaidDetection] the admins of chat %d could not be read for the warning: %s", chatID, forwardBlockErrClass(err))
+	}
+	ids := make([]int64, 0, len(admins))
+	for _, admin := range admins {
+		ids = append(ids, admin.GetUser().Id)
+	}
+	return ids
 }
 
 // raidReleaseWarnGate gives the once-a-day warning gate back after a warning nobody

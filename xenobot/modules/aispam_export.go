@@ -2,7 +2,6 @@ package modules
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/jev"
 )
 
 // /exportspam sends the developer team the labelled texts of every group that helps improve the AI
@@ -39,11 +39,14 @@ type spamExportLine struct {
 	Language string `json:"language"`
 }
 
-// spamExportLanguages are the codes scripts/aieval reads for the language names a verdict gives.
-var spamExportLanguages = map[string]string{"english": "en", "ukrainian": "uk", "russian": "ru"}
+// spamLanguage is the language code of a kept text (jev.TextLanguage, which scripts/aieval shares).
+func spamLanguage(text string, english bool, group string) string {
+	return jev.TextLanguage(text, english, group)
+}
 
-// spamExportOf is the line of one kept text; false for one with no words, a bare picture.
-func spamExportOf(e modevidence.Evidence) (spamExportLine, bool) {
+// spamExportOf is the line of one kept text of a group that speaks group; false for one with no
+// words, a bare picture.
+func spamExportOf(e modevidence.Evidence, group string) (spamExportLine, bool) {
 	text := e.Text
 	if e.MediaID != "" || strings.HasPrefix(text, "[photo]") {
 		text = strings.TrimSpace(strings.TrimPrefix(text, "[photo]"))
@@ -52,8 +55,7 @@ func spamExportOf(e modevidence.Evidence) (spamExportLine, bool) {
 	if strings.TrimSpace(text) == "" || label == "" {
 		return spamExportLine{}, false
 	}
-	language := strings.ToLower(strings.TrimSpace(e.Language))
-	return spamExportLine{Text: text, Label: label, Language: cmp.Or(spamExportLanguages[language], language, "other")}, true
+	return spamExportLine{Text: text, Label: label, Language: spamLanguage(text, e.Language == jev.LanguageEnglish, group)}, true
 }
 
 // spamExportFile reads the labelled texts in batches into at most spamExportMaxBytes of whole lines.
@@ -67,6 +69,16 @@ func spamExportFile(ctx context.Context) (file *bytes.Buffer, cut bool, err erro
 		err := enc.Encode(line)
 		return out.Bytes(), err
 	}
+	groups := map[int64]string{}
+	groupLanguage := func(chatID int64) string {
+		language, known := groups[chatID]
+		if !known {
+			// Unknown when it cannot be read: the text's own letters may still decide.
+			language, _ = lang.LoadGroupLanguageContext(ctx, chatID)
+			groups[chatID] = language
+		}
+		return language
+	}
 	var after int64
 	for {
 		rows, err := modevidence.ListLabelled(ctx, after, spamExportBatch)
@@ -75,7 +87,7 @@ func spamExportFile(ctx context.Context) (file *bytes.Buffer, cut bool, err erro
 		}
 		for _, row := range rows {
 			after = row.RecordID
-			line, ok := spamExportOf(row)
+			line, ok := spamExportOf(row, groupLanguage(row.ChatID))
 			if !ok {
 				continue
 			}

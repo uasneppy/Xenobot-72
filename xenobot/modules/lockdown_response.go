@@ -374,8 +374,8 @@ func lockdownStopBanRun(run *models.ChatLockdownBanRun) bool {
 }
 
 // lockdownBanRunTranslator is the translator of the chat a run's card lives in: the Staff
-// Group for a staff card, the locked group (whose log channel holds the card) for a log
-// card.
+// Group for a staff card, the locked group for a card in its log channel or in the group
+// itself.
 func lockdownBanRunTranslator(run *models.ChatLockdownBanRun, ld *models.ChatLockdown) *i18n.Translator {
 	if run.CardDest == models.AlertDestLog {
 		return staffChatTranslator(ld.ChatID)
@@ -439,8 +439,8 @@ func lockdownBanFailedLines(runID uint, failed int64) (lines []string, more int6
 // lockdownBanResultText is the report of a finished (or stopped) ban run, in tr's
 // language: how many accounts were banned (and how many of those had asked to join and
 // were declined), skipped with one line per reason, and failed, with up to
-// lockdownBanFailedListMax accounts named, and a line when the run was stopped by the
-// lift. The group label and the names and reasons of failed accounts are user text, so
+// lockdownBanFailedListMax accounts named (none on a card in the locked group itself), and a
+// line when the run was stopped by the lift. The group label and the names and reasons of failed accounts are user text, so
 // they are spliced in after the translation.
 func lockdownBanResultText(
 	tr *i18n.Translator, ld *models.ChatLockdown, run *models.ChatLockdownBanRun,
@@ -448,7 +448,7 @@ func lockdownBanResultText(
 ) string {
 	failed := lockdownTallySum(tally, models.BurstStateFailed)
 	lines := []string{lockdownText(tr, "lockdown_ban_result", i18n.TranslationParams{
-		"group":   lockdownGroupToken,
+		"group":   lockdownGroupPlaceholder,
 		"banned":  strconv.FormatInt(lockdownTallySum(tally, models.BurstStateBanned), 10),
 		"skipped": strconv.FormatInt(lockdownTallySum(tally, models.BurstStateSkipped), 10),
 		"failed":  strconv.FormatInt(failed, 10),
@@ -466,7 +466,8 @@ func lockdownBanResultText(
 		}
 	}
 	list := ""
-	if failed > 0 {
+	// A card in the locked group itself is read by everyone, so it counts and names nobody.
+	if failed > 0 && run.CardDest != models.AlertDestGroup {
 		lines = append(lines,
 			lockdownText(tr, "lockdown_ban_failed_line", i18n.TranslationParams{"count": strconv.FormatInt(failed, 10)}),
 			lockdownListToken)
@@ -482,7 +483,7 @@ func lockdownBanResultText(
 		lines = append(lines, lockdownText(tr, "lockdown_ban_stopped"))
 	}
 	return lockdownSplice(lockdownJoinLines(lines),
-		lockdownGroupToken, lockdownGroupLabel(ld),
+		lockdownGroupPlaceholder, lockdownGroupLabel(ld),
 		lockdownListToken, list)
 }
 

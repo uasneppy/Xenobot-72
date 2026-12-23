@@ -59,7 +59,7 @@ func main() {
 	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "-version" || os.Args[1] == "-v") {
 		version := config.AppConfig.BotVersion
 		if version == "" {
-			version = "v4.0.0"
+			version = "v4.1.0"
 		}
 		fmt.Println(version)
 		os.Exit(0)

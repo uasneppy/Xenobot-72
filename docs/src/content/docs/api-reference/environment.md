@@ -65,9 +65,9 @@ rule is inert in every group and its page says "AI not configured".
 
 TypeSafe model version used by every AI text check, `/aispam` and the raid checks
 alike. Pinning a version keeps the scores under the fixed cutoffs from moving with
-a provider release; `go run ./scripts/aieval spam` measures a version on your own
-labelled messages first (see `scripts/aieval/README.md`). 1 to 64 characters of
-`A-Z a-z 0-9 . _ -`; an invalid value falls back to the default with a warning.
+a provider release; `go run ./scripts/aieval spam` measures a version first, on
+checked-in samples or your own labelled messages (see `scripts/aieval/README.md`).
+1 to 64 characters of `A-Z a-z 0-9 . _ -`; an invalid value falls back to the default with a warning.
 
 | Property | Value |
 |----------|-------|

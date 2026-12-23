@@ -369,6 +369,9 @@ func deletionAct(b *gotgbot.Bot, a deletionAction) {
 		deletionQueue(a)
 		return
 	}
+	if deletionOfMember(a.Kind) {
+		chatMarkModerated(a.ChatID, a.MessageID) // whoever judges the message meanwhile leaves it alone
+	}
 	if !deletionDeleteNow(b, a) {
 		deletionQueue(a)
 	}
@@ -402,9 +405,19 @@ func deletionDeleteNow(b *gotgbot.Bot, a deletionAction) bool {
 	return true
 }
 
+// deletionOfMember reports whether a kind deletes what members wrote, which the AI may keep. The other
+// kinds delete commands, service messages and the bot's own notices, which it never logs.
+func deletionOfMember(kind string) bool {
+	return kind == deletion.KindMemberSelfDestruct || kind == deletion.KindMemberEdited
+}
+
 // deletionInlineSettle acts on the answer of an inline delete.
 func deletionInlineSettle(ctx context.Context, b *gotgbot.Bot, a deletionAction, err error) {
 	switch deletionClassify(ctx, err) {
+	case deletionVerdictDone:
+		if deletionOfMember(a.Kind) {
+			chatForgetModerated(a.ChatID, a.MessageID)
+		}
 	case deletionVerdictGone:
 		recordCtx, cancel := context.WithTimeout(context.Background(), deletionRecordTimeout)
 		defer cancel()

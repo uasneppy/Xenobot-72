@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -36,10 +37,6 @@ const (
 	chatWorkerCount = 3
 	// chatJobTimeout bounds one job: the provider call (40 s with its retry) and the reply.
 	chatJobTimeout = 60 * time.Second
-	// chatAmbientContextLimit is how many recent same-thread room log entries are offered as
-	// ambient context when double-gated Owner + Admin switches are on. It was 8 and is doubled;
-	// /referendum reads the same constant for the stretch it quotes.
-	chatAmbientContextLimit = 16
 	// chatActiveFloorTTL is the 60s continuation window opened after a conversational reply.
 	chatActiveFloorTTL = 60 * time.Second
 )
@@ -70,20 +67,38 @@ type chatJob struct {
 	chatID    int64
 	chatTitle string
 	userID    int64
+	// messageID is the message the reply goes to, the last of a burst; joinedIDs are the burst's earlier ones.
 	messageID int64
-	// sentAt is the addressed message's Telegram date (unix seconds); the notes writer compares it with the member's forget marker.
-	sentAt          int64
+	joinedIDs []int64
+	// parts are those messages, the last included, each as a job of its own (none for a single message), so that
+	// what is taken back while the turn waits can be left out of it.
+	parts []chatJob
+	// sentAt is the addressed message's Telegram date (unix seconds, the first of a burst); the notes writer compares it with the member's forget marker.
+	sentAt int64
+	// quotedMessageID is the message this one replies to and quotedUserID its author (0 for the bot and for a quote
+	// from another chat).
 	quotedMessageID int64
+	quotedUserID    int64
 	quotedFromBot   bool
+	// quotedForwarded marks a quoted message whose author forwarded somebody else's words.
+	quotedForwarded bool
 	threadID        int64
 	provider        string
 	turn            chatprompt.Turn
-	quoted          *chatprompt.Turn
-	media           []chatMediaRef
-	hasText         bool
+	// quoted is the message this one replies to; chatJobTimeline leaves only the part the speaker points at when the
+	// message is a line of the conversation.
+	quoted *chatprompt.Turn
+	// numberedNames is the plain name behind each numbered one of the conversation, set by chatJobTimeline.
+	numberedNames map[string]string
+	// quoteSearch is the quoted text the recall search adds to the member's own words (chatQuoteSearchText).
+	quoteSearch string
+	media       []chatMediaRef
+	hasText     bool
 	// audioSeen is how many voice messages or audio files the turn carries (the message and the one
 	// it replies to), whether or not they can be sent: the request says so when the provider got fewer.
 	audioSeen int
+	// ownMedia and ownAudio are how many of media and audioSeen come with the message itself and not with its quote.
+	ownMedia, ownAudio int
 	// allowMissingReply sends the reply even when the message it answers is gone. The zero value
 	// keeps a conversation reply silent for a deleted message; a brief sets it because the
 	// command it answers is deleted right after the handler returns.
@@ -106,7 +121,7 @@ type chatJob struct {
 	lorebookHits   []chatprompt.LorebookItem
 	// recallChunks and kbChunks are the meaning-matched old log chunks and knowledge
 	// chunks for this reply (Phase 50), filled only by conversation-reply preparation.
-	recallChunks []string
+	recallChunks []chatprompt.Recalled
 	kbChunks     []string
 	// staffMemo caches presenceIsStaffGroup(job.chatID) across steps of one reply job.
 	staffMemo *bool
@@ -121,6 +136,18 @@ type chatJob struct {
 	// trust the worker computes from it, strictly in Go and for the current turn only.
 	authority      chatTurnAuthority
 	speakerTrusted bool
+	// aside marks a message that replies to somebody else, which never joins the member's other messages.
+	aside bool
+	// albumID is the media group of the message; forwarded marks a turn that holds a forwarded text, which gets no
+	// directive trust and writes no notes about the member.
+	albumID   string
+	forwarded bool
+	// waited marks a job that stood in the intake (a burst, a cooldown, a busy topic), so the worker checks that
+	// conversations are still on; cooldownTries counts the cooldowns it waited out.
+	waited        bool
+	cooldownTries int
+	// stopTyping ends the refreshed "typing" of the running job; every send of the job calls it first.
+	stopTyping func()
 }
 
 var (
@@ -131,11 +158,14 @@ var (
 	chatJobs raidPostTracker
 	// chatDraining is set by StopChat, so a late message is shed instead of queued.
 	chatDraining atomic.Bool
-	// chatProcess runs one job; a variable only so a test can install a gated one.
-	chatProcess = chatProcessJob
+	// chatProcess runs one job (chatProcessJob, set in init because a job can go back to the intake); a variable
+	// only so a test can install a gated one.
+	chatProcess func(chatJob)
 	// chatProviderOf returns a provider's adapter; a variable only so a test can swap it.
 	chatProviderOf = chatProviderFor
 )
+
+func init() { chatProcess = chatProcessJob }
 
 // chatPoolContext holds the context every call of the pool derives from.
 var chatPoolContext struct {
@@ -221,37 +251,37 @@ func chatEnsureWorkers() {
 func chatWorker() {
 	defer error_handling.RecoverFromPanic("chatWorker", "Chat")
 	for job := range chatQueue {
-		func() {
-			defer chatJobs.finish()
-			defer error_handling.RecoverFromPanic("chatProcess", "Chat")
-			if chatContext().Err() != nil {
-				chatShedCount.Add(1)
-				return
-			}
-			chatProcess(job)
-		}()
+		for run := true; run; {
+			chatRunJob(job)
+			job, run = chatTopicNext(job.topic())
+		}
 	}
 }
 
-// chatEnqueue hands a job to the pool, shedding it when the queue is full or the process is
-// draining. A shed job gets no reply and no line.
+// chatRunJob runs one job of the queue, without what was taken back since the job was made.
+func chatRunJob(job chatJob) {
+	defer chatJobs.finish()
+	defer error_handling.RecoverFromPanic("chatProcess", "Chat")
+	if chatContext().Err() != nil || (job.waited && !chatStillOn(job.chatID)) || !chatDropTakenBack(&job) {
+		chatShedCount.Add(1)
+		return
+	}
+	chatProcess(job)
+}
+
+// chatEnqueue hands a job to the pool, or keeps it waiting while its topic is being answered. It sheds the job
+// when the queue is full, too many wait for the topic or the process is draining. A shed job gets no reply and
+// no line.
 func chatEnqueue(job chatJob) bool {
 	chatEnsureWorkers()
 	chatJobs.start()
-	if chatDraining.Load() {
-		chatJobs.finish()
-		chatShedCount.Add(1)
-		return false
-	}
-	select {
-	case chatQueue <- job:
+	if chatTopicQueue(job) {
 		return true
-	default:
-		chatJobs.finish()
-		chatShedCount.Add(1)
-		log.WithFields(log.Fields{"chat_id": job.chatID, "user_id": job.userID}).Debug("[Chat] queue full, message shed")
-		return false
 	}
+	chatJobs.finish()
+	chatShedCount.Add(1)
+	log.WithFields(log.Fields{"chat_id": job.chatID, "user_id": job.userID}).Debug("[Chat] queue full, message shed")
+	return false
 }
 
 // chatCooldownKey is one member's cooldown in one group.
@@ -259,8 +289,8 @@ func chatCooldownKey(chatID, userID int64) string {
 	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:cd:" + strconv.FormatInt(userID, 10)
 }
 
-// chatTakeCooldown claims the member's cooldown. A member inside it, and a Redis error, get no
-// reply.
+// chatTakeCooldown claims the member's cooldown. A member inside it waits for it (chatWaitForCooldown); a
+// Redis error is no claim.
 func chatTakeCooldown(ctx context.Context, client *redis.Client, chatID, userID int64) bool {
 	return chatClaimCooldown(ctx, client, chatCooldownKey(chatID, userID), chatCooldown)
 }
@@ -406,23 +436,31 @@ func chatMaybeSayGated(ctx context.Context, client *redis.Client, job chatJob, k
 	chatSayGated(ctx, job.bot, client, job, kind, key, window)
 }
 
-func chatHandleRefusal(ctx context.Context, client *redis.Client, job chatJob, fields log.Fields) {
+func chatHandleRefusal(ctx context.Context, client *redis.Client, job chatJob) {
 	chatRefusedCount.Add(1)
 	if job.activeFloor {
 		return
 	}
-	text := chatCannedText(job.chatID, "chat_reply_refused")
+	chatSayCanned(ctx, client, job, "chat_reply_refused")
+}
+
+// chatSayCanned answers job with a canned line of the bot's own and remembers it, so a reply to it is an
+// address. It joins no transcript.
+func chatSayCanned(ctx context.Context, client *redis.Client, job chatJob, key string) {
+	fields := log.Fields{"chat_id": job.chatID, "user_id": job.userID}
+	text := chatCannedText(job.chatID, key)
 	if text == "" {
 		return
 	}
 	sent, err := chatSendReply(ctx, job.bot, job, text)
 	if err != nil {
-		log.WithFields(fields).Debugf("[Chat] the refusal line could not be sent: %s", chatSendErrClass(err))
+		log.WithFields(fields).Debugf("[Chat] the canned line %s could not be sent: %s", key, chatSendErrClass(err))
 		return
 	}
 	if err := chatRememberOwn(client, job.chatID, sent.MessageId); err != nil {
-		log.WithFields(fields).Debug("[Chat] the refusal line could not be remembered")
+		log.WithFields(fields).Debugf("[Chat] the canned line %s could not be remembered", key)
 	}
+	chatRememberLine(client, job.chatID, sent, chatOwnLine{UserID: job.userID})
 }
 
 func chatLoadMediaForJob(ctx, root context.Context, client *redis.Client, job chatJob) (chatDownloadedMedia, bool) {
@@ -449,7 +487,9 @@ func chatAdmitAndReserve(ctx, root context.Context, job *chatJob) (*redis.Client
 		return nil, nil, false
 	}
 	if !chatTakeCooldown(ctx, client, job.chatID, job.userID) {
-		chatShedCount.Add(1)
+		if !chatWaitForCooldown(ctx, client, *job) {
+			chatShedCount.Add(1)
+		}
 		return nil, nil, false
 	}
 	// A bare sticker or GIF reply may be answered in kind (P39-11): before the breaker and the budgets, so it costs no
@@ -475,20 +515,10 @@ func chatAdmitAndReserve(ctx, root context.Context, job *chatJob) (*redis.Client
 	return client, breaker, true
 }
 
-// chatTurnShown reports whether messageID is one of the rendered history turns' IDs.
-func chatTurnShown(turnIDs []int64, messageID int64) bool {
-	for _, id := range turnIDs {
-		if id == messageID {
-			return true
-		}
-	}
-	return false
-}
-
 func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job *chatJob) (string, string, chatRequest, bool, bool) {
 	// Directive trust is judged here, after the cooldown and the budgets, so where everyone may talk a
 	// flood of messages never becomes a flood of lookups.
-	job.speakerTrusted = chatSpeakerTrusted(ctx, job.bot, job.chatID, job.userID, job.authority)
+	job.speakerTrusted = !job.forwarded && chatSpeakerTrusted(ctx, job.bot, job.chatID, job.userID, job.authority)
 
 	memories := chatMemoriesOn(ctx, job.chatID)
 	if memories {
@@ -496,21 +526,19 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 	}
 	job.lore = chatLoreFor(ctx, job.chatID)
 	job.summary = chatSummaryFor(ctx, job.chatID, job.threadID)
-	if !job.activeFloor {
-		chatSendTyping(ctx, job.bot, *job)
-	}
+	job.stopTyping = chatKeepTyping(ctx, *job)
 	languageCode, languageOwn := chatLanguageName(ctx, job.chatID)
-	history, turnIDs, historyIDs, rebooted := chatReadHistoryDetailedThread(ctx, client, job.chatID, job.threadID)
-	history, turnIDs = chatDropForeignBotTurnsWithIDs(history, turnIDs, languageCode)
-	// The quote is dropped only when the same message is really rendered as a history turn: a turn the
-	// readers left out (a leaked draft, a reply in the other script) must not take the quote with it.
-	if job.quotedFromBot && job.quotedMessageID > 0 && chatTurnShown(turnIDs, job.quotedMessageID) {
-		job.quoted = nil
-	}
+	transcript, historyIDs, rebooted := chatReadHistoryDetailedThread(ctx, client, job.chatID, job.threadID)
+	history := chatDropForeignBotTurns(chatHistoryTurns(transcript), languageCode)
+	// The turns /reboot hid are never shown, but the guard still compares with them, so the loop cannot
+	// come straight back.
+	job.recentBot = chatRecentBotTexts(append(rebooted, history...))
+	job.quoteSearch = chatQuoteSearchText(job.quoted)
 	quoteText := ""
 	if job.quoted != nil {
 		quoteText = job.quoted.Text
 	}
+	timeline, timelineIDs := chatJobTimeline(ctx, client, job, transcript, languageCode)
 	if !chatJobIsStaffGroup(job) {
 		job.lorebookAlways, job.lorebookHits = lorebookForChat(ctx, client, job.chatID, job.threadID, lorebookScan{
 			Message: job.turn.Text,
@@ -518,25 +546,25 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 			Turns:   lorebookScanTurns(history),
 		})
 	}
-	// The turns /reboot hid are never shown, but the guard still compares with them, so the loop cannot
-	// come straight back.
-	job.recentBot = chatRecentBotTexts(append(rebooted, history...))
-	ambient, ambientIDs := chatAmbientContextTurns(ctx, client, *job, historyIDs)
 	media, ok := chatLoadMediaForJob(ctx, root, client, *job)
 	if !ok {
 		return "", "", chatRequest{}, false, false
 	}
 	// Recall is read last, right before the request is built: the media download above takes seconds, and a chunk
 	// that /aiforget deleted meanwhile must not be quoted in this reply.
-	chatFillRecallForJob(ctx, client, job, historyIDs, ambientIDs)
+	chatFillRecallForJob(ctx, client, job, historyIDs, timelineIDs)
 	// The reply's voice reads the group's presence settings here, once per job (reused by request building), so the
 	// rituals' note of a member's message below costs no read of its own.
 	_, _ = chatJobPresence(ctx, job)
-	request := chatBuildRequest(ctx, *job, job.bot.Username, ambient, history, media)
+	request := chatBuildRequest(ctx, *job, job.bot.Username, timeline, media)
 	return languageCode, languageOwn, request, memories, true
 }
 
 func chatHandleRunOutcome(ctx context.Context, client *redis.Client, job chatJob, outcome chatRunOutcome) bool {
+	if job.activeFloor && chatIsQuiet(job.chatID) {
+		// An admin asked for quiet while a line nobody addressed to the bot was on its way.
+		outcome = chatRunSilence
+	}
 	switch outcome {
 	case chatRunSend:
 		return true
@@ -547,6 +575,9 @@ func chatHandleRunOutcome(ctx context.Context, client *redis.Client, job chatJob
 	case chatRunMalfunction:
 		chatFailedCount.Add(1)
 		chatMaybeSayGated(ctx, client, job, chatSaidMalfunction, "chat_reply_malfunction", chatMalfunctionGate)
+	case chatRunDropped:
+		// The members saw "typing", follow-on talk included: say one line instead of nothing.
+		chatSayCanned(ctx, client, job, "chat_reply_held_back")
 	}
 	return false
 }
@@ -562,6 +593,7 @@ func chatProcessJob(job chatJob) {
 	if !ok {
 		return
 	}
+	defer func() { job.endTyping() }()
 	languageCode, languageOwn, request, memories, ok := chatPrepareJobRequest(ctx, root, client, &job)
 	if !ok {
 		return
@@ -581,7 +613,7 @@ func chatProcessJob(job chatJob) {
 	breaker.clear(job.chatID)
 
 	if answer.Outcome == chatRefused {
-		chatHandleRefusal(ctx, client, job, fields)
+		chatHandleRefusal(ctx, client, job)
 		return
 	}
 	if job.activeFloor && chatIsSilenceReply(answer.Text) {
@@ -615,8 +647,11 @@ func chatFinishSendAndRecord(ctx context.Context, client *redis.Client, job chat
 	}
 	chatAnsweredCount.Add(1)
 	now := time.Now().Unix()
-	member := chatHistoryEntry{Name: job.turn.Name, Text: job.turn.Text, MessageID: job.messageID, At: now}
-	reply := chatHistoryEntry{Text: text, MessageID: sent.MessageId, At: now}
+	member := chatHistoryEntry{
+		UserID: job.userID, Name: job.turn.Name, Text: job.turn.Text, MessageID: job.messageID, Joined: job.joinedIDs,
+		ReplyTo: job.quotedMessageID, At: cmp.Or(job.sentAt, now),
+	}
+	reply := chatHistoryEntry{Text: text, MessageID: sent.MessageId, ReplyTo: job.messageID, At: now}
 	if err := chatRecordExchangeThread(client, job.chatID, job.threadID, member, reply); err != nil {
 		log.WithFields(fields).Debug("[Chat] the exchange could not be recorded")
 	} else if job.pres != nil && job.pres.err == nil && job.pres.settings.ActiveFloor {
@@ -625,6 +660,7 @@ func chatFinishSendAndRecord(ctx context.Context, client *redis.Client, job chat
 			chatResetActiveFloorBurst(ctx, job.chatID, job.threadID)
 		}
 	}
+	chatRememberLine(client, job.chatID, sent, chatOwnLine{UserID: job.userID})
 	log.WithFields(fields).Debugf("[Chat] answered (%d input, %d output tokens)", answer.InputTokens, answer.OutputTokens)
 	if memories {
 		chatMemoryOfferHook(job, text)
@@ -691,6 +727,7 @@ func chatRunPrepareReply(ctx, root context.Context, job chatJob, fields log.Fiel
 		Initial:  text,
 		Texts:    []string{text},
 		Parse:    chatGuardParsePlain(func(a chatAnswer) string { return chatFilterReply(a.Text) }),
+		Salvage:  chatGuardSalvageReply,
 	})
 	switch status {
 	case chatGuardShutdown:
@@ -809,56 +846,6 @@ func chatJobIsStaffGroup(job *chatJob) bool {
 	return *job.staffMemo
 }
 
-// chatAmbientContextTurns returns recent same-thread room chatter when both Owner
-// (conv.Enabled && conv.LogEnabled) and Admin (pres.AmbientContext) settings consent and the
-// chat is not a Staff Group. Entries matching the triggering message, its quoted target, or any
-// turn already in conversation history are deduplicated out. Errors degrade silently to nil.
-// The second result holds the kept entries' message IDs, so the recall query can exclude
-// chunks already shown as ambient lines.
-func chatAmbientContextTurns(ctx context.Context, client *redis.Client, job chatJob, historyIDs map[int64]bool) ([]chatprompt.Turn, map[int64]bool) {
-	if client == nil || chatJobIsStaffGroup(&job) {
-		return nil, nil
-	}
-	conv, err := chatSettingsLookup(ctx, job.chatID)
-	if err != nil || !conv.Enabled || !conv.LogEnabled {
-		return nil, nil
-	}
-	pres, err := presenceSettingsGet(ctx, job.chatID)
-	if err != nil || !pres.AmbientContext {
-		return nil, nil
-	}
-	entries, err := chatLogRecentThread(ctx, client, job.chatID, job.threadID, job.messageID, chatAmbientContextLimit)
-	if err != nil {
-		log.WithField("chat_id", job.chatID).Debugf("[Chat] ambient room context lookup skipped: %s", chatRedisErrClass(err))
-		return nil, nil
-	}
-	if len(entries) == 0 {
-		return nil, nil
-	}
-	turns := make([]chatprompt.Turn, 0, len(entries))
-	ids := make(map[int64]bool, len(entries))
-	for _, entry := range entries {
-		if entry.MessageID == job.messageID || (job.quotedMessageID > 0 && entry.MessageID == job.quotedMessageID) || historyIDs[entry.MessageID] {
-			continue
-		}
-		var text string
-		switch {
-		case entry.Media != "" && entry.Text != "":
-			text = entry.Media + " " + entry.Text
-		case entry.Text != "":
-			text = entry.Text
-		default:
-			text = entry.Media
-		}
-		if text == "" {
-			continue
-		}
-		turns = append(turns, chatprompt.Turn{Name: entry.Name, Text: text})
-		ids[entry.MessageID] = true
-	}
-	return turns, ids
-}
-
 // chatRecordFailure counts one provider failure toward the group on the provider's breaker (an
 // empty answer is not one) and
 // pauses the provider for every group when the error calls for it. Each pause logs one warning
@@ -888,11 +875,12 @@ func chatRecordFailure(job chatJob, err error) {
 }
 
 // StopChat is the conversation pool's shutdown stop: it sets the draining flag (a late message is
-// shed), cancels the root context first (every provider call and send in flight ends at once) and
-// waits at most chatStopWait for the jobs. A reply cut off is lost; nothing needs resuming.
+// shed), cancels the root context first (every provider call and send in flight ends at once), drops what
+// still waits in the intake and waits at most chatStopWait for the jobs. A reply cut off is lost; nothing needs resuming.
 func StopChat() bool {
 	chatDraining.Store(true)
 	chatCancel()
+	chatIntakeDrop()
 	select {
 	case <-chatJobs.idleChan():
 		return true

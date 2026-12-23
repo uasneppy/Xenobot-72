@@ -58,6 +58,12 @@ func (f Folded) HasDisguise() bool { return len(f.disguised) > 0 }
 // Contains reports whether pattern, already folded, occurs in the text over at least one disguised
 // word. An occurrence among plainly written words does not count, and an empty pattern never does.
 func (f Folded) Contains(pattern string) bool {
+	return f.ContainsWhere(pattern, func(string, int, int) bool { return true })
+}
+
+// ContainsWhere is Contains for an occurrence that fits accepts too, asked with the folded text and the
+// byte range of the occurrence in it.
+func (f Folded) ContainsWhere(pattern string, fits func(text string, start, end int) bool) bool {
 	if pattern == "" {
 		return false
 	}
@@ -71,7 +77,7 @@ func (f Folded) Contains(pattern string) bool {
 		for word < len(f.disguised) && f.disguised[word][1] <= start {
 			word++
 		}
-		if word < len(f.disguised) && f.disguised[word][0] < start+len(pattern) {
+		if end := start + len(pattern); word < len(f.disguised) && f.disguised[word][0] < end && fits(f.text, start, end) {
 			return true
 		}
 		from = start + 1
@@ -125,9 +131,9 @@ func isASCII(s string) bool {
 	return true
 }
 
-// invisible reports whether r shows nothing: format and default-ignorable characters (the soft
+// Invisible reports whether r shows nothing: format and default-ignorable characters (the soft
 // hyphen, zero-width characters, variation selectors, fillers) and the blank Braille pattern.
-func invisible(r rune) bool {
+func Invisible(r rune) bool {
 	return r == '\u2800' || unicode.Is(unicode.Cf, r) ||
 		unicode.Is(unicode.Variation_Selector, r) || unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r)
 }
@@ -152,7 +158,7 @@ func wordRune(r rune) bool {
 	if r == '\u02bc' {
 		return false
 	}
-	if unicode.IsMark(r) || unicode.IsNumber(r) || invisible(r) {
+	if unicode.IsMark(r) || unicode.IsNumber(r) || Invisible(r) {
 		return true
 	}
 	_, letter := asLetter(r)
@@ -161,7 +167,7 @@ func wordRune(r rune) bool {
 
 func foldSegment(segment string) string {
 	visible := strings.Map(func(r rune) rune {
-		if invisible(r) {
+		if Invisible(r) {
 			return -1
 		}
 		return r
@@ -193,7 +199,7 @@ func disguisedWord(word string) bool {
 	alphabets, letterSeen, gap := 0, false, false
 	for _, r := range word {
 		switch {
-		case invisible(r):
+		case Invisible(r):
 			gap = letterSeen
 			continue
 		case unicode.IsMark(r):

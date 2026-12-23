@@ -184,7 +184,11 @@ func chatBriefStretch(entries []chatLogEntry, fromID int64) []chatLogEntry {
 
 // chatBriefEntryRunes is what an entry's rendered line costs against the input cap.
 func chatBriefEntryRunes(e chatLogEntry) int {
-	return utf8.RuneCountInString(e.Name) + utf8.RuneCountInString(e.Text) + utf8.RuneCountInString(e.Media) + chatBriefLineOverhead
+	runes := utf8.RuneCountInString(e.Name) + utf8.RuneCountInString(e.Text) + utf8.RuneCountInString(e.Media) + chatBriefLineOverhead
+	if e.Forwarded {
+		runes += utf8.RuneCountInString(chatForwardedMark) + 1
+	}
+	return runes
 }
 
 // chatBriefSelect is the input cap: it keeps the first entry (the message the stretch starts at)
@@ -209,11 +213,14 @@ func chatBriefSelect(entries []chatLogEntry, maxRunes int) (kept []chatLogEntry,
 	return kept, start - 1
 }
 
-// chatBriefLine renders one entry on a single line: the label, a colon, the text, the media tag
-// and an edited mark. The text was cleaned of line breaks when it was logged, so no member can
+// chatBriefLine renders one entry on a single line: the label, a colon, a mark when the message was forwarded,
+// the text, the media tag and an edited mark. The text was cleaned of line breaks when it was logged, so no member can
 // start a line of their own and forge a transcript line.
 func chatBriefLine(e chatLogEntry, labels map[int64]string) string {
-	parts := make([]string, 0, 3)
+	parts := make([]string, 0, 4)
+	if e.Forwarded {
+		parts = append(parts, chatForwardedMark)
+	}
 	if e.Text != "" {
 		parts = append(parts, e.Text)
 	}

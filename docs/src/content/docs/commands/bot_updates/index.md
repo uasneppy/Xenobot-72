@@ -16,13 +16,25 @@ When the bot is added to a group or channel:
 
 1. **Non-supergroup groups**: The bot sends a message asking the group to be converted to a supergroup, then leaves.
 2. **Channels**: The bot leaves immediately (channels are not supported).
-3. **Supergroups**: The bot sends a welcome message and remains in the chat.
+3. **Supergroups**: The bot says, in this order, that it is not an admin yet (when that is so), that it is online, and what protects the group: only the watch for raids until an admin turns on more, or, in a group with earlier settings, how many of the seven protections are on. The **Open in private** button leads an admin to the Protection page of the settings menu; for anyone else it opens nothing.
 
 This handler runs at **group -1** (before all other handlers) to ensure the bot is in a valid chat before any other processing occurs.
 
 ### Admin Cache Auto-Update
 
 When a chat member's admin status changes, this module automatically invalidates and reloads the admin cache for that chat. This ensures permission checks always use fresh data.
+
+### Lost Rights
+
+When somebody takes away the bot's admin role, its right to delete messages or its right to restrict members, the bot says so once and names what stops working, fully or in part. Only features that are switched on in that group are named: captcha, antiflood, blocked words, the Staff Group's blocked sources, locks, the AI spam filter, the newcomer rules, repeated messages, the member requirements, the rules of the Deletion page and the automatic lockdown. The warn limit is not named, because it is on in every group. If none of them needs the right, nothing is sent. In a basic group (not a supergroup) only the admin role counts, because the bot cannot restrict anyone there.
+
+The message goes to the first place that takes it:
+
+1. the group's log channel, if the `automated` category is on;
+2. the group's owner, in private, if they have started the bot;
+3. the group itself.
+
+When the right is back, one line says so in the same way. A group linked to a Staff Group already gets a notice there about a lost admin role or restrict right, so only the right to delete messages is reported here. A bot that left or was removed sends nothing.
 
 ### Anonymous Admin Verification
 

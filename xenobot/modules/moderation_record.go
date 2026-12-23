@@ -39,6 +39,8 @@ type modEntry struct {
 	MessageID    int64
 	SkipLog      bool // the site already posts its own log line
 	Practice     bool // what the AI filter would have done; nothing was
+	// Category and Certainty are what the AI filter thought, empty when no model judged.
+	Category, Certainty string
 	// Evidence is the text of an AI deletion, kept with the record and shown in its log post; the
 	// record's ID, chat and expiry are filled in here.
 	Evidence *modevidence.Evidence
@@ -106,6 +108,27 @@ func takeRuleActed(ctx *ext.Context) bool {
 	return acted
 }
 
+// recordReasonKey holds, in the update's data, the reason a rule wants in the record of the warn it is
+// about to give, where it differs from the one the group reads.
+const recordReasonKey = "modRecordReason"
+
+// markRecordReason sets that reason for the warn that follows and returns the function that removes it.
+func markRecordReason(ctx *ext.Context, reason string) (clear func()) {
+	if ctx.Data == nil {
+		ctx.Data = map[string]any{}
+	}
+	ctx.Data[recordReasonKey] = reason
+	return func() { delete(ctx.Data, recordReasonKey) }
+}
+
+// recordReasonOf is the reason the warn's record gets: the rule's own, else the warn's.
+func recordReasonOf(ctx *ext.Context, reason string) string {
+	if own, ok := ctx.Data[recordReasonKey].(string); ok {
+		return own
+	}
+	return reason
+}
+
 // recordRuleDelete records e as a delete when the rule's only effect was the confirmed delete.
 func recordRuleDelete(b *gotgbot.Bot, e modEntry, deleteOnly bool) {
 	if !deleteOnly {
@@ -154,6 +177,7 @@ func recordModeration(b *gotgbot.Bot, e modEntry) int64 {
 	rec := modrecords.Record{
 		ChatID: e.Chat.Id, TargetID: e.TargetID, TargetIsChat: e.TargetIsChat, ActorKind: e.ActorKind,
 		Action: e.Action, Source: e.Source, Reason: e.Reason, MessageID: e.MessageID, Practice: e.Practice,
+		Category: e.Category, Certainty: e.Certainty,
 	}
 	if e.Actor != nil {
 		rec.ActorID = e.Actor.Id

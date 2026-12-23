@@ -55,9 +55,11 @@ setting up Xenobot-72 in three steps:
 1. **Step 1** — Add Xenobot-72 to a group (deep-link button + "Done").
 2. **Step 2** — Promote Xenobot-72 to admin with recommended permissions
    (instructions + "Done").
-3. **Step 3** — Continue to Help module to explore commands.
+3. **Step 3** — Turn on the protection: a button opens the list of the groups
+   you manage, and a group opens on the settings menu with Protection first.
+   "Continue" leads to the Help module.
 
-The wizard is PM-only and uses English regardless of user language setting.
+The wizard is PM-only and uses your own language.
 
 ## Deep-Link Support in `/start`
 
@@ -68,6 +70,8 @@ as a deep link:
 |--------|---------|----------|
 | `help_` | `start=help_admin` | Opens help for a specific module |
 | `connect_` | `start=connect_-1001234` | Connects user to that group in PM |
+| `settings_` | `start=settings_-1001234` | Opens the group's settings menu, for those who may open it |
+| `protect_` | `start=protect_-1001234` | The same, on the Protection page |
 | `rules_` | `start=rules_-1001234` | Shows the group's rules |
 | `notes_` | `start=notes_-1001234` | Lists all notes in the group (admin-only notes hidden from non-admins) |
 | `note_` | `start=note_-1001234_welcome` | Shows a specific note (respects admin-only flag) |

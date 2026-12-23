@@ -88,10 +88,10 @@ func TestSettingsPhase18InStaffGroup(t *testing.T) {
 	if _, ok := settingsPageButton(t, m.mainKeyboard, settingsPageDeletion); ok {
 		t.Error("the chat is not a Staff Group: its Main still has the Deletion cell")
 	}
-	// Every page except the 9 hidden in a Staff Group (Deletion, Messages, Escalation, Manual defaults,
+	// Every page except the 10 hidden in a Staff Group (Deletion, Messages, Escalation, Manual defaults,
 	// Reason shortcuts, Advanced, Copy, Backup, Presence), plus Blocked sources, which exists only in a Staff Group.
-	if got := len(settingsMainLines(m.mainText)); got != len(settingsMainTitleKeys)-8 {
-		t.Errorf("a Staff Group's Main has %d state lines, want %d (every page except the 9 hidden in Staff Groups, plus Blocked sources)", got, len(settingsMainTitleKeys)-8)
+	if got := len(settingsMainLines(m.mainText)); got != len(settingsMainTitleKeys)-9 {
+		t.Errorf("a Staff Group's Main has %d state lines, want %d (every page except the 10 hidden in Staff Groups, plus Blocked sources)", got, len(settingsMainTitleKeys)-9)
 	}
 	for _, key := range []string{
 		"settings_page_warns", "settings_page_locks", "settings_page_switches",
@@ -165,8 +165,8 @@ func TestSettingsPhase18Codes(t *testing.T) {
 				t.Errorf("Phase 18 page %q is not registered", key)
 			}
 		}
-		// All 35 registered settings pages (through Phase 54 Newcomers page "nc"), and no other.
-		want := []string{"s", "v", "l", "c", "f", "q", "n", "j", "k", "rs", "b", "i", "w", "g", "r", "e", "x", "h", "m", "av", "cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "a", "lb", "kb", "sp", "nc"}
+		// All 36 registered settings pages (through the Protection page "gd"), and no other.
+		want := []string{"s", "v", "l", "c", "f", "q", "n", "j", "k", "rs", "b", "i", "w", "g", "r", "e", "x", "h", "m", "av", "cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "a", "lb", "kb", "sp", "nc", "gd"}
 		if got := slices.Sorted(maps.Keys(seen)); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
 			t.Errorf("registered pages = %v, want %v", got, slices.Sorted(slices.Values(want)))
 		}

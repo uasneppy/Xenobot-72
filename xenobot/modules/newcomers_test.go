@@ -198,7 +198,7 @@ func TestNewcomerAlbumAndLateRemoval(t *testing.T) {
 	earlier := env.msgID
 	burst := env.message(user, "two")
 	env.see(burst)
-	if err := floodDelete(env.bot, burst, burst.EffectiveMessage, earlier); err != nil {
+	if err := floodDelete(env.bot, burst, burst.EffectiveMessage, earlier).err; err != nil {
 		t.Fatal(err)
 	}
 	if got := env.clean(user); got != 0 {

@@ -50,6 +50,33 @@ func TestAIForget(t *testing.T) {
 		return target
 	}
 
+	t.Run("the follow-up made from the message goes too, also when nothing else is left of it", func(t *testing.T) {
+		env := newFollowupEnv(t)
+		alice := env.member("Alice")
+		followupSeed(t, env, alice.Id, 777, "2026-11-30")
+		followupSeed(t, env, alice.Id, 778, "2026-12-02")
+		target := env.message(alice, "tomorrow I have an exam")
+		target.MessageId = 777
+		env.deliver(cmdMsg(env.chatEnv, alice, target))
+		if sends := env.sends(); len(sends) != 1 || sends[0] != chatCanned(t, "chat_aiforget_done") {
+			t.Errorf("answers = %q, want chat_aiforget_done", sends)
+		}
+		if rows := chatFollowupRows(t, env.chatID); len(rows) != 1 || rows[0].MessageID != 778 {
+			t.Errorf("follow-ups left = %+v, want the one of the other message", rows)
+		}
+	})
+	t.Run("a follow-up that cannot be deleted is no success", func(t *testing.T) {
+		env := newChatEnv(t)
+		alice := env.member("Alice")
+		target := seedAll(t, env, 505, alice.Id, "Alice", "an exam", 0)
+		chatSwap(t, &chatFollowupsDeleteMessage, func(context.Context, int64, int64) (int64, error) {
+			return 0, errors.New("db down")
+		})
+		env.deliver(cmdMsg(env, alice, target))
+		if sends := env.sends(); len(sends) != 1 || sends[0] != chatCanned(t, "chat_aiforget_failed") {
+			t.Errorf("answers = %q, want chat_aiforget_failed", sends)
+		}
+	})
 	t.Run("author removes log entry, transcript line in topic 5, topic summary and sets tombstone", func(t *testing.T) {
 		env := newChatEnv(t)
 		alice := env.member("Alice")

@@ -54,6 +54,9 @@ type chatRequest struct {
 	// Background is the cacheable context block that precedes the user turn (the group's lore today); empty
 	// sends none. Every retry that copies the request keeps it as it is.
 	Background string
+	// NumberedNames is the plain name behind each name the request numbers; chatConverse writes the plain one into
+	// the answer. No provider gets it. A lane whose answer is JSON does that itself, once it is parsed.
+	NumberedNames map[string]string
 }
 
 // maxTokens is the request's output cap.
@@ -274,20 +277,20 @@ func chatLanguageName(ctx context.Context, chatID int64) (code, name string) {
 // chatBuildRequest reads what a turn needs about its group (language, date, voice) and assembles the
 // request with chatreply.Assemble, which decides what goes where: the three strings and any validated
 // binary attachments. No user ID, username or chat ID is in any of them.
-func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambient, history []chatprompt.Turn, media chatDownloadedMedia) chatRequest {
+func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, history []chatprompt.Turn, media chatDownloadedMedia) chatRequest {
 	code, language := chatLanguageName(ctx, job.chatID)
-	date := time.Now().In(chatClock(ctx, job.chatID)).Format("2006-01-02")
+	now := time.Now().In(chatClock(ctx, job.chatID))
 	voice := chatVoiceOfJob(ctx, job)
 	trust := chatprompt.TrustUntrusted
 	if job.speakerTrusted {
 		trust = chatprompt.TrustTrusted
 	}
 	conversation := chatreply.Conversation{
-		Code: code, Language: language, Date: date, BotUsername: botUsername, Title: job.chatTitle,
+		Code: code, Language: language, Date: now.Format("2006-01-02"), Now: now, BotUsername: botUsername, Title: job.chatTitle,
 		Tone: voice.Tone, Card: voice.Card, Style: voice.ReplyStyle, Trust: trust,
 		Summary: job.summary, Lore: job.lore, LorebookAlways: job.lorebookAlways,
 		MemoryNotes: job.memoryNotes, RecallChunks: job.recallChunks, KnowledgeChunks: job.kbChunks,
-		LorebookHits: job.lorebookHits, Ambient: ambient, History: history, Quoted: job.quoted, Message: job.turn,
+		LorebookHits: job.lorebookHits, History: history, Quoted: job.quoted, Message: job.turn,
 		Files: media.Files, ActiveFloor: job.activeFloor, MediaNotes: media.mediaNotes(job.audioSeen),
 	}
 	if len(media.Attachments) > 0 {
@@ -296,7 +299,7 @@ func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambi
 	prompt := chatreply.Assemble(conversation)
 	return chatRequest{
 		Static: prompt.Static, Dynamic: prompt.Dynamic, User: prompt.User, UserNoMedia: prompt.UserNoMedia,
-		Background: prompt.Background, Attachments: media.Attachments,
+		Background: prompt.Background, Attachments: media.Attachments, NumberedNames: job.numberedNames,
 	}
 }
 

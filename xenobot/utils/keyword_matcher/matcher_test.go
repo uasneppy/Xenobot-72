@@ -1,6 +1,7 @@
 package keyword_matcher
 
 import (
+	"slices"
 	"testing"
 )
 
@@ -144,5 +145,25 @@ func TestSpecialCharacterPatterns(t *testing.T) {
 				t.Fatalf("FirstMatch(%q) with pattern %q matched = %v, want %v", tc.text, tc.pattern, got, tc.want)
 			}
 		})
+	}
+}
+
+// TestMatches: every pattern that occurs is reported once, one inside another included, and FirstMatch is
+// the first of them.
+func TestMatches(t *testing.T) {
+	t.Parallel()
+
+	km := newKeywordMatcher([]string{"bot", "robot", "spam", "ghost"})
+	text := "A ROBOT, a bot and more SPAM, a robot"
+	got := km.Matches(text)
+	slices.Sort(got)
+	if want := []string{"bot", "robot", "spam"}; !slices.Equal(got, want) {
+		t.Errorf("Matches() = %q, want %q", got, want)
+	}
+	if first, ok := km.FirstMatch(text); !ok || first != km.Matches(text)[0] {
+		t.Errorf("FirstMatch() = %q, %v, want %q", first, ok, km.Matches(text)[0])
+	}
+	if got := newKeywordMatcher(nil).Matches(text); len(got) != 0 {
+		t.Errorf("Matches() with no patterns = %q, want none", got)
 	}
 }

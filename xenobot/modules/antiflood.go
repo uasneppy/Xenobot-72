@@ -47,19 +47,37 @@ type floodKey struct {
 // its messages are counted one at a time, while chats on different locks never wait on each other.
 const floodChatStripes = 64
 
+// Antiflood counts a member's messages in two ways, both under the one limit N of /setflood:
+// more than N in a row that all lie within floodRowWindow, and more than floodBusyFactor times N
+// within floodBusyWindow, whoever else writes in between. The windows are in seconds of the time
+// Telegram says a message was sent, so a backlog handled in one go is no flood.
+const (
+	floodRowWindow = 60
+	// floodBusyWindow and floodBusyFactor were chosen by the author, not measured.
+	floodBusyWindow = 20
+	floodBusyFactor = 2
+)
+
 type antifloodStruct struct {
 	moduleStruct
+	// syncHelperMap holds the messages in a row, and each chat's latest sender (floodChatKey);
+	// busyCounters holds each member's messages of the last floodBusyWindow, which other people's
+	// messages leave alone.
 	syncHelperMap       sync.Map
+	busyCounters        sync.Map
 	adminCheckSemaphore chan struct{}
 	// chatLocks makes a sender change and the count that follows it one step per chat. The zero
 	// value is ready to use.
 	chatLocks [floodChatStripes]sync.Mutex
 }
 
+// floodControl is one counter: the counted messages, their IDs and, at the same index, the times
+// they were sent. lastActivity is the bot's own clock, for the cleaner.
 type floodControl struct {
 	userId       int64
 	messageCount int
 	messageIDs   []int64
+	sentAt       []int64
 	lastActivity int64
 }
 
@@ -83,18 +101,20 @@ func init() {
 }
 
 func (a *antifloodStruct) cleanupOnce(now int64) {
-	a.syncHelperMap.Range(func(key, value any) bool {
-		// States are *floodControl so CompareAndDelete compares pointers:
-		// values hold slices and are not comparable.
-		floodData, ok := value.(*floodControl)
-		if !ok || floodData == nil || now-floodData.lastActivity <= 600 {
+	for _, counters := range []*sync.Map{&a.syncHelperMap, &a.busyCounters} {
+		counters.Range(func(key, value any) bool {
+			// States are *floodControl so CompareAndDelete compares pointers:
+			// values hold slices and are not comparable.
+			floodData, ok := value.(*floodControl)
+			if !ok || floodData == nil || now-floodData.lastActivity <= 600 {
+				return true
+			}
+			// Delete only if still stale: a concurrent updateFlood CAS-stores a fresh
+			// value and CompareAndDelete fails, keeping the new burst intact.
+			counters.CompareAndDelete(key, value)
 			return true
-		}
-		// Delete only if still stale: a concurrent updateFlood CAS-stores a fresh
-		// value and CompareAndDelete fails, keeping the new burst intact.
-		a.syncHelperMap.CompareAndDelete(key, value)
-		return true
-	})
+		})
+	}
 }
 
 func (a *antifloodStruct) cleanupLoop(ctx context.Context) {
@@ -194,8 +214,8 @@ func (a *antifloodStruct) floodChatLock(chatId int64) *sync.Mutex {
 }
 
 // noteFloodSender records userId as the sender of the chat's latest message and, when the message
-// before it came from someone else, drops that sender's counter: the flood limit is on messages in a
-// row, so a message from anyone else starts a member's count over (review B3). checkFlood calls it
+// before it came from someone else, drops that sender's run: a message from anyone else starts a
+// member's messages in a row over (review B3). checkFlood calls it
 // for every message of a chat with antiflood on that is not counted, and countFloodMessage for the
 // ones that are. The entry is a *floodControl that holds only the sender and the time, so the
 // cleaner forgets it like a counter once the chat has been quiet for 10 minutes, and no counter of
@@ -225,98 +245,124 @@ func (a *antifloodStruct) noteFloodSenderLocked(chatId, userId int64) {
 	}
 }
 
-// countFloodMessage notes userId as the chat's latest sender and counts the message as one step
-// under the chat's lock, so messages of one chat that are handled at the same time are counted in
-// one order: a member's counter is dropped only by a message that is counted or noted between two
-// of their own.
-func (a *antifloodStruct) countFloodMessage(chatId, userId, msgId int64, floodSettings *db.AntifloodSettings) (shouldPunish bool, floodCrc floodControl) {
+// countFloodMessage notes userId as the chat's latest sender and counts the message, sent at the
+// unix second sent, both ways as one step under the chat's lock, so messages of one chat that are
+// handled at the same time are counted in one order: a member's run is dropped only by a message
+// that is counted or noted between two of their own. floodCrc is the count that tripped, with the
+// messages that made it trip (the run when both trip at once), else the run so far. A trip clears
+// both counts, so one burst is punished once.
+func (a *antifloodStruct) countFloodMessage(chatId, userId, msgId, sent int64, floodSettings *db.AntifloodSettings) (shouldPunish bool, floodCrc floodControl) {
 	mu := a.floodChatLock(chatId)
 	mu.Lock()
 	defer mu.Unlock()
 	a.noteFloodSenderLocked(chatId, userId)
-	return a.updateFloodWithSettings(chatId, userId, msgId, floodSettings)
+	key := floodKey{chatId: chatId, userId: userId}
+	inRow, run := a.updateFloodWithSettings(chatId, userId, msgId, sent, floodSettings)
+	if floodSettings.Limit == 0 {
+		return false, run
+	}
+	busyLimit := floodBusyFactor * min(floodSettings.Limit, models.FloodLimitMax)
+	busy, storm := addFloodMessage(&a.busyCounters, key, msgId, sent, busyLimit, busyLimit+floodSpareIDs, floodBusyWindow)
+	switch {
+	case inRow:
+		a.busyCounters.Delete(key)
+		return true, run
+	case busy:
+		a.syncHelperMap.Delete(key)
+		return true, storm
+	}
+	return false, run
 }
 
 func (a *antifloodStruct) updateFlood(chatId, userId, msgId int64) (shouldPunish bool, floodCrc floodControl, floodSettings *db.AntifloodSettings) {
 	floodSettings = antiflood.GetFlood(chatId)
-	shouldPunish, floodCrc = a.updateFloodWithSettings(chatId, userId, msgId, floodSettings)
+	shouldPunish, floodCrc = a.updateFloodWithSettings(chatId, userId, msgId, time.Now().Unix(), floodSettings)
 	return
 }
 
-// floodTrackedIDs is how many message IDs the flood counter keeps for one member: the limit plus 5,
+// floodSpareIDs is how many message IDs a counter keeps beyond its limit.
+const floodSpareIDs = 5
+
+// floodTrackedIDs is how many message IDs the count in a row keeps for one member: the limit plus 5,
 // with the limit read as at most models.FloodLimitMax and at least 0. The stored limit never sizes
 // memory on its own: a row written before the backup import clamped the limit can hold any number.
 func floodTrackedIDs(limit int) int {
-	return min(max(limit, 0), models.FloodLimitMax) + 5
+	return min(max(limit, 0), models.FloodLimitMax) + floodSpareIDs
 }
 
-// updateFloodWithSettings is updateFlood with the settings row already in hand,
-// so callers that loaded it (checkFlood) do not read the cache a second time.
-func (a *antifloodStruct) updateFloodWithSettings(chatId, userId, msgId int64, floodSettings *db.AntifloodSettings) (shouldPunish bool, floodCrc floodControl) {
-	if floodSettings.Limit != 0 {
-		currentTime := time.Now().Unix()
-		key := floodKey{chatId: chatId, userId: userId}
-		tracked := floodTrackedIDs(floodSettings.Limit)
+// updateFloodWithSettings counts the message in the member's run: more than the limit in a row within
+// floodRowWindow is a flood. The caller has the settings row already, so it is not read twice.
+func (a *antifloodStruct) updateFloodWithSettings(chatId, userId, msgId, sent int64, floodSettings *db.AntifloodSettings) (shouldPunish bool, floodCrc floodControl) {
+	if floodSettings.Limit == 0 {
+		return false, floodControl{}
+	}
+	key := floodKey{chatId: chatId, userId: userId}
+	return addFloodMessage(&a.syncHelperMap, key, msgId, sent, floodSettings.Limit, floodTrackedIDs(floodSettings.Limit), floodRowWindow)
+}
 
-		// Lock-free RMW on *floodControl (pointers are comparable for CAS; the
-		// old floodMu protocol let the cleaner mint a second mutex → lost counts).
-		for {
-			var cur floodControl
-			old, loaded := a.syncHelperMap.Load(key)
-			if loaded && old != nil {
-				// Keep loaded set for an idle pointer. It stays in the map until the
-				// 10-minute cleaner, so treating it as absent makes LoadOrStore fail
-				// and this loop never returns. CompareAndSwap replaces it instead.
-				if prev, ok := old.(*floodControl); ok && prev != nil && currentTime-prev.lastActivity <= 60 {
-					cur = *prev
-				}
-			}
-			if cur.userId == 0 {
-				cur.userId = userId
-				cur.messageCount = 0
-				cur.messageIDs = make([]int64, 0, tracked)
-			} else {
-				next := make([]int64, len(cur.messageIDs), cap(cur.messageIDs))
-				copy(next, cur.messageIDs)
-				cur.messageIDs = next
-			}
-			cur.messageCount++
-			cur.lastActivity = currentTime
-			cur.messageIDs = append(cur.messageIDs, msgId)
-			if len(cur.messageIDs) > tracked {
-				cur.messageIDs = cur.messageIDs[len(cur.messageIDs)-tracked:]
-			}
-			next := cur
-			punish := false
-			if cur.messageCount > floodSettings.Limit {
-				// Reset the stored counter but hand the burst to the caller: it
-				// bulk-deletes the tracked IDs (the old reset returned an empty
-				// list, deleting nothing).
-				next = floodControl{lastActivity: currentTime, messageIDs: make([]int64, 0)}
-				punish = true
-			}
-			stored := &floodControl{
-				userId:       next.userId,
-				messageCount: next.messageCount,
-				messageIDs:   next.messageIDs,
-				lastActivity: next.lastActivity,
-			}
-			var swapped bool
-			if !loaded {
-				_, swapped = a.syncHelperMap.LoadOrStore(key, stored)
-				swapped = !swapped
-			} else {
-				swapped = a.syncHelperMap.CompareAndSwap(key, old, stored)
-			}
-			if swapped {
-				shouldPunish = punish
-				floodCrc = cur
-				break
-			}
+// addFloodMessage adds one message to key's counter in counters and reports whether more than limit
+// messages now lie within window seconds, the newest and the oldest included. It returns the counter
+// with that message; a trip stores an empty one and hands the burst to the caller, which deletes the
+// tracked IDs.
+func addFloodMessage(counters *sync.Map, key floodKey, msgId, sent int64, limit, tracked int, window int64) (bool, floodControl) {
+	// Lock-free RMW on *floodControl (pointers are comparable for CAS; the
+	// old floodMu protocol let the cleaner mint a second mutex → lost counts).
+	for {
+		var prev floodControl
+		old, loaded := counters.Load(key)
+		if state, ok := old.(*floodControl); ok && state != nil {
+			prev = *state
+		}
+		cur := prev.withFloodMessage(key.userId, msgId, sent, tracked, window)
+		stored := &cur
+		punish := cur.messageCount > limit
+		if punish {
+			stored = &floodControl{lastActivity: cur.lastActivity, messageIDs: make([]int64, 0)}
+		}
+		var swapped bool
+		if loaded {
+			swapped = counters.CompareAndSwap(key, old, stored)
+		} else {
+			_, taken := counters.LoadOrStore(key, stored)
+			swapped = !taken
+		}
+		if swapped {
+			return punish, cur
 		}
 	}
+}
 
-	return
+// withFloodMessage is a copy of the counter without the messages that lie more than window seconds
+// from the newest one, and with the new message. Updates can be handled out of order, so the newest is
+// not always the one being added.
+func (f floodControl) withFloodMessage(userId, msgId, sent int64, tracked int, window int64) floodControl {
+	next := floodControl{
+		userId:       userId,
+		messageIDs:   make([]int64, 0, len(f.sentAt)+1),
+		sentAt:       make([]int64, 0, len(f.sentAt)+1),
+		lastActivity: time.Now().Unix(),
+	}
+	newest := sent
+	for _, at := range f.sentAt {
+		newest = max(newest, at)
+	}
+	for i, at := range f.sentAt {
+		if newest-at <= window {
+			next.messageIDs, next.sentAt = append(next.messageIDs, f.messageIDs[i]), append(next.sentAt, at)
+		}
+	}
+	if len(next.sentAt) > 0 {
+		next.messageCount = f.messageCount - (len(f.sentAt) - len(next.sentAt))
+	}
+	if newest-sent > window {
+		return next
+	}
+	next.messageCount++
+	next.messageIDs, next.sentAt = append(next.messageIDs, msgId), append(next.sentAt, sent)
+	if extra := len(next.sentAt) - tracked; extra > 0 {
+		next.messageIDs, next.sentAt = next.messageIDs[extra:], next.sentAt[extra:]
+	}
+	return next
 }
 
 func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
@@ -353,10 +399,10 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.ContinueGroups
 	}
 
-	// The limit is on messages in a row: the sender is noted for an exempt or approved sender too,
-	// so an admin's reply starts a member's count over. It is noted after the lookups, in one step
-	// with the count (countFloodMessage), so the two stay in step however long a lookup takes and
-	// however many of the chat's messages are handled at once.
+	// The sender is noted for an exempt or approved sender too, so an admin's reply starts a member's
+	// run over. It is noted after the lookups, in one step with the count (countFloodMessage), so the
+	// two stay in step however long a lookup takes and however many of the chat's messages are
+	// handled at once.
 	if antifloodModule.userIsFloodExempt(b, chatId, userId) {
 		antifloodModule.noteFloodSender(chatId, userId)
 		return ext.ContinueGroups
@@ -367,7 +413,7 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.ContinueGroups
 	}
 
-	flooded, floodCrc := antifloodModule.countFloodMessage(chatId, userId, msg.MessageId, flood)
+	flooded, floodCrc := antifloodModule.countFloodMessage(chatId, userId, msg.MessageId, msg.Date, flood)
 	if !flooded {
 		return ext.ContinueGroups
 	}
@@ -389,22 +435,27 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 	markUpdateModerated(ctx)
 	if flood.DeleteAntifloodMessage {
 		var firstError error
-		var errorMu sync.Mutex
+		var gone []int64
+		var resultMu sync.Mutex
 
-		recordError := func(err error, msgId int64) {
-			if err != nil {
-				log.Errorf("Failed to delete flood message %d: %v", msgId, err)
-				errorMu.Lock()
-				if firstError == nil {
-					firstError = err
-				}
-				errorMu.Unlock()
+		remove := func(msgId int64) {
+			removed := floodDelete(b, ctx, msg, msgId)
+			if removed.err != nil {
+				log.Errorf("Failed to delete flood message %d: %v", msgId, removed.err)
+			}
+			resultMu.Lock()
+			defer resultMu.Unlock()
+			if firstError == nil {
+				firstError = removed.err
+			}
+			if removed.gone {
+				gone = append(gone, msgId)
 			}
 		}
 
 		if len(floodCrc.messageIDs) <= 3 {
 			for _, i := range floodCrc.messageIDs {
-				recordError(floodDelete(b, ctx, msg, i), i)
+				remove(i)
 			}
 		} else {
 			sem := make(chan struct{}, maxConcurrentMsgDeletions)
@@ -419,12 +470,15 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 					defer func() { <-sem }()
 					defer error_handling.RecoverFromPanic("floodMsgDelete", "antiflood")
 
-					recordError(floodDelete(b, ctx, msg, messageId), messageId)
+					remove(messageId)
 				}(msgId)
 			}
 
 			wg.Wait()
 		}
+		// The burst's earlier messages were logged when they arrived. Deferred: the clean-up can take seconds,
+		// and the punishment does not wait for it.
+		defer chatForgetModerated(chatId, gone...)
 
 		if firstError != nil {
 			log.Warnf("[Antiflood] Some flood messages could not be deleted (may be too old): %v", firstError)
@@ -933,18 +987,17 @@ func LoadAntiflood(dispatcher *ext.Dispatcher) {
 }
 
 // floodDelete deletes one message of a flood burst: msg, which made it, or an earlier one. An album,
-// of which the counter holds the first item only, goes whole.
-func floodDelete(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message, messageID int64) error {
+// of which the counter holds the first item only, goes whole. Only an earlier one is called gone: the
+// update marked msg as going, so nothing has kept it.
+func floodDelete(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message, messageID int64) modRemoval {
 	if messageID == msg.MessageId {
 		_, err := modDeleteItem(b, ctx, msg)
-		return err
+		return modRemoval{err: err}
 	}
+	// An earlier message of the burst had passed: it no longer counts toward the sender's trust.
 	chatID := msg.Chat.Id
-	if sender := msg.GetSender(); sender != nil {
-		newcomerUnclean(chatID, sender.Id(), messageID) // an earlier message of the burst had passed
-	}
-	it := modItem{chatID: chatID, msgID: messageID, group: modAlbumOf(chatID, messageID)}
-	return modRemove(b, it, modDeleteSingle(b, chatID, messageID), nil).err
+	it := modItem{chatID: chatID, msgID: messageID, senderID: messageSenderID(msg), group: modAlbumOf(chatID, messageID)}
+	return modRemoveModerated(b, it, modDeleteSingle(b, chatID, messageID))
 }
 
 // antifloodAlbumWindow is how long the later items of one album are recognised as part of it,

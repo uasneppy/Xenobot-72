@@ -374,7 +374,7 @@ func TestShowsUpBanter(t *testing.T) {
 		alice := env.member("Alice")
 		msg := env.replyWith(alice, showsUpBanterSticker)
 		// The request today's code builds for this message: a job with no presence read of its own.
-		want := chatBuildRequest(context.Background(), chatJobOf(env.bot, msg, alice.Id, "anthropic"), env.bot.Username, nil, nil, chatDownloadedMedia{})
+		want := chatBuildRequest(context.Background(), chatJobOf(env.bot, msg, alice.Id, "anthropic"), env.bot.Username, nil, chatDownloadedMedia{})
 		env.reads.Store(0)
 		env.deliver(msg)
 		// One presence read, as before the branch existed: the branch makes it and the reply's voice reuses it.

@@ -165,11 +165,13 @@ func TestSettingsTracer(t *testing.T) {
 		// The administrator is not the creator, so the owner-only Access page is not drawn.
 		var pages []settingsPage
 		for _, page := range settingsPagesInOrder() {
-			// The Blocked sources page is hidden in this chat, which is not a Staff Group.
-			if !page.OwnerOnly && !page.OffMain && (page.Hidden == nil || !page.Hidden(&env.chat)) {
+			// The Blocked sources page is hidden in this chat, which is not a Staff Group; Protection has a
+			// row of its own above the grid (TestSettingsProtectionOpens).
+			if !page.OwnerOnly && !page.OffMain && !page.First && (page.Hidden == nil || !page.Hidden(&env.chat)) {
 				pages = append(pages, page)
 			}
 		}
+		keyboard = keyboard[1:]
 		gridRows := (len(pages) + 1) / 2
 		if len(keyboard) != gridRows+1 {
 			t.Fatalf("Main keyboard has %d rows, want %d grid rows (two pages each) and the Close row", len(keyboard), gridRows)

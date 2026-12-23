@@ -392,9 +392,14 @@ func reportRedraw(ctx context.Context, b *gotgbot.Bot, chat *gotgbot.Chat, tr *i
 		if text == drawn {
 			return false
 		}
+		keyboard := reportCardKeyboard(tr, chat, r.ID, r.MessageID, closed)
+		if r.Did(reportActBan) {
+			if row := wipeRow(tr, chat.Id, r.TargetID, false); row != nil {
+				keyboard.InlineKeyboard = append(keyboard.InlineKeyboard, row)
+			}
+		}
 		_, _, err = b.EditMessageTextWithContext(ctx, &gotgbot.EditMessageTextOpts{
-			ChatId: chat.Id, MessageId: r.CardMessageID, Text: text, ParseMode: formatting.HTML,
-			ReplyMarkup: reportCardKeyboard(tr, chat, r.ID, r.MessageID, closed),
+			ChatId: chat.Id, MessageId: r.CardMessageID, Text: text, ParseMode: formatting.HTML, ReplyMarkup: keyboard,
 		})
 		if err != nil {
 			if isCardGone(err) {
@@ -455,6 +460,7 @@ type cardPress struct {
 	chat      *gotgbot.Chat
 	presser   *gotgbot.User
 	anonymous bool
+	canDelete bool // the presser holds the right to delete messages
 	action    string
 	report    reportcards.Report
 	failKey   string // what to answer when the action did not happen, when not the usual line
@@ -523,16 +529,14 @@ func (p *cardPress) presserRefusal() string {
 	if err != nil {
 		return "common_member_check_failed"
 	}
-	p.anonymous = member.IsAnonymous
-	creator := member.Status == gotgbot.ChatMemberStatusCreator
-	admin := creator || member.Status == gotgbot.ChatMemberStatusAdministrator
+	p.anonymous, p.canDelete = member.IsAnonymous, memberMayDelete(member)
 	switch p.action {
 	case reportActHistory, reportActResolved:
-		if !admin {
+		if member.Status != gotgbot.ChatMemberStatusCreator && member.Status != gotgbot.ChatMemberStatusAdministrator {
 			return "chat_status_user_admin_button_error"
 		}
 	case reportActDelete:
-		if !creator && (!admin || !member.CanDeleteMessages) {
+		if !p.canDelete {
 			return "chat_status_delete_button_error"
 		}
 	default:
@@ -643,24 +647,18 @@ func (p *cardPress) perform() bool {
 		return p.warn()
 	case reportActKick:
 		if err = kickMember(p.b, p.chat.Id, target); err == nil {
-			p.record(modEntry{Action: modrecords.ActionKick})
+			p.record(modEntry{Action: modrecords.ActionKick, MessageID: p.removeAfter()})
 		}
 	case reportActBan:
 		if _, err = p.chat.BanMember(p.b, target, nil); err == nil {
-			p.record(modEntry{Action: modrecords.ActionBan})
+			p.record(modEntry{Action: modrecords.ActionBan, MessageID: p.removeAfter()})
 		}
 	case reportActDelete:
-		item := modItem{chatID: p.chat.Id, msgID: p.report.MessageID, group: modAlbumOf(p.chat.Id, p.report.MessageID)}
-		removed := modRemoveModerated(p.b, item, modDeleteSingle(p.b, p.chat.Id, p.report.MessageID))
+		removed := reportRemove(p.b, p.chat.Id, target, p.report.MessageID)
 		if removed.err == nil && !removed.confirmed {
 			// Already gone, or too old: nothing was deleted, so no line says who did.
 			p.failKey = "reports_not_deleted"
 			return false
-		}
-		if removed.confirmed {
-			// A late removal: the Message log and recall must not keep the message.
-			chatForgetModerated(p.chat.Id, p.report.MessageID)
-			newcomerUnclean(p.chat.Id, target, p.report.MessageID)
 		}
 		if err = removed.err; err == nil && removed.first {
 			p.record(modEntry{Action: modrecords.ActionDelete, MessageID: p.report.MessageID})
@@ -671,6 +669,33 @@ func (p *cardPress) perform() bool {
 		return false
 	}
 	return true
+}
+
+// reportRemove deletes a reported message with its album and, once it is gone, takes it out of what the AI keeps.
+func reportRemove(b *gotgbot.Bot, chatID, targetID, messageID int64) modRemoval {
+	item := modItem{chatID: chatID, msgID: messageID, senderID: targetID, group: modAlbumOf(chatID, messageID)}
+	removed := modRemoveModerated(b, item, modDeleteSingle(b, chatID, messageID))
+	if removed.gone {
+		chatForgetModerated(chatID, messageID)
+	}
+	return removed
+}
+
+// removeAfter deletes the reported message once its sender is kicked or banned, when both the presser
+// and the bot may delete messages. It returns the message's ID, 0 when it was not deleted: the
+// punishment stands either way.
+func (p *cardPress) removeAfter() int64 {
+	if !p.canDelete || !chat_status.CanBotDelete(p.b, p.ctx, p.chat) {
+		return 0
+	}
+	removed := reportRemove(p.b, p.chat.Id, p.report.TargetID, p.report.MessageID)
+	if removed.err != nil {
+		log.WithField("chat_id", p.chat.Id).Warnf("[Reports] the message of report %d was not deleted: %s", p.report.ID, forwardBlockErrClass(removed.err))
+	}
+	if !removed.confirmed {
+		return 0
+	}
+	return p.report.MessageID
 }
 
 // record stores what a button did, as the presser's action.

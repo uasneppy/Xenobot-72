@@ -19,6 +19,7 @@ import (
 	db_filters "github.com/uasneppy/Xenobot-72/xenobot/db/filters"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/content"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/wordmatch"
 )
 
 // settingsListDoorWait opens the Blacklist page of chat in a private menu of user and presses Add, so user has a wait
@@ -252,7 +253,9 @@ func settingsListDoorRecovery(t *testing.T, env *settingsListEnv) {
 		chat := settingsListDoorChat(env)
 		settingsListDoorWait(env, chat, owner)
 		add := blacklistWrites.Add
-		blacklistWrites.Add = func(context.Context, int64, string, string, int) error { return errors.New("the database is down") }
+		blacklistWrites.Add = func(context.Context, int64, wordmatch.Entry, string, int) error {
+			return errors.New("the database is down")
+		}
 		t.Cleanup(func() { blacklistWrites.Add = add })
 		before := settingsEditSentCount(env.settingsEnv, owner)
 
@@ -271,11 +274,11 @@ func settingsListDoorRecovery(t *testing.T, env *settingsListEnv) {
 		chat := settingsListDoorChat(env)
 		settingsListDoorWait(env, chat, owner)
 		add := blacklistWrites.Add
-		blacklistWrites.Add = func(ctx context.Context, chatID int64, word, action string, secs int) error {
-			if word == "bad" {
+		blacklistWrites.Add = func(ctx context.Context, chatID int64, entry wordmatch.Entry, action string, secs int) error {
+			if entry.Word == "bad" {
 				return errors.New("the database is down")
 			}
-			return add(ctx, chatID, word, action, secs)
+			return add(ctx, chatID, entry, action, secs)
 		}
 		t.Cleanup(func() { blacklistWrites.Add = add })
 		before := settingsEditSentCount(env.settingsEnv, owner)

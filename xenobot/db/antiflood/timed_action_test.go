@@ -132,10 +132,10 @@ func TestSetFloodActionDuration(t *testing.T) {
 			t.Fatalf("updated_at moved from %v to %v, want no write", before.UpdatedAt, after.UpdatedAt)
 		}
 
-		// The default mute with no row is a no-op too, as SetFloodMode has always been.
+		// The default, a mute of one hour, with no row is a no-op too.
 		muteChat := fresh(t)
-		if err := SetFloodActionContext(ctx, muteChat, "mute", 0); err != nil {
-			t.Fatalf("SetFloodActionContext(mute, 0) error = %v", err)
+		if err := SetFloodActionContext(ctx, muteChat, "tmute", 3600); err != nil {
+			t.Fatalf("SetFloodActionContext(tmute, 3600) error = %v", err)
 		}
 		if row, ok := floodTimedRow(t, muteChat); ok {
 			t.Fatalf("a default mute write created %+v, want no row", row)

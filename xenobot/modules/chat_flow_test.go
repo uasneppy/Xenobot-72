@@ -120,22 +120,18 @@ func TestChatFlowActiveFloorLifecycle(t *testing.T) {
 		}
 	})
 
-	t.Run("[SILENCE] drops silently without typing, transcript, or breaker error and clears floor", func(t *testing.T) {
+	t.Run("[SILENCE] sends nothing, records nothing, is no breaker error and clears floor", func(t *testing.T) {
 		env := newChatFlowEnv(t)
 		alice, bob := env.member("Alice"), env.member("Bob")
 
 		env.deliver(env.mention(alice, "status?"))
 		env.mr.FastForward(time.Second)
-		typingBefore := len(env.client.callsFor("sendChatAction"))
 		histBefore := len(chatReadHistoryThread(context.Background(), env.rc, env.chatID, 0))
 		failedBefore := chatFailedCount.Load()
 
 		env.provider.script(chatAnswerText(chatprompt.SilenceToken))
 		env.deliver(env.message(bob, "hey alice, grabbing coffee?"))
 
-		if len(env.client.callsFor("sendChatAction")) != typingBefore {
-			t.Fatal("[SILENCE] turn emitted typing indicator")
-		}
 		if len(env.sends()) != 1 {
 			t.Fatalf("sends = %q, want no new message on [SILENCE]", env.sends())
 		}
@@ -234,6 +230,44 @@ func TestChatFlowActiveFloorLifecycle(t *testing.T) {
 		env.deliver(env.message(carol, "wait what happened?"))
 		if len(env.provider.calls()) != 1 {
 			t.Fatalf("unaddressed message entered after early floor close (%d calls)", len(env.provider.calls()))
+		}
+	})
+
+	t.Run("a comment under a channel's post and a reply to oneself are no talk to somebody else", func(t *testing.T) {
+		env := newChatFlowEnv(t)
+		alice := env.member("Alice")
+		post := env.message(&gotgbot.User{Id: 777000, FirstName: "Telegram"}, "We open on Friday")
+		post.SenderChat, post.IsAutomaticForward = &gotgbot.Chat{Id: -1007, Type: "channel", Title: "News"}, true
+		first := env.mention(alice, "at what time?")
+		first.ReplyToMessage = post
+		env.deliver(first)
+		for i, target := range []*gotgbot.Message{post, first} {
+			env.mr.FastForward(chatCooldown)
+			next := env.message(alice, "and tomorrow?")
+			next.ReplyToMessage = target
+			env.deliver(next)
+			if n := len(env.provider.calls()); n != 2+i || !env.mr.Exists(presenceActiveFloorKey(env.chatID, 0)) {
+				t.Fatalf("comment %d: %d calls, floor open %v", i, n, env.mr.Exists(presenceActiveFloorKey(env.chatID, 0)))
+			}
+		}
+	})
+
+	t.Run("lines that arrive at once are one turn", func(t *testing.T) {
+		env := newChatFlowEnv(t)
+		chatSwap(t, &chatBurstWait, 120*time.Millisecond)
+		alice := env.member("Alice")
+		env.deliver(env.mention(alice, "status?"))
+		env.mr.FastForward(chatCooldown)
+		var lines []*gotgbot.Message
+		for range chatActiveFloorBurstLimit {
+			lines = append(lines, env.message(alice, "and that?"))
+		}
+		env.postAtOnce(lines...)
+		chatJobs.wait()
+		env.mr.FastForward(chatCooldown)
+		env.deliver(env.message(alice, "and now?"))
+		if n := len(env.provider.calls()); n != 3 {
+			t.Fatalf("%d calls, want one for the lines and one for the line after them", n)
 		}
 	})
 

@@ -130,7 +130,9 @@ var (
 type chatMemoryTask struct {
 	chatID, userID int64
 	messageID      int64
-	threadID       int64
+	// joinedIDs are the earlier messages of a turn written in several (chat_intake.go).
+	joinedIDs []int64
+	threadID  int64
 	// sentAt is the source message's Telegram date; a forget marker at or after it stops the job.
 	sentAt         int64
 	provider       string
@@ -140,6 +142,9 @@ type chatMemoryTask struct {
 	// provider call and again right before the write.
 	roomCapture bool
 }
+
+// messageIDs is every message the task's text was written in.
+func (t chatMemoryTask) messageIDs() []int64 { return append(slices.Clone(t.joinedIDs), t.messageID) }
 
 // chatMemoryStatsSection is the memory part of the developer /stats: numbers only.
 func chatMemoryStatsSection() string {
@@ -451,10 +456,11 @@ func chatForgetKey(chatID, userID int64) string {
 }
 
 // chatForgetMarkerTTL is how long a forget marker lives: longer than any follow-up row can wait for its
-// delivery (the horizon, the days a row stays askable after its event, and two days of margin), so the
-// follow-up worker still sees the marker when a row the forget could not delete comes due.
+// delivery (the horizon, the days a row stays askable after its event and after a quiet time that held it back,
+// and two days of margin), so the follow-up worker still sees the marker when a row the forget could not delete
+// comes due.
 func chatForgetMarkerTTL() time.Duration {
-	return time.Duration(chatFollowupHorizonDays+followupOverdueDays+2) * 24 * time.Hour
+	return time.Duration(chatFollowupHorizonDays+2*followupOverdueDays+chatQuietMaxDays+2) * 24 * time.Hour
 }
 
 // chatMarkForgotten records that the member was forgotten, at the later of now and at (the forget event's
@@ -575,13 +581,14 @@ func chatMemoryForgotten(ctx context.Context, client *redis.Client, task chatMem
 // task's source message (a /forgetme or a leave that landed between the check before the write and the
 // write), it deletes the member's notes and follow-ups of the group again, so nothing written from a message
 // sent before the forget survives. Only a marker it read deletes: a read error deletes nothing, because the
-// check before the write passed. It runs on a context a cancelled job cannot cut short.
-func chatMemoryUndoIfForgotten(ctx context.Context, client *redis.Client, task chatMemoryTask) {
+// check before the write passed. It runs on a context a cancelled job cannot cut short and reports whether it
+// deleted.
+func chatMemoryUndoIfForgotten(ctx context.Context, client *redis.Client, task chatMemoryTask) bool {
 	record, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatForgetTimeout)
 	defer cancel()
 	at, err := chatForgottenAt(record, client, task.chatID, task.userID)
 	if err != nil || at == 0 || at < task.sentAt {
-		return
+		return false
 	}
 	fields := log.Fields{"chat_id": task.chatID, "user_id": task.userID}
 	if _, err := membermem.Delete(record, task.chatID, task.userID); err != nil {
@@ -592,6 +599,7 @@ func chatMemoryUndoIfForgotten(ctx context.Context, client *redis.Client, task c
 	}
 	chatMemoryShedCount.Add(1)
 	log.WithFields(fields).Debug("[Chat] the member was forgotten during the update; what it wrote was deleted")
+	return true
 }
 
 // chatMemoryOfferHook is how chatProcessJob offers a finished exchange to the writer lane. It is set in
@@ -602,13 +610,14 @@ var chatMemoryOfferHook func(job chatJob, reply string)
 func init() { chatMemoryOfferHook = chatMemoryOffer }
 
 // chatMemoryOffer queues the update of the speaker's notebook after a reply was sent and recorded. A
-// message with no text of its own, or one too short to hold a stable fact, is not offered.
+// message with no text of its own, one too short to hold a stable fact, or a turn with a forwarded text, whose
+// facts are somebody else's, is not offered.
 func chatMemoryOffer(job chatJob, reply string) {
-	if !job.hasText || utf8.RuneCountInString(strings.TrimSpace(job.turn.Text)) < chatMemoryMinRunes {
+	if !job.hasText || job.forwarded || utf8.RuneCountInString(strings.TrimSpace(job.turn.Text)) < chatMemoryMinRunes {
 		return
 	}
 	chatMemoryEnqueue(chatMemoryTask{
-		chatID: job.chatID, userID: job.userID, messageID: job.messageID, threadID: job.threadID, sentAt: job.sentAt,
+		chatID: job.chatID, userID: job.userID, messageID: job.messageID, joinedIDs: job.joinedIDs, threadID: job.threadID, sentAt: job.sentAt,
 		provider: job.provider, message: job.turn.Text, reply: reply,
 	})
 }
@@ -638,19 +647,21 @@ func chatMemoryHasLink(note string) bool {
 func chatMemoryAcceptNotes(notes []string) []string {
 	kept := make([]string, 0, len(notes))
 	for _, note := range notes {
-		cleaned := membermem.Clean(note)
-		if cleaned == "" || cleaned != note || chatSanitizeText(cleaned) != cleaned || strings.ContainsAny(cleaned, "@<>") || chatMemoryHasLink(cleaned) {
-			continue
+		if chatMemoryAcceptsNote(note, len(chatMemoryDigits.FindAllString(note, -1))) {
+			kept = append(kept, note)
 		}
-		if len(chatMemoryDigits.FindAllString(cleaned, -1)) >= 7 {
-			continue
-		}
-		if lexguard.Check(cleaned).Blocked {
-			continue
-		}
-		kept = append(kept, cleaned)
 	}
 	return membermem.Normalize(kept)
+}
+
+// chatMemoryMaxDigits is how many digits of a note may belong to a number; seven may be a phone number.
+const chatMemoryMaxDigits = 6
+
+// chatMemoryAcceptsNote is the filter for one note; digits is how many of its digits count toward a long number.
+func chatMemoryAcceptsNote(note string, digits int) bool {
+	cleaned := membermem.Clean(note)
+	return cleaned != "" && cleaned == note && chatSanitizeText(cleaned) == cleaned && !strings.ContainsAny(cleaned, "@<>") &&
+		!chatMemoryHasLink(cleaned) && digits <= chatMemoryMaxDigits && !lexguard.Check(cleaned).Blocked
 }
 
 // chatMemoryAdmit runs the cheap guards of a writer job, in order, before any provider call: Redis, the provider
@@ -669,7 +680,7 @@ func chatMemoryAdmit(ctx context.Context, client *redis.Client, task chatMemoryT
 		chatMemoryShedCount.Add(1)
 		return false
 	}
-	if chatMemoryForgotten(ctx, client, task) || chatAIForgot(ctx, client, task.chatID, task.messageID) ||
+	if chatMemoryForgotten(ctx, client, task) || chatAIForgotAny(ctx, client, task.chatID, task.messageIDs()) ||
 		chatBreaker(task.provider).isPaused(task.chatID, raidNow()) {
 		chatMemoryShedCount.Add(1)
 		return false
@@ -697,7 +708,7 @@ func chatMemoryAdmit(ctx context.Context, client *redis.Client, task chatMemoryT
 // capture the admins' room switch) are still on in the database and, for an ambient capture, moderation has
 // not removed its message meanwhile. A false answer is counted as shed.
 func chatMemoryWritable(ctx context.Context, client *redis.Client, task chatMemoryTask) bool {
-	if chatMemoryForgotten(ctx, client, task) || chatAIForgot(ctx, client, task.chatID, task.messageID) ||
+	if chatMemoryForgotten(ctx, client, task) || chatAIForgotAny(ctx, client, task.chatID, task.messageIDs()) ||
 		!chatMemoryOwnerStillOn(ctx, task) ||
 		(task.roomCapture && (!chatMemoryRoomStillOn(ctx, task.chatID) || chatIsModerated(ctx, client, task.chatID, task.messageID))) {
 		chatMemoryShedCount.Add(1)
@@ -770,7 +781,7 @@ func chatMemoryProcessTask(task chatMemoryTask) {
 		log.WithFields(fields).Debug("[Chat] the memory update was not a notes object")
 		return
 	}
-	notes := chatMemoryAcceptNotes(parsed)
+	notes := chatMemoryKeepPinned(existing, chatMemoryAcceptNotes(parsed))
 	unchanged := slices.Equal(notes, existing)
 	if unchanged {
 		// An answer that confirms the stored notes still shows the member is active: keep them from ageing out.

@@ -304,4 +304,17 @@ func TestForwardBlockDeleteNotice(t *testing.T) {
 			t.Fatalf("a forward that stayed sent %d notices", sent)
 		}
 	})
+
+	t.Run("a delete Telegram refuses posts nothing", func(t *testing.T) {
+		env := newFwdWatchEnv(t, "none")
+		env.forward(env.member())
+		refused := &gotgbot.TelegramError{Code: 400, Description: "Bad Request: message can't be deleted"}
+		member := env.member()
+		update := env.forwardUpdate(env.groupChat, &member, channelOrigin(env.source))
+		env.bot.BotClient = deleteAnswer{env.bot.BotClient, update.Message.MessageId, refused}
+		env.process(update)
+		if got := len(env.fake.sentTo(env.group)); got != 1 {
+			t.Fatalf("%d notices, want the one of the forward that went", got)
+		}
+	})
 }

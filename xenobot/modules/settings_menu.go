@@ -230,6 +230,8 @@ type settingsPress struct {
 	// group is the group being configured: the message's chat for a group menu, the chat
 	// named by c for a private one.
 	group *gotgbot.Chat
+	// full is the getChat answer of a private press, nil for a group menu.
+	full *gotgbot.ChatFullInfo
 	// opener is the user ID u of a group menu (0 for a private one).
 	opener int64
 	// member is the presser's live getChatMember answer in the group.
@@ -539,7 +541,7 @@ func (p *settingsPress) verify() *settingsPress {
 		p.cannotOpen()
 		return nil
 	}
-	p.group = &group
+	p.group, p.full = &group, full
 	return p
 }
 

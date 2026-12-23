@@ -16,10 +16,8 @@ import (
 func resetAntifloodState(t *testing.T) {
 	t.Helper()
 
-	antifloodModule.syncHelperMap.Range(func(key, _ any) bool {
-		antifloodModule.syncHelperMap.Delete(key)
-		return true
-	})
+	antifloodModule.syncHelperMap.Clear()
+	antifloodModule.busyCounters.Clear()
 }
 
 func TestAntifloodCommandsUpdateSettingsAndDisplay(t *testing.T) {
@@ -461,11 +459,15 @@ func TestAntifloodCleanupRemovesStaleEntries(t *testing.T) {
 
 	antifloodModule.syncHelperMap.Store(staleKey, &floodControl{userId: 1001, lastActivity: staleActivity})
 	antifloodModule.syncHelperMap.Store(freshKey, &floodControl{userId: 1002, lastActivity: freshActivity})
+	antifloodModule.busyCounters.Store(staleKey, &floodControl{userId: 1001, lastActivity: staleActivity})
 
 	antifloodModule.cleanupOnce(now)
 
 	if _, ok := antifloodModule.syncHelperMap.Load(staleKey); ok {
 		t.Error("stale key still present in syncHelperMap after cleanup")
+	}
+	if _, ok := antifloodModule.busyCounters.Load(staleKey); ok {
+		t.Error("stale key still present in busyCounters after cleanup")
 	}
 
 	if _, ok := antifloodModule.syncHelperMap.Load(freshKey); !ok {
@@ -512,11 +514,13 @@ func TestAntifloodWatcherPunishesAfterFloodMessageDeleteErrors(t *testing.T) {
 func TestUpdateFloodWithSettingsReplacesIdleCounter(t *testing.T) {
 	mod := antifloodStruct{}
 	key := floodKey{chatId: -4242, userId: 7}
+	idleSince := time.Now().Unix() - 61
 	mod.syncHelperMap.Store(key, &floodControl{
 		userId:       key.userId,
 		messageCount: 4,
 		messageIDs:   []int64{1, 2, 3, 4},
-		lastActivity: time.Now().Unix() - 61,
+		sentAt:       []int64{idleSince, idleSince, idleSince, idleSince},
+		lastActivity: idleSince,
 	})
 	settings := &db.AntifloodSettings{ChatId: key.chatId, Limit: 5}
 
@@ -526,7 +530,7 @@ func TestUpdateFloodWithSettingsReplacesIdleCounter(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		punish, state := mod.updateFloodWithSettings(key.chatId, key.userId, 99, settings)
+		punish, state := mod.updateFloodWithSettings(key.chatId, key.userId, 99, time.Now().Unix(), settings)
 		done <- result{punish: punish, state: state}
 	}()
 
@@ -542,7 +546,7 @@ func TestUpdateFloodWithSettingsReplacesIdleCounter(t *testing.T) {
 		t.Fatal("updateFloodWithSettings hung: idle counter is still present, so LoadOrStore never commits")
 	}
 
-	punish, state := mod.updateFloodWithSettings(key.chatId, key.userId, 100, settings)
+	punish, state := mod.updateFloodWithSettings(key.chatId, key.userId, 100, time.Now().Unix(), settings)
 	if punish || state.messageCount != 2 || len(state.messageIDs) != 2 {
 		t.Fatalf("follow-up = punish:%v state:%#v, want punish false count 2", punish, state)
 	}

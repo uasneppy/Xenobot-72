@@ -359,7 +359,7 @@ func showsUpRitualOffer(ctx context.Context, b *gotgbot.Bot, client *redis.Clien
 	switch {
 	case !showsUpRitualHeard(ctx, client, group.ChatID, now):
 		showsUpCount(&showsUpRitualSilentCount, "ritual", "silent")
-	case presenceIsStaffGroup(group.ChatID) || presenceIsLockedDown(group.ChatID):
+	case presenceIsStaffGroup(group.ChatID) || presenceHushed(group.ChatID):
 		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
 	case chatRitualEnqueue(task):
 		return true
@@ -394,7 +394,7 @@ func showsUpDigestOffer(ctx context.Context, b *gotgbot.Bot, client *redis.Clien
 	if !showsUpRitualQueue(task.key()) {
 		return false
 	}
-	if presenceIsStaffGroup(group.ChatID) || presenceIsLockedDown(group.ChatID) {
+	if presenceIsStaffGroup(group.ChatID) || presenceHushed(group.ChatID) {
 		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
 		showsUpRitualUnqueue(task.key())
 		return false
@@ -620,8 +620,8 @@ func chatRitualAllowed(ctx context.Context, client *redis.Client, task *chatRitu
 	if presenceIsStaffGroup(task.chatID) {
 		return chatconv.Settings{}, presence.Settings{}, "staff group"
 	}
-	if presenceIsLockedDown(task.chatID) {
-		return chatconv.Settings{}, presence.Settings{}, "lockdown"
+	if presenceHushed(task.chatID) {
+		return chatconv.Settings{}, presence.Settings{}, "quiet or lockdown"
 	}
 	conv, err := showsUpRitualOwner(ctx, task.chatID)
 	if err != nil || !conv.Enabled || !chatProviderConfigured(conv.Provider) {
@@ -705,8 +705,8 @@ func chatDigestAllowed(ctx context.Context, task *chatRitualTask) (chatconv.Sett
 	if presenceIsStaffGroup(task.chatID) {
 		return chatconv.Settings{}, presence.Settings{}, "staff group"
 	}
-	if presenceIsLockedDown(task.chatID) {
-		return chatconv.Settings{}, presence.Settings{}, "lockdown"
+	if presenceHushed(task.chatID) {
+		return chatconv.Settings{}, presence.Settings{}, "quiet or lockdown"
 	}
 	conv, err := showsUpRitualOwner(ctx, task.chatID)
 	if err != nil || !conv.Enabled || !conv.LogEnabled || !chatProviderConfigured(conv.Provider) {
@@ -791,6 +791,9 @@ func showsUpDigestFormatEntry(entry chatLogEntry) string {
 	}
 	if text == "" {
 		return ""
+	}
+	if entry.Forwarded {
+		text = chatForwardedMark + " " + text
 	}
 	return name + ": " + text
 }
@@ -906,6 +909,10 @@ func chatIsThreadNotFound(err error) bool {
 // chatRitualSend posts the ritual or digest quietly to task.threadID (or General when 0). On Telegram 400
 // thread-not-found, it self-heals RitualThreadID to 0 without tripping breakers or counting a failure.
 func chatRitualSend(ctx, root context.Context, client *redis.Client, task chatRitualTask, text string) (showsUpRitualEnd, string) {
+	if chatIsQuiet(task.chatID) {
+		showsUpCount(&showsUpRitualSkippedCount, "ritual", "skipped")
+		return showsUpRitualGiveBack, "quiet"
+	}
 	var sent *gotgbot.Message
 	opts := &gotgbot.SendMessageOpts{
 		DisableNotification: true,
@@ -958,6 +965,7 @@ func chatRitualSend(ctx, root context.Context, client *redis.Client, task chatRi
 		}); err != nil {
 			log.WithField("chat_id", task.chatID).Debugf("[Chat] the ritual line could not be remembered: %s", chatRedisErrClass(err))
 		}
+		chatRememberLine(client, task.chatID, sent, chatOwnLine{})
 	}
 	return showsUpRitualKeep, "sent"
 }

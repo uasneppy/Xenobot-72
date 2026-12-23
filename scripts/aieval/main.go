@@ -27,11 +27,12 @@ type env struct {
 
 // commands holds the subcommands by name.
 var commands = map[string]func(context.Context, []string, env) error{
-	"chat": runChat,
-	"spam": runSpam,
+	"chat":    runChat,
+	"convert": runConvert,
+	"spam":    runSpam,
 }
 
-const usage = "usage: aieval spam -in file.jsonl [-model name] [-yes]\n" + chatUsage
+const usage = spamUsage + "\n" + convertUsage + "\n" + chatUsage
 
 func run(ctx context.Context, args []string, e env) error {
 	if len(args) == 0 || commands[args[0]] == nil {

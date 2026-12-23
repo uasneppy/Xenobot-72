@@ -54,7 +54,7 @@ var factSheetEntries = []FactSheetEntry{
 	},
 	{
 		Module:   "Chat",
-		Commands: []string{"/ask", "/xeno", "/unrollshort", "/unrolllong", "/judge", "/referendum", "/inspect", "/reboot", "/forgetme", "/aiforget", "/memories"},
+		Commands: []string{"/ask", "/xeno", "/unrollshort", "/unrolllong", "/judge", "/referendum", "/inspect", "/reboot", "/remember", "/forgetme", "/aiforget", "/memories"},
 		Settings: []string{"conversations", "messagelog", "Usage (Access & trust)"},
 	},
 	{
@@ -119,7 +119,7 @@ var factSheetEntries = []FactSheetEntry{
 	},
 	{
 		Module:   "Presence",
-		Commands: []string{"/setarchive", "/unsetarchive", "/setritual", "/unsetritual", "/features", "/birthday"},
+		Commands: []string{"/setarchive", "/unsetarchive", "/setritual", "/unsetritual", "/features", "/birthday", "/quiet"},
 		Settings: []string{"Presence", "Personality", "Speaking up", "Remembers", "Group slang", "Gestures", "Rituals & Digest", "Community & Birthdays"},
 	},
 	{
@@ -194,20 +194,21 @@ func buildFactSheet() factSheetData {
 
 	var b strings.Builder
 	b.WriteString("# Xenobot-72 Capabilities and Commands\n\n")
-	b.WriteString("Enabled modules: ")
+	b.WriteString("Modules: ")
 	b.WriteString(strings.Join(modules, ", "))
 	b.WriteString(".\n\n")
-	b.WriteString("AI and Presence slash commands: ")
+	b.WriteString("AI commands: ")
 	b.WriteString(strings.Join(aiCmds, ", "))
-	b.WriteString(". Reaction triggers on messages: 🤓 (translate), 🫡 (remind), 🏆 (highlight).\n")
+	b.WriteString(". Reactions: 🤓 translate, 🫡 remind, 🏆 highlight.\n")
 	b.WriteString("AI configuration: ")
 	b.WriteString(strings.Join(aiSettings, ", "))
-	b.WriteString(" are private-chat /settings pages and toggles, not commands.\n\n")
-	b.WriteString("Bot and moderation slash commands: ")
+	b.WriteString(" are in private /settings, not commands.\n\n")
+	b.WriteString("Other commands: ")
 	b.WriteString(strings.Join(modCmds, ", "))
 	b.WriteString(".\n\n")
 	b.WriteString("/why tells a member, in private, what was done and why.\n\n")
-	b.WriteString("Command accuracy rule: Never invent slash commands, flags, or settings absent from this inventory (for example commands of other bots such as GroupHelp). When unsure of exact syntax or whether a feature exists, direct the member to /help or /settings instead of guessing.")
+	b.WriteString("Only /remember or \"remember ...\" to you saves a note, only an admin's /quiet or \"be quiet\" silences you; never claim another reply did.\n\n")
+	b.WriteString("Command accuracy rule: Never invent commands, flags, or settings absent from this inventory, such as another bot's. When unsure of the syntax or whether a feature exists, point to /help or /settings.")
 
 	return factSheetData{
 		modules:  modules,

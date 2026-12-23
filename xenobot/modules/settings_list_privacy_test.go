@@ -16,6 +16,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/wordmatch"
 )
 
 // The sentinels the privacy sweeps seed and send: a word, a keyword, a note name and a content text of the three lists. They
@@ -200,7 +201,9 @@ func TestSettingsListLogsCarryIDsOnly(t *testing.T) {
 
 	t.Run("a delete whose write fails", func(t *testing.T) {
 		mark := logged.mark()
-		mreqSwap(t, &blacklistWrites.RemoveByID, func(context.Context, int64, int64) (string, bool, error) { return "", false, broken })
+		mreqSwap(t, &blacklistWrites.RemoveByID, func(context.Context, int64, int64) (e wordmatch.Entry, removed bool, err error) {
+			return e, false, broken
+		})
 		mreqSwap(t, &filterWrites.RemoveByID, func(context.Context, int64, int64) (string, bool, error) { return "", false, broken })
 		mreqSwap(t, &noteWrites.RemoveByID, func(context.Context, int64, int64) (string, bool, error) { return "", false, broken })
 		deletes(settingsListOpenMenuPage(env, chat, owner, settingsPageBlacklist), "bx", settingsBlacklistIDOf(t, chat.Id, settingsListSentinelWord))
@@ -223,7 +226,7 @@ func TestSettingsListLogsCarryIDsOnly(t *testing.T) {
 
 	t.Run("typed words whose writes fail", func(t *testing.T) {
 		mark := logged.mark()
-		mreqSwap(t, &blacklistWrites.Add, func(context.Context, int64, string, string, int) error { return broken })
+		mreqSwap(t, &blacklistWrites.Add, func(context.Context, int64, wordmatch.Entry, string, int) error { return broken })
 		settingsListDoorWait(env, chat, owner)
 		settingsListDoorSay(env, owner, settingsListSentinelWord+"x "+settingsListSentinelContent)
 		logged.wantChat(t, "failing typed words", mark, chat.Id)
@@ -291,7 +294,7 @@ func TestSettingsListLogsCarryIDsOnly(t *testing.T) {
 			run  func()
 		}{
 			{"blacklist add", func() {
-				mreqSwap(t, &blacklistWrites.Add, func(context.Context, int64, string, string, int) error { return broken })
+				mreqSwap(t, &blacklistWrites.Add, func(context.Context, int64, wordmatch.Entry, string, int) error { return broken })
 				applyBlacklistAdd(ctx, chat.Id, []string{word}, nil)
 			}},
 			{"blacklist remove", func() {
@@ -299,7 +302,9 @@ func TestSettingsListLogsCarryIDsOnly(t *testing.T) {
 				applyBlacklistRemove(ctx, chat.Id, []string{word}, []string{word})
 			}},
 			{"blacklist remove by ID", func() {
-				mreqSwap(t, &blacklistWrites.RemoveByID, func(context.Context, int64, int64) (string, bool, error) { return "", false, broken })
+				mreqSwap(t, &blacklistWrites.RemoveByID, func(context.Context, int64, int64) (e wordmatch.Entry, removed bool, err error) {
+					return e, false, broken
+				})
 				applyBlacklistRemoveByID(ctx, chat.Id, 5)
 			}},
 			{"blacklist action", func() {

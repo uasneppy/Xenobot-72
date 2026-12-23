@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -15,11 +16,17 @@ type chatGroupRecorder struct {
 	seen *[]int64
 }
 
+// chatGroupRecorderMu guards every recorder's list: a test may deliver a message from a provider call while the
+// update that started the call is still passing the recorder.
+var chatGroupRecorderMu sync.Mutex
+
 func (h chatGroupRecorder) CheckUpdate(_ *gotgbot.Bot, ctx *ext.Context) bool {
 	return ctx.EffectiveMessage != nil
 }
 
 func (h chatGroupRecorder) HandleUpdate(_ *gotgbot.Bot, ctx *ext.Context) error {
+	chatGroupRecorderMu.Lock()
+	defer chatGroupRecorderMu.Unlock()
 	*h.seen = append(*h.seen, ctx.EffectiveMessage.MessageId)
 	return ext.ContinueGroups
 }

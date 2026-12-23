@@ -179,16 +179,21 @@ func settingsFloodTimedSelected(s *models.AntifloodSettings) string {
 }
 
 // settingsFloodPageActionWord is the word of the stored action on the page: the timed word
-// (settingsTimedWord, "Timed mute, 30 minute(s)") for an effective timed action, else
-// settingsFloodActionWord, which keeps an inert timed action's own word.
+// (settingsTimedWord, "Timed mute, 30 minute(s)") for an effective timed action, "Mute until an admin
+// lifts it" for the endless mute, else settingsFloodActionWord, which keeps an inert timed action's own
+// word.
 func settingsFloodPageActionWord(tr *i18n.Translator, s *models.AntifloodSettings) string {
 	if word, ok := settingsTimedWord(tr, s.Action, s.ActionSecs); ok {
 		return word
 	}
+	if s.Action == "mute" {
+		return settingsText(tr, "settings_antiflood_mute_endless")
+	}
 	return settingsFloodActionWord(tr, s.Action)
 }
 
-// renderSettingsAntiflood draws the Antiflood page: the limit (or the off line), the action
+// renderSettingsAntiflood draws the Antiflood page: the limit and what counts as a flood under it (or
+// the off line), the action
 // with a note when it cannot be set from the menu, the delete switch, and the controls: the
 // stepper, the choice of a plain action, the timed row, the delete switch and the navigation
 // row (widths 5, 3, 2, 1 and 2). A plain action is marked in the choice row, an effective timed
@@ -198,7 +203,9 @@ func renderSettingsAntiflood(v settingsView, s *models.AntifloodSettings, notice
 	if s.Limit == 0 {
 		body = append(body, settingsText(v.Tr, "settings_antiflood_off"))
 	} else {
-		body = append(body, settingsText(v.Tr, "settings_antiflood_limit", i18n.TranslationParams{"n": s.Limit}))
+		body = append(body,
+			settingsText(v.Tr, "settings_antiflood_limit", i18n.TranslationParams{"n": s.Limit}),
+			settingsText(v.Tr, "settings_antiflood_rule", i18n.TranslationParams{"n": s.Limit, "m": floodBusyFactor * s.Limit}))
 	}
 	body = append(body, settingsText(v.Tr, "settings_antiflood_action", i18n.TranslationParams{
 		"action": settingsFloodPageActionWord(v.Tr, s),

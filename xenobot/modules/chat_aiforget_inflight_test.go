@@ -118,6 +118,23 @@ func TestAIForgetStopsInFlightWriters(t *testing.T) {
 		}
 	})
 
+	t.Run("the question timer drops a question whose author ran /forgetme during the wait", func(t *testing.T) {
+		env := newChimeQuestionEnv(t, 150*time.Millisecond)
+		alice := env.member("Alice")
+		env.watch(env.message(alice, "does anyone know a good doctor for this?"), nil)
+		if got := chimeQuestionPending.Load(); got != 1 {
+			t.Fatalf("pending timers = %d, want 1", got)
+		}
+		env.deliver(env.commandMessage(alice, "/forgetme", nil))
+		env.settle(t)
+		if got := env.jobsSeen(); len(got) != 0 {
+			t.Fatalf("jobs = %+v, want the question dropped", got)
+		}
+		if env.latchHeld() || env.mr.Exists(presenceChimeChatCooldownKey(env.chatID)) {
+			t.Error("a dropped question holds the latch or the chat cooldown")
+		}
+	})
+
 	t.Run("a question job neither posts nor asks the provider about a forgotten question", func(t *testing.T) {
 		env := newChimeEnv(t, presence.ChimeModeSometimes)
 		alice, bob := env.member("Alice"), env.member("Bob")

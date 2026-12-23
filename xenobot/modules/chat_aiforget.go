@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
@@ -33,10 +34,13 @@ var (
 
 	// chatHistoryDeleteMessageFor deletes transcript entries matching one message ID across General and topic transcripts.
 	chatHistoryDeleteMessageFor = chatHistoryDeleteMessage
+
+	// chatHistoryDeleteUserFor deletes a member's own lines there for /forgetme.
+	chatHistoryDeleteUserFor = chatHistoryDeleteUser
 )
 
 // aiforgetDesc is /aiforget: the replied message's author or a live creator/administrator may remove
-// one message from everything the AI keeps (log ring, topic transcripts, topic summary) and mark it
+// one message from everything the AI keeps (log ring, transcripts, topic summary, recall, follow-ups) and mark it
 // forgotten for 7 days so in-flight writers or edits cannot put it back.
 var aiforgetDesc = helpers.CommandDescriptor{
 	Name:           "aiforget",
@@ -44,17 +48,26 @@ var aiforgetDesc = helpers.CommandDescriptor{
 	RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled("aiforget"), helpers.RequireGroup()},
 }
 
-// chatMarkAIForgotten stores a 7-day tombstone for (chatID, messageID) before deletes run.
-func chatMarkAIForgotten(ctx context.Context, client *redis.Client, chatID, messageID int64) error {
+// chatMarkAIForgotten stores a 7-day tombstone for each message of the chat before deletes run.
+func chatMarkAIForgotten(ctx context.Context, client *redis.Client, chatID int64, messageIDs ...int64) error {
 	if client == nil {
 		return errAIForgetNoRedis
 	}
-	if chatID == 0 || messageID <= 0 {
+	if chatID == 0 {
 		return nil
 	}
 	setCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
 	defer cancel()
-	return client.Set(setCtx, chatAIForgetKey(chatID, messageID), strconv.FormatInt(time.Now().Unix(), 10), chatAIForgetTTL).Err()
+	now := strconv.FormatInt(time.Now().Unix(), 10)
+	_, err := client.Pipelined(setCtx, func(pipe redis.Pipeliner) error {
+		for _, id := range messageIDs {
+			if id > 0 {
+				pipe.Set(setCtx, chatAIForgetKey(chatID, id), now, chatAIForgetTTL)
+			}
+		}
+		return nil
+	})
+	return err
 }
 
 // chatAIForgot reports whether /aiforget removed messageID from what the AI keeps, for a writer that picked
@@ -71,6 +84,27 @@ func chatAIForgot(ctx context.Context, client *redis.Client, chatID, messageID i
 		log.WithFields(log.Fields{"chat_id": chatID, "message_id": messageID}).Debugf("[Chat] the /aiforget tombstone could not be read: %s", chatRedisErrClass(err))
 	}
 	return forgotten
+}
+
+// chatAIForgotAny reports whether one of a turn's messages was forgotten (see chatAIForgot).
+func chatAIForgotAny(ctx context.Context, client *redis.Client, chatID int64, messageIDs []int64) bool {
+	return slices.ContainsFunc(messageIDs, func(id int64) bool { return chatAIForgot(ctx, client, chatID, id) })
+}
+
+// chatTakenBack reports whether a member's message, sent at sentAt, was taken back since a job picked it up: with
+// /aiforget, with its author's /forgetme, or by moderation. Marks that cannot be read count as set.
+func chatTakenBack(ctx context.Context, client *redis.Client, chatID, userID, sentAt, messageID int64) bool {
+	if client == nil {
+		return true
+	}
+	readCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	marks := append([]string{chatModeratedKey(chatID, messageID)}, chatForgetMarks(chatID, chatHistoryEntry{UserID: userID, MessageID: messageID})...)
+	taken, err := chatLineForgotten(readCtx, client, marks, sentAt)
+	if err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Chat] the marks of a waiting message could not be read: %s", chatRedisErrClass(err))
+	}
+	return taken || err != nil
 }
 
 // chatLogDeleteMessage removes the messageID entry from chatID's log ring sorted set and reports whether one was deleted.
@@ -91,10 +125,33 @@ func chatLogDeleteMessage(ctx context.Context, client *redis.Client, chatID, mes
 	return removed > 0, nil
 }
 
-// chatHistoryDeleteMessageScript removes every JSON entry whose 'm' equals ARGV[1] across every list key in KEYS,
-// preserving order and remaining PTTL on modified lists without using unpack so long lists cannot overflow the stack.
-var chatHistoryDeleteMessageScript = redis.NewScript(`
-local target = tonumber(ARGV[1])
+// chatHistoryDeleteScript removes every line of the member ARGV[1] ("0" for nobody) and every line whose 'm', or whose
+// 'j' (the earlier messages of a line written in several), holds one of the message IDs after it, across every list
+// key in KEYS, preserving order and remaining PTTL on modified lists without using unpack so long lists cannot overflow
+// the stack. A line stored before lines had their author's ID ('u') belongs to nobody.
+var chatHistoryDeleteScript = redis.NewScript(`
+local author = tonumber(ARGV[1])
+local targets = {}
+for i = 2, #ARGV do
+	targets[tonumber(ARGV[i])] = true
+end
+local function gone(id)
+	id = tonumber(id)
+	return id ~= nil and targets[id] == true
+end
+local function holds(doc)
+	if gone(doc['m']) or author > 0 and tonumber(doc['u']) == author then
+		return true
+	end
+	if type(doc['j']) == 'table' then
+		for _, id in ipairs(doc['j']) do
+			if gone(id) then
+				return true
+			end
+		end
+	end
+	return false
+end
 local removed = 0
 for k = 1, #KEYS do
 	local key = KEYS[k]
@@ -105,7 +162,7 @@ for k = 1, #KEYS do
 		local dropped = 0
 		for i = 1, #items do
 			local ok, doc = pcall(cjson.decode, items[i])
-			if ok and type(doc) == 'table' and tonumber(doc['m']) == target then
+			if ok and type(doc) == 'table' and holds(doc) then
 				dropped = dropped + 1
 			else
 				kept[#kept + 1] = items[i]
@@ -128,14 +185,39 @@ end
 return removed
 `)
 
-// chatHistoryDeleteMessage removes every JSON entry whose m equals messageID across :h and every topic list tracked in :ht.
+// chatHistoryDeleteMessage is chatHistoryDeleteMessages for one message.
 func chatHistoryDeleteMessage(ctx context.Context, client *redis.Client, chatID, messageID int64) (int, error) {
+	return chatHistoryDeleteMessages(ctx, client, chatID, messageID)
+}
+
+// chatHistoryDeleteMessages removes every line that holds one of the messages across :h and every topic list tracked in :ht.
+func chatHistoryDeleteMessages(ctx context.Context, client *redis.Client, chatID int64, messageIDs ...int64) (int, error) {
 	if client == nil {
 		return 0, errAIForgetNoRedis
 	}
-	if chatID == 0 || messageID <= 0 {
+	targets := []any{"0"}
+	for _, id := range messageIDs {
+		if id > 0 {
+			targets = append(targets, strconv.FormatInt(id, 10))
+		}
+	}
+	if chatID == 0 || len(targets) == 1 {
 		return 0, nil
 	}
+	return chatHistoryDelete(ctx, client, chatID, targets)
+}
+
+// chatHistoryDeleteUser removes every line of the member across the same lists; the bot's answers stay. Without a
+// Redis client there is no transcript.
+func chatHistoryDeleteUser(ctx context.Context, client *redis.Client, chatID, userID int64) (int, error) {
+	if client == nil || userID <= 0 {
+		return 0, nil
+	}
+	return chatHistoryDelete(ctx, client, chatID, []any{strconv.FormatInt(userID, 10)})
+}
+
+// chatHistoryDelete runs chatHistoryDeleteScript over the transcripts of General and every topic of the group.
+func chatHistoryDelete(ctx context.Context, client *redis.Client, chatID int64, targets []any) (int, error) {
 	rCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
 	defer cancel()
 	keys := []string{chatHistoryKey(chatID)}
@@ -152,7 +234,7 @@ func chatHistoryDeleteMessage(ctx context.Context, client *redis.Client, chatID,
 		seen[tid] = true
 		keys = append(keys, chatHistoryThreadKey(chatID, tid))
 	}
-	removed, err := chatHistoryDeleteMessageScript.Run(rCtx, client, keys, strconv.FormatInt(messageID, 10)).Int()
+	removed, err := chatHistoryDeleteScript.Run(rCtx, client, keys, targets...).Int()
 	if err != nil {
 		return 0, err
 	}
@@ -263,6 +345,12 @@ func aiForgetWipe(chatID, threadID, messageID int64) (failed, removedAny bool) {
 	if removed, err := chatRecallDeleteByMessage(opCtx, chatID, messageID); err != nil {
 		failed = true
 		log.WithFields(fields).Warn("[Chat] /aiforget recall chunk delete failed")
+	} else if removed > 0 {
+		removedAny = true
+	}
+	if removed, err := chatFollowupsDeleteMessage(opCtx, chatID, messageID); err != nil {
+		failed = true
+		log.WithFields(fields).Warn("[Chat] /aiforget follow-up delete failed")
 	} else if removed > 0 {
 		removedAny = true
 	}

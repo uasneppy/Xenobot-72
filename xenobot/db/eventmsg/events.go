@@ -205,9 +205,11 @@ func ReservedButtonsFor(event, dest string) int {
 	switch dest {
 	case DestGroup:
 		switch event {
-		case EventBan:
+		case EventBan: // Unban, the clean-up button and the appeal link
+			return 3
+		case EventTimedBan: // the clean-up button and the appeal link
 			return 2
-		case EventTimedBan, EventMute, EventWarn, EventFlood, EventReqBan, EventReqMute:
+		case EventMute, EventWarn, EventFlood, EventReqBan, EventReqMute:
 			return 1
 		default:
 			return 0

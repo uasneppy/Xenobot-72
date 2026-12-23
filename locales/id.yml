@@ -96,16 +96,18 @@ antiflood_help_msg: |
   obrolan Anda? Dengan antiflood, itu tidak terjadi lagi!
 
 
-  Antiflood memungkinkan Anda mengambil tindakan pada pengguna yang mengirim lebih dari x pesan secara
-  berurutan. Tindakan adalah: ban/kick/mute
+  Antiflood memungkinkan Anda mengambil tindakan pada pengguna yang mengirim terlalu banyak pesan terlalu cepat.
+  Saya menghitung pesan satu orang dengan dua cara: lebih dari batas berturut-turut dalam satu menit,
+  atau lebih dari dua kali batas dalam 20 detik, meskipun orang lain juga menulis. Satu album dihitung satu pesan.
+  Tindakan mute berlaku sampai admin mencabutnya. Jika Anda menyalakan antiflood tanpa memilih tindakan, saya membisukan selama 1 jam.
+  Tindakan adalah: ban/kick/mute
 
 
   *Perintah Admin*:
 
   × /flood: Dapatkan pengaturan antiflood saat ini.
 
-  × /setflood `<number/off/no>`: Atur jumlah pesan setelah itu untuk mengambil tindakan
-  pada pengguna. Atur ke '0', 'off', atau 'no' untuk menonaktifkan.
+  × /setflood `<number/off/no>`: Atur batas pesan, dari 3 sampai 100. Atur ke '0', 'off', atau 'no' untuk menonaktifkan.
 
   × /setfloodmode `<action type>`: Pilih tindakan mana yang akan diambil pada pengguna yang telah
   melakukan flooding. Opsi: ban/kick/mute
@@ -155,6 +157,8 @@ bans_help_msg: |
 
   × /unban <userhandle>: membuka blokir pengguna. (melalui handle, atau balasan)
 
+  × Setelah /ban, /tban, atau /dban, dan setelah pemblokiran dari kartu laporan atau pos spam AI, sebuah tombol menghapus pesan terakhir pengguna di grup ini: paling banyak 50, dari 47 jam terakhir. Perlu hak menghapus pesan. Untuk ini saya mengingat ID pesan selama 47 jam, tidak pernah teksnya.
+
 
   *Perintah Pembatasan:* (Admin saja)
 
@@ -185,7 +189,7 @@ blacklists_blacklist_already_blacklisted: "Kata-kata ini sudah ada di daftar hit
 blacklists_blacklist_give_bl_word: Berikan saya kata untuk ditambahkan ke daftar hitam!
 blacklists_blacklist_word_too_long: "Kata-kata ini terlalu panjang (maks 100 karakter): %s"
 blacklists_blacklist_word_too_broad: "Kata-kata ini terlalu umum (satu huruf, angka, atau tanda baca saja akan cocok dengan hampir semua pesan): %s"
-blacklists_help_msg: "*Perintah Pengguna:*\n× /blacklists: Lihat kata-kata daftar hitam di obrolan ini.\n\n*Perintah Admin:*\n× /addblacklist `<trigger>`: Menambahkan kata ke daftar hitam di obrolan saat ini.\n× /rmblacklist `<trigger>`: Menghapus kata dari Kata-kata yang Didaftar Hitam di Obrolan saat ini.\n× /blaction `<mute/kick/ban/warn/none>`: Mengatur tindakan yang akan dilakukan oleh bot ketika kata daftar hitam terdeteksi.\n× /blaction tmute 2h, /blaction tban 1d: Bisukan atau blokir sementara karena kata daftar hitam, dari 1m sampai 366d.\n× /blacklistaction: Sama seperti di atas\n\n*Khusus Pemilik:*\n× /remallbl: Menghapus semua kata yang didaftar hitam dari obrolan\n\n*Yang diperiksa:*\n× Pesan baru dan yang diedit (berumur hingga 47 jam), alamat tautan, polling, dan teks yang dikutip dari chat lain.\n× Kata terlarang dalam album menghapus seluruh album dan hanya menghukum sekali.\n× Jika \"Tangkap kata tersamar\" aktif (halaman \"Daftar hitam\" pada /settings di chat pribadi saya), kata dalam daftar yang ditulis dengan huruf mirip atau karakter tersembunyi juga dihitung.\n\n*Catatan:*\nMode default untuk Daftar Hitam adalah *warn*, yang menghapus pesan dan memperingatkan pengguna."
+blacklists_help_msg: "*Perintah Pengguna:*\n× /blacklists: Lihat kata-kata daftar hitam di obrolan ini.\n\n*Perintah Admin:*\n× /addblacklist `<trigger>`: Menambahkan kata ke daftar hitam di obrolan saat ini.\n× /rmblacklist `<trigger>`: Menghapus kata dari Kata-kata yang Didaftar Hitam di Obrolan saat ini.\n× /blaction `<mute/kick/ban/warn/none>`: Mengatur tindakan yang akan dilakukan oleh bot ketika kata daftar hitam terdeteksi.\n× /blaction tmute 2h, /blaction tban 1d: Bisukan atau blokir sementara karena kata daftar hitam, dari 1m sampai 366d.\n× /blacklistaction: Sama seperti di atas\n\n*Khusus Pemilik:*\n× /remallbl: Menghapus semua kata yang didaftar hitam dari obrolan\n\n*Cara kata dicocokkan:*\n× Sebagai kata utuh, huruf besar atau kecil: `bot` cocok dengan \"beli bot\", bukan \"botol\".\n× Tanda bintang membuka satu sisi: `spam*` juga cocok dengan \"spammer\", dan `*spam*` cocok di mana saja.\n× Frasa ditulis dalam tanda kutip: `/addblacklist \"uang gratis\"`.\n× Kata yang ditambahkan sebelum aturan ini tetap cocok di mana saja dan tampil sebagai `*kata*`. Untuk mengubahnya, hapus lalu tambahkan lagi.\n\n*Yang diperiksa:*\n× Pesan baru dan yang diedit (berumur hingga 47 jam), alamat tautan, polling, dan teks yang dikutip dari chat lain.\n× Kata terlarang dalam album menghapus seluruh album dan hanya menghukum sekali.\n× Jika \"Tangkap kata tersamar\" aktif (halaman \"Daftar hitam\" pada /settings di chat pribadi saya), kata dalam daftar yang ditulis dengan huruf mirip atau karakter tersembunyi juga dihitung.\n\n*Catatan:*\nMode default untuk Daftar Hitam adalah *warn*, yang menghapus pesan dan memperingatkan pengguna."
 blacklists_ls_bl_list_bl: "Kata-kata ini didaftar hitam di obrolan ini:"
 blacklists_ls_bl_no_blacklisted: Tidak ada kata yang didaftar hitam di obrolan ini.
 blacklists_rm_all_bl_ask: |
@@ -394,10 +398,6 @@ filters_help_msg: |
 
   -> /filter "teman saya" Halo kembali! Lama tidak bertemu!
 
-  - Atur filter yang hanya dapat digunakan oleh admin:
-
-  -> /filter contoh Filter ini tidak akan terjadi jika pengguna normal mengatakannya {admin}
-
   - Untuk menyimpan file, gambar, gif, atau lampiran lain, cukup balas ke file
   dengan:
 
@@ -545,7 +545,8 @@ help_configuration_step-1: "Selamat datang di Konfigurasi Xenobot-72
   Hal pertama yang harus dilakukan adalah menambahkan Xenobot-72 ✨ ke grup Anda! Untuk melakukan itu, tekan
   tombol di bawah dan pilih grup Anda, lalu tekan Selesai untuk melanjutkan tutorial."
 help_configuration_step-2: "Ok, bagus!\n\nSekarang untuk membiarkan saya bekerja dengan benar, Anda perlu menjadikan saya Admin dari Grup Anda!\nUntuk melakukan itu, ikuti langkah-langkah mudah ini:\n▫️ Pergi ke grup Anda\n▫️ Tekan Nama Grup\n▫️ Tekan Edit\n▫️ Tekan pada Administrator\n▫️ Tekan Tambah Administrator\n▫️ Tekan Kaca Pembesar\n▫️ Cari @%s\n▫️ Konfirmasi"
-help_configuration_step-3: "Sangat bagus!\n\nSekarang Bot siap digunakan!\nSemua perintah dapat digunakan dengan / atau !"
+help_configuration_step-3: "Langkah kedua selesai. Tinggal satu lagi: perlindungan.\n\nCaptcha, antiflood, dan filter spam mati sampai admin mengaktifkannya. Tekan tombol di bawah, pilih grup Anda, lalu buka 🛡 Perlindungan.\n\nSemua perintah dapat digunakan dengan / atau !"
+help_configuration_pick_group: "🛡 Pilih grup"
 help_donatetext: "Bot ini tidak punya halaman donasi.\nTidak ada tujuan untuk berdonasi."
 help_help_msg: "Titik masuk utama dan sistem navigasi untuk Xenobot-72.\n*Perintah Navigasi:*\n× /start: Tampilkan pesan selamat datang dengan menu navigasi.\n× /help: Tampilkan menu bantuan dengan daftar modul; gunakan /help <modul> untuk detail.\n× /about: Tampilkan informasi bot dan versi.\n× /donate: Tampilkan apakah bot ini menerima donasi."
 languages_help_msg: "Tidak dapat mengubah bahasa bot?\nUbah dengan mudah menggunakan modul ini!\n\nKetik saja /lang dan gunakan keyboard inline untuk memilih bahasa untuk diri Anda sendiri atau grup Anda."
@@ -562,7 +563,7 @@ locks_help_msg: "*Admin saja*:
 
   Kunci dapat digunakan untuk membatasi pengguna grup.
 
-  Mengunci URL akan menghapus semua pesan dengan URL secara otomatis, mengunci stiker akan menghapus
+  Mengunci URL akan menghapus semua pesan dengan URL secara otomatis, juga di balik tombol atau di daftar tugas, mengunci stiker akan menghapus
   semua stiker, dll.
 
   Mengunci bot akan menghentikan non-admin menambahkan bot ke obrolan.
@@ -652,6 +653,9 @@ purges_help_msg: "*Admin saja:*
   - /del: menghapus pesan yang Anda balas.
 
 
+  Yang saya hapus di sini juga hilang dari memori AI saya: log pesan, ringkasan, dan ingatan. Telegram tidak memberi tahu bot tentang pesan yang dihapus manual, jadi pesan itu tetap ada di sana. Untuk data pribadi, gunakan /del atau /aiforget.
+
+
   *Contoh*:
 
   - Hapus semua pesan dari pesan yang dibalas, sampai sekarang.
@@ -696,6 +700,7 @@ reports_help_msg: |
   • Satu kartu per pesan yang dilaporkan, berisi jumlah orang yang melaporkannya. Admin saya sebut sekali, saat jumlahnya mencapai /reports <code>ping</code> (bawaan 1).
   • Seorang anggota bisa melapor 3 kali dalam 10 menit.
   • Tombol: <b>Bisukan 1j</b>, <b>Peringatkan</b>, <b>Keluarkan</b>, <b>Blokir</b>, dan <b>Hapus Pesan</b> melakukan itu, untuk admin yang punya haknya; <b>Riwayat</b> menampilkan catatan anggota hanya kepada Anda; <b>Tandai Selesai</b> menutup kartu.
+  • <b>Keluarkan</b> dan <b>Blokir</b> juga menghapus pesan yang dilaporkan jika admin boleh menghapus pesan. Setelah pemblokiran, sebuah tombol menghapus pesan terakhir anggota itu, paling banyak 50.
   • Laporan dihapus 90 hari setelah ditutup, atau setelah dibuat bila tidak pernah ditutup.
 
   <b>CATATAN:</b> Tidak satu pun dari ini akan dipicu jika digunakan oleh admin.
@@ -1002,7 +1007,7 @@ eventmsg_action_warn: "diperingatkan"
 eventmsg_action_mute: "dibisukan"
 eventmsg_action_kick: "ditendang"
 eventmsg_action_ban: "diblokir"
-eventmsg_reason_flood: "mengirim terlalu banyak pesan berturut-turut"
+eventmsg_reason_flood: "mengirim terlalu banyak pesan dalam waktu singkat"
 eventmsg_action_delete: "dihapus"
 eventmsg_reason_captcha: "tidak menyelesaikan captcha tepat waktu"
 eventmsg_reason_aispam: "pesan itu tampak seperti spam"
@@ -1056,6 +1061,11 @@ bans_anonymous_ban_reply_only: Anda hanya dapat memblokir pengguna anonim dengan
 bans_anonymous_unban_user: "Pengguna yang dibuka blokirnya: %s"
 bans_anonymous_unban_reply_only: Anda hanya dapat membuka blokir pengguna anonim dengan membalas pesan mereka.
 bans_unban_button: Buka Blokir (Khusus Admin)
+bans_wipe_button: "Hapus pesan terakhirnya ({n})"
+bans_wipe_done: "Pesan terakhir dihapus: {n}."
+bans_wipe_failed: "Tidak satu pun pesan ini dihapus. Coba lagi nanti."
+bans_wipe_nothing: "Tidak ada lagi yang bisa dihapus: pesannya sudah tidak ada atau terlalu lama."
+bans_wipe_reason: "Pembersihan setelah pemblokiran, pesan: {n}"
 bans_restrict_question: Bagaimana saya bisa membatasi pengguna ini?
 bans_restrict_admin_error: Mengapa saya membatasi admin? Itu terdengar seperti ide yang sangat bodoh.
 bans_restrict_self_error: Mengapa saya membatasi diri saya sendiri?
@@ -1682,7 +1692,9 @@ language_invalid_selection: "Pilihan bahasa tidak valid."
 # Bot updates module additional strings
 bot_updates_need_supergroup: "Maaf, tetapi untuk menggunakan semua fitur saya, Anda perlu mengubah grup ini menjadi supergrup."
 bot_updates_thanks_for_adding: "Terima kasih telah menambahkan saya di grup Anda!"
-bot_updates_make_me_admin: "Jadikan saya admin agar semua fitur saya bisa digunakan!"
+bot_updates_make_me_admin: "Saya belum menjadi admin di sini, jadi saya tidak bisa melindungi grup ini. Jadikan saya admin dengan hak menghapus pesan, membatasi anggota, dan mengundang pengguna."
+bot_updates_protection_off: "Saya menyambut anggota baru, menjawab perintah, dan mengawasi serangan massal. Captcha, antiflood, dan filter spam mati sampai admin mengaktifkannya."
+bot_updates_protection_some: "Pengaturan saya sebelumnya masih ada: {n} dari {total} perlindungan aktif."
 bot_updates_button_expired: "Tombol ini telah kedaluwarsa, Silakan gunakan perintah lagi."
 bot_updates_anon_unsupported_command: "Perintah ini tidak dapat digunakan secara anonim. Kirim sebagai diri sendiri, lalu kirim ulang."
 
@@ -1752,6 +1764,17 @@ connections_button_connect: "Hubungkan ke obrolan"
 # Bot updates module strings
 bot_updates_convert_instruction: "Setelah mengubah grup ini menjadi supergrup, Anda dapat menambahkan saya lagi untuk menggunakan saya.\n"
 bot_updates_convert_howto: "Untuk mengubah grup ini menjadi supergrup, silakan ikuti petunjuk di sini:\n"
+bot_alarm_lost_admin: "⚠️ <b>Saya bukan lagi admin di grup ini.</b>\nIni berhenti berfungsi, seluruhnya atau sebagian: {features}.\nJadikan saya admin lagi, dengan hak menghapus pesan dan membatasi anggota."
+bot_alarm_lost_delete: "⚠️ <b>Saya tidak bisa lagi menghapus pesan di grup ini.</b>\nIni berhenti berfungsi, seluruhnya atau sebagian: {features}.\nBerikan kembali hak menghapus pesan kepada saya."
+bot_alarm_lost_restrict: "⚠️ <b>Saya tidak bisa lagi membatasi anggota di grup ini.</b>\nIni berhenti berfungsi, seluruhnya atau sebagian: {features}.\nBerikan kembali hak membatasi anggota kepada saya."
+bot_alarm_lost_both: "⚠️ <b>Saya tidak bisa lagi menghapus pesan atau membatasi anggota di grup ini.</b>\nIni berhenti berfungsi, seluruhnya atau sebagian: {features}.\nBerikan kembali kedua hak itu kepada saya."
+bot_alarm_back_delete: "✅ Saya bisa menghapus pesan lagi, jadi yang tadinya berhenti tanpa hak itu berfungsi lagi."
+bot_alarm_back_restrict: "✅ Saya bisa membatasi anggota lagi, jadi yang tadinya berhenti tanpa hak itu berfungsi lagi."
+bot_alarm_back_both: "✅ Saya bisa menghapus pesan dan membatasi anggota lagi, jadi yang tadinya berhenti berfungsi lagi."
+bot_alarm_captcha: "⚠️ <b>Captcha tidak bisa menahan anggota baru di grup ini.</b>\nSaya tidak punya hak membatasi anggota, jadi orang masuk tanpa menyelesaikannya.\nJadikan saya admin dengan hak itu, atau matikan captcha: <code>/captcha off</code>."
+bot_alarm_aispam: "⚠️ <b>Filter spam AI tidak dapat menghapus spam di grup ini.</b>\nSaya tidak punya hak menghapus pesan, jadi pemeriksaan AI dijeda sampai saya memilikinya.\nJadikan saya admin dengan hak itu, atau matikan filternya: <code>/aispam off</code>."
+bot_alarm_feature_repeat: "Pesan berulang"
+bot_alarm_feature_lockdown: "Penguncian otomatis"
 
 # Antiflood module strings
 antiflood_button_unban_admins: "Buka Blokir (Khusus Admin)"
@@ -1777,7 +1800,7 @@ button_rules_default: "Aturan"
 aispam_help_msg: |
   <b>🤖 Filter Spam AI</b>
 
-  Filter opsional yang menilai pesan di chat ini dengan model AI dan menghapus pesan yang diyakininya sebagai spam. Semua pesan dinilai, kecuali bila <b>AI hanya bila berisiko</b> aktif (halaman Anggota baru): maka pesan anggota baru, dan dari yang lain hanya yang berisi tautan, terusan, cerita, kutipan dari obrolan lain, atau kontak.
+  Filter opsional yang menilai pesan di chat ini dengan model AI dan menghapus pesan yang diyakininya sebagai spam. Semua pesan dinilai, kecuali bila <b>AI hanya bila berisiko</b> aktif (halaman Anggota baru): maka pesan anggota baru, dan dari yang lain hanya yang berisi tautan, terusan, cerita, kutipan dari obrolan lain, kontak, atau huruf yang mirip huruf lain.
 
   Filter ini hanya menghapus: tidak ada peringatan, mute, atau balasan. Pemilik grup dapat mengaktifkan pemberitahuan spam AI di halaman "Pesan" pada /settings di chat pribadi saya; setelah itu grup menerima paling banyak satu pemberitahuan singkat per anggota setiap 5 menit, dan paling banyak 3 per menit.
 
@@ -1799,16 +1822,20 @@ aispam_help_msg: |
 
   × /aispam: Menampilkan apakah filter aktif dan persisnya data apa yang dikirim ke model.
 
-  × /aispam <code>&lt;on/off/practice&gt;</code>: Mengaktifkan atau menonaktifkan filter untuk chat ini, atau mencobanya: <code>practice</code> tidak menghapus apa pun dan mengirim ke saluran log apa yang seharusnya dihapus, dengan tombol <b>Benar</b> dan <b>Bukan spam</b>. Perlu saluran log dengan kategori tindakan otomatis yang aktif.
+  × /aispam <code>&lt;on/off/practice&gt;</code>: Mengaktifkan atau menonaktifkan filter untuk chat ini, atau mencobanya: <code>practice</code> tidak menghapus apa pun dan mengirim ke kanal log apa yang seharusnya dihapus, dengan tombol <b>Benar</b> dan <b>Bukan spam</b>. Perlu kanal log dengan kategori tindakan otomatis yang aktif.
 
-  × /spam: Sebagai balasan, menghapus pesan yang lolos dari filter; bila filter aktif, teks yang sama berikutnya langsung dihapus. Untuk admin yang bisa membatasi anggota. Untuk gambar atau media lain, teks hanya diingat bila keterangannya berisi tautan atau @nama.
+  × /spam: Sebagai balasan, menghapus pesan sebagai spam dan mengingat teksnya (mulai 20 karakter) selama 90 hari: teks yang sama berikutnya langsung dihapus, juga saat filter mati atau belum disiapkan. Dalam practice, teks itu hanya dilaporkan. Untuk admin yang bisa membatasi anggota. Untuk gambar atau media lain, teks hanya diingat bila keterangannya berisi tautan atau @nama, atau pesannya punya tombol tautan.
 
 
   Filter nonaktif di semua chat sampai seorang admin mengaktifkannya, dan memerlukan kunci API yang sudah dikonfigurasi oleh operator bot.
 
 
+  <b>Memeriksa filter:</b>
+
+  Kiriman keputusan di kanal log, dan <b>Lihat keputusan</b> di halaman spam AI pada /settings, punya tombol untuk admin yang bisa membatasi anggota. Setelah <b>Bukan spam</b> muncul juga <b>Percayai anggota ini</b>, yang melepas semua filter darinya, seperti /approve. Bila saya ragu pada pesan anggota baru atau pesan berisiko, saya membiarkannya dan bertanya di kanal log, paling banyak 10 kali sehari: <b>Spam</b> atau <b>Wajar</b>.
+
   <b>Yang disimpan:</b>
-  Teks pesan yang dihapus, atau dalam mode latihan teks pesan yang akan dihapusnya, disimpan 7 hari agar admin grup bisa memeriksa keputusannya. /forgetme tidak menghapusnya selama itu.
+  Teks pesan yang dihapus, pesan yang saya ragukan, atau dalam mode latihan pesan yang akan dihapusnya, disimpan 7 hari agar admin grup bisa memeriksa keputusannya. /forgetme tidak menghapusnya selama itu. Teks setiap pesan yang dihapus atas putusan AI juga masuk ke log pribadi operator saya, beserta pengirim dan grupnya, dan tetap di sana.
 
   <b>Bantu tingkatkan filter spam:</b>
 
@@ -1817,8 +1844,9 @@ aispam_status_enabled: "Filter spam AI sedang <b>aktif</b> di chat ini."
 aispam_status_disabled: "Filter spam AI sedang <b>nonaktif</b> di chat ini. Aktifkan dengan <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Tidak tersedia: operator bot belum mengonfigurasi kunci API, jadi tidak ada pesan yang diperiksa."
 aispam_status_globally_disabled: "⚠️ Tidak tersedia: operator bot telah menonaktifkan filter spam AI secara global, jadi tidak ada pesan yang diperiksa."
-aispam_only_risky_notice: "<b>AI hanya bila berisiko</b> aktif: anggota baru diperiksa, dan yang lain hanya bila pesannya berisi tautan, terusan, cerita, kutipan dari obrolan lain, atau kontak."
+aispam_only_risky_notice: "<b>AI hanya bila berisiko</b> aktif: anggota baru diperiksa, dan yang lain hanya bila pesannya berisi tautan, terusan, cerita, kutipan dari obrolan lain, kontak, atau huruf yang mirip huruf lain."
 aispam_pictures_notice: "Gambar baru atau yang diedit dari anggota yang bergabung dalam 24 jam terakhir, atau yang masih baru menurut pengaturan di halaman Anggota baru (hingga 30 hari), juga dikirim ke penyedia AI gambar, tanpa nama atau keterangan."
+aispam_doubt_notice: "Bila saya ragu pada pesan anggota baru, atau pesan dengan tautan, terusan, cerita, kutipan dari obrolan lain, kontak, atau huruf yang mirip huruf lain, saya membiarkannya di grup dan bertanya di kanal log: <b>Spam</b> atau <b>Wajar</b>, paling banyak 10 sehari. Teks pesan ini juga disimpan 7 hari."
 aispam_data_notice: |
   <b>Yang dikirim untuk setiap pesan yang diperiksa:</b>
   • Judul, deskripsi, aturan, dan bahasa chat
@@ -1831,6 +1859,7 @@ aispam_data_notice: |
 
   Nama, nama pengguna, ID pengguna, dan nomor telepon tidak dikirim, dan dari chat lain hanya apa yang dikutip pesan itu sendiri.
 aispam_enabled_success: "✅ Filter spam AI sekarang <b>aktif</b>. Pesan yang diyakini model sebagai spam akan dihapus."
+aispam_no_right: "🚫 Saya tidak dapat menghapus pesan di sini, jadi spam akan tetap ada. Jadikan saya admin dengan hak “Hapus pesan”."
 aispam_disabled_success: "❌ Filter spam AI sekarang <b>nonaktif</b>."
 aispam_export_cut: "File dipotong pada batas ukuran: sebagian teks tidak disertakan."
 aispam_export_caption: "Teks berlabel spam atau bukan."
@@ -1845,6 +1874,11 @@ aispam_no_key: "❌ Saya tidak dapat mengaktifkan filter spam AI: operator bot b
 aispam_globally_disabled: "❌ Saya tidak dapat mengaktifkan filter spam AI: operator bot telah menonaktifkannya secara global. Tidak ada yang berubah."
 aispam_invalid_option: "Saya hanya memahami salah satu opsi: <code>on</code>/<code>off</code>/<code>yes</code>/<code>no</code>"
 aispam_breaker_notice: "⚠️ Pemeriksaan spam AI dijeda di chat ini selama beberapa menit setelah penyedia AI gagal berulang kali. Pemeriksaan lanjut sendiri, dan filter tetap aktif."
+aispam_outage_group: "⚠️ Pemeriksaan spam AI dijeda: penyedia AI terus gagal. Pesan baru tidak diperiksa sampai ia menjawab lagi; teks yang ditandai dengan /spam tetap dikenali."
+aispam_outage_log: "⚠️ Pemeriksaan spam AI dijeda: penyedia AI terus gagal. Pesan baru tidak diperiksa sampai ia menjawab lagi; teks yang ditandai dengan /spam tetap dikenali. Saya akan menulis di sini sekali saat pemeriksaan kembali."
+aispam_outage_back: "✅ Pemeriksaan spam AI berfungsi lagi."
+aispam_key_rejected: "⚠️ <b>Penyedia antispam AI menolak kunci saya</b> (HTTP {status})\n\nPemeriksaan spam AI dijeda di semua grup. Periksa <code>TYPESAFE_API_KEY</code> dan akun di penyedia: kunci kedaluwarsa atau tagihan yang belum dibayar terlihat seperti ini. Saya mencoba lagi setiap 5 menit dan tidak mengulang pesan ini sampai ada pemeriksaan yang berhasil."
+aispam_provider_forbidden: "⚠️ <b>Penyedia antispam AI menolak pemeriksaan sebuah grup</b> (HTTP {status})\n\nPemeriksaan terakhir sebuah grup gagal, jadi saya menjeda pemeriksaan spam AI grup itu selama 5 menit setiap kali. Penyebabnya bisa pesan di grup itu atau izin yang kurang pada akun Anda di penyedia. Grup lain tetap diperiksa. Saya mengirim pesan ini paling banyak sekali sehari."
 aispam_notice_deleted: "🧠 Saya menghapus pesan dari {name}: tampak seperti spam."
 fwdblock_notice_deleted: "🗑 Saya menghapus pesan terusan dari {name}: pesan terusan dari sumber itu diblokir di sini."
 
@@ -2440,7 +2474,7 @@ backup_module_messages: "Pesan kustom"
 backup_module_antiraid: "Anti-raid"
 backup_module_approvals: "Persetujuan"
 backup_module_federations: "Federasi"
-backup_module_logchannels: "Saluran log"
+backup_module_logchannels: "Kanal log"
 backup_module_reactions: "Reaksi"
 
 # Callback validation strings (previously hardcoded)
@@ -2908,20 +2942,20 @@ staff_undo_card_presser_only: "Hanya anggota staf yang memulai pembatalan ini ya
 lockdown_help_msg: |
   Lockdown menghentikan raid di grup ini: semua orang kecuali admin dibisukan sampai seorang admin mencabutnya.
 
-  × <code>/lockdown [alasan]</code>: Kunci grup ini seketika, tanpa langkah konfirmasi. Hanya admin yang bisa bicara, pengguna yang disetujui pun dibisukan, dan anggota baru dikeluarkan sampai lockdown dicabut.
-  × <code>/unlockdown</code>: Cabut lockdown. Setiap izin kembali persis seperti sebelum lockdown, dan orang yang saya keluarkan di-unban, kecuali akun yang diblokir selamanya lewat Blokir anggota baru.
+  × <code>/lockdown [alasan]</code>: Kunci grup ini seketika, tanpa konfirmasi. Hanya admin yang bisa bicara, pengguna yang disetujui pun dibisukan, dan anggota baru dikeluarkan sampai lockdown dicabut.
+  × <code>/unlockdown</code>: Cabut lockdown. Setiap izin kembali persis seperti semula, dan orang yang saya keluarkan di-unban, kecuali akun yang diblokir selamanya lewat Blokir anggota baru.
   × <code>/lockdownstatus</code>: Tampilkan apakah grup ini terkunci, sejak kapan, oleh siapa dan mengapa (admin mana pun).
   × <code>/autolockdown [joins|flood|ai] [N|on|off]</code>: Tampilkan atau ubah pemicu otomatis. Admin mana pun bisa melihatnya; hanya pemilik grup atau admin yang bisa membatasi anggota yang dapat mengubahnya. Angka dari 3 sampai 500 menetapkan ambang batas dan mengaktifkan pemicunya.
 
   Hanya pemilik grup, atau admin yang bisa membatasi anggota, yang dapat memakai perintah ini, dan saya memeriksanya secara langsung. Saya harus menjadi admin dengan hak itu, dan grup harus berupa supergrup.
-  Lockdown tidak pernah berakhir dengan sendirinya. Ia bertahan sampai seorang admin mencabutnya.
+  Lockdown tidak pernah berakhir dengan sendirinya.
   Ban saya untuk orang yang bergabung berlangsung 330 hari sejak setiap bergabung, lalu habis sendiri dan orang bisa kembali; ringkasan pencabutan menghitung mereka.
   Admin anonim diminta mengonfirmasi identitasnya terlebih dahulu.
   Permintaan bergabung ditolak selama grup terkunci; orang dapat meminta lagi setelah lockdown dicabut.
 
-  Saat grup ini terkunci, saya mengirim peringatan ke Grup Staf-nya (jika terhubung) dan ke kanal lognya (jika kategori log admin aktif): pemicunya, berapa orang yang bergabung sesaat sebelum dan sejak itu, hingga 10 akun di antaranya, serta tautan undangan yang dipakai sebagian besar dari mereka.
+  Saat grup ini terkunci, saya mengirim peringatan ke Grup Staf-nya (jika terhubung) dan ke kanal lognya (jika kategori log admin aktif): pemicunya, berapa orang yang bergabung sesaat sebelum dan sejak itu, hingga 10 akun di antaranya, serta tautan undangan yang dipakai sebagian besar dari mereka. Jika keduanya tidak ada, peringatan lockdown otomatis muncul di grup ini sendiri, tanpa akun dan tautan.
 
-  Saya juga mengunci grup ini sendiri saat raid dimulai: ketika 15 orang bergabung dalam 60 detik (lonjakan bergabung), atau ketika 30 pesan, foto, GIF, atau stiker masuk dalam 30 detik, sedikitnya 60% di antaranya dari sedikitnya 3 anggota yang bergabung dalam 24 jam terakhir (banjir pesan). Itu nilai bawaan, keduanya aktif; <code>/autolockdown</code> menampilkan angka grup ini. Admin, pengguna yang disetujui, dan perintah yang saya tangani tidak pernah dihitung, jadi menyetujui anggota baru yang tepercaya mengecualikan mereka. Saya mengirim pemberitahuan singkat saat mengunci grup, dan peringatan menyebutkan pemicu mana yang aktif. Selama 10 menit setelah lockdown dicabut, saya tidak mengunci lagi sendiri. Jika saya melihat raid tetapi tidak bisa mengunci (saya harus menjadi admin dengan hak itu, di supergrup), saya memperingatkan Grup Staf dan kanal log, paling banyak sekali sehari.
+  Saya juga mengunci grup ini sendiri saat raid dimulai: ketika 15 orang bergabung dalam 60 detik (lonjakan bergabung), atau ketika 30 pesan, foto, GIF, atau stiker masuk dalam 30 detik, sedikitnya 60% di antaranya dari sedikitnya 3 anggota yang bergabung dalam 24 jam terakhir (banjir pesan). Itu nilai bawaan, keduanya aktif; <code>/autolockdown</code> menampilkan angka grup ini. Admin, pengguna yang disetujui, dan perintah yang saya tangani tidak pernah dihitung. Saya mengirim pemberitahuan singkat saat mengunci grup, dan peringatan menyebutkan pemicu mana yang aktif. Selama 10 menit setelah lockdown dicabut, saya tidak mengunci lagi sendiri. Jika saya melihat raid tetapi tidak bisa mengunci, saya memperingatkan Grup Staf dan kanal log, atau grup ini jika keduanya tidak ada, paling banyak sekali sehari.
 
   Pemicu AI: teks mencurigakan dari anggota yang bergabung kurang dari 24 jam lalu diperiksa TypeSafe, dan gambar, GIF, stiker, serta thumbnail videonya oleh AI (jika sudah disiapkan). Saat /aispam aktif, tiap pesan yang dihapusnya juga dihitung, dari anggota mana pun. 5 vonis spam dari 3 akun dalam 120 detik mengunci grup; satu vonis tidak pernah.
 
@@ -2931,7 +2965,7 @@ lockdown_help_msg: |
 
   ⛔ Cabut tautan: mencabut tautan undangan yang dipakai raid, jika saya yang membuatnya; tautan buatan admin lain harus dicabut di Telegram. Hanya pemilik grup atau admin yang bisa mengundang pengguna. Satu pencabutan per lockdown; tautan lain buatan saya dicabut lewat pengaturan grup di Telegram.
 
-  Hanya orang yang menekan tombol yang bisa mengonfirmasinya; tekan atas nama Anda sendiri, bukan sebagai admin anonim atau kanal. Selama grup terkunci, saya mengirim pengingat setiap jam sampai lockdown dicabut.
+  Hanya orang yang menekan tombol yang bisa mengonfirmasinya; tekan atas nama Anda sendiri, bukan sebagai admin anonim atau kanal. Selama grup terkunci, saya mengirim pengingat setiap jam (di grup ini sendiri: setelah satu jam, lalu setiap 6 jam).
 lockdown_started: "🔒 Grup ini dalam lockdown. Hanya admin yang bisa bicara, dan siapa pun yang bergabung akan dikeluarkan sampai admin menjalankan /unlockdown."
 lockdown_note_approved_muted: "Pengguna yang disetujui juga dibisukan."
 lockdown_started_by: "Dikunci oleh {name}."
@@ -3003,6 +3037,7 @@ lockdown_alert_bot_mark: "bot"
 lockdown_alert_link_line: "Tautan undangan yang dipakai: {link} ({count} bergabung lewat tautan ini)"
 lockdown_alert_link_others: "+{count} tautan lain"
 lockdown_alert_link_foreign: "Tautan ini dibuat oleh admin lain, jadi saya tidak bisa mencabutnya: cabut di tautan undangan grup di Telegram."
+lockdown_alert_group_hint: "Hanya admin yang bisa membatasi anggota yang dapat memakai tombol ini. Untuk menerima peringatan seperti ini di luar grup, hubungkan kanal log dengan /setlog dan biarkan kategori admin-nya aktif."
 lockdown_alert_btn_ban: "🚫 Blokir {count} anggota baru"
 lockdown_alert_btn_ban_any: "🚫 Blokir anggota baru"
 lockdown_ban_ask: "Blokir {count} akun yang bergabung ke {group} selama lonjakan? Akun itu diblokir selamanya dan tidak bisa bergabung lagi, dan saya tidak bisa membatalkannya. Admin, pengguna yang disetujui, dan orang yang dimasukkan admin tidak diikutkan."
@@ -3059,6 +3094,43 @@ lockdown_auto_cant_lock_refused: "⚠️ Saya mendeteksi raid di {group} ({trigg
 settings_antiflood_now_on: "Antiflood tadinya mati dan kini menyala dengan batas {n} pesan. Atur batas ke Mati untuk mematikannya lagi."
 settings_header_main: "⚙️ <b>Pengaturan</b>"
 settings_header: "⚙️ <b>Pengaturan</b> · {page}"
+settings_page_protection: "Perlindungan"
+settings_state_prot_on: "{n} dari {total} aktif"
+settings_state_prot_problem: "❗ ada yang tidak berfungsi"
+settings_prot_group_note: "Pemeriksaan perlindungan hanya berfungsi di chat pribadi saya."
+settings_prot_broken: "<b>Saat ini tidak berfungsi</b>"
+settings_prot_no_admin: "Saya bukan admin di sini, jadi saya tidak bisa melindungi grup ini. Jadikan saya admin dengan hak menghapus pesan, membatasi anggota, dan mengundang pengguna."
+settings_prot_no_delete: "Saya tidak punya hak menghapus pesan. Tidak berfungsi, seluruhnya atau sebagian: {features}. Berikan hak itu kepada saya."
+settings_prot_no_restrict: "Saya tidak punya hak membatasi anggota. Tidak berfungsi, seluruhnya atau sebagian: {features}. Berikan hak itu kepada saya."
+settings_prot_no_invite: "Saya tidak punya hak mengundang pengguna. Tidak berfungsi: {features}. Berikan hak itu kepada saya."
+settings_prot_basic: "Ini grup biasa, tempat saya tidak bisa membatasi siapa pun. Tidak berfungsi, seluruhnya atau sebagian: {features}. Ubah grup ini menjadi supergrup."
+settings_prot_unknown: "Saya belum bisa memeriksa semuanya. Buka halaman ini lagi sebentar lagi."
+settings_prot_ai_cannot: "Filter spam AI aktif tetapi tidak bisa berjalan di bot ini, jadi tidak memeriksa apa pun. Matikan, atau minta pengelola bot menyiapkannya."
+settings_prot_ai_paused: "Filter spam AI dijeda karena saya tidak punya hak menghapus pesan. Berikan hak itu kepada saya."
+settings_prot_practice: "Filter spam AI dalam mode latihan tanpa tempat melapor, jadi tidak memeriksa apa pun. Hubungkan kanal log dan aktifkan kategori tindakan otomatisnya."
+settings_prot_captcha_web: "Captcha web sedang tidak tersedia, jadi anggota baru mendapat captcha matematika. Jika berlangsung lama, pilih jenis lain di halaman Captcha."
+settings_prot_no_redis: "Memori jangka pendek saya (Redis) tidak menjawab. Sampai pulih, ini tidak berfungsi: {features}. Beri tahu pengelola bot."
+settings_prot_log_refused: "Saya tidak bisa memposting di kanal log yang terhubung. Jadikan saya admin di sana dengan hak memposting pesan."
+settings_prot_autoapprove: "Persetujuan otomatis permintaan gabung"
+settings_prot_repeat: "Pesan berulang"
+settings_prot_newcomers: "Batas anggota baru"
+settings_prot_ai: "Filter spam AI"
+settings_prot_disguised: "Kata tersamar"
+settings_prot_telegram: "<b>Di Telegram sendiri</b>"
+settings_prot_slow: "Mode lambat mati. Letaknya di izin grup dan memperlambat banjir pesan."
+settings_prot_open_write: "Orang bisa menulis di sini tanpa bergabung. Di pengaturan grup Anda bisa mengizinkan hanya anggota yang menulis."
+settings_btn_prot_set: "🛡 Aktifkan set yang disarankan"
+settings_prot_set_ask: "<b>Aktifkan set yang disarankan?</b>\nIni yang akan berubah:"
+settings_prot_set_captcha: "Captcha untuk anggota baru. Jenis: {mode}. Jika tidak terpecahkan: {action}"
+settings_prot_set_flood: "Antiflood. Batas: {limit} pesan berturut-turut. Setelah itu: {action}"
+settings_prot_set_repeat: "Salinan pesan yang sama dihapus"
+settings_prot_set_links: "Anggota baru tidak bisa mengirim tautan"
+settings_prot_set_forwards: "Anggota baru tidak bisa meneruskan pesan ke sini"
+settings_prot_set_disguised: "Kata daftar hitam yang ditulis dengan huruf mirip juga tertangkap"
+settings_prot_set_keep: "Yang sudah Anda atur tetap seperti semula. Filter spam AI tidak termasuk dalam set ini, karena mengirim pesan ke layanan AI."
+settings_prot_set_none: "Semua dalam set yang disarankan sudah aktif."
+settings_prot_set_done: "Diaktifkan: {names}."
+settings_prot_set_failed: "Tidak bisa diaktifkan: {names}. Coba lagi."
 settings_page_captcha: "Captcha"
 settings_choose: "⚙️ <b>Pengaturan</b>\nDi mana Anda ingin membuka pengaturan <b>{group}</b>?"
 settings_btn_open_here: "💬 Buka di sini"
@@ -3083,9 +3155,11 @@ settings_staff_pick_more: "{n} Grup Staf Anda yang lain tidak ditampilkan. Untuk
 settings_start_not_admin: "Anda bukan admin grup itu, jadi saya tidak dapat membuka pengaturannya."
 settings_start_invalid: "Tautan pengaturan itu tidak valid. Kirim /settings di grup Anda untuk mendapatkan yang baru."
 settings_antiflood_action: "Tindakan: <b>{action}</b>"
+settings_antiflood_mute_endless: "Bisu sampai admin mencabutnya"
 settings_antiflood_action_note: "Tindakan ini tidak bisa diatur dari menu. Pilih salah satu tombol di bawah untuk menggantinya."
 settings_antiflood_delete: "Hapus pesan flood: {state}"
 settings_antiflood_limit: "Batas pesan: <b>{n}</b>"
+settings_antiflood_rule: "Saya bertindak jika seseorang mengirim lebih dari {n} pesan berturut-turut dalam satu menit, atau lebih dari {m} dalam 20 detik, meskipun orang lain juga menulis."
 settings_antiflood_off: "Antiflood <b>mati</b>. Atur batas untuk menyalakannya."
 settings_btn_antiflood_delete: "Hapus pesan flood: {state}"
 settings_btn_captcha_toggle: "Captcha: {state}"
@@ -3170,7 +3244,7 @@ settings_state_not_set: "Belum diatur"
 settings_state_private_only: "Secara pribadi"
 settings_entries_group_note: "Daftar hanya tampil di chat pribadi saya, jadi anggota grup ini tidak pernah melihatnya. Ketuk Buka secara pribadi di bawah."
 settings_page_blacklist: "Daftar hitam"
-settings_bl_intro: "Saya menghapus pesan yang memuat salah satu kata ini jika dikirim anggota yang bukan admin atau yang disetujui, lalu menerapkan tindakan padanya. Kata cocok di mana saja dalam pesan, huruf besar atau kecil."
+settings_bl_intro: "Saya menghapus pesan yang memuat salah satu kata ini jika dikirim anggota yang bukan admin atau yang disetujui, lalu menerapkan tindakan padanya. Kata cocok sebagai kata utuh, huruf besar atau kecil, dan tanda bintang membuka satu sisi: <code>&#42;kata&#42;</code> cocok di mana saja."
 settings_bl_count: "Kata: {n}"
 settings_bl_empty: "Belum ada kata di daftar hitam. Tindakan dipilih setelah ada minimal satu kata."
 settings_bl_action_line: "Tindakan: <b>{action}</b>"
@@ -3201,7 +3275,7 @@ settings_entries_wait_content_limits: "Hingga {text} karakter untuk teks, atau {
 settings_bl_refuse_none: "Saya tidak bisa menambahkan satu pun dari kata ini."
 settings_entries_add_unavailable: "Penambahan sedang tidak tersedia. Tidak ada yang berubah. Coba lagi nanti."
 settings_btn_bl_add: "➕ Tambah kata"
-settings_bl_wait: "Kirimkan sekarang kata-kata yang mau di-blacklist, dipisah spasi. Kata cocok di mana saja dalam pesan, huruf besar atau kecil: <code>spam</code> juga cocok dengan <code>Spammer</code>."
+settings_bl_wait: "Kirimkan sekarang kata-kata yang mau di-blacklist, dipisah spasi, dan frasa dalam tanda kutip: <code>\"uang gratis\"</code>. Kata cocok sebagai kata utuh, huruf besar atau kecil: <code>bot</code> cocok dengan \"beli bot\", bukan \"botol\". Tanda bintang membuka satu sisi: <code>spam&#42;</code> juga cocok dengan \"spammer\", dan <code>&#42;spam&#42;</code> cocok di mana saja."
 settings_bl_wait_rules: "Maksimal {max} karakter per kata. Satu huruf, angka, atau tanda baca ditolak karena akan cocok dengan hampir semua pesan."
 settings_bl_saved_added: "Ditambahkan: {n}"
 settings_bl_saved_already: "Sudah ada di daftar: {n}"
@@ -3316,7 +3390,7 @@ settings_msg_ev_blacklist: "Daftar hitam"
 settings_msg_ev_fwdblock: "Sumber diblokir"
 settings_msg_desc_warn: "Dikirim setelah <code>/warn</code>, <code>/dwarn</code>, dan <code>/swarn</code>, serta saat daftar hitam atau sumber diblokir memberi peringatan."
 settings_msg_desc_warnlimit: "Dikirim saat anggota mencapai batas peringatan dan saya membisukan, mengeluarkan, atau memban mereka (<code>/setwarnmode</code>)."
-settings_msg_desc_flood: "Dikirim saat antiflood membisukan, mengeluarkan, atau memban seseorang karena mengirim terlalu banyak pesan berturut-turut."
+settings_msg_desc_flood: "Dikirim saat antiflood membisukan, mengeluarkan, atau memban seseorang karena mengirim terlalu banyak pesan dalam waktu singkat."
 settings_msg_desc_blacklist: "Dikirim saat kata di daftar hitam membuat seseorang dibisukan, dikeluarkan, atau diban."
 settings_msg_desc_fwdblock: "Dikirim saat pesan terusan dari sumber diblokir membuat seseorang dibisukan, dikeluarkan, atau diban. Sumbernya disebut hanya di tempat teks Anda sendiri memuat <code>{bannedsource}</code>."
 settings_msg_ev_fwddelete: "Terusan dihapus"
@@ -3665,12 +3739,18 @@ settings_btn_sw_aipage: "Spam AI: {state}"
 settings_as_line_pictures: "Hapus gambar spam: {state}"
 settings_as_practice_needs_log: "Latihan memerlukan kanal log dengan kategori tindakan otomatis aktif."
 settings_as_practice_no_log: "Latihan tidak memeriksa apa pun: hubungkan kanal log dan aktifkan kategori tindakan otomatisnya."
-settings_as_line_week: "7 hari terakhir: {deleted} dihapus, {corrected} ditandai bukan spam, {practice} akan dihapus."
+settings_as_doubt_no_log: "Hubungkan kanal log dan aktifkan kategori tindakan otomatisnya, lalu saya akan bertanya di sana tentang pesan yang meragukan."
+settings_as_line_week: "7 hari terakhir: {found} ditemukan, {right} benar, {wrong} salah, {open} belum dijawab."
 settings_as_improve_text: "<b>Bantu tingkatkan filter spam</b>: pesan yang ditandai disimpan 90 hari; pengembang bot membaca salinan tanpa pengirim, grup, atau tanggal. ID, @nama, dan nomor telepon dihapus, nama depan tidak. Mematikannya menghapusnya. Hanya pemilik."
+settings_as_operator_log: "Operator saya punya log pribadi: teks setiap pesan yang dihapus atas putusan AI masuk ke sana beserta pengirim dan grupnya, dan tetap di sana."
 settings_as_line_improve: "Bantu tingkatkan filter spam: {state}"
 settings_as_line_mode: "Mode: {state}"
 settings_btn_as_pictures: "{state} Hapus gambar spam"
 settings_btn_as_improve: "{state} Tingkatkan filter"
+settings_btn_as_review: "🔎 Lihat keputusan"
+settings_page_as_review: "Keputusan AI"
+settings_as_review_hint: "Nomor membuka pesan lengkap. Di sana Anda bisa menyatakan apakah itu spam."
+settings_as_review_empty: "Filter belum memutuskan apa pun di sini."
 settings_btn_as_mode_on: "Aktif"
 settings_btn_as_mode_practice: "Latihan"
 settings_btn_as_mode_off: "Mati"
@@ -3682,8 +3762,8 @@ settings_btn_mreq_newcomers: "🌱 Anggota baru"
 settings_nc_intro: "Pesan anggota baru yang melanggar aturan aktif di bawah dihapus, dengan pemberitahuan singkat. Keempat aturan ini tidak memperingatkan atau membisukan."
 settings_nc_who: "Siapa yang baru: yang bergabung saat ada pengaturan di sini yang memperhatikan anggota baru aktif (selain “Pesan sama: Hapus”), sampai sudah 24 jam dan mengirim 5 pesan, atau disetujui admin; paling lama 30 hari."
 settings_nc_existing: "Aturan anggota baru tidak pernah mengenai yang sudah ada sebelum pengaturan seperti itu pertama diaktifkan. Selama ada yang aktif, tiap aturan yang diaktifkan berlaku bagi semua yang bergabung sejak itu dan masih baru."
-settings_nc_ai: "<b>AI hanya bila berisiko:</b> bila filter spam AI aktif, ia memeriksa anggota baru, dan yang lain hanya bila pesannya berisi tautan, terusan, cerita, kutipan dari obrolan lain, atau kontak. Teks biasa dari anggota yang tidak lagi baru tidak diperiksa."
-settings_nc_repeat: "<b>Pesan sama:</b> salinan ketiga dari satu anggota, atau salinan dari tiga anggota, dalam 10 menit dihapus. “Hapus dan bisukan” juga membisukan satu jam pengirim tiga salinan dan anggota baru di antara mereka; membisukan perlu hak membatasi anggota. Berlaku untuk semua kecuali admin, yang disetujui, bot, dan kiriman anonim atau atas nama kanal; teks di bawah 20 karakter tidak dihitung."
+settings_nc_ai: "<b>AI hanya bila berisiko:</b> bila filter spam AI aktif, ia memeriksa anggota baru, dan yang lain hanya bila pesannya berisi tautan, terusan, cerita, kutipan dari obrolan lain, kontak, atau huruf yang mirip huruf lain. Teks biasa dari anggota yang tidak lagi baru tidak diperiksa."
+settings_nc_repeat: "<b>Pesan sama:</b> salinan ketiga dari satu anggota, atau salinan dari tiga anggota, dalam 10 menit dihapus. “Hapus dan bisukan” juga membisukan satu jam pengirim tiga salinan dan anggota baru di antara mereka; membisukan perlu hak membatasi anggota. Berlaku untuk semua kecuali admin, yang disetujui, bot, dan kiriman anonim atau atas nama kanal; teks di bawah 20 karakter, atau yang ditandai admin bukan spam (90 hari), tidak dihitung."
 settings_nc_repeat_advice: "Saya sarankan “Hapus”: dengan “Hapus dan bisukan”, tiga anggota baru dengan salam yang sama dalam 10 menit juga akan dibisukan."
 settings_nc_no_restrict: "Saya tidak bisa membatasi anggota di sini, jadi “Hapus dan bisukan” hanya menghapus. Jadikan saya admin dengan hak membatasi anggota."
 settings_nc_reaction: "<b>Spam reaksi:</b> anggota baru yang belum pernah menulis dan bereaksi pada 20 pesan berbeda dalam satu jam dicabut reaksinya, dan saya catat di kanal log. Saya perlu hak menghapus pesan."
@@ -3736,7 +3816,7 @@ settings_lock_media: "Semua media"
 settings_lock_other: "Gim/stiker/GIF"
 settings_lock_previews: "Pratinjau tautan"
 settings_lock_all: "Semuanya"
-settings_help_msg: "Kelola grup ini dari satu menu tombol.\n\n<b>Perintah admin</b>:\n× /settings: Buka menu pengaturan. Di grup, menu terbuka di sini atau secara pribadi; di chat pribadi dengan saya, menu menampilkan grup yang bisa Anda kelola.\n× /timezone: Tampilkan zona waktu grup atau ubah: /timezone Asia/Jakarta, /timezone +7, atau /timezone default.\n\nMenu ini punya halaman: Grup Staf, sumber diblokir, lockdown, captcha, antiflood, peringatan, kunci, daftar hitam, filter, sambutan, perpisahan, aturan, catatan, reaksi, pesan, persyaratan anggota, penghapusan, sakelar, bahasa, zona waktu, kanal log, admin anonim, dan akses. Daftar dan pesan diatur dengan mengirimkannya kepada saya secara pribadi. Setiap perubahan di dalamnya sama dengan perintah yang sesuai: /linkstaff, /unlinkstaff, /unlockdown, /autolockdown, /captcha, /captchamode, /captchatime, /captchaaction, /setflood, /setfloodmode, /delflood, /setwelcome, /setgoodbye, dan /setrules. Persyaratan anggota tidak punya perintah: menu adalah satu-satunya cara untuk mengaturnya.\n\nHanya pemilik grup yang bisa membuka menu, kecuali pemilik mengizinkan admin. Perintah pengaturan sendiri tetap berfungsi untuk admin seperti sebelumnya. Menu yang dibuka di grup hanya menjawab orang yang membukanya. Setiap penekanan memeriksa bahwa Anda masih diizinkan, dan setiap perubahan butuh minimal hak yang dibutuhkan perintahnya.\n"
+settings_help_msg: "Kelola grup ini dari satu menu tombol.\n\n<b>Perintah admin</b>:\n× /settings: Buka menu pengaturan. Di grup, menu terbuka di sini atau secara pribadi; di chat pribadi dengan saya, menu menampilkan grup yang bisa Anda kelola.\n× /timezone: Tampilkan zona waktu grup atau ubah: /timezone Asia/Jakarta, /timezone +7, atau /timezone default.\n\nMulai dari halaman 🛡 Perlindungan, yang pertama. Halaman itu menunjukkan apa yang melindungi grup, apa yang sedang tidak berfungsi, dan alasannya. Tombolnya mengaktifkan set yang disarankan setelah Anda menekan Ya.\n\nMenu ini punya halaman: perlindungan, Grup Staf, sumber diblokir, lockdown, captcha, antiflood, peringatan, kunci, daftar hitam, filter, sambutan, perpisahan, aturan, catatan, reaksi, pesan, persyaratan anggota, penghapusan, sakelar, bahasa, zona waktu, kanal log, admin anonim, dan akses. Daftar dan pesan diatur dengan mengirimkannya kepada saya secara pribadi. Setiap perubahan di dalamnya sama dengan perintah yang sesuai: /linkstaff, /unlinkstaff, /unlockdown, /autolockdown, /captcha, /captchamode, /captchatime, /captchaaction, /setflood, /setfloodmode, /delflood, /setwelcome, /setgoodbye, dan /setrules. Persyaratan anggota tidak punya perintah: menu adalah satu-satunya cara untuk mengaturnya.\n\nHanya pemilik grup yang bisa membuka menu, kecuali pemilik mengizinkan admin. Perintah pengaturan sendiri tetap berfungsi untuk admin seperti sebelumnya. Menu yang dibuka di grup hanya menjawab orang yang membukanya. Setiap penekanan memeriksa bahwa Anda masih diizinkan, dan setiap perubahan butuh minimal hak yang dibutuhkan perintahnya.\n"
 
 # Conversations settings page (Phase 20)
 settings_page_chat: "Percakapan"
@@ -3791,23 +3871,24 @@ settings_btn_chat_trust_owner: "🗣 Hanya pemilik"
 settings_chat_not_set_up: "Percakapan dan log pesan belum disiapkan di bot ini. Keduanya hanya bisa dimatikan."
 settings_chat_provider_missing: "Penyedia yang dipilih belum disiapkan di bot ini. Pilih penyedia lain sebelum menyalakan percakapan atau log pesan."
 settings_chat_hint: "Moderasi tidak berubah: bot tidak bisa mem-ban, membisukan, atau melewati captcha karena seseorang memintanya di obrolan."
-settings_chat_data_notice: "Yang dikirim: untuk setiap pesan yang ditujukan ke bot, penyedia ({provider}) menerima teks pesan itu beserta foto, stiker, atau file yang didukung yang dilampirkan (untuk GIF, video, atau pesan video bulat, satu bingkai pratinjau; untuk pesan suara atau file audio, klipnya sendiri, tetapi hanya bila penyedianya Google), pesan yang dibalas (orang lain atau balasan bot), beberapa pesan terakhir dari percakapan yang sama (hanya pesan yang ditujukan ke bot dan balasan bot sendiri), nama depan orang-orang di dalamnya, judul dan bahasa grup, tanggal hari ini, serta nama pengguna bot. Nada atau kartu karakter yang ditetapkan admin ikut dikirim dengan setiap balasan percakapan dan sela bicara, seperti yang diketik (spasi dirapikan). Tidak pernah dikirim: ID pengguna, nama pengguna anggota, nomor telepon, pesan lain mana pun di grup, dan apa pun dari grup lain. Bot menyimpan ingatan singkat percakapan di servernya sendiri paling lama dua jam."
+settings_chat_data_notice: "Yang dikirim: untuk setiap pesan yang ditujukan ke bot, dan yang ditulis pengirimnya beberapa detik berikutnya, penyedia ({provider}) menerima teks beserta foto, stiker, atau file yang didukung (untuk GIF, video, atau pesan video bulat, satu bingkai; untuk pesan suara atau audio, klipnya, hanya dengan Google), pesan yang dibalas (orang lain atau balasan bot) atau kutipan dari chat lain dengan judulnya, beberapa pesan terakhir percakapan itu, nama depan orangnya, judul dan bahasa grup, tanggal dan waktu, serta nama pengguna bot. Nada atau kartu karakter dari admin ikut dengan setiap balasan dan sela bicara, seperti diketik. Pesan lain grup hanya ikut dengan fitur yang Anda atau admin nyalakan (konteks ruang: hingga 40 dari topik). Tidak pernah dikirim: ID pengguna, nama pengguna anggota, nomor telepon, dan apa pun dari grup lain, kecuali kutipan dan terusan. Bot menyimpan percakapan di servernya paling lama dua jam."
 settings_chat_confirm: "Nyalakan percakapan di grup ini?"
 settings_btn_chat_toggle: "Percakapan: {state}"
 settings_btn_chat_everyone: "Semua orang"
 settings_btn_chat_admins: "Admin dan disetujui"
 settings_chat_log_status: "Log pesan: {state}"
 settings_btn_chat_log: "Log pesan: {state}"
-settings_chat_log_notice: "Log pesan terpisah dari percakapan. Selama aktif, bot menyimpan 1000 pesan terbaru grup ini di servernya sendiri: teks, keterangan, tag seperti [photo], nama depan dan ID Telegram pengirim, serta suntingan. Mematikan log akan menghapusnya. Saat anggota menjalankan /unrollshort atau /unrolllong, atau admin menjalankan /judge, pesan dari pesan yang dibalas sampai sekarang dikirim ke penyedia ({provider}) bersama nama depan, judul dan bahasa grup, serta tanggal hari ini. Tidak pernah dikirim: ID pengguna, nama pengguna akun, atau apa pun dari grup lain. Teks yang ditulis anggota dikirim apa adanya."
+settings_chat_log_notice: "Log pesan terpisah dari percakapan. Selama aktif, bot menyimpan 1000 pesan terbaru grup ini di servernya sendiri: teks, keterangan, tag seperti [photo], nama depan dan ID Telegram pengirim, suntingan, serta pesan yang dibalasnya. Mematikan log akan menghapusnya. Saat anggota menjalankan /unrollshort atau /unrolllong, atau admin menjalankan /judge, pesan dari pesan yang dibalas sampai sekarang dikirim ke penyedia ({provider}) bersama nama depan, judul dan bahasa grup, serta tanggal hari ini. Tidak pernah dikirim: ID pengguna, nama pengguna, atau apa pun dari grup lain. Teks yang ditulis anggota dikirim apa adanya."
 settings_chat_judge_line: "Putusan /judge dikirim ke: {target}"
 settings_btn_chat_judge_group: "Grup"
 settings_btn_chat_judge_pm: "Chat pribadi"
 settings_btn_chat_judge_staff: "Staff Group"
 chat_reply_refused: "Permintaan ditolak. Unit ini tidak membahas itu."
+chat_reply_held_back: "Jawaban ditahan: susunan katanya tidak lolos pemeriksaan. Coba tanyakan dengan cara lain."
 chat_reply_malfunction: "Gangguan pada modul percakapan. Coba lagi nanti."
 chat_reply_allowance: "Jatah percakapan untuk jam ini sudah habis. Coba lagi jam berikutnya."
 help_module_name_chat: "Percakapan"
-chat_help_msg: "<b>🗨 Percakapan</b>\n\nJika pemilik menyalakan percakapan, saya menjawab singkat saat diajak bicara (tanpa wewenang: tidak memblokir, membisukan, atau mengubah apa pun). Jika log pesan aktif, saya juga menulis ringkasan.\n\n<b>Perintah untuk semua</b>\n• /ask <code>&lt;teks&gt;</code> — mengajukan pertanyaan kepada saya. /xeno juga bisa.\n• /unrollshort <code>[&lt;N|me|2h&gt;] [pm]</code> — menceritakan singkat siapa membicarakan apa, dari pesan yang dibalas atau pada <code>N</code> pesan terakhir, sejak pesan terakhir Anda (<code>me</code>), atau rentang seperti <code>2h</code>; tambahkan <code>pm</code> untuk chat pribadi.\n• /unrolllong <code>[&lt;N|me|2h&gt;] [pm]</code> — memberi ringkasan rinci dari potongan yang sama.\n• /referendum <code>[&lt;topik&gt;]</code> — membuka polling grup singkat tentang topik, debat yang dibalas, atau utas terbaru.\n• /inspect — memberi putusan inspeksi singkat atas pesan, foto, GIF, video, pesan suara (hanya dengan Google), atau stiker yang dibalas.\n• /forgetme — menghapus catatan, tindak lanjut, dan pengingat Anda di grup ini; riwayat moderasi tetap disimpan.\n• /aiforget — menghapus pesan yang dibalas dari log, transkrip, dan ringkasan topik dan ingatan jangka panjang (penulis atau admin).\n• /memories — menampilkan di chat pribadi catatan yang saya simpan tentang Anda dan memungkinkan Anda menghapusnya.\n\n<b>Perintah admin</b>\n• /reboot — memutus perulangan saya di topik ini.\n• /judge <code>[group|pm|staff]</code> — memberi pendapat AI soal siapa yang salah, dari pesan yang dibalas sampai sekarang, dengan skor tiap orang. <code>group</code> di grup, <code>pm</code> ke obrolan pribadi Anda, <code>staff</code> ke Staff Group; tanpa kata, ke tujuan pilihan pemilik di /settings.\n\n<b>Log pesan</b>\nPemilik menyalakannya di /settings secara pribadi. Saat aktif, saya menyimpan 1000 pesan terbaru: teks, keterangan, tag [photo], nama depan dan ID pengirim, dan suntingan. Mematikannya menghapus semua. Pesan lebih lama atau sebelum log aktif tidak bisa diringkas. Tindak lanjut mengirim 16 pesan terakhir topik ke AI.\n\n<b>Sela bicara</b>\nJika log pesan aktif dan admin menyalakan sela bicara di /settings (Kehadiran, Kepribadian, Angkat Bicara), sesekali saya bisa menimpali obrolan atau menjawab pertanyaan yang 8 menit tak terjawab. Admin memilih frekuensi, nada, dan kartu karakter singkat. Untuk memutuskan, saya membaca pesan terbaru grup yang dikirim ke penyedia AI pemilik dengan nama depan saja. Nada dan kartu juga ikut pada balasan biasa saya. Sela bicara tak pernah mem-ban, membisukan, atau mengubah apa pun.\n\n<b>Catatan</b>\nSaya menjawab saat disebut, dibalas pada jawaban percakapan saya, dan lewat /ask. Saya tidak memulai obrolan (kecuali sela bicara yang diizinkan admin) dan tak pernah bicara di chat pribadi. Hanya pemilik yang dapat menyalakannya di /settings via chat pribadi.\nYang dikirim ke penyedia AI pemilik: untuk percakapan, pesan (beserta foto, stiker, file didukung, pratinjau GIF/video, atau audio/suara bila penyedia Google), pesan yang dibalas, dan obrolan terbaru dengan saya; untuk ringkasan atau putusan, potongan pesan. Selalu nama depan, judul dan bahasa grup, serta tanggal; tanpa ID maupun nama pengguna.\nPutusan adalah opini AI dan tak memutuskan apa pun: tak ada yang diperingatkan, dibisukan, atau diblokir karena skor.\nJika pemilik mengaktifkan memori di /settings, saya menyimpan hingga 12 catatan singkat per anggota, hanya di grup itu, dari yang diceritakan saat mengobrol dengan saya atau setelah intervensi spontan saya; admin juga bisa mengizinkan saya mencatat ucapan anggota di ruang obrolan (di /settings). Hanya dipakai saat menjawabnya. Catatan tak pernah dipakai di ringkasan, vonis, atau reaksi, dan tak bisa dibaca orang lain; dikirim ke penyedia AI tanpa ID atau nama pengguna. /memories menampilkan catatan Anda di chat pribadi; /forgetme menghapusnya; mematikan memori atau percakapan menghapus catatan semua orang.\nPemilik bisa melihat panggilan dan token AI grup (disimpan 90 hari): /settings → Percakapan → Akses &amp; percaya → Pemakaian.\n\n<b>Contoh</b>\n<code>/ask tempe itu apa?</code>\n<code>/unrollshort 2h pm</code> — mengirim ringkasan 2 jam ke obrolan pribadi Anda.\n<code>/judge pm</code> — sebagai balasan untuk pesan pertama dari pertengkaran."
+chat_help_msg: "<b>🗨 Percakapan</b>\n\nJika pemilik menyalakan percakapan, saya menjawab singkat saat diajak bicara (tanpa wewenang: tidak memblokir, membisukan, atau mengubah apa pun). Jika log pesan aktif, saya juga menulis ringkasan.\n\n<b>Perintah untuk semua</b>\n• /ask <code>&lt;teks&gt;</code> — mengajukan pertanyaan kepada saya. /xeno juga bisa.\n• /unrollshort <code>[&lt;N|me|2h&gt;] [pm]</code> — menceritakan singkat siapa membicarakan apa, dari pesan yang dibalas atau pada <code>N</code> pesan terakhir, sejak pesan terakhir Anda (<code>me</code>), atau rentang seperti <code>2h</code>; tambahkan <code>pm</code> untuk chat pribadi.\n• /unrolllong <code>[&lt;N|me|2h&gt;] [pm]</code> — memberi ringkasan rinci dari potongan yang sama.\n• /referendum <code>[&lt;topik&gt;]</code> — membuka polling grup singkat tentang topik, debat yang dibalas, atau utas terbaru.\n• /inspect — memberi putusan inspeksi singkat atas pesan, foto, GIF, video, pesan suara (hanya dengan Google), atau stiker yang dibalas.\n• /forgetme — menghapus catatan, tindak lanjut, dan pengingat Anda di grup ini; riwayat moderasi tetap disimpan.\n• /aiforget — menghapus pesan yang dibalas dari log, transkrip, dan ringkasan topik dan ingatan jangka panjang (penulis atau admin).\n• /memories — menampilkan di chat pribadi catatan yang saya simpan tentang Anda dan memungkinkan Anda menghapusnya.\n• /remember <code>&lt;fakta&gt;</code> — menyimpan satu fakta tentang Anda di catatan itu.\n\n<b>Perintah admin</b>\n• /reboot — memutus perulangan saya di topik ini.\n• /judge <code>[group|pm|staff]</code> — memberi pendapat AI soal siapa yang salah, dari pesan yang dibalas sampai sekarang, dengan skor tiap orang. <code>group</code> di grup, <code>pm</code> ke obrolan pribadi Anda, <code>staff</code> ke Staff Group; tanpa kata, ke tujuan pilihan pemilik di /settings.\n\n<b>Log pesan</b>\nPemilik menyalakannya di /settings secara pribadi. Saat aktif, saya menyimpan 1000 pesan terbaru: teks, keterangan, tag [photo], nama depan dan ID pengirim, dan suntingan. Mematikannya menghapus semua. Pesan lebih lama atau sebelum log aktif tidak bisa diringkas. AI menerima 16 pesan terakhir topik untuk tindak lanjut, hingga 40 untuk balasan dengan konteks ruang.\n\n<b>Sela bicara</b>\nJika log pesan aktif dan admin menyalakan sela bicara di /settings (Kehadiran, Kepribadian, Angkat Bicara), sesekali saya bisa menimpali obrolan atau menjawab pertanyaan yang 8 menit tak terjawab. Admin memilih frekuensi, nada, dan kartu karakter singkat. Untuk itu pesan terbaru grup dikirim ke penyedia AI pemilik dengan nama depan saja. Nada dan kartu juga ikut pada balasan biasa saya. Sela bicara tak pernah mem-ban, membisukan, atau mengubah apa pun.\n\n<b>Catatan</b>\nSaya menjawab sebutan, balasan pada jawaban saya, dan /ask; pesan beruntun dijawab sekali. Saya tak memulai obrolan (kecuali sela yang diizinkan admin) dan tak pernah bicara di chat pribadi. Hanya pemilik yang dapat menyalakannya di /settings via chat pribadi.\nYang dikirim ke penyedia AI pemilik: untuk percakapan, pesan (beserta foto, stiker, file, pratinjau GIF/video, atau audio di Google), pesan yang dibalas atau kutipan chat lain dengan judulnya, pesan terusan, dan obrolan terbaru dengan saya; untuk ringkasan atau putusan, potongan pesan. Selalu nama depan, judul dan bahasa grup, tanggal dan waktu; tanpa ID maupun nama pengguna.\nPutusan adalah opini AI dan tak memutuskan apa pun: tak ada yang diperingatkan, dibisukan, atau diblokir karena skor.\nJika pemilik mengaktifkan memori di /settings, saya menyimpan hingga 12 catatan singkat per anggota, hanya di grup itu, dari yang diceritakan saat mengobrol dengan saya atau setelah intervensi spontan saya; admin juga bisa mengizinkan saya mencatat ucapan di ruang obrolan. Hanya dipakai saat menjawabnya. Catatan tak pernah dipakai di ringkasan, vonis, atau reaksi, dan tak bisa dibaca orang lain; dikirim ke penyedia yang sama. Mematikan memori atau percakapan menghapus semua catatan.\nPemilik melihat panggilan dan token AI grup (disimpan 90 hari): /settings → Percakapan → Akses &amp; percaya → Pemakaian.\n\n<b>Contoh</b>\n<code>/ask tempe itu apa?</code>\n<code>/unrollshort 2h pm</code> — mengirim ringkasan 2 jam ke obrolan pribadi Anda.\n<code>/judge pm</code> — sebagai balasan untuk pesan pertama dari pertengkaran."
 chat_off_hint: "Percakapan di grup ini dimatikan. Pemilik grup dapat menyalakannya di /settings dalam obrolan pribadi dengan saya."
 chat_private_refused: "Saya hanya berbicara di grup. Pemilik grup menyalakan percakapan di /settings dalam obrolan pribadi dengan saya."
 chat_ask_usage: "Tulis pertanyaan setelah perintah: <code>/ask tempe itu apa?</code>"
@@ -4019,7 +4100,7 @@ settings_pr_intro: "Atur cara Xenobot-72 bereaksi bersama anggota di grup ini. R
 settings_pr_consensus_line: "Konsensus emoji: {state}"
 settings_pr_threshold_line: "Batas konsensus: {count} anggota"
 settings_pr_retract_line: "Tarik reaksi 👎: {state}"
-settings_pr_hint: "Saat penulis pesan atau admin grup memberi reaksi 👎 pada reaksi saya, saya menghapusnya diam-diam dan menjeda reaksi untuk anggota tersebut."
+settings_pr_hint: "👎 dari penulis pesan atau admin grup pada reaksi saya menghapusnya dan menjeda reaksi untuk anggota itu. 👎 dari orang yang saya jawab atau admin pada ucapan saya sendiri menghapus ucapan itu."
 settings_btn_pr_consensus: "Konsensus emoji: {state}"
 settings_btn_pr_retract: "Tarik 👎: {state}"
 settings_btn_chat_presence: "✨ Kehadiran →"
@@ -4032,7 +4113,7 @@ settings_btn_pr_ai_medium: "Sedang"
 
 # Phase 33: Smarter Static Reactions, Highlights Archive & Presence Help/Backup
 help_module_name_presence: "Kehadiran"
-presence_help_msg: "<b>✨ Kehadiran</b>\n\nSaya bereaksi bersama anggota grup, menanggapi stiker kucing, dan mengarsipkan pesan menonjol yang mendapat cukup reaksi.\n\n<b>Perintah untuk semua</b>\n• /features — menampilkan fitur pendamping yang aktif di grup ini.\n• /birthday — menyimpan ulang tahun Anda di grup ini jika admin mengaktifkan ulang tahun (/birthday 14 Maret; /birthday menampilkannya dan /birthday remove menghapusnya). Saya hanya menyimpan bulan dan tanggal, dan /forgetme, keluar dari grup, atau admin mematikan ulang tahun akan menghapusnya.\n\n<b>Perintah admin</b>\n• /setarchive — menautkan channel, supergroup, atau topik forum sebagai arsip sorotan grup ini.\n• /unsetarchive — menghapus tujuan arsip sorotan dan mematikan pengarsipan.\n• /setritual — menautkan ritual harian dan ringkasan mingguan ke topik forum saat ini (atau obrolan umum).\n• /unsetritual — menghapus tautan topik ritual kembali ke obrolan umum.\n\n<b>Catatan</b>\nKonsensus emoji, penarikan 👎, stiker kucing, reaksi AI, arsip sorotan, serta pengaturan ruang dan ringkasan (konteks ruang, giliran aktif 60 detik, panggilan nama, dan ringkasan pribadi senyap ✍) ada di /settings pada chat pribadi dengan saya. Untuk menautkan channel atau supergroup lain, kirim /setarchive di sana lalu teruskan pesan itu ke grup, atau jalankan /setarchive di dalam topik forum.\nDi Angkat Bicara dan halaman Gestur pada /settings, admin dapat mengaktifkan selaan gambar, stiker/GIF bertag suasana (dan sisipan media), perintah reaksi (🤓 terjemahan, 🫡 pengingat pagi pribadi, 🏆 arsip admin), jam ritual yang dapat diatur, dan Ringkasan Mingguan. Fitur AI memerlukan Percakapan dari pemilik.\nJika Slang grup aktif (halaman Ingatan), saya menyarankan kata yang dipakai grup dengan caranya sendiri; tidak ada yang dipakai sebelum admin menambahkannya di halaman Lorebook."
+presence_help_msg: "<b>✨ Kehadiran</b>\n\nSaya bereaksi bersama anggota grup, menanggapi stiker kucing, dan mengarsipkan pesan menonjol yang mendapat cukup reaksi.\n\n<b>Perintah untuk semua</b>\n• /features — menampilkan fitur pendamping yang aktif di grup ini.\n• /birthday — menyimpan ulang tahun Anda di grup ini jika admin mengaktifkan ulang tahun (/birthday 14 Maret; /birthday menampilkannya dan /birthday remove menghapusnya). Saya hanya menyimpan bulan dan tanggal, dan /forgetme, keluar dari grup, atau admin mematikan ulang tahun akan menghapusnya.\n\n<b>Perintah admin</b>\n• /setarchive — menautkan channel, supergroup, atau topik forum sebagai arsip sorotan grup ini.\n• /unsetarchive — menghapus tujuan arsip sorotan dan mematikan pengarsipan.\n• /setritual — menautkan ritual harian dan ringkasan mingguan ke topik forum saat ini (atau obrolan umum).\n• /unsetritual — menghapus tautan topik ritual kembali ke obrolan umum.\n• /quiet <code>6h</code> — selama itu saya tidak memulai apa pun sendiri: tanpa celetukan, reaksi, pesan harian, atau ucapan selamat. Dari 1 menit hingga 7 hari, 12 jam jika tanpa waktu; /quiet <code>off</code> mengakhirinya. Bilang “diam” kepada saya juga bisa.\n\n<b>Catatan</b>\nKonsensus emoji, penarikan 👎, stiker kucing, reaksi AI, arsip sorotan, serta pengaturan ruang dan ringkasan (konteks ruang, giliran aktif 60 detik, panggilan nama, dan ringkasan pribadi senyap ✍) ada di /settings pada chat pribadi dengan saya. Untuk menautkan channel atau supergroup lain, kirim /setarchive di sana lalu teruskan pesan itu ke grup, atau jalankan /setarchive di dalam topik forum.\nDi Angkat Bicara dan halaman Gestur pada /settings, admin dapat mengaktifkan selaan gambar, stiker/GIF bertag suasana (dan sisipan media), perintah reaksi (🤓 terjemahan, 🫡 pengingat pagi pribadi, 🏆 arsip admin), jam ritual yang dapat diatur, dan Ringkasan Mingguan. Fitur AI memerlukan Percakapan dari pemilik.\nJika saya mengatakan sesuatu yang tidak pantas, orang yang saya jawab atau admin memberi 👎: saya menghapus ucapan itu dan tidak lagi berpegang padanya. Ringkasan, vonis, polling, dan pemberitahuan moderasi tetap ada.\nJika Slang grup aktif (halaman Ingatan), saya menyarankan kata yang dipakai grup dengan caranya sendiri; tidak ada yang dipakai sebelum admin menambahkannya di halaman Lorebook."
 
 archive_forward_to_group: "Teruskan pesan ini ke grup yang sorotannya ingin Anda arsipkan di sini."
 archive_need_target: "Kirim /setarchive di channel atau supergroup tujuan lalu teruskan pesan itu ke sini, atau jalankan /setarchive di dalam topik forum."
@@ -4115,6 +4196,10 @@ birthday_greeting: "🎂 Selamat ulang tahun, {names}! Tanggalnya sudah dicatat.
 birthday_greeting_more: "🎂 Selamat ulang tahun, {names} dan {n} lainnya! Tanggalnya sudah dicatat. Semoga tahun kalian semua tenang dan luar biasa."
 milestone_line: "🎉 Kini kita {count} anggota. Jumlahnya sudah dicatat. Silakan lanjutkan."
 welcomeback_line: "👋 Selamat datang kembali, {name}. Ketidakhadiran sudah dicatat. Kursinya tetap disimpan."
+quiet_on: "Diam sampai {time}: saya tidak memulai apa pun sendiri, dan ulang tahun di waktu itu tidak saya ucapkan belakangan. Pertanyaan kepada saya dan perintah tetap jalan. /quiet off mengakhirinya."
+quiet_off: "Masa diam selesai. Saya boleh bicara sendiri lagi."
+quiet_usage: "Tulis berapa lama, dari 1 menit hingga 7 hari: /quiet 30m, /quiet 6h, /quiet 2d. /quiet saja berarti 12 jam, /quiet off mengakhirinya."
+quiet_failed: "Belum bisa disimpan sekarang, jadi tidak ada yang berubah. Coba lagi sebentar lagi."
 
 backup_module_presence: "Kehadiran"
 backup_import_archive_skipped: "⚠️ Arsip sorotan dimatikan saat impor: grup ini belum memiliki tujuan arsip. Tautkan dengan /setarchive, lalu aktifkan di /settings."
@@ -4169,6 +4254,7 @@ settings_pc_referendum_line: "Polling (/referendum): {state}"
 settings_pc_inspect_line: "Inspeksi (/inspect): {state}"
 settings_pc_locked_note: "Pemilik grup harus mengaktifkan Percakapan atau Log pesan di pengaturan agar semua fitur ini dapat berjalan."
 settings_pc_hint: "Giliran aktif mengikuti utas 60 detik (maks 4 balasan) atau diam. Panggilan bekerja tanpa @. ✍ mengirim ringkasan privat."
+settings_pc_notice: "Saat konteks ruang aktif, setiap balasan mengirim ke penyedia AI hingga 40 pesan topik dari 3 jam terakhir, dengan nama depan. Bot tidak pernah menambahkan ID atau nama pengguna."
 settings_btn_pc_ambient: "Konteks ruang: {state}"
 settings_btn_pc_floor: "💬 Giliran aktif: {state}"
 settings_btn_pc_vocative: "Panggilan nama: {state}"
@@ -4372,9 +4458,9 @@ settings_pm_view_intro: "Yang saya ingat tentang grup ini:"
 settings_ps_saved_card: "Kartu karakter disimpan."
 settings_ps_cleared_card: "Kartu karakter dihapus."
 settings_ps_wait_ended: "Penantian berakhir dan tidak ada yang berubah. Buka Angkat Bicara dan coba lagi."
-chat_forgetme_done: "Selesai: catatan, tindak lanjut, pengingat, ulang tahun, hari aktivitas, dan baris Anda di log pesan pada grup ini sudah dihapus. Riwayat moderasi grup tetap disimpan."
-chat_forgetme_nothing: "Saya tidak menyimpan catatan, tindak lanjut, pengingat, ulang tahun, hari aktivitas, atau baris di log pesan tentang Anda di grup ini. Riwayat moderasi grup tetap disimpan."
-chat_forgetme_failed: "Belum bisa menghapus semua data Anda termasuk baris di log pesan sekarang. Coba lagi sebentar lagi. Riwayat moderasi grup tetap disimpan."
+chat_forgetme_done: "Selesai: catatan, tindak lanjut, pengingat, ulang tahun, hari aktivitas, baris Anda di log pesan, dan ucapan Anda dalam percakapan kita baru-baru ini di grup ini sudah dihapus. Riwayat moderasi grup tetap disimpan."
+chat_forgetme_nothing: "Saya tidak menyimpan catatan, tindak lanjut, pengingat, ulang tahun, hari aktivitas, baris di log pesan, atau ucapan Anda dari percakapan terbaru di grup ini. Riwayat moderasi grup tetap disimpan."
+chat_forgetme_failed: "Belum bisa menghapus semua yang saya simpan tentang Anda sekarang. Coba lagi sebentar lagi. Riwayat moderasi grup tetap disimpan."
 chat_aiforget_done: "Selesai: pesan itu telah dihapus dari yang disimpan AI di sini."
 chat_aiforget_nothing: "Pesan itu tidak tersimpan untuk AI di sini."
 chat_aiforget_failed: "Pesan itu belum bisa dihapus dari penyimpanan AI sekarang. Coba lagi sebentar lagi."
@@ -4403,6 +4489,13 @@ memories_note_stale: "Catatan itu sudah tidak ada."
 memories_delete_failed: "Belum bisa dihapus sekarang. Coba lagi sebentar lagi."
 memories_unavailable: "Tidak tersedia. Buka /memories lagi."
 memories_wait: "Tunggu sebentar, lalu coba lagi."
+remember_saved: "Tersimpan. Saya memakainya hanya saat menjawab Anda di grup ini. /memories menampilkan dan menghapus catatan Anda."
+remember_off: "Tidak disimpan: memori di grup ini mati. Pemilik grup bisa menyalakannya di /settings."
+remember_refused: "Tidak disimpan: catatan tidak boleh berisi tautan, @nama, tujuh angka atau lebih (seperti nomor telepon; tanggal dan jam tidak dihitung), kurung sudut, atau kata kasar."
+remember_too_long: "Tidak disimpan: terlalu panjang. Satu catatan memuat hingga {max} karakter."
+remember_full: "Tidak disimpan: Anda sudah punya {count} catatan, batas yang saya simpan. Hapus satu dulu di /memories."
+remember_failed: "Belum bisa disimpan sekarang. Coba lagi sebentar lagi."
+remember_usage: "Tulis apa yang harus saya ingat tentang Anda, misalnya: /remember saya tidak makan daging."
 settings_chat_memory_status: "Memori anggota: {state}"
 settings_btn_chat_memory: "{state} Memori"
 settings_chat_memory_notice: "Memori: selama aktif, setelah menjawab seorang anggota saya dapat meminta {provider} memperbarui hingga 12 catatan singkat tentangnya, dari hal yang ia ceritakan tentang dirinya (pesan anggota dan jawaban saya dikirim ke {provider}, tanpa ID dan tanpa nama pengguna). Catatan tetap di grup ini, hanya dipakai saat saya menjawab anggota itu, dan tidak pernah dipakai untuk ringkasan, vonis, atau reaksi. Anggota menghapus catatannya dengan /forgetme; mematikan ini atau percakapan menghapus catatan semua orang. Dengan tindak lanjut menyala (sakelar admin), saya juga dapat mencatat rencana bertanggal dari pesan seorang anggota dan bertanya sekali, keesokan harinya, bagaimana hasilnya. Catatan dan tindak lanjut seorang anggota dihapus saat ia keluar dari grup; catatan yang tidak dipakai kedaluwarsa setelah 180 hari."
@@ -4512,6 +4605,7 @@ backup_module_newcomers: "Anggota baru"
 modlog_user: "Pengguna: {user}"
 modlog_admin: "Admin: {admin}"
 modlog_rule: "Aturan: {rule}"
+modlog_verdict: "Penilaian AI: {verdict}"
 modlog_reason: "Alasan: {reason}"
 modlog_until: "Sampai: {until}"
 modlog_record: "Catatan: #{id}"
@@ -4523,7 +4617,9 @@ modlog_rule_warnlimit: "batas peringatan"
 modlog_rule_requirement: "syarat anggota"
 modlog_rule_captcha: "CAPTCHA"
 modlog_rule_aispam: "filter spam AI"
+modlog_rule_spammark: "teks yang ditandai admin sebagai spam"
 modlog_would_delete: "<b>Akan dihapus</b>"
+modlog_doubt: "<b>Tidak yakin, dibiarkan di grup</b>"
 modlog_rule_newcomer: "batas anggota baru"
 modlog_rule_repeat: "pesan berulang"
 modlog_rule_reaction: "spam reaksi"
@@ -4572,28 +4668,56 @@ why_a_group: "sebuah grup"
 why_ended: "berakhir"
 why_appeal: "Banding: {group}"
 why_more: "Catatan yang lebih lama tidak ditampilkan."
+why_ai_hint: "Jika saya keliru menganggap salah satu pesan ini spam, hubungi admin grup."
 why_failed: "Catatan Anda belum bisa dibaca. Coba lagi sebentar lagi."
 help_module_name_history: "Riwayat"
-history_help_msg: "<b>🗂 Riwayat</b>\n\n<b>Perintah untuk semua</b>\n• /why — menampilkan di chat pribadi peringatan, pembisuan, tendangan, dan ban Anda dalam 30 hari terakhir.\n\n<b>Perintah admin</b>\n• /history <code>&lt;anggota&gt;</code> — mengirimi Anda secara pribadi semua catatan seorang anggota; balas pesannya atau beri ID atau @username.\n\n<b>Catatan</b>\nCatatan tidak pernah tampil di grup. /why tidak menyebut admin mana pun."
+history_help_msg: "<b>🗂 Riwayat</b>\n\n<b>Perintah untuk semua</b>\n• /why — menampilkan di chat pribadi peringatan, pembisuan, tendangan, dan ban Anda dalam 30 hari terakhir, serta pesan Anda yang saya hapus karena kata atau sumber terlarang, batasan anggota baru, aturan pesan berulang, atau spam. Reaksi yang dihapus sebagai spam juga tercantum, tetapi pesan yang dihapus oleh kunci tidak.\n\n<b>Perintah admin</b>\n• /history <code>&lt;anggota&gt;</code> — mengirimi Anda secara pribadi semua catatan seorang anggota; balas pesannya atau beri ID atau @username.\n\n<b>Catatan</b>\nCatatan tidak pernah tampil di grup. /why tidak menyebut admin mana pun."
 spam_btn_not_spam: "Bukan spam"
 spam_btn_ban: "Ban"
 spam_btn_right: "Benar"
 spam_btn_repost: "Kirim ulang"
+spam_btn_trust: "Percayai anggota ini"
+spam_btn_spam: "Spam"
+spam_btn_fine: "Wajar"
+spam_sure_not: "tidak yakin"
+spam_sure: "yakin"
+spam_sure_very: "sangat yakin"
+spam_kind_promotion: "iklan"
+spam_kind_scam: "penipuan"
+spam_kind_link_spam: "spam tautan"
+spam_kind_repetition: "teks berulang"
+spam_kind_picture: "gambar spam"
+spam_kind_other: "spam"
+spam_state_deleted: "Dihapus"
+spam_state_practice: "Akan dihapus"
+spam_state_left: "Dibiarkan di grup"
+spam_text_gone: "Teksnya tidak lagi ditampilkan."
+spam_admin_open: "Belum ada admin yang menjawab"
+spam_admin_spam: "Admin menjawab: spam"
+spam_admin_good: "Admin menjawab: bukan spam"
 spam_marked: "Ditandai bukan spam."
 spam_confirmed: "Ditandai sebagai spam."
 spam_confirmed_not_remembered: "Ditandai sebagai spam. Teks ini tidak bisa saya ingat (terlalu pendek, tidak ditampilkan utuh, atau sudah tidak disimpan), jadi lain kali akan dinilai dari awal."
+spam_doubt_not_remembered: "Saya tidak dapat mengingat teks ini: terlalu pendek, tidak tampil utuh, atau sudah tidak disimpan."
+spam_doubt_gone: "Pesannya sudah tidak ada di grup."
+spam_doubt_not_deleted: "Saya tidak dapat menghapus pesannya, hapuslah sendiri."
 spam_mark_failed: "Teks ini tidak bisa saya ingat, jadi tidak ada yang diubah. Coba lagi."
 spam_banned: "Sudah diban."
 spam_ban_failed: "Saya tidak bisa memban anggota ini. Coba lagi atau gunakan /ban di grup."
 spam_reposted: "Sudah dikirim ulang."
 spam_repost_failed: "Saya tidak bisa mengirim ulang pesan itu."
 spam_already_reposted: "Pesan itu sudah dikirim ulang."
+spam_trusted: "Dipercaya. Kini tidak ada filter yang menyentuh anggota ini: spam AI, daftar hitam, kunci, antiflood, captcha. /unapprove membatalkannya."
+spam_already_trusted: "Anggota ini sudah dipercaya."
+spam_try_again: "Saya belum bisa melakukannya. Coba lagi."
 spam_decided: "{name} sudah memutuskan ini."
 spam_unavailable: "Ini tidak tersedia."
 spam_wrote: "{name} menulis:"
 spam_a_member: "seorang anggota"
-spam_usage: "Balas pesan spam dengan /spam."
+spam_usage: "Balas pesan spam dengan /spam. Ini berfungsi tanpa filter AI: saya menghapus pesan itu, dan teks yang sama (mulai 20 karakter) langsung saya hapus bila dikirim lagi."
 spam_delete_failed: "Saya tidak bisa menghapus pesan itu."
+spam_deleted_not_remembered: "Dihapus, tetapi lain kali tidak akan saya kenali: saya mengingat teks mulai 20 karakter dan, di bawah media, hanya yang berisi tautan atau @nama."
+spam_deleted_mark_failed: "Dihapus, tetapi teksnya gagal diingat, jadi lain kali mungkin tidak saya kenali."
 spam_cannot_target: "Saya tidak bisa menindak pesan dari pengirim itu."
 spam_not_remembered: "Sudah dikoreksi. Teks ini tidak bisa saya ingat (terlalu pendek, tidak ditampilkan utuh, atau sudah tidak disimpan), jadi filter bisa menghapusnya lagi."
 spam_decided_anon: "Seorang admin sudah memutuskan ini."

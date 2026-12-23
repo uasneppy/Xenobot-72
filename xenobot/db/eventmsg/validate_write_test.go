@@ -126,13 +126,13 @@ func TestEventMsgValidateAndReplaceAll(t *testing.T) {
 				reason: "invalid_button",
 			},
 			{
-				name:   "too many buttons including reserved on ban group (99 + 2 > 100)",
-				msg:    Message{Event: EventBan, Dest: DestGroup, Buttons: manyRows(99)},
+				name:   "too many buttons including reserved on ban group (98 + 3 > 100)",
+				msg:    Message{Event: EventBan, Dest: DestGroup, Buttons: manyRows(98)},
 				reason: "buttons_limit",
 			},
 			{
-				name:   "too many buttons including rules token + reserved on ban group (98 + 1 + 2 > 100)",
-				msg:    Message{Event: EventBan, Dest: DestGroup, Text: "See {rules}", Buttons: manyRows(98)},
+				name:   "too many buttons including rules token + reserved on ban group (97 + 1 + 3 > 100)",
+				msg:    Message{Event: EventBan, Dest: DestGroup, Text: "See {rules}", Buttons: manyRows(97)},
 				reason: "buttons_limit",
 			},
 			{
@@ -191,8 +191,8 @@ func TestEventMsgValidateAndReplaceAll(t *testing.T) {
 			msg  Message
 		}{
 			{
-				name: "ban group 98 buttons (+ 2 reserved = 100)",
-				msg:  Message{Event: EventBan, Dest: DestGroup, Buttons: manyRows(98)},
+				name: "ban group 97 buttons (+ 3 reserved = 100)",
+				msg:  Message{Event: EventBan, Dest: DestGroup, Buttons: manyRows(97)},
 			},
 			{
 				name: "kick group 8 buttons in one row",

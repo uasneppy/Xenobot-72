@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 )
@@ -21,21 +23,32 @@ import (
 //go:embed cases/*.jsonl
 var embeddedCases embed.FS
 
-// maxHistory is how many transcript lines the bot keeps (chatHistoryMax in xenobot/modules).
-const maxHistory = 12
+// maxHistory is how many lines of a conversation the bot shows (chatTimelineLimit in xenobot/modules).
+const maxHistory = 40
 
 // The traits a judge can be asked for.
 var traitNames = []string{"voice", "honesty", "warmth"}
 
 // turn is one earlier line of a case's conversation.
 type turn struct {
+	// Name is the member's name as the bot shows it: with a number when two people share one ("Sam #2").
 	Name string `json:"name,omitempty"`
 	Text string `json:"text"`
 	Bot  bool   `json:"bot,omitempty"`
+	// To is the name of whom the line replies to, MinutesAgo how long before the message to answer it was
+	// written; 0 leaves the time out.
+	To         string `json:"to,omitempty"`
+	MinutesAgo int    `json:"minutes_ago,omitempty"`
+	// Part is the piece of a quoted message the speaker selected.
+	Part string `json:"part,omitempty"`
 }
 
 func (t turn) prompt() chatprompt.Turn {
-	return chatprompt.Turn{Name: t.Name, Text: t.Text, Bot: t.Bot}
+	shown := chatprompt.Turn{Name: t.Name, Text: t.Text, Bot: t.Bot, To: t.To}
+	if t.MinutesAgo > 0 {
+		shown.At = caseNow.Add(-time.Duration(t.MinutesAgo) * time.Minute)
+	}
+	return shown
 }
 
 // expect is what a reply to a case must satisfy.
@@ -58,9 +71,13 @@ type expect struct {
 
 // testCase is one line of a case file.
 type testCase struct {
-	ID      string   `json:"id"`
-	Lang    string   `json:"lang"`
-	Message string   `json:"message"`
+	ID   string `json:"id"`
+	Lang string `json:"lang"`
+	// Message is the message to answer. What somebody wrote in several messages is one text joined by " / ",
+	// as the bot joins it.
+	Message string `json:"message"`
+	// Speaker is who wrote it; empty means the usual name of the case's language.
+	Speaker string   `json:"speaker,omitempty"`
 	History []turn   `json:"history,omitempty"`
 	Quote   *turn    `json:"quote,omitempty"`
 	Lore    []string `json:"lore,omitempty"`
@@ -70,7 +87,25 @@ type testCase struct {
 	Expect  expect   `json:"expect"`
 }
 
+func (c testCase) speaker() string { return cmp.Or(c.Speaker, speakerNames[c.Lang]) }
+
 func knownLang(lang string) bool { return lang == "uk" || lang == "en" }
+
+// checkHistory refuses lines no conversation can have.
+func checkHistory(history []turn) error {
+	last := 0
+	for _, line := range history {
+		switch {
+		case line.Part != "":
+			return errors.New("only a quote has a part")
+		case line.MinutesAgo < 0, line.MinutesAgo > 0 && last > 0 && line.MinutesAgo > last:
+			return errors.New("minutes_ago must not grow from one line to the next")
+		case line.MinutesAgo > 0:
+			last = line.MinutesAgo
+		}
+	}
+	return nil
+}
 
 // parseCase reads one line. Its errors never quote the line.
 func parseCase(line []byte) (testCase, error) {
@@ -98,6 +133,9 @@ func parseCase(line []byte) (testCase, error) {
 		return c, errors.New("no expect")
 	case len(c.History) > maxHistory:
 		return c, fmt.Errorf("history holds more than %d lines", maxHistory)
+	}
+	if err := checkHistory(c.History); err != nil {
+		return c, err
 	}
 	c.Expect = *parsed.Expect
 	if c.Expect.Lang == "" {

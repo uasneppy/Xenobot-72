@@ -101,8 +101,10 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_opt_tban":                {14, 18},
 	"settings_opt_tmute":               {14, 18},
 	"settings_antiflood_limit":         {36, 50},
+	"settings_antiflood_rule":          {130, 182},
 	"settings_antiflood_off":           {70, 98},
 	"settings_antiflood_action":        {36, 50},
+	"settings_antiflood_mute_endless":  {30, 44},
 	"settings_antiflood_delete":        {40, 56},
 	"settings_antiflood_action_note":   {110, 154},
 	"settings_antiflood_now_on":        {100, 140},
@@ -167,7 +169,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_start_owner_only":  {70, 98},
 
 	// The /help entry (plan 09-13, widened by plan 10-02).
-	"settings_help_msg": {1300, 1820},
+	"settings_help_msg": {1500, 1820},
 
 	// The message editor (plan 11-01). The ceilings are the UI-SPEC "New locale keys" columns.
 	"settings_page_welcome":                {12, 18},
@@ -379,13 +381,57 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_btn_as_mode_on":        {5, 12},
 	"settings_as_line_improve":       {45, 55},
 	"settings_btn_as_improve":        {25, 35},
+	"settings_btn_as_review":         {25, 35},
+	"settings_page_as_review":        {14, 20},
+	"settings_as_review_hint":        {75, 90},
+	"settings_as_review_empty":       {45, 55},
 	"settings_as_improve_text":       {300, 340},
 	"settings_as_line_week":          {105, 130},
 	"settings_as_practice_no_log":    {100, 125},
+	"settings_as_doubt_no_log":       {120, 145},
+	"settings_as_operator_log":       {145, 175},
 	"settings_as_practice_needs_log": {85, 105},
 	"settings_as_hint":               {340, 400},
 	"settings_as_no_provider":        {100, 130},
 	"settings_as_group_note":         {60, 80},
+	// The Protection page and its line on Main.
+	"settings_page_protection":    {15, 15},
+	"settings_state_prot_on":      {20, 25},
+	"settings_state_prot_problem": {30, 35},
+	"settings_prot_group_note":    {60, 70},
+	"settings_prot_broken":        {35, 40},
+	"settings_prot_no_admin":      {155, 195},
+	"settings_prot_no_delete":     {105, 130},
+	"settings_prot_no_restrict":   {105, 135},
+	"settings_prot_no_invite":     {85, 115},
+	"settings_prot_basic":         {140, 165},
+	"settings_prot_unknown":       {80, 85},
+	"settings_prot_ai_cannot":     {150, 180},
+	"settings_prot_ai_paused":     {100, 120},
+	"settings_prot_practice":      {160, 190},
+	"settings_prot_captcha_web":   {145, 175},
+	"settings_prot_no_redis":      {125, 150},
+	"settings_prot_log_refused":   {105, 120},
+	"settings_prot_autoapprove":   {35, 45},
+	"settings_prot_repeat":        {20, 20},
+	"settings_prot_newcomers":     {20, 20},
+	"settings_prot_ai":            {15, 20},
+	"settings_prot_disguised":     {20, 20},
+	"settings_prot_telegram":      {30, 30},
+	"settings_prot_slow":          {100, 115},
+	"settings_prot_open_write":    {115, 125},
+	"settings_btn_prot_set":       {35, 35},
+	"settings_prot_set_ask":       {60, 70},
+	"settings_prot_set_captcha":   {70, 80},
+	"settings_prot_set_flood":     {65, 75},
+	"settings_prot_set_repeat":    {45, 50},
+	"settings_prot_set_links":     {30, 50},
+	"settings_prot_set_forwards":  {45, 60},
+	"settings_prot_set_disguised": {70, 90},
+	"settings_prot_set_keep":      {140, 155},
+	"settings_prot_set_none":      {55, 50},
+	"settings_prot_set_done":      {25, 25},
+	"settings_prot_set_failed":    {45, 55},
 	// Phase 54: the Newcomers page and its row on the Requirements page.
 	"settings_btn_mreq_newcomers": {20, 25},
 	"settings_btn_nc_ai":          {35, 40},
@@ -539,7 +585,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 
 	// Phase 19 (plan 19-03, task 1), the Blacklist page (UI-SPEC rows 15 to 20 and 27).
 	"settings_page_blacklist":  {18, 18},
-	"settings_bl_intro":        {230, 320},
+	"settings_bl_intro":        {280, 320},
 	"settings_bl_catch_line":   {130, 180},
 	"settings_btn_bl_catch":    {34, 40},
 	"settings_bl_count":        {16, 24},
@@ -566,7 +612,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	// saved-notice count lines (UI-SPEC rows 4, 28, 30, 31 and 34 to 38).
 	"settings_entries_add_unavailable": {90, 150},
 	"settings_btn_bl_add":              {20, 20},
-	"settings_bl_wait":                 {200, 290},
+	"settings_bl_wait":                 {340, 420},
 	"settings_bl_wait_rules":           {160, 230},
 	"settings_bl_saved_added":          {16, 28},
 	"settings_bl_saved_already":        {32, 50},
@@ -1042,7 +1088,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_pr_consensus_line": {36, 48},
 	"settings_pr_threshold_line": {48, 60},
 	"settings_pr_retract_line":   {40, 52},
-	"settings_pr_hint":           {170, 220},
+	"settings_pr_hint":           {210, 230},
 	"settings_btn_pr_consensus":  {30, 34},
 	"settings_btn_pr_retract":    {28, 34},
 	"settings_btn_chat_presence": {24, 30},
@@ -1208,6 +1254,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_pc_pmbrief_line":          {36, 48},
 	"settings_pc_locked_note":           {140, 180},
 	"settings_pc_hint":                  {180, 240},
+	"settings_pc_notice":                {200, 240},
 	"settings_btn_pc_ambient":           {28, 36},
 	"settings_btn_pc_vocative":          {28, 36},
 	"settings_btn_pc_pmbrief":           {26, 36},
@@ -1638,6 +1685,7 @@ func TestSettingsLabelLengths(t *testing.T) {
 		page string
 	}
 	pages := []gridPage{
+		{"🛡", "settings_page_protection"},
 		{"👥", "settings_page_staff"},
 		{"🔒", "settings_page_lockdown"},
 		{"🧩", "settings_page_captcha"},
@@ -1670,6 +1718,11 @@ func TestSettingsLabelLengths(t *testing.T) {
 		{"🕒", "settings_page_tz"},
 		{"🗨", "settings_page_chat"},
 		{"✨", "settings_page_presence"},
+		// The half-width buttons of the Protection page whose name is not a page's own.
+		{"🌱", "settings_prot_repeat"},
+		{"🌱", "settings_prot_newcomers"},
+		{"🧠", "settings_prot_ai"},
+		{"🔤", "settings_prot_disguised"},
 	}
 	options := []string{
 		"settings_opt_math", "settings_opt_text", "settings_opt_turnstile",
@@ -2278,7 +2331,7 @@ var settingsHelpCommands = []string{
 }
 
 // TestSettingsHelpFitsOneMessage holds the /help entry of the settings menu to the UI-SPEC
-// ceiling (1300 runes in English, 1820 in the others; raised with /timezone and the Reactions page), to the b tag only, to naming every
+// ceiling (1500 runes in English, 1820 in the others; raised with /timezone, the Reactions page and Protection), to the b tag only, to naming every
 // command it stands for, and, with the module help header, to one Telegram message.
 func TestSettingsHelpFitsOneMessage(t *testing.T) {
 	var failures []string
@@ -2293,7 +2346,7 @@ func TestSettingsHelpFitsOneMessage(t *testing.T) {
 
 		ceiling := 1820
 		if lang == "en" {
-			ceiling = 1300
+			ceiling = 1500
 		}
 		if runes := utf8.RuneCountInString(help); runes > ceiling {
 			failures = append(failures, fmt.Sprintf("%s: settings_help_msg has %d characters, ceiling %d", lang, runes, ceiling))

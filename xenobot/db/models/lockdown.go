@@ -198,6 +198,9 @@ const (
 	AlertDestStaff = "staff"
 	// AlertDestLog is the locked group's own log channel.
 	AlertDestLog = "log"
+	// AlertDestGroup is the locked group itself, used only for an automatic lockdown of a
+	// group with neither of the other two.
+	AlertDestGroup = "group"
 )
 
 // States of a lockdown alert copy, as stored in chat_lockdown_alerts.state.
@@ -223,7 +226,7 @@ type ChatLockdownAlert struct {
 	ChatID      int64      `gorm:"column:chat_id;not null" json:"chat_id,omitempty"`
 	Kind        string     `gorm:"column:kind;size:8;not null;uniqueIndex:uk_chat_lockdown_alerts_slot,priority:2;check:chk_chat_lockdown_alert_kind,kind IN ('alert','reminder')" json:"kind,omitempty"`
 	Seq         int        `gorm:"column:seq;not null;default:0;uniqueIndex:uk_chat_lockdown_alerts_slot,priority:3" json:"seq,omitempty"`
-	Dest        string     `gorm:"column:dest;size:8;not null;uniqueIndex:uk_chat_lockdown_alerts_slot,priority:4;check:chk_chat_lockdown_alert_dest,dest IN ('staff','log')" json:"dest,omitempty"`
+	Dest        string     `gorm:"column:dest;size:8;not null;uniqueIndex:uk_chat_lockdown_alerts_slot,priority:4;check:chk_chat_lockdown_alert_dest,dest IN ('staff','log','group')" json:"dest,omitempty"`
 	DestChatID  int64      `gorm:"column:dest_chat_id;not null" json:"dest_chat_id,omitempty"`
 	State       string     `gorm:"column:state;size:8;not null;default:'pending';index:idx_chat_lockdown_alerts_lockdown_state,priority:2;index:idx_chat_lockdown_alerts_state;check:chk_chat_lockdown_alert_state,state IN ('pending','posting','posted','failed')" json:"state,omitempty"`
 	MessageID   int64      `gorm:"column:message_id;not null;default:0" json:"message_id,omitempty"`
@@ -334,7 +337,7 @@ type ChatLockdownBanRun struct {
 	StartedByName string     `gorm:"column:started_by_name;not null;default:''" json:"started_by_name,omitempty"`
 	CardChatID    int64      `gorm:"column:card_chat_id;not null;default:0" json:"card_chat_id,omitempty"`
 	CardMsgID     int64      `gorm:"column:card_msg_id;not null;default:0" json:"card_msg_id,omitempty"`
-	CardDest      string     `gorm:"column:card_dest;size:8;not null;default:'staff';check:chk_chat_lockdown_ban_run_dest,card_dest IN ('staff','log')" json:"card_dest,omitempty"`
+	CardDest      string     `gorm:"column:card_dest;size:8;not null;default:'staff';check:chk_chat_lockdown_ban_run_dest,card_dest IN ('staff','log','group')" json:"card_dest,omitempty"`
 	State         string     `gorm:"column:state;size:8;not null;default:'running';check:chk_chat_lockdown_ban_run_state,state IN ('running','done','stopped')" json:"state,omitempty"`
 	FinishedAt    *time.Time `gorm:"column:finished_at" json:"finished_at,omitempty"`
 	// The delivery of the finished run's report (migration 20261011160000). The card edit

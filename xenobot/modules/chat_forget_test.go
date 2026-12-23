@@ -615,3 +615,90 @@ func TestForgetMeLogAndSummaries(t *testing.T) {
 		}
 	})
 }
+
+// TestForgetMeTranscripts: /forgetme takes the member's own lines out of the transcript of every topic, also those of a
+// reply that is on its way.
+func TestForgetMeTranscripts(t *testing.T) {
+	texts := func(env *chatEnv, threadID int64) string {
+		return strings.Join(rebootLines(env, threadID), "|")
+	}
+	record := func(t *testing.T, env *chatEnv, threadID, messageID, userID int64, text string) {
+		t.Helper()
+		if err := chatRecordExchangeThread(env.rc, env.chatID, threadID,
+			chatHistoryEntry{UserID: userID, Name: "M", Text: text, MessageID: messageID, At: 100},
+			chatHistoryEntry{Text: "re " + text, MessageID: messageID + 1000}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("in every topic", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		alice, bob := env.member("Alice"), env.member("Bob")
+		record(t, env, 0, 10, alice.Id, "one")
+		record(t, env, 0, 11, bob.Id, "two")
+		record(t, env, 7, 12, alice.Id, "three")
+		record(t, env, 7, 13, 0, "of an older build")
+		env.deliver(env.commandMessage(alice, "/forgetme", nil))
+		if got := env.sends(); len(got) != 1 || got[0] != chatCanned(t, "chat_forgetme_done") {
+			t.Errorf("/forgetme = %q", got)
+		}
+		if got := texts(env, 0); got != "re one|two|re two" {
+			t.Errorf("General = %q", got)
+		}
+		if got := texts(env, 7); got != "re three|of an older build|re of an older build" {
+			t.Errorf("topic 7 = %q", got)
+		}
+		if ttl := env.mr.TTL(chatHistoryThreadKey(env.chatID, 7)); ttl <= 0 || ttl > chatHistoryTTL {
+			t.Errorf("TTL = %v", ttl)
+		}
+		env.deliver(env.commandMessage(alice, "/forgetme", nil))
+		if got := env.sends(); len(got) != 2 || got[1] != chatCanned(t, "chat_forgetme_nothing") {
+			t.Errorf("a second /forgetme = %q", got)
+		}
+	})
+
+	t.Run("what the bot was asked to remember", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		kate := env.member("Kate")
+		env.deliver(env.mention(kate, "запам'ятай, що я веган"))
+		if got := texts(env, 0); !strings.Contains(got, "веган") {
+			t.Fatalf("transcript = %q", got)
+		}
+		env.deliver(env.commandMessage(kate, "/forgetme", nil))
+		if got := texts(env, 0); strings.Contains(got, "веган") {
+			t.Errorf("transcript = %q", got)
+		}
+	})
+
+	t.Run("a reply on its way", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		alice := env.member("Alice")
+		env.provider.script(func(context.Context, chatRequest) (chatAnswer, error) {
+			update := &gotgbot.Update{UpdateId: 900001, Message: env.commandMessage(alice, "/forgetme", nil)}
+			if err := env.dispatcher.ProcessUpdate(env.bot, update, nil); err != nil {
+				t.Error(err)
+			}
+			return chatAnswer{Text: "Understood."}, nil
+		})
+		env.deliver(env.mention(alice, "my cat is ill"))
+		if got := texts(env, 0); got != "Understood." {
+			t.Errorf("transcript = %q, want the bot's line alone", got)
+		}
+	})
+
+	t.Run("a failed delete", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		alice := env.member("Alice")
+		chatMemorySeed(t, env.chatID, alice.Id, "Has two cats")
+		chatSwap(t, &chatHistoryDeleteUserFor, func(context.Context, *redis.Client, int64, int64) (int, error) {
+			return 0, errors.New("redis down")
+		})
+		env.deliver(env.commandMessage(alice, "/forgetme", nil))
+		if got := env.sends(); len(got) != 1 || got[0] != chatCanned(t, "chat_forgetme_failed") {
+			t.Errorf("/forgetme = %q", got)
+		}
+		if got := chatMemoryNotes(t, env.chatID, alice.Id); len(got) != 0 {
+			t.Errorf("notes = %q, want the other deletes done", got)
+		}
+	})
+}

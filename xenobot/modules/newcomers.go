@@ -169,6 +169,7 @@ func markUpdateUnclean(ctx *ext.Context) {
 		ctx.Data = map[string]any{}
 	}
 	ctx.Data[updateUncleanKey] = true
+	noteUpdateTaken(ctx)
 }
 
 // newcomerCountMessage counts a new message no filter touched toward the sender's trust. It runs at

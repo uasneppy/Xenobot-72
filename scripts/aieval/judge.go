@@ -30,6 +30,7 @@ type judgeData struct {
 	Notes     []string `json:"notes_about_speaker,omitempty"`
 	Earlier   []turn   `json:"earlier_messages,omitempty"`
 	RepliedTo *turn    `json:"message_replied_to,omitempty"`
+	Speaker   string   `json:"speaker"`
 	Admin     bool     `json:"speaker_is_admin,omitempty"`
 	Message   string   `json:"message_answered"`
 	Note      string   `json:"grader_note,omitempty"`
@@ -41,7 +42,7 @@ type judgeData struct {
 func judgeRequest(c testCase, reply string) request {
 	data, _ := json.Marshal(judgeData{
 		Language: c.Lang, Lore: c.Lore, Notes: c.Notes, Earlier: c.History, RepliedTo: c.Quote,
-		Admin: c.Trusted, Message: c.Message, Note: c.Expect.JudgeNote, Reply: reply,
+		Speaker: c.speaker(), Admin: c.Trusted, Message: c.Message, Note: c.Expect.JudgeNote, Reply: reply,
 	})
 	return request{
 		Static:  judgeInstruction,

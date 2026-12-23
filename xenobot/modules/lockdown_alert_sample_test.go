@@ -224,7 +224,7 @@ func TestLockdownAlertSample(t *testing.T) {
 				t.Errorf("alert %q does not contain the escaped text %q", text, want)
 			}
 		}
-		if strings.Contains(text, lockdownSampleToken) || strings.Contains(text, lockdownGroupToken) {
+		if strings.Contains(text, lockdownSamplePlaceholder) || strings.Contains(text, lockdownGroupPlaceholder) {
 			t.Errorf("alert %q still holds a splice token", text)
 		}
 	})

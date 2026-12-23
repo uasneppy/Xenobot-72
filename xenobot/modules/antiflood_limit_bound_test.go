@@ -35,7 +35,7 @@ func TestFloodCounterNeverSizesMemoryByStoredLimit(t *testing.T) {
 		mod := antifloodStruct{}
 		settings := &db.AntifloodSettings{ChatId: -4343, Limit: limit}
 		for msgID := int64(1); msgID <= int64(highest)+20; msgID++ {
-			punish, state := mod.updateFloodWithSettings(settings.ChatId, 7, msgID, settings)
+			punish, state := mod.updateFloodWithSettings(settings.ChatId, 7, msgID, 1, settings)
 			if punish {
 				t.Fatalf("limit %d: message %d punished, want the stored limit kept as the threshold", limit, msgID)
 			}
@@ -49,6 +49,26 @@ func TestFloodCounterNeverSizesMemoryByStoredLimit(t *testing.T) {
 			if state.messageIDs[len(state.messageIDs)-1] != msgID {
 				t.Fatalf("limit %d: the newest tracked ID is %d, want %d",
 					limit, state.messageIDs[len(state.messageIDs)-1], msgID)
+			}
+		}
+	}
+}
+
+// TestFloodBusyCounterIsBounded is the same bound for the count that other people's messages do not
+// interrupt: whatever limit is stored, it trips at twice the highest settable one and keeps no more IDs.
+func TestFloodBusyCounterIsBounded(t *testing.T) {
+	for _, limit := range []int{1_000_000_000_000, math.MaxInt} {
+		mod := antifloodStruct{}
+		settings := &db.AntifloodSettings{ChatId: -4344, Limit: limit}
+		highest := int64(floodBusyFactor * models.FloodLimitMax)
+		for msgID := int64(1); msgID <= highest+1; msgID++ {
+			mod.noteFloodSender(settings.ChatId, 8)
+			punish, state := mod.countFloodMessage(settings.ChatId, 7, msgID, 1, settings)
+			if punish != (msgID > highest) {
+				t.Fatalf("limit %d: message %d punish = %v, want it only past %d", limit, msgID, punish, highest)
+			}
+			if punish && len(state.messageIDs) != int(highest)+1 {
+				t.Fatalf("limit %d: the burst holds %d IDs, want the %d that made it trip", limit, len(state.messageIDs), highest+1)
 			}
 		}
 	}

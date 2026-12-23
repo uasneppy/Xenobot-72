@@ -770,8 +770,8 @@ func TestAppealButtonOnBanMessages(t *testing.T) {
 	t.Run("messages_page_previews_and_reserved_buttons", func(t *testing.T) {
 		// Verify ReservedButtons on group & PM definitions.
 		wantGroupReserve := map[string]int{
-			"bn": 2, // Unban + Appeal
-			"tb": 1, // Appeal
+			"bn": 3, // Unban + clean-up + Appeal
+			"tb": 2, // clean-up + Appeal
 			"rb": 1, // Appeal
 			"mu": 1, // Unmute only
 			"kk": 0,

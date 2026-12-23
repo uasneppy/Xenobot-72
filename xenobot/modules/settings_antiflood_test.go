@@ -185,6 +185,31 @@ func TestSettingsAntifloodPage(t *testing.T) {
 		}
 	})
 
+	t.Run("the endless mute says so", func(t *testing.T) {
+		env := newSettingsEnv(t)
+		settingsAntifloodSeed(t, env.chat.Id, 5, "mute")
+		text, keyboard := env.lastEdit(env.chat.Id, settingsAntifloodOpen(t, env))
+		for _, want := range []string{
+			staffMarker("settings_antiflood_action") + " " + staffMarker("settings_antiflood_mute_endless"),
+			staffMarker("settings_antiflood_rule"),
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("Antiflood page %q does not contain %q", text, want)
+			}
+		}
+		if mute, ok := settingsAntifloodControlButton(t, keyboard, "m", "mute"); !ok || !strings.HasPrefix(mute.Text, "✅ ") {
+			t.Errorf("the Mute button = %+v (found %v), want it marked", mute, ok)
+		}
+	})
+
+	t.Run("a group that never chose reads a mute of an hour", func(t *testing.T) {
+		env := newSettingsEnv(t)
+		text, _ := env.lastEdit(env.chat.Id, settingsAntifloodOpen(t, env))
+		if want := settingsFloodTimedLine("settings_opt_tmute", "staff_act_duration_hours", 1); !strings.Contains(text, want) {
+			t.Errorf("Antiflood page %q does not contain %q", text, want)
+		}
+	})
+
 	t.Run("limit Off", func(t *testing.T) {
 		env := newSettingsEnv(t)
 		msgID := settingsAntifloodOpen(t, env)
@@ -635,8 +660,8 @@ func TestSettingsDriftAntiflood(t *testing.T) {
 				}
 				settingsAntifloodPress(t, env, menuChat, menuMsgID, "a", "st", "p", "f", "t", "l", "v", tc.menu)
 
-				settingsAntifloodWantRow(t, env.chat.Id, tc.want, "mute", false)
-				settingsAntifloodWantRow(t, menuChat.Id, tc.want, "mute", false)
+				settingsAntifloodWantRow(t, env.chat.Id, tc.want, "tmute", false)
+				settingsAntifloodWantRow(t, menuChat.Id, tc.want, "tmute", false)
 				if tc.refused {
 					text, _ := env.lastEdit(menuChat.Id, menuMsgID)
 					if !strings.Contains(text, staffMarker("antiflood_errors_set_in_limit")) {
@@ -752,7 +777,7 @@ func TestSettingsAuthorityParityAntiflood(t *testing.T) {
 			t.Fatal("/setflood 5 was not accepted for a bot that is an admin")
 		}
 		settingsAntifloodPress(t, env, chat, menuMsgID, "a", "st", "p", "f", "t", "l", "v", "6")
-		settingsAntifloodWantRow(t, chat.Id, 6, "mute", false)
+		settingsAntifloodWantRow(t, chat.Id, 6, "tmute", false)
 		text, _ := env.lastEdit(chat.Id, menuMsgID)
 		if strings.Contains(text, staffMarker("connections_is_user_connected_bot_not_admin")) {
 			t.Errorf("the menu refused %q although the bot is an admin", text)

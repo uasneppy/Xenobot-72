@@ -64,7 +64,7 @@ func (e *correctEnv) post(t *testing.T, msg gotgbot.Message, edited bool) int64 
 		msg.MessageId = e.nextID
 	}
 	msg.Chat, msg.Date = e.chat, time.Now().Unix()
-	if msg.From == nil {
+	if msg.From == nil && msg.SenderChat == nil {
 		msg.From = &e.member
 	}
 	update := &gotgbot.Update{UpdateId: uniqueLinkOwnerID(), Message: &msg}

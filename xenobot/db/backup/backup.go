@@ -35,6 +35,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/spammarks"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/topicsummary"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/content"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/wordmatch"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -1125,10 +1126,18 @@ func sanitizeImportedAntiflood(s *models.AntifloodSettings) {
 }
 
 // sanitizeImportedBlacklist stores 0 for an imported blacklist word's action duration that is not a
-// valid duration of a timed action (D-37).
+// valid duration of a timed action (D-37). A match mode no entry can have becomes a whole word, the
+// meaning that deletes least, and an entry with a mode loses any stars and quotes; one without a mode, an
+// old backup's, keeps its text and matches anywhere, as it did.
 func sanitizeImportedBlacklist(e *models.BlacklistSettings) {
 	if !timedPunishAction(e.Action) || !models.PunishDurationValid(e.ActionSecs) {
 		e.ActionSecs = 0
+	}
+	if !wordmatch.ValidMode(e.MatchMode) {
+		e.MatchMode = wordmatch.Whole
+	}
+	if e.MatchMode != wordmatch.Anywhere {
+		e.Word = wordmatch.Parse(e.Word).Word
 	}
 }
 
@@ -1245,8 +1254,7 @@ func clearAdmin(tx *gorm.DB, chatID int64) ([]string, error) {
 }
 
 func clearAntiflood(tx *gorm.DB, chatID int64) ([]string, error) {
-	settings := &models.AntifloodSettings{ChatId: chatID, Limit: 0, Action: "mute"}
-	return []string{cacheKey("antiflood", chatID)}, replaceChatSetting(tx, chatID, settings)
+	return []string{cacheKey("antiflood", chatID)}, replaceChatSetting(tx, chatID, models.UnsetAntiflood(chatID))
 }
 
 func clearAntiraid(tx *gorm.DB, chatID int64) ([]string, error) {
@@ -1274,7 +1282,7 @@ func clearBlacklists(tx *gorm.DB, chatID int64) ([]string, error) {
 	if err := modevidence.DeleteChatTx(tx, chatID); err != nil {
 		return nil, err
 	}
-	keys := []string{cacheKey("blacklist", chatID), cacheKey("filter_options", chatID)}
+	keys := []string{cacheKey("blacklist", chatID), cacheKey("filter_options", chatID), spammarks.CacheKey(chatID)}
 	return keys, replaceChatRows[models.BlacklistSettings](tx, chatID, nil)
 }
 

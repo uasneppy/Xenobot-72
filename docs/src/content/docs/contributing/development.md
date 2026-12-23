@@ -26,6 +26,7 @@ CGO_ENABLED=0 go build ./...                                            # quick 
 ```
 
 - Tests need `CGO_ENABLED=1` (SQLite). Production builds use `CGO_ENABLED=0`. Without `-tags testtools`, test files are silently left out.
+- What only real Telegram can show is on the [live checks](/contributing/live-checks/) page: 25 steps to walk through by hand.
 - Tests run on SQLite and miniredis by default. Set `DATABASE_URL` and `XENOBOT_TEST_DATABASE=true` to use real PostgreSQL.
 - Before adding a module, a migration or a command, read [AGENTS.md](https://github.com/uasneppy/Xenobot-72/blob/main/AGENTS.md). It covers migration naming and checksums, cache invalidation, handler groups, the locale rule (every new key goes into all 8 files) and Conventional Commits.
 - [`.github/workflows/ci.yml`](https://github.com/uasneppy/Xenobot-72/blob/main/.github/workflows/ci.yml) runs gosec and govulncheck, lint, build, tests with a 78 percent coverage floor, docs and translation drift checks, and a Docker build. On pushes to `main` it also publishes a `dev` image.
