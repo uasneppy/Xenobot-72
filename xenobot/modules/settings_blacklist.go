@@ -487,7 +487,7 @@ func settingsBlacklistRemove(ctx context.Context, chatID, id int64) settingsList
 	result := applyBlacklistRemoveByID(ctx, chatID, id)
 	switch result.Outcome {
 	case blacklistRemovedByID:
-		return settingsListRemoval{Outcome: settingsListRemoved, Text: result.Word}
+		return settingsListRemoval{Outcome: settingsListRemoved, Text: result.Entry.Word}
 	case blacklistRemoveGone:
 		return settingsListRemoval{Outcome: settingsListRemoveGone}
 	}
@@ -690,7 +690,7 @@ func settingsBlacklistDef() settingsListDef {
 		Entry: func(ctx context.Context, chatID, id int64) (*settingsListEntry, error) {
 			return settingsBlacklistEntry(ctx, chatID, id)
 		},
-		Count:       func(ctx context.Context, chatID int64) (int, error) { return settingsBlacklistCount(ctx, chatID) },
+		Count: func(ctx context.Context, chatID int64) (int, error) { return settingsBlacklistCount(ctx, chatID) },
 		Switch: &settingsListSwitch{
 			Code:     settingsActBlacklistCatch,
 			LineKey:  "settings_bl_catch_line",

@@ -17,6 +17,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/blacklists"
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/wordmatch"
 )
 
 // blacklistApplyChat returns a fresh chat ID whose blacklist rows and cache entry are
@@ -211,14 +212,14 @@ func TestApplyBlacklist(t *testing.T) {
 		ownID, foreignID, eggsID := rowID(chatID, secretWord), rowID(other, "foreign"), rowID(chatID, "eggs")
 
 		hook.Reset()
-		if got := applyBlacklistRemoveByID(ctx, chatID, foreignID); got.Outcome != blacklistRemoveGone || got.Word != "" {
+		if got := applyBlacklistRemoveByID(ctx, chatID, foreignID); got.Outcome != blacklistRemoveGone || got.Entry.Word != "" {
 			t.Errorf("another chat's ID: result = %+v, want gone", got)
 		}
 		if got := blacklistApplyStoredWords(t, other); !slices.Equal(got, []string{"foreign=warn"}) {
 			t.Errorf("another chat's row changed: %q", got)
 		}
 		got := applyBlacklistRemoveByID(ctx, chatID, ownID)
-		if got.Outcome != blacklistRemovedByID || got.Word != secretWord {
+		if got.Outcome != blacklistRemovedByID || got.Entry.Word != secretWord {
 			t.Errorf("own ID: result = %+v, want removed with the stored word", got)
 		}
 		if got := blacklists.GetBlacklistSettingsContext(ctx, chatID).Triggers(); !slices.Equal(got, []string{"eggs"}) {
@@ -229,8 +230,8 @@ func TestApplyBlacklist(t *testing.T) {
 		}
 
 		failing := blacklistWrites
-		failing.RemoveByID = func(context.Context, int64, int64) (string, bool, error) {
-			return "", false, errors.New("database is down")
+		failing.RemoveByID = func(context.Context, int64, int64) (wordmatch.Entry, bool, error) {
+			return wordmatch.Entry{}, false, errors.New("database is down")
 		}
 		blacklistApplySeams(t, failing)
 		if got := applyBlacklistRemoveByID(ctx, chatID, eggsID); got.Outcome != blacklistRemoveByIDSaveFailed || got.Err == nil {

@@ -28,6 +28,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/keyword_matcher"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/lookalike"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/tracing"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/wordmatch"
 )
 
 var blacklistsModule = moduleStruct{
@@ -57,8 +58,8 @@ type blacklistWriteSeams struct {
 	// Add stores one word with the action and its seconds (0 for a plain action).
 	Add    func(ctx context.Context, chatID int64, word, action string, secs int) error
 	Remove func(ctx context.Context, chatID int64, word string) error
-	// RemoveByID deletes one row by ID only when it belongs to the chat and returns its word.
-	RemoveByID func(ctx context.Context, chatID, id int64) (word string, removed bool, err error)
+	// RemoveByID deletes one row by ID only when it belongs to the chat and returns its entry.
+	RemoveByID func(ctx context.Context, chatID, id int64) (entry wordmatch.Entry, removed bool, err error)
 	// SetAction sets the action and its seconds of every word of the chat.
 	SetAction func(ctx context.Context, chatID int64, action string, secs int) (int64, error)
 	// CatchDisguised writes the Catch disguised words switch.
@@ -128,8 +129,8 @@ const (
 // blacklistRemoveByIDResult is what applyBlacklistRemoveByID returns.
 type blacklistRemoveByIDResult struct {
 	Outcome blacklistRemoveByIDOutcome
-	// Word is the stored word of the deleted row, for the caller's notice.
-	Word string
+	// Entry is the entry of the deleted row, for the caller's notice.
+	Entry wordmatch.Entry
 	// Err is the repository error of a failed delete, for the caller's own handling.
 	Err error
 }
@@ -288,7 +289,7 @@ func applyBlacklistRemove(ctx context.Context, chatID int64, words, existing []s
 // chat, so an ID of another chat deletes nothing. It judges no person's rights and logs the
 // chat ID and the error only, never the word.
 func applyBlacklistRemoveByID(ctx context.Context, chatID, id int64) blacklistRemoveByIDResult {
-	word, removed, err := blacklistWrites.RemoveByID(ctx, chatID, id)
+	entry, removed, err := blacklistWrites.RemoveByID(ctx, chatID, id)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"chatId": chatID,
@@ -299,7 +300,7 @@ func applyBlacklistRemoveByID(ctx context.Context, chatID, id int64) blacklistRe
 	if !removed {
 		return blacklistRemoveByIDResult{Outcome: blacklistRemoveGone}
 	}
-	return blacklistRemoveByIDResult{Outcome: blacklistRemovedByID, Word: word}
+	return blacklistRemoveByIDResult{Outcome: blacklistRemovedByID, Entry: entry}
 }
 
 // applyBlacklistAction sets the action and its seconds of every word of the chat (D-09). The

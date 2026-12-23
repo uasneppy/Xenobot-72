@@ -12,6 +12,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/wordmatch"
 )
 
 // AddBlacklist stores a word for the chat with the warn action. It is the wrapper
@@ -26,13 +27,20 @@ func AddBlacklistContext(ctx context.Context, chatId int64, trigger, action stri
 	return AddBlacklistTimedContext(ctx, chatId, trigger, action, 0)
 }
 
-// AddBlacklistTimedContext stores a lower-cased word for the chat with the given action and its
-// seconds (the duration of a timed action, 0 for a plain one) and drops the chat's cached blacklist
-// after a successful insert.
+// AddBlacklistTimedContext stores a word that matches anywhere, the only kind there was before
+// AddBlacklistEntryContext, which it wraps.
 func AddBlacklistTimedContext(ctx context.Context, chatId int64, trigger, action string, secs int) error {
+	return AddBlacklistEntryContext(ctx, chatId, wordmatch.Entry{Word: trigger, Mode: wordmatch.Anywhere}, action, secs)
+}
+
+// AddBlacklistEntryContext stores an entry for the chat, its word lower-cased, with how it matches, the
+// given action and its seconds (the duration of a timed action, 0 for a plain one), and drops the chat's
+// cached blacklist after a successful insert.
+func AddBlacklistEntryContext(ctx context.Context, chatId int64, entry wordmatch.Entry, action string, secs int) error {
 	blacklist := &models.BlacklistSettings{
 		ChatId:     chatId,
-		Word:       strings.ToLower(trigger),
+		Word:       strings.ToLower(entry.Word),
+		MatchMode:  entry.Mode,
 		Action:     action,
 		ActionSecs: secs,
 		Reason:     "Blacklisted word: '%s'",
@@ -146,11 +154,11 @@ func GetBlacklistSettingsContext(ctx context.Context, chatId int64) models.Black
 	return result
 }
 
-// ListBlacklistEntriesFresh reads the chat's blacklist rows (ID, word, action and its seconds)
-// with one query. It is fresh, chat-scoped and uncached, returns its error, and creates nothing.
+// ListBlacklistEntriesFresh reads the chat's blacklist rows (ID, word and how it matches, action and its
+// seconds) with one query. It is fresh, chat-scoped and uncached, returns its error, and creates nothing.
 func ListBlacklistEntriesFresh(ctx context.Context, chatId int64) ([]models.BlacklistSettings, error) {
 	var rows []models.BlacklistSettings
-	err := db.DB.WithContext(ctx).Select("id", "word", "action", "action_secs").Where("chat_id = ?", chatId).Order("id").Find(&rows).Error
+	err := db.DB.WithContext(ctx).Select("id", "word", "match_mode", "action", "action_secs").Where("chat_id = ?", chatId).Order("id").Find(&rows).Error
 	if err != nil {
 		return nil, err
 	}
@@ -181,21 +189,21 @@ func CountBlacklistFresh(ctx context.Context, chatId int64) (int64, error) {
 }
 
 // RemoveBlacklistByID deletes one blacklist row by its ID, only when it belongs to the chat,
-// in one conditional statement, and returns the stored word of the row that went. A missing ID
+// in one conditional statement, and returns the entry of the row that went. A missing ID
 // and the ID of another chat's row delete nothing and return removed false. The chat's cached
 // blacklist is dropped only when a row went.
-func RemoveBlacklistByID(ctx context.Context, chatId, id int64) (word string, removed bool, err error) {
+func RemoveBlacklistByID(ctx context.Context, chatId, id int64) (entry wordmatch.Entry, removed bool, err error) {
 	var rows []models.BlacklistSettings
 	result := db.DB.WithContext(ctx).Clauses(clause.Returning{}).Where("id = ? AND chat_id = ?", id, chatId).Delete(&rows)
 	if result.Error != nil {
 		log.Errorf("[Database] RemoveBlacklistByID: %v - %d", result.Error, chatId)
-		return "", false, result.Error
+		return entry, false, result.Error
 	}
 	if len(rows) != 1 {
-		return "", false, nil
+		return entry, false, nil
 	}
 	cache.DeleteCache(cache.CacheKey("blacklist", chatId))
-	return rows[0].Word, true, nil
+	return wordmatch.Entry{Word: rows[0].Word, Mode: rows[0].MatchMode}, true, nil
 }
 
 func LoadBlacklistsStats() (blacklistTriggers, blacklistChats int64) {

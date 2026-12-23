@@ -12,6 +12,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/wordmatch"
 )
 
 // TestImportNeverTakesTheLogChannel proves that an import never links the target group to the log channel the
@@ -107,4 +108,40 @@ func TestImportSkipsInvalidListEntries(t *testing.T) {
 	assert.Equal(t, []string{"hello there"}, keywords)
 	assert.Equal(t, []string{"spam"}, words)
 	assert.Equal(t, []string{"rules"}, names)
+}
+
+// TestImportBlacklistMatchMode proves what an import makes of how a blocked word matches: an old backup has
+// no mode and keeps matching anywhere, a mode this version writes is kept, any other value becomes a whole
+// word (the meaning that deletes least), and a new entry is stored without stars and with single spaces.
+func TestImportBlacklistMatchMode(t *testing.T) {
+	skipIfNoDb(t)
+	chatID := time.Now().UnixNano()
+	require.NoError(t, chats.EnsureChatInDb(chatID, "import_modes"))
+	t.Cleanup(func() { cleanupBackupChat(t, chatID) })
+
+	bkp := NewBackupFormat(chatID, "x", 1, []string{BackupModuleBlacklists})
+	bkp.Data[BackupModuleBlacklists] = map[string]any{"entries": []any{
+		map[string]any{"word": "Old", "action": "warn"},
+		map[string]any{"word": "old*", "action": "warn"},
+		map[string]any{"word": "open", "action": "warn", "match_mode": 5},
+		map[string]any{"word": "odd", "action": "warn", "match_mode": 3},
+		map[string]any{"word": "huge", "action": "warn", "match_mode": 4096},
+		map[string]any{"word": "*Free  Money*", "action": "warn", "match_mode": 7},
+		map[string]any{"word": "***", "action": "warn", "match_mode": 7},
+		map[string]any{"word": "OPEN", "action": "warn"},
+	}}
+	report, err := ImportChatDataReport(chatID, bkp, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 2, report.Skipped, "the blank entry and the repeated word are left out")
+
+	var rows []models.BlacklistSettings
+	require.NoError(t, db.DB.Where("chat_id = ?", chatID).Find(&rows).Error)
+	got := make(map[string]int, len(rows))
+	for _, row := range rows {
+		got[row.Word] = row.MatchMode
+	}
+	assert.Equal(t, map[string]int{
+		"old": wordmatch.Anywhere, "old*": wordmatch.Anywhere, "open": wordmatch.Listed | wordmatch.LeftClosed,
+		"odd": wordmatch.Whole, "huge": wordmatch.Whole, "free money": wordmatch.Whole,
+	}, got)
 }
