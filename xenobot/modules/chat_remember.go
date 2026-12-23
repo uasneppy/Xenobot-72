@@ -160,6 +160,7 @@ func chatPhraseAnswer(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, text s
 		return
 	}
 	client := chatRedisClient()
+	defer chatRememberLine(client, job.chatID, sent, chatLine{UserID: userID})
 	conv, err := chatSettingsLookup(ctx, job.chatID)
 	if client == nil || err != nil || !conv.Enabled {
 		return

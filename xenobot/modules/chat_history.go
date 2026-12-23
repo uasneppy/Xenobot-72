@@ -8,7 +8,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/redis/go-redis/v9"
+	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
@@ -35,6 +37,8 @@ const (
 	chatMineMax = 200
 	// chatMineTTL is how long the ID set lives after the last reply.
 	chatMineTTL = 24 * time.Hour
+	// chatLineTTL is how long a line of the companion can be taken back with a 👎.
+	chatLineTTL = 24 * time.Hour
 )
 
 // chatHistoryEntry is one line of the transcript, stored as compact JSON.
@@ -390,4 +394,34 @@ func chatRememberOwnPipe(ctx context.Context, pipe redis.Pipeliner, chatID, mess
 	pipe.ZRemRangeByRank(ctx, key, 0, -chatMineMax-1)
 	pipe.Expire(ctx, key, chatMineTTL)
 	pipe.Expire(ctx, chatRelayKey(chatID), chatMineTTL)
+}
+
+// chatLine is one message the companion said in its own voice: whom it answered (0 for nobody) and whether it was a
+// chime-in. A 👎 of that person or of an administrator takes the message back (presenceRetractLine). Briefs, verdicts,
+// polls, translations, a command's answers and moderation notices are never remembered as one.
+type chatLine struct {
+	UserID int64 `json:"u,omitempty"`
+	Chime  bool  `json:"c,omitempty"`
+}
+
+// chatRememberLine keeps what a 👎 needs to know about a line that was just sent. Best effort: without it the line
+// merely stays.
+func chatRememberLine(client *redis.Client, chatID int64, sent *gotgbot.Message, line chatLine) {
+	if client == nil || sent == nil || sent.MessageId <= 0 {
+		return
+	}
+	raw, err := json.Marshal(line)
+	if err == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+		defer cancel()
+		err = client.Set(ctx, chatLineKey(chatID, sent.MessageId), raw, chatLineTTL).Err()
+	}
+	if err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Chat] a line could not be remembered for a 👎: %s", chatRedisErrClass(err))
+	}
+}
+
+// chatLineKey holds one chatLine.
+func chatLineKey(chatID, messageID int64) string {
+	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:line:" + strconv.FormatInt(messageID, 10)
 }

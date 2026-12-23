@@ -962,6 +962,7 @@ func chatRitualSend(ctx, root context.Context, client *redis.Client, task chatRi
 		}); err != nil {
 			log.WithField("chat_id", task.chatID).Debugf("[Chat] the ritual line could not be remembered: %s", chatRedisErrClass(err))
 		}
+		chatRememberLine(client, task.chatID, sent, chatLine{})
 	}
 	return showsUpRitualKeep, "sent"
 }

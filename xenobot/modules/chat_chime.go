@@ -733,13 +733,14 @@ func chatChimeProcessJob(job chatChimeJob) {
 	if err := chatRecordExchangeThread(client, job.chatID, job.threadID, member, reply); err != nil {
 		log.WithFields(fields).Debug("[Chime] the exchange could not be recorded")
 	}
+	chatRememberLine(client, job.chatID, sent, chatLine{UserID: job.userID, Chime: true})
 	chatChimeOfferMemory(record, sendJob, out.Text)
 	if job.banterDrop && out.Mood != "" && len(dropItems) > 0 {
 		replyTarget := sent.MessageId
 		if replyTarget == 0 {
 			replyTarget = job.messageID
 		}
-		showsUpBanterSendChimeMedia(ctx, client, job.bot, job.chatID, job.threadID, replyTarget, dropItems, out.Mood)
+		showsUpBanterSendChimeMedia(ctx, client, job.bot, job.chatID, job.threadID, job.userID, replyTarget, dropItems, out.Mood)
 	}
 	log.WithFields(fields).Debugf("[Chime] posted (%d input, %d output tokens)", answer.InputTokens, answer.OutputTokens)
 }

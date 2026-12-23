@@ -458,12 +458,15 @@ func communityPost(ctx, root context.Context, task chatRitualTask, text string, 
 	if task.threadID > 0 {
 		opts.MessageThreadId = task.threadID
 	}
+	var sent *gotgbot.Message
 	err, issued := showsUpPaced(ctx, func(callCtx context.Context) error {
-		_, sendErr := task.bot.SendMessageWithContext(callCtx, task.chatID, text, opts)
+		var sendErr error
+		sent, sendErr = task.bot.SendMessageWithContext(callCtx, task.chatID, text, opts)
 		return sendErr
 	})
 	switch {
 	case err == nil:
+		chatRememberLine(chatRedisClient(), task.chatID, sent, chatLine{UserID: task.userID})
 		return showsUpRitualKeep, "sent"
 	case root.Err() != nil && (!issued || errors.Is(err, context.Canceled)):
 		return showsUpRitualGiveBack, "shutdown"

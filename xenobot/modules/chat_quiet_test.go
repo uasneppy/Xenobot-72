@@ -412,7 +412,7 @@ func TestQuietStickerOfItsOwn(t *testing.T) {
 	env := newShowsUpBanterEnv(t)
 	env.add(showsUpBanterSticker, "u-hype")
 	send := func() bool {
-		return showsUpBanterSendChimeMedia(context.Background(), env.rc, env.bot, env.chatID, 0, 5, env.items(), "hype")
+		return showsUpBanterSendChimeMedia(context.Background(), env.rc, env.bot, env.chatID, 0, 7, 5, env.items(), "hype")
 	}
 	if err := chatQuietSet(context.Background(), env.chatID, time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)

@@ -276,7 +276,9 @@ func presenceStepContext() (context.Context, context.CancelFunc) {
 func presenceDispatchReaction(runCtx context.Context, b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated, settings presence.Settings, added, removed []string, updateID int64) {
 	if settings.RetractEnabled && slices.Contains(added, "👎") {
 		stepCtx, cancel := presenceStepContext()
-		presenceHandleRetract(stepCtx, b, mru)
+		if !presenceRetractLine(stepCtx, b, mru, settings.ChimeMode) {
+			presenceHandleRetract(stepCtx, b, mru)
+		}
 		cancel()
 	}
 	// The highlight runs before the anonymous return (an anonymous admin may highlight) and before the archive's vote
@@ -315,6 +317,60 @@ func presenceDispatchReaction(runCtx context.Context, b *gotgbot.Bot, mru *gotgb
 		presenceHandlePMBrief(stepCtx, b, mru)
 		cancel()
 	}
+}
+
+// presenceRetractLine handles a 👎 on one of the companion's own lines (chatLine) and reports whether the message is
+// one: the person it answered, a live administrator or an anonymous one takes the line back. It leaves the topic's
+// transcript, so the bot does not go on in that tone, and then the group. A chime-in also costs a second chat
+// cooldown. Nothing is said. The claim makes it happen once; a delete that got no answer gives the claim back, so
+// the next 👎 tries again.
+func presenceRetractLine(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated, chimeMode int) bool {
+	client := presenceRedisClient()
+	if client == nil {
+		return false
+	}
+	chatID, msgID, key := mru.Chat.Id, mru.MessageId, chatLineKey(mru.Chat.Id, mru.MessageId)
+	raw, err := client.Get(ctx, key).Bytes()
+	var line chatLine
+	if err != nil || json.Unmarshal(raw, &line) != nil {
+		return false
+	}
+	if !presenceMayRetractLine(ctx, b, mru, line) {
+		return true
+	}
+	if won, err := client.Del(ctx, key).Result(); err != nil || won == 0 {
+		return true
+	}
+	fields := log.Fields{"chat_id": chatID, "message_id": msgID}
+	if _, err := chatHistoryDeleteMessage(ctx, client, chatID, msgID); err != nil {
+		log.WithFields(fields).Warnf("[Presence] a line taken back could not leave the transcript: %s", chatRedisErrClass(err))
+	}
+	err = chatPaced(ctx, func(callCtx context.Context) error {
+		_, delErr := b.DeleteMessageWithContext(callCtx, chatID, msgID, nil)
+		return delErr
+	})
+	if err != nil && !isTelegramClientError(err) {
+		log.WithFields(fields).Debugf("[Presence] a line could not be taken back: %s", chatSendErrClass(err))
+		chatRememberLine(client, chatID, &gotgbot.Message{MessageId: msgID}, line)
+		return true
+	}
+	if line.Chime {
+		chimeDoubleChatCooldown(ctx, client, chatID, chimeProfiles[chimeMode])
+	}
+	return true
+}
+
+// presenceMayRetractLine reports whether the 👎 came from the person the line answered or from an administrator,
+// judged live. Rights that cannot be checked delete nothing.
+func presenceMayRetractLine(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.MessageReactionUpdated, line chatLine) bool {
+	if mru.User == nil {
+		return presenceIsAnonGroupAdmin(mru)
+	}
+	if mru.User.Id == line.UserID {
+		return true
+	}
+	role, err := chatLiveMemberRole(ctx, b, mru.Chat.Id, mru.User.Id)
+	return err == nil && (role == chatRoleAdmin || role == chatRoleOwner)
 }
 
 // presenceHandleRetract handles thumbs-down retraction (REACT-05): checks Redis bot_react before

@@ -759,12 +759,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `chatPhraseWatch` (`chat_phrase.go`, called in `chatWatch` before `chatBurstJoin`) reads the word lists of all 8 languages at the start of
   a message that mentions the bot, replies to one of its lines, belongs to an open burst or begins with its name; a question and a
   forward are ordinary talk. `/remember` and "remember ..." (`chat_remember.go`) save the sender's own words as a pinned note
-  (`chatNotePin`) through `chatMemoryAcceptNotes`, and every refusal has its own `remember_` text (`TestChatPhraseOf`, `TestChatRemember*`).
+  (`chatNotePin`) through `chatMemoryAcceptNotes`; every refusal has its own `remember_` text (`TestChatPhraseOf`, `TestChatRemember*`).
   `/quiet [duration|off]` (`chat_quiet.go`, a live administrator, 1 minute to 7 days, default 12 hours) and an admin's "be quiet" store the
-  end in `xenobot:presence:{<chat>}:quiet`; the key outlives it by 4 days, so a follow-up that waited is asked and not dropped as overdue
-  (`checkOverdue`). Everything the companion starts by itself asks `presenceHushed` (quiet or lockdown, unreadable is yes) before it
-  starts and `chatIsQuiet` once more right before it speaks: a new unprompted lane does both. Questions to the bot, commands and
-  reaction commands never ask it (`TestQuiet*`).
+  end in `xenobot:presence:{<chat>}:quiet`; the key outlives it by 4 days, so a follow-up that waited is not dropped as overdue
+  (`checkOverdue`). A lane that starts by itself asks `presenceHushed` (quiet or lockdown, unreadable is yes) before it starts and
+  `chatIsQuiet` right before it speaks; questions to the bot, commands and reaction commands never ask it (`TestQuiet*`). A line the
+  companion says in its own voice is kept by `chatRememberLine` (`xenobot:chat:{<chat>}:line:<msg>`, 24 h: whom it answered, chime-in or
+  not), and a 👎 of that person or a live administrator deletes it (`presenceRetractLine`); a new lane that speaks calls it. Briefs,
+  verdicts, polls, translations, command answers and moderation notices never do (`TestThumbsDown*`).
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via
@@ -1995,7 +1997,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   reaction possible", so the AI lane sheds before its budget and the provider, Emoji Consensus claims nothing, the cat-sticker roll does
   nothing and `/inspect` posts its verdict with no reaction, with no `getChat` and no refused set until the entry expires. Setting reactions uses `IsBig: false` on a
   dedicated `presenceReactionPacer` (never `chatPacer`, never tripping `chatBreakers` on Telegram `400`s); clearing a reaction on `👎`
-  retraction MUST send explicit non-nil `[]gotgbot.ReactionType{}` (`"reaction":[]` on the wire). `👎` retraction checks `bot_react` in
+  retraction MUST send explicit non-nil `[]gotgbot.ReactionType{}` (`"reaction":[]` on the wire). `👎` retraction of a reaction checks `bot_react` in
   Redis before any Telegram call, authorizes the message author, a live group admin, or an anonymous group admin (`mru.User == nil &&
   mru.ActorChat.Id == mru.Chat.Id`), clears silently, and extends the user cooldown; Emoji Consensus counts real non-anonymous members
   only (`mru.User != nil`), excludes hostile emojis, and never runs in Staff Groups, private chats, or channels. At a threshold crossing

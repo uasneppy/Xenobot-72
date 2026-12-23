@@ -14,8 +14,8 @@ import (
 
 // What people ask the companion to do must really happen, so no model answers it: "remember ..." saves a note
 // (chat_remember.go) and an admin's "be quiet" stops what the bot starts by itself (chat_quiet.go). The conversation
-// watcher looks for the fixed words here before a message opens or joins a
-// burst. The words of all 8 languages work in every group.
+// watcher looks for the fixed words here before a message opens or joins a burst. The words of all 8 languages work in
+// every group.
 
 type chatPhraseKind int
 
@@ -109,7 +109,8 @@ func chatRememberFact(rest string) string {
 	return fact
 }
 
-// chatPhraseWatch answers a message that asks the bot for something in the fixed words, and reports whether it did. A forwarded text and one moderation is removing never ask. It asks no provider.
+// chatPhraseWatch answers a message that asks the bot for something in the fixed words, and reports whether it did. A
+// forwarded text and one moderation is removing never ask. It asks no provider.
 func chatPhraseWatch(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {
 	msg := ctx.EffectiveMessage
 	if msg.ForwardOrigin != nil || updateRemovedByModeration(ctx) {
