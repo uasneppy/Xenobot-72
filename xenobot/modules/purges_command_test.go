@@ -92,7 +92,7 @@ func TestPurgeMsgsConcurrentHandlesDeleteBoundariesAndErrors(t *testing.T) {
 				client.errors["deleteMessage"] = tt.deleteErr
 			}
 
-			got := purgesModule.purgeMsgsConcurrent(bot, &chat, tt.pFrom, tt.msgID, tt.deleteTo)
+			_, got := purgesModule.purgeMsgsConcurrent(bot, &chat, tt.pFrom, tt.msgID, tt.deleteTo)
 			if got != tt.wantOK {
 				t.Fatalf("purgeMsgsConcurrent() = %v, want %v", got, tt.wantOK)
 			}

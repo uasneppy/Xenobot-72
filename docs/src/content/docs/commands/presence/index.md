@@ -18,7 +18,7 @@ I react alongside group members, respond to cat stickers, and archive standout m
 - /unsetarchive — removes the highlights archive destination and turns archiving off.
 - /setritual — binds daily rituals and the weekly digest to the current forum topic (or General chat).
 - /unsetritual — clears the ritual topic binding back to General chat.
-- /quiet `6h` — for that long I start nothing by myself (no chime-ins, reactions, daily lines or birthday greetings). From 1 minute to 7 days, 12 hours with no time; /quiet `off` ends it. Telling me “be quiet” works too.
+- /quiet `6h` — for that long I start nothing by myself (no chime-ins, reactions, daily lines or birthday greetings). From 1 minute to 7 days, 12 hours with no time; /quiet `off` ends it. Telling me “be quiet” or “be quiet until morning” works too.
 
 **Notes**
 Emoji consensus, 👎 retraction, cat stickers, AI emoji reactions, highlights archive, and room and catch-up settings (ambient room context, 60s active floor, name addressing, and silent ✍ PM briefs) live in /settings in a private chat with me. To link a channel or another supergroup as the archive, send /setarchive there and forward that post into the group; or run /setarchive directly inside a forum topic.

@@ -4,6 +4,8 @@ package modules
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -47,6 +49,21 @@ func wantForgotten(t *testing.T, chatID int64, ids []int64, kept ...int64) {
 	}
 }
 
+// deleteLimited answers the deletion of one message with a rate limit.
+type deleteLimited struct {
+	gotgbot.BotClient
+	messageID int64
+}
+
+func (c deleteLimited) RequestWithContext(
+	ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts,
+) (json.RawMessage, error) {
+	if method == "deleteMessage" && params["message_id"] == c.messageID {
+		return nil, &gotgbot.TelegramError{Code: 429, Description: "Too Many Requests: retry after 30"}
+	}
+	return c.BotClient.RequestWithContext(ctx, token, method, params, opts)
+}
+
 // TestDeletingCommandsForget: what an admin has the bot delete leaves what the AI keeps.
 func TestDeletingCommandsForget(t *testing.T) {
 	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
@@ -80,6 +97,64 @@ func TestDeletingCommandsForget(t *testing.T) {
 		run(t, purgesModule.delCmd(bot, newPurgeReplyContext(bot, chat, admin, "/del", 105, 101)))
 		wantForgotten(t, chat.Id, []int64{101}, 100)
 		wantLastMessages(t, chat.Id, 42, 100)
+	})
+	// The members' last-messages lists: 42 wrote the replied message, 43's lines are known from the log and 44's from
+	// nowhere.
+	last := func(t *testing.T, chat gotgbot.Chat, first int64) (want func(gone ...int64)) {
+		t.Helper()
+		lastMessagesSeed(t, chat.Id, 42, deletionNow(), first-1, first, first+3)
+		lastMessagesSeed(t, chat.Id, 43, deletionNow(), first-2, first+1)
+		lastMessagesSeed(t, chat.Id, 44, deletionNow(), first+2)
+		for id, userID := range map[int64]int64{first - 2: 43, first + 1: 43} {
+			if err := chatLogRecord(chatRedisClient(), chat.Id, chatLogEntry{MessageID: id, UserID: userID, Name: "Bo", Text: "x"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return func(gone ...int64) {
+			t.Helper()
+			for userID, ids := range map[int64][]int64{42: {first - 1, first, first + 3}, 43: {first - 2, first + 1}, 44: {first + 2}} {
+				kept := slices.DeleteFunc(ids, func(id int64) bool { return userID != 44 && slices.Contains(gone, id) })
+				wantLastMessages(t, chat.Id, userID, kept...)
+			}
+		}
+	}
+	t.Run("purge and the last messages", func(t *testing.T) {
+		bot, chat := newChat(t)
+		want := last(t, chat, 101)
+		run(t, purgesModule.purge(bot, newPurgeReplyContext(bot, chat, admin, "/purge", 105, 101)))
+		want(101, 102, 103, 104)
+	})
+	t.Run("a purge that failed and the last messages", func(t *testing.T) {
+		bot, chat := newChat(t)
+		want := last(t, chat, 201)
+		bot.BotClient.(*moduleBotClient).errors = map[string]error{"deleteMessage": errors.New("connection reset")}
+		run(t, purgesModule.purge(bot, newPurgeReplyContext(bot, chat, admin, "/purge", 205, 201)))
+		want()
+	})
+	// A purge of many messages meets rate limits; what it left in the group is still there for the clean-up button.
+	for name, command := range map[string]int64{"a purge": 105, "a purge of many": 130} {
+		t.Run(name+" that left a message and the last messages", func(t *testing.T) {
+			bot, chat := newChat(t)
+			want := last(t, chat, 101)
+			bot.BotClient = deleteLimited{bot.BotClient, 104}
+			run(t, purgesModule.purge(bot, newPurgeReplyContext(bot, chat, admin, "/purge", command, 101)))
+			want(101, 102, 103)
+			wantForgotten(t, chat.Id, []int64{101, 102, 103})
+		})
+	}
+	t.Run("purgefrom, purgeto and the last messages", func(t *testing.T) {
+		bot, chat := newChat(t)
+		want := last(t, chat, 101)
+		run(t, purgesModule.purgeFrom(bot, newPurgeReplyContext(bot, chat, admin, "/purgefrom", 110, 101)))
+		run(t, purgesModule.purgeTo(bot, newPurgeReplyContext(bot, chat, admin, "/purgeto", 111, 103)))
+		want(101, 102, 103)
+	})
+	t.Run("the delete button and the last messages", func(t *testing.T) {
+		bot, chat := newChat(t)
+		want := last(t, chat, 101)
+		run(t, purgesModule.deleteButtonHandler(bot, newModuleCallbackContext(bot, chat, admin,
+			encodeCallbackData("deleteMsg", map[string]string{"m": "102"}))))
+		want(102)
 	})
 	t.Run("the delete button", func(t *testing.T) {
 		bot, chat := newChat(t)

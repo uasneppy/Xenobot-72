@@ -1,11 +1,14 @@
 package modules
 
 import (
+	"cmp"
 	"context"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -29,13 +32,22 @@ const chatNotePin = "📌 "
 // chatRememberAttempts is how often a save is tried when the notes change under it.
 const chatRememberAttempts = 3
 
-// rememberCommand answers /remember <fact>. Anonymous admins, channels and bots get nothing, as for /ask.
+// rememberCommand answers /remember <fact>. Anonymous admins, channels, bots and members the owner does not let talk
+// to the bot get nothing, as for /ask.
 func (moduleStruct) rememberCommand(c *helpers.CommandContext) error {
 	userID, ok := raidFloodSenderCounts(c.Bot, c.Ctx)
 	if !ok || c.User.IsBot {
 		return ext.EndGroups
 	}
-	key := chatRememberSave(c.Chat.Id, userID, c.Msg.Date, chatRememberFact(chatCommandArgument(chatMessageText(c.Msg))))
+	ctx, cancel := context.WithTimeout(context.Background(), chatWatchTimeout)
+	defer cancel()
+	key := "remember_failed"
+	if conv, err := chatSettingsLookup(ctx, c.Chat.Id); err == nil {
+		if conv.Enabled && !chatAudienceAllows(ctx, c.Bot, conv.Audience, c.Chat.Id, userID) {
+			return ext.EndGroups
+		}
+		key = chatRememberSave(c.Chat.Id, userID, c.Msg.Date, chatRememberFact(chatCommandArgument(chatMessageText(c.Msg))))
+	}
 	if _, err := c.Msg.Reply(c.Bot, chatRememberText(c.Chat.Id, key), nil); err != nil {
 		log.WithField("chat_id", c.Chat.Id).Debugf("[Chat] the /remember answer could not be sent: %s", chatSendErrClass(err))
 	}
@@ -63,6 +75,40 @@ func chatRememberText(chatID int64, key string) string {
 // chatRememberMaxRunes is the longest fact: a note with its pin.
 var chatRememberMaxRunes = membermem.MaxNoteRunes - utf8.RuneCountInString(chatNotePin)
 
+// The numbers a member may put into a fact on purpose: a time (9:00, 18.30), a date (12.10.1999, 1999-10-12, 31/12, a
+// month before the day only with slashes) and a year, alone or one after another ("9:00-18:00", "12.10.1999 18:30").
+// Everything else may be a phone number, also one written with dots or dashes. chatFactSure is a word that can be
+// nothing but a time or a date, a colon or a whole year in it, whatever numbers stand beside it.
+var (
+	chatFactNumbers             = regexp.MustCompile(`\d(?:[\s.:/()+\-–—]*\d)*`)
+	chatFactTimes, chatFactSure = func() (times, sure *regexp.Regexp) {
+		const (
+			hour, minute     = `(?:[01]?\d|2[0-3])`, `[0-5]\d`
+			day, month, year = `(?:0?[1-9]|[12]\d|3[01])`, `(?:0?[1-9]|1[0-2])`, `(?:19|20)\d\d`
+			whole            = day + `[./]` + month + `[./]` + year + `|` + day + `-` + month + `-` + year +
+				`|` + month + `/` + day + `/` + year + `|` + year + `[-./]` + month + `[-./]` + day
+			short  = day + `[./]` + month + `(?:[./]\d\d)?|` + month + `/` + day + `|` + year
+			some   = `(?:` + hour + `[:.]` + minute + `|` + whole + `|` + short + `)`
+			surely = `(?:` + hour + `:` + minute + `|` + whole + `)`
+		)
+		return regexp.MustCompile(`^` + some + `(?:(?:\s+|\s*[-–—]\s*)` + some + `)*$`),
+			regexp.MustCompile(`^\D*` + surely + `(?:[-–—]` + surely + `)*\D*$`)
+	}()
+)
+
+// chatFactDigits counts the digits of a fact that may belong to a phone number.
+func chatFactDigits(fact string) int {
+	words := strings.FieldsFunc(fact, func(r rune) bool { return unicode.IsSpace(r) || r == '(' || r == ')' })
+	words = slices.DeleteFunc(words, chatFactSure.MatchString)
+	digits := 0
+	for _, number := range chatFactNumbers.FindAllString(strings.Join(words, " "), -1) {
+		if !chatFactTimes.MatchString(number) {
+			digits += len(chatMemoryDigits.FindAllString(number, -1))
+		}
+	}
+	return digits
+}
+
 // chatRememberSave saves one fact to the member's own notes and returns the key of the answer that is true: saved,
 // or why not. Anything that cannot be read saves nothing.
 func chatRememberSave(chatID, userID, sentAt int64, fact string) string {
@@ -80,7 +126,7 @@ func chatRememberSave(chatID, userID, sentAt int64, fact string) string {
 		return "remember_off"
 	case utf8.RuneCountInString(fact) > chatRememberMaxRunes:
 		return "remember_too_long"
-	case len(chatMemoryAcceptNotes([]string{fact})) == 0:
+	case !chatMemoryAcceptsNote(fact, chatFactDigits(fact)):
 		return "remember_refused"
 	}
 	// A /forgetme sent after this message wins, whichever of the two is handled first.
@@ -165,7 +211,10 @@ func chatPhraseAnswer(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, text s
 	}
 	now := time.Now().Unix()
 	err = chatRecordExchangeThread(client, job.chatID, job.threadID,
-		chatHistoryEntry{Name: job.turn.Name, Text: job.turn.Text, MessageID: job.messageID, At: now},
+		chatHistoryEntry{
+			UserID: userID, Name: job.turn.Name, Text: job.turn.Text, MessageID: job.messageID, ReplyTo: job.quotedMessageID,
+			At: cmp.Or(job.sentAt, now),
+		},
 		chatHistoryEntry{Text: text, MessageID: sent.MessageId, At: now})
 	if err != nil {
 		log.WithFields(fields).Debugf("[Chat] the answer to a phrase could not be recorded: %s", chatRedisErrClass(err))

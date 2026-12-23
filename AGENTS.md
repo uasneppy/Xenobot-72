@@ -768,8 +768,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Remember, quiet and thumbs-down (phases 57-60, 2026-12-23). What a member asks for in fixed words is done by code, never by a model:
   `chatPhraseWatch` (`chat_phrase.go`, called in `chatWatch` before `chatBurstJoin`) reads the word lists of all 8 languages at the start of
   a message (after polite words) that mentions the bot, replies to one of its lines (a greeting included), belongs to an open burst or
-  begins with its name; a question and a forward are ordinary talk. `/remember` and "remember ..." (`chat_remember.go`) save the sender's own words as a pinned note
-  (`chatNotePin`) through `chatMemoryAcceptNotes`; every refusal has its own `remember_` text (`TestChatPhraseOf`, `TestChatRemember*`).
+  begins with its name; a forward is ordinary talk, and so is a question (next bullet). `/remember` and "remember ..." (`chat_remember.go`) save the sender's own words as a pinned note
+  (`chatNotePin`) through `chatMemoryAcceptsNote`; every refusal has its own `remember_` text (`TestChatPhraseOf`, `TestChatRemember*`).
   `/quiet [duration|off]` (`chat_quiet.go`, a live administrator, 1 minute to 7 days, default 12 hours) and an admin's "be quiet" store the
   end in `xenobot:presence:{<chat>}:quiet`; the key outlives it by 4 days, so a follow-up that waited is not dropped as overdue
   (`checkOverdue`). A lane that starts by itself asks `presenceHushed` (quiet or lockdown, unreadable is yes) before it starts and
@@ -777,6 +777,25 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   companion says in its own voice is kept by `chatRememberLine` (`xenobot:chat:{<chat>}:line:<msg>`, 24 h: whom it answered, chime-in or
   not), and a 👎 of that person or a live administrator deletes it (`presenceRetractLine`); a new lane that speaks calls it. Briefs,
   verdicts, polls, translations, what `/remember` and `/quiet` answer and moderation notices never do (`TestThumbsDown*`).
+- Settled after the second wave (phases 57-60, 2026-12-23). A final question mark makes a question of "remember ..." except after the
+  Ukrainian and Russian orders (`chatRememberOrders`), where only a question word right behind them does; "..., добре?" is cut from
+  the fact (`TestChatPhraseOf`). Valid dates, times and years do not count toward the seven digits of a fact saved on purpose
+  (`chatFactDigits`, `TestChatFactDigits`), beside another number only those with a colon or a whole year; the notes writer
+  counts every digit. "Be quiet" takes times in words (`chatQuietSpan`),
+  with units as whole words only, because names begin like them ("be quiet, James" is for James); "until morning" and
+  "until tomorrow" end at the next 08:00 of the group's zone (`TestChatNextMorning`). While follow-on talk is
+  open in a topic an administrator's "be quiet" needs no address there (`chatQuietInTalk`, `TestQuietPhraseInFollowOnTalk`);
+  "remember" always needs one. `/remember` answers only the owner's audience (`TestChatRememberAudience`); `/memories` and
+  `/forgetme` stay open to everyone.
+  A name the request numbers ("Bob #2") leaves `chatConverse` without its number (`chatRequest.NumberedNames`, `chatPlainNames`,
+  `TestNumberedNamesStayInThePrompt`), so a new lane that shows `chatLineTurns` sets that field, or calls `chatPlainNames` on the
+  parsed text when its answer is JSON, as chime-ins do; briefs keep the numbers.
+  `/forgetme` also takes the member's own lines out of every topic's transcript (`chatHistoryDeleteUser`), and
+  `chatRecordExchangeThread` leaves out the line of a member forgotten after they wrote it, so every member line it gets
+  carries `UserID` and `At` (`TestForgetMeTranscripts`).
+  `modForgetDeleted` knows a sender from the replied message or the message log (`chatForgetModerated` returns whom the log
+  names), so after a purge the clean-up button may still count a message of anybody else; a message a rate limit or an outage
+  kept in the group stays in the list for that button (`TestDeletingCommandsForget`).
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via
@@ -3210,7 +3229,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - AI authority (`chat_authority.go`, Phase 43) is two levels, both judged in Go from a live `getChatMember`
   (`chatLiveMemberRole`, `lockdownLiveMember`), never the cached admin list. Level 1, access (`chat_conversations.audience`):
   everyone, admins and approved members, admins only, or the owner only. `chatAudienceAllows` is the one gate of every AI door a
-  member can open (mention, reply, vocative, `/ask`, `/xeno`, the briefs and `/judge`, the `✍` PM brief, `/referendum` and
+  member can open (mention, reply, vocative, `/ask`, `/xeno`, `/remember`, the briefs and `/judge`, the `✍` PM brief, `/referendum` and
   `/inspect`, the `🤓` and `🫡` reaction commands, chime-ins, AI reactions and follow-up delivery). Everyone costs no call; any
   other setting fails closed on a lookup or approvals error; a Telegram service ID, a non-positive ID and a reaction by an
   anonymous actor (`chatReactionSenderAllowed`) are refused. Each door asks it after its cheap local filters. A refusal is
@@ -4940,8 +4959,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   rate limit or an outage left (or all, when nothing went) goes back and keeps the button; a list that cannot be read changes
   nothing. A card's Kick and Ban then delete the message (`reportRemove`) if presser and bot may delete.
   Whatever the bot deletes on purpose leaves the AI's memory through `chatForgetModerated(chat, ids...)`, bounded and best
-  effort (a flood is punished first); a new deleting command or rule calls it (`modForgetDeleted` for one message, which also
-  drops it from the last 50; `/purge` cannot, not knowing the senders). The Commands and service message rules do not. Tests:
+  effort (a flood is punished first); a new deleting command or rule calls it (`modForgetDeleted` for an admin's command, which also
+  drops the messages from the last 50 of the senders it knows). The Commands and service message rules do not. Tests:
   `TestLastMessagesRemembered`, `TestBanThenCleanUp`, `TestBanReplyWipeButton`, `TestWipePress*`,
   `TestReportCardBanRemovesTheMessage`, `TestForgetModeratedMessages`, `TestDeleting*Forget`.
 - `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist, the AI spam filter, the repeat rule and

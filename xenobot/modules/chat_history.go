@@ -20,8 +20,8 @@ import (
 // CLEAR_CACHE_ON_STARTUP keeps it, and deleted when the owner turns conversations off
 // (applyChatEnabled). It holds only what was addressed to the bot and the bot's own replies: the
 // transcript keeps the newest 12 lines per topic for 2 hours, the set of the feature's message IDs
-// the newest 200 for 24 hours. A line holds its author's user ID, only to tell two people of one name apart; no
-// provider ever gets it. No username is stored.
+// the newest 200 for 24 hours. A line holds its author's user ID, only to tell two people of one name apart and for
+// /forgetme; no provider ever gets it. No username is stored.
 
 const (
 	// chatRedisTimeout bounds one Redis round trip of the conversation feature.
@@ -195,11 +195,11 @@ const chatRecordExchangeAttempts = 3
 
 // chatRecordExchangeThread stores one answered exchange in the topic-scoped transcript and the
 // reply's message ID in the set of the feature's own messages, in one transaction. A member's line
-// with a message that carries an /aiforget tombstone is left out and only the bot's line is stored, which
-// is what /aiforget leaves of an exchange recorded before it: the job read the member's text before
-// the command ran, and must not put it back. The tombstone is watched, so one written between the
-// read and the write fails the transaction and the read is made again; a tombstone that cannot be
-// read stores nothing.
+// with a message that carries an /aiforget tombstone, or sent before its author's /forgetme, is left out and
+// only the bot's line is stored, which is what those commands leave of an exchange recorded before them: the
+// job read the member's text before the command ran, and must not put it back. The marks are watched, so one
+// written between the read and the write fails the transaction and the read is made again; a mark that cannot
+// be read stores nothing.
 func chatRecordExchangeThread(client *redis.Client, chatID, threadID int64, member chatHistoryEntry, reply chatHistoryEntry) error {
 	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
 	defer cancel()
@@ -216,21 +216,11 @@ func chatRecordExchangeThread(client *redis.Client, chatID, threadID int64, memb
 		return err
 	}
 	historyKey := chatHistoryThreadKey(chatID, threadID)
-	// A message with no ID has nothing a tombstone could name.
-	var forgetKeys []string
-	for _, id := range member.messageIDs() {
-		if id > 0 {
-			forgetKeys = append(forgetKeys, chatAIForgetKey(chatID, id))
-		}
-	}
+	marks := chatForgetMarks(chatID, member)
 	record := func(tx *redis.Tx) error {
-		forgotten := false
-		if len(forgetKeys) > 0 {
-			marked, readErr := tx.Exists(ctx, forgetKeys...).Result()
-			if readErr != nil {
-				return readErr
-			}
-			forgotten = marked > 0
+		forgotten, readErr := chatLineForgotten(ctx, tx, marks, member.At)
+		if readErr != nil {
+			return readErr
 		}
 		_, writeErr := tx.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
 			if forgotten {
@@ -253,11 +243,38 @@ func chatRecordExchangeThread(client *redis.Client, chatID, threadID int64, memb
 		return writeErr
 	}
 	for attempt := 1; ; attempt++ {
-		err = client.Watch(ctx, record, forgetKeys...)
+		err = client.Watch(ctx, record, marks...)
 		if !errors.Is(err, redis.TxFailedErr) || attempt >= chatRecordExchangeAttempts {
 			return err
 		}
 	}
+}
+
+// chatForgetMarks is the keys that say a member's line was forgotten: the tombstones of its messages, and last the
+// forget marker of its author. A message with no ID has nothing a tombstone could name.
+func chatForgetMarks(chatID int64, member chatHistoryEntry) []string {
+	var marks []string
+	for _, id := range member.messageIDs() {
+		if id > 0 {
+			marks = append(marks, chatAIForgetKey(chatID, id))
+		}
+	}
+	return append(marks, chatForgetKey(chatID, member.UserID))
+}
+
+// chatLineForgotten reads those keys for a line written at sentAt (0 when unknown: any marker counts).
+func chatLineForgotten(ctx context.Context, tx *redis.Tx, marks []string, sentAt int64) (bool, error) {
+	tombstones, marker := marks[:len(marks)-1], marks[len(marks)-1]
+	if len(tombstones) > 0 {
+		if found, err := tx.Exists(ctx, tombstones...).Result(); err != nil || found > 0 {
+			return found > 0, err
+		}
+	}
+	at, err := tx.Get(ctx, marker).Int64()
+	if errors.Is(err, redis.Nil) {
+		return false, nil
+	}
+	return at >= sentAt, err
 }
 
 // chatRecordBotTurn atomically records a standalone companion bot message in :mine and, when its

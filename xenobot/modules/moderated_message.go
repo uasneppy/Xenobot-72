@@ -176,21 +176,21 @@ const chatForgetModeratedTimeout = 3 * time.Second
 // caller runs it after its delete call, so the Telegram delete never waits on it. It is best effort: a failure
 // is logged by the chat ID and a count only, and the tombstones still keep the lines out of later runs. It does
 // nothing without Redis or a conversation provider, or in a group whose conversations and Message log are known
-// to be off.
-func chatForgetModerated(chatID int64, messageIDs ...int64) {
+// to be off. authors is who wrote which of the messages, as far as the log knew them.
+func chatForgetModerated(chatID int64, messageIDs ...int64) (authors map[int64][]int64) {
 	ids := slices.Clone(messageIDs)
 	slices.Sort(ids)
 	ids = slices.DeleteFunc(slices.Compact(ids), func(id int64) bool { return id <= 0 })
 	client := chatRedisClient()
 	if client == nil || chatID == 0 || len(ids) == 0 || !chatAnyProviderConfigured() {
-		return
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), chatForgetModeratedTimeout)
 	defer cancel()
 	// Settings that cannot be read go on: the steps below find nothing when nothing was kept.
 	settings, settingsErr := chatSettingsLookup(ctx, chatID)
 	if settingsErr == nil && !settings.LogEnabled && !settings.Enabled {
-		return
+		return nil
 	}
 	fields := log.Fields{"chat_id": chatID, "messages": len(ids)}
 	if err := chatMarkAIForgotten(ctx, client, chatID, ids...); err != nil {
@@ -200,14 +200,14 @@ func chatForgetModerated(chatID int64, messageIDs ...int64) {
 		log.WithFields(fields).Warnf("[Chat] the transcript lines of deleted messages could not be deleted: %s", chatRedisErrClass(err))
 	}
 	if settingsErr == nil && !settings.LogEnabled {
-		return // only the log feeds the summaries and recall
+		return nil // only the log feeds the summaries and recall
 	}
-	lowest, topics, err := chatLogTake(ctx, client, chatID, ids)
+	lowest, topics, authors, err := chatLogTake(ctx, client, chatID, ids)
 	switch {
 	case err != nil:
 		log.WithFields(fields).Warnf("[Chat] the log entries of deleted messages could not be deleted: %s", chatRedisErrClass(err))
 	case lowest == 0:
-		return // never logged: no summary and no recall chunk can hold them
+		return nil // never logged: no summary and no recall chunk can hold them
 	}
 	if err := topicsummary.DeleteReached(ctx, chatID, lowest, topics...); err != nil {
 		log.WithFields(fields).Warn("[Chat] the topic summaries of deleted messages could not be deleted")
@@ -215,12 +215,14 @@ func chatForgetModerated(chatID int64, messageIDs ...int64) {
 	if _, err := recall.DeleteByMessages(ctx, chatID, ids...); err != nil {
 		log.WithFields(fields).Warn("[Chat] the recall chunks of deleted messages could not be deleted")
 	}
+	return authors
 }
 
 // chatLogTake deletes the messages (sorted IDs) from the group's log and says what the AI may have read of
 // them: lowest is the lowest of their IDs that was logged, or may have been because it is older than the log
 // reaches, and topics are the topics to look in, none for all of them. lowest is 0 when none was ever logged.
-func chatLogTake(ctx context.Context, client *redis.Client, chatID int64, ids []int64) (lowest int64, topics []int64, err error) {
+// authors is who wrote which of the logged ones.
+func chatLogTake(ctx context.Context, client *redis.Client, chatID int64, ids []int64) (lowest int64, topics []int64, authors map[int64][]int64, err error) {
 	takeCtx, cancel := context.WithTimeout(ctx, chatLogReadTimeout)
 	defer cancel()
 	key := chatLogKey(chatID)
@@ -241,11 +243,9 @@ func chatLogTake(ctx context.Context, client *redis.Client, chatID int64, ids []
 		return nil
 	})
 	if err != nil {
-		return ids[0], nil, err
+		return ids[0], nil, nil, err
 	}
-	if oldest := first.Val(); len(oldest) == 0 || int64(oldest[0].Score) > ids[0] {
-		return ids[0], nil, nil
-	}
+	authors = map[int64][]int64{}
 	for _, run := range held {
 		for _, raw := range run.Val() {
 			var entry chatLogEntry
@@ -258,9 +258,13 @@ func chatLogTake(ctx context.Context, client *redis.Client, chatID int64, ids []
 			if !slices.Contains(topics, entry.Thread) {
 				topics = append(topics, entry.Thread)
 			}
+			authors[entry.UserID] = append(authors[entry.UserID], entry.MessageID)
 		}
 	}
-	return lowest, topics, nil
+	if oldest := first.Val(); len(oldest) == 0 || int64(oldest[0].Score) > ids[0] {
+		return ids[0], nil, authors, nil
+	}
+	return lowest, topics, authors, nil
 }
 
 // chatIsModerated reports whether the message carries a moderation marker (a message with no ID cannot carry

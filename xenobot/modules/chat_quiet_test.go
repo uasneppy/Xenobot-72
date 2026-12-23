@@ -162,6 +162,10 @@ func TestQuietPhrase(t *testing.T) {
 			answer: func(id int64, now time.Time) string { return quietOnText(id, now.Add(2*time.Hour)) }},
 		{name: "an admin where conversations are off", status: admin, text: "помовч", off: true, quiet: true,
 			answer: func(id int64, now time.Time) string { return quietOnText(id, now.Add(12*time.Hour)) }},
+		{name: "until the morning of the group's zone", status: admin, text: "помовч до ранку", quiet: true,
+			answer: func(id int64, _ time.Time) string {
+				return quietOnText(id, time.Date(2026, 12, 24, 6, 0, 0, 0, time.UTC))
+			}},
 		{name: "a time out of bounds", status: admin, text: "помовч 3 тижні",
 			answer: func(id int64, _ time.Time) string { return chatCannedText(id, "quiet_usage") }},
 		{name: "a member", status: member, text: "помовч", asksModel: true,
@@ -199,6 +203,101 @@ func TestQuietPhrase(t *testing.T) {
 				t.Errorf("transcript lines = %d with conversations off = %v", lines, tc.off)
 			}
 		})
+	}
+}
+
+// TestQuietPhraseInFollowOnTalk: while follow-on talk is open in a topic, an administrator's bare "be quiet" there is
+// for the bot. "Remember" still needs an address.
+func TestQuietPhraseInFollowOnTalk(t *testing.T) {
+	const floor = "Stable."
+	for _, tc := range []struct {
+		name        string
+		text        string
+		member      bool  // the speaker is no administrator
+		thread      int64 // where it is said; the talk is open in topic 0
+		toSomebody  bool
+		talkSetting bool // the admins switched follow-on talk off meanwhile
+		quiet       bool
+	}{
+		{name: "an admin", text: "помовч", quiet: true},
+		{name: "an admin with a time", text: "be quiet for two hours", quiet: true},
+		{name: "a member", text: "помовч", member: true},
+		{name: "in another topic", text: "помовч", thread: 7},
+		{name: "to somebody else", text: "помовч", toSomebody: true},
+		{name: "to somebody by name", text: "помовч, Денисе"},
+		{name: "follow-on talk switched off", text: "помовч", talkSetting: true},
+		{name: "remember", text: "запам'ятай, що я веган"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newChatFlowEnv(t)
+			if err := chatconv.SetMemoriesEnabled(context.Background(), env.chatID, true, 1); err != nil {
+				t.Fatal(err)
+			}
+			speaker := rebootAdmin(env)
+			if tc.member {
+				speaker = env.member("Mo")
+				env.fake.setStatus(speaker.Id, gotgbot.ChatMemberStatusMember)
+			}
+			env.provider.script(chatAnswerText(floor), chatAnswerText("Ні."))
+			env.deliver(env.mention(env.member("Alice"), "what is the reactor temp?"))
+			if got := env.sends(); !slices.Equal(got, []string{floor}) {
+				t.Fatalf("answers = %q", got)
+			}
+			if tc.talkSetting {
+				if err := presence.SetActiveFloor(context.Background(), env.chatID, false, 1); err != nil {
+					t.Fatal(err)
+				}
+			}
+			msg := env.message(speaker, tc.text)
+			if tc.thread > 0 {
+				msg.IsTopicMessage, msg.MessageThreadId = true, tc.thread
+			}
+			if tc.toSomebody {
+				msg.ReplyToMessage = &gotgbot.Message{MessageId: 5, Chat: msg.Chat, Text: "bla bla", From: env.member("Bob")}
+			}
+			asked := len(env.provider.calls())
+			env.deliver(msg)
+			if got := chatIsQuiet(env.chatID); got != tc.quiet {
+				t.Errorf("quiet = %v, want %v; answers %q", got, tc.quiet, env.sends())
+			}
+			if tc.quiet && len(env.provider.calls()) != asked {
+				t.Error("a model was asked")
+			}
+			if got := chatMemoryNotes(t, env.chatID, speaker.Id); len(got) != 0 {
+				t.Errorf("notes = %q, want none", got)
+			}
+		})
+	}
+	t.Run("before any talk", func(t *testing.T) {
+		env := newChatFlowEnv(t)
+		env.deliver(env.message(rebootAdmin(env), "помовч"))
+		if chatIsQuiet(env.chatID) || len(env.sends()) != 0 {
+			t.Errorf("quiet = %v, answers = %q", chatIsQuiet(env.chatID), env.sends())
+		}
+	})
+}
+
+// TestChatNextMorning: "until morning" and "until tomorrow" end at the next 08:00 of the group's zone.
+func TestChatNextMorning(t *testing.T) {
+	kyiv, err := time.LoadLocation("Europe/Kyiv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(month time.Month, day, hour, minute, second int) time.Time {
+		return time.Date(2026, month, day, hour, minute, second, 0, kyiv)
+	}
+	for _, tc := range []struct{ now, want time.Time }{
+		{at(12, 23, 22, 0, 0), at(12, 24, 8, 0, 0)},
+		{at(12, 24, 2, 0, 0), at(12, 24, 8, 0, 0)},
+		{at(12, 24, 8, 0, 0), at(12, 25, 8, 0, 0)},
+		{at(12, 31, 23, 0, 0), time.Date(2027, 1, 1, 8, 0, 0, 0, kyiv)},
+		{at(3, 28, 23, 0, 0), at(3, 29, 8, 0, 0)}, // the clocks go forward that night
+		// Less than the shortest quiet time away is the next one.
+		{at(12, 24, 7, 59, 30), at(12, 25, 8, 0, 0)},
+	} {
+		if got := chatNextMorning(tc.now.UTC(), kyiv); !got.Equal(tc.want) {
+			t.Errorf("chatNextMorning(%v) = %v, want %v", tc.now, got.In(kyiv), tc.want)
+		}
 	}
 }
 

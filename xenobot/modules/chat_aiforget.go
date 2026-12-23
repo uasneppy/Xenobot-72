@@ -34,6 +34,9 @@ var (
 
 	// chatHistoryDeleteMessageFor deletes transcript entries matching one message ID across General and topic transcripts.
 	chatHistoryDeleteMessageFor = chatHistoryDeleteMessage
+
+	// chatHistoryDeleteUserFor deletes a member's own lines there for /forgetme.
+	chatHistoryDeleteUserFor = chatHistoryDeleteUser
 )
 
 // aiforgetDesc is /aiforget: the replied message's author or a live creator/administrator may remove
@@ -106,12 +109,14 @@ func chatLogDeleteMessage(ctx context.Context, client *redis.Client, chatID, mes
 	return removed > 0, nil
 }
 
-// chatHistoryDeleteMessageScript removes every JSON entry whose 'm' is one of ARGV, or whose 'j' (the earlier
-// messages of a line written in several) holds one, across every list key in KEYS,
-// preserving order and remaining PTTL on modified lists without using unpack so long lists cannot overflow the stack.
-var chatHistoryDeleteMessageScript = redis.NewScript(`
+// chatHistoryDeleteScript removes every line of the member ARGV[1] ("0" for nobody) and every line whose 'm', or whose
+// 'j' (the earlier messages of a line written in several), holds one of the message IDs after it, across every list
+// key in KEYS, preserving order and remaining PTTL on modified lists without using unpack so long lists cannot overflow
+// the stack. A line stored before lines had their author's ID ('u') belongs to nobody.
+var chatHistoryDeleteScript = redis.NewScript(`
+local author = tonumber(ARGV[1])
 local targets = {}
-for i = 1, #ARGV do
+for i = 2, #ARGV do
 	targets[tonumber(ARGV[i])] = true
 end
 local function gone(id)
@@ -119,7 +124,7 @@ local function gone(id)
 	return id ~= nil and targets[id] == true
 end
 local function holds(doc)
-	if gone(doc['m']) then
+	if gone(doc['m']) or author > 0 and tonumber(doc['u']) == author then
 		return true
 	end
 	if type(doc['j']) == 'table' then
@@ -174,15 +179,29 @@ func chatHistoryDeleteMessages(ctx context.Context, client *redis.Client, chatID
 	if client == nil {
 		return 0, errAIForgetNoRedis
 	}
-	var targets []any
+	targets := []any{"0"}
 	for _, id := range messageIDs {
 		if id > 0 {
 			targets = append(targets, strconv.FormatInt(id, 10))
 		}
 	}
-	if chatID == 0 || len(targets) == 0 {
+	if chatID == 0 || len(targets) == 1 {
 		return 0, nil
 	}
+	return chatHistoryDelete(ctx, client, chatID, targets)
+}
+
+// chatHistoryDeleteUser removes every line of the member across the same lists; the bot's answers stay. Without a
+// Redis client there is no transcript.
+func chatHistoryDeleteUser(ctx context.Context, client *redis.Client, chatID, userID int64) (int, error) {
+	if client == nil || userID <= 0 {
+		return 0, nil
+	}
+	return chatHistoryDelete(ctx, client, chatID, []any{strconv.FormatInt(userID, 10)})
+}
+
+// chatHistoryDelete runs chatHistoryDeleteScript over the transcripts of General and every topic of the group.
+func chatHistoryDelete(ctx context.Context, client *redis.Client, chatID int64, targets []any) (int, error) {
 	rCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
 	defer cancel()
 	keys := []string{chatHistoryKey(chatID)}
@@ -199,7 +218,7 @@ func chatHistoryDeleteMessages(ctx context.Context, client *redis.Client, chatID
 		seen[tid] = true
 		keys = append(keys, chatHistoryThreadKey(chatID, tid))
 	}
-	removed, err := chatHistoryDeleteMessageScript.Run(rCtx, client, keys, targets...).Int()
+	removed, err := chatHistoryDeleteScript.Run(rCtx, client, keys, targets...).Int()
 	if err != nil {
 		return 0, err
 	}

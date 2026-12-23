@@ -108,23 +108,41 @@ func lastMessagesGiveBack(chatID, userID int64, taken []redis.Z) {
 
 // lastMessagesDrop forgets messages that are deleted already, so the button never counts them.
 func lastMessagesDrop(chatID, userID int64, messageIDs ...int64) {
-	if userID <= 0 || len(messageIDs) == 0 {
-		return
-	}
-	gone := make([]any, 0, len(messageIDs))
-	for _, id := range messageIDs {
-		gone = append(gone, id)
-	}
+	lastMessagesDropAll(chatID, map[int64][]int64{userID: messageIDs})
+}
+
+// lastMessagesDropAll is lastMessagesDrop for the messages of several people, by who sent them.
+func lastMessagesDropAll(chatID int64, messages map[int64][]int64) {
 	modAlbumDo(chatID, func(ctx context.Context, client *redis.Client) error {
-		return client.ZRem(ctx, lastMessagesKey(chatID, userID), gone...).Err()
+		_, err := client.Pipelined(ctx, func(pipe redis.Pipeliner) error {
+			for userID, ids := range messages {
+				if userID <= 0 || len(ids) == 0 {
+					continue
+				}
+				gone := make([]any, 0, len(ids))
+				for _, id := range ids {
+					gone = append(gone, id)
+				}
+				pipe.ZRem(ctx, lastMessagesKey(chatID, userID), gone...)
+			}
+			return nil
+		})
+		return err
 	})
 }
 
-// modForgetDeleted is for a message an admin had the bot delete: the AI keeps nothing of it, and it no
-// longer counts among its sender's last messages. senderID is 0 when unknown.
-func modForgetDeleted(chatID, senderID, messageID int64) {
-	lastMessagesDrop(chatID, senderID, messageID)
-	chatForgetModerated(chatID, messageID)
+// modForgetDeleted is for messages an admin had the bot delete: the AI keeps nothing of them, and they no longer
+// count among the last messages of those who sent them, senderIDs and whoever the message log names. A sender ID is
+// 0 when unknown.
+func modForgetDeleted(chatID int64, messageIDs []int64, senderIDs ...int64) {
+	sent := chatForgetModerated(chatID, messageIDs...)
+	if sent == nil {
+		sent = map[int64][]int64{}
+	}
+	for _, userID := range senderIDs {
+		sent[userID] = messageIDs
+	}
+	lastMessagesDropAll(chatID, sent)
 }
 
 // messageSenderID is who sent msg, 0 when that cannot be read.

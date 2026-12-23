@@ -1,6 +1,8 @@
 package modules
 
 import (
+	"context"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -27,18 +29,32 @@ const (
 )
 
 // chatPhrase is what a message asks for in the fixed words: the fact to save, "" when only the word was written, or
-// how long to be quiet, negative when the time is out of bounds.
+// how long to be quiet, negative when the time is out of bounds and until the next morning when morning is set.
 type chatPhrase struct {
-	kind chatPhraseKind
-	fact string
-	span time.Duration
+	kind    chatPhraseKind
+	fact    string
+	span    time.Duration
+	morning bool
 }
 
 // The words are lower case and hold no apostrophe (chatCutWords skips those of the text).
 var (
-	chatRememberWords = []string{
-		"запамятайте", "запамятай", "запомните", "запомни", "remember", "recuerda", "souviens-toi", "retiens",
+	// chatRememberOrders are the words that can only be an order. A question mark after them asks for a nod
+	// ("запам'ятай, що я веган, добре?"); after every other word of chatRememberWords it makes a question of the text
+	// ("remember me?").
+	chatRememberOrders = []string{"запамятайте", "запамятай", "запомните", "запомни"}
+	chatRememberWords  = slices.Concat(chatRememberOrders, []string{
+		"remember", "recuerda", "souviens-toi", "retiens",
 		"lembre-se", "lembra-te", "lembra", "ingatlah", "ingat", "याद रखो", "याद रखना", "याद रखें",
+	})
+	// chatRememberAsks right after such an order make it a question all the same ("запам'ятай, як мене звати?").
+	chatRememberAsks = []string{
+		"хто", "як", "коли", "де", "чому", "навіщо", "скільки", "який", "яка", "яке", "які", "куди", "звідки", "чи", "чий", "чия", "чиє", "чиї",
+		"кто", "как", "когда", "где", "почему", "зачем", "сколько", "какой", "какая", "какое", "какие", "куда", "откуда", "чей", "чья", "чьё", "чьи",
+	}
+	// chatPhraseNods ask for a yes at the end of a request and are no part of what it asks for.
+	chatPhraseNods = []string{
+		"добре", "гаразд", "домовились", "будь ласка", "ок", "окей", "ok", "okay", "хорошо", "ладно", "договорились", "пожалуйста",
 	}
 	// chatRememberLinks stand between the word and the fact and are not part of it. Neither is one of
 	// chatRememberPointers before a sign or at the end ("remember this: ..."); anywhere else it is a word of the fact
@@ -52,7 +68,7 @@ var (
 const chatApostrophes = "'’ʼ`´‘"
 
 // chatFactSigns are the signs that may stand around a fact and are not part of it.
-const chatFactSigns = ",.:;!-—–"
+const chatFactSigns = ",.:;!?-—–"
 
 // chatCutWords cuts words off the start of text, in any letter case and with or without the text's apostrophes, and
 // reports whether they stand there as whole words.
@@ -93,7 +109,8 @@ func chatPhraseOf(text string) chatPhrase {
 		text, polite = chatCutAnyWords(text, chatPhraseFillers)
 	}
 	if rest, ok := chatCutAnyWords(text, chatRememberWords); ok {
-		if strings.HasSuffix(strings.TrimRight(rest, " \t\n)\"»”"), "?") {
+		_, order := chatCutAnyWords(text, chatRememberOrders)
+		if rest, ok = chatCutNod(rest, order); !ok {
 			return chatPhrase{}
 		}
 		fact := chatRememberFact(rest)
@@ -103,11 +120,32 @@ func chatPhraseOf(text string) chatPhrase {
 		return chatPhrase{kind: chatPhraseRemember, fact: fact}
 	}
 	if rest, ok := chatCutAnyWords(text, chatQuietWords); ok {
-		if span, ok := chatQuietSpan(rest); ok {
-			return chatPhrase{kind: chatPhraseQuiet, span: span}
+		if span, morning, ok := chatQuietSpan(rest); ok {
+			return chatPhrase{kind: chatPhraseQuiet, span: span, morning: morning}
 		}
 	}
 	return chatPhrase{}
+}
+
+// chatCutNod judges a question mark at the end of what follows the word: ok is false when it makes a question of the
+// text. After an order it does not, and the "..., добре?" it stands in is cut.
+func chatCutNod(rest string, order bool) (string, bool) {
+	said := strings.TrimRightFunc(rest, func(r rune) bool { return r != '?' && !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	if !strings.HasSuffix(said, "?") {
+		return rest, true
+	}
+	first := strings.TrimLeftFunc(said, func(r rune) bool { return !unicode.IsLetter(r) })
+	if _, asks := chatCutAnyWords(first, chatRememberAsks); asks || !order {
+		return rest, false
+	}
+	said = strings.TrimRight(said, "?! ")
+	if i := strings.LastIndexAny(said, chatFactSigns); i >= 0 {
+		nod := strings.TrimLeftFunc(said[i:], func(r rune) bool { return !unicode.IsLetter(r) })
+		if after, ok := chatCutAnyWords(nod, chatPhraseNods); ok && after == "" {
+			return said[:i], true
+		}
+	}
+	return rest, true
 }
 
 // chatRememberFact is the fact without the signs around it and the linking word before it.
@@ -138,7 +176,7 @@ func chatPhraseWatch(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {
 		return false
 	}
 	if phrase.kind == chatPhraseQuiet {
-		return chatQuietAsked(b, msg, userID, phrase.span)
+		return chatQuietAsked(b, msg, userID, phrase)
 	}
 	return chatRememberAsked(b, msg, userID, phrase.fact)
 }
@@ -149,7 +187,7 @@ func chatPhraseAsked(b *gotgbot.Bot, ctx *ext.Context, userID int64) (chatPhrase
 	msg, chat := ctx.EffectiveMessage, ctx.EffectiveChat
 	text := chatprompt.StripMention(chatMessageText(msg), b.Username)
 	if phrase := chatPhraseOf(text); phrase.kind != chatPhraseNone {
-		return phrase, chatPhraseForBot(b, msg, userID)
+		return phrase, chatPhraseForBot(b, msg, userID) || chatQuietInTalk(b, ctx, phrase)
 	}
 	if !chatHoldsPhraseWord(text) {
 		return chatPhrase{}, false
@@ -163,7 +201,8 @@ func chatPhraseAsked(b *gotgbot.Bot, ctx *ext.Context, userID int64) (chatPhrase
 	if !named || phrase.kind == chatPhraseNone {
 		return chatPhrase{}, false
 	}
-	return phrase, pres.VocativeEnabled && !presenceIsStaffGroupMemo(ctx, chat.Id) || chatPhraseForBot(b, msg, userID)
+	return phrase, pres.VocativeEnabled && !presenceIsStaffGroupMemo(ctx, chat.Id) || chatPhraseForBot(b, msg, userID) ||
+		chatQuietInTalk(b, ctx, phrase)
 }
 
 // chatPhraseForBot reports whether the message mentions the bot or replies to a line of the companion, one that opens no
@@ -178,6 +217,17 @@ func chatPhraseForBot(b *gotgbot.Bot, msg *gotgbot.Message, userID int64) bool {
 	}
 	key := chatBurstKey{chatTopic{msg.Chat.Id, chatMessageThreadID(msg)}, userID}
 	return chatBurstIsOpen(key) && !chatReplyTargetsSomebodyElse(msg, b.Id, userID)
+}
+
+// chatQuietInTalk reports whether a "be quiet" with no address stands in follow-on talk that is open in its topic: the
+// bot listens to everybody there, so it is the one meant. A "remember ..." needs an address there as well.
+func chatQuietInTalk(b *gotgbot.Bot, ctx *ext.Context, phrase chatPhrase) bool {
+	msg, chatID := ctx.EffectiveMessage, ctx.EffectiveChat.Id
+	if phrase.kind != chatPhraseQuiet || chatIsStaleMessage(msg) || chatReplyTargetsOtherUser(msg, b.Id) || presenceIsStaffGroupMemo(ctx, chatID) {
+		return false
+	}
+	pres, err := presenceSettingsOnce(ctx, chatID, chatWatchTimeout)
+	return err == nil && pres.ActiveFloor && chatActiveFloorOpen(context.Background(), chatRedisClient(), chatID, chatMessageThreadID(msg))
 }
 
 // chatPhraseNameWords is how many words a name before the fixed words may have; chosen by the author, not measured.
