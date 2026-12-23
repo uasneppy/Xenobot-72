@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -593,6 +594,9 @@ func TestSettingsProtectionStaffGroup(t *testing.T) {
 		e.fake.setBotMember(channel, protectionPosterJSON(false))
 		setStaffLogChannel(t, e.chat.Id, channel)
 		e.open()
+		if group, log := e.memberLookupsOf(e.chat.Id, staffTestBotID), e.memberLookupsOf(channel, staffTestBotID); group != 1 || log != 1 {
+			t.Errorf("a draw read the bot %d times in the group and %d times in the log channel, want once each", group, log)
+		}
 		for _, call := range callsToChat(e.fake.staffBotClient, "editMessageText", e.owner.Id) {
 			all := fmt.Sprint(call.Params)
 			for _, secret := range []string{staffChat.Title, fmt.Sprint(staffChat.Id), fmt.Sprint(channel)} {
@@ -718,10 +722,14 @@ func TestSettingsProtectionSet(t *testing.T) {
 			lines[5] != staffMarker("settings_prot_set_disguised") || !strings.Contains(card, staffMarker("settings_prot_set_keep")) {
 			t.Fatalf("the card lists %q", lines)
 		}
+		if back, _ := e.tap("settings_btn_no"); !strings.Contains(back, staffMarker("settings_prot_ai")) {
+			t.Errorf("No drew %q, want the page", back)
+		}
 		if n := protectionCount(e.stored()); n != 0 {
 			t.Fatalf("the card alone turned %d parts on", n)
 		}
 
+		e.tap("settings_btn_prot_set")
 		text, keyboard := e.tap("settings_btn_yes")
 		s := e.stored()
 		if !s.Captcha.Enabled || s.Captcha.CaptchaMode != "math" || s.Captcha.FailureAction != "kick" {
@@ -804,10 +812,12 @@ func TestSettingsProtectionSet(t *testing.T) {
 
 	t.Run("a choice made while the set is being turned on stands", func(t *testing.T) {
 		e := newProtectionEnv(t)
+		var other sync.Once
 		mreqSwap(t, &newcomerSettingsWrite, func(ctx context.Context, chatID, by int64, change func(*newcomers.Settings)) (newcomers.Settings, error) {
-			if err := e.newcomerRules(func(s *newcomers.Settings) { s.RepeatAction = newcomers.RepeatDeleteMute }); err != nil {
-				return newcomers.Settings{}, err
-			}
+			// Right before the first of the three writes, the one of the repeated messages.
+			other.Do(func() {
+				e.must(e.newcomerRules(func(s *newcomers.Settings) { s.RepeatAction = newcomers.RepeatDeleteMute }))
+			})
 			return newcomers.Set(ctx, chatID, by, change)
 		})
 		e.press("a", settingsActProtSet)
