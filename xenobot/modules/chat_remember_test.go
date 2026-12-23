@@ -153,6 +153,38 @@ func TestChatPhraseOf(t *testing.T) {
 		"привіт":                              {},
 		"":                                    {},
 
+		// Bigger numbers, a half with a point or a comma, and a unit before its number: about that long.
+		"помовч п'ятнадцять хвилин":         quiet(15 * time.Minute),
+		"помовч на двадцять хвилин":         quiet(20 * time.Minute),
+		"помолчи двадцать минут":            quiet(20 * time.Minute),
+		"помолчи пятнадцать минут":          quiet(15 * time.Minute),
+		"помовч тридцять хвилин":            quiet(30 * time.Minute),
+		"помолчи тридцать минут":            quiet(30 * time.Minute),
+		"помовч сорок п'ять хвилин":         quiet(45 * time.Minute),
+		"помолчи минут сорок":               quiet(40 * time.Minute),
+		"be quiet for forty-five minutes":   quiet(45 * time.Minute),
+		"be quiet for twenty minutes":       quiet(20 * time.Minute),
+		"помолчи часа два":                  quiet(2 * time.Hour),
+		"помовч години на дві":              quiet(2 * time.Hour),
+		"помовч хвилин десять":              quiet(10 * time.Minute),
+		"помолчи часа на полтора":           quiet(90 * time.Minute),
+		"помовч двадцять одну хвилину":      quiet(21 * time.Minute),
+		"помовч 1.5 години":                 quiet(90 * time.Minute),
+		"помовч 1,5 год":                    quiet(90 * time.Minute),
+		"помолчи 2,5 часа":                  quiet(150 * time.Minute),
+		"be quiet for 1.5 hours":            quiet(90 * time.Minute),
+		"помовч до завтрашнього ранку":      morning,
+		"помолчи до завтрашнего утра":       morning,
+		"помовч сорок разів":                {},
+		"помовч двадцять":                   {},
+		"помолчи час два":                   {}, // an hour or two
+		"помовч години":                     quiet(time.Hour),
+		"помовч 1.5":                        {},
+		"помовч 1.25 години":                {},
+		"be quiet, version 1.5 hours later": {},
+		"помовч п'ять двадцять хвилин":      {},
+		"помовч двадцять двадцять хвилин":   {},
+
 		// A nod and a smile change nothing.
 		"помовч, добре?":            quiet(chatQuietDefault),
 		"be quiet, ok? 🙏":           quiet(chatQuietDefault),
@@ -457,7 +489,13 @@ func TestChatRememberAudience(t *testing.T) {
 func TestChatRememberConversation(t *testing.T) {
 	env := newChatMemoryEnv(t)
 	kate := env.member("Kate")
-	env.deliver(env.mention(kate, "запам'ятай, що я веган"))
+	asked := env.mention(kate, "запам'ятай, що я веган")
+	env.deliver(asked)
+	// The lines carry who said them and what they answer, as every other exchange: names and /forgetme rest on it.
+	if said := chatReadHistoryEntries(context.Background(), env.rc, env.chatID); len(said) != 2 ||
+		said[0].UserID != kate.Id || said[0].At != asked.Date || said[1].Role != "b" || said[1].ReplyTo != asked.MessageId {
+		t.Errorf("transcript = %+v", said)
+	}
 	env.mr.FastForward(time.Minute)
 	env.deliver(env.mention(kate, "що мені з'їсти?"))
 	calls := env.provider.calls()

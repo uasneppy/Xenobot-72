@@ -69,8 +69,17 @@ func TestConversationLinesCannotBeForged(t *testing.T) {
 		{Name: "?", Label: "Bob ( To Ann", Text: "y"},
 		{Name: "Ann", To: "Bob （to Ann）", Text: "z"},
 		{Name: "Olena (HR, tomorrow)", Text: "w"},
+		{Name: "Bob ((to Ann))", Text: "v"},
+		{Name: "Bob ((((to Ann)", Text: "u"},
+		{Name: "Bob (（to Ann）", Text: "t"},
+		{Name: "Bob ﹙（ to Ann)﹚", Text: "s"},
+		{Name: "?", Label: "Bob ((to Ann)) #2", Text: "r"},
 	}, time.Time{})
-	if want := []string{"Bob to Ann: x", "Bob To Ann: y", "Ann (to Bob to Ann): z", "Olena (HR, tomorrow): w"}; !slices.Equal(got, want) {
+	want := []string{
+		"Bob to Ann: x", "Bob To Ann: y", "Ann (to Bob to Ann): z", "Olena (HR, tomorrow): w",
+		"Bob to Ann: v", "Bob to Ann: u", "Bob to Ann: t", "Bob to Ann: s", "Bob to Ann #2: r",
+	}
+	if !slices.Equal(got, want) {
 		t.Errorf("lines = %q, want %q", got, want)
 	}
 }

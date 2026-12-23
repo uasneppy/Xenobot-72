@@ -93,18 +93,19 @@ func chimeScheduleQuestion(b *gotgbot.Bot, msg *gotgbot.Message, userID int64) {
 		threadID = msg.MessageThreadId
 	}
 	name, text, title, messageID, asked := "", strings.TrimSpace(msg.Text), msg.Chat.Title, msg.MessageId, chimeNow()
+	sentAt := chatChimeSentAt(msg.Date)
 	if msg.From != nil {
 		name = msg.From.FirstName
 	}
 	time.AfterFunc(chimeQuestionWait, func() {
-		chimeQuestionFire(b, chatID, userID, messageID, threadID, text, name, title, asked)
+		chimeQuestionFire(b, chatID, userID, messageID, threadID, sentAt, text, name, title, asked)
 	})
 }
 
 // chimeQuestionFire is the timer's second look: it joins StopChat, frees the latch, re-reads the settings,
-// drops a question removed with /aiforget during the wait, takes the chat cooldown, checks the cap and
+// drops a question taken back during the wait, takes the chat cooldown, checks the cap and
 // queues a question job. Every refusal ends it with nothing held.
-func chimeQuestionFire(b *gotgbot.Bot, chatID, userID, messageID, threadID int64, text, name, title string, asked time.Time) {
+func chimeQuestionFire(b *gotgbot.Bot, chatID, userID, messageID, threadID, sentAt int64, text, name, title string, asked time.Time) {
 	chatJobs.start()
 	defer chatJobs.finish()
 	defer error_handling.RecoverFromPanic("chimeQuestionFire", "Chat")
@@ -131,9 +132,9 @@ func chimeQuestionFire(b *gotgbot.Bot, chatID, userID, messageID, threadID int64
 	if err != nil || !conv.Enabled || !conv.LogEnabled || !chatProviderConfigured(conv.Provider) {
 		return
 	}
-	// The question was kept in the timer for the whole wait: one removed with /aiforget meanwhile is dropped
-	// here, before anything is claimed or sent to the provider.
-	if chatAIForgot(ctx, client, chatID, messageID) {
+	// The question was kept in the timer for the whole wait: one taken back meanwhile is dropped here, before
+	// anything is claimed or sent to the provider.
+	if chatTakenBack(ctx, client, chatID, userID, sentAt, messageID) {
 		return
 	}
 	if !chimeTakeChatCooldown(ctx, client, chatID, profile) {
@@ -148,7 +149,7 @@ func chimeQuestionFire(b *gotgbot.Bot, chatID, userID, messageID, threadID int64
 		bot: b, chatID: chatID, chatTitle: title, userID: userID, messageID: messageID, threadID: threadID,
 		provider: conv.Provider, mode: pres.ChimeMode, kind: chatprompt.ChimeQuestion,
 		turn: chatprompt.Turn{Name: name, Text: text}, askedAt: asked, chatCooldownTaken: true,
-		sentAt: chatChimeSentAt(asked.Unix()),
+		sentAt: sentAt,
 	}
 	if !chatChimeEnqueue(job) {
 		chimeReleaseChatCooldown(client, chatID)

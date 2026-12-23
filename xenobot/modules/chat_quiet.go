@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"errors"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -77,20 +78,39 @@ var (
 			"minutes", "minuto", "minutos", "minutito", "minutinho", "menit", "मिनट", "मिनटों",
 		}},
 	}
-	// Times written in words, Ukrainian, Russian and English. chatQuietNumbers are one to twelve in order.
+	// Times written in words, Ukrainian, Russian and English. chatQuietNumbers are one to nineteen and chatQuietTens
+	// twenty, thirty, forty and fifty, in order.
 	chatQuietNumbers = [][]string{
 		{"один", "одна", "одну", "one"}, {"два", "дві", "две", "two"}, {"три", "three"}, {"чотири", "четыре", "four"},
 		{"пять", "five"}, {"шість", "шесть", "six"}, {"сім", "семь", "seven"}, {"вісім", "восемь", "eight"},
 		{"девять", "nine"}, {"десять", "ten"}, {"одинадцять", "одиннадцать", "eleven"}, {"дванадцять", "двенадцать", "twelve"},
+		{"тринадцять", "тринадцать", "thirteen"}, {"чотирнадцять", "четырнадцать", "fourteen"},
+		{"пятнадцять", "пятнадцать", "fifteen"}, {"шістнадцять", "шестнадцать", "sixteen"},
+		{"сімнадцять", "семнадцать", "seventeen"}, {"вісімнадцять", "восемнадцать", "eighteen"},
+		{"девятнадцять", "девятнадцать", "nineteen"},
 	}
-	chatQuietHalves       = []string{"пів", "пол", "half"}                                     // before a unit, or its first letters
-	chatQuietOneAndHalf   = []string{"півтори", "півтора", "полтора", "полторы"}               // before a unit
-	chatQuietAndHalves    = []string{"з половиною", "із половиною", "с половиной", "and half"} // after a number or a unit
+	chatQuietTens = [][]string{
+		{"двадцять", "двадцать", "twenty"}, {"тридцять", "тридцать", "thirty"}, {"сорок", "forty"},
+		{"пятдесят", "пятьдесят", "fifty"},
+	}
+	chatQuietHalves     = []string{"пів", "пол", "half"}                                     // before a unit, or its first letters
+	chatQuietOneAndHalf = []string{"півтори", "півтора", "полтора", "полторы"}               // before a unit
+	chatQuietAndHalves  = []string{"з половиною", "із половиною", "с половиной", "and half"} // after a number or a unit
+	// chatQuietAbout are the forms of a unit that may stand before its number and make it a guess: "часа два". The
+	// form for one does not: "час два" is an hour or two.
+	chatQuietAbout = []string{
+		"хвилини", "хвилин", "години", "годин", "дні", "днів", "тижні", "тижнів",
+		"минуты", "минут", "часа", "часов", "дня", "дней", "недели", "недель",
+	}
 	chatQuietUntilMorning = []string{
-		"до ранку", "до завтра", "до утра", "until morning", "until the morning", "until tomorrow", "until tomorrow morning",
+		"до ранку", "до завтра", "до утра", "до завтрашнього ранку", "до завтрашнего утра",
+		"until morning", "until the morning", "until tomorrow", "until tomorrow morning",
 		"till morning", "till the morning", "till tomorrow", "till tomorrow morning",
 	}
 )
+
+// chatQuietDecimal finds a half written as a decimal: "1.5" or "1,5".
+var chatQuietDecimal = regexp.MustCompile(`(\d)[.,]5(\D|$)`)
 
 // chatQuietNow is the clock of the quiet time. A variable only so a test can move it.
 var chatQuietNow = time.Now
@@ -208,13 +228,15 @@ func chatQuietFailed(chatID int64, err error) string {
 	return chatCannedText(chatID, "quiet_failed")
 }
 
-// chatQuietAsked answers an addressed "be quiet" of an administrator, judged live. From anybody else it is ordinary
-// talk; when the rights cannot be checked, the answer says so and nothing changes.
+// chatQuietAsked answers a "be quiet" of an administrator, judged live. From anybody else it is ordinary talk. When the
+// rights cannot be checked nothing changes: an addressed one is told so, and one nobody addressed to the bot gets no
+// answer, neither here nor from a model that would promise something.
 func chatQuietAsked(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, phrase chatPhrase) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), chatWatchTimeout)
 	defer cancel()
 	role, err := chatLiveMemberRole(ctx, b, msg.Chat.Id, userID)
 	switch {
+	case err != nil && phrase.inTalk:
 	case err != nil:
 		chatPhraseAnswer(b, msg, userID, chatCannedText(msg.Chat.Id, "lockdown_check_failed"))
 	case role != chatRoleAdmin && role != chatRoleOwner:
@@ -242,9 +264,9 @@ func chatNextMorning(now time.Time, zone *time.Location) time.Time {
 	return morning
 }
 
-// chatQuietSpan reads what follows the words: nothing, polite words or a nod, "until morning", or a time written as 6h, "2
-// hours", "two hours" or "an hour and a half"; the span is negative when it is out of bounds. ok is false when
-// anything else was said, which is talk and no request.
+// chatQuietSpan reads what follows the words: nothing, polite words or a nod, "until morning", or a time written as 6h,
+// "1.5 hours", "twenty minutes" or "an hour and a half"; the span is negative when it is out of bounds. ok is false
+// when anything else was said, which is talk and no request.
 func chatQuietSpan(rest string) (span time.Duration, morning, ok bool) {
 	rest = strings.Map(func(r rune) rune {
 		if strings.ContainsRune(chatApostrophes, r) {
@@ -252,6 +274,7 @@ func chatQuietSpan(rest string) (span time.Duration, morning, ok bool) {
 		}
 		return unicode.ToLower(r)
 	}, rest)
+	rest = chatQuietDecimal.ReplaceAllString(rest, "$1 "+chatQuietAndHalves[0]+" $2")
 	words := strings.FieldsFunc(rest, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.IsMark(r) })
 	words = slices.DeleteFunc(words, func(w string) bool {
 		// A mark alone is what is left of an emoji.
@@ -285,6 +308,10 @@ func chatQuietAmount(said string) (halves int, unit string) {
 		}
 	}
 	first, following, _ := strings.Cut(said, " ")
+	if following != "" && slices.Contains(chatQuietAbout, first) {
+		said = following + " " + first
+		first, following, _ = strings.Cut(said, " ")
+	}
 	if extra == 0 {
 		if slices.Contains(chatQuietOneAndHalf, first) {
 			return 3, following
@@ -295,8 +322,8 @@ func chatQuietAmount(said string) (halves int, unit string) {
 			}
 		}
 	}
-	if i := slices.IndexFunc(chatQuietNumbers, func(names []string) bool { return slices.Contains(names, first) }); i >= 0 {
-		return 2*(i+1) + extra, following
+	if n, rest := chatQuietNumber(said); n > 0 {
+		return 2*n + extra, rest
 	}
 	unit = strings.TrimLeft(said, "0123456789")
 	if unit == said {
@@ -305,6 +332,23 @@ func chatQuietAmount(said string) (halves int, unit string) {
 	// Any number past the longest quiet time in minutes is too much in every unit.
 	n, _ := strconv.Atoi(strings.TrimSuffix(said, unit))
 	return 2*min(n, int(chatQuietMax/time.Minute)+1) + extra, strings.TrimSpace(unit)
+}
+
+// chatQuietNumber reads a number written in words at the start of a time, 0 for none, and returns what follows it.
+func chatQuietNumber(said string) (n int, following string) {
+	place := func(numbers [][]string, word string) int {
+		return slices.IndexFunc(numbers, func(names []string) bool { return slices.Contains(names, word) }) + 1
+	}
+	first, following, _ := strings.Cut(said, " ")
+	tens := place(chatQuietTens, first)
+	if tens == 0 {
+		return place(chatQuietNumbers, first), following
+	}
+	next, after, _ := strings.Cut(following, " ")
+	if ones := place(chatQuietNumbers[:9], next); ones > 0 {
+		return 10*(tens+1) + ones, after
+	}
+	return 10 * (tens + 1), following
 }
 
 // chatQuietUnit is the length of a unit of time, 0 for a word that is none.

@@ -32,10 +32,10 @@ With the message log and chime-ins on in /settings (Presence, Personality, Speak
 
 **Notes**
 I answer a message that mentions me, a reply to one of my conversation replies, and /ask; several messages in a row get one answer. I start no conversation, except a chime-in the admins allowed, and I never talk in a private chat. Only the group's owner can turn conversations on, in /settings in private.
-What goes to the AI provider the owner chose: for a conversation, the message (with attached photo/sticker/file, GIF/video preview frame, or audio on Google), the message it replies to and the group's recent conversation with me; for a brief or a verdict, the stretch of messages. Always members' first names, the group's title and language, and the date. No IDs and no usernames.
+What goes to the AI provider the owner chose: for a conversation, the message (with attached photo/sticker/file, GIF/video preview frame, or audio on Google), the message it replies to or a quote from another chat with its title, forwarded posts, and the group's recent conversation with me; for a brief or a verdict, the stretch of messages. Always members' first names, the group's title and language, and the date and time. No IDs and no usernames.
 A verdict is an AI opinion and decides nothing: no one is warned, muted or banned because of a score.
-If the group's owner turns memories on in /settings, I keep up to 12 short notes per member, only in that group, from what a member tells me about themselves when talking to me or after one of my chime-ins; the admins may also let me note what members say in the room (in /settings). I use notes only when I answer that member. Notes are never used in briefs, verdicts or reactions, and no one else can read them. They go to the AI provider the owner chose, with no IDs and no usernames. Turning memories or conversations off wipes everyone's notes.
-The owner can see the group's AI calls and tokens (counts kept 90 days): /settings → Conversations → Access & trust → Usage.
+If the owner turns memories on in /settings, I keep up to 12 short notes per member, only in that group, from what a member tells me about themselves when talking to me or after one of my chime-ins; the admins may also let me note what members say in the room (in /settings). I use notes only when I answer that member. Notes are never used in briefs, verdicts or reactions, and no one else can read them. They go to the same provider. Turning memories or conversations off wipes everyone's notes.
+The owner sees the group's AI calls and tokens (kept 90 days): /settings → Conversations → Access & trust → Usage.
 
 **Example**
 `/ask what is tempe?`

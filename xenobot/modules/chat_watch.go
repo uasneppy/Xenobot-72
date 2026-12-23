@@ -16,6 +16,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
@@ -191,7 +192,7 @@ func chatTryActiveFloor(b *gotgbot.Bot, ctx *ext.Context, userID int64) {
 	if chatIsStaleMessage(msg) || presenceIsStaffGroupMemo(ctx, chat.Id) {
 		return
 	}
-	sideReply := chatReplyTargetsOtherUser(msg, b.Id)
+	sideReply := chatReplyTargetsSomebodyElse(msg, b.Id, userID)
 	if !sideReply && !chatMessageHasContent(msg) {
 		return
 	}
@@ -225,8 +226,12 @@ func chatAdmitActiveFloor(b *gotgbot.Bot, ctx *ext.Context, client *redis.Client
 	job := chatJobOf(b, msg, userID, provider)
 	job.authority = authority
 	job.activeFloor = true
-	if !chatOffer(job) {
+	taken, own := chatOffer(job)
+	if !own {
+		// The floor counts turns: a line that joined another one's is none.
 		chatReleaseActiveFloorBurst(client, chatID, threadID)
+	}
+	if !taken {
 		return
 	}
 	if ctx.Data == nil {
@@ -244,11 +249,6 @@ func chatMessageThreadID(msg *gotgbot.Message) int64 {
 
 func chatIsStaleMessage(msg *gotgbot.Message) bool {
 	return msg.Date > 0 && raidNow().Sub(time.Unix(msg.Date, 0)) > chatStaleMessageAge
-}
-
-func chatReplyTargetsOtherUser(msg *gotgbot.Message, botID int64) bool {
-	reply := extraction.ReplyTarget(msg)
-	return reply != nil && (reply.From == nil || reply.From.Id != botID)
 }
 
 func chatMessageHasContent(msg *gotgbot.Message) bool {
@@ -458,6 +458,7 @@ func chatJobOf(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, provider stri
 		},
 	}
 	chatAppendMessageMedia(&job, msg, provider)
+	job.ownMedia, job.ownAudio = len(job.media), job.audioSeen
 	if reply := extraction.ReplyTarget(msg); reply != nil {
 		chatPopulateQuoted(b, &job, reply, provider)
 		chatPopulateQuotedPart(&job, msg.Quote)
@@ -554,6 +555,7 @@ func chatPopulateMemberQuote(job *chatJob, reply *gotgbot.Message, provider stri
 	if reply.From != nil {
 		quoted.Name = reply.From.FirstName
 		job.quotedUserID = reply.From.Id
+		job.quotedForwarded = chatForwardsOthers(reply, reply.From.Id) && !helpers.IsAutomaticForward(reply)
 	}
 	if strings.TrimSpace(quoted.Text) != "" {
 		job.quoted = &quoted

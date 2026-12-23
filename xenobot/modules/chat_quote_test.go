@@ -38,6 +38,27 @@ func TestChatQuotedPart(t *testing.T) {
 		}
 	})
 
+	t.Run("a post a member forwarded", func(t *testing.T) {
+		const post, header = "I lost my job yesterday", "[The message the speaker is replying to, for context]\n"
+		env := newChatEnv(t)
+		bob := env.member("Bob")
+		for _, tc := range []struct {
+			origin gotgbot.MessageOrigin
+			want   string
+		}{
+			{gotgbot.MessageOriginHiddenUser{SenderUserName: "Somebody"}, "Bob: " + chatForwardedMark + " " + post},
+			{gotgbot.MessageOriginUser{SenderUser: *bob}, "Bob: " + post},
+		} {
+			msg := env.mention(env.member("Alice"), "what do you make of it?")
+			msg.ReplyToMessage = env.message(bob, post)
+			msg.ReplyToMessage.ForwardOrigin = tc.origin
+			msg.Quote = &gotgbot.TextQuote{Text: "yesterday", Position: 16, IsManual: true}
+			if user := ask(t, env, msg); !strings.Contains(user, header+tc.want+"\n"+partLabel+"Bob: yesterday\n") {
+				t.Errorf("want the quote %q:\n%s", tc.want, user)
+			}
+		}
+	})
+
 	t.Run("a quote the server added, or the whole message, is no part", func(t *testing.T) {
 		env := newChatEnv(t)
 		for _, quote := range []*gotgbot.TextQuote{{Text: "gate"}, {Text: "gate at six", IsManual: true}} {

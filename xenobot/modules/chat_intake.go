@@ -14,10 +14,10 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"github.com/redis/go-redis/v9"
-	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 )
 
@@ -47,6 +47,10 @@ var (
 	// before it, and chatPassedMax for how many members that is kept. Chosen by the author, not measured.
 	chatPassedFor = time.Second
 	chatPassedMax = 256
+	// chatTakenFor is how long the intake knows a message it took, and chatTakenMax of how many. Chosen by the
+	// author, not measured.
+	chatTakenFor = time.Minute
+	chatTakenMax = 4096
 )
 
 // chatBurstJoiner stands between two messages of a burst: a turn is one line of the prompt.
@@ -54,6 +58,11 @@ const chatBurstJoiner = " / "
 
 // chatForwardedMark stands before a text the member forwarded, so it is not read as their own words.
 const chatForwardedMark = "[forwarded, somebody else's words]"
+
+// chatWithoutForwardedMark is a text as it is searched: the mark is for the reader and says nothing itself.
+func chatWithoutForwardedMark(text string) string {
+	return strings.ReplaceAll(text, chatForwardedMark+" ", "")
+}
 
 // chatTopic is a forum topic, or a chat outside its topics.
 type chatTopic struct{ chatID, threadID int64 }
@@ -70,6 +79,18 @@ func (job *chatJob) burstKey() chatBurstKey { return chatBurstKey{job.topic(), j
 
 // messages is how many messages the job answers.
 func (job *chatJob) messages() int { return len(job.joinedIDs) + 1 }
+
+// split is the messages the job answers, each as a job of its own.
+func (job *chatJob) split() []chatJob {
+	if len(job.parts) == 0 {
+		return []chatJob{*job}
+	}
+	parts := slices.Clone(job.parts)
+	for i := range parts {
+		parts[i].cooldownTries = job.cooldownTries
+	}
+	return parts
+}
 
 // messageIDs is the IDs of every message the job answers, the one the reply goes to last.
 func (job *chatJob) messageIDs() []int64 { return append(slices.Clone(job.joinedIDs), job.messageID) }
@@ -114,25 +135,39 @@ type chatPassed struct {
 	at  time.Time
 }
 
+// chatMessageKey names one message.
+type chatMessageKey struct{ chatID, messageID int64 }
+
 // chatIntake is the intake's whole state. A topic in topics is being answered (or its job is queued); the list
 // holds the jobs that wait for it. passed holds the messages of the last moment that found no open burst: updates
 // are handled side by side, so what a member sends right after a message to the bot (a comment and the post it
-// forwards arrive together) can get here before the burst is open.
+// forwards arrive together) can get here before the burst is open. taken holds the messages taken for an answer: such a
+// message comes to the intake once more with its own update.
 var chatIntake = struct {
 	mu     sync.Mutex
 	bursts map[chatBurstKey]*chatBurst
 	topics map[chatTopic][]chatJob
 	passed map[chatBurstKey][]chatPassed
-}{bursts: map[chatBurstKey]*chatBurst{}, topics: map[chatTopic][]chatJob{}, passed: map[chatBurstKey][]chatPassed{}}
+	taken  map[chatMessageKey]time.Time
+}{
+	bursts: map[chatBurstKey]*chatBurst{}, topics: map[chatTopic][]chatJob{}, passed: map[chatBurstKey][]chatPassed{},
+	taken: map[chatMessageKey]time.Time{},
+}
 
-// chatOffer takes one accepted message. It opens the member's burst in the topic, or joins the one that is open; a
-// message that replies to somebody else never joins, and the open burst is then answered before it.
-func chatOffer(job chatJob) bool {
+// chatOffer takes one accepted message, unless the intake has it already. It opens the member's burst in the topic, or
+// joins the one that is open; a message that replies to somebody else never joins, and the open burst is then
+// answered before it. taken is false when the message is shed, and own is true when it got a turn of its own.
+func chatOffer(job chatJob) (taken, own bool) {
 	if chatBurstWait <= 0 {
-		return chatEnqueue(job)
+		queued := chatEnqueue(job)
+		return queued, queued
 	}
 	key, now := job.burstKey(), time.Now()
 	chatIntake.mu.Lock()
+	if !chatTakeMessage(job) {
+		chatIntake.mu.Unlock()
+		return true, false
+	}
 	burst, answered := chatIntake.bursts[key], (*chatBurst)(nil)
 	joins := burst != nil && !job.aside && burst.takes(job.albumID, now)
 	opens := false
@@ -156,7 +191,8 @@ func chatOffer(job chatJob) bool {
 		chatSubmitBurst(answered)
 	}
 	if !joins && !opens {
-		return chatEnqueue(job)
+		queued := chatEnqueue(job)
+		return queued, queued
 	}
 	if opens {
 		chatIntakeTyping(job)
@@ -164,7 +200,7 @@ func chatOffer(job chatJob) bool {
 	for _, msg := range later {
 		chatBurstJoinMessage(job.bot, msg, key, burst, job)
 	}
-	return true
+	return true, opens
 }
 
 // chatBurstJoin adds the update's message to the burst its sender has open in the topic, addressed or not, and
@@ -206,6 +242,10 @@ func chatBurstJoinMessage(b *gotgbot.Bot, msg *gotgbot.Message, key chatBurstKey
 		chatIntake.mu.Unlock()
 		return false
 	}
+	if !chatTakeMessage(part) {
+		chatIntake.mu.Unlock()
+		return true
+	}
 	full := chatBurstAdd(key, burst, part)
 	later := chatTakePassed(key, part, time.Now())
 	chatIntake.mu.Unlock()
@@ -237,13 +277,10 @@ func chatNamesBot(b *gotgbot.Bot, msg *gotgbot.Message) bool {
 	return named
 }
 
-// chatBurstAdd adds a part to an open burst, once, and reports whether the burst is full: it is then removed and
+// chatBurstAdd adds a part to an open burst and reports whether the burst is full: it is then removed and
 // the caller submits it. A picture of an album leaves a full burst open for the others, which arrive with it. The
 // caller holds chatIntake.mu.
 func chatBurstAdd(key chatBurstKey, burst *chatBurst, part chatJob) bool {
-	if slices.ContainsFunc(burst.parts, func(p chatJob) bool { return slices.Contains(p.messageIDs(), part.messageID) }) {
-		return false
-	}
 	now := time.Now()
 	burst.parts = append(burst.parts, part)
 	if burst.messages() >= chatBurstMaxMessages && !burst.hold.After(now) && part.albumID == "" {
@@ -256,6 +293,20 @@ func chatBurstAdd(key chatBurstKey, burst *chatBurst, part chatJob) bool {
 		chatIntakeTyping(part)
 	}
 	return false
+}
+
+// chatTakeMessage notes that the job's message is being answered, and reports whether it was not already. The caller
+// holds chatIntake.mu.
+func chatTakeMessage(job chatJob) bool {
+	key, now := chatMessageKey{job.chatID, job.messageID}, time.Now()
+	maps.DeleteFunc(chatIntake.taken, func(_ chatMessageKey, at time.Time) bool { return now.Sub(at) > chatTakenFor })
+	if _, taken := chatIntake.taken[key]; taken {
+		return false
+	}
+	if len(chatIntake.taken) < chatTakenMax {
+		chatIntake.taken[key] = now
+	}
+	return true
 }
 
 // chatNotePassed remembers a message that found no open burst. The caller holds chatIntake.mu.
@@ -299,11 +350,14 @@ func chatTakePassed(key chatBurstKey, job chatJob, now time.Time) []*gotgbot.Mes
 // chatReplyTargetsSomebodyElse reports whether the message replies to neither the bot nor its own sender.
 // A comment under a linked channel's post answers the post and no person.
 func chatReplyTargetsSomebodyElse(msg *gotgbot.Message, botID, userID int64) bool {
-	if !chatReplyTargetsOtherUser(msg, botID) || helpers.IsAutomaticForward(msg.ReplyToMessage) {
+	reply := extraction.ReplyTarget(msg)
+	switch {
+	case reply == nil, helpers.IsAutomaticForward(reply):
 		return false
+	case reply.From == nil:
+		return true
 	}
-	from := msg.ReplyToMessage.From
-	return from == nil || from.Id != userID || msg.ReplyToMessage.SenderChat != nil
+	return reply.From.Id != botID && (reply.From.Id != userID || reply.SenderChat != nil)
 }
 
 // chatTakeBurst removes a burst, if there is one: whoever removes it answers it or drops it, and gives its
@@ -352,58 +406,46 @@ func chatBurstDue(key chatBurstKey, burst *chatBurst) {
 func chatSubmitBurst(burst *chatBurst) {
 	defer chatJobs.finish()
 	defer error_handling.RecoverFromPanic("chatSubmitBurst", "Chat")
-	parts := chatBurstKept(burst.parts)
-	if len(parts) == 0 {
-		chatShedCount.Add(1)
-		return
-	}
-	job := chatJoinParts(parts)
+	job := chatJoinParts(burst.parts)
 	job.waited = true
 	chatEnqueue(job)
 }
 
-// chatBurstKept leaves out the messages that moderation or /aiforget removed while the burst was open. Markers
-// that cannot be read remove nothing: a deleted message still gets no reply, because its reply target is gone.
-func chatBurstKept(parts []chatJob) []chatJob {
+// chatDropTakenBack leaves the messages, and what they quote, out of a turn that were taken back while it waited,
+// and reports whether anything is left to answer.
+func chatDropTakenBack(job *chatJob) bool {
 	client := chatRedisClient()
-	if client == nil {
-		return parts
-	}
-	ctx, cancel := context.WithTimeout(chatContext(), chatRedisTimeout)
-	defer cancel()
-	marks := make([]*redis.IntCmd, len(parts))
-	_, err := client.Pipelined(ctx, func(pipe redis.Pipeliner) error {
-		for i := range parts {
-			var keys []string
-			for _, id := range parts[i].messageIDs() {
-				keys = append(keys, chatModeratedKey(parts[i].chatID, id), chatAIForgetKey(parts[i].chatID, id))
-			}
-			marks[i] = pipe.Exists(ctx, keys...)
-		}
-		return nil
+	parts := slices.DeleteFunc(job.split(), func(part chatJob) bool {
+		return chatTakenBack(chatContext(), client, part.chatID, part.userID, part.sentAt, part.messageID)
 	})
-	if err != nil {
-		log.WithField("chat_id", parts[0].chatID).Debugf("[Chat] the markers of waiting messages could not be read: %s", chatRedisErrClass(err))
-		return parts
+	if len(parts) == 0 {
+		return false
 	}
-	kept := parts[:0:0]
 	for i := range parts {
-		if marks[i].Val() == 0 {
-			kept = append(kept, parts[i])
+		part := &parts[i]
+		if part.quotedUserID > 0 && chatTakenBack(chatContext(), client, part.chatID, part.quotedUserID, part.sentAt, part.quotedMessageID) {
+			part.quoted, part.quotedMessageID, part.quotedUserID = nil, 0, 0
+			part.media, part.audioSeen = part.media[:part.ownMedia], part.ownAudio
 		}
 	}
-	return kept
+	*job = chatJoinParts(parts)
+	return true
 }
 
 // chatJoinParts makes one job of a member's messages: it replies to the last one, holds their texts in one
 // line, and takes the first quote and the first part's attachments that the provider can use.
-func chatJoinParts(parts []chatJob) chatJob {
+func chatJoinParts(jobs []chatJob) chatJob {
+	var parts []chatJob
+	for i := range jobs {
+		parts = append(parts, jobs[i].split()...)
+	}
 	slices.SortStableFunc(parts, func(a, b chatJob) int { return cmp.Compare(a.messageID, b.messageID) })
 	job := parts[len(parts)-1]
 	if len(parts) == 1 {
 		return job
 	}
-	job.quoted, job.quotedMessageID, job.quotedUserID, job.quotedFromBot = nil, 0, 0, false
+	job.parts = parts
+	job.quoted, job.quotedMessageID, job.quotedUserID, job.quotedFromBot, job.quotedForwarded = nil, 0, 0, false, false
 	job.media, job.joinedIDs = nil, nil
 	job.hasText, job.audioSeen, job.activeFloor = false, 0, true
 	job.banterKind, job.banterEmoji = "", ""
@@ -417,14 +459,15 @@ func chatJoinParts(parts []chatJob) chatJob {
 			texts = append(texts, strings.TrimSpace(part.turn.Text))
 		}
 		job.forwarded = job.forwarded || part.forwarded
-		job.joinedIDs = append(job.joinedIDs, part.messageIDs()...)
+		job.joinedIDs = append(job.joinedIDs, part.messageID)
 		job.hasText = job.hasText || part.hasText
 		job.audioSeen += part.audioSeen
 		// One message meant for the bot makes the whole burst an address.
 		job.activeFloor = job.activeFloor && part.activeFloor
 		job.cooldownTries = max(job.cooldownTries, part.cooldownTries)
 		if job.quotedMessageID == 0 && job.quoted == nil {
-			job.quoted, job.quotedMessageID, job.quotedUserID, job.quotedFromBot = part.quoted, part.quotedMessageID, part.quotedUserID, part.quotedFromBot
+			job.quoted, job.quotedMessageID, job.quotedUserID = part.quoted, part.quotedMessageID, part.quotedUserID
+			job.quotedFromBot, job.quotedForwarded = part.quotedFromBot, part.quotedForwarded
 		}
 		if len(job.media) == 0 {
 			job.media = part.media
@@ -507,17 +550,18 @@ func chatTopicQueue(job chatJob) bool {
 		return false
 	}
 	if waiting, busy := chatIntake.topics[topic]; busy {
-		job.waited = true
 		// What one member writes meanwhile is one job, so nobody takes the places of the others.
 		mine := slices.IndexFunc(waiting, func(w chatJob) bool { return w.userID == job.userID && !w.aside })
 		if mine >= 0 && !job.aside {
 			waiting[mine] = chatJoinParts([]chatJob{waiting[mine], job})
+			waiting[mine].waited = true
 			chatJobs.finish()
 			return true
 		}
 		if len(waiting) >= chatTopicWaitMax {
 			return false
 		}
+		job.waited = true
 		chatIntake.topics[topic] = append(waiting, job)
 		return true
 	}

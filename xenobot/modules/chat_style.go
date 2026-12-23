@@ -122,14 +122,14 @@ func chatStyleStats(ctx context.Context, client *redis.Client, chatID, threadID 
 	return stats
 }
 
-// chatStyleStatsOf computes the style statistics of log entries. Only entries with text count; the
-// lowercase share is taken over the texts that hold a letter.
+// chatStyleStatsOf computes the style statistics of log entries. Only entries with text of the group's own
+// count, not what was forwarded; the lowercase share is taken over the texts that hold a letter.
 func chatStyleStatsOf(entries []chatLogEntry) chatprompt.StyleStats {
 	var lengths []int
 	var lettered, lower, punct, emoji int
 	for _, e := range entries {
 		text := strings.TrimSpace(e.Text)
-		if text == "" {
+		if text == "" || e.Forwarded {
 			continue
 		}
 		lengths = append(lengths, utf8.RuneCountInString(text))

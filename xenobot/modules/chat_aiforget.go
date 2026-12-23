@@ -91,6 +91,22 @@ func chatAIForgotAny(ctx context.Context, client *redis.Client, chatID int64, me
 	return slices.ContainsFunc(messageIDs, func(id int64) bool { return chatAIForgot(ctx, client, chatID, id) })
 }
 
+// chatTakenBack reports whether a member's message, sent at sentAt, was taken back since a job picked it up: with
+// /aiforget, with its author's /forgetme, or by moderation. Marks that cannot be read count as set.
+func chatTakenBack(ctx context.Context, client *redis.Client, chatID, userID, sentAt, messageID int64) bool {
+	if client == nil {
+		return true
+	}
+	readCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	marks := append([]string{chatModeratedKey(chatID, messageID)}, chatForgetMarks(chatID, chatHistoryEntry{UserID: userID, MessageID: messageID})...)
+	taken, err := chatLineForgotten(readCtx, client, marks, sentAt)
+	if err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Chat] the marks of a waiting message could not be read: %s", chatRedisErrClass(err))
+	}
+	return taken || err != nil
+}
+
 // chatLogDeleteMessage removes the messageID entry from chatID's log ring sorted set and reports whether one was deleted.
 func chatLogDeleteMessage(ctx context.Context, client *redis.Client, chatID, messageID int64) (bool, error) {
 	if client == nil {

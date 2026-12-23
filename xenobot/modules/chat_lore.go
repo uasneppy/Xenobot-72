@@ -388,15 +388,7 @@ func chatLoreTurns(entries []chatLogEntry) []chatprompt.Turn {
 	total := 0
 	for i := len(entries) - 1; i >= 0; i-- {
 		entry := entries[i]
-		var text string
-		switch {
-		case entry.Media != "" && entry.Text != "":
-			text = entry.Media + " " + entry.Text
-		case entry.Text != "":
-			text = entry.Text
-		default:
-			text = entry.Media
-		}
+		text := entry.shownText()
 		if text == "" {
 			continue
 		}
@@ -413,7 +405,7 @@ func chatLoreTurns(entries []chatLogEntry) []chatprompt.Turn {
 // chatLoreRun is what a lore job reads before its provider call: the stored lore, the newest log message
 // it covers, the request and the first names of the whole log ring to keep out of the result.
 type chatLoreRun struct {
-	existing  grouplore.Lore
+	existing grouplore.Lore
 	// slang is true when the request asks for group slang too.
 	slang     bool
 	highestID int64

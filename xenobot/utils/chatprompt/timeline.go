@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
@@ -18,8 +19,22 @@ const (
 	maxLabelRunes = MaxNameRunes + 16
 )
 
-// nameReplyMark finds the form of a reply mark inside a name.
-var nameReplyMark = regexp.MustCompile(`(?i)[(（]\s*(to\b[^)）]*)[)）]?`)
+// nameReplyMark finds the start of a reply mark inside a name, behind any bracket there is.
+var nameReplyMark = regexp.MustCompile(`(?i)\p{Ps}\s*to\b`)
+
+// withoutReplyMark takes every bracket out of a name that holds the form of a reply mark: one that stood in
+// another pair ("((to Ann))") would make a mark of what is left.
+func withoutReplyMark(name string) string {
+	if !nameReplyMark.MatchString(name) {
+		return name
+	}
+	return Clean(strings.Map(func(r rune) rune {
+		if unicode.In(r, unicode.Ps, unicode.Pe) {
+			return -1
+		}
+		return r
+	}, name), maxLabelRunes)
+}
 
 // ConversationLines renders a conversation, oldest first, one line per message: "name: text", with whom the
 // line replies to and a mark on the line the message to answer replies to. Lines of their own say where time
@@ -80,8 +95,8 @@ func (t Turn) speaker() string {
 			name = label
 		}
 	}
-	name = nameReplyMark.ReplaceAllString(name, "$1")
-	if to := nameReplyMark.ReplaceAllString(cleanLabel(t.To), "$1"); to != "" {
+	name = withoutReplyMark(name)
+	if to := withoutReplyMark(cleanLabel(t.To)); to != "" {
 		name += " (to " + to + ")"
 	}
 	return name

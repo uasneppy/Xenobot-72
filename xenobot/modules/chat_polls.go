@@ -336,15 +336,7 @@ func chatReferendumTurnsFromLog(entries []chatLogEntry, cmdMsgID, replyMsgID int
 		if entry.MessageID == cmdMsgID || (replyMsgID > 0 && entry.MessageID == replyMsgID) {
 			continue
 		}
-		var text string
-		switch {
-		case entry.Media != "" && entry.Text != "":
-			text = entry.Media + " " + entry.Text
-		case entry.Text != "":
-			text = entry.Text
-		default:
-			text = entry.Media
-		}
+		text := entry.shownText()
 		if text == "" {
 			continue
 		}

@@ -489,15 +489,7 @@ func chatReactRecentTurns(ctx context.Context, client *redis.Client, job chatRea
 	}
 	turns := make([]chatprompt.Turn, 0, len(entries))
 	for _, entry := range entries {
-		var text string
-		switch {
-		case entry.Media != "" && entry.Text != "":
-			text = entry.Media + " " + entry.Text
-		case entry.Text != "":
-			text = entry.Text
-		default:
-			text = entry.Media
-		}
+		text := entry.shownText()
 		if text == "" {
 			continue
 		}

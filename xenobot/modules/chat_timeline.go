@@ -289,18 +289,28 @@ func chatJobTimeline(ctx context.Context, client *redis.Client, job *chatJob, tr
 		job.turn.At = time.Unix(job.sentAt, 0)
 	}
 	if job.quoted != nil {
-		quoted := *job.quoted
-		quoted.Label = names[job.quotedUserID]
-		job.quoted = &quoted
-		if slices.ContainsFunc(turns, func(t chatprompt.Turn) bool { return t.RepliedTo }) {
-			if oneOfSeveral {
-				quoted.Part = cmp.Or(quoted.Part, quoted.Text)
-			}
-			quoted.Text = ""
-			if quoted.Part == "" {
-				job.quoted = nil
-			}
-		}
+		job.quoted = chatTimelineQuote(job, names[job.quotedUserID], turns, oneOfSeveral)
 	}
 	return turns, shown
+}
+
+// chatTimelineQuote is what the request shows of the quote beside the conversation, nil for nothing: all of it when
+// it is no line there, marked when its author forwarded it, else the part the speaker points at.
+func chatTimelineQuote(job *chatJob, label string, turns []chatprompt.Turn, oneOfSeveral bool) *chatprompt.Turn {
+	quoted := *job.quoted
+	quoted.Label = label
+	if !slices.ContainsFunc(turns, func(t chatprompt.Turn) bool { return t.RepliedTo }) {
+		if job.quotedForwarded && quoted.Text != "" {
+			quoted.Text = chatForwardedMark + " " + quoted.Text
+		}
+		return &quoted
+	}
+	if oneOfSeveral {
+		quoted.Part = cmp.Or(quoted.Part, quoted.Text)
+	}
+	quoted.Text = ""
+	if quoted.Part == "" {
+		return nil
+	}
+	return &quoted
 }

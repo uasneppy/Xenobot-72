@@ -742,9 +742,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Conversation intake (phases 57-60, 2026-12-23). `chat_intake.go` stands between the watcher and the pool, in memory per replica: a
   message to the bot, or follow-on talk, opens a burst for its member and topic (2 s after each message, at most 6 s and 5 messages, an
   album being one); their next messages join it unless they reply to somebody else (a channel's post is nobody) or a watcher is removing
-  them (`passed` keeps those of the last second, because updates are handled side by side), and one job answers the joined text, the
-  longest message cut first (`chatFitTexts`). A forwarded text is marked, and its turn has no directive trust and writes no notes.
-  `joinedIDs` carries the earlier IDs to transcript, `/aiforget`, recall and notes. One job per topic runs at a time and up to 4 wait, one
+  them (`passed` keeps those of the last second, because updates are handled side by side, and `taken` for a minute what an answer took,
+  so no message is answered twice and a line that joined costs follow-on talk no turn), and one job answers the joined text, the longest
+  message cut first (`chatFitTexts`). A forwarded text is marked, also as a quote, and its turn has no directive trust and writes no notes.
+  `joinedIDs` carries the earlier IDs to transcript, `/aiforget`, recall and notes. Right before a job runs, `chatDropTakenBack` leaves out
+  the messages, and the quote, that were taken back meanwhile (`/aiforget`, their author's `/forgetme`, moderation; marks that cannot be read
+  count as set), and a turn with nothing left is shed (`TestChatTakenBackWhileWaiting`). One job per topic runs at a time and up to 4 wait, one
   per member; a job inside the cooldown is a burst again until it ends; `/ask` skips the burst only. New state goes under `chatIntake.mu`,
   is counted in `chatJobs` and dropped by `chatIntakeDrop`. Tests set `chatBurstWait` 0 through `withChatRuntime` (`TestChatBurst*`,
   `TestChatForwardedIsNotTheSpeaker`, `TestChatOneAnswerPerTopic`, `TestChatCooldownWaits`, `TestChatTyping`). The word guard spares everyday
@@ -762,6 +765,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   say when more than 15 minutes passed or messages were left out. The message the speaker replies to is marked where it stands, with the text the quote
   brings when the log cut it; of a line written in several messages the one meant is shown as the selected part, and only a message that is
   no line gets its own section. The marks are written by the code; names lose square brackets and a `(to ...)` of their own, so no member can forge one.
+  Every reader of the log makes its line of `chatLogEntry.shownText`, which marks a forwarded text (a brief of `chatBriefLine` and the digest of
+  `showsUpDigestFormatEntry`, which mark it too); the style statistics leave it out (`TestForwardedLogLinesAreMarked`).
   The lorebook scan and the repetition guard still read the transcript. `settings_pc_notice`, `settings_chat_data_notice` and
   `chat_help_msg` tell people about the 40 messages: change them with `chatTimelineLimit`. Tests: `TestChatTimeline*`,
   `TestChatLogKeepsRepliesAndForwards`, `TestChimeTimeline`, `TestConversationLines*`.
@@ -784,7 +789,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   counts every digit. "Be quiet" takes times in words (`chatQuietSpan`),
   with units as whole words only, because names begin like them ("be quiet, James" is for James); "until morning" and
   "until tomorrow" end at the next 08:00 of the group's zone (`TestChatNextMorning`). While follow-on talk is
-  open in a topic an administrator's "be quiet" needs no address there (`chatQuietInTalk`, `TestQuietPhraseInFollowOnTalk`);
+  open in a topic an administrator's "be quiet" needs no address there (`chatQuietInTalk`, `TestQuietPhraseInFollowOnTalk`), and one
+  whose speaker's rights cannot be read gets no answer there; what counts as a reply to somebody else is one question for the intake
+  and for follow-on talk (`chatReplyTargetsSomebodyElse`);
   "remember" always needs one. `/remember` answers only the owner's audience (`TestChatRememberAudience`); `/memories` and
   `/forgetme` stay open to everyone.
   A name the request numbers ("Bob #2") leaves `chatConverse` without its number (`chatRequest.NumberedNames`, `chatPlainNames`,
@@ -9233,7 +9240,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     A job that read the message before the command reads the marker of its own message before it stores or sends anything made from it
     (`chatAIForgot`, an unreadable marker counts as set): `chatRecordExchangeThread` leaves a marked member line out and stores only the
     bot's line (it WATCHes the marker, so one written mid-transaction makes it read again), the member-notes writer sheds in
-    `chatMemoryAdmit` and `chatMemoryWritable`, `chimeQuestionFire` drops a question forgotten during its wait, and a chime-in job checks
+    `chatMemoryAdmit` and `chatMemoryWritable`, `chimeQuestionFire` drops a question taken back during its wait (`chatTakenBack`: also by
+    its author's `/forgetme` or by moderation), and a chime-in job checks the same
     before the provider call and before the send (`TestAIForgetStopsInFlightWriters`). An addressed reply already in progress is still
     sent. The marker names one message, so everything said after a forget is recorded as usual.
   - **Keyword lorebook (P49-04..P49-09):** `chat_lorebook` (migration `20261211120000_add_summaries_and_lorebook.sql`, `skipLocal` key
@@ -9279,7 +9287,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     the recall switch Off, Message log Off, Conversations Off, `/forgetme`, a seen leave
     (which writes the forget marker whenever recall is on, `chatRecallOn`), `/aiforget`, `/reset` (through `clearPresence`), and the
     90-day sweep in the Shows Up tick.
-    One task per topic (review B15): `chatRecallAfterLog` offers a topic's filled stacks as one task (oldest first, at most
+    One task per topic (review B15): `chatRecallAfterLog` offers a topic's filled stacks, without lines older than the retention
+    (`TestChatRecallLeavesOutExpiredLines`), as one task (oldest first, at most
     `chatRecallTaskStacks` = 8) and skips a topic whose task is still queued or running (`chatEmbedRecallInflight`: in memory, one
     entry per queued or running recall task, cleared by the embed worker when the task ends and by a refused offer; no new
     goroutine, Redis key or drain). `chatEmbedProcessRecall` stores the stacks in order and stops at the first one it could not

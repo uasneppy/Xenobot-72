@@ -30,11 +30,13 @@ const (
 
 // chatPhrase is what a message asks for in the fixed words: the fact to save, "" when only the word was written, or
 // how long to be quiet, negative when the time is out of bounds and until the next morning when morning is set.
+// inTalk marks words that nobody addressed to the bot (chatQuietInTalk).
 type chatPhrase struct {
 	kind    chatPhraseKind
 	fact    string
 	span    time.Duration
 	morning bool
+	inTalk  bool
 }
 
 // The words are lower case and hold no apostrophe (chatCutWords skips those of the text).
@@ -187,7 +189,7 @@ func chatPhraseAsked(b *gotgbot.Bot, ctx *ext.Context, userID int64) (chatPhrase
 	msg, chat := ctx.EffectiveMessage, ctx.EffectiveChat
 	text := chatprompt.StripMention(chatMessageText(msg), b.Username)
 	if phrase := chatPhraseOf(text); phrase.kind != chatPhraseNone {
-		return phrase, chatPhraseForBot(b, msg, userID) || chatQuietInTalk(b, ctx, phrase)
+		return chatPhraseMeant(b, ctx, userID, phrase, false)
 	}
 	if !chatHoldsPhraseWord(text) {
 		return chatPhrase{}, false
@@ -201,8 +203,17 @@ func chatPhraseAsked(b *gotgbot.Bot, ctx *ext.Context, userID int64) (chatPhrase
 	if !named || phrase.kind == chatPhraseNone {
 		return chatPhrase{}, false
 	}
-	return phrase, pres.VocativeEnabled && !presenceIsStaffGroupMemo(ctx, chat.Id) || chatPhraseForBot(b, msg, userID) ||
-		chatQuietInTalk(b, ctx, phrase)
+	return chatPhraseMeant(b, ctx, userID, phrase, pres.VocativeEnabled && !presenceIsStaffGroupMemo(ctx, chat.Id))
+}
+
+// chatPhraseMeant reports whether the words are meant for the bot: called by its name, addressed in another way, or a
+// "be quiet" in open follow-on talk, which it marks.
+func chatPhraseMeant(b *gotgbot.Bot, ctx *ext.Context, userID int64, phrase chatPhrase, called bool) (chatPhrase, bool) {
+	if called || chatPhraseForBot(b, ctx.EffectiveMessage, userID) {
+		return phrase, true
+	}
+	phrase.inTalk = chatQuietInTalk(b, ctx, userID, phrase)
+	return phrase, phrase.inTalk
 }
 
 // chatPhraseForBot reports whether the message mentions the bot or replies to a line of the companion, one that opens no
@@ -221,9 +232,9 @@ func chatPhraseForBot(b *gotgbot.Bot, msg *gotgbot.Message, userID int64) bool {
 
 // chatQuietInTalk reports whether a "be quiet" with no address stands in follow-on talk that is open in its topic: the
 // bot listens to everybody there, so it is the one meant. A "remember ..." needs an address there as well.
-func chatQuietInTalk(b *gotgbot.Bot, ctx *ext.Context, phrase chatPhrase) bool {
+func chatQuietInTalk(b *gotgbot.Bot, ctx *ext.Context, userID int64, phrase chatPhrase) bool {
 	msg, chatID := ctx.EffectiveMessage, ctx.EffectiveChat.Id
-	if phrase.kind != chatPhraseQuiet || chatIsStaleMessage(msg) || chatReplyTargetsOtherUser(msg, b.Id) || presenceIsStaffGroupMemo(ctx, chatID) {
+	if phrase.kind != chatPhraseQuiet || chatIsStaleMessage(msg) || chatReplyTargetsSomebodyElse(msg, b.Id, userID) || presenceIsStaffGroupMemo(ctx, chatID) {
 		return false
 	}
 	pres, err := presenceSettingsOnce(ctx, chatID, chatWatchTimeout)

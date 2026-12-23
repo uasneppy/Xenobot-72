@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -1515,9 +1516,19 @@ func TestChimeMemoryOffOrForgotten(t *testing.T) {
 		chimeMemoryOn(t, env)
 		alice := env.member("Alice")
 		chatMemorySeed(t, env.chatID, alice.Id, note)
+		job := env.job(env.message(alice, chimeEligibleText), chatprompt.ChimeMessage, presence.ChimeModeSometimes)
+		job.sentAt = time.Now().Unix()
+		if got := chatChimeMemoryNotes(context.Background(), env.rc, job); !slices.Equal(got, []string{note}) {
+			t.Fatalf("notes before the command = %q", got)
+		}
 		chatMarkForgotten(context.Background(), env.chatID, alice.Id, time.Now().Unix()+60)
-		if user := run(t, env, alice); strings.Contains(user, note) || strings.Contains(user, chimeMemoryHeader) {
-			t.Errorf("notes reached a chime-in for a forgotten member:\n%s", user)
+		if got := chatChimeMemoryNotes(context.Background(), env.rc, job); len(got) != 0 {
+			t.Errorf("a forgotten member's notes are read for a chime-in: %q", got)
+		}
+		// Nothing they wrote before the command is sent either.
+		env.deliver(env.message(alice, chimeEligibleText))
+		if calls := env.provider.calls(); len(calls) != 0 {
+			t.Errorf("a message from before the command reached the provider:\n%s", calls[0].User)
 		}
 	})
 
