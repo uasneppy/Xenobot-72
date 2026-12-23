@@ -115,7 +115,7 @@ var communityLocaleLimits = map[string]communityLimit{
 	// What /remember and an addressed "remember ..." answer: saved, or why not.
 	"remember_saved":    {110, 140},
 	"remember_off":      {110, 140},
-	"remember_refused":  {110, 140},
+	"remember_refused":  {130, 160},
 	"remember_too_long": {110, 140},
 	"remember_full":     {110, 140},
 	"remember_failed":   {110, 140},

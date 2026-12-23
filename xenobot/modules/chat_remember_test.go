@@ -152,6 +152,8 @@ func TestChatRemember(t *testing.T) {
 		{name: "a link", fact: "мій сайт https://example.com", key: "remember_refused"},
 		{name: "a username", fact: "мій друг @someone_else", key: "remember_refused"},
 		{name: "a phone number", fact: "мій номер 067 123 45 67", key: "remember_refused"},
+		{name: "seven digits that are no phone number", fact: "працюю з 9:00 до 18:00", key: "remember_refused"},
+		{name: "an angle bracket", fact: "люблю свого пса <3", key: "remember_refused"},
 		{name: "foul language", fact: "Петро блядь", key: "remember_refused"},
 		{name: "too long", fact: long, key: "remember_too_long"},
 		{name: "a full list", fact: "я веган", key: "remember_full", notes: many,
