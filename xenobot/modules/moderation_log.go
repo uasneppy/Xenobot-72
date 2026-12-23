@@ -204,6 +204,9 @@ func modLogText(ctx context.Context, tr *i18n.Translator, e modEntry, id int64, 
 		rule, _ := tr.GetString(key)
 		line("modlog_rule", i18n.TranslationParams{"rule": rule})
 	}
+	if verdict := aispamVerdictWords(tr, e.Category, e.Certainty); verdict != "" {
+		line("modlog_verdict", i18n.TranslationParams{"verdict": verdict})
+	}
 	if e.Reason != "" {
 		reason := e.Reason
 		if runes := []rune(reason); len(runes) > modrecords.MaxReasonRunes {

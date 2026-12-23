@@ -39,6 +39,8 @@ type modEntry struct {
 	MessageID    int64
 	SkipLog      bool // the site already posts its own log line
 	Practice     bool // what the AI filter would have done; nothing was
+	// Category and Certainty are what the AI filter thought, empty when no model judged.
+	Category, Certainty string
 	// Evidence is the text of an AI deletion, kept with the record and shown in its log post; the
 	// record's ID, chat and expiry are filled in here.
 	Evidence *modevidence.Evidence
@@ -175,6 +177,7 @@ func recordModeration(b *gotgbot.Bot, e modEntry) int64 {
 	rec := modrecords.Record{
 		ChatID: e.Chat.Id, TargetID: e.TargetID, TargetIsChat: e.TargetIsChat, ActorKind: e.ActorKind,
 		Action: e.Action, Source: e.Source, Reason: e.Reason, MessageID: e.MessageID, Practice: e.Practice,
+		Category: e.Category, Certainty: e.Certainty,
 	}
 	if e.Actor != nil {
 		rec.ActorID = e.Actor.Id

@@ -172,8 +172,10 @@ type aispamTask struct {
 	marked bool
 	// isChat marks a sender that is a channel posting as itself.
 	isChat bool
-	// messageLanguage is the language the verdict gave the text, "" without a verdict.
-	messageLanguage string
+	// messageLanguage is the language the verdict gave the text, "" without a verdict; category and
+	// certainty are its kind of spam and how sure it was, as the record keeps them.
+	messageLanguage     string
+	category, certainty string
 	// practice marks a check queued in practice mode: it records and posts, and changes nothing.
 	practice bool
 	// raid is the raid check's candidate that this check's one request serves, nil for none.
@@ -576,6 +578,7 @@ func processAISpam(task aispamTask) {
 	}
 
 	task.messageLanguage = verdict.Language
+	task.category, task.certainty = aispamCategoryOf(verdict.Category), aispamCertainty(verdict.DeleteProbability, threshold)
 	if task.practice {
 		aispamPractice(task)
 		if counts {
@@ -666,13 +669,13 @@ func aispamReportRemoval(ctx context.Context, task aispamTask, removed modRemova
 	}
 }
 
-// aispamEntry is the record of a deletion: the filter's own, or one an admin's mark on the text
-// decided. No category, probability or model: it says only that the message was removed.
+// aispamEntry is the record of a deletion: the filter's own, with the kind of spam and how sure it was in
+// words, or one an admin's mark on the text decided, which no model judged. Never a probability or a model.
 func aispamEntry(task aispamTask) modEntry {
 	entry := modEntry{
 		Chat: &task.chat, TargetID: task.userID, TargetIsChat: task.isChat, TargetName: task.user.FirstName,
 		ActorKind: modrecords.ActorAI, Action: modrecords.ActionDelete, Source: modrecords.SourceAISpam,
-		MessageID: task.messageID, Evidence: aispamEvidence(task),
+		MessageID: task.messageID, Evidence: aispamEvidence(task), Category: task.category, Certainty: task.certainty,
 	}
 	if task.marked {
 		entry.ActorKind, entry.Source = modrecords.ActorRule, modrecords.SourceSpamMark
