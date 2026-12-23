@@ -4695,7 +4695,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   Repost has its own single winner: `chat_mod_evidence.repost` `''` → `offered` (Not spam) → `done`, by conditional
   update; only a Telegram error answer (4xx, 429 included) gives it back. `/spam` needs `requireLockdownAuthority(true)` and deletes through
   `aispamRemove`; with Help improve on it stores its text as evidence labelled `bad`. On media (no text, poll or rich
-  message) it marks and keeps the caption only when `spamRemembers`: a link or an `@name` in it.
+  message) it marks and keeps the caption only when `spamRemembers`: a link or an `@name` in it, or a link button.
 - Filters (Phase 57). **Marked texts:** a text marked `bad` goes also with the AI filter off, not configured, paused or in practice
   (then only reported), from members and channels, edits included. `markedTextTask` finds it in `spammarks.BadFingerprints`
   (cached, `spam_marks:<chat>` in `skipLocal`; every write of a mark drops it) and queues a `markOnly` check. Anything unknown

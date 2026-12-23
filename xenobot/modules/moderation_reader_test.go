@@ -100,7 +100,7 @@ func TestModerationViewReadsEveryForm(t *testing.T) {
 
 // messageFieldsUnread are the content fields of a message with nothing in them to judge as text, and
 // why; messageFieldsAside are its other fields: what the message is about, not what it says, and the
-// service messages, which no member writes.
+// service messages, which only report something done.
 var (
 	messageFieldsUnread = map[string]string{
 		"Animation": "media", "Audio": "media: file names and tags are not read", "Document": "media", "LivePhoto": "media",

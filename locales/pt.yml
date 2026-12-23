@@ -1774,7 +1774,7 @@ aispam_help_msg: |
 
   × /aispam <code>&lt;on/off/practice&gt;</code>: Ativa ou desativa o filtro neste chat, ou o testa: <code>practice</code> não apaga nada e publica no canal de log o que teria apagado, com os botões <b>Certo</b> e <b>Não é spam</b>. É preciso um canal de log com a categoria de ações automáticas ligada.
 
-  × /spam: Como resposta, apaga uma mensagem como spam e lembra o texto por 90 dias: o mesmo texto passa a ser apagado na hora, mesmo com o filtro desligado ou não configurado. Em practice, ele só é informado. Para admins que podem restringir membros. Em uma imagem ou outra mídia, o texto só é lembrado se a legenda tiver um link ou um @nome.
+  × /spam: Como resposta, apaga uma mensagem como spam e lembra o texto por 90 dias: o mesmo texto passa a ser apagado na hora, mesmo com o filtro desligado ou não configurado. Em practice, ele só é informado. Para admins que podem restringir membros. Em uma imagem ou outra mídia, o texto só é lembrado se a legenda tiver um link ou um @nome, ou se a mensagem tiver um botão com link.
 
 
   O filtro fica desativado em todos os chats até um administrador ativá-lo, e exige que o operador do bot tenha configurado uma chave de API.

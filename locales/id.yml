@@ -1801,7 +1801,7 @@ aispam_help_msg: |
 
   × /aispam <code>&lt;on/off/practice&gt;</code>: Mengaktifkan atau menonaktifkan filter untuk chat ini, atau mencobanya: <code>practice</code> tidak menghapus apa pun dan mengirim ke saluran log apa yang seharusnya dihapus, dengan tombol <b>Benar</b> dan <b>Bukan spam</b>. Perlu saluran log dengan kategori tindakan otomatis yang aktif.
 
-  × /spam: Sebagai balasan, menghapus pesan sebagai spam dan mengingat teksnya selama 90 hari: teks yang sama berikutnya langsung dihapus, juga saat filter mati atau belum disiapkan. Dalam practice, teks itu hanya dilaporkan. Untuk admin yang bisa membatasi anggota. Untuk gambar atau media lain, teks hanya diingat bila keterangannya berisi tautan atau @nama.
+  × /spam: Sebagai balasan, menghapus pesan sebagai spam dan mengingat teksnya selama 90 hari: teks yang sama berikutnya langsung dihapus, juga saat filter mati atau belum disiapkan. Dalam practice, teks itu hanya dilaporkan. Untuk admin yang bisa membatasi anggota. Untuk gambar atau media lain, teks hanya diingat bila keterangannya berisi tautan atau @nama, atau pesannya punya tombol tautan.
 
 
   Filter nonaktif di semua chat sampai seorang admin mengaktifkannya, dan memerlukan kunci API yang sudah dikonfigurasi oleh operator bot.

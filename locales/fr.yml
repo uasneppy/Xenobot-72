@@ -1653,7 +1653,7 @@ aispam_help_msg: |
 
   × /aispam <code>&lt;on/off/practice&gt;</code> : Active ou désactive le filtre pour ce chat, ou le met à l'essai : <code>practice</code> ne supprime rien et publie dans le salon de journal ce qui aurait été supprimé, avec les boutons <b>Correct</b> et <b>Pas un spam</b>. Il faut un salon de journal avec la catégorie des actions automatiques activée.
 
-  × /spam : En réponse, supprime un message comme spam et retient son texte pendant 90 jours : le même texte est ensuite supprimé aussitôt, même si le filtre est désactivé ou non configuré. En practice, il est seulement signalé. Pour les admins pouvant restreindre des membres. Pour une image ou un autre média, le texte n'est retenu que si la légende contient un lien ou un @nom.
+  × /spam : En réponse, supprime un message comme spam et retient son texte pendant 90 jours : le même texte est ensuite supprimé aussitôt, même si le filtre est désactivé ou non configuré. En practice, il est seulement signalé. Pour les admins pouvant restreindre des membres. Pour une image ou un autre média, le texte n'est retenu que si la légende contient un lien ou un @nom, ou si le message porte un bouton avec un lien.
 
 
   Le filtre est désactivé dans tous les chats tant qu'un administrateur ne l'active pas, et nécessite que l'opérateur du bot ait configuré une clé d'API.

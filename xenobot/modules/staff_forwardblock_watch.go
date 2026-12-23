@@ -148,7 +148,6 @@ func (t *forwardBlockTable[K]) putLocked(key K, entry forwardBlockEntry, now tim
 	return true
 }
 
-// drop removes the entry of key.
 // take removes key and reports whether it had a live entry, in one step.
 func (t *forwardBlockTable[K]) take(key K, now time.Time) bool {
 	t.mu.Lock()
@@ -158,6 +157,7 @@ func (t *forwardBlockTable[K]) take(key K, now time.Time) bool {
 	return ok && now.Before(entry.expires)
 }
 
+// drop removes the entry of key.
 func (t *forwardBlockTable[K]) drop(key K) {
 	t.mu.Lock()
 	defer t.mu.Unlock()

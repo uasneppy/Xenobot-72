@@ -71,7 +71,8 @@ model, also when the filter is off, not set up or paused after provider failures
 that post as themselves, for new messages and for edits; admins, approved members and bots are spared. The record and
 the log post say the rule was "text an admin marked as spam", with the same **Not spam** button. In practice mode such a
 message is only reported. For a picture or other media the text is remembered only when
-the caption has a link or an `@name`; otherwise the message is only deleted and recorded.
+the caption has a link or an `@name`, or the message has a link button; otherwise the message is only deleted and
+recorded.
 
 A mark is about **that text only** (at least 20 characters; upper and lower case, spacing and look-alike letters do
 not count, links do). It never exempts or condemns a person, is kept 90 days, and a group holds at most 500.
