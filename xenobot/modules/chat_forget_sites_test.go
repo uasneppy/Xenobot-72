@@ -4,6 +4,7 @@ package modules
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"testing"
@@ -46,6 +47,21 @@ func wantForgotten(t *testing.T, chatID int64, ids []int64, kept ...int64) {
 			t.Errorf("message %d forgotten = %v, want %v", id, forgotten, want)
 		}
 	}
+}
+
+// deleteLimited answers the deletion of one message with a rate limit.
+type deleteLimited struct {
+	gotgbot.BotClient
+	messageID int64
+}
+
+func (c deleteLimited) RequestWithContext(
+	ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts,
+) (json.RawMessage, error) {
+	if method == "deleteMessage" && params["message_id"] == c.messageID {
+		return nil, &gotgbot.TelegramError{Code: 429, Description: "Too Many Requests: retry after 30"}
+	}
+	return c.BotClient.RequestWithContext(ctx, token, method, params, opts)
 }
 
 // TestDeletingCommandsForget: what an admin has the bot delete leaves what the AI keeps.
@@ -115,6 +131,17 @@ func TestDeletingCommandsForget(t *testing.T) {
 		run(t, purgesModule.purge(bot, newPurgeReplyContext(bot, chat, admin, "/purge", 205, 201)))
 		want()
 	})
+	// A purge of many messages meets rate limits; what it left in the group is still there for the clean-up button.
+	for name, command := range map[string]int64{"a purge": 105, "a purge of many": 130} {
+		t.Run(name+" that left a message and the last messages", func(t *testing.T) {
+			bot, chat := newChat(t)
+			want := last(t, chat, 101)
+			bot.BotClient = deleteLimited{bot.BotClient, 104}
+			run(t, purgesModule.purge(bot, newPurgeReplyContext(bot, chat, admin, "/purge", command, 101)))
+			want(101, 102, 103)
+			wantForgotten(t, chat.Id, []int64{101, 102, 103})
+		})
+	}
 	t.Run("purgefrom, purgeto and the last messages", func(t *testing.T) {
 		bot, chat := newChat(t)
 		want := last(t, chat, 101)

@@ -794,7 +794,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `chatRecordExchangeThread` leaves out the line of a member forgotten after they wrote it, so every member line it gets
   carries `UserID` and `At` (`TestForgetMeTranscripts`).
   `modForgetDeleted` knows a sender from the replied message or the message log (`chatForgetModerated` returns whom the log
-  names), so after a purge the clean-up button may still count a message of anybody else (`TestDeletingCommandsForget`).
+  names), so after a purge the clean-up button may still count a message of anybody else; a message a rate limit or an outage
+  kept in the group stays in the list for that button (`TestDeletingCommandsForget`).
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via

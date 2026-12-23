@@ -3,6 +3,7 @@ package modules
 import (
 	"fmt"
 	"html"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -104,12 +105,15 @@ func purgeRefusedInForum(bot *gotgbot.Bot, ctx *ext.Context) bool {
 }
 
 type PurgeWorker struct {
+	gone       []int64
 	errors     []error
 	errorCount int
 	mu         sync.Mutex
 }
 
-func (moduleStruct) purgeMsgsConcurrent(bot *gotgbot.Bot, chat *gotgbot.Chat, pFrom bool, msgId, deleteTo int64) bool {
+// purgeMsgsConcurrent deletes the messages from msgId to deleteTo. gone is those that are not in the group any more or
+// can never be deleted; a rate limit or an outage may leave others.
+func (moduleStruct) purgeMsgsConcurrent(bot *gotgbot.Bot, chat *gotgbot.Chat, pFrom bool, msgId, deleteTo int64) (gone []int64, ok bool) {
 	if !pFrom {
 		_, err := bot.DeleteMessage(chat.Id, msgId, nil)
 		if err != nil {
@@ -126,13 +130,14 @@ func (moduleStruct) purgeMsgsConcurrent(bot *gotgbot.Bot, chat *gotgbot.Chat, pF
 				)
 				if err != nil {
 					log.Error(err)
-					return false
+					return nil, false
 				}
 			} else if !strings.Contains(err.Error(), "message to delete not found") {
 				log.Error(err)
-				return false
+				return nil, false
 			}
 		}
+		gone = append(gone, msgId)
 	}
 
 	loopFrom := msgId
@@ -142,18 +147,21 @@ func (moduleStruct) purgeMsgsConcurrent(bot *gotgbot.Bot, chat *gotgbot.Chat, pF
 
 	totalMessages := deleteTo - loopFrom + 1
 	if totalMessages <= 0 {
-		return true
+		return gone, true
 	}
 
 	if totalMessages <= 10 {
 		for mId := deleteTo; mId >= loopFrom; mId-- {
-			_ = helpers.DeleteMessageWithErrorHandling(bot, chat.Id, mId)
+			if helpers.DeleteMessageWithErrorHandling(bot, chat.Id, mId) == nil {
+				gone = append(gone, mId)
+			}
 		}
-		return true
+		return gone, true
 	}
 
 	const maxConcurrentMsgDeletions = 10
 	worker := &PurgeWorker{
+		gone:   gone,
 		errors: make([]error, 0),
 	}
 
@@ -170,14 +178,17 @@ func (moduleStruct) purgeMsgsConcurrent(bot *gotgbot.Bot, chat *gotgbot.Chat, pF
 			defer wg.Done()
 			defer error_handling.RecoverFromPanic("purgeMsgsConcurrent", "purges")
 			for messageID := range jobs {
-				if err := helpers.DeleteMessageWithErrorHandling(bot, chat.Id, messageID); err != nil {
-					worker.mu.Lock()
+				err := helpers.DeleteMessageWithErrorHandling(bot, chat.Id, messageID)
+				worker.mu.Lock()
+				if err == nil {
+					worker.gone = append(worker.gone, messageID)
+				} else {
 					worker.errorCount++
 					if worker.errorCount <= 5 {
 						worker.errors = append(worker.errors, err)
 					}
-					worker.mu.Unlock()
 				}
+				worker.mu.Unlock()
 			}
 		}()
 	}
@@ -191,25 +202,25 @@ func (moduleStruct) purgeMsgsConcurrent(bot *gotgbot.Bot, chat *gotgbot.Chat, pF
 		}).Warn("Some messages could not be deleted during purge")
 	}
 
-	return true
+	return worker.gone, true
 }
 
-func (moduleStruct) purgeMsgs(bot *gotgbot.Bot, chat *gotgbot.Chat, pFrom bool, msgId, deleteTo int64) bool {
+func (moduleStruct) purgeMsgs(bot *gotgbot.Bot, chat *gotgbot.Chat, pFrom bool, msgId, deleteTo int64) (gone []int64, ok bool) {
 	return purgesModule.purgeMsgsConcurrent(bot, chat, pFrom, msgId, deleteTo)
 }
 
-// purgeForget takes a purged range, at most 1000 messages, out of what the AI keeps and, when the messages are
-// deleted, out of the last messages of those who sent them, as far as they are known (modForgetDeleted).
-func purgeForget(chatID, from, to int64, deleted bool, senderIDs ...int64) {
-	ids := make([]int64, 0, max(to-from+1, 0))
+// purgeForget takes a purged range, at most 1000 messages, out of what the AI keeps and those that are gone from the
+// group out of the last messages of their senders, as far as they are known (modForgetDeleted). What a purge left in
+// the group stays there for the clean-up button.
+func purgeForget(chatID, from, to int64, gone []int64, senderIDs ...int64) {
+	var left []int64
 	for id := from; id <= to; id++ {
-		ids = append(ids, id)
+		if !slices.Contains(gone, id) {
+			left = append(left, id)
+		}
 	}
-	if deleted {
-		modForgetDeleted(chatID, ids, senderIDs...)
-	} else {
-		chatForgetModerated(chatID, ids...)
-	}
+	modForgetDeleted(chatID, gone, senderIDs...)
+	chatForgetModerated(chatID, left...)
 }
 
 func (m moduleStruct) purge(bot *gotgbot.Bot, ctx *ext.Context) error {
@@ -240,9 +251,9 @@ func (m moduleStruct) purge(bot *gotgbot.Bot, ctx *ext.Context) error {
 			return ext.EndGroups
 		}
 
-		purge := m.purgeMsgs(bot, chat, false, msgId, deleteTo)
+		gone, purge := m.purgeMsgs(bot, chat, false, msgId, deleteTo)
 		_ = helpers.DeleteMessageWithErrorHandling(bot, chat.Id, msg.MessageId)
-		purgeForget(chat.Id, msgId, deleteTo, purge, messageSenderID(reply))
+		purgeForget(chat.Id, msgId, deleteTo, gone, messageSenderID(reply))
 
 		if purge {
 			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
@@ -501,11 +512,11 @@ func (m moduleStruct) purgeTo(bot *gotgbot.Bot, ctx *ext.Context) error {
 
 		delMsgs.Delete(mark)
 
-		purge := m.purgeMsgs(bot, chat, true, startId, endId)
+		gone, purge := m.purgeMsgs(bot, chat, true, startId, endId)
 		if err := helpers.DeleteMessageWithErrorHandling(bot, chat.Id, msg.MessageId); err != nil {
 			log.Error(err)
 		}
-		purgeForget(chat.Id, startId, endId, purge, markedSender, messageSenderID(reply))
+		purgeForget(chat.Id, startId, endId, gone, markedSender, messageSenderID(reply))
 		if purge {
 			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 			Text := purgeDoneText(tr, totalMsgs, args)

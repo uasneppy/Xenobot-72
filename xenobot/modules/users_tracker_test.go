@@ -87,7 +87,7 @@ func TestAsyncWorkersRecoverFromPanics(t *testing.T) {
 
 	bot := &gotgbot.Bot{Token: "999:test", BotClient: &panickingBotClient{}, User: gotgbot.User{Id: 999, IsBot: true}}
 	chat := &gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup"}
-	if !purgesModule.purgeMsgsConcurrent(bot, chat, false, 100, 130) {
+	if _, ok := purgesModule.purgeMsgsConcurrent(bot, chat, false, 100, 130); !ok {
 		t.Fatal("purge returned false")
 	}
 }
