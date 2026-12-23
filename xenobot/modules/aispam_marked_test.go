@@ -137,16 +137,18 @@ func TestMarkedTextWithAIPaused(t *testing.T) {
 // TestMarkedTextFromChannel: a channel posting as itself is held to the marks with the filter on and
 // off; its record has no Ban, which the bot cannot do to a channel here.
 func TestMarkedTextFromChannel(t *testing.T) {
-	for _, mode := range []aispam.Mode{aispam.ModeOff, aispam.ModeOn} {
+	// Telegram may name its Channel Bot as the sender, or nobody.
+	for mode, from := range map[aispam.Mode]*gotgbot.User{
+		aispam.ModeOff: nil, aispam.ModeOn: {Id: 136817688, IsBot: true, FirstName: "Channel", Username: "Channel_Bot"},
+	} {
 		e := newCorrectEnv(t)
 		e.mode(t, mode)
 		e.markBad(t, markedText)
 		ads := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "channel", Title: "Ads"}
-		from := gotgbot.User{Id: 136817688, IsBot: true, FirstName: "Channel", Username: "Channel_Bot"}
-		if id := e.post(t, gotgbot.Message{From: &from, SenderChat: &ads, Text: "a clean post of the channel"}, false); e.wasDeleted(id) {
+		if id := e.post(t, gotgbot.Message{From: from, SenderChat: &ads, Text: "a clean post of the channel"}, false); e.wasDeleted(id) {
 			t.Errorf("mode %v: a text nobody marked was deleted", mode)
 		}
-		id := e.post(t, gotgbot.Message{From: &from, SenderChat: &ads, Text: markedText}, false)
+		id := e.post(t, gotgbot.Message{From: from, SenderChat: &ads, Text: markedText}, false)
 		if !e.wasDeleted(id) || e.asked.Load() != 0 {
 			t.Fatalf("mode %v: deleted = %v, provider calls %d", mode, e.wasDeleted(id), e.asked.Load())
 		}

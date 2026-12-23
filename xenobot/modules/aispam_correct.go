@@ -101,11 +101,8 @@ func markedTextTask(b *gotgbot.Bot, ctx *ext.Context, text string, view moderati
 	if !act {
 		return task, false
 	}
-	user := *ctx.EffectiveUser
-	if channel {
-		user = eventSenderTarget(sender)
-	}
-	task = aispamTaskOf(b, ctx, user, text, view, fingerprint)
+	// A channel's message may name no user.
+	task = aispamTaskOf(b, ctx, eventSenderTarget(sender), text, view, fingerprint)
 	task.markOnly, task.noCall, task.isChat, task.practice = true, true, channel, practice
 	return task, true
 }
