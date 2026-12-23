@@ -52,9 +52,10 @@ const (
 	spamRepost  = "repost"
 	spamTrust   = "trust"
 	spamView    = "view"
+	spamLook    = "look"
 )
 
-var spamActions = []string{spamNotSpam, spamBan, spamRight, spamRepost, spamTrust, spamView}
+var spamActions = []string{spamNotSpam, spamBan, spamRight, spamRepost, spamTrust, spamView, spamLook}
 
 // The reads and the writes of a group's marks. Variables only so a test can fail or count them.
 var (
@@ -247,6 +248,10 @@ func spamDecode(data string) (what string, recordID int64, ok bool) {
 	return decoded.Fields["a"], recordID, true
 }
 
+func spamButton(tr *i18n.Translator, key, what string, recordID int64) gotgbot.InlineKeyboardButton {
+	return gotgbot.InlineKeyboardButton{Text: settingsText(tr, key), CallbackData: spamData(what, recordID)}
+}
+
 // spamPostButtons are the buttons under the log post of a record with a text.
 func spamPostButtons(tr *i18n.Translator, rec modrecords.Record) *gotgbot.InlineKeyboardMarkup {
 	return &gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{spamButtons(tr, rec)}}
@@ -255,9 +260,7 @@ func spamPostButtons(tr *i18n.Translator, rec modrecords.Record) *gotgbot.Inline
 // spamButtons are Not spam and Ban for a deletion, Right and Not spam for a practice hit and Spam and Fine
 // for a message the filter was not sure about. A channel gets no Ban, which spamProtected refuses.
 func spamButtons(tr *i18n.Translator, rec modrecords.Record) []gotgbot.InlineKeyboardButton {
-	button := func(key, what string) gotgbot.InlineKeyboardButton {
-		return gotgbot.InlineKeyboardButton{Text: settingsText(tr, key), CallbackData: spamData(what, rec.ID)}
-	}
+	button := func(key, what string) gotgbot.InlineKeyboardButton { return spamButton(tr, key, what, rec.ID) }
 	switch {
 	case rec.Source == modrecords.SourceAIDoubt:
 		return []gotgbot.InlineKeyboardButton{button("spam_btn_spam", spamRight), button("spam_btn_fine", spamNotSpam)}
@@ -272,7 +275,7 @@ func spamButtons(tr *i18n.Translator, rec modrecords.Record) []gotgbot.InlineKey
 // spamBanOnly is the button under the log post of a record that has no text to judge.
 func spamBanOnly(tr *i18n.Translator, recordID int64) *gotgbot.InlineKeyboardMarkup {
 	return &gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{{
-		{Text: settingsText(tr, "spam_btn_ban"), CallbackData: spamData(spamBan, recordID)},
+		spamButton(tr, "spam_btn_ban", spamBan, recordID),
 	}}}
 }
 
@@ -287,6 +290,11 @@ func spamJudged(r modrecords.Record) bool {
 	return r.Action == modrecords.ActionDelete &&
 		(r.Source == modrecords.SourceAISpam && r.ActorKind == modrecords.ActorAI || r.Source == modrecords.SourceSpamMark ||
 			r.Source == modrecords.SourceAIDoubt)
+}
+
+// spamDeletedByAI reports a deletion the filter itself decided on.
+func spamDeletedByAI(r *modrecords.Record) bool {
+	return r.Source == modrecords.SourceAISpam && r.ActorKind == modrecords.ActorAI && !r.Practice
 }
 
 // correctionPress is one press of a spam| button.
@@ -317,8 +325,8 @@ func (moduleStruct) spamCallback(b *gotgbot.Bot, ctx *ext.Context) error {
 }
 
 // spamCorrect does what a button asks and answers the press exactly once. what is "good" (not
-// spam), "ban", "right" (a practice verdict was right), "repost", "trust" (what /approve does) or "view"
-// (the evidence, from /history).
+// spam), "ban", "right" (the verdict was right), "repost", "trust" (what /approve does), "view" (the evidence,
+// from /history) or "look" (the same from the AI spam page's list).
 func spamCorrect(b *gotgbot.Bot, press correctionPress, what string) {
 	text := settingsText(press.tr, "spam_unavailable")
 	defer func() {
@@ -356,13 +364,18 @@ func spamApply(b *gotgbot.Bot, press *correctionPress, what string) string {
 	if err != nil || staffIssuerSkipReason(presser) != "" {
 		return ""
 	}
+	private := query.Message.GetChat().Type == "private"
 	switch what {
 	case spamRepost:
 		return spamDoRepost(b, press, rec)
 	case spamTrust:
 		return spamDoTrust(b, press, rec, presser.IsAnonymous)
-	case spamView:
-		if query.Message.GetChat().Type != "private" {
+	case spamView, spamLook:
+		if !private {
+			return ""
+		}
+		if what == spamLook {
+			spamShowLook(b, press, rec)
 			return ""
 		}
 		if rec.CorrectedAt != nil {
@@ -371,8 +384,9 @@ func spamApply(b *gotgbot.Bot, press *correctionPress, what string) string {
 		spamShowEvidence(b, press, rec)
 		return ""
 	case spamRight:
-		// Spam deletes the message, so it spares whom /spam spares.
-		if !rec.Practice || rec.Source == modrecords.SourceAIDoubt && spamProtected(b, rec) {
+		// The post of a deletion has no Right, only the page's list has. Spam deletes the message, so it spares
+		// whom /spam spares.
+		if !rec.Practice && (!private || !spamDeletedByAI(rec)) || rec.Source == modrecords.SourceAIDoubt && spamProtected(b, rec) {
 			return ""
 		}
 	case spamBan:
@@ -467,6 +481,21 @@ func spamShowEvidence(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Re
 	offset := max(slices.IndexFunc(rows, func(r modrecords.Record) bool { return r.ID == rec.ID }), 0)
 	offset -= offset % historyPageSize
 
+	back := gotgbot.InlineKeyboardButton{
+		Text: settingsText(press.tr, "staff_panel_prev"),
+		CallbackData: encodeCallbackData(histCallbackNamespace, map[string]string{
+			"c": strconv.FormatInt(rec.ChatID, 10), "t": strconv.FormatInt(rec.TargetID, 10), "o": strconv.Itoa(offset),
+		}),
+	}
+	spamShowMessage(b, press, rec, recordActionWord(press.tr, rec.Action), "spam_view_expired", evidence,
+		[]gotgbot.InlineKeyboardButton{spamButton(press.tr, "spam_btn_not_spam", spamNotSpam, rec.ID)}, back)
+}
+
+// spamShowMessage turns the pressed private message into the view of one record: the group, the member, the date
+// with line, the kept text (or the words of expiredKey), the row of buttons and back.
+func spamShowMessage(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, line, expiredKey string,
+	evidence *modevidence.Evidence, row []gotgbot.InlineKeyboardButton, back gotgbot.InlineKeyboardButton,
+) {
 	_, name, _ := extraction.GetUserInfo(rec.TargetID)
 	user := "<code>" + strconv.FormatInt(rec.TargetID, 10) + "</code>"
 	if name = plainName(name); name != "" && rec.TargetIsChat {
@@ -476,22 +505,20 @@ func spamShowEvidence(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Re
 	}
 	text := settingsText(press.tr, "history_title", i18n.TranslationParams{"group": html.EscapeString(plainName(memoriesTitle(press.ctx, rec.ChatID)))}) +
 		"\n" + settingsText(press.tr, "history_user", i18n.TranslationParams{"user": user}) +
-		"\n" + recordDate(rec.CreatedAt, chatClock(press.ctx, rec.ChatID)) + " · " + recordActionWord(press.tr, rec.Action)
+		"\n" + recordDate(rec.CreatedAt, chatClock(press.ctx, rec.ChatID)) + " · " + line
 	if evidence == nil {
-		text += "\n\n" + settingsText(press.tr, "spam_view_expired")
+		text += "\n\n" + settingsText(press.tr, expiredKey)
 	} else {
 		text = modLogWithEvidence(text, spamBlock(evidence.Text, evidence.Links))
 	}
-	back := encodeCallbackData(histCallbackNamespace, map[string]string{
-		"c": strconv.FormatInt(rec.ChatID, 10), "t": strconv.FormatInt(rec.TargetID, 10), "o": strconv.Itoa(offset),
-	})
-	_, _, err = b.EditMessageTextWithContext(press.ctx, &gotgbot.EditMessageTextOpts{
+	rows := [][]gotgbot.InlineKeyboardButton{}
+	if len(row) > 0 {
+		rows = append(rows, row)
+	}
+	_, _, err := b.EditMessageTextWithContext(press.ctx, &gotgbot.EditMessageTextOpts{
 		ChatId: press.query.From.Id, MessageId: press.query.Message.GetMessageId(), Text: text, ParseMode: formatting.HTML,
 		LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
-		ReplyMarkup: gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{
-			{{Text: settingsText(press.tr, "spam_btn_not_spam"), CallbackData: spamData(spamNotSpam, rec.ID)}},
-			{{Text: settingsText(press.tr, "staff_panel_prev"), CallbackData: back}},
-		}},
+		ReplyMarkup:        gotgbot.InlineKeyboardMarkup{InlineKeyboard: append(rows, []gotgbot.InlineKeyboardButton{back})},
 	})
 	if err != nil {
 		log.Debugf("[AISpam] the view of record %d was not shown: %s", rec.ID, escalationErrClass(err))
@@ -692,7 +719,7 @@ func spamEditButtons(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Rec
 				continue
 			}
 			for _, what := range next {
-				kept = append(kept, gotgbot.InlineKeyboardButton{Text: settingsText(tr, spamNextLabels[what]), CallbackData: spamData(what, rec.ID)})
+				kept = append(kept, spamButton(tr, spamNextLabels[what], what, rec.ID))
 			}
 			next = nil
 		}

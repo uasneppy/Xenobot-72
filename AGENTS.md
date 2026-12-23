@@ -2260,8 +2260,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   group. `TestSettingsAntifloodTimed`, `TestSettingsParityFloodTimed`, `TestSettingsDriftFloodTimed`,
   `TestSettingsAuthorityParityFloodTimed` and `TestSettingsAntifloodTimedForged` (`settings_antiflood_timed_test.go`) hold it.
 - The AI spam page (`settings_aispam.go`, page `sp`, `OffMain`, `PrivateOnly`, Phases 52 and 53; `len(settingsPages) == 35`) opens
-  from a full-width row of the Switches page and backs to it (a group menu draws `settings_as_group_note`). It has no action
-  codes. `m` Mode is `st` only, `v` `0` Off, `1` Practice, `2` On (the right of `/aispam`; Practice without a log channel with
+  from a full-width row of the Switches page and backs to it (a group menu draws `settings_as_group_note`). Its one action
+  is the review list, `ak` (below). `m` Mode is `st` only, `v` `0` Off, `1` Practice, `2` On (the right of `/aispam`; Practice without a log channel with
   the automatic category is the alert `settings_as_practice_needs_log`); `d` Delete spam pictures (the same right,
   `applyAISpamPictures`; On without an image provider is the alert `settings_as_no_provider`, Off always works); `n` the AI spam
   notice (`applyEventSilent` of `aispam`, right `settingsRightChangeInfo`; not drawn in a Staff Group or when that read fails);
@@ -4755,7 +4755,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`deletionReadBotRight`) confirms raises `bot_alarm_aispam` once in 24 h and pauses the group's checks on this replica in mode On
   (texts, and pictures for the picture switch; the raid checks go on), until `botRightsNews` or a look every `aispamRightEvery`
   (10 min) finds the right back (`TestAISpamWithoutTheDeleteRight`). **Trust this member** (the `trust` action) needs an overturned
-  record of a person, no doubt, and runs `approveMember`, the body of `/approve` (`TestSpamTrust*`).
+  record of a person, no doubt, and runs `approveMember`, the body of `/approve` (`TestSpamTrust*`). **Review list**
+  (`settings_aispam_review.go`, `ak` with `v` the page, `settingsRightRestrict`): the rows of `modrecords.ListAIDecisions`; a
+  number is the `spam|` action `look`, in private only, whose view alone has Right for a real deletion. A text older than 7
+  days is not shown, kept or not (`TestSettingsAISpamReview*`).
 - Corrections and reports storage (migration `20261223120000_add_corrections_and_reports.sql`, Phase 53; no foreign keys, all
   read fresh but `spammarks.BadFingerprints`): `chat_mod_evidence` (`modevidence`: a record's text, at most 1,000 characters, gone after `expires_at`; `Label`
   keeps a marked one longer), `chat_spam_marks` (`spammarks`: `good` or `bad` per message fingerprint, 500 a chat, 90 days),

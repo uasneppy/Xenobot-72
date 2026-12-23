@@ -1793,8 +1793,12 @@ aispam_help_msg: |
   O filtro fica desativado em todos os chats até um administrador ativá-lo, e exige que o operador do bot tenha configurado uma chave de API.
 
 
+  <b>Conferir o filtro:</b>
+
+  O aviso de uma decisão no canal de log, e <b>Ver as decisões</b> na página de spam com IA em /settings, têm botões para admins que podem restringir membros. Depois de <b>Não é spam</b> aparece também <b>Confiar neste membro</b>, que tira dele todos os filtros, como /approve. Quando tenho dúvida sobre a mensagem de um recém-chegado ou uma arriscada, deixo-a e pergunto no canal de log, até 10 vezes por dia: <b>Spam</b> ou <b>Tudo bem</b>.
+
   <b>O que é guardado:</b>
-  O texto de uma mensagem apagada, ou no modo de teste de uma que seria apagada, é guardado por 7 dias para os admins do grupo conferirem a decisão. /forgetme não o apaga nesse prazo.
+  O texto de uma mensagem apagada, de uma sobre a qual tive dúvida ou, no modo de teste, de uma que seria apagada, é guardado por 7 dias para os admins do grupo conferirem a decisão. /forgetme não o apaga nesse prazo.
 
   <b>Ajudar a melhorar o filtro de spam:</b>
 
@@ -3668,6 +3672,10 @@ settings_as_line_improve: "Ajudar a melhorar o filtro: {state}"
 settings_as_line_mode: "Modo: {state}"
 settings_btn_as_pictures: "{state} Apagar imagens spam"
 settings_btn_as_improve: "{state} Melhorar filtro"
+settings_btn_as_review: "🔎 Ver as decisões"
+settings_page_as_review: "Decisões da IA"
+settings_as_review_hint: "Um número abre a mensagem inteira. Lá você pode dizer se era spam."
+settings_as_review_empty: "O filtro ainda não decidiu nada aqui."
 settings_btn_as_mode_on: "Sim"
 settings_btn_as_mode_practice: "Treino"
 settings_btn_as_mode_off: "Não"
@@ -4593,6 +4601,13 @@ spam_kind_link_spam: "spam de links"
 spam_kind_repetition: "texto repetido"
 spam_kind_picture: "imagem de spam"
 spam_kind_other: "spam"
+spam_state_deleted: "Apagada"
+spam_state_practice: "Teria sido apagada"
+spam_state_left: "Ficou no grupo"
+spam_text_gone: "O texto não está mais guardado."
+spam_admin_open: "Nenhum administrador respondeu ainda"
+spam_admin_spam: "Um administrador disse: spam"
+spam_admin_good: "Um administrador disse: não é spam"
 spam_marked: "Marcado como não spam."
 spam_confirmed: "Marcado como spam."
 spam_confirmed_not_remembered: "Marcado como spam. Não consigo memorizar este texto (curto demais, não mostrado por inteiro ou já não guardado), então da próxima vez ele será avaliado de novo."

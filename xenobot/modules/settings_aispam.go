@@ -89,6 +89,16 @@ func init() {
 				Validate: settingsEditSwitchValue,
 			},
 		},
+		Actions: map[string]settingsPageAction{
+			settingsActASReview: {
+				Fields: []string{"v"}, Right: settingsRightRestrict,
+				Validate: func(fields map[string]string) bool {
+					page, ok := settingsParseNumber(fields["v"], 4)
+					return ok && page > 0 && fields["c"] != ""
+				},
+				Run: settingsASRunReview,
+			},
+		},
 	})
 }
 
@@ -151,7 +161,7 @@ func settingsASDraw(p *settingsPress, state settingsASState, notice string) sett
 
 // renderSettingsAISpam draws the page: the state lines (no notice line or toggle in a Staff Group)
 // and last week, what the picture switch and Help improve do and what stands in the way; then the
-// mode row, the toggles and Back to the Switches page. The mode row is left out when the filter
+// mode row, the toggles, the door to the review list and Back to the Switches page. The mode row is left out when the filter
 // cannot run on this bot and is off.
 func renderSettingsAISpam(v settingsView, s settingsASState, notice string) settingsScreen {
 	line := func(key string, on bool) string {
@@ -214,6 +224,9 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 		toggle(settingsASNoticeKey, "settings_btn_msg_notice", s.Notice)
 	}
 	toggle(settingsASImproveKey, "settings_btn_as_improve", s.Improve)
+	if button, ok := k.button(settingsText(v.Tr, "settings_btn_as_review"), map[string]string{"a": settingsActASReview, "v": "1"}); ok {
+		k.row(button)
+	}
 	k.navRowBack(false, map[string]string{"a": settingsActOpen, "p": settingsPageSwitches})
 	return k.screen(settingsCompose(v, "settings_page_aispam", body, notice, false))
 }

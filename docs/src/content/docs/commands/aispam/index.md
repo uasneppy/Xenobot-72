@@ -63,8 +63,15 @@ refuses the ban, nothing changes and the button can be pressed again.
 A verdict about a picture says nothing about its caption, so **Not spam** and **Right** on it remember no text and the
 answer says so.
 
-Without a log channel, or when the post was left out by the 10-a-minute limit, the `/history` page of the member has
-**Not spam** for each such deletion. It first shows you what was deleted; you confirm there. A button works only in the group's current log channel or in your private chat, and only for an
+**Show the decisions**, on the AI spam page of `/settings` in the bot's private chat, lists the filter's decisions, the
+newest first and five a page: deletions, practice, messages it was not sure about and deletions of a text an admin
+marked. Each line says when, whose message, what the filter did, the kind of spam and how sure it was, the start of the
+text (while it is kept) and what an admin answered. A number opens the message with its buttons; a deletion also has **Right**
+there, which marks the text as spam. So a group without a log channel can check the filter, and undo a `/spam` mark with
+**Not spam**. The list is for admins who can restrict members, checked at every press.
+
+The `/history` page of a member also has **Not spam** for each deletion nobody has decided on. It first shows you what was
+deleted; you confirm there. A button works only in the group's current log channel or in your private chat, and only for an
 admin who can restrict members, checked at the press. The first press decides; the next admin is told who did.
 
 `/spam`, sent as a reply by an admin who can restrict members, deletes the message (or its whole album), records it
@@ -293,7 +300,7 @@ means "not checked", and antiflood still owns floods.
 | Command | Permissions |
 |---------|-------------|
 | `/aispam`, `/aispam on`, `/aispam off`, `/aispam practice` | Admin only — requires `IsUserAdmin` |
-| `/spam` and the correction buttons | Admin with the right to restrict members, checked live |
+| `/spam`, the correction buttons and the list of decisions | Admin with the right to restrict members, checked live |
 
 Enabling is refused, with a message explaining why, when the bot operator has
 not configured an API key or has switched the filter off globally — an admin is

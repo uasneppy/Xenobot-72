@@ -1672,8 +1672,12 @@ aispam_help_msg: |
   Le filtre est désactivé dans tous les chats tant qu'un administrateur ne l'active pas, et nécessite que l'opérateur du bot ait configuré une clé d'API.
 
 
+  <b>Vérifier le filtre :</b>
+
+  Le message d'une décision dans le salon de journal, et <b>Voir les décisions</b> sur la page du spam IA de /settings, ont des boutons pour les admins pouvant restreindre des membres. Après <b>Pas du spam</b> vient aussi <b>Faire confiance à ce membre</b>, qui lève tous les filtres pour lui, comme /approve. Quand j'ai un doute sur le message d'un nouveau ou un message à risque, je le laisse et je demande dans le salon de journal, 10 fois par jour au plus : <b>Spam</b> ou <b>Normal</b>.
+
   <b>Ce qui est conservé :</b>
-  Le texte d'un message supprimé, ou en mode d'essai d'un message qu'il aurait supprimé, est conservé 7 jours pour que les admins du groupe puissent vérifier la décision. /forgetme ne l'efface pas pendant ce délai.
+  Le texte d'un message supprimé, d'un message dont je doutais ou, en mode d'essai, d'un message qu'il aurait supprimé, est conservé 7 jours pour que les admins du groupe puissent vérifier la décision. /forgetme ne l'efface pas pendant ce délai.
 
   <b>Aider à améliorer le filtre anti-spam :</b>
 
@@ -3637,6 +3641,10 @@ settings_as_line_improve: "Aider à améliorer le filtre : {state}"
 settings_as_line_mode: "Mode : {state}"
 settings_btn_as_pictures: "{state} Supprimer images spam"
 settings_btn_as_improve: "{state} Améliorer"
+settings_btn_as_review: "🔎 Voir les décisions"
+settings_page_as_review: "Décisions de l'IA"
+settings_as_review_hint: "Un numéro ouvre le message entier. Vous pouvez y dire si c'était du spam."
+settings_as_review_empty: "Le filtre n'a encore rien décidé ici."
 settings_btn_as_mode_on: "Oui"
 settings_btn_as_mode_practice: "Essai"
 settings_btn_as_mode_off: "Non"
@@ -4562,6 +4570,13 @@ spam_kind_link_spam: "spam de liens"
 spam_kind_repetition: "texte répété"
 spam_kind_picture: "image de spam"
 spam_kind_other: "spam"
+spam_state_deleted: "Supprimé"
+spam_state_practice: "Aurait été supprimé"
+spam_state_left: "Laissé dans le groupe"
+spam_text_gone: "Le texte n'est plus conservé."
+spam_admin_open: "Aucun administrateur n'a encore répondu"
+spam_admin_spam: "Un administrateur a dit : spam"
+spam_admin_good: "Un administrateur a dit : pas du spam"
 spam_marked: "Marqué comme n'étant pas du spam."
 spam_confirmed: "Marqué comme spam."
 spam_confirmed_not_remembered: "Marqué comme spam. Je ne peux pas retenir ce texte (trop court, pas affiché en entier ou plus conservé), il sera donc réexaminé la prochaine fois."

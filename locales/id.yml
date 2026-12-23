@@ -1820,8 +1820,12 @@ aispam_help_msg: |
   Filter nonaktif di semua chat sampai seorang admin mengaktifkannya, dan memerlukan kunci API yang sudah dikonfigurasi oleh operator bot.
 
 
+  <b>Memeriksa filter:</b>
+
+  Kiriman keputusan di saluran log, dan <b>Lihat keputusan</b> di halaman spam AI pada /settings, punya tombol untuk admin yang bisa membatasi anggota. Setelah <b>Bukan spam</b> muncul juga <b>Percayai anggota ini</b>, yang melepas semua filter darinya, seperti /approve. Bila saya ragu pada pesan anggota baru atau pesan berisiko, saya membiarkannya dan bertanya di saluran log, paling banyak 10 kali sehari: <b>Spam</b> atau <b>Wajar</b>.
+
   <b>Yang disimpan:</b>
-  Teks pesan yang dihapus, atau dalam mode latihan teks pesan yang akan dihapusnya, disimpan 7 hari agar admin grup bisa memeriksa keputusannya. /forgetme tidak menghapusnya selama itu.
+  Teks pesan yang dihapus, pesan yang saya ragukan, atau dalam mode latihan pesan yang akan dihapusnya, disimpan 7 hari agar admin grup bisa memeriksa keputusannya. /forgetme tidak menghapusnya selama itu.
 
   <b>Bantu tingkatkan filter spam:</b>
 
@@ -3693,6 +3697,10 @@ settings_as_line_improve: "Bantu tingkatkan filter spam: {state}"
 settings_as_line_mode: "Mode: {state}"
 settings_btn_as_pictures: "{state} Hapus gambar spam"
 settings_btn_as_improve: "{state} Tingkatkan filter"
+settings_btn_as_review: "🔎 Lihat keputusan"
+settings_page_as_review: "Keputusan AI"
+settings_as_review_hint: "Nomor membuka pesan lengkap. Di sana Anda bisa menyatakan apakah itu spam."
+settings_as_review_empty: "Filter belum memutuskan apa pun di sini."
 settings_btn_as_mode_on: "Aktif"
 settings_btn_as_mode_practice: "Latihan"
 settings_btn_as_mode_off: "Mati"
@@ -4618,6 +4626,13 @@ spam_kind_link_spam: "spam tautan"
 spam_kind_repetition: "teks berulang"
 spam_kind_picture: "gambar spam"
 spam_kind_other: "spam"
+spam_state_deleted: "Dihapus"
+spam_state_practice: "Akan dihapus"
+spam_state_left: "Dibiarkan di grup"
+spam_text_gone: "Teksnya tidak lagi disimpan."
+spam_admin_open: "Belum ada admin yang menjawab"
+spam_admin_spam: "Admin menjawab: spam"
+spam_admin_good: "Admin menjawab: bukan spam"
 spam_marked: "Ditandai bukan spam."
 spam_confirmed: "Ditandai sebagai spam."
 spam_confirmed_not_remembered: "Ditandai sebagai spam. Teks ini tidak bisa saya ingat (terlalu pendek, tidak ditampilkan utuh, atau sudah tidak disimpan), jadi lain kali akan dinilai dari awal."
