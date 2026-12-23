@@ -11,6 +11,7 @@ package chatprompt
 import (
 	"regexp"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -61,9 +62,18 @@ type Turn struct {
 	Text string
 	// Bot marks the bot's own reply.
 	Bot bool
+	// Label is the finished name the line shows instead of Name, numbered when two people share one ("Bob #2");
+	// To is the label of whom the line replies to. Empty adds nothing.
+	Label, To string
+	// At is when the message was written, zero when that is not known.
+	At time.Time
+	// LeftOut and RepliedTo describe a line of a conversation only. LeftOut is how many messages before it are
+	// not shown; RepliedTo marks the line the message to answer replies to.
+	LeftOut   int
+	RepliedTo bool
 	// Part and Elsewhere describe a quoted message only. Part is the piece of it the speaker selected; with it,
-	// an empty Text says the whole message already stands in the conversation above. Elsewhere marks a quote from
-	// another chat or topic, and Name is then that chat's title.
+	// an empty Text says the whole message is the marked line of the conversation above. Elsewhere marks a quote
+	// from another chat or topic, and Name is then that chat's title.
 	Part      string
 	Elsewhere bool
 }
@@ -224,8 +234,8 @@ func Dynamic(c Chat) string {
 }
 
 // User returns the one user text: the recent conversation oldest first, the
-// message the speaker replies to when that is someone else's, the message to
-// answer, and a closing line that restates that all of it is conversation.
+// message the speaker replies to when that is not one of its lines, the message
+// to answer, and a closing line that restates that all of it is conversation.
 func User(history []Turn, quoted *Turn, message Turn) string {
 	return UserWithFiles(history, quoted, message, nil)
 }
@@ -233,7 +243,7 @@ func User(history []Turn, quoted *Turn, message Turn) string {
 // UserWithFiles is User with optional attached UTF-8 text files framed as
 // untrusted member data before the closing instruction reminder.
 func UserWithFiles(history []Turn, quoted *Turn, message Turn, files []File) string {
-	return UserWithAmbient(nil, history, quoted, message, files)
+	return UserWithMedia(history, quoted, message, files, nil)
 }
 
 // CleanFileContent removes control and format characters while preserving line
@@ -266,10 +276,7 @@ func line(t Turn, max int) string {
 	if text == "" {
 		text = NoText
 	}
-	if t.Bot {
-		return BotName + ": " + text
-	}
-	return Name(t.Name) + ": " + text
+	return t.speaker() + ": " + text
 }
 
 // stripSpoofBrackets removes bracketed authority/section spoofing runs ([TRUSTED], [OWNER], etc.)
@@ -314,7 +321,7 @@ func Name(s string) string {
 	if name == "" {
 		return DefaultName
 	}
-	if strings.Contains(strings.ToLower(name), strings.ToLower(BotName)) {
+	if strings.Contains(strings.ToLower(name), strings.ToLower(BotName)) && !strings.HasSuffix(name, " (member)") {
 		return name + " (member)"
 	}
 	return name

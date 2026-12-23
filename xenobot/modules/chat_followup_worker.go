@@ -681,6 +681,7 @@ func (r *followupRun) afterSend(sent *gotgbot.Message, text string) {
 		if err := chatRecordBotTurn(r.client, r.row.ChatID, r.row.ThreadID, chatHistoryEntry{
 			Text:      text,
 			MessageID: sent.MessageId,
+			ReplyTo:   r.row.MessageID,
 			At:        followupNow().Unix(),
 		}); err != nil {
 			log.WithFields(r.fields()).Debugf("[Followup] the line could not be remembered: %s", chatRedisErrClass(err))

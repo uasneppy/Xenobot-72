@@ -24,7 +24,7 @@ In a group whose owner turned conversations on, I answer members who talk to me.
 - /judge `[group|pm|staff]` — gives an AI opinion of who was at fault, from the message you reply to until now, with a score for each person. `group` posts it in the group, `pm` sends it to your private chat, `staff` to the Staff Group; with no word it goes where the owner chose in /settings.
 
 **Message log**
-The group's owner turns the message log on in /settings in private. While it is on, I keep the newest 1000 messages of the group: texts, captions, a media tag such as [photo], each sender's first name and ID, and edits. Turning the log off deletes them. A message no longer among the last 1000, or one sent before the log was on, cannot be briefed. Asking a follow-up sends the AI the topic's last 16 messages.
+The owner turns it on in /settings in private. While it is on, I keep the newest 1000 messages of the group: texts, captions, a media tag such as [photo], each sender's first name and ID, and edits. Turning the log off deletes them. An older message, or one sent before the log was on, cannot be briefed. The AI gets the topic's last 16 messages for a follow-up, and up to 40 for a reply with room context on.
 
 **Chime-ins**
 With the message log and chime-ins on in /settings (Presence, Personality, Speaking up), I may add a short unprompted line or answer an 8-minute unanswered question, using configured frequency, tone and card. Recent messages go with first names only to the owner's AI provider. Chime-ins never ban or mute.

@@ -18,7 +18,8 @@ import (
 // CLEAR_CACHE_ON_STARTUP keeps it, and deleted when the owner turns conversations off
 // (applyChatEnabled). It holds only what was addressed to the bot and the bot's own replies: the
 // transcript keeps the newest 12 lines per topic for 2 hours, the set of the feature's message IDs
-// the newest 200 for 24 hours. It holds no user ID or username.
+// the newest 200 for 24 hours. A line holds its author's user ID, only to tell two people of one name apart; no
+// provider ever gets it. No username is stored.
 
 const (
 	// chatRedisTimeout bounds one Redis round trip of the conversation feature.
@@ -41,14 +42,17 @@ const (
 type chatHistoryEntry struct {
 	// Role is "u" for a member's message and "b" for the bot's reply.
 	Role string `json:"r"`
-	// Name is the member's first name (empty for the bot).
-	Name string `json:"n,omitempty"`
-	Text string `json:"t"`
+	// UserID and Name are the member's (zero and empty for the bot).
+	UserID int64  `json:"u,omitempty"`
+	Name   string `json:"n,omitempty"`
+	Text   string `json:"t"`
 	// MessageID is the Telegram message ID of the line, the last one when a member wrote it in several messages.
 	MessageID int64 `json:"m"`
 	// Joined is the IDs of those earlier messages, so each of them is known as shown and as forgettable.
 	Joined []int64 `json:"j,omitempty"`
-	At     int64   `json:"at"`
+	// ReplyTo is the message the line replies to, 0 for none.
+	ReplyTo int64 `json:"q,omitempty"`
+	At      int64 `json:"at"`
 }
 
 // messageIDs is every message the line holds.
@@ -67,7 +71,7 @@ func chatReadHistoryThread(ctx context.Context, client *redis.Client, chatID, th
 }
 
 // chatReadHistoryWithIDs returns the chat's recent General conversation oldest first together with
-// the set of decoded MessageIDs (> 0) so ambient room context can deduplicate against prior turns.
+// the set of decoded MessageIDs (> 0).
 func chatReadHistoryWithIDs(ctx context.Context, client *redis.Client, chatID int64) ([]chatprompt.Turn, map[int64]bool) {
 	return chatReadHistoryWithIDsThread(ctx, client, chatID, 0)
 }
@@ -75,21 +79,28 @@ func chatReadHistoryWithIDs(ctx context.Context, client *redis.Client, chatID in
 // chatReadHistoryWithIDsThread returns a topic's recent conversation oldest first together with the
 // set of decoded MessageIDs (> 0).
 func chatReadHistoryWithIDsThread(ctx context.Context, client *redis.Client, chatID, threadID int64) ([]chatprompt.Turn, map[int64]bool) {
-	turns, _, ids, _ := chatReadHistoryDetailedThread(ctx, client, chatID, threadID)
-	return turns, ids
+	entries, ids, _ := chatReadHistoryDetailedThread(ctx, client, chatID, threadID)
+	return chatHistoryTurns(entries), ids
 }
 
-// chatReadHistoryDetailedThread is chatReadHistoryWithIDsThread that also returns turnIDs, the message ID of
-// each returned turn in the same order (0 when the entry has none), so a caller can tell which messages are
-// really rendered in the prompt after the readers' filters. ids still holds every decoded ID, drafts included.
-// rebooted holds the bot's turns that /reboot hides: they never reach a prompt, only the repetition guard.
-func chatReadHistoryDetailedThread(ctx context.Context, client *redis.Client, chatID, threadID int64) (turns []chatprompt.Turn, turnIDs []int64, ids map[int64]bool, rebooted []chatprompt.Turn) {
+// chatHistoryTurns is the entries as plain turns.
+func chatHistoryTurns(entries []chatHistoryEntry) []chatprompt.Turn {
+	turns := make([]chatprompt.Turn, 0, len(entries))
+	for _, entry := range entries {
+		turns = append(turns, chatprompt.Turn{Name: entry.Name, Text: entry.Text, Bot: entry.Role == "b"})
+	}
+	return turns
+}
+
+// chatReadHistoryDetailedThread returns the transcript entries of a topic that a prompt may show, oldest first.
+// ids holds every decoded message ID, those of the left-out lines included. rebooted holds the bot's turns that
+// /reboot hides: they never reach a prompt, only the repetition guard.
+func chatReadHistoryDetailedThread(ctx context.Context, client *redis.Client, chatID, threadID int64) (shown []chatHistoryEntry, ids map[int64]bool, rebooted []chatprompt.Turn) {
 	entries, cut, ok := chatLoadTranscript(ctx, client, chatID, threadID)
 	if !ok {
-		return nil, nil, nil, nil
+		return nil, nil, nil
 	}
-	turns = make([]chatprompt.Turn, 0, len(entries))
-	turnIDs = make([]int64, 0, len(entries))
+	shown = make([]chatHistoryEntry, 0, len(entries))
 	ids = make(map[int64]bool, len(entries))
 	for _, entry := range entries {
 		for _, id := range entry.messageIDs() {
@@ -97,18 +108,15 @@ func chatReadHistoryDetailedThread(ctx context.Context, client *redis.Client, ch
 				ids[id] = true
 			}
 		}
-		if chatHistoryEntryIsDraft(entry) {
-			continue
+		switch {
+		case chatHistoryEntryIsDraft(entry):
+		case chatRebootHides(entry, cut):
+			rebooted = append(rebooted, chatHistoryTurns([]chatHistoryEntry{entry})...)
+		default:
+			shown = append(shown, entry)
 		}
-		turn := chatprompt.Turn{Name: entry.Name, Text: entry.Text, Bot: entry.Role == "b"}
-		if chatRebootHides(entry, cut) {
-			rebooted = append(rebooted, turn)
-			continue
-		}
-		turns = append(turns, turn)
-		turnIDs = append(turnIDs, entry.MessageID)
 	}
-	return turns, turnIDs, ids, rebooted
+	return shown, ids, rebooted
 }
 
 // chatLoadTranscript reads a topic's decoded entries, oldest first, and its /reboot cut-off (0 for none).
@@ -160,13 +168,8 @@ func chatReadHistoryEntries(ctx context.Context, client *redis.Client, chatID in
 // chatReadHistoryEntriesThread returns a topic's transcript entries, oldest first, with their roles
 // and message IDs. A Redis error or an entry that does not parse is left out.
 func chatReadHistoryEntriesThread(ctx context.Context, client *redis.Client, chatID, threadID int64) []chatHistoryEntry {
-	entries, cut, ok := chatLoadTranscript(ctx, client, chatID, threadID)
-	if !ok {
-		return nil
-	}
-	return slices.DeleteFunc(entries, func(entry chatHistoryEntry) bool {
-		return chatHistoryEntryIsDraft(entry) || chatRebootHides(entry, cut)
-	})
+	entries, _, _ := chatReadHistoryDetailedThread(ctx, client, chatID, threadID)
+	return entries
 }
 
 // chatHistoryEntryIsDraft reports whether a transcript entry is one of the bot's own replies that holds a

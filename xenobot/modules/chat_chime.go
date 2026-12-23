@@ -581,7 +581,7 @@ func chatChimeDecide(ctx, root context.Context, client *redis.Client, job chatCh
 	dropItems := chatChimeLoadDropItems(ctx, &job)
 	job.memoryNotes = chatChimeMemoryNotes(ctx, client, job)
 	transcript := chatReadHistoryEntriesThread(ctx, client, job.chatID, job.threadID)
-	before, _ := chimeConversation(job, entries, transcript)
+	before, _, _ := chimeConversation(job, entries, transcript)
 	job.lorebookAlways, job.lorebookHits = lorebookFor(ctx, client, job.chatID, job.threadID, lorebookScan{
 		Message: job.turn.Text,
 		Turns:   lorebookScanTurns(before),
@@ -724,8 +724,8 @@ func chatChimeProcessJob(job chatChimeJob) {
 	record := context.WithoutCancel(ctx)
 	chimeCountSent(record, client, job.chatID, day)
 	now := time.Now().Unix()
-	member := chatHistoryEntry{Name: job.turn.Name, Text: job.turn.Text, MessageID: job.messageID, At: now}
-	reply := chatHistoryEntry{Text: out.Text, MessageID: sent.MessageId, At: now}
+	member := chatHistoryEntry{UserID: job.userID, Name: job.turn.Name, Text: job.turn.Text, MessageID: job.messageID, At: cmp.Or(job.sentAt, now)}
+	reply := chatHistoryEntry{Text: out.Text, MessageID: sent.MessageId, ReplyTo: job.messageID, At: now}
 	if err := chatRecordExchangeThread(client, job.chatID, job.threadID, member, reply); err != nil {
 		log.WithFields(fields).Debug("[Chime] the exchange could not be recorded")
 	}
@@ -742,13 +742,14 @@ func chatChimeProcessJob(job chatChimeJob) {
 
 // chatChimeEntries reads the thread's recent messages, oldest first. For a message job they end with the
 // trigger (the log watcher records it just after this watcher, so it is added when it is not there yet);
-// for a question job they are the newest messages of the thread, including everything said since.
+// for a question job they are the newest messages of the thread, including everything said since. The request
+// shows the newest chatChimeContextEntries of them; older ones only say whom a line replies to.
 func chatChimeEntries(ctx context.Context, client *redis.Client, job chatChimeJob) ([]chatLogEntry, error) {
 	before := job.messageID + 1
 	if job.kind == chatprompt.ChimeQuestion {
 		before = math.MaxInt64
 	}
-	entries, err := chatLogRecentThread(ctx, client, job.chatID, job.threadID, before, chatChimeContextEntries)
+	entries, err := chatLogRecentThreadWithin(ctx, client, job.chatID, job.threadID, before, chatTimelineReach, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -780,7 +781,8 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 	replyLanguage := chatprompt.ReplyLanguageName(code, language)
 	now := chimeNow().In(chatClock(ctx, job.chatID))
 	voice := chatVoiceOf(ctx, job.chatID, job.threadID)
-	before, since := chimeConversation(job, entries, transcript)
+	before, since, trigger := chimeConversation(job, entries, transcript)
+	before, since = chatDropForeignBotTurns(before, code), chatDropForeignBotTurns(since, code)
 	minutes := 0
 	if job.kind == chatprompt.ChimeQuestion && !job.askedAt.IsZero() {
 		minutes = int(chimeNow().Sub(job.askedAt).Minutes())
@@ -808,96 +810,67 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 		Background: chatBackgroundOf(summary, lore, job.lorebookAlways),
 	}
 	if job.media != nil {
-		contextLines := make([]string, 0, len(before))
-		for _, t := range before {
-			if t.Bot {
-				contextLines = append(contextLines, chatprompt.BotName+": "+t.Text)
-			} else {
-				contextLines = append(contextLines, chatprompt.Name(t.Name)+": "+t.Text)
-			}
-		}
+		contextLines, sender := chatprompt.ConversationLines(before, trigger.At), cmp.Or(trigger.Label, trigger.Name)
 		matchingTopic := len(job.matchedTopics) > 0
 		if len(media.Attachments) > 0 {
 			req.Attachments = media.Attachments
-			req.User = wrapUser(chatprompt.ChimeUserWithMedia(job.chatTitle, language, job.turn.Name, job.caption, job.mediaKind, matchingTopic, job.matchedTopics, contextLines))
+			req.User = wrapUser(chatprompt.ChimeUserWithMedia(job.chatTitle, language, sender, job.caption, job.mediaKind, matchingTopic, job.matchedTopics, contextLines))
 			if job.hasText {
-				req.UserNoMedia = wrapUser(chatprompt.ChimeUserWithMediaNoMedia(job.chatTitle, language, job.turn.Name, job.caption, job.mediaKind, matchingTopic, job.matchedTopics, contextLines))
+				req.UserNoMedia = wrapUser(chatprompt.ChimeUserWithMediaNoMedia(job.chatTitle, language, sender, job.caption, job.mediaKind, matchingTopic, job.matchedTopics, contextLines))
 			}
 		} else {
-			req.User = wrapUser(chatprompt.ChimeUserWithMediaNoMedia(job.chatTitle, language, job.turn.Name, job.caption, job.mediaKind, matchingTopic, job.matchedTopics, contextLines))
+			req.User = wrapUser(chatprompt.ChimeUserWithMediaNoMedia(job.chatTitle, language, sender, job.caption, job.mediaKind, matchingTopic, job.matchedTopics, contextLines))
 		}
 		return req
 	}
-	req.User = wrapUser(chatprompt.ChimeUser(before, since, job.turn, job.kind, minutes))
+	req.User = wrapUser(chatprompt.ChimeUser(before, since, trigger, job.kind, minutes))
 	return req
 }
 
-// chimeLine is one line of the conversation a chime-in request shows, with the message ID it is ordered by.
-type chimeLine struct {
-	id   int64
-	turn chatprompt.Turn
-}
-
-// chimeConversation builds the conversation the model judges by: the thread's logged members' messages and
-// the bot's own earlier lines of this thread, in the order Telegram numbered them. A bot line belongs to the
-// thread when the member message it answered is one of the thread's logged messages (the transcript stores
-// each exchange as that member line followed by the bot's reply), and it is shown only from the oldest
-// logged message on, so another topic's lines and old ones never appear. For a question, what was sent
+// chimeConversation builds the conversation the model judges by, rendered as a reply's (chatLineTurns): the
+// thread's newest logged messages and the bot's own earlier lines of this thread, in message order. A bot
+// line belongs to the thread when the member message it answered is one of those logged messages (the
+// transcript stores each exchange as that member line followed by the bot's reply), and it is shown only from
+// the oldest of them on, so another topic's lines and old ones never appear. For a question, what was sent
 // after the question is returned apart, so the model can tell an answer already given from one still
-// missing; for a message everything is "before" (the trigger itself is the request's own section).
-func chimeConversation(job chatChimeJob, entries []chatLogEntry, transcript []chatHistoryEntry) (before, since []chatprompt.Turn) {
-	lines := make([]chimeLine, 0, len(entries)+len(transcript))
-	inThread := make(map[int64]bool, len(entries))
+// missing; for a message everything is "before". The trigger is the request's own section; it comes back with
+// the name the conversation uses for its author and with its time.
+func chimeConversation(job chatChimeJob, entries []chatLogEntry, transcript []chatHistoryEntry) (before, since []chatprompt.Turn, trigger chatprompt.Turn) {
+	recent := slices.DeleteFunc(slices.Clone(entries), func(entry chatLogEntry) bool { return !chatStillRecent(entry.At) })
+	recent = recent[max(0, len(recent)-chatChimeContextEntries):]
+	inThread := make(map[int64]bool, len(recent))
 	oldest := int64(math.MaxInt64)
-	for _, entry := range entries {
+	for _, entry := range recent {
 		inThread[entry.MessageID] = true
 		oldest = min(oldest, entry.MessageID)
-		if entry.MessageID == job.messageID {
-			continue
-		}
-		if turn, ok := chimeTurnOf(entry); ok {
-			lines = append(lines, chimeLine{id: entry.MessageID, turn: turn})
-		}
 	}
+	var own []chatHistoryEntry
 	for i, h := range transcript {
-		if h.Role != "b" || h.MessageID <= oldest || i == 0 || transcript[i-1].Role != "u" || !inThread[transcript[i-1].MessageID] {
-			continue
-		}
-		lines = append(lines, chimeLine{id: h.MessageID, turn: chatprompt.Turn{Text: h.Text, Bot: true}})
-	}
-	slices.SortStableFunc(lines, func(a, b chimeLine) int { return cmp.Compare(a.id, b.id) })
-	for _, l := range lines {
-		if job.kind == chatprompt.ChimeQuestion && l.id > job.messageID {
-			since = append(since, l.turn)
-		} else {
-			before = append(before, l.turn)
+		if h.Role == "b" && h.MessageID > oldest && i > 0 && transcript[i-1].Role == "u" && inThread[transcript[i-1].MessageID] {
+			own = append(own, h)
 		}
 	}
-	return before, since
-}
-
-// chimeTurnOf turns a log entry into a transcript line; an entry with no text and no media tag has none.
-func chimeTurnOf(entry chatLogEntry) (chatprompt.Turn, bool) {
-	var text string
-	switch {
-	case entry.Media != "" && entry.Text != "":
-		text = entry.Media + " " + entry.Text
-	case entry.Text != "":
-		text = entry.Text
-	default:
-		text = entry.Media
+	recent = slices.DeleteFunc(recent, func(entry chatLogEntry) bool { return entry.MessageID == job.messageID })
+	lines := chatJoinLines(recent, own)
+	turns, names := chatLineTurns(lines, entries, job.bot.Username, chatLogEntry{UserID: job.userID, Name: job.turn.Name})
+	split := len(turns)
+	if job.kind == chatprompt.ChimeQuestion {
+		if at := slices.IndexFunc(lines, func(l chatLine) bool { return l.MessageID > job.messageID }); at >= 0 {
+			split = at
+		}
 	}
-	if text == "" {
-		return chatprompt.Turn{}, false
+	trigger = job.turn
+	trigger.Label = names[job.userID]
+	if job.sentAt > 0 {
+		trigger.At = time.Unix(job.sentAt, 0)
 	}
-	return chatprompt.Turn{Name: entry.Name, Text: text}, true
+	return turns[:split], turns[split:], trigger
 }
 
 // chimeTwoPersonExchange reports whether two members are talking to each other: the last four entries come
 // from exactly two members, each with at least two of them, and all four are within three minutes of now.
-// The log does not record replies, so this is the mechanical stand-in for "not in the middle of two people
-// talking"; a group of three or more, or one person alone, is not protected. An undated entry is not
-// within the window.
+// It is the mechanical stand-in for "not in the middle of two people talking"; a group of three or more, or
+// one person alone, is not protected. An undated entry is not within the window.
 func chimeTwoPersonExchange(entries []chatLogEntry, now time.Time) bool {
 	if len(entries) < chimeExchangeEntries {
 		return false

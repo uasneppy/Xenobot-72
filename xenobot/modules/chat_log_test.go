@@ -466,9 +466,9 @@ func TestChatLogRecentThread(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		got, err := chatLogRecentThread(ctx, client, chatID, 77, 1000, chatAmbientContextLimit)
-		if err != nil || len(got) != chatAmbientContextLimit {
-			t.Fatalf("16-entry ask buried under 100 others: got %d entries (err %v), want %d", len(got), err, chatAmbientContextLimit)
+		got, err := chatLogRecentThread(ctx, client, chatID, 77, 1000, chatReferendumContextLimit)
+		if err != nil || len(got) != chatReferendumContextLimit {
+			t.Fatalf("16-entry ask buried under 100 others: got %d entries (err %v), want %d", len(got), err, chatReferendumContextLimit)
 		}
 		if got, err := chatLogRecentThread(ctx, client, chatID, 77, 1000, 5); err != nil || got != nil {
 			t.Fatalf("a 5-entry ask keeps its 50-entry scan: got (%v, %v), want (nil, nil)", got, err)

@@ -32,12 +32,12 @@ type Conversation struct {
 	RecallChunks    []chatprompt.Recalled
 	KnowledgeChunks []string
 	LorebookHits    []chatprompt.LorebookItem
-	Ambient         []chatprompt.Turn
-	History         []chatprompt.Turn
-	Quoted          *chatprompt.Turn
-	Message         chatprompt.Turn
-	Files           []chatprompt.File
-	ActiveFloor     bool
+	// History is the conversation before Message, oldest first (see chatprompt.ConversationLines).
+	History     []chatprompt.Turn
+	Quoted      *chatprompt.Turn
+	Message     chatprompt.Turn
+	Files       []chatprompt.File
+	ActiveFloor bool
 
 	// MediaNotes describe the attachments sent with the request. HasMedia says there are some, and then
 	// NoMediaNotes are the notes of the same turn sent again without them.
@@ -57,7 +57,7 @@ type Prompt struct {
 func Assemble(c Conversation) Prompt {
 	replyLanguage := chatprompt.ReplyLanguageName(c.Code, c.Language)
 	user := func(notes []string) string {
-		inner := chatprompt.UserWithMemory(c.MemoryNotes, chatprompt.UserWithMediaReminder(c.Ambient, c.History, c.Quoted, c.Message, c.Files, notes, chatprompt.PersonaReminder(c.Code)))
+		inner := chatprompt.UserWithMemory(c.MemoryNotes, chatprompt.UserWithMediaReminder(c.History, c.Quoted, c.Message, c.Files, notes, chatprompt.PersonaReminder(c.Code)))
 		text := chatprompt.ClockLine(c.Now) + chatprompt.UserWithRecall(c.RecallChunks, c.Now, chatprompt.UserWithKnowledge(c.KnowledgeChunks, chatprompt.UserWithLorebook(c.LorebookHits, inner)))
 		if c.ActiveFloor {
 			text += "\n\n" + chatprompt.ActiveFloorNote

@@ -1070,7 +1070,7 @@ func TestSettingsPresenceRoomCatchup(t *testing.T) {
 		"settings_pc_title", "settings_pc_intro",
 		"settings_pc_ambient_line", "settings_pc_floor_line", "settings_pc_vocative_line",
 		"settings_pc_pmbrief_line", "settings_pc_referendum_line",
-		"settings_pc_inspect_line", "settings_pc_locked_note", "settings_pc_hint",
+		"settings_pc_inspect_line", "settings_pc_locked_note", "settings_pc_hint", "settings_pc_notice",
 	} {
 		if !strings.Contains(pcText, staffMarker(want)) {
 			t.Fatalf("pc screen missing %s:\n%s", want, pcText)

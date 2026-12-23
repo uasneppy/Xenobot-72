@@ -174,7 +174,7 @@ func showsUpBanter(ctx, root context.Context, client *redis.Client, job *chatJob
 	switch {
 	case err == nil:
 		showsUpCount(&showsUpBanterSentCount, "banter", "sent")
-		showsUpBanterRecord(ctx, client, job.chatID, job.threadID, item, sent)
+		showsUpBanterRecord(ctx, client, job.chatID, job.threadID, job.messageID, item, sent)
 		return true
 	case root.Err() != nil:
 		chatShedCount.Add(1)
@@ -411,7 +411,7 @@ func showsUpBanterSendChimeMedia(ctx context.Context, client *redis.Client, bot 
 	sent, err := showsUpBanterSendItem(ctx, bot, chatID, threadID, replyToMsgID, true, item)
 	if err == nil {
 		showsUpCount(&showsUpBanterSentCount, "banter", "sent")
-		showsUpBanterRecord(ctx, client, chatID, threadID, item, sent)
+		showsUpBanterRecord(ctx, client, chatID, threadID, replyToMsgID, item, sent)
 		return true
 	}
 	if ctx.Err() != nil {
@@ -474,7 +474,7 @@ func showsUpBanterHistoryLabel(item models.ChatPresenceMedia) string {
 
 // showsUpBanterRecord books a sent item: the day count, the last item, and the sent message among
 // the feature's own and the topic's rolling transcript so a reply to it keeps context. Best effort.
-func showsUpBanterRecord(ctx context.Context, client *redis.Client, chatID, threadID int64, item models.ChatPresenceMedia, sent *gotgbot.Message) {
+func showsUpBanterRecord(ctx context.Context, client *redis.Client, chatID, threadID, replyToMsgID int64, item models.ChatPresenceMedia, sent *gotgbot.Message) {
 	record, cancel := showsUpRecordContext(ctx)
 	defer cancel()
 	day := chimeDayOf(record, chatID)
@@ -491,6 +491,7 @@ func showsUpBanterRecord(ctx context.Context, client *redis.Client, chatID, thre
 	if err := chatRecordBotTurn(client, chatID, threadID, chatHistoryEntry{
 		Text:      showsUpBanterHistoryLabel(item),
 		MessageID: sent.MessageId,
+		ReplyTo:   replyToMsgID,
 		At:        time.Now().Unix(),
 	}); err != nil {
 		log.WithField("chat_id", chatID).Debugf("[Chat] the answer in kind could not be remembered: %s", chatRedisErrClass(err))

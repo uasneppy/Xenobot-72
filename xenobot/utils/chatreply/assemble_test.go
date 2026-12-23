@@ -18,8 +18,8 @@ func TestAssemble(t *testing.T) {
 		Trust:   chatprompt.TrustTrusted,
 		Summary: "SUMMARY", Lore: []string{"LORE"},
 		MemoryNotes: []string{"NOTE"}, RecallChunks: []chatprompt.Recalled{{Text: "RECALL"}}, KnowledgeChunks: []string{"KNOWLEDGE"},
-		Ambient: []chatprompt.Turn{{Name: "A", Text: "AMBIENT"}}, History: []chatprompt.Turn{{Bot: true, Text: "HISTORY"}},
-		Quoted: &chatprompt.Turn{Name: "B", Text: "QUOTED"}, Message: chatprompt.Turn{Name: "C", Text: "MESSAGE"},
+		History: []chatprompt.Turn{{Name: "A", Text: "ROOM"}, {Bot: true, Text: "HISTORY"}},
+		Quoted:  &chatprompt.Turn{Name: "B", Text: "QUOTED"}, Message: chatprompt.Turn{Name: "C", Text: "MESSAGE"},
 		ActiveFloor: true, MediaNotes: []string{"FRAME"},
 		Now: time.Date(2026, 12, 1, 21, 40, 0, 0, time.UTC),
 	}
@@ -39,7 +39,7 @@ func TestAssemble(t *testing.T) {
 	if clock := chatprompt.ClockLine(c.Now); clock == "" || strings.Contains(p.Dynamic+p.Background, "21:40") {
 		t.Errorf("the time is in a cached part:\n%s\n%s", p.Dynamic, p.Background)
 	}
-	order := []string{chatprompt.ClockLine(c.Now), "RECALL", "KNOWLEDGE", "NOTE", "AMBIENT", "HISTORY", "QUOTED", "MESSAGE", "FRAME",
+	order := []string{chatprompt.ClockLine(c.Now), "RECALL", "KNOWLEDGE", "NOTE", "ROOM", "HISTORY", "QUOTED", "MESSAGE", "FRAME",
 		chatprompt.PersonaReminder("uk"), chatprompt.ReplyNote, chatprompt.ActiveFloorNote,
 		chatprompt.ReplyLanguagePrefix + "Ukrainian"}
 	at := 0

@@ -160,7 +160,7 @@ func TestChatBuildRequestVoice(t *testing.T) {
 	})
 	job := chatJob{chatID: chatID, chatTitle: "Lab", userID: 7, messageID: 99, turn: chatprompt.Turn{Name: "Ann", Text: "hello bot"}, provider: chatconv.ProviderAnthropic}
 
-	base := chatBuildRequest(ctx, job, "xeno_bot", nil, nil, chatDownloadedMedia{})
+	base := chatBuildRequest(ctx, job, "xeno_bot", nil, chatDownloadedMedia{})
 	for _, marker := range []string{"Tone for this group", "Notes from this group's admins", "Group style:"} {
 		if strings.Contains(base.Dynamic, marker) {
 			t.Fatalf("a group with nothing set got %q in its dynamic block:\n%s", marker, base.Dynamic)
@@ -181,7 +181,7 @@ func TestChatBuildRequestVoice(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	req := chatBuildRequest(ctx, job, "xeno_bot", nil, nil, chatDownloadedMedia{})
+	req := chatBuildRequest(ctx, job, "xeno_bot", nil, chatDownloadedMedia{})
 	if req.Static != base.Static || req.User != base.User {
 		t.Error("tone, card and style must change the dynamic block only: the static text is cached and the user text is the conversation")
 	}
@@ -211,7 +211,7 @@ func TestChatBuildRequestVoice(t *testing.T) {
 	chatSwap(t, &chatSettingsLookup, func(context.Context, int64) (chatconv.Settings, error) {
 		return chatconv.Settings{Enabled: true, LogEnabled: false, Provider: chatconv.ProviderAnthropic}, nil
 	})
-	noLog := chatBuildRequest(ctx, job, "xeno_bot", nil, nil, chatDownloadedMedia{})
+	noLog := chatBuildRequest(ctx, job, "xeno_bot", nil, chatDownloadedMedia{})
 	if strings.Contains(noLog.Dynamic, "Group style:") || !strings.Contains(noLog.Dynamic, chatprompt.ToneLine(presence.ToneWarm)) {
 		t.Errorf("with the log off the style goes and the tone stays:\n%s", noLog.Dynamic)
 	}

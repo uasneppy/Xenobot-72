@@ -396,7 +396,7 @@ func chatJoinParts(parts []chatJob) chatJob {
 	if len(parts) == 1 {
 		return job
 	}
-	job.quoted, job.quotedMessageID, job.quotedFromBot = nil, 0, false
+	job.quoted, job.quotedMessageID, job.quotedUserID, job.quotedFromBot = nil, 0, 0, false
 	job.media, job.joinedIDs = nil, nil
 	job.hasText, job.audioSeen, job.activeFloor = false, 0, true
 	job.banterKind, job.banterEmoji = "", ""
@@ -417,7 +417,7 @@ func chatJoinParts(parts []chatJob) chatJob {
 		job.activeFloor = job.activeFloor && part.activeFloor
 		job.cooldownTries = max(job.cooldownTries, part.cooldownTries)
 		if job.quotedMessageID == 0 && job.quoted == nil {
-			job.quoted, job.quotedMessageID, job.quotedFromBot = part.quoted, part.quotedMessageID, part.quotedFromBot
+			job.quoted, job.quotedMessageID, job.quotedUserID, job.quotedFromBot = part.quoted, part.quotedMessageID, part.quotedUserID, part.quotedFromBot
 		}
 		if len(job.media) == 0 {
 			job.media = part.media

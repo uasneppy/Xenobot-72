@@ -215,7 +215,7 @@ func TestRecallRequestIsMinimal(t *testing.T) {
 		if len(job.recallChunks) == 0 || len(job.kbChunks) == 0 {
 			t.Fatalf("%s: recall %v kb %v, want both filled", tc.name, job.recallChunks, job.kbChunks)
 		}
-		req := chatBuildRequest(ctx, job, "xeno_bot", nil, nil, chatDownloadedMedia{})
+		req := chatBuildRequest(ctx, job, "xeno_bot", nil, chatDownloadedMedia{})
 		forbidden := []string{
 			strconv.FormatInt(alice.Id, 10), strconv.FormatInt(bob.Id, 10), strconv.FormatInt(env.chatID, 10),
 			"alice_handle_rc", "bob_handle_rc", "SENTINEL-RC-TITLE", "991001",

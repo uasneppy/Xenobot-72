@@ -178,7 +178,7 @@ func TestLorebookAbsentChangesNothing(t *testing.T) {
 		msg := env.mention(alice, "hello there")
 
 		jobBaseline := chatJobOf(env.bot, msg, alice.Id, "anthropic")
-		reqBaseline := chatBuildRequest(context.Background(), jobBaseline, env.bot.Username, nil, nil, chatDownloadedMedia{})
+		reqBaseline := chatBuildRequest(context.Background(), jobBaseline, env.bot.Username, nil, chatDownloadedMedia{})
 
 		env.deliver(msg)
 		calls := env.provider.calls()

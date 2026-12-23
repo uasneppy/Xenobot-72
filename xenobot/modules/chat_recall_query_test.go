@@ -225,7 +225,7 @@ func TestRecallOffChangesNothing(t *testing.T) {
 		if fill {
 			chatFillRecallForJob(ctx, env.rc, &job, nil, nil)
 		}
-		return chatBuildRequest(ctx, job, "xeno_bot", nil, nil, chatDownloadedMedia{})
+		return chatBuildRequest(ctx, job, "xeno_bot", nil, chatDownloadedMedia{})
 	}
 
 	off := build(true)
