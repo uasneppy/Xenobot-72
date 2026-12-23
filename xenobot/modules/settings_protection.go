@@ -22,7 +22,7 @@ const (
 	settingsPageProtection = "gd"
 
 	settingsActProtSet    = "ra" // ask for the recommended set
-	settingsActProtSetYes = "ry" // its Yes, with the card's expiry e
+	settingsActProtSetYes = "ry" // its Yes, with the card's expiry e and the items it listed, one bit each, v
 
 	// settingsProtStartPrefix starts the /start payload that opens this page: protect_<chat id>.
 	settingsProtStartPrefix = "protect_"
@@ -50,8 +50,8 @@ func init() {
 				Validate: func(f map[string]string) bool { return f["c"] != "" },
 			},
 			settingsActProtSetYes: {
-				Right: settingsRightRestrictBotRestrict, Run: settingsProtSetYes, Fields: []string{"e"},
-				Validate: func(f map[string]string) bool { return f["c"] != "" && settingsCardExpiryField(f) },
+				Right: settingsRightRestrictBotRestrict, Run: settingsProtSetYes, Fields: []string{"e", "v"},
+				Validate: func(f map[string]string) bool { return f["c"] != "" && settingsCardYesFields("v")(f) },
 			},
 		},
 	})
@@ -209,34 +209,46 @@ func settingsProtSetAsk(p *settingsPress) *settingsScreen {
 	if len(off) == 0 {
 		return nil
 	}
-	screen := renderSettingsProtectionCard(p.view(), s, off)
+	screen := renderSettingsProtectionCard(p.view(), s)
 	return &screen
 }
 
-func renderSettingsProtectionCard(v settingsView, s protectionState, off []protectionSetItem) settingsScreen {
+func renderSettingsProtectionCard(v settingsView, s protectionState) settingsScreen {
 	body := []string{settingsText(v.Tr, "settings_prot_set_ask")}
-	for _, item := range off {
-		body = append(body, "• "+item.Line(v.Tr, s))
+	listed := 0
+	for i, item := range protectionSet {
+		if item.Off(s) {
+			body = append(body, "• "+item.Line(v.Tr, s))
+			listed |= 1 << i
+		}
 	}
 	body = append(body, "", settingsText(v.Tr, "settings_prot_set_keep"))
 	k := newSettingsKeyboard(v)
-	settingsCardRows(k, map[string]string{"a": settingsActProtSetYes}, settingsPageProtection)
+	settingsCardRows(k, map[string]string{"a": settingsActProtSetYes, "v": strconv.Itoa(listed)}, settingsPageProtection)
 	return k.screen(settingsCompose(v, "settings_page_protection", body, "", false))
 }
 
-// settingsProtSetYes turns on what is still off, item by item, and says by name what came of it.
+// settingsProtSetYes turns on what the card listed and is still off, item by item, and says by name what
+// came of it. What another admin turned off after the card was drawn stays off.
 func settingsProtSetYes(p *settingsPress) *settingsScreen {
 	page := settingsPages[settingsPageProtection]
 	if expired, _ := settingsCardExpired(p.fields); expired {
 		p.openPage(page, settingsNoticeWarn(settingsText(p.tr, "settings_card_expired")))
 		return nil
 	}
-	_, off := settingsProtSetRead(p)
+	s, off := settingsProtSetRead(p)
 	if len(off) == 0 {
 		return nil
 	}
 	p.answer("", false)
-	done, failed := protectionTurnOn(p.b, p.group, p.query.From.Id, off)
+	listed, _ := settingsCardNumber(p.fields["v"])
+	var items []protectionSetItem
+	for i, item := range protectionSet {
+		if listed>>i&1 == 1 && item.Off(s) {
+			items = append(items, item)
+		}
+	}
+	done, failed := protectionTurnOn(p.b, p.group, p.query.From.Id, items)
 	p.openPage(page, settingsProtSetNotice(p.tr, done, failed))
 	return nil
 }

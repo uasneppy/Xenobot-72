@@ -2291,10 +2291,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   group and in its log channel, through the deletion pacer; no answer is one ❔ line). Missing rights come from `botRightFeatures`; a
   missing `botRightInvite` is shown here and never alarmed (`botAlarmRights`). Hints about Telegram's own switches come from the press's
   `getChat` (`settingsPress.full`). It names no Staff Group and no log channel. **Turn on the recommended set** (`ra`, its Yes `ry` with
-  `e`, `settingsRightRestrictBotRestrict` both times) turns on what a fresh read finds off of `protectionSet`, each item through its
-  setting's apply function, going on after a failure; never the AI filter. `/start protect_<chat id>` opens the page; the text after the
-  bot was added (`botJoinedText`) and the last set-up step lead there. A new protection needs a part here. `TestSettingsProtection*`,
-  `TestSettingsAuthorityProtectionSet`, `TestProtectionSetEndToEnd`, `TestProtectionStartDeepLink`, `TestAddedToGroupLeadsToProtection`.
+  `e` and `v`, one bit per listed item of `protectionSet`; `settingsRightRestrictBotRestrict` both times) turns on what the card listed and
+  a fresh read still finds off, each item through its setting's apply function, going on after a failure; never the AI filter.
+  `/start protect_<chat id>` opens the page; the text after the bot was added (`botJoinedText`) and the last set-up step lead there. A
+  new protection needs a part here. `TestSettingsProtection*`, `TestSettingsAuthorityProtectionSet`, `TestProtectionSetEndToEnd`,
+  `TestProtectionStartDeepLink`, `TestAddedToGroupLeadsToProtection`.
 - The AI spam page (`settings_aispam.go`, page `sp`, `OffMain`, `PrivateOnly`, Phases 52 and 53) opens
   from a full-width row of the Switches page and backs to it (a group menu draws `settings_as_group_note`). Its one action
   is the review list, `ak` (below). `m` Mode is `st` only, `v` `0` Off, `1` Practice, `2` On (the right of `/aispam`; Practice without a log channel with

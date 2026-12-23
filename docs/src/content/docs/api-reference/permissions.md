@@ -425,6 +425,8 @@ mirrors, and a control the presser lacks the right for is still drawn and its pr
 
 | Control | Right needed | Mirrors |
 |---------|--------------|---------|
+| Protection: open the page (private menu only) | Admin (and the owner gate below) | no command |
+| Protection: Turn on the recommended set | Creator, or an admin who can restrict members, and the bot an admin who can restrict members (judged at the ask and again at the Yes) | no command |
 | Captcha on/off | Admin, and the bot an admin | `/captcha` |
 | Captcha mode, time limit and failure action | Admin | `/captchamode`, `/captchatime`, `/captchaaction` |
 | Antiflood limit, action and delete switch | Admin, and the bot an admin | `/setflood`, `/setfloodmode`, `/delflood` |

@@ -119,6 +119,11 @@ func (e *protectionEnv) stored() protectionState {
 	return s
 }
 
+// protectionYes are the fields of the Yes of a card that listed the whole set.
+func protectionYes() []string {
+	return []string{"a", settingsActProtSetYes, "e", settingsCardExpiry(time.Now()), "v", fmt.Sprint(1<<len(protectionSet) - 1)}
+}
+
 // tap presses, in the owner's private menu, the drawn button that carries the marker.
 func (e *protectionEnv) tap(key string) (string, [][]gotgbot.InlineKeyboardButton) {
 	e.t.Helper()
@@ -581,7 +586,7 @@ func TestSettingsProtectionStaffGroup(t *testing.T) {
 			for _, fields := range [][]string{
 				{"a", settingsActOpen, "p", settingsPageProtection},
 				{"a", settingsActProtSet},
-				{"a", settingsActProtSetYes, "e", settingsCardExpiry(time.Now())},
+				protectionYes(),
 			} {
 				e.press(fields...)
 				settingsNCWantAlert(t, e.settingsEnv, "common_callback_invalid_request")
@@ -654,7 +659,7 @@ func TestSettingsProtectionFitsEveryLocale(t *testing.T) {
 		for name, screen := range map[string]settingsScreen{
 			"worst page": renderSettingsProtection(view, protectionWorstFacts(false), notice),
 			"calm page":  renderSettingsProtection(view, settingsProtFacts{State: protectionWorstFacts(true).State}, ""),
-			"card":       renderSettingsProtectionCard(view, protectionWorstFacts(false).State, protectionSetOff(protectionWorstFacts(false).State)),
+			"card":       renderSettingsProtectionCard(view, protectionWorstFacts(false).State),
 			"result":     renderSettingsProtection(view, protectionWorstFacts(false), settingsProtSetNotice(tr, protectionSet, protectionSet)),
 		} {
 			settingsProtWantFit(t, code+" "+name, screen)
@@ -814,6 +819,35 @@ func TestSettingsProtectionSet(t *testing.T) {
 		}
 	})
 
+	t.Run("Yes turns on only what the card listed", func(t *testing.T) {
+		e := newProtectionEnv(t)
+		e.must(antiflood.SetFlood(e.chat.Id, 5), filteropts.SetCatchDisguised(bg, e.chat.Id, true, 1),
+			e.newcomerRules(func(s *newcomers.Settings) {
+				s.NoLinks, s.NoForwards, s.RepeatAction = true, true, newcomers.RepeatDelete
+			}))
+		e.press("a", settingsActProtSet)
+		card, keyboard := e.page()
+		if want := []string{captchaLine("settings_opt_math", "settings_opt_kick")}; !slices.Equal(cardLines(card), want) {
+			t.Fatalf("the card lists %q, want %q", cardLines(card), want)
+		}
+		yes, _ := settingsButtonByMarker(keyboard, "settings_btn_yes")
+		e.must(antiflood.SetFlood(e.chat.Id, 0)) // another admin does not want it
+		text, _ := e.tap("settings_btn_yes")
+		if s := e.stored(); !s.Captcha.Enabled || s.Flood.Limit != 0 {
+			t.Errorf("captcha %+v, antiflood %+v: want the captcha on and antiflood left off", s.Captcha, s.Flood)
+		}
+		if want := done(staffMarker("settings_page_captcha")); !strings.HasSuffix(text, want) {
+			t.Errorf("the page does not end with %q:\n%s", want, text)
+		}
+
+		// The same Yes once more: nothing it stands for is off, and yet not everything is on.
+		e.pressRaw(settingsPrivateChat(e.owner), e.owner, settingsProtMsgID, yes.CallbackData)
+		text, _ = e.page()
+		if s := e.stored(); s.Flood.Limit != 0 || strings.Contains(text, staffMarker("settings_prot_set_none")) {
+			t.Errorf("antiflood %+v, page:\n%s", s.Flood, text)
+		}
+	})
+
 	t.Run("a limit set since the state was read stands", func(t *testing.T) {
 		e := newProtectionEnv(t)
 		off := protectionSetOff(e.stored())
@@ -879,7 +913,7 @@ func TestSettingsProtectionSet(t *testing.T) {
 			e.newcomerRules(func(s *newcomers.Settings) {
 				s.NoLinks, s.NoForwards, s.RepeatAction = true, true, newcomers.RepeatDelete
 			}))
-		for _, fields := range [][]string{{"a", settingsActProtSet}, {"a", settingsActProtSetYes, "e", settingsCardExpiry(time.Now())}} {
+		for _, fields := range [][]string{{"a", settingsActProtSet}, protectionYes()} {
 			e.press(fields...)
 			if text, _ := e.page(); !strings.Contains(text, staffMarker("settings_prot_set_none")) {
 				t.Errorf("%v: page = %q", fields, text)
@@ -889,7 +923,6 @@ func TestSettingsProtectionSet(t *testing.T) {
 }
 
 func TestSettingsAuthorityProtectionSet(t *testing.T) {
-	yes := func() []string { return []string{"a", settingsActProtSetYes, "e", settingsCardExpiry(time.Now())} }
 	untouched := func(t *testing.T, e *protectionEnv) {
 		t.Helper()
 		if n := protectionCount(e.stored()); n != 0 {
@@ -904,7 +937,7 @@ func TestSettingsAuthorityProtectionSet(t *testing.T) {
 		if text, _ := e.lastEdit(e.admin.Id, settingsProtMsgID); !strings.Contains(text, staffMarker("settings_prot_ai")) {
 			t.Errorf("page = %q", text)
 		}
-		for _, fields := range [][]string{{"a", settingsActProtSet}, yes()} {
+		for _, fields := range [][]string{{"a", settingsActProtSet}, protectionYes()} {
 			e.pressBy(e.admin, fields...)
 			settingsNCWantAlert(t, e.settingsEnv, "settings_no_restrict")
 		}
@@ -913,7 +946,7 @@ func TestSettingsAuthorityProtectionSet(t *testing.T) {
 	t.Run("an admin with the right may", func(t *testing.T) {
 		e := newProtectionEnv(t)
 		e.fake.setMember(e.chat.Id, e.admin.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusAdministrator, CanRestrictMembers: true})
-		e.pressBy(e.admin, yes()...)
+		e.pressBy(e.admin, protectionYes()...)
 		if s := e.stored(); !s.Captcha.Enabled {
 			t.Errorf("stored = %+v", s)
 		}
@@ -923,14 +956,14 @@ func TestSettingsAuthorityProtectionSet(t *testing.T) {
 		e.fake.setMember(e.chat.Id, e.admin.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusAdministrator, CanRestrictMembers: true})
 		e.pressBy(e.admin, "a", settingsActProtSet)
 		e.fake.setMember(e.chat.Id, e.admin.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusMember})
-		e.pressBy(e.admin, yes()...)
+		e.pressBy(e.admin, protectionYes()...)
 		settingsNCWantAlert(t, e.settingsEnv, "settings_not_admin")
 		untouched(t, e)
 	})
 	t.Run("the owner let no admin in", func(t *testing.T) {
 		e := newProtectionEnv(t)
 		e.setAdminsAllowed(e.chat.Id, false)
-		e.pressBy(e.admin, yes()...)
+		e.pressBy(e.admin, protectionYes()...)
 		settingsNCWantAlert(t, e.settingsEnv, "settings_gate_owner_only")
 		untouched(t, e)
 	})
@@ -939,7 +972,7 @@ func TestSettingsAuthorityProtectionSet(t *testing.T) {
 		e.fake.setBotRole(e.chat.Id, staffRoleAdminNoRestrict)
 		e.fake.setBotMember(e.chat.Id, lockdownBotAdminJSON(false, true, true))
 		cache.InvalidateAdminCache(e.chat.Id)
-		e.press(yes()...)
+		e.press(protectionYes()...)
 		text, _ := e.page()
 		if !strings.Contains(text, settingsNoticeWarnIcon+staffMarker("chat_status_bot_restrict_error")) || !strings.Contains(text, staffMarker("settings_prot_ai")) {
 			t.Errorf("page = %q, want the page with the refusal", text)
@@ -955,11 +988,14 @@ func TestSettingsProtectionForged(t *testing.T) {
 	for name, fields := range map[string][]string{
 		"an ask with an extra key":            {"a", settingsActProtSet, "v", "1"},
 		"an ask with an expiry":               {"a", settingsActProtSet, "e", expiry},
-		"a Yes without an expiry":             {"a", settingsActProtSetYes},
-		"a Yes with a signed expiry":          {"a", settingsActProtSetYes, "e", "+" + expiry},
-		"a Yes with an empty expiry":          {"a", settingsActProtSetYes, "e", ""},
-		"a Yes with words":                    {"a", settingsActProtSetYes, "e", "soon"},
-		"a Yes with an extra key":             {"a", settingsActProtSetYes, "e", expiry, "t", "x"},
+		"a Yes without an expiry":             {"a", settingsActProtSetYes, "v", "63"},
+		"a Yes with a signed expiry":          {"a", settingsActProtSetYes, "v", "63", "e", "+" + expiry},
+		"a Yes with an empty expiry":          {"a", settingsActProtSetYes, "v", "63", "e", ""},
+		"a Yes with words":                    {"a", settingsActProtSetYes, "v", "63", "e", "soon"},
+		"a Yes with an extra key":             append(protectionYes(), "t", "x"),
+		"a Yes without its items":             {"a", settingsActProtSetYes, "e", expiry},
+		"a Yes for no items":                  {"a", settingsActProtSetYes, "e", expiry, "v", "0"},
+		"a Yes with signed items":             {"a", settingsActProtSetYes, "e", expiry, "v", "-1"},
 		"a toggle on a page with no switches": {"a", settingsActToggle, "p", settingsPageProtection, "t", "a", "v", "1"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -971,7 +1007,7 @@ func TestSettingsProtectionForged(t *testing.T) {
 		msgID := e.openMenu(e.owner)
 		members = len(e.fake.callsFor("getChatMember"))
 		for _, fields := range []map[string]string{
-			{"a": settingsActProtSet, "u": fmt.Sprint(e.owner.Id)}, {"a": settingsActProtSetYes, "e": expiry, "u": fmt.Sprint(e.owner.Id)},
+			{"a": settingsActProtSet, "u": fmt.Sprint(e.owner.Id)}, {"a": settingsActProtSetYes, "e": expiry, "v": "63", "u": fmt.Sprint(e.owner.Id)},
 		} {
 			e.pressRaw(e.chat, e.owner, msgID, encodeCallbackData(settingsCallbackNamespace, fields))
 			settingsNCWantAlert(t, e.settingsEnv, "common_callback_invalid_request")
