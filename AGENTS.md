@@ -384,8 +384,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   items with one `deleteMessages`; a later item of the same sender is deleted by the collector and marked moderated. Without
   Redis, on a Redis error or when the bulk call fails, the one judged message is deleted as before. Sites that mark or
   forget the judged message (all of these) do the same for the other items
-  (`modRemoveModerated`). A record of a deletion alone is written only for `first`, the album's first confirmed delete (the
-  forward blocklist also latches per message or album, so another forward in the window has its own). `/report` keeps the
+  (`modRemoveModerated`). A record of a deletion alone, and the AI spam notice, come only for `first`, the album's first confirmed
+  delete, because Telegram skips an album that is gone without a word (`TestAISpamNoticeOfATakenAlbum`; the forward blocklist also latches per message or album, so another forward in the window has its own). `/report` keeps the
   album 48 h for the card's Delete, when the report arrives within the album's 10 minute life. Limits: an earlier album of a flood burst is found for 10 minutes only; a late item is
   still seen by later watchers, and one holding a blocked word after a lock or AI removal can still punish once. A late item
   the collector deleted is not deleted again by a later site in that update (`albumTaken`). Editing an album item more than 10
@@ -415,7 +415,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   first, so no path and no recovered panic returns `nil` or ends an update: the raid flood counter, the users tracker, later
   groups and the blacklist watcher still see the message (a forward that a blacklist word also matches is punished once,
   see the edited messages bullet). It marks the update (`markUpdateModerated`) before it deletes, starts no goroutine, writes only
-  that punishment claim, the album state (albums bullet) and the forgetting of what it deleted to Redis and adds no shutdown drain. The order is cheapest first, each step
+  that punishment claim, the album state (albums bullet), the mark and the forgetting of what it deletes to Redis and adds no shutdown drain. The order is cheapest first, each step
   returning before the next: the chat type (group or supergroup); `forwardBlockSourceOf` (pure: the chat ID of a `channel`
   origin's `Chat`, or of a `chat` origin's `SenderChat` when that is a message an anonymous administrator of a group posted,
   only for type channel, supergroup or group with a negative ID; a `user` or `hidden_user` origin has no chat and stops here,
@@ -794,8 +794,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `chatRecordExchangeThread` leaves out the line of a member forgotten after they wrote it, so every member line it gets
   carries `UserID` and `At` (`TestForgetMeTranscripts`).
   `modForgetDeleted` knows a sender from the replied message or the message log (`chatForgetModerated` returns whom the log
-  names), so after a purge the clean-up button may still count a message of anybody else; a message a rate limit or an outage
-  kept in the group stays in the list for that button (`TestDeletingCommandsForget`).
+  names), so after a purge the clean-up button may still count a message of anybody else; a message Telegram kept in the
+  group stays in the list for that button and in what the AI keeps (`TestDeletingCommandsForget`, `TestDeletedByAnAdmin`).
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via
@@ -970,11 +970,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     at once, so the text reaches the provider only after `processAISpam` settled the hold: `Release` on a keep verdict or a failed check (nothing is
     deleted), `Drop` (deferred, a no-op after a release) on a delete verdict, a shutdown cut-off or a panic. The offer runs once, on the AI spam worker
     that released it, claims its cooldowns and queue slot only then (`chatMemoryOfferRoom`), and nobody blocks: no goroutine, drain, handler group or
-    new Redis key. Both removals also still write `xenobot:chat:{<chat>}:mod:<msg>` (`chatMarkModerated`, 1 h), which an ambient task re-reads in
+    new Redis key. Every deletion on purpose also writes `xenobot:chat:{<chat>}:mod:<msg>` first (`chatMarkModerated`, 1 h), which an ambient task re-reads in
     `chatMemoryAdmit` and `chatMemoryWritable` (`chatIsModerated`, fail closed) as a second line. Stated limits: the room note of a message AI spam
     judges comes one provider round trip later; a message the filter judges is never captured when the check is cut off; the hold is in process, so a
     removal decided on another replica is covered only by the marker; a message the bot deletes later (a self-destruct, an edit
-    after the grace, a flood burst's earlier messages) stops only a capture not written yet (`chatForgetModerated`'s tombstone), and the addressed writer (`chatIsModerated` is read only for ambient captures, IN-07) is not covered. `TestModerationWatchersMarkTheUpdate`, `TestRoomMemorySkipsModeratedMessages`, `TestAsyncModerationWritesTheMarker`, `TestModerationHold`, `TestRoomMemoryWaitsForTheAISpamVerdict` and `TestRoomMemorySkipsMessagesTheRequirementsMayDelete` hold it. The Message log follows the same rule, and with it the topic summary, recall, lore and picture lanes that read it (review B14): `chatLogWatch` (group 14) returns on `updateRemovedByModeration` before any write, for a new message and for an edit, so a message a blacklist, a lock or antiflood (the message that crossed the limit) marked is never logged; the requirements watcher's job hand-off marks with `markUpdateModerationPending` (every `updateModerated` reader sees it as before, a later `markUpdateModerated` decides it), so the log still records that message, because most such jobs only look the member up and delete nothing; the three late removals (`processAISpam` on a delete verdict, `memberReqDeleteMessage`, the blacklist deleting an edited message) call `chatForgetModerated` after their delete call, which writes the `/aiforget` tombstone `aiforgot:<msg>` (so a summary or embed run already holding the line drops it and a redelivery is not logged), deletes the log entry and the transcript lines and, for a message that was logged or may have been, the topic summaries that had read it (`topicsummary.DeleteReached`) and the recall chunks that carry it (`recall.DeleteByMessages`); since Phase 58 whatever else the bot deletes on purpose goes the same way (the clean-up bullet under Subsystem traps); it does nothing without a provider or Redis, or with conversations and the Message log known off, and adds no goroutine, drain, handler group or Redis key family. Not covered: a message deleted by hand, and the pre-edit line of a message whose edit a lock removed. `TestChatLogSkipsModeratedMessages` and `TestLateModerationRemovalClearsLogAndRecall` hold it. `chatMemoryAcceptNotes` also drops a note with
+    after the grace) stops only a capture not written yet (`chatForgetModerated`'s tombstone), and the addressed writer (`chatIsModerated` is read only for ambient captures, IN-07) is not covered. `TestModerationWatchersMarkTheUpdate`, `TestRoomMemorySkipsModeratedMessages`, `TestAsyncModerationWritesTheMarker`, `TestModerationHold`, `TestRoomMemoryWaitsForTheAISpamVerdict` and `TestRoomMemorySkipsMessagesTheRequirementsMayDelete` hold it. The Message log follows the same rule, and with it the topic summary, recall, lore and picture lanes that read it (review B14): `chatLogWatch` (group 14) returns on `updateRemovedByModeration` before any write, for a new message and for an edit, so a message a blacklist, a lock or antiflood (the message that crossed the limit) marked is never logged; the requirements watcher's job hand-off marks with `markUpdateModerationPending` (every `updateModerated` reader sees it as before, a later `markUpdateModerated` decides it), so the log still records that message, because most such jobs only look the member up and delete nothing; the three late removals (`processAISpam` on a delete verdict, `memberReqDeleteMessage`, the blacklist deleting an edited message) call `chatForgetModerated` once the message is gone, which writes the `/aiforget` tombstone `aiforgot:<msg>` (so a summary or embed run already holding the line drops it and a redelivery is not logged), deletes the log entry and the transcript lines and, for a message that was logged or may have been, the topic summaries that had read it (`topicsummary.DeleteReached`) and the recall chunks that carry it (`recall.DeleteByMessages`); since Phase 58 whatever else the bot deletes on purpose goes the same way (the clean-up bullet under Subsystem traps); it does nothing without a provider or Redis, or with conversations and the Message log known off, and adds no goroutine, drain, handler group or Redis key family. Not covered: a message deleted by hand, and the pre-edit line of a message whose edit a lock removed. `TestChatLogSkipsModeratedMessages` and `TestLateModerationRemovalClearsLogAndRecall` hold it. `chatMemoryAcceptNotes` also drops a note with
     a `http://`, `https://`, `www.`, `t.me/` or `tg://` marker in any letter case. Stated limits: a chime-in that posts and the ambient capture
     of the same message can both queue a job (the second finds the notes unchanged, one extra provider call); the owner's Memories notice
     (`settings_chat_memory_notice`) is not extended because the Conversations page is at its 3800-unit ceiling, so the disclosure of ambient
@@ -2324,7 +2324,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `h` Help improve the spam filter (`settingsRightOwner`, the press's own member record). All refuse a press from a group
   menu. The page shows the last 7 days from `modrecords.CountAISpam` (the filter's verdicts, practice included: found, right,
   wrong, not answered). While the filter is On it carries the Deletion page's right line. While the filter cannot run and is Off
-  the mode row is not drawn.
+  the mode row is not drawn. It promises questions about doubtful messages only while a log channel takes the automatic category
+  (else what to link), and names the operator's log when `MESSAGE_DUMP` is set (`TestSettingsAISpamLogLines`); that log gets
+  only what a verdict really deleted (`TestAISpamMirrorsOnlyWhatItDeleted`).
 - The Newcomers page (`settings_newcomers.go`, page `nc`, `OffMain`, `PrivateOnly`, Phase 54) opens from a row of page `m`
   and backs to it; `Hidden` in a Staff Group and when that cannot be read. `tg` controls `l f m n` (the four rules), `a`
   (AI only when risky: On is refused with an alert while `aispamConfigured()` is false) and `r` (reaction spam), and `st`
@@ -4703,7 +4705,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `ListForTarget`, `CountForTarget` and `ListForMember`. Times are stored in UTC.
 - Record upkeep (`moderation_upkeep.go`): records are kept 365 days. The hourly staff sweep, under its lock and context, deletes
   older ones (1,000 a batch, at most 20 batches a cycle) and calls `modFlushLogSummaries`, after the links and whatever happens to
-  them; no loop or drain of its own. `onMigrateMessage` moves every group's records to the new chat ID, in both directions.
+  them; no loop or drain of its own. `onMigrateMessage` moves every group's records to the new chat ID, in both directions, without
+  their message IDs, because the new chat numbers messages anew: **Spam** on such a doubt only marks (`TestAISpamDoubtOfAMovedGroup`).
   `/forgetme` leaves records alone and its three answers and `chat_help_msg` line say the moderation history is kept.
 - `recordModeration` (`moderation_record.go`) is called only after Telegram confirmed an action; it stores the row (2 s bound) and,
   unless `SkipLog`, posts to the log channel (`moderation_log.go`): rule and AI actions under `automated`, the rest under `admin`.
@@ -4736,7 +4739,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   language, `historyPageSize` (8) records a page. The size is fixed and is the largest whose worst case stays within 3800
   UTF-16 units of visible text in every language; a longer label or name cut needs it measured again. Its `hist|v1` buttons (`c`, `t`, `o`) are unauthenticated: a press counts only in the
   presser's own private chat and repeats the live admin check before any read. `/why` (and `/start why`) shows the sender's
-  own warn, mute, kick and ban rows of 30 days, then, in the room they leave, the newcomer, repeat and reaction rules' deletions and those of the AI filter and of marked texts (`whyDeleteSources`: the bot's own, without
+  own warn, mute, kick and ban rows of 30 days, then, in the room they leave, the deletions of the newcomer, repeat and reaction rules, of a blocked word or source, of the AI filter and of marked texts (`whyDeleteSources`: the bot's own, never locks, without
   the ones an admin called wrong; the AI ones without text or kind, with one line that sends to an admin, `TestWhyAIDeletions`), in private only: the newest `whyMaxRows` (20), with
   `why_more` when there are more, each naming its rule when `modLogRuleKeys` has the source (never staff or command rows). It names no admin, Staff Group, chat
   ID or other person, and a `staff` row has no reason.
@@ -4768,7 +4771,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   Repost has its own single winner: `chat_mod_evidence.repost` `''` → `offered` (Not spam) → `done`, by conditional
   update; only a Telegram error answer (4xx, 429 included) gives it back. `/spam` needs `requireLockdownAuthority(true)` and deletes through
   `aispamRemove`; with Help improve on it stores its text as evidence labelled `bad`. On media (no text, poll or rich
-  message) it marks and keeps the caption only when `spamRemembers`: a link or an `@name` in it, or a link button.
+  message) it marks and keeps the caption only when `spamRemembers`: a link or an `@name` in it, or a link button. A text it
+  did not remember is told once in the group (`TestSpamSaysWhatItDidNotRemember`).
 - Filters (Phase 57). **Marked texts:** a text marked `bad` goes also with the AI filter off, not configured, paused or in practice
   (then only reported), from members and channels, edits included. `markedTextTask` finds it in `spammarks.BadFingerprints`
   (cached, `spam_marks:<chat>` in `skipLocal`; every write of a mark drops it) and queues a `markOnly` check. Anything unknown
@@ -4779,7 +4783,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   only when true (`TestAISpamMessageState`) and, like the risky test, reads `lookalike.LooksDisguised`, which leaves out what ordinary
   writing has (`nº`, Hindi and Persian joiners, `SMSка`). **Outages** (`aispam_outage.go`, `xenobot:aispam:outage:*`): one notice from the first pause
   to the next check that works (one sent before the pause does not count, `aispamCheckWorked`), in the log channel (and one when it is
-  over), else in the group once in 24 h, never in practice. A
+  over), else in the group once in 24 h (`aispam_outage_group`, with no promise of an end), never in practice. A
   refused key (401, 402, or an error type that names the key or billing) pauses all text checks of the replica 5 minutes and sends
   `OWNER_ID` one message. Any other 403 can be about one message: it is an ordinary failure of its group, and one that pauses the
   group is told to `OWNER_ID` once per outage and once a day in all (`TestAISpamForbidden`). The raid check tells only the owner
@@ -4807,7 +4811,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   stored as source `aispam_doubt` with `practice` true, so no history, `/why` or count of actions has it, and asked about in the log
   channel with **Spam** (the `right` action: mark, then delete as the presser's) and **Fine** (`good`), once per item and
   `aispamDoubtsPerDay` (10) a day of the group's clock; without Redis nobody is asked, nor about a message another rule took
-  meanwhile (`aispamTaken`, `updateTakenFlag`). It never counts as a raid verdict (`TestAISpamDoubt*`). **No delete right** (`aispam_right.go`): `/aispam on` says so. A refused delete that a live read
+  meanwhile (`aispamTaken`, `updateTakenFlag`). It never counts as a raid verdict (`TestAISpamDoubt*`). **No delete right** (`aispam_right.go`): `/aispam` and `/aispam on` say so, or that checks are paused (`aispamRightLine`). A refused delete that a live read
   (`deletionReadBotRight`) confirms raises `bot_alarm_aispam` once in 24 h and pauses the group's checks on this replica in mode On
   (texts, and pictures for the picture switch; the raid checks go on), until `botRightsNews` or a look every `aispamRightEvery`
   (10 min) finds the right back (`TestAISpamWithoutTheDeleteRight`). **Trust this member** (the `trust` action) needs an overturned
@@ -4958,9 +4962,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   right, takes the IDs in one step (one winner), deletes them with their albums (`modDeleteMany`) and makes one record. What a
   rate limit or an outage left (or all, when nothing went) goes back and keeps the button; a list that cannot be read changes
   nothing. A card's Kick and Ban then delete the message (`reportRemove`) if presser and bot may delete.
-  Whatever the bot deletes on purpose leaves the AI's memory through `chatForgetModerated(chat, ids...)`, bounded and best
-  effort (a flood is punished first); a new deleting command or rule calls it (`modForgetDeleted` for an admin's command, which also
-  drops the messages from the last 50 of the senders it knows). The Commands and service message rules do not. Tests:
+  Whatever the bot deletes on purpose is marked as taken before the delete (`chatMarkModerated`, in `modRemove`,
+  `modDeleteMany`, `modDeleteForAdmin`, the purge and, for a late edit, `deletionAct`: nobody is asked about it, whatever
+  Telegram answers) and leaves the AI's memory only once it is gone, deleted or "not found" (`modRemoval.gone`; not when it is
+  too old, nor at a 429 or a 5xx), through `chatForgetModerated(chat, ids...)`, bounded and best effort (a flood is punished
+  first). A new deleting command or rule goes through one of these (`modDeleteForAdmin` also drops the message from its
+  sender's last 50). The Commands and service message rules do not. Tests: `TestDeletedByAnAdmin`,
+  `TestAISpamDoubtOfAFloodBurst`, `TestAISpamDoubtOfALateEdit`, `TestRuleKeepsWhatItCouldNotDelete`,
   `TestLastMessagesRemembered`, `TestBanThenCleanUp`, `TestBanReplyWipeButton`, `TestWipePress*`,
   `TestReportCardBanRemovesTheMessage`, `TestForgetModeratedMessages`, `TestDeleting*Forget`.
 - `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist, the AI spam filter, the repeat rule and
@@ -5026,7 +5034,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `postBotAlarmOnce`, once in 24 h per chat and kind (`xenobot:alarm:{<chat>}:<kind>`, silent without Redis): a lost admin role,
   delete or restrict right (`adminCacheAutoUpdate`; in a basic group the admin role alone) and, once a day, a captcha mute refused
   for a missing right. Both are sent through `raidPostAsync`, so `StopRaidPosts` covers them. A new automatic
-  feature that deletes or restricts needs a row in `botRightFeatures` (`TestBotRights*`, `TestBotRightFeatures`,
+  feature that deletes or restricts needs a row in `botRightFeatures` (not the warn limit: it is on in every group; `TestBotRights*`, `TestBotRightFeatures`,
   `TestCaptchaWithoutTheRightRaisesAnAlarm`). An automatic lockdown and a raid the bot cannot stop are told in the group itself
   when nobody else would hear of them (`TestLockdownGroupAlert`, `TestLockdownGroupReminders`, `TestRaidCannotLockWarnsTheGroup`).
 - Antiflood counters are in-process (per replica). For the count in a row (review B3) `checkFlood` notes the sender of every message of a chat with antiflood on (`noteFloodSender`, also for an administrator, an approved member, an anonymous admin and the linked channel, who are never counted), and a message from someone else drops the previous sender's run, so only the chat's latest sender has one. A counted message goes through `countFloodMessage`, which notes the sender and counts under the chat's lock (`floodChatLock`, 64 shared locks) as one step: the dispatcher handles a chat's updates at the same time, and with the two steps apart a member's fresh counter could be dropped by a message handled before theirs (a burst then passed the limit) or a sender who was no longer the latest kept one. Never call `updateFloodWithSettings` for a live message outside `countFloodMessage`, and never touch the latest-sender entry outside `noteFloodSender`/`countFloodMessage`. The chat's latest sender is stored in the same map under `floodChatKey` (user 0) as a `*floodControl`, so the 10-minute cleaner forgets it like a counter. The bot's own replies break no run (a bot receives no update for them). `TestAntifloodCountsMessagesInARow`, `TestAntifloodConcurrentSendersLeaveOneCounter` and `TestAntifloodWatcherCountsOnlyMessagesInARow` (`antiflood_in_a_row_test.go`) hold it. An album counts as one message: its first item is counted and the
@@ -5908,7 +5916,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   The AI spam site (plan 24-06, EVT-05, D-17 to D-23) is `postAISpamNotice(task)` in `aispam_notice.go`, called by `processAISpam`
   as the last step of its delete branch, after `aispamMirrorDeletion` and `raidAIRecordVerdict`, and only when
   `helpers.DeleteMessageWithErrorHandling` returned no error (a failed delete posts nothing; the keep and failure branches and
-  `aispamNotifyBreaker` are untouched). `checkAISpam` fills `aispamTask.user` (the effective user) and `aispamTask.threadID` (the
+  `aispamNotifyGroup` are untouched). `checkAISpam` fills `aispamTask.user` (the effective user) and `aispamTask.threadID` (the
   message's topic for a topic message, else 0). The site is the task's chat, the group's translator from `task.language`, no actor,
   no reply (the message is gone), `ThreadID` the topic, `bot:punish_auto`, `Automatic`, `Admit` the caps (`aispamNoticeAllow`, see
   Data) and both sends through `aispamNoticePaced` on `aispamContext()` (`SendDefault` around `helpers.SendMessageWithErrorHandling`
@@ -6185,7 +6193,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   delay can already be in the past and the confirmation would vanish at once), and the queue keeps the earlier time, so a
   shorter timer moves the 24 hour row up and a longer one changes nothing; a failed edit schedules nothing and the 24
   hour row stays; the antiflood action notice in `checkFlood`; the blacklist's mute, ban and kick notices (its warn action
-  goes through `warnThisUser` with `warnSourceAuto`); and the AI spam breaker's pause notice in `aispamNotifyBreaker`,
+  goes through `warnThisUser` with `warnSourceAuto`); and the AI spam breaker's pause notice in `aispamNotifyGroup`,
   which D-27 counts as an automatic punishment message because it is aispam's only group message (the owner can narrow it
   when confirming the phase). A delete verdict of aispam posts nothing in the group unless the group turned its AI spam notice
   on (Phase 24, off by default); the notice is then queued under `bot:punish_auto` through its site (`postAISpamNotice`). The
@@ -7189,7 +7197,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   (`xenobot/utils/lookalike`); only a text with a disguised word gets the stored words folded. A match must overlap a disguised word
   (letters of two of Latin, Cyrillic and Greek, an invisible character between letters, or a letter NFKC changes; accents are not one),
   so it then acts as a plain match of the stored word. A plain match always wins. `Fold(s).Text()` must stay stable (the base of Phase 53's
-  message fingerprint): a change to the table or the rules changes what a stored fingerprint means.
+  message fingerprint): a change to the table or the rules changes what a stored fingerprint means. So does what `moderationViewOf` reads:
+  a mark given before it read a new part does not match a message that has one, and must be given again.
   The filters (Phase 19) are written by `applyFilterAdd`, `applyFilterRemove` and `checkFilterKeyword` in `filters.go`, through the
   `filterWrites` seam (defaults `filters.AddFilterContext`, `RemoveFilterContext`, `CountFiltersContext` and `FilterExistsContext`;
   `AddFilter`, `RemoveFilter`, `CountFilters` and `DoesFilterExists` stay as wrappers with their old hiding behaviour, and
@@ -7586,7 +7595,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   allow-list (`locale_style_allowlist_test.go`) is empty since every Ukrainian and English text was converted on 2026-11-18
   (the owner approved the guide that day), and stays empty: a new text follows the guide from its first commit. Besides
   markup it fails the old two-line reply (a short opener of at most four words, then the fact alone on line 2), and its
-  only exceptions are the texts a golden pins (`localeStyleGoldenPinned`: `filters_added_success`, `filters_removed_success`). Two
+  only exceptions are the texts a golden pins (`localeStyleGoldenPinned`: `filters_added_success`, `filters_removed_success`). In
+  `uk`, `ru`, `pt`, `id` and `fr` it refuses names of the log channel that its page does not use (`localeStyleWrongWords`). Two
   guards hold the facts through any rewrite (`locale_rewrite_guard_test.go`): `TestLocalePlaceholdersMatchOtherLanguages`
   (the fmt verbs and `{name}` placeholders of every Ukrainian and English text equal those of the six other languages) and `TestHelpPagesKeepTheirCommands` (every `/command` a help page named before
   the rewrite, recorded in the test). Every Ukrainian and English help page opens with its own bold title line followed by

@@ -1826,9 +1826,9 @@ aispam_help_msg: |
 
   × /aispam: Menampilkan apakah filter aktif dan persisnya data apa yang dikirim ke model.
 
-  × /aispam <code>&lt;on/off/practice&gt;</code>: Mengaktifkan atau menonaktifkan filter untuk chat ini, atau mencobanya: <code>practice</code> tidak menghapus apa pun dan mengirim ke saluran log apa yang seharusnya dihapus, dengan tombol <b>Benar</b> dan <b>Bukan spam</b>. Perlu saluran log dengan kategori tindakan otomatis yang aktif.
+  × /aispam <code>&lt;on/off/practice&gt;</code>: Mengaktifkan atau menonaktifkan filter untuk chat ini, atau mencobanya: <code>practice</code> tidak menghapus apa pun dan mengirim ke kanal log apa yang seharusnya dihapus, dengan tombol <b>Benar</b> dan <b>Bukan spam</b>. Perlu kanal log dengan kategori tindakan otomatis yang aktif.
 
-  × /spam: Sebagai balasan, menghapus pesan sebagai spam dan mengingat teksnya selama 90 hari: teks yang sama berikutnya langsung dihapus, juga saat filter mati atau belum disiapkan. Dalam practice, teks itu hanya dilaporkan. Untuk admin yang bisa membatasi anggota. Untuk gambar atau media lain, teks hanya diingat bila keterangannya berisi tautan atau @nama, atau pesannya punya tombol tautan.
+  × /spam: Sebagai balasan, menghapus pesan sebagai spam dan mengingat teksnya (mulai 20 karakter) selama 90 hari: teks yang sama berikutnya langsung dihapus, juga saat filter mati atau belum disiapkan. Dalam practice, teks itu hanya dilaporkan. Untuk admin yang bisa membatasi anggota. Untuk gambar atau media lain, teks hanya diingat bila keterangannya berisi tautan atau @nama, atau pesannya punya tombol tautan.
 
 
   Filter nonaktif di semua chat sampai seorang admin mengaktifkannya, dan memerlukan kunci API yang sudah dikonfigurasi oleh operator bot.
@@ -1836,10 +1836,10 @@ aispam_help_msg: |
 
   <b>Memeriksa filter:</b>
 
-  Kiriman keputusan di saluran log, dan <b>Lihat keputusan</b> di halaman spam AI pada /settings, punya tombol untuk admin yang bisa membatasi anggota. Setelah <b>Bukan spam</b> muncul juga <b>Percayai anggota ini</b>, yang melepas semua filter darinya, seperti /approve. Bila saya ragu pada pesan anggota baru atau pesan berisiko, saya membiarkannya dan bertanya di saluran log, paling banyak 10 kali sehari: <b>Spam</b> atau <b>Wajar</b>.
+  Kiriman keputusan di kanal log, dan <b>Lihat keputusan</b> di halaman spam AI pada /settings, punya tombol untuk admin yang bisa membatasi anggota. Setelah <b>Bukan spam</b> muncul juga <b>Percayai anggota ini</b>, yang melepas semua filter darinya, seperti /approve. Bila saya ragu pada pesan anggota baru atau pesan berisiko, saya membiarkannya dan bertanya di kanal log, paling banyak 10 kali sehari: <b>Spam</b> atau <b>Wajar</b>.
 
   <b>Yang disimpan:</b>
-  Teks pesan yang dihapus, pesan yang saya ragukan, atau dalam mode latihan pesan yang akan dihapusnya, disimpan 7 hari agar admin grup bisa memeriksa keputusannya. /forgetme tidak menghapusnya selama itu.
+  Teks pesan yang dihapus, pesan yang saya ragukan, atau dalam mode latihan pesan yang akan dihapusnya, disimpan 7 hari agar admin grup bisa memeriksa keputusannya. /forgetme tidak menghapusnya selama itu. Teks setiap pesan yang dihapus atas putusan AI juga masuk ke log pribadi operator saya, beserta pengirim dan grupnya, dan tetap di sana.
 
   <b>Bantu tingkatkan filter spam:</b>
 
@@ -1878,6 +1878,7 @@ aispam_no_key: "❌ Saya tidak dapat mengaktifkan filter spam AI: operator bot b
 aispam_globally_disabled: "❌ Saya tidak dapat mengaktifkan filter spam AI: operator bot telah menonaktifkannya secara global. Tidak ada yang berubah."
 aispam_invalid_option: "Saya hanya memahami salah satu opsi: <code>on</code>/<code>off</code>/<code>yes</code>/<code>no</code>"
 aispam_breaker_notice: "⚠️ Pemeriksaan spam AI dijeda di chat ini selama beberapa menit setelah penyedia AI gagal berulang kali. Pemeriksaan lanjut sendiri, dan filter tetap aktif."
+aispam_outage_group: "⚠️ Pemeriksaan spam AI dijeda: penyedia AI terus gagal. Pesan baru tidak diperiksa sampai ia menjawab lagi; teks yang ditandai dengan /spam tetap dikenali."
 aispam_outage_log: "⚠️ Pemeriksaan spam AI dijeda: penyedia AI terus gagal. Pesan baru tidak diperiksa sampai ia menjawab lagi; teks yang ditandai dengan /spam tetap dikenali. Saya akan menulis di sini sekali saat pemeriksaan kembali."
 aispam_outage_back: "✅ Pemeriksaan spam AI berfungsi lagi."
 aispam_key_rejected: "⚠️ <b>Penyedia antispam AI menolak kunci saya</b> (HTTP {status})\n\nPemeriksaan spam AI dijeda di semua grup. Periksa <code>TYPESAFE_API_KEY</code> dan akun di penyedia: kunci kedaluwarsa atau tagihan yang belum dibayar terlihat seperti ini. Saya mencoba lagi setiap 5 menit dan tidak mengulang pesan ini sampai ada pemeriksaan yang berhasil."
@@ -2477,7 +2478,7 @@ backup_module_messages: "Pesan kustom"
 backup_module_antiraid: "Anti-raid"
 backup_module_approvals: "Persetujuan"
 backup_module_federations: "Federasi"
-backup_module_logchannels: "Saluran log"
+backup_module_logchannels: "Kanal log"
 backup_module_reactions: "Reaksi"
 
 # Callback validation strings (previously hardcoded)
@@ -3742,8 +3743,10 @@ settings_btn_sw_aipage: "Spam AI: {state}"
 settings_as_line_pictures: "Hapus gambar spam: {state}"
 settings_as_practice_needs_log: "Latihan memerlukan kanal log dengan kategori tindakan otomatis aktif."
 settings_as_practice_no_log: "Latihan tidak memeriksa apa pun: hubungkan kanal log dan aktifkan kategori tindakan otomatisnya."
+settings_as_doubt_no_log: "Hubungkan kanal log dan aktifkan kategori tindakan otomatisnya, lalu saya akan bertanya di sana tentang pesan yang meragukan."
 settings_as_line_week: "7 hari terakhir: {found} ditemukan, {right} benar, {wrong} salah, {open} belum dijawab."
 settings_as_improve_text: "<b>Bantu tingkatkan filter spam</b>: pesan yang ditandai disimpan 90 hari; pengembang bot membaca salinan tanpa pengirim, grup, atau tanggal. ID, @nama, dan nomor telepon dihapus, nama depan tidak. Mematikannya menghapusnya. Hanya pemilik."
+settings_as_operator_log: "Operator saya punya log pribadi: teks setiap pesan yang dihapus atas putusan AI masuk ke sana beserta pengirim dan grupnya, dan tetap di sana."
 settings_as_line_improve: "Bantu tingkatkan filter spam: {state}"
 settings_as_line_mode: "Mode: {state}"
 settings_btn_as_pictures: "{state} Hapus gambar spam"
@@ -3764,7 +3767,7 @@ settings_nc_intro: "Pesan anggota baru yang melanggar aturan aktif di bawah diha
 settings_nc_who: "Siapa yang baru: yang bergabung saat ada pengaturan di sini yang memperhatikan anggota baru aktif (selain “Pesan sama: Hapus”), sampai sudah 24 jam dan mengirim 5 pesan, atau disetujui admin; paling lama 30 hari."
 settings_nc_existing: "Aturan anggota baru tidak pernah mengenai yang sudah ada sebelum pengaturan seperti itu pertama diaktifkan. Selama ada yang aktif, tiap aturan yang diaktifkan berlaku bagi semua yang bergabung sejak itu dan masih baru."
 settings_nc_ai: "<b>AI hanya bila berisiko:</b> bila filter spam AI aktif, ia memeriksa anggota baru, dan yang lain hanya bila pesannya berisi tautan, terusan, cerita, kutipan dari obrolan lain, kontak, atau huruf yang mirip huruf lain. Teks biasa dari anggota yang tidak lagi baru tidak diperiksa."
-settings_nc_repeat: "<b>Pesan sama:</b> salinan ketiga dari satu anggota, atau salinan dari tiga anggota, dalam 10 menit dihapus. “Hapus dan bisukan” juga membisukan satu jam pengirim tiga salinan dan anggota baru di antara mereka; membisukan perlu hak membatasi anggota. Berlaku untuk semua kecuali admin, yang disetujui, bot, dan kiriman anonim atau atas nama kanal; teks di bawah 20 karakter tidak dihitung."
+settings_nc_repeat: "<b>Pesan sama:</b> salinan ketiga dari satu anggota, atau salinan dari tiga anggota, dalam 10 menit dihapus. “Hapus dan bisukan” juga membisukan satu jam pengirim tiga salinan dan anggota baru di antara mereka; membisukan perlu hak membatasi anggota. Berlaku untuk semua kecuali admin, yang disetujui, bot, dan kiriman anonim atau atas nama kanal; teks di bawah 20 karakter, atau yang ditandai admin bukan spam (90 hari), tidak dihitung."
 settings_nc_repeat_advice: "Saya sarankan “Hapus”: dengan “Hapus dan bisukan”, tiga anggota baru dengan salam yang sama dalam 10 menit juga akan dibisukan."
 settings_nc_no_restrict: "Saya tidak bisa membatasi anggota di sini, jadi “Hapus dan bisukan” hanya menghapus. Jadikan saya admin dengan hak membatasi anggota."
 settings_nc_reaction: "<b>Spam reaksi:</b> anggota baru yang belum pernah menulis dan bereaksi pada 20 pesan berbeda dalam satu jam dicabut reaksinya, dan saya catat di kanal log. Saya perlu hak menghapus pesan."
@@ -4672,7 +4675,7 @@ why_more: "Catatan yang lebih lama tidak ditampilkan."
 why_ai_hint: "Jika saya keliru menganggap salah satu pesan ini spam, hubungi admin grup."
 why_failed: "Catatan Anda belum bisa dibaca. Coba lagi sebentar lagi."
 help_module_name_history: "Riwayat"
-history_help_msg: "<b>🗂 Riwayat</b>\n\n<b>Perintah untuk semua</b>\n• /why — menampilkan di chat pribadi peringatan, pembisuan, tendangan, dan ban Anda dalam 30 hari terakhir, serta pesan Anda yang saya hapus karena aturan atau spam.\n\n<b>Perintah admin</b>\n• /history <code>&lt;anggota&gt;</code> — mengirimi Anda secara pribadi semua catatan seorang anggota; balas pesannya atau beri ID atau @username.\n\n<b>Catatan</b>\nCatatan tidak pernah tampil di grup. /why tidak menyebut admin mana pun."
+history_help_msg: "<b>🗂 Riwayat</b>\n\n<b>Perintah untuk semua</b>\n• /why — menampilkan di chat pribadi peringatan, pembisuan, tendangan, dan ban Anda dalam 30 hari terakhir, serta pesan Anda yang saya hapus karena kata atau sumber terlarang, batasan anggota baru, aturan pesan berulang, atau spam. Reaksi yang dihapus sebagai spam juga tercantum, tetapi pesan yang dihapus oleh kunci tidak.\n\n<b>Perintah admin</b>\n• /history <code>&lt;anggota&gt;</code> — mengirimi Anda secara pribadi semua catatan seorang anggota; balas pesannya atau beri ID atau @username.\n\n<b>Catatan</b>\nCatatan tidak pernah tampil di grup. /why tidak menyebut admin mana pun."
 spam_btn_not_spam: "Bukan spam"
 spam_btn_ban: "Ban"
 spam_btn_right: "Benar"
@@ -4692,14 +4695,14 @@ spam_kind_other: "spam"
 spam_state_deleted: "Dihapus"
 spam_state_practice: "Akan dihapus"
 spam_state_left: "Dibiarkan di grup"
-spam_text_gone: "Teksnya tidak lagi disimpan."
+spam_text_gone: "Teksnya tidak lagi ditampilkan."
 spam_admin_open: "Belum ada admin yang menjawab"
 spam_admin_spam: "Admin menjawab: spam"
 spam_admin_good: "Admin menjawab: bukan spam"
 spam_marked: "Ditandai bukan spam."
 spam_confirmed: "Ditandai sebagai spam."
 spam_confirmed_not_remembered: "Ditandai sebagai spam. Teks ini tidak bisa saya ingat (terlalu pendek, tidak ditampilkan utuh, atau sudah tidak disimpan), jadi lain kali akan dinilai dari awal."
-spam_doubt_not_remembered: "Saya tidak dapat mengingat teks ini: terlalu pendek atau tidak tampil utuh."
+spam_doubt_not_remembered: "Saya tidak dapat mengingat teks ini: terlalu pendek, tidak tampil utuh, atau sudah tidak disimpan."
 spam_doubt_gone: "Pesannya sudah tidak ada di grup."
 spam_doubt_not_deleted: "Saya tidak dapat menghapus pesannya, hapuslah sendiri."
 spam_mark_failed: "Teks ini tidak bisa saya ingat, jadi tidak ada yang diubah. Coba lagi."
@@ -4715,8 +4718,10 @@ spam_decided: "{name} sudah memutuskan ini."
 spam_unavailable: "Ini tidak tersedia."
 spam_wrote: "{name} menulis:"
 spam_a_member: "seorang anggota"
-spam_usage: "Balas pesan spam dengan /spam. Ini berfungsi tanpa filter AI: saya menghapus pesan itu, dan teks yang sama langsung saya hapus bila dikirim lagi."
+spam_usage: "Balas pesan spam dengan /spam. Ini berfungsi tanpa filter AI: saya menghapus pesan itu, dan teks yang sama (mulai 20 karakter) langsung saya hapus bila dikirim lagi."
 spam_delete_failed: "Saya tidak bisa menghapus pesan itu."
+spam_deleted_not_remembered: "Dihapus, tetapi lain kali tidak akan saya kenali: saya mengingat teks mulai 20 karakter dan, di bawah media, hanya yang berisi tautan atau @nama."
+spam_deleted_mark_failed: "Dihapus, tetapi teksnya gagal diingat, jadi lain kali mungkin tidak saya kenali."
 spam_cannot_target: "Saya tidak bisa menindak pesan dari pengirim itu."
 spam_not_remembered: "Sudah dikoreksi. Teks ini tidak bisa saya ingat (terlalu pendek, tidak ditampilkan utuh, atau sudah tidak disimpan), jadi filter bisa menghapusnya lagi."
 spam_decided_anon: "Seorang admin sudah memutuskan ini."

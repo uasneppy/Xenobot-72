@@ -89,3 +89,20 @@ func TestAISpamMirrorFitsOneMessage(t *testing.T) {
 		t.Errorf("the copy is %d units", n)
 	}
 }
+
+// TestAISpamMirrorsOnlyWhatItDeleted: the texts say that the operator gets each message deleted on the AI's
+// verdict, so one that Telegram left in the group is not copied.
+func TestAISpamMirrorsOnlyWhatItDeleted(t *testing.T) {
+	e := newRightEnv(t)
+	config.AppConfig.MessageDump = uniqueModuleChatID() // put back by the environment's config helper
+	copies := func() int { return len(e.callsTo("sendMessage", config.AppConfig.MessageDump)) }
+	e.write(t, "easy money for all, write me")
+	if got := copies(); got != 1 {
+		t.Fatalf("copies = %d after a deletion, want 1", got)
+	}
+	e.botMay(false)
+	e.write(t, "easy money for all, write me")
+	if got := copies(); got != 1 {
+		t.Errorf("copies = %d, want none of the message that stayed", got-1)
+	}
+}

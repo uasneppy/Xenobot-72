@@ -369,6 +369,9 @@ func deletionAct(b *gotgbot.Bot, a deletionAction) {
 		deletionQueue(a)
 		return
 	}
+	if deletionOfMember(a.Kind) {
+		chatMarkModerated(a.ChatID, a.MessageID) // whoever judges the message meanwhile leaves it alone
+	}
 	if !deletionDeleteNow(b, a) {
 		deletionQueue(a)
 	}

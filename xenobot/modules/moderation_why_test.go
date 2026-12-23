@@ -192,7 +192,8 @@ func TestWhyNamesTheRuleAndSaysWhenRowsAreLeftOut(t *testing.T) {
 }
 
 // TestWhyAIDeletions: the messages the AI spam filter deleted, and texts an admin had marked, are listed as
-// deletions that name the rule and nothing else, with one line that sends the member to an admin. What was
+// deletions that name the rule and nothing else, with one line that sends the member to an admin. So are, without
+// that line, the ones a rule deleted and did not punish for, a blocked word or a blocked source included. What was
 // only practice or doubt, what an admin called wrong and what an admin deleted by hand is not.
 func TestWhyAIDeletions(t *testing.T) {
 	e := newHistoryEnv(t)
@@ -244,9 +245,11 @@ func TestWhyAIDeletions(t *testing.T) {
 		t.Errorf("/why = %q, want nothing", got)
 	}
 
-	add(modrecords.Record{ActorKind: modrecords.ActorRule, Action: modrecords.ActionDelete, Source: modrecords.SourceNewcomer})
-	if got := ask(); strings.Contains(got, hint) {
-		t.Errorf("a newcomer rule's deletion sends to an admin: %q", got)
+	for _, rule := range []string{modrecords.SourceNewcomer, modrecords.SourceBlacklist, modrecords.SourceFwdBlock} {
+		add(modrecords.Record{ActorKind: modrecords.ActorRule, Action: modrecords.ActionDelete, Source: rule})
+	}
+	if got := ask(); strings.Contains(got, hint) || strings.Count(got, "• ") != 3 {
+		t.Errorf("/why = %q, want the three rules' deletions and nobody to write to", got)
 	}
 	right := ai
 	now := time.Now()
@@ -255,7 +258,7 @@ func TestWhyAIDeletions(t *testing.T) {
 	add(right) // an admin agreed with it
 	add(mark)
 	got := ask()
-	for want, n := range map[string]int{"Rule: AI spam filter": 2, "Rule: text an admin marked as spam": 1, "• ": 4, hint: 1} {
+	for want, n := range map[string]int{"Rule: AI spam filter": 2, "Rule: text an admin marked as spam": 1, "Rule: blocklist": 1, "Rule: forward blocklist": 1, "• ": 6, hint: 1} {
 		if strings.Count(got, want) != n {
 			t.Errorf("%q is there %d times, want %d:\n%s", want, strings.Count(got, want), n, got)
 		}

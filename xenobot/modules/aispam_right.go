@@ -9,6 +9,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 )
 
 // The AI spam filter without the right to delete messages (Phase 58). A deletion Telegram refuses for that
@@ -33,7 +34,7 @@ var aispamRightless = struct {
 // the group's checks when it is missing. Any other reason changes nothing, a bot that was removed from the
 // group included.
 func aispamDeleteRefused(ctx context.Context, task aispamTask, err error) {
-	if !isTelegramClientError(err) || aispamGone(err) || chat_status.IsBotMissingError(err) ||
+	if !isTelegramClientError(err) || helpers.IsMessageGone(err) || chat_status.IsBotMissingError(err) ||
 		deletionReadBotRight(ctx, task.bot, task.chatID, deletionCallTimeout, deletionTrustAdminFlag(task.chatID)) != deletionRightCannot {
 		return
 	}
@@ -74,6 +75,21 @@ func aispamPausedForRight(chatID int64) bool {
 	defer aispamRightless.mu.Unlock()
 	_, paused := aispamRightless.next[chatID]
 	return paused
+}
+
+// aispamRightLine is what a status of the filter that is on adds while the bot cannot delete, "" otherwise. A
+// right that is back ends the pause at once, so the status is true.
+func aispamRightLine(c *helpers.CommandContext) string {
+	right := deletionReadBotRight(context.Background(), c.Bot, c.Chat.Id, settingsDelHereTimeout, c.Chat.Type != "group")
+	switch {
+	case right == deletionRightCan:
+		aispamRightBack(c.Chat.Id)
+	case aispamPausedForRight(c.Chat.Id):
+		return "\n\n🚫 " + settingsText(c.Tr, "settings_prot_ai_paused")
+	case right == deletionRightCannot:
+		return "\n\n" + settingsText(c.Tr, "aispam_no_right")
+	}
+	return ""
 }
 
 // aispamRightBack ends the pause.

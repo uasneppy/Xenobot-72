@@ -671,11 +671,13 @@ func (p *cardPress) perform() bool {
 	return true
 }
 
-// reportRemove deletes a reported message with its album and takes it out of what the AI keeps.
+// reportRemove deletes a reported message with its album and, once it is gone, takes it out of what the AI keeps.
 func reportRemove(b *gotgbot.Bot, chatID, targetID, messageID int64) modRemoval {
 	item := modItem{chatID: chatID, msgID: messageID, senderID: targetID, group: modAlbumOf(chatID, messageID)}
 	removed := modRemoveModerated(b, item, modDeleteSingle(b, chatID, messageID))
-	chatForgetModerated(chatID, messageID)
+	if removed.gone {
+		chatForgetModerated(chatID, messageID)
+	}
 	return removed
 }
 

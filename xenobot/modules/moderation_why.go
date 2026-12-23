@@ -32,9 +32,11 @@ const (
 
 var whyActions = []string{modrecords.ActionWarn, modrecords.ActionMute, modrecords.ActionKick, modrecords.ActionBan}
 
-// whyDeleteSources are the rules whose deletion alone a member is told about: they punish nobody, so
-// the record is the only word of why the message went.
-var whyDeleteSources = append([]string{modrecords.SourceNewcomer, modrecords.SourceRepeat, modrecords.SourceReaction}, whySpamSources...)
+// whyDeleteSources are the rules whose deletion alone a member is told about: no punishment came with it, so
+// the record is the only word of why the message went. history_help_msg names them; a new one belongs there too.
+var whyDeleteSources = append([]string{
+	modrecords.SourceNewcomer, modrecords.SourceRepeat, modrecords.SourceReaction, modrecords.SourceBlacklist, modrecords.SourceFwdBlock,
+}, whySpamSources...)
 
 // whySpamSources are the deletions of the AI spam filter and of texts an admin had marked as spam. The
 // member is told neither the text nor what kind of spam it was taken for, only whom to ask.

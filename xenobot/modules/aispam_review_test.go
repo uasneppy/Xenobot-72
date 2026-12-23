@@ -17,6 +17,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/message"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
@@ -373,6 +374,33 @@ func TestAISpamDoubtSpam(t *testing.T) {
 	}
 }
 
+// TestAISpamDoubtOfAMovedGroup: a group that became a supergroup numbers its messages anew, so Spam on a doubt
+// from before deletes nothing and says so.
+func TestAISpamDoubtOfAMovedGroup(t *testing.T) {
+	e := newReviewEnv(t)
+	text := "look at t.me/somewhere for the prices"
+	row, _ := e.doubt(t, gotgbot.Message{Text: text})
+	moved := uniqueModuleChatID()
+	t.Cleanup(func() {
+		for _, model := range []any{&models.ChatModRecord{}, &models.ChatModEvidence{}, &models.ChatSpamMark{}} {
+			db.DB.Where("chat_id = ?", moved).Delete(model)
+		}
+	})
+	rekeyModRecords(e.chat.Id, moved)
+	private := gotgbot.Chat{Id: e.admin.Id, Type: "private"}
+	if got := e.press(t, e.admin, private, nil, spamData(spamRight, row.ID)); got != "Marked as spam. I could not delete the message, please delete it yourself." {
+		t.Errorf("answer = %q", got)
+	}
+	for _, method := range []string{"deleteMessage", "deleteMessages"} {
+		if calls := e.botSite.client.callsFor(method); len(calls) != 0 {
+			t.Errorf("%s = %+v, want no message of the new group touched", method, calls)
+		}
+	}
+	if verdictOf(t, moved, text) != spammarks.VerdictBad {
+		t.Error("the text is not marked in the new group")
+	}
+}
+
 // TestAISpamDoubtAlbum: Spam takes the whole album, also long after the album's own short life.
 func TestAISpamDoubtAlbum(t *testing.T) {
 	e := newReviewEnv(t)
@@ -410,7 +438,31 @@ func TestAISpamDoubtFine(t *testing.T) {
 	}
 }
 
-// Every answer to Spam fits Telegram's 200 characters in every language.
+// TestSpamNothingWasDeleted: where the filter left the message, no answer says that it deletes it again.
+func TestSpamNothingWasDeleted(t *testing.T) {
+	const want = "Marked as not spam. I cannot remember this text: it is too short, was not shown whole or is no longer kept."
+	for _, tc := range []struct {
+		name        string
+		mode        aispam.Mode
+		probability float64
+	}{{"Fine on a doubtful message", aispam.ModeOn, 0.7}, {"Not spam in practice", aispam.ModePractice, 0.95}} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newReviewEnv(t)
+			e.mode(t, tc.mode)
+			e.judge(tc.probability, "scam")
+			e.post(t, gotgbot.Message{Text: "job t.me/x"}, false)
+			rows := practiceRows(t, e.chat.Id)
+			if len(rows) != 1 {
+				t.Fatalf("records = %+v, want one", rows)
+			}
+			if got := e.press(t, e.admin, e.logChat(), nil, spamData(spamNotSpam, rows[0].ID)); got != want {
+				t.Errorf("answer = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// Every answer about a message left in the group fits Telegram's 200 characters in every language.
 func TestAISpamDoubtAnswersFit(t *testing.T) {
 	withRealLocales(t)
 	for _, code := range []string{"uk", "en", "es", "fr", "hi", "id", "pt", "ru"} {
@@ -423,11 +475,14 @@ func TestAISpamDoubtAnswersFit(t *testing.T) {
 				}
 			}
 		}
+		if n := utf16Units(settingsText(tr, "spam_marked") + " " + settingsText(tr, "spam_doubt_not_remembered")); n > 200 {
+			t.Errorf("%s: the answer to Fine on a text that cannot be remembered is %d characters", code, n)
+		}
 	}
 }
 
 // TestAISpamDoubtNotice: /aispam says that the text of doubtful messages is kept while the filter can ask
-// about them, and the settings page always does.
+// about them, and so does the settings page, which else says what to link.
 func TestAISpamDoubtNotice(t *testing.T) {
 	const notice = "kept for 7 days too"
 	withRealLocales(t)
@@ -444,5 +499,9 @@ func TestAISpamDoubtNotice(t *testing.T) {
 	}
 	if screen := renderSettingsAISpam(settingsView{Tr: tr}, settingsASState{}, ""); !strings.Contains(screen.Text, notice) {
 		t.Errorf("page = %q", screen.Text)
+	}
+	if screen := renderSettingsAISpam(settingsView{Tr: tr}, settingsASState{NoLog: true}, ""); strings.Contains(screen.Text, notice) ||
+		!strings.Contains(screen.Text, "Link a log channel") {
+		t.Errorf("page of a group with nowhere to ask = %q", screen.Text)
 	}
 }

@@ -435,22 +435,27 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 	markUpdateModerated(ctx)
 	if flood.DeleteAntifloodMessage {
 		var firstError error
-		var errorMu sync.Mutex
+		var gone []int64
+		var resultMu sync.Mutex
 
-		recordError := func(err error, msgId int64) {
-			if err != nil {
-				log.Errorf("Failed to delete flood message %d: %v", msgId, err)
-				errorMu.Lock()
-				if firstError == nil {
-					firstError = err
-				}
-				errorMu.Unlock()
+		remove := func(msgId int64) {
+			removed := floodDelete(b, ctx, msg, msgId)
+			if removed.err != nil {
+				log.Errorf("Failed to delete flood message %d: %v", msgId, removed.err)
+			}
+			resultMu.Lock()
+			defer resultMu.Unlock()
+			if firstError == nil {
+				firstError = removed.err
+			}
+			if removed.gone {
+				gone = append(gone, msgId)
 			}
 		}
 
 		if len(floodCrc.messageIDs) <= 3 {
 			for _, i := range floodCrc.messageIDs {
-				recordError(floodDelete(b, ctx, msg, i), i)
+				remove(i)
 			}
 		} else {
 			sem := make(chan struct{}, maxConcurrentMsgDeletions)
@@ -465,15 +470,15 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 					defer func() { <-sem }()
 					defer error_handling.RecoverFromPanic("floodMsgDelete", "antiflood")
 
-					recordError(floodDelete(b, ctx, msg, messageId), messageId)
+					remove(messageId)
 				}(msgId)
 			}
 
 			wg.Wait()
 		}
-		// The burst's earlier messages were logged when they arrived; this one is marked as going. Deferred:
-		// the clean-up can take seconds, and the punishment does not wait for it.
-		defer chatForgetModerated(chatId, slices.DeleteFunc(slices.Clone(floodCrc.messageIDs), func(id int64) bool { return id == msg.MessageId })...)
+		// The burst's earlier messages were logged when they arrived. Deferred: the clean-up can take seconds,
+		// and the punishment does not wait for it.
+		defer chatForgetModerated(chatId, gone...)
 
 		if firstError != nil {
 			log.Warnf("[Antiflood] Some flood messages could not be deleted (may be too old): %v", firstError)
@@ -982,16 +987,17 @@ func LoadAntiflood(dispatcher *ext.Dispatcher) {
 }
 
 // floodDelete deletes one message of a flood burst: msg, which made it, or an earlier one. An album,
-// of which the counter holds the first item only, goes whole.
-func floodDelete(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message, messageID int64) error {
+// of which the counter holds the first item only, goes whole. Only an earlier one is called gone: the
+// update marked msg as going, so nothing has kept it.
+func floodDelete(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message, messageID int64) modRemoval {
 	if messageID == msg.MessageId {
 		_, err := modDeleteItem(b, ctx, msg)
-		return err
+		return modRemoval{err: err}
 	}
 	// An earlier message of the burst had passed: it no longer counts toward the sender's trust.
 	chatID := msg.Chat.Id
 	it := modItem{chatID: chatID, msgID: messageID, senderID: messageSenderID(msg), group: modAlbumOf(chatID, messageID)}
-	return modRemoveModerated(b, it, modDeleteSingle(b, chatID, messageID)).err
+	return modRemoveModerated(b, it, modDeleteSingle(b, chatID, messageID))
 }
 
 // antifloodAlbumWindow is how long the later items of one album are recognised as part of it,

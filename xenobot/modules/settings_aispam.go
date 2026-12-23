@@ -8,6 +8,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
@@ -35,12 +36,14 @@ const (
 
 // settingsASState is what the page shows. ImageAvailable is raidAIImageConfigured() at the time
 // the state was read. NoNotice is set in a Staff Group, where event messages are not set (the
-// Messages page is hidden there).
+// Messages page is hidden there). NoLog says no log channel takes automatic actions, so nobody is asked
+// about a doubtful message and practice checks nothing. OperatorLog says aispamMirrorDeletion has a chat.
 type settingsASState struct {
 	Mode                      aispam.Mode
 	Pictures, Notice, Improve bool
 	ImageAvailable, Available bool
 	NoNotice, NoLog           bool
+	OperatorLog               bool
 	Week                      modrecords.AISpamCounts
 	WeekUnknown               bool
 	// Right is the Deletion page's right line, read only while the filter is on and can run.
@@ -121,8 +124,9 @@ func settingsASReadState(ctx context.Context, chatID int64) (settingsASState, er
 		Available:      aispamConfigured(),
 		ImageAvailable: raidAIImageConfigured(),
 		NoNotice:       settingsASStaffGroup(chatID),
+		NoLog:          !aispamPracticeLog(ctx, chatID),
+		OperatorLog:    config.AppConfig.MessageDump != 0,
 	}
-	state.NoLog = state.Mode == aispam.ModePractice && !aispamPracticeLog(ctx, chatID)
 	// The figures are only shown: without them the page still opens, so the filter can be turned off.
 	if state.Week, err = aispamCounts(ctx, chatID, time.Now().Add(-aispamCountsSince)); err != nil {
 		log.Warnf("[Settings] AI spam figures of chat %d could not be read: %s", chatID, escalationErrClass(err))
@@ -183,16 +187,24 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 	body = append(body,
 		line("settings_as_line_improve", s.Improve),
 		settingsText(v.Tr, "settings_as_line_week", week),
-		"", settingsText(v.Tr, "settings_as_hint"),
-		"", settingsText(v.Tr, "aispam_doubt_notice"),
-		"", settingsText(v.Tr, "settings_as_improve_text"))
+		"", settingsText(v.Tr, "settings_as_hint"))
+	switch {
+	case !s.NoLog:
+		body = append(body, "", settingsText(v.Tr, "aispam_doubt_notice"))
+	case s.Mode != aispam.ModePractice: // practice has its own line about the missing log channel, below
+		body = append(body, "", settingsText(v.Tr, "settings_as_doubt_no_log"))
+	}
+	body = append(body, "", settingsText(v.Tr, "settings_as_improve_text"))
+	if s.OperatorLog {
+		body = append(body, "", settingsText(v.Tr, "settings_as_operator_log"))
+	}
 	if !s.Available {
 		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_sw_ai_unavailable"))
 	}
 	if s.Right != "" {
 		body = append(body, "", s.Right)
 	}
-	if s.NoLog {
+	if s.NoLog && s.Mode == aispam.ModePractice {
 		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_as_practice_no_log"))
 	}
 	if !s.ImageAvailable {

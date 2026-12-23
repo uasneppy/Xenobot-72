@@ -5,6 +5,7 @@ package modules
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -74,7 +75,8 @@ func TestAISpamPictureVerdictMarksNoCaption(t *testing.T) {
 	}
 }
 
-// /spam on media remembers a caption only when it carries a link or an @name of its own.
+// /spam on media remembers a caption only when it carries a link or an @name of its own, and says so once
+// when it does not.
 func TestSpamCommandOnMedia(t *testing.T) {
 	e := newCorrectEnv(t)
 	setImprove(t, e.chat.Id, true)
@@ -108,8 +110,9 @@ func TestSpamCommandOnMedia(t *testing.T) {
 			if len(rows) == 0 || rows[0].MessageID != reply.MessageId {
 				t.Fatalf("no record: %+v", rows)
 			}
-			if n := len(e.callsTo("sendMessage", e.chat.Id)); n != said {
-				t.Errorf("/spam said something in the group")
+			if answers := e.callsTo("sendMessage", e.chat.Id)[said:]; c.marks != (len(answers) == 0) || len(answers) > 1 ||
+				len(answers) == 1 && !strings.Contains(fmt.Sprint(answers[0].Params["text"]), "I will not recognise it next time") {
+				t.Errorf("/spam said %+v in the group, want one answer when the text is not remembered", answers)
 			}
 			mark, err := spammarks.Get(context.Background(), e.chat.Id, spamFingerprint(moderationViewOf(&reply)))
 			if err != nil || (mark == spammarks.VerdictBad) != c.marks {

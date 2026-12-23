@@ -254,6 +254,11 @@ func TestSettingsAISpamReviewOldText(t *testing.T) {
 	if len(buttons) != 4 {
 		t.Errorf("buttons = %q, want the record still to be decided", asLabels(buttons))
 	}
+	// It is still kept for its label, so the words must not say that it is gone.
+	withRealLocales(t)
+	if got := settingsText(i18n.MustNewTranslator("en"), "spam_text_gone"); got != "The text is no longer shown." {
+		t.Errorf("the screen reads %q", got)
+	}
 }
 
 // TestSettingsAISpamReviewMark: a mark is undone in the list, so a group needs no log channel for it.

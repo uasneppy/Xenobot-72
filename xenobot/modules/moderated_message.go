@@ -35,13 +35,14 @@ import (
 //     capture when it keeps the message or fails (nothing is deleted) and drops it when it deletes the message
 //     or is cut off, so a deleted message's text never reaches the provider.
 //
-// The Redis marker (chatMarkModerated, written by both late removals just before their delete call and read
-// by the ambient writer right before its provider call and again right before its write, chatIsModerated, fail
-// closed) stays as a second line for a removal nobody could announce earlier.
+// The Redis marker (chatMarkModerated, written by every deletion on purpose just before its delete call and
+// read by the ambient writer right before its provider call and again right before its write, chatIsModerated,
+// fail closed) stays as a second line for a removal nobody could announce earlier. The AI spam filter reads it
+// too, before it asks an admin about a message it was not sure about (aispamTaken).
 //
 // The Message log, and with it the topic summary and long-term recall, follow the same rule (review B14): the
 // log watcher at group 14 skips an update whose message a watcher is removing in the update's own run
-// (updateRemovedByModeration), and both late removals call chatForgetModerated after their delete call, because
+// (updateRemovedByModeration), and both late removals call chatForgetModerated once the message is gone, because
 // the log wrote the message during the update. So does the blacklist deleting an edit, whose earlier text the
 // log wrote when the message was new, and so does everything else the bot deletes on purpose (Phase 58). The requirements' job hand-off marks the update as pending only
 // (markUpdateModerationPending), so the log still records a message whose job then deletes nothing.
@@ -146,17 +147,28 @@ func chatModeratedKey(chatID, messageID int64) string {
 	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:mod:" + strconv.FormatInt(messageID, 10)
 }
 
-// chatMarkModerated writes the marker of a message moderation is removing after its update ended. It is best
-// effort and Redis only: without a client nothing is written, because no ambient writer runs without one. A
-// failed write is logged by IDs and the error class.
-func chatMarkModerated(chatID, messageID int64) {
+// chatMarkModerated writes the markers of messages the bot is about to delete on purpose, whether or not the
+// delete then succeeds. Every such deletion comes through one of modRemove, modDeleteMany, modDeleteForAdmin,
+// purgeMsgsConcurrent, memberReqDeleteMessage and deletionAct (a late edit), which call it; a self-destruct,
+// which comes a minute after its message at the earliest, does not. It is best effort and Redis only: without a
+// client nothing is written, because no reader of the markers runs without one. A failed write is logged by
+// IDs and the error class.
+func chatMarkModerated(chatID int64, messageIDs ...int64) {
 	client := chatRedisClient()
-	if client == nil || chatID == 0 || messageID <= 0 {
+	if client == nil || chatID == 0 || len(messageIDs) == 0 {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
 	defer cancel()
-	if err := client.Set(ctx, chatModeratedKey(chatID, messageID), "1", chatModeratedTTL).Err(); err != nil {
+	_, err := client.Pipelined(ctx, func(pipe redis.Pipeliner) error {
+		for _, id := range messageIDs {
+			if id > 0 {
+				pipe.Set(ctx, chatModeratedKey(chatID, id), "1", chatModeratedTTL)
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		log.WithField("chat_id", chatID).Debugf("[Chat] a moderation marker could not be written: %s", chatRedisErrClass(err))
 	}
 }
@@ -173,7 +185,8 @@ const chatForgetModeratedTimeout = 3 * time.Second
 // It writes the 7-day tombstone /aiforget uses first, so a run that already holds a line drops it and a
 // redelivered update is not logged again, then deletes the log entries (a run of IDs is one range delete), the
 // transcript lines, the summaries that had read one of the messages and the recall chunks that carry one. The
-// caller runs it after its delete call, so the Telegram delete never waits on it. It is best effort: a failure
+// caller runs it after its delete call, so the Telegram delete never waits on it, and only for messages that are
+// gone from the group: what people can still read stays. It is best effort: a failure
 // is logged by the chat ID and a count only, and the tombstones still keep the lines out of later runs. It does
 // nothing without Redis or a conversation provider, or in a group whose conversations and Message log are known
 // to be off. authors is who wrote which of the messages, as far as the log knew them.

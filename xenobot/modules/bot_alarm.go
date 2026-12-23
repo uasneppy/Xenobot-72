@@ -16,10 +16,12 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/antiflood"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/blacklists"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/greetings"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/locks"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/memberreq"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
@@ -208,7 +210,8 @@ var botRightMarks = []struct {
 var botAlarmLocksRead = locks.GetChatLocksCachedContext
 
 // botRightFeatures are the features an alarm names, in its order. Needs is the rights the feature
-// uses as the group has it set now, none while it is off or cannot work anyway.
+// uses as the group has it set now, none while it is off or cannot work anyway. The warn limit is not
+// one of them: it is on in every group, so every alarm would name it.
 var botRightFeatures = []struct {
 	NameKey string
 	Needs   func(ctx context.Context, chatID int64) (botRight, error)
@@ -230,6 +233,15 @@ var botRightFeatures = []struct {
 			needs |= botRightDelete | botRightIf(autoActionEffective(w.Action, w.ActionSecs), botRightRestrict)
 		}
 		return needs, err
+	}},
+	{"settings_page_fwdblock", func(ctx context.Context, chatID int64) (botRight, error) {
+		link, err := staff.GetLinkOfGroupFresh(chatID)
+		if err != nil || link == nil {
+			return 0, err
+		}
+		s, err := forwardBlockRulesLookup(ctx, link.StaffChatID)
+		on := err == nil && len(s.Sources) > 0
+		return botRightIf(on, botRightDelete) | botRightIf(on && autoActionEffective(s.Action, 0), botRightRestrict), err
 	}},
 	{"settings_page_locks", func(ctx context.Context, chatID int64) (botRight, error) {
 		locked, err := botAlarmLocksRead(ctx, chatID)
@@ -257,6 +269,30 @@ var botRightFeatures = []struct {
 		s, err := newcomers.Get(ctx, chatID)
 		return botRightIf(s.RepeatAction != newcomers.RepeatOff, botRightDelete) |
 			botRightIf(s.RepeatAction == newcomers.RepeatDeleteMute, botRightRestrict), err
+	}},
+	{"settings_page_mreq", func(ctx context.Context, chatID int64) (botRight, error) {
+		s, err := memberReqSettingsLookup(ctx, chatID)
+		if err != nil {
+			return 0, err
+		}
+		var needs botRight
+		for _, rule := range memberReqRules {
+			action := memberreq.ActionOf(s, rule.Store)
+			if action == models.RequirementActionOff || (rule.Configured != nil && !rule.Configured()) {
+				continue
+			}
+			needs |= botRightIf(s.DeleteMessages, botRightDelete) | botRightIf(action != models.RequirementActionWarn, botRightRestrict)
+		}
+		return needs, nil
+	}},
+	{"settings_page_del", func(_ context.Context, chatID int64) (botRight, error) {
+		staffRow, err := deletionStaffLookup(chatID)
+		if err != nil || staffRow != nil {
+			return 0, err // nothing is deleted by a rule in a Staff Group
+		}
+		rows := slices.DeleteFunc(settingsDelAllRows(), func(row deletionRow) bool { return !deletion.NeedsDeleteRight(row.Kind) })
+		data, err := settingsDelRead(chatID, rows)
+		return botRightIf(err == nil && settingsDelCountOn(rows, data) > 0, botRightDelete), err
 	}},
 	{"bot_alarm_feature_lockdown", func(ctx context.Context, chatID int64) (botRight, error) {
 		s, err := raidSettingsLookup(ctx, chatID)

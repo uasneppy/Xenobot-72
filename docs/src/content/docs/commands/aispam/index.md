@@ -30,15 +30,19 @@ off in every chat until an admin turns it on.
 | `/exportspam` | Developer team, private chat: the labelled texts of all groups as `.jsonl` | ❌ |
 
 `on`/`off` also accept `yes`/`no`. A bare `/aispam` reports status and lists the
-data sent to the model.
+data sent to the model. While the filter is on it also says when the bot cannot
+delete messages, or that checks are paused because it could not.
 
 ## What Happens To A Flagged Message
 
 Only one action exists: the message is deleted. No warning, no mute, no
-restriction and no reply. A deleted text message is mirrored to `MESSAGE_DUMP`
-with the probability, category, model version and the message text, which is the
-audit trail and the only feedback loop for tuning. A deleted picture is not
-mirrored.
+restriction and no reply. A message deleted on the model's verdict is also copied to
+the bot operator's own chat (`MESSAGE_DUMP`), as the operator's audit trail: the group's
+title and ID, the sender's name and ID, the probability, category and model version, and
+up to 1,000 characters each of the text and of a text it quoted from another chat. The copy
+has no expiry, and neither `/forgetme` nor anything a group's admin can press removes it.
+The AI spam page and `/help` say so too. A deleted picture, a text deleted because of a
+`/spam` mark and practice are not copied.
 
 ## Correcting The Filter
 
@@ -49,7 +53,8 @@ in that time. The log channel post shows it in a code block, so its links cannot
 followed by the targets of links hidden behind words. It also says what kind of spam the filter saw and how sure it was, in
 words and never as a number: "scam, very sure". It has two buttons:
 
-- **Not spam** marks the deletion as corrected and stops the filter from deleting that text again in this group. Two
+- **Not spam** marks the deletion as corrected and stops the filter from deleting that text again in this group. For
+  90 days the **Same message** rule of the Newcomers page does not count that text either. Two
   buttons take its place: **Repost** posts "<name> wrote:" and the text once, in its topic (a picture cannot be
   reposted), and **Trust this member** does what `/approve` does, so no filter touches the member any more, until
   `/unapprove`. A channel has no Trust button.
@@ -76,20 +81,23 @@ deleted; you confirm there. A button works only in the group's current log chann
 admin who can restrict members, checked at the press. The first press decides; the next admin is told who did.
 
 `/spam`, sent as a reply by an admin who can restrict members, deletes the message (or its whole album), records it
-and marks its text as spam. It works without the AI filter: the same text is then deleted at once, without asking the
-model, also when the filter is off, not set up or paused after provider failures. This holds for members and for channels
-that post as themselves, for new messages and for edits; admins, approved members and bots are spared. The record and
-the log post say the rule was "text an admin marked as spam", with the same **Not spam** button. In practice mode such a
-message is only reported. For a picture or other media the text is remembered only when
-the caption has a link or an `@name`, or the message has a link button; otherwise the message is only deleted and
-recorded.
+and marks its text as spam, when the text has 20 characters or more. It works without the AI filter: the same text is then
+deleted at once, without asking the model, also when the filter is off, not set up or paused after provider failures. This
+holds for members and for channels that post as themselves, for new messages and for edits; admins, approved members and
+bots are spared. The record and the log post say the rule was "text an admin marked as spam", with the same **Not spam**
+button. In practice mode such a message is only reported. For a picture or other media the text is remembered only when
+the caption has a link or an `@name`, or the message has a link button. When a text is not remembered, or could not be
+saved, the message is only deleted and recorded, and the bot says so once in the group.
 
 A mark is about **that text only** (at least 20 characters; upper and lower case, spacing and look-alike letters do
-not count, links do). It never exempts or condemns a person, is kept 90 days, and a group holds at most 500.
+not count, links do). It never exempts or condemns a person, is kept 90 days, and a group holds at most 500. Marks
+given before the bot began to read link buttons, contacts, stories and other such parts of a message do not match a message
+that has one: mark it again.
 
 A member can see with `/why`, in private, that messages of theirs were deleted by the filter or as a marked text: the date
 and the rule, without the text or the kind of spam, and the advice to write to an admin. Deletions an admin corrected are
-not listed.
+not listed. `/why` lists messages deleted for a blocked word or a blocked source, by the newcomer limits and by the
+**Same message** rule too; those deleted by locks are not listed.
 
 ## Practice Mode
 
@@ -113,18 +121,22 @@ story, a quote from another chat, a contact or look-alike letters, it is posted 
 the group** with its text and two buttons:
 
 - **Spam** marks the text as spam and deletes the message (its whole album); the deletion is recorded as the admin's. When
-  the message cannot be deleted the answer says so.
-- **Fine** marks the text as not spam, so it is not judged again.
+  the message cannot be deleted the answer says so. In a group that became a supergroup meanwhile the bot no longer knows
+  which message it was: the text is marked and the answer says that nothing was deleted.
+- **Fine** marks the text as not spam, so for 90 days it is not judged again, and the **Same message** rule of the
+  Newcomers page does not count it either.
 
 This works while the filter is on or in practice and a log channel has the automatic actions category on, at most 10
-times a day per group and once per message. A message another rule of the group removed meanwhile is not asked about. The
+times a day per group and once per message. Without such a log channel nobody is asked, and the AI spam page says what to
+link. A message another rule of the group removed meanwhile is not asked about. The
 text of these messages is kept for 7 days, like that of a deleted one. They are not deletions: they are not in `/history`
 or `/why`, not in the week's figures, and they never count toward raid protection.
 
 ## Help Improve The Spam Filter
 
 A switch on the AI spam page, off by default, that only the group's creator can turn on or off. With it on, the
-text of each decision (**Not spam**, **Right**, **Ban**, `/spam`) is labelled good or spam and kept for 90 days,
+text of each decision (**Not spam**, **Right**, **Ban**, `/spam`, and **Spam** and **Fine** on a message the filter was not
+sure about) is labelled good or spam and kept for 90 days, also when the message was never deleted,
 and the bot's developer team can read it and export it with `/exportspam`. The exported copy carries no sender,
 group or date (in the bot's database the text still belongs to the moderation record it was kept for), only the
 language of the text, which the bot works out from its letters and, where they do not tell, from the group's language. `@names`,
@@ -214,7 +226,9 @@ For each checked message:
   posted in the last hour.
 
 The sender window is kept in Redis for one hour, keyed per chat and user, and
-expires on its own. Nothing else about a message is stored. A message joins the
+expires on its own. About a message that stays the filter stores nothing else, apart
+from a 48-hour hash of what was judged, the text for 7 days when the filter was not
+sure or was in practice, and what an admin marks. A message joins the
 window even when the check that follows it fails, and losing Redis costs the
 window rather than the check: the message is still judged, with no history.
 
@@ -277,8 +291,9 @@ resumes on its own, and texts marked with `/spam` are recognised meanwhile.
 
 The admins hear of an outage once, however many pauses it has: in the log channel
 (automatic actions category), with one more post when a check works again. Without
-such a log channel the group gets a notice at most once in 24 hours; practice mode
-says nothing in the group.
+such a log channel the group gets a notice at most once in 24 hours, which says that new
+messages are not checked until the provider answers again; nothing tells it when that happens.
+Practice mode says nothing in the group.
 
 A key the provider refuses (401 or 402, or an error that names the key or the bill:
 expired or unpaid) pauses the text checks of every group for five minutes at a time
@@ -287,10 +302,10 @@ worked again. Any other 403 can be about one message, so it counts as a failure 
 that group alone; when such failures pause a group, the bot owner is told once until
 a check of that group has worked, and at most once a day.
 
-Without the right to delete messages the filter can do nothing. `/aispam on` and the AI spam page say so. When Telegram
+Without the right to delete messages the filter can do nothing. `/aispam`, `/aispam on` and the AI spam page say so. When Telegram
 refuses a deletion for that reason, the group is told once in 24 hours (in its log channel, else its owner in private, else
-the group), and its messages are no longer sent to the provider until the bot has the right again; it looks at most every
-10 minutes. Practice mode deletes nothing and goes on.
+the group), and the filter no longer sends its messages to the provider until the bot has the right again; it looks at most
+every 10 minutes. The raid check of new members' links, forwards and repeated texts (above) goes on: it deletes nothing. Practice mode deletes nothing and goes on.
 
 Checks run on a bounded worker queue. When the queue is full — a raid, or a
 provider brownout — checks are shed rather than queued unbounded. A shed check

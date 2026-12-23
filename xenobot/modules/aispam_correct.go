@@ -552,12 +552,16 @@ func spamProtected(b *gotgbot.Bot, rec *modrecords.Record) bool {
 // deleted for real, shown whole and called good can then be reposted. failed says for certain that
 // nothing was remembered of a text that could be.
 func spamDoMark(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, what string) (answer string, failed bool) {
-	verdict, answer, forgotten := spammarks.VerdictGood, "spam_marked", "spam_not_remembered"
-	if what == spamRight {
-		verdict, answer, forgotten = spammarks.VerdictBad, "spam_confirmed", "spam_confirmed_not_remembered"
-		if rec.Source == modrecords.SourceAIDoubt {
-			forgotten = "spam_doubt_not_remembered"
-		}
+	verdict := spammarks.VerdictGood
+	answer, forgotten := settingsText(press.tr, "spam_marked"), settingsText(press.tr, "spam_not_remembered")
+	switch {
+	case what == spamRight && rec.Source == modrecords.SourceAIDoubt:
+		verdict, answer, forgotten = spammarks.VerdictBad, settingsText(press.tr, "spam_confirmed"), settingsText(press.tr, "spam_doubt_not_remembered")
+	case what == spamRight:
+		verdict, answer, forgotten = spammarks.VerdictBad, settingsText(press.tr, "spam_confirmed"), settingsText(press.tr, "spam_confirmed_not_remembered")
+	case rec.Practice:
+		// Nothing was deleted, so the answer does not speak of deleting it again.
+		forgotten = answer + " " + settingsText(press.tr, "spam_doubt_not_remembered")
 	}
 	evidence, err := modevidence.Get(press.ctx, rec.ID)
 	if err != nil {
@@ -599,7 +603,7 @@ func spamDoMark(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, 
 		next = append(next, spamTrust)
 	}
 	spamEditButtons(b, press, rec, "", next...)
-	return settingsText(press.tr, answer), false
+	return answer, false
 }
 
 // spamTrustable reports a member whose message the filter took by mistake: a person, and a message that was, or in
@@ -778,7 +782,7 @@ func spamRemembers(msg *gotgbot.Message) bool {
 
 // spam answers /spam in reply to a message the filter missed: the message (its whole album) is
 // deleted, recorded as the admin's and, when spamRemembers and long enough, marked bad. The group
-// hears only a refusal.
+// hears only a refusal, or that the text was not remembered.
 func (moduleStruct) spam(c *helpers.CommandContext) error {
 	reply := extraction.ReplyTarget(c.Msg)
 	if reply == nil || reply.GetSender() == nil {
@@ -820,11 +824,14 @@ func (moduleStruct) spam(c *helpers.CommandContext) error {
 		spamReply(c, "spam_delete_failed")
 		return ext.EndGroups
 	}
-	if fingerprint := spamFingerprint(task.view); fingerprint != "" && spamRemembers(reply) {
+	if fingerprint := spamFingerprint(task.view); fingerprint == "" || !spamRemembers(reply) {
+		spamReply(c, "spam_deleted_not_remembered")
+	} else {
 		ctx, cancel := context.WithTimeout(context.Background(), modRecordTimeout)
 		defer cancel()
-		if err := spammarks.Set(ctx, c.Chat.Id, fingerprint, spammarks.VerdictBad, c.User.Id); err != nil {
+		if err := spamMarkSet(ctx, c.Chat.Id, fingerprint, spammarks.VerdictBad, c.User.Id); err != nil {
 			log.Warnf("[AISpam] a text of chat %d was not marked: %s", c.Chat.Id, escalationErrClass(err))
+			spamReply(c, "spam_deleted_mark_failed")
 		}
 	}
 	if removed.first {

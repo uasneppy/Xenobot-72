@@ -924,7 +924,7 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	item := modItemOf(msg)
 	item.taken = albumTaken(ctx)
 	removed := modRemoveModerated(b, item, modDeleteSingle(b, chat.Id, msg.MessageId))
-	if modIsEdit(ctx) {
+	if modIsEdit(ctx) && removed.gone {
 		// The log watcher recorded the earlier text and skips this edit.
 		chatForgetModerated(chat.Id, msg.MessageId)
 	}

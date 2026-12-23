@@ -591,7 +591,7 @@ func aispamDelete(task aispamTask, verdict *aispamVerdict) {
 	aispamDeleted.Add(1)
 	removed := aispamRemove(task)
 
-	if verdict != nil {
+	if verdict != nil && removed.confirmed {
 		aispamMirrorDeletion(task, verdict)
 	}
 
@@ -611,8 +611,6 @@ func aispamDelete(task aispamTask, verdict *aispamVerdict) {
 // the conversation's stores. It is the one removal of the text check and the picture check, and it
 // reads task's bot, chatID, messageID, userID and itemKey.
 func aispamRemove(task aispamTask) modRemoval {
-	// The ambient room memory must never capture what this verdict removes (Phase 46 review WR-04).
-	chatMarkModerated(task.chatID, task.messageID)
 	// Tolerates an already-deleted message, so racing another watcher is fine.
 	group, album := strings.CutPrefix(task.itemKey, "g:")
 	if !album {
@@ -620,16 +618,16 @@ func aispamRemove(task aispamTask) modRemoval {
 	}
 	removed := modRemoveModerated(task.bot,
 		modItem{chatID: task.chatID, msgID: task.messageID, senderID: task.userID, group: group},
-		func() (bool, error) {
-			deleted, err := task.bot.DeleteMessage(task.chatID, task.messageID, nil)
-			return deleted && err == nil, err
+		func() (bool, bool, error) {
+			// The error stays: it may say that the right to delete is missing (aispamDeleteRefused).
+			_, err := task.bot.DeleteMessage(task.chatID, task.messageID, nil)
+			return err == nil, err == nil || helpers.IsMessageGone(err), err
 		})
-	gone := aispamGone(removed.err)
 	// Gone because the repeat rule took it first: the verdict still gets its record.
-	if gone && task.repeatOn && modReportedBy(task.chatID, task.itemKey) == modClaimRepeat {
+	if removed.gone && !removed.confirmed && task.repeatOn && modReportedBy(task.chatID, task.itemKey) == modClaimRepeat {
 		removed.confirmed, removed.first = true, true
 	}
-	if removed.err != nil && !gone {
+	if !removed.gone {
 		log.WithFields(log.Fields{
 			"chat_id":    task.chatID,
 			"message_id": task.messageID,
@@ -637,20 +635,17 @@ func aispamRemove(task aispamTask) modRemoval {
 		}).Warn("[AISpam] failed to delete a message flagged as spam")
 	}
 	// The Message log, the topic summary and recall must not keep what this verdict removed (review B14).
-	chatForgetModerated(task.chatID, task.messageID)
+	if removed.gone {
+		chatForgetModerated(task.chatID, task.messageID)
+	}
 	return removed
 }
 
-// aispamGone reports a failed delete of a message that is no longer there.
-func aispamGone(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "message to delete not found")
-}
-
-// aispamReportRemoval posts the AI spam notice and records the deletion, only when the message was
-// deleted. ctx bounds the notice's wait.
+// aispamReportRemoval posts the AI spam notice and records the deletion, only when this verdict deleted
+// the message. An album somebody else took first is theirs to tell: Telegram skips what is gone without a
+// word, so only the album's record claim knows. ctx bounds the notice's wait.
 func aispamReportRemoval(ctx context.Context, task aispamTask, removed modRemoval) {
-	// The AI spam notice (off by default) is the last step, and only after the message was deleted.
-	if !removed.confirmed {
+	if !removed.confirmed || !removed.first {
 		return
 	}
 	// Where the repeat rule is on it may have told the group of this message already. The record is
@@ -658,9 +653,9 @@ func aispamReportRemoval(ctx context.Context, task aispamTask, removed modRemova
 	if !task.repeatOn || modReportClaim(task.chatID, task.itemKey, modClaimAI) {
 		postAISpamNotice(ctx, task)
 	}
-	// One album is one record. Where the repeat rule is on, two checks of one message it removed
-	// both get here, so the filter's record is claimed too.
-	if removed.first && (!task.repeatOn || modReportClaim(task.chatID, task.itemKey+":ai", modClaimAI)) {
+	// Where the repeat rule is on, two checks of one message it removed both get here, so the filter's
+	// record is claimed too.
+	if !task.repeatOn || modReportClaim(task.chatID, task.itemKey+":ai", modClaimAI) {
 		recordModeration(task.bot, aispamEntry(task))
 	}
 }
@@ -694,11 +689,11 @@ func aispamDecisionName(deleting bool) string {
 	return "keep"
 }
 
-// aispamNotifyBreaker tells a group with no log channel that checks have paused, so a broken
-// provider is visible without reading logs (aispamOutageStarted decides when). A DM per admin
+// aispamNotifyGroup tells a group with no log channel, in the words of key, that checks have paused, so a
+// broken provider is visible without reading logs (aispamOutageStarted decides when). A DM per admin
 // would be N calls that silently fail for admins who block the bot.
-func aispamNotifyBreaker(b *gotgbot.Bot, chatID int64, language string) {
-	text, _ := i18n.MustNewTranslator(language).GetString("aispam_breaker_notice")
+func aispamNotifyGroup(b *gotgbot.Bot, chatID int64, language, key string) {
+	text, _ := i18n.MustNewTranslator(language).GetString(key)
 	if text == "" {
 		return
 	}
@@ -1375,6 +1370,9 @@ func (m moduleStruct) aispam(c *helpers.CommandContext) error {
 		}
 		status := aispamStatusText(c.Tr, settings.Mode(), aispamPicturesOn(context.Background(), c.Chat.Id),
 			aispamPracticeLog(context.Background(), c.Chat.Id), aispamOnlyRiskyOn(c.Chat.Id))
+		if settings.Mode() == aispam.ModeOn && aispamConfigured() {
+			status += aispamRightLine(c)
+		}
 		return aispamReply(c, status)
 	}
 
@@ -1394,9 +1392,8 @@ func (m moduleStruct) aispam(c *helpers.CommandContext) error {
 		result = applyAISpamEnabled(applyCtx, c.Chat.Id, want)
 	}
 	text, _ := c.Tr.GetString(result.Key)
-	if want && !practice && result.Outcome == aispamApplied && deletionReadBotRight(applyCtx, c.Bot, c.Chat.Id,
-		settingsDelHereTimeout, c.Chat.Type != "group") == deletionRightCannot {
-		text += "\n\n" + settingsText(c.Tr, "aispam_no_right")
+	if want && !practice && result.Outcome == aispamApplied {
+		text += aispamRightLine(c)
 	}
 	if replyErr := aispamReply(c, text); replyErr != nil {
 		return replyErr

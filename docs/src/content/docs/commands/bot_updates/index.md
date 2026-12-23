@@ -26,7 +26,7 @@ When a chat member's admin status changes, this module automatically invalidates
 
 ### Lost Rights
 
-When somebody takes away the bot's admin role, its right to delete messages or its right to restrict members, the bot says so once and names what stops working, fully or in part. Only features that are switched on in that group are named: captcha, antiflood, blocked words, locks, the AI spam filter, the newcomer rules, repeated messages and the automatic lockdown. If none of them needs the right, nothing is sent. In a basic group (not a supergroup) only the admin role counts, because the bot cannot restrict anyone there.
+When somebody takes away the bot's admin role, its right to delete messages or its right to restrict members, the bot says so once and names what stops working, fully or in part. Only features that are switched on in that group are named: captcha, antiflood, blocked words, the Staff Group's blocked sources, locks, the AI spam filter, the newcomer rules, repeated messages, the member requirements, the rules of the Deletion page and the automatic lockdown. The warn limit is not named, because it is on in every group. If none of them needs the right, nothing is sent. In a basic group (not a supergroup) only the admin role counts, because the bot cannot restrict anyone there.
 
 The message goes to the first place that takes it:
 
