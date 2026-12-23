@@ -147,14 +147,14 @@ touches `B` yet.
   - If not: write down which photos stayed. If the changed message stayed, spammers can write first and change later.
 
 - [ ] **15. A newcomer sends no links**
-  - Do: open **Requirements**, then **Newcomers**: **Links** is on since step 1. `B` leaves, joins again, writes "hello"
-    and then "https://example.com".
+  - Do: open **Requirements**, then **Newcomers**: **Links** is on since step 1 (if not, press it). `B` leaves, joins
+    again, writes "hello" and then "https://example.com".
   - You must see: "hello" stays. The link is deleted with a short notice.
   - If not: newcomers can post links. Check on that page that the bot has the right to delete.
 
 - [ ] **16. The same text three times**
-  - Do: on the **Newcomers** page **Same message** says **Delete** since step 1. `B` writes one new sentence of at least
-    30 letters three times.
+  - Do: on the **Newcomers** page **Same message** says **Delete** since step 1 (if not, press it until it does). `B` writes
+    one new sentence of at least 30 letters three times.
   - You must see: all three copies disappear, with one notice.
   - If not: check that the three texts were really the same.
 

@@ -91,9 +91,9 @@ Supervisor access is granted by procedure.
 | `/setgpic` (`/setgrouppic`) | Reply to a photo to make it the group picture |
 | `/setgdesc` (`/setgroupdesc`, `/setdescription`) | Change the group description. These three need the right to change group info, for the admin and for me |
 | `/invitelink` | Get the chat's invite link. In a public group anyone can ask; in any other the admin and I need the right to invite users |
-| `/admincache` | Refresh the cached admin list |
-| `/clearadmincache` | Clear the cached admin list |
-| `/anonadmin <on/off>` | With no argument, show the AnonAdmin mode. Only the group creator changes it, and I must be an admin |
+| `/admincache` | Refresh the cached admin list (admins) |
+| `/clearadmincache` | Clear the cached admin list (admins) |
+| `/anonadmin <on/off>` | With no argument, show the AnonAdmin mode (anyone). Only the group creator changes it, and I must be an admin |
 
 </details>
 
@@ -145,7 +145,7 @@ Notice. Authority is checked live with Telegram for the person who sent the comm
 <details>
 <summary><b>Captcha</b>: <code>/captcha</code> <code>/captchamode</code> …</summary>
 
-New members stay muted until they solve the challenge. Math and text need no setup. Turnstile is described in Getting started.
+New members stay muted until they solve the challenge. These are admin commands. Math and text need no setup. Turnstile is described in Getting started.
 
 | Command | What it does |
 | --- | --- |
@@ -154,7 +154,7 @@ New members stay muted until they solve the challenge. Math and text need no set
 | `/captchatime <1-10>` | Timeout in minutes (default 2) |
 | `/captchaaction <kick/ban/mute>` | Action on failure or timeout (default kick) |
 | `/captchamaxattempts <1-10>` | Maximum attempts (default 3). I must be an admin |
-| `/captchapending <user>` · `/captchaclear <user>` | View or clear the messages held from a user with a pending captcha (admins) |
+| `/captchapending <user>` · `/captchaclear <user>` | View or clear the messages held from a user with a pending captcha |
 
 </details>
 
@@ -167,7 +167,7 @@ The filter is opt-in per chat. These are the commands. The rest is under Feature
 | --- | --- |
 | `/aispam` | Show whether the filter is on and exactly what is sent to the model (admins) |
 | `/aispam <on/off/practice>` | Turn the filter on or off for this chat, or try it out: `practice` deletes nothing and posts what it would have deleted to the log channel (admins) |
-| `/spam` | Reply to a message: delete it as spam and, when its text has at least 20 characters, remember the text for 90 days, so that it is deleted at once when it comes back, also when the filter is off. In `practice` the same text is only reported. The live creator or an admin who can restrict members |
+| `/spam` | Reply to a message: delete it as spam and, when its text has at least 20 characters, remember the text for 90 days, so that it is deleted at once when it comes back, also when the filter is off. The words under a picture or video are remembered only with a link or an @name in them. In `practice` the same text is only reported. The live creator or an admin who can restrict members |
 
 </details>
 
