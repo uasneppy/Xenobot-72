@@ -16,6 +16,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
 
@@ -554,6 +555,7 @@ func chatPopulateMemberQuote(job *chatJob, reply *gotgbot.Message, provider stri
 	if reply.From != nil {
 		quoted.Name = reply.From.FirstName
 		job.quotedUserID = reply.From.Id
+		job.quotedForwarded = chatForwardsOthers(reply, reply.From.Id) && !helpers.IsAutomaticForward(reply)
 	}
 	if strings.TrimSpace(quoted.Text) != "" {
 		job.quoted = &quoted

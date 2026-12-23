@@ -80,6 +80,8 @@ type chatJob struct {
 	quotedMessageID int64
 	quotedUserID    int64
 	quotedFromBot   bool
+	// quotedForwarded marks a quoted message whose author forwarded somebody else's words.
+	quotedForwarded bool
 	threadID        int64
 	provider        string
 	turn            chatprompt.Turn
