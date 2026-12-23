@@ -43,7 +43,8 @@ const (
 	spamBlockUnits = 2800
 )
 
-// What a button does.
+// What a button does. On a message the filter was not sure about, spamRight reads Spam and deletes it, and
+// spamNotSpam reads Fine.
 const (
 	spamNotSpam = "good"
 	spamBan     = "ban"
@@ -245,22 +246,26 @@ func spamDecode(data string) (what string, recordID int64, ok bool) {
 	return decoded.Fields["a"], recordID, true
 }
 
-// spamPostButtons are the buttons under the log post of a deletion: Not spam and Ban, or in practice
-// Right and Not spam. A channel gets no Ban, which spamProtected refuses.
-func spamPostButtons(tr *i18n.Translator, recordID int64, practice, channel bool) *gotgbot.InlineKeyboardMarkup {
-	row := []gotgbot.InlineKeyboardButton{
-		{Text: settingsText(tr, "spam_btn_not_spam"), CallbackData: spamData(spamNotSpam, recordID)},
-		{Text: settingsText(tr, "spam_btn_ban"), CallbackData: spamData(spamBan, recordID)},
+// spamPostButtons are the buttons under the log post of a record with a text.
+func spamPostButtons(tr *i18n.Translator, rec modrecords.Record) *gotgbot.InlineKeyboardMarkup {
+	return &gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{spamButtons(tr, rec)}}
+}
+
+// spamButtons are Not spam and Ban for a deletion, Right and Not spam for a practice hit and Spam and Fine
+// for a message the filter was not sure about. A channel gets no Ban, which spamProtected refuses.
+func spamButtons(tr *i18n.Translator, rec modrecords.Record) []gotgbot.InlineKeyboardButton {
+	button := func(key, what string) gotgbot.InlineKeyboardButton {
+		return gotgbot.InlineKeyboardButton{Text: settingsText(tr, key), CallbackData: spamData(what, rec.ID)}
 	}
 	switch {
-	case practice:
-		row = []gotgbot.InlineKeyboardButton{
-			{Text: settingsText(tr, "spam_btn_right"), CallbackData: spamData(spamRight, recordID)}, row[0],
-		}
-	case channel:
-		row = row[:1]
+	case rec.Source == modrecords.SourceAIDoubt:
+		return []gotgbot.InlineKeyboardButton{button("spam_btn_spam", spamRight), button("spam_btn_fine", spamNotSpam)}
+	case rec.Practice:
+		return []gotgbot.InlineKeyboardButton{button("spam_btn_right", spamRight), button("spam_btn_not_spam", spamNotSpam)}
+	case rec.TargetIsChat:
+		return []gotgbot.InlineKeyboardButton{button("spam_btn_not_spam", spamNotSpam)}
 	}
-	return &gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{row}}
+	return []gotgbot.InlineKeyboardButton{button("spam_btn_not_spam", spamNotSpam), button("spam_btn_ban", spamBan)}
 }
 
 // spamBanOnly is the button under the log post of a record that has no text to judge.
@@ -275,11 +280,12 @@ func spamCorrectable(r modrecords.Record) bool {
 	return spamJudged(r) && r.CorrectedAt == nil
 }
 
-// spamJudged reports whether a record is a verdict of the AI spam filter or of an admin's mark, the
+// spamJudged reports whether a record is a verdict of the AI spam filter, sure or not, or of an admin's mark, the
 // kinds that have a text and that the buttons act on. A deletion by /spam itself is not one.
 func spamJudged(r modrecords.Record) bool {
 	return r.Action == modrecords.ActionDelete &&
-		(r.Source == modrecords.SourceAISpam && r.ActorKind == modrecords.ActorAI || r.Source == modrecords.SourceSpamMark)
+		(r.Source == modrecords.SourceAISpam && r.ActorKind == modrecords.ActorAI || r.Source == modrecords.SourceSpamMark ||
+			r.Source == modrecords.SourceAIDoubt)
 }
 
 // correctionPress is one press of a spam| button.
@@ -362,7 +368,8 @@ func spamApply(b *gotgbot.Bot, press *correctionPress, what string) string {
 		spamShowEvidence(b, press, rec)
 		return ""
 	case spamRight:
-		if !rec.Practice {
+		// Spam deletes the message, so it spares whom /spam spares.
+		if !rec.Practice || rec.Source == modrecords.SourceAIDoubt && spamProtected(b, rec) {
 			return ""
 		}
 	case spamBan:
@@ -393,6 +400,9 @@ func spamDecide(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, 
 		answer, failed = spamDoBan(b, press, rec, anonymous)
 	} else {
 		answer, failed = spamDoMark(b, press, rec, what)
+		if !failed && what == spamRight && rec.Source == modrecords.SourceAIDoubt {
+			answer += " " + spamDeleteDoubt(b, press, rec, anonymous)
+		}
 	}
 	if !failed {
 		spamDecisionKept(press.ctx, rec, what)
@@ -511,6 +521,9 @@ func spamDoMark(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, 
 	verdict, answer, forgotten := spammarks.VerdictGood, "spam_marked", "spam_not_remembered"
 	if what == spamRight {
 		verdict, answer, forgotten = spammarks.VerdictBad, "spam_confirmed", "spam_confirmed_not_remembered"
+		if rec.Source == modrecords.SourceAIDoubt {
+			forgotten = "spam_doubt_not_remembered"
+		}
 	}
 	evidence, err := modevidence.Get(press.ctx, rec.ID)
 	if err != nil {
@@ -560,16 +573,7 @@ func spamDoBan(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, a
 		return settingsText(press.tr, "spam_unknown"), false
 	}
 	spamEditButtons(b, press, rec, false)
-	_, name, _ := extraction.GetUserInfo(rec.TargetID)
-	entry := modEntry{
-		Chat: modRecordChat(rec.ChatID), TargetID: rec.TargetID, TargetName: name,
-		ActorKind: modrecords.ActorAdmin, Actor: &press.query.From,
-		Action: modrecords.ActionBan, Source: modrecords.SourceCommand,
-	}
-	if anonymous {
-		entry.ActorKind, entry.Actor = modrecords.ActorAnonAdmin, nil
-	}
-	recordModeration(b, entry)
+	recordModeration(b, spamPresserEntry(press, rec, modrecords.ActionBan, anonymous))
 	return settingsText(press.tr, "spam_banned"), false
 }
 

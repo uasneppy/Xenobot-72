@@ -4668,7 +4668,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   refused punishment, channel sender, refused end date, warn never stored), one per album window in the forward blocklist
   (`takeRuleActed`); antiflood records nothing unless it punished. A failed notice after a punishment adds
   none. A rule's warn is recorded by `warnThisUser` under its `warnSource` (`warnSourceAuto` is the blacklist,
-  `warnSourceFwdBlock` the forward blocklist). AI spam records only a confirmed delete, with no reason or verdict. A
+  `warnSourceFwdBlock` the forward blocklist). AI spam records a confirmed delete, a practice hit and a doubtful
+  message, with the kind and the certainty in words and no reason (the AI review bullet). A
   requirement mute has no end date. Staff runs record through `recordStaffAction` in the worker (`SkipLog`, actor the issuer
   or the undo's presser; an undo row has no reason). Lockdown joiner bans, "Ban N recent joiners", purges, self-destruct,
   locks (the anti-bot lock's ban included), federation bans (the passive ban on join included) and `/zombies` kicks are not
@@ -4699,7 +4700,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   fingerprint, and neither does a picture verdict (`pictureID`): it judged the picture, not the caption. A cut `spammark` deletion keeps it: Not spam then only takes the
   mark away (`spammarks.ClearBad`) and never calls the text good (`TestMarkedLongText`). A cut text is stored with `repost` `cut` and is never reposted (a cut link list alone may be), and only a
   text shown whole is. `modEntry.Evidence` is stored after the record for 7 days; the post carries `spam|v1`
-  buttons (`a`, `r` only). A press is checked in this order: parse, record read fresh (an AI `aispam` or a `spammark` deletion, or for Ban
+  buttons (`a`, `r` only). A press is checked in this order: parse, record read fresh (an AI `aispam`, `spammark` or `aispam_doubt` record, or for Ban
   alone a reaction rule's record), place
   (the group's current log channel, or the presser's private chat), live restrict right, `modrecords.Correct` (one
   winner), effect, then the buttons. A certain failure of the effect (a ban's 4xx other than 429, a mark that
@@ -4733,7 +4734,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   raid watcher only parks its candidate (`setRaidCandidate`); the filter's one request serves both, so a verdict counts
   toward the raid trigger only for a message the candidate rules took, within the raid budgets
   (`TestAISpamPracticeRaidAsOff`). Pictures follow the same rule. Not spam sets `chat_mod_records.overturned` (the page's
-  "corrected"; Ban and Right never do). With `ai_spam_settings.improve` on, a decision labels its evidence `good` or `bad` for
+  "wrong"; Ban and Right never do). With `ai_spam_settings.improve` on, a decision labels its evidence `good` or `bad` for
   90 days after `spamScrub` removed `@names`, `t.me` and `tg://` targets and phone numbers (7 or more digits with no
   letter between them, whatever the separators; a link keeps only its site, with or without a scheme; first names and emails stay); a press never labels evidence with a
   `MediaID`, and a cut text is never labelled good; `repost_text` keeps the unscrubbed text for Repost until the
@@ -4742,6 +4743,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `ai_spam_settings` key is in `skipLocal`. Turning Help improve off drops the group's labelled text before answering; a failed drop is a failed
   save. `/exportspam` (developer team, private chat) streams all labelled texts as `{"text","label","language"}` lines, no
   chat, record or date, cut at 45 MiB.
+- AI review (Phase 58, migration `20261230120000_add_ai_review.sql`). `chat_mod_records.ai_category` and `ai_certainty` keep a
+  verdict in words (`aispam_verdict.go`; "very sure" from `aispamVeryBar`); no number is shown or stored (`TestAISpamVerdictKept`).
+  **Doubt** (`aispam_doubt.go`): a verdict from `aispamDoubtBar` (0.60) up to the bar about a risky message or a newcomer's is
+  stored as source `aispam_doubt` with `practice` true, so no history, `/why` or count of actions has it, and asked about in the log
+  channel with **Spam** (the `right` action: mark, then delete as the presser's) and **Fine** (`good`), once per item and
+  `aispamDoubtsPerDay` (10) a day of the group's clock; without Redis nobody is asked. It never counts as a raid verdict
+  (`TestAISpamDoubt*`).
 - Corrections and reports storage (migration `20261223120000_add_corrections_and_reports.sql`, Phase 53; no foreign keys, all
   read fresh but `spammarks.BadFingerprints`): `chat_mod_evidence` (`modevidence`: a record's text, at most 1,000 characters, gone after `expires_at`; `Label`
   keeps a marked one longer), `chat_spam_marks` (`spammarks`: `good` or `bad` per message fingerprint, 500 a chat, 90 days),

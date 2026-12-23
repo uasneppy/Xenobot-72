@@ -139,13 +139,17 @@ func modAlbumOf(chatID, msgID int64) (group string) {
 
 // modAlbumKeep keeps a reported message's album long enough for the report card's Delete.
 func modAlbumKeep(msg *gotgbot.Message) {
-	if msg.MediaGroupId == "" {
-		return
+	if msg.MediaGroupId != "" {
+		modAlbumKeepItem(msg.Chat.Id, msg.MessageId, msg.MediaGroupId)
 	}
-	modAlbumDo(msg.Chat.Id, func(ctx context.Context, client *redis.Client) error {
+}
+
+// modAlbumKeepItem is modAlbumKeep for a caller that has only the IDs.
+func modAlbumKeepItem(chatID, msgID int64, group string) {
+	modAlbumDo(chatID, func(ctx context.Context, client *redis.Client) error {
 		_, err := client.Pipelined(ctx, func(pipe redis.Pipeliner) error {
-			pipe.PExpire(ctx, modAlbumKey(msg.Chat.Id, msg.MediaGroupId), modAlbumReportTTL)
-			pipe.PExpire(ctx, modAlbumOfKey(msg.Chat.Id, msg.MessageId), modAlbumReportTTL)
+			pipe.PExpire(ctx, modAlbumKey(chatID, group), modAlbumReportTTL)
+			pipe.PExpire(ctx, modAlbumOfKey(chatID, msgID), modAlbumReportTTL)
 			return nil
 		})
 		return err

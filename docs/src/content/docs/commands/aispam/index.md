@@ -46,7 +46,8 @@ The text of a deleted message, or in practice of one the filter would have delet
 picture `[photo]` and its caption), is kept
 for 7 days with its moderation record, so the group's admins can check the decision; `/forgetme` does not erase it
 in that time. The log channel post shows it in a code block, so its links cannot be tapped,
-followed by the targets of links hidden behind words, with two buttons:
+followed by the targets of links hidden behind words. It also says what kind of spam the filter saw and how sure it was, in
+words and never as a number: "scam, very sure". It has two buttons:
 
 - **Not spam** marks the deletion as corrected, stops the filter from deleting that text again in this group, and
   turns the button into **Repost**, which posts "<name> wrote:" and the text once, in its topic. A picture cannot
@@ -90,6 +91,22 @@ message, and they spend the provider budget as **On** does.
 The AI spam page also shows the last 7 days: how many messages the filter found (deleted, or in practice would have
 deleted; not those of a text an admin marked), and how many of them the admins called right (**Right** or **Ban**), called
 wrong (**Not spam**) or have not answered yet.
+
+## When The Filter Is Not Sure
+
+A message the filter rates at 0.60 or higher, but under the bar that deletes it, stays in the group. When it comes from a
+newcomer (joined in the last 24 hours, or still new by a setting on the Newcomers page) or carries a link, a forward, a
+story, a quote from another chat, a contact or look-alike letters, it is posted to the log channel as **Not sure, left in
+the group** with its text and two buttons:
+
+- **Spam** marks the text as spam and deletes the message (its whole album); the deletion is recorded as the admin's. When
+  the message cannot be deleted the answer says so.
+- **Fine** marks the text as not spam, so it is not judged again.
+
+This works while the filter is on or in practice and a log channel has the automatic actions category on, at most 10
+times a day per group and once per message. The text of these messages is kept for 7 days, like that of a deleted one.
+They are not deletions: they are not in `/history` or `/why`, not in the week's figures, and they never count toward raid
+protection.
 
 ## Help Improve The Spam Filter
 

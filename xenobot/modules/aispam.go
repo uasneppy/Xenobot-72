@@ -178,6 +178,8 @@ type aispamTask struct {
 	category, certainty string
 	// practice marks a check queued in practice mode: it records and posts, and changes nothing.
 	practice bool
+	// risky is aispamRisky of the message.
+	risky bool
 	// raid is the raid check's candidate that this check's one request serves, nil for none.
 	raid *raidAIJob
 }
@@ -312,6 +314,7 @@ func aispamTaskOf(b *gotgbot.Bot, ctx *ext.Context, user gotgbot.User, text stri
 		edited:         modIsEdit(ctx),
 		fingerprint:    fingerprint,
 		view:           view,
+		risky:          aispamRisky(msg),
 		repeatOn:       newcomerSettingsOf(ctx, chat.Id).RepeatAction != newcomers.RepeatOff,
 	}
 }
@@ -570,15 +573,16 @@ func processAISpam(task aispamTask) {
 		"messages_last_hour": lastHour,
 	}).Info("[AISpam] verdict")
 
+	task.messageLanguage = verdict.Language
+	task.category, task.certainty = aispamCategoryOf(verdict.Category), aispamCertainty(verdict.DeleteProbability, threshold)
 	if !deleting {
 		aispamKept.Add(1)
 		// A kept message is not removed: its ambient capture may go ahead.
 		task.hold.Release()
+		aispamDoubt(ctx, task, verdict.DeleteProbability)
 		return
 	}
 
-	task.messageLanguage = verdict.Language
-	task.category, task.certainty = aispamCategoryOf(verdict.Category), aispamCertainty(verdict.DeleteProbability, threshold)
 	if task.practice {
 		aispamPractice(task)
 		if counts {
@@ -633,7 +637,7 @@ func aispamRemove(task aispamTask) modRemoval {
 			deleted, err := task.bot.DeleteMessage(task.chatID, task.messageID, nil)
 			return deleted && err == nil, err
 		})
-	gone := removed.err != nil && strings.Contains(removed.err.Error(), "message to delete not found")
+	gone := aispamGone(removed.err)
 	// Gone because the repeat rule took it first: the verdict still gets its record.
 	if gone && task.repeatOn && modReportedBy(task.chatID, task.itemKey) == modClaimRepeat {
 		removed.confirmed, removed.first = true, true
@@ -648,6 +652,11 @@ func aispamRemove(task aispamTask) modRemoval {
 	// The Message log, the topic summary and recall must not keep what this verdict removed (review B14).
 	chatForgetModerated(task.chatID, task.messageID)
 	return removed
+}
+
+// aispamGone reports a failed delete of a message that is no longer there.
+func aispamGone(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "message to delete not found")
 }
 
 // aispamReportRemoval posts the AI spam notice and records the deletion, only when the message was
@@ -1469,6 +1478,10 @@ func aispamStatusText(tr *i18n.Translator, mode aispam.Mode, pictures, practiceL
 	// Its own line, so the reply of a chat that sends no pictures stays as it was.
 	if pictures {
 		line, _ := tr.GetString("aispam_pictures_notice")
+		parts = append(parts, line)
+	}
+	if mode != aispam.ModeOff && practiceLog {
+		line, _ := tr.GetString("aispam_doubt_notice")
 		parts = append(parts, line)
 	}
 

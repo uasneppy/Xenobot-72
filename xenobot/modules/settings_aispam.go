@@ -162,6 +162,7 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 		line("settings_as_line_improve", s.Improve),
 		settingsText(v.Tr, "settings_as_line_week", week),
 		"", settingsText(v.Tr, "settings_as_hint"),
+		"", settingsText(v.Tr, "aispam_doubt_notice"),
 		"", settingsText(v.Tr, "settings_as_improve_text"))
 	if !s.Available {
 		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_sw_ai_unavailable"))

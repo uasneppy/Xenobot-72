@@ -57,6 +57,7 @@ var modLogRuleKeys = map[string]string{
 	modrecords.SourceCaptcha:     "modlog_rule_captcha",
 	modrecords.SourceAISpam:      "modlog_rule_aispam",
 	modrecords.SourceSpamMark:    "modlog_rule_spammark",
+	modrecords.SourceAIDoubt:     "modlog_rule_aispam",
 	modrecords.SourceNewcomer:    "modlog_rule_newcomer",
 	modrecords.SourceRepeat:      "modlog_rule_repeat",
 	modrecords.SourceReaction:    "modlog_rule_reaction",
@@ -112,7 +113,8 @@ func modPostLog(b *gotgbot.Bot, e modEntry, id int64) {
 	ctx, cancel := context.WithTimeout(context.Background(), modLogPostTimeout)
 	defer cancel()
 	admit, first := true, false
-	if auto {
+	// Doubtful messages have a daily cap of their own (aispamDoubtClaim) and never wait in a summary.
+	if auto && e.Source != modrecords.SourceAIDoubt {
 		counted := modrecords.Kind(e.Action, e.Source)
 		if e.Practice {
 			counted = modLogPractice
@@ -131,7 +133,7 @@ func modPostLog(b *gotgbot.Bot, e modEntry, id int64) {
 	if e.Evidence != nil {
 		text = modLogWithEvidence(text, spamBlock(e.Evidence.Text, e.Evidence.Links))
 		if id > 0 {
-			markup = spamPostButtons(tr, id, e.Practice, e.TargetIsChat)
+			markup = spamPostButtons(tr, modrecords.Record{ID: id, Source: e.Source, Practice: e.Practice, TargetIsChat: e.TargetIsChat})
 		}
 	}
 	if reactionSource(e.Source) && id > 0 {
@@ -190,6 +192,10 @@ func modLogText(ctx context.Context, tr *i18n.Translator, e modEntry, id int64, 
 	if e.Practice {
 		word, _ := tr.GetString("modlog_would_delete")
 		lines = []string{"#PRACTICE", word}
+	}
+	if e.Source == modrecords.SourceAIDoubt {
+		word, _ := tr.GetString("modlog_doubt")
+		lines = []string{"#AI_NOT_SURE", word}
 	}
 	line := func(key string, params i18n.TranslationParams) {
 		text, _ := tr.GetString(key, params)
