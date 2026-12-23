@@ -159,6 +159,8 @@ bans_help_msg:
 
   × /unban <nombre de usuario>: desbanea a un usuario. (vía nombre de usuario, o respuesta)
 
+  × Después de /ban, /tban o /dban, y tras un ban desde una tarjeta de reporte o un aviso de spam de IA, un botón elimina los últimos mensajes del usuario en este grupo: como máximo 50, de las últimas 47 horas. Hace falta el permiso de eliminar mensajes. Para esto recuerdo los ID de los mensajes 47 horas, nunca su texto.
+
 
   *Comandos de Restricción:* (Solo administradores)
 
@@ -1052,6 +1054,11 @@ bans_anonymous_ban_reply_only: Solo puedes banear a un usuario anónimo respondi
 bans_anonymous_unban_user: "Usuario desbaneado: %s"
 bans_anonymous_unban_reply_only: Solo puedes desbanear a un usuario anónimo respondiendo a su mensaje.
 bans_unban_button: Desbanear (Solo Administrador)
+bans_wipe_button: "Eliminar sus últimos mensajes ({n})"
+bans_wipe_done: "Últimos mensajes eliminados: {n}."
+bans_wipe_failed: "Telegram no eliminó ninguno de estos mensajes. Inténtalo más tarde."
+bans_wipe_nothing: "No queda nada que eliminar: los mensajes ya no están o son demasiado antiguos."
+bans_wipe_reason: "Limpieza tras el ban, mensajes: {n}"
 bans_restrict_question: ¿Cómo puedo restringir a este usuario?
 bans_restrict_admin_error: ¿Por qué restringiría a un administrador? Eso suena como una idea bastante tonta.
 bans_restrict_self_error: ¿Por qué me restringiría a mí mismo?

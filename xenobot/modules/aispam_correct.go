@@ -559,7 +559,7 @@ func spamDoBan(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, a
 		}
 		return settingsText(press.tr, "spam_unknown"), false
 	}
-	spamEditButtons(b, press, rec, false)
+	spamEditButtons(b, press, rec, false, wipeRow(modLogTranslator(press.ctx, rec.ChatID), rec.ChatID, rec.TargetID, true))
 	_, name, _ := extraction.GetUserInfo(rec.TargetID)
 	entry := modEntry{
 		Chat: modRecordChat(rec.ChatID), TargetID: rec.TargetID, TargetName: name,
@@ -621,8 +621,11 @@ func spamDoRepost(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record
 }
 
 // spamEditButtons takes the record's buttons off the pressed message and, with repost, puts Repost
-// where the first of them was. Other buttons (the /history pager, other records) stay.
-func spamEditButtons(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, repost bool) {
+// where the first of them was. Other buttons (the /history pager, other records) stay, and the rows of
+// added come below them.
+func spamEditButtons(
+	b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, repost bool, added ...[]gotgbot.InlineKeyboardButton,
+) {
 	var markup *gotgbot.InlineKeyboardMarkup
 	switch msg := press.query.Message.(type) {
 	case gotgbot.Message:
@@ -655,6 +658,11 @@ func spamEditButtons(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Rec
 		}
 		if len(kept) > 0 {
 			rows = append(rows, kept)
+		}
+	}
+	for _, row := range added {
+		if len(row) > 0 {
+			rows = append(rows, row)
 		}
 	}
 	_, _, err := b.EditMessageReplyMarkupWithContext(press.ctx, &gotgbot.EditMessageReplyMarkupOpts{

@@ -150,6 +150,8 @@ bans_help_msg:
 
   × /unban <userhandle>: desbane um usuário. (via handle, ou reply)
 
+  × Depois de /ban, /tban ou /dban, e de um ban por um cartão de denúncia ou um aviso de spam de IA, um botão deleta as últimas mensagens do usuário neste grupo: no máximo 50, das últimas 47 horas. É preciso a permissão de deletar mensagens. Para isso eu lembro os IDs das mensagens por 47 horas, nunca o texto.
+
 
   *Comandos de Restrição:* (Apenas Admin)
 
@@ -1034,6 +1036,11 @@ bans_anonymous_ban_reply_only: Você só pode banir um usuário anônimo respond
 bans_anonymous_unban_user: "Usuário desbanido: %s"
 bans_anonymous_unban_reply_only: Você só pode desbanir um usuário anônimo respondendo à mensagem dele.
 bans_unban_button: Desbanir (Apenas Admin)
+bans_wipe_button: "Deletar as últimas mensagens ({n})"
+bans_wipe_done: "Últimas mensagens deletadas: {n}."
+bans_wipe_failed: "O Telegram não deletou nenhuma destas mensagens. Tente mais tarde."
+bans_wipe_nothing: "Não há mais nada para deletar: as mensagens já sumiram ou são antigas demais."
+bans_wipe_reason: "Limpeza após o ban, mensagens: {n}"
 bans_restrict_question: Como posso restringir este usuário?
 bans_restrict_admin_error: Por que eu restringiria um admin? Isso parece uma ideia bem idiota.
 bans_restrict_self_error: Por que eu me restringiria?

@@ -153,11 +153,11 @@ type settingsMsgFamily struct {
 var settingsMsgManualEvents = []settingsMsgEvent{
 	{
 		Key: eventmsg.EventBan, Code: "bn", Icon: "🚫", NameKey: "settings_msg_ev_ban", DescKey: "settings_msg_desc_ban",
-		ReservedButtons: 2, Default: banDefaultReply, PlainDefault: banPlainDefaultReply,
+		ReservedButtons: 3, Default: banDefaultReply, PlainDefault: banPlainDefaultReply,
 	},
 	{
 		Key: eventmsg.EventTimedBan, Code: "tb", Icon: "⏳", NameKey: "settings_msg_ev_tban", DescKey: "settings_msg_desc_tban",
-		ReservedButtons: 1, Default: tbanDefaultReply, PlainDefault: tbanPlainDefaultReply, Timed: true,
+		ReservedButtons: 2, Default: tbanDefaultReply, PlainDefault: tbanPlainDefaultReply, Timed: true,
 	},
 	{
 		Key: eventmsg.EventKick, Code: "kk", Icon: "👢", NameKey: "settings_msg_ev_kick", DescKey: "settings_msg_desc_kick",

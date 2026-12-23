@@ -2796,7 +2796,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   after a custom text; a family's `NoMedia` gives its events the text and buttons parts only and its `ReservedText` is copied to its group
   definitions). Four families have events: the manual family (`m`, 🔨, Admin actions),
   `settingsMsgManualEvents`: ban
-  `bn` 🚫 (reserved 1, the Unban row, `banDefaultReply`), tban `tb` ⏳ (`tbanDefaultReply`, timed), kick `kk` 👢 (`kickDefaultReply`), mute
+  `bn` 🚫 (reserved 3: Unban, the clean-up button and the appeal link, `banDefaultReply`), tban `tb` ⏳ (reserved 2, `tbanDefaultReply`, timed), kick `kk` 👢 (`kickDefaultReply`), mute
   `mu` 🔇 (reserved 1, the Unmute row, `muteDefaultReply`), tmute `tm` 🔕 (`tmuteDefaultReply`, timed), unban `ub` 🔓 (`unbanDefaultReply`),
   unmute `um` 🔊 (`unmuteDefaultReply`); and the Automatic family (`a`, 🤖, `settings_msg_fam_auto` Automatic actions, intro
   `settings_msg_fam_auto_intro`, prompt `settings_msg_wait_text_auto`, hint `settings_msg_hint_auto`; Phase 23 plan 23-03, D-24), drawn after
@@ -4875,6 +4875,17 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   reaches it replies to the card (`ReleasePing` when Telegram certainly did not send it). Over 3 reports per member per 10 minutes (`xenobot:report:limit:{<chat>}:<user>`, no
   limit without Redis) a `/report` command is deleted; a message that mentions `@admin` stays and is just not counted. A card Telegram no longer has, or one never posted, is closed and
   replaced. When the row cannot be written the `report|v1` card is posted; its buttons keep working.
+- Clean-up after a ban (Phase 58). The collector of group `-4` keeps the IDs and dates of each person's last 50 messages per
+  group for 47 h (`moderation_last.go`, `xenobot:mod:last:{<chat>}:<user>`; no text, no bot, no `sender_chat`, nothing without
+  Redis). `wipeRow` (`moderation_wipe.go`) is the button after a ban by `/ban`, `/tban`, `/dban`, a report card or the AI post:
+  for a person only, and only while something is remembered, so without it every reply keeps its old bytes. `wipe|v1` carries
+  `u`, `t` (only messages sent up to then) and, in the log channel, `c`. A press asks a live `getChatMember` for the delete
+  right, takes the IDs in one step (one winner), deletes them with their albums (`modDeleteMany`), gives them back when nothing
+  went, and makes one record. A card's Kick and Ban then delete the message (`reportRemove`) if presser and bot may delete.
+  Whatever the bot deletes on purpose leaves the AI's memory through `chatForgetModerated(chat, ids...)`, bounded and best
+  effort; a new deleting command or rule calls it (`modForgetDeleted` for one message, which also drops it from the last 50).
+  The Commands and service message rules do not. Tests: `TestLastMessagesRemembered`, `TestBanReplyWipeButton`,
+  `TestWipePress*`, `TestReportCardBanRemovesTheMessage`, `TestForgetModeratedMessages`, `TestDeleting*Forget`.
 - `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist, the AI spam filter, the repeat rule and
   `/spam`: `Own` (text, caption, poll and their link targets, then `moderationMoreText` and `moderationMoreLinks`: rich
   messages, checklists, contacts with the links of their card, story, giveaway, venue, game and invoice titles, link, web app
@@ -8842,7 +8853,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   - **P27-04:** Appeal button (`eventmsg_btn_appeal`) attaches to `EventBan`, `EventTimedBan`, `EventReqBan`, and automatic ban outcomes
     (`EventWarnLimit`, `EventFlood`, `EventBlacklist`, `EventForwardBlock`, `EventCaptcha` when applied action is `ban` or effective
     `tban`) plus their PM copies (including refused-custom PM fallbacks) as a single-button row after custom buttons within Telegram's
-    100-button limit (`EventBan` reserves 2, `EventTimedBan`/PM defs reserve 1); channel bans, silent bans, non-ban events, lockdowns,
+    100-button limit (with the clean-up button of Phase 58 `EventBan` reserves 3 and `EventTimedBan` 2; PM defs reserve 1); channel bans, silent bans, non-ban events, lockdowns,
     and Staff Group actions never carry it.
   - **P27-05:** Both Manual defaults (`q`) and Reason shortcuts (`rs`) are `PrivateOnly` and `Hidden` in Staff Groups, enforce live
     `settingsRightRestrict` on all writes and `settingsRightAdmin` on read/view/duration/pager/Cancel actions, and both tables stay

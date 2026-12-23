@@ -27,6 +27,21 @@ Ban/kick users from your chat, and unban them later on if they're behaving thems
 × /restrict: Shows an InlineKeyboard to choose options from kick, ban and mute
 × /unrestrict: Shows an InlineKeyboard to choose options from unmute and unban.
 
+## After a ban: deleting their last messages
+
+After `/ban`, `/tban` or `/dban`, after **Ban** on a report card and after **Ban** under an AI spam post in the log
+channel, a button **Delete their last messages (N)** appears when the bot remembers messages of that person in the group.
+
+- It deletes at most the last 50 messages of the last 47 hours, in this group only, with the rest of their albums. What the
+  person writes after a later unban is not touched.
+- Nothing is deleted without the press. The one who presses must be an admin who can delete messages, checked at the
+  press, and the bot needs that right too.
+- It works once. The button then goes away, the message says how many were deleted, and the moderation history gets one
+  record. If Telegram deletes nothing, the button stays.
+- A group with no remembered messages sees the usual reply with no button. There is none for a banned channel or `/sban`.
+
+For this the bot keeps the IDs and dates of each person's last 50 messages per group for 47 hours, never their text.
+
 ## Module Aliases
 
 > These are help-menu module names, not command aliases.
