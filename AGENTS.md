@@ -759,7 +759,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   replies to somebody (looked up in the newest 125 logged messages; a mention of the bot counts as a reply to it; the bot's answer right under
   its question has none), two people of one name are numbered by `chatBriefLabels`, also as speaker and quoted author, and lines of their own
   say when more than 15 minutes passed or messages were left out. The message the speaker replies to is marked where it stands; only a message
-  that is no line gets its own section. Every bracket mark is written by the code and names lose their brackets, so no member can forge one.
+  that is no line gets its own section. Every mark in square brackets is written by the code and names lose theirs, so no member can forge one.
   The lorebook scan and the repetition guard still read the transcript. `settings_pc_notice`, `settings_chat_data_notice` and
   `chat_help_msg` tell people about the 40 messages: change them with `chatTimelineLimit`. Tests: `TestChatTimeline*`,
   `TestChatLogKeepsRepliesAndForwards`, `TestChimeTimeline`, `TestConversationLines*`.

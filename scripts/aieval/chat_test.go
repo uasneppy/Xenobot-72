@@ -919,13 +919,16 @@ func TestJudgeNote(t *testing.T) {
 	}
 }
 
-// The bot drops a quote of its own line that the request already shows as history.
+// The bot marks a quoted line that the request already shows as history instead of showing it again.
 func TestChatRequestDropsAQuoteHeldInHistory(t *testing.T) {
 	quoted := turn{Bot: true, Text: "Cereal is not soup."}
 	c := testCase{Lang: "en", Message: "Still?", Quote: &quoted, History: []turn{{Name: "Ira", Text: "Soup?"}, quoted}}
 	req, _ := botRequest(c)
 	if n := strings.Count(req.User, quoted.Text); n != 1 {
 		t.Errorf("the quoted line is in the request %d times:\n%s", n, req.User)
+	}
+	if !strings.Contains(req.User, "[The message to answer replies to this line] Xenobot-72: "+quoted.Text) {
+		t.Errorf("the quoted line is not marked:\n%s", req.User)
 	}
 	c.History = c.History[:1]
 	if req, _ = botRequest(c); strings.Count(req.User, quoted.Text) != 1 {
