@@ -246,7 +246,12 @@ func chatQuietAsked(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, phrase c
 			now := chatQuietNow()
 			phrase.span = chatNextMorning(now, chatClock(ctx, msg.Chat.Id)).Sub(now)
 		}
-		chatPhraseAnswer(b, msg, userID, chatQuietStart(msg.Chat.Id, phrase.span))
+		answer := chatQuietStart(msg.Chat.Id, phrase.span)
+		if chatIsQuiet(msg.Chat.Id) {
+			// What the same person said just before is not answered after the promise.
+			chatBurstDrop(chatBurstKey{chatTopic{msg.Chat.Id, chatMessageThreadID(msg)}, userID}, false)
+		}
+		chatPhraseAnswer(b, msg, userID, answer)
 	}
 	return true
 }

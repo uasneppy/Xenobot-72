@@ -773,7 +773,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Remember, quiet and thumbs-down (phases 57-60, 2026-12-23). What a member asks for in fixed words is done by code, never by a model:
   `chatPhraseWatch` (`chat_phrase.go`, called in `chatWatch` before `chatBurstJoin`) reads the word lists of all 8 languages at the start of
   a message (after polite words) that mentions the bot, replies to one of its lines (a greeting included), belongs to an open burst or
-  begins with its name; a forward is ordinary talk, and so is a question (next bullet). `/remember` and "remember ..." (`chat_remember.go`) save the sender's own words as a pinned note
+  begins with its name; a forward is ordinary talk, and so is a question (next bullet). The member's open burst is then dropped
+  unanswered after a "be quiet", and after a "remember" when it holds no words (`chatBurstDrop`, `TestPhraseDropsTheOpeningLine`). `/remember` and "remember ..." (`chat_remember.go`) save the sender's own words as a pinned note
   (`chatNotePin`) through `chatMemoryAcceptsNote`; every refusal has its own `remember_` text (`TestChatPhraseOf`, `TestChatRemember*`).
   `/quiet [duration|off]` (`chat_quiet.go`, a live administrator, 1 minute to 7 days, default 12 hours) and an admin's "be quiet" store the
   end in `xenobot:presence:{<chat>}:quiet`; the key outlives it by 4 days, so a follow-up that waited is not dropped as overdue
@@ -9236,7 +9237,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     clears the group's topic summaries (a failure returns `chat_forgetme_failed`), while a seen leave touches neither.
   - **`/aiforget` (P49-03):** registered via `helpers.WrapCommand` (`Disableable`, `CheckDisabled("aiforget")`, `RequireGroup()`, works regardless of
     AI switches, `AnonymousAdminHandler` supported). Reply by message author or live creator/admin writes the 7d marker
-    `xenobot:chat:{<chat>}:aiforgot:<msg>` and deletes the entry from log ring, topic/general transcripts, and clears that topic's summary (any
+    `xenobot:chat:{<chat>}:aiforgot:<msg>`, deletes the entry from log ring, topic/general transcripts, recall and `chat_followups` (`followup.DeleteMessage`; the worker drops a
+    row whose message carries the marker too), and clears that topic's summary (any
     failure returns `chat_aiforget_failed`), queued for command auto-deletion without deleting the group message itself (`chat_aiforget.go`).
     A job that read the message before the command reads the marker of its own message before it stores or sends anything made from it
     (`chatAIForgot`, an unreadable marker counts as set): `chatRecordExchangeThread` leaves a marked member line out and stores only the

@@ -61,6 +61,7 @@ func chatRememberAsked(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, fact 
 		return false
 	}
 	key := chatRememberSave(msg.Chat.Id, userID, msg.Date, fact)
+	chatBurstDrop(chatBurstKey{chatTopic{msg.Chat.Id, chatMessageThreadID(msg)}, userID}, true) // "@bot", then the fact
 	chatPhraseAnswer(b, msg, userID, chatRememberText(msg.Chat.Id, key))
 	return true
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reactions"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
@@ -201,6 +202,44 @@ func TestQuietPhrase(t *testing.T) {
 			}
 			if lines := len(rebootLines(env, 0)); (lines > 0) == tc.off {
 				t.Errorf("transcript lines = %d with conversations off = %v", lines, tc.off)
+			}
+		})
+	}
+}
+
+// TestPhraseDropsTheOpeningLine: what a person wrote just before the fixed words is not answered after them: nothing
+// follows a promise to be quiet, and a bare call of the bot before "remember ..." asks nothing.
+func TestPhraseDropsTheOpeningLine(t *testing.T) {
+	for _, tc := range []struct {
+		name, opening, text string
+		admin               bool
+		calls               int
+	}{
+		{"a call, then quiet", "", "помовч", true, 0},
+		{"a line, then quiet", "слухай", "помовч", true, 0},
+		{"a line, then a quiet time out of bounds", "слухай", "помовч 3 тижні", true, 1},
+		{"a call, then a fact", "", "запам'ятай, що я веган", false, 0},
+		{"a line, then a fact", "привіт", "запам'ятай, що я веган", false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newChatIntakeEnv(t, 100*time.Millisecond, time.Second)
+			quietClock(t)
+			if err := chatconv.SetMemoriesEnabled(context.Background(), env.chatID, true, 1); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = membermem.DeleteChat(context.Background(), env.chatID) })
+			kate := env.member("Kate")
+			if tc.admin {
+				kate = rebootAdmin(env)
+			}
+			env.post(env.mention(kate, tc.opening))
+			env.post(env.message(kate, tc.text))
+			chatJobs.wait()
+			if calls := env.provider.calls(); len(calls) != tc.calls {
+				t.Errorf("provider calls = %d, want %d", len(calls), tc.calls)
+			}
+			if sends := env.sends(); len(sends) != 1+tc.calls {
+				t.Errorf("answers = %q, want %d", sends, 1+tc.calls)
 			}
 		})
 	}

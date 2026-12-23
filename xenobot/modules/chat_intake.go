@@ -265,6 +265,24 @@ func chatBurstIsOpen(key chatBurstKey) bool {
 	return chatIntake.bursts[key] != nil
 }
 
+// chatBurstDrop drops the member's open burst in the topic unanswered. With onlyEmpty it leaves a burst that says anything.
+func chatBurstDrop(key chatBurstKey, onlyEmpty bool) {
+	chatIntake.mu.Lock()
+	burst := chatIntake.bursts[key]
+	if burst == nil || onlyEmpty && slices.ContainsFunc(burst.parts, chatPartSays) {
+		chatIntake.mu.Unlock()
+		return
+	}
+	chatTakeBurst(key)
+	chatIntake.mu.Unlock()
+	chatJobs.finish()
+}
+
+// chatPartSays reports whether a message holds more than the bot's name.
+func chatPartSays(part chatJob) bool {
+	return part.turn.Text != "" || part.quoted != nil || part.quotedMessageID > 0
+}
+
 // chatNamesBot reports whether the message calls the bot by a name, where the group's admins let it answer to one.
 func chatNamesBot(b *gotgbot.Bot, msg *gotgbot.Message) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), chatWatchTimeout)
