@@ -757,6 +757,8 @@ func memberReqDeleteMessage(ctx context.Context, b *gotgbot.Bot, c memberReqCase
 	})
 	if err != nil {
 		log.Warnf("[MemberReq] deleting message %d of user %d in chat %d failed: %s", c.MessageID, c.User.Id, c.Chat.Id, memberReqErrText(err))
+	} else {
+		lastMessagesDrop(c.Chat.Id, c.User.Id, c.MessageID)
 	}
 	// The Message log, the topic summary and recall must not keep what the requirements removed (review B14).
 	chatForgetModerated(c.Chat.Id, c.MessageID)

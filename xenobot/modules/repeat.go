@@ -20,7 +20,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 )
 
 // The same message posted again and again (Phase 54). Copies are recognised by the Phase 53
@@ -415,26 +414,13 @@ func (r *repeatCase) remove(targets []repeatCopy, people map[int64]*repeatPerson
 	for _, id := range ids {
 		chatMarkModerated(chat.Id, id)
 	}
+	gone := modDeleteMany(r.b, chat.Id, ids)
 	deleted := map[int64]bool{}
-	for chunk := range slices.Chunk(ids, modDeleteBatch) {
-		if _, err := r.b.DeleteMessages(chat.Id, chunk, nil); err == nil {
-			for _, id := range chunk {
-				deleted[id] = true
-			}
-			continue
-		} else {
-			log.WithField("chat_id", chat.Id).Warnf("[Repeats] the copies could not be deleted at once: %s", forwardBlockErrClass(err))
-		}
-		for _, id := range chunk {
-			deleted[id], _ = helpers.DeleteMessageReporting(r.b, chat.Id, id)
-		}
+	for _, id := range gone {
+		deleted[id] = true
 	}
-	for _, id := range ids {
-		// The log watcher skips this update's own message; the earlier ones are in it already.
-		if deleted[id] && id != r.msg.MessageId {
-			chatForgetModerated(chat.Id, id)
-		}
-	}
+	// The log watcher skips this update's own message; the earlier ones are in it already.
+	chatForgetModerated(chat.Id, slices.DeleteFunc(gone, func(id int64) bool { return id == r.msg.MessageId })...)
 	for i, c := range targets {
 		if !slices.ContainsFunc(idsOf[i], func(id int64) bool { return deleted[id] }) {
 			if won[i] {
@@ -442,6 +428,7 @@ func (r *repeatCase) remove(targets []repeatCopy, people map[int64]*repeatPerson
 			}
 			continue
 		}
+		lastMessagesDrop(chat.Id, c.sender, idsOf[i]...)
 		if !won[i] {
 			continue
 		}
