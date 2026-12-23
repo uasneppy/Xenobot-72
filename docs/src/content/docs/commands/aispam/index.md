@@ -173,7 +173,8 @@ For each checked message:
   behind its buttons included, and whether it is a forward or a reply to somebody. Of a text over 3,000
   characters the first and the last 1,500 are sent, with a mark between them.
 - Whether some words are written with look-alike letters of another alphabet or hidden characters. It is
-  sent only for a message that has them.
+  sent only for a message that has them; ordinary signs (`nº 5`), the joiners of Hindi and Persian and
+  abbreviations with a Cyrillic ending do not count.
 - If the message quotes another chat: the quoted text, the links in it and that
   chat's title.
 - The sender's few most recent messages in this chat, and how many messages they

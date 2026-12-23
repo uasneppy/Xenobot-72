@@ -57,6 +57,7 @@ func TestAISpamMessageState(t *testing.T) {
 		"a message in a topic": {msg: gotgbot.Message{Text: "hello in the topic", IsTopicMessage: true, MessageThreadId: 50, ReplyToMessage: &topic}},
 		"a reply in a topic":   {msg: gotgbot.Message{Text: "yes, here", IsTopicMessage: true, MessageThreadId: 50, ReplyToMessage: &question}, reply: true},
 		"plain Cyrillic":       {msg: gotgbot.Message{Text: "привіт усім, як справи"}},
+		"a Hindi joiner":       {msg: gotgbot.Message{Text: "प्रत्\u200dयेक सदस्य"}},
 		"look-alike letters":   {msg: gotgbot.Message{Text: "еаsy mоney for everyone"}, disguised: true}, // Cyrillic е, а, о
 		"in a hidden link":     {msg: gotgbot.Message{Text: "look", Entities: []gotgbot.MessageEntity{{Type: "text_link", Length: 4, Url: "https://pаypal.example"}}}, disguised: true},
 	} {

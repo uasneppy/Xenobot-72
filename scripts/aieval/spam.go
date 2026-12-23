@@ -100,7 +100,7 @@ func stateOf(ex example) jev.State {
 			HasLink:     len(domains) > 0,
 			LinkDomains: domains,
 
-			HasDisguisedLetters: lookalike.Fold(ex.Text).HasDisguise(),
+			HasDisguisedLetters: lookalike.LooksDisguised(ex.Text),
 		},
 	}
 }

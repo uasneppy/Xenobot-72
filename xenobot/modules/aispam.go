@@ -406,7 +406,7 @@ func aispamRisky(msg *gotgbot.Message) bool {
 
 // aispamDisguised reports a message with look-alike letters or hidden characters inside a word.
 func aispamDisguised(view moderationView) bool {
-	return lookalike.Fold(view.MatchText()).HasDisguise()
+	return lookalike.LooksDisguised(view.MatchText())
 }
 
 // aispamTrusted reports a member who is no newcomer; false when that cannot be read.
