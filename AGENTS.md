@@ -6550,7 +6550,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `body`); the log copy is in the locked group's language. The locked group itself gets a copy (`dest` `group`) only for a lockdown a trigger
   started and only with neither of the two: `lockdownRenderGroupCopy` mentions the admins as a report does, gives the trigger
   and the counts, never an account or an invite link, has Lift and Ban with their live checks, and is not sent once another
-  destination exists (`lockdownCopyMisplaced`). The log
+  destination exists (`lockdownCopyMisplaced`). Deploy caveat: a replica of an earlier build would post a pending `group` copy as a
+  full alert, accounts and link included, so stop the old replicas before the new ones start. The log
   destination is checked again just before a log copy is sent: a channel that no longer takes the `admin` category gets
   nothing, and the copy is ended as failed after three tries. A staff copy is checked the same way against a fresh
   `staff.GetLinkOfGroupFresh`: when the group is no longer linked, or linked to another Staff Group than the copy's
