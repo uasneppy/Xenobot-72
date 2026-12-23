@@ -20,9 +20,9 @@ Telegram may call them a little differently on your phone.
 - **Three people, or two.** `A` is you, the creator of the test group. `B` is a second account, on another phone or a
   friend's. `B` stays an ordinary member: never make `B` an admin and never `/approve` them, because the bot leaves
   both alone. `B` needs an @username. Step 17 also needs a friend `C`.
-- **A new private group, never your real one.** Step 6 locks the group. Set "Chat history for new members" to
-  "Visible". Add your bot, the one with the new version, and make it an admin with the rights to delete messages, ban
-  users, invite users and pin messages.
+- **A new private group, never your real one.** Step 6 locks the group. First set "Chat history for new members" to
+  "Visible": only then is it the kind of group in which the bot can mute people. Then add your bot, the one with the
+  new version, and make it an admin with the rights to delete messages, ban users, invite users and pin messages.
 - **A log channel.** Create a private channel and make the bot an admin that may post there. Write `/setlog` in the
   channel and forward that post to the group. The bot answers that the log channel is set.
 - **The settings.** Write `/settings` in the group and press **Open in private**. Every page below is in that menu.
@@ -87,23 +87,25 @@ few requests. Without a key, skip them.
   - If not: do not press that button in your real groups.
 
 - [ ] **8. A mute for two minutes ends after two minutes**
-  - Do: send `/tmute 2m` in reply to `B`.
+  - Do: `B` joins again and writes something. Send `/tmute 2m` in reply.
   - You must see: `B` can write again after two minutes, without anybody's help.
   - If not: Telegram took the mute as permanent. Send `/unmute`, and use no timed mutes or bans until it is
     repaired.
 
 - [ ] **9. A ban from the Staff Group can be undone everywhere** (skip it if you use no Staff Group)
-  - Do: create two more groups with the bot as an admin. In one send `/setstaff`. In the test group and the other one
-    send `/linkstaff`. `B` joins both. In the Staff Group send `/ban` with `B`'s @username and press **Confirm**. When
-    it is finished press **↩ Undo everywhere** and **Confirm**.
-  - You must see: before **Confirm** nothing happens. Then `B` is out of both groups, and after the undo can join
-    both. Neither group reads the name of your Staff Group.
+  - Do: create two more groups the same way: "Visible" first, then the bot as an admin. In one send `/setstaff`: the
+    bot answers with a chat ID. In the test group and the other one send `/linkstaff` with that ID, for example
+    `/linkstaff -1001234567890`. `B` joins both. In the Staff Group send `/ban` with `B`'s @username and press
+    **Confirm**. When it is finished press **↩ Undo everywhere** and **Confirm**.
+  - You must see: your `/linkstaff` disappears, and only the Staff Group reads that the group is linked. Before
+    **Confirm** nothing happens. Then `B` is out of both groups, and after the undo can join both. Neither group reads
+    the name of your Staff Group.
   - If not: ban in each group by itself.
 
 - [ ] **10. "I fixed it" frees the person**
   - Do: open **Requirements**, press **Last name**, **Mute** and **Yes**. `B` removes the last name from the Telegram
-    profile and writes something. You press the button under the notice first. Then `B` adds a last name and presses
-    it.
+    profile, joins the test group again and writes something. You press the button under the notice first. Then `B`
+    adds a last name and presses it.
   - You must see: `B` is muted with a notice that says why. Your press is refused. After `B`'s press the notice
     changes and `B` can write. Then set **Last name** to **Off**.
   - If not: send `/unmute` in reply to `B`, and use **Warn** instead of **Mute** on this page in your real groups.
@@ -113,8 +115,8 @@ few requests. Without a key, skip them.
 - [ ] **11. Spam goes**
   - Do: `B` writes "We need 3 people for remote work, from 900$ a week, free training. Send a plus in private".
   - You must see: within a few seconds the message is gone, and the log channel has it with **Not spam** and **Ban**.
-    Press **Not spam**: now there is **Repost** too. Do not press **Trust this member**: the bot would leave `B` alone
-    in all steps after this one (`/unapprove` takes it back).
+    Press **Not spam**: **Repost** and **Trust this member** take their place. Do not press the second one: the bot
+    would leave `B` alone in all steps after this one (`/unapprove` takes it back).
   - If not: a question with **Spam** and **Fine** means the bot was not sure enough. With nothing at all, send
     `/aispam` and read what it says.
 
@@ -168,8 +170,8 @@ few requests. Without a key, skip them.
 - [ ] **20. Messages that delete themselves**
   - Do: open **Deletion**, **Service messages**, **Pinned message**, **Delete now**. Then **Member messages**,
     **Self-destruct**, **1 min**, **Yes**. `B` writes two messages and you pin one of them at once.
-  - You must see: Telegram's line "pinned a message" disappears at once. After a minute only the pinned message of `B`
-    is left, and all of yours. Then set both to **Keep** and **Off**.
+  - You must see: Telegram's line "pinned a message" disappears at once. After a minute only the pinned one of the two
+    is left, and nothing of yours is gone. Then set both to **Keep** and **Off**.
   - If not: with a pinned or an admin's message deleted, turn **Self-destruct** off everywhere.
 
 ## The companion
@@ -205,8 +207,9 @@ First open **Conversations** and turn on **Conversations**, **Message log** and 
 - [ ] **25. Reactions as commands**
   - Do: open **Presence**, **Gestures**, and turn on **Translate** and **Remind me**. `B` opens the bot's private chat
     and presses "Start". `B` writes a sentence in another language and you put 🤓 on it. `B` puts 🫡 on any message.
+    Send `/features`.
   - You must see: a translation in the group. A message to `B` in private that names a day and an hour, and at that
-    hour the reminder itself. `/features` lists everything that is on in the group.
+    hour the reminder itself. The list from `/features` names both reactions.
   - If not: with no translation, check **Message log**: only messages written while it was on can be translated.
 
 ## If you have time left
@@ -218,7 +221,7 @@ First open **Conversations** and turn on **Conversations**, **Message log** and 
 | `B` hides the profile photo from everybody. **Requirements**, **Profile photo**, **Warn** | `B` gets a warning. With a visible photo there is none. If it is the other way round, turn the rule off |
 | On the **Newcomers** page **Reaction spam**. `B` joins again, writes nothing and reacts to 20 messages | After the twentieth all of `B`'s reactions are gone |
 | Take the right to ban users from the bot, send `/captcha on` and let `B` join. Give the right back afterwards | The log channel says that the captcha cannot hold new members, at most once a day |
-| With three friends: send `/unsetlog`, `/unlinkstaff` if you did step 9, and `/autolockdown joins 3`. All three join within a minute | The group locks itself and calls you there: your phone gives a notification. Then `/unlockdown` |
+| With three friends, at least ten minutes after the last `/unlockdown`: send `/unsetlog`, `/unlinkstaff` if you did step 9, and `/autolockdown joins 3`. All three join within a minute | The group locks itself and calls you there: your phone gives a notification. Then `/unlockdown` |
 | `/captchamode turnstile`, if it is set up on your server. `B` joins on a phone | The page opens inside Telegram, and after it `B` can write |
 | Make `C` an admin. `C` sends `/settings` | `C` is refused until you let admins in on the **Access** page |
 | `/why` from `B` in private, `/history` from you in reply to `B` | `B` sees only what happened to them, with no admin's name. You get the list in private |
