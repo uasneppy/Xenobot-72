@@ -7195,7 +7195,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   (`xenobot/utils/lookalike`); only a text with a disguised word gets the stored words folded. A match must overlap a disguised word
   (letters of two of Latin, Cyrillic and Greek, an invisible character between letters, or a letter NFKC changes; accents are not one),
   so it then acts as a plain match of the stored word. A plain match always wins. `Fold(s).Text()` must stay stable (the base of Phase 53's
-  message fingerprint): a change to the table or the rules changes what a stored fingerprint means.
+  message fingerprint): a change to the table or the rules changes what a stored fingerprint means. So does what `moderationViewOf` reads:
+  a mark given before it read a new part does not match a message that has one, and must be given again.
   The filters (Phase 19) are written by `applyFilterAdd`, `applyFilterRemove` and `checkFilterKeyword` in `filters.go`, through the
   `filterWrites` seam (defaults `filters.AddFilterContext`, `RemoveFilterContext`, `CountFiltersContext` and `FilterExistsContext`;
   `AddFilter`, `RemoveFilter`, `CountFilters` and `DoesFilterExists` stay as wrappers with their old hiding behaviour, and

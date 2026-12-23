@@ -53,7 +53,8 @@ in that time. The log channel post shows it in a code block, so its links cannot
 followed by the targets of links hidden behind words. It also says what kind of spam the filter saw and how sure it was, in
 words and never as a number: "scam, very sure". It has two buttons:
 
-- **Not spam** marks the deletion as corrected and stops the filter from deleting that text again in this group. Two
+- **Not spam** marks the deletion as corrected and stops the filter from deleting that text again in this group. For
+  90 days the **Same message** rule of the Newcomers page does not count that text either. Two
   buttons take its place: **Repost** posts "<name> wrote:" and the text once, in its topic (a picture cannot be
   reposted), and **Trust this member** does what `/approve` does, so no filter touches the member any more, until
   `/unapprove`. A channel has no Trust button.
@@ -89,7 +90,9 @@ the caption has a link or an `@name`, or the message has a link button. When a t
 saved, the message is only deleted and recorded, and the bot says so once in the group.
 
 A mark is about **that text only** (at least 20 characters; upper and lower case, spacing and look-alike letters do
-not count, links do). It never exempts or condemns a person, is kept 90 days, and a group holds at most 500.
+not count, links do). It never exempts or condemns a person, is kept 90 days, and a group holds at most 500. Marks
+given before the bot began to read link buttons, contacts, stories and other such parts of a message do not match a message
+that has one: mark it again.
 
 A member can see with `/why`, in private, that messages of theirs were deleted by the filter or as a marked text: the date
 and the rule, without the text or the kind of spam, and the advice to write to an admin. Deletions an admin corrected are
@@ -132,7 +135,8 @@ or `/why`, not in the week's figures, and they never count toward raid protectio
 ## Help Improve The Spam Filter
 
 A switch on the AI spam page, off by default, that only the group's creator can turn on or off. With it on, the
-text of each decision (**Not spam**, **Right**, **Ban**, `/spam`) is labelled good or spam and kept for 90 days,
+text of each decision (**Not spam**, **Right**, **Ban**, `/spam`, and **Spam** and **Fine** on a message the filter was not
+sure about) is labelled good or spam and kept for 90 days, also when the message was never deleted,
 and the bot's developer team can read it and export it with `/exportspam`. The exported copy carries no sender,
 group or date (in the bot's database the text still belongs to the moderation record it was kept for), only the
 language of the text, which the bot works out from its letters and, where they do not tell, from the group's language. `@names`,
@@ -222,7 +226,9 @@ For each checked message:
   posted in the last hour.
 
 The sender window is kept in Redis for one hour, keyed per chat and user, and
-expires on its own. Nothing else about a message is stored. A message joins the
+expires on its own. About a message that stays the filter stores nothing else, apart
+from a 48-hour hash of what was judged, the text for 7 days when the filter was not
+sure or was in practice, and what an admin marks. A message joins the
 window even when the check that follows it fails, and losing Redis costs the
 window rather than the check: the message is still judged, with no history.
 
