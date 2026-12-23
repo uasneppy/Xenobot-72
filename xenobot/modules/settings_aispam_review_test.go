@@ -16,6 +16,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/approvals"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
@@ -273,6 +274,72 @@ func TestSettingsAISpamReviewMark(t *testing.T) {
 	e.tap(t, staffMarker("spam_btn_not_spam"))
 	if mark := verdictOf(t, e.chat.Id, marked); mark == spammarks.VerdictBad {
 		t.Error("the mark is still there")
+	}
+}
+
+// TestSettingsAISpamReviewBan: Ban from the page's list offers the clean-up in the presser's own language, and its
+// button there deletes in the group.
+func TestSettingsAISpamReviewBan(t *testing.T) {
+	e := newASReviewEnv(t)
+	withRealLocales(t)
+	LoadBans(e.dispatcher)
+	if err := errors.Join(lang.ChangeGroupLanguage(e.chat.Id, "uk"), lang.ChangeUserLanguage(e.owner.Id, "en")); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.DB.Where("user_id = ?", e.owner.Id).Delete(&models.User{}) })
+	e.aiDeletion(t, "write me for the easy job")
+	lastMessagesSeed(t, e.chat.Id, e.member.Id, deletionNow().Add(-time.Minute), 41, 42)
+	settingsASPress(e.settingsEnv, e.owner, "a", settingsActASReview, "v", "1")
+	e.tap(t, "🔎 1")
+
+	const clean = "Delete their last messages (2)"
+	text, keyboard := e.lastEdit(e.owner.Id, settingsASMsgID)
+	labels := func() []string { return asLabels(settingsAllButtons(keyboard)) }
+	// press taps the button under the view as it stands and returns the answer; the view follows the edit.
+	press := func(label, method string) string {
+		t.Helper()
+		buttons := settingsAllButtons(keyboard)
+		at, edits := slices.Index(labels(), label), len(e.fake.callsFor(method))
+		if at < 0 {
+			t.Fatalf("no button %q in %q", label, labels())
+		}
+		id := e.updateID()
+		if err := e.dispatcher.ProcessUpdate(e.bot, &gotgbot.Update{UpdateId: id, CallbackQuery: &gotgbot.CallbackQuery{
+			Id: fmt.Sprint(id), From: e.owner, ChatInstance: "review-ban", Data: buttons[at].CallbackData,
+			Message: gotgbot.Message{
+				MessageId: settingsASMsgID, Date: 1, Chat: settingsPrivateChat(e.owner), Text: text,
+				ReplyMarkup: &gotgbot.InlineKeyboardMarkup{InlineKeyboard: keyboard},
+			},
+		}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		calls := e.fake.callsFor(method)[edits:]
+		if len(calls) != 1 || fmt.Sprint(calls[0].Params["chat_id"]) != fmt.Sprint(e.owner.Id) {
+			t.Fatalf("%s: %s = %+v, want one of the private message", label, method, calls)
+		}
+		keyboard = staffKeyboardOf(calls[0].Params["reply_markup"])
+		if edited, ok := calls[0].Params["text"]; ok {
+			text = fmt.Sprint(edited)
+		}
+		answer, _ := e.lastAnswer()
+		return answer
+	}
+
+	press("Ban", "editMessageReplyMarkup")
+	if !slices.Contains(labels(), clean) {
+		t.Fatalf("after Ban the buttons are %q, want %q", labels(), clean)
+	}
+	const done = "Their last messages were deleted: 2."
+	if answer := press(clean, "editMessageText"); answer != done {
+		t.Errorf("answer = %q", answer)
+	}
+	deletes := e.fake.callsFor("deleteMessages")
+	if len(deletes) != 1 || fmt.Sprint(deletes[0].Params["chat_id"]) != fmt.Sprint(e.chat.Id) ||
+		!slices.Equal(bulkDeletes(t, deletes)[0], []int64{41, 42}) {
+		t.Fatalf("deleteMessages = %+v, want one of 41 and 42 in the group", deletes)
+	}
+	if !strings.Contains(text, done) || slices.Contains(labels(), clean) {
+		t.Errorf("the view = %q %q", text, labels())
 	}
 }
 
