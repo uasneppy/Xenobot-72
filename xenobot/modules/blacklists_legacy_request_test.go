@@ -262,7 +262,8 @@ func TestLegacyBlacklistRequests(t *testing.T) {
 }
 
 // Goldens recorded on the code as it was before Phase 19 (one sendMessage request per line,
-// <chat> standing for the case's chat ID).
+// <chat> standing for the case's chat ID). list_filled_sorted_escaped alone was changed on 2026-12-23
+// (phases 57-60): a word stored before whole words existed matches anywhere and is listed as *word*.
 var blacklistGoldens = map[string]string{
 	"add_bot_not_admin":          "{\"chat_id\":<chat>,\"link_preview_options\":{\"is_disabled\":true},\"parse_mode\":\"HTML\",\"reply_parameters\":{\"message_id\":101,\"allow_sending_without_reply\":true},\"text\":\"Я не адмін у цьому чаті.\"}",
 	"add_not_admin":              "{\"chat_id\":<chat>,\"link_preview_options\":{\"is_disabled\":true},\"parse_mode\":\"HTML\",\"reply_parameters\":{\"message_id\":101,\"allow_sending_without_reply\":true},\"text\":\"Доступ заборонено. Для цього потрібно бути адміном.\"}",
@@ -290,5 +291,5 @@ var blacklistGoldens = map[string]string{
 	"action_ban_on_empty_list":   "{\"chat_id\":<chat>,\"link_preview_options\":{\"is_disabled\":true},\"parse_mode\":\"HTML\",\"reply_parameters\":{\"message_id\":101,\"allow_sending_without_reply\":true},\"text\":\"Режим чорного списку змінено на \\u003cb\\u003eban\\u003c/b\\u003e.\"}",
 	"action_update_fails":        "{\"chat_id\":<chat>,\"link_preview_options\":{\"is_disabled\":true},\"parse_mode\":\"HTML\",\"reply_parameters\":{\"message_id\":101,\"allow_sending_without_reply\":true},\"text\":\"Збій: не вдалося оновити дію чорного списку. Спробуйте ще раз.\"}",
 	"list_empty":                 "{\"chat_id\":<chat>,\"parse_mode\":\"HTML\",\"reply_parameters\":{\"message_id\":101,\"allow_sending_without_reply\":true},\"text\":\"У цьому чаті немає заборонених слів.\"}",
-	"list_filled_sorted_escaped": "{\"chat_id\":<chat>,\"parse_mode\":\"HTML\",\"reply_parameters\":{\"message_id\":101,\"allow_sending_without_reply\":true},\"text\":\"У чорному списку цього чату:\\n - \\u003ccode\\u003ea\\u0026lt;b\\u0026gt;\\u0026amp;c\\u003c/code\\u003e\\n - \\u003ccode\\u003ealpha\\u003c/code\\u003e\\n - \\u003ccode\\u003ezeta\\u003c/code\\u003e\"}",
+	"list_filled_sorted_escaped": "{\"chat_id\":<chat>,\"parse_mode\":\"HTML\",\"reply_parameters\":{\"message_id\":101,\"allow_sending_without_reply\":true},\"text\":\"У чорному списку цього чату:\\n - \\u003ccode\\u003e*a\\u0026lt;b\\u0026gt;\\u0026amp;c*\\u003c/code\\u003e\\n - \\u003ccode\\u003e*alpha*\\u003c/code\\u003e\\n - \\u003ccode\\u003e*zeta*\\u003c/code\\u003e\"}",
 }

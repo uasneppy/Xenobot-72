@@ -2524,7 +2524,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   list, the delete card and the action keep working. `bc` (Cancel, fields `t` and `c`, `t` a part of the page) ends the wait as the
   editor's Cancel does and edits the message into the list's page 1. The Add button is first in the add row, `[➕ Add words | ⚡ Set
   action]` and `[➕ Add words]` alone on an empty list. The typed message (`settingsBlacklistTyped`, run by the door's list branch)
-  is the text or caption split by `strings.Fields`, a repeat counted once, sorted against a fresh read into too long, too broad,
+  is the text or caption split by `wordmatch.Split` (words and quoted phrases), a repeat counted once, sorted against a fresh read into too long, too broad,
   already listed and addable; with none addable it is refused with the counts and the wait kept, else it is claimed and stored
   through `applyBlacklistAdd`, the function `/addblacklist` stores through, and the list page arrives as a new message at the page
   of the first word added with one count line per non-zero category (counts only, never a word) while the prompt is closed.
@@ -7003,10 +7003,11 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   because `make check-translations` cannot see table fields. The page that draws the table is the Locks page (see the settings
   Callbacks bullets).
   The blacklist (Phase 19) is written by four apply functions in `blacklists.go`, through the `blacklistWrites` seam (defaults
-  `blacklists.AddBlacklistTimedContext`, `RemoveBlacklistContext` and `SetBlacklistActionTimedContext`, each dropping
+  `blacklists.AddBlacklistEntryContext`, `RemoveBlacklistContext` and `SetBlacklistActionTimedContext`, each dropping
   `blacklist:<chat>`; `Add` and `SetAction` take the seconds since plan 26-05):
-  `applyBlacklistAdd` (the typed words sorted into added, already listed, too long and failed; a new word is stored lower-cased
-  with the shared action and seconds, below), `applyBlacklistRemove` (only words that are in the caller's read of the chat's words),
+  `applyBlacklistAdd` (the typed entries sorted into added, already listed, too long and failed; a new word is stored lower-cased
+  with the shared action and seconds, below), `applyBlacklistRemove` (only words that are in the caller's read of the chat's words,
+  found by `blacklistListedWord`),
   `applyBlacklistRemoveByID` (the menu's delete by row ID, chat-scoped) and `applyBlacklistAction(ctx, chat, action, secs)` (a value
   of `blacklistActionValues`, `mute kick warn ban none`, stores seconds 0; a timed action of `blacklistTimedActions`, `tban tmute`,
   needs a duration of 1m to 366d and stores both columns in one update, while one with seconds 0 is `blacklistActionUnknown`, the
@@ -7020,11 +7021,11 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   aliases, `/rmblacklist` and its aliases and `/blacklistaction` keep their gates and every reply byte and map the typed results
   onto them, including `/blacklistaction ban` on a chat with no words, which writes nothing and still answers its success text
   (research C-02, pinned, not fixed). `TestLegacyBlacklistRequests` pins every request and stored row of the four commands and is
-  never re-recorded. `blacklist:<chat>` is not in `skipLocal`: another replica can serve the old list for up to `CACHE_LOCAL_TTL`,
+  never re-recorded (one dated exception, below). `blacklist:<chat>` is not in `skipLocal`: another replica can serve the old list for up to `CACHE_LOCAL_TTL`,
   exactly as after the commands. The apply functions log the chat ID and the error only, never a word.
   A word of exactly one code point outside Unicode category So, or a blank one, is refused by `/addblacklist` and by the page
-  alike (`keywordTooBroad` in `list_validation.go`, the separate reply `blacklists_blacklist_word_too_broad`, never stored): the
-  matcher compares lower-cased literal substrings, so one common character would delete almost every message. This is the
+  alike (`keywordTooBroad` in `list_validation.go`, the separate reply `blacklists_blacklist_word_too_broad`, never stored), its
+  stars and quotes left out: one common character with open edges would delete almost every message. This is the
   provisional owner confirmation A19-2 of `19-SPIKE.md`; declining it is a revert of its commit.
   A new word takes the action every word of the chat already shares (one of `mute kick warn ban none`), else warn, so a
   word added after `/blacklistaction ban` no longer acts with Warn (`blacklistSharedAction`, the command and the page alike):
@@ -7032,7 +7033,18 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   value is the action and the seconds: every word with the same plain action and seconds 0, or the same effective timed action
   and the same seconds, gives a new word both, and mixed actions or seconds, or a timed action stored with no duration, give warn
   and 0 (D-21).
-  Disguised words (Phase 52): when no listed word occurs in `MatchText()`, the watcher's `blacklistDisguisedMatch` reads the group's
+  Blocked words match whole words (Phase 57, `xenobot/utils/wordmatch`, not `/filter`). `Split` and `Parse` read what an admin types:
+  a word, a star at an open edge, a phrase in quotes. `blacklists.word` holds the bare lower-cased text and `match_mode` how it
+  matches: 0 anywhere (every row from before, an older replica's or an old backup's), else bit 4 plus 1 (left edge closed) and 2
+  (right edge closed), so 7 is a whole word. Never write 0 for a new entry and never show a row without `blacklistShown`: lists,
+  the page (`settingsListEntry.Shown`; it sorts by the bare word) and records show 0 as `*word*`; the group's notice and the warn
+  name the bare word (goldens), so a rule's own record reason goes through `markRecordReason`. The same letters are one entry.
+  `blacklistMatch` asks every place a found word stands (`Entry.In`), and the disguised look asks the same edges of the folded text
+  (`Folded.ContainsWhere`). A word is letters, digits, `_`, marks and an apostrophe between letters; invisible characters never
+  make an edge, and scripts written without spaces (Han, kana, Thai, Lao, Khmer, Myanmar) have none. An import turns a mode no
+  entry can have into a whole word. `TestWholeWords`, `TestParseAndShown`, `TestBlacklistWatcherWholeWords`,
+  `TestBlacklistCommandsReadEntries`, `TestSettingsBlacklistWholeWords` and `TestImportBlacklistMatchMode` hold it.
+  Disguised words (Phase 52): when no entry stands in `MatchText()`, the watcher's `blacklistDisguisedMatch` reads the group's
   `filter_options` (cached; a failed read is off, one Warn) and, only with `catch_disguised` on, folds the text with `lookalike.Fold`
   (`xenobot/utils/lookalike`); only a text with a disguised word gets the stored words folded. A match must overlap a disguised word
   (letters of two of Latin, Cyrillic and Greek, an invisible character between letters, or a letter NFKC changes; accents are not one),
@@ -7618,6 +7630,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `mode_unknown_unescaped` (renamed `mode_unknown_escaped`), for MMZ-06: `/setwarnmode` now escapes the unknown word it
   echoes, so only that case's text changed. A third exception, dated 2026-12-21: the owner approved re-recording the notice
   text inside `TestLegacyAISpamRequests`'s literals, because `aispam_data_notice` now names polls and quotes from other chats.
+  A fourth exception, dated 2026-12-23 (phases 57-60, whose approved plan lists words from before whole words as `*word*`):
+  `TestLegacyBlacklistRequests`'s `list_filled_sorted_escaped`, whose three words gained their stars; nothing else changed.
   The other
   Phase 12 families are `TestGreetOnce*` (`greet_once_test.go`),
   `TestGreetingsMediaBelow*` (`greetings_media_below_test.go`), `TestRules*` in `rules_media_send_test.go`,

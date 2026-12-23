@@ -166,7 +166,9 @@ func TestSettingsPhase19EndToEnd(t *testing.T) {
 		}
 
 		// The next member message with the word is deleted and warned once; an admin's and an approved member's stay.
-		id := e.post(member, "buy SPAMMER now")
+		// A longer word that only holds it stays (a word added now matches whole words).
+		e.wantDeleted(e.post(member, "the spammer is gone"), 0, "a member's message with a longer word")
+		id := e.post(member, "buy SPAM now")
 		e.wantDeleted(id, 1, "a member's message with the word")
 		if got := e.warned(member); got != 1 {
 			t.Errorf("the member has %d warns, want 1", got)

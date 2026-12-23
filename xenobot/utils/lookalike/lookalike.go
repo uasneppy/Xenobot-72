@@ -58,6 +58,12 @@ func (f Folded) HasDisguise() bool { return len(f.disguised) > 0 }
 // Contains reports whether pattern, already folded, occurs in the text over at least one disguised
 // word. An occurrence among plainly written words does not count, and an empty pattern never does.
 func (f Folded) Contains(pattern string) bool {
+	return f.ContainsWhere(pattern, func(string, int, int) bool { return true })
+}
+
+// ContainsWhere is Contains for an occurrence that fits accepts too, asked with the folded text and the
+// byte range of the occurrence in it.
+func (f Folded) ContainsWhere(pattern string, fits func(text string, start, end int) bool) bool {
 	if pattern == "" {
 		return false
 	}
@@ -71,7 +77,7 @@ func (f Folded) Contains(pattern string) bool {
 		for word < len(f.disguised) && f.disguised[word][1] <= start {
 			word++
 		}
-		if word < len(f.disguised) && f.disguised[word][0] < start+len(pattern) {
+		if end := start + len(pattern); word < len(f.disguised) && f.disguised[word][0] < end && fits(f.text, start, end) {
 			return true
 		}
 		from = start + 1

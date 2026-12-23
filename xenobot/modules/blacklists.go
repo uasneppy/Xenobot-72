@@ -55,8 +55,8 @@ var blacklistTimedActions = []string{"tban", "tmute"}
 // blacklistWriteSeams are the repository writes the apply functions call, a variable so a
 // test can make one fail.
 type blacklistWriteSeams struct {
-	// Add stores one word with the action and its seconds (0 for a plain action).
-	Add    func(ctx context.Context, chatID int64, word, action string, secs int) error
+	// Add stores one entry with the action and its seconds (0 for a plain action).
+	Add    func(ctx context.Context, chatID int64, entry wordmatch.Entry, action string, secs int) error
 	Remove func(ctx context.Context, chatID int64, word string) error
 	// RemoveByID deletes one row by ID only when it belongs to the chat and returns its entry.
 	RemoveByID func(ctx context.Context, chatID, id int64) (entry wordmatch.Entry, removed bool, err error)
@@ -69,7 +69,7 @@ type blacklistWriteSeams struct {
 // blacklistWrites is the one place the blacklist commands and the settings menu reach the
 // repository's writes through.
 var blacklistWrites = blacklistWriteSeams{
-	Add:        blacklists.AddBlacklistTimedContext,
+	Add:        blacklists.AddBlacklistEntryContext,
 	Remove:     blacklists.RemoveBlacklistContext,
 	RemoveByID: blacklists.RemoveBlacklistByID,
 	SetAction:  blacklists.SetBlacklistActionTimedContext,
@@ -92,14 +92,14 @@ const (
 // blacklistAddResult is what applyBlacklistAdd returns for the caller to word.
 type blacklistAddResult struct {
 	Outcome blacklistAddOutcome
-	// Added are the stored words, lower-cased and raw (the caller escapes them).
+	// Added are the stored entries as the list shows them (the caller escapes them).
 	Added []string
-	// Already are the words that were already listed, lower-cased.
+	// Already are the entries whose letters were already listed, shown as they were typed.
 	Already []string
 	// TooLong are the previews of the words over the length limit, as the command shows them.
 	TooLong []string
 	// TooBroad are the words refused because one common character would match almost every
-	// message (keywordTooBroad), as typed.
+	// message (keywordTooBroad) or because nothing but stars and quotes was typed, as typed.
 	TooBroad []string
 	// Failed counts the words whose write failed.
 	Failed int
@@ -107,7 +107,7 @@ type blacklistAddResult struct {
 
 // blacklistRemoveResult is what applyBlacklistRemove returns.
 type blacklistRemoveResult struct {
-	// Removed are the words that were deleted, lower-cased and in the order given.
+	// Removed are the stored words that were deleted, in the order given.
 	Removed []string
 	// Failed counts the words whose delete failed.
 	Failed int
@@ -165,17 +165,39 @@ type blacklistActionResult struct {
 	Err error
 }
 
-// blacklistSortWords splits typed words into those within the length limit and the previews
-// of those over it (the first 20 code points and an ellipsis when longer than that).
+// blacklistEntryOf is how a stored row matches. A word an old import stored in upper case or with runs of
+// white space is read as a new one would be stored.
+func blacklistEntryOf(row *models.BlacklistSettings) wordmatch.Entry {
+	return wordmatch.Entry{Word: strings.ToLower(wordmatch.Collapse(row.Word)), Mode: row.MatchMode}
+}
+
+// blacklistShown is a stored row as the lists and the records show it, and as it can be typed again: a word
+// that matches anywhere as *word*.
+func blacklistShown(row models.BlacklistSettings) string {
+	return wordmatch.Entry{Word: row.Word, Mode: row.MatchMode}.Shown()
+}
+
+// blacklistWords are the letters of every stored entry, in the order of the rows.
+func blacklistWords(rows models.BlacklistSettingsSlice) []string {
+	words := make([]string, 0, len(rows))
+	for _, row := range rows {
+		words = append(words, blacklistEntryOf(row).Word)
+	}
+	return words
+}
+
+// blacklistSortWords splits typed entries into those within the length limit and the previews
+// of those over it (the first 20 code points and an ellipsis when longer than that). Stars and quotes
+// do not count.
 func blacklistSortWords(words []string) (valid, tooLong []string) {
 	valid = make([]string, 0, len(words))
 	for _, word := range words {
-		runes := []rune(word)
+		runes := []rune(wordmatch.Parse(word).Word)
 		if len(runes) <= listKeywordMaxRunes {
 			valid = append(valid, word)
 			continue
 		}
-		preview := word
+		preview := string(runes)
 		if len(runes) > blacklistWordPreviewRunes {
 			preview = string(runes[:blacklistWordPreviewRunes]) + "..."
 		}
@@ -218,29 +240,30 @@ func blacklistShownAction(action string, secs int) string {
 	return action
 }
 
-// applyBlacklistAdd stores the typed words for the chat, each lower-cased with the action and the
-// seconds the chat's words share (blacklistSharedAction), and reports which were added, already listed,
-// too long, too broad or failed. existing is the caller's read of the chat's current words.
+// applyBlacklistAdd stores the typed entries (words, words with stars and phrases in quotes, as
+// wordmatch.Split cuts them) for the chat, each with the action and the seconds the chat's words share
+// (blacklistSharedAction), and reports which were added, already listed, too long, too broad or failed.
+// The same letters are one entry, whatever its edges. existing is the caller's read of the chat's words.
 // It judges no person's rights and logs the chat ID and the error only, never a word.
 func applyBlacklistAdd(ctx context.Context, chatID int64, words []string, existing models.BlacklistSettingsSlice) blacklistAddResult {
 	valid, tooLong := blacklistSortWords(words)
 	result := blacklistAddResult{TooLong: tooLong}
 	action, secs := blacklistSharedAction(existing)
 	seen := make(map[string]struct{}, len(existing)+len(valid))
-	for _, word := range existing.Triggers() {
+	for _, word := range blacklistWords(existing) {
 		seen[word] = struct{}{}
 	}
-	for _, word := range valid {
-		if keywordTooBroad(word) {
-			result.TooBroad = append(result.TooBroad, word)
+	for _, typed := range valid {
+		entry := wordmatch.Parse(typed)
+		if keywordTooBroad(entry.Word) {
+			result.TooBroad = append(result.TooBroad, typed)
 			continue
 		}
-		word = strings.ToLower(word)
-		if _, exists := seen[word]; exists {
-			result.Already = append(result.Already, word)
+		if _, exists := seen[entry.Word]; exists {
+			result.Already = append(result.Already, entry.Shown())
 			continue
 		}
-		if err := blacklistWrites.Add(ctx, chatID, word, action, secs); err != nil {
+		if err := blacklistWrites.Add(ctx, chatID, entry, action, secs); err != nil {
 			log.WithFields(log.Fields{
 				"chatId": chatID,
 				"error":  err,
@@ -248,8 +271,8 @@ func applyBlacklistAdd(ctx context.Context, chatID int64, words []string, existi
 			result.Failed++
 			continue
 		}
-		seen[word] = struct{}{}
-		result.Added = append(result.Added, word)
+		seen[entry.Word] = struct{}{}
+		result.Added = append(result.Added, entry.Shown())
 	}
 	switch {
 	case len(result.Added) > 0:
@@ -262,14 +285,33 @@ func applyBlacklistAdd(ctx context.Context, chatID int64, words []string, existi
 	return result
 }
 
-// applyBlacklistRemove deletes each typed word that is in existing (the caller's read of
-// the chat's words) and reports the ones that went and how many deletes failed. It logs the
-// chat ID and the error only, never a word.
+// blacklistListedWord finds the stored word a typed entry names: by its letters, with or without stars and
+// quotes. A star or a quote typed before they meant anything is part of its stored word, so what the list
+// shows for such a word (a star added at each end) and the text exactly as typed name it too.
+func blacklistListedWord(typed string, existing []string) (string, bool) {
+	typed = strings.ToLower(typed)
+	names := []string{wordmatch.Parse(typed).Word, typed}
+	if inner, ok := strings.CutPrefix(typed, "*"); ok {
+		if inner, ok = strings.CutSuffix(inner, "*"); ok {
+			names = append([]string{inner}, names...)
+		}
+	}
+	for _, name := range names {
+		if slices.Contains(existing, name) {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+// applyBlacklistRemove deletes the stored word of each typed entry that is in existing (the caller's
+// read of the chat's words, blacklistListedWord) and reports the ones that went and how many deletes
+// failed. It logs the chat ID and the error only, never a word.
 func applyBlacklistRemove(ctx context.Context, chatID int64, words, existing []string) blacklistRemoveResult {
 	var result blacklistRemoveResult
-	for _, word := range words {
-		word = strings.ToLower(word)
-		if !slices.Contains(existing, word) {
+	for _, typed := range words {
+		word, listed := blacklistListedWord(typed, existing)
+		if !listed {
 			continue
 		}
 		if err := blacklistWrites.Remove(ctx, chatID, word); err != nil {
@@ -351,14 +393,29 @@ func applyCatchDisguised(ctx context.Context, chatID int64, on bool, by int64) e
 // blacklistOptionsWarnGate lets one Warn line per chat per hour through for an unreadable option.
 var blacklistOptionsWarnGate = memberDeleteWarnGate{label: "the filter options log"}
 
-// blacklistDisguisedMatch is the watcher's second look at a text no listed word occurs in: with the
-// group's Catch disguised words switch on, the first word that occurs over a word written with
-// look-alike letters (lookalike.Fold). The switch is read and the stored words are folded only for a
-// text that has such a word. A switch that cannot be read is off.
-func blacklistDisguisedMatch(ctx context.Context, chatID int64, text string, words []string) (string, bool) {
-	folded := lookalike.Fold(text)
+// blacklistMatch returns the first entry that really stands in text, nil for none: one scan finds the
+// words that occur in it, and each is then asked at every place it occurs whether its closed edges hold.
+func blacklistMatch(chatID int64, text string, rows models.BlacklistSettingsSlice) *models.BlacklistSettings {
+	text = strings.ToLower(wordmatch.Collapse(text))
+	matcher := keyword_matcher.GetNamedCache("blacklists").GetOrCreateMatcher(chatID, blacklistWords(rows))
+	for _, word := range matcher.Matches(text) {
+		for _, row := range rows {
+			if entry := blacklistEntryOf(row); entry.Word == word && entry.In(text) {
+				return row
+			}
+		}
+	}
+	return nil
+}
+
+// blacklistDisguisedMatch is the watcher's second look at a text no entry stands in: with the group's
+// Catch disguised words switch on, the first entry that stands over a word written with look-alike
+// letters (lookalike.Fold), its closed edges asked on the folded text. The switch is read and the stored
+// words are folded only for a text that has such a word. A switch that cannot be read is off.
+func blacklistDisguisedMatch(ctx context.Context, chatID int64, text string, rows models.BlacklistSettingsSlice) *models.BlacklistSettings {
+	folded := lookalike.Fold(wordmatch.Collapse(text))
 	if !folded.HasDisguise() {
-		return "", false
+		return nil
 	}
 	options, err := filterOptionsLookup(ctx, chatID)
 	if err != nil {
@@ -368,17 +425,18 @@ func blacklistDisguisedMatch(ctx context.Context, chatID int64, text string, wor
 				"error":  escalationErrClass(err),
 			}).Warn("[Blacklists] Failed to read the filter options")
 		}
-		return "", false
+		return nil
 	}
 	if !options.CatchDisguised {
-		return "", false
+		return nil
 	}
-	for _, word := range words {
-		if folded.Contains(lookalike.Fold(word).Text()) {
-			return word, true
+	for _, row := range rows {
+		entry := blacklistEntryOf(row)
+		if folded.ContainsWhere(lookalike.Fold(entry.Word).Text(), entry.Fits) {
+			return row
 		}
 	}
-	return "", false
+	return nil
 }
 
 func (m moduleStruct) addBlacklist(b *gotgbot.Bot, ctx *ext.Context) error {
@@ -392,7 +450,8 @@ func (m moduleStruct) addBlacklist(b *gotgbot.Bot, ctx *ext.Context) error {
 	if user == nil {
 		return ext.EndGroups
 	}
-	args := ctx.Args()[1:]
+	// Quotes hold a phrase together, so the text is read as typed and not by its fields.
+	entries := wordmatch.Split(chatCommandArgument(msg.GetRawText()))
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 
 	var text string
@@ -412,7 +471,7 @@ func (m moduleStruct) addBlacklist(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 
-	if len(args) == 0 {
+	if len(entries) == 0 {
 		text, _ := tr.GetString(strings.ToLower(m.moduleName) + "_blacklist_give_bl_word")
 		_, err := msg.Reply(b, text, formatting.Shtml())
 		if err != nil {
@@ -420,10 +479,10 @@ func (m moduleStruct) addBlacklist(b *gotgbot.Bot, ctx *ext.Context) error {
 			return err
 		}
 		return ext.EndGroups
-	} else if len(args) >= 1 {
+	} else {
 		updateCtx := tracing.UpdateContext(ctx)
 		existing := blacklists.GetBlacklistSettingsContext(updateCtx, chat.Id)
-		result := applyBlacklistAdd(updateCtx, chat.Id, args, existing)
+		result := applyBlacklistAdd(updateCtx, chat.Id, entries, existing)
 
 		if len(result.TooLong) > 0 {
 			escaped := make([]string, 0, len(result.TooLong))
@@ -493,7 +552,7 @@ func (m moduleStruct) removeBlacklist(b *gotgbot.Bot, ctx *ext.Context) error {
 	if user == nil {
 		return ext.EndGroups
 	}
-	args := ctx.Args()[1:]
+	entries := wordmatch.Split(chatCommandArgument(msg.GetRawText()))
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 
 	if !chat_status.IsUserAdmin(b, chat.Id, user.Id) {
@@ -511,7 +570,7 @@ func (m moduleStruct) removeBlacklist(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 
-	if len(args) == 0 {
+	if len(entries) == 0 {
 		text, _ := tr.GetString(strings.ToLower(m.moduleName) + "_unblacklist_give_bl_word")
 		_, err := msg.Reply(b, text, formatting.Shtml())
 		if err != nil {
@@ -522,7 +581,7 @@ func (m moduleStruct) removeBlacklist(b *gotgbot.Bot, ctx *ext.Context) error {
 	} else {
 		updateCtx := tracing.UpdateContext(ctx)
 		allBlWords := blacklists.GetBlacklistSettingsContext(updateCtx, chat.Id).Triggers()
-		removedBlacklists := applyBlacklistRemove(updateCtx, chat.Id, args, allBlWords).Removed
+		removedBlacklists := applyBlacklistRemove(updateCtx, chat.Id, entries, allBlWords).Removed
 		if len(removedBlacklists) <= 0 {
 			text, _ := tr.GetString(strings.ToLower(m.moduleName) + "_unblacklist_no_removed_bl")
 			_, err := msg.Reply(b, text, nil)
@@ -575,15 +634,18 @@ func (m moduleStruct) listBlacklistsNamed(b *gotgbot.Bot, ctx *ext.Context, name
 		replyMsgId = msg.MessageId
 	}
 
-	blSrc := blacklists.GetBlacklistSettingsContext(tracing.UpdateContext(ctx), chat.Id)
-	triggers := blSrc.Triggers()
-	slices.Sort(triggers)
+	rows := slices.Clone(blacklists.GetBlacklistSettingsContext(tracing.UpdateContext(ctx), chat.Id))
+	slices.SortFunc(rows, func(a, b *models.BlacklistSettings) int { return strings.Compare(a.Word, b.Word) })
 
 	var messages []string
-	if len(triggers) > 0 {
+	if len(rows) > 0 {
+		shown := make([]string, 0, len(rows))
+		for _, row := range rows {
+			shown = append(shown, blacklistShown(*row))
+		}
 		// A list over Telegram's message limit goes out as several messages, cut between two words.
 		header, _ := tr.GetString(strings.ToLower(m.moduleName) + "_ls_bl_list_bl")
-		messages = formatting.CodeListMessages(header, triggers)
+		messages = formatting.CodeListMessages(header, shown)
 	} else {
 		none, _ := tr.GetString(strings.ToLower(m.moduleName) + "_ls_bl_no_blacklisted")
 		messages = []string{none}
@@ -817,8 +879,7 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	blSettings := blacklists.GetBlacklistSettingsContext(tracing.UpdateContext(ctx), chat.Id)
-	triggers := blSettings.Triggers()
-	if len(triggers) == 0 {
+	if len(blSettings) == 0 {
 		return ext.ContinueGroups
 	}
 
@@ -828,18 +889,10 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.ContinueGroups
 	}
 
-	cache := keyword_matcher.GetNamedCache("blacklists")
-	matcher := cache.GetOrCreateMatcher(chat.Id, triggers)
-
-	firstPattern, found := matcher.FirstMatch(matchText)
-	if !found {
-		firstPattern, found = blacklistDisguisedMatch(tracing.UpdateContext(ctx), chat.Id, matchText, triggers)
+	matched := blacklistMatch(chat.Id, matchText, blSettings)
+	if matched == nil {
+		matched = blacklistDisguisedMatch(tracing.UpdateContext(ctx), chat.Id, matchText, blSettings)
 	}
-	if !found {
-		return ext.ContinueGroups
-	}
-	i := firstPattern
-	matched := blSettings.Find(i)
 	if matched == nil {
 		return ext.ContinueGroups
 	}
@@ -868,10 +921,11 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 		// The log watcher recorded the earlier text and skips this edit.
 		chatForgetModerated(chat.Id, msg.MessageId)
 	}
-	filled := fmt.Sprintf(reason, i)
+	// The group's notice names the bare word; the record names the entry as the list shows it.
+	filled, recorded := fmt.Sprintf(reason, matched.Word), fmt.Sprintf(reason, blacklistShown(*matched))
 	record := modEntry{
 		Chat: chat, TargetID: user.Id(), TargetIsChat: !user.IsUser(), TargetName: user.Name(),
-		ActorKind: modrecords.ActorRule, Source: modrecords.SourceBlacklist, Reason: filled, MessageID: msg.MessageId,
+		ActorKind: modrecords.ActorRule, Source: modrecords.SourceBlacklist, Reason: recorded, MessageID: msg.MessageId,
 	}
 	// acted says a punishment took effect or a warn was stored. Without it a confirmed delete is all the
 	// rule did, and is what gets recorded.
@@ -887,7 +941,9 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 		}
 
 		takeRuleActed(ctx)
+		clearReason := markRecordReason(ctx, recorded)
 		err := warnsModule.warnThisUser(b, ctx, user.Id(), filled, "warn", warnSourceAuto)
+		clearReason()
 		acted = takeRuleActed(ctx)
 		if !acted {
 			// No warn was stored.

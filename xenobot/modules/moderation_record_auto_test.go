@@ -155,7 +155,8 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 			}
 			noticeGoldenBlacklist(t, s, tc.action, false, want)
 			rows := autoRows(t, s.chat.Id, user, tc.want...)
-			if len(rows) != 0 && (rows[0].MessageID != 101 || rows[0].Reason != "Blacklisted word: 'spam'") {
+			// The word is one from before whole words, so its record names it with its stars.
+			if len(rows) != 0 && (rows[0].MessageID != 101 || rows[0].Reason != "Blacklisted word: '*spam*'") {
 				t.Fatalf("row message %d reason %q", rows[0].MessageID, rows[0].Reason)
 			}
 		})

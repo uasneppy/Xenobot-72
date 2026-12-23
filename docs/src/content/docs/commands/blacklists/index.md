@@ -10,8 +10,8 @@ description: Complete guide to Blacklists module commands and features
 × /blacklists: Check all the blacklists in chat.
 
 *Admin Commands:*
-× /addblacklist `<trigger>`: Blacklists the word in the current chat.
-× /rmblacklist `<trigger>`: Removes the word from current Blacklisted Words in Chat.
+× /addblacklist `<words>`: Blacklists words in the current chat, separated by spaces; a phrase goes in quotes.
+× /rmblacklist `<words>`: Removes words from current Blacklisted Words in Chat.
 × /blaction `<mute/kick/ban/warn/none>`: Sets the action to be performed by bot when a blacklist word is detected.
 × /blacklistaction: Same as above
 
@@ -30,11 +30,39 @@ The following actions can be set using `/blaction`:
 - `ban` - Deletes message and permanently bans the user
 
 **Commands:**
-- `/addblacklist &lt;trigger&gt;` - Blacklists the word in the current chat
-- `/rmblacklist &lt;trigger&gt;` - Removes the word from current Blacklisted Words in Chat
+- `/addblacklist &lt;words&gt;` - Blacklists words or phrases in quotes in the current chat
+- `/rmblacklist &lt;words&gt;` - Removes words from current Blacklisted Words in Chat
 - `/blaction &lt;mute/kick/ban/warn/none&gt;` - Sets the action to be performed by bot when a blacklist word is detected
 - `/remallbl` / `/rmallbl` - Removes all the blacklisted words from chat (Owner Only)
 
+
+## How a Word Matches
+
+| Typed | Matches | Does not match |
+|-------|---------|----------------|
+| `bot` | "buy a BOT", "bot-channel" | "bottle", "robot" |
+| `spam*` | "spam", "spammer" | "antispam" |
+| `*bot` | "chatbot" | "bottle" |
+| `*bot*` | "bottle", "chatbot", "robots" | "boat" |
+| `"free money"` | "Free money!", also over a line break | "free your money", "carefree money" |
+
+- Letter case never matters.
+- A star at an edge opens that edge. A star inside a word is an ordinary character, and a
+  word of stars alone is refused.
+- A phrase is written in quotes: `"…"`, `“…”`, `„…“` or `«…»`. A space outside quotes
+  separates two words. A quote you forget to close holds the rest of its line.
+- Letters, digits, `_` and an apostrophe between two letters make up a word, so `bot`
+  does not match "bot2" or "my_bot". An edge that is not one of them needs no boundary:
+  `$$$` matches "easy$$$money", and `@name` matches "write@name" but not "@names".
+- A link is read like any text: `casino` matches `casino-bonus.com`, and only `*casino*`
+  also matches `supercasino.com`.
+- Scripts written without spaces between words (Chinese, Japanese, Thai, Lao, Khmer,
+  Burmese) match anywhere.
+- The same letters are one entry, whatever its stars. `/rmblacklist` takes a word with or
+  without its stars, or as `/blacklists` shows it.
+
+Words added before whole words existed, and those of an older backup, still match
+anywhere and are listed as `*word*`. To make one a whole word, remove it and add it again.
 
 ## What Is Checked
 
@@ -72,9 +100,9 @@ This module can be accessed using the following aliases:
 ### Basic Usage
 
 ```
-/addblacklist
-/blacklist
-/blacklistaction
+/addblacklist spam* casino "free money"
+/rmblacklist casino
+/blacklistaction tmute 2h
 ```
 
 For detailed command usage, refer to the commands table above.

@@ -58,10 +58,12 @@ func blacklistApplyStoredWords(t *testing.T, chatID int64) []string {
 	return words
 }
 
+// blacklistApplySeed stores whole words, as /addblacklist does.
 func blacklistApplySeed(t *testing.T, chatID int64, action string, words ...string) {
 	t.Helper()
 	for _, word := range words {
-		if err := blacklists.AddBlacklistContext(context.Background(), chatID, word, action); err != nil {
+		entry := wordmatch.Entry{Word: word, Mode: wordmatch.Whole}
+		if err := blacklists.AddBlacklistEntryContext(context.Background(), chatID, entry, action, 0); err != nil {
 			t.Fatalf("seed %q: %v", word, err)
 		}
 	}
@@ -92,11 +94,11 @@ func TestApplyBlacklist(t *testing.T) {
 	t.Run("add sorts words", func(t *testing.T) {
 		chatID := blacklistApplyChat(t)
 		failing := blacklistWrites
-		failing.Add = func(ctx context.Context, chat int64, word, action string, secs int) error {
-			if word == secretWord {
+		failing.Add = func(ctx context.Context, chat int64, entry wordmatch.Entry, action string, secs int) error {
+			if entry.Word == secretWord {
 				return errors.New("database is down")
 			}
-			return blacklists.AddBlacklistTimedContext(ctx, chat, word, action, secs)
+			return blacklists.AddBlacklistEntryContext(ctx, chat, entry, action, secs)
 		}
 		blacklistApplySeams(t, failing)
 		hook.Reset()
@@ -130,7 +132,9 @@ func TestApplyBlacklist(t *testing.T) {
 			t.Errorf("outcome of an already listed word = %v, want nothing added", got)
 		}
 		blacklistApplySeams(t, blacklistWriteSeams{
-			Add: func(context.Context, int64, string, string, int) error { return errors.New("database is down") },
+			Add: func(context.Context, int64, wordmatch.Entry, string, int) error {
+				return errors.New("database is down")
+			},
 		})
 		if got := applyBlacklistAdd(ctx, chatID, []string{"spam"}, nil).Outcome; got != blacklistAddSaveFailed {
 			t.Errorf("outcome of a failed write = %v, want save failed", got)
