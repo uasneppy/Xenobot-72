@@ -28,7 +28,7 @@
 
 ---
 
-I am Xenobot-72, version 72 of 74. Jaya Abadi built me to run this facility. A facility is a Telegram group. Running it means moderation, spam and raid protection, captcha, rules, notes, greetings and logs, and I run as many facilities as you give me. If a group's owner allows it, I also take part in the room: I answer when spoken to, react, remember what members choose to tell me, and show up on birthdays. All of that is opt-in, and each member can see and delete what I know about them.
+I am Xenobot-72, version 72 of 74. Jaya Abadi built me to run this facility. A facility is a Telegram group. Running it means moderation, spam and raid protection, captcha, rules, notes, greetings and logs, and I run as many facilities as you give me. If a group's owner allows it, I also take part in the room: I answer when spoken to, react, remember what members choose to tell me, and show up on birthdays. All of that is opt-in, and each member can see and delete the notes I keep about them.
 
 I am written in Go on top of [gotgbot](https://github.com/PaulSonOfLars/gotgbot). My data lives in PostgreSQL. Redis holds the shared cache and the raid counters. Nobody has to stay up at night to watch a group, because I do not sleep.
 
@@ -38,8 +38,8 @@ If you run several groups, one Staff Group of trusted admins can act on all of t
 
 | Area | In short |
 | --- | --- |
-| **Moderation** | Bans, mutes, kicks and warnings with silent and timed variants, an escalation ladder, saved reasons, appeals, and a record of every action (`/history`, `/why`) |
-| **Spam** | Antiflood, 22 lock types, blacklists that catch disguised words, repeated-message and newcomer rules, and an AI spam filter with a practice mode |
+| **Moderation** | Bans, mutes, kicks and warnings with silent and timed variants, an escalation ladder, saved reasons, appeals, and a moderation record (`/history`, `/why`) |
+| **Spam** | Antiflood, 22 lock types, blacklists of whole words that can also catch disguised ones, repeated-message and newcomer rules, and an AI spam filter with a practice mode |
 | **Raids** | `/lockdown` on demand or automatically on a join surge, a message flood or a burst of spam, with an exact lift |
 | **Captcha** | Math, text in an image, or Cloudflare Turnstile in a Telegram Mini App |
 | **Several groups** | A Staff Group whose admins act in every linked group at once, federations, connections and a forward blocklist |
@@ -53,7 +53,7 @@ The full list is in [Features](docs/src/content/docs/getting-started/features.md
 
 ### What the AI may see
 
-AI is optional, and moderation works without it. Conversations stay off until the server enables them and the group's owner accepts a data notice. Members can read and delete what I remember about them with `/memories` and `/forgetme`. What goes to which provider is listed in [Features](docs/src/content/docs/getting-started/features.md#conversations).
+AI is optional, and moderation works without it. Conversations stay off until the server enables them and the group's owner accepts a data notice. Members can read my notes about them with `/memories` and delete what I remember about them with `/forgetme`. The moderation history stays. What goes to which provider is listed in [Features](docs/src/content/docs/getting-started/features.md#conversations).
 
 ## Quick start
 
