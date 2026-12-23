@@ -9225,7 +9225,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     A job that read the message before the command reads the marker of its own message before it stores or sends anything made from it
     (`chatAIForgot`, an unreadable marker counts as set): `chatRecordExchangeThread` leaves a marked member line out and stores only the
     bot's line (it WATCHes the marker, so one written mid-transaction makes it read again), the member-notes writer sheds in
-    `chatMemoryAdmit` and `chatMemoryWritable`, `chimeQuestionFire` drops a question forgotten during its wait, and a chime-in job checks
+    `chatMemoryAdmit` and `chatMemoryWritable`, `chimeQuestionFire` drops a question taken back during its wait (`chatTakenBack`: also by
+    its author's `/forgetme` or by moderation), and a chime-in job checks the same
     before the provider call and before the send (`TestAIForgetStopsInFlightWriters`). An addressed reply already in progress is still
     sent. The marker names one message, so everything said after a forget is recorded as usual.
   - **Keyword lorebook (P49-04..P49-09):** `chat_lorebook` (migration `20261211120000_add_summaries_and_lorebook.sql`, `skipLocal` key
