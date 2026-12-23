@@ -2,11 +2,14 @@ package modules
 
 import (
 	"testing"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/antiflood"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 )
 
 // floodSite is one group with antiflood on, driven through checkFlood with the dates its messages
@@ -39,6 +42,10 @@ func newFloodSite(t *testing.T, limit int) *floodSite {
 		},
 		gotgbot.MergedChatMember{Status: "administrator", User: floodSiteAdmin},
 	)
+	t.Cleanup(func() { db.DB.Where("chat_id = ?", s.chat.Id).Delete(&models.AntifloodSettings{}) })
+	if limit == 0 {
+		return s // never configured
+	}
 	if err := antiflood.SetFlood(s.chat.Id, limit); err != nil {
 		t.Fatalf("SetFlood() error = %v", err)
 	}
@@ -202,4 +209,41 @@ func TestAntifloodOneBurstOnePunishment(t *testing.T) {
 			t.Errorf("restrictChatMember calls = %d, want still 1: the punished message started no new run", got)
 		}
 	})
+}
+
+// TestAntifloodFirstTurnOnMutesForAnHour turns antiflood on with /setflood in a group that never chose
+// an action, and floods it: the mute ends by itself. The same command in a group that chose the endless
+// mute first keeps that choice.
+func TestAntifloodFirstTurnOnMutesForAnHour(t *testing.T) {
+	flood := func(t *testing.T, commands ...string) moduleBotCall {
+		t.Helper()
+		s := newFloodSite(t, 0)
+		run := map[string]func(*gotgbot.Bot, *ext.Context) error{
+			"/setflood 3": antifloodModule.setFlood, "/setfloodmode mute": antifloodModule.setFloodMode,
+		}
+		for _, command := range commands {
+			ctx := newModuleMessageContext(s.bot, s.chat, gotgbot.User{Id: 777000, FirstName: "Telegram"}, command)
+			if err := run[command](s.bot, ctx); err != ext.EndGroups {
+				t.Fatalf("%s error = %v", command, err)
+			}
+		}
+		for i := int64(0); i < 4; i++ {
+			s.send(floodSiteMember, i, "")
+		}
+		calls := s.client.callsFor("restrictChatMember")
+		if len(calls) != 1 {
+			t.Fatalf("restrictChatMember calls = %d, want 1", len(calls))
+		}
+		return calls[0]
+	}
+
+	before := time.Now().Unix()
+	call := flood(t, "/setflood 3")
+	until, _ := call.Params["until_date"].(int64)
+	if until < before+3600 || until > time.Now().Unix()+3600 {
+		t.Errorf("until_date = %v, want an hour from now", call.Params["until_date"])
+	}
+	if call := flood(t, "/setfloodmode mute", "/setflood 3"); call.Params["until_date"] != nil {
+		t.Errorf("until_date = %v after /setfloodmode mute, want none", call.Params["until_date"])
+	}
 }

@@ -185,6 +185,31 @@ func TestSettingsAntifloodPage(t *testing.T) {
 		}
 	})
 
+	t.Run("the endless mute says so", func(t *testing.T) {
+		env := newSettingsEnv(t)
+		settingsAntifloodSeed(t, env.chat.Id, 5, "mute")
+		text, keyboard := env.lastEdit(env.chat.Id, settingsAntifloodOpen(t, env))
+		for _, want := range []string{
+			staffMarker("settings_antiflood_action") + " " + staffMarker("settings_antiflood_mute_endless"),
+			staffMarker("settings_antiflood_rule"),
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("Antiflood page %q does not contain %q", text, want)
+			}
+		}
+		if mute, ok := settingsAntifloodControlButton(t, keyboard, "m", "mute"); !ok || !strings.HasPrefix(mute.Text, "✅ ") {
+			t.Errorf("the Mute button = %+v (found %v), want it marked", mute, ok)
+		}
+	})
+
+	t.Run("a group that never chose reads a mute of an hour", func(t *testing.T) {
+		env := newSettingsEnv(t)
+		text, _ := env.lastEdit(env.chat.Id, settingsAntifloodOpen(t, env))
+		if want := settingsFloodTimedLine("settings_opt_tmute", "staff_act_duration_hours", 1); !strings.Contains(text, want) {
+			t.Errorf("Antiflood page %q does not contain %q", text, want)
+		}
+	})
+
 	t.Run("limit Off", func(t *testing.T) {
 		env := newSettingsEnv(t)
 		msgID := settingsAntifloodOpen(t, env)

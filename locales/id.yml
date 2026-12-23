@@ -99,6 +99,7 @@ antiflood_help_msg: |
   Antiflood memungkinkan Anda mengambil tindakan pada pengguna yang mengirim terlalu banyak pesan terlalu cepat.
   Saya menghitung pesan satu orang dengan dua cara: lebih dari batas berturut-turut dalam satu menit,
   atau lebih dari dua kali batas dalam 20 detik, meskipun orang lain juga menulis. Satu album dihitung satu pesan.
+  Tindakan mute berlaku sampai admin mencabutnya. Jika Anda menyalakan antiflood tanpa memilih tindakan, saya membisukan selama 1 jam.
   Tindakan adalah: ban/kick/mute
 
 
@@ -3084,6 +3085,7 @@ settings_staff_pick_more: "{n} Grup Staf Anda yang lain tidak ditampilkan. Untuk
 settings_start_not_admin: "Anda bukan admin grup itu, jadi saya tidak dapat membuka pengaturannya."
 settings_start_invalid: "Tautan pengaturan itu tidak valid. Kirim /settings di grup Anda untuk mendapatkan yang baru."
 settings_antiflood_action: "Tindakan: <b>{action}</b>"
+settings_antiflood_mute_endless: "Bisu sampai admin mencabutnya"
 settings_antiflood_action_note: "Tindakan ini tidak bisa diatur dari menu. Pilih salah satu tombol di bawah untuk menggantinya."
 settings_antiflood_delete: "Hapus pesan flood: {state}"
 settings_antiflood_limit: "Batas pesan: <b>{n}</b>"

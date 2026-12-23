@@ -1607,6 +1607,7 @@ antiflood_help_msg: |
   Antiflood vous permet d'agir sur les utilisateurs qui envoient trop de messages trop vite.
   Je compte les messages d'une personne de deux façons : plus que la limite d'affilée en une minute,
   ou plus du double de la limite en 20 secondes, même si d'autres écrivent entre-temps. Un album compte pour un message.
+  L'action mute dure jusqu'à ce qu'un admin l'annule. Si vous activez antiflood sans choisir d'action, je rends muet pendant 1 heure.
   Actions : ban/kick/mute
 
   *Commandes Admin* :
@@ -3028,6 +3029,7 @@ settings_staff_pick_more: "{n} autres de vos groupes Staff ne sont pas listés. 
 settings_start_not_admin: "Vous n'êtes pas admin de ce groupe, je ne peux donc pas ouvrir ses paramètres."
 settings_start_invalid: "Ce lien de paramètres n'est pas valide. Envoyez /settings dans votre groupe pour en obtenir un nouveau."
 settings_antiflood_action: "Action : <b>{action}</b>"
+settings_antiflood_mute_endless: "Muet jusqu'à ce qu'un admin l'annule"
 settings_antiflood_action_note: "Cette action ne peut pas être définie depuis le menu. Choisissez l'un des boutons ci-dessous pour la remplacer."
 settings_antiflood_delete: "Supprimer les messages de flood : {state}"
 settings_antiflood_limit: "Limite de messages : <b>{n}</b>"

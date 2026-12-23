@@ -4875,8 +4875,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `/setfloodmode tmute 30m` and the page's timed preset alike) or `/delflood` stores `flood_limit` 5, the model's `default:5`, because the repository's `FirstOrCreate` insert leaves
   the limit at its Go zero value; an admin who only picks an action or turns message deleting on therefore also turns
   antiflood on at 5 messages. `TestSetFloodModeOnFreshChatStoredLimit` and `TestSetFloodMsgDelOnFreshChatStoredLimit`
-  (`xenobot/db/antiflood`) pin it, and a Mute press on an unconfigured chat writes no row at all (the cached default is
-  already mute). The menu's action and delete presses call the same `applyFlood*` functions, so it keeps this on
+  (`xenobot/db/antiflood`) pin it. A row created without naming an action gets a timed mute of an hour, which is also what a
+  chat with no row reads as (`models.UnsetAntiflood`, `Attrs` in `upsertChatField`, `TestFirstLimitMutesForAnHour`); an endless
+  Mute picked there is a choice and is stored like Ban. The menu's action and delete presses call the same `applyFlood*` functions, so it keeps this on
   purpose and draws the stored row from their database read-back, never a guess. Because a tap in a menu is easier to
   hit by accident than a typed command, the menu's action, timed preset (`ft`, plan 26-04) and delete presses also show the notice
   `settings_antiflood_now_on` (menu only, with the stored limit) when the limit read before the write was 0 and the
@@ -4899,7 +4900,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   antiflood counts one person's messages two ways: more than N in a row, all within `floodRowWindow` (60 s), and more than 2N
   within `floodBusyWindow` (20 s), whoever else writes (`busyCounters`). A trip of either clears both, so one burst is punished
   once, and the deleted burst is the messages that made it trip (`TestAntifloodBusyChat`, `TestAntifloodSlowStory`,
-  `TestAntifloodOneBurstOnePunishment`, `TestFloodBusyCounterIsBounded`).
+  `TestAntifloodOneBurstOnePunishment`, `TestFloodBusyCounterIsBounded`). The endless mute reads "until an admin lifts it" on the
+  Antiflood page.
 - Antiflood counters are in-process (per replica). For the count in a row (review B3) `checkFlood` notes the sender of every message of a chat with antiflood on (`noteFloodSender`, also for an administrator, an approved member, an anonymous admin and the linked channel, who are never counted), and a message from someone else drops the previous sender's run, so only the chat's latest sender has one. A counted message goes through `countFloodMessage`, which notes the sender and counts under the chat's lock (`floodChatLock`, 64 shared locks) as one step: the dispatcher handles a chat's updates at the same time, and with the two steps apart a member's fresh counter could be dropped by a message handled before theirs (a burst then passed the limit) or a sender who was no longer the latest kept one. Never call `updateFloodWithSettings` for a live message outside `countFloodMessage`, and never touch the latest-sender entry outside `noteFloodSender`/`countFloodMessage`. The chat's latest sender is stored in the same map under `floodChatKey` (user 0) as a `*floodControl`, so the 10-minute cleaner forgets it like a counter. The bot's own replies break no run (a bot receives no update for them). `TestAntifloodCountsMessagesInARow`, `TestAntifloodConcurrentSendersLeaveOneCounter` and `TestAntifloodWatcherCountsOnlyMessagesInARow` (`antiflood_in_a_row_test.go`) hold it. An album counts as one message: its first item is counted and the
   later items of the same media group from the same sender within 30 s are skipped (`antifloodAlbumSeen`, an in-process
   table of at most 10,000 albums), MAL-10; every album item used to be skipped, so albums never counted. A member's counter keeps at most `floodTrackedIDs(limit)` message IDs, the limit read as at most 100 plus 5, so a stored limit never sizes memory on its own: a row written before the import clamped the limit can hold any number (review B1, `TestFloodCounterNeverSizesMemoryByStoredLimit`). The raid detection counters (`xenobot:raid:*`) are Redis-only: without
@@ -7623,6 +7625,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `mode_unknown_unescaped` (renamed `mode_unknown_escaped`), for MMZ-06: `/setwarnmode` now escapes the unknown word it
   echoes, so only that case's text changed. A third exception, dated 2026-12-21: the owner approved re-recording the notice
   text inside `TestLegacyAISpamRequests`'s literals, because `aispam_data_notice` now names polls and quotes from other chats.
+  A fourth exception, dated 2026-12-23 (phases 57-60): the stored row of `TestLegacyTimedPunishmentRequests`'s `floodmode_mute`
+  alone, because an endless mute picked on a fresh chat is now a stored choice and no longer the default.
   The other
   Phase 12 families are `TestGreetOnce*` (`greet_once_test.go`),
   `TestGreetingsMediaBelow*` (`greetings_media_below_test.go`), `TestRules*` in `rules_media_send_test.go`,

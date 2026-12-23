@@ -104,6 +104,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_antiflood_rule":          {130, 182},
 	"settings_antiflood_off":           {70, 98},
 	"settings_antiflood_action":        {36, 50},
+	"settings_antiflood_mute_endless":  {30, 44},
 	"settings_antiflood_delete":        {40, 56},
 	"settings_antiflood_action_note":   {110, 154},
 	"settings_antiflood_now_on":        {100, 140},

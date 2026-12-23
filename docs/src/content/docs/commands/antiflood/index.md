@@ -67,7 +67,8 @@ Most commands in this module require **admin permissions** in the group.
 - `/flood` — Available to all users (disableable)
 
 **Defaults:**
-- Flood action defaults to **mute** if not explicitly set
+- If you turn antiflood on without ever choosing an action, a flooder is muted for **1 hour**. A choice you made earlier stays
+- The plain `mute` lasts until an admin lifts it; `tmute` ends by itself
 - Message deletion on flood (`/delflood`) defaults to **off**
 
 ## Technical Notes

@@ -179,11 +179,15 @@ func settingsFloodTimedSelected(s *models.AntifloodSettings) string {
 }
 
 // settingsFloodPageActionWord is the word of the stored action on the page: the timed word
-// (settingsTimedWord, "Timed mute, 30 minute(s)") for an effective timed action, else
-// settingsFloodActionWord, which keeps an inert timed action's own word.
+// (settingsTimedWord, "Timed mute, 30 minute(s)") for an effective timed action, "Mute until an admin
+// lifts it" for the endless mute, else settingsFloodActionWord, which keeps an inert timed action's own
+// word.
 func settingsFloodPageActionWord(tr *i18n.Translator, s *models.AntifloodSettings) string {
 	if word, ok := settingsTimedWord(tr, s.Action, s.ActionSecs); ok {
 		return word
+	}
+	if s.Action == "mute" {
+		return settingsText(tr, "settings_antiflood_mute_endless")
 	}
 	return settingsFloodActionWord(tr, s.Action)
 }

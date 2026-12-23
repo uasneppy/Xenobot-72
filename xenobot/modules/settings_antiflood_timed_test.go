@@ -73,6 +73,7 @@ func TestSettingsAntifloodTimed(t *testing.T) {
 	t.Run("Timed ban stores tban 1 day", func(t *testing.T) {
 		env := newSettingsEnv(t)
 		env.send(env.admin, "/setflood 7")
+		env.send(env.admin, "/setfloodmode mute")
 		msgID := settingsAntifloodOpen(t, env)
 
 		_, keyboard := env.lastEdit(env.chat.Id, msgID)
@@ -81,7 +82,7 @@ func TestSettingsAntifloodTimed(t *testing.T) {
 			t.Fatalf("timed row = %q | %q, want Timed mute and Timed ban", timed[0].Text, timed[1].Text)
 		}
 		if marked := settingsWarnsMarked(timed); len(marked) != 0 {
-			t.Errorf("timed row marks %v for the default Mute, want nothing", marked)
+			t.Errorf("timed row marks %v for the plain Mute, want nothing", marked)
 		}
 		if fields := settingsButtonFields(t, timed[0]); fields["a"] != "fd" || fields["k"] != "m" || fields["u"] == "" {
 			t.Errorf("Timed mute fields = %v, want a=fd k=m and the opener", fields)

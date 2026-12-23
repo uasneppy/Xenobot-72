@@ -101,6 +101,7 @@ antiflood_help_msg:
   Antiflood te permite tomar acción contra usuarios que envían demasiados mensajes demasiado rápido.
   Cuento los mensajes de una persona de dos formas: más del límite seguidos en un minuto,
   o más del doble del límite en 20 segundos, escriba quien escriba entre medias. Un álbum cuenta como un mensaje.
+  La acción mute dura hasta que un admin la quite. Si activas antiflood sin elegir una acción, silencio durante 1 hora.
   Las acciones son: ban/kick/mute
 
 
@@ -3073,6 +3074,7 @@ settings_staff_pick_more: "Faltan {n} Grupos de Staff tuyos en la lista. Para vi
 settings_start_not_admin: "No eres admin de ese grupo, así que no puedo abrir sus ajustes."
 settings_start_invalid: "Ese enlace de ajustes no es válido. Envía /settings en tu grupo para obtener uno nuevo."
 settings_antiflood_action: "Acción: <b>{action}</b>"
+settings_antiflood_mute_endless: "Silencio hasta que un admin lo quite"
 settings_antiflood_action_note: "Esta acción no se puede fijar desde el menú. Elige uno de los botones de abajo para reemplazarla."
 settings_antiflood_delete: "Borrar mensajes de flood: {state}"
 settings_antiflood_limit: "Límite de mensajes: <b>{n}</b>"

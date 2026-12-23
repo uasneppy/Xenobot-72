@@ -13,8 +13,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 )
 
-const defaultFloodsettingsMode string = "mute"
-
 func GetFlood(chatID int64) *models.AntifloodSettings {
 	return GetFloodContext(context.Background(), chatID)
 }
@@ -22,17 +20,20 @@ func GetFlood(chatID int64) *models.AntifloodSettings {
 func GetFloodContext(ctx context.Context, chatID int64) (floodSrc *models.AntifloodSettings) {
 	floodSrc, err := GetAntifloodSettingsCachedContext(ctx, chatID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return &models.AntifloodSettings{ChatId: chatID, Limit: 0, Action: defaultFloodsettingsMode}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			log.Errorf("[Database][GetFlood]: %v", err)
 		}
-		log.Errorf("[Database][GetFlood]: %v", err)
-		return &models.AntifloodSettings{ChatId: chatID, Limit: 0, Action: defaultFloodsettingsMode}
+		return models.UnsetAntiflood(chatID)
 	}
 	return floodSrc
 }
 
+// upsertChatField writes updates to the chat's row. A row it creates takes the default action where
+// updates names none (Attrs applies to a new row only, so a concurrent choice is never replaced), and
+// the model's flood_limit default of 5 (D-27).
 func upsertChatField(ctx context.Context, chatID int64, updates map[string]any) error {
 	if err := db.DB.WithContext(ctx).Where("chat_id = ?", chatID).
+		Attrs(map[string]any{"action": models.FloodDefaultAction, "action_secs": models.FloodDefaultSecs}).
 		Assign(updates).
 		FirstOrCreate(&models.AntifloodSettings{}).Error; err != nil {
 		log.Errorf("[Database] upsertChatField: %v - %d", err, chatID)
@@ -101,8 +102,8 @@ func SetFloodActionContext(ctx context.Context, chatID int64, mode string, secs 
 }
 
 // GetFloodFreshContext reads a chat's antiflood_settings row directly from the database without
-// using the cache and without creating a row. When no row exists, it returns default settings
-// (Limit: 0, Action: "mute", ActionSecs: 0), false, nil.
+// using the cache and without creating a row. When no row exists, it returns
+// models.UnsetAntiflood(chatID), false, nil.
 func GetFloodFreshContext(ctx context.Context, chatID int64) (*models.AntifloodSettings, bool, error) {
 	if db.DB == nil {
 		return nil, false, errors.New("database not initialized")
@@ -110,7 +111,7 @@ func GetFloodFreshContext(ctx context.Context, chatID int64) (*models.AntifloodS
 	var row models.AntifloodSettings
 	err := db.DB.WithContext(ctx).Where("chat_id = ?", chatID).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return &models.AntifloodSettings{ChatId: chatID, Limit: 0, Action: defaultFloodsettingsMode}, false, nil
+		return models.UnsetAntiflood(chatID), false, nil
 	}
 	if err != nil {
 		return nil, false, err

@@ -525,8 +525,8 @@ func TestCopySettingsMirrorAndExclusions(t *testing.T) {
 			t.Errorf("dst warns = %+v, want Limit=6 mute/0 expiry=0", dstWarn)
 		}
 		dstFlood := antiflood.GetFloodContext(ctx, dstChat)
-		if dstFlood.Limit != 8 || dstFlood.Action != "mute" || dstFlood.ActionSecs != 0 {
-			t.Errorf("dst antiflood = %+v, want Limit=8 mute/0", dstFlood)
+		if dstFlood.Limit != 8 || dstFlood.Action != "tmute" || dstFlood.ActionSecs != 3600 {
+			t.Errorf("dst antiflood = %+v, want Limit=8 and the default mute of one hour", dstFlood)
 		}
 		dstBL, err := blacklists.ListBlacklistEntriesFresh(ctx, dstChat)
 		if err != nil || len(dstBL) != 1 || dstBL[0].Word != "keepword" || dstBL[0].Action != "warn" || dstBL[0].ActionSecs != 0 {

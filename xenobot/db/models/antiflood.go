@@ -32,6 +32,18 @@ func ClampFloodLimit(limit int) int {
 	return limit
 }
 
+// The action of a group that turned antiflood on without ever choosing one: a mute of an hour. The
+// column defaults are older and say an endless mute, so every write that creates a row names both.
+const (
+	FloodDefaultAction = "tmute"
+	FloodDefaultSecs   = 3600
+)
+
+// UnsetAntiflood is what a chat with no antiflood row has: off, with the default action.
+func UnsetAntiflood(chatID int64) *AntifloodSettings {
+	return &AntifloodSettings{ChatId: chatID, Action: FloodDefaultAction, ActionSecs: FloodDefaultSecs}
+}
+
 // AntifloodSettings is a chat's flood limit and action. ActionSecs is the duration of a timed action
 // (tmute, tban) in seconds: 0 for a plain action, and a timed action stored with 0 is inert. It has no
 // default tag, so a Go 0 is always written, and omitempty keeps an export with no duration unchanged.
