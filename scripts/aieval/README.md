@@ -126,43 +126,59 @@ ANTHROPIC_API_KEY=... go run ./scripts/aieval chat -provider anthropic -yes     
 
 ## spam
 
-What would each cutoff of the AI spam filter delete?
+Which messages does the AI spam filter get right, and which bar would do better?
 
-Write one JSON object per line into a file under `aieval-data/` at the repository root (git-ignored:
-these are members' messages):
+Without `-in` it measures `samples/spam.jsonl`: 120 invented messages, 40 each in Ukrainian, Russian and
+English, half of them spam and half honest messages that look like ads.
+
+```bash
+go run ./scripts/aieval spam                                      # says how many requests, sends nothing
+TYPESAFE_API_KEY=... go run ./scripts/aieval spam -limit 30 -yes  # a small try, evenly mixed
+TYPESAFE_API_KEY=... go run ./scripts/aieval spam -yes
+TYPESAFE_API_KEY=... go run ./scripts/aieval spam -in aieval-data/examples.jsonl -model jev-1.13.0 -yes
+```
+
+The request is the bot's own (`jev.StateOf`). `-yes` sends every text to TypeSafe, one request per line, one
+at a time, under your API account. `-model` defaults to `jev-latest`, not to `AISPAM_MODEL`. The answering
+version is printed: that is the value to pin in `AISPAM_MODEL`.
+
+The bar is how sure the model must be before the bot deletes: 0.80 for a message TypeSafe reads as English
+and 0.90 for any other. For each language the output gives what those bars get right, miss and wrongly
+delete, a table of bars from 0.30 to 0.95 and a suggested one: the bar with the fewest good messages lost,
+then the most spam caught, then the higher one. At the end come the lines of the file it got wrong, by
+number, and a suggestion for each of the bot's two bars. A group with fewer than 20 examples is marked as
+too few.
+
+A request is retried as the bot retries it: once, on a 429 or a 5xx, when the wait is at most 2 s. A request
+that still fails is counted and left out of the rates. A refused key and three failures in a row stop the
+run; what was answered is still printed.
+
+### Your own examples
+
+One JSON object per line, in a file under `aieval-data/` at the repository root (git-ignored: these are
+members' messages):
 
 ```json
 {"text": "Заробіток від 500$ на тиждень, пиши в особисті", "label": "spam", "language": "uk"}
-{"text": "о котрій завтра зустріч?", "label": "good", "language": "uk"}
+{"text": "Забери свій подарунок 👇", "label": "spam", "language": "uk", "links": ["https://example.com/x"], "forward": true}
 ```
 
-`label` is `spam` or `good`. `language` is the language of the message; `uk`, `ru` and `en` get
-their own tables and everything else is counted as `other`.
+`label` is `spam` or `good`. `language` is the language of the message; `uk`, `ru` and `en` get their own
+tables and everything else is counted as `other`. Optional: `links` (targets the text does not show, behind
+a word or a button), `quote` (what it quotes from another chat) and `forward`.
+
+`/exportspam` in the bot's private chat (developer team) sends the texts that admins marked in groups with
+**Help improve the spam filter** on, in this format. `convert` joins such files and plain text files into one:
 
 ```bash
-go run ./scripts/aieval spam -in aieval-data/spam.jsonl                      # says how many requests, sends nothing
-TYPESAFE_API_KEY=... go run ./scripts/aieval spam -in aieval-data/spam.jsonl -yes
-TYPESAFE_API_KEY=... go run ./scripts/aieval spam -in aieval-data/spam.jsonl -model jev-1.13.0 -yes
+go run ./scripts/aieval convert spam.txt good.txt spam-labelled.jsonl
 ```
 
-`-yes` sends every text to TypeSafe, one request per line, one at a time, under your API account.
-`-model` defaults to `jev-latest`, not to `AISPAM_MODEL`. The answering version is printed: that is
-the value to pin in `AISPAM_MODEL`.
+It writes `aieval-data/examples.jsonl` (`-out` for another name; it never writes over a file), sends nothing
+and prints counts only. In a plain text file each line is a message; `-split blank` takes everything up to a
+blank line as one. The label comes from the whole words of the file's name (`spam`, or `good` and `ham`) or
+from `-label`. The language comes from the letters as in `/exportspam`, `-lang` names it where they do not tell,
+else it is `other`. A text that comes twice is kept once, and one with both labels is left out.
 
-For each cutoff from 0.30 to 0.95 the tables show the spam caught and the good messages lost. The
-line "bot today" judges every example at the cutoff the bot itself would use: 0.80 for a message
-TypeSafe reads as English and 0.90 otherwise. A language with fewer than 20 examples is marked as
-too few.
-
-`/exportspam` in the bot's private chat (developer team) sends the texts that admins marked in
-groups with **Help improve the spam filter** on, in this format. Save the file under `aieval-data/`.
-Its `language` comes from the letters of the text: those only Ukrainian or only Russian has, Latin text
-as `en` when TypeSafe called it English, else the group's language where that uses the text's alphabet,
-and `other`.
-
-A request is retried as the bot retries it: once, on a 429 or a 5xx, when the wait is at most 2 s.
-A request that still fails is counted and left out of the rates. A refused key (401, 403) stops the run.
-
-Read the numbers as an estimate. The tool asks the bot's own questions, but each text goes alone, as
-from a member first seen 30 days ago with no warns, in a group whose language is the line's: no group title, description, rules, quoted text,
-earlier messages, forward or reply flag, and no links hidden behind words.
+Read the numbers as an estimate: each text goes alone, as from a member first seen 30 days ago with no warns,
+in a group with a title but no description, rules or earlier messages.

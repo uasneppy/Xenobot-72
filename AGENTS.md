@@ -7520,6 +7520,12 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   **P55-01:** a change to a conversation prompt, the persona or a default chat model includes that table in its PR; a failed code check blocks, the judge's score is
   advice. A case's `facts` are copied exactly from `archive.md`, and a case names no real person, group or link (`TestCheckedInCases`).
   `scripts/aieval` imports only leaf packages under `xenobot/utils` (`TestImportsOnlyTheLeafPackage`).
+- `go run ./scripts/aieval spam` (Phase 60, never part of `make test` or CI) measures the AI spam filter with the owner's TypeSafe key on
+  `scripts/aieval/samples/spam.jsonl`, or on a file under `aieval-data/` that `aieval convert` makes from `/exportspam` and plain text
+  files. It prints the number of requests first, never a key or a text (mistakes are named by line number), and suggests bars: fewest good
+  messages lost, then most spam caught, then the higher bar. The samples are invented: no real person, group, brand, handle or phone, links to
+  `example.com` only, 20 spam and 20 good lines per language (`TestSpamSamples`). A changed question or bar comes with this output before and
+  after. No test calls a provider (`TestSpam*`, `TestConvert*`).
 - Conversation reply language (Phase 38, `xenobot/utils/xenopersona/persona_uk.md`, `chatprompt.StaticFor`, `chat_language.go`, `chatreply/language.go`). The language is an
   instruction chosen by the group's stored language (`lang.GetGroupLanguage`), never a guess about the message. (1) `chatprompt.Dynamic` adds
   `ReplyLanguageLine` ("Reply language: reply in Ukrainian (Українська). ...") beside the old `Group language:` label, and `chatBuildRequest` and
