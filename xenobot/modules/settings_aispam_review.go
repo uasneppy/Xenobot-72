@@ -101,6 +101,9 @@ func settingsASRunReview(p *settingsPress) *settingsScreen {
 func aispamDecisionWords(tr *i18n.Translator, r modrecords.Record) string {
 	key := "spam_state_deleted"
 	switch {
+	case r.Source == modrecords.SourceAIDoubt && r.CorrectedAt != nil && !r.Overturned:
+		// An admin called it spam, which deletes it. The line of their answer says the rest.
+		return cmp.Or(aispamVerdictWords(tr, r.Category, r.Certainty), settingsText(tr, "spam_admin_spam"))
 	case r.Source == modrecords.SourceAIDoubt:
 		key = "spam_state_left"
 	case r.Practice:

@@ -258,8 +258,9 @@ var botRightFeatures = []struct {
 		return needs, err
 	}},
 	{"settings_page_aispam", func(ctx context.Context, chatID int64) (botRight, error) {
-		on := aispamConfigured() && aispamModeNow(ctx, chatID) == aispam.ModeOn
-		return botRightIf(on || aispamPicturesOn(ctx, chatID), botRightDelete), nil
+		// Practice deletes nothing, pictures included.
+		on := aispamModeNow(ctx, chatID) == aispam.ModeOn && (aispamConfigured() || aispamPicturesOn(ctx, chatID))
+		return botRightIf(on, botRightDelete), nil
 	}},
 	{"settings_page_newcomers", func(ctx context.Context, chatID int64) (botRight, error) {
 		s, err := newcomers.Get(ctx, chatID)

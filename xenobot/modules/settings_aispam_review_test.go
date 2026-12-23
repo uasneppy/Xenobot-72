@@ -109,6 +109,30 @@ func asLabels(buttons []gotgbot.InlineKeyboardButton) (out []string) {
 	return out
 }
 
+// TestAISpamDecisionWordsOfADoubt: a doubtful message is "left in the group" only until an admin calls it spam, which
+// deletes it.
+func TestAISpamDecisionWordsOfADoubt(t *testing.T) {
+	withRealLocales(t)
+	tr, now := i18n.MustNewTranslator("en"), time.Now()
+	left := settingsText(tr, "spam_state_left")
+	for _, tc := range []struct {
+		name string
+		rec  modrecords.Record
+		left bool
+	}{
+		{"nobody answered", modrecords.Record{}, true},
+		{"an admin said it is fine", modrecords.Record{CorrectedAt: &now, Overturned: true}, true},
+		{"an admin said spam", modrecords.Record{CorrectedAt: &now}, false},
+	} {
+		tc.rec.Source, tc.rec.Practice = modrecords.SourceAIDoubt, true
+		tc.rec.Category, tc.rec.Certainty = modrecords.CategoryScam, modrecords.CertaintyUnsure
+		got := aispamDecisionWords(tr, tc.rec)
+		if strings.Contains(got, left) != tc.left || !strings.Contains(got, settingsText(tr, "spam_kind_scam")) {
+			t.Errorf("%s: %q, want %q in it = %v", tc.name, got, left, tc.left)
+		}
+	}
+}
+
 // TestSettingsAISpamReview: the page's button opens the newest decisions, five a page, with who, when, what
 // the filter did and thought, the start of the text and what an admin answered; a number opens the message
 // with its buttons, and Back returns to its page.

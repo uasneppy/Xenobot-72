@@ -396,6 +396,16 @@ func TestBotRightFeatures(t *testing.T) {
 		{"an unlocked lock", func(e *alarmEnv) error { return locks.UpdateLock(e.chat.Id, "url", false) }, "", none},
 		{"AI spam", func(e *alarmEnv) error { return aispam.SetMode(context.Background(), e.chat.Id, aispam.ModeOn) }, "settings_page_aispam", del},
 		{"AI spam practice", func(e *alarmEnv) error { return aispam.SetMode(context.Background(), e.chat.Id, aispam.ModePractice) }, "", none},
+		{"AI spam practice with pictures", func(e *alarmEnv) error {
+			withAIConfigured(e.t)
+			setStaffLogChannel(e.t, e.chat.Id, e.channel)
+			err := errors.Join(aispam.SetMode(context.Background(), e.chat.Id, aispam.ModePractice),
+				aispam.SetDeleteImages(context.Background(), e.chat.Id, true))
+			if !aispamPicturesOn(context.Background(), e.chat.Id) {
+				err = errors.Join(err, errors.New("no picture is judged, so the case proves nothing"))
+			}
+			return err
+		}, "", none},
 		{"newcomer links", rule(func(s *newcomers.Settings) { s.NoLinks = true }), "settings_page_newcomers", del},
 		{"reaction spam", rule(func(s *newcomers.Settings) { s.ReactionGuard = true }), "settings_page_newcomers", del},
 		{"AI only when risky", rule(func(s *newcomers.Settings) { s.AIOnlyRisky = true }), "", none},
