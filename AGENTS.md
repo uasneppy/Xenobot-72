@@ -3326,7 +3326,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   it would bypass that layer, duplicate its encoding and add a round trip to every load and every delete. Keys whose
   staleness matters are read fresh (`*Fresh`, never cached) or kept short; a new cached setting that must change at once
   on every replica needs that too, not only `skipLocal`.
-- Operational Redis keys (`xenobot:anonAdmin:*`, `xenobot:staff:*`, `xenobot:lockdown:*`, `xenobot:raid:*`, `xenobot:memberreq:*`, `xenobot:fed:*`, `xenobot:aispam:*`, `xenobot:mod:*`, `xenobot:report:*`) sit outside the
+- Operational Redis keys (`xenobot:anonAdmin:*`, `xenobot:staff:*`, `xenobot:lockdown:*`, `xenobot:raid:*`, `xenobot:memberreq:*`, `xenobot:fed:*`, `xenobot:aispam:*`, `xenobot:mod:*`, `xenobot:report:*`, `xenobot:alarm:*`) sit outside the
   `xenobot:cache:` prefix; `CLEAR_CACHE_ON_STARTUP` does not clear them. `xenobot:antiraid:*` is retired: nothing reads or
   writes it, and `sweepRetiredAntiRaidKeys` removes what the old raid mode left, once per process at startup.
 - `xenobot:settings:sweep:lock` (new family `xenobot:settings:*`, also outside the `xenobot:cache:` prefix, so
@@ -4901,7 +4901,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   within `floodBusyWindow` (20 s), whoever else writes (`busyCounters`). A trip of either clears both, so one burst is punished
   once, and the deleted burst is the messages that made it trip (`TestAntifloodBusyChat`, `TestAntifloodSlowStory`,
   `TestAntifloodOneBurstOnePunishment`, `TestFloodBusyCounterIsBounded`). The endless mute reads "until an admin lifts it" on the
-  Antiflood page.
+  Antiflood page. What the bot has to say about itself goes through `postBotAlarm` (`bot_alarm.go`: the log channel's automatic
+  category, else the owner in private, else the group), or `postBotAlarmOnce`, once in 24 h per chat and kind
+  (`xenobot:alarm:{<chat>}:<kind>`, silent without Redis). A lost admin role, delete or restrict right is told from
+  `adminCacheAutoUpdate`; a new automatic feature that deletes or restricts needs a row in `botRightFeatures`
+  (`TestBotRightsLost`, `TestBotRightsBack`, `TestBotRightsLostInLinkedGroup`, `TestBotRightFeatures`).
 - Antiflood counters are in-process (per replica). For the count in a row (review B3) `checkFlood` notes the sender of every message of a chat with antiflood on (`noteFloodSender`, also for an administrator, an approved member, an anonymous admin and the linked channel, who are never counted), and a message from someone else drops the previous sender's run, so only the chat's latest sender has one. A counted message goes through `countFloodMessage`, which notes the sender and counts under the chat's lock (`floodChatLock`, 64 shared locks) as one step: the dispatcher handles a chat's updates at the same time, and with the two steps apart a member's fresh counter could be dropped by a message handled before theirs (a burst then passed the limit) or a sender who was no longer the latest kept one. Never call `updateFloodWithSettings` for a live message outside `countFloodMessage`, and never touch the latest-sender entry outside `noteFloodSender`/`countFloodMessage`. The chat's latest sender is stored in the same map under `floodChatKey` (user 0) as a `*floodControl`, so the 10-minute cleaner forgets it like a counter. The bot's own replies break no run (a bot receives no update for them). `TestAntifloodCountsMessagesInARow`, `TestAntifloodConcurrentSendersLeaveOneCounter` and `TestAntifloodWatcherCountsOnlyMessagesInARow` (`antiflood_in_a_row_test.go`) hold it. An album counts as one message: its first item is counted and the
   later items of the same media group from the same sender within 30 s are skipped (`antifloodAlbumSeen`, an in-process
   table of at most 10,000 albums), MAL-10; every album item used to be skipped, so albums never counted. A member's counter keeps at most `floodTrackedIDs(limit)` message IDs, the limit read as at most 100 plus 5, so a stored limit never sizes memory on its own: a row written before the import clamped the limit can hold any number (review B1, `TestFloodCounterNeverSizesMemoryByStoredLimit`). The raid detection counters (`xenobot:raid:*`) are Redis-only: without

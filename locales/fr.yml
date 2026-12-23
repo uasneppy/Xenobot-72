@@ -1491,6 +1491,15 @@ bot_updates_button_expired: "Ce bouton a expiré. Veuillez utiliser la commande 
 bot_updates_anon_unsupported_command: "Cette commande ne peut pas être utilisée anonymement. Publiez-la en votre nom et renvoyez-la."
 bot_updates_convert_instruction: "Après avoir converti ce groupe en supergroupe, vous pouvez m'ajouter à nouveau pour m'utiliser.\n"
 bot_updates_convert_howto: "Pour convertir ce groupe en supergroupe, veuillez suivre les instructions ici :\n"
+bot_alarm_lost_admin: "⚠️ <b>Je ne suis plus admin dans ce groupe.</b>\nCeci cesse de fonctionner, en tout ou en partie : {features}.\nRedonnez-moi le rôle d'admin, avec les droits de supprimer des messages et de restreindre des membres."
+bot_alarm_lost_delete: "⚠️ <b>Je ne peux plus supprimer de messages dans ce groupe.</b>\nCeci cesse de fonctionner, en tout ou en partie : {features}.\nRendez-moi le droit de supprimer des messages."
+bot_alarm_lost_restrict: "⚠️ <b>Je ne peux plus restreindre de membres dans ce groupe.</b>\nCeci cesse de fonctionner, en tout ou en partie : {features}.\nRendez-moi le droit de restreindre des membres."
+bot_alarm_lost_both: "⚠️ <b>Je ne peux plus supprimer de messages ni restreindre de membres dans ce groupe.</b>\nCeci cesse de fonctionner, en tout ou en partie : {features}.\nRendez-moi ces deux droits."
+bot_alarm_back_delete: "✅ Je peux à nouveau supprimer des messages : ce qui s'était arrêté sans ce droit fonctionne de nouveau."
+bot_alarm_back_restrict: "✅ Je peux à nouveau restreindre des membres : ce qui s'était arrêté sans ce droit fonctionne de nouveau."
+bot_alarm_back_both: "✅ Je peux à nouveau supprimer des messages et restreindre des membres : ce qui s'était arrêté fonctionne de nouveau."
+bot_alarm_feature_repeat: "Messages répétés"
+bot_alarm_feature_lockdown: "Verrouillage automatique"
 
 # Devs module strings
 devs_specify_user: Vous devez spécifier un utilisateur pour obtenir des informations

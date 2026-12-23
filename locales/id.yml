@@ -1754,6 +1754,15 @@ connections_button_connect: "Hubungkan ke obrolan"
 # Bot updates module strings
 bot_updates_convert_instruction: "Setelah mengubah grup ini menjadi supergrup, Anda dapat menambahkan saya lagi untuk menggunakan saya.\n"
 bot_updates_convert_howto: "Untuk mengubah grup ini menjadi supergrup, silakan ikuti petunjuk di sini:\n"
+bot_alarm_lost_admin: "⚠️ <b>Saya bukan lagi admin di grup ini.</b>\nIni berhenti berfungsi, seluruhnya atau sebagian: {features}.\nJadikan saya admin lagi, dengan hak menghapus pesan dan membatasi anggota."
+bot_alarm_lost_delete: "⚠️ <b>Saya tidak bisa lagi menghapus pesan di grup ini.</b>\nIni berhenti berfungsi, seluruhnya atau sebagian: {features}.\nBerikan kembali hak menghapus pesan kepada saya."
+bot_alarm_lost_restrict: "⚠️ <b>Saya tidak bisa lagi membatasi anggota di grup ini.</b>\nIni berhenti berfungsi, seluruhnya atau sebagian: {features}.\nBerikan kembali hak membatasi anggota kepada saya."
+bot_alarm_lost_both: "⚠️ <b>Saya tidak bisa lagi menghapus pesan atau membatasi anggota di grup ini.</b>\nIni berhenti berfungsi, seluruhnya atau sebagian: {features}.\nBerikan kembali kedua hak itu kepada saya."
+bot_alarm_back_delete: "✅ Saya bisa menghapus pesan lagi, jadi yang tadinya berhenti tanpa hak itu berfungsi lagi."
+bot_alarm_back_restrict: "✅ Saya bisa membatasi anggota lagi, jadi yang tadinya berhenti tanpa hak itu berfungsi lagi."
+bot_alarm_back_both: "✅ Saya bisa menghapus pesan dan membatasi anggota lagi, jadi yang tadinya berhenti berfungsi lagi."
+bot_alarm_feature_repeat: "Pesan berulang"
+bot_alarm_feature_lockdown: "Penguncian otomatis"
 
 # Antiflood module strings
 antiflood_button_unban_admins: "Buka Blokir (Khusus Admin)"

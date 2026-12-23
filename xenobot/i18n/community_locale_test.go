@@ -11,8 +11,9 @@ import (
 )
 
 // communityKeyPrefixes are the key families of Phase 47 (the /features card, birthdays, milestones and welcome-backs)
-// outside the settings menu; the settings_ keys have their rows in settingsLocaleLimits.
-var communityKeyPrefixes = []string{"features_", "birthday_", "milestone_", "welcomeback_"}
+// and the bot's own alarms (phases 57-60), all outside the settings menu; the settings_ keys have their rows in
+// settingsLocaleLimits.
+var communityKeyPrefixes = []string{"features_", "birthday_", "milestone_", "welcomeback_", "bot_alarm_"}
 
 // communityLimit is the length ceiling of one key in code points as written, placeholders included: English against
 // max, every other language against other.
@@ -22,7 +23,7 @@ type communityLimit struct {
 }
 
 // communityLocaleLimits has one row per community key. The test fails when it does not cover exactly those keys of
-// every locale file, so a plan that adds a birthday_, milestone_ or welcomeback_ key adds its row here.
+// every locale file, so a plan that adds a birthday_, milestone_, welcomeback_ or bot_alarm_ key adds its row here.
 var communityLocaleLimits = map[string]communityLimit{
 	// The /features card: a bold title, one short line per feature, a hint and three neutral answers.
 	"features_title":            {40, 52},
@@ -97,6 +98,18 @@ var communityLocaleLimits = map[string]communityLimit{
 
 	// The welcome-back line (Phase 47): one quiet reply naming the returning member.
 	"welcomeback_line": {140, 190},
+
+	// The alarms the bot raises about itself: a lost right with what stops, one line when it is back, and the two
+	// feature names that have no settings page.
+	"bot_alarm_lost_admin":       {200, 230},
+	"bot_alarm_lost_delete":      {170, 195},
+	"bot_alarm_lost_restrict":    {170, 195},
+	"bot_alarm_lost_both":        {170, 205},
+	"bot_alarm_back_delete":      {100, 120},
+	"bot_alarm_back_restrict":    {100, 120},
+	"bot_alarm_back_both":        {100, 130},
+	"bot_alarm_feature_repeat":   {24, 30},
+	"bot_alarm_feature_lockdown": {24, 36},
 }
 
 // communityPlainKeys are the community keys sent with no parse mode: they may hold no tag and no entity. None of the

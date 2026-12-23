@@ -1100,6 +1100,15 @@ connections_button_connect: "Connect to chat"
 # Bot updates module strings
 bot_updates_convert_instruction: "Once this group is a supergroup, add me again and I will report for duty."
 bot_updates_convert_howto: "How to convert a group to a supergroup:"
+bot_alarm_lost_admin: "⚠️ <b>I am no longer an admin in this group.</b>\nThis stops working, fully or in part: {features}.\nMake me an admin again, with the rights to delete messages and restrict members."
+bot_alarm_lost_delete: "⚠️ <b>I can no longer delete messages in this group.</b>\nThis stops working, fully or in part: {features}.\nGive me back the right to delete messages."
+bot_alarm_lost_restrict: "⚠️ <b>I can no longer restrict members in this group.</b>\nThis stops working, fully or in part: {features}.\nGive me back the right to restrict members."
+bot_alarm_lost_both: "⚠️ <b>I can no longer delete messages or restrict members in this group.</b>\nThis stops working, fully or in part: {features}.\nGive me back both rights."
+bot_alarm_back_delete: "✅ I can delete messages again, so what had stopped without that right works again."
+bot_alarm_back_restrict: "✅ I can restrict members again, so what had stopped without that right works again."
+bot_alarm_back_both: "✅ I can delete messages and restrict members again, so what had stopped works again."
+bot_alarm_feature_repeat: "Repeated messages"
+bot_alarm_feature_lockdown: "Automatic lockdown"
 
 # Antiflood module strings
 antiflood_button_unban_admins: "Unban (admins only)"

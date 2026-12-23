@@ -98,6 +98,9 @@ func adminCacheAutoUpdate(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.ContinueGroups
 	}
 
+	// Read before the reload below, which forgets the owner of a group the bot lost its rights in.
+	announceRights := botRightsNews(b, ctx.MyChatMember)
+
 	// The bot leaving or being kicked is a definitive fact: the group stops being listed in the
 	// private settings list (D-06). The reload below still runs and cannot bring the rows back,
 	// because it sees the bot as not an administrator or not in the chat.
@@ -117,6 +120,7 @@ func adminCacheAutoUpdate(b *gotgbot.Bot, ctx *ext.Context) error {
 	cache.InvalidateAdminCache(chat.Id)
 	cache.LoadAdminCache(b, chat.Id)
 	log.Info(fmt.Sprintf("Reloaded admin cache for %d (%s)", chat.Id, chat.Title))
+	announceRights()
 
 	return ext.ContinueGroups
 }

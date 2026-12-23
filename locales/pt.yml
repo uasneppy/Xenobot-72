@@ -1727,6 +1727,15 @@ connections_button_connect: "Conectar ao chat"
 # Bot updates module strings
 bot_updates_convert_instruction: "Depois de converter este grupo para supergrupo, você pode me adicionar novamente para me usar.\n"
 bot_updates_convert_howto: "Para converter este grupo para supergrupo, por favor siga as instruções aqui:\n"
+bot_alarm_lost_admin: "⚠️ <b>Já não sou admin neste grupo.</b>\nIsto deixa de funcionar, no todo ou em parte: {features}.\nFaça-me admin outra vez, com as permissões para apagar mensagens e restringir membros."
+bot_alarm_lost_delete: "⚠️ <b>Já não consigo apagar mensagens neste grupo.</b>\nIsto deixa de funcionar, no todo ou em parte: {features}.\nDevolva-me a permissão para apagar mensagens."
+bot_alarm_lost_restrict: "⚠️ <b>Já não consigo restringir membros neste grupo.</b>\nIsto deixa de funcionar, no todo ou em parte: {features}.\nDevolva-me a permissão para restringir membros."
+bot_alarm_lost_both: "⚠️ <b>Já não consigo apagar mensagens nem restringir membros neste grupo.</b>\nIsto deixa de funcionar, no todo ou em parte: {features}.\nDevolva-me as duas permissões."
+bot_alarm_back_delete: "✅ Já posso apagar mensagens outra vez, por isso o que tinha parado sem essa permissão volta a funcionar."
+bot_alarm_back_restrict: "✅ Já posso restringir membros outra vez, por isso o que tinha parado sem essa permissão volta a funcionar."
+bot_alarm_back_both: "✅ Já posso apagar mensagens e restringir membros outra vez, por isso o que tinha parado volta a funcionar."
+bot_alarm_feature_repeat: "Mensagens repetidas"
+bot_alarm_feature_lockdown: "Bloqueio automático do grupo"
 
 # Antiflood module strings
 antiflood_button_unban_admins: "Desbanir (Apenas Admins)"
