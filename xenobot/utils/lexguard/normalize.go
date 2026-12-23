@@ -389,7 +389,7 @@ func buildViews(raw string) normalizedViews {
 }
 
 func buildViewsWithScratch(raw string, sc *checkScratch) normalizedViews {
-	pre := stripHTMLAndURLs(raw)
+	pre := dropOrdinarySpellings(stripHTMLAndURLs(raw))
 	canon := canonicalizeInto(pre, sc)
 	if len(bytes.TrimSpace(canon)) == 0 {
 		return normalizedViews{}
@@ -546,7 +546,7 @@ func appendFoldedPairBytes(dst, tok []byte, sc *checkScratch) []byte {
 	if len(tok) == 0 {
 		return dst
 	}
-	if isHexLiteralBytes(tok) || !needsMixedFold(classifyTokenBytes(tok)) {
+	if isHexLiteralBytes(tok) || isAmountBytes(tok) || !needsMixedFold(classifyTokenBytes(tok)) {
 		dst = append(dst, tok...)
 		return append(dst, ' ')
 	}

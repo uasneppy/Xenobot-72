@@ -30,6 +30,7 @@ type matcherEngine struct {
 	masked          []*maskedSpec
 	safeWords       map[string]struct{}
 	safePrefixBytes [][]byte
+	ordinary        ordinaryEngine
 }
 
 var engine matcherEngine
@@ -41,6 +42,7 @@ func init() {
 		buildSafeWords(),
 		safePrefixes,
 	)
+	engine.ordinary = buildOrdinary()
 }
 
 func compileEngine(rules []ruleEntry, masked []*maskedSpec, safeWords map[string]struct{}, safePrefixes []string) matcherEngine {
@@ -126,7 +128,7 @@ func (e *matcherEngine) evalViews(views *normalizedViews, collectAll bool) (Resu
 	for _, st := range stages {
 		var res Result
 		var ok bool
-		res, out, ok = e.scanBuffer(st.ac, st.meta, st.buf, true, collectAll, out)
+		res, out, ok = e.scanBuffer(st.ac, st.meta, st.buf, collectAll, out)
 		if ok {
 			return res, nil, true
 		}
@@ -135,8 +137,8 @@ func (e *matcherEngine) evalViews(views *normalizedViews, collectAll bool) (Resu
 }
 
 // scanBuffer runs Stage-1 zero-alloc Contains before Stage-2 MatchThreadSafe
-// metadata lookup and safe-word verification. Never calls (*Matcher).Match.
-func (e *matcherEngine) scanBuffer(ac *ahocorasick.Matcher, meta []ruleEntry, buf []byte, verifySafe, collectAll bool, out []hit) (Result, []hit, bool) {
+// metadata lookup and the check for safe and ordinary words. Never calls (*Matcher).Match.
+func (e *matcherEngine) scanBuffer(ac *ahocorasick.Matcher, meta []ruleEntry, buf []byte, collectAll bool, out []hit) (Result, []hit, bool) {
 	if ac == nil || len(meta) == 0 || len(buf) == 0 {
 		return Result{}, out, false
 	}
@@ -150,7 +152,7 @@ func (e *matcherEngine) scanBuffer(ac *ahocorasick.Matcher, meta []ruleEntry, bu
 			continue
 		}
 		entry := meta[idx]
-		if verifySafe && entry.SafeCheck && !e.hasUnsafeMatchingToken(buf, entry) {
+		if !e.hasUnsafeMatchingToken(buf, entry) {
 			continue
 		}
 		if !collectAll {
@@ -175,7 +177,7 @@ func (e *matcherEngine) scanMaskedTokens(tokens []string, collectAll bool, out [
 	}
 	for _, tok := range tokens {
 		cand := strings.TrimLeft(tok, "@")
-		if cand == "" || e.isSafeToken([]byte(cand)) {
+		if cand == "" || isGluedPlace(cand) || e.isSafeToken([]byte(cand)) {
 			continue
 		}
 		for i, spec := range e.masked {
@@ -200,7 +202,8 @@ func (e *matcherEngine) scanMaskedTokens(tokens []string, collectAll bool, out [
 }
 
 // hasUnsafeMatchingToken scans every match of meta.Pattern in space-padded buf and
-// returns true if at least one matching token is not excused by safeWords/safePrefixes.
+// returns true if at least one matching token is excused neither by safeWords/safePrefixes
+// (for a rule with SafeCheck) nor by the ordinary words of ordinary.go.
 func (e *matcherEngine) hasUnsafeMatchingToken(buf []byte, meta ruleEntry) bool {
 	pat := []byte(meta.Pattern)
 	if len(pat) == 0 {
@@ -231,7 +234,7 @@ func (e *matcherEngine) hasUnsafeMatchingToken(buf []byte, meta ruleEntry) bool 
 		for tokEnd < len(buf) && buf[tokEnd] != ' ' {
 			tokEnd++
 		}
-		if tokStart < tokEnd && !e.isSafeToken(buf[tokStart:tokEnd]) {
+		if tokStart < tokEnd && !(meta.SafeCheck && e.isSafeToken(buf[tokStart:tokEnd])) && !e.ordinary.excuses(buf, tokStart, tokEnd) {
 			return true
 		}
 		offset = pos + 1

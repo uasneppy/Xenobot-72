@@ -740,6 +740,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Phase 56 (better conversations: word recall, `/reboot`, follow-ups that read the room, group slang) is held end to end by
   `TestPhase56EndToEnd`; also `TestChatReboot*`, `TestFollowupReadsTheRoom`, `TestChatLoreSlang`, `TestSettingsSlang*` and
   `wordrank`'s tests.
+- Conversation intake (phases 57-60, 2026-12-23). The word guard never blocks an everyday word: `lexguard/ordinary.go` holds the
+  exceptions (whole words, stems, and homonyms such as козел that are ordinary only beside certain words and never right after "ти" or
+  "you"); an exception adds nothing to what is blocked, and `TestOrdinaryWordsPass` (a frozen list written here, add to it and never
+  take from it) and `TestOrdinaryExceptionsKeepInsults` hold both sides.
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via
