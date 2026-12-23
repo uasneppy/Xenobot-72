@@ -1,6 +1,10 @@
 package chatreply
 
-import "github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+import (
+	"time"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+)
 
 // Conversation is everything a conversation request is built from, once it is known. Nothing in it is read
 // from anywhere: the bot fills it from its stores, scripts/aieval from a test case. No user ID, username or
@@ -22,7 +26,8 @@ type Conversation struct {
 	Lore           []string
 	LorebookAlways []chatprompt.LorebookItem
 
-	// The sections of the user turn.
+	// The sections of the user turn. Now is the present time in the group's zone; zero leaves it out.
+	Now             time.Time
 	MemoryNotes     []string
 	RecallChunks    []string
 	KnowledgeChunks []string
@@ -53,7 +58,7 @@ func Assemble(c Conversation) Prompt {
 	replyLanguage := chatprompt.ReplyLanguageName(c.Code, c.Language)
 	user := func(notes []string) string {
 		inner := chatprompt.UserWithMemory(c.MemoryNotes, chatprompt.UserWithMediaReminder(c.Ambient, c.History, c.Quoted, c.Message, c.Files, notes, chatprompt.PersonaReminder(c.Code)))
-		text := chatprompt.UserWithRecall(c.RecallChunks, chatprompt.UserWithKnowledge(c.KnowledgeChunks, chatprompt.UserWithLorebook(c.LorebookHits, inner)))
+		text := chatprompt.ClockLine(c.Now) + chatprompt.UserWithRecall(c.RecallChunks, chatprompt.UserWithKnowledge(c.KnowledgeChunks, chatprompt.UserWithLorebook(c.LorebookHits, inner)))
 		if c.ActiveFloor {
 			text += "\n\n" + chatprompt.ActiveFloorNote
 		}

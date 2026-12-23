@@ -754,6 +754,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   without holding a worker. A job inside the cooldown becomes a burst again until it ends. `/ask` skips the burst only. New state goes under
   `chatIntake.mu`, is counted in `chatJobs` and dropped by `chatIntakeDrop` (`TestChatBurst*`, `TestChatOneAnswerPerTopic`,
   `TestChatCooldownWaits`, `TestChatTyping`; tests set `chatBurstWait` 0 through `withChatRuntime`).
+  The user text of a reply and a chime-in starts with `chatprompt.ClockLine` (weekday, date, time and offset in the group's zone), never
+  a cached part (`TestChatClockInPrompts`).
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via

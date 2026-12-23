@@ -778,7 +778,7 @@ func chatChimeRequest(ctx context.Context, job chatChimeJob, entries []chatLogEn
 func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []chatLogEntry, transcript []chatHistoryEntry, media chatDownloadedMedia) chatRequest {
 	code, language := chatLanguageName(ctx, job.chatID)
 	replyLanguage := chatprompt.ReplyLanguageName(code, language)
-	date := chimeNow().In(chatClock(ctx, job.chatID)).Format("2006-01-02")
+	now := chimeNow().In(chatClock(ctx, job.chatID))
 	voice := chatVoiceOf(ctx, job.chatID, job.threadID)
 	before, since := chimeConversation(job, entries, transcript)
 	minutes := 0
@@ -788,7 +788,7 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 	lore := chatLoreFor(ctx, job.chatID)
 	summary := chatSummaryFor(ctx, job.chatID, job.threadID)
 	wrapUser := func(body string) string {
-		user := chatprompt.UserWithLorebook(job.lorebookHits, chatprompt.UserWithMemory(job.memoryNotes, body))
+		user := chatprompt.ClockLine(now) + chatprompt.UserWithLorebook(job.lorebookHits, chatprompt.UserWithMemory(job.memoryNotes, body))
 		if dropNote := chatprompt.ChimeMediaDropNote(job.dropMoods); dropNote != "" {
 			user += "\n\n" + dropNote
 		}
@@ -801,7 +801,7 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 	req := chatRequest{
 		Static: chatprompt.StaticFor(code),
 		Dynamic: chatprompt.ChimeDynamic(chatprompt.Chat{
-			Title: job.chatTitle, Language: language, Date: date, BotUsername: job.bot.Username,
+			Title: job.chatTitle, Language: language, Date: now.Format("2006-01-02"), BotUsername: job.bot.Username,
 			Tone: voice.Tone, Card: voice.Card, Style: voice.Style, ReplyLanguage: replyLanguage,
 		}, job.kind),
 		MaxTokens:  chatprompt.ChimeMaxTokens,

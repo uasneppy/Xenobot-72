@@ -276,14 +276,14 @@ func chatLanguageName(ctx context.Context, chatID int64) (code, name string) {
 // binary attachments. No user ID, username or chat ID is in any of them.
 func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambient, history []chatprompt.Turn, media chatDownloadedMedia) chatRequest {
 	code, language := chatLanguageName(ctx, job.chatID)
-	date := time.Now().In(chatClock(ctx, job.chatID)).Format("2006-01-02")
+	now := time.Now().In(chatClock(ctx, job.chatID))
 	voice := chatVoiceOfJob(ctx, job)
 	trust := chatprompt.TrustUntrusted
 	if job.speakerTrusted {
 		trust = chatprompt.TrustTrusted
 	}
 	conversation := chatreply.Conversation{
-		Code: code, Language: language, Date: date, BotUsername: botUsername, Title: job.chatTitle,
+		Code: code, Language: language, Date: now.Format("2006-01-02"), Now: now, BotUsername: botUsername, Title: job.chatTitle,
 		Tone: voice.Tone, Card: voice.Card, Style: voice.ReplyStyle, Trust: trust,
 		Summary: job.summary, Lore: job.lore, LorebookAlways: job.lorebookAlways,
 		MemoryNotes: job.memoryNotes, RecallChunks: job.recallChunks, KnowledgeChunks: job.kbChunks,
