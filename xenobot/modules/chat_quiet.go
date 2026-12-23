@@ -49,16 +49,33 @@ var (
 		"por", "favor", "un", "poco", "durante", "ahora", "sil", "te", "plaît", "peu", "pendant", "um", "pouco", "agora",
 		"tolong", "dulu", "sebentar", "selama", "कृपया", "थोड़ा", "अभी",
 	}
-	// chatQuietUnits are the short forms of a unit of time and how its words begin, longest unit first ("minggu" is a
-	// week, not a minute).
+	// chatQuietUnits are the units of time by every form they are written in. Only whole words count: many names begin
+	// like one ("be quiet, James" is no hour).
 	chatQuietUnits = []struct {
-		length          time.Duration
-		short, prefixes []string
+		length time.Duration
+		words  []string
 	}{
-		{7 * 24 * time.Hour, []string{"w"}, []string{"тиж", "нед", "week", "seman", "semaine", "minggu", "हफ़्त", "हफ्त"}},
-		{24 * time.Hour, []string{"d", "д", "j"}, []string{"дн", "ден", "доб", "day", "día", "dia", "jour", "hari", "दिन"}},
-		{time.Hour, []string{"h", "г", "ч"}, []string{"год", "час", "hour", "hr", "hora", "heure", "jam", "घंट"}},
-		{time.Minute, []string{"m", "м"}, []string{"хв", "мин", "min", "menit", "मिनट"}},
+		{7 * 24 * time.Hour, []string{
+			"w", "тиж", "тиждень", "тижня", "тижні", "тижнів", "нед", "неделя", "неделю", "недели", "недель",
+			"недельку", "week", "weeks", "semana", "semanas", "semaine", "semaines", "minggu", "हफ़्ता", "हफ़्ते",
+			"हफ़्तों", "हफ्ता", "हफ्ते", "हफ्तों",
+		}},
+		{24 * time.Hour, []string{
+			"d", "д", "j", "дн", "день", "дня", "дні", "днів", "дней", "денёк", "деньок", "доба", "добу", "доби", "діб",
+			"сутки", "суток", "day", "days", "día", "días", "dia", "dias", "jour", "jours", "journée", "hari", "दिन",
+			"दिनों",
+		}},
+		{time.Hour, []string{
+			"h", "г", "ч", "год", "година", "годину", "години", "годин", "годинку", "годинки", "годинок", "час", "часа",
+			"часов", "часик", "часика", "часок", "hour", "hours", "hr", "hrs", "hora", "horas", "heure", "heures", "jam", "घंटा",
+			"घंटे", "घंटों",
+		}},
+		{time.Minute, []string{
+			"m", "м", "хв", "хвилина", "хвилину", "хвилини", "хвилин", "хвилинку", "хвилинки", "хвилинок",
+			"хвилиночку", "мин",
+			"минута", "минуту", "минуты", "минут", "минутку", "минутки", "минуток", "минуточку", "min", "mins", "minute",
+			"minutes", "minuto", "minutos", "minutito", "minutinho", "menit", "मिनट", "मिनटों",
+		}},
 	}
 	// Times written in words, Ukrainian, Russian and English. chatQuietNumbers are one to twelve in order.
 	chatQuietNumbers = [][]string{
@@ -225,7 +242,7 @@ func chatNextMorning(now time.Time, zone *time.Location) time.Time {
 	return morning
 }
 
-// chatQuietSpan reads what follows the words: nothing, polite words, "until morning", or a time written as 6h, "2
+// chatQuietSpan reads what follows the words: nothing, polite words or a nod, "until morning", or a time written as 6h, "2
 // hours", "two hours" or "an hour and a half"; the span is negative when it is out of bounds. ok is false when
 // anything else was said, which is talk and no request.
 func chatQuietSpan(rest string) (span time.Duration, morning, ok bool) {
@@ -235,8 +252,11 @@ func chatQuietSpan(rest string) (span time.Duration, morning, ok bool) {
 		}
 		return unicode.ToLower(r)
 	}, rest)
-	words := strings.FieldsFunc(rest, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsPunct(r) })
-	words = slices.DeleteFunc(words, func(w string) bool { return slices.Contains(chatPhraseFillers, w) })
+	words := strings.FieldsFunc(rest, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.IsMark(r) })
+	words = slices.DeleteFunc(words, func(w string) bool {
+		// A mark alone is what is left of an emoji.
+		return slices.Contains(chatPhraseFillers, w) || slices.Contains(chatPhraseNods, w) || strings.IndexFunc(w, unicode.IsMark) == 0
+	})
 	said := strings.Join(words, " ")
 	switch {
 	case said == "":
@@ -290,9 +310,7 @@ func chatQuietAmount(said string) (halves int, unit string) {
 // chatQuietUnit is the length of a unit of time, 0 for a word that is none.
 func chatQuietUnit(word string) time.Duration {
 	for _, u := range chatQuietUnits {
-		if slices.Contains(u.short, word) || slices.ContainsFunc(u.prefixes, func(p string) bool {
-			return strings.HasPrefix(word, p) && !strings.Contains(word, " ")
-		}) {
+		if slices.Contains(u.words, word) {
 			return u.length
 		}
 	}

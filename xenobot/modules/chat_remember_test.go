@@ -149,6 +149,20 @@ func TestChatPhraseOf(t *testing.T) {
 		"quietly, what is tempe":              {},
 		"привіт":                              {},
 		"":                                    {},
+
+		// A nod and a smile change nothing.
+		"помовч, добре?":            quiet(chatQuietDefault),
+		"be quiet, ok? 🙏":           quiet(chatQuietDefault),
+		"помовч 🤫":                  quiet(chatQuietDefault),
+		"помовч до завтра, гаразд?": morning,
+		"помолчи полчасика":         quiet(30 * time.Minute),
+		"silêncio um minutinho":     quiet(time.Minute),
+		// A person's name is no unit of time, whatever it begins with.
+		"помовч, Денисе":   {},
+		"be quiet, James":  {},
+		"be quiet, Diana":  {},
+		"cállate, Horacio": {},
+		"помолчи полгода":  {}, // half a year, not half an hour
 	} {
 		got := chatPhraseOf(text)
 		if got.kind != w.kind || got.fact != w.fact || got.span != w.span || got.morning != w.morn {

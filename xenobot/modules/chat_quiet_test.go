@@ -224,6 +224,7 @@ func TestQuietPhraseInFollowOnTalk(t *testing.T) {
 		{name: "a member", text: "помовч", member: true},
 		{name: "in another topic", text: "помовч", thread: 7},
 		{name: "to somebody else", text: "помовч", toSomebody: true},
+		{name: "to somebody by name", text: "помовч, Денисе"},
 		{name: "follow-on talk switched off", text: "помовч", talkSetting: true},
 		{name: "remember", text: "запам'ятай, що я веган"},
 	} {

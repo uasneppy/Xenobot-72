@@ -780,8 +780,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Settled after the second wave (phases 57-60, 2026-12-23). A final question mark makes a question of "remember ..." except after the
   Ukrainian and Russian orders (`chatRememberOrders`), where only a question word right behind them does; "..., добре?" is cut from
   the fact (`TestChatPhraseOf`). Valid dates, times and years do not count toward the seven digits of a fact saved on purpose
-  (`chatFactDigits`, `TestChatFactDigits`); the notes writer counts every digit. "Be quiet" takes times in words (`chatQuietSpan`);
-  "until morning" and "until tomorrow" end at the next 08:00 of the group's zone (`TestChatNextMorning`). While follow-on talk is
+  (`chatFactDigits`, `TestChatFactDigits`); the notes writer counts every digit. "Be quiet" takes times in words (`chatQuietSpan`),
+  with units as whole words only, because names begin like them ("be quiet, James" is for James); "until morning" and
+  "until tomorrow" end at the next 08:00 of the group's zone (`TestChatNextMorning`). While follow-on talk is
   open in a topic an administrator's "be quiet" needs no address there (`chatQuietInTalk`, `TestQuietPhraseInFollowOnTalk`);
   "remember" always needs one. `/remember` answers only the owner's audience (`TestChatRememberAudience`); `/memories` and
   `/forgetme` stay open to everyone.

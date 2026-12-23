@@ -52,9 +52,9 @@ var (
 		"хто", "як", "коли", "де", "чому", "навіщо", "скільки", "який", "яка", "яке", "які", "куди", "звідки", "чи", "чий", "чия", "чиє", "чиї",
 		"кто", "как", "когда", "где", "почему", "зачем", "сколько", "какой", "какая", "какое", "какие", "куда", "откуда", "чей", "чья", "чьё", "чьи",
 	}
-	// chatRememberNods may end an order and are not part of the fact.
-	chatRememberNods = []string{
-		"добре", "гаразд", "домовились", "будь ласка", "ок", "окей", "ok", "хорошо", "ладно", "договорились", "пожалуйста",
+	// chatPhraseNods ask for a yes at the end of a request and are no part of what it asks for.
+	chatPhraseNods = []string{
+		"добре", "гаразд", "домовились", "будь ласка", "ок", "окей", "ok", "okay", "хорошо", "ладно", "договорились", "пожалуйста",
 	}
 	// chatRememberLinks stand between the word and the fact and are not part of it. Neither is one of
 	// chatRememberPointers before a sign or at the end ("remember this: ..."); anywhere else it is a word of the fact
@@ -141,7 +141,7 @@ func chatCutNod(rest string, order bool) (string, bool) {
 	said = strings.TrimRight(said, "?!")
 	if i := strings.LastIndexAny(said, chatFactSigns); i >= 0 {
 		nod := strings.TrimLeftFunc(said[i:], func(r rune) bool { return !unicode.IsLetter(r) })
-		if after, ok := chatCutAnyWords(nod, chatRememberNods); ok && after == "" {
+		if after, ok := chatCutAnyWords(nod, chatPhraseNods); ok && after == "" {
 			return said[:i], true
 		}
 	}
