@@ -395,7 +395,7 @@ func showsUpBanterSendChimeMedia(ctx context.Context, client *redis.Client, bot 
 	if ctx.Err() != nil || client == nil || bot == nil || len(items) == 0 || !showsUpIsCanonicalMood(mood) {
 		return false
 	}
-	if presenceIsStaffGroup(chatID) || presenceIsLockedDown(chatID) {
+	if presenceIsStaffGroup(chatID) || presenceHushed(chatID) {
 		return false
 	}
 	open, last := showsUpBanterGate(ctx, client, chatID)

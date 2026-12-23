@@ -25,7 +25,9 @@ func TestChatPhraseOf(t *testing.T) {
 	type want struct {
 		kind chatPhraseKind
 		fact string
+		span time.Duration
 	}
+	quiet := func(span time.Duration) want { return want{kind: chatPhraseQuiet, span: span} }
 	remember := func(fact string) want { return want{kind: chatPhraseRemember, fact: fact} }
 	for text, w := range map[string]want{
 		"запам'ятай, що я веган":         remember("я веган"),
@@ -53,11 +55,30 @@ func TestChatPhraseOf(t *testing.T) {
 		"запам'ятайка моя":    {},
 		"я запам'ятай":        {},
 
-		"привіт": {},
-		"":       {},
+		"помовч":                       quiet(chatQuietDefault),
+		"Помовч, будь ласка!":          quiet(chatQuietDefault),
+		"помовч 6h":                    quiet(6 * time.Hour),
+		"помовч на 2 години":           quiet(2 * time.Hour),
+		"помовчи 30 хвилин":            quiet(30 * time.Minute),
+		"помовч годину":                quiet(time.Hour),
+		"помолчи 3 дня":                quiet(3 * 24 * time.Hour),
+		"be quiet":                     quiet(chatQuietDefault),
+		"Be quiet for 2 hours, please": quiet(2 * time.Hour),
+		"be quiet for a week":          quiet(7 * 24 * time.Hour),
+		"cállate por favor":            quiet(chatQuietDefault),
+		"tais-toi 1 heure":             quiet(time.Hour),
+		"fica quieto":                  quiet(chatQuietDefault),
+		"diam 2 minggu":                quiet(-1), // out of bounds: the answer names them
+		"चुप रहो":                      quiet(chatQuietDefault),
+		"помовч 0h":                    quiet(-1),
+		"помовч про політику":          {},
+		"мовчання золото":              {},
+		"quietly, what is tempe":       {},
+		"привіт":                       {},
+		"":                             {},
 	} {
 		got := chatPhraseOf(text)
-		if got.kind != w.kind || got.fact != w.fact {
+		if got.kind != w.kind || got.fact != w.fact || got.span != w.span {
 			t.Errorf("chatPhraseOf(%q) = %+v, want %+v", text, got, w)
 		}
 	}

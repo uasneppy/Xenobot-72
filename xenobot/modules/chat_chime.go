@@ -428,8 +428,8 @@ func chatChimeSettings(ctx context.Context, job *chatChimeJob) (chimeProfile, ch
 	if presenceIsStaffGroup(job.chatID) {
 		return chimeProfile{}, chimeShedBecause("staff group")
 	}
-	if presenceIsLockedDown(job.chatID) {
-		return chimeProfile{}, chimeShedBecause("lockdown")
+	if presenceHushed(job.chatID) {
+		return chimeProfile{}, chimeShedBecause("quiet or lockdown")
 	}
 	// The breaker is read, never recorded: an unprompted feature must not trip the conversation's.
 	if chatBreaker(job.provider).isPaused(job.chatID, raidNow()) {
@@ -707,6 +707,10 @@ func chatChimeProcessJob(job chatChimeJob) {
 	chatSendTyping(ctx, job.bot, sendJob)
 	if !chimeWait(ctx, chimeTypingBeat(out.Text)) {
 		ended(chimeShedBecause("shutdown"))
+		return
+	}
+	if chatIsQuiet(job.chatID) {
+		ended(chimeShedBecause("quiet"))
 		return
 	}
 	sent, err := chatSendReply(ctx, job.bot, sendJob, out.Text)

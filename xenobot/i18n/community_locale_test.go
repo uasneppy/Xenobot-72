@@ -11,9 +11,9 @@ import (
 )
 
 // communityKeyPrefixes are the key families of Phase 47 (the /features card, birthdays, milestones and welcome-backs),
-// the bot's own alarms and the answers to /remember (phases 57-60), all outside the settings menu; the settings_ keys have their rows in
+// the bot's own alarms and the answers to /remember and /quiet (phases 57-60), all outside the settings menu; the settings_ keys have their rows in
 // settingsLocaleLimits.
-var communityKeyPrefixes = []string{"features_", "birthday_", "milestone_", "welcomeback_", "bot_alarm_", "remember_"}
+var communityKeyPrefixes = []string{"features_", "birthday_", "milestone_", "welcomeback_", "bot_alarm_", "remember_", "quiet_"}
 
 // communityLimit is the length ceiling of one key in code points as written, placeholders included: English against
 // max, every other language against other.
@@ -120,6 +120,12 @@ var communityLocaleLimits = map[string]communityLimit{
 	"remember_full":     {110, 140},
 	"remember_failed":   {110, 140},
 	"remember_usage":    {110, 140},
+
+	// What /quiet and an admin's addressed "be quiet" answer.
+	"quiet_on":     {180, 220},
+	"quiet_off":    {110, 140},
+	"quiet_usage":  {160, 200},
+	"quiet_failed": {110, 140},
 }
 
 // communityPlainKeys are the community keys sent with no parse mode: they may hold no tag and no entity. None of the
@@ -127,6 +133,7 @@ var communityLocaleLimits = map[string]communityLimit{
 var communityPlainKeys = []string{
 	"birthday_btn_remove", "birthday_not_yours",
 	"remember_saved", "remember_off", "remember_refused", "remember_too_long", "remember_full", "remember_failed", "remember_usage",
+	"quiet_on", "quiet_off", "quiet_usage", "quiet_failed",
 	"birthday_month_1", "birthday_month_2", "birthday_month_3", "birthday_month_4", "birthday_month_5", "birthday_month_6",
 	"birthday_month_7", "birthday_month_8", "birthday_month_9", "birthday_month_10", "birthday_month_11", "birthday_month_12",
 }

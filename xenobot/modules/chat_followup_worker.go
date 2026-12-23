@@ -345,9 +345,8 @@ func (r *followupRun) checkSwitches() followupVerdict {
 	if err != nil {
 		return followupDropped("unreadable day")
 	}
-	last := time.Date(eventDay.Year(), eventDay.Month(), eventDay.Day()+followupOverdueDays, 0, 0, 0, 0, r.loc)
-	if r.local().Format(followupDayLayout) > last.Format(followupDayLayout) {
-		return followupDropped("overdue")
+	if v := r.checkOverdue(eventDay); v.end != followupGo {
+		return v
 	}
 	if presenceIsStaffGroup(r.row.ChatID) {
 		return followupDropped("staff group")
@@ -368,6 +367,28 @@ func (r *followupRun) checkSwitches() followupVerdict {
 		return followupDropped("follow-ups off")
 	}
 	r.conv = conv
+	return followupVerdict{}
+}
+
+// checkOverdue drops a plan whose moment has passed. The days an admin asked for quiet do not count, up to the
+// longest quiet time there is, so a follow-up that waited for its end is asked and not lost.
+func (r *followupRun) checkOverdue(eventDay time.Time) followupVerdict {
+	today := r.local().Format(followupDayLayout)
+	last := eventDay.AddDate(0, 0, followupOverdueDays)
+	if today <= last.Format(followupDayLayout) {
+		return followupVerdict{}
+	}
+	quietEnd, err := chatQuietEnd(r.ctx, r.row.ChatID)
+	if err != nil {
+		return followupDeferred(followupNow().Add(followupBusyWait), "quiet unreadable")
+	}
+	waited := quietEnd.In(r.loc).AddDate(0, 0, followupOverdueDays)
+	if last = last.AddDate(0, 0, chatQuietMaxDays+followupOverdueDays); waited.Before(last) {
+		last = waited
+	}
+	if today > last.Format(followupDayLayout) {
+		return followupDropped("overdue")
+	}
 	return followupVerdict{}
 }
 
@@ -395,10 +416,10 @@ func (r *followupRun) checkHygiene() followupVerdict {
 	return followupVerdict{}
 }
 
-// checkTiming defers during a lockdown and outside the 09:00 to 21:00 window of the group's zone.
+// checkTiming defers during a quiet time or a lockdown and outside the 09:00 to 21:00 window of the group's zone.
 func (r *followupRun) checkTiming() followupVerdict {
-	if presenceIsLockedDown(r.row.ChatID) {
-		return followupDeferred(followupNow().Add(followupRetryWait), "lockdown")
+	if presenceHushed(r.row.ChatID) {
+		return followupDeferred(followupNow().Add(followupRetryWait), "quiet or lockdown")
 	}
 	if hour := r.local().Hour(); hour < followupWindowStart || hour >= followupWindowEnd {
 		return followupDeferred(followupNextTen(followupNow(), r.loc), "outside the window")
@@ -635,6 +656,9 @@ func (r *followupRun) take() followupVerdict {
 func (r *followupRun) deliver(text string) followupVerdict {
 	if hour := r.local().Hour(); hour < followupWindowStart || hour >= followupWindowEnd {
 		return followupVerdict{end: followupDefer, due: followupNextTen(followupNow(), r.loc), gapBack: true, why: "outside the window"}
+	}
+	if chatIsQuiet(r.row.ChatID) {
+		return followupVerdict{end: followupDefer, due: followupNow().Add(followupRetryWait), gapBack: true, why: "quiet"}
 	}
 	// A forget that landed during the provider call and whose delete failed is still honoured here.
 	if v := r.checkForgotten(); v.end != followupGo {

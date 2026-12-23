@@ -144,6 +144,7 @@ func LoadPresence(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandler(helpers.NewBotCommand("unsetritual", presenceModule.unsetRitual))
 	helpers.WrapCommand(dispatcher, featuresDesc, presenceModule.featuresCommand)
 	helpers.WrapCommand(dispatcher, birthdayDesc, presenceModule.birthdayCommand)
+	helpers.WrapCommand(dispatcher, quietDesc, presenceModule.quietCommand)
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix(birthdayCallbackNamespace+"|"), presenceModule.birthdayCallback))
 	dispatcher.AddHandlerToGroup(
 		handlers.NewMessage(message.All, presenceModule.captureSetArchiveForward),
@@ -419,14 +420,14 @@ func presenceHandleConsensus(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.M
 	}
 }
 
-// presenceConsensusTry mirrors the first allowed emoji of crossed on msgID, once. The palette and
-// the lockdown are checked before anything is claimed, and the claim (the chat cooldown and the
+// presenceConsensusTry mirrors the first allowed emoji of crossed on msgID, once. The palette, a quiet
+// time and the lockdown are checked before anything is claimed, and the claim (the chat cooldown and the
 // per-message latch) is given back when the reaction could not be set, so a failure of any kind
 // (an emoji the chat does not allow, a shed pacer call, a Telegram 400, an expired budget) never
 // locks the chat or the message out. It returns how long the chat cooldown still has to run when
 // that is the only thing that stopped the mirror, else 0.
 func presenceConsensusTry(ctx context.Context, b *gotgbot.Bot, client *redis.Client, chatID, msgID int64, crossed []string) time.Duration {
-	if presenceIsLockedDown(chatID) {
+	if presenceHushed(chatID) {
 		return 0
 	}
 	emoji := ""

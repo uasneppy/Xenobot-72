@@ -2,6 +2,7 @@ package modules
 
 import (
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -12,7 +13,8 @@ import (
 )
 
 // What people ask the companion to do must really happen, so no model answers it: "remember ..." saves a note
-// (chat_remember.go). The conversation watcher looks for the fixed words here before a message opens or joins a
+// (chat_remember.go) and an admin's "be quiet" stops what the bot starts by itself (chat_quiet.go). The conversation
+// watcher looks for the fixed words here before a message opens or joins a
 // burst. The words of all 8 languages work in every group.
 
 type chatPhraseKind int
@@ -20,12 +22,15 @@ type chatPhraseKind int
 const (
 	chatPhraseNone chatPhraseKind = iota
 	chatPhraseRemember
+	chatPhraseQuiet
 )
 
-// chatPhrase is what a message asks for in the fixed words: the fact to save, "" when only the word was written.
+// chatPhrase is what a message asks for in the fixed words: the fact to save, "" when only the word was written, or
+// how long to be quiet, negative when the time is out of bounds.
 type chatPhrase struct {
 	kind chatPhraseKind
 	fact string
+	span time.Duration
 }
 
 // The words are lower case and hold no apostrophe (chatCutWords skips those of the text).
@@ -86,6 +91,11 @@ func chatPhraseOf(text string) chatPhrase {
 		}
 		return chatPhrase{kind: chatPhraseRemember, fact: fact}
 	}
+	if rest, ok := chatCutAnyWords(text, chatQuietWords); ok {
+		if span, ok := chatQuietSpan(rest); ok {
+			return chatPhrase{kind: chatPhraseQuiet, span: span}
+		}
+	}
 	return chatPhrase{}
 }
 
@@ -108,6 +118,9 @@ func chatPhraseWatch(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {
 	phrase, ok := chatPhraseAsked(b, ctx, userID)
 	if !ok {
 		return false
+	}
+	if phrase.kind == chatPhraseQuiet {
+		return chatQuietAsked(b, msg, userID, phrase.span)
 	}
 	return chatRememberAsked(b, msg, userID, phrase.fact)
 }
@@ -154,6 +167,9 @@ func chatHoldsPhraseWord(text string) bool {
 		_, size := utf8.DecodeRuneInString(rest[i:])
 		rest = rest[i+size:]
 		if _, ok := chatCutAnyWords(rest, chatRememberWords); ok {
+			return true
+		}
+		if _, ok := chatCutAnyWords(rest, chatQuietWords); ok {
 			return true
 		}
 	}

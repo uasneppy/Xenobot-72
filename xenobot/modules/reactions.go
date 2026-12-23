@@ -500,7 +500,7 @@ func trySingleStaticReactionRule(
 	if !staticReactionRoll(rule.ChancePct) {
 		return false, false
 	}
-	if presenceIsLockedDown(chatID) {
+	if presenceHushed(chatID) {
 		return false, true
 	}
 	if rule.CooldownSecs > 0 && !presenceRedisClaimCooldown(ctx, client, staticRuleCooldownKey(chatID, rule.ID), time.Duration(rule.CooldownSecs)*time.Second) {
@@ -584,7 +584,7 @@ func tryCatStickerReaction(ctx context.Context, b *gotgbot.Bot, extCtx *ext.Cont
 			return false
 		}
 	}
-	if presenceIsLockedDown(chatID) {
+	if presenceHushed(chatID) {
 		return false
 	}
 	palette, ok := presenceAllowedPalette(ctx, b, chatID)

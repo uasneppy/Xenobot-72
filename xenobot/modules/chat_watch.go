@@ -213,7 +213,7 @@ func chatTryActiveFloor(b *gotgbot.Bot, ctx *ext.Context, userID int64) {
 
 func chatAdmitActiveFloor(b *gotgbot.Bot, ctx *ext.Context, client *redis.Client, msg *gotgbot.Message, chatID, threadID, userID int64) {
 	gate, provider, authority := chatAccept(b, chatID, userID)
-	if gate != chatGateOpen || updateRemovedByModeration(ctx) || presenceIsLockedDown(chatID) || chatBreaker(provider).isPaused(chatID, raidNow()) {
+	if gate != chatGateOpen || updateRemovedByModeration(ctx) || presenceHushed(chatID) || chatBreaker(provider).isPaused(chatID, raidNow()) {
 		return
 	}
 	if !chatActiveFloorBudgetOpen(client, chatID, userID) {

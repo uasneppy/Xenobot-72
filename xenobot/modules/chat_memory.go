@@ -456,10 +456,11 @@ func chatForgetKey(chatID, userID int64) string {
 }
 
 // chatForgetMarkerTTL is how long a forget marker lives: longer than any follow-up row can wait for its
-// delivery (the horizon, the days a row stays askable after its event, and two days of margin), so the
-// follow-up worker still sees the marker when a row the forget could not delete comes due.
+// delivery (the horizon, the days a row stays askable after its event and after a quiet time that held it back,
+// and two days of margin), so the follow-up worker still sees the marker when a row the forget could not delete
+// comes due.
 func chatForgetMarkerTTL() time.Duration {
-	return time.Duration(chatFollowupHorizonDays+followupOverdueDays+2) * 24 * time.Hour
+	return time.Duration(chatFollowupHorizonDays+2*followupOverdueDays+chatQuietMaxDays+2) * 24 * time.Hour
 }
 
 // chatMarkForgotten records that the member was forgotten, at the later of now and at (the forget event's
