@@ -100,6 +100,9 @@ func spamDoubtRefusal(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Re
 // spamDeleteDoubt deletes the message an admin called spam, with its album, and records that as the admin's
 // deletion. It returns what to tell the admin.
 func spamDeleteDoubt(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, anonymous bool) string {
+	if rec.MessageID == 0 { // the group became a supergroup since (modrecords.Rekey)
+		return settingsText(press.tr, "spam_doubt_not_deleted")
+	}
 	item := "m:" + strconv.FormatInt(rec.MessageID, 10)
 	if group := modAlbumOf(rec.ChatID, rec.MessageID); group != "" {
 		item = "g:" + group

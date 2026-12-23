@@ -4703,7 +4703,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `ListForTarget`, `CountForTarget` and `ListForMember`. Times are stored in UTC.
 - Record upkeep (`moderation_upkeep.go`): records are kept 365 days. The hourly staff sweep, under its lock and context, deletes
   older ones (1,000 a batch, at most 20 batches a cycle) and calls `modFlushLogSummaries`, after the links and whatever happens to
-  them; no loop or drain of its own. `onMigrateMessage` moves every group's records to the new chat ID, in both directions.
+  them; no loop or drain of its own. `onMigrateMessage` moves every group's records to the new chat ID, in both directions, without
+  their message IDs, because the new chat numbers messages anew: **Spam** on such a doubt only marks (`TestAISpamDoubtOfAMovedGroup`).
   `/forgetme` leaves records alone and its three answers and `chat_help_msg` line say the moderation history is kept.
 - `recordModeration` (`moderation_record.go`) is called only after Telegram confirmed an action; it stores the row (2 s bound) and,
   unless `SkipLog`, posts to the log channel (`moderation_log.go`): rule and AI actions under `automated`, the rest under `admin`.

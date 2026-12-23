@@ -17,6 +17,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/message"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
@@ -370,6 +371,33 @@ func TestAISpamDoubtSpam(t *testing.T) {
 	e.makeAdmin(t, e.member)
 	if got := e.press(t, e.admin, e.logChat(), post.Params["reply_markup"], spamData(spamRight, row.ID)); got != "This is not available." || e.wasDeleted(row.MessageID) {
 		t.Errorf("answer = %q, deleted %v", got, e.wasDeleted(row.MessageID))
+	}
+}
+
+// TestAISpamDoubtOfAMovedGroup: a group that became a supergroup numbers its messages anew, so Spam on a doubt
+// from before deletes nothing and says so.
+func TestAISpamDoubtOfAMovedGroup(t *testing.T) {
+	e := newReviewEnv(t)
+	text := "look at t.me/somewhere for the prices"
+	row, _ := e.doubt(t, gotgbot.Message{Text: text})
+	moved := uniqueModuleChatID()
+	t.Cleanup(func() {
+		for _, model := range []any{&models.ChatModRecord{}, &models.ChatModEvidence{}, &models.ChatSpamMark{}} {
+			db.DB.Where("chat_id = ?", moved).Delete(model)
+		}
+	})
+	rekeyModRecords(e.chat.Id, moved)
+	private := gotgbot.Chat{Id: e.admin.Id, Type: "private"}
+	if got := e.press(t, e.admin, private, nil, spamData(spamRight, row.ID)); got != "Marked as spam. I could not delete the message, please delete it yourself." {
+		t.Errorf("answer = %q", got)
+	}
+	for _, method := range []string{"deleteMessage", "deleteMessages"} {
+		if calls := e.botSite.client.callsFor(method); len(calls) != 0 {
+			t.Errorf("%s = %+v, want no message of the new group touched", method, calls)
+		}
+	}
+	if verdictOf(t, moved, text) != spammarks.VerdictBad {
+		t.Error("the text is not marked in the new group")
 	}
 }
 

@@ -268,8 +268,11 @@ func TestModRecordRekey(t *testing.T) {
 	ctx := context.Background()
 	oldChat, newChatID, other := newChat(t), newChat(t), newChat(t)
 	target := newUser()
-	moved := add(t, record(oldChat, target, ActionWarn, time.Time{}))
-	stays := add(t, record(other, target, ActionWarn, time.Time{}))
+	row := record(oldChat, target, ActionWarn, time.Time{})
+	row.MessageID = 300
+	moved := add(t, row)
+	row.ChatID = other
+	stays := add(t, row)
 
 	for _, pair := range [][2]int64{{oldChat, oldChat}, {oldChat, 0}, {0, newChatID}} {
 		if err := Rekey(ctx, pair[0], pair[1]); err != nil {
@@ -283,11 +286,12 @@ func TestModRecordRekey(t *testing.T) {
 	if err := Rekey(ctx, oldChat, newChatID); err != nil {
 		t.Fatal(err)
 	}
-	if got := get(t, moved).ChatID; got != newChatID {
-		t.Errorf("moved row is in chat %d, want %d", got, newChatID)
+	// The new supergroup numbers its messages anew, so the old ID names somebody else's message there.
+	if got := get(t, moved); got.ChatID != newChatID || got.MessageID != 0 {
+		t.Errorf("moved row is in chat %d with message %d, want %d and none", got.ChatID, got.MessageID, newChatID)
 	}
-	if got := get(t, stays).ChatID; got != other {
-		t.Errorf("another chat's row moved to %d", got)
+	if got := get(t, stays); got.ChatID != other || got.MessageID != 300 {
+		t.Errorf("another chat's row is in chat %d with message %d", got.ChatID, got.MessageID)
 	}
 }
 

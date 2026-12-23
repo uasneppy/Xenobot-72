@@ -113,8 +113,10 @@ story, a quote from another chat, a contact or look-alike letters, it is posted 
 the group** with its text and two buttons:
 
 - **Spam** marks the text as spam and deletes the message (its whole album); the deletion is recorded as the admin's. When
-  the message cannot be deleted the answer says so.
-- **Fine** marks the text as not spam, so it is not judged again.
+  the message cannot be deleted the answer says so. In a group that became a supergroup meanwhile the bot no longer knows
+  which message it was: the text is marked and the answer says that nothing was deleted.
+- **Fine** marks the text as not spam, so for 90 days it is not judged again, and the **Same message** rule of the
+  Newcomers page does not count it either.
 
 This works while the filter is on or in practice and a log channel has the automatic actions category on, at most 10
 times a day per group and once per message. A message another rule of the group removed meanwhile is not asked about. The

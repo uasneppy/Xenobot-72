@@ -439,7 +439,8 @@ func countForTarget(ctx context.Context, chatID, targetID int64, since time.Time
 	return out, nil
 }
 
-// Rekey moves a chat's records to its new ID. A zero or unchanged ID does nothing.
+// Rekey moves a chat's records to its new ID. They lose their message IDs: a new supergroup numbers its
+// messages anew, so an old ID would name somebody else's. A zero or unchanged ID does nothing.
 func Rekey(ctx context.Context, oldChatID, newChatID int64) error {
 	if oldChatID == 0 || newChatID == 0 || oldChatID == newChatID {
 		return nil
@@ -448,7 +449,7 @@ func Rekey(ctx context.Context, oldChatID, newChatID int64) error {
 		return xenoerrors.Wrap(errNoDatabase, "move moderation records")
 	}
 	err := db.DB.WithContext(ctx).Model(&models.ChatModRecord{}).
-		Where("chat_id = ?", oldChatID).Update("chat_id", newChatID).Error
+		Where("chat_id = ?", oldChatID).Updates(map[string]any{"chat_id": newChatID, "message_id": 0}).Error
 	if err != nil {
 		return xenoerrors.Wrapf(err, "move the moderation records of chat %d to %d", oldChatID, newChatID)
 	}
