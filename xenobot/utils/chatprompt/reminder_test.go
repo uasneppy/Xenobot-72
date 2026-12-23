@@ -50,11 +50,11 @@ func TestUserWithMediaReminderPlacement(t *testing.T) {
 	notes := []string{"a note"}
 	reminder := PersonaReminder("en")
 
-	plain := UserWithMedia(nil, history, nil, msg, files, notes)
-	if plain != UserWithMediaReminder(nil, history, nil, msg, files, notes, "") {
+	plain := UserWithMedia(history, nil, msg, files, notes)
+	if plain != UserWithMediaReminder(history, nil, msg, files, notes, "") {
 		t.Fatal("UserWithMedia differs from UserWithMediaReminder with no reminder")
 	}
-	got := UserWithMediaReminder(nil, history, nil, msg, files, notes, reminder)
+	got := UserWithMediaReminder(history, nil, msg, files, notes, reminder)
 	if !strings.HasSuffix(got, "\n\n"+reminder+"\n\n"+ReplyNote) {
 		t.Fatalf("the reminder is not right before the reply note:\n%s", got)
 	}

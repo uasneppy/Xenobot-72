@@ -1065,7 +1065,7 @@ func renderSettingsPresenceRoomCatchup(v settingsView, stored presence.Settings,
 	if !convUnlocked || !logUnlocked {
 		body = append(body, settingsText(v.Tr, "settings_pc_locked_note"))
 	}
-	body = append(body, "", settingsText(v.Tr, "settings_pc_hint"))
+	body = append(body, "", settingsText(v.Tr, "settings_pc_hint"), "", settingsText(v.Tr, "settings_pc_notice"))
 
 	k := newSettingsKeyboard(v)
 	ambientLabel := settingsText(v.Tr, "settings_btn_pc_ambient", i18n.TranslationParams{"state": ambientState})

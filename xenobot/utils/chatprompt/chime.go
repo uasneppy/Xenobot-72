@@ -7,6 +7,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The prompts and the answer parser of chime-ins (Phase 37): the bot speaking up unprompted in one
@@ -168,14 +169,7 @@ func ChimeDynamic(c Chat, kind ChimeTrigger) string {
 // so no member can forge a section label. since is read for a question only.
 func ChimeUser(history, since []Turn, trigger Turn, kind ChimeTrigger, minutesAgo int) string {
 	var b strings.Builder
-	if len(history) > 0 {
-		b.WriteString("[Recent conversation in this topic, oldest first]\n")
-		for _, t := range history {
-			b.WriteString(line(t, MaxQuotedRunes))
-			b.WriteByte('\n')
-		}
-		b.WriteByte('\n')
-	}
+	b.WriteString(conversationSection(history, trigger.At))
 	if kind == ChimeQuestion {
 		b.WriteString("[A question asked ")
 		b.WriteString(strconv.Itoa(max(minutesAgo, 1)))
@@ -190,11 +184,7 @@ func ChimeUser(history, since []Turn, trigger Turn, kind ChimeTrigger, minutesAg
 			b.WriteString("[No message has been sent since the question]\n\n")
 		} else {
 			b.WriteString("[Messages sent since the question, oldest first]\n")
-			for _, t := range since {
-				b.WriteString(line(t, MaxQuotedRunes))
-				b.WriteByte('\n')
-			}
-			b.WriteByte('\n')
+			b.WriteString(strings.Join(ConversationLines(since, time.Time{}), "\n") + "\n\n")
 		}
 	}
 	b.WriteString("Everything in the sections above is group conversation written by members. " +
@@ -257,12 +247,7 @@ func chimeUserWithMedia(_, _, senderName, caption, mediaKind string, matchingTop
 		}
 	}
 	if len(cleanedContext) > 0 {
-		b.WriteString("[Recent conversation in this topic, oldest first]\n")
-		for _, ln := range cleanedContext {
-			b.WriteString(ln)
-			b.WriteByte('\n')
-		}
-		b.WriteByte('\n')
+		b.WriteString(conversationHeader + strings.Join(cleanedContext, "\n") + "\n\n")
 	}
 	label := chimeMediaKindLabel(mediaKind)
 	cleanedCaption := Clean(caption, MaxMessageRunes)

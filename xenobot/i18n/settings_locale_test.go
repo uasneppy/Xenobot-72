@@ -1214,6 +1214,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_pc_pmbrief_line":          {36, 48},
 	"settings_pc_locked_note":           {140, 180},
 	"settings_pc_hint":                  {180, 240},
+	"settings_pc_notice":                {200, 240},
 	"settings_btn_pc_ambient":           {28, 36},
 	"settings_btn_pc_vocative":          {28, 36},
 	"settings_btn_pc_pmbrief":           {26, 36},

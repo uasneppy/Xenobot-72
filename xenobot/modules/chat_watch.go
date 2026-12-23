@@ -553,6 +553,7 @@ func chatPopulateMemberQuote(job *chatJob, reply *gotgbot.Message, provider stri
 	quoted := chatprompt.Turn{Text: quotedText}
 	if reply.From != nil {
 		quoted.Name = reply.From.FirstName
+		job.quotedUserID = reply.From.Id
 	}
 	if strings.TrimSpace(quoted.Text) != "" {
 		job.quoted = &quoted

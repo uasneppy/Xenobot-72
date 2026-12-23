@@ -1,10 +1,10 @@
 package modules
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,10 +37,6 @@ const (
 	chatWorkerCount = 3
 	// chatJobTimeout bounds one job: the provider call (40 s with its retry) and the reply.
 	chatJobTimeout = 60 * time.Second
-	// chatAmbientContextLimit is how many recent same-thread room log entries are offered as
-	// ambient context when double-gated Owner + Admin switches are on. It was 8 and is doubled;
-	// /referendum reads the same constant for the stretch it quotes.
-	chatAmbientContextLimit = 16
 	// chatActiveFloorTTL is the 60s continuation window opened after a conversational reply.
 	chatActiveFloorTTL = 60 * time.Second
 )
@@ -75,13 +71,18 @@ type chatJob struct {
 	messageID int64
 	joinedIDs []int64
 	// sentAt is the addressed message's Telegram date (unix seconds, the first of a burst); the notes writer compares it with the member's forget marker.
-	sentAt          int64
+	sentAt int64
+	// quotedMessageID is the message this one replies to and quotedUserID its author (0 for the bot and for a quote
+	// from another chat).
 	quotedMessageID int64
+	quotedUserID    int64
 	quotedFromBot   bool
 	threadID        int64
 	provider        string
 	turn            chatprompt.Turn
-	quoted          *chatprompt.Turn
+	// quoted is the message this one replies to; chatJobTimeline leaves only the part the speaker points at when the
+	// message is a line of the conversation.
+	quoted *chatprompt.Turn
 	// quoteSearch is the quoted text the recall search adds to the member's own words (chatQuoteSearchText).
 	quoteSearch string
 	media       []chatMediaRef
@@ -504,16 +505,6 @@ func chatAdmitAndReserve(ctx, root context.Context, job *chatJob) (*redis.Client
 	return client, breaker, true
 }
 
-// chatTurnShown reports whether messageID is one of the rendered history turns' IDs.
-func chatTurnShown(turnIDs []int64, messageID int64) bool {
-	for _, id := range turnIDs {
-		if id == messageID {
-			return true
-		}
-	}
-	return false
-}
-
 func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job *chatJob) (string, string, chatRequest, bool, bool) {
 	// Directive trust is judged here, after the cooldown and the budgets, so where everyone may talk a
 	// flood of messages never becomes a flood of lookups.
@@ -527,23 +518,17 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 	job.summary = chatSummaryFor(ctx, job.chatID, job.threadID)
 	job.stopTyping = chatKeepTyping(ctx, *job)
 	languageCode, languageOwn := chatLanguageName(ctx, job.chatID)
-	history, turnIDs, historyIDs, rebooted := chatReadHistoryDetailedThread(ctx, client, job.chatID, job.threadID)
-	history, turnIDs = chatDropForeignBotTurnsWithIDs(history, turnIDs, languageCode)
+	transcript, historyIDs, rebooted := chatReadHistoryDetailedThread(ctx, client, job.chatID, job.threadID)
+	history := chatDropForeignBotTurns(chatHistoryTurns(transcript), languageCode)
+	// The turns /reboot hid are never shown, but the guard still compares with them, so the loop cannot
+	// come straight back.
+	job.recentBot = chatRecentBotTexts(append(rebooted, history...))
 	job.quoteSearch = chatQuoteSearchText(job.quoted)
-	// The quote is dropped only when the same message is really rendered as a history turn: a turn the
-	// readers left out (a leaked draft, a reply in the other script) must not take the quote with it.
-	// The part the speaker points at stays, because the turn does not say which part that was.
-	if job.quoted != nil && job.quotedFromBot && job.quotedMessageID > 0 && chatTurnShown(turnIDs, job.quotedMessageID) {
-		if part := job.quoted.Part; part != "" {
-			job.quoted = &chatprompt.Turn{Bot: true, Part: part}
-		} else {
-			job.quoted = nil
-		}
-	}
 	quoteText := ""
 	if job.quoted != nil {
 		quoteText = job.quoted.Text
 	}
+	timeline, timelineIDs := chatJobTimeline(ctx, client, job, transcript, languageCode)
 	if !chatJobIsStaffGroup(job) {
 		job.lorebookAlways, job.lorebookHits = lorebookForChat(ctx, client, job.chatID, job.threadID, lorebookScan{
 			Message: job.turn.Text,
@@ -551,21 +536,17 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 			Turns:   lorebookScanTurns(history),
 		})
 	}
-	// The turns /reboot hid are never shown, but the guard still compares with them, so the loop cannot
-	// come straight back.
-	job.recentBot = chatRecentBotTexts(append(rebooted, history...))
-	ambient, ambientIDs := chatAmbientContextTurns(ctx, client, *job, historyIDs)
 	media, ok := chatLoadMediaForJob(ctx, root, client, *job)
 	if !ok {
 		return "", "", chatRequest{}, false, false
 	}
 	// Recall is read last, right before the request is built: the media download above takes seconds, and a chunk
 	// that /aiforget deleted meanwhile must not be quoted in this reply.
-	chatFillRecallForJob(ctx, client, job, historyIDs, ambientIDs)
+	chatFillRecallForJob(ctx, client, job, historyIDs, timelineIDs)
 	// The reply's voice reads the group's presence settings here, once per job (reused by request building), so the
 	// rituals' note of a member's message below costs no read of its own.
 	_, _ = chatJobPresence(ctx, job)
-	request := chatBuildRequest(ctx, *job, job.bot.Username, ambient, history, media)
+	request := chatBuildRequest(ctx, *job, job.bot.Username, timeline, media)
 	return languageCode, languageOwn, request, memories, true
 }
 
@@ -652,8 +633,11 @@ func chatFinishSendAndRecord(ctx context.Context, client *redis.Client, job chat
 	}
 	chatAnsweredCount.Add(1)
 	now := time.Now().Unix()
-	member := chatHistoryEntry{Name: job.turn.Name, Text: job.turn.Text, MessageID: job.messageID, Joined: job.joinedIDs, At: now}
-	reply := chatHistoryEntry{Text: text, MessageID: sent.MessageId, At: now}
+	member := chatHistoryEntry{
+		UserID: job.userID, Name: job.turn.Name, Text: job.turn.Text, MessageID: job.messageID, Joined: job.joinedIDs,
+		ReplyTo: job.quotedMessageID, At: cmp.Or(job.sentAt, now),
+	}
+	reply := chatHistoryEntry{Text: text, MessageID: sent.MessageId, ReplyTo: job.messageID, At: now}
 	if err := chatRecordExchangeThread(client, job.chatID, job.threadID, member, reply); err != nil {
 		log.WithFields(fields).Debug("[Chat] the exchange could not be recorded")
 	} else if job.pres != nil && job.pres.err == nil && job.pres.settings.ActiveFloor {
@@ -845,56 +829,6 @@ func chatJobIsStaffGroup(job *chatJob) bool {
 		job.staffMemo = &v
 	}
 	return *job.staffMemo
-}
-
-// chatAmbientContextTurns returns recent same-thread room chatter when both Owner
-// (conv.Enabled && conv.LogEnabled) and Admin (pres.AmbientContext) settings consent and the
-// chat is not a Staff Group. Entries matching the triggering message, its quoted target, or any
-// turn already in conversation history are deduplicated out. Errors degrade silently to nil.
-// The second result holds the kept entries' message IDs, so the recall query can exclude
-// chunks already shown as ambient lines.
-func chatAmbientContextTurns(ctx context.Context, client *redis.Client, job chatJob, historyIDs map[int64]bool) ([]chatprompt.Turn, map[int64]bool) {
-	if client == nil || chatJobIsStaffGroup(&job) {
-		return nil, nil
-	}
-	conv, err := chatSettingsLookup(ctx, job.chatID)
-	if err != nil || !conv.Enabled || !conv.LogEnabled {
-		return nil, nil
-	}
-	pres, err := presenceSettingsGet(ctx, job.chatID)
-	if err != nil || !pres.AmbientContext {
-		return nil, nil
-	}
-	entries, err := chatLogRecentThread(ctx, client, job.chatID, job.threadID, job.messageID, chatAmbientContextLimit)
-	if err != nil {
-		log.WithField("chat_id", job.chatID).Debugf("[Chat] ambient room context lookup skipped: %s", chatRedisErrClass(err))
-		return nil, nil
-	}
-	if len(entries) == 0 {
-		return nil, nil
-	}
-	turns := make([]chatprompt.Turn, 0, len(entries))
-	ids := make(map[int64]bool, len(entries))
-	for _, entry := range entries {
-		if slices.Contains(job.messageIDs(), entry.MessageID) || (job.quotedMessageID > 0 && entry.MessageID == job.quotedMessageID) || historyIDs[entry.MessageID] {
-			continue
-		}
-		var text string
-		switch {
-		case entry.Media != "" && entry.Text != "":
-			text = entry.Media + " " + entry.Text
-		case entry.Text != "":
-			text = entry.Text
-		default:
-			text = entry.Media
-		}
-		if text == "" {
-			continue
-		}
-		turns = append(turns, chatprompt.Turn{Name: entry.Name, Text: text})
-		ids[entry.MessageID] = true
-	}
-	return turns, ids
 }
 
 // chatRecordFailure counts one provider failure toward the group on the provider's breaker (an

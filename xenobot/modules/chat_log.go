@@ -17,6 +17,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 )
 
 // The message log: while the owner's Message log switch is on, the bot keeps the newest 1000
@@ -66,8 +67,22 @@ type chatLogEntry struct {
 	// Thread is the forum topic's thread ID, 0 outside a topic.
 	Thread int64 `json:"th,omitempty"`
 	Edited bool  `json:"e,omitempty"`
+	// ReplyTo is the message this one replies to, 0 for none.
+	ReplyTo int64 `json:"r,omitempty"`
+	// Forwarded marks a forwarded message that is not the sender's own words.
+	Forwarded bool `json:"f,omitempty"`
 	// At is the original Telegram message Unix timestamp (msg.Date), preserved across edits.
 	At int64 `json:"at,omitempty"`
+}
+
+// shownText is the entry's text as one line of a conversation: the media tag, then the words. A forwarded
+// message is marked, so it is not read as the sender's own words.
+func (e chatLogEntry) shownText() string {
+	text := strings.TrimSpace(e.Media + " " + e.Text)
+	if e.Forwarded && text != "" {
+		text = chatForwardedMark + " " + text
+	}
+	return text
 }
 
 // chatLogReplaceLua is the body of both scripts: it replaces any member at the message's own score, adds the entry, keeps the
@@ -495,7 +510,7 @@ func chatLogMediaTag(msg *gotgbot.Message) string {
 }
 
 // chatLogEntryOf builds the entry of a message: the sender's cleaned first name, the cleaned and
-// cut text or caption, and the media tag.
+// cut text or caption, the media tag and the message it replies to.
 func chatLogEntryOf(msg *gotgbot.Message, userID int64) chatLogEntry {
 	entry := chatLogEntry{
 		MessageID: msg.MessageId,
@@ -510,6 +525,10 @@ func chatLogEntryOf(msg *gotgbot.Message, userID int64) chatLogEntry {
 	if msg.IsTopicMessage {
 		entry.Thread = msg.MessageThreadId
 	}
+	if target := extraction.ReplyTarget(msg); target != nil {
+		entry.ReplyTo = target.MessageId
+	}
+	entry.Forwarded = chatForwardsOthers(msg, userID)
 	return entry
 }
 

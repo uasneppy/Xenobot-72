@@ -274,7 +274,7 @@ func chatLanguageName(ctx context.Context, chatID int64) (code, name string) {
 // chatBuildRequest reads what a turn needs about its group (language, date, voice) and assembles the
 // request with chatreply.Assemble, which decides what goes where: the three strings and any validated
 // binary attachments. No user ID, username or chat ID is in any of them.
-func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambient, history []chatprompt.Turn, media chatDownloadedMedia) chatRequest {
+func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, history []chatprompt.Turn, media chatDownloadedMedia) chatRequest {
 	code, language := chatLanguageName(ctx, job.chatID)
 	now := time.Now().In(chatClock(ctx, job.chatID))
 	voice := chatVoiceOfJob(ctx, job)
@@ -287,7 +287,7 @@ func chatBuildRequest(ctx context.Context, job chatJob, botUsername string, ambi
 		Tone: voice.Tone, Card: voice.Card, Style: voice.ReplyStyle, Trust: trust,
 		Summary: job.summary, Lore: job.lore, LorebookAlways: job.lorebookAlways,
 		MemoryNotes: job.memoryNotes, RecallChunks: job.recallChunks, KnowledgeChunks: job.kbChunks,
-		LorebookHits: job.lorebookHits, Ambient: ambient, History: history, Quoted: job.quoted, Message: job.turn,
+		LorebookHits: job.lorebookHits, History: history, Quoted: job.quoted, Message: job.turn,
 		Files: media.Files, ActiveFloor: job.activeFloor, MediaNotes: media.mediaNotes(job.audioSeen),
 	}
 	if len(media.Attachments) > 0 {

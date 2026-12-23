@@ -1,0 +1,260 @@
+package modules
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+	log "github.com/sirupsen/logrus"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+)
+
+// The conversation a request shows: one list in message order, made of the members' messages in
+// the message log and the topic's transcript, which holds the bot's own lines. Replies and chime-ins render it
+// alike: whom a line replies to, a number when two people share a name, marks for time that passed.
+
+// chatTimelineLimit is how many lines a reply shows at most when it may read the message log. Chosen by the
+// author, not measured.
+const chatTimelineLimit = 40
+
+// chatLine is one line of a topic's conversation.
+type chatLine struct {
+	chatLogEntry
+	bot bool
+	// talk marks what was said to the bot and by it, as the transcript has it.
+	talk bool
+	// joined is the earlier messages of a line its author wrote in several.
+	joined []int64
+	// leftOut is how many messages between the shown line before and this one are not shown.
+	leftOut int
+}
+
+// holds reports whether the message is this line, or one of the messages it was joined from.
+func (l chatLine) holds(messageID int64) bool {
+	return messageID > 0 && (l.MessageID == messageID || slices.Contains(l.joined, messageID))
+}
+
+// chatStillRecent reports whether a line written at at (unix seconds, 0 for unknown) belongs to the present
+// conversation.
+func chatStillRecent(at int64) bool {
+	return at <= 0 || at >= time.Now().Add(-chatLogRecentMaxAge).Unix()
+}
+
+// chatJoinLines makes one list, in message order, of a topic's logged messages and its transcript. A member's
+// message that is in both is taken from the log, which knows edits and picture descriptions.
+func chatJoinLines(entries []chatLogEntry, transcript []chatHistoryEntry) []chatLine {
+	lines := make([]chatLine, 0, len(entries)+len(transcript))
+	logged := make(map[int64]int, len(entries))
+	for _, entry := range entries {
+		if entry.shownText() != "" {
+			logged[entry.MessageID] = len(lines)
+			lines = append(lines, chatLine{chatLogEntry: entry})
+		}
+	}
+	for _, said := range transcript {
+		bot, known := said.Role == "b", false
+		for _, id := range said.messageIDs() {
+			if at, ok := logged[id]; ok && !bot {
+				lines[at].talk, known = true, true
+			}
+		}
+		if !known {
+			lines = append(lines, chatLine{bot: bot, talk: true, joined: said.Joined, chatLogEntry: chatLogEntry{
+				MessageID: said.MessageID, UserID: said.UserID, Name: said.Name, Text: said.Text, ReplyTo: said.ReplyTo, At: said.At,
+			}})
+		}
+	}
+	slices.SortStableFunc(lines, func(a, b chatLine) int { return cmp.Compare(a.MessageID, b.MessageID) })
+	return lines
+}
+
+// chatKeepLines cuts the conversation to limit lines: the newest ones, and before them the newest lines of the
+// talk with the bot (as many as a transcript holds), so a busy room never pushes out what the speaker and the
+// bot said. The next line shown counts what is left out in between.
+func chatKeepLines(lines []chatLine, limit int) []chatLine {
+	keep := make([]bool, len(lines))
+	take := func(most int, wanted func(chatLine) bool) {
+		for i := len(lines) - 1; i >= 0 && most > 0 && limit > 0; i-- {
+			if !keep[i] && wanted(lines[i]) {
+				keep[i] = true
+				most--
+				limit--
+			}
+		}
+	}
+	take(chatHistoryMax, func(l chatLine) bool { return l.talk })
+	take(limit, func(chatLine) bool { return true })
+	kept, leftOut := make([]chatLine, 0, len(lines)), 0
+	for i, l := range lines {
+		switch {
+		case keep[i]:
+			l.leftOut, leftOut = leftOut, 0
+			kept = append(kept, l)
+		case len(kept) > 0:
+			leftOut++
+		}
+	}
+	return kept
+}
+
+// chatLineTurns makes a prompt's turns of the lines, one each, and the names they use by user ID. known are the
+// topic's logged messages, shown or not, which say whom a line replies to; others are people the request names
+// outside the conversation.
+func chatLineTurns(lines []chatLine, known []chatLogEntry, botUsername string, others ...chatLogEntry) ([]chatprompt.Turn, map[int64]string) {
+	byMessage := make(map[int64]chatLine, len(known)+len(lines))
+	for _, entry := range known {
+		byMessage[entry.MessageID] = chatLine{chatLogEntry: entry}
+	}
+	for _, l := range lines {
+		byMessage[l.MessageID] = l
+		for _, id := range l.joined {
+			byMessage[id] = l
+		}
+	}
+	names := chatLineNames(lines, byMessage, others)
+	turns := make([]chatprompt.Turn, len(lines))
+	for i, l := range lines {
+		turns[i] = chatprompt.Turn{Name: l.Name, Label: names[l.UserID], Bot: l.bot, LeftOut: l.leftOut}
+		if l.At > 0 {
+			turns[i].At = time.Unix(l.At, 0)
+		}
+		var to []string
+		if target, ok := byMessage[l.ReplyTo]; ok {
+			switch {
+			case l.bot && (target.bot || i > 0 && lines[i-1].holds(l.ReplyTo)):
+				// An answer right under its question needs no mark.
+			case target.bot:
+				to = append(to, chatprompt.BotName)
+			case l.bot || target.UserID != l.UserID:
+				to = append(to, cmp.Or(names[target.UserID], chatprompt.Name(target.Name)))
+			}
+		}
+		if !l.bot {
+			// The bot's handle in a message says who is meant, like a reply to the bot.
+			if words := chatprompt.StripMention(l.Text, botUsername); words != l.Text {
+				l.Text = words
+				if !slices.Contains(to, chatprompt.BotName) {
+					to = append(to, chatprompt.BotName)
+				}
+			}
+		}
+		turns[i].To, turns[i].Text = strings.Join(to, " and "), l.shownText()
+	}
+	return turns, names
+}
+
+// chatLineNames is the name of everybody the conversation shows, by user ID, numbered as in a brief when two
+// people share one: the authors of the lines first, then the others, then those a line replies to.
+func chatLineNames(lines []chatLine, byMessage map[int64]chatLine, others []chatLogEntry) map[int64]string {
+	people := make([]chatLogEntry, 0, len(lines)+len(others))
+	seen := map[int64]bool{0: true}
+	for _, l := range lines {
+		if !l.bot && l.UserID != 0 {
+			people = append(people, l.chatLogEntry)
+			seen[l.UserID] = true
+		}
+	}
+	for _, l := range lines {
+		if target, ok := byMessage[l.ReplyTo]; ok && !target.bot {
+			others = append(others, target.chatLogEntry)
+		}
+	}
+	for _, person := range others {
+		if !seen[person.UserID] {
+			people = append(people, person)
+			seen[person.UserID] = true
+		}
+	}
+	return chatBriefLabels(people)
+}
+
+// chatRoomEntries reads the topic's logged messages before the one to answer, oldest first and of any age: the
+// lines to show, those to count as left out, and older ones only to say whom a line replies to.
+// It is not ok unless the owner's Conversations and Message log and the admins' Room context are on, the group is
+// no Staff Group and all of it can be read; the request then shows the transcript alone.
+func chatRoomEntries(ctx context.Context, client *redis.Client, job *chatJob) ([]chatLogEntry, bool) {
+	if client == nil || chatJobIsStaffGroup(job) {
+		return nil, false
+	}
+	conv, err := chatSettingsLookup(ctx, job.chatID)
+	if err != nil || !conv.Enabled || !conv.LogEnabled {
+		return nil, false
+	}
+	pres, err := chatJobPresence(ctx, job)
+	if err != nil || !pres.AmbientContext {
+		return nil, false
+	}
+	entries, err := chatLogRecentThreadWithin(ctx, client, job.chatID, job.threadID, job.messageID, chatLogMax, 0)
+	if err != nil {
+		log.WithField("chat_id", job.chatID).Debugf("[Chat] the message log could not be read for a reply: %s", chatRedisErrClass(err))
+		return nil, false
+	}
+	return entries, true
+}
+
+// chatJobTimeline builds the conversation a reply's request shows and the IDs of the messages in it. The speaker
+// and the author of the quoted message get the names that conversation uses. When the quoted message is one of
+// its lines, that line is marked and the quote keeps only the part the speaker points at: what they selected, or
+// the one message they mean of a line written in several.
+func chatJobTimeline(ctx context.Context, client *redis.Client, job *chatJob, transcript []chatHistoryEntry, languageCode string) ([]chatprompt.Turn, map[int64]bool) {
+	known, room := chatRoomEntries(ctx, client, job)
+	var entries []chatLogEntry
+	if room {
+		own := job.messageIDs()
+		for _, entry := range known {
+			if chatStillRecent(entry.At) && !slices.Contains(own, entry.MessageID) {
+				entries = append(entries, entry)
+			}
+		}
+		transcript = slices.DeleteFunc(slices.Clone(transcript), func(said chatHistoryEntry) bool { return !chatStillRecent(said.At) })
+	}
+	lines := chatJoinLines(entries, transcript)
+	if room {
+		lines = chatKeepLines(lines, chatTimelineLimit)
+	}
+	shown := make(map[int64]bool, len(lines))
+	for i, l := range lines {
+		shown[l.MessageID] = true
+		if job.quoted != nil && l.Text != "" && l.holds(job.quotedMessageID) {
+			// The log keeps less of a long message than the quote brings.
+			if whole := chatprompt.Clean(job.quoted.Text, chatprompt.MaxQuotedRunes); strings.HasPrefix(whole, l.Text) {
+				lines[i].Text = whole
+			}
+		}
+	}
+	people := []chatLogEntry{{UserID: job.userID, Name: job.turn.Name}}
+	if job.quoted != nil {
+		people = append(people, chatLogEntry{UserID: job.quotedUserID, Name: job.quoted.Name})
+	}
+	turns, names := chatLineTurns(lines, known, job.bot.Username, people...)
+	oneOfSeveral := false
+	for i, l := range lines {
+		if l.holds(job.quotedMessageID) {
+			turns[i].RepliedTo, oneOfSeveral = true, len(l.joined) > 0
+		}
+	}
+	turns = chatDropForeignBotTurns(turns, languageCode)
+	job.turn.Label = names[job.userID]
+	if job.sentAt > 0 {
+		job.turn.At = time.Unix(job.sentAt, 0)
+	}
+	if job.quoted != nil {
+		quoted := *job.quoted
+		quoted.Label = names[job.quotedUserID]
+		job.quoted = &quoted
+		if slices.ContainsFunc(turns, func(t chatprompt.Turn) bool { return t.RepliedTo }) {
+			if oneOfSeveral {
+				quoted.Part = cmp.Or(quoted.Part, quoted.Text)
+			}
+			quoted.Text = ""
+			if quoted.Part == "" {
+				job.quoted = nil
+			}
+		}
+	}
+	return turns, shown
+}

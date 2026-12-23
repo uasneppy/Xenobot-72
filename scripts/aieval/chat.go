@@ -46,7 +46,7 @@ func botRequest(c testCase) (request, []string) {
 	for i, t := range c.History {
 		history[i] = t.prompt()
 	}
-	history, _ = chatreply.DropForeignBotTurns(history, nil, c.Lang)
+	history = chatreply.DropForeignBotTurns(history, c.Lang)
 	trust := chatprompt.TrustUntrusted
 	if c.Trusted {
 		trust = chatprompt.TrustTrusted
@@ -56,12 +56,14 @@ func botRequest(c testCase) (request, []string) {
 		Title: groupTitles[c.Lang], Trust: trust, Lore: c.Lore, MemoryNotes: c.Notes, History: history,
 		Message: chatprompt.Turn{Name: speakerNames[c.Lang], Text: c.Message},
 	}
-	// The bot sends no quote of its own line that the history already shows (chatPrepareJobRequest).
-	if c.Quote != nil && !(c.Quote.Bot && slices.ContainsFunc(history, func(t chatprompt.Turn) bool {
-		return t.Bot && t.Text == c.Quote.Text
-	})) {
+	if c.Quote != nil {
 		quoted := c.Quote.prompt()
-		conversation.Quoted = &quoted
+		// A quoted line that stands in the conversation is marked there and not repeated (chatJobTimeline).
+		if at := slices.Index(history, quoted); at >= 0 {
+			history[at].RepliedTo = true
+		} else {
+			conversation.Quoted = &quoted
+		}
 	}
 	p := chatreply.Assemble(conversation)
 	return request{Static: p.Static, Dynamic: p.Dynamic, Background: p.Background, User: p.User}, chatreply.RecentBotTexts(history)
