@@ -17,14 +17,9 @@ import (
 // the message log and the topic's transcript, which holds the bot's own lines. Replies and chime-ins render it
 // alike: whom a line replies to, a number when two people share a name, marks for time that passed.
 
-const (
-	// chatTimelineLimit is how many lines a reply shows at most when it may read the message log. Chosen by the
-	// author, not measured.
-	chatTimelineLimit = 40
-	// chatTimelineReach is how many of the topic's newest logged messages are read for it: the lines to show, and
-	// older messages only to name their authors when a line replies to one. Chosen by the author, not measured.
-	chatTimelineReach = 125
-)
+// chatTimelineLimit is how many lines a reply shows at most when it may read the message log. Chosen by the
+// author, not measured.
+const chatTimelineLimit = 40
 
 // chatLine is one line of a topic's conversation.
 type chatLine struct {
@@ -177,7 +172,8 @@ func chatLineNames(lines []chatLine, byMessage map[int64]chatLine, others []chat
 	return chatBriefLabels(people)
 }
 
-// chatRoomEntries reads the topic's newest logged messages before the one to answer, oldest first and of any age.
+// chatRoomEntries reads the topic's logged messages before the one to answer, oldest first and of any age: the
+// lines to show, those to count as left out, and older ones only to say whom a line replies to.
 // It is not ok unless the owner's Conversations and Message log and the admins' Room context are on, the group is
 // no Staff Group and all of it can be read; the request then shows the transcript alone.
 func chatRoomEntries(ctx context.Context, client *redis.Client, job *chatJob) ([]chatLogEntry, bool) {
@@ -192,7 +188,7 @@ func chatRoomEntries(ctx context.Context, client *redis.Client, job *chatJob) ([
 	if err != nil || !pres.AmbientContext {
 		return nil, false
 	}
-	entries, err := chatLogRecentThreadWithin(ctx, client, job.chatID, job.threadID, job.messageID, chatTimelineReach, 0)
+	entries, err := chatLogRecentThreadWithin(ctx, client, job.chatID, job.threadID, job.messageID, chatLogMax, 0)
 	if err != nil {
 		log.WithField("chat_id", job.chatID).Debugf("[Chat] the message log could not be read for a reply: %s", chatRedisErrClass(err))
 		return nil, false

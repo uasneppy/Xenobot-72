@@ -79,16 +79,19 @@ func ExplicitLanguageRequest(message string) bool {
 
 // DropForeignBotTurns removes the bot's own earlier replies that are clearly in the other script from a
 // transcript, so an old English reply never teaches the next one to answer in English. The members' lines
-// are all kept. Nothing is removed for a language this does not judge.
+// are all kept, and so are the counts of messages left out. Nothing is removed for a language this does not judge.
 func DropForeignBotTurns(turns []chatprompt.Turn, code string) []chatprompt.Turn {
 	if ExpectedScript(code) == ScriptUnknown {
 		return turns
 	}
-	kept := turns[:0:0]
+	kept, leftOut := turns[:0:0], 0
 	for _, turn := range turns {
-		if !turn.Bot || !ScriptMismatch(code, turn.Text) {
-			kept = append(kept, turn)
+		turn.LeftOut += leftOut
+		if turn.Bot && ScriptMismatch(code, turn.Text) {
+			leftOut = turn.LeftOut
+			continue
 		}
+		kept, leftOut = append(kept, turn), 0
 	}
 	return kept
 }

@@ -65,6 +65,10 @@ func TestChatDropForeignBotTurns(t *testing.T) {
 	if len(turns) != 4 {
 		t.Error("the input slice was changed")
 	}
+	turns[1].LeftOut, turns[2].LeftOut = 5, 2
+	if got := chatDropForeignBotTurns(turns, "uk"); got[1].LeftOut != 7 || got[2].LeftOut != 0 {
+		t.Errorf("messages left out before a removed turn are not counted any more: %+v", got)
+	}
 }
 
 func TestChatWithLanguageRetryKeepsReminderLast(t *testing.T) {

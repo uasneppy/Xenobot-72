@@ -756,7 +756,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   in message order, a line `name: text` each. With Room context (`chatRoomEntries`) a reply joins the log and the transcript: at most 40 lines
   of the topic from the last 3 hours, of which the newest 12 of the talk with the bot are kept in a busy room, a message in both taken from the
   log. Without it, in a Staff Group or with an unreadable log it is the transcript alone, in the same format. A line says `(to <name>)` when it
-  replies to somebody (looked up in the newest 125 logged messages; a mention of the bot counts as a reply to it; the bot's answer right under
+  replies to somebody (looked up in the topic's whole log; a mention of the bot counts as a reply to it; the bot's answer right under
   its question has none), two people of one name are numbered by `chatBriefLabels`, also as speaker and quoted author, and lines of their own
   say when more than 15 minutes passed or messages were left out. The message the speaker replies to is marked where it stands, with the text the quote
   brings when the log cut it; of a line written in several messages the one meant is shown as the selected part, and only a message that is

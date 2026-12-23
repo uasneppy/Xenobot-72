@@ -143,7 +143,7 @@ func TestChatTimeline(t *testing.T) {
 		env.provider.script(chatAnswerText("Marble."))
 		env.asks(ann, "what is the floor made of?")
 		env.nextMsg = 9100 // the fake numbers every answer 9001
-		for i := range 60 {
+		for i := range 180 {
 			timelineLog(t, env, bob, time.Minute, chatLogEntry{Text: fmt.Sprintf("chatter %d", i)})
 		}
 		lines := strings.Split(chatConversationOf(env.asks(ann, "and the walls?")), "\n")
@@ -151,8 +151,8 @@ func TestChatTimeline(t *testing.T) {
 			t.Fatalf("%d lines, want %d and one mark:\n%s", len(lines), chatTimelineLimit, strings.Join(lines, "\n"))
 		}
 		for i, want := range map[int]string{
-			0: "Ann (to Xenobot-72): what is the floor made of?", 1: "Xenobot-72: Marble.", 2: "[22 messages were left out here]",
-			3: "Bob: chatter 22", chatTimelineLimit: "Bob: chatter 59",
+			0: "Ann (to Xenobot-72): what is the floor made of?", 1: "Xenobot-72: Marble.", 2: "[142 messages were left out here]",
+			3: "Bob: chatter 142", chatTimelineLimit: "Bob: chatter 179",
 		} {
 			if lines[i] != want {
 				t.Errorf("line %d = %q, want %q", i, lines[i], want)

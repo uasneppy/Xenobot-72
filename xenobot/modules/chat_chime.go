@@ -740,16 +740,16 @@ func chatChimeProcessJob(job chatChimeJob) {
 	log.WithFields(fields).Debugf("[Chime] posted (%d input, %d output tokens)", answer.InputTokens, answer.OutputTokens)
 }
 
-// chatChimeEntries reads the thread's recent messages, oldest first. For a message job they end with the
+// chatChimeEntries reads the thread's logged messages, oldest first. For a message job they end with the
 // trigger (the log watcher records it just after this watcher, so it is added when it is not there yet);
-// for a question job they are the newest messages of the thread, including everything said since. The request
-// shows the newest chatChimeContextEntries of them; older ones only say whom a line replies to.
+// for a question job they include everything said since. The request shows the newest chatChimeContextEntries
+// of them; older ones only say whom a line replies to.
 func chatChimeEntries(ctx context.Context, client *redis.Client, job chatChimeJob) ([]chatLogEntry, error) {
 	before := job.messageID + 1
 	if job.kind == chatprompt.ChimeQuestion {
 		before = math.MaxInt64
 	}
-	entries, err := chatLogRecentThreadWithin(ctx, client, job.chatID, job.threadID, before, chatTimelineReach, 0)
+	entries, err := chatLogRecentThreadWithin(ctx, client, job.chatID, job.threadID, before, chatLogMax, 0)
 	if err != nil {
 		return nil, err
 	}
