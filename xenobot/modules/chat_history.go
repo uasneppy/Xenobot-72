@@ -398,7 +398,7 @@ func chatRememberOwnPipe(ctx context.Context, pipe redis.Pipeliner, chatID, mess
 
 // chatLine is one message the companion said in its own voice: whom it answered (0 for nobody) and whether it was a
 // chime-in. A 👎 of that person or of an administrator takes the message back (presenceRetractLine). Briefs, verdicts,
-// polls, translations, a command's answers and moderation notices are never remembered as one.
+// polls, translations, what /remember and /quiet answer and moderation notices are never remembered as one.
 type chatLine struct {
 	UserID int64 `json:"u,omitempty"`
 	Chime  bool  `json:"c,omitempty"`
@@ -419,6 +419,17 @@ func chatRememberLine(client *redis.Client, chatID int64, sent *gotgbot.Message,
 	if err != nil {
 		log.WithField("chat_id", chatID).Debugf("[Chat] a line could not be remembered for a 👎: %s", chatRedisErrClass(err))
 	}
+}
+
+// chatIsLine reports whether a message is a line kept by chatRememberLine.
+func chatIsLine(client *redis.Client, chatID, messageID int64) bool {
+	if client == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
+	defer cancel()
+	n, err := client.Exists(ctx, chatLineKey(chatID, messageID)).Result()
+	return err == nil && n > 0
 }
 
 // chatLineKey holds one chatLine.

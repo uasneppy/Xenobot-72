@@ -10,6 +10,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 )
 
 // What people ask the companion to do must really happen, so no model answers it: "remember ..." saves a note
@@ -165,10 +166,14 @@ func chatPhraseAsked(b *gotgbot.Bot, ctx *ext.Context, userID int64) (chatPhrase
 	return phrase, pres.VocativeEnabled && !presenceIsStaffGroupMemo(ctx, chat.Id) || chatPhraseForBot(b, msg, userID)
 }
 
-// chatPhraseForBot reports whether the message mentions the bot or replies to it, or is the next message of a member
-// the bot is listening to.
+// chatPhraseForBot reports whether the message mentions the bot or replies to a line of the companion, one that opens no
+// conversation such as a birthday greeting included, or is the next message of a member the bot is listening to.
 func chatPhraseForBot(b *gotgbot.Bot, msg *gotgbot.Message, userID int64) bool {
 	if addressed, _ := chatAddressed(b, msg); addressed {
+		return true
+	}
+	if reply := extraction.ReplyTarget(msg); reply != nil && reply.From != nil && reply.From.Id == b.Id &&
+		chatIsLine(chatRedisClient(), msg.Chat.Id, reply.MessageId) {
 		return true
 	}
 	key := chatBurstKey{chatTopic{msg.Chat.Id, chatMessageThreadID(msg)}, userID}

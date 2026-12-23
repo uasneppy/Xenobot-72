@@ -202,6 +202,29 @@ func TestQuietPhrase(t *testing.T) {
 	}
 }
 
+// TestQuietPhraseUnderAGreeting: the line that was out of place is often one that opens no conversation, and an
+// administrator answers it with "be quiet".
+func TestQuietPhraseUnderAGreeting(t *testing.T) {
+	env := newBirthdayGreetingEnv(t)
+	env.celebrant(12, 2)
+	runShowsUpBirthdayCycle(chatContext(), env.bot)
+	chatJobs.wait()
+	if got := len(env.sends()); got != 1 {
+		t.Fatalf("greetings = %d", got)
+	}
+	for _, tc := range []struct {
+		replyTo int64
+		quiet   bool
+	}{{9000, false}, {9001, true}} { // 9000 is not a line of the companion
+		msg := env.message(rebootAdmin(env.chatEnv), "помовч")
+		msg.ReplyToMessage = &gotgbot.Message{MessageId: tc.replyTo, Chat: msg.Chat, Text: "Notice.", From: &gotgbot.User{Id: env.bot.Id, IsBot: true}}
+		env.deliver(msg)
+		if got := chatIsQuiet(env.chatID); got != tc.quiet {
+			t.Errorf("a reply to %d: quiet = %v, want %v", tc.replyTo, got, tc.quiet)
+		}
+	}
+}
+
 // quietLanes is everything the companion starts by itself: each runs its lane once, after asking for quiet the way
 // the case wants, and returns how many times the bot acted. A lane that asks a model also gets the quiet that begins
 // while the model thinks.
