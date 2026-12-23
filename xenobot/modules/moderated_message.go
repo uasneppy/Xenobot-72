@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -73,6 +74,29 @@ func markUpdateModerated(ctx *ext.Context) {
 	ctx.Data[updateModeratedKey] = true
 	// The removal is decided now, whatever an earlier hand-off left open.
 	delete(ctx.Data, updateModerationPendingKey)
+	noteUpdateTaken(ctx)
+}
+
+// updateTakenKey is the ctx.Data key of the flag updateTakenFlag hands out.
+const updateTakenKey = "chat.moderated_flag"
+
+// updateTakenFlag is for a judge that answers after the update, when ctx.Data is no longer its to read: the
+// flag says that a rule removed the update's message or tried to, now or later in the same update.
+func updateTakenFlag(ctx *ext.Context) *atomic.Bool {
+	if flag, ok := ctx.Data[updateTakenKey].(*atomic.Bool); ok {
+		return flag
+	}
+	flag := new(atomic.Bool)
+	unclean, _ := ctx.Data[updateUncleanKey].(bool)
+	flag.Store(unclean || updateRemovedByModeration(ctx))
+	newcomerMemo(ctx, updateTakenKey, flag)
+	return flag
+}
+
+func noteUpdateTaken(ctx *ext.Context) {
+	if flag, ok := ctx.Data[updateTakenKey].(*atomic.Bool); ok {
+		flag.Store(true)
+	}
 }
 
 // markUpdateModerationPending marks the update for a removal that is only possible: the member requirements'

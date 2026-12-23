@@ -116,9 +116,9 @@ the group** with its text and two buttons:
 - **Fine** marks the text as not spam, so it is not judged again.
 
 This works while the filter is on or in practice and a log channel has the automatic actions category on, at most 10
-times a day per group and once per message. The text of these messages is kept for 7 days, like that of a deleted one.
-They are not deletions: they are not in `/history` or `/why`, not in the week's figures, and they never count toward raid
-protection.
+times a day per group and once per message. A message another rule of the group removed meanwhile is not asked about. The
+text of these messages is kept for 7 days, like that of a deleted one. They are not deletions: they are not in `/history`
+or `/why`, not in the week's figures, and they never count toward raid protection.
 
 ## Help Improve The Spam Filter
 

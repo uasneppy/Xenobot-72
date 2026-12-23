@@ -6,11 +6,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/blacklists"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 )
@@ -27,6 +31,40 @@ func TestAISpamDoubtSpamAlreadyGone(t *testing.T) {
 	}
 	if rows := e.records(t); len(rows) != 0 {
 		t.Errorf("a deletion the admin did not make is recorded: %+v", rows)
+	}
+}
+
+// TestAISpamDoubtOfARemovedMessage: a message another rule of the group takes away while the provider is
+// asked is not reported as left in the group.
+func TestAISpamDoubtOfARemovedMessage(t *testing.T) {
+	for _, mode := range []aispam.Mode{aispam.ModeOn, aispam.ModePractice} {
+		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+			e := newReviewEnv(t)
+			e.mode(t, mode)
+			LoadBlacklists(e.dispatcher)
+			if err := blacklists.AddBlacklist(e.chat.Id, "casino"); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = blacklists.RemoveAllBlacklist(e.chat.Id) })
+			// The provider answers when the update is over, as it does in life.
+			release := make(chan struct{})
+			withAISpamJevServer(t, func(w http.ResponseWriter, _ *http.Request) {
+				<-release
+				_, _ = fmt.Fprint(w, aispamDecisionBody(0.7, "scam"))
+			})
+			post := func(text string) {
+				e.nextID++
+				msg := gotgbot.Message{MessageId: e.nextID, Chat: e.chat, From: &e.member, Date: time.Now().Unix(), Text: text}
+				aispamProcessRawUpdate(t, e.dispatcher, e.bot, &gotgbot.Update{UpdateId: uniqueLinkOwnerID(), Message: &msg})
+			}
+			post("the best casino is at t.me/somewhere today")
+			post("the best prices are at t.me/somewhere today")
+			close(release)
+			waitAISpamChecks()
+			if rows := e.doubts(t); len(rows) != 1 || rows[0].MessageID != e.nextID {
+				t.Errorf("doubts = %+v, want the message that stayed alone", rows)
+			}
+		})
 	}
 }
 

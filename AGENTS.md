@@ -4750,8 +4750,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   **Doubt** (`aispam_doubt.go`): a verdict from `aispamDoubtBar` (0.60) up to the bar about a risky message or a newcomer's is
   stored as source `aispam_doubt` with `practice` true, so no history, `/why` or count of actions has it, and asked about in the log
   channel with **Spam** (the `right` action: mark, then delete as the presser's) and **Fine** (`good`), once per item and
-  `aispamDoubtsPerDay` (10) a day of the group's clock; without Redis nobody is asked. It never counts as a raid verdict
-  (`TestAISpamDoubt*`). **No delete right** (`aispam_right.go`): `/aispam on` says so. A refused delete that a live read
+  `aispamDoubtsPerDay` (10) a day of the group's clock; without Redis nobody is asked, nor about a message another rule took
+  meanwhile (`aispamTaken`, `updateTakenFlag`). It never counts as a raid verdict (`TestAISpamDoubt*`). **No delete right** (`aispam_right.go`): `/aispam on` says so. A refused delete that a live read
   (`deletionReadBotRight`) confirms raises `bot_alarm_aispam` once in 24 h and pauses the group's checks on this replica in mode On
   (texts, and pictures for the picture switch; the raid checks go on), until `botRightsNews` or a look every `aispamRightEvery`
   (10 min) finds the right back (`TestAISpamWithoutTheDeleteRight`). **Trust this member** (the `trust` action) needs an overturned
@@ -6477,13 +6477,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   TypeSafe server receives. The `/lockdown` help never claimed more than "suspicious text ... is checked by TypeSafe",
   so it is unchanged.
 - The raid path's text checks never double the `/aispam` call: `aispamWillJudge` (the TypeSafe configuration,
-  `aispamModeNow` not Off, so practice too, a breaker that is not paused, the gates at the top of `checkAISpam`, and not
-  `aispamSkips`) hands a text to
+  `aispamModeNow` not Off, so practice too, a breaker that is not paused, in mode On a delete right that is not known to be
+  missing, the gates at the top of `checkAISpam`, and not `aispamSkips`) hands a text to
   `/aispam` whenever `/aispam` will judge it, and the watcher then sends nothing, so a message makes at most one
   TypeSafe call; `/aispam`'s own delete verdict is what feeds the burst counter there (D-03, D-19). Where `/aispam` is
   off, the raid-only check reports a verdict and never deletes. Raid-only checks never record the `/aispam` sender
   history (it stores raw text), never post the `/aispam` breaker notice (the tripped return of
-  `aispamBreakerRecordFailure` is ignored, because the chat may never have enabled `/aispam`) and share its per-chat
+  `aispamNoteFailure` is ignored, because the chat may never have enabled `/aispam`) and share its per-chat
   breaker and the pause of a refused key silently: a paused chat is not asked and the check counts as shed. Without Redis the watcher does nothing.
 - The raid AI pool (`raid_ai.go`, D-18) is separate from the `/aispam` queue and shared by raid-only text and image
   checks: 128 queued jobs (`raidAIQueueCapacity`), 4 workers (`raidAIWorkerCount`) started once, each recovering from

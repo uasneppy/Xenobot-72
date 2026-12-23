@@ -180,6 +180,8 @@ type aispamTask struct {
 	practice bool
 	// risky is aispamRisky of the message.
 	risky bool
+	// taken is set once another rule acts on the message in its own update (updateTakenFlag).
+	taken *atomic.Bool
 	// raid is the raid check's candidate that this check's one request serves, nil for none.
 	raid *raidAIJob
 }
@@ -319,6 +321,7 @@ func aispamTaskOf(b *gotgbot.Bot, ctx *ext.Context, user gotgbot.User, text stri
 		fingerprint:    fingerprint,
 		view:           view,
 		risky:          aispamRisky(msg),
+		taken:          updateTakenFlag(ctx),
 		repeatOn:       newcomerSettingsOf(ctx, chat.Id).RepeatAction != newcomers.RepeatOff,
 	}
 }

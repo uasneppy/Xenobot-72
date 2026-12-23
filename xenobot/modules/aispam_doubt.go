@@ -31,7 +31,7 @@ const (
 // somebody can read the question. task carries the verdict's words.
 func aispamDoubt(ctx context.Context, task aispamTask, probability float64) {
 	if probability < aispamDoubtBar || ctx.Err() != nil || !task.risky && !aispamSenderNew(ctx, task.chatID, task.userID) ||
-		!aispamPracticeLog(ctx, task.chatID) || !aispamDoubtClaim(ctx, task) {
+		!aispamPracticeLog(ctx, task.chatID) || aispamTaken(ctx, task) || !aispamDoubtClaim(ctx, task) {
 		return
 	}
 	if group, album := strings.CutPrefix(task.itemKey, "g:"); album {
@@ -40,6 +40,12 @@ func aispamDoubt(ctx context.Context, task aispamTask, probability float64) {
 	entry := aispamEntry(task)
 	entry.Source, entry.Practice = modrecords.SourceAIDoubt, true
 	recordModeration(task.bot, entry)
+}
+
+// aispamTaken reports a message another rule of the group took away, or tried to, while the provider was
+// asked: it was not left in the group, and that rule has told the admins of it.
+func aispamTaken(ctx context.Context, task aispamTask) bool {
+	return task.taken != nil && task.taken.Load() || chatIsModerated(ctx, chatRedisClient(), task.chatID, task.messageID)
 }
 
 // aispamSenderNew reports a member who joined in the last 24 hours, as far as the raid counters know, or is
