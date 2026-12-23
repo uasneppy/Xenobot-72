@@ -1816,7 +1816,7 @@ aispam_help_msg: |
 
   × /aispam <code>&lt;on/off/practice&gt;</code>: Activa o desactiva el filtro en este chat, o lo pone a prueba: <code>practice</code> no elimina nada y publica en el canal de registro lo que habría eliminado, con los botones <b>Correcto</b> y <b>No es spam</b>. Requiere un canal de registro con la categoría de acciones automáticas activada.
 
-  × /spam: Como respuesta, elimina un mensaje como spam y recuerda su texto durante 90 días: el mismo texto se elimina después al instante, aunque el filtro esté desactivado o sin configurar. En practice solo se informa de él. Para admins que pueden restringir miembros. Con una imagen u otro archivo, el texto se recuerda solo si el pie tiene un enlace o un @nombre, o el mensaje lleva un botón con enlace.
+  × /spam: Como respuesta, elimina un mensaje como spam y recuerda su texto (desde 20 caracteres) durante 90 días: el mismo texto se elimina después al instante, aunque el filtro esté desactivado o sin configurar. En practice solo se informa de él. Para admins que pueden restringir miembros. Con una imagen u otro archivo, el texto se recuerda solo si el pie tiene un enlace o un @nombre, o el mensaje lleva un botón con enlace.
 
 
   El filtro está desactivado en todos los chats hasta que un administrador lo active, y requiere que el operador del bot haya configurado una clave de API.
@@ -1827,7 +1827,7 @@ aispam_help_msg: |
   El aviso de una decisión en el canal de registro, y <b>Ver las decisiones</b> en la página de spam de IA de /settings, tienen botones para los admins que pueden restringir miembros. Tras <b>No es spam</b> aparece también <b>Confiar en este miembro</b>, que le quita todos los filtros, como /approve. Cuando dudo de un mensaje de un recién llegado o de uno arriesgado, lo dejo y pregunto en el canal de registro, hasta 10 veces al día: <b>Spam</b> o <b>Está bien</b>.
 
   <b>Qué se guarda:</b>
-  El texto de un mensaje eliminado, de uno del que dudaba o, en modo de práctica, de uno que habría eliminado, se guarda 7 días para que los admins del grupo revisen la decisión. /forgetme no lo borra en ese plazo.
+  El texto de un mensaje eliminado, de uno del que dudaba o, en modo de práctica, de uno que habría eliminado, se guarda 7 días para que los admins del grupo revisen la decisión. /forgetme no lo borra en ese plazo. El texto de cada mensaje eliminado por decisión de la IA llega también, con su remitente y su grupo, al registro privado de mi operador y se queda ahí.
 
   <b>Ayudar a mejorar el filtro de spam:</b>
 
@@ -3732,8 +3732,10 @@ settings_btn_sw_aipage: "Spam con IA: {state}"
 settings_as_line_pictures: "Borrar imágenes spam: {state}"
 settings_as_practice_needs_log: "La práctica necesita un canal de registro con la categoría de acciones automáticas activada."
 settings_as_practice_no_log: "La práctica no está revisando nada: vincula un canal de registro y activa su categoría de acciones automáticas."
+settings_as_doubt_no_log: "Vincula un canal de registro y activa su categoría de acciones automáticas, y allí preguntaré por los mensajes dudosos."
 settings_as_line_week: "Últimos 7 días: {found} encontrados, {right} correctos, {wrong} erróneos, {open} sin respuesta."
 settings_as_improve_text: "<b>Ayudar a mejorar el filtro</b>: los mensajes marcados se guardan 90 días; el desarrollador del bot lee copias sin remitente, grupo ni fecha. Se quitan ID, @nombres y teléfonos, no los nombres de pila. Al desactivarlo se borran. Solo el propietario."
+settings_as_operator_log: "Mi operador tiene un registro privado: ahí llega, y se queda, el texto de cada mensaje borrado por decisión de la IA, con su remitente y su grupo."
 settings_as_line_improve: "Ayudar a mejorar el filtro: {state}"
 settings_as_line_mode: "Modo: {state}"
 settings_btn_as_pictures: "{state} Borrar imágenes spam"

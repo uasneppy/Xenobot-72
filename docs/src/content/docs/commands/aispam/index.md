@@ -36,10 +36,13 @@ delete messages, or that checks are paused because it could not.
 ## What Happens To A Flagged Message
 
 Only one action exists: the message is deleted. No warning, no mute, no
-restriction and no reply. A deleted text message is mirrored to `MESSAGE_DUMP`
-with the probability, category, model version and the message text, which is the
-audit trail and the only feedback loop for tuning. A deleted picture is not
-mirrored.
+restriction and no reply. A message deleted on the model's verdict is also copied to
+the bot operator's own chat (`MESSAGE_DUMP`), as the operator's audit trail: the group's
+title and ID, the sender's name and ID, the probability, category and model version, and
+up to 1,000 characters each of the text and of a text it quoted from another chat. The copy
+has no expiry, and neither `/forgetme` nor anything a group's admin can press removes it.
+The AI spam page and `/help` say so too. A deleted picture, a text deleted because of a
+`/spam` mark and practice are not copied.
 
 ## Correcting The Filter
 
@@ -121,7 +124,8 @@ the group** with its text and two buttons:
   Newcomers page does not count it either.
 
 This works while the filter is on or in practice and a log channel has the automatic actions category on, at most 10
-times a day per group and once per message. A message another rule of the group removed meanwhile is not asked about. The
+times a day per group and once per message. Without such a log channel nobody is asked, and the AI spam page says what to
+link. A message another rule of the group removed meanwhile is not asked about. The
 text of these messages is kept for 7 days, like that of a deleted one. They are not deletions: they are not in `/history`
 or `/why`, not in the week's figures, and they never count toward raid protection.
 

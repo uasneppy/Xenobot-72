@@ -1826,9 +1826,9 @@ aispam_help_msg: |
 
   × /aispam: Menampilkan apakah filter aktif dan persisnya data apa yang dikirim ke model.
 
-  × /aispam <code>&lt;on/off/practice&gt;</code>: Mengaktifkan atau menonaktifkan filter untuk chat ini, atau mencobanya: <code>practice</code> tidak menghapus apa pun dan mengirim ke saluran log apa yang seharusnya dihapus, dengan tombol <b>Benar</b> dan <b>Bukan spam</b>. Perlu saluran log dengan kategori tindakan otomatis yang aktif.
+  × /aispam <code>&lt;on/off/practice&gt;</code>: Mengaktifkan atau menonaktifkan filter untuk chat ini, atau mencobanya: <code>practice</code> tidak menghapus apa pun dan mengirim ke kanal log apa yang seharusnya dihapus, dengan tombol <b>Benar</b> dan <b>Bukan spam</b>. Perlu kanal log dengan kategori tindakan otomatis yang aktif.
 
-  × /spam: Sebagai balasan, menghapus pesan sebagai spam dan mengingat teksnya selama 90 hari: teks yang sama berikutnya langsung dihapus, juga saat filter mati atau belum disiapkan. Dalam practice, teks itu hanya dilaporkan. Untuk admin yang bisa membatasi anggota. Untuk gambar atau media lain, teks hanya diingat bila keterangannya berisi tautan atau @nama, atau pesannya punya tombol tautan.
+  × /spam: Sebagai balasan, menghapus pesan sebagai spam dan mengingat teksnya (mulai 20 karakter) selama 90 hari: teks yang sama berikutnya langsung dihapus, juga saat filter mati atau belum disiapkan. Dalam practice, teks itu hanya dilaporkan. Untuk admin yang bisa membatasi anggota. Untuk gambar atau media lain, teks hanya diingat bila keterangannya berisi tautan atau @nama, atau pesannya punya tombol tautan.
 
 
   Filter nonaktif di semua chat sampai seorang admin mengaktifkannya, dan memerlukan kunci API yang sudah dikonfigurasi oleh operator bot.
@@ -1836,10 +1836,10 @@ aispam_help_msg: |
 
   <b>Memeriksa filter:</b>
 
-  Kiriman keputusan di saluran log, dan <b>Lihat keputusan</b> di halaman spam AI pada /settings, punya tombol untuk admin yang bisa membatasi anggota. Setelah <b>Bukan spam</b> muncul juga <b>Percayai anggota ini</b>, yang melepas semua filter darinya, seperti /approve. Bila saya ragu pada pesan anggota baru atau pesan berisiko, saya membiarkannya dan bertanya di saluran log, paling banyak 10 kali sehari: <b>Spam</b> atau <b>Wajar</b>.
+  Kiriman keputusan di kanal log, dan <b>Lihat keputusan</b> di halaman spam AI pada /settings, punya tombol untuk admin yang bisa membatasi anggota. Setelah <b>Bukan spam</b> muncul juga <b>Percayai anggota ini</b>, yang melepas semua filter darinya, seperti /approve. Bila saya ragu pada pesan anggota baru atau pesan berisiko, saya membiarkannya dan bertanya di kanal log, paling banyak 10 kali sehari: <b>Spam</b> atau <b>Wajar</b>.
 
   <b>Yang disimpan:</b>
-  Teks pesan yang dihapus, pesan yang saya ragukan, atau dalam mode latihan pesan yang akan dihapusnya, disimpan 7 hari agar admin grup bisa memeriksa keputusannya. /forgetme tidak menghapusnya selama itu.
+  Teks pesan yang dihapus, pesan yang saya ragukan, atau dalam mode latihan pesan yang akan dihapusnya, disimpan 7 hari agar admin grup bisa memeriksa keputusannya. /forgetme tidak menghapusnya selama itu. Teks setiap pesan yang dihapus atas putusan AI juga masuk ke log pribadi operator saya, beserta pengirim dan grupnya, dan tetap di sana.
 
   <b>Bantu tingkatkan filter spam:</b>
 
@@ -3743,8 +3743,10 @@ settings_btn_sw_aipage: "Spam AI: {state}"
 settings_as_line_pictures: "Hapus gambar spam: {state}"
 settings_as_practice_needs_log: "Latihan memerlukan kanal log dengan kategori tindakan otomatis aktif."
 settings_as_practice_no_log: "Latihan tidak memeriksa apa pun: hubungkan kanal log dan aktifkan kategori tindakan otomatisnya."
+settings_as_doubt_no_log: "Hubungkan kanal log dan aktifkan kategori tindakan otomatisnya, lalu saya akan bertanya di sana tentang pesan yang meragukan."
 settings_as_line_week: "7 hari terakhir: {found} ditemukan, {right} benar, {wrong} salah, {open} belum dijawab."
 settings_as_improve_text: "<b>Bantu tingkatkan filter spam</b>: pesan yang ditandai disimpan 90 hari; pengembang bot membaca salinan tanpa pengirim, grup, atau tanggal. ID, @nama, dan nomor telepon dihapus, nama depan tidak. Mematikannya menghapusnya. Hanya pemilik."
+settings_as_operator_log: "Operator saya punya log pribadi: teks setiap pesan yang dihapus atas putusan AI masuk ke sana beserta pengirim dan grupnya, dan tetap di sana."
 settings_as_line_improve: "Bantu tingkatkan filter spam: {state}"
 settings_as_line_mode: "Mode: {state}"
 settings_btn_as_pictures: "{state} Hapus gambar spam"

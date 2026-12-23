@@ -2324,7 +2324,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `h` Help improve the spam filter (`settingsRightOwner`, the press's own member record). All refuse a press from a group
   menu. The page shows the last 7 days from `modrecords.CountAISpam` (the filter's verdicts, practice included: found, right,
   wrong, not answered). While the filter is On it carries the Deletion page's right line. While the filter cannot run and is Off
-  the mode row is not drawn.
+  the mode row is not drawn. It promises questions about doubtful messages only while a log channel takes the automatic category
+  (else what to link), and names the operator's log when `MESSAGE_DUMP` is set (`TestSettingsAISpamLogLines`).
 - The Newcomers page (`settings_newcomers.go`, page `nc`, `OffMain`, `PrivateOnly`, Phase 54) opens from a row of page `m`
   and backs to it; `Hidden` in a Staff Group and when that cannot be read. `tg` controls `l f m n` (the four rules), `a`
   (AI only when risky: On is refused with an alert while `aispamConfigured()` is false) and `r` (reaction spam), and `st`

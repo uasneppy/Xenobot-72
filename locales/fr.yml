@@ -1678,9 +1678,9 @@ aispam_help_msg: |
 
   × /aispam : Indique si le filtre est actif et exactement ce qui est envoyé au modèle.
 
-  × /aispam <code>&lt;on/off/practice&gt;</code> : Active ou désactive le filtre pour ce chat, ou le met à l'essai : <code>practice</code> ne supprime rien et publie dans le salon de journal ce qui aurait été supprimé, avec les boutons <b>Correct</b> et <b>Pas un spam</b>. Il faut un salon de journal avec la catégorie des actions automatiques activée.
+  × /aispam <code>&lt;on/off/practice&gt;</code> : Active ou désactive le filtre pour ce chat, ou le met à l'essai : <code>practice</code> ne supprime rien et publie dans le canal de logs ce qui aurait été supprimé, avec les boutons <b>Correct</b> et <b>Pas un spam</b>. Il faut un canal de logs avec la catégorie des actions automatiques activée.
 
-  × /spam : En réponse, supprime un message comme spam et retient son texte pendant 90 jours : le même texte est ensuite supprimé aussitôt, même si le filtre est désactivé ou non configuré. En practice, il est seulement signalé. Pour les admins pouvant restreindre des membres. Pour une image ou un autre média, le texte n'est retenu que si la légende contient un lien ou un @nom, ou si le message porte un bouton avec un lien.
+  × /spam : En réponse, supprime un message comme spam et retient son texte (à partir de 20 caractères) pendant 90 jours : le même texte est ensuite supprimé aussitôt, même si le filtre est désactivé ou non configuré. En practice, il est seulement signalé. Pour les admins pouvant restreindre des membres. Pour une image ou un autre média, le texte n'est retenu que si la légende contient un lien ou un @nom, ou si le message porte un bouton avec un lien.
 
 
   Le filtre est désactivé dans tous les chats tant qu'un administrateur ne l'active pas, et nécessite que l'opérateur du bot ait configuré une clé d'API.
@@ -1688,10 +1688,10 @@ aispam_help_msg: |
 
   <b>Vérifier le filtre :</b>
 
-  Le message d'une décision dans le salon de journal, et <b>Voir les décisions</b> sur la page du spam IA de /settings, ont des boutons pour les admins pouvant restreindre des membres. Après <b>Pas du spam</b> vient aussi <b>Faire confiance à ce membre</b>, qui lève tous les filtres pour lui, comme /approve. Quand j'ai un doute sur le message d'un nouveau ou un message à risque, je le laisse et je demande dans le salon de journal, 10 fois par jour au plus : <b>Spam</b> ou <b>Normal</b>.
+  Le message d'une décision dans le canal de logs, et <b>Voir les décisions</b> sur la page du spam IA de /settings, ont des boutons pour les admins pouvant restreindre des membres. Après <b>Pas du spam</b> vient aussi <b>Faire confiance à ce membre</b>, qui lève tous les filtres pour lui, comme /approve. Quand j'ai un doute sur le message d'un nouveau ou un message à risque, je le laisse et je demande dans le canal de logs, 10 fois par jour au plus : <b>Spam</b> ou <b>Normal</b>.
 
   <b>Ce qui est conservé :</b>
-  Le texte d'un message supprimé, d'un message dont je doutais ou, en mode d'essai, d'un message qu'il aurait supprimé, est conservé 7 jours pour que les admins du groupe puissent vérifier la décision. /forgetme ne l'efface pas pendant ce délai.
+  Le texte d'un message supprimé, d'un message dont je doutais ou, en mode d'essai, d'un message qu'il aurait supprimé, est conservé 7 jours pour que les admins du groupe puissent vérifier la décision. /forgetme ne l'efface pas pendant ce délai. Le texte de chaque message supprimé sur décision de l'IA va aussi, avec son expéditeur et son groupe, dans le journal privé de mon opérateur et y reste.
 
   <b>Aider à améliorer le filtre anti-spam :</b>
 
@@ -3687,8 +3687,10 @@ settings_btn_sw_aipage: "Spam IA : {state}"
 settings_as_line_pictures: "Supprimer les images spam : {state}"
 settings_as_practice_needs_log: "L'entraînement demande un canal de journal avec la catégorie des actions automatiques activée."
 settings_as_practice_no_log: "L'entraînement ne vérifie rien : liez un canal de journal et activez sa catégorie des actions automatiques."
+settings_as_doubt_no_log: "Liez un canal de logs et activez sa catégorie des actions automatiques : j'y poserai la question pour les messages douteux."
 settings_as_line_week: "7 derniers jours : {found} trouvés, {right} justes, {wrong} erronés, {open} sans réponse."
 settings_as_improve_text: "<b>Aider à améliorer le filtre</b> : les messages marqués sont gardés 90 jours ; le développeur du bot lit des copies sans expéditeur, groupe ni date. ID, @noms et téléphones sont retirés, pas les prénoms. La désactivation les supprime. Propriétaire seul."
+settings_as_operator_log: "Mon opérateur a un journal privé : le texte de chaque message supprimé sur décision de l'IA y arrive, avec son expéditeur et son groupe, et y reste."
 settings_as_line_improve: "Aider à améliorer le filtre : {state}"
 settings_as_line_mode: "Mode : {state}"
 settings_btn_as_pictures: "{state} Supprimer images spam"

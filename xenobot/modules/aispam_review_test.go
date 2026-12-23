@@ -482,7 +482,7 @@ func TestAISpamDoubtAnswersFit(t *testing.T) {
 }
 
 // TestAISpamDoubtNotice: /aispam says that the text of doubtful messages is kept while the filter can ask
-// about them, and the settings page always does.
+// about them, and so does the settings page, which else says what to link.
 func TestAISpamDoubtNotice(t *testing.T) {
 	const notice = "kept for 7 days too"
 	withRealLocales(t)
@@ -499,5 +499,9 @@ func TestAISpamDoubtNotice(t *testing.T) {
 	}
 	if screen := renderSettingsAISpam(settingsView{Tr: tr}, settingsASState{}, ""); !strings.Contains(screen.Text, notice) {
 		t.Errorf("page = %q", screen.Text)
+	}
+	if screen := renderSettingsAISpam(settingsView{Tr: tr}, settingsASState{NoLog: true}, ""); strings.Contains(screen.Text, notice) ||
+		!strings.Contains(screen.Text, "Link a log channel") {
+		t.Errorf("page of a group with nowhere to ask = %q", screen.Text)
 	}
 }

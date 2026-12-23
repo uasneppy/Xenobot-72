@@ -13,6 +13,7 @@ import (
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
@@ -295,8 +296,8 @@ func TestSettingsAISpamPageFitsEveryLocale(t *testing.T) {
 			for i := range 32 {
 				// The three modes, and the worst case of everything else: the figures and every warning.
 				state := settingsASState{
-					Mode: aispam.Mode(i % 3), Pictures: i&1 != 0, Notice: i&2 != 0, Improve: i&2 != 0,
-					ImageAvailable: i&8 != 0, Available: i&8 != 0, NoLog: i&8 == 0, NoNotice: i&16 != 0,
+					Mode: aispam.Mode(i % 3), Pictures: i&1 != 0, Notice: i&2 != 0, Improve: i&2 != 0, OperatorLog: true,
+					ImageAvailable: i&8 != 0, Available: i&8 != 0, NoLog: i&4 != 0, NoNotice: i&16 != 0,
 					Right: "🚫 " + settingsText(tr, "settings_del_no_right"),
 					Week:  modrecords.AISpamCounts{Found: 99999, Right: 99999, Wrong: 99999, Open: 99999},
 				}
@@ -318,6 +319,43 @@ func TestSettingsAISpamPageFitsEveryLocale(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestSettingsAISpamLogLines: the page promises questions only in a group whose log channel can take them and
+// says what to link otherwise, and it names the operator's own log where there is one.
+func TestSettingsAISpamLogLines(t *testing.T) {
+	env := newSettingsASEnv(t)
+	owner := env.newOwner(env.chat)
+	page := func() string {
+		settingsASPress(env, owner, "a", "op", "p", settingsPageAISpam)
+		text, _ := env.lastEdit(owner.Id, settingsASMsgID)
+		return text
+	}
+	step := func(name string, asks, link, practice, operator bool) {
+		t.Helper()
+		text := page()
+		for key, want := range map[string]bool{
+			"aispam_doubt_notice": asks, "settings_as_doubt_no_log": link, "settings_as_practice_no_log": practice,
+			"settings_as_operator_log": operator,
+		} {
+			if strings.Contains(text, staffMarker(key)) != want {
+				t.Errorf("%s: %s drawn %v, want %v", name, key, !want, want)
+			}
+		}
+	}
+	if err := aispam.SetAISpamEnabled(env.chat.Id, true); err != nil {
+		t.Fatal(err)
+	}
+	step("on, no log channel", false, true, false, false)
+	settingsASLogChannel(t, env.chat)
+	step("on, a log channel", true, false, false, false)
+	settingsASMode(env, owner, aispam.ModePractice)
+	if err := logchannels.SetCategory(env.chat.Id, logchannels.CategoryAutomated, false); err != nil {
+		t.Fatal(err)
+	}
+	step("practice, the category off", false, false, true, false)
+	config.AppConfig.MessageDump = uniqueModuleChatID() // put back by the environment's config helper
+	step("with the operator's log", false, false, true, true)
 }
 
 func settingsASMode(env *settingsEnv, from gotgbot.User, mode aispam.Mode) {
