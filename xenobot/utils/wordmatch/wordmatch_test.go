@@ -111,6 +111,13 @@ func TestSplit(t *testing.T) {
 		// A quote that is never closed holds the rest of its line, never the lines after it.
 		{"\"free money \nspam", []string{`"free money`, "spam"}},
 		{"\"free money\n\"easy cash\"", []string{`"free money`, `"easy cash"`}},
+		// A phrase pasted over several lines is one entry: its small words are never entries of their own.
+		{"\"заробіток\nбез вкладень\" x", []string{"\"заробіток\nбез вкладень\"", "x"}},
+		{"*«заробіток\nбез\nвкладень»* x", []string{"*«заробіток\nбез\nвкладень»*", "x"}},
+		{"\u201eшвидкі\nгроші\u201c", []string{"\u201eшвидкі\nгроші\u201c"}},
+		// The next quote opens another phrase, so the one before was never closed.
+		{"«free money\n«easy cash»", []string{"«free money", "«easy cash»"}},
+		{"\"free money\nspam \"easy cash\"", []string{`"free money`, "spam", `"easy cash"`}},
 		// A quote inside a word is a character of the word.
 		{`5" pipe`, []string{`5"`, "pipe"}},
 	}

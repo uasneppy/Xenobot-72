@@ -50,7 +50,8 @@ The following actions can be set using `/blaction`:
 - A star at an edge opens that edge. A star inside a word is an ordinary character, and a
   word of stars alone is refused.
 - A phrase is written in quotes: `"…"`, `“…”`, `„…“` or `«…»`. A space outside quotes
-  separates two words. A quote you forget to close holds the rest of its line.
+  separates two words. A phrase may go over several lines; a quote you forget to close
+  holds the rest of its line.
 - Letters, digits, `_` and an apostrophe between two letters make up a word, so `bot`
   does not match "bot2" or "my_bot". An edge that is not one of them needs no boundary:
   `$$$` matches "easy$$$money", and `@name` matches "write@name" but not "@names".

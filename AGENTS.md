@@ -7034,7 +7034,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   and the same seconds, gives a new word both, and mixed actions or seconds, or a timed action stored with no duration, give warn
   and 0 (D-21).
   Blocked words match whole words (Phase 57, `xenobot/utils/wordmatch`, not `/filter`). `Split` and `Parse` read what an admin types:
-  a word, a star at an open edge, a phrase in quotes. `blacklists.word` holds the bare lower-cased text and `match_mode` how it
+  a word, a star at an open edge, a phrase in quotes (over several lines too; an unclosed quote holds its line). `blacklists.word` holds the bare lower-cased text and `match_mode` how it
   matches: 0 anywhere (every row from before, an older replica's or an old backup's), else bit 4 plus 1 (left edge closed) and 2
   (right edge closed), so 7 is a whole word. Never write 0 for a new entry and never show a row without `blacklistShown`: lists,
   the page (`settingsListEntry.Shown`; it sorts by the bare word) and records show 0 as `*word*`; the group's notice and the warn

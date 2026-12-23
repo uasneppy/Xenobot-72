@@ -83,6 +83,7 @@ func TestBlacklistWatcherWholeWords(t *testing.T) {
 		{name: "a phrase's words alone", command: `"заробіток без вкладень"`, text: "заробіток є, вкладень нема"},
 		{name: "the first entry that really matches", command: "бот робота", text: "субота, роботи і робота", want: "робота"},
 		{name: "a sign needs no boundary", command: "$$$", text: "легкі$$$гроші", want: "$$$"},
+		{name: "a phrase over two lines", command: "\"заробіток\nбез вкладень\"", text: "чай без цукру"},
 		{name: "an old word", old: "бот", text: "У суботу", want: "бот"},
 		{name: "an old word beside a new one", old: "бот", command: "субот*", text: "робота", want: "бот"},
 	}

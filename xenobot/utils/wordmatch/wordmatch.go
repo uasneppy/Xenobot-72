@@ -59,8 +59,9 @@ func closersOf(text string) (closers string, size int) {
 }
 
 // Split cuts a typed text into entries, each as typed: words between white space, and phrases in quotes,
-// with the stars that stand right before or after the quotes. A quote that is not closed on its own line
-// holds the rest of that line, so a forgotten quote never blocks the phrase's single words.
+// with the stars that stand right before or after the quotes. A phrase may go over several lines. A quote
+// that is never closed holds the rest of its line, so a forgotten quote never blocks the phrase's single
+// words.
 func Split(text string) []string {
 	var tokens []string
 	for {
@@ -75,23 +76,42 @@ func Split(text string) []string {
 }
 
 func tokenEnd(text string) int {
-	line, _, _ := strings.Cut(text, "\n")
-	body := len(line) - len(strings.TrimLeft(line, "*"))
-	closers, size := closersOf(line[body:])
+	body := len(text) - len(strings.TrimLeft(text, "*"))
+	closers, size := closersOf(text[body:])
 	if closers == "" {
 		if space := strings.IndexFunc(text, unicode.IsSpace); space >= 0 {
 			return space
 		}
 		return len(text)
 	}
+	opener := text[body : body+size]
 	body += size
-	closing := strings.IndexAny(line[body:], closers)
+	line, _, _ := strings.Cut(text[body:], "\n")
+	closing := strings.IndexAny(line, closers)
 	if closing < 0 {
-		return len(strings.TrimRightFunc(line, unicode.IsSpace))
+		closing = laterClosing(text[body:], opener, closers)
 	}
-	_, size = utf8.DecodeRuneInString(line[body+closing:])
+	if closing < 0 {
+		return body + len(strings.TrimRightFunc(line, unicode.IsSpace))
+	}
+	_, size = utf8.DecodeRuneInString(text[body+closing:])
 	end := body + closing + size
-	return len(line) - len(strings.TrimLeft(line[end:], "*"))
+	return len(text) - len(strings.TrimLeft(text[end:], "*"))
+}
+
+// laterClosing is where a phrase that is not closed on its first line is closed on a later one, -1 for
+// nowhere: the next quote of its pair must close and not open, and a quote after white space opens.
+func laterClosing(text, opener, closers string) int {
+	next := strings.IndexAny(text, opener+closers)
+	if next < 0 {
+		return -1
+	}
+	quote, _ := utf8.DecodeRuneInString(text[next:])
+	before, _ := utf8.DecodeLastRuneInString(text[:next])
+	if !strings.ContainsRune(closers, quote) || unicode.IsSpace(before) {
+		return -1
+	}
+	return next
 }
 
 // Parse reads one typed entry. Word is empty when nothing but stars and quotes was typed.
