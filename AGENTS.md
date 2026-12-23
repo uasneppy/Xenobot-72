@@ -4941,9 +4941,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `QuotedExternal` from the view, sent as `message.quoted_external` and only then adding its instruction sentence. `/filter` keeps `buildModerationMatchText`. A request for a message with none of these
   stays byte for byte (`TestAISpamJudgesQuotesAndPolls`). The `url` lock and the newcomer rules share `moderationHasLink`; `previews` keeps text and
   caption links alone. A new content field of `gotgbot.Message` must be sorted in `TestModerationSortsEveryMessageField`. The TypeSafe request, questions, parser and
-  retry live in the leaf `xenobot/utils/jev` (standard library only, no logging, no error holds the key or URL), shared
-  with `scripts/aieval`, which imports only leaf packages of the repository; the model is `AISPAM_MODEL`
-  (`TestAISpamJevRequestBytes` pins the default request).
+  retry live in the leaf `xenobot/utils/jev` (standard library only, no logging, no error holds the key or URL), and so do the
+  assembly of what is sent from plain values (`jev.StateOf`: cut lengths, rules without HTML; `TestStateOf`), the two delete bars
+  (`jev.DeleteBar`) and `jev.TextLanguage`. `scripts/aieval`, which imports only leaf packages of the repository, calls the same
+  functions: change them there, never beside them; the model is `AISPAM_MODEL` (`TestAISpamJevRequestBytes` pins the default request).
 - `scripts/livetest` is the owner's hand-run test of join request queries, member tags and ephemeral messages on a throwaway bot and group (P54-01): it imports nothing else of the repository, takes `LIVETEST_TOKEN` only, refuses the bot of `BOT_TOKEN` and acts only in its `-group`.
 - `/lock` and `/unlock` (raw handlers, `lockCommandAuthorized`) decide authority in the connected chat (the group, or the
   connected group in the bot's private chat): an anonymous admin is an admin while the chat's AnonAdmin mode is on and

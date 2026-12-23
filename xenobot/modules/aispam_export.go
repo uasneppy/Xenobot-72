@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"regexp"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -41,47 +39,9 @@ type spamExportLine struct {
 	Language string `json:"language"`
 }
 
-const (
-	// The letters only one of the two languages has.
-	ukrainianLetters = "іїєґ"
-	russianLetters   = "ыэъё"
-)
-
-// spamNoWords is what of a kept text says nothing about its language: links, @names and what
-// spamScrub left in their place.
-var spamNoWords = regexp.MustCompile(jev.URLPattern.String() + `|tg://\S*|@\S+|\[number\]`)
-
-// spamLanguage is the language code of a kept text, decided from its letters: text in Cyrillic with
-// letters only Ukrainian or only Russian has is that; text in Latin letters is English when the
-// filter said so. Anything else is in the group's language if that uses the text's alphabet, and
-// "other" if not or if the group has none.
+// spamLanguage is the language code of a kept text (jev.TextLanguage, which scripts/aieval shares).
 func spamLanguage(text string, english bool, group string) string {
-	var cyrillic, latin, uk, ru int
-	for _, r := range strings.ToLower(spamNoWords.ReplaceAllString(text, " ")) {
-		switch {
-		case unicode.Is(unicode.Cyrillic, r):
-			cyrillic++
-			if strings.ContainsRune(ukrainianLetters, r) {
-				uk++
-			} else if strings.ContainsRune(russianLetters, r) {
-				ru++
-			}
-		case unicode.Is(unicode.Latin, r):
-			latin++
-		}
-	}
-	groupCyrillic := group == "uk" || group == "ru"
-	switch {
-	case cyrillic > latin && uk > ru:
-		return "uk"
-	case cyrillic > latin && ru > uk:
-		return "ru"
-	case latin > cyrillic && english:
-		return "en"
-	case group == "", cyrillic > latin && !groupCyrillic, latin > cyrillic && (groupCyrillic || group == "hi"):
-		return "other"
-	}
-	return group
+	return jev.TextLanguage(text, english, group)
 }
 
 // spamExportOf is the line of one kept text of a group that speaks group; false for one with no
@@ -95,7 +55,7 @@ func spamExportOf(e modevidence.Evidence, group string) (spamExportLine, bool) {
 	if strings.TrimSpace(text) == "" || label == "" {
 		return spamExportLine{}, false
 	}
-	return spamExportLine{Text: text, Label: label, Language: spamLanguage(text, e.Language == aispamLanguageEnglish, group)}, true
+	return spamExportLine{Text: text, Label: label, Language: spamLanguage(text, e.Language == jev.LanguageEnglish, group)}, true
 }
 
 // spamExportFile reads the labelled texts in batches into at most spamExportMaxBytes of whole lines.
