@@ -300,7 +300,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `-1` users tracker (records real users only: no `sender_chat`, no non-positive ID, no Telegram service account, `trackableUser`) · `0` commands/help/greetings (Phase 47 adds `/features`, `/birthday` and the `bdy|v1` button here, all registered by `LoadPresence`) and `LoadPresence`'s `handlers.NewReaction(reaction.All, presenceModule.handleReaction)` (since Phase 39 its `presenceDispatchReaction` also routes the reaction commands of `showsUpCommands`: 🤓 translate, 🫡 remind and 🏆 highlight; see the `Presence` bullet) plus `handlers.NewPoll(poll.All, chatModule.handlePollUpdate)` (non-message updates; neither contends with message handlers and `CommandDeletionProcessor` returns immediately when `ctx.Message == nil`; `"message_reaction"` and `"poll"` are subscribed in `config.AppConfig.AllowedUpdates`, rolling deploys must terminate all v1.2 replicas before final `getWebhookInfo` verification, and `"message_reaction_count"` must never be added) · `1` settings typed-reply door (private messages only;
   `ext.ContinueGroups` for anyone with no wait and no marker, consumes and ends the update otherwise) · `2` raid AI candidate watcher (hands a new member's suspicious
   item to the raid AI pool, never ends an update) · `3` aispam · `4` antiflood · `5`/`6` locks · `7` blacklists, then the newcomer rules (`newcomerWatcher`) and the repeat rule (`repeatWatcher`), same group ·
-  `8` reports+reactions (the `@admin` watcher, `reportWatch`, returns `nil` after reporting so groups 9 to 12 still run; `checkReactions` in `reactions.go` gates with `presenceMessageAllowed` + lazy `presenceIsLockedDown` and sets `ctx.Data[presenceStaticReactedKey] = true` on a static or cat-sticker reaction) · `9` filters · `10` pins · `11` log-channel (including `captureSetArchiveForward` for `/setarchive` forwards) · `12` late raid flood counter (slash-prefixed texts only; keep it
+  `8` reports+reactions (the `@admin` watcher, `reportWatch`, returns `nil` after reporting so groups 9 to 12 still run; `checkReactions` in `reactions.go` gates with `presenceMessageAllowed` + lazy `presenceHushed` and sets `ctx.Data[presenceStaticReactedKey] = true` on a static or cat-sticker reaction) · `9` filters · `10` pins · `11` log-channel (including `captureSetArchiveForward` for `/setarchive` forwards) · `12` late raid flood counter (slash-prefixed texts only; keep it
   after every group that can end a slash text) · `13` conversation watcher (the Chat module, the only handler of the group; handles no command,
   ignores slash texts and ends no update, which is why it may come after group 12; handles `@mention`/reply addressing and
   opt-in vocative prefix addressing via `chatprompt.ParseVocativePrefix` mutually exclusively with `chatReactWatch`, which
@@ -644,7 +644,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - The `Chat` module (priority 245, `chat.go`, Phase 20) registers the conversation watcher alone at handler group `13`
   (`chatWatchGroup`, `chat_watch.go`) with `handlers.NewMessage(message.All, ...)` and no setter (new messages of real users only).
   Its result is a named value preset to `ext.ContinueGroups` with `defer error_handling.RecoverFromPanic`, so it ends no update.
-  It never converses in a private chat (the chat type is its first check, before any I/O) and never calls a provider or sends:
+  It never converses in a private chat (the chat type is its first check, before any I/O), never calls a provider and sends nothing but
+  the answer to an addressed fixed phrase (`chatPhraseWatch`, see "Remember, quiet" below):
   it hands one `chatJob` to the intake (`chat_intake.go`, below) and that to the pool (`chat_run.go`). Its order, cheapest first, with no I/O before the message is known to be
   addressed: the chat is a group or supergroup; not a slash text (`raidFloodIsSlashText`); the sender's shape
   (`raidFloodSenderCounts`: no `sender_chat`, automatic forward, service ID or the bot) and not a bot, so anonymous admins and
@@ -764,6 +765,18 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   The lorebook scan and the repetition guard still read the transcript. `settings_pc_notice`, `settings_chat_data_notice` and
   `chat_help_msg` tell people about the 40 messages: change them with `chatTimelineLimit`. Tests: `TestChatTimeline*`,
   `TestChatLogKeepsRepliesAndForwards`, `TestChimeTimeline`, `TestConversationLines*`.
+- Remember, quiet and thumbs-down (phases 57-60, 2026-12-23). What a member asks for in fixed words is done by code, never by a model:
+  `chatPhraseWatch` (`chat_phrase.go`, called in `chatWatch` before `chatBurstJoin`) reads the word lists of all 8 languages at the start of
+  a message (after polite words) that mentions the bot, replies to one of its lines (a greeting included), belongs to an open burst or
+  begins with its name; a question and a forward are ordinary talk. `/remember` and "remember ..." (`chat_remember.go`) save the sender's own words as a pinned note
+  (`chatNotePin`) through `chatMemoryAcceptNotes`; every refusal has its own `remember_` text (`TestChatPhraseOf`, `TestChatRemember*`).
+  `/quiet [duration|off]` (`chat_quiet.go`, a live administrator, 1 minute to 7 days, default 12 hours) and an admin's "be quiet" store the
+  end in `xenobot:presence:{<chat>}:quiet`; the key outlives it by 4 days, so a follow-up that waited is not dropped as overdue
+  (`checkOverdue`). A lane that starts by itself asks `presenceHushed` (quiet or lockdown, unreadable is yes) before it starts and
+  `chatIsQuiet` right before it speaks; questions to the bot, commands and reaction commands never ask it (`TestQuiet*`). A line the
+  companion says in its own voice is kept by `chatRememberLine` (`xenobot:chat:{<chat>}:line:<msg>`, 24 h: whom it answered, chime-in or
+  not), and a 👎 of that person or a live administrator deletes it (`presenceRetractLine`); a new lane that speaks calls it. Briefs,
+  verdicts, polls, translations, what `/remember` and `/quiet` answer and moderation notices never do (`TestThumbsDown*`).
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via
@@ -893,7 +906,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     provider through `chatConverse` (lane `memory`, `chatprompt.MemoryMaxTokens` 1500) and takes a strict `{"notes":[...]}` object
     (`ParseMemoryJSON`: one key, at most 12 strings, a note over 200 runes dropped, anything else is no answer) as the member's
     complete new list, written by `membermem.ReplaceIf`, a compare-and-swap in one transaction with the row locked that writes only while the stored list is still the one the run read (an empty list deletes the row), so a `/forgetme` or any other change that lands while the provider is thinking is never undone by the run (`TestChatMemoryForgetDuringWriter`, `TestMemberMemoryReplaceIf`; a discarded write counts as shed). `chatMemoryAcceptNotes` then
-    drops, never edits, a note with a link, an `@handle`, angle brackets or seven digits. The code-owned instruction keeps only stable
+    drops, never edits, a note with a link, an `@handle`, angle brackets or seven digits, and `chatMemoryKeepPinned` puts the notes the
+    member asked for (`/remember`, `chatNotePin`) back unchanged. The code-owned instruction keeps only stable
     facts the member volunteered about themselves and never health, religion, politics, sexuality, ethnicity, money, a precise
     location, an address, contact details, other people or an instruction for the bot.
   - **P36-04 (cost and failure):** one writer call per member per 15 minutes (`SET NX` on `xenobot:chat:{<chat>}:mem:cd:<user>`) and
@@ -1993,7 +2007,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   reaction possible", so the AI lane sheds before its budget and the provider, Emoji Consensus claims nothing, the cat-sticker roll does
   nothing and `/inspect` posts its verdict with no reaction, with no `getChat` and no refused set until the entry expires. Setting reactions uses `IsBig: false` on a
   dedicated `presenceReactionPacer` (never `chatPacer`, never tripping `chatBreakers` on Telegram `400`s); clearing a reaction on `👎`
-  retraction MUST send explicit non-nil `[]gotgbot.ReactionType{}` (`"reaction":[]` on the wire). `👎` retraction checks `bot_react` in
+  retraction MUST send explicit non-nil `[]gotgbot.ReactionType{}` (`"reaction":[]` on the wire). `👎` retraction of a reaction checks `bot_react` in
   Redis before any Telegram call, authorizes the message author, a live group admin, or an anonymous group admin (`mru.User == nil &&
   mru.ActorChat.Id == mru.Chat.Id`), clears silently, and extends the user cooldown; Emoji Consensus counts real non-anonymous members
   only (`mru.User != nil`), excludes hostile emojis, and never runs in Staff Groups, private chats, or channels. At a threshold crossing
@@ -2031,7 +2045,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   With a restricted audience `chatReactWatch` asks `chatAudienceAllows` after the Redis gate passed (so unaddressed chatter that
   loses the roll costs no `getChatMember`) and a refused member gives the cooldowns back.
   `chatPresenceQueue` (2 workers, cap 32, launched in `chatEnsureWorkers()`) runs under `StopChat` (`chatJobs`, `chatDraining`,
-  `chatContext()`), checks lazy fail-closed `presenceIsLockedDown`, inspects `chatBreaker(provider).isPaused` read-only with strictly
+  `chatContext()`), checks lazy fail-closed `presenceHushed`, inspects `chatBreaker(provider).isPaused` read-only with strictly
   non-tripping silent error shedding (never calling `chatRecordFailure`), filters against `presenceAllowedPalette` (skipping custom-only
   chats before downloads or LLM calls), assembles bounded same-thread `chatLogRecentThread` (5 entries, a 50-entry scan) + `ReplyTarget`/`Quote` + photo, sticker and GIF/video/round-video
   vision via `chat_media.go` (`chatExtractReactionMediaRef`: a photo, a sticker or the preview frame of a GIF, video, round video message or GIF/video file, or a voice message or audio file, never a PDF or text file; `ReactionUserWithMedia` adds the still-frame and audio notes; a job with a picture, no words and no image fetched is shed and gives its cooldowns back instead of reacting to the label, and so is one whose request the provider refused and only a retry without the picture or clip answered (`TextOnly`); a voice message is a candidate only in a group whose provider can hear it (`chatReactWatch` drops the clip once the provider is known, and a captionless one starts no job), with a caption it is judged on the words with the not-available note; `chatReactKindOf` still files GIFs, videos and voice messages under the text frequency, an open owner question; `TestChatReactMovingPictures`, `TestChatReactAudio`), and calls `xenobot/utils/chatprompt/reaction.go` (stdlib-only leaf, `ReactionMaxTokens = 1500`, compact prompt
@@ -2047,7 +2061,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `chat_presence_archived (chat_id, message_id)` (rolling-deploy safe empty-string/zero normalization in `xenobot/db/presence`).
   Cat-sticker micro-triggers (`tryCatStickerReaction` in group `8` `reactions.go`) run only when no static rule reacted on a message with
   `msg.Sticker` matching `catStickerEmojis`, require `CatStickerEnabled`, apply a 20% `catStickerRoll` + `xenobot:presence:{<chat>}:cat:cd`
-  (3 min) + lazy `presenceIsLockedDown`, intersect `["👀", "❤"]` with `presenceAllowedPalette`, call `presenceSetReaction(..., "cat")`
+  (3 min) + lazy `presenceHushed`, intersect `["👀", "❤"]` with `presenceAllowedPalette`, call `presenceSetReaction(..., "cat")`
   (zero AI calls), and set `ctx.Data[presenceStaticReactedKey] = true`.
   Highlights Archive (`presence_archive.go`, `presenceHandleArchive` called from group `0` `handleReaction`) registers `/setarchive`
   (`SetAllowChannel(true)`) and `/unsetarchive` via `helpers.NewBotCommand`, plus group-11 `captureSetArchiveForward`, and enables Presence
@@ -2690,7 +2704,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `presenceMessageAllowed`, checks text then caption (for `MatchCaption` rules), matches via pure Go Unicode word-boundary rune decoding
   (`matchStaticReactionKeyword` using `unicode.IsLetter`/`unicode.IsDigit`/`r == '_'`, no `regexp`), sorts matches deterministically by
   `(Keyword, ID)`, evaluates `ChancePct` + `xenobot:presence:{<chat>}:static:cd` (10 s) and `:static:r:<id>` Redis cooldowns outside
-  `xenobot:cache:`, checks lazy `presenceIsLockedDown`, calls `presenceSetReaction(..., "static")` (honoring `AvailableReactions` and
+  `xenobot:cache:`, checks lazy `presenceHushed`, calls `presenceSetReaction(..., "static")` (honoring `AvailableReactions` and
   24 h `bot_react` for `👎` retraction), and sets `ctx.Data[presenceStaticReactedKey] = true` to suppress group-13 AI reactions.
   `settings_reactions.go` (page `x`) preserves 2-token `"keyword emoji"` input and `TestLegacyReactionRequests` untouched while adding
   `xo` (options rule list), `xr` (rule detail), and `xs` (`wb`/`mc`/`ch`/`cd`, `settingsRightChangeInfo`).
@@ -4365,7 +4379,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   a group's. A note is plain text: `membermem.Clean` drops control, format and private-use characters and collapses white space.
   The table is never part of backup, export, import or reset (`TestChatMemoriesStayOutOfBackup`). Its Redis companions sit outside
   the cache prefix: `xenobot:chat:{<chat>}:mem:cd:<user>` (the writer's per-member cooldown) and `xenobot:chat:mem:b:u:<chat>:<user>:<hour>`,
-  `:c:<chat>:<hour>` and `:g:<hour>` (its hourly budgets), and `xenobot:chat:{<chat>}:forgot:<user>` (the forget marker: decimal unix seconds, the later of the server clock and the forget event's Telegram date; written before the deletes by `/forgetme` always and by a seen leave while the group's memories are on; it lives `chatFollowupHorizonDays` + `followupOverdueDays` + 2 days, 65 today, longer than any follow-up row can wait, and is never deleted early; without a Redis client it is not written, because no writer or worker runs without one).
+  `:c:<chat>:<hour>` and `:g:<hour>` (its hourly budgets), and `xenobot:chat:{<chat>}:forgot:<user>` (the forget marker: decimal unix seconds, the later of the server clock and the forget event's Telegram date; written before the deletes by `/forgetme` always and by a seen leave while the group's memories are on; it lives `chatForgetMarkerTTL`, 75 days today, longer than any follow-up row can wait, and is never deleted early; without a Redis client it is not written, because no writer or worker runs without one).
 - Chime-ins (Phase 37) add five columns to `chat_presence` (migration 20261204120000, each `ADD COLUMN IF NOT EXISTS`, `NOT NULL` with a
   zero default and its CHECK inline, no GORM `default:` tag, msgpack tags so an older cached value reads Off): `chime_mode` (`SMALLINT`,
   `chk_chat_presence_chime_mode` 0 to 3: Off, Rare, Sometimes, Often), `tone` (`SMALLINT`, `chk_chat_presence_tone` 0 to 3: Deadpan, Warm,
@@ -4491,7 +4505,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `CLEAR_CACHE_ON_STARTUP`): `xenobot:presence:{<chat>}:feat:cd` (the `/features` cooldown, 15 s), `:rit:birthday:<yyyymmdd>` (the birthday
   greeting's day claim, 36 h, beside the rituals' claims through `showsUpRitualClaimKey`), `xenobot:chat:{<chat>}:forgotb:<user>` (the birthday forget
   marker beside the conversation feature's `:forgot:<user>`, written by `/forgetme` and by a seen leave in a group with birthday greetings on, the unix
-  second of the forget, the same 65 day expiry, read only by the birthday greeting), `:ms:cnt` (the milestone count throttle, 60 s),
+  second of the forget, the same 75 day expiry, read only by the birthday greeting), `:ms:cnt` (the milestone count throttle, 60 s),
   `:act:seen:<user>` (the activity write throttle, 6 h) and `:wb:cd` (the group's welcome-back cooldown, 3 h). No key holds a name, a date or
   a message. Without Redis the greeting, the milestone check and the welcome-back start nothing and `/features` answers; the PostgreSQL claims
   hold across replicas either way.

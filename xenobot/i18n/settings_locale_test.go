@@ -1048,7 +1048,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_pr_consensus_line": {36, 48},
 	"settings_pr_threshold_line": {48, 60},
 	"settings_pr_retract_line":   {40, 52},
-	"settings_pr_hint":           {170, 220},
+	"settings_pr_hint":           {210, 230},
 	"settings_btn_pr_consensus":  {30, 34},
 	"settings_btn_pr_retract":    {28, 34},
 	"settings_btn_chat_presence": {24, 30},

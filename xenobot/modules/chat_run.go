@@ -451,6 +451,7 @@ func chatSayCanned(ctx context.Context, client *redis.Client, job chatJob, key s
 	if err := chatRememberOwn(client, job.chatID, sent.MessageId); err != nil {
 		log.WithFields(fields).Debugf("[Chat] the canned line %s could not be remembered", key)
 	}
+	chatRememberLine(client, job.chatID, sent, chatOwnLine{UserID: job.userID})
 }
 
 func chatLoadMediaForJob(ctx, root context.Context, client *redis.Client, job chatJob) (chatDownloadedMedia, bool) {
@@ -551,6 +552,10 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 }
 
 func chatHandleRunOutcome(ctx context.Context, client *redis.Client, job chatJob, outcome chatRunOutcome) bool {
+	if job.activeFloor && chatIsQuiet(job.chatID) {
+		// An admin asked for quiet while a line nobody addressed to the bot was on its way.
+		outcome = chatRunSilence
+	}
 	switch outcome {
 	case chatRunSend:
 		return true
@@ -646,6 +651,7 @@ func chatFinishSendAndRecord(ctx context.Context, client *redis.Client, job chat
 			chatResetActiveFloorBurst(ctx, job.chatID, job.threadID)
 		}
 	}
+	chatRememberLine(client, job.chatID, sent, chatOwnLine{UserID: job.userID})
 	log.WithFields(fields).Debugf("[Chat] answered (%d input, %d output tokens)", answer.InputTokens, answer.OutputTokens)
 	if memories {
 		chatMemoryOfferHook(job, text)

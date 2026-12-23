@@ -83,6 +83,7 @@ func (moduleStruct) rebootCommand(c *helpers.CommandContext) error {
 	if err := chatRecordBotTurn(client, chat.Id, threadID, chatHistoryEntry{Text: text, MessageID: sent.MessageId, At: time.Now().Unix()}); err != nil {
 		log.WithField("chat_id", chat.Id).Debugf("[Chat] the /reboot answer could not be recorded: %s", chatRedisErrClass(err))
 	}
+	chatRememberLine(client, chat.Id, sent, chatOwnLine{})
 	return ext.EndGroups
 }
 

@@ -152,6 +152,24 @@ func chimeTakeChatCooldown(ctx context.Context, client *redis.Client, chatID int
 	return ok
 }
 
+// chimeDoubleChatCooldownScript adds one cooldown (ARGV[1], milliseconds) to what is left of the chat's.
+var chimeDoubleChatCooldownScript = redis.NewScript(`
+redis.call('SET', KEYS[1], '1', 'PX', math.max(redis.call('PTTL', KEYS[1]), 0) + tonumber(ARGV[1]))
+return 1
+`)
+
+// chimeDoubleChatCooldown makes a chime-in that was taken back cost a second chat cooldown.
+func chimeDoubleChatCooldown(ctx context.Context, client *redis.Client, chatID int64, p chimeProfile) {
+	if p.chatCooldown <= 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	if err := chimeDoubleChatCooldownScript.Run(ctx, client, []string{presenceChimeChatCooldownKey(chatID)}, p.chatCooldown.Milliseconds()).Err(); err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Chime] chat cooldown could not be extended: %s", chatRedisErrClass(err))
+	}
+}
+
 // chimeCapReached reports whether the chat has had its day's allowance of chime-ins. A count that cannot
 // be read counts as reached: the bot stays quiet when it cannot tell.
 func chimeCapReached(ctx context.Context, client *redis.Client, chatID int64, p chimeProfile, day string) bool {

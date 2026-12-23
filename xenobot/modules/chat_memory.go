@@ -456,10 +456,11 @@ func chatForgetKey(chatID, userID int64) string {
 }
 
 // chatForgetMarkerTTL is how long a forget marker lives: longer than any follow-up row can wait for its
-// delivery (the horizon, the days a row stays askable after its event, and two days of margin), so the
-// follow-up worker still sees the marker when a row the forget could not delete comes due.
+// delivery (the horizon, the days a row stays askable after its event and after a quiet time that held it back,
+// and two days of margin), so the follow-up worker still sees the marker when a row the forget could not delete
+// comes due.
 func chatForgetMarkerTTL() time.Duration {
-	return time.Duration(chatFollowupHorizonDays+followupOverdueDays+2) * 24 * time.Hour
+	return time.Duration(chatFollowupHorizonDays+2*followupOverdueDays+chatQuietMaxDays+2) * 24 * time.Hour
 }
 
 // chatMarkForgotten records that the member was forgotten, at the later of now and at (the forget event's
@@ -580,13 +581,14 @@ func chatMemoryForgotten(ctx context.Context, client *redis.Client, task chatMem
 // task's source message (a /forgetme or a leave that landed between the check before the write and the
 // write), it deletes the member's notes and follow-ups of the group again, so nothing written from a message
 // sent before the forget survives. Only a marker it read deletes: a read error deletes nothing, because the
-// check before the write passed. It runs on a context a cancelled job cannot cut short.
-func chatMemoryUndoIfForgotten(ctx context.Context, client *redis.Client, task chatMemoryTask) {
+// check before the write passed. It runs on a context a cancelled job cannot cut short and reports whether it
+// deleted.
+func chatMemoryUndoIfForgotten(ctx context.Context, client *redis.Client, task chatMemoryTask) bool {
 	record, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatForgetTimeout)
 	defer cancel()
 	at, err := chatForgottenAt(record, client, task.chatID, task.userID)
 	if err != nil || at == 0 || at < task.sentAt {
-		return
+		return false
 	}
 	fields := log.Fields{"chat_id": task.chatID, "user_id": task.userID}
 	if _, err := membermem.Delete(record, task.chatID, task.userID); err != nil {
@@ -597,6 +599,7 @@ func chatMemoryUndoIfForgotten(ctx context.Context, client *redis.Client, task c
 	}
 	chatMemoryShedCount.Add(1)
 	log.WithFields(fields).Debug("[Chat] the member was forgotten during the update; what it wrote was deleted")
+	return true
 }
 
 // chatMemoryOfferHook is how chatProcessJob offers a finished exchange to the writer lane. It is set in
@@ -776,7 +779,7 @@ func chatMemoryProcessTask(task chatMemoryTask) {
 		log.WithFields(fields).Debug("[Chat] the memory update was not a notes object")
 		return
 	}
-	notes := chatMemoryAcceptNotes(parsed)
+	notes := chatMemoryKeepPinned(existing, chatMemoryAcceptNotes(parsed))
 	unchanged := slices.Equal(notes, existing)
 	if unchanged {
 		// An answer that confirms the stored notes still shows the member is active: keep them from ageing out.

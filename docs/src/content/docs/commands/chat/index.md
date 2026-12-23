@@ -18,6 +18,7 @@ In a group whose owner turned conversations on, I answer members who talk to me.
 - /forgetme — deletes your notes, follow-ups and reminders in this group; moderation history is kept.
 - /aiforget — removes the replied message from the log, transcript and topic summary and long-term recall (author or admin).
 - /memories — shows, in a private chat, the notes I keep about you and lets you delete them.
+- /remember `<fact>` — saves a fact about you to those notes.
 
 **Admin commands**
 - /reboot — breaks my reply loop: in this topic I forget what I said.
@@ -33,7 +34,7 @@ With the message log and chime-ins on in /settings (Presence, Personality, Speak
 I answer a message that mentions me, a reply to one of my conversation replies, and /ask; several messages in a row get one answer. I start no conversation, except a chime-in the admins allowed, and I never talk in a private chat. Only the group's owner can turn conversations on, in /settings in private.
 What goes to the AI provider the owner chose: for a conversation, the message (with attached photo/sticker/file, GIF/video preview frame, or audio on Google), the message it replies to and the group's recent conversation with me; for a brief or a verdict, the stretch of messages. Always members' first names, the group's title and language, and the date. No IDs and no usernames.
 A verdict is an AI opinion and decides nothing: no one is warned, muted or banned because of a score.
-If the group's owner turns memories on in /settings, I keep up to 12 short notes per member, only in that group, from what a member tells me about themselves when talking to me or after one of my chime-ins; the admins may also let me note what members say in the room (in /settings). I use notes only when I answer that member. Notes are never used in briefs, verdicts or reactions, and no one else can read them. They go to the AI provider the owner chose, with no IDs and no usernames. /memories shows yours in a private chat; /forgetme deletes them; turning memories or conversations off wipes everyone's.
+If the group's owner turns memories on in /settings, I keep up to 12 short notes per member, only in that group, from what a member tells me about themselves when talking to me or after one of my chime-ins; the admins may also let me note what members say in the room (in /settings). I use notes only when I answer that member. Notes are never used in briefs, verdicts or reactions, and no one else can read them. They go to the AI provider the owner chose, with no IDs and no usernames. Turning memories or conversations off wipes everyone's notes.
 The owner can see the group's AI calls and tokens (counts kept 90 days): /settings → Conversations → Access & trust → Usage.
 
 **Example**
@@ -49,6 +50,7 @@ The owner can see the group's AI calls and tokens (counts kept 90 days): /settin
 | `/inspect` | No description available | ✅ |
 | `/judge` | No description available | ✅ |
 | `/referendum` | No description available | ✅ |
+| `/remember` | No description available | ✅ |
 | `/unrolllong` | No description available | ✅ |
 | `/unrollshort` | No description available | ✅ |
 

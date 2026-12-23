@@ -218,6 +218,13 @@ func chatBurstJoinMessage(b *gotgbot.Bot, msg *gotgbot.Message, key chatBurstKey
 	return true
 }
 
+// chatBurstIsOpen reports whether the bot is listening to the member in the topic.
+func chatBurstIsOpen(key chatBurstKey) bool {
+	chatIntake.mu.Lock()
+	defer chatIntake.mu.Unlock()
+	return chatIntake.bursts[key] != nil
+}
+
 // chatNamesBot reports whether the message calls the bot by a name, where the group's admins let it answer to one.
 func chatNamesBot(b *gotgbot.Bot, msg *gotgbot.Message) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), chatWatchTimeout)

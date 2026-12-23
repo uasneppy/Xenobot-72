@@ -18,10 +18,12 @@ I react alongside group members, respond to cat stickers, and archive standout m
 - /unsetarchive — removes the highlights archive destination and turns archiving off.
 - /setritual — binds daily rituals and the weekly digest to the current forum topic (or General chat).
 - /unsetritual — clears the ritual topic binding back to General chat.
+- /quiet `6h` — for that long I start nothing by myself (no chime-ins, reactions, daily lines or birthday greetings). From 1 minute to 7 days, 12 hours with no time; /quiet `off` ends it. Telling me “be quiet” works too.
 
 **Notes**
 Emoji consensus, 👎 retraction, cat stickers, AI emoji reactions, highlights archive, and room and catch-up settings (ambient room context, 60s active floor, name addressing, and silent ✍ PM briefs) live in /settings in a private chat with me. To link a channel or another supergroup as the archive, send /setarchive there and forward that post into the group; or run /setarchive directly inside a forum topic.
 On Speaking up and the Gestures page of /settings, admins can enable image chime-ins, mood-tagged stickers/GIFs (and chime media drops), reaction commands (🤓 translate, 🫡 private morning reminder, 🏆 admin archive), configurable morning/night rituals, and the Weekly Facility Digest. AI features need Conversations enabled by the owner.
+If I said something out of place, the person I answered or an admin puts 👎 on it: I delete the line and no longer go by it. Briefs, verdicts, polls and moderation notices stay.
 With Group slang on (Remembers page), I suggest words the group uses in its own way; none is used until an admin adds it on the Lorebook page.
 
 ## Available Commands
@@ -30,6 +32,7 @@ With Group slang on (Remembers page), I suggest words the group uses in its own 
 |---------|-------------|-------------|
 | `/birthday` | No description available | ✅ |
 | `/features` | No description available | ✅ |
+| `/quiet` | No description available | ✅ |
 | `/setarchive` | No description available | ❌ |
 | `/setritual` | No description available | ❌ |
 | `/unsetarchive` | No description available | ❌ |
@@ -42,7 +45,7 @@ With Group slang on (Remembers page), I suggest words the group uses in its own 
 ```text
 /birthday
 /features
-/setarchive
+/quiet
 ```
 
 For detailed command usage, refer to the commands table above.

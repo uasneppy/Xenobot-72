@@ -10,10 +10,10 @@ import (
 	"unicode/utf8"
 )
 
-// communityKeyPrefixes are the key families of Phase 47 (the /features card, birthdays, milestones and welcome-backs)
-// and the bot's own alarms (phases 57-60), all outside the settings menu; the settings_ keys have their rows in
+// communityKeyPrefixes are the key families of Phase 47 (the /features card, birthdays, milestones and welcome-backs),
+// the bot's own alarms and the answers to /remember and /quiet (phases 57-60), all outside the settings menu; the settings_ keys have their rows in
 // settingsLocaleLimits.
-var communityKeyPrefixes = []string{"features_", "birthday_", "milestone_", "welcomeback_", "bot_alarm_"}
+var communityKeyPrefixes = []string{"features_", "birthday_", "milestone_", "welcomeback_", "bot_alarm_", "remember_", "quiet_"}
 
 // communityLimit is the length ceiling of one key in code points as written, placeholders included: English against
 // max, every other language against other.
@@ -23,7 +23,7 @@ type communityLimit struct {
 }
 
 // communityLocaleLimits has one row per community key. The test fails when it does not cover exactly those keys of
-// every locale file, so a plan that adds a birthday_, milestone_, welcomeback_ or bot_alarm_ key adds its row here.
+// every locale file, so a plan that adds a key of these families adds its row here.
 var communityLocaleLimits = map[string]communityLimit{
 	// The /features card: a bold title, one short line per feature, a hint and three neutral answers.
 	"features_title":            {40, 52},
@@ -112,12 +112,29 @@ var communityLocaleLimits = map[string]communityLimit{
 	"bot_alarm_aispam":           {240, 290},
 	"bot_alarm_feature_repeat":   {24, 30},
 	"bot_alarm_feature_lockdown": {24, 36},
+
+	// What /remember and an addressed "remember ..." answer: saved, or why not.
+	"remember_saved":    {110, 140},
+	"remember_off":      {110, 140},
+	"remember_refused":  {130, 160},
+	"remember_too_long": {110, 140},
+	"remember_full":     {110, 140},
+	"remember_failed":   {110, 140},
+	"remember_usage":    {110, 140},
+
+	// What /quiet and an admin's addressed "be quiet" answer.
+	"quiet_on":     {180, 220},
+	"quiet_off":    {110, 140},
+	"quiet_usage":  {160, 200},
+	"quiet_failed": {110, 140},
 }
 
 // communityPlainKeys are the community keys sent with no parse mode: they may hold no tag and no entity. None of the
 // features_ keys is plain (the card is sent in HTML and its title is bold); a button label, an alert and a month name are.
 var communityPlainKeys = []string{
 	"birthday_btn_remove", "birthday_not_yours",
+	"remember_saved", "remember_off", "remember_refused", "remember_too_long", "remember_full", "remember_failed", "remember_usage",
+	"quiet_on", "quiet_off", "quiet_usage", "quiet_failed",
 	"birthday_month_1", "birthday_month_2", "birthday_month_3", "birthday_month_4", "birthday_month_5", "birthday_month_6",
 	"birthday_month_7", "birthday_month_8", "birthday_month_9", "birthday_month_10", "birthday_month_11", "birthday_month_12",
 }
