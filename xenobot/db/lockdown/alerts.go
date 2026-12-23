@@ -467,7 +467,7 @@ func ListRemindableFresh(afterID uint, limit int) ([]models.ChatLockdown, error)
 	return rows, nil
 }
 
-// AlertDestKinds reads the distinct destinations ("log" and "staff", sorted) the alert
+// AlertDestKinds reads the distinct destinations ("group", "log" and "staff", sorted) the alert
 // of a lockdown was planned for, from its alert copies in any state. A reminder goes
 // only to these.
 func AlertDestKinds(lockdownID uint) ([]string, error) {
@@ -501,9 +501,21 @@ func ReminderPlanned(lockdownID uint, seq int) (bool, error) {
 // LatestReminder returns the highest sequence number and creation time among all reminder
 // copies of the lockdown, in any state. When no reminder exists yet, it returns (0, zero, nil).
 func LatestReminder(lockdownID uint) (int, time.Time, error) {
+	return latestCopy(lockdownID, models.AlertKindReminder)
+}
+
+// LatestAlertAt returns when the newest alert copy of the lockdown was planned, in any state: the
+// moment the alert was decided, or later for a destination that appeared during the lockdown
+// (PlanLateAlerts). The zero time means there is none.
+func LatestAlertAt(lockdownID uint) (time.Time, error) {
+	_, at, err := latestCopy(lockdownID, models.AlertKindAlert)
+	return at, err
+}
+
+func latestCopy(lockdownID uint, kind string) (int, time.Time, error) {
 	var row models.ChatLockdownAlert
 	err := db.DB.Select("seq, created_at").
-		Where("lockdown_id = ? AND kind = ?", lockdownID, models.AlertKindReminder).
+		Where("lockdown_id = ? AND kind = ?", lockdownID, kind).
 		Order("seq DESC, created_at DESC").
 		Limit(1).
 		Take(&row).Error
@@ -511,8 +523,8 @@ func LatestReminder(lockdownID uint) (int, time.Time, error) {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return 0, time.Time{}, nil
 		}
-		log.Errorf("[Lockdown] LatestReminder: %v", err)
-		return 0, time.Time{}, xenoerrors.Wrapf(err, "read the latest reminder of lockdown %d", lockdownID)
+		log.Errorf("[Lockdown] latest %s: %v", kind, err)
+		return 0, time.Time{}, xenoerrors.Wrapf(err, "read the latest %s of lockdown %d", kind, lockdownID)
 	}
 	return row.Seq, row.CreatedAt, nil
 }
@@ -524,6 +536,17 @@ func LatestReminder(lockdownID uint) (int, time.Time, error) {
 // once per destination. The slot's kind and seq are set here (kind reminder, seq as
 // given). Nothing is inserted unless the lockdown is still active.
 func PlanReminderSlots(lockdownID uint, seq int, slots []models.ChatLockdownAlert) (int64, error) {
+	return planCopies(lockdownID, models.AlertKindReminder, seq, slots)
+}
+
+// PlanLateAlerts creates the pending alert copy of each destination that appeared after the
+// lockdown's alert was decided, with the same transaction and the same once-per-destination key
+// as PlanReminderSlots, and returns how many rows it inserted.
+func PlanLateAlerts(lockdownID uint, slots []models.ChatLockdownAlert) (int64, error) {
+	return planCopies(lockdownID, models.AlertKindAlert, 0, slots)
+}
+
+func planCopies(lockdownID uint, kind string, seq int, slots []models.ChatLockdownAlert) (int64, error) {
 	var inserted int64
 	err := db.DB.Transaction(func(tx *gorm.DB) error {
 		inserted = 0
@@ -541,7 +564,7 @@ func PlanReminderSlots(lockdownID uint, seq int, slots []models.ChatLockdownAler
 			slot := slots[i]
 			slot.ID = 0
 			slot.LockdownID = lockdownID
-			slot.Kind = models.AlertKindReminder
+			slot.Kind = kind
 			slot.Seq = seq
 			slot.State = models.AlertStatePending
 			slot.ButtonsLive = true
@@ -557,8 +580,8 @@ func PlanReminderSlots(lockdownID uint, seq int, slots []models.ChatLockdownAler
 		return nil
 	})
 	if err != nil {
-		log.Errorf("[Lockdown] PlanReminderSlots: %v", err)
-		return 0, xenoerrors.Wrapf(err, "plan reminder %d of lockdown %d", seq, lockdownID)
+		log.Errorf("[Lockdown] plan %s %d: %v", kind, seq, err)
+		return 0, xenoerrors.Wrapf(err, "plan %s %d of lockdown %d", kind, seq, lockdownID)
 	}
 	return inserted, nil
 }

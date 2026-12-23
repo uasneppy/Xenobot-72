@@ -396,8 +396,8 @@ func postLockdownLiftReplyEvent(
 }
 
 // postLockdownLiftEvent posts the public notice of a lift a button recorded (EVT-08): the alert's Lift
-// Confirm and a private settings menu's Lift Yes through lockdownAnnounceLift (withDefault true), and a
-// settings menu opened in the group (withDefault false, D-22). The message is the group's stored locklift
+// Confirm and a private settings menu's Lift Yes through lockdownAnnounceLift (withDefault true), and an
+// alert card or a settings menu in the group itself (withDefault false, D-22). The message is the group's stored locklift
 // message, or the default when none is stored. It is a new message in the locked group (the chat, its ID and
 // stored title, comes from the lockdown row, never from the chat the button sat in, so it never names the
 // Staff Group), in the group's language, with no reply and no topic (D-18), never queued for deletion (D-08).
@@ -405,7 +405,7 @@ func postLockdownLiftReplyEvent(
 // the lift's facts. Silent posts nothing; the lift, the worker and the tally happen either way (D-20).
 //
 // With withDefault the default is today's paced notice (lockdownPostLiftNotice). Without it the default sends
-// nothing, by design: a menu opened in the group already says the lift in its redraw, in that same chat, so
+// nothing, by design: a menu or a card in the group already says the lift in its redraw, in that same chat, so
 // only a stored custom message is posted there, and nothing stored, Silent, a read error or a refused custom
 // message post nothing (the engine's generic log line still says the default was sent; that default is empty).
 //

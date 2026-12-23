@@ -391,7 +391,7 @@ func timedGoldenCases() []timedGoldenCase {
 		{name: "floodmode_no_argument", kind: manual, run: cmd(setFloodMode, "/setfloodmode"),
 			sends: 1, golden: goldenTimedFloodModeNoArgument, state: []string{"antiflood=none"}},
 		{name: "floodmode_mute", kind: manual, run: cmd(setFloodMode, "/setfloodmode mute"),
-			sends: 1, golden: goldenTimedFloodModeMute, state: []string{"antiflood=none"}},
+			sends: 1, golden: goldenTimedFloodModeMute, state: []string{"antiflood=5/mute/false"}},
 		{name: "floodmode_ban_upper", kind: manual, run: cmd(setFloodMode, "/setfloodmode BAN"),
 			sends: 1, golden: goldenTimedFloodModeBan, state: []string{"antiflood=5/ban/false"}},
 		{name: "floodmode_kick", kind: manual, run: cmd(setFloodMode, "/setfloodmode kick"),

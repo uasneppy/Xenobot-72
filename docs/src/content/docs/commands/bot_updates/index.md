@@ -24,6 +24,18 @@ This handler runs at **group -1** (before all other handlers) to ensure the bot 
 
 When a chat member's admin status changes, this module automatically invalidates and reloads the admin cache for that chat. This ensures permission checks always use fresh data.
 
+### Lost Rights
+
+When somebody takes away the bot's admin role, its right to delete messages or its right to restrict members, the bot says so once and names what stops working, fully or in part. Only features that are switched on in that group are named: captcha, antiflood, blocked words, locks, the AI spam filter, the newcomer rules, repeated messages and the automatic lockdown. If none of them needs the right, nothing is sent. In a basic group (not a supergroup) only the admin role counts, because the bot cannot restrict anyone there.
+
+The message goes to the first place that takes it:
+
+1. the group's log channel, if the `automated` category is on;
+2. the group's owner, in private, if they have started the bot;
+3. the group itself.
+
+When the right is back, one line says so in the same way. A group linked to a Staff Group already gets a notice there about a lost admin role or restrict right, so only the right to delete messages is reported here. A bot that left or was removed sends nothing.
+
 ### Anonymous Admin Verification
 
 When an anonymous admin (GroupAnonymousBot) sends a command, the bot cannot directly identify the real user. This module provides a verification flow:

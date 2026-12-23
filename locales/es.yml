@@ -98,7 +98,10 @@ antiflood_help_msg:
   tu chat? ¡Con antiflood, eso ya no sucede!
 
 
-  Antiflood te permite tomar acción contra usuarios que envían más de x mensajes seguidos.
+  Antiflood te permite tomar acción contra usuarios que envían demasiados mensajes demasiado rápido.
+  Cuento los mensajes de una persona de dos formas: más del límite seguidos en un minuto,
+  o más del doble del límite en 20 segundos, escriba quien escriba entre medias. Un álbum cuenta como un mensaje.
+  La acción mute dura hasta que un admin la quite. Si activas antiflood sin elegir una acción, silencio durante 1 hora.
   Las acciones son: ban/kick/mute
 
 
@@ -106,8 +109,7 @@ antiflood_help_msg:
 
   × /flood: Obtener la configuración antiflood actual.
 
-  × /setflood `<número/off/no>`: Establecer el número de mensajes después del cual tomar acción
-  contra un usuario. Establecer en '0', 'off', o 'no' para deshabilitar.
+  × /setflood `<número/off/no>`: Establecer el límite de mensajes, de 3 a 100. Establecer en '0', 'off', o 'no' para deshabilitar.
 
   × /setfloodmode `<tipo de acción>`: Elegir qué acción tomar contra un usuario que ha estado
   haciendo flood. Opciones: ban/kick/mute
@@ -993,7 +995,7 @@ eventmsg_action_warn: "advertido"
 eventmsg_action_mute: "silenciado"
 eventmsg_action_kick: "expulsado"
 eventmsg_action_ban: "baneado"
-eventmsg_reason_flood: "enviar demasiados mensajes seguidos"
+eventmsg_reason_flood: "enviar demasiados mensajes en poco tiempo"
 eventmsg_action_delete: "eliminado"
 eventmsg_reason_captcha: "no completó el captcha a tiempo"
 eventmsg_reason_aispam: "el mensaje parecía spam"
@@ -1741,6 +1743,16 @@ connections_button_connect: "Conectar al chat"
 # Bot updates module strings
 bot_updates_convert_instruction: "Después de convertir este grupo en supergrupo, puedes añadirme de nuevo para usarme.\n"
 bot_updates_convert_howto: "Para convertir este grupo en un supergrupo, por favor sigue las instrucciones aquí:\n"
+bot_alarm_lost_admin: "⚠️ <b>Ya no soy admin en este grupo.</b>\nEsto deja de funcionar, del todo o en parte: {features}.\nHazme admin otra vez, con los permisos para borrar mensajes y restringir miembros."
+bot_alarm_lost_delete: "⚠️ <b>Ya no puedo borrar mensajes en este grupo.</b>\nEsto deja de funcionar, del todo o en parte: {features}.\nDevuélveme el permiso para borrar mensajes."
+bot_alarm_lost_restrict: "⚠️ <b>Ya no puedo restringir miembros en este grupo.</b>\nEsto deja de funcionar, del todo o en parte: {features}.\nDevuélveme el permiso para restringir miembros."
+bot_alarm_lost_both: "⚠️ <b>Ya no puedo borrar mensajes ni restringir miembros en este grupo.</b>\nEsto deja de funcionar, del todo o en parte: {features}.\nDevuélveme los dos permisos."
+bot_alarm_back_delete: "✅ Puedo borrar mensajes otra vez, así que lo que se había detenido sin ese permiso vuelve a funcionar."
+bot_alarm_back_restrict: "✅ Puedo restringir miembros otra vez, así que lo que se había detenido sin ese permiso vuelve a funcionar."
+bot_alarm_back_both: "✅ Puedo borrar mensajes y restringir miembros otra vez, así que lo que se había detenido vuelve a funcionar."
+bot_alarm_captcha: "⚠️ <b>El captcha no puede retener a los nuevos miembros de este grupo.</b>\nNo tengo permiso para restringir miembros, así que la gente entra sin resolverlo.\nHazme admin con ese permiso o desactiva el captcha: <code>/captcha off</code>."
+bot_alarm_feature_repeat: "Mensajes repetidos"
+bot_alarm_feature_lockdown: "Bloqueo automático del grupo"
 
 # Antiflood module strings
 antiflood_button_unban_admins: "Desbanear (Solo Administradores)"
@@ -2900,30 +2912,30 @@ staff_undo_card_presser_only: "Solo el miembro del staff que pulsó Deshacer pue
 lockdown_help_msg: |
   Un bloqueo detiene una raid en este grupo: todos menos los admins quedan silenciados hasta que un admin lo levante.
 
-  × <code>/lockdown [motivo]</code>: Bloquea este grupo al instante, sin paso de confirmación. Solo los admins pueden hablar, también los usuarios aprobados, y los miembros nuevos son expulsados hasta que se levante.
-  × <code>/unlockdown</code>: Levanta el bloqueo. Cada permiso vuelve exactamente a como estaba antes del bloqueo y las personas que expulsé son desbaneadas, salvo las cuentas baneadas para siempre con Banear a los recién llegados.
+  × <code>/lockdown [motivo]</code>: Bloquea este grupo al instante, sin confirmación. Solo los admins pueden hablar, también los usuarios aprobados, y los miembros nuevos son expulsados hasta que se levante.
+  × <code>/unlockdown</code>: Levanta el bloqueo. Cada permiso vuelve exactamente a como estaba y las personas que expulsé son desbaneadas, salvo las cuentas baneadas para siempre con Banear a los recién llegados.
   × <code>/lockdownstatus</code>: Muestra si este grupo está bloqueado, desde cuándo, por quién y por qué (cualquier admin).
   × <code>/autolockdown [joins|flood|ai] [N|on|off]</code>: Muestra o cambia los disparadores automáticos. Cualquier admin puede verlos; solo el creador del grupo o un admin que pueda restringir miembros puede cambiarlos. Un número de 3 a 500 fija el umbral y activa el disparador.
 
   Solo el creador del grupo, o un admin que pueda restringir miembros, puede usar estos comandos, y lo compruebo en el momento. Debo ser admin con ese permiso y el grupo debe ser un supergrupo.
-  Un bloqueo nunca termina solo. Dura hasta que un admin lo levante.
+  Un bloqueo nunca termina solo.
   Mis baneos a quienes se unen duran 330 días desde cada unión; luego terminan solos, las personas pueden volver y el resumen del levantamiento las cuenta.
   A los admins anónimos se les pide primero que confirmen quiénes son.
   Las solicitudes de unión se rechazan mientras el grupo está bloqueado; las personas pueden volver a pedirlo tras el levantamiento.
 
-  Cuando este grupo está bloqueado, publico una alerta en su Grupo de Staff (si está vinculado) y en su canal de registro (si la categoría de registro de admin está activada): lo que lo activó, cuántas personas entraron justo antes y desde entonces, hasta 10 de esas cuentas y el enlace de invitación que usaron la mayoría.
+  Cuando este grupo está bloqueado, publico una alerta en su Grupo de Staff (si está vinculado) y en su canal de registro (si la categoría de registro de admin está activada): lo que lo activó, cuántas personas entraron justo antes y desde entonces, hasta 10 de esas cuentas y el enlace de invitación que usaron la mayoría. Si no tiene ninguno de los dos, la alerta de un bloqueo automático sale en este mismo grupo, sin cuentas ni enlace.
 
-  También bloqueo este grupo por mi cuenta cuando empieza una raid: cuando 15 personas entran en 60 segundos (oleada de entradas), o cuando llegan 30 mensajes, fotos, GIF o stickers en 30 segundos, al menos el 60 % de ellos de al menos 3 miembros que entraron en las últimas 24 horas (avalancha). Son los valores por defecto, con ambos activados; <code>/autolockdown</code> muestra las cifras de este grupo. Nunca cuentan los admins, los usuarios aprobados ni los comandos que gestiono, así que aprobar a los recién llegados de confianza los deja fuera. Publico un aviso breve cuando bloqueo el grupo, y la alerta indica qué disparador se activó. Durante 10 minutos tras un levantamiento no vuelvo a bloquear solo. Si veo una raid pero no puedo bloquear (debo ser admin con ese permiso, en un supergrupo), aviso al Grupo de Staff y al canal de registro, como máximo una vez al día.
+  También bloqueo este grupo por mi cuenta cuando empieza una raid: cuando 15 personas entran en 60 segundos (oleada de entradas), o cuando llegan 30 mensajes, fotos, GIF o stickers en 30 segundos, al menos el 60 % de ellos de al menos 3 miembros que entraron en las últimas 24 horas (avalancha). Son los valores por defecto, con ambos activados; <code>/autolockdown</code> muestra las cifras de este grupo. Nunca cuentan los admins, los usuarios aprobados ni los comandos que gestiono. Publico un aviso breve cuando bloqueo el grupo, y la alerta indica qué disparador se activó. Durante 10 minutos tras un levantamiento no vuelvo a bloquear solo. Si veo una raid pero no puedo bloquear, aviso al Grupo de Staff y al canal de registro, o a este grupo si no tiene ninguno, como máximo una vez al día.
 
   Disparador IA: el texto sospechoso de miembros que entraron hace menos de 24 h lo revisa TypeSafe, y sus imágenes, GIF, stickers y miniaturas de vídeo, la IA (si está configurada). Con /aispam activo cuenta todo mensaje que borra, de cualquier miembro. 5 veredictos de spam de 3 cuentas en 120 s bloquean el grupo; uno solo nunca lo hace.
 
   🔓 Levantar bloqueo: levanta el bloqueo como <code>/unlockdown</code>. Mismos derechos que /unlockdown, comprobados en el momento; estar en el Grupo de Staff no basta.
 
-  🚫 Banear a los recién llegados: banea para siempre las cuentas de la oleada, así que no podrán volver a entrar, y no puedo deshacerlo. Quedan fuera los admins, los usuarios aprobados y las personas que un admin dejó entrar. Una pulsación posterior banea solo las cuentas nuevas. Mismos derechos que /unlockdown.
+  🚫 Banear a los recién llegados: banea para siempre las cuentas de la oleada, sin poder volver a entrar, y no puedo deshacerlo. Quedan fuera los admins, los usuarios aprobados y las personas que un admin dejó entrar. Una pulsación posterior banea solo las cuentas nuevas. Mismos derechos que /unlockdown.
 
-  ⛔ Revocar enlace: revoca el enlace de invitación que usó la raid, si lo creé yo; los enlaces de otros admins hay que revocarlos en Telegram. Solo el creador del grupo o un admin que pueda invitar usuarios. Una revocación por bloqueo; otros enlaces míos se revocan en los ajustes del grupo en Telegram.
+  ⛔ Revocar enlace: revoca el enlace de invitación que usó la raid, si lo creé yo; los enlaces de otros admins hay que revocarlos en Telegram. Solo el creador del grupo o un admin que pueda invitar usuarios. Una revocación por bloqueo; otros enlaces míos se revocan en los ajustes del grupo.
 
-  Solo quien pulsó un botón puede confirmarlo; púlsalos como tú mismo, no como admin anónimo ni como canal. Mientras el grupo siga bloqueado publico un recordatorio cada hora hasta que se levante.
+  Solo quien pulsó un botón puede confirmarlo; púlsalos como tú mismo, no como admin anónimo ni como canal. Mientras el grupo siga bloqueado publico un recordatorio cada hora (en este mismo grupo: tras una hora y luego cada 6 horas).
 lockdown_started: "🔒 Este grupo está en bloqueo. Solo los admins pueden hablar y quien se una será expulsado hasta que un admin use /unlockdown."
 lockdown_note_approved_muted: "Los usuarios aprobados también están silenciados."
 lockdown_started_by: "Bloqueado por {name}."
@@ -2995,6 +3007,7 @@ lockdown_alert_bot_mark: "bot"
 lockdown_alert_link_line: "Enlace de invitación usado: {link} ({count} entraron con él)"
 lockdown_alert_link_others: "+{count} enlaces más"
 lockdown_alert_link_foreign: "Este enlace lo creó otro administrador, así que no puedo revocarlo: revócalo en los enlaces de invitación del grupo en Telegram."
+lockdown_alert_group_hint: "Solo los admins que pueden restringir miembros pueden usar estos botones. Para recibir estas alertas fuera del grupo, vincula un canal de registro con /setlog y deja activada su categoría admin."
 lockdown_alert_btn_ban: "🚫 Banear a {count} recién llegados"
 lockdown_alert_btn_ban_any: "🚫 Banear a los recién llegados"
 lockdown_ban_ask: "¿Banear {count} cuentas que entraron en {group} durante la oleada? Se las banea para siempre y no podrán volver a entrar, y no puedo deshacerlo. Los administradores, los usuarios aprobados y las personas que un administrador dejó entrar quedan fuera."
@@ -3075,9 +3088,11 @@ settings_staff_pick_more: "Faltan {n} Grupos de Staff tuyos en la lista. Para vi
 settings_start_not_admin: "No eres admin de ese grupo, así que no puedo abrir sus ajustes."
 settings_start_invalid: "Ese enlace de ajustes no es válido. Envía /settings en tu grupo para obtener uno nuevo."
 settings_antiflood_action: "Acción: <b>{action}</b>"
+settings_antiflood_mute_endless: "Silencio hasta que un admin lo quite"
 settings_antiflood_action_note: "Esta acción no se puede fijar desde el menú. Elige uno de los botones de abajo para reemplazarla."
 settings_antiflood_delete: "Borrar mensajes de flood: {state}"
 settings_antiflood_limit: "Límite de mensajes: <b>{n}</b>"
+settings_antiflood_rule: "Actúo con más de {n} mensajes seguidos en un minuto, o más de {m} en 20 segundos, escriba quien escriba entre medias."
 settings_antiflood_off: "El antiflood está <b>desactivado</b>. Fija un límite para activarlo."
 settings_btn_antiflood_delete: "Borrar mensajes de flood: {state}"
 settings_btn_captcha_toggle: "Captcha: {state}"
@@ -3308,7 +3323,7 @@ settings_msg_ev_blacklist: "Lista negra"
 settings_msg_ev_fwdblock: "Fuente bloqueada"
 settings_msg_desc_warn: "Se publica tras <code>/warn</code>, <code>/dwarn</code> y <code>/swarn</code>, y cuando la lista negra o una fuente bloqueada da una advertencia."
 settings_msg_desc_warnlimit: "Se publica cuando un miembro llega al límite de advertencias y lo silencio, expulso o baneo (<code>/setwarnmode</code>)."
-settings_msg_desc_flood: "Se publica cuando el antiflood silencia, expulsa o banea a alguien por enviar demasiados mensajes seguidos."
+settings_msg_desc_flood: "Se publica cuando el antiflood silencia, expulsa o banea a alguien por enviar demasiados mensajes en poco tiempo."
 settings_msg_desc_blacklist: "Se publica cuando una palabra de la lista negra hace que alguien sea silenciado, expulsado o baneado."
 settings_msg_desc_fwdblock: "Se publica cuando un reenvío desde una fuente bloqueada hace que alguien sea silenciado, expulsado o baneado. Nombra la fuente solo donde tu propio texto tiene <code>{bannedsource}</code>."
 settings_msg_ev_fwddelete: "Reenvío eliminado"

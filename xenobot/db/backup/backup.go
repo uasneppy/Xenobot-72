@@ -1254,8 +1254,7 @@ func clearAdmin(tx *gorm.DB, chatID int64) ([]string, error) {
 }
 
 func clearAntiflood(tx *gorm.DB, chatID int64) ([]string, error) {
-	settings := &models.AntifloodSettings{ChatId: chatID, Limit: 0, Action: "mute"}
-	return []string{cacheKey("antiflood", chatID)}, replaceChatSetting(tx, chatID, settings)
+	return []string{cacheKey("antiflood", chatID)}, replaceChatSetting(tx, chatID, models.UnsetAntiflood(chatID))
 }
 
 func clearAntiraid(tx *gorm.DB, chatID int64) ([]string, error) {

@@ -18,11 +18,7 @@ func GetAntifloodSettings(chatID int64) (*models.AntifloodSettings, error) {
 
 func GetAntifloodSettingsContext(ctx context.Context, chatID int64) (*models.AntifloodSettings, error) {
 	if db.DB == nil {
-		return &models.AntifloodSettings{
-			ChatId: chatID,
-			Limit:  0,
-			Action: "mute",
-		}, errors.New("database not initialized")
+		return models.UnsetAntiflood(chatID), errors.New("database not initialized")
 	}
 
 	var settings models.AntifloodSettings
@@ -32,11 +28,7 @@ func GetAntifloodSettingsContext(ctx context.Context, chatID int64) (*models.Ant
 		First(&settings).Error
 
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return &models.AntifloodSettings{
-			ChatId: chatID,
-			Limit:  0,
-			Action: "mute",
-		}, nil
+		return models.UnsetAntiflood(chatID), nil
 	}
 	if err != nil {
 		log.Errorf("[OptimizedAntifloodQueries] GetAntifloodSettings: %v", err)

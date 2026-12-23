@@ -119,7 +119,7 @@ Flood control. I count the messages so that you do not have to. These are admin 
 | Command | What it does |
 | --- | --- |
 | `/flood` | Show the current antiflood settings |
-| `/setflood <number/off/no>` | Act after this many messages in a row (3 to 100). `0`, `off` or `no` disables it |
+| `/setflood <number/off/no>` | Limit (3 to 100): act on more than this many messages in a row within a minute, or more than twice as many within 20 seconds. `0`, `off` or `no` disables it |
 | `/setfloodmode <ban/kick/mute/tban/tmute> [time]` | Action for flooders; `tban` and `tmute` take a duration |
 | `/delflood` (`/clearflood`) `<yes/no/on/off>` | Also delete the flooded messages |
 

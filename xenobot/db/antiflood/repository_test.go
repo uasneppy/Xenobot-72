@@ -239,9 +239,9 @@ func TestSetFloodMode(t *testing.T) {
 			}
 		})
 
-		// Default action is "mute"; on a fresh chat this should be a no-op
-		if err := SetFloodMode(chatID, "mute"); err != nil {
-			t.Fatalf("SetFloodMode failed: %v", err)
+		// The default action is a mute of one hour; on a fresh chat this should be a no-op
+		if err := SetFloodActionContext(context.Background(), chatID, models.FloodDefaultAction, models.FloodDefaultSecs); err != nil {
+			t.Fatalf("SetFloodActionContext failed: %v", err)
 		}
 
 		var count int64
@@ -275,9 +275,9 @@ func TestSetFloodMode(t *testing.T) {
 // 5 messages. The repository is not changed here: the commands and the settings page both show
 // the row read back after the write (applyFloodMode), never an assumed limit.
 //
-// The same test pins the opposite edge: a Mute write on another fresh chat is a no-op, because the
-// cached default already says mute, so the setter returns early and writes no row. That is why a
-// Mute press on an unconfigured chat changes nothing.
+// The same test pins that an endless mute somebody picks is a choice and is stored too. It used to be
+// a no-op on a chat with no row, because the default said mute as well; the default is now a mute of
+// one hour, and the choice would be lost when antiflood is turned on (2026-12-23, phases 57-60).
 func TestSetFloodModeOnFreshChatStoredLimit(t *testing.T) {
 	skipIfNoDb(t)
 
@@ -307,12 +307,9 @@ func TestSetFloodModeOnFreshChatStoredLimit(t *testing.T) {
 	if err := SetFloodModeContext(ctx, muteChatID, "mute"); err != nil {
 		t.Fatalf("SetFloodModeContext(mute) failed: %v", err)
 	}
-	var count int64
-	if err := db.DB.Model(&models.AntifloodSettings{}).Where("chat_id = ?", muteChatID).Count(&count).Error; err != nil {
-		t.Fatalf("count query failed: %v", err)
-	}
-	if count != 0 {
-		t.Fatalf("a Mute write on a fresh chat created %d row(s), want none", count)
+	row, exists, err := GetFloodFreshContext(ctx, muteChatID)
+	if err != nil || !exists || row.Action != "mute" || row.ActionSecs != 0 || row.Limit != 5 {
+		t.Fatalf("after a Mute write on a fresh chat the row = %+v, exists %v, %v, want an endless mute at 5", row, exists, err)
 	}
 }
 
@@ -345,8 +342,8 @@ func TestSetFloodMsgDelOnFreshChatStoredLimit(t *testing.T) {
 	if stored.Limit != 5 {
 		t.Fatalf("stored flood_limit after a first delete write = %d, want the model default 5", stored.Limit)
 	}
-	if stored.Action != "mute" {
-		t.Fatalf("stored action = %q, want the default mute", stored.Action)
+	if stored.Action != "tmute" || stored.ActionSecs != 3600 {
+		t.Fatalf("stored action = %q for %d s, want the default mute of one hour", stored.Action, stored.ActionSecs)
 	}
 }
 
@@ -460,7 +457,7 @@ func TestSetFloodActionPreserveOffAndGetFresh(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetFloodFreshContext: %v", err)
 		}
-		if exists || got.Limit != 0 || got.Action != "mute" || got.ActionSecs != 0 {
+		if exists || got.Limit != 0 || got.Action != "tmute" || got.ActionSecs != 3600 {
 			t.Fatalf("GetFloodFreshContext(empty) = %+v, exists=%v", got, exists)
 		}
 		var n int64
@@ -471,7 +468,7 @@ func TestSetFloodActionPreserveOffAndGetFresh(t *testing.T) {
 			t.Fatalf("GetFloodFreshContext created %d rows", n)
 		}
 
-		// Prime cache with default (Limit 0, mute).
+		// Prime cache with default (Limit 0, a mute of one hour).
 		_ = GetFloodContext(ctx, chatID)
 
 		if err := SetFloodActionPreserveOffContext(ctx, chatID, "tmute", 3600); err != nil {
@@ -513,4 +510,54 @@ func TestSetFloodActionPreserveOffAndGetFresh(t *testing.T) {
 			t.Fatalf("after preserve-off update = %+v, want Limit=7 Delete=true tban/7200", got)
 		}
 	})
+}
+
+// TestFirstLimitMutesForAnHour holds what a group gets that turns antiflood on without ever choosing
+// an action: a mute of one hour. A stored action stays, a stored endless mute included, also when
+// antiflood was off, and a chat with no row reads as that default without a row being made.
+func TestFirstLimitMutesForAnHour(t *testing.T) {
+	skipIfNoDb(t)
+	ctx := context.Background()
+	base := time.Now().UnixNano()
+	fresh, muted, off := base, base+1, base+2
+	t.Cleanup(func() {
+		db.DB.Where("chat_id IN ?", []int64{fresh, muted, off}).Delete(&models.AntifloodSettings{})
+	})
+
+	unset, exists, err := GetFloodFreshContext(ctx, fresh)
+	if err != nil || exists || unset.Limit != 0 || unset.Action != "tmute" || unset.ActionSecs != 3600 {
+		t.Fatalf("an unset chat reads %+v, exists %v, %v, want off with a mute of one hour", unset, exists, err)
+	}
+	if got := GetFloodContext(ctx, fresh); got.Limit != 0 || got.Action != "tmute" || got.ActionSecs != 3600 {
+		t.Fatalf("the cached default = %+v, want off with a mute of one hour", got)
+	}
+
+	// Endless mutes stored before the default changed: with antiflood on, and with it off.
+	for chatID, limit := range map[int64]int{muted: 7, off: 0} {
+		if err := SetFloodActionPreserveOffContext(ctx, chatID, "mute", 0); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+		if err := SetFloodContext(ctx, chatID, limit); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+
+	for _, c := range []struct {
+		name   string
+		chatID int64
+		action string
+		secs   int
+	}{
+		{"never chosen", fresh, "tmute", 3600},
+		{"a stored mute, on", muted, "mute", 0},
+		{"a stored mute, off", off, "mute", 0},
+	} {
+		if err := SetFloodContext(ctx, c.chatID, 5); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		row, exists, err := GetFloodFreshContext(ctx, c.chatID)
+		if err != nil || !exists || row.Limit != 5 || row.Action != c.action || row.ActionSecs != c.secs {
+			t.Errorf("%s: row = %+v, exists %v, %v, want limit 5 with %s %d", c.name, row, exists, err, c.action, c.secs)
+		}
+	}
 }

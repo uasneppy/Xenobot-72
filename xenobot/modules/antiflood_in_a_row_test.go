@@ -19,7 +19,7 @@ func TestAntifloodCountsMessagesInARow(t *testing.T) {
 	const chatID, otherChatID, member, other = int64(-4545), int64(-4546), int64(7), int64(8)
 	settings := &db.AntifloodSettings{ChatId: chatID, Limit: 3}
 	send := func(msgID int64) (bool, floodControl) {
-		return mod.countFloodMessage(chatID, member, msgID, settings)
+		return mod.countFloodMessage(chatID, member, msgID, 1, settings)
 	}
 
 	for msgID := int64(1); msgID <= 3; msgID++ {
@@ -86,7 +86,7 @@ func TestAntifloodConcurrentSendersLeaveOneCounter(t *testing.T) {
 						mod.noteFloodSender(chatID, sender)
 						continue
 					}
-					mod.countFloodMessage(chatID, sender, sender*1000+i, settings)
+					mod.countFloodMessage(chatID, sender, sender*1000+i, 1, settings)
 				}
 			}(sender)
 		}
@@ -121,10 +121,11 @@ func TestAntifloodConcurrentSendersLeaveOneCounter(t *testing.T) {
 }
 
 // TestAntifloodWatcherCountsOnlyMessagesInARow holds review B3 through checkFlood: with a limit of
-// 2, a member who never sends more than two messages in a row is left alone however many they send,
-// whether the message in between comes from another member, an administrator or the linked
-// channel, and the third message in a row is still punished. The count used to be cleared only by
-// a 60 second pause in the member's own messages.
+// 2, a member who never sends more than two messages in a row is left alone however many they send
+// at an ordinary pace (one every 10 seconds; TestAntifloodBusyChat holds the quick one), whether the
+// message in between comes from another member, an administrator or the linked channel, and the
+// third message in a row is still punished. The count used to be cleared only by a 60 second pause
+// in the member's own messages.
 func TestAntifloodWatcherCountsOnlyMessagesInARow(t *testing.T) {
 	resetAntifloodState(t)
 	t.Cleanup(func() { resetAntifloodState(t) })
@@ -150,12 +151,14 @@ func TestAntifloodWatcherCountsOnlyMessagesInARow(t *testing.T) {
 		t.Fatalf("SetFloodMode() error = %v", err)
 	}
 
-	msgID := int64(900)
+	msgID, sentAt := int64(900), int64(1_700_000_000)
 	send := func(from gotgbot.User) {
 		t.Helper()
 		msgID++
+		sentAt += 10
 		ctx := newModuleMessageContext(bot, chat, from, "hello")
 		ctx.EffectiveMessage.MessageId = msgID
+		ctx.EffectiveMessage.Date = sentAt
 		if err := antifloodModule.checkFlood(bot, ctx); err != ext.ContinueGroups {
 			t.Fatalf("checkFlood(message %d) error = %v, want ContinueGroups", msgID, err)
 		}

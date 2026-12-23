@@ -161,7 +161,7 @@ eventmsg_action_warn: "averti"
 eventmsg_action_mute: "rendu muet"
 eventmsg_action_kick: "expulsé"
 eventmsg_action_ban: "banni"
-eventmsg_reason_flood: "trop de messages envoyés d'affilée"
+eventmsg_reason_flood: "trop de messages envoyés en peu de temps"
 eventmsg_action_delete: "supprimé"
 eventmsg_reason_captcha: "n'a pas terminé le captcha à temps"
 eventmsg_reason_aispam: "le message ressemblait à du spam"
@@ -1491,6 +1491,16 @@ bot_updates_button_expired: "Ce bouton a expiré. Veuillez utiliser la commande 
 bot_updates_anon_unsupported_command: "Cette commande ne peut pas être utilisée anonymement. Publiez-la en votre nom et renvoyez-la."
 bot_updates_convert_instruction: "Après avoir converti ce groupe en supergroupe, vous pouvez m'ajouter à nouveau pour m'utiliser.\n"
 bot_updates_convert_howto: "Pour convertir ce groupe en supergroupe, veuillez suivre les instructions ici :\n"
+bot_alarm_lost_admin: "⚠️ <b>Je ne suis plus admin dans ce groupe.</b>\nCeci cesse de fonctionner, en tout ou en partie : {features}.\nRedonnez-moi le rôle d'admin, avec les droits de supprimer des messages et de restreindre des membres."
+bot_alarm_lost_delete: "⚠️ <b>Je ne peux plus supprimer de messages dans ce groupe.</b>\nCeci cesse de fonctionner, en tout ou en partie : {features}.\nRendez-moi le droit de supprimer des messages."
+bot_alarm_lost_restrict: "⚠️ <b>Je ne peux plus restreindre de membres dans ce groupe.</b>\nCeci cesse de fonctionner, en tout ou en partie : {features}.\nRendez-moi le droit de restreindre des membres."
+bot_alarm_lost_both: "⚠️ <b>Je ne peux plus supprimer de messages ni restreindre de membres dans ce groupe.</b>\nCeci cesse de fonctionner, en tout ou en partie : {features}.\nRendez-moi ces deux droits."
+bot_alarm_back_delete: "✅ Je peux à nouveau supprimer des messages : ce qui s'était arrêté sans ce droit fonctionne de nouveau."
+bot_alarm_back_restrict: "✅ Je peux à nouveau restreindre des membres : ce qui s'était arrêté sans ce droit fonctionne de nouveau."
+bot_alarm_back_both: "✅ Je peux à nouveau supprimer des messages et restreindre des membres : ce qui s'était arrêté fonctionne de nouveau."
+bot_alarm_captcha: "⚠️ <b>Le captcha ne peut pas retenir les nouveaux membres de ce groupe.</b>\nJe n'ai pas le droit de restreindre des membres, donc les gens entrent sans le résoudre.\nNommez-moi admin avec ce droit, ou désactivez le captcha : <code>/captcha off</code>."
+bot_alarm_feature_repeat: "Messages répétés"
+bot_alarm_feature_lockdown: "Verrouillage automatique"
 
 # Devs module strings
 devs_specify_user: Vous devez spécifier un utilisateur pour obtenir des informations
@@ -1604,15 +1614,17 @@ antiflood_help_msg: |
   Vous savez comment parfois, des gens rejoignent, envoient 100 messages, et ruinent
   votre chat ? Avec antiflood, ça n'arrive plus !
 
-  Antiflood vous permet d'agir sur les utilisateurs qui envoient plus de x messages
-  d'affilée. Actions : ban/kick/mute
+  Antiflood vous permet d'agir sur les utilisateurs qui envoient trop de messages trop vite.
+  Je compte les messages d'une personne de deux façons : plus que la limite d'affilée en une minute,
+  ou plus du double de la limite en 20 secondes, même si d'autres écrivent entre-temps. Un album compte pour un message.
+  L'action mute dure jusqu'à ce qu'un admin l'annule. Si vous activez antiflood sans choisir d'action, je rends muet pendant 1 heure.
+  Actions : ban/kick/mute
 
   *Commandes Admin* :
 
   × /flood : Obtenir les paramètres antiflood actuels.
 
-  × /setflood `<nombre/off/no>` : Définir le nombre de messages après lequel agir
-  sur un utilisateur. Mettez '0', 'off', ou 'no' pour désactiver.
+  × /setflood `<nombre/off/no>` : Définir la limite de messages, de 3 à 100. Mettez '0', 'off', ou 'no' pour désactiver.
 
   × /setfloodmode `<type d'action>` : Choisir l'action à prendre sur un utilisateur qui a
   floodé. Options : ban/kick/mute
@@ -2861,24 +2873,24 @@ lockdown_help_msg: |
   × <code>/autolockdown [joins|flood|ai] [N|on|off]</code> : Affiche ou modifie les déclencheurs automatiques. Tout admin peut les consulter ; seuls le propriétaire ou un admin pouvant restreindre des membres peuvent les modifier. Un nombre de 3 à 500 fixe le seuil et active le déclencheur.
 
   Seul le propriétaire du groupe ou un admin qui peut restreindre des membres peut utiliser ces commandes, vérifié en direct. Je dois être admin avec ce droit, dans un supergroupe.
-  Un verrouillage ne se termine jamais tout seul. Il dure jusqu'à ce qu'un admin le lève.
+  Un verrouillage ne se termine jamais tout seul.
   Mes bannissements d'arrivants durent 330 jours depuis chaque arrivée, puis expirent et les personnes peuvent revenir ; le résumé de la levée les compte.
   Les admins anonymes doivent d'abord confirmer qui ils sont.
-  Les demandes d'adhésion sont refusées tant que le groupe est verrouillé ; les personnes peuvent redemander après la levée.
+  Les demandes d'adhésion sont refusées jusqu'à la levée ; les personnes peuvent ensuite redemander.
 
-  Quand ce groupe est verrouillé, je publie une alerte dans son groupe Staff (s'il est lié) et son canal de journal (si la catégorie admin est activée) : le déclencheur, combien de personnes sont arrivées juste avant et depuis, jusqu'à 10 de ces comptes, et le lien d'invitation le plus utilisé.
+  Quand ce groupe est verrouillé, je publie une alerte dans son groupe Staff (s'il est lié) et son canal de journal (si la catégorie admin est activée) : le déclencheur, combien de personnes sont arrivées juste avant et depuis, jusqu'à 10 de ces comptes, et le lien d'invitation le plus utilisé. S'il n'a ni l'un ni l'autre, l'alerte d'un verrouillage automatique paraît dans ce groupe, sans comptes ni lien.
 
-  Je verrouille aussi ce groupe de moi-même quand un raid commence : 15 arrivées en 60 secondes (vague), ou 30 messages, photos, GIF ou stickers en 30 secondes, dont au moins 60 % viennent d'au moins 3 membres arrivés depuis moins de 24 heures (déluge). Valeurs par défaut, déclencheurs actifs par défaut ; <code>/autolockdown</code> affiche celles de ce groupe. Ne comptent jamais les admins, les utilisateurs approuvés ni les commandes que je traite. Je publie un court avis au verrouillage, et l'alerte indique le déclencheur. Dans les 10 minutes après une levée, je ne reverrouille pas seul. Si je vois un raid sans pouvoir verrouiller (admin avec le droit de restreindre des membres, dans un supergroupe), j'en avertis le groupe Staff et le canal de journal, au plus une fois par jour.
+  Je verrouille aussi ce groupe de moi-même quand un raid commence : 15 arrivées en 60 secondes (vague), ou 30 messages, photos, GIF ou stickers en 30 secondes, dont au moins 60 % viennent d'au moins 3 membres arrivés depuis moins de 24 heures (déluge). Valeurs par défaut, les deux actifs ; <code>/autolockdown</code> affiche celles de ce groupe. Ne comptent jamais les admins, les utilisateurs approuvés ni les commandes que je traite. Je publie un court avis au verrouillage, et l'alerte indique le déclencheur. Dans les 10 minutes après une levée, je ne reverrouille pas seul. Si je vois un raid sans pouvoir verrouiller, j'en avertis le groupe Staff et le canal de journal, ou ce groupe s'il n'a ni l'un ni l'autre, au plus une fois par jour.
 
-  Déclencheur IA : les textes suspects de membres arrivés depuis moins de 24 h sont vérifiés par TypeSafe, leurs images, GIF, stickers et miniatures vidéo par l'IA (si configurée). Avec /aispam activé, chaque message qu'il supprime compte aussi, de tout membre. 5 verdicts de spam venant de 3 comptes en 120 s verrouillent le groupe ; un seul verdict ne le fait jamais.
+  Déclencheur IA : les textes suspects de membres arrivés depuis moins de 24 h sont vérifiés par TypeSafe, leurs images, GIF, stickers et miniatures vidéo par l'IA (si configurée). Avec /aispam activé, chaque message qu'il supprime compte aussi, de tout membre. 5 verdicts de spam venant de 3 comptes en 120 s verrouillent le groupe ; un seul, jamais.
 
   🔓 Lever le verrouillage : lève le verrouillage comme <code>/unlockdown</code>. Mêmes droits que /unlockdown, vérifiés en direct ; être dans le groupe Staff ne suffit pas.
 
-  🚫 Bannir les nouveaux arrivants : bannit définitivement les comptes de la vague, ils ne pourront donc pas revenir, et je ne peux pas l'annuler. Les admins, les utilisateurs approuvés et les personnes qu'un admin a laissées entrer sont exclus. Un appui ultérieur ne bannit que les nouveaux comptes. Mêmes droits que /unlockdown.
+  🚫 Bannir les nouveaux arrivants : bannit définitivement les comptes de la vague, sans retour possible, et je ne peux pas l'annuler. Les admins, les utilisateurs approuvés et les personnes qu'un admin a laissées entrer sont exclus. Un appui ultérieur ne bannit que les nouveaux comptes. Mêmes droits que /unlockdown.
 
-  ⛔ Révoquer le lien : révoque le lien d'invitation du raid, si je l'ai créé ; les liens des autres admins se révoquent dans Telegram. Réservé au propriétaire du groupe ou à un admin qui peut inviter des utilisateurs. Une seule révocation par verrouillage ; les autres liens que j'ai créés se révoquent dans les paramètres du groupe dans Telegram.
+  ⛔ Révoquer le lien : révoque le lien d'invitation du raid, si je l'ai créé ; les liens des autres admins se révoquent dans Telegram. Réservé au propriétaire du groupe ou à un admin qui peut inviter des utilisateurs. Une seule révocation par verrouillage ; mes autres liens se révoquent dans les paramètres du groupe.
 
-  Seule la personne qui a appuyé sur un bouton peut le confirmer ; appuyez en votre nom, pas comme admin anonyme ni comme canal. Tant que le groupe reste verrouillé, je publie un rappel toutes les heures, jusqu'à la levée.
+  Seule la personne qui a appuyé sur un bouton peut le confirmer ; appuyez en votre nom, pas comme admin anonyme ni comme canal. Tant que le groupe reste verrouillé, je publie un rappel toutes les heures (dans ce groupe : après une heure, puis toutes les 6 heures).
 lockdown_started: "🔒 Ce groupe est verrouillé. Seuls les admins peuvent parler, et toute personne qui rejoint est retirée jusqu'à ce qu'un admin utilise /unlockdown."
 lockdown_note_approved_muted: "Les utilisateurs approuvés sont aussi rendus muets."
 lockdown_started_by: "Verrouillé par {name}."
@@ -2950,6 +2962,7 @@ lockdown_alert_bot_mark: "bot"
 lockdown_alert_link_line: "Lien d'invitation utilisé : {link} ({count} sont arrivés par ce lien)"
 lockdown_alert_link_others: "+{count} autres liens"
 lockdown_alert_link_foreign: "Ce lien a été créé par un autre administrateur, je ne peux donc pas le révoquer : révoquez-le dans les liens d'invitation du groupe dans Telegram."
+lockdown_alert_group_hint: "Seuls les admins qui peuvent restreindre des membres peuvent utiliser ces boutons. Pour recevoir ces alertes hors du groupe, liez un canal de journal avec /setlog et laissez sa catégorie admin activée."
 lockdown_alert_btn_ban: "🚫 Bannir {count} nouveaux arrivants"
 lockdown_alert_btn_ban_any: "🚫 Bannir les nouveaux arrivants"
 lockdown_ban_ask: "Bannir {count} comptes arrivés dans {group} pendant la vague ? Ils sont bannis définitivement et ne pourront pas revenir, et je ne peux pas l'annuler. Les administrateurs, les utilisateurs approuvés et les personnes qu'un administrateur a laissées entrer sont exclus."
@@ -3030,9 +3043,11 @@ settings_staff_pick_more: "{n} autres de vos groupes Staff ne sont pas listés. 
 settings_start_not_admin: "Vous n'êtes pas admin de ce groupe, je ne peux donc pas ouvrir ses paramètres."
 settings_start_invalid: "Ce lien de paramètres n'est pas valide. Envoyez /settings dans votre groupe pour en obtenir un nouveau."
 settings_antiflood_action: "Action : <b>{action}</b>"
+settings_antiflood_mute_endless: "Muet jusqu'à ce qu'un admin l'annule"
 settings_antiflood_action_note: "Cette action ne peut pas être définie depuis le menu. Choisissez l'un des boutons ci-dessous pour la remplacer."
 settings_antiflood_delete: "Supprimer les messages de flood : {state}"
 settings_antiflood_limit: "Limite de messages : <b>{n}</b>"
+settings_antiflood_rule: "J'agis au-delà de {n} messages d'affilée en une minute, ou de {m} en 20 secondes, même si d'autres écrivent entre-temps."
 settings_antiflood_off: "L'antiflood est <b>désactivé</b>. Définissez une limite pour l'activer."
 settings_btn_antiflood_delete: "Suppr. les messages de flood : {state}"
 settings_btn_captcha_toggle: "Captcha : {state}"
@@ -3263,7 +3278,7 @@ settings_msg_ev_blacklist: "Liste noire"
 settings_msg_ev_fwdblock: "Source bloquée"
 settings_msg_desc_warn: "Publié après <code>/warn</code>, <code>/dwarn</code> et <code>/swarn</code>, et quand la liste noire ou une source bloquée donne un avertissement."
 settings_msg_desc_warnlimit: "Publié quand un membre atteint la limite d'avertissements et que je le rends muet, l'expulse ou le bannis (<code>/setwarnmode</code>)."
-settings_msg_desc_flood: "Publié quand l'antiflood rend muet, expulse ou bannit quelqu'un qui envoie trop de messages d'affilée."
+settings_msg_desc_flood: "Publié quand l'antiflood rend muet, expulse ou bannit quelqu'un qui envoie trop de messages en peu de temps."
 settings_msg_desc_blacklist: "Publié quand un mot de la liste noire vaut à quelqu'un d'être rendu muet, expulsé ou banni."
 settings_msg_desc_fwdblock: "Publié quand un transfert depuis une source bloquée vaut à quelqu'un d'être rendu muet, expulsé ou banni. Il nomme la source seulement là où votre propre texte contient <code>{bannedsource}</code>."
 settings_msg_ev_fwddelete: "Transfert supprimé"

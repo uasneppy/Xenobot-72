@@ -96,16 +96,18 @@ antiflood_help_msg: |
   obrolan Anda? Dengan antiflood, itu tidak terjadi lagi!
 
 
-  Antiflood memungkinkan Anda mengambil tindakan pada pengguna yang mengirim lebih dari x pesan secara
-  berurutan. Tindakan adalah: ban/kick/mute
+  Antiflood memungkinkan Anda mengambil tindakan pada pengguna yang mengirim terlalu banyak pesan terlalu cepat.
+  Saya menghitung pesan satu orang dengan dua cara: lebih dari batas berturut-turut dalam satu menit,
+  atau lebih dari dua kali batas dalam 20 detik, meskipun orang lain juga menulis. Satu album dihitung satu pesan.
+  Tindakan mute berlaku sampai admin mencabutnya. Jika Anda menyalakan antiflood tanpa memilih tindakan, saya membisukan selama 1 jam.
+  Tindakan adalah: ban/kick/mute
 
 
   *Perintah Admin*:
 
   × /flood: Dapatkan pengaturan antiflood saat ini.
 
-  × /setflood `<number/off/no>`: Atur jumlah pesan setelah itu untuk mengambil tindakan
-  pada pengguna. Atur ke '0', 'off', atau 'no' untuk menonaktifkan.
+  × /setflood `<number/off/no>`: Atur batas pesan, dari 3 sampai 100. Atur ke '0', 'off', atau 'no' untuk menonaktifkan.
 
   × /setfloodmode `<action type>`: Pilih tindakan mana yang akan diambil pada pengguna yang telah
   melakukan flooding. Opsi: ban/kick/mute
@@ -1002,7 +1004,7 @@ eventmsg_action_warn: "diperingatkan"
 eventmsg_action_mute: "dibisukan"
 eventmsg_action_kick: "ditendang"
 eventmsg_action_ban: "diblokir"
-eventmsg_reason_flood: "mengirim terlalu banyak pesan berturut-turut"
+eventmsg_reason_flood: "mengirim terlalu banyak pesan dalam waktu singkat"
 eventmsg_action_delete: "dihapus"
 eventmsg_reason_captcha: "tidak menyelesaikan captcha tepat waktu"
 eventmsg_reason_aispam: "pesan itu tampak seperti spam"
@@ -1752,6 +1754,16 @@ connections_button_connect: "Hubungkan ke obrolan"
 # Bot updates module strings
 bot_updates_convert_instruction: "Setelah mengubah grup ini menjadi supergrup, Anda dapat menambahkan saya lagi untuk menggunakan saya.\n"
 bot_updates_convert_howto: "Untuk mengubah grup ini menjadi supergrup, silakan ikuti petunjuk di sini:\n"
+bot_alarm_lost_admin: "⚠️ <b>Saya bukan lagi admin di grup ini.</b>\nIni berhenti berfungsi, seluruhnya atau sebagian: {features}.\nJadikan saya admin lagi, dengan hak menghapus pesan dan membatasi anggota."
+bot_alarm_lost_delete: "⚠️ <b>Saya tidak bisa lagi menghapus pesan di grup ini.</b>\nIni berhenti berfungsi, seluruhnya atau sebagian: {features}.\nBerikan kembali hak menghapus pesan kepada saya."
+bot_alarm_lost_restrict: "⚠️ <b>Saya tidak bisa lagi membatasi anggota di grup ini.</b>\nIni berhenti berfungsi, seluruhnya atau sebagian: {features}.\nBerikan kembali hak membatasi anggota kepada saya."
+bot_alarm_lost_both: "⚠️ <b>Saya tidak bisa lagi menghapus pesan atau membatasi anggota di grup ini.</b>\nIni berhenti berfungsi, seluruhnya atau sebagian: {features}.\nBerikan kembali kedua hak itu kepada saya."
+bot_alarm_back_delete: "✅ Saya bisa menghapus pesan lagi, jadi yang tadinya berhenti tanpa hak itu berfungsi lagi."
+bot_alarm_back_restrict: "✅ Saya bisa membatasi anggota lagi, jadi yang tadinya berhenti tanpa hak itu berfungsi lagi."
+bot_alarm_back_both: "✅ Saya bisa menghapus pesan dan membatasi anggota lagi, jadi yang tadinya berhenti berfungsi lagi."
+bot_alarm_captcha: "⚠️ <b>Captcha tidak bisa menahan anggota baru di grup ini.</b>\nSaya tidak punya hak membatasi anggota, jadi orang masuk tanpa menyelesaikannya.\nJadikan saya admin dengan hak itu, atau matikan captcha: <code>/captcha off</code>."
+bot_alarm_feature_repeat: "Pesan berulang"
+bot_alarm_feature_lockdown: "Penguncian otomatis"
 
 # Antiflood module strings
 antiflood_button_unban_admins: "Buka Blokir (Khusus Admin)"
@@ -2911,20 +2923,20 @@ staff_undo_card_presser_only: "Hanya anggota staf yang memulai pembatalan ini ya
 lockdown_help_msg: |
   Lockdown menghentikan raid di grup ini: semua orang kecuali admin dibisukan sampai seorang admin mencabutnya.
 
-  × <code>/lockdown [alasan]</code>: Kunci grup ini seketika, tanpa langkah konfirmasi. Hanya admin yang bisa bicara, pengguna yang disetujui pun dibisukan, dan anggota baru dikeluarkan sampai lockdown dicabut.
-  × <code>/unlockdown</code>: Cabut lockdown. Setiap izin kembali persis seperti sebelum lockdown, dan orang yang saya keluarkan di-unban, kecuali akun yang diblokir selamanya lewat Blokir anggota baru.
+  × <code>/lockdown [alasan]</code>: Kunci grup ini seketika, tanpa konfirmasi. Hanya admin yang bisa bicara, pengguna yang disetujui pun dibisukan, dan anggota baru dikeluarkan sampai lockdown dicabut.
+  × <code>/unlockdown</code>: Cabut lockdown. Setiap izin kembali persis seperti semula, dan orang yang saya keluarkan di-unban, kecuali akun yang diblokir selamanya lewat Blokir anggota baru.
   × <code>/lockdownstatus</code>: Tampilkan apakah grup ini terkunci, sejak kapan, oleh siapa dan mengapa (admin mana pun).
   × <code>/autolockdown [joins|flood|ai] [N|on|off]</code>: Tampilkan atau ubah pemicu otomatis. Admin mana pun bisa melihatnya; hanya pemilik grup atau admin yang bisa membatasi anggota yang dapat mengubahnya. Angka dari 3 sampai 500 menetapkan ambang batas dan mengaktifkan pemicunya.
 
   Hanya pemilik grup, atau admin yang bisa membatasi anggota, yang dapat memakai perintah ini, dan saya memeriksanya secara langsung. Saya harus menjadi admin dengan hak itu, dan grup harus berupa supergrup.
-  Lockdown tidak pernah berakhir dengan sendirinya. Ia bertahan sampai seorang admin mencabutnya.
+  Lockdown tidak pernah berakhir dengan sendirinya.
   Ban saya untuk orang yang bergabung berlangsung 330 hari sejak setiap bergabung, lalu habis sendiri dan orang bisa kembali; ringkasan pencabutan menghitung mereka.
   Admin anonim diminta mengonfirmasi identitasnya terlebih dahulu.
   Permintaan bergabung ditolak selama grup terkunci; orang dapat meminta lagi setelah lockdown dicabut.
 
-  Saat grup ini terkunci, saya mengirim peringatan ke Grup Staf-nya (jika terhubung) dan ke kanal lognya (jika kategori log admin aktif): pemicunya, berapa orang yang bergabung sesaat sebelum dan sejak itu, hingga 10 akun di antaranya, serta tautan undangan yang dipakai sebagian besar dari mereka.
+  Saat grup ini terkunci, saya mengirim peringatan ke Grup Staf-nya (jika terhubung) dan ke kanal lognya (jika kategori log admin aktif): pemicunya, berapa orang yang bergabung sesaat sebelum dan sejak itu, hingga 10 akun di antaranya, serta tautan undangan yang dipakai sebagian besar dari mereka. Jika keduanya tidak ada, peringatan lockdown otomatis muncul di grup ini sendiri, tanpa akun dan tautan.
 
-  Saya juga mengunci grup ini sendiri saat raid dimulai: ketika 15 orang bergabung dalam 60 detik (lonjakan bergabung), atau ketika 30 pesan, foto, GIF, atau stiker masuk dalam 30 detik, sedikitnya 60% di antaranya dari sedikitnya 3 anggota yang bergabung dalam 24 jam terakhir (banjir pesan). Itu nilai bawaan, keduanya aktif; <code>/autolockdown</code> menampilkan angka grup ini. Admin, pengguna yang disetujui, dan perintah yang saya tangani tidak pernah dihitung, jadi menyetujui anggota baru yang tepercaya mengecualikan mereka. Saya mengirim pemberitahuan singkat saat mengunci grup, dan peringatan menyebutkan pemicu mana yang aktif. Selama 10 menit setelah lockdown dicabut, saya tidak mengunci lagi sendiri. Jika saya melihat raid tetapi tidak bisa mengunci (saya harus menjadi admin dengan hak itu, di supergrup), saya memperingatkan Grup Staf dan kanal log, paling banyak sekali sehari.
+  Saya juga mengunci grup ini sendiri saat raid dimulai: ketika 15 orang bergabung dalam 60 detik (lonjakan bergabung), atau ketika 30 pesan, foto, GIF, atau stiker masuk dalam 30 detik, sedikitnya 60% di antaranya dari sedikitnya 3 anggota yang bergabung dalam 24 jam terakhir (banjir pesan). Itu nilai bawaan, keduanya aktif; <code>/autolockdown</code> menampilkan angka grup ini. Admin, pengguna yang disetujui, dan perintah yang saya tangani tidak pernah dihitung. Saya mengirim pemberitahuan singkat saat mengunci grup, dan peringatan menyebutkan pemicu mana yang aktif. Selama 10 menit setelah lockdown dicabut, saya tidak mengunci lagi sendiri. Jika saya melihat raid tetapi tidak bisa mengunci, saya memperingatkan Grup Staf dan kanal log, atau grup ini jika keduanya tidak ada, paling banyak sekali sehari.
 
   Pemicu AI: teks mencurigakan dari anggota yang bergabung kurang dari 24 jam lalu diperiksa TypeSafe, dan gambar, GIF, stiker, serta thumbnail videonya oleh AI (jika sudah disiapkan). Saat /aispam aktif, tiap pesan yang dihapusnya juga dihitung, dari anggota mana pun. 5 vonis spam dari 3 akun dalam 120 detik mengunci grup; satu vonis tidak pernah.
 
@@ -2934,7 +2946,7 @@ lockdown_help_msg: |
 
   ⛔ Cabut tautan: mencabut tautan undangan yang dipakai raid, jika saya yang membuatnya; tautan buatan admin lain harus dicabut di Telegram. Hanya pemilik grup atau admin yang bisa mengundang pengguna. Satu pencabutan per lockdown; tautan lain buatan saya dicabut lewat pengaturan grup di Telegram.
 
-  Hanya orang yang menekan tombol yang bisa mengonfirmasinya; tekan atas nama Anda sendiri, bukan sebagai admin anonim atau kanal. Selama grup terkunci, saya mengirim pengingat setiap jam sampai lockdown dicabut.
+  Hanya orang yang menekan tombol yang bisa mengonfirmasinya; tekan atas nama Anda sendiri, bukan sebagai admin anonim atau kanal. Selama grup terkunci, saya mengirim pengingat setiap jam (di grup ini sendiri: setelah satu jam, lalu setiap 6 jam).
 lockdown_started: "🔒 Grup ini dalam lockdown. Hanya admin yang bisa bicara, dan siapa pun yang bergabung akan dikeluarkan sampai admin menjalankan /unlockdown."
 lockdown_note_approved_muted: "Pengguna yang disetujui juga dibisukan."
 lockdown_started_by: "Dikunci oleh {name}."
@@ -3006,6 +3018,7 @@ lockdown_alert_bot_mark: "bot"
 lockdown_alert_link_line: "Tautan undangan yang dipakai: {link} ({count} bergabung lewat tautan ini)"
 lockdown_alert_link_others: "+{count} tautan lain"
 lockdown_alert_link_foreign: "Tautan ini dibuat oleh admin lain, jadi saya tidak bisa mencabutnya: cabut di tautan undangan grup di Telegram."
+lockdown_alert_group_hint: "Hanya admin yang bisa membatasi anggota yang dapat memakai tombol ini. Untuk menerima peringatan seperti ini di luar grup, hubungkan kanal log dengan /setlog dan biarkan kategori admin-nya aktif."
 lockdown_alert_btn_ban: "🚫 Blokir {count} anggota baru"
 lockdown_alert_btn_ban_any: "🚫 Blokir anggota baru"
 lockdown_ban_ask: "Blokir {count} akun yang bergabung ke {group} selama lonjakan? Akun itu diblokir selamanya dan tidak bisa bergabung lagi, dan saya tidak bisa membatalkannya. Admin, pengguna yang disetujui, dan orang yang dimasukkan admin tidak diikutkan."
@@ -3086,9 +3099,11 @@ settings_staff_pick_more: "{n} Grup Staf Anda yang lain tidak ditampilkan. Untuk
 settings_start_not_admin: "Anda bukan admin grup itu, jadi saya tidak dapat membuka pengaturannya."
 settings_start_invalid: "Tautan pengaturan itu tidak valid. Kirim /settings di grup Anda untuk mendapatkan yang baru."
 settings_antiflood_action: "Tindakan: <b>{action}</b>"
+settings_antiflood_mute_endless: "Bisu sampai admin mencabutnya"
 settings_antiflood_action_note: "Tindakan ini tidak bisa diatur dari menu. Pilih salah satu tombol di bawah untuk menggantinya."
 settings_antiflood_delete: "Hapus pesan flood: {state}"
 settings_antiflood_limit: "Batas pesan: <b>{n}</b>"
+settings_antiflood_rule: "Saya bertindak jika seseorang mengirim lebih dari {n} pesan berturut-turut dalam satu menit, atau lebih dari {m} dalam 20 detik, meskipun orang lain juga menulis."
 settings_antiflood_off: "Antiflood <b>mati</b>. Atur batas untuk menyalakannya."
 settings_btn_antiflood_delete: "Hapus pesan flood: {state}"
 settings_btn_captcha_toggle: "Captcha: {state}"
@@ -3319,7 +3334,7 @@ settings_msg_ev_blacklist: "Daftar hitam"
 settings_msg_ev_fwdblock: "Sumber diblokir"
 settings_msg_desc_warn: "Dikirim setelah <code>/warn</code>, <code>/dwarn</code>, dan <code>/swarn</code>, serta saat daftar hitam atau sumber diblokir memberi peringatan."
 settings_msg_desc_warnlimit: "Dikirim saat anggota mencapai batas peringatan dan saya membisukan, mengeluarkan, atau memban mereka (<code>/setwarnmode</code>)."
-settings_msg_desc_flood: "Dikirim saat antiflood membisukan, mengeluarkan, atau memban seseorang karena mengirim terlalu banyak pesan berturut-turut."
+settings_msg_desc_flood: "Dikirim saat antiflood membisukan, mengeluarkan, atau memban seseorang karena mengirim terlalu banyak pesan dalam waktu singkat."
 settings_msg_desc_blacklist: "Dikirim saat kata di daftar hitam membuat seseorang dibisukan, dikeluarkan, atau diban."
 settings_msg_desc_fwdblock: "Dikirim saat pesan terusan dari sumber diblokir membuat seseorang dibisukan, dikeluarkan, atau diban. Sumbernya disebut hanya di tempat teks Anda sendiri memuat <code>{bannedsource}</code>."
 settings_msg_ev_fwddelete: "Terusan dihapus"

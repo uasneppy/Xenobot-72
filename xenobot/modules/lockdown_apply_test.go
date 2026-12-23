@@ -318,7 +318,7 @@ func TestLockdownAnnounceLift(t *testing.T) {
 		before := len(env.replies())
 		lockdownApplyDrainWake()
 
-		lockdownAnnounceLift(env.bot, row, env.admin.Id, "Ad<b>min", lockdownLiftResult{})
+		lockdownAnnounceLift(env.bot, row, env.admin.Id, "Ad<b>min", lockdownLiftResult{}, true)
 
 		replies := env.replies()
 		if len(replies) != before+1 {
@@ -342,7 +342,7 @@ func TestLockdownAnnounceLift(t *testing.T) {
 		env.fake.script("sendMessage", env.chat.Id, staffFakeError(400, "Bad Request: chat not found"))
 		hook := captureLockdownLogs(t)
 
-		lockdownAnnounceLift(env.bot, row, env.admin.Id, "Admin", lockdownLiftResult{})
+		lockdownAnnounceLift(env.bot, row, env.admin.Id, "Admin", lockdownLiftResult{}, true)
 
 		if got := len(env.calls("sendMessage")) - sendsBefore; got != 1 {
 			t.Errorf("%d send attempts, want exactly 1", got)
