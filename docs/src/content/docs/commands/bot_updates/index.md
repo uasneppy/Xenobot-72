@@ -16,7 +16,7 @@ When the bot is added to a group or channel:
 
 1. **Non-supergroup groups**: The bot sends a message asking the group to be converted to a supergroup, then leaves.
 2. **Channels**: The bot leaves immediately (channels are not supported).
-3. **Supergroups**: The bot says, in this order, that it is not an admin yet (when that is so), that it is online, and what protects the group: nothing until an admin turns it on, or how much of its earlier settings is still on. The **Open in private** button leads an admin to the Protection page of the settings menu; for anyone else it opens nothing.
+3. **Supergroups**: The bot says, in this order, that it is not an admin yet (when that is so), that it is online, and what protects the group: only the watch for raids until an admin turns on more, or, in a group with earlier settings, how many of the seven protections are on. The **Open in private** button leads an admin to the Protection page of the settings menu; for anyone else it opens nothing.
 
 This handler runs at **group -1** (before all other handlers) to ensure the bot is in a valid chat before any other processing occurs.
 
