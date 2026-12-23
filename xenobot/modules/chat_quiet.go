@@ -32,16 +32,6 @@ const (
 	chatQuietMax     = chatQuietMaxDays * 24 * time.Hour
 )
 
-// quietDesc is /quiet. Its authority is /judge's and /reboot's: a live getChatMember, with the proof prompt for an
-// anonymous admin.
-var quietDesc = helpers.CommandDescriptor{
-	Name:        "quiet",
-	Disableable: true,
-	RequiredChecks: []helpers.CheckFunc{
-		helpers.CheckDisabled("quiet"), helpers.RequireGroup(), requireLockdownAuthority(false),
-	},
-}
-
 func init() {
 	RegisterAnonymousAdminHandler("quiet", anonPipelineHandler(quietDesc, quietAnon))
 }

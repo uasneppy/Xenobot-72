@@ -29,13 +29,6 @@ const chatNotePin = "📌 "
 // chatRememberAttempts is how often a save is tried when the notes change under it.
 const chatRememberAttempts = 3
 
-// rememberDesc is /remember: every member may save a note about themselves where the owner turned memories on.
-var rememberDesc = helpers.CommandDescriptor{
-	Name:           "remember",
-	Disableable:    true,
-	RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled("remember"), helpers.RequireGroup()},
-}
-
 // rememberCommand answers /remember <fact>. Anonymous admins, channels and bots get nothing, as for /ask.
 func (moduleStruct) rememberCommand(c *helpers.CommandContext) error {
 	userID, ok := raidFloodSenderCounts(c.Bot, c.Ctx)

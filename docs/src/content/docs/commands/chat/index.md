@@ -50,6 +50,7 @@ The owner can see the group's AI calls and tokens (counts kept 90 days): /settin
 | `/inspect` | No description available | ✅ |
 | `/judge` | No description available | ✅ |
 | `/referendum` | No description available | ✅ |
+| `/remember` | No description available | ✅ |
 | `/unrolllong` | No description available | ✅ |
 | `/unrollshort` | No description available | ✅ |
 

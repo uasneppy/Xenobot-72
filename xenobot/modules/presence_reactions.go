@@ -133,8 +133,18 @@ var birthdayDesc = helpers.CommandDescriptor{
 	RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled("birthday")},
 }
 
+// quietDesc is /quiet. Its authority is /judge's and /reboot's: a live getChatMember, with the proof prompt for an
+// anonymous admin.
+var quietDesc = helpers.CommandDescriptor{
+	Name:        "quiet",
+	Disableable: true,
+	RequiredChecks: []helpers.CheckFunc{
+		helpers.CheckDisabled("quiet"), helpers.RequireGroup(), requireLockdownAuthority(false),
+	},
+}
+
 // LoadPresence registers the MessageReactionUpdated router at handler group 0, the /setarchive
-// and /unsetarchive commands, /features, /birthday and its button, and the group-11 forward capture watcher.
+// and /unsetarchive commands, /features, /birthday and its button, /quiet, and the group-11 forward capture watcher.
 func LoadPresence(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandler(handlers.NewReaction(reaction.All, presenceModule.handleReaction))
 	dispatcher.AddHandler(handlers.NewPoll(poll.All, chatModule.handlePollUpdate))

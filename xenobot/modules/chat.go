@@ -76,6 +76,13 @@ var forgetMeDesc = helpers.CommandDescriptor{
 	RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled("forgetme"), helpers.RequireGroup()},
 }
 
+// rememberDesc is /remember: every member may save a note about themselves where the owner turned memories on.
+var rememberDesc = helpers.CommandDescriptor{
+	Name:           "remember",
+	Disableable:    true,
+	RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled("remember"), helpers.RequireGroup()},
+}
+
 // LoadChat registers /ask (alias /xeno), /unrollshort, /unrolllong, /judge, /referendum, /inspect, /reboot, /remember,
 // /memories, the conversation watcher, alone at its own handler group after every other group, with no
 // setter (new messages of real users only), and the message log watcher at the group after it.
