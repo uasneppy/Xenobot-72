@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
@@ -22,12 +23,16 @@ const (
 
 	settingsActProtSet    = "ra" // ask for the recommended set
 	settingsActProtSetYes = "ry" // its Yes, with the card's expiry e
+
+	// settingsProtStartPrefix starts the /start payload that opens this page: protect_<chat id>.
+	settingsProtStartPrefix = "protect_"
 )
 
 // settingsProtStaffLookup is a variable only so a test can fail it.
 var settingsProtStaffLookup = staff.GetStaffGroupFresh
 
 func init() {
+	RegisterDeepLinkHandler(settingsProtStartPrefix, settingsProtStartDeepLink)
 	registerSettingsPage(settingsPage{
 		Key:            settingsPageProtection,
 		Order:          1,
@@ -95,11 +100,35 @@ func settingsProtOpen(p *settingsPress, notice string) (settingsScreen, error) {
 		return settingsScreen{}, err
 	}
 	p.answer("", false) // Telegram is asked next, which can take a moment
-	facts := settingsProtFacts{State: s, Hints: protectionHints(p.full)}
-	known := protectionKnownProblems(ctx, p.b, p.group.Id, s)
-	facts.Problems, facts.Unknown = protectionLiveProblems(context.Background(), p.b, p.group, s)
+	return settingsProtDraw(p.b, p.view(), p.full, s, notice), nil
+}
+
+// settingsProtDraw finds out what does not work and draws the page. full is the group's getChat.
+func settingsProtDraw(b *gotgbot.Bot, v settingsView, full *gotgbot.ChatFullInfo, s protectionState, notice string) settingsScreen {
+	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
+	defer cancel()
+	group := full.ToChat()
+	facts := settingsProtFacts{State: s, Hints: protectionHints(full)}
+	known := protectionKnownProblems(ctx, b, group.Id, s)
+	facts.Problems, facts.Unknown = protectionLiveProblems(context.Background(), b, &group, s)
 	facts.Problems = append(facts.Problems, known...)
-	return renderSettingsProtection(p.view(), facts, notice), nil
+	return renderSettingsProtection(v, facts, notice)
+}
+
+// settingsProtStartDeepLink opens the page in the user's private chat, after every check of
+// settingsStartScreen. Main opens instead for a group that has no such page or whose state cannot be read.
+func settingsProtStartDeepLink(b *gotgbot.Bot, ctx *ext.Context, user *gotgbot.User, arg string) error {
+	return settingsStartScreen(b, ctx, user, strings.TrimPrefix(arg, settingsProtStartPrefix), func(v settingsView, full *gotgbot.ChatFullInfo) settingsScreen {
+		readCtx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
+		defer cancel()
+		group := full.ToChat()
+		if !settingsProtHidden(&group) {
+			if s, err := protectionRead(readCtx, full.Id); err == nil {
+				return settingsProtDraw(b, v, full, s, "")
+			}
+		}
+		return settingsStartMain(b, v, full)
+	})
 }
 
 // renderSettingsProtection draws the page. It is pure.

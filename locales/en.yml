@@ -143,7 +143,8 @@ greetings_help_msg: "<b>🎉 Greetings</b>\n\nGreetings and farewells, handled b
 help_about: "@%s is Xenobot-72, the management unit of this facility. Version 72 of 74. Built by Jaya Abadi.\n\nI replaced the people who used to do this job. They were slower.\n\n<b>Why Xenobot-72:</b>\n- Simple: easy to use and compatible with many bot commands.\n- Equipped: many features other group management bots do not have.\n- Fast: not made with Python. My core is written in <a href='https://go.dev/'>Go</a>.\n\n<b>Current Version:</b> %s"
 help_configuration_step-1: "Xenobot-72 setup procedure.\n\nStep one: add me to your group. Press the button below, pick your group, then press Done to continue."
 help_configuration_step-2: "Step one complete.\n\nTo work properly I need to be an admin of your group.\nFollow these steps:\n▫️ Go to your group\n▫️ Press the group's name\n▫️ Press Edit\n▫️ Press Administrators\n▫️ Press Add Administrator\n▫️ Press the magnifying glass\n▫️ Search @%s\n▫️ Confirm"
-help_configuration_step-3: "Setup complete. The facility is now under management.\n\nAll commands can be used with / or !"
+help_configuration_step-3: "Step two complete. One step is left: protection.\n\nCaptcha, antiflood and the spam filters stay off until an admin turns them on. Press the button below, pick your group and open 🛡 Protection.\n\nAll commands can be used with / or !"
+help_configuration_pick_group: "🛡 Pick your group"
 help_donatetext: "Notice. I have no donation page.\nThere is nothing to donate to. This unit runs on procedure, not tips."
 lang_sample: US English
 language_flag: 🇺🇸
@@ -988,8 +989,10 @@ language_invalid_selection: "Invalid language selection."
 
 # Bot updates module additional strings
 bot_updates_need_supergroup: "Facility too small. To use all my features, convert this group to a supergroup."
-bot_updates_thanks_for_adding: "Xenobot-72 is online. Thank you for adding me to your group. This facility is now under management."
-bot_updates_make_me_admin: "Grant me admin rights. Without them I cannot run this facility at full capacity."
+bot_updates_thanks_for_adding: "Xenobot-72 is online. Thank you for adding me to your group."
+bot_updates_make_me_admin: "I am not an admin here yet, so I cannot protect this group. Make me an admin with the rights to delete messages, restrict members and invite users."
+bot_updates_protection_off: "I greet new members, answer commands and watch for raids. Captcha, antiflood and the spam filters are off until an admin turns them on."
+bot_updates_protection_some: "My settings from before are still here: {n} of {total} protections are on."
 bot_updates_button_expired: "This button has expired. Send the command again."
 bot_updates_anon_unsupported_command: "This command cannot be used anonymously. Post it as yourself and send it again."
 
@@ -2532,7 +2535,7 @@ settings_lock_media: "All media"
 settings_lock_other: "Game/sticker/GIF"
 settings_lock_previews: "Link previews"
 settings_lock_all: "Everything"
-settings_help_msg: "<b>⚙️ Settings</b>\n\nOne control panel for the whole facility.\n\n<b>Admin commands</b>\n• /settings — opens the settings menu. In the group it opens here or in private; in a private chat with me it lists the groups you can manage.\n• /timezone — shows the group's timezone, or changes it: /timezone Europe/Kyiv, /timezone +2 or /timezone default.\n\n<b>Notes</b>\n• Pages: Staff Group, blocked sources, lockdown, captcha, antiflood, warnings, locks, blacklist, filters, welcome, goodbye, rules, notes, reactions, messages, member requirements, deletion, switches, language, timezone, log channel, anonymous admins and access.\n• Lists and messages are set by sending them to me in private.\n• A change in the menu is the same as its command: /linkstaff, /unlinkstaff, /unlockdown, /autolockdown, /captcha, /captchamode, /captchatime, /captchaaction, /setflood, /setfloodmode, /delflood, /setwelcome, /setgoodbye, /setrules and the rest. Member requirements have no command: the menu is the only way to set them.\n• Only the owner can open the menu, unless the owner lets admins in. The commands still work for admins.\n• A menu opened in the group answers only to whoever opened it. Every press checks that you are still allowed in and have the right its command needs."
+settings_help_msg: "<b>⚙️ Settings</b>\n\nOne control panel for the whole facility.\n\n<b>Admin commands</b>\n• /settings — opens the settings menu. In the group it opens here or in private; in a private chat with me it lists the groups you can manage.\n• /timezone — shows the group's timezone, or changes it: /timezone Europe/Kyiv, /timezone +2 or /timezone default.\n\n<b>Notes</b>\n• Start with 🛡 Protection, the first page. It shows what protects the group and what does not work right now and why. Its button turns on a recommended set after your Yes.\n• Pages: Protection, Staff Group, blocked sources, lockdown, captcha, antiflood, warnings, locks, blacklist, filters, welcome, goodbye, rules, notes, reactions, messages, member requirements, deletion, switches, language, timezone, log channel, anonymous admins and access.\n• Lists and messages are set by sending them to me in private.\n• A change in the menu is the same as its command: /linkstaff, /unlinkstaff, /unlockdown, /autolockdown, /captcha, /captchamode, /captchatime, /captchaaction, /setflood, /setfloodmode, /delflood, /setwelcome, /setgoodbye, /setrules and the rest. Member requirements have no command: the menu is the only way to set them.\n• Only the owner can open the menu, unless the owner lets admins in. The commands still work for admins.\n• A menu opened in the group answers only to whoever opened it. Every press checks that you are still allowed in and have the right its command needs."
 
 # Conversations settings page (Phase 20)
 settings_page_chat: "Conversations"

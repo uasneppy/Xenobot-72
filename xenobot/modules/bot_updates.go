@@ -69,25 +69,41 @@ func botJoinedGroup(b *gotgbot.Bot, ctx *ext.Context) error {
 	// send a message to group itself
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 
-	// ask for admin rights only when the bot was added without them
-	msgAdmin := ""
-	if !chat_status.IsBotAdmin(b, ctx, chat) {
-		if makeAdminText, _ := tr.GetString("bot_updates_make_me_admin"); makeAdminText != "" {
-			msgAdmin = "\n\n" + makeAdminText
-		}
+	opts := formatting.Shtml()
+	if username := getBotUsername(b); username != "" {
+		// Anyone may tap it: the private entry checks live who may see and change the group's settings.
+		opts.ReplyMarkup = gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{{{
+			Text: settingsText(tr, "settings_btn_open_private"), Url: settingsStartURL(username, settingsProtStartPrefix, chat.Id),
+		}}}}
 	}
-	thanksText, _ := tr.GetString("bot_updates_thanks_for_adding")
-	_, err := b.SendMessage(
-		chat.Id,
-		fmt.Sprint(thanksText, msgAdmin),
-		nil,
-	)
+	_, err := b.SendMessage(chat.Id, botJoinedText(tr, chat.Id, chat_status.IsBotAdmin(b, ctx, chat)), opts)
 	if err != nil {
 		log.Error(err)
 		return err
 	}
 
 	return ext.ContinueGroups
+}
+
+// botJoinedText is what the bot says when it was added: that it is no admin yet, that it is here, and what
+// protects the group. Settings it cannot read it does not speak of.
+func botJoinedText(tr *i18n.Translator, chatID int64, isAdmin bool) string {
+	parts := []string{settingsText(tr, "bot_updates_thanks_for_adding")}
+	if !isAdmin {
+		parts = []string{settingsText(tr, "bot_updates_make_me_admin"), parts[0]}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
+	defer cancel()
+	if s, err := protectionRead(ctx, chatID); err != nil {
+		log.Warnf("[BotUpdates] the protection of chat %d could not be read: %s", chatID, escalationErrClass(err))
+	} else if on := protectionCount(s); on == 0 {
+		parts = append(parts, settingsText(tr, "bot_updates_protection_off"))
+	} else {
+		parts = append(parts, settingsText(tr, "bot_updates_protection_some", i18n.TranslationParams{
+			"n": strconv.Itoa(on), "total": strconv.Itoa(len(protectionParts)),
+		}))
+	}
+	return strings.Join(parts, "\n\n")
 }
 
 // adminCacheAutoUpdate automatically refreshes admin cache when admin status changes.

@@ -169,7 +169,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_start_owner_only":  {70, 98},
 
 	// The /help entry (plan 09-13, widened by plan 10-02).
-	"settings_help_msg": {1300, 1820},
+	"settings_help_msg": {1500, 1820},
 
 	// The message editor (plan 11-01). The ceilings are the UI-SPEC "New locale keys" columns.
 	"settings_page_welcome":                {12, 18},
@@ -2329,7 +2329,7 @@ var settingsHelpCommands = []string{
 }
 
 // TestSettingsHelpFitsOneMessage holds the /help entry of the settings menu to the UI-SPEC
-// ceiling (1300 runes in English, 1820 in the others; raised with /timezone and the Reactions page), to the b tag only, to naming every
+// ceiling (1500 runes in English, 1820 in the others; raised with /timezone, the Reactions page and Protection), to the b tag only, to naming every
 // command it stands for, and, with the module help header, to one Telegram message.
 func TestSettingsHelpFitsOneMessage(t *testing.T) {
 	var failures []string
@@ -2344,7 +2344,7 @@ func TestSettingsHelpFitsOneMessage(t *testing.T) {
 
 		ceiling := 1820
 		if lang == "en" {
-			ceiling = 1300
+			ceiling = 1500
 		}
 		if runes := utf8.RuneCountInString(help); runes > ceiling {
 			failures = append(failures, fmt.Sprintf("%s: settings_help_msg has %d characters, ceiling %d", lang, runes, ceiling))

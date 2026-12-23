@@ -479,6 +479,12 @@ func (moduleStruct) botConfig(b *gotgbot.Bot, ctx *ext.Context) error {
 		iKeyboard = [][]gotgbot.InlineKeyboardButton{
 			{
 				{
+					Text:         settingsText(tr, "help_configuration_pick_group"),
+					CallbackData: encodeCallbackData(settingsHubNamespace, map[string]string{"a": settingsHubActPage, "v": "1"}),
+				},
+			},
+			{
+				{
 					Text:         continueText,
 					CallbackData: encodeCallbackData("helpq", map[string]string{"m": "Help"}),
 				},

@@ -46,7 +46,7 @@ var settingsDesc = helpers.CommandDescriptor{
 // the settings_<chat id> payload, at most 23 characters of [A-Za-z0-9_-]. Anyone can tap a
 // URL button, so authority is decided only when /start arrives.
 func settingsPrivateURL(botUsername string, chatID int64) string {
-	return "https://t.me/" + botUsername + "?start=" + settingsStartPrefix + strconv.FormatInt(chatID, 10)
+	return settingsStartURL(botUsername, settingsStartPrefix, chatID)
 }
 
 // settingsChoiceScreen is the reply to /settings: where to open the menu. Open here carries
@@ -136,8 +136,26 @@ func settingsRepairAdminIndex(b *gotgbot.Bot, chatID int64) {
 	}
 }
 
+// settingsStartURL is a private entry of the menu: the /start payload prefix plus the group's chat ID.
+func settingsStartURL(botUsername, prefix string, chatID int64) string {
+	return "https://t.me/" + botUsername + "?start=" + prefix + strconv.FormatInt(chatID, 10)
+}
+
 // settingsStartDeepLink opens the Main page in the user's private chat for the group named
-// by a /start settings_<chat id> payload. The payload is attacker-controlled text and
+// by a /start settings_<chat id> payload.
+func settingsStartDeepLink(b *gotgbot.Bot, ctx *ext.Context, user *gotgbot.User, arg string) error {
+	return settingsStartScreen(b, ctx, user, strings.TrimPrefix(arg, settingsStartPrefix), func(v settingsView, full *gotgbot.ChatFullInfo) settingsScreen {
+		return settingsStartMain(b, v, full)
+	})
+}
+
+func settingsStartMain(b *gotgbot.Bot, v settingsView, full *gotgbot.ChatFullInfo) settingsScreen {
+	group := full.ToChat()
+	return renderSettingsMain(v, settingsMainEntries(b, v.Tr, &group, v.Owner, v.Private), "")
+}
+
+// settingsStartScreen sends the screen draw makes to the user's private chat, for the group whose chat ID
+// is rest, the part of a /start payload after its prefix. The payload is attacker-controlled text and
 // authorizes nothing, so the order is fixed and each step refuses before the next runs:
 //
 //  1. the payload must parse strictly (parseStaffChatIDArg: an optional minus, digits, at
@@ -152,7 +170,9 @@ func settingsRepairAdminIndex(b *gotgbot.Bot, chatID int64) {
 // settings_start_not_admin, the words a plain member gets, so a forged payload learns nothing
 // about whether the bot is in a chat; a 429, a 5xx, a transport error or a timeout answers
 // settings_check_failed. Every refusal is a plain reply with no keyboard.
-func settingsStartDeepLink(b *gotgbot.Bot, ctx *ext.Context, user *gotgbot.User, arg string) error {
+func settingsStartScreen(
+	b *gotgbot.Bot, ctx *ext.Context, user *gotgbot.User, rest string, draw func(settingsView, *gotgbot.ChatFullInfo) settingsScreen,
+) error {
 	if ctx == nil || ctx.EffectiveChat == nil || ctx.EffectiveMessage == nil || user == nil {
 		return ext.EndGroups
 	}
@@ -162,7 +182,6 @@ func settingsStartDeepLink(b *gotgbot.Bot, ctx *ext.Context, user *gotgbot.User,
 		return ext.EndGroups
 	}
 
-	rest, _ := strings.CutPrefix(arg, settingsStartPrefix)
 	chatID, ok := parseStaffChatIDArg(rest)
 	if !ok {
 		return refuse("settings_start_invalid")
@@ -200,27 +219,25 @@ func settingsStartDeepLink(b *gotgbot.Bot, ctx *ext.Context, user *gotgbot.User,
 		log.Warnf("[Settings] getChat of chat %d for the private entry failed: %v", chatID, err)
 		return refuse("settings_check_failed")
 	}
-	group := full.ToChat()
-	if group.Type != "group" && group.Type != "supergroup" {
+	if full.Type != "group" && full.Type != "supergroup" {
 		return refuse("settings_start_not_admin")
 	}
 
-	view := settingsView{
+	screen := draw(settingsView{
 		Tr:         tr,
 		Private:    true,
 		OwnerKey:   "c",
 		OwnerValue: strconv.FormatInt(chatID, 10),
 		GroupID:    chatID,
-		GroupTitle: group.Title,
+		GroupTitle: full.Title,
 		OpenerName: staffFullName(user),
 		Now:        time.Now(),
 		Owner:      member.Status == gotgbot.ChatMemberStatusCreator,
-	}
-	screen := renderSettingsMain(view, settingsMainEntries(b, tr, &group, view.Owner, view.Private), "")
+	}, full)
 	opts := formatting.Shtml()
 	opts.ReplyMarkup = screen.Keyboard
 	if _, err := b.SendMessage(ctx.EffectiveChat.Id, screen.Text, opts); err != nil {
-		log.Errorf("[Settings] private Main page for chat %d to user %d: %v", group.Id, user.Id, err)
+		log.Errorf("[Settings] private page for chat %d to user %d: %v", chatID, user.Id, err)
 	}
 	return ext.EndGroups
 }

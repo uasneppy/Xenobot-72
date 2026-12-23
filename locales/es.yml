@@ -550,7 +550,8 @@ help_configuration_step-1: "Bienvenido a la Configuración de Xenobot-72
   ¡Lo primero que debes hacer es añadir Xenobot-72 ✨ a tu grupo! Para hacer eso, presiona el
   botón de abajo y selecciona tu grupo, luego presiona Listo para continuar el tutorial."
 help_configuration_step-2: "¡Ok, bien hecho!\n\nAhora para dejarme trabajar correctamente, ¡necesitas hacerme Administrador de tu Grupo!\nPara hacer eso, sigue estos sencillos pasos:\n▫️ Ve a tu grupo\n▫️ Presiona el nombre del Grupo\n▫️ Presiona Editar\n▫️ Presiona en Administrador\n▫️ Presiona Añadir Administrador\n▫️ Presiona la Lupa\n▫️ Busca @%s\n▫️ Confirma"
-help_configuration_step-3: "¡Excelente!\n¡Ahora el Bot está listo para usar!\nTodos los comandos se pueden usar con / o !"
+help_configuration_step-3: "Paso dos completado. Falta uno: la protección.\n\nEl captcha, el antiflood y los filtros de spam están desactivados hasta que un admin los active. Pulsa el botón de abajo, elige tu grupo y abre 🛡 Protección.\n\nTodos los comandos se pueden usar con / o !"
+help_configuration_pick_group: "🛡 Elegir el grupo"
 help_donatetext: "Este bot no tiene página de donaciones.\nNo hay nada a lo que donar."
 lang_sample: Español
 language_flag: 🇪🇸
@@ -1638,7 +1639,9 @@ language_invalid_selection: "Selección de idioma inválida."
 # Bot updates module additional strings
 bot_updates_need_supergroup: "Lo siento, pero para usar todas mis funciones, necesitas convertir este grupo en supergrupo."
 bot_updates_thanks_for_adding: "¡Gracias por añadirme en tu grupo!"
-bot_updates_make_me_admin: "¡Hazme administrador para poder usar todas mis funciones!"
+bot_updates_make_me_admin: "Todavía no soy admin aquí, así que no puedo proteger este grupo. Hazme admin con permiso para borrar mensajes, restringir miembros e invitar usuarios."
+bot_updates_protection_off: "Saludo a los nuevos miembros, respondo a los comandos y vigilo los ataques en masa. El captcha, el antiflood y los filtros de spam están desactivados hasta que un admin los active."
+bot_updates_protection_some: "Mis ajustes de antes siguen aquí: {n} de {total} protecciones están activadas."
 bot_updates_button_expired: "Este botón ha expirado, Por favor usa el comando de nuevo."
 bot_updates_anon_unsupported_command: "Este comando no se puede usar de forma anónima. Publícalo como tú mismo y envíalo de nuevo."
 
@@ -3803,7 +3806,7 @@ settings_lock_media: "Todo multimedia"
 settings_lock_other: "Juego/sticker/GIF"
 settings_lock_previews: "Vista previa"
 settings_lock_all: "Todo"
-settings_help_msg: "Gestiona este grupo desde un único menú de botones.\n\n<b>Comandos de admin</b>:\n× /settings: Abre el menú de ajustes. En el grupo se abre aquí o en privado; en un chat privado conmigo muestra los grupos que puedes gestionar.\n× /timezone: Muestra la zona horaria del grupo o la cambia: /timezone Europe/Madrid, /timezone +2 o /timezone default.\n\nEl menú tiene estas páginas: Grupo de Staff, fuentes bloqueadas, bloqueo, captcha, antiflood, advertencias, bloqueos, lista negra, filtros, bienvenida, despedida, reglas, notas, reacciones, mensajes, requisitos de los miembros, borrado, interruptores, idioma, zona horaria, canal de registro, admins anónimos y acceso. Las listas y los mensajes se definen enviándomelos en privado. Cada cambio hecho en él equivale al comando correspondiente: /linkstaff, /unlinkstaff, /unlockdown, /autolockdown, /captcha, /captchamode, /captchatime, /captchaaction, /setflood, /setfloodmode, /delflood, /setwelcome, /setgoodbye y /setrules. Los requisitos de los miembros no tienen comando: el menú es la única forma de configurarlos.\n\nSolo el dueño del grupo puede abrir el menú, salvo que el dueño deje entrar a los admins. Los comandos de ajustes funcionan para los admins como antes. Un menú abierto en el grupo solo responde a quien lo abrió. Cada pulsación comprueba que sigues autorizado, y cada cambio exige al menos el permiso que pide su comando.\n"
+settings_help_msg: "Gestiona este grupo desde un único menú de botones.\n\n<b>Comandos de admin</b>:\n× /settings: Abre el menú de ajustes. En el grupo se abre aquí o en privado; en un chat privado conmigo muestra los grupos que puedes gestionar.\n× /timezone: Muestra la zona horaria del grupo o la cambia: /timezone Europe/Madrid, /timezone +2 o /timezone default.\n\nEmpieza por la página 🛡 Protección, la primera. Muestra qué protege al grupo, qué no funciona ahora mismo y por qué. Su botón activa lo recomendado después de tu Sí.\n\nEl menú tiene estas páginas: protección, Grupo de Staff, fuentes bloqueadas, bloqueo, captcha, antiflood, advertencias, bloqueos, lista negra, filtros, bienvenida, despedida, reglas, notas, reacciones, mensajes, requisitos de los miembros, borrado, interruptores, idioma, zona horaria, canal de registro, admins anónimos y acceso. Las listas y los mensajes se definen enviándomelos en privado. Cada cambio hecho en él equivale al comando correspondiente: /linkstaff, /unlinkstaff, /unlockdown, /autolockdown, /captcha, /captchamode, /captchatime, /captchaaction, /setflood, /setfloodmode, /delflood, /setwelcome, /setgoodbye y /setrules. Los requisitos de los miembros no tienen comando: el menú es la única forma de configurarlos.\n\nSolo el dueño del grupo puede abrir el menú, salvo que el dueño deje entrar a los admins. Los comandos de ajustes funcionan para los admins como antes. Un menú abierto en el grupo solo responde a quien lo abrió. Cada pulsación comprueba que sigues autorizado, y cada cambio exige al menos el permiso que pide su comando.\n"
 
 # Conversations settings page (Phase 20)
 settings_page_chat: "Conversaciones"

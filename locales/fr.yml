@@ -1212,7 +1212,8 @@ help_configuration_step-2: "Ok, bien joué !
   ▫️ Recherchez @%s
 
   ▫️ Confirmez"
-help_configuration_step-3: "Excellent !\n\nMaintenant le Bot est prêt à l'emploi !\nToutes les commandes peuvent être utilisées avec / ou !"
+help_configuration_step-3: "Étape deux terminée. Il en reste une : la protection.\n\nLe captcha, l'antiflood et les filtres anti-spam sont désactivés tant qu'un admin ne les active pas. Appuyez sur le bouton ci-dessous, choisissez votre groupe et ouvrez 🛡 Protection.\n\nToutes les commandes peuvent être utilisées avec / ou !"
+help_configuration_pick_group: "🛡 Choisir le groupe"
 help_donatetext: "Ce bot n'a pas de page de dons.\nIl n'y a nulle part où faire un don."
 help_pm_questions: "Salut :) Envoyez-moi un MP si vous avez des questions sur mon utilisation !"
 help_config_private_only: La configuration ne fonctionne qu'en privé
@@ -1497,7 +1498,9 @@ mute_reply_to_dmute: Vous devez répondre à un message pour le supprimer et ren
 bot_updates_need_admin: Vous devez être admin pour faire cela !
 bot_updates_need_supergroup: "Désolé, mais pour utiliser toutes mes fonctionnalités, vous devez convertir ce groupe en supergroupe."
 bot_updates_thanks_for_adding: "Merci de m'avoir ajouté à votre groupe !"
-bot_updates_make_me_admin: "Nommez-moi administrateur pour utiliser toutes mes fonctionnalités !"
+bot_updates_make_me_admin: "Je ne suis pas encore admin ici, je ne peux donc pas protéger ce groupe. Nommez-moi admin avec le droit de supprimer des messages, de restreindre des membres et d'inviter des utilisateurs."
+bot_updates_protection_off: "J'accueille les nouveaux membres, je réponds aux commandes et je surveille les raids. Le captcha, l'antiflood et les filtres anti-spam sont désactivés tant qu'un admin ne les active pas."
+bot_updates_protection_some: "Mes réglages d'avant sont toujours là : {n} protections sur {total} sont activées."
 bot_updates_button_expired: "Ce bouton a expiré. Veuillez utiliser la commande à nouveau."
 bot_updates_anon_unsupported_command: "Cette commande ne peut pas être utilisée anonymement. Publiez-la en votre nom et renvoyez-la."
 bot_updates_convert_instruction: "Après avoir converti ce groupe en supergroupe, vous pouvez m'ajouter à nouveau pour m'utiliser.\n"
@@ -3758,7 +3761,7 @@ settings_lock_media: "Tous les médias"
 settings_lock_other: "Jeu/sticker/GIF"
 settings_lock_previews: "Aperçu des liens"
 settings_lock_all: "Tout"
-settings_help_msg: "Gérez ce groupe depuis un seul menu à boutons.\n\n<b>Commandes admin</b> :\n× /settings : Ouvre le menu des paramètres. Dans le groupe, il s'ouvre ici ou en privé ; dans une discussion privée avec moi, il liste les groupes que vous pouvez gérer.\n× /timezone : Affiche le fuseau horaire du groupe ou le change : /timezone Europe/Paris, /timezone +2 ou /timezone default.\n\nLe menu a ces pages : groupe Staff, sources bloquées, verrouillage, captcha, antiflood, avertissements, verrous, liste noire, filtres, bienvenue, au revoir, règles, notes, réactions, messages, exigences des membres, suppression, interrupteurs, langue, fuseau horaire, canal de logs, admins anonymes et accès. Les listes et les messages se définissent en me les envoyant en privé. Chaque changement fait dedans équivaut à la commande correspondante : /linkstaff, /unlinkstaff, /unlockdown, /autolockdown, /captcha, /captchamode, /captchatime, /captchaaction, /setflood, /setfloodmode, /delflood, /setwelcome, /setgoodbye et /setrules. Les exigences des membres n'ont pas de commande : le menu est le seul moyen de les définir.\n\nSeul le propriétaire du groupe peut ouvrir le menu, sauf s'il laisse entrer les admins. Les commandes de paramètres fonctionnent pour les admins comme avant. Un menu ouvert dans le groupe ne répond qu'à celui qui l'a ouvert. Chaque appui vérifie que vous y êtes toujours autorisé, et chaque changement demande au moins le droit que demande sa commande.\n"
+settings_help_msg: "Gérez ce groupe depuis un seul menu à boutons.\n\n<b>Commandes admin</b> :\n× /settings : Ouvre le menu des paramètres. Dans le groupe, il s'ouvre ici ou en privé ; dans une discussion privée avec moi, il liste les groupes que vous pouvez gérer.\n× /timezone : Affiche le fuseau horaire du groupe ou le change : /timezone Europe/Paris, /timezone +2 ou /timezone default.\n\nCommencez par la page 🛡 Protection, la première. Elle montre ce qui protège le groupe, ce qui ne fonctionne pas en ce moment et pourquoi. Son bouton active l'ensemble recommandé après votre Oui.\n\nLe menu a ces pages : protection, groupe Staff, sources bloquées, verrouillage, captcha, antiflood, avertissements, verrous, liste noire, filtres, bienvenue, au revoir, règles, notes, réactions, messages, exigences des membres, suppression, interrupteurs, langue, fuseau horaire, canal de logs, admins anonymes et accès. Les listes et les messages se définissent en me les envoyant en privé. Chaque changement fait dedans équivaut à la commande correspondante : /linkstaff, /unlinkstaff, /unlockdown, /autolockdown, /captcha, /captchamode, /captchatime, /captchaaction, /setflood, /setfloodmode, /delflood, /setwelcome, /setgoodbye et /setrules. Les exigences des membres n'ont pas de commande : le menu est le seul moyen de les définir.\n\nSeul le propriétaire du groupe peut ouvrir le menu, sauf s'il laisse entrer les admins. Les commandes de paramètres fonctionnent pour les admins comme avant. Un menu ouvert dans le groupe ne répond qu'à celui qui l'a ouvert. Chaque appui vérifie que vous y êtes toujours autorisé, et chaque changement demande au moins le droit que demande sa commande.\n"
 
 # Conversations settings page (Phase 20)
 settings_page_chat: "Conversations"

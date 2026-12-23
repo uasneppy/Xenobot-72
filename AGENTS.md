@@ -1204,8 +1204,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   second repair path after `/admincache` (D-07, MENU-10). It runs after the reply, so a slow or failed refresh never
   delays or changes what the sender sees, and a gated or refused sender, who never reaches the handler, never triggers it.
 - The settings menu's private entry is `RegisterDeepLinkHandler("settings_", settingsStartDeepLink)`, the Open in private
-  button's `/start settings_<chat id>`; `help.go`'s `start` is not edited and the router picks the longest prefix. The
-  payload is parsed strictly (`parseStaffChatIDArg`: an optional minus, digits, at most 20 characters, a negative
+  button's `/start settings_<chat id>`; `help.go`'s `start` is not edited and the router picks the longest prefix. Its checks are
+  `settingsStartScreen`, shared with `protect_`. The payload is parsed strictly (`parseStaffChatIDArg`: an optional minus, digits, at most 20 characters, a negative
   result; anything else is `settings_start_invalid` with no Telegram call) and never authorizes anything. The order is
   fixed and each step refuses before the next runs: the strict parse; a live `getChatMember` of the user in that group,
   which must show the creator or an administrator (a Telegram 4xx other than 429, and any non-admin status, answer
@@ -2292,8 +2292,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   missing `botRightInvite` is shown here and never alarmed (`botAlarmRights`). Hints about Telegram's own switches come from the press's
   `getChat` (`settingsPress.full`). It names no Staff Group and no log channel. **Turn on the recommended set** (`ra`, its Yes `ry` with
   `e`, `settingsRightRestrictBotRestrict` both times) turns on what a fresh read finds off of `protectionSet`, each item through its
-  setting's apply function, going on after a failure; never the AI filter. A new protection needs a part here. `TestSettingsProtection*`,
-  `TestSettingsAuthorityProtectionSet`, `TestProtectionSetEndToEnd`.
+  setting's apply function, going on after a failure; never the AI filter. `/start protect_<chat id>` opens the page; the text after the
+  bot was added (`botJoinedText`) and the last set-up step lead there. A new protection needs a part here. `TestSettingsProtection*`,
+  `TestSettingsAuthorityProtectionSet`, `TestProtectionSetEndToEnd`, `TestProtectionStartDeepLink`, `TestAddedToGroupLeadsToProtection`.
 - The AI spam page (`settings_aispam.go`, page `sp`, `OffMain`, `PrivateOnly`, Phases 52 and 53) opens
   from a full-width row of the Switches page and backs to it (a group menu draws `settings_as_group_note`). Its one action
   is the review list, `ak` (below). `m` Mode is `st` only, `v` `0` Off, `1` Practice, `2` On (the right of `/aispam`; Practice without a log channel with
