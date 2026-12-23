@@ -123,11 +123,14 @@ func raidAIConfigured() bool {
 
 // aispamWillJudge reports whether /aispam will judge the update's text at group 3: the gates of
 // checkAISpam, the TypeSafe configuration, the chat's own /aispam mode (practice included), a
-// breaker that is not paused and a message it does not leave unchecked. Where it holds, the raid
-// path leaves the text to /aispam, whose delete verdict feeds the same burst counter (D-03, D-19).
-func aispamWillJudge(ctx *ext.Context, chatID, userID int64) bool {
-	return raidAITextConfigured() && !aispamBreakerPaused(chatID) &&
-		aispamModeNow(context.Background(), chatID) != aispam.ModeOff && !aispamSkips(ctx, userID)
+// breaker that is not paused, the right to delete and a message it does not leave unchecked. Where it
+// holds, the raid path leaves the text to /aispam, whose delete verdict feeds the same burst counter (D-03, D-19).
+func aispamWillJudge(b *gotgbot.Bot, ctx *ext.Context, chatID, userID int64) bool {
+	if !raidAITextConfigured() || aispamBreakerPaused(chatID) {
+		return false
+	}
+	mode := aispamModeNow(context.Background(), chatID)
+	return mode != aispam.ModeOff && (mode != aispam.ModeOn || !aispamRightMissing(b, chatID)) && !aispamSkips(ctx, userID)
 }
 
 // raidAITextHash is the repeat test's fingerprint of a text: lower-cased, whitespace
@@ -305,7 +308,7 @@ func raidAIWatchText(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userI
 	// one TypeSafe call. A practice verdict is no delete verdict, so there the rules below
 	// still pick the candidate and the practice check carries it.
 	practice := false
-	if aispamWillJudge(ctx, chat.Id, userID) {
+	if aispamWillJudge(b, ctx, chat.Id, userID) {
 		if practice = aispamModeNow(context.Background(), chat.Id) == aispam.ModePractice; !practice {
 			return
 		}
@@ -376,8 +379,10 @@ func raidAIWatchImage(
 			!presenceIsStaffGroupMemo(ctx, chat.Id)
 	}
 	countRaid, deletePicture := raidAIImageAskedBy(client, chat.Id, userID, edited, stillNew)
-	// A picture the newcomer rules are about to delete needs no verdict to delete it.
-	deletePicture = deletePicture && !newcomerWillRemove(b, ctx)
+	// A picture the newcomer rules are about to delete needs no verdict to delete it, and one the bot has no
+	// right to delete gets none for that. A practice deletes nothing.
+	deletePicture = deletePicture && !newcomerWillRemove(b, ctx) &&
+		(!aispamRightMissing(b, chat.Id) || aispamModeNow(context.Background(), chat.Id) == aispam.ModePractice)
 	if !countRaid && !deletePicture {
 		return
 	}
@@ -708,10 +713,9 @@ func raidAIProcessText(job raidAIJob) {
 			"message_id": job.messageID,
 			"error":      err,
 		}).Warn("[RaidDetection] AI text check failed, no verdict")
-		// The tripped return is ignored on purpose: no breaker notice is posted from the raid path.
-		_ = aispamBreakerRecordFailure(job.chat.Id)
-		// A refused key is told to the owner of the bot, never to the group.
-		_ = aispamKeyRefused(poolCtx, job.bot, err)
+		// The return is ignored on purpose: the raid path tells the owner of the bot of a refusal and
+		// never posts to the group.
+		_ = aispamNoteFailure(poolCtx, job.bot, job.chat.Id, err)
 		return
 	}
 	_ = aispamCheckWorked(poolCtx, job.chat.Id)

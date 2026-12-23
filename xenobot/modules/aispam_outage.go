@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strconv"
 	"sync"
 	"time"
@@ -24,7 +25,8 @@ import (
 // with the pause of its breaker, or with a key the provider refused, which pauses every group, and
 // lasts, over any number of pauses, until a check in the group succeeds. It is told once: in the log
 // channel, with one post when checks are back, or, with no log channel for automatic actions, in the
-// group at most once in 24 hours. A refused key also goes to the owner of the bot, once per outage.
+// group at most once in 24 hours. A refused key also goes to the owner of the bot, once per outage, and
+// so does a 403 that pauses a group: it can be about that group's messages or about the account.
 // The latches are in Redis, so replicas tell it once together; without Redis each replica keeps its own.
 
 const (
@@ -34,6 +36,9 @@ const (
 	aispamOutageGroupEvery = 24 * time.Hour
 	// aispamKeyOutage is the outage of a refused key, one for the whole bot.
 	aispamKeyOutage = "xenobot:aispam:outage:key"
+	// aispamForbiddenTold is set for aispamOutageGroupEvery once the owner of the bot heard of a 403, so
+	// members who can provoke one cannot fill the owner's chat.
+	aispamForbiddenTold = "xenobot:aispam:outage:forbidden"
 )
 
 // aispamKeyPause is how long no group's text is sent after the provider refused the key, as for the
@@ -54,6 +59,10 @@ func aispamOutageKey(chatID int64) string {
 
 func aispamOutageGroupKey(chatID int64) string {
 	return aispamOutageKey(chatID) + ":group"
+}
+
+func aispamOutageForbiddenKey(chatID int64) string {
+	return aispamOutageKey(chatID) + ":forbidden"
 }
 
 // aispamKeyPaused reports whether the provider refused the key a moment ago.
@@ -84,13 +93,29 @@ func aispamKeyRefused(ctx context.Context, b *gotgbot.Bot, err error) bool {
 	log.Warnf("[AISpam] the provider refused the key (HTTP %d): the text checks of every group are paused until %s",
 		httpErr.Status, till.UTC().Format(time.RFC3339))
 	if aispamOutageOpen(ctx, aispamKeyOutage) {
-		aispamTellOwner(ctx, b, httpErr.Status)
+		aispamTellOwner(ctx, b, "aispam_key_rejected", httpErr.Status)
 	}
 	return true
 }
 
+// aispamNoteFailure notes a failed check of the chat and reports whether its checks are paused by it: a
+// refused key pauses every group, any other failure counts toward the group's own pause.
+func aispamNoteFailure(ctx context.Context, b *gotgbot.Bot, chatID int64, err error) bool {
+	tripped := aispamBreakerRecordFailure(chatID)
+	if aispamKeyRefused(ctx, b, err) {
+		return true
+	}
+	var httpErr *jev.HTTPError
+	if tripped && errors.As(err, &httpErr) && httpErr.Status == http.StatusForbidden &&
+		aispamOutageOpen(ctx, aispamOutageForbiddenKey(chatID)) &&
+		aispamLatchSet(ctx, aispamForbiddenTold, aispamOutageGroupEvery) {
+		aispamTellOwner(ctx, b, "aispam_provider_forbidden", httpErr.Status)
+	}
+	return tripped
+}
+
 // aispamCheckWorked notes a check of the chat that succeeded: its failures are forgotten and the outage of
-// a refused key is over. One that comes back while the checks are paused was sent before the pause began,
+// a refused key, or of this group's 403s, is over. One that comes back while the checks are paused was sent before the pause began,
 // so it says nothing about it and false is returned.
 func aispamCheckWorked(ctx context.Context, chatID int64) bool {
 	if aispamBreakerPaused(chatID) {
@@ -98,11 +123,12 @@ func aispamCheckWorked(ctx context.Context, chatID int64) bool {
 	}
 	aispamBreakerRecordSuccess(chatID)
 	aispamLatchTake(ctx, aispamKeyOutage)
+	aispamLatchTake(ctx, aispamOutageForbiddenKey(chatID))
 	return true
 }
 
-// aispamTellOwner sends the owner of the bot the one message about a refused key. It names no group.
-func aispamTellOwner(ctx context.Context, b *gotgbot.Bot, status int) {
+// aispamTellOwner sends the owner of the bot the one message about a refusal. It names no group.
+func aispamTellOwner(ctx context.Context, b *gotgbot.Bot, key string, status int) {
 	owner := config.AppConfig.OwnerId
 	if b == nil || owner <= 0 {
 		return
@@ -110,10 +136,10 @@ func aispamTellOwner(ctx context.Context, b *gotgbot.Bot, status int) {
 	ctx, cancel := context.WithTimeout(ctx, modLogPostTimeout)
 	defer cancel()
 	text, _ := i18n.MustNewTranslator(lang.GetUserLanguage(ctx, owner)).
-		GetString("aispam_key_rejected", i18n.TranslationParams{"status": status})
+		GetString(key, i18n.TranslationParams{"status": status})
 	sent, err := helpers.SendMessageWithErrorHandlingContext(ctx, b, owner, text, &gotgbot.SendMessageOpts{ParseMode: gotgbot.ParseModeHTML})
 	if err != nil || sent == nil {
-		log.Warnf("[AISpam] the owner of the bot was not told of the refused key: %s", escalationErrClass(err))
+		log.Warnf("[AISpam] the owner of the bot was not told of the refusal: %s", escalationErrClass(err))
 	}
 }
 

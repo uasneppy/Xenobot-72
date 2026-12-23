@@ -8,7 +8,7 @@ description: Complete guide to History module commands and features
 **🗂 History**
 
 **Commands for everyone**
-- /why — shows, in our private chat, the warnings, mutes, kicks and bans you got in the last 30 days.
+- /why — shows, in our private chat, the warnings, mutes, kicks and bans you got in the last 30 days, and the messages of yours that I deleted by a rule or as spam.
 
 **Admin commands**
 - /history `<user>` — sends you, in private, every record about a member; reply to them or give an ID or @username.

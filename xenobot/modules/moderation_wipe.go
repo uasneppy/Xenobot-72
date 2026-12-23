@@ -12,6 +12,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
@@ -65,7 +66,7 @@ type wipePress struct {
 	b      *gotgbot.Bot
 	ctx    context.Context
 	query  *gotgbot.CallbackQuery
-	tr     *i18n.Translator // the group's language
+	tr     *i18n.Translator // the language of the pressed message: the group's, or the presser's own in private
 	chatID int64
 	userID int64
 	until  time.Time
@@ -108,7 +109,11 @@ func (moduleStruct) wipeCallback(b *gotgbot.Bot, ctx *ext.Context) error {
 	defer cancel()
 	p := wipePress{b: b, ctx: callCtx, query: query}
 	ok := p.wipeDecode() && (!p.inLog || spamPlace(callCtx, query, p.chatID))
-	p.tr = modLogTranslator(callCtx, p.chatID)
+	if query.Message != nil && query.Message.GetChat().Type == "private" {
+		p.tr = i18n.MustNewTranslator(lang.GetUserLanguage(callCtx, query.From.Id))
+	} else {
+		p.tr = modLogTranslator(callCtx, p.chatID)
+	}
 	text, done := settingsText(p.tr, "common_callback_invalid_request"), false
 	if ok {
 		text, done = p.apply()
@@ -161,8 +166,9 @@ func (p *wipePress) apply() (answer string, done bool) {
 	newcomerUnclean(p.chatID, p.userID, deleted[0])
 	params := i18n.TranslationParams{"n": len(deleted)}
 	line := settingsText(p.tr, "bans_wipe_done", params)
+	reason := settingsText(modLogTranslator(p.ctx, p.chatID), "bans_wipe_reason", params) // the record speaks the group's language
 	p.edit(line, len(left))
-	p.record(member.IsAnonymous, deleted[len(deleted)-1], settingsText(p.tr, "bans_wipe_reason", params))
+	p.record(member.IsAnonymous, deleted[len(deleted)-1], reason)
 	return line, true
 }
 

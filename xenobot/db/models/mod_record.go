@@ -23,6 +23,9 @@ type ChatModRecord struct {
 	CreatedAt    time.Time  `gorm:"column:created_at;not null" json:"created_at"`
 	// Overturned is set by "Not spam": the filter was wrong.
 	Overturned bool `gorm:"column:overturned;not null" json:"-"`
+	// AICategory and AICertainty are what the AI spam filter thought, in words and never a number.
+	AICategory  string `gorm:"column:ai_category;size:16;not null" json:"-"`
+	AICertainty string `gorm:"column:ai_certainty;size:8;not null" json:"-"`
 }
 
 // TableName returns the migration's table name.

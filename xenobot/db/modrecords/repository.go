@@ -58,6 +58,25 @@ const (
 	// SourceReactionKept is the reaction rule when it could remove nothing: the record only carries
 	// the Ban button, and the member is not told of a deletion.
 	SourceReactionKept = "reaction_kept"
+	// SourceAIDoubt is a message the AI spam filter was not sure about and left in the group. It is always
+	// stored as practice, because nothing was done, so no list or count of actions holds it.
+	SourceAIDoubt = "aispam_doubt"
+)
+
+// The kind of spam the AI spam filter named; empty when it named none.
+const (
+	CategoryPromotion  = "promotion"
+	CategoryScam       = "scam"
+	CategoryLinkSpam   = "link_spam"
+	CategoryRepetition = "repetition"
+	CategoryPicture    = "picture"
+)
+
+// How sure the filter was, never as a number; empty when no model was asked.
+const (
+	CertaintyUnsure = "unsure"
+	CertaintySure   = "sure"
+	CertaintyVery   = "very"
 )
 
 // The kinds Kind names apart from the actions: the reaction rule stores the action delete, but it
@@ -95,8 +114,10 @@ var (
 	sources = []string{
 		SourceCommand, SourceReport, SourceFlood, SourceBlacklist, SourceFwdBlock, SourceWarnLimit,
 		SourceRequirement, SourceCaptcha, SourceAISpam, SourceNewcomer, SourceRepeat, SourceReaction, SourceStaff,
-		SourceReactionKept, SourceSpamMark,
+		SourceReactionKept, SourceSpamMark, SourceAIDoubt,
 	}
+	categories  = []string{"", CategoryPromotion, CategoryScam, CategoryLinkSpam, CategoryRepetition, CategoryPicture}
+	certainties = []string{"", CertaintyUnsure, CertaintySure, CertaintyVery}
 )
 
 // Record is one moderation decision. TargetID is the member, or a channel posting as itself.
@@ -113,12 +134,17 @@ type Record struct {
 	CorrectedBy          int64
 	CorrectedAt          *time.Time
 	CreatedAt            time.Time
+	// Category and Certainty are what the AI spam filter thought.
+	Category, Certainty string
+	// Overturned is read only: Overturn sets it.
+	Overturned bool
 }
 
 // Add stores one record and returns its new ID. A zero CreatedAt becomes now.
 func Add(ctx context.Context, r Record) (int64, error) {
 	if r.ChatID == 0 || r.TargetID == 0 || !slices.Contains(actorKinds, r.ActorKind) ||
-		!slices.Contains(actions, r.Action) || !slices.Contains(sources, r.Source) {
+		!slices.Contains(actions, r.Action) || !slices.Contains(sources, r.Source) ||
+		!slices.Contains(categories, r.Category) || !slices.Contains(certainties, r.Certainty) {
 		return 0, ErrInvalid
 	}
 	if db.DB == nil {
@@ -135,6 +161,7 @@ func Add(ctx context.Context, r Record) (int64, error) {
 		ActorKind: r.ActorKind, ActorID: r.ActorID, Action: r.Action, Source: r.Source,
 		Practice: r.Practice, Reason: r.Reason, UntilAt: utc(r.UntilAt), MessageID: r.MessageID,
 		CorrectedBy: r.CorrectedBy, CorrectedAt: utc(r.CorrectedAt), CreatedAt: r.CreatedAt.UTC(),
+		AICategory: r.Category, AICertainty: r.Certainty,
 	}
 	if err := db.DB.WithContext(ctx).Create(&row).Error; err != nil {
 		return 0, xenoerrors.Wrapf(err, "store a moderation record of chat %d", r.ChatID)
@@ -210,37 +237,88 @@ func Overturn(ctx context.Context, id int64) error {
 	return nil
 }
 
-// AISpamCounts are what the AI spam filter did in a chat: the messages it deleted, the ones it
-// would have deleted in practice, and the verdicts of either kind an admin called wrong.
-type AISpamCounts struct{ Deleted, Overturned, Practice int }
+// AISpamCounts are the messages the AI spam filter took for spam in a chat, practice included: how many it
+// found, and how many of them an admin called right, called wrong and has not answered yet.
+type AISpamCounts struct{ Found, Right, Wrong, Open int }
 
-// CountAISpam counts the chat's verdicts of the AI spam filter since the given time.
+// CountAISpam counts the chat's verdicts of the AI spam filter since the given time. A message it was not
+// sure about and a text an admin had marked are not counted.
 func CountAISpam(ctx context.Context, chatID int64, since time.Time) (AISpamCounts, error) {
 	if db.DB == nil {
 		return AISpamCounts{}, xenoerrors.Wrap(errNoDatabase, "count AI spam verdicts")
 	}
 	var rows []struct {
-		Practice, Overturned bool
-		N                    int
+		Decided, Overturned bool
+		N                   int
 	}
 	query := db.DB.WithContext(ctx).Model(&models.ChatModRecord{}).
 		Where("chat_id = ? AND source = ? AND action = ? AND actor_kind = ?", chatID, SourceAISpam, ActionDelete, ActorAI)
-	err := after(query, since).Select("practice, overturned, COUNT(*) AS n").Group("practice, overturned").Scan(&rows).Error
+	err := after(query, since).Select("corrected_at IS NOT NULL AS decided, overturned, COUNT(*) AS n").
+		Group("corrected_at IS NOT NULL, overturned").Scan(&rows).Error
 	if err != nil {
 		return AISpamCounts{}, xenoerrors.Wrapf(err, "count the AI spam verdicts of chat %d", chatID)
 	}
 	var out AISpamCounts
 	for _, r := range rows {
-		if r.Practice {
-			out.Practice += r.N
-		} else {
-			out.Deleted += r.N
-		}
-		if r.Overturned {
-			out.Overturned += r.N
+		out.Found += r.N
+		switch {
+		case r.Overturned:
+			out.Wrong += r.N
+		case r.Decided:
+			out.Right += r.N
+		default:
+			out.Open += r.N
 		}
 	}
 	return out, nil
+}
+
+// aiDecisions are the rows an admin can review: every verdict of the AI spam filter, practice and doubt
+// included, and the deletions of texts an admin had marked as spam.
+func aiDecisions(ctx context.Context, chatID int64) *gorm.DB {
+	return db.DB.WithContext(ctx).Model(&models.ChatModRecord{}).
+		Where("chat_id = ? AND action = ? AND ((source = ? AND actor_kind = ?) OR source IN ?)",
+			chatID, ActionDelete, SourceAISpam, ActorAI, []string{SourceAIDoubt, SourceSpamMark})
+}
+
+// ListAIDecisions returns the chat's reviewable AI decisions, newest first. A limit of 0 or less returns
+// nothing.
+func ListAIDecisions(ctx context.Context, chatID int64, offset, limit int) ([]Record, error) {
+	if db.DB == nil {
+		return nil, xenoerrors.Wrap(errNoDatabase, "read AI spam decisions")
+	}
+	rows, err := newest(aiDecisions(ctx, chatID).Offset(max(offset, 0)), limit)
+	if err != nil {
+		return nil, xenoerrors.Wrapf(err, "read the AI spam decisions of chat %d", chatID)
+	}
+	return rows, nil
+}
+
+// CountAIDecisions counts what ListAIDecisions can return.
+func CountAIDecisions(ctx context.Context, chatID int64) (int, error) {
+	if db.DB == nil {
+		return 0, xenoerrors.Wrap(errNoDatabase, "count AI spam decisions")
+	}
+	var n int64
+	if err := aiDecisions(ctx, chatID).Count(&n).Error; err != nil {
+		return 0, xenoerrors.Wrapf(err, "count the AI spam decisions of chat %d", chatID)
+	}
+	return int(n), nil
+}
+
+// AIDecisionsAfter counts the chat's reviewable decisions that ListAIDecisions puts before r.
+func AIDecisionsAfter(ctx context.Context, r Record) (int, error) {
+	if db.DB == nil {
+		return 0, xenoerrors.Wrap(errNoDatabase, "count AI spam decisions")
+	}
+	var n int64
+	at := r.CreatedAt.UTC()
+	err := aiDecisions(ctx, r.ChatID).
+		Where("(created_at > ? OR (created_at = ? AND id > ?))", at, at, r.ID).Count(&n).Error
+	if err != nil {
+		return 0, xenoerrors.Wrapf(err, "count the newer AI spam decisions of chat %d", r.ChatID)
+	}
+	return int(n), nil
 }
 
 // ListForTarget returns the chat's records about one target, newest first, without practice
@@ -273,14 +351,16 @@ func ListForMember(ctx context.Context, userID int64, since time.Time, actions [
 	return rows, nil
 }
 
-// ListForMemberDeletions returns the deletions those sources made of one member's messages, as
-// ListForMember does its actions.
+// ListForMemberDeletions returns the deletions the bot itself made of one member's messages for those
+// sources, as ListForMember does its actions. One an admin called wrong is left out; one an admin agreed
+// with stays.
 func ListForMemberDeletions(ctx context.Context, userID int64, since time.Time, sources []string, limit int) ([]Record, error) {
 	if db.DB == nil {
 		return nil, xenoerrors.Wrap(errNoDatabase, "read moderation records")
 	}
 	query := db.DB.WithContext(ctx).
-		Where("target_id = ? AND action = ? AND source IN ? AND corrected_at IS NULL", userID, ActionDelete, sources)
+		Where("target_id = ? AND action = ? AND source IN ? AND actor_kind IN ? AND overturned = ?",
+			userID, ActionDelete, sources, []string{ActorRule, ActorAI}, false)
 	rows, err := list(after(query, since), limit)
 	if err != nil {
 		return nil, xenoerrors.Wrapf(err, "read the deletion records of user %d", userID)
@@ -295,9 +375,14 @@ func after(query *gorm.DB, since time.Time) *gorm.DB {
 	return query.Where("created_at >= ?", since.UTC())
 }
 
+// list reads the newest rows of query without practice ones.
 func list(query *gorm.DB, limit int) ([]Record, error) {
+	return newest(query.Where("practice = ?", false), limit)
+}
+
+func newest(query *gorm.DB, limit int) ([]Record, error) {
 	var rows []models.ChatModRecord
-	err := query.Where("practice = ?", false).
+	err := query.
 		Order("created_at DESC, id DESC").Limit(max(limit, 0)).Find(&rows).Error
 	if err != nil {
 		return nil, err
@@ -315,6 +400,7 @@ func recordOf(r models.ChatModRecord) Record {
 		ActorKind: r.ActorKind, ActorID: r.ActorID, Action: r.Action, Source: r.Source,
 		Practice: r.Practice, Reason: r.Reason, UntilAt: r.UntilAt, MessageID: r.MessageID,
 		CorrectedBy: r.CorrectedBy, CorrectedAt: r.CorrectedAt, CreatedAt: r.CreatedAt,
+		Category: r.AICategory, Certainty: r.AICertainty, Overturned: r.Overturned,
 	}
 }
 

@@ -43,6 +43,8 @@ type settingsASState struct {
 	NoNotice, NoLog           bool
 	Week                      modrecords.AISpamCounts
 	WeekUnknown               bool
+	// Right is the Deletion page's right line, read only while the filter is on and can run.
+	Right string
 }
 
 // aispamCounts counts the page's last week. A variable only so a test can script it.
@@ -85,6 +87,16 @@ func init() {
 				Set:      settingsASNoticePress,
 				Actions:  []string{settingsActToggle},
 				Validate: settingsEditSwitchValue,
+			},
+		},
+		Actions: map[string]settingsPageAction{
+			settingsActASReview: {
+				Fields: []string{"v"}, Right: settingsRightRestrict,
+				Validate: func(fields map[string]string) bool {
+					page, ok := settingsParseNumber(fields["v"], 4)
+					return ok && page > 0 && fields["c"] != ""
+				},
+				Run: settingsASRunReview,
 			},
 		},
 	})
@@ -134,12 +146,22 @@ func settingsASOpen(p *settingsPress, notice string) (settingsScreen, error) {
 	if err != nil {
 		return settingsScreen{}, err
 	}
-	return renderSettingsAISpam(p.view(), state, notice), nil
+	return settingsASDraw(p, state, notice), nil
+}
+
+// settingsASDraw draws the page. While the filter is on it answers the press first and then reads the bot's
+// right to delete live.
+func settingsASDraw(p *settingsPress, state settingsASState, notice string) settingsScreen {
+	if state.Mode == aispam.ModeOn && state.Available {
+		p.answer("", false)
+		state.Right = settingsDelReadRight(p)
+	}
+	return renderSettingsAISpam(p.view(), state, notice)
 }
 
 // renderSettingsAISpam draws the page: the state lines (no notice line or toggle in a Staff Group)
 // and last week, what the picture switch and Help improve do and what stands in the way; then the
-// mode row, the toggles and Back to the Switches page. The mode row is left out when the filter
+// mode row, the toggles, the door to the review list and Back to the Switches page. The mode row is left out when the filter
 // cannot run on this bot and is off.
 func renderSettingsAISpam(v settingsView, s settingsASState, notice string) settingsScreen {
 	line := func(key string, on bool) string {
@@ -152,19 +174,23 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 	if !s.NoNotice {
 		body = append(body, line("settings_msg_line_notice", s.Notice))
 	}
-	week := i18n.TranslationParams{"deleted": s.Week.Deleted, "corrected": s.Week.Overturned, "practice": s.Week.Practice}
+	week := i18n.TranslationParams{"found": s.Week.Found, "right": s.Week.Right, "wrong": s.Week.Wrong, "open": s.Week.Open}
 	if s.WeekUnknown {
-		week = i18n.TranslationParams{
-			"deleted": settingsUnknownState, "corrected": settingsUnknownState, "practice": settingsUnknownState,
+		for name := range week {
+			week[name] = settingsUnknownState
 		}
 	}
 	body = append(body,
 		line("settings_as_line_improve", s.Improve),
 		settingsText(v.Tr, "settings_as_line_week", week),
 		"", settingsText(v.Tr, "settings_as_hint"),
+		"", settingsText(v.Tr, "aispam_doubt_notice"),
 		"", settingsText(v.Tr, "settings_as_improve_text"))
 	if !s.Available {
 		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_sw_ai_unavailable"))
+	}
+	if s.Right != "" {
+		body = append(body, "", s.Right)
 	}
 	if s.NoLog {
 		body = append(body, "", "🚫 "+settingsText(v.Tr, "settings_as_practice_no_log"))
@@ -198,6 +224,9 @@ func renderSettingsAISpam(v settingsView, s settingsASState, notice string) sett
 		toggle(settingsASNoticeKey, "settings_btn_msg_notice", s.Notice)
 	}
 	toggle(settingsASImproveKey, "settings_btn_as_improve", s.Improve)
+	if button, ok := k.button(settingsText(v.Tr, "settings_btn_as_review"), map[string]string{"a": settingsActASReview, "v": "1"}); ok {
+		k.row(button)
+	}
 	k.navRowBack(false, map[string]string{"a": settingsActOpen, "p": settingsPageSwitches})
 	return k.screen(settingsCompose(v, "settings_page_aispam", body, notice, false))
 }
@@ -238,7 +267,7 @@ func settingsASModePress(p *settingsPress, value string) *settingsScreen {
 		p.cannotOpen()
 		return nil
 	}
-	screen := renderSettingsAISpam(p.view(), state, notice)
+	screen := settingsASDraw(p, state, notice)
 	return &screen
 }
 
@@ -267,9 +296,7 @@ func settingsASControl(
 			func(ctx context.Context, before settingsASState, on bool) settingsToggleResult[settingsASState] {
 				return apply(ctx, p, before, on)
 			},
-			func(state settingsASState, notice string) settingsScreen {
-				return renderSettingsAISpam(p.view(), state, notice)
-			})
+			func(state settingsASState, notice string) settingsScreen { return settingsASDraw(p, state, notice) })
 	}
 }
 

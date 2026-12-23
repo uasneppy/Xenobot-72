@@ -109,6 +109,7 @@ var communityLocaleLimits = map[string]communityLimit{
 	"bot_alarm_back_restrict":    {100, 120},
 	"bot_alarm_back_both":        {100, 130},
 	"bot_alarm_captcha":          {220, 260},
+	"bot_alarm_aispam":           {240, 290},
 	"bot_alarm_feature_repeat":   {24, 30},
 	"bot_alarm_feature_lockdown": {24, 36},
 }

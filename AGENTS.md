@@ -2260,14 +2260,15 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   group. `TestSettingsAntifloodTimed`, `TestSettingsParityFloodTimed`, `TestSettingsDriftFloodTimed`,
   `TestSettingsAuthorityParityFloodTimed` and `TestSettingsAntifloodTimedForged` (`settings_antiflood_timed_test.go`) hold it.
 - The AI spam page (`settings_aispam.go`, page `sp`, `OffMain`, `PrivateOnly`, Phases 52 and 53; `len(settingsPages) == 35`) opens
-  from a full-width row of the Switches page and backs to it (a group menu draws `settings_as_group_note`). It has no action
-  codes. `m` Mode is `st` only, `v` `0` Off, `1` Practice, `2` On (the right of `/aispam`; Practice without a log channel with
+  from a full-width row of the Switches page and backs to it (a group menu draws `settings_as_group_note`). Its one action
+  is the review list, `ak` (below). `m` Mode is `st` only, `v` `0` Off, `1` Practice, `2` On (the right of `/aispam`; Practice without a log channel with
   the automatic category is the alert `settings_as_practice_needs_log`); `d` Delete spam pictures (the same right,
   `applyAISpamPictures`; On without an image provider is the alert `settings_as_no_provider`, Off always works); `n` the AI spam
   notice (`applyEventSilent` of `aispam`, right `settingsRightChangeInfo`; not drawn in a Staff Group or when that read fails);
   `h` Help improve the spam filter (`settingsRightOwner`, the press's own member record). All refuse a press from a group
-  menu. The page shows the last 7 days from `modrecords.CountAISpam` (AI `aispam` deletions, those a Not spam overturned,
-  practice hits). While the filter cannot run and is Off the mode row is not drawn.
+  menu. The page shows the last 7 days from `modrecords.CountAISpam` (the filter's verdicts, practice included: found, right,
+  wrong, not answered). While the filter is On it carries the Deletion page's right line. While the filter cannot run and is Off
+  the mode row is not drawn.
 - The Newcomers page (`settings_newcomers.go`, page `nc`, `OffMain`, `PrivateOnly`, Phase 54) opens from a row of page `m`
   and backs to it; `Hidden` in a Staff Group and when that cannot be read. `tg` controls `l f m n` (the four rules), `a`
   (AI only when risky: On is refused with an alert while `aispamConfigured()` is false) and `r` (reaction spam), and `st`
@@ -4668,7 +4669,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   refused punishment, channel sender, refused end date, warn never stored), one per album window in the forward blocklist
   (`takeRuleActed`); antiflood records nothing unless it punished. A failed notice after a punishment adds
   none. A rule's warn is recorded by `warnThisUser` under its `warnSource` (`warnSourceAuto` is the blacklist,
-  `warnSourceFwdBlock` the forward blocklist). AI spam records only a confirmed delete, with no reason or verdict. A
+  `warnSourceFwdBlock` the forward blocklist). AI spam records a confirmed delete, a practice hit and a doubtful
+  message, with the kind and the certainty in words and no reason (the AI review bullet). A
   requirement mute has no end date. Staff runs record through `recordStaffAction` in the worker (`SkipLog`, actor the issuer
   or the undo's presser; an undo row has no reason). Lockdown joiner bans, "Ban N recent joiners", purges, self-destruct,
   locks (the anti-bot lock's ban included), federation bans (the passive ban on join included) and `/zombies` kicks are not
@@ -4678,7 +4680,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   language, `historyPageSize` (8) records a page. The size is fixed and is the largest whose worst case stays within 3800
   UTF-16 units of visible text in every language; a longer label or name cut needs it measured again. Its `hist|v1` buttons (`c`, `t`, `o`) are unauthenticated: a press counts only in the
   presser's own private chat and repeats the live admin check before any read. `/why` (and `/start why`) shows the sender's
-  own warn, mute, kick and ban rows of 30 days, then, in the room they leave, the newcomer, repeat and reaction rules' deletions (`whyDeleteSources`), without corrected ones, in private only: the newest `whyMaxRows` (20), with
+  own warn, mute, kick and ban rows of 30 days, then, in the room they leave, the newcomer, repeat and reaction rules' deletions and those of the AI filter and of marked texts (`whyDeleteSources`: the bot's own, without
+  the ones an admin called wrong; the AI ones without text or kind, with one line that sends to an admin, `TestWhyAIDeletions`), in private only: the newest `whyMaxRows` (20), with
   `why_more` when there are more, each naming its rule when `modLogRuleKeys` has the source (never staff or command rows). It names no admin, Staff Group, chat
   ID or other person, and a `staff` row has no reason.
 - `UpdateRecord` skips zero values. Use `UpdateRecordWithZeroValues` to write `false`/`0`/`""`. Both return
@@ -4699,7 +4702,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   fingerprint, and neither does a picture verdict (`pictureID`): it judged the picture, not the caption. A cut `spammark` deletion keeps it: Not spam then only takes the
   mark away (`spammarks.ClearBad`) and never calls the text good (`TestMarkedLongText`). A cut text is stored with `repost` `cut` and is never reposted (a cut link list alone may be), and only a
   text shown whole is. `modEntry.Evidence` is stored after the record for 7 days; the post carries `spam|v1`
-  buttons (`a`, `r` only). A press is checked in this order: parse, record read fresh (an AI `aispam` or a `spammark` deletion, or for Ban
+  buttons (`a`, `r` only). A press is checked in this order: parse, record read fresh (an AI `aispam`, `spammark` or `aispam_doubt` record, or for Ban
   alone a reaction rule's record), place
   (the group's current log channel, or the presser's private chat), live restrict right, `modrecords.Correct` (one
   winner), effect, then the buttons. A certain failure of the effect (a ban's 4xx other than 429, a mark that
@@ -4721,8 +4724,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   writing has (`nº`, Hindi and Persian joiners, `SMSка`). **Outages** (`aispam_outage.go`, `xenobot:aispam:outage:*`): one notice from the first pause
   to the next check that works (one sent before the pause does not count, `aispamCheckWorked`), in the log channel (and one when it is
   over), else in the group once in 24 h, never in practice. A
-  refused key (401, 402, 403) pauses all text checks of the replica 5 minutes and sends `OWNER_ID` one message; the raid check tells
-  only the owner (`TestAISpamOutage*`, `TestAISpamKeyRejected`). **`/exportspam`** takes a text's language from its letters (`TestSpamLanguage`).
+  refused key (401, 402, or an error type that names the key or billing) pauses all text checks of the replica 5 minutes and sends
+  `OWNER_ID` one message. Any other 403 can be about one message: it is an ordinary failure of its group, and one that pauses the
+  group is told to `OWNER_ID` once per outage and once a day in all (`TestAISpamForbidden`). The raid check tells only the owner
+  (`TestAISpamOutage*`, `TestAISpamKeyRejected`). **`/exportspam`** takes a text's language from its letters (`TestSpamLanguage`).
 - Practice mode and labelled text (Phase 53, `aispam_practice.go`, `aispam_labelled.go`, `aispam_export.go`): practice needs
   a log channel with the automatic category (command and page alike); `aispamModeNow` reads it as Off without one, so
   nothing is asked. A practice hit changes nothing in the group (no delete, notice, moderation marker, hold or lockdown Off
@@ -4731,7 +4736,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   raid watcher only parks its candidate (`setRaidCandidate`); the filter's one request serves both, so a verdict counts
   toward the raid trigger only for a message the candidate rules took, within the raid budgets
   (`TestAISpamPracticeRaidAsOff`). Pictures follow the same rule. Not spam sets `chat_mod_records.overturned` (the page's
-  "corrected"; Ban and Right never do). With `ai_spam_settings.improve` on, a decision labels its evidence `good` or `bad` for
+  "wrong"; Ban and Right never do). With `ai_spam_settings.improve` on, a decision labels its evidence `good` or `bad` for
   90 days after `spamScrub` removed `@names`, `t.me` and `tg://` targets and phone numbers (7 or more digits with no
   letter between them, whatever the separators; a link keeps only its site, with or without a scheme; first names and emails stay); a press never labels evidence with a
   `MediaID`, and a cut text is never labelled good; `repost_text` keeps the unscrubbed text for Repost until the
@@ -4740,6 +4745,20 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `ai_spam_settings` key is in `skipLocal`. Turning Help improve off drops the group's labelled text before answering; a failed drop is a failed
   save. `/exportspam` (developer team, private chat) streams all labelled texts as `{"text","label","language"}` lines, no
   chat, record or date, cut at 45 MiB.
+- AI review (Phase 58, migration `20261230120000_add_ai_review.sql`). `chat_mod_records.ai_category` and `ai_certainty` keep a
+  verdict in words (`aispam_verdict.go`; "very sure" from `aispamVeryBar`); no number is shown or stored (`TestAISpamVerdictKept`).
+  **Doubt** (`aispam_doubt.go`): a verdict from `aispamDoubtBar` (0.60) up to the bar about a risky message or a newcomer's is
+  stored as source `aispam_doubt` with `practice` true, so no history, `/why` or count of actions has it, and asked about in the log
+  channel with **Spam** (the `right` action: mark, then delete as the presser's) and **Fine** (`good`), once per item and
+  `aispamDoubtsPerDay` (10) a day of the group's clock; without Redis nobody is asked, nor about a message another rule took
+  meanwhile (`aispamTaken`, `updateTakenFlag`). It never counts as a raid verdict (`TestAISpamDoubt*`). **No delete right** (`aispam_right.go`): `/aispam on` says so. A refused delete that a live read
+  (`deletionReadBotRight`) confirms raises `bot_alarm_aispam` once in 24 h and pauses the group's checks on this replica in mode On
+  (texts, and pictures for the picture switch; the raid checks go on), until `botRightsNews` or a look every `aispamRightEvery`
+  (10 min) finds the right back (`TestAISpamWithoutTheDeleteRight`). **Trust this member** (the `trust` action) needs an overturned
+  record of a person, no doubt, and runs `approveMember`, the body of `/approve` (`TestSpamTrust*`). **Review list**
+  (`settings_aispam_review.go`, `ak` with `v` the page, `settingsRightRestrict`): the rows of `modrecords.ListAIDecisions`; a
+  number is the `spam|` action `look`, in private only, whose view alone has Right for a real deletion. A text older than 7
+  days is not shown, kept or not (`TestSettingsAISpamReview*`).
 - Corrections and reports storage (migration `20261223120000_add_corrections_and_reports.sql`, Phase 53; no foreign keys, all
   read fresh but `spammarks.BadFingerprints`): `chat_mod_evidence` (`modevidence`: a record's text, at most 1,000 characters, gone after `expires_at`; `Label`
   keeps a marked one longer), `chat_spam_marks` (`spammarks`: `good` or `bad` per message fingerprint, 500 a chat, 90 days),
@@ -6471,13 +6490,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   TypeSafe server receives. The `/lockdown` help never claimed more than "suspicious text ... is checked by TypeSafe",
   so it is unchanged.
 - The raid path's text checks never double the `/aispam` call: `aispamWillJudge` (the TypeSafe configuration,
-  `aispamModeNow` not Off, so practice too, a breaker that is not paused, the gates at the top of `checkAISpam`, and not
-  `aispamSkips`) hands a text to
+  `aispamModeNow` not Off, so practice too, a breaker that is not paused, in mode On a delete right that is not known to be
+  missing, the gates at the top of `checkAISpam`, and not `aispamSkips`) hands a text to
   `/aispam` whenever `/aispam` will judge it, and the watcher then sends nothing, so a message makes at most one
   TypeSafe call; `/aispam`'s own delete verdict is what feeds the burst counter there (D-03, D-19). Where `/aispam` is
   off, the raid-only check reports a verdict and never deletes. Raid-only checks never record the `/aispam` sender
   history (it stores raw text), never post the `/aispam` breaker notice (the tripped return of
-  `aispamBreakerRecordFailure` is ignored, because the chat may never have enabled `/aispam`) and share its per-chat
+  `aispamNoteFailure` is ignored, because the chat may never have enabled `/aispam`) and share its per-chat
   breaker and the pause of a refused key silently: a paused chat is not asked and the check counts as shed. Without Redis the watcher does nothing.
 - The raid AI pool (`raid_ai.go`, D-18) is separate from the `/aispam` queue and shared by raid-only text and image
   checks: 128 queued jobs (`raidAIQueueCapacity`), 4 workers (`raidAIWorkerCount`) started once, each recovering from

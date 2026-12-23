@@ -46,11 +46,13 @@ The text of a deleted message, or in practice of one the filter would have delet
 picture `[photo]` and its caption), is kept
 for 7 days with its moderation record, so the group's admins can check the decision; `/forgetme` does not erase it
 in that time. The log channel post shows it in a code block, so its links cannot be tapped,
-followed by the targets of links hidden behind words, with two buttons:
+followed by the targets of links hidden behind words. It also says what kind of spam the filter saw and how sure it was, in
+words and never as a number: "scam, very sure". It has two buttons:
 
-- **Not spam** marks the deletion as corrected, stops the filter from deleting that text again in this group, and
-  turns the button into **Repost**, which posts "<name> wrote:" and the text once, in its topic. A picture cannot
-  be reposted.
+- **Not spam** marks the deletion as corrected and stops the filter from deleting that text again in this group. Two
+  buttons take its place: **Repost** posts "<name> wrote:" and the text once, in its topic (a picture cannot be
+  reposted), and **Trust this member** does what `/approve` does, so no filter touches the member any more, until
+  `/unapprove`. A channel has no Trust button.
 - **Ban** bans the member for good. A button to
   [delete their last messages](/commands/bans/#after-a-ban-deleting-their-last-messages) in the group then appears.
 
@@ -62,8 +64,15 @@ refuses the ban, nothing changes and the button can be pressed again.
 A verdict about a picture says nothing about its caption, so **Not spam** and **Right** on it remember no text and the
 answer says so.
 
-Without a log channel, or when the post was left out by the 10-a-minute limit, the `/history` page of the member has
-**Not spam** for each such deletion. It first shows you what was deleted; you confirm there. A button works only in the group's current log channel or in your private chat, and only for an
+**Show the decisions**, on the AI spam page of `/settings` in the bot's private chat, lists the filter's decisions, the
+newest first and five a page: deletions, practice, messages it was not sure about and deletions of a text an admin
+marked. Each line says when, whose message, what the filter did, the kind of spam and how sure it was, the start of the
+text (while it is kept) and what an admin answered. A number opens the message with its buttons; a deletion also has **Right**
+there, which marks the text as spam. So a group without a log channel can check the filter, and undo a `/spam` mark with
+**Not spam**. The list is for admins who can restrict members, checked at every press.
+
+The `/history` page of a member also has **Not spam** for each deletion nobody has decided on. It first shows you what was
+deleted; you confirm there. A button works only in the group's current log channel or in your private chat, and only for an
 admin who can restrict members, checked at the press. The first press decides; the next admin is told who did.
 
 `/spam`, sent as a reply by an admin who can restrict members, deletes the message (or its whole album), records it
@@ -78,6 +87,10 @@ recorded.
 A mark is about **that text only** (at least 20 characters; upper and lower case, spacing and look-alike letters do
 not count, links do). It never exempts or condemns a person, is kept 90 days, and a group holds at most 500.
 
+A member can see with `/why`, in private, that messages of theirs were deleted by the filter or as a marked text: the date
+and the rule, without the text or the kind of spam, and the advice to write to an admin. Deletions an admin corrected are
+not listed.
+
 ## Practice Mode
 
 `/aispam practice`, or **Mode** on the AI spam page, judges messages and pictures as **On** would and changes
@@ -88,8 +101,25 @@ nothing is checked until it is back, and `/aispam` says so. Practice decisions a
 punishment count. They count toward automatic raid protection only when its own check would have looked at the
 message, and they spend the provider budget as **On** does.
 
-The AI spam page also shows the last 7 days: messages the filter deleted (not those of a text an admin marked), deletions corrected with **Not spam**, and messages
-practice would have deleted.
+The AI spam page also shows the last 7 days: how many messages the filter found (deleted, or in practice would have
+deleted; not those of a text an admin marked), and how many of them the admins called right (**Right** or **Ban**), called
+wrong (**Not spam**) or have not answered yet.
+
+## When The Filter Is Not Sure
+
+A message the filter rates at 0.60 or higher, but under the bar that deletes it, stays in the group. When it comes from a
+newcomer (joined in the last 24 hours, or still new by a setting on the Newcomers page) or carries a link, a forward, a
+story, a quote from another chat, a contact or look-alike letters, it is posted to the log channel as **Not sure, left in
+the group** with its text and two buttons:
+
+- **Spam** marks the text as spam and deletes the message (its whole album); the deletion is recorded as the admin's. When
+  the message cannot be deleted the answer says so.
+- **Fine** marks the text as not spam, so it is not judged again.
+
+This works while the filter is on or in practice and a log channel has the automatic actions category on, at most 10
+times a day per group and once per message. A message another rule of the group removed meanwhile is not asked about. The
+text of these messages is kept for 7 days, like that of a deleted one. They are not deletions: they are not in `/history`
+or `/why`, not in the week's figures, and they never count toward raid protection.
 
 ## Help Improve The Spam Filter
 
@@ -250,9 +280,17 @@ The admins hear of an outage once, however many pauses it has: in the log channe
 such a log channel the group gets a notice at most once in 24 hours; practice mode
 says nothing in the group.
 
-A key the provider refuses (401, 402 or 403: expired, unpaid or without a right)
-pauses the text checks of every group for five minutes at a time and sends the bot
-owner (`OWNER_ID`) one private message, once until a check has worked again.
+A key the provider refuses (401 or 402, or an error that names the key or the bill:
+expired or unpaid) pauses the text checks of every group for five minutes at a time
+and sends the bot owner (`OWNER_ID`) one private message, once until a check has
+worked again. Any other 403 can be about one message, so it counts as a failure of
+that group alone; when such failures pause a group, the bot owner is told once until
+a check of that group has worked, and at most once a day.
+
+Without the right to delete messages the filter can do nothing. `/aispam on` and the AI spam page say so. When Telegram
+refuses a deletion for that reason, the group is told once in 24 hours (in its log channel, else its owner in private, else
+the group), and its messages are no longer sent to the provider until the bot has the right again; it looks at most every
+10 minutes. Practice mode deletes nothing and goes on.
 
 Checks run on a bounded worker queue. When the queue is full — a raid, or a
 provider brownout — checks are shed rather than queued unbounded. A shed check
@@ -263,7 +301,7 @@ means "not checked", and antiflood still owns floods.
 | Command | Permissions |
 |---------|-------------|
 | `/aispam`, `/aispam on`, `/aispam off`, `/aispam practice` | Admin only — requires `IsUserAdmin` |
-| `/spam` and the correction buttons | Admin with the right to restrict members, checked live |
+| `/spam`, the correction buttons and the list of decisions | Admin with the right to restrict members, checked live |
 
 Enabling is refused, with a message explaining why, when the bot operator has
 not configured an API key or has switched the filter off globally — an admin is

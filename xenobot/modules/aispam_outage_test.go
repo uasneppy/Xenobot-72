@@ -154,22 +154,11 @@ func TestAISpamOutageInGroup(t *testing.T) {
 // TestAISpamKeyRejected: a key the provider refuses is asked with once, pauses every group, is told to
 // each group once and to the owner of the bot once, until a check works again.
 func TestAISpamKeyRejected(t *testing.T) {
-	for _, status := range []int{401, 402, 403} {
+	for _, status := range []int{401, 402} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			e := newOutageEnv(t)
 			first, firstLog := e.chat, e.channel
-			second, secondLog := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Second"}, uniqueModuleChatID()
-			if err := aispam.SetAISpamEnabled(second.Id, true); err != nil {
-				t.Fatal(err)
-			}
-			if err := logchannels.Set(second.Id, second.Title, secondLog); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() {
-				for _, model := range []any{&models.AISpamSettings{}, &models.LogChannel{}, &models.ChatModRecord{}} {
-					db.DB.Where("chat_id = ?", second.Id).Delete(model)
-				}
-			})
+			second, secondLog := e.secondGroup(t)
 
 			e.messages(t, 2, status)
 			e.chat = second
@@ -200,6 +189,65 @@ func TestAISpamKeyRejected(t *testing.T) {
 			e.want(t, "no group chat", second.Id)
 		})
 	}
+}
+
+// secondGroup is another group with the filter on and a log channel of its own.
+func (e *outageEnv) secondGroup(t *testing.T) (gotgbot.Chat, int64) {
+	t.Helper()
+	chat, logChannel := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Second"}, uniqueModuleChatID()
+	if err := aispam.SetAISpamEnabled(chat.Id, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := logchannels.Set(chat.Id, chat.Title, logChannel); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		for _, model := range []any{&models.AISpamSettings{}, &models.LogChannel{}, &models.ChatModRecord{}} {
+			db.DB.Where("chat_id = ?", chat.Id).Delete(model)
+		}
+	})
+	return chat, logChannel
+}
+
+// TestAISpamForbidden: a 403 can be about one message, so it is an ordinary failure of its group and no
+// other group is paused. The owner of the bot hears of it when it pauses the group, once per outage and
+// once a day at most.
+func TestAISpamForbidden(t *testing.T) {
+	e := newOutageEnv(t)
+	first, firstLog := e.chat, e.channel
+	second, secondLog := e.secondGroup(t)
+
+	e.messages(t, aispamBreakerFailures-1, http.StatusForbidden)
+	e.want(t, "four refusals", firstLog)
+	e.want(t, "the owner, four refusals", e.owner)
+	e.messages(t, 1, http.StatusForbidden)
+	e.want(t, "the fifth", firstLog, outagePaused)
+	e.want(t, "the owner, the fifth", e.owner, "403")
+	if text := e.texts(e.owner)[0]; strings.Contains(text, first.Title) || strings.Contains(text, fmt.Sprint(first.Id)) {
+		t.Errorf("the owner's message names a group: %q", text)
+	}
+
+	asked := e.asks.Load()
+	e.botSite.chat = second
+	e.messages(t, 2, http.StatusOK)
+	if got := e.asks.Load() - asked; got != 2 {
+		t.Errorf("another group was checked %d times, want 2", got)
+	}
+	e.want(t, "second group", secondLog)
+
+	e.botSite.chat = first
+	e.advance(24*time.Hour + time.Second)
+	e.messages(t, aispamBreakerFailures, http.StatusForbidden)
+	e.want(t, "the owner, the same outage a day later", e.owner, "403")
+	e.advance(aispamBreakerCooldown + time.Second)
+	e.messages(t, 1, http.StatusOK)
+	e.messages(t, aispamBreakerFailures, http.StatusForbidden)
+	e.want(t, "the owner, a new outage", e.owner, "403", "403")
+	e.advance(aispamBreakerCooldown + time.Second)
+	e.messages(t, 1, http.StatusOK)
+	e.messages(t, aispamBreakerFailures, http.StatusForbidden)
+	e.want(t, "the owner, a third outage the same day", e.owner, "403", "403")
+	e.want(t, "no group chat", first.Id)
 }
 
 // TestAISpamOutageLateSuccess: an answer to a request sent before the key was refused, or before the pause
@@ -250,29 +298,37 @@ func TestAISpamOutageLateSuccess(t *testing.T) {
 	}
 }
 
-// TestRaidAITextKeyRejected: the raid check shares the key, so a refusal it meets pauses every group and
-// reaches the owner of the bot, and the group hears nothing.
+// TestRaidAITextKeyRejected: the raid check shares the key, so a refusal it meets pauses every group, and
+// a 403 only its own group after the usual failures. Either reaches the owner of the bot, and the group
+// hears nothing.
 func TestRaidAITextKeyRejected(t *testing.T) {
-	env := newRaidAIEnv(t)
-	resetAISpamRuntime()
-	t.Cleanup(resetAISpamRuntime)
-	owner, previous := uniqueLinkOwnerID(), config.AppConfig.OwnerId
-	config.AppConfig.OwnerId = owner
-	t.Cleanup(func() { config.AppConfig.OwnerId = previous })
-	var asks atomic.Int64
-	withAISpamJevServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		asks.Add(1)
-		w.WriteHeader(http.StatusPaymentRequired)
-	})
-	for _, member := range env.newMembers(3, time.Hour) {
-		env.sendText(member, spamLink)
-		env.settleAI()
-	}
-	if got := asks.Load(); got != 1 || !aispamBreakerPaused(uniqueModuleChatID()) {
-		t.Errorf("requests = %d, want 1 and every group paused", got)
-	}
-	sends := env.fake.callsFor("sendMessage")
-	if len(sends) != 1 || fmt.Sprint(sends[0].Params["chat_id"]) != fmt.Sprint(owner) {
-		t.Errorf("sends = %+v, want one, to the owner of the bot", sends)
+	for status, asked := range map[int]int64{http.StatusPaymentRequired: 1, http.StatusForbidden: aispamBreakerFailures} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			env := newRaidAIEnv(t)
+			resetAISpamRuntime()
+			t.Cleanup(resetAISpamRuntime)
+			owner, previous := uniqueLinkOwnerID(), config.AppConfig.OwnerId
+			config.AppConfig.OwnerId = owner
+			t.Cleanup(func() { config.AppConfig.OwnerId = previous })
+			var asks atomic.Int64
+			withAISpamJevServer(t, func(w http.ResponseWriter, _ *http.Request) {
+				asks.Add(1)
+				w.WriteHeader(status)
+			})
+			for _, member := range env.newMembers(aispamBreakerFailures+2, time.Hour) {
+				env.sendText(member, spamLink)
+				env.settleAI()
+			}
+			if got := asks.Load(); got != asked || !aispamBreakerPaused(env.chat.Id) {
+				t.Errorf("requests = %d, want %d and the group paused", got, asked)
+			}
+			if got, want := aispamBreakerPaused(uniqueModuleChatID()), status == http.StatusPaymentRequired; got != want {
+				t.Errorf("another group paused = %v, want %v", got, want)
+			}
+			sends := env.fake.callsFor("sendMessage")
+			if len(sends) != 1 || fmt.Sprint(sends[0].Params["chat_id"]) != fmt.Sprint(owner) {
+				t.Errorf("sends = %+v, want one, to the owner of the bot", sends)
+			}
+		})
 	}
 }

@@ -172,10 +172,16 @@ type aispamTask struct {
 	marked bool
 	// isChat marks a sender that is a channel posting as itself.
 	isChat bool
-	// messageLanguage is the language the verdict gave the text, "" without a verdict.
-	messageLanguage string
+	// messageLanguage is the language the verdict gave the text, "" without a verdict; category and
+	// certainty are its kind of spam and how sure it was, as the record keeps them.
+	messageLanguage     string
+	category, certainty string
 	// practice marks a check queued in practice mode: it records and posts, and changes nothing.
 	practice bool
+	// risky is aispamRisky of the message.
+	risky bool
+	// taken is set once another rule acts on the message in its own update (updateTakenFlag).
+	taken *atomic.Bool
 	// raid is the raid check's candidate that this check's one request serves, nil for none.
 	raid *raidAIJob
 }
@@ -240,6 +246,10 @@ func queueAISpam(b *gotgbot.Bot, ctx *ext.Context, candidate *raidAIJob) bool {
 		if task, ok := markedTextTask(b, ctx, text, view); ok {
 			aispamEnqueueHeld(ctx, task)
 		}
+		return false
+	}
+	// Without the right to delete, a check would cost money and change nothing.
+	if mode == aispam.ModeOn && aispamRightMissing(b, chat.Id) {
 		return false
 	}
 	// A paused provider leaves only the group's own marks, which need no call.
@@ -310,6 +320,8 @@ func aispamTaskOf(b *gotgbot.Bot, ctx *ext.Context, user gotgbot.User, text stri
 		edited:         modIsEdit(ctx),
 		fingerprint:    fingerprint,
 		view:           view,
+		risky:          aispamRisky(msg),
+		taken:          updateTakenFlag(ctx),
 		repeatOn:       newcomerSettingsOf(ctx, chat.Id).RepeatAction != newcomers.RepeatOff,
 	}
 }
@@ -539,8 +551,7 @@ func processAISpam(task aispamTask) {
 			"error":      err,
 		}).Warn("[AISpam] check failed, no action taken")
 
-		tripped := aispamBreakerRecordFailure(task.chatID)
-		if aispamKeyRefused(ctx, task.bot, err) || tripped {
+		if aispamNoteFailure(ctx, task.bot, task.chatID, err) {
 			aispamOutageStarted(ctx, task)
 		}
 		return
@@ -569,14 +580,16 @@ func processAISpam(task aispamTask) {
 		"messages_last_hour": lastHour,
 	}).Info("[AISpam] verdict")
 
+	task.messageLanguage = verdict.Language
+	task.category, task.certainty = aispamCategoryOf(verdict.Category), aispamCertainty(verdict.DeleteProbability, threshold)
 	if !deleting {
 		aispamKept.Add(1)
 		// A kept message is not removed: its ambient capture may go ahead.
 		task.hold.Release()
+		aispamDoubt(ctx, task, verdict.DeleteProbability)
 		return
 	}
 
-	task.messageLanguage = verdict.Language
 	if task.practice {
 		aispamPractice(task)
 		if counts {
@@ -609,6 +622,7 @@ func aispamDelete(task aispamTask, verdict *aispamVerdict) {
 	// there was no verdict.
 	if !task.markOnly {
 		raidAIRecordVerdict(task.bot, task.chat, task.userID, task.itemKey)
+		aispamDeleteRefused(aispamContext(), task, removed.err)
 	}
 
 	aispamReportRemoval(aispamContext(), task, removed)
@@ -631,7 +645,7 @@ func aispamRemove(task aispamTask) modRemoval {
 			deleted, err := task.bot.DeleteMessage(task.chatID, task.messageID, nil)
 			return deleted && err == nil, err
 		})
-	gone := removed.err != nil && strings.Contains(removed.err.Error(), "message to delete not found")
+	gone := aispamGone(removed.err)
 	// Gone because the repeat rule took it first: the verdict still gets its record.
 	if gone && task.repeatOn && modReportedBy(task.chatID, task.itemKey) == modClaimRepeat {
 		removed.confirmed, removed.first = true, true
@@ -646,6 +660,11 @@ func aispamRemove(task aispamTask) modRemoval {
 	// The Message log, the topic summary and recall must not keep what this verdict removed (review B14).
 	chatForgetModerated(task.chatID, task.messageID)
 	return removed
+}
+
+// aispamGone reports a failed delete of a message that is no longer there.
+func aispamGone(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "message to delete not found")
 }
 
 // aispamReportRemoval posts the AI spam notice and records the deletion, only when the message was
@@ -667,13 +686,13 @@ func aispamReportRemoval(ctx context.Context, task aispamTask, removed modRemova
 	}
 }
 
-// aispamEntry is the record of a deletion: the filter's own, or one an admin's mark on the text
-// decided. No category, probability or model: it says only that the message was removed.
+// aispamEntry is the record of a deletion: the filter's own, with the kind of spam and how sure it was in
+// words, or one an admin's mark on the text decided, which no model judged. Never a probability or a model.
 func aispamEntry(task aispamTask) modEntry {
 	entry := modEntry{
 		Chat: &task.chat, TargetID: task.userID, TargetIsChat: task.isChat, TargetName: task.user.FirstName,
 		ActorKind: modrecords.ActorAI, Action: modrecords.ActionDelete, Source: modrecords.SourceAISpam,
-		MessageID: task.messageID, Evidence: aispamEvidence(task),
+		MessageID: task.messageID, Evidence: aispamEvidence(task), Category: task.category, Certainty: task.certainty,
 	}
 	if task.marked {
 		entry.ActorKind, entry.Source = modrecords.ActorRule, modrecords.SourceSpamMark
@@ -1418,6 +1437,10 @@ func (m moduleStruct) aispam(c *helpers.CommandContext) error {
 		result = applyAISpamEnabled(applyCtx, c.Chat.Id, want)
 	}
 	text, _ := c.Tr.GetString(result.Key)
+	if want && !practice && result.Outcome == aispamApplied && deletionReadBotRight(applyCtx, c.Bot, c.Chat.Id,
+		settingsDelHereTimeout, c.Chat.Type != "group") == deletionRightCannot {
+		text += "\n\n" + settingsText(c.Tr, "aispam_no_right")
+	}
 	if replyErr := aispamReply(c, text); replyErr != nil {
 		return replyErr
 	}
@@ -1467,6 +1490,10 @@ func aispamStatusText(tr *i18n.Translator, mode aispam.Mode, pictures, practiceL
 	// Its own line, so the reply of a chat that sends no pictures stays as it was.
 	if pictures {
 		line, _ := tr.GetString("aispam_pictures_notice")
+		parts = append(parts, line)
+	}
+	if mode != aispam.ModeOff && practiceLog {
+		line, _ := tr.GetString("aispam_doubt_notice")
 		parts = append(parts, line)
 	}
 

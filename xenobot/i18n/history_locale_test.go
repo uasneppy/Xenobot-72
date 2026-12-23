@@ -44,6 +44,7 @@ var historyLocaleLimits = map[string]int{
 	"why_ended":                     24,
 	"why_appeal":                    24,
 	"why_more":                      80,
+	"why_ai_hint":                   110,
 	"why_failed":                    120,
 }
 

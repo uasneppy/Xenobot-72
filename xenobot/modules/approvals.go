@@ -33,6 +33,32 @@ var approvalsModule = moduleStruct{
 
 const approvedUsersInlineLimit = 50
 
+// approveMember is what /approve does to a member: the approval, the end of a newcomer's trial and the release
+// of a captcha that waits for them. already reports a member who was approved before. It judges nobody's
+// rights.
+func approveMember(b *gotgbot.Bot, chatID, userID, approverID int64, reason string) (already bool, err error) {
+	if approvals.IsUserApproved(chatID, userID) {
+		newcomerApproved(chatID, userID) // approved before they rejoined
+		return true, nil
+	}
+	if err := approvals.AddApprovedUser(chatID, userID, approverID, reason); err != nil {
+		return false, err
+	}
+	newcomerApproved(chatID, userID)
+	if attempt, err := dbcaptcha.GetCaptchaAttemptIncludingExpired(userID, chatID); err != nil {
+		log.Errorf("[Approvals] Failed to load captcha attempt for approved user %d: %v", userID, err)
+	} else if attempt != nil {
+		released, releaseErr := releaseIncompleteCaptchaAttempt(b, attempt)
+		if released && attempt.MessageID > 0 {
+			_ = helpers.DeleteMessageWithErrorHandling(b, chatID, attempt.MessageID)
+		}
+		if releaseErr != nil {
+			log.Errorf("[Approvals] Approved user %d but captcha release will retry: %v", userID, releaseErr)
+		}
+	}
+	return false, nil
+}
+
 func (m moduleStruct) approveUser(b *gotgbot.Bot, ctx *ext.Context) error {
 	msg := ctx.EffectiveMessage
 	connectedChat := chat_status.IsUserConnected(b, ctx, true, true)
@@ -65,8 +91,8 @@ func (m moduleStruct) approveUser(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 
-	if approvals.IsUserApproved(chat.Id, targetUserID) {
-		newcomerApproved(chat.Id, targetUserID) // approved before they rejoined
+	already, err := approveMember(b, chat.Id, targetUserID, user.Id, reason)
+	if already {
 		text, _ := tr.GetString(strings.ToLower(m.moduleName) + "_already_approved")
 		_, err := msg.Reply(b, fmt.Sprintf(text, formatting.MentionHtml(targetUserID, "")), formatting.Shtml())
 		if err != nil {
@@ -81,23 +107,11 @@ func (m moduleStruct) approveUser(b *gotgbot.Bot, ctx *ext.Context) error {
 		approverName = user.FirstName
 	}
 
-	if err := approvals.AddApprovedUser(chat.Id, targetUserID, user.Id, reason); err != nil {
+	if err != nil {
 		log.Errorf("[Approvals] Failed to approve user %d in chat %d: %v", targetUserID, chat.Id, err)
 		text, _ := tr.GetString(strings.ToLower(m.moduleName) + "_approve_error")
 		_, _ = msg.Reply(b, text, nil)
 		return ext.EndGroups
-	}
-	newcomerApproved(chat.Id, targetUserID)
-	if attempt, err := dbcaptcha.GetCaptchaAttemptIncludingExpired(targetUserID, chat.Id); err != nil {
-		log.Errorf("[Approvals] Failed to load captcha attempt for approved user %d: %v", targetUserID, err)
-	} else if attempt != nil {
-		released, releaseErr := releaseIncompleteCaptchaAttempt(b, attempt)
-		if released && attempt.MessageID > 0 {
-			_ = helpers.DeleteMessageWithErrorHandling(b, chat.Id, attempt.MessageID)
-		}
-		if releaseErr != nil {
-			log.Errorf("[Approvals] Approved user %d but captcha release will retry: %v", targetUserID, releaseErr)
-		}
 	}
 
 	text, _ := tr.GetString(strings.ToLower(m.moduleName) + "_user_approved")
@@ -109,7 +123,7 @@ func (m moduleStruct) approveUser(b *gotgbot.Bot, ctx *ext.Context) error {
 		temp, _ := tr.GetString(strings.ToLower(m.moduleName) + "_reason")
 		baseStr += fmt.Sprintf(temp, html.EscapeString(reason))
 	}
-	_, err := msg.Reply(b, baseStr, formatting.Shtml())
+	_, err = msg.Reply(b, baseStr, formatting.Shtml())
 	if err != nil {
 		log.Error(err)
 		return err
