@@ -134,16 +134,18 @@ func settingsProtStartDeepLink(b *gotgbot.Bot, ctx *ext.Context, user *gotgbot.U
 // renderSettingsProtection draws the page. It is pure.
 func renderSettingsProtection(v settingsView, facts settingsProtFacts, notice string) settingsScreen {
 	var body []string
-	if len(facts.Problems) > 0 || facts.Unknown {
+	if len(facts.Problems) > 0 {
 		body = append(body, settingsText(v.Tr, "settings_prot_broken"))
-		for _, problem := range facts.Problems {
-			body = append(body, "🚫 "+settingsText(v.Tr, problem.Key, i18n.TranslationParams{
-				"features": botRightFeatureWords(v.Tr, problem.Features),
-			}))
-		}
-		if facts.Unknown {
-			body = append(body, settingsUnknownState+" "+settingsText(v.Tr, "settings_prot_unknown"))
-		}
+	}
+	for _, problem := range facts.Problems {
+		body = append(body, "🚫 "+settingsText(v.Tr, problem.Key, i18n.TranslationParams{
+			"features": botRightFeatureWords(v.Tr, problem.Features),
+		}))
+	}
+	if facts.Unknown {
+		body = append(body, settingsUnknownState+" "+settingsText(v.Tr, "settings_prot_unknown"))
+	}
+	if len(body) > 0 {
 		body = append(body, "")
 	}
 

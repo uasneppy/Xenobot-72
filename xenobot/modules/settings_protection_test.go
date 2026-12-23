@@ -163,14 +163,14 @@ func protectionOn(t *testing.T, text string) []string {
 	return on
 }
 
-// protectionProblems returns the lines under "Does not work right now".
-func protectionProblems(text string) []string {
-	_, block, found := strings.Cut(text, staffMarker("settings_prot_broken")+"\n")
-	if !found {
-		return nil
+// protectionProblems returns the lines that name what does not work or could not be checked.
+func protectionProblems(text string) (lines []string) {
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(line, "🚫 ") || strings.HasPrefix(line, settingsUnknownState+" ") {
+			lines = append(lines, line)
+		}
 	}
-	block, _, _ = strings.Cut(block, "\n\n")
-	return strings.Split(block, "\n")
+	return lines
 }
 
 func TestSettingsProtectionOpens(t *testing.T) {
@@ -506,6 +506,10 @@ func TestSettingsProtectionProblems(t *testing.T) {
 			text, _ := e.open()
 			if got := protectionProblems(text); !slices.Equal(got, c.want) {
 				t.Errorf("problems = %q\nwant %q", got, c.want)
+			}
+			broken := slices.ContainsFunc(c.want, func(line string) bool { return line != unknown })
+			if got := strings.Contains(text, staffMarker("settings_prot_broken")); got != broken {
+				t.Errorf("the page says that something does not work: %v, want %v:\n%s", got, broken, text)
 			}
 		})
 	}
