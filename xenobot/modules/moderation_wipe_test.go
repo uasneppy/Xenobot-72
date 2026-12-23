@@ -3,6 +3,8 @@
 package modules
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
@@ -39,7 +42,7 @@ func TestBanReplyWipeButton(t *testing.T) {
 		return s, s.client.callsFor("sendMessage")
 	}
 	wipe := func(s *botSite, n int) string {
-		return fmt.Sprintf("Видалити останні повідомлення (%d)|wipe|v1|t=%d&u=42", n, s.now.Unix())
+		return fmt.Sprintf("Видалити повідомлення користувача (%d)|wipe|v1|t=%d&u=42", n, s.now.Unix())
 	}
 
 	for _, tc := range []struct {
@@ -339,10 +342,27 @@ func TestWipePressRefused(t *testing.T) {
 		for _, method := range []string{"deleteMessages", "deleteMessage"} {
 			e.client.fail[method] = &gotgbot.TelegramError{Code: 400, Description: "Bad Request: message can't be deleted"}
 		}
-		refused(t, e, e.admin, e.reply(), e.data, "Telegram deleted none of these messages")
+		refused(t, e, e.admin, e.reply(), e.data, "None of these messages were deleted")
 		clear(e.client.fail)
 		if answer, _ := e.tap(t, e.admin, e.reply(), e.data); !strings.Contains(answer, "deleted: 2") {
 			t.Errorf("the button after a failure: %q", answer)
+		}
+	})
+
+	t.Run("Redis does not answer", func(t *testing.T) {
+		e := newWipeEnv(t, 505, 506)
+		client := modRedisClient
+		dead := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", MaxRetries: -1})
+		t.Cleanup(func() { _ = dead.Close() })
+		mreqSwap(t, &modRedisClient, func() *redis.Client { return dead })
+		answer, alert := e.tap(t, e.admin, e.reply(), e.data)
+		if !strings.Contains(answer, "None of these messages were deleted") || !alert || e.edits() != 0 {
+			t.Errorf("answer = %q alert %v edits %d, want the button left for later", answer, alert, e.edits())
+		}
+		e.wantDeleted(t)
+		modRedisClient = client
+		if answer, _ := e.tap(t, e.admin, e.reply(), e.data); !strings.Contains(answer, "deleted: 2") {
+			t.Errorf("the button after Redis is back: %q", answer)
 		}
 	})
 
@@ -374,6 +394,127 @@ func TestWipePressRefused(t *testing.T) {
 		wantLastMessages(t, e.chat.Id, e.member.Id, 505, 506)
 		e.wantDeleted(t)
 	})
+}
+
+// deleteScript answers the deletion requests of a press with the errors of its lists, one by one, and lets
+// every request after them through.
+type deleteScript struct {
+	gotgbot.BotClient
+	bulk, single []error
+	asked        int
+}
+
+func (c *deleteScript) RequestWithContext(
+	ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts,
+) (json.RawMessage, error) {
+	script := map[string]*[]error{"deleteMessages": &c.bulk, "deleteMessage": &c.single}[method]
+	if script != nil {
+		c.asked++
+		if len(*script) > 0 {
+			err := (*script)[0]
+			if *script = (*script)[1:]; err != nil {
+				return nil, err
+			}
+		}
+	}
+	return c.BotClient.RequestWithContext(ctx, token, method, params, opts)
+}
+
+// TestWipePressInterrupted: messages Telegram did not delete for a passing reason stay under the button,
+// and a rate limit or an outage is not met with one more request per message.
+func TestWipePressInterrupted(t *testing.T) {
+	refused := &gotgbot.TelegramError{Code: 400, Description: "Bad Request: message can't be deleted"}
+	limited := &gotgbot.TelegramError{Code: 429, Description: "Too Many Requests: retry after 30"}
+	script := func(t *testing.T, bulk, single []error) (*wipeEnv, *deleteScript) {
+		e := newWipeEnv(t, 505, 506, 507, 508)
+		c := &deleteScript{BotClient: e.bot.BotClient, bulk: bulk, single: single}
+		e.bot.BotClient = c
+		return e, c
+	}
+
+	t.Run("part of them", func(t *testing.T) {
+		// 505 goes, 506 cannot be deleted, 507 meets the rate limit.
+		e, _ := script(t, []error{refused}, []error{nil, refused, limited})
+		answer, alert := e.tap(t, e.admin, e.reply(), e.data)
+		if answer != "Their last messages were deleted: 1." || alert {
+			t.Errorf("answer = %q alert %v", answer, alert)
+		}
+		text, buttons := e.lastCard(t)
+		if !strings.Contains(text, "deleted: 1") || !slices.Equal(buttons, []string{"Unban|unrestrict|v1|a=unban&u=1", "Delete their last messages (2)|" + e.data}) {
+			t.Errorf("edited to %q %q, want the button for the two left", text, buttons)
+		}
+		wantLastMessages(t, e.chat.Id, e.member.Id, 507, 508)
+		if answer, _ := e.tap(t, e.admin, e.reply(), e.data); !strings.Contains(answer, "deleted: 2") {
+			t.Errorf("a second press: %q", answer)
+		}
+		e.wantDeleted(t, []int64{507, 508})
+		wantLastMessages(t, e.chat.Id, e.member.Id)
+	})
+
+	for name, tc := range map[string]struct {
+		err   error
+		asked int
+	}{
+		"a rate limit": {limited, 1},
+		"an outage":    {errors.New("timeout"), 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, c := script(t, []error{tc.err}, []error{tc.err, tc.err, tc.err, tc.err})
+			if answer, alert := e.tap(t, e.admin, e.reply(), e.data); !strings.Contains(answer, "None of these messages") || !alert {
+				t.Errorf("answer = %q alert %v", answer, alert)
+			}
+			if c.asked != tc.asked || e.edits() != 0 {
+				t.Errorf("requests = %d edits = %d, want %d and none", c.asked, e.edits(), tc.asked)
+			}
+			wantLastMessages(t, e.chat.Id, e.member.Id, 505, 506, 507, 508)
+		})
+	}
+}
+
+// TestBanThenCleanUp is the whole path through the dispatcher: a member writes, an admin bans them by
+// replying to one of the messages and presses the button the bot drew.
+func TestBanThenCleanUp(t *testing.T) {
+	env := newAlbumEnv(t, "none", "mute")
+	LoadBans(env.dispatcher)
+	env.bot.BotClient = &correctClient{BotClient: env.bot.BotClient, fail: map[string]error{}, members: map[string]string{
+		fmt.Sprint(env.issuer.Id): reportAdminJSON(env.issuer.Id, true, true, false),
+	}}
+	seedCallbackAdmins(t, env.group,
+		gotgbot.MergedChatMember{Status: "administrator", User: env.issuer, CanRestrictMembers: true, CanDeleteMessages: true},
+		gotgbot.MergedChatMember{Status: "administrator", User: env.bot.User, CanRestrictMembers: true, CanDeleteMessages: true})
+	member, other := env.member(), env.member()
+	ad := env.message(member, "buy now")
+	env.process(ad)
+	env.process(env.message(other, "what is this"))
+	ids := append([]int64{ad.Message.MessageId}, env.album(member, "a1", 2)...)
+
+	ban := env.message(env.issuer, "/ban")
+	ban.Message.Entities = []gotgbot.MessageEntity{{Type: "bot_command", Offset: 0, Length: 4}}
+	ban.Message.ReplyToMessage = ad.Message
+	env.process(ban)
+	replies := env.callsTo("sendMessage", env.group)
+	if len(replies) != 1 {
+		t.Fatalf("replies = %d, want the ban's", len(replies))
+	}
+	keyboard := staffKeyboardOf(replies[0].Params["reply_markup"])
+	if len(keyboard) != 2 {
+		t.Fatalf("buttons = %v, want Unban and the clean-up button: %v", keyboard, replies[0].Params)
+	}
+	press := func() {
+		env.process(&gotgbot.Update{UpdateId: env.updateID(), CallbackQuery: &gotgbot.CallbackQuery{
+			Id: "cb", From: env.issuer, Data: keyboard[1][0].CallbackData,
+			Message: gotgbot.Message{
+				MessageId: 900, Date: 1, Chat: env.groupChat, Text: "banned", ReplyMarkup: &gotgbot.InlineKeyboardMarkup{InlineKeyboard: keyboard},
+			},
+		}})
+	}
+	press()
+	env.wantAlbumDeletes(t, ids)
+	press()
+	env.wantAlbumDeletes(t, ids) // once
+	if got := env.answerCount(); got != 2 {
+		t.Errorf("answers = %d, want one per press", got)
+	}
 }
 
 // TestAISpamPostWipeButton: Ban under the AI post leaves the button there, and it works from the log

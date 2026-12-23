@@ -1057,7 +1057,7 @@ bans_anonymous_unban_reply_only: Solo puedes desbanear a un usuario anónimo res
 bans_unban_button: Desbanear (Solo Administrador)
 bans_wipe_button: "Eliminar sus últimos mensajes ({n})"
 bans_wipe_done: "Últimos mensajes eliminados: {n}."
-bans_wipe_failed: "Telegram no eliminó ninguno de estos mensajes. Inténtalo más tarde."
+bans_wipe_failed: "No se eliminó ninguno de estos mensajes. Inténtalo más tarde."
 bans_wipe_nothing: "No queda nada que eliminar: los mensajes ya no están o son demasiado antiguos."
 bans_wipe_reason: "Limpieza tras el ban, mensajes: {n}"
 bans_restrict_question: ¿Cómo puedo restringir a este usuario?

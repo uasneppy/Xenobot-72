@@ -735,7 +735,7 @@ bans_anonymous_unban_reply_only: आप केवल उनके संदे�
 bans_unban_button: अनबैन (केवल एडमिन)
 bans_wipe_button: "इनके आखिरी संदेश हटाएं ({n})"
 bans_wipe_done: "आखिरी संदेश हटाए गए: {n}।"
-bans_wipe_failed: "Telegram ने इनमें से कोई संदेश नहीं हटाया। बाद में फिर कोशिश करें।"
+bans_wipe_failed: "इनमें से कोई संदेश नहीं हटा। बाद में फिर कोशिश करें।"
 bans_wipe_nothing: "हटाने के लिए कुछ नहीं बचा: संदेश पहले ही हट चुके हैं या बहुत पुराने हैं।"
 bans_wipe_reason: "बैन के बाद सफ़ाई, संदेश: {n}"
 bans_restrict_question: मैं इस उपयोगकर्ता को कैसे प्रतिबंधित करूं?

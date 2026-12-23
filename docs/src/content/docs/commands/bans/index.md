@@ -37,7 +37,7 @@ channel, a button **Delete their last messages (N)** appears when the bot rememb
 - Nothing is deleted without the press. The one who presses must be an admin who can delete messages, checked at the
   press, and the bot needs that right too.
 - It works once. The button then goes away, the message says how many were deleted, and the moderation history gets one
-  record. If Telegram deletes nothing, the button stays.
+  record. If Telegram is busy and deletes only some of them, or none, the button stays for the rest.
 - A group with no remembered messages sees the usual reply with no button. There is none for a banned channel or `/sban`.
 
 For this the bot keeps the IDs and dates of each person's last 50 messages per group for 47 hours, never their text.

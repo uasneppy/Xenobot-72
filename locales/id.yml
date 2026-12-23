@@ -1066,7 +1066,7 @@ bans_anonymous_unban_reply_only: Anda hanya dapat membuka blokir pengguna anonim
 bans_unban_button: Buka Blokir (Khusus Admin)
 bans_wipe_button: "Hapus pesan terakhirnya ({n})"
 bans_wipe_done: "Pesan terakhir dihapus: {n}."
-bans_wipe_failed: "Telegram tidak menghapus satu pun pesan ini. Coba lagi nanti."
+bans_wipe_failed: "Tidak satu pun pesan ini dihapus. Coba lagi nanti."
 bans_wipe_nothing: "Tidak ada lagi yang bisa dihapus: pesannya sudah tidak ada atau terlalu lama."
 bans_wipe_reason: "Pembersihan setelah pemblokiran, pesan: {n}"
 bans_restrict_question: Bagaimana saya bisa membatasi pengguna ini?

@@ -264,25 +264,36 @@ func modAlbumExpand(chatID int64, ids []int64) []int64 {
 	return out
 }
 
-// modDeleteMany deletes messages of one chat, 100 to a call, and one by one where such a call fails. It
-// returns the ones that are gone now, in order. Telegram skips, without a word, those gone before.
-func modDeleteMany(b *gotgbot.Bot, chatID int64, ids []int64) (deleted []int64) {
+// modDeleteMany deletes messages of one chat, 100 to a call, and one by one where Telegram refuses such a
+// call. deleted are the ones that are gone now, in order; Telegram skips, without a word, those gone
+// before. unanswered are the ones a rate limit, a timeout or a server error left where they were, or may
+// have: at a rate limit, or once a single deletion fails that way, no more requests follow.
+func modDeleteMany(b *gotgbot.Bot, chatID int64, ids []int64) (deleted, unanswered []int64) {
 	ids = slices.Clone(ids)
 	slices.Sort(ids)
-	for chunk := range slices.Chunk(slices.Compact(ids), modDeleteBatch) {
+	ids = slices.Compact(ids)
+	for start := 0; start < len(ids); start += modDeleteBatch {
+		chunk := ids[start:min(start+modDeleteBatch, len(ids))]
 		_, err := b.DeleteMessages(chatID, chunk, nil)
 		if err == nil {
 			deleted = append(deleted, chunk...)
 			continue
 		}
 		log.WithField("chat_id", chatID).Warnf("[Moderation] messages could not be deleted at once: %s", forwardBlockErrClass(err))
-		for _, id := range chunk {
-			if ok, _ := helpers.DeleteMessageReporting(b, chatID, id); ok {
+		if followupIsTooManyRequests(err) {
+			return deleted, ids[start:]
+		}
+		for i, id := range chunk {
+			ok, err := helpers.DeleteMessageReporting(b, chatID, id)
+			if err != nil && !isTelegramClientError(err) {
+				return deleted, ids[start+i:]
+			}
+			if ok {
 				deleted = append(deleted, id)
 			}
 		}
 	}
-	return deleted
+	return deleted, nil
 }
 
 // modDeleteSingle is the one-message deletion most sites use.

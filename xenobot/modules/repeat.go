@@ -414,7 +414,7 @@ func (r *repeatCase) remove(targets []repeatCopy, people map[int64]*repeatPerson
 	for _, id := range ids {
 		chatMarkModerated(chat.Id, id)
 	}
-	gone := modDeleteMany(r.b, chat.Id, ids)
+	gone, _ := modDeleteMany(r.b, chat.Id, ids)
 	deleted := map[int64]bool{}
 	for _, id := range gone {
 		deleted[id] = true
@@ -422,13 +422,14 @@ func (r *repeatCase) remove(targets []repeatCopy, people map[int64]*repeatPerson
 	// The log watcher skips this update's own message; the earlier ones are in it already.
 	chatForgetModerated(chat.Id, slices.DeleteFunc(gone, func(id int64) bool { return id == r.msg.MessageId })...)
 	for i, c := range targets {
-		if !slices.ContainsFunc(idsOf[i], func(id int64) bool { return deleted[id] }) {
+		removed := slices.DeleteFunc(idsOf[i], func(id int64) bool { return !deleted[id] })
+		if len(removed) == 0 {
 			if won[i] {
 				modReportDrop(chat.Id, c.item)
 			}
 			continue
 		}
-		lastMessagesDrop(chat.Id, c.sender, idsOf[i]...)
+		lastMessagesDrop(chat.Id, c.sender, removed...)
 		if !won[i] {
 			continue
 		}

@@ -72,29 +72,27 @@ func lastMessagesCount(chatID, userID int64, until time.Time) (n int64) {
 }
 
 // lastMessagesTake removes the person's messages sent up to until from the memory and returns them, in
-// one step, so of two presses one gets them.
-func lastMessagesTake(chatID, userID int64, until time.Time) []redis.Z {
-	if userID <= 0 || modRedisClient() == nil {
-		return nil
-	}
+// one step, so of two presses one gets them. ok is false when the memory could not be read, which does
+// not mean that nothing is in it.
+func lastMessagesTake(chatID, userID int64, until time.Time) (taken []redis.Z, ok bool) {
 	span := lastMessagesRange(chatID, until)
-	var taken *redis.ZSliceCmd
-	ok := modAlbumDo(chatID, func(ctx context.Context, client *redis.Client) error {
+	var held *redis.ZSliceCmd
+	ok = modAlbumDo(chatID, func(ctx context.Context, client *redis.Client) error {
 		_, err := client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
 			key := lastMessagesKey(chatID, userID)
-			taken = pipe.ZRangeByScoreWithScores(ctx, key, span)
+			held = pipe.ZRangeByScoreWithScores(ctx, key, span)
 			pipe.ZRemRangeByScore(ctx, key, "-inf", span.Max)
 			return nil
 		})
 		return err
 	})
 	if !ok {
-		return nil
+		return nil, false
 	}
-	return taken.Val()
+	return held.Val(), true
 }
 
-// lastMessagesGiveBack undoes a take whose messages were not deleted.
+// lastMessagesGiveBack undoes a take for the messages that were not deleted.
 func lastMessagesGiveBack(chatID, userID int64, taken []redis.Z) {
 	modAlbumDo(chatID, func(ctx context.Context, client *redis.Client) error {
 		_, err := client.Pipelined(ctx, func(pipe redis.Pipeliner) error {

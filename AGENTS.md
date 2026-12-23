@@ -4880,12 +4880,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   Redis). `wipeRow` (`moderation_wipe.go`) is the button after a ban by `/ban`, `/tban`, `/dban`, a report card or the AI post:
   for a person only, and only while something is remembered, so without it every reply keeps its old bytes. `wipe|v1` carries
   `u`, `t` (only messages sent up to then) and, in the log channel, `c`. A press asks a live `getChatMember` for the delete
-  right, takes the IDs in one step (one winner), deletes them with their albums (`modDeleteMany`), gives them back when nothing
-  went, and makes one record. A card's Kick and Ban then delete the message (`reportRemove`) if presser and bot may delete.
+  right, takes the IDs in one step (one winner), deletes them with their albums (`modDeleteMany`) and makes one record. What a
+  rate limit or an outage left (or all, when nothing went) goes back and keeps the button; a list that cannot be read changes
+  nothing. A card's Kick and Ban then delete the message (`reportRemove`) if presser and bot may delete.
   Whatever the bot deletes on purpose leaves the AI's memory through `chatForgetModerated(chat, ids...)`, bounded and best
-  effort; a new deleting command or rule calls it (`modForgetDeleted` for one message, which also drops it from the last 50).
-  The Commands and service message rules do not. Tests: `TestLastMessagesRemembered`, `TestBanReplyWipeButton`,
-  `TestWipePress*`, `TestReportCardBanRemovesTheMessage`, `TestForgetModeratedMessages`, `TestDeleting*Forget`.
+  effort (a flood is punished first); a new deleting command or rule calls it (`modForgetDeleted` for one message, which also
+  drops it from the last 50; `/purge` cannot, not knowing the senders). The Commands and service message rules do not. Tests:
+  `TestLastMessagesRemembered`, `TestBanThenCleanUp`, `TestBanReplyWipeButton`, `TestWipePress*`,
+  `TestReportCardBanRemovesTheMessage`, `TestForgetModeratedMessages`, `TestDeleting*Forget`.
 - `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist, the AI spam filter, the repeat rule and
   `/spam`: `Own` (text, caption, poll and their link targets, then `moderationMoreText` and `moderationMoreLinks`: rich
   messages, checklists, contacts with the links of their card, story, giveaway, venue, game and invoice titles, link, web app

@@ -1037,9 +1037,9 @@ bans_anonymous_ban_reply_only: Você só pode banir um usuário anônimo respond
 bans_anonymous_unban_user: "Usuário desbanido: %s"
 bans_anonymous_unban_reply_only: Você só pode desbanir um usuário anônimo respondendo à mensagem dele.
 bans_unban_button: Desbanir (Apenas Admin)
-bans_wipe_button: "Deletar as últimas mensagens ({n})"
+bans_wipe_button: "Deletar as mensagens do usuário ({n})"
 bans_wipe_done: "Últimas mensagens deletadas: {n}."
-bans_wipe_failed: "O Telegram não deletou nenhuma destas mensagens. Tente mais tarde."
+bans_wipe_failed: "Nenhuma destas mensagens foi deletada. Tente mais tarde."
 bans_wipe_nothing: "Não há mais nada para deletar: as mensagens já sumiram ou são antigas demais."
 bans_wipe_reason: "Limpeza após o ban, mensagens: {n}"
 bans_restrict_question: Como posso restringir este usuário?

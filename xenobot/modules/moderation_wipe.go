@@ -9,6 +9,7 @@ import (
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
+	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
@@ -131,29 +132,44 @@ func (p *wipePress) apply() (answer string, done bool) {
 	if !chat_status.CanBotDelete(p.b, nil, &gotgbot.Chat{Id: p.chatID, Type: "supergroup"}) {
 		return refuse("chat_status_bot_delete_error")
 	}
-	taken := lastMessagesTake(p.chatID, p.userID, p.until)
+	taken, ok := lastMessagesTake(p.chatID, p.userID, p.until)
+	if !ok {
+		return refuse("bans_wipe_failed")
+	}
 	if len(taken) == 0 {
-		p.edit("")
+		p.edit("", 0)
 		return refuse("bans_wipe_nothing")
 	}
 	ids := make([]int64, 0, len(taken))
 	for _, z := range taken {
-		if id, err := strconv.ParseInt(fmt.Sprint(z.Member), 10, 64); err == nil {
+		if id := wipeMessageID(z); id > 0 {
 			ids = append(ids, id)
 		}
 	}
-	deleted := modDeleteMany(p.b, p.chatID, modAlbumExpand(p.chatID, ids))
+	deleted, unanswered := modDeleteMany(p.b, p.chatID, modAlbumExpand(p.chatID, ids))
+	left := taken
+	if len(deleted) > 0 {
+		left = slices.DeleteFunc(slices.Clone(taken), func(z redis.Z) bool { return !slices.Contains(unanswered, wipeMessageID(z)) })
+	}
+	if len(left) > 0 {
+		lastMessagesGiveBack(p.chatID, p.userID, left)
+	}
 	if len(deleted) == 0 {
-		lastMessagesGiveBack(p.chatID, p.userID, taken)
 		return refuse("bans_wipe_failed")
 	}
 	chatForgetModerated(p.chatID, deleted...)
 	newcomerUnclean(p.chatID, p.userID, deleted[0])
 	params := i18n.TranslationParams{"n": len(deleted)}
 	line := settingsText(p.tr, "bans_wipe_done", params)
-	p.edit(line)
+	p.edit(line, len(left))
 	p.record(member.IsAnonymous, deleted[len(deleted)-1], settingsText(p.tr, "bans_wipe_reason", params))
 	return line, true
+}
+
+// wipeMessageID is the message a remembered entry stands for, 0 for one that is no message ID.
+func wipeMessageID(z redis.Z) int64 {
+	id, _ := strconv.ParseInt(fmt.Sprint(z.Member), 10, 64)
+	return id
 }
 
 // memberMayDelete reports whether a live member record holds the right to delete messages.
@@ -176,9 +192,10 @@ func (p *wipePress) record(anonymous bool, messageID int64, reason string) {
 	recordModeration(p.b, entry)
 }
 
-// edit takes the pressed button off its message, keeps the others and adds line to the text. A message
-// with no text to add it to, or with no room for it, only loses the button.
-func (p *wipePress) edit(line string) {
+// edit takes the pressed button off its message, or leaves it for the left messages a later press can
+// delete, keeps the other buttons and adds line to the text. In a message with no text to add it to, or
+// with no room for it, only the buttons change.
+func (p *wipePress) edit(line string, left int) {
 	var msg gotgbot.Message
 	switch m := p.query.Message.(type) {
 	case gotgbot.Message:
@@ -196,9 +213,18 @@ func (p *wipePress) edit(line string) {
 	keyboard := gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{}}
 	if msg.ReplyMarkup != nil {
 		for _, row := range msg.ReplyMarkup.InlineKeyboard {
-			row = slices.DeleteFunc(slices.Clone(row), func(b gotgbot.InlineKeyboardButton) bool { return b.CallbackData == p.query.Data })
-			if len(row) > 0 {
-				keyboard.InlineKeyboard = append(keyboard.InlineKeyboard, row)
+			var kept []gotgbot.InlineKeyboardButton
+			for _, button := range row {
+				if button.CallbackData == p.query.Data {
+					if left == 0 {
+						continue
+					}
+					button.Text = settingsText(p.tr, "bans_wipe_button", i18n.TranslationParams{"n": left})
+				}
+				kept = append(kept, button)
+			}
+			if len(kept) > 0 {
+				keyboard.InlineKeyboard = append(keyboard.InlineKeyboard, kept)
 			}
 		}
 	}
@@ -225,7 +251,7 @@ func (p *wipePress) edit(line string) {
 		err = p.editButtons(msg, keyboard)
 	}
 	if err != nil {
-		log.WithField("chat_id", p.chatID).Debugf("[Bans] a clean-up button was not taken away: %s", forwardBlockErrClass(err))
+		log.WithField("chat_id", p.chatID).Debugf("[Bans] a clean-up button was not changed: %s", forwardBlockErrClass(err))
 	}
 }
 

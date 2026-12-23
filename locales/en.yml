@@ -425,7 +425,7 @@ bans_anonymous_unban_reply_only: You can only unban an anonymous user by replyin
 bans_unban_button: "Unban (admins only)"
 bans_wipe_button: "Delete their last messages ({n})"
 bans_wipe_done: "Their last messages were deleted: {n}."
-bans_wipe_failed: "Telegram deleted none of these messages. Try again later."
+bans_wipe_failed: "None of these messages were deleted. Try again later."
 bans_wipe_nothing: "There is nothing left to delete: the messages are already gone, or too old to delete."
 bans_wipe_reason: "Clean-up after a ban, messages: {n}"
 bans_restrict_question: "Select the restriction for this user."
