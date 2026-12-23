@@ -4954,9 +4954,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `QuotedExternal` from the view, sent as `message.quoted_external` and only then adding its instruction sentence. `/filter` keeps `buildModerationMatchText`. A request for a message with none of these
   stays byte for byte (`TestAISpamJudgesQuotesAndPolls`). The `url` lock and the newcomer rules share `moderationHasLink`; `previews` keeps text and
   caption links alone. A new content field of `gotgbot.Message` must be sorted in `TestModerationSortsEveryMessageField`. The TypeSafe request, questions, parser and
-  retry live in the leaf `xenobot/utils/jev` (standard library only, no logging, no error holds the key or URL), shared
-  with `scripts/aieval`, which imports only leaf packages of the repository; the model is `AISPAM_MODEL`
-  (`TestAISpamJevRequestBytes` pins the default request).
+  retry live in the leaf `xenobot/utils/jev` (standard library only, no logging, no error holds the key or URL), and so do the
+  assembly of what is sent from plain values (`jev.StateOf`: cut lengths, rules without HTML; `TestStateOf`), the two delete bars
+  (`jev.DeleteBar`) and `jev.TextLanguage`. `scripts/aieval`, which imports only leaf packages of the repository, calls the same
+  functions: change them there, never beside them; the model is `AISPAM_MODEL` (`TestAISpamJevRequestBytes` pins the default request).
 - `scripts/livetest` is the owner's hand-run test of join request queries, member tags and ephemeral messages on a throwaway bot and group (P54-01): it imports nothing else of the repository, takes `LIVETEST_TOKEN` only, refuses the bot of `BOT_TOKEN` and acts only in its `-group`.
 - `/lock` and `/unlock` (raw handlers, `lockCommandAuthorized`) decide authority in the connected chat (the group, or the
   connected group in the bot's private chat): an anonymous admin is an admin while the chat's AnonAdmin mode is on and
@@ -7531,7 +7532,19 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `scripts/aieval/cases/` with the owner's keys, against `scripts/aieval/baseline-<provider>.json` (written by `-save`; absent until the owner's first run).
   **P55-01:** a change to a conversation prompt, the persona or a default chat model includes that table in its PR; a failed code check blocks, the judge's score is
   advice. A case's `facts` are copied exactly from `archive.md`, and a case names no real person, group or link (`TestCheckedInCases`).
+  A case's `to`, `minutes_ago`, `part`, numbered names and up to 40 lines of history render as the bot's timeline does
+  (`TestChatRequestShowsTheTimeline`): a change to what the timeline shows is made in both places.
   `scripts/aieval` imports only leaf packages under `xenobot/utils` (`TestImportsOnlyTheLeafPackage`).
+- `go run ./scripts/aieval spam` (phases 57-60, never part of `make test` or CI) measures the AI spam filter with the owner's TypeSafe key on
+  `scripts/aieval/samples/spam.jsonl`, or on a file under `aieval-data/` that `aieval convert` makes from `/exportspam` and plain text
+  files. It prints the number of requests first, never a key or a text (mistakes are named by line number), and suggests bars where it has
+  at least 10 spam and 10 good messages: fewest good messages lost, then most spam caught, then the higher bar. The samples are invented: no real person, group, brand, handle or phone, links to
+  `example.com` only, 20 spam and 20 good lines per language (`TestSpamSamples`). A changed question or bar comes with this output before and
+  after. No test calls a provider (`TestSpam*`, `TestConvert*`).
+- What only real Telegram can prove is one list in two languages, `docs/src/content/docs/contributing/live-checks.md` and
+  `docs/src/content/docs/uk/live-checks.md`: 25 steps in order of harm (wrong deletions and punishments, then protection that does not
+  fire, then the companion). A change to what a step tells people to do or see edits both pages. Bold there is always a button or page
+  name of the locale file (`TestLiveChecksUseTheBotsWords`, `xenobot/i18n`).
 - Conversation reply language (Phase 38, `xenobot/utils/xenopersona/persona_uk.md`, `chatprompt.StaticFor`, `chat_language.go`, `chatreply/language.go`). The language is an
   instruction chosen by the group's stored language (`lang.GetGroupLanguage`), never a guess about the message. (1) `chatprompt.Dynamic` adds
   `ReplyLanguageLine` ("Reply language: reply in Ukrainian (Українська). ...") beside the old `Group language:` label, and `chatBuildRequest` and

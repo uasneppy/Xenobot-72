@@ -3,8 +3,6 @@ package modules
 import (
 	"context"
 	"fmt"
-	"html"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,26 +50,14 @@ const (
 	aispamQueueCapacity = 256
 	aispamWorkerCount   = 4
 
-	// Jev is English-first, so only a message the model reads as English acts
-	// on the lower bar. The message's own language decides, not the chat's
-	// setting: an English chat still receives posts in other languages.
-	aispamThresholdEnglish    = 0.8
-	aispamThresholdNonEnglish = 0.9
-
-	// aispamLanguageEnglish is the language answer that takes the lower bar.
-	// Every other answer, including none at all, takes the higher one.
-	aispamLanguageEnglish = "english"
-
 	aispamBreakerFailures = 5
 
 	aispamHistoryTexts         = 5
 	aispamHistoryMaxTimestamps = 200
 	aispamHistoryTextLen       = 400
 
-	aispamMaxTitleLen       = 200
-	aispamMaxDescriptionLen = 500
-	aispamMaxRulesLen       = 1500
-	aispamMaxMessageLen     = jev.MaxMessageRunes
+	aispamMaxTitleLen   = jev.MaxTitleRunes
+	aispamMaxMessageLen = jev.MaxMessageRunes
 	// aispamMaxMirrorLen is how much of a text and of a quote the operator's copy holds, so both fit
 	// one message.
 	aispamMaxMirrorLen = 1000
@@ -143,7 +129,6 @@ type aispamTask struct {
 	text      string
 	// quotedExternal is moderationView.QuotedExternal, "" for no quote from another chat.
 	quotedExternal string
-	hasLink        bool
 	linkDomains    []string
 	isForward      bool
 	isReply        bool
@@ -186,31 +171,26 @@ type aispamTask struct {
 	raid *raidAIJob
 }
 
+// state is what the provider is sent of the message (jev.StateOf, which scripts/aieval shares).
 func (t aispamTask) state(recent []string, lastHour int) aispamState {
-	return aispamState{
-		Chat: aispamChatState{
-			Title:       aispamTruncate(t.title, aispamMaxTitleLen),
-			Description: aispamTruncate(aispamChatDescription(t.bot, t.chatID), aispamMaxDescriptionLen),
-			Rules:       aispamTruncate(aispamPlainText(rules.GetChatRulesInfo(t.chatID).Rules), aispamMaxRulesLen),
-			Language:    t.language,
-		},
-		Sender: aispamSenderState{
-			FirstSeenDaysAgo: aispamFirstSeenDaysAgo(t.userID),
-			MessagesLastHour: lastHour,
-			WarnCount:        aispamWarnCount(t.userID, t.chatID),
-		},
-		Message: aispamMessageState{
-			Text:           jev.MessageText(t.text),
-			QuotedExternal: aispamTruncate(t.quotedExternal, aispamMaxMessageLen),
-			HasLink:        t.hasLink,
-			LinkDomains:    t.linkDomains,
-			IsForward:      t.isForward,
-			IsReply:        t.isReply,
+	return jev.StateOf(jev.Facts{
+		Title:       t.title,
+		Description: aispamChatDescription(t.bot, t.chatID),
+		Rules:       rules.GetChatRulesInfo(t.chatID).Rules,
+		Language:    t.language,
 
-			HasDisguisedLetters: aispamDisguised(t.view),
-		},
-		RecentFromSender: recent,
-	}
+		FirstSeenDaysAgo: aispamFirstSeenDaysAgo(t.userID),
+		MessagesLastHour: lastHour,
+		WarnCount:        aispamWarnCount(t.userID, t.chatID),
+
+		Text:                t.text,
+		QuotedExternal:      t.quotedExternal,
+		LinkDomains:         t.linkDomains,
+		IsForward:           t.isForward,
+		IsReply:             t.isReply,
+		HasDisguisedLetters: aispamDisguised(t.view),
+		RecentFromSender:    recent,
+	})
 }
 
 // checkAISpam is the group 3 watcher. Every message is either carved out here,
@@ -311,7 +291,6 @@ func aispamTaskOf(b *gotgbot.Bot, ctx *ext.Context, user gotgbot.User, text stri
 		threadID:       threadID,
 		text:           text,
 		quotedExternal: view.QuotedExternal,
-		hasLink:        len(domains) > 0,
 		linkDomains:    domains,
 		isForward:      msg.ForwardOrigin != nil,
 		isReply:        extraction.ReplyTarget(msg) != nil,
@@ -700,16 +679,8 @@ func aispamEntry(task aispamTask) modEntry {
 	return entry
 }
 
-// aispamBar is the delete probability a verdict must reach. The message's own language
-// picks the bar, not the chat's setting: Jev is English-first, and an English chat still
-// receives posts written in other languages. An answer the module cannot read takes the
-// higher bar.
-func aispamBar(verdict *aispamVerdict) float64 {
-	if verdict.Language == aispamLanguageEnglish {
-		return aispamThresholdEnglish
-	}
-	return aispamThresholdNonEnglish
-}
+// aispamBar is the delete probability a verdict must reach (jev.DeleteBar).
+func aispamBar(verdict *aispamVerdict) float64 { return jev.DeleteBar(verdict.Language) }
 
 // aispamIsDelete reports whether the verdict is a delete verdict at its bar.
 func aispamIsDelete(verdict *aispamVerdict) bool {
@@ -1180,11 +1151,7 @@ func aispamWarnCount(userID, chatID int64) int {
 	return count
 }
 
-var (
-	aispamURLPattern = jev.URLPattern
-	aispamTagPattern = regexp.MustCompile(`<[^>]*>`)
-	aispamSpaceRun   = regexp.MustCompile(`\s+`)
-)
+var aispamURLPattern = jev.URLPattern
 
 // aispamLinkDomains collects the domains a message points at, from both the
 // text and the link entities Telegram attached to it.
@@ -1216,16 +1183,6 @@ func aispamViewDomains(msg *gotgbot.Message, text, quoted string) []string {
 		return domains
 	}
 	return jev.LinkDomains(append(domains, extra...))
-}
-
-// aispamPlainText drops the HTML the bot stores rules and greetings in: tags
-// are material irrelevant to the question, and Jev loses accuracy as state
-// fills with them.
-func aispamPlainText(s string) string {
-	if s == "" {
-		return ""
-	}
-	return strings.TrimSpace(aispamSpaceRun.ReplaceAllString(html.UnescapeString(aispamTagPattern.ReplaceAllString(s, " ")), " "))
 }
 
 func aispamTruncate(s string, limit int) string {

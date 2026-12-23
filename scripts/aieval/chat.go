@@ -54,14 +54,20 @@ func botRequest(c testCase) (request, []string) {
 	conversation := chatreply.Conversation{
 		Code: c.Lang, Language: languageNames[c.Lang], Date: caseDate, Now: caseNow, BotUsername: botUsername,
 		Title: groupTitles[c.Lang], Trust: trust, Lore: c.Lore, MemoryNotes: c.Notes, History: history,
-		Message: chatprompt.Turn{Name: speakerNames[c.Lang], Text: c.Message},
+		Message: chatprompt.Turn{Name: c.speaker(), Text: c.Message, At: caseNow},
 	}
 	if c.Quote != nil {
 		quoted := c.Quote.prompt()
-		// A quoted line that stands in the conversation is marked there and not repeated (chatJobTimeline).
-		if at := slices.Index(history, quoted); at >= 0 {
+		quoted.Part = c.Quote.Part
+		// A quoted line that stands in the conversation is marked there, and of the quote only the selected part
+		// is shown again (chatJobTimeline).
+		if at := slices.IndexFunc(history, func(line chatprompt.Turn) bool {
+			return line.Bot == quoted.Bot && line.Name == quoted.Name && line.Text == quoted.Text
+		}); at >= 0 {
 			history[at].RepliedTo = true
-		} else {
+			quoted.Text = ""
+		}
+		if quoted.Text != "" || quoted.Part != "" {
 			conversation.Quoted = &quoted
 		}
 	}

@@ -1,0 +1,63 @@
+//go:build testtools
+
+package jev
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+// StateOf is the one place that decides what of a message is sent and how much of it.
+func TestStateOf(t *testing.T) {
+	long := strings.Repeat("я", 5000)
+	state := StateOf(Facts{
+		Title: long, Description: long, Rules: "<b>No ads</b>\n\nAsk &lt;first&gt;" + long, Language: "uk",
+		FirstSeenDaysAgo: 3, MessagesLastHour: 2, WarnCount: 1,
+		Text: "start " + long + " end", QuotedExternal: long, LinkDomains: []string{"example.com"},
+		IsForward: true, IsReply: true, HasDisguisedLetters: true, RecentFromSender: []string{"before"},
+	})
+	for name, part := range map[string]struct {
+		text string
+		want int
+	}{
+		"title":       {state.Chat.Title, MaxTitleRunes},
+		"description": {state.Chat.Description, MaxDescriptionRunes},
+		"rules":       {state.Chat.Rules, MaxRulesRunes},
+		"quote":       {state.Message.QuotedExternal, MaxMessageRunes},
+	} {
+		if n := len([]rune(part.text)); n != part.want {
+			t.Errorf("%s: %d characters, want %d", name, n, part.want)
+		}
+	}
+	if !strings.HasPrefix(state.Chat.Rules, "No ads Ask <first>я") {
+		t.Errorf("rules = %.40q, want them without their HTML", state.Chat.Rules)
+	}
+	if text := state.Message.Text; !strings.HasPrefix(text, "start ") || !strings.HasSuffix(text, " end") || !strings.Contains(text, CutMark) {
+		t.Errorf("text = %.20q…, want both ends of it", text)
+	}
+	state.Chat.Title, state.Chat.Description, state.Chat.Rules, state.Message.Text, state.Message.QuotedExternal = "t", "d", "r", "x", "q"
+	got, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"chat":{"title":"t","description":"d","rules":"r","language":"uk"},` +
+		`"sender":{"first_seen_days_ago":3,"messages_last_hour":2,"warn_count":1},` +
+		`"message":{"text":"x","quoted_external":"q","has_link":true,"link_domains":["example.com"],"is_forward":true,"is_reply":true,"has_disguised_letters":true},` +
+		`"recent_from_sender":["before"]}`
+	if string(got) != want {
+		t.Errorf("state =\n%s\nwant\n%s", got, want)
+	}
+	if bare := StateOf(Facts{Text: "hello"}); bare.Message.HasLink || bare.Message.Text != "hello" {
+		t.Errorf("a message without links = %+v", bare.Message)
+	}
+}
+
+// The model is English-first: only a text it reads as English is deleted at the lower bar.
+func TestDeleteBar(t *testing.T) {
+	for language, want := range map[string]float64{LanguageEnglish: 0.80, "other": 0.90, "": 0.90, "English": 0.90} {
+		if got := DeleteBar(language); got != want {
+			t.Errorf("DeleteBar(%q) = %v, want %v", language, got, want)
+		}
+	}
+}
