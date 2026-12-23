@@ -77,7 +77,8 @@ var forgetMeDesc = helpers.CommandDescriptor{
 	RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled("forgetme"), helpers.RequireGroup()},
 }
 
-// rememberDesc is /remember: every member may save a note about themselves where the owner turned memories on.
+// rememberDesc is /remember: whoever the owner lets talk to the bot may save a note about themselves where the owner
+// turned memories on.
 var rememberDesc = helpers.CommandDescriptor{
 	Name:           "remember",
 	Disableable:    true,

@@ -20,8 +20,8 @@ import (
 // CLEAR_CACHE_ON_STARTUP keeps it, and deleted when the owner turns conversations off
 // (applyChatEnabled). It holds only what was addressed to the bot and the bot's own replies: the
 // transcript keeps the newest 12 lines per topic for 2 hours, the set of the feature's message IDs
-// the newest 200 for 24 hours. A line holds its author's user ID, only to tell two people of one name apart; no
-// provider ever gets it. No username is stored.
+// the newest 200 for 24 hours. A line holds its author's user ID, only to tell two people of one name apart and for
+// /forgetme; no provider ever gets it. No username is stored.
 
 const (
 	// chatRedisTimeout bounds one Redis round trip of the conversation feature.
