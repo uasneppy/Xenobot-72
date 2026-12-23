@@ -742,8 +742,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Conversation intake (phases 57-60, 2026-12-23). `chat_intake.go` stands between the watcher and the pool, in memory per replica: a
   message to the bot, or follow-on talk, opens a burst for its member and topic (2 s after each message, at most 6 s and 5 messages, an
   album being one); their next messages join it unless they reply to somebody else (a channel's post is nobody) or a watcher is removing
-  them (`passed` keeps those of the last second, because updates are handled side by side), and one job answers the joined text, the
-  longest message cut first (`chatFitTexts`). A forwarded text is marked, and its turn has no directive trust and writes no notes.
+  them (`passed` keeps those of the last second, because updates are handled side by side, and `taken` for a minute what an answer took,
+  so no message is answered twice), and one job answers the joined text, the longest message cut first (`chatFitTexts`). A forwarded text is marked, and its turn has no directive trust and writes no notes.
   `joinedIDs` carries the earlier IDs to transcript, `/aiforget`, recall and notes. Right before a job runs, `chatDropTakenBack` leaves out
   the messages, and the quote, that were taken back meanwhile (`/aiforget`, their author's `/forgetme`, moderation; marks that cannot be read
   count as set), and a turn with nothing left is shed (`TestChatTakenBackWhileWaiting`). One job per topic runs at a time and up to 4 wait, one

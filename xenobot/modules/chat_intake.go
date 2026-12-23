@@ -46,6 +46,10 @@ var (
 	// before it, and chatPassedMax for how many members that is kept. Chosen by the author, not measured.
 	chatPassedFor = time.Second
 	chatPassedMax = 256
+	// chatTakenFor is how long the intake knows a message it took, and chatTakenMax of how many. Chosen by the
+	// author, not measured.
+	chatTakenFor = time.Minute
+	chatTakenMax = 4096
 )
 
 // chatBurstJoiner stands between two messages of a burst: a turn is one line of the prompt.
@@ -125,25 +129,38 @@ type chatPassed struct {
 	at  time.Time
 }
 
+// chatMessageKey names one message.
+type chatMessageKey struct{ chatID, messageID int64 }
+
 // chatIntake is the intake's whole state. A topic in topics is being answered (or its job is queued); the list
 // holds the jobs that wait for it. passed holds the messages of the last moment that found no open burst: updates
 // are handled side by side, so what a member sends right after a message to the bot (a comment and the post it
-// forwards arrive together) can get here before the burst is open.
+// forwards arrive together) can get here before the burst is open. taken holds the messages taken for an answer: such a
+// message comes to the intake once more with its own update.
 var chatIntake = struct {
 	mu     sync.Mutex
 	bursts map[chatBurstKey]*chatBurst
 	topics map[chatTopic][]chatJob
 	passed map[chatBurstKey][]chatPassed
-}{bursts: map[chatBurstKey]*chatBurst{}, topics: map[chatTopic][]chatJob{}, passed: map[chatBurstKey][]chatPassed{}}
+	taken  map[chatMessageKey]time.Time
+}{
+	bursts: map[chatBurstKey]*chatBurst{}, topics: map[chatTopic][]chatJob{}, passed: map[chatBurstKey][]chatPassed{},
+	taken: map[chatMessageKey]time.Time{},
+}
 
-// chatOffer takes one accepted message. It opens the member's burst in the topic, or joins the one that is open; a
-// message that replies to somebody else never joins, and the open burst is then answered before it.
+// chatOffer takes one accepted message, unless the intake has it already. It opens the member's burst in the topic, or
+// joins the one that is open; a message that replies to somebody else never joins, and the open burst is then
+// answered before it.
 func chatOffer(job chatJob) bool {
 	if chatBurstWait <= 0 {
 		return chatEnqueue(job)
 	}
 	key, now := job.burstKey(), time.Now()
 	chatIntake.mu.Lock()
+	if !chatTakeMessage(job) {
+		chatIntake.mu.Unlock()
+		return true
+	}
 	burst, answered := chatIntake.bursts[key], (*chatBurst)(nil)
 	joins := burst != nil && !job.aside && burst.takes(job.albumID, now)
 	opens := false
@@ -217,6 +234,10 @@ func chatBurstJoinMessage(b *gotgbot.Bot, msg *gotgbot.Message, key chatBurstKey
 		chatIntake.mu.Unlock()
 		return false
 	}
+	if !chatTakeMessage(part) {
+		chatIntake.mu.Unlock()
+		return true
+	}
 	full := chatBurstAdd(key, burst, part)
 	later := chatTakePassed(key, part, time.Now())
 	chatIntake.mu.Unlock()
@@ -248,13 +269,10 @@ func chatNamesBot(b *gotgbot.Bot, msg *gotgbot.Message) bool {
 	return named
 }
 
-// chatBurstAdd adds a part to an open burst, once, and reports whether the burst is full: it is then removed and
+// chatBurstAdd adds a part to an open burst and reports whether the burst is full: it is then removed and
 // the caller submits it. A picture of an album leaves a full burst open for the others, which arrive with it. The
 // caller holds chatIntake.mu.
 func chatBurstAdd(key chatBurstKey, burst *chatBurst, part chatJob) bool {
-	if slices.ContainsFunc(burst.parts, func(p chatJob) bool { return slices.Contains(p.messageIDs(), part.messageID) }) {
-		return false
-	}
 	now := time.Now()
 	burst.parts = append(burst.parts, part)
 	if burst.messages() >= chatBurstMaxMessages && !burst.hold.After(now) && part.albumID == "" {
@@ -267,6 +285,20 @@ func chatBurstAdd(key chatBurstKey, burst *chatBurst, part chatJob) bool {
 		chatIntakeTyping(part)
 	}
 	return false
+}
+
+// chatTakeMessage notes that the job's message is being answered, and reports whether it was not already. The caller
+// holds chatIntake.mu.
+func chatTakeMessage(job chatJob) bool {
+	key, now := chatMessageKey{job.chatID, job.messageID}, time.Now()
+	maps.DeleteFunc(chatIntake.taken, func(_ chatMessageKey, at time.Time) bool { return now.Sub(at) > chatTakenFor })
+	if _, taken := chatIntake.taken[key]; taken {
+		return false
+	}
+	if len(chatIntake.taken) < chatTakenMax {
+		chatIntake.taken[key] = now
+	}
+	return true
 }
 
 // chatNotePassed remembers a message that found no open burst. The caller holds chatIntake.mu.

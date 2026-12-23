@@ -178,6 +178,47 @@ func TestChatBurst(t *testing.T) {
 		}
 	})
 
+	t.Run("messages that arrive at once are answered once", func(t *testing.T) {
+		env := newChatIntakeEnv(t, quiet, all)
+		jobs := withChatJobRecorder(t)
+		// Every update has found no open burst before the first one opens it.
+		arrived, turn := make(chan struct{}), make(chan struct{})
+		var reads atomic.Int64
+		settings := chatSettingsLookup
+		chatSwap(t, &chatSettingsLookup, func(ctx context.Context, chatID int64) (chatconv.Settings, error) {
+			if reads.Add(1) <= int64(chatBurstMaxMessages) {
+				arrived <- struct{}{}
+				<-turn
+			}
+			return settings(ctx, chatID)
+		})
+		alice := env.member("Alice")
+		done := make(chan struct{})
+		var last *gotgbot.Message
+		for i := range chatBurstMaxMessages {
+			msg := env.mention(alice, fmt.Sprint(i+1))
+			go func() {
+				chatWatch(env.bot, ext.NewContext(env.bot, &gotgbot.Update{UpdateId: msg.MessageId, Message: msg}, nil))
+				done <- struct{}{}
+			}()
+			<-arrived
+			last = msg
+		}
+		for range chatBurstMaxMessages {
+			turn <- struct{}{}
+			<-done
+		}
+		chatJobs.wait()
+		if got := jobs.texts(); !slices.Equal(got, []string{"1 / 2 / 3 / 4 / 5"}) {
+			t.Fatalf("jobs = %q, want one answer to all five", got)
+		}
+		env.post(last)
+		chatJobs.wait()
+		if got := jobs.texts(); len(got) != 1 {
+			t.Fatalf("jobs = %q after the last message was delivered again", got)
+		}
+	})
+
 	t.Run("messages handled side by side are never lost", func(t *testing.T) {
 		env := newChatIntakeEnv(t, 4*quiet, all) // room for sixty updates on a busy machine
 		jobs := withChatJobRecorder(t)
