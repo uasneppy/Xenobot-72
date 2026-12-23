@@ -329,12 +329,10 @@ func forwardBlockEnforce(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message,
 	if chat_status.CanBotDelete(b, ctx, &msg.Chat) {
 		markUpdateModerated(ctx) // the message log and the companion never see it
 		removed := modRemoveModerated(b, modItemOf(msg), modDeleteSingle(b, chatID, msg.MessageId))
-		confirmed = removed.confirmed && removed.first
+		deleted, confirmed = removed.gone, removed.confirmed && removed.first
 		if removed.err != nil {
 			forwardBlockWarnf(forwardBlockWarnDeleteFailed, chatID,
 				"[Staff] forward blocklist: the delete in chat %d failed: %s", chatID, forwardBlockErrClass(removed.err))
-		} else {
-			deleted = true
 		}
 	} else {
 		forwardBlockWarnf(forwardBlockWarnDeleteFailed, chatID,
