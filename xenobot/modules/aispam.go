@@ -689,11 +689,11 @@ func aispamDecisionName(deleting bool) string {
 	return "keep"
 }
 
-// aispamNotifyBreaker tells a group with no log channel that checks have paused, so a broken
-// provider is visible without reading logs (aispamOutageStarted decides when). A DM per admin
+// aispamNotifyGroup tells a group with no log channel, in the words of key, that checks have paused, so a
+// broken provider is visible without reading logs (aispamOutageStarted decides when). A DM per admin
 // would be N calls that silently fail for admins who block the bot.
-func aispamNotifyBreaker(b *gotgbot.Bot, chatID int64, language string) {
-	text, _ := i18n.MustNewTranslator(language).GetString("aispam_breaker_notice")
+func aispamNotifyGroup(b *gotgbot.Bot, chatID int64, language, key string) {
+	text, _ := i18n.MustNewTranslator(language).GetString(key)
 	if text == "" {
 		return
 	}

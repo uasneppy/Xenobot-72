@@ -1866,6 +1866,7 @@ aispam_no_key: "❌ No puedo activar el filtro de spam con IA: el operador del b
 aispam_globally_disabled: "❌ No puedo activar el filtro de spam con IA: el operador del bot lo ha desactivado globalmente. No ha cambiado nada."
 aispam_invalid_option: "Solo entiendo una opción de: <code>on</code>/<code>off</code>/<code>yes</code>/<code>no</code>"
 aispam_breaker_notice: "⚠️ Las revisiones de spam con IA están en pausa en este chat durante unos minutos tras fallos repetidos del proveedor de IA. Se reanudan solas y el filtro sigue activado."
+aispam_outage_group: "⚠️ Las revisiones de spam con IA están en pausa: el proveedor de IA falla una y otra vez. Los mensajes nuevos no se revisan hasta que vuelva a responder; los textos marcados con /spam se siguen reconociendo."
 aispam_outage_log: "⚠️ Las revisiones de spam con IA están en pausa: el proveedor de IA falla una y otra vez. Los mensajes nuevos no se revisan hasta que vuelva a responder; los textos marcados con /spam se siguen reconociendo. Avisaré aquí una vez cuando vuelvan las revisiones."
 aispam_outage_back: "✅ Las revisiones de spam con IA vuelven a funcionar."
 aispam_key_rejected: "⚠️ <b>El proveedor del antispam con IA rechazó mi clave</b> (HTTP {status})\n\nLas revisiones de spam con IA están en pausa en todos los grupos. Revisa <code>TYPESAFE_API_KEY</code> y la cuenta del proveedor: así se ve una clave caducada o una factura sin pagar. Lo intento de nuevo cada 5 minutos y no repetiré este mensaje hasta que una revisión funcione."

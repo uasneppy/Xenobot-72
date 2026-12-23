@@ -21,6 +21,12 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 )
 
+// aispamNotifyBreaker sends the group's notice in the words it had before it told how long the pause can last.
+// goldenScreenAISpamBreaker, which is never re-recorded, holds the request and the queue row through it.
+func aispamNotifyBreaker(b *gotgbot.Bot, chatID int64, language string) {
+	aispamNotifyGroup(b, chatID, language, "aispam_breaker_notice")
+}
+
 // outageEnv is the corrections environment with a provider that answers with status, a clock the
 // pauses read and a bot owner.
 type outageEnv struct {
@@ -134,7 +140,7 @@ func TestAISpamOutageInGroup(t *testing.T) {
 	if err := logchannels.SetCategory(e.chat.Id, logchannels.CategoryAutomated, false); err != nil {
 		t.Fatal(err)
 	}
-	const notice = "AI spam checks are paused in this chat"
+	const notice = "New messages are not checked until it answers again"
 	for range 3 {
 		e.messages(t, aispamBreakerFailures, 500)
 		e.advance(aispamBreakerCooldown + time.Second)
@@ -149,6 +155,12 @@ func TestAISpamOutageInGroup(t *testing.T) {
 	e.messages(t, aispamBreakerFailures, 500)
 	e.want(t, "a day later", e.chat.Id, notice, notice)
 	e.want(t, "the log channel", e.channel)
+	// An outage can last for days and its end is told nowhere: neither is promised.
+	for _, untrue := range []string{"few minutes", "I will post here"} {
+		if text := e.texts(e.chat.Id)[0]; strings.Contains(text, untrue) {
+			t.Errorf("the group reads %q", text)
+		}
+	}
 }
 
 // TestAISpamKeyRejected: a key the provider refuses is asked with once, pauses every group, is told to

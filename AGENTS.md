@@ -4781,7 +4781,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   only when true (`TestAISpamMessageState`) and, like the risky test, reads `lookalike.LooksDisguised`, which leaves out what ordinary
   writing has (`nº`, Hindi and Persian joiners, `SMSка`). **Outages** (`aispam_outage.go`, `xenobot:aispam:outage:*`): one notice from the first pause
   to the next check that works (one sent before the pause does not count, `aispamCheckWorked`), in the log channel (and one when it is
-  over), else in the group once in 24 h, never in practice. A
+  over), else in the group once in 24 h (`aispam_outage_group`, with no promise of an end), never in practice. A
   refused key (401, 402, or an error type that names the key or billing) pauses all text checks of the replica 5 minutes and sends
   `OWNER_ID` one message. Any other 403 can be about one message: it is an ordinary failure of its group, and one that pauses the
   group is told to `OWNER_ID` once per outage and once a day in all (`TestAISpamForbidden`). The raid check tells only the owner
@@ -5913,7 +5913,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   The AI spam site (plan 24-06, EVT-05, D-17 to D-23) is `postAISpamNotice(task)` in `aispam_notice.go`, called by `processAISpam`
   as the last step of its delete branch, after `aispamMirrorDeletion` and `raidAIRecordVerdict`, and only when
   `helpers.DeleteMessageWithErrorHandling` returned no error (a failed delete posts nothing; the keep and failure branches and
-  `aispamNotifyBreaker` are untouched). `checkAISpam` fills `aispamTask.user` (the effective user) and `aispamTask.threadID` (the
+  `aispamNotifyGroup` are untouched). `checkAISpam` fills `aispamTask.user` (the effective user) and `aispamTask.threadID` (the
   message's topic for a topic message, else 0). The site is the task's chat, the group's translator from `task.language`, no actor,
   no reply (the message is gone), `ThreadID` the topic, `bot:punish_auto`, `Automatic`, `Admit` the caps (`aispamNoticeAllow`, see
   Data) and both sends through `aispamNoticePaced` on `aispamContext()` (`SendDefault` around `helpers.SendMessageWithErrorHandling`
@@ -6190,7 +6190,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   delay can already be in the past and the confirmation would vanish at once), and the queue keeps the earlier time, so a
   shorter timer moves the 24 hour row up and a longer one changes nothing; a failed edit schedules nothing and the 24
   hour row stays; the antiflood action notice in `checkFlood`; the blacklist's mute, ban and kick notices (its warn action
-  goes through `warnThisUser` with `warnSourceAuto`); and the AI spam breaker's pause notice in `aispamNotifyBreaker`,
+  goes through `warnThisUser` with `warnSourceAuto`); and the AI spam breaker's pause notice in `aispamNotifyGroup`,
   which D-27 counts as an automatic punishment message because it is aispam's only group message (the owner can narrow it
   when confirming the phase). A delete verdict of aispam posts nothing in the group unless the group turned its AI spam notice
   on (Phase 24, off by default); the notice is then queued under `bot:punish_auto` through its site (`postAISpamNotice`). The

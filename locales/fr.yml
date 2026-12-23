@@ -1730,6 +1730,7 @@ aispam_no_key: "❌ Je ne peux pas activer le filtre anti-spam par IA : l'opéra
 aispam_globally_disabled: "❌ Je ne peux pas activer le filtre anti-spam par IA : l'opérateur du bot l'a désactivé globalement. Rien n'a changé."
 aispam_invalid_option: "Je ne comprends qu'une option parmi : <code>on</code>/<code>off</code>/<code>yes</code>/<code>no</code>"
 aispam_breaker_notice: "⚠️ Les analyses anti-spam par IA sont en pause dans ce chat pendant quelques minutes après des échecs répétés du fournisseur d'IA. Elles reprennent d'elles-mêmes et le filtre reste activé."
+aispam_outage_group: "⚠️ Les analyses anti-spam par IA sont en pause : le fournisseur d'IA échoue à répétition. Les nouveaux messages ne sont pas analysés tant qu'il ne répond pas ; les textes marqués avec /spam restent reconnus."
 aispam_outage_log: "⚠️ Les analyses anti-spam par IA sont en pause : le fournisseur d'IA échoue à répétition. Les nouveaux messages ne sont pas analysés tant qu'il ne répond pas ; les textes marqués avec /spam restent reconnus. J'écrirai ici une fois au retour des analyses."
 aispam_outage_back: "✅ Les analyses anti-spam par IA fonctionnent de nouveau."
 aispam_key_rejected: "⚠️ <b>Le fournisseur de l'anti-spam IA a refusé ma clé</b> (HTTP {status})\n\nLes analyses anti-spam par IA sont en pause dans tous les groupes. Vérifiez <code>TYPESAFE_API_KEY</code> et le compte chez le fournisseur : une clé expirée ou une facture impayée donnent ce résultat. Je réessaie toutes les 5 minutes et ne répéterai pas ce message tant qu'aucune analyse n'aura réussi."

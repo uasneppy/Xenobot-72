@@ -153,7 +153,8 @@ func aispamOutageStarted(ctx context.Context, task aispamTask) {
 		return
 	}
 	if aispamLatchSet(ctx, aispamOutageGroupKey(task.chatID), aispamOutageGroupEvery) {
-		aispamNotifyBreaker(task.bot, task.chatID, task.language)
+		// Its end is told nowhere in the group, so the words promise neither an end nor a post.
+		aispamNotifyGroup(task.bot, task.chatID, task.language, "aispam_outage_group")
 	}
 }
 

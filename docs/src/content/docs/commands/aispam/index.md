@@ -279,8 +279,9 @@ resumes on its own, and texts marked with `/spam` are recognised meanwhile.
 
 The admins hear of an outage once, however many pauses it has: in the log channel
 (automatic actions category), with one more post when a check works again. Without
-such a log channel the group gets a notice at most once in 24 hours; practice mode
-says nothing in the group.
+such a log channel the group gets a notice at most once in 24 hours, which says that new
+messages are not checked until the provider answers again; nothing tells it when that happens.
+Practice mode says nothing in the group.
 
 A key the provider refuses (401 or 402, or an error that names the key or the bill:
 expired or unpaid) pauses the text checks of every group for five minutes at a time
