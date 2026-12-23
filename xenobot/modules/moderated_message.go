@@ -2,6 +2,8 @@ package modules
 
 import (
 	"context"
+	"encoding/json"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -11,6 +13,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/recall"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/topicsummary"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 )
 
@@ -20,7 +23,7 @@ import (
 // and could be kept as a note for up to 180 days. Three signals carry that, all decided before the ambient
 // capture can send anything to a provider:
 //
-//   - The watchers that delete a message in the update's own run (blacklists, locks, antiflood) mark the update
+//   - The watchers that delete a message in the update's own run (blacklists, locks, antiflood, blocked forwards) mark the update
 //     (markUpdateModerated) before they delete, and the conversation watcher at group 13 reads the mark. They all
 //     return ext.ContinueGroups, so the mark is the only thing that tells a later group the message is going.
 //   - The member requirements' watcher (group -2) marks the update when it hands the message to an enforcement
@@ -39,7 +42,7 @@ import (
 // log watcher at group 14 skips an update whose message a watcher is removing in the update's own run
 // (updateRemovedByModeration), and both late removals call chatForgetModerated after their delete call, because
 // the log wrote the message during the update. So does the blacklist deleting an edit, whose earlier text the
-// log wrote when the message was new. The requirements' job hand-off marks the update as pending only
+// log wrote when the message was new, and so does everything else the bot deletes on purpose (Phase 58). The requirements' job hand-off marks the update as pending only
 // (markUpdateModerationPending), so the log still records a message whose job then deletes nothing.
 //
 // Stated limits: the AI spam capture waits for the verdict, so the room note of a message that AI spam judges
@@ -134,59 +137,106 @@ func chatMarkModerated(chatID, messageID int64) {
 	}
 }
 
-// chatForgetModeratedTimeout bounds the clean-up of one late removal.
+// chatForgetModeratedTimeout bounds the clean-up of one removal.
 const chatForgetModeratedTimeout = 3 * time.Second
 
-// chatForgetModerated takes a message that moderation removed after its update ended out of the conversation's
-// stores (review B14). The log watcher wrote it during the update, long before the verdict, so without this its
-// text would stay in the Message log, feed the topic summary and be embedded and kept as a recall chunk for up
-// to 90 days. The update-time removals need none of it: the log watcher skips an update a watcher is removing.
+// chatForgetModerated takes messages the bot deleted on purpose out of everything the AI keeps, as /aiforget
+// does: a moderation removal that landed after the message's update ended (review B14), an admin's /del or
+// /purge, the earlier messages of a flood burst, a self-destruct. Without it their text stays in the Message
+// log, feeds the topic summary and is kept as a recall chunk for up to 90 days. The update-time removals need
+// none of it for their own message: the log watcher skips an update a watcher is removing.
 //
-// It writes the 7-day tombstone /aiforget uses first, so a summary or embed run that already holds the line
-// drops it and a redelivered update is not logged again, then deletes the log entry and the recall chunks that
-// carry the message. Both late removals, and the blacklist deleting an edit, call it after their delete call,
-// so the Telegram delete never waits on it. It is best effort: a failure is logged by IDs only and the tombstone still keeps the line out of later
-// runs. It does nothing without Redis or a conversation provider, or when the group's Message log is known to
-// be off. A topic summary a finished run already wrote is not rewritten, and the conversation transcript is
-// not touched.
-func chatForgetModerated(chatID, messageID int64) {
+// It writes the 7-day tombstone /aiforget uses first, so a run that already holds a line drops it and a
+// redelivered update is not logged again, then deletes the log entries (a run of IDs is one range delete), the
+// transcript lines, the summaries that had read one of the messages and the recall chunks that carry one. The
+// caller runs it after its delete call, so the Telegram delete never waits on it. It is best effort: a failure
+// is logged by the chat ID and a count only, and the tombstones still keep the lines out of later runs. It does
+// nothing without Redis or a conversation provider, or in a group whose conversations and Message log are known
+// to be off.
+func chatForgetModerated(chatID int64, messageIDs ...int64) {
+	ids := slices.Clone(messageIDs)
+	slices.Sort(ids)
+	ids = slices.DeleteFunc(slices.Compact(ids), func(id int64) bool { return id <= 0 })
 	client := chatRedisClient()
-	if client == nil || chatID == 0 || messageID <= 0 || !chatAnyProviderConfigured() {
+	if client == nil || chatID == 0 || len(ids) == 0 || !chatAnyProviderConfigured() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), chatForgetModeratedTimeout)
 	defer cancel()
-	// A setting that cannot be read goes on: the steps below find nothing when nothing was logged.
-	if settings, err := chatSettingsLookup(ctx, chatID); err == nil && !settings.LogEnabled {
+	// Settings that cannot be read go on: the steps below find nothing when nothing was kept.
+	settings, settingsErr := chatSettingsLookup(ctx, chatID)
+	if settingsErr == nil && !settings.LogEnabled && !settings.Enabled {
 		return
 	}
-	fields := log.Fields{"chat_id": chatID, "message_id": messageID}
-	if err := chatMarkAIForgotten(ctx, client, chatID, messageID); err != nil {
-		log.WithFields(fields).Warnf("[Chat] the tombstone of a moderated message could not be written: %s", chatRedisErrClass(err))
+	fields := log.Fields{"chat_id": chatID, "messages": len(ids)}
+	if err := chatMarkAIForgotten(ctx, client, chatID, ids...); err != nil {
+		log.WithFields(fields).Warnf("[Chat] the tombstones of deleted messages could not be written: %s", chatRedisErrClass(err))
 	}
-	entry, logged, readErr := chatLogEntryAt(ctx, client, chatID, messageID)
-	if readErr != nil {
-		log.WithFields(fields).Debugf("[Chat] the log entry of a moderated message could not be read: %s", chatRedisErrClass(readErr))
+	if _, err := chatHistoryDeleteMessages(ctx, client, chatID, ids...); err != nil {
+		log.WithFields(fields).Warnf("[Chat] the transcript lines of deleted messages could not be deleted: %s", chatRedisErrClass(err))
 	}
-	removed, delErr := chatLogDeleteMessageFor(ctx, client, chatID, messageID)
-	if delErr != nil {
-		log.WithFields(fields).Warnf("[Chat] the log entry of a moderated message could not be deleted: %s", chatRedisErrClass(delErr))
+	if settingsErr == nil && !settings.LogEnabled {
+		return // only the log feeds the summaries and recall
 	}
-	if readErr == nil && delErr == nil && !logged && !removed {
-		// Never logged: no summary input and no recall chunk can hold it.
-		return
+	lowest, topics, err := chatLogTake(ctx, client, chatID, ids)
+	switch {
+	case err != nil:
+		log.WithFields(fields).Warnf("[Chat] the log entries of deleted messages could not be deleted: %s", chatRedisErrClass(err))
+	case lowest == 0:
+		return // never logged: no summary and no recall chunk can hold them
 	}
-	// recall.DeleteByMessage reads every chunk of the chat, so it runs only when the topic's newest stored chunk
-	// reaches the message or that cannot be told. A chunk stored after this read is undone by the embed
-	// worker's own marker check, which now finds the tombstone.
-	if logged {
-		if lastID, err := recall.NewestLastID(ctx, chatID, entry.Thread); err == nil && lastID < messageID {
-			return
+	if err := topicsummary.DeleteReached(ctx, chatID, lowest, topics...); err != nil {
+		log.WithFields(fields).Warn("[Chat] the topic summaries of deleted messages could not be deleted")
+	}
+	if _, err := recall.DeleteByMessages(ctx, chatID, ids...); err != nil {
+		log.WithFields(fields).Warn("[Chat] the recall chunks of deleted messages could not be deleted")
+	}
+}
+
+// chatLogTake deletes the messages (sorted IDs) from the group's log and says what the AI may have read of
+// them: lowest is the lowest of their IDs that was logged, or may have been because it is older than the log
+// reaches, and topics are the topics to look in, none for all of them. lowest is 0 when none was ever logged.
+func chatLogTake(ctx context.Context, client *redis.Client, chatID int64, ids []int64) (lowest int64, topics []int64, err error) {
+	takeCtx, cancel := context.WithTimeout(ctx, chatLogReadTimeout)
+	defer cancel()
+	key := chatLogKey(chatID)
+	var first *redis.ZSliceCmd
+	var held []*redis.StringSliceCmd
+	_, err = client.TxPipelined(takeCtx, func(pipe redis.Pipeliner) error {
+		first = pipe.ZRangeWithScores(takeCtx, key, 0, 0)
+		for from := 0; from < len(ids); {
+			to := from
+			for to+1 < len(ids) && ids[to+1] == ids[to]+1 {
+				to++
+			}
+			low, high := strconv.FormatInt(ids[from], 10), strconv.FormatInt(ids[to], 10)
+			held = append(held, pipe.ZRangeArgs(takeCtx, redis.ZRangeArgs{Key: key, Start: low, Stop: high, ByScore: true}))
+			pipe.ZRemRangeByScore(takeCtx, key, low, high)
+			from = to + 1
+		}
+		return nil
+	})
+	if err != nil {
+		return ids[0], nil, err
+	}
+	if oldest := first.Val(); len(oldest) == 0 || int64(oldest[0].Score) > ids[0] {
+		return ids[0], nil, nil
+	}
+	for _, run := range held {
+		for _, raw := range run.Val() {
+			var entry chatLogEntry
+			if json.Unmarshal([]byte(raw), &entry) != nil {
+				continue
+			}
+			if lowest == 0 {
+				lowest = entry.MessageID
+			}
+			if !slices.Contains(topics, entry.Thread) {
+				topics = append(topics, entry.Thread)
+			}
 		}
 	}
-	if _, err := chatRecallDeleteByMessage(ctx, chatID, messageID); err != nil {
-		log.WithFields(fields).Warn("[Chat] the recall chunks of a moderated message could not be deleted")
-	}
+	return lowest, topics, nil
 }
 
 // chatIsModerated reports whether the message carries a moderation marker (a message with no ID cannot carry

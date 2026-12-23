@@ -143,3 +143,38 @@ func TestTopicSummaryReplaceIf(t *testing.T) {
 		}
 	})
 }
+
+func TestDeleteReached(t *testing.T) {
+	ctx := context.Background()
+	chatID := summaryChat(t)
+	store := func(thread, last int64) {
+		if _, err := ReplaceIf(ctx, chatID, thread, Summary{}, "what was said", last); err != nil {
+			t.Fatalf("ReplaceIf: %v", err)
+		}
+	}
+	store(0, 100)
+	store(5, 100)
+	store(6, 49)
+	kept := func(thread int64) bool {
+		got, err := Get(ctx, chatID, thread)
+		if err != nil {
+			t.Fatalf("Get: %v", err)
+		}
+		return got.Text != ""
+	}
+	if err := DeleteReached(ctx, chatID, 50, 0, 6); err != nil {
+		t.Fatalf("DeleteReached: %v", err)
+	}
+	if kept(0) || !kept(5) || !kept(6) {
+		t.Errorf("kept 0=%v 5=%v 6=%v, want only the named topic that had read it gone", kept(0), kept(5), kept(6))
+	}
+	if err := DeleteReached(ctx, chatID-1, 0); err != nil || !kept(5) {
+		t.Errorf("another chat: %v", err)
+	}
+	if err := DeleteReached(ctx, chatID, 50); err != nil {
+		t.Fatalf("DeleteReached: %v", err)
+	}
+	if kept(5) || !kept(6) {
+		t.Error("with no topic named, want every summary that had read it gone")
+	}
+}
