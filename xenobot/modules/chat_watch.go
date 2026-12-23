@@ -458,6 +458,7 @@ func chatJobOf(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, provider stri
 		},
 	}
 	chatAppendMessageMedia(&job, msg, provider)
+	job.ownMedia, job.ownAudio = len(job.media), job.audioSeen
 	if reply := extraction.ReplyTarget(msg); reply != nil {
 		chatPopulateQuoted(b, &job, reply, provider)
 		chatPopulateQuotedPart(&job, msg.Quote)

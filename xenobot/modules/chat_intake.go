@@ -14,7 +14,6 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"github.com/redis/go-redis/v9"
-	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
@@ -70,6 +69,18 @@ func (job *chatJob) burstKey() chatBurstKey { return chatBurstKey{job.topic(), j
 
 // messages is how many messages the job answers.
 func (job *chatJob) messages() int { return len(job.joinedIDs) + 1 }
+
+// split is the messages the job answers, each as a job of its own.
+func (job *chatJob) split() []chatJob {
+	if len(job.parts) == 0 {
+		return []chatJob{*job}
+	}
+	parts := slices.Clone(job.parts)
+	for i := range parts {
+		parts[i].cooldownTries = job.cooldownTries
+	}
+	return parts
+}
 
 // messageIDs is the IDs of every message the job answers, the one the reply goes to last.
 func (job *chatJob) messageIDs() []int64 { return append(slices.Clone(job.joinedIDs), job.messageID) }
@@ -352,57 +363,45 @@ func chatBurstDue(key chatBurstKey, burst *chatBurst) {
 func chatSubmitBurst(burst *chatBurst) {
 	defer chatJobs.finish()
 	defer error_handling.RecoverFromPanic("chatSubmitBurst", "Chat")
-	parts := chatBurstKept(burst.parts)
-	if len(parts) == 0 {
-		chatShedCount.Add(1)
-		return
-	}
-	job := chatJoinParts(parts)
+	job := chatJoinParts(burst.parts)
 	job.waited = true
 	chatEnqueue(job)
 }
 
-// chatBurstKept leaves out the messages that moderation or /aiforget removed while the burst was open. Markers
-// that cannot be read remove nothing: a deleted message still gets no reply, because its reply target is gone.
-func chatBurstKept(parts []chatJob) []chatJob {
+// chatDropTakenBack leaves the messages, and what they quote, out of a turn that were taken back while it waited,
+// and reports whether anything is left to answer.
+func chatDropTakenBack(job *chatJob) bool {
 	client := chatRedisClient()
-	if client == nil {
-		return parts
-	}
-	ctx, cancel := context.WithTimeout(chatContext(), chatRedisTimeout)
-	defer cancel()
-	marks := make([]*redis.IntCmd, len(parts))
-	_, err := client.Pipelined(ctx, func(pipe redis.Pipeliner) error {
-		for i := range parts {
-			var keys []string
-			for _, id := range parts[i].messageIDs() {
-				keys = append(keys, chatModeratedKey(parts[i].chatID, id), chatAIForgetKey(parts[i].chatID, id))
-			}
-			marks[i] = pipe.Exists(ctx, keys...)
-		}
-		return nil
+	parts := slices.DeleteFunc(job.split(), func(part chatJob) bool {
+		return chatTakenBack(chatContext(), client, part.chatID, part.userID, part.sentAt, part.messageID)
 	})
-	if err != nil {
-		log.WithField("chat_id", parts[0].chatID).Debugf("[Chat] the markers of waiting messages could not be read: %s", chatRedisErrClass(err))
-		return parts
+	if len(parts) == 0 {
+		return false
 	}
-	kept := parts[:0:0]
 	for i := range parts {
-		if marks[i].Val() == 0 {
-			kept = append(kept, parts[i])
+		part := &parts[i]
+		if part.quotedUserID > 0 && chatTakenBack(chatContext(), client, part.chatID, part.quotedUserID, part.sentAt, part.quotedMessageID) {
+			part.quoted, part.quotedMessageID, part.quotedUserID = nil, 0, 0
+			part.media, part.audioSeen = part.media[:part.ownMedia], part.ownAudio
 		}
 	}
-	return kept
+	*job = chatJoinParts(parts)
+	return true
 }
 
 // chatJoinParts makes one job of a member's messages: it replies to the last one, holds their texts in one
 // line, and takes the first quote and the first part's attachments that the provider can use.
-func chatJoinParts(parts []chatJob) chatJob {
+func chatJoinParts(jobs []chatJob) chatJob {
+	var parts []chatJob
+	for i := range jobs {
+		parts = append(parts, jobs[i].split()...)
+	}
 	slices.SortStableFunc(parts, func(a, b chatJob) int { return cmp.Compare(a.messageID, b.messageID) })
 	job := parts[len(parts)-1]
 	if len(parts) == 1 {
 		return job
 	}
+	job.parts = parts
 	job.quoted, job.quotedMessageID, job.quotedUserID, job.quotedFromBot = nil, 0, 0, false
 	job.media, job.joinedIDs = nil, nil
 	job.hasText, job.audioSeen, job.activeFloor = false, 0, true
@@ -417,7 +416,7 @@ func chatJoinParts(parts []chatJob) chatJob {
 			texts = append(texts, strings.TrimSpace(part.turn.Text))
 		}
 		job.forwarded = job.forwarded || part.forwarded
-		job.joinedIDs = append(job.joinedIDs, part.messageIDs()...)
+		job.joinedIDs = append(job.joinedIDs, part.messageID)
 		job.hasText = job.hasText || part.hasText
 		job.audioSeen += part.audioSeen
 		// One message meant for the bot makes the whole burst an address.
@@ -507,17 +506,18 @@ func chatTopicQueue(job chatJob) bool {
 		return false
 	}
 	if waiting, busy := chatIntake.topics[topic]; busy {
-		job.waited = true
 		// What one member writes meanwhile is one job, so nobody takes the places of the others.
 		mine := slices.IndexFunc(waiting, func(w chatJob) bool { return w.userID == job.userID && !w.aside })
 		if mine >= 0 && !job.aside {
 			waiting[mine] = chatJoinParts([]chatJob{waiting[mine], job})
+			waiting[mine].waited = true
 			chatJobs.finish()
 			return true
 		}
 		if len(waiting) >= chatTopicWaitMax {
 			return false
 		}
+		job.waited = true
 		chatIntake.topics[topic] = append(waiting, job)
 		return true
 	}

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -606,6 +607,142 @@ func TestChatOneAnswerPerTopic(t *testing.T) {
 		if !slices.Contains(order, "waited") || len(order) != chatWorkerCount+chatQueueCapacity+1 {
 			t.Fatalf("%d jobs ran, waited ran: %v", len(order), slices.Contains(order, "waited"))
 		}
+	})
+}
+
+// TestChatTakenBackWhileWaiting holds that what is taken back while its turn waits never reaches the provider: only
+// the removed message is dropped, and the turn is shed when nothing is left of it.
+func TestChatTakenBackWhileWaiting(t *testing.T) {
+	const secret, question = "my door code is 1234", "what do you think"
+	// waits returns a member whose messages wait: the bot is answering Bob in the topic until answer is called.
+	waits := func(t *testing.T) (env *chatEnv, alice *gotgbot.User, answer func()) {
+		env = newChatEnv(t)
+		chatSwap(t, &chatCooldown, time.Millisecond)
+		release := make(chan struct{})
+		env.provider.script(func(ctx context.Context, _ chatRequest) (chatAnswer, error) {
+			select {
+			case <-release:
+			case <-ctx.Done():
+			}
+			return chatAnswer{Text: "The lift is closed."}, nil
+		})
+		env.post(env.mention(env.member("Bob"), "is the lift open"))
+		chatWaitFor(t, "the first call", func() bool { return len(env.provider.calls()) == 1 })
+		return env, env.member("Alice"), func() {
+			close(release)
+			chatJobs.wait()
+		}
+	}
+	// second checks the one request after Bob's: it holds want and not the secret.
+	second := func(t *testing.T, env *chatEnv, want string) {
+		t.Helper()
+		calls := env.provider.calls()
+		if len(calls) != 2 || !strings.Contains(calls[1].User, "[The message to answer]\nAlice: "+want+"\n") || strings.Contains(calls[1].User, secret) {
+			t.Fatalf("%d calls, want one more for %q alone:\n%s", len(calls), want, calls[len(calls)-1].User)
+		}
+	}
+
+	t.Run("one message of several", func(t *testing.T) {
+		for name, take := range map[string]func(env *chatEnv, msg *gotgbot.Message){
+			"/aiforget":  func(env *chatEnv, msg *gotgbot.Message) { env.post(env.commandMessage(msg.From, "/aiforget", msg)) },
+			"moderation": func(env *chatEnv, msg *gotgbot.Message) { chatMarkModerated(env.chatID, msg.MessageId) },
+			"a delete":   func(env *chatEnv, msg *gotgbot.Message) { chatForgetModerated(env.chatID, msg.MessageId) },
+		} {
+			t.Run(name, func(t *testing.T) {
+				env, alice, answer := waits(t)
+				gone := env.post(env.mention(alice, secret))
+				left := env.post(env.mention(alice, question))
+				take(env, gone)
+				answer()
+				second(t, env, question)
+				if reply := chatReplyTo(t, env.lastSend()); reply.MessageId != left.MessageId {
+					t.Errorf("the answer replies to %d, want %d", reply.MessageId, left.MessageId)
+				}
+			})
+		}
+	})
+
+	t.Run("the last message leaves an answer to the one before", func(t *testing.T) {
+		env, alice, answer := waits(t)
+		left := env.post(env.mention(alice, question))
+		gone := env.post(env.mention(alice, secret))
+		chatForgetModerated(env.chatID, gone.MessageId)
+		answer()
+		second(t, env, question)
+		if reply := chatReplyTo(t, env.lastSend()); reply.MessageId != left.MessageId {
+			t.Errorf("the answer replies to %d, want %d", reply.MessageId, left.MessageId)
+		}
+	})
+
+	t.Run("the message it quotes", func(t *testing.T) {
+		env := newChatIntakeEnv(t, time.Hour, 300*time.Millisecond)
+		jobs := withChatJobRecorder(t)
+		theirs := env.message(env.member("Bob"), "")
+		theirs.Caption, theirs.Photo = secret, []gotgbot.PhotoSize{{FileId: "door", FileUniqueId: "doorU", Width: 800, Height: 600}}
+		asks := env.mention(env.member("Alice"), question)
+		asks.ReplyToMessage = theirs
+		env.post(asks)
+		chatForgetModerated(env.chatID, theirs.MessageId)
+		chatJobs.wait()
+		if len(jobs.jobs) != 1 || jobs.jobs[0].turn.Text != question || jobs.jobs[0].quoted != nil || len(jobs.jobs[0].media) != 0 {
+			t.Fatalf("jobs = %+v, want the question without the quote", jobs.jobs)
+		}
+	})
+
+	t.Run("nothing left sheds the turn", func(t *testing.T) {
+		env, alice, answer := waits(t)
+		gone := env.post(env.mention(alice, secret))
+		chatForgetModerated(env.chatID, gone.MessageId)
+		shed := chatShedCount.Load()
+		answer()
+		if n := len(env.provider.calls()); n != 1 || len(env.sends()) != 1 || chatShedCount.Load() != shed+1 {
+			t.Fatalf("%d calls, sends %q, %d shed", n, env.sends(), chatShedCount.Load()-shed)
+		}
+	})
+
+	t.Run("a command that waits for a free worker", func(t *testing.T) {
+		env := newChatEnv(t)
+		release := make(chan struct{})
+		var ran atomic.Int64
+		chatSwap(t, &chatProcess, func(chatJob) {
+			<-release
+			ran.Add(1)
+		})
+		for topic := range int64(chatWorkerCount) {
+			chatEnqueue(chatJob{chatID: env.chatID, threadID: topic + 1})
+		}
+		asked := env.post(env.commandMessage(env.member("Alice"), "/ask "+secret, nil))
+		chatForgetModerated(env.chatID, asked.MessageId)
+		close(release)
+		chatJobs.wait()
+		if n := ran.Load(); n != chatWorkerCount {
+			t.Fatalf("%d jobs ran, want the %d others alone", n, chatWorkerCount)
+		}
+	})
+
+	t.Run("/forgetme takes what was said before it", func(t *testing.T) {
+		env, alice, answer := waits(t)
+		env.post(env.mention(alice, secret))
+		env.post(env.commandMessage(alice, "/forgetme", nil))
+		later := env.mention(alice, question)
+		later.Date += 5
+		env.post(later)
+		answer()
+		second(t, env, question)
+	})
+
+	t.Run("a joined turn that waits for the cooldown", func(t *testing.T) {
+		env, alice, answer := waits(t)
+		chatSwap(t, &chatCooldown, 300*time.Millisecond)
+		env.rc.Set(context.Background(), chatCooldownKey(env.chatID, alice.Id), "1", chatCooldown)
+		gone := env.post(env.mention(alice, secret))
+		env.post(env.mention(alice, question))
+		go answer()
+		chatWaitFor(t, "the cooldown wait", func() bool { return chatOpenBursts() == 1 })
+		chatForgetModerated(env.chatID, gone.MessageId)
+		env.mr.FastForward(chatCooldown)
+		chatJobs.wait()
+		second(t, env, question)
 	})
 }
 

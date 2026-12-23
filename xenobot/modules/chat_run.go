@@ -70,6 +70,9 @@ type chatJob struct {
 	// messageID is the message the reply goes to, the last of a burst; joinedIDs are the burst's earlier ones.
 	messageID int64
 	joinedIDs []int64
+	// parts are those messages, the last included, each as a job of its own (none for a single message), so that
+	// what is taken back while the turn waits can be left out of it.
+	parts []chatJob
 	// sentAt is the addressed message's Telegram date (unix seconds, the first of a burst); the notes writer compares it with the member's forget marker.
 	sentAt int64
 	// quotedMessageID is the message this one replies to and quotedUserID its author (0 for the bot and for a quote
@@ -92,6 +95,8 @@ type chatJob struct {
 	// audioSeen is how many voice messages or audio files the turn carries (the message and the one
 	// it replies to), whether or not they can be sent: the request says so when the provider got fewer.
 	audioSeen int
+	// ownMedia and ownAudio are how many of media and audioSeen come with the message itself and not with its quote.
+	ownMedia, ownAudio int
 	// allowMissingReply sends the reply even when the message it answers is gone. The zero value
 	// keeps a conversation reply silent for a deleted message; a brief sets it because the
 	// command it answers is deleted right after the handler returns.
@@ -251,11 +256,11 @@ func chatWorker() {
 	}
 }
 
-// chatRunJob runs one job of the queue.
+// chatRunJob runs one job of the queue, without what was taken back since the job was made.
 func chatRunJob(job chatJob) {
 	defer chatJobs.finish()
 	defer error_handling.RecoverFromPanic("chatProcess", "Chat")
-	if chatContext().Err() != nil || (job.waited && !chatStillOn(job.chatID)) {
+	if chatContext().Err() != nil || (job.waited && !chatStillOn(job.chatID)) || !chatDropTakenBack(&job) {
 		chatShedCount.Add(1)
 		return
 	}

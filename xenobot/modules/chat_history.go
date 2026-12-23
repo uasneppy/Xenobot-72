@@ -263,7 +263,7 @@ func chatForgetMarks(chatID int64, member chatHistoryEntry) []string {
 }
 
 // chatLineForgotten reads those keys for a line written at sentAt (0 when unknown: any marker counts).
-func chatLineForgotten(ctx context.Context, tx *redis.Tx, marks []string, sentAt int64) (bool, error) {
+func chatLineForgotten(ctx context.Context, tx redis.Cmdable, marks []string, sentAt int64) (bool, error) {
 	tombstones, marker := marks[:len(marks)-1], marks[len(marks)-1]
 	if len(tombstones) > 0 {
 		if found, err := tx.Exists(ctx, tombstones...).Result(); err != nil || found > 0 {

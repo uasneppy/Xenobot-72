@@ -744,7 +744,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   album being one); their next messages join it unless they reply to somebody else (a channel's post is nobody) or a watcher is removing
   them (`passed` keeps those of the last second, because updates are handled side by side), and one job answers the joined text, the
   longest message cut first (`chatFitTexts`). A forwarded text is marked, and its turn has no directive trust and writes no notes.
-  `joinedIDs` carries the earlier IDs to transcript, `/aiforget`, recall and notes. One job per topic runs at a time and up to 4 wait, one
+  `joinedIDs` carries the earlier IDs to transcript, `/aiforget`, recall and notes. Right before a job runs, `chatDropTakenBack` leaves out
+  the messages, and the quote, that were taken back meanwhile (`/aiforget`, their author's `/forgetme`, moderation; marks that cannot be read
+  count as set), and a turn with nothing left is shed (`TestChatTakenBackWhileWaiting`). One job per topic runs at a time and up to 4 wait, one
   per member; a job inside the cooldown is a burst again until it ends; `/ask` skips the burst only. New state goes under `chatIntake.mu`,
   is counted in `chatJobs` and dropped by `chatIntakeDrop`. Tests set `chatBurstWait` 0 through `withChatRuntime` (`TestChatBurst*`,
   `TestChatForwardedIsNotTheSpeaker`, `TestChatOneAnswerPerTopic`, `TestChatCooldownWaits`, `TestChatTyping`). The word guard spares everyday
