@@ -84,6 +84,8 @@ This module can be accessed using the following aliases:
 - Restrict members (for muting during verification)
 - Delete messages (for cleaning up captcha messages)
 
+If Telegram refuses to mute a new member because the bot has no right to restrict members, that person gets in without a captcha. The bot reports it at most once in 24 hours: to the log channel, else to the group's owner in private, else to the group. See [Lost Rights](/commands/bot_updates/#lost-rights).
+
 **Captcha Refresh:**
 - Available for image-based captchas (math image and text modes)
 - Users can refresh up to **3 times** with a **5-second cooldown** between refreshes

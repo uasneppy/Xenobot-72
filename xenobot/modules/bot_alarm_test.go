@@ -402,8 +402,54 @@ func TestBotAlarmOnce(t *testing.T) {
 		t.Fatalf("the log channel got %d alarms, want 3", got)
 	}
 
-	e.redis.Close()
+	e.redis.SetError("the server is gone")
 	if alarm("later") || len(e.textsTo(e.channel)) != 3 {
 		t.Fatal("an alarm that must come once a day was sent with no way to remember it")
 	}
+}
+
+// A joiner the captcha cannot mute gets in unchecked, so the group hears it, once a day and only when
+// the reason is the bot's missing right.
+func TestCaptchaWithoutTheRightRaisesAnAlarm(t *testing.T) {
+	e := newAlarmEnv(t)
+	if err := captcha.SetCaptchaEnabled(e.chat.Id, true); err != nil {
+		t.Fatal(err)
+	}
+	join := func(refusal error) {
+		t.Helper()
+		joiner := gotgbot.User{Id: uniqueLinkOwnerID(), FirstName: "Joiner"}
+		t.Cleanup(func() {
+			db.DB.Where("user_id = ?", joiner.Id).Delete(&models.CaptchaAttempts{})
+			db.DB.Where("user_id = ?", joiner.Id).Delete(&models.User{})
+			dbcache.DeleteCache(dbcache.CacheKey("user", joiner.Id))
+		})
+		e.fake.setMember(e.chat.Id, joiner.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusMember})
+		e.fake.script("restrictChatMember", e.chat.Id, refusal)
+		if err := SendCaptcha(e.bot, &ext.Context{EffectiveChat: &e.chat}, joiner.Id, joiner.FirstName); err == nil {
+			t.Fatal("the captcha went on although the joiner was not muted")
+		}
+		raidPosts.wait()
+	}
+
+	join(staffFakeError(400, "Bad Request: user is an administrator of the chat"))
+	join(staffFakeError(500, "Internal Server Error: not enough rights"))
+	e.wantTexts(t, "owner", e.owner.Id)
+
+	noRight := staffFakeError(400, "Bad Request: not enough rights to restrict/unrestrict chat member")
+	want := e.header() + staffMarker("bot_alarm_captcha")
+	join(noRight)
+	join(noRight)
+	join(staffFakeError(400, "Bad Request: CHAT_ADMIN_REQUIRED"))
+	e.wantTexts(t, "owner", e.owner.Id, want)
+
+	e.redis.FastForward(24*time.Hour + time.Second)
+	join(noRight)
+	e.wantTexts(t, "owner", e.owner.Id, want, want)
+	e.wantTexts(t, "group", e.chat.Id)
+
+	// The alarm about the lost right names the captcha already, so the next joiner repeats nothing.
+	e.redis.FastForward(24*time.Hour + time.Second)
+	e.change(alarmBotAdmin(e.bot, true, true), alarmBotAdmin(e.bot, true, false))
+	join(noRight)
+	e.wantTexts(t, "owner", e.owner.Id, want, want, e.header()+alarmText("bot_alarm_lost_restrict", "settings_page_captcha"))
 }

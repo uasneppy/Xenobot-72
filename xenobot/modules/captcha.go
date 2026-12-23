@@ -1379,6 +1379,7 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 
 	if _, err = chat.RestrictMember(bot, userID, MutedPermissions, nil); err != nil {
 		_, _ = captcha.DeleteCaptchaAttemptByIDAtomic(preAttempt.ID, userID, chat.Id)
+		botAlarmCaptchaRefused(bot, chat, err)
 		return fmt.Errorf("mute user for captcha: %w", err)
 	}
 	muted = true

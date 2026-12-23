@@ -1761,6 +1761,7 @@ bot_alarm_lost_both: "⚠️ <b>Saya tidak bisa lagi menghapus pesan atau membat
 bot_alarm_back_delete: "✅ Saya bisa menghapus pesan lagi, jadi yang tadinya berhenti tanpa hak itu berfungsi lagi."
 bot_alarm_back_restrict: "✅ Saya bisa membatasi anggota lagi, jadi yang tadinya berhenti tanpa hak itu berfungsi lagi."
 bot_alarm_back_both: "✅ Saya bisa menghapus pesan dan membatasi anggota lagi, jadi yang tadinya berhenti berfungsi lagi."
+bot_alarm_captcha: "⚠️ <b>Captcha tidak bisa menahan anggota baru di grup ini.</b>\nSaya tidak punya hak membatasi anggota, jadi orang masuk tanpa menyelesaikannya.\nJadikan saya admin dengan hak itu, atau matikan captcha: <code>/captcha off</code>."
 bot_alarm_feature_repeat: "Pesan berulang"
 bot_alarm_feature_lockdown: "Penguncian otomatis"
 

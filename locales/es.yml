@@ -1750,6 +1750,7 @@ bot_alarm_lost_both: "⚠️ <b>Ya no puedo borrar mensajes ni restringir miembr
 bot_alarm_back_delete: "✅ Puedo borrar mensajes otra vez, así que lo que se había detenido sin ese permiso vuelve a funcionar."
 bot_alarm_back_restrict: "✅ Puedo restringir miembros otra vez, así que lo que se había detenido sin ese permiso vuelve a funcionar."
 bot_alarm_back_both: "✅ Puedo borrar mensajes y restringir miembros otra vez, así que lo que se había detenido vuelve a funcionar."
+bot_alarm_captcha: "⚠️ <b>El captcha no puede retener a los nuevos miembros de este grupo.</b>\nNo tengo permiso para restringir miembros, así que la gente entra sin resolverlo.\nHazme admin con ese permiso o desactiva el captcha: <code>/captcha off</code>."
 bot_alarm_feature_repeat: "Mensajes repetidos"
 bot_alarm_feature_lockdown: "Bloqueo automático del grupo"
 

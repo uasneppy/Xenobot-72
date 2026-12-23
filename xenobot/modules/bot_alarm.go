@@ -36,7 +36,7 @@ const (
 	// can say when the right is back. Chosen by the author, not measured.
 	botAlarmLostLife = 90 * 24 * time.Hour
 
-	// botAlarmCaptcha is the kind of the alarm of a captcha that cannot mute (botAlarmCaptchaMute).
+	// botAlarmCaptcha is the kind of the alarm of a captcha that cannot mute (botAlarmCaptchaRefused).
 	botAlarmCaptcha = "captcha"
 )
 
@@ -157,6 +157,29 @@ func botAlarmUnmark(chatID int64, kind string) bool {
 		log.Debugf("[BotAlarm] the mark %s of chat %d was not removed: %v", kind, chatID, err)
 	}
 	return err == nil && n > 0
+}
+
+// telegramMissingRight reports whether Telegram refused a request because the bot lacks an
+// administrator right. Any other refusal, a rate limit, a 5xx and a lost answer say nothing about it.
+func telegramMissingRight(err error) bool {
+	var tgErr *gotgbot.TelegramError
+	if !errors.As(err, &tgErr) || !isTelegramClientError(err) {
+		return false
+	}
+	text := strings.ToLower(tgErr.Description)
+	return strings.Contains(text, "not enough rights") || strings.Contains(text, "chat_admin_required")
+}
+
+// botAlarmCaptchaRefused tells the group, once a day, that its captcha lets people in unchecked because
+// the bot may not mute them. err is Telegram's answer to the mute of a joiner.
+func botAlarmCaptchaRefused(b *gotgbot.Bot, chat *gotgbot.Chat, err error) {
+	if !telegramMissingRight(err) {
+		return
+	}
+	group := *chat
+	raidPostAsync("botAlarmCaptcha", func() {
+		postBotAlarmOnce(b, &group, botAlarmCaptcha, "bot_alarm_captcha", nil)
+	})
 }
 
 // botRight is a set of the administrator rights the bot's own rules need.

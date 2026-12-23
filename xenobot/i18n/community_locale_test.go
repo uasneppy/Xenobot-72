@@ -99,8 +99,8 @@ var communityLocaleLimits = map[string]communityLimit{
 	// The welcome-back line (Phase 47): one quiet reply naming the returning member.
 	"welcomeback_line": {140, 190},
 
-	// The alarms the bot raises about itself: a lost right with what stops, one line when it is back, and the two
-	// feature names that have no settings page.
+	// The alarms the bot raises about itself: a lost right with what stops, one line when it is back, a captcha
+	// that cannot mute, and the two feature names that have no settings page.
 	"bot_alarm_lost_admin":       {200, 230},
 	"bot_alarm_lost_delete":      {170, 195},
 	"bot_alarm_lost_restrict":    {170, 195},
@@ -108,6 +108,7 @@ var communityLocaleLimits = map[string]communityLimit{
 	"bot_alarm_back_delete":      {100, 120},
 	"bot_alarm_back_restrict":    {100, 120},
 	"bot_alarm_back_both":        {100, 130},
+	"bot_alarm_captcha":          {220, 260},
 	"bot_alarm_feature_repeat":   {24, 30},
 	"bot_alarm_feature_lockdown": {24, 36},
 }

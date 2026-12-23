@@ -1498,6 +1498,7 @@ bot_alarm_lost_both: "⚠️ <b>Je ne peux plus supprimer de messages ni restrei
 bot_alarm_back_delete: "✅ Je peux à nouveau supprimer des messages : ce qui s'était arrêté sans ce droit fonctionne de nouveau."
 bot_alarm_back_restrict: "✅ Je peux à nouveau restreindre des membres : ce qui s'était arrêté sans ce droit fonctionne de nouveau."
 bot_alarm_back_both: "✅ Je peux à nouveau supprimer des messages et restreindre des membres : ce qui s'était arrêté fonctionne de nouveau."
+bot_alarm_captcha: "⚠️ <b>Le captcha ne peut pas retenir les nouveaux membres de ce groupe.</b>\nJe n'ai pas le droit de restreindre des membres, donc les gens entrent sans le résoudre.\nNommez-moi admin avec ce droit, ou désactivez le captcha : <code>/captcha off</code>."
 bot_alarm_feature_repeat: "Messages répétés"
 bot_alarm_feature_lockdown: "Verrouillage automatique"
 

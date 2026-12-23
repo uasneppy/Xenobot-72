@@ -1107,6 +1107,7 @@ bot_alarm_lost_both: "⚠️ <b>I can no longer delete messages or restrict memb
 bot_alarm_back_delete: "✅ I can delete messages again, so what had stopped without that right works again."
 bot_alarm_back_restrict: "✅ I can restrict members again, so what had stopped without that right works again."
 bot_alarm_back_both: "✅ I can delete messages and restrict members again, so what had stopped works again."
+bot_alarm_captcha: "⚠️ <b>The captcha cannot hold new members in this group.</b>\nI have no right to restrict members, so people join without solving it.\nMake me an admin with that right, or turn the captcha off: <code>/captcha off</code>."
 bot_alarm_feature_repeat: "Repeated messages"
 bot_alarm_feature_lockdown: "Automatic lockdown"
 
