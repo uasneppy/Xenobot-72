@@ -591,7 +591,7 @@ func aispamDelete(task aispamTask, verdict *aispamVerdict) {
 	aispamDeleted.Add(1)
 	removed := aispamRemove(task)
 
-	if verdict != nil {
+	if verdict != nil && removed.confirmed {
 		aispamMirrorDeletion(task, verdict)
 	}
 
