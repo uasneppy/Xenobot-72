@@ -3525,7 +3525,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `raidWarnCannotLock` warns the group's Staff Group (`staff.GetLinkOfGroupFresh`, the Staff Group's language) and its
   log channel (`actionlog.Destination` under the admin category, the group's language, starting with the usual header),
   each only when it exists. The destinations are resolved before the gate is touched: with neither, the group itself is
-  warned with its admins mentioned as in a report, and with neither known because the link read failed, nobody. One `SET NX EX 86400` on
+  warned with its admins mentioned as in a report (`raidWarnAdminIDs` asks Telegram while the admin cache is empty because the bot is no admin), and with neither known because the link read failed, nobody. One `SET NX EX 86400` on
   `xenobot:raid:{<chat>}:warn` then gates every copy, so a group is warned at most once a day across replicas, and a
   Redis error or a lost `SetNX` sends nothing. The gate records a warning that reached somebody: when no copy was
   delivered it is given back with `DEL` (`raidReleaseWarnGate`, best effort), and when at least one was delivered it

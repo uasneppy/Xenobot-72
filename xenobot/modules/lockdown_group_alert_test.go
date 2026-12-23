@@ -13,6 +13,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reports"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 )
 
 const groupAlertLink = "https://t.me/+raidlink"
@@ -293,6 +294,23 @@ func TestRaidCannotLockWarnsTheGroup(t *testing.T) {
 	}
 	texts := e.textsTo(e.chat.Id)
 	if len(texts) != 1 || !strings.Contains(texts[0], staffMarker("lockdown_auto_cant_lock_rights")) {
+		t.Fatalf("the group got %q, want one warning", texts)
+	}
+	e.wantForEveryone(t, texts[0])
+}
+
+// The admin cache is empty while the bot is no administrator, which is one reason it cannot lock a
+// group: the warning asks Telegram who to mention then.
+func TestRaidCannotLockMentionsAdminsAsAPlainMember(t *testing.T) {
+	e := newGroupAlertEnv(t)
+	cache.InvalidateAdminCache(e.chat.Id)
+	e.fake.setBotRole(e.chat.Id, staffRoleMember)
+	e.fake.setCreator(e.chat.Id, e.admin.Id)
+	e.fake.listAdministrator(e.chat.Id, e.quiet.Id)
+	raidFire(e.bot, &e.chat, raidTrigger{Kind: models.LockdownTriggerJoinSurge, Count: 15, Window: 60})
+	raidPosts.wait()
+	texts := e.textsTo(e.chat.Id)
+	if len(texts) != 1 {
 		t.Fatalf("the group got %q, want one warning", texts)
 	}
 	e.wantForEveryone(t, texts[0])

@@ -466,7 +466,7 @@ func raidWarnCannotLock(b *gotgbot.Bot, chat *gotgbot.Chat, trig raidTrigger, ou
 		}
 	}
 	if inGroup {
-		if err := raidSend(b, chat.Id, render(staffChatTranslator(chat.Id))+reportMentions(reportAdminIDs(b, chat.Id))); err != nil {
+		if err := raidSend(b, chat.Id, render(staffChatTranslator(chat.Id))+reportMentions(raidWarnAdminIDs(b, chat.Id))); err != nil {
 			log.Warnf("[RaidDetection] the warning for chat %d was not delivered to the group: %v", chat.Id, err)
 		} else {
 			delivered++
@@ -476,6 +476,25 @@ func raidWarnCannotLock(b *gotgbot.Bot, chat *gotgbot.Chat, trig raidTrigger, ou
 	if delivered == 0 {
 		raidReleaseWarnGate(client, chat.Id, gateKey)
 	}
+}
+
+// raidWarnAdminIDs are the admins a warning in the group itself mentions. The admin cache stays empty
+// while the bot is no administrator, which is one reason it cannot lock, so Telegram is asked then.
+func raidWarnAdminIDs(b *gotgbot.Bot, chatID int64) []int64 {
+	if ids := reportAdminIDs(b, chatID); len(ids) > 0 {
+		return ids
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), lockdownCallTimeout)
+	defer cancel()
+	admins, err := b.GetChatAdministratorsWithContext(ctx, chatID, nil)
+	if err != nil {
+		log.Warnf("[RaidDetection] the admins of chat %d could not be read for the warning: %s", chatID, forwardBlockErrClass(err))
+	}
+	ids := make([]int64, 0, len(admins))
+	for _, admin := range admins {
+		ids = append(ids, admin.GetUser().Id)
+	}
+	return ids
 }
 
 // raidReleaseWarnGate gives the once-a-day warning gate back after a warning nobody
