@@ -38,6 +38,8 @@ func lastMessageNote(b *gotgbot.Bot, ctx *ext.Context) {
 		key := lastMessagesKey(msg.Chat.Id, userID)
 		_, err := client.Pipelined(ctx, func(pipe redis.Pipeliner) error {
 			pipe.ZAdd(ctx, key, redis.Z{Score: float64(msg.Date), Member: msg.MessageId})
+			// The key lives on with every message, so what is past its time goes here.
+			pipe.ZRemRangeByScore(ctx, key, "-inf", "("+strconv.FormatInt(deletionNow().Add(-lastMessagesTTL).Unix(), 10))
 			pipe.ZRemRangeByRank(ctx, key, 0, -lastMessagesKept-1)
 			pipe.Expire(ctx, key, lastMessagesTTL)
 			return nil

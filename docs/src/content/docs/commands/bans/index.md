@@ -40,7 +40,8 @@ channel, a button **Delete their last messages (N)** appears when the bot rememb
   record. If Telegram is busy and deletes only some of them, or none, the button stays for the rest.
 - A group with no remembered messages sees the usual reply with no button. There is none for a banned channel or `/sban`.
 
-For this the bot keeps the IDs and dates of each person's last 50 messages per group for 47 hours, never their text.
+For this the bot keeps the IDs and dates of each person's last 50 messages per group for 47 hours, never their text. IDs
+older than that go with the person's next message, and at the latest 47 hours after their last one.
 
 ## Module Aliases
 

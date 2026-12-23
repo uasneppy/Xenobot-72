@@ -4876,8 +4876,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   limit without Redis) a `/report` command is deleted; a message that mentions `@admin` stays and is just not counted. A card Telegram no longer has, or one never posted, is closed and
   replaced. When the row cannot be written the `report|v1` card is posted; its buttons keep working.
 - Clean-up after a ban (Phase 58). The collector of group `-4` keeps the IDs and dates of each person's last 50 messages per
-  group for 47 h (`moderation_last.go`, `xenobot:mod:last:{<chat>}:<user>`; no text, no bot, no `sender_chat`, nothing without
-  Redis). `wipeRow` (`moderation_wipe.go`) is the button after a ban by `/ban`, `/tban`, `/dban`, a report card or the AI post:
+  group for 47 h (`moderation_last.go`, `xenobot:mod:last:{<chat>}:<user>`; older ones go with the next message; no text, no bot,
+  no `sender_chat`, nothing without Redis). `wipeRow` (`moderation_wipe.go`) is the button after a ban by `/ban`, `/tban`, `/dban`, a report card or the AI post:
   for a person only, and only while something is remembered, so without it every reply keeps its old bytes. `wipe|v1` carries
   `u`, `t` (only messages sent up to then) and, in the log channel, `c`. A press asks a live `getChatMember` for the delete
   right, takes the IDs in one step (one winner), deletes them with their albums (`modDeleteMany`) and makes one record. What a

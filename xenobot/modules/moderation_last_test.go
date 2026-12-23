@@ -79,6 +79,20 @@ func TestLastMessagesRemembered(t *testing.T) {
 		}
 	})
 
+	t.Run("an ID that is too old goes with the next message", func(t *testing.T) {
+		env := newAlbumEnv(t, "none", "mute")
+		member := env.member()
+		env.process(env.message(member, "hello"))
+		now := deletionNow()
+		mreqSwap(t, &deletionNow, func() time.Time { return now.Add(46 * time.Hour) })
+		second := env.message(member, "hello")
+		env.process(second)
+		mreqSwap(t, &deletionNow, func() time.Time { return now.Add(48 * time.Hour) })
+		third := env.message(member, "hello")
+		env.process(third)
+		wantLastMessages(t, env.group, member.Id, second.Message.MessageId, third.Message.MessageId)
+	})
+
 	t.Run("no bot, channel, anonymous admin, service message or private chat", func(t *testing.T) {
 		env := newAlbumEnv(t, "none", "mute")
 		member := env.member()
