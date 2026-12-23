@@ -252,6 +252,25 @@ func TestChatFlowActiveFloorLifecycle(t *testing.T) {
 		}
 	})
 
+	t.Run("lines that arrive at once are one turn", func(t *testing.T) {
+		env := newChatFlowEnv(t)
+		chatSwap(t, &chatBurstWait, 120*time.Millisecond)
+		alice := env.member("Alice")
+		env.deliver(env.mention(alice, "status?"))
+		env.mr.FastForward(chatCooldown)
+		var lines []*gotgbot.Message
+		for range chatActiveFloorBurstLimit {
+			lines = append(lines, env.message(alice, "and that?"))
+		}
+		env.postAtOnce(lines...)
+		chatJobs.wait()
+		env.mr.FastForward(chatCooldown)
+		env.deliver(env.message(alice, "and now?"))
+		if n := len(env.provider.calls()); n != 3 {
+			t.Fatalf("%d calls, want one for the lines and one for the line after them", n)
+		}
+	})
+
 	t.Run("a human-to-human reply during an in-flight floor turn keeps the floor closed", func(t *testing.T) {
 		env := newChatFlowEnv(t)
 		alice, bob, carol := env.member("Alice"), env.member("Bob"), env.member("Carol")

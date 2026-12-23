@@ -743,7 +743,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   message to the bot, or follow-on talk, opens a burst for its member and topic (2 s after each message, at most 6 s and 5 messages, an
   album being one); their next messages join it unless they reply to somebody else (a channel's post is nobody) or a watcher is removing
   them (`passed` keeps those of the last second, because updates are handled side by side, and `taken` for a minute what an answer took,
-  so no message is answered twice), and one job answers the joined text, the longest message cut first (`chatFitTexts`). A forwarded text is marked, and its turn has no directive trust and writes no notes.
+  so no message is answered twice and a line that joined costs follow-on talk no turn), and one job answers the joined text, the longest
+  message cut first (`chatFitTexts`). A forwarded text is marked, and its turn has no directive trust and writes no notes.
   `joinedIDs` carries the earlier IDs to transcript, `/aiforget`, recall and notes. Right before a job runs, `chatDropTakenBack` leaves out
   the messages, and the quote, that were taken back meanwhile (`/aiforget`, their author's `/forgetme`, moderation; marks that cannot be read
   count as set), and a turn with nothing left is shed (`TestChatTakenBackWhileWaiting`). One job per topic runs at a time and up to 4 wait, one
@@ -764,8 +765,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   say when more than 15 minutes passed or messages were left out. The message the speaker replies to is marked where it stands, with the text the quote
   brings when the log cut it; of a line written in several messages the one meant is shown as the selected part, and only a message that is
   no line gets its own section. The marks are written by the code; names lose square brackets and a `(to ...)` of their own, so no member can forge one.
-  Every reader of the log makes its line of `chatLogEntry.shownText` (a brief of `chatBriefLine`), which marks a forwarded text; the style
-  statistics leave it out (`TestForwardedLogLinesAreMarked`).
+  Every reader of the log makes its line of `chatLogEntry.shownText`, which marks a forwarded text (a brief of `chatBriefLine` and the digest of
+  `showsUpDigestFormatEntry`, which mark it too); the style statistics leave it out (`TestForwardedLogLinesAreMarked`).
   The lorebook scan and the repetition guard still read the transcript. `settings_pc_notice`, `settings_chat_data_notice` and
   `chat_help_msg` tell people about the 40 messages: change them with `chatTimelineLimit`. Tests: `TestChatTimeline*`,
   `TestChatLogKeepsRepliesAndForwards`, `TestChimeTimeline`, `TestConversationLines*`.

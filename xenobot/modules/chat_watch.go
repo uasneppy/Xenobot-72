@@ -225,8 +225,12 @@ func chatAdmitActiveFloor(b *gotgbot.Bot, ctx *ext.Context, client *redis.Client
 	job := chatJobOf(b, msg, userID, provider)
 	job.authority = authority
 	job.activeFloor = true
-	if !chatOffer(job) {
+	taken, own := chatOffer(job)
+	if !own {
+		// The floor counts turns: a line that joined another one's is none.
 		chatReleaseActiveFloorBurst(client, chatID, threadID)
+	}
+	if !taken {
 		return
 	}
 	if ctx.Data == nil {

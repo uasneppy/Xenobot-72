@@ -156,16 +156,17 @@ var chatIntake = struct {
 
 // chatOffer takes one accepted message, unless the intake has it already. It opens the member's burst in the topic, or
 // joins the one that is open; a message that replies to somebody else never joins, and the open burst is then
-// answered before it.
-func chatOffer(job chatJob) bool {
+// answered before it. taken is false when the message is shed, and own is true when it got a turn of its own.
+func chatOffer(job chatJob) (taken, own bool) {
 	if chatBurstWait <= 0 {
-		return chatEnqueue(job)
+		queued := chatEnqueue(job)
+		return queued, queued
 	}
 	key, now := job.burstKey(), time.Now()
 	chatIntake.mu.Lock()
 	if !chatTakeMessage(job) {
 		chatIntake.mu.Unlock()
-		return true
+		return true, false
 	}
 	burst, answered := chatIntake.bursts[key], (*chatBurst)(nil)
 	joins := burst != nil && !job.aside && burst.takes(job.albumID, now)
@@ -190,7 +191,8 @@ func chatOffer(job chatJob) bool {
 		chatSubmitBurst(answered)
 	}
 	if !joins && !opens {
-		return chatEnqueue(job)
+		queued := chatEnqueue(job)
+		return queued, queued
 	}
 	if opens {
 		chatIntakeTyping(job)
@@ -198,7 +200,7 @@ func chatOffer(job chatJob) bool {
 	for _, msg := range later {
 		chatBurstJoinMessage(job.bot, msg, key, burst, job)
 	}
-	return true
+	return true, opens
 }
 
 // chatBurstJoin adds the update's message to the burst its sender has open in the topic, addressed or not, and
