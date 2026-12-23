@@ -487,6 +487,8 @@ func TestChatAuthorityBoundsLookups(t *testing.T) {
 	t.Run("where everyone may talk a flood of mentions costs the lookup of the one answered turn", func(t *testing.T) {
 		env := newChatEnv(t)
 		chatRoleClock(t)
+		// The test's Redis clock stands still, so the cooldown each later mention waits for never ends.
+		chatSwap(t, &chatCooldown, time.Millisecond)
 		member := env.member("Plain")
 		env.fake.setStatus(member.Id, "member")
 		env.provider.script(chatAnswerText("Hello."))

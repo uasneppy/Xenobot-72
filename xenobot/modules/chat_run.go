@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -70,8 +71,10 @@ type chatJob struct {
 	chatID    int64
 	chatTitle string
 	userID    int64
+	// messageID is the message the reply goes to, the last of a burst; joinedIDs are the burst's earlier ones.
 	messageID int64
-	// sentAt is the addressed message's Telegram date (unix seconds); the notes writer compares it with the member's forget marker.
+	joinedIDs []int64
+	// sentAt is the addressed message's Telegram date (unix seconds, the first of a burst); the notes writer compares it with the member's forget marker.
 	sentAt          int64
 	quotedMessageID int64
 	quotedFromBot   bool
@@ -121,6 +124,12 @@ type chatJob struct {
 	// trust the worker computes from it, strictly in Go and for the current turn only.
 	authority      chatTurnAuthority
 	speakerTrusted bool
+	// waited marks a job that stood in the intake (a burst, a cooldown, a busy topic), so the worker checks that
+	// conversations are still on; cooldownTries counts the cooldowns it waited out.
+	waited        bool
+	cooldownTries int
+	// stopTyping ends the refreshed "typing" of the running job; every send of the job calls it first.
+	stopTyping func()
 }
 
 var (
@@ -131,11 +140,14 @@ var (
 	chatJobs raidPostTracker
 	// chatDraining is set by StopChat, so a late message is shed instead of queued.
 	chatDraining atomic.Bool
-	// chatProcess runs one job; a variable only so a test can install a gated one.
-	chatProcess = chatProcessJob
+	// chatProcess runs one job (chatProcessJob, set in init because a job can go back to the intake); a variable
+	// only so a test can install a gated one.
+	chatProcess func(chatJob)
 	// chatProviderOf returns a provider's adapter; a variable only so a test can swap it.
 	chatProviderOf = chatProviderFor
 )
+
+func init() { chatProcess = chatProcessJob }
 
 // chatPoolContext holds the context every call of the pool derives from.
 var chatPoolContext struct {
@@ -221,37 +233,37 @@ func chatEnsureWorkers() {
 func chatWorker() {
 	defer error_handling.RecoverFromPanic("chatWorker", "Chat")
 	for job := range chatQueue {
-		func() {
-			defer chatJobs.finish()
-			defer error_handling.RecoverFromPanic("chatProcess", "Chat")
-			if chatContext().Err() != nil {
-				chatShedCount.Add(1)
-				return
-			}
-			chatProcess(job)
-		}()
+		for run := true; run; {
+			chatRunJob(job)
+			job, run = chatTopicNext(job.topic())
+		}
 	}
 }
 
-// chatEnqueue hands a job to the pool, shedding it when the queue is full or the process is
-// draining. A shed job gets no reply and no line.
+// chatRunJob runs one job of the queue.
+func chatRunJob(job chatJob) {
+	defer chatJobs.finish()
+	defer error_handling.RecoverFromPanic("chatProcess", "Chat")
+	if chatContext().Err() != nil || (job.waited && !chatStillOn(job.chatID)) {
+		chatShedCount.Add(1)
+		return
+	}
+	chatProcess(job)
+}
+
+// chatEnqueue hands a job to the pool, or keeps it waiting while its topic is being answered. It sheds the job
+// when the queue is full, too many wait for the topic or the process is draining. A shed job gets no reply and
+// no line.
 func chatEnqueue(job chatJob) bool {
 	chatEnsureWorkers()
 	chatJobs.start()
-	if chatDraining.Load() {
-		chatJobs.finish()
-		chatShedCount.Add(1)
-		return false
-	}
-	select {
-	case chatQueue <- job:
+	if chatTopicQueue(job) {
 		return true
-	default:
-		chatJobs.finish()
-		chatShedCount.Add(1)
-		log.WithFields(log.Fields{"chat_id": job.chatID, "user_id": job.userID}).Debug("[Chat] queue full, message shed")
-		return false
 	}
+	chatJobs.finish()
+	chatShedCount.Add(1)
+	log.WithFields(log.Fields{"chat_id": job.chatID, "user_id": job.userID}).Debug("[Chat] queue full, message shed")
+	return false
 }
 
 // chatCooldownKey is one member's cooldown in one group.
@@ -259,8 +271,8 @@ func chatCooldownKey(chatID, userID int64) string {
 	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:cd:" + strconv.FormatInt(userID, 10)
 }
 
-// chatTakeCooldown claims the member's cooldown. A member inside it, and a Redis error, get no
-// reply.
+// chatTakeCooldown claims the member's cooldown. A member inside it waits for it (chatWaitForCooldown); a
+// Redis error is no claim.
 func chatTakeCooldown(ctx context.Context, client *redis.Client, chatID, userID int64) bool {
 	return chatClaimCooldown(ctx, client, chatCooldownKey(chatID, userID), chatCooldown)
 }
@@ -456,7 +468,9 @@ func chatAdmitAndReserve(ctx, root context.Context, job *chatJob) (*redis.Client
 		return nil, nil, false
 	}
 	if !chatTakeCooldown(ctx, client, job.chatID, job.userID) {
-		chatShedCount.Add(1)
+		if !chatWaitForCooldown(ctx, client, *job) {
+			chatShedCount.Add(1)
+		}
 		return nil, nil, false
 	}
 	// A bare sticker or GIF reply may be answered in kind (P39-11): before the breaker and the budgets, so it costs no
@@ -503,9 +517,7 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 	}
 	job.lore = chatLoreFor(ctx, job.chatID)
 	job.summary = chatSummaryFor(ctx, job.chatID, job.threadID)
-	if !job.activeFloor {
-		chatSendTyping(ctx, job.bot, *job)
-	}
+	job.stopTyping = chatKeepTyping(ctx, *job)
 	languageCode, languageOwn := chatLanguageName(ctx, job.chatID)
 	history, turnIDs, historyIDs, rebooted := chatReadHistoryDetailedThread(ctx, client, job.chatID, job.threadID)
 	history, turnIDs = chatDropForeignBotTurnsWithIDs(history, turnIDs, languageCode)
@@ -572,6 +584,7 @@ func chatProcessJob(job chatJob) {
 	if !ok {
 		return
 	}
+	defer func() { job.endTyping() }()
 	languageCode, languageOwn, request, memories, ok := chatPrepareJobRequest(ctx, root, client, &job)
 	if !ok {
 		return
@@ -625,7 +638,7 @@ func chatFinishSendAndRecord(ctx context.Context, client *redis.Client, job chat
 	}
 	chatAnsweredCount.Add(1)
 	now := time.Now().Unix()
-	member := chatHistoryEntry{Name: job.turn.Name, Text: job.turn.Text, MessageID: job.messageID, At: now}
+	member := chatHistoryEntry{Name: job.turn.Name, Text: job.turn.Text, MessageID: job.messageID, Joined: job.joinedIDs, At: now}
 	reply := chatHistoryEntry{Text: text, MessageID: sent.MessageId, At: now}
 	if err := chatRecordExchangeThread(client, job.chatID, job.threadID, member, reply); err != nil {
 		log.WithFields(fields).Debug("[Chat] the exchange could not be recorded")
@@ -849,7 +862,7 @@ func chatAmbientContextTurns(ctx context.Context, client *redis.Client, job chat
 	turns := make([]chatprompt.Turn, 0, len(entries))
 	ids := make(map[int64]bool, len(entries))
 	for _, entry := range entries {
-		if entry.MessageID == job.messageID || (job.quotedMessageID > 0 && entry.MessageID == job.quotedMessageID) || historyIDs[entry.MessageID] {
+		if slices.Contains(job.messageIDs(), entry.MessageID) || (job.quotedMessageID > 0 && entry.MessageID == job.quotedMessageID) || historyIDs[entry.MessageID] {
 			continue
 		}
 		var text string
@@ -899,11 +912,12 @@ func chatRecordFailure(job chatJob, err error) {
 }
 
 // StopChat is the conversation pool's shutdown stop: it sets the draining flag (a late message is
-// shed), cancels the root context first (every provider call and send in flight ends at once) and
-// waits at most chatStopWait for the jobs. A reply cut off is lost; nothing needs resuming.
+// shed), cancels the root context first (every provider call and send in flight ends at once), drops what
+// still waits in the intake and waits at most chatStopWait for the jobs. A reply cut off is lost; nothing needs resuming.
 func StopChat() bool {
 	chatDraining.Store(true)
 	chatCancel()
+	chatIntakeDrop()
 	select {
 	case <-chatJobs.idleChan():
 		return true

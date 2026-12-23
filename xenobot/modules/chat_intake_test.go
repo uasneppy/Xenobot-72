@@ -1,0 +1,519 @@
+//go:build testtools
+
+package modules
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/PaulSonOfLars/gotgbot/v2"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+)
+
+// newChatIntakeEnv is newChatEnv with bursts on: a message waits quiet for the next one, at most all in all.
+func newChatIntakeEnv(t *testing.T, quiet, all time.Duration) *chatEnv {
+	t.Helper()
+	env := newChatEnv(t)
+	chatSwap(t, &chatBurstWait, quiet)
+	chatSwap(t, &chatBurstMaxWait, all)
+	return env
+}
+
+// post runs one message through the dispatcher without waiting for its answer.
+func (e *chatEnv) post(msg *gotgbot.Message) *gotgbot.Message {
+	e.t.Helper()
+	e.nextUpdate++
+	if err := e.dispatcher.ProcessUpdate(e.bot, &gotgbot.Update{UpdateId: e.nextUpdate, Message: msg}, nil); err != nil {
+		e.t.Fatalf("ProcessUpdate: %v", err)
+	}
+	return msg
+}
+
+// chatWaitFor polls until ok holds.
+func chatWaitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); !ok(); time.Sleep(2 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+	}
+}
+
+// chatOpenBursts is how many bursts are open.
+func chatOpenBursts() int {
+	chatIntake.mu.Lock()
+	defer chatIntake.mu.Unlock()
+	return len(chatIntake.bursts)
+}
+
+// chatJobRecorder stands in for the job runner and keeps the jobs it was given.
+type chatJobRecorder struct {
+	mu   sync.Mutex
+	jobs []chatJob
+}
+
+func withChatJobRecorder(t *testing.T) *chatJobRecorder {
+	t.Helper()
+	r := &chatJobRecorder{}
+	chatSwap(t, &chatProcess, func(job chatJob) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.jobs = append(r.jobs, job)
+	})
+	return r
+}
+
+func (r *chatJobRecorder) texts() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	texts := make([]string, 0, len(r.jobs))
+	for _, job := range r.jobs {
+		texts = append(texts, job.turn.Text)
+	}
+	return texts
+}
+
+// TestChatBurst holds the join of a member's quick messages into one answer.
+func TestChatBurst(t *testing.T) {
+	const quiet, all = 120 * time.Millisecond, 2 * time.Second
+
+	t.Run("three messages get one answer, sent to the last", func(t *testing.T) {
+		env := newChatIntakeEnv(t, quiet, all)
+		alice := env.member("Alice")
+		first := env.post(env.mention(alice, "привіт"))
+		env.post(env.message(alice, "а коли відкриття"))
+		last := env.post(env.message(alice, "завтра теж?"))
+		chatJobs.wait()
+
+		if got := env.sends(); len(got) != 1 || got[0] != chatFakeDefaultReply {
+			t.Fatalf("sends = %q, want one answer", got)
+		}
+		if reply := chatReplyTo(t, env.lastSend()); reply.MessageId != last.MessageId {
+			t.Errorf("the answer replies to %d, want the last message %d", reply.MessageId, last.MessageId)
+		}
+		const joined = "привіт / а коли відкриття / завтра теж?"
+		if calls := env.provider.calls(); len(calls) != 1 || !strings.Contains(calls[0].User, "Alice: "+joined+"\n") {
+			t.Fatalf("the request does not hold the joined text:\n%+v", calls)
+		}
+		turns, ids := chatReadHistoryWithIDs(context.Background(), env.rc, env.chatID)
+		if len(turns) != 2 || turns[0].Text != joined {
+			t.Fatalf("transcript = %+v, want the joined text", turns)
+		}
+		for id := first.MessageId; id <= last.MessageId; id++ {
+			if !ids[id] {
+				t.Errorf("message %d is not known as shown", id)
+			}
+		}
+		// /aiforget of any one of them takes the whole line out.
+		if n, err := chatHistoryDeleteMessage(context.Background(), env.rc, env.chatID, first.MessageId); err != nil || n != 1 {
+			t.Errorf("forgetting the first message removed %d lines, err %v", n, err)
+		}
+	})
+
+	t.Run("what joins and what does not", func(t *testing.T) {
+		env := newChatIntakeEnv(t, quiet, all)
+		jobs := withChatJobRecorder(t)
+		alice, bob := env.member("Alice"), env.member("Bob")
+		env.post(env.mention(alice, "one"))
+
+		aside := env.message(alice, "aside")
+		aside.ReplyToMessage = env.message(bob, "hey")
+		env.post(aside)
+		env.post(env.message(alice, "/rules"))
+		env.post(env.message(bob, "not mine"))
+		elsewhere := env.message(alice, "other topic")
+		elsewhere.IsTopicMessage, elsewhere.MessageThreadId = true, 7
+		env.post(elsewhere)
+
+		mine := env.message(alice, "two")
+		mine.ReplyToMessage = env.message(alice, "one")
+		env.post(mine)
+		env.post(env.mention(alice, "three"))
+		chatJobs.wait()
+		if got := jobs.texts(); !slices.Equal(got, []string{"one / two / three"}) {
+			t.Fatalf("jobs = %q", got)
+		}
+	})
+
+	t.Run("a mention that replies to somebody else is a message of its own", func(t *testing.T) {
+		env := newChatIntakeEnv(t, quiet, all)
+		jobs := withChatJobRecorder(t)
+		alice := env.member("Alice")
+		env.post(env.mention(alice, "one"))
+		other := env.mention(alice, "what does he mean?")
+		other.ReplyToMessage = env.message(env.member("Bob"), "lift is down")
+		env.post(other)
+		chatJobs.wait()
+		if got := jobs.texts(); !slices.Equal(got, []string{"one", "what does he mean?"}) {
+			t.Fatalf("jobs = %q, want two in order", got)
+		}
+	})
+
+	t.Run("the fifth message and the longest wait end it", func(t *testing.T) {
+		env := newChatIntakeEnv(t, time.Hour, time.Hour)
+		jobs := withChatJobRecorder(t)
+		alice := env.member("Alice")
+		env.post(env.mention(alice, "1"))
+		for i := 2; i <= 5; i++ {
+			env.post(env.message(alice, fmt.Sprint(i)))
+		}
+		chatJobs.wait()
+		chatSwap(t, &chatBurstMaxWait, 100*time.Millisecond)
+		env.post(env.mention(alice, "6"))
+		chatJobs.wait()
+		if got := jobs.texts(); !slices.Equal(got, []string{"1 / 2 / 3 / 4 / 5", "6"}) {
+			t.Fatalf("jobs = %q", got)
+		}
+	})
+
+	t.Run("a removed or forgotten message is left out", func(t *testing.T) {
+		env := newChatIntakeEnv(t, time.Hour, time.Hour)
+		chatSwap(t, &chatBurstMaxMessages, 4)
+		jobs := withChatJobRecorder(t)
+		alice := env.member("Alice")
+		env.post(env.mention(alice, "one"))
+		removed := env.post(env.message(alice, "spam"))
+		forgotten := env.post(env.message(alice, "secret"))
+		chatMarkModerated(env.chatID, removed.MessageId)
+		if err := chatMarkAIForgotten(context.Background(), env.rc, env.chatID, forgotten.MessageId); err != nil {
+			t.Fatal(err)
+		}
+		env.post(env.message(alice, "four"))
+		chatJobs.wait()
+		if got := jobs.texts(); !slices.Equal(got, []string{"one / four"}) {
+			t.Fatalf("jobs = %q", got)
+		}
+	})
+
+	t.Run("a message a watcher is removing opens nothing", func(t *testing.T) {
+		env := newChatIntakeEnv(t, quiet, all)
+		LoadBlacklists(env.dispatcher)
+		settingsListCleanup(t, env.chatID)
+		settingsListSeedBlacklistAction(t, env.chatID, "spamword", "none")
+		jobs := withChatJobRecorder(t)
+		alice := env.member("Alice")
+		env.post(env.mention(alice, "buy spamword"))
+		chatJobs.wait()
+		env.post(env.mention(alice, "hello"))
+		env.post(env.message(alice, "spamword again"))
+		chatJobs.wait()
+		if got := jobs.texts(); !slices.Equal(got, []string{"hello"}) {
+			t.Fatalf("jobs = %q", got)
+		}
+	})
+
+	t.Run("the first picture and the first quote are used", func(t *testing.T) {
+		env := newChatIntakeEnv(t, quiet, all)
+		jobs := withChatJobRecorder(t)
+		alice := env.member("Alice")
+		photo := func(id string) []gotgbot.PhotoSize {
+			return []gotgbot.PhotoSize{{FileId: id, FileUniqueId: id + "u", Width: 800, Height: 600}}
+		}
+		env.post(env.mention(alice, "look"))
+		second := env.message(alice, "")
+		second.Photo = photo("first")
+		env.post(second)
+		third := env.message(alice, "")
+		third.Photo = photo("second")
+		env.post(third)
+		chatJobs.wait()
+		if len(jobs.jobs) != 1 {
+			t.Fatalf("jobs = %q", jobs.texts())
+		}
+		job := jobs.jobs[0]
+		if len(job.media) != 1 || job.media[0].FileID != "first" || !job.hasText || job.turn.Text != "look / [photo] / [photo]" {
+			t.Fatalf("job = %+v", job)
+		}
+	})
+
+	t.Run("conversations switched off meanwhile answer nothing", func(t *testing.T) {
+		env := newChatIntakeEnv(t, quiet, all)
+		jobs := withChatJobRecorder(t)
+		env.post(env.mention(env.member("Alice"), "one"))
+		if err := chatconv.SetEnabled(context.Background(), env.chatID, false, 1); err != nil {
+			t.Fatal(err)
+		}
+		chatJobs.wait()
+		if got := jobs.texts(); len(got) != 0 {
+			t.Fatalf("jobs = %q, want none", got)
+		}
+	})
+
+	t.Run("beyond the bound a message does not wait", func(t *testing.T) {
+		env := newChatIntakeEnv(t, time.Hour, 300*time.Millisecond)
+		chatSwap(t, &chatBurstMaxOpen, 1)
+		jobs := withChatJobRecorder(t)
+		env.post(env.mention(env.member("Alice"), "waits"))
+		env.post(env.mention(env.member("Bob"), "at once"))
+		chatJobs.wait()
+		if got := jobs.texts(); !slices.Equal(got, []string{"at once", "waits"}) {
+			t.Fatalf("jobs = %q", got)
+		}
+	})
+
+	t.Run("follow-on talk is joined too", func(t *testing.T) {
+		env := newChatFlowEnv(t)
+		alice := env.member("Alice")
+		env.deliver(env.mention(alice, "status?"))
+		env.mr.FastForward(chatCooldown)
+		chatSwap(t, &chatBurstWait, quiet)
+		env.post(env.message(alice, "and the lift"))
+		env.post(env.message(alice, "is it fixed"))
+		chatJobs.wait()
+		calls := env.provider.calls()
+		if len(calls) != 2 || !strings.Contains(calls[1].User, "and the lift / is it fixed") {
+			t.Fatalf("calls = %d, want one more with both messages", len(calls))
+		}
+		if n, _ := env.rc.Get(context.Background(), presenceActiveFloorBurstKey(env.chatID, 0)).Int(); n != 1 {
+			t.Errorf("the joined follow-on took %d turns of the floor, want 1", n)
+		}
+		if !strings.Contains(calls[1].User, chatprompt.ActiveFloorNote) {
+			t.Error("joined follow-on talk is no longer follow-on talk")
+		}
+		env.mr.FastForward(chatCooldown)
+		env.post(env.message(alice, "well"))
+		env.post(env.mention(alice, "answer me"))
+		chatJobs.wait()
+		if calls = env.provider.calls(); len(calls) != 3 || strings.Contains(calls[2].User, chatprompt.ActiveFloorNote) {
+			t.Errorf("a mention in the burst does not make it an address (%d calls)", len(calls))
+		}
+	})
+}
+
+// TestChatBurstShutdown holds that StopChat drops what waits: nothing is asked or sent, and no new burst opens.
+func TestChatBurstShutdown(t *testing.T) {
+	env := newChatIntakeEnv(t, time.Hour, time.Hour)
+	chatSwap(t, &chatStopWait, 2*time.Second)
+	restoreChatPool(t)
+	env.post(env.mention(env.member("Alice"), "one"))
+	if chatOpenBursts() != 1 {
+		t.Fatal("no burst was opened")
+	}
+	if !StopChat() {
+		t.Fatal("StopChat timed out with a burst open")
+	}
+	env.post(env.mention(env.member("Bob"), "late"))
+	chatJobs.wait()
+	if n := chatOpenBursts(); n != 0 || len(env.provider.calls()) != 0 || len(env.sends()) != 0 {
+		t.Fatalf("after the stop: %d bursts, %d calls, sends %q", n, len(env.provider.calls()), env.sends())
+	}
+}
+
+// TestChatOneAnswerPerTopic holds the topic order: the second message is asked only after the first exchange was
+// recorded, other topics go on meanwhile, and the waiting list is bounded.
+func TestChatOneAnswerPerTopic(t *testing.T) {
+	gate := func(env *chatEnv, release chan struct{}) {
+		env.provider.script(func(ctx context.Context, _ chatRequest) (chatAnswer, error) {
+			select {
+			case <-release:
+			case <-ctx.Done():
+			}
+			return chatAnswer{Text: "The lift is closed."}, nil
+		})
+	}
+
+	t.Run("the second answer has read the first exchange", func(t *testing.T) {
+		env := newChatEnv(t)
+		release := make(chan struct{})
+		gate(env, release)
+		env.post(env.mention(env.member("Alice"), "is the lift open"))
+		chatWaitFor(t, "the first call", func() bool { return len(env.provider.calls()) == 1 })
+		env.post(env.mention(env.member("Bob"), "and why"))
+		// Other topics are answered while this one waits, however many wait for it.
+		for i := range 3 {
+			env.post(env.mention(env.member("Waiting"), fmt.Sprint("more ", i)))
+		}
+		for topic := int64(1); topic <= 4; topic++ {
+			msg := env.mention(env.member("Elsewhere"), "hi")
+			msg.IsTopicMessage, msg.MessageThreadId = true, topic
+			env.post(msg)
+		}
+		chatWaitFor(t, "the other topics", func() bool { return len(env.sends()) == 4 })
+		shed := chatShedCount.Load()
+		env.post(env.mention(env.member("Late"), "one too many"))
+		if chatShedCount.Load() != shed+1 {
+			t.Error("a fifth waiting job was not shed")
+		}
+		close(release)
+		chatJobs.wait()
+
+		calls := env.provider.calls()
+		if len(calls) != 9 {
+			t.Fatalf("provider calls = %d, want 9", len(calls))
+		}
+		second := calls[5].User
+		if !strings.Contains(second, "Alice: is the lift open\n") || !strings.Contains(second, "Xenobot-72: The lift is closed.\n") || !strings.Contains(second, "Bob: and why\n") {
+			t.Fatalf("the second request has not read the first exchange:\n%s", second)
+		}
+	})
+
+	t.Run("a job that panics frees its topic", func(t *testing.T) {
+		env := newChatEnv(t)
+		chatSwap(t, &chatProcess, func(chatJob) { panic("boom") })
+		env.deliver(env.mention(env.member("Alice"), "one"))
+		jobs := withChatJobRecorder(t)
+		env.deliver(env.mention(env.member("Bob"), "two"))
+		if got := jobs.texts(); !slices.Equal(got, []string{"two"}) {
+			t.Fatalf("jobs = %q", got)
+		}
+	})
+
+	t.Run("a full queue makes the worker run the waiting job itself", func(t *testing.T) {
+		env := newChatEnv(t)
+		chatEnsureWorkers()
+		release := make(chan struct{})
+		var mu sync.Mutex
+		var order []string
+		chatSwap(t, &chatProcess, func(job chatJob) {
+			<-release
+			mu.Lock()
+			defer mu.Unlock()
+			order = append(order, job.turn.Text)
+		})
+		for topic := range int64(chatWorkerCount) {
+			chatEnqueue(chatJob{chatID: env.chatID, threadID: topic + 1})
+		}
+		chatWaitFor(t, "the workers", func() bool { return len(chatQueue) == 0 })
+		waiting := chatJob{chatID: env.chatID, threadID: 1}
+		waiting.turn.Text = "waited"
+		if !chatEnqueue(waiting) {
+			t.Fatal("the waiting job was shed")
+		}
+		for topic := range int64(chatQueueCapacity) {
+			if !chatEnqueue(chatJob{chatID: env.chatID, threadID: 100 + topic}) {
+				t.Fatal("the queue is smaller than its capacity")
+			}
+		}
+		close(release)
+		chatJobs.wait()
+		if !slices.Contains(order, "waited") || len(order) != chatWorkerCount+chatQueueCapacity+1 {
+			t.Fatalf("%d jobs ran, waited ran: %v", len(order), slices.Contains(order, "waited"))
+		}
+	})
+}
+
+// TestChatCooldownWaits holds that a message inside the member's cooldown is answered when it ends, and that the
+// waiting is bounded.
+func TestChatCooldownWaits(t *testing.T) {
+	t.Run("the second message is answered after the cooldown, with what followed it", func(t *testing.T) {
+		env := newChatEnv(t)
+		chatSwap(t, &chatCooldown, 150*time.Millisecond)
+		alice := env.member("Alice")
+		env.deliver(env.mention(alice, "one"))
+		env.post(env.mention(alice, "two"))
+		chatWaitFor(t, "the cooldown wait", func() bool { return chatOpenBursts() == 1 })
+		env.post(env.message(alice, "three"))
+		if n := len(env.sends()); n != 1 {
+			t.Fatalf("sends = %d inside the cooldown, want 1", n)
+		}
+		env.mr.FastForward(chatCooldown)
+		chatJobs.wait()
+		calls := env.provider.calls()
+		if len(calls) != 2 || len(env.sends()) != 2 || !strings.Contains(calls[1].User, "Alice: two / three\n") {
+			t.Fatalf("calls = %d, sends = %q", len(calls), env.sends())
+		}
+	})
+
+	t.Run("it gives up after chatCooldownTries", func(t *testing.T) {
+		env := newChatEnv(t)
+		chatSwap(t, &chatCooldown, 10*time.Millisecond)
+		alice := env.member("Alice")
+		env.deliver(env.mention(alice, "one"))
+		shed := chatShedCount.Load()
+		env.deliver(env.mention(alice, "two")) // the test's Redis clock stands still, so the cooldown never ends
+		if len(env.sends()) != 1 || chatShedCount.Load() != shed+1 {
+			t.Fatalf("sends = %d, shed %d", len(env.sends()), chatShedCount.Load()-shed)
+		}
+	})
+
+	t.Run("without a readable cooldown nothing waits", func(t *testing.T) {
+		env := newChatEnv(t)
+		env.mr.SetError("down")
+		if chatWaitForCooldown(context.Background(), env.rc, chatJob{chatID: env.chatID, userID: 1}) {
+			t.Fatal("a job waits for a cooldown nobody can read")
+		}
+	})
+}
+
+// TestChatTyping holds that "typing" is shown at once, repeated until the answer, and never after it.
+func TestChatTyping(t *testing.T) {
+	typings := func(env *chatEnv) int { return len(env.client.callsFor("sendChatAction")) }
+
+	t.Run("repeated until the answer, follow-on talk included", func(t *testing.T) {
+		env := newChatFlowEnv(t)
+		chatSwap(t, &chatTypingEvery, 10*time.Millisecond)
+		alice := env.member("Alice")
+		slow := func(ctx context.Context, _ chatRequest) (chatAnswer, error) {
+			from := typings(env)
+			chatWaitFor(t, "typing to be repeated", func() bool { return typings(env) >= from+3 })
+			return chatAnswer{Text: "Done."}, nil
+		}
+		env.provider.script(slow, slow)
+		env.deliver(env.mention(alice, "status?"))
+		env.mr.FastForward(chatCooldown)
+		env.deliver(env.message(alice, "and the lift?"))
+		if got := env.sends(); len(got) != 2 {
+			t.Fatalf("sends = %q, want both answers", got)
+		}
+		after := typings(env)
+		time.Sleep(50 * time.Millisecond)
+		if n := typings(env); n != after {
+			t.Errorf("typing went on after the answer: %d more", n-after)
+		}
+		env.client.mu.Lock()
+		last := env.client.calls[len(env.client.calls)-1].Method
+		env.client.mu.Unlock()
+		if last != "sendMessage" {
+			t.Errorf("the last call is %s, want the answer", last)
+		}
+	})
+
+	t.Run("shown while the burst is open", func(t *testing.T) {
+		env := newChatIntakeEnv(t, 200*time.Millisecond, time.Second)
+		env.post(env.mention(env.member("Alice"), "one"))
+		chatWaitFor(t, "typing", func() bool { return typings(env) == 1 })
+		if n := len(env.provider.calls()); n != 0 {
+			t.Fatalf("the provider was asked %d times before the burst ended", n)
+		}
+		chatJobs.wait()
+	})
+
+	t.Run("not shown when no answer will come", func(t *testing.T) {
+		env := newChatIntakeEnv(t, 20*time.Millisecond, time.Second)
+		chatSwap(t, &chatUserHourlyBudget, int64(1))
+		alice := env.member("Alice")
+		env.deliver(env.mention(alice, "one"))
+		env.mr.FastForward(chatCooldown)
+		shown := typings(env)
+		env.deliver(env.mention(alice, "two"))
+		if n := typings(env); n != shown {
+			t.Fatalf("typing shown %d times over the allowance", n-shown)
+		}
+	})
+}
+
+// TestChatTurnJoinedIDsReachTheNotesWriter holds that /aiforget of any message of a burst stops the notes writer.
+func TestChatTurnJoinedIDsReachTheNotesWriter(t *testing.T) {
+	env := newChatEnv(t)
+	if err := chatMarkAIForgotten(context.Background(), env.rc, env.chatID, 11); err != nil {
+		t.Fatal(err)
+	}
+	task := chatMemoryTask{chatID: env.chatID, messageID: 12, joinedIDs: []int64{11}}
+	if !chatAIForgotAny(context.Background(), env.rc, env.chatID, task.messageIDs()) {
+		t.Fatal("a forgotten earlier message is not seen")
+	}
+	member := chatHistoryEntry{Name: "Alice", Text: "one / two", MessageID: 12, Joined: []int64{11}, At: 1}
+	if err := chatRecordExchange(env.rc, env.chatID, member, chatHistoryEntry{Text: "ok", MessageID: 13, At: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if turns := chatReadHistory(context.Background(), env.rc, env.chatID); len(turns) != 1 || !turns[0].Bot {
+		t.Fatalf("transcript = %+v, want the bot's line alone", turns)
+	}
+}

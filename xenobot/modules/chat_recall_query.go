@@ -252,7 +252,9 @@ func chatFillRecallForJob(ctx context.Context, client *redis.Client, job *chatJo
 	for id := range ambientIDs {
 		shown[id] = true
 	}
-	shown[job.messageID] = true
+	for _, id := range job.messageIDs() {
+		shown[id] = true
+	}
 	if job.quotedMessageID > 0 {
 		shown[job.quotedMessageID] = true
 	}

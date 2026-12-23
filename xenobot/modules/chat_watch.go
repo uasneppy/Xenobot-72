@@ -22,7 +22,7 @@ import (
 // The conversation watcher (Phase 20). It answers only a message addressed to the bot (a mention
 // of the bot, or a reply to a message the conversation feature itself sent) by an ordinary member
 // of a group whose owner switched conversations on. It never calls a provider and never sends: it
-// hands one job to the conversation pool (chat_run.go) and returns ext.ContinueGroups on every
+// hands one job to the intake (chat_intake.go) and returns ext.ContinueGroups on every
 // path, so it ends no update.
 
 // chatWatchGroup is the handler group of the conversation watcher: after aispam (3),
@@ -79,14 +79,17 @@ func chatWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	if !presenceIsStaffGroupMemo(ctx, chat.Id) {
 		lorebookCountChatMessage(context.Background(), chatRedisClient(), chat.Id, chatMessageThreadID(msg))
 	}
+	if chatBurstJoin(b, ctx, userID) {
+		return
+	}
 	if addressed, _ := chatAddressed(b, msg); addressed {
 		gate, provider, authority := chatAccept(b, chat.Id, userID)
-		if gate != chatGateOpen {
+		if gate != chatGateOpen || updateRemovedByModeration(ctx) {
 			return
 		}
 		job := chatJobOf(b, msg, userID, provider)
 		job.authority = authority
-		chatEnqueue(job)
+		chatOffer(job)
 		return
 	}
 	if msg.ForwardOrigin == nil && chatAnyProviderConfigured() {
@@ -168,7 +171,7 @@ func chatTryVocative(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {
 		return false
 	}
 	gate, provider, authority := chatAccept(b, chat.Id, userID)
-	if gate == chatGateOpen {
+	if gate == chatGateOpen && !updateRemovedByModeration(ctx) {
 		job := chatJobOf(b, msg, userID, provider)
 		job.authority = authority
 		stripped = strings.TrimSpace(stripped)
@@ -177,7 +180,7 @@ func chatTryVocative(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {
 			stripped = chatMediaLabel(msg)
 		}
 		job.turn.Text = stripped
-		chatEnqueue(job)
+		chatOffer(job)
 	}
 	return true
 }
@@ -210,10 +213,10 @@ func chatTryActiveFloor(b *gotgbot.Bot, ctx *ext.Context, userID int64) {
 
 func chatAdmitActiveFloor(b *gotgbot.Bot, ctx *ext.Context, client *redis.Client, msg *gotgbot.Message, chatID, threadID, userID int64) {
 	gate, provider, authority := chatAccept(b, chatID, userID)
-	if gate != chatGateOpen || presenceIsLockedDown(chatID) || chatBreaker(provider).isPaused(chatID, raidNow()) {
+	if gate != chatGateOpen || updateRemovedByModeration(ctx) || presenceIsLockedDown(chatID) || chatBreaker(provider).isPaused(chatID, raidNow()) {
 		return
 	}
-	if !chatTryCooldown(client, chatID, userID) || !chatActiveFloorBudgetOpen(client, chatID, userID) {
+	if !chatActiveFloorBudgetOpen(client, chatID, userID) {
 		return
 	}
 	if !chatTakeActiveFloorBurst(client, chatID, threadID) {
@@ -222,7 +225,7 @@ func chatAdmitActiveFloor(b *gotgbot.Bot, ctx *ext.Context, client *redis.Client
 	job := chatJobOf(b, msg, userID, provider)
 	job.authority = authority
 	job.activeFloor = true
-	if !chatEnqueue(job) {
+	if !chatOffer(job) {
 		chatReleaseActiveFloorBurst(client, chatID, threadID)
 		return
 	}
@@ -264,16 +267,6 @@ func chatActiveFloorOpen(ctx context.Context, client *redis.Client, chatID, thre
 	defer cancel()
 	n, err := client.Exists(rCtx, presenceActiveFloorKey(chatID, threadID)).Result()
 	return err == nil && n > 0
-}
-
-func chatTryCooldown(client *redis.Client, chatID, userID int64) bool {
-	if client == nil {
-		return false
-	}
-	rCtx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
-	defer cancel()
-	n, err := client.Exists(rCtx, chatCooldownKey(chatID, userID)).Result()
-	return err == nil && n == 0
 }
 
 func chatActiveFloorBudgetOpen(client *redis.Client, chatID, userID int64) bool {

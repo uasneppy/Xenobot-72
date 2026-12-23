@@ -126,8 +126,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - `StopChat` is the conversation pool's stop (Phase 20), a plain shutdown handler (`RegisterHandler`, the 10 s default) that
   `main.go` registers right after `DrainAISpamChecks`, so LIFO runs it before the AI spam drain. It sets `chatDraining` for good
   (a late addressed message is shed), cancels the pool's root context first (`chatContext`: every provider call, typing action
-  and reply of a job derives from it, so all of them end at once; a call cut off is neither a breaker failure nor a success)
-  and waits at most `chatStopWait` (2 s) for `chatJobs`, logging one warning when the wait runs out. A reply cut off is lost and
+  and reply of a job derives from it, so all of them end at once; a call cut off is neither a breaker failure nor a success),
+  drops the messages still waiting in the intake (`chatIntakeDrop`, counted in `chatJobs` like every job) and waits at most `chatStopWait` (2 s) for `chatJobs`, logging one warning when the wait runs out. A reply cut off is lost and
   nothing needs resuming: the transcript and the set of the feature's message IDs are written only after a reply was sent. It
   adds 2 s to the webhook-mode worst case, which is now 70 s (HTTP stop 10, conversations 2, AI spam 10, raid AI 2, raid posts 3,
   lockdown 6, staff actions 31, member requirements 3, deletion worker 3) against the enforced 60 s budget: the cut described
@@ -645,7 +645,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`chatWatchGroup`, `chat_watch.go`) with `handlers.NewMessage(message.All, ...)` and no setter (new messages of real users only).
   Its result is a named value preset to `ext.ContinueGroups` with `defer error_handling.RecoverFromPanic`, so it ends no update.
   It never converses in a private chat (the chat type is its first check, before any I/O) and never calls a provider or sends:
-  it hands one `chatJob` to the pool (`chat_run.go`). Its order, cheapest first, with no I/O before the message is known to be
+  it hands one `chatJob` to the intake (`chat_intake.go`, below) and that to the pool (`chat_run.go`). Its order, cheapest first, with no I/O before the message is known to be
   addressed: the chat is a group or supergroup; not a slash text (`raidFloodIsSlashText`); the sender's shape
   (`raidFloodSenderCounts`: no `sender_chat`, automatic forward, service ID or the bot) and not a bot, so anonymous admins and
   channels cannot converse (a stated limit); addressed (`chatAddressed`): an `@<bot username>` mention entity compared without
@@ -658,12 +658,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`chatAnyProviderConfigured`); the cached setting (`chatconv.Get`; an error answers nothing); enabled and its provider configured
   (`chatProviderConfigured`); Redis present; two-level authority (`chatResolveTurnAuthority`, see the AI authority bullet
   under Permissions: the audience, and whether the speaker's directives are trusted, in at most one live `getChatMember`).
-  A job, in order (`chatProcessJob`): the per-user cooldown (`SET NX EX 5`), the provider's breaker, the hourly budgets
+  A job, in order (`chatProcessJob`): the per-user cooldown (`SET NX EX 5`; a message inside it waits for it), the provider's breaker, the hourly budgets
   (`chatReserve`: the member's unit, then the group's, then the fleet's, 12, 80 and 800 per UTC hour, through `raidAIBudgetTake`;
-  a counter error makes no call), one paced typing action, the topic-isolated transcript (`chatReadHistoryWithIDsThread` for `job.threadID`, preserving `MessageID`s) and
+  a counter error makes no call), "typing" repeated until the answer, the topic-isolated transcript (`chatReadHistoryWithIDsThread` for `job.threadID`, preserving `MessageID`s) and
   optional ambient room context (`chatAmbientContextTurns`, Phase 34, CHAT-02: Owner×Admin+Log double-gated via
   `!presenceIsStaffGroup && conv.Enabled && conv.LogEnabled && pres.AmbientContext`, reading up to `chatAmbientContextLimit` = 16
-  same-thread entries from `chatLogRecentThread` and deduplicating against `historyIDs`, `job.quotedMessageID`, and `job.messageID`),
+  same-thread entries from `chatLogRecentThread` and deduplicating against `historyIDs`, `job.quotedMessageID`, and the job's own message IDs),
   the request (`chatBuildRequest`, through the leaf `chatprompt` via `chatprompt.UserWithAmbient` in
   `xenobot/utils/chatprompt/ambient.go`: the static persona and archive, the group's title, language name, today's date in the
   group's zone and the bot's username, then optional `[Recent room chatter in this topic, oldest first]`, then the transcript, the
@@ -685,7 +685,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `AllowSendingWithoutReply` true, which would have answered deleted messages. The group sees (plan 3.4): the canned
   `chat_reply_refused` for a refusal (remembered in the `mine` set, so a reply to it is an address); `chat_reply_malfunction` for a
   provider error, a blank answer or a paused breaker, at most once per chat per 5 minutes (`xenobot:chat:{<chat>}:said:malfunction`);
-  `chat_reply_allowance` for a used-up allowance, at most once per chat per hour; nothing for a full queue, the cooldown, a counter
+  `chat_reply_allowance` for a used-up allowance, at most once per chat per hour; nothing for a full queue, a counter
   fault, a deleted target or a shutdown. The breakers are three instances of `memberReqAIBreaker`, one per provider, each of its own
   state (`chatBreakers`): five provider failures in a group pause that group 5 minutes, a rejected key, a 429 with a retry delay
   over 2 s or Gemini's per-day quota pauses that provider for every group (`chatProviderSpan`); a refusal is an answer and a
@@ -747,6 +747,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   When a reply's second draft is still blocked, `chatCleanSentences` drops only the blocked sentences (then the first draft's), and
   with none left the member gets `chat_reply_held_back`, follow-on talk included; every other lane still drops
   (`TestChatCleanSentences`, `TestChatGuardConversationLane`).
+  `chat_intake.go` stands between the watcher and the pool, in memory per replica: a message to the bot, or follow-on talk, opens a
+  burst for its member and topic (2 s after each message, at most 6 s and 5 messages), their next messages join it (not a reply to
+  somebody else, not one a watcher is removing) and one job answers the joined text; `joinedIDs` carries the earlier IDs, so
+  transcript, `/aiforget`, recall and the notes writer know every one of them. One job per topic runs at a time, up to 4 wait
+  without holding a worker. A job inside the cooldown becomes a burst again until it ends. `/ask` skips the burst only. New state goes under
+  `chatIntake.mu`, is counted in `chatJobs` and dropped by `chatIntakeDrop` (`TestChatBurst*`, `TestChatOneAnswerPerTopic`,
+  `TestChatCooldownWaits`, `TestChatTyping`; tests set `chatBurstWait` 0 through `withChatRuntime`).
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via
@@ -4270,7 +4277,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   with. Log lines, file names, Redis hour stamps, stored values and the fban export's RFC 3339 dates stay UTC.
 - The conversation feature's Redis keys (`xenobot:chat:*`, outside the `xenobot:cache:` prefix, so `CLEAR_CACHE_ON_STARTUP` keeps
   them; the chat ID is a hash tag): `xenobot:chat:{<chat>}:h` (`threadID <= 0`) and `xenobot:chat:{<chat>}:h:<threadID>` (`threadID > 0`, tracked in `xenobot:chat:{<chat>}:ht`, `chatHistoryThreadsKey`, 3h TTL) hold the topic-isolated rolling transcripts (`chat_history.go`), each a list of compact JSON
-  entries (`r` role, `n` first name, `t` text cut to 600 runes, `m` message ID, `at` unix time), the newest 12, 2 hours after the
+  entries (`r` role, `n` first name, `t` text cut to 600 runes, `m` message ID, `j` the earlier message IDs of a line written in several, `at` unix time), the newest 12, 2 hours after the
   last line, written in one transaction with the reply's ID only after a reply was sent (`chatRecordExchangeThread`); `xenobot:chat:{<chat>}:mine` is a sorted set
   of the message IDs the feature sent (answers, canned refusals, translations, `/referendum` polls, group-delivered `/unrollshort`/`/unrolllong`/`/judge`, and standalone companion turns recorded via `chatRecordBotTurn` across `/inspect`, tie-breakers, dated follow-ups, rituals, and sticker/GIF banter; PM briefs, Staff Group `/judge` verdicts, and moderation notices are excluded), scored by the ID, the newest 200, 24 hours, and decides "a
   reply to a conversation message"; `xenobot:chat:{<chat>}:relay` is the subset of those IDs that only relay a member's text (🤓 translations, written by `chatRememberRelay`: the same newest-200 trimming, and every `:mine` write renews the relay key's 24-hour expiry too (`chatRememberOwnPipe`), so the two live exactly as long (a key written before that change, or by a replica still on older code during a rolling deploy, does not renew `:relay`, so an older translation can still be quoted as the bot's own words until the first write by the new code, at most 24 hours); deleted with `:mine`; an ID that is in `:mine` but whose relay status cannot be read is not quoted at all, WR-04): a quote of one is member text under the name `Translation` (`chatPopulateRelayQuote`), never `Turn{Bot: true}` (WR-02 of the Phase 44 review); `xenobot:chat:{<chat>}:cd:<user>` the per-user cooldown (`SET NX EX 5`);

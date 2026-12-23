@@ -459,12 +459,14 @@ func TestChatGuardZeroPIIAndNoBreakerPollution(t *testing.T) {
 
 	// 1. Conversation retry recovery.
 	env := newChatEnv(t)
+	chatSwap(t, &chatCooldown, time.Millisecond)
 	alice := env.member(secretName)
 	env.provider.script(
 		chatAnswerText(draft1),
 		chatAnswerText("Ось чиста відповідь для учасника."),
 	)
 	env.deliver(env.mention(alice, secretPrompt))
+	env.mr.FastForward(chatCooldown)
 
 	// 2. Conversation repeat drop with obfuscated leetspeak/homoglyph/spaced inputs.
 	env.provider.script(
@@ -472,6 +474,7 @@ func TestChatGuardZeroPIIAndNoBreakerPollution(t *testing.T) {
 		chatAnswerText(draftObf2),
 	)
 	env.deliver(env.mention(alice, secretPrompt))
+	env.mr.FastForward(chatCooldown)
 
 	// 3. Conversation guard retry HTTP 500 error (must never pollute chatBreakers).
 	env.provider.script(
