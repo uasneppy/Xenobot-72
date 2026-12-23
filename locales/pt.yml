@@ -150,6 +150,8 @@ bans_help_msg:
 
   × /unban <userhandle>: desbane um usuário. (via handle, ou reply)
 
+  × Depois de /ban, /tban ou /dban, e de um ban por um cartão de denúncia ou um aviso de spam de IA, um botão deleta as últimas mensagens do usuário neste grupo: no máximo 50, das últimas 47 horas. É preciso a permissão de deletar mensagens. Para isso eu lembro os IDs das mensagens por 47 horas, nunca o texto.
+
 
   *Comandos de Restrição:* (Apenas Admin)
 
@@ -646,6 +648,9 @@ purges_help_msg: "*Apenas Admin:*
   - /del: deleta a mensagem que você respondeu.
 
 
+  O que eu deleto aqui também sai da minha memória de IA: o registro de mensagens, os resumos e as lembranças. O Telegram não avisa um bot sobre uma mensagem apagada à mão, então essa fica. Para dados privados use /del ou /aiforget.
+
+
   *Exemplos*:
 
   - Delete todas as mensagens da mensagem respondida até agora.
@@ -673,6 +678,7 @@ reports_help_msg: |-
   • Um cartão por mensagem reportada, com quantas pessoas a reportaram. Menciono os admins uma vez, quando forem tantas quanto em /reports <code>ping</code> (1 por padrão).
   • Um membro pode reportar 3 vezes em 10 minutos.
   • Botões: <b>Silenciar 1h</b>, <b>Advertir</b>, <b>Expulsar</b>, <b>Banir</b> e <b>Deletar Mensagem</b> fazem isso, para admins com essa permissão; <b>Histórico</b> mostra só a você o registro do membro; <b>Marcar Resolvido</b> fecha o cartão.
+  • <b>Expulsar</b> e <b>Banir</b> também deletam a mensagem reportada se o admin puder deletar mensagens. Depois de um ban, um botão deleta as últimas mensagens do membro, no máximo 50.
   • Os reports são apagados 90 dias depois de fechados ou, se ninguém os fechar, de criados.
 
   <b>NOTA:</b> Nenhum destes será acionado se usado por admins.
@@ -1031,6 +1037,11 @@ bans_anonymous_ban_reply_only: Você só pode banir um usuário anônimo respond
 bans_anonymous_unban_user: "Usuário desbanido: %s"
 bans_anonymous_unban_reply_only: Você só pode desbanir um usuário anônimo respondendo à mensagem dele.
 bans_unban_button: Desbanir (Apenas Admin)
+bans_wipe_button: "Deletar as mensagens do usuário ({n})"
+bans_wipe_done: "Últimas mensagens deletadas: {n}."
+bans_wipe_failed: "Nenhuma destas mensagens foi deletada. Tente mais tarde."
+bans_wipe_nothing: "Não há mais nada para deletar: as mensagens já sumiram ou são antigas demais."
+bans_wipe_reason: "Limpeza após o ban, mensagens: {n}"
 bans_restrict_question: Como posso restringir este usuário?
 bans_restrict_admin_error: Por que eu restringiria um admin? Isso parece uma ideia bem idiota.
 bans_restrict_self_error: Por que eu me restringiria?

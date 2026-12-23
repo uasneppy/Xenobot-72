@@ -51,7 +51,8 @@ followed by the targets of links hidden behind words, with two buttons:
 - **Not spam** marks the deletion as corrected, stops the filter from deleting that text again in this group, and
   turns the button into **Repost**, which posts "<name> wrote:" and the text once, in its topic. A picture cannot
   be reposted.
-- **Ban** bans the member for good.
+- **Ban** bans the member for good. A button to
+  [delete their last messages](/commands/bans/#after-a-ban-deleting-their-last-messages) in the group then appears.
 
 A message that cannot be shown whole (or is under 20 characters) can still be marked as corrected, but the filter
 does not remember its text and may delete it again; the answer says so. If it was deleted because of a `/spam` mark,

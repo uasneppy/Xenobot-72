@@ -129,6 +129,22 @@ func DeleteThreadRemoved(ctx context.Context, chatID, threadID int64) (bool, err
 	return res.RowsAffected > 0, nil
 }
 
+// DeleteReached removes the summaries of the given topics (of every topic when none is given) that have
+// read the log up to messageID or further, so whatever that message said may be in them.
+func DeleteReached(ctx context.Context, chatID, messageID int64, threadIDs ...int64) error {
+	if db.DB == nil {
+		return xenoerrors.Wrap(errNoDatabase, "delete reached topic summaries")
+	}
+	tx := db.DB.WithContext(ctx).Where("chat_id = ? AND last_log_id >= ?", chatID, messageID)
+	if len(threadIDs) > 0 {
+		tx = tx.Where("thread_id IN ?", threadIDs)
+	}
+	if err := tx.Delete(&models.ChatTopicSummary{}).Error; err != nil {
+		return xenoerrors.Wrapf(err, "delete the reached topic summaries of chat %d", chatID)
+	}
+	return nil
+}
+
 // DeleteChat removes every topic summary row of chatID.
 func DeleteChat(ctx context.Context, chatID int64) error {
 	if db.DB == nil {

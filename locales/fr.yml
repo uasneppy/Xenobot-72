@@ -277,6 +277,8 @@ bans_help_msg:
 
   × /unban <pseudo> : débannit un utilisateur. (via le pseudo, ou en réponse)
 
+  × Après /ban, /tban ou /dban, et après un bannissement depuis une carte de signalement ou un message de spam IA, un bouton supprime les derniers messages de l'utilisateur dans ce groupe : 50 au plus, des 47 dernières heures. Il faut le droit de supprimer des messages. Pour cela, je retiens les ID des messages pendant 47 heures, jamais leur texte.
+
 
   *Commandes de Restriction :* (Admin uniquement)
 
@@ -305,6 +307,11 @@ bans_anonymous_ban_reply_only: Vous pouvez uniquement bannir un utilisateur anon
 bans_anonymous_unban_user: "Utilisateur débanni : %s"
 bans_anonymous_unban_reply_only: Vous pouvez uniquement débannir un utilisateur anonyme en répondant à son message.
 bans_unban_button: Débannir (Admin uniquement)
+bans_wipe_button: "Supprimer ses derniers messages ({n})"
+bans_wipe_done: "Derniers messages supprimés : {n}."
+bans_wipe_failed: "Aucun de ces messages n'a été supprimé. Réessayez plus tard."
+bans_wipe_nothing: "Il n'y a plus rien à supprimer : les messages ont disparu ou sont trop anciens."
+bans_wipe_reason: "Nettoyage après un bannissement, messages : {n}"
 bans_restrict_question: Comment puis-je restreindre cet utilisateur ?
 bans_restrict_admin_error: Pourquoi restreindrais-je un admin ? Ça semble être une idée plutôt stupide.
 bans_restrict_self_error: Pourquoi me restreindrais-je moi-même ?
@@ -1349,7 +1356,10 @@ purges_help_msg: "*Admin uniquement :*
 
   × /purgefrom : Marque l'endroit depuis où supprimer.
 
-  × /del : Supprime le message auquel vous avez répondu."
+  × /del : Supprime le message auquel vous avez répondu.
+
+
+  Ce que je supprime ici quitte aussi ma mémoire IA : le journal des messages, les résumés et les souvenirs. Telegram ne signale pas à un bot un message supprimé à la main : celui-là y reste. Pour des données privées, utilisez /del ou /aiforget."
 purges_cannot_delete_old: Vous ne pouvez pas supprimer des messages de plus de deux jours. Veuillez choisir un message plus récent.
 purges_purged_messages: "%d messages supprimés."
 purges_purged_with_reason: "%d messages supprimés.\n<b>Raison</b> :\n%s"
@@ -1406,6 +1416,7 @@ reports_help_msg: |
   • Une carte par message signalé, avec le nombre de personnes qui l'ont signalé. Je mentionne les admins une fois, quand ce nombre atteint /reports <code>ping</code> (1 par défaut).
   • Un membre peut signaler 3 fois en 10 minutes.
   • Boutons : <b>Muet 1h</b>, <b>Avertir</b>, <b>Expulser</b>, <b>Bannir</b> et <b>Supprimer le message</b> font cela, pour les admins ayant ce droit ; <b>Historique</b> ne montre qu'à vous le dossier du membre ; <b>Marquer comme résolu</b> ferme la carte.
+  • <b>Expulser</b> et <b>Bannir</b> suppriment aussi le message signalé si l'admin peut supprimer des messages. Après un bannissement, un bouton supprime les derniers messages du membre, 50 au plus.
   • Les signalements sont supprimés 90 jours après leur fermeture ou, s'ils ne sont pas fermés, après leur envoi.
 
   <b>NOTE :</b> Aucun de ces deux ne se déclenchera s'il est utilisé par des admins.

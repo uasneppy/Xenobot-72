@@ -4,6 +4,7 @@ package recall
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -195,5 +196,43 @@ func TestVectorValueScan(t *testing.T) {
 	}
 	if err := empty.Scan(5); err == nil {
 		t.Fatal("Scan of an int succeeded, want refusal")
+	}
+}
+
+func TestDeleteByMessages(t *testing.T) {
+	ctx := context.Background()
+	chatID, otherChat := recallChat(t, 5), recallChat(t, 6)
+	store := func(chat int64, ids ...int64) {
+		chunkRow(t, chat, Chunk{FirstMsgID: ids[0], LastMsgID: ids[len(ids)-1], MsgIDs: ids, UserIDs: []int64{7}, Text: "x", Embedding: dimVector(1)})
+	}
+	left := func(chat int64) []int64 {
+		got, err := Candidates(ctx, chat, 10)
+		if err != nil {
+			t.Fatalf("Candidates: %v", err)
+		}
+		var first []int64
+		for _, c := range got {
+			first = append(first, c.FirstMsgID)
+		}
+		slices.Sort(first)
+		return first
+	}
+	store(chatID, 10, 12)
+	store(chatID, 11, 19) // its range meets the messages, but it holds none of them
+	store(chatID, 20, 21)
+	store(chatID, 30)
+	store(otherChat, 12, 20)
+
+	if n, err := DeleteByMessages(ctx, chatID); err != nil || n != 0 {
+		t.Errorf("no messages = %d, %v, want nothing", n, err)
+	}
+	if n, err := DeleteByMessages(ctx, chatID, 20, 12, 15); err != nil || n != 2 {
+		t.Errorf("DeleteByMessages = %d, %v, want 2", n, err)
+	}
+	if got := left(chatID); !slices.Equal(got, []int64{11, 30}) {
+		t.Errorf("left %v, want 11 and 30", got)
+	}
+	if got := left(otherChat); len(got) != 1 {
+		t.Error("another chat lost its chunk")
 	}
 }

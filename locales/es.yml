@@ -159,6 +159,8 @@ bans_help_msg:
 
   × /unban <nombre de usuario>: desbanea a un usuario. (vía nombre de usuario, o respuesta)
 
+  × Después de /ban, /tban o /dban, y tras un ban desde una tarjeta de reporte o un aviso de spam de IA, un botón elimina los últimos mensajes del usuario en este grupo: como máximo 50, de las últimas 47 horas. Hace falta el permiso de eliminar mensajes. Para esto recuerdo los ID de los mensajes 47 horas, nunca su texto.
+
 
   *Comandos de Restricción:* (Solo administradores)
 
@@ -659,6 +661,9 @@ purges_help_msg: "*Solo administrador:*
   - /del: elimina el mensaje al que respondiste.
 
 
+  Lo que elimino aquí también sale de mi memoria de IA: el registro de mensajes, los resúmenes y los recuerdos. Telegram no avisa a un bot de un mensaje borrado a mano, así que ese se queda. Para datos privados usa /del o /aiforget.
+
+
   *Ejemplos*:
 
   - Eliminar todos los mensajes desde el mensaje respondido, hasta ahora.
@@ -686,6 +691,7 @@ reports_help_msg: |-
   • Una tarjeta por mensaje reportado, con cuántas personas lo reportaron. Menciono a los admins una vez, cuando son tantas como indica /reports <code>ping</code> (1 por defecto).
   • Un miembro puede reportar 3 veces cada 10 minutos.
   • Botones: <b>Silenciar 1h</b>, <b>Advertir</b>, <b>Expulsar</b>, <b>Banear</b> y <b>Eliminar Mensaje</b> hacen eso, para admins con ese permiso; <b>Historial</b> te muestra solo a ti el historial del miembro; <b>Marcar Resuelto</b> cierra la tarjeta.
+  • <b>Expulsar</b> y <b>Banear</b> también eliminan el mensaje reportado si el admin puede eliminar mensajes. Tras un ban, un botón elimina los últimos mensajes del miembro, como máximo 50.
   • Los reportes se borran 90 días después de cerrarse o, si nadie los cierra, de crearse.
 
   <b>NOTA:</b> Ninguno de estos se activará si es usado por administradores.
@@ -1049,6 +1055,11 @@ bans_anonymous_ban_reply_only: Solo puedes banear a un usuario anónimo respondi
 bans_anonymous_unban_user: "Usuario desbaneado: %s"
 bans_anonymous_unban_reply_only: Solo puedes desbanear a un usuario anónimo respondiendo a su mensaje.
 bans_unban_button: Desbanear (Solo Administrador)
+bans_wipe_button: "Eliminar sus últimos mensajes ({n})"
+bans_wipe_done: "Últimos mensajes eliminados: {n}."
+bans_wipe_failed: "No se eliminó ninguno de estos mensajes. Inténtalo más tarde."
+bans_wipe_nothing: "No queda nada que eliminar: los mensajes ya no están o son demasiado antiguos."
+bans_wipe_reason: "Limpieza tras el ban, mensajes: {n}"
 bans_restrict_question: ¿Cómo puedo restringir a este usuario?
 bans_restrict_admin_error: ¿Por qué restringiría a un administrador? Eso suena como una idea bastante tonta.
 bans_restrict_self_error: ¿Por qué me restringiría a mí mismo?

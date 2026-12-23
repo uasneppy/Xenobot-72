@@ -315,6 +315,14 @@ func (r *deletionChatRun) halted() bool {
 
 // done completes rows Telegram deleted.
 func (r *deletionChatRun) done(rows ...models.ScheduledDeletion) {
+	// Before the rows go: a cycle cut off in between deletes and forgets them again.
+	var ids []int64
+	for _, row := range rows {
+		if deletionOfMember(row.Kind) {
+			ids = append(ids, row.MessageID)
+		}
+	}
+	chatForgetModerated(r.chatID, ids...)
 	r.cycle.complete(rows)
 	r.deleted += len(rows)
 }

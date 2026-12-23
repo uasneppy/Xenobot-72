@@ -45,17 +45,26 @@ var aiforgetDesc = helpers.CommandDescriptor{
 	RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled("aiforget"), helpers.RequireGroup()},
 }
 
-// chatMarkAIForgotten stores a 7-day tombstone for (chatID, messageID) before deletes run.
-func chatMarkAIForgotten(ctx context.Context, client *redis.Client, chatID, messageID int64) error {
+// chatMarkAIForgotten stores a 7-day tombstone for each message of the chat before deletes run.
+func chatMarkAIForgotten(ctx context.Context, client *redis.Client, chatID int64, messageIDs ...int64) error {
 	if client == nil {
 		return errAIForgetNoRedis
 	}
-	if chatID == 0 || messageID <= 0 {
+	if chatID == 0 {
 		return nil
 	}
 	setCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
 	defer cancel()
-	return client.Set(setCtx, chatAIForgetKey(chatID, messageID), strconv.FormatInt(time.Now().Unix(), 10), chatAIForgetTTL).Err()
+	now := strconv.FormatInt(time.Now().Unix(), 10)
+	_, err := client.Pipelined(setCtx, func(pipe redis.Pipeliner) error {
+		for _, id := range messageIDs {
+			if id > 0 {
+				pipe.Set(setCtx, chatAIForgetKey(chatID, id), now, chatAIForgetTTL)
+			}
+		}
+		return nil
+	})
+	return err
 }
 
 // chatAIForgot reports whether /aiforget removed messageID from what the AI keeps, for a writer that picked
@@ -97,18 +106,25 @@ func chatLogDeleteMessage(ctx context.Context, client *redis.Client, chatID, mes
 	return removed > 0, nil
 }
 
-// chatHistoryDeleteMessageScript removes every JSON entry whose 'm' equals ARGV[1], or whose 'j' (the earlier
-// messages of a line written in several) holds it, across every list key in KEYS,
+// chatHistoryDeleteMessageScript removes every JSON entry whose 'm' is one of ARGV, or whose 'j' (the earlier
+// messages of a line written in several) holds one, across every list key in KEYS,
 // preserving order and remaining PTTL on modified lists without using unpack so long lists cannot overflow the stack.
 var chatHistoryDeleteMessageScript = redis.NewScript(`
-local target = tonumber(ARGV[1])
+local targets = {}
+for i = 1, #ARGV do
+	targets[tonumber(ARGV[i])] = true
+end
+local function gone(id)
+	id = tonumber(id)
+	return id ~= nil and targets[id] == true
+end
 local function holds(doc)
-	if tonumber(doc['m']) == target then
+	if gone(doc['m']) then
 		return true
 	end
 	if type(doc['j']) == 'table' then
 		for _, id in ipairs(doc['j']) do
-			if tonumber(id) == target then
+			if gone(id) then
 				return true
 			end
 		end
@@ -148,12 +164,23 @@ end
 return removed
 `)
 
-// chatHistoryDeleteMessage removes every JSON entry whose m equals messageID across :h and every topic list tracked in :ht.
+// chatHistoryDeleteMessage is chatHistoryDeleteMessages for one message.
 func chatHistoryDeleteMessage(ctx context.Context, client *redis.Client, chatID, messageID int64) (int, error) {
+	return chatHistoryDeleteMessages(ctx, client, chatID, messageID)
+}
+
+// chatHistoryDeleteMessages removes every line that holds one of the messages across :h and every topic list tracked in :ht.
+func chatHistoryDeleteMessages(ctx context.Context, client *redis.Client, chatID int64, messageIDs ...int64) (int, error) {
 	if client == nil {
 		return 0, errAIForgetNoRedis
 	}
-	if chatID == 0 || messageID <= 0 {
+	var targets []any
+	for _, id := range messageIDs {
+		if id > 0 {
+			targets = append(targets, strconv.FormatInt(id, 10))
+		}
+	}
+	if chatID == 0 || len(targets) == 0 {
 		return 0, nil
 	}
 	rCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
@@ -172,7 +199,7 @@ func chatHistoryDeleteMessage(ctx context.Context, client *redis.Client, chatID,
 		seen[tid] = true
 		keys = append(keys, chatHistoryThreadKey(chatID, tid))
 	}
-	removed, err := chatHistoryDeleteMessageScript.Run(rCtx, client, keys, strconv.FormatInt(messageID, 10)).Int()
+	removed, err := chatHistoryDeleteMessageScript.Run(rCtx, client, keys, targets...).Int()
 	if err != nil {
 		return 0, err
 	}

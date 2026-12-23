@@ -164,15 +164,30 @@ func DeleteByID(ctx context.Context, chatID, id int64) error {
 // many rows went. The ID lists are JSON text, so the holding rows are picked in Go inside
 // one transaction.
 func DeleteByUser(ctx context.Context, chatID, userID int64) (int64, error) {
-	return deleteHolding(ctx, chatID, func(c Chunk) bool { return slices.Contains(c.UserIDs, userID) })
+	return deleteHolding(ctx, chatID, everyChunk, func(c Chunk) bool { return slices.Contains(c.UserIDs, userID) })
 }
 
 // DeleteByMessage removes every chunk holding messageID and returns how many rows went.
 func DeleteByMessage(ctx context.Context, chatID, messageID int64) (int64, error) {
-	return deleteHolding(ctx, chatID, func(c Chunk) bool { return slices.Contains(c.MsgIDs, messageID) })
+	return DeleteByMessages(ctx, chatID, messageID)
 }
 
-func deleteHolding(ctx context.Context, chatID int64, holds func(Chunk) bool) (int64, error) {
+// DeleteByMessages removes every chunk holding one of the messages and returns how many rows went. It
+// reads only the chunks whose range the messages' own range meets.
+func DeleteByMessages(ctx context.Context, chatID int64, messageIDs ...int64) (int64, error) {
+	if len(messageIDs) == 0 {
+		return 0, nil
+	}
+	low, high := slices.Min(messageIDs), slices.Max(messageIDs)
+	meets := func(tx *gorm.DB) *gorm.DB { return tx.Where("last_msg_id >= ? AND first_msg_id <= ?", low, high) }
+	return deleteHolding(ctx, chatID, meets, func(c Chunk) bool {
+		return slices.ContainsFunc(c.MsgIDs, func(id int64) bool { return slices.Contains(messageIDs, id) })
+	})
+}
+
+func everyChunk(tx *gorm.DB) *gorm.DB { return tx }
+
+func deleteHolding(ctx context.Context, chatID int64, scope func(*gorm.DB) *gorm.DB, holds func(Chunk) bool) (int64, error) {
 	if db.DB == nil {
 		return 0, xenoerrors.Wrap(errNoDatabase, "delete recall chunks")
 	}
@@ -180,7 +195,7 @@ func deleteHolding(ctx context.Context, chatID int64, holds func(Chunk) bool) (i
 	err := db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var rows []models.ChatRecallChunk
 		// Only the ID lists decide a deletion: the text and the 3 KB embedding stay in the database.
-		if err := tx.Select("id", "msg_ids", "user_ids").Where("chat_id = ?", chatID).Find(&rows).Error; err != nil {
+		if err := tx.Scopes(scope).Select("id", "msg_ids", "user_ids").Where("chat_id = ?", chatID).Find(&rows).Error; err != nil {
 			return err
 		}
 		ids := make([]int64, 0, len(rows))

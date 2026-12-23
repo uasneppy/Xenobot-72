@@ -531,6 +531,15 @@ func (moduleStruct) markResolvedButtonHandler(b *gotgbot.Bot, ctx *ext.Context) 
 	}
 
 	entry := modEntry{Chat: chat, TargetID: userId, Source: modrecords.SourceReport}
+	var keyboard gotgbot.InlineKeyboardMarkup
+	// The message goes with its sender, when the presser and the bot may delete it.
+	removeReported := func() int64 {
+		if chat_status.CanUserDelete(b, ctx, chat, user.Id) && chat_status.CanBotDelete(b, ctx, chat) &&
+			reportRemove(b, chat.Id, userId, msgId).confirmed {
+			return msgId
+		}
+		return 0
+	}
 	switch action {
 	case "kick":
 		entry.Action = modrecords.ActionKick
@@ -542,6 +551,7 @@ func (moduleStruct) markResolvedButtonHandler(b *gotgbot.Bot, ctx *ext.Context) 
 			log.Error(err)
 			return err
 		}
+		entry.MessageID = removeReported()
 	case "ban":
 		entry.Action = modrecords.ActionBan
 		replyQuery, _ = tr.GetString("reports_success_ban")
@@ -553,14 +563,17 @@ func (moduleStruct) markResolvedButtonHandler(b *gotgbot.Bot, ctx *ext.Context) 
 			log.Error(err)
 			return err
 		}
+		entry.MessageID = removeReported()
+		if row := wipeRow(tr, chat.Id, userId, false); row != nil {
+			keyboard.InlineKeyboard = [][]gotgbot.InlineKeyboardButton{row}
+		}
 
 	case "delete":
 		replyQuery, _ = tr.GetString("reports_success_delete")
 		deletedText, _ := tr.GetString("reports_message_deleted")
 		actionBy, _ := tr.GetString("reports_action_by", i18n.TranslationParams{"s": formatting.MentionHtml(user.Id, user.FirstName)})
 		replyText = fmt.Sprintf("%s\n%s", deletedText, actionBy)
-		item := modItem{chatID: chat.Id, msgID: msgId, group: modAlbumOf(chat.Id, msgId)}
-		removed := modRemove(b, item, modDeleteSingle(b, chat.Id, msgId), nil)
+		removed := reportRemove(b, chat.Id, userId, msgId)
 		if removed.err != nil {
 			log.Error(removed.err)
 			return removed.err
@@ -581,7 +594,7 @@ func (moduleStruct) markResolvedButtonHandler(b *gotgbot.Bot, ctx *ext.Context) 
 	}
 
 	_, _, err = msg.EditText(b, &gotgbot.EditMessageTextOpts{Text: replyText, ChatId: chat.Id,
-		ParseMode: formatting.HTML})
+		ParseMode: formatting.HTML, ReplyMarkup: keyboard})
 	if err != nil {
 		log.Error(err)
 		return err

@@ -157,6 +157,8 @@ bans_help_msg: |
 
   × /unban <userhandle>: membuka blokir pengguna. (melalui handle, atau balasan)
 
+  × Setelah /ban, /tban, atau /dban, dan setelah pemblokiran dari kartu laporan atau pos spam AI, sebuah tombol menghapus pesan terakhir pengguna di grup ini: paling banyak 50, dari 47 jam terakhir. Perlu hak menghapus pesan. Untuk ini saya mengingat ID pesan selama 47 jam, tidak pernah teksnya.
+
 
   *Perintah Pembatasan:* (Admin saja)
 
@@ -654,6 +656,9 @@ purges_help_msg: "*Admin saja:*
   - /del: menghapus pesan yang Anda balas.
 
 
+  Yang saya hapus di sini juga hilang dari memori AI saya: log pesan, ringkasan, dan ingatan. Telegram tidak memberi tahu bot tentang pesan yang dihapus manual, jadi pesan itu tetap ada di sana. Untuk data pribadi, gunakan /del atau /aiforget.
+
+
   *Contoh*:
 
   - Hapus semua pesan dari pesan yang dibalas, sampai sekarang.
@@ -698,6 +703,7 @@ reports_help_msg: |
   • Satu kartu per pesan yang dilaporkan, berisi jumlah orang yang melaporkannya. Admin saya sebut sekali, saat jumlahnya mencapai /reports <code>ping</code> (bawaan 1).
   • Seorang anggota bisa melapor 3 kali dalam 10 menit.
   • Tombol: <b>Bisukan 1j</b>, <b>Peringatkan</b>, <b>Keluarkan</b>, <b>Blokir</b>, dan <b>Hapus Pesan</b> melakukan itu, untuk admin yang punya haknya; <b>Riwayat</b> menampilkan catatan anggota hanya kepada Anda; <b>Tandai Selesai</b> menutup kartu.
+  • <b>Keluarkan</b> dan <b>Blokir</b> juga menghapus pesan yang dilaporkan jika admin boleh menghapus pesan. Setelah pemblokiran, sebuah tombol menghapus pesan terakhir anggota itu, paling banyak 50.
   • Laporan dihapus 90 hari setelah ditutup, atau setelah dibuat bila tidak pernah ditutup.
 
   <b>CATATAN:</b> Tidak satu pun dari ini akan dipicu jika digunakan oleh admin.
@@ -1058,6 +1064,11 @@ bans_anonymous_ban_reply_only: Anda hanya dapat memblokir pengguna anonim dengan
 bans_anonymous_unban_user: "Pengguna yang dibuka blokirnya: %s"
 bans_anonymous_unban_reply_only: Anda hanya dapat membuka blokir pengguna anonim dengan membalas pesan mereka.
 bans_unban_button: Buka Blokir (Khusus Admin)
+bans_wipe_button: "Hapus pesan terakhirnya ({n})"
+bans_wipe_done: "Pesan terakhir dihapus: {n}."
+bans_wipe_failed: "Tidak satu pun pesan ini dihapus. Coba lagi nanti."
+bans_wipe_nothing: "Tidak ada lagi yang bisa dihapus: pesannya sudah tidak ada atau terlalu lama."
+bans_wipe_reason: "Pembersihan setelah pemblokiran, pesan: {n}"
 bans_restrict_question: Bagaimana saya bisa membatasi pengguna ini?
 bans_restrict_admin_error: Mengapa saya membatasi admin? Itu terdengar seperti ide yang sangat bodoh.
 bans_restrict_self_error: Mengapa saya membatasi diri saya sendiri?

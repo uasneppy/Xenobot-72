@@ -295,7 +295,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 ## Handlers
 
 - Group numbers are execution order: `-10` captcha sweeper · `-9` forward blocklist watcher (the only handler of the group, never ends an update; see the `StaffForwardBlock` bullet) · `-8` member deletion (two handlers: the edit handler and the self-destruct watcher, a `handlers.NewMessage(message.All, ...)` with no setter; neither ends an update, see the `MemberDeletion` bullet) · `-7` lockdown join guard (it also counts the join surge
-  before it reads the lockdown) · `-6` fed-ban · `-5` service message deletion watcher (the only handler of the group, never ends an update, `SetAllowBot`; a deletable service type is deleted now or queued by the group's stored rule) · `-4` raid flood counter (counts everything but slash-prefixed texts, never ends an update) and, after it, the album collector (never ends an update either; there is no
+  before it reads the lockdown) · `-6` fed-ban · `-5` service message deletion watcher (the only handler of the group, never ends an update, `SetAllowBot`; a deletable service type is deleted now or queued by the group's stored rule) · `-4` raid flood counter (counts everything but slash-prefixed texts, never ends an update) and, after it, the collector of albums and last messages (`albumCollector`, never ends an update either; there is no
   antiraid handler any more) · `-3` staff watchers (chat-migration re-key; later ownership and bot health) · `-2` admin-cache (`my_chat_member` only) and the member requirements watcher (supergroup messages only, the only message handler of the group, `ext.ContinueGroups` on every path; never add another message handler to group -2) ·
   `-1` users tracker (records real users only: no `sender_chat`, no non-positive ID, no Telegram service account, `trackableUser`) · `0` commands/help/greetings (Phase 47 adds `/features`, `/birthday` and the `bdy|v1` button here, all registered by `LoadPresence`) and `LoadPresence`'s `handlers.NewReaction(reaction.All, presenceModule.handleReaction)` (since Phase 39 its `presenceDispatchReaction` also routes the reaction commands of `showsUpCommands`: 🤓 translate, 🫡 remind and 🏆 highlight; see the `Presence` bullet) plus `handlers.NewPoll(poll.All, chatModule.handlePollUpdate)` (non-message updates; neither contends with message handlers and `CommandDeletionProcessor` returns immediately when `ctx.Message == nil`; `"message_reaction"` and `"poll"` are subscribed in `config.AppConfig.AllowedUpdates`, rolling deploys must terminate all v1.2 replicas before final `getWebhookInfo` verification, and `"message_reaction_count"` must never be added) · `1` settings typed-reply door (private messages only;
   `ext.ContinueGroups` for anyone with no wait and no marker, consumes and ends the update otherwise) · `2` raid AI candidate watcher (hands a new member's suspicious
@@ -380,10 +380,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   earlier texts (`peekAISpamSender`).
 - Albums are removed as one message (`moderation_album.go`, Phase 52). The collector (group `-4`) notes every album item in
   `xenobot:mod:album:{<chat>}:<group>` and never condemns. A site that deletes uses `modDeleteItem` or `modRemove` (locks,
-  blacklist, antiflood, forward blocklist, AI verdict, report card Delete): it condemns the album and deletes all known
+  blacklist, antiflood, forward blocklist, AI verdict, report card): it condemns the album and deletes all known
   items with one `deleteMessages`; a later item of the same sender is deleted by the collector and marked moderated. Without
   Redis, on a Redis error or when the bulk call fails, the one judged message is deleted as before. Sites that mark or
-  forget the judged message (locks, blacklist, antiflood, AI verdict) do the same for the other items
+  forget the judged message (all of these) do the same for the other items
   (`modRemoveModerated`). A record of a deletion alone is written only for `first`, the album's first confirmed delete (the
   forward blocklist also latches per message or album, so another forward in the window has its own). `/report` keeps the
   album 48 h for the card's Delete, when the report arrives within the album's 10 minute life. Limits: an earlier album of a flood burst is found for 10 minutes only; a late item is
@@ -414,8 +414,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   of `moduleStruct` whose result is a named value preset to `ext.ContinueGroups` with `defer error_handling.RecoverFromPanic`
   first, so no path and no recovered panic returns `nil` or ends an update: the raid flood counter, the users tracker, later
   groups and the blacklist watcher still see the message (a forward that a blacklist word also matches is punished once,
-  see the edited messages bullet). It starts no goroutine, writes only that punishment claim and the album state (albums
-  bullet) to Redis and adds no shutdown drain. The order is cheapest first, each step
+  see the edited messages bullet). It marks the update (`markUpdateModerated`) before it deletes, starts no goroutine, writes only
+  that punishment claim, the album state (albums bullet) and the forgetting of what it deleted to Redis and adds no shutdown drain. The order is cheapest first, each step
   returning before the next: the chat type (group or supergroup); `forwardBlockSourceOf` (pure: the chat ID of a `channel`
   origin's `Chat`, or of a `chat` origin's `SenderChat` when that is a message an anonymous administrator of a group posted,
   only for type channel, supergroup or group with a negative ID; a `user` or `hidden_user` origin has no chat and stops here,
@@ -810,7 +810,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`chatRememberOwn`, so a bare reply to one is an address; a delivery that fails part-way records none of its parts, and PM briefs and Staff Group verdicts are not added). The counters (answered, refused, failed, shed,
   capped) are in memory per replica and appended to the developer `/stats` line of conversations (`chatBriefStatsSection`). Logs carry
   chat and user IDs and error classes only. The brief is an AI opinion of the logged messages and nothing automated acts on it. A
-  brief can include a message that was deleted after it was logged, because deletions are not tracked (a stated limit).
+  brief can include a message that someone deleted by hand after it was logged, because Telegram tells a bot nothing about it (a stated limit).
 - `/unrolllong` and `/judge` (Quick 261125-0iq, task 2; updated Phase 34 CHAT-04) extend the brief: both reuse `chatBriefPrepare` (the shared checks of
   `/unrollshort` above: group, sender, `chatBriefParseArgs` for `/unrolllong` vs strict `extraction.ReplyTarget` for `/judge` which stays reply-only, the gate, `chatLogHas` in reply mode), the brief queue and worker, the cooldown, the
   hourly budgets, the breaker and delivery, and add no queue, worker, drain or Redis family. Their descriptors `unrollLongDesc` and
@@ -930,8 +930,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     new Redis key. Both removals also still write `xenobot:chat:{<chat>}:mod:<msg>` (`chatMarkModerated`, 1 h), which an ambient task re-reads in
     `chatMemoryAdmit` and `chatMemoryWritable` (`chatIsModerated`, fail closed) as a second line. Stated limits: the room note of a message AI spam
     judges comes one provider round trip later; a message the filter judges is never captured when the check is cut off; the hold is in process, so a
-    removal decided on another replica is covered only by the marker; a self-destruct or edit-grace deletion, a flood burst's earlier messages and the
-    addressed writer (`chatIsModerated` is read only for ambient captures, IN-07) are not covered. `TestModerationWatchersMarkTheUpdate`, `TestRoomMemorySkipsModeratedMessages`, `TestAsyncModerationWritesTheMarker`, `TestModerationHold`, `TestRoomMemoryWaitsForTheAISpamVerdict` and `TestRoomMemorySkipsMessagesTheRequirementsMayDelete` hold it. The Message log follows the same rule, and with it the topic summary, recall, lore and picture lanes that read it (review B14): `chatLogWatch` (group 14) returns on `updateRemovedByModeration` before any write, for a new message and for an edit, so a message a blacklist, a lock or antiflood (the message that crossed the limit) marked is never logged; the requirements watcher's job hand-off marks with `markUpdateModerationPending` (every `updateModerated` reader sees it as before, a later `markUpdateModerated` decides it), so the log still records that message, because most such jobs only look the member up and delete nothing; the three late removals (`processAISpam` on a delete verdict, `memberReqDeleteMessage`, the blacklist deleting an edited message) call `chatForgetModerated` after their delete call, which writes the `/aiforget` tombstone `aiforgot:<msg>` (so a summary or embed run already holding the line drops it and a redelivery is not logged), deletes the log entry and, when the topic's newest stored chunk reaches the message (`recall.NewestLastID`), the recall chunks that carry it (`recall.DeleteByMessage`); it does nothing without a provider, Redis, or with the Message log known off, and adds no goroutine, drain, handler group or Redis key family. Not covered: a flood burst's earlier messages, a forward blocklist, self-destruct, edit-grace or admin deletion, a topic summary a finished run already wrote, the conversation transcript, and the pre-edit line of a message whose edit a lock removed. `TestChatLogSkipsModeratedMessages` and `TestLateModerationRemovalClearsLogAndRecall` hold it. `chatMemoryAcceptNotes` also drops a note with
+    removal decided on another replica is covered only by the marker; a message the bot deletes later (a self-destruct, an edit
+    after the grace, a flood burst's earlier messages) stops only a capture not written yet (`chatForgetModerated`'s tombstone), and the addressed writer (`chatIsModerated` is read only for ambient captures, IN-07) is not covered. `TestModerationWatchersMarkTheUpdate`, `TestRoomMemorySkipsModeratedMessages`, `TestAsyncModerationWritesTheMarker`, `TestModerationHold`, `TestRoomMemoryWaitsForTheAISpamVerdict` and `TestRoomMemorySkipsMessagesTheRequirementsMayDelete` hold it. The Message log follows the same rule, and with it the topic summary, recall, lore and picture lanes that read it (review B14): `chatLogWatch` (group 14) returns on `updateRemovedByModeration` before any write, for a new message and for an edit, so a message a blacklist, a lock or antiflood (the message that crossed the limit) marked is never logged; the requirements watcher's job hand-off marks with `markUpdateModerationPending` (every `updateModerated` reader sees it as before, a later `markUpdateModerated` decides it), so the log still records that message, because most such jobs only look the member up and delete nothing; the three late removals (`processAISpam` on a delete verdict, `memberReqDeleteMessage`, the blacklist deleting an edited message) call `chatForgetModerated` after their delete call, which writes the `/aiforget` tombstone `aiforgot:<msg>` (so a summary or embed run already holding the line drops it and a redelivery is not logged), deletes the log entry and the transcript lines and, for a message that was logged or may have been, the topic summaries that had read it (`topicsummary.DeleteReached`) and the recall chunks that carry it (`recall.DeleteByMessages`); since Phase 58 whatever else the bot deletes on purpose goes the same way (the clean-up bullet under Subsystem traps); it does nothing without a provider or Redis, or with conversations and the Message log known off, and adds no goroutine, drain, handler group or Redis key family. Not covered: a message deleted by hand, and the pre-edit line of a message whose edit a lock removed. `TestChatLogSkipsModeratedMessages` and `TestLateModerationRemovalClearsLogAndRecall` hold it. `chatMemoryAcceptNotes` also drops a note with
     a `http://`, `https://`, `www.`, `t.me/` or `tg://` marker in any letter case. Stated limits: a chime-in that posts and the ambient capture
     of the same message can both queue a job (the second finds the notes unchanged, one extra provider call); the owner's Memories notice
     (`settings_chat_memory_notice`) is not extended because the Conversations page is at its 3800-unit ceiling, so the disclosure of ambient
@@ -2796,7 +2796,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   after a custom text; a family's `NoMedia` gives its events the text and buttons parts only and its `ReservedText` is copied to its group
   definitions). Four families have events: the manual family (`m`, 🔨, Admin actions),
   `settingsMsgManualEvents`: ban
-  `bn` 🚫 (reserved 1, the Unban row, `banDefaultReply`), tban `tb` ⏳ (`tbanDefaultReply`, timed), kick `kk` 👢 (`kickDefaultReply`), mute
+  `bn` 🚫 (reserved 3: Unban, the clean-up button and the appeal link, `banDefaultReply`), tban `tb` ⏳ (reserved 2, `tbanDefaultReply`, timed), kick `kk` 👢 (`kickDefaultReply`), mute
   `mu` 🔇 (reserved 1, the Unmute row, `muteDefaultReply`), tmute `tm` 🔕 (`tmuteDefaultReply`, timed), unban `ub` 🔓 (`unbanDefaultReply`),
   unmute `um` 🔊 (`unmuteDefaultReply`); and the Automatic family (`a`, 🤖, `settings_msg_fam_auto` Automatic actions, intro
   `settings_msg_fam_auto_intro`, prompt `settings_msg_wait_text_auto`, hint `settings_msg_hint_auto`; Phase 23 plan 23-03, D-24), drawn after
@@ -4300,8 +4300,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   with `ZCOUNT` of the score (`chatLogHas`: the members are JSON, so `ZSCORE`
   cannot be used), `ZRANGE ... BYSCORE` (`chatLogEntryAt` at one ID, `chatLogSince` from an ID, skipping entries that do not parse),
   and reverse thread-isolated scans (`chatLogRecentThread`, `chatLogRecent`, `chatLogSinceUser`, `chatLogSinceTime`, isolating queries
-  strictly by `entry.Thread == threadID` and skipping legacy `entry.At <= 0` entries in `chatLogSinceTime`). Deleted messages are
-  not tracked and stay in the ring; slash texts and service messages are not logged; the user ID is stored for telling two people of
+  strictly by `entry.Thread == threadID` and skipping legacy `entry.At <= 0` entries in `chatLogSinceTime`). A message deleted by hand
+  stays in the ring, one the bot deleted leaves it (`chatForgetModerated`); slash texts and service messages are not logged; the user ID is stored for telling two people of
   one name apart and is never sent to a provider. Turning the switch off deletes the key at once (`applyChatLog`); a message already
   past the switch check on another replica can still write once afterwards (accepted, the residual of a switch with no shared lock),
   and the key then expires after its idle time. A supergroup migration orphans the old chat's log (not migrated). Without Redis the log
@@ -4613,7 +4613,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `always`, `chance_pct` 1..100, `sticky`/`cooldown`/`delay` 0..50, `enabled`; max 50/chat; read through `skipLocal` Redis cache `chat_lorebook:<chat>`,
   dropped on every write; `TestSkipLocalLorebookKey`), and `chat_presence.summaries_enabled` (msgpack tag `sm`, `presence.SetSummariesEnabled`).
   Summary cooldown/daily/budget keys: `xenobot:chat:{<chat>}:sum:n:<thread>`, `...:sum:cd:<thread>`, `...:sum:day:<thread>:<yyyymmdd>`,
-  `xenobot:chat:sum:b:{c:<chat>,g}:<hour>`; `/aiforget` 7d marker `xenobot:chat:{<chat>}:aiforgot:<msg>` (also written by `chatForgetModerated` for a message a late moderation removal deleted); lorebook timing `xenobot:presence:{<chat>}:lb:n:<thread>`
+  `xenobot:chat:sum:b:{c:<chat>,g}:<hour>`; `/aiforget` 7d marker `xenobot:chat:{<chat>}:aiforgot:<msg>` (also written by `chatForgetModerated` for a message the bot deleted on purpose); lorebook timing `xenobot:presence:{<chat>}:lb:n:<thread>`
   and `...:lb:<thread>` (24h idle).
 - `chat_recall_chunks`, `chat_kb_docs`, `chat_kb_chunks`, and `chat_conversations.recall_enabled` / `captions_enabled`
   (migration `20261212120000_add_recall_and_knowledge.sql`, Phase 50): the two switches are `BOOLEAN NOT NULL DEFAULT FALSE`
@@ -4869,12 +4869,25 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   press counts only on that row's own card, asks a live `getChatMember` for the button's right, reads the target live
   (never an admin, the bot or a service account) and takes the action with `reportcards.Claim` before doing it (one
   winner; `Release` when it did not happen). Delete reads nothing about the author, and one that deleted nothing keeps
-  no line; what it did delete leaves the log and recall (`chatForgetModerated`). The gone-card probe redraws from the row
+  no line; Kick and Ban delete the message afterwards (the clean-up bullet below). The gone-card probe redraws from the row
   when a press closed it meanwhile. Mute and Warn run `/tmute 1h` and `/warn` (`warnSourceReport`), no ladder.
   Ping: with `ping_after` 1 the card carries the mentions and the ping is claimed before it is sent; else the vote that
   reaches it replies to the card (`ReleasePing` when Telegram certainly did not send it). Over 3 reports per member per 10 minutes (`xenobot:report:limit:{<chat>}:<user>`, no
   limit without Redis) a `/report` command is deleted; a message that mentions `@admin` stays and is just not counted. A card Telegram no longer has, or one never posted, is closed and
   replaced. When the row cannot be written the `report|v1` card is posted; its buttons keep working.
+- Clean-up after a ban (Phase 58). The collector of group `-4` keeps the IDs and dates of each person's last 50 messages per
+  group for 47 h (`moderation_last.go`, `xenobot:mod:last:{<chat>}:<user>`; older ones go with the next message; no text, no bot,
+  no `sender_chat`, nothing without Redis). `wipeRow` (`moderation_wipe.go`) is the button after a ban by `/ban`, `/tban`, `/dban`, a report card or the AI post:
+  for a person only, and only while something is remembered, so without it every reply keeps its old bytes. `wipe|v1` carries
+  `u`, `t` (only messages sent up to then) and, in the log channel, `c`. A press asks a live `getChatMember` for the delete
+  right, takes the IDs in one step (one winner), deletes them with their albums (`modDeleteMany`) and makes one record. What a
+  rate limit or an outage left (or all, when nothing went) goes back and keeps the button; a list that cannot be read changes
+  nothing. A card's Kick and Ban then delete the message (`reportRemove`) if presser and bot may delete.
+  Whatever the bot deletes on purpose leaves the AI's memory through `chatForgetModerated(chat, ids...)`, bounded and best
+  effort (a flood is punished first); a new deleting command or rule calls it (`modForgetDeleted` for one message, which also
+  drops it from the last 50; `/purge` cannot, not knowing the senders). The Commands and service message rules do not. Tests:
+  `TestLastMessagesRemembered`, `TestBanThenCleanUp`, `TestBanReplyWipeButton`, `TestWipePress*`,
+  `TestReportCardBanRemovesTheMessage`, `TestForgetModeratedMessages`, `TestDeleting*Forget`.
 - `moderationViewOf` (`moderation_input.go`) is the single input of the blacklist, the AI spam filter, the repeat rule and
   `/spam`: `Own` (text, caption, poll and their link targets, then `moderationMoreText` and `moderationMoreLinks`: rich
   messages, checklists, contacts with the links of their card, story, giveaway, venue, game and invoice titles, link, web app
@@ -4917,7 +4930,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   on the first write) would change `/setfloodmode` and `/delflood` too, so it is a separate follow-up and must update
   those two tests and this bullet.
 - The message log and the briefs (Quick 261125-0iq, `chat_log.go`, `chat_brief.go`) have stated limits, none a bug: a message
-  deleted after it was logged stays in the ring and can appear in a brief (deletions are not tracked, except an AI spam verdict's, a member requirement job's and a blacklisted edit's, which call `chatForgetModerated`); an edit replaces its entry in
+  deleted by hand after it was logged stays in the ring and can appear in a brief (Telegram tells a bot nothing about it; what the bot deletes goes through `chatForgetModerated`); an edit replaces its entry in
   place (and an edit of a message the ring never held or already dropped inserts nothing); slash texts, service messages, bots and
   `sender_chat` senders are never logged; a supergroup migration orphans the old chat's log until it expires (7 days idle); after Off,
   a message already past the switch check on another replica can write one entry once more (no shared lock), bounded by the idle
@@ -8842,7 +8855,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   - **P27-04:** Appeal button (`eventmsg_btn_appeal`) attaches to `EventBan`, `EventTimedBan`, `EventReqBan`, and automatic ban outcomes
     (`EventWarnLimit`, `EventFlood`, `EventBlacklist`, `EventForwardBlock`, `EventCaptcha` when applied action is `ban` or effective
     `tban`) plus their PM copies (including refused-custom PM fallbacks) as a single-button row after custom buttons within Telegram's
-    100-button limit (`EventBan` reserves 2, `EventTimedBan`/PM defs reserve 1); channel bans, silent bans, non-ban events, lockdowns,
+    100-button limit (with the clean-up button of Phase 58 `EventBan` reserves 3 and `EventTimedBan` 2; PM defs reserve 1); channel bans, silent bans, non-ban events, lockdowns,
     and Staff Group actions never carry it.
   - **P27-05:** Both Manual defaults (`q`) and Reason shortcuts (`rs`) are `PrivateOnly` and `Hidden` in Staff Groups, enforce live
     `settingsRightRestrict` on all writes and `settingsRightAdmin` on read/view/duration/pager/Cancel actions, and both tables stay

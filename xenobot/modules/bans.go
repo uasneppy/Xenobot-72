@@ -146,7 +146,7 @@ func moderationTban(m *moduleStruct) *moderationCommand {
 				Values:       eventValues{Reason: t.reason, Duration: t.timeVal, Until: eventUntil(t.untilDate)},
 				Default:      text,
 				PlainDefault: func() string { return tbanPlainDefaultReply(c.Tr, tbanIn) },
-				Opts:         opts,
+				Opts:         withWipeRow(c, opts, t.userID),
 			})
 			if err != nil {
 				log.Error(err)
@@ -214,7 +214,7 @@ func banReplyWithButton(c *moderationCtx, t *target) error {
 			Values:       eventValues{Reason: t.reason, Duration: t.timeVal, Until: eventUntil(t.untilDate)},
 			Default:      text,
 			PlainDefault: func() string { return tbanPlainDefaultReply(c.Tr, tbanIn) },
-			Opts:         opts,
+			Opts:         withWipeRow(c, opts, t.userID),
 		})
 	} else {
 		banIn := eventDefaultInput{Target: member, Reason: t.reason, TimeVal: t.timeVal}
@@ -225,7 +225,7 @@ func banReplyWithButton(c *moderationCtx, t *target) error {
 			Values:       eventValues{Reason: t.reason},
 			Default:      text,
 			PlainDefault: func() string { return banPlainDefaultReply(c.Tr, banIn) },
-			Opts:         opts,
+			Opts:         withWipeRow(c, opts, t.userID),
 		})
 	}
 	if err != nil {
@@ -1315,6 +1315,8 @@ func LoadBans(dispatcher *ext.Dispatcher) {
 	helpers.WrapCommand(dispatcher, unrestrictDesc, pipelineHandler(bansModule.unrestrict))
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix("unrestrict"), bansModule.unrestrictButtonHandler))
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix("unbanall|"), bansModule.unbanAllCallback))
+	// The button is under log channel posts too.
+	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix(wipeCallbackNamespace+"|"), bansModule.wipeCallback).SetAllowChannel(true))
 }
 
 func init() {

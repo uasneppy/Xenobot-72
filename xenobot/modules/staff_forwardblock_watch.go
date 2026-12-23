@@ -327,7 +327,8 @@ func forwardBlockEnforce(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message,
 	// it now and no earlier item of its album was, gates the delete's record.
 	deleted, confirmed := false, false
 	if chat_status.CanBotDelete(b, ctx, &msg.Chat) {
-		removed := modRemove(b, modItemOf(msg), modDeleteSingle(b, chatID, msg.MessageId), nil)
+		markUpdateModerated(ctx) // the message log and the companion never see it
+		removed := modRemoveModerated(b, modItemOf(msg), modDeleteSingle(b, chatID, msg.MessageId))
 		confirmed = removed.confirmed && removed.first
 		if removed.err != nil {
 			forwardBlockWarnf(forwardBlockWarnDeleteFailed, chatID,

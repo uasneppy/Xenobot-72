@@ -176,9 +176,9 @@ func manualRecordCases() []manualRecordCase {
 		{name: "resetwarns with nothing", notice: true, run: command(warnsModule.resetWarns, "/resetwarns", true, false), target: user},
 
 		{name: "report kick", run: press(reportsModule.markResolvedButtonHandler, "report",
-			map[string]string{"a": "kick", "u": id, "m": "303"}), target: user, want: row("kick", "report")},
+			map[string]string{"a": "kick", "u": id, "m": "303"}), target: user, want: row("kick", "report"), message: 303},
 		{name: "report ban", run: press(reportsModule.markResolvedButtonHandler, "report",
-			map[string]string{"a": "ban", "u": id, "m": "303"}), target: user, want: row("ban", "report")},
+			map[string]string{"a": "ban", "u": id, "m": "303"}), target: user, want: row("ban", "report"), message: 303},
 		{name: "report delete", run: press(reportsModule.markResolvedButtonHandler, "report",
 			map[string]string{"a": "delete", "u": id, "m": "303"}), target: user, want: row("delete", "report"), message: 303},
 		{name: "report delete of a message already gone", run: func(t *testing.T, s *botSite) {
