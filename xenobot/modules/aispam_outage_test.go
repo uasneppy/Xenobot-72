@@ -228,14 +228,14 @@ func TestAISpamForbidden(t *testing.T) {
 	}
 
 	asked := e.asks.Load()
-	e.botSite.chat = second
+	e.chat = second
 	e.messages(t, 2, http.StatusOK)
 	if got := e.asks.Load() - asked; got != 2 {
 		t.Errorf("another group was checked %d times, want 2", got)
 	}
 	e.want(t, "second group", secondLog)
 
-	e.botSite.chat = first
+	e.chat = first
 	e.advance(24*time.Hour + time.Second)
 	e.messages(t, aispamBreakerFailures, http.StatusForbidden)
 	e.want(t, "the owner, the same outage a day later", e.owner, "403")
