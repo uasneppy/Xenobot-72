@@ -4,7 +4,7 @@ description: "Every command with its aliases, who may use it and what it does"
 ---
 <!-- MANUALLY MAINTAINED: do not regenerate -->
 
-I answer to 243 command names, aliases included, counted from the running dispatcher with every module loaded. `<user>` means a reply, `@username`, a mention or a numeric user ID. Times use `m`, `h` or `d`, for example `30m`, `6h`, `2d`. Send `/help <module>` in a chat for the full text of a module.
+Every command I answer to is here, aliases included. `<user>` means a reply, `@username`, a mention or a numeric user ID. Times use `m`, `h`, `d` or `w`, for example `30m`, `6h`, `2d`, up to 366 days. Send `/help <module>` in a chat for the full text of a module.
 
 Rights are checked on every use. Each table says who may run a command.
 
@@ -13,7 +13,7 @@ Rights are checked on every use. Each table says who may run a command.
 <details>
 <summary><b>Bans</b>: <code>/ban</code> <code>/tban</code> <code>/kick</code> <code>/restrict</code> …</summary>
 
-Notice. Both the admin and I must hold the right to restrict members. I check each time. The silent and delete variants also need the right to delete messages, for the admin and for me. In a Staff Group the same commands act in every linked group, as described under Staff Group below.
+Notice. Both the admin and I must hold the right to restrict members. I check each time. The silent and delete variants also need the right to delete messages, for the admin and for me. After `/ban`, `/tban` or `/dban` a button deletes the user's last messages in this group: at most 50, from the last 47 hours. In a Staff Group the same commands act in every linked group, as described under Staff Group below.
 
 | Command | What it does |
 | --- | --- |
@@ -47,7 +47,7 @@ Notice. Same rights as for bans.
 <details>
 <summary><b>Warns</b>: <code>/warn</code> <code>/warns</code> <code>/setwarnlimit</code> …</summary>
 
-Notice. I keep the count. Issuing a warning needs the same rights as a ban.
+Notice. I keep the count. Issuing a warning needs the right to restrict members, for the admin and for me. The other commands need an admin, and I must be an admin too, except where the row says otherwise.
 
 | Command | What it does |
 | --- | --- |
@@ -69,9 +69,11 @@ Cleaning procedure. The admin and I both need the right to delete messages.
 
 | Command | What it does |
 | --- | --- |
-| `/purge` | Delete every message from the replied-to one up to now |
+| `/purge` | Delete every message from the replied-to one up to now, at most 1000 |
 | `/del` | Delete the replied-to message |
-| `/purgefrom` · `/purgeto` | Mark a start message, then purge up to an end message |
+| `/purgefrom` · `/purgeto` | Mark a start message, then within 30 seconds purge up to an end message, at most 1000 |
+
+In a group with forum topics only `/del` works: Telegram does not tell which topic a message number belongs to.
 
 </details>
 
@@ -88,7 +90,7 @@ Supervisor access is granted by procedure.
 | `/setgtitle` (`/setgrouptitle`) | Change the group title |
 | `/setgpic` (`/setgrouppic`) | Reply to a photo to make it the group picture |
 | `/setgdesc` (`/setgroupdesc`, `/setdescription`) | Change the group description. These three need the right to change group info, for the admin and for me |
-| `/invitelink` | Get the chat's invite link (the admin needs the right to invite users) |
+| `/invitelink` | Get the chat's invite link. In a public group anyone can ask; in any other the admin and I need the right to invite users |
 | `/admincache` | Refresh the cached admin list |
 | `/clearadmincache` | Clear the cached admin list |
 | `/anonadmin <on/off>` | With no argument, show the AnonAdmin mode. Only the group creator changes it, and I must be an admin |
@@ -98,11 +100,11 @@ Supervisor access is granted by procedure.
 <details>
 <summary><b>Approvals</b>: <code>/approve</code> <code>/approved</code> …</summary>
 
-Approved members skip antiflood, blacklists, locks and captcha. I keep the list.
+Approved members skip captcha, antiflood, blacklists, the forward blocklist, locks, the AI spam filter, the newcomer, repeat and reaction rules and the member requirements. I keep the list. These are admin commands.
 
 | Command | What it does |
 | --- | --- |
-| `/approve <user> [reason]` · `/unapprove <user>` | Approve or unapprove a user (admins) |
+| `/approve <user> [reason]` · `/unapprove <user>` | Approve or unapprove a user |
 | `/approval <user>` | Check a user's approval status |
 | `/approved` | List approved users |
 | `/unapproveall` | Remove every approval. Group creator only |
@@ -114,11 +116,11 @@ Approved members skip antiflood, blacklists, locks and captcha. I keep the list.
 <details>
 <summary><b>Antiflood</b>: <code>/setflood</code> <code>/setfloodmode</code> …</summary>
 
-Flood control. I count the messages so that you do not have to. These are admin commands.
+Flood control. I count the messages so that you do not have to. Changing anything needs an admin, and I must be an admin too.
 
 | Command | What it does |
 | --- | --- |
-| `/flood` | Show the current antiflood settings |
+| `/flood` | Show the current antiflood settings (anyone) |
 | `/setflood <number/off/no>` | Limit (3 to 100): act on more than this many messages in a row within a minute, or more than twice as many within 20 seconds. `0`, `off` or `no` disables it |
 | `/setfloodmode <ban/kick/mute/tban/tmute> [time]` | Action for flooders; `tban` and `tmute` take a duration |
 | `/delflood` (`/clearflood`) `<yes/no/on/off>` | Also delete the flooded messages |
@@ -152,19 +154,20 @@ New members stay muted until they solve the challenge. Math and text need no set
 | `/captchatime <1-10>` | Timeout in minutes (default 2) |
 | `/captchaaction <kick/ban/mute>` | Action on failure or timeout (default kick) |
 | `/captchamaxattempts <1-10>` | Maximum attempts (default 3). I must be an admin |
-| `/captchapending` · `/captchaclear` | View or clear messages held from users with a pending captcha |
+| `/captchapending <user>` · `/captchaclear <user>` | View or clear the messages held from a user with a pending captcha (admins) |
 
 </details>
 
 <details>
-<summary><b>AI spam filter</b>: <code>/aispam</code></summary>
+<summary><b>AI spam filter</b>: <code>/aispam</code> <code>/spam</code></summary>
 
 The filter is opt-in per chat. These are the commands. The rest is under Features.
 
 | Command | What it does |
 | --- | --- |
 | `/aispam` | Show whether the filter is on and exactly what is sent to the model |
-| `/aispam <on/off>` | Turn the filter on or off for this chat (admins) |
+| `/aispam <on/off/practice>` | Turn the filter on or off for this chat, or try it out: `practice` deletes nothing and posts what it would have deleted to the log channel (admins) |
+| `/spam` | Reply to a message: delete it as spam and remember its text for 90 days, so that the same text is deleted at once, also when the filter is off. In `practice` the same text is only reported. The live creator or an admin who can restrict members |
 
 </details>
 
@@ -234,9 +237,9 @@ Notes. I remember so that the group does not have to. A message that starts with
 | `/get <name>` · `#name` | Get a note (anyone) |
 | `/save` (`/addnote`) `<name> <text>` | Save a note. Reply to a message to save it, media included. Needs the right to change group info |
 | `/clear` (`/rmnote`) `<name>` | Delete a note (same right) |
-| `/notes` (`/saved`) | List the notes |
+| `/notes` (`/saved`) | List the notes (anyone) |
 | `/clearall` | Delete every note in the chat. Group creator only, with a confirmation button |
-| `/privnote` (`/privatenotes`) | Send notes in a private chat through a button |
+| `/privnote` (`/privatenotes`) `<yes/no/on/off>` | Send notes in a private chat through a button (admins) |
 
 </details>
 
@@ -252,14 +255,12 @@ Filters. When a trigger appears, I answer. A chat holds at most 150 filters.
 | `/stop` (`/rmfilter`, `/removefilter`) `<trigger>` | Remove a filter (same right) |
 | `/stopall` | Remove every filter. Group creator only, with a confirmation |
 
-Add `{admin}` to a reply to make the filter fire only for admins.
-
 </details>
 
 <details>
 <summary><b>Greetings</b>: <code>/welcome</code> <code>/setwelcome</code> <code>/cleanservice</code> …</summary>
 
-Greetings. I welcome new members and say goodbye to the ones who leave. These are admin commands, and the settings menu offers the same changes.
+Greetings. I welcome new members and say goodbye to the ones who leave. These are admin commands, and the settings menu offers the same changes. All but `/welcome` and `/goodbye` need the right to change group info.
 
 | Command | What it does |
 | --- | --- |
@@ -332,43 +333,45 @@ I acknowledge a keyword with an emoji. Changing reactions needs the right to cha
 <details>
 <summary><b>Federations</b>: <code>/newfed</code> <code>/fban</code> …</summary>
 
-Federations share a ban list across groups. The roles below come from the shipped help text. A federation can subscribe to at most 5 others.
+Federations share a ban list across groups. A federation can subscribe to at most 5 others.
 
 | Who | Commands |
 | --- | --- |
-| Federation owner (private chat) | `/newfed <name>`, `/renamefed <name>`, `/delfed`, `/fedpromote`, `/feddemote`, `/fedreason on/off`, `/fednotif on/off`, `/subfed`, `/unsubfed`, `/fedsubs`, `/fbanlist [csv/json/minicsv]`, `/importfbans`, `/unsetfedlog` |
+| Federation owner (private chat) | `/newfed <name>`, `/delfed` |
+| Federation owner | `/renamefed <name>`, `/fedpromote`, `/feddemote`, `/fedreason on/off`, `/fednotif on/off`, `/subfed`, `/unsubfed`, `/fedsubs`, `/fbanlist [csv/json/minicsv]`, `/importfbans`, `/unsetfedlog` |
 | Federation owner (federation log) | `/setfedlog` typed in a group you administer makes it the federation log; for a channel, post `/setfedlog <fed_id>` in the channel and forward that post to the bot in private or to a group within an hour |
-| Group owner | `/joinfed <fed_id>`, `/leavefed`, `/quietfed on/off` |
-| Federation admins | `/fban`, `/unfban` (`/funban`), `/fedstat` (`/fbanstat`), `/feddemoteme` |
-| Anyone | `/fedinfo`, `/fedadmins`, `/chatfed`, `/myfeds` |
+| Group owner | `/joinfed <fed_id>`, `/leavefed` |
+| Group admins | `/quietfed on/off` |
+| Federation admins | `/fban`, `/unfban` (`/funban`), `/feddemoteme` |
+| Anyone | `/fedinfo`, `/fedadmins`, `/chatfed`, `/myfeds`, `/fedstat` (`/fbanstat`) |
 
 </details>
 
 <details>
 <summary><b>Connections</b>: <code>/connect</code> …</summary>
 
-Manage a group from a private chat. Connected admins edit the chat from there. Any member can view. Users who are banned or kicked cannot connect.
+Manage a group from a private chat. Connected admins edit the chat from there. Members can only view, and only while `/allowconnect` lets them. Users who are banned or kicked cannot connect.
 
 | Command | What it does |
 | --- | --- |
-| `/connect <chat id>` | Manage a group from a private chat |
+| `/connect <chat id>` | In a private chat, connect to that group. In a group, `/connect` gives a button that does it |
 | `/disconnect` · `/reconnect` | Leave the connected chat, or reconnect to the last one |
 | `/connection` | Show the current connection |
-| `/allowconnect <yes/no>` | Allow members to connect (admins) |
+| `/allowconnect <yes/no>` | Allow members to connect, yes by default (admins) |
 
 </details>
 
 <details>
 <summary><b>Log channels</b>: <code>/setlog</code> <code>/log</code> …</summary>
 
-Everything I do gets filed. Add me as an admin of a channel, send `/setlog` there, then forward that message to the group.
+Everything I do gets filed. Add me as an admin of a channel, send `/setlog` there, then forward that message to the group. These are admin commands.
 
 | Command | What it does |
 | --- | --- |
 | `/setlog` · `/unsetlog` | Set or remove the log channel |
 | `/logchannel` | Show the current log channel |
-| `/logcategories` | List the categories: settings, admin, user, automated, reports |
-| `/log <category>` · `/nolog <category>` | Turn a category on or off. Admins, in a group with a log channel set |
+| `/logcategories` | List the categories: settings, admin, user, automated, reports (anyone) |
+| `/log <category>` · `/nolog <category>` | Turn a category on or off, in a group with a log channel set |
 
 </details>
 
@@ -381,20 +384,33 @@ A report reaches the admins. Admins cannot trigger one.
 | --- | --- |
 | `/report [reason]` · `@admin` | Reply to a message to report it to the admins |
 | `/reports <on/off/yes/no>` | In a group, an admin turns reporting on or off. In a private chat it changes your own setting |
-| `/reports block` · `unblock` · `showblocklist` | Block users from reporting and list them |
+| `/reports ping <1-5>` | How many different people must report a message before I mention the admins (default 1). Admins |
+| `/reports block` · `unblock` · `showblocklist` | As a reply, stop a user from reporting or let them again; list the stopped ones. Admins |
+
+</details>
+
+<details>
+<summary><b>History</b>: <code>/history</code> <code>/why</code></summary>
+
+I keep moderation records for a year. A record never appears in the group.
+
+| Command | What it does |
+| --- | --- |
+| `/history <user>` | I send you, in private, every record about that user in this group. Any live creator or admin |
+| `/why` | In private: your own warnings, mutes, kicks and bans of the last 30 days, and your messages that I deleted by a rule or as spam. No admin is named. Anyone |
 
 </details>
 
 <details>
 <summary><b>Disabling</b>: <code>/disable</code> <code>/enable</code> …</summary>
 
-A disabled command stops working for non-admins only. These are admin commands.
+A disabled command stops working for non-admins only. Changing the list needs an admin.
 
 | Command | What it does |
 | --- | --- |
 | `/disable <command>` · `/enable <command>` | Disable or re-enable a command |
-| `/disableable` | List the commands that can be disabled |
-| `/disabled` | List the disabled commands |
+| `/disableable` | List the commands that can be disabled (anyone) |
+| `/disabled` | List the disabled commands (anyone) |
 | `/disabledel <yes/no/on/off>` | Delete disabled commands when non-admins use them |
 
 </details>
@@ -404,28 +420,31 @@ A disabled command stops working for non-admins only. These are admin commands.
 <details>
 <summary><b>Conversations</b>: <code>/ask</code> <code>/unrollshort</code> <code>/judge</code> …</summary>
 
-Silent until the server sets `ENABLE_CHAT=true` and the group's owner turns conversations on. The brief commands also need the owner's Message log switch, and each one answers only people the group's audience setting allows. None of them has any power over members.
+All of them need `ENABLE_CHAT=true` on the server and answer only people the group's audience setting allows. `/ask`, `/referendum`, `/inspect` and `/reboot` need the owner's Conversations switch; `/referendum` and `/inspect` also need an admin's own switch for each. The briefs and `/judge` need the owner's Message log switch. None of them has any power over members.
 
 | Command | What it does |
 | --- | --- |
 | `/ask <text>` · `/xeno <text>` | Ask me something. Disabling `/ask` silences `/xeno` too |
-| `/unrollshort [N\|me\|duration] [pm]` | A short brief of a stretch of the conversation, from the replied-to message or over the last N messages (5 to 200), your own messages (`me`) or a window such as `2h` (60 seconds to 7 days). `pm` sends it in private |
+| `/unrollshort [N\|me\|duration] [pm]` | A short brief of a stretch of the conversation, from the replied-to message or over the last N messages (5 to 200), everything since your own last message (`me`) or a window such as `2h` (60 seconds to 7 days). `pm` sends it in private |
 | `/unrolllong [N\|me\|duration] [pm]` | A detailed brief of the same stretch |
 | `/judge [group\|pm\|staff]` | Admins: reply to the first message of a quarrel for an AI opinion with a score for each person. With no word it goes where the owner chose in `/settings` |
 | `/referendum [topic]` | A native poll drafted from the topic, the replied-to message or the recent thread, open for 15 minutes. A tie gets a deadpan tie-breaker |
-| `/inspect` | Reply to a message, photo, sticker or GIF for a playful verdict |
+| `/inspect` | Reply to a message, photo, sticker, GIF or video for a playful verdict |
+| `/reboot` | Any live creator or admin, whatever the audience: I drop my own earlier replies in this topic, when I keep repeating myself |
 
 </details>
 
 <details>
-<summary><b>Memory</b>: <code>/memories</code> <code>/forgetme</code></summary>
+<summary><b>Memory</b>: <code>/remember</code> <code>/memories</code> <code>/forgetme</code> …</summary>
 
-Both work in every group, whatever the owner's switches say.
+`/remember` needs the owner's Conversations and Memory switches and answers only people the audience setting allows. The other three work in every group, whatever the switches say.
 
 | Command | What it does |
 | --- | --- |
+| `/remember <fact>` | Save one fact about yourself, up to 198 characters. Dates, times and years may stand in it; links, @names and phone numbers are refused. I keep up to 12 notes about a member |
 | `/memories` | In private, show the notes I keep about you in a group, and delete one or all |
-| `/forgetme` | Delete your notes, follow-ups, reminders, birthday and activity days in this group |
+| `/forgetme` | Delete what I keep about you in this group: notes, follow-ups, reminders, birthday, activity days, your lines in the message log, your side of our recent conversation and your recalled messages. The topic summaries are cleared too. The moderation history stays |
+| `/aiforget` | Reply to a message: remove it from the message log, the conversation, the topic summary and recall. The message itself stays in the group. Its author, or any live creator or admin |
 
 </details>
 
@@ -438,6 +457,7 @@ Both work in every group, whatever the owner's switches say.
 | `/birthday [date\|remove]` | Save, show or delete your own birthday in this group, for example `/birthday 14 March`. Only the month and the day are kept. It works once the admins turn Birthdays on |
 | `/setarchive` · `/unsetarchive` | Admins who can change group info: link or unlink the highlights archive. To link a channel or another supergroup, send `/setarchive` there and forward the post into the group, or run it inside a forum topic |
 | `/setritual` · `/unsetritual` | The same admins: bind the daily rituals and the weekly digest to the current forum topic, or free them |
+| `/quiet [time\|off]` | Any live creator or admin: I start nothing by myself for 12 hours, or for the time you give, from 1 minute to 7 days. `off` ends it. Questions to me and commands still work |
 
 </details>
 
@@ -474,7 +494,7 @@ Backups are rate limited per chat: `/export` once every 5 minutes, `/import` onc
 | `/import [modules…]` | Restore from a replied-to backup file. Group creator only, and I must be an admin |
 | `/reset [modules…]` | Reset settings to their defaults. Group creator only, and I must be an admin |
 | `/lang` | In a private chat, choose your own language. In a group, an admin sets the group's language |
-| `/timezone [IANA name]` | Show or set the group's timezone (for example `Europe/Kyiv`, `UTC`) |
+| `/timezone [zone]` | Show or set the group's timezone: `Europe/Kyiv`, `UTC`, `+2` or `default`. Any admin can look; changing it needs the right to change group info |
 | `/start` · `/help [module]` · `/about` · `/donate` | Navigation, help, bot info, donation info |
 
 </details>
@@ -487,6 +507,7 @@ Request denied for everyone else.
 | Command | What it does |
 | --- | --- |
 | `/stats` | Bot statistics. Bot owner or a dev |
+| `/exportspam` | In private: the texts that admins marked as spam or not spam, from groups that chose to help improve the filter, without the chat or the sender. Bot owner or a dev |
 | `/chatinfo` · `/chatlist` · `/leavechat` | Inspect chats, list active chats, leave a chat. Bot owner or a dev |
 | `/teamusers` | List the team. Bot owner or the team |
 | `/addsudo` · `/remsudo` · `/adddev` · `/remdev` | Manage the team. Bot owner only |
