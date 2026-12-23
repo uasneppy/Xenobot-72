@@ -781,7 +781,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   Ukrainian and Russian orders (`chatRememberOrders`), where only a question word right behind them does; "..., добре?" is cut from
   the fact (`TestChatPhraseOf`). Valid dates, times and years do not count toward the seven digits of a fact saved on purpose
   (`chatFactDigits`, `TestChatFactDigits`); the notes writer counts every digit. "Be quiet" takes times in words (`chatQuietSpan`);
-  "until morning" and "until tomorrow" end at the next 08:00 of the group's zone (`TestChatNextMorning`).
+  "until morning" and "until tomorrow" end at the next 08:00 of the group's zone (`TestChatNextMorning`). `/remember` answers only the owner's audience (`TestChatRememberAudience`); `/memories` and
+  `/forgetme` stay open to everyone.
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via
@@ -3202,7 +3203,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - AI authority (`chat_authority.go`, Phase 43) is two levels, both judged in Go from a live `getChatMember`
   (`chatLiveMemberRole`, `lockdownLiveMember`), never the cached admin list. Level 1, access (`chat_conversations.audience`):
   everyone, admins and approved members, admins only, or the owner only. `chatAudienceAllows` is the one gate of every AI door a
-  member can open (mention, reply, vocative, `/ask`, `/xeno`, the briefs and `/judge`, the `✍` PM brief, `/referendum` and
+  member can open (mention, reply, vocative, `/ask`, `/xeno`, `/remember`, the briefs and `/judge`, the `✍` PM brief, `/referendum` and
   `/inspect`, the `🤓` and `🫡` reaction commands, chime-ins, AI reactions and follow-up delivery). Everyone costs no call; any
   other setting fails closed on a lookup or approvals error; a Telegram service ID, a non-positive ID and a reaction by an
   anonymous actor (`chatReactionSenderAllowed`) are refused. Each door asks it after its cheap local filters. A refusal is

@@ -380,6 +380,58 @@ func TestChatRememberAddress(t *testing.T) {
 	})
 }
 
+// TestChatRememberAudience: a note is read only when the bot answers its member, so both doors are open to those the
+// owner lets talk to the bot and silent for everybody else. /memories and /forgetme stay open to all.
+func TestChatRememberAudience(t *testing.T) {
+	for _, tc := range []struct {
+		name, status string
+		audience     int
+		fails, saved bool
+	}{
+		{name: "a member where everyone may talk", status: gotgbot.ChatMemberStatusMember, audience: chatconv.AudienceEveryone, saved: true},
+		{name: "a member where admins may", status: gotgbot.ChatMemberStatusMember, audience: chatconv.AudienceAdminsOnly},
+		{name: "an admin where admins may", status: gotgbot.ChatMemberStatusAdministrator, audience: chatconv.AudienceAdminsOnly, saved: true},
+		{name: "an admin where the owner may", status: gotgbot.ChatMemberStatusAdministrator, audience: chatconv.AudienceOwnerOnly},
+		{name: "a role that cannot be read", status: gotgbot.ChatMemberStatusAdministrator, audience: chatconv.AudienceAdminsOnly, fails: true},
+	} {
+		for _, door := range []string{"command", "mention"} {
+			t.Run(tc.name+" by "+door, func(t *testing.T) {
+				env := newChatMemoryEnv(t)
+				if err := chatconv.SetAudience(context.Background(), env.chatID, tc.audience, 1); err != nil {
+					t.Fatal(err)
+				}
+				kate := env.member("Kate")
+				env.fake.setStatus(kate.Id, tc.status)
+				if tc.fails {
+					chatSwap(t, &chatLiveMemberRole, func(context.Context, *gotgbot.Bot, int64, int64) (chatMemberRole, error) {
+						return chatRoleNone, errors.New("timeout")
+					})
+				}
+				msg := env.mention(kate, "запам'ятай, що я веган")
+				if door == "command" {
+					msg = env.commandMessage(kate, "/remember я веган", nil)
+				}
+				env.deliver(msg)
+				if got := chatMemoryNotes(t, env.chatID, kate.Id); (len(got) == 1) != tc.saved {
+					t.Errorf("notes = %q, want saved = %v", got, tc.saved)
+				}
+				if got := env.sends(); (len(got) == 1) != tc.saved {
+					t.Errorf("answers = %q, want one only when it was saved", got)
+				}
+				if calls := env.provider.calls(); len(calls) != 0 {
+					t.Errorf("%d provider calls, want none", len(calls))
+				}
+				if !tc.saved {
+					env.deliver(env.commandMessage(kate, "/forgetme", nil))
+					if got := env.sends(); len(got) != 1 {
+						t.Errorf("/forgetme = %q, want an answer", got)
+					}
+				}
+			})
+		}
+	}
+}
+
 // TestChatRememberConversation: the next reply knows the exchange and the note.
 func TestChatRememberConversation(t *testing.T) {
 	env := newChatMemoryEnv(t)

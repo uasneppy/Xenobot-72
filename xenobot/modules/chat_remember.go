@@ -30,13 +30,22 @@ const chatNotePin = "📌 "
 // chatRememberAttempts is how often a save is tried when the notes change under it.
 const chatRememberAttempts = 3
 
-// rememberCommand answers /remember <fact>. Anonymous admins, channels and bots get nothing, as for /ask.
+// rememberCommand answers /remember <fact>. Anonymous admins, channels, bots and members the owner does not let talk
+// to the bot get nothing, as for /ask.
 func (moduleStruct) rememberCommand(c *helpers.CommandContext) error {
 	userID, ok := raidFloodSenderCounts(c.Bot, c.Ctx)
 	if !ok || c.User.IsBot {
 		return ext.EndGroups
 	}
-	key := chatRememberSave(c.Chat.Id, userID, c.Msg.Date, chatRememberFact(chatCommandArgument(chatMessageText(c.Msg))))
+	ctx, cancel := context.WithTimeout(context.Background(), chatWatchTimeout)
+	defer cancel()
+	key := "remember_failed"
+	if conv, err := chatSettingsLookup(ctx, c.Chat.Id); err == nil {
+		if conv.Enabled && !chatAudienceAllows(ctx, c.Bot, conv.Audience, c.Chat.Id, userID) {
+			return ext.EndGroups
+		}
+		key = chatRememberSave(c.Chat.Id, userID, c.Msg.Date, chatRememberFact(chatCommandArgument(chatMessageText(c.Msg))))
+	}
 	if _, err := c.Msg.Reply(c.Bot, chatRememberText(c.Chat.Id, key), nil); err != nil {
 		log.WithField("chat_id", c.Chat.Id).Debugf("[Chat] the /remember answer could not be sent: %s", chatSendErrClass(err))
 	}
