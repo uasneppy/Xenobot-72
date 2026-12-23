@@ -17,6 +17,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 )
 
@@ -347,11 +348,14 @@ func chatTakePassed(key chatBurstKey, job chatJob, now time.Time) []*gotgbot.Mes
 // chatReplyTargetsSomebodyElse reports whether the message replies to neither the bot nor its own sender.
 // A comment under a linked channel's post answers the post and no person.
 func chatReplyTargetsSomebodyElse(msg *gotgbot.Message, botID, userID int64) bool {
-	if !chatReplyTargetsOtherUser(msg, botID) || helpers.IsAutomaticForward(msg.ReplyToMessage) {
+	reply := extraction.ReplyTarget(msg)
+	switch {
+	case reply == nil, helpers.IsAutomaticForward(reply):
 		return false
+	case reply.From == nil:
+		return true
 	}
-	from := msg.ReplyToMessage.From
-	return from == nil || from.Id != userID || msg.ReplyToMessage.SenderChat != nil
+	return reply.From.Id != botID && (reply.From.Id != userID || reply.SenderChat != nil)
 }
 
 // chatTakeBurst removes a burst, if there is one: whoever removes it answers it or drops it, and gives its

@@ -233,6 +233,25 @@ func TestChatFlowActiveFloorLifecycle(t *testing.T) {
 		}
 	})
 
+	t.Run("a comment under a channel's post and a reply to oneself are no talk to somebody else", func(t *testing.T) {
+		env := newChatFlowEnv(t)
+		alice := env.member("Alice")
+		post := env.message(&gotgbot.User{Id: 777000, FirstName: "Telegram"}, "We open on Friday")
+		post.SenderChat, post.IsAutomaticForward = &gotgbot.Chat{Id: -1007, Type: "channel", Title: "News"}, true
+		first := env.mention(alice, "at what time?")
+		first.ReplyToMessage = post
+		env.deliver(first)
+		for i, target := range []*gotgbot.Message{post, first} {
+			env.mr.FastForward(chatCooldown)
+			next := env.message(alice, "and tomorrow?")
+			next.ReplyToMessage = target
+			env.deliver(next)
+			if n := len(env.provider.calls()); n != 2+i || !env.mr.Exists(presenceActiveFloorKey(env.chatID, 0)) {
+				t.Fatalf("comment %d: %d calls, floor open %v", i, n, env.mr.Exists(presenceActiveFloorKey(env.chatID, 0)))
+			}
+		}
+	})
+
 	t.Run("a human-to-human reply during an in-flight floor turn keeps the floor closed", func(t *testing.T) {
 		env := newChatFlowEnv(t)
 		alice, bob, carol := env.member("Alice"), env.member("Bob"), env.member("Carol")

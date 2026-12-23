@@ -208,13 +208,15 @@ func chatQuietFailed(chatID int64, err error) string {
 	return chatCannedText(chatID, "quiet_failed")
 }
 
-// chatQuietAsked answers an addressed "be quiet" of an administrator, judged live. From anybody else it is ordinary
-// talk; when the rights cannot be checked, the answer says so and nothing changes.
+// chatQuietAsked answers a "be quiet" of an administrator, judged live. From anybody else it is ordinary talk. When the
+// rights cannot be checked nothing changes: an addressed one is told so, and one nobody addressed to the bot gets no
+// answer, neither here nor from a model that would promise something.
 func chatQuietAsked(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, phrase chatPhrase) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), chatWatchTimeout)
 	defer cancel()
 	role, err := chatLiveMemberRole(ctx, b, msg.Chat.Id, userID)
 	switch {
+	case err != nil && phrase.inTalk:
 	case err != nil:
 		chatPhraseAnswer(b, msg, userID, chatCannedText(msg.Chat.Id, "lockdown_check_failed"))
 	case role != chatRoleAdmin && role != chatRoleOwner:

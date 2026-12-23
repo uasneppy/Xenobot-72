@@ -216,6 +216,7 @@ func TestQuietPhraseInFollowOnTalk(t *testing.T) {
 		member      bool  // the speaker is no administrator
 		thread      int64 // where it is said; the talk is open in topic 0
 		toSomebody  bool
+		underPost   bool // a comment under a linked channel's post
 		talkSetting bool // the admins switched follow-on talk off meanwhile
 		quiet       bool
 	}{
@@ -224,6 +225,7 @@ func TestQuietPhraseInFollowOnTalk(t *testing.T) {
 		{name: "a member", text: "помовч", member: true},
 		{name: "in another topic", text: "помовч", thread: 7},
 		{name: "to somebody else", text: "помовч", toSomebody: true},
+		{name: "under a channel's post", text: "помовч", underPost: true, quiet: true},
 		{name: "to somebody by name", text: "помовч, Денисе"},
 		{name: "follow-on talk switched off", text: "помовч", talkSetting: true},
 		{name: "remember", text: "запам'ятай, що я веган"},
@@ -255,6 +257,12 @@ func TestQuietPhraseInFollowOnTalk(t *testing.T) {
 			if tc.toSomebody {
 				msg.ReplyToMessage = &gotgbot.Message{MessageId: 5, Chat: msg.Chat, Text: "bla bla", From: env.member("Bob")}
 			}
+			if tc.underPost {
+				msg.ReplyToMessage = &gotgbot.Message{
+					MessageId: 5, Chat: msg.Chat, Text: "news", From: &gotgbot.User{Id: 777000, FirstName: "Telegram"},
+					SenderChat: &gotgbot.Chat{Id: -1007, Type: "channel", Title: "News"}, IsAutomaticForward: true,
+				}
+			}
 			asked := len(env.provider.calls())
 			env.deliver(msg)
 			if got := chatIsQuiet(env.chatID); got != tc.quiet {
@@ -268,6 +276,19 @@ func TestQuietPhraseInFollowOnTalk(t *testing.T) {
 			}
 		})
 	}
+	t.Run("rights that cannot be checked", func(t *testing.T) {
+		// Nobody spoke to the bot, so it neither answers nor lets a model promise something.
+		env := newChatFlowEnv(t)
+		env.provider.script(chatAnswerText(floor), chatAnswerText("Ні."))
+		env.deliver(env.mention(env.member("Alice"), "what is the reactor temp?"))
+		chatSwap(t, &chatLiveMemberRole, func(context.Context, *gotgbot.Bot, int64, int64) (chatMemberRole, error) {
+			return chatRoleNone, errors.New("timeout")
+		})
+		env.deliver(env.message(rebootAdmin(env), "помовч"))
+		if got := env.sends(); !slices.Equal(got, []string{floor}) || len(env.provider.calls()) != 1 || chatIsQuiet(env.chatID) {
+			t.Errorf("answers = %q, %d model calls, quiet = %v", got, len(env.provider.calls()), chatIsQuiet(env.chatID))
+		}
+	})
 	t.Run("before any talk", func(t *testing.T) {
 		env := newChatFlowEnv(t)
 		env.deliver(env.message(rebootAdmin(env), "помовч"))

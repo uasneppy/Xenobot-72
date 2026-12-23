@@ -191,7 +191,7 @@ func chatTryActiveFloor(b *gotgbot.Bot, ctx *ext.Context, userID int64) {
 	if chatIsStaleMessage(msg) || presenceIsStaffGroupMemo(ctx, chat.Id) {
 		return
 	}
-	sideReply := chatReplyTargetsOtherUser(msg, b.Id)
+	sideReply := chatReplyTargetsSomebodyElse(msg, b.Id, userID)
 	if !sideReply && !chatMessageHasContent(msg) {
 		return
 	}
@@ -244,11 +244,6 @@ func chatMessageThreadID(msg *gotgbot.Message) int64 {
 
 func chatIsStaleMessage(msg *gotgbot.Message) bool {
 	return msg.Date > 0 && raidNow().Sub(time.Unix(msg.Date, 0)) > chatStaleMessageAge
-}
-
-func chatReplyTargetsOtherUser(msg *gotgbot.Message, botID int64) bool {
-	reply := extraction.ReplyTarget(msg)
-	return reply != nil && (reply.From == nil || reply.From.Id != botID)
 }
 
 func chatMessageHasContent(msg *gotgbot.Message) bool {

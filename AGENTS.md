@@ -788,7 +788,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   counts every digit. "Be quiet" takes times in words (`chatQuietSpan`),
   with units as whole words only, because names begin like them ("be quiet, James" is for James); "until morning" and
   "until tomorrow" end at the next 08:00 of the group's zone (`TestChatNextMorning`). While follow-on talk is
-  open in a topic an administrator's "be quiet" needs no address there (`chatQuietInTalk`, `TestQuietPhraseInFollowOnTalk`);
+  open in a topic an administrator's "be quiet" needs no address there (`chatQuietInTalk`, `TestQuietPhraseInFollowOnTalk`), and one
+  whose speaker's rights cannot be read gets no answer there; what counts as a reply to somebody else is one question for the intake
+  and for follow-on talk (`chatReplyTargetsSomebodyElse`);
   "remember" always needs one. `/remember` answers only the owner's audience (`TestChatRememberAudience`); `/memories` and
   `/forgetme` stay open to everyone.
   A name the request numbers ("Bob #2") leaves `chatConverse` without its number (`chatRequest.NumberedNames`, `chatPlainNames`,
