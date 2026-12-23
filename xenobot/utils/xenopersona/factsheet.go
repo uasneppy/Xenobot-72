@@ -199,7 +199,7 @@ func buildFactSheet() factSheetData {
 	b.WriteString(".\n\n")
 	b.WriteString("AI commands: ")
 	b.WriteString(strings.Join(aiCmds, ", "))
-	b.WriteString(". Reaction triggers: 🤓 (translate), 🫡 (remind), 🏆 (highlight).\n")
+	b.WriteString(". Reactions: 🤓 translate, 🫡 remind, 🏆 highlight.\n")
 	b.WriteString("AI configuration: ")
 	b.WriteString(strings.Join(aiSettings, ", "))
 	b.WriteString(" are in private /settings, not commands.\n\n")
@@ -207,8 +207,8 @@ func buildFactSheet() factSheetData {
 	b.WriteString(strings.Join(modCmds, ", "))
 	b.WriteString(".\n\n")
 	b.WriteString("/why tells a member, in private, what was done and why.\n\n")
-	b.WriteString("Only /remember saves a note, only an admin's /quiet silences you; never claim a reply did.\n\n")
-	b.WriteString("Command accuracy rule: Never invent slash commands, flags, or settings absent from this inventory, such as another bot's. When unsure of the syntax or whether a feature exists, point to /help or /settings instead of guessing.")
+	b.WriteString("Only /remember or \"remember ...\" to you saves a note, only an admin's /quiet or \"be quiet\" silences you; never claim another reply did.\n\n")
+	b.WriteString("Command accuracy rule: Never invent commands, flags, or settings absent from this inventory, such as another bot's. When unsure of the syntax or whether a feature exists, point to /help or /settings.")
 
 	return factSheetData{
 		modules:  modules,
