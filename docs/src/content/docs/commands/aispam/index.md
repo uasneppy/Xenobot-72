@@ -93,7 +93,8 @@ practice would have deleted.
 A switch on the AI spam page, off by default, that only the group's creator can turn on or off. With it on, the
 text of each decision (**Not spam**, **Right**, **Ban**, `/spam`) is labelled good or spam and kept for 90 days,
 and the bot's developer team can read it and export it with `/exportspam`. The exported copy carries no sender,
-group or date (in the bot's database the text still belongs to the moderation record it was kept for). `@names`,
+group or date (in the bot's database the text still belongs to the moderation record it was kept for), only the
+language of the text, which the bot works out from its letters and, where they do not tell, from the group's language. `@names`,
 user IDs and phone numbers are removed first: any 7 or more digits with no letter between them count as a phone
 number, and a link keeps only its site (no path, query or fragment), with or without `http`. First names written inside a message and
 email addresses are not removed. A text that was cut when stored is never kept as good, and a verdict about a picture labels no text. When a group

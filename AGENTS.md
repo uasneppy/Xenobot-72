@@ -4695,22 +4695,17 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   update; only a Telegram error answer (4xx, 429 included) gives it back. `/spam` needs `requireLockdownAuthority(true)` and deletes through
   `aispamRemove`; with Help improve on it stores its text as evidence labelled `bad`. On media (no text, poll or rich
   message) it marks and keeps the caption only when `spamRemembers`: a link or an `@name` in it.
-- Filters (Phase 57). **Marked texts:** a text marked `bad` is deleted with the AI filter off, not configured, paused or in
-  practice (then only reported), from members and from channels posting as themselves, edits included: `markedTextTask` finds it
-  in `spammarks.BadFingerprints` (one cached read a message, key `spam_marks:<chat>` in `skipLocal`, dropped by every write of
-  the marks and by a reset of `blacklists`) and queues a `markOnly` check, whose worker reads the mark again, keeps no sender
-  history and counts nothing for the raid trigger. Anything unknown spares the message. Its record has the source `spammark`
-  and the actor `rule`, also with the filter on, so the AI spam page counts verdicts only (`TestMarkedText*`).
-  **`comments` lock:** only a sender Telegram says is not in the group loses the message (`commentFromOutside`; a channel is never
-  a member); a confirmed member is remembered 10 minutes (`xenobot:mod:member:{<chat>}:<user>`, else in process), so one who
-  leaves can comment that long (`TestCommentsLockMembership`).
-  **AI request:** a text goes through `jev.MessageText` (3,000 characters, else the first and last 1,500; the raid check too), and
-  `has_disguised_letters` (`lookalike`) is sent, and explained in the question, only when true (`TestAISpamMessageState`).
-  **Outages** (`aispam_outage.go`): a group hears once from the first pause to the next check that works, in the log channel
-  (automatic category) with one post when it is over, else in the group once in 24 h (never in practice). A refused key (401, 402,
-  403) pauses every group's text checks 5 minutes, on each replica, and sends `OWNER_ID` one message. Latches
-  `xenobot:aispam:outage:*`, in process without Redis; the raid text check only tells the owner (`TestAISpamOutage*`, `TestAISpamKeyRejected`).
-  **`/exportspam`** decides a text's language from its letters (`spamLanguage`), never from the stored verdict alone (`TestSpamLanguage`).
+- Filters (Phase 57). **Marked texts:** a text marked `bad` goes also with the AI filter off, not configured, paused or in practice
+  (then only reported), from members and channels, edits included. `markedTextTask` finds it in `spammarks.BadFingerprints`
+  (cached, `spam_marks:<chat>` in `skipLocal`; every write of a mark drops it) and queues a `markOnly` check. Anything unknown
+  spares it. The record's source is `spammark`, its actor `rule`, so the AI spam page counts verdicts only (`TestMarkedText*`).
+  **`comments` lock:** only a sender Telegram says is not in the group loses the message (`commentFromOutside`); a member is
+  remembered 10 minutes (`xenobot:mod:member:{<chat>}:<user>`) and can comment that long after leaving (`TestCommentsLockMembership`).
+  **AI request:** `jev.MessageText` keeps the first and last 1,500 characters of a text over 3,000; `has_disguised_letters` is sent
+  only when true (`TestAISpamMessageState`). **Outages** (`aispam_outage.go`, `xenobot:aispam:outage:*`): one notice from the first pause
+  to the next check that works, in the log channel (and one when it is over), else in the group once in 24 h, never in practice. A
+  refused key (401, 402, 403) pauses all text checks of the replica 5 minutes and sends `OWNER_ID` one message; the raid check tells
+  only the owner (`TestAISpamOutage*`, `TestAISpamKeyRejected`). **`/exportspam`** takes a text's language from its letters (`TestSpamLanguage`).
 - Practice mode and labelled text (Phase 53, `aispam_practice.go`, `aispam_labelled.go`, `aispam_export.go`): practice needs
   a log channel with the automatic category (command and page alike); `aispamModeNow` reads it as Off without one, so
   nothing is asked. A practice hit changes nothing in the group (no delete, notice, moderation marker, hold or lockdown Off
