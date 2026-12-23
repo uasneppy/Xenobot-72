@@ -1653,7 +1653,7 @@ aispam_help_msg: |
 
   × /aispam <code>&lt;on/off/practice&gt;</code> : Active ou désactive le filtre pour ce chat, ou le met à l'essai : <code>practice</code> ne supprime rien et publie dans le salon de journal ce qui aurait été supprimé, avec les boutons <b>Correct</b> et <b>Pas un spam</b>. Il faut un salon de journal avec la catégorie des actions automatiques activée.
 
-  × /spam : En réponse, supprime un message que le filtre a manqué ; filtre activé, le même texte est ensuite supprimé aussitôt. Pour les admins pouvant restreindre des membres. Pour une image ou un autre média, le texte n'est retenu que si la légende contient un lien ou un @nom.
+  × /spam : En réponse, supprime un message comme spam et retient son texte pendant 90 jours : le même texte est ensuite supprimé aussitôt, même si le filtre est désactivé ou non configuré. En practice, il est seulement signalé. Pour les admins pouvant restreindre des membres. Pour une image ou un autre média, le texte n'est retenu que si la légende contient un lien ou un @nom.
 
 
   Le filtre est désactivé dans tous les chats tant qu'un administrateur ne l'active pas, et nécessite que l'opérateur du bot ait configuré une clé d'API.
@@ -4467,6 +4467,7 @@ modlog_rule_warnlimit: "limite d'avertissements"
 modlog_rule_requirement: "exigences pour les membres"
 modlog_rule_captcha: "CAPTCHA"
 modlog_rule_aispam: "filtre anti-spam IA"
+modlog_rule_spammark: "texte marqué comme spam par un admin"
 modlog_would_delete: "<b>Aurait supprimé</b>"
 modlog_rule_newcomer: "limites des nouveaux"
 modlog_rule_repeat: "messages répétés"
@@ -4536,7 +4537,7 @@ spam_decided: "{name} a déjà tranché."
 spam_unavailable: "Ce n'est pas disponible."
 spam_wrote: "{name} a écrit :"
 spam_a_member: "un membre"
-spam_usage: "Répondez au message de spam avec /spam."
+spam_usage: "Répondez au message de spam avec /spam. Cela fonctionne sans le filtre IA : je supprime le message, puis le même texte aussitôt s'il est renvoyé."
 spam_delete_failed: "Impossible de supprimer ce message."
 spam_cannot_target: "Je ne peux pas agir sur les messages de cet expéditeur."
 spam_not_remembered: "Corrigé. Je ne peux pas retenir ce texte (trop court, pas affiché en entier ou plus conservé), le filtre peut donc le supprimer de nouveau."

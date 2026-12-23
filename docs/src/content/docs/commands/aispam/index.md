@@ -25,7 +25,7 @@ off in every chat until an admin turns it on.
 | `/aispam on` | Turn the filter on for this chat | ✅ |
 | `/aispam off` | Turn the filter off for this chat | ✅ |
 | `/aispam practice` | Judge messages but delete nothing (needs a log channel) | ✅ |
-| `/spam` | As a reply, delete a message the filter missed and remember its text | ✅ |
+| `/spam` | As a reply, delete a message as spam and remember its text; works without the AI filter | ✅ |
 | `/exportspam` | Developer team, private chat: the labelled texts of all groups as `.jsonl` | ❌ |
 
 `on`/`off` also accept `yes`/`no`. A bare `/aispam` reports status and lists the
@@ -64,8 +64,11 @@ Without a log channel, or when the post was left out by the 10-a-minute limit, t
 admin who can restrict members, checked at the press. The first press decides; the next admin is told who did.
 
 `/spam`, sent as a reply by an admin who can restrict members, deletes the message (or its whole album), records it
-and marks its text as spam: with the filter on, the same text is then deleted at once, without asking the model,
-also while checks are paused after provider failures. For a picture or other media the text is remembered only when
+and marks its text as spam. It works without the AI filter: the same text is then deleted at once, without asking the
+model, also when the filter is off, not set up or paused after provider failures. This holds for members and for channels
+that post as themselves, for new messages and for edits; admins, approved members and bots are spared. The record and
+the log post say the rule was "text an admin marked as spam", with the same **Not spam** button. In practice mode such a
+message is only reported. For a picture or other media the text is remembered only when
 the caption has a link or an `@name`; otherwise the message is only deleted and recorded.
 
 A mark is about **that text only** (at least 20 characters; upper and lower case, spacing and look-alike letters do
@@ -75,13 +78,13 @@ not count, links do). It never exempts or condemns a person, is kept 90 days, an
 
 `/aispam practice`, or **Mode** on the AI spam page, judges messages and pictures as **On** would and changes
 nothing in the group: no deletion, no notice, no strike against the member. Each message it would have deleted is posted
-to the log channel as **Would have deleted**, with **Right** (the same text is then deleted at once when the filter
-is on) and **Not spam**. Practice needs a log channel with the automatic actions category on; if that goes away,
+to the log channel as **Would have deleted**, with **Right** (the same text is then deleted at once when practice
+ends) and **Not spam**. Practice needs a log channel with the automatic actions category on; if that goes away,
 nothing is checked until it is back, and `/aispam` says so. Practice decisions are not in `/history`, `/why` or any
 punishment count. They count toward automatic raid protection only when its own check would have looked at the
 message, and they spend the provider budget as **On** does.
 
-The AI spam page also shows the last 7 days: messages deleted, deletions corrected with **Not spam**, and messages
+The AI spam page also shows the last 7 days: messages the filter deleted (not those of a text an admin marked), deletions corrected with **Not spam**, and messages
 practice would have deleted.
 
 ## Help Improve The Spam Filter

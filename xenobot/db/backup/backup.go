@@ -1274,7 +1274,7 @@ func clearBlacklists(tx *gorm.DB, chatID int64) ([]string, error) {
 	if err := modevidence.DeleteChatTx(tx, chatID); err != nil {
 		return nil, err
 	}
-	keys := []string{cacheKey("blacklist", chatID), cacheKey("filter_options", chatID)}
+	keys := []string{cacheKey("blacklist", chatID), cacheKey("filter_options", chatID), spammarks.CacheKey(chatID)}
 	return keys, replaceChatRows[models.BlacklistSettings](tx, chatID, nil)
 }
 

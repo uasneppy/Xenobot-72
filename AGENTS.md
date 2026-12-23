@@ -4678,13 +4678,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Corrections of the AI spam filter (Phase 53, `aispam_correct.go`): the text filter reads a group's mark
   (`spamMarkGet`) in the worker, only for a message it would send to the provider, and also while the breaker is paused
   (only a mark decides then); `good` keeps it with no call, `bad` deletes it like an AI deletion, an unreadable mark asks
-  the provider. `spamFingerprint` folds the raw text once and adds every link-like word unfolded; under 20 characters there
+  the provider. Where the filter is not on the marks still act (the Phase 57 filters bullet). `spamFingerprint` folds the raw text once and adds every link-like word unfolded; under 20 characters there
   is none. A mark is about a text, never a member.
   An admin never clears what they were not shown: `aispamEvidence` keeps the text and, in `links`, every judged word the
   text does not show; post and view show both (`spamBlock`). Anything cut, or wider than `spamBlockUnits`, keeps no
   fingerprint, and neither does a picture verdict (`pictureID`): it judged the picture, not the caption. A cut text is stored with `repost` `cut` and is never reposted (a cut link list alone may be), and only a
   text shown whole is. `modEntry.Evidence` is stored after the record for 7 days; the post carries `spam|v1`
-  buttons (`a`, `r` only). A press is checked in this order: parse, record read fresh (an AI `aispam` deletion, or for Ban
+  buttons (`a`, `r` only). A press is checked in this order: parse, record read fresh (an AI `aispam` or a `spammark` deletion, or for Ban
   alone a reaction rule's record), place
   (the group's current log channel, or the presser's private chat), live restrict right, `modrecords.Correct` (one
   winner), effect, then the buttons. A certain failure of the effect (a ban's 4xx other than 429, a mark that
@@ -4695,6 +4695,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   update; only a Telegram error answer (4xx, 429 included) gives it back. `/spam` needs `requireLockdownAuthority(true)` and deletes through
   `aispamRemove`; with Help improve on it stores its text as evidence labelled `bad`. On media (no text, poll or rich
   message) it marks and keeps the caption only when `spamRemembers`: a link or an `@name` in it.
+- Filters (Phase 57). **Marked texts:** a text marked `bad` is deleted with the AI filter off, not configured, paused or in
+  practice (then only reported), from members and from channels posting as themselves, edits included: `markedTextTask` finds it
+  in `spammarks.BadFingerprints` (one cached read a message, key `spam_marks:<chat>` in `skipLocal`, dropped by every write of
+  the marks and by a reset of `blacklists`) and queues a `markOnly` check, whose worker reads the mark again, keeps no sender
+  history and counts nothing for the raid trigger. Anything unknown spares the message. Its record has the source `spammark`
+  and the actor `rule`, also with the filter on, so the AI spam page counts verdicts only (`TestMarkedText*`).
 - Practice mode and labelled text (Phase 53, `aispam_practice.go`, `aispam_labelled.go`, `aispam_export.go`): practice needs
   a log channel with the automatic category (command and page alike); `aispamModeNow` reads it as Off without one, so
   nothing is asked. A practice hit changes nothing in the group (no delete, notice, moderation marker, hold or lockdown Off
@@ -4713,7 +4719,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   save. `/exportspam` (developer team, private chat) streams all labelled texts as `{"text","label","language"}` lines, no
   chat, record or date, cut at 45 MiB.
 - Corrections and reports storage (migration `20261223120000_add_corrections_and_reports.sql`, Phase 53; no foreign keys, all
-  read fresh): `chat_mod_evidence` (`modevidence`: a record's text, at most 1,000 characters, gone after `expires_at`; `Label`
+  read fresh but `spammarks.BadFingerprints`): `chat_mod_evidence` (`modevidence`: a record's text, at most 1,000 characters, gone after `expires_at`; `Label`
   keeps a marked one longer), `chat_spam_marks` (`spammarks`: `good` or `bad` per message fingerprint, 500 a chat, 90 days),
   `chat_reports` and `chat_report_votes` (`reportcards`: one open report per message by a partial unique index; kept 90 days
   from creation while open, from closing once closed). `modrecords.Correct` is a conditional update: the first admin wins. None is in a backup; a reset of `reports` deletes

@@ -14,6 +14,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
@@ -52,11 +53,11 @@ const (
 
 var spamActions = []string{spamNotSpam, spamBan, spamRight, spamRepost, spamView}
 
-// spamMarkGet reads a group's verdict on a fingerprint. A variable only so a test can fail or
-// count it.
+// The reads and the write of a group's marks. Variables only so a test can fail or count them.
 var (
-	spamMarkGet = spammarks.Get
-	spamMarkSet = spammarks.Set
+	spamMarkGet   = spammarks.Get
+	spamMarkSet   = spammarks.Set
+	spamBadPrints = spammarks.BadFingerprints
 )
 
 // aispamMark is the group's mark on a text the filter is about to ask the provider about, "" for
@@ -73,6 +74,78 @@ func aispamMark(ctx context.Context, chatID int64, fingerprint string) string {
 		return ""
 	}
 	return verdict
+}
+
+// markedTextTask is the check of a message where the AI filter is not on: in a group without it, with
+// no provider, and for a channel posting as itself. Only a text the group marked as spam has one, and
+// it goes the same way as a deletion of the filter. ok is false for everyone the filter spares and
+// for whatever cannot be read; a group in practice gets only the report.
+//
+// It costs a message one read of the group's cached marks. The worker reads the mark again before it
+// acts.
+func markedTextTask(b *gotgbot.Bot, ctx *ext.Context, text string, view moderationView) (task aispamTask, ok bool) {
+	chat, sender := ctx.EffectiveChat, ctx.EffectiveSender
+	if chat == nil || sender == nil || chat.Type != "group" && chat.Type != "supergroup" {
+		return task, false
+	}
+	channel := sender.IsAnonymousChannel()
+	if _, counts := raidFloodSenderCounts(b, ctx); !channel && (!counts || sender.IsBot()) {
+		return task, false
+	}
+	fingerprint := spamFingerprint(view)
+	if fingerprint == "" || !spamIsMarked(chat.Id, fingerprint) || aispamIsOwnCommand(b.Username, ctx.EffectiveMessage) ||
+		markExempt(b, chat.Id, sender.Id(), channel) || newcomerWillRemove(b, ctx) {
+		return task, false
+	}
+	practice, act := markedTextMode(chat.Id)
+	if !act {
+		return task, false
+	}
+	user := *ctx.EffectiveUser
+	if channel {
+		user = eventSenderTarget(sender)
+	}
+	task = aispamTaskOf(b, ctx, user, text, view, fingerprint)
+	task.markOnly, task.noCall, task.isChat, task.practice = true, true, channel, practice
+	return task, true
+}
+
+// spamIsMarked reports whether the group's cached marks hold the text as spam; a read that fails is no.
+func spamIsMarked(chatID int64, fingerprint string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), modRecordTimeout)
+	defer cancel()
+	marked, err := spamBadPrints(ctx, chatID)
+	if err != nil {
+		log.Warnf("[AISpam] the marks of chat %d could not be read: %s", chatID, escalationErrClass(err))
+		return false
+	}
+	return slices.Contains(marked, fingerprint)
+}
+
+// markExempt reports a sender whose marked text stays: approved, an administrator, or either of the
+// two that could not be read. A channel is never an administrator.
+func markExempt(b *gotgbot.Bot, chatID, senderID int64, channel bool) bool {
+	if !channel {
+		return memberDeletionExempt(b, chatID, senderID)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), deletionRecordTimeout)
+	defer cancel()
+	approved, err := memberDeletionApprovedLookup(ctx, chatID, senderID)
+	return err != nil || approved
+}
+
+// markedTextMode reports whether a marked text is acted on in the group, and whether only as a
+// practice. Settings that cannot be read, and a practice with nowhere to post, do nothing.
+func markedTextMode(chatID int64) (practice, act bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), raidSettingsTimeout)
+	defer cancel()
+	settings, err := aispamSettingsRead(ctx, chatID)
+	if err != nil {
+		log.Warnf("[AISpam] settings of chat %d could not be read: %s", chatID, escalationErrClass(err))
+		return false, false
+	}
+	practice = settings.Mode() == aispam.ModePractice
+	return practice, !practice || aispamPracticeLog(ctx, chatID)
 }
 
 // spamBlock is what an admin is shown of a deleted message: the text, then the link targets it
@@ -158,17 +231,20 @@ func spamDecode(data string) (what string, recordID int64, ok bool) {
 	return decoded.Fields["a"], recordID, true
 }
 
-// spamPostButtons are the buttons under the log post of an AI verdict: Not spam and Ban, or in
-// practice Right and Not spam.
-func spamPostButtons(tr *i18n.Translator, recordID int64, practice bool) *gotgbot.InlineKeyboardMarkup {
+// spamPostButtons are the buttons under the log post of a deletion: Not spam and Ban, or in practice
+// Right and Not spam. A channel gets no Ban, which spamProtected refuses.
+func spamPostButtons(tr *i18n.Translator, recordID int64, practice, channel bool) *gotgbot.InlineKeyboardMarkup {
 	row := []gotgbot.InlineKeyboardButton{
 		{Text: settingsText(tr, "spam_btn_not_spam"), CallbackData: spamData(spamNotSpam, recordID)},
 		{Text: settingsText(tr, "spam_btn_ban"), CallbackData: spamData(spamBan, recordID)},
 	}
-	if practice {
+	switch {
+	case practice:
 		row = []gotgbot.InlineKeyboardButton{
 			{Text: settingsText(tr, "spam_btn_right"), CallbackData: spamData(spamRight, recordID)}, row[0],
 		}
+	case channel:
+		row = row[:1]
 	}
 	return &gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{row}}
 }
@@ -180,15 +256,16 @@ func spamBanOnly(tr *i18n.Translator, recordID int64) *gotgbot.InlineKeyboardMar
 	}}}
 }
 
-// spamCorrectable reports whether a record is an AI deletion nobody decided on yet.
+// spamCorrectable reports whether a record is a deletion of the filter nobody decided on yet.
 func spamCorrectable(r modrecords.Record) bool {
 	return spamJudged(r) && r.CorrectedAt == nil
 }
 
-// spamJudged reports whether a record is a verdict of the AI spam filter, the only kind the buttons
-// act on.
+// spamJudged reports whether a record is a verdict of the AI spam filter or of an admin's mark, the
+// kinds that have a text and that the buttons act on. A deletion by /spam itself is not one.
 func spamJudged(r modrecords.Record) bool {
-	return r.Source == modrecords.SourceAISpam && r.Action == modrecords.ActionDelete && r.ActorKind == modrecords.ActorAI
+	return r.Action == modrecords.ActionDelete &&
+		(r.Source == modrecords.SourceAISpam && r.ActorKind == modrecords.ActorAI || r.Source == modrecords.SourceSpamMark)
 }
 
 // correctionPress is one press of a spam| button.
@@ -365,7 +442,9 @@ func spamShowEvidence(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Re
 
 	_, name, _ := extraction.GetUserInfo(rec.TargetID)
 	user := "<code>" + strconv.FormatInt(rec.TargetID, 10) + "</code>"
-	if name = plainName(name); name != "" {
+	if name = plainName(name); name != "" && rec.TargetIsChat {
+		user = html.EscapeString(name) + " (" + user + ")"
+	} else if name != "" {
 		user = formatting.MentionHtml(rec.TargetID, name) + " (" + user + ")"
 	}
 	text := settingsText(press.tr, "history_title", i18n.TranslationParams{"group": html.EscapeString(plainName(memoriesTitle(press.ctx, rec.ChatID)))}) +

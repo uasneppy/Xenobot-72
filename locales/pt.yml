@@ -1774,7 +1774,7 @@ aispam_help_msg: |
 
   × /aispam <code>&lt;on/off/practice&gt;</code>: Ativa ou desativa o filtro neste chat, ou o testa: <code>practice</code> não apaga nada e publica no canal de log o que teria apagado, com os botões <b>Certo</b> e <b>Não é spam</b>. É preciso um canal de log com a categoria de ações automáticas ligada.
 
-  × /spam: Como resposta, apaga uma mensagem que o filtro deixou passar; com o filtro ligado, o mesmo texto passa a ser apagado na hora. Para admins que podem restringir membros. Em uma imagem ou outra mídia, o texto só é lembrado se a legenda tiver um link ou um @nome.
+  × /spam: Como resposta, apaga uma mensagem como spam e lembra o texto por 90 dias: o mesmo texto passa a ser apagado na hora, mesmo com o filtro desligado ou não configurado. Em practice, ele só é informado. Para admins que podem restringir membros. Em uma imagem ou outra mídia, o texto só é lembrado se a legenda tiver um link ou um @nome.
 
 
   O filtro fica desativado em todos os chats até um administrador ativá-lo, e exige que o operador do bot tenha configurado uma chave de API.
@@ -4498,6 +4498,7 @@ modlog_rule_warnlimit: "limite de advertências"
 modlog_rule_requirement: "requisitos de membros"
 modlog_rule_captcha: "CAPTCHA"
 modlog_rule_aispam: "filtro de spam com IA"
+modlog_rule_spammark: "texto que um administrador marcou como spam"
 modlog_would_delete: "<b>Teria apagado</b>"
 modlog_rule_newcomer: "limites para novatos"
 modlog_rule_repeat: "mensagens repetidas"
@@ -4567,7 +4568,7 @@ spam_decided: "{name} já decidiu isto."
 spam_unavailable: "Isto não está disponível."
 spam_wrote: "{name} escreveu:"
 spam_a_member: "um membro"
-spam_usage: "Responda à mensagem de spam com /spam."
+spam_usage: "Responda à mensagem de spam com /spam. Funciona sem o filtro de IA: apago a mensagem e, se o mesmo texto for enviado de novo, apago na hora."
 spam_delete_failed: "Não consegui apagar essa mensagem."
 spam_cannot_target: "Não posso agir sobre mensagens desse remetente."
 spam_not_remembered: "Corrigido. Não consigo memorizar este texto (curto demais, não mostrado por inteiro ou já não guardado), então o filtro pode apagá-lo de novo."

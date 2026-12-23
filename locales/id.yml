@@ -1801,7 +1801,7 @@ aispam_help_msg: |
 
   × /aispam <code>&lt;on/off/practice&gt;</code>: Mengaktifkan atau menonaktifkan filter untuk chat ini, atau mencobanya: <code>practice</code> tidak menghapus apa pun dan mengirim ke saluran log apa yang seharusnya dihapus, dengan tombol <b>Benar</b> dan <b>Bukan spam</b>. Perlu saluran log dengan kategori tindakan otomatis yang aktif.
 
-  × /spam: Sebagai balasan, menghapus pesan yang lolos dari filter; bila filter aktif, teks yang sama berikutnya langsung dihapus. Untuk admin yang bisa membatasi anggota. Untuk gambar atau media lain, teks hanya diingat bila keterangannya berisi tautan atau @nama.
+  × /spam: Sebagai balasan, menghapus pesan sebagai spam dan mengingat teksnya selama 90 hari: teks yang sama berikutnya langsung dihapus, juga saat filter mati atau belum disiapkan. Dalam practice, teks itu hanya dilaporkan. Untuk admin yang bisa membatasi anggota. Untuk gambar atau media lain, teks hanya diingat bila keterangannya berisi tautan atau @nama.
 
 
   Filter nonaktif di semua chat sampai seorang admin mengaktifkannya, dan memerlukan kunci API yang sudah dikonfigurasi oleh operator bot.
@@ -4523,6 +4523,7 @@ modlog_rule_warnlimit: "batas peringatan"
 modlog_rule_requirement: "syarat anggota"
 modlog_rule_captcha: "CAPTCHA"
 modlog_rule_aispam: "filter spam AI"
+modlog_rule_spammark: "teks yang ditandai admin sebagai spam"
 modlog_would_delete: "<b>Akan dihapus</b>"
 modlog_rule_newcomer: "batas anggota baru"
 modlog_rule_repeat: "pesan berulang"
@@ -4592,7 +4593,7 @@ spam_decided: "{name} sudah memutuskan ini."
 spam_unavailable: "Ini tidak tersedia."
 spam_wrote: "{name} menulis:"
 spam_a_member: "seorang anggota"
-spam_usage: "Balas pesan spam dengan /spam."
+spam_usage: "Balas pesan spam dengan /spam. Ini berfungsi tanpa filter AI: saya menghapus pesan itu, dan teks yang sama langsung saya hapus bila dikirim lagi."
 spam_delete_failed: "Saya tidak bisa menghapus pesan itu."
 spam_cannot_target: "Saya tidak bisa menindak pesan dari pengirim itu."
 spam_not_remembered: "Sudah dikoreksi. Teks ini tidak bisa saya ingat (terlalu pendek, tidak ditampilkan utuh, atau sudah tidak disimpan), jadi filter bisa menghapusnya lagi."
