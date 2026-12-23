@@ -1836,7 +1836,7 @@ aispam_status_key_missing: "⚠️ Tidak tersedia: operator bot belum mengonfigu
 aispam_status_globally_disabled: "⚠️ Tidak tersedia: operator bot telah menonaktifkan filter spam AI secara global, jadi tidak ada pesan yang diperiksa."
 aispam_only_risky_notice: "<b>AI hanya bila berisiko</b> aktif: anggota baru diperiksa, dan yang lain hanya bila pesannya berisi tautan, terusan, cerita, kutipan dari obrolan lain, kontak, atau huruf yang mirip huruf lain."
 aispam_pictures_notice: "Gambar baru atau yang diedit dari anggota yang bergabung dalam 24 jam terakhir, atau yang masih baru menurut pengaturan di halaman Anggota baru (hingga 30 hari), juga dikirim ke penyedia AI gambar, tanpa nama atau keterangan."
-aispam_doubt_notice: "Bila saya ragu pada pesan anggota baru, atau pesan dengan tautan, terusan, kontak, atau huruf yang mirip, saya membiarkannya di grup dan bertanya di saluran log: <b>Spam</b> atau <b>Wajar</b>, paling banyak 10 sehari. Teks pesan ini juga disimpan 7 hari."
+aispam_doubt_notice: "Bila saya ragu pada pesan anggota baru, atau pesan dengan tautan, terusan, cerita, kutipan dari obrolan lain, kontak, atau huruf yang mirip huruf lain, saya membiarkannya di grup dan bertanya di kanal log: <b>Spam</b> atau <b>Wajar</b>, paling banyak 10 sehari. Teks pesan ini juga disimpan 7 hari."
 aispam_data_notice: |
   <b>Yang dikirim untuk setiap pesan yang diperiksa:</b>
   • Judul, deskripsi, aturan, dan bahasa chat

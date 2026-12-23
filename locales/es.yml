@@ -1824,7 +1824,7 @@ aispam_status_key_missing: "⚠️ No disponible: el operador del bot no ha conf
 aispam_status_globally_disabled: "⚠️ No disponible: el operador del bot ha desactivado el filtro de spam con IA globalmente, así que no se está revisando ningún mensaje."
 aispam_only_risky_notice: "<b>IA solo ante riesgo</b> está activado: se revisa a los recién llegados y, de los demás, solo los mensajes con un enlace, un reenvío, una historia, una cita de otro chat, un contacto o letras que imitan a otras."
 aispam_pictures_notice: "Las imágenes nuevas o editadas de miembros que entraron en las últimas 24 horas, o que siguen siendo nuevos según un ajuste de la página Recién llegados (hasta 30 días), también se envían al proveedor de IA de imágenes, sin nombres ni pie de foto."
-aispam_doubt_notice: "Cuando dudo de un mensaje de un miembro nuevo, o de uno con un enlace, un reenvío, un contacto o letras parecidas, lo dejo en el grupo y pregunto en el canal de registro: <b>Spam</b> o <b>Está bien</b>, hasta 10 al día. El texto de estos mensajes también se guarda 7 días."
+aispam_doubt_notice: "Cuando dudo de un mensaje de un miembro nuevo, o de uno con un enlace, un reenvío, una historia, una cita de otro chat, un contacto o letras que imitan a otras, lo dejo en el grupo y pregunto en el canal de registro: <b>Spam</b> o <b>Está bien</b>, hasta 10 al día. El texto de estos mensajes también se guarda 7 días."
 aispam_data_notice: |
   <b>Qué se envía por cada mensaje revisado:</b>
   • El título, la descripción, las reglas y el idioma del chat

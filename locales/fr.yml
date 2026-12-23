@@ -1688,7 +1688,7 @@ aispam_status_key_missing: "⚠️ Indisponible : l'opérateur du bot n'a pas co
 aispam_status_globally_disabled: "⚠️ Indisponible : l'opérateur du bot a désactivé le filtre anti-spam par IA globalement, aucun message n'est donc analysé."
 aispam_only_risky_notice: "<b>IA seulement si risque</b> est activé : les nouveaux sont vérifiés, et les autres seulement pour un message avec un lien, un transfert, une story, une citation d'un autre chat, un contact ou des lettres imitées."
 aispam_pictures_notice: "Les images nouvelles ou modifiées des membres arrivés depuis moins de 24 heures, ou encore nouveaux selon un réglage de la page Nouveaux venus (jusqu'à 30 jours), sont aussi envoyées au fournisseur d'IA d'images, sans noms ni légende."
-aispam_doubt_notice: "Quand j'ai un doute sur le message d'un nouveau membre, ou sur un message avec un lien, un transfert, un contact ou des lettres trompeuses, je le laisse dans le groupe et je demande dans le canal des journaux : <b>Spam</b> ou <b>Normal</b>, 10 fois par jour au plus. Le texte de ces messages est aussi conservé 7 jours."
+aispam_doubt_notice: "Quand j'ai un doute sur le message d'un nouveau membre, ou sur un message avec un lien, un transfert, une story, une citation d'un autre chat, un contact ou des lettres imitées, je le laisse dans le groupe et je demande dans le canal de journal : <b>Spam</b> ou <b>Normal</b>, 10 fois par jour au plus. Le texte de ces messages est aussi conservé 7 jours."
 aispam_data_notice: |
   <b>Ce qui est envoyé pour chaque message analysé :</b>
   • Le titre, la description, les règles et la langue du chat
