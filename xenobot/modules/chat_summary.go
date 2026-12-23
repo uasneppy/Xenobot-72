@@ -286,15 +286,7 @@ func chatSummaryTurns(entries []chatLogEntry) ([]chatLogEntry, []chatprompt.Turn
 	total := 0
 	for i := len(entries) - 1; i >= 0; i-- {
 		entry := entries[i]
-		var text string
-		switch {
-		case entry.Media != "" && entry.Text != "":
-			text = entry.Media + " " + entry.Text
-		case entry.Text != "":
-			text = entry.Text
-		default:
-			text = entry.Media
-		}
+		text := entry.shownText()
 		if text == "" {
 			continue
 		}

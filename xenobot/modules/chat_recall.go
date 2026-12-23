@@ -168,15 +168,9 @@ func chatRecallSwitchesOn(ctx context.Context, chatID int64,
 }
 
 // chatRecallLine renders one log entry as its chunk line, like the summary lane renders a
-// turn: the media tag with the text, under the sender's first name.
+// turn: what the entry shows, under the sender's first name.
 func chatRecallLine(entry chatLogEntry) string {
-	text := entry.Text
-	switch {
-	case entry.Media != "" && text != "":
-		text = entry.Media + " " + text
-	case text == "":
-		text = entry.Media
-	}
+	text := entry.shownText()
 	if entry.Name != "" && text != "" {
 		return entry.Name + ": " + text
 	}
@@ -443,7 +437,7 @@ func chatEmbedReserve(client *redis.Client, chatID int64) bool {
 }
 
 func chatEmbedCall(ctx, root context.Context, chatID, threadID int64, text string) (models.Vector, bool) {
-	vec, err := chatEmbedText(ctx, chatID, text)
+	vec, err := chatEmbedText(ctx, chatID, chatWithoutForwardedMark(text))
 	if err != nil {
 		if root.Err() != nil || ctx.Err() != nil {
 			showsUpCount(&chatEmbedShedCount, "embed", "shed")

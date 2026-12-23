@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -529,7 +528,7 @@ func (r *followupRun) room() []chatprompt.RoomLine {
 	}
 	lines := make([]chatprompt.RoomLine, 0, len(kept))
 	for _, entry := range kept {
-		text := strings.TrimSpace(entry.Media + " " + entry.Text)
+		text := entry.shownText()
 		if entry.MessageID == r.row.MessageID || text == "" || lexguard.CheckAny(entry.Name, text).Blocked {
 			continue
 		}

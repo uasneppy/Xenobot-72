@@ -58,6 +58,11 @@ const chatBurstJoiner = " / "
 // chatForwardedMark stands before a text the member forwarded, so it is not read as their own words.
 const chatForwardedMark = "[forwarded, somebody else's words]"
 
+// chatWithoutForwardedMark is a text as it is searched: the mark is for the reader and says nothing itself.
+func chatWithoutForwardedMark(text string) string {
+	return strings.ReplaceAll(text, chatForwardedMark+" ", "")
+}
+
 // chatTopic is a forum topic, or a chat outside its topics.
 type chatTopic struct{ chatID, threadID int64 }
 

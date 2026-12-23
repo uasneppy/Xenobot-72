@@ -170,7 +170,7 @@ func chatRecallForReply(ctx context.Context, chatID int64, words string, query [
 	embeddings := make([]models.Vector, len(rows))
 	for i, c := range rows {
 		// The speaker labels stay: a question about what somebody said finds their lines.
-		docs[i], embeddings[i] = c.Text, c.Embedding
+		docs[i], embeddings[i] = chatWithoutForwardedMark(c.Text), c.Embedding
 	}
 	picked := chatMergeRanked(words, docs, embeddings, query, chatRecallMaxHits)
 	sort.SliceStable(picked, func(i, j int) bool { return rows[picked[i]].FirstMsgID < rows[picked[j]].FirstMsgID })
@@ -238,7 +238,7 @@ func chatRecallSearchText(job *chatJob) string {
 	if !job.hasText {
 		return job.quoteSearch
 	}
-	return strings.TrimSpace(strings.ReplaceAll(job.turn.Text, chatForwardedMark+" ", "") + " " + job.quoteSearch)
+	return strings.TrimSpace(chatWithoutForwardedMark(job.turn.Text) + " " + job.quoteSearch)
 }
 
 // chatRecallQueryWords is the search text as searched by words: without the bot's own names, which

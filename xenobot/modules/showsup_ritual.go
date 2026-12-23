@@ -792,6 +792,9 @@ func showsUpDigestFormatEntry(entry chatLogEntry) string {
 	if text == "" {
 		return ""
 	}
+	if entry.Forwarded {
+		text = chatForwardedMark + " " + text
+	}
 	return name + ": " + text
 }
 
