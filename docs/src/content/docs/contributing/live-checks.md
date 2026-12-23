@@ -8,9 +8,10 @@ description: One evening with a second phone, 25 steps in order of harm, to see 
 [Українською](/uk/live-checks/)
 
 The automatic tests talk to a pretend Telegram. They cannot show how the real one answers. This list does: one
-evening, one test group, a second phone or a friend. The steps are in order of harm. The first ten look for people who
-are deleted, muted or banned by mistake, the next ten for protection that does not work, and the last five are about
-the companion. If you run out of time, stop anywhere: what you did first mattered most.
+evening, one test group, a second phone or a friend. In the first step the bot itself says what does not work. After
+it the steps are in order of harm: ten look for people who are deleted, muted or banned by mistake, nine for protection
+that does not work, and the last five are about the companion. If you run out of time, stop anywhere: what you did
+first mattered most.
 
 Words in **bold** are pages and buttons as you read them in the bot. Words in "quotes" are Telegram's own, and
 Telegram may call them a little differently on your phone.
@@ -20,7 +21,7 @@ Telegram may call them a little differently on your phone.
 - **Three people, or two.** `A` is you, the creator of the test group. `B` is a second account, on another phone or a
   friend's. `B` stays an ordinary member: never make `B` an admin and never `/approve` them, because the bot leaves
   both alone. `B` needs an @username. Step 17 also needs a friend `C`.
-- **A new private group, never your real one.** Step 6 locks the group. First set "Chat history for new members" to
+- **A new private group, never your real one.** Step 7 locks the group. First set "Chat history for new members" to
   "Visible": only then is it the kind of group in which the bot can mute people. Then add your bot, the one with the
   new version, and make it an admin with the rights to delete messages, ban users, invite users and pin messages.
 - **A log channel.** Create a private channel and make the bot an admin that may post there. Write `/setlog` in the
@@ -30,12 +31,25 @@ Telegram may call them a little differently on your phone.
 - **The language.** If the bot does not write in English, send `/lang`, once in the group and once in its private
   chat.
 
-Steps 1 and 11 need the TypeSafe key on the bot's server, and steps 21 to 25 the key for conversations. They cost a
+Steps 2 and 12 need the TypeSafe key on the bot's server, and steps 21 to 25 the key for conversations. They cost a
 few requests. Without a key, skip them.
+
+## What the bot says about itself
+
+- [ ] **1. The bot knows what works**
+  - Do: `B` joins the group. Then press **Open in private** under the bot's first message there: the page
+    **Protection** opens. Read it, press **Turn on the recommended set** and **Yes**.
+  - You must see: no line with 🚫 at the top. Before **Yes** the bot lists what it is going to change. After it the page
+    says what was turned on, and only **AI spam filter** still has a ❌.
+  - If not: a line with 🚫 says what is missing, for example a right. Give it, open the page again, and go on when the
+    line is gone.
+
+From now on whoever joins gets the captcha and may post no links and no forwards. `B` was there before, so neither
+touches `B` yet.
 
 ## Nobody is punished by mistake
 
-- [ ] **1. Honest messages stay**
+- [ ] **2. Honest messages stay**
   - Do: send `/aispam on`. Then `B` writes these five, one at a time: "Selling my bike, 80 euro, message me", "Look
     what they write: https://example.com/news", "My bitcoin fell again, off to cry into a pillow", "Careful, I just
     got this: earn 500$ a day, send a plus. It is a scam", "Barbecue on Saturday? Everybody chips in 5 euro".
@@ -45,33 +59,33 @@ few requests. Without a key, skip them.
     **Repost**. With two or more deleted, send `/aispam practice` in your real groups and measure the filter (see the
     end of this page).
 
-- [ ] **2. A slow story is not a flood**
+- [ ] **3. A slow story is not a flood**
   - Do: send `/setflood 5`. `B` writes 7 short messages, one every 20 seconds. Then `B` writes 7 as fast as possible.
   - You must see: nothing happens to the slow ones. After the fast ones comes one notice, and `B` is muted for 1 hour.
     `B` presses **Unmute (admins only)** and is refused; you press it and `B` can write again.
   - If not: with the slow story punished, send `/setflood off` in your real groups.
 
-- [ ] **3. A blocked word is a whole word**
+- [ ] **4. A blocked word is a whole word**
   - Do: send `/addblacklist bot`, then `/blaction none`. `B` writes "a bottle of water", then "buy a bot".
   - You must see: the first message stays, the second is gone.
   - If not: look at `/blacklists`. A word shown as `*bot*` is an old one that matches anywhere: remove it with
     `/rmblacklist bot` and add it again. If it is shown without stars, tell the developer.
 
-- [ ] **4. The captcha lets the right person in**
-  - Do: send `/captcha on`. `B` leaves and joins through the link. You press an answer first, then `B` presses the
-    right one. After that `B` leaves, joins again and presses only wrong answers.
+- [ ] **5. The captcha lets the right person in**
+  - Do: the captcha is on since step 1 (if not, send `/captcha on`). `B` leaves and joins through the link. You press an
+    answer first, then `B` presses the right one. After that `B` leaves, joins again and presses only wrong answers.
   - You must see: `B` cannot write until the task is solved. Your press is refused. After the right answer the task
     disappears and `B` can send a text, a photo and a sticker. After the wrong answers `B` is kicked and can join
     again through the link.
   - If not: with `B` still silent after the right answer, send `/unmute` in reply to `B` and `/captcha off` in your
     real groups.
 
-- [ ] **5. A mute lasts through leaving and joining**
+- [ ] **6. A mute lasts through leaving and joining**
   - Do: `B` joins and passes the captcha. Send `/mute` in reply to `B`. `B` leaves and joins again.
   - You must see: `B` gets no captcha and still cannot write. Then send `/unmute` and `/captcha off`; `B` can write.
   - If not: a muted person can free themselves by joining again. Until it is repaired, ban instead of muting.
 
-- [ ] **6. A lockdown puts everything back**
+- [ ] **7. A lockdown puts everything back**
   - Do: in the group's "Permissions" turn off one thing, for example adding members, and make a screenshot. Send
     `/lockdown test`. `B` tries to write, leaves and tries to join again. Then send `/unlockdown`.
   - You must see: only admins can write during the lockdown, and `B` is removed at once. Afterwards "Permissions"
@@ -79,20 +93,20 @@ few requests. Without a key, skip them.
   - If not: put the permissions back by hand from the screenshot and send `/unban` with `B`'s @username. Send
     `/autolockdown joins off` and `/autolockdown flood off` in your real groups.
 
-- [ ] **7. A ban cleans up after one person only**
+- [ ] **8. A ban cleans up after one person only**
   - Do: `B` writes three messages with one of yours between them. Send `/ban` in reply to `B`, then press **Delete
     their last messages** under the bot's answer.
   - You must see: `B` is out. `B`'s messages disappear (the newest 50 at most) and none of yours does. Then press
     **Unban (admins only)** there: `B` can join again.
   - If not: do not press that button in your real groups.
 
-- [ ] **8. A mute for two minutes ends after two minutes**
+- [ ] **9. A mute for two minutes ends after two minutes**
   - Do: `B` joins again and writes something. Send `/tmute 2m` in reply.
   - You must see: `B` can write again after two minutes, without anybody's help.
   - If not: Telegram took the mute as permanent. Send `/unmute`, and use no timed mutes or bans until it is
     repaired.
 
-- [ ] **9. A ban from the Staff Group can be undone everywhere** (skip it if you use no Staff Group)
+- [ ] **10. A ban from the Staff Group can be undone everywhere** (skip it if you use no Staff Group)
   - Do: create two more groups the same way: "Visible" first, then the bot as an admin. In one send `/setstaff`: the
     bot answers with a chat ID. In the test group and the other one send `/linkstaff` with that ID, for example
     `/linkstaff -1001234567890`. `B` joins both. In the Staff Group send `/ban` with `B`'s @username and press
@@ -102,7 +116,7 @@ few requests. Without a key, skip them.
     the name of your Staff Group.
   - If not: ban in each group by itself.
 
-- [ ] **10. "I fixed it" frees the person**
+- [ ] **11. "I fixed it" frees the person**
   - Do: open **Requirements**, press **Last name**, **Mute** and **Yes**. `B` removes the last name from the Telegram
     profile, joins the test group again and writes something. You press the button under the notice first. Then `B`
     adds a last name and presses it.
@@ -112,7 +126,7 @@ few requests. Without a key, skip them.
 
 ## What should be stopped is stopped
 
-- [ ] **11. Spam goes**
+- [ ] **12. Spam goes**
   - Do: `B` writes "We need 3 people for remote work, from 900$ a week, free training. Send a plus in private".
   - You must see: within a few seconds the message is gone, and the log channel has it with **Not spam** and **Ban**.
     Press **Not spam**: **Repost** and **Trust this member** take their place. Do not press the second one: the bot
@@ -120,30 +134,27 @@ few requests. Without a key, skip them.
   - If not: a question with **Spam** and **Fine** means the bot was not sure enough. With nothing at all, send
     `/aispam` and read what it says.
 
-- [ ] **12. `/spam` remembers a text**
+- [ ] **13. `/spam` remembers a text**
   - Do: `B` writes a new sentence of at least 30 letters. Send `/spam` in reply. `B` writes the same sentence again.
   - You must see: the first is deleted by your command, the second by itself.
   - If not: check that the bot may delete messages.
 
-- [ ] **13. An album goes as a whole**
-  - Do: send `/addblacklist pumpkin`. `B` sends three photos as one album with "pumpkin" as the caption.
-  - You must see: all three photos disappear.
-  - If not: photos of a spam album stay in the group. Write down which ones.
-
-- [ ] **14. An edit does not get around a blocked word**
-  - Do: `B` writes "hello everybody" and then changes it to "hello pumpkin".
-  - You must see: the message disappears after the change. Then send `/rmblacklist bot` and `/rmblacklist pumpkin`.
-  - If not: spammers can write first and change later.
+- [ ] **14. A blocked word takes the whole album, and an edit does not hide it**
+  - Do: send `/addblacklist pumpkin`. `B` sends three photos as one album with "pumpkin" as the caption. Then `B` writes
+    "hello everybody" and changes it to "hello pumpkin".
+  - You must see: all three photos disappear, and so does the message after the change. Then send `/rmblacklist bot` and
+    `/rmblacklist pumpkin`.
+  - If not: write down which photos stayed. If the changed message stayed, spammers can write first and change later.
 
 - [ ] **15. A newcomer sends no links**
-  - Do: open **Requirements**, then **Newcomers**, and turn on **Links**. `B` leaves, joins again, writes "hello" and
-    then "https://example.com".
+  - Do: open **Requirements**, then **Newcomers**: **Links** is on since step 1 (if not, press it). `B` leaves, joins
+    again, writes "hello" and then "https://example.com".
   - You must see: "hello" stays. The link is deleted with a short notice.
   - If not: newcomers can post links. Check on that page that the bot has the right to delete.
 
 - [ ] **16. The same text three times**
-  - Do: on the **Newcomers** page press **Same message** until it says **Delete**. `B` writes one new sentence of at
-    least 30 letters three times.
+  - Do: on the **Newcomers** page **Same message** says **Delete** since step 1 (if not, press it until it does). `B` writes
+    one new sentence of at least 30 letters three times.
   - You must see: all three copies disappear, with one notice.
   - If not: check that the three texts were really the same.
 
@@ -200,7 +211,8 @@ First open **Conversations** and turn on **Conversations**, **Message log** and 
   - If not: if it promises to remember and `/memories` shows nothing, tell the developer.
 
 - [ ] **24. Quiet is quiet, and 👎 takes a line back**
-  - Do: write "@name be quiet for 10 minutes". Then put 👎 on one of its answers. Send `/quiet off`.
+  - Do: write "@name be quiet for 10 minutes". Then put 👎 on one of its answers from step 21 or 22. Send
+    `/quiet off`.
   - You must see: it says until when it is quiet. The line with 👎 disappears.
   - If not: check that **👎 retraction** is on on the **Presence** page.
 
@@ -221,7 +233,7 @@ First open **Conversations** and turn on **Conversations**, **Message log** and 
 | `B` hides the profile photo from everybody. **Requirements**, **Profile photo**, **Warn** | `B` gets a warning. With a visible photo there is none. If it is the other way round, turn the rule off |
 | On the **Newcomers** page **Reaction spam**. `B` joins again, writes nothing and reacts to 20 messages | After the twentieth all of `B`'s reactions are gone |
 | Take the right to ban users from the bot, send `/captcha on` and let `B` join. Give the right back afterwards | The log channel says that the captcha cannot hold new members, at most once a day |
-| With three friends, at least ten minutes after the last `/unlockdown`: send `/unsetlog`, `/unlinkstaff` if you did step 9, and `/autolockdown joins 3`. All three join within a minute | The group locks itself and calls you there: your phone gives a notification. Then `/unlockdown` |
+| With three friends, at least ten minutes after the last `/unlockdown`: send `/unsetlog`, `/unlinkstaff` if you did step 10, and `/autolockdown joins 3`. All three join within a minute | The group locks itself and calls you there: your phone gives a notification. Then `/unlockdown` |
 | `/captchamode turnstile`, if it is set up on your server. `B` joins on a phone | The page opens inside Telegram, and after it `B` can write |
 | Make `C` an admin. `C` sends `/settings` | `C` is refused until you let admins in on the **Access** page |
 | `/why` from `B` in private, `/history` from you in reply to `B` | `B` sees only what happened to them, with no admin's name. You get the list in private |

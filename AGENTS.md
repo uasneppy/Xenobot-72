@@ -7577,9 +7577,10 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `example.com` only, 20 spam and 20 good lines per language (`TestSpamSamples`). A changed question or bar comes with this output before and
   after. No test calls a provider (`TestSpam*`, `TestConvert*`).
 - What only real Telegram can prove is one list in two languages, `docs/src/content/docs/contributing/live-checks.md` and
-  `docs/src/content/docs/uk/live-checks.md`: 25 steps in order of harm (wrong deletions and punishments, then protection that does not
-  fire, then the companion). A change to what a step tells people to do or see edits both pages. Bold there is always a button or page
-  name of the locale file (`TestLiveChecksUseTheBotsWords`, `xenobot/i18n`).
+  `docs/src/content/docs/uk/live-checks.md`: 25 steps, the Protection page first and then in order of harm (wrong deletions and
+  punishments, then protection that does not fire, then the companion). A change to what a step tells people to do or see edits both
+  pages; steps 5, 15 and 16 rely on the recommended set step 1 turns on. Bold there is always a button or page name of the locale file
+  (`TestLiveChecksUseTheBotsWords`, `xenobot/i18n`).
 - Conversation reply language (Phase 38, `xenobot/utils/xenopersona/persona_uk.md`, `chatprompt.StaticFor`, `chat_language.go`, `chatreply/language.go`). The language is an
   instruction chosen by the group's stored language (`lang.GetGroupLanguage`), never a guess about the message. (1) `chatprompt.Dynamic` adds
   `ReplyLanguageLine` ("Reply language: reply in Ukrainian (Українська). ...") beside the old `Group language:` label, and `chatBuildRequest` and

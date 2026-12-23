@@ -79,7 +79,7 @@ Change the demo database and Redis passwords in [`docker-compose.yml`](docker-co
 make run
 ```
 
-Then add the bot to your group, make it an admin and send `/settings`. The [setup guide](docs/src/content/docs/self-hosting/setup-guide.md) covers the rest, including the web captcha.
+Then add the bot to your group and make it an admin. The button under its first message there opens the **Protection** page in a private chat: it shows what is on and what does not work, and turns on a recommended set when you say yes. Everything else is in `/settings`. The [setup guide](docs/src/content/docs/self-hosting/setup-guide.md) covers the rest, including the web captcha.
 
 ## Documentation
 
