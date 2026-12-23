@@ -244,6 +244,11 @@ while building. Each can be reversed on its own.
 - `/why` keeps a deletion an admin agreed with and leaves out one an admin called wrong.
 - In practice mode, **Spam** on a doubtful message really deletes it, because an admin pressed it.
 - The pause for a missing delete right is kept in memory, so each replica needs one refused deletion of its own.
+- **Not spam** and **Fine** also keep the **Same message** rule off that text for 90 days. If **Fine** should not do that,
+  it is a small change.
+- With `MESSAGE_DUMP` set, the bot's operator gets a copy of every text deleted on the AI's verdict, with the group and the
+  sender. The AI spam page and `/aispam` say so. The copy itself was there before.
+- A group that becomes a supergroup keeps its records, but they lose their message IDs: the new group numbers messages anew.
 
 ### Companion (59 and 60)
 
@@ -258,6 +263,9 @@ while building. Each can be reversed on its own.
   ordinary talk.
 - `/forgetme` also clears the person's lines in the recent conversation.
 - An edit made in the 2 seconds before an answer is not seen.
+- When Redis cannot say whether a waiting message was taken back, the bot does not answer it.
+- Forwarded posts no longer count toward how the group writes (**Voice matching**): they are not the members' own words.
+- In a channel's discussion group, open follow-on talk goes on for the whole group, not for one post.
 - The changed prompts have not been scored on a real model (decision P55-01 needs the owner's keys).
 
 ### Measuring (59)
