@@ -4903,7 +4903,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `TestAntifloodOneBurstOnePunishment`, `TestFloodBusyCounterIsBounded`). What the bot has to say about itself goes through
   `postBotAlarm` (`bot_alarm.go`: the log channel's automatic category, else the owner in private, else the group), or
   `postBotAlarmOnce`, once in 24 h per chat and kind (`xenobot:alarm:{<chat>}:<kind>`, silent without Redis): a lost admin role,
-  delete or restrict right (`adminCacheAutoUpdate`) and, once a day, a captcha mute refused for a missing right. A new automatic
+  delete or restrict right (`adminCacheAutoUpdate`; in a basic group the admin role alone) and, once a day, a captcha mute refused
+  for a missing right. Both are sent through `raidPostAsync`, so `StopRaidPosts` covers them. A new automatic
   feature that deletes or restricts needs a row in `botRightFeatures` (`TestBotRights*`, `TestBotRightFeatures`,
   `TestCaptchaWithoutTheRightRaisesAnAlarm`). An automatic lockdown and a raid the bot cannot stop are told in the group itself
   when nobody else would hear of them (`TestLockdownGroupAlert`, `TestLockdownGroupReminders`, `TestRaidCannotLockWarnsTheGroup`).

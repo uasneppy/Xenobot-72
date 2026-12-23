@@ -287,10 +287,14 @@ func botRightFeaturesOf(chatID int64, lost botRight) (names []string, used botRi
 	return names, used
 }
 
-// botRightsOf returns the rights a member record of the bot gives it.
-func botRightsOf(m gotgbot.MergedChatMember) botRight {
-	if m.Status != gotgbot.ChatMemberStatusAdministrator {
+// botRightsOf returns the rights a member record of the bot gives it. In a basic group an administrator
+// has no single rights and Telegram restricts nobody, so the role stands for the right to delete.
+func botRightsOf(chatType string, m gotgbot.MergedChatMember) botRight {
+	switch {
+	case m.Status != gotgbot.ChatMemberStatusAdministrator:
 		return 0
+	case chatType == gotgbot.ChatTypeGroup:
+		return botRightDelete
 	}
 	return botRightIf(m.CanDeleteMessages, botRightDelete) | botRightIf(m.CanRestrictMembers, botRightRestrict)
 }
@@ -303,11 +307,12 @@ func botRightsOf(m gotgbot.MergedChatMember) botRight {
 // addressed after it. A bot that left or was removed says nothing, and neither does any other update.
 func botRightsNews(b *gotgbot.Bot, u *gotgbot.ChatMemberUpdated) (post func()) {
 	nothing := func() {}
-	if u == nil || u.OldChatMember == nil || u.NewChatMember == nil || u.Chat.Type != "supergroup" {
+	if u == nil || u.OldChatMember == nil || u.NewChatMember == nil ||
+		(u.Chat.Type != gotgbot.ChatTypeSupergroup && u.Chat.Type != gotgbot.ChatTypeGroup) {
 		return nothing
 	}
 	now, chat := u.NewChatMember.MergeChatMember(), u.Chat
-	before, after := botRightsOf(u.OldChatMember.MergeChatMember()), botRightsOf(now)
+	before, after := botRightsOf(chat.Type, u.OldChatMember.MergeChatMember()), botRightsOf(chat.Type, now)
 	if before == after || now.Status == gotgbot.ChatMemberStatusLeft || now.Status == gotgbot.ChatMemberStatusKicked {
 		return nothing
 	}

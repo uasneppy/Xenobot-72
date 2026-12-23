@@ -210,6 +210,15 @@ func TestBotRightsLost(t *testing.T) {
 			"settings_page_captcha", "settings_page_antiflood", "settings_page_locks", "settings_page_newcomers"))
 	})
 
+	t.Run("admin lost in a basic group, where only deleting stops", func(t *testing.T) {
+		e := newAlarmEnv(t)
+		e.chat.Type = "group"
+		e.features()
+		e.change(alarmBotAdmin(e.bot, false, false), alarmBotMember(e.bot))
+		e.wantTexts(t, "owner", e.owner.Id,
+			e.header()+alarmText("bot_alarm_lost_admin", "settings_page_locks", "settings_page_newcomers"))
+	})
+
 	t.Run("an owner the bot cannot write to: the group", func(t *testing.T) {
 		e := newAlarmEnv(t)
 		e.features()
@@ -336,6 +345,9 @@ func TestBotRightFeatures(t *testing.T) {
 		{"nothing on", nil, "", none},
 		{"captcha", func(e *alarmEnv) error { return captcha.SetCaptchaEnabled(e.chat.Id, true) }, "settings_page_captcha", restrict},
 		{"antiflood", func(e *alarmEnv) error { return antiflood.SetFlood(e.chat.Id, 5) }, "settings_page_antiflood", restrict},
+		{"antiflood that deletes the flood", func(e *alarmEnv) error {
+			return errors.Join(antiflood.SetFlood(e.chat.Id, 5), antiflood.SetFloodMsgDel(e.chat.Id, true))
+		}, "settings_page_antiflood", del | restrict},
 		{"antiflood off", func(e *alarmEnv) error { return antiflood.SetFlood(e.chat.Id, 0) }, "", none},
 		{"blocked words, delete only", word("none", 0), "settings_page_blacklist", del},
 		{"blocked words, warn", word("warn", 0), "settings_page_blacklist", del},
@@ -345,9 +357,6 @@ func TestBotRightFeatures(t *testing.T) {
 		{"an unlocked lock", func(e *alarmEnv) error { return locks.UpdateLock(e.chat.Id, "url", false) }, "", none},
 		{"AI spam", func(e *alarmEnv) error { return aispam.SetMode(context.Background(), e.chat.Id, aispam.ModeOn) }, "settings_page_aispam", del},
 		{"AI spam practice", func(e *alarmEnv) error { return aispam.SetMode(context.Background(), e.chat.Id, aispam.ModePractice) }, "", none},
-		{"antiflood that deletes the flood", func(e *alarmEnv) error {
-			return errors.Join(antiflood.SetFlood(e.chat.Id, 5), antiflood.SetFloodMsgDel(e.chat.Id, true))
-		}, "settings_page_antiflood", del | restrict},
 		{"newcomer links", rule(func(s *newcomers.Settings) { s.NoLinks = true }), "settings_page_newcomers", del},
 		{"reaction spam", rule(func(s *newcomers.Settings) { s.ReactionGuard = true }), "settings_page_newcomers", del},
 		{"AI only when risky", rule(func(s *newcomers.Settings) { s.AIOnlyRisky = true }), "", none},
