@@ -15,6 +15,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 )
 
 // The review list of the AI spam page (Phase 58): the filter's newest decisions, practice, doubtful messages
@@ -27,7 +28,7 @@ const (
 	settingsActASReview = "ak"
 	settingsASReviewPer = 5
 	// settingsASReviewRunes is how much of a text the list shows: the most that fits a page of the worst case.
-	settingsASReviewRunes = 70
+	settingsASReviewRunes = 69
 )
 
 type aispamReviewEntry struct {
@@ -133,13 +134,17 @@ func renderSettingsAISpamReview(v settingsView, s aispamReview) settingsScreen {
 	var open []gotgbot.InlineKeyboardButton
 	for i, e := range s.Entries {
 		number := strconv.Itoa((s.Page-1)*settingsASReviewPer + i + 1)
-		name := cmp.Or(plainName(e.Name), strconv.FormatInt(e.Record.TargetID, 10))
+		name := html.EscapeString(cmp.Or(plainName(e.Name), strconv.FormatInt(e.Record.TargetID, 10)))
+		if !e.Record.TargetIsChat && plainName(e.Name) != "" {
+			name = formatting.MentionHtml(e.Record.TargetID, plainName(e.Name)) // so a name that is a link opens the person
+		}
 		text := settingsText(v.Tr, "spam_text_gone")
 		if start := strings.Join(strings.Fields(memberReqStripBidi(e.Text)), " "); start != "" {
-			text = "“" + html.EscapeString(spamCut(start, settingsASReviewRunes)) + "”"
+			// As code its links and commands cannot be tapped, as in the log post.
+			text = "<code>" + html.EscapeString(spamCut(start, settingsASReviewRunes)) + "</code>"
 		}
 		body = append(body,
-			"<b>"+number+".</b> "+recordDate(e.Record.CreatedAt, s.Loc)+" · "+html.EscapeString(name),
+			"<b>"+number+".</b> "+recordDate(e.Record.CreatedAt, s.Loc)+" · "+name,
 			aispamDecisionWords(v.Tr, e.Record), text, aispamAnswerWords(v.Tr, e.Record), "")
 		open = append(open, gotgbot.InlineKeyboardButton{Text: "🔎 " + number, CallbackData: spamData(spamLook, e.Record.ID)})
 	}

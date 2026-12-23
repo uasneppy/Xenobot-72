@@ -8,13 +8,16 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/blacklists"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 )
@@ -68,6 +71,23 @@ func TestAISpamDoubtOfARemovedMessage(t *testing.T) {
 	}
 }
 
+// TestSettingsAISpamReviewTextIsNoLink: nothing a spammer wrote can be tapped in the list, as in the log post: a
+// link of a scam, a command of this bot, or a name that is a link.
+func TestSettingsAISpamReviewTextIsNoLink(t *testing.T) {
+	e := newASReviewEnv(t)
+	if err := db.DB.Model(&models.User{}).Where("user_id = ?", e.member.Id).Update("name", "t.me/win").Error; err != nil {
+		t.Fatal(err)
+	}
+	e.aiDeletion(t, "/aispam off t.me/scam & more")
+	settingsASPress(e.settingsEnv, e.owner, "a", settingsActASReview, "v", "1")
+	text, _ := e.lastEdit(e.owner.Id, settingsASMsgID)
+	for _, want := range []string{"<code>/aispam off t.me/scam &amp; more</code>", fmt.Sprintf(`<a href="tg://user?id=%d">t.me/win</a>`, e.member.Id)} {
+		if !strings.Contains(text, want) {
+			t.Errorf("list = %q, want %q in it", text, want)
+		}
+	}
+}
+
 // spamTargetClient fails the lookups a test names, getChatMember for one user alone.
 type spamTargetClient struct {
 	gotgbot.BotClient
@@ -102,6 +122,22 @@ func TestAISpamDoubtSpamUnknownMember(t *testing.T) {
 		}
 		if stored, err := modrecords.Get(context.Background(), row.ID); err != nil || stored.CorrectedAt != nil || e.wasDeleted(row.MessageID) {
 			t.Errorf("%s: record = %+v, %v, deleted %v, want nothing changed", name, stored, err, e.wasDeleted(row.MessageID))
+		}
+	}
+}
+
+// TestSettingsAISpamReviewDoubleTap: a second tap on a number finds the message already shown and refuses
+// nothing.
+func TestSettingsAISpamReviewDoubleTap(t *testing.T) {
+	e := newASReviewEnv(t)
+	id := e.aiDeletion(t, "a text of a member")
+	e.fake.script("editMessageText", e.owner.Id, nil, &gotgbot.TelegramError{
+		Method: "editMessageText", Code: 400, Description: "Bad Request: message is not modified: specified new message content is exactly the same",
+	})
+	for range 2 {
+		e.pressRaw(settingsPrivateChat(e.owner), e.owner, settingsASMsgID, spamData(spamLook, id))
+		if answer, alert := e.lastAnswer(); answer != "" || alert {
+			t.Errorf("answered %q, alert %v, want a silent answer", answer, alert)
 		}
 	}
 }

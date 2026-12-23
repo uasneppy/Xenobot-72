@@ -524,7 +524,7 @@ func spamShowMessage(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Rec
 		LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
 		ReplyMarkup:        gotgbot.InlineKeyboardMarkup{InlineKeyboard: append(rows, []gotgbot.InlineKeyboardButton{back})},
 	})
-	if err != nil {
+	if err != nil && !isMessageNotModified(err) {
 		log.Debugf("[AISpam] the view of record %d was not shown: %s", rec.ID, escalationErrClass(err))
 		return
 	}
