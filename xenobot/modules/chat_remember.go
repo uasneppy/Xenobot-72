@@ -114,9 +114,7 @@ func chatRememberStore(ctx context.Context, chatID, userID int64, fact string) s
 			return "remember_failed"
 		}
 		// The same fact is one note, whoever wrote it before.
-		notes := slices.DeleteFunc(slices.Clone(existing), func(n string) bool {
-			return strings.EqualFold(strings.TrimPrefix(n, chatNotePin), fact)
-		})
+		notes := slices.DeleteFunc(slices.Clone(existing), func(n string) bool { return chatNoteSays(n, fact) })
 		if len(notes) >= membermem.MaxNotes {
 			return "remember_full"
 		}
@@ -132,12 +130,19 @@ func chatRememberStore(ctx context.Context, chatID, userID int64, fact string) s
 	return "remember_failed"
 }
 
-// chatMemoryKeepPinned puts the notes the member asked for back into the writer's answer, last and unchanged. When the
-// list is full, the writer's own notes give way.
+// chatNoteSays reports whether a note, pinned or not, is the fact.
+func chatNoteSays(note, fact string) bool {
+	return strings.EqualFold(strings.TrimPrefix(note, chatNotePin), fact)
+}
+
+// chatMemoryKeepPinned puts the notes the member asked for back into the writer's answer, last and unchanged, in
+// place of its copies of them. When the list is full, the writer's own notes give way.
 func chatMemoryKeepPinned(existing, answer []string) []string {
 	isPinned := func(note string) bool { return strings.HasPrefix(note, chatNotePin) }
 	pinned := slices.DeleteFunc(slices.Clone(existing), func(n string) bool { return !isPinned(n) })
-	notes := slices.DeleteFunc(slices.Clone(answer), isPinned)
+	notes := slices.DeleteFunc(slices.Clone(answer), func(n string) bool {
+		return isPinned(n) || slices.ContainsFunc(pinned, func(p string) bool { return chatNoteSays(p, n) })
+	})
 	return append(notes[:min(len(notes), membermem.MaxNotes-len(pinned))], pinned...)
 }
 

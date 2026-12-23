@@ -318,6 +318,7 @@ func TestChatRememberSurvivesWriter(t *testing.T) {
 		{"dropped", `{"notes":["Enjoys hiking"]}`, "Enjoys hiking|" + pinned[0]},
 		{"reworded", `{"notes":["Has two cats","` + chatNotePin + `Allergic to peanuts"]}`, "Has two cats|" + pinned[0]},
 		{"emptied", `{"notes":[]}`, pinned[0]},
+		{"copied without its pin", `{"notes":["Has two cats","У мене алергія на арахіс"]}`, "Has two cats|" + pinned[0]},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newChatMemoryEnv(t)
