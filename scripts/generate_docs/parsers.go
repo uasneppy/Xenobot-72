@@ -466,7 +466,7 @@ func getLockDescription(lockName, category string) string {
 
 		// Restriction locks (from restrMap)
 		"messages": "Blocks all text, rich messages, checklists, media, contacts, locations, games, stickers, and GIFs",
-		"comments": "Blocks messages from non-members (discussion comments)",
+		"comments": "Blocks messages from people who are not in the group (discussion comments); one whose membership Telegram does not confirm or deny stays",
 		"media":    "Blocks all media files (audio, document, video, photo, video note, voice)",
 		"other":    "Blocks games, stickers, and GIFs",
 		"previews": "Blocks messages with URL previews",

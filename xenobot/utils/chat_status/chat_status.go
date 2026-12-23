@@ -400,6 +400,9 @@ func CanInvite(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, msg *gotgbo
 	return true
 }
 
+// errNoMemberRecord is an empty answer of Telegram about a member, which says nothing.
+var errNoMemberRecord = errors.New("telegram returned no member record")
+
 // IsUserInChatWithError reports definitive membership separately from Telegram
 // lookup failures so callers do not destroy persisted state on transient errors.
 func IsUserInChatWithError(b *gotgbot.Bot, chat *gotgbot.Chat, userId int64) (bool, error) {
@@ -411,7 +414,7 @@ func IsUserInChatWithError(b *gotgbot.Bot, chat *gotgbot.Chat, userId int64) (bo
 		return false, err
 	}
 	if member == nil {
-		return false, nil
+		return false, errNoMemberRecord
 	}
 
 	merged := member.MergeChatMember()

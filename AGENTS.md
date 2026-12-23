@@ -4701,6 +4701,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   the marks and by a reset of `blacklists`) and queues a `markOnly` check, whose worker reads the mark again, keeps no sender
   history and counts nothing for the raid trigger. Anything unknown spares the message. Its record has the source `spammark`
   and the actor `rule`, also with the filter on, so the AI spam page counts verdicts only (`TestMarkedText*`).
+  **`comments` lock:** only a sender Telegram says is not in the group loses the message (`commentFromOutside`; a channel is never
+  a member); a confirmed member is remembered 10 minutes (`xenobot:mod:member:{<chat>}:<user>`, else in process), so one who
+  leaves can comment that long (`TestCommentsLockMembership`).
 - Practice mode and labelled text (Phase 53, `aispam_practice.go`, `aispam_labelled.go`, `aispam_export.go`): practice needs
   a log channel with the automatic category (command and page alike); `aispamModeNow` reads it as Off without one, so
   nothing is asked. A practice hit changes nothing in the group (no delete, notice, moderation marker, hold or lockdown Off
