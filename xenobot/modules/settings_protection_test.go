@@ -810,6 +810,18 @@ func TestSettingsProtectionSet(t *testing.T) {
 		}
 	})
 
+	t.Run("a limit set since the state was read stands", func(t *testing.T) {
+		e := newProtectionEnv(t)
+		off := protectionSetOff(e.stored())
+		e.must(antiflood.SetFlood(e.chat.Id, 4))
+		if _, failed := protectionTurnOn(e.bot, &e.chat, e.owner.Id, off); len(failed) != 0 {
+			t.Fatalf("%d parts failed", len(failed))
+		}
+		if s := e.stored(); s.Flood.Limit != 4 || !s.Captcha.Enabled || !s.Disguised {
+			t.Errorf("antiflood %+v, captcha %+v, disguised %v: want the other admin's 4 and the rest on", s.Flood, s.Captcha, s.Disguised)
+		}
+	})
+
 	t.Run("a choice made while the set is being turned on stands", func(t *testing.T) {
 		e := newProtectionEnv(t)
 		var other sync.Once

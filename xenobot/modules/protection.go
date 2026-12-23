@@ -259,6 +259,11 @@ var protectionSet = []protectionSetItem{
 		},
 		Off: func(s protectionState) bool { return s.Flood.Limit == 0 },
 		TurnOn: func(ctx context.Context, _ *gotgbot.Bot, chatID, _ int64) error {
+			// Asked again: another admin may have set a limit since the state was read.
+			now, _, err := antiflood.GetFloodFreshContext(ctx, chatID)
+			if err != nil || now.Limit != 0 {
+				return err
+			}
 			return applyFloodLimit(ctx, chatID, protectionFloodLimit).Err
 		},
 	},
