@@ -217,6 +217,8 @@ First open **Conversations** and turn on **Conversations**, **Message log** and 
 | `/lockdown test`, restart the bot, wait two minutes | The group is still locked, and `/unlockdown` puts everything back |
 | `B` hides the profile photo from everybody. **Requirements**, **Profile photo**, **Warn** | `B` gets a warning. With a visible photo there is none. If it is the other way round, turn the rule off |
 | On the **Newcomers** page **Reaction spam**. `B` joins again, writes nothing and reacts to 20 messages | After the twentieth all of `B`'s reactions are gone |
+| Take the right to ban users from the bot, send `/captcha on` and let `B` join. Give the right back afterwards | The log channel says that the captcha cannot hold new members, at most once a day |
+| With three friends: send `/unsetlog`, `/unlinkstaff` if you did step 9, and `/autolockdown joins 3`. All three join within a minute | The group locks itself and calls you there: your phone gives a notification. Then `/unlockdown` |
 | `/captchamode turnstile`, if it is set up on your server. `B` joins on a phone | The page opens inside Telegram, and after it `B` can write |
 | Make `C` an admin. `C` sends `/settings` | `C` is refused until you let admins in on the **Access** page |
 | `/why` from `B` in private, `/history` from you in reply to `B` | `B` sees only what happened to them, with no admin's name. You get the list in private |
