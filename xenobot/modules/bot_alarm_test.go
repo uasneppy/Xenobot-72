@@ -345,6 +345,9 @@ func TestBotRightFeatures(t *testing.T) {
 		{"an unlocked lock", func(e *alarmEnv) error { return locks.UpdateLock(e.chat.Id, "url", false) }, "", none},
 		{"AI spam", func(e *alarmEnv) error { return aispam.SetMode(context.Background(), e.chat.Id, aispam.ModeOn) }, "settings_page_aispam", del},
 		{"AI spam practice", func(e *alarmEnv) error { return aispam.SetMode(context.Background(), e.chat.Id, aispam.ModePractice) }, "", none},
+		{"antiflood that deletes the flood", func(e *alarmEnv) error {
+			return errors.Join(antiflood.SetFlood(e.chat.Id, 5), antiflood.SetFloodMsgDel(e.chat.Id, true))
+		}, "settings_page_antiflood", del | restrict},
 		{"newcomer links", rule(func(s *newcomers.Settings) { s.NoLinks = true }), "settings_page_newcomers", del},
 		{"reaction spam", rule(func(s *newcomers.Settings) { s.ReactionGuard = true }), "settings_page_newcomers", del},
 		{"AI only when risky", rule(func(s *newcomers.Settings) { s.AIOnlyRisky = true }), "", none},

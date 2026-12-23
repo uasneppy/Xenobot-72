@@ -214,7 +214,9 @@ var botRightFeatures = []struct {
 	}},
 	{"settings_page_antiflood", func(ctx context.Context, chatID int64) (botRight, error) {
 		s, err := antiflood.GetAntifloodSettingsCachedContext(ctx, chatID)
-		return botRightIf(err == nil && s.Limit > 0 && autoActionEffective(s.Action, s.ActionSecs), botRightRestrict), err
+		on := err == nil && s.Limit > 0
+		return botRightIf(on && autoActionEffective(s.Action, s.ActionSecs), botRightRestrict) |
+			botRightIf(on && s.DeleteAntifloodMessage, botRightDelete), err
 	}},
 	{"settings_page_blacklist", func(ctx context.Context, chatID int64) (botRight, error) {
 		words, err := blacklists.ListBlacklistEntriesFresh(ctx, chatID)
