@@ -153,7 +153,9 @@ func renderSettingsProtection(v settingsView, facts settingsProtFacts, notice st
 			k.row(button)
 		}
 	}
-	body = append(body, "<b>"+settingsProtCountText(v.Tr, facts.State)+"</b>")
+	body = append(body, "<b>"+settingsText(v.Tr, "settings_main_state_line", i18n.TranslationParams{
+		"icon": "🛡", "page": settingsText(v.Tr, "settings_page_protection"), "state": settingsProtCountText(v.Tr, facts.State),
+	})+"</b>")
 	var pair []gotgbot.InlineKeyboardButton
 	for _, part := range protectionParts {
 		name := settingsText(v.Tr, part.NameKey)
