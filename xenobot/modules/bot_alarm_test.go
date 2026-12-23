@@ -20,11 +20,14 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/blacklists"
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/greetings"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/locks"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/memberreq"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/raiddetection"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 )
 
@@ -341,6 +344,7 @@ func TestBotRightsLostInLinkedGroup(t *testing.T) {
 
 // TestBotRightFeatures ties every feature of the alarm to the rights it uses as it is set.
 func TestBotRightFeatures(t *testing.T) {
+	withAINotConfigured(t, mreqAINoKey)
 	withAISpamConfigured(t)
 	const none, del, restrict = botRight(0), botRightDelete, botRightRestrict
 	word := func(action string, secs int) func(*alarmEnv) error {
@@ -350,6 +354,26 @@ func TestBotRightFeatures(t *testing.T) {
 	}
 	rule := func(change func(*newcomers.Settings)) func(*alarmEnv) error {
 		return func(e *alarmEnv) error { e.newcomerRules(change); return nil }
+	}
+	requirement := func(rule memberreq.Rule, action int, deletes bool) func(*alarmEnv) error {
+		return func(e *alarmEnv) error {
+			return errors.Join(memberreq.SetRuleAction(context.Background(), e.chat.Id, rule, action),
+				memberreq.SetDeleteMessages(context.Background(), e.chat.Id, deletes))
+		}
+	}
+	sources := func(action string, listed bool) func(*alarmEnv) error {
+		return func(e *alarmEnv) error {
+			staffChat := linkLockdownStaffGroup(e.lockdownEnv)
+			if listed {
+				if _, err := staff.AddForwardBlock(context.Background(), staffChat.Id, uniqueModuleChatID(), "Adverts", e.owner.Id); err != nil {
+					return err
+				}
+			}
+			return staff.SetForwardBlockAction(context.Background(), staffChat.Id, e.owner.Id, action)
+		}
+	}
+	deletes := func(kind string, delay int) func(*alarmEnv) error {
+		return func(e *alarmEnv) error { return deletion.SetRule(context.Background(), e.chat.Id, kind, delay) }
 	}
 	for _, tt := range []struct {
 		name    string
@@ -379,9 +403,29 @@ func TestBotRightFeatures(t *testing.T) {
 		{"repeats, delete and mute", rule(func(s *newcomers.Settings) { s.RepeatAction = newcomers.RepeatDeleteMute }), "bot_alarm_feature_repeat", del | restrict},
 		{"join surge", func(e *alarmEnv) error { return raiddetection.SetJoinEnabled(e.chat.Id, true) }, "bot_alarm_feature_lockdown", restrict},
 		{"flood trigger", func(e *alarmEnv) error { return raiddetection.SetFloodEnabled(e.chat.Id, true) }, "bot_alarm_feature_lockdown", restrict},
+		{"a requirement that mutes", requirement(memberreq.RuleUsername, models.RequirementActionMute, false), "settings_page_mreq", restrict},
+		{"a requirement that warns", requirement(memberreq.RuleUsername, models.RequirementActionWarn, false), "", none},
+		{"a requirement that warns and deletes", requirement(memberreq.RuleUsername, models.RequirementActionWarn, true), "settings_page_mreq", del},
+		{"requirements off, delete messages on", requirement(memberreq.RuleUsername, models.RequirementActionOff, true), "", none},
+		{"an AI name rule that cannot run", requirement(memberreq.RuleAI, models.RequirementActionBan, true), "", none},
+		{"blocked sources, delete only", sources("none", true), "settings_page_fwdblock", del},
+		{"blocked sources, ban", sources("ban", true), "settings_page_fwdblock", del | restrict},
+		{"no blocked source", sources("ban", false), "", none},
+		{"members' commands deleted", deletes(deletion.KindMemberCommands, 0), "settings_page_del", del},
+		{"pin messages deleted", deletes(deletion.KindPinned, 0), "settings_page_del", del},
+		{"join messages deleted", func(e *alarmEnv) error {
+			return deletion.ApplyCleanServiceFlag(context.Background(), e.chat.Id, true)
+		}, "settings_page_del", del},
+		{"the bot's own messages deleted", deletes(deletion.KindBotWelcome, 60), "", none},
+		{"a Staff Group's rules, which never act", func(e *alarmEnv) error {
+			_, err := staff.CreateStaffGroup(e.chat.Id, e.owner.Id, e.chat.Title)
+			return errors.Join(err, deletes(deletion.KindMemberCommands, 0)(e))
+		}, "", none},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			e := newAlarmEnv(t)
+			deletionCleanup(t, e.chat.Id)
+			memberReqCleanup(t, []int64{e.chat.Id}, nil)
 			if tt.set != nil {
 				if err := tt.set(e); err != nil {
 					t.Fatal(err)
