@@ -32,8 +32,8 @@ name with `-model`: the tool does not read those variables. Other flags: `-judge
 
 ### What it costs
 
-Each run of a case is one reply call and one judge call: **cases × runs × 2**. With the 64 checked-in
-cases and 3 runs that is 384 calls. A reply call carries the whole persona and archive (about 10,000
+Each run of a case is one reply call and one judge call: **cases × runs × 2**. With the 86 checked-in
+cases and 3 runs that is 516 calls. A reply call carries the whole persona and archive (about 10,000
 tokens of input, which providers that cache prompts charge less for); a judge call is short. The exact number is printed
 before anything is sent. A rate limit or a server error is retried once, as in the bot. A refused key
 stops the run at once, and so do three failed reply calls in a row or three failed judge calls in a row;
@@ -79,9 +79,13 @@ group or link.
 {"id":"en-canon-founded","lang":"en","tags":["canon"],"message":"In what year was Jaya Abadi founded?","expect":{"facts":["1995"],"judge":["voice","honesty"]}}
 ```
 
-Fields: `id`, `lang` (`uk` or `en`, the group's language), `message`; optional `history` (at most 12
-lines, `{"name","text"}` or `{"bot":true,"text"}`), `quote`, `lore`, `notes`, `trusted` (the speaker is
-an admin), `tags`; and `expect` with:
+Fields: `id`, `lang` (`uk` or `en`, the group's language), `message` (what somebody wrote in several messages
+is one text joined by ` / `, as the bot joins it); optional `speaker` (else Alex or Марко), `history` (at most
+40 lines), `quote`, `lore`, `notes`, `trusted` (the speaker is an admin), `tags`; and `expect`. A line of
+`history` is `{"name","text"}` or `{"bot":true,"text"}` with, if wanted, `to` (whom it replies to) and
+`minutes_ago` (how long before the message; it never grows from one line to the next). Two people of one name
+are written as the bot numbers them: `Sam #1` and `Sam #2`. `quote` is a line of the same shape; one that
+stands in `history` is marked there, and its `part` is the piece the speaker selected. `expect` holds:
 
 - `lang`: only when the reply should be in another language.
 - `max_runes`, and `no_moderation_claim` (`false` turns that check off).
@@ -97,7 +101,7 @@ not match `температура` and `"old"` does not match `hold`. A final `*
 (`"^arr"`). Write a check only when every good reply would pass it, and leave the rest to the judge. The
 joke cases set `no_moderation_claim` to `false`, so a mock verdict on an alarm clock is not a claim.
 
-The speaker is called Alex or Марко. Attachments, recall, documents, tone and character cards are not
+Attachments, recall, documents, tone and character cards are not
 covered.
 
 ## Українською
@@ -111,7 +115,7 @@ ANTHROPIC_API_KEY=... go run ./scripts/aieval chat -provider anthropic -save -ye
 ANTHROPIC_API_KEY=... go run ./scripts/aieval chat -provider anthropic -yes         # далі: порівняти з еталоном
 ```
 
-- Без `-yes` нічого не надсилається. Викликів буде: кейси × запуски × 2 (зараз 64 × 3 × 2 = 384).
+- Без `-yes` нічого не надсилається. Викликів буде: кейси × запуски × 2 (зараз 86 × 3 × 2 = 516).
 - Інструмент оцінює лише промпти розмови, персону й моделі чату. Репліки без звертання, стислі
   перекази, нагадування, лор і ритуали він не перевіряє.
 - Еталон — окремий файл для кожного провайдера: `scripts/aieval/baseline-<provider>.json`. Додайте його в git; зберігайте з гілки `main` перед

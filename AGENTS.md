@@ -7519,6 +7519,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `scripts/aieval/cases/` with the owner's keys, against `scripts/aieval/baseline-<provider>.json` (written by `-save`; absent until the owner's first run).
   **P55-01:** a change to a conversation prompt, the persona or a default chat model includes that table in its PR; a failed code check blocks, the judge's score is
   advice. A case's `facts` are copied exactly from `archive.md`, and a case names no real person, group or link (`TestCheckedInCases`).
+  A case's `to`, `minutes_ago`, `part`, numbered names and up to 40 lines of history render as the bot's timeline does
+  (`TestChatRequestShowsTheTimeline`): a change to what the timeline shows is made in both places.
   `scripts/aieval` imports only leaf packages under `xenobot/utils` (`TestImportsOnlyTheLeafPackage`).
 - `go run ./scripts/aieval spam` (Phase 60, never part of `make test` or CI) measures the AI spam filter with the owner's TypeSafe key on
   `scripts/aieval/samples/spam.jsonl`, or on a file under `aieval-data/` that `aieval convert` makes from `/exportspam` and plain text

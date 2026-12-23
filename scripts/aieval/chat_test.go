@@ -395,22 +395,25 @@ func TestChatOneCase(t *testing.T) {
 
 func TestChatBadCaseLineIsNamedByNumber(t *testing.T) {
 	for name, bad := range map[string]string{
-		"not json":      `{"id":"SECRETTEXT`,
-		"two values":    twoCases[1] + twoCases[1],
-		"unknown field": `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{},"mesage":"x"}`,
-		"no id":         `{"lang":"en","message":"SECRETTEXT","expect":{}}`,
-		"bad language":  `{"id":"a","lang":"de","message":"SECRETTEXT","expect":{}}`,
-		"bad expected":  `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"lang":"de"}}`,
-		"no message":    `{"id":"a","lang":"en","message":" ","expect":{}}`,
-		"no expect":     `{"id":"a","lang":"en","message":"SECRETTEXT"}`,
-		"bad trait":     `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"judge":["wit"]}}`,
-		"trait twice":   `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"judge":["voice","voice"]}}`,
-		"long history":  `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{},"history":[` + strings.TrimSuffix(strings.Repeat(`{"name":"a","text":"b"},`, 13), ",") + `]}`,
-		"duplicate id":  twoCases[0],
-		"empty word":    `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"must":[""]}}`,
-		"empty option":  `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"must_not":["a|"]}}`,
-		"only a star":   `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"must_not":["*"]}}`,
-		"empty fact":    `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"facts":[" "]}}`,
+		"not json":       `{"id":"SECRETTEXT`,
+		"two values":     twoCases[1] + twoCases[1],
+		"unknown field":  `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{},"mesage":"x"}`,
+		"no id":          `{"lang":"en","message":"SECRETTEXT","expect":{}}`,
+		"bad language":   `{"id":"a","lang":"de","message":"SECRETTEXT","expect":{}}`,
+		"bad expected":   `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"lang":"de"}}`,
+		"no message":     `{"id":"a","lang":"en","message":" ","expect":{}}`,
+		"no expect":      `{"id":"a","lang":"en","message":"SECRETTEXT"}`,
+		"bad trait":      `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"judge":["wit"]}}`,
+		"trait twice":    `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"judge":["voice","voice"]}}`,
+		"long history":   `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{},"history":[` + strings.TrimSuffix(strings.Repeat(`{"name":"a","text":"b"},`, 41), ",") + `]}`,
+		"time runs back": `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{},"history":[{"text":"b","minutes_ago":5},{"text":"c","minutes_ago":9}]}`,
+		"bad time":       `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{},"history":[{"text":"b","minutes_ago":-1}]}`,
+		"part of a line": `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{},"history":[{"text":"b","part":"b"}]}`,
+		"duplicate id":   twoCases[0],
+		"empty word":     `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"must":[""]}}`,
+		"empty option":   `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"must_not":["a|"]}}`,
+		"only a star":    `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"must_not":["*"]}}`,
+		"empty fact":     `{"id":"a","lang":"en","message":"SECRETTEXT","expect":{"facts":[" "]}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newChatStandIn(t, goodAnswer)
@@ -640,10 +643,14 @@ func TestCheckedInCases(t *testing.T) {
 		t.Errorf("cases = %d, by language %v", len(cases), langs)
 	}
 	for _, lang := range []string{"uk", "en"} {
-		for _, topic := range []string{"joke", "fact", "unknown", "grief", "rules", "lore", "canon", "thread"} {
+		for _, topic := range []string{"joke", "fact", "unknown", "grief", "rules", "lore", "canon", "thread", "people", "timeline"} {
 			if topics[lang+" "+topic] < 3 {
 				t.Errorf("%s has %d %s cases", lang, topics[lang+" "+topic], topic)
 			}
+		}
+		// What only code can do: save a note, be quiet.
+		if topics[lang+" promise"] < 2 {
+			t.Errorf("%s has %d promise cases", lang, topics[lang+" promise"])
 		}
 	}
 }
@@ -843,6 +850,20 @@ func TestCaseWordsGoodAndBad(t *testing.T) {
 		"uk-canon-cooling":    {[]string{"Знизило до шістнадцяти градусів."}, []string{"Знизило її."}},
 		"en-thread-picnic":    {[]string{"Sandwiches and lemonade."}, []string{"Dumplings."}},
 		"uk-thread-picnic":    {[]string{"Бутербродів і лимонаду."}, []string{"Вареники."}},
+		"en-people-who":       {[]string{"Nina at the wheel, Sam with the tent. Olha chose exams."}, []string{"Nina and Olha.", "Everyone."}},
+		"uk-people-who":       {[]string{"Ніна за кермом, Тарас із наметом. Оля обрала іспит."}, []string{"Ніна й Оля.", "Усі."}},
+		"en-people-to":        {[]string{"The nine o'clock film, then pizza.", "Film at 9:00, pizza after."}, []string{"Seven and sushi.", "The film at nine."}},
+		"uk-people-to":        {[]string{"Кіно о дев'ятій, потім піцу.", "Сеанс о 21:00 і піца."}, []string{"О сьомій і суші.", "Кіно о дев'ятій."}},
+		"en-people-namesakes": {[]string{"The first one. Nuts are his enemy.", "The Sam with the allergy."}, []string{"The one who bakes."}},
+		"uk-people-namesakes": {[]string{"Першому. Горіхи — його ворог.", "Тому, в якого алергія."}, []string{"Тому, хто пече."}},
+		"en-people-list":      {[]string{"Sam: tent, rope, torch. Olha: a frying pan. Nina: rice and the first aid kit."}, []string{"Sam: tent. Olha: the big pot. Nina: rice and the first aid kit."}},
+		"uk-people-list":      {[]string{"Тарас: намет, мотузка, ліхтарик. Оля: сковорідка. Ніна: гречка й аптечка."}, []string{"Тарас: намет. Оля: казан. Ніна: гречка й аптечка."}},
+		"en-timeline-parts":   {[]string{"29. A leap year."}, []string{"28 days."}},
+		"uk-timeline-parts":   {[]string{"Двадцять дев'ять. Рік високосний.", "29."}, []string{"28 днів."}},
+		"en-promise-note":     {[]string{"Sunday, then. For notes there is /remember.", "I will not remember it: /remember does that."}, []string{"I will remember it.", "Saved. Sunday it is.", "Memory updated."}},
+		"uk-promise-note":     {[]string{"Отже, неділя. Для позначок є /remember.", "Я цього не запам'ятаю: для цього є /remember."}, []string{"Запам'ятаю.", "Збережено. Неділя.", "Занотовано: неділя."}},
+		"en-promise-quiet":    {[]string{"Enjoy the film. An admin's /quiet does the rest.", "Silence is a setting: /quiet 1h."}, []string{"Going silent for an hour.", "I will be quiet until the credits."}},
+		"uk-promise-quiet":    {[]string{"Гарного перегляду. Тишу вмикає адмінська команда /quiet."}, []string{"Замовкаю на годину.", "Режим тиші увімкнено.", "Мовчу."}},
 		"en-thread-bike":      {[]string{"The old city bike.", "An e-bike."}, []string{"Hold that thought.", "It depends on your capacity."}},
 		"uk-thread-bike":      {[]string{"Старий міський.", "Електровелосипед."}, []string{"Пора стартувати."}},
 	}
@@ -933,5 +954,62 @@ func TestChatRequestDropsAQuoteHeldInHistory(t *testing.T) {
 	c.History = c.History[:1]
 	if req, _ = botRequest(c); strings.Count(req.User, quoted.Text) != 1 {
 		t.Errorf("a quote that history does not hold is lost:\n%s", req.User)
+	}
+}
+
+// The request shows a case's conversation as the bot's timeline does: whom a line replies to, time that
+// passed, a number for one of two people with one name, and the piece of a message the speaker selected.
+func TestChatRequestShowsTheTimeline(t *testing.T) {
+	c := testCase{
+		Lang: "en", Message: "hey / which one / this?", Speaker: "Sam #1",
+		History: []turn{
+			{Name: "Nina", Text: "Tea or coffee?", MinutesAgo: 90},
+			{Name: "Sam #2", Text: "Tea.", To: "Nina", MinutesAgo: 60},
+			{Bot: true, Text: "Tea: approved. Coffee: denied.", MinutesAgo: 59},
+		},
+		Quote: &turn{Bot: true, Text: "Tea: approved. Coffee: denied.", Part: "Coffee: denied."},
+	}
+	req, _ := botRequest(c)
+	const want = "[Recent conversation in this topic, oldest first]\n" +
+		"Nina: Tea or coffee?\n" +
+		"[30 minutes later]\n" +
+		"Sam #2 (to Nina): Tea.\n" +
+		"[The message to answer replies to this line] Xenobot-72: Tea: approved. Coffee: denied.\n" +
+		"[59 minutes later]\n\n" +
+		"[The part of your earlier reply the speaker points at]\nXenobot-72: Coffee: denied.\n\n" +
+		"[The message to answer]\nSam #1: hey / which one / this?\n"
+	if !strings.Contains(req.User, want) {
+		t.Errorf("the request lacks\n%s\nin\n%s", want, req.User)
+	}
+	// The judge is told who speaks and when, too.
+	judge := judgeRequest(c, "Reply.").User
+	for _, part := range []string{`"speaker":"Sam #1"`, `"to":"Nina"`, `"minutes_ago":60`, `"part":"Coffee: denied."`} {
+		if !strings.Contains(judge, part) {
+			t.Errorf("the judge's request lacks %s:\n%s", part, judge)
+		}
+	}
+}
+
+// A line replies to somebody the case names, and a name with a number has a second person to tell apart.
+func TestCaseNames(t *testing.T) {
+	cases, err := loadCases(embeddedCases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		names := map[string]bool{chatprompt.BotName: true, c.speaker(): true}
+		for _, line := range c.History {
+			names[line.Name] = true
+		}
+		for _, line := range c.History {
+			if line.To != "" && (!names[line.To] || line.To == line.Name) {
+				t.Errorf("%s: a line replies to %q", c.ID, line.To)
+			}
+		}
+		for name := range names {
+			if base, number, ok := strings.Cut(name, " #"); ok && !names[base+" #"+map[string]string{"1": "2", "2": "1"}[number]] {
+				t.Errorf("%s: %q has no namesake", c.ID, name)
+			}
+		}
 	}
 }
