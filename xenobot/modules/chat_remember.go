@@ -215,7 +215,7 @@ func chatPhraseAnswer(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, text s
 			UserID: userID, Name: job.turn.Name, Text: job.turn.Text, MessageID: job.messageID, ReplyTo: job.quotedMessageID,
 			At: cmp.Or(job.sentAt, now),
 		},
-		chatHistoryEntry{Text: text, MessageID: sent.MessageId, At: now})
+		chatHistoryEntry{Text: text, MessageID: sent.MessageId, ReplyTo: job.messageID, At: now})
 	if err != nil {
 		log.WithFields(fields).Debugf("[Chat] the answer to a phrase could not be recorded: %s", chatRedisErrClass(err))
 	}

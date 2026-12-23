@@ -457,7 +457,13 @@ func TestChatRememberAudience(t *testing.T) {
 func TestChatRememberConversation(t *testing.T) {
 	env := newChatMemoryEnv(t)
 	kate := env.member("Kate")
-	env.deliver(env.mention(kate, "запам'ятай, що я веган"))
+	asked := env.mention(kate, "запам'ятай, що я веган")
+	env.deliver(asked)
+	// The lines carry who said them and what they answer, as every other exchange: names and /forgetme rest on it.
+	if said := chatReadHistoryEntries(context.Background(), env.rc, env.chatID); len(said) != 2 ||
+		said[0].UserID != kate.Id || said[0].At != asked.Date || said[1].Role != "b" || said[1].ReplyTo != asked.MessageId {
+		t.Errorf("transcript = %+v", said)
+	}
 	env.mr.FastForward(time.Minute)
 	env.deliver(env.mention(kate, "що мені з'їсти?"))
 	calls := env.provider.calls()
