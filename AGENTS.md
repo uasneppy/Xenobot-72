@@ -781,7 +781,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   Ukrainian and Russian orders (`chatRememberOrders`), where only a question word right behind them does; "..., добре?" is cut from
   the fact (`TestChatPhraseOf`). Valid dates, times and years do not count toward the seven digits of a fact saved on purpose
   (`chatFactDigits`, `TestChatFactDigits`); the notes writer counts every digit. "Be quiet" takes times in words (`chatQuietSpan`);
-  "until morning" and "until tomorrow" end at the next 08:00 of the group's zone (`TestChatNextMorning`). `/remember` answers only the owner's audience (`TestChatRememberAudience`); `/memories` and
+  "until morning" and "until tomorrow" end at the next 08:00 of the group's zone (`TestChatNextMorning`). While follow-on talk is
+  open in a topic an administrator's "be quiet" needs no address there (`chatQuietInTalk`, `TestQuietPhraseInFollowOnTalk`);
+  "remember" always needs one. `/remember` answers only the owner's audience (`TestChatRememberAudience`); `/memories` and
   `/forgetme` stay open to everyone.
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged

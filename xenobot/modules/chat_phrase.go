@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"time"
@@ -186,7 +187,7 @@ func chatPhraseAsked(b *gotgbot.Bot, ctx *ext.Context, userID int64) (chatPhrase
 	msg, chat := ctx.EffectiveMessage, ctx.EffectiveChat
 	text := chatprompt.StripMention(chatMessageText(msg), b.Username)
 	if phrase := chatPhraseOf(text); phrase.kind != chatPhraseNone {
-		return phrase, chatPhraseForBot(b, msg, userID)
+		return phrase, chatPhraseForBot(b, msg, userID) || chatQuietInTalk(b, ctx, phrase)
 	}
 	if !chatHoldsPhraseWord(text) {
 		return chatPhrase{}, false
@@ -200,7 +201,8 @@ func chatPhraseAsked(b *gotgbot.Bot, ctx *ext.Context, userID int64) (chatPhrase
 	if !named || phrase.kind == chatPhraseNone {
 		return chatPhrase{}, false
 	}
-	return phrase, pres.VocativeEnabled && !presenceIsStaffGroupMemo(ctx, chat.Id) || chatPhraseForBot(b, msg, userID)
+	return phrase, pres.VocativeEnabled && !presenceIsStaffGroupMemo(ctx, chat.Id) || chatPhraseForBot(b, msg, userID) ||
+		chatQuietInTalk(b, ctx, phrase)
 }
 
 // chatPhraseForBot reports whether the message mentions the bot or replies to a line of the companion, one that opens no
@@ -215,6 +217,17 @@ func chatPhraseForBot(b *gotgbot.Bot, msg *gotgbot.Message, userID int64) bool {
 	}
 	key := chatBurstKey{chatTopic{msg.Chat.Id, chatMessageThreadID(msg)}, userID}
 	return chatBurstIsOpen(key) && !chatReplyTargetsSomebodyElse(msg, b.Id, userID)
+}
+
+// chatQuietInTalk reports whether a "be quiet" with no address stands in follow-on talk that is open in its topic: the
+// bot listens to everybody there, so it is the one meant. A "remember ..." needs an address there as well.
+func chatQuietInTalk(b *gotgbot.Bot, ctx *ext.Context, phrase chatPhrase) bool {
+	msg, chatID := ctx.EffectiveMessage, ctx.EffectiveChat.Id
+	if phrase.kind != chatPhraseQuiet || chatIsStaleMessage(msg) || chatReplyTargetsOtherUser(msg, b.Id) || presenceIsStaffGroupMemo(ctx, chatID) {
+		return false
+	}
+	pres, err := presenceSettingsOnce(ctx, chatID, chatWatchTimeout)
+	return err == nil && pres.ActiveFloor && chatActiveFloorOpen(context.Background(), chatRedisClient(), chatID, chatMessageThreadID(msg))
 }
 
 // chatPhraseNameWords is how many words a name before the fixed words may have; chosen by the author, not measured.
