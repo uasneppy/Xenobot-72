@@ -581,7 +581,7 @@ func chatChimeDecide(ctx, root context.Context, client *redis.Client, job chatCh
 	dropItems := chatChimeLoadDropItems(ctx, &job)
 	job.memoryNotes = chatChimeMemoryNotes(ctx, client, job)
 	transcript := chatReadHistoryEntriesThread(ctx, client, job.chatID, job.threadID)
-	before, _, _ := chimeConversation(job, entries, transcript)
+	before, _, _, _ := chimeConversation(job, entries, transcript)
 	job.lorebookAlways, job.lorebookHits = lorebookFor(ctx, client, job.chatID, job.threadID, lorebookScan{
 		Message: job.turn.Text,
 		Turns:   lorebookScanTurns(before),
@@ -786,7 +786,7 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 	replyLanguage := chatprompt.ReplyLanguageName(code, language)
 	now := chimeNow().In(chatClock(ctx, job.chatID))
 	voice := chatVoiceOf(ctx, job.chatID, job.threadID)
-	before, since, trigger := chimeConversation(job, entries, transcript)
+	before, since, trigger, numbered := chimeConversation(job, entries, transcript)
 	before, since = chatDropForeignBotTurns(before, code), chatDropForeignBotTurns(since, code)
 	minutes := 0
 	if job.kind == chatprompt.ChimeQuestion && !job.askedAt.IsZero() {
@@ -813,6 +813,12 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 		}, job.kind),
 		MaxTokens:  chatprompt.ChimeMaxTokens,
 		Background: chatBackgroundOf(summary, lore, job.lorebookAlways),
+		// The answer is JSON, where a quote or a backslash in a name is escaped.
+		NumberedNames: make(map[string]string, len(numbered)),
+	}
+	inJSON := strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+	for name, plain := range numbered {
+		req.NumberedNames[inJSON.Replace(name)] = inJSON.Replace(plain)
 	}
 	if job.media != nil {
 		contextLines, sender := chatprompt.ConversationLines(before, trigger.At), cmp.Or(trigger.Label, trigger.Name)
@@ -839,8 +845,8 @@ func chatChimeRequestWithMedia(ctx context.Context, job chatChimeJob, entries []
 // the oldest of them on, so another topic's lines and old ones never appear. For a question, what was sent
 // after the question is returned apart, so the model can tell an answer already given from one still
 // missing; for a message everything is "before". The trigger is the request's own section; it comes back with
-// the name the conversation uses for its author and with its time.
-func chimeConversation(job chatChimeJob, entries []chatLogEntry, transcript []chatHistoryEntry) (before, since []chatprompt.Turn, trigger chatprompt.Turn) {
+// the name the conversation uses for its author and with its time. numbered is chatLineTurns'.
+func chimeConversation(job chatChimeJob, entries []chatLogEntry, transcript []chatHistoryEntry) (before, since []chatprompt.Turn, trigger chatprompt.Turn, numbered map[string]string) {
 	recent := slices.DeleteFunc(slices.Clone(entries), func(entry chatLogEntry) bool { return !chatStillRecent(entry.At) })
 	recent = recent[max(0, len(recent)-chatChimeContextEntries):]
 	inThread := make(map[int64]bool, len(recent))
@@ -857,7 +863,7 @@ func chimeConversation(job chatChimeJob, entries []chatLogEntry, transcript []ch
 	}
 	recent = slices.DeleteFunc(recent, func(entry chatLogEntry) bool { return entry.MessageID == job.messageID })
 	lines := chatJoinLines(recent, own)
-	turns, names := chatLineTurns(lines, entries, job.bot.Username, chatLogEntry{UserID: job.userID, Name: job.turn.Name})
+	turns, names, numbered := chatLineTurns(lines, entries, job.bot.Username, chatLogEntry{UserID: job.userID, Name: job.turn.Name})
 	split := len(turns)
 	if job.kind == chatprompt.ChimeQuestion {
 		if at := slices.IndexFunc(lines, func(l chatLine) bool { return l.MessageID > job.messageID }); at >= 0 {
@@ -869,7 +875,7 @@ func chimeConversation(job chatChimeJob, entries []chatLogEntry, transcript []ch
 	if job.sentAt > 0 {
 		trigger.At = time.Unix(job.sentAt, 0)
 	}
-	return turns[:split], turns[split:], trigger
+	return turns[:split], turns[split:], trigger, numbered
 }
 
 // chimeTwoPersonExchange reports whether two members are talking to each other: the last four entries come

@@ -83,6 +83,8 @@ type chatJob struct {
 	// quoted is the message this one replies to; chatJobTimeline leaves only the part the speaker points at when the
 	// message is a line of the conversation.
 	quoted *chatprompt.Turn
+	// numberedNames is the plain name behind each numbered one of the conversation, set by chatJobTimeline.
+	numberedNames map[string]string
 	// quoteSearch is the quoted text the recall search adds to the member's own words (chatQuoteSearchText).
 	quoteSearch string
 	media       []chatMediaRef

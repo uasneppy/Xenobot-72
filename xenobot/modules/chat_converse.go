@@ -101,7 +101,7 @@ func chatConverse(ctx, root context.Context, call chatCall, provider string, req
 		// JSON object for instance, is returned as it came, and any tag the model left unmatched is removed
 		// so none is ever shown.
 		answer.Text, _ = chatprompt.ExtractReply(answer.Text)
-		answer.Text = chatprompt.StripReplyTags(answer.Text)
+		answer.Text = chatPlainNames(chatprompt.StripReplyTags(answer.Text), req.NumberedNames)
 	}
 	return answer, err
 }

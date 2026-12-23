@@ -785,6 +785,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   open in a topic an administrator's "be quiet" needs no address there (`chatQuietInTalk`, `TestQuietPhraseInFollowOnTalk`);
   "remember" always needs one. `/remember` answers only the owner's audience (`TestChatRememberAudience`); `/memories` and
   `/forgetme` stay open to everyone.
+  A name the request numbers ("Bob #2") leaves `chatConverse` without its number (`chatRequest.NumberedNames`, `chatPlainNames`,
+  `TestNumberedNamesStayInThePrompt`), so a new lane that shows `chatLineTurns` sets that field; briefs keep the numbers.
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via

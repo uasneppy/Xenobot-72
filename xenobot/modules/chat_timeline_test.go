@@ -418,3 +418,60 @@ func TestChimeTimeline(t *testing.T) {
 		}
 	})
 }
+
+// TestNumberedNamesStayInThePrompt: the numbers that tell two people of one name apart are the request's own; the
+// members read the plain name.
+func TestNumberedNamesStayInThePrompt(t *testing.T) {
+	t.Run("a reply", func(t *testing.T) {
+		env := newChatTimelineEnv(t)
+		bob, other := env.member("Bob"), env.member("Bob")
+		timelineLog(t, env, bob, 2*time.Minute, chatLogEntry{Text: "tea is better"})
+		timelineLog(t, env, other, time.Minute, chatLogEntry{Text: "coffee is better"})
+		env.provider.script(chatAnswerText("Bob #2, Bob #1 is right. Not room #2, nor Bob #3."), chatAnswerText("Fine."))
+		if user := env.asks(other, "who is right?"); !strings.Contains(user, "Bob #1: tea is better") {
+			t.Fatalf("the request has no numbered names:\n%s", user)
+		}
+		const want = "Bob, Bob is right. Not room #2, nor Bob #3."
+		if got := env.sends(); len(got) != 1 || got[0] != want {
+			t.Errorf("sent = %q, want %q", got, want)
+		}
+		if user := env.asks(other, "sure?"); !strings.Contains(user, chatprompt.BotName+": "+want) {
+			t.Errorf("the transcript keeps the numbers:\n%s", user)
+		}
+	})
+
+	t.Run("a chime-in", func(t *testing.T) {
+		env := newChimeEnv(t, presence.ChimeModeOften)
+		bob, other := env.member(`Bob "B"`), env.member(`Bob "B"`)
+		timelineLog(t, env.chatEnv, other, 20*time.Minute, chatLogEntry{Text: "news"})
+		env.provider.script(chatAnswerText(`{"score":5,"say":"Bob \"B\" #2, ask Bob \"B\" #1."}`))
+		const trigger = "does anybody know a good soup"
+		msg := env.message(bob, trigger)
+		msg.MessageId = timelineLog(t, env.chatEnv, bob, 0, chatLogEntry{Text: trigger})
+		chatChimeProcessJob(env.job(msg, chatprompt.ChimeMessage, presence.ChimeModeOften))
+		if got := env.sends(); len(got) != 1 || got[0] != `Bob "B", ask Bob "B".` {
+			t.Errorf("sent = %q", got)
+		}
+	})
+}
+
+func TestChatPlainNames(t *testing.T) {
+	numbered := map[string]string{"Bob #1": "Bob", "Bob #2": "Bob", "Bob #2 #2": "Bob #2", "Оля #10": "Оля"}
+	for text, want := range map[string]string{
+		"Bob #1 and Bob #2":           "Bob and Bob",
+		"Bob #2 #2 knows":             "Bob #2 knows",
+		"(Bob #1)":                    "(Bob)",
+		"Bob #1's idea, Оля #10?":     "Bob's idea, Оля?",
+		"Bob #12, Bob #1st, McBob #1": "Bob #12, Bob #1st, McBob #1",
+		"Оля #1 and #10":              "Оля #1 and #10",
+		"bob #1":                      "bob #1",
+		"":                            "",
+	} {
+		if got := chatPlainNames(text, numbered); got != want {
+			t.Errorf("chatPlainNames(%q) = %q, want %q", text, got, want)
+		}
+	}
+	if got := chatPlainNames("Bob #1", nil); got != "Bob #1" {
+		t.Errorf("with no numbered name = %q", got)
+	}
+}

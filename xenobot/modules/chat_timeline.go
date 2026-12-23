@@ -3,9 +3,11 @@ package modules
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
@@ -103,8 +105,8 @@ func chatKeepLines(lines []chatLine, limit int) []chatLine {
 
 // chatLineTurns makes a prompt's turns of the lines, one each, and the names they use by user ID. known are the
 // topic's logged messages, shown or not, which say whom a line replies to; others are people the request names
-// outside the conversation.
-func chatLineTurns(lines []chatLine, known []chatLogEntry, botUsername string, others ...chatLogEntry) ([]chatprompt.Turn, map[int64]string) {
+// outside the conversation. numbered gives the plain name behind every numbered one ("Bob #2" is "Bob").
+func chatLineTurns(lines []chatLine, known []chatLogEntry, botUsername string, others ...chatLogEntry) (turns []chatprompt.Turn, names map[int64]string, numbered map[string]string) {
 	byMessage := make(map[int64]chatLine, len(known)+len(lines))
 	for _, entry := range known {
 		byMessage[entry.MessageID] = chatLine{chatLogEntry: entry}
@@ -115,8 +117,8 @@ func chatLineTurns(lines []chatLine, known []chatLogEntry, botUsername string, o
 			byMessage[id] = l
 		}
 	}
-	names := chatLineNames(lines, byMessage, others)
-	turns := make([]chatprompt.Turn, len(lines))
+	names, numbered = chatLineNames(lines, byMessage, others)
+	turns = make([]chatprompt.Turn, len(lines))
 	for i, l := range lines {
 		turns[i] = chatprompt.Turn{Name: l.Name, Label: names[l.UserID], Bot: l.bot, LeftOut: l.leftOut}
 		if l.At > 0 {
@@ -144,12 +146,13 @@ func chatLineTurns(lines []chatLine, known []chatLogEntry, botUsername string, o
 		}
 		turns[i].To, turns[i].Text = strings.Join(to, " and "), l.shownText()
 	}
-	return turns, names
+	return turns, names, numbered
 }
 
 // chatLineNames is the name of everybody the conversation shows, by user ID, numbered as in a brief when two
-// people share one: the authors of the lines first, then the others, then those a line replies to.
-func chatLineNames(lines []chatLine, byMessage map[int64]chatLine, others []chatLogEntry) map[int64]string {
+// people share one: the authors of the lines first, then the others, then those a line replies to. numbered is the
+// plain name behind each numbered one.
+func chatLineNames(lines []chatLine, byMessage map[int64]chatLine, others []chatLogEntry) (names map[int64]string, numbered map[string]string) {
 	people := make([]chatLogEntry, 0, len(lines)+len(others))
 	seen := map[int64]bool{0: true}
 	for _, l := range lines {
@@ -169,7 +172,49 @@ func chatLineNames(lines []chatLine, byMessage map[int64]chatLine, others []chat
 			seen[person.UserID] = true
 		}
 	}
-	return chatBriefLabels(people)
+	names, numbered = chatBriefLabels(people), map[string]string{}
+	plain := make(map[int64]string, len(people))
+	for _, person := range people {
+		plain[person.UserID] = chatBriefLabelBase(person.Name)
+	}
+	for id, name := range names {
+		if name != plain[id] {
+			numbered[name] = plain[id]
+		}
+	}
+	return names, numbered
+}
+
+// chatPlainNames writes the plain name for every numbered one a model took over from its request. The numbers tell
+// two people of one name apart there and mean nothing to the members. Only a whole numbered name of this request is
+// changed, so "room #2" stays, and so does a name that really ends in a number.
+func chatPlainNames(text string, numbered map[string]string) string {
+	if len(numbered) == 0 || !strings.Contains(text, "#") {
+		return text
+	}
+	// A name may begin another one: the longest goes first.
+	longest := slices.SortedFunc(maps.Keys(numbered), func(a, b string) int { return len(b) - len(a) })
+	var out strings.Builder
+	for before := ' '; text != ""; {
+		at := -1
+		if !chatAvoidWordRune(before) {
+			at = slices.IndexFunc(longest, func(name string) bool {
+				rest, found := strings.CutPrefix(text, name)
+				after, _ := utf8.DecodeRuneInString(rest)
+				return found && !chatAvoidWordRune(after)
+			})
+		}
+		size := 0
+		if at >= 0 {
+			out.WriteString(numbered[longest[at]])
+			before, size = '0', len(longest[at])
+		} else {
+			before, size = utf8.DecodeRuneInString(text)
+			out.WriteString(text[:size])
+		}
+		text = text[size:]
+	}
+	return out.String()
 }
 
 // chatRoomEntries reads the topic's logged messages before the one to answer, oldest first and of any age: the
@@ -230,7 +275,8 @@ func chatJobTimeline(ctx context.Context, client *redis.Client, job *chatJob, tr
 	if job.quoted != nil {
 		people = append(people, chatLogEntry{UserID: job.quotedUserID, Name: job.quoted.Name})
 	}
-	turns, names := chatLineTurns(lines, known, job.bot.Username, people...)
+	turns, names, numbered := chatLineTurns(lines, known, job.bot.Username, people...)
+	job.numberedNames = numbered
 	oneOfSeveral := false
 	for i, l := range lines {
 		if l.holds(job.quotedMessageID) {
