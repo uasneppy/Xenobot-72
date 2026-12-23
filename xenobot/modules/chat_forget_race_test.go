@@ -164,6 +164,21 @@ func TestFollowupWorkerForgottenMember(t *testing.T) {
 		env.wantNoSend("forgotten during the call")
 		env.wantGone("forgotten during the call")
 	})
+	t.Run("a message taken back whose delete failed", func(t *testing.T) {
+		env := newFollowupEnv(t)
+		alice := env.member("Alice")
+		followupSeed(t, env, alice.Id, 783, "2026-11-30")
+		if err := chatMarkAIForgotten(context.Background(), env.rc, env.chatID, 783); err != nil {
+			t.Fatal(err)
+		}
+		env.script(chatAnswerText(followupTestReply))
+		env.cycle()
+		if calls := env.provider.calls(); len(calls) != 0 {
+			t.Errorf("the provider was asked about a plan taken back (%d calls)", len(calls))
+		}
+		env.wantNoSend("taken back")
+		env.wantGone("taken back")
+	})
 	t.Run("a row created after the marker is asked", func(t *testing.T) {
 		env := newFollowupEnv(t)
 		alice := env.member("Alice")

@@ -472,6 +472,19 @@ func TestFollowupDeletes(t *testing.T) {
 		}
 	})
 
+	t.Run("DeleteMessage removes every state of one message in one chat", func(t *testing.T) {
+		chatA, chatB := fixture(t)
+		if err := db.DB.Model(&models.ChatFollowup{}).Where("chat_id = ? AND user_id = 6", chatA).Update("message_id", 2).Error; err != nil {
+			t.Fatal(err)
+		}
+		if n, err := DeleteMessage(ctx, chatA, 1); err != nil || n != 2 {
+			t.Fatalf("DeleteMessage = %d, %v, want 2", n, err)
+		}
+		if a, b := count(t, chatA), count(t, chatB); a != 1 || b != 1 {
+			t.Fatalf("left = %d and %d, want 1 (another message) and 1 (another chat)", a, b)
+		}
+	})
+
 	t.Run("DeleteChat removes that chat only", func(t *testing.T) {
 		chatA, chatB := fixture(t)
 		if err := DeleteChat(ctx, chatA); err != nil {

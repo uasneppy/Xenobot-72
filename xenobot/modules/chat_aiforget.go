@@ -40,7 +40,7 @@ var (
 )
 
 // aiforgetDesc is /aiforget: the replied message's author or a live creator/administrator may remove
-// one message from everything the AI keeps (log ring, topic transcripts, topic summary) and mark it
+// one message from everything the AI keeps (log ring, transcripts, topic summary, recall, follow-ups) and mark it
 // forgotten for 7 days so in-flight writers or edits cannot put it back.
 var aiforgetDesc = helpers.CommandDescriptor{
 	Name:           "aiforget",
@@ -345,6 +345,12 @@ func aiForgetWipe(chatID, threadID, messageID int64) (failed, removedAny bool) {
 	if removed, err := chatRecallDeleteByMessage(opCtx, chatID, messageID); err != nil {
 		failed = true
 		log.WithFields(fields).Warn("[Chat] /aiforget recall chunk delete failed")
+	} else if removed > 0 {
+		removedAny = true
+	}
+	if removed, err := chatFollowupsDeleteMessage(opCtx, chatID, messageID); err != nil {
+		failed = true
+		log.WithFields(fields).Warn("[Chat] /aiforget follow-up delete failed")
 	} else if removed > 0 {
 		removedAny = true
 	}

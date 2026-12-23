@@ -392,16 +392,22 @@ func (r *followupRun) checkOverdue(eventDay time.Time) followupVerdict {
 }
 
 // checkForgotten drops a row created at or before the member's forget marker: the member ran /forgetme or
-// left after telling the plan, and a delete that could not run then must not be undone by a line now. A
-// marker that cannot be read waits.
+// left after telling the plan, and a delete that could not run then must not be undone by a line now. So does
+// a row whose message was taken back with /aiforget or by moderation. A marker that cannot be read waits.
 func (r *followupRun) checkForgotten() followupVerdict {
 	at, err := chatForgottenAt(r.ctx, r.client, r.row.ChatID, r.row.UserID)
+	takenBack := false
+	if err == nil {
+		takenBack, err = chatSummaryAIForgotten(r.ctx, r.client, r.row.ChatID, r.row.MessageID)
+	}
 	switch {
 	case err != nil:
 		log.WithFields(r.fields()).Debugf("[Followup] the forget marker could not be read: %s", chatRedisErrClass(err))
 		return followupVerdict{end: followupDefer, due: followupNow().Add(followupBusyWait), gapBack: true, why: "forget marker unreadable"}
 	case at > 0 && r.row.CreatedAt.Unix() <= at:
 		return followupVerdict{end: followupDrop, gapBack: true, why: "member forgotten"}
+	case takenBack:
+		return followupVerdict{end: followupDrop, gapBack: true, why: "message taken back"}
 	}
 	return followupVerdict{}
 }

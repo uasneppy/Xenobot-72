@@ -444,7 +444,7 @@ All of them need `ENABLE_CHAT=true` on the server, and all but `/reboot` answer 
 | `/remember <fact>` | Save one fact about yourself, up to 198 characters. Dates, times and years may stand in it; links, @names and phone numbers are refused. I keep up to 12 notes about a member |
 | `/memories` | In private, show the notes I keep about you in a group, and delete one or all |
 | `/forgetme` | Delete what I keep about you in this group: notes, follow-ups, reminders, birthday, activity days, your lines in the message log, your side of our recent conversation and your recalled messages. The topic summaries are cleared too. The moderation history stays |
-| `/aiforget` | Reply to a message: remove it from the message log, the conversation, the topic summary and recall. The message itself stays in the group. Its author, or any live creator or admin |
+| `/aiforget` | Reply to a message: remove it from the message log, the conversation, the topic summary, recall and follow-ups. The message itself stays in the group. Its author, or any live creator or admin |
 
 </details>
 

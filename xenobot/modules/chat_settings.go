@@ -179,11 +179,13 @@ var chatConvWrites = struct {
 var chatNotesDeleteChat = membermem.DeleteChat
 
 // chatLoreDeleteChat deletes a chat's group lore, chatFollowupsDeleteChat every follow-up of a chat and
-// chatFollowupsDeleteMember one member's follow-ups; variables only so a test can make a delete fail.
+// chatFollowupsDeleteMember and chatFollowupsDeleteMessage those of one member or one message; variables only so a
+// test can make a delete fail.
 var (
-	chatLoreDeleteChat        = grouplore.DeleteChat
-	chatFollowupsDeleteChat   = followup.DeleteChat
-	chatFollowupsDeleteMember = followup.DeleteMember
+	chatLoreDeleteChat         = grouplore.DeleteChat
+	chatFollowupsDeleteChat    = followup.DeleteChat
+	chatFollowupsDeleteMember  = followup.DeleteMember
+	chatFollowupsDeleteMessage = followup.DeleteMessage
 )
 
 // chatConvRead reads the setting back after a write; a variable so a test can make it fail.

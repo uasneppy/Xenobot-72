@@ -373,6 +373,20 @@ func DeleteMember(ctx context.Context, chatID, userID int64) (int64, error) {
 	return result.RowsAffected, nil
 }
 
+// DeleteMessage deletes every follow-up made from one message of a chat, in every state, and returns how many.
+func DeleteMessage(ctx context.Context, chatID, messageID int64) (int64, error) {
+	if db.DB == nil {
+		return 0, xenoerrors.Wrap(errNoDatabase, "delete the follow-ups of a message")
+	}
+	result := db.DB.WithContext(ctx).
+		Where("chat_id = ? AND message_id = ?", chatID, messageID).
+		Delete(&models.ChatFollowup{})
+	if result.Error != nil {
+		return 0, xenoerrors.Wrapf(result.Error, "delete the follow-ups of a message of chat %d", chatID)
+	}
+	return result.RowsAffected, nil
+}
+
 // DeleteChat deletes every follow-up of one chat, in every state.
 func DeleteChat(ctx context.Context, chatID int64) error {
 	if db.DB == nil {
