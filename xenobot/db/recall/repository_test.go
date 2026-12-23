@@ -141,6 +141,28 @@ func TestRecallRepositorySweepAndClamp(t *testing.T) {
 	}
 }
 
+// TestRecallChunkDate holds that a chunk keeps the time its messages were written, and never one in the future.
+func TestRecallChunkDate(t *testing.T) {
+	chatID := recallChat(t, 9)
+	written := time.Now().Add(-72 * time.Hour).UTC().Truncate(time.Second)
+	for i, at := range []time.Time{written, {}, time.Now().Add(48 * time.Hour)} {
+		id := int64(i + 1)
+		chunkRow(t, chatID, Chunk{FirstMsgID: id, LastMsgID: id, MsgIDs: []int64{id}, Text: "A: b", CreatedAt: at})
+	}
+	got, err := Candidates(context.Background(), chatID, 10)
+	if err != nil || len(got) != 3 {
+		t.Fatalf("Candidates = %d, %v", len(got), err)
+	}
+	if !got[2].CreatedAt.Equal(written) {
+		t.Errorf("the written time became %v, want %v", got[2].CreatedAt, written)
+	}
+	for _, c := range got[:2] {
+		if d := time.Since(c.CreatedAt); d < -time.Second || d > time.Minute {
+			t.Errorf("chunk %d is dated %v, want now", c.FirstMsgID, c.CreatedAt)
+		}
+	}
+}
+
 func TestVectorValueScan(t *testing.T) {
 	v := make(models.Vector, Dim)
 	v[0], v[1], v[770-3] = -1.5, 0, 42.25

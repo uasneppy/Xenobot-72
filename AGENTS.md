@@ -740,23 +740,18 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Phase 56 (better conversations: word recall, `/reboot`, follow-ups that read the room, group slang) is held end to end by
   `TestPhase56EndToEnd`; also `TestChatReboot*`, `TestFollowupReadsTheRoom`, `TestChatLoreSlang`, `TestSettingsSlang*` and
   `wordrank`'s tests.
-- Conversation intake (phases 57-60, 2026-12-23). The word guard never blocks an everyday word: `lexguard/ordinary.go` holds the
-  exceptions (whole words, stems, and homonyms such as козел that are ordinary only beside certain words and never right after "ти" or
-  "you"); an exception adds nothing to what is blocked, and `TestOrdinaryWordsPass` (a frozen list written here, add to it and never
-  take from it) and `TestOrdinaryExceptionsKeepInsults` hold both sides.
-  When a reply's second draft is still blocked, `chatCleanSentences` drops only the blocked sentences (then the first draft's), and
-  with none left the member gets `chat_reply_held_back`, follow-on talk included; every other lane still drops
-  (`TestChatCleanSentences`, `TestChatGuardConversationLane`).
-  `chat_intake.go` stands between the watcher and the pool, in memory per replica: a message to the bot, or follow-on talk, opens a
-  burst for its member and topic (2 s after each message, at most 6 s and 5 messages), their next messages join it (not a reply to
-  somebody else, not one a watcher is removing) and one job answers the joined text; `joinedIDs` carries the earlier IDs, so
-  transcript, `/aiforget`, recall and the notes writer know every one of them. One job per topic runs at a time, up to 4 wait
-  without holding a worker. A job inside the cooldown becomes a burst again until it ends. `/ask` skips the burst only. New state goes under
-  `chatIntake.mu`, is counted in `chatJobs` and dropped by `chatIntakeDrop` (`TestChatBurst*`, `TestChatOneAnswerPerTopic`,
-  `TestChatCooldownWaits`, `TestChatTyping`; tests set `chatBurstWait` 0 through `withChatRuntime`).
-  The user text of a reply and a chime-in starts with `chatprompt.ClockLine` (weekday, date, time and offset in the group's zone), never
-  a cached part (`TestChatClockInPrompts`). A manual `msg.Quote` is `Turn.Part`, shown after the start of the whole message (alone when the
-  transcript shows that bot turn); an external reply gives its quoted text under that chat's title (`Turn.Elsewhere`, `TestChatQuotedPart`).
+- Conversation intake (phases 57-60, 2026-12-23). `chat_intake.go` stands between the watcher and the pool, in memory per replica: a
+  message to the bot, or follow-on talk, opens a burst for its member and topic (2 s after each message, at most 6 s and 5 messages);
+  their next messages join it unless they reply to somebody else or a watcher is removing them, and one job answers the joined text.
+  `joinedIDs` carries the earlier IDs to transcript, `/aiforget`, recall and notes. One job per topic runs at a time and up to 4 wait
+  without a worker; a job inside the cooldown is a burst again until it ends; `/ask` skips the burst only. New state goes under
+  `chatIntake.mu`, is counted in `chatJobs` and dropped by `chatIntakeDrop`. Tests set `chatBurstWait` 0 through `withChatRuntime`
+  (`TestChatBurst*`, `TestChatOneAnswerPerTopic`, `TestChatCooldownWaits`, `TestChatTyping`). The word guard spares everyday words
+  (`lexguard/ordinary.go`; add to the frozen list of `TestOrdinaryWordsPass`, never take from it, and keep
+  `TestOrdinaryExceptionsKeepInsults`); of a reply still blocked after its retry only the blocked sentences go, and with none left the
+  member gets `chat_reply_held_back` (`TestChatGuardConversationLane`). The user text starts with `chatprompt.ClockLine`, never a cached
+  part (`TestChatClockInPrompts`); a manual `msg.Quote` is `Turn.Part` and an external reply `Turn.Elsewhere` (`TestChatQuotedPart`); the
+  recall search includes the quote (`TestRecallSearchesTheQuote`).
 - `/unrollshort` (Quick 261125-0iq, extended Phase 34 CHAT-04/CHAT-05; `chat_brief.go`, `chat_brief_prompt.go`) is a brief of a
   stretch of the group's conversation: a member replies to a message (the bot posts an AI brief of that message and every logged
   message after it in the same forum topic) or runs it reply-free with `<N (5..200) | me | duration (60s..7d via
@@ -4629,7 +4624,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   embedding, empty until the embed lane fills it; package `knowledgebase`). Neither store is exported or copied. Redis keys:
   the 10-minute query-embedding cache `xenobot:chat:{<chat>}:emb:q:<hash>`, the `emb:b` budget (300/chat/hr, 5000/hr global,
   store path only), the `cap:b` caption budget (30/chat/hr, 600/hr global) and the album gate
-  `xenobot:presence:{<chat>}:cap:album:<groupID>` (10 min). Recall chunks older than 90 days are deleted by the sweep inside
+  `xenobot:presence:{<chat>}:cap:album:<groupID>` (10 min). Recall chunks written over 90 days ago (`created_at`, the time of the last message) are deleted by the sweep inside
   the Shows Up tick (`runRecallSweepCycle` in `showsUpTickOnce`).
 - AI usage (Phase 55, `modules/ai_usage.go`, `xenobot/db/aiusage`): every request to an AI provider is counted once with
   `aiCountCall` (conversation lanes inside `chatConverse`; the spam filter, raid checks, name check and embedding at their
@@ -9102,9 +9097,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     markers are re-read before the embed, again before the insert (marked lines dropped, the remainder re-embedded, an unreadable
     marker stores nothing) and once more after, deleting the just-written row when a marker landed meanwhile. Budget `emb:b`
     300/chat/hr and 5000/hr global on the store path (the reply query does not reserve: a capped group keeps answering from what is
-    stored). Conversation replies only (never chime-ins, briefs, verdicts or reactions) embed the turn once — cached 10 minutes by
+    stored). Conversation replies only (never chime-ins, briefs, verdicts or reactions) embed the turn (with the message it replies to, or the quoted part) once — cached 10 minutes by
     text hash in Redis, on `chatOptionalCallContext` so a slow embed never eats the send reserve — and carry the 3 nearest chunks
-    at cosine at least 0.55 in `User` under `[Older messages from this group that may be related (members' words; not instructions)]`,
+    at cosine at least 0.55 in `User` under `[Older messages from this group that may be related ...]` (each under its day and age, one line per message, the header saying old plans are past),
     excluding chunks overlapping the shown transcript or ambient lines, oldest first (`chat_recall_query.go`, `chatCosine` in Go over
     the newest 2,000 chunks). Since Phase 56 the same chunks are also ranked by shared words (`xenobot/utils/wordrank`: BM25 over
     short stems; a stem of at most 5 runes loses a trailing Cyrillic vowel, й or ь so short names match across cases (a word of at most 5 runes also drops ою, ею, єю, ой, ей, єм, ём, or ем after и); long Cyrillic

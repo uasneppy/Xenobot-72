@@ -82,8 +82,10 @@ type chatJob struct {
 	provider        string
 	turn            chatprompt.Turn
 	quoted          *chatprompt.Turn
-	media           []chatMediaRef
-	hasText         bool
+	// quoteSearch is the quoted text the recall search adds to the member's own words (chatQuoteSearchText).
+	quoteSearch string
+	media       []chatMediaRef
+	hasText     bool
 	// audioSeen is how many voice messages or audio files the turn carries (the message and the one
 	// it replies to), whether or not they can be sent: the request says so when the provider got fewer.
 	audioSeen int
@@ -109,7 +111,7 @@ type chatJob struct {
 	lorebookHits   []chatprompt.LorebookItem
 	// recallChunks and kbChunks are the meaning-matched old log chunks and knowledge
 	// chunks for this reply (Phase 50), filled only by conversation-reply preparation.
-	recallChunks []string
+	recallChunks []chatprompt.Recalled
 	kbChunks     []string
 	// staffMemo caches presenceIsStaffGroup(job.chatID) across steps of one reply job.
 	staffMemo *bool
@@ -521,6 +523,7 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 	languageCode, languageOwn := chatLanguageName(ctx, job.chatID)
 	history, turnIDs, historyIDs, rebooted := chatReadHistoryDetailedThread(ctx, client, job.chatID, job.threadID)
 	history, turnIDs = chatDropForeignBotTurnsWithIDs(history, turnIDs, languageCode)
+	job.quoteSearch = chatQuoteSearchText(job.quoted)
 	// The quote is dropped only when the same message is really rendered as a history turn: a turn the
 	// readers left out (a leaked draft, a reply in the other script) must not take the quote with it.
 	// The part the speaker points at stays, because the turn does not say which part that was.

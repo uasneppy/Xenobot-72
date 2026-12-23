@@ -418,9 +418,9 @@ func TestChatRecallStoreLane(t *testing.T) {
 	calls := 0
 	var texts []string
 	chatRecallStubEmbed(t, &calls, &texts, nil)
-	at := time.Now().Unix()
+	at := time.Now().Add(-72 * time.Hour).Unix()
 	entries := []chatLogEntry{
-		{MessageID: 10, Thread: 3, UserID: 7, Name: "Alice", Text: "meet at six", At: at},
+		{MessageID: 10, Thread: 3, UserID: 7, Name: "Alice", Text: "meet at six", At: at - 60},
 		{MessageID: 11, Thread: 3, UserID: 8, Name: "Bob", Text: "bring snacks", At: at},
 		{MessageID: 12, Thread: 3, UserID: 7, Name: "Alice", Text: "and drinks", At: at},
 	}
@@ -440,6 +440,9 @@ func TestChatRecallStoreLane(t *testing.T) {
 	}
 	if len(texts) != 1 || texts[0] != c.Text {
 		t.Fatalf("embedded texts = %q", texts)
+	}
+	if c.CreatedAt.Unix() != at {
+		t.Errorf("the chunk is dated %v, want the day of its last message", c.CreatedAt)
 	}
 
 	// The same range again inserts nothing (the range key dedupes two triggers).

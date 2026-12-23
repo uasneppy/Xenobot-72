@@ -17,7 +17,7 @@ func TestAssemble(t *testing.T) {
 		Code: "uk", Language: "Українська", Date: "2026-12-01", BotUsername: "xeno_bot", Title: "Лабораторія",
 		Trust:   chatprompt.TrustTrusted,
 		Summary: "SUMMARY", Lore: []string{"LORE"},
-		MemoryNotes: []string{"NOTE"}, RecallChunks: []string{"RECALL"}, KnowledgeChunks: []string{"KNOWLEDGE"},
+		MemoryNotes: []string{"NOTE"}, RecallChunks: []chatprompt.Recalled{{Text: "RECALL"}}, KnowledgeChunks: []string{"KNOWLEDGE"},
 		Ambient: []chatprompt.Turn{{Name: "A", Text: "AMBIENT"}}, History: []chatprompt.Turn{{Bot: true, Text: "HISTORY"}},
 		Quoted: &chatprompt.Turn{Name: "B", Text: "QUOTED"}, Message: chatprompt.Turn{Name: "C", Text: "MESSAGE"},
 		ActiveFloor: true, MediaNotes: []string{"FRAME"},

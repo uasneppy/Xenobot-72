@@ -29,7 +29,7 @@ type Conversation struct {
 	// The sections of the user turn. Now is the present time in the group's zone; zero leaves it out.
 	Now             time.Time
 	MemoryNotes     []string
-	RecallChunks    []string
+	RecallChunks    []chatprompt.Recalled
 	KnowledgeChunks []string
 	LorebookHits    []chatprompt.LorebookItem
 	Ambient         []chatprompt.Turn
@@ -58,7 +58,7 @@ func Assemble(c Conversation) Prompt {
 	replyLanguage := chatprompt.ReplyLanguageName(c.Code, c.Language)
 	user := func(notes []string) string {
 		inner := chatprompt.UserWithMemory(c.MemoryNotes, chatprompt.UserWithMediaReminder(c.Ambient, c.History, c.Quoted, c.Message, c.Files, notes, chatprompt.PersonaReminder(c.Code)))
-		text := chatprompt.ClockLine(c.Now) + chatprompt.UserWithRecall(c.RecallChunks, chatprompt.UserWithKnowledge(c.KnowledgeChunks, chatprompt.UserWithLorebook(c.LorebookHits, inner)))
+		text := chatprompt.ClockLine(c.Now) + chatprompt.UserWithRecall(c.RecallChunks, c.Now, chatprompt.UserWithKnowledge(c.KnowledgeChunks, chatprompt.UserWithLorebook(c.LorebookHits, inner)))
 		if c.ActiveFloor {
 			text += "\n\n" + chatprompt.ActiveFloorNote
 		}
