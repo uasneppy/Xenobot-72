@@ -121,6 +121,36 @@ func TestRepeatByOneMember(t *testing.T) {
 	}
 }
 
+// TestRepeatComparesOwnWords: different stories of one channel, and different pictures with no caption over
+// the channel's own button, are not one message posted again; the same words over a button are.
+func TestRepeatComparesOwnWords(t *testing.T) {
+	channel := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "channel", Title: "Everyday news of our district"}
+	button := buttonMessage(gotgbot.InlineKeyboardButton{Text: "Subscribe to the channel", Url: "https://t.me/district"}).ReplyMarkup
+	for name, tc := range map[string]struct {
+		set    func(m *gotgbot.Message, i int)
+		copies bool
+	}{
+		"stories": {set: func(m *gotgbot.Message, i int) { m.Story = &gotgbot.Story{Chat: channel, Id: int64(i + 1)} }},
+		"pictures over one button": {set: func(m *gotgbot.Message, i int) {
+			m.Photo, m.ReplyMarkup = []gotgbot.PhotoSize{{FileId: fmt.Sprint("file", i)}}, button
+		}},
+		"words over one button": {copies: true, set: func(m *gotgbot.Message, _ int) { m.Text, m.ReplyMarkup = "read this", button }},
+		"one caption":           {copies: true, set: func(m *gotgbot.Message, _ int) { m.Photo, m.Caption = []gotgbot.PhotoSize{{}}, repeatText }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repeatRedis(t)
+			env := newRepeatEnv(t, newcomers.RepeatDeleteMute)
+			member := uniqueLinkOwnerID()
+			for i := range repeatCopies {
+				env.deliver(env.from(member, func(m *gotgbot.Message) { tc.set(m, i) }), false)
+			}
+			if removed, muted := env.deleted() > 0, len(env.muted()) > 0; removed != tc.copies || muted != tc.copies {
+				t.Errorf("deleted = %d, muted = %v, want copies %v", env.deleted(), env.muted(), tc.copies)
+			}
+		})
+	}
+}
+
 func TestRepeatBySeveralMembers(t *testing.T) {
 	repeatRedis(t)
 	env := newRepeatEnv(t, newcomers.RepeatDeleteMute)

@@ -4784,8 +4784,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   skipped message still meets the group's marks (only `bad` is queued, `noCall`) and is otherwise not counted, kept in the
   sender history or held; the raid text check may judge it under its own rules and budgets.
 - Repeated messages (`modules/repeat.go`, `repeat_action`; Off reads the settings and nothing else, no Redis rule is
-  inert): a new non-command message with a `spamFingerprint` from a non-exempt member is counted once per message or album
-  in `xenobot:mod:rep:{<chat>}:<fingerprint>` (and `:at`, its items by time; 10 min, newest 2000). Three by one member, or
+  inert): a new non-command message with a `spamFingerprint` from a non-exempt member (never a story, nor media whose only
+  words are its buttons: `repeatComparable`) is counted once per message or album in `xenobot:mod:rep:{<chat>}:<fingerprint>` (and `:at`, its items by time; 10 min, newest 2000). Three by one member, or
   three members, delete every counted copy; later ones go at once. Delete and mute: one hour for whoever posted three, and,
   once three members posted, for those still new. A message the newcomer rule went to delete (`newcomerTookKey`) is
   counted all the same, stored with a negative message ID when the delete did not fail: it completes a trigger, earns the
