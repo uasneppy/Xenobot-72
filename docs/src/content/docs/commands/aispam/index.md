@@ -76,13 +76,13 @@ deleted; you confirm there. A button works only in the group's current log chann
 admin who can restrict members, checked at the press. The first press decides; the next admin is told who did.
 
 `/spam`, sent as a reply by an admin who can restrict members, deletes the message (or its whole album), records it
-and marks its text as spam. It works without the AI filter: the same text is then deleted at once, without asking the
-model, also when the filter is off, not set up or paused after provider failures. This holds for members and for channels
-that post as themselves, for new messages and for edits; admins, approved members and bots are spared. The record and
-the log post say the rule was "text an admin marked as spam", with the same **Not spam** button. In practice mode such a
-message is only reported. For a picture or other media the text is remembered only when
-the caption has a link or an `@name`, or the message has a link button; otherwise the message is only deleted and
-recorded.
+and marks its text as spam, when the text has 20 characters or more. It works without the AI filter: the same text is then
+deleted at once, without asking the model, also when the filter is off, not set up or paused after provider failures. This
+holds for members and for channels that post as themselves, for new messages and for edits; admins, approved members and
+bots are spared. The record and the log post say the rule was "text an admin marked as spam", with the same **Not spam**
+button. In practice mode such a message is only reported. For a picture or other media the text is remembered only when
+the caption has a link or an `@name`, or the message has a link button. When a text is not remembered, or could not be
+saved, the message is only deleted and recorded, and the bot says so once in the group.
 
 A mark is about **that text only** (at least 20 characters; upper and lower case, spacing and look-alike letters do
 not count, links do). It never exempts or condemns a person, is kept 90 days, and a group holds at most 500.

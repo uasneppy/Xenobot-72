@@ -438,7 +438,31 @@ func TestAISpamDoubtFine(t *testing.T) {
 	}
 }
 
-// Every answer to Spam fits Telegram's 200 characters in every language.
+// TestSpamNothingWasDeleted: where the filter left the message, no answer says that it deletes it again.
+func TestSpamNothingWasDeleted(t *testing.T) {
+	const want = "Marked as not spam. I cannot remember this text: it is too short, was not shown whole or is no longer kept."
+	for _, tc := range []struct {
+		name        string
+		mode        aispam.Mode
+		probability float64
+	}{{"Fine on a doubtful message", aispam.ModeOn, 0.7}, {"Not spam in practice", aispam.ModePractice, 0.95}} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newReviewEnv(t)
+			e.mode(t, tc.mode)
+			e.judge(tc.probability, "scam")
+			e.post(t, gotgbot.Message{Text: "job t.me/x"}, false)
+			rows := practiceRows(t, e.chat.Id)
+			if len(rows) != 1 {
+				t.Fatalf("records = %+v, want one", rows)
+			}
+			if got := e.press(t, e.admin, e.logChat(), nil, spamData(spamNotSpam, rows[0].ID)); got != want {
+				t.Errorf("answer = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// Every answer about a message left in the group fits Telegram's 200 characters in every language.
 func TestAISpamDoubtAnswersFit(t *testing.T) {
 	withRealLocales(t)
 	for _, code := range []string{"uk", "en", "es", "fr", "hi", "id", "pt", "ru"} {
@@ -450,6 +474,9 @@ func TestAISpamDoubtAnswersFit(t *testing.T) {
 					t.Errorf("%s: %s and %s are %d characters: %q", code, mark, message, n, answer)
 				}
 			}
+		}
+		if n := utf16Units(settingsText(tr, "spam_marked") + " " + settingsText(tr, "spam_doubt_not_remembered")); n > 200 {
+			t.Errorf("%s: the answer to Fine on a text that cannot be remembered is %d characters", code, n)
 		}
 	}
 }
