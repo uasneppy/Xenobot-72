@@ -13,6 +13,9 @@ import (
 const (
 	// enoughExamples is how many answered examples make a language's rates worth reading.
 	enoughExamples = 20
+	// enoughOfAKind is how many of them must be spam and how many good before a bar is suggested: of spam alone
+	// the lowest bar loses nothing. Chosen by the author, not measured.
+	enoughOfAKind = enoughExamples / 2
 	// The bars printed, in hundredths.
 	firstBar, lastBar, barStep = 30, 95, 5
 	// maxListedLines is how many line numbers of wrong answers are printed.
@@ -52,6 +55,17 @@ func suggestBar(examples []scored) (int, tally) {
 		}
 	}
 	return at, best
+}
+
+// suggestion is the suggested bar and what it does, or why there is none.
+func suggestion(named string, examples []scored) string {
+	spam := countSpam(examples)
+	good := len(examples) - spam
+	if min(spam, good) < enoughOfAKind {
+		return fmt.Sprintf("no suggestion: %d spam and %d good, it takes %d of each", spam, good, enoughOfAKind)
+	}
+	bar, t := suggestBar(examples)
+	return fmt.Sprintf("%s %.2f (good lost %s, spam caught %s)", named, float64(bar)/100, rate(t.lost, good), rate(t.caught, spam))
 }
 
 func countSpam(examples []scored) int {
@@ -107,9 +121,7 @@ func printTable(out io.Writer, name string, examples []scored) {
 	}
 	_, _ = fmt.Fprintf(out, "%-10s%-18s%s\n", "bot today", rate(today.caught, spam), rate(today.lost, good))
 	if enough {
-		bar, t := suggestBar(examples)
-		_, _ = fmt.Fprintf(out, "suggested bar: %.2f (good lost %s, spam caught %s)\n",
-			float64(bar)/100, rate(t.lost, good), rate(t.caught, spam))
+		_, _ = fmt.Fprintln(out, suggestion("suggested bar:", examples))
 	}
 }
 
@@ -152,15 +164,7 @@ func printBotBars(out io.Writer, answered []scored) {
 		english bool
 	}{{"read as English", jev.BarEnglish, true}, {"everything else", jev.BarOther, false}} {
 		examples := slices.DeleteFunc(slices.Clone(answered), func(s scored) bool { return s.english != group.english })
-		_, _ = fmt.Fprintf(out, "%-18snow %.2f, ", group.name, group.now)
-		if len(examples) < enoughExamples {
-			_, _ = fmt.Fprintf(out, "no suggestion: %d examples, fewer than %d\n", len(examples), enoughExamples)
-			continue
-		}
-		bar, t := suggestBar(examples)
-		spam := countSpam(examples)
-		_, _ = fmt.Fprintf(out, "suggested %.2f (good lost %s, spam caught %s)\n",
-			float64(bar)/100, rate(t.lost, len(examples)-spam), rate(t.caught, spam))
+		_, _ = fmt.Fprintf(out, "%-18snow %.2f, %s\n", group.name, group.now, suggestion("suggested", examples))
 	}
 	_, _ = fmt.Fprintln(out, "A suggestion is the bar with the fewest good messages lost, then the most spam caught, then the higher one.")
 }

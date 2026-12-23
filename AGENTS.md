@@ -7524,8 +7524,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `scripts/aieval` imports only leaf packages under `xenobot/utils` (`TestImportsOnlyTheLeafPackage`).
 - `go run ./scripts/aieval spam` (phases 57-60, never part of `make test` or CI) measures the AI spam filter with the owner's TypeSafe key on
   `scripts/aieval/samples/spam.jsonl`, or on a file under `aieval-data/` that `aieval convert` makes from `/exportspam` and plain text
-  files. It prints the number of requests first, never a key or a text (mistakes are named by line number), and suggests bars: fewest good
-  messages lost, then most spam caught, then the higher bar. The samples are invented: no real person, group, brand, handle or phone, links to
+  files. It prints the number of requests first, never a key or a text (mistakes are named by line number), and suggests bars where it has
+  at least 10 spam and 10 good messages: fewest good messages lost, then most spam caught, then the higher bar. The samples are invented: no real person, group, brand, handle or phone, links to
   `example.com` only, 20 spam and 20 good lines per language (`TestSpamSamples`). A changed question or bar comes with this output before and
   after. No test calls a provider (`TestSpam*`, `TestConvert*`).
 - What only real Telegram can prove is one list in two languages, `docs/src/content/docs/contributing/live-checks.md` and

@@ -134,6 +134,30 @@ func TestSpamSuggestsABar(t *testing.T) {
 		"read as English", "now 0.80, suggested 0.90", "everything else", "now 0.90, suggested 0.75")
 }
 
+// A suggestion weighs good messages lost against spam caught, so it needs both kinds: of spam alone the lowest
+// bar loses nothing.
+func TestSpamSuggestsNothingFromOneKind(t *testing.T) {
+	for name, count := range map[string]map[string]int{
+		"spam alone": {"spam": 30}, "good alone": {"good": 30}, "hardly any good": {"spam": 30, "good": 2},
+	} {
+		url, _ := spamJudge(t, func(string) (float64, string) { return 0.35, "other" })
+		var lines []string
+		for label, n := range count {
+			for range n {
+				lines = append(lines, row(label, "uk", "SECRETTEXT"))
+			}
+		}
+		out, err := runTool(t, url, "spam", "-in", fixture(t, lines...), "-yes")
+		if err != nil {
+			t.Fatalf("%s: run() error = %v\n%s", name, err, out)
+		}
+		if strings.Contains(out, "suggested bar") || strings.Contains(out, "suggested 0.") {
+			t.Errorf("%s gives a suggestion:\n%s", name, out)
+		}
+		wantContains(t, section(t, out, "uk"), "no suggestion")
+	}
+}
+
 // -limit takes the same share of every language and label, and the file's own line numbers stay.
 func TestSpamLimit(t *testing.T) {
 	var seen []string
