@@ -4737,7 +4737,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   language, `historyPageSize` (8) records a page. The size is fixed and is the largest whose worst case stays within 3800
   UTF-16 units of visible text in every language; a longer label or name cut needs it measured again. Its `hist|v1` buttons (`c`, `t`, `o`) are unauthenticated: a press counts only in the
   presser's own private chat and repeats the live admin check before any read. `/why` (and `/start why`) shows the sender's
-  own warn, mute, kick and ban rows of 30 days, then, in the room they leave, the newcomer, repeat and reaction rules' deletions and those of the AI filter and of marked texts (`whyDeleteSources`: the bot's own, without
+  own warn, mute, kick and ban rows of 30 days, then, in the room they leave, the deletions of the newcomer, repeat and reaction rules, of a blocked word or source, of the AI filter and of marked texts (`whyDeleteSources`: the bot's own, never locks, without
   the ones an admin called wrong; the AI ones without text or kind, with one line that sends to an admin, `TestWhyAIDeletions`), in private only: the newest `whyMaxRows` (20), with
   `why_more` when there are more, each naming its rule when `modLogRuleKeys` has the source (never staff or command rows). It names no admin, Staff Group, chat
   ID or other person, and a `staff` row has no reason.

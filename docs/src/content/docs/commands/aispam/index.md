@@ -90,7 +90,8 @@ not count, links do). It never exempts or condemns a person, is kept 90 days, an
 
 A member can see with `/why`, in private, that messages of theirs were deleted by the filter or as a marked text: the date
 and the rule, without the text or the kind of spam, and the advice to write to an admin. Deletions an admin corrected are
-not listed.
+not listed. `/why` lists messages deleted for a blocked word or a blocked source, by the newcomer limits and by the
+**Same message** rule too; those deleted by locks are not listed.
 
 ## Practice Mode
 
