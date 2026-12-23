@@ -384,8 +384,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   items with one `deleteMessages`; a later item of the same sender is deleted by the collector and marked moderated. Without
   Redis, on a Redis error or when the bulk call fails, the one judged message is deleted as before. Sites that mark or
   forget the judged message (all of these) do the same for the other items
-  (`modRemoveModerated`). A record of a deletion alone is written only for `first`, the album's first confirmed delete (the
-  forward blocklist also latches per message or album, so another forward in the window has its own). `/report` keeps the
+  (`modRemoveModerated`). A record of a deletion alone, and the AI spam notice, come only for `first`, the album's first confirmed
+  delete, because Telegram skips an album that is gone without a word (`TestAISpamNoticeOfATakenAlbum`; the forward blocklist also latches per message or album, so another forward in the window has its own). `/report` keeps the
   album 48 h for the card's Delete, when the report arrives within the album's 10 minute life. Limits: an earlier album of a flood burst is found for 10 minutes only; a late item is
   still seen by later watchers, and one holding a blocked word after a lock or AI removal can still punish once. A late item
   the collector deleted is not deleted again by a later site in that update (`albumTaken`). Editing an album item more than 10

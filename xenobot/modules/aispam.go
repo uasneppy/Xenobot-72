@@ -641,11 +641,11 @@ func aispamRemove(task aispamTask) modRemoval {
 	return removed
 }
 
-// aispamReportRemoval posts the AI spam notice and records the deletion, only when the message was
-// deleted. ctx bounds the notice's wait.
+// aispamReportRemoval posts the AI spam notice and records the deletion, only when this verdict deleted
+// the message. An album somebody else took first is theirs to tell: Telegram skips what is gone without a
+// word, so only the album's record claim knows. ctx bounds the notice's wait.
 func aispamReportRemoval(ctx context.Context, task aispamTask, removed modRemoval) {
-	// The AI spam notice (off by default) is the last step, and only after the message was deleted.
-	if !removed.confirmed {
+	if !removed.confirmed || !removed.first {
 		return
 	}
 	// Where the repeat rule is on it may have told the group of this message already. The record is
@@ -653,9 +653,9 @@ func aispamReportRemoval(ctx context.Context, task aispamTask, removed modRemova
 	if !task.repeatOn || modReportClaim(task.chatID, task.itemKey, modClaimAI) {
 		postAISpamNotice(ctx, task)
 	}
-	// One album is one record. Where the repeat rule is on, two checks of one message it removed
-	// both get here, so the filter's record is claimed too.
-	if removed.first && (!task.repeatOn || modReportClaim(task.chatID, task.itemKey+":ai", modClaimAI)) {
+	// Where the repeat rule is on, two checks of one message it removed both get here, so the filter's
+	// record is claimed too.
+	if !task.repeatOn || modReportClaim(task.chatID, task.itemKey+":ai", modClaimAI) {
 		recordModeration(task.bot, aispamEntry(task))
 	}
 }

@@ -8,11 +8,14 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/message"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aispam"
@@ -186,6 +189,48 @@ func withFloodDeletion(t *testing.T, chatID int64) {
 	}
 	if err := antiflood.SetFloodMsgDel(chatID, true); err != nil {
 		t.Fatalf("SetFloodMsgDel: %v", err)
+	}
+}
+
+// TestAISpamNoticeOfATakenAlbum: a blocked word takes an album while the provider is still being asked about
+// its caption. Telegram deletes an album that is gone without a word, and the group hears of it once.
+func TestAISpamNoticeOfATakenAlbum(t *testing.T) {
+	for _, blocked := range []bool{false, true} {
+		t.Run(fmt.Sprint("blocked word ", blocked), func(t *testing.T) {
+			e := newReviewEnv(t)
+			e.turnOn(t)
+			e.dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, lockdownModule.albumCollector), raidFloodGroup)
+			LoadBlacklists(e.dispatcher)
+			settingsListCleanup(t, e.chat.Id)
+			if blocked {
+				settingsListSeedBlacklistAction(t, e.chat.Id, "casino", "mute")
+			}
+			release := make(chan struct{})
+			withAISpamJevServer(t, func(w http.ResponseWriter, _ *http.Request) {
+				<-release
+				_, _ = fmt.Fprint(w, aispamDecisionBody(0.95, "scam"))
+			})
+			for i, caption := range []string{"", "the best casino is at t.me/somewhere today"} {
+				e.nextID++
+				msg := gotgbot.Message{
+					MessageId: e.nextID, Chat: e.chat, From: &e.member, Date: time.Now().Unix(), MediaGroupId: "taken", Caption: caption,
+					Photo: []gotgbot.PhotoSize{{FileId: fmt.Sprint("f", i), FileUniqueId: fmt.Sprint("u", i), Width: 1, Height: 1}},
+				}
+				aispamProcessRawUpdate(t, e.dispatcher, e.bot, &gotgbot.Update{UpdateId: uniqueLinkOwnerID(), Message: &msg})
+			}
+			close(release)
+			waitAISpamChecks()
+			if len(e.callsTo("deleteMessages", e.chat.Id)) == 0 {
+				t.Fatal("the album was not deleted")
+			}
+			var said []string
+			for _, call := range e.callsTo("sendMessage", e.chat.Id) {
+				said = append(said, fmt.Sprint(call.Params["text"]))
+			}
+			if len(said) != 1 || strings.Contains(said[0], "looked like spam") == blocked {
+				t.Errorf("the group reads %q, want one notice, the AI's only without the blocked word", said)
+			}
+		})
 	}
 }
 
