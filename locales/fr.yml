@@ -1656,11 +1656,11 @@ antiflood_notes_docs: |
 aispam_help_msg: |
   <b>🤖 Filtre anti-spam par IA</b>
 
-  Un filtre optionnel qui évalue les messages de ce chat avec un modèle d'IA et supprime ceux qu'il juge manifestement indésirables. Il les évalue tous, sauf avec <b>IA seulement si risque</b> (page Nouveaux venus) : alors ceux des nouveaux, et des autres seulement avec un lien, transfert, story, citation d'un autre chat, contact ou lettres imitées.
+  Un filtre optionnel : un modèle d'IA évalue les messages de ce chat et supprime ceux qu'il juge sûrement être du spam. Il les évalue tous, sauf avec <b>IA seulement si risque</b> (page Nouveaux venus) : alors ceux des nouveaux, et des autres seulement avec un lien, transfert, story, citation d'un autre chat, contact ou lettres imitées.
 
   Le filtre ne fait que supprimer : ni avertissement, ni silence, ni réponse. Le propriétaire du groupe peut activer l'avis de spam IA sur la page « Messages » de /settings dans mon chat privé ; le groupe reçoit alors au plus un court avis par membre toutes les 5 minutes, et au plus 3 par minute.
 
-  Les messages écrits en anglais agissent à partir de 80% de confiance, et ceux dans toute autre langue à partir de 90%, car le modèle est optimisé pour l'anglais.
+  Un message en anglais est supprimé à partir de 80% de confiance, dans toute autre langue à partir de 90%, car le modèle est fait surtout pour l'anglais.
 
 
   <b>Ce qui est vérifié :</b>
@@ -1680,10 +1680,10 @@ aispam_help_msg: |
 
   × /aispam <code>&lt;on/off/practice&gt;</code> : Active ou désactive le filtre pour ce chat, ou le met à l'essai : <code>practice</code> ne supprime rien et publie dans le canal de logs ce qui aurait été supprimé, avec les boutons <b>Correct</b> et <b>Pas un spam</b>. Il faut un canal de logs avec la catégorie des actions automatiques activée.
 
-  × /spam : En réponse, supprime un message comme spam et retient son texte (à partir de 20 caractères) pendant 90 jours : le même texte est ensuite supprimé aussitôt, même si le filtre est désactivé ou non configuré. En practice, il est seulement signalé. Pour les admins pouvant restreindre des membres. Pour une image ou un autre média, le texte n'est retenu que si la légende contient un lien ou un @nom, ou si le message porte un bouton avec un lien.
+  × /spam : En réponse, supprime un message comme spam et retient son texte (à partir de 20 caractères) pendant 90 jours : le même texte est ensuite supprimé aussitôt, même si le filtre est désactivé ou non configuré. En practice, il est seulement signalé. Pour les admins pouvant restreindre des membres. Sous une image ou un autre média, le texte n'est retenu que si la légende contient un lien ou un @nom, ou le message un bouton avec un lien.
 
 
-  Le filtre est désactivé dans tous les chats tant qu'un administrateur ne l'active pas, et nécessite que l'opérateur du bot ait configuré une clé d'API.
+  Le filtre est désactivé tant qu'un admin ne l'active pas, et il faut que mon opérateur ait configuré une clé d'API.
 
 
   <b>Vérifier le filtre :</b>
@@ -1691,11 +1691,11 @@ aispam_help_msg: |
   Le message d'une décision dans le canal de logs, et <b>Voir les décisions</b> sur la page du spam IA de /settings, ont des boutons pour les admins pouvant restreindre des membres. Après <b>Pas du spam</b> vient aussi <b>Faire confiance à ce membre</b>, qui lève tous les filtres pour lui, comme /approve. Quand j'ai un doute sur le message d'un nouveau ou un message à risque, je le laisse et je demande dans le canal de logs, 10 fois par jour au plus : <b>Spam</b> ou <b>Normal</b>.
 
   <b>Ce qui est conservé :</b>
-  Le texte d'un message supprimé, d'un message dont je doutais ou, en mode d'essai, d'un message qu'il aurait supprimé, est conservé 7 jours pour que les admins du groupe puissent vérifier la décision. /forgetme ne l'efface pas pendant ce délai. Le texte de chaque message supprimé sur décision de l'IA va aussi, avec son expéditeur et son groupe, dans le journal privé de mon opérateur et y reste.
+  Le texte d'un message supprimé, douteux ou, en mode d'essai, qui aurait été supprimé est conservé 7 jours pour que les admins du groupe vérifient la décision. /forgetme ne l'efface pas pendant ce délai. Le texte de chaque message supprimé sur décision de l'IA va aussi, avec son expéditeur et son groupe, dans le journal privé de mon opérateur et y reste.
 
   <b>Aider à améliorer le filtre anti-spam :</b>
 
-  × Un réglage de la page du spam IA dans /settings, désactivé par défaut et réservé au propriétaire du groupe. Activé, les messages marqués sont conservés 90 jours, même après /forgetme, et mon développeur peut les lire. La copie lue par le développeur ne porte ni expéditeur, ni groupe, ni date. Les noms d'utilisateur, les ID et les numéros de téléphone sont retirés et il ne reste des liens que le site ; les prénoms écrits dans le texte restent. La désactivation les supprime.
+  × Un réglage de la page du spam IA dans /settings, désactivé par défaut et réservé au propriétaire du groupe. Activé, les messages marqués sont conservés 90 jours, même après /forgetme, et mon développeur peut les lire. La copie lue par le développeur ne porte ni expéditeur, ni groupe, ni date. Noms d'utilisateur, ID et téléphones sont retirés, et des liens il ne reste que le site ; les prénoms écrits dans le texte restent. La désactivation les supprime.
 aispam_status_enabled: "Le filtre anti-spam par IA est <b>activé</b> dans ce chat."
 aispam_status_disabled: "Le filtre anti-spam par IA est <b>désactivé</b> dans ce chat. Activez-le avec <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Indisponible : l'opérateur du bot n'a pas configuré de clé d'API, aucun message n'est donc analysé."
