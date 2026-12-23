@@ -125,9 +125,9 @@ func isASCII(s string) bool {
 	return true
 }
 
-// invisible reports whether r shows nothing: format and default-ignorable characters (the soft
+// Invisible reports whether r shows nothing: format and default-ignorable characters (the soft
 // hyphen, zero-width characters, variation selectors, fillers) and the blank Braille pattern.
-func invisible(r rune) bool {
+func Invisible(r rune) bool {
 	return r == '\u2800' || unicode.Is(unicode.Cf, r) ||
 		unicode.Is(unicode.Variation_Selector, r) || unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r)
 }
@@ -152,7 +152,7 @@ func wordRune(r rune) bool {
 	if r == '\u02bc' {
 		return false
 	}
-	if unicode.IsMark(r) || unicode.IsNumber(r) || invisible(r) {
+	if unicode.IsMark(r) || unicode.IsNumber(r) || Invisible(r) {
 		return true
 	}
 	_, letter := asLetter(r)
@@ -161,7 +161,7 @@ func wordRune(r rune) bool {
 
 func foldSegment(segment string) string {
 	visible := strings.Map(func(r rune) rune {
-		if invisible(r) {
+		if Invisible(r) {
 			return -1
 		}
 		return r
@@ -193,7 +193,7 @@ func disguisedWord(word string) bool {
 	alphabets, letterSeen, gap := 0, false, false
 	for _, r := range word {
 		switch {
-		case invisible(r):
+		case Invisible(r):
 			gap = letterSeen
 			continue
 		case unicode.IsMark(r):

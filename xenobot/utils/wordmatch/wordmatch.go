@@ -1,0 +1,234 @@
+// Package wordmatch reads the entries an admin types for the list of blocked words, shows them and
+// finds them in a text. An entry is one word or a phrase in quotes. It matches whole words; a star at
+// an edge opens that edge. It has no access to the database or to Telegram.
+package wordmatch
+
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lookalike"
+)
+
+// The match modes of an entry, as the blacklists.match_mode column stores them.
+const (
+	// Anywhere is a word stored before whole words existed: it matches inside other words too.
+	Anywhere = 0
+	// LeftClosed and RightClosed say that no word may go on past that edge of the entry.
+	LeftClosed  = 1
+	RightClosed = 2
+	// Listed is set on every entry stored since.
+	Listed = 4
+	// Whole is an entry typed without a star.
+	Whole = Listed | LeftClosed | RightClosed
+)
+
+// ValidMode reports whether mode is one an entry can be stored with.
+func ValidMode(mode int) bool {
+	return mode == Anywhere || (mode >= Listed && mode <= Whole)
+}
+
+// Entry is one blocked word or phrase: the text without its stars and quotes, lower-cased, and how its
+// edges match.
+type Entry struct {
+	Word string
+	Mode int
+}
+
+// quotePairs lists what may open a phrase and what closes it. Shown uses the first pair it can.
+var quotePairs = []struct {
+	open    rune
+	closers string
+}{
+	{'"', `"`},
+	{'«', "»"},
+	{'\u201c', "\u201d"},       // “ ”
+	{'\u201e', "\u201c\u201d"}, // „ “ and „ ”
+}
+
+// closersOf returns the characters that close the quote text starts with, "" when it starts with none.
+func closersOf(text string) (closers string, size int) {
+	first, size := utf8.DecodeRuneInString(text)
+	for _, pair := range quotePairs {
+		if pair.open == first {
+			return pair.closers, size
+		}
+	}
+	return "", 0
+}
+
+// Split cuts a typed text into entries, each as typed: words between white space, and phrases in quotes,
+// with the stars that stand right before or after the quotes. A quote that is not closed on its own line
+// holds the rest of that line, so a forgotten quote never blocks the phrase's single words.
+func Split(text string) []string {
+	var tokens []string
+	for {
+		text = strings.TrimLeftFunc(text, unicode.IsSpace)
+		if text == "" {
+			return tokens
+		}
+		end := tokenEnd(text)
+		tokens = append(tokens, text[:end])
+		text = text[end:]
+	}
+}
+
+func tokenEnd(text string) int {
+	line, _, _ := strings.Cut(text, "\n")
+	body := len(line) - len(strings.TrimLeft(line, "*"))
+	closers, size := closersOf(line[body:])
+	if closers == "" {
+		if space := strings.IndexFunc(text, unicode.IsSpace); space >= 0 {
+			return space
+		}
+		return len(text)
+	}
+	body += size
+	closing := strings.IndexAny(line[body:], closers)
+	if closing < 0 {
+		return len(strings.TrimRightFunc(line, unicode.IsSpace))
+	}
+	_, size = utf8.DecodeRuneInString(line[body+closing:])
+	end := body + closing + size
+	return len(line) - len(strings.TrimLeft(line[end:], "*"))
+}
+
+// Parse reads one typed entry. Word is empty when nothing but stars and quotes was typed.
+func Parse(token string) Entry {
+	e := Entry{Word: strings.ToLower(Collapse(token)), Mode: Whole}
+	for {
+		word := strings.TrimSpace(e.Word)
+		if strings.HasPrefix(word, "*") {
+			e.Mode &^= LeftClosed
+		}
+		if strings.HasSuffix(word, "*") {
+			e.Mode &^= RightClosed
+		}
+		word = strings.TrimSpace(strings.Trim(word, "*"))
+		if closers, size := closersOf(word); closers != "" {
+			word = word[size:]
+			if last, size := utf8.DecodeLastRuneInString(word); strings.ContainsRune(closers, last) {
+				word = word[:len(word)-size]
+			}
+		}
+		if word == e.Word {
+			return e
+		}
+		e.Word = word
+	}
+}
+
+// Shown is the entry as a list shows it and as it can be typed again: a star at each open edge, quotes
+// around a phrase.
+func (e Entry) Shown() string {
+	shown := e.Word
+	if e.Mode&LeftClosed == 0 {
+		shown = "*" + shown
+	}
+	if e.Mode&RightClosed == 0 {
+		shown += "*"
+	}
+	if !strings.Contains(e.Word, " ") {
+		return shown
+	}
+	for _, pair := range quotePairs {
+		if !strings.ContainsAny(e.Word, pair.closers) {
+			closer, _ := utf8.DecodeRuneInString(pair.closers)
+			return string(pair.open) + shown + string(closer)
+		}
+	}
+	return shown
+}
+
+// Collapse turns every run of white space of any kind into one space and drops it at the ends. In and
+// Fits expect a text it went through, so a phrase matches over a line break.
+func Collapse(text string) string {
+	if strings.IndexFunc(text, unicode.IsSpace) < 0 {
+		return text
+	}
+	return strings.Join(strings.Fields(text), " ")
+}
+
+// In reports whether the entry stands somewhere in text, a collapsed and lower-cased text: at every place
+// the word occurs its closed edges are asked.
+func (e Entry) In(text string) bool {
+	if e.Word == "" {
+		return false
+	}
+	for from := 0; ; {
+		i := strings.Index(text[from:], e.Word)
+		if i < 0 {
+			return false
+		}
+		start := from + i
+		if e.Fits(text, start, start+len(e.Word)) {
+			return true
+		}
+		from = start + 1
+	}
+}
+
+// Fits reports whether the entry's closed edges hold for the occurrence text[start:end].
+func (e Entry) Fits(text string, start, end int) bool {
+	if e.Mode&LeftClosed != 0 && joined(text[:start], text[start:]) {
+		return false
+	}
+	return e.Mode&RightClosed == 0 || !joined(text[:end], text[end:])
+}
+
+// joined reports whether a word goes on from left into right, two parts of one text that touch. Letters,
+// digits and _ make a word, a mark belongs to the letter before it, and an apostrophe is part of a word
+// between two letters.
+func joined(left, right string) bool {
+	last, before := lastRune(left)
+	next, after := firstRune(right)
+	switch {
+	case apostrophe(last):
+		last, _ = lastRune(before)
+		return letter(last) && letter(next)
+	case apostrophe(next):
+		next, _ = firstRune(after)
+		return letter(last) && letter(next)
+	}
+	return wordRune(last) && (wordRune(next) || unicode.In(next, unicode.Mn, unicode.Mc))
+}
+
+// lastRune is the last visible character of s without its marks, and what stands before it.
+func lastRune(s string) (last rune, before string) {
+	for s != "" {
+		r, size := utf8.DecodeLastRuneInString(s)
+		s = s[:len(s)-size]
+		if !lookalike.Invisible(r) && !unicode.In(r, unicode.Mn, unicode.Mc) {
+			return r, s
+		}
+	}
+	return 0, ""
+}
+
+// firstRune is the first visible character of s and what follows it.
+func firstRune(s string) (first rune, after string) {
+	for s != "" {
+		r, size := utf8.DecodeRuneInString(s)
+		s = s[size:]
+		if !lookalike.Invisible(r) {
+			return r, s
+		}
+	}
+	return 0, ""
+}
+
+func apostrophe(r rune) bool {
+	return r == '\'' || r == '\u2019' || r == '\u02bc'
+}
+
+func wordRune(r rune) bool {
+	return r == '_' || unicode.IsDigit(r) || letter(r)
+}
+
+// letter reports whether r is a letter of a script that puts spaces between words. The others have no
+// visible word edges, so their words match anywhere.
+func letter(r rune) bool {
+	return unicode.IsLetter(r) && !apostrophe(r) && !unicode.In(r, unicode.Han, unicode.Hiragana,
+		unicode.Katakana, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar)
+}
