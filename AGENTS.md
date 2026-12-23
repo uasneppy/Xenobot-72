@@ -4710,6 +4710,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (automatic category) with one post when it is over, else in the group once in 24 h (never in practice). A refused key (401, 402,
   403) pauses every group's text checks 5 minutes, on each replica, and sends `OWNER_ID` one message. Latches
   `xenobot:aispam:outage:*`, in process without Redis; the raid text check only tells the owner (`TestAISpamOutage*`, `TestAISpamKeyRejected`).
+  **`/exportspam`** decides a text's language from its letters (`spamLanguage`), never from the stored verdict alone (`TestSpamLanguage`).
 - Practice mode and labelled text (Phase 53, `aispam_practice.go`, `aispam_labelled.go`, `aispam_export.go`): practice needs
   a log channel with the automatic category (command and page alike); `aispamModeNow` reads it as Off without one, so
   nothing is asked. A practice hit changes nothing in the group (no delete, notice, moderation marker, hold or lockdown Off
