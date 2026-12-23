@@ -120,22 +120,18 @@ func TestChatFlowActiveFloorLifecycle(t *testing.T) {
 		}
 	})
 
-	t.Run("[SILENCE] drops silently without typing, transcript, or breaker error and clears floor", func(t *testing.T) {
+	t.Run("[SILENCE] sends nothing, records nothing, is no breaker error and clears floor", func(t *testing.T) {
 		env := newChatFlowEnv(t)
 		alice, bob := env.member("Alice"), env.member("Bob")
 
 		env.deliver(env.mention(alice, "status?"))
 		env.mr.FastForward(time.Second)
-		typingBefore := len(env.client.callsFor("sendChatAction"))
 		histBefore := len(chatReadHistoryThread(context.Background(), env.rc, env.chatID, 0))
 		failedBefore := chatFailedCount.Load()
 
 		env.provider.script(chatAnswerText(chatprompt.SilenceToken))
 		env.deliver(env.message(bob, "hey alice, grabbing coffee?"))
 
-		if len(env.client.callsFor("sendChatAction")) != typingBefore {
-			t.Fatal("[SILENCE] turn emitted typing indicator")
-		}
 		if len(env.sends()) != 1 {
 			t.Fatalf("sends = %q, want no new message on [SILENCE]", env.sends())
 		}

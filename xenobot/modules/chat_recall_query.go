@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -18,6 +19,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/knowledgebase"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/recall"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/wordrank"
 )
 
@@ -154,10 +156,10 @@ func chatMergeRanked(words string, docs []string, embeddings []models.Vector, qu
 	return order
 }
 
-// chatRecallForReply returns the texts of the recall chunks nearest in meaning or sharing words with
+// chatRecallForReply returns the recall chunks nearest in meaning or sharing words with
 // words (see chatMergeRanked), oldest first. Chunks overlapping the shown transcript or ambient lines
 // are dropped.
-func chatRecallForReply(ctx context.Context, chatID int64, words string, query []float32, shown map[int64]bool) []string {
+func chatRecallForReply(ctx context.Context, chatID int64, words string, query []float32, shown map[int64]bool) []chatprompt.Recalled {
 	rows, err := recall.Candidates(ctx, chatID, recall.MaxCandidates)
 	if err != nil {
 		log.WithFields(log.Fields{"chat_id": chatID}).Debug("[Chat] recall chunks could not be read for a reply")
@@ -172,11 +174,11 @@ func chatRecallForReply(ctx context.Context, chatID int64, words string, query [
 	}
 	picked := chatMergeRanked(words, docs, embeddings, query, chatRecallMaxHits)
 	sort.SliceStable(picked, func(i, j int) bool { return rows[picked[i]].FirstMsgID < rows[picked[j]].FirstMsgID })
-	texts := make([]string, 0, len(picked))
+	chunks := make([]chatprompt.Recalled, 0, len(picked))
 	for _, i := range picked {
-		texts = append(texts, rows[i].Text)
+		chunks = append(chunks, chatprompt.Recalled{Text: rows[i].Text, At: rows[i].CreatedAt})
 	}
-	return texts
+	return chunks
 }
 
 // chatKnowledgeForReply returns the texts of the knowledge chunks nearest in meaning or sharing words
@@ -217,10 +219,33 @@ func chatRecallNamesBot(word string, own []string) bool {
 	return len(tokens) > 0 && slices.Contains(own, tokens[0])
 }
 
-// chatRecallQueryWords is the member's text as searched by words: without the bot's own names, which
-// say nothing about what is asked. A turn that is only a media label has nothing to search.
-func chatRecallQueryWords(ctx context.Context, job *chatJob) string {
+// chatQuoteSearchText is what the quote adds to a search: the part the member points at, else the start of the
+// whole message. The label of a picture without words is nothing to search for.
+func chatQuoteSearchText(quoted *chatprompt.Turn) string {
+	if quoted == nil {
+		return ""
+	}
+	text := cmp.Or(quoted.Part, quoted.Text)
+	if strings.HasPrefix(text, "[") && strings.HasSuffix(text, "]") {
+		return ""
+	}
+	return chatprompt.Clean(text, chatprompt.MaxQuotedRunes)
+}
+
+// chatRecallSearchText is what a turn asks about: the member's words and the message they reply to. A turn that is
+// only a media label has no words of its own.
+func chatRecallSearchText(job *chatJob) string {
 	if !job.hasText {
+		return job.quoteSearch
+	}
+	return strings.TrimSpace(strings.ReplaceAll(job.turn.Text, chatForwardedMark+" ", "") + " " + job.quoteSearch)
+}
+
+// chatRecallQueryWords is the search text as searched by words: without the bot's own names, which
+// say nothing about what is asked.
+func chatRecallQueryWords(ctx context.Context, job *chatJob) string {
+	text := chatRecallSearchText(job)
+	if text == "" {
 		return ""
 	}
 	var names []string
@@ -233,7 +258,7 @@ func chatRecallQueryWords(ctx context.Context, job *chatJob) string {
 	// A built-in name is matched by its start alone: its short stem would swallow other names.
 	names = slices.DeleteFunc(names, func(name string) bool { return chatRecallNamesBot(name, nil) })
 	own := wordrank.Tokens(strings.Join(names, " "))
-	kept := slices.DeleteFunc(strings.Fields(job.turn.Text), func(word string) bool { return chatRecallNamesBot(word, own) })
+	kept := slices.DeleteFunc(strings.Fields(text), func(word string) bool { return chatRecallNamesBot(word, own) })
 	return strings.Join(kept, " ")
 }
 
@@ -243,7 +268,7 @@ func chatFillRecallForJob(ctx context.Context, client *redis.Client, job *chatJo
 	if !chatRecallLive(ctx, job.chatID) {
 		return
 	}
-	query, _ := chatEmbedQuery(ctx, client, job.chatID, job.turn.Text)
+	query, _ := chatEmbedQuery(ctx, client, job.chatID, cmp.Or(chatRecallSearchText(job), job.turn.Text))
 	words := chatRecallQueryWords(ctx, job)
 	shown := make(map[int64]bool, len(historyIDs)+len(ambientIDs)+2)
 	for id := range historyIDs {
@@ -252,7 +277,9 @@ func chatFillRecallForJob(ctx context.Context, client *redis.Client, job *chatJo
 	for id := range ambientIDs {
 		shown[id] = true
 	}
-	shown[job.messageID] = true
+	for _, id := range job.messageIDs() {
+		shown[id] = true
+	}
 	if job.quotedMessageID > 0 {
 		shown[job.quotedMessageID] = true
 	}

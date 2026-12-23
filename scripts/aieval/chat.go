@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"time"
 	"unicode/utf8"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
@@ -24,12 +25,14 @@ const (
 	maxFailedCalls = 3
 	// shortReplyRunes is chatContinueShortReplyRunes of xenobot/modules: a cut-off reply under it is continued.
 	shortReplyRunes = 600
-	// The synthetic group of every case. The date is fixed so two runs send the same request.
+	// The synthetic group of every case. The date (and caseNow) is fixed so two runs send the same request.
 	caseDate    = "2026-12-01"
 	botUsername = "xeno_test_bot"
 )
 
 var (
+	caseNow = time.Date(2026, 12, 1, 18, 30, 0, 0, time.FixedZone("", 2*3600))
+
 	groupTitles  = map[string]string{"uk": "Тестова група", "en": "Test group"}
 	speakerNames = map[string]string{"uk": "Марко", "en": "Alex"}
 	// languageNames are the bot's language_name of each case language.
@@ -49,7 +52,7 @@ func botRequest(c testCase) (request, []string) {
 		trust = chatprompt.TrustTrusted
 	}
 	conversation := chatreply.Conversation{
-		Code: c.Lang, Language: languageNames[c.Lang], Date: caseDate, BotUsername: botUsername,
+		Code: c.Lang, Language: languageNames[c.Lang], Date: caseDate, Now: caseNow, BotUsername: botUsername,
 		Title: groupTitles[c.Lang], Trust: trust, Lore: c.Lore, MemoryNotes: c.Notes, History: history,
 		Message: chatprompt.Turn{Name: speakerNames[c.Lang], Text: c.Message},
 	}

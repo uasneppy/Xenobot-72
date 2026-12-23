@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
@@ -73,6 +74,11 @@ func chatAIForgot(ctx context.Context, client *redis.Client, chatID, messageID i
 	return forgotten
 }
 
+// chatAIForgotAny reports whether one of a turn's messages was forgotten (see chatAIForgot).
+func chatAIForgotAny(ctx context.Context, client *redis.Client, chatID int64, messageIDs []int64) bool {
+	return slices.ContainsFunc(messageIDs, func(id int64) bool { return chatAIForgot(ctx, client, chatID, id) })
+}
+
 // chatLogDeleteMessage removes the messageID entry from chatID's log ring sorted set and reports whether one was deleted.
 func chatLogDeleteMessage(ctx context.Context, client *redis.Client, chatID, messageID int64) (bool, error) {
 	if client == nil {
@@ -91,10 +97,24 @@ func chatLogDeleteMessage(ctx context.Context, client *redis.Client, chatID, mes
 	return removed > 0, nil
 }
 
-// chatHistoryDeleteMessageScript removes every JSON entry whose 'm' equals ARGV[1] across every list key in KEYS,
+// chatHistoryDeleteMessageScript removes every JSON entry whose 'm' equals ARGV[1], or whose 'j' (the earlier
+// messages of a line written in several) holds it, across every list key in KEYS,
 // preserving order and remaining PTTL on modified lists without using unpack so long lists cannot overflow the stack.
 var chatHistoryDeleteMessageScript = redis.NewScript(`
 local target = tonumber(ARGV[1])
+local function holds(doc)
+	if tonumber(doc['m']) == target then
+		return true
+	end
+	if type(doc['j']) == 'table' then
+		for _, id in ipairs(doc['j']) do
+			if tonumber(id) == target then
+				return true
+			end
+		end
+	end
+	return false
+end
 local removed = 0
 for k = 1, #KEYS do
 	local key = KEYS[k]
@@ -105,7 +125,7 @@ for k = 1, #KEYS do
 		local dropped = 0
 		for i = 1, #items do
 			local ok, doc = pcall(cjson.decode, items[i])
-			if ok and type(doc) == 'table' and tonumber(doc['m']) == target then
+			if ok and type(doc) == 'table' and holds(doc) then
 				dropped = dropped + 1
 			else
 				kept[#kept + 1] = items[i]

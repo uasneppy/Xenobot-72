@@ -200,11 +200,18 @@ func TestChatWatcherAudience(t *testing.T) {
 func TestChatGuards(t *testing.T) {
 	t.Run("cooldown", func(t *testing.T) {
 		env := newChatEnv(t)
+		chatSwap(t, &chatCooldown, 100*time.Millisecond)
 		member := env.member("Eve")
 		env.deliver(env.mention(member, "one"))
-		env.deliver(env.mention(member, "two"))
+		env.post(env.mention(member, "two"))
+		chatWaitFor(t, "the cooldown wait", func() bool { return chatOpenBursts() == 1 })
 		if got := len(env.sends()); got != 1 {
 			t.Fatalf("sends = %d, want 1: the second message is inside the cooldown", got)
+		}
+		env.mr.FastForward(chatCooldown)
+		chatJobs.wait()
+		if got := len(env.sends()); got != 2 {
+			t.Fatalf("sends = %d, want 2 once the cooldown ended", got)
 		}
 	})
 

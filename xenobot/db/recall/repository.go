@@ -42,7 +42,9 @@ type Chunk struct {
 	UserIDs    []int64
 	Text       string
 	Embedding  models.Vector
-	CreatedAt  time.Time
+	// CreatedAt is when the chunk's last message was written (when it was stored, for an unknown time); the
+	// 90-day sweep counts from it.
+	CreatedAt time.Time
 }
 
 func validate(c Chunk) error {
@@ -67,6 +69,10 @@ func Insert(ctx context.Context, chatID int64, c Chunk) (int64, bool, error) {
 	if db.DB == nil {
 		return 0, false, xenoerrors.Wrap(errNoDatabase, "store recall chunk")
 	}
+	written, now := c.CreatedAt.UTC(), time.Now().UTC()
+	if c.CreatedAt.IsZero() || written.After(now) {
+		written = now
+	}
 	row := models.ChatRecallChunk{
 		ChatID:     chatID,
 		ThreadID:   c.ThreadID,
@@ -76,7 +82,7 @@ func Insert(ctx context.Context, chatID int64, c Chunk) (int64, bool, error) {
 		UserIDs:    models.Int64Array(c.UserIDs),
 		Text:       c.Text,
 		Embedding:  c.Embedding,
-		CreatedAt:  time.Now().UTC(),
+		CreatedAt:  written,
 	}
 	res := db.DB.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "chat_id"}, {Name: "thread_id"}, {Name: "first_msg_id"}, {Name: "last_msg_id"}},

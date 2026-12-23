@@ -44,10 +44,15 @@ type chatHistoryEntry struct {
 	// Name is the member's first name (empty for the bot).
 	Name string `json:"n,omitempty"`
 	Text string `json:"t"`
-	// MessageID is the Telegram message ID of the line.
+	// MessageID is the Telegram message ID of the line, the last one when a member wrote it in several messages.
 	MessageID int64 `json:"m"`
-	At        int64 `json:"at"`
+	// Joined is the IDs of those earlier messages, so each of them is known as shown and as forgettable.
+	Joined []int64 `json:"j,omitempty"`
+	At     int64   `json:"at"`
 }
+
+// messageIDs is every message the line holds.
+func (e chatHistoryEntry) messageIDs() []int64 { return append(slices.Clone(e.Joined), e.MessageID) }
 
 // chatReadHistory returns the chat's recent General conversation, oldest first. A Redis error or an
 // entry that does not parse is left out: the reply then has less context, never none.
@@ -87,8 +92,10 @@ func chatReadHistoryDetailedThread(ctx context.Context, client *redis.Client, ch
 	turnIDs = make([]int64, 0, len(entries))
 	ids = make(map[int64]bool, len(entries))
 	for _, entry := range entries {
-		if entry.MessageID > 0 {
-			ids[entry.MessageID] = true
+		for _, id := range entry.messageIDs() {
+			if id > 0 {
+				ids[id] = true
+			}
 		}
 		if chatHistoryEntryIsDraft(entry) {
 			continue
@@ -181,7 +188,7 @@ const chatRecordExchangeAttempts = 3
 
 // chatRecordExchangeThread stores one answered exchange in the topic-scoped transcript and the
 // reply's message ID in the set of the feature's own messages, in one transaction. A member's line
-// whose message carries an /aiforget tombstone is left out and only the bot's line is stored, which
+// with a message that carries an /aiforget tombstone is left out and only the bot's line is stored, which
 // is what /aiforget leaves of an exchange recorded before it: the job read the member's text before
 // the command ran, and must not put it back. The tombstone is watched, so one written between the
 // read and the write fails the transaction and the read is made again; a tombstone that cannot be
@@ -202,12 +209,17 @@ func chatRecordExchangeThread(client *redis.Client, chatID, threadID int64, memb
 		return err
 	}
 	historyKey := chatHistoryThreadKey(chatID, threadID)
-	forgetKey := chatAIForgetKey(chatID, member.MessageID)
+	// A message with no ID has nothing a tombstone could name.
+	var forgetKeys []string
+	for _, id := range member.messageIDs() {
+		if id > 0 {
+			forgetKeys = append(forgetKeys, chatAIForgetKey(chatID, id))
+		}
+	}
 	record := func(tx *redis.Tx) error {
-		// A line with no message ID has nothing a tombstone could name.
 		forgotten := false
-		if member.MessageID > 0 {
-			marked, readErr := tx.Exists(ctx, forgetKey).Result()
+		if len(forgetKeys) > 0 {
+			marked, readErr := tx.Exists(ctx, forgetKeys...).Result()
 			if readErr != nil {
 				return readErr
 			}
@@ -234,7 +246,7 @@ func chatRecordExchangeThread(client *redis.Client, chatID, threadID int64, memb
 		return writeErr
 	}
 	for attempt := 1; ; attempt++ {
-		err = client.Watch(ctx, record, forgetKey)
+		err = client.Watch(ctx, record, forgetKeys...)
 		if !errors.Is(err, redis.TxFailedErr) || attempt >= chatRecordExchangeAttempts {
 			return err
 		}

@@ -22,7 +22,7 @@ import (
 // The conversation watcher (Phase 20). It answers only a message addressed to the bot (a mention
 // of the bot, or a reply to a message the conversation feature itself sent) by an ordinary member
 // of a group whose owner switched conversations on. It never calls a provider and never sends: it
-// hands one job to the conversation pool (chat_run.go) and returns ext.ContinueGroups on every
+// hands one job to the intake (chat_intake.go) and returns ext.ContinueGroups on every
 // path, so it ends no update.
 
 // chatWatchGroup is the handler group of the conversation watcher: after aispam (3),
@@ -79,14 +79,17 @@ func chatWatch(b *gotgbot.Bot, ctx *ext.Context) {
 	if !presenceIsStaffGroupMemo(ctx, chat.Id) {
 		lorebookCountChatMessage(context.Background(), chatRedisClient(), chat.Id, chatMessageThreadID(msg))
 	}
+	if chatBurstJoin(b, ctx, userID) {
+		return
+	}
 	if addressed, _ := chatAddressed(b, msg); addressed {
 		gate, provider, authority := chatAccept(b, chat.Id, userID)
-		if gate != chatGateOpen {
+		if gate != chatGateOpen || updateRemovedByModeration(ctx) {
 			return
 		}
 		job := chatJobOf(b, msg, userID, provider)
 		job.authority = authority
-		chatEnqueue(job)
+		chatOffer(job)
 		return
 	}
 	if msg.ForwardOrigin == nil && chatAnyProviderConfigured() {
@@ -168,7 +171,7 @@ func chatTryVocative(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {
 		return false
 	}
 	gate, provider, authority := chatAccept(b, chat.Id, userID)
-	if gate == chatGateOpen {
+	if gate == chatGateOpen && !updateRemovedByModeration(ctx) {
 		job := chatJobOf(b, msg, userID, provider)
 		job.authority = authority
 		stripped = strings.TrimSpace(stripped)
@@ -177,7 +180,7 @@ func chatTryVocative(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {
 			stripped = chatMediaLabel(msg)
 		}
 		job.turn.Text = stripped
-		chatEnqueue(job)
+		chatOffer(job)
 	}
 	return true
 }
@@ -210,10 +213,10 @@ func chatTryActiveFloor(b *gotgbot.Bot, ctx *ext.Context, userID int64) {
 
 func chatAdmitActiveFloor(b *gotgbot.Bot, ctx *ext.Context, client *redis.Client, msg *gotgbot.Message, chatID, threadID, userID int64) {
 	gate, provider, authority := chatAccept(b, chatID, userID)
-	if gate != chatGateOpen || presenceIsLockedDown(chatID) || chatBreaker(provider).isPaused(chatID, raidNow()) {
+	if gate != chatGateOpen || updateRemovedByModeration(ctx) || presenceIsLockedDown(chatID) || chatBreaker(provider).isPaused(chatID, raidNow()) {
 		return
 	}
-	if !chatTryCooldown(client, chatID, userID) || !chatActiveFloorBudgetOpen(client, chatID, userID) {
+	if !chatActiveFloorBudgetOpen(client, chatID, userID) {
 		return
 	}
 	if !chatTakeActiveFloorBurst(client, chatID, threadID) {
@@ -222,7 +225,7 @@ func chatAdmitActiveFloor(b *gotgbot.Bot, ctx *ext.Context, client *redis.Client
 	job := chatJobOf(b, msg, userID, provider)
 	job.authority = authority
 	job.activeFloor = true
-	if !chatEnqueue(job) {
+	if !chatOffer(job) {
 		chatReleaseActiveFloorBurst(client, chatID, threadID)
 		return
 	}
@@ -264,16 +267,6 @@ func chatActiveFloorOpen(ctx context.Context, client *redis.Client, chatID, thre
 	defer cancel()
 	n, err := client.Exists(rCtx, presenceActiveFloorKey(chatID, threadID)).Result()
 	return err == nil && n > 0
-}
-
-func chatTryCooldown(client *redis.Client, chatID, userID int64) bool {
-	if client == nil {
-		return false
-	}
-	rCtx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
-	defer cancel()
-	n, err := client.Exists(rCtx, chatCooldownKey(chatID, userID)).Result()
-	return err == nil && n == 0
 }
 
 func chatActiveFloorBudgetOpen(client *redis.Client, chatID, userID int64) bool {
@@ -435,6 +428,10 @@ func chatJobOf(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, provider stri
 	if !hasText {
 		text = chatMediaLabel(msg)
 	}
+	forwarded := chatForwardsOthers(msg, userID)
+	if forwarded && text != "" {
+		text = chatForwardedMark + " " + text
+	}
 	banterKind := showsUpBanterKindOf(b, msg)
 	banterEmoji := ""
 	if banterKind == showsUpBanterSticker && msg.Sticker != nil {
@@ -452,6 +449,9 @@ func chatJobOf(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, provider stri
 		hasText:     hasText,
 		banterKind:  banterKind,
 		banterEmoji: banterEmoji,
+		aside:       chatReplyTargetsSomebodyElse(msg, b.Id, userID),
+		albumID:     msg.MediaGroupId,
+		forwarded:   forwarded,
 		turn: chatprompt.Turn{
 			Name: msg.From.FirstName,
 			Text: text,
@@ -460,8 +460,45 @@ func chatJobOf(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, provider stri
 	chatAppendMessageMedia(&job, msg, provider)
 	if reply := extraction.ReplyTarget(msg); reply != nil {
 		chatPopulateQuoted(b, &job, reply, provider)
+		chatPopulateQuotedPart(&job, msg.Quote)
+	} else if msg.ExternalReply != nil && msg.Quote != nil {
+		chatPopulateExternalQuote(&job, msg)
 	}
 	return job
+}
+
+// chatForwardsOthers reports whether the message forwards anything but its sender's own words.
+func chatForwardsOthers(msg *gotgbot.Message, userID int64) bool {
+	if msg.ForwardOrigin == nil {
+		return false
+	}
+	author := msg.ForwardOrigin.MergeMessageOrigin().SenderUser
+	return author == nil || author.Id != userID
+}
+
+// chatPopulateQuotedPart adds the piece of the quoted message the speaker selected. A quote the server added by
+// itself points at nothing, and neither does a selection of the whole message.
+func chatPopulateQuotedPart(job *chatJob, quote *gotgbot.TextQuote) {
+	if job.quoted == nil || quote == nil || !quote.IsManual {
+		return
+	}
+	part := chatprompt.Clean(quote.Text, chatprompt.MaxQuotedRunes)
+	if part == "" || part == chatprompt.Clean(job.quoted.Text, chatprompt.MaxQuotedRunes) {
+		return
+	}
+	// The bot's own words are checked as in chatPopulateBotQuote: what is past the shown start of the message was not.
+	if job.quotedFromBot && (lexguard.Check(part).Blocked || chatDraftShown(part)) {
+		return
+	}
+	job.quoted.Part = part
+}
+
+// chatPopulateExternalQuote quotes what the speaker replies to in another chat or topic: Telegram sends the quoted
+// text only, and of the source the bot shows nothing but the chat's title.
+func chatPopulateExternalQuote(job *chatJob, msg *gotgbot.Message) {
+	if text := strings.TrimSpace(msg.Quote.Text); text != "" {
+		job.quoted = &chatprompt.Turn{Name: externalReplyTitle(msg.ExternalReply), Text: text, Elsewhere: true}
+	}
 }
 
 func chatAppendMessageMedia(job *chatJob, msg *gotgbot.Message, provider string) {

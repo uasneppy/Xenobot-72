@@ -130,7 +130,9 @@ var (
 type chatMemoryTask struct {
 	chatID, userID int64
 	messageID      int64
-	threadID       int64
+	// joinedIDs are the earlier messages of a turn written in several (chat_intake.go).
+	joinedIDs []int64
+	threadID  int64
 	// sentAt is the source message's Telegram date; a forget marker at or after it stops the job.
 	sentAt         int64
 	provider       string
@@ -140,6 +142,9 @@ type chatMemoryTask struct {
 	// provider call and again right before the write.
 	roomCapture bool
 }
+
+// messageIDs is every message the task's text was written in.
+func (t chatMemoryTask) messageIDs() []int64 { return append(slices.Clone(t.joinedIDs), t.messageID) }
 
 // chatMemoryStatsSection is the memory part of the developer /stats: numbers only.
 func chatMemoryStatsSection() string {
@@ -602,13 +607,14 @@ var chatMemoryOfferHook func(job chatJob, reply string)
 func init() { chatMemoryOfferHook = chatMemoryOffer }
 
 // chatMemoryOffer queues the update of the speaker's notebook after a reply was sent and recorded. A
-// message with no text of its own, or one too short to hold a stable fact, is not offered.
+// message with no text of its own, one too short to hold a stable fact, or a turn with a forwarded text, whose
+// facts are somebody else's, is not offered.
 func chatMemoryOffer(job chatJob, reply string) {
-	if !job.hasText || utf8.RuneCountInString(strings.TrimSpace(job.turn.Text)) < chatMemoryMinRunes {
+	if !job.hasText || job.forwarded || utf8.RuneCountInString(strings.TrimSpace(job.turn.Text)) < chatMemoryMinRunes {
 		return
 	}
 	chatMemoryEnqueue(chatMemoryTask{
-		chatID: job.chatID, userID: job.userID, messageID: job.messageID, threadID: job.threadID, sentAt: job.sentAt,
+		chatID: job.chatID, userID: job.userID, messageID: job.messageID, joinedIDs: job.joinedIDs, threadID: job.threadID, sentAt: job.sentAt,
 		provider: job.provider, message: job.turn.Text, reply: reply,
 	})
 }
@@ -669,7 +675,7 @@ func chatMemoryAdmit(ctx context.Context, client *redis.Client, task chatMemoryT
 		chatMemoryShedCount.Add(1)
 		return false
 	}
-	if chatMemoryForgotten(ctx, client, task) || chatAIForgot(ctx, client, task.chatID, task.messageID) ||
+	if chatMemoryForgotten(ctx, client, task) || chatAIForgotAny(ctx, client, task.chatID, task.messageIDs()) ||
 		chatBreaker(task.provider).isPaused(task.chatID, raidNow()) {
 		chatMemoryShedCount.Add(1)
 		return false
@@ -697,7 +703,7 @@ func chatMemoryAdmit(ctx context.Context, client *redis.Client, task chatMemoryT
 // capture the admins' room switch) are still on in the database and, for an ambient capture, moderation has
 // not removed its message meanwhile. A false answer is counted as shed.
 func chatMemoryWritable(ctx context.Context, client *redis.Client, task chatMemoryTask) bool {
-	if chatMemoryForgotten(ctx, client, task) || chatAIForgot(ctx, client, task.chatID, task.messageID) ||
+	if chatMemoryForgotten(ctx, client, task) || chatAIForgotAny(ctx, client, task.chatID, task.messageIDs()) ||
 		!chatMemoryOwnerStillOn(ctx, task) ||
 		(task.roomCapture && (!chatMemoryRoomStillOn(ctx, task.chatID) || chatIsModerated(ctx, client, task.chatID, task.messageID))) {
 		chatMemoryShedCount.Add(1)

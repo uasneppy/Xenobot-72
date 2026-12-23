@@ -8,10 +8,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/PaulSonOfLars/gotgbot/v2"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/knowledgebase"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/recall"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 )
 
@@ -28,7 +32,7 @@ func TestRecallWordsAndMeaning(t *testing.T) {
 	insertRecallChunk(t, env.chatID, 60, []int64{60}, "Квітослава: unrelated chatter", recallVec(0, 1))
 
 	recallFor := func(words string, vec []float32, shown map[int64]bool) []string {
-		return chatRecallForReply(ctx, env.chatID, words, vec, shown)
+		return recallTexts(chatRecallForReply(ctx, env.chatID, words, vec, shown))
 	}
 	today := []string{"Зоряна: дякую, добре", "Alice: the plan is on", "Bob: maybe the plan"}
 	for name, words := range map[string]string{"no words": "", "small talk": "Дякую, добре", "unknown words": "xylophone"} {
@@ -88,7 +92,7 @@ func TestRecallBySpeaker(t *testing.T) {
 	env := newChatRecallEnv(t)
 	insertRecallChunk(t, env.chatID, 10, []int64{10}, "Квітослава: ремонт почнемо в суботу", nil)
 	insertRecallChunk(t, env.chatID, 20, []int64{20}, "Bob: the lift is stuck", nil)
-	got := chatRecallForReply(context.Background(), env.chatID, "що казала Квітослава про ремонт?", nil, nil)
+	got := recallTexts(chatRecallForReply(context.Background(), env.chatID, "що казала Квітослава про ремонт?", nil, nil))
 	if !slices.Equal(got, []string{"Квітослава: ремонт почнемо в суботу"}) {
 		t.Fatalf("by speaker = %v", got)
 	}
@@ -129,7 +133,7 @@ func TestRecallWordsFillJob(t *testing.T) {
 			turn: chatprompt.Turn{Name: "Ann", Text: text}, provider: chatconv.ProviderAnthropic,
 		}
 		chatFillRecallForJob(ctx, env.rc, &job, nil, nil)
-		return job.recallChunks
+		return recallTexts(job.recallChunks)
 	}
 	if got := fill("where is Квітослава?", true); len(got) != 1 || !strings.Contains(got[0], "cake") {
 		t.Fatalf("embed failed, words = %v", got)
@@ -144,5 +148,57 @@ func TestRecallWordsFillJob(t *testing.T) {
 		if len(got) != 0 {
 			t.Errorf("unexpected recall %v", got)
 		}
+	}
+}
+
+// TestRecallSearchesTheQuote holds that the message a member replies to, or the part of it they point at, is
+// searched with their own words, and that a found chunk is shown under its day with one line per message.
+func TestRecallSearchesTheQuote(t *testing.T) {
+	env := newChatRecallEnv(t)
+	chatSwap(t, &chatEmbedOffer, func(chatEmbedTask) bool { return true })
+	chatSwap(t, &chatCooldown, time.Millisecond)
+	calls := 0
+	var embedded []string
+	chatRecallStubEmbed(t, &calls, &embedded, func(int, string) ([]float32, error) { return nil, errors.New("embed down") })
+	written := time.Now().Add(-10 * 24 * time.Hour)
+	if _, _, err := recall.Insert(context.Background(), env.chatID, recall.Chunk{
+		FirstMsgID: 10, LastMsgID: 11, MsgIDs: []int64{10, 11}, UserIDs: []int64{7},
+		Text: "Alice: Квітослава brings the cake\nBob: on friday then", CreatedAt: written,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(edit func(*gotgbot.Message)) string {
+		msg := env.mention(env.member("Ann"), "is that still so?")
+		msg.ReplyToMessage = env.message(env.member("Dan"), "ask Квітослава, or the plumber")
+		edit(msg)
+		env.deliver(msg)
+		reqs := env.provider.calls()
+		return reqs[len(reqs)-1].User
+	}
+	user := ask(func(*gotgbot.Message) {})
+	day := written.In(chatClock(context.Background(), env.chatID)).Format("Monday, 2 January 2006")
+	if !strings.Contains(user, "[Written "+day+", 10 days ago]\nAlice: Квітослава brings the cake\nBob: on friday then\n") {
+		t.Errorf("the quoted name found no dated chunk:\n%s", user)
+	}
+	if len(embedded) != 1 || embedded[0] != "is that still so? ask Квітослава, or the plumber" {
+		t.Errorf("embedded = %q, want the words and the quote", embedded)
+	}
+	user = ask(func(msg *gotgbot.Message) { msg.Quote = &gotgbot.TextQuote{Text: "the plumber", IsManual: true} })
+	if strings.Contains(user, "brings the cake") {
+		t.Errorf("the search went past the part the member points at:\n%s", user)
+	}
+	ask(func(msg *gotgbot.Message) {
+		msg.ReplyToMessage.Text = ""
+		msg.ReplyToMessage.Photo = []gotgbot.PhotoSize{{FileId: "p"}}
+	})
+	if last := embedded[len(embedded)-1]; last != "is that still so?" {
+		t.Errorf("a picture's label is searched: %q", last)
+	}
+	ask(func(msg *gotgbot.Message) {
+		msg.ReplyToMessage = nil
+		msg.ForwardOrigin = gotgbot.MessageOriginHiddenUser{SenderUserName: "Somebody"}
+	})
+	if last := embedded[len(embedded)-1]; last != "is that still so?" {
+		t.Errorf("the mark of a forwarded text is searched: %q", last)
 	}
 }

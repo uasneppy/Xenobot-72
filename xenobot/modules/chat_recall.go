@@ -505,10 +505,16 @@ func chatRecallChunkOf(threadID int64, kept []chatLogEntry, vec models.Vector) r
 			userIDs = append(userIDs, entry.UserID)
 		}
 	}
+	last := kept[len(kept)-1]
+	var written time.Time
+	if last.At > 0 {
+		written = time.Unix(last.At, 0)
+	}
 	return recall.Chunk{
+		CreatedAt:  written,
 		ThreadID:   threadID,
 		FirstMsgID: kept[0].MessageID,
-		LastMsgID:  kept[len(kept)-1].MessageID,
+		LastMsgID:  last.MessageID,
 		MsgIDs:     msgIDs,
 		UserIDs:    userIDs,
 		Text:       chatRecallChunkText(kept),

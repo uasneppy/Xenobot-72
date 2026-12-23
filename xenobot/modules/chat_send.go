@@ -13,6 +13,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/ratelimit"
 )
 
@@ -70,6 +71,7 @@ func chatSendReply(ctx context.Context, b *gotgbot.Bot, job chatJob, text string
 // chatSendReplyIssued is chatSendReply that also reports whether the send request was actually issued through the
 // pacer.
 func chatSendReplyIssued(ctx context.Context, b *gotgbot.Bot, job chatJob, text string) (*gotgbot.Message, bool, error) {
+	job.endTyping()
 	var sent *gotgbot.Message
 	err, issued := showsUpPaced(ctx, func(callCtx context.Context) error {
 		msg, err := b.SendMessageWithContext(callCtx, job.chatID, text, &gotgbot.SendMessageOpts{
@@ -94,6 +96,43 @@ func chatSendTyping(ctx context.Context, b *gotgbot.Bot, job chatJob) {
 		})
 		return err
 	})
+}
+
+// chatTypingEvery is how often "typing" is shown again: Telegram takes it away after 5 seconds. Chosen by the
+// author, not measured.
+var chatTypingEvery = 4500 * time.Millisecond
+
+// chatKeepTyping shows "typing" and shows it again every chatTypingEvery until the returned function is called or
+// ctx ends. That function waits for a call in flight, so no "typing" follows the answer.
+func chatKeepTyping(ctx context.Context, job chatJob) func() {
+	chatSendTyping(ctx, job.bot, job)
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer error_handling.RecoverFromPanic("chatKeepTyping", "Chat")
+		ticker := time.NewTicker(chatTypingEvery)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				chatSendTyping(ctx, job.bot, job)
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
+// endTyping stops the job's "typing", if it is shown.
+func (job *chatJob) endTyping() {
+	if job.stopTyping != nil {
+		job.stopTyping()
+	}
 }
 
 // The canned lines and their gates.
