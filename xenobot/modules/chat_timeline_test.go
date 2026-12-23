@@ -284,6 +284,42 @@ func TestChatTimelineMarksTheQuotedLine(t *testing.T) {
 		}
 	})
 
+	t.Run("a message longer than the log keeps", func(t *testing.T) {
+		env := newChatTimelineEnv(t)
+		ann, bob := env.member("Ann"), env.member("Bob")
+		// The log's cut falls on a space, so the kept text is shorter than the limit.
+		text := strings.Repeat("abcdefg ", chatLogTextRunes/8) + "and that is all"
+		said := env.message(bob, text)
+		env.deliver(said)
+		ask := env.mention(ann, "is that so?")
+		ask.ReplyToMessage = said
+		env.deliver(ask)
+		wantConversation(t, env.lastUser(), timelineMark+"Bob: "+text)
+	})
+
+	t.Run("one of several messages shown as one line", func(t *testing.T) {
+		env := newChatTimelineEnv(t)
+		if err := presence.SetAmbientContext(context.Background(), env.chatID, false, 1); err != nil {
+			t.Fatal(err)
+		}
+		ann, bob := env.member("Ann"), env.member("Bob")
+		env.nextMsg += 3
+		first, at := env.nextMsg-2, time.Now().Unix()
+		text := "soup is a drink " + strings.Repeat("and so on ", 45) + "you see"
+		said := chatHistoryEntry{UserID: bob.Id, Name: bob.FirstName, Text: text, MessageID: first + 1, Joined: []int64{first}, At: at}
+		if err := chatRecordExchangeThread(env.rc, env.chatID, 0, said, chatHistoryEntry{Text: "Noted.", MessageID: first + 2, ReplyTo: first + 1, At: at}); err != nil {
+			t.Fatal(err)
+		}
+		ask := env.mention(ann, "is that so?")
+		ask.ReplyToMessage = &gotgbot.Message{MessageId: first, Date: ask.Date, Chat: ask.Chat, From: bob, Text: "soup is a drink"}
+		env.deliver(ask)
+		user := env.lastUser()
+		wantConversation(t, user, timelineMark+"Bob: "+text, "Xenobot-72: Noted.")
+		if !strings.Contains(user, "[The part of the marked message the speaker points at]\nBob: soup is a drink\n") {
+			t.Errorf("which of Bob's messages is meant is lost:\n%s", user)
+		}
+	})
+
 	t.Run("a bot line that only the transcript holds", func(t *testing.T) {
 		env := newChatTimelineEnv(t)
 		if err := presence.SetAmbientContext(context.Background(), env.chatID, false, 1); err != nil {

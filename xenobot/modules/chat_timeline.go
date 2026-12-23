@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
@@ -203,7 +202,8 @@ func chatRoomEntries(ctx context.Context, client *redis.Client, job *chatJob) ([
 
 // chatJobTimeline builds the conversation a reply's request shows and the IDs of the messages in it. The speaker
 // and the author of the quoted message get the names that conversation uses. When the quoted message is one of
-// its lines, that line is marked and the quote keeps only the part the speaker points at.
+// its lines, that line is marked and the quote keeps only the part the speaker points at: what they selected, or
+// the one message they mean of a line written in several.
 func chatJobTimeline(ctx context.Context, client *redis.Client, job *chatJob, transcript []chatHistoryEntry, languageCode string) ([]chatprompt.Turn, map[int64]bool) {
 	known, room := chatRoomEntries(ctx, client, job)
 	var entries []chatLogEntry
@@ -223,9 +223,11 @@ func chatJobTimeline(ctx context.Context, client *redis.Client, job *chatJob, tr
 	shown := make(map[int64]bool, len(lines))
 	for i, l := range lines {
 		shown[l.MessageID] = true
-		// The log keeps less of a long message than the quote brings.
-		if job.quoted != nil && !l.bot && l.holds(job.quotedMessageID) && utf8.RuneCountInString(l.Text) >= chatLogTextRunes {
-			lines[i].Text = job.quoted.Text
+		if job.quoted != nil && l.Text != "" && l.holds(job.quotedMessageID) {
+			// The log keeps less of a long message than the quote brings.
+			if whole := chatprompt.Clean(job.quoted.Text, chatprompt.MaxQuotedRunes); strings.HasPrefix(whole, l.Text) {
+				lines[i].Text = whole
+			}
 		}
 	}
 	people := []chatLogEntry{{UserID: job.userID, Name: job.turn.Name}}
@@ -233,8 +235,11 @@ func chatJobTimeline(ctx context.Context, client *redis.Client, job *chatJob, tr
 		people = append(people, chatLogEntry{UserID: job.quotedUserID, Name: job.quoted.Name})
 	}
 	turns, names := chatLineTurns(lines, known, job.bot.Username, people...)
+	oneOfSeveral := false
 	for i, l := range lines {
-		turns[i].RepliedTo = l.holds(job.quotedMessageID)
+		if l.holds(job.quotedMessageID) {
+			turns[i].RepliedTo, oneOfSeveral = true, len(l.joined) > 0
+		}
 	}
 	turns = chatDropForeignBotTurns(turns, languageCode)
 	job.turn.Label = names[job.userID]
@@ -246,6 +251,9 @@ func chatJobTimeline(ctx context.Context, client *redis.Client, job *chatJob, tr
 		quoted.Label = names[job.quotedUserID]
 		job.quoted = &quoted
 		if slices.ContainsFunc(turns, func(t chatprompt.Turn) bool { return t.RepliedTo }) {
+			if oneOfSeveral {
+				quoted.Part = cmp.Or(quoted.Part, quoted.Text)
+			}
 			quoted.Text = ""
 			if quoted.Part == "" {
 				job.quoted = nil
