@@ -141,3 +141,17 @@ func TestSettingsAISpamReviewDoubleTap(t *testing.T) {
 		}
 	}
 }
+
+// TestAISpamRemovedBotRaisesNoAlarm: a deletion refused because the bot is no longer in the group is no missing
+// right, so nobody is asked to make it an admin.
+func TestAISpamRemovedBotRaisesNoAlarm(t *testing.T) {
+	e := newRightEnv(t)
+	e.client.mu.Lock()
+	e.client.members[fmt.Sprint(e.bot.Id)] = memberJSON(e.bot.User, "kicked")
+	e.client.mu.Unlock()
+	e.failMethod("deleteMessage", &gotgbot.TelegramError{Method: "deleteMessage", Code: 403, Description: "Forbidden: bot was kicked from the supergroup chat"})
+	e.write(t, "easy money for all, write me")
+	if e.alarms() != 0 {
+		t.Error("an alarm about a group the bot was removed from")
+	}
+}
