@@ -742,7 +742,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `wordrank`'s tests.
 - Conversation intake (phases 57-60, 2026-12-23). `chat_intake.go` stands between the watcher and the pool, in memory per replica: a
   message to the bot, or follow-on talk, opens a burst for its member and topic (2 s after each message, at most 6 s and 5 messages);
-  their next messages join it unless they reply to somebody else or a watcher is removing them, and one job answers the joined text.
+  their next messages join it unless they reply to somebody else or a watcher is removing them (`passed` keeps those of the last
+  second, because updates are handled side by side), and one job answers the joined text.
   `joinedIDs` carries the earlier IDs to transcript, `/aiforget`, recall and notes. One job per topic runs at a time and up to 4 wait
   without a worker; a job inside the cooldown is a burst again until it ends; `/ask` skips the burst only. New state goes under
   `chatIntake.mu`, is counted in `chatJobs` and dropped by `chatIntakeDrop`. Tests set `chatBurstWait` 0 through `withChatRuntime`

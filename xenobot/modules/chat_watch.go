@@ -445,6 +445,7 @@ func chatJobOf(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, provider stri
 		hasText:     hasText,
 		banterKind:  banterKind,
 		banterEmoji: banterEmoji,
+		aside:       chatReplyTargetsSomebodyElse(msg, b.Id, userID),
 		turn: chatprompt.Turn{
 			Name: msg.From.FirstName,
 			Text: text,

@@ -1,7 +1,9 @@
 package modules
 
 import (
+	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -37,6 +39,10 @@ var (
 	// chatCooldownTries is how often one message waits out the member's cooldown before it is shed (another
 	// message of theirs, in another topic, can take the cooldown first). Chosen by the author, not measured.
 	chatCooldownTries = 3
+	// chatPassedFor is how long a message that found no open burst can still join the one opened by the message
+	// before it, and chatPassedMax for how many members that is kept. Chosen by the author, not measured.
+	chatPassedFor = time.Second
+	chatPassedMax = 256
 )
 
 // chatBurstJoiner stands between two messages of a burst: a turn is one line of the prompt.
@@ -81,38 +87,62 @@ func (b *chatBurst) messages() int {
 	return n
 }
 
+// chatPassed is a message that found no open burst.
+type chatPassed struct {
+	msg *gotgbot.Message
+	at  time.Time
+}
+
 // chatIntake is the intake's whole state. A topic in topics is being answered (or its job is queued); the list
-// holds the jobs that wait for it.
+// holds the jobs that wait for it. passed holds the messages of the last moment that found no open burst: updates
+// are handled side by side, so what a member sends right after a message to the bot (a comment and the post it
+// forwards arrive together) can get here before the burst is open.
 var chatIntake = struct {
 	mu     sync.Mutex
 	bursts map[chatBurstKey]*chatBurst
 	topics map[chatTopic][]chatJob
-}{bursts: map[chatBurstKey]*chatBurst{}, topics: map[chatTopic][]chatJob{}}
+	passed map[chatBurstKey][]chatPassed
+}{bursts: map[chatBurstKey]*chatBurst{}, topics: map[chatTopic][]chatJob{}, passed: map[chatBurstKey][]chatPassed{}}
 
-// chatOffer takes one accepted message: it opens the member's burst in the topic. A burst already open there
-// (the new message replies to somebody else, so it does not join) is answered first.
+// chatOffer takes one accepted message. It opens the member's burst in the topic, or joins the one that is open; a
+// message that replies to somebody else never joins, and the open burst is then answered before it.
 func chatOffer(job chatJob) bool {
 	if chatBurstWait <= 0 {
 		return chatEnqueue(job)
 	}
-	key := job.burstKey()
+	key, now := job.burstKey(), time.Now()
 	chatIntake.mu.Lock()
-	earlier := chatTakeBurst(key)
-	opens := len(chatIntake.bursts) < chatBurstMaxOpen && !chatDraining.Load()
+	burst, answered := chatIntake.bursts[key], (*chatBurst)(nil)
+	joins := burst != nil && !job.aside && burst.messages() < chatBurstMaxMessages
+	opens := false
+	if joins {
+		if chatBurstAdd(key, burst, job) {
+			answered = burst
+		}
+	} else {
+		answered = chatTakeBurst(key)
+		opens = len(chatIntake.bursts) < chatBurstMaxOpen && !chatDraining.Load()
+	}
 	if opens {
 		chatJobs.start()
-		burst := &chatBurst{parts: []chatJob{job}, opened: time.Now(), typed: time.Now()}
+		burst = &chatBurst{parts: []chatJob{job}, opened: now, typed: now}
 		chatIntake.bursts[key] = burst
-		chatArmBurst(key, burst, time.Now().Add(chatBurstWait))
+		chatArmBurst(key, burst, now.Add(chatBurstWait))
 	}
+	later := chatTakePassed(key, job, now)
 	chatIntake.mu.Unlock()
-	if earlier != nil {
-		chatSubmitBurst(earlier)
+	if answered != nil {
+		chatSubmitBurst(answered)
 	}
-	if !opens {
+	if !joins && !opens {
 		return chatEnqueue(job)
 	}
-	chatIntakeTyping(job)
+	if opens {
+		chatIntakeTyping(job)
+	}
+	for _, msg := range later {
+		chatBurstJoinMessage(job.bot, msg, key, burst, job)
+	}
 	return true
 }
 
@@ -121,19 +151,26 @@ func chatOffer(job chatJob) bool {
 // command never reaches the watcher.
 func chatBurstJoin(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {
 	msg := ctx.EffectiveMessage
+	if updateRemovedByModeration(ctx) || chatReplyTargetsSomebodyElse(msg, b.Id, userID) || !chatAnyProviderConfigured() {
+		return false
+	}
 	key := chatBurstKey{chatTopic{ctx.EffectiveChat.Id, chatMessageThreadID(msg)}, userID}
 	chatIntake.mu.Lock()
 	burst := chatIntake.bursts[key]
-	open := burst != nil && burst.messages() < chatBurstMaxMessages
-	var first chatJob
-	if open {
-		first = burst.parts[0]
-	}
-	chatIntake.mu.Unlock()
-	if !open || updateRemovedByModeration(ctx) || chatReplyTargetsSomebodyElse(msg, b.Id, userID) {
+	if burst == nil || burst.messages() >= chatBurstMaxMessages {
+		chatNotePassed(key, msg)
+		chatIntake.mu.Unlock()
 		return false
 	}
-	part := chatJobOf(b, msg, userID, first.provider)
+	first := burst.parts[0]
+	chatIntake.mu.Unlock()
+	return chatBurstJoinMessage(b, msg, key, burst, first)
+}
+
+// chatBurstJoinMessage makes a job of the message and adds it to the burst first opened, unless the burst was
+// answered or dropped meanwhile.
+func chatBurstJoinMessage(b *gotgbot.Bot, msg *gotgbot.Message, key chatBurstKey, burst *chatBurst, first chatJob) bool {
+	part := chatJobOf(b, msg, key.userID, first.provider)
 	if strings.TrimSpace(part.turn.Text) == "" {
 		return false
 	}
@@ -143,31 +180,79 @@ func chatBurstJoin(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {
 		addressed, _ := chatAddressed(b, msg)
 		part.activeFloor = !addressed
 	}
-
 	chatIntake.mu.Lock()
 	if chatIntake.bursts[key] != burst {
-		// Answered or dropped meanwhile: the message is judged on its own.
 		chatIntake.mu.Unlock()
+		return false
+	}
+	full := chatBurstAdd(key, burst, part)
+	later := chatTakePassed(key, part, time.Now())
+	chatIntake.mu.Unlock()
+	if full {
+		chatSubmitBurst(burst)
+	}
+	for _, passed := range later {
+		chatBurstJoinMessage(b, passed, key, burst, first)
+	}
+	return true
+}
+
+// chatBurstAdd adds a part to an open burst, once, and reports whether the burst is full: it is then removed and
+// the caller submits it. The caller holds chatIntake.mu.
+func chatBurstAdd(key chatBurstKey, burst *chatBurst, part chatJob) bool {
+	if slices.ContainsFunc(burst.parts, func(p chatJob) bool { return slices.Contains(p.messageIDs(), part.messageID) }) {
 		return false
 	}
 	now := time.Now()
 	burst.parts = append(burst.parts, part)
 	if burst.messages() >= chatBurstMaxMessages && !burst.hold.After(now) {
 		chatTakeBurst(key)
-		chatIntake.mu.Unlock()
-		chatSubmitBurst(burst)
 		return true
 	}
 	chatArmBurst(key, burst, now.Add(chatBurstWait))
-	refresh := now.Sub(burst.typed) >= chatTypingEvery
-	if refresh {
+	if now.Sub(burst.typed) >= chatTypingEvery {
 		burst.typed = now
-	}
-	chatIntake.mu.Unlock()
-	if refresh {
 		chatIntakeTyping(part)
 	}
-	return true
+	return false
+}
+
+// chatNotePassed remembers a message that found no open burst. The caller holds chatIntake.mu.
+func chatNotePassed(key chatBurstKey, msg *gotgbot.Message) {
+	if chatBurstWait <= 0 {
+		return
+	}
+	now := time.Now()
+	maps.DeleteFunc(chatIntake.passed, func(_ chatBurstKey, list []chatPassed) bool {
+		return now.Sub(list[len(list)-1].at) > chatPassedFor
+	})
+	list, known := chatIntake.passed[key]
+	if len(list) >= chatBurstMaxMessages || (!known && len(chatIntake.passed) >= chatPassedMax) {
+		return
+	}
+	chatIntake.passed[key] = append(list, chatPassed{msg, now})
+}
+
+// chatTakePassed returns the member's messages that were sent after job's and passed the intake just now. The
+// caller holds chatIntake.mu.
+func chatTakePassed(key chatBurstKey, job chatJob, now time.Time) []*gotgbot.Message {
+	var later []*gotgbot.Message
+	left := slices.DeleteFunc(chatIntake.passed[key], func(p chatPassed) bool {
+		if now.Sub(p.at) > chatPassedFor {
+			return true
+		}
+		if p.msg.MessageId > job.messageID {
+			later = append(later, p.msg)
+			return true
+		}
+		return false
+	})
+	if len(left) == 0 {
+		delete(chatIntake.passed, key)
+	} else {
+		chatIntake.passed[key] = left
+	}
+	return later
 }
 
 // chatReplyTargetsSomebodyElse reports whether the message replies to neither the bot nor its own sender.
@@ -271,6 +356,7 @@ func chatBurstKept(parts []chatJob) []chatJob {
 // chatJoinParts makes one job of a member's messages: it replies to the last one, holds their texts in one
 // line, and takes the first quote and the first part's attachments that the provider can use.
 func chatJoinParts(parts []chatJob) chatJob {
+	slices.SortStableFunc(parts, func(a, b chatJob) int { return cmp.Compare(a.messageID, b.messageID) })
 	job := parts[len(parts)-1]
 	if len(parts) == 1 {
 		return job

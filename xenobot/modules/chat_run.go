@@ -126,6 +126,8 @@ type chatJob struct {
 	// trust the worker computes from it, strictly in Go and for the current turn only.
 	authority      chatTurnAuthority
 	speakerTrusted bool
+	// aside marks a message that replies to somebody else, which never joins the member's other messages.
+	aside bool
 	// waited marks a job that stood in the intake (a burst, a cooldown, a busy topic), so the worker checks that
 	// conversations are still on; cooldownTries counts the cooldowns it waited out.
 	waited        bool

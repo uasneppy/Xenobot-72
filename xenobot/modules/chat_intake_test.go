@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
@@ -139,6 +140,70 @@ func TestChatBurst(t *testing.T) {
 		chatJobs.wait()
 		if got := jobs.texts(); !slices.Equal(got, []string{"one / two / three"}) {
 			t.Fatalf("jobs = %q", got)
+		}
+	})
+
+	t.Run("messages handled out of order are joined in order", func(t *testing.T) {
+		env := newChatIntakeEnv(t, quiet, all)
+		jobs := withChatJobRecorder(t)
+		alice := env.member("Alice")
+		before := env.message(alice, "earlier")
+		comment := env.mention(alice, "what do you think?")
+		forwarded := env.message(alice, "a forwarded post")
+		forwarded.ForwardOrigin = gotgbot.MessageOriginHiddenUser{SenderUserName: "Somebody"}
+		second := env.mention(alice, "and this?")
+		// Updates are handled side by side: here the later ones win the race.
+		for _, msg := range []*gotgbot.Message{before, forwarded, second, comment} {
+			env.post(msg)
+		}
+		chatJobs.wait()
+		if got := jobs.texts(); !slices.Equal(got, []string{"what do you think? / a forwarded post / and this?"}) {
+			t.Fatalf("jobs = %q", got)
+		}
+		if len(jobs.jobs[0].joinedIDs) != 2 || jobs.jobs[0].messageID != second.MessageId {
+			t.Errorf("job = %+v", jobs.jobs[0])
+		}
+		chatSwap(t, &chatPassedFor, 0)
+		late := env.message(alice, "late")
+		first := env.mention(alice, "hey")
+		late.MessageId, first.MessageId = first.MessageId, late.MessageId
+		env.post(late)
+		time.Sleep(time.Millisecond)
+		env.post(first)
+		chatJobs.wait()
+		if got := jobs.texts(); len(got) != 2 || got[1] != "hey" {
+			t.Fatalf("jobs = %q, want a message that passed long ago left out", got)
+		}
+	})
+
+	t.Run("messages handled side by side are never lost", func(t *testing.T) {
+		env := newChatIntakeEnv(t, quiet, all)
+		jobs := withChatJobRecorder(t)
+		var updates sync.WaitGroup
+		const members = 20
+		for topic := range int64(members) {
+			member := env.member("Alice")
+			for i := range 3 {
+				msg := env.message(member, fmt.Sprint(i))
+				if i == 0 {
+					msg = env.mention(member, "0")
+				}
+				msg.IsTopicMessage, msg.MessageThreadId = true, topic+1
+				updates.Go(func() {
+					chatWatch(env.bot, ext.NewContext(env.bot, &gotgbot.Update{UpdateId: msg.MessageId, Message: msg}, nil))
+				})
+			}
+		}
+		updates.Wait()
+		chatJobs.wait()
+		got := jobs.texts()
+		for _, text := range got {
+			if text != "0 / 1 / 2" {
+				t.Errorf("job = %q, want the three messages in order", text)
+			}
+		}
+		if len(got) != members {
+			t.Errorf("%d jobs, want one for each of %d members", len(got), members)
 		}
 	})
 
