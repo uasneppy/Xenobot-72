@@ -1033,7 +1033,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   Logs carry chat and user IDs, the provider's status and error class only, never a message, a name, the card or a reply
   (`TestChimeLogsCarryIDsOnly`). `settings_chat_data_notice` and `chat_help_msg` say, in all 8 languages, that with chime-ins on the
   group's latest messages go to the provider also when the bot was not addressed and that a tone or card the admins set goes with every
-  conversation reply and chime-in as typed (whitespace tidied). Provisional owner
+  conversation reply and chime-in as typed. Provisional owner
   decisions, each reversible in one commit:
   - **P37-01 (Message log required):** chime-ins and voice matching need the owner's Message log switch, because the question
     trigger and the context read the group's recent messages. This ties the feature to a switch that stores message text.
