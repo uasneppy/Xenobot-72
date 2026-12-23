@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -135,6 +136,9 @@ func chatRecallOn(ctx context.Context, chatID int64) bool {
 	return err != nil || settings.RecallEnabled
 }
 
+// chatRecallExpiry is the time before which nothing is kept for recall.
+func chatRecallExpiry() time.Time { return showsUpNow().AddDate(0, 0, -chatRecallRetentionDays) }
+
 // runRecallSweepCycle deletes recall chunks older than the retention, inside the Shows Up
 // tick (no new loop). It logs the count only.
 func runRecallSweepCycle(ctx context.Context) {
@@ -143,7 +147,7 @@ func runRecallSweepCycle(ctx context.Context) {
 	}
 	record, cancel := showsUpRecordContext(ctx)
 	defer cancel()
-	removed, err := recall.DeleteExpiredBefore(record, showsUpNow().AddDate(0, 0, -chatRecallRetentionDays))
+	removed, err := recall.DeleteExpiredBefore(record, chatRecallExpiry())
 	if err != nil {
 		log.Debug("[Chat] the expired recall sweep failed")
 		return
@@ -225,7 +229,7 @@ func chatRecallStacks(entries []chatLogEntry, threadID int64) [][]chatLogEntry {
 
 // chatRecallAfterLog runs after the message log records a new message: while recall is
 // live it offers, as one task, the chunks the topic's entries after the newest stored
-// chunk have filled (oldest first, at most chatRecallTaskStacks). A topic whose task is
+// chunk and within the retention have filled (oldest first, at most chatRecallTaskStacks). A topic whose task is
 // still queued or running is left alone: its stacks are formed again on a later message.
 func chatRecallAfterLog(ctx *ext.Context, chatID, threadID int64, settings chatconv.Settings, client *redis.Client) {
 	if !settings.Enabled || !settings.LogEnabled || !settings.RecallEnabled || client == nil {
@@ -257,6 +261,9 @@ func chatRecallAfterLog(ctx *ext.Context, chatID, threadID int64, settings chatc
 			Debugf("[Chat] the message log could not be read for recall: %s", chatRedisErrClass(err))
 		return
 	}
+	// A chunk of older lines would be swept right after it was stored, and embedded again at the next message.
+	expiry := chatRecallExpiry().Unix()
+	entries = slices.DeleteFunc(entries, func(e chatLogEntry) bool { return e.At > 0 && e.At < expiry })
 	stacks := chatRecallStacks(entries, threadID)
 	if len(stacks) == 0 {
 		return

@@ -9276,7 +9276,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     the recall switch Off, Message log Off, Conversations Off, `/forgetme`, a seen leave
     (which writes the forget marker whenever recall is on, `chatRecallOn`), `/aiforget`, `/reset` (through `clearPresence`), and the
     90-day sweep in the Shows Up tick.
-    One task per topic (review B15): `chatRecallAfterLog` offers a topic's filled stacks as one task (oldest first, at most
+    One task per topic (review B15): `chatRecallAfterLog` offers a topic's filled stacks, without lines older than the retention
+    (`TestChatRecallLeavesOutExpiredLines`), as one task (oldest first, at most
     `chatRecallTaskStacks` = 8) and skips a topic whose task is still queued or running (`chatEmbedRecallInflight`: in memory, one
     entry per queued or running recall task, cleared by the embed worker when the task ends and by a refused offer; no new
     goroutine, Redis key or drain). `chatEmbedProcessRecall` stores the stacks in order and stops at the first one it could not

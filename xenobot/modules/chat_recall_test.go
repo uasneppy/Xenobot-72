@@ -202,6 +202,37 @@ func recallTask(chatID int64, entries ...chatLogEntry) chatEmbedTask {
 	return chatEmbedTask{chatID: chatID, threadID: entries[0].Thread, entries: entries}
 }
 
+// TestChatRecallLeavesOutExpiredLines: lines of the log older than the retention are never embedded. A chunk of them
+// would be swept a minute later and paid for again at the topic's next message.
+func TestChatRecallLeavesOutExpiredLines(t *testing.T) {
+	env := newChatRecallEnv(t)
+	calls := 0
+	chatRecallStubEmbed(t, &calls, nil, nil)
+	var offers []chatEmbedTask
+	chatSwap(t, &chatEmbedOffer, func(task chatEmbedTask) bool {
+		offers = append(offers, task)
+		return true
+	})
+	chatSwap(t, &chatRecallChunkRunes, int64(10))
+	settings := chatconv.Settings{Enabled: true, LogEnabled: true, RecallEnabled: true}
+	expired := showsUpNow().AddDate(0, 0, -chatRecallRetentionDays-1).Unix()
+	for id := int64(1); id <= chatRecallTaskStacks+1; id++ {
+		chatSummarySeed(t, env, id, 0, 7, "Alice", "a line of last season", expired)
+	}
+	chatRecallSeed(t, env, 50, 0, 7, "Alice", "a line of today")
+	chatRecallAfterLog(nil, env.chatID, 0, settings, env.rc)
+	if len(offers) != 1 || len(offers[0].rest) != 0 || chatRecallChunkText(offers[0].entries) != "Alice: a line of today" {
+		t.Fatalf("offers = %+v, want today's line alone", offers)
+	}
+	chatEmbedProcessTask(offers[0])
+	chatRecallRelease(env.chatID, 0)
+	runRecallSweepCycle(context.Background())
+	chatRecallAfterLog(nil, env.chatID, 0, settings, env.rc)
+	if len(offers) != 1 || calls != 1 || !slices.Equal(chatRecallStoredFirstIDs(t, env), []int64{50}) {
+		t.Fatalf("after the sweep: %d offers, %d calls, stored %v", len(offers), calls, chatRecallStoredFirstIDs(t, env))
+	}
+}
+
 // TestChatRecallOneTaskPerTopic (review B15): a topic's filled stacks ride one task, oldest first and at most
 // chatRecallTaskStacks of them, and while that task is queued or running a new message queues nothing for the
 // topic. A refused offer and the embed worker both release the topic.
