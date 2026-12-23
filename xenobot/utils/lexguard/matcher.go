@@ -234,7 +234,7 @@ func (e *matcherEngine) hasUnsafeMatchingToken(buf []byte, meta ruleEntry) bool 
 		for tokEnd < len(buf) && buf[tokEnd] != ' ' {
 			tokEnd++
 		}
-		if tokStart < tokEnd && !(meta.SafeCheck && e.isSafeToken(buf[tokStart:tokEnd])) && !e.ordinary.excuses(buf, tokStart, tokEnd) {
+		if tokStart < tokEnd && (!meta.SafeCheck || !e.isSafeToken(buf[tokStart:tokEnd])) && !e.ordinary.excuses(buf, tokStart, tokEnd) {
 			return true
 		}
 		offset = pos + 1
