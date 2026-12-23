@@ -39,13 +39,19 @@ var (
 		"запамятайте", "запамятай", "запомните", "запомни", "remember", "recuerda", "souviens-toi", "retiens",
 		"lembre-se", "lembra-te", "lembra", "ingatlah", "ingat", "याद रखो", "याद रखना", "याद रखें",
 	}
-	// chatRememberLinks stand between the word and the fact and are not part of it.
-	chatRememberLinks = []string{"що", "це", "что", "это", "that", "this", "que", "isto", "esto", "ceci", "bahwa", "ini", "कि", "यह"}
+	// chatRememberLinks stand between the word and the fact and are not part of it. Neither is one of
+	// chatRememberPointers before a sign or at the end ("remember this: ..."); anywhere else it is a word of the fact
+	// ("remember this is my last year").
+	chatRememberLinks    = []string{"що", "что", "that", "que", "bahwa", "कि"}
+	chatRememberPointers = []string{"це", "это", "this", "isto", "esto", "ceci", "ini", "यह"}
 	// chatRememberTalk after the word makes it a reminiscence and not a request.
 	chatRememberTalk = []string{"when", "how", "cuando", "cómo", "quand", "comment", "quando", "como", "ketika", "waktu", "जब"}
 )
 
 const chatApostrophes = "'’ʼ`´‘"
+
+// chatFactSigns are the signs that may stand around a fact and are not part of it.
+const chatFactSigns = ",.:;!-—–"
 
 // chatCutWords cuts words off the start of text, in any letter case and with or without the text's apostrophes, and
 // reports whether they stand there as whole words.
@@ -78,9 +84,13 @@ func chatCutAnyWords(text string, list []string) (string, bool) {
 	return text, false
 }
 
-// chatPhraseOf reads the fixed words at the start of a text that is meant for the bot. It is pure.
+// chatPhraseOf reads the fixed words at the start of a text that is meant for the bot; polite words may stand before
+// them. It is pure.
 func chatPhraseOf(text string) chatPhrase {
-	text = strings.TrimLeftFunc(text, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	for polite := true; polite; {
+		text = strings.TrimLeftFunc(text, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+		text, polite = chatCutAnyWords(text, chatPhraseFillers)
+	}
 	if rest, ok := chatCutAnyWords(text, chatRememberWords); ok {
 		if strings.HasSuffix(strings.TrimRight(rest, " \t\n)\"»”"), "?") {
 			return chatPhrase{}
@@ -99,12 +109,18 @@ func chatPhraseOf(text string) chatPhrase {
 	return chatPhrase{}
 }
 
-// chatRememberFact is the fact without the signs and the linking word before it.
+// chatRememberFact is the fact without the signs around it and the linking word before it.
 func chatRememberFact(rest string) string {
-	trim := func(s string) string { return strings.TrimLeft(strings.TrimSpace(s), " ,.:;!-—–") }
-	fact := trim(rest)
-	if cut, ok := chatCutAnyWords(fact, chatRememberLinks); ok {
-		fact = trim(cut)
+	isSign := func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune(chatFactSigns, r) }
+	fact := strings.TrimRight(strings.TrimLeftFunc(rest, isSign), " \t\n,:;-—–")
+	cut, ok := chatCutAnyWords(fact, chatRememberLinks)
+	if !ok {
+		cut, ok = chatCutAnyWords(fact, chatRememberPointers)
+		next, _ := utf8.DecodeRuneInString(strings.TrimLeftFunc(cut, unicode.IsSpace))
+		ok = ok && (cut == "" || strings.ContainsRune(chatFactSigns, next))
+	}
+	if ok {
+		fact = strings.TrimLeftFunc(cut, isSign)
 	}
 	return fact
 }
@@ -126,30 +142,37 @@ func chatPhraseWatch(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {
 	return chatRememberAsked(b, msg, userID, phrase.fact)
 }
 
-// chatPhraseAsked finds the words in a message meant for the bot: one that mentions it or replies to it, the next
-// message of a member it is listening to, or one that begins with its name where it answers to one. A message
-// without the words costs no read.
+// chatPhraseAsked finds the words in a message meant for the bot, at its start or after the bot's name. The name alone
+// makes a message the bot's where it answers to one. A message without the words costs no read.
 func chatPhraseAsked(b *gotgbot.Bot, ctx *ext.Context, userID int64) (chatPhrase, bool) {
 	msg, chat := ctx.EffectiveMessage, ctx.EffectiveChat
 	text := chatprompt.StripMention(chatMessageText(msg), b.Username)
 	if phrase := chatPhraseOf(text); phrase.kind != chatPhraseNone {
-		addressed, _ := chatAddressed(b, msg)
-		key := chatBurstKey{chatTopic{chat.Id, chatMessageThreadID(msg)}, userID}
-		return phrase, addressed || chatBurstIsOpen(key) && !chatReplyTargetsSomebodyElse(msg, b.Id, userID)
+		return phrase, chatPhraseForBot(b, msg, userID)
 	}
-	if !chatHoldsPhraseWord(text) || presenceIsStaffGroupMemo(ctx, chat.Id) {
+	if !chatHoldsPhraseWord(text) {
 		return chatPhrase{}, false
 	}
 	pres, err := presenceSettingsOnce(ctx, chat.Id, chatWatchTimeout)
-	if err != nil || !pres.VocativeEnabled {
+	if err != nil {
 		return chatPhrase{}, false
 	}
 	stripped, named := chatprompt.ParseVocativePrefix(text, b.FirstName, pres.BotNameList()...)
-	if !named {
+	phrase := chatPhraseOf(stripped)
+	if !named || phrase.kind == chatPhraseNone {
 		return chatPhrase{}, false
 	}
-	phrase := chatPhraseOf(stripped)
-	return phrase, phrase.kind != chatPhraseNone
+	return phrase, pres.VocativeEnabled && !presenceIsStaffGroupMemo(ctx, chat.Id) || chatPhraseForBot(b, msg, userID)
+}
+
+// chatPhraseForBot reports whether the message mentions the bot or replies to it, or is the next message of a member
+// the bot is listening to.
+func chatPhraseForBot(b *gotgbot.Bot, msg *gotgbot.Message, userID int64) bool {
+	if addressed, _ := chatAddressed(b, msg); addressed {
+		return true
+	}
+	key := chatBurstKey{chatTopic{msg.Chat.Id, chatMessageThreadID(msg)}, userID}
+	return chatBurstIsOpen(key) && !chatReplyTargetsSomebodyElse(msg, b.Id, userID)
 }
 
 // chatPhraseNameWords is how many words a name before the fixed words may have; chosen by the author, not measured.

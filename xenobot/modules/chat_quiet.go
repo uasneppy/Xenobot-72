@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -51,21 +52,23 @@ var (
 		"помовчи", "помовч", "мовчи", "замовкни", "помолчи", "замолчи", "молчи", "be quiet", "hush", "cállate", "silencio",
 		"tais-toi", "silence", "cala-te", "fica quieto", "silêncio", "diamlah", "diam", "चुप रहो", "चुप",
 	}
-	// chatQuietFillers may stand beside the words and the time.
-	chatQuietFillers = []string{
-		"будь", "ласка", "трохи", "зараз", "на", "пожалуйста", "немного", "сейчас", "please", "for", "now", "a", "an", "bit",
+	// chatPhraseFillers may stand before the words of a phrase, and beside the words and the time of this one.
+	chatPhraseFillers = []string{
+		"будь", "ласка", "трохи", "зараз", "вже", "на", "пожалуйста", "немного", "сейчас", "уже",
+		"please", "just", "for", "now", "a", "an", "bit",
 		"por", "favor", "un", "poco", "durante", "ahora", "s", "il", "te", "plaît", "peu", "pendant", "um", "pouco", "agora",
 		"tolong", "dulu", "sebentar", "selama", "कृपया", "थोड़ा", "अभी",
 	}
-	// chatQuietUnits are how the words for a unit of time begin, longest unit first ("minggu" is a week, not a minute).
+	// chatQuietUnits are the short forms of a unit of time and how its words begin, longest unit first ("minggu" is a
+	// week, not a minute).
 	chatQuietUnits = []struct {
-		unit     string
-		prefixes []string
+		unit            string
+		short, prefixes []string
 	}{
-		{"w", []string{"тиж", "нед", "week", "seman", "semaine", "minggu", "हफ़्त", "हफ्त"}},
-		{"d", []string{"дн", "ден", "доб", "day", "día", "dia", "jour", "hari", "दिन"}},
-		{"h", []string{"год", "час", "hour", "hora", "heure", "jam", "घंट"}},
-		{"m", []string{"хв", "мин", "min", "menit", "मिनट"}},
+		{"w", []string{"w"}, []string{"тиж", "нед", "week", "seman", "semaine", "minggu", "हफ़्त", "हफ्त"}},
+		{"d", []string{"d", "д", "j"}, []string{"дн", "ден", "доб", "day", "día", "dia", "jour", "hari", "दिन"}},
+		{"h", []string{"h", "г", "ч"}, []string{"год", "час", "hour", "hr", "hora", "heure", "jam", "घंट"}},
+		{"m", []string{"m", "м"}, []string{"хв", "мин", "min", "menit", "मिनट"}},
 	}
 )
 
@@ -202,29 +205,26 @@ func chatQuietAsked(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, span tim
 	return true
 }
 
-// chatQuietSpan reads what follows the words: nothing, polite words, and a time written as 6h or as "2 hours". ok is
-// false when anything else was said, which is talk and no request.
+// chatQuietSpan reads what follows the words: nothing, polite words, and a time written as 6h, "2 hours" or "an hour".
+// ok is false when anything else was said, which is talk and no request.
 func chatQuietSpan(rest string) (span time.Duration, ok bool) {
 	words := strings.FieldsFunc(strings.ToLower(rest), func(r rune) bool { return unicode.IsSpace(r) || unicode.IsPunct(r) })
-	words = slices.DeleteFunc(words, func(w string) bool { return slices.Contains(chatQuietFillers, w) })
-	switch len(words) {
-	case 0:
+	words = slices.DeleteFunc(words, func(w string) bool { return slices.Contains(chatPhraseFillers, w) })
+	if len(words) == 0 {
 		return chatQuietDefault, true
-	case 1:
-		if span, ok = chatQuietTime(words[0]); ok {
-			return span, true
-		}
-		return chatQuietTime("1" + chatQuietUnit(words[0]))
-	case 2:
-		return chatQuietTime(words[0] + chatQuietUnit(words[1]))
 	}
-	return 0, false
+	said := strings.Join(words, " ")
+	unit := strings.TrimLeft(said, "0123456789")
+	amount := strings.TrimSuffix(said, unit)
+	return chatQuietTime(cmp.Or(amount, "1") + chatQuietUnit(strings.TrimSpace(unit)))
 }
 
 // chatQuietUnit is the short form of a unit of time, or a sign that no time ends in.
 func chatQuietUnit(word string) string {
 	for _, u := range chatQuietUnits {
-		if word == u.unit || slices.ContainsFunc(u.prefixes, func(p string) bool { return strings.HasPrefix(word, p) }) {
+		if slices.Contains(u.short, word) || slices.ContainsFunc(u.prefixes, func(p string) bool {
+			return strings.HasPrefix(word, p) && !strings.Contains(word, " ")
+		}) {
 			return u.unit
 		}
 	}

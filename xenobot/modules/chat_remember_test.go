@@ -42,6 +42,16 @@ func TestChatPhraseOf(t *testing.T) {
 		"lembre-se que sou vegano":       remember("sou vegano"),
 		"ingat bahwa saya vegan":         remember("saya vegan"),
 		"याद रखो कि मैं शाकाहारी हूँ":    remember("मैं शाकाहारी हूँ"),
+		// A polite word may stand first, and the signs around the fact are not part of it.
+		"please remember that I am vegan":    remember("I am vegan"),
+		"Будь ласка, запам'ятай, що я веган": remember("я веган"),
+		"запам'ятай:\nщо я веган":            remember("я веган"),
+		"запам'ятай, що я веган, ":           remember("я веган"),
+		// "This" points at what follows a sign; anywhere else it is a word of the fact.
+		"запам'ятай це: я веган":                  remember("я веган"),
+		"remember this - I don't eat pork":        remember("I don't eat pork"),
+		"remember this is my last year at school": remember("this is my last year at school"),
+		"запам'ятай, це моя дружина Оля":          remember("це моя дружина Оля"),
 		// The word alone has nothing to save, and neither does "this": the answer says how to write it.
 		"запам'ятай":     remember(""),
 		"запам'ятай це":  remember(""),
@@ -59,6 +69,18 @@ func TestChatPhraseOf(t *testing.T) {
 		"Помовч, будь ласка!":          quiet(chatQuietDefault),
 		"помовч 6h":                    quiet(6 * time.Hour),
 		"помовч на 2 години":           quiet(2 * time.Hour),
+		"помовч 6год":                  quiet(6 * time.Hour),
+		"помовч 30хв":                  quiet(30 * time.Minute),
+		"помолчи 2ч":                   quiet(2 * time.Hour),
+		"помовч 2 г":                   quiet(2 * time.Hour),
+		"be quiet for 30min":           quiet(30 * time.Minute),
+		"be quiet for 2 hrs":           quiet(2 * time.Hour),
+		"please be quiet":              quiet(chatQuietDefault),
+		"Будь ласка, помовч годину":    quiet(time.Hour),
+		"трохи помовч":                 quiet(chatQuietDefault),
+		"помовч 30":                    {},
+		"be quiet hour 2":              {},
+		"не мовчи":                     {},
 		"помовчи 30 хвилин":            quiet(30 * time.Minute),
 		"помовч годину":                quiet(time.Hour),
 		"помолчи 3 дня":                quiet(3 * 24 * time.Hour),
@@ -225,6 +247,12 @@ func TestChatRememberAddress(t *testing.T) {
 				t.Fatal(err)
 			}
 			return env.message(from, "Ксеноботе, "+ask)
+		}, true},
+		{"a reply to a line of the bot that begins with its name", func(t *testing.T, env *chatEnv, from *gotgbot.User) *gotgbot.Message {
+			if err := chatRememberOwn(env.rc, env.chatID, 77); err != nil {
+				t.Fatal(err)
+			}
+			return reply(env, env.message(from, "Ксеноботе, "+ask), 77)
 		}, true},
 		{"by name where the bot answers to none", func(_ *testing.T, env *chatEnv, from *gotgbot.User) *gotgbot.Message {
 			return env.message(from, "Ксеноботе, "+ask)
