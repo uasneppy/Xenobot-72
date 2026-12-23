@@ -703,6 +703,7 @@ reports_help_msg: |
   • Satu kartu per pesan yang dilaporkan, berisi jumlah orang yang melaporkannya. Admin saya sebut sekali, saat jumlahnya mencapai /reports <code>ping</code> (bawaan 1).
   • Seorang anggota bisa melapor 3 kali dalam 10 menit.
   • Tombol: <b>Bisukan 1j</b>, <b>Peringatkan</b>, <b>Keluarkan</b>, <b>Blokir</b>, dan <b>Hapus Pesan</b> melakukan itu, untuk admin yang punya haknya; <b>Riwayat</b> menampilkan catatan anggota hanya kepada Anda; <b>Tandai Selesai</b> menutup kartu.
+  • <b>Keluarkan</b> dan <b>Blokir</b> juga menghapus pesan yang dilaporkan jika admin boleh menghapus pesan. Setelah pemblokiran, sebuah tombol menghapus pesan terakhir anggota itu, paling banyak 50.
   • Laporan dihapus 90 hari setelah ditutup, atau setelah dibuat bila tidak pernah ditutup.
 
   <b>CATATAN:</b> Tidak satu pun dari ini akan dipicu jika digunakan oleh admin.

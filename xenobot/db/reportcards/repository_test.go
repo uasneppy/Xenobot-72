@@ -186,6 +186,9 @@ func TestReportCardPingActions(t *testing.T) {
 	if err != nil || !slices.Equal(got.Lines(), []string{"warned by A", "deleted by B"}) || got.CardMessageID != 77 || len(reporters) == 0 {
 		t.Errorf("Read = %+v, %v, %v", got, reporters, err)
 	}
+	if !got.Did("wa") || !got.Did("de") || got.Did("ba") || (Report{}).Did("wa") {
+		t.Errorf("Did on %q, want the warning and the deletion only", got.Actions)
+	}
 	if err := Release(ctx, r.ID, "wa", false); err != nil {
 		t.Fatal(err)
 	}

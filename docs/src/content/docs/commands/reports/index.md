@@ -93,10 +93,14 @@ stays).
 | ➡ Message | Opens the reported message | Anyone |
 | 🔇 Mute 1h | Like `/tmute 1h`; closes the card | Admins who can restrict members |
 | ⚠️ Warn | Like `/warn`; the card stays open | Admins who can restrict members |
-| Kick, Ban | Kicks or bans the reported member; closes the card | Admins who can restrict members |
+| Kick, Ban | Kicks or bans the reported member, then deletes the reported message; closes the card | Admins who can restrict members |
 | Delete Message | Deletes the reported message; the card stays open | Admins who can delete messages |
 | 📜 History | The member's warns, mutes, kicks and bans of 90 days, shown only to the one who pressed | Admins |
 | Mark Resolved | Closes the card without doing anything | Admins |
+
+**Kick** and **Ban** delete the message, with its album, only when the admin and the bot may delete messages. If that fails,
+the kick or ban stands. After **Ban** the closed card keeps one button,
+[Delete their last messages](/commands/bans/#after-a-ban-deleting-their-last-messages), for admins who can delete messages.
 
 A card says what was done and by whom. An anonymous admin is not named. Reports are deleted 90 days after they are
 closed, or 90 days after they were made if nobody closes them.

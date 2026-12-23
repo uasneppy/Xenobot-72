@@ -380,7 +380,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   earlier texts (`peekAISpamSender`).
 - Albums are removed as one message (`moderation_album.go`, Phase 52). The collector (group `-4`) notes every album item in
   `xenobot:mod:album:{<chat>}:<group>` and never condemns. A site that deletes uses `modDeleteItem` or `modRemove` (locks,
-  blacklist, antiflood, forward blocklist, AI verdict, report card Delete): it condemns the album and deletes all known
+  blacklist, antiflood, forward blocklist, AI verdict, report card): it condemns the album and deletes all known
   items with one `deleteMessages`; a later item of the same sender is deleted by the collector and marked moderated. Without
   Redis, on a Redis error or when the bulk call fails, the one judged message is deleted as before. Sites that mark or
   forget the judged message (all of these) do the same for the other items
@@ -4869,7 +4869,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   press counts only on that row's own card, asks a live `getChatMember` for the button's right, reads the target live
   (never an admin, the bot or a service account) and takes the action with `reportcards.Claim` before doing it (one
   winner; `Release` when it did not happen). Delete reads nothing about the author, and one that deleted nothing keeps
-  no line; what it did delete leaves the log and recall (`chatForgetModerated`). The gone-card probe redraws from the row
+  no line; Kick and Ban delete the message afterwards (the clean-up bullet below). The gone-card probe redraws from the row
   when a press closed it meanwhile. Mute and Warn run `/tmute 1h` and `/warn` (`warnSourceReport`), no ladder.
   Ping: with `ping_after` 1 the card carries the mentions and the ping is claimed before it is sent; else the vote that
   reaches it replies to the card (`ReleasePing` when Telegram certainly did not send it). Over 3 reports per member per 10 minutes (`xenobot:report:limit:{<chat>}:<user>`, no

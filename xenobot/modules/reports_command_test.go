@@ -335,6 +335,9 @@ func TestReportActionCallbacksBanDeleteAndResolve(t *testing.T) {
 	if calls := client.callsFor("banChatMember"); len(calls) != 1 {
 		t.Fatalf("banChatMember calls = %d, want ban action", len(calls))
 	}
+	if calls := client.callsFor("deleteMessage"); len(calls) != 1 {
+		t.Fatalf("deleteMessage calls = %d, want the reported message gone with its sender", len(calls))
+	}
 
 	deleteData := encodeCallbackData("report", map[string]string{
 		"a": "delete",
@@ -345,7 +348,7 @@ func TestReportActionCallbacksBanDeleteAndResolve(t *testing.T) {
 	if err := reportsModule.markResolvedButtonHandler(bot, deleteCtx); err != ext.EndGroups {
 		t.Fatalf("report delete callback error = %v, want EndGroups", err)
 	}
-	if calls := client.callsFor("deleteMessage"); len(calls) != 1 {
+	if calls := client.callsFor("deleteMessage"); len(calls) != 2 {
 		t.Fatalf("deleteMessage calls = %d, want delete action", len(calls))
 	}
 

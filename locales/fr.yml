@@ -1416,6 +1416,7 @@ reports_help_msg: |
   • Une carte par message signalé, avec le nombre de personnes qui l'ont signalé. Je mentionne les admins une fois, quand ce nombre atteint /reports <code>ping</code> (1 par défaut).
   • Un membre peut signaler 3 fois en 10 minutes.
   • Boutons : <b>Muet 1h</b>, <b>Avertir</b>, <b>Expulser</b>, <b>Bannir</b> et <b>Supprimer le message</b> font cela, pour les admins ayant ce droit ; <b>Historique</b> ne montre qu'à vous le dossier du membre ; <b>Marquer comme résolu</b> ferme la carte.
+  • <b>Expulser</b> et <b>Bannir</b> suppriment aussi le message signalé si l'admin peut supprimer des messages. Après un bannissement, un bouton supprime les derniers messages du membre, 50 au plus.
   • Les signalements sont supprimés 90 jours après leur fermeture ou, s'ils ne sont pas fermés, après leur envoi.
 
   <b>NOTE :</b> Aucun de ces deux ne se déclenchera s'il est utilisé par des admins.

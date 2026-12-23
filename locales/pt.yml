@@ -678,6 +678,7 @@ reports_help_msg: |-
   • Um cartão por mensagem reportada, com quantas pessoas a reportaram. Menciono os admins uma vez, quando forem tantas quanto em /reports <code>ping</code> (1 por padrão).
   • Um membro pode reportar 3 vezes em 10 minutos.
   • Botões: <b>Silenciar 1h</b>, <b>Advertir</b>, <b>Expulsar</b>, <b>Banir</b> e <b>Deletar Mensagem</b> fazem isso, para admins com essa permissão; <b>Histórico</b> mostra só a você o registro do membro; <b>Marcar Resolvido</b> fecha o cartão.
+  • <b>Expulsar</b> e <b>Banir</b> também deletam a mensagem reportada se o admin puder deletar mensagens. Depois de um ban, um botão deleta as últimas mensagens do membro, no máximo 50.
   • Os reports são apagados 90 dias depois de fechados ou, se ninguém os fechar, de criados.
 
   <b>NOTA:</b> Nenhum destes será acionado se usado por admins.

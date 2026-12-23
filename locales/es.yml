@@ -691,6 +691,7 @@ reports_help_msg: |-
   • Una tarjeta por mensaje reportado, con cuántas personas lo reportaron. Menciono a los admins una vez, cuando son tantas como indica /reports <code>ping</code> (1 por defecto).
   • Un miembro puede reportar 3 veces cada 10 minutos.
   • Botones: <b>Silenciar 1h</b>, <b>Advertir</b>, <b>Expulsar</b>, <b>Banear</b> y <b>Eliminar Mensaje</b> hacen eso, para admins con ese permiso; <b>Historial</b> te muestra solo a ti el historial del miembro; <b>Marcar Resuelto</b> cierra la tarjeta.
+  • <b>Expulsar</b> y <b>Banear</b> también eliminan el mensaje reportado si el admin puede eliminar mensajes. Tras un ban, un botón elimina los últimos mensajes del miembro, como máximo 50.
   • Los reportes se borran 90 días después de cerrarse o, si nadie los cierra, de crearse.
 
   <b>NOTA:</b> Ninguno de estos se activará si es usado por administradores.
