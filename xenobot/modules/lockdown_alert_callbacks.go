@@ -355,9 +355,14 @@ func (m moduleStruct) lockdownLiftConfirm(
 		return ext.EndGroups
 	}
 
-	editStaffCallbackMessage(b, query, lockdownGroupText(tr, "lockdown_alert_lift_done", ld,
-		lockdownNameToken, lockdownMention(query.From.Id, name)))
-	lockdownAnnounceLift(b, ld, query.From.Id, name, res)
+	done := lockdownGroupText(tr, "lockdown_alert_lift_done", ld, lockdownNameToken, lockdownMention(query.From.Id, name))
+	// In the locked group itself the card is the public notice.
+	inGroup := query.Message.GetChat().Id == ld.ChatID
+	if inGroup {
+		done = lockdownLiftedText(tr, query.From.Id, name, res)
+	}
+	editStaffCallbackMessage(b, query, done)
+	lockdownAnnounceLift(b, ld, query.From.Id, name, res, !inGroup)
 	lockdownPostInlineTally(b, ld, res)
 	return ext.EndGroups
 }
@@ -369,10 +374,12 @@ func (m moduleStruct) lockdownLiftConfirm(
 // message when one is stored, else today's lockdown_lifted notice posted through
 // lockdownPostLiftNotice (under the lockdown pacer, a failure only logged). The alert's
 // Lift Confirm and a private settings menu's Lift both announce through it, so a lift by
-// button is never silent unless the group silenced the message (D-26).
-func lockdownAnnounceLift(b *gotgbot.Bot, ld *models.ChatLockdown, actorID int64, actorName string, res lockdownLiftResult) {
+// button is never silent unless the group silenced the message (D-26). withDefault is false
+// when the group already reads who lifted the lockdown on the card that was pressed there; then
+// only the group's own message is posted, as after a menu opened in the group.
+func lockdownAnnounceLift(b *gotgbot.Bot, ld *models.ChatLockdown, actorID int64, actorName string, res lockdownLiftResult, withDefault bool) {
 	wakeLockdownWorker()
-	postLockdownLiftEvent(b, ld, actorID, actorName, res, true)
+	postLockdownLiftEvent(b, ld, actorID, actorName, res, withDefault)
 }
 
 // lockdownBanText translates a Ban card key with the account count and the locked

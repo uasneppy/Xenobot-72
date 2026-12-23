@@ -3524,9 +3524,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `lockdownStartBotCannotRestrict` or a definitively refused lock, `lockdownStartLockFailed`) nothing is started and
   `raidWarnCannotLock` warns the group's Staff Group (`staff.GetLinkOfGroupFresh`, the Staff Group's language) and its
   log channel (`actionlog.Destination` under the admin category, the group's language, starting with the usual header),
-  each only when it exists. The destinations are resolved before the gate is touched: with neither, nothing is
-  attempted and the gate stays free, so a Staff Group linked later is still warned. One `SET NX EX 86400` on
-  `xenobot:raid:{<chat>}:warn` then gates both copies, so a group is warned at most once a day across replicas, and a
+  each only when it exists. The destinations are resolved before the gate is touched: with neither, the group itself is
+  warned with its admins mentioned as in a report, and with neither known because the link read failed, nobody. One `SET NX EX 86400` on
+  `xenobot:raid:{<chat>}:warn` then gates every copy, so a group is warned at most once a day across replicas, and a
   Redis error or a lost `SetNX` sends nothing. The gate records a warning that reached somebody: when no copy was
   delivered it is given back with `DEL` (`raidReleaseWarnGate`, best effort), and when at least one was delivered it
   stays. The other outcomes
@@ -3730,8 +3730,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `/unlockdown` replies through `postLockdownLiftReplyEvent`, and the alert's Lift and the settings menu's Lift from a private
   menu go through `lockdownAnnounceLift`, which wakes the worker first and then posts through `postLockdownLiftEvent`
   (today's default under `lockdownPaced`), so a lift by button is never silent unless the group silenced the message; a Lift
-  from a menu opened in the group wakes the worker and posts only a stored custom lifted message, its redrawn menu being the
-  notice in that same chat. The
+  from a menu opened in the group, or confirmed on the card of an alert in the group itself, wakes the worker and posts only a
+  stored custom lifted message, the redrawn menu or card being the notice in that same chat. The
   `chat_lockdowns` columns `trigger_count`, `trigger_window` (seconds) and `trigger_percent` (migration 20261018120000,
   with `idx_chat_lockdowns_chat_lift` on `(chat_id, lift_started_at)`) record the numbers behind an automatic trigger:
   `trigger_kind` is `manual`, `join_surge`, `flood` or `ai_burst`, and all three numbers are 0 for a manual lockdown
@@ -3741,7 +3741,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`lockdownAlertTriggerLine`).
 - `chat_lockdown_alerts` and the `chat_lockdowns` columns `chat_title` and `alert_started_at` (migration
   20261011120000) are the lockdown alerts. One row per posted copy, an alert or a reminder (`kind`), unique on
-  `(lockdown_id, kind, seq, dest)`; `message_id` and `body` are the exact text posted, so later edits start from it,
+  `(lockdown_id, kind, seq, dest)`, where `dest` is `staff`, `log` or, since migration 20261230110000, `group`; `message_id` and `body` are the exact text posted, so later edits start from it,
   and `link` is the invite link the copy shows, which its Revoke button revokes. The claim (`claimed_at`, `attempts`,
   `detail`), `buttons_live`, `edit_pending` and `closed_at` columns carry the delivery, refresh and close state
   described under Subsystem traps. The rows are read only through fresh queries, never cached (so no `DeleteCache`
@@ -4900,12 +4900,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   antiflood counts one person's messages two ways: more than N in a row, all within `floodRowWindow` (60 s), and more than 2N
   within `floodBusyWindow` (20 s), whoever else writes (`busyCounters`). A trip of either clears both, so one burst is punished
   once, and the deleted burst is the messages that made it trip (`TestAntifloodBusyChat`, `TestAntifloodSlowStory`,
-  `TestAntifloodOneBurstOnePunishment`, `TestFloodBusyCounterIsBounded`). The endless mute reads "until an admin lifts it" on the
-  Antiflood page. What the bot has to say about itself goes through `postBotAlarm` (`bot_alarm.go`: the log channel's automatic
-  category, else the owner in private, else the group), or `postBotAlarmOnce`, once in 24 h per chat and kind
-  (`xenobot:alarm:{<chat>}:<kind>`, silent without Redis). A lost admin role, delete or restrict right is told from
-  `adminCacheAutoUpdate`, a captcha mute Telegram refused for a missing right once a day; a new automatic feature that deletes or
-  restricts needs a row in `botRightFeatures` (`TestBotRights*`, `TestBotRightFeatures`, `TestCaptchaWithoutTheRightRaisesAnAlarm`).
+  `TestAntifloodOneBurstOnePunishment`, `TestFloodBusyCounterIsBounded`). What the bot has to say about itself goes through
+  `postBotAlarm` (`bot_alarm.go`: the log channel's automatic category, else the owner in private, else the group), or
+  `postBotAlarmOnce`, once in 24 h per chat and kind (`xenobot:alarm:{<chat>}:<kind>`, silent without Redis): a lost admin role,
+  delete or restrict right (`adminCacheAutoUpdate`) and, once a day, a captcha mute refused for a missing right. A new automatic
+  feature that deletes or restricts needs a row in `botRightFeatures` (`TestBotRights*`, `TestBotRightFeatures`,
+  `TestCaptchaWithoutTheRightRaisesAnAlarm`). An automatic lockdown and a raid the bot cannot stop are told in the group itself
+  when nobody else would hear of them (`TestLockdownGroupAlert`, `TestLockdownGroupReminders`, `TestRaidCannotLockWarnsTheGroup`).
 - Antiflood counters are in-process (per replica). For the count in a row (review B3) `checkFlood` notes the sender of every message of a chat with antiflood on (`noteFloodSender`, also for an administrator, an approved member, an anonymous admin and the linked channel, who are never counted), and a message from someone else drops the previous sender's run, so only the chat's latest sender has one. A counted message goes through `countFloodMessage`, which notes the sender and counts under the chat's lock (`floodChatLock`, 64 shared locks) as one step: the dispatcher handles a chat's updates at the same time, and with the two steps apart a member's fresh counter could be dropped by a message handled before theirs (a burst then passed the limit) or a sender who was no longer the latest kept one. Never call `updateFloodWithSettings` for a live message outside `countFloodMessage`, and never touch the latest-sender entry outside `noteFloodSender`/`countFloodMessage`. The chat's latest sender is stored in the same map under `floodChatKey` (user 0) as a `*floodControl`, so the 10-minute cleaner forgets it like a counter. The bot's own replies break no run (a bot receives no update for them). `TestAntifloodCountsMessagesInARow`, `TestAntifloodConcurrentSendersLeaveOneCounter` and `TestAntifloodWatcherCountsOnlyMessagesInARow` (`antiflood_in_a_row_test.go`) hold it. An album counts as one message: its first item is counted and the
   later items of the same media group from the same sender within 30 s are skipped (`antifloodAlbumSeen`, an in-process
   table of at most 10,000 albums), MAL-10; every album item used to be skipped, so albums never counted. A member's counter keeps at most `floodTrackedIDs(limit)` message IDs, the limit read as at most 100 plus 5, so a stored limit never sizes memory on its own: a row written before the import clamped the limit can hold any number (review B1, `TestFloodCounterNeverSizesMemoryByStoredLimit`). The raid detection counters (`xenobot:raid:*`) are Redis-only: without
@@ -5842,9 +5843,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   error logged with today's `[Lockdown] reply: %v`. `postLockdownLiftEvent(b, ld, actorID, actorName, res, withDefault)` is a
   button lift's notice: its chat is built from the lockdown row (`ld.ChatID`, supergroup, the stored `chat_title` for
   `{chatname}`), never from the chat the button sat in, so it never names the Staff Group; `staffChatTranslator` of it, no reply and
-  no topic, not `Automatic`. With `withDefault` (the alert's Lift Confirm and a private menu, through `lockdownAnnounceLift`, which
+  no topic, not `Automatic`. With `withDefault` (the alert's Lift Confirm outside the locked group and a private menu, through `lockdownAnnounceLift`, which
   wakes the worker before it posts, D-23) the default is today's paced notice (`lockdownPostLiftNotice`, whose pacer wait derives
-  from `context.Background()` and whose request keeps `lockdownCallTimeout`); without it (a menu opened in the group, D-22) the
+  from `context.Background()` and whose request keeps `lockdownCallTimeout`); without it (a menu opened in the group, D-22, or an alert card there) the
   default sends nothing, so only a stored custom message is posted there, and the engine's generic line after a read error or a
   refused custom message still says the default was sent (that default is empty by design). A custom message is one
   `lockdownPaced` unit whose wait derives from its own `lockdownLiftCustomWait` (30 s) context and whose request goes through
@@ -6541,11 +6542,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - The alert of a lockdown is decided once, by the conditional `lockdown.BeginAlert` (`alert_started_at IS NULL`, in a
   transaction that also creates the copy rows and saves the burst snapshot), and only the lockdown worker runs it
   (`lockdownPlanAlerts`, for every confirmed active lockdown without `alert_started_at`), so `/lockdown`, the settle
-  step and a restart share one path (`/lockdown` only wakes the worker). A group with no destination still gets
-  stamped, so a Staff Group linked or a log channel set later never receives an old alert. The alert goes to the linked
+  step and a restart share one path (`/lockdown` only wakes the worker). A manual lockdown of a group with
+  no destination still gets stamped, so a Staff Group linked or a log channel set later never receives an old alert. The alert goes to the linked
   Staff Group (always) and to the group's log channel only when its `admin` category is on (`lockdownAlertDestinations`,
   through `actionlog.Destination`, which also gives the usual group header the log copy starts with and stores in its
-  `body`); the log copy is in the locked group's language. The locked group itself never gets an alert. The log
+  `body`); the log copy is in the locked group's language. The locked group itself gets a copy (`dest` `group`) only for a lockdown a trigger
+  started and only with neither of the two: `lockdownRenderGroupCopy` mentions the admins as a report does, gives the trigger
+  and the counts, never an account or an invite link, has Lift and Ban with their live checks, and is not sent once another
+  destination exists (`lockdownCopyMisplaced`). The log
   destination is checked again just before a log copy is sent: a channel that no longer takes the `admin` category gets
   nothing, and the copy is ended as failed after three tries. A staff copy is checked the same way against a fresh
   `staff.GetLinkOfGroupFresh`: when the group is no longer linked, or linked to another Staff Group than the copy's
@@ -6583,7 +6587,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   alert older than this feature does not fire a burst), and a pending reminder behind the current seq is marked failed
   with detail `superseded` instead of posted. The destinations are the alert's destination kinds
   (`lockdown.AlertDestKinds`) resolved again by `lockdownAlertDestinations`, so a Staff Group unlinked since, a kind the
-  alert never went to and a log channel whose `admin` category is now off get none. Reminders use the alert's claims,
+  alert never went to and a log channel whose `admin` category is now off get none. After an alert in the group itself the next reminders
+  there come every `lockdownGroupReminderEvery` (6 hours), and a Staff Group or log channel that appears gets its own alert at
+  once (`lockdown.PlanLateAlerts`) and the reminders from then on. Reminders use the alert's claims,
   retries and stale-claim release, so the duplicate-over-lost rule above holds: a reminder claimed in `posting` for over
   5 minutes (`lockdownStaleClaim`) is released and its send repeated, which can post it twice after a crash, unless a newer reminder is due by
   then, in which case it is superseded and lost on purpose. Posting a reminder calls `lockdown.SupersedeReminders`: the
@@ -6648,7 +6654,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (unhandled, no run; an acting row is left to its call in flight), the run moves to `stopped` through the same
   conditional finish and its card ends with `lockdown_ban_stopped`. The report counts banned (with the declined join
   requests among them on their own line), skipped with one line per reason (admin, approved, already banned, let in by an
-  admin) and failed, naming up to 10 failed accounts with their ID and Telegram's stored reason and counting the rest.
+  admin) and failed, naming up to 10 failed accounts with their ID and Telegram's stored reason and counting the rest (a card in the locked group itself names nobody).
   The `#LOCKDOWN_BAN` post goes to the locked group's log channel under the admin category through `actionlog.Destination`
   and the lockdown pacer, names the admin who pressed Ban, is not localized in its hashtag, and is sent only for a run
   that handled at least one account; a failed post is retried as above and nothing is posted when the category is off.
@@ -7644,7 +7650,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   prove: `TestStartLockdownOneActivePerChat`, `TestBeginAlert` (the alert is decided exactly once) and
   `TestBanRunStart` (one running ban run per lockdown, the partial unique index), plus the Phase 5 conditional updates:
   `TestRecordLinkRevoked` (one revoke wins), `TestReminderSlots` (`PlanReminderSlots`, one reminder row per
-  destination through the slot unique index and `ON CONFLICT DO NOTHING`), `TestBanRunStart` and `TestUnqueueBanRun`
+  destination through the slot unique index and `ON CONFLICT DO NOTHING`), `TestLateAlertSlots` (the same for a late alert),
+  `TestLockdownGroupAlertMigrationConstraint` (`dest` and `card_dest` accept `group`), `TestBanRunStart` and `TestUnqueueBanRun`
   (`FinishBanRun`'s `NOT EXISTS` guard and its single finish), `TestAlertSync` and
   `TestAlertSyncKeepsAMarkSetDuringTheEdit` (`RecordAlertSynced`'s parameterised `CASE`), `TestAlertClose`
   (`ClaimAlertClose`'s `CASE` over the old row) and `TestBanRunReport` (one report claim wins, steps settled

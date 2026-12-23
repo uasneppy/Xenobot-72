@@ -31,7 +31,7 @@ What does not count:
 When a trigger fires, the bot starts a lockdown exactly as `/lockdown` does (the bot is recorded as the one who started it), and:
 
 - posts a short public notice in the locked group saying it was locked automatically, with the numbers behind it, and that an admin can `/unlockdown`;
-- sends the usual lockdown alert to the group's Staff Group and log channel, with a trigger line such as "Join surge: 23 joins in 60 s" or "Flood: 41 messages in 30 s, 87% from new members";
+- sends the usual lockdown alert to the group's Staff Group and log channel, or to the group itself when it has neither (there it mentions the admins and shows no accounts and no invite link), with a trigger line such as "Join surge: 23 joins in 60 s" or "Flood: 41 messages in 30 s, 87% from new members";
 - for a flood, lists the flooding accounts in the alert and in "Ban recent joiners", even if they joined hours earlier.
 
 Several triggers firing together, or on several replicas, still give one lockdown and one alert. The flood is not deleted: the lockdown mutes everyone but the admins, which stops it.
@@ -40,7 +40,7 @@ After an admin lifts a lockdown, the automatic triggers stay quiet in that group
 
 Automatic detection counts in Redis. Without Redis the triggers do nothing, and `/lockdown` still works. Counting runs in supergroups only.
 
-If a raid is detected but the bot cannot lock the group (it is not a supergroup, or the bot is not an admin who can restrict members), nothing is started. The bot warns the group's Staff Group and log channel instead, at most once a day per group.
+If a raid is detected but the bot cannot lock the group (it is not a supergroup, or the bot is not an admin who can restrict members), nothing is started. The bot warns the group's Staff Group and log channel instead, or the group itself when it has neither, at most once a day per group.
 
 ## Admin Commands:
 

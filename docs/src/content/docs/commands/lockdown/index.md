@@ -20,7 +20,7 @@ I lock the group on my own when a raid starts:
 - join surge — 15 people join within 60 seconds;
 - flood — 30 messages, photos, GIFs or stickers arrive within 30 seconds, at least 60% of them from at least 3 members who joined in the last 24 hours;
 - AI — suspicious text from members who joined in the last 24 hours is checked by TypeSafe, their photos, image files, GIFs, stickers and video thumbnails by the configured vision AI (if set up). With /aispam on, every message it deletes counts too, from any member. 5 spam verdicts from 3 accounts within 120 s lock the group; one verdict never does.
-Those numbers are the defaults; `/autolockdown` shows this group's own. Join surge and flood are on by default. Admins, approved members and commands I handle never count, so approving trusted newcomers keeps them out of it. I post a short notice when I lock the group, and the alert says which trigger fired. For 10 minutes after a lift I do not lock again on my own. If I see a raid but cannot lock, I warn the Staff Group and the log channel, at most once a day.
+Those numbers are the defaults; `/autolockdown` shows this group's own. Join surge and flood are on by default. Admins, approved members and commands I handle never count, so approving trusted newcomers keeps them out of it. I post a short notice when I lock the group, and the alert says which trigger fired. For 10 minutes after a lift I do not lock again on my own. If I see a raid but cannot lock, I warn the Staff Group and the log channel, or this group when it has neither, at most once a day.
 
 **Alert buttons**
 - 🔓 Lift lockdown — lifts the lockdown like /unlockdown.
@@ -34,6 +34,7 @@ Lift and Ban need the group owner or an admin who can restrict members, Revoke a
 - The bans I place on joiners last 330 days from each join. If a lockdown lasts longer, those bans run out and the people can come back; the lift summary says how many.
 - Join requests are declined while the group is locked; people can ask again after the lift.
 - When the group is locked, I post an alert to its Staff Group (if linked) and its log channel (if the admin category is on): the trigger, how many joined just before and since, up to 10 of those accounts, and the invite link most of them used. While the group stays locked I post a reminder every hour.
+- With neither of them, the alert of an automatic lockdown appears in this group itself, without accounts or a link, and the reminders come after 1 hour and then every 6 hours.
 
 **Example**
 `/lockdown spam wave` — locks the group with the reason "spam wave".

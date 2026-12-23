@@ -957,3 +957,45 @@ func TestAlertSyncKeepsAMarkSetDuringTheEdit(t *testing.T) {
 		t.Errorf("copy = %+v, want edit_pending cleared", done)
 	}
 }
+
+// A destination that appears during a lockdown gets one alert copy of its own, on whichever replica
+// plans it, and a lockdown that is over gets none.
+func TestLateAlertSlots(t *testing.T) {
+	ld := confirmedLockdown(t)
+	if at, err := LatestAlertAt(ld.ID); err != nil || !at.IsZero() {
+		t.Fatalf("LatestAlertAt with no copy = %v, %v, want the zero time", at, err)
+	}
+	mustBegin(t, ld, alertSlot(ld, models.AlertKindAlert, 0, models.AlertDestGroup, ld.ChatID))
+	old := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	if err := db.DB.Model(&models.ChatLockdownAlert{}).Where("lockdown_id = ?", ld.ID).UpdateColumn("created_at", old).Error; err != nil {
+		t.Fatal(err)
+	}
+	if at, err := LatestAlertAt(ld.ID); err != nil || !at.Equal(old) {
+		t.Fatalf("LatestAlertAt = %v, %v, want %v", at, err, old)
+	}
+
+	late := []models.ChatLockdownAlert{alertSlot(ld, models.AlertKindReminder, 7, models.AlertDestStaff, -100111)}
+	for i, want := range []int64{1, 0} {
+		if inserted, err := PlanLateAlerts(ld.ID, late); err != nil || inserted != want {
+			t.Fatalf("PlanLateAlerts call %d = %d, %v, want %d rows", i+1, inserted, err, want)
+		}
+	}
+	rows := readAlertRows(t, ld.ID)
+	if len(rows) != 2 || rows[1].Kind != models.AlertKindAlert || rows[1].Seq != 0 || rows[1].Dest != models.AlertDestStaff ||
+		rows[1].State != models.AlertStatePending || !rows[1].ButtonsLive {
+		t.Fatalf("rows = %+v, want the group's copy and a pending staff alert of seq 0", rows)
+	}
+	if kinds, err := AlertDestKinds(ld.ID); err != nil || len(kinds) != 2 || kinds[0] != models.AlertDestGroup || kinds[1] != models.AlertDestStaff {
+		t.Errorf("AlertDestKinds = %v, %v, want group and staff", kinds, err)
+	}
+	if at, err := LatestAlertAt(ld.ID); err != nil || time.Since(at) > time.Minute {
+		t.Errorf("LatestAlertAt = %v, %v, want the late copy's time", at, err)
+	}
+
+	mustLift(t, ld.ID)
+	if inserted, err := PlanLateAlerts(ld.ID, []models.ChatLockdownAlert{
+		alertSlot(ld, models.AlertKindAlert, 0, models.AlertDestLog, -100222),
+	}); err != nil || inserted != 0 {
+		t.Errorf("PlanLateAlerts for a lifting lockdown = %d, %v, want 0 rows", inserted, err)
+	}
+}
