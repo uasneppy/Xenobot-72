@@ -380,8 +380,20 @@ func TestChatDeletedMessageGetsNoReply(t *testing.T) {
 	if sends := env.sends(); len(sends) != 0 {
 		t.Fatalf("sends = %q, want none for a deleted message", sends)
 	}
-	if got := chatShedCount.Load(); got == 0 {
-		t.Fatalf("the dropped reply was not counted as shed")
+	if calls := env.provider.calls(); len(calls) != 0 {
+		t.Fatalf("the provider was asked %d times about a message the blacklist removed", len(calls))
+	}
+
+	// A message somebody deleted by hand: the bot learns it only from the refused reply.
+	shed := chatShedCount.Load()
+	gone := env.mention(env.member("Regret"), "never mind")
+	env.markDeleted(gone.MessageId)
+	env.deliver(gone)
+	if sends := env.sends(); len(sends) != 0 {
+		t.Fatalf("sends = %q, want none for a message that is gone", sends)
+	}
+	if got := chatShedCount.Load() - shed; got != 1 {
+		t.Fatalf("shed = %d, want the refused reply counted once", got)
 	}
 
 	env.deliver(env.mention(env.member("Resident"), "hello"))
