@@ -78,8 +78,9 @@ func TestSpamHiddenLinkIsShown(t *testing.T) {
 	rec, post := e.deletionOf(t, hiddenLink(text, url))
 
 	body := fmt.Sprint(post.Params["text"])
-	if want := "\n<code>" + text + "\n\n→ https://scam.example/drain?a=1&amp;b=2</code>"; !strings.HasSuffix(body, want) {
-		t.Fatalf("post = %q, want it to end %q", body, want)
+	// The evidence stands whole above the last line.
+	if want := "\n<code>" + text + "\n\n→ https://scam.example/drain?a=1&amp;b=2</code>\n#id"; !strings.Contains(body, want) {
+		t.Fatalf("post = %q, want it to hold %q", body, want)
 	}
 	if ev := evidenceOfRecord(t, rec.ID); ev.Text != text || ev.Links != url || ev.Fingerprint == "" {
 		t.Fatalf("evidence = %+v", *ev)

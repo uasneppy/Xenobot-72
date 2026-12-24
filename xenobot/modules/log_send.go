@@ -375,12 +375,18 @@ func logEventSummary(ctx context.Context, b *gotgbot.Bot, chat *gotgbot.Chat, ch
 		return
 	}
 	logDeliver(ctx, b, chat, channelID, logNow(), func(v logView) logPost {
-		list, total := modLogSummaryList(v.Tr, counts, func(kind string) string { return "log_n_" + kind })
-		return logPost{
-			Icon: "📎", Tag: "log_t_more",
-			Body: logWord(v.Tr, "log_w_more", map[string]any{"n": total, "list": list}),
-		}
+		return logMorePost(v, counts, func(kind string) string { return "log_n_" + kind })
 	})
+}
+
+// logMorePost is the summary of what a full lane left out, events or automatic actions; keyOf names
+// the words of one count.
+func logMorePost(v logView, counts map[string]int, keyOf func(string) string) logPost {
+	list, total := modLogSummaryList(v.Tr, counts, keyOf)
+	return logPost{
+		Icon: "📎", Tag: "log_t_more",
+		Body: logWord(v.Tr, "log_w_more", map[string]any{"n": total, "list": list}),
+	}
 }
 
 // logFlushEvents posts the event summaries of every group that has events waiting. A group with no

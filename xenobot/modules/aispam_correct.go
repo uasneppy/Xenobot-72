@@ -38,9 +38,9 @@ const (
 	spamHandlerTimeout    = 10 * time.Second
 	// modEvidenceLife is how long the text of an AI deletion is kept beside its record.
 	modEvidenceLife = modevidence.Life
-	// spamBlockUnits is the longest escaped block that always fits under a log post's own lines
-	// (a title, a name and a few labels take well under 4096 - 2800 units).
-	spamBlockUnits = 2800
+	// spamBlockUnits is the longest escaped block that always fits under a log post's own lines,
+	// whose title and names are cut to 64 runes (TestLogPostShowsAWholeText).
+	spamBlockUnits = 2400
 )
 
 // What a button does. On a message the filter was not sure about, spamRight reads Spam and deletes it, and

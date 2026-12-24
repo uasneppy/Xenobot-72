@@ -1678,16 +1678,19 @@ func handleCaptchaTimeout(bot *gotgbot.Bot, chatID, userID int64, attemptID uint
 	if err := postCaptchaFailureNotice(bot, chatID, tr, target, action, storedMsgCount); err != nil {
 		log.Errorf("Failed to send captcha failure message: %v", err)
 	}
-	recordCaptchaFailure(bot, chatID, target, action, unmuteAt)
+	recordCaptchaFailure(bot, chatID, target, action, unmuteAt, storedMsgCount)
 
 	return true, true
 }
 
 // recordCaptchaFailure records the failure action of a captcha, which took effect.
-func recordCaptchaFailure(bot *gotgbot.Bot, chatID int64, target gotgbot.User, action string, unmuteAt time.Time) {
+func recordCaptchaFailure(bot *gotgbot.Bot, chatID int64, target gotgbot.User, action string, unmuteAt time.Time, held int64) {
 	e := modEntry{
 		Chat: modRecordChat(chatID), TargetID: target.Id, TargetName: target.FirstName,
 		ActorKind: modrecords.ActorRule, Action: action, Source: modrecords.SourceCaptcha,
+	}
+	if held > 0 {
+		e.Details = []logLine{{"log_l_held", strconv.FormatInt(held, 10)}}
 	}
 	switch action {
 	case modrecords.ActionMute:

@@ -178,8 +178,8 @@ func TestReactionGuardThreshold(t *testing.T) {
 		t.Fatalf("log posts = %d", len(posts))
 	}
 	text := fmt.Sprint(posts[0].Params["text"])
-	if !strings.Contains(text, "#AUTO_REACTIONS_REMOVED") || strings.Contains(text, "DELETE") ||
-		!strings.Contains(text, "reactions removed") || !strings.Contains(text, "Rule: reaction spam") ||
+	if !strings.Contains(text, "#REACTIONS_REMOVED\n") || !strings.HasSuffix(text, " #AUTO") || strings.Contains(text, "DELETE") ||
+		!strings.Contains(text, "reactions removed") || !strings.Contains(text, "<b>• Rule:</b> reaction spam") ||
 		!strings.Contains(text, "New&lt;b&gt;") {
 		t.Errorf("log post = %q", text)
 	}
@@ -354,7 +354,7 @@ func TestReactionGuardNotRemoved(t *testing.T) {
 				t.Fatalf("records %d, posts %d", len(records), len(posts))
 			}
 			text := fmt.Sprint(posts[0].Params["text"])
-			if !strings.Contains(text, "#AUTO_REACTIONS_NOT_REMOVED") || !strings.Contains(text, "reactions not removed") ||
+			if !strings.Contains(text, "#REACTIONS_NOT_REMOVED\n") || !strings.HasSuffix(text, " #AUTO") || !strings.Contains(text, "reactions not removed") ||
 				!strings.Contains(text, c.says) || strings.Contains(text, c.denies) || strings.Contains(text, "DELETE") {
 				t.Errorf("log post = %q", text)
 			}

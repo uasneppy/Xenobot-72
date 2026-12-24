@@ -102,7 +102,7 @@ func moderationDkick(m *moduleStruct) *moderationCommand {
 				return err
 			}
 			t.applied = true
-			deleteReplyAfterPunish(c, "dkick")
+			t.deleted = deleteReplyAfterPunish(c, "dkick")
 			return nil
 		},
 		reply:     kickReply,
@@ -365,7 +365,9 @@ func moderationKickme(m *moduleStruct) *moderationCommand {
 			return target{userID: c.User.Id}, nil
 		},
 		execute: func(c *moderationCtx, t *target) error {
-			return kickMember(c.Bot, c.Chat.Id, t.userID)
+			err := kickMember(c.Bot, c.Chat.Id, t.userID)
+			t.applied = err == nil
+			return err
 		},
 		reply: func(c *moderationCtx, t *target) error {
 			text, _ := c.Tr.GetString(strings.ToLower(c.Module.moduleName) + "_kickme_ok_out")
@@ -429,7 +431,7 @@ func moderationDban(m *moduleStruct) *moderationCommand {
 			if err := manualBanMember(c, t); err != nil {
 				return err
 			}
-			deleteReplyAfterPunish(c, "dban")
+			t.deleted = deleteReplyAfterPunish(c, "dban")
 			return nil
 		},
 		reply:     banReplyWithButton,
@@ -1121,6 +1123,7 @@ func moderationBanme(m *moduleStruct) *moderationCommand {
 		},
 		execute: func(c *moderationCtx, t *target) error {
 			_, err := c.Chat.BanMember(c.Bot, t.userID, nil)
+			t.applied = err == nil
 			return err
 		},
 		reply: func(c *moderationCtx, t *target) error {

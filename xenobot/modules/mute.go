@@ -270,7 +270,7 @@ func moderationDmute(m *moduleStruct) *moderationCommand {
 			if err := manualMuteMember(c, t); err != nil {
 				return err
 			}
-			deleteReplyAfterPunish(c, "dmute")
+			t.deleted = deleteReplyAfterPunish(c, "dmute")
 			return nil
 		},
 		reply:     muteReplyWithButton,

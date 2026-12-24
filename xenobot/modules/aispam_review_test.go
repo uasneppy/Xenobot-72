@@ -117,11 +117,11 @@ func TestAISpamVerdictKept(t *testing.T) {
 			t.Errorf("%s: post = %q, want the line %q and no number", name, post, line)
 		}
 	}
-	step("one", 0.98, "scam", "AI verdict: scam, very sure", "scam", "very")
-	step("two", 0.93, "promotion", "AI verdict: advertising, sure", "promotion", "sure")
-	step("three", 0.99, "none", "AI verdict: spam, very sure", "", "very")
+	step("one", 0.98, "scam", "<b>• AI verdict:</b> scam, very sure", "scam", "very")
+	step("two", 0.93, "promotion", "<b>• AI verdict:</b> advertising, sure", "promotion", "sure")
+	step("three", 0.99, "none", "<b>• AI verdict:</b> spam, very sure", "", "very")
 	practiceMode(t, e.chat.Id)
-	step("four", 0.90, "link_spam", "AI verdict: link spam, sure", "link_spam", "sure")
+	step("four", 0.90, "link_spam", "<b>• AI verdict:</b> link spam, sure", "link_spam", "sure")
 
 	// A text an admin marked was judged by no model.
 	e.markBad(t, "a text that was marked by an admin before")
@@ -193,7 +193,7 @@ func TestAISpamDoubt(t *testing.T) {
 			if ev := evidenceOfRecord(t, row.ID); ev.Text != text || ev.Fingerprint == "" || time.Until(ev.ExpiresAt) > 7*24*time.Hour {
 				t.Errorf("evidence = %+v", ev)
 			}
-			for _, want := range []string{"#AI_NOT_SURE\n<b>" + doubtTitle + "</b>", "AI verdict: advertising, not sure", "<code>" + text + "</code>"} {
+			for _, want := range []string{"#AI_NOT_SURE\n<b>" + doubtTitle + "</b>", "<b>• AI verdict:</b> advertising, not sure", "<code>" + text + "</code>"} {
 				if !strings.Contains(post, want) {
 					t.Errorf("post = %q, lacks %q", post, want)
 				}

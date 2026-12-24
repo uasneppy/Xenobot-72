@@ -287,7 +287,7 @@ func TestSpamEvidenceAndLogPost(t *testing.T) {
 		t.Fatalf("evidence expires in %v, want 7 days", left)
 	}
 	text := fmt.Sprint(post.Params["text"])
-	if !strings.HasSuffix(text, "\n<code>"+aispamNoticeSpamText+"</code>") {
+	if !strings.Contains(text, "\n<code>"+aispamNoticeSpamText+"</code>\n#id") {
 		t.Fatalf("post = %q, want the text in a code block", text)
 	}
 	want := []string{"Not spam", "Ban"}

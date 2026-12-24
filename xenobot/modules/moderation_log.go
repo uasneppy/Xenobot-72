@@ -19,14 +19,14 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 )
 
-// The log channel posts of recordModeration (spec 51.2). Rules and AI post under the automatic
+// The log channel posts of recordModeration (spec 51.2), in the layout of logPost. Rules and AI post under the automatic
 // actions category and everyone else under the admin one. Automatic posts are capped per group and
-// minute; the rest are counted in Redis and leave as one summary line. Without Redis every post is
+// minute; the rest are counted in Redis and leave as one summary post. Without Redis every post is
 // made.
 
 const (
@@ -68,18 +68,18 @@ var modLogRuleKeys = map[string]string{
 
 // modLogCountKeys are the words of the summary and /history totals, one per modrecords.Kind.
 var modLogCountKeys = map[string]string{
-	modrecords.ActionWarn:       "modlog_count_warn",
-	modrecords.ActionUnwarn:     "modlog_count_unwarn",
-	modrecords.ActionResetWarns: "modlog_count_resetwarns",
-	modrecords.ActionMute:       "modlog_count_mute",
-	modrecords.ActionUnmute:     "modlog_count_unmute",
-	modrecords.ActionKick:       "modlog_count_kick",
-	modrecords.ActionBan:        "modlog_count_ban",
-	modrecords.ActionUnban:      "modlog_count_unban",
-	modrecords.ActionDelete:     "modlog_count_delete",
+	modrecords.ActionWarn:        "modlog_count_warn",
+	modrecords.ActionUnwarn:      "modlog_count_unwarn",
+	modrecords.ActionResetWarns:  "modlog_count_resetwarns",
+	modrecords.ActionMute:        "modlog_count_mute",
+	modrecords.ActionUnmute:      "modlog_count_unmute",
+	modrecords.ActionKick:        "modlog_count_kick",
+	modrecords.ActionBan:         "modlog_count_ban",
+	modrecords.ActionUnban:       "modlog_count_unban",
+	modrecords.ActionDelete:      "modlog_count_delete",
 	modrecords.KindReactions:     "modlog_count_reactions",
 	modrecords.KindReactionsKept: "modlog_count_reactions_kept",
-	modLogPractice:              "modlog_count_practice",
+	modLogPractice:               "modlog_count_practice",
 }
 
 // modLogPractice counts a skipped "would have deleted" post apart from the deletions.
@@ -128,19 +128,20 @@ func modLogEventLane(chatID, minute int64) modLogLane {
 
 // modPostLog posts one action to the group's log channel, unless the category is off, no channel is
 // linked or the automatic cap is reached. The first post of a minute takes the skipped actions of
-// earlier minutes with it, as one summary line before it.
+// earlier minutes with it, as one summary before it.
 func modPostLog(b *gotgbot.Bot, e modEntry, id int64) {
 	auto := e.ActorKind == modrecords.ActorRule || e.ActorKind == modrecords.ActorAI
 	category := logchannels.CategoryAdmin
 	if auto {
 		category = logchannels.CategoryAutomated
 	}
-	channelID, header, ok := actionlog.Destination(e.Chat, category)
+	at := logNow()
+	ctx, cancel := context.WithTimeout(context.Background(), modLogPostTimeout)
+	defer cancel()
+	channelID, ok := logChannelOf(ctx, e.Chat.Id, category)
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), modLogPostTimeout)
-	defer cancel()
 	admit, first := true, false
 	// Doubtful messages have a daily cap of their own (aispamDoubtClaim) and never wait in a summary.
 	if auto && e.Source != modrecords.SourceAIDoubt {
@@ -153,22 +154,34 @@ func modPostLog(b *gotgbot.Bot, e modEntry, id int64) {
 	if !admit {
 		return
 	}
-	tr := modLogTranslator(ctx, e.Chat.Id)
+	view := logViewOf(ctx, e.Chat.Id)
 	if first {
-		modLogSummary(ctx, b, e.Chat.Id, channelID, header, tr)
+		modLogSummary(ctx, b, e.Chat, channelID, view)
 	}
-	text := header + modLogText(ctx, tr, e, id, auto)
+	e.targetUsername, e.TargetName = modLogTargetNames(e)
+	text := modLogPostOf(view, e, id).html(view, e.Chat, at)
 	var markup *gotgbot.InlineKeyboardMarkup
-	if e.Evidence != nil {
-		text = modLogWithEvidence(text, spamBlock(e.Evidence.Text, e.Evidence.Links))
-		if id > 0 {
-			markup = spamPostButtons(tr, modrecords.Record{ID: id, Source: e.Source, Practice: e.Practice, TargetIsChat: e.TargetIsChat})
-		}
+	if e.Evidence != nil && id > 0 {
+		markup = spamPostButtons(view.Tr, modrecords.Record{ID: id, Source: e.Source, Practice: e.Practice, TargetIsChat: e.TargetIsChat})
 	}
 	if reactionSource(e.Source) && id > 0 {
-		markup = spamBanOnly(tr, id)
+		markup = spamBanOnly(view.Tr, id)
 	}
 	modLogSend(ctx, b, e.Chat.Id, e.TargetID, channelID, text, markup)
+}
+
+// modLogTargetNames adds what the users tracker knows of the target: the username to link to, and the
+// whole name where the site gave only the first one.
+func modLogTargetNames(e modEntry) (username, name string) {
+	username, stored, _ := extraction.GetUserInfo(e.TargetID)
+	if e.targetUsername != "" {
+		username = e.targetUsername
+	}
+	name = e.TargetName
+	if name == "" || strings.HasPrefix(stored, name) {
+		name = stored
+	}
+	return username, name
 }
 
 // modLogWithEvidence appends the deleted text to a post as a code block.
@@ -207,97 +220,96 @@ func modLogTranslator(ctx context.Context, chatID int64) *i18n.Translator {
 	return i18n.MustNewTranslator(lang.GetGroupLanguage(ctx, chatID))
 }
 
-// modLogText is the post without the channel's header.
-func modLogText(ctx context.Context, tr *i18n.Translator, e modEntry, id int64, auto bool) string {
-	tag := "#"
-	if auto {
-		tag = "#AUTO_"
+// modLogLooks are the icon and tag of an action's post; the tag is never translated.
+var modLogLooks = map[string][2]string{
+	modrecords.ActionWarn:       {"⚠️", "WARN"},
+	modrecords.ActionUnwarn:     {"✅", "UNWARN"},
+	modrecords.ActionResetWarns: {"♻️", "RESETWARNS"},
+	modrecords.ActionMute:       {"🔇", "MUTE"},
+	modrecords.ActionUnmute:     {"🔊", "UNMUTE"},
+	modrecords.ActionKick:       {"👢", "KICK"},
+	modrecords.ActionBan:        {"🚷", "BAN"},
+	modrecords.ActionUnban:      {"🕊", "UNBAN"},
+	modrecords.ActionDelete:     {"🗑", "DELETE"},
+}
+
+// modLogHead is the icon, tag and body of e's post.
+func modLogHead(v logView, e modEntry) logPost {
+	look, ok := modLogLooks[e.Action]
+	if !ok {
+		look = [2]string{"📝", strings.ToUpper(e.Action)}
 	}
-	kind := modrecords.Kind(e.Action, e.Source)
-	var lines []string
-	switch kind {
+	post := logPost{Icon: look[0], Tag: look[1]}
+	switch kind := modrecords.Kind(e.Action, e.Source); kind {
 	case modrecords.KindReactions:
-		lines = []string{tag + "REACTIONS_REMOVED", recordActionWord(tr, kind)}
+		post = logPost{Icon: "🗑", Tag: "log_t_reactions_removed", Body: html.EscapeString(recordActionWord(v.Tr, kind))}
 	case modrecords.KindReactionsKept:
-		lines = []string{tag + "REACTIONS_NOT_REMOVED", recordActionWord(tr, kind)}
-	default:
-		lines = []string{tag + strings.ToUpper(e.Action)}
+		post = logPost{Icon: "🟡", Tag: "log_t_reactions_kept", Body: html.EscapeString(recordActionWord(v.Tr, kind))}
 	}
 	if e.Practice {
-		word, _ := tr.GetString("modlog_would_delete")
-		lines = []string{"#PRACTICE", word}
+		post.Icon, post.Body = "🧪", logWord(v.Tr, "modlog_would_delete", nil)
 	}
 	if e.Source == modrecords.SourceAIDoubt {
-		word, _ := tr.GetString("modlog_doubt")
-		lines = []string{"#AI_NOT_SURE", word}
+		post = logPost{Icon: "❓", Tag: "log_t_ai_doubt", Body: logWord(v.Tr, "modlog_doubt", nil)}
 	}
-	line := func(key string, params i18n.TranslationParams) {
-		text, _ := tr.GetString(key, params)
-		lines = append(lines, text)
-	}
+	return post
+}
 
-	line("modlog_user", i18n.TranslationParams{"user": modLogTarget(e)})
-	if admin := modLogAdmin(tr, e); admin != "" {
-		line("modlog_admin", i18n.TranslationParams{"admin": admin})
+// modLogPostOf is the post of one action.
+func modLogPostOf(v logView, e modEntry, id int64) logPost {
+	post := modLogHead(v, e)
+	var actor logActor
+	switch e.ActorKind {
+	case modrecords.ActorAnonAdmin:
+		actor = logActor{Anonymous: true}
+	case modrecords.ActorAdmin:
+		actor = logActorOf(nil, e.Actor)
 	}
+	add := func(key, value string) { post.Lines = append(post.Lines, logLine{key, value}) }
+	add("log_l_who", actor.html(v))
+	add("log_l_whom", logNamed(e.TargetID, e.TargetName, e.targetUsername))
 	if key, ok := modLogRuleKeys[e.Source]; ok {
-		rule, _ := tr.GetString(key)
-		line("modlog_rule", i18n.TranslationParams{"rule": rule})
+		add("log_l_rule", html.EscapeString(logWord(v.Tr, key, nil)))
 	}
-	if verdict := aispamVerdictWords(tr, e.Category, e.Certainty); verdict != "" {
-		line("modlog_verdict", i18n.TranslationParams{"verdict": verdict})
-	}
-	if e.Reason != "" {
-		reason := e.Reason
-		if runes := []rune(reason); len(runes) > modrecords.MaxReasonRunes {
-			reason = string(runes[:modrecords.MaxReasonRunes])
+	for _, detail := range e.Details {
+		if strings.HasPrefix(detail.Value, "log_") {
+			detail.Value = html.EscapeString(v.word(detail.Value))
 		}
-		line("modlog_reason", i18n.TranslationParams{"reason": html.EscapeString(reason)})
+		add(detail.Key, detail.Value)
+	}
+	add("log_l_verdict", html.EscapeString(aispamVerdictWords(v.Tr, e.Category, e.Certainty)))
+	add("log_l_reason", logText(e.Reason, modrecords.MaxReasonRunes))
+	if e.Seconds > 0 {
+		add("log_l_duration", html.EscapeString(v.span(e.Seconds)))
 	}
 	if e.Until > 0 {
-		until := formatChatTime(time.Unix(e.Until, 0), chatClock(ctx, e.Chat.Id), "02.01.2006 15:04")
-		line("modlog_until", i18n.TranslationParams{"until": until})
+		add("log_l_until", v.time(time.Unix(e.Until, 0)))
+	}
+	if e.Command != "" {
+		add("log_l_command", "<code>/"+html.EscapeString(e.Command)+"</code>")
+	}
+	if e.ReplyDeleted {
+		add("", html.EscapeString(logWord(v.Tr, "log_w_deleted_too", nil)))
 	}
 	if id > 0 {
-		line("modlog_record", i18n.TranslationParams{"id": strconv.FormatInt(id, 10)})
+		add("log_l_record", "#"+strconv.FormatInt(id, 10))
 	}
-	return strings.Join(lines, "\n")
-}
-
-// modLogTarget names the target: a mention and the ID for a member, the name and the ID for a
-// channel, and the ID alone when no name is known.
-func modLogTarget(e modEntry) string {
-	code := "<code>" + strconv.FormatInt(e.TargetID, 10) + "</code>"
-	name := []rune(memberReqStripBidi(e.TargetName))
-	if len(name) == 0 {
-		return code
+	if e.Evidence != nil {
+		post.Evidence = spamBlock(e.Evidence.Text, e.Evidence.Links)
 	}
-	shown := string(name[:min(len(name), memberReqNameCap)])
-	if e.TargetIsChat {
-		return html.EscapeString(shown) + " (" + code + ")"
+	post.IDs = []int64{e.TargetID, actor.id()}
+	if e.ActorKind == modrecords.ActorRule || e.ActorKind == modrecords.ActorAI {
+		post.Tags = append(post.Tags, "AUTO")
 	}
-	return formatting.MentionHtml(e.TargetID, shown) + " (" + code + ")"
-}
-
-// modLogAdmin names who acted in an admin post: a mention of the admin, "an admin" for an anonymous
-// one (whose account is never shown) and nobody for a Staff Group, a rule or AI.
-func modLogAdmin(tr *i18n.Translator, e modEntry) string {
-	switch {
-	case e.ActorKind == modrecords.ActorAnonAdmin:
-		word, _ := tr.GetString("eventmsg_admin_anon")
-		return html.EscapeString(word)
-	case e.ActorKind == modrecords.ActorAdmin && e.Actor != nil:
-		name := []rune(memberReqStripBidi(e.Actor.FirstName))
-		if len(name) == 0 {
-			return "<code>" + strconv.FormatInt(e.Actor.Id, 10) + "</code>"
-		}
-		return formatting.MentionHtml(e.Actor.Id, string(name[:min(len(name), memberReqNameCap)]))
+	if e.Practice && e.Source != modrecords.SourceAIDoubt {
+		post.Tags = append(post.Tags, "PRACTICE")
 	}
-	return ""
+	return post
 }
 
 // modLogSend posts to the log channel within ctx. userID is 0 for a summary. A post Telegram failed
-// or refused (the helper answers no message and no error) leaves one Warn line.
+// or refused (the helper answers no message and no error) leaves one Warn line. A rate limit that
+// names a short wait is waited out on a goroutine of its own, once.
 func modLogSend(ctx context.Context, b *gotgbot.Bot, chatID, userID, channelID int64, text string, markup *gotgbot.InlineKeyboardMarkup) {
 	opts := &gotgbot.SendMessageOpts{
 		ParseMode:          formatting.HTML,
@@ -306,15 +318,38 @@ func modLogSend(ctx context.Context, b *gotgbot.Bot, chatID, userID, channelID i
 	if markup != nil {
 		opts.ReplyMarkup = *markup
 	}
-	sent, err := helpers.SendMessageWithErrorHandlingContext(ctx, b, channelID, text, opts)
-	if err == nil && sent != nil {
+	send := func(ctx context.Context) (bool, error) {
+		sent, err := helpers.SendMessageWithErrorHandlingContext(ctx, b, channelID, text, opts)
+		return err == nil && sent != nil, err
+	}
+	failed := func(err error) {
+		class := "refused"
+		if err != nil {
+			class = escalationErrClass(err)
+		}
+		log.Warnf("[ModRecord] the log post of chat %d, user %d failed: %s", chatID, userID, class)
+	}
+	ok, err := send(ctx)
+	if ok {
 		return
 	}
-	class := "refused"
-	if err != nil {
-		class = escalationErrClass(err)
+	// The wait is longer than the handler's own deadline, so it is measured against none.
+	wait, retry := logRetryAfter(context.Background(), err)
+	if !retry || !raidPosts.startBelow(logInFlightMax) {
+		failed(err)
+		return
 	}
-	log.Warnf("[ModRecord] the log post of chat %d, user %d failed: %s", chatID, userID, class)
+	logGo(func(ctx context.Context) {
+		if err := logRetryWait(ctx, wait); err != nil {
+			failed(err)
+			return
+		}
+		ctx, cancel := context.WithTimeout(ctx, logStepTimeout)
+		defer cancel()
+		if ok, err := send(ctx); !ok {
+			failed(err)
+		}
+	})
 }
 
 // modLogAdmit counts one automatic post in the group's current minute. Over the cap it counts the
@@ -398,21 +433,20 @@ func modLogTake(ctx context.Context, client *redis.Client, skipKey, chatsKey str
 	return counts
 }
 
-// modLogSummary posts the group's skipped actions as one line, when there are any. The counts are
+// modLogSummary posts the group's skipped actions as one post, when there are any. The counts are
 // deleted before the send, on purpose: a failed send loses that summary rather than ever repeating
 // it, and the records themselves are stored.
-func modLogSummary(ctx context.Context, b *gotgbot.Bot, chatID, channelID int64, header string, tr *i18n.Translator) {
+func modLogSummary(ctx context.Context, b *gotgbot.Bot, chat *gotgbot.Chat, channelID int64, view logView) {
 	client := modLogRedis()
 	if client == nil {
 		return
 	}
-	counts := modLogTake(ctx, client, modLogSkipKey(chatID), modLogSkipChatsKey, chatID)
+	counts := modLogTake(ctx, client, modLogSkipKey(chat.Id), modLogSkipChatsKey, chat.Id)
 	if len(counts) == 0 {
 		return
 	}
-	list, total := modLogSummaryList(tr, counts, func(action string) string { return modLogCountKeys[action] })
-	text, _ := tr.GetString("modlog_more", i18n.TranslationParams{"n": total, "list": list})
-	modLogSend(ctx, b, chatID, 0, channelID, header+text, nil)
+	post := logMorePost(view, counts, func(action string) string { return modLogCountKeys[action] })
+	modLogSend(ctx, b, chat.Id, 0, channelID, post.html(view, chat, logNow()), nil)
 }
 
 // modLogSummaryList words the counts of a summary, largest first, and adds them up.
@@ -467,13 +501,10 @@ func modFlushLogSummaries(ctx context.Context, b *gotgbot.Bot) {
 		if ctx.Err() != nil {
 			return
 		}
-		chat := modRecordChat(chatID)
-		channelID, header, ok := actionlog.Destination(chat, logchannels.CategoryAutomated)
-		if !ok {
-			continue
-		}
 		postCtx, done := context.WithTimeout(ctx, modLogPostTimeout)
-		modLogSummary(postCtx, b, chatID, channelID, header, modLogTranslator(postCtx, chatID))
+		if channelID, ok := logChannelOf(postCtx, chatID, logchannels.CategoryAutomated); ok {
+			modLogSummary(postCtx, b, modRecordChat(chatID), channelID, logViewOf(postCtx, chatID))
+		}
 		done()
 	}
 }

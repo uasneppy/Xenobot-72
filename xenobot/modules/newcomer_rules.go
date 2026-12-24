@@ -334,6 +334,7 @@ func (moduleStruct) newcomerWatcher(b *gotgbot.Bot, ctx *ext.Context) (result er
 	recordModeration(b, modEntry{
 		Chat: &msg.Chat, TargetID: member.Id, TargetName: member.FirstName, ActorKind: modrecords.ActorRule,
 		Action: modrecords.ActionDelete, Source: modrecords.SourceNewcomer, MessageID: msg.MessageId,
+		Details: []logLine{{"log_l_blocked", "log_w_newc_" + kind}},
 	})
 	return result
 }

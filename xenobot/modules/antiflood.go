@@ -501,7 +501,7 @@ func (m *moduleStruct) checkFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 		recordModeration(b, modEntry{
 			Chat: chat, TargetID: userId, TargetIsChat: !user.IsUser(), TargetName: user.Name(),
 			ActorKind: modrecords.ActorRule, Action: modActionOf(applied), Source: modrecords.SourceFlood,
-			Until: applied.Until,
+			Until: applied.Until, Details: []logLine{{"log_l_count", fmt.Sprintf("%d / %d", floodCrc.messageCount, flood.Limit)}},
 		})
 	}
 	if noticeErr != nil {
