@@ -6711,6 +6711,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   through `lockdownPaced` (`lockdownPostAlerts`); only a pending copy of an active lockdown is listed, so a lifted
   lockdown's copy is never sent. The alert shows the trigger, the counts, a sample of up to 10 accounts and the invite
   link (see `chat_lockdown_burst`), and every name, username and link is escaped and spliced in after the translator.
+- The log channel's copy of an alert or reminder, its footers and the `#LOCKDOWN_BAN` post name no anonymous admin:
+  `lockdownShownRow` words a copy of the row for `dest` `log` alone (`logShownActor`, unknown counts as anonymous),
+  and the stored row and the other copies are unchanged (`TestLogCopyNamesNoAnonymousAdmin`).
 - The alert copies resume like joiner rows. A copy claimed (`posting`) or close-claimed (`posted` with `claimed_at`) for
   over 5 minutes (`lockdownStaleClaim`) is released by the first cycle of any replica, in `lockdownReleaseStale` through
   `lockdown.ReleaseStaleAlertClaims`, without counting an attempt, so a crash between the send and the record can post a

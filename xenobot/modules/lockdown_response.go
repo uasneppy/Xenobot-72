@@ -690,7 +690,7 @@ func lockdownBanLogPost(
 		return lockdownCallDone, nil
 	}
 	view := logViewOf(ctx, chat.Id)
-	who := logActorOf(nil, &gotgbot.User{Id: run.StartedBy, FirstName: run.StartedByName})
+	who := logShownActor(b, chat.Id, logActorOf(nil, &gotgbot.User{Id: run.StartedBy, FirstName: run.StartedByName}))
 	text := lockdownBanPost(view, who, banned, skipped, failed).html(view, chat, logNow())
 	err := lockdownPaced(ctx, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
