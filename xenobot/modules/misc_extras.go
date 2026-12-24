@@ -134,6 +134,7 @@ func (moduleStruct) zombies(b *gotgbot.Bot, ctx *ext.Context) error {
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
+	logAdminAction(b, chat, logKnown(logActorOf(ctx, from)), "🧟", "log_t_zombies", nil, logCounted(cleaned, "zombies"))
 	text, _ := tr.GetString("misc_zombies_cleaned", i18n.TranslationParams{"count": cleaned})
 	replyHTML(b, msg, text)
 	return ext.EndGroups

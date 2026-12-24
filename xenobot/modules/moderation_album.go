@@ -311,15 +311,16 @@ func modDeleteSingle(b *gotgbot.Bot, chatID, msgID int64) modSingle {
 	return func() (bool, bool, error) { return helpers.DeleteMessageReporting(b, chatID, msgID) }
 }
 
-// modDeleteForAdmin deletes one message an admin pointed at. Once it is gone the AI keeps nothing of it, and it
-// no longer counts among the last messages of whoever sent it, senderID as far as it is known (0 when not).
-func modDeleteForAdmin(b *gotgbot.Bot, chatID, senderID, msgID int64) error {
+// modDeleteForAdmin deletes one message an admin pointed at; deleted says Telegram did it now. Once it is
+// gone the AI keeps nothing of it, and it no longer counts among the last messages of whoever sent it,
+// senderID as far as it is known (0 when not).
+func modDeleteForAdmin(b *gotgbot.Bot, chatID, senderID, msgID int64) (deleted bool, err error) {
 	chatMarkModerated(chatID, msgID)
-	_, gone, err := helpers.DeleteMessageReporting(b, chatID, msgID)
+	deleted, gone, err := helpers.DeleteMessageReporting(b, chatID, msgID)
 	if gone {
 		modForgetDeleted(chatID, []int64{msgID}, senderID)
 	}
-	return err
+	return deleted, err
 }
 
 // modRemoveModerated is modRemove for a site that keeps the message it removes out of the

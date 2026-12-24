@@ -169,6 +169,7 @@ func (m moduleStruct) performDemotion(c *helpers.CommandContext, userId int64) e
 	}
 
 	cache.InvalidateAdminCache(c.Chat.Id)
+	logAdminAction(c.Bot, c.Chat, logKnown(logActorOf(c.Ctx, c.User)), "🔻", "log_t_demoted", logSubjectID(userId), nil)
 
 	userMember, err := c.Chat.GetMember(c.Bot, userId, nil)
 	if err != nil {
@@ -287,7 +288,9 @@ func buildPromoteOpts(botMember, promoterMember gotgbot.ChatMember, user *gotgbo
 	}
 }
 
-func (m moduleStruct) handlePromotionSuccess(c *helpers.CommandContext, userId int64, customTitle string, userMember gotgbot.ChatMember) error {
+func (m moduleStruct) handlePromotionSuccess(
+	c *helpers.CommandContext, userId int64, customTitle string, userMember gotgbot.ChatMember, opts *gotgbot.PromoteChatMemberOpts,
+) error {
 	tr := c.Tr
 	msg := c.Msg
 
@@ -301,9 +304,11 @@ func (m moduleStruct) handlePromotionSuccess(c *helpers.CommandContext, userId i
 		customTitle = string(titleRunes[0:16])
 	}
 
+	promoted := userMember.MergeChatMember().User
 	if customTitle != "" {
 		_, err := c.Chat.SetAdministratorCustomTitle(c.Bot, userId, customTitle, nil)
 		if err != nil {
+			logPromoted(c.Bot, c.Chat, logActorOf(c.Ctx, c.User), promoted, opts, "")
 			text, _ := tr.GetString(strings.ToLower(m.moduleName) + "_errors_err_set_title")
 			_, err = msg.Reply(c.Bot, text, nil)
 			if err != nil {
@@ -312,6 +317,8 @@ func (m moduleStruct) handlePromotionSuccess(c *helpers.CommandContext, userId i
 			return ext.EndGroups
 		}
 	}
+
+	logPromoted(c.Bot, c.Chat, logActorOf(c.Ctx, c.User), promoted, opts, customTitle)
 
 	mem := userMember.MergeChatMember().User
 	_, err := msg.Reply(c.Bot,
@@ -384,7 +391,7 @@ func (m moduleStruct) promote(c *helpers.CommandContext) error {
 		return err
 	}
 
-	return m.handlePromotionSuccess(c, userId, customTitle, userMember)
+	return m.handlePromotionSuccess(c, userId, customTitle, userMember, opts)
 }
 
 func (moduleStruct) getinvitelink(c *helpers.CommandContext) error {
@@ -422,6 +429,14 @@ func (moduleStruct) setGTitle(c *helpers.CommandContext) error {
 		_, _ = msg.Reply(c.Bot, text, formatting.Shtml())
 		return ext.EndGroups
 	}
+	if was := c.Chat.Title; was != title {
+		renamed := *c.Chat
+		renamed.Title = title
+		logAdminAction(c.Bot, &renamed, logKnown(logActorOf(c.Ctx, c.User)), "🏷️", "log_t_title", nil,
+			func(_ logView, p *logPost) {
+				p.Lines = append(p.Lines, logLine{"log_l_was", logText(was, 128)}, logLine{"log_l_now", logText(title, 128)})
+			})
+	}
 	text, _ := tr.GetString("admin_setgtitle_ok")
 	_, _ = msg.Reply(c.Bot, text, formatting.Shtml())
 	return ext.EndGroups
@@ -450,6 +465,7 @@ func (moduleStruct) setGPic(c *helpers.CommandContext) error {
 		_, _ = msg.Reply(c.Bot, text, formatting.Shtml())
 		return ext.EndGroups
 	}
+	logGroupProfile(c, "🖼", "log_t_photo", "log_w_photo_changed")
 	text, _ := tr.GetString("admin_setgpic_ok")
 	_, _ = msg.Reply(c.Bot, text, formatting.Shtml())
 	return ext.EndGroups
@@ -465,6 +481,7 @@ func (moduleStruct) setGDesc(c *helpers.CommandContext) error {
 		_, _ = msg.Reply(c.Bot, text, formatting.Shtml())
 		return ext.EndGroups
 	}
+	logGroupProfile(c, "📝", "log_t_group_description", "log_w_updated")
 	text, _ := tr.GetString("admin_setgdesc_ok")
 	_, _ = msg.Reply(c.Bot, text, formatting.Shtml())
 	return ext.EndGroups
@@ -553,6 +570,12 @@ func (m moduleStruct) setTitle(c *helpers.CommandContext) error {
 		_, _ = msg.Reply(c.Bot, text, formatting.Shtml())
 		return err
 	}
+
+	title := customTitle
+	logAdminAction(c.Bot, chat, logKnown(logActorOf(c.Ctx, c.User)), "🏅", "log_t_admin_title", logSubjectID(userId),
+		func(_ logView, p *logPost) {
+			p.Lines = append(p.Lines, logLine{"log_l_now", logText(title, logTitleRunes)})
+		})
 
 	userMember, err := chat.GetMember(c.Bot, userId, nil)
 	if err != nil {

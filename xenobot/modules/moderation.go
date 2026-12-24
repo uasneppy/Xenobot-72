@@ -466,7 +466,7 @@ func deleteReplyAfterPunish(c *moderationCtx, command string) (deleted bool) {
 	if reply == nil {
 		return false
 	}
-	if err := modDeleteForAdmin(c.Bot, c.Chat.Id, messageSenderID(reply), reply.MessageId); err != nil {
+	if _, err := modDeleteForAdmin(c.Bot, c.Chat.Id, messageSenderID(reply), reply.MessageId); err != nil {
 		log.Warnf("[Moderation] /%s could not delete message %d in chat %d after the punishment: %v",
 			command, reply.MessageId, c.Chat.Id, err)
 		return false

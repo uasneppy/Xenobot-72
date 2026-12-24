@@ -455,7 +455,7 @@ func (moduleStruct) warnAndPost(
 		switch warnType {
 		case "dwarn":
 			if reply := extraction.ReplyTarget(msg); reply != nil {
-				if deleteErr := modDeleteForAdmin(b, chat.Id, messageSenderID(reply), reply.MessageId); deleteErr != nil {
+				if _, deleteErr := modDeleteForAdmin(b, chat.Id, messageSenderID(reply), reply.MessageId); deleteErr != nil {
 					log.Errorf("[Warns] Failed to delete message: %v", deleteErr)
 				}
 			}
@@ -1180,7 +1180,11 @@ func (moduleStruct) warnsButtonHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 			replyText = helpText
 			break
 		}
+		warned := warns.GetAllChatWarns(chat.Id)
 		if err := warns.ResetAllChatWarns(chat.Id); err == nil {
+			if warned > 0 {
+				logAdminAction(b, chat, pressActorOf(b, chat, user), "♻️", "RESETWARNS", nil, logCounted(warned, "resetallwarns"))
+			}
 			helpText, _ = tr.GetString("warns_reset_all_success")
 			replyText, _ = tr.GetString("warns_reset_all_final")
 		} else {

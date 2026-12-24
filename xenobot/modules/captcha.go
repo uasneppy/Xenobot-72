@@ -440,6 +440,7 @@ func (moduleStruct) clearPendingMessages(bot *gotgbot.Bot, ctx *ext.Context) err
 		return err
 	}
 
+	held, _ := captcha.GetStoredMessagesForUser(targetUserID, chat.Id)
 	err := captcha.DeleteStoredMessagesForUser(targetUserID, chat.Id)
 	if err != nil {
 		log.Errorf("Failed to delete stored messages for user %d in chat %d: %v", targetUserID, chat.Id, err)
@@ -450,6 +451,12 @@ func (moduleStruct) clearPendingMessages(bot *gotgbot.Bot, ctx *ext.Context) err
 	}
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
+	if len(held) > 0 {
+		logAdminAction(bot, chat, logKnown(logActorOf(ctx, user)), "🧹", "log_t_captcha_clear", logSubjectID(targetUserID),
+			func(_ logView, p *logPost) {
+				p.Lines = append(p.Lines, logLine{"log_l_count", strconv.Itoa(len(held))})
+			})
+	}
 	text, _ := tr.GetString("captcha_clear_success",
 		i18n.TranslationParams{"user_id": targetUserID})
 	_, err = msg.Reply(bot, text, formatting.Shtml())
