@@ -418,6 +418,9 @@ func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
 	if _, err := membermem.Delete(ctx, chatID, userID); err != nil {
 		log.WithFields(fields).Warn("[Chat] the notes of a leaving member could not be deleted")
 	}
+	if _, err := logForgetMember(ctx, chatID, userID); err != nil {
+		log.WithFields(fields).Warn("[Chat] the log's records of a leaving member could not be deleted")
+	}
 	if _, err := chatFollowupsDeleteMember(ctx, chatID, userID); err != nil {
 		log.WithFields(fields).Warn("[Chat] the follow-ups of a leaving member could not be deleted")
 	}
