@@ -4807,5 +4807,22 @@ log_w_fed_quiet: "Тихие баны федерации"
 log_w_quiet: "Тихий режим"
 
 # ---
+# Log channel: rules and the bot
+# ---
+log_t_spam_decision: "РЕШЕНИЕ_О_СПАМЕ"
+log_t_lockdown_lifted: "ЛОКДАУН_СНЯТ"
+log_t_link_revoked: "ССЫЛКА_ОТОЗВАНА"
+log_t_fedban: "ФЕДБАН"
+log_t_fedunban: "ФЕДРАЗБАН"
+log_t_requirement_fixed: "ТРЕБОВАНИЕ_ВЫПОЛНЕНО"
+log_t_requirement_pause: "ТРЕБОВАНИЯ_НА_ПАУЗЕ"
+log_l_unbanning: "Разбаниваются"
+log_l_federation: "Федерация"
+log_w_manual_change: "Права меняли вручную"
+log_w_lock: "Блокировка: {name}"
+log_n_ban: "банов: {n}"
+log_n_requirement: "событий с требованиями: {n}"
+
+# ---
 # Log channel: admin commands
 # ---

@@ -4986,5 +4986,22 @@ log_w_fed_quiet: "Bans de federación en silencio"
 log_w_quiet: "Modo silencio"
 
 # ---
+# Log channel: rules and the bot
+# ---
+log_t_spam_decision: "DECISIÓN_DE_SPAM"
+log_t_lockdown_lifted: "BLOQUEO_LEVANTADO"
+log_t_link_revoked: "ENLACE_REVOCADO"
+log_t_fedban: "BAN_FEDERADO"
+log_t_fedunban: "DESBAN_FEDERADO"
+log_t_requirement_fixed: "REQUISITO_CUMPLIDO"
+log_t_requirement_pause: "PAUSA_DE_REQUISITOS"
+log_l_unbanning: "Desbaneando"
+log_l_federation: "Federación"
+log_w_manual_change: "Los permisos se habían cambiado a mano"
+log_w_lock: "Candado: {name}"
+log_n_ban: "baneos: {n}"
+log_n_requirement: "eventos de requisitos: {n}"
+
+# ---
 # Log channel: admin commands
 # ---

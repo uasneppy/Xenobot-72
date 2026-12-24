@@ -64,7 +64,7 @@ func logLocaleLimits(t *testing.T) map[string]int {
 	all := map[string]int{}
 	for _, part := range []map[string]int{
 		logLocaleShared, logLocalePosts, logLocaleMembers, logLocaleGroup, logLocaleTexts, logLocalePages,
-		logLocaleCommands, logLocaleAdmin,
+		logLocaleCommands, logLocaleAdmin, logLocaleRules,
 	} {
 		for key := range part {
 			if _, twice := all[key]; twice {

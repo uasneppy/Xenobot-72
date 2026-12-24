@@ -4707,5 +4707,22 @@ log_w_fed_quiet: "शांत फ़ेडरेशन बैन"
 log_w_quiet: "शांत मोड"
 
 # ---
+# Log channel: rules and the bot
+# ---
+log_t_spam_decision: "SPAM_DECISION"
+log_t_lockdown_lifted: "LOCKDOWN_LIFTED"
+log_t_link_revoked: "LINK_REVOKED"
+log_t_fedban: "FEDBAN"
+log_t_fedunban: "FEDUNBAN"
+log_t_requirement_fixed: "REQUIREMENT_FIXED"
+log_t_requirement_pause: "REQUIREMENT_PAUSE"
+log_l_unbanning: "अनबैन हो रहे"
+log_l_federation: "फ़ेडरेशन"
+log_w_manual_change: "अनुमतियाँ हाथ से बदली गई थीं"
+log_w_lock: "लॉक: {name}"
+log_n_ban: "बैन: {n}"
+log_n_requirement: "शर्तों की घटनाएँ: {n}"
+
+# ---
 # Log channel: admin commands
 # ---
