@@ -242,9 +242,9 @@ func modLogHead(v logView, e modEntry) logPost {
 	post := logPost{Icon: look[0], Tag: look[1]}
 	switch kind := modrecords.Kind(e.Action, e.Source); kind {
 	case modrecords.KindReactions:
-		post = logPost{Icon: "🗑", Tag: "log_t_reactions_removed", Body: html.EscapeString(recordActionWord(v.Tr, kind))}
+		post = logPost{Icon: "🗑", Tag: "log_t_reactions_removed"}
 	case modrecords.KindReactionsKept:
-		post = logPost{Icon: "🟡", Tag: "log_t_reactions_kept", Body: html.EscapeString(recordActionWord(v.Tr, kind))}
+		post = logPost{Icon: "🟡", Tag: "log_t_reactions_kept"}
 	}
 	if e.Practice {
 		post.Icon, post.Body = "🧪", logWord(v.Tr, "modlog_would_delete", nil)
