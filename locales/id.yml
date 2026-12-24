@@ -4723,3 +4723,76 @@ spam_not_remembered: "Sudah dikoreksi. Teks ini tidak bisa saya ingat (terlalu p
 spam_decided_anon: "Seorang admin sudah memutuskan ini."
 spam_unknown: "Saya tidak bisa memastikan hasilnya. Periksa di grup."
 spam_view_expired: "Teksnya sudah tidak disimpan. Anda hanya bisa menandai catatan ini bukan spam."
+
+# ---
+# Log channel: shared
+# ---
+log_l_who: "Siapa"
+log_l_whom: "Kepada"
+log_l_group: "Grup"
+log_l_date: "Tanggal"
+log_l_reason: "Alasan"
+log_l_rule: "Aturan"
+log_l_verdict: "Penilaian AI"
+log_l_until: "Sampai"
+log_l_duration: "Durasi"
+log_l_record: "Catatan"
+log_l_link_view: "👀 Lihat pesan"
+log_l_was: "Sebelumnya"
+log_l_now: "Sekarang"
+log_l_section: "Bagian"
+log_l_added: "Ditambahkan"
+log_l_removed: "Dihapus"
+log_l_count: "Jumlah"
+log_l_command: "Perintah"
+log_l_text: "Teks"
+log_l_title: "Judul"
+log_l_name: "Nama"
+log_l_username: "Username"
+log_l_right_on: "Diberikan"
+log_l_right_off: "Dicabut"
+log_l_by_link: "Lewat tautan"
+log_l_added_by: "Ditambahkan oleh"
+log_l_approved_by: "Disetujui oleh"
+log_t_settings: "PENGATURAN"
+log_t_more: "LAINNYA"
+log_w_changed: "diubah"
+log_w_and_more: "dan {n} lagi"
+log_w_none: "tidak ada"
+log_w_more: "{n} peristiwa lagi: {list}"
+log_n_join: "bergabung: {n}"
+log_n_leave: "keluar: {n}"
+log_n_request: "permintaan bergabung: {n}"
+log_n_name: "perubahan nama: {n}"
+log_n_edit: "suntingan: {n}"
+log_n_delete: "penghapusan: {n}"
+log_n_chat: "perubahan grup: {n}"
+log_n_captcha: "CAPTCHA: {n}"
+
+# ---
+# Log channel: moderation posts
+# ---
+
+# ---
+# Log channel: members
+# ---
+
+# ---
+# Log channel: the group
+# ---
+
+# ---
+# Log channel: names and texts
+# ---
+
+# ---
+# Log channel: settings pages
+# ---
+
+# ---
+# Log channel: setting commands
+# ---
+
+# ---
+# Log channel: admin commands
+# ---

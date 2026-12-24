@@ -4533,3 +4533,76 @@ spam_not_remembered: "Исправлено. Запомнить этот текс
 spam_decided_anon: "Решение уже принял другой админ."
 spam_unknown: "Подтвердить результат не удалось. Проверьте в группе."
 spam_view_expired: "Текст уже не хранится. Можно только отметить запись как «не спам»."
+
+# ---
+# Log channel: shared
+# ---
+log_l_who: "Кто"
+log_l_whom: "Кому"
+log_l_group: "Группа"
+log_l_date: "Дата"
+log_l_reason: "Причина"
+log_l_rule: "Правило"
+log_l_verdict: "Оценка ИИ"
+log_l_until: "До"
+log_l_duration: "Длительность"
+log_l_record: "Запись"
+log_l_link_view: "👀 Посмотреть сообщение"
+log_l_was: "Было"
+log_l_now: "Стало"
+log_l_section: "Раздел"
+log_l_added: "Добавлено"
+log_l_removed: "Убрано"
+log_l_count: "Количество"
+log_l_command: "Команда"
+log_l_text: "Текст"
+log_l_title: "Название"
+log_l_name: "Имя"
+log_l_username: "Юзернейм"
+log_l_right_on: "Выдано"
+log_l_right_off: "Отобрано"
+log_l_by_link: "По ссылке"
+log_l_added_by: "Добавил"
+log_l_approved_by: "Одобрил"
+log_t_settings: "НАСТРОЙКИ"
+log_t_more: "ЕЩЁ"
+log_w_changed: "изменено"
+log_w_and_more: "и ещё {n}"
+log_w_none: "нет"
+log_w_more: "Ещё событий: {n} — {list}"
+log_n_join: "вступлений: {n}"
+log_n_leave: "выходов: {n}"
+log_n_request: "заявок: {n}"
+log_n_name: "смен имён: {n}"
+log_n_edit: "правок: {n}"
+log_n_delete: "удалений: {n}"
+log_n_chat: "изменений группы: {n}"
+log_n_captcha: "капч: {n}"
+
+# ---
+# Log channel: moderation posts
+# ---
+
+# ---
+# Log channel: members
+# ---
+
+# ---
+# Log channel: the group
+# ---
+
+# ---
+# Log channel: names and texts
+# ---
+
+# ---
+# Log channel: settings pages
+# ---
+
+# ---
+# Log channel: setting commands
+# ---
+
+# ---
+# Log channel: admin commands
+# ---

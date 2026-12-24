@@ -4433,3 +4433,76 @@ spam_not_remembered: "सुधार दिया गया। मैं यह
 spam_decided_anon: "एक एडमिन पहले ही फ़ैसला कर चुके हैं।"
 spam_unknown: "मैं नतीजे की पुष्टि नहीं कर सका। समूह में जाँचें।"
 spam_view_expired: "टेक्स्ट अब रखा नहीं गया है। आप केवल रिकॉर्ड को स्पैम नहीं के रूप में चिह्नित कर सकते हैं।"
+
+# ---
+# Log channel: shared
+# ---
+log_l_who: "किसने"
+log_l_whom: "किस पर"
+log_l_group: "समूह"
+log_l_date: "तारीख"
+log_l_reason: "कारण"
+log_l_rule: "नियम"
+log_l_verdict: "AI का आकलन"
+log_l_until: "कब तक"
+log_l_duration: "अवधि"
+log_l_record: "रिकॉर्ड"
+log_l_link_view: "👀 संदेश देखें"
+log_l_was: "पहले"
+log_l_now: "अब"
+log_l_section: "अनुभाग"
+log_l_added: "जोड़ा गया"
+log_l_removed: "हटाया गया"
+log_l_count: "संख्या"
+log_l_command: "कमांड"
+log_l_text: "टेक्स्ट"
+log_l_title: "शीर्षक"
+log_l_name: "नाम"
+log_l_username: "यूज़रनेम"
+log_l_right_on: "दिया गया"
+log_l_right_off: "वापस लिया गया"
+log_l_by_link: "लिंक से"
+log_l_added_by: "किसने जोड़ा"
+log_l_approved_by: "किसने मंज़ूर किया"
+log_t_settings: "SETTINGS"
+log_t_more: "MORE"
+log_w_changed: "बदला गया"
+log_w_and_more: "और {n}"
+log_w_none: "कोई नहीं"
+log_w_more: "और {n} घटनाएँ: {list}"
+log_n_join: "शामिल हुए: {n}"
+log_n_leave: "छोड़कर गए: {n}"
+log_n_request: "अनुरोध: {n}"
+log_n_name: "नाम बदलाव: {n}"
+log_n_edit: "संपादन: {n}"
+log_n_delete: "हटाए गए: {n}"
+log_n_chat: "समूह के बदलाव: {n}"
+log_n_captcha: "CAPTCHA: {n}"
+
+# ---
+# Log channel: moderation posts
+# ---
+
+# ---
+# Log channel: members
+# ---
+
+# ---
+# Log channel: the group
+# ---
+
+# ---
+# Log channel: names and texts
+# ---
+
+# ---
+# Log channel: settings pages
+# ---
+
+# ---
+# Log channel: setting commands
+# ---
+
+# ---
+# Log channel: admin commands
+# ---
