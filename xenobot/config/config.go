@@ -593,6 +593,8 @@ func LoadConfig() (*Config, error) {
 		"chat_member",
 		"chat_join_request",
 		"message_reaction",
+		"chat_boost",
+		"removed_chat_boost",
 	}
 
 	cfg.ValidLangCodes = typeConvertor{str: os.Getenv("ENABLED_LOCALES")}.StringArray()

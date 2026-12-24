@@ -137,6 +137,11 @@ func TestLoadConfig(t *testing.T) {
 		if !slices.Contains(cfg.AllowedUpdates, "message_reaction") {
 			t.Errorf("AllowedUpdates: missing %q in %v", "message_reaction", cfg.AllowedUpdates)
 		}
+		for _, kind := range []string{"chat_boost", "removed_chat_boost"} {
+			if !slices.Contains(cfg.AllowedUpdates, kind) {
+				t.Errorf("AllowedUpdates: missing %q in %v", kind, cfg.AllowedUpdates)
+			}
+		}
 		if slices.Contains(cfg.AllowedUpdates, "message_reaction_count") {
 			t.Errorf("AllowedUpdates: must not include %q in %v", "message_reaction_count", cfg.AllowedUpdates)
 		}
