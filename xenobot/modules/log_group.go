@@ -154,9 +154,9 @@ var logGroupRows = []logGroupRow{
 	{
 		fields: []string{"VideoChatEnded"}, match: func(m *gotgbot.Message) bool { return m.VideoChatEnded != nil },
 		note: func(m *gotgbot.Message) logGroupNote {
-			secs := max(m.VideoChatEnded.Duration, 60)
+			secs := m.VideoChatEnded.Duration
 			return logVideoNote("log_w_video_ended", func(v logView) []logLine {
-				return []logLine{{"log_l_duration", v.span(secs)}}
+				return []logLine{{"log_l_duration", logVideoLength(v.Tr, secs)}}
 			})
 		},
 	},
@@ -417,6 +417,28 @@ func logTopicNote(body, name string) logGroupNote {
 	return logGroupNote{icon: "🗂", tag: "log_t_topic", body: body, lines: func(logView) []logLine {
 		return []logLine{{"log_l_title", logText(name, logItemRunes)}}
 	}}
+}
+
+// logVideoLength is a call's length, escaped: whole minutes, then hours and minutes, and "<1"
+// minute under a minute. punishDurationLabel takes the largest even unit, so it would say
+// "62 minutes" for 3725 s.
+func logVideoLength(tr *i18n.Translator, secs int64) string {
+	word := func(unit string, n any) string {
+		return logWord(tr, "staff_act_duration_"+unit, i18n.TranslationParams{"n": n})
+	}
+	if secs < 60 {
+		return html.EscapeString(word("minutes", "<1"))
+	}
+	minutes := (secs + 30) / 60
+	hours, minutes := minutes/60, minutes%60
+	var parts []string
+	if hours > 0 {
+		parts = append(parts, word("hours", hours))
+	}
+	if minutes > 0 {
+		parts = append(parts, word("minutes", minutes))
+	}
+	return html.EscapeString(strings.Join(parts, " "))
 }
 
 func logVideoNote(body string, lines func(logView) []logLine) logGroupNote {

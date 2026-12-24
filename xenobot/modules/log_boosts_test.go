@@ -89,25 +89,25 @@ func TestLogBotRights(t *testing.T) {
 		return m.take()
 	}
 
-	logWant(t, change(admin, left, member), "🤖 #ПРАВА_БОТА", "бота додали", "<b>• Хто:</b> "+logWho(admin),
+	logWant(t, change(admin, left, member), "🤖 #ПРАВА_БОТА", "Бота додали", "<b>• Хто:</b> "+logWho(admin),
 		fmt.Sprintf("#id%d", admin.Id))
-	logWant(t, change(admin, member, adm(nil)), "бот став адміном",
+	logWant(t, change(admin, member, adm(nil)), "Бот став адміном",
 		"<b>• Надано:</b> Видалення повідомлень, Блокування учасників")
 	logWant(t, change(admin, adm(nil), adm(func(a *gotgbot.ChatMemberAdministrator) {
 		a.CanDeleteMessages, a.CanPinMessages = false, true
-	})), "права бота змінено", "<b>• Надано:</b> Закріплення повідомлень", "<b>• Забрано:</b> Видалення повідомлень")
-	logWant(t, change(admin, adm(nil), member), "бот більше не адмін", "<b>• Забрано:</b> Видалення")
-	logWant(t, change(admin, member, gotgbot.ChatMemberRestricted{User: bot, IsMember: true}), "бота обмежили",
+	})), "Права бота змінено", "<b>• Надано:</b> Закріплення повідомлень", "<b>• Забрано:</b> Видалення повідомлень")
+	logWant(t, change(admin, adm(nil), member), "Бот більше не адмін", "<b>• Забрано:</b> Видалення")
+	logWant(t, change(admin, member, gotgbot.ChatMemberRestricted{User: bot, IsMember: true}), "Бота обмежили",
 		"<b>• Забрано:</b> Надсилання повідомлень")
-	logWant(t, change(admin, member, left), "бота прибрали", logWho(admin))
-	logWant(t, change(admin, adm(nil), gotgbot.ChatMemberBanned{User: bot}), "бота прибрали")
+	logWant(t, change(admin, member, left), "Бота прибрали", logWho(admin))
+	logWant(t, change(admin, adm(nil), gotgbot.ChatMemberBanned{User: bot}), "Бота прибрали")
 
 	if posts := change(admin, adm(nil), adm(func(a *gotgbot.ChatMemberAdministrator) { a.CustomTitle = "x" })); len(posts) != 0 {
 		t.Fatalf("a title of the bot posted %q", posts)
 	}
 
 	anon := gotgbot.User{Id: lockdownGroupAnonymousBot, IsBot: true, FirstName: "Group"}
-	post := logWant(t, change(anon, member, adm(nil)), "бот став адміном")
+	post := logWant(t, change(anon, member, adm(nil)), "Бот став адміном")
 	if strings.Contains(post, fmt.Sprint(lockdownGroupAnonymousBot)) {
 		t.Fatalf("anonymous admin's ID:\n%s", post)
 	}

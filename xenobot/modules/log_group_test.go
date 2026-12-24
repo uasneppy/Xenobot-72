@@ -36,9 +36,9 @@ func TestLogGroupServiceMessages(t *testing.T) {
 	t.Run("photo changed and removed", func(t *testing.T) {
 		tick()
 		m.service(admin, func(msg *gotgbot.Message) { msg.NewChatPhoto = []gotgbot.PhotoSize{{}} })
-		logWant(t, m.take(), "🖼 #ФОТО_ГРУПИ", "нове фото групи", who)
+		logWant(t, m.take(), "🖼 #ФОТО_ГРУПИ", "Нове фото групи", who)
 		m.service(admin, func(msg *gotgbot.Message) { msg.DeleteChatPhoto = true })
-		logWant(t, m.take(), "фото групи прибрано")
+		logWant(t, m.take(), "Фото групи прибрано")
 	})
 
 	t.Run("a pin names whose message, its words and links to it", func(t *testing.T) {
@@ -114,29 +114,29 @@ func TestLogGroupServiceMessages(t *testing.T) {
 		}, []string{"<b>• Тривалість:</b> вимкнено"}},
 		{"topic created", func(msg *gotgbot.Message) {
 			msg.ForumTopicCreated = &gotgbot.ForumTopicCreated{Name: "News <1>"}
-		}, []string{"🗂 #ТЕМА", "тему створено", "<b>• Назва:</b> News &lt;1&gt;"}},
+		}, []string{"🗂 #ТЕМА", "Тему створено", "<b>• Назва:</b> News &lt;1&gt;"}},
 		{"topic renamed", func(msg *gotgbot.Message) {
 			msg.ForumTopicEdited = &gotgbot.ForumTopicEdited{Name: "Fresh"}
-		}, []string{"тему перейменовано", "<b>• Назва:</b> Fresh"}},
+		}, []string{"Тему перейменовано", "<b>• Назва:</b> Fresh"}},
 		{"topic icon", func(msg *gotgbot.Message) { msg.ForumTopicEdited = &gotgbot.ForumTopicEdited{} },
-			[]string{"значок теми змінено"}},
+			[]string{"Значок теми змінено"}},
 		{"topic closed", func(msg *gotgbot.Message) {
 			msg.ForumTopicClosed = &gotgbot.ForumTopicClosed{}
 			msg.ReplyToMessage = &gotgbot.Message{ForumTopicCreated: &gotgbot.ForumTopicCreated{Name: "Old topic"}}
-		}, []string{"тему закрито", "<b>• Назва:</b> Old topic"}},
+		}, []string{"Тему закрито", "<b>• Назва:</b> Old topic"}},
 		{"topic reopened", func(msg *gotgbot.Message) { msg.ForumTopicReopened = &gotgbot.ForumTopicReopened{} },
-			[]string{"тему відкрито знову"}},
+			[]string{"Тему відкрито знову"}},
 		{"general hidden", func(msg *gotgbot.Message) { msg.GeneralForumTopicHidden = &gotgbot.GeneralForumTopicHidden{} },
-			[]string{"тему General приховано"}},
+			[]string{"Тему General приховано"}},
 		{"general shown", func(msg *gotgbot.Message) { msg.GeneralForumTopicUnhidden = &gotgbot.GeneralForumTopicUnhidden{} },
-			[]string{"тему General показано"}},
+			[]string{"Тему General показано"}},
 		{"video scheduled", func(msg *gotgbot.Message) {
 			msg.VideoChatScheduled = &gotgbot.VideoChatScheduled{StartDate: 1800000000}
-		}, []string{"🎥 #ВІДЕОЧАТ", "заплановано", "<b>• Початок:</b> 15.01.27, 10:00"}},
+		}, []string{"🎥 #ВІДЕОЧАТ", "Заплановано", "<b>• Початок:</b> 15.01.27, 10:00"}},
 		{"video started", func(msg *gotgbot.Message) { msg.VideoChatStarted = &gotgbot.VideoChatStarted{} },
-			[]string{"почався"}},
+			[]string{"Почався"}},
 		{"video ended", func(msg *gotgbot.Message) { msg.VideoChatEnded = &gotgbot.VideoChatEnded{Duration: 5400} },
-			[]string{"завершився", "<b>• Тривалість:</b> 90 хв"}},
+			[]string{"Завершився", "<b>• Тривалість:</b> 1 год 30 хв"}},
 		{"video invited", func(msg *gotgbot.Message) {
 			users := make([]gotgbot.User, 12)
 			for i := range users {
@@ -147,15 +147,15 @@ func TestLogGroupServiceMessages(t *testing.T) {
 		{"background", func(msg *gotgbot.Message) { msg.ChatBackgroundSet = &gotgbot.ChatBackground{} },
 			[]string{"🎨 #ФОН"}},
 		{"giveaway created", func(msg *gotgbot.Message) { msg.GiveawayCreated = &gotgbot.GiveawayCreated{PrizeStarCount: 500} },
-			[]string{"🎁 #РОЗІГРАШ", "розіграш створено", "<b>• Зірки:</b> 500"}},
+			[]string{"🎁 #РОЗІГРАШ", "Розіграш створено", "<b>• Зірки:</b> 500"}},
 		{"giveaway winners", func(msg *gotgbot.Message) {
 			msg.GiveawayWinners = &gotgbot.GiveawayWinners{
 				WinnerCount: 1, UnclaimedPrizeCount: 2, Winners: []gotgbot.User{{Id: 8001, FirstName: "Lucky"}},
 			}
-		}, []string{"обрано переможців", "<b>• Кількість:</b> 1", "<b>• Не отримано:</b> 2", "Lucky"}},
+		}, []string{"Обрано переможців", "<b>• Кількість:</b> 1", "<b>• Не отримано:</b> 2", "Lucky"}},
 		{"giveaway completed", func(msg *gotgbot.Message) {
 			msg.GiveawayCompleted = &gotgbot.GiveawayCompleted{WinnerCount: 3}
-		}, []string{"розіграш завершено", "<b>• Кількість:</b> 3"}},
+		}, []string{"Розіграш завершено", "<b>• Кількість:</b> 3"}},
 		{"gift", func(msg *gotgbot.Message) { msg.Gift = &gotgbot.GiftInfo{Gift: gotgbot.Gift{StarCount: 15}} },
 			[]string{"🎁 #ПОДАРУНОК", "<b>• Зірки:</b> 15"}},
 		{"unique gift", func(msg *gotgbot.Message) {
@@ -177,7 +177,7 @@ func TestLogGroupServiceMessages(t *testing.T) {
 		}, []string{"☑️ #СПИСОК", "<b>• Виконано:</b> 2", "<b>• Знято:</b> 1", showsUpJumpURL(m.chat.Id, 90)}},
 		{"checklist added", func(msg *gotgbot.Message) {
 			msg.ChecklistTasksAdded = &gotgbot.ChecklistTasksAdded{Tasks: []gotgbot.ChecklistTask{{Text: "Buy <milk>"}}}
-		}, []string{"до списку додано", "<b>• Завдання:</b> Buy &lt;milk&gt;"}},
+		}, []string{"До списку додано", "<b>• Завдання:</b> Buy &lt;milk&gt;"}},
 		{"poll option added", func(msg *gotgbot.Message) {
 			msg.PollOptionAdded = &gotgbot.PollOptionAdded{
 				OptionText: "Yes<", PollMessage: gotgbot.InaccessibleMessage{Chat: m.chat, MessageId: 91},
@@ -185,15 +185,15 @@ func TestLogGroupServiceMessages(t *testing.T) {
 		}, []string{"📊 #ОПИТУВАННЯ", "<b>• Варіант:</b> Yes&lt;", showsUpJumpURL(m.chat.Id, 91)}},
 		{"poll option deleted", func(msg *gotgbot.Message) {
 			msg.PollOptionDeleted = &gotgbot.PollOptionDeleted{OptionText: "No"}
-		}, []string{"прибрано варіант", "<b>• Варіант:</b> No"}},
+		}, []string{"Прибрано варіант", "<b>• Варіант:</b> No"}},
 		{"community added", func(msg *gotgbot.Message) {
 			msg.CommunityChatAdded = &gotgbot.CommunityChatAdded{Community: gotgbot.Community{Name: "Hive"}}
 		}, []string{"🏘 #СПІЛЬНОТА", "<b>• Назва:</b> Hive"}},
 		{"community joined", func(msg *gotgbot.Message) {
 			msg.CommunityChatJoined = &gotgbot.CommunityChatJoined{Community: gotgbot.Community{Name: "Hive"}}
-		}, []string{"приєдналася"}},
+		}, []string{"Приєдналася"}},
 		{"community removed", func(msg *gotgbot.Message) { msg.CommunityChatRemoved = &gotgbot.CommunityChatRemoved{} },
-			[]string{"вилучено"}},
+			[]string{"Вилучено"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -242,9 +242,9 @@ func TestLogGroupServiceMessages(t *testing.T) {
 		m.notAdmin()
 		u := logTestUser("Heir")
 		m.service(admin, func(msg *gotgbot.Message) { msg.ChatOwnerChanged = &gotgbot.ChatOwnerChanged{NewOwner: u} })
-		logWant(t, m.take(), "👑 #ВЛАСНИК", "власник змінився", "<b>• Новий власник:</b> "+logWho(u))
+		logWant(t, m.take(), "👑 #ВЛАСНИК", "Власник змінився", "<b>• Новий власник:</b> "+logWho(u))
 		m.service(admin, func(msg *gotgbot.Message) { msg.ChatOwnerLeft = &gotgbot.ChatOwnerLeft{NewOwner: &u} })
-		logWant(t, m.take(), "власник покинув групу", logWho(u))
+		logWant(t, m.take(), "Власник покинув групу", logWho(u))
 	})
 }
 
