@@ -133,7 +133,7 @@ func lockdownWantNoPMCopyTrace(t *testing.T, client *moduleBotClient, what strin
 	t.Helper()
 	for _, call := range lockdownSurfaceCalls(client) {
 		request := lockdownSurfaceRequest(call)
-		if call.Method == "editMessageReplyMarkup" || strings.Contains(request, "pmcopy_") || strings.Contains(request, "#PM_COPY") {
+		if call.Method == "editMessageReplyMarkup" || strings.Contains(request, "pmcopy_") || strings.Contains(request, pmCopyLogTag) {
 			t.Errorf("%s: %s carries a private copy's trace: %s", what, call.Method, request)
 		}
 	}

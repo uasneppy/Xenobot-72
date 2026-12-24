@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
@@ -76,12 +77,16 @@ func eventPMLogWant(t *testing.T, s *botSite, channelID int64, whyKey string) st
 	tr := i18n.MustNewTranslator("uk")
 	why, _ := tr.GetString(whyKey)
 	event, _ := tr.GetString("settings_msg_ev_ban")
-	user := formatting.MentionHtml(eventPMMember, moderationGoldenTarget.FirstName) + " (<code>42</code>)"
-	sentence, _ := tr.GetString("eventmsg_pm_log", i18n.TranslationParams{"user": user, "event": event, "why": why})
-	header := fmt.Sprintf("<b>%s</b> (<code>%d</code>)\n", s.chat.Title, s.chat.Id)
+	tag, _ := tr.GetString("log_t_pm_copy")
+	toLabel, _ := tr.GetString("log_l_whom")
+	messageLabel, _ := tr.GetString("log_l_message")
+	reasonLabel, _ := tr.GetString("log_l_reason")
 	text := fmt.Sprint(post["text"])
-	if want := header + pmCopyLogTag + "\n" + sentence; text != want || why == "" || sentence == "" {
-		t.Fatalf("the log post = %q, want %q", text, want)
+	want := "📩 #" + tag + "\n<b>• " + toLabel + ":</b> " + logNamed(eventPMMember, moderationGoldenTarget.FirstName, "") +
+		"\n<b>• " + messageLabel + ":</b> " + event + "\n<b>• " + reasonLabel + ":</b> " + why + "\n"
+	if !strings.HasPrefix(text, want) || why == "" || event == "" ||
+		!strings.Contains(text, logChatName(s.chat.Id, s.chat.Title, "")) || !strings.HasSuffix(text, "\n#id42") {
+		t.Fatalf("the log post = %q, want it to start with %q, name the group and end with the ID tag", text, want)
 	}
 	return text
 }
@@ -221,9 +226,9 @@ func TestEventPMLogLine(t *testing.T) {
 		if got := eventPMEventName(tr, "pm<x>"); got != "pm&lt;x&gt;" {
 			t.Fatalf("eventPMEventName of an unlisted event = %q, want it escaped", got)
 		}
-		line := pmCopyLogText(tr, eventPMOffer{Event: eventmsg.EventBan, UserID: 7}, pmCopyUnknown)
-		if !strings.Contains(line, formatting.MentionHtml(7, "7")) {
-			t.Fatalf("a line with no name = %q, want the ID as the mention's text", line)
+		line := pmCopyLogText(logView{Tr: tr, Loc: time.UTC}, eventPMOffer{Event: eventmsg.EventBan, UserID: 7}, pmCopyUnknown)
+		if label, _ := tr.GetString("log_l_whom"); !strings.Contains(line, "<b>• "+label+":</b> <code>7</code>\n") {
+			t.Fatalf("a line with no name = %q, want the ID alone", line)
 		}
 	})
 }
