@@ -8,7 +8,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 )
 
 // The Log channel page (page o) turns each of the eight log categories of a group on or off, as /log
@@ -166,19 +165,21 @@ func renderSettingsLogChannel(v settingsView, state settingsLogState, notice str
 
 // settingsLogControl builds the Set of one category's cell: the shared boolean press with the
 // page's read and draw and an apply step that writes exactly that category through
-// applyLogCategory. After a stored change the page is redrawn first and the same #SETTINGS audit
-// entry /log and /nolog post is sent to the log channel; a refusal or a failed save posts nothing.
+// applyLogCategory. After a stored change the page is redrawn first and the same settings log
+// post /log and /nolog make is sent to the log channel; a refusal or a failed save posts nothing.
 func settingsLogControl(cat settingsLogCategory) func(*settingsPress, string) *settingsScreen {
 	return func(p *settingsPress, value string) *settingsScreen {
-		var auditKey string
+		var changed bool
+		var on bool
+		to, had := logTargetOf(p.group, logchannels.CategorySettings)
 		screen := settingsToggleSet(p, value,
 			func(ctx context.Context) (settingsLogState, error) { return settingsLogReadState(ctx, p.group.Id) },
-			func(ctx context.Context, before settingsLogState, on bool) settingsToggleResult[settingsLogState] {
-				result := applyLogCategory(ctx, p.group.Id, cat.Name, on)
+			func(ctx context.Context, before settingsLogState, target bool) settingsToggleResult[settingsLogState] {
+				result := applyLogCategory(ctx, p.group.Id, cat.Name, target)
 				if result.Outcome != logApplied {
 					return settingsToggleResult[settingsLogState]{Key: result.Key}
 				}
-				auditKey = result.Key
+				changed, on = true, target
 				if result.Row == nil {
 					// The write went through and the read-back failed: the helper reads the page again.
 					return settingsToggleResult[settingsLogState]{}
@@ -188,21 +189,24 @@ func settingsLogControl(cat settingsLogCategory) func(*settingsPress, string) *s
 			func(state settingsLogState, notice string) settingsScreen {
 				return renderSettingsLogChannel(p.view(), state, notice)
 			})
-		if auditKey == "" {
+		if !changed {
 			return screen
 		}
 		// The change is stored: answer and redraw before the audit post, so a slow send never keeps
 		// the menu waiting. A stored change always leaves its audit entry, as the commands leave it:
 		// when the page could not be drawn (the read-back and the helper's second read both failed,
 		// and the helper already answered with the cannot-open edit) the entry is posted all the
-		// same. Destination gates the post on the categories exactly as for the commands (a change
-		// that switched the settings category off posts nothing), and a failed post is only logged
-		// by the action log.
+		// same. The post goes to the target resolved before the press, so a change that switched
+		// the settings category off is told as the commands tell it, and a failed post is only
+		// logged.
 		if screen != nil {
 			p.answer("", false)
 			p.edit(*screen)
 		}
-		actionlog.Settings(p.b, p.group, &p.query.From, auditKey+" "+cat.Name)
+		by := logActor{Anonymous: p.member.IsAnonymous, User: &p.query.From}
+		logSettingsPost(p.b, p.group, by, settingsPageLog, to, had, func(v logView) []logLine {
+			return logCategoryLines(v, []string{cat.Name}, on)
+		})
 		return nil
 	}
 }

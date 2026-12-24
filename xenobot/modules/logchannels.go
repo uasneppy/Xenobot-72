@@ -20,7 +20,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
@@ -158,6 +157,7 @@ func (moduleStruct) unsetLog(b *gotgbot.Bot, ctx *ext.Context) error {
 		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_user_admin_cmd_error", "chat_status_user_admin_button_error", chat_status.WithReplyFallback())
 		return ext.EndGroups
 	}
+	to, had := logTargetOf(chat, logchannels.CategorySettings)
 	if err := logchannels.Unset(chat.Id); err != nil {
 		text, _ := tr.GetString("logs_not_set")
 		replyHTML(b, msg, text)
@@ -165,7 +165,11 @@ func (moduleStruct) unsetLog(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 	text, _ := tr.GetString("logs_unset_ok")
 	replyHTML(b, msg, text)
-	actionlog.Settings(b, chat, from, "unset log channel")
+	if had {
+		logSettingsPost(b, chat, logActorOf(ctx, from), settingsPageLog, to, had, func(v logView) []logLine {
+			return logStateLine(v, "log_l_logchannel", "log_w_unlinked")
+		})
+	}
 	return ext.EndGroups
 }
 
@@ -252,7 +256,7 @@ type logApplyResult struct {
 
 // applyLogCategory turns one log category of a chat on or off. It is the one write path of
 // /log and /nolog (which call it once per category they are given and keep their own loop,
-// checks, reply and #SETTINGS audit post) and of the settings menu's Log channel page. The name
+// checks, reply and settings log post) and of the settings menu's Log channel page. The name
 // is validated with logchannels.IsValidCategory, which lower-cases and trims it like the
 // repository does, before any write; the write (logchannels.SetCategory) drops the
 // log_channel:<chat> cache key. It sends nothing.
@@ -305,6 +309,8 @@ func (moduleStruct) setLogCategories(b *gotgbot.Bot, ctx *ext.Context, enable bo
 	}
 	var unknown []string
 	var changed []string
+	// Resolved before the writes, so turning the settings category off is still told.
+	to, had := logTargetOf(chat, logchannels.CategorySettings)
 	for _, raw := range args {
 		name := strings.ToLower(strings.TrimSpace(raw))
 		// A failed save is logged by applyLogCategory and the loop goes on: when every save
@@ -334,7 +340,9 @@ func (moduleStruct) setLogCategories(b *gotgbot.Bot, ctx *ext.Context, enable bo
 		"cats": strings.Join(changed, ", "),
 	})
 	replyHTML(b, msg, text)
-	actionlog.Settings(b, chat, from, key+" "+strings.Join(changed, ", "))
+	logSettingsPost(b, chat, logActorOf(ctx, from), settingsPageLog, to, had, func(v logView) []logLine {
+		return logCategoryLines(v, changed, enable)
+	})
 	return ext.EndGroups
 }
 
@@ -342,7 +350,7 @@ func (moduleStruct) setLogCategories(b *gotgbot.Bot, ctx *ext.Context, enable bo
 // forward, in a group, of a channel post that carries a live /setlog marker, by a live
 // administrator of that group, binds the channel as the group's log channel. The admin check runs
 // before the marker is consumed, so a member's forward never burns it. It replies logs_set_ok and
-// posts the #SETTINGS audit entry only when the channel was stored, and returns true then. When the
+// posts the settings log entry only when the channel was stored, and returns true then. When the
 // save fails after the marker was consumed it puts the marker back, replies
 // common_settings_save_failed and returns true, so a later forward can still bind. It replies
 // nothing on every other path.
@@ -385,7 +393,9 @@ func bindSetLogForward(b *gotgbot.Bot, ctx *ext.Context) bool {
 	}
 	text, _ := tr.GetString("logs_set_ok")
 	replyHTML(b, msg, text)
-	actionlog.Settings(b, chat, from, "set log channel")
+	logSettingsPost(b, chat, logActorOf(ctx, from), settingsPageLog, logTarget{}, false, func(v logView) []logLine {
+		return logStateLine(v, "log_l_logchannel", "log_w_linked")
+	})
 	return true
 }
 

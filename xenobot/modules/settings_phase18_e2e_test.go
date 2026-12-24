@@ -442,8 +442,8 @@ func TestSettingsPhase18EndToEnd(t *testing.T) {
 			if got := e.logPostsWith(channelID, "#REPORT"); got != reportPosts {
 				t.Errorf("%s: %d #REPORT posts in the log channel, want %d", when, got, reportPosts)
 			}
-			if got := e.logPostsWith(channelID, "#SETTINGS"); got != settingsPosts {
-				t.Errorf("%s: %d #SETTINGS posts in the log channel, want %d", when, got, settingsPosts)
+			if got := e.logPostsWith(channelID, "⚙️ #"); got != settingsPosts {
+				t.Errorf("%s: %d settings posts in the log channel, want %d", when, got, settingsPosts)
 			}
 		}
 
@@ -460,13 +460,14 @@ func TestSettingsPhase18EndToEnd(t *testing.T) {
 
 		toggle("settings", "0")
 		toggle("reports", "1")
-		counts(1, 1, "with the settings category off, a change is not audited")
+		// Turning the settings category off is the last thing it is told.
+		counts(1, 2, "with the settings category off, a change is not audited")
 		e.report(reporter, target)
-		counts(2, 1, "a report with the reports category back on")
+		counts(2, 2, "a report with the reports category back on")
 
 		toggle("settings", "1")
 		toggle("reports", "0")
-		counts(2, 3, "with the settings category back on, the next change is audited")
+		counts(2, 4, "with the settings category back on, the next change is audited")
 	})
 
 	t.Run("reports", func(t *testing.T) {

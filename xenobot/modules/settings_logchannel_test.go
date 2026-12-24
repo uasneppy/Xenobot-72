@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
@@ -241,6 +242,8 @@ func settingsLogRunCommand(env *settingsEnv, chat gotgbot.Chat, on bool, name st
 func TestSettingsParityLogCategory(t *testing.T) {
 	const menuMsgID = 8181
 
+	mreqSwap(t, &logNow, func() time.Time { return logTestAt })
+
 	// run changes one category two ways on the same chat, the command and then a press of the
 	// page (the chat is put back in between with the repository), and requires the same stored
 	// row, the same cache state and the same audit post to the log channel.
@@ -301,8 +304,8 @@ func TestSettingsParityLogCategory(t *testing.T) {
 				t.Errorf("audit post of tap %d = %q, want the command's %q", i+1, post, commandPosts[0])
 			}
 		}
-		if !strings.Contains(commandPosts[0], "#SETTINGS") {
-			t.Errorf("the audit post %q is not the #SETTINGS entry", commandPosts[0])
+		if !strings.Contains(commandPosts[0], "#"+staffMarker("log_t_settings")) {
+			t.Errorf("the audit post %q is not the settings entry", commandPosts[0])
 		}
 		// The page redrew its screen from the stored row.
 		text, keyboard := env.lastEdit(chat.Id, menuMsgID)
@@ -323,9 +326,6 @@ func TestSettingsParityLogCategory(t *testing.T) {
 	t.Run("a double tap leaves the same row and posts per tap", func(t *testing.T) { run(t, logchannels.CategoryReports, false, 2) })
 	t.Run("every category off as the command", func(t *testing.T) {
 		for _, cat := range settingsLogCategories {
-			if cat.Name == logchannels.CategorySettings {
-				continue // /nolog settings switches the audit post itself off, see below
-			}
 			run(t, cat.Name, false, 1)
 		}
 	})
@@ -339,17 +339,6 @@ func TestSettingsParityLogCategory(t *testing.T) {
 		}
 	})
 
-	t.Run("turning settings off posts nothing, as /nolog settings", func(t *testing.T) {
-		env := newSettingsLogEnv(t)
-		channelID := settingsLogLink(t, env.chat)
-		settingsLogToggle(t, env, env.chat, menuMsgID, "s", "0")
-		if got := logGoldenFlags(t, env.chat.Id); got != "011111" {
-			t.Errorf("flags after the press = %s, want only settings off", got)
-		}
-		if posts := settingsLogPosts(env, channelID); len(posts) != 0 {
-			t.Errorf("turning the settings category off posted %v, want nothing (Destination reads it off)", posts)
-		}
-	})
 }
 
 // settingsLogMenu is one open Log channel page: the message it sits on, the chat that message is in
