@@ -5,6 +5,8 @@ import (
 	"html"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	log "github.com/sirupsen/logrus"
@@ -143,7 +145,10 @@ func settingsAuditLines(v logView, changes []settingsAuditChange) []logLine {
 	}
 	lines = append(lines, joined...)
 	if hidden > 0 {
-		lines = append(lines, logLine{"", html.EscapeString(logWord(v.Tr, "log_w_and_more", map[string]any{"n": hidden}))})
+		// The words that end a list of names stand on a line of their own here.
+		more := logWord(v.Tr, "log_w_and_more", map[string]any{"n": hidden})
+		first, size := utf8.DecodeRuneInString(more)
+		lines = append(lines, logLine{"", html.EscapeString(string(unicode.ToUpper(first)) + more[size:])})
 	}
 	return lines
 }

@@ -97,6 +97,30 @@ func restricted(u gotgbot.User, member bool, set func(*gotgbot.ChatMemberRestric
 	return r
 }
 
+// One change of owner reaches the bot as two chat_member updates and a service message.
+func TestLogOwnerChangeIsOnePost(t *testing.T) {
+	m := newMemberLog(t)
+	for _, serviceFirst := range []bool{false, true} {
+		was, now := logTestUser("Was"), logTestUser("Heir")
+		members := func() {
+			m.change(was, gotgbot.ChatMemberOwner{User: was}, gotgbot.ChatMemberAdministrator{User: was}, nil)
+			m.change(was, gotgbot.ChatMemberMember{User: now}, gotgbot.ChatMemberOwner{User: now}, nil)
+		}
+		service := func() {
+			m.service(was, func(msg *gotgbot.Message) { msg.ChatOwnerChanged = &gotgbot.ChatOwnerChanged{NewOwner: now} })
+		}
+		if serviceFirst {
+			service()
+			members()
+		} else {
+			members()
+			service()
+		}
+		logWant(t, m.take(), "👑 #ВЛАСНИК", "Власник змінився", "<b>• Хто:</b> "+logWho(was),
+			"<b>• Новий власник:</b> "+logWho(now))
+	}
+}
+
 func TestLogMemberJoinAndLeave(t *testing.T) {
 	m := newMemberLog(t)
 	admin := logTestUser("Admin")
@@ -112,7 +136,7 @@ func TestLogMemberJoinAndLeave(t *testing.T) {
 		post := logWant(t, m.take(), "➕ #НОВИЙ_УЧАСНИК", "<b>• Хто:</b> <a href=\"https://t.me/nova_person\">Nova</a>",
 			"<b>• Юзернейм:</b> @nova_person", "<b>• За посиланням:</b> Poster &lt;b&gt;", logWho(creator),
 			fmt.Sprintf("#id%d", u.Id))
-		if strings.Contains(post, "Додав") || strings.Contains(post, "Схвалив") {
+		if strings.Contains(post, "Хто додав") || strings.Contains(post, "Хто схвалив") {
 			t.Fatalf("self join names no admin:\n%s", post)
 		}
 	})
@@ -128,7 +152,7 @@ func TestLogMemberJoinAndLeave(t *testing.T) {
 	t.Run("added by an admin", func(t *testing.T) {
 		u := logTestUser("Added")
 		m.change(admin, gotgbot.ChatMemberLeft{User: u}, gotgbot.ChatMemberMember{User: u}, nil)
-		logWant(t, m.take(), "<b>• Додав:</b> "+logWho(admin), fmt.Sprintf("#id%d #id%d", u.Id, admin.Id))
+		logWant(t, m.take(), "<b>• Хто додав:</b> "+logWho(admin), fmt.Sprintf("#id%d #id%d", u.Id, admin.Id))
 	})
 
 	t.Run("an approved request names the approver", func(t *testing.T) {
@@ -136,7 +160,7 @@ func TestLogMemberJoinAndLeave(t *testing.T) {
 		m.change(admin, gotgbot.ChatMemberLeft{User: u}, gotgbot.ChatMemberMember{User: u}, func(c *gotgbot.ChatMemberUpdated) {
 			c.ViaJoinRequest = true
 		})
-		logWant(t, m.take(), "<b>• Схвалив:</b> "+logWho(admin))
+		logWant(t, m.take(), "<b>• Хто схвалив:</b> "+logWho(admin))
 	})
 
 	t.Run("the bot's own approval is logged", func(t *testing.T) {
@@ -144,13 +168,13 @@ func TestLogMemberJoinAndLeave(t *testing.T) {
 		m.change(m.bot.User, gotgbot.ChatMemberLeft{User: u}, gotgbot.ChatMemberMember{User: u}, func(c *gotgbot.ChatMemberUpdated) {
 			c.ViaJoinRequest = true
 		})
-		logWant(t, m.take(), "#НОВИЙ_УЧАСНИК", "Схвалив", fmt.Sprintf("#id%d", m.bot.Id))
+		logWant(t, m.take(), "#НОВИЙ_УЧАСНИК", "Хто схвалив", fmt.Sprintf("#id%d", m.bot.Id))
 	})
 
 	t.Run("an anonymous admin is not named", func(t *testing.T) {
 		u := logTestUser("Quiet")
 		m.change(anon, gotgbot.ChatMemberLeft{User: u}, gotgbot.ChatMemberMember{User: u}, nil)
-		post := logWant(t, m.take(), "<b>• Додав:</b> ", "#id"+fmt.Sprint(u.Id))
+		post := logWant(t, m.take(), "<b>• Хто додав:</b> ", "#id"+fmt.Sprint(u.Id))
 		if strings.Contains(post, fmt.Sprint(lockdownGroupAnonymousBot)) {
 			t.Fatalf("anonymous admin's ID in post:\n%s", post)
 		}
@@ -242,8 +266,8 @@ func TestLogMemberChanges(t *testing.T) {
 		{"admin title", adm(func(a *gotgbot.ChatMemberAdministrator) { a.CustomTitle = "Old" }),
 			adm(func(a *gotgbot.ChatMemberAdministrator) { a.CustomTitle = "New <b>" }),
 			[]string{"🏅 #ПОСАДА", "<b>• Було:</b> Old", "<b>• Стало:</b> New &lt;b&gt;"}, nil},
-		{"new owner", member, gotgbot.ChatMemberOwner{User: u}, []string{"👑 #ВЛАСНИК", whom, "тепер власник"}, []string{"#ПІДВИЩЕННЯ"}},
-		{"old owner", gotgbot.ChatMemberOwner{User: u}, adm(nil), []string{"#ВЛАСНИК", "більше не власник"}, []string{"#ПОНИЖЕННЯ", "#ПРАВА"}},
+		{"new owner", member, gotgbot.ChatMemberOwner{User: u}, []string{"👑 #ВЛАСНИК", "Власник змінився", who,
+			"<b>• Новий власник:</b> " + logWho(u)}, []string{"#ПІДВИЩЕННЯ", "Кому", "Стало"}},
 		{"tag set by an admin", member, gotgbot.ChatMemberMember{User: u, Tag: "Chef <3"},
 			[]string{"🏷 #ТЕГ", who, whom, "<b>• Тег:</b> Chef &lt;3"}, nil},
 		{"tag removed", gotgbot.ChatMemberMember{User: u, Tag: "Chef"}, member,
@@ -260,6 +284,23 @@ func TestLogMemberChanges(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("an old owner who stays is told by the new owner's post", func(t *testing.T) {
+		m.take()
+		m.change(admin, gotgbot.ChatMemberOwner{User: u}, adm(nil), nil)
+		if posts := m.take(); len(posts) != 0 {
+			t.Fatalf("posts = %q", posts)
+		}
+	})
+
+	t.Run("an old owner who is gone is still said", func(t *testing.T) {
+		m.take()
+		m.change(u, gotgbot.ChatMemberOwner{User: u}, gotgbot.ChatMemberLeft{User: u}, nil)
+		posts := strings.Join(m.take(), "\n")
+		if !strings.Contains(posts, "більше не власник") || !strings.Contains(posts, "#ВИХІД") {
+			t.Fatalf("posts:\n%s", posts)
+		}
+	})
 
 	t.Run("a member's own tag is a member event", func(t *testing.T) {
 		m.change(u, member, gotgbot.ChatMemberMember{User: u, Tag: "Mine"}, nil)
@@ -403,7 +444,7 @@ func TestLogJoinByServiceMessage(t *testing.T) {
 			t.Fatalf("posts = %q", posts)
 		}
 		for _, p := range posts {
-			if !strings.Contains(p, "<b>• Додав:</b> "+logWho(admin)) || !strings.Contains(p, link) {
+			if !strings.Contains(p, "<b>• Хто додав:</b> "+logWho(admin)) || !strings.Contains(p, link) {
 				t.Fatalf("post:\n%s", p)
 			}
 		}
@@ -420,7 +461,7 @@ func TestLogJoinByServiceMessage(t *testing.T) {
 			msg.SenderChat = &m.chat
 			msg.NewChatMembers = []gotgbot.User{u}
 		})
-		post := logWant(t, m.take(), "<b>• Додав:</b> ")
+		post := logWant(t, m.take(), "<b>• Хто додав:</b> ")
 		if strings.Contains(post, fmt.Sprint(lockdownGroupAnonymousBot)) {
 			t.Fatalf("post:\n%s", post)
 		}

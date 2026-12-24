@@ -197,13 +197,15 @@ func (c logMemberChange) role() {
 	wasAdmin, isAdmin := old.Status == "administrator", now.Status == "administrator"
 	switch {
 	case (old.Status == "creator") != (now.Status == "creator"):
-		word := "log_w_not_owner"
-		if now.Status == "creator" {
-			word = "log_w_owner"
+		// An old owner who stays is told by the new owner's post.
+		switch {
+		case now.Status == "creator":
+			c.newOwner()
+		case !logInGroup(now):
+			c.post("👑", "log_t_owner", func(v logView) logLine {
+				return logLine{"log_l_now", html.EscapeString(logWord(v.Tr, "log_w_not_owner", nil))}
+			})
 		}
-		c.post("👑", "log_t_owner", func(v logView) logLine {
-			return logLine{"log_l_now", html.EscapeString(logWord(v.Tr, word, nil))}
-		})
 	case !wasAdmin && isAdmin:
 		c.post("⭐", "log_t_promoted", c.adminLines()...)
 	case wasAdmin && !isAdmin:
@@ -217,6 +219,27 @@ func (c logMemberChange) role() {
 	case old.Status == "creator":
 		c.adminTitle()
 	}
+}
+
+// newOwner posts what the service message of a change of owner says, unless that one was first.
+func (c logMemberChange) newOwner() {
+	note, by := logOwnerNote("log_w_owner_changed", &c.now.User), c.by
+	logOwnerOnce(c.chat, logchannels.CategoryAdmin, note.newOwner, func() {
+		logAction(c.bot, &c.chat, logchannels.CategoryAdmin, func(v logView) logPost {
+			shown := logShownActor(c.bot, c.chat.Id, by)
+			return note.post(v, "", func(logView) (string, int64) { return shown.html(v), shown.id() })
+		})
+	})
+}
+
+// logOwnerOnce runs post once for a new owner, whose change is told by a chat_member update and by
+// a service message.
+func logOwnerOnce(chat gotgbot.Chat, category string, owner int64, post func()) {
+	logLater(chat, category, logKindChat, func(ctx context.Context) {
+		if logClaim(ctx, "owner", chat.Id, owner, 0) {
+			post()
+		}
+	})
 }
 
 // logRightLines are the rights given and the rights taken; a list with none is left out.

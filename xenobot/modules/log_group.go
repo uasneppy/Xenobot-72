@@ -37,6 +37,8 @@ type logGroupNote struct {
 	// link replaces the link to the service message; ids are the people the note is about.
 	link string
 	ids  []int64
+	// newOwner is the owner the note announces; 0 for any other note.
+	newOwner int64
 }
 
 // logGroupRow is one kind of service message. Fields are the gotgbot.Message fields it covers.
@@ -249,7 +251,6 @@ var logGroupRows = []logGroupRow{
 			owner := m.ChatOwnerChanged.NewOwner
 			return logOwnerNote("log_w_owner_changed", &owner)
 		},
-		onlyNotAdmin: true,
 	},
 	{
 		fields: []string{"MigrateToChatId"}, match: func(m *gotgbot.Message) bool { return m.MigrateToChatId != 0 },
@@ -473,6 +474,9 @@ func logOwnerNote(body string, owner *gotgbot.User) logGroupNote {
 	n := logGroupNote{icon: "👑", tag: "log_t_owner", body: body}
 	if owner != nil {
 		u := *owner
+		if body == "log_w_owner_changed" {
+			n.newOwner = u.Id
+		}
 		n.ids = []int64{u.Id}
 		n.lines = func(logView) []logLine { return []logLine{{"log_l_new_owner", logUser(&u)}} }
 	}
@@ -539,7 +543,11 @@ func logOnGroupMessage(b *gotgbot.Bot, ctx *ext.Context) (err error) {
 			return note.post(v, url, by)
 		})
 	}
-	if !row.onlyNotAdmin {
+	switch {
+	case note.newOwner != 0:
+		logOwnerOnce(chat, logchannels.CategoryChat, note.newOwner, post)
+		return err
+	case !row.onlyNotAdmin:
 		post()
 		return err
 	}
