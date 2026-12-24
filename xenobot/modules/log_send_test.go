@@ -198,7 +198,7 @@ func TestLogEventCap(t *testing.T) {
 			modFlushLogSummaries(t.Context(), s.bot)
 			modFlushLogSummaries(t.Context(), s.bot)
 			posts := s.posts()
-			if len(posts) != 12 || !strings.Contains(posts[10], "#AUTO_MUTE") || posts[11] != summary(s) {
+			if len(posts) != 12 || !strings.Contains(posts[10], "#MUTE\n") || !strings.Contains(posts[10], "#AUTO") || posts[11] != summary(s) {
 				t.Fatalf("posts = %q", posts[10:])
 			}
 		})

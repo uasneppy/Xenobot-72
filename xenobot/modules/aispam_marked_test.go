@@ -94,7 +94,7 @@ func TestMarkedTextNeedsNoAI(t *testing.T) {
 				t.Fatalf("log posts = %d, want 1", len(logged))
 			}
 			text := fmt.Sprint(logged[0].Params["text"])
-			if !strings.Contains(text, "Rule: text an admin marked as spam") || !strings.Contains(text, "Limited OFFER") {
+			if !strings.Contains(text, "<b>• Rule:</b> text an admin marked as spam") || !strings.Contains(text, "Limited OFFER") {
 				t.Errorf("log post = %q, want it to name the mark and show the text", text)
 			}
 			want := []string{"Not spam|" + spamData(spamNotSpam, rows[0].ID), "Ban|" + spamData(spamBan, rows[0].ID)}
@@ -157,7 +157,7 @@ func TestMarkedTextFromChannel(t *testing.T) {
 			t.Fatalf("mode %v: records = %+v, %v", mode, rows, err)
 		}
 		posts := e.callsTo("sendMessage", e.channel)
-		if len(posts) != 1 || !strings.Contains(fmt.Sprint(posts[0].Params["text"]), "Ads (<code>") {
+		if len(posts) != 1 || !strings.Contains(fmt.Sprint(posts[0].Params["text"]), "Ads [<code>") {
 			t.Fatalf("mode %v: log posts = %v", mode, posts)
 		}
 		want := []string{"Not spam|" + spamData(spamNotSpam, rows[0].ID)}
