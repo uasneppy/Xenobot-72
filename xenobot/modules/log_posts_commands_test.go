@@ -66,11 +66,11 @@ func TestCommandLogPosts(t *testing.T) {
 		"ban": {
 			text: "/ban spam <b>", reply: true, call: bansModule.ban,
 			lines:  []string{"🚷 #BAN", who, "<b>• Причина:</b> spam &lt;b&gt;", "<b>• Команда:</b> <code>/ban</code>", tags},
-			absent: []string{"Тривалість", "повідомлення теж"},
+			absent: []string{"Тривалість", "Повідомлення теж"},
 		},
 		"dban": {
 			text: "/dban bad", reply: true, call: bansModule.dBan,
-			lines: []string{"🚷 #BAN", who, "<b>• Команда:</b> <code>/dban</code>", "повідомлення теж видалено"},
+			lines: []string{"🚷 #BAN", who, "<b>• Команда:</b> <code>/dban</code>", "Повідомлення теж видалено"},
 		},
 		"tban": {
 			text: "/tban 2h flood", reply: true, call: bansModule.tBan,

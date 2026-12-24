@@ -636,6 +636,9 @@ func (p *cardPress) run() (text string, alert bool) {
 		}
 	}
 	p.redraw()
+	if done && p.action == reportActResolved {
+		p.logClosed()
+	}
 	if !done {
 		return p.refuse(cmp.Or(p.failKey, "reports_action_failed"))
 	}
@@ -651,6 +654,19 @@ var reportDoneKeys = map[string]string{
 var reportLineKeys = map[string]string{
 	reportActMute: "reports_done_mute", reportActWarn: "reports_done_warn", reportActKick: "reports_done_kick",
 	reportActBan: "reports_done_ban", reportActDelete: "reports_done_delete", reportActResolved: "reports_done_resolved",
+}
+
+// logClosed posts that the report was marked resolved; without its reporters when they cannot be read.
+func (p *cardPress) logClosed() {
+	by := logKnown(logActor{Anonymous: true})
+	if !p.anonymous {
+		by = logKnown(logActorFrom(*p.presser))
+	}
+	_, reporters, err := reportcards.Read(p.callCtx, p.report.ID)
+	if err != nil {
+		log.Warnf("[Reports] report %d was not read for the log: %s", p.report.ID, escalationErrClass(err))
+	}
+	logReportClosed(p.b, p.chat, by, p.report.TargetID, p.report.MessageID, reporters)
 }
 
 // line is what the card says was done and by whom; an anonymous admin is not named.

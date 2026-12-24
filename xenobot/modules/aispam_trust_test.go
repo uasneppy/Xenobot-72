@@ -5,6 +5,7 @@ package modules
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -62,6 +63,9 @@ func TestSpamTrust(t *testing.T) {
 	if got := e.press(t, e.admin, e.logChat(), keyboard, trust); got != "This member is already trusted." {
 		t.Fatalf("second press = %q", got)
 	}
+	if got := trustPosts(e); len(got) != 1 || !strings.Contains(got[0], fmt.Sprintf("[<code>%d</code>]", e.other.Id)) {
+		t.Fatalf("approval posts after two presses = %q, want the presser's one", got)
+	}
 	// Repost leaves Trust in place.
 	e.press(t, e.admin, e.logChat(), keyboard, spamData(spamRepost, rec.ID))
 	if got := e.lastEdit(t); !slices.Equal(got, want[1:]) {
@@ -75,6 +79,17 @@ func TestSpamTrust(t *testing.T) {
 	}
 }
 
+// trustPosts are the log channel's approval posts.
+func trustPosts(e *correctEnv) []string {
+	var out []string
+	for _, c := range e.callsTo("sendMessage", e.channel) {
+		if text := fmt.Sprint(c.Params["text"]); strings.HasPrefix(text, "✅ #APPROVED\n") {
+			out = append(out, text)
+		}
+	}
+	return out
+}
+
 // TestSpamTrustAnonymous: an anonymous admin's account is not stored as the one who approved.
 func TestSpamTrustAnonymous(t *testing.T) {
 	e := newCorrectEnv(t)
@@ -86,6 +101,9 @@ func TestSpamTrustAnonymous(t *testing.T) {
 	e.press(t, e.admin, e.logChat(), nil, spamData(spamTrust, rec.ID))
 	if row := e.approved(t); row == nil || row.ApprovedBy != lockdownGroupAnonymousBot {
 		t.Fatalf("approved = %+v, want by the anonymous admin", row)
+	}
+	if got := trustPosts(e); len(got) != 1 || strings.Contains(got[0], strconv.FormatInt(e.admin.Id, 10)) {
+		t.Fatalf("approval posts = %q, want one that does not name the anonymous admin", got)
 	}
 }
 

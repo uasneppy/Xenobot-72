@@ -604,6 +604,9 @@ func (moduleStruct) markResolvedButtonHandler(b *gotgbot.Bot, ctx *ext.Context) 
 		log.Error(err)
 		return err
 	}
+	if action == "resolved" {
+		logReportClosed(b, chat, pressActorOf(b, chat, *user), userId, msgId, nil)
+	}
 
 	_, err = query.Answer(b,
 		&gotgbot.AnswerCallbackQueryOpts{
