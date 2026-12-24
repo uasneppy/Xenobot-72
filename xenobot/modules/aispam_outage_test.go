@@ -95,8 +95,8 @@ func (e *outageEnv) want(t *testing.T, step string, where int64, parts ...string
 }
 
 const (
-	outagePaused = "#AI_CHECKS_PAUSED"
-	outageBack   = "#AI_CHECKS_BACK"
+	outagePaused = "⏸ #AI_CHECKS_PAUSED\n"
+	outageBack   = "▶️ #AI_CHECKS_BACK\n"
 )
 
 // TestAISpamOutageInLogChannel: an outage is one post in the log channel however many pauses it has, and

@@ -26,7 +26,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 )
@@ -49,6 +48,8 @@ type botAlarmTarget struct {
 	ChatID int64
 	Header string // names the group when the alarm is read somewhere else
 	Tr     *i18n.Translator
+	// LogChat is set for the log channel copy, which is a log post about that group.
+	LogChat *gotgbot.Chat
 }
 
 // botAlarmParams gives an alarm's parameters in the language of whoever reads it. Values are HTML:
@@ -63,8 +64,8 @@ func botAlarmTargets(chat *gotgbot.Chat) []botAlarmTarget {
 	header := fmt.Sprintf("<b>%s</b> (<code>%d</code>)\n", staffDisplayTitle(chat.Title), chat.Id)
 	groupTr := staffChatTranslator(chat.Id)
 	var targets []botAlarmTarget
-	if channelID, _, ok := actionlog.Destination(chat, logchannels.CategoryAutomated); ok {
-		targets = append(targets, botAlarmTarget{Name: "log channel", ChatID: channelID, Header: header, Tr: groupTr})
+	if channelID, ok := logChannelOf(context.Background(), chat.Id, logchannels.CategoryAutomated); ok {
+		targets = append(targets, botAlarmTarget{Name: "log channel", ChatID: channelID, Tr: groupTr, LogChat: chat})
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), raidSettingsTimeout)
 	defer cancel()
@@ -111,8 +112,13 @@ func sendBotAlarm(b *gotgbot.Bot, chatID int64, targets []botAlarmTarget, key st
 		if params != nil {
 			values = params(to.Tr)
 		}
+		text := to.Header + settingsText(to.Tr, key, values)
+		if to.LogChat != nil {
+			view := logView{Tr: to.Tr, Loc: chatClockOf(chatID)}
+			text = logPost{Icon: "🤖", Tag: "log_t_bot_alarm", Body: text}.html(view, to.LogChat, logNow())
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), raidPostTimeout)
-		_, err := b.SendMessageWithContext(ctx, to.ChatID, to.Header+settingsText(to.Tr, key, values), &gotgbot.SendMessageOpts{
+		_, err := b.SendMessageWithContext(ctx, to.ChatID, text, &gotgbot.SendMessageOpts{
 			ParseMode: formatting.HTML, LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
 		})
 		cancel()

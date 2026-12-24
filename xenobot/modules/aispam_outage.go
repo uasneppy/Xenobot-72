@@ -16,7 +16,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/jev"
 )
@@ -149,7 +148,7 @@ func aispamOutageStarted(ctx context.Context, task aispamTask) {
 	if !aispamOutageOpen(ctx, aispamOutageKey(task.chatID)) {
 		return
 	}
-	if aispamOutagePost(ctx, task, "#AI_CHECKS_PAUSED", "aispam_outage_log") || task.practice {
+	if aispamOutagePost(ctx, task, "⏸", "log_t_ai_paused", "aispam_outage_log") || task.practice {
 		return
 	}
 	if aispamLatchSet(ctx, aispamOutageGroupKey(task.chatID), aispamOutageGroupEvery) {
@@ -161,21 +160,22 @@ func aispamOutageStarted(ctx context.Context, task aispamTask) {
 // aispamOutageEnded closes the group's outage after a check that worked and says so in the log channel.
 func aispamOutageEnded(ctx context.Context, task aispamTask) {
 	if aispamLatchTake(ctx, aispamOutageKey(task.chatID)) {
-		aispamOutagePost(ctx, task, "#AI_CHECKS_BACK", "aispam_outage_back")
+		aispamOutagePost(ctx, task, "▶️", "log_t_ai_back", "aispam_outage_back")
 	}
 }
 
 // aispamOutagePost posts to the group's log channel and reports whether there is one for automatic
 // actions, whatever became of the post.
-func aispamOutagePost(ctx context.Context, task aispamTask, tag, key string) bool {
-	channelID, header, ok := actionlog.Destination(&task.chat, logchannels.CategoryAutomated)
+func aispamOutagePost(ctx context.Context, task aispamTask, icon, tag, key string) bool {
+	channelID, ok := logChannelOf(ctx, task.chatID, logchannels.CategoryAutomated)
 	if !ok {
 		return false
 	}
 	ctx, cancel := context.WithTimeout(ctx, modLogPostTimeout)
 	defer cancel()
-	text := settingsText(modLogTranslator(ctx, task.chatID), key)
-	modLogSend(ctx, task.bot, task.chatID, 0, channelID, header+tag+"\n"+text, nil)
+	view := logViewOf(ctx, task.chatID)
+	post := logPost{Icon: icon, Tag: tag, Body: settingsText(view.Tr, key)}
+	modLogSend(ctx, task.bot, task.chatID, 0, channelID, post.html(view, &task.chat, logNow()), nil)
 	return true
 }
 
