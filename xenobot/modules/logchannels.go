@@ -314,7 +314,7 @@ func (moduleStruct) setLogCategories(b *gotgbot.Bot, ctx *ext.Context, enable bo
 	for _, raw := range args {
 		name := strings.ToLower(strings.TrimSpace(raw))
 		// A failed save is logged by applyLogCategory and the loop goes on: when every save
-		// fails the reply and the audit post carry an empty list (pinned by the golden).
+		// fails the reply carries an empty list (pinned by the golden) and nothing is posted.
 		switch res := applyLogCategory(tracing.UpdateContext(ctx), chat.Id, name, enable); res.Outcome {
 		case logUnknownCategory:
 			unknown = append(unknown, name)
@@ -340,9 +340,11 @@ func (moduleStruct) setLogCategories(b *gotgbot.Bot, ctx *ext.Context, enable bo
 		"cats": strings.Join(changed, ", "),
 	})
 	replyHTML(b, msg, text)
-	logSettingsPost(b, chat, logActorOf(ctx, from), settingsPageLog, to, had, func(v logView) []logLine {
-		return logCategoryLines(v, changed, enable)
-	})
+	if len(changed) > 0 {
+		logSettingsPost(b, chat, logActorOf(ctx, from), settingsPageLog, to, had, func(v logView) []logLine {
+			return logCategoryLines(v, changed, enable)
+		})
+	}
 	return ext.EndGroups
 }
 
