@@ -37,8 +37,9 @@ const (
 	modLogMaxUnits = 4096
 	// modLogPostTimeout bounds everything one action's post does over the network, summary and post
 	// together, so a post never holds a handler longer than the record's write does.
-	modLogPostTimeout  = modRecordTimeout
-	modLogSkipChatsKey = "xenobot:mod:logskip:chats"
+	modLogPostTimeout   = modRecordTimeout
+	modLogSkipChatsKey  = "xenobot:mod:logskip:chats"
+	modLogEventChatsKey = "xenobot:mod:logskip:events:chats"
 )
 
 var (
@@ -97,6 +98,34 @@ func modLogSkipKey(chatID int64) string {
 	return fmt.Sprintf("xenobot:mod:logskip:{%d}", chatID)
 }
 
+// modLogLane is one of the counted streams of posts to a log channel: automatic actions, practice
+// ones, and events. Each has a counter of its own per group and minute.
+type modLogLane struct {
+	count string // the group's counter of this minute
+	other string // a lane whose post in this minute means a later one is not the minute's first; may be empty
+	limit int
+	skip  string // hash of the group's skipped posts
+	chats string // set of the groups that have skipped posts
+}
+
+func modLogAutoLane(chatID, minute int64, practice bool) modLogLane {
+	lane := modLogLane{
+		count: modLogCountKey(chatID, minute), other: modLogPracticeKey(chatID, minute), limit: modLogPerMinute,
+		skip: modLogSkipKey(chatID), chats: modLogSkipChatsKey,
+	}
+	if practice {
+		lane.count, lane.other = lane.other, lane.count
+	}
+	return lane
+}
+
+func modLogEventLane(chatID, minute int64) modLogLane {
+	return modLogLane{
+		count: fmt.Sprintf("xenobot:mod:log:{%d}:e:%d", chatID, minute), limit: logEventsPerMinute,
+		skip: fmt.Sprintf("xenobot:mod:logskip:{%d}:e", chatID), chats: modLogEventChatsKey,
+	}
+}
+
 // modPostLog posts one action to the group's log channel, unless the category is off, no channel is
 // linked or the automatic cap is reached. The first post of a minute takes the skipped actions of
 // earlier minutes with it, as one summary line before it.
@@ -142,11 +171,16 @@ func modPostLog(b *gotgbot.Bot, e modEntry, id int64) {
 	modLogSend(ctx, b, e.Chat.Id, e.TargetID, channelID, text, markup)
 }
 
-// modLogWithEvidence appends the deleted text to a post as a code block, where its links cannot be
-// tapped, cut on a whole character so the escaped post stays within one message.
+// modLogWithEvidence appends the deleted text to a post as a code block.
 func modLogWithEvidence(post, text string) string {
+	return logWithEvidence(post, text, "")
+}
+
+// logWithEvidence appends text to a post as a code block, where its links cannot be tapped, then tail.
+// The text is cut on a whole character so the escaped post, tail included, stays within one message.
+func logWithEvidence(post, text, tail string) string {
 	const open, closing, cut = "\n<code>", "</code>", "…"
-	room := modLogMaxUnits - utf16Units(post+open+closing+cut)
+	room := modLogMaxUnits - utf16Units(post+open+closing+cut+tail)
 	var out strings.Builder
 	for _, r := range memberReqStripBidi(text) {
 		escaped := html.EscapeString(string(r))
@@ -156,7 +190,7 @@ func modLogWithEvidence(post, text string) string {
 		}
 		out.WriteString(escaped)
 	}
-	return post + open + out.String() + closing
+	return post + open + out.String() + closing + tail
 }
 
 // utf16Units is the length of s as Telegram counts it.
@@ -292,35 +326,49 @@ func modLogAdmit(ctx context.Context, chatID int64, action string) (admit, first
 	if client == nil {
 		return true, false
 	}
-	ctx, cancel := context.WithTimeout(ctx, raidRedisTimeout)
-	defer cancel()
-	minute := modLogNow().Unix() / 60
-	key, other := modLogCountKey(chatID, minute), modLogPracticeKey(chatID, minute)
-	if action == modLogPractice {
-		key, other = other, key
-	}
-	var count, others *redis.IntCmd
-	if _, err := client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
-		count = pipe.Incr(ctx, key)
-		pipe.Expire(ctx, key, modLogCounterTTL)
-		others = pipe.Exists(ctx, other)
-		return nil
-	}); err != nil {
+	lane := modLogAutoLane(chatID, modLogNow().Unix()/60, action == modLogPractice)
+	admit, first, err := modLogCount(ctx, client, lane, chatID, action)
+	if err != nil {
 		return true, false
 	}
-	if n := count.Val(); n <= modLogPerMinute {
-		return true, n == 1 && others.Val() == 0
+	return admit, first
+}
+
+// modLogCount counts one post in lane, and counts counted as skipped when the post is over the cap.
+func modLogCount(
+	ctx context.Context, client *redis.Client, lane modLogLane, chatID int64, counted string,
+) (admit, first bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, raidRedisTimeout)
+	defer cancel()
+	var count, others *redis.IntCmd
+	if _, err := client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+		count = pipe.Incr(ctx, lane.count)
+		pipe.Expire(ctx, lane.count, modLogCounterTTL)
+		if lane.other != "" {
+			others = pipe.Exists(ctx, lane.other)
+		}
+		return nil
+	}); err != nil {
+		return false, false, err
 	}
+	if n := count.Val(); n <= int64(lane.limit) {
+		return true, n == 1 && (others == nil || others.Val() == 0), nil
+	}
+	return false, false, modLogSkip(ctx, client, lane, chatID, counted)
+}
+
+// modLogSkip counts one post for the lane's summary.
+func modLogSkip(ctx context.Context, client *redis.Client, lane modLogLane, chatID int64, counted string) error {
 	// The hash is written before the chat joins the set: modLogTake removes in the other order, so
 	// a count added between the two is never left without its chat in the set.
 	_, err := client.Pipelined(ctx, func(pipe redis.Pipeliner) error {
-		pipe.HIncrBy(ctx, modLogSkipKey(chatID), action, 1)
-		pipe.Expire(ctx, modLogSkipKey(chatID), modLogSkipTTL)
-		pipe.SAdd(ctx, modLogSkipChatsKey, chatID)
-		pipe.Expire(ctx, modLogSkipChatsKey, modLogSkipTTL)
+		pipe.HIncrBy(ctx, lane.skip, counted, 1)
+		pipe.Expire(ctx, lane.skip, modLogSkipTTL)
+		pipe.SAdd(ctx, lane.chats, chatID)
+		pipe.Expire(ctx, lane.chats, modLogSkipTTL)
 		return nil
 	})
-	return err != nil, false
+	return err
 }
 
 // modLogTakeScript reads and deletes a group's skipped counts in one step, so one replica posts them.
@@ -329,15 +377,15 @@ local counts = redis.call('HGETALL', KEYS[1])
 redis.call('DEL', KEYS[1])
 return counts`)
 
-// modLogTake takes a group's skipped counts by action; empty when there are none or Redis fails.
-func modLogTake(ctx context.Context, client *redis.Client, chatID int64) map[string]int {
+// modLogTake takes a group's skipped counts of one lane; empty when there are none or Redis fails.
+func modLogTake(ctx context.Context, client *redis.Client, skipKey, chatsKey string, chatID int64) map[string]int {
 	ctx, cancel := context.WithTimeout(ctx, raidRedisTimeout)
 	defer cancel()
 	// A separate command: the set's key is not in the chat's hash slot.
-	if err := client.SRem(ctx, modLogSkipChatsKey, chatID).Err(); err != nil {
+	if err := client.SRem(ctx, chatsKey, chatID).Err(); err != nil {
 		return nil
 	}
-	pairs, err := modLogTakeScript.Run(ctx, client, []string{modLogSkipKey(chatID)}).StringSlice()
+	pairs, err := modLogTakeScript.Run(ctx, client, []string{skipKey}).StringSlice()
 	if err != nil {
 		return nil
 	}
@@ -358,49 +406,66 @@ func modLogSummary(ctx context.Context, b *gotgbot.Bot, chatID, channelID int64,
 	if client == nil {
 		return
 	}
-	counts := modLogTake(ctx, client, chatID)
+	counts := modLogTake(ctx, client, modLogSkipKey(chatID), modLogSkipChatsKey, chatID)
 	if len(counts) == 0 {
 		return
 	}
-	actions := make([]string, 0, len(counts))
-	total := 0
-	for action, n := range counts {
-		actions = append(actions, action)
-		total += n
-	}
-	slices.SortFunc(actions, func(x, y string) int {
-		return cmp.Or(cmp.Compare(counts[y], counts[x]), cmp.Compare(x, y))
-	})
-	parts := make([]string, 0, len(actions))
-	for _, action := range actions {
-		part, _ := tr.GetString(modLogCountKeys[action], i18n.TranslationParams{"n": counts[action]})
-		parts = append(parts, part)
-	}
-	text, _ := tr.GetString("modlog_more", i18n.TranslationParams{"n": total, "list": strings.Join(parts, ", ")})
+	list, total := modLogSummaryList(tr, counts, func(action string) string { return modLogCountKeys[action] })
+	text, _ := tr.GetString("modlog_more", i18n.TranslationParams{"n": total, "list": list})
 	modLogSend(ctx, b, chatID, 0, channelID, header+text, nil)
 }
 
-// modFlushLogSummaries posts the summary of every group that has skipped posts waiting. A group with
-// no destination keeps its counts until they expire, so a failed database read deletes nothing.
-func modFlushLogSummaries(ctx context.Context, b *gotgbot.Bot) {
-	client := modLogRedis()
-	if client == nil || b == nil {
-		return
+// modLogSummaryList words the counts of a summary, largest first, and adds them up.
+func modLogSummaryList(tr *i18n.Translator, counts map[string]int, keyOf func(string) string) (list string, total int) {
+	names := make([]string, 0, len(counts))
+	for name, n := range counts {
+		names = append(names, name)
+		total += n
 	}
+	slices.SortFunc(names, func(x, y string) int {
+		return cmp.Or(cmp.Compare(counts[y], counts[x]), cmp.Compare(x, y))
+	})
+	parts := make([]string, 0, len(names))
+	for _, name := range names {
+		part, _ := tr.GetString(keyOf(name), i18n.TranslationParams{"n": counts[name]})
+		parts = append(parts, part)
+	}
+	return strings.Join(parts, ", "), total
+}
+
+// modLogWaiting lists the groups in a lane's set of groups with skipped posts.
+func modLogWaiting(ctx context.Context, client *redis.Client, chatsKey string) []int64 {
 	listCtx, cancel := context.WithTimeout(ctx, raidRedisTimeout)
-	members, err := client.SMembers(listCtx, modLogSkipChatsKey).Result()
-	cancel()
+	defer cancel()
+	members, err := client.SMembers(listCtx, chatsKey).Result()
 	if err != nil {
 		log.Warnf("[ModRecord] the skipped log posts could not be listed: %s", escalationErrClass(err))
+		return nil
+	}
+	chatIDs := make([]int64, 0, len(members))
+	for _, member := range members {
+		if chatID, err := strconv.ParseInt(member, 10, 64); err == nil {
+			chatIDs = append(chatIDs, chatID)
+		}
+	}
+	return chatIDs
+}
+
+// modFlushLogSummaries posts the summary of every group that has skipped posts or events waiting. A
+// group with no destination keeps its counts until they expire, so a failed database read deletes
+// nothing.
+func modFlushLogSummaries(ctx context.Context, b *gotgbot.Bot) {
+	if b == nil {
 		return
 	}
-	for _, member := range members {
+	logFlushEvents(ctx, b)
+	client := modLogRedis()
+	if client == nil {
+		return
+	}
+	for _, chatID := range modLogWaiting(ctx, client, modLogSkipChatsKey) {
 		if ctx.Err() != nil {
 			return
-		}
-		chatID, err := strconv.ParseInt(member, 10, 64)
-		if err != nil {
-			continue
 		}
 		chat := modRecordChat(chatID)
 		channelID, header, ok := actionlog.Destination(chat, logchannels.CategoryAutomated)
