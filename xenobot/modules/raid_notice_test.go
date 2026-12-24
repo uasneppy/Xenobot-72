@@ -234,7 +234,7 @@ func TestRaidCannotLockWarnsOncePerDay(t *testing.T) {
 		}
 		logTexts := env.textsTo(channel)
 		if len(logTexts) == 1 {
-			if head := "⚠️ #" + staffMarker("log_t_raid") + "\n"; !strings.HasPrefix(logTexts[0], head) ||
+			if head := "🚨 #" + staffMarker("log_t_raid") + "\n"; !strings.HasPrefix(logTexts[0], head) ||
 				!strings.Contains(logTexts[0], "\n"+logGroupLine(env.chat.Title, env.chat.Id)+"\n") {
 				t.Errorf("log warning %q does not start with the log head %q and name the group", logTexts[0], head)
 			}

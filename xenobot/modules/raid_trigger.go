@@ -458,7 +458,7 @@ func raidWarnCannotLock(b *gotgbot.Bot, chat *gotgbot.Chat, trig raidTrigger, ou
 	}
 	if hasChannel {
 		view := logView{Tr: staffChatTranslator(chat.Id), Loc: chatClockOf(chat.Id)}
-		text := logPost{Icon: "⚠️", Tag: "log_t_raid", Body: render(view.Tr)}.html(view, chat, logNow())
+		text := logPost{Icon: "🚨", Tag: "log_t_raid", Body: render(view.Tr)}.html(view, chat, logNow())
 		if err := raidSend(b, channelID, text); err != nil {
 			log.Warnf("[RaidDetection] the warning for chat %d was not delivered to its log channel %d: %v",
 				chat.Id, channelID, err)
