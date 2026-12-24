@@ -15,7 +15,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 )
 
 // setStaffLogChannel gives groupID a log channel with every category on, and
@@ -327,28 +326,28 @@ func logTestAdminPost(b *gotgbot.Bot, chat *gotgbot.Chat) {
 	raidPosts.wait()
 }
 
-func TestActionLogChannel(t *testing.T) {
+func TestLogTargetOf(t *testing.T) {
 	withMiniredis(t)
 	chatID, channelID := uniqueModuleChatID(), uniqueModuleChatID()
 	setStaffLogChannel(t, chatID, channelID)
 	chat := &gotgbot.Chat{Id: chatID, Title: "Title", Type: "supergroup"}
 
-	if got, ok := actionlog.Channel(chat, logchannels.CategoryAdmin); !ok || got != channelID {
-		t.Fatalf("Channel = %d ok=%v, want %d and true", got, ok, channelID)
+	if got, ok := logTargetOf(chat, logchannels.CategoryAdmin); !ok || got.channelID != channelID {
+		t.Fatalf("logTargetOf = %+v ok=%v, want channel %d and true", got, ok, channelID)
 	}
 	if err := logchannels.SetCategory(chatID, logchannels.CategoryAdmin, false); err != nil {
 		t.Fatalf("switch the admin category off: %v", err)
 	}
-	if _, ok := actionlog.Channel(chat, logchannels.CategoryAdmin); ok {
-		t.Fatal("Channel reported a post with the admin category off")
+	if _, ok := logTargetOf(chat, logchannels.CategoryAdmin); ok {
+		t.Fatal("logTargetOf reported a post with the admin category off")
 	}
 	for _, kind := range []string{"channel", "private"} {
 		other := &gotgbot.Chat{Id: chatID, Title: "Title", Type: kind}
-		if _, ok := actionlog.Channel(other, logchannels.CategoryUser); ok {
-			t.Fatalf("Channel reported a post for a chat of type %s", kind)
+		if _, ok := logTargetOf(other, logchannels.CategoryUser); ok {
+			t.Fatalf("logTargetOf reported a post for a chat of type %s", kind)
 		}
 	}
-	if _, ok := actionlog.Channel(nil, logchannels.CategoryAdmin); ok {
-		t.Fatal("Channel reported a post for a nil chat")
+	if _, ok := logTargetOf(nil, logchannels.CategoryAdmin); ok {
+		t.Fatal("logTargetOf reported a post for a nil chat")
 	}
 }
