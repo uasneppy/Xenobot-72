@@ -136,7 +136,7 @@ func TestSettingsAuditPost(t *testing.T) {
 			t.Errorf("changed lines = %d\n%s", n, posts[0])
 		}
 		if !strings.Contains(posts[0], "w0, w1,") || strings.Contains(posts[0], "w12") ||
-			!strings.Contains(posts[0], "\nі ще 6\n") {
+			!strings.Contains(posts[0], "\nІ ще 6\n") {
 			t.Errorf("post = %s", posts[0])
 		}
 	})
