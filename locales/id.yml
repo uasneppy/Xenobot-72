@@ -4814,6 +4814,7 @@ log_w_ritual_topic: "Topik ritual"
 log_w_avoided: "Frasa yang dihindari"
 log_w_media: "Stiker dan GIF"
 log_w_lore_items: "Butir lore"
+log_w_all: "semua"
 
 # ---
 # Log channel: setting commands

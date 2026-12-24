@@ -2,6 +2,7 @@ package modules
 
 import (
 	"html"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -59,6 +60,19 @@ func logBackupTargetOf(chat *gotgbot.Chat) logBackupTarget {
 	return logBackupTarget{to, ok}
 }
 
+// logModuleNames names modules as the Backup page does, or says "all" when none is left out.
+func logModuleNames(v logView, modules []string) string {
+	left := slices.DeleteFunc(backup.AllExportableModules(), func(m string) bool { return slices.Contains(modules, m) })
+	if len(left) == 0 {
+		return logWord(v.Tr, "log_w_all", nil)
+	}
+	names := make([]string, len(modules))
+	for i, m := range modules {
+		names[i] = settingsBackupModuleLabel(v.Tr, m)
+	}
+	return strings.Join(names, ", ")
+}
+
 // post posts word (a log_w_ key) about the modules of a backup, every exportable one when none is
 // named, and for an import the number of entries it left out.
 func (t logBackupTarget) post(b *gotgbot.Bot, by logActor, word string, modules []string, skipped int) {
@@ -72,7 +86,7 @@ func (t logBackupTarget) post(b *gotgbot.Bot, by logActor, word string, modules 
 		lines := []logLine{
 			settingsAuditSection(v, settingsPageBackup),
 			{"", html.EscapeString(logWord(v.Tr, word, nil))},
-			{"log_l_modules", logText(strings.Join(modules, ", "), 400)},
+			{"log_l_modules", logText(logModuleNames(v, modules), 600)},
 		}
 		if skipped > 0 {
 			lines = append(lines, logLine{"log_l_skipped", strconv.Itoa(skipped)})

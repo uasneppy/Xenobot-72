@@ -3528,6 +3528,7 @@ log_w_ritual_topic: "Rituals topic"
 log_w_avoided: "Avoided phrases"
 log_w_media: "Stickers and GIFs"
 log_w_lore_items: "Lore items"
+log_w_all: "all"
 
 # ---
 # Log channel: setting commands

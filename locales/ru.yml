@@ -4624,6 +4624,7 @@ log_w_ritual_topic: "Тема ритуалов"
 log_w_avoided: "Запрещённые фразы"
 log_w_media: "Стикеры и GIF"
 log_w_lore_items: "Записи лора"
+log_w_all: "все"
 
 # ---
 # Log channel: setting commands

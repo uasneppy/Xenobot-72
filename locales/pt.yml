@@ -4789,6 +4789,7 @@ log_w_ritual_topic: "Tópico dos rituais"
 log_w_avoided: "Frases evitadas"
 log_w_media: "Figurinhas e GIFs"
 log_w_lore_items: "Itens da lore"
+log_w_all: "todos"
 
 # ---
 # Log channel: setting commands

@@ -4524,6 +4524,7 @@ log_w_ritual_topic: "रिचुअल का टॉपिक"
 log_w_avoided: "टाले गए वाक्यांश"
 log_w_media: "स्टिकर और GIF"
 log_w_lore_items: "लोर की बातें"
+log_w_all: "सभी"
 
 # ---
 # Log channel: setting commands

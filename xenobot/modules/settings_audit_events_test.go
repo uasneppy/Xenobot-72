@@ -38,7 +38,7 @@ func TestSettingsAuditBackupPosts(t *testing.T) {
 	t.Run("export on the page", func(t *testing.T) {
 		e.t = t
 		post := e.onePost(t, func() { e.press("a", "be", "m", allMask) })
-		wantIn(t, post, "💾 Backup\n", "Backup exported", "<b>• Modules:</b> ")
+		wantIn(t, post, "💾 Backup\n", "Backup exported", "<b>• Modules:</b> all\n")
 	})
 	t.Run("import on the page", func(t *testing.T) {
 		e.t = t
@@ -52,8 +52,12 @@ func TestSettingsAuditBackupPosts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if err := lang.ChangeGroupLanguage(e.chat.Id, "uk"); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = lang.ChangeGroupLanguage(e.chat.Id, "en") })
 		post := e.onePost(t, func() { e.press("a", "bj", "k", token) })
-		wantIn(t, post, "Backup imported", "<b>• Modules:</b> rules, warns\n")
+		wantIn(t, post, "Правила, Попередження\n")
 		e.noPost(t, func() { e.press("a", "bj", "k", token) })
 	})
 	t.Run("export and confirmed reset by command", func(t *testing.T) {
@@ -70,7 +74,7 @@ func TestSettingsAuditBackupPosts(t *testing.T) {
 		})
 		// The reset removes the log channel link, and the post still reaches it.
 		post = e.onePost(t, func() { e.pressRaw(e.chat, e.owner, e.updateID(), data) })
-		wantIn(t, post, "Settings reset", "<b>• Modules:</b> logchannels, rules\n")
+		wantIn(t, post, "Settings reset", "<b>• Modules:</b> Log Channel, Rules\n")
 		if row := logchannels.Get(e.chat.Id); row != nil && row.LogChannelID != 0 {
 			t.Fatalf("the reset left the channel: %+v", row)
 		}
@@ -104,14 +108,14 @@ func TestSettingsAuditBackupPosts(t *testing.T) {
 			"a": backupActionConfirmImport, "c": strconv.FormatInt(e.chat.Id, 10), "t": token,
 		})
 		post := e.onePost(t, func() { e.pressRaw(e.chat, e.owner, e.updateID(), data) })
-		wantIn(t, post, "Backup imported", "<b>• Modules:</b> warns\n")
+		wantIn(t, post, "Backup imported", "<b>• Modules:</b> Warnings\n")
 
 		reset, err := settingsBackupPutResetToken(ctx, settingsBackupResetRecord{UserID: e.owner.Id, ChatID: e.chat.Id, Modules: []string{"rules"}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		post = e.onePost(t, func() { e.press("a", "bu", "k", reset) })
-		wantIn(t, post, "Settings reset", "<b>• Modules:</b> rules\n")
+		wantIn(t, post, "Settings reset", "<b>• Modules:</b> Rules\n")
 	})
 }
 

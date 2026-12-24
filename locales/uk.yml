@@ -3493,6 +3493,7 @@ log_w_ritual_topic: "Тема ритуалів"
 log_w_avoided: "Заборонені фрази"
 log_w_media: "Стікери та GIF"
 log_w_lore_items: "Записи лору"
+log_w_all: "всі"
 
 # ---
 # Log channel: setting commands
