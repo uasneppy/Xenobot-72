@@ -20,7 +20,7 @@ import (
 var logWorstLanguages = []string{"en", "es", "fr", "hi", "id", "pt", "ru", "uk"}
 
 // logWorstName is as long as a name or title is shown and grows as much as escaping can make it.
-var logWorstName = strings.Repeat(`"`, 200)
+var logWorstName = strings.Repeat(`"&<`, 70)
 
 var logWorstChat = gotgbot.Chat{Id: -1009999999999999, Type: "supergroup", Title: logWorstName, Username: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
 
@@ -37,6 +37,22 @@ func TestLogNewcomerRuleWords(t *testing.T) {
 			got := modLogPostOf(v, e, 1).html(v, e.Chat, logTestAt)
 			if word == "" || !strings.Contains(got, ":</b> "+html.EscapeString(word)+"\n") {
 				t.Errorf("%s %s: post lacks %q", code, kind, word)
+			}
+		}
+	}
+}
+
+// The tag of a reaction post already says what happened, so no body says it again.
+func TestLogReactionPostHasNoBody(t *testing.T) {
+	withRealLocales(t)
+	for _, code := range logWorstLanguages {
+		v := logTestView(t, code)
+		for _, source := range []string{modrecords.SourceReaction, modrecords.SourceReactionKept} {
+			e := logWorstEntry("")
+			e.Source, e.Evidence, e.ActorKind = source, nil, modrecords.ActorRule
+			lines := strings.Split(modLogPostOf(v, e, 1).html(v, e.Chat, logTestAt), "\n")
+			if !strings.HasPrefix(lines[1], "<b>• ") {
+				t.Errorf("%s %s: a body %q under %q", code, source, lines[1], lines[0])
 			}
 		}
 	}
@@ -90,7 +106,7 @@ func TestLogPostShowsAWholeText(t *testing.T) {
 // text it can carry.
 func logWorstPosts(t *testing.T, v logView) map[string]logPost {
 	t.Helper()
-	reason := strings.Repeat(`"`, 2000)
+	reason := strings.Repeat(`"&<`, 700)
 	posts := map[string]logPost{}
 	for _, action := range []string{
 		modrecords.ActionBan, modrecords.ActionUnban, modrecords.ActionKick, modrecords.ActionMute, modrecords.ActionUnmute,
@@ -165,6 +181,7 @@ func logWorstPosts(t *testing.T, v logView) map[string]logPost {
 func TestLogPostsFitEveryLanguage(t *testing.T) {
 	withRealLocales(t)
 	unfilled := regexp.MustCompile(`\{[a-z_]+\}|%[sd]`)
+	twice := regexp.MustCompile(`&amp;(amp|lt|gt|quot|#\d+);`)
 	clean := func(what, got string) {
 		t.Helper()
 		visible := logPost{}.visibleUnits(got)
@@ -173,8 +190,10 @@ func TestLogPostsFitEveryLanguage(t *testing.T) {
 			t.Errorf("%s: %d units", what, visible)
 		case unfilled.MatchString(got):
 			t.Errorf("%s: a placeholder is left in %q", what, got)
-		case strings.Contains(got, `"""`):
+		case strings.Contains(got, `"&<`):
 			t.Errorf("%s: a name is not escaped in %q", what, got)
+		case twice.MatchString(got):
+			t.Errorf("%s: a name is escaped twice in %q", what, got)
 		case strings.Contains(got, "1001112223334"):
 			t.Errorf("%s: the Staff Group is named in %q", what, got)
 		case strings.Contains(got, "#\n") || strings.Contains(got, "<b>• :</b>"):
