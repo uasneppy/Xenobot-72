@@ -4792,6 +4792,17 @@ log_n_captcha: "CAPTCHA: {n}"
 log_w_set: "Configurado"
 log_w_step: "Paso {n}"
 log_w_ping: "Reportes antes de avisar a los admins"
+log_l_modules: "Módulos"
+log_l_skipped: "Omitidas"
+log_w_exported: "Copia de seguridad exportada"
+log_w_imported: "Copia de seguridad importada"
+log_w_reset: "Ajustes restablecidos"
+log_w_copied: "Ajustes copiados aquí desde otro grupo"
+log_w_topic: "un tema"
+log_w_ritual_topic: "Tema de los rituales"
+log_w_avoided: "Frases evitadas"
+log_w_media: "Stickers y GIF"
+log_w_lore_items: "Datos del lore"
 
 # ---
 # Log channel: setting commands

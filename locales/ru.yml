@@ -4613,6 +4613,17 @@ log_n_captcha: "капч: {n}"
 log_w_set: "Задано"
 log_w_step: "Шаг {n}"
 log_w_ping: "Жалоб до упоминания админов"
+log_l_modules: "Модули"
+log_l_skipped: "Пропущено"
+log_w_exported: "Резервная копия выгружена"
+log_w_imported: "Резервная копия загружена"
+log_w_reset: "Настройки сброшены"
+log_w_copied: "Настройки скопированы сюда из другой группы"
+log_w_topic: "тема"
+log_w_ritual_topic: "Тема ритуалов"
+log_w_avoided: "Запрещённые фразы"
+log_w_media: "Стикеры и GIF"
+log_w_lore_items: "Записи лора"
 
 # ---
 # Log channel: setting commands

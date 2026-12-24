@@ -49,7 +49,9 @@ func settingsAuditPresence(ctx context.Context, v logView, chat *gotgbot.Chat) (
 	}
 	word := func(key string) string { return settingsText(v.Tr, key) }
 	sw := func(id, key string, on bool) settingsAuditLine { return settingsAuditSwitch(v, id, key, on) }
-	row := func(id, key, param, value string) settingsAuditLine { return settingsAuditRow(v, id, key, param, value) }
+	row := func(id, key, param, value string) settingsAuditLine {
+		return settingsAuditRow(v, id, key, param, value)
+	}
 	n := strconv.Itoa
 
 	morning, night := showsUpRitualNormalizeHours(s.RitualMorningHour, s.RitualNightHour)

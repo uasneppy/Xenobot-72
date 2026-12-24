@@ -3482,6 +3482,17 @@ log_n_captcha: "капч: {n}"
 log_w_set: "Задано"
 log_w_step: "Крок {n}"
 log_w_ping: "Скарг до згадки адмінів"
+log_l_modules: "Модулі"
+log_l_skipped: "Пропущено"
+log_w_exported: "Резервну копію вивантажено"
+log_w_imported: "Резервну копію завантажено"
+log_w_reset: "Налаштування скинуто"
+log_w_copied: "Налаштування скопійовано сюди з іншої групи"
+log_w_topic: "тема"
+log_w_ritual_topic: "Тема ритуалів"
+log_w_avoided: "Заборонені фрази"
+log_w_media: "Стікери та GIF"
+log_w_lore_items: "Записи лору"
 
 # ---
 # Log channel: setting commands

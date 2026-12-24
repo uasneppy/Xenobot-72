@@ -565,6 +565,7 @@ func (m moduleStruct) exportHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		text, _ := tr.GetString("backup_export_failed")
 		_, _ = msg.Reply(b, text, formatting.Shtml())
 	case backupExportSent:
+		logBackupTargetOf(chat).post(b, logActorOf(ctx, user), "log_w_exported", res.Backup.Modules, 0)
 	}
 
 	return ext.EndGroups
@@ -952,6 +953,7 @@ func (m moduleStruct) handleConfirmImport(b *gotgbot.Bot, ctx *ext.Context, tr *
 		return ext.EndGroups
 	}
 
+	to := logBackupTargetOf(chat)
 	report, err := applyBackupImport(chat.Id, bkp, modules)
 	if err != nil {
 		text, _ := tr.GetString("backup_import_failed", i18n.TranslationParams{
@@ -959,6 +961,10 @@ func (m moduleStruct) handleConfirmImport(b *gotgbot.Bot, ctx *ext.Context, tr *
 		})
 		_, _ = b.SendMessage(chat.Id, text, formatting.Shtml())
 		return ext.EndGroups
+	}
+
+	if to.ok {
+		to.post(b, logPressActor(b, chat, ctx.CallbackQuery.From), "log_w_imported", modules, report.Skipped)
 	}
 
 	text := formatBackupImportSuccess(tr, modules, report)
@@ -1036,12 +1042,17 @@ func (m moduleStruct) handleConfirmReset(b *gotgbot.Bot, ctx *ext.Context, tr *i
 		return ext.EndGroups
 	}
 
+	to := logBackupTargetOf(chat)
 	if err := applyBackupReset(chat.Id, modules); err != nil {
 		text, _ := tr.GetString("backup_reset_failed", i18n.TranslationParams{
 			"error": html.EscapeString(err.Error()),
 		})
 		_, _ = b.SendMessage(chat.Id, text, formatting.Shtml())
 		return ext.EndGroups
+	}
+
+	if to.ok {
+		to.post(b, logPressActor(b, chat, ctx.CallbackQuery.From), "log_w_reset", modules, 0)
 	}
 
 	text := formatBackupResetSuccess(tr, modules)

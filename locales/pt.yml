@@ -4778,6 +4778,17 @@ log_n_captcha: "CAPTCHA: {n}"
 log_w_set: "Definido"
 log_w_step: "Etapa {n}"
 log_w_ping: "Denúncias antes de avisar os admins"
+log_l_modules: "Módulos"
+log_l_skipped: "Ignoradas"
+log_w_exported: "Backup exportado"
+log_w_imported: "Backup importado"
+log_w_reset: "Configurações redefinidas"
+log_w_copied: "Configurações copiadas de outro grupo para cá"
+log_w_topic: "um tópico"
+log_w_ritual_topic: "Tópico dos rituais"
+log_w_avoided: "Frases evitadas"
+log_w_media: "Figurinhas e GIFs"
+log_w_lore_items: "Itens da lore"
 
 # ---
 # Log channel: setting commands
