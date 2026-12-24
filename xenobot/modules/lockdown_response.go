@@ -652,9 +652,9 @@ func lockdownBanRunEditCard(
 
 // lockdownBanLogPost posts the one record of a ban run in the locked group's log channel,
 // admin category: the admin who pressed Ban and how many accounts were banned, skipped
-// and failed, in the locked group's language. It posts nothing for a run that handled no account, when the group has no
-// log channel or its admin category is off, and nothing is ever sent into the group
-// itself; those count as delivered (lockdownCallDone). A rate limit or a shutdown is
+// and failed, in the locked group's language. It posts nothing for a run that handled no
+// account, when the group has no log channel or its admin category is off, and nothing is
+// ever sent into the group itself; those count as delivered (lockdownCallDone). A rate limit or a shutdown is
 // lockdownCallRetryFree; any other failure is lockdownCallFailed with its cause. The text
 // says only that accounts were banned: no claim is made about their messages.
 func lockdownBanLogPost(

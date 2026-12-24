@@ -114,8 +114,9 @@ func logWorstPosts(t *testing.T, v logView) map[string]logPost {
 	for _, category := range settingsLogCategories {
 		names = append(names, category.Name)
 	}
-	posts["categories"] = settingsSectionPost(v, by, settingsPageLog, logCategoryLines(v, names, true)...)
-	posts["linked"] = settingsSectionPost(v, by, settingsPageLog, logStateLine(v, "log_l_logchannel", "log_w_linked")...)
+	section := settingsAuditSection(v, settingsPageLog)
+	posts["categories"] = settingsLogPost(v, by, append([]logLine{section}, logCategoryLines(v, names, true)...)...)
+	posts["linked"] = settingsLogPost(v, by, append([]logLine{section}, logStateLine(v, "log_l_logchannel", "log_w_linked")...)...)
 
 	card := &staffActionCard{
 		Issuer: 9999999999999, IssuerName: logWorstName, StaffChat: -1001112223334, Target: 8888888888888,

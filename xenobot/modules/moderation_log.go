@@ -24,10 +24,10 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 )
 
-// The log channel posts of recordModeration (spec 51.2), in the layout of logPost. Rules and AI post under the automatic
-// actions category and everyone else under the admin one. Automatic posts are capped per group and
-// minute; the rest are counted in Redis and leave as one summary post. Without Redis every post is
-// made.
+// The log channel posts of recordModeration (spec 51.2), in the layout of logPost. Rules and AI post
+// under the automatic actions category and everyone else under the admin one. Automatic posts are capped
+// per group and minute; the rest are counted in Redis and leave as one summary post. Without Redis every
+// post is made.
 
 const (
 	modLogPerMinute  = 10

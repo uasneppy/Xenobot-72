@@ -18,21 +18,14 @@ import (
 func logSettingsPost(
 	b *gotgbot.Bot, chat *gotgbot.Chat, by logActor, page string, to logTarget, had bool, lines func(logView) []logLine,
 ) {
-	build := func(v logView) logPost { return settingsSectionPost(v, by, page, lines(v)...) }
+	build := func(v logView) logPost {
+		return settingsLogPost(v, by, append([]logLine{settingsAuditSection(v, page)}, lines(v)...)...)
+	}
 	if had {
 		logActionTo(b, to, build)
 		return
 	}
 	logAction(b, chat, logchannels.CategorySettings, build)
-}
-
-// settingsSectionPost is a settings post under the icon and title of page.
-func settingsSectionPost(v logView, by logActor, page string, lines ...logLine) logPost {
-	var section logLine
-	if pg, ok := settingsPageByKey(page); ok {
-		section = logLine{"log_l_section", pg.Icon + " " + html.EscapeString(logWord(v.Tr, pg.TitleKey, nil))}
-	}
-	return settingsLogPost(v, by, append([]logLine{section}, lines...)...)
 }
 
 // logCategoryLines names each category turned on or off as the page does, once.
