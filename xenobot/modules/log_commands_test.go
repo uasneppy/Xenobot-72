@@ -6,10 +6,14 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/admin"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/connections"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/federations"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 )
 
@@ -214,3 +218,76 @@ func TestCommandLogLimits(t *testing.T) {
 	})
 }
 
+
+func TestCommandLogOther(t *testing.T) {
+	e := newCommandEnv(t)
+	fed, err := federations.CreateFederation(e.owner.Id, "Neighbours")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = federations.DeleteFederation(fed.FedID) })
+	e.runCommands(t, []commandCase{
+		{"disable", e.say("/disable flood rules"), []string{"Commands turned off:</b> /flood, /rules"}},
+		{"disable again", e.say("/disable flood"), nil},
+		{"enable", e.say("/enable flood"), []string{"Commands turned on:</b> /flood"}},
+		{"disabledel", e.say("/disabledel on"), []string{"Delete disabled commands:</b> Off → On"}},
+		{"antichannelpin", e.say("/antichannelpin on"), []string{"Anti-channel pin:</b> Off → On"}},
+		{"cleanlinked", e.say("/cleanlinked on"), []string{"Delete linked channel posts:</b> Off → On"}},
+		{"allowconnect", e.say("/allowconnect off"), []string{"Member connections:</b> On → Off"}},
+		{"joinfed", e.say("/joinfed " + fed.FedID), []string{"Joined federation:</b> Neighbours"}},
+		{"quietfed", e.say("/quietfed on"), []string{"Quiet federation bans:</b> Off → On"}},
+		{"leavefed", e.say("/leavefed"), []string{"Left federation:</b> Neighbours"}},
+		{"quiet", e.say("/quiet 2h"), []string{"Quiet mode:</b> Off → "}},
+		{"quiet off", e.say("/quiet off"), []string{"→ Off"}},
+	})
+}
+
+
+func TestCommandLogWho(t *testing.T) {
+	e := newCommandEnv(t)
+	member := gotgbot.User{Id: uniqueLinkOwnerID(), FirstName: "Mia"}
+	e.noPost(t, func() { e.sendIn(e.chat, member, "/setflood 8") })
+
+	t.Run("an anonymous admin is not named", func(t *testing.T) {
+		e.t = t
+		if err := admin.SetAnonAdminMode(e.chat.Id, true); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = admin.SetAnonAdminMode(e.chat.Id, false) })
+		post := e.onePost(t, func() {
+			id := e.updateID()
+			bot := gotgbot.User{Id: lockdownGroupAnonymousBot, IsBot: true, FirstName: "Group", Username: "GroupAnonymousBot"}
+			update := &gotgbot.Update{UpdateId: id, Message: &gotgbot.Message{
+				MessageId: id, Date: 1, Chat: e.chat, From: &bot, SenderChat: &e.chat, Text: "/setflood 9",
+			}}
+			if err := e.dispatcher.ProcessUpdate(e.bot, update, nil); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if !strings.Contains(post, "Who:</b> an admin") || strings.Contains(post, "1087968824") {
+			t.Errorf("post names an anonymous admin:\n%s", post)
+		}
+	})
+
+	t.Run("a command in private posts in the connected group's log", func(t *testing.T) {
+		e.t = t
+		if err := connections.ConnectId(e.owner.Id, e.chat.Id); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = connections.DisconnectId(e.owner.Id) })
+		post := e.onePost(t, func() { e.sendPrivate(e.owner, "/setflood 7") })
+		if !strings.Contains(post, "<code>"+strconv.FormatInt(e.chat.Id, 10)+"</code>") {
+			t.Errorf("post is not about the group:\n%s", post)
+		}
+	})
+}
+
+// TestCommandLogQuietPhrase: an administrator who tells the bot to be quiet is logged as /quiet is.
+func TestCommandLogQuietPhrase(t *testing.T) {
+	e := newCommandEnv(t)
+	msg := gotgbot.Message{MessageId: e.updateID(), Date: 1, Chat: e.chat, From: &e.owner, Text: "be quiet"}
+	post := e.onePost(t, func() { chatQuietAsked(e.bot, &msg, e.owner.Id, chatPhrase{span: time.Hour}) })
+	if !strings.Contains(post, "Quiet mode:</b> Off → ") {
+		t.Errorf("post lacks the quiet time:\n%s", post)
+	}
+}

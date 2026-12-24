@@ -223,6 +223,7 @@ func (moduleStruct) joinFed(b *gotgbot.Bot, ctx *ext.Context) error {
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
+	commandEntry(b, chat, actorOfCommand(ctx), "log_w_fed_joined", logText(fed.Name, settingsAuditRunes))
 	text, _ := tr.GetString("feds_joined", i18n.TranslationParams{
 		"name": html.EscapeString(fed.Name),
 		"id":   fed.FedID,
@@ -249,11 +250,13 @@ func (moduleStruct) leaveFed(b *gotgbot.Bot, ctx *ext.Context) error {
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
+	left := chatFedName(tracing.UpdateContext(ctx), chat)
 	if err := federations.LeaveFed(chat.Id); err != nil {
 		text, _ := tr.GetString("feds_not_in_fed")
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
+	commandEntry(b, chat, actorOfCommand(ctx), "log_w_fed_left", logText(left, settingsAuditRunes))
 	text, _ := tr.GetString("feds_left")
 	replyHTML(b, msg, text)
 	return ext.EndGroups
@@ -293,6 +296,10 @@ func (moduleStruct) quietFed(b *gotgbot.Bot, ctx *ext.Context) error {
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
+	defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_fed_quiet", func(v logView) string {
+		membership := federations.GetChatFedContext(context.Background(), chat.Id)
+		return v.onOff(membership != nil && membership.Quiet)
+	})()
 	if err := federations.SetQuietFed(chat.Id, enabled); err != nil {
 		text, _ := tr.GetString("feds_not_in_fed")
 		replyHTML(b, msg, text)

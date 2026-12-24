@@ -4,11 +4,14 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/disabling"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/federations"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reports"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/rules"
@@ -145,4 +148,54 @@ func commandReportBlock(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, u 
 		}
 		commandEntry(b, chat, actorOfCommand(ctx), key, logUser(u), u.Id)
 	}
+}
+
+// commandDisabled is taken before /disable or /enable writes; the returned func, deferred, posts the
+// commands that were turned off and those turned back on.
+func commandDisabled(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat) func() {
+	if !commandLogs(chat) {
+		return func() {}
+	}
+	was := slices.Clone(disabling.GetChatDisabledCMDs(chat.Id))
+	return func() {
+		now := disabling.GetChatDisabledCMDs(chat.Id)
+		post := func(key string, in, without []string) {
+			var names []string
+			for _, cmd := range in {
+				if !slices.Contains(without, cmd) {
+					names = append(names, "/"+cmd)
+				}
+			}
+			if len(names) == 0 {
+				return
+			}
+			slices.Sort(names)
+			commandEntry(b, chat, actorOfCommand(ctx), key, logText(strings.Join(names, ", "), 600))
+		}
+		post("log_w_commands_off", now, was)
+		post("log_w_commands_on", was, now)
+	}
+}
+
+// chatFedName is the name of the federation chat is in, read only for a post.
+func chatFedName(ctx context.Context, chat *gotgbot.Chat) string {
+	if !commandLogs(chat) {
+		return ""
+	}
+	if membership := federations.GetChatFedContext(ctx, chat.Id); membership != nil {
+		if fed := federations.GetFedContext(ctx, membership.FedID); fed != nil {
+			return fed.Name
+		}
+	}
+	return ""
+}
+
+// commandQuiet is commandSetting for the companion's quiet time.
+func commandQuiet(b *gotgbot.Bot, chat *gotgbot.Chat, by func() logActor) func() {
+	return commandSetting(b, chat, by, "log_w_quiet", func(v logView) string {
+		if end, err := chatQuietEnd(context.Background(), chat.Id); err == nil && end.After(chatQuietNow()) {
+			return v.time(end)
+		}
+		return v.onOff(false)
+	})
 }
