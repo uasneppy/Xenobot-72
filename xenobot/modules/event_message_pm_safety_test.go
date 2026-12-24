@@ -19,7 +19,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/media"
 )
 
@@ -80,7 +79,7 @@ func TestEventPMTextsFitEveryLocale(t *testing.T) {
 	}
 	until := time.Now().Add(2 * time.Hour)
 	escapedName := html.EscapeString(eventPMWorstName)
-	mention := formatting.MentionHtml(eventPMMember, eventPMWorstName)
+	mention := logNamed(eventPMMember, eventPMWorstName, "")
 
 	for _, code := range memberReqScreenLanguages {
 		t.Run(code, func(t *testing.T) {
@@ -141,18 +140,21 @@ func TestEventPMTextsFitEveryLocale(t *testing.T) {
 
 				for _, outcome := range []pmCopyOutcome{pmCopyBlocked, pmCopyRefused, pmCopyBusy, pmCopyUnknown} {
 					offer := eventPMOffer{Chat: chat, Event: event, UserID: eventPMMember, TargetName: eventPMWorstName}
-					line := pmCopyLogText(tr, offer, outcome)
+					line := pmCopyLogText(logView{Tr: tr, Loc: time.UTC}, offer, outcome)
 					label := fmt.Sprintf("%s log line (%s)", event, outcome)
 					eventPMWantFilled(t, label, line, 1000)
-					if !strings.HasPrefix(line, pmCopyLogTag+"\n") {
+					if !strings.HasPrefix(line, pmCopyLogTag) {
 						t.Errorf("%s does not open with %s: %q", label, pmCopyLogTag, line)
 					}
 					// The member's name appears once, escaped, and only inside the mention.
 					if strings.Count(line, escapedName) != 1 || !strings.Contains(line, mention) || strings.Contains(line, eventPMWorstName) {
 						t.Errorf("%s names the member outside the mention or unescaped: %q", label, line)
 					}
-					if strings.Contains(line, eventPMWorstTitle) || strings.Contains(line, staffDisplayTitle(eventPMWorstTitle)) {
-						t.Errorf("%s names the group: %q", label, line)
+					// The group is named by the post's own group line and nowhere else.
+					groupLabel, _ := tr.GetString("log_l_group")
+					rest := strings.ReplaceAll(line, "\n<b>• "+groupLabel+":</b> "+logChatName(chat.Id, chat.Title, ""), "")
+					if rest == line || strings.Contains(rest, html.EscapeString(eventPMWorstTitle)) {
+						t.Errorf("%s names the group outside its group line: %q", label, line)
 					}
 				}
 			}
@@ -328,7 +330,7 @@ func TestEventPMPrivacy(t *testing.T) {
 					wantClean(t, label+" Details record", string(record))
 				}
 				for _, outcome := range []pmCopyOutcome{pmCopyBlocked, pmCopyUnknown} {
-					wantClean(t, label+" log line", pmCopyLogText(tr, offer, outcome))
+					wantClean(t, label+" log line", pmCopyLogText(logView{Tr: tr, Loc: time.UTC}, offer, outcome))
 				}
 			}
 			for _, key := range []string{"eventmsg_btn_details", "eventmsg_pm_details_none", "settings_msg_preview_header_pm"} {

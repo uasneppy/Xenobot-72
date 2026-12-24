@@ -537,7 +537,7 @@ func TestEventPMLogsCarryIDsOnly(t *testing.T) {
 			}},
 		// The log line of the blocked copy is refused by the log channel.
 		{name: "a failed log post", mustSee: "could not be posted", failure: true,
-			lines: [][]string{{"the " + pmCopyLogTag + " log line of chat", "could not be posted (code 400)"}},
+			lines: [][]string{{"the private copy log line of chat", "could not be posted (code 400)"}},
 			run: func(t *testing.T, s *botSite) {
 				channel := eventPMLogLink(t, s)
 				custom(t, s)

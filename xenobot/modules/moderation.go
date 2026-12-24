@@ -3,6 +3,7 @@ package modules
 import (
 	"errors"
 	"fmt"
+	"html"
 	"strings"
 	"time"
 	"unicode"
@@ -13,10 +14,10 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modtuning"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
@@ -144,6 +145,7 @@ type target struct {
 	isChannel bool   // true if original target was a channel ID
 	untilDate int64  // the Telegram until_date a time-based command computed; 0 for a permanent one
 	applied   bool   // set by execute once Telegram confirmed the punishment
+	deleted   bool   // set by execute once the message the command replied to was deleted
 }
 
 // eventUntil is the end of a timed punishment as the event message's {until} value: the Telegram
@@ -285,25 +287,61 @@ type moderationCommand struct {
 	recordAs      string // the modrecords action; empty for a command that is not recorded
 }
 
-// record stores what the command did, when Telegram confirmed it. The command's own log line is
-// actionlog.Admin, so the record posts none. A command that deletes the message it replies to
-// records that message.
+// record stores what the command did and posts it to the log channel, when Telegram confirmed it. A
+// command that deletes the message it replies to records that message. Leaving or banning oneself
+// (/kickme, /banme) is posted and not recorded.
 func (cmd *moderationCommand) record(c *moderationCtx, t *target) {
-	if cmd.recordAs == "" || !t.applied {
+	if !t.applied {
 		return
 	}
-	var messageID int64
+	if cmd.logUser {
+		cmd.logSelf(c)
+		return
+	}
+	if cmd.recordAs == "" {
+		return
+	}
+	entry := modEntry{
+		Chat: c.Chat, TargetID: t.userID, TargetIsChat: t.isChannel, Action: cmd.recordAs,
+		Source: modrecords.SourceCommand, Reason: t.reason, Until: t.untilDate,
+		Command: cmd.logAction, ReplyDeleted: t.deleted, SkipLog: cmd.logAction == "",
+	}
+	if t.untilDate > 0 {
+		// A typed duration is a whole number of minutes; the rounding takes off the time since.
+		entry.Seconds = (t.untilDate - time.Now().Unix() + 30) / 60 * 60
+	}
+	reply := extraction.ReplyTarget(c.Msg)
+	if reply != nil && reply.From != nil && reply.From.Id == t.userID {
+		entry.TargetName = formatting.GetFullName(reply.From.FirstName, reply.From.LastName)
+		entry.targetUsername = reply.From.Username
+	}
 	switch cmd.logAction {
 	case "dban", "dkick", "dmute":
-		if reply := extraction.ReplyTarget(c.Msg); reply != nil {
-			messageID = reply.MessageId
+		if reply != nil {
+			entry.MessageID = reply.MessageId
 		}
 	}
-	recordModeration(c.Bot, byAdmin(c.Ctx, c.User, modEntry{
-		Chat: c.Chat, TargetID: t.userID, TargetIsChat: t.isChannel, Action: cmd.recordAs,
-		Source: modrecords.SourceCommand, Reason: t.reason, Until: t.untilDate, MessageID: messageID,
-		SkipLog: true,
-	}))
+	recordModeration(c.Bot, byAdmin(c.Ctx, c.User, entry))
+}
+
+// logSelf posts a member who left or banned themselves with a command.
+func (cmd *moderationCommand) logSelf(c *moderationCtx) {
+	user, command := *c.User, cmd.logAction
+	logAction(c.Bot, c.Chat, logchannels.CategoryUser, func(v logView) logPost {
+		return selfLogPost(v, user, command)
+	})
+}
+
+func selfLogPost(v logView, user gotgbot.User, command string) logPost {
+	icon, tag := "👢", "KICK"
+	if command == "banme" {
+		icon, tag = "🚷", "BAN"
+	}
+	return logPost{
+		Icon: icon, Tag: tag, Body: html.EscapeString(logWord(v.Tr, "log_w_self", nil)),
+		Lines: []logLine{{"log_l_who", logUser(&user)}, {"log_l_command", "<code>/" + command + "</code>"}},
+		IDs:   []int64{user.Id},
+	}
 }
 
 // buildModerationCtx creates the common decomposed context from a gotgbot update.
@@ -382,13 +420,6 @@ func (cmd *moderationCommand) run(b *gotgbot.Bot, ctx *ext.Context) error {
 		}
 	}
 
-	if cmd.logAction != "" {
-		if cmd.logUser {
-			actionlog.User(mc.Bot, mc.Chat, mc.User, cmd.logAction)
-		} else {
-			actionlog.Admin(mc.Bot, mc.Chat, mc.User, cmd.logAction, tgt.userID, tgt.reason)
-		}
-	}
 	return ext.EndGroups
 }
 
@@ -430,15 +461,17 @@ func refuseReplyMismatch(c *moderationCtx) error {
 // /dmute) replies to, once the punishment is in place. The delete is best effort: a message
 // Telegram no longer lets the bot delete (older than 48 hours, already removed) must not
 // cost the punishment or its reply, so a failed delete is only logged.
-func deleteReplyAfterPunish(c *moderationCtx, command string) {
+func deleteReplyAfterPunish(c *moderationCtx, command string) (deleted bool) {
 	reply := extraction.ReplyTarget(c.Msg)
 	if reply == nil {
-		return
+		return false
 	}
 	if err := modDeleteForAdmin(c.Bot, c.Chat.Id, messageSenderID(reply), reply.MessageId); err != nil {
 		log.Warnf("[Moderation] /%s could not delete message %d in chat %d after the punishment: %v",
 			command, reply.MessageId, c.Chat.Id, err)
+		return false
 	}
+	return true
 }
 
 // liveTargetState is what a target's live member record says before a button

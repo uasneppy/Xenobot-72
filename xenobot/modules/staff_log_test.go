@@ -15,8 +15,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 )
 
 // setStaffLogChannel gives groupID a log channel with every category on, and
@@ -27,6 +25,11 @@ func setStaffLogChannel(t *testing.T, groupID, channelID int64) {
 		t.Fatalf("set log channel %d for group %d: %v", channelID, groupID, err)
 	}
 	t.Cleanup(func() { _ = logchannels.Unset(groupID) })
+}
+
+// logGroupLine is the line of a log post that names the group it was made in.
+func logGroupLine(title string, chatID int64) string {
+	return fmt.Sprintf("<b>• %s:</b> %s [<code>%d</code>]", staffMarker("log_l_group"), title, chatID)
 }
 
 // logTextsTo returns the text of every sendMessage the fake answered for chatID.
@@ -69,19 +72,18 @@ func TestStaffActionLogPosts(t *testing.T) {
 		t.Fatalf("channel of group A received %d posts, want 1: %q", len(posts), posts)
 	}
 	post := posts[0]
-	wantHeader := fmt.Sprintf("<b>Group A</b> (<code>%d</code>)\n", env.groups[0])
-	if !strings.HasPrefix(post, wantHeader) {
-		t.Fatalf("post does not start with the group header %q:\n%s", wantHeader, post)
-	}
 	for _, want := range []string{
-		"#STAFF_BAN",
-		staffMarker("staff_log_admin_label"),
+		"🚷 #BAN\n" + staffMarker("log_w_staff"),
+		logGroupLine("Group A", env.groups[0]),
+		staffMarker("log_l_who"),
 		fmt.Sprintf("tg://user?id=%d", env.issuer.Id),
-		staffMarker("staff_log_user_label"),
-		"(<code>4242</code>)",
+		staffMarker("log_l_whom"),
+		"<code>4242</code>",
 		staffMarker("staff_act_duration_days"),
+		staffMarker("log_l_until"),
 		"spamming",
-		staffMarker("staff_log_via_staff_group"),
+		"#id4242",
+		" #STAFF",
 	} {
 		if !strings.Contains(post, want) {
 			t.Fatalf("post is missing %q:\n%s", want, post)
@@ -113,6 +115,26 @@ func TestStaffActionLogPosts(t *testing.T) {
 	}
 }
 
+// An issuer who is anonymous in a linked group is not named in that group's log.
+func TestStaffActionLogAnonymousIssuer(t *testing.T) {
+	env := newStaffActionEnv(t, 1)
+	channel := uniqueModuleChatID()
+	setStaffLogChannel(t, env.groups[0], channel)
+	env.fake.setMember(env.groups[0], env.issuer.Id, staffFakeMember{
+		Status: gotgbot.ChatMemberStatusAdministrator, CanRestrictMembers: true, Anonymous: true,
+	})
+
+	env.startRun("/ban 4242 2d spamming")
+	env.waitRuns()
+
+	posts := env.logTextsTo(channel)
+	if len(posts) != 1 || !strings.Contains(posts[0], staffMarker("eventmsg_admin_anon")) ||
+		strings.Contains(posts[0], fmt.Sprintf("id=%d", env.issuer.Id)) ||
+		strings.Contains(posts[0], fmt.Sprintf("#id%d", env.issuer.Id)) {
+		t.Fatalf("posts = %q, want one naming an admin and not the issuer", posts)
+	}
+}
+
 func TestStaffActionLogSharedChannel(t *testing.T) {
 	env := newStaffActionEnv(t, 2)
 	shared := uniqueModuleChatID()
@@ -127,15 +149,15 @@ func TestStaffActionLogSharedChannel(t *testing.T) {
 		t.Fatalf("shared channel received %d posts, want one per group: %q", len(posts), posts)
 	}
 	for i, title := range []string{"Group A", "Group B"} {
-		header := fmt.Sprintf("<b>%s</b> (<code>%d</code>)\n", title, env.groups[i])
+		header := logGroupLine(title, env.groups[i])
 		found := 0
 		for _, post := range posts {
-			if strings.HasPrefix(post, header) {
+			if strings.Contains(post, header) {
 				found++
 			}
 		}
 		if found != 1 {
-			t.Fatalf("%d posts start with %q, want exactly 1: %q", found, header, posts)
+			t.Fatalf("%d posts hold %q, want exactly 1: %q", found, header, posts)
 		}
 	}
 }
@@ -280,7 +302,8 @@ func TestStaffActionLogReasonCapped(t *testing.T) {
 		TargetName: "Target",
 		Reason:     reason,
 	}
-	text := composeStaffActionLog(tr, card)
+	view := logView{Tr: tr}
+	text := composeStaffActionLog(view, card, 0, false).html(view, &gotgbot.Chat{Id: -100, Type: "supergroup", Title: "G"}, logTestAt)
 	if !strings.Contains(text, "&lt;b&gt;&amp;&#34;x") {
 		t.Fatalf("log text does not carry the escaped reason:\n%s", text)
 	}
@@ -297,59 +320,34 @@ func TestStaffActionLogReasonCapped(t *testing.T) {
 	}
 }
 
-func TestActionLogDestination(t *testing.T) {
+// logTestAdminPost posts one admin-category log post about chat and waits for it.
+func logTestAdminPost(b *gotgbot.Bot, chat *gotgbot.Chat) {
+	logAction(b, chat, logchannels.CategoryAdmin, func(logView) logPost { return logPost{Icon: "🚷", Tag: "log_t_more"} })
+	raidPosts.wait()
+}
+
+func TestLogTargetOf(t *testing.T) {
 	withMiniredis(t)
 	chatID, channelID := uniqueModuleChatID(), uniqueModuleChatID()
 	setStaffLogChannel(t, chatID, channelID)
 	chat := &gotgbot.Chat{Id: chatID, Title: "Title", Type: "supergroup"}
 
-	gotChannel, header, ok := actionlog.Destination(chat, logchannels.CategoryAdmin)
-	if !ok || gotChannel != channelID {
-		t.Fatalf("Destination = channel %d ok=%v, want channel %d and true", gotChannel, ok, channelID)
+	if got, ok := logTargetOf(chat, logchannels.CategoryAdmin); !ok || got.channelID != channelID {
+		t.Fatalf("logTargetOf = %+v ok=%v, want channel %d and true", got, ok, channelID)
 	}
-	if want := fmt.Sprintf("<b>Title</b> (<code>%d</code>)\n", chatID); header != want {
-		t.Fatalf("header = %q, want %q", header, want)
-	}
-
 	if err := logchannels.SetCategory(chatID, logchannels.CategoryAdmin, false); err != nil {
 		t.Fatalf("switch the admin category off: %v", err)
 	}
-	if _, _, ok := actionlog.Destination(chat, logchannels.CategoryAdmin); ok {
-		t.Fatal("Destination reported a post with the admin category off")
+	if _, ok := logTargetOf(chat, logchannels.CategoryAdmin); ok {
+		t.Fatal("logTargetOf reported a post with the admin category off")
 	}
-
-	asChannel := &gotgbot.Chat{Id: chatID, Title: "Title", Type: "channel"}
-	if _, _, ok := actionlog.Destination(asChannel, logchannels.CategoryUser); ok {
-		t.Fatal("Destination reported a post for a chat of type channel")
-	}
-	if _, _, ok := actionlog.Destination(nil, logchannels.CategoryAdmin); ok {
-		t.Fatal("Destination reported a post for a nil chat")
-	}
-}
-
-func TestActionLogAdminUnchanged(t *testing.T) {
-	withMiniredis(t)
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chatID, channelID := uniqueModuleChatID(), uniqueModuleChatID()
-	setStaffLogChannel(t, chatID, channelID)
-	chat := &gotgbot.Chat{Id: chatID, Title: "Title", Type: "supergroup"}
-	actor := &gotgbot.User{Id: 55, FirstName: "Act<or>"}
-
-	actionlog.Admin(bot, chat, actor, "BAN", 42, "why")
-
-	var sent []moduleBotCall
-	for _, call := range client.callsFor("sendMessage") {
-		if fmt.Sprint(call.Params["chat_id"]) == strconv.FormatInt(channelID, 10) {
-			sent = append(sent, call)
+	for _, kind := range []string{"channel", "private"} {
+		other := &gotgbot.Chat{Id: chatID, Title: "Title", Type: kind}
+		if _, ok := logTargetOf(other, logchannels.CategoryUser); ok {
+			t.Fatalf("logTargetOf reported a post for a chat of type %s", kind)
 		}
 	}
-	if len(sent) != 1 {
-		t.Fatalf("sendMessage calls to the log channel = %d, want 1", len(sent))
-	}
-	want := fmt.Sprintf("<b>Title</b> (<code>%d</code>)\n", chatID) +
-		"#BAN\nAdmin: " + formatting.MentionHtml(actor.Id, actor.FirstName) + "\nUser: <code>42</code>\nReason: why"
-	if got := fmt.Sprint(sent[0].Params["text"]); got != want {
-		t.Fatalf("admin log text = %q, want %q", got, want)
+	if _, ok := logTargetOf(nil, logchannels.CategoryAdmin); ok {
+		t.Fatal("logTargetOf reported a post for a nil chat")
 	}
 }

@@ -44,6 +44,17 @@ type modEntry struct {
 	// Evidence is the text of an AI deletion, kept with the record and shown in its log post; the
 	// record's ID, chat and expiry are filled in here.
 	Evidence *modevidence.Evidence
+	// Details are lines of the log post only, what the site knows beyond the record; a value that is
+	// a log_ key is translated there.
+	Details []logLine
+	// Seconds is how long a timed punishment of a command lasts, for the log post.
+	Seconds int64
+	// Command is the command that asked for the action, without the slash, and ReplyDeleted that it
+	// deleted the message it replied to as well. Both are for the log post.
+	Command      string
+	ReplyDeleted bool
+	// targetUsername is what the log post links the target to.
+	targetUsername string
 }
 
 // byAdmin fills in who took an action from the update that asked for it: the acting admin, or for an

@@ -165,6 +165,15 @@ func (e *alarmEnv) header() string {
 	return fmt.Sprintf("<b>Lock Chat</b> (<code>%d</code>)\n", e.chat.Id)
 }
 
+// wantLogAlarm fails unless got is the log channel's post about text.
+func (e *alarmEnv) wantLogAlarm(t *testing.T, got, text string) {
+	t.Helper()
+	head := "🤖 #" + staffMarker("log_t_bot_alarm") + "\n" + text + "\n" + logGroupLine(e.chat.Title, e.chat.Id) + "\n"
+	if !strings.HasPrefix(got, head) {
+		t.Errorf("the log channel got %q, want it to start with %q", got, head)
+	}
+}
+
 // alarmText is a lost-right alarm in the marker locale naming the features of the given name keys.
 func alarmText(key string, features ...string) string {
 	names := make([]string, 0, len(features))
@@ -180,8 +189,11 @@ func TestBotRightsLost(t *testing.T) {
 		e.features()
 		setStaffLogChannel(t, e.chat.Id, e.channel)
 		e.change(alarmBotAdmin(e.bot, true, true), alarmBotAdmin(e.bot, false, true))
-		e.wantTexts(t, "log channel", e.channel,
-			e.header()+alarmText("bot_alarm_lost_delete", "settings_page_locks", "settings_page_newcomers"))
+		got := e.textsTo(e.channel)
+		if len(got) != 1 {
+			t.Fatalf("the log channel got %d messages %q, want 1", len(got), got)
+		}
+		e.wantLogAlarm(t, got[0], alarmText("bot_alarm_lost_delete", "settings_page_locks", "settings_page_newcomers"))
 		e.wantTexts(t, "owner", e.owner.Id)
 		e.wantTexts(t, "group", e.chat.Id)
 	})
@@ -302,9 +314,11 @@ func TestBotRightsBack(t *testing.T) {
 		setStaffLogChannel(t, e.chat.Id, e.channel)
 		e.change(alarmBotAdmin(e.bot, true, true), alarmBotMember(e.bot))
 		e.change(alarmBotMember(e.bot), alarmBotAdmin(e.bot, true, true))
-		if got := e.textsTo(e.channel); len(got) != 2 || got[1] != e.header()+staffMarker("bot_alarm_back_both") {
+		got := e.textsTo(e.channel)
+		if len(got) != 2 {
 			t.Fatalf("the log channel got %q, want the loss and one line about both rights", got)
 		}
+		e.wantLogAlarm(t, got[1], staffMarker("bot_alarm_back_both"))
 	})
 
 	t.Run("a first promotion is nobody's news", func(t *testing.T) {

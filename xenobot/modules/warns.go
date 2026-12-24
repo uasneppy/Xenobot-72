@@ -303,6 +303,7 @@ func applyWarn(ctx context.Context, b *gotgbot.Bot, chat *gotgbot.Chat, userID i
 		res.limit = &modEntry{
 			Chat: chat, TargetID: userID, ActorKind: modrecords.ActorRule, Source: modrecords.SourceWarnLimit,
 			Action: modActionOf(autoPunishment{Action: settings.WarnMode}), Reason: reason, Until: res.Until,
+			Details: warnDetails(res.Count, res.Limit),
 		}
 		if _, resetErr := warns.ResetUserWarnsAt(ctx, userID, chat.Id, punishNow()); resetErr != nil {
 			return res, resetErr
@@ -310,6 +311,11 @@ func applyWarn(ctx context.Context, b *gotgbot.Bot, chat *gotgbot.Chat, userID i
 		res.LimitApplied = true
 	}
 	return res, nil
+}
+
+// warnDetails is the log line of a warn: which one of how many.
+func warnDetails(count, limit int) []logLine {
+	return []logLine{{"log_l_warns", fmt.Sprintf("%d / %d", count, limit)}}
 }
 
 // applyWarnLimitAction runs the group's limit action for mode. punished is false for a mode the
@@ -466,7 +472,7 @@ func (moduleStruct) warnAndPost(
 		defer res.recordLimit(b, u.FirstName)
 		entry := modEntry{
 			Chat: chat, TargetID: userId, TargetName: u.FirstName, Action: modrecords.ActionWarn,
-			Source: source.recordSource(), Reason: recorded,
+			Source: source.recordSource(), Reason: recorded, Details: warnDetails(res.Count, res.Limit),
 		}
 		if !source.issuedByAdmin() {
 			// A rule's warn names the message it matched.

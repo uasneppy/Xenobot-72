@@ -130,7 +130,7 @@ func TestModRecordSweep(t *testing.T) {
 		mr.Del(staffSweepLockKey)
 		runStaffSweep(context.Background(), s.bot)
 		posts := s.posts()
-		if len(posts) != before+1 || !strings.HasPrefix(posts[len(posts)-1], s.header()) {
+		if len(posts) != before+1 || !strings.HasPrefix(posts[len(posts)-1], "📎 #MORE\n") || !strings.HasSuffix(posts[len(posts)-1], s.foot()) {
 			t.Fatalf("posts after the sweep = %q, want one summary more than %d", posts, before)
 		}
 		if row := upkeepGet(t, old); row != nil {

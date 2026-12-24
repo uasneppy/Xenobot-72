@@ -1786,8 +1786,8 @@ func settingsPrivacyPhase22Screens(tr *i18n.Translator, chatID int64) map[string
 		screens["phase 22 default "+event] = settingsScreen{Text: eventPMDefaultText(tr, spec, &chat, values, "", false)}
 		screens["phase 22 default with the note "+event] = settingsScreen{Text: eventPMDefaultText(tr, spec, &chat, values, note, false)}
 		offer := eventPMOffer{Chat: chat, Event: event, UserID: 42, TargetName: "Ann"}
-		screens["phase 22 log line blocked "+event] = settingsScreen{Text: pmCopyLogText(tr, offer, pmCopyBlocked)}
-		screens["phase 22 log line failed "+event] = settingsScreen{Text: pmCopyLogText(tr, offer, pmCopyUnknown)}
+		screens["phase 22 log line blocked "+event] = settingsScreen{Text: pmCopyLogText(logView{Tr: tr, Loc: time.UTC}, offer, pmCopyBlocked)}
+		screens["phase 22 log line failed "+event] = settingsScreen{Text: pmCopyLogText(logView{Tr: tr, Loc: time.UTC}, offer, pmCopyUnknown)}
 	}
 	for _, key := range []string{"eventmsg_btn_details", "eventmsg_pm_details_none", "settings_msg_preview_header_pm"} {
 		screens["phase 22 "+key] = settingsScreen{Text: settingsText(tr, key)}

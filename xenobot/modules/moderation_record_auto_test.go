@@ -92,7 +92,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 		noticeGoldenFlood(t, s, "mute", false)
 		autoRows(t, s.chat.Id, user, "mute flood rule 0")
 		autoBefore(t, s, "restrictChatMember", "sendMessage")
-		if got := posts(); len(got) != 1 || !strings.Contains(got[0], "#AUTO_MUTE") {
+		if got := posts(); len(got) != 1 || !strings.Contains(got[0], "#MUTE\n") || !strings.HasSuffix(got[0], "#AUTO") {
 			t.Fatalf("log posts = %q", got)
 		}
 	})
@@ -375,7 +375,7 @@ func TestAutomaticActionsAreRecorded(t *testing.T) {
 			// The deleted text is in the code block, and only there may its words appear: the lines
 			// around it carry neither the verdict's category nor its probability.
 			head, block, ok := strings.Cut(got[0], "\n<code>")
-			if !ok || block != aispamNoticeSpamText+"</code>" || !strings.Contains(head, "#AUTO_DELETE") ||
+			if !ok || block != aispamNoticeSpamText+"</code>\n#id42 #AUTO" || !strings.Contains(head, "#DELETE\n") ||
 				strings.Contains(head, "scam") || strings.Contains(head, "0.95") {
 				t.Fatalf("log post = %q, want the text and no verdict", got[0])
 			}

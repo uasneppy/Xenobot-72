@@ -33,8 +33,7 @@ import (
 // a body included, with the name resolution of command_replies_guard_test.go, and fails when an engine
 // entry or a postLockdown* adapter is reachable. Its limit: without type information a call through a
 // function value held in a variable or a field, an interface, or another type's method is not followed.
-// A log channel post through xenobot/utils/actionlog cannot reach the engine at all, because that package
-// cannot import xenobot/modules.
+// A log channel post is written by logPost (log_post.go), which reads no custom message.
 //
 // A later phase that gives a new send site a custom message adds its caller here with a reason, never
 // from an alert, reminder, raid-scale, staff or captcha challenge path.

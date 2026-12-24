@@ -41,9 +41,10 @@ func (e *lockdownEnv) cleanupAlerts() {
 	})
 }
 
-// wantAlertHeader is the header a log channel copy of the env's chat starts with.
-func (e *lockdownEnv) wantAlertHeader() string {
-	return fmt.Sprintf("<b>%s</b> (<code>%d</code>)\n", e.chat.Title, e.chat.Id)
+// wantAlertHeader is what a log channel copy of the env's chat starts with: the tag and the
+// group. A date line follows, then a blank line and the alert.
+func (e *lockdownEnv) wantAlertHeader(icon, tag string) string {
+	return icon + " #" + staffMarker(tag) + "\n" + logGroupLine(e.chat.Title, e.chat.Id) + "\n"
 }
 
 func TestLockdownAlertDestinations(t *testing.T) {
@@ -63,14 +64,14 @@ func TestLockdownAlertDestinations(t *testing.T) {
 			t.Fatalf("%d copies reached the Staff Group and %d the log channel, want 1 each", len(toStaff), len(toLog))
 		}
 		logText := fmt.Sprint(toLog[0].Params["text"])
-		if !strings.HasPrefix(logText, env.wantAlertHeader()) {
-			t.Errorf("log copy %q does not start with the usual log header %q", logText, env.wantAlertHeader())
+		if head := env.wantAlertHeader("🔒", "log_t_lockdown"); !strings.HasPrefix(logText, head) {
+			t.Errorf("log copy %q does not start with the log head %q", logText, head)
 		}
 		if !strings.Contains(logText, staffMarker("lockdown_alert_title")) {
 			t.Errorf("log copy %q does not contain the alert title", logText)
 		}
-		if staffText := fmt.Sprint(toStaff[0].Params["text"]); strings.HasPrefix(staffText, env.wantAlertHeader()) {
-			t.Errorf("Staff Group copy %q carries the log header, want none", staffText)
+		if staffText := fmt.Sprint(toStaff[0].Params["text"]); strings.Contains(staffText, staffMarker("log_l_group")) {
+			t.Errorf("Staff Group copy %q carries the log head, want none", staffText)
 		}
 		for name, sent := range map[string]staffSentMessage{"staff": toStaff[0], "log": toLog[0]} {
 			if data := lockdownButtonData(t, sent.Params["reply_markup"], "lk"); data == "" {

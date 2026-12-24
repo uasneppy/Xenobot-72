@@ -22,7 +22,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 )
 
@@ -624,7 +623,7 @@ func TestMemberDeletionExcludedMessages(t *testing.T) {
 		memberShortestRules(t, s.chat.Id, channelID)
 		setStaffLogChannel(t, s.chat.Id, channelID)
 
-		actionlog.Admin(s.bot, &s.chat, &gotgbot.User{Id: 55, FirstName: "Actor"}, "BAN", 42, "why")
+		logTestAdminPost(s.bot, &s.chat)
 		posted := 0
 		for _, call := range s.client.callsFor("sendMessage") {
 			if staffParamInt(call.Params, "chat_id") == channelID {
@@ -662,7 +661,7 @@ func TestMemberDeletionExcludedMessages(t *testing.T) {
 	t.Run("no file of the never-delete families calls a deletion producer", func(t *testing.T) {
 		var paths []string
 		for _, pattern := range []string{
-			"staff*.go", "lockdown*.go", "captcha*.go", "raid*.go", "logchannels.go", "../utils/actionlog/*.go",
+			"staff*.go", "lockdown*.go", "captcha*.go", "raid*.go", "logchannels.go", "moderation_log.go", "log_*.go",
 		} {
 			matches, err := filepath.Glob(pattern)
 			if err != nil {

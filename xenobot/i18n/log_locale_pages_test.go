@@ -8,7 +8,6 @@ var logLocalePages = map[string]int{
 	"log_w_step":         12,
 	"log_w_ping":         48,
 	"log_l_modules":      10,
-	"log_l_skipped":      12,
 	"log_w_exported":     36,
 	"log_w_imported":     36,
 	"log_w_reset":        28,
