@@ -179,6 +179,7 @@ func timezoneCommand(b *gotgbot.Bot, ctx *ext.Context) error {
 		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_change_info_cmd_error", "chat_status_change_info_button_error")
 		return ext.EndGroups
 	}
+	defer commandAudit(b, ctx, chat, settingsPageTimezone).done()
 	result := applyTimezone(reqCtx, chat.Id, user.Id, strings.Join(args, " "))
 	var text string
 	switch result.Outcome {

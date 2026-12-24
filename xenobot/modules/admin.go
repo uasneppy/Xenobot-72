@@ -700,6 +700,7 @@ func (m moduleStruct) anonAdmin(c *helpers.CommandContext) error {
 			chat_status.NewPermissionResponder(c.Bot).Respond(c.Ctx, "chat_status_owner_cmd_error", "chat_status_owner_button_error", chat_status.WithReply())
 			return ext.EndGroups
 		}
+		defer commandAudit(c.Bot, c.Ctx, c.Chat, settingsPageAnon).done()
 		switch args[1] {
 		case "on", "true", "yes":
 			var failed bool

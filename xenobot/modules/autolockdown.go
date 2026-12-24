@@ -231,6 +231,7 @@ func autolockdownApply(b *gotgbot.Bot, ctx *ext.Context, args []string) error {
 		return reply(autolockdownStatusText(tr, settings))
 	}
 
+	defer commandAudit(b, ctx, chat, settingsPageLockdown).done()
 	result := applyAutoLockdown(chat, change)
 	if refusal := autolockdownApplyText(tr, result); refusal != "" {
 		return reply(refusal)

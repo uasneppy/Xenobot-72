@@ -180,6 +180,7 @@ func (moduleStruct) langBtnHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		// The one write path of a group's language, shared with the settings menu's Language page.
 		// The code was checked above, so the outcomes left are a stored language and a failed save,
 		// whose key (common_settings_save_failed) is the answer this branch has always given.
+		defer pressAudit(b, chat, user, settingsPageLang).done()
 		result := applyGroupLanguage(context.Background(), chat.Id, language)
 		if result.Outcome != langApplied {
 			errText, _ := tr.GetString(result.Key)
