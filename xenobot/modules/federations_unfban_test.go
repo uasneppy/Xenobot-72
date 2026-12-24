@@ -90,11 +90,11 @@ func TestApplyActiveUnfbanKeepsBansFromSubscribedFeds(t *testing.T) {
 	_, _, err = federations.Fban(fedB.FedID, target, fedB.OwnerID, "raid")
 	require.NoError(t, err)
 
-	applyActiveUnfban(bot, fedA.FedID, target)
+	applyActiveUnfban(bot, fedA.FedID, target, nil)
 	require.Empty(t, unbansOf(client, target), "B still bans the user, so A's chats must keep them out")
 
 	require.NoError(t, federations.Unfban(fedB.FedID, target))
-	applyActiveUnfban(bot, fedA.FedID, target)
+	applyActiveUnfban(bot, fedA.FedID, target, nil)
 	calls := unbansOf(client, target)
 	require.Len(t, calls, 1)
 	require.Equal(t, fmt.Sprint(chatID), fmt.Sprint(calls[0].Params["chat_id"]))

@@ -162,14 +162,19 @@ func logAsAuthor(p *logPost, author logSubject) {
 	}
 }
 
-// logPinned posts a pin of message id by a command; command names one that sends the message too.
+// logPinned posts a pin of message id by a command: replied is the message /pin pinned, and command
+// names one that sends the message too.
 func logPinned(
-	b *gotgbot.Bot, chat *gotgbot.Chat, by logActor, whom logSubject, id int64, command string, notify bool,
+	b *gotgbot.Bot, chat *gotgbot.Chat, by logActor, replied *gotgbot.Message, id int64, command string, notify bool,
 ) {
+	whom := logSubjectSender(replied)
 	link := logMessageURL(chat, id)
 	logAdminAction(b, chat, logKnown(by), "📌", "log_t_pin", whom, func(v logView, p *logPost) {
 		logAsAuthor(p, whom)
 		p.Link = link
+		if replied != nil {
+			p.Lines = append(p.Lines, logPinnedText(replied))
+		}
 		if command != "" {
 			p.Lines = append(p.Lines, logLine{"log_l_command", "<code>/" + command + "</code>"})
 			return

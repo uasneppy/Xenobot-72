@@ -4996,6 +4996,23 @@ log_w_fed_quiet: "Ban federasi senyap"
 log_w_quiet: "Mode senyap"
 
 # ---
+# Log channel: rules and the bot
+# ---
+log_t_spam_decision: "KEPUTUSAN_SPAM"
+log_t_lockdown_lifted: "LOCKDOWN_DICABUT"
+log_t_link_revoked: "TAUTAN_DICABUT"
+log_t_fedban: "BAN_FEDERASI"
+log_t_fedunban: "UNBAN_FEDERASI"
+log_t_requirement_fixed: "SYARAT_DIPENUHI"
+log_t_requirement_pause: "JEDA_SYARAT"
+log_l_unbanning: "Sedang di-unban"
+log_l_federation: "Federasi"
+log_w_manual_change: "Izin telah diubah secara manual"
+log_w_lock: "Kunci: {name}"
+log_n_ban: "ban: {n}"
+log_n_requirement: "kejadian syarat: {n}"
+
+# ---
 # Log channel: admin commands
 # ---
 log_t_approved: "DISETUJUI"

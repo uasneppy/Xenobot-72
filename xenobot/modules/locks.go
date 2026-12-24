@@ -562,7 +562,9 @@ func (moduleStruct) restHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		}
 
 		markUpdateModerated(ctx)
-		_, _ = modDeleteItem(b, ctx, msg)
+		if removed := modDeleteJudged(b, ctx, msg); removed.confirmed && removed.first {
+			logLockDelete(b, ctx, msg, restr)
+		}
 		break
 	}
 
@@ -609,7 +611,9 @@ func (moduleStruct) permHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		}
 
 		markUpdateModerated(ctx)
-		_, _ = modDeleteItem(b, ctx, msg)
+		if removed := modDeleteJudged(b, ctx, msg); removed.confirmed && removed.first {
+			logLockDelete(b, ctx, msg, perm)
+		}
 		break
 	}
 
@@ -657,6 +661,11 @@ func (moduleStruct) botLockHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		log.Error(err)
 		return err
 	}
+	var adder *gotgbot.User
+	if sender != nil {
+		adder = sender.User
+	}
+	logBotLockBan(b, chat, mem, logActorOf(ctx, adder))
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(&ext.Context{EffectiveChat: chat}))
 	text, _ := tr.GetString("locks_bot_only_admins")

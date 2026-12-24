@@ -140,3 +140,31 @@ func TestLogKeepsTexts(t *testing.T) {
 		t.Fatal("texts are kept without a log channel")
 	}
 }
+
+func TestLogTextsAreDroppedAfterTwoDays(t *testing.T) {
+	m := newMemberLog(t)
+	m.categories(false, true)
+	u := logTestUser("Steady")
+	stored := func() []string {
+		t.Helper()
+		out, err := modLogRedis().ZRange(context.Background(), logTextKey(m.chat.Id, u.Id), 0, -1).Result()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	// Writing renews the key's expiry, so only the script can drop what has aged.
+	for i, text := range []string{"first", "second", "third"} {
+		m.sent(u, int64(300+i), func(x *gotgbot.Message) { x.Text = text })
+		m.now = m.now.Add(23 * time.Hour)
+	}
+	if got := stored(); len(got) != 3 {
+		t.Fatalf("stored = %q, want three texts under 48 h old", got)
+	}
+	m.now = m.now.Add(3 * time.Hour)
+	m.sent(u, 303, func(x *gotgbot.Message) { x.Text = "fourth" })
+	got := strings.Join(stored(), "\n")
+	if len(stored()) != 2 || !strings.Contains(got, "third") || !strings.Contains(got, "fourth") {
+		t.Fatalf("stored = %q, want the last two", got)
+	}
+}

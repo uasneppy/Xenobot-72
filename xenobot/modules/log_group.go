@@ -158,7 +158,7 @@ var logGroupRows = []logGroupRow{
 		note: func(m *gotgbot.Message) logGroupNote {
 			secs := m.VideoChatEnded.Duration
 			return logVideoNote("log_w_video_ended", func(v logView) []logLine {
-				return []logLine{{"log_l_duration", logVideoLength(v.Tr, secs)}}
+				return []logLine{{"log_l_duration", logLength(v.Tr, secs)}}
 			})
 		},
 	},
@@ -390,19 +390,25 @@ func logPinNote(m *gotgbot.Message) logGroupNote {
 		author = func(v logView) (string, int64) { return by.html(v), by.id() }
 		n.ids = []int64{by.id()}
 	}
-	text := pinned.GetText()
-	if text == "" {
-		text = chatLogMediaTag(&pinned)
-	}
+	line := logPinnedText(&pinned)
 	n.lines = func(v logView) []logLine {
 		var out []logLine
 		if author != nil {
 			value, _ := author(v)
 			out = append(out, logLine{"log_l_author", value})
 		}
-		return append(out, logLine{"log_l_text", logText(text, logPinnedRunes)})
+		return append(out, line)
 	}
 	return n
+}
+
+// logPinnedText is the start of a pinned message, or what it holds when it has no words.
+func logPinnedText(m *gotgbot.Message) logLine {
+	text := m.GetText()
+	if text == "" {
+		text = chatLogMediaTag(m)
+	}
+	return logLine{"log_l_text", logText(text, logPinnedRunes)}
 }
 
 // logTopicName is the name a topic was made with: a later message of the topic replies to the
@@ -420,10 +426,10 @@ func logTopicNote(body, name string) logGroupNote {
 	}}
 }
 
-// logVideoLength is a call's length, escaped: whole minutes, then hours and minutes, and "<1"
-// minute under a minute. punishDurationLabel takes the largest even unit, so it would say
-// "62 minutes" for 3725 s.
-func logVideoLength(tr *i18n.Translator, secs int64) string {
+// logLength is how long something lasted, escaped: "<1" minute under a minute, then whole minutes,
+// hours and minutes, and from a day on days and hours. punishDurationLabel takes the largest even
+// unit, so it would say "62 minutes" for 3725 s.
+func logLength(tr *i18n.Translator, secs int64) string {
 	word := func(unit string, n any) string {
 		return logWord(tr, "staff_act_duration_"+unit, i18n.TranslationParams{"n": n})
 	}
@@ -433,6 +439,12 @@ func logVideoLength(tr *i18n.Translator, secs int64) string {
 	minutes := (secs + 30) / 60
 	hours, minutes := minutes/60, minutes%60
 	var parts []string
+	if hours >= 24 {
+		// The nearest hour; minutes say nothing next to days.
+		hours = (secs + 1800) / 3600
+		parts = append(parts, word("days", hours/24))
+		hours, minutes = hours%24, 0
+	}
 	if hours > 0 {
 		parts = append(parts, word("hours", hours))
 	}

@@ -338,10 +338,15 @@ func modRemoveModerated(b *gotgbot.Bot, it modItem, single modSingle) modRemoval
 // modDeleteItem deletes a message a moderation rule judged, with its album. first says this call may
 // record the deletion (see modRemoval).
 func modDeleteItem(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message) (first bool, err error) {
+	r := modDeleteJudged(b, ctx, msg)
+	return r.first, r.err
+}
+
+// modDeleteJudged is modDeleteItem with all of what became of the message.
+func modDeleteJudged(b *gotgbot.Bot, ctx *ext.Context, msg *gotgbot.Message) modRemoval {
 	it := modItemOf(msg)
 	it.taken = albumTaken(ctx)
-	r := modRemoveModerated(b, it, modDeleteSingle(b, msg.Chat.Id, msg.MessageId))
-	return r.first, r.err
+	return modRemoveModerated(b, it, modDeleteSingle(b, msg.Chat.Id, msg.MessageId))
 }
 
 // albumCollector notes every message of a person (lastMessageNote) and every album item (group

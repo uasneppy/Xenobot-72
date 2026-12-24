@@ -47,10 +47,14 @@ const (
 	logKindDelete  = "delete"
 	logKindChat    = "chat"
 	logKindCaptcha = "captcha"
+	// logKindBan is a ban or unban by a federation or a lock.
+	logKindBan         = "ban"
+	logKindRequirement = "requirement"
 )
 
 var logEventKinds = []string{
 	logKindJoin, logKindLeave, logKindRequest, logKindName, logKindEdit, logKindDelete, logKindChat, logKindCaptcha,
+	logKindBan, logKindRequirement,
 }
 
 // logTarget is a log channel resolved for one category, so a post about a change that removes the link

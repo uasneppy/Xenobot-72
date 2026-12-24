@@ -291,7 +291,7 @@ func TestLogPins(t *testing.T) {
 	pin := s.reply("/pin loud")
 	replied := pin.EffectiveMessage.ReplyToMessage.MessageId
 	_ = pinsModule.pin(s.command(pin))
-	s.one("/pin", &seen, "📌 #ЗАКРІП", logWhoTelegram, logAuthorMember, "<b>• Сповіщення:</b> Увімк.", link(replied), "#id42 #id777000")
+	s.one("/pin", &seen, "📌 #ЗАКРІП", logWhoTelegram, logAuthorMember, "<b>• Текст:</b> message being moderated", "<b>• Сповіщення:</b> Увімк.", link(replied), "#id42 #id777000")
 	_ = pinsModule.pin(s.command(s.reply("/pin")))
 	s.one("a silent /pin", &seen, "📌 #ЗАКРІП", "<b>• Сповіщення:</b> Вимк.")
 

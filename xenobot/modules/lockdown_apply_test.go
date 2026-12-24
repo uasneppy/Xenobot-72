@@ -150,7 +150,7 @@ func TestApplyLockdownLift(t *testing.T) {
 	t.Run("no lockdown makes no Telegram call", func(t *testing.T) {
 		env := newLockdownEnv(t)
 
-		got := applyLockdownLift(context.Background(), env.bot, env.chat.Id, &env.admin)
+		got := applyLockdownLiftOf(context.Background(), env.bot, env.chat.Id, &env.admin, 0, logActor{User: &env.admin})
 
 		if got.Outcome != liftApplyNotActive || got.Row != nil {
 			t.Errorf("result = %+v, want liftApplyNotActive with no row", got)
@@ -169,7 +169,7 @@ func TestApplyLockdownLift(t *testing.T) {
 		lockdownCurrentLookup = func(int64) (*models.ChatLockdown, error) { return nil, errors.New("database is down") }
 		t.Cleanup(func() { lockdownCurrentLookup = previous })
 
-		got := applyLockdownLift(context.Background(), env.bot, env.chat.Id, &env.admin)
+		got := applyLockdownLiftOf(context.Background(), env.bot, env.chat.Id, &env.admin, 0, logActor{User: &env.admin})
 
 		if got.Outcome != liftApplyStateFailed {
 			t.Errorf("outcome = %v, want liftApplyStateFailed", got.Outcome)
@@ -190,7 +190,7 @@ func TestApplyLockdownLift(t *testing.T) {
 		row := env.lockAsAdmin("raid")
 		actor := gotgbot.User{Id: env.admin.Id, FirstName: strings.Repeat("N", 100)}
 
-		got := applyLockdownLift(context.Background(), env.bot, env.chat.Id, &actor)
+		got := applyLockdownLiftOf(context.Background(), env.bot, env.chat.Id, &actor, 0, logActor{User: &actor})
 
 		if got.Outcome != liftApplyDone || got.Row == nil || got.Row.ID != row.ID {
 			t.Fatalf("result = %+v, want liftApplyDone for lockdown %d", got, row.ID)
@@ -217,7 +217,7 @@ func TestApplyLockdownLift(t *testing.T) {
 		}
 
 		writesBefore := len(env.calls("setChatPermissions"))
-		again := applyLockdownLift(context.Background(), env.bot, env.chat.Id, &actor)
+		again := applyLockdownLiftOf(context.Background(), env.bot, env.chat.Id, &actor, 0, logActor{User: &actor})
 		if again.Outcome != liftApplyNotActive {
 			t.Errorf("second outcome = %v, want liftApplyNotActive", again.Outcome)
 		}
@@ -235,7 +235,7 @@ func TestApplyLockdownLift(t *testing.T) {
 		seedLockdownJoiner(t, row.ID, env.chat.Id, 9601, models.JoinerStateBanned)
 		writesBefore := len(env.calls("setChatPermissions"))
 
-		got := applyLockdownLift(context.Background(), env.bot, env.chat.Id, &env.admin)
+		got := applyLockdownLiftOf(context.Background(), env.bot, env.chat.Id, &env.admin, 0, logActor{User: &env.admin})
 
 		if got.Outcome != liftApplyInProgress || got.Row == nil || got.Row.State != models.LockdownStateLifting {
 			t.Fatalf("result = %+v, want liftApplyInProgress with the lifting row", got)
@@ -255,7 +255,7 @@ func TestApplyLockdownLift(t *testing.T) {
 		env.fake.script("setChatPermissions", env.chat.Id,
 			staffFakeError(400, "Bad Request: not enough rights to change chat permissions"))
 
-		got := applyLockdownLift(context.Background(), env.bot, env.chat.Id, &env.admin)
+		got := applyLockdownLiftOf(context.Background(), env.bot, env.chat.Id, &env.admin, 0, logActor{User: &env.admin})
 
 		if got.Outcome != liftApplyRestoreFailed {
 			t.Fatalf("outcome = %v, want liftApplyRestoreFailed", got.Outcome)
@@ -279,7 +279,7 @@ func TestApplyLockdownLift(t *testing.T) {
 		lockdownBeginLift = func(uint, int64, string, bool) (bool, error) { return false, errors.New("database is down") }
 		t.Cleanup(func() { lockdownBeginLift = previous })
 
-		got := applyLockdownLift(context.Background(), env.bot, env.chat.Id, &env.admin)
+		got := applyLockdownLiftOf(context.Background(), env.bot, env.chat.Id, &env.admin, 0, logActor{User: &env.admin})
 
 		if got.Outcome != liftApplyRecordFailed {
 			t.Fatalf("outcome = %v, want liftApplyRecordFailed", got.Outcome)
@@ -299,7 +299,7 @@ func TestApplyLockdownLift(t *testing.T) {
 		lockdownBeginLift = func(uint, int64, string, bool) (bool, error) { return false, nil }
 		t.Cleanup(func() { lockdownBeginLift = previous })
 
-		got := applyLockdownLift(context.Background(), env.bot, env.chat.Id, &env.admin)
+		got := applyLockdownLiftOf(context.Background(), env.bot, env.chat.Id, &env.admin, 0, logActor{User: &env.admin})
 
 		if got.Outcome != liftApplyLost {
 			t.Fatalf("outcome = %v, want liftApplyLost", got.Outcome)
