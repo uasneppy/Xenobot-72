@@ -4583,6 +4583,28 @@ log_w_all: "सभी"
 # ---
 # Log channel: setting commands
 # ---
+log_w_filter_replaced: "फ़िल्टर बदला गया"
+log_w_note_replaced: "नोट बदला गया"
+log_w_filters: "फ़िल्टर"
+log_w_notes: "नोट"
+log_w_blacklist: "ब्लैकलिस्ट शब्द"
+log_w_reactions: "रिएक्शन"
+log_w_privnote: "निजी नोट"
+log_w_privaterules: "निजी नियम"
+log_w_rulesbutton: "नियम बटन"
+log_w_antichannelpin: "चैनल पिन रोक"
+log_w_cleanlinked: "जुड़े चैनल की पोस्ट हटाएँ"
+log_w_allowconnect: "सदस्य कनेक्शन"
+log_w_disabledel: "बंद कमांड हटाएँ"
+log_w_captcha_attempts: "CAPTCHA प्रयास"
+log_w_report_blocked: "रिपोर्ट करने पर रोक"
+log_w_report_unblocked: "फिर रिपोर्ट कर सकते हैं"
+log_w_commands_off: "बंद की गई कमांड"
+log_w_commands_on: "चालू की गई कमांड"
+log_w_fed_joined: "फ़ेडरेशन में जुड़े"
+log_w_fed_left: "फ़ेडरेशन छोड़ी"
+log_w_fed_quiet: "शांत फ़ेडरेशन बैन"
+log_w_quiet: "शांत मोड"
 
 # ---
 # Log channel: admin commands

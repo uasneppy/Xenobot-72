@@ -315,6 +315,7 @@ func (m moduleStruct) lockPerm(b *gotgbot.Bot, ctx *ext.Context) error {
 		toLock = append(toLock, perm)
 	}
 
+	defer commandAudit(b, ctx, chat, settingsPageLocks).done()
 	failedLocks := applyLockList(chat.Id, toLock, true)
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
@@ -389,6 +390,7 @@ func (m moduleStruct) unlockPerm(b *gotgbot.Bot, ctx *ext.Context) error {
 		toUnlock = append(toUnlock, perm)
 	}
 
+	defer commandAudit(b, ctx, chat, settingsPageLocks).done()
 	failedLocks := applyLockList(chat.Id, toUnlock, false)
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))

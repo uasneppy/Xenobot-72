@@ -489,6 +489,7 @@ func (m moduleStruct) addBlacklist(b *gotgbot.Bot, ctx *ext.Context) error {
 	} else {
 		updateCtx := tracing.UpdateContext(ctx)
 		existing := blacklists.GetBlacklistSettingsContext(updateCtx, chat.Id)
+		defer commandAudit(b, ctx, chat, settingsPageBlacklist).done()
 		result := applyBlacklistAdd(updateCtx, chat.Id, entries, existing)
 
 		if len(result.TooLong) > 0 {
@@ -588,6 +589,7 @@ func (m moduleStruct) removeBlacklist(b *gotgbot.Bot, ctx *ext.Context) error {
 	} else {
 		updateCtx := tracing.UpdateContext(ctx)
 		allBlWords := blacklists.GetBlacklistSettingsContext(updateCtx, chat.Id).Triggers()
+		defer commandAudit(b, ctx, chat, settingsPageBlacklist).done()
 		removedBlacklists := applyBlacklistRemove(updateCtx, chat.Id, entries, allBlWords).Removed
 		if len(removedBlacklists) <= 0 {
 			text, _ := tr.GetString(strings.ToLower(m.moduleName) + "_unblacklist_no_removed_bl")
@@ -735,6 +737,7 @@ func (m moduleStruct) setBlacklistAction(b *gotgbot.Bot, ctx *ext.Context) error
 		temp, _ := tr.GetString(strings.ToLower(m.moduleName) + "_set_bl_action_current_mode")
 		rMsg = fmt.Sprintf(temp, html.EscapeString(currAction))
 	} else if action, secs, ok := blacklistActionArgs(args); ok {
+		defer commandAudit(b, ctx, chat, settingsPageBlacklist).done()
 		result := applyBlacklistAction(tracing.UpdateContext(ctx), chat.Id, action, secs)
 		switch result.Outcome {
 		case blacklistActionUnknown:
@@ -835,7 +838,11 @@ func (m moduleStruct) buttonHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	switch creatorAction {
 	case "yes":
-		chatID := query.Message.GetChat().Id
+		pressed := query.Message.GetChat()
+		chatID := pressed.Id
+		defer commandSetting(b, &pressed, pressActorOf(b, &pressed, user), "log_w_blacklist", commandCount(func() int {
+			return len(blacklists.GetBlacklistSettingsContext(context.Background(), chatID))
+		}))()
 		if err := blacklists.RemoveAllBlacklist(chatID); err != nil {
 			log.WithFields(log.Fields{
 				"chatId": chatID,
