@@ -42,6 +42,22 @@ func TestLogNewcomerRuleWords(t *testing.T) {
 	}
 }
 
+// The tag of a reaction post already says what happened, so no body says it again.
+func TestLogReactionPostHasNoBody(t *testing.T) {
+	withRealLocales(t)
+	for _, code := range logWorstLanguages {
+		v := logTestView(t, code)
+		for _, source := range []string{modrecords.SourceReaction, modrecords.SourceReactionKept} {
+			e := logWorstEntry("")
+			e.Source, e.Evidence, e.ActorKind = source, nil, modrecords.ActorRule
+			lines := strings.Split(modLogPostOf(v, e, 1).html(v, e.Chat, logTestAt), "\n")
+			if !strings.HasPrefix(lines[1], "<b>• ") {
+				t.Errorf("%s %s: a body %q under %q", code, source, lines[1], lines[0])
+			}
+		}
+	}
+}
+
 // logWorstEntry is the entry of an AI deletion with everything a post of it can carry.
 func logWorstEntry(block string) modEntry {
 	admin := &gotgbot.User{Id: 9999999999999, FirstName: logWorstName, LastName: logWorstName, Username: logWorstChat.Username}
