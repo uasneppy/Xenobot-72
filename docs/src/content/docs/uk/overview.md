@@ -24,7 +24,7 @@ flowchart TD
 
     subgraph Groups["Handler groups, run in order"]
         direction TB
-        G1["-10 captcha sweeper · -9 forward blocklist · -8 member deletion<br/>-7 lockdown join guard · -6 fed-ban · -5 service message deletion<br/>-4 raid flood counter · -3 staff watchers<br/>-2 admin cache, member requirements · -1 user tracker"]
+        G1["-11 log watchers · -10 captcha sweeper · -9 forward blocklist · -8 member deletion<br/>-7 lockdown join guard · -6 fed-ban · -5 service message deletion<br/>-4 raid flood counter · -3 staff watchers<br/>-2 admin cache, member requirements · -1 user tracker"]
         G2["0 commands, help, greetings, reaction and poll updates · 1 settings typed reply · 2 raid AI watcher"]
         G3["3 AI spam · 4 antiflood · 5/6 locks · 7 blacklists · 8 reports, reactions<br/>9 filters · 10 pins · 11 log channel · 12 late raid flood · 13 conversations · 14 message log"]
         G1 --> G2 --> G3
@@ -49,6 +49,7 @@ flowchart TD
 
 | Група | Що там працює |
 | --- | --- |
+| -11 | Спостерігачі каналу журналу (вступи, виходи, дії адмінів, зміни групи, імена, редагування) |
 | -10 | Свіпер капчі |
 | -9 | Спостерігач списку блокування пересилань |
 | -8 | Видалення повідомлень учасників (відредаговані, самовидалення) |

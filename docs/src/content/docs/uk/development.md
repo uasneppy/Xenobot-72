@@ -26,7 +26,7 @@ CGO_ENABLED=0 go build ./...                                            # quick 
 ```
 
 - Тести потребують `CGO_ENABLED=1` (SQLite). Робочі збірки використовують `CGO_ENABLED=0`. Без `-tags testtools` файли тестів мовчки виключаються.
-- Те, що покаже лише справжній Telegram, зібрано на сторінці [Живі перевірки](/uk/live-checks/): 25 кроків, які проходять вручну.
+- Те, що покаже лише справжній Telegram, зібрано на сторінці [Живі перевірки](/uk/live-checks/): 26 кроків, які проходять вручну.
 - Типово тести йдуть на SQLite і miniredis. Задайте `DATABASE_URL` і `XENOBOT_TEST_DATABASE=true`, щоб використати справжній PostgreSQL.
 - Перш ніж додавати модуль, міграцію чи команду, прочитайте [AGENTS.md](https://github.com/uasneppy/Xenobot-72/blob/main/AGENTS.md). Він описує іменування міграцій і контрольні суми, скидання кешу, групи обробників, правило локалей (кожен новий ключ іде в усі 8 файлів) і Conventional Commits.
 - [`.github/workflows/ci.yml`](https://github.com/uasneppy/Xenobot-72/blob/main/.github/workflows/ci.yml) запускає gosec і govulncheck, лінтер, збірку, тести з порогом покриття 78 відсотків, перевірки розходжень документації та перекладів і збірку Docker. При пушах у `main` він також публікує образ `dev`.

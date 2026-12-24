@@ -364,13 +364,13 @@ Manage a group from a private chat. Connected admins edit the chat from there. M
 <details>
 <summary><b>Log channels</b>: <code>/setlog</code> <code>/log</code> …</summary>
 
-Everything I do gets filed. Add me as an admin of a channel, send `/setlog` there, then forward that message to the group. These are admin commands.
+What happens in the group gets filed: settings changes, what admins do, joins and leaves, what my rules did, reports and more. Add me as an admin of a channel, send `/setlog` there, then forward that message to the group. These are admin commands. The same switches are on the **Log channel** page of `/settings`.
 
 | Command | What it does |
 | --- | --- |
 | `/setlog` · `/unsetlog` | Set or remove the log channel |
 | `/logchannel` | Show the current log channel |
-| `/logcategories` | List the categories: settings, admin, user, automated, reports (anyone) |
+| `/logcategories` | List the categories: settings, admin, user (members), automated, reports, chat (the group itself), names, messages (edited message texts, off until you turn it on) (anyone) |
 | `/log <category>` · `/nolog <category>` | Turn a category on or off, in a group with a log channel set |
 
 </details>
