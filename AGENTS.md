@@ -1581,7 +1581,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   an active one draws the card `lockdown_alert_lift_ask` (`renderSettingsLockdownLiftCard`, the stored group title
   escaped and spliced in after translation). Yes goes through `settingsCardExpired` (an expired minute redraws with
   `settings_card_expired` and lifts nothing), answers the press empty first, then lifts only through
-  `applyLockdownLiftOf` (`applyLockdownLift` for one confirmed row: it reads the chat's current lockdown once, and a row
+  `applyLockdownLiftOf` (given the confirmed row's ID: it reads the chat's current lockdown once, and a row
   under another ID than `r` is `liftApplyLost`, `lockdown_already_lifted`, with nothing lifted, so a stale Yes can never
   lift a newer lockdown); the menu never calls `setChatPermissions`, `BeginLift` or `FinishLift` itself. Every outcome redraws the page with the command's words as a notice
   (`lockdownLiftApplyText`), and a recorded lift redraws it before anything is announced (the announcement waits for a
@@ -3817,7 +3817,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   the guard never needs Redis, and the pacer falls back to one replica's interval. Nothing but a confirmed
   `/unlockdown` ever ends a lockdown: no TTL, timer, Redis expiry, restart, worker cycle or expired ban lifts one, and
   `BeginLift` is reached only through `lockdownBeginLift` in `liftLockdownRow`, the one lift path shared by `/unlockdown`
-  (`applyLockdownLift`), the alert's Lift Confirm and the settings menu's Lift Yes (`applyLockdownLift`) (re-read the
+  (`applyLockdownLiftOf`), the alert's Lift Confirm and the settings menu's Lift Yes (`applyLockdownLiftOf`) (re-read the
   lockdown, restore the stored permissions only while it is still active, then one conditional record, then `FinishLift`; a
   lift that restored and then lost the record re-locks a newer confirmed lockdown, and a start whose confirmation write failed
   twice still runs the lifted-during-the-lock check, LKR-05). The lift notice of every door is the group's

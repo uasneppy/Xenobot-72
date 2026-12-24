@@ -14,7 +14,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 )
 
 // The log posts about AI decisions, lockdown, federations, locks and member requirements. Each is made
@@ -23,23 +22,18 @@ import (
 // logReasonRunes bounds a federation ban's reason in a post.
 const logReasonRunes = 500
 
-// logStoredTarget is the person or chat of id by the name the users tracker knows.
-func logStoredTarget(id int64) string {
-	username, name, _ := extraction.GetUserInfo(id)
-	return logNamed(id, name, username)
-}
-
 // logSpamDecision posts what an admin decided about a message the AI filter judged; button is the
 // label of the button they pressed.
 func logSpamDecision(b *gotgbot.Bot, rec modrecords.Record, presser gotgbot.User, anonymous bool, button string) {
 	by := logActor{User: &presser, Anonymous: anonymous}
 	logAction(b, modRecordChat(rec.ChatID), logchannels.CategoryAdmin, func(v logView) logPost {
+		_, whom := logSubjectID(rec.TargetID)(v)
 		return logPost{
 			Icon: "🧠", Tag: "log_t_spam_decision", IDs: []int64{rec.TargetID, by.id()},
 			Lines: []logLine{
 				{"log_l_who", by.html(v)},
 				{"log_l_action", html.EscapeString(logWord(v.Tr, button, nil))},
-				{"log_l_whom", logStoredTarget(rec.TargetID)},
+				{"log_l_whom", whom},
 				{"log_l_record", "#" + strconv.FormatInt(rec.ID, 10)},
 			},
 		}
@@ -73,12 +67,12 @@ func logLockdownLifted(b *gotgbot.Bot, row models.ChatLockdown, by logActor, res
 	if row.LockedAt != nil {
 		since = *row.LockedAt
 	}
-	lasted := int64(logNow().Sub(since).Round(time.Minute) / time.Second)
+	lasted := int64(logNow().Sub(since) / time.Second)
 	logAction(b, chat, logchannels.CategoryAdmin, func(v logView) logPost {
 		shown := logShownActor(b, row.ChatID, by)
 		post := logPost{Icon: "🔓", Tag: "log_t_lockdown_lifted", IDs: []int64{shown.id()}, Lines: []logLine{
 			{"log_l_who", shown.html(v)},
-			{"log_l_duration", html.EscapeString(v.span(max(lasted, 60)))},
+			{"log_l_duration", logLength(v.Tr, lasted)},
 		}}
 		if res.Unbanning > 0 {
 			post.Lines = append(post.Lines, logLine{"log_l_unbanning", strconv.FormatInt(res.Unbanning, 10)})
@@ -138,7 +132,8 @@ func logFedFanout(b *gotgbot.Bot, fedName string, userID int64, reason string, b
 	}
 	return func(chatID int64) {
 		logEvent(b, modRecordChat(chatID), logchannels.CategoryAutomated, logKindBan, func(v logView) logPost {
-			return logFedPost(v, tag, fedName, userID, logStoredTarget(userID), reason)
+			_, whom := logSubjectID(userID)(v)
+			return logFedPost(v, tag, fedName, userID, whom, reason)
 		})
 	}
 }

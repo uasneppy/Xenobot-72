@@ -129,7 +129,7 @@ func TestLogLockdownLifted(t *testing.T) {
 		env.fake.setMemberRaw(env.chat.Id, env.admin.Id, strings.Replace(
 			lockdownAdminJSON(env.admin.Id, true, true), `"is_anonymous":false`, `"is_anonymous":true`, 1))
 		cache.InvalidateAdminCache(env.chat.Id)
-		res := applyLockdownLift(context.Background(), env.bot, env.chat.Id, &env.admin)
+		res := applyLockdownLiftOf(context.Background(), env.bot, env.chat.Id, &env.admin, 0, logActor{User: &env.admin})
 		if res.Outcome != liftApplyDone || res.Row.ID != row.ID {
 			t.Fatalf("lift = %+v", res)
 		}

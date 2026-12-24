@@ -168,7 +168,7 @@ var eventEngineCallers = map[string]string{
 		"recorded the lift (Phase 25)",
 	"event_message_lockdown.go: postLockdownLiftEvent": "the adapter of a button lift's public notice, posted after the alert's " +
 		"Lift Confirm or a settings menu's Lift Yes recorded the lift (Phase 25)",
-	"lockdown.go: moduleStruct.unlockdown": "calls postLockdownLiftReplyEvent only after applyLockdownLift answered " +
+	"lockdown.go: moduleStruct.unlockdown": "calls postLockdownLiftReplyEvent only after applyLockdownLiftOf answered " +
 		"liftApplyDone (Phase 25)",
 	"lockdown_alert_callbacks.go: lockdownAnnounceLift": "calls postLockdownLiftEvent after the worker wake, for a lift the " +
 		"alert's Lift Confirm or a private settings menu recorded (Phase 25)",

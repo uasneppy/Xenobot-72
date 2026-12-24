@@ -106,7 +106,7 @@ var lockdownBeginLift = lockdown.BeginLift
 
 // lockdownCurrentLookup reads a chat's current lockdown (active, else one still being
 // lifted) fresh from the database. It is a variable only so a test can make the read
-// fail; production code never reassigns it. applyLockdownLift and the settings
+// fail; production code never reassigns it. applyLockdownLiftOf and the settings
 // Lockdown page read through it.
 var lockdownCurrentLookup = lockdown.GetCurrentFresh
 
@@ -437,7 +437,7 @@ func lockdownPostInlineTally(b *gotgbot.Bot, row *models.ChatLockdown, res lockd
 	lockdownPostTally(context.Background(), b, *row)
 }
 
-// lockdownLiftApplyOutcome is how one applyLockdownLift call ended.
+// lockdownLiftApplyOutcome is how one applyLockdownLiftOf call ended.
 type lockdownLiftApplyOutcome int
 
 const (
@@ -461,7 +461,7 @@ const (
 	liftApplyLost
 )
 
-// lockdownLiftApply is what applyLockdownLift reports.
+// lockdownLiftApply is what applyLockdownLiftOf reports.
 type lockdownLiftApply struct {
 	Outcome lockdownLiftApplyOutcome
 	// Row is the lockdown that was read; nil for liftApplyStateFailed, liftApplyNotActive and a
@@ -473,21 +473,16 @@ type lockdownLiftApply struct {
 	ActorName string
 }
 
-// applyLockdownLift lifts the lockdown of a chat for the actor and is the one lift entry
+// applyLockdownLiftOf lifts the lockdown of a chat for the actor and is the one lift entry
 // shared by /unlockdown and the settings menu. It reads the chat's current lockdown
 // fresh (active, else one still being lifted; neither makes a Telegram call) and lifts
 // only through liftLockdownRow, which restores the stored permissions before the one
 // conditional record. The caller has already judged the actor's authority and posts
-// whatever the outcome needs said.
-func applyLockdownLift(ctx context.Context, b *gotgbot.Bot, chatID int64, actor *gotgbot.User) lockdownLiftApply {
-	return applyLockdownLiftOf(ctx, b, chatID, actor, 0, logActorOf(nil, actor))
-}
-
-// applyLockdownLiftOf is applyLockdownLift for a caller that confirmed one particular
-// lockdown (the settings menu's Lift card): when onlyID is not zero and the lockdown now
-// current for the chat is another row, nothing is lifted and the outcome is liftApplyLost
-// ("already lifted"), because the confirmation was for a lockdown that is gone. The row is
-// read once, so no lockdown can start between the comparison and the lift. by is who the log names.
+// whatever the outcome needs said; by is who the log names. When onlyID is not zero (the
+// settings menu's Lift card confirmed that lockdown) and the lockdown now current for the
+// chat is another row, nothing is lifted and the outcome is liftApplyLost ("already
+// lifted"), because the confirmation was for a lockdown that is gone. The row is read once,
+// so no lockdown can start between the comparison and the lift.
 func applyLockdownLiftOf(
 	ctx context.Context, b *gotgbot.Bot, chatID int64, actor *gotgbot.User, onlyID uint, by logActor,
 ) lockdownLiftApply {
@@ -519,7 +514,7 @@ func applyLockdownLiftOf(
 	return out
 }
 
-// lockdownLiftApplyText is the reply for one applyLockdownLift result, exactly as
+// lockdownLiftApplyText is the reply for one applyLockdownLiftOf result, exactly as
 // /unlockdown sends it. The lifter's name and a lift in progress's lifter are escaped
 // and spliced in after the translation.
 func lockdownLiftApplyText(tr *i18n.Translator, r lockdownLiftApply, actorID int64) string {

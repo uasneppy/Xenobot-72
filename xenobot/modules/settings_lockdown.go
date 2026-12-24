@@ -328,7 +328,7 @@ func settingsLockdownLiftRefusal(p *settingsPress, result lockdownLiftApply) *se
 // settingsLockdownLiftYes handles ly, the second tap. A Yes whose expiry minute has passed
 // redraws the page with settings_card_expired and lifts nothing. Otherwise the press is
 // answered first (the lift can outlast the callback, D-31) and the lift goes only through
-// applyLockdownLift, the path /unlockdown uses, which reads the lockdown fresh and records
+// applyLockdownLiftOf, the path /unlockdown uses, which reads the lockdown fresh and records
 // the lift through the conditional BeginLift, so of two Yes presses one wins. The card carries
 // the ID of the lockdown it was drawn for (r, a bad one is an invalid request before any
 // lookup) and a lockdown now current under another ID is "already lifted" with nothing lifted
