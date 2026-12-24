@@ -11,9 +11,10 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
-	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
+	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
 var logWorstLanguages = []string{"en", "es", "fr", "hi", "id", "pt", "ru", "uk"}
@@ -126,6 +127,30 @@ func logWorstPosts(t *testing.T, v logView) map[string]logPost {
 		card.Kind = kind
 		posts["staff "+string(kind)] = composeStaffActionLog(v, card, logTestAt.Unix(), false)
 		posts["undo "+string(kind)] = composeStaffUndoLog(v, card, logWorstName, logTestAt.Unix(), false)
+	}
+	posts["self kick"] = selfLogPost(v, *reporter, "kickme")
+	posts["self ban"] = selfLogPost(v, *reporter, "banme")
+	posts["lockdown bans"] = lockdownBanPost(v, by, 1_000_000, 1_000_000, 1_000_000)
+	group := lockdownGroupLabel(&models.ChatLockdown{ChatID: logWorstChat.Id, ChatTitle: lockdownCapRunes(logWorstName, lockdownTitleMaxRunes)})
+	for _, key := range []string{
+		"lockdown_auto_cant_lock_rights", "lockdown_auto_cant_lock_basic", "lockdown_auto_cant_lock_refused",
+	} {
+		for _, kind := range models.LockdownTriggerKinds() {
+			trig := raidTrigger{Kind: kind, Count: 1_000_000, Window: 1_000_000, Percent: 100}
+			posts["raid "+key+" "+kind] = raidWarnLogPost(v, raidCannotLockText(v.Tr, key, group, trig))
+		}
+	}
+	posts["outage"] = aispamOutageLogPost(v, "⏸", "log_t_ai_paused", "aispam_outage_log")
+	posts["outage over"] = aispamOutageLogPost(v, "▶️", "log_t_ai_back", "aispam_outage_back")
+	features := make([]string, 0, len(botRightFeatures))
+	for _, feature := range botRightFeatures {
+		features = append(features, settingsText(v.Tr, feature.NameKey))
+	}
+	for _, key := range []string{
+		"bot_alarm_lost_admin", "bot_alarm_lost_delete", "bot_alarm_lost_restrict", "bot_alarm_lost_both",
+		"bot_alarm_back_delete", "bot_alarm_back_restrict", "bot_alarm_back_both", "bot_alarm_captcha", "bot_alarm_aispam",
+	} {
+		posts[key] = botAlarmLogPost(v, settingsText(v.Tr, key, i18n.TranslationParams{"features": strings.Join(features, ", ")}))
 	}
 	counts := map[string]int{}
 	for _, kind := range logEventKinds {

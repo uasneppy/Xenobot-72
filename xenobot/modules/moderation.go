@@ -327,17 +327,21 @@ func (cmd *moderationCommand) record(c *moderationCtx, t *target) {
 // logSelf posts a member who left or banned themselves with a command.
 func (cmd *moderationCommand) logSelf(c *moderationCtx) {
 	user, command := *c.User, cmd.logAction
+	logAction(c.Bot, c.Chat, logchannels.CategoryUser, func(v logView) logPost {
+		return selfLogPost(v, user, command)
+	})
+}
+
+func selfLogPost(v logView, user gotgbot.User, command string) logPost {
 	icon, tag := "👢", "KICK"
 	if command == "banme" {
 		icon, tag = "🚷", "BAN"
 	}
-	logAction(c.Bot, c.Chat, logchannels.CategoryUser, func(v logView) logPost {
-		return logPost{
-			Icon: icon, Tag: tag, Body: html.EscapeString(logWord(v.Tr, "log_w_self", nil)),
-			Lines: []logLine{{"log_l_who", logUser(&user)}, {"log_l_command", "<code>/" + command + "</code>"}},
-			IDs:   []int64{user.Id},
-		}
-	})
+	return logPost{
+		Icon: icon, Tag: tag, Body: html.EscapeString(logWord(v.Tr, "log_w_self", nil)),
+		Lines: []logLine{{"log_l_who", logUser(&user)}, {"log_l_command", "<code>/" + command + "</code>"}},
+		IDs:   []int64{user.Id},
+	}
 }
 
 // buildModerationCtx creates the common decomposed context from a gotgbot update.

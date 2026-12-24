@@ -174,9 +174,13 @@ func aispamOutagePost(ctx context.Context, task aispamTask, icon, tag, key strin
 	ctx, cancel := context.WithTimeout(ctx, modLogPostTimeout)
 	defer cancel()
 	view := logViewOf(ctx, task.chatID)
-	post := logPost{Icon: icon, Tag: tag, Body: settingsText(view.Tr, key)}
-	modLogSend(ctx, task.bot, task.chatID, 0, channelID, post.html(view, &task.chat, logNow()), nil)
+	text := aispamOutageLogPost(view, icon, tag, key).html(view, &task.chat, logNow())
+	modLogSend(ctx, task.bot, task.chatID, 0, channelID, text, nil)
 	return true
+}
+
+func aispamOutageLogPost(v logView, icon, tag, key string) logPost {
+	return logPost{Icon: icon, Tag: tag, Body: settingsText(v.Tr, key)}
 }
 
 // aispamOutageOpen opens the outage under key and reports whether this call did; a running one is kept

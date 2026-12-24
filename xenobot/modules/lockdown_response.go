@@ -650,6 +650,20 @@ func lockdownBanRunEditCard(
 	return lockdownClassify(ctx, err), err
 }
 
+func lockdownBanPost(v logView, who logActor, banned, skipped, failed int64) logPost {
+	return logPost{
+		Icon: "🚷",
+		Tag:  "log_t_lockdown_ban",
+		Lines: []logLine{
+			{Key: "log_l_who", Value: who.html(v)},
+			{Key: "log_l_banned", Value: strconv.FormatInt(banned, 10)},
+			{Key: "log_l_skipped", Value: strconv.FormatInt(skipped, 10)},
+			{Key: "log_l_failed", Value: strconv.FormatInt(failed, 10)},
+		},
+		IDs: []int64{who.id()},
+	}
+}
+
 // lockdownBanLogPost posts the one record of a ban run in the locked group's log channel,
 // admin category: the admin who pressed Ban and how many accounts were banned, skipped
 // and failed, in the locked group's language. It posts nothing for a run that handled no
@@ -677,17 +691,7 @@ func lockdownBanLogPost(
 	}
 	view := logViewOf(ctx, chat.Id)
 	who := logActorOf(nil, &gotgbot.User{Id: run.StartedBy, FirstName: run.StartedByName})
-	text := logPost{
-		Icon: "🚷",
-		Tag:  "log_t_lockdown_ban",
-		Lines: []logLine{
-			{Key: "log_l_who", Value: who.html(view)},
-			{Key: "log_l_banned", Value: strconv.FormatInt(banned, 10)},
-			{Key: "log_l_skipped", Value: strconv.FormatInt(skipped, 10)},
-			{Key: "log_l_failed", Value: strconv.FormatInt(failed, 10)},
-		},
-		IDs: []int64{who.id()},
-	}.html(view, chat, logNow())
+	text := lockdownBanPost(view, who, banned, skipped, failed).html(view, chat, logNow())
 	err := lockdownPaced(ctx, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
 		defer cancel()

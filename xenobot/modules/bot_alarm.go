@@ -106,6 +106,10 @@ func postBotAlarmOnce(b *gotgbot.Bot, chat *gotgbot.Chat, kind, key string, para
 	return false
 }
 
+func botAlarmLogPost(v logView, sentence string) logPost {
+	return logPost{Icon: "🤖", Tag: "log_t_bot_alarm", Body: sentence}
+}
+
 func sendBotAlarm(b *gotgbot.Bot, chatID int64, targets []botAlarmTarget, key string, params botAlarmParams) bool {
 	for _, to := range targets {
 		var values i18n.TranslationParams
@@ -115,7 +119,7 @@ func sendBotAlarm(b *gotgbot.Bot, chatID int64, targets []botAlarmTarget, key st
 		text := to.Header + settingsText(to.Tr, key, values)
 		if to.LogChat != nil {
 			view := logView{Tr: to.Tr, Loc: chatClockOf(chatID)}
-			text = logPost{Icon: "🤖", Tag: "log_t_bot_alarm", Body: text}.html(view, to.LogChat, logNow())
+			text = botAlarmLogPost(view, text).html(view, to.LogChat, logNow())
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), raidPostTimeout)
 		_, err := b.SendMessageWithContext(ctx, to.ChatID, text, &gotgbot.SendMessageOpts{
