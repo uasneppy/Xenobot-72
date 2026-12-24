@@ -59,8 +59,8 @@ func logChannelKeys(mr *miniredis.Miniredis, chatID int64) []string {
 	return keys
 }
 
-// TestLoadLogChannelContext proves the page's reader: a chat with no linked channel is (nil, nil)
-// and creates and caches nothing, a linked chat reads back through the commands' own key, a
+// TestLoadLogChannelContext proves the page's reader: a chat with no linked channel is (nil, nil),
+// creates no row and is remembered in the cache, a linked chat reads back through the commands' own key, a
 // write is seen at once by both readers and a read error is returned, not hidden.
 func TestLoadLogChannelContext(t *testing.T) {
 	if db.DB == nil {
@@ -88,9 +88,9 @@ func TestLoadLogChannelContext(t *testing.T) {
 		return n
 	}
 
-	t.Run("no row is nil with no error and creates and caches nothing", func(t *testing.T) {
+	t.Run("no row is nil with no error, creates no database row and is cached", func(t *testing.T) {
 		mr := useMiniredisCache(t)
-		chatID, _ := fresh(t)
+		chatID, channelID := fresh(t)
 
 		got, err := LoadContext(ctx, chatID)
 		if err != nil || got != nil {
@@ -99,14 +99,21 @@ func TestLoadLogChannelContext(t *testing.T) {
 		if n := countRows(t, chatID); n != 0 {
 			t.Fatalf("log_channels rows after the read = %d, want none", n)
 		}
-		if keys := logChannelKeys(mr, chatID); len(keys) != 0 {
-			t.Fatalf("cache keys after the read = %v, want none", keys)
+		if keys := logChannelKeys(mr, chatID); len(keys) != 1 {
+			t.Fatalf("cache keys after the read = %v, want the one that remembers there is no row", keys)
 		}
 		if Get(chatID) != nil {
 			t.Fatal("Get() after the read found a channel for a chat with none")
 		}
-		if keys := logChannelKeys(mr, chatID); len(keys) != 0 {
-			t.Fatalf("cache keys after Get() = %v, want none: the commands' loader caches nothing for a miss either", keys)
+		// A read served from that entry must still be "no channel".
+		if got, err := LoadContext(ctx, chatID); err != nil || got != nil {
+			t.Fatalf("second LoadContext() = %+v, %v; want nil, nil", got, err)
+		}
+		if err := Set(chatID, "load-log-channel", channelID); err != nil {
+			t.Fatalf("Set() error = %v", err)
+		}
+		if got := Get(chatID); got == nil || got.LogChannelID != channelID {
+			t.Fatalf("Get() after Set = %+v, want the new link at once", got)
 		}
 	})
 
@@ -121,7 +128,7 @@ func TestLoadLogChannelContext(t *testing.T) {
 		if err != nil || got == nil {
 			t.Fatalf("LoadContext() = %+v, %v; want the row", got, err)
 		}
-		if got.LogChannelID != channelID || !got.CatSettings || !got.CatAdmin || !got.CatOther {
+		if got.LogChannelID != channelID || !got.CatSettings || !got.CatAdmin || !got.CatOther || !got.CatChat || !got.CatNames || got.CatMessages {
 			t.Fatalf("LoadContext() = %+v, want the channel with every category on", got)
 		}
 		if keys := logChannelKeys(mr, chatID); len(keys) != 1 {

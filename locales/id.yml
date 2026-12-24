@@ -2574,20 +2574,28 @@ federations_help_msg: |
   *Anyone:*
   × /fedinfo /fedadmins /chatfed /myfeds
 logchannels_help_msg: |
-  Send admin actions to a dedicated log channel.
+  Semua yang terjadi di grup, dicatat di kanal milik Anda sendiri.
 
-  1. Add the bot to a channel as admin.
-  2. In that channel, send /setlog.
-  3. Forward that message to the group.
+  1. Tambahkan bot ke kanal sebagai admin.
+  2. Di kanal itu, kirim /setlog.
+  3. Teruskan pesan itu ke grup.
 
-  *Admin commands:*
-  × /unsetlog: Remove the log channel.
-  × /logchannel: Show the current log channel.
-  × /logcategories: List categories.
-  × /log <category>: Enable a category.
-  × /nolog <category>: Disable a category.
+  *Perintah admin:*
+  × /unsetlog: Lepas kanal log.
+  × /logchannel: Tampilkan kanal log saat ini.
+  × /logcategories: Daftar kategori.
+  × /log <category>: Aktifkan kategori.
+  × /nolog <category>: Nonaktifkan kategori.
 
-  Categories: settings, admin, user, automated, reports.
+  Kategori:
+  × settings: setiap perubahan pengaturan
+  × admin: yang admin lakukan pada anggota dan lewat perintah
+  × user: anggota: masuk, keluar, permintaan gabung, captcha, /kickme
+  × automated: yang dilakukan aturan dan AI
+  × reports: laporan dan hasilnya
+  × chat: grup itu sendiri: judul, foto, sematan, topik, obrolan video, boost, timer, hak saya
+  × names: nama dan username baru anggota
+  × messages: pesan yang diedit (teks lama dan baru) dan teks pesan yang dihapus kunci; nonaktif sampai Anda aktifkan, teks disimpan 48 jam
 feds_pm_only: "This command can only be used in private chat with me."
 feds_group_only: "This command can only be used in groups."
 feds_need_name: "Give your federation a name."
@@ -2673,7 +2681,7 @@ logs_set_ok: "Log channel set. Admin actions from this chat will be sent there."
 logs_unset_ok: "Log channel removed."
 logs_not_set: "No log channel is set for this chat."
 logs_current: "Log channel: <code>{id}</code>"
-logs_categories: "Categories: settings, admin, user, automated, reports."
+logs_categories: "<b>Kategori</b>\n• <code>settings</code> — setiap perubahan pengaturan\n• <code>admin</code> — yang admin lakukan pada anggota dan lewat perintah\n• <code>user</code> — anggota: masuk, keluar, permintaan gabung, captcha, /kickme\n• <code>automated</code> — yang dilakukan aturan dan AI\n• <code>reports</code> — laporan dan hasilnya\n• <code>chat</code> — grup itu sendiri: judul, foto, sematan, topik, obrolan video, boost, timer, hak saya\n• <code>names</code> — nama dan username baru anggota\n• <code>messages</code> — pesan yang diedit (teks lama dan baru) dan teks pesan yang dihapus kunci; nonaktif sampai Anda aktifkan, teks disimpan 48 jam"
 logs_enabled: "Enabled logging for: {cats}"
 logs_disabled: "Disabled logging for: {cats}"
 logs_unknown_category: "Unknown category. See /logcategories."
@@ -3784,11 +3792,15 @@ settings_lang_current: "Bahasa grup: <b>{lang}</b>"
 settings_lang_hint: "Saya menjawab di grup ini dalam bahasa yang Anda pilih. Bahasa Anda sendiri diatur dengan /lang di chat pribadi dengan saya."
 settings_log_status: "Kanal log: <b>{state}</b>"
 settings_log_hint: "Kanal ditautkan dengan /setlog dan dilepas dengan /unsetlog. Di sini Anda memilih apa yang saya kirim ke sana."
+settings_log_texts_note: "Jika Teks pesan aktif, saya menyimpan tulisan anggota selama 48 jam. Saat pesan diedit atau dihapus kunci, teksnya masuk ke kanal log."
 settings_log_cat_settings: "Pengaturan"
 settings_log_cat_admin: "Tindakan admin"
-settings_log_cat_user: "Tindakan pengguna"
+settings_log_cat_user: "Anggota"
 settings_log_cat_automated: "Aksi otomatis"
 settings_log_cat_reports: "Laporan"
+settings_log_cat_chat: "Grup"
+settings_log_cat_names: "Nama"
+settings_log_cat_messages: "Teks pesan"
 settings_anon_hint: "Hanya pemilik grup yang bisa mengubahnya, dan saya harus menjadi admin di grup."
 settings_btn_anon_toggle: "Mode AnonAdmin: {state}"
 settings_locks_intro: "Saya menghapus jenis pesan yang dikunci dari anggota yang bukan admin atau yang disetujui. Mengunci bot mencegah non-admin menambahkan bot."

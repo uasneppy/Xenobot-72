@@ -2548,20 +2548,28 @@ federations_help_msg: |
   *Anyone:*
   × /fedinfo /fedadmins /chatfed /myfeds
 logchannels_help_msg: |
-  Send admin actions to a dedicated log channel.
+  Tudo o que acontece no grupo, registrado em um canal seu.
 
-  1. Add the bot to a channel as admin.
-  2. In that channel, send /setlog.
-  3. Forward that message to the group.
+  1. Adicione o bot a um canal como admin.
+  2. Nesse canal, envie /setlog.
+  3. Encaminhe essa mensagem para o grupo.
 
-  *Admin commands:*
-  × /unsetlog: Remove the log channel.
-  × /logchannel: Show the current log channel.
-  × /logcategories: List categories.
-  × /log <category>: Enable a category.
-  × /nolog <category>: Disable a category.
+  *Comandos de admin:*
+  × /unsetlog: Remove o canal de logs.
+  × /logchannel: Mostra o canal de logs atual.
+  × /logcategories: Lista as categorias.
+  × /log <category>: Ativa uma categoria.
+  × /nolog <category>: Desativa uma categoria.
 
-  Categories: settings, admin, user, automated, reports.
+  Categorias:
+  × settings: cada mudança de ajuste
+  × admin: o que os admins fazem com os membros e com comandos
+  × user: membros: entradas, saídas, pedidos, captcha, /kickme
+  × automated: o que as regras e a IA fizeram
+  × reports: denúncias e o que deu nelas
+  × chat: o próprio grupo: título, foto, fixadas, tópicos, chamadas de vídeo, impulsos, temporizador, meus direitos
+  × names: novos nomes e usuários dos membros
+  × messages: mensagens editadas (texto antigo e novo) e o texto das que os bloqueios apagam; desativado até você ativar, guarda os textos por 48 horas
 feds_pm_only: "This command can only be used in private chat with me."
 feds_group_only: "This command can only be used in groups."
 feds_need_name: "Give your federation a name."
@@ -2647,7 +2655,7 @@ logs_set_ok: "Log channel set. Admin actions from this chat will be sent there."
 logs_unset_ok: "Log channel removed."
 logs_not_set: "No log channel is set for this chat."
 logs_current: "Log channel: <code>{id}</code>"
-logs_categories: "Categories: settings, admin, user, automated, reports."
+logs_categories: "<b>Categorias</b>\n• <code>settings</code> — cada mudança de ajuste\n• <code>admin</code> — o que os admins fazem com os membros e com comandos\n• <code>user</code> — membros: entradas, saídas, pedidos, captcha, /kickme\n• <code>automated</code> — o que as regras e a IA fizeram\n• <code>reports</code> — denúncias e o que deu nelas\n• <code>chat</code> — o próprio grupo: título, foto, fixadas, tópicos, chamadas de vídeo, impulsos, temporizador, meus direitos\n• <code>names</code> — novos nomes e usuários dos membros\n• <code>messages</code> — mensagens editadas (texto antigo e novo) e o texto das que os bloqueios apagam; desativado até você ativar, guarda os textos por 48 horas"
 logs_enabled: "Enabled logging for: {cats}"
 logs_disabled: "Disabled logging for: {cats}"
 logs_unknown_category: "Unknown category. See /logcategories."
@@ -3759,11 +3767,15 @@ settings_lang_current: "Idioma do grupo: <b>{lang}</b>"
 settings_lang_hint: "Respondo neste grupo no idioma que você escolher. Seu próprio idioma é definido com /lang em um chat privado comigo."
 settings_log_status: "Canal de logs: <b>{state}</b>"
 settings_log_hint: "Um canal é vinculado com /setlog e removido com /unsetlog. Aqui você escolhe o que envio a ele."
+settings_log_texts_note: "Com Textos ativado, guardo por 48 horas o que os membros escrevem. Quando uma mensagem é editada ou um bloqueio a apaga, o texto vai para o canal de logs."
 settings_log_cat_settings: "Ajustes"
 settings_log_cat_admin: "Ações de admin"
-settings_log_cat_user: "Ações de usuário"
+settings_log_cat_user: "Membros"
 settings_log_cat_automated: "Ações automáticas"
 settings_log_cat_reports: "Denúncias"
+settings_log_cat_chat: "Grupo"
+settings_log_cat_names: "Nomes"
+settings_log_cat_messages: "Textos"
 settings_anon_hint: "Só o dono do grupo pode alterar isto, e eu preciso ser admin no grupo."
 settings_btn_anon_toggle: "Modo AnonAdmin: {state}"
 settings_locks_intro: "Apago as mensagens de um tipo bloqueado enviadas por membros que não são admins nem aprovados. Bloquear bots impede que não admins adicionem bots."

@@ -23,6 +23,7 @@ func TestImportNeverTakesTheLogChannel(t *testing.T) {
 	payload := map[string]any{"settings": map[string]any{
 		"chat_id": 1, "log_channel_id": -1009999999999,
 		"cat_settings": false, "cat_admin": true, "cat_user": false, "cat_reports": true,
+		"cat_chat": false, "cat_messages": true,
 	}}
 
 	t.Run("no log channel in the target", func(t *testing.T) {
@@ -46,7 +47,8 @@ func TestImportNeverTakesTheLogChannel(t *testing.T) {
 		require.NoError(t, chats.EnsureChatInDb(chatID, "import_log_own"))
 		t.Cleanup(func() { cleanupBackupChat(t, chatID) })
 		require.NoError(t, db.DB.Create(&models.LogChannel{ChatID: chatID, LogChannelID: own, CatSettings: true,
-			CatAdmin: false, CatUser: true, CatReports: false, CatAutomated: true, CatOther: true}).Error)
+			CatAdmin: false, CatUser: true, CatReports: false, CatAutomated: true, CatOther: true,
+			CatChat: true, CatNames: true, CatMessages: false}).Error)
 
 		bkp := NewBackupFormat(chatID, "x", 1, []string{BackupModuleLogChannels})
 		bkp.Data[BackupModuleLogChannels] = payload
@@ -60,6 +62,9 @@ func TestImportNeverTakesTheLogChannel(t *testing.T) {
 		assert.True(t, row.CatAdmin)
 		assert.False(t, row.CatUser)
 		assert.True(t, row.CatReports)
+		assert.False(t, row.CatChat)
+		assert.True(t, row.CatNames, "a column the file leaves out is left alone")
+		assert.True(t, row.CatMessages)
 	})
 }
 
