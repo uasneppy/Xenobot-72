@@ -101,7 +101,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   and unbanning goes back to banned, so a restart resumes every ban, decline and unban and the live check at the lift
   keeps a repeated unban safe.
 - `StopRaidPosts` is a drain registered after DB-close too, through `RegisterRaidPostsDrain` (`raidPostStopWait`, 2 s,
-  plus grace). It waits for the public notice and the cannot-lock warning of an automatic lockdown that are in flight
+  plus grace). It waits for the public notice and the cannot-lock warning of an automatic lockdown, and the log channel
+  posts, that are in flight
   (`raidPosts`, a counter and not a `sync.WaitGroup`, because the drain gives up after its wait while a new post can still
   start). A post is best effort: the lockdown it announces is already in place and its alert is driven by the database,
   so a post still running when the 2 s are up is cut off with the process and only that notice is lost. Since Phase 25
@@ -310,16 +311,19 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Log of the group (`log_group.go`, `log_boosts.go`, `log_bot_rights.go`, category `chat`): `logGroupRows` is the table of
   service messages; `logGroupLeftOut` says why a service field of `gotgbot.Message` is not logged, and
   `TestLogGroupCoversMessageFields` fails on a field nobody classified. This bot's own service messages and the linked
-  channel's pins post nothing. Owner and `BoostAdded` rows post only while the bot is no administrator (`chat_member` and
-  `chat_boost` say it otherwise). Boosts need `chat_boost` and `removed_chat_boost` in `AllowedUpdates` (gotgbot has no
+  channel's pins post nothing. The owner-left and `BoostAdded` rows post only while the bot is no administrator
+  (`chat_member` and `chat_boost` say it otherwise); a new owner is told by both an update and a service message, and
+  `logOwnerOnce` posts whichever comes first. Boosts need `chat_boost` and `removed_chat_boost` in `AllowedUpdates` (gotgbot has no
   handler type for them: `logBoostHandler`). The list is stored by Telegram for the bot as a whole, so during a rolling
   deploy an older replica that sets the webhook or polls afterwards removes the two until a newer one does so again.
 - Names and message texts (`log_names.go`, `log_texts.go`, categories `names`, on by default, and `messages`, off): one
   group `-11` message handler does both, so a group with both off costs one cached `log_channel` read per message and no
   Redis write. Redis only, written in the handler (so a `/forgetme` or a leave that follows deletes it):
   `xenobot:log:name:{<chat>}:<user>` (60 days, an older message never changes it) and `xenobot:log:text:{<chat>}:<user>`
-  (newest 100, 1,000 runes, 48 h from sending, older ones dropped at the next write; commands the bot handles are not kept). `logForgetMember` deletes both from `/forgetme`
-  and `chatForgetMemberAt`; an old text is shown only if `chatIsForgotten` says the member was not forgotten. A change is
+  (newest 100 a member, 1,000 runes, 48 h from sending, older ones dropped at the next write; the key expires 48 h after
+  the last write, so one can stay stored for up to 96 h, unshown; commands the bot handles are not kept).
+  `logForgetMember` deletes both from `/forgetme` and `chatForgetMemberAt` (not on `/aiforget`, and turning a category off
+  only lets its keys expire); an old text is shown only if `chatIsForgotten` says the member was not forgotten. A change is
   decided by one Lua script, so replicas post it once. `logKeepsTexts` says whether a post may quote message text.
 - gotgbot stops a group at the first matching handler. Watchers return `ext.ContinueGroups`; commands return
   `ext.EndGroups`. A group-0 watcher returning `nil` silently kills every later group-0 handler.
@@ -1271,6 +1275,31 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `eventmsg_pm_details_none` in the opener's language (`msg.Reply` inside the handler), which names no group, event or person,
   so nobody can learn whether a token exists or whose it is. The punished person may open it again until the record expires.
   No line logs the token, the copy or a name (`TestPMCopyDetailsDeepLink`; through the dispatcher, `TestPMCopiesEndToEnd`'s `not started`).
+
+## Log channel posts
+
+- One layout (`logPost`, `log_post.go`): head, body, `• label: value` lines, group, date in the group's zone, link,
+  evidence as code, last line `#id` tags and tags. Over 4096 units the evidence is cut and lines go from the end. Keys:
+  labels `log_l_`, tags `log_t_`, words `log_w_`, summary words `log_n_`; punishment tags are Latin in every language. A
+  tag holds only letters, digits and `_` (`TestLogLocaleKeys`). People go through `log_people.go`.
+- `logAction` (an admin's act) is never capped. `logEvent` (by itself or by a member) posts 10 a group a minute
+  (`xenobot:mod:log:{<chat>}:e:<minute>`, in process without Redis) and counts the rest by kind (`logEventKinds`) into one
+  summary; a 65th post in flight is counted the same way. `recordModeration`, staff and lockdown posts keep their own
+  limits and pacers. A short 429 is waited out once (30 s at most). Posts are counted in `raidPosts`, so `StopRaidPosts`
+  drains them: no new drain, and no post delays or fails what it reports.
+- Never in a post: the Staff Group's title or ID in a linked group's channel; an anonymous admin's account
+  (`logActorOf`, `logShownActor`); the log channel's or the archive's ID; the contents of notes, filters, greetings,
+  rules, event messages, lore or member notes. Process log lines carry IDs and an
+  error class only.
+- Settings changes: a page's snapshot function is in `settingsAudits` (before and after are compared) or the page is in
+  `settingsAuditNever` with the reason (`TestSettingsAuditCoversEveryPage`). A command wraps its write with
+  `commandAudit`, or `commandSetting`/`commandEntry` where no page shows the value. A change of Access is announced
+  nowhere (D-11).
+- AI decisions, lockdown lifts, federation, lock and requirement posts (`log_rules_posts.go`) are made where the thing
+  is known to have happened: a lift posts once inside `liftLockdownRow`, whichever door; a federation post never names
+  the federation admin; a lock quotes a removed message only while `logKeepsTexts`.
+- Watchers are group `-11` (Handlers). A join post's channel, message and text stay under
+  `xenobot:log:joinpost:{<chat>}:<user>` for 2 h, so the captcha's result can be written into it; a new join drops it.
 
 ## Callbacks
 
@@ -2419,15 +2448,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `Validate` exactly `0` or `1` (`settingsEditSwitchValue`) and right `settingsRightAdmin`, as `/log` and `/nolog` ask for
   `RequireUserAdmin` and nothing more (no bot check). A press goes through `settingsToggleSet` and writes exactly its own
   category through `applyLogCategory`, the function the commands call, so the other seven categories are untouched. After a
-  stored change the page answers and redraws first and only then posts the same `#SETTINGS` audit entry the commands post,
-  `actionlog.Settings(bot, group, presser, key+" "+name)` with the apply function's `logs_enabled` or `logs_disabled` key and the
-  repository name (`settingsLogControl`; the commands inline the call, there is no shared poster). `actionlog.Destination` gates
-  it exactly as for the commands, so a change that turns the settings category off posts nothing, and a press of the stored value
-  (only a stale screen sends one, because a cell always targets the opposite of what it shows) writes the same row again and posts
-  again, as `/log admin` on an already-on category does. A stored change always leaves its entry: when the read-back and the
-  helper's second read both fail, so the page cannot be drawn (the helper has already answered with the cannot-open edit), the
-  entry is posted all the same (`TestSettingsLogChannelAuditSurvivesFailedReadBack`, `settings_logchannel_audit_test.go`: a
-  short database fault right after the write). The page reads through `logchannels.LoadContext` (the `settingsLogRead`
+  stored change the page redraws first and then posts the settings entry `/log` and `/nolog` post (`logSettingsPost`) to
+  the channel resolved before the write, so turning `settings` off is still told. A stored change always leaves its entry,
+  also when the page could not be redrawn (`TestSettingsLogChannelAuditSurvivesFailedReadBack`). The page reads through `logchannels.LoadContext` (the `settingsLogRead`
   seam: the `log_channel:<chat>` key the commands read, its error returned, a chat with no channel read as `nil`, no database row created)
   and a failed read is the cannot-open edit and the unknown mark on Main. Privacy (D-07): the page is read by every member of
   a group menu while the log channel is private to the administrators, so the renderer (`renderSettingsLogChannel`, pure) receives
@@ -3119,7 +3142,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   block, the toggle and its bytes, a press that writes its own option and no other and a second press with what the send path's cached
   `eventMessagesLookup` reads at once, a failed write, the `[2 2 1 1 2]` rows), `TestSettingsDriftMessagesPMOptions` (an option stored through
   the repository is drawn by the hub; with the option off a blocked copy of `/ban` does nothing for it, and after the hub's drawn toggle is
-  pressed the next `/ban`'s blocked copy adds the Details button or posts the `#PM_COPY` line) and `TestSettingsAuthorityMessagesPMOptions` (an administrator without
+  pressed the next `/ban`'s blocked copy adds the Details button or posts the PM copy line) and `TestSettingsAuthorityMessagesPMOptions` (an administrator without
   `can_change_info` sees the hub and the toggle but the press is the `settings_no_change_info` alert with nothing written, an administrator the
   owner gate refuses, forged fields and a group menu's `ho` refused in step 1 with no member lookup) stand in for a parity test
   (`settings_messages_pm_options_test.go`; the drift test's member refuses the private send with a 403 through `messagesE2EClient.refuse`).
@@ -3618,7 +3641,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   the engine. When the bot cannot lock a group (`lockdownStartNotSupergroup`,
   `lockdownStartBotCannotRestrict` or a definitively refused lock, `lockdownStartLockFailed`) nothing is started and
   `raidWarnCannotLock` warns the group's Staff Group (`staff.GetLinkOfGroupFresh`, the Staff Group's language) and its
-  log channel (`actionlog.Destination` under the admin category, the group's language, starting with the usual header),
+  log channel (`logChannelOf` under the admin category, the group's language, a `logPost`),
   each only when it exists. The destinations are resolved before the gate is touched: with neither, the group itself is
   warned with its admins mentioned as in a report (`raidWarnAdminIDs` asks Telegram while the admin cache is empty because the bot is no admin), and with neither known because the link read failed, nobody. One `SET NX EX 86400` on
   `xenobot:raid:{<chat>}:warn` then gates every copy, so a group is warned at most once a day across replicas, and a
@@ -4740,10 +4763,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   one Warn line with IDs and an error class.
 - Manual record sites: a site fills the actor with `byAdmin` (an anonymous admin gets no account) and defers
   `recordModeration` until after its reply or edit. A moderation command sets `moderationCommand.recordAs` and its `execute` sets
-  `target.applied` once Telegram confirmed (the record posts nothing: `actionlog.Admin` already does). `applyWarn` builds the
+  `target.applied` once Telegram confirmed (the record posts to the log channel). `applyWarn` builds the
   `warnlimit` row whenever the limit action took effect and every caller of it defers `res.recordLimit` before recording the warn
   itself. A message Telegram says is already gone (`helpers.DeleteMessageReporting`) is not recorded. `/kickme`, `/banme`,
-  `/unbanall` and `/resetallwarns` are not recorded.
+  `/unbanall` and `/resetallwarns` are not recorded (they have log posts of their own; `/kickme` and `/banme` post under
+  `user`).
 - Automatic record sites: one row per decision, after the site's own notice. A rule's row is the punishment or the stored
   warn. The blacklist, the forward blocklist and the AI filter also write one `delete` row when the message was confirmed
   deleted (`helpers.DeleteMessageReporting`) and neither took effect (delete-only or inert action, no restrict right,
@@ -5917,7 +5941,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `memberReqNoticeDefault`, `memberReqNoticeNote` (through `memberReqNoticeAppended`), `memberReqNoticeNoteReserve` (the Member
   requirements family's `ReservedText`) and `aispamNoticeDefaultReply`, so their markers are gone, and since plan 24-06 the AI spam
   site calls `aispamEventReason`, whose marker is gone too. The page's event names are also the
-  names the `#PM_COPY` log line gives the six events (`eventPMEventName`). The requirement site (plan 24-05, EVT-09, D-15 to D-20) is
+  names the PM copy log post gives the six events (`eventPMEventName`). The requirement site (plan 24-05, EVT-09, D-15 to D-20) is
   `memberReqPostEventNotice(ctx, b, c, tr, user, hold, warn) (int64, error)` in `memberreq_notice.go`, called only by
   `memberReqAnnounce` after the punishment took effect, through `postEventSent`. Its site is the case's chat, the group's
   translator, no actor ("an admin"), no reply and no topic (a new message: the member's message may be deleted), `bot:punish_auto`,
@@ -6039,8 +6063,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `eventEngineRootStops` names, per root, the functions the walk does not enter because what lies behind them is a different,
   sanctioned event: today only `SendCaptcha`'s `handleCaptchaTimeout` (the challenge schedules the attempt's timeout, whose failure
   posts the captcha event, not the challenge). Its limit: a call through a function value held in a variable or field, an interface or
-  another type's method is not followed; a log post through `xenobot/utils/actionlog` cannot reach the engine at all, because that
-  package cannot import `xenobot/modules`. `TestEventEngineCallersGuardFails` proves on a synthetic file set that a root reaching
+  another type's method is not followed; `TestEventEngineCallersGuardFails` proves on a synthetic file set that a root reaching
   `postEvent` through a helper, a function literal, an adapter or its own receiver's method is reported. A later phase that gives a
   send site a custom message adds its caller there with a reason, never from an alert, reminder, raid-scale, staff or captcha
   challenge path.
@@ -6056,7 +6079,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   names the count, the limit and the action, and `eventmsg_pm_mreqmute` tells the member to tap "I fixed it" under the
   group's notice and carries no button, D-35). The five lockdown events of Phase 25 (`lockdown`, `lockjoin`, `lockflood`,
   `lockai`, `locklift`) have no spec and never will (D-04, D-35, PMSG-05): `offerReplyPM` returns at once for them, so no
-  private copy, Details button or `#PM_COPY` line is ever sent for a lockdown message, whatever pm row a group stored
+  private copy, Details button or PM copy line is ever sent for a lockdown message, whatever pm row a group stored
   (`TestEventPMSpecs` holds the five keys spec-less, `TestLockdownEventsSendNoPrivateCopy` the behaviour). `/dban`, `/dkick` and `/dmute` use their parent event's copy, the silent
   variants never reach `replyEvent` and send none, and the channel `/ban` and `/unban` are not events. `replyEvent` reads the
   messages once (through `postEvent`), runs the unchanged group step (`postEventGroup`, pinned by `TestLegacyModerationRequests`) and then
@@ -6129,14 +6152,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   the group's log option is on, the group's translator (`eventPMOffer.Tr`) on the offer, and a job whose final outcome is not
   delivered calls `pmCopyPostLog(ctx, o, outcome)` right after the Details step when `Options.PMLog` holds; the two options are
   independent, and a shed or capped copy never gets there (D-18). It resolves the group's log channel through
-  `actionlog.Destination(chat, logchannels.CategoryAdmin)` (no channel, or the admin category off, posts nothing; that read is
+  `logChannelOf(ctx, chat, logchannels.CategoryAdmin)` (no channel, or the admin category off, posts nothing; that read is
   the job's only database read, so once the database is closed at shutdown it fails quietly and nothing is posted) and sends one
-  HTML message, link previews off, no reply parameters, through `pmCopyPaced`: the destination's header, then `#PM_COPY` on its
-  own line (never translated, like `#LOCKDOWN_BAN`), then `eventmsg_pm_log` in the group's language with `{user}` the member's
-  mention and ID in a code tag (the ID as the mention's text when no name is known), `{event}` the event's name from the
-  Messages page (`eventPMEventName`, the event key escaped for an event no family lists) and `{why}` the reason class,
+  `logPost` through `pmCopyPaced`: tag `log_t_pm_copy`, the member, the event's name from the Messages page
+  (`eventPMEventName`, the event key escaped for an event no family lists) and the reason class,
   `eventmsg_pm_why_blocked` for blocked and `eventmsg_pm_why_failed` for refused, busy and unknown. `pmCopyLogText` is the pure
-  line without the header. It carries no stored or typed text, caption, button, file ID, reason or Details token and names no
+  body. It carries no stored or typed text, caption, button, file ID, reason or Details token and names no
   Staff Group or other group (D-30, D-31); it is best effort, and a failed post is one Warn line with the chat ID and the
   Telegram code that changes nothing else. `TestPMCopiesEndToEnd` (`pm_copies_e2e_test.go`, the whole phase through the real dispatcher,
   plan 22-09), `TestEventPMEndToEnd`, `TestEventPMSpecs`, `TestEventPMDefaultTexts` and `TestEventPMComposition`
@@ -6697,8 +6718,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   step and a restart share one path (`/lockdown` only wakes the worker). A manual lockdown of a group with
   no destination still gets stamped, so a Staff Group linked or a log channel set later never receives an old alert. The alert goes to the linked
   Staff Group (always) and to the group's log channel only when its `admin` category is on (`lockdownAlertDestinations`,
-  through `actionlog.Destination`, which also gives the usual group header the log copy starts with and stores in its
-  `body`); the log copy is in the locked group's language. The locked group itself gets a copy (`dest` `group`) only for a lockdown a trigger
+  read with `logChannelOf`; the log copy starts with a `logPost` head, kept in its stored `body`); the log copy is in the locked group's language. The locked group itself gets a copy (`dest` `group`) only for a lockdown a trigger
   started and only with neither of the two: `lockdownRenderGroupCopy` mentions the admins as a report does, gives the trigger
   and the counts, never an account or an invite link, has Lift and Ban with their live checks, and is not sent once another
   destination exists (`lockdownCopyMisplaced`). Deploy caveat: a replica of an earlier build would post a pending `group` copy as a
@@ -6711,7 +6731,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   through `lockdownPaced` (`lockdownPostAlerts`); only a pending copy of an active lockdown is listed, so a lifted
   lockdown's copy is never sent. The alert shows the trigger, the counts, a sample of up to 10 accounts and the invite
   link (see `chat_lockdown_burst`), and every name, username and link is escaped and spliced in after the translator.
-- The log channel's copy of an alert or reminder, its footers and the `#LOCKDOWN_BAN` post name no anonymous admin:
+- The log channel's copy of an alert or reminder, its footers and the `log_t_lockdown_ban` post name no anonymous admin (the Staff Group's copy still does):
   `lockdownShownRow` words a copy of the row for `dest` `log` alone (`logShownActor`, unknown counts as anonymous),
   and the stored row and the other copies are unchanged (`TestLogCopyNamesNoAnonymousAdmin`).
 - The alert copies resume like joiner rows. A copy claimed (`posting`) or close-claimed (`posted` with `claimed_at`) for
@@ -6793,7 +6813,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `lockdownWorkerBatch`) through `lockdownResponseBanOne`, and the result of a finished run is delivered by
   `lockdownReportBanRuns`, a step of `runLockdownCycle` right after it, which resumes from the database like the alert
   close step: a run (done or stopped) with `reported_at` NULL is claimed (`ClaimBanRunReport`, `report_claimed_at`), so
-  one replica delivers it; the card edit (text from `lockdownBanResultText`) and the one `#LOCKDOWN_BAN` post are
+  one replica delivers it; the card edit (text from `lockdownBanResultText`) and the one `log_t_lockdown_ban` post are
   separate steps, each recorded once settled (`RecordBanRunReportStep`), so a step that was delivered is never repeated
   while the other is retried and the post is not sent twice once recorded. A rate limit or a shutdown gives the claim
   back without an attempt and ends the step for the cycle, any other failure costs an attempt on `report_attempts`
@@ -6811,8 +6831,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   conditional finish and its card ends with `lockdown_ban_stopped`. The report counts banned (with the declined join
   requests among them on their own line), skipped with one line per reason (admin, approved, already banned, let in by an
   admin) and failed, naming up to 10 failed accounts with their ID and Telegram's stored reason and counting the rest (a card in the locked group itself names nobody).
-  The `#LOCKDOWN_BAN` post goes to the locked group's log channel under the admin category through `actionlog.Destination`
-  and the lockdown pacer, names the admin who pressed Ban, is not localized in its hashtag, and is sent only for a run
+  The one post (`log_t_lockdown_ban`) goes to the locked group's log channel under the admin category (`logChannelOf`)
+  through the lockdown pacer, names the admin who pressed Ban, never an anonymous one, and is sent only for a run
   that handled at least one account; a failed post is retried as above and nothing is posted when the category is off.
   `lockdownReleaseStale` also returns stale burst claims to the queue. These bans write nothing to the staff audit and
   cannot be undone. The card and button say only that the accounts are banned for good and cannot rejoin, which is
@@ -6890,7 +6910,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   nothing is posted into a linked group's own chat. Each group where an action was applied gets one post in its log channel under the admin category
   (`staff_log.go`), sent through `staffPaced` after the group's result is set, naming the issuer and target and saying
   "via Staff Group" but never the Staff Group's title or ID. A failed post never changes that result. Undos are
-  logged the same way, as `#STAFF_UNDO` through the shared `sendStaffLogPost`: one post per group where the undo
+  logged the same way, tagged `log_t_staff_undo`, through the shared `sendStaffLogPost`: one post per group where the undo
   succeeded, sent after that group's undo result is stored, naming the presser (not the original issuer), the target
   and what was undone, never the Staff Group; skipped and failed groups get no post.
 - Every staff run registers with `joinStaffRuns` and starts through `startJoinedStaffRun` with a `staffRunSpec`. A panic in the
@@ -7129,18 +7149,17 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   a name `logchannels.IsValidCategory` refuses (it lower-cases and trims, so `Settings` is valid and `bogus` is not) is
   `logUnknownCategory` with no write, a chat with no linked channel `logNotSet`, any other write error `logSaveFailed`,
   otherwise `logApplied` (the zero value) with the row read back through the reader, and it sends nothing. `/log` and
-  `/nolog` (`setLogCategories`) keep their own loop, their group, admin and not-linked checks, their `#SETTINGS` audit post
-  to the log channel and their quirk, and call it once per category: a failed save is logged and the loop goes on, so when
-  every save fails the reply is `logs_enabled` (or `logs_disabled`) with an empty list and the audit post carries the same
-  empty list (`TestLegacyLogCategoryRequests` pins every request and stored row, never to be re-recorded; only its `several_off`
+  `/nolog` (`setLogCategories`) keep their own loop, their group, admin and not-linked checks and their quirk, and call it
+  once per category: a failed save is logged and the loop goes on, so when every save fails the reply is `logs_enabled` (or
+  `logs_disabled`) with an empty list and nothing is posted (`TestLegacyLogCategoryRequests` pins every request and stored
+  row, re-recorded only under a dated exception in Testing; its `several_off`
   case changed on purpose when the two dead categories were dropped, audit 261116 Q1 item 3: `other` is now an unknown name, so
   only `admin, user` apply and are audited, and its six-character flags read the stored columns straight from the row). The
   accepted categories are `settings`, `admin`, `user`, `automated`, `reports`, `chat`, `names` and `messages`
   (`logchannels.AllCategories`; all on for a new link except `messages`, which keeps message texts; migration
   `20261231100000_add_log_categories.sql`); the column `cat_other` and its JSON
   key stay in the table and the model for old rows and backup exports (an old export carrying all six flags still imports,
-  `TestImportLogChannelsOldExportKeepsAllSixFlags`) and `other` is not an accepted name: nothing ever posted to it. The audit post is
-  the commands' (a page posts the same entry itself after a change). The page reads through `logchannels.LoadContext`, the
+  `TestImportLogChannelsOldExportKeepsAllSixFlags`) and `other` is not an accepted name: nothing ever posted to it. The page reads through `logchannels.LoadContext`, the
   `log_channel:<chat>` key and loader `GetContext` uses (they share one function), which returns `(nil, nil)` for a chat with
   no linked channel, returns a failed read as an error and creates no database row; a chat with no row is cached (`LogChannelID` 0) and
   every write drops the key. `log_channel` is not in
@@ -7450,8 +7469,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   or supergroup, not an automatic forward (`helpers.IsAutomaticForward`: a linked channel's own post binds nothing), a
   channel origin with a message ID, the sender, `chat_status.RequireUserAdmin` of that group, and only then
   the single-use consume, `consumePendingMarker`, GETDEL with Redis and a get then delete under one process-wide mutex
-  without it, so a member's forward never burns the marker, then `logchannels.Set`, `logs_set_ok` and the `#SETTINGS`
-  audit post; a failed save puts the marker back with `storePendingMarker` and answers `common_settings_save_failed`,
+  without it, so a member's forward never burns the marker, then `logchannels.Set`, `logs_set_ok` and the settings
+  post in the new channel; a failed save puts the marker back with `storePendingMarker` and answers `common_settings_save_failed`,
   so the next forward can still bind, `TestSetLogMarkerSurvivesFailedSave`, `TestConsumePendingMarkerOnce`). `setlog` is a documented raw `helpers.NewBotCommand`
   with `SetAllowChannel(true)` (like the other log channel commands it is not wrapped), because a channel post has no
   sender and `WrapCommand` would reply to it. The forward still
@@ -7597,7 +7616,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `example.com` only, 20 spam and 20 good lines per language (`TestSpamSamples`). A changed question or bar comes with this output before and
   after. No test calls a provider (`TestSpam*`, `TestConvert*`).
 - What only real Telegram can prove is one list in two languages, `docs/src/content/docs/contributing/live-checks.md` and
-  `docs/src/content/docs/uk/live-checks.md`: 25 steps, the Protection page first and then in order of harm (wrong deletions and
+  `docs/src/content/docs/uk/live-checks.md`: 26 steps, the Protection page first and then in order of harm (wrong deletions and
   punishments, then protection that does not fire, then the companion). A change to what a step tells people to do or see edits both
   pages; steps 5, 15 and 16 rely on the recommended set step 1 turns on. Bold there is always a button or page name of the locale file
   (`TestLiveChecksUseTheBotsWords`, `xenobot/i18n`).
@@ -7824,6 +7843,10 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `TestLegacyBlacklistRequests`'s `list_filled_sorted_escaped`, whose three words gained their stars; nothing else changed.
   A fifth exception, same date and plan: the stored row of `TestLegacyTimedPunishmentRequests`'s `floodmode_mute`
   alone, because an endless mute picked on a fresh chat is now a stored choice and no longer the default.
+  A sixth, dated 2026-12-24 (the owner asked for the new look of log posts): only the log channel posts inside
+  `TestLegacyLogCategoryRequests`'s literals and `goldenLockdownCannotLockLog` in `TestLegacyLockdownMessageRequests`
+  (new text, link preview off; `nolog_settings_itself` and `nolog_settings_with_another` now post, the two all-fail cases
+  no longer do; both tests pin `logNow`).
   The other
   Phase 12 families are `TestGreetOnce*` (`greet_once_test.go`),
   `TestGreetingsMediaBelow*` (`greetings_media_below_test.go`), `TestRules*` in `rules_media_send_test.go`,
@@ -8327,8 +8350,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   page's On is what `aispam.IsAISpamEnabled` reads), `anonymous admins` (an anonymous admin's `/warn` gets the proof prompt
   and does not run with the mode off, a non-owner administrator's press changes nothing, the creator's press lifts the prompt),
   `language` (the next `/rules` in the group is in the language the page chose and the owner's own language is untouched),
-  `log channel` (a report posts `#REPORT` only while its category is on and the page's change is audited with `#SETTINGS`
-  only while that category is on), `reports` (`/report` and `/reports` follow the switch) and `auto approve` (a join request is
+  `log channel` (a report is posted only while its category is on and the page's change only while the settings category
+  is on), `reports` (`/report` and `/reports` follow the switch) and `auto approve` (a join request is
   approved once with the switch on and not with it off). The anonymous-admin subtest sets the bot's own record to one that can
   restrict, because a mode-on anonymous sender skips the cached admin list and the gates then read that record. The test adds
   about 4 seconds to the whole-package run.
@@ -8442,7 +8465,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   copy, and a failed edit that changes nothing else) and `TestPMCopyDetailsDeepLink` (the punished person sees the stored copy and
   can open it again, anyone else, a forged payload, an unknown token, an unparsable record and a Redis error get the one neutral
   reply) in `event_message_pm_details_test.go` with the toolkit's `eventPMDetailsTokens`, `eventPMDetailsRecord` and
-  `eventPMDetailsTokenOf`, `TestEventPMLogLine` (`event_message_pm_log_test.go`: one `#PM_COPY` post in the log channel for a blocked
+  `eventPMDetailsTokenOf`, `TestEventPMLogLine` (`event_message_pm_log_test.go`: one PM copy post in the log channel for a blocked
   copy and the failed reason for a 5xx, nothing for the option off, a delivered copy, the admin category off, no log channel or a
   capped copy, one edit and one line with both options on, no copy text, reason or token in the line and the member's name only
   inside the mention; toolkit `eventPMLogLink`, `eventPMLogOn`, `eventPMLogPosts`, `eventPMLogWant`), the guard `TestPMCopyCallers` (`pm_copy_callers_test.go`)
@@ -8483,7 +8506,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   posts the golden reply and then one private message with the filled, escaped text and no keyboard), `previews` (Full preview of the
   private copy reaches the owner alone, named as the member, with the sample reason), `default text` (`/tmute 30m` with nothing stored
   sends the default private text in the group's language, Spanish here, with the end in the group's zone), `not started` (a 403 member,
-  Details and Log on from the hub: the group reply gains the Details button after the Unban row, one `#PM_COPY` line names the member, the
+  Details and Log on from the hub: the group reply gains the Details button after the Unban row, one PM copy line names the member, the
   member's real `/start pmcopy_<token>` shows the stored copy and another member's gets only `eventmsg_pm_details_none`), `refused custom`
   (a refused photo copy is replaced by the default private text once), `group silent` (a silent group event still sends the copy, and a
   blocked copy then adds no button and stores no record), `silent variants` (`/sban`, `/skick` send no copy), `rights` (without
@@ -8561,7 +8584,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   reasons. `TestEventMessageAutoPrivacy` forwards a listed source into the linked group through the real watcher on `newFwdWatchEnv`,
   the Staff Group renamed and the forward's source titled with sentinels, both private copy options on, a log channel linked and the
   member refusing private messages (403), once with a custom group message and private copy using every placeholder and once with
-  nothing stored: the member is muted once, the group notice, the Details edit and record and the `#PM_COPY` post exist, and no send
+  nothing stored: the member is muted once, the group notice, the Details edit and record and the PM copy post exist, and no send
   or edit, the Details record read from Redis or any log line names either title or either chat ID. `TestEventPMTextsFitEveryLocale`
   already fills count 100, limit 100 and the longest action word for every spec since plan 23-05.
   `TestAutoMessagesEndToEnd` (`auto_messages_e2e_test.go`, plan 23-07, about 6 s) is the phase's end-to-end proof through the real
@@ -8653,7 +8676,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   held or spam message, the member's names, the captcha or AI reason or the rule phrase. `TestEventMessageScreeningPrivacy` runs one site
   per surface, custom and with nothing stored, each group linked to a Staff Group titled with a sentinel (`screenSafeLinkStaff`): the
   captcha with both private copy options on and the member refusing private messages (the notice, the Details edit and record and the
-  `#PM_COPY` line exist), the AI spam notice and its private copy with the TypeSafe stand-in's category and model sentinels and a
+  PM copy line exist), the AI spam notice and its private copy with the TypeSafe stand-in's category and model sentinels and a
   probability of 0.9731, and the requirement mute and its private copy for a member whose first name holds U+202E and U+200F and who has
   no username; no Telegram request, Details record or log line names the Staff Group, the provider, the model, the category or the
   probability, and no requirement request carries either control (the default mention's own isolate is by design). `/aispam`'s own
@@ -8760,12 +8783,12 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   real dispatcher, the worker cycles and the real senders, and each case first proves it reached its surface. The first test's
   subtests: `lockdown flow` (one `banEnv` with a log channel: `/lockdown`, a joiner, the alert in the Staff Group and the log channel,
   a reminder made due with `ageAlert`, "Ban N recent joiners" through the alert's button with its card report and its
-  `#LOCKDOWN_BAN` post, the alert's Lift Confirm, the alert copies closed and the tally: no request to the Staff Group or the log
+  lockdown ban post, the alert's Lift Confirm, the alert copies closed and the tally: no request to the Staff Group or the log
   channel carries a sentinel, and in the group only the start reply and the lift notice do), `cannot lock` (the warning's two copies),
   `staff action` (a staff `/mute`'s card and summary), `captcha challenge` and `log post`. The second test's subtests: `no spec`
   (`eventPMSpecFor` and `eventPMWouldOffer` are false for the five keys with their pm rows on, while a ban's is true), `manual
   start`, `automatic start`, `lift by command` and `lift by button` (each posts its stored group message and sends nothing in
-  private, edits no keyboard and posts no `#PM_COPY` line).
+  private, edits no keyboard and posts no PM copy line).
   The page's safeguards over the Lockdown family (plan 25-07): `settingsMsgValidPresses` holds a valid press of the Lockdown list
   (`hl&t=l`), the `ld` screen and Full preview, Set of the `lj` text, Remove of the `lf` media, Cancel of the `la` buttons, Preview of the
   `lu` text and the Silent switch of `lj` (`v=1`) and `lu` (`v=0`), and `settingsMsgLockdownForged` the forms the generated ones do not
@@ -8813,7 +8836,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `goldenLockdownAutoJoinSurge`), `refused` (real locales: a custom photo refused with a 400 comes after the lock and is followed by the
   golden default once), `silent` (the start and the lift silenced from the page: `/lockdown` locks with no reply and the alert is posted,
   `/unlockdown` lifts with no reply), `untouched surfaces` (all five texts set from the page: the alert, a reminder, a "Ban N recent joiners"
-  run with its card report and `#LOCKDOWN_BAN` post, the alert's lift and the close of both copies carry none of them, only the start reply
+  run with its card report and lockdown ban post, the alert's lift and the close of both copies carry none of them, only the start reply
   and the lift notice do in the group, and nothing goes to a private chat after the page) and `two replicas` (a start text posted by replica
   B; the owner silences it through replica A; B's next `/lockdown` locks and posts nothing).
 - Phase 26 test families (timed punishments, the escalation ladder and warn expiry). The two goldens of plan 26-01 were recorded alone,

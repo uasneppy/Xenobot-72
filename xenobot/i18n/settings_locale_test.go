@@ -468,7 +468,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_log_cat_chat":       {18, 18},
 	"settings_log_cat_names":      {18, 18},
 	"settings_log_cat_messages":   {18, 18},
-	"settings_log_texts_note":     {180, 210},
+	"settings_log_texts_note":     {310, 340},
 	"settings_anon_hint":          {90, 110},
 	"settings_btn_anon_toggle":    {30, 35},
 

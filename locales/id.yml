@@ -2593,7 +2593,7 @@ logchannels_help_msg: |
   × automated: yang dilakukan aturan dan AI
   × reports: laporan dan hasilnya
   × chat: grup itu sendiri: judul, foto, sematan, topik, obrolan video, boost, timer, hak saya
-  × names: nama dan username baru anggota
+  × names: nama dan username baru anggota; selama aktif saya mengingatnya 60 hari, dan menghapusnya saat /forgetme atau anggota keluar
   × messages: pesan yang diedit (teks lama dan baru) dan teks pesan yang dihapus kunci; nonaktif sampai Anda aktifkan, teks disimpan 48 jam
 feds_pm_only: "This command can only be used in private chat with me."
 feds_group_only: "This command can only be used in groups."
@@ -3787,7 +3787,7 @@ settings_lang_current: "Bahasa grup: <b>{lang}</b>"
 settings_lang_hint: "Saya menjawab di grup ini dalam bahasa yang Anda pilih. Bahasa Anda sendiri diatur dengan /lang di chat pribadi dengan saya."
 settings_log_status: "Kanal log: <b>{state}</b>"
 settings_log_hint: "Kanal ditautkan dengan /setlog dan dilepas dengan /unsetlog. Di sini Anda memilih apa yang saya kirim ke sana."
-settings_log_texts_note: "Jika Teks pesan aktif, saya menyimpan tulisan anggota selama 48 jam. Saat pesan diedit atau dihapus kunci, teksnya masuk ke kanal log."
+settings_log_texts_note: "Jika Teks pesan aktif, saya menyimpan tulisan anggota selama 48 jam. Saat pesan diedit atau dihapus kunci, teksnya masuk ke kanal log. Jika Nama aktif, saya mengingat nama dan username orang yang saya lihat di sini selama 60 hari. Saat anggota mengirim /forgetme atau keluar, yang saya simpan tentangnya saya hapus."
 settings_log_cat_settings: "Pengaturan"
 settings_log_cat_admin: "Tindakan admin"
 settings_log_cat_user: "Anggota"
@@ -4465,8 +4465,8 @@ settings_pm_view_intro: "Yang saya ingat tentang grup ini:"
 settings_ps_saved_card: "Kartu karakter disimpan."
 settings_ps_cleared_card: "Kartu karakter dihapus."
 settings_ps_wait_ended: "Penantian berakhir dan tidak ada yang berubah. Buka Angkat Bicara dan coba lagi."
-chat_forgetme_done: "Selesai: catatan, tindak lanjut, pengingat, ulang tahun, hari aktivitas, baris Anda di log pesan, dan ucapan Anda dalam percakapan kita baru-baru ini di grup ini sudah dihapus. Riwayat moderasi grup dan postingan di kanal log tetap disimpan."
-chat_forgetme_nothing: "Saya tidak menyimpan catatan, tindak lanjut, pengingat, ulang tahun, hari aktivitas, baris di log pesan, atau ucapan Anda dari percakapan terbaru di grup ini. Riwayat moderasi grup dan postingan di kanal log tetap disimpan."
+chat_forgetme_done: "Selesai: catatan, tindak lanjut, pengingat, ulang tahun, hari aktivitas, baris Anda di log pesan, dan ucapan Anda dalam percakapan kita baru-baru ini di grup ini sudah dihapus, begitu juga nama dan teks pesan yang saya ingat untuk kanal log. Riwayat moderasi grup dan postingan di kanal log tetap disimpan."
+chat_forgetme_nothing: "Saya tidak menyimpan catatan, tindak lanjut, pengingat, ulang tahun, hari aktivitas, baris di log pesan, atau ucapan Anda dari percakapan terbaru di grup ini, juga tidak ada nama atau teks pesan untuk kanal log. Riwayat moderasi grup dan postingan di kanal log tetap disimpan."
 chat_forgetme_failed: "Belum bisa menghapus semua yang saya simpan tentang Anda sekarang. Coba lagi sebentar lagi. Riwayat moderasi grup dan postingan di kanal log tetap disimpan."
 chat_aiforget_done: "Selesai: pesan itu telah dihapus dari yang disimpan AI di sini."
 chat_aiforget_nothing: "Pesan itu tidak tersimpan untuk AI di sini."

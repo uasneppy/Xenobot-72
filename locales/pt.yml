@@ -2567,7 +2567,7 @@ logchannels_help_msg: |
   × automated: o que as regras e a IA fizeram
   × reports: denúncias e o que deu nelas
   × chat: o próprio grupo: título, foto, fixadas, tópicos, chamadas de vídeo, impulsos, temporizador, meus direitos
-  × names: novos nomes e usuários dos membros
+  × names: novos nomes e usuários dos membros; enquanto está ativado, lembro-os por 60 dias e apago com /forgetme ou quando o membro sai
   × messages: mensagens editadas (texto antigo e novo) e o texto das que os bloqueios apagam; desativado até você ativar, guarda os textos por 48 horas
 feds_pm_only: "This command can only be used in private chat with me."
 feds_group_only: "This command can only be used in groups."
@@ -3762,7 +3762,7 @@ settings_lang_current: "Idioma do grupo: <b>{lang}</b>"
 settings_lang_hint: "Respondo neste grupo no idioma que você escolher. Seu próprio idioma é definido com /lang em um chat privado comigo."
 settings_log_status: "Canal de logs: <b>{state}</b>"
 settings_log_hint: "Um canal é vinculado com /setlog e removido com /unsetlog. Aqui você escolhe o que envio a ele."
-settings_log_texts_note: "Com Textos ativado, guardo por 48 horas o que os membros escrevem. Quando uma mensagem é editada ou um bloqueio a apaga, o texto vai para o canal de logs."
+settings_log_texts_note: "Com Textos ativado, guardo por 48 horas o que os membros escrevem. Quando uma mensagem é editada ou um bloqueio a apaga, o texto vai para o canal de logs. Com Nomes ativado, lembro por 60 dias o nome e o usuário de quem vejo aqui. Quando um membro envia /forgetme ou sai, apago o que guardei sobre ele."
 settings_log_cat_settings: "Ajustes"
 settings_log_cat_admin: "Ações de admin"
 settings_log_cat_user: "Membros"
@@ -4440,8 +4440,8 @@ settings_pm_view_intro: "O que guardo sobre este grupo:"
 settings_ps_saved_card: "Cartão de caráter salvo."
 settings_ps_cleared_card: "Cartão de caráter limpo."
 settings_ps_wait_ended: "A espera terminou e nada mudou. Abra Tomar a palavra e tente de novo."
-chat_forgetme_done: "Pronto: as notas, os acompanhamentos, os lembretes, o aniversário, os dias de atividade, suas linhas do registro de mensagens e suas frases da nossa conversa recente neste grupo foram apagados. O histórico de moderação do grupo e as postagens do canal de logs são mantidos."
-chat_forgetme_nothing: "Não guardo notas, acompanhamentos, lembretes, aniversário, dias de atividade, suas linhas no registro de mensagens nem suas frases da nossa conversa recente neste grupo. O histórico de moderação do grupo e as postagens do canal de logs são mantidos."
+chat_forgetme_done: "Pronto: as notas, os acompanhamentos, os lembretes, o aniversário, os dias de atividade, suas linhas do registro de mensagens e suas frases da nossa conversa recente neste grupo foram apagados, assim como o nome e os textos de mensagens que eu guardava para o canal de logs. O histórico de moderação do grupo e as postagens do canal de logs são mantidos."
+chat_forgetme_nothing: "Não guardo notas, acompanhamentos, lembretes, aniversário, dias de atividade, suas linhas no registro de mensagens nem suas frases da nossa conversa recente neste grupo, nem nome nem textos de mensagens para o canal de logs. O histórico de moderação do grupo e as postagens do canal de logs são mantidos."
 chat_forgetme_failed: "Não foi possível apagar agora tudo o que guardo sobre você. Tente de novo em um minuto. O histórico de moderação do grupo e as postagens do canal de logs são mantidos."
 chat_aiforget_done: "Pronto: removi essa mensagem do que a IA guarda aqui."
 chat_aiforget_nothing: "Eu não tinha essa mensagem guardada para a IA aqui."

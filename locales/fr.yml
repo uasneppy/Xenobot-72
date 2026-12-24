@@ -2536,7 +2536,7 @@ logchannels_help_msg: |
   × automated: ce qu'ont fait les règles et l'IA
   × reports: les signalements et leur suite
   × chat: le groupe : titre, photo, épingles, sujets, appels vidéo, boosts, minuteur, mes droits
-  × names: nouveaux noms et pseudos des membres
+  × names: nouveaux noms et pseudos des membres ; tant que c'est activé, je les retiens 60 jours et les supprime après /forgetme ou au départ du membre
   × messages: messages modifiés (ancien et nouveau texte) et texte des messages supprimés par les verrous ; désactivé tant que vous ne l'activez pas, garde les textes 48 heures
 feds_pm_only: "This command can only be used in private chat with me."
 feds_group_only: "This command can only be used in groups."
@@ -3731,7 +3731,7 @@ settings_lang_current: "Langue du groupe : <b>{lang}</b>"
 settings_lang_hint: "Je réponds dans ce groupe dans la langue que vous choisissez. Votre propre langue se règle avec /lang dans un chat privé avec moi."
 settings_log_status: "Canal de logs : <b>{state}</b>"
 settings_log_hint: "Un canal se lie avec /setlog et se retire avec /unsetlog. Ici, vous choisissez ce que je lui envoie."
-settings_log_texts_note: "Avec Textes activé, je garde 48 heures ce qu'écrivent les membres. Quand un message est modifié ou supprimé par un verrou, son texte va au canal de logs."
+settings_log_texts_note: "Avec Textes activé, je garde 48 heures ce qu'écrivent les membres. Quand un message est modifié ou supprimé par un verrou, son texte va au canal de logs. Avec Noms activé, je retiens 60 jours le nom et le pseudo des personnes que je vois ici. Quand un membre envoie /forgetme ou part, je supprime ce que j'ai gardé sur lui."
 settings_log_cat_settings: "Réglages"
 settings_log_cat_admin: "Actions d'admin"
 settings_log_cat_user: "Membres"
@@ -4409,8 +4409,8 @@ settings_pm_view_intro: "Ce que je retiens de ce groupe :"
 settings_ps_saved_card: "Fiche de caractère enregistrée."
 settings_ps_cleared_card: "Fiche de caractère effacée."
 settings_ps_wait_ended: "L'attente est terminée et rien n'a changé. Ouvrez Prendre la parole et réessayez."
-chat_forgetme_done: "C'est fait : les notes, les relances, les rappels, l'anniversaire, les jours d'activité, vos lignes du journal des messages et vos phrases de notre conversation récente dans ce groupe sont effacés. L'historique de modération du groupe et les messages du canal de logs sont conservés."
-chat_forgetme_nothing: "Je ne garde aucune note, relance, rappel, date d'anniversaire, jour d'activité, ligne à vous dans le journal des messages ni phrase de notre conversation récente dans ce groupe. L'historique de modération du groupe et les messages du canal de logs sont conservés."
+chat_forgetme_done: "C'est fait : les notes, les relances, les rappels, l'anniversaire, les jours d'activité, vos lignes du journal des messages et vos phrases de notre conversation récente dans ce groupe sont effacés, ainsi que le nom et les textes de messages que je retenais pour le canal de logs. L'historique de modération du groupe et les messages du canal de logs sont conservés."
+chat_forgetme_nothing: "Je ne garde aucune note, relance, rappel, date d'anniversaire, jour d'activité, ligne à vous dans le journal des messages ni phrase de notre conversation récente dans ce groupe, ni nom ni texte de message pour le canal de logs. L'historique de modération du groupe et les messages du canal de logs sont conservés."
 chat_forgetme_failed: "Impossible d'effacer tout ce que je garde sur vous pour le moment. Réessayez dans une minute. L'historique de modération du groupe et les messages du canal de logs sont conservés."
 chat_aiforget_done: "C'est fait : ce message a été retiré de ce que l'IA garde ici."
 chat_aiforget_nothing: "Je n'avais pas gardé ce message pour l'IA ici."
