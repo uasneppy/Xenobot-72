@@ -29,6 +29,7 @@ func newMemberLog(t *testing.T) *memberLog {
 	t.Helper()
 	m := &memberLog{modLogSite: newLogSite(t), dispatcher: ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})}
 	LoadLogEvents(m.dispatcher)
+	m.client.responses["getChatMember"] = json.RawMessage(`{"status":"member","user":{"id":1,"first_name":"m"}}`)
 	t.Cleanup(raidPosts.wait)
 	return m
 }
@@ -282,6 +283,25 @@ func TestLogMemberChanges(t *testing.T) {
 		post := logWant(t, m.take(), "#BAN", "<b>• Хто:</b> ", fmt.Sprintf("#id%d", u.Id))
 		if strings.Contains(post, fmt.Sprint(lockdownGroupAnonymousBot)) || strings.Contains(post, "Group</a>") {
 			t.Fatalf("anonymous admin named:\n%s", post)
+		}
+	})
+
+	t.Run("an anonymous admin named by their own account is hidden", func(t *testing.T) {
+		hidden := gotgbot.User{Id: 777000, FirstName: "Secret"}
+		m.bot.BotClient = anonAdminClient{m.client}
+		defer func() { m.bot.BotClient = m.client }()
+		m.change(hidden, member, kicked, nil)
+		m.change(hidden, member, gotgbot.ChatMemberMember{User: u, Tag: "t"}, nil)
+		joiner := logTestUser("Brought")
+		m.change(hidden, gotgbot.ChatMemberLeft{User: joiner}, gotgbot.ChatMemberMember{User: joiner}, nil)
+		posts := m.take()
+		if len(posts) != 3 {
+			t.Fatalf("posts = %q", posts)
+		}
+		for _, p := range posts {
+			if strings.Contains(p, "777000") || strings.Contains(p, "Secret") {
+				t.Fatalf("anonymous admin named:\n%s", p)
+			}
 		}
 	})
 

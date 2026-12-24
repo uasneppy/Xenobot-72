@@ -12,6 +12,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 )
@@ -33,6 +34,27 @@ func init() {
 		handlers.NewChatJoinRequest(nil, logOnJoinRequest),
 		handlers.NewMessage(logMembershipMessage, logOnMembershipMessage).SetAllowBot(true),
 	)
+}
+
+// logShownActor is by, unnamed when the group's records say they are an anonymous admin: an update
+// or a button press can name one by their own account. An answer that cannot be had hides them too.
+// It may ask Telegram, so it runs only where a post is built.
+func logShownActor(b *gotgbot.Bot, chatID int64, by logActor) logActor {
+	if by.User == nil || by.User.IsBot {
+		return by
+	}
+	found, member := cache.GetAdminCacheUser(chatID, by.User.Id)
+	if !found {
+		live, err := b.GetChatMember(chatID, by.User.Id, nil)
+		if err != nil {
+			return logActor{Anonymous: true}
+		}
+		member = live.MergeChatMember()
+	}
+	if member.IsAnonymous {
+		return logActor{Anonymous: true}
+	}
+	return by
 }
 
 // logMemberChange is one chat_member update, copied out of it.
@@ -92,7 +114,7 @@ func logOnChatMember(b *gotgbot.Bot, ctx *ext.Context) (err error) {
 func (c logMemberChange) post(icon, tag string, lines ...func(logView) logLine) {
 	user, by := c.now.User, c.by
 	logAction(c.bot, &c.chat, logchannels.CategoryAdmin, func(v logView) logPost {
-		return c.postOf(v, icon, tag, by, user, lines)
+		return c.postOf(v, icon, tag, logShownActor(c.bot, c.chat.Id, by), user, lines)
 	})
 }
 
@@ -254,7 +276,7 @@ func (c logMemberChange) tag() {
 	if !c.self {
 		by := c.by
 		logAction(c.bot, &c.chat, logchannels.CategoryAdmin, func(v logView) logPost {
-			p := c.postOf(v, "🏷", "log_t_tag", by, user, nil)
+			p := c.postOf(v, "🏷", "log_t_tag", logShownActor(c.bot, c.chat.Id, by), user, nil)
 			p.Lines = append(p.Lines, lines(v)...)
 			return p
 		})
@@ -299,7 +321,14 @@ func logJoin(b *gotgbot.Bot, chat gotgbot.Chat, d logJoinDetails, ready func() b
 			return
 		}
 		logForgetJoinPost(ctx, chat.Id, d.user.Id)
-		logEventSent(b, &chat, logchannels.CategoryUser, logKindJoin, d.post,
+		build := func(v logView) logPost {
+			shown := d
+			if !d.self {
+				shown.by = logShownActor(b, chat.Id, d.by)
+			}
+			return shown.post(v)
+		}
+		logEventSent(b, &chat, logchannels.CategoryUser, logKindJoin, build,
 			func(sent *gotgbot.Message, text string) { logStoreJoinPost(chat.Id, d.user.Id, sent, text) })
 	})
 }
@@ -385,18 +414,14 @@ func logOnJoinRequest(b *gotgbot.Bot, ctx *ext.Context) (err error) {
 	return err
 }
 
-// logJoinDecision posts that an admin answered a join request with the bot's button. The presser is
-// named only when a live read shows they are not anonymous.
+// logJoinDecision posts that an admin answered a join request with the bot's button.
 func logJoinDecision(b *gotgbot.Bot, chat gotgbot.Chat, presser, user gotgbot.User, approved bool) {
 	icon, tag := "✖️", "log_t_request_declined"
 	if approved {
 		icon, tag = "✅", "log_t_request_approved"
 	}
 	logAction(b, &chat, logchannels.CategoryAdmin, func(v logView) logPost {
-		by := logActor{Anonymous: true}
-		if m, err := b.GetChatMember(chat.Id, presser.Id, nil); err == nil && !m.MergeChatMember().IsAnonymous {
-			by = logActorFrom(presser)
-		}
+		by := logShownActor(b, chat.Id, logActorFrom(presser))
 		return logPost{Icon: icon, Tag: tag, IDs: []int64{user.Id, by.id()}, Lines: []logLine{
 			{"log_l_who", by.html(v)}, {"log_l_whom", logUser(&user)},
 		}}
@@ -450,6 +475,7 @@ func logServiceLeave(
 			return
 		}
 		logAction(b, &chat, logchannels.CategoryAdmin, func(v logView) logPost {
+			by := logShownActor(b, chat.Id, by)
 			return logPost{Icon: "👢", Tag: "KICK", IDs: []int64{left.Id, by.id()}, Link: url, Lines: []logLine{
 				{"log_l_who", by.html(v)}, {"log_l_whom", logUser(&left)},
 			}}
