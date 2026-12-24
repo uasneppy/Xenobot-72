@@ -8,6 +8,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/rules"
 )
 
 // The log posts of the commands and group buttons that change a setting or a list. A change to what a
@@ -99,4 +100,14 @@ func logChatOf(press *gotgbot.Chat, chatID int64) *gotgbot.Chat {
 // commandCount is commandSetting's read of the size of a list that a command empties.
 func commandCount(size func() int) func(logView) string {
 	return func(logView) string { return strconv.Itoa(size()) }
+}
+
+// rulesButtonRead is the custom name of a group's rules button for commandSetting.
+func rulesButtonRead(chatID int64) func(logView) string {
+	return func(v logView) string {
+		if name := rules.GetChatRulesInfo(chatID).RulesBtn; name != "" {
+			return name
+		}
+		return logWord(v.Tr, "log_w_none", nil)
+	}
 }

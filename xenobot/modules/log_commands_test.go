@@ -143,3 +143,33 @@ func TestCommandLogOverwriteAndClear(t *testing.T) {
 		{"reset reactions", e.say("/resetreactions"), []string{"Reactions:</b> 1 → 0"}},
 	})
 }
+
+func TestCommandLogTexts(t *testing.T) {
+	e := newCommandEnv(t)
+	e.runCommands(t, []commandCase{
+		{"setrules", e.say("/setrules be kind"), []string{"Section:</b> 📜"}},
+		{"privaterules", e.say("/privaterules on"), []string{"Private rules:</b> Off → On"}},
+		{"rules button", e.say("/rulesbutton Read me"), []string{"Rules button:</b> none → Read me"}},
+		{"rules button reset", e.say("/resetrulesbutton"), []string{"Rules button:</b> Read me → none"}},
+		{"clearrules", e.say("/clearrules"), []string{"→"}},
+		{"welcome off", e.say("/welcome off"), []string{"Section:</b> 🎉", "On → Off"}},
+		{"setwelcome", e.say("/setwelcome hello secretword"), []string{"→"}},
+		{"resetwelcome", e.say("/resetwelcome"), []string{"→"}},
+		{"goodbye off", e.say("/goodbye off"), []string{"→"}},
+		{"setgoodbye", e.say("/setgoodbye bye"), []string{"→"}},
+		{"cleanwelcome", e.say("/cleanwelcome on"), []string{"→"}},
+		{"cleangoodbye", e.say("/cleangoodbye on"), []string{"→"}},
+		{"cleanservice", e.say("/cleanservice on"), []string{"Section:</b> 🧹", "→"}},
+		{"autoapprove", e.say("/autoapprove on"), []string{"→"}},
+		{"autoapprove again", e.say("/autoapprove on"), nil},
+	})
+	for _, post := range e.posts() {
+		if strings.Contains(post, "Buttons:") {
+			t.Errorf("an absent button list reads as changed:\n%s", post)
+		}
+		if strings.Contains(post, "secretword") {
+			t.Errorf("a welcome's text is posted:\n%s", post)
+		}
+	}
+}
+

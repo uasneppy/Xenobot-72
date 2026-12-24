@@ -35,7 +35,10 @@ func settingsAuditParts(v logView, id, prefix string, st settingsEditState, part
 		case settingsEditPartMedia:
 			line.Mark = settingsAuditMark(st.MediaType, st.FileID)
 		case settingsEditPartButtons:
-			line.Mark = settingsAuditMark(st.Buttons)
+			// A new row holds an empty list where there was no row: neither is a button.
+			if len(st.Buttons) > 0 {
+				line.Mark = settingsAuditMark(st.Buttons)
+			}
 		}
 		lines = append(lines, line)
 	}
