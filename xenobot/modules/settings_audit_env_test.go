@@ -114,3 +114,15 @@ func (e *auditEnv) run(t *testing.T, section string, cases []auditPress) {
 func auditLine(name, was, now string) string {
 	return "<b>• " + name + ":</b> " + was + " → " + now + "\n"
 }
+
+// otherThanSettingsPosts leaves out the settings log's own posts, for a test that counts what else
+// reaches a log channel.
+func otherThanSettingsPosts(sent []staffSentMessage) []staffSentMessage {
+	var rest []staffSentMessage
+	for _, message := range sent {
+		if !strings.HasPrefix(fmt.Sprint(message.Params["text"]), "⚙️ #") {
+			rest = append(rest, message)
+		}
+	}
+	return rest
+}

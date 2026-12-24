@@ -246,7 +246,7 @@ func TestLockdownMessagesEndToEnd(t *testing.T) {
 
 		// The alert reaches the Staff Group and the log channel with none of the custom message.
 		e.cycle()
-		if staffGot, logGot := len(e.fake.sentTo(e.staffChat.Id)), len(e.fake.sentTo(e.logChannel)); staffGot != 1 || logGot != 1 {
+		if staffGot, logGot := len(e.fake.sentTo(e.staffChat.Id)), len(otherThanSettingsPosts(e.fake.sentTo(e.logChannel))); staffGot != 1 || logGot != 1 {
 			t.Fatalf("the alert reached the Staff Group %d and the log channel %d times, want once each", staffGot, logGot)
 		}
 		all := lockdownSurfaceCalls(e.fake.moduleBotClient)
@@ -442,7 +442,7 @@ func TestLockdownMessagesEndToEnd(t *testing.T) {
 
 		// The alert, then a reminder made due.
 		e.cycle()
-		if staffGot, logGot := len(e.fake.sentTo(e.staffChat.Id)), len(e.fake.sentTo(e.logChannel)); staffGot != 1 || logGot != 1 {
+		if staffGot, logGot := len(e.fake.sentTo(e.staffChat.Id)), len(otherThanSettingsPosts(e.fake.sentTo(e.logChannel))); staffGot != 1 || logGot != 1 {
 			t.Fatalf("the alert reached the Staff Group %d and the log channel %d times, want once each", staffGot, logGot)
 		}
 		ageAlert(t, row.ID, 61*time.Minute)
