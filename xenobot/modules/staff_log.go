@@ -146,16 +146,22 @@ const staffActionNameToken = "<<staff-action-name>>"
 
 // composeStaffUndoLog is the log post of an undo: the presser (card.Issuer, named by
 // card.IssuerName), the target, the reverse action and "undoes <action> by <original issuer>", with
-// the end date of what it put back. The user text (names) is spliced in after translation through
+// the end date of what it put back. An empty originalIssuer says only the action. The user text (names) is spliced in after translation through
 // tokens. It never reads the card's Staff Group chat, so the Staff Group's ID cannot reach a linked
 // group's log channel.
 func composeStaffUndoLog(v logView, card *staffActionCard, originalIssuer string, until int64, anonymous bool) logPost {
-	undoes, _ := v.Tr.GetString("staff_log_undoes", i18n.TranslationParams{
+	key := "staff_log_undoes"
+	if originalIssuer == "" {
+		key = "log_w_undoes"
+	}
+	undoes, _ := v.Tr.GetString(key, i18n.TranslationParams{
 		"action": staffActionNameToken,
 		"name":   staffUserToken,
 	})
 	undoes = strings.Replace(undoes, staffActionNameToken, staffActionName(v.Tr, card.UndoKind), 1)
-	undoes = strings.Replace(undoes, staffUserToken, html.EscapeString(staffPlainName(originalIssuer)), 1)
+	if originalIssuer != "" {
+		undoes = strings.Replace(undoes, staffUserToken, html.EscapeString(staffPlainName(originalIssuer)), 1)
+	}
 
 	reverse := staffReverseKind(card.UndoKind)
 	post := staffLogPost(v, card, anonymous, "↩️", "log_t_staff_undo")
@@ -175,6 +181,11 @@ func postStaffUndoLog(
 	ctx context.Context, b *gotgbot.Bot, card *staffActionCard, a *models.StaffAction, until int64, res staffGroupResult,
 ) {
 	sendStaffLogPost(ctx, b, res.Link, func(v logView) logPost {
-		return composeStaffUndoLog(v, card, a.IssuerName, until, res.IssuerAnonymous)
+		issuer := a.IssuerName
+		by := logActor{User: &gotgbot.User{Id: a.IssuerUserID, FirstName: issuer}}
+		if logShownActor(b, res.Link.GroupChatID, by).Anonymous {
+			issuer = ""
+		}
+		return composeStaffUndoLog(v, card, issuer, until, res.IssuerAnonymous)
 	})
 }

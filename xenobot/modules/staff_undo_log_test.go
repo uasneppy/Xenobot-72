@@ -156,3 +156,34 @@ func TestStaffReverseKind(t *testing.T) {
 		}
 	}
 }
+
+// The undo post does not name an original issuer who is an anonymous admin of that group.
+func TestStaffUndoLogAnonymousOriginalIssuer(t *testing.T) {
+	env := newStaffActionEnv(t, 2)
+	bob := env.undoPresser("Bob")
+	channels := []int64{uniqueModuleChatID(), uniqueModuleChatID()}
+	for i, group := range env.groups {
+		setStaffLogChannel(t, group, channels[i])
+	}
+	env.fake.setMember(env.groups[0], env.issuer.Id, staffFakeMember{
+		Status: gotgbot.ChatMemberStatusAdministrator, CanRestrictMembers: true, Anonymous: true,
+	})
+
+	msgID, action := env.ranStaffCommand("/ban 4242 spamming")
+	env.runUndo(bob, msgID, action.ID)
+
+	for i, hidden := range []bool{true, false} {
+		undos := postsWith(env.logTextsTo(channels[i]), "#"+staffMarker("log_t_staff_undo"))
+		if len(undos) != 1 {
+			t.Fatalf("channel %d has %d undo posts, want 1", i, len(undos))
+		}
+		named := strings.Contains(undos[0], html.EscapeString(env.issuer.FirstName))
+		sentence := staffMarker("staff_log_undoes")
+		if hidden {
+			sentence = staffMarker("log_w_undoes")
+		}
+		if named == hidden || !strings.Contains(undos[0], sentence) || !strings.Contains(undos[0], staffMarker("staff_act_name_ban")) {
+			t.Errorf("undo post %d = %q, want the original issuer named: %v", i, undos[0], !hidden)
+		}
+	}
+}

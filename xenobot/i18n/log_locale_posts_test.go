@@ -30,6 +30,7 @@ var logLocalePosts = map[string]int{
 	"log_w_deleted_too":       40,
 	"log_w_staff":             40,
 	"log_w_self":              48,
+	"log_w_undoes":            40,
 	"log_w_newc_links":        16,
 	"log_w_newc_forwards":     16,
 	"log_w_newc_media":        16,
