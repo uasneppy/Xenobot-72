@@ -4854,6 +4854,21 @@ log_w_right_edit_tag: "Edit tag sendiri"
 # ---
 # Log channel: settings pages
 # ---
+log_w_set: "Diatur"
+log_w_step: "Langkah {n}"
+log_w_ping: "Laporan sebelum admin disebut"
+log_l_modules: "Modul"
+log_l_skipped: "Dilewati"
+log_w_exported: "Cadangan diekspor"
+log_w_imported: "Cadangan diimpor"
+log_w_reset: "Pengaturan direset"
+log_w_copied: "Pengaturan disalin ke sini dari grup lain"
+log_w_topic: "sebuah topik"
+log_w_ritual_topic: "Topik ritual"
+log_w_avoided: "Frasa yang dihindari"
+log_w_media: "Stiker dan GIF"
+log_w_lore_items: "Butir lore"
+log_w_all: "semua"
 
 # ---
 # Log channel: setting commands

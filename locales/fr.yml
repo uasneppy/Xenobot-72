@@ -4798,6 +4798,21 @@ log_w_right_edit_tag: "Modifier son étiquette"
 # ---
 # Log channel: settings pages
 # ---
+log_w_set: "Défini"
+log_w_step: "Étape {n}"
+log_w_ping: "Signalements avant de mentionner les admins"
+log_l_modules: "Modules"
+log_l_skipped: "Ignorées"
+log_w_exported: "Sauvegarde exportée"
+log_w_imported: "Sauvegarde importée"
+log_w_reset: "Paramètres réinitialisés"
+log_w_copied: "Paramètres copiés ici depuis un autre groupe"
+log_w_topic: "un sujet"
+log_w_ritual_topic: "Sujet des rituels"
+log_w_avoided: "Phrases évitées"
+log_w_media: "Autocollants et GIF"
+log_w_lore_items: "Éléments du lore"
+log_w_all: "tous"
 
 # ---
 # Log channel: setting commands

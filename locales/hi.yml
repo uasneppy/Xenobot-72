@@ -4564,6 +4564,21 @@ log_w_right_edit_tag: "अपना टैग संपादन"
 # ---
 # Log channel: settings pages
 # ---
+log_w_set: "सेट"
+log_w_step: "चरण {n}"
+log_w_ping: "एडमिन को बुलाने से पहले रिपोर्ट"
+log_l_modules: "मॉड्यूल"
+log_l_skipped: "छोड़ी गईं"
+log_w_exported: "बैकअप निर्यात किया गया"
+log_w_imported: "बैकअप आयात किया गया"
+log_w_reset: "सेटिंग रीसेट की गईं"
+log_w_copied: "दूसरे ग्रुप से यहाँ सेटिंग कॉपी की गईं"
+log_w_topic: "एक टॉपिक"
+log_w_ritual_topic: "रिचुअल का टॉपिक"
+log_w_avoided: "टाले गए वाक्यांश"
+log_w_media: "स्टिकर और GIF"
+log_w_lore_items: "लोर की बातें"
+log_w_all: "सभी"
 
 # ---
 # Log channel: setting commands

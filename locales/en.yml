@@ -3568,6 +3568,21 @@ log_w_right_edit_tag: "Edit own tag"
 # ---
 # Log channel: settings pages
 # ---
+log_w_set: "Set"
+log_w_step: "Step {n}"
+log_w_ping: "Reports before admins are mentioned"
+log_l_modules: "Modules"
+log_l_skipped: "Skipped"
+log_w_exported: "Backup exported"
+log_w_imported: "Backup imported"
+log_w_reset: "Settings reset"
+log_w_copied: "Settings copied here from another group"
+log_w_topic: "a topic"
+log_w_ritual_topic: "Rituals topic"
+log_w_avoided: "Avoided phrases"
+log_w_media: "Stickers and GIFs"
+log_w_lore_items: "Lore items"
+log_w_all: "all"
 
 # ---
 # Log channel: setting commands
