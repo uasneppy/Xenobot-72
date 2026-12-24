@@ -53,8 +53,8 @@ func logLater(chat gotgbot.Chat, category, kind string, run func(context.Context
 	})
 }
 
-// logClaimTTL is how long the second copy of one join or leave (the other update, another replica)
-// is ignored.
+// logClaimTTL is how long a second delivery of one update, or its copy on another replica, is
+// ignored.
 const logClaimTTL = time.Minute
 
 var logClaims struct {
@@ -62,10 +62,12 @@ var logClaims struct {
 	until map[string]time.Time
 }
 
-// logClaim reports whether this is the first call for (what, chat, user) within logClaimTTL. It does
-// not touch claimRecentJoinProcessing, which decides the welcome and the captcha.
-func logClaim(ctx context.Context, what string, chatID, userID int64) bool {
-	key := "xenobot:log:" + what + ":{" + strconv.FormatInt(chatID, 10) + "}:" + strconv.FormatInt(userID, 10)
+// logClaim reports whether this is the first call for (what, chat, user, date) within logClaimTTL.
+// date is the update's own, so a member who really leaves and comes back is not taken for a
+// redelivery. It does not touch claimRecentJoinProcessing, which decides the welcome and the captcha.
+func logClaim(ctx context.Context, what string, chatID, userID, date int64) bool {
+	key := "xenobot:log:" + what + ":{" + strconv.FormatInt(chatID, 10) + "}:" + strconv.FormatInt(userID, 10) +
+		":" + strconv.FormatInt(date, 10)
 	if client := modLogRedis(); client != nil {
 		ctx, cancel := context.WithTimeout(ctx, raidRedisTimeout)
 		defer cancel()

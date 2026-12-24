@@ -4,6 +4,7 @@ package i18n
 
 // logLocaleMembers holds the rows of the log_ keys of the members' events (see logLocaleShared).
 var logLocaleMembers = map[string]int{
+	"log_l_admin_title":            15,
 	"log_t_join":                   20,
 	"log_t_leave":                  12,
 	"log_t_request":                18,

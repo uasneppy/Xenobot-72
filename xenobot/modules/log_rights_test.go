@@ -72,7 +72,7 @@ func TestLogMemberWords(t *testing.T) {
 		for _, key := range []string{
 			"log_t_join", "log_t_leave", "log_t_request", "log_t_request_declined", "log_t_request_approved",
 			"log_t_promoted", "log_t_demoted", "log_t_admin_rights", "log_t_admin_title", "log_t_owner",
-			"log_t_tag", "log_t_captcha_solved", "log_t_captcha_failed", "log_t_captcha_button",
+			"log_l_admin_title", "log_t_tag", "log_t_captcha_solved", "log_t_captcha_failed", "log_t_captcha_button",
 			"log_t_captcha_web", "log_t_captcha_text", "log_l_bio", "log_l_tag", "log_l_attempts",
 			"log_w_forever", "log_w_folder_link", "log_w_owner", "log_w_not_owner", "log_w_removed_tag",
 		} {

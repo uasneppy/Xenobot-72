@@ -234,7 +234,7 @@ func TestLogMemberChanges(t *testing.T) {
 			restricted(u, true, nil), []string{"#RESTRICT", "<b>• Надано:</b> Надсилання фото"}, []string{"Забрано"}},
 		{"promoted", member, adm(func(a *gotgbot.ChatMemberAdministrator) { a.CanRestrictMembers = true; a.CustomTitle = "Mod" }),
 			[]string{"⭐ #ПІДВИЩЕННЯ", who, whom, "<b>• Надано:</b> Видалення повідомлень, Блокування учасників",
-				"<b>• Стало:</b> Mod"}, nil},
+				"<b>• Посада:</b> Mod"}, []string{"Стало"}},
 		{"demoted", adm(nil), member, []string{"🔻 #ПОНИЖЕННЯ", who, whom}, nil},
 		{"admin rights", adm(nil), adm(func(a *gotgbot.ChatMemberAdministrator) {
 			a.CanDeleteMessages, a.CanPinMessages = false, true
@@ -242,7 +242,7 @@ func TestLogMemberChanges(t *testing.T) {
 		{"admin title", adm(func(a *gotgbot.ChatMemberAdministrator) { a.CustomTitle = "Old" }),
 			adm(func(a *gotgbot.ChatMemberAdministrator) { a.CustomTitle = "New <b>" }),
 			[]string{"🏅 #ПОСАДА", "<b>• Було:</b> Old", "<b>• Стало:</b> New &lt;b&gt;"}, nil},
-		{"new owner", member, gotgbot.ChatMemberOwner{User: u}, []string{"👑 #ВЛАСНИК", whom, "став власником"}, []string{"#ПІДВИЩЕННЯ"}},
+		{"new owner", member, gotgbot.ChatMemberOwner{User: u}, []string{"👑 #ВЛАСНИК", whom, "тепер власник"}, []string{"#ПІДВИЩЕННЯ"}},
 		{"old owner", gotgbot.ChatMemberOwner{User: u}, adm(nil), []string{"#ВЛАСНИК", "більше не власник"}, []string{"#ПОНИЖЕННЯ", "#ПРАВА"}},
 		{"tag set by an admin", member, gotgbot.ChatMemberMember{User: u, Tag: "Chef <3"},
 			[]string{"🏷 #ТЕГ", who, whom, "<b>• Тег:</b> Chef &lt;3"}, nil},
@@ -425,6 +425,91 @@ func TestLogJoinByServiceMessage(t *testing.T) {
 			t.Fatalf("post:\n%s", post)
 		}
 	})
+}
+
+// A claim is for one update's date: a redelivery is ignored, a real rejoin is not.
+func TestLogRejoinWithinAMinute(t *testing.T) {
+	m := newMemberLog(t)
+	u := logTestUser("Tester")
+	at := func(date int64) func(*gotgbot.ChatMemberUpdated) {
+		return func(c *gotgbot.ChatMemberUpdated) { c.Date = date }
+	}
+	out, in := gotgbot.ChatMemberLeft{User: u}, gotgbot.ChatMemberMember{User: u}
+	m.change(u, out, in, at(100))
+	m.change(u, in, out, at(110))
+	m.change(u, out, in, at(120))
+	posts := m.take()
+	if len(posts) != 3 || !strings.Contains(posts[2], "#НОВИЙ_УЧАСНИК") {
+		t.Fatalf("posts = %q", posts)
+	}
+	m.change(u, out, in, at(120))
+	if posts := m.take(); len(posts) != 0 {
+		t.Fatalf("redelivery posted %q", posts)
+	}
+
+	m.notAdmin()
+	service := func(date int64, edit func(*gotgbot.Message)) {
+		m.service(u, func(msg *gotgbot.Message) { msg.Date = date; edit(msg) })
+	}
+	join := func(msg *gotgbot.Message) { msg.NewChatMembers = []gotgbot.User{u} }
+	service(200, join)
+	service(210, func(msg *gotgbot.Message) { msg.LeftChatMember = &u })
+	service(220, join)
+	service(220, join)
+	if posts := m.take(); len(posts) != 3 {
+		t.Fatalf("service posts = %q", posts)
+	}
+}
+
+// Nobody lifts their own restriction, and a removal is no unmute.
+func TestLogMutedMemberGoing(t *testing.T) {
+	m := newMemberLog(t)
+	admin := logTestUser("Admin")
+	for _, c := range []struct {
+		name string
+		self bool
+		want string
+	}{{"leaves", true, "#ВИХІД"}, {"is removed", false, "#KICK"}} {
+		t.Run(c.name, func(t *testing.T) {
+			u := logTestUser("Muted")
+			by := admin
+			if c.self {
+				by = u
+			}
+			old := restricted(u, true, func(r *gotgbot.ChatMemberRestricted) { r.CanSendMessages = false })
+			m.change(by, old, gotgbot.ChatMemberLeft{User: u}, nil)
+			logWant(t, m.take(), c.want)
+		})
+	}
+}
+
+// deadlineMemberClient notes whether each getChatMember had a deadline.
+type deadlineMemberClient struct {
+	*moduleBotClient
+	bounded *[]bool
+}
+
+func (c deadlineMemberClient) RequestWithContext(
+	ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts,
+) (json.RawMessage, error) {
+	if method == "getChatMember" {
+		_, ok := ctx.Deadline()
+		*c.bounded = append(*c.bounded, ok)
+	}
+	return c.moduleBotClient.RequestWithContext(ctx, token, method, params, opts)
+}
+
+func TestLogShownActorIsBounded(t *testing.T) {
+	m := newMemberLog(t)
+	var bounded []bool
+	m.bot.BotClient = deadlineMemberClient{m.client, &bounded}
+	admin := logTestUser("Admin")
+	if by := logShownActor(m.bot, m.chat.Id, logActorFrom(admin)); by.Anonymous {
+		t.Fatal("hidden")
+	}
+	if len(bounded) != 1 || !bounded[0] {
+		t.Fatalf("getChatMember with a deadline = %v", bounded)
+	}
 }
 
 func TestLogJoinClaimWithoutRedis(t *testing.T) {

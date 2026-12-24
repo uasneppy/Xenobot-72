@@ -45,7 +45,9 @@ func logShownActor(b *gotgbot.Bot, chatID int64, by logActor) logActor {
 	}
 	found, member := cache.GetAdminCacheUser(chatID, by.User.Id)
 	if !found {
-		live, err := b.GetChatMember(chatID, by.User.Id, nil)
+		ctx, cancel := context.WithTimeout(context.Background(), logStepTimeout)
+		defer cancel()
+		live, err := b.GetChatMemberWithContext(ctx, chatID, by.User.Id, nil)
 		if err != nil {
 			return logActor{Anonymous: true}
 		}
@@ -63,6 +65,7 @@ type logMemberChange struct {
 	chat     gotgbot.Chat
 	old, now gotgbot.MergedChatMember
 	by       logActor
+	date     int64
 	// self is true when the member did it themselves; ours when this bot did.
 	self, ours bool
 }
@@ -86,7 +89,7 @@ func logOnChatMember(b *gotgbot.Bot, ctx *ext.Context) (err error) {
 		return err
 	}
 	c := logMemberChange{
-		bot: b, chat: upd.Chat, by: logActorFrom(upd.From), ours: upd.From.Id == b.Id,
+		bot: b, chat: upd.Chat, by: logActorFrom(upd.From), ours: upd.From.Id == b.Id, date: upd.Date,
 		old: upd.OldChatMember.MergeChatMember(), now: upd.NewChatMember.MergeChatMember(),
 	}
 	c.self = upd.From.Id == c.now.User.Id
@@ -102,7 +105,8 @@ func logOnChatMember(b *gotgbot.Bot, ctx *ext.Context) (err error) {
 		return err
 	}
 	c.removal()
-	if !joined || !c.self {
+	// Nobody restricts or unrestricts themself, and a removal lifts nothing.
+	if !c.self && (c.now.Status != "left" || !logInGroup(c.old)) {
 		c.restriction()
 	}
 	c.role()
@@ -140,7 +144,7 @@ func (c logMemberChange) removal() {
 		}
 	case logInGroup(old) && !logInGroup(now):
 		if c.self {
-			logLeave(c.bot, c.chat, now.User, "")
+			logLeave(c.bot, c.chat, now.User, c.date, "", nil)
 			return
 		}
 		c.post("👢", "KICK")
@@ -229,7 +233,7 @@ func (c logMemberChange) adminLines() []func(logView) logLine {
 	granted, _ := logRightsDiff(logAdminRights,
 		func(logRight) bool { return false }, func(r logRight) bool { return r.Get(now) })
 	return append(logRightLines(granted, nil),
-		func(logView) logLine { return logLine{"log_l_now", logText(now.CustomTitle, logTitleRunes)} })
+		func(logView) logLine { return logLine{"log_l_admin_title", logText(now.CustomTitle, logTitleRunes)} })
 }
 
 func (c logMemberChange) adminRights() {
@@ -299,11 +303,12 @@ type logJoinDetails struct {
 	link     *gotgbot.ChatInviteLink
 	folder   bool
 	url      string
+	date     int64
 }
 
 func (c logMemberChange) join(upd *gotgbot.ChatMemberUpdated) {
 	d := logJoinDetails{
-		user: c.now.User, by: c.by, self: c.self, folder: upd.ViaChatFolderInviteLink,
+		user: c.now.User, by: c.by, self: c.self, folder: upd.ViaChatFolderInviteLink, date: upd.Date,
 		approved: upd.ViaJoinRequest || (upd.InviteLink != nil && upd.InviteLink.CreatesJoinRequest),
 	}
 	if upd.InviteLink != nil {
@@ -317,7 +322,7 @@ func (c logMemberChange) join(upd *gotgbot.ChatMemberUpdated) {
 // and may refuse the post.
 func logJoin(b *gotgbot.Bot, chat gotgbot.Chat, d logJoinDetails, ready func() bool) {
 	logLater(chat, logchannels.CategoryUser, logKindJoin, func(ctx context.Context) {
-		if (ready != nil && !ready()) || !logClaim(ctx, "join", chat.Id, d.user.Id) {
+		if (ready != nil && !ready()) || !logClaim(ctx, "join", chat.Id, d.user.Id, d.date) {
 			return
 		}
 		logForgetJoinPost(ctx, chat.Id, d.user.Id)
@@ -376,13 +381,10 @@ func logLinkValue(
 	return out
 }
 
-func logLeave(b *gotgbot.Bot, chat gotgbot.Chat, user gotgbot.User, url string) {
-	logLeaveWhen(b, chat, user, url, nil)
-}
-
-func logLeaveWhen(b *gotgbot.Bot, chat gotgbot.Chat, user gotgbot.User, url string, ready func() bool) {
+// logLeave posts one leave, once per update date; ready as in logJoin.
+func logLeave(b *gotgbot.Bot, chat gotgbot.Chat, user gotgbot.User, date int64, url string, ready func() bool) {
 	logLater(chat, logchannels.CategoryUser, logKindLeave, func(ctx context.Context) {
-		if (ready != nil && !ready()) || !logClaim(ctx, "leave", chat.Id, user.Id) {
+		if (ready != nil && !ready()) || !logClaim(ctx, "leave", chat.Id, user.Id, date) {
 			return
 		}
 		logEvent(b, &chat, logchannels.CategoryUser, logKindLeave, func(logView) logPost {
@@ -456,25 +458,26 @@ func logOnMembershipMessage(b *gotgbot.Bot, ctx *ext.Context) (err error) {
 	// The lockdown guard cuts this list in place, so it is copied here.
 	for _, user := range slices.Clone(msg.NewChatMembers) {
 		if user.Id != b.Id {
-			logJoin(b, chat, logJoinDetails{user: user, by: by, self: from.Id == user.Id, url: url}, notAdmin)
+			logJoin(b, chat, logJoinDetails{user: user, by: by, self: from.Id == user.Id, url: url, date: msg.Date}, notAdmin)
 		}
 	}
 	if left := msg.LeftChatMember; left != nil && left.Id != b.Id && from.Id != b.Id {
-		logServiceLeave(b, chat, from, by, *left, url, notAdmin)
+		logServiceLeave(b, chat, from, by, *left, msg.Date, url, notAdmin)
 	}
 	return err
 }
 
 // logServiceLeave is a leave, or a removal when somebody else did it.
 func logServiceLeave(
-	b *gotgbot.Bot, chat gotgbot.Chat, from gotgbot.User, by logActor, left gotgbot.User, url string, ready func() bool,
+	b *gotgbot.Bot, chat gotgbot.Chat, from gotgbot.User, by logActor, left gotgbot.User,
+	date int64, url string, ready func() bool,
 ) {
 	if from.Id == left.Id {
-		logLeaveWhen(b, chat, left, url, ready)
+		logLeave(b, chat, left, date, url, ready)
 		return
 	}
 	logLater(chat, logchannels.CategoryAdmin, logKindLeave, func(ctx context.Context) {
-		if !ready() || !logClaim(ctx, "leave", chat.Id, left.Id) {
+		if !ready() || !logClaim(ctx, "leave", chat.Id, left.Id, date) {
 			return
 		}
 		logAction(b, &chat, logchannels.CategoryAdmin, func(v logView) logPost {
