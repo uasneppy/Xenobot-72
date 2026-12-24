@@ -2562,7 +2562,7 @@ federations_help_msg: |
   *Anyone:*
   × /fedinfo /fedadmins /chatfed /myfeds
 logchannels_help_msg: |
-  Envía las acciones de los admins a un canal de registro.
+  Todo lo que pasa en el grupo, escrito en un canal tuyo.
 
   1. Añade el bot a un canal como admin.
   2. En ese canal, envía /setlog.
@@ -3781,7 +3781,7 @@ settings_lang_current: "Idioma del grupo: <b>{lang}</b>"
 settings_lang_hint: "Respondo en este grupo en el idioma que elijas. Tu propio idioma se configura con /lang en un chat privado conmigo."
 settings_log_status: "Canal de registro: <b>{state}</b>"
 settings_log_hint: "Un canal se vincula con /setlog y se quita con /unsetlog. Aquí eliges qué le envío."
-settings_log_texts_note: "Con Textos activado, guardo 48 horas los mensajes de los miembros para mostrar qué decía un mensaje antes de editarlo, y los envío al canal de registro."
+settings_log_texts_note: "Con Textos activado, guardo 48 horas lo que escriben los miembros. Cuando un mensaje se edita o un bloqueo lo borra, su texto va al canal de registro."
 settings_log_cat_settings: "Ajustes"
 settings_log_cat_admin: "Acciones de admin"
 settings_log_cat_user: "Miembros"

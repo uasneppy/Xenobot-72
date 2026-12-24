@@ -136,8 +136,9 @@ func settingsLogOpen(p *settingsPress, notice string) (settingsScreen, error) {
 
 // renderSettingsLogChannel draws the Log channel page: the linked state, one line per category
 // with its state word, the hint that links and unlinks are commands, the note on what the message
-// texts category keeps, and the toggle grid of the eight categories (every cell drawn, linked or not: a press without a channel is refused with the
-// notice of the command). It is pure and receives the state only, never the row.
+// texts category keeps, and the toggle grid of the eight categories (every cell drawn, linked or
+// not: a press without a channel is refused with the notice of the command). It is pure and
+// receives the state only, never the row.
 func renderSettingsLogChannel(v settingsView, state settingsLogState, notice string) settingsScreen {
 	body := []string{
 		settingsText(v.Tr, "settings_log_status", i18n.TranslationParams{"state": settingsLogLinkedWord(v.Tr, state.Linked)}),

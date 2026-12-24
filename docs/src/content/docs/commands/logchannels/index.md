@@ -7,7 +7,7 @@ description: Complete guide to Logchannels module commands and features
 
 **🧾 Log channel**
 
-Send admin actions to a dedicated log channel. Every facility keeps records.
+Everything that happens in the group, written to a channel of your own. Every facility keeps records.
 
 **How to set it up**
 - Add me to a channel as an admin.

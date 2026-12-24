@@ -66,9 +66,8 @@ func GetContext(ctx context.Context, chatID int64) *models.LogChannel {
 // LoadContext returns a chat's log channel row through the same cached log_channel:<chat> read
 // the commands make (GetContext), but tells a chat with no linked channel from a failed read: a
 // chat with no row is (nil, nil) and any other read error is returned. It creates no database
-// row. It is for the
-// settings menu's Log channel page, which must refuse "no log channel" and show the cannot-open
-// edit for "could not read" instead of guessing.
+// row. It is for the settings menu's Log channel page, which must refuse "no log channel" and
+// show the cannot-open edit for "could not read" instead of guessing.
 func LoadContext(ctx context.Context, chatID int64) (*models.LogChannel, error) {
 	result, err := loadRow(ctx, chatID)
 	if err != nil {
