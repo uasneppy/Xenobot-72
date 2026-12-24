@@ -99,8 +99,8 @@ func TestLockdownReminders(t *testing.T) {
 			lockdownButtonData(t, sent.Params["reply_markup"], "lk")
 			lockdownButtonData(t, sent.Params["reply_markup"], "bn")
 		}
-		if text := fmt.Sprint(toLog[1].Params["text"]); !strings.HasPrefix(text, env.wantAlertHeader()) {
-			t.Errorf("log reminder %q does not start with the usual log header %q", text, env.wantAlertHeader())
+		if text := fmt.Sprint(toLog[1].Params["text"]); !strings.HasPrefix(text, env.wantAlertHeader("🔔", "log_t_lockdown_reminder")) {
+			t.Errorf("log reminder %q does not start with the log head", text)
 		}
 		rows := env.reminderRows()
 		if len(rows) != 2 {

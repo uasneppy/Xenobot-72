@@ -15,7 +15,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
@@ -415,7 +414,7 @@ func raidWarnCannotLock(b *gotgbot.Bot, chat *gotgbot.Chat, trig raidTrigger, ou
 		log.Warnf("[RaidDetection] the Staff Group link of chat %d could not be read for the warning: %v", chat.Id, linkErr)
 		link = nil
 	}
-	channelID, header, hasChannel := actionlog.Destination(chat, logchannels.CategoryAdmin)
+	channelID, hasChannel := logChannelOf(context.Background(), chat.Id, logchannels.CategoryAdmin)
 	inGroup := link == nil && !hasChannel
 	if inGroup && linkErr != nil {
 		return // there may be a Staff Group, so the group itself is not told yet
@@ -458,7 +457,9 @@ func raidWarnCannotLock(b *gotgbot.Bot, chat *gotgbot.Chat, trig raidTrigger, ou
 		}
 	}
 	if hasChannel {
-		if err := raidSend(b, channelID, header+render(staffChatTranslator(chat.Id))); err != nil {
+		view := logView{Tr: staffChatTranslator(chat.Id), Loc: chatClockOf(chat.Id)}
+		text := logPost{Icon: "⚠️", Tag: "log_t_raid", Body: render(view.Tr)}.html(view, chat, logNow())
+		if err := raidSend(b, channelID, text); err != nil {
 			log.Warnf("[RaidDetection] the warning for chat %d was not delivered to its log channel %d: %v",
 				chat.Id, channelID, err)
 		} else {
