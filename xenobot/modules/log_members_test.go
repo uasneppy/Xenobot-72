@@ -136,7 +136,7 @@ func TestLogMemberJoinAndLeave(t *testing.T) {
 		post := logWant(t, m.take(), "➕ #НОВИЙ_УЧАСНИК", "<b>• Хто:</b> <a href=\"https://t.me/nova_person\">Nova</a>",
 			"<b>• Юзернейм:</b> @nova_person", "<b>• За посиланням:</b> Poster &lt;b&gt;", logWho(creator),
 			fmt.Sprintf("#id%d", u.Id))
-		if strings.Contains(post, "Додав") || strings.Contains(post, "Схвалив") {
+		if strings.Contains(post, "Хто додав") || strings.Contains(post, "Хто схвалив") {
 			t.Fatalf("self join names no admin:\n%s", post)
 		}
 	})
@@ -152,7 +152,7 @@ func TestLogMemberJoinAndLeave(t *testing.T) {
 	t.Run("added by an admin", func(t *testing.T) {
 		u := logTestUser("Added")
 		m.change(admin, gotgbot.ChatMemberLeft{User: u}, gotgbot.ChatMemberMember{User: u}, nil)
-		logWant(t, m.take(), "<b>• Додав:</b> "+logWho(admin), fmt.Sprintf("#id%d #id%d", u.Id, admin.Id))
+		logWant(t, m.take(), "<b>• Хто додав:</b> "+logWho(admin), fmt.Sprintf("#id%d #id%d", u.Id, admin.Id))
 	})
 
 	t.Run("an approved request names the approver", func(t *testing.T) {
@@ -160,7 +160,7 @@ func TestLogMemberJoinAndLeave(t *testing.T) {
 		m.change(admin, gotgbot.ChatMemberLeft{User: u}, gotgbot.ChatMemberMember{User: u}, func(c *gotgbot.ChatMemberUpdated) {
 			c.ViaJoinRequest = true
 		})
-		logWant(t, m.take(), "<b>• Схвалив:</b> "+logWho(admin))
+		logWant(t, m.take(), "<b>• Хто схвалив:</b> "+logWho(admin))
 	})
 
 	t.Run("the bot's own approval is logged", func(t *testing.T) {
@@ -168,13 +168,13 @@ func TestLogMemberJoinAndLeave(t *testing.T) {
 		m.change(m.bot.User, gotgbot.ChatMemberLeft{User: u}, gotgbot.ChatMemberMember{User: u}, func(c *gotgbot.ChatMemberUpdated) {
 			c.ViaJoinRequest = true
 		})
-		logWant(t, m.take(), "#НОВИЙ_УЧАСНИК", "Схвалив", fmt.Sprintf("#id%d", m.bot.Id))
+		logWant(t, m.take(), "#НОВИЙ_УЧАСНИК", "Хто схвалив", fmt.Sprintf("#id%d", m.bot.Id))
 	})
 
 	t.Run("an anonymous admin is not named", func(t *testing.T) {
 		u := logTestUser("Quiet")
 		m.change(anon, gotgbot.ChatMemberLeft{User: u}, gotgbot.ChatMemberMember{User: u}, nil)
-		post := logWant(t, m.take(), "<b>• Додав:</b> ", "#id"+fmt.Sprint(u.Id))
+		post := logWant(t, m.take(), "<b>• Хто додав:</b> ", "#id"+fmt.Sprint(u.Id))
 		if strings.Contains(post, fmt.Sprint(lockdownGroupAnonymousBot)) {
 			t.Fatalf("anonymous admin's ID in post:\n%s", post)
 		}
@@ -444,7 +444,7 @@ func TestLogJoinByServiceMessage(t *testing.T) {
 			t.Fatalf("posts = %q", posts)
 		}
 		for _, p := range posts {
-			if !strings.Contains(p, "<b>• Додав:</b> "+logWho(admin)) || !strings.Contains(p, link) {
+			if !strings.Contains(p, "<b>• Хто додав:</b> "+logWho(admin)) || !strings.Contains(p, link) {
 				t.Fatalf("post:\n%s", p)
 			}
 		}
@@ -461,7 +461,7 @@ func TestLogJoinByServiceMessage(t *testing.T) {
 			msg.SenderChat = &m.chat
 			msg.NewChatMembers = []gotgbot.User{u}
 		})
-		post := logWant(t, m.take(), "<b>• Додав:</b> ")
+		post := logWant(t, m.take(), "<b>• Хто додав:</b> ")
 		if strings.Contains(post, fmt.Sprint(lockdownGroupAnonymousBot)) {
 			t.Fatalf("post:\n%s", post)
 		}

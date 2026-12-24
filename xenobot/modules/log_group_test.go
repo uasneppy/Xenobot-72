@@ -191,7 +191,7 @@ func TestLogGroupServiceMessages(t *testing.T) {
 		}, []string{"🏘 #СПІЛЬНОТА", "<b>• Назва:</b> Hive"}},
 		{"community joined", func(msg *gotgbot.Message) {
 			msg.CommunityChatJoined = &gotgbot.CommunityChatJoined{Community: gotgbot.Community{Name: "Hive"}}
-		}, []string{"Приєдналася"}},
+		}, []string{"Група приєдналася"}},
 		{"community removed", func(msg *gotgbot.Message) { msg.CommunityChatRemoved = &gotgbot.CommunityChatRemoved{} },
 			[]string{"Вилучено"}},
 	}
