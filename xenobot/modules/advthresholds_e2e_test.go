@@ -141,7 +141,7 @@ func TestAdvancedThresholdsEndToEnd(t *testing.T) {
 	if got := len(env.fake.sentTo(staffChat.Id)); got != 1 {
 		t.Fatalf("step 1: initial Staff Group alerts = %d, want 1", got)
 	}
-	if got := len(env.fake.sentTo(logChannelID)); got != 1 {
+	if got := len(otherThanSettingsPosts(env.fake.sentTo(logChannelID))); got != 1 {
 		t.Fatalf("step 1: initial log channel alerts = %d, want 1", got)
 	}
 
@@ -161,7 +161,7 @@ func TestAdvancedThresholdsEndToEnd(t *testing.T) {
 	env.cycle()
 
 	staffMsgs := env.fake.sentTo(staffChat.Id)
-	logMsgs := env.fake.sentTo(logChannelID)
+	logMsgs := otherThanSettingsPosts(env.fake.sentTo(logChannelID))
 	if len(staffMsgs) != 2 || len(logMsgs) != 2 {
 		t.Fatalf("step 2: alerts posted staff=%d log=%d, want 2 each", len(staffMsgs), len(logMsgs))
 	}

@@ -686,9 +686,7 @@ func (p *settingsPress) runControl() {
 	if !p.checkRight(control.Right, pg.Key) {
 		return
 	}
-	if screen := control.Set(p, p.fields["v"]); screen != nil {
-		p.edit(*screen)
-	}
+	p.runAudited(pg.Key, func() *settingsScreen { return control.Set(p, p.fields["v"]) })
 }
 
 // pageHidden reports whether the page of key does not exist in the press's group (its Hidden hook). A control or
@@ -709,7 +707,23 @@ func (p *settingsPress) runPageAction() {
 	if !p.checkRight(entry.action.Right, entry.pageKey) {
 		return
 	}
-	if screen := entry.action.Run(p); screen != nil {
+	// An action that needs only the admin check opens a screen or a prompt and writes nothing the
+	// log reports, so it costs no audit read.
+	page := entry.pageKey
+	if entry.action.Right == settingsRightAdmin {
+		page = ""
+	}
+	p.runAudited(page, func() *settingsScreen { return entry.action.Run(p) })
+}
+
+// runAudited runs a press that may write and logs what it changed on the page. The second snapshot
+// is taken before the screen is edited, so another press during that round trip is not included.
+func (p *settingsPress) runAudited(page string, run func() *settingsScreen) {
+	audit := p.audit(page)
+	screen := run()
+	audit.after()
+	if screen != nil {
 		p.edit(*screen)
 	}
+	audit.post()
 }

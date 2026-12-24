@@ -258,6 +258,9 @@ func (r *settingsInputReply) claimWait() (string, bool) {
 		r.keep("settings_check_failed")
 		return "", false
 	}
+	if claimed {
+		r.beginAudit()
+	}
 	return claim, claimed
 }
 

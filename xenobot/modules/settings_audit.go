@@ -220,11 +220,7 @@ func (a *settingsAudit) post() {
 	}
 	by, page := a.by, a.page
 	logActionTo(a.b, a.to, func(v logView) logPost {
-		var section logLine
-		if pg, ok := settingsPageByKey(page); ok {
-			section = logLine{"log_l_section", pg.Icon + " " + html.EscapeString(logWord(v.Tr, pg.TitleKey, nil))}
-		}
-		return settingsLogPost(v, by, append([]logLine{section}, settingsAuditLines(v, changes)...)...)
+		return settingsLogPost(v, by, append([]logLine{settingsAuditSection(v, page)}, settingsAuditLines(v, changes)...)...)
 	})
 }
 
