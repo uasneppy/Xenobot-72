@@ -227,10 +227,8 @@ func TestLogGroupServiceMessages(t *testing.T) {
 		}
 	})
 
-	t.Run("owner changes are left to chat_member while the bot is admin", func(t *testing.T) {
+	t.Run("an owner who left is left to chat_member while the bot is admin", func(t *testing.T) {
 		tick()
-		u := logTestUser("Heir")
-		m.service(admin, func(msg *gotgbot.Message) { msg.ChatOwnerChanged = &gotgbot.ChatOwnerChanged{NewOwner: u} })
 		m.service(admin, func(msg *gotgbot.Message) { msg.ChatOwnerLeft = &gotgbot.ChatOwnerLeft{} })
 		if posts := m.take(); len(posts) != 0 {
 			t.Fatalf("posts = %q", posts)

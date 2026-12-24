@@ -26,7 +26,6 @@ var logLocaleMembers = map[string]int{
 	"log_l_attempts":               16,
 	"log_w_forever":                19,
 	"log_w_folder_link":            23,
-	"log_w_owner":                  26,
 	"log_w_not_owner":              29,
 	"log_w_removed_tag":            15,
 	"log_w_right_manage_chat":      26,
