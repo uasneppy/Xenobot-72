@@ -318,7 +318,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   group `-11` message handler does both, so a group with both off costs one cached `log_channel` read per message and no
   Redis write. Redis only, written in the handler (so a `/forgetme` or a leave that follows deletes it):
   `xenobot:log:name:{<chat>}:<user>` (60 days, an older message never changes it) and `xenobot:log:text:{<chat>}:<user>`
-  (newest 100, 1,000 runes, 48 h; commands the bot handles are not kept). `logForgetMember` deletes both from `/forgetme`
+  (newest 100, 1,000 runes, 48 h from sending, older ones dropped at the next write; commands the bot handles are not kept). `logForgetMember` deletes both from `/forgetme`
   and `chatForgetMemberAt`; an old text is shown only if `chatIsForgotten` says the member was not forgotten. A change is
   decided by one Lua script, so replicas post it once. `logKeepsTexts` says whether a post may quote message text.
 - gotgbot stops a group at the first matching handler. Watchers return `ext.ContinueGroups`; commands return
