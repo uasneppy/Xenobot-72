@@ -311,8 +311,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Log of the group (`log_group.go`, `log_boosts.go`, `log_bot_rights.go`, category `chat`): `logGroupRows` is the table of
   service messages; `logGroupLeftOut` says why a service field of `gotgbot.Message` is not logged, and
   `TestLogGroupCoversMessageFields` fails on a field nobody classified. This bot's own service messages and the linked
-  channel's pins post nothing. Owner and `BoostAdded` rows post only while the bot is no administrator (`chat_member` and
-  `chat_boost` say it otherwise). Boosts need `chat_boost` and `removed_chat_boost` in `AllowedUpdates` (gotgbot has no
+  channel's pins post nothing. The owner-left and `BoostAdded` rows post only while the bot is no administrator
+  (`chat_member` and `chat_boost` say it otherwise); a new owner is told by both an update and a service message, and
+  `logOwnerOnce` posts whichever comes first. Boosts need `chat_boost` and `removed_chat_boost` in `AllowedUpdates` (gotgbot has no
   handler type for them: `logBoostHandler`). The list is stored by Telegram for the bot as a whole, so during a rolling
   deploy an older replica that sets the webhook or polls afterwards removes the two until a newer one does so again.
 - Names and message texts (`log_names.go`, `log_texts.go`, categories `names`, on by default, and `messages`, off): one
