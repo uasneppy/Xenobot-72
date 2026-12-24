@@ -66,7 +66,7 @@ func logAdminDid(
 	whom logSubject, more func(logView, *logPost),
 ) {
 	logAction(b, chat, category, func(v logView) logPost {
-		actor := by()
+		actor := v.checked(by())
 		p := logPost{Icon: icon, Tag: tag, Lines: []logLine{{"log_l_who", actor.html(v)}}}
 		if whom != nil {
 			id, value := whom(v)

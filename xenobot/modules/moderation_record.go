@@ -53,6 +53,8 @@ type modEntry struct {
 	// deleted the message it replied to as well. Both are for the log post.
 	Command      string
 	ReplyDeleted bool
+	// actorUnchecked is logActor.Unchecked of Actor.
+	actorUnchecked bool
 	// targetUsername is what the log post links the target to.
 	targetUsername string
 }
@@ -64,7 +66,7 @@ func byAdmin(ctx *ext.Context, user *gotgbot.User, e modEntry) modEntry {
 	if actorIsAnonymous(ctx) {
 		e.ActorKind = modrecords.ActorAnonAdmin
 	} else {
-		e.ActorKind, e.Actor = modrecords.ActorAdmin, user
+		e.ActorKind, e.Actor, e.actorUnchecked = modrecords.ActorAdmin, user, updateShowsAccount(ctx)
 	}
 	if e.TargetName == "" && !e.SkipLog {
 		_, e.TargetName, _ = extraction.GetUserInfo(e.TargetID)

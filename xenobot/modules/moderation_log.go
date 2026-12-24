@@ -155,6 +155,7 @@ func modPostLog(b *gotgbot.Bot, e modEntry, id int64) {
 		return
 	}
 	view := logViewOf(ctx, e.Chat.Id)
+	view.shown = logShownIn(b, e.Chat.Id)
 	if first {
 		modLogSummary(ctx, b, e.Chat, channelID, view)
 	}
@@ -264,6 +265,8 @@ func modLogPostOf(v logView, e modEntry, id int64) logPost {
 		actor = logActor{Anonymous: true}
 	case modrecords.ActorAdmin:
 		actor = logActorOf(nil, e.Actor)
+		actor.Unchecked = e.actorUnchecked
+		actor = v.checked(actor)
 	}
 	add := func(key, value string) { post.Lines = append(post.Lines, logLine{key, value}) }
 	add("log_l_who", actor.html(v))

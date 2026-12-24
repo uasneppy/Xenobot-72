@@ -176,6 +176,7 @@ func logDeliver(
 	ctx context.Context, b *gotgbot.Bot, chat *gotgbot.Chat, channelID int64, at time.Time, build func(logView) logPost,
 ) (*gotgbot.Message, string) {
 	view := logViewOf(ctx, chat.Id)
+	view.shown = logShownIn(b, chat.Id)
 	text := build(view).html(view, chat, at)
 	sent, err := logSendOnce(ctx, b, channelID, text)
 	if wait, ok := logRetryAfter(ctx, err); ok && logRetryWait(ctx, wait) == nil {
