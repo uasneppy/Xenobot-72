@@ -4679,3 +4679,76 @@ spam_not_remembered: "Corrigé. Je ne peux pas retenir ce texte (trop court, pas
 spam_decided_anon: "Un admin a déjà tranché."
 spam_unknown: "Impossible de confirmer le résultat. Vérifiez dans le groupe."
 spam_view_expired: "Le texte n'est plus conservé. Vous pouvez seulement marquer l'entrée comme n'étant pas du spam."
+
+# ---
+# Log channel: shared
+# ---
+log_l_who: "Qui"
+log_l_whom: "Pour qui"
+log_l_group: "Groupe"
+log_l_date: "Date"
+log_l_reason: "Motif"
+log_l_rule: "Règle"
+log_l_verdict: "Avis de l'IA"
+log_l_until: "Jusqu'au"
+log_l_duration: "Durée"
+log_l_record: "Entrée"
+log_l_link_view: "👀 Voir le message"
+log_l_was: "Avant"
+log_l_now: "Après"
+log_l_section: "Rubrique"
+log_l_added: "Ajouté"
+log_l_removed: "Retiré"
+log_l_count: "Nombre"
+log_l_command: "Commande"
+log_l_text: "Texte"
+log_l_title: "Titre"
+log_l_name: "Nom"
+log_l_username: "Nom d'utilisateur"
+log_l_right_on: "Accordé"
+log_l_right_off: "Retiré"
+log_l_by_link: "Par lien"
+log_l_added_by: "Ajouté par"
+log_l_approved_by: "Approuvé par"
+log_t_settings: "PARAMÈTRES"
+log_t_more: "PLUS"
+log_w_changed: "modifié"
+log_w_and_more: "et {n} de plus"
+log_w_none: "aucun"
+log_w_more: "{n} événements de plus : {list}"
+log_n_join: "arrivées : {n}"
+log_n_leave: "départs : {n}"
+log_n_request: "demandes : {n}"
+log_n_name: "changements de nom : {n}"
+log_n_edit: "modifications : {n}"
+log_n_delete: "suppressions : {n}"
+log_n_chat: "changements du groupe : {n}"
+log_n_captcha: "CAPTCHA : {n}"
+
+# ---
+# Log channel: moderation posts
+# ---
+
+# ---
+# Log channel: members
+# ---
+
+# ---
+# Log channel: the group
+# ---
+
+# ---
+# Log channel: names and texts
+# ---
+
+# ---
+# Log channel: settings pages
+# ---
+
+# ---
+# Log channel: setting commands
+# ---
+
+# ---
+# Log channel: admin commands
+# ---

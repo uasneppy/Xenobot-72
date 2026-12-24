@@ -3449,3 +3449,76 @@ spam_not_remembered: "Corrected. I cannot remember this text (too short, not sho
 spam_decided_anon: "An admin already decided this."
 spam_unknown: "I could not confirm the result. Check in the group."
 spam_view_expired: "The text is no longer kept. You can only mark the record as not spam."
+
+# ---
+# Log channel: shared
+# ---
+log_l_who: "Who"
+log_l_whom: "Whom"
+log_l_group: "Group"
+log_l_date: "Date"
+log_l_reason: "Reason"
+log_l_rule: "Rule"
+log_l_verdict: "AI verdict"
+log_l_until: "Until"
+log_l_duration: "Duration"
+log_l_record: "Record"
+log_l_link_view: "👀 View message"
+log_l_was: "Was"
+log_l_now: "Now"
+log_l_section: "Section"
+log_l_added: "Added"
+log_l_removed: "Removed"
+log_l_count: "Count"
+log_l_command: "Command"
+log_l_text: "Text"
+log_l_title: "Title"
+log_l_name: "Name"
+log_l_username: "Username"
+log_l_right_on: "Granted"
+log_l_right_off: "Taken away"
+log_l_by_link: "By link"
+log_l_added_by: "Added by"
+log_l_approved_by: "Approved by"
+log_t_settings: "SETTINGS"
+log_t_more: "MORE"
+log_w_changed: "changed"
+log_w_and_more: "and {n} more"
+log_w_none: "none"
+log_w_more: "{n} more events: {list}"
+log_n_join: "{n} join"
+log_n_leave: "{n} leave"
+log_n_request: "{n} join request"
+log_n_name: "{n} name change"
+log_n_edit: "{n} edit"
+log_n_delete: "{n} deletion"
+log_n_chat: "{n} group change"
+log_n_captcha: "{n} CAPTCHA"
+
+# ---
+# Log channel: moderation posts
+# ---
+
+# ---
+# Log channel: members
+# ---
+
+# ---
+# Log channel: the group
+# ---
+
+# ---
+# Log channel: names and texts
+# ---
+
+# ---
+# Log channel: settings pages
+# ---
+
+# ---
+# Log channel: setting commands
+# ---
+
+# ---
+# Log channel: admin commands
+# ---

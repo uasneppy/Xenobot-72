@@ -4724,3 +4724,76 @@ spam_not_remembered: "Corregido. No puedo recordar este texto (demasiado corto, 
 spam_decided_anon: "Un admin ya decidió esto."
 spam_unknown: "No pude confirmar el resultado. Compruébalo en el grupo."
 spam_view_expired: "El texto ya no se guarda. Solo puedes marcar el registro como no spam."
+
+# ---
+# Log channel: shared
+# ---
+log_l_who: "Quién"
+log_l_whom: "A quién"
+log_l_group: "Grupo"
+log_l_date: "Fecha"
+log_l_reason: "Motivo"
+log_l_rule: "Regla"
+log_l_verdict: "Veredicto de la IA"
+log_l_until: "Hasta"
+log_l_duration: "Duración"
+log_l_record: "Registro"
+log_l_link_view: "👀 Ver mensaje"
+log_l_was: "Antes"
+log_l_now: "Ahora"
+log_l_section: "Sección"
+log_l_added: "Añadido"
+log_l_removed: "Eliminado"
+log_l_count: "Cantidad"
+log_l_command: "Comando"
+log_l_text: "Texto"
+log_l_title: "Título"
+log_l_name: "Nombre"
+log_l_username: "Nombre de usuario"
+log_l_right_on: "Concedido"
+log_l_right_off: "Retirado"
+log_l_by_link: "Por enlace"
+log_l_added_by: "Añadido por"
+log_l_approved_by: "Aprobado por"
+log_t_settings: "AJUSTES"
+log_t_more: "MÁS"
+log_w_changed: "cambiado"
+log_w_and_more: "y {n} más"
+log_w_none: "ninguno"
+log_w_more: "{n} eventos más: {list}"
+log_n_join: "entradas: {n}"
+log_n_leave: "salidas: {n}"
+log_n_request: "solicitudes: {n}"
+log_n_name: "cambios de nombre: {n}"
+log_n_edit: "ediciones: {n}"
+log_n_delete: "eliminaciones: {n}"
+log_n_chat: "cambios del grupo: {n}"
+log_n_captcha: "CAPTCHA: {n}"
+
+# ---
+# Log channel: moderation posts
+# ---
+
+# ---
+# Log channel: members
+# ---
+
+# ---
+# Log channel: the group
+# ---
+
+# ---
+# Log channel: names and texts
+# ---
+
+# ---
+# Log channel: settings pages
+# ---
+
+# ---
+# Log channel: setting commands
+# ---
+
+# ---
+# Log channel: admin commands
+# ---

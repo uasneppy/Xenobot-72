@@ -3414,3 +3414,76 @@ spam_not_remembered: "Виправлено. Запамʼятати цей тек
 spam_decided_anon: "Рішення вже прийняв інший адмін."
 spam_unknown: "Результат підтвердити не вдалося. Перевірте в групі."
 spam_view_expired: "Текст уже не зберігається. Можна лише позначити запис як «не спам»."
+
+# ---
+# Log channel: shared
+# ---
+log_l_who: "Хто"
+log_l_whom: "Кому"
+log_l_group: "Група"
+log_l_date: "Дата"
+log_l_reason: "Причина"
+log_l_rule: "Правило"
+log_l_verdict: "Оцінка ШІ"
+log_l_until: "До"
+log_l_duration: "Тривалість"
+log_l_record: "Запис"
+log_l_link_view: "👀 Дивитись повідомлення"
+log_l_was: "Було"
+log_l_now: "Стало"
+log_l_section: "Розділ"
+log_l_added: "Додано"
+log_l_removed: "Прибрано"
+log_l_count: "Кількість"
+log_l_command: "Команда"
+log_l_text: "Текст"
+log_l_title: "Назва"
+log_l_name: "Ім'я"
+log_l_username: "Юзернейм"
+log_l_right_on: "Надано"
+log_l_right_off: "Забрано"
+log_l_by_link: "За посиланням"
+log_l_added_by: "Додав"
+log_l_approved_by: "Схвалив"
+log_t_settings: "НАЛАШТУВАННЯ"
+log_t_more: "ЩЕ"
+log_w_changed: "змінено"
+log_w_and_more: "і ще {n}"
+log_w_none: "немає"
+log_w_more: "Ще подій: {n} — {list}"
+log_n_join: "приєднань: {n}"
+log_n_leave: "виходів: {n}"
+log_n_request: "заявок: {n}"
+log_n_name: "змін імен: {n}"
+log_n_edit: "редагувань: {n}"
+log_n_delete: "видалень: {n}"
+log_n_chat: "змін у групі: {n}"
+log_n_captcha: "капч: {n}"
+
+# ---
+# Log channel: moderation posts
+# ---
+
+# ---
+# Log channel: members
+# ---
+
+# ---
+# Log channel: the group
+# ---
+
+# ---
+# Log channel: names and texts
+# ---
+
+# ---
+# Log channel: settings pages
+# ---
+
+# ---
+# Log channel: setting commands
+# ---
+
+# ---
+# Log channel: admin commands
+# ---
