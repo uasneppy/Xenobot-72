@@ -48,7 +48,6 @@ var eventMsgLocaleLimits = map[string]eventMsgLimit{
 	"eventmsg_btn_details":        {20, 28},
 	"eventmsg_btn_appeal":         {20, 28},
 	"eventmsg_pm_details_none":    {60, 90},
-	"eventmsg_pm_log":             {140, 200},
 	"eventmsg_pm_why_blocked":     {70, 100},
 	"eventmsg_pm_why_failed":      {70, 100},
 	"eventmsg_action_warn":        {20, 30},
@@ -122,10 +121,10 @@ var eventMsgLocaleLimits = map[string]eventMsgLimit{
 
 // eventMsgNotDefaultText are the eventmsg_pm_ keys that are not an event's default private text, so they do
 // not name the group: the reason line, the until line of a timed action, the lockdown note, the neutral Details
-// reply and the log line with its two reasons (the log channel's header names the group).
+// reply and the two reasons of the log post.
 var eventMsgNotDefaultText = map[string]bool{
 	"eventmsg_pm_reason": true, "eventmsg_pm_until": true, "eventmsg_pm_unmute_lockdown": true, "eventmsg_pm_details_none": true,
-	"eventmsg_pm_log": true, "eventmsg_pm_why_blocked": true, "eventmsg_pm_why_failed": true,
+	"eventmsg_pm_why_blocked": true, "eventmsg_pm_why_failed": true,
 }
 
 // eventMsgAllowedTags is the markup an eventmsg_ text may carry: <b> only, around {group} in the
