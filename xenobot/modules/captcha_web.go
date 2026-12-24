@@ -306,6 +306,7 @@ func (b captchaWebBackend) Pass(ctx context.Context, rec captchaweb.Record, user
 		Attempt:   attempt,
 		UserID:    rec.UserID,
 		FirstName: user.FirstName,
+		Way:       logCaptchaWeb,
 		Ctx:       &ext.Context{EffectiveChat: &chat},
 	}
 

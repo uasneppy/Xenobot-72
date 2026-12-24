@@ -1679,6 +1679,7 @@ func handleCaptchaTimeout(bot *gotgbot.Bot, chatID, userID int64, attemptID uint
 		log.Errorf("Failed to send captcha failure message: %v", err)
 	}
 	recordCaptchaFailure(bot, chatID, target, action, unmuteAt)
+	logJoinCaptcha(bot, chatID, userID, false, "", attempt.Attempts)
 
 	return true, true
 }
@@ -1849,9 +1850,20 @@ type captchaPassInput struct {
 	Attempt   *db.CaptchaAttempts
 	UserID    int64
 	FirstName string
+	// Way is how the member solved it, a log_t_captcha_* tag.
+	Way string
 	// Ctx is the update's context for the callback; the web pass builds one that only holds
 	// the chat, as the timeout path does.
 	Ctx *ext.Context
+}
+
+// captchaWayOf is the log tag of a pass by the button callback: the text captcha shows an image of
+// text, math a sum, both answered with buttons.
+func captchaWayOf(mode string) string {
+	if mode == "text" {
+		return logCaptchaText
+	}
+	return logCaptchaButton
 }
 
 // claimCaptchaPass reads the held messages, claims the attempt and unmutes the member. The
@@ -1885,6 +1897,7 @@ func claimCaptchaPass(in captchaPassInput) (stored []*models.StoredMessages, cla
 // note and runs the greeting. It runs after a claim whose unmute succeeded.
 func finishCaptchaPass(in captchaPassInput, stored []*models.StoredMessages) {
 	bot, chat := in.Bot, in.Chat
+	logJoinCaptcha(bot, chat.Id, in.UserID, true, in.Way, in.Attempt.Attempts)
 
 	if len(stored) > 0 {
 		tr := i18n.MustNewTranslator(lang.GetLanguage(in.Ctx))
@@ -2034,6 +2047,7 @@ func (moduleStruct) captchaVerifyCallback(bot *gotgbot.Bot, ctx *ext.Context) er
 			Attempt:   attempt,
 			UserID:    targetUserID,
 			FirstName: user.FirstName,
+			Way:       captchaWayOf(settings.CaptchaMode),
 			Ctx:       ctx,
 		}
 		storedMessages, claimed, claimErr := claimCaptchaPass(in)
