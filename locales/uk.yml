@@ -3479,7 +3479,7 @@ log_n_captcha: "капч: {n}"
 # ---
 # Log channel: settings pages
 # ---
-log_w_set: "задано"
+log_w_set: "Задано"
 log_w_step: "Крок {n}"
 log_w_ping: "Скарг до згадки адмінів"
 

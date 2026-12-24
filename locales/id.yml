@@ -4800,7 +4800,7 @@ log_n_captcha: "CAPTCHA: {n}"
 # ---
 # Log channel: settings pages
 # ---
-log_w_set: "diatur"
+log_w_set: "Diatur"
 log_w_step: "Langkah {n}"
 log_w_ping: "Laporan sebelum admin disebut"
 

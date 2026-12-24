@@ -4610,7 +4610,7 @@ log_n_captcha: "капч: {n}"
 # ---
 # Log channel: settings pages
 # ---
-log_w_set: "задано"
+log_w_set: "Задано"
 log_w_step: "Шаг {n}"
 log_w_ping: "Жалоб до упоминания админов"
 
