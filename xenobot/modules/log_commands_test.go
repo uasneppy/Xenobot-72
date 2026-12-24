@@ -173,3 +173,44 @@ func TestCommandLogTexts(t *testing.T) {
 	}
 }
 
+
+func TestCommandLogLimits(t *testing.T) {
+	withAISpamConfigured(t)
+	e := newCommandEnv(t)
+	member := gotgbot.User{Id: uniqueLinkOwnerID(), FirstName: "Mia"}
+	e.runCommands(t, []commandCase{
+		{"captcha on", e.say("/captcha on"), []string{"→"}},
+		{"captchamode", e.say("/captchamode text"), []string{"→"}},
+		{"captchatime", e.say("/captchatime 5"), []string{"→"}},
+		{"captchaaction", e.say("/captchaaction ban"), []string{"→"}},
+		{"captcha attempts", e.say("/captchamaxattempts 5"), []string{"CAPTCHA attempts:</b> 3 → 5"}},
+		{"setflood", e.say("/setflood 8"), []string{"→ 8"}},
+		{"setflood again", e.say("/setflood 8"), nil},
+		{"floodmode", e.say("/setfloodmode ban"), []string{"→"}},
+		{"delflood", e.say("/delflood on"), []string{"→"}},
+		{"warnlimit", e.say("/setwarnlimit 5"), []string{"3 → 5"}},
+		{"warnmode", e.say("/setwarnmode ban"), []string{"→"}},
+		{"reports off", e.say("/reports off"), []string{"On → Off"}},
+		{"reports ping", e.say("/reports ping 3"), []string{"→ 3"}},
+		{"reports block", e.reply("/reports block", member), []string{"Blocked from reporting:</b> <a href=\"tg://user?id=" + strconv.FormatInt(member.Id, 10), "#id" + strconv.FormatInt(member.Id, 10)}},
+		{"reports block again", e.reply("/reports block", member), nil},
+		{"reports unblock", e.reply("/reports unblock", member), []string{"Allowed to report again:</b> <a"}},
+		{"aispam", e.say("/aispam on"), []string{"Section:</b> 🧠", "→"}},
+		{"autolockdown", e.say("/autolockdown joins 20"), []string{"→"}},
+		{"autoantiraid", e.say("/autoantiraid 25"), []string{"25"}},
+		{"timezone", e.say("/timezone Europe/Warsaw"), []string{"Europe/Warsaw"}},
+		{"anonadmin", e.say("/anonadmin on"), []string{"→"}},
+	})
+	t.Run("the language button", func(t *testing.T) {
+		e.t = t
+		post := e.onePost(t, func() {
+			e.pressRaw(e.chat, e.owner, e.updateID(), encodeCallbackData("change_language", map[string]string{"l": "es"}))
+		})
+		for _, want := range []string{"Idioma", "English → Español"} {
+			if !strings.Contains(post, want) {
+				t.Errorf("post lacks %q:\n%s", want, post)
+			}
+		}
+	})
+}
+

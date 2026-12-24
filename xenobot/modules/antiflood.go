@@ -785,6 +785,7 @@ func (m *moduleStruct) setFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 			limit = num
 		}
 		if parsed {
+			defer commandAudit(b, ctx, chat, settingsPageAntiflood).done()
 			result := applyFloodLimit(tracing.UpdateContext(ctx), chat.Id, limit)
 			switch result.Outcome {
 			case floodSaveFailed:
@@ -886,6 +887,7 @@ func (m *moduleStruct) setFloodMode(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	if len(args) > 0 {
 		selectedMode, secs := floodModeArgs(args)
+		defer commandAudit(b, ctx, chat, settingsPageAntiflood).done()
 		result := applyFloodMode(tracing.UpdateContext(ctx), chat.Id, selectedMode, secs)
 		switch result.Outcome {
 		case floodSaveFailed:
@@ -944,6 +946,7 @@ func (m *moduleStruct) setFloodDeleter(b *gotgbot.Bot, ctx *ext.Context) error {
 		switch selectedMode {
 		case "on", "yes", "off", "no":
 			on := selectedMode == "on" || selectedMode == "yes"
+			defer commandAudit(b, ctx, chat, settingsPageAntiflood).done()
 			if result := applyFloodDelete(tracing.UpdateContext(ctx), chat.Id, on); result.Outcome == floodSaveFailed {
 				log.Errorf("[Antiflood] SetFloodMsgDel failed for chat %d: %v", chat.Id, result.Err)
 				errText, _ := tr.GetString("common_settings_save_failed")

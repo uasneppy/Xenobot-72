@@ -206,6 +206,7 @@ func (moduleStruct) setWarnMode(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	if len(args) > 0 {
 		mode, secs := warnModeArgs(args)
+		defer commandAudit(b, ctx, chat, settingsPageWarns).done()
 		result := applyWarnMode(tracing.UpdateContext(ctx), chat.Id, mode, secs)
 		switch result.Outcome {
 		case warnSettingsSaveFailed:
@@ -991,6 +992,7 @@ func (moduleStruct) setWarnLimit(b *gotgbot.Bot, ctx *ext.Context) error {
 			temp, _ := tr.GetString("warns_invalid_number")
 			replyText = fmt.Sprintf(temp, html.EscapeString(args[0]))
 		} else {
+			defer commandAudit(b, ctx, chat, settingsPageWarns).done()
 			result := applyWarnLimit(tracing.UpdateContext(ctx), chat.Id, num)
 			switch result.Outcome {
 			case warnSettingsSaveFailed:

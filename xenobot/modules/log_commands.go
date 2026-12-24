@@ -2,12 +2,15 @@ package modules
 
 import (
 	"context"
+	"slices"
 	"strconv"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/reports"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/rules"
 )
 
@@ -109,5 +112,37 @@ func rulesButtonRead(chatID int64) func(logView) string {
 			return name
 		}
 		return logWord(v.Tr, "log_w_none", nil)
+	}
+}
+
+// captchaAttemptsRead is the CAPTCHA's allowed attempts for commandSetting.
+func captchaAttemptsRead(chatID int64) func(logView) string {
+	return func(logView) string {
+		settings, err := captcha.GetCaptchaSettingsContext(context.Background(), chatID)
+		if err != nil {
+			return ""
+		}
+		return strconv.Itoa(settings.MaxAttempts)
+	}
+}
+
+// commandReportBlock is taken before /reports block or unblock writes; the returned func, deferred,
+// posts whether u can report now, when that changed.
+func commandReportBlock(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, u *gotgbot.User) func() {
+	if !commandLogs(chat) {
+		return func() {}
+	}
+	blocked := func() bool { return slices.Contains(reports.GetChatReportSettings(chat.Id).BlockedList, u.Id) }
+	was := blocked()
+	return func() {
+		now := blocked()
+		if now == was {
+			return
+		}
+		key := "log_w_report_unblocked"
+		if now {
+			key = "log_w_report_blocked"
+		}
+		commandEntry(b, chat, actorOfCommand(ctx), key, logUser(u), u.Id)
 	}
 }

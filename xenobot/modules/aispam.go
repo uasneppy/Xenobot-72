@@ -1385,6 +1385,7 @@ func (m moduleStruct) aispam(c *helpers.CommandContext) error {
 
 	applyCtx, cancel := greetingApplyContext()
 	defer cancel()
+	defer commandAudit(c.Bot, c.Ctx, c.Chat, settingsPageAISpam).done()
 	var result aispamApplyResult
 	if practice {
 		result = applyAISpamPractice(applyCtx, c.Chat.Id)

@@ -515,6 +515,7 @@ func (moduleStruct) captchaCommand(bot *gotgbot.Bot, ctx *ext.Context) error {
 		return err
 	}
 
+	defer commandAudit(bot, ctx, chat, settingsPageCaptcha).done()
 	switch strings.ToLower(args[0]) {
 	case "on", "enable", "yes":
 		return captchaEnabledReply(bot, ctx, true)
@@ -690,6 +691,7 @@ func (moduleStruct) captchaModeCommand(bot *gotgbot.Bot, ctx *ext.Context) error
 	}
 
 	mode := strings.ToLower(args[0])
+	defer commandAudit(bot, ctx, chat, settingsPageCaptcha).done()
 	result := applyCaptchaMode(bot, chat.Id, mode)
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	switch result.Outcome {
@@ -812,6 +814,7 @@ func (moduleStruct) captchaTimeCommand(bot *gotgbot.Bot, ctx *ext.Context) error
 		return err
 	}
 
+	defer commandAudit(bot, ctx, chat, settingsPageCaptcha).done()
 	result := applyCaptchaTimeout(tracing.UpdateContext(ctx), chat.Id, timeout64)
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	switch result.Outcome {
@@ -917,6 +920,7 @@ func (moduleStruct) captchaActionCommand(bot *gotgbot.Bot, ctx *ext.Context) err
 	}
 
 	action := strings.ToLower(args[0])
+	defer commandAudit(bot, ctx, chat, settingsPageCaptcha).done()
 	result := applyCaptchaAction(chat.Id, action)
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	switch result.Outcome {
@@ -985,6 +989,7 @@ func (moduleStruct) captchaMaxAttemptsCommand(bot *gotgbot.Bot, ctx *ext.Context
 	}
 	attempts := int(attempts64)
 
+	defer commandSetting(bot, chat, actorOfCommand(ctx), "log_w_captcha_attempts", captchaAttemptsRead(chat.Id))()
 	if err := captcha.SetCaptchaMaxAttempts(chat.Id, attempts); err != nil {
 		log.Errorf("Failed to set captcha max attempts: %v", err)
 		text, _ := tr.GetString("captcha_internal_error")
