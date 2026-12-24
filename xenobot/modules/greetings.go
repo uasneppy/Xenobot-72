@@ -1378,6 +1378,8 @@ func (m moduleStruct) joinRequestHandler(b *gotgbot.Bot, ctx *ext.Context) error
 				log.Error(err)
 				return err
 			}
+		} else {
+			logJoinDecision(b, *chat, user, joinRequestUser(joinUser), true)
 		}
 	case "decline":
 		helpText, _ = tr.GetString("greetings_join_request_declined")
@@ -1390,6 +1392,8 @@ func (m moduleStruct) joinRequestHandler(b *gotgbot.Bot, ctx *ext.Context) error
 				log.Error(err)
 				return err
 			}
+		} else {
+			logJoinDecision(b, *chat, user, joinRequestUser(joinUser), false)
 		}
 	case "ban":
 		_, banErr := chat.BanMember(b, joinUser.Id, nil)
@@ -1440,6 +1444,11 @@ func (m moduleStruct) joinRequestHandler(b *gotgbot.Bot, ctx *ext.Context) error
 	}
 
 	return ext.EndGroups
+}
+
+// joinRequestUser is the person a join request card is about, as the log names them.
+func joinRequestUser(info *gotgbot.ChatFullInfo) gotgbot.User {
+	return gotgbot.User{Id: info.Id, FirstName: info.FirstName, LastName: info.LastName, Username: info.Username}
 }
 
 // isJoinRequestGone reports Telegram rejecting a join-request action because the

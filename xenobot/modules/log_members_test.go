@@ -461,3 +461,56 @@ func (r chatMemberRecorder) HandleUpdate(_ *gotgbot.Bot, ctx *ext.Context) error
 	*r.seen = append(*r.seen, ctx.UpdateId)
 	return nil
 }
+
+func TestLogJoinDecisionButtons(t *testing.T) {
+	m := newMemberLog(t)
+	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
+	u := logTestUser("Petitioner")
+	m.client.responses["getChat"] = json.RawMessage(
+		fmt.Sprintf(`{"id":%d,"type":"private","first_name":"Petitioner"}`, u.Id))
+
+	press := func(action string) {
+		t.Helper()
+		data := encodeCallbackData("join_request", map[string]string{"a": action, "u": fmt.Sprint(u.Id)})
+		if err := greetingsModule.joinRequestHandler(m.bot, newModuleCallbackContext(m.bot, m.chat, admin, data)); err != ext.EndGroups {
+			t.Fatalf("press: %v", err)
+		}
+		raidPosts.wait()
+	}
+
+	press("decline")
+	logWant(t, m.take(), "✖️ #ЗАЯВКУ_ВІДХИЛЕНО", "<b>• Хто:</b> "+logWho(admin), "<b>• Кому:</b> "+logWho(u))
+	press("accept")
+	logWant(t, m.take(), "✅ #ЗАЯВКУ_СХВАЛЕНО", logWho(admin), logWho(u))
+
+	t.Run("an anonymous admin is not named", func(t *testing.T) {
+		m.bot.BotClient = anonAdminClient{m.client}
+		press("decline")
+		post := logWant(t, m.take(), "#ЗАЯВКУ_ВІДХИЛЕНО")
+		if strings.Contains(post, "777000") {
+			t.Fatalf("anonymous admin named:\n%s", post)
+		}
+	})
+
+	t.Run("a request that is gone posts nothing", func(t *testing.T) {
+		m.client.errors = map[string]error{"declineChatJoinRequest": &gotgbot.TelegramError{
+			Code: 400, Description: "Bad Request: HIDE_REQUESTER_MISSING",
+		}}
+		press("decline")
+		if posts := m.take(); len(posts) != 0 {
+			t.Fatalf("posts = %q", posts)
+		}
+	})
+}
+
+// anonAdminClient answers that 777000 is an anonymous administrator.
+type anonAdminClient struct{ *moduleBotClient }
+
+func (c anonAdminClient) RequestWithContext(
+	ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts,
+) (json.RawMessage, error) {
+	if method == "getChatMember" && fmt.Sprint(params["user_id"]) == "777000" {
+		return json.RawMessage(`{"status":"creator","is_anonymous":true,"user":{"id":777000,"is_bot":false,"first_name":"T"}}`), nil
+	}
+	return c.moduleBotClient.RequestWithContext(ctx, token, method, params, opts)
+}
