@@ -294,8 +294,18 @@ func TestLogMemberChanges(t *testing.T) {
 		m.change(hidden, member, gotgbot.ChatMemberMember{User: u, Tag: "t"}, nil)
 		joiner := logTestUser("Brought")
 		m.change(hidden, gotgbot.ChatMemberLeft{User: joiner}, gotgbot.ChatMemberMember{User: joiner}, nil)
+		for _, request := range []bool{false, true} {
+			guest := logTestUser("Linked")
+			link := &gotgbot.ChatInviteLink{InviteLink: "https://t.me/+a", Name: "Hall", Creator: hidden}
+			if request {
+				m.deliver(&gotgbot.Update{ChatJoinRequest: &gotgbot.ChatJoinRequest{Chat: m.chat, From: guest, InviteLink: link}})
+				continue
+			}
+			m.change(guest, gotgbot.ChatMemberLeft{User: guest}, gotgbot.ChatMemberMember{User: guest},
+				func(c *gotgbot.ChatMemberUpdated) { c.InviteLink = link })
+		}
 		posts := m.take()
-		if len(posts) != 3 {
+		if len(posts) != 5 {
 			t.Fatalf("posts = %q", posts)
 		}
 		for _, p := range posts {

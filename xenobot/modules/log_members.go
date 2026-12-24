@@ -326,14 +326,14 @@ func logJoin(b *gotgbot.Bot, chat gotgbot.Chat, d logJoinDetails, ready func() b
 			if !d.self {
 				shown.by = logShownActor(b, chat.Id, d.by)
 			}
-			return shown.post(v)
+			return shown.post(v, logLinkValue(v, b, chat.Id, d.link, d.folder))
 		}
 		logEventSent(b, &chat, logchannels.CategoryUser, logKindJoin, build,
 			func(sent *gotgbot.Message, text string) { logStoreJoinPost(chat.Id, d.user.Id, sent, text) })
 	})
 }
 
-func (d logJoinDetails) post(v logView) logPost {
+func (d logJoinDetails) post(v logView, link string) logPost {
 	p := logPost{Icon: "➕", Tag: "log_t_join", IDs: []int64{d.user.Id}, Link: d.url, Lines: logPersonLines(d.user)}
 	if !d.self {
 		label := "log_l_added_by"
@@ -343,7 +343,7 @@ func (d logJoinDetails) post(v logView) logPost {
 		p.Lines = append(p.Lines, logLine{label, d.by.html(v)})
 		p.IDs = append(p.IDs, d.by.id())
 	}
-	p.Lines = append(p.Lines, logLine{"log_l_by_link", logLinkValue(v, d.link, d.folder)})
+	p.Lines = append(p.Lines, logLine{"log_l_by_link", link})
 	return p
 }
 
@@ -357,7 +357,9 @@ func logPersonLines(u gotgbot.User) []logLine {
 }
 
 // logLinkValue is the invite link a person came by: its name, or the link, and who made it.
-func logLinkValue(v logView, link *gotgbot.ChatInviteLink, folder bool) string {
+func logLinkValue(
+	v logView, b *gotgbot.Bot, chatID int64, link *gotgbot.ChatInviteLink, folder bool,
+) string {
 	if link == nil {
 		if folder {
 			return html.EscapeString(logWord(v.Tr, "log_w_folder_link", nil))
@@ -369,7 +371,7 @@ func logLinkValue(v logView, link *gotgbot.ChatInviteLink, folder bool) string {
 		out = "<code>" + logText(link.InviteLink, logLinkRunes) + "</code>"
 	}
 	if link.Creator.Id != 0 {
-		out += " · " + logUser(&link.Creator)
+		out += " · " + logShownActor(b, chatID, logActorFrom(link.Creator)).html(v)
 	}
 	return out
 }
@@ -403,12 +405,13 @@ func logOnJoinRequest(b *gotgbot.Bot, ctx *ext.Context) (err error) {
 		copied := *req.InviteLink
 		link = &copied
 	}
+	chatID := req.Chat.Id
 	logEvent(b, &req.Chat, logchannels.CategoryUser, logKindRequest, func(v logView) logPost {
 		return logPost{
 			Icon: "📨", Tag: "log_t_request", IDs: []int64{user.Id},
 			Lines: append(logPersonLines(user),
 				logLine{"log_l_bio", logText(bio, logBioRunes)},
-				logLine{"log_l_by_link", logLinkValue(v, link, false)}),
+				logLine{"log_l_by_link", logLinkValue(v, b, chatID, link, false)}),
 		}
 	})
 	return err
