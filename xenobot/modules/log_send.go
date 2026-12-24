@@ -10,6 +10,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
@@ -77,12 +78,7 @@ func logChannelOf(ctx context.Context, chatID int64, category string) (int64, bo
 }
 
 func logTargetOf(chat *gotgbot.Chat, category string) (logTarget, bool) {
-	if chat == nil || chat.Type == "private" || chat.Type == "channel" {
-		return logTarget{}, false
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), modRecordTimeout)
-	defer cancel()
-	channelID, ok := logChannelOf(ctx, chat.Id, category)
+	channelID, ok := actionlog.Channel(chat, category)
 	if !ok {
 		return logTarget{}, false
 	}

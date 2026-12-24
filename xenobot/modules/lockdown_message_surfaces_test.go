@@ -15,7 +15,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 )
 
 // The two sentinels every stored lockdown message carries: its text starts with lockdownSurfaceSentinel and
@@ -337,7 +336,7 @@ func TestLockdownMessagesLeaveOtherSurfacesAlone(t *testing.T) {
 		setStaffLogChannel(t, s.chat.Id, channelID)
 		lockdownStoreEverySurfaceMessage(t, s.chat.Id, channelID)
 
-		actionlog.Admin(s.bot, &s.chat, &gotgbot.User{Id: 55, FirstName: "Actor"}, "BAN", 42, "why")
+		logTestAdminPost(s.bot, &s.chat)
 
 		calls := lockdownSurfaceCalls(s.client)
 		if got := len(lockdownCallsTo(calls, channelID)); got != 1 {

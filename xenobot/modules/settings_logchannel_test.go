@@ -19,7 +19,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 )
 
 // settingsLogCleanup deletes the log channel rows, the chats rows and the cached log channel copies
@@ -654,14 +653,14 @@ func TestSettingsDriftLogChannel(t *testing.T) {
 		t.Error("the log code reads the admin category on after the page turned it off")
 	}
 	posts := len(settingsLogPosts(env, channelID))
-	actionlog.Admin(env.bot, &chat, &env.admin, "ban", 5, "")
+	logTestAdminPost(env.bot, &chat)
 	if got := len(settingsLogPosts(env, channelID)); got != posts {
 		t.Errorf("an admin-category log post was sent while the category is off (%d posts, was %d)", got, posts)
 	}
 	settingsLogToggle(t, env, chat, menuMsgID, "a", "1")
 	dbcache.ResetLocalForTest()
 	posts = len(settingsLogPosts(env, channelID))
-	actionlog.Admin(env.bot, &chat, &env.admin, "ban", 5, "")
+	logTestAdminPost(env.bot, &chat)
 	if got := len(settingsLogPosts(env, channelID)); got != posts+1 {
 		t.Errorf("no admin-category log post was sent after the page turned the category on (%d posts, was %d)", got, posts)
 	}
