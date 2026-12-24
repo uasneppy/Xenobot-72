@@ -413,7 +413,7 @@ func (m moduleStruct) unlockdown(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
-	res := applyLockdownLift(context.Background(), b, chat.Id, actor)
+	res := applyLockdownLiftOf(context.Background(), b, chat.Id, actor, 0, logActorOf(ctx, actor))
 	if res.Outcome != liftApplyDone {
 		replyLockdown(b, msg, lockdownLiftApplyText(tr, res, actor.Id))
 		return ext.EndGroups
@@ -480,15 +480,17 @@ type lockdownLiftApply struct {
 // conditional record. The caller has already judged the actor's authority and posts
 // whatever the outcome needs said.
 func applyLockdownLift(ctx context.Context, b *gotgbot.Bot, chatID int64, actor *gotgbot.User) lockdownLiftApply {
-	return applyLockdownLiftOf(ctx, b, chatID, actor, 0)
+	return applyLockdownLiftOf(ctx, b, chatID, actor, 0, logActorOf(nil, actor))
 }
 
 // applyLockdownLiftOf is applyLockdownLift for a caller that confirmed one particular
 // lockdown (the settings menu's Lift card): when onlyID is not zero and the lockdown now
 // current for the chat is another row, nothing is lifted and the outcome is liftApplyLost
 // ("already lifted"), because the confirmation was for a lockdown that is gone. The row is
-// read once, so no lockdown can start between the comparison and the lift.
-func applyLockdownLiftOf(ctx context.Context, b *gotgbot.Bot, chatID int64, actor *gotgbot.User, onlyID uint) lockdownLiftApply {
+// read once, so no lockdown can start between the comparison and the lift. by is who the log names.
+func applyLockdownLiftOf(
+	ctx context.Context, b *gotgbot.Bot, chatID int64, actor *gotgbot.User, onlyID uint, by logActor,
+) lockdownLiftApply {
 	row, err := lockdownCurrentLookup(chatID)
 	if err != nil {
 		return lockdownLiftApply{Outcome: liftApplyStateFailed}
@@ -504,7 +506,7 @@ func applyLockdownLiftOf(ctx context.Context, b *gotgbot.Bot, chatID int64, acto
 	}
 
 	name := lockdownCapRunes(staffFullName(actor), lockdownNameMaxRunes)
-	res := liftLockdownRow(ctx, b, row, actor.Id, name)
+	res := liftLockdownRow(ctx, b, row, actor.Id, name, by)
 	out := lockdownLiftApply{Outcome: liftApplyDone, Row: row, Lift: res, ActorName: name}
 	switch res.Outcome {
 	case lockdownLiftRestoreFailed:
@@ -605,8 +607,10 @@ func lockdownRelockAfterLostLift(ctx context.Context, b *gotgbot.Bot, row *model
 // lockdown active, so nothing ends a lockdown that was not really lifted. Once the lift
 // is recorded it finishes at once when no joiner is left to unban; otherwise it wakes
 // the worker. The caller has already judged the actor's authority and that the
-// lockdown is active.
-func liftLockdownRow(ctx context.Context, b *gotgbot.Bot, row *models.ChatLockdown, actorID int64, actorName string) lockdownLiftResult {
+// lockdown is active. The recorded lift is posted to the log channel here, naming by.
+func liftLockdownRow(
+	ctx context.Context, b *gotgbot.Bot, row *models.ChatLockdown, actorID int64, actorName string, by logActor,
+) lockdownLiftResult {
 	// Was the group reopened by hand? A failed read only skips the comparison and
 	// never blocks the lift. Before Telegram confirmed the lock the permissions may
 	// not have changed yet, so there is nothing to compare.
@@ -652,6 +656,8 @@ func liftLockdownRow(ctx context.Context, b *gotgbot.Bot, row *models.ChatLockdo
 		return lockdownLiftResult{Outcome: lockdownLiftLost, ManualChange: manualChange}
 	}
 	res := lockdownLiftResult{Outcome: lockdownLiftDone, ManualChange: manualChange}
+	// Deferred, so the post counts the joiners left to unban.
+	defer func() { logLockdownLifted(b, *row, by, res) }()
 	// A ban whose answer was a failure may have landed, so it goes to the worker's
 	// live-checked unban instead of letting FinishLift pass it by. A failed write
 	// leaves the lift unfinished; the worker routes them on its next cycle.

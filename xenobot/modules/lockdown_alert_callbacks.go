@@ -336,7 +336,7 @@ func (m moduleStruct) lockdownLiftConfirm(
 	}
 
 	name := lockdownCapRunes(staffFullName(&query.From), lockdownNameMaxRunes)
-	res := liftLockdownRow(context.Background(), b, ld, query.From.Id, name)
+	res := liftLockdownRow(context.Background(), b, ld, query.From.Id, name, logActorOf(nil, &query.From))
 	switch res.Outcome {
 	case lockdownLiftRestoreFailed:
 		editStaffCallbackMessage(b, query, lockdownGroupText(tr, "lockdown_alert_restore_failed", ld))
@@ -760,6 +760,7 @@ func (m moduleStruct) lockdownRevokeConfirm(
 		}
 	}
 
+	logLinkRevoked(b, ld.ChatID, query.From)
 	editStaffCallbackMessage(b, query, lockdownSplice(
 		lockdownText(tr, "lockdown_revoke_done", i18n.TranslationParams{"name": lockdownNameToken}),
 		lockdownNameToken, lockdownMention(query.From.Id, name),

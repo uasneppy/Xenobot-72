@@ -356,7 +356,7 @@ func settingsLockdownLiftYes(p *settingsPress) *settingsScreen {
 
 	// Only the lockdown the card was drawn for is lifted: a newer one (the card's was lifted
 	// by someone else and a raid started another) is "already lifted" and nothing is touched.
-	result := applyLockdownLiftOf(context.Background(), p.b, p.group.Id, &p.query.From, uint(cardLockdown))
+	result := applyLockdownLiftOf(context.Background(), p.b, p.group.Id, &p.query.From, uint(cardLockdown), logActorOf(nil, &p.query.From))
 	if result.Outcome != liftApplyDone {
 		return settingsLockdownLiftRefusal(p, result)
 	}
