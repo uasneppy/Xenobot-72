@@ -4,6 +4,7 @@ import (
 	"context"
 	"html"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -12,7 +13,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 )
 
@@ -21,22 +21,14 @@ import (
 // already capped at 200 runes; this is a second guard for rows read back later.
 const staffLogReasonMaxRunes = 300
 
-// staffLogHashtag is the hashtag that opens a staff action's log post. Like every
-// log hashtag it is not localized.
-func staffLogHashtag(kind staffActionKind) string {
-	switch kind {
-	case staffKindBan:
-		return "#STAFF_BAN"
-	case staffKindMute:
-		return "#STAFF_MUTE"
-	case staffKindKick:
-		return "#STAFF_KICK"
-	case staffKindUnban:
-		return "#STAFF_UNBAN"
-	case staffKindUnmute:
-		return "#STAFF_UNMUTE"
-	}
-	return "#STAFF"
+// staffLogLooks are the icon and tag of a staff action's log post; like every punishment tag it is
+// not localized.
+var staffLogLooks = map[staffActionKind][2]string{
+	staffKindBan:    {"🚷", "BAN"},
+	staffKindMute:   {"🔇", "MUTE"},
+	staffKindKick:   {"👢", "KICK"},
+	staffKindUnban:  {"🕊", "UNBAN"},
+	staffKindUnmute: {"🔊", "UNMUTE"},
 }
 
 // staffLogReason is the reason segment of a log post: "no reason given" for an
@@ -53,47 +45,63 @@ func staffLogReason(tr *i18n.Translator, reason string) string {
 	return html.EscapeString(reason)
 }
 
-// composeStaffActionLog builds the body of a log post, without the group header:
-// the hashtag, the issuer, the target, the duration (ban and mute only), the reason
-// and the "via Staff Group" marker, joined with " · ". Labels are translated; the
-// user text (names, reason) is spliced in afterwards and never goes through the
-// translator. It never reads the card's Staff Group chat, so the Staff Group's ID
-// cannot reach a linked group's log channel.
-func composeStaffActionLog(tr *i18n.Translator, card *staffActionCard) string {
-	adminLabel, _ := tr.GetString("staff_log_admin_label")
-	userLabel, _ := tr.GetString("staff_log_user_label")
-	via, _ := tr.GetString("staff_log_via_staff_group")
-
-	segments := []string{
-		staffLogHashtag(card.Kind),
-		adminLabel + ": " + formatting.MentionHtml(card.Issuer, card.IssuerName),
-		userLabel + ": " + staffTargetDisplay(tr, card),
-	}
+// composeStaffActionLog is the log post of a staff action in one group: the issuer, the target, the
+// duration and end date (ban and mute only) and the reason, marked as made through the Staff Group.
+// Labels are translated; the user text (names, reason) is spliced in escaped and never goes through
+// the translator. It never reads the card's Staff Group chat, so the Staff Group's ID cannot reach a
+// linked group's log channel.
+func composeStaffActionLog(v logView, card *staffActionCard, until int64, anonymous bool) logPost {
+	look := staffLogLooks[card.Kind]
+	post := staffLogPost(v, card, anonymous, look[0], look[1])
 	if staffActionHasDuration(card.Kind) {
-		segments = append(segments, staffDurationLabel(tr, card))
+		post.Lines = append(post.Lines, logLine{"log_l_duration", html.EscapeString(staffDurationLabel(v.Tr, card))})
+		post.Lines = append(post.Lines, staffLogUntil(v, until))
 	}
-	segments = append(segments, staffLogReason(tr, card.Reason), via)
-	return strings.Join(segments, " · ")
+	post.Lines = append(post.Lines, logLine{"log_l_reason", staffLogReason(v.Tr, card.Reason)})
+	return post
+}
+
+// staffLogPost is what an action's post and an undo's share: who and whom, through the Staff Group.
+func staffLogPost(v logView, card *staffActionCard, anonymous bool, icon, tag string) logPost {
+	issuer := logActor{Anonymous: anonymous, User: &gotgbot.User{Id: card.Issuer, FirstName: card.IssuerName}}
+	return logPost{
+		Icon: icon, Tag: tag, Body: html.EscapeString(logWord(v.Tr, "log_w_staff", nil)),
+		Lines: []logLine{
+			{"log_l_who", issuer.html(v)},
+			{"log_l_whom", logNamed(card.Target, card.TargetName, "")},
+		},
+		IDs: []int64{card.Target, issuer.id()}, Tags: []string{"STAFF"},
+	}
+}
+
+// staffLogUntil is the end date line of a timed ban or mute, empty for a permanent one.
+func staffLogUntil(v logView, until int64) logLine {
+	if until <= 0 {
+		return logLine{}
+	}
+	return logLine{"log_l_until", v.time(time.Unix(until, 0))}
 }
 
 // sendStaffLogPost posts one staff log message to the admin log channel of link's
 // group: it looks up the destination, translates in the group's language and sends
-// one paced message under the group's usual header. It does nothing when the run was
-// cancelled, the group has no log channel or its admin category is off, and nothing
-// is ever sent into the group's own chat. body builds the text after the header.
+// one paced message. It does nothing when the run was cancelled, the group has no log
+// channel or its admin category is off, and nothing is ever sent into the group's own
+// chat. build writes the post.
 //
 // Logging never changes the group's result (D-12): a failed or rate-limited post is
 // logged at warn and nothing else happens.
-func sendStaffLogPost(ctx context.Context, b *gotgbot.Bot, link models.StaffGroupLink, body func(tr *i18n.Translator) string) {
+func sendStaffLogPost(ctx context.Context, b *gotgbot.Bot, link models.StaffGroupLink, build func(v logView) logPost) {
 	if ctx.Err() != nil {
 		return
 	}
 	chat := &gotgbot.Chat{Id: link.GroupChatID, Title: link.GroupTitle, Type: "supergroup"}
-	channelID, header, ok := actionlog.Destination(chat, logchannels.CategoryAdmin)
+	channelID, ok := logChannelOf(ctx, chat.Id, logchannels.CategoryAdmin)
 	if !ok {
 		return
 	}
-	text := header + body(staffChatTranslator(link.GroupChatID))
+	at := logNow()
+	view := logView{Tr: staffChatTranslator(chat.Id), Loc: chatClock(ctx, chat.Id)}
+	text := build(view).html(view, chat, at)
 	err := staffPaced(ctx, func(ctx context.Context) error {
 		callCtx, cancel := context.WithTimeout(ctx, staffActionCallTimeout)
 		defer cancel()
@@ -110,9 +118,9 @@ func sendStaffLogPost(ctx context.Context, b *gotgbot.Bot, link models.StaffGrou
 
 // postStaffActionLog posts an applied staff action to the admin log channel of the
 // group it was applied in, through sendStaffLogPost.
-func postStaffActionLog(ctx context.Context, b *gotgbot.Bot, card *staffActionCard, link models.StaffGroupLink) {
-	sendStaffLogPost(ctx, b, link, func(tr *i18n.Translator) string {
-		return composeStaffActionLog(tr, card)
+func postStaffActionLog(ctx context.Context, b *gotgbot.Bot, card *staffActionCard, until int64, res staffGroupResult) {
+	sendStaffLogPost(ctx, b, res.Link, func(v logView) logPost {
+		return composeStaffActionLog(v, card, until, res.IssuerAnonymous)
 	})
 }
 
@@ -136,40 +144,37 @@ func staffReverseKind(kind staffActionKind) staffActionKind {
 // translated.
 const staffActionNameToken = "<<staff-action-name>>"
 
-// composeStaffUndoLog builds the body of an undo's log post, without the group
-// header: "#STAFF_UNDO", the reverse action's name, the presser (card.Issuer, named
-// by card.IssuerName), the target and "undoes <action> by <original issuer>", then
-// the "via Staff Group" marker, joined with " · ". Labels are translated; the user
-// text (names) is spliced in afterwards through tokens and never goes through the
-// translator. It never reads the card's Staff Group chat, so the Staff Group's ID
-// cannot reach a linked group's log channel.
-func composeStaffUndoLog(tr *i18n.Translator, card *staffActionCard, originalIssuer string) string {
-	adminLabel, _ := tr.GetString("staff_log_admin_label")
-	userLabel, _ := tr.GetString("staff_log_user_label")
-	via, _ := tr.GetString("staff_log_via_staff_group")
-	undoes, _ := tr.GetString("staff_log_undoes", i18n.TranslationParams{
+// composeStaffUndoLog is the log post of an undo: the presser (card.Issuer, named by
+// card.IssuerName), the target, the reverse action and "undoes <action> by <original issuer>", with
+// the end date of what it put back. The user text (names) is spliced in after translation through
+// tokens. It never reads the card's Staff Group chat, so the Staff Group's ID cannot reach a linked
+// group's log channel.
+func composeStaffUndoLog(v logView, card *staffActionCard, originalIssuer string, until int64, anonymous bool) logPost {
+	undoes, _ := v.Tr.GetString("staff_log_undoes", i18n.TranslationParams{
 		"action": staffActionNameToken,
 		"name":   staffUserToken,
 	})
-	undoes = strings.Replace(undoes, staffActionNameToken, staffActionName(tr, card.UndoKind), 1)
+	undoes = strings.Replace(undoes, staffActionNameToken, staffActionName(v.Tr, card.UndoKind), 1)
 	undoes = strings.Replace(undoes, staffUserToken, html.EscapeString(staffPlainName(originalIssuer)), 1)
 
-	segments := []string{
-		"#STAFF_UNDO",
-		staffActionName(tr, staffReverseKind(card.UndoKind)),
-		adminLabel + ": " + formatting.MentionHtml(card.Issuer, card.IssuerName),
-		userLabel + ": " + staffTargetDisplay(tr, card),
-		undoes,
-		via,
+	reverse := staffReverseKind(card.UndoKind)
+	post := staffLogPost(v, card, anonymous, "↩️", "log_t_staff_undo")
+	post.Lines = append(post.Lines,
+		logLine{"log_l_action", html.EscapeString(staffActionName(v.Tr, reverse))},
+		logLine{"", undoes})
+	if staffActionHasDuration(reverse) {
+		post.Lines = append(post.Lines, staffLogUntil(v, until))
 	}
-	return strings.Join(segments, " · ")
+	return post
 }
 
 // postStaffUndoLog posts a successful undo to the admin log channel of the group it
 // was undone in, naming the presser and what was undone. It runs after the group's
 // undo result is stored and, like the action's post, never changes it.
-func postStaffUndoLog(ctx context.Context, b *gotgbot.Bot, card *staffActionCard, a *models.StaffAction, link models.StaffGroupLink) {
-	sendStaffLogPost(ctx, b, link, func(tr *i18n.Translator) string {
-		return composeStaffUndoLog(tr, card, a.IssuerName)
+func postStaffUndoLog(
+	ctx context.Context, b *gotgbot.Bot, card *staffActionCard, a *models.StaffAction, until int64, res staffGroupResult,
+) {
+	sendStaffLogPost(ctx, b, res.Link, func(v logView) logPost {
+		return composeStaffUndoLog(v, card, a.IssuerName, until, res.IssuerAnonymous)
 	})
 }

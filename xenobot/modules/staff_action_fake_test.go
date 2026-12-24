@@ -24,6 +24,7 @@ type staffFakeMember struct {
 	IsMember           bool
 	CanSendMessages    bool
 	CanRestrictMembers bool
+	Anonymous          bool // an anonymous administrator
 	UntilDate          int64
 	// Perms is the full permission set of a restricted member. When it is set,
 	// getChatMember reports every can_* flag from it (can_send_messages included)
@@ -302,10 +303,10 @@ func staffFakeMemberJSON(userID int64, m *staffFakeMember, profile staffFakeProf
 		return json.RawMessage(fmt.Sprintf(`{"status":"creator","user":%s,"is_anonymous":false}`, user))
 	case gotgbot.ChatMemberStatusAdministrator:
 		return json.RawMessage(fmt.Sprintf(
-			`{"status":"administrator","user":%s,"can_be_edited":false,"is_anonymous":false,"can_manage_chat":true,`+
-				`"can_delete_messages":true,"can_manage_video_chats":false,"can_restrict_members":%t,`+
+			`{"status":"administrator","user":%s,"can_be_edited":false,"can_manage_chat":true,`+
+				`"can_delete_messages":true,"can_manage_video_chats":false,"can_restrict_members":%t,"is_anonymous":%t,`+
 				`"can_promote_members":false,"can_change_info":false,"can_invite_users":true}`,
-			user, m.CanRestrictMembers))
+			user, m.CanRestrictMembers, m.Anonymous))
 	case gotgbot.ChatMemberStatusRestricted:
 		if m.Perms != nil {
 			return staffFakeRestrictedWithPerms(userID, m, profile)

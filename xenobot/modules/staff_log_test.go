@@ -29,6 +29,11 @@ func setStaffLogChannel(t *testing.T, groupID, channelID int64) {
 	t.Cleanup(func() { _ = logchannels.Unset(groupID) })
 }
 
+// logGroupLine is the line of a log post that names the group it was made in.
+func logGroupLine(title string, chatID int64) string {
+	return fmt.Sprintf("<b>• %s:</b> %s [<code>%d</code>]", staffMarker("log_l_group"), title, chatID)
+}
+
 // logTextsTo returns the text of every sendMessage the fake answered for chatID.
 func (e *staffActionEnv) logTextsTo(chatID int64) []string {
 	var texts []string
@@ -69,19 +74,18 @@ func TestStaffActionLogPosts(t *testing.T) {
 		t.Fatalf("channel of group A received %d posts, want 1: %q", len(posts), posts)
 	}
 	post := posts[0]
-	wantHeader := fmt.Sprintf("<b>Group A</b> (<code>%d</code>)\n", env.groups[0])
-	if !strings.HasPrefix(post, wantHeader) {
-		t.Fatalf("post does not start with the group header %q:\n%s", wantHeader, post)
-	}
 	for _, want := range []string{
-		"#STAFF_BAN",
-		staffMarker("staff_log_admin_label"),
+		"🚷 #BAN\n" + staffMarker("log_w_staff"),
+		logGroupLine("Group A", env.groups[0]),
+		staffMarker("log_l_who"),
 		fmt.Sprintf("tg://user?id=%d", env.issuer.Id),
-		staffMarker("staff_log_user_label"),
-		"(<code>4242</code>)",
+		staffMarker("log_l_whom"),
+		"<code>4242</code>",
 		staffMarker("staff_act_duration_days"),
+		staffMarker("log_l_until"),
 		"spamming",
-		staffMarker("staff_log_via_staff_group"),
+		"#id4242",
+		" #STAFF",
 	} {
 		if !strings.Contains(post, want) {
 			t.Fatalf("post is missing %q:\n%s", want, post)
@@ -113,6 +117,26 @@ func TestStaffActionLogPosts(t *testing.T) {
 	}
 }
 
+// An issuer who is anonymous in a linked group is not named in that group's log.
+func TestStaffActionLogAnonymousIssuer(t *testing.T) {
+	env := newStaffActionEnv(t, 1)
+	channel := uniqueModuleChatID()
+	setStaffLogChannel(t, env.groups[0], channel)
+	env.fake.setMember(env.groups[0], env.issuer.Id, staffFakeMember{
+		Status: gotgbot.ChatMemberStatusAdministrator, CanRestrictMembers: true, Anonymous: true,
+	})
+
+	env.startRun("/ban 4242 2d spamming")
+	env.waitRuns()
+
+	posts := env.logTextsTo(channel)
+	if len(posts) != 1 || !strings.Contains(posts[0], staffMarker("eventmsg_admin_anon")) ||
+		strings.Contains(posts[0], fmt.Sprintf("id=%d", env.issuer.Id)) ||
+		strings.Contains(posts[0], fmt.Sprintf("#id%d", env.issuer.Id)) {
+		t.Fatalf("posts = %q, want one naming an admin and not the issuer", posts)
+	}
+}
+
 func TestStaffActionLogSharedChannel(t *testing.T) {
 	env := newStaffActionEnv(t, 2)
 	shared := uniqueModuleChatID()
@@ -127,15 +151,15 @@ func TestStaffActionLogSharedChannel(t *testing.T) {
 		t.Fatalf("shared channel received %d posts, want one per group: %q", len(posts), posts)
 	}
 	for i, title := range []string{"Group A", "Group B"} {
-		header := fmt.Sprintf("<b>%s</b> (<code>%d</code>)\n", title, env.groups[i])
+		header := logGroupLine(title, env.groups[i])
 		found := 0
 		for _, post := range posts {
-			if strings.HasPrefix(post, header) {
+			if strings.Contains(post, header) {
 				found++
 			}
 		}
 		if found != 1 {
-			t.Fatalf("%d posts start with %q, want exactly 1: %q", found, header, posts)
+			t.Fatalf("%d posts hold %q, want exactly 1: %q", found, header, posts)
 		}
 	}
 }
@@ -280,7 +304,8 @@ func TestStaffActionLogReasonCapped(t *testing.T) {
 		TargetName: "Target",
 		Reason:     reason,
 	}
-	text := composeStaffActionLog(tr, card)
+	view := logView{Tr: tr}
+	text := composeStaffActionLog(view, card, 0, false).html(view, &gotgbot.Chat{Id: -100, Type: "supergroup", Title: "G"}, logTestAt)
 	if !strings.Contains(text, "&lt;b&gt;&amp;&#34;x") {
 		t.Fatalf("log text does not carry the escaped reason:\n%s", text)
 	}

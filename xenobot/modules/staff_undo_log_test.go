@@ -43,28 +43,26 @@ func TestStaffUndoLogPosts(t *testing.T) {
 	env.runUndo(bob, msgID, action.ID)
 
 	postsA := env.logTextsTo(channels[0])
-	if got := postsWith(postsA, "#STAFF_BAN"); len(got) != 1 {
+	if got := postsWith(postsA, "#BAN\n"); len(got) != 1 {
 		t.Fatalf("channel A has %d #STAFF_BAN posts, want the original one: %q", len(got), postsA)
 	}
-	undos := postsWith(postsA, "#STAFF_UNDO")
+	undos := postsWith(postsA, "#"+staffMarker("log_t_staff_undo"))
 	if len(undos) != 1 {
 		t.Fatalf("channel A has %d #STAFF_UNDO posts, want exactly 1: %q", len(undos), postsA)
 	}
 	post := undos[0]
-	wantHeader := fmt.Sprintf("<b>Group A</b> (<code>%d</code>)\n", env.groups[0])
-	if !strings.HasPrefix(post, wantHeader) {
-		t.Fatalf("undo post does not start with the group header %q:\n%s", wantHeader, post)
-	}
 	for _, want := range []string{
 		staffMarker("staff_act_name_unban"),
-		staffMarker("staff_log_admin_label"),
+		logGroupLine("Group A", env.groups[0]),
+		staffMarker("log_l_who"),
 		fmt.Sprintf("tg://user?id=%d", bob.Id),
-		staffMarker("staff_log_user_label"),
-		"(<code>4242</code>)",
+		staffMarker("log_l_whom"),
+		"<code>4242</code>",
 		staffMarker("staff_log_undoes"),
 		staffMarker("staff_act_name_ban"),
 		html.EscapeString(env.issuer.FirstName),
-		staffMarker("staff_log_via_staff_group"),
+		staffMarker("log_w_staff"),
+		" #STAFF",
 	} {
 		if !strings.Contains(post, want) {
 			t.Fatalf("undo post is missing %q:\n%s", want, post)
@@ -75,10 +73,10 @@ func TestStaffUndoLogPosts(t *testing.T) {
 	}
 
 	postsB := env.logTextsTo(channels[1])
-	if got := postsWith(postsB, "#STAFF_UNDO"); len(got) != 0 {
+	if got := postsWith(postsB, "#"+staffMarker("log_t_staff_undo")); len(got) != 0 {
 		t.Fatalf("channel B received %q, want no undo post for a group the undo skipped", got)
 	}
-	if got := postsWith(postsB, "#STAFF_BAN"); len(got) != 1 {
+	if got := postsWith(postsB, "#BAN\n"); len(got) != 1 {
 		t.Fatalf("channel B has %d #STAFF_BAN posts, want the original one", len(got))
 	}
 	if got := env.logTextsTo(channels[2]); len(got) != 0 {
@@ -114,7 +112,7 @@ func TestStaffUndoLogFailureKeepsDone(t *testing.T) {
 	if got := len(env.callsTo("sendMessage", channel)); got != 2 {
 		t.Fatalf("log post attempts = %d, want 2 (the ban post and the failed undo post)", got)
 	}
-	if got := postsWith(env.logTextsTo(channel), "#STAFF_UNDO"); len(got) != 0 {
+	if got := postsWith(env.logTextsTo(channel), "#"+staffMarker("log_t_staff_undo")); len(got) != 0 {
 		t.Fatalf("channel received %q, want the undo post to have failed", got)
 	}
 	wantUndoLine(t, env.lastEditText(env.staffChat, cardMsgID), "Group A", "✅ Group A", "staff_undo_unbanned")
@@ -139,7 +137,7 @@ func TestStaffUndoLogCategoryOff(t *testing.T) {
 	if got := len(env.callsTo("sendMessage", channel)); got != 1 {
 		t.Fatalf("log channel got %d send attempts, want only the ban post made before the category was off", got)
 	}
-	if got := postsWith(env.logTextsTo(channel), "#STAFF_UNDO"); len(got) != 0 {
+	if got := postsWith(env.logTextsTo(channel), "#"+staffMarker("log_t_staff_undo")); len(got) != 0 {
 		t.Fatalf("channel received %q, want no undo post with the admin category off", got)
 	}
 	wantUndoLine(t, env.lastEditText(env.staffChat, cardMsgID), "Group A", "✅ Group A", "staff_undo_unbanned")

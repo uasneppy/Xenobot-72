@@ -33,6 +33,9 @@ type staffGroupResult struct {
 	// whatever the call returned. Only an undo run reads it: an undo claim is given
 	// back only when no group reached its write.
 	Reached bool
+	// IssuerAnonymous is set when the issuer is an anonymous admin of this group, so its log post
+	// names no account.
+	IssuerAnonymous bool
 }
 
 // staffUntilMinLead is how far in the future a timed ban's or mute's end date must
@@ -456,7 +459,7 @@ func startStaffActionRun(
 			// The post comes after the record write and never changes the result.
 			if res.Outcome == staffOutcomeDone {
 				recordStaffAction(b, card, res, newUntil)
-				postStaffActionLog(ctx, b, card, res.Link)
+				postStaffActionLog(ctx, b, card, newUntil, res)
 			}
 		},
 		Render: func(tr *i18n.Translator, results []staffGroupResult, final bool) (string, []string) {
@@ -612,7 +615,7 @@ func staffGroupPrechecks(
 		log.Warnf("[StaffActions] target lookup in group %d: %v", link.GroupChatID, err)
 		return early(classifyStaffLookupFailure(ctx, b, link.GroupChatID, err))
 	}
-	return target, staffGroupResult{}, true
+	return target, staffGroupResult{IssuerAnonymous: issuer.IsAnonymous}, true
 }
 
 // staffLinkCurrentLookup reads a group's link fresh right before a staff write. It is
@@ -652,8 +655,11 @@ func runStaffActionInGroup(
 	newUntil int64,
 	pass *staffOwnerPass,
 ) staffGroupResult {
+	var anonymous bool
 	result := func(reason staffReason, detail string) staffGroupResult {
-		return staffGroupResult{Link: link, Outcome: staffReasonOutcome(reason), Reason: reason, Detail: detail}
+		return staffGroupResult{
+			Link: link, Outcome: staffReasonOutcome(reason), Reason: reason, Detail: detail, IssuerAnonymous: anonymous,
+		}
 	}
 	interrupted := func() bool { return ctx.Err() != nil }
 
@@ -661,6 +667,7 @@ func runStaffActionInGroup(
 	if !ok {
 		return skipped
 	}
+	anonymous = skipped.IssuerAnonymous
 
 	state := staffTargetStateFrom(target)
 	// Only a staff ban on a banned target with an end date can meet a lockdown's own

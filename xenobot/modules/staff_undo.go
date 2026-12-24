@@ -658,7 +658,7 @@ func startStaffUndoRun(
 					log.Warnf("[StaffActions] undo of action %d: %v", a.ID, err)
 				}
 				recordStaffAction(b, card, res, prior.Until)
-				postStaffUndoLog(ctx, b, card, a, res.Link)
+				postStaffUndoLog(ctx, b, card, a, prior.Until, res)
 			}
 		},
 		Render: func(tr *i18n.Translator, results []staffGroupResult, final bool) (string, []string) {
@@ -744,8 +744,11 @@ func runStaffUndoInGroup(
 	pass *staffOwnerPass,
 ) staffGroupResult {
 	link := t.Link
+	var anonymous bool
 	result := func(reason staffReason, detail string) staffGroupResult {
-		return staffGroupResult{Link: link, Outcome: staffReasonOutcome(reason), Reason: reason, Detail: detail}
+		return staffGroupResult{
+			Link: link, Outcome: staffReasonOutcome(reason), Reason: reason, Detail: detail, IssuerAnonymous: anonymous,
+		}
 	}
 	if !t.Linked {
 		return result(staffReasonSkipLinkRemoved, "")
@@ -755,6 +758,7 @@ func runStaffUndoInGroup(
 	if !ok {
 		return early
 	}
+	anonymous = early.IssuerAnonymous
 
 	prior, err := staffPriorFromRow(t.Row)
 	if err != nil {
