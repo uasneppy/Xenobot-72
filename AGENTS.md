@@ -322,7 +322,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `xenobot:log:name:{<chat>}:<user>` (60 days, an older message never changes it) and `xenobot:log:text:{<chat>}:<user>`
   (newest 100 a member, 1,000 runes; the key expires 48 h after that member's last stored message, single entries are
   not aged out; commands the bot handles are not kept). `logForgetMember` deletes both from `/forgetme`
-  and `chatForgetMemberAt`; an old text is shown only if `chatIsForgotten` says the member was not forgotten. A change is
+  and `chatForgetMemberAt` (not on `/aiforget`, and turning a category off only lets its keys expire); an old text is shown only if `chatIsForgotten` says the member was not forgotten. A change is
   decided by one Lua script, so replicas post it once. `logKeepsTexts` says whether a post may quote message text.
 - gotgbot stops a group at the first matching handler. Watchers return `ext.ContinueGroups`; commands return
   `ext.EndGroups`. A group-0 watcher returning `nil` silently kills every later group-0 handler.
