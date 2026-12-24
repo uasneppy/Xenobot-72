@@ -359,7 +359,7 @@ func (moduleStruct) deleteButtonHandler(b *gotgbot.Bot, ctx *ext.Context) error 
 		return err
 	}
 	if deleted {
-		logAdminAction(b, chat, logPressed(b, chat, *user), "🗑", "DELETE", nil, nil)
+		logAdminAction(b, chat, pressActorOf(b, chat, *user), "🗑", "DELETE", nil, nil)
 	}
 
 	_, err = query.Answer(b, nil)

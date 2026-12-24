@@ -1183,7 +1183,7 @@ func (moduleStruct) warnsButtonHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		warned := warns.GetAllChatWarns(chat.Id)
 		if err := warns.ResetAllChatWarns(chat.Id); err == nil {
 			if warned > 0 {
-				logAdminAction(b, chat, logPressed(b, chat, user), "♻️", "RESETWARNS", nil, logCounted(warned, "resetallwarns"))
+				logAdminAction(b, chat, pressActorOf(b, chat, user), "♻️", "RESETWARNS", nil, logCounted(warned, "resetallwarns"))
 			}
 			helpText, _ = tr.GetString("warns_reset_all_success")
 			replyText, _ = tr.GetString("warns_reset_all_final")

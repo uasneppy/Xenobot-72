@@ -164,7 +164,7 @@ func (moduleStruct) unpinallCallback(b *gotgbot.Bot, ctx *ext.Context) error {
 			log.Errorf("[Pin] UnpinAllChatMessages returned false for chat %d", chat.Id)
 			return fmt.Errorf("UnpinAllChatMessages failed for chat %d", chat.Id)
 		}
-		logAdminAction(b, chat, logPressed(b, chat, user), "📍", "log_t_unpinned_all", nil, nil)
+		logAdminAction(b, chat, pressActorOf(b, chat, user), "📍", "log_t_unpinned_all", nil, nil)
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 		text, _ := tr.GetString("pins_unpin_all_success")
 		if query.Message == nil {

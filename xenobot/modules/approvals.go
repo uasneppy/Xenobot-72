@@ -490,7 +490,7 @@ func (m moduleStruct) unapproveAllCallback(b *gotgbot.Bot, ctx *ext.Context) err
 			helpText, _ = tr.GetString(strings.ToLower(m.moduleName)+"_unapproveall_error", i18n.TranslationParams{"error": html.EscapeString(err.Error())})
 		} else {
 			if approved > 0 {
-				logAdminAction(b, ctx.EffectiveChat, logPressed(b, ctx.EffectiveChat, user), "❎", "log_t_unapproved",
+				logAdminAction(b, ctx.EffectiveChat, pressActorOf(b, ctx.EffectiveChat, user), "❎", "log_t_unapproved",
 					nil, logCounted(approved, "unapproveall"))
 			}
 			helpText, _ = tr.GetString(strings.ToLower(m.moduleName) + "_unapproveall_done")

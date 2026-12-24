@@ -5,6 +5,8 @@ package modules
 import (
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -109,9 +111,10 @@ func (s *adminLogSite) none(what string, seen int) {
 }
 
 const (
-	logWhoTelegram = `<b>• Хто:</b> <a href="tg://user?id=777000">Telegram</a> [<code>777000</code>]`
-	logWhomMember  = `<b>• Кому:</b> <a href="tg://user?id=42">Member</a> [<code>42</code>]`
-	logWhoAnon     = `<b>• Хто:</b> адмін`
+	logWhoTelegram  = `<b>• Хто:</b> <a href="tg://user?id=777000">Telegram</a> [<code>777000</code>]`
+	logWhomMember   = `<b>• Кому:</b> <a href="tg://user?id=42">Member</a> [<code>42</code>]`
+	logAuthorMember = `<b>• Автор:</b> <a href="tg://user?id=42">Member</a> [<code>42</code>]`
+	logWhoAnon      = `<b>• Хто:</b> адмін`
 )
 
 func TestLogApprovals(t *testing.T) {
@@ -211,7 +214,7 @@ func TestLogGroupProfile(t *testing.T) {
 	seen := 0
 
 	_ = adminModule.setGTitle(s.command(s.msg("/setgtitle New <one>")))
-	s.one("/setgtitle", &seen, "✏️ #НАЗВА_ГРУПИ", logWhoTelegram, "<b>• Було:</b> Admin &lt;Log&gt;",
+	s.one("/setgtitle", &seen, "🏷️ #НАЗВА", logWhoTelegram, "<b>• Було:</b> Admin &lt;Log&gt;",
 		"<b>• Стало:</b> New &lt;one&gt;", "#id777000")
 	_ = adminModule.setGTitle(s.command(s.msg("/setgtitle Admin <Log>")))
 	s.none("/setgtitle with the same title", seen)
@@ -221,6 +224,17 @@ func TestLogGroupProfile(t *testing.T) {
 	s.client.errors["setChatDescription"] = errors.New("not modified")
 	_ = adminModule.setGDesc(s.command(s.msg("/setgdesc rules here")))
 	s.none("a refused /setgdesc", seen)
+
+	picture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("jpeg"))
+	}))
+	t.Cleanup(picture.Close)
+	mreqSwap(t, &backupDownloadBaseURL, picture.URL+"/bot")
+	s.client.responses["getFile"] = []byte(`{"file_id":"p","file_unique_id":"u","file_path":"photos/p.jpg"}`)
+	newPhoto := s.msg("/setgpic")
+	newPhoto.EffectiveMessage.ReplyToMessage = &gotgbot.Message{MessageId: 9, Chat: s.chat, Photo: []gotgbot.PhotoSize{{FileId: "p"}}}
+	_ = adminModule.setGPic(s.command(newPhoto))
+	s.one("/setgpic", &seen, "🖼 #ФОТО_ГРУПИ", "Нове фото групи", logWhoTelegram, "#id777000")
 
 	s.client.errors["getFile"] = errors.New("no")
 	photo := s.msg("/setgpic")
@@ -277,17 +291,17 @@ func TestLogPins(t *testing.T) {
 	pin := s.reply("/pin loud")
 	replied := pin.EffectiveMessage.ReplyToMessage.MessageId
 	_ = pinsModule.pin(s.command(pin))
-	s.one("/pin", &seen, "📌 #ЗАКРІПЛЕНО", logWhoTelegram, logWhomMember, "<b>• Сповіщення:</b> Увімк.", link(replied), "#id42 #id777000")
+	s.one("/pin", &seen, "📌 #ЗАКРІП", logWhoTelegram, logAuthorMember, "<b>• Сповіщення:</b> Увімк.", link(replied), "#id42 #id777000")
 	_ = pinsModule.pin(s.command(s.reply("/pin")))
-	s.one("a silent /pin", &seen, "📌 #ЗАКРІПЛЕНО", "<b>• Сповіщення:</b> Вимк.")
+	s.one("a silent /pin", &seen, "📌 #ЗАКРІП", "<b>• Сповіщення:</b> Вимк.")
 
 	_ = pinsModule.unpin(s.command(s.reply("/unpin")))
-	s.one("/unpin of a message", &seen, "📍 #ВІДКРІПЛЕНО", logWhoTelegram, logWhomMember, link(replied), "#id42 #id777000")
+	s.one("/unpin of a message", &seen, "📍 #ВІДКРІПЛЕНО", logWhoTelegram, logAuthorMember, link(replied), "#id42 #id777000")
 	_ = pinsModule.unpin(s.command(s.msg("/unpin")))
 	s.one("/unpin", &seen, "📍 #ВІДКРІПЛЕНО", "Останнє закріплене повідомлення", logWhoTelegram, "#id777000")
 
 	_ = pinsModule.permaPin(s.command(s.msg("/permapin hello")))
-	s.one("/permapin", &seen, "📌 #ЗАКРІПЛЕНО", logWhoTelegram, "<b>• Команда:</b> <code>/permapin</code>", link(9001))
+	s.one("/permapin", &seen, "📌 #ЗАКРІП", logWhoTelegram, "<b>• Команда:</b> <code>/permapin</code>", link(9001))
 
 	yes := encodeCallbackData("unpinallbtn", map[string]string{"a": "yes"})
 	_ = pinsModule.unpinallCallback(s.bot, s.press(encodeCallbackData("unpinallbtn", map[string]string{"a": "no"})))
@@ -432,7 +446,7 @@ func TestLogReportClosed(t *testing.T) {
 		fmt.Sprintf(`<b>• Who:</b> <a href="tg://user?id=%d">Ada</a> [<code>%d</code>]`, e.admin.Id, e.admin.Id),
 		fmt.Sprintf(`<b>• Whom:</b> <a href="tg://user?id=%d">Mal&lt;b&gt;</a> [<code>%d</code>]`, e.member.Id, e.member.Id),
 		"<b>• Reports:</b> 2",
-		fmt.Sprintf(`<b>• First:</b> <a href="tg://user?id=%d">Uma</a> [<code>%d</code>]`, e.users[0].Id, e.users[0].Id),
+		fmt.Sprintf(`<b>• First reported by:</b> <a href="tg://user?id=%d">Uma</a> [<code>%d</code>]`, e.users[0].Id, e.users[0].Id),
 	}
 	if len(got) != 1 || !logPostHas(got[0], lines...) {
 		t.Fatalf("posts = %q, want %q", got, lines)

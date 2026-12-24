@@ -22,12 +22,6 @@ type logBy func() logActor
 // logKnown is an actor already known from a command's update.
 func logKnown(a logActor) logBy { return func() logActor { return a } }
 
-// logPressed is who pressed a button in chat: unnamed when they are an anonymous admin there.
-func logPressed(b *gotgbot.Bot, chat *gotgbot.Chat, user gotgbot.User) logBy {
-	c := *chat
-	return func() logActor { return logPressActor(b, &c, user) }
-}
-
 // logSubject is whom an action was about: the ID for its tag and the value of its line.
 type logSubject func(logView) (int64, string)
 
@@ -104,9 +98,9 @@ func logCounted(n int, command string) func(logView, *logPost) {
 }
 
 // logGroupProfile posts a change of the group's picture or description, neither of which is shown.
-func logGroupProfile(c *helpers.CommandContext, icon, tag string) {
+func logGroupProfile(c *helpers.CommandContext, icon, tag, body string) {
 	logAdminAction(c.Bot, c.Chat, logKnown(logActorOf(c.Ctx, c.User)), icon, tag, nil, func(v logView, p *logPost) {
-		p.Body = html.EscapeString(logWord(v.Tr, "log_w_updated", nil))
+		p.Body = html.EscapeString(logWord(v.Tr, body, nil))
 	})
 }
 
@@ -161,12 +155,20 @@ func logPromoted(
 		})
 }
 
+// logAsAuthor words the subject's line as a pinned message's author, as the pins made by hand do.
+func logAsAuthor(p *logPost, author logSubject) {
+	if author != nil {
+		p.Lines[1].Key = "log_l_author"
+	}
+}
+
 // logPinned posts a pin of message id by a command; command names one that sends the message too.
 func logPinned(
 	b *gotgbot.Bot, chat *gotgbot.Chat, by logActor, whom logSubject, id int64, command string, notify bool,
 ) {
 	link := logMessageURL(chat, id)
-	logAdminAction(b, chat, logKnown(by), "📌", "log_t_pinned", whom, func(v logView, p *logPost) {
+	logAdminAction(b, chat, logKnown(by), "📌", "log_t_pin", whom, func(v logView, p *logPost) {
+		logAsAuthor(p, whom)
 		p.Link = link
 		if command != "" {
 			p.Lines = append(p.Lines, logLine{"log_l_command", "<code>/" + command + "</code>"})
@@ -182,7 +184,9 @@ func logUnpinned(b *gotgbot.Bot, chat *gotgbot.Chat, by logActor, replied *gotgb
 	if replied != nil {
 		link = logMessageURL(chat, replied.MessageId)
 	}
-	logAdminAction(b, chat, logKnown(by), "📍", "log_t_unpinned", logSubjectSender(replied), func(v logView, p *logPost) {
+	author := logSubjectSender(replied)
+	logAdminAction(b, chat, logKnown(by), "📍", "log_t_unpinned", author, func(v logView, p *logPost) {
+		logAsAuthor(p, author)
 		p.Link = link
 		if replied == nil {
 			p.Body = html.EscapeString(logWord(v.Tr, "log_w_last_pinned", nil))

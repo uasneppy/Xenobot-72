@@ -605,7 +605,7 @@ func (moduleStruct) markResolvedButtonHandler(b *gotgbot.Bot, ctx *ext.Context) 
 		return err
 	}
 	if action == "resolved" {
-		logReportClosed(b, chat, logPressed(b, chat, *user), userId, msgId, nil)
+		logReportClosed(b, chat, pressActorOf(b, chat, *user), userId, msgId, nil)
 	}
 
 	_, err = query.Answer(b,

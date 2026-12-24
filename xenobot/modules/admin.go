@@ -432,7 +432,7 @@ func (moduleStruct) setGTitle(c *helpers.CommandContext) error {
 	if was := c.Chat.Title; was != title {
 		renamed := *c.Chat
 		renamed.Title = title
-		logAdminAction(c.Bot, &renamed, logKnown(logActorOf(c.Ctx, c.User)), "✏️", "log_t_group_title", nil,
+		logAdminAction(c.Bot, &renamed, logKnown(logActorOf(c.Ctx, c.User)), "🏷️", "log_t_title", nil,
 			func(_ logView, p *logPost) {
 				p.Lines = append(p.Lines, logLine{"log_l_was", logText(was, 128)}, logLine{"log_l_now", logText(title, 128)})
 			})
@@ -465,7 +465,7 @@ func (moduleStruct) setGPic(c *helpers.CommandContext) error {
 		_, _ = msg.Reply(c.Bot, text, formatting.Shtml())
 		return ext.EndGroups
 	}
-	logGroupProfile(c, "🖼", "log_t_group_photo")
+	logGroupProfile(c, "🖼", "log_t_photo", "log_w_photo_changed")
 	text, _ := tr.GetString("admin_setgpic_ok")
 	_, _ = msg.Reply(c.Bot, text, formatting.Shtml())
 	return ext.EndGroups
@@ -481,7 +481,7 @@ func (moduleStruct) setGDesc(c *helpers.CommandContext) error {
 		_, _ = msg.Reply(c.Bot, text, formatting.Shtml())
 		return ext.EndGroups
 	}
-	logGroupProfile(c, "📝", "log_t_group_description")
+	logGroupProfile(c, "📝", "log_t_group_description", "log_w_updated")
 	text, _ := tr.GetString("admin_setgdesc_ok")
 	_, _ = msg.Reply(c.Bot, text, formatting.Shtml())
 	return ext.EndGroups

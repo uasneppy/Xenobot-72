@@ -622,7 +622,8 @@ func spamDoTrust(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record,
 		approver = lockdownGroupAnonymousBot // as /approve of an anonymous admin
 	}
 	chat := modRecordChat(rec.ChatID)
-	by := logPressed(b, chat, press.query.From)
+	// anonymous comes from the live record the press was judged by.
+	by := logKnown(logActorFrom(press.query.From))
 	if anonymous {
 		by = logKnown(logActor{Anonymous: true})
 	}

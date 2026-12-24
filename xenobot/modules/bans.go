@@ -1229,7 +1229,7 @@ func (m moduleStruct) unbanAllCallback(b *gotgbot.Bot, ctx *ext.Context) error {
 			unbanned++
 		}
 		if unbanned > 0 {
-			logAdminAction(b, ctx.EffectiveChat, logPressed(b, ctx.EffectiveChat, user), "🕊", "UNBAN",
+			logAdminAction(b, ctx.EffectiveChat, pressActorOf(b, ctx.EffectiveChat, user), "🕊", "UNBAN",
 				nil, logCounted(unbanned, "unbanall"))
 		}
 		helpText, _ = tr.GetString("bans_unbanall_done", i18n.TranslationParams{"count": unbanned})
