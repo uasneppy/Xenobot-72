@@ -4510,6 +4510,9 @@ log_n_captcha: "CAPTCHA: {n}"
 # ---
 # Log channel: settings pages
 # ---
+log_w_set: "सेट"
+log_w_step: "चरण {n}"
+log_w_ping: "एडमिन को बुलाने से पहले रिपोर्ट"
 
 # ---
 # Log channel: setting commands

@@ -4775,6 +4775,9 @@ log_n_captcha: "CAPTCHA: {n}"
 # ---
 # Log channel: settings pages
 # ---
+log_w_set: "definido"
+log_w_step: "Etapa {n}"
+log_w_ping: "Denúncias antes de avisar os admins"
 
 # ---
 # Log channel: setting commands

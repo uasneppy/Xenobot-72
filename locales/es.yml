@@ -4789,6 +4789,9 @@ log_n_captcha: "CAPTCHA: {n}"
 # ---
 # Log channel: settings pages
 # ---
+log_w_set: "configurado"
+log_w_step: "Paso {n}"
+log_w_ping: "Reportes antes de avisar a los admins"
 
 # ---
 # Log channel: setting commands
