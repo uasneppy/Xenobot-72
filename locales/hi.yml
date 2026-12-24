@@ -2284,20 +2284,28 @@ federations_help_msg: |
   *Anyone:*
   × /fedinfo /fedadmins /chatfed /myfeds
 logchannels_help_msg: |
-  Send admin actions to a dedicated log channel.
+  एडमिन कार्रवाइयाँ एक अलग लॉग चैनल में भेजें।
 
-  1. Add the bot to a channel as admin.
-  2. In that channel, send /setlog.
-  3. Forward that message to the group.
+  1. बॉट को चैनल में एडमिन के रूप में जोड़ें।
+  2. उस चैनल में /setlog भेजें।
+  3. वह संदेश समूह में फ़ॉरवर्ड करें।
 
-  *Admin commands:*
-  × /unsetlog: Remove the log channel.
-  × /logchannel: Show the current log channel.
-  × /logcategories: List categories.
-  × /log <category>: Enable a category.
-  × /nolog <category>: Disable a category.
+  *एडमिन कमांड:*
+  × /unsetlog: लॉग चैनल हटाएँ।
+  × /logchannel: मौजूदा लॉग चैनल दिखाएँ।
+  × /logcategories: श्रेणियाँ दिखाएँ।
+  × /log <category>: श्रेणी चालू करें।
+  × /nolog <category>: श्रेणी बंद करें।
 
-  Categories: settings, admin, user, automated, reports.
+  श्रेणियाँ:
+  × settings: सेटिंग्स का हर बदलाव
+  × admin: एडमिन सदस्यों के साथ और कमांड से क्या करते हैं
+  × user: सदस्य: आना, जाना, जुड़ने के अनुरोध, कैप्चा, /kickme
+  × automated: नियमों और AI ने क्या किया
+  × reports: रिपोर्ट और उनका नतीजा
+  × chat: खुद समूह: नाम, फ़ोटो, पिन, टॉपिक, वीडियो चैट, बूस्ट, टाइमर, मेरे अधिकार
+  × names: सदस्यों के नए नाम और यूज़रनेम
+  × messages: संपादित संदेश (पुराना और नया पाठ) और लॉक से हटे संदेशों का पाठ; चालू करने तक बंद, पाठ 48 घंटे रखे जाते हैं
 feds_pm_only: "This command can only be used in private chat with me."
 feds_group_only: "This command can only be used in groups."
 feds_need_name: "Give your federation a name."
@@ -2383,7 +2391,7 @@ logs_set_ok: "Log channel set. Admin actions from this chat will be sent there."
 logs_unset_ok: "Log channel removed."
 logs_not_set: "No log channel is set for this chat."
 logs_current: "Log channel: <code>{id}</code>"
-logs_categories: "Categories: settings, admin, user, automated, reports."
+logs_categories: "<b>श्रेणियाँ</b>\n• <code>settings</code> — सेटिंग्स का हर बदलाव\n• <code>admin</code> — एडमिन सदस्यों के साथ और कमांड से क्या करते हैं\n• <code>user</code> — सदस्य: आना, जाना, जुड़ने के अनुरोध, कैप्चा, /kickme\n• <code>automated</code> — नियमों और AI ने क्या किया\n• <code>reports</code> — रिपोर्ट और उनका नतीजा\n• <code>chat</code> — खुद समूह: नाम, फ़ोटो, पिन, टॉपिक, वीडियो चैट, बूस्ट, टाइमर, मेरे अधिकार\n• <code>names</code> — सदस्यों के नए नाम और यूज़रनेम\n• <code>messages</code> — संपादित संदेश (पुराना और नया पाठ) और लॉक से हटे संदेशों का पाठ; चालू करने तक बंद, पाठ 48 घंटे रखे जाते हैं"
 logs_enabled: "Enabled logging for: {cats}"
 logs_disabled: "Disabled logging for: {cats}"
 logs_unknown_category: "Unknown category. See /logcategories."
@@ -3494,11 +3502,15 @@ settings_lang_current: "ग्रुप की भाषा: <b>{lang}</b>"
 settings_lang_hint: "मैं इस ग्रुप में आपकी चुनी हुई भाषा में जवाब देता हूँ। आपकी अपनी भाषा मेरे साथ प्राइवेट चैट में /lang से सेट होती है।"
 settings_log_status: "लॉग चैनल: <b>{state}</b>"
 settings_log_hint: "चैनल /setlog से जुड़ता है और /unsetlog से हटता है। यहाँ आप चुनते हैं कि मैं उसे क्या भेजूँ।"
+settings_log_texts_note: "संदेश पाठ चालू होने पर मैं सदस्यों के संदेशों का पाठ 48 घंटे रखता हूँ, ताकि बता सकूँ कि संपादन से पहले संदेश में क्या था, और उसे लॉग चैनल में भेजता हूँ।"
 settings_log_cat_settings: "सेटिंग्स"
 settings_log_cat_admin: "एडमिन कार्रवाई"
-settings_log_cat_user: "सदस्य कार्रवाई"
+settings_log_cat_user: "सदस्य"
 settings_log_cat_automated: "स्वचालित कार्रवाई"
 settings_log_cat_reports: "रिपोर्ट"
+settings_log_cat_chat: "समूह"
+settings_log_cat_names: "नाम"
+settings_log_cat_messages: "संदेश पाठ"
 settings_anon_hint: "इसे केवल ग्रुप का ओनर बदल सकता है, और मेरा ग्रुप में एडमिन होना ज़रूरी है।"
 settings_btn_anon_toggle: "AnonAdmin मोड: {state}"
 settings_locks_intro: "मैं लॉक किए गए प्रकार का संदेश उन सदस्यों से हटा देता हूँ जो एडमिन या स्वीकृत नहीं हैं। बॉट लॉक करने पर गैर-एडमिन बॉट नहीं जोड़ सकते।"

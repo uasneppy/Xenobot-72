@@ -21,8 +21,15 @@ Send admin actions to a dedicated log channel. Every facility keeps records.
 - /log `<category>` — turns a category on.
 - /nolog `<category>` — turns a category off.
 
-**Notes**
-Categories: `settings`, `admin`, `user`, `automated`, `reports`.
+**Categories**
+- `settings` — every settings change
+- `admin` — what admins do to members and with commands
+- `user` — members: joins, leaves, join requests, captcha, /kickme
+- `automated` — what the rules and AI did
+- `reports` — reports and what came of them
+- `chat` — the group itself: title, photo, pins, topics, video chats, boosts, timer, my rights
+- `names` — members' new names and usernames
+- `messages` — edited messages (old and new text) and the text of messages the locks delete; off until you turn it on, keeps texts for 48 hours
 
 ## Available Commands
 

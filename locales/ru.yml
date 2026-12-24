@@ -2384,20 +2384,28 @@ federations_help_msg: |
   *Anyone:*
   × /fedinfo /fedadmins /chatfed /myfeds
 logchannels_help_msg: |
-  Send admin actions to a dedicated log channel.
+  Отправляйте действия админов в отдельный канал логов.
 
-  1. Add the bot to a channel as admin.
-  2. In that channel, send /setlog.
-  3. Forward that message to the group.
+  1. Добавьте бота в канал администратором.
+  2. В этом канале отправьте /setlog.
+  3. Перешлите это сообщение в группу.
 
-  *Admin commands:*
-  × /unsetlog: Remove the log channel.
-  × /logchannel: Show the current log channel.
-  × /logcategories: List categories.
-  × /log <category>: Enable a category.
-  × /nolog <category>: Disable a category.
+  *Команды админов:*
+  × /unsetlog: убрать канал логов.
+  × /logchannel: показать текущий канал логов.
+  × /logcategories: список категорий.
+  × /log <category>: включить категорию.
+  × /nolog <category>: выключить категорию.
 
-  Categories: settings, admin, user, automated, reports.
+  Категории:
+  × settings: каждое изменение настроек
+  × admin: что админы делают с участниками и командами
+  × user: участники: вход, выход, заявки, капча, /kickme
+  × automated: что сделали правила и ИИ
+  × reports: жалобы и чем они закончились
+  × chat: сама группа: название, фото, закрепы, темы, видеочаты, бусты, таймер, мои права
+  × names: новые имена и юзернеймы участников
+  × messages: изменённые сообщения (старый и новый текст) и тексты удалённых блокировками; выключено, пока не включите, тексты хранятся 48 часов
 feds_pm_only: "This command can only be used in private chat with me."
 feds_group_only: "This command can only be used in groups."
 feds_need_name: "Give your federation a name."
@@ -2483,7 +2491,7 @@ logs_set_ok: "Log channel set. Admin actions from this chat will be sent there."
 logs_unset_ok: "Log channel removed."
 logs_not_set: "No log channel is set for this chat."
 logs_current: "Log channel: <code>{id}</code>"
-logs_categories: "Categories: settings, admin, user, automated, reports."
+logs_categories: "<b>Категории</b>\n• <code>settings</code> — каждое изменение настроек\n• <code>admin</code> — что админы делают с участниками и командами\n• <code>user</code> — участники: вход, выход, заявки, капча, /kickme\n• <code>automated</code> — что сделали правила и ИИ\n• <code>reports</code> — жалобы и чем они закончились\n• <code>chat</code> — сама группа: название, фото, закрепы, темы, видеочаты, бусты, таймер, мои права\n• <code>names</code> — новые имена и юзернеймы участников\n• <code>messages</code> — изменённые сообщения (старый и новый текст) и тексты удалённых блокировками; выключено, пока не включите, тексты хранятся 48 часов"
 logs_enabled: "Enabled logging for: {cats}"
 logs_disabled: "Disabled logging for: {cats}"
 logs_unknown_category: "Unknown category. See /logcategories."
@@ -3594,11 +3602,15 @@ settings_lang_current: "Язык группы: <b>{lang}</b>"
 settings_lang_hint: "Я отвечаю в этой группе на выбранном вами языке. Ваш личный язык задаётся командой /lang в личном чате со мной."
 settings_log_status: "Канал логов: <b>{state}</b>"
 settings_log_hint: "Канал привязывается командой /setlog и отвязывается командой /unsetlog. Здесь вы выбираете, что я в него отправляю."
+settings_log_texts_note: "Если включены «Тексты», я 48 часов храню тексты сообщений участников, чтобы показать, что было в сообщении до правки, и отправляю их в канал логов."
 settings_log_cat_settings: "Настройки"
 settings_log_cat_admin: "Действия админов"
-settings_log_cat_user: "Действия юзеров"
+settings_log_cat_user: "Участники"
 settings_log_cat_automated: "Автодействия"
 settings_log_cat_reports: "Жалобы"
+settings_log_cat_chat: "Группа"
+settings_log_cat_names: "Имена"
+settings_log_cat_messages: "Тексты"
 settings_anon_hint: "Изменить это может только владелец группы, и я должен быть админом в группе."
 settings_btn_anon_toggle: "Режим AnonAdmin: {state}"
 settings_locks_intro: "Я удаляю сообщения заблокированного типа от участников, которые не админы и не одобрены. Блокировка ботов не даёт не-админам добавлять ботов."

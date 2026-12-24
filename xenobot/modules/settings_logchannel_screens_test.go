@@ -12,18 +12,19 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
-// settingsLogStates are every stored combination of the five categories with a channel linked, and
-// the all-off state of a chat with none.
+// settingsLogStates are the worst cases of the eight categories with a channel linked (all on, all
+// off, and each one alone), and the all-off state of a chat with none. The full 2^8 product would be
+// too slow to render in every language.
 func settingsLogStates() []settingsLogState {
-	var states []settingsLogState
-	for bits := range 1 << settingsLogCategoryCount {
-		state := settingsLogState{Linked: true}
-		for i := range settingsLogCategoryCount {
-			state.On[i] = bits&(1<<i) != 0
-		}
-		states = append(states, state)
+	allOn := settingsLogState{Linked: true}
+	states := []settingsLogState{{Linked: true}}
+	for i := range settingsLogCategoryCount {
+		allOn.On[i] = true
+		alone := settingsLogState{Linked: true}
+		alone.On[i] = true
+		states = append(states, alone)
 	}
-	return append(states, settingsLogState{})
+	return append(states, allOn, settingsLogState{})
 }
 
 func TestSettingsLogChannelCallbackBytes(t *testing.T) {
@@ -38,8 +39,8 @@ func TestSettingsLogChannelCallbackBytes(t *testing.T) {
 				if screen.Omitted != 0 {
 					t.Errorf("%s omitted %d buttons for overflow, want none", name, screen.Omitted)
 				}
-				if got := settingsSwWidths(screen.Keyboard.InlineKeyboard); !slices.Equal(got, []int{2, 2, 1, 2}) {
-					t.Errorf("%s keyboard widths = %v, want [2 2 1 2]", name, got)
+				if got := settingsSwWidths(screen.Keyboard.InlineKeyboard); !slices.Equal(got, []int{2, 2, 2, 2, 2}) {
+					t.Errorf("%s keyboard widths = %v, want [2 2 2 2 2]", name, got)
 				}
 				for _, button := range settingsAllButtons(screen.Keyboard.InlineKeyboard) {
 					n := len(button.CallbackData)
@@ -89,13 +90,16 @@ func TestSettingsLogChannelPageFitsEveryLocale(t *testing.T) {
 							if screen.Omitted != 0 {
 								t.Errorf("%s omitted %d buttons", label, screen.Omitted)
 							}
+							if note := settingsText(tr, "settings_log_texts_note"); note == "" || !strings.Contains(screen.Text, note) {
+								t.Errorf("%s page has no note about message texts", label)
+							}
 							for _, placeholder := range []string{"{state}", "{icon}", "{page}", "%!", "%s"} {
 								if strings.Contains(screen.Text, placeholder) {
 									t.Errorf("%s page keeps the unfilled %s", label, placeholder)
 								}
 							}
-							if got := settingsSwWidths(screen.Keyboard.InlineKeyboard); !slices.Equal(got, []int{2, 2, 1, 2}) {
-								t.Errorf("%s keyboard widths = %v, want [2 2 1 2]", label, got)
+							if got := settingsSwWidths(screen.Keyboard.InlineKeyboard); !slices.Equal(got, []int{2, 2, 2, 2, 2}) {
+								t.Errorf("%s keyboard widths = %v, want [2 2 2 2 2]", label, got)
 							}
 							for _, button := range settingsAllButtons(screen.Keyboard.InlineKeyboard) {
 								if strings.TrimSpace(button.Text) == "" {

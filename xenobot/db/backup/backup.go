@@ -1436,14 +1436,36 @@ func importLogChannels(tx *gorm.DB, chatID int64, payload interface{}, report *I
 	if err != nil {
 		return nil, err
 	}
-	if err := tx.Model(&models.LogChannel{}).Where("chat_id = ?", chatID).Updates(map[string]interface{}{
+	// The columns added later are pointers: an export made before them must leave the target's value
+	// alone, and the model above reads an absent one as false.
+	var later struct {
+		Settings struct {
+			CatChat     *bool `json:"cat_chat"`
+			CatNames    *bool `json:"cat_names"`
+			CatMessages *bool `json:"cat_messages"`
+		} `json:"settings"`
+	}
+	if err := decodeModuleData(payload, BackupModuleLogChannels, &later); err != nil {
+		return nil, err
+	}
+	flags := map[string]interface{}{
 		"cat_settings":  data.Settings.CatSettings,
 		"cat_admin":     data.Settings.CatAdmin,
 		"cat_user":      data.Settings.CatUser,
 		"cat_automated": data.Settings.CatAutomated,
 		"cat_reports":   data.Settings.CatReports,
 		"cat_other":     data.Settings.CatOther,
-	}).Error; err != nil {
+	}
+	for column, value := range map[string]*bool{
+		"cat_chat":     later.Settings.CatChat,
+		"cat_names":    later.Settings.CatNames,
+		"cat_messages": later.Settings.CatMessages,
+	} {
+		if value != nil {
+			flags[column] = *value
+		}
+	}
+	if err := tx.Model(&models.LogChannel{}).Where("chat_id = ?", chatID).Updates(flags).Error; err != nil {
 		return nil, err
 	}
 	return []string{cacheKey("log_channel", chatID)}, nil

@@ -28,7 +28,8 @@ func TestImportLogChannelsOldExportKeepsAllSixFlags(t *testing.T) {
 	// An import applies the categories to the target's own log channel and never takes the backup's.
 	ownChannelID := channelID - 1
 	require.NoError(t, db.DB.Create(&models.LogChannel{ChatID: chatID, LogChannelID: ownChannelID, CatSettings: false,
-		CatAdmin: true, CatUser: false, CatAutomated: true, CatReports: false, CatOther: true}).Error)
+		CatAdmin: true, CatUser: false, CatAutomated: true, CatReports: false, CatOther: true,
+		CatChat: false, CatNames: true, CatMessages: true}).Error)
 
 	raw := fmt.Sprintf(`{"version":"1.0","bot_name":"Xenobot-72","chat_id":%d,"chat_name":"Test","exported_by":1,`+
 		`"modules":["logchannels"],"data":{"logchannels":{"settings":{"chat_id":%d,"log_channel_id":%d,`+
@@ -48,4 +49,8 @@ func TestImportLogChannelsOldExportKeepsAllSixFlags(t *testing.T) {
 	assert.True(t, row.CatReports)
 	assert.False(t, row.CatAutomated, "the old automated flag keeps its stored value")
 	assert.False(t, row.CatOther, "the old other flag keeps its stored value")
+	// The export was made before these categories existed: the target keeps its own choice.
+	assert.False(t, row.CatChat)
+	assert.True(t, row.CatNames)
+	assert.True(t, row.CatMessages)
 }

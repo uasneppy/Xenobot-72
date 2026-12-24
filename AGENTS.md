@@ -2398,13 +2398,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `TestSettingsAuthorityParityLanguage` hold it (`settings_language_test.go`, `settings_language_screens_test.go`).
 - The Log channel page (`settings_logchannel.go`, page `o`, `Order` 88, icon 🧾, `settings_page_log`, between Language and
   Access, Phase 18, plan 18-09) registers from its own file through `registerSettingsPage`, with no `Hidden`, so a Staff Group's
-  own menu shows it too. It turns each of the five log categories on or off as `/log` and `/nolog` do. The five come from one table
-  (`settingsLogCategories`: the control code `s a u m r`, the repository name `settings admin user automated reports`,
+  own menu shows it too. It turns each of the eight log categories on or off as `/log` and `/nolog` do. They come from one table
+  (`settingsLogCategories`: the control code `s a u m r g i t`, the repository name `settings admin user automated reports chat names messages`,
   the `settings_log_cat_*` name key; its order is that of `logchannels.AllCategories`) and the controls, the body lines and the
   cells are all built from it. Each control is `tg` only (`Actions`, so an `st` is an invalid request before any I/O) with
   `Validate` exactly `0` or `1` (`settingsEditSwitchValue`) and right `settingsRightAdmin`, as `/log` and `/nolog` ask for
   `RequireUserAdmin` and nothing more (no bot check). A press goes through `settingsToggleSet` and writes exactly its own
-  category through `applyLogCategory`, the function the commands call, so the other four categories are untouched. After a
+  category through `applyLogCategory`, the function the commands call, so the other seven categories are untouched. After a
   stored change the page answers and redraws first and only then posts the same `#SETTINGS` audit entry the commands post,
   `actionlog.Settings(bot, group, presser, key+" "+name)` with the apply function's `logs_enabled` or `logs_disabled` key and the
   repository name (`settingsLogControl`; the commands inline the call, there is no shared poster). `actionlog.Destination` gates
@@ -2414,16 +2414,16 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   helper's second read both fail, so the page cannot be drawn (the helper has already answered with the cannot-open edit), the
   entry is posted all the same (`TestSettingsLogChannelAuditSurvivesFailedReadBack`, `settings_logchannel_audit_test.go`: a
   short database fault right after the write). The page reads through `logchannels.LoadContext` (the `settingsLogRead`
-  seam: the `log_channel:<chat>` key the commands read, its error returned, a chat with no channel read as `nil`, nothing created)
+  seam: the `log_channel:<chat>` key the commands read, its error returned, a chat with no channel read as `nil`, no database row created)
   and a failed read is the cannot-open edit and the unknown mark on Main. Privacy (D-07): the page is read by every member of
   a group menu while the log channel is private to the administrators, so the renderer (`renderSettingsLogChannel`, pure) receives
-  only `settingsLogState` (linked or not, and the five flags) and never the row, `logs_current` is never used and no screen, notice
+  only `settingsLogState` (linked or not, and the eight flags) and never the row, `logs_current` is never used and no screen, notice
   or alert names the channel's title or ID. The body is `settings_log_status` with `settings_state_linked` or
   `settings_state_not_linked`, one `settings_main_state_line` per category (check or cross, the name, On or Off), a blank line and
-  the hint `settings_log_hint` (linking and unlinking stay `/setlog` and `/unsetlog`); the keyboard is the shared two-column
+  the hint `settings_log_hint` and `settings_log_texts_note` (what the message texts category keeps; linking and unlinking stay `/setlog` and `/unsetlog`); the keyboard is the shared two-column
   toggle grid `settingsToggleGrid` (`settings_toggle.go`: cells "icon name", two to a row, an odd last cell alone, the icons
-  passed in; the Locks page reuses it with the lock icons) then Back and Close, so the rows are `{2,2,1,2}`. Main's state is Linked
-  or Not linked. With no channel linked (`settingsLogStateOf(nil)`) the five lines read Off, the cells are still drawn and a press is
+  passed in; the Locks page reuses it with the lock icons) then Back and Close, so the rows are `{2,2,2,2,2}`. Main's state is Linked
+  or Not linked. With no channel linked (`settingsLogStateOf(nil)`) the eight lines read Off, the cells are still drawn and a press is
   refused with the command's own notice `logs_not_set` (a warn line over the redraw, the callback answered once): `applyLogCategory`
   answers `logNotSet` before any write, so no row is created, and nothing is posted; a channel unlinked after the page was drawn is
   refused the same way and the redraw reads Not linked. A failed save (`logSaveFailed`) redraws the stored state with
@@ -2438,9 +2438,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`TestSettingsDriftLogChannel`: the page draws what `/nolog` stored, and a log post of a category the page turned off is not
   sent), an authority-parity test (`TestSettingsAuthorityParityLogChannel`: a live administrator writes by both with no bot check,
   a plain member is refused by both, an administrator the owner gate refuses is refused by the menu only, the documented
-  carve-out), `TestSettingsLogChannelReadsCreateNothing` (no row, no chats row and no cache key for a chat with no channel, the
+  carve-out), `TestSettingsLogChannelReadsCreateNothing` (no database row, only the cached miss, for a chat with no channel, the
   commands' own key for a linked one, a failing reader is the cannot-open edit and the unknown mark) and the worst-case
-  tests `TestSettingsLogChannelCallbackBytes` (45 bytes private, 41 group, `{2,2,1,2}` for every one of the 33 states) and
+  tests `TestSettingsLogChannelCallbackBytes` (45 bytes private, 41 group, `{2,2,2,2,2}` for all on, all off, each category alone and not linked) and
   `TestSettingsLogChannelPageFitsEveryLocale` (3800 UTF-16 units and 20-code-point cells in 8 languages)
   (`settings_logchannel_screens_test.go`).
 - The Anonymous admins page (`settings_anonadmin.go`, page `y`, `Order` 89, icon 🎭, `settings_page_anon`, between Log channel and
@@ -4298,8 +4298,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - A backup never carries what belongs to the source group alone (`xenobot/db/backup`, quick task 261117-w4n). The IDs of
   the last welcome and goodbye (`welcome_last_msg_id`, `goodbye_last_msg_id`) are left out of an export and stored as 0 by
   an import (`dropGreetingMessageIDs`), so "Delete last" in the target never deletes one of its own messages. An import
-  never links a log channel: `importLogChannels` applies the six category flags to the target's own log channel when it
-  has one and otherwise writes nothing and sets `ImportReport.LogChannelSkipped`; a backup with no log channel leaves the
+  never links a log channel: `importLogChannels` applies the category flags to the target's own log channel when it
+  has one (`cat_chat`, `cat_names`, `cat_messages` only when the file has them) and otherwise writes nothing and sets `ImportReport.LogChannelSkipped`; a backup with no log channel leaves the
   target's link alone (`/reset` still clears it). Imported filters, blacklist words and notes get the commands' checks
   (`content.KeywordTooBroad`, at most `content.ListKeywordMaxRunes` code points, `content.NoteNameInvalid`, every button
   link `content.ValidButtonURL`), are stored lower-cased, a repeat after lower-casing keeps the first, and every entry left
@@ -7118,13 +7118,15 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   empty list (`TestLegacyLogCategoryRequests` pins every request and stored row, never to be re-recorded; only its `several_off`
   case changed on purpose when the two dead categories were dropped, audit 261116 Q1 item 3: `other` is now an unknown name, so
   only `admin, user` apply and are audited, and its six-character flags read the stored columns straight from the row). The
-  accepted categories are `settings`, `admin`, `user`, `automated` and `reports` (`logchannels.AllCategories`; `automated`,
-  the automatic actions, was brought back in Phase 51 and `cat_automated` defaults to on); the column `cat_other` and its JSON
+  accepted categories are `settings`, `admin`, `user`, `automated`, `reports`, `chat`, `names` and `messages`
+  (`logchannels.AllCategories`; all on for a new link except `messages`, which keeps message texts; migration
+  `20261231100000_add_log_categories.sql`); the column `cat_other` and its JSON
   key stay in the table and the model for old rows and backup exports (an old export carrying all six flags still imports,
   `TestImportLogChannelsOldExportKeepsAllSixFlags`) and `other` is not an accepted name: nothing ever posted to it. The audit post is
   the commands' (a page posts the same entry itself after a change). The page reads through `logchannels.LoadContext`, the
   `log_channel:<chat>` key and loader `GetContext` uses (they share one function), which returns `(nil, nil)` for a chat with
-  no linked channel, returns a failed read as an error, creates nothing and caches nothing for a miss. `log_channel` is not in
+  no linked channel, returns a failed read as an error and creates no database row; a chat with no row is cached (`LogChannelID` 0) and
+  every write drops the key. `log_channel` is not in
   `skipLocal`: another replica can show an old category state for up to `CACHE_LOCAL_TTL`, exactly as the commands can.
   Anonymous-admin mode (Phase 18) is written by `applyAnonAdmin(ctx, chatID, current, want)` in `admin.go`, through the
   `anonAdminWrites` seam (default `admin.SetAnonAdminMode`): a `want` equal to the `current` the caller read is
@@ -7155,7 +7157,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   control code a button carries (never the lock's name, never the pager's `kg` or a core action code), the kind, the name key
   and the page (12 on page 1, 10 on page 2). `TestSettingsLocksTableMatchesCommand` holds it equal to `/locktypes` in both
   directions (a lock added to `lockMap` or `restrMap` needs a row, and the reverse) and `TestSettingsLocksKeysExist`
-  holds every name key, the Locks words, the six Phase 18 page titles and the five log category names in all 8 languages,
+  holds every name key, the Locks words, the six Phase 18 page titles and the log category names in all 8 languages,
   because `make check-translations` cannot see table fields. The page that draws the table is the Locks page (see the settings
   Callbacks bullets).
   The blacklist (Phase 19) is written by four apply functions in `blacklists.go`, through the `blacklistWrites` seam (defaults
@@ -8118,7 +8120,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   keys (four of them, the Warnings page's, in plan 18-01 and 51 in plan 18-02: the six page names, three Main state words,
   the Warnings, Switches, Language, Log channel and Anonymous admins lines, and the Locks intro, two state words and 22 lock
   names), each one row of `settingsLocaleLimits` (`settings_sw_ai_unavailable` also in `settingsAlertKeys`, being the alert of
-  a stale On press). The page names, the five log category names and the 22 lock names are read through table fields that
+  a stale On press). The page names, the log category names and the 22 lock names are read through table fields that
   `make check-translations` cannot see, so the limits table, `TestSettingsLabelLengths` (the page cells, every lock name with
   🔒 and 🔓, every category with ✅ and ❌, each file's own Language cell `language_flag` plus `language_name` plain and marked,
   the four full-width toggles with the longer state word at most 40, and the two Main state words with their largest count)

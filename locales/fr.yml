@@ -2517,20 +2517,28 @@ federations_help_msg: |
   *Anyone:*
   × /fedinfo /fedadmins /chatfed /myfeds
 logchannels_help_msg: |
-  Send admin actions to a dedicated log channel.
+  Envoie les actions des admins dans un canal de logs.
 
-  1. Add the bot to a channel as admin.
-  2. In that channel, send /setlog.
-  3. Forward that message to the group.
+  1. Ajoute le bot à un canal comme admin.
+  2. Dans ce canal, envoie /setlog.
+  3. Transfère ce message dans le groupe.
 
-  *Admin commands:*
-  × /unsetlog: Remove the log channel.
-  × /logchannel: Show the current log channel.
-  × /logcategories: List categories.
-  × /log <category>: Enable a category.
-  × /nolog <category>: Disable a category.
+  *Commandes admin :*
+  × /unsetlog : retire le canal de logs.
+  × /logchannel : affiche le canal de logs actuel.
+  × /logcategories : liste les catégories.
+  × /log <category> : active une catégorie.
+  × /nolog <category> : désactive une catégorie.
 
-  Categories: settings, admin, user, automated, reports.
+  Catégories :
+  × settings: chaque changement de réglage
+  × admin: ce que les admins font aux membres et avec les commandes
+  × user: membres : arrivées, départs, demandes, captcha, /kickme
+  × automated: ce qu'ont fait les règles et l'IA
+  × reports: les signalements et leur suite
+  × chat: le groupe : titre, photo, épingles, sujets, appels vidéo, boosts, minuteur, mes droits
+  × names: nouveaux noms et pseudos des membres
+  × messages: messages modifiés (ancien et nouveau texte) et texte des messages supprimés par les verrous ; désactivé tant que vous ne l'activez pas, garde les textes 48 heures
 feds_pm_only: "This command can only be used in private chat with me."
 feds_group_only: "This command can only be used in groups."
 feds_need_name: "Give your federation a name."
@@ -2616,7 +2624,7 @@ logs_set_ok: "Log channel set. Admin actions from this chat will be sent there."
 logs_unset_ok: "Log channel removed."
 logs_not_set: "No log channel is set for this chat."
 logs_current: "Log channel: <code>{id}</code>"
-logs_categories: "Categories: settings, admin, user, automated, reports."
+logs_categories: "<b>Catégories</b>\n• <code>settings</code> — chaque changement de réglage\n• <code>admin</code> — ce que les admins font aux membres et avec les commandes\n• <code>user</code> — membres : arrivées, départs, demandes, captcha, /kickme\n• <code>automated</code> — ce qu'ont fait les règles et l'IA\n• <code>reports</code> — les signalements et leur suite\n• <code>chat</code> — le groupe : titre, photo, épingles, sujets, appels vidéo, boosts, minuteur, mes droits\n• <code>names</code> — nouveaux noms et pseudos des membres\n• <code>messages</code> — messages modifiés (ancien et nouveau texte) et texte des messages supprimés par les verrous ; désactivé tant que vous ne l'activez pas, garde les textes 48 heures"
 logs_enabled: "Enabled logging for: {cats}"
 logs_disabled: "Disabled logging for: {cats}"
 logs_unknown_category: "Unknown category. See /logcategories."
@@ -3728,11 +3736,15 @@ settings_lang_current: "Langue du groupe : <b>{lang}</b>"
 settings_lang_hint: "Je réponds dans ce groupe dans la langue que vous choisissez. Votre propre langue se règle avec /lang dans un chat privé avec moi."
 settings_log_status: "Canal de logs : <b>{state}</b>"
 settings_log_hint: "Un canal se lie avec /setlog et se retire avec /unsetlog. Ici, vous choisissez ce que je lui envoie."
+settings_log_texts_note: "Avec Textes activé, je garde 48 heures les messages des membres pour montrer ce qu'un message disait avant sa modification, et je les envoie au canal de logs."
 settings_log_cat_settings: "Réglages"
 settings_log_cat_admin: "Actions d'admin"
-settings_log_cat_user: "Actions membres"
+settings_log_cat_user: "Membres"
 settings_log_cat_automated: "Actions auto"
 settings_log_cat_reports: "Signalements"
+settings_log_cat_chat: "Groupe"
+settings_log_cat_names: "Noms"
+settings_log_cat_messages: "Textes"
 settings_anon_hint: "Seul le propriétaire du groupe peut le modifier, et je dois être admin du groupe."
 settings_btn_anon_toggle: "Mode AnonAdmin : {state}"
 settings_locks_intro: "Je supprime un type de message verrouillé envoyé par des membres qui ne sont ni admins ni approuvés. Verrouiller les bots empêche les non-admins d'ajouter des bots."
