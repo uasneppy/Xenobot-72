@@ -2567,7 +2567,7 @@ logchannels_help_msg: |
   × automated: o que as regras e a IA fizeram
   × reports: denúncias e o que deu nelas
   × chat: o próprio grupo: título, foto, fixadas, tópicos, chamadas de vídeo, impulsos, temporizador, meus direitos
-  × names: novos nomes e usuários dos membros
+  × names: novos nomes e usuários dos membros; enquanto está ativado, lembro-os por 60 dias e apago com /forgetme ou quando o membro sai
   × messages: mensagens editadas (texto antigo e novo) e o texto das que os bloqueios apagam; desativado até você ativar, guarda os textos por 48 horas
 feds_pm_only: "This command can only be used in private chat with me."
 feds_group_only: "This command can only be used in groups."
@@ -3762,7 +3762,7 @@ settings_lang_current: "Idioma do grupo: <b>{lang}</b>"
 settings_lang_hint: "Respondo neste grupo no idioma que você escolher. Seu próprio idioma é definido com /lang em um chat privado comigo."
 settings_log_status: "Canal de logs: <b>{state}</b>"
 settings_log_hint: "Um canal é vinculado com /setlog e removido com /unsetlog. Aqui você escolhe o que envio a ele."
-settings_log_texts_note: "Com Textos ativado, guardo por 48 horas o que os membros escrevem. Quando uma mensagem é editada ou um bloqueio a apaga, o texto vai para o canal de logs."
+settings_log_texts_note: "Com Textos ativado, guardo por 48 horas o que os membros escrevem. Quando uma mensagem é editada ou um bloqueio a apaga, o texto vai para o canal de logs. Com Nomes ativado, lembro por 60 dias o nome e o usuário de quem vejo aqui. Quando um membro envia /forgetme ou sai, apago o que guardei sobre ele."
 settings_log_cat_settings: "Ajustes"
 settings_log_cat_admin: "Ações de admin"
 settings_log_cat_user: "Membros"

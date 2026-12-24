@@ -28,7 +28,7 @@ Everything that happens in the group, written to a channel of your own. Every fa
 - `automated` — what the rules and AI did
 - `reports` — reports and what came of them
 - `chat` — the group itself: title, photo, pins, topics, video chats, boosts, timer, my rights
-- `names` — members' new names and usernames
+- `names` — members' new names and usernames; while this is on I remember them for 60 days, and delete them on /forgetme or when the member leaves
 - `messages` — edited messages (old and new text) and the text of messages the locks delete; off until you turn it on, keeps texts for 48 hours
 
 ## Available Commands
