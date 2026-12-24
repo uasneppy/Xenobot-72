@@ -115,7 +115,7 @@ func settingsAuditPresence(ctx context.Context, v logView, chat *gotgbot.Chat) (
 		settingsAuditCounted(v, "chimeTopics", "settings_ps_topics_line", "topics", s.ChimeTopicList()),
 		card, avoided,
 		sw("lore", "settings_pm_lore_line", s.LoreEnabled),
-		row("loreItems", "log_w_lore_items", "n", n(len(lore.Items))),
+		settingsAuditNamed(v, "loreItems", "log_w_lore_items", n(len(lore.Items))),
 		sw("summaries", "settings_pm_line_summaries", s.SummariesEnabled),
 		sw("followups", "settings_pm_followups_line", s.FollowupsEnabled),
 		sw("roomMemory", "settings_pm_room_line", s.RoomMemoryEnabled),
