@@ -13,6 +13,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/ratelimit"
 )
 
 // Sending log channel posts. logAction is for what an admin did and is never capped; logEvent is for
@@ -25,7 +26,13 @@ var logNow = time.Now
 const (
 	logInFlightMax     = 64
 	logEventsPerMinute = 10
-	logPostTimeout     = 10 * time.Second
+	// logPostTimeout bounds a post's goroutine, a wait for Telegram's rate limit included;
+	// logStepTimeout bounds each read before the send and each send, so a hung request does not hold
+	// a slot that long.
+	logPostTimeout = 45 * time.Second
+	logStepTimeout = 10 * time.Second
+	// logRetryMaxSeconds is the longest retry_after a post waits out.
+	logRetryMaxSeconds = 30
 	// logLocalChatsMax bounds the counters kept in the process when Redis is not there.
 	logLocalChatsMax = 10_000
 )
@@ -60,6 +67,8 @@ func logPostable(b *gotgbot.Bot, chat *gotgbot.Chat) bool {
 
 // logChannelOf is the channel a post of category goes to.
 func logChannelOf(ctx context.Context, chatID int64, category string) (int64, bool) {
+	ctx, cancel := context.WithTimeout(ctx, logStepTimeout)
+	defer cancel()
 	row := logchannels.GetContext(ctx, chatID)
 	if row == nil || row.LogChannelID == 0 || !logchannels.CategoryEnabled(row, category) {
 		return 0, false
@@ -81,6 +90,8 @@ func logTargetOf(chat *gotgbot.Chat, category string) (logTarget, bool) {
 }
 
 func logViewOf(ctx context.Context, chatID int64) logView {
+	ctx, cancel := context.WithTimeout(ctx, logStepTimeout)
+	defer cancel()
 	return logView{Tr: modLogTranslator(ctx, chatID), Loc: chatClock(ctx, chatID)}
 }
 
@@ -134,7 +145,7 @@ func logEventSent(b *gotgbot.Bot, chat *gotgbot.Chat, category, kind string, bui
 		return
 	}
 	if !raidPosts.startBelow(logInFlightMax) {
-		logCountSkipped(chat.Id, kind)
+		logCountSkipped(chat.Id, category, kind)
 		return
 	}
 	c, at := *chat, logNow()
@@ -162,10 +173,10 @@ func logDeliver(
 ) (*gotgbot.Message, string) {
 	view := logViewOf(ctx, chat.Id)
 	text := build(view).html(view, chat, at)
-	sent, err := helpers.SendMessageWithErrorHandlingContext(ctx, b, channelID, text, &gotgbot.SendMessageOpts{
-		ParseMode:          formatting.HTML,
-		LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
-	})
+	sent, err := logSendOnce(ctx, b, channelID, text)
+	if wait, ok := logRetryAfter(ctx, err); ok && logRetryWait(ctx, wait) == nil {
+		sent, err = logSendOnce(ctx, b, channelID, text)
+	}
 	if err == nil && sent != nil {
 		return sent, text
 	}
@@ -175,6 +186,42 @@ func logDeliver(
 	}
 	log.Warnf("[LogChannel] a post of chat %d failed: %s", chat.Id, class)
 	return nil, ""
+}
+
+func logSendOnce(ctx context.Context, b *gotgbot.Bot, channelID int64, text string) (*gotgbot.Message, error) {
+	ctx, cancel := context.WithTimeout(ctx, logStepTimeout)
+	defer cancel()
+	return helpers.SendMessageWithErrorHandlingContext(ctx, b, channelID, text, &gotgbot.SendMessageOpts{
+		ParseMode:          formatting.HTML,
+		LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
+	})
+}
+
+// logRetryAfter is the wait before a rate limited post is sent once more: only for a 429 that names
+// at most logRetryMaxSeconds and ends before ctx does. Telegram takes about 20 messages a minute in
+// one chat, which a busy group's posts pass.
+func logRetryAfter(ctx context.Context, err error) (time.Duration, bool) {
+	seconds, ok := ratelimit.RetryAfterSeconds(err)
+	if !ok || seconds > logRetryMaxSeconds {
+		return 0, false
+	}
+	wait := time.Duration(seconds) * time.Second
+	if deadline, has := ctx.Deadline(); has && time.Until(deadline) <= wait {
+		return 0, false
+	}
+	return wait, true
+}
+
+// logRetryWait waits d, or returns at once with ctx's error when ctx ends.
+var logRetryWait = func(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 // The events lane counts in Redis like the automatic one, and in the process when Redis is not
@@ -289,8 +336,14 @@ func logEventAdmit(ctx context.Context, chatID int64, kind string) (admit, first
 	return logLocalAdmit(chatID, kind)
 }
 
-// logCountSkipped counts an event that was never admitted, for the summary.
-func logCountSkipped(chatID int64, kind string) {
+// logCountSkipped counts an event that was never admitted, for the summary, in a group that posts
+// its category.
+func logCountSkipped(chatID int64, category, kind string) {
+	readCtx, done := context.WithTimeout(context.Background(), modRecordTimeout)
+	defer done()
+	if _, ok := logChannelOf(readCtx, chatID, category); !ok {
+		return
+	}
 	if client := modLogRedis(); client != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
 		defer cancel()
@@ -346,7 +399,9 @@ func logFlushEvents(ctx context.Context, b *gotgbot.Bot) {
 			return
 		}
 		postCtx, done := context.WithTimeout(ctx, logPostTimeout)
-		row := logchannels.GetContext(postCtx, chatID)
+		readCtx, read := context.WithTimeout(postCtx, logStepTimeout)
+		row := logchannels.GetContext(readCtx, chatID)
+		read()
 		on := func(category string) bool { return logchannels.CategoryEnabled(row, category) }
 		if row != nil && row.LogChannelID != 0 && slices.ContainsFunc(logchannels.AllCategories, on) {
 			logEventSummary(postCtx, b, modRecordChat(chatID), row.LogChannelID)

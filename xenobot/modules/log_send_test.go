@@ -4,10 +4,14 @@ package modules
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -288,6 +292,142 @@ func TestLogEventKindsHaveWords(t *testing.T) {
 			if got := logWord(v.Tr, "log_n_"+kind, nil); got == "" {
 				t.Errorf("%s: no words for %s", code, kind)
 			}
+		}
+	}
+}
+
+// scriptedSends answers each send with the next error, then succeeds.
+type scriptedSends struct {
+	*moduleBotClient
+	mu       sync.Mutex
+	errs     []error
+	attempts int
+}
+
+func (c *scriptedSends) RequestWithContext(
+	ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts,
+) (json.RawMessage, error) {
+	if method == "sendMessage" {
+		c.mu.Lock()
+		c.attempts++
+		var err error
+		if len(c.errs) > 0 {
+			err, c.errs = c.errs[0], c.errs[1:]
+		}
+		c.mu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return c.moduleBotClient.RequestWithContext(ctx, token, method, params, opts)
+}
+
+func TestLogSendRateLimit(t *testing.T) {
+	limited := func(seconds int64) error {
+		return &gotgbot.TelegramError{
+			Method: "sendMessage", Code: 429, Description: "Too Many Requests",
+			ResponseParams: &gotgbot.ResponseParameters{RetryAfter: seconds},
+		}
+	}
+	for name, tc := range map[string]struct {
+		errs                   []error
+		attempts, posts, warns int
+		waits                  []time.Duration
+	}{
+		"a short wait is waited out":   {[]error{limited(1)}, 2, 1, 0, []time.Duration{time.Second}},
+		"a wrapped one too":            {[]error{fmt.Errorf("x: %w", limited(30))}, 2, 1, 0, []time.Duration{30 * time.Second}},
+		"only once":                    {[]error{limited(1), limited(1)}, 2, 0, 1, []time.Duration{time.Second}},
+		"a long wait is not":           {[]error{limited(300)}, 1, 0, 1, nil},
+		"nothing else is tried again":  {[]error{&gotgbot.TelegramError{Code: 400, Description: "Bad Request"}}, 1, 0, 1, nil},
+		"nor a 429 that names no wait": {[]error{limited(0)}, 1, 0, 1, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newLogSite(t)
+			client := &scriptedSends{moduleBotClient: s.client, errs: tc.errs}
+			s.bot.BotClient = client
+			var waits []time.Duration
+			mreqSwap(t, &logRetryWait, func(_ context.Context, d time.Duration) error {
+				waits = append(waits, d)
+				return nil
+			})
+			var buf bytes.Buffer
+			previous := log.StandardLogger().Out
+			log.SetOutput(&buf)
+			logAction(s.bot, &s.chat, logchannels.CategoryAdmin, logTestPost)
+			raidPosts.wait()
+			log.SetOutput(previous)
+			warns := strings.Count(buf.String(), `"level":"warning"`)
+			if client.attempts != tc.attempts || len(s.posts()) != tc.posts || warns != tc.warns || !slices.Equal(waits, tc.waits) {
+				t.Errorf("attempts = %d, posts = %d, warns = %d, waits = %v, want %d, %d, %d, %v",
+					client.attempts, len(s.posts()), warns, waits, tc.attempts, tc.posts, tc.warns, tc.waits)
+			}
+		})
+	}
+
+	t.Run("the wait ends with the context", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		start := time.Now()
+		if err := logRetryWait(ctx, time.Hour); !errors.Is(err, context.Canceled) || time.Since(start) > time.Minute {
+			t.Errorf("wait = %v after %v", err, time.Since(start))
+		}
+	})
+
+	t.Run("no wait that outlives the context", func(t *testing.T) {
+		s := newLogSite(t)
+		client := &scriptedSends{moduleBotClient: s.client, errs: []error{limited(20)}}
+		s.bot.BotClient = client
+		mreqSwap(t, &logRetryWait, func(context.Context, time.Duration) error {
+			t.Error("waited")
+			return nil
+		})
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		logDeliver(ctx, s.bot, &s.chat, s.channel, s.now, logTestPost)
+		if client.attempts != 1 {
+			t.Errorf("attempts = %d", client.attempts)
+		}
+	})
+}
+
+func TestLogCountSkippedNeedsAChannel(t *testing.T) {
+	// fullPool sends one event with no room left for its goroutine.
+	fullPool := func(s *modLogSite) {
+		for range logInFlightMax {
+			raidPosts.start()
+		}
+		defer func() {
+			for range logInFlightMax {
+				raidPosts.finish()
+			}
+		}()
+		logEvent(s.bot, &s.chat, logchannels.CategoryUser, logKindEdit, logTestPost)
+	}
+	for name, unlink := range map[string]func(*modLogSite) error{
+		"no channel": func(s *modLogSite) error { return logchannels.Unset(s.chat.Id) },
+		"category off": func(s *modLogSite) error {
+			return logchannels.SetCategory(s.chat.Id, logchannels.CategoryUser, false)
+		},
+	} {
+		for redisName, withRedis := range map[string]bool{"with Redis": true, "without Redis": false} {
+			t.Run(name+" "+redisName, func(t *testing.T) {
+				s := newLogSite(t)
+				if !withRedis {
+					mreqSwap(t, &modLogRedis, func() *redis.Client { return nil })
+				}
+				if err := unlink(s); err != nil {
+					t.Fatal(err)
+				}
+				fullPool(s)
+				if keys := strings.Join(s.mr.Keys(), " "); strings.Contains(keys, "logskip") {
+					t.Errorf("keys = %s", keys)
+				}
+				logLocal.Lock()
+				defer logLocal.Unlock()
+				if len(logLocal.groups) != 0 {
+					t.Errorf("counted in the process: %d groups", len(logLocal.groups))
+				}
+			})
 		}
 	}
 }

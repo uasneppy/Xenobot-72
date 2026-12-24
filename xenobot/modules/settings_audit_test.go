@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -205,4 +207,46 @@ func TestSettingsAuditPost(t *testing.T) {
 			t.Fatalf("posts = %q", posts)
 		}
 	})
+}
+
+func TestSettingsAuditPostFitsOneMessage(t *testing.T) {
+	const pageKey = "f"
+	s := newLogSite(t)
+	page := installFakeAudit(t, pageKey)
+	wide := strings.Repeat("😀", settingsAuditRunes)
+	line := func(prefix string, i int, value string, entry bool) settingsAuditLine {
+		key := prefix + strconv.Itoa(i)
+		name := key + wide
+		return settingsAuditLine{Key: key, Name: name, Value: value, Entry: entry}
+	}
+	for i := range 10 {
+		page.lines = append(page.lines, line("s", i, wide, false))
+	}
+	for i := range 12 {
+		page.lines = append(page.lines, line("old", i, "", true))
+	}
+	audit := settingsAuditBegin(s.bot, &s.chat, logActorFrom(gotgbot.User{Id: 4242, FirstName: wide}), pageKey)
+	page.lines = nil
+	for i := range 10 {
+		page.lines = append(page.lines, line("s", i, strings.Repeat("🙂", settingsAuditRunes), false))
+	}
+	for i := range 12 {
+		page.lines = append(page.lines, line("new", i, "", true))
+	}
+	audit.done()
+	posts := s.posts()
+	if len(posts) != 1 {
+		t.Fatalf("posts = %d", len(posts))
+	}
+	visible := html.UnescapeString(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(posts[0], ""))
+	if n := utf16Units(visible); n > modLogMaxUnits {
+		t.Errorf("visible units = %d", n)
+	}
+	for _, want := range []string{
+		"<b>• Хто:</b> ", "\n…\n<b>• Група:</b> ", "\n<b>• Дата:</b> 21.12.26, 14:00\n#id4242",
+	} {
+		if !strings.Contains(posts[0], want) {
+			t.Errorf("post lacks %q:\n%s", want, posts[0])
+		}
+	}
 }

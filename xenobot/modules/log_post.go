@@ -2,6 +2,7 @@ package modules
 
 import (
 	"html"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -90,7 +91,39 @@ func (v logView) line(key, value string) string {
 	return "<b>• " + html.EscapeString(v.word(key)) + ":</b> " + value
 }
 
+// html writes the post. One whose visible text would pass Telegram's limit loses Lines from the end,
+// with a line "…" in their place; everything else stays.
 func (p logPost) html(v logView, chat *gotgbot.Chat, at time.Time) string {
+	kept := make([]logLine, 0, len(p.Lines))
+	for _, l := range p.Lines {
+		if l.Value != "" {
+			kept = append(kept, l)
+		}
+	}
+	tail := p.tail(v)
+	post := p.upToTail(v, chat, at, kept)
+	for n := len(kept) - 1; n >= 0 && p.visibleUnits(post+tail) > modLogMaxUnits; n-- {
+		post = p.upToTail(v, chat, at, append(kept[:n:n], logLine{Value: "…"}))
+	}
+	if p.Evidence != "" {
+		return logWithEvidence(post, p.Evidence, tail)
+	}
+	return post + tail
+}
+
+var logHTMLTag = regexp.MustCompile(`<[^>]*>`)
+
+// visibleUnits is what Telegram counts of text, tags left out, plus the least the evidence adds.
+func (p logPost) visibleUnits(text string) int {
+	n := utf16Units(html.UnescapeString(logHTMLTag.ReplaceAllString(text, "")))
+	if p.Evidence != "" {
+		n += utf16Units("\n…")
+	}
+	return n
+}
+
+// upToTail is the post with lines, without the evidence and the last line.
+func (p logPost) upToTail(v logView, chat *gotgbot.Chat, at time.Time, kept []logLine) string {
 	head := p.Icon + " #" + v.word(p.Tag)
 	if p.Mark != "" {
 		head += " " + p.Mark
@@ -99,10 +132,8 @@ func (p logPost) html(v logView, chat *gotgbot.Chat, at time.Time) string {
 	if p.Body != "" {
 		lines = append(lines, p.Body)
 	}
-	for _, l := range p.Lines {
-		if l.Value != "" {
-			lines = append(lines, v.line(l.Key, l.Value))
-		}
+	for _, l := range kept {
+		lines = append(lines, v.line(l.Key, l.Value))
 	}
 	lines = append(lines,
 		v.line("log_l_group", logChatName(chat.Id, chat.Title, chat.Username)),
@@ -111,11 +142,7 @@ func (p logPost) html(v logView, chat *gotgbot.Chat, at time.Time) string {
 		lines = append(lines, `<b>• </b><a href="`+html.EscapeString(p.Link)+`">`+
 			html.EscapeString(v.word("log_l_link_view"))+"</a>")
 	}
-	post, tail := strings.Join(lines, "\n"), p.tail(v)
-	if p.Evidence != "" {
-		return logWithEvidence(post, p.Evidence, tail)
-	}
-	return post + tail
+	return strings.Join(lines, "\n")
 }
 
 // tail is the last line, with its line break: the #id tags, without a chat's minus sign and each
