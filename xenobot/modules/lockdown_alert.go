@@ -862,6 +862,31 @@ func lockdownPostAlerts(ctx context.Context, b *gotgbot.Bot) bool {
 	return progress
 }
 
+// lockdownShownRow is ld as the copy of slot words it. The log channel's copy names no anonymous
+// admin, and nobody whose standing cannot be had: they read as an admin, with no mention and no ID.
+// The Staff Group's and the group's own copies get ld itself. The stored row is never changed.
+func lockdownShownRow(b *gotgbot.Bot, tr *i18n.Translator, slot *models.ChatLockdownAlert, ld *models.ChatLockdown) *models.ChatLockdown {
+	if slot.Dest != models.AlertDestLog {
+		return ld
+	}
+	admin := logWord(tr, "eventmsg_admin_anon", nil)
+	hidden := func(id int64) bool {
+		return logShownActor(b, ld.ChatID, logActorOf(nil, &gotgbot.User{Id: id})).Anonymous
+	}
+	shown := *ld
+	// An automatic lockdown's starter is the bot, and its copies name no starter.
+	if !lockdownStartedAutomatically(ld) && ld.StartedBy != 0 && hidden(ld.StartedBy) {
+		shown.StartedBy, shown.StartedByName = 0, admin
+	}
+	if ld.LinkRevokedBy != nil && hidden(*ld.LinkRevokedBy) {
+		shown.LinkRevokedBy, shown.LinkRevokedByName = nil, admin
+	}
+	if ld.LiftedBy != nil && hidden(*ld.LiftedBy) {
+		shown.LiftedBy, shown.LiftedByName = nil, admin
+	}
+	return &shown
+}
+
 // lockdownRenderCopy is the text of a copy for its destination and the invite link it shows,
 // which is empty for the locked group's own copy.
 func lockdownRenderCopy(b *gotgbot.Bot, tr *i18n.Translator, slot *models.ChatLockdownAlert, ld *models.ChatLockdown) (text, link string) {
@@ -945,7 +970,8 @@ func lockdownPostAlertSlot(ctx context.Context, b *gotgbot.Bot, slot *models.Cha
 		}
 		return true
 	}
-	text, link := lockdownRenderCopy(b, tr, slot, ld)
+	shown := lockdownShownRow(b, tr, slot, ld)
+	text, link := lockdownRenderCopy(b, tr, slot, shown)
 	if slot.Dest == models.AlertDestLog {
 		// The log channel's owner chose which categories it receives, and may have
 		// changed that since the alert was decided: nothing is sent to a channel that
@@ -995,7 +1021,7 @@ func lockdownPostAlertSlot(ctx context.Context, b *gotgbot.Bot, slot *models.Cha
 	// footer at once, because the revoke marked only the copies that were posted by then.
 	// The stored body stays without it, because a later refresh appends the footers to the
 	// stored body.
-	sendText := lockdownCopyText(tr, &models.ChatLockdownAlert{Body: text}, ld, false)
+	sendText := lockdownCopyText(tr, &models.ChatLockdownAlert{Body: text}, shown, false)
 	var sent *gotgbot.Message
 	sendErr := lockdownPaced(ctx, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
@@ -1152,7 +1178,7 @@ func lockdownSyncClaimed(ctx context.Context, b *gotgbot.Bot, slot *models.ChatL
 
 	tr := lockdownSlotTranslator(slot)
 	opts := &gotgbot.EditMessageTextOpts{
-		Text:               lockdownCopyText(tr, slot, ld, false),
+		Text:               lockdownCopyText(tr, slot, lockdownShownRow(b, tr, slot, ld), false),
 		ChatId:             slot.DestChatID,
 		MessageId:          slot.MessageID,
 		ParseMode:          formatting.HTML,
@@ -1296,7 +1322,7 @@ func lockdownCloseClaimed(ctx context.Context, b *gotgbot.Bot, slot *models.Chat
 	}
 
 	tr := lockdownSlotTranslator(slot)
-	text := lockdownCopyText(tr, slot, ld, true)
+	text := lockdownCopyText(tr, slot, lockdownShownRow(b, tr, slot, ld), true)
 	err := lockdownPaced(ctx, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
 		defer cancel()

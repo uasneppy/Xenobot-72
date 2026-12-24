@@ -3710,6 +3710,23 @@ log_w_fed_quiet: "Quiet federation bans"
 log_w_quiet: "Quiet mode"
 
 # ---
+# Log channel: rules and the bot
+# ---
+log_t_spam_decision: "SPAM_DECISION"
+log_t_lockdown_lifted: "LOCKDOWN_LIFTED"
+log_t_link_revoked: "LINK_REVOKED"
+log_t_fedban: "FEDBAN"
+log_t_fedunban: "FEDUNBAN"
+log_t_requirement_fixed: "REQUIREMENT_FIXED"
+log_t_requirement_pause: "REQUIREMENT_PAUSE"
+log_l_unbanning: "Unbanning"
+log_l_federation: "Federation"
+log_w_manual_change: "Permissions had been changed by hand"
+log_w_lock: "Lock: {name}"
+log_n_ban: "bans: {n}"
+log_n_requirement: "requirement events: {n}"
+
+# ---
 # Log channel: admin commands
 # ---
 log_t_approved: "APPROVED"

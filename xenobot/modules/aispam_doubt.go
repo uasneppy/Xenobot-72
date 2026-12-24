@@ -98,10 +98,10 @@ func spamDoubtRefusal(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Re
 }
 
 // spamDeleteDoubt deletes the message an admin called spam, with its album, and records that as the admin's
-// deletion. It returns what to tell the admin.
-func spamDeleteDoubt(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, anonymous bool) string {
+// deletion. It returns what to tell the admin, and whether it recorded one.
+func spamDeleteDoubt(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, anonymous bool) (string, bool) {
 	if rec.MessageID == 0 { // the group became a supergroup since (modrecords.Rekey)
-		return settingsText(press.tr, "spam_doubt_not_deleted")
+		return settingsText(press.tr, "spam_doubt_not_deleted"), false
 	}
 	item := "m:" + strconv.FormatInt(rec.MessageID, 10)
 	if group := modAlbumOf(rec.ChatID, rec.MessageID); group != "" {
@@ -109,14 +109,15 @@ func spamDeleteDoubt(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Rec
 	}
 	removed := aispamRemove(aispamTask{bot: b, chatID: rec.ChatID, messageID: rec.MessageID, userID: rec.TargetID, itemKey: item})
 	if !removed.gone {
-		return settingsText(press.tr, "spam_doubt_not_deleted")
+		return settingsText(press.tr, "spam_doubt_not_deleted"), false
 	}
-	if removed.confirmed && removed.first {
+	recorded := removed.confirmed && removed.first
+	if recorded {
 		entry := spamPresserEntry(press, rec, modrecords.ActionDelete, anonymous)
 		entry.Source, entry.MessageID = modrecords.SourceAISpam, rec.MessageID
 		recordModeration(b, entry)
 	}
-	return settingsText(press.tr, "spam_doubt_gone")
+	return settingsText(press.tr, "spam_doubt_gone"), recorded
 }
 
 // spamPresserEntry is the record of what a button's press did to the member, as the presser's.

@@ -318,7 +318,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   group `-11` message handler does both, so a group with both off costs one cached `log_channel` read per message and no
   Redis write. Redis only, written in the handler (so a `/forgetme` or a leave that follows deletes it):
   `xenobot:log:name:{<chat>}:<user>` (60 days, an older message never changes it) and `xenobot:log:text:{<chat>}:<user>`
-  (newest 100, 1,000 runes, 48 h; commands the bot handles are not kept). `logForgetMember` deletes both from `/forgetme`
+  (newest 100, 1,000 runes, 48 h from sending, older ones dropped at the next write; commands the bot handles are not kept). `logForgetMember` deletes both from `/forgetme`
   and `chatForgetMemberAt`; an old text is shown only if `chatIsForgotten` says the member was not forgotten. A change is
   decided by one Lua script, so replicas post it once. `logKeepsTexts` says whether a post may quote message text.
 - gotgbot stops a group at the first matching handler. Watchers return `ext.ContinueGroups`; commands return
@@ -1581,7 +1581,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   an active one draws the card `lockdown_alert_lift_ask` (`renderSettingsLockdownLiftCard`, the stored group title
   escaped and spliced in after translation). Yes goes through `settingsCardExpired` (an expired minute redraws with
   `settings_card_expired` and lifts nothing), answers the press empty first, then lifts only through
-  `applyLockdownLiftOf` (`applyLockdownLift` for one confirmed row: it reads the chat's current lockdown once, and a row
+  `applyLockdownLiftOf` (given the confirmed row's ID: it reads the chat's current lockdown once, and a row
   under another ID than `r` is `liftApplyLost`, `lockdown_already_lifted`, with nothing lifted, so a stale Yes can never
   lift a newer lockdown); the menu never calls `setChatPermissions`, `BeginLift` or `FinishLift` itself. Every outcome redraws the page with the command's words as a notice
   (`lockdownLiftApplyText`), and a recorded lift redraws it before anything is announced (the announcement waits for a
@@ -3817,7 +3817,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   the guard never needs Redis, and the pacer falls back to one replica's interval. Nothing but a confirmed
   `/unlockdown` ever ends a lockdown: no TTL, timer, Redis expiry, restart, worker cycle or expired ban lifts one, and
   `BeginLift` is reached only through `lockdownBeginLift` in `liftLockdownRow`, the one lift path shared by `/unlockdown`
-  (`applyLockdownLift`), the alert's Lift Confirm and the settings menu's Lift Yes (`applyLockdownLift`) (re-read the
+  (`applyLockdownLiftOf`), the alert's Lift Confirm and the settings menu's Lift Yes (`applyLockdownLiftOf`) (re-read the
   lockdown, restore the stored permissions only while it is still active, then one conditional record, then `FinishLift`; a
   lift that restored and then lost the record re-locks a newer confirmed lockdown, and a start whose confirmation write failed
   twice still runs the lifted-during-the-lock check, LKR-05). The lift notice of every door is the group's
@@ -6711,6 +6711,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   through `lockdownPaced` (`lockdownPostAlerts`); only a pending copy of an active lockdown is listed, so a lifted
   lockdown's copy is never sent. The alert shows the trigger, the counts, a sample of up to 10 accounts and the invite
   link (see `chat_lockdown_burst`), and every name, username and link is escaped and spliced in after the translator.
+- The log channel's copy of an alert or reminder, its footers and the `#LOCKDOWN_BAN` post name no anonymous admin:
+  `lockdownShownRow` words a copy of the row for `dest` `log` alone (`logShownActor`, unknown counts as anonymous),
+  and the stored row and the other copies are unchanged (`TestLogCopyNamesNoAnonymousAdmin`).
 - The alert copies resume like joiner rows. A copy claimed (`posting`) or close-claimed (`posted` with `claimed_at`) for
   over 5 minutes (`lockdownStaleClaim`) is released by the first cycle of any replica, in `lockdownReleaseStale` through
   `lockdown.ReleaseStaleAlertClaims`, without counting an attempt, so a crash between the send and the record can post a

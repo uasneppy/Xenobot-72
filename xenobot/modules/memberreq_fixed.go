@@ -204,6 +204,7 @@ func memberReqFixedRun(ctx context.Context, b *gotgbot.Bot, query *gotgbot.Callb
 		memberReqFixedRestore(ctx, taken)
 		return refuse("mreq_fixed_check_failed")
 	}
+	logRequirementFixed(b, chat, live.User, taken.Rules)
 
 	// During a lockdown the member got the stored pre-lockdown permissions and can chat once it is
 	// lifted, which matters enough to be an alert and its own notice.

@@ -48,9 +48,15 @@ func logTextKey(chatID, userID int64) string {
 
 // logTextScript stores a message over the earlier one of its ID. It returns false with no earlier
 // one, "" when nothing changed or the earlier one is newer, and the earlier one otherwise, so of
-// several replicas only one gets it.
+// several replicas only one gets it. It first drops what was sent before ARGV[5], oldest message
+// first: every write renews the key's expiry, so that alone would keep a busy member's old texts.
 var logTextScript = redis.NewScript(`
 local id = ARGV[1]
+while true do
+	local oldest = redis.call('ZRANGE', KEYS[1], 0, 0)[1]
+	if not oldest or cjson.decode(oldest).at >= tonumber(ARGV[5]) then break end
+	redis.call('ZREMRANGEBYRANK', KEYS[1], 0, 0)
+end
 local cur = redis.call('ZRANGEBYSCORE', KEYS[1], id, id)[1]
 local old = cur and cjson.decode(cur)
 if old then
@@ -99,7 +105,8 @@ func logTextNote(b *gotgbot.Bot, client *redis.Client, msg *gotgbot.Message, use
 	ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
 	defer cancel()
 	raw, err := logTextScript.Run(ctx, client, []string{logTextKey(msg.Chat.Id, userID)},
-		msg.MessageId, record, logTextKept, int(logTextTTL.Seconds())).Text()
+		msg.MessageId, record, logTextKept, int(logTextTTL.Seconds()),
+		logNow().Add(-logTextTTL).Unix()).Text()
 	var old *logStored
 	switch {
 	case errors.Is(err, redis.Nil):
