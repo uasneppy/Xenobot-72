@@ -18,6 +18,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/approvals"
 	dbcaptcha "github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
@@ -35,8 +36,11 @@ const approvedUsersInlineLimit = 50
 
 // approveMember is what /approve does to a member: the approval, the end of a newcomer's trial and the release
 // of a captcha that waits for them. already reports a member who was approved before. It judges nobody's
-// rights.
-func approveMember(b *gotgbot.Bot, chatID, userID, approverID int64, reason string) (already bool, err error) {
+// rights. A new approval is logged as by's.
+func approveMember(
+	b *gotgbot.Bot, chat *gotgbot.Chat, userID, approverID int64, reason string, by logBy,
+) (already bool, err error) {
+	chatID := chat.Id
 	if approvals.IsUserApproved(chatID, userID) {
 		newcomerApproved(chatID, userID) // approved before they rejoined
 		return true, nil
@@ -45,6 +49,9 @@ func approveMember(b *gotgbot.Bot, chatID, userID, approverID int64, reason stri
 		return false, err
 	}
 	newcomerApproved(chatID, userID)
+	logAdminAction(b, chat, by, "✅", "log_t_approved", logSubjectID(userID), func(_ logView, p *logPost) {
+		p.Lines = append(p.Lines, logLine{"log_l_reason", logText(reason, modrecords.MaxReasonRunes)})
+	})
 	if attempt, err := dbcaptcha.GetCaptchaAttemptIncludingExpired(userID, chatID); err != nil {
 		log.Errorf("[Approvals] Failed to load captcha attempt for approved user %d: %v", userID, err)
 	} else if attempt != nil {
@@ -91,7 +98,7 @@ func (m moduleStruct) approveUser(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 
-	already, err := approveMember(b, chat.Id, targetUserID, user.Id, reason)
+	already, err := approveMember(b, chat, targetUserID, user.Id, reason, logKnown(logActorOf(ctx, user)))
 	if already {
 		text, _ := tr.GetString(strings.ToLower(m.moduleName) + "_already_approved")
 		_, err := msg.Reply(b, fmt.Sprintf(text, formatting.MentionHtml(targetUserID, "")), formatting.Shtml())
@@ -179,6 +186,8 @@ func (m moduleStruct) unapproveUser(b *gotgbot.Bot, ctx *ext.Context) error {
 		_, _ = msg.Reply(b, text, nil)
 		return ext.EndGroups
 	}
+
+	logAdminAction(b, chat, logKnown(logActorOf(ctx, user)), "❎", "log_t_unapproved", logSubjectID(targetUserID), nil)
 
 	text, _ := tr.GetString(strings.ToLower(m.moduleName) + "_user_unapproved")
 	_, err := msg.Reply(b, fmt.Sprintf(text,
@@ -472,6 +481,7 @@ func (m moduleStruct) unapproveAllCallback(b *gotgbot.Bot, ctx *ext.Context) err
 			return ext.EndGroups
 		}
 		defer error_handling.RecoverFromPanic("rmAllApprovals", "approvals")
+		approved := len(approvals.GetApprovedUsers(query.Message.GetChat().Id))
 		if err := approvals.RemoveAllApprovedUsers(query.Message.GetChat().Id); err != nil {
 			log.WithFields(log.Fields{
 				"chatId": query.Message.GetChat().Id,
@@ -479,6 +489,10 @@ func (m moduleStruct) unapproveAllCallback(b *gotgbot.Bot, ctx *ext.Context) err
 			}).Error("Failed to remove all approved users")
 			helpText, _ = tr.GetString(strings.ToLower(m.moduleName)+"_unapproveall_error", i18n.TranslationParams{"error": html.EscapeString(err.Error())})
 		} else {
+			if approved > 0 {
+				logAdminAction(b, ctx.EffectiveChat, logPressed(b, ctx.EffectiveChat, user), "❎", "log_t_unapproved",
+					nil, logCounted(approved, "unapproveall"))
+			}
 			helpText, _ = tr.GetString(strings.ToLower(m.moduleName) + "_unapproveall_done")
 		}
 	case "no":

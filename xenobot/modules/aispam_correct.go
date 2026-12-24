@@ -621,7 +621,12 @@ func spamDoTrust(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record,
 	if anonymous {
 		approver = lockdownGroupAnonymousBot // as /approve of an anonymous admin
 	}
-	already, err := approveMember(b, rec.ChatID, rec.TargetID, approver, "")
+	chat := modRecordChat(rec.ChatID)
+	by := logPressed(b, chat, press.query.From)
+	if anonymous {
+		by = logKnown(logActor{Anonymous: true})
+	}
+	already, err := approveMember(b, chat, rec.TargetID, approver, "", by)
 	if err != nil {
 		log.Warnf("[AISpam] user %d was not approved in chat %d: %s", rec.TargetID, rec.ChatID, escalationErrClass(err))
 		return settingsText(press.tr, "spam_try_again")

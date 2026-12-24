@@ -84,6 +84,7 @@ func (moduleStruct) unpin(c *helpers.CommandContext) error {
 			log.Error(err)
 			return err
 		}
+		logUnpinned(c.Bot, chat, logActorOf(c.Ctx, c.User), rMsg)
 		replyText, _ = c.Tr.GetString("pins_unpinned_message")
 		replyMsgId = rMsg.MessageId
 	} else {
@@ -93,6 +94,7 @@ func (moduleStruct) unpin(c *helpers.CommandContext) error {
 			log.Error(err)
 			return err
 		}
+		logUnpinned(c.Bot, chat, logActorOf(c.Ctx, c.User), nil)
 	}
 
 	_, err := msg.Reply(c.Bot, replyText,
@@ -162,6 +164,7 @@ func (moduleStruct) unpinallCallback(b *gotgbot.Bot, ctx *ext.Context) error {
 			log.Errorf("[Pin] UnpinAllChatMessages returned false for chat %d", chat.Id)
 			return fmt.Errorf("UnpinAllChatMessages failed for chat %d", chat.Id)
 		}
+		logAdminAction(b, chat, logPressed(b, chat, user), "📍", "log_t_unpinned_all", nil, nil)
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 		text, _ := tr.GetString("pins_unpin_all_success")
 		if query.Message == nil {
@@ -273,6 +276,7 @@ func (m moduleStruct) permaPin(c *helpers.CommandContext) error {
 	}
 
 	if pin {
+		logPinned(c.Bot, chat, logActorOf(c.Ctx, c.User), nil, msgToPin, "permapin", false)
 		pinLink := chat_status.GetMessageLinkFromMessageId(chat, msgToPin)
 		temp, _ := c.Tr.GetString("pins_pinned_message")
 		text := fmt.Sprintf(temp, pinLink)
@@ -338,6 +342,7 @@ func (moduleStruct) pin(c *helpers.CommandContext) error {
 		// A pinned message stays: the bot's own pin service message is never seen by the
 		// self-destruct watcher (it never sees bot senders), so drop the row here (D-11).
 		memberDeletePinned(chat.Id, prevMessage.MessageId)
+		logPinned(c.Bot, chat, logActorOf(c.Ctx, c.User), logSubjectSender(prevMessage), prevMessage.MessageId, "", !isSilent)
 		pinLink := chat_status.GetMessageLinkFromMessageId(chat, prevMessage.MessageId)
 		text := fmt.Sprintf(pinMsg, pinLink)
 		_, err = prevMessage.Reply(c.Bot, text, formatting.Shtml())

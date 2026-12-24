@@ -87,7 +87,7 @@ func (moduleStruct) echomsg(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	if len(args) > 0 {
 		echoText := strings.Join(strings.Split(msg.OriginalHTML(), " ")[1:], " ")
-		_, err := msg.Reply(b,
+		sent, err := msg.Reply(b,
 			echoText,
 			&gotgbot.SendMessageOpts{
 				ReplyParameters: &gotgbot.ReplyParameters{
@@ -100,6 +100,7 @@ func (moduleStruct) echomsg(b *gotgbot.Bot, ctx *ext.Context) error {
 			log.Error(err)
 			return ext.EndGroups
 		}
+		logTold(b, ctx, sent, strings.Join(args, " "))
 		if _, derr := msg.Delete(b, nil); derr != nil {
 			log.Error(derr)
 		}

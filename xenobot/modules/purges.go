@@ -216,7 +216,8 @@ func (moduleStruct) purgeMsgs(bot *gotgbot.Bot, chat *gotgbot.Chat, pFrom bool, 
 }
 
 func (m moduleStruct) purge(bot *gotgbot.Bot, ctx *ext.Context) error {
-	if _, ok := checkPurgePermissions(bot, ctx); !ok {
+	user, ok := checkPurgePermissions(bot, ctx)
+	if !ok {
 		return ext.EndGroups
 	}
 	if purgeRefusedInForum(bot, ctx) {
@@ -243,7 +244,9 @@ func (m moduleStruct) purge(bot *gotgbot.Bot, ctx *ext.Context) error {
 			return ext.EndGroups
 		}
 
+		by := logActorOf(ctx, user)
 		gone, purge := m.purgeMsgs(bot, chat, false, msgId, deleteTo)
+		logPurged(bot, chat, by, len(gone), totalMsgs, strings.Join(args, " "))
 		_ = helpers.DeleteMessageWithErrorHandling(bot, chat.Id, msg.MessageId)
 		modForgetDeleted(chat.Id, gone, messageSenderID(reply))
 
@@ -275,7 +278,8 @@ func (m moduleStruct) purge(bot *gotgbot.Bot, ctx *ext.Context) error {
 }
 
 func (moduleStruct) delCmd(bot *gotgbot.Bot, ctx *ext.Context) error {
-	if _, ok := checkPurgePermissions(bot, ctx); !ok {
+	user, ok := checkPurgePermissions(bot, ctx)
+	if !ok {
 		return ext.EndGroups
 	}
 
@@ -294,7 +298,9 @@ func (moduleStruct) delCmd(bot *gotgbot.Bot, ctx *ext.Context) error {
 
 	} else {
 		msgId := reply.MessageId
-		_ = modDeleteForAdmin(bot, chat.Id, messageSenderID(reply), msgId)
+		if deleted, _ := modDeleteForAdmin(bot, chat.Id, messageSenderID(reply), msgId); deleted {
+			logAdminAction(bot, chat, logKnown(logActorOf(ctx, user)), "🗑", "DELETE", logSubjectSender(reply), nil)
+		}
 		_, _ = msg.Delete(bot, nil)
 	}
 
@@ -348,8 +354,12 @@ func (moduleStruct) deleteButtonHandler(b *gotgbot.Bot, ctx *ext.Context) error 
 		return ext.EndGroups
 	}
 
-	if err := modDeleteForAdmin(b, chat.Id, 0, msgId); err != nil {
+	deleted, err := modDeleteForAdmin(b, chat.Id, 0, msgId)
+	if err != nil {
 		return err
+	}
+	if deleted {
+		logAdminAction(b, chat, logPressed(b, chat, *user), "🗑", "DELETE", nil, nil)
 	}
 
 	_, err = query.Answer(b, nil)
@@ -503,6 +513,7 @@ func (m moduleStruct) purgeTo(bot *gotgbot.Bot, ctx *ext.Context) error {
 		delMsgs.Delete(mark)
 
 		gone, purge := m.purgeMsgs(bot, chat, true, startId, endId)
+		logPurged(bot, chat, logActorOf(ctx, user), len(gone), totalMsgs, strings.Join(args, " "))
 		if err := helpers.DeleteMessageWithErrorHandling(bot, chat.Id, msg.MessageId); err != nil {
 			log.Error(err)
 		}
