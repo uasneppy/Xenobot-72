@@ -3610,6 +3610,28 @@ log_w_all: "all"
 # ---
 # Log channel: setting commands
 # ---
+log_w_filter_replaced: "Filter replaced"
+log_w_note_replaced: "Note replaced"
+log_w_filters: "Filters"
+log_w_notes: "Notes"
+log_w_blacklist: "Blacklist words"
+log_w_reactions: "Reactions"
+log_w_privnote: "Private notes"
+log_w_privaterules: "Private rules"
+log_w_rulesbutton: "Rules button"
+log_w_antichannelpin: "Anti-channel pin"
+log_w_cleanlinked: "Delete linked channel posts"
+log_w_allowconnect: "Member connections"
+log_w_disabledel: "Delete disabled commands"
+log_w_captcha_attempts: "CAPTCHA attempts"
+log_w_report_blocked: "Blocked from reporting"
+log_w_report_unblocked: "Allowed to report again"
+log_w_commands_off: "Commands turned off"
+log_w_commands_on: "Commands turned on"
+log_w_fed_joined: "Joined federation"
+log_w_fed_left: "Left federation"
+log_w_fed_quiet: "Quiet federation bans"
+log_w_quiet: "Quiet mode"
 
 # ---
 # Log channel: admin commands

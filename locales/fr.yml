@@ -4840,6 +4840,28 @@ log_w_all: "tous"
 # ---
 # Log channel: setting commands
 # ---
+log_w_filter_replaced: "Filtre remplacé"
+log_w_note_replaced: "Note remplacée"
+log_w_filters: "Filtres"
+log_w_notes: "Notes"
+log_w_blacklist: "Mots interdits"
+log_w_reactions: "Réactions"
+log_w_privnote: "Notes privées"
+log_w_privaterules: "Règles privées"
+log_w_rulesbutton: "Bouton des règles"
+log_w_antichannelpin: "Anti-épinglage du canal"
+log_w_cleanlinked: "Supprimer les posts du canal lié"
+log_w_allowconnect: "Connexions des membres"
+log_w_disabledel: "Supprimer les commandes désactivées"
+log_w_captcha_attempts: "Essais CAPTCHA"
+log_w_report_blocked: "Signalement interdit"
+log_w_report_unblocked: "Signalement rétabli"
+log_w_commands_off: "Commandes désactivées"
+log_w_commands_on: "Commandes activées"
+log_w_fed_joined: "Fédération rejointe"
+log_w_fed_left: "Fédération quittée"
+log_w_fed_quiet: "Bans de fédération silencieux"
+log_w_quiet: "Mode silencieux"
 
 # ---
 # Log channel: admin commands

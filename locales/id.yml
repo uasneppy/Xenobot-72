@@ -4896,6 +4896,28 @@ log_w_all: "semua"
 # ---
 # Log channel: setting commands
 # ---
+log_w_filter_replaced: "Filter diganti"
+log_w_note_replaced: "Catatan diganti"
+log_w_filters: "Filter"
+log_w_notes: "Catatan"
+log_w_blacklist: "Kata terlarang"
+log_w_reactions: "Reaksi"
+log_w_privnote: "Catatan pribadi"
+log_w_privaterules: "Aturan pribadi"
+log_w_rulesbutton: "Tombol aturan"
+log_w_antichannelpin: "Anti-sematan kanal"
+log_w_cleanlinked: "Hapus kiriman kanal tertaut"
+log_w_allowconnect: "Koneksi anggota"
+log_w_disabledel: "Hapus perintah nonaktif"
+log_w_captcha_attempts: "Percobaan CAPTCHA"
+log_w_report_blocked: "Dilarang melapor"
+log_w_report_unblocked: "Boleh melapor lagi"
+log_w_commands_off: "Perintah dimatikan"
+log_w_commands_on: "Perintah dihidupkan"
+log_w_fed_joined: "Bergabung ke federasi"
+log_w_fed_left: "Keluar dari federasi"
+log_w_fed_quiet: "Ban federasi senyap"
+log_w_quiet: "Mode senyap"
 
 # ---
 # Log channel: admin commands

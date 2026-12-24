@@ -4706,6 +4706,28 @@ log_w_all: "все"
 # ---
 # Log channel: setting commands
 # ---
+log_w_filter_replaced: "Фильтр заменён"
+log_w_note_replaced: "Заметка заменена"
+log_w_filters: "Фильтры"
+log_w_notes: "Заметки"
+log_w_blacklist: "Запрещённые слова"
+log_w_reactions: "Реакции"
+log_w_privnote: "Приватные заметки"
+log_w_privaterules: "Приватные правила"
+log_w_rulesbutton: "Кнопка правил"
+log_w_antichannelpin: "Без закрепов канала"
+log_w_cleanlinked: "Удалять посты связанного канала"
+log_w_allowconnect: "Подключения участников"
+log_w_disabledel: "Удалять отключённые команды"
+log_w_captcha_attempts: "Попыток CAPTCHA"
+log_w_report_blocked: "Запрещено жаловаться"
+log_w_report_unblocked: "Снова можно жаловаться"
+log_w_commands_off: "Команды отключены"
+log_w_commands_on: "Команды включены"
+log_w_fed_joined: "Вступление в федерацию"
+log_w_fed_left: "Выход из федерации"
+log_w_fed_quiet: "Тихие баны федерации"
+log_w_quiet: "Тихий режим"
 
 # ---
 # Log channel: admin commands

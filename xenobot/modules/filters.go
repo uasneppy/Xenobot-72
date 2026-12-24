@@ -380,6 +380,7 @@ func (m moduleStruct) addFilter(b *gotgbot.Bot, ctx *ext.Context) error {
 	filterWord = strings.ToLower(filterWord)
 
 	updateCtx := tracing.UpdateContext(ctx)
+	defer commandAudit(b, ctx, chat, settingsPageFilters).done()
 	added := applyFilterAdd(updateCtx, chat.Id, filterAddInput{
 		Keyword:  filterWord,
 		Text:     text,
@@ -472,6 +473,7 @@ func (moduleStruct) rmFilter(b *gotgbot.Bot, ctx *ext.Context) error {
 				return err
 			}
 		} else {
+			defer commandAudit(b, ctx, chat, settingsPageFilters).done()
 			if removed := applyFilterRemove(tracing.UpdateContext(ctx), chat.Id, filterWord); removed.Outcome == filterRemoveSaveFailed {
 				errText, _ := tr.GetString("common_settings_save_failed")
 				_, _ = msg.Reply(b, errText, formatting.Shtml())
@@ -621,6 +623,9 @@ func (moduleStruct) filtersButtonHandler(b *gotgbot.Bot, ctx *ext.Context) error
 
 	switch response {
 	case "yes":
+		defer commandSetting(b, chat, pressActorOf(b, chat, user), "log_w_filters", commandCount(func() int {
+			return len(db_filters.GetFiltersList(chat.Id))
+		}))()
 		if err := db_filters.RemoveAllFilters(chat.Id); err != nil {
 			helpText, _ = tr.GetString("filters_clear_all_failed")
 			if helpText == "" {
@@ -775,6 +780,8 @@ func (m moduleStruct) filterOverWriteHandler(b *gotgbot.Bot, ctx *ext.Context) e
 		log.Errorf("[Filters] UpdateFilter failed for chat %d: %v", targetChatID, updateErr)
 		helpText, _ = tr.GetString("common_settings_save_failed")
 	} else if updated {
+		commandEntry(b, logChatOf(chat, targetChatID), pressActorOf(b, logChatOf(chat, targetChatID), user),
+			"log_w_filter_replaced", logText(filterData.ItemName, settingsAuditRunes))
 		helpText, _ = tr.GetString("filters_overwrite_success")
 	} else {
 		helpText, _ = tr.GetString("filters_overwrite_cancelled")
