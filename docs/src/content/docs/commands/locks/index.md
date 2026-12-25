@@ -54,7 +54,7 @@ For detailed command usage, refer to the commands table above.
 
 ## Required Permissions
 
-Most commands in this module require **admin permissions** in the group.
+Most commands in this module require **admin permissions** in the group. `/lock` and `/unlock` require the group owner or an admin who can restrict members.
 
 **Bot Permissions Required:**
 

@@ -63,7 +63,7 @@ Most commands in this module require **admin permissions** in the group.
 - Restrict users (for mute action)
 
 **Command Permissions:**
-- `/setflood`, `/setfloodmode`, `/delflood` — Require admin permission
+- `/setflood`, `/setfloodmode`, `/delflood` — Require the group owner or an admin who can restrict members
 - `/flood` — Available to all users (disableable)
 
 **Defaults:**

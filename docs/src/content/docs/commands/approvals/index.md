@@ -68,5 +68,5 @@ For detailed command usage, refer to the commands table above.
 
 ## Required Permissions
 
-Commands in this module require administrator or admin-level permissions.
+Commands in this module require administrator or admin-level permissions. `/approve` and `/unapprove` require the group owner or an admin who can restrict members.
 

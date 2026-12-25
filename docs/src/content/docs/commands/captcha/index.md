@@ -79,6 +79,8 @@ This module can be accessed using the following aliases:
 
 ## Required Permissions
 
+Any admin can view the captcha settings. Changing one requires the group owner or an admin who can restrict members.
+
 **Bot Requirements:**
 - Ban users (for kick/ban actions)
 - Restrict members (for muting during verification)

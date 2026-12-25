@@ -323,7 +323,8 @@ means "not checked", and antiflood still owns floods.
 
 | Command | Permissions |
 |---------|-------------|
-| `/aispam`, `/aispam on`, `/aispam off`, `/aispam practice` | Admin only — requires `IsUserAdmin` |
+| `/aispam` | Admin only — requires `IsUserAdmin` |
+| `/aispam on`, `/aispam off`, `/aispam practice` | Admin with the right to restrict members |
 | `/spam`, the correction buttons and the list of decisions | Admin with the right to restrict members, checked live |
 
 Enabling is refused, with a message explaining why, when the bot operator has

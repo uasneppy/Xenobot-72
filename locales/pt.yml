@@ -108,7 +108,7 @@ antiflood_help_msg:
 
   × /setfloodmode tmute 30m, /setfloodmode tban 1d: Silêncio ou banimento temporário do usuário que está floodando, de 1m a 366d.
 
-  × /delflood `<yes/no/on/off>`: Se você quer que o bot delete mensagens floodadas pelo usuário."
+  × /delflood `<yes/no/on/off>`: Se você quer que o bot delete mensagens floodadas pelo usuário.\n\nPara alterar algo com /setflood, /setfloodmode, /delflood, é preciso ser o dono do grupo ou um admin que possa restringir membros."
 antiflood_setflood_disabled: "Ok.
 
   Não vou avisar usuários por flood."
@@ -235,7 +235,7 @@ captcha_help_msg:
 
   Quando ativado, novos membros são automaticamente mutados até completarem o captcha.
 
-  Se falharem ou o tempo expirar, a ação configurada é tomada."
+  Se falharem ou o tempo expirar, a ação configurada é tomada.\n\nPara alterar algo com /captcha, /captchamode, /captchatime, /captchaaction, /captchamaxattempts, /captchaclear, é preciso ser o dono do grupo ou um admin que possa restringir membros."
 commonstrings_admin_cache_cache_reloaded: Cache de administrador recarregado com sucesso.
 commonstrings_admin_cache_not_found:
   Cache de admin não encontrado. Peça a um admin para usar /admincache
@@ -300,7 +300,7 @@ connections_help_msg:
 
 
   Você pode obter o id do chat usando o comando /id no seu chat. Não se surpreenda
-  se o id for negativo; todos os supergrupos têm ids negativos."
+  se o id for negativo; todos os supergrupos têm ids negativos.\n\nPara alterar algo com /allowconnect, é preciso ser o dono do grupo ou um admin que possa alterar as informações do grupo."
 connections_is_user_connected_bot_not_admin: Eu não sou administrador neste chat!
 connections_is_user_connected_need_group:
   Este comando é feito para ser usado em grupos,
@@ -336,7 +336,7 @@ disabling_help_msg:
   ainda podem usar esses comandos.
 
   Comandos desativados ainda são acessíveis através do recurso /connect. Se você
-  estiver interessado em ver isso desativado também, me avise no chat de suporte."
+  estiver interessado em ver isso desativado também, me avise no chat de suporte.\n\nPara alterar algo com /disable, /enable, /disabledel, é preciso ser o dono do grupo ou um admin que possa alterar as informações do grupo."
 devs_help_msg:
   "Comandos de gerenciamento do bot e diagnóstico restritos ao proprietário do bot e
   desenvolvedores de confiança. Estes comandos não são exibidos para usuários comuns.
@@ -531,7 +531,7 @@ greetings_help_msg:
   × /cleanwelcome `<yes/no/on/off>`: Deleta a mensagem de boas-vindas antiga, sempre que um novo
   membro entrar.
 
-  × /autoapprove `<yes/no/on/off>`: Aprova automaticamente todos os novos membros."
+  × /autoapprove `<yes/no/on/off>`: Aprova automaticamente todos os novos membros.\n\nPara alterar algo com /welcome, /goodbye, é preciso ser o dono do grupo ou um admin que possa alterar as informações do grupo."
 help_about: "@%s  é um dos gerenciadores de grupo mais rápidos e cheios de recursos.   <b>Por que Xenobot-72:</b>  - Simples: Uso fácil e compatível com muitos comandos de bot.  - Completo: Muitos recursos que outros bots de gerenciamento de grupo não têm.  - Rápido: Adivinhe? Não é feito usando Python, usamos <a href='https://go.dev/'>Go</a> como nossa linguagem de programação principal.   <b>Versão Atual:</b> %s"
 help_configuration_step-1: "Bem-vindo à Configuração do Xenobot-72
 
@@ -543,7 +543,7 @@ help_configuration_step-3: "Passo dois concluído. Falta um: a proteção.\n\nO 
 help_configuration_pick_group: "🛡 Escolher o grupo"
 help_donatetext: "Este bot não tem página de doações.\nNão há onde doar."
 help_help_msg: "O ponto de entrada principal e sistema de navegação do Xenobot-72.\n*Comandos de Navegação:*\n× /start: Mostrar a mensagem de boas-vindas com menu de navegação.\n× /help: Mostrar menu de ajuda com lista de módulos; use /help <módulo> para detalhes.\n× /about: Mostrar informações do bot e versão.\n× /donate: Mostrar se este bot aceita doações."
-languages_help_msg: "Não consegue mudar o idioma do bot?\nMude facilmente usando este módulo!\n\nBasta digitar /lang e usar o teclado inline para escolher um idioma para você ou seu grupo."
+languages_help_msg: "Não consegue mudar o idioma do bot?\nMude facilmente usando este módulo!\n\nBasta digitar /lang e usar o teclado inline para escolher um idioma para você ou seu grupo.\n\nPara alterar algo com /lang, é preciso ser o dono do grupo ou um admin que possa alterar as informações do grupo."
 locks_help_msg: "*Apenas Admin*:
 
   × /lock `<permissão>`: Bloqueia Permissão de Chat..
@@ -565,7 +565,7 @@ locks_help_msg: "*Apenas Admin*:
 
   **Exemplo:**
 
-  `/lock media`: isso bloqueia todas as mensagens de mídia no chat."
+  `/lock media`: isso bloqueia todas as mensagens de mídia no chat.\n\nPara alterar algo com /lock, /unlock, é preciso ser o dono do grupo ou um admin que possa restringir membros."
 misc_help_msg:
   "× /info: Obtenha suas informações de usuário, que podem ser usadas como resposta ou passando
   um ID de Usuário ou Nome de Usuário.
@@ -608,7 +608,7 @@ repeat_notice_many: "Várias contas enviaram a mesma mensagem, por isso as cópi
 repeat_notice_one: "{user}, não é permitido enviar a mesma mensagem várias vezes aqui. As cópias foram removidas."
 repeat_reason: "cópias removidas: {n}"
 repeat_staff_alert: "<b>Mensagem repetida</b>\n{user} (<code>{id}</code>) enviou a mesma mensagem em {n} grupos vinculados em 10 minutos:\n{groups}"
-notes_help_msg: "Guarde dados para usuários futuros com notas!\nNotas são ótimas para salvar pedacinhos de informação; um número de telefone, um gif legal, uma foto engraçada - qualquer coisa!\n*Comandos de Usuário:*\n- /get <notename>: Obtém uma nota.\n- #notename: Mesmo que /get.\nComandos de Admin:\n- /save <notename> <texto da nota>: Salva uma nova nota com esse nome. Respondendo a uma mensagem vai salvar aquela mensagem. Funciona até em mídia!\n- /clear <notename>: Deleta a nota associada.\n- /notes: Lista todas as notas no chat atual.\n- /saved: Mesmo que /notes.\n- /clearall: Deleta TODAS as notas em um chat. Isso não pode ser desfeito.\n- /privatenotes: Enviar ou não notas no PM. Enviará uma mensagem com um botão que usuários podem clicar para obter a nota no PM."
+notes_help_msg: "Guarde dados para usuários futuros com notas!\nNotas são ótimas para salvar pedacinhos de informação; um número de telefone, um gif legal, uma foto engraçada - qualquer coisa!\n*Comandos de Usuário:*\n- /get <notename>: Obtém uma nota.\n- #notename: Mesmo que /get.\nComandos de Admin:\n- /save <notename> <texto da nota>: Salva uma nova nota com esse nome. Respondendo a uma mensagem vai salvar aquela mensagem. Funciona até em mídia!\n- /clear <notename>: Deleta a nota associada.\n- /notes: Lista todas as notas no chat atual.\n- /saved: Mesmo que /notes.\n- /clearall: Deleta TODAS as notas em um chat. Isso não pode ser desfeito.\n- /privatenotes: Enviar ou não notas no PM. Enviará uma mensagem com um botão que usuários podem clicar para obter a nota no PM.\n\nPara alterar algo com /save, /clear, /privatenotes, é preciso ser o dono do grupo ou um admin que possa alterar as informações do grupo."
 pins_help_msg:
   "Todos os comandos relacionados a fixar mensagens podem ser encontrados aqui; mantenha seu chat atualizado
   com as últimas notícias com uma simples mensagem fixada!
@@ -640,7 +640,7 @@ pins_help_msg:
 
   Nota: Ao usar anti channel pins, certifique-se de usar o comando /unpin, em vez
   de fazer manualmente. Caso contrário, a mensagem antiga será fixada novamente quando o canal
-  enviar mensagens."
+  enviar mensagens.\n\nPara alterar algo com /antichannelpin, /cleanlinked, é preciso ser o dono do grupo ou um admin que possa alterar as informações do grupo."
 purges_help_msg: "*Apenas Admin:*
 
   - /purge: deleta todas as mensagens entre esta e a mensagem respondida.
@@ -682,6 +682,8 @@ reports_help_msg: |-
   • Os reports são apagados 90 dias depois de fechados ou, se ninguém os fechar, de criados.
 
   <b>NOTA:</b> Nenhum destes será acionado se usado por admins.
+
+  Para alterar algo com /reports, é preciso ser o dono do grupo ou um admin que possa restringir membros.
 rules_help_msg:
   "Todo chat funciona com regras diferentes; este módulo ajudará a tornar
   essas regras mais claras!
@@ -703,7 +705,7 @@ rules_help_msg:
 
   × /resetrulesbutton: Reseta o texto do botão de regras para o padrão.
 
-  × /resetrulesbtn: Mesmo que acima."
+  × /resetrulesbtn: Mesmo que acima.\n\nPara alterar algo com /setrules, /clearrules, /privaterules, /rulesbutton, /clearrulesbutton, é preciso ser o dono do grupo ou um admin que possa alterar as informações do grupo."
 utils_string_handling_extract_time_invalid_time_amount: Quantidade de tempo inválida especificada.
 utils_string_handling_extract_time_invalid_time_type: "\"Tipo de tempo inválido especificado. Esperado m, h, ou d obtido: %s\""
 warns_help_msg:
@@ -742,7 +744,7 @@ warns_help_msg:
 
   - Adverte um usuário.
 
-  -> `/warn @user Por desobedecer as regras`"
+  -> `/warn @user Por desobedecer as regras`\n\nPara alterar algo com /setwarnmode, /setwarnlimit, /rmwarn, /resetwarn, é preciso ser o dono do grupo ou um admin que possa restringir membros."
 users_help_msg:
   "Rastreador automático de usuários e chats em segundo plano. Este módulo não possui comandos
   visíveis ao usuário — ele registra silenciosamente cada remetente de mensagem e chat onde o bot está ativo.
@@ -1821,6 +1823,8 @@ aispam_help_msg: |
   <b>Ajudar a melhorar o filtro de spam:</b>
 
   × Uma chave na página de spam com IA em /settings, desligada por padrão e só para o dono do grupo. Ligada, as mensagens marcadas são guardadas por 90 dias, mesmo depois de /forgetme, e meu desenvolvedor pode lê-las. A cópia que o desenvolvedor lê não traz remetente, grupo nem data. Nomes de usuário, IDs e telefones são removidos e dos links fica só o site; nomes escritos no texto permanecem. Desligar apaga esses textos.
+
+  Para alterar algo com /aispam, é preciso ser o dono do grupo ou um admin que possa restringir membros.
 aispam_status_enabled: "O filtro de spam com IA está <b>ativado</b> neste chat."
 aispam_status_disabled: "O filtro de spam com IA está <b>desativado</b> neste chat. Ative-o com <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Indisponível: o operador do bot não configurou uma chave de API, então nenhuma mensagem está sendo avaliada."
@@ -2365,6 +2369,8 @@ backup_help_msg: |
   • Importar: 1 a cada 10 minutos
   • Redefinir: 1 a cada hora
 
+  Para alterar algo com /export, é preciso ser o dono do grupo ou um admin que possa alterar as informações do grupo.
+
 backup_export_button: "📤 Exportar"
 backup_import_button: "📥 Importar"
 backup_export_success: |
@@ -2493,6 +2499,8 @@ approvals_help_msg: |
 
   <b>Recém-chegados</b>
   Abra /settings no meu chat privado, depois Requisitos e Recém-chegados. Lá você pode impedir quem acabou de entrar de enviar links, encaminhadas, mídia ou menções, apagar a mesma mensagem repetida e o spam de reações, e fazer o filtro de IA verificar só os recém-chegados e as mensagens de risco. /approve torna o membro confiável na hora.
+
+  Para alterar algo com /approve, /unapprove, é preciso ser o dono do grupo ou um admin que possa restringir membros.
 approvals_user_approved: "%s aprovado por %s.%s"
 approvals_already_approved: "%s já está aprovado neste chat."
 approvals_not_approved: "%s não está na lista de aprovados."
@@ -2580,6 +2588,8 @@ logchannels_help_msg: |
   × chat: o próprio grupo: título, foto, fixadas, tópicos, chamadas de vídeo, impulsos, temporizador, meus direitos
   × names: novos nomes e usuários dos membros; enquanto está ativado, lembro-os por 60 dias e apago com /forgetme ou quando o membro sai
   × messages: mensagens editadas (texto antigo e novo) e o texto das que os bloqueios apagam; desativado até você ativar, guarda os textos por 48 horas
+
+  Para alterar algo com /setlog, /unsetlog, /log, /nolog, é preciso ser o dono do grupo ou um admin que possa alterar as informações do grupo.
 feds_pm_only: "This command can only be used in private chat with me."
 feds_group_only: "This command can only be used in groups."
 feds_need_name: "Give your federation a name."

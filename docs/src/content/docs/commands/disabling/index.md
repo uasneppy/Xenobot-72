@@ -68,7 +68,7 @@ For detailed command usage, refer to the commands table above.
 
 ## Required Permissions
 
-- `/disable`, `/enable`, `/disabledel` — **Admin only** (`RequireUserAdmin`).
+- `/disable`, `/enable`, `/disabledel` — changing requires the group owner or an admin who can change group info.
 - `/disableable`, `/disabled` — Available to all users (though `/disabled`
   can itself be disabled).
 

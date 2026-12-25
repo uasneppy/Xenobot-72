@@ -68,7 +68,7 @@ For detailed command usage, refer to the commands table above.
 
 - `/setwelcome`, `/setgoodbye` — Requires **Change Group Info** admin permission (`CanUserChangeInfo`)
 - `/resetwelcome`, `/resetgoodbye` — Requires **Change Group Info** admin permission (`CanUserChangeInfo`)
-- `/welcome on/off`, `/goodbye on/off` — Requires **admin** permission
+- `/welcome on/off`, `/goodbye on/off` — Requires **Change Group Info** admin permission
 - `/welcome`, `/goodbye` (no args, view settings) — Available to any admin
 - `/cleanwelcome`, `/cleangoodbye`, `/cleanservice` — Requires **Change Group Info** admin permission
 - `/autoapprove` — Requires **Change Group Info** admin permission

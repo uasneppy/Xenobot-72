@@ -68,6 +68,8 @@ For detailed command usage, refer to the commands table above.
 
 ## Required Permissions
 
+In a group, `/reports on|off|ping|block|unblock` require the group owner or an admin who can restrict members; a status view needs an admin.
+
 **Who Can Report?**
 ✅ Regular users
 ❌ Admins (no need to report to themselves)

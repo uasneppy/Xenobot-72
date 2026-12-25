@@ -47,7 +47,7 @@ Notice. Same rights as for bans.
 <details>
 <summary><b>Warns</b>: <code>/warn</code> <code>/warns</code> <code>/setwarnlimit</code> …</summary>
 
-Notice. I keep the count. Issuing a warning needs the right to restrict members, for the admin and for me. The other commands need an admin, and I must be an admin too, except where the row says otherwise.
+Notice. I keep the count. Issuing a warning needs the right to restrict members, for the admin and for me. `/setwarnlimit`, `/setwarnmode`, `/resetwarns` and `/rmwarn` need an admin who can restrict members too. The other commands need an admin. I must be an admin for all of them, except where the row says otherwise.
 
 | Command | What it does |
 | --- | --- |
@@ -100,7 +100,7 @@ Supervisor access is granted by procedure.
 <details>
 <summary><b>Approvals</b>: <code>/approve</code> <code>/approved</code> …</summary>
 
-Approved members skip captcha, antiflood, blacklists, the forward blocklist, locks, the AI spam filter, the newcomer, repeat and reaction rules and the member requirements. I keep the list. These are admin commands.
+Approved members skip captcha, antiflood, blacklists, the forward blocklist, locks, the AI spam filter, the newcomer, repeat and reaction rules and the member requirements. I keep the list. These are admin commands; `/approve` and `/unapprove` need the right to restrict members.
 
 | Command | What it does |
 | --- | --- |
@@ -116,7 +116,7 @@ Approved members skip captcha, antiflood, blacklists, the forward blocklist, loc
 <details>
 <summary><b>Antiflood</b>: <code>/setflood</code> <code>/setfloodmode</code> …</summary>
 
-Flood control. I count the messages so that you do not have to. Changing anything needs an admin, and I must be an admin too.
+Flood control. I count the messages so that you do not have to. Changing anything needs an admin who can restrict members, and I must be an admin too.
 
 | Command | What it does |
 | --- | --- |
@@ -145,7 +145,7 @@ Notice. Authority is checked live with Telegram for the person who sent the comm
 <details>
 <summary><b>Captcha</b>: <code>/captcha</code> <code>/captchamode</code> …</summary>
 
-New members stay muted until they solve the challenge. These are admin commands. Math and text need no setup. Turnstile is described in Getting started.
+New members stay muted until they solve the challenge. These are admin commands; changing a setting needs the right to restrict members. Math and text need no setup. Turnstile is described in Getting started.
 
 | Command | What it does |
 | --- | --- |
@@ -166,7 +166,7 @@ The filter is opt-in per chat. These are the commands. The rest is under Feature
 | Command | What it does |
 | --- | --- |
 | `/aispam` | Show whether the filter is on and exactly what is sent to the model (admins) |
-| `/aispam <on/off/practice>` | Turn the filter on or off for this chat, or try it out: `practice` deletes nothing and posts what it would have deleted to the log channel (admins) |
+| `/aispam <on/off/practice>` | Turn the filter on or off for this chat, or try it out: `practice` deletes nothing and posts what it would have deleted to the log channel (an admin who can restrict members) |
 | `/spam` | Reply to a message: delete it as spam and, when its text has at least 20 characters, remember the text for 90 days, so that it is deleted at once when it comes back, also when the filter is off. The words under a picture or video are remembered only with a link or an @name in them. In `practice` the same text is only reported. The live creator or an admin who can restrict members |
 
 </details>
@@ -191,7 +191,7 @@ A word matches as a whole word, in any letter case: `bot` matches "buy a bot", n
 <details>
 <summary><b>Locks</b>: <code>/lock</code> <code>/unlock</code> …</summary>
 
-Locks delete a kind of message. Admins and approved members are never affected. `/lock` and `/unlock` need an admin, and I must be an admin too.
+Locks delete a kind of message. Admins and approved members are never affected. `/lock` and `/unlock` need an admin who can restrict members, and I must be an admin too.
 
 | Command | What it does |
 | --- | --- |
@@ -239,7 +239,7 @@ Notes. I remember so that the group does not have to. A chat holds at most 500 n
 | `/clear` (`/rmnote`) `<name>` | Delete a note (same right) |
 | `/notes` (`/saved`) | List the notes (anyone) |
 | `/clearall` | Delete every note in the chat. Group creator only, with a confirmation button |
-| `/privnote` (`/privatenotes`) `<yes/no/on/off>` | Send notes in a private chat through a button (admins) |
+| `/privnote` (`/privatenotes`) `<yes/no/on/off>` | Send notes in a private chat through a button (an admin who can change group info) |
 
 </details>
 
@@ -264,7 +264,7 @@ Greetings. I welcome new members and say goodbye to the ones who leave. These ar
 
 | Command | What it does |
 | --- | --- |
-| `/welcome` · `/goodbye` `<yes/no/on/off>` | Turn the welcome or goodbye message on or off |
+| `/welcome` · `/goodbye` `<yes/no/on/off>` | Turn the welcome or goodbye message on or off (an admin who can change group info) |
 | `/setwelcome` · `/setgoodbye` | Set the text, or reply to a message |
 | `/resetwelcome` · `/resetgoodbye` | Back to the default |
 | `/cleanwelcome` · `/cleangoodbye` `<yes/no/on/off>` | Delete the previous welcome or goodbye message |
@@ -276,7 +276,7 @@ Greetings. I welcome new members and say goodbye to the ones who leave. These ar
 <details>
 <summary><b>Rules</b>: <code>/rules</code> <code>/setrules</code> …</summary>
 
-Regulations. Every facility has them. The rules can carry one media item and URL buttons, set from the settings menu in private. These are admin commands, except `/rules`.
+Regulations. Every facility has them. The rules can carry one media item and URL buttons, set from the settings menu in private. These are admin commands, except `/rules`; changing anything needs the right to change group info.
 
 | Command | What it does |
 | --- | --- |
@@ -300,8 +300,8 @@ Pinned notices stay at the top.
 | `/pin [loud]` | Pin the replied-to message. `loud` or `notify` notifies members |
 | `/permapin <text>` | Pin a custom message with markdown and buttons |
 | `/unpin` · `/unpinall` | Unpin one or all |
-| `/antichannelpin <yes/no/on/off>` | Stop Telegram from auto-pinning linked-channel posts (admins) |
-| `/cleanlinked <yes/no/on/off>` | Delete messages sent by the linked channel (admins) |
+| `/antichannelpin <yes/no/on/off>` | Stop Telegram from auto-pinning linked-channel posts (an admin who can change group info) |
+| `/cleanlinked <yes/no/on/off>` | Delete messages sent by the linked channel (an admin who can change group info) |
 
 Pinning needs an admin who can pin, and I must be able to pin too.
 
@@ -357,14 +357,14 @@ Manage a group from a private chat. Connected admins edit the chat from there. M
 | `/connect <chat id>` | In a private chat, connect to that group. In a group, `/connect` gives a button that does it |
 | `/disconnect` · `/reconnect` | Leave the connected chat, or reconnect to the last one |
 | `/connection` | Show the current connection |
-| `/allowconnect <yes/no>` | Allow members to connect, yes by default (admins) |
+| `/allowconnect <yes/no>` | Allow members to connect, yes by default (an admin who can change group info) |
 
 </details>
 
 <details>
 <summary><b>Log channels</b>: <code>/setlog</code> <code>/log</code> …</summary>
 
-What happens in the group gets filed: settings changes, what admins do, joins and leaves, what my rules did, reports and more. Add me as an admin of a channel, send `/setlog` there, then forward that message to the group. These are admin commands. The same switches are on the **Log channel** page of `/settings`.
+What happens in the group gets filed: settings changes, what admins do, joins and leaves, what my rules did, reports and more. Add me as an admin of a channel, send `/setlog` there, then forward that message to the group. These are admin commands, and changing anything needs the right to change group info. The same switches are on the **Log channel** page of `/settings`.
 
 | Command | What it does |
 | --- | --- |
@@ -383,9 +383,9 @@ A report reaches the admins. Admins cannot trigger one.
 | Command | What it does |
 | --- | --- |
 | `/report [reason]` · `@admin` | Reply to a message to report it to the admins |
-| `/reports <on/off/yes/no>` | In a group, an admin turns reporting on or off. In a private chat it changes your own setting |
-| `/reports ping <1-5>` | How many different people must report a message before I mention the admins (default 1). Admins |
-| `/reports block` · `unblock` · `showblocklist` | As a reply, stop a user from reporting or let them again; list the stopped ones. Admins |
+| `/reports <on/off/yes/no>` | In a group, an admin who can restrict members turns reporting on or off. In a private chat it changes your own setting |
+| `/reports ping <1-5>` | How many different people must report a message before I mention the admins (default 1). Changing it needs an admin who can restrict members |
+| `/reports block` · `unblock` · `showblocklist` | As a reply, stop a user from reporting or let them again; list the stopped ones. Blocking and unblocking need an admin who can restrict members |
 
 </details>
 
@@ -404,7 +404,7 @@ I keep moderation records for a year. A record never appears in the group.
 <details>
 <summary><b>Disabling</b>: <code>/disable</code> <code>/enable</code> …</summary>
 
-A disabled command stops working for non-admins only. Changing the list needs an admin.
+A disabled command stops working for non-admins only. Changing the list needs an admin who can change group info.
 
 | Command | What it does |
 | --- | --- |
@@ -490,10 +490,10 @@ Backups are rate limited per chat: `/export` once every 5 minutes, `/import` onc
 
 | Command | What it does |
 | --- | --- |
-| `/export [modules…]` | Export the group's settings to JSON. An admin, and I must be an admin |
+| `/export [modules…]` | Export the group's settings to JSON. An admin who can change group info, and I must be an admin |
 | `/import [modules…]` | Restore from a replied-to backup file. Group creator only, and I must be an admin |
 | `/reset [modules…]` | Reset settings to their defaults. Group creator only, and I must be an admin |
-| `/lang` | In a private chat, choose your own language. In a group, an admin sets the group's language |
+| `/lang` | In a private chat, choose your own language. In a group, an admin who can change group info sets the group's language |
 | `/timezone [zone]` | Show or set the group's timezone: `Europe/Kyiv`, `UTC`, `+2` or `default`. Any admin can look; changing it needs the right to change group info |
 | `/start` · `/help [module]` · `/about` · `/donate` | Navigation, help, bot info, donation info |
 

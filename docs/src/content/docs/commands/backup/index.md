@@ -72,7 +72,7 @@ For detailed command usage, refer to the commands table above.
 
 ## Required Permissions
 
-- `/export` — Requires **Admin** (`RequireUserAdmin` + `RequireBotAdmin`).
+- `/export` — Requires an admin with **Change Group Info**, and the bot must be an admin.
   Rate limited: 1 per 5 minutes.
 - `/import` — Requires **Group Creator** (`RequireUserOwner`).
   Rate limited: 1 per 10 minutes.

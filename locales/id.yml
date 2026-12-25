@@ -116,6 +116,8 @@ antiflood_help_msg: |
   × /setfloodmode tmute 30m, /setfloodmode tban 1d: Bisu atau blokir sementara pengguna yang melakukan flooding, dari 1m sampai 366d.
 
   × /delflood `<yes/no/on/off>`: Jika Anda ingin bot menghapus pesan yang diflood oleh pengguna."
+
+  Untuk mengubah sesuatu dengan /setflood, /setfloodmode, /delflood, Anda harus pemilik grup atau admin yang boleh membatasi anggota.
 antiflood_setflood_disabled: "Oke.
 
   Saya tidak akan memperingatkan pengguna karena flooding."
@@ -246,6 +248,8 @@ captcha_help_msg: |
   Ketika diaktifkan, anggota baru akan dibisukan secara otomatis sampai mereka menyelesaikan captcha.
 
   Jika mereka gagal atau batas waktu habis, tindakan yang dikonfigurasi akan diambil."
+
+  Untuk mengubah sesuatu dengan /captcha, /captchamode, /captchatime, /captchaaction, /captchamaxattempts, /captchaclear, Anda harus pemilik grup atau admin yang boleh membatasi anggota.
 commonstrings_admin_cache_cache_reloaded: Berhasil memuat ulang cache admin.
 commonstrings_admin_cache_not_found: |
   Admincache tidak ditemukan. Minta admin untuk menggunakan /admincache
@@ -310,6 +314,8 @@ connections_help_msg: |
 
   Anda dapat mengambil id obrolan dengan menggunakan perintah /id di obrolan Anda. Jangan terkejut
   jika id negatif; semua grup super memiliki id negatif."
+
+  Untuk mengubah sesuatu dengan /allowconnect, Anda harus pemilik grup atau admin yang boleh mengubah info grup.
 connections_is_user_connected_bot_not_admin: Saya bukan admin di obrolan ini!
 connections_is_user_connected_need_group: |
   Perintah ini dibuat untuk digunakan di grup
@@ -346,6 +352,8 @@ disabling_help_msg: |
 
   Perintah yang dinonaktifkan masih dapat diakses melalui fitur /connect. Jika Anda ingin
   melihat ini dinonaktifkan juga, beri tahu saya di obrolan dukungan."
+
+  Untuk mengubah sesuatu dengan /disable, /enable, /disabledel, Anda harus pemilik grup atau admin yang boleh mengubah info grup.
 devs_help_msg:
   "Perintah manajemen bot dan diagnostik yang dibatasi untuk pemilik bot dan
   pengembang tepercaya. Perintah ini tidak ditampilkan kepada pengguna biasa.
@@ -541,6 +549,8 @@ greetings_help_msg: |
   bergabung.
 
   × /autoapprove `<yes/no/on/off>`: Secara otomatis menyetujui semua anggota baru."
+
+  Untuk mengubah sesuatu dengan /welcome, /goodbye, Anda harus pemilik grup atau admin yang boleh mengubah info grup.
 help_about: "@%s  adalah salah satu manajer grup tercepat dan paling penuh fitur.\n\n<b>Mengapa Xenobot-72:</b>\n- Sederhana: Penggunaan mudah dan kompatibel dengan banyak perintah bot.\n- Fitur Lengkap: Banyak fitur yang tidak dimiliki bot manajemen grup lain.\n- Cepat: Tebak apa? Ini tidak dibuat menggunakan Python, kami menggunakan <a href='https://go.dev/'>Go</a> sebagai bahasa pemrograman inti kami.\n\n<b>Versi Saat Ini:</b> %s"
 help_configuration_step-1: "Selamat datang di Konfigurasi Xenobot-72
 
@@ -552,7 +562,7 @@ help_configuration_step-3: "Langkah kedua selesai. Tinggal satu lagi: perlindung
 help_configuration_pick_group: "🛡 Pilih grup"
 help_donatetext: "Bot ini tidak punya halaman donasi.\nTidak ada tujuan untuk berdonasi."
 help_help_msg: "Titik masuk utama dan sistem navigasi untuk Xenobot-72.\n*Perintah Navigasi:*\n× /start: Tampilkan pesan selamat datang dengan menu navigasi.\n× /help: Tampilkan menu bantuan dengan daftar modul; gunakan /help <modul> untuk detail.\n× /about: Tampilkan informasi bot dan versi.\n× /donate: Tampilkan apakah bot ini menerima donasi."
-languages_help_msg: "Tidak dapat mengubah bahasa bot?\nUbah dengan mudah menggunakan modul ini!\n\nKetik saja /lang dan gunakan keyboard inline untuk memilih bahasa untuk diri Anda sendiri atau grup Anda."
+languages_help_msg: "Tidak dapat mengubah bahasa bot?\nUbah dengan mudah menggunakan modul ini!\n\nKetik saja /lang dan gunakan keyboard inline untuk memilih bahasa untuk diri Anda sendiri atau grup Anda.\n\nUntuk mengubah sesuatu dengan /lang, Anda harus pemilik grup atau admin yang boleh mengubah info grup."
 locks_help_msg: "*Admin saja*:
 
   × /lock `<permission>`: Kunci Izin Obrolan..
@@ -574,7 +584,7 @@ locks_help_msg: "*Admin saja*:
 
   **Contoh:**
 
-  `/lock media`: ini mengunci semua pesan media di obrolan."
+  `/lock media`: ini mengunci semua pesan media di obrolan.\n\nUntuk mengubah sesuatu dengan /lock, /unlock, Anda harus pemilik grup atau admin yang boleh membatasi anggota."
 misc_help_msg: |
   "× /info: Dapatkan info pengguna Anda, yang dapat digunakan sebagai balasan atau dengan melewatkan
   ID Pengguna atau Nama Pengguna.
@@ -616,7 +626,7 @@ repeat_notice_many: "Beberapa akun mengirim pesan yang sama, jadi salinannya dih
 repeat_notice_one: "{user}, mengirim pesan yang sama berulang kali tidak diizinkan di sini. Salinannya dihapus."
 repeat_reason: "salinan dihapus: {n}"
 repeat_staff_alert: "<b>Pesan berulang</b>\n{user} (<code>{id}</code>) mengirim pesan yang sama di {n} grup tertaut dalam 10 menit:\n{groups}"
-notes_help_msg: "Simpan data untuk pengguna masa depan dengan catatan!\nCatatan bagus untuk menyimpan potongan informasi acak; nomor telepon, gif bagus, gambar lucu - apa saja!\n*Perintah Pengguna:*\n- /get <namacatatan>: Dapatkan catatan.\n- #namacatatan: Sama seperti /get.\nPerintah Admin:\n- /save <namacatatan> <teks catatan>: Simpan catatan baru dengan nama itu. Membalas pesan akan menyimpan pesan itu. Bahkan berfungsi pada media!\n- /clear <namacatatan>: Hapus catatan terkait.\n- /notes: Daftar semua catatan di obrolan saat ini.\n- /saved: Sama seperti /notes.\n- /clearall: Hapus SEMUA catatan di obrolan. Ini tidak dapat dibatalkan.\n- /privatenotes: Apakah akan mengirim catatan di PM atau tidak. Akan mengirim pesan dengan tombol yang dapat diklik pengguna untuk mendapatkan catatan di PM."
+notes_help_msg: "Simpan data untuk pengguna masa depan dengan catatan!\nCatatan bagus untuk menyimpan potongan informasi acak; nomor telepon, gif bagus, gambar lucu - apa saja!\n*Perintah Pengguna:*\n- /get <namacatatan>: Dapatkan catatan.\n- #namacatatan: Sama seperti /get.\nPerintah Admin:\n- /save <namacatatan> <teks catatan>: Simpan catatan baru dengan nama itu. Membalas pesan akan menyimpan pesan itu. Bahkan berfungsi pada media!\n- /clear <namacatatan>: Hapus catatan terkait.\n- /notes: Daftar semua catatan di obrolan saat ini.\n- /saved: Sama seperti /notes.\n- /clearall: Hapus SEMUA catatan di obrolan. Ini tidak dapat dibatalkan.\n- /privatenotes: Apakah akan mengirim catatan di PM atau tidak. Akan mengirim pesan dengan tombol yang dapat diklik pengguna untuk mendapatkan catatan di PM.\n\nUntuk mengubah sesuatu dengan /save, /clear, /privatenotes, Anda harus pemilik grup atau admin yang boleh mengubah info grup."
 pins_help_msg: |
   "Semua perintah terkait pin dapat ditemukan di sini; jaga obrolan Anda tetap
   up to date dengan pesan pin sederhana!
@@ -649,6 +659,8 @@ pins_help_msg: |
   Catatan: Ketika menggunakan anti channel pin, pastikan untuk menggunakan perintah /unpin, bukan
   melakukannya secara manual. Jika tidak, pesan lama akan dipin ulang ketika kanal
   mengirim pesan apa pun."
+
+  Untuk mengubah sesuatu dengan /antichannelpin, /cleanlinked, Anda harus pemilik grup atau admin yang boleh mengubah info grup.
 purges_help_msg: "*Admin saja:*
 
   - /purge: menghapus semua pesan antara ini dan pesan yang dibalas.
@@ -707,6 +719,8 @@ reports_help_msg: |
   • Laporan dihapus 90 hari setelah ditutup, atau setelah dibuat bila tidak pernah ditutup.
 
   <b>CATATAN:</b> Tidak satu pun dari ini akan dipicu jika digunakan oleh admin.
+
+  Untuk mengubah sesuatu dengan /reports, Anda harus pemilik grup atau admin yang boleh membatasi anggota.
 rules_help_msg: |
   "Setiap obrolan bekerja dengan aturan yang berbeda; modul ini akan membantu membuat
   aturan itu lebih jelas!
@@ -729,6 +743,8 @@ rules_help_msg: |
   × /resetrulesbutton: Atur ulang teks tombol aturan ke default.
 
   × /resetrulesbtn: Sama seperti di atas."
+
+  Untuk mengubah sesuatu dengan /setrules, /clearrules, /privaterules, /rulesbutton, /clearrulesbutton, Anda harus pemilik grup atau admin yang boleh mengubah info grup.
 utils_string_handling_extract_time_invalid_time_amount: Jumlah waktu yang ditentukan tidak valid.
 utils_string_handling_extract_time_invalid_time_type: |
   "Tipe waktu yang ditentukan tidak valid.
@@ -770,6 +786,8 @@ warns_help_msg: |
   - Peringatkan pengguna.
 
   -> `/warn @user Karena tidak menaati aturan`"
+
+  Untuk mengubah sesuatu dengan /setwarnmode, /setwarnlimit, /rmwarn, /resetwarn, Anda harus pemilik grup atau admin yang boleh membatasi anggota.
 users_help_msg:
   "Pelacak pengguna dan chat latar belakang otomatis. Modul ini tidak memiliki perintah
   yang terlihat pengguna — modul ini secara diam-diam mencatat setiap pengirim pesan dan chat tempat bot aktif.
@@ -1848,6 +1866,8 @@ aispam_help_msg: |
   <b>Bantu tingkatkan filter spam:</b>
 
   × Sakelar di halaman spam AI pada /settings, nonaktif secara bawaan dan hanya untuk pemilik grup. Jika aktif, pesan yang ditandai disimpan 90 hari, juga setelah /forgetme, dan pengembang saya bisa membacanya. Salinan yang dibaca pengembang tidak memuat pengirim, grup, atau tanggal. Nama pengguna, ID pengguna, dan nomor telepon dihapus dan dari tautan hanya tersisa situsnya; nama yang ditulis dalam teks tetap ada. Mematikannya menghapus teks tersebut.
+
+  Untuk mengubah sesuatu dengan /aispam, Anda harus pemilik grup atau admin yang boleh membatasi anggota.
 aispam_status_enabled: "Filter spam AI sedang <b>aktif</b> di chat ini."
 aispam_status_disabled: "Filter spam AI sedang <b>nonaktif</b> di chat ini. Aktifkan dengan <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Tidak tersedia: operator bot belum mengonfigurasi kunci API, jadi tidak ada pesan yang diperiksa."
@@ -2391,6 +2411,8 @@ backup_help_msg: |
   • Impor: 1 per 10 menit
   • Atur Ulang: 1 per jam
 
+  Untuk mengubah sesuatu dengan /export, Anda harus pemilik grup atau admin yang boleh mengubah info grup.
+
 backup_export_button: "📤 Ekspor"
 backup_import_button: "📥 Impor"
 backup_export_success: |
@@ -2519,6 +2541,8 @@ approvals_help_msg: |
 
   <b>Anggota baru</b>
   Buka /settings di chat pribadi saya, lalu Persyaratan, lalu Anggota baru. Di sana Anda bisa melarang pendatang baru mengirim tautan, terusan, media, atau sebutan, menghapus pesan yang sama berulang-ulang dan spam reaksi, serta membuat filter AI hanya memeriksa anggota baru dan pesan berisiko. /approve langsung membuat anggota baru dipercaya.
+
+  Untuk mengubah sesuatu dengan /approve, /unapprove, Anda harus pemilik grup atau admin yang boleh membatasi anggota.
 approvals_user_approved: "%s disetujui oleh %s.%s"
 approvals_already_approved: "%s sudah disetujui di chat ini."
 approvals_not_approved: "%s tidak ada dalam daftar yang disetujui."
@@ -2606,6 +2630,8 @@ logchannels_help_msg: |
   × chat: grup itu sendiri: judul, foto, sematan, topik, obrolan video, boost, timer, hak saya
   × names: nama dan username baru anggota; selama aktif saya mengingatnya 60 hari, dan menghapusnya saat /forgetme atau anggota keluar
   × messages: pesan yang diedit (teks lama dan baru) dan teks pesan yang dihapus kunci; nonaktif sampai Anda aktifkan, teks disimpan 48 jam
+
+  Untuk mengubah sesuatu dengan /setlog, /unsetlog, /log, /nolog, Anda harus pemilik grup atau admin yang boleh mengubah info grup.
 feds_pm_only: "This command can only be used in private chat with me."
 feds_group_only: "This command can only be used in groups."
 feds_need_name: "Give your federation a name."
