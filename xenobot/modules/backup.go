@@ -824,8 +824,8 @@ func (m moduleStruct) importHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	token, err := storePendingImport(chat.Id, bkp, importModules)
 	if err != nil {
-		log.Errorf("[Backup] Failed to store pending import: %v", err)
-		text, _ := tr.GetString("backup_import_failed", i18n.TranslationParams{"error": html.EscapeString(err.Error())})
+		log.Errorf("[Backup] Failed to store pending import for chat %d: %v", chat.Id, err)
+		text, _ := tr.GetString("backup_import_failed")
 		_, _ = msg.Reply(b, text, formatting.Shtml())
 		return ext.EndGroups
 	}
@@ -907,8 +907,8 @@ func (m moduleStruct) resetHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	token, err := storePendingReset(chat.Id, resetModules)
 	if err != nil {
-		log.Errorf("[Backup] Failed to store pending reset: %v", err)
-		text, _ := tr.GetString("backup_reset_failed", i18n.TranslationParams{"error": html.EscapeString(err.Error())})
+		log.Errorf("[Backup] Failed to store pending reset for chat %d: %v", chat.Id, err)
+		text, _ := tr.GetString("backup_reset_failed")
 		_, _ = msg.Reply(b, text, formatting.Shtml())
 		return ext.EndGroups
 	}
@@ -1078,9 +1078,7 @@ func (m moduleStruct) handleConfirmImport(b *gotgbot.Bot, ctx *ext.Context, tr *
 	to := logBackupTargetOf(chat)
 	report, err := applyBackupImport(chat.Id, bkp, modules)
 	if err != nil {
-		text, _ := tr.GetString("backup_import_failed", i18n.TranslationParams{
-			"error": html.EscapeString(err.Error()),
-		})
+		text, _ := tr.GetString("backup_import_failed")
 		_, _ = b.SendMessage(chat.Id, text, formatting.Shtml())
 		return ext.EndGroups
 	}
@@ -1166,9 +1164,7 @@ func (m moduleStruct) handleConfirmReset(b *gotgbot.Bot, ctx *ext.Context, tr *i
 
 	to := logBackupTargetOf(chat)
 	if err := applyBackupReset(chat.Id, modules); err != nil {
-		text, _ := tr.GetString("backup_reset_failed", i18n.TranslationParams{
-			"error": html.EscapeString(err.Error()),
-		})
+		text, _ := tr.GetString("backup_reset_failed")
 		_, _ = b.SendMessage(chat.Id, text, formatting.Shtml())
 		return ext.EndGroups
 	}

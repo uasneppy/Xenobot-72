@@ -45,7 +45,7 @@ approvals_unapproveall_done: "Усі перепустки анульовано. 
 approvals_unapproveall_cancel: "Скасовано. Усі перепустки чинні."
 approvals_approve_error: "Збій: не вдалося схвалити користувача. Спробуйте ще раз."
 approvals_unapprove_error: "Збій: не вдалося прибрати користувача зі списку схвалених."
-approvals_unapproveall_error: "Збій: не вдалося зняти всі схвалення: {error}"
+approvals_unapproveall_error: "Збій: не вдалося зняти всі схвалення. Спробуйте ще раз."
 approvals_reason: "\n<b>Причина:</b> %s"
 approvals_list_header: "<b>Схвалені користувачі</b>"
 approvals_list_item: "• %s"
@@ -400,6 +400,7 @@ admin_adminlist_note_cached: "Примітка: ці дані з кешу і м�
 admin_adminlist_note_fresh: "Примітка: ці дані актуальні."
 admin_invitelink_public: "Посилання для входу на об'єкт: %s"
 admin_invitelink_private: "Посилання для входу на об'єкт: %s"
+admin_invitelink_failed: "Не вдалося отримати посилання-запрошення. Перевірте, чи можу я запрошувати учасників."
 
 bans_dkick_no_reply: "Дайте відповідь на повідомлення користувача, щоб видалити його і вигнати автора."
 bans_anonymous_ban_user: "Забанено: %s"
@@ -517,6 +518,7 @@ purges_reply_to_purge: "Дайте відповідь на повідомлен�
 purges_reply_to_delete: "Дайте відповідь на повідомлення, щоб видалити його."
 purges_message_marked: "Це повідомлення вже позначено для очищення."
 purges_marked_for_deletion: "Повідомлення позначено для видалення. Протягом 30 с дайте відповідь на інше повідомлення командою /purgeto, щоб видалити все між ними."
+purges_mark_failed: "Не вдалося видалити це повідомлення. Перевірте, чи можу я видаляти повідомлення."
 purges_reply_to_purgefrom: "Дайте відповідь на повідомлення, щоб обрати, звідки почати очищення."
 purges_need_purgefrom: "Спершу скористайтеся командою /purgefrom, а потім цією."
 purges_use_del_single: "Щоб видалити одне повідомлення, скористайтеся командою /del."
@@ -1294,7 +1296,7 @@ backup_import_confirm: "<b>⚠️ Підтвердьте імпорт</b>\n\nБ�
 
 backup_import_expired: "❌ Запит на імпорт застарів. Почніть знову з <code>/import</code>."
 backup_import_cancelled: "❌ Імпорт скасовано."
-backup_import_failed: "❌ Імпорт не вдався: %s"
+backup_import_failed: "❌ Імпорт не вдався. Спробуйте ще раз."
 
 backup_reset_success: "<b>✅ Скидання завершено.</b>\n\n<b>Скинуто модулів:</b> {modules}\n\n<b>Модулі:</b>\n{list}"
 
@@ -1304,7 +1306,7 @@ backup_reset_confirm: "<b>⚠️ Підтвердьте скидання</b>\n\n
 
 backup_reset_expired: "❌ Запит на скидання застарів. Почніть знову з <code>/reset</code>."
 backup_reset_cancelled: "❌ Скидання скасовано."
-backup_reset_failed: "❌ Скидання не вдалося: %s"
+backup_reset_failed: "❌ Скидання не вдалося. Спробуйте ще раз."
 
 button_confirm_import: "✅ Підтвердити імпорт"
 button_cancel_import: "❌ Скасувати"

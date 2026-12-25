@@ -1033,6 +1033,7 @@ admin_adminlist_note_cached: "\n\nNota: Estes valores estão em cache e podem n�
 admin_adminlist_note_fresh: "\n\nNota: Estes são valores atualizados"
 admin_invitelink_public: "Aqui está o link de convite deste chat: %s"
 admin_invitelink_private: "Aqui está o link de convite deste chat: %s"
+admin_invitelink_failed: "Não consegui obter o link de convite. Confira se eu posso convidar membros."
 
 # Bans module missing strings
 bans_dkick_no_reply: Responda a uma mensagem de usuário para deletar e expulsá-lo!
@@ -1159,6 +1160,7 @@ purges_reply_to_purge: Responda a uma mensagem para selecionar de onde começar 
 purges_reply_to_delete: Responda a uma mensagem para deletá-la!
 purges_message_marked: Esta mensagem já está marcada para purga!
 purges_marked_for_deletion: Mensagem marcada para exclusão. Responda a outra mensagem com /purgeto para deletar todas as mensagens entre elas; dentro de 30s!
+purges_mark_failed: "Não consegui apagar essa mensagem. Confira se eu posso apagar mensagens."
 purges_reply_to_purgefrom: Responda a uma mensagem para selecionar de onde começar a purgar.
 purges_need_purgefrom: Você só pode usar este comando depois de ter usado o comando /purgefrom!
 purges_use_del_single: Use o comando /del para deletar uma mensagem!
@@ -2421,7 +2423,7 @@ backup_import_confirm: |
 
 backup_import_expired: "❌ A solicitação de importação expirou. Por favor comece novamente com <code>/import</code>."
 backup_import_cancelled: "❌ Importação cancelada."
-backup_import_failed: "❌ Falha na importação: %s"
+backup_import_failed: "❌ Falha na importação. Tente novamente."
 
 backup_reset_success: |
   <b>✅ Redefinição Bem-Sucedida!</b>
@@ -2443,7 +2445,7 @@ backup_reset_confirm: |
 
 backup_reset_expired: "❌ A solicitação de redefinição expirou. Por favor comece novamente com <code>/reset</code>."
 backup_reset_cancelled: "❌ Redefinição cancelada."
-backup_reset_failed: "❌ Falha na redefinição: %s"
+backup_reset_failed: "❌ Falha na redefinição. Tente novamente."
 
 button_confirm_import: "✅ Confirmar Importação"
 button_cancel_import: "❌ Cancelar"
@@ -2520,7 +2522,7 @@ approvals_unapproveall_done: "Todos os usuários aprovados foram removidos."
 approvals_unapproveall_cancel: "Remoção de todos os aprovados cancelada."
 approvals_approve_error: "Falha ao aprovar o usuário. Tente novamente."
 approvals_unapprove_error: "Falha ao remover o usuário da lista de aprovados."
-approvals_unapproveall_error: "Falha ao remover todos os usuários aprovados: {error}"
+approvals_unapproveall_error: "Falha ao remover todos os usuários aprovados. Tente novamente."
 approvals_reason: "\nMotivo: %s"
 approvals_list_header: "Usuários aprovados:\n"
 approvals_list_item: " - %s"

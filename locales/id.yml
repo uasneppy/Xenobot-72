@@ -1076,6 +1076,7 @@ admin_adminlist_note_cached: "\n\nCatatan: Nilai-nilai ini di-cache dan mungkin 
 admin_adminlist_note_fresh: "\n\nCatatan: Ini adalah nilai-nilai terbaru"
 admin_invitelink_public: "Ini adalah tautan undangan obrolan ini: %s"
 admin_invitelink_private: "Ini adalah tautan undangan obrolan ini: %s"
+admin_invitelink_failed: "Tidak bisa mengambil tautan undangan. Pastikan saya boleh mengundang anggota."
 
 # Bans module missing strings
 bans_dkick_no_reply: Balas pesan pengguna untuk menghapus dan menendangnya!
@@ -1202,6 +1203,7 @@ purges_reply_to_purge: Balas ke pesan untuk memilih dari mana mulai membersihkan
 purges_reply_to_delete: Balas ke pesan untuk menghapusnya!
 purges_message_marked: Pesan ini sudah ditandai untuk pembersihan!
 purges_marked_for_deletion: Pesan ditandai untuk penghapusan. Balas ke pesan lain dengan /purgeto untuk menghapus semua pesan di antaranya; dalam 30 detik!
+purges_mark_failed: "Tidak bisa menghapus pesan itu. Pastikan saya boleh menghapus pesan."
 purges_reply_to_purgefrom: Balas ke pesan untuk memilih dari mana mulai membersihkan.
 purges_need_purgefrom: Anda hanya dapat menggunakan perintah ini setelah menggunakan perintah /purgefrom!
 purges_use_del_single: Gunakan perintah /del untuk menghapus satu pesan!
@@ -2463,7 +2465,7 @@ backup_import_confirm: |
 
 backup_import_expired: "❌ Permintaan impor telah kedaluwarsa. Silakan mulai lagi dengan <code>/import</code>."
 backup_import_cancelled: "❌ Impor dibatalkan."
-backup_import_failed: "❌ Impor gagal: %s"
+backup_import_failed: "❌ Impor gagal. Coba lagi."
 
 backup_reset_success: |
   <b>✅ Atur Ulang Berhasil!</b>
@@ -2485,7 +2487,7 @@ backup_reset_confirm: |
 
 backup_reset_expired: "❌ Permintaan atur ulang telah kedaluwarsa. Silakan mulai lagi dengan <code>/reset</code>."
 backup_reset_cancelled: "❌ Atur ulang dibatalkan."
-backup_reset_failed: "❌ Atur ulang gagal: %s"
+backup_reset_failed: "❌ Atur ulang gagal. Coba lagi."
 
 button_confirm_import: "✅ Konfirmasi Impor"
 button_cancel_import: "❌ Batal"
@@ -2562,7 +2564,7 @@ approvals_unapproveall_done: "Semua pengguna yang disetujui telah dihapus."
 approvals_unapproveall_cancel: "Pembatalan penghapusan semua disetujui."
 approvals_approve_error: "Gagal menyetujui pengguna. Silakan coba lagi."
 approvals_unapprove_error: "Gagal menghapus pengguna dari daftar yang disetujui."
-approvals_unapproveall_error: "Gagal menghapus semua pengguna yang disetujui: {error}"
+approvals_unapproveall_error: "Gagal menghapus semua pengguna yang disetujui. Coba lagi."
 approvals_reason: "\nAlasan: %s"
 approvals_list_header: "Pengguna yang disetujui:\n"
 approvals_list_item: " - %s"

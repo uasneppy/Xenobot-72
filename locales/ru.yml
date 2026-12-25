@@ -908,6 +908,7 @@ admin_adminlist_note_cached: "\n\nПримечание: Эти значения 
 admin_adminlist_note_fresh: "\n\nПримечание: Это актуальные значения"
 admin_invitelink_public: "Вот ссылка для приглашения этого чата: %s"
 admin_invitelink_private: "Вот ссылка для приглашения этого чата: %s"
+admin_invitelink_failed: "Не удалось получить ссылку-приглашение. Проверьте, что мне можно приглашать участников."
 
 # Bans module missing strings
 bans_dkick_no_reply: Ответьте на сообщение пользователя, чтобы удалить его и выгнать его!
@@ -1034,6 +1035,7 @@ purges_reply_to_purge: Ответьте на сообщение, чтобы вы
 purges_reply_to_delete: Ответьте на сообщение, чтобы удалить его!
 purges_message_marked: Это сообщение уже отмечено для удаления!
 purges_marked_for_deletion: Сообщение отмечено для удаления. Ответьте на другое сообщение с /purgeto, чтобы удалить все сообщения между ними; в течение 30 секунд!
+purges_mark_failed: "Не удалось удалить это сообщение. Проверьте, что мне можно удалять сообщения."
 purges_reply_to_purgefrom: Ответьте на сообщение, чтобы выбрать, откуда начать удаление.
 purges_need_purgefrom: Вы можете использовать эту команду только после использования команды /purgefrom!
 purges_use_del_single: Используйте команду /del для удаления одного сообщения!
@@ -2273,7 +2275,7 @@ backup_import_confirm: |
 
 backup_import_expired: "❌ Запрос на импорт истёк. Пожалуйста, начните снова с помощью <code>/import</code>."
 backup_import_cancelled: "❌ Импорт отменён."
-backup_import_failed: "❌ Импорт не удался: %s"
+backup_import_failed: "❌ Импорт не удался. Попробуйте ещё раз."
 
 backup_reset_success: |
   <b>✅ Сброс успешен!</b>
@@ -2295,7 +2297,7 @@ backup_reset_confirm: |
 
 backup_reset_expired: "❌ Запрос на сброс истёк. Пожалуйста, начните снова с помощью <code>/reset</code>."
 backup_reset_cancelled: "❌ Сброс отменён."
-backup_reset_failed: "❌ Сброс не удался: %s"
+backup_reset_failed: "❌ Сброс не удался. Попробуйте ещё раз."
 
 button_confirm_import: "✅ Подтвердить импорт"
 button_cancel_import: "❌ Отмена"
@@ -2372,7 +2374,7 @@ approvals_unapproveall_done: "Все одобренные пользовател
 approvals_unapproveall_cancel: "Удаление всех одобрений отменено."
 approvals_approve_error: "Не удалось одобрить пользователя. Пожалуйста, попробуйте снова."
 approvals_unapprove_error: "Не удалось удалить пользователя из списка одобренных."
-approvals_unapproveall_error: "Не удалось удалить всех одобренных пользователей: {error}"
+approvals_unapproveall_error: "Не удалось удалить всех одобренных пользователей. Попробуйте ещё раз."
 approvals_reason: "\nПричина: %s"
 approvals_list_header: "Одобренные пользователи:\n"
 approvals_list_item: " - %s"

@@ -36,6 +36,7 @@ admin_adminlist_note_cached: "\n\nनोट: ये मान कैश्ड �
 admin_adminlist_note_fresh: "\n\nनोट: ये अप-टू-डेट मान हैं"
 admin_invitelink_public: "इस चैट का इनवाइट लिंक यहाँ है: %s"
 admin_invitelink_private: "इस चैट का इनवाइट लिंक यहाँ है: %s"
+admin_invitelink_failed: "आमंत्रण लिंक नहीं मिल सका। जाँचें कि मुझे सदस्यों को बुलाने की अनुमति है।"
 admin_extended_docs: |
   <b>गुमनाम एडमिन सपोर्ट</b>
 
@@ -1485,6 +1486,7 @@ purges_reply_to_purge: पर्ज शुरू करने के लिए �
 purges_reply_to_delete: इसे हटाने के लिए किसी संदेश का जवाब दें!
 purges_message_marked: यह संदेश पहले से ही पर्ज के लिए चिह्नित है!
 purges_marked_for_deletion: "संदेश विलोपन के लिए चिह्नित। बीच के सभी संदेशों को हटाने के लिए 30s के भीतर दूसरे संदेश का जवाब /purgeto के साथ दें!"
+purges_mark_failed: "वह संदेश हटाया नहीं जा सका। जाँचें कि मुझे संदेश हटाने की अनुमति है।"
 purges_reply_to_purgefrom: पर्ज शुरू करने के लिए किसी संदेश का जवाब दें।
 purges_need_purgefrom: आप इस कमांड का उपयोग केवल /purgefrom कमांड का उपयोग करने के बाद कर सकते हैं!
 purges_use_del_single: एक संदेश हटाने के लिए /del कमांड का उपयोग करें!
@@ -2156,7 +2158,7 @@ backup_import_confirm: |
 
 backup_import_expired: "❌ इम्पोर्ट अनुरोध समाप्त हो गया है। कृपया <code>/import</code> के साथ फिर से शुरू करें।"
 backup_import_cancelled: "❌ इम्पोर्ट रद्द कर दिया गया।"
-backup_import_failed: "❌ इम्पोर्ट विफल: %s"
+backup_import_failed: "❌ इम्पोर्ट विफल। फिर कोशिश करें।"
 
 backup_reset_success: |
   <b>✅ रीसेट सफल!</b>
@@ -2179,7 +2181,7 @@ backup_reset_confirm: |
 
 backup_reset_expired: "❌ रीसेट अनुरोध समाप्त हो गया है। कृपया <code>/reset</code> के साथ फिर से शुरू करें।"
 backup_reset_cancelled: "❌ रीसेट रद्द कर दिया गया।"
-backup_reset_failed: "❌ रीसेट विफल: %s"
+backup_reset_failed: "❌ रीसेट विफल। फिर कोशिश करें।"
 
 button_confirm_import: "✅ इम्पोर्ट की पुष्टि करें"
 button_cancel_import: "❌ रद्द करें"
@@ -2256,7 +2258,7 @@ approvals_unapproveall_done: "सभी स्वीकृत उपयोगक
 approvals_unapproveall_cancel: "सभी को अस्वीकृत करना रद्द किया गया।"
 approvals_approve_error: "उपयोगकर्ता को स्वीकृत करने में विफल। कृपया फिर से प्रयास करें।"
 approvals_unapprove_error: "उपयोगकर्ता को स्वीकृत सूची से हटाने में विफल।"
-approvals_unapproveall_error: "सभी स्वीकृत उपयोगकर्ताओं को हटाने में विफल: {error}"
+approvals_unapproveall_error: "सभी स्वीकृत उपयोगकर्ताओं को हटाने में विफल। फिर कोशिश करें।"
 approvals_reason: "\nकारण: %s"
 approvals_list_header: "स्वीकृत उपयोगकर्ता:\n"
 approvals_list_item: " - %s"

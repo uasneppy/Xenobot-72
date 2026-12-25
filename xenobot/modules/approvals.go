@@ -496,7 +496,7 @@ func (m moduleStruct) unapproveAllCallback(b *gotgbot.Bot, ctx *ext.Context) err
 				"chatId": query.Message.GetChat().Id,
 				"error":  err,
 			}).Error("Failed to remove all approved users")
-			helpText, _ = tr.GetString(strings.ToLower(m.moduleName)+"_unapproveall_error", i18n.TranslationParams{"error": html.EscapeString(err.Error())})
+			helpText, _ = tr.GetString(strings.ToLower(m.moduleName)+"_unapproveall_error")
 		} else {
 			if approved > 0 {
 				logAdminAction(b, ctx.EffectiveChat, pressActorOf(b, ctx.EffectiveChat, user), "❎", "log_t_unapproved",

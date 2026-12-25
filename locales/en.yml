@@ -45,7 +45,7 @@ approvals_unapproveall_done: "All passes revoked. No approved users remain."
 approvals_unapproveall_cancel: "Cancelled. All passes stay valid."
 approvals_approve_error: "Malfunction: could not approve the user. Try again."
 approvals_unapprove_error: "Malfunction: could not remove the user from the approved list."
-approvals_unapproveall_error: "Malfunction: could not remove all approved users: {error}"
+approvals_unapproveall_error: "Malfunction: could not remove all approved users. Try again."
 approvals_reason: "\n<b>Reason:</b> %s"
 approvals_list_header: "<b>Approved users</b>"
 approvals_list_item: "• %s"
@@ -421,6 +421,7 @@ admin_adminlist_note_cached: "Note: these values are cached and may be out of da
 admin_adminlist_note_fresh: "Note: these values are up to date."
 admin_invitelink_public: "Entry link to this facility: %s"
 admin_invitelink_private: "Entry link to this facility: %s"
+admin_invitelink_failed: "Could not get the invite link. Check that I may invite members."
 
 # Bans module missing strings
 bans_dkick_no_reply: "Reply to a user's message to delete it and kick the user."
@@ -544,6 +545,7 @@ purges_reply_to_purge: "Reply to a message to choose where the purge starts."
 purges_reply_to_delete: "Reply to a message to delete it."
 purges_message_marked: "This message is already marked for purging."
 purges_marked_for_deletion: "Message marked for deletion. Within 30 seconds, reply to another message with /purgeto to delete everything in between."
+purges_mark_failed: "Could not delete that message. Check that I may delete messages."
 purges_reply_to_purgefrom: "Reply to a message to choose where the purge starts."
 purges_need_purgefrom: "Use the /purgefrom command first, then this one."
 purges_use_del_single: "To delete one message, use the /del command."
@@ -1329,7 +1331,7 @@ backup_import_confirm: "<b>⚠️ Confirm import</b>\n\nYou are about to import 
 
 backup_import_expired: "❌ Import request expired. Start again with <code>/import</code>."
 backup_import_cancelled: "❌ Import cancelled."
-backup_import_failed: "❌ Import failed: %s"
+backup_import_failed: "❌ Import failed. Try again."
 
 backup_reset_success: "<b>✅ Reset complete.</b>\n\n<b>Modules reset:</b> {modules}\n\n<b>Modules:</b>\n{list}"
 
@@ -1339,7 +1341,7 @@ backup_reset_confirm: "<b>⚠️ Confirm reset</b>\n\nYou are about to reset <b>
 
 backup_reset_expired: "❌ Reset request expired. Start again with <code>/reset</code>."
 backup_reset_cancelled: "❌ Reset cancelled."
-backup_reset_failed: "❌ Reset failed: %s"
+backup_reset_failed: "❌ Reset failed. Try again."
 
 button_confirm_import: "✅ Confirm Import"
 button_cancel_import: "❌ Cancel"

@@ -381,14 +381,6 @@ func settingsBackupImportTyped(r *settingsInputReply) {
 	r.send(screen.Text, &screen.Keyboard, false)
 }
 
-func settingsBackupFormatFailNotice(tr *i18n.Translator, key string) string {
-	msg := settingsText(tr, key)
-	if strings.Contains(msg, "%s") {
-		return fmt.Sprintf(msg, settingsText(tr, "common_settings_save_failed"))
-	}
-	return msg
-}
-
 func settingsBackupHandleCardReadErr(p *settingsPress, kind, step string, err error) {
 	if errors.Is(err, errSettingsCopyNoRedis) {
 		p.answer(settingsText(p.tr, "settings_bkp_unavailable"), true)
@@ -490,7 +482,7 @@ func settingsBackupRunImportYes(p *settingsPress) *settingsScreen {
 	to := logBackupTargetOf(p.group)
 	report, err := applyBackupImport(p.group.Id, consumed.Backup, consumed.Modules)
 	if err != nil {
-		notice := settingsNoticeWarn(settingsBackupFormatFailNotice(p.tr, "backup_import_failed"))
+		notice := settingsNoticeWarn(settingsText(p.tr, "backup_import_failed"))
 		screen := renderSettingsBackup(p.view(), settingsBackupAllMask, notice)
 		return &screen
 	}
@@ -553,7 +545,7 @@ func settingsBackupRunResetYes(p *settingsPress) *settingsScreen {
 	}
 	to := logBackupTargetOf(p.group)
 	if err := applyBackupReset(p.group.Id, consumed.Modules); err != nil {
-		notice := settingsNoticeWarn(settingsBackupFormatFailNotice(p.tr, "backup_reset_failed"))
+		notice := settingsNoticeWarn(settingsText(p.tr, "backup_reset_failed"))
 		screen := renderSettingsBackup(p.view(), settingsBackupAllMask, notice)
 		return &screen
 	}

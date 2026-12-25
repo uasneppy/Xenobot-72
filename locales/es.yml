@@ -1051,6 +1051,7 @@ admin_adminlist_note_cached: "\n\nNota: Estos valores están en caché y pueden 
 admin_adminlist_note_fresh: "\n\nNota: Estos son valores actualizados"
 admin_invitelink_public: "Aquí está el enlace de invitación de este chat: %s"
 admin_invitelink_private: "Aquí está el enlace de invitación de este chat: %s"
+admin_invitelink_failed: "No pude obtener el enlace de invitación. Comprueba que puedo invitar miembros."
 
 # Bans module missing strings
 bans_dkick_no_reply: ¡Responde al mensaje de un usuario para eliminarlo y expulsarlo!
@@ -1177,6 +1178,7 @@ purges_reply_to_purge: Responde a un mensaje para seleccionar desde dónde empez
 purges_reply_to_delete: ¡Responde a un mensaje para eliminarlo!
 purges_message_marked: ¡Este mensaje ya está marcado para purgar!
 purges_marked_for_deletion: Mensaje marcado para eliminación. Responde a otro mensaje con /purgeto para eliminar todos los mensajes entre medio; ¡dentro de 30s!
+purges_mark_failed: "No pude borrar ese mensaje. Comprueba que puedo borrar mensajes."
 purges_reply_to_purgefrom: Responde a un mensaje para seleccionar desde dónde empezar a purgar.
 purges_need_purgefrom: ¡Solo puedes usar este comando después de haber usado el comando /purgefrom!
 purges_use_del_single: ¡Usa el comando /del para eliminar un mensaje!
@@ -2435,7 +2437,7 @@ backup_import_confirm: |
 
 backup_import_expired: "❌ La solicitud de importación ha expirado. Por favor comienza de nuevo con <code>/import</code>."
 backup_import_cancelled: "❌ Importación cancelada."
-backup_import_failed: "❌ Error al importar: %s"
+backup_import_failed: "❌ Error al importar. Inténtalo de nuevo."
 
 backup_reset_success: |
   <b>✅ Restablecimiento Exitoso!</b>
@@ -2457,7 +2459,7 @@ backup_reset_confirm: |
 
 backup_reset_expired: "❌ La solicitud de restablecimiento ha expirado. Por favor comienza de nuevo con <code>/reset</code>."
 backup_reset_cancelled: "❌ Restablecimiento cancelado."
-backup_reset_failed: "❌ Error al restablecer: %s"
+backup_reset_failed: "❌ Error al restablecer. Inténtalo de nuevo."
 
 button_confirm_import: "✅ Confirmar Importación"
 button_cancel_import: "❌ Cancelar"
@@ -2534,7 +2536,7 @@ approvals_unapproveall_done: "Se han eliminado todos los usuarios aprobados."
 approvals_unapproveall_cancel: "Cancelada la eliminación de todas las aprobaciones."
 approvals_approve_error: "No se pudo aprobar al usuario. Por favor, inténtalo de nuevo."
 approvals_unapprove_error: "No se pudo eliminar al usuario de la lista de aprobados."
-approvals_unapproveall_error: "No se pudo eliminar a todos los usuarios aprobados: {error}"
+approvals_unapproveall_error: "No se pudo eliminar a todos los usuarios aprobados. Inténtalo de nuevo."
 approvals_reason: "\nMotivo: %s"
 approvals_list_header: "Usuarios aprobados:\n"
 approvals_list_item: " - %s"

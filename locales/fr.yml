@@ -42,6 +42,7 @@ admin_adminlist_note_cached: "\n\nNote : Ces valeurs sont en cache et peuvent ne
 admin_adminlist_note_fresh: "\n\nNote : Ces valeurs sont à jour"
 admin_invitelink_public: "Voici le lien d'invitation de ce chat : %s"
 admin_invitelink_private: "Voici le lien d'invitation de ce chat : %s"
+admin_invitelink_failed: "Impossible d'obtenir le lien d'invitation. Vérifiez que je peux inviter des membres."
 admin_extended_docs: |
   <b>Support des Administrateurs Anonymes</b>
 
@@ -1383,6 +1384,7 @@ purges_reply_to_purge: Répondez à un message pour sélectionner où commencer 
 purges_reply_to_delete: Répondez à un message pour le supprimer !
 purges_message_marked: Ce message est déjà marqué pour la suppression !
 purges_marked_for_deletion: Message marqué pour suppression. Répondez à un autre message avec /purgeto pour supprimer tous les messages entre les deux ; dans les 30s !
+purges_mark_failed: "Impossible de supprimer ce message. Vérifiez que je peux supprimer des messages."
 purges_reply_to_purgefrom: Répondez à un message pour sélectionner où commencer la suppression.
 purges_need_purgefrom: Vous ne pouvez utiliser cette commande qu'après avoir utilisé la commande /purgefrom !
 purges_use_del_single: Utilisez la commande /del pour supprimer un seul message !
@@ -2404,7 +2406,7 @@ backup_import_confirm: |
 
 backup_import_expired: "❌ La demande d'import a expiré. Veuillez recommencer avec <code>/import</code>."
 backup_import_cancelled: "❌ Import annulé."
-backup_import_failed: "❌ Échec de l'import : %s"
+backup_import_failed: "❌ Échec de l'import. Réessayez."
 
 backup_reset_success: |
   <b>✅ Réinitialisation Réussie !</b>
@@ -2426,7 +2428,7 @@ backup_reset_confirm: |
 
 backup_reset_expired: "❌ La demande de réinitialisation a expiré. Veuillez recommencer avec <code>/reset</code>."
 backup_reset_cancelled: "❌ Réinitialisation annulée."
-backup_reset_failed: "❌ Échec de la réinitialisation : %s"
+backup_reset_failed: "❌ Échec de la réinitialisation. Réessayez."
 
 button_confirm_import: "✅ Confirmer l'Import"
 button_cancel_import: "❌ Annuler"
@@ -2503,7 +2505,7 @@ approvals_unapproveall_done: "Tous les utilisateurs approuvés ont été supprim
 approvals_unapproveall_cancel: "Suppression de toutes les approbations annulée."
 approvals_approve_error: "Échec de l'approbation de l'utilisateur. Veuillez réessayer."
 approvals_unapprove_error: "Échec de la suppression de l'utilisateur de la liste des approuvés."
-approvals_unapproveall_error: "Échec de la suppression de tous les utilisateurs approuvés : {error}"
+approvals_unapproveall_error: "Échec de la suppression de tous les utilisateurs approuvés. Réessayez."
 approvals_reason: "\nRaison : %s"
 approvals_list_header: "Utilisateurs approuvés :\n"
 approvals_list_item: " - %s"

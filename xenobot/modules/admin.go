@@ -474,7 +474,9 @@ func (moduleStruct) getinvitelink(c *helpers.CommandContext) error {
 	} else {
 		nchat, err := c.Bot.GetChat(chat.Id, nil)
 		if err != nil {
-			_, _ = msg.Reply(c.Bot, err.Error(), nil)
+			log.Warnf("[Admin] getChat for the invite link of chat %d failed: %v", chat.Id, err)
+			text, _ := tr.GetString("admin_invitelink_failed")
+			_, _ = msg.Reply(c.Bot, text, nil)
 			return ext.EndGroups
 		}
 		linkText, _ := tr.GetString("admin_invitelink_private")

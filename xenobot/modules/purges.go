@@ -362,7 +362,9 @@ func (moduleStruct) purgeFrom(bot *gotgbot.Bot, ctx *ext.Context) error {
 			}
 		}
 		if err := helpers.DeleteMessageWithErrorHandling(bot, chat.Id, msg.MessageId); err != nil {
-			_, _ = msg.Reply(bot, err.Error(), nil)
+			log.Warnf("[Purges] the mark command in chat %d could not be deleted: %v", chat.Id, err)
+			text, _ := i18n.MustNewTranslator(lang.GetLanguage(ctx)).GetString("purges_mark_failed")
+			_, _ = msg.Reply(bot, text, nil)
 			return ext.EndGroups
 		}
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
