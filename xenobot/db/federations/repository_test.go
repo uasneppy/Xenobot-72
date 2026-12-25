@@ -81,7 +81,7 @@ func TestFederationLifecycle(t *testing.T) {
 	if err != nil || !created || ban.Reason != "spam" {
 		t.Fatalf("Fban: created=%v err=%v ban=%+v", created, err, ban)
 	}
-	found, source := FindBanInFedTree(fed.FedID, other+5)
+	found, source, _ := FindBanInFedTree(fed.FedID, other+5)
 	if found == nil || source != fed.FedID {
 		t.Fatalf("FindBanInFedTree = %+v %s", found, source)
 	}
@@ -133,14 +133,14 @@ func TestFederationSubscriptions(t *testing.T) {
 	if _, _, err := Fban(b.FedID, 4242, ownerB, "from B"); err != nil {
 		t.Fatalf("Fban B: %v", err)
 	}
-	found, source := FindBanInFedTree(a.FedID, 4242)
+	found, source, _ := FindBanInFedTree(a.FedID, 4242)
 	if found == nil || source != b.FedID {
 		t.Fatalf("expected subscribed ban from B, got %+v %s", found, source)
 	}
 	if err := UnsubscribeFed(a.FedID, b.FedID); err != nil {
 		t.Fatalf("UnsubscribeFed: %v", err)
 	}
-	found, _ = FindBanInFedTree(a.FedID, 4242)
+	found, _, _ = FindBanInFedTree(a.FedID, 4242)
 	if found != nil {
 		t.Fatal("ban still visible after unsubscribe")
 	}
@@ -502,7 +502,7 @@ func TestGetChatFedAndBanNegativeCache(t *testing.T) {
 	if GetFedBan(fed.FedID, missingUser) != nil {
 		t.Fatal("negative-cached ban should stay nil")
 	}
-	if found, _ := FindBanInFedTree(fed.FedID, missingUser); found != nil {
+	if found, _, _ := FindBanInFedTree(fed.FedID, missingUser); found != nil {
 		t.Fatal("FindBanInFedTree should miss after negative cache")
 	}
 }
@@ -548,7 +548,7 @@ func TestDeleteFederationInvalidatesBanAndSubscriberCaches(t *testing.T) {
 	if GetFedBan(a.FedID, bannedUser) != nil {
 		t.Fatal("cached ban survived DeleteFederation")
 	}
-	if found, _ := FindBanInFedTree(b.FedID, bannedUser); found != nil {
+	if found, _, _ := FindBanInFedTree(b.FedID, bannedUser); found != nil {
 		t.Fatal("subscriber still sees deleted federation ban")
 	}
 	if got := ListSubscribedFedIDs(b.FedID); len(got) != 0 {

@@ -938,7 +938,12 @@ func applyActiveFban(b *gotgbot.Bot, fedID string, userID int64, took func(int64
 // that one is lifted too.
 func applyActiveUnfban(b *gotgbot.Bot, fedID string, userID int64, took func(int64)) (failed, total int) {
 	defer error_handling.RecoverFromPanic("applyActiveUnfban", "Federations")
-	if ban, _ := federations.FindBanInFedTree(fedID, userID); ban != nil {
+	ban, _, err := federations.FindBanInFedTree(fedID, userID)
+	if err != nil {
+		log.Warnf("[Federations] active unfban: the bans of a federation tree could not be read for user %d, nothing is unbanned: %v", userID, err)
+		return 0, 0
+	}
+	if ban != nil {
 		return 0, 0
 	}
 	chatIDs, err := federations.ListFedChatIDs(fedID)
@@ -1508,13 +1513,32 @@ func (moduleStruct) fedCallback(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 }
 
+// fedReadWarnGate limits the warning of an unreadable fed-ban lookup to one per chat per hour.
+var fedReadWarnGate = &memberDeleteWarnGate{label: "federation ban read"}
+
+// warnFedReadFailed says, with IDs only, that the passive check could not read the bans, so it
+// did nothing: a member is never banned on a guess.
+func warnFedReadFailed(chatID, userID int64) {
+	if fedReadWarnGate.allow(chatID, time.Now()) {
+		log.Warnf("[Federations] passive fban: the bans could not be read in chat %d for user %d, nothing done", chatID, userID)
+	}
+}
+
 func (moduleStruct) enforceFedBan(b *gotgbot.Bot, ctx *ext.Context) error {
 	chat := ctx.EffectiveChat
 	msg := ctx.EffectiveMessage
 	if chat == nil || chat_status.RequirePrivate(b, ctx, chat) || msg == nil {
 		return ext.ContinueGroups
 	}
-	membership := federations.GetChatFedContext(tracing.UpdateContext(ctx), chat.Id)
+	membership, err := federations.LoadChatFed(tracing.UpdateContext(ctx), chat.Id)
+	if err != nil {
+		var userID int64
+		if ctx.EffectiveSender != nil {
+			userID = ctx.EffectiveSender.Id()
+		}
+		warnFedReadFailed(chat.Id, userID)
+		return ext.ContinueGroups
+	}
 	if membership == nil {
 		return ext.ContinueGroups
 	}
@@ -1523,7 +1547,10 @@ func (moduleStruct) enforceFedBan(b *gotgbot.Bot, ctx *ext.Context) error {
 		if !chat_status.IsValidUserId(userID) || userID == b.Id {
 			return
 		}
-		ban, sourceFed := federations.FindBanInFedTree(membership.FedID, userID)
+		ban, sourceFed, err := federations.FindBanInFedTree(membership.FedID, userID)
+		if err != nil {
+			warnFedReadFailed(chat.Id, userID)
+		}
 		if ban == nil {
 			return
 		}

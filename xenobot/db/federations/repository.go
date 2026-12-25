@@ -239,6 +239,16 @@ func GetChatFed(chatID int64) *models.FederationChat {
 }
 
 func GetChatFedContext(ctx context.Context, chatID int64) *models.FederationChat {
+	row, err := LoadChatFed(ctx, chatID)
+	if err != nil {
+		log.Errorf("[Federations] GetChatFed: %v", err)
+		return nil
+	}
+	return row
+}
+
+// LoadChatFed is the chat's federation membership, nil for none, with a failed read reported.
+func LoadChatFed(ctx context.Context, chatID int64) (*models.FederationChat, error) {
 	result, err := cache.GetFromCacheOrLoad(ctx, cache.CacheKey(cachePrefixFedChat, chatID), cache.CacheTTLFederation, func(ctx context.Context) (models.FederationChat, error) {
 		var row models.FederationChat
 		err := db.GetRecordContext(ctx, &row, models.FederationChat{ChatID: chatID})
@@ -251,13 +261,12 @@ func GetChatFedContext(ctx context.Context, chatID int64) *models.FederationChat
 		return row, nil
 	})
 	if err != nil {
-		log.Errorf("[Federations] GetChatFed: %v", err)
-		return nil
+		return nil, err
 	}
 	if result.ChatID == 0 {
-		return nil
+		return nil, nil
 	}
-	return &result
+	return &result, nil
 }
 
 func JoinFed(chatID int64, chatName, fedID string) error {
@@ -383,7 +392,16 @@ func IsFedAdmin(fedID string, userID int64) bool {
 }
 
 func listCachedColumn[Row any, ID any](cacheKey, op string, filter Row, pick func(Row) ID) []ID {
-	result, err := cache.GetFromCacheOrLoad(context.Background(), cacheKey, cache.CacheTTLFederation, func(ctx context.Context) ([]ID, error) {
+	result, err := loadCachedColumn(cacheKey, filter, pick)
+	if err != nil {
+		log.Errorf("[Federations] %s: %v", op, err)
+		return nil
+	}
+	return result
+}
+
+func loadCachedColumn[Row any, ID any](cacheKey string, filter Row, pick func(Row) ID) ([]ID, error) {
+	return cache.GetFromCacheOrLoad(context.Background(), cacheKey, cache.CacheTTLFederation, func(ctx context.Context) ([]ID, error) {
 		var rows []Row
 		if err := db.GetRecordsContext(ctx, &rows, filter); err != nil {
 			return nil, err
@@ -394,11 +412,6 @@ func listCachedColumn[Row any, ID any](cacheKey, op string, filter Row, pick fun
 		}
 		return ids, nil
 	})
-	if err != nil {
-		log.Errorf("[Federations] %s: %v", op, err)
-		return nil
-	}
-	return result
 }
 
 func ListFedAdmins(fedID string) []int64 {
@@ -560,6 +573,16 @@ func GetFedBan(fedID string, userID int64) *models.FederationBan {
 }
 
 func GetFedBanContext(ctx context.Context, fedID string, userID int64) *models.FederationBan {
+	ban, err := loadFedBan(ctx, fedID, userID)
+	if err != nil {
+		log.Errorf("[Federations] GetFedBan: %v", err)
+		return nil
+	}
+	return ban
+}
+
+// loadFedBan is GetFedBanContext that tells a failed read apart from "not banned".
+func loadFedBan(ctx context.Context, fedID string, userID int64) (*models.FederationBan, error) {
 	result, err := cache.GetFromCacheOrLoad(ctx,
 		cache.CacheKey(cachePrefixFedBan, fedID, userID),
 		cache.CacheTTLFederation,
@@ -576,25 +599,40 @@ func GetFedBanContext(ctx context.Context, fedID string, userID int64) *models.F
 		},
 	)
 	if err != nil {
-		log.Errorf("[Federations] GetFedBan: %v", err)
-		return nil
+		return nil, err
 	}
 	if result.UserID == missingBanUserID {
-		return nil
+		return nil, nil
 	}
-	return &result
+	return &result, nil
 }
 
-func FindBanInFedTree(fedID string, userID int64) (*models.FederationBan, string) {
-	if ban := GetFedBan(fedID, userID); ban != nil {
-		return ban, fedID
+// FindBanInFedTree returns the ban of the user in fedID or in a federation it subscribes to,
+// with the federation that owns it. An error means a part of the tree could not be read, which
+// is not "not banned"; a ban found before the failure is returned without one.
+func FindBanInFedTree(fedID string, userID int64) (*models.FederationBan, string, error) {
+	ctx := context.Background()
+	ban, err := loadFedBan(ctx, fedID, userID)
+	if ban != nil {
+		return ban, fedID, nil
 	}
-	for _, subID := range ListSubscribedFedIDs(fedID) {
-		if ban := GetFedBan(subID, userID); ban != nil {
-			return ban, subID
+	if err != nil {
+		return nil, "", err
+	}
+	subs, err := loadSubscribedFedIDs(fedID)
+	if err != nil {
+		return nil, "", err
+	}
+	for _, subID := range subs {
+		ban, subErr := loadFedBan(ctx, subID, userID)
+		if ban != nil {
+			return ban, subID, nil
+		}
+		if subErr != nil {
+			err = subErr
 		}
 	}
-	return nil, ""
+	return nil, "", err
 }
 
 func ListFedBans(fedID string) ([]models.FederationBan, error) {
@@ -658,9 +696,17 @@ func UnsubscribeFed(subscriberFedID, targetFedID string) error {
 }
 
 func ListSubscribedFedIDs(subscriberFedID string) []string {
-	return listCachedColumn(
+	ids, err := loadSubscribedFedIDs(subscriberFedID)
+	if err != nil {
+		log.Errorf("[Federations] ListSubscribedFedIDs: %v", err)
+		return nil
+	}
+	return ids
+}
+
+func loadSubscribedFedIDs(subscriberFedID string) ([]string, error) {
+	return loadCachedColumn(
 		cache.CacheKey(cachePrefixFedSubs, subscriberFedID),
-		"ListSubscribedFedIDs",
 		models.FederationSub{FedID: subscriberFedID},
 		func(row models.FederationSub) string { return row.SubscribedFedID },
 	)

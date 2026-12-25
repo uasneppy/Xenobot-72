@@ -5203,7 +5203,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     only by the HTTP client (30 s). Seams for tests: `escalationLadderLookup`, `escalationCount`.
   - Accepted limits: a count is kept when the punishment Telegram then refuses; a forward blocklist step overrides the Staff Group
     list's action in that linked group, as that group's own setting.
-- Fed-ban lookups cache per `(fed, user)` with a negative sentinel; every ban/unban write must invalidate it.
+- Fed-ban lookups cache per `(fed, user)` with a negative sentinel; every ban/unban write must invalidate it. A
+  failed read is not "not banned" (`FindBanInFedTree` returns the error): `/unfban` unbans nobody, and the passive check
+  does nothing and logs one Warn per chat per hour.
 - A join arrives as both `ChatMemberUpdated` and a service message; dedupe through `claimRecentJoinProcessing`
   (the lockdown guard, which runs first, dedupes by its joiner row instead and never gates a ban on Redis).
 - Greet once (`welcome_once`, `greeted_members`): the only place that claims is `SendWelcomeMessage`, which the
