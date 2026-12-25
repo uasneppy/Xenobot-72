@@ -660,6 +660,9 @@ func (m moduleStruct) lockdownOnKicked(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 	if own {
 		// This update ends here, before the leave hook that forgets a member.
+		if logKeepsMembers(context.Background(), chat.Id) {
+			chatMarkForgotten(context.Background(), chat.Id, banned.User.Id, update.Date)
+		}
 		if _, err := logForgetMember(context.Background(), chat.Id, banned.User.Id); err != nil {
 			log.Warnf("[Lockdown] the log's records of user %d in chat %d were not deleted", banned.User.Id, chat.Id)
 		}

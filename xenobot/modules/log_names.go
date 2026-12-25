@@ -140,6 +140,13 @@ func logKeepsOf(ctx context.Context, chatID int64) (names, texts bool) {
 		logchannels.CategoryEnabled(row, logchannels.CategoryMessages)
 }
 
+// logKeepsMembers reports whether the log keeps anything of the group's members, so that a member who
+// goes needs a forget marker: without one a message handled late stores them again.
+func logKeepsMembers(ctx context.Context, chatID int64) bool {
+	names, texts := logKeepsOf(ctx, chatID)
+	return names || texts
+}
+
 // logForgetMember deletes what the log remembers of a member of a group, for /forgetme and a leave.
 // It reports how many records went.
 func logForgetMember(ctx context.Context, chatID, userID int64) (int64, error) {

@@ -325,7 +325,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   last write, so a text stays at least 24 and at most 48 h after it was sent.
   `logForgetMember` deletes both from `/forgetme`, `chatForgetMemberAt` and `lockdownOnKicked` (not on `/aiforget`);
   `/forgetme` also deletes the member's join post, a leave keeps it. Both scripts read the forget marker and store nothing
-  sent at or before it. Turning either category off, `/unsetlog` and a backup import or reset of the log channel call
+  sent at or before it; while either category is on a seen leave and the lockdown's ban write it first (`logKeepsMembers`). Turning either category off, `/unsetlog` and a backup import or reset of the log channel call
   `logchannels.TurnedOff`, and `logDropUnkept` unlinks the group's keys of what is no longer taken, in the background
   (`SCAN`, 30 s). An old text is shown only if `chatIsForgotten` says the member was not forgotten. A change is
   decided by one Lua script, so replicas post it once. `logKeepsTexts` says whether a post may quote message text.

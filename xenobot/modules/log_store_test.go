@@ -172,9 +172,35 @@ func TestLogNothingStoredAfterForget(t *testing.T) {
 	m.wantStored(m.chat.Id, 1, 1)
 }
 
+// A group whose log alone keeps something marks a leave too, so a message sent before it and handled
+// late stores no name again.
+func TestLogNothingStoredAfterLeave(t *testing.T) {
+	m := newMemberLog(t)
+	m.categories(true, false)
+	m.now = time.Now()
+	u := logTestUser("Departed")
+	memberReqCleanup(t, []int64{m.chat.Id}, []int64{u.Id})
+	m.say(u, nil)
+	m.wantStored(m.chat.Id, 1, 0)
+
+	sent := time.Now().Unix() - 30
+	chatForgetMember(context.Background(), m.chat.Id, u.Id)
+	m.wantStored(m.chat.Id, 0, 0)
+	m.say(u, func(msg *gotgbot.Message) { msg.MessageId, msg.Date = 901, sent })
+	m.wantStored(m.chat.Id, 0, 0)
+
+	// Nothing keeps anything of a group with no log channel, so there is nothing to mark.
+	other := uniqueModuleChatID()
+	chatForgetMember(context.Background(), other, u.Id)
+	if m.mr.Exists(chatForgetKey(other, u.Id)) {
+		t.Fatal("a marker was written")
+	}
+}
+
 func TestLogLockdownBanForgetsMember(t *testing.T) {
 	m := newMemberLog(t)
 	m.categories(true, true)
+	m.now = time.Now()
 	u := logTestUser("Raider")
 	memberReqCleanup(t, []int64{m.chat.Id}, []int64{u.Id})
 	lockdownCleanup(t, m.chat.Id)
@@ -196,5 +222,9 @@ func TestLogLockdownBanForgetsMember(t *testing.T) {
 	if err := lockdownModule.lockdownOnKicked(m.bot, c); err != ext.EndGroups {
 		t.Fatalf("lockdownOnKicked = %v", err)
 	}
+	m.wantStored(m.chat.Id, 0, 0)
+
+	// A message sent before the ban and handled after it is not kept either.
+	m.say(u, func(msg *gotgbot.Message) { msg.MessageId, msg.Date = 901, time.Now().Unix()-30 })
 	m.wantStored(m.chat.Id, 0, 0)
 }
