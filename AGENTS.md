@@ -4854,6 +4854,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   them; no loop or drain of its own. `onMigrateMessage` moves every group's records to the new chat ID, in both directions, without
   their message IDs, because the new chat numbers messages anew: **Spam** on such a doubt only marks (`TestAISpamDoubtOfAMovedGroup`).
   `/forgetme` leaves records alone and its three answers and `chat_help_msg` line say the moderation history is kept.
+  The same sweep empties `users.username` and `users.name` of accounts not seen or written for 365 days
+  (`user.BlankStaleNames`, never the owner, the bot or the team), so an empty name must read as unknown, not as an error.
 - `recordModeration` (`moderation_record.go`) is called only after Telegram confirmed an action; it stores the row (2 s bound) and,
   unless `SkipLog`, posts to the log channel (`moderation_log.go`): rule and AI actions under `automated`, the rest under `admin`.
   An admin-category post names the acting admin ("an admin" for an anonymous one, never the account; nobody for staff). All the

@@ -650,6 +650,8 @@ Stores messages sent by users before completing captcha verification.
 
 Main table storing user information.
 
+`username` and `name` of an account not seen or written for 365 days are emptied by the hourly upkeep; the row stays. The owner's and the team's are kept.
+
 #### Columns
 
 | Column | Type | Nullable | Default | Constraints |

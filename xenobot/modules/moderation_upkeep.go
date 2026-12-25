@@ -7,21 +7,25 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modevidence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/newcomers"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reportcards"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/spammarks"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
 )
 
 // Upkeep of the moderation records (Phase 51) and of what goes with them (Phase 53): records are kept
 // for a year, evidence until it expires, spam marks and reports for 90 days, and all of them
-// follow a group to its new ID.
+// follow a group to its new ID. The names of accounts not seen for a year are emptied here too.
 
 const (
 	// modRecordRetention is how long a record is kept.
 	modRecordRetention = 365 * 24 * time.Hour
+	// userNameRetention is how long the names of an account that is not seen are kept.
+	userNameRetention = 365 * 24 * time.Hour
 	// reportRetention is how long a report is kept: from its creation while open, else from its closing.
 	reportRetention = 90 * 24 * time.Hour
 )
@@ -54,6 +58,9 @@ func sweepModRecords(ctx context.Context, b *gotgbot.Bot) {
 		{"reports", now.Add(-reportRetention), reportDeleteOld},
 		{"newcomer rows", now.Add(-newcomers.Retention), newcomers.DeleteOlderThan},
 		{"AI usage", now.Add(-aiUsageRetention), aiusage.DeleteOlderThan},
+		{"user names", now.Add(-userNameRetention), func(ctx context.Context, cutoff time.Time, limit int) (int64, error) {
+			return user.BlankStaleNames(ctx, cutoff, limit, config.AppConfig.OwnerId, b.Id)
+		}},
 	} {
 		for range modRecordSweepBatches {
 			if ctx.Err() != nil {

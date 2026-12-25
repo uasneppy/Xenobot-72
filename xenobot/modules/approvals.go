@@ -263,12 +263,12 @@ func (m moduleStruct) checkApprovalStatus(b *gotgbot.Bot, ctx *ext.Context) erro
 	}
 
 	_, approverName, approverFound := extraction.GetUserInfo(foundUser.ApprovedBy)
-	if !approverFound {
+	if !approverFound || approverName == "" {
 		approverName = strconv.FormatInt(foundUser.ApprovedBy, 10)
 	}
 
 	_, targetName, targetFound := extraction.GetUserInfo(foundUser.UserID)
-	if !targetFound {
+	if !targetFound || targetName == "" {
 		targetName = strconv.FormatInt(foundUser.UserID, 10)
 	}
 
@@ -329,7 +329,7 @@ func (m moduleStruct) listApprovedUsers(b *gotgbot.Bot, ctx *ext.Context) error 
 		sb.WriteString(strings.TrimRight(listHeader, "\n") + "\n")
 		for _, a := range approvedUsers {
 			_, name, found := extraction.GetUserInfo(a.UserID)
-			if !found {
+			if !found || name == "" {
 				name = strconv.FormatInt(a.UserID, 10)
 			}
 			item := fmt.Sprintf(listItem, html.EscapeString(name))
@@ -365,7 +365,7 @@ func (m moduleStruct) listApprovedUsers(b *gotgbot.Bot, ctx *ext.Context) error 
 	fmt.Fprintf(&fileSb, "%s\n\n", time.Now().Format(time.RFC3339))
 	for i, a := range approvedUsers {
 		_, name, found := extraction.GetUserInfo(a.UserID)
-		if !found {
+		if !found || name == "" {
 			name = strconv.FormatInt(a.UserID, 10)
 		}
 		item := fmt.Sprintf(fileItem, i+1, name)
