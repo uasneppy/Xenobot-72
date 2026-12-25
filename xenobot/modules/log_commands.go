@@ -44,7 +44,7 @@ func commandLogs(chat *gotgbot.Chat) bool {
 
 // pressActorOf is who pressed a button in chat, looked up only when a post is made.
 func pressActorOf(b *gotgbot.Bot, chat *gotgbot.Chat, user gotgbot.User) func() logActor {
-	return func() logActor { return logPressActor(b, chat, user) }
+	return func() logActor { return logPresserLater(b, chat, user) }
 }
 
 // actorOfCommand is commandActor for a helper that asks only when it posts.
@@ -57,7 +57,7 @@ func pressAudit(b *gotgbot.Bot, chat *gotgbot.Chat, user gotgbot.User, key strin
 	if !commandLogs(chat) {
 		return nil
 	}
-	return settingsAuditBegin(b, chat, logPressActor(b, chat, user), key)
+	return settingsAuditBegin(b, chat, logPresserLater(b, chat, user), key)
 }
 
 // commandSetting reads a value no page shows, before its write. The returned func, deferred, reads it

@@ -78,6 +78,8 @@ type logActor struct {
 	// Unchecked is an account from an update that names an anonymous admin like anybody else: a
 	// command in the bot's private chat, or a button. The post passes it through logView.checked.
 	Unchecked bool
+	// ask finds a button's presser where the post is built; until then the actor names nobody.
+	ask func() logActor
 }
 
 // logShownIn is the logView.shown of a post about chatID.

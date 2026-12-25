@@ -51,6 +51,9 @@ type logView struct {
 }
 
 func (v logView) checked(a logActor) logActor {
+	if a.ask != nil {
+		return a.ask()
+	}
 	if a.Unchecked && v.shown != nil {
 		return v.shown(a)
 	}

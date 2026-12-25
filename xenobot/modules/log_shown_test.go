@@ -3,9 +3,13 @@
 package modules
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
@@ -63,4 +67,70 @@ func TestLogNamesNoAnonymousAdminInPrivate(t *testing.T) {
 			t.Errorf("post does not name the admin:\n%s", post)
 		}
 	})
+}
+
+// holdMember keeps getChatMember of one user waiting.
+type holdMember struct {
+	gotgbot.BotClient
+	user    int64
+	release chan struct{}
+	// answered gets every callback answer; callsFor would wait for the held post.
+	answered chan struct{}
+}
+
+func (h holdMember) RequestWithContext(
+	ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts,
+) (json.RawMessage, error) {
+	if method == "getChatMember" && fmt.Sprint(params["user_id"]) == strconv.FormatInt(h.user, 10) {
+		<-h.release
+	}
+	if method == "answerCallbackQuery" {
+		h.answered <- struct{}{}
+	}
+	return h.BotClient.RequestWithContext(ctx, token, method, params, opts)
+}
+
+// The live read that names a presser is made with the post: the button does not wait for it.
+func TestLogReadsThePresserAfterTheAnswer(t *testing.T) {
+	e := newCommandEnv(t)
+	e.say("/filter hi one")()
+	e.say("/save n1 one")()
+	for _, c := range []struct {
+		name, card string
+		press      func()
+	}{
+		{"filter overwrite", "/filter hi two", e.tap("filters_overwrite")},
+		{"note overwrite", "/save n1 two", e.tap("notes.overwrite")},
+		{"language", "", func() {
+			e.pressRaw(e.chat, e.owner, e.msgID, encodeCallbackData("change_language", map[string]string{"l": "uk"}))
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e.t = t
+			if c.card != "" {
+				e.say(c.card)()
+			}
+			cache.LoadAdminCache(e.bot, e.chat.Id)
+			before := len(e.posts())
+			client, release := e.bot.BotClient, make(chan struct{})
+			answered := make(chan struct{}, 8)
+			e.bot.BotClient = holdMember{BotClient: client, user: e.owner.Id, release: release, answered: answered}
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				c.press()
+			}()
+			select {
+			case <-answered:
+			case <-time.After(5 * time.Second):
+				t.Error("the answer waited for the member read")
+			}
+			close(release)
+			<-done
+			e.bot.BotClient = client
+			if posts := e.posts()[before:]; len(posts) != 1 || !strings.Contains(posts[0], "tg://user?id="+strconv.FormatInt(e.owner.Id, 10)) {
+				t.Errorf("posts = %q", posts)
+			}
+		})
+	}
 }
