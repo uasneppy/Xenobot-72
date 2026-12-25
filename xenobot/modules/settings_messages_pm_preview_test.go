@@ -106,7 +106,7 @@ func TestSettingsMessagesPMPreview(t *testing.T) {
 	queuedBefore := queued()
 	settingsMsgSeedPM(t, env.chat.Id, eventmsg.EventBan, "{first} / {admin} / {reason}", true)
 	stored, _ := settingsMsgStoredPM(t, env.chat.Id, eventmsg.EventBan)
-	filled := html.EscapeString(admin.FirstName) + " / " + html.EscapeString(formatting.GetFullName(admin.FirstName, admin.LastName)) + " / " +
+	filled := eventPMFrom("Test Chat") + html.EscapeString(admin.FirstName) + " / " + html.EscapeString(formatting.GetFullName(admin.FirstName, admin.LastName)) + " / " +
 		staffMarker("settings_msg_sample_reason")
 
 	t.Run("full preview of a custom copy", func(t *testing.T) {
@@ -146,7 +146,7 @@ func TestSettingsMessagesPMPreview(t *testing.T) {
 		earliest := formatChatTime(time.Now().Add(settingsMsgSampleSpan), chatClockOf(env.chat.Id), layout)
 		_, params := settingsMsgPMPreviewContent(t, env, admin, "tb", "")
 		latest := formatChatTime(time.Now().Add(settingsMsgSampleSpan), chatClockOf(env.chat.Id), layout)
-		if got := fmt.Sprint(params["text"]); got != "2 hours until "+earliest && got != "2 hours until "+latest {
+		if got := fmt.Sprint(params["text"]); got != eventPMFrom("Test Chat")+"2 hours until "+earliest && got != eventPMFrom("Test Chat")+"2 hours until "+latest {
 			t.Errorf("Full preview of the timed ban's copy = %q, want 2 hours until %q", got, earliest)
 		}
 	})

@@ -258,7 +258,7 @@ func TestDeletionPacerIsIndependent(t *testing.T) {
 	others := []struct {
 		name  string
 		key   string
-		paced func(context.Context, func(context.Context) error) error
+		paced func(context.Context, int64, func(context.Context) error) error
 	}{
 		{"member requirements", "xenobot:memberreq:pace:block", memberReqPaced},
 		{"lockdown", "xenobot:lockdown:pace:block", lockdownPaced},
@@ -271,11 +271,11 @@ func TestDeletionPacerIsIndependent(t *testing.T) {
 		env.redis.SetTTL(key, 30*time.Second)
 		t.Cleanup(func() { env.redis.Del(key) })
 	}
-	quick := func(what string, paced func(context.Context, func(context.Context) error) error) {
+	quick := func(what string, paced func(context.Context, int64, func(context.Context) error) error) {
 		t.Helper()
 		started := time.Now()
 		var ran bool
-		err := paced(ctx, func(context.Context) error {
+		err := paced(ctx, 0, func(context.Context) error {
 			ran = true
 			return nil
 		})

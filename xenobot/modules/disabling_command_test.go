@@ -52,6 +52,28 @@ func TestDisableEnableTogglesKnownCommandsAndReportsUnknown(t *testing.T) {
 	}
 }
 
+// Fifty unknown names, one of them long, get one answer.
+func TestDisableManyUnknownAnswersOnce(t *testing.T) {
+	withDisableCommands(t, "rules")
+	client := newModuleBotClient()
+	bot := newModuleTestBot(client)
+	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Disable Chat"}
+	text := "/disable " + strings.Repeat("x", 3000)
+	for i := range 50 {
+		text += fmt.Sprintf(" nope%d", i%25)
+	}
+	if err := disablingModule.disable(bot, newModuleMessageContext(bot, chat, gotgbot.User{Id: 777000, FirstName: "Telegram"}, text)); err != ext.EndGroups {
+		t.Fatalf("disable() error = %v, want EndGroups", err)
+	}
+	calls := client.callsFor("sendMessage")
+	if len(calls) != 1 {
+		t.Fatalf("sendMessage calls = %d, want 1", len(calls))
+	}
+	if sent := fmt.Sprint(calls[0].Params["text"]); len(sent) > 1000 || !strings.Contains(sent, "nope18") || strings.Contains(sent, "nope19") || !strings.Contains(sent, "…") {
+		t.Errorf("answer = %q, want the first 20 names, cut", sent)
+	}
+}
+
 func TestDisableWithoutArgumentsRepliesWithoutChangingState(t *testing.T) {
 	withDisableCommands(t, "rules")
 	client := newModuleBotClient()

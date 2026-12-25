@@ -482,6 +482,16 @@ func TestReleaseStaleClaims(t *testing.T) {
 		}
 	})
 
+	t.Run("the rows of an excepted chat are left pending", func(t *testing.T) {
+		held, free := deletionChat(t), deletionChat(t)
+		seedDue(t, held, 1, 2, now.Add(-2*time.Hour))
+		seedDue(t, free, 1, 1, now.Add(-time.Hour))
+		rows, err := ClaimDue(ctx, now, 2, NewClaimToken(), held, held+1)
+		if err != nil || len(rows) != 1 || rows[0].ChatID != free {
+			t.Fatalf("claim = %+v, %v, want the other chat's row only", rows, err)
+		}
+	})
+
 	t.Run("a counted release moves delete_at forward, an uncounted one leaves it", func(t *testing.T) {
 		chatID := deletionChat(t)
 		due := now.Add(-time.Hour)

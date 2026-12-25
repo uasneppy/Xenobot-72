@@ -34,8 +34,8 @@ Restriction locks affect broad categories of messages. These are powerful locks 
 |-----------|-------------|
 | `all` | Blocks all messages from non-admins |
 | `comments` | Blocks messages from people who are not in the group (discussion comments); one whose membership Telegram does not confirm or deny stays |
-| `media` | Blocks all media files (audio, document, video, photo, video note, voice) |
-| `messages` | Blocks all text, rich messages, checklists, media, contacts, locations, games, stickers, and GIFs |
+| `media` | Blocks all media files (audio, document, video, photo, video note, voice, paid media) and shared stories |
+| `messages` | Blocks everything a member can post: text, rich messages, checklists, polls, media, stories, contacts, locations, games, dice, stickers, and GIFs |
 | `other` | Blocks games, stickers, and GIFs |
 | `previews` | Blocks messages with URL previews |
 
@@ -50,12 +50,12 @@ Permission locks target specific types of content or actions. Use these for fine
 | `bots` | Prevents non-admins from adding bots to the group |
 | `contact` | Blocks contact card messages |
 | `document` | Blocks document files (excludes GIFs/animations) |
-| `forward` | Blocks forwarded messages |
+| `forward` | Blocks forwarded messages and shared stories |
 | `game` | Blocks game messages |
 | `gif` | Blocks GIF/animation messages |
 | `location` | Blocks location/venue messages |
 | `photo` | Blocks photo messages |
-| `rtl` | Blocks messages containing right-to-left (Arabic) text |
+| `rtl` | Blocks messages with right-to-left text (Arabic, Hebrew and others), also in a caption, a poll or a checklist |
 | `sticker` | Blocks sticker messages |
 | `url` | Blocks messages with a link, also one behind a button, in a rich message or in a checklist |
 | `video` | Blocks video messages |
@@ -79,10 +79,10 @@ These locks control specific types of media content:
 
 These locks control how content behaves:
 
-- **`forward`**: Blocks forwarded messages
+- **`forward`**: Blocks forwarded messages and shared stories
 - **`url`**: Blocks messages with a link, also one behind a button, in a rich message or in a checklist
 - **`previews`**: Blocks messages with URL previews
-- **`rtl`**: Blocks messages containing right-to-left (Arabic) text
+- **`rtl`**: Blocks messages with right-to-left text (Arabic, Hebrew and others), also in a caption, a poll or a checklist
 - **`anonchannel`**: Blocks messages from anonymous channels
 - **`comments`**: Blocks messages from people who are not in the group (discussion comments); one whose membership Telegram does not confirm or deny stays
 

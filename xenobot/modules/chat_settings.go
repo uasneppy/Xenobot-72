@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -37,6 +38,33 @@ func chatProviderConfigured(provider string) bool {
 		return cfg.FeatherlessAPIKey != "" && cfg.ChatFeatherlessModel != ""
 	}
 	return false
+}
+
+// chatGroupAllowed reports whether the server lets conversations run in the chat (CHAT_ALLOWED_GROUPS).
+func chatGroupAllowed(chatID int64) bool {
+	cfg := config.AppConfig
+	return cfg == nil || cfg.ChatAllowedGroups == nil || slices.Contains(cfg.ChatAllowedGroups, chatID)
+}
+
+// chatConvGet and chatConvGetFresh read a chat's conversation setting for everything that runs on it. In a
+// group the server does not allow, every switch reads off, whatever its owner stored. The settings pages
+// read the stored row itself.
+func chatConvGet(ctx context.Context, chatID int64) (chatconv.Settings, error) {
+	settings, err := chatconv.Get(ctx, chatID)
+	return chatOffUnlessAllowed(chatID, settings), err
+}
+
+func chatConvGetFresh(ctx context.Context, chatID int64) (chatconv.Settings, error) {
+	settings, err := chatconv.GetFresh(ctx, chatID)
+	return chatOffUnlessAllowed(chatID, settings), err
+}
+
+func chatOffUnlessAllowed(chatID int64, settings chatconv.Settings) chatconv.Settings {
+	if !chatGroupAllowed(chatID) {
+		settings.Enabled, settings.LogEnabled, settings.MemoriesEnabled = false, false, false
+		settings.RecallEnabled, settings.CaptionsEnabled = false, false
+	}
+	return settings
 }
 
 // chatAnyProviderConfigured reports whether this server can run conversations at all.

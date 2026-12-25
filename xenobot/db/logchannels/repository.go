@@ -111,6 +111,9 @@ func loadRow(ctx context.Context, chatID int64) (models.LogChannel, error) {
 	})
 }
 
+// Set links the chat to a log channel. A chat that had another channel keeps its categories except
+// messages, which is off by default because it posts members' texts: the new channel has other
+// readers, so it is switched on again there or not at all.
 func Set(chatID int64, chatName string, logChannelID int64) error {
 	if err := chats.EnsureChatInDb(chatID, chatName); err != nil {
 		return err
@@ -130,8 +133,12 @@ func Set(chatID int64, chatName string, logChannelID int64) error {
 	}
 	err := db.DB.Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "chat_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{
+		DoUpdates: append(clause.AssignmentColumns([]string{
 			"log_channel_id", "updated_at",
+		}), clause.Assignment{
+			Column: clause.Column{Name: "cat_messages"},
+			Value: gorm.Expr(
+				"CASE WHEN log_channels.log_channel_id = excluded.log_channel_id THEN log_channels.cat_messages ELSE ? END", false),
 		}),
 	}).Create(&row).Error
 	if err != nil {
@@ -139,6 +146,7 @@ func Set(chatID int64, chatName string, logChannelID int64) error {
 		return err
 	}
 	invalidate(chatID)
+	TurnedOff(chatID)
 	return nil
 }
 

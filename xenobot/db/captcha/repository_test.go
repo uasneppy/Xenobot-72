@@ -353,12 +353,19 @@ func TestCaptchaAttempt_IncrementAttempts(t *testing.T) {
 		attempt.Answer,
 		attempt.MessageID,
 		attempt.RefreshCount,
+		"next",
 	)
 	if err != nil {
 		t.Fatalf("IncrementCaptchaAttempts() first error = %v", err)
 	}
 	if updated.Attempts != 1 {
 		t.Fatalf("after first increment Attempts = %d, want 1", updated.Attempts)
+	}
+	if updated.Answer != "next" || updated.RefreshCount != attempt.RefreshCount+1 {
+		t.Fatalf("after a wrong answer = %q, refresh %d; want the question replaced", updated.Answer, updated.RefreshCount)
+	}
+	if again, err := IncrementCaptchaAttempts(attempt.ID, userID, chatID, attempt.Answer, attempt.MessageID, attempt.RefreshCount, "other"); !errors.Is(err, ErrNoActiveCaptcha) {
+		t.Fatalf("second press on the old question = (%+v, %v), want ErrNoActiveCaptcha", again, err)
 	}
 
 	updated, err = IncrementCaptchaAttempts(
@@ -368,6 +375,7 @@ func TestCaptchaAttempt_IncrementAttempts(t *testing.T) {
 		updated.Answer,
 		updated.MessageID,
 		updated.RefreshCount,
+		"next",
 	)
 	if err != nil {
 		t.Fatalf("IncrementCaptchaAttempts() second error = %v", err)
@@ -1002,7 +1010,7 @@ func TestIncrementCaptchaAttempts_NoActiveCaptcha(t *testing.T) {
 	userID := base + 1300
 	chatID := base + 1301
 
-	updated, err := IncrementCaptchaAttempts(999999, userID, chatID, "missing", 0, 0)
+	updated, err := IncrementCaptchaAttempts(999999, userID, chatID, "missing", 0, 0, "next")
 	if err == nil {
 		t.Fatal("expected error for missing attempt, got nil")
 	}
@@ -1061,6 +1069,7 @@ func TestIncrementCaptchaAttemptsRejectsRefreshedChallenge(t *testing.T) {
 		attempt.Answer,
 		attempt.MessageID,
 		attempt.RefreshCount,
+		"next",
 	)
 	if !errors.Is(err, ErrNoActiveCaptcha) || updated != nil {
 		t.Fatalf("stale IncrementCaptchaAttempts() = (%+v, %v), want nil, ErrNoActiveCaptcha", updated, err)

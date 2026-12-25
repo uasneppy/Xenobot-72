@@ -525,6 +525,7 @@ func TestUnbanAllConfirmFlow(t *testing.T) {
 	if err := bansModule.unbanAllCallback(bot, newModuleCallbackContext(bot, chat, owner, data)); err != ext.EndGroups {
 		t.Fatalf("unbanAllCallback yes: %v", err)
 	}
+	groupRunJobs.wait()
 	cancel := encodeCallbackData("unbanall", map[string]string{"a": "no"})
 	if err := bansModule.unbanAllCallback(bot, newModuleCallbackContext(bot, chat, owner, cancel)); err != ext.EndGroups {
 		t.Fatalf("unbanAllCallback no: %v", err)

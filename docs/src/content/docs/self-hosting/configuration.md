@@ -42,7 +42,7 @@ I read every variable below in [`xenobot/config/config.go`](https://github.com/u
 | `API_SERVER` | `https://api.telegram.org` | Custom Bot API server URL |
 | `USE_WEBHOOKS` | `false` | `true` for webhook mode, `false` for long polling |
 | `WEBHOOK_DOMAIN` | — | Required with webhooks. Public base URL; the bot registers `<domain>/webhook` |
-| `WEBHOOK_SECRET` | — | Required with webhooks. Secret token Telegram sends in the `X-Telegram-Bot-Api-Secret-Token` header |
+| `WEBHOOK_SECRET` | — | Required with webhooks, at least 16 characters. Secret token Telegram sends in the `X-Telegram-Bot-Api-Secret-Token` header |
 | `DROP_PENDING_UPDATES` | `false` | Throw away the updates that queued up while the bot was offline |
 | `HTTP_PORT` | `8080` | Port for the HTTP server (1 to 65535) |
 | `PORT` | — | Used when `HTTP_PORT` is unset |
@@ -92,6 +92,7 @@ I read every variable below in [`xenobot/config/config.go`](https://github.com/u
 | Variable | Default | Description |
 | --- | --- | --- |
 | `ENABLE_CHAT` | `false` | Global switch for group conversations, and with them the message log, the brief commands and every AI presence feature (chime-ins, AI emoji reactions, memories, rituals, the digest). Even when `true`, a group's live owner must enable it per group from private `/settings` behind a two-tap data notice card |
+| `CHAT_ALLOWED_GROUPS` | every group | Comma-separated chat IDs of the only groups conversations and their AI features may run in. Unset, a stranger's group can use your provider account too, within the hourly limits |
 | `GEMINI_API_KEY` | — | Google Gemini API key, needed only for groups whose owner picks Google for conversations. Registered with the log redactor |
 | `CHAT_ANTHROPIC_MODEL` | `claude-haiku-5-5` | Claude model used for Anthropic group conversations |
 | `CHAT_GEMINI_MODEL` | `gemini-4-hydrogen` | Gemini model used for Google group conversations |

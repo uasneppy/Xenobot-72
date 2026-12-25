@@ -24,6 +24,7 @@ admin_demote_not_admin: |
 admin_demote_is_bot_itself: Saya tidak akan menurunkan diri saya sendiri.
 admin_demote_is_owner: Orang ini membuat obrolan ini, bagaimana saya bisa menurunkannya?
 admin_demote_success_demote: Berhasil menurunkan %s!
+admin_errors_target_outranks: "Permintaan ditolak. Admin ini memiliki hak yang tidak Anda miliki. Hanya pembuat obrolan atau admin dengan hak yang sama yang dapat melakukannya."
 admin_errors_err_cannot_demote: |
   Gagal menurunkan; mungkin saya bukan admin, atau mereka
   mungkin dipromosikan oleh admin lain.
@@ -189,6 +190,7 @@ blacklists_blacklist_already_blacklisted: "Kata-kata ini sudah ada di daftar hit
 blacklists_blacklist_give_bl_word: Berikan saya kata untuk ditambahkan ke daftar hitam!
 blacklists_blacklist_word_too_long: "Kata-kata ini terlalu panjang (maks 100 karakter): %s"
 blacklists_blacklist_word_too_broad: "Kata-kata ini terlalu umum (satu huruf, angka, atau tanda baca saja akan cocok dengan hampir semua pesan): %s"
+blacklists_blacklist_word_limit: "Kata yang tidak ditambahkan: {n}. Satu grup hanya dapat memiliki paling banyak {max} kata dalam daftar hitam. Hapus beberapa dulu."
 blacklists_help_msg: "*Perintah Pengguna:*\n× /blacklists: Lihat kata-kata daftar hitam di obrolan ini.\n\n*Perintah Admin:*\n× /addblacklist `<trigger>`: Menambahkan kata ke daftar hitam di obrolan saat ini.\n× /rmblacklist `<trigger>`: Menghapus kata dari Kata-kata yang Didaftar Hitam di Obrolan saat ini.\n× /blaction `<mute/kick/ban/warn/none>`: Mengatur tindakan yang akan dilakukan oleh bot ketika kata daftar hitam terdeteksi.\n× /blaction tmute 2h, /blaction tban 1d: Bisukan atau blokir sementara karena kata daftar hitam, dari 1m sampai 366d.\n× /blacklistaction: Sama seperti di atas\n\n*Khusus Pemilik:*\n× /remallbl: Menghapus semua kata yang didaftar hitam dari obrolan\n\n*Cara kata dicocokkan:*\n× Sebagai kata utuh, huruf besar atau kecil: `bot` cocok dengan \"beli bot\", bukan \"botol\".\n× Tanda bintang membuka satu sisi: `spam*` juga cocok dengan \"spammer\", dan `*spam*` cocok di mana saja.\n× Frasa ditulis dalam tanda kutip: `/addblacklist \"uang gratis\"`.\n× Kata yang ditambahkan sebelum aturan ini tetap cocok di mana saja dan tampil sebagai `*kata*`. Untuk mengubahnya, hapus lalu tambahkan lagi.\n\n*Yang diperiksa:*\n× Pesan baru dan yang diedit (berumur hingga 47 jam), alamat tautan, polling, dan teks yang dikutip dari chat lain.\n× Kata terlarang dalam album menghapus seluruh album dan hanya menghukum sekali.\n× Jika \"Tangkap kata tersamar\" aktif (halaman \"Daftar hitam\" pada /settings di chat pribadi saya), kata dalam daftar yang ditulis dengan huruf mirip atau karakter tersembunyi juga dihitung.\n\n*Catatan:*\nMode default untuk Daftar Hitam adalah *warn*, yang menghapus pesan dan memperingatkan pengguna."
 blacklists_ls_bl_list_bl: "Kata-kata ini didaftar hitam di obrolan ini:"
 blacklists_ls_bl_no_blacklisted: Tidak ada kata yang didaftar hitam di obrolan ini.
@@ -274,6 +276,7 @@ connections_connect_connection_disabled: |
 connections_connect_tap_btn_connect: |
   Silakan tekan tombol di bawah untuk menghubungkan obrolan ini
   ke PM Anda.
+connections_connect_wait: "Tunggu beberapa detik sebelum terhubung ke obrolan lain."
 connections_connected: Anda saat ini terhubung ke <b>%s</b>!
 connections_connections_btns_admin_conn_cmds: Perintah Admin yang Tersedia
 connections_connections_btns_user_conn_cmds: Perintah Pengguna yang Tersedia
@@ -977,6 +980,7 @@ eventmsg_plain_pm_mreqkick: "Anda telah dikeluarkan dari <b>{group}</b> karena t
 eventmsg_plain_pm_mreqban: "Anda telah di-ban dari <b>{group}</b> karena tidak memenuhi persyaratannya."
 eventmsg_plain_pm_mreqmute: "Anda telah dibisukan di <b>{group}</b> karena tidak memenuhi persyaratannya. Perbaiki yang tercantum, lalu ketuk “Sudah saya perbaiki” di grup."
 eventmsg_pm_reason: "<b>Alasan:</b> {reason}"
+eventmsg_pm_from: "📩 Dari grup <b>{group}</b>:"
 eventmsg_pm_until: "<b>Hingga:</b> {until}"
 eventmsg_pm_tban: "⏳ Anda telah di-ban dari <b>{group}</b> hingga {until}."
 eventmsg_pm_kick: "👢 Anda telah dikeluarkan dari <b>{group}</b>. Anda bisa bergabung lagi."
@@ -1017,6 +1021,8 @@ common_cannot_identify_user: Tidak dapat mengidentifikasi pengguna. Perintah ini
 common_no_user_specified: Saya tidak tahu siapa yang Anda maksud, Anda perlu menentukan pengguna...!
 common_user_not_in_chat: Pengguna ini tidak ada di obrolan ini, bagaimana saya bisa membatasi mereka?
 common_member_check_failed: "Tidak dapat memeriksa status pengguna ini. Tidak ada yang diubah. Coba lagi."
+common_group_run_busy: "Ini sedang berjalan, baru dijalankan di grup ini beberapa menit lalu, atau saya sedang sibuk dengan grup lain. Coba lagi nanti."
+common_group_run_partial: "Saya berhenti sebelum akhir daftar. Dalam {minutes} menit Anda bisa menjalankannya lagi, dan saya akan melanjutkan dari sana."
 common_cannot_target_admin: "Saya tidak dapat melakukan tindakan ini pada admin grup."
 common_cannot_target_self: "Saya tidak dapat melakukan tindakan ini pada diri saya sendiri."
 common_no_reply_to_message: "Anda perlu membalas pesan pengguna untuk melakukan tindakan ini."
@@ -1184,6 +1190,7 @@ purges_use_del_single: Gunakan perintah /del untuk menghapus satu pesan!
 purges_reply_to_purgeto: Balas ke pesan untuk menunjukkan sampai di mana membersihkan.
 purges_limit_exceeded: "Tidak dapat membersihkan lebih dari %d pesan sekaligus! Silakan pilih rentang yang lebih kecil."
 purges_forum_refused: "Saya tidak membersihkan pesan di grup dengan topik forum: pembersihan juga akan menghapus pesan dari topik lain. Untuk menghapus satu pesan, balas pesan itu dengan /del."
+purges_stopped_early: "Saya berhenti lebih awal karena Telegram tidak sanggup mengikuti. Jalankan pembersihan lagi untuk sisanya."
 purges_invalid_button_data: "Data tombol tidak valid."
 purges_invalid_message_id: "ID pesan tidak valid."
 
@@ -1382,6 +1389,7 @@ captcha_math_time_remaining: |
 notes_save_success: "Catatan <b>%s</b> tersimpan!\nDapatkan dengan <code>#%s</code> atau <code>/get %s</code>."
 notes_save_failed: "Gagal menyimpan catatan. Silakan coba lagi nanti."
 notes_keyword_required: "Silakan berikan kata kunci untuk dibalas!"
+notes_limit_reached: "Batas catatan tercapai: satu grup dapat memiliki paling banyak {max} catatan. Hapus satu untuk menyimpan yang baru."
 notes_name_invalid: "Nama catatan harus satu kata dengan maksimal 100 karakter dan tidak boleh diawali dengan #."
 notes_overwrite_confirm: "Catatan sudah ada!\nApakah Anda ingin menimpanya?"
 notes_remove_keyword_required: "Silakan berikan kata kunci untuk dihapus!"
@@ -1506,6 +1514,7 @@ chat_status_anon_prove_admin: "Klik untuk membuktikan admin"
 extraction_chat_not_found: "gagal terhubung ke obrolan: gagal mendapatkan obrolan: tidak dapat getChat: Bad Request: obrolan tidak ditemukan"
 extraction_need_chat_id: "Saya butuh id obrolan untuk terhubung!"
 extraction_user_not_found: "Tidak dapat menemukan pengguna dengan nama ini; apakah Anda yakin saya pernah melihat mereka sebelumnya?"
+extraction_username_unconfirmed: "Saya tidak dapat memastikan bahwa nama pengguna ini masih milik orang yang ada di catatan saya. Balas pesannya atau gunakan ID-nya."
 extraction_get_chat_member_failed: "Gagal mendapatkan pengguna: tidak dapat getChatMember: Bad Request: obrolan tidak ditemukan"
 extraction_invalid_time_amount: "Jumlah waktu yang ditentukan tidak valid."
 extraction_time_limit_exceeded: "Tidak dapat mengatur waktu lebih dari 1 tahun!"
@@ -1876,6 +1885,7 @@ aispam_breaker_notice: "⚠️ Pemeriksaan spam AI dijeda di chat ini selama beb
 aispam_outage_group: "⚠️ Pemeriksaan spam AI dijeda: penyedia AI terus gagal. Pesan baru tidak diperiksa sampai ia menjawab lagi; teks yang ditandai dengan /spam tetap dikenali."
 aispam_outage_log: "⚠️ Pemeriksaan spam AI dijeda: penyedia AI terus gagal. Pesan baru tidak diperiksa sampai ia menjawab lagi; teks yang ditandai dengan /spam tetap dikenali. Saya akan menulis di sini sekali saat pemeriksaan kembali."
 aispam_outage_back: "✅ Pemeriksaan spam AI berfungsi lagi."
+aispam_budget_log: "⚠️ Batas pemeriksaan spam AI per jam telah tercapai, jadi pesan baru tidak diperiksa AI sampai jam berikutnya. Teks yang ditandai dengan /spam tetap dikenali, dan kunci, daftar hitam, serta antiflood bekerja seperti biasa."
 aispam_key_rejected: "⚠️ <b>Penyedia antispam AI menolak kunci saya</b> (HTTP {status})\n\nPemeriksaan spam AI dijeda di semua grup. Periksa <code>TYPESAFE_API_KEY</code> dan akun di penyedia: kunci kedaluwarsa atau tagihan yang belum dibayar terlihat seperti ini. Saya mencoba lagi setiap 5 menit dan tidak mengulang pesan ini sampai ada pemeriksaan yang berhasil."
 aispam_provider_forbidden: "⚠️ <b>Penyedia antispam AI menolak pemeriksaan sebuah grup</b> (HTTP {status})\n\nPemeriksaan terakhir sebuah grup gagal, jadi saya menjeda pemeriksaan spam AI grup itu selama 5 menit setiap kali. Penyebabnya bisa pesan di grup itu atau izin yang kurang pada akun Anda di penyedia. Grup lain tetap diperiksa. Saya mengirim pesan ini paling banyak sekali sehari."
 aispam_notice_deleted: "🧠 Saya menghapus pesan dari {name}: tampak seperti spam."
@@ -2063,7 +2073,7 @@ purges_extended_docs: |
 purges_notes_docs: |
   <b>Catatan:</b>
   • Penanda <code>/purgefrom</code> kedaluwarsa setelah 30 detik jika tidak diikuti dengan <code>/purgeto</code>
-  • Menghapus rentang besar menggunakan pemrosesan konkuren untuk kinerja yang lebih baik
+  • Rentang besar dihapus 100 pesan sekaligus, satu pembersihan pada satu waktu per grup
   • Pesan status (menunjukkan berapa banyak pesan yang dihapus) menghapus diri secara otomatis setelah 3 detik
   • Bot menangani pesan yang sudah dihapus dengan anggun tanpa kesalahan
 
@@ -2477,6 +2487,7 @@ backup_module_logchannels: "Kanal log"
 backup_module_reactions: "Reaksi"
 
 # Callback validation strings (previously hardcoded)
+common_callback_expired: "Tombol ini sudah tidak berlaku."
 common_callback_invalid_request: "Permintaan tidak valid."
 common_callback_message_unavailable: "Pesan tidak lagi tersedia."
 
@@ -2674,6 +2685,7 @@ feds_import_wait: "Please wait <b>{minutes} min</b> before importing again."
 feds_passive_ban: "{user} is fbanned in <b>{name}</b> and was removed.\nReason: {reason}"
 feds_callback_denied: "You cannot use this button."
 feds_callback_stale: "This button is no longer valid."
+channel_link_not_admin: "Anda harus menjadi admin channel itu dengan hak memposting di sana, dan meneruskan postingannya sebagai diri sendiri, bukan secara anonim."
 logs_need_channel: "Use /setlog in a channel, then forward that message to the group."
 logs_forward_to_group: "Forward this message to the group you want to log."
 logs_set_ok: "Log channel set. Admin actions from this chat will be sent there."
@@ -2689,6 +2701,7 @@ logs_group_only: "This command can only be used in groups."
 bans_banme_is_admin: "Admins cannot ban themselves. Resign first."
 bans_banme_ok: "As you wish. You are banned."
 bans_unbanall_ask: "Unban every known user in this chat? This cannot be undone easily."
+bans_unbanall_running: "Saya sedang mencabut ban pengguna yang saya kenal di sini. Pesan ini akan saya ubah setelah selesai."
 bans_unbanall_done: "Issued unban for {count} known users."
 bans_unbanall_cancel: "Cancelled."
 admin_setgtitle_need_title: "Give me a new group title."
@@ -2869,6 +2882,7 @@ staff_act_abort_not_staff: "Chat ini bukan lagi Grup Staf. Tidak ada yang dilaku
 staff_act_abort_issuer_left: "Anda bukan lagi anggota Grup Staf ini. Tidak ada yang dilakukan."
 staff_act_abort_links_changed: "Grup yang terhubung berubah sejak kartu ini ditampilkan ({old} tadi, {new} sekarang). Tidak ada yang dilakukan; jalankan perintah lagi."
 staff_act_target_busy: "Aksi staf lain terhadap pengguna ini masih berjalan. Tunggu ringkasannya, lalu tekan Konfirmasi lagi."
+staff_act_too_many_runs: "Terlalu banyak aksi staf yang sedang berjalan. Tunggu ringkasan salah satunya, lalu tekan Konfirmasi lagi."
 staff_act_abort_check_failed: "Saya tidak bisa memeriksanya sekarang. Tidak ada yang dilakukan; silakan jalankan perintah lagi."
 staff_act_line_skipped: "dilewati: {reason}"
 staff_act_line_failed: "gagal: {reason}"
@@ -4769,6 +4783,7 @@ log_n_name: "perubahan nama: {n}"
 log_n_edit: "suntingan: {n}"
 log_n_delete: "penghapusan: {n}"
 log_n_chat: "perubahan grup: {n}"
+log_n_authority: "perubahan hak bot atau pemilik: {n}"
 log_n_captcha: "CAPTCHA: {n}"
 
 # ---
@@ -4806,6 +4821,7 @@ log_w_newc_forwards: "terusan"
 log_w_newc_media: "media"
 log_w_newc_mentions: "sebutan"
 log_w_linked: "Terhubung"
+log_w_moved: "Dipindahkan ke channel lain"
 log_w_unlinked: "Diputus"
 log_w_cleared: "Dihapus"
 

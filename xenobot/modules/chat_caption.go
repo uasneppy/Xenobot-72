@@ -43,7 +43,7 @@ var (
 	chatCaptionOffer   = chatCaptionEnqueue
 	chatCaptionProcess = chatCaptionProcessTask
 
-	chatCaptionConvFresh = chatconv.GetFresh
+	chatCaptionConvFresh = chatConvGetFresh
 	// chatCaptionDownload fetches the one picture; a variable only so tests can stub it.
 	chatCaptionDownload = chatDownloadMedia
 

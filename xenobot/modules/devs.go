@@ -199,6 +199,9 @@ func (m moduleStruct) manageTeamRole(b *gotgbot.Bot, ctx *ext.Context, cfg teamR
 	} else if chat_status.IsChannelId(userId) {
 		return ext.ContinueGroups
 	}
+	if cfg.add && !extraction.ConfirmUsername(b, ctx, userId) {
+		return ext.ContinueGroups
+	}
 
 	reqUser, err := b.GetChat(userId, nil)
 	if err != nil {

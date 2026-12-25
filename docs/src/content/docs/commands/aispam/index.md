@@ -266,7 +266,8 @@ separate from the opt-in filter above, and the two work together:
   by that provider. Only the image itself (for a GIF or video, Telegram's preview picture)
   and a fixed instruction are sent: no caption, name, username, user ID or chat
   information. A verdict counts only at 0.85 or higher, and the checks are
-  limited to 20 per member, 150 per group and 500 for all groups per hour.
+  limited to 20 per member, 150 per group and 500 for all groups per hour. Groups
+  I have known for less than a week share at most half of that total.
 - **Nothing is sent without the keys.** Without a configured moderation provider
   no image leaves the server. Without `TYPESAFE_API_KEY` no text is sent for the raid
   checks. With `ENABLE_AISPAM` off nothing is sent at all, no text, no image and no name. Without Redis the trigger does nothing.
@@ -306,6 +307,13 @@ Without the right to delete messages the filter can do nothing. `/aispam`, `/ais
 refuses a deletion for that reason, the group is told once in 24 hours (in its log channel, else its owner in private, else
 the group), and the filter no longer sends its messages to the provider until the bot has the right again; it looks at most
 every 10 minutes. The raid check of new members' links, forwards and repeated texts (above) goes on: it deletes nothing. Practice mode deletes nothing and goes on.
+
+Checks have hourly limits, so that nobody can run up the bot owner's bill: 120
+plain messages and 120 risky ones (a link, a forward and the like) per member in
+a group, 2000 per group, 12000 in all, and a few edits of one message. Groups I
+have known for less than a week share at most half of the total. A message over a
+limit stays unchecked, and when the group's limit is reached I say so in its log
+channel, at most once a day.
 
 Checks run on a bounded worker queue. When the queue is full — a raid, or a
 provider brownout — checks are shed rather than queued unbounded. A shed check

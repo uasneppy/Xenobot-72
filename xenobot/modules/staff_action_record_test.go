@@ -363,7 +363,7 @@ func TestStaffActionRecordFailureFailsClosed(t *testing.T) {
 		if n := countActionRows(t, env.staffChat, msgID); n != 0 {
 			t.Fatalf("staff_actions rows = %d, want 0", n)
 		}
-		if holder := targetLockHolder(t, staffTestTarget); holder != "" {
+		if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != "" {
 			t.Fatalf("target lock is still held by %q after the abort", holder)
 		}
 	})

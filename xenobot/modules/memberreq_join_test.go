@@ -581,7 +581,7 @@ func TestMemberReqCaptchaGuard(t *testing.T) {
 			t.Fatalf("getChat and restrict calls = %d, want none", got)
 		}
 
-		if err := restoreCaptchaPermissions(env.bot, env.chat.Id, member.Id); err == nil {
+		if err := restoreCaptchaPermissions(env.bot, env.chat.Id, member.Id, 0); err == nil {
 			t.Fatal("restoreCaptchaPermissions error = nil, want the failure reported")
 		}
 		if !env.mreqMutedRowExists(member.Id) {
@@ -638,7 +638,7 @@ func TestMemberReqCaptchaGuardOffUntilLive(t *testing.T) {
 	}
 	wantOneMore("unmuteCaptchaUser", 1)
 
-	if err := restoreCaptchaPermissions(env.bot, env.chat.Id, member.Id); err != nil {
+	if err := restoreCaptchaPermissions(env.bot, env.chat.Id, member.Id, 0); err != nil {
 		t.Fatalf("restoreCaptchaPermissions error = %v", err)
 	}
 	wantOneMore("restoreCaptchaPermissions", 2)

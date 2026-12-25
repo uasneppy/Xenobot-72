@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
@@ -337,18 +338,33 @@ func ListForTarget(ctx context.Context, chatID, targetID int64, offset, limit in
 }
 
 // ListForMember returns the records about one member with one of the given actions, in every
-// chat, since the given time (all of them for a zero since), newest first, without practice or
-// corrected rows. A limit of 0 or less, or no action, returns nothing.
-func ListForMember(ctx context.Context, userID int64, since time.Time, actions []string, limit int) ([]Record, error) {
+// chat, since the given time (all of them for a zero since), without practice or corrected rows: first
+// the newest share rows of each chat, then the others, each part newest first, so that no chat can push
+// the rows of another past the limit. A ban by hand of someone the chat's member list does not hold is
+// left out: anyone can ban any user ID in a chat of their own. A limit of 0 or less, or no action, returns
+// nothing.
+func ListForMember(ctx context.Context, userID int64, since time.Time, actions []string, share, limit int) ([]Record, error) {
 	if db.DB == nil {
 		return nil, xenoerrors.Wrap(errNoDatabase, "read moderation records")
 	}
-	query := db.DB.WithContext(ctx).Where("target_id = ? AND action IN ? AND corrected_at IS NULL", userID, actions)
-	rows, err := list(after(query, since), limit)
+	seen := "EXISTS (SELECT 1 FROM chats c WHERE c.chat_id = chat_mod_records.chat_id AND c.users @> to_jsonb(chat_mod_records.target_id))"
+	if db.DB.Name() != "postgres" { // the tests' SQLite keeps the list as JSON text
+		seen = "EXISTS (SELECT 1 FROM chats c, json_each(c.users) u WHERE c.chat_id = chat_mod_records.chat_id AND u.value = chat_mod_records.target_id)"
+	}
+	ranked := after(db.DB.Model(&models.ChatModRecord{}).
+		Select("*, ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created_at DESC, id DESC) AS chat_rank").
+		Where("target_id = ? AND action IN ? AND corrected_at IS NULL AND practice = ?", userID, actions, false).
+		Where("(action <> ? OR actor_kind NOT IN ? OR "+seen+")", ActionBan, []string{ActorAdmin, ActorAnonAdmin, ActorStaff}), since)
+	var rows []models.ChatModRecord
+	err := db.DB.WithContext(ctx).Table("(?) AS ranked", ranked).
+		Order(clause.OrderBy{Expression: clause.Expr{
+			SQL: "CASE WHEN chat_rank > ? THEN 1 ELSE 0 END, created_at DESC, id DESC", Vars: []any{share},
+		}}).
+		Limit(max(limit, 0)).Find(&rows).Error
 	if err != nil {
 		return nil, xenoerrors.Wrapf(err, "read the moderation records of user %d", userID)
 	}
-	return rows, nil
+	return recordsOf(rows), nil
 }
 
 // ListForMemberDeletions returns the deletions the bot itself made of one member's messages for those
@@ -387,11 +403,15 @@ func newest(query *gorm.DB, limit int) ([]Record, error) {
 	if err != nil {
 		return nil, err
 	}
+	return recordsOf(rows), nil
+}
+
+func recordsOf(rows []models.ChatModRecord) []Record {
 	out := make([]Record, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, recordOf(row))
 	}
-	return out, nil
+	return out
 }
 
 func recordOf(r models.ChatModRecord) Record {

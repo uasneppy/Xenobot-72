@@ -198,19 +198,25 @@ func replaceTx(tx *gorm.DB, chatID, by int64, old, next Settings) error {
 }
 
 // Joined records that the member joined at at; a rejoin starts over. A later or repeated copy of the
-// recorded join, however late it arrives, changes nothing. It writes nothing while no rule asks who
-// is new.
+// recorded join, however late it arrives, only moves joined_at up to the latest date seen, so that a
+// leave from before a quick rejoin cannot delete the row (Delete). It writes nothing while no rule asks
+// who is new.
 func Joined(ctx context.Context, chatID, userID int64, at time.Time) error {
 	return write(ctx, chatID, true, "record a join", func(tx *gorm.DB) error {
 		s, err := read(tx, chatID)
 		if err != nil || !s.NeedsRows() {
 			return err
 		}
-		return tx.Clauses(clause.OnConflict{
+		err = tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "chat_id"}, {Name: "user_id"}},
 			Where:     clause.Where{Exprs: []clause.Expression{gorm.Expr("chat_newcomers.joined_at < ?", at.Add(-joinSlack).UTC())}},
 			UpdateAll: true,
 		}).Create(&models.ChatNewcomer{ChatID: chatID, UserID: userID, JoinedAt: at.UTC()}).Error
+		if err != nil {
+			return err
+		}
+		return tx.Model(&models.ChatNewcomer{}).Where("chat_id = ? AND user_id = ? AND joined_at < ?", chatID, userID, at.UTC()).
+			UpdateColumn("joined_at", at.UTC()).Error
 	})
 }
 
@@ -273,13 +279,15 @@ func Trust(ctx context.Context, chatID, userID int64, now time.Time) error {
 	return nil
 }
 
-// Delete forgets the member.
-func Delete(ctx context.Context, chatID, userID int64) error {
+// Delete forgets the member who left at left. Updates are handled side by side, so a leave can come
+// after the rejoin that followed it: a row that did not join before the leave stays, because a member
+// without one is trusted. Dates are whole seconds, so a rejoin in the leave's own second stays too.
+func Delete(ctx context.Context, chatID, userID int64, left time.Time) error {
 	q, err := member(ctx, chatID, userID)
 	if err != nil {
 		return err
 	}
-	if err := q.Delete(&models.ChatNewcomer{}).Error; err != nil {
+	if err := q.Where("joined_at < ?", left.UTC()).Delete(&models.ChatNewcomer{}).Error; err != nil {
 		return xenoerrors.Wrapf(err, "delete the newcomer row of user %d in chat %d", userID, chatID)
 	}
 	return nil

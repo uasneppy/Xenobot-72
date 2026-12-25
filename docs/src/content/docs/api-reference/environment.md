@@ -215,6 +215,20 @@ sent to any provider for a conversation.
 | **Required** | No |
 | **Default** | `false` |
 
+### `CHAT_ALLOWED_GROUPS`
+
+The groups conversations, and the AI features that come with them, may run in.
+Unset, any group whose owner turns them on uses your provider account within the
+hourly limits, a stranger's group too. In a group that is not listed the settings
+page says conversations are not set up, and nothing is sent to a provider for
+them. `/id` shows a group's ID; a group that becomes a supergroup gets a new one.
+
+| Property | Value |
+|----------|-------|
+| **Type** | comma-separated chat IDs |
+| **Required** | No |
+| **Default** | every group |
+
 ### `GEMINI_API_KEY`
 
 Google Gemini API key for groups whose owner picks Google as the provider.
@@ -789,7 +803,7 @@ Required when `USE_WEBHOOKS=true`.
 
 ### `WEBHOOK_SECRET`
 
-Required when `USE_WEBHOOKS=true`.
+Required when `USE_WEBHOOKS=true`: at least 16 characters, and not an example value such as the old `sample.env` one, or the bot does not start.
 
 | Property | Value |
 |----------|-------|
@@ -834,6 +848,7 @@ DISPATCHER_MAX_ROUTINES=# (default: 200)
 DROP_PENDING_UPDATES=# (default: false)
 ENABLE_AISPAM=# global kill switch for every AI check, text, images and names (default: true)
 ENABLE_AUTO_CLEANUP=# (default: true)
+CHAT_ALLOWED_GROUPS=# comma-separated chat IDs conversations may run in (default: every group)
 ENABLE_CHAT=# server-wide switch for group conversations (default: false)
 ENABLE_BACKGROUND_STATS=# (default: true in prod, false in debug)
 ENABLE_DB_MONITORING=# (default: false)

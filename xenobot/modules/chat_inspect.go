@@ -401,7 +401,7 @@ func chatInspectSendVerdict(ctx, root context.Context, job chatInspectJob, parse
 		body = header + "\n" + body
 	}
 	var sent *gotgbot.Message
-	err := chatPaced(ctx, func(callCtx context.Context) error {
+	err := chatPaced(ctx, job.chatID, func(callCtx context.Context) error {
 		var sendErr error
 		sent, sendErr = job.bot.SendMessageWithContext(callCtx, job.chatID, body, &gotgbot.SendMessageOpts{
 			ParseMode:          "HTML",

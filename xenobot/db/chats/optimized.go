@@ -28,7 +28,7 @@ func GetChatBasicInfoContext(ctx context.Context, chatID int64) (*models.Chat, e
 
 	var chat models.Chat
 	err := db.DB.WithContext(ctx).Model(&models.Chat{}).
-		Select("id, chat_id, chat_name, language, is_inactive, last_activity").
+		Select("id, chat_id, chat_name, language, is_inactive, last_activity, created_at").
 		Where("chat_id = ?", chatID).
 		First(&chat).Error
 

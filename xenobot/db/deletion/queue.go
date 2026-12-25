@@ -321,8 +321,9 @@ func checkToken(token string) error {
 // first, with one conditional UPDATE that sets state acting, the token and claimed_at, and
 // reads back the rows that carry the token. The UPDATE re-checks that a row is still
 // pending, so among concurrent callers each row has exactly one winner. Use a fresh token
-// for every call: a repeated token would read back rows an earlier call still holds.
-func ClaimDue(ctx context.Context, now time.Time, limit int, token string) ([]models.ScheduledDeletion, error) {
+// for every call: a repeated token would read back rows an earlier call still holds. Rows
+// of the chats in except are left alone.
+func ClaimDue(ctx context.Context, now time.Time, limit int, token string, except ...int64) ([]models.ScheduledDeletion, error) {
 	if err := checkToken(token); err != nil {
 		return nil, err
 	}
@@ -333,16 +334,22 @@ func ClaimDue(ctx context.Context, now time.Time, limit int, token string) ([]mo
 		return nil, xenoerrors.Wrap(errNoDatabase, "claim due deletions")
 	}
 	at := utcSecond(now)
+	others, args := "", []any{
+		models.ScheduledDeletionActing, token, at,
+		models.ScheduledDeletionPending, at,
+	}
+	if len(except) > 0 {
+		others, args = "AND chat_id NOT IN ?", append(args, except)
+	}
+	args = append(args, limit, models.ScheduledDeletionPending)
 	err := db.DB.WithContext(ctx).Exec(
 		`UPDATE scheduled_deletions SET state = ?, claim_token = ?, claimed_at = ?
 		 WHERE id IN (
 		   SELECT id FROM scheduled_deletions
-		   WHERE state = ? AND delete_at <= ?
+		   WHERE state = ? AND delete_at <= ? `+others+`
 		   ORDER BY delete_at, id LIMIT ?
 		 ) AND state = ?`,
-		models.ScheduledDeletionActing, token, at,
-		models.ScheduledDeletionPending, at, limit,
-		models.ScheduledDeletionPending,
+		args...,
 	).Error
 	if err != nil {
 		return nil, xenoerrors.Wrap(err, "claim due deletions")

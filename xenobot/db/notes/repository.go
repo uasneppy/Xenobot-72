@@ -269,6 +269,10 @@ func GetNoteEntryFresh(ctx context.Context, chatID, id int64) (*models.Notes, er
 	return &row, nil
 }
 
+// MaxNotes is the most notes a chat may hold before a new one is refused. A chat that already has more
+// keeps them all.
+const MaxNotes = 500
+
 // CountNotesFresh returns how many notes the chat has and the database error instead of hiding it. It is
 // fresh and uncached, and never touches notes_settings.
 func CountNotesFresh(ctx context.Context, chatID int64) (int64, error) {

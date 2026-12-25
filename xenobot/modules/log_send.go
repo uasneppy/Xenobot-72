@@ -24,7 +24,10 @@ import (
 var logNow = time.Now
 
 const (
+	// logInFlightMax and logInFlightChat bound the events in flight, in all and of one group. What an
+	// admin did is not counted, and a post that waits out Telegram's limit leaves the first of the two.
 	logInFlightMax     = 64
+	logInFlightChat    = 16
 	logEventsPerMinute = 10
 	// logPostTimeout bounds a post's goroutine, a wait for Telegram's rate limit included;
 	// logStepTimeout bounds each read before the send and each send, so a hung request does not hold
@@ -52,11 +55,13 @@ const (
 	logKindRequirement = "requirement"
 	// logKindMember is what another bot did to a member.
 	logKindMember = "member"
+	// logKindAuthority is a change of the bot's own place and rights in the group, or of its owner.
+	logKindAuthority = "authority"
 )
 
 var logEventKinds = []string{
 	logKindJoin, logKindLeave, logKindRequest, logKindName, logKindEdit, logKindDelete, logKindChat, logKindCaptcha,
-	logKindBan, logKindRequirement, logKindMember,
+	logKindBan, logKindRequirement, logKindMember, logKindAuthority,
 }
 
 // logTarget is a log channel resolved for one category, so a post about a change that removes the link
@@ -99,6 +104,69 @@ func logViewOf(ctx context.Context, chatID int64) logView {
 	ctx, cancel := context.WithTimeout(ctx, logStepTimeout)
 	defer cancel()
 	return logView{Tr: modLogTranslator(ctx, chatID), Loc: chatClock(ctx, chatID)}
+}
+
+// logSlots counts the events in flight.
+var logSlots struct {
+	sync.Mutex
+	total int
+	chats map[int64]int
+}
+
+// logSlot is one event in flight.
+type logSlot struct {
+	chatID int64
+	parked bool
+}
+
+// logSlotTake takes a place for an event of chatID, nil when the process or the group has none left.
+func logSlotTake(chatID int64) *logSlot {
+	return logSlotTakeFor(chatID, "")
+}
+
+// logSlotTakeFor is logSlotTake for an event of kind: logKindAuthority always gets a place.
+func logSlotTakeFor(chatID int64, kind string) *logSlot {
+	logSlots.Lock()
+	defer logSlots.Unlock()
+	if kind != logKindAuthority && (logSlots.total >= logInFlightMax || logSlots.chats[chatID] >= logInFlightChat) {
+		return nil
+	}
+	if logSlots.chats == nil {
+		logSlots.chats = make(map[int64]int)
+	}
+	logSlots.total++
+	logSlots.chats[chatID]++
+	return &logSlot{chatID: chatID}
+}
+
+// park gives the process's place back before a long wait; the group's stays taken.
+func (s *logSlot) park() {
+	logSlots.Lock()
+	defer logSlots.Unlock()
+	if !s.parked {
+		s.parked = true
+		logSlots.total--
+	}
+}
+
+func (s *logSlot) free() {
+	s.park()
+	logSlots.Lock()
+	defer logSlots.Unlock()
+	if logSlots.chats[s.chatID]--; logSlots.chats[s.chatID] <= 0 {
+		delete(logSlots.chats, s.chatID)
+	}
+}
+
+type logSlotKey struct{}
+
+// logGoSlot runs post on a goroutine of its own that holds slot until it ends.
+func logGoSlot(slot *logSlot, post func(ctx context.Context)) {
+	raidPosts.start()
+	logGo(func(ctx context.Context) {
+		defer slot.free()
+		post(context.WithValue(ctx, logSlotKey{}, slot))
+	})
 }
 
 // logGo runs post on a goroutine already counted in raidPosts.
@@ -160,12 +228,13 @@ func logEventSent(
 	if !logPostable(b, chat) {
 		return
 	}
-	if !raidPosts.startBelow(logInFlightMax) {
+	slot := logSlotTakeFor(chat.Id, kind)
+	if slot == nil {
 		logCountSkipped(chat.Id, category, kind)
 		return
 	}
 	c, at := *chat, logNow()
-	logGo(func(ctx context.Context) {
+	logGoSlot(slot, func(ctx context.Context) {
 		channelID, ok := logChannelOf(ctx, c.Id, category)
 		if !ok {
 			return
@@ -191,8 +260,13 @@ func logDeliver(
 	view.shown = logShownIn(b, chat.Id)
 	text := build(view).html(view, chat, at)
 	sent, err := logSendOnce(ctx, b, channelID, text)
-	if wait, ok := logRetryAfter(ctx, err); ok && logRetryWait(ctx, wait) == nil {
-		sent, err = logSendOnce(ctx, b, channelID, text)
+	if wait, ok := logRetryAfter(ctx, err); ok {
+		if slot, has := ctx.Value(logSlotKey{}).(*logSlot); has {
+			slot.park()
+		}
+		if logRetryWait(ctx, wait) == nil {
+			sent, err = logSendOnce(ctx, b, channelID, text)
+		}
 	}
 	if err == nil && sent != nil {
 		return sent, text
@@ -245,9 +319,11 @@ var logRetryWait = func(ctx context.Context, d time.Duration) error {
 // there or fails, so events are never posted without a cap.
 
 type logLocalGroup struct {
-	minute  int64
-	count   int
-	skipped map[string]int
+	minute int64
+	count  int
+	// authority counts logKindAuthority apart, as modLogEventLane does.
+	authority int
+	skipped   map[string]int
 }
 
 var logLocal struct {
@@ -271,7 +347,7 @@ func logLocalGroupOf(chatID, minute int64) *logLocalGroup {
 		logLocal.groups[chatID] = g
 	}
 	if g.minute != minute {
-		g.minute, g.count = minute, 0
+		g.minute, g.count, g.authority = minute, 0, 0
 	}
 	return g
 }
@@ -309,12 +385,16 @@ func logLocalAdmit(chatID int64, kind string) (admit, first bool) {
 	if g == nil {
 		return false, false
 	}
-	if g.count >= logEventsPerMinute {
+	count := &g.count
+	if kind == logKindAuthority {
+		count = &g.authority
+	}
+	if *count >= logEventsPerMinute {
 		g.skip(kind)
 		return false, false
 	}
-	g.count++
-	return true, g.count == 1
+	*count++
+	return true, g.count+g.authority == 1
 }
 
 // logLocalTake removes and returns the group's counts.
@@ -345,7 +425,7 @@ func logLocalWaiting() []int64 {
 
 func logEventAdmit(ctx context.Context, chatID int64, kind string) (admit, first bool) {
 	if client := modLogRedis(); client != nil {
-		admit, first, err := modLogCount(ctx, client, modLogEventLane(chatID, modLogNow().Unix()/60), chatID, kind)
+		admit, first, err := modLogCount(ctx, client, modLogEventLane(chatID, modLogNow().Unix()/60, kind), chatID, kind)
 		if err == nil {
 			return admit, first
 		}
@@ -364,7 +444,7 @@ func logCountSkipped(chatID int64, category, kind string) {
 	if client := modLogRedis(); client != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
 		defer cancel()
-		if modLogSkip(ctx, client, modLogEventLane(chatID, 0), chatID, kind) == nil {
+		if modLogSkip(ctx, client, modLogEventLane(chatID, 0, kind), chatID, kind) == nil {
 			return
 		}
 	}
@@ -380,7 +460,7 @@ func logCountSkipped(chatID int64, category, kind string) {
 func logEventSummary(ctx context.Context, b *gotgbot.Bot, chat *gotgbot.Chat, channelID int64) {
 	counts := logLocalTake(chat.Id)
 	if client := modLogRedis(); client != nil {
-		lane := modLogEventLane(chat.Id, 0)
+		lane := modLogEventLane(chat.Id, 0, "")
 		for kind, n := range modLogTake(ctx, client, lane.skip, lane.chats, chat.Id) {
 			if counts == nil {
 				counts = map[string]int{}

@@ -285,3 +285,69 @@ func TestSpamFingerprintReadsButtons(t *testing.T) {
 		t.Error("/spam does not remember a checklist, or a picture with a link button")
 	}
 }
+
+// TestLocksSortEveryContentField: whatever a member can post is a message to the messages and comments
+// locks, so a new content field of the library fails here until the locks know it.
+func TestLocksSortEveryContentField(t *testing.T) {
+	// What accompanies a message that has content of its own.
+	attributes := []string{
+		"Entities", "Caption", "CaptionEntities", "LinkPreviewOptions", "ReplyMarkup", "ExternalReply", "Quote",
+		"ReplyToMessage", "ReplyToStory", "EffectId",
+	}
+	fields := reflect.TypeFor[gotgbot.Message]()
+	for i := range fields.NumField() {
+		name := fields.Field(i).Name
+		if slices.Contains(messageFieldsAside, name) || slices.Contains(attributes, name) {
+			continue
+		}
+		var msg gotgbot.Message
+		switch field := reflect.ValueOf(&msg).Elem().Field(i); field.Kind() {
+		case reflect.Pointer:
+			field.Set(reflect.New(field.Type().Elem()))
+		case reflect.Slice:
+			field.Set(reflect.MakeSlice(field.Type(), 1, 1))
+		case reflect.String:
+			field.SetString("x")
+		default:
+			t.Fatalf("Message.%s: unexpected kind %s", name, field.Kind())
+		}
+		for _, lock := range []string{"messages", "comments"} {
+			if !restrMap[lock](&msg) {
+				t.Errorf("the %s lock lets Message.%s through", lock, name)
+			}
+		}
+	}
+	story := &gotgbot.Message{Story: &gotgbot.Story{}}
+	if !restrMap["media"](story) || !restrMap["media"](&gotgbot.Message{PaidMedia: &gotgbot.PaidMediaInfo{}}) ||
+		!lockMap["forward"](story) {
+		t.Error("a shared story or paid media passes the media or forward lock")
+	}
+	if restrMap["messages"](&gotgbot.Message{NewChatTitle: "x"}) {
+		t.Error("the messages lock takes a service message")
+	}
+}
+
+// TestRTLLockReadsEveryForm: the rtl lock reads captions and polls like text, in every such script.
+func TestRTLLockReadsEveryForm(t *testing.T) {
+	rtl := lockMap["rtl"]
+	for name, msg := range map[string]gotgbot.Message{
+		"Arabic":             {Text: "hi \u0645\u0631\u062d\u0628\u0627"},
+		"presentation forms": {Text: "\ufee3\ufeae"},
+		"Hebrew":             {Text: "\u05e9\u05dc\u05d5\u05dd"},
+		"Syriac":             {Text: "\u072b\u0720"},
+		"Thaana":             {Text: "\u0780\u0787"},
+		"N'Ko":               {Text: "\u07ca\u07cb"},
+		"caption":            {Caption: "\u0645\u0631\u062d\u0628\u0627", Photo: []gotgbot.PhotoSize{{}}},
+		"poll":               {Poll: &gotgbot.Poll{Question: "\u0645\u0631\u062d\u0628\u0627"}},
+		"checklist":          {Checklist: &gotgbot.Checklist{Title: "\u0645\u0631\u062d\u0628\u0627"}},
+	} {
+		if !rtl(&msg) {
+			t.Errorf("%s passes the rtl lock", name)
+		}
+	}
+	for _, text := range []string{"hello", "привіт", "नमस्ते", "你好 🙂"} {
+		if rtl(&gotgbot.Message{Text: text, Caption: text}) {
+			t.Errorf("%q is held by the rtl lock", text)
+		}
+	}
+}

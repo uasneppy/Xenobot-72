@@ -125,10 +125,7 @@ func TestPurgeRangeRefusedInForum(t *testing.T) {
 		if err := purgesModule.purge(bot, newPurgeReplyContext(bot, chat, admin, "/purge", 105, 101)); err != ext.EndGroups {
 			t.Fatalf("/purge error = %v, want EndGroups", err)
 		}
-		deleted := map[int64]bool{}
-		for _, call := range client.callsFor("deleteMessage") {
-			deleted[staffParamInt(call.Params, "message_id")] = true
-		}
+		deleted := deletedIDs(client)
 		for id := int64(101); id <= 105; id++ {
 			if !deleted[id] {
 				t.Fatalf("/purge in a group without topics deleted %v, want messages 101 to 105", deleted)

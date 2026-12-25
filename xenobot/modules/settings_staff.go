@@ -200,10 +200,7 @@ func settingsUTF16Len(text string) int {
 func renderSettingsStaffPanel(
 	v settingsView, staffGroup models.StaffGroup, rows []staffLinkRow, page int, now time.Time, notice string,
 ) settingsScreen {
-	pages := max((len(rows)+staffPanelPageSize-1)/staffPanelPageSize, 1)
-	page = min(max(page, 0), pages-1)
-	start := page * staffPanelPageSize
-	end := min(start+staffPanelPageSize, len(rows))
+	page, pages, start, end := staffPageBounds(len(rows), page)
 
 	readonly := settingsText(v.Tr, "settings_staff_readonly")
 	// The frame is the page without the panel text: the panel text is inserted at the start
@@ -278,8 +275,8 @@ func settingsStaffRead(p *settingsPress) (settingsStaffData, error) {
 	return data, err
 }
 
-// settingsStaffRender runs the page's live health checks (at most 2N+1 Telegram calls for N
-// links, bounded by staffPanelBuildTimeout) and draws it. A link the owner check removed
+// settingsStaffRender runs the page's live health checks (at most 2N+1 Telegram calls for the N
+// links shown, bounded by staffPanelBuildTimeout) and draws it. A link the owner check removed
 // draws as not linked.
 func settingsStaffRender(p *settingsPress, data settingsStaffData, notice string, page int) settingsScreen {
 	v := p.view()
@@ -288,11 +285,11 @@ func settingsStaffRender(p *settingsPress, data settingsStaffData, notice string
 
 	switch {
 	case data.staffGroup != nil:
-		rows := buildStaffPanelRows(ctx, p.b, data.links)
+		rows := buildStaffPanelRows(ctx, p.b, data.links, page)
 		markLockedRows(rows)
-		return renderSettingsStaffPanel(v, *data.staffGroup, rows, page, v.Now, notice)
+		return renderSettingsStaffPanel(v, *data.staffGroup, rows, page, staffPageCheckedAt(rows, page, v.Now), notice)
 	case data.link != nil:
-		rows := buildStaffPanelRows(ctx, p.b, []models.StaffGroupLink{*data.link})
+		rows := buildStaffPanelRows(ctx, p.b, []models.StaffGroupLink{*data.link}, 0)
 		markLockedRows(rows)
 		if len(rows) == 0 {
 			return renderSettingsStaffNotLinked(v, notice)

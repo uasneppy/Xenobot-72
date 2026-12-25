@@ -14,8 +14,10 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/birthdays"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/blacklists"
 	dbcache "github.com/uasneppy/Xenobot-72/xenobot/db/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/filters"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/knowledgebase"
@@ -785,6 +787,7 @@ func importBlacklists(tx *gorm.DB, chatID int64, payload interface{}, report *Im
 		e.Word = strings.ToLower(e.Word)
 		return e.Word, validListKeyword(e.Word)
 	})
+	data.Entries = keepFirstEntries(data.Entries, blacklists.MaxWords, report)
 	if err := replaceChatRows(tx, chatID, data.Entries); err != nil {
 		return nil, err
 	}
@@ -865,6 +868,7 @@ func importFilters(tx *gorm.DB, chatID int64, payload interface{}, report *Impor
 		f.KeyWord = strings.ToLower(f.KeyWord)
 		return f.KeyWord, validListKeyword(f.KeyWord) && validButtonLinks(f.Buttons)
 	})
+	data.Filters = keepFirstEntries(data.Filters, filters.MaxFilters, report)
 	if err := replaceChatRows(tx, chatID, data.Filters); err != nil {
 		return nil, err
 	}
@@ -1134,6 +1138,10 @@ func sanitizeImportedAntiflood(s *models.AntifloodSettings) {
 	}
 }
 
+// importedReasonMax is the most characters an imported blacklist reason may have; a longer one is
+// dropped and the word gets the default reason.
+const importedReasonMax = 500
+
 // sanitizeImportedBlacklist stores 0 for an imported blacklist word's action duration that is not a
 // valid duration of a timed action (D-37). A match mode no entry can have becomes a whole word, the
 // meaning that deletes least, and an entry with a mode loses any stars and quotes; one without a mode, an
@@ -1147,6 +1155,9 @@ func sanitizeImportedBlacklist(e *models.BlacklistSettings) {
 	}
 	if e.MatchMode != wordmatch.Anywhere {
 		e.Word = wordmatch.Parse(e.Word).Word
+	}
+	if utf8.RuneCountInString(e.Reason) > importedReasonMax {
+		e.Reason = ""
 	}
 }
 
@@ -1525,6 +1536,16 @@ func keepValidEntries[T any](entries []T, report *ImportReport, check func(*T) (
 		kept = append(kept, entries[i])
 	}
 	return kept
+}
+
+// keepFirstEntries keeps the first limit entries of an imported list and counts the others as skipped,
+// so a backup cannot store more than the commands allow.
+func keepFirstEntries[T any](entries []T, limit int, report *ImportReport) []T {
+	if len(entries) <= limit {
+		return entries
+	}
+	report.Skipped += len(entries) - limit
+	return entries[:limit]
 }
 
 func clearFederations(tx *gorm.DB, chatID int64) ([]string, error) {

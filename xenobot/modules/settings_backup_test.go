@@ -668,6 +668,7 @@ func TestSettingsBackupPage(t *testing.T) {
 			t.Fatal("corrupt json refusal unexpectedly cleared wait")
 		}
 
+		env.redis.Del(importAttemptKeyOf(owner.Id))
 		// 3d. Valid .json document exceeding maxSettingsBackupRedisBytes (2 MiB) -> refused with
 		// settings_bkp_import_file_too_large, wait stays alive!
 		env.fake.responses["getFile"] = json.RawMessage(`{"file_id":"big-json","file_path":"backups/oversized.json"}`)
@@ -683,6 +684,7 @@ func TestSettingsBackupPage(t *testing.T) {
 			t.Fatal("oversized json refusal unexpectedly cleared wait")
 		}
 
+		env.redis.Del(importAttemptKeyOf(owner.Id))
 		// 4. Valid .json document -> stores xenobot:settings:backup:import:<token>, clears wait, closes prompt, sends two-tap confirm card!
 		env.fake.responses["getFile"] = json.RawMessage(`{"file_id":"ok-json","file_path":"backups/valid.json"}`)
 		sentBefore = len(env.fake.sentTo(owner.Id))
@@ -831,6 +833,7 @@ func TestSettingsBackupPage(t *testing.T) {
 		})
 		env.fake.responses["getFile"] = json.RawMessage(`{"file_id":"old-json","file_path":"backups/old.json"}`)
 
+		env.redis.Del(importAttemptKeyOf(owner.Id))
 		oldPrivMsg := env.updateID()
 		env.pressPrivate(owner, oldPrivMsg, env.privateFields(oldChat.Id, "a", settingsActBackupImport))
 		sentBefore = len(env.fake.sentTo(owner.Id))
@@ -1315,4 +1318,33 @@ func TestSettingsBackupPage(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A person has one uploaded backup waiting for a Yes: the next one replaces it.
+func TestSettingsBackupImportOnePending(t *testing.T) {
+	_, client := withChatRedis(t)
+	previous := settingsBackupRedisClient
+	settingsBackupRedisClient = func() *redis.Client { return client }
+	t.Cleanup(func() { settingsBackupRedisClient = previous })
+	ctx := context.Background()
+	rec := settingsBackupImportRecord{UserID: 990771, ChatID: -100990771, Modules: []string{"rules"}, Backup: &backup.BackupFormat{}}
+	first, err := settingsBackupPutImportToken(ctx, rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := settingsBackupPutImportToken(ctx, rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := settingsBackupPeekRawToken(ctx, settingsBackupImportTokenKey, first); err != nil || found {
+		t.Errorf("the first upload is still held (%v)", err)
+	}
+	if _, found, err := settingsBackupPeekRawToken(ctx, settingsBackupImportTokenKey, second); err != nil || !found {
+		t.Errorf("the second upload is not held (%v)", err)
+	}
+}
+
+// importAttemptKeyOf is the Redis key of the pause between two import files of one person.
+func importAttemptKeyOf(userID int64) string {
+	return "xenobot:import:attempt:" + strconv.FormatInt(userID, 10)
 }

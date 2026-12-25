@@ -80,7 +80,7 @@ func logOnMyChatMember(b *gotgbot.Bot, ctx *ext.Context) (err error) {
 			}
 		}
 	}
-	logEvent(b, &chat, logchannels.CategoryChat, logKindChat, func(v logView) logPost {
+	logEvent(b, &chat, logchannels.CategoryChat, logKindAuthority, func(v logView) logPost {
 		shown := by
 		if !known {
 			shown = logShownActor(b, chat.Id, by)

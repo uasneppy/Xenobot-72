@@ -796,3 +796,44 @@ func TestWarnPostLimitSkipsEmptyReply(t *testing.T) {
 		t.Fatalf("sendMessage calls = %d, want 1 when reasons are present", got)
 	}
 }
+
+// TestDeleteWarnNeedsTheDeleteRight: /dwarn deletes the replied message, so it asks for the right /del and
+// /dban ask for, and warns nobody without it.
+func TestDeleteWarnNeedsTheDeleteRight(t *testing.T) {
+	withRealLocales(t)
+	client := newModuleBotClient()
+	bot := newModuleTestBot(client)
+	limited := `{"status":"administrator","user":{"id":77,"is_bot":false,"first_name":"Limited"},"can_restrict_members":true}`
+	bot.BotClient = memberRecordClient{BotClient: client, records: map[int64]string{77: limited}}
+	client.responses["getChatAdministrators"] = []byte(strings.Replace(
+		string(client.responses["getChatAdministrators"]), "[", "["+limited+",", 1))
+	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Warn Chat"}
+	admin, target := gotgbot.User{Id: 77, FirstName: "Limited"}, gotgbot.User{Id: 42, FirstName: "Member"}
+
+	for name, run := range map[string]func(*ext.Context) error{
+		"command": func(ctx *ext.Context) error { return warnsModule.dWarnUser(bot, ctx) },
+		"checks": func(ctx *ext.Context) error {
+			initWarnDescs()
+			return anonPipelineHandler(dwarnDesc, func(*gotgbot.Bot, *ext.Context) error {
+				t.Error("the checks of /dwarn let the admin through")
+				return ext.EndGroups
+			})(bot, ctx)
+		},
+	} {
+		if err := run(newWarnReplyContext(bot, chat, admin, target, "/dwarn spam")); err != ext.EndGroups {
+			t.Fatalf("%s: error = %v, want EndGroups", name, err)
+		}
+	}
+	if calls := client.callsFor("deleteMessage"); len(calls) != 0 {
+		t.Fatalf("deleteMessage calls = %d, want none", len(calls))
+	}
+	if n, _ := warns.GetWarns(target.Id, chat.Id); n != 0 {
+		t.Fatalf("stored warns = %d, want none", n)
+	}
+	if err := warnsModule.warnUser(bot, newWarnReplyContext(bot, chat, admin, target, "/warn spam")); err != ext.EndGroups {
+		t.Fatalf("warnUser() error = %v, want EndGroups", err)
+	}
+	if n, _ := warns.GetWarns(target.Id, chat.Id); n != 1 {
+		t.Fatalf("stored warns after /warn = %d, want 1: it needs no delete right", n)
+	}
+}

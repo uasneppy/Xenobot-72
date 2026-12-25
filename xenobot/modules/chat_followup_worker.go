@@ -188,6 +188,8 @@ func followupWorkerLoop(ctx context.Context, b *gotgbot.Bot, tick time.Duration)
 // claimed. Without a provider on the server it does nothing; without Redis it claims nothing, so every row
 // waits and none is lost.
 func runFollowupCycle(ctx context.Context, b *gotgbot.Bot) int {
+	// One chat under a Telegram limit of its own must not hold up the rows of the others.
+	ctx = ratelimit.ShortChatWait(ctx)
 	if ctx.Err() != nil || chatDraining.Load() || !chatAnyProviderConfigured() {
 		return 0
 	}
@@ -437,7 +439,7 @@ func (r *followupRun) checkTiming() followupVerdict {
 // answer that cannot be read waits.
 func (r *followupRun) checkMember() followupVerdict {
 	var member gotgbot.ChatMember
-	err := chatPaced(r.ctx, func(callCtx context.Context) error {
+	err := chatPaced(r.ctx, r.row.ChatID, func(callCtx context.Context) error {
 		var getErr error
 		member, getErr = r.b.GetChatMemberWithContext(callCtx, r.row.ChatID, r.row.UserID, nil)
 		return getErr

@@ -85,7 +85,7 @@ func TestValidateConfig(t *testing.T) {
 			setup: func(c *Config) {
 				c.UseWebhooks = true
 				c.WebhookDomain = "example.com"
-				c.WebhookSecret = "mysecret"
+				c.WebhookSecret = "mysecret-mysecret"
 			},
 			wantErr: false,
 		},

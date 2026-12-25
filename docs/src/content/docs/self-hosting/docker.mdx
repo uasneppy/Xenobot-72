@@ -185,7 +185,7 @@ MESSAGE_DUMP=-100xxxxxxxxxx
 
 # For webhook mode (production)
 WEBHOOK_DOMAIN=https://your-domain.com
-WEBHOOK_SECRET=your-random-secret
+WEBHOOK_SECRET=<output of: openssl rand -hex 32>
 ```
 
 For a complete list of environment variables, see the [Environment Reference](/api-reference/environment/).

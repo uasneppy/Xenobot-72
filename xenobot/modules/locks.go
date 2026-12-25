@@ -36,15 +36,19 @@ var (
 		permHandlerGroup:  5,
 		restrHandlerGroup: 6,
 	}
-	arabmatch, _                 = regexp.Compile("[\u0600-\u06FF]")
-	OTHER        filters.Message = func(msg *gotgbot.Message) bool {
+	// rtlMatch is a letter of a right-to-left script, or anything of the Arabic block.
+	rtlMatch                 = regexp.MustCompile(`[\x{0600}-\x{06FF}\p{Arabic}\p{Hebrew}\p{Syriac}\p{Thaana}\p{Nko}]`)
+	OTHER    filters.Message = func(msg *gotgbot.Message) bool {
 		return msg.Game != nil || msg.Sticker != nil || message.Animation(msg)
 	}
 	MEDIA filters.Message = func(msg *gotgbot.Message) bool {
-		return msg.Audio != nil || msg.Document != nil || msg.VideoNote != nil || msg.Video != nil || msg.Voice != nil || msg.Photo != nil
+		return msg.Audio != nil || msg.Document != nil || msg.VideoNote != nil || msg.Video != nil || msg.Voice != nil || msg.Photo != nil ||
+			msg.LivePhoto != nil || msg.PaidMedia != nil || msg.Story != nil
 	}
+	// MESSAGES is anything a member can post; service messages are not.
 	MESSAGES filters.Message = func(msg *gotgbot.Message) bool {
-		return msg.Text != "" || msg.RichMessage != nil || msg.Checklist != nil || msg.Contact != nil || msg.Location != nil || msg.Venue != nil || MEDIA(msg) || OTHER(msg)
+		return msg.Text != "" || msg.RichMessage != nil || msg.Checklist != nil || msg.Contact != nil || msg.Location != nil || msg.Venue != nil ||
+			msg.Poll != nil || msg.Dice != nil || msg.Giveaway != nil || msg.GiveawayWinners != nil || msg.Invoice != nil || MEDIA(msg) || OTHER(msg)
 	}
 	// PREVIEW is a link written in the text or caption, the kind that shows a preview.
 	PREVIEW filters.Message = func(msg *gotgbot.Message) bool {
@@ -65,11 +69,14 @@ var (
 		"gif":       message.Animation,
 		"url":       moderationHasLink,
 		"bots":      message.NewChatMembers,
-		"forward":   message.Forwarded,
-		"game":      message.Game,
-		"location":  message.Location,
+		// A shared story is a forward, as in the newcomer rules.
+		"forward": func(msg *gotgbot.Message) bool {
+			return msg.ForwardOrigin != nil || msg.Story != nil
+		},
+		"game":     message.Game,
+		"location": message.Location,
 		"rtl": func(msg *gotgbot.Message) bool {
-			return arabmatch.MatchString(msg.Text)
+			return rtlMatch.MatchString(moderationViewOf(msg).MatchText())
 		},
 		"anonchannel": func(msg *gotgbot.Message) bool {
 			return msg.GetSender().IsAnonymousChannel()
@@ -525,7 +532,7 @@ func (moduleStruct) restHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.ContinueGroups
 	}
 
-	chatLocks := chatLocksForUpdate(ctx, chat.Id)
+	chatLocks := locksForMessage(b, ctx, chatLocksForUpdate(ctx, chat.Id))
 	// Pure in-memory check first so unlocked content never pays for the
 	// admin/approval/bot-permission lookups below.
 	if !anyLockHit(chatLocks, restrMap, msg, "", sender) || lockWatchSkipsSender(sender) {
@@ -688,8 +695,8 @@ func LoadLocks(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandler(helpers.NewBotCommand("locks", locksModule.locks))
 	helpers.AddCmdToDisableable("locks")
 	// Both watchers see edits too, so a message edited into locked content is judged like a new one.
-	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, locksModule.permHandler).SetAllowEdited(true), locksModule.permHandlerGroup)
-	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, locksModule.restHandler).SetAllowEdited(true), locksModule.restrHandlerGroup)
+	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, unlessCommandJudged(locksModule.permHandler)).SetAllowEdited(true), locksModule.permHandlerGroup)
+	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, unlessCommandJudged(locksModule.restHandler)).SetAllowEdited(true), locksModule.restrHandlerGroup)
 	dispatcher.AddHandler(
 		handlers.NewChatMember(
 			func(u *gotgbot.ChatMemberUpdated) bool {

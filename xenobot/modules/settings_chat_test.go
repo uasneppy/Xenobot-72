@@ -328,11 +328,15 @@ func TestSettingsChatNotConfigured(t *testing.T) {
 		{"ENABLE_CHAT off", false, true, true, "settings_chat_not_set_up", 0, 0},
 		{"no key", true, false, false, "settings_chat_not_set_up", 0, 0},
 		{"only Google, Anthropic stored", true, false, true, "settings_chat_provider_missing", 1, 1},
+		{"group not listed", true, true, true, "settings_chat_not_set_up", 0, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			withChatProviders(t, tc.enabled, tc.anthropic, tc.google)
 			env := settingsChatEnv(t)
+			if tc.name == "group not listed" {
+				chatSwap(t, &config.AppConfig.ChatAllowedGroups, []int64{env.chat.Id - 1})
+			}
 			owner := env.newOwner(env.chat)
 			msgID := settingsChatOpenPrivate(t, env, owner)
 			text, keyboard := env.lastEdit(owner.Id, msgID)

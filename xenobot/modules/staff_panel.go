@@ -3,8 +3,10 @@ package modules
 import (
 	"context"
 	"html"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -54,6 +56,8 @@ type staffLinkRow struct {
 	// the group is not locked. It carries no reason and no name, because those
 	// belong to the group's own admins (D-17).
 	LockedSince time.Time
+	// CheckedAt is when the live check was made; the zero time means it was not.
+	CheckedAt time.Time
 }
 
 // staffStatus is one yes / no / unknown answer shown as an icon in a panel row.
@@ -329,13 +333,7 @@ func renderStaffPanel(
 	page int,
 	updatedAt time.Time,
 ) (string, gotgbot.InlineKeyboardMarkup) {
-	pages := (len(rows) + staffPanelPageSize - 1) / staffPanelPageSize
-	if pages < 1 {
-		pages = 1
-	}
-	page = min(max(page, 0), pages-1)
-	start := page * staffPanelPageSize
-	end := min(start+staffPanelPageSize, len(rows))
+	page, pages, start, end := staffPageBounds(len(rows), page)
 
 	text, shown := staffPanelTextFor(tr, staffPanelView{
 		staffGroup: staffGroup,
@@ -435,57 +433,190 @@ func staffUnlinkButton(tr *i18n.Translator, link models.StaffGroupLink) (gotgbot
 	return gotgbot.InlineKeyboardButton{Text: label, CallbackData: data}, true
 }
 
-// buildStaffPanelRows checks every link live and returns the rows to show, in
-// the order of links (link id ascending) whatever order the checks finish in.
+// staffRowKeep is how long a link's live check is shown again before it is made anew, unless
+// the stored link changed meanwhile. A variable so a test can change it.
+var staffRowKeep = 30 * time.Second
+
+// staffRowCache holds the last live check of each link and the Staff Groups whose panel is
+// being checked right now, on this replica.
+var staffRowCache struct {
+	mu       sync.Mutex
+	rows     map[uint]staffLinkRow
+	checking map[int64]bool
+}
+
+// staffRowStored returns the kept check of link when it is still usable, with the link as it is
+// stored now.
+func staffRowStored(link models.StaffGroupLink) (staffLinkRow, bool) {
+	staffRowCache.mu.Lock()
+	defer staffRowCache.mu.Unlock()
+	row, ok := staffRowCache.rows[link.ID]
+	if !ok || time.Since(row.CheckedAt) >= staffRowKeep || row.Link.StaffChatID != link.StaffChatID ||
+		row.Link.GroupChatID != link.GroupChatID || row.Link.OwnerUserID != link.OwnerUserID || row.Link.Health != link.Health {
+		return staffLinkRow{}, false
+	}
+	row.Link = link
+	return row, true
+}
+
+func staffRowStore(row staffLinkRow) {
+	staffRowCache.mu.Lock()
+	defer staffRowCache.mu.Unlock()
+	if staffRowCache.rows == nil {
+		staffRowCache.rows = make(map[uint]staffLinkRow)
+	}
+	if len(staffRowCache.rows) >= 1000 {
+		for id, old := range staffRowCache.rows {
+			if time.Since(old.CheckedAt) >= staffRowKeep {
+				delete(staffRowCache.rows, id)
+			}
+		}
+	}
+	if row.HealthKnown {
+		// The check stored this health, so the link reads it from now on.
+		row.Link.Health = row.Health
+	}
+	staffRowCache.rows[row.Link.ID] = row
+}
+
+// staffCheckBegin claims the one live check a Staff Group's panels may have running at a time.
+func staffCheckBegin(staffChat int64) bool {
+	staffRowCache.mu.Lock()
+	defer staffRowCache.mu.Unlock()
+	if staffRowCache.checking[staffChat] {
+		return false
+	}
+	if staffRowCache.checking == nil {
+		staffRowCache.checking = make(map[int64]bool)
+	}
+	staffRowCache.checking[staffChat] = true
+	return true
+}
+
+func staffCheckEnd(staffChat int64) {
+	staffRowCache.mu.Lock()
+	defer staffRowCache.mu.Unlock()
+	delete(staffRowCache.checking, staffChat)
+}
+
+// staffPageBounds clamps page and returns it with the page count and the page's range of rows.
+func staffPageBounds(total, page int) (clamped, pages, start, end int) {
+	pages = max((total+staffPanelPageSize-1)/staffPanelPageSize, 1)
+	clamped = min(max(page, 0), pages-1)
+	start = clamped * staffPanelPageSize
+	return clamped, pages, start, min(start+staffPanelPageSize, total)
+}
+
+// staffPageCheckedAt is the time of the oldest check a page shows, now when it shows none.
+func staffPageCheckedAt(rows []staffLinkRow, page int, now time.Time) time.Time {
+	_, _, start, end := staffPageBounds(len(rows), page)
+	for _, row := range rows[start:end] {
+		if !row.CheckedAt.IsZero() && row.CheckedAt.Before(now) {
+			now = row.CheckedAt
+		}
+	}
+	return now
+}
+
+// buildStaffPanelRows returns the rows of links, all of one Staff Group, in their order (link
+// id ascending), with the ones on page checked live. The rows of other pages are unchecked.
+// A check made in the last staffRowKeep is used again, and while another panel of the same
+// Staff Group is being checked nothing new is asked: what is not known shows as unknown.
 //
 // For each link the owner side goes through recheckLink, which removes the link
-// and posts its notice when the owner changed (such a row is dropped), and the bot
+// and posts its notice when the owner changed (such a row is dropped, and the next one that
+// moves onto the page is checked), and the bot
 // side goes through chat_status.FetchBotMember and applyLinkHealth, which records
 // the health and posts one heads-up when it changed. Both share one owner pass, so
-// a panel of N links makes at most 2N+1 Telegram calls, with at most 4 in flight.
+// a page of N links makes at most 2N+1 Telegram calls, with at most 4 in flight.
 // A check that gets no answer keeps its row
 // and shows it as unknown; a cancelled ctx skips the remaining checks the same
 // way.
-func buildStaffPanelRows(ctx context.Context, b *gotgbot.Bot, links []models.StaffGroupLink) []staffLinkRow {
+func buildStaffPanelRows(ctx context.Context, b *gotgbot.Bot, links []models.StaffGroupLink, page int) []staffLinkRow {
+	rows := make([]staffLinkRow, len(links))
+	for i, link := range links {
+		rows[i] = staffLinkRow{Link: link, OwnerState: chat_status.OwnerUnknown}
+	}
 	pass := newStaffOwnerPass()
-	slots := make([]*staffLinkRow, len(links))
+	done := make(map[uint]bool, staffPanelPageSize)
+	began, asked := false, false
+	for {
+		_, _, start, end := staffPageBounds(len(rows), page)
+		var ask []int
+		for i := start; i < end; i++ {
+			if done[rows[i].Link.ID] {
+				continue
+			}
+			done[rows[i].Link.ID] = true
+			if row, ok := staffRowStored(rows[i].Link); ok {
+				rows[i] = row
+				continue
+			}
+			ask = append(ask, i)
+		}
+		if len(ask) == 0 {
+			return rows
+		}
+		if !asked {
+			asked = true
+			if began = staffCheckBegin(links[0].StaffChatID); began {
+				defer staffCheckEnd(links[0].StaffChatID)
+			}
+		}
+		if !began {
+			return rows
+		}
+		gone := checkStaffRows(ctx, b, pass, rows, ask)
+		if len(gone) == 0 {
+			return rows
+		}
+		rows = slices.DeleteFunc(rows, func(row staffLinkRow) bool { return gone[row.Link.ID] })
+	}
+}
 
+// checkStaffRows makes the live checks of the rows at the given places, in place, and returns
+// the links that are no longer there.
+func checkStaffRows(ctx context.Context, b *gotgbot.Bot, pass *staffOwnerPass, rows []staffLinkRow, ask []int) map[uint]bool {
+	removed := make([]bool, len(ask))
 	var group errgroup.Group
 	group.SetLimit(4) // at most 4 live Telegram checks in flight (T-01-29)
-	for i, link := range links {
+	for n, i := range ask {
 		group.Go(func() error {
-			// A panic leaves this link out of the panel until the next refresh.
-			defer error_handling.RecoverFromPanic("buildStaffPanelRows", "Staff")
-			row := staffLinkRow{Link: link, OwnerState: chat_status.OwnerUnknown}
-			if ctx.Err() == nil {
-				switch recheckLink(b, link, pass) {
-				case staffRecheckRemoved, staffRecheckGone:
-					return nil
-				case staffRecheckOK:
-					row.OwnerState = chat_status.OwnerMatch
-				}
-				member, result, err := chat_status.FetchBotMember(b, link.GroupChatID)
-				if result == chat_status.BotMemberUnknown {
-					log.Warnf("[Staff] panel: bot lookup in group %d failed: %v", link.GroupChatID, err)
-				} else {
-					row.Health = staffHealthFromBot(member, result)
-					row.HealthKnown = true
-					applyLinkHealth(b, link, row.Health)
-				}
+			// A panic leaves this link unknown until the next refresh.
+			defer error_handling.RecoverFromPanic("checkStaffRows", "Staff")
+			if ctx.Err() != nil {
+				return nil
 			}
-			slots[i] = &row
+			row := rows[i]
+			switch recheckLink(b, row.Link, pass) {
+			case staffRecheckRemoved, staffRecheckGone:
+				removed[n] = true
+				return nil
+			case staffRecheckOK:
+				row.OwnerState = chat_status.OwnerMatch
+			}
+			member, result, err := chat_status.FetchBotMember(b, row.Link.GroupChatID)
+			if result == chat_status.BotMemberUnknown {
+				log.Warnf("[Staff] panel: bot lookup in group %d failed: %v", row.Link.GroupChatID, err)
+			} else {
+				row.Health = staffHealthFromBot(member, result)
+				row.HealthKnown = true
+				applyLinkHealth(b, row.Link, row.Health)
+			}
+			row.CheckedAt = time.Now()
+			staffRowStore(row)
+			rows[i] = row
 			return nil
 		})
 	}
 	_ = group.Wait()
-
-	rows := make([]staffLinkRow, 0, len(links))
-	for _, slot := range slots {
-		if slot != nil {
-			rows = append(rows, *slot)
+	gone := make(map[uint]bool)
+	for n, i := range ask {
+		if removed[n] {
+			gone[rows[i].Link.ID] = true
 		}
 	}
-	return rows
+	return gone
 }
 
 // markLockedRows sets LockedSince on every row whose group has a confirmed active
@@ -510,7 +641,7 @@ func markLockedRows(rows []staffLinkRow) {
 }
 
 // buildStaffPanel loads the linked groups of staffGroup straight from the
-// database, checks each live and renders the given page. It is shared by /staff,
+// database, checks the given page live and renders it. It is shared by /staff,
 // Refresh and the buttons that re-render the panel in place.
 func buildStaffPanel(
 	b *gotgbot.Bot,
@@ -524,9 +655,9 @@ func buildStaffPanel(
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), staffPanelBuildTimeout)
 	defer cancel()
-	rows := buildStaffPanelRows(ctx, b, links)
+	rows := buildStaffPanelRows(ctx, b, links, page)
 	markLockedRows(rows)
-	text, keyboard := renderStaffPanel(tr, staffGroup, rows, b.Username, page, time.Now())
+	text, keyboard := renderStaffPanel(tr, staffGroup, rows, b.Username, page, staffPageCheckedAt(rows, page, time.Now()))
 	return text, keyboard, nil
 }
 
@@ -538,7 +669,7 @@ func isMessageNotModified(err error) bool {
 }
 
 // staffPanelRefresh handles the Refresh button: it rebuilds the page the button
-// names, live, and edits the same message in place. See staffPanelRebuild for the
+// names (buildStaffPanelRows), and edits the same message in place. See staffPanelRebuild for the
 // authority it requires.
 func (m moduleStruct) staffPanelRefresh(
 	b *gotgbot.Bot,

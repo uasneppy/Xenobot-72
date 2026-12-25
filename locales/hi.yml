@@ -11,6 +11,7 @@ admin_demote_not_admin: "यह व्यक्ति एडमिन नही�
 admin_demote_is_bot_itself: मैं खुद को डिमोट नहीं करूंगा।
 admin_demote_is_owner: इस व्यक्ति ने यह चैट बनाया है, मैं उन्हें कैसे डिमोट करूं?
 admin_demote_success_demote: सफलतापूर्वक %s को डिमोट किया गया!
+admin_errors_target_outranks: "अनुरोध अस्वीकृत। इस एडमिन के पास ऐसे अधिकार हैं जो आपके पास नहीं हैं। यह केवल चैट का निर्माता या समान अधिकारों वाला एडमिन कर सकता है।"
 admin_errors_err_cannot_demote: "डिमोट करने में विफल; हो सकता है मैं एडमिन न हूं, या उन्हें किसी अन्य एडमिन द्वारा प्रमोट किया गया हो।"
 admin_errors_err_cannot_promote: "प्रमोट करने में विफल; हो सकता है मैं एडमिन न हूं, या उन्हें किसी अन्य एडमिन द्वारा प्रमोट किया गया हो।"
 admin_errors_err_set_title: "कस्टम एडमिन टाइटल सेट करने में विफल; टाइटल सही नहीं हो सकता या इसमें इमोजी हो सकते हैं।"
@@ -85,6 +86,8 @@ common_cannot_identify_user: उपयोगकर्ता की पहचा�
 common_no_user_specified: मुझे नहीं पता आप किसके बारे में बात कर रहे हैं, आपको एक उपयोगकर्ता निर्दिष्ट करना होगा...!
 common_user_not_in_chat: यह उपयोगकर्ता इस चैट में नहीं है, मैं उन्हें कैसे प्रतिबंधित करूं?
 common_member_check_failed: "इस उपयोगकर्ता की स्थिति जाँची नहीं जा सकी। कुछ नहीं बदला गया। फिर से प्रयास करें।"
+common_group_run_busy: "यह पहले से चल रहा है, इस ग्रुप में कुछ मिनट पहले चला था, या मैं दूसरे ग्रुप में व्यस्त हूँ। कृपया बाद में फिर से प्रयास करें।"
+common_group_run_partial: "मैं सूची के अंत से पहले रुक गया। {minutes} मिनट बाद इसे फिर से चलाएँ, मैं वहीं से आगे बढ़ूँगा।"
 common_cannot_target_admin: "मैं ग्रुप एडमिनिस्ट्रेटर्स पर यह कार्रवाई नहीं कर सकता।"
 common_cannot_target_self: "मैं खुद पर यह कार्रवाई नहीं कर सकता।"
 common_no_reply_to_message: "इस कार्रवाई को करने के लिए आपको किसी उपयोगकर्ता के संदेश का जवाब देना होगा।"
@@ -687,6 +690,7 @@ aispam_breaker_notice: "⚠️ AI प्रदाता की बार-बा�
 aispam_outage_group: "⚠️ AI स्पैम जाँच रुकी हुई है: AI प्रदाता बार-बार विफल हो रहा है। जब तक वह फिर जवाब न दे, नए संदेश नहीं जाँचे जाते; /spam से चिह्नित टेक्स्ट अब भी पहचाने जाते हैं।"
 aispam_outage_log: "⚠️ AI स्पैम जाँच रुकी हुई है: AI प्रदाता बार-बार विफल हो रहा है। जब तक वह फिर जवाब न दे, नए संदेश नहीं जाँचे जाते; /spam से चिह्नित टेक्स्ट अब भी पहचाने जाते हैं। जाँच लौटने पर मैं यहाँ एक बार लिखूँगा।"
 aispam_outage_back: "✅ AI स्पैम जाँच फिर से काम कर रही है।"
+aispam_budget_log: "⚠️ AI स्पैम जाँच की प्रति घंटा सीमा पूरी हो गई है, इसलिए अगला घंटा शुरू होने तक AI नए संदेश नहीं जाँचेगा। /spam से चिह्नित टेक्स्ट अब भी पहचाने जाते हैं, और लॉक, ब्लैकलिस्ट और एंटीफ्लड पहले की तरह काम करते हैं।"
 aispam_key_rejected: "⚠️ <b>AI स्पैम प्रदाता ने मेरी कुंजी अस्वीकार कर दी</b> (HTTP {status})\n\nसभी समूहों में AI स्पैम जाँच रुकी हुई है। <code>TYPESAFE_API_KEY</code> और प्रदाता का खाता जाँचें: समाप्त कुंजी या बकाया बिल ऐसा ही दिखता है। मैं हर 5 मिनट में फिर कोशिश करता हूँ और जब तक कोई जाँच सफल न हो, यह संदेश नहीं दोहराऊँगा।"
 aispam_provider_forbidden: "⚠️ <b>AI स्पैम प्रदाता एक समूह की जाँचें अस्वीकार कर रहा है</b> (HTTP {status})\n\nएक समूह की पिछली जाँचें विफल रहीं, इसलिए मैं उसकी AI स्पैम जाँच हर बार 5 मिनट के लिए रोकता हूँ। कारण उस समूह के संदेश हो सकते हैं या प्रदाता के आपके खाते में किसी अनुमति की कमी। बाकी समूहों की जाँच जारी है। यह संदेश मैं दिन में अधिकतम एक बार भेजता हूँ।"
 aispam_notice_deleted: "🧠 मैंने {name} का एक संदेश हटा दिया: यह स्पैम जैसा लगा।"
@@ -767,6 +771,7 @@ blacklists_blacklist_already_blacklisted: "ये शब्द पहले स�
 blacklists_blacklist_give_bl_word: कृपया मुझे ब्लैकलिस्ट में जोड़ने के लिए एक शब्द दें!
 blacklists_blacklist_word_too_long: "ये शब्द बहुत लंबे हैं (अधिकतम 100 अक्षर): %s"
 blacklists_blacklist_word_too_broad: "ये शब्द बहुत सामान्य हैं (एक अकेला अक्षर, अंक या विराम चिह्न लगभग हर संदेश से मेल खाएगा): %s"
+blacklists_blacklist_word_limit: "नहीं जोड़े गए शब्द: {n}। एक समूह की ब्लैकलिस्ट में अधिकतम {max} शब्द हो सकते हैं। पहले कुछ हटाएँ।"
 blacklists_ls_bl_list_bl: "इस चैट में ये शब्द ब्लैकलिस्ट किए गए हैं:"
 blacklists_ls_bl_no_blacklisted: इस चैट में कोई ब्लैकलिस्ट किए गए शब्द नहीं हैं।
 blacklists_rm_all_bl_ask: "क्या आप वाकई इस चैट से सभी ब्लैकलिस्ट किए गए शब्दों को हटाना चाहते हैं?"
@@ -966,6 +971,7 @@ connections_allow_connect_turned_on: "उपयोगकर्ता कने�
 connections_connect_connected: "आप अब <b>%s</b> से जुड़ गए हैं!"
 connections_connect_connection_disabled: "उपयोगकर्ता कनेक्शन वर्तमान में इस चैट के लिए <b>अक्षम</b> है।\n\nकृपया एडमिन से अनुमति दें यदि आप कनेक्ट करना चाहते हैं!"
 connections_connect_tap_btn_connect: "कृपया इस चैट को अपने PM से कनेक्ट करने के लिए नीचे बटन दबाएं।"
+connections_connect_wait: "किसी दूसरी चैट से कनेक्ट करने से पहले कुछ सेकंड रुकें।"
 connections_connected: "आप वर्तमान में <b>%s</b> से जुड़े हैं!"
 connections_connections_btns_admin_conn_cmds: "उपलब्ध एडमिन कमांड"
 connections_connections_btns_user_conn_cmds: "उपलब्ध उपयोगकर्ता कमांड"
@@ -1349,6 +1355,7 @@ notes_invalid: अमान्य नोट!
 notes_save_success: "नोट <b>%s</b> सेव किया गया!\n<code>#%s</code> या <code>/get %s</code> से प्राप्त करें।"
 notes_save_failed: "नोट सेव करने में विफल। कृपया बाद में पुनः प्रयास करें।"
 notes_keyword_required: "कृपया जवाब देने के लिए एक कीवर्ड दें!"
+notes_limit_reached: "नोट्स की सीमा पूरी हो गई: एक ग्रुप में अधिकतम {max} नोट्स हो सकते हैं। नया नोट सहेजने के लिए एक नोट हटाएं।"
 notes_name_invalid: "नोट का नाम एक ही शब्द होना चाहिए, अधिकतम 100 अक्षरों का, और # से शुरू नहीं होना चाहिए।"
 notes_overwrite_confirm: "नोट पहले से मौजूद है!\nक्या आप इसे ओवरराइट करना चाहते हैं?"
 notes_remove_keyword_required: "कृपया हटाने के लिए एक कीवर्ड दें!"
@@ -1480,6 +1487,7 @@ purges_use_del_single: एक संदेश हटाने के लिए /
 purges_reply_to_purgeto: मुझे दिखाने के लिए किसी संदेश का जवाब दें कि कहाँ तक पर्ज करना है।
 purges_limit_exceeded: "एक बार में %d से अधिक संदेश पर्ज नहीं कर सकते! कृपया एक छोटी रेंज चुनें।"
 purges_forum_refused: "फ़ोरम विषयों वाले ग्रुप में पर्ज उपलब्ध नहीं है: इससे दूसरे विषयों के संदेश भी हट जाएँगे। एक संदेश हटाने के लिए उस संदेश का जवाब /del से दें।"
+purges_stopped_early: "मैं पहले ही रुक गया, क्योंकि Telegram साथ नहीं दे पाया। बाकी संदेश हटाने के लिए कमांड फिर से चलाएँ।"
 purges_invalid_button_data: "अमान्य बटन डेटा।"
 purges_invalid_message_id: "अमान्य संदेश ID।"
 purges_extended_docs: |
@@ -1503,7 +1511,7 @@ purges_extended_docs: |
 purges_notes_docs: |
   <b>नोट्स:</b>
   • <code>/purgefrom</code> मार्कर 30 सेकंड बाद समाप्त हो जाता है यदि <code>/purgeto</code> का पालन नहीं किया जाता
-  • बड़ी रेंज हटाना बेहतर प्रदर्शन के लिए समवर्ती प्रसंस्करण का उपयोग करता है
+  • बड़ी रेंज एक बार में 100 संदेश करके हटाई जाती है, और हर ग्रुप में एक समय पर एक ही पर्ज चलता है
   • स्टेटस संदेश (दिखाते हुए कि कितने संदेश हटाए गए) 3 सेकंड बाद ऑटो-डिलीट हो जाते हैं
   • बॉट पहले से हटाए गए संदेशों को बिना त्रुटियों के शानदार ढंग से संभालता है
 
@@ -1828,6 +1836,7 @@ chat_status_anon_prove_admin: "एडमिन साबित करने क�
 extraction_chat_not_found: "चैट से कनेक्ट करने में विफल: चैट प्राप्त करने में विफल: getChat करने में असमर्थ: Bad Request: chat not found"
 extraction_need_chat_id: "मुझे कनेक्ट करने के लिए एक चैट id चाहिए!"
 extraction_user_not_found: "इस नाम से कोई उपयोगकर्ता नहीं मिला; क्या आप सुनिश्चित हैं कि मैंने उन्हें पहले देखा है?"
+extraction_username_unconfirmed: "मैं पुष्टि नहीं कर सका कि यह यूज़रनेम अब भी उसी व्यक्ति का है जो मेरे रिकॉर्ड में है। उनके संदेश का जवाब दें या उनकी ID इस्तेमाल करें।"
 extraction_get_chat_member_failed: "उपयोगकर्ता प्राप्त करने में विफल: getChatMember करने में असमर्थ: Bad Request: chat not found"
 extraction_invalid_time_amount: "अमान्य समय राशि निर्दिष्ट की गई।"
 extraction_time_limit_exceeded: "1 वर्ष से अधिक का समय सेट नहीं किया जा सकता!"
@@ -1896,6 +1905,7 @@ eventmsg_plain_pm_mreqkick: "शर्तें पूरी न करने �
 eventmsg_plain_pm_mreqban: "शर्तें पूरी न करने पर आपको <b>{group}</b> से बैन कर दिया गया है।"
 eventmsg_plain_pm_mreqmute: "शर्तें पूरी न करने पर आपको <b>{group}</b> में म्यूट कर दिया गया है। सूचीबद्ध चीज़ें ठीक करें और ग्रुप में “मैंने ठीक कर लिया” दबाएँ।"
 eventmsg_pm_reason: "<b>कारण:</b> {reason}"
+eventmsg_pm_from: "📩 ग्रुप <b>{group}</b> की ओर से:"
 eventmsg_pm_until: "<b>तक:</b> {until}"
 eventmsg_pm_tban: "⏳ आपको <b>{group}</b> से {until} तक बैन कर दिया गया है।"
 eventmsg_pm_kick: "👢 आपको <b>{group}</b> से हटा दिया गया है। आप फिर से जुड़ सकते हैं।"
@@ -2187,6 +2197,7 @@ backup_module_logchannels: "लॉग चैनल"
 backup_module_reactions: "प्रतिक्रियाएं"
 
 # Callback validation strings (previously hardcoded)
+common_callback_expired: "यह बटन पुराना हो गया है।"
 common_callback_invalid_request: "अमान्य अनुरोध।"
 common_callback_message_unavailable: "संदेश अब उपलब्ध नहीं है।"
 
@@ -2384,6 +2395,7 @@ feds_import_wait: "Please wait <b>{minutes} min</b> before importing again."
 feds_passive_ban: "{user} is fbanned in <b>{name}</b> and was removed.\nReason: {reason}"
 feds_callback_denied: "You cannot use this button."
 feds_callback_stale: "This button is no longer valid."
+channel_link_not_admin: "आपको उस चैनल का ऐसा एडमिन होना चाहिए जिसे वहाँ पोस्ट करने का अधिकार हो, और पोस्ट को गुमनाम रूप से नहीं, बल्कि अपने नाम से फ़ॉरवर्ड करें।"
 logs_need_channel: "Use /setlog in a channel, then forward that message to the group."
 logs_forward_to_group: "Forward this message to the group you want to log."
 logs_set_ok: "Log channel set. Admin actions from this chat will be sent there."
@@ -2399,6 +2411,7 @@ logs_group_only: "This command can only be used in groups."
 bans_banme_is_admin: "Admins cannot ban themselves. Resign first."
 bans_banme_ok: "As you wish. You are banned."
 bans_unbanall_ask: "Unban every known user in this chat? This cannot be undone easily."
+bans_unbanall_running: "मैं यहाँ के उन उपयोगकर्ताओं का बैन हटा रहा हूँ जिन्हें मैं जानता हूँ। पूरा होने पर मैं इस संदेश को बदल दूँगा।"
 bans_unbanall_done: "Issued unban for {count} known users."
 bans_unbanall_cancel: "Cancelled."
 admin_setgtitle_need_title: "Give me a new group title."
@@ -2579,6 +2592,7 @@ staff_act_abort_not_staff: "यह चैट अब स्टाफ ग्रु
 staff_act_abort_issuer_left: "आप अब इस स्टाफ ग्रुप के सदस्य नहीं हैं। कुछ भी नहीं किया गया।"
 staff_act_abort_links_changed: "यह कार्ड दिखाए जाने के बाद जुड़े हुए ग्रुप बदल गए ({old} पहले, {new} अब)। कुछ भी नहीं किया गया; कमांड दोबारा चलाएं।"
 staff_act_target_busy: "इस यूज़र पर एक और स्टाफ कार्रवाई अभी चल रही है। उसका सारांश आने तक रुकें, फिर पुष्टि करें दोबारा दबाएं।"
+staff_act_too_many_runs: "इस समय बहुत सारी स्टाफ कार्रवाइयां चल रही हैं। उनमें से किसी एक का सारांश आने तक रुकें, फिर पुष्टि करें दोबारा दबाएं।"
 staff_act_abort_check_failed: "मैं अभी इसकी जांच नहीं कर सका। कुछ भी नहीं किया गया; कृपया कमांड दोबारा चलाएं।"
 staff_act_line_skipped: "छोड़ा गया: {reason}"
 staff_act_line_failed: "विफल: {reason}"
@@ -4479,6 +4493,7 @@ log_n_name: "नाम बदलाव: {n}"
 log_n_edit: "संपादन: {n}"
 log_n_delete: "हटाए गए: {n}"
 log_n_chat: "समूह के बदलाव: {n}"
+log_n_authority: "बॉट के अधिकारों या मालिक के बदलाव: {n}"
 log_n_captcha: "CAPTCHA: {n}"
 
 # ---
@@ -4516,6 +4531,7 @@ log_w_newc_forwards: "फ़ॉरवर्ड"
 log_w_newc_media: "मीडिया"
 log_w_newc_mentions: "उल्लेख"
 log_w_linked: "जोड़ा गया"
+log_w_moved: "दूसरे चैनल पर ले जाया गया"
 log_w_unlinked: "हटाया गया"
 log_w_cleared: "हटाया"
 

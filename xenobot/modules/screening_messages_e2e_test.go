@@ -184,7 +184,11 @@ func (e *screeningMessagesE2E) expire(attempt *db.CaptchaAttempts) {
 		Updates(map[string]any{"created_at": past.Add(-time.Minute), "expires_at": past}).Error; err != nil {
 		e.t.Fatalf("move the expiry: %v", err)
 	}
-	attempt.ExpiresAt = past
+	attempt.CreatedAt, attempt.ExpiresAt = past.Add(-time.Minute), past
+	// The challenge mute was placed for the moment the attempt was created.
+	e.fake.setMember(e.chat.Id, attempt.UserID, staffFakeMember{
+		Status: gotgbot.ChatMemberStatusRestricted, IsMember: true, UntilDate: captcha.ChallengeMuteUntil(attempt.CreatedAt),
+	})
 	if claimed, err := expireCaptchaAttempt(e.bot, attempt); !claimed || err != nil {
 		e.t.Fatalf("expireCaptchaAttempt(%d) = (%v, %v), want claimed", attempt.UserID, claimed, err)
 	}

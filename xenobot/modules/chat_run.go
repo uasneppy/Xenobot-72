@@ -319,42 +319,45 @@ func chatReserve(client *redis.Client, chatID, userID int64) chatBudgetResult {
 }
 
 // chatReserveWith is chatReserve for one family of budgets (b for conversations, brief:b for
-// briefs) with its own limits.
-type chatBudgetStep struct {
-	key   string
-	limit int64
+// briefs) with its own limits. One account also has a budget over all groups, and new or heavy groups
+// share half of the total (aiBudgetReserve), so an outsider's groups cannot spend everybody's hour. A
+// userID of 0 is a check no member asked for.
+func chatReserveWith(client *redis.Client, chatID, userID int64, family string, userLimit, chatLimit, globalLimit int64) chatBudgetResult {
+	return chatReserveLane(client, chatID, chatLaneBudget(chatID, userID, family, userLimit, chatLimit, globalLimit))
 }
 
-func chatReserveSteps(client *redis.Client, steps []chatBudgetStep) chatBudgetResult {
-	for _, step := range steps {
-		allowed, err := raidAIBudgetTake(client, step.key, step.limit)
-		if err != nil {
-			return chatBudgetFault
-		}
-		if !allowed {
-			return chatBudgetCapped
-		}
+// chatReserveChat is chatReserveWith for a lane that counts no member.
+func chatReserveChat(client *redis.Client, chatID int64, family string, chatLimit, globalLimit int64) chatBudgetResult {
+	lane := chatLaneBudget(chatID, 0, family, 0, chatLimit, globalLimit)
+	lane.userKey = ""
+	return chatReserveLane(client, chatID, lane)
+}
+
+func chatReserveLane(client *redis.Client, chatID int64, lane aiLaneBudget) chatBudgetResult {
+	switch scope, err := aiBudgetReserve(client, chatID, lane); {
+	case err != nil:
+		return chatBudgetFault
+	case scope != aiBudgetTaken:
+		return chatBudgetCapped
 	}
 	return chatBudgetReserved
 }
 
-func chatReserveWith(client *redis.Client, chatID, userID int64, family string, userLimit, chatLimit, globalLimit int64) chatBudgetResult {
+// chatLaneBudget names the counters of one family for this hour.
+func chatLaneBudget(chatID, userID int64, family string, userLimit, chatLimit, globalLimit int64) aiLaneBudget {
 	stamp := raidAIHourStamp(raidNow())
 	chat := strconv.FormatInt(chatID, 10)
-	return chatReserveSteps(client, []chatBudgetStep{
-		{chatKeyPrefix + family + ":u:" + chat + ":" + strconv.FormatInt(userID, 10) + ":" + stamp, userLimit},
-		{chatKeyPrefix + family + ":c:" + chat + ":" + stamp, chatLimit},
-		{chatKeyPrefix + family + ":g:" + stamp, globalLimit},
-	})
-}
-
-func chatReserveChat(client *redis.Client, chatID int64, family string, chatLimit, globalLimit int64) chatBudgetResult {
-	stamp := raidAIHourStamp(raidNow())
-	chat := strconv.FormatInt(chatID, 10)
-	return chatReserveSteps(client, []chatBudgetStep{
-		{chatKeyPrefix + family + ":c:" + chat + ":" + stamp, chatLimit},
-		{chatKeyPrefix + family + ":g:" + stamp, globalLimit},
-	})
+	prefix := chatKeyPrefix + family
+	return aiLaneBudget{
+		userKey:     prefix + ":u:" + chat + ":" + strconv.FormatInt(userID, 10) + ":" + stamp,
+		accountKey:  aiAccountKey(prefix+":a:", userID, stamp),
+		chatKey:     prefix + ":c:" + chat + ":" + stamp,
+		poolKey:     prefix + ":p:" + stamp,
+		globalKey:   prefix + ":g:" + stamp,
+		userLimit:   userLimit,
+		chatLimit:   chatLimit,
+		globalLimit: globalLimit,
+	}
 }
 
 // chatIsSilenceReply reports whether a model reply is chatprompt.SilenceToken and nothing else: spaces,

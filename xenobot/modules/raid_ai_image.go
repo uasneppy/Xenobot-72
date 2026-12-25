@@ -64,8 +64,9 @@ const (
 
 // The hourly image-check budgets (D-20): code constants, held in variables only so a test can make
 // them small. Production code never reassigns them. The per-account budget sits in front of
-// the two shared ones (WR-01): one account posting distinct photos spends its own 20 units
-// and then nothing else, so it can neither empty its group's 150 nor the fleet's 500.
+// the shared ones (WR-01): one account posting distinct photos spends its own 20 units
+// and then nothing else, so it can neither empty its group's 150 nor the fleet's 500. Over
+// several groups aiBudgetReserve bounds an account and new groups.
 var (
 	raidAIUserHourlyBudget   int64 = 20
 	raidAIChatHourlyBudget   int64 = 150
@@ -444,31 +445,40 @@ func raidAIStoreVerdict(client *redis.Client, uniqueID string, probability float
 	}
 }
 
-// raidAIBudgetTake adds one to an hourly counter and reports whether it is still within
-// limit. The unit is reserved before the call, so a call that fails still spends it (the
-// conservative side).
-func raidAIBudgetTake(client *redis.Client, key string, limit int64) (bool, error) {
+// raidAIBudgetCount adds one to an hourly counter and returns what it holds then.
+func raidAIBudgetCount(client *redis.Client, key string) (int64, error) {
 	ctx, cancel := context.WithTimeout(cache.Context, raidRedisTimeout)
 	defer cancel()
 	pipe := client.TxPipeline()
 	count := pipe.Incr(ctx, key)
 	pipe.Expire(ctx, key, raidAIBudgetTTL)
 	if _, err := pipe.Exec(ctx); err != nil {
-		return false, err
+		return 0, err
 	}
-	return count.Val() <= limit, nil
+	return count.Val(), nil
 }
 
-// raidAIReserveBudget takes one unit of the account's hourly budget in this chat, then one of
-// the chat's, then one of the fleet's, each with the same atomic INCR+EXPIRE. A refusal counts
-// as capped and a Redis error as shed; both are no verdict. An account over its own budget
-// spends neither shared unit, and a chat over its own never spends the fleet's.
+// raidAIBudgetTake adds one to an hourly counter and reports whether it is still within limit.
+func raidAIBudgetTake(client *redis.Client, key string, limit int64) (bool, error) {
+	count, err := raidAIBudgetCount(client, key)
+	return err == nil && count <= limit, err
+}
+
+// raidAIReserveBudget takes one unit of the account's hourly budget in this chat and over all chats, then of
+// the chat's, then of the fleet's (aiBudgetReserve). A refusal counts as capped and a Redis error as shed;
+// both are no verdict.
 func raidAIReserveBudget(client *redis.Client, chatID, userID int64) bool {
 	stamp := raidAIHourStamp(raidNow())
-	return raidAIReserveUnits(client, chatID, "image", []raidAIBudget{
-		{raidKey(chatID, raidPartAIUserBudget+":"+strconv.FormatInt(userID, 10)+":"+stamp), raidAIUserHourlyBudget},
-		{raidKey(chatID, raidPartAIBudget+":"+stamp), raidAIChatHourlyBudget},
-		{raidAIGlobalBudgetPrefix + stamp, raidAIGlobalHourlyBudget},
+	return raidAIReserveLane(client, chatID, "image", aiLaneBudget{
+		userKey:      raidKey(chatID, raidPartAIUserBudget+":"+strconv.FormatInt(userID, 10)+":"+stamp),
+		accountKey:   aiAccountKey(raidAIGlobalBudgetPrefix+"u:", userID, stamp),
+		chatKey:      raidKey(chatID, raidPartAIBudget+":"+stamp),
+		poolKey:      raidAIGlobalBudgetPrefix + "pool:" + stamp,
+		globalKey:    raidAIGlobalBudgetPrefix + stamp,
+		userLimit:    raidAIUserHourlyBudget,
+		chatLimit:    raidAIChatHourlyBudget,
+		globalLimit:  raidAIGlobalHourlyBudget,
+		accountFloor: raidAIAccountFloor,
 	})
 }
 

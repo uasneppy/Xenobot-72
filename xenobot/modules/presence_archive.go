@@ -183,8 +183,8 @@ func (moduleStruct) setArchive(b *gotgbot.Bot, ctx *ext.Context) error {
 }
 
 // bindSetArchiveForward is step 2 of /setarchive, shared by the command and the group-11 forward
-// watcher. Admin and Staff Group checks run before consuming the pending marker so non-admins and
-// refused Staff Groups never burn the token.
+// watcher. Admin and Staff Group checks, and forwarderRunsChannel for the origin channel, run before
+// consuming the pending marker so non-admins and refused Staff Groups never burn the token.
 func bindSetArchiveForward(b *gotgbot.Bot, ctx *ext.Context) bool {
 	msg := ctx.EffectiveMessage
 	chat := ctx.EffectiveChat
@@ -216,6 +216,9 @@ func bindSetArchiveForward(b *gotgbot.Bot, ctx *ext.Context) bool {
 	}
 	if !presenceArchiveBotCanPost(b, originChat) {
 		replyHTML(b, msg, trS(tr, "archive_bot_cannot_post"))
+		return true
+	}
+	if !forwarderRunsChannel(b, ctx, originChat.Id, from.Id) {
 		return true
 	}
 	if !consumePendingMarker(key) {
@@ -599,7 +602,7 @@ func presenceDeliverArchive(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.Me
 			opts = &gotgbot.ForwardMessageOpts{MessageThreadId: settings.ArchiveThreadID}
 		}
 		var posted int64
-		err := presencePaced(ctx, func(callCtx context.Context) error {
+		err := presencePaced(ctx, settings.ArchiveChatID, func(callCtx context.Context) error {
 			sent, callErr := b.ForwardMessageWithContext(callCtx, settings.ArchiveChatID, chatID, msgID, opts)
 			if callErr == nil && sent != nil {
 				posted = sent.MessageId
@@ -632,7 +635,7 @@ func presenceDeliverArchive(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.Me
 		}
 	}
 	var posted int64
-	err := presencePaced(ctx, func(callCtx context.Context) error {
+	err := presencePaced(ctx, settings.ArchiveChatID, func(callCtx context.Context) error {
 		sent, callErr := b.CopyMessageWithContext(callCtx, settings.ArchiveChatID, chatID, msgID, opts)
 		if callErr == nil && sent != nil {
 			posted = sent.MessageId

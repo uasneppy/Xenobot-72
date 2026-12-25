@@ -12,7 +12,6 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/callbackquery"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
@@ -126,6 +125,7 @@ func moderationTban(m *moduleStruct) *moderationCommand {
 				return errManualReasonRequired
 			}
 			t.reason = expandManualReason(c.Chat.Id, t.reason)
+			c.noteTarget(t.userID)
 			_, err := c.Chat.BanMember(c.Bot, t.userID, &gotgbot.BanChatMemberOpts{UntilDate: _time})
 			t.applied = err == nil
 			return err
@@ -485,6 +485,7 @@ func moderationUnban(m *moduleStruct) *moderationCommand {
 				}
 				return nil
 			}
+			c.noteTarget(t.userID)
 			// only_if_banned: without it Telegram removes a current member, so /unban
 			// of a member who is not banned would kick them.
 			_, err := c.Chat.UnbanMember(c.Bot, t.userID, &gotgbot.UnbanChatMemberOpts{OnlyIfBanned: true})
@@ -725,6 +726,14 @@ func (moduleStruct) restrictButtonHandler(b *gotgbot.Bot, ctx *ext.Context) erro
 		return ext.EndGroups
 	}
 
+	// The target comes from callback data, which Telegram does not authenticate, and a card can
+	// outlive a promotion: refuse whom /kick, /mute and /ban refuse.
+	if userId == b.Id || chat_status.IsUserBanProtected(b, ctx, chat, userId) {
+		text, _ := tr.GetString("common_cannot_target_admin")
+		_, _ = query.Answer(b, &gotgbot.AnswerCallbackQueryOpts{Text: text, ShowAlert: true})
+		return ext.EndGroups
+	}
+
 	if action == "kick" || action == "mute" {
 		if state := readLiveTarget(b, chat.Id, userId); state != liveTargetInChat {
 			answerLiveTargetRefusal(b, query, tr, state)
@@ -769,6 +778,7 @@ func (moduleStruct) restrictButtonHandler(b *gotgbot.Bot, ctx *ext.Context) erro
 			formatting.MentionHtml(int64(userId), actionUser.FirstName),
 		)
 	case "ban":
+		targetWasMember(tracing.UpdateContext(ctx), b, chat, userId) // keeps them known as one after the ban
 		_, err := chat.BanMember(b, int64(userId), &gotgbot.BanChatMemberOpts{})
 		if err != nil {
 			log.Error(err)
@@ -1211,28 +1221,42 @@ func (m moduleStruct) unbanAllCallback(b *gotgbot.Bot, ctx *ext.Context) error {
 	var helpText string
 	switch action {
 	case "yes":
-		chatID := query.Message.GetChat().Id
-		users, err := chats.GetChatUsersCachedContext(tracing.UpdateContext(ctx), chatID)
-		if err != nil {
-			log.Debugf("[Bans] unbanall GetChatUsersCached %d: %v", chatID, err)
-			users = nil
-		}
-		unbanned := 0
-		for _, userID := range users {
-			if !chat_status.IsValidUserId(userID) || userID == b.Id {
-				continue
+		chatID, card, chat := query.Message.GetChat().Id, query.Message, ctx.EffectiveChat
+		by := pressActorOf(b, chat, user)
+		// The card says that the run started, without buttons, before the run can finish and edit it.
+		shown := make(chan struct{})
+		if !startGroupWalk(chatID, groupRunUnbanAll, func(ctx context.Context) {
+			<-shown
+			unbanned := 0
+			complete := walkGroupMembers(ctx, b, chatID, groupRunUnbanAll, func(userID int64) error {
+				err := groupRunCall(ctx, func(callCtx context.Context) error {
+					_, err := b.UnbanChatMemberWithContext(callCtx, chatID, userID, &gotgbot.UnbanChatMemberOpts{OnlyIfBanned: true})
+					return err
+				})
+				if err != nil {
+					log.Debugf("[Bans] unbanall user %d: %v", userID, err)
+					return err
+				}
+				unbanned++
+				return nil
+			})
+			if unbanned > 0 {
+				logAdminAction(b, chat, by, "🕊", "UNBAN", nil, logCounted(unbanned, "unbanall"))
 			}
-			if _, err := b.UnbanChatMember(chatID, userID, &gotgbot.UnbanChatMemberOpts{OnlyIfBanned: true}); err != nil {
-				log.Debugf("[Bans] unbanall user %d: %v", userID, err)
-				continue
+			done := groupWalkText(tr, settingsText(tr, "bans_unbanall_done", i18n.TranslationParams{"count": unbanned}), complete)
+			if _, _, err := card.EditText(b, &gotgbot.EditMessageTextOpts{Text: done, ParseMode: formatting.HTML}); err != nil {
+				log.Warnf("[Bans] the result of /unbanall in chat %d was not posted: %v", chatID, err)
 			}
-			unbanned++
+		}) {
+			_, err := query.Answer(b, &gotgbot.AnswerCallbackQueryOpts{Text: settingsText(tr, "common_group_run_busy"), ShowAlert: true})
+			if err != nil {
+				log.Error(err)
+				return err
+			}
+			return ext.EndGroups
 		}
-		if unbanned > 0 {
-			logAdminAction(b, ctx.EffectiveChat, pressActorOf(b, ctx.EffectiveChat, user), "🕊", "UNBAN",
-				nil, logCounted(unbanned, "unbanall"))
-		}
-		helpText, _ = tr.GetString("bans_unbanall_done", i18n.TranslationParams{"count": unbanned})
+		defer close(shown)
+		helpText = settingsText(tr, "bans_unbanall_running")
 	case "no":
 		helpText, _ = tr.GetString("bans_unbanall_cancel")
 	default:

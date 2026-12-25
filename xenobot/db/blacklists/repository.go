@@ -27,6 +27,9 @@ func AddBlacklistContext(ctx context.Context, chatId int64, trigger, action stri
 	return AddBlacklistTimedContext(ctx, chatId, trigger, action, 0)
 }
 
+// MaxWords is the most blacklist words one chat may hold. A chat that holds more already keeps them.
+const MaxWords = 500
+
 // AddBlacklistTimedContext stores a word that matches anywhere, the only kind there was before
 // AddBlacklistEntryContext, which it wraps.
 func AddBlacklistTimedContext(ctx context.Context, chatId int64, trigger, action string, secs int) error {

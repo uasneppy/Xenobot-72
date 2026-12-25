@@ -96,15 +96,11 @@ func TestLogOverflowCountsAJoinOnce(t *testing.T) {
 	u := logTestUser("Late")
 	m.client.responses["getChatMember"] = []byte(`{"status":"member","user":{"id":1,"first_name":"m"}}`)
 	full := func(update *gotgbot.Update) {
-		for range logInFlightMax {
-			raidPosts.start()
-		}
+		free := fillLogSlots()
 		m.updateID++
 		update.UpdateId = m.updateID
 		err := m.dispatcher.ProcessUpdate(m.bot, update, nil)
-		for range logInFlightMax {
-			raidPosts.finish()
-		}
+		free()
 		if err != nil {
 			t.Fatal(err)
 		}

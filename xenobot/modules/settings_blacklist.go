@@ -507,17 +507,18 @@ func settingsBlacklistPrompt(v settingsView, _ string) []string {
 // settingsBlacklistCounts is how many of the typed words fell into each category: the page words only counts, never a
 // word (U-7).
 type settingsBlacklistCounts struct {
-	Added, Already, TooLong, TooBroad, Failed int
+	Added, Already, TooLong, TooBroad, OverLimit, Failed int
 }
 
 // settingsBlacklistCountsOf is the counts of an apply result.
 func settingsBlacklistCountsOf(result blacklistAddResult) settingsBlacklistCounts {
 	return settingsBlacklistCounts{
-		Added:    len(result.Added),
-		Already:  len(result.Already),
-		TooLong:  len(result.TooLong),
-		TooBroad: len(result.TooBroad),
-		Failed:   result.Failed,
+		Added:     len(result.Added),
+		Already:   len(result.Already),
+		TooLong:   len(result.TooLong),
+		TooBroad:  len(result.TooBroad),
+		OverLimit: result.OverLimit,
+		Failed:    result.Failed,
 	}
 }
 
@@ -534,6 +535,7 @@ func settingsBlacklistCountLines(tr *i18n.Translator, c settingsBlacklistCounts)
 		{"settings_bl_saved_already", c.Already, i18n.TranslationParams{"n": c.Already}},
 		{"settings_bl_saved_too_long", c.TooLong, i18n.TranslationParams{"n": c.TooLong, "max": listKeywordMaxRunes}},
 		{"settings_bl_saved_too_broad", c.TooBroad, i18n.TranslationParams{"n": c.TooBroad}},
+		{"blacklists_blacklist_word_limit", c.OverLimit, i18n.TranslationParams{"n": c.OverLimit, "max": blacklists.MaxWords}},
 		{"settings_bl_saved_failed", c.Failed, i18n.TranslationParams{"n": c.Failed}},
 	} {
 		if line.n > 0 {

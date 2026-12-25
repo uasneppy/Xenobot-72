@@ -39,8 +39,8 @@ func logGroupChat(chat gotgbot.Chat) bool {
 }
 
 // logLater runs run in the background when chat has a channel for category, so a watcher that has to
-// ask something first does not make the update wait. It counts in raidPosts like every post; past
-// logInFlightMax it counts the event for the summary instead.
+// ask something first does not make the update wait. It counts in raidPosts like every post; with no
+// place left (logSlotTake) it counts the event for the summary instead.
 func logLater(chat gotgbot.Chat, category, kind string, run func(context.Context)) {
 	logLaterOnce(chat, category, kind, nil, run)
 }
@@ -50,13 +50,14 @@ func logLater(chat gotgbot.Chat, category, kind string, run func(context.Context
 func logLaterOnce(
 	chat gotgbot.Chat, category, kind string, first func(context.Context) bool, run func(context.Context),
 ) {
-	if !raidPosts.startBelow(logInFlightMax) {
+	slot := logSlotTakeFor(chat.Id, kind)
+	if slot == nil {
 		if first == nil || first(context.Background()) {
 			logCountSkipped(chat.Id, category, kind)
 		}
 		return
 	}
-	logGo(func(ctx context.Context) {
+	logGoSlot(slot, func(ctx context.Context) {
 		if _, ok := logChannelOf(ctx, chat.Id, category); ok {
 			run(ctx)
 		}

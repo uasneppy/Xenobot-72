@@ -41,7 +41,32 @@ func parseFedBanFile(name string, data []byte) ([]models.FederationBan, error) {
 	}
 }
 
+// fedBanLineMax is the longest line of a CSV ban list in bytes: an ID and a reason fit many times over.
+const fedBanLineMax = 32 * 1024
+
+// maxFedBanFileSize is the largest ban list; federations.MaxImportBans rows with ordinary reasons fit.
+const maxFedBanFileSize = 4 * 1024 * 1024
+
+// csvLinesWithin reports whether no line of data is longer than limit. The CSV reader builds every
+// field of a line before a row can be refused, so a file that is one line of commas must stop here.
+func csvLinesWithin(data []byte, limit int) bool {
+	for len(data) > 0 {
+		end := bytes.IndexByte(data, '\n')
+		if end < 0 {
+			end = len(data) - 1
+		}
+		if end > limit {
+			return false
+		}
+		data = data[end+1:]
+	}
+	return true
+}
+
 func parseFedBanCSV(data []byte) ([]models.FederationBan, error) {
+	if !csvLinesWithin(data, fedBanLineMax) {
+		return nil, fmt.Errorf("csv line over the length limit")
+	}
 	reader := csv.NewReader(bytes.NewReader(data))
 	reader.TrimLeadingSpace = true
 	reader.FieldsPerRecord = -1
@@ -113,14 +138,14 @@ func parseFedBanJSON(data []byte) ([]models.FederationBan, error) {
 		}
 	}
 	for !array || decoder.More() {
-		var row map[string]any
+		var row fedBanRow
 		if err := decoder.Decode(&row); err != nil {
 			if err == io.EOF && !array {
 				break
 			}
 			return nil, err
 		}
-		if ban, ok := mapToFedBan(row); ok {
+		if ban, ok := row.ban(); ok {
 			out = append(out, ban)
 			if len(out) > federations.MaxImportBans {
 				return nil, errFedBanFileTooLong
@@ -139,39 +164,64 @@ func parseFedBanJSON(data []byte) ([]models.FederationBan, error) {
 	return out, nil
 }
 
-func mapToFedBan(row map[string]any) (models.FederationBan, bool) {
-	raw, ok := row["user_id"]
-	if !ok {
-		raw, ok = row["id"]
-	}
-	if !ok {
-		return models.FederationBan{}, false
-	}
-	userID, ok := anyToInt64(raw)
-	if !ok || userID <= 0 {
-		return models.FederationBan{}, false
-	}
-	reason, _ := row["reason"].(string)
-	return models.FederationBan{UserID: userID, Reason: reason}, true
+// fedBanRow is one ban of a JSON list. Only these fields are decoded: whatever else a row holds is
+// skipped without being built, so a small file cannot unfold into a large tree.
+type fedBanRow struct {
+	UserID fedBanID   `json:"user_id"`
+	ID     fedBanID   `json:"id"`
+	Reason fedBanText `json:"reason"`
 }
 
-func anyToInt64(v any) (int64, bool) {
-	switch n := v.(type) {
-	case float64:
-		return int64(n), true
-	case json.Number:
-		i, err := n.Int64()
-		return i, err == nil
-	case string:
-		i, err := strconv.ParseInt(strings.TrimSpace(n), 10, 64)
-		return i, err == nil
-	case int64:
-		return n, true
-	case int:
-		return int64(n), true
-	default:
-		return 0, false
+// fedBanID is a user ID written as a number or as a string; anything else reads as absent.
+type fedBanID struct {
+	present bool
+	value   int64
+}
+
+func (id *fedBanID) UnmarshalJSON(raw []byte) error {
+	*id = fedBanID{present: true}
+	text := string(raw[:min(len(raw), 40)])
+	if len(raw) > 40 || text == "" {
+		return nil
 	}
+	if text[0] == '"' {
+		var quoted string
+		if err := json.Unmarshal(raw, &quoted); err != nil {
+			return nil //nolint:nilerr // an unreadable ID is an unusable row, not a bad file
+		}
+		id.value, _ = strconv.ParseInt(strings.TrimSpace(quoted), 10, 64)
+		return nil
+	}
+	if n, err := strconv.ParseInt(text, 10, 64); err == nil {
+		id.value = n
+		return nil
+	}
+	if f, err := strconv.ParseFloat(text, 64); err == nil && f > 0 && f < 1<<53 {
+		id.value = int64(f)
+	}
+	return nil
+}
+
+// fedBanText is a string; a value of any other kind reads as empty.
+type fedBanText string
+
+func (t *fedBanText) UnmarshalJSON(raw []byte) error {
+	*t = ""
+	if len(raw) == 0 || raw[0] != '"' {
+		return nil
+	}
+	return json.Unmarshal(raw, (*string)(t))
+}
+
+func (row fedBanRow) ban() (models.FederationBan, bool) {
+	id := row.UserID
+	if !id.present {
+		id = row.ID
+	}
+	if id.value <= 0 {
+		return models.FederationBan{}, false
+	}
+	return models.FederationBan{UserID: id.value, Reason: string(row.Reason)}, true
 }
 
 func formatFedBanCSV(bans []models.FederationBan, mini bool) ([]byte, error) {
@@ -267,12 +317,15 @@ func downloadTelegramFile(b *gotgbot.Bot, fileID string) ([]byte, error) {
 
 func downloadFedBanDocument(b *gotgbot.Bot, doc *gotgbot.Document, tr *i18n.Translator) ([]byte, string) {
 	fail, _ := tr.GetString("feds_import_failed")
-	if doc.FileSize > maxBackupFileSize {
+	if doc.FileSize > maxFedBanFileSize {
 		return nil, fail
 	}
 	data, err := downloadTelegramFile(b, doc.FileId)
 	if err != nil {
 		log.Errorf("[Federations] download: %v", err)
+		return nil, fail
+	}
+	if len(data) > maxFedBanFileSize {
 		return nil, fail
 	}
 	return data, ""

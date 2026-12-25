@@ -32,6 +32,7 @@ var eventMsgLocaleLimits = map[string]eventMsgLimit{
 	"eventmsg_pm_unmute":          {140, 200},
 	"eventmsg_pm_reason":          {40, 60},
 	"eventmsg_pm_until":           {40, 60},
+	"eventmsg_pm_from":            {40, 60},
 	"eventmsg_pm_unmute_lockdown": {140, 200},
 	"eventmsg_pm_warn":            {140, 200},
 	"eventmsg_pm_warnlimit":       {140, 200},

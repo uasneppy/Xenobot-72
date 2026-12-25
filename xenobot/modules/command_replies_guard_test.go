@@ -39,7 +39,9 @@ const repliesGuardDepth = 4
 // run's coordinator, which can reply to a staff command in a Staff Group, a chat no member rule
 // ever deletes in (deletionAct refuses it, D-17). The allow-list therefore stays empty and the
 // guard stays as it is.
-var repliesGuardAllowed = map[string]string{}
+var repliesGuardAllowed = map[string]string{
+	"lockdown_worker.go: lockdownPostTally": "answers the bot's own lockdown notice, never a command",
+}
 
 // repliesGuardFinding is one goroutine of the package that replies.
 type repliesGuardFinding struct {

@@ -117,6 +117,7 @@ func TestZombiesGroupAdminPath(t *testing.T) {
 	if err := miscModule.zombies(bot, ctx); err != ext.EndGroups {
 		t.Fatalf("zombies: %v", err)
 	}
+	groupRunJobs.wait()
 }
 
 func TestZombiesKicksDeletedAccounts(t *testing.T) {
@@ -135,6 +136,7 @@ func TestZombiesKicksDeletedAccounts(t *testing.T) {
 	if err := miscModule.zombies(bot, newModuleMessageContext(bot, chat, admin, "/zombies")); err != ext.EndGroups {
 		t.Fatalf("zombies deleted: %v", err)
 	}
+	groupRunJobs.wait()
 	if calls := client.callsFor("unbanChatMember"); len(calls) == 0 {
 		t.Fatal("expected deleted account to be kicked")
 	}

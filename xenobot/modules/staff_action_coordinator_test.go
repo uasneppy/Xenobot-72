@@ -26,10 +26,10 @@ func TestStaffRunCoordinatorPanicKeepsTargetLock(t *testing.T) {
 	card := &staffActionCard{
 		Token: token, Issuer: env.issuer.Id, StaffChat: env.staffChat, Kind: staffKindBan, Target: staffTestTarget,
 	}
-	if held, err := acquireStaffTargetLock(card.Target, token); err != nil || !held {
+	if held, err := acquireStaffTargetLock(card.StaffChat, card.Target, token); err != nil || !held {
 		t.Fatalf("acquireStaffTargetLock = %v, %v", held, err)
 	}
-	t.Cleanup(func() { releaseStaffTargetLock(card.Target, token) })
+	t.Cleanup(func() { releaseStaffTargetLock(card.StaffChat, card.Target, token) })
 
 	links := []models.StaffGroupLink{{GroupChatID: env.groups[0]}, {GroupChatID: env.groups[1]}}
 	release := make(chan struct{})
@@ -69,7 +69,7 @@ func TestStaffRunCoordinatorPanicKeepsTargetLock(t *testing.T) {
 	}
 	deadline := time.Now().Add(200 * time.Millisecond)
 	for time.Now().Before(deadline) {
-		if holder := targetLockHolder(t, card.Target); holder != token {
+		if holder := targetLockHolder(t, card.StaffChat, card.Target); holder != token {
 			close(release)
 			t.Fatalf("target lock holder = %q while the fan-out still runs, want %q", holder, token)
 		}
@@ -84,7 +84,7 @@ func TestStaffRunCoordinatorPanicKeepsTargetLock(t *testing.T) {
 	default:
 		t.Fatal("the run did not deliver its final summary after the progress panic")
 	}
-	if holder := targetLockHolder(t, card.Target); holder != "" {
+	if holder := targetLockHolder(t, card.StaffChat, card.Target); holder != "" {
 		t.Fatalf("target lock holder after the run = %q, want it freed", holder)
 	}
 }

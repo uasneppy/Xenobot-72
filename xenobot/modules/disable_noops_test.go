@@ -78,8 +78,8 @@ func TestDisableRefusesNamesThatHaveNoCheck(t *testing.T) {
 	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
 
 	replies := env.send(admin, "/disable export import antiraid raidtime raidactiontime blocklists")
-	if replies != 6 {
-		t.Fatalf("/disable sent %d replies, want one success and five unknown-command replies", replies)
+	if replies != 2 {
+		t.Fatalf("/disable sent %d replies, want one success and one answer for the unknown names", replies)
 	}
 	if got := disabling.GetChatDisabledCMDs(env.chat.Id); !slices.Equal(got, []string{"blocklists"}) {
 		t.Fatalf("disabled commands = %v, want only blocklists", got)

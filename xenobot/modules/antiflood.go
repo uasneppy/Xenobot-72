@@ -986,7 +986,7 @@ func LoadAntiflood(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandler(helpers.NewBotCommand("clearflood", antifloodModule.setFloodDeleter))
 	dispatcher.AddHandler(helpers.NewBotCommand("flood", antifloodModule.flood))
 	helpers.AddCmdToDisableable("flood")
-	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, antifloodModule.checkFlood), antifloodModule.handlerGroup)
+	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, unlessCommandJudged(antifloodModule.checkFlood)), antifloodModule.handlerGroup)
 }
 
 // floodDelete deletes one message of a flood burst: msg, which made it, or an earlier one. An album,

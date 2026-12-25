@@ -734,3 +734,31 @@ func TestMemoriesListDrawIsThrottledPerMember(t *testing.T) {
 		t.Error("the draw after the cooldown was refused")
 	}
 }
+
+// Deleting the last note, or Clear all, inside the cooldown checks no group but the named one.
+func TestMemoriesRedrawAfterDeleteIsThrottled(t *testing.T) {
+	env := newMemoriesEnv(t)
+	chatSwap(t, &memListCooldown, time.Minute)
+	alice := env.member("Alice")
+	second := env.otherGroup()
+	memoriesSeed(t, env.chatID, alice.Id, "Keeps bees")
+	memoriesSeed(t, second, alice.Id, "Plays chess")
+	env.command(alice, true)
+	asked := func() int {
+		env.tg.mu.Lock()
+		defer env.tg.mu.Unlock()
+		return len(env.tg.asked)
+	}
+	before := asked()
+	chat := strconv.FormatInt(env.chatID, 10)
+	for range 3 {
+		env.press(alice, env.pm(alice), encodeCallbackData(memCallbackNamespace, map[string]string{"a": memActDelete, "c": chat, "h": "00000000"}))
+		env.press(alice, env.pm(alice), encodeCallbackData(memCallbackNamespace, map[string]string{"a": memActYes, "c": chat}))
+	}
+	if got := asked() - before; got != 6 {
+		t.Errorf("6 presses made %d membership checks, want 6", got)
+	}
+	if text := fmt.Sprint(env.lastEdit().Params["text"]); text != chatCanned(t, "memories_cleared") {
+		t.Errorf("screen after Clear all = %q, want the cleared text", text)
+	}
+}

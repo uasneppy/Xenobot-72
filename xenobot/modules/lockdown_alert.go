@@ -3,6 +3,7 @@ package modules
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"html"
 	"slices"
@@ -21,6 +22,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/ratelimit"
 )
 
 // A lockdown's alert is a message posted where staff will see it. The worker decides
@@ -1023,7 +1025,7 @@ func lockdownPostAlertSlot(ctx context.Context, b *gotgbot.Bot, slot *models.Cha
 	// stored body.
 	sendText := lockdownCopyText(tr, &models.ChatLockdownAlert{Body: text}, shown, false)
 	var sent *gotgbot.Message
-	sendErr := lockdownPaced(ctx, func(callCtx context.Context) error {
+	sendErr := lockdownPaced(ctx, slot.DestChatID, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
 		defer cancel()
 		var callErr error
@@ -1189,7 +1191,7 @@ func lockdownSyncClaimed(ctx context.Context, b *gotgbot.Bot, slot *models.ChatL
 			opts.ReplyMarkup = *keyboard
 		}
 	}
-	editErr := lockdownPaced(ctx, func(callCtx context.Context) error {
+	editErr := lockdownPaced(ctx, slot.DestChatID, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
 		defer cancel()
 		_, _, err := b.EditMessageTextWithContext(call, opts)
@@ -1201,7 +1203,7 @@ func lockdownSyncClaimed(ctx context.Context, b *gotgbot.Bot, slot *models.ChatL
 		return recordSynced(), false
 	case lockdownClassify(ctx, editErr) == lockdownCallRetryFree:
 		releaseAlertClose(slot.ID, false)
-		return false, true
+		return false, !errors.Is(editErr, ratelimit.ErrChatRateLimited)
 	case lockdownEditGone(editErr):
 		if _, err := lockdown.RecordAlertClosed(slot.ID, "gone"); err != nil {
 			log.Errorf("[Lockdown] alert copy %d is gone but not recorded closed: %v", slot.ID, err)
@@ -1323,7 +1325,7 @@ func lockdownCloseClaimed(ctx context.Context, b *gotgbot.Bot, slot *models.Chat
 
 	tr := lockdownSlotTranslator(slot)
 	text := lockdownCopyText(tr, slot, lockdownShownRow(b, tr, slot, ld), true)
-	err := lockdownPaced(ctx, func(callCtx context.Context) error {
+	err := lockdownPaced(ctx, slot.DestChatID, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
 		defer cancel()
 		_, _, editErr := b.EditMessageTextWithContext(call, &gotgbot.EditMessageTextOpts{
@@ -1341,7 +1343,7 @@ func lockdownCloseClaimed(ctx context.Context, b *gotgbot.Bot, slot *models.Chat
 		return record(""), false
 	case lockdownClassify(ctx, err) == lockdownCallRetryFree:
 		releaseAlertClose(slot.ID, false)
-		return false, true
+		return false, !errors.Is(err, ratelimit.ErrChatRateLimited)
 	case lockdownEditGone(err):
 		return record("gone"), false
 	}

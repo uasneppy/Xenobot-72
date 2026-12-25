@@ -341,10 +341,12 @@ func aispamEligible(botUsername string, chat *gotgbot.Chat, msg *gotgbot.Message
 	return content != "" && !aispamIsOwnCommand(botUsername, msg)
 }
 
-// aispamIsOwnCommand reports a message that is one of this bot's own commands. Only a text or caption
-// can be one; a poll or a checklist that looks like one is judged.
+// aispamIsOwnCommand reports a message that is one of this bot's own commands and nothing else: what
+// follows a command is judged. Only a text can be one; a poll or a checklist that looks like one is
+// judged.
 func aispamIsOwnCommand(botUsername string, msg *gotgbot.Message) bool {
-	return msg.Poll == nil && msg.Checklist == nil && aispamIsCommandForBot(aispamMessageText(msg), botUsername)
+	return msg.Poll == nil && msg.Checklist == nil && aispamIsCommandForBot(aispamMessageText(msg), botUsername) &&
+		commandIsBare(msg)
 }
 
 // aispamIsCommandForBot reports whether the message is one of this bot's own
@@ -503,6 +505,14 @@ func processAISpam(task aispamTask) {
 		if !task.markOnly && aispamBreakerPaused(task.chatID) {
 			aispamOutageStarted(ctx, task)
 		}
+		return
+	}
+	// Over the hourly budget the message stays unchecked, as with a full queue.
+	if !aispamMayCheck(ctx, task) {
+		aispamShed.Add(1)
+		modViewForget(task.chatID, task.messageID)
+		task.hold.Release()
+		task.askRaid()
 		return
 	}
 	// The candidate spends the raid check's own hourly budgets, as with the filter off: over them
@@ -707,9 +717,48 @@ func aispamNotifyGroup(b *gotgbot.Bot, chatID int64, language, key string) {
 	scheduleBotMessage(sent, deletion.KindBotAuto)
 }
 
+// aispamMirrorChatMax and aispamMirrorMax are how many deletions of one group, and of all groups together,
+// each replica copies to the operator's log in a minute. That chat is the operator's: a stranger's group
+// must not bury what else is posted there or use up Telegram's limit for it.
+const (
+	aispamMirrorChatMax = 5
+	aispamMirrorMax     = 15
+)
+
+var aispamMirrored struct {
+	mu      sync.Mutex
+	minute  int64
+	total   int
+	chats   map[int64]int
+	skipped int
+}
+
+// aispamMirrorTake reports whether one more deletion of the chat may be copied now, and with it how many
+// were left out since the last copy.
+func aispamMirrorTake(chatID int64, now time.Time) (skipped int, ok bool) {
+	m := &aispamMirrored
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if minute := now.Unix() / 60; m.minute != minute || m.chats == nil {
+		m.minute, m.total, m.chats = minute, 0, map[int64]int{}
+	}
+	if m.total >= aispamMirrorMax || m.chats[chatID] >= aispamMirrorChatMax {
+		m.skipped++
+		return 0, false
+	}
+	m.total++
+	m.chats[chatID]++
+	skipped, m.skipped = m.skipped, 0
+	return skipped, true
+}
+
 func aispamMirrorDeletion(task aispamTask, verdict *aispamVerdict) {
 	dump := config.AppConfig.MessageDump
 	if dump == 0 {
+		return
+	}
+	skipped, ok := aispamMirrorTake(task.chatID, raidNow())
+	if !ok {
 		return
 	}
 
@@ -729,6 +778,10 @@ func aispamMirrorDeletion(task aispamTask, verdict *aispamVerdict) {
 	if task.quotedExternal != "" {
 		text += "\n<b>Quoted from another chat:</b>\n" +
 			formatting.HtmlEscape(aispamTruncate(task.quotedExternal, aispamMaxMirrorLen))
+	}
+
+	if skipped > 0 {
+		text += fmt.Sprintf("\n<i>%d more deletions before this one were not copied here.</i>", skipped)
 	}
 
 	if _, err := helpers.SendMessageWithErrorHandling(task.bot, dump, text, &gotgbot.SendMessageOpts{
@@ -800,13 +853,14 @@ func aispamWorker() {
 		func() {
 			defer aispamInFlight.finish()
 			defer error_handling.RecoverFromPanic("processAISpam", "aispam")
+			aispamQueueTook(task.chatID)
 			processAISpam(task)
 		}()
 	}
 }
 
-// enqueue hands a check to the pool, shedding it when the queue is full or the
-// process is draining. A shed check means "not checked", which is acceptable
+// enqueue hands a check to the pool, shedding it when the queue is full, the group has
+// its share of it (aispamQueuePut) or the process is draining. A shed check means "not checked", which is acceptable
 // because antiflood still owns floods and a raid must not push past the
 // provider's request rate.
 func aispamEnqueue(task aispamTask) bool {
@@ -822,18 +876,16 @@ func aispamEnqueue(task aispamTask) bool {
 		return false
 	}
 
-	select {
-	case aispamQueue <- task:
+	if aispamQueuePut(task) {
 		return true
-	default:
-		aispamInFlight.finish()
-		aispamShed.Add(1)
-		log.WithFields(log.Fields{
-			"chat_id": task.chatID,
-			"user_id": task.userID,
-		}).Debug("[AISpam] queue full, check shed")
-		return false
 	}
+	aispamInFlight.finish()
+	aispamShed.Add(1)
+	log.WithFields(log.Fields{
+		"chat_id": task.chatID,
+		"user_id": task.userID,
+	}).Debug("[AISpam] queue full, or the group's share of it, check shed")
+	return false
 }
 
 // aispamDrainTimeout bounds the shutdown drain's wait. It stays under the 10 s a plain
@@ -1493,7 +1545,7 @@ func LoadAISpam(dispatcher *ext.Dispatcher) {
 		SetAllowChannel(true))
 
 	dispatcher.AddHandlerToGroup(
-		handlers.NewMessage(message.All, aispamModule.checkAISpam).SetAllowEdited(true),
+		handlers.NewMessage(message.All, unlessCommandJudged(aispamModule.checkAISpam)).SetAllowEdited(true),
 		aispamModule.handlerGroup,
 	)
 }

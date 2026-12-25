@@ -12,6 +12,9 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 )
 
+// MaxFilters is the most filters one chat may hold.
+const MaxFilters = 150
+
 func GetChatFiltersOptimized(chatID int64) ([]*models.ChatFilters, error) {
 	return GetChatFiltersOptimizedContext(context.Background(), chatID)
 }

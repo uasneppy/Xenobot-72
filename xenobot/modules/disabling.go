@@ -30,6 +30,23 @@ type toggleCmdConfig struct {
 	actionName       string
 }
 
+// disablingUnknownMax is how many unknown names one answer lists.
+const disablingUnknownMax = 20
+
+// disablingUnknownList lists unknown names for one answer: at most disablingUnknownMax, each cut to 64 runes, with
+// an ellipsis for the rest.
+func disablingUnknownList(cmds []string) string {
+	shown := make([]string, 0, disablingUnknownMax+1)
+	for _, cmd := range cmds {
+		if len(shown) == disablingUnknownMax {
+			shown = append(shown, "…")
+			break
+		}
+		shown = append(shown, lockdownCapRunes(cmd, 64))
+	}
+	return strings.Join(shown, "\n-")
+}
+
 func (moduleStruct) toggleCommands(enable bool) func(*gotgbot.Bot, *ext.Context) error {
 	return func(b *gotgbot.Bot, ctx *ext.Context) error {
 		msg := ctx.EffectiveMessage
@@ -76,8 +93,13 @@ func (moduleStruct) toggleCommands(enable bool) func(*gotgbot.Bot, *ext.Context)
 		toToggle := make([]string, 0, len(args))
 		unknownCmds := make([]string, 0, len(args))
 
+		seen := make(map[string]bool, len(args))
 		for _, cmd := range args {
 			cmd = strings.ToLower(cmd)
+			if seen[cmd] {
+				continue
+			}
+			seen[cmd] = true
 			if helpers.IsDisableable(cmd) {
 				toToggle = append(toToggle, cmd)
 			} else {
@@ -111,9 +133,9 @@ func (moduleStruct) toggleCommands(enable bool) func(*gotgbot.Bot, *ext.Context)
 			}
 		}
 
-		for _, cmd := range unknownCmds {
+		if len(unknownCmds) > 0 {
 			temp, _ := tr.GetString(cfg.unknownCmdMsgKey)
-			text := fmt.Sprintf(temp, cmd)
+			text := fmt.Sprintf(temp, disablingUnknownList(unknownCmds))
 			_, err := msg.Reply(b, text, nil)
 			if err != nil {
 				log.Error(err)

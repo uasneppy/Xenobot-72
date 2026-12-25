@@ -38,8 +38,8 @@ var presenceReactionPacer = ratelimit.NewTelegramPacer(ratelimit.TelegramPacerOp
 })
 
 // presencePaced runs one Telegram call under presenceReactionPacer, bounded by presenceReactCallTimeout.
-func presencePaced(ctx context.Context, call func(context.Context) error) error {
-	return presenceReactionPacer.Do(ctx, func(callCtx context.Context) error {
+func presencePaced(ctx context.Context, chatID int64, call func(context.Context) error) error {
+	return presenceReactionPacer.DoChat(ctx, chatID, func(callCtx context.Context) error {
 		bounded, cancel := context.WithTimeout(callCtx, presenceReactCallTimeout)
 		defer cancel()
 		return call(bounded)
@@ -97,7 +97,7 @@ func presenceAllowedPalette(ctx context.Context, b *gotgbot.Bot, chatID int64) (
 	}
 	avail, err := cache.GetFromCacheOrLoad(ctx, presenceAvailReactKey(chatID), presenceAvailReactTTL, func(loadCtx context.Context) (presenceAvailReactions, error) {
 		var info *gotgbot.ChatFullInfo
-		callErr := presencePaced(loadCtx, func(callCtx context.Context) error {
+		callErr := presencePaced(loadCtx, chatID, func(callCtx context.Context) error {
 			var err error
 			info, err = b.GetChatWithContext(callCtx, chatID, nil)
 			return err
@@ -246,7 +246,7 @@ func presenceSetReaction(ctx context.Context, b *gotgbot.Bot, chatID, msgID, aut
 	if !presenceAllowedEmoji(ctx, b, chatID, emoji) {
 		return false
 	}
-	err := presencePaced(ctx, func(callCtx context.Context) error {
+	err := presencePaced(ctx, chatID, func(callCtx context.Context) error {
 		_, callErr := b.SetMessageReactionWithContext(callCtx, chatID, msgID, &gotgbot.SetMessageReactionOpts{
 			Reaction: []gotgbot.ReactionType{gotgbot.ReactionTypeEmoji{Emoji: emoji}},
 			IsBig:    false,
@@ -284,7 +284,7 @@ func presenceClearReaction(ctx context.Context, b *gotgbot.Bot, chatID, msgID in
 	if b == nil {
 		return false
 	}
-	err := presencePaced(ctx, func(callCtx context.Context) error {
+	err := presencePaced(ctx, chatID, func(callCtx context.Context) error {
 		_, callErr := b.SetMessageReactionWithContext(callCtx, chatID, msgID, &gotgbot.SetMessageReactionOpts{
 			Reaction: []gotgbot.ReactionType{},
 		})

@@ -61,6 +61,9 @@ func (c deleteLimited) RequestWithContext(
 	if method == "deleteMessage" && params["message_id"] == c.messageID {
 		return nil, &gotgbot.TelegramError{Code: 429, Description: "Too Many Requests: retry after 30"}
 	}
+	if ids, _ := params["message_ids"].([]int64); slices.Contains(ids, c.messageID) {
+		return nil, &gotgbot.TelegramError{Code: 400, Description: "Bad Request: message can't be deleted"}
+	}
 	return c.BotClient.RequestWithContext(ctx, token, method, params, opts)
 }
 

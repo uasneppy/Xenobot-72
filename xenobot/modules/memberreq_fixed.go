@@ -311,7 +311,7 @@ func memberReqFixedEdit(ctx context.Context, b *gotgbot.Bot, tr *i18n.Translator
 	fallback := memberReqText(tr, "mreq_name_unknown", i18n.TranslationParams{"id": strconv.FormatInt(member.Id, 10)})
 	text := memberReqText(tr, key, i18n.TranslationParams{"name": memberReqNamePlaceholder})
 	text = lockdownSplice(text, memberReqNamePlaceholder, memberReqMention(member, fallback))
-	err := memberReqPaced(ctx, func(callCtx context.Context) error {
+	err := memberReqPaced(ctx, chatID, func(callCtx context.Context) error {
 		_, _, editErr := b.EditMessageTextWithContext(callCtx, &gotgbot.EditMessageTextOpts{
 			ChatId:             chatID,
 			MessageId:          messageID,

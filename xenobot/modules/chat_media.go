@@ -270,8 +270,8 @@ func chatIsAudioDocument(mimeType, fileName string) bool {
 
 // chatExtractAudioRef picks the clip of a voice message, an audio file or an audio document, with
 // no I/O. A clip whose declared length is over chatMaxAudioSeconds, or whose declared size is over
-// chatMaxAudioBytes, gives no ref: the model is then told the audio is not available. A document
-// has no declared length, so only its size bounds it.
+// chatMaxAudioBytes, gives no ref: the model is then told the audio is not available. The length
+// that counts, a document's too, is measured after the download (chatAudioSeconds).
 func chatExtractAudioRef(msg *gotgbot.Message) (chatMediaRef, bool) {
 	if msg == nil {
 		return chatMediaRef{}, false
@@ -604,10 +604,19 @@ func chatDownloadMedia(ctx context.Context, b *gotgbot.Bot, chatID, userID int64
 				log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Debug("[Chat] attachment download skipped: unsupported audio bytes")
 				continue
 			}
+			// The declared length is the sender's word, and a document has none.
+			if seconds, ok := chatAudioSeconds(mimeType, data); !ok || seconds > chatMaxAudioSeconds+1 {
+				log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Debug("[Chat] attachment download skipped: audio too long or of unknown length")
+				continue
+			}
 			out.Attachments = append(out.Attachments, chatAttachment{MIMEType: mimeType, Data: data, Audio: ref.Audio})
 		case chatMediaPDF:
 			if !bytes.HasPrefix(data, []byte("%PDF-")) {
 				log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Debug("[Chat] attachment download skipped: unsupported pdf bytes")
+				continue
+			}
+			if pages := chatPDFPages(data); pages == 0 || pages > chatMaxPDFPages {
+				log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Debug("[Chat] attachment download skipped: pdf with too many pages or an unknown number")
 				continue
 			}
 			out.Attachments = append(out.Attachments, chatAttachment{MIMEType: "application/pdf", Data: data})

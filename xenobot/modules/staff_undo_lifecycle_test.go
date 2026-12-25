@@ -546,7 +546,7 @@ func TestStaffUndoTargetLock(t *testing.T) {
 				t.Fatalf("group %d ban calls = %d, want only the first ban's", group, got)
 			}
 		}
-		if holder := targetLockHolder(t, staffTestTarget); holder != "" {
+		if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != "" {
 			t.Fatalf("target lock holder after the undo = %q, want the key gone", holder)
 		}
 	})
@@ -625,7 +625,7 @@ func TestStopStaffActionsUndo(t *testing.T) {
 
 		// No group reached its write, so the action's one undo was given back.
 		wantUndoClaimGivenBack(t, msgID)
-		if holder := targetLockHolder(t, staffTestTarget); holder != "" {
+		if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != "" {
 			t.Fatalf("target lock holder after the shutdown = %q, want the key gone", holder)
 		}
 	})
@@ -674,7 +674,7 @@ func TestStopStaffActionsUndo(t *testing.T) {
 		if !strings.Contains(original, staffMarker("staff_undo_marker")) {
 			t.Fatalf("the original summary was not marked as undone:\n%s", original)
 		}
-		if holder := targetLockHolder(t, staffTestTarget); holder != "" {
+		if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != "" {
 			t.Fatalf("target lock holder after the shutdown = %q, want the key gone", holder)
 		}
 	})

@@ -17,7 +17,6 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 )
 
 // The last messages of each member, kept while the group's log takes message texts, so that an edit
@@ -90,8 +89,10 @@ func logTextNote(b *gotgbot.Bot, client *redis.Client, msg *gotgbot.Message, use
 	if edited && msg.Date < logNow().Add(-deletionDropAge).Unix() {
 		return
 	}
-	// A command the bot handles is for the bot, not the conversation.
-	if name, ok := botCommandName(b, msg); ok && helpers.IsBotCommand(name) {
+	// A command the bot handles is for the bot, not the conversation. An edit into one still shows the
+	// words it replaced.
+	command := ownBotCommand(b, msg)
+	if command && !edited {
 		return
 	}
 	full, media := chatMessageText(msg), chatLogMediaTag(msg)
@@ -121,7 +122,7 @@ func logTextNote(b *gotgbot.Bot, client *redis.Client, msg *gotgbot.Message, use
 	case errors.Is(err, redis.Nil):
 		// An edit of a message that was never seen: only words are worth a post, so a moving
 		// location says nothing.
-		if !edited || full == "" {
+		if !edited || full == "" || command {
 			return
 		}
 	case err != nil:

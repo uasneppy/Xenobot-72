@@ -40,6 +40,7 @@ func TestZombiesKicksOnlyGoneAccounts(t *testing.T) {
 			if err := miscModule.zombies(bot, newModuleMessageContext(bot, chat, admin777000(), "/zombies")); err != ext.EndGroups {
 				t.Fatalf("zombies: %v", err)
 			}
+			groupRunJobs.wait()
 			kicks := len(client.callsFor("unbanChatMember"))
 			if tc.kicked && kicks != 1 {
 				t.Fatalf("unbanChatMember calls = %d, want the gone account kicked", kicks)

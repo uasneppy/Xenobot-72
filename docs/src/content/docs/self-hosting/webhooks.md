@@ -21,7 +21,7 @@ Webhooks provide real-time message delivery from Telegram to your bot, making th
 ## Required Environment Variables
 
 :::caution[Security]
-If `WEBHOOK_SECRET` is left empty, the webhook handler will reject ALL incoming requests. Always generate a strong random secret.
+In webhook mode the bot does not start when `WEBHOOK_SECRET` is empty, shorter than 16 characters or still an example value. Always generate a strong random secret.
 :::
 
 ```bash
@@ -31,8 +31,8 @@ USE_WEBHOOKS=true
 # Your public HTTPS domain (required)
 WEBHOOK_DOMAIN=https://your-domain.com
 
-# Webhook secret for request validation (required — if empty, all webhook requests are rejected)
-WEBHOOK_SECRET=your-random-secret-string
+# Webhook secret for request validation (required, at least 16 characters)
+WEBHOOK_SECRET=<output of: openssl rand -hex 32>
 
 # HTTP server port (default: 8080)
 HTTP_PORT=8080
@@ -65,7 +65,7 @@ Telegram will send updates to:
 
 For example, if:
 - `WEBHOOK_DOMAIN=https://bot.example.com`
-- `WEBHOOK_SECRET=abc123`
+- `WEBHOOK_SECRET` is set
 
 The webhook URL will be: `https://bot.example.com/webhook`. Telegram sends the
 secret separately in the `X-Telegram-Bot-Api-Secret-Token` header.
@@ -137,7 +137,7 @@ sudo cloudflared service install
 
 ```bash
 WEBHOOK_DOMAIN=https://bot.yourdomain.com
-WEBHOOK_SECRET=your-secure-random-string
+WEBHOOK_SECRET=<output of: openssl rand -hex 32>
 USE_WEBHOOKS=true
 ```
 
@@ -166,7 +166,7 @@ services:
 
 ### 1. Always Set WEBHOOK_SECRET
 
-The webhook secret is required for security. If left empty, the webhook handler will reject all incoming requests. Generate a secure value:
+The webhook secret is required for security. The bot does not start in webhook mode when it is empty, shorter than 16 characters or an example value. Generate a secure value:
 
 ```bash
 # Generate a secure random secret

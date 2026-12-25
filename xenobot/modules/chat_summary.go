@@ -22,6 +22,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/topicsummary"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatreply"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
@@ -58,7 +59,7 @@ var (
 	chatSummaryProcess = chatSummaryProcessTask
 
 	chatSummaryRead          = topicsummary.Get
-	chatSummaryConvFresh     = chatconv.GetFresh
+	chatSummaryConvFresh     = chatConvGetFresh
 	chatSummaryPresenceFresh = presence.GetFresh
 
 	chatSummaryDoneCount   atomic.Int64
@@ -329,7 +330,7 @@ func chatSummaryAccept(parsed string, names []string) bool {
 	if cleaned == "" || cleaned != parsed || utf8.RuneCountInString(cleaned) > topicsummary.MaxSummaryRunes {
 		return false
 	}
-	if chatSanitizeText(cleaned) != cleaned || strings.ContainsAny(cleaned, "@<>") || chatMemoryHasLink(cleaned) {
+	if chatreply.HasLink(cleaned) || strings.ContainsAny(cleaned, "@<>") || chatMemoryHasLink(cleaned) {
 		return false
 	}
 	if chatSummaryHasIDShape(cleaned) || len(strings.Fields(cleaned)) > chatSummaryMaxWords {

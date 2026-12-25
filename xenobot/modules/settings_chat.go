@@ -199,7 +199,7 @@ func renderSettingsChat(v settingsView, stored chatconv.Settings, notice string)
 		settingsText(v.Tr, "settings_chat_memory_status", i18n.TranslationParams{"state": settingsStateWord(v.Tr, stored.MemoriesEnabled)}),
 		settingsText(v.Tr, "settings_chat_recall_status", i18n.TranslationParams{"state": settingsStateWord(v.Tr, stored.RecallEnabled), "provider": chatProviderName(chatconv.ProviderGoogle)}),
 		settingsText(v.Tr, "settings_chat_judge_line", i18n.TranslationParams{"target": settingsText(v.Tr, settingsChatJudgeKey(stored.JudgeTo))}))
-	anyConfigured := chatAnyProviderConfigured()
+	anyConfigured := chatAnyProviderConfigured() && chatGroupAllowed(v.GroupID)
 	switch {
 	case !anyConfigured:
 		body = append(body, "🚫 "+settingsText(v.Tr, "settings_chat_not_set_up"))
@@ -223,7 +223,7 @@ func renderSettingsChat(v settingsView, stored chatconv.Settings, notice string)
 	var providers []gotgbot.InlineKeyboardButton
 	for _, code := range []string{"a", "g", "f"} {
 		provider := settingsChatProviderCodes[code]
-		if !chatProviderConfigured(provider) {
+		if !chatProviderConfigured(provider) || !chatGroupAllowed(v.GroupID) {
 			continue
 		}
 		label := chatProviderName(provider)
@@ -345,7 +345,7 @@ func settingsChatFromResult(p *settingsPress, result chatApplyResult) *settingsS
 // the stale screen is repaired.
 func settingsChatUnavailable(p *settingsPress) *settingsScreen {
 	key := "settings_chat_provider_missing"
-	if !chatAnyProviderConfigured() {
+	if !chatAnyProviderConfigured() || !chatGroupAllowed(p.group.Id) {
 		key = "settings_chat_not_set_up"
 	}
 	p.answer(settingsText(p.tr, key), true)
@@ -371,7 +371,7 @@ func settingsChatSetEnabled(p *settingsPress, value string) *settingsScreen {
 		p.cannotOpen()
 		return nil
 	}
-	if !chatProviderConfigured(stored.Provider) {
+	if !chatProviderConfigured(stored.Provider) || !chatGroupAllowed(p.group.Id) {
 		return settingsChatUnavailable(p)
 	}
 	if stored.Enabled {
@@ -401,7 +401,7 @@ func settingsChatYes(p *settingsPress) *settingsScreen {
 		p.cannotOpen()
 		return nil
 	}
-	if !chatProviderConfigured(stored.Provider) {
+	if !chatProviderConfigured(stored.Provider) || !chatGroupAllowed(p.group.Id) {
 		return settingsChatUnavailable(p)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
@@ -473,7 +473,7 @@ func settingsChatSetSwitch(p *settingsPress, value string, isOn func(chatconv.Se
 		p.cannotOpen()
 		return nil
 	}
-	if !chatProviderConfigured(stored.Provider) {
+	if !chatProviderConfigured(stored.Provider) || !chatGroupAllowed(p.group.Id) {
 		return settingsChatUnavailable(p)
 	}
 	if isOn(stored) {
@@ -571,7 +571,7 @@ func settingsChatSetCaptions(p *settingsPress, value string) *settingsScreen {
 	if !stored.LogEnabled {
 		return settingsChatNeedRefused(p, "settings_chat_need_log")
 	}
-	if !chatProviderConfigured(stored.Provider) {
+	if !chatProviderConfigured(stored.Provider) || !chatGroupAllowed(p.group.Id) {
 		return settingsChatUnavailable(p)
 	}
 	if stored.CaptionsEnabled {

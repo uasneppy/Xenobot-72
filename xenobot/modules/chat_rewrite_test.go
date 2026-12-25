@@ -11,7 +11,7 @@ func TestChatRewriteTable(t *testing.T) {
 	for _, r := range chatRewriteRules {
 		names = append(names, r.Name)
 	}
-	if want := []string{"reasoning", "links", "handles"}; !reflect.DeepEqual(names, want) {
+	if want := []string{"reasoning", "links", "bare domains", "handles"}; !reflect.DeepEqual(names, want) {
 		t.Fatalf("rule order = %v, want %v", names, want)
 	}
 

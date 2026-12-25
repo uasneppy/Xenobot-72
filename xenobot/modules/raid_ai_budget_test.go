@@ -31,6 +31,7 @@ func (e *raidAIImageEnv) sendMediaIn(chat gotgbot.Chat, user gotgbot.User, msg g
 // withRaidAIBudgets sets the hourly budgets for the test and restores them when it ends.
 func withRaidAIBudgets(t *testing.T, perChat, total int64) {
 	t.Helper()
+	withKnownGroups(t)
 	previousChat, previousTotal := raidAIChatHourlyBudget, raidAIGlobalHourlyBudget
 	raidAIChatHourlyBudget, raidAIGlobalHourlyBudget = perChat, total
 	t.Cleanup(func() { raidAIChatHourlyBudget, raidAIGlobalHourlyBudget = previousChat, previousTotal })

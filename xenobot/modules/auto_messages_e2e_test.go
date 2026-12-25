@@ -396,7 +396,7 @@ func TestAutoMessagesEndToEnd(t *testing.T) {
 			t.Fatalf("sends to the member's private chat = %d, want the one private copy", len(copies))
 		}
 		text := fmt.Sprint(copies[0].Params["text"])
-		if text != want {
+		if want := eventPMFrom("Linked Group") + want; text != want {
 			t.Errorf("the private copy reads %q, want %q", text, want)
 		}
 		fwdForbiddenInText(t, env, "the private copy", text)

@@ -69,7 +69,7 @@ func TestStaffUndoClaimReleased(t *testing.T) {
 		t.Fatalf("the original summary was edited %d time(s) by an undo that changed nothing", got-originalEditsBefore)
 	}
 	undoButtonData(t, env, msgID, action.ID)
-	if holder := targetLockHolder(t, staffTestTarget); holder != "" {
+	if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != "" {
 		t.Fatalf("target lock holder after the undo = %q, want the key gone", holder)
 	}
 

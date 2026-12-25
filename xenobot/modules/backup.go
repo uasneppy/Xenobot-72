@@ -112,6 +112,8 @@ const (
 	// (P30-01), kept outside xenobot:cache: so cache clears do not wipe in-flight confirmations.
 	settingsBackupImportCardKeyPrefix = "xenobot:settings:backup:import:"
 	settingsBackupResetCardKeyPrefix  = "xenobot:settings:backup:reset:"
+	// settingsBackupImportUserKeyPrefix keys the token of the one backup a person has waiting for a Yes.
+	settingsBackupImportUserKeyPrefix = "xenobot:settings:backup:importuser:"
 	// Cap serialized pending import payload in Redis at 2 MiB to bound Redis memory (T-30-05).
 	maxSettingsBackupRedisBytes = 2 * 1024 * 1024
 )
@@ -124,6 +126,44 @@ func newPendingToken() (string, error) {
 	return hex.EncodeToString(value[:]), nil
 }
 
+// importFileSlot is held while an import file is downloaded and read, so only one is in memory at a
+// time whoever sends it.
+var importFileSlot = make(chan struct{}, 1)
+
+// takeImportFile lets userID's import file be downloaded and read: the pause between two files of one
+// person (ratelimit.AcquireImportAttempt) and then the one slot of the process. When it refuses, wait is
+// how long to tell the person to wait; otherwise release gives the slot back.
+func takeImportFile(userID int64) (release func(), wait time.Duration, ok bool) {
+	if allowed, left := ratelimit.GetBackupRateLimiter().AcquireImportAttempt(userID); !allowed {
+		return nil, left, false
+	}
+	select {
+	case importFileSlot <- struct{}{}:
+		return func() { <-importFileSlot }, 0, true
+	default:
+		return nil, ratelimit.ImportAttemptCooldown, false
+	}
+}
+
+// pendingImportsMax is the most parsed backups held for a confirm press at once. The one that expires
+// first makes room for a new one; its card then answers as expired.
+const pendingImportsMax = 5
+
+// dropOldestPendingImport makes room for chatID's backup; pendingMu is held.
+func dropOldestPendingImport(chatID int64) {
+	if _, replaces := pendingImports[chatID]; replaces || len(pendingImports) < pendingImportsMax {
+		return
+	}
+	var oldest int64
+	var expires time.Time
+	for id, pending := range pendingImports {
+		if expires.IsZero() || pending.expiresAt.Before(expires) {
+			oldest, expires = id, pending.expiresAt
+		}
+	}
+	delete(pendingImports, oldest)
+}
+
 func storePendingImport(chatID int64, bkp *backup.BackupFormat, modules []string) (string, error) {
 	token, err := newPendingToken()
 	if err != nil {
@@ -132,6 +172,7 @@ func storePendingImport(chatID int64, bkp *backup.BackupFormat, modules []string
 
 	pendingMu.Lock()
 	defer pendingMu.Unlock()
+	dropOldestPendingImport(chatID)
 	pendingImports[chatID] = pendingImportState{
 		backup:    bkp,
 		modules:   modules,
@@ -415,8 +456,28 @@ func settingsBackupReadRecord[T any](
 	return rec, true, nil
 }
 
+// settingsBackupPutImportToken stores the backup a confirm card is about. A person has one such backup
+// waiting: a new one takes the place of the last, whose card then answers as expired, so nobody can
+// fill Redis with cards they never press.
 func settingsBackupPutImportToken(ctx context.Context, rec settingsBackupImportRecord) (string, error) {
-	return settingsBackupPutToken(ctx, settingsBackupImportTokenKey, rec)
+	token, err := settingsBackupPutToken(ctx, settingsBackupImportTokenKey, rec)
+	if err != nil {
+		return "", err
+	}
+	client := settingsBackupRedisClient()
+	putCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settingsReadTimeout)
+	defer cancel()
+	userKey := settingsBackupImportUserKeyPrefix + strconv.FormatInt(rec.UserID, 10)
+	previous, err := client.SetArgs(putCtx, userKey, token, redis.SetArgs{TTL: max(settingsCardLifetime, time.Millisecond), Get: true}).Result()
+	switch {
+	case err != nil && !errors.Is(err, redis.Nil):
+		log.Warnf("[Settings] pending backup of user %d could not be tracked: %v", rec.UserID, err)
+	case previous != "":
+		if err := client.Del(putCtx, settingsBackupImportTokenKey(previous)).Err(); err != nil {
+			log.Warnf("[Settings] earlier pending backup of user %d could not be dropped: %v", rec.UserID, err)
+		}
+	}
+	return token, nil
 }
 
 func settingsBackupPeekImportToken(ctx context.Context, token string) (settingsBackupImportRecord, bool, error) {
@@ -601,15 +662,25 @@ func validateImportRequest(b *gotgbot.Bot, ctx *ext.Context) (*gotgbot.Message, 
 	return msg, chat, user, tr, true
 }
 
-func downloadBackupFile(b *gotgbot.Bot, doc *gotgbot.Document, tr *i18n.Translator) ([]byte, string) {
-	if doc == nil || !strings.HasSuffix(strings.ToLower(doc.FileName), ".json") {
-		text, _ := tr.GetString("backup_import_invalid_file")
-		return nil, text
+// backupDocumentRefusal is why a document cannot be a backup file, judged without downloading it; empty
+// and false when it can.
+func backupDocumentRefusal(doc *gotgbot.Document, tr *i18n.Translator) (string, bool) {
+	key := ""
+	switch {
+	case doc == nil || !strings.HasSuffix(strings.ToLower(doc.FileName), ".json"):
+		key = "backup_import_invalid_file"
+	case doc.FileSize > maxBackupFileSize:
+		key = "backup_import_file_too_large"
+	default:
+		return "", false
 	}
+	text, _ := tr.GetString(key)
+	return text, true
+}
 
-	if doc.FileSize > maxBackupFileSize {
-		text, _ := tr.GetString("backup_import_file_too_large")
-		return nil, text
+func downloadBackupFile(b *gotgbot.Bot, doc *gotgbot.Document, tr *i18n.Translator) ([]byte, string) {
+	if refusal, refused := backupDocumentRefusal(doc, tr); refused {
+		return nil, refusal
 	}
 
 	fileData, err := downloadTelegramFile(b, doc.FileId)
@@ -695,7 +766,7 @@ func parseModuleArgs(args []string, valid func(string) bool) ([]string, error) {
 }
 
 func (m moduleStruct) importHandler(b *gotgbot.Bot, ctx *ext.Context) error {
-	msg, chat, _, tr, ok := validateImportRequest(b, ctx)
+	msg, chat, user, tr, ok := validateImportRequest(b, ctx)
 	if !ok {
 		return ext.EndGroups
 	}
@@ -707,6 +778,18 @@ func (m moduleStruct) importHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	doc := msg.ReplyToMessage.Document
+
+	if refusal, refused := backupDocumentRefusal(doc, tr); refused {
+		_, _ = msg.Reply(b, refusal, formatting.Shtml())
+		return ext.EndGroups
+	}
+	release, wait, ok := takeImportFile(user.Id)
+	if !ok {
+		text, _ := tr.GetString("backup_import_rate_limited", i18n.TranslationParams{"time": ratelimit.FormatCooldown(wait)})
+		_, _ = msg.Reply(b, text, formatting.Shtml())
+		return ext.EndGroups
+	}
+	defer release()
 
 	bkp, errText := downloadAndParseBackupFile(b, doc, tr)
 	if bkp == nil {

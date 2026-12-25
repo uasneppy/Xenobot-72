@@ -28,7 +28,8 @@ import (
 // them from such new members, from at least 3 such accounts, starts a lockdown through
 // raidFire.
 //
-// A command the bot handles does not count (D-07), and the way to know that is the
+// A bare command the bot handles does not count (D-07; commandJudgeWatcher counts one that says more
+// than its name), and the way to know that is the
 // dispatcher's own order: a handled command returns ext.EndGroups, which ends every later
 // group. So the group -4 watcher skips every slash-prefixed text, and a second watcher in
 // the last group (raidFloodLateGroup) counts the slash-prefixed texts that reach it, the

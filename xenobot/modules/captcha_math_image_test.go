@@ -226,8 +226,8 @@ func TestGenerateMathCaptcha(t *testing.T) {
 			t.Fatalf("answer %q is not a valid integer: %v", answer, err)
 		}
 
-		if len(options) != 4 {
-			t.Fatalf("expected 4 options, got %d: %v", len(options), options)
+		if len(options) != captchaOptionCount {
+			t.Fatalf("expected %d options, got %d: %v", captchaOptionCount, len(options), options)
 		}
 
 		if !slices.Contains(options, answer) {
@@ -270,8 +270,8 @@ func assertCaptchaChallenge(t *testing.T, answer string, imageBytes []byte, opti
 	if len(imageBytes) < 8 || string(imageBytes[:8]) != "\x89PNG\r\n\x1a\n" {
 		t.Fatalf("expected PNG image bytes, got prefix %q", string(imageBytes[:min(len(imageBytes), 8)]))
 	}
-	if len(options) != 4 {
-		t.Fatalf("expected exactly 4 answer options, got %d: %v", len(options), options)
+	if len(options) != captchaOptionCount {
+		t.Fatalf("expected exactly %d answer options, got %d: %v", captchaOptionCount, len(options), options)
 	}
 	if !slices.Contains(options, answer) {
 		t.Fatalf("answer %q not present in options %v", answer, options)

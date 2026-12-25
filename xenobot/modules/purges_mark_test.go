@@ -62,10 +62,7 @@ func TestPurgeMarksArePerAdmin(t *testing.T) {
 	}
 
 	send(purgesModule.purgeTo, second, "/purgeto", 22)
-	deleted := map[int64]bool{}
-	for _, call := range client.callsFor("deleteMessage") {
-		deleted[staffParamInt(call.Params, "message_id")] = true
-	}
+	deleted := deletedIDs(client)
 	for id := int64(20); id <= 22; id++ {
 		if !deleted[id] {
 			t.Fatalf("deleted = %v, want message %d of the second admin's range", deleted, id)

@@ -17,7 +17,7 @@ import (
 // restricted or announced.
 func memberReqUnmutePermissions(ctx context.Context, b *gotgbot.Bot, chatID int64) (gotgbot.ChatPermissions, bool, error) {
 	var chat *gotgbot.ChatFullInfo
-	err := memberReqPaced(ctx, func(callCtx context.Context) error {
+	err := memberReqPaced(ctx, chatID, func(callCtx context.Context) error {
 		var getErr error
 		chat, getErr = b.GetChatWithContext(callCtx, chatID, nil)
 		return getErr
@@ -31,7 +31,7 @@ func memberReqUnmutePermissions(ctx context.Context, b *gotgbot.Bot, chatID int6
 // memberReqLiftMute restricts the member to perms with no end date, through one paced
 // restrictChatMember call. perms must come from memberReqUnmutePermissions.
 func memberReqLiftMute(ctx context.Context, b *gotgbot.Bot, chatID, userID int64, perms gotgbot.ChatPermissions) error {
-	return memberReqPaced(ctx, func(callCtx context.Context) error {
+	return memberReqPaced(ctx, chatID, func(callCtx context.Context) error {
 		_, err := b.RestrictChatMemberWithContext(callCtx, chatID, userID, perms, nil)
 		return err
 	})

@@ -403,6 +403,7 @@ func chatBriefWorker() {
 		func() {
 			defer chatJobs.finish()
 			defer error_handling.RecoverFromPanic("chatBriefProcess", "Chat")
+			chatBriefWaiting.leave(job.chatID, job.userID)
 			if chatContext().Err() != nil {
 				chatBriefShedCount.Add(1)
 				return
@@ -412,8 +413,8 @@ func chatBriefWorker() {
 	}
 }
 
-// chatBriefEnqueue hands a job to the brief worker, shedding it when the queue is full or the
-// process is draining. A shed job gets no reply and one Debug line at most.
+// chatBriefEnqueue hands a job to the brief worker, shedding it when the queue is full, the member or
+// the group has its share waiting (chatWaitingJobs) or the process is draining. A shed job gets no reply and one Debug line at most.
 func chatBriefEnqueue(job chatBriefJob) bool {
 	chatEnsureWorkers()
 	chatJobs.start()
@@ -422,10 +423,16 @@ func chatBriefEnqueue(job chatBriefJob) bool {
 		chatBriefShedCount.Add(1)
 		return false
 	}
+	if !chatBriefWaiting.enter(job.chatID, job.userID) {
+		chatJobs.finish()
+		chatBriefShedCount.Add(1)
+		return false
+	}
 	select {
 	case chatBriefQueue <- job:
 		return true
 	default:
+		chatBriefWaiting.leave(job.chatID, job.userID)
 		chatJobs.finish()
 		chatBriefShedCount.Add(1)
 		log.WithFields(log.Fields{"chat_id": job.chatID, "user_id": job.userID}).Debug("[Chat] brief queue full, command shed")
@@ -813,7 +820,7 @@ func chatBriefSend(ctx context.Context, job chatBriefJob, chatID, threadID int64
 		opts.ReplyParameters = &gotgbot.ReplyParameters{MessageId: job.messageID, AllowSendingWithoutReply: true}
 	}
 	var sent *gotgbot.Message
-	err := chatPaced(ctx, func(callCtx context.Context) error {
+	err := chatPaced(ctx, chatID, func(callCtx context.Context) error {
 		var sendErr error
 		sent, sendErr = job.bot.SendMessageWithContext(callCtx, chatID, text, opts)
 		return sendErr

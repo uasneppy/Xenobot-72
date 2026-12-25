@@ -245,8 +245,8 @@ var staffActionPacer = ratelimit.NewTelegramPacer(ratelimit.TelegramPacerOptions
 
 // staffPaced runs one Telegram call under the shared pacer: it waits for its slot
 // and, on a 429, waits out Telegram's retry_after and repeats the same closure.
-func staffPaced(ctx context.Context, call func(context.Context) error) error {
-	return staffActionPacer.Do(ctx, call)
+func staffPaced(ctx context.Context, chatID int64, call func(context.Context) error) error {
+	return staffActionPacer.DoChat(ctx, chatID, call)
 }
 
 // pendingResults is the summary's starting point: every linked group, in order,
@@ -317,7 +317,7 @@ func startJoinedStaffRun(b *gotgbot.Bot, ctx context.Context, spec staffRunSpec)
 		defer error_handling.RecoverFromPanic("staffActionRun", "StaffActions")
 		// Frees the target for the next staff action once this run is over, a panic
 		// included. The lock's TTL is the safety net for a crash.
-		defer releaseStaffTargetLock(card.Target, card.Token)
+		defer releaseStaffRun(card)
 
 		tr := staffChatTranslator(card.StaffChat)
 		progress := newStaffActionProgress(spec.Links)
@@ -342,7 +342,10 @@ func startJoinedStaffRun(b *gotgbot.Bot, ctx context.Context, spec staffRunSpec)
 		lockRenew := time.NewTicker(staffTargetLockRenewEvery)
 		defer lockRenew.Stop()
 		renewLock := func() {
-			held, err := renewStaffTargetLock(card.Target, card.Token)
+			if _, err := takeStaffRunSlot(card, 0, 0); err != nil {
+				log.Warnf("[StaffActions] renew run slot of card %s: %v", card.Token, err)
+			}
+			held, err := renewStaffTargetLock(card.StaffChat, card.Target, card.Token)
 			if err != nil {
 				log.Warnf("[StaffActions] renew target lock %d for card %s: %v", card.Target, card.Token, err)
 			} else if !held {
@@ -505,8 +508,8 @@ func runStaffFanOut(
 	spec staffRunSpec,
 	progress *staffActionProgress,
 ) {
-	pass := newPacedStaffOwnerPass(func(run func() error) error {
-		return staffPaced(ctx, func(context.Context) error { return run() })
+	pass := newPacedStaffOwnerPass(func(chatID int64, run func() error) error {
+		return staffPaced(ctx, chatID, func(context.Context) error { return run() })
 	})
 	// The owner-change notices of every link this run removes are posted once, after
 	// the workers, combined and paced (S7). A removal already happened, so the posts
@@ -521,8 +524,8 @@ func runStaffFanOut(
 		}
 		noticeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), budget)
 		defer cancel()
-		pass.notices.flush(b, func(run func() error) error {
-			return staffPaced(noticeCtx, func(context.Context) error { return run() })
+		pass.notices.flush(b, func(chatID int64, run func() error) error {
+			return staffPaced(noticeCtx, chatID, func(context.Context) error { return run() })
 		})
 	}()
 
@@ -687,6 +690,9 @@ func runStaffActionInGroup(
 	if verdict.Call == staffCallNone {
 		return result(verdict.Reason, "")
 	}
+	if verdict.Call == staffCallBan && state.IsMember {
+		noteMemberSeen(link.GroupChatID, "", card.Target) // /why lists a ban by hand only for someone known there
+	}
 	// Write-ahead: the target's state in this group, from the very read the verdict
 	// was made on, is committed before the write call. If that cannot be stored the
 	// group gets no write, because an action whose prior state is lost can never be
@@ -722,7 +728,7 @@ func runStaffActionInGroup(
 // never for another group.
 func fetchLiveMember(ctx context.Context, b *gotgbot.Bot, chatID, userID int64) (gotgbot.MergedChatMember, error) {
 	var merged gotgbot.MergedChatMember
-	err := staffPaced(ctx, func(ctx context.Context) error {
+	err := staffPaced(ctx, chatID, func(ctx context.Context) error {
 		callCtx, cancel := context.WithTimeout(ctx, staffActionCallTimeout)
 		defer cancel()
 		member, err := b.GetChatMemberWithContext(callCtx, chatID, userID, nil)
@@ -855,7 +861,7 @@ func executeStaffWrite(
 	// same on every retry, so a retried call carries identical parameters,
 	// until_date included.
 	paced := func(call func(callCtx context.Context) error) error {
-		return staffPaced(ctx, func(ctx context.Context) error {
+		return staffPaced(ctx, groupID, func(ctx context.Context) error {
 			callCtx, cancel := context.WithTimeout(ctx, staffActionCallTimeout)
 			defer cancel()
 			return call(callCtx)
@@ -967,7 +973,7 @@ func staffOwnerUnknownReason(b *gotgbot.Bot, link models.StaffGroupLink, pass *s
 func probeStaffBot(ctx context.Context, b *gotgbot.Bot, groupID int64) (gotgbot.MergedChatMember, chat_status.BotMemberResult) {
 	var member gotgbot.MergedChatMember
 	result := chat_status.BotMemberUnknown
-	err := staffPaced(ctx, func(context.Context) error {
+	err := staffPaced(ctx, groupID, func(context.Context) error {
 		var err error
 		member, result, err = chat_status.FetchBotMember(b, groupID)
 		return err

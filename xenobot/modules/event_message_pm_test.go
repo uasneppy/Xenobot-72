@@ -63,7 +63,7 @@ func TestEventPMEndToEnd(t *testing.T) {
 		eventPMWantBan(t, s)
 		eventPMWantGroupGolden(t, s, goldenModerationBanReason)
 		params := eventPMOnly(t, s, "sendMessage")
-		want := "<b>Ann &amp; &lt;Bo&gt;</b>, out of Bot Site Chat: spam &lt;b&gt; (by Telegram)"
+		want := eventPMFrom("Bot Site Chat") + "<b>Ann &amp; &lt;Bo&gt;</b>, out of Bot Site Chat: spam &lt;b&gt; (by Telegram)"
 		if params["text"] != want {
 			t.Fatalf("private copy text = %q, want %q", params["text"], want)
 		}
@@ -94,7 +94,7 @@ func TestEventPMEndToEnd(t *testing.T) {
 		}
 		eventPMWantBan(t, s)
 		eventPMWantGroupGolden(t, s, goldenModerationDban)
-		if params := eventPMOnly(t, s, "sendMessage"); params["text"] != "out: bad post" {
+		if params := eventPMOnly(t, s, "sendMessage"); params["text"] != eventPMFrom("Bot Site Chat")+"out: bad post" {
 			t.Fatalf("private copy text = %q, want the ban copy with the reason", params["text"])
 		}
 	})
@@ -146,7 +146,7 @@ func TestEventPMEndToEnd(t *testing.T) {
 		if group, _ := eventPMCalls(t, s); len(group) != 0 {
 			t.Fatalf("sends to the group = %d, want none when the group message is silent", len(group))
 		}
-		if params := eventPMOnly(t, s, "sendMessage"); params["text"] != "out: spam" {
+		if params := eventPMOnly(t, s, "sendMessage"); params["text"] != eventPMFrom("Bot Site Chat")+"out: spam" {
 			t.Fatalf("private copy text = %q, want the copy although the group message is silent", params["text"])
 		}
 	})
@@ -292,7 +292,7 @@ func TestEventPMDefaultTexts(t *testing.T) {
 			if tc.lockdown {
 				lockdownNote = note
 			}
-			want := "Ann &amp; &lt;Bo&gt; can write\n" + lockdownNote
+			want := eventPMFrom(title) + "Ann &amp; &lt;Bo&gt; can write\n" + lockdownNote
 			if tc.custom == "" {
 				want = eventPMDefault(t, tc.key, escaped, until, tc.reason, lockdownNote)
 			}
@@ -386,7 +386,7 @@ func TestEventPMComposition(t *testing.T) {
 			t.Fatalf("/ban error = %v, want EndGroups", err)
 		}
 		params := eventPMOnly(t, s, "sendPhoto")
-		if params["caption"] != "<b>Ann &amp; &lt;Bo&gt;</b>: spam" || params["photo"] != "photo-file" {
+		if params["caption"] != eventPMFrom("Bot Site Chat")+"<b>Ann &amp; &lt;Bo&gt;</b>: spam" || params["photo"] != "photo-file" {
 			t.Fatalf("sendPhoto caption %q photo %v, want the filled text and the stored file", params["caption"], params["photo"])
 		}
 		if got := keyboardOf(t, params); got != "["+eventMsgSiteRow+"]" {
@@ -418,7 +418,7 @@ func TestEventPMComposition(t *testing.T) {
 		}
 		params := eventPMOnly(t, s, "sendMessage")
 		got := keyboardOf(t, params)
-		if params["text"] != "read " || !strings.Contains(got, "start=rules_"+strconv.FormatInt(s.chat.Id, 10)) || strings.Contains(got, "unrestrict") {
+		if params["text"] != eventPMFrom("Bot Site Chat")+"read " || !strings.Contains(got, "start=rules_"+strconv.FormatInt(s.chat.Id, 10)) || strings.Contains(got, "unrestrict") {
 			t.Fatalf("text %q keyboard %s, want the rules button alone", params["text"], got)
 		}
 	})
@@ -433,7 +433,7 @@ func TestEventPMComposition(t *testing.T) {
 		if err := bansModule.ban(s.bot, eventMsgAnonCtx(s, "/ban spam")); err != ext.EndGroups {
 			t.Fatalf("/ban error = %v, want EndGroups", err)
 		}
-		if params := eventPMOnly(t, s, "sendMessage"); params["text"] != "out (by адмін)" {
+		if params := eventPMOnly(t, s, "sendMessage"); params["text"] != eventPMFrom("Bot Site Chat")+"out (by адмін)" {
 			t.Fatalf("text = %q, want {admin} as the group language's \"an admin\"", params["text"])
 		}
 	})
@@ -442,7 +442,7 @@ func TestEventPMComposition(t *testing.T) {
 		s := newEventPMSite(t)
 		stored(t, s, "out (by {admin})", "", 0, nil)
 		eventMsgProofTap(t, s, "/ban spam")
-		if params := eventPMOnly(t, s, "sendMessage"); params["text"] != "out (by адмін)" {
+		if params := eventPMOnly(t, s, "sendMessage"); params["text"] != eventPMFrom("Bot Site Chat")+"out (by адмін)" {
 			t.Fatalf("text = %q, want {admin} as \"an admin\", not the tapper", params["text"])
 		}
 	})

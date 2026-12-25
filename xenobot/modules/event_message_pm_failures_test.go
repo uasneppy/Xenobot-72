@@ -252,6 +252,8 @@ func TestEventPMLimits(t *testing.T) {
 		s := newEventPMSite(t)
 		hook := mreqLogCapture(t)
 		release := eventPMHold(t, s)
+		mreqSwap(t, &pmCopyManualPerMember, pmCopyMaxInFlight)
+		eventPMWaitBeforeRestore(t)
 		for range pmCopyMaxInFlight {
 			eventPMOfferTo(s, s.chat.Id, eventmsg.EventBan, eventPMMember, "held")
 		}
@@ -314,7 +316,7 @@ func TestEventPMLimits(t *testing.T) {
 			t.Fatalf("automatic copies sent without a count = %d, want none (fail closed)", n)
 		}
 		if n := eventPMSentTo(t, s, manual); n != 1 {
-			t.Fatalf("manual copies sent = %d, want 1: a manual copy reads no counter", n)
+			t.Fatalf("manual copies sent = %d, want 1: this replica counts them itself", n)
 		}
 	}
 
@@ -330,16 +332,40 @@ func TestEventPMLimits(t *testing.T) {
 		failClosed(t, func() *redis.Client { return client })
 	})
 
-	t.Run("manual events are not capped", func(t *testing.T) {
-		s, _ := autoEnv(t)
-		users := eventPMUsers(12)
-		for _, id := range users {
-			eventPMOfferTo(s, s.chat.Id, eventmsg.EventBan, id, "manual")
-		}
-		if n := eventPMSentTo(t, s, users); n != 12 {
-			t.Fatalf("manual copies sent in one minute = %d, want all 12", n)
-		}
-	})
+	for name, client := range map[string]func() *redis.Client{"Redis": pmCopyRedisClient, "no Redis": func() *redis.Client { return nil }} {
+		t.Run("manual caps with "+name, func(t *testing.T) {
+			s, advance := autoEnv(t)
+			mreqSwap(t, &pmCopyRedisClient, client)
+			mreqSwap(t, &pmCopyManualPerChat, 6)
+			mreqSwap(t, &pmCopyManualPerMember, 2)
+			eventPMWaitBeforeRestore(t)
+			offer := func(chatID int64, users ...int64) {
+				for _, id := range users {
+					eventPMOfferTo(s, chatID, eventmsg.EventBan, id, "manual")
+					waitEventPM(t)
+				}
+			}
+			one := eventPMUsers(1)
+			offer(s.chat.Id, one[0], one[0], one[0])
+			offer(uniqueModuleChatID(), one[0])
+			if n := eventPMSentTo(t, s, one); n != 2 {
+				t.Fatalf("manual copies to one member = %d, want the cap of 2 over all groups", n)
+			}
+			others := eventPMUsers(5)
+			offer(s.chat.Id, others...)
+			if n := eventPMSentTo(t, s, others); n != 3 {
+				t.Fatalf("manual copies of the group = %d, want 3 before its cap of 6", n)
+			}
+			advance(time.Hour)
+			offer(s.chat.Id, others[4], one[0])
+			if n := eventPMSentTo(t, s, others); n != 4 {
+				t.Fatalf("manual copies of the group an hour later = %d, want one more", n)
+			}
+			if n := eventPMSentTo(t, s, one); n != 2 {
+				t.Fatalf("manual copies to one member an hour later = %d, want still 2 that day", n)
+			}
+		})
+	}
 }
 
 func TestEventPMPacerIndependent(t *testing.T) {
@@ -378,7 +404,7 @@ func TestEventPMPacerIndependent(t *testing.T) {
 			"xenobot:lockdown:pace:block", "xenobot:fed:pace:block")
 		started := time.Now()
 		eventPMBanCommand(t, s, "spam")
-		if params := eventPMOnly(t, s, "sendMessage"); params["text"] != "custom spam" {
+		if params := eventPMOnly(t, s, "sendMessage"); params["text"] != eventPMFrom("Bot Site Chat")+"custom spam" {
 			t.Fatalf("private copy text = %q, want the copy sent although every other pacer is blocked", params["text"])
 		}
 		if took := time.Since(started); took > 5*time.Second {

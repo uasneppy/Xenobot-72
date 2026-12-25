@@ -41,7 +41,7 @@ var (
 	featuresCooldown = 15 * time.Second
 
 	// Test seams over the cached readers the card is built from.
-	featuresConvLookup    = chatconv.Get
+	featuresConvLookup    = chatConvGet
 	featuresReactionRules = reactions.GetReactionRulesContext
 	featuresGreetings     = greetings.LoadSettingsContext
 	featuresDisabled      = disabling.GetChatDisabledCMDsCachedContext

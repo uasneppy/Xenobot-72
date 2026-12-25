@@ -157,6 +157,7 @@ func logWorstPosts(t *testing.T, v logView) map[string]logPost {
 		}
 	}
 	posts["outage"] = aispamOutageLogPost(v, "⏸", "log_t_ai_paused", "aispam_outage_log")
+	posts["budget used up"] = aispamOutageLogPost(v, "⏸", "log_t_ai_paused", "aispam_budget_log")
 	posts["outage over"] = aispamOutageLogPost(v, "▶️", "log_t_ai_back", "aispam_outage_back")
 	features := make([]string, 0, len(botRightFeatures))
 	for _, feature := range botRightFeatures {

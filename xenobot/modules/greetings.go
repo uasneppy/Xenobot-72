@@ -1038,7 +1038,7 @@ func (moduleStruct) leftMember(bot *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	clearRecentJoinProcessing(chat.Id, leftMember.Id)
-	newcomerLeft(chat.Id, leftMember.Id)
+	newcomerLeft(chat.Id, leftMember.Id, memberReqJoinDate(ctx.ChatMember.Date))
 
 	// A detected leave (a kick, a ban, a member leaving) ends the member's requirement episode,
 	// so a kicked member who rejoins is checked again (D-07, D-14). A failure is logged by IDs and
@@ -1127,6 +1127,9 @@ func membershipDepsForJoin(bot *gotgbot.Bot, chat *gotgbot.Chat, threadID int64,
 				if errors.Is(err, errCaptchaDisabled) || errors.Is(err, errCaptchaJoinerRestricted) {
 					return ErrChallengeDisabled
 				}
+				if errors.Is(err, errCaptchaJoinerBanned) {
+					return nil
+				}
 				return err
 			}
 			return nil
@@ -1140,12 +1143,12 @@ func membershipDepsForJoin(bot *gotgbot.Bot, chat *gotgbot.Chat, threadID int64,
 		},
 		Reset: func(user gotgbot.User) {
 			memberReqJoinReset(bot, chat, user, joinDate)
-			newcomerJoined(chat.Id, chat.Type, user, joinDate)
 		},
 	}
 }
 
 func processSingleNewMember(bot *gotgbot.Bot, chat *gotgbot.Chat, threadID int64, newMember gotgbot.User, captchaEnabled bool, joinDate time.Time) error {
+	newcomerJoined(chat.Id, chat.Type, newMember, joinDate)
 	outcome, err := ProcessSingleJoin(chat.Id, bot.Id, newMember, captchaEnabled, membershipDepsForJoin(bot, chat, threadID, joinDate))
 	if err != nil {
 		logJoinOperationError("Failed to process new member join", err)
@@ -1185,7 +1188,11 @@ func (moduleStruct) cleanService(bot *gotgbot.Bot, ctx *ext.Context) error {
 		chatCopyBase := *chat
 
 		if len(msg.NewChatMembers) > 0 {
-			deps := membershipDepsForJoin(bot, &chatCopyBase, threadID, memberReqJoinDate(msg.Date))
+			joinDate := memberReqJoinDate(msg.Date)
+			for _, joined := range msg.NewChatMembers {
+				newcomerJoined(chat.Id, chat.Type, joined, joinDate)
+			}
+			deps := membershipDepsForJoin(bot, &chatCopyBase, threadID, joinDate)
 			for _, outcome := range ProcessJoins(chat.Id, bot.Id, msg.NewChatMembers, captchaEnabled, deps) {
 				if outcome == JoinIgnore {
 					continue
@@ -1200,7 +1207,7 @@ func (moduleStruct) cleanService(bot *gotgbot.Bot, ctx *ext.Context) error {
 		forgetCtx, forgetCancel := context.WithTimeout(tracing.UpdateContext(ctx), chatForgetTimeout)
 		chatForgetMemberAt(forgetCtx, chat.Id, left.Id, msg.Date)
 		forgetCancel()
-		newcomerLeft(chat.Id, left.Id)
+		newcomerLeft(chat.Id, left.Id, memberReqJoinDate(msg.Date))
 	}
 
 	// The service message is deleted only now, after the join was processed, by the group's

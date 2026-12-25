@@ -272,6 +272,32 @@ func UpdateCaptchaAttemptMessageID(attemptID uint, messageID int64) error {
 	return nil
 }
 
+// MoveCaptchaChallenge points an attempt at the message that now shows its question. False means that
+// the attempt ended or moved on meanwhile.
+func MoveCaptchaChallenge(attemptID uint, expectedMessageID int64, expectedRefreshCount int, newMessageID int64) (bool, error) {
+	result := db.DB.Model(&models.CaptchaAttempts{}).
+		Where("id = ? AND message_id = ? AND refresh_count = ?", attemptID, expectedMessageID, expectedRefreshCount).
+		Update("message_id", newMessageID)
+	if result.Error != nil {
+		log.Errorf("[Database][MoveCaptchaChallenge]: %v", result.Error)
+		return false, result.Error
+	}
+	return result.RowsAffected == 1, nil
+}
+
+// SetCaptchaAttemptDelivered stores the message and the new end of an attempt whose challenge was
+// posted late. False means that the attempt ended meanwhile or already has a challenge.
+func SetCaptchaAttemptDelivered(attemptID uint, messageID int64, expiresAt time.Time) (bool, error) {
+	result := db.DB.Model(&models.CaptchaAttempts{}).
+		Where("id = ? AND message_id = 0 AND expires_at > ?", attemptID, time.Now()).
+		Updates(map[string]any{"message_id": messageID, "expires_at": expiresAt})
+	if result.Error != nil {
+		log.Errorf("[Database][SetCaptchaAttemptDelivered]: %v", result.Error)
+		return false, result.Error
+	}
+	return result.RowsAffected == 1, nil
+}
+
 func GetCaptchaAttempt(userID, chatID int64) (*models.CaptchaAttempts, error) {
 	attempt := &models.CaptchaAttempts{}
 	err := db.DB.Where("user_id = ? AND chat_id = ? AND expires_at > ?",
@@ -317,12 +343,15 @@ func GetCaptchaAttemptByID(attemptID uint) (*models.CaptchaAttempts, error) {
 	return attempt, nil
 }
 
+// IncrementCaptchaAttempts counts a wrong answer and, in the same statement, replaces the answer and
+// raises the refresh count, so no other button of the old question counts or passes any more.
 func IncrementCaptchaAttempts(
 	attemptID uint,
 	userID, chatID int64,
 	expectedAnswer string,
 	expectedMessageID int64,
 	expectedRefreshCount int,
+	newAnswer string,
 ) (*models.CaptchaAttempts, error) {
 	result := db.DB.Model(&models.CaptchaAttempts{}).
 		Where(
@@ -335,7 +364,11 @@ func IncrementCaptchaAttempts(
 			expectedRefreshCount,
 			time.Now(),
 		).
-		Update("attempts", gorm.Expr("attempts + 1"))
+		Updates(map[string]any{
+			"attempts":      gorm.Expr("attempts + 1"),
+			"answer":        newAnswer,
+			"refresh_count": gorm.Expr("COALESCE(refresh_count, 0) + 1"),
+		})
 	if result.Error != nil {
 		log.Errorf("[Database][IncrementCaptchaAttempts]: %v", result.Error)
 		return nil, result.Error
@@ -440,7 +473,8 @@ func deleteCaptchaAttemptAtomic(
 ) (bool, error) {
 	var deleted bool
 	err := db.DB.Transaction(func(tx *gorm.DB) error {
-		result := tx.Where(where, args...).Delete(&models.CaptchaAttempts{})
+		var gone []models.CaptchaAttempts
+		result := tx.Clauses(clause.Returning{Columns: []clause.Column{{Name: "created_at"}}}).Where(where, args...).Delete(&gone)
 		if result.Error != nil {
 			return result.Error
 		}
@@ -452,7 +486,10 @@ func deleteCaptchaAttemptAtomic(
 			return err
 		}
 		if scheduleUnmute {
-			return createMutedUser(tx, userID, chatID, time.Now().UTC(), 0)
+			if len(gone) == 0 {
+				return errors.New("the deleted captcha attempt was not returned")
+			}
+			return createMutedUser(tx, userID, chatID, time.Now().UTC(), ChallengeMuteUntil(gone[0].CreatedAt))
 		}
 		return nil
 	})
@@ -645,13 +682,23 @@ func DeleteCaptchaAttemptsByIDs(ids []uint) (int64, error) {
 	return deleted, nil
 }
 
-// CreateMutedUser schedules the unmute of a captcha mute that has no end date marker (the
-// challenge mute). A row already there is overwritten, its marker cleared.
+// challengeMuteSpan is far past any captcha and inside Telegram's 366 days, over which a mute has no
+// end date.
+const challengeMuteSpan = 300 * 24 * time.Hour
+
+// ChallengeMuteUntil is the until_date of the challenge mute of an attempt created at createdAt: the
+// marker that tells it from a mute anyone else places meanwhile, which has another end date or none.
+func ChallengeMuteUntil(createdAt time.Time) int64 {
+	return createdAt.Add(challengeMuteSpan).Unix()
+}
+
+// CreateMutedUser schedules the unmute of a captcha mute that has no end date marker. A row already
+// there is overwritten, its marker cleared.
 func CreateMutedUser(userID, chatID int64, unmuteAt time.Time) error {
 	return createMutedUser(db.DB, userID, chatID, unmuteAt, 0)
 }
 
-// CreateMutedUserWithMarker schedules the unmute of the captcha's failure mute, sent with
+// CreateMutedUserWithMarker schedules the unmute of a captcha mute (challenge or failure) sent with
 // until_date = muteUntil, the marker the unmute paths match before they lift it.
 func CreateMutedUserWithMarker(userID, chatID int64, unmuteAt time.Time, muteUntil int64) error {
 	return createMutedUser(db.DB, userID, chatID, unmuteAt, muteUntil)

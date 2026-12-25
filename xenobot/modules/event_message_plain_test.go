@@ -572,7 +572,7 @@ func TestPlainToneRuntime(t *testing.T) {
 			t.Fatalf("group custom override = %q, want %q", gotGroup, "Custom group: Bob")
 		}
 		pmCalls := client.sentTo(target.Id)
-		if len(pmCalls) != 1 || fmt.Sprint(pmCalls[0].Params["text"]) != "Custom PM: Bob" {
+		if len(pmCalls) != 1 || !strings.HasSuffix(fmt.Sprint(pmCalls[0].Params["text"]), "\nCustom PM: Bob") {
 			t.Fatalf("PM custom override calls = %+v, want single 'Custom PM: Bob'", pmCalls)
 		}
 	})

@@ -25,6 +25,7 @@ admin_demote_not_admin:
 admin_demote_is_bot_itself: No voy a degradarme a mí mismo.
 admin_demote_is_owner: Esta persona creó este chat, ¿cómo podría degradarla?
 admin_demote_success_demote: ¡%s degradado exitosamente!
+admin_errors_target_outranks: "Solicitud denegada. Este administrador tiene permisos que tú no tienes. Solo el creador del chat o un administrador con los mismos permisos puede hacerlo."
 admin_errors_err_cannot_demote:
   Error al degradar; puede que yo no sea administrador, o pueden
   haber sido promovidos por otro administrador.
@@ -191,6 +192,7 @@ blacklists_blacklist_already_blacklisted: "Estas palabras ya están en la lista 
 blacklists_blacklist_give_bl_word: ¡Por favor dame una palabra para añadir a la lista negra!
 blacklists_blacklist_word_too_long: "Estas palabras son demasiado largas (máximo 100 caracteres): %s"
 blacklists_blacklist_word_too_broad: "Estas palabras son demasiado generales (una sola letra, dígito o signo de puntuación coincidiría con casi todos los mensajes): %s"
+blacklists_blacklist_word_limit: "Palabras no añadidas: {n}. Un grupo puede tener como máximo {max} palabras en la lista negra. Quita algunas primero."
 blacklists_help_msg: "*Comandos de Usuario:*\n× /blacklists: Ver las palabras de la lista negra de este chat.\n\n*Comandos de Administrador:*\n× /addblacklist `<disparador>`: Añade la palabra a la lista negra en el chat actual.\n× /rmblacklist `<disparador>`: Elimina la palabra de las Palabras en Lista Negra actuales en el Chat.\n× /blaction `<mute/kick/ban/warn/none>`: Establece la acción a realizar por el bot cuando se detecta una palabra de la lista negra.\n× /blaction tmute 2h, /blaction tban 1d: Silencio o baneo temporal por una palabra de la lista negra, de 1m a 366d.\n× /blacklistaction: Igual que arriba\n\n*Solo Propietario:*\n× /remallbl: Elimina todas las palabras de la lista negra del chat\n\n*Cómo coincide una palabra:*\n× Como palabra completa, sin distinguir mayúsculas: `bot` coincide con «compra un bot», no con «botella».\n× Un asterisco abre un extremo: `spam*` también coincide con «spammer», y `*spam*` coincide en cualquier parte.\n× Una frase va entre comillas: `/addblacklist «dinero gratis»`.\n× Las palabras añadidas antes de esta regla coinciden en cualquier parte, como antes, y aparecen como `*palabra*`. Para cambiar una, elimínala y añádela de nuevo.\n\n*Qué se revisa:*\n× Mensajes nuevos y editados (de hasta 47 horas), destinos de enlaces, encuestas y texto citado de otros chats.\n× Una palabra prohibida en un álbum borra el álbum entero y castiga una sola vez.\n× Con «Detectar palabras disfrazadas» activado (página «Lista negra» de /settings en mi chat privado), también cuenta una palabra de la lista escrita con letras parecidas o caracteres ocultos.\n\n*Nota:*\nEl modo predeterminado para Lista Negra es *warn*, que elimina el mensaje y advierte al usuario."
 blacklists_ls_bl_list_bl: "Estas palabras están en la lista negra en este chat:"
 blacklists_ls_bl_no_blacklisted: No hay palabras en la lista negra en este chat.
@@ -274,6 +276,7 @@ connections_connect_connection_disabled:
 connections_connect_tap_btn_connect:
   Por favor presiona el botón de abajo para conectar este
   chat a tu PM.
+connections_connect_wait: "Espera unos segundos antes de conectarte a otro chat."
 connections_connected: ¡Actualmente estás conectado a <b>%s</b>!
 connections_connections_btns_admin_conn_cmds: Comandos de administrador disponibles
 connections_connections_btns_user_conn_cmds: Comandos de usuario disponibles
@@ -968,6 +971,7 @@ eventmsg_plain_pm_mreqkick: "Has sido expulsado de <b>{group}</b> por no cumplir
 eventmsg_plain_pm_mreqban: "Has sido baneado de <b>{group}</b> por no cumplir sus requisitos."
 eventmsg_plain_pm_mreqmute: "Has sido silenciado en <b>{group}</b> por no cumplir sus requisitos. Corrige lo indicado y pulsa “Ya lo arreglé” en el grupo."
 eventmsg_pm_reason: "<b>Razón:</b> {reason}"
+eventmsg_pm_from: "📩 Del grupo <b>{group}</b>:"
 eventmsg_pm_until: "<b>Hasta:</b> {until}"
 eventmsg_pm_tban: "⏳ Has sido baneado de <b>{group}</b> hasta el {until}."
 eventmsg_pm_kick: "👢 Has sido expulsado de <b>{group}</b>. Puedes volver a unirte."
@@ -1008,6 +1012,8 @@ common_cannot_identify_user: No se puede identificar al usuario. Este comando no
 common_no_user_specified: No sé de quién estás hablando, ¡vas a necesitar especificar un usuario...!
 common_user_not_in_chat: Este usuario no está en este chat, ¿cómo puedo restringirlo?
 common_member_check_failed: "No se pudo comprobar el estado de este usuario. No se cambió nada. Inténtalo de nuevo."
+common_group_run_busy: "Esto ya está en marcha, se ejecutó en este grupo hace unos minutos o estoy ocupado con otros grupos. Inténtalo más tarde."
+common_group_run_partial: "Me detuve antes del final de la lista. Dentro de {minutes} minutos puedes ejecutarlo de nuevo y seguiré desde ahí."
 common_cannot_target_admin: "No puedo realizar esta acción en los administradores del grupo."
 common_cannot_target_self: "No puedo realizar esta acción en mí mismo."
 common_no_reply_to_message: "Debes responder al mensaje de un usuario para realizar esta acción."
@@ -1175,6 +1181,7 @@ purges_use_del_single: ¡Usa el comando /del para eliminar un mensaje!
 purges_reply_to_purgeto: Responde a un mensaje para mostrarme hasta dónde purgar.
 purges_limit_exceeded: "¡No se pueden purgar más de %d mensajes a la vez! Por favor selecciona un rango más pequeño."
 purges_forum_refused: "No purgo mensajes en un grupo con temas del foro: la purga también eliminaría mensajes de otros temas. Para eliminar un solo mensaje, responde a ese mensaje con /del."
+purges_stopped_early: "Me detuve antes de tiempo porque Telegram no daba abasto. Repite la limpieza para borrar el resto."
 purges_invalid_button_data: "Datos del botón inválidos."
 purges_invalid_message_id: "ID de mensaje inválido."
 
@@ -1369,6 +1376,7 @@ captcha_math_time_remaining: |
 notes_save_success: "¡Nota <b>%s</b> guardada!\nObtenla con <code>#%s</code> o <code>/get %s</code>."
 notes_save_failed: "Error al guardar la nota. Por favor, inténtalo de nuevo más tarde."
 notes_keyword_required: "¡Por favor proporciona una palabra clave para responder!"
+notes_limit_reached: "Límite de notas alcanzado: un grupo puede tener como máximo {max} notas. Elimina una para guardar otra nueva."
 notes_name_invalid: "El nombre de una nota debe ser una sola palabra de hasta 100 caracteres y no puede empezar por #."
 notes_overwrite_confirm: "¡La nota ya existe!\n¿Quieres sobrescribirla?"
 notes_remove_keyword_required: "¡Por favor proporciona una palabra clave para eliminar!"
@@ -1493,6 +1501,7 @@ chat_status_anon_prove_admin: "Haz clic para probar que eres administrador"
 extraction_chat_not_found: "error al conectar al chat: error al obtener chat: no se puede getChat: Solicitud incorrecta: chat no encontrado"
 extraction_need_chat_id: "¡Necesito un id de chat para conectarme!"
 extraction_user_not_found: "No pude encontrar un usuario con este nombre; ¿estás seguro de que lo he visto antes?"
+extraction_username_unconfirmed: "No pude confirmar que este nombre de usuario siga perteneciendo a la persona que tengo registrada. Responde a su mensaje o usa su ID."
 extraction_get_chat_member_failed: "Error al obtener usuario: no se puede getChatMember: Solicitud incorrecta: chat no encontrado"
 extraction_invalid_time_amount: "Cantidad de tiempo especificada inválida."
 extraction_time_limit_exceeded: "¡No se puede establecer tiempo a más de 1 año!"
@@ -1864,6 +1873,7 @@ aispam_breaker_notice: "⚠️ Las revisiones de spam con IA están en pausa en 
 aispam_outage_group: "⚠️ Las revisiones de spam con IA están en pausa: el proveedor de IA falla una y otra vez. Los mensajes nuevos no se revisan hasta que vuelva a responder; los textos marcados con /spam se siguen reconociendo."
 aispam_outage_log: "⚠️ Las revisiones de spam con IA están en pausa: el proveedor de IA falla una y otra vez. Los mensajes nuevos no se revisan hasta que vuelva a responder; los textos marcados con /spam se siguen reconociendo. Avisaré aquí una vez cuando vuelvan las revisiones."
 aispam_outage_back: "✅ Las revisiones de spam con IA vuelven a funcionar."
+aispam_budget_log: "⚠️ Se alcanzó el límite por hora de revisiones de spam con IA, así que la IA no revisará los mensajes nuevos hasta la próxima hora. Los textos marcados con /spam se siguen reconociendo, y los bloqueos, las listas negras y el antiflood funcionan como siempre."
 aispam_key_rejected: "⚠️ <b>El proveedor del antispam con IA rechazó mi clave</b> (HTTP {status})\n\nLas revisiones de spam con IA están en pausa en todos los grupos. Revisa <code>TYPESAFE_API_KEY</code> y la cuenta del proveedor: así se ve una clave caducada o una factura sin pagar. Lo intento de nuevo cada 5 minutos y no repetiré este mensaje hasta que una revisión funcione."
 aispam_provider_forbidden: "⚠️ <b>El proveedor del antispam con IA rechaza las revisiones de un grupo</b> (HTTP {status})\n\nLas últimas revisiones de un grupo fallaron, así que pauso sus revisiones de spam con IA durante 5 minutos cada vez. Puede deberse a los mensajes de ese grupo o a un permiso que falta en tu cuenta del proveedor. Los demás grupos se siguen revisando. Envío este mensaje como máximo una vez al día."
 aispam_notice_deleted: "🧠 Eliminé un mensaje de {name}: parecía spam."
@@ -2051,7 +2061,7 @@ purges_extended_docs: |
 purges_notes_docs: |
   <b>Notas:</b>
   • El marcador de <code>/purgefrom</code> expira tras 30 segundos si no se usa <code>/purgeto</code>
-  • Eliminar rangos grandes usa procesamiento concurrente para mejor rendimiento
+  • Los rangos grandes se borran de 100 en 100 mensajes, y cada grupo tiene una sola limpieza a la vez
   • Los mensajes de estado (mostrando cuántos mensajes se borraron) se autoeliminan tras 3 segundos
   • El bot maneja mensajes ya eliminados sin errores
 
@@ -2465,6 +2475,7 @@ backup_module_logchannels: "Canal de registro"
 backup_module_reactions: "Reacciones"
 
 # Callback validation strings (previously hardcoded)
+common_callback_expired: "Este botón ya no es válido."
 common_callback_invalid_request: "Solicitud inválida."
 common_callback_message_unavailable: "Mensaje ya no disponible."
 
@@ -2662,6 +2673,7 @@ feds_import_wait: "Please wait <b>{minutes} min</b> before importing again."
 feds_passive_ban: "{user} is fbanned in <b>{name}</b> and was removed.\nReason: {reason}"
 feds_callback_denied: "You cannot use this button."
 feds_callback_stale: "This button is no longer valid."
+channel_link_not_admin: "Debes ser administrador de ese canal con permiso para publicar en él y reenviar la publicación como tú mismo, no de forma anónima."
 logs_need_channel: "Use /setlog in a channel, then forward that message to the group."
 logs_forward_to_group: "Forward this message to the group you want to log."
 logs_set_ok: "Log channel set. Admin actions from this chat will be sent there."
@@ -2677,6 +2689,7 @@ logs_group_only: "This command can only be used in groups."
 bans_banme_is_admin: "Admins cannot ban themselves. Resign first."
 bans_banme_ok: "As you wish. You are banned."
 bans_unbanall_ask: "Unban every known user in this chat? This cannot be undone easily."
+bans_unbanall_running: "Estoy retirando el baneo a los usuarios que conozco aquí. Editaré este mensaje cuando termine."
 bans_unbanall_done: "Issued unban for {count} known users."
 bans_unbanall_cancel: "Cancelled."
 admin_setgtitle_need_title: "Give me a new group title."
@@ -2858,6 +2871,7 @@ staff_act_abort_not_staff: "Este chat ya no es un Grupo de Staff. No se hizo nad
 staff_act_abort_issuer_left: "Ya no eres miembro de este Grupo de Staff. No se hizo nada."
 staff_act_abort_links_changed: "Los grupos vinculados cambiaron desde que se mostró esta tarjeta ({old} antes, {new} ahora). No se hizo nada; vuelve a ejecutar el comando."
 staff_act_target_busy: "Otra acción de staff sobre este usuario sigue en curso. Espera su resumen y vuelve a pulsar Confirmar."
+staff_act_too_many_runs: "Hay demasiadas acciones de staff en curso ahora mismo. Espera el resumen de una de ellas y vuelve a pulsar Confirmar."
 staff_act_abort_check_failed: "No pude comprobarlo ahora mismo. No se hizo nada; ejecuta el comando de nuevo."
 staff_act_line_skipped: "omitido: {reason}"
 staff_act_line_failed: "falló: {reason}"
@@ -4758,6 +4772,7 @@ log_n_name: "cambios de nombre: {n}"
 log_n_edit: "ediciones: {n}"
 log_n_delete: "eliminaciones: {n}"
 log_n_chat: "cambios del grupo: {n}"
+log_n_authority: "cambios de los permisos del bot o del propietario: {n}"
 log_n_captcha: "CAPTCHA: {n}"
 
 # ---
@@ -4795,6 +4810,7 @@ log_w_newc_forwards: "reenvíos"
 log_w_newc_media: "multimedia"
 log_w_newc_mentions: "menciones"
 log_w_linked: "Vinculado"
+log_w_moved: "Trasladado a otro canal"
 log_w_unlinked: "Desvinculado"
 log_w_cleared: "Quitado"
 

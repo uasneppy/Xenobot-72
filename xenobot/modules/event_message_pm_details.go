@@ -277,7 +277,7 @@ func pmCopyAddDetails(ctx context.Context, o eventPMOffer, msg media.GreetingMes
 		Text: o.DetailsLabel,
 		Url:  "https://t.me/" + username + "?start=" + pmCopyDetailsPrefix + token,
 	}})
-	editErr := pmCopyPaced(ctx, func(callCtx context.Context) error {
+	editErr := pmCopyPaced(ctx, o.Chat.Id, func(callCtx context.Context) error {
 		if interactive && pmCopyGroupActionResolved(callCtx, o.Chat.Id, o.GroupMsgID) {
 			return errPMCopyActionResolved
 		}

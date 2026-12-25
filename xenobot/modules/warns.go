@@ -669,7 +669,11 @@ func (m moduleStruct) dispatchWarn(b *gotgbot.Bot, ctx *ext.Context, warnType st
 	if err != nil {
 		return ext.EndGroups
 	}
-	if !standardModGates(mc) {
+	gate := standardModGates
+	if warnType == "dwarn" {
+		gate = deleteModGates // it deletes the replied message
+	}
+	if !gate(mc) {
 		return ext.EndGroups
 	}
 
@@ -1310,7 +1314,7 @@ func adminBotUserChecks(cmd string) []helpers.CheckFunc {
 func initWarnDescs() {
 	warnDesc.RequiredChecks = restrictChecks("warn")
 	swarnDesc.RequiredChecks = restrictChecks("swarn")
-	dwarnDesc.RequiredChecks = restrictChecks("dwarn")
+	dwarnDesc.RequiredChecks = deleteRestrictChecks("dwarn")
 	resetWarnsDesc.RequiredChecks = adminBotUserChecks("resetwarns")
 	removeWarnDesc.RequiredChecks = adminBotUserChecks("rmwarn")
 	warnsStatusDesc.RequiredChecks = []helpers.CheckFunc{helpers.CheckDisabled("warns")}

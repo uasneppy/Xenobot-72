@@ -49,8 +49,8 @@ var deletionInlineTimeout = 15 * time.Second
 // deletionPaced runs one Telegram call under the deletion pacer: it waits for its slot, bounds
 // the call and, on a 429, waits out Telegram's retry_after and repeats the same closure. A slot
 // more than the pacer's MaxWait away fails at once as ratelimit.ErrRateLimited, with no request.
-func deletionPaced(ctx context.Context, call func(context.Context) error) error {
-	return deletionPacer.Do(ctx, func(callCtx context.Context) error {
+func deletionPaced(ctx context.Context, chatID int64, call func(context.Context) error) error {
+	return deletionPacer.DoChat(ctx, chatID, func(callCtx context.Context) error {
 		bounded, cancel := context.WithTimeout(callCtx, deletionCallTimeout)
 		defer cancel()
 		return call(bounded)
@@ -396,7 +396,7 @@ func deletionDeleteNow(b *gotgbot.Bot, a deletionAction) bool {
 		defer error_handling.RecoverFromPanic("deletionInline", "Deletion")
 		ctx, cancel := context.WithTimeout(deletionContext(), deletionInlineTimeout)
 		defer cancel()
-		err := deletionPaced(ctx, func(callCtx context.Context) error {
+		err := deletionPaced(ctx, a.ChatID, func(callCtx context.Context) error {
 			_, callErr := b.DeleteMessageWithContext(callCtx, a.ChatID, a.MessageID, nil)
 			return callErr
 		})

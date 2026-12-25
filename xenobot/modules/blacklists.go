@@ -7,6 +7,7 @@ import (
 	"html"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -103,6 +104,8 @@ type blacklistAddResult struct {
 	TooBroad []string
 	// Failed counts the words whose write failed.
 	Failed int
+	// OverLimit counts the words refused because the chat holds blacklists.MaxWords already.
+	OverLimit int
 }
 
 // blacklistRemoveResult is what applyBlacklistRemove returns.
@@ -263,6 +266,10 @@ func applyBlacklistAdd(ctx context.Context, chatID int64, words []string, existi
 			result.Already = append(result.Already, entry.Shown())
 			continue
 		}
+		if len(seen) >= blacklists.MaxWords {
+			result.OverLimit++
+			continue
+		}
 		if err := blacklistWrites.Add(ctx, chatID, entry, action, secs); err != nil {
 			log.WithFields(log.Fields{
 				"chatId": chatID,
@@ -393,6 +400,19 @@ func applyCatchDisguised(ctx context.Context, chatID int64, on bool, by int64) e
 // blacklistOptionsWarnGate lets one Warn line per chat per hour through for an unreadable option.
 var blacklistOptionsWarnGate = memberDeleteWarnGate{label: "the filter options log"}
 
+// blacklistReasonMax is the most characters of a stored reason a notice or a record shows.
+const blacklistReasonMax = 500
+
+// blacklistFillReason puts the word in the place a stored reason leaves for it ("%s"). A reason can
+// come from an imported backup, so it is never used as a format: a width in it could ask for a text
+// of any size.
+func blacklistFillReason(reason, word string) string {
+	if runes := []rune(reason); len(runes) > blacklistReasonMax {
+		reason = string(runes[:blacklistReasonMax])
+	}
+	return strings.Replace(reason, "%s", word, 1)
+}
+
 // blacklistMatch returns the first entry that really stands in text, nil for none: one scan finds the
 // words that occur in it, and each is then asked at every place it occurs whether its closed edges hold.
 func blacklistMatch(chatID int64, text string, rows models.BlacklistSettingsSlice) *models.BlacklistSettings {
@@ -511,6 +531,14 @@ func (m moduleStruct) addBlacklist(b *gotgbot.Bot, ctx *ext.Context) error {
 			text, _ := tr.GetString(strings.ToLower(m.moduleName) + "_blacklist_word_too_broad")
 			_, err := msg.Reply(b, fmt.Sprintf(text, strings.Join(escaped, ", ")), formatting.Shtml())
 			if err != nil {
+				log.Error(err)
+			}
+		}
+		if result.OverLimit > 0 {
+			limitText, _ := tr.GetString("blacklists_blacklist_word_limit", i18n.TranslationParams{
+				"n": result.OverLimit, "max": blacklists.MaxWords,
+			})
+			if _, err := msg.Reply(b, limitText, formatting.Shtml()); err != nil {
 				log.Error(err)
 			}
 		}
@@ -897,6 +925,14 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	msg := ctx.EffectiveMessage
 	matchText := moderationViewOf(msg).MatchText()
+	if ownBotCommand(b, msg) {
+		// The name of the bot's own command is nobody's word: a listed "report" leaves /report alone.
+		if end := strings.IndexFunc(matchText, unicode.IsSpace); end >= 0 {
+			matchText = strings.TrimSpace(matchText[end:])
+		} else {
+			matchText = ""
+		}
+	}
 	if matchText == "" {
 		return ext.ContinueGroups
 	}
@@ -934,7 +970,7 @@ func (m moduleStruct) blacklistWatcher(b *gotgbot.Bot, ctx *ext.Context) error {
 		chatForgetModerated(chat.Id, msg.MessageId)
 	}
 	// The group's notice names the bare word; the record names the entry as the list shows it.
-	filled, recorded := fmt.Sprintf(reason, matched.Word), fmt.Sprintf(reason, blacklistShown(*matched))
+	filled, recorded := blacklistFillReason(reason, matched.Word), blacklistFillReason(reason, blacklistShown(*matched))
 	record := modEntry{
 		Chat: chat, TargetID: user.Id(), TargetIsChat: !user.IsUser(), TargetName: user.Name(),
 		ActorKind: modrecords.ActorRule, Source: modrecords.SourceBlacklist, Reason: recorded, MessageID: msg.MessageId,
@@ -1086,13 +1122,13 @@ func LoadBlacklists(dispatcher *ext.Dispatcher) {
 	helpers.MultiCommand(dispatcher, []string{"remallbl", "rmallbl", "rmblocklistall", "rmallblocklist"}, blacklistsModule.rmAllBlacklists)
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix("rmAllBlacklist"), blacklistsModule.buttonHandler))
 	// The watcher sees every form of message: what one says is moderationViewOf's to know.
-	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, blacklistsModule.blacklistWatcher).SetAllowEdited(true),
+	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, unlessCommandJudged(blacklistsModule.blacklistWatcher)).SetAllowEdited(true),
 		blacklistsModule.handlerGroup)
 	// What newcomers cannot post is asked right after the word list, in the same group.
-	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, blacklistsModule.newcomerWatcher).SetAllowEdited(true),
+	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, unlessCommandJudged(blacklistsModule.newcomerWatcher)).SetAllowEdited(true),
 		blacklistsModule.handlerGroup)
 	// The same message posted again and again is asked last; edits are never copies.
-	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, blacklistsModule.repeatWatcher), blacklistsModule.handlerGroup)
+	dispatcher.AddHandlerToGroup(handlers.NewMessage(message.All, unlessCommandJudged(blacklistsModule.repeatWatcher)), blacklistsModule.handlerGroup)
 }
 
 func init() {

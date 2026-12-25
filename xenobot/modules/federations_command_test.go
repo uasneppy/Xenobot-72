@@ -682,6 +682,7 @@ func TestImportFBansCapAndCooldown(t *testing.T) {
 		if err := federationsModule.importFBans(bot, ctx); err != ext.EndGroups {
 			t.Fatalf("importFBans of %s: %v", path, err)
 		}
+		redisServer.Del(importAttemptKeyOf(owner.Id))
 		sent := client.callsFor("sendMessage")
 		if len(sent) != before+1 {
 			t.Fatalf("importFBans of %s sent %d replies, want 1", path, len(sent)-before)

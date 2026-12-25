@@ -2,8 +2,6 @@ package modules
 
 import (
 	"context"
-	"encoding/json"
-	"sync/atomic"
 	"testing"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -63,31 +61,15 @@ func TestUsersTrackerSkipsChatsAndServiceAccounts(t *testing.T) {
 	}
 }
 
-// panickingBotClient answers its first request (the purge's own synchronous
-// delete of the command) and panics on every later one, standing in for a bug
-// inside a fire-and-forget goroutine.
-type panickingBotClient struct {
-	moduleBotClient
-	calls atomic.Int32
-}
-
-func (c *panickingBotClient) RequestWithContext(context.Context, string, string, map[string]any, *gotgbot.RequestOpts) (json.RawMessage, error) {
-	if c.calls.Add(1) == 1 {
-		return json.RawMessage(`true`), nil
-	}
-	panic("request panicked")
-}
-
 // TestAsyncWorkersRecoverFromPanics holds M11: a panic inside a users tracker
-// write or a purge worker is recovered and the WaitGroup still drains, instead
-// of crashing the process.
+// write or a walk of the member list is recovered and still counted as done,
+// instead of crashing the process.
 func TestAsyncWorkersRecoverFromPanics(t *testing.T) {
 	spawnAsyncUpdate(func() { panic("async write panicked") })
 	DrainUsersAsyncWrites()
 
-	bot := &gotgbot.Bot{Token: "999:test", BotClient: &panickingBotClient{}, User: gotgbot.User{Id: 999, IsBot: true}}
-	chat := &gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup"}
-	if _, ok := purgesModule.purgeMsgsConcurrent(bot, chat, false, 100, 130); !ok {
-		t.Fatal("purge returned false")
+	if !startGroupWalk(uniqueModuleChatID(), groupRunZombies, func(context.Context) { panic("walk panicked") }) {
+		t.Fatal("the walk did not start")
 	}
+	groupRunJobs.wait()
 }

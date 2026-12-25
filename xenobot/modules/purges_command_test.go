@@ -29,7 +29,7 @@ func newPurgeReplyContext(
 	return ctx
 }
 
-func TestPurgeMsgsConcurrentHandlesDeleteBoundariesAndErrors(t *testing.T) {
+func TestPurgeMsgsHandlesDeleteBoundariesAndErrors(t *testing.T) {
 	tests := []struct {
 		name       string
 		pFrom      bool
@@ -39,6 +39,7 @@ func TestPurgeMsgsConcurrentHandlesDeleteBoundariesAndErrors(t *testing.T) {
 		wantOK     bool
 		wantSends  int
 		wantDelete int
+		wantMany   int
 	}{
 		{
 			name:       "empty range skips deletion when purging from marker",
@@ -74,12 +75,12 @@ func TestPurgeMsgsConcurrentHandlesDeleteBoundariesAndErrors(t *testing.T) {
 			wantDelete: 1,
 		},
 		{
-			name:       "large ranges use worker deletion path",
-			pFrom:      true,
-			msgID:      1,
-			deleteTo:   12,
-			wantOK:     true,
-			wantDelete: 12,
+			name:     "a range goes in one call",
+			pFrom:    true,
+			msgID:    1,
+			deleteTo: 12,
+			wantOK:   true,
+			wantMany: 1,
 		},
 	}
 
@@ -92,12 +93,15 @@ func TestPurgeMsgsConcurrentHandlesDeleteBoundariesAndErrors(t *testing.T) {
 				client.errors["deleteMessage"] = tt.deleteErr
 			}
 
-			_, got := purgesModule.purgeMsgsConcurrent(bot, &chat, tt.pFrom, tt.msgID, tt.deleteTo)
+			_, _, got := purgesModule.purgeMsgs(bot, &chat, tt.pFrom, tt.msgID, tt.deleteTo)
 			if got != tt.wantOK {
-				t.Fatalf("purgeMsgsConcurrent() = %v, want %v", got, tt.wantOK)
+				t.Fatalf("purgeMsgs() = %v, want %v", got, tt.wantOK)
 			}
 			if calls := client.callsFor("deleteMessage"); len(calls) != tt.wantDelete {
 				t.Fatalf("deleteMessage calls = %d, want %d", len(calls), tt.wantDelete)
+			}
+			if calls := client.callsFor("deleteMessages"); len(calls) != tt.wantMany {
+				t.Fatalf("deleteMessages calls = %d, want %d", len(calls), tt.wantMany)
 			}
 			if calls := client.callsFor("sendMessage"); len(calls) != tt.wantSends {
 				t.Fatalf("sendMessage calls = %d, want %d", len(calls), tt.wantSends)
@@ -124,8 +128,8 @@ func TestPurgeRequiresReplyAndDeletesRange(t *testing.T) {
 	if err := purgesModule.purge(bot, replyCtx); err != ext.EndGroups {
 		t.Fatalf("purge reply error = %v, want EndGroups", err)
 	}
-	if calls := client.callsFor("deleteMessage"); len(calls) < 5 {
-		t.Fatalf("deleteMessage calls = %d, want range and command deletions", len(calls))
+	if got := deletedIDs(client); len(got) != 5 {
+		t.Fatalf("deleted = %v, want the range 101 to 104 and the command 105", got)
 	}
 	if calls := client.callsFor("sendMessage"); len(calls) < 2 {
 		t.Fatalf("sendMessage calls = %d, want purge notification", len(calls))
@@ -210,8 +214,8 @@ func TestPurgeFromToDeletesMarkedRange(t *testing.T) {
 	if _, ok := delMsgs.Load(purgeMark(chat.Id, admin.Id)); ok {
 		t.Fatal("purge marker was not cleared after purgeTo")
 	}
-	if calls := client.callsFor("deleteMessage"); len(calls) < 6 {
-		t.Fatalf("deleteMessage calls = %d, want marker, range, and command deletions", len(calls))
+	if got := deletedIDs(client); len(got) < 6 || !got[215] || !got[218] || !got[230] {
+		t.Fatalf("deleted = %v, want marker, range, and command deletions", got)
 	}
 }
 

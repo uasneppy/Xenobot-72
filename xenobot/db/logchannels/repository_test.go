@@ -140,3 +140,36 @@ func TestLogChannelCategoryHelpers(t *testing.T) {
 		}
 	}
 }
+
+// A chat linked to another channel keeps its categories but not message texts: the new channel has
+// other readers. Linking the same channel again changes nothing.
+func TestLogChannelRebindTurnsMessagesOff(t *testing.T) {
+	if db.DB == nil {
+		t.Fatal("test database was not initialized")
+	}
+	chatID := -time.Now().UnixNano()
+	t.Cleanup(func() {
+		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.LogChannel{}).Error
+		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
+	})
+	if err := Set(chatID, "logs chat", chatID-1); err != nil {
+		t.Fatalf("Set: %v", err)
+	}
+	for name, on := range map[string]bool{CategoryMessages: true, CategoryReports: false} {
+		if err := SetCategory(chatID, name, on); err != nil {
+			t.Fatalf("SetCategory(%s): %v", name, err)
+		}
+	}
+	if err := Set(chatID, "logs chat", chatID-1); err != nil {
+		t.Fatalf("Set the same channel: %v", err)
+	}
+	if got := Get(chatID); got == nil || !got.CatMessages || got.CatReports {
+		t.Fatalf("after linking the same channel row = %+v", got)
+	}
+	if err := Set(chatID, "logs chat", chatID-2); err != nil {
+		t.Fatalf("Set another channel: %v", err)
+	}
+	if got := Get(chatID); got == nil || got.LogChannelID != chatID-2 || got.CatMessages || got.CatReports || !got.CatAdmin {
+		t.Fatalf("after linking another channel row = %+v", got)
+	}
+}

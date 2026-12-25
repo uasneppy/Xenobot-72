@@ -89,6 +89,11 @@ func TestCanInvite(t *testing.T) {
 		t.Fatal("CanInvite should be false for Limited Admin user")
 	}
 
+	restrictedMsg := &gotgbot.Message{From: &gotgbot.User{Id: 17}}
+	if CanInvite(bot, ctx, chat, restrictedMsg) {
+		t.Fatal("CanInvite should be false for a restricted member who may still add people")
+	}
+
 	ownerMsg := &gotgbot.Message{From: &gotgbot.User{Id: 12}}
 	if !CanInvite(bot, ctx, chat, ownerMsg) {
 		t.Fatal("CanInvite should be true for Owner")

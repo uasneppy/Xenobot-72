@@ -111,9 +111,37 @@ func UpdateUser(userId int64, username, name string) error {
 	}
 	if upsert.RowsAffected > 0 {
 		cache.DeleteCache(cache.CacheKey("user", userId))
+		releaseUsername(username, userId)
 	}
 	log.Debugf("[Database] UpdateUser: %d", userId)
 	return nil
+}
+
+// releaseUsername takes username from every other account that still holds it: Telegram gives a name
+// to one account at a time, so the account just seen with it is the holder. It runs after the
+// account's own write, and again at its next touch, so a failure here leaves the name ambiguous
+// (and refused) for at most that long.
+func releaseUsername(username string, holder int64) {
+	username = strings.TrimSpace(username)
+	if username == "" {
+		return
+	}
+	var stale []int64
+	err := db.DB.Model(&models.User{}).
+		Where("LOWER(username) = LOWER(?) AND user_id <> ?", username, holder).
+		Pluck("user_id", &stale).Error
+	if err == nil && len(stale) > 0 {
+		err = db.DB.Model(&models.User{}).
+			Where("user_id IN ? AND LOWER(username) = LOWER(?)", stale, username).
+			UpdateColumn("username", "").Error
+	}
+	if err != nil {
+		log.Errorf("[Database] releaseUsername: %v - %d", err, holder)
+		return
+	}
+	for _, id := range stale {
+		cache.DeleteCache(cache.CacheKey("user", id))
+	}
 }
 
 // GetUserIdByUserName returns the user ID of the one account holding username,

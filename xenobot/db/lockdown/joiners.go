@@ -124,14 +124,26 @@ func MoveJoiner(id uint, from, to, detail string, countAttempt bool) (bool, erro
 	return result.RowsAffected == 1, nil
 }
 
+// exceptChats leaves the joiner rows of the given chats out of a query.
+func exceptChats(chatIDs []int64) func(*gorm.DB) *gorm.DB {
+	return func(tx *gorm.DB) *gorm.DB {
+		if len(chatIDs) == 0 {
+			return tx
+		}
+		return tx.Where("chat_lockdown_joiners.chat_id NOT IN ?", chatIDs)
+	}
+}
+
 // ListPendingFresh reads up to limit pending joiner rows, oldest ID first, of
-// lockdowns that are active and whose lock Telegram confirmed.
-func ListPendingFresh(limit int) ([]models.LockdownJoiner, error) {
+// lockdowns that are active and whose lock Telegram confirmed, except those of the chats
+// in except.
+func ListPendingFresh(limit int, except ...int64) ([]models.LockdownJoiner, error) {
 	var rows []models.LockdownJoiner
 	err := db.DB.
 		Joins("JOIN chat_lockdowns ON chat_lockdowns.id = chat_lockdown_joiners.lockdown_id").
 		Where("chat_lockdown_joiners.state = ? AND chat_lockdowns.state = ? AND chat_lockdowns.locked_at IS NOT NULL",
 			models.JoinerStatePending, models.LockdownStateActive).
+		Scopes(exceptChats(except)).
 		Order("chat_lockdown_joiners.id").
 		Limit(limit).
 		Find(&rows).Error
@@ -367,12 +379,14 @@ func SetJoinMsg(id uint, msgID int64) error {
 // ListJoinMsgsToDeleteFresh reads up to limit banned joiner rows that still carry a
 // join service message to delete, of lockdowns that are active or lifting, oldest ID
 // first. The message is deleted only after the ban, so only banned rows are listed.
-func ListJoinMsgsToDeleteFresh(limit int) ([]models.LockdownJoiner, error) {
+// Rows of the chats in except are left out.
+func ListJoinMsgsToDeleteFresh(limit int, except ...int64) ([]models.LockdownJoiner, error) {
 	var rows []models.LockdownJoiner
 	err := db.DB.
 		Joins("JOIN chat_lockdowns ON chat_lockdowns.id = chat_lockdown_joiners.lockdown_id").
 		Where("chat_lockdown_joiners.state = ? AND chat_lockdown_joiners.join_msg_id <> 0 AND chat_lockdowns.state IN ?",
 			models.JoinerStateBanned, []string{models.LockdownStateActive, models.LockdownStateLifting}).
+		Scopes(exceptChats(except)).
 		Order("chat_lockdown_joiners.id").
 		Limit(limit).
 		Find(&rows).Error

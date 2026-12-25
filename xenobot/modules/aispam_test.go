@@ -56,6 +56,10 @@ func resetAISpamRuntime() {
 	aispamDescriptions.entries = make(map[int64]aispamChatDescriptionEntry)
 	aispamDescriptions.mu.Unlock()
 
+	aispamMirrored.mu.Lock()
+	aispamMirrored.minute, aispamMirrored.skipped = 0, 0
+	aispamMirrored.mu.Unlock()
+
 	aispamChecked.Store(0)
 	aispamDeleted.Store(0)
 	aispamKept.Store(0)

@@ -64,7 +64,7 @@ func TestStaffUndoConfirmAfterStop(t *testing.T) {
 	if got := len(env.edits(env.staffChat, msgID)); got != originalEdits {
 		t.Errorf("the original summary was edited %d time(s) by a Confirm after the shutdown, want none", got-originalEdits)
 	}
-	if holder := targetLockHolder(t, staffTestTarget); holder != "" {
+	if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != "" {
 		t.Errorf("target lock holder after the refused Confirm = %q, want the key gone", holder)
 	}
 }
@@ -119,7 +119,7 @@ func TestStaffUndoShutdownWindow(t *testing.T) {
 			t.Errorf("final undo card still has a pending line:\n%s", text)
 		}
 	}
-	if holder := targetLockHolder(t, staffTestTarget); holder != "" {
+	if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != "" {
 		t.Errorf("target lock holder after the shutdown = %q, want the key gone", holder)
 	}
 

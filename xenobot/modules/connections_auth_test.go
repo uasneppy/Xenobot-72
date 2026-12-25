@@ -9,7 +9,9 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/connections"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
@@ -584,5 +586,51 @@ func TestConnectionButtonsRejectInvalidData(t *testing.T) {
 	}
 	if calls := client.callsFor("answerCallbackQuery"); len(calls) != 2 {
 		t.Fatalf("answerCallbackQuery calls = %d, want 2", len(calls))
+	}
+}
+
+// A refused /connect stores nothing, whatever chat was named.
+func TestRefusedConnectStoresNothing(t *testing.T) {
+	for name, status := range map[string]string{
+		"a stranger to the chat":             "left",
+		"a member of a chat without the bot": "member",
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := newChatMemberClient()
+			chatID := uniqueModuleChatID()
+			client.set(chatID, 42, status, "")
+			client.set(chatID, 999, "left", "")
+			if allowed, _ := canUserConnectToChat(client.bot(), chatID, 42); allowed {
+				t.Fatal("canUserConnectToChat() allowed = true, want false")
+			}
+			var settings, chats int64
+			db.DB.Model(&models.ConnectionChatSettings{}).Where("chat_id = ?", chatID).Count(&settings)
+			db.DB.Model(&models.Chat{}).Where("chat_id = ?", chatID).Count(&chats)
+			if settings != 0 || chats != 0 {
+				t.Fatalf("a refused connect stored %d settings rows and %d chats rows", settings, chats)
+			}
+		})
+	}
+}
+
+func TestConnectLookupsArePaced(t *testing.T) {
+	withRealLocales(t)
+	client := newModuleBotClient()
+	bot := newModuleTestBot(client)
+	user := gotgbot.User{Id: uniqueLinkOwnerID(), FirstName: "Stranger"}
+	private := gotgbot.Chat{Id: user.Id, Type: "private"}
+	for range 3 {
+		if err := ConnectionsModule.connect(bot, newModuleMessageContext(bot, private, user, "/connect @somepublic")); err != ext.EndGroups {
+			t.Fatalf("connect error = %v, want EndGroups", err)
+		}
+	}
+	named := 0
+	for _, call := range append(client.callsFor("getChat"), client.callsFor("getchat")...) {
+		if fmt.Sprint(call.Params["chat_id"]) == "@somepublic" {
+			named++
+		}
+	}
+	if named != 1 {
+		t.Fatalf("lookups of the named chat = %d, want 1", named)
 	}
 }

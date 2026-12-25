@@ -86,6 +86,6 @@ Most commands in this module require **admin permissions** in the group.
 
 **Notes:**
 - The `/purgefrom` marker expires after 30 seconds if not followed by `/purgeto`
-- Deleting large ranges uses concurrent processing for better performance
+- Large ranges are deleted 100 messages at a time; a group has one purge at a time
 - Status messages (showing how many messages were deleted) auto-delete after 3 seconds
 - The bot handles already-deleted messages gracefully without errors

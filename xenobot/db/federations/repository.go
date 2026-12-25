@@ -500,6 +500,20 @@ func SetFedLogChat(fedID string, logChatID int64) error {
 	return updateFedField(fedID, map[string]any{"log_chat_id": logChatID})
 }
 
+// ClearFedLogChat unsets the federation log only while it is still logChatID, so a log set in the
+// meantime stays.
+func ClearFedLogChat(fedID string, logChatID int64) error {
+	err := db.DB.Model(&models.Federation{}).
+		Where("fed_id = ? AND log_chat_id = ?", fedID, logChatID).
+		Update("log_chat_id", 0).Error
+	if err != nil {
+		log.Errorf("[Federations] ClearFedLogChat: %v", err)
+		return err
+	}
+	invalidateFed(fedID)
+	return nil
+}
+
 func Fban(fedID string, userID, bannedBy int64, reason string) (*models.FederationBan, bool, error) {
 	if GetFed(fedID) == nil {
 		return nil, false, gorm.ErrRecordNotFound

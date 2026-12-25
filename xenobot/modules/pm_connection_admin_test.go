@@ -19,6 +19,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/locks"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/notes"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/warns"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 )
 
 // pmConnClient is the module fake with per-chat administrators: in group it lists the bot and
@@ -226,5 +227,33 @@ func TestConnectedApprovedListStaysPrivate(t *testing.T) {
 	}
 	if got := staffParamInt(docs[0].Params, "chat_id"); got != env.admin.Id {
 		t.Fatalf("the approved list file went to chat %d, want the private chat %d", got, env.admin.Id)
+	}
+}
+
+// /allowconnect off ends the connections members already had; an administrator keeps theirs, and
+// switching it on again needs no new /connect.
+func TestAllowConnectOffRefusesConnectedMembers(t *testing.T) {
+	e := newPMConnEnv(t)
+	connected := func(user gotgbot.User) bool {
+		ctx := newModuleMessageContext(e.bot, gotgbot.Chat{Id: user.Id, Type: "private"}, user, "/blacklists")
+		return chat_status.IsUserConnected(e.bot, ctx, false, false) != nil
+	}
+	if !connected(e.member) {
+		t.Fatal("a member's connection is refused while /allowconnect is on")
+	}
+	if err := connections.ToggleAllowConnect(e.group.Id, false); err != nil {
+		t.Fatalf("ToggleAllowConnect: %v", err)
+	}
+	if connected(e.member) {
+		t.Fatal("a member's connection still works after /allowconnect off")
+	}
+	if !connected(e.admin) {
+		t.Fatal("an administrator's connection is refused")
+	}
+	if err := connections.ToggleAllowConnect(e.group.Id, true); err != nil {
+		t.Fatalf("ToggleAllowConnect: %v", err)
+	}
+	if !connected(e.member) {
+		t.Fatal("a member's connection is refused after /allowconnect on")
 	}
 }

@@ -683,7 +683,7 @@ func TestProcessSingleNewMemberSkipsCaptchaForApprovedUser(t *testing.T) {
 
 func TestProcessSingleNewMemberCaptchaSendFailureUnmutesAndWelcomes(t *testing.T) {
 	client := newModuleBotClient()
-	client.errors["sendPhoto"] = errors.New("telegram send photo failed")
+	client.errors["sendPhoto"] = errCaptchaSendRefused
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Greeting Chat"}
 	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
@@ -743,7 +743,7 @@ func TestNewMemberCaptchaSuccessAndSendFailurePaths(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			client := newModuleBotClient()
 			if tt.sendPhotoErr {
-				client.errors["sendPhoto"] = errors.New("telegram send photo failed")
+				client.errors["sendPhoto"] = errCaptchaSendRefused
 			}
 			bot := newModuleTestBot(client)
 			chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Greeting Chat"}

@@ -36,7 +36,18 @@ const (
 	// fedImportRatePrefix keys the /importfbans cooldown by federation ID, in the operational
 	// xenobot:fed:* family.
 	fedImportRatePrefix = "xenobot:fed:import:"
+	// importAttemptRatePrefix keys the pause between two import files one person sends.
+	importAttemptRatePrefix = "xenobot:import:attempt:"
+	// connectLookupRatePrefix keys the pause between two /connect lookups of one person.
+	connectLookupRatePrefix = "xenobot:connect:lookup:"
 )
+
+// ConnectLookupCooldown is the pause between two chats one person asks /connect for in private.
+const ConnectLookupCooldown = 5 * time.Second
+
+// ImportAttemptCooldown is the pause between two import files (a backup or a federation ban list)
+// one person sends, whichever group or federation they are for and whether or not the file was good.
+const ImportAttemptCooldown = 15 * time.Second
 
 const (
 	DefaultExportCooldown = 5 * time.Minute
@@ -101,6 +112,17 @@ func (r *BackupRateLimiter) AcquireFedImport(fedID string) (bool, time.Duration)
 // wrote nothing (a file that was refused or a write that failed).
 func (r *BackupRateLimiter) ReleaseFedImport(fedID string) {
 	r.releaseOperation(fedImportRatePrefix + fedID)
+}
+
+// AcquireImportAttempt takes the pause before the bot downloads and reads an import file of userID.
+// It is never given back: a refused file costs as much to read as a good one.
+func (r *BackupRateLimiter) AcquireImportAttempt(userID int64) (bool, time.Duration) {
+	return r.acquireOperation(importAttemptRatePrefix+strconv.FormatInt(userID, 10), ImportAttemptCooldown)
+}
+
+// AcquireConnectLookup takes the pause before the bot looks up a chat userID named in /connect.
+func (r *BackupRateLimiter) AcquireConnectLookup(userID int64) (bool, time.Duration) {
+	return r.acquireOperation(connectLookupRatePrefix+strconv.FormatInt(userID, 10), ConnectLookupCooldown)
 }
 
 func (r *BackupRateLimiter) acquireOperation(cacheKey string, cooldown time.Duration) (bool, time.Duration) {

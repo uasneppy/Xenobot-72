@@ -950,15 +950,27 @@ func TestSettingsAnonymousAdmin(t *testing.T) {
 	}
 
 	env.tapProof(creator)
-	msgID, here := env.newestChoice()
-	if fields := settingsButtonFields(t, here); fields["u"] != fmt.Sprint(creator.Id) {
-		t.Errorf("Open here carries u = %q, want the tapper %d", fields["u"], creator.Id)
-	}
+	env.wantAnonymousChoice(creator)
+}
 
-	env.pressRaw(env.chat, creator, msgID, here.CallbackData)
-	text, _ := env.lastEdit(env.chat.Id, msgID)
-	if !strings.Contains(text, staffMarker("settings_header_main")) {
-		t.Errorf("Open here by the tapper drew %q, want the Main page", text)
+// A menu that an anonymous administrator opened anyway (a choice message sent before) names nobody.
+func TestSettingsMainNamesNoAnonymousOpener(t *testing.T) {
+	withRealLocales(t)
+	render := func(name string) string {
+		tr := i18n.MustNewTranslator("en")
+		return renderSettingsMain(settingsView{Tr: tr, OwnerKey: "u", OwnerValue: "7", OpenerName: name}, nil, "").Text
+	}
+	owner := strings.TrimSpace(strings.Split(settingsText(i18n.MustNewTranslator("en"), "settings_main_owner"), "{name}")[0])
+	if !strings.Contains(render("Ann"), owner) || strings.Contains(render(""), owner) {
+		t.Fatalf("with a name: %q\nwithout one: %q", render("Ann"), render(""))
+	}
+	p := settingsPress{group: &gotgbot.Chat{Id: -1001}, query: &gotgbot.CallbackQuery{From: gotgbot.User{Id: 7, FirstName: "Ann"}}, opener: 7}
+	if got := p.view().OpenerName; got != "Ann" {
+		t.Fatalf("opener = %q, want Ann", got)
+	}
+	p.member.IsAnonymous = true
+	if got := p.view().OpenerName; got != "" {
+		t.Fatalf("an anonymous administrator is named %q", got)
 	}
 }
 

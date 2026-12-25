@@ -18,6 +18,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/ratelimit"
 )
 
 // lockdownApprovedLookup reads the approved users of a chat fresh from the database and
@@ -184,7 +185,7 @@ func lockdownResponseBanOne(
 		// its slot, so no ban was sent.
 		ended bool
 	)
-	err = lockdownPaced(ctx, func(callCtx context.Context) error {
+	err = lockdownPaced(ctx, ld.ChatID, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
 		defer cancel()
 		ban, skipReason, ended = false, "", false
@@ -314,7 +315,7 @@ func lockdownProcessBanRun(ctx context.Context, b *gotgbot.Bot, run *models.Chat
 	}
 	progress := false
 	for _, row := range rows {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || lockdownPacer.ChatHeld(ld.ChatID) {
 			return progress
 		}
 		// The lockdown is read again before every account: a lift that starts in the
@@ -589,7 +590,7 @@ func lockdownReportBanRun(ctx context.Context, b *gotgbot.Bot, runID uint) (done
 			done = true
 		case lockdownCallRetryFree:
 			releaseBanRunReport(runID, false)
-			return done, true
+			return done, !errors.Is(cause, ratelimit.ErrChatRateLimited)
 		default:
 			if !fail(lockdown.BanRunReportCardStep, cause) {
 				return done, false
@@ -607,7 +608,7 @@ func lockdownReportBanRun(ctx context.Context, b *gotgbot.Bot, runID uint) (done
 			done = true
 		case lockdownCallRetryFree:
 			releaseBanRunReport(runID, false)
-			return done, true
+			return done, !errors.Is(cause, ratelimit.ErrChatRateLimited)
 		default:
 			if !fail(lockdown.BanRunReportLogStep, cause) {
 				return done, false
@@ -631,7 +632,7 @@ func lockdownBanRunEditCard(
 		return lockdownCallDone, nil
 	}
 	text := lockdownBanResultText(lockdownBanRunTranslator(run, ld), ld, run, tally, run.State == models.BanRunStateStopped)
-	err := lockdownPaced(ctx, func(callCtx context.Context) error {
+	err := lockdownPaced(ctx, run.CardChatID, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
 		defer cancel()
 		_, _, editErr := b.EditMessageTextWithContext(call, &gotgbot.EditMessageTextOpts{
@@ -692,7 +693,7 @@ func lockdownBanLogPost(
 	view := logViewOf(ctx, chat.Id)
 	who := logShownActor(b, chat.Id, logActorOf(nil, &gotgbot.User{Id: run.StartedBy, FirstName: run.StartedByName}))
 	text := lockdownBanPost(view, who, banned, skipped, failed).html(view, chat, logNow())
-	err := lockdownPaced(ctx, func(callCtx context.Context) error {
+	err := lockdownPaced(ctx, channelID, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
 		defer cancel()
 		_, sendErr := b.SendMessageWithContext(call, channelID, text, &gotgbot.SendMessageOpts{

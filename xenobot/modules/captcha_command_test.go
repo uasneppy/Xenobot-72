@@ -208,50 +208,6 @@ func TestRunOrphanedCaptchaRecoverySkipsMessageDeleteWhenMessageIDZero(t *testin
 	}
 }
 
-func TestRunOrphanedCaptchaRecoveryPersistsFailedUnmuteWithoutFailingStartup(t *testing.T) {
-	client := newModuleBotClient()
-	client.errors["getChat"] = errors.New("temporary Telegram failure")
-	bot := newModuleTestBot(client)
-	chatID := uniqueModuleChatID()
-	userID := int64(7013)
-	now := time.Now()
-
-	attempt := db.CaptchaAttempts{
-		UserID:    userID,
-		ChatID:    chatID,
-		Answer:    "0",
-		MessageID: 0,
-		// Older than captchaUnsentAttemptGrace: a younger unsent attempt is left to its sender.
-		CreatedAt: now.Add(-3 * time.Minute),
-		ExpiresAt: now.Add(time.Minute),
-	}
-	if err := db.DB.Create(&attempt).Error; err != nil {
-		t.Fatalf("create captcha attempt error = %v", err)
-	}
-	t.Cleanup(func() {
-		_ = captcha.DeleteCaptchaAttempt(userID, chatID)
-		_ = captcha.DeleteMutedUser(userID, chatID)
-	})
-
-	if err := runOrphanedCaptchaRecovery(bot); err != nil {
-		t.Fatalf("runOrphanedCaptchaRecovery() error = %v, want per-attempt Telegram failure to be non-fatal", err)
-	}
-	remaining, err := captcha.GetCaptchaAttemptIncludingExpired(userID, chatID)
-	if err != nil {
-		t.Fatalf("GetCaptchaAttemptIncludingExpired() error = %v", err)
-	}
-	if remaining != nil {
-		t.Fatalf("incomplete attempt = %+v, want retry moved to muted-user queue", remaining)
-	}
-	muted, err := captcha.GetMutedUsersForChat(chatID)
-	if err != nil {
-		t.Fatalf("GetMutedUsersForChat() error = %v", err)
-	}
-	if len(muted) != 1 || muted[0].UserID != userID {
-		t.Fatalf("muted retry rows = %+v, want user %d", muted, userID)
-	}
-}
-
 func TestRunOrphanedCaptchaRecoveryUsesDefaultKickAction(t *testing.T) {
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)

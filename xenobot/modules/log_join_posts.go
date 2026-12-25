@@ -98,10 +98,14 @@ func logStoreJoinPost(ctx context.Context, b *gotgbot.Bot, chatID, userID int64,
 // logJoinCaptcha edits the member's join post with the outcome of their captcha, in the background.
 // wrong is the number of wrong answers they gave; way is how they solved it.
 func logJoinCaptcha(b *gotgbot.Bot, chatID, userID int64, solved bool, way string, wrong int) {
-	if b == nil || !raidPosts.startBelow(logInFlightMax) {
+	if b == nil {
 		return
 	}
-	logGo(func(ctx context.Context) {
+	slot := logSlotTake(chatID)
+	if slot == nil {
+		return
+	}
+	logGoSlot(slot, func(ctx context.Context) {
 		client := modLogRedis()
 		if client == nil {
 			return

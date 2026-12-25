@@ -164,7 +164,7 @@ func memoriesVerifyActiveMember(ctx context.Context, b *gotgbot.Bot, chatID, use
 		return false
 	}
 	var member gotgbot.MergedChatMember
-	err := chatPaced(ctx, func(callCtx context.Context) error {
+	err := chatPaced(ctx, chatID, func(callCtx context.Context) error {
 		got, err := b.GetChatMemberWithContext(callCtx, chatID, userID, nil)
 		if err != nil {
 			return err
@@ -395,7 +395,7 @@ func memoriesSend(ctx context.Context, b *gotgbot.Bot, chatID int64, s memoriesS
 	if len(s.rows) > 0 {
 		opts.ReplyMarkup = s.markup()
 	}
-	return chatPaced(ctx, func(callCtx context.Context) error {
+	return chatPaced(ctx, chatID, func(callCtx context.Context) error {
 		_, err := b.SendMessageWithContext(callCtx, chatID, s.text, opts)
 		return err
 	})
@@ -632,6 +632,22 @@ func (p *memoriesPress) group(ctx context.Context, fields map[string]string, tar
 	}
 }
 
+// home redraws the list after a group's last note went. Inside the list-draw cooldown it shows notice alone, or
+// the group's empty state, which ask Telegram nothing, so repeated presses cannot spend the pacer on membership checks.
+func (p *memoriesPress) home(ctx context.Context, target int64, notice string) {
+	if memoriesListingAllowed(ctx, p.userID) {
+		p.edit(ctx, memoriesHome(ctx, p.b, p.tr, p.userID, 1, true, notice))
+		return
+	}
+	if notice == "" {
+		p.edit(ctx, memoriesGroupEmptyScreen(ctx, p.tr, target))
+		return
+	}
+	p.edit(ctx, memoriesScreen{text: notice, rows: memoriesRow(nil,
+		memoriesBtn(settingsText(p.tr, "settings_btn_back"), map[string]string{"a": memActList, "p": "1"}),
+		memoriesBtn(settingsText(p.tr, "settings_btn_close"), map[string]string{"a": memActClose}))})
+}
+
 // deleteNote removes the one note whose hash the button carries, atomically, and redraws what is left. A note
 // already gone (a second tap, a rewritten list) is a stale press that changes nothing.
 func (p *memoriesPress) deleteNote(ctx context.Context, target int64, hash string) {
@@ -650,7 +666,7 @@ func (p *memoriesPress) deleteNote(ctx context.Context, target int64, hash strin
 		p.edit(ctx, memoriesGroupScreen(p.tr, memoriesGroup{chatID: target, title: memoriesTitle(ctx, target), notes: clean}, ""))
 		return
 	}
-	p.edit(ctx, memoriesHome(ctx, p.b, p.tr, p.userID, 1, true, ""))
+	p.home(ctx, target, "")
 }
 
 // clearAll is the second tap of Clear all. The forget marker is written before the deletes, so a notes writer
@@ -669,5 +685,5 @@ func (p *memoriesPress) clearAll(ctx context.Context, target int64) {
 		return
 	}
 	p.answer(ctx, "", false)
-	p.edit(ctx, memoriesHome(ctx, p.b, p.tr, p.userID, 1, true, settingsText(p.tr, "memories_cleared")))
+	p.home(ctx, target, settingsText(p.tr, "memories_cleared"))
 }

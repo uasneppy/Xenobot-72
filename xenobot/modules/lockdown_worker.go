@@ -45,8 +45,8 @@ var lockdownPacerOptions = ratelimit.TelegramPacerOptions{
 // slot and, on a 429, waits out Telegram's retry_after and repeats the same closure.
 // A slot more than MaxWait away fails at once as ratelimit.ErrRateLimited, with no
 // Telegram request.
-func lockdownPaced(ctx context.Context, call func(context.Context) error) error {
-	return lockdownPacer.Do(ctx, call)
+func lockdownPaced(ctx context.Context, chatID int64, call func(context.Context) error) error {
+	return lockdownPacer.DoChat(ctx, chatID, call)
 }
 
 var (
@@ -127,7 +127,7 @@ var lockdownUnconfirmedGrace = time.Minute
 // first), which is not an error.
 func settleUnconfirmedLockdown(ctx context.Context, b *gotgbot.Bot, ld *models.ChatLockdown) (confirmed bool, deleted bool, err error) {
 	var chat lockdownChat
-	err = lockdownPaced(ctx, func(callCtx context.Context) error {
+	err = lockdownPaced(ctx, ld.ChatID, func(callCtx context.Context) error {
 		var fetchErr error
 		chat, fetchErr = fetchLockdownChat(callCtx, b, ld.ChatID)
 		return fetchErr
@@ -289,6 +289,9 @@ func lockdownWorkerLoop(ctx context.Context, b *gotgbot.Bot) {
 // spinning on it.
 func runLockdownCycle(ctx context.Context, b *gotgbot.Bot) bool {
 	defer error_handling.RecoverFromPanic("lockdownCycle", "Lockdown")
+	// A chat under a Telegram limit of its own keeps its rows for a later cycle and does not
+	// hold up the other chats.
+	ctx = ratelimit.ShortChatWait(ctx)
 	// First of all, give back what a worker that stopped left claimed, so the steps
 	// below see it as work again.
 	lockdownReleaseStale()
@@ -335,7 +338,7 @@ func lockdownClassify(ctx context.Context, err error) lockdownCallOutcome {
 // claimed first, so one replica handles a joiner exactly once; a ban ends on the
 // row's ban_until, which marks it as the lockdown's own.
 func lockdownBanPending(ctx context.Context, b *gotgbot.Bot) bool {
-	rows, err := lockdown.ListPendingFresh(lockdownWorkerBatch)
+	rows, err := lockdown.ListPendingFresh(lockdownWorkerBatch, lockdownPacer.HeldChats()...)
 	if err != nil {
 		log.Errorf("[Lockdown] worker could not list pending joiners: %v", err)
 		return false
@@ -344,6 +347,9 @@ func lockdownBanPending(ctx context.Context, b *gotgbot.Bot) bool {
 	for _, row := range rows {
 		if ctx.Err() != nil {
 			break
+		}
+		if lockdownPacer.ChatHeld(row.ChatID) {
+			continue
 		}
 		won, err := lockdown.ClaimJoiner(row.ID, models.JoinerStatePending, models.JoinerStateActing)
 		if err != nil || !won {
@@ -367,7 +373,7 @@ func lockdownBanPending(ctx context.Context, b *gotgbot.Bot) bool {
 // the lift, or at once during the lockdown to be declined again. It reports whether
 // the row reached a final state for this stage.
 func lockdownDeclineOne(ctx context.Context, b *gotgbot.Bot, row models.LockdownJoiner) bool {
-	err := lockdownPaced(ctx, func(callCtx context.Context) error {
+	err := lockdownPaced(ctx, row.ChatID, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
 		defer cancel()
 		_, declineErr := b.DeclineChatJoinRequestWithContext(call, row.ChatID, row.UserID, nil)
@@ -407,7 +413,7 @@ func lockdownDeclineOne(ctx context.Context, b *gotgbot.Bot, row models.Lockdown
 // the row reached a final state for this stage.
 func lockdownBanOne(ctx context.Context, b *gotgbot.Bot, row models.LockdownJoiner) bool {
 	var deliberate, ended bool
-	err := lockdownPaced(ctx, func(callCtx context.Context) error {
+	err := lockdownPaced(ctx, row.ChatID, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
 		defer cancel()
 		deliberate, ended = false, false
@@ -473,7 +479,7 @@ func lockdownBanOne(ctx context.Context, b *gotgbot.Bot, row models.LockdownJoin
 // logged at debug, and a rate limit or a shutdown leaves the row for the next cycle.
 // It reports whether any row was handled.
 func lockdownDeleteJoinMessages(ctx context.Context, b *gotgbot.Bot) bool {
-	rows, err := lockdown.ListJoinMsgsToDeleteFresh(lockdownWorkerBatch)
+	rows, err := lockdown.ListJoinMsgsToDeleteFresh(lockdownWorkerBatch, lockdownPacer.HeldChats()...)
 	if err != nil {
 		log.Errorf("[Lockdown] worker could not list join messages to delete: %v", err)
 		return false
@@ -483,12 +489,18 @@ func lockdownDeleteJoinMessages(ctx context.Context, b *gotgbot.Bot) bool {
 		if ctx.Err() != nil {
 			break
 		}
-		err := lockdownPaced(ctx, func(callCtx context.Context) error {
+		if lockdownPacer.ChatHeld(row.ChatID) {
+			continue
+		}
+		err := lockdownPaced(ctx, row.ChatID, func(callCtx context.Context) error {
 			call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
 			defer cancel()
 			_, delErr := b.DeleteMessageWithContext(call, row.ChatID, row.JoinMsgID, nil)
 			return delErr
 		})
+		if errors.Is(err, ratelimit.ErrChatRateLimited) {
+			continue
+		}
 		if lockdownClassify(ctx, err) == lockdownCallRetryFree {
 			// The same pacer limits every row, so the rest would only be refused too.
 			break
@@ -551,7 +563,7 @@ func lockdownProcessLift(ctx context.Context, b *gotgbot.Bot, ld models.ChatLock
 		return progress
 	}
 	for _, row := range rows {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || lockdownPacer.ChatHeld(ld.ChatID) {
 			return progress
 		}
 		won, err := lockdown.ClaimJoiner(row.ID, models.JoinerStateBanned, models.JoinerStateUnbanning)
@@ -591,7 +603,7 @@ func lockdownUnbanOne(ctx context.Context, b *gotgbot.Bot, row models.LockdownJo
 	// status read before the wait (an admin's ban placed meanwhile would be lifted).
 	var member gotgbot.MergedChatMember
 	var unbanned bool
-	err := lockdownPaced(ctx, func(callCtx context.Context) error {
+	err := lockdownPaced(ctx, row.ChatID, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
 		defer cancel()
 		unbanned = false
@@ -741,7 +753,7 @@ func lockdownPostTally(ctx context.Context, b *gotgbot.Bot, ld models.ChatLockdo
 	// translation, in place of its token.
 	text := lockdownSplice(lockdownJoinLines(lines), lockdownListToken, list)
 
-	err = lockdownPaced(ctx, func(callCtx context.Context) error {
+	send := func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
 		defer cancel()
 		_, sendErr := b.SendMessageWithContext(call, ld.ChatID, text, &gotgbot.SendMessageOpts{
@@ -749,10 +761,22 @@ func lockdownPostTally(ctx context.Context, b *gotgbot.Bot, ld models.ChatLockdo
 			LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
 		})
 		return sendErr
-	})
-	if err != nil {
-		log.Warnf("[Lockdown] lift tally for chat %d was not delivered: %v", ld.ChatID, err)
 	}
+	report := func(err error) {
+		if err != nil {
+			log.Warnf("[Lockdown] lift tally for chat %d was not delivered: %v", ld.ChatID, err)
+		}
+	}
+	err = lockdownPaced(ctx, ld.ChatID, send)
+	if !errors.Is(err, ratelimit.ErrChatRateLimited) {
+		report(err)
+		return
+	}
+	// The tally has no row to retry from, so it waits out the chat's limit away from the worker.
+	go func() {
+		defer error_handling.RecoverFromPanic("lockdownPostTally", "Lockdown")
+		report(lockdownPaced(ratelimit.WaitForChat(ctx), ld.ChatID, send))
+	}()
 }
 
 // moveLockdownJoiner moves a row and logs a failed write; the row then stays in its
