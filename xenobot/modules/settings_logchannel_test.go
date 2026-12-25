@@ -44,6 +44,7 @@ func newSettingsLogEnv(t *testing.T) *settingsEnv {
 	t.Helper()
 	env := newSettingsEnv(t)
 	LoadLogChannels(env.dispatcher)
+	env.letAdminChangeInfo()
 	settingsLogCleanup(t, env.chat.Id)
 	return env
 }

@@ -254,8 +254,9 @@ func applyLockList(chatID int64, kinds []string, on bool) []string {
 	return failed
 }
 
-// lockCommandAuthorized is the admin decision of /lock and /unlock, made in chat, the connected
-// chat (the group itself in a group, the connected group in the bot's private chat). An anonymous
+// lockCommandAuthorized is the authority decision of /lock and /unlock, made in chat, the connected
+// chat (the group itself in a group, the connected group in the bot's private chat): the creator, or
+// an administrator with can_restrict_members. An anonymous
 // admin is an admin when the chat's AnonAdmin mode is on, and otherwise gets the proof prompt, whose
 // tap re-enters the command as the tapper; every other sender is judged by their own ID. A refusal
 // is answered here (the responder is silent when the proof prompt was the reply).
@@ -265,7 +266,7 @@ func lockCommandAuthorized(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat,
 			return true
 		}
 	} else if chat_status.RequireUserAdmin(b, ctx, chat, sender.Id()) {
-		return true
+		return requireRestrictRight(b, ctx, chat, sender.Id())
 	}
 	chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_user_admin_cmd_error", "chat_status_user_admin_button_error", chat_status.WithReplyFallback())
 	return false

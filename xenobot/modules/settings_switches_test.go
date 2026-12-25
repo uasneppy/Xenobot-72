@@ -627,7 +627,7 @@ func TestSettingsAuthorityParitySwitches(t *testing.T) {
 		t.Helper()
 		chat := env.addChat()
 		settingsSwCleanup(t, chat.Id)
-		listEditAdmin(env, chat, env.admin, true)
+		env.fake.grantAdmin(chat.Id, env.admin.Id, true, true)
 		return chat
 	}
 
@@ -670,8 +670,8 @@ func TestSettingsAuthorityParitySwitches(t *testing.T) {
 				env := newSettingsSwitchesEnv(t)
 				commandChat, menuChat := env.addChat(), env.addChat()
 				settingsSwCleanup(t, commandChat.Id, menuChat.Id)
-				listEditAdmin(env, commandChat, env.admin, false)
-				listEditAdmin(env, menuChat, env.admin, false)
+				env.fake.grantAdmin(commandChat.Id, env.admin.Id, true, false)
+				env.fake.grantAdmin(menuChat.Id, env.admin.Id, true, false)
 				wantRefused := control.name == "Auto-approve"
 
 				env.sendIn(commandChat, env.admin, control.command)

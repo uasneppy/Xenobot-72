@@ -56,6 +56,10 @@ func (moduleStruct) toggleCommands(enable bool) func(*gotgbot.Bot, *ext.Context)
 		}
 		ctx.EffectiveChat = connectedChat
 		chat := ctx.EffectiveChat
+		user := chat_status.RequireUser(b, ctx)
+		if user == nil || !requireChangeInfoRight(b, ctx, chat, user.Id) {
+			return ext.EndGroups
+		}
 		args := ctx.Args()[1:]
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 
@@ -237,6 +241,10 @@ func (moduleStruct) disabledel(b *gotgbot.Bot, ctx *ext.Context) error {
 	var text string
 
 	if len(args) >= 1 {
+		user := chat_status.RequireUser(b, ctx)
+		if user == nil || !requireChangeInfoRight(b, ctx, chat, user.Id) {
+			return ext.EndGroups
+		}
 		param := strings.ToLower(args[0])
 		switch param {
 		case "on", "true", "yes":
@@ -289,6 +297,9 @@ func LoadDisabling(dispatcher *ext.Dispatcher) {
 
 func init() {
 	RegisterLegacyModule("Disabling", 180, LoadDisabling)
+	RegisterAnonymousAdminHandler("disable", disablingModule.disable)
+	RegisterAnonymousAdminHandler("enable", disablingModule.enable)
+	RegisterAnonymousAdminHandler("disabledel", disablingModule.disabledel)
 }
 
 // disablingCommandList is a list of command names, one per line under a bullet, each escaped for HTML.

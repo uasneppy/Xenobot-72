@@ -74,7 +74,7 @@ func init() {
 		Open:      settingsWarnsOpen,
 		Controls: map[string]settingsControl{
 			settingsWarnsLimitKey: {
-				Right:   settingsRightAdminFloodBot,
+				Right:   settingsRightRestrictConnectedBot,
 				Set:     settingsWarnsSetLimit,
 				Actions: []string{settingsActSet},
 				Validate: func(v string) bool {
@@ -86,7 +86,7 @@ func init() {
 			// invalid before any I/O, and a lower-case word that is not ban, kick or mute
 			// reaches applyWarnMode's own refusal.
 			settingsWarnsModeKey: {
-				Right:    settingsRightAdminFloodBot,
+				Right:    settingsRightRestrictConnectedBot,
 				Set:      settingsWarnsSetMode,
 				Actions:  []string{settingsActSet},
 				Validate: settingsFloodModeWord,
@@ -100,14 +100,14 @@ func init() {
 				Validate: settingsWarnsDurationFields, Run: settingsWarnsOpenDuration,
 			},
 			settingsActWarnsTimed: {
-				Fields: []string{"k", "v"}, Right: settingsRightAdminFloodBot,
+				Fields: []string{"k", "v"}, Right: settingsRightRestrictConnectedBot,
 				Validate: settingsWarnsTimedFields, Run: settingsWarnsSetTimed,
 			},
 			// The warn expiry (Phase 26, D-38): the button opens the expiry screen with the live admin check
 			// alone; a preset stores the expiry through applyWarnExpiry with the right of the warn commands.
 			settingsActWarnsExpiryOpen: {Right: settingsRightAdmin, Run: settingsWarnsOpenExpiry},
 			settingsActWarnsExpiry: {
-				Fields: []string{"v"}, Right: settingsRightAdminFloodBot,
+				Fields: []string{"v"}, Right: settingsRightRestrictConnectedBot,
 				Validate: settingsWarnsExpiryFields, Run: settingsWarnsSetExpiry,
 			},
 		},

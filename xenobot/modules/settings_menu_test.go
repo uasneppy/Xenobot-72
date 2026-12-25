@@ -400,6 +400,37 @@ func TestSettingsRights(t *testing.T) {
 		}
 	})
 
+	t.Run("the composite rights judge the bot first and then the member", func(t *testing.T) {
+		neither := settingsHooksMember(gotgbot.ChatMemberStatusAdministrator, false, false)
+		restricts := settingsHooksMember(gotgbot.ChatMemberStatusAdministrator, true, false)
+		informs := settingsHooksMember(gotgbot.ChatMemberStatusAdministrator, false, true)
+		for _, tc := range []struct {
+			right              settingsRight
+			botRefusal         string
+			memberRefusal      string
+			holder, nonHolding gotgbot.MergedChatMember
+		}{
+			{settingsRightRestrictConnectedBot, "connections_is_user_connected_bot_not_admin", "settings_no_restrict", restricts, informs},
+			{settingsRightRestrictBotAdmin, "chat_status_bot_not_admin", "settings_no_restrict", restricts, informs},
+			{settingsRightChangeInfoRequireBotAdmin, "chat_status_bot_not_admin", "settings_no_change_info", informs, restricts},
+		} {
+			chat := env.addChat()
+			for _, m := range []gotgbot.MergedChatMember{neither, tc.nonHolding} {
+				if key, alert := settingsRightRefusal(pressFor(chat, m), tc.right); key != tc.memberRefusal || !alert {
+					t.Errorf("right %d refusal = (%q, %v), want the alert %s", tc.right, key, alert, tc.memberRefusal)
+				}
+			}
+			if key, _ := settingsRightRefusal(pressFor(chat, tc.holder), tc.right); key != "" {
+				t.Errorf("right %d refused its holder with %q", tc.right, key)
+			}
+			down := env.addChat()
+			env.fake.setBotRole(down.Id, staffRoleMember)
+			if key, alert := settingsRightRefusal(pressFor(down, neither), tc.right); key != tc.botRefusal || alert {
+				t.Errorf("right %d with no bot admin = (%q, %v), want the notice %s", tc.right, key, alert, tc.botRefusal)
+			}
+		}
+	})
+
 	t.Run("settingsRightRestrict mirrors /autolockdown", func(t *testing.T) {
 		chat := env.addChat()
 		noRestrict := gotgbot.User{Id: env.admin.Id + 21, FirstName: "NoRestrict"}

@@ -59,7 +59,12 @@ type staffBotClient struct {
 	deletedCreator map[int64]bool
 	// anonymousListed marks a user the admin list shows as an anonymous administrator.
 	anonymousListed map[int64]bool
+	// listedRights overrides the rights of a listed (chat, user) entry of the admin list.
+	listedRights map[[2]int64]staffListedRights
 }
+
+// staffListedRights are the two rights the setting commands ask for.
+type staffListedRights struct{ Restrict, ChangeInfo bool }
 
 func newStaffBotClient() *staffBotClient {
 	return &staffBotClient{
@@ -71,6 +76,7 @@ func newStaffBotClient() *staffBotClient {
 		listed:          make(map[int64][]int64),
 		deletedCreator:  make(map[int64]bool),
 		anonymousListed: make(map[int64]bool),
+		listedRights:    make(map[[2]int64]staffListedRights),
 	}
 }
 
@@ -172,7 +178,14 @@ func (c *staffBotClient) adminList(chatID int64) json.RawMessage {
 		}
 	}
 	for _, listed := range c.listed[chatID] {
-		entries = append(entries, string(staffMemberJSON(listed, false, "administrator", true)))
+		rights, ok := c.listedRights[[2]int64{chatID, listed}]
+		if !ok {
+			entries = append(entries, string(staffMemberJSON(listed, false, "administrator", true)))
+			continue
+		}
+		entry := string(staffMemberJSON(listed, false, "administrator", rights.Restrict))
+		entries = append(entries, strings.Replace(entry, `"can_invite_users":true`,
+			fmt.Sprintf(`"can_invite_users":true,"can_change_info":%t`, rights.ChangeInfo), 1))
 	}
 	if status, canRestrict, present := c.botMemberStatus(chatID); present && status == "administrator" {
 		entries = append(entries, string(staffMemberJSON(staffTestBotID, true, "administrator", canRestrict)))

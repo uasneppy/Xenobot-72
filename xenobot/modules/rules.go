@@ -251,6 +251,10 @@ func (moduleStruct) clearRules(bot *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 	chat := connectedChat
+	user := chat_status.RequireUser(bot, ctx)
+	if user == nil || !requireChangeInfoRight(bot, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	var text string
@@ -284,6 +288,10 @@ func (moduleStruct) privaterules(bot *gotgbot.Bot, ctx *ext.Context) error {
 	var text string
 
 	if len(args) >= 2 {
+		user := chat_status.RequireUser(bot, ctx)
+		if user == nil || !requireChangeInfoRight(bot, ctx, chat, user.Id) {
+			return ext.EndGroups
+		}
 		switch strings.ToLower(args[1]) {
 		case "on", "yes", "true":
 			defer commandSetting(bot, chat, actorOfCommand(ctx), "log_w_privaterules", privateRulesRead(chat.Id))()
@@ -400,6 +408,10 @@ func (moduleStruct) setRules(bot *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 	chat := connectedChat
+	user := chat_status.RequireUser(bot, ctx)
+	if user == nil || !requireChangeInfoRight(bot, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 	args := ctx.Args()
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	var text string
@@ -476,6 +488,9 @@ func (m moduleStruct) rulesBtn(bot *gotgbot.Bot, ctx *ext.Context) error {
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	if len(args) >= 2 {
+		if !requireChangeInfoRight(bot, ctx, chat, user.Id) {
+			return ext.EndGroups
+		}
 		rulesBtnCustomText := strings.Join(args[1:], " ")
 		if len([]rune(rulesBtnCustomText)) > 30 {
 			text, _ = tr.GetString("rules_button_too_long")
@@ -517,6 +532,10 @@ func (moduleStruct) resetRulesBtn(bot *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 	chat := connectedChat
+	user := chat_status.RequireUser(bot, ctx)
+	if user == nil || !requireChangeInfoRight(bot, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	var text string
@@ -555,6 +574,14 @@ func LoadRules(dispatcher *ext.Dispatcher) {
 func init() {
 	RegisterLegacyModule("Rules", 190, LoadRules)
 	RegisterDeepLinkHandler("rules_", rulesDeepLinkHandler)
+	for name, handler := range map[string]func(*gotgbot.Bot, *ext.Context) error{
+		"setrules": rulesModule.setRules, "resetrules": rulesModule.clearRules, "clearrules": rulesModule.clearRules,
+		"privaterules": rulesModule.privaterules, "rulesbutton": rulesModule.rulesBtn, "rulesbtn": rulesModule.rulesBtn,
+		"clearrulesbutton": rulesModule.resetRulesBtn, "clearrulesbtn": rulesModule.resetRulesBtn,
+		"resetrulesbutton": rulesModule.resetRulesBtn, "resetrulesbtn": rulesModule.resetRulesBtn,
+	} {
+		RegisterAnonymousAdminHandler(name, handler)
+	}
 }
 
 func rulesDeepLinkHandler(b *gotgbot.Bot, ctx *ext.Context, user *gotgbot.User, arg string) error {

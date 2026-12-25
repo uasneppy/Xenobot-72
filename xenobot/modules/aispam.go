@@ -1413,6 +1413,15 @@ func applyAISpamPictures(ctx context.Context, chatID int64, on bool) aispamApply
 // is sent, an argument turns the filter on or off or into practice mode. Enabling refuses when the
 // operator has not configured a key or has pulled the global kill switch,
 // rather than leaving an admin believing their chat is protected.
+// aispamAnon is /aispam re-entered after an anonymous admin's proof tap.
+func aispamAnon(b *gotgbot.Bot, ctx *ext.Context) error {
+	c, err := helpers.BuildCommandContext(b, ctx)
+	if err != nil {
+		return ext.EndGroups
+	}
+	return aispamModule.aispam(c)
+}
+
 func (m moduleStruct) aispam(c *helpers.CommandContext) error {
 	args := c.Ctx.Args()[1:]
 	if len(args) == 0 {
@@ -1433,6 +1442,10 @@ func (m moduleStruct) aispam(c *helpers.CommandContext) error {
 	if !ok && !practice {
 		text, _ := c.Tr.GetString("aispam_invalid_option")
 		return aispamReply(c, text)
+	}
+
+	if !requireRestrictRight(c.Bot, c.Ctx, c.Chat, c.User.Id) {
+		return ext.EndGroups
 	}
 
 	applyCtx, cancel := greetingApplyContext()
@@ -1552,6 +1565,7 @@ func LoadAISpam(dispatcher *ext.Dispatcher) {
 
 func init() {
 	RegisterAnonymousAdminHandler("spam", anonPipelineHandler(spamDesc, spamAnon))
+	RegisterAnonymousAdminHandler("aispam", anonPipelineHandler(aispamDesc, aispamAnon))
 	RegisterLegacyModule("AISpam", 12, LoadAISpam)
 	go aispamCleanupLoop()
 }

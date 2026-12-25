@@ -457,6 +457,9 @@ func (moduleStruct) clearPendingMessages(bot *gotgbot.Bot, ctx *ext.Context) err
 		chat_status.NewPermissionResponder(bot).Respond(ctx, "chat_status_user_admin_cmd_error", "chat_status_user_admin_button_error", chat_status.WithReplyFallback())
 		return ext.EndGroups
 	}
+	if !requireRestrictRight(bot, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 
 	args := ctx.Args()[1:]
 	if len(args) < 1 {
@@ -520,10 +523,14 @@ func captchaAdminGate(bot *gotgbot.Bot, ctx *ext.Context, requireBotAdmin bool) 
 func (moduleStruct) captchaCommand(bot *gotgbot.Bot, ctx *ext.Context) error {
 	msg := ctx.EffectiveMessage
 	chat := ctx.EffectiveChat
-	if _, ok := captchaAdminGate(bot, ctx, true); !ok {
+	user, ok := captchaAdminGate(bot, ctx, true)
+	if !ok {
 		return ext.EndGroups
 	}
 	args := ctx.Args()[1:]
+	if len(args) > 0 && !requireRestrictRight(bot, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 
 	if len(args) == 0 {
 		settings, err := captcha.GetCaptchaSettingsContext(tracing.UpdateContext(ctx), chat.Id)
@@ -741,10 +748,14 @@ func captchaRowOwnsMute(live gotgbot.MergedChatMember, row *models.CaptchaMutedU
 func (moduleStruct) captchaModeCommand(bot *gotgbot.Bot, ctx *ext.Context) error {
 	msg := ctx.EffectiveMessage
 	chat := ctx.EffectiveChat
-	if _, ok := captchaAdminGate(bot, ctx, false); !ok {
+	user, ok := captchaAdminGate(bot, ctx, false)
+	if !ok {
 		return ext.EndGroups
 	}
 	args := ctx.Args()[1:]
+	if len(args) > 0 && !requireRestrictRight(bot, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 
 	if len(args) == 0 {
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
@@ -857,10 +868,14 @@ func captchaWebModeRefusal(bot *gotgbot.Bot, chat *gotgbot.Chat) string {
 func (moduleStruct) captchaTimeCommand(bot *gotgbot.Bot, ctx *ext.Context) error {
 	msg := ctx.EffectiveMessage
 	chat := ctx.EffectiveChat
-	if _, ok := captchaAdminGate(bot, ctx, false); !ok {
+	user, ok := captchaAdminGate(bot, ctx, false)
+	if !ok {
 		return ext.EndGroups
 	}
 	args := ctx.Args()[1:]
+	if len(args) > 0 && !requireRestrictRight(bot, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 
 	if len(args) == 0 {
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
@@ -970,10 +985,14 @@ func applyCaptchaTimeout(ctx context.Context, chatID int64, minutes int64) captc
 func (moduleStruct) captchaActionCommand(bot *gotgbot.Bot, ctx *ext.Context) error {
 	msg := ctx.EffectiveMessage
 	chat := ctx.EffectiveChat
-	if _, ok := captchaAdminGate(bot, ctx, false); !ok {
+	user, ok := captchaAdminGate(bot, ctx, false)
+	if !ok {
 		return ext.EndGroups
 	}
 	args := ctx.Args()[1:]
+	if len(args) > 0 && !requireRestrictRight(bot, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 
 	if len(args) == 0 {
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
@@ -1024,10 +1043,14 @@ func applyCaptchaAction(chatID int64, action string) captchaApplyResult {
 func (moduleStruct) captchaMaxAttemptsCommand(bot *gotgbot.Bot, ctx *ext.Context) error {
 	msg := ctx.EffectiveMessage
 	chat := ctx.EffectiveChat
-	if _, ok := captchaAdminGate(bot, ctx, true); !ok {
+	user, ok := captchaAdminGate(bot, ctx, true)
+	if !ok {
 		return ext.EndGroups
 	}
 	args := ctx.Args()[1:]
+	if len(args) > 0 && !requireRestrictRight(bot, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 
@@ -2803,19 +2826,19 @@ func startCaptchaWorkers(bot *gotgbot.Bot) {
 	})
 }
 
-func LoadCaptcha(dispatcher *ext.Dispatcher) {
-	SetModuleEnabled(captchaModule.moduleName, true)
+type captchaCommandSpec struct {
+	name    string
+	checks  []helpers.CheckFunc
+	handler func(*gotgbot.Bot, *ext.Context) error
+}
 
-	dispatcher.AddHandlerToGroup(handlers.NewMessage(nil, captchaModule.handlePendingCaptchaMessage), -10)
-
+// captchaCommands are the /captcha* commands with the checks each runs before its handler. A form that
+// changes something also asks for can_restrict_members, inside the handler.
+func captchaCommands() []captchaCommandSpec {
 	fullAdmin := []helpers.CheckFunc{helpers.RequireGroup(), helpers.RequireUserAdmin(), helpers.RequireBotAdmin()}
 	userAdmin := []helpers.CheckFunc{helpers.RequireGroup(), helpers.RequireUserAdmin()}
 	userOnly := []helpers.CheckFunc{helpers.RequireUserAdmin()}
-	for _, cfg := range []struct {
-		name    string
-		checks  []helpers.CheckFunc
-		handler func(*gotgbot.Bot, *ext.Context) error
-	}{
+	return []captchaCommandSpec{
 		{"captcha", append([]helpers.CheckFunc{helpers.CheckDisabled("captcha")}, fullAdmin...), captchaModule.captchaCommand},
 		{"captchamode", append([]helpers.CheckFunc{helpers.CheckDisabled("captchamode")}, userAdmin...), captchaModule.captchaModeCommand},
 		{"captchatime", append([]helpers.CheckFunc{helpers.CheckDisabled("captchatime")}, userAdmin...), captchaModule.captchaTimeCommand},
@@ -2823,7 +2846,15 @@ func LoadCaptcha(dispatcher *ext.Dispatcher) {
 		{"captchamaxattempts", append([]helpers.CheckFunc{helpers.CheckDisabled("captchamaxattempts")}, fullAdmin...), captchaModule.captchaMaxAttemptsCommand},
 		{"captchapending", append([]helpers.CheckFunc{helpers.CheckDisabled("captchapending")}, userOnly...), captchaModule.viewPendingMessages},
 		{"captchaclear", append([]helpers.CheckFunc{helpers.CheckDisabled("captchaclear")}, userOnly...), captchaModule.clearPendingMessages},
-	} {
+	}
+}
+
+func LoadCaptcha(dispatcher *ext.Dispatcher) {
+	SetModuleEnabled(captchaModule.moduleName, true)
+
+	dispatcher.AddHandlerToGroup(handlers.NewMessage(nil, captchaModule.handlePendingCaptchaMessage), -10)
+
+	for _, cfg := range captchaCommands() {
 		desc := helpers.CommandDescriptor{Name: cfg.name, RequiredChecks: cfg.checks}
 		helpers.WrapCommand(dispatcher, desc, pipelineHandler(cfg.handler))
 	}
@@ -2834,6 +2865,10 @@ func LoadCaptcha(dispatcher *ext.Dispatcher) {
 
 func init() {
 	RegisterLegacyModule("Captcha", 220, LoadCaptcha)
+	for _, cfg := range captchaCommands() {
+		desc := helpers.CommandDescriptor{Name: cfg.name, RequiredChecks: cfg.checks}
+		RegisterAnonymousAdminHandler(cfg.name, anonPipelineHandler(desc, cfg.handler))
+	}
 }
 
 // captchaHeldLine is one line of the held-messages list: the template without its own surrounding whitespace, with

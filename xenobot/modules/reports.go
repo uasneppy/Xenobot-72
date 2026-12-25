@@ -295,6 +295,12 @@ func (moduleStruct) reports(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	if len(args) >= 1 {
 		if !personal {
+			switch strings.ToLower(args[0]) {
+			case "on", "yes", "true", "off", "no", "false", "ping", "block", "unblock":
+				if !requireRestrictRight(b, ctx, chat, user.Id) {
+					return ext.EndGroups
+				}
+			}
 			defer commandAudit(b, ctx, chat, settingsPageSwitches).done()
 		}
 		action := strings.ToLower(args[0])
@@ -641,4 +647,5 @@ func LoadReports(dispatcher *ext.Dispatcher) {
 
 func init() {
 	RegisterLegacyModule("Reports", 110, LoadReports)
+	RegisterAnonymousAdminHandler("reports", reportsModule.reports)
 }

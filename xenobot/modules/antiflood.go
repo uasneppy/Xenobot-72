@@ -98,6 +98,10 @@ func init() {
 		defer error_handling.RecoverFromPanic("cleanupLoop", "antiflood")
 		antifloodModule.cleanupLoop(context.Background())
 	}()
+	RegisterAnonymousAdminHandler("setflood", antifloodModule.setFlood)
+	RegisterAnonymousAdminHandler("setfloodmode", antifloodModule.setFloodMode)
+	RegisterAnonymousAdminHandler("delflood", antifloodModule.setFloodDeleter)
+	RegisterAnonymousAdminHandler("clearflood", antifloodModule.setFloodDeleter)
 }
 
 func (a *antifloodStruct) cleanupOnce(now int64) {
@@ -764,6 +768,10 @@ func (m *moduleStruct) setFlood(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 	ctx.EffectiveChat = connectedChat
 	chat := ctx.EffectiveChat
+	user := chat_status.RequireUser(b, ctx)
+	if user == nil || !requireRestrictRight(b, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	args := ctx.Args()[1:]
 
@@ -882,6 +890,10 @@ func (m *moduleStruct) setFloodMode(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 	ctx.EffectiveChat = connectedChat
 	chat := ctx.EffectiveChat
+	user := chat_status.RequireUser(b, ctx)
+	if user == nil || !requireRestrictRight(b, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	args := ctx.Args()[1:]
 
@@ -937,6 +949,10 @@ func (m *moduleStruct) setFloodDeleter(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 	ctx.EffectiveChat = connectedChat
 	chat := ctx.EffectiveChat
+	user := chat_status.RequireUser(b, ctx)
+	if user == nil || !requireRestrictRight(b, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	args := ctx.Args()[1:]
 	var text string

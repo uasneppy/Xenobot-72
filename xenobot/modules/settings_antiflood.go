@@ -60,9 +60,9 @@ func init() {
 		MainState: settingsFloodMainState,
 		Open:      settingsFloodOpen,
 		Controls: map[string]settingsControl{
-			settingsFloodLimitKey:  {Right: settingsRightAdminFloodBot, Set: settingsFloodSetLimit},
-			settingsFloodModeKey:   {Right: settingsRightAdminFloodBot, Set: settingsFloodSetMode},
-			settingsFloodDeleteKey: {Right: settingsRightAdminFloodBot, Set: settingsFloodSetDelete},
+			settingsFloodLimitKey:  {Right: settingsRightRestrictConnectedBot, Set: settingsFloodSetLimit},
+			settingsFloodModeKey:   {Right: settingsRightRestrictConnectedBot, Set: settingsFloodSetMode},
+			settingsFloodDeleteKey: {Right: settingsRightRestrictConnectedBot, Set: settingsFloodSetDelete},
 		},
 		// The timed row (Phase 26, D-21): a cell opens the shared duration screen with the live admin check
 		// alone; a preset stores the timed action through applyFloodMode with the right /setfloodmode needs.
@@ -72,7 +72,7 @@ func init() {
 				Validate: settingsFloodDurationFields, Run: settingsFloodOpenDuration,
 			},
 			settingsActFloodTimed: {
-				Fields: []string{"k", "v"}, Right: settingsRightAdminFloodBot,
+				Fields: []string{"k", "v"}, Right: settingsRightRestrictConnectedBot,
 				Validate: settingsFloodTimedFields, Run: settingsFloodSetTimed,
 			},
 		},

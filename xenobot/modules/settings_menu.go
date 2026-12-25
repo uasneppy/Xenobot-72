@@ -53,12 +53,11 @@ const settingsReadTimeout = 5 * time.Second
 type settingsRight int
 
 const (
-	// settingsRightAdmin needs nothing more (captcha mode, time and action).
+	// settingsRightAdmin needs nothing more: pages, lists and previews that write nothing.
 	settingsRightAdmin settingsRight = iota
-	// settingsRightAdminBotAdmin also needs the bot to be an administrator, as /captcha does.
+	// settingsRightAdminBotAdmin also needs the bot to be an administrator by chat_status.IsBotAdmin.
 	settingsRightAdminBotAdmin
-	// settingsRightAdminFloodBot also needs the bot to be an administrator by the check
-	// /setflood, /setfloodmode and /delflood make.
+	// settingsRightAdminFloodBot also needs the bot to be an administrator by chat_status.IsUserAdmin.
 	settingsRightAdminFloodBot
 	// settingsRightRestrict needs the creator or an administrator with can_restrict_members.
 	settingsRightRestrict
@@ -97,6 +96,17 @@ const (
 	// them; the refusal is the alert staff_fwdblock_owner_only, the command's own text. It is appended after
 	// settingsRightRestrictBotRestrict so the zero value stays settingsRightAdmin.
 	settingsRightStaffOwner
+	// settingsRightRestrictConnectedBot is /setflood's, /setwarnlimit's, /lock's and /reports' right: the bot an
+	// administrator by chat_status.IsUserAdmin (IsUserConnected's bot check, notice
+	// connections_is_user_connected_bot_not_admin), judged first, then the creator or an administrator with
+	// can_restrict_members.
+	settingsRightRestrictConnectedBot
+	// settingsRightRestrictBotAdmin is /captcha on|off's right: the bot an administrator by
+	// chat_status.IsBotAdmin (notice chat_status_bot_not_admin), judged first, then can_restrict_members.
+	settingsRightRestrictBotAdmin
+	// settingsRightChangeInfoRequireBotAdmin is /export's right: the bot an administrator by
+	// chat_status.IsBotAdmin (notice chat_status_bot_not_admin), judged first, then can_change_info.
+	settingsRightChangeInfoRequireBotAdmin
 )
 
 // settingsRightRefusalFor judges the member-record part of a right: the one pure decision a
@@ -109,7 +119,8 @@ func settingsRightRefusalFor(member gotgbot.MergedChatMember, right settingsRigh
 	switch right {
 	case settingsRightAdmin, settingsRightAdminBotAdmin, settingsRightAdminFloodBot:
 		return "", false
-	case settingsRightRestrict, settingsRightRestrictBotRestrict:
+	case settingsRightRestrict, settingsRightRestrictBotRestrict, settingsRightRestrictConnectedBot,
+		settingsRightRestrictBotAdmin:
 		switch staffIssuerSkipReason(member) {
 		case "":
 			return "", false
@@ -132,7 +143,7 @@ func settingsRightRefusalFor(member gotgbot.MergedChatMember, right settingsRigh
 			return "", false
 		}
 		return "staff_fwdblock_owner_only", true
-	case settingsRightChangeInfo, settingsRightChangeInfoBotAdmin:
+	case settingsRightChangeInfo, settingsRightChangeInfoBotAdmin, settingsRightChangeInfoRequireBotAdmin:
 		switch member.Status {
 		case gotgbot.ChatMemberStatusCreator:
 			return "", false
@@ -172,9 +183,13 @@ func settingsRightRefusal(p *settingsPress, right settingsRight) (key string, al
 // plan 19-04 classifies such a false with one live lookup before it refuses.
 func settingsRightBotFirst(b *gotgbot.Bot, group *gotgbot.Chat, right settingsRight) string {
 	switch right {
-	case settingsRightChangeInfoBotAdmin:
+	case settingsRightChangeInfoBotAdmin, settingsRightRestrictConnectedBot:
 		if !chat_status.IsUserAdmin(b, group.Id, b.Id) {
 			return "connections_is_user_connected_bot_not_admin"
+		}
+	case settingsRightRestrictBotAdmin, settingsRightChangeInfoRequireBotAdmin:
+		if !chat_status.IsBotAdmin(b, nil, group) {
+			return "chat_status_bot_not_admin"
 		}
 	case settingsRightOwnerBotAdmin:
 		if !chat_status.IsBotAdmin(b, nil, group) {

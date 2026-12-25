@@ -86,14 +86,14 @@ func init() {
 		Open:      settingsSwOpen,
 		Controls: map[string]settingsControl{
 			settingsSwReportsKey: {
-				Right:    settingsRightAdminFloodBot,
+				Right:    settingsRightRestrictConnectedBot,
 				Set:      settingsSwControl(settingsSwApplyReports),
 				Actions:  []string{settingsActToggle},
 				Validate: settingsEditSwitchValue,
 			},
 			// The same right as the Reports switch, as /reports ping.
 			settingsSwPingKey: {
-				Right:    settingsRightAdminFloodBot,
+				Right:    settingsRightRestrictConnectedBot,
 				Set:      settingsSwSetPing,
 				Actions:  []string{settingsActSet},
 				Validate: settingsSwPingValue,

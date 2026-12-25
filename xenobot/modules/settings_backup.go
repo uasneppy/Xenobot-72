@@ -19,7 +19,7 @@ import (
 // The Backup page (page ba, Phase 30, BKP-01..03, MSG-10): private-only Backup, Restore, and
 // Reset controls inside /settings. Hidden in Staff Groups, with a static zero-I/O Main state.
 // Module selection is stateless via a canonical 23-bit lowercase hex mask (m=0..7fffff). Export
-// (be) requires settingsRightAdminBotAdmin and delivers the .json document to the presser's
+// (be) requires settingsRightChangeInfoRequireBotAdmin and delivers the .json document to the presser's
 // private chat under AcquireExport. Import (bi -> private document wait -> bj) and Reset
 // (bq -> bu) require live settingsRightOwnerBotAdmin, store cross-replica one-time Redis tokens
 // (xenobot:settings:backup:{import,reset}:<token>, TTL 5m, 2 MiB cap, P30-01), verify user/chat
@@ -83,7 +83,7 @@ func init() {
 				Validate: private(settingsBackupMaskFieldValid),
 			},
 			settingsActBackupExport: {
-				Fields: []string{"m"}, Right: settingsRightAdminBotAdmin, Run: settingsBackupRunExport,
+				Fields: []string{"m"}, Right: settingsRightChangeInfoRequireBotAdmin, Run: settingsBackupRunExport,
 				Validate: private(settingsBackupMaskFieldValid),
 			},
 			settingsActBackupImport: {

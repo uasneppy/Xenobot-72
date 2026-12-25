@@ -181,6 +181,9 @@ func (moduleStruct) unsetLog(b *gotgbot.Bot, ctx *ext.Context) error {
 		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_user_admin_cmd_error", "chat_status_user_admin_button_error", chat_status.WithReplyFallback())
 		return ext.EndGroups
 	}
+	if !requireChangeInfoRight(b, ctx, chat, from.Id) {
+		return ext.EndGroups
+	}
 	to, had := logTargetOf(chat, logchannels.CategorySettings)
 	if err := logchannels.Unset(chat.Id); err != nil {
 		text, _ := tr.GetString("logs_not_set")
@@ -320,6 +323,9 @@ func (moduleStruct) setLogCategories(b *gotgbot.Bot, ctx *ext.Context, enable bo
 		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_user_admin_cmd_error", "chat_status_user_admin_button_error", chat_status.WithReplyFallback())
 		return ext.EndGroups
 	}
+	if !requireChangeInfoRight(b, ctx, chat, from.Id) {
+		return ext.EndGroups
+	}
 	if logchannels.GetContext(tracing.UpdateContext(ctx), chat.Id) == nil {
 		text, _ := tr.GetString("logs_not_set")
 		replyHTML(b, msg, text)
@@ -374,7 +380,7 @@ func (moduleStruct) setLogCategories(b *gotgbot.Bot, ctx *ext.Context, enable bo
 
 // bindSetLogForward is step 2 of /setlog, shared by the command and the group-11 watcher: a
 // forward, in a group, of a channel post that carries a live /setlog marker, by a live
-// administrator of that group who also runs the channel (forwarderRunsChannel), binds the channel as
+// administrator of that group with can_change_info who also runs the channel (forwarderRunsChannel), binds the channel as
 // the group's log channel. The checks run before the marker is consumed, so nobody else's forward
 // burns it. It replies logs_set_ok and posts the settings log entry only when the channel was
 // stored, and returns true then; a channel that had the log before is told that it moved. When the
@@ -406,6 +412,10 @@ func bindSetLogForward(b *gotgbot.Bot, ctx *ext.Context) bool {
 	}
 	if !chat_status.RequireUserAdmin(b, ctx, chat, from.Id) {
 		return false
+	}
+	// An administrator without the right is told so, and the marker stays for one who has it.
+	if !requireChangeInfoRight(b, ctx, chat, from.Id) {
+		return true
 	}
 	if !forwarderRunsChannel(b, ctx, channelID, from.Id) {
 		return true
@@ -467,4 +477,8 @@ func LoadLogChannels(dispatcher *ext.Dispatcher) {
 
 func init() {
 	RegisterLegacyModule("LogChannels", 55, LoadLogChannels)
+	RegisterAnonymousAdminHandler("setlog", logChannelsModule.setLog)
+	RegisterAnonymousAdminHandler("unsetlog", logChannelsModule.unsetLog)
+	RegisterAnonymousAdminHandler("log", logChannelsModule.enableLog)
+	RegisterAnonymousAdminHandler("nolog", logChannelsModule.disableLog)
 }

@@ -83,6 +83,9 @@ func (m moduleStruct) approveUser(b *gotgbot.Bot, ctx *ext.Context) error {
 		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_user_admin_cmd_error", "chat_status_user_admin_button_error", chat_status.WithReplyFallback())
 		return ext.EndGroups
 	}
+	if !requireRestrictRight(b, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 
 	targetUserID, reason := extraction.ExtractUserAndText(b, ctx)
 	switch targetUserID {
@@ -156,6 +159,9 @@ func (m moduleStruct) unapproveUser(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	if !chat_status.RequireUserAdmin(b, ctx, chat, user.Id) {
 		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_user_admin_cmd_error", "chat_status_user_admin_button_error", chat_status.WithReplyFallback())
+		return ext.EndGroups
+	}
+	if !requireRestrictRight(b, ctx, chat, user.Id) {
 		return ext.EndGroups
 	}
 
@@ -558,4 +564,6 @@ func LoadApprovals(dispatcher *ext.Dispatcher) {
 
 func init() {
 	RegisterLegacyModule("Approvals", 40, LoadApprovals)
+	RegisterAnonymousAdminHandler("approve", approvalsModule.approveUser)
+	RegisterAnonymousAdminHandler("unapprove", approvalsModule.unapproveUser)
 }

@@ -68,7 +68,7 @@ func init() {
 		Open:           settingsASOpen,
 		Controls: map[string]settingsControl{
 			settingsASModeKey: {
-				Right:    settingsRightAdmin,
+				Right:    settingsRightRestrict,
 				Set:      settingsASModePress,
 				Actions:  []string{settingsActSet},
 				Validate: func(v string) bool { return v == "0" || v == "1" || v == "2" },
@@ -80,7 +80,7 @@ func init() {
 				Validate: settingsEditSwitchValue,
 			},
 			settingsASPicturesKey: {
-				Right:    settingsRightAdmin,
+				Right:    settingsRightRestrict,
 				Set:      settingsASControl(settingsASApplyPictures),
 				Actions:  []string{settingsActToggle},
 				Validate: settingsEditSwitchValue,

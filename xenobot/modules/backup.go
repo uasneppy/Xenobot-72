@@ -587,6 +587,9 @@ func (m moduleStruct) exportHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_bot_not_admin", "", chat_status.WithReply())
 		return ext.EndGroups
 	}
+	if !requireChangeInfoRight(b, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 
@@ -1238,5 +1241,6 @@ func LoadBackup(dispatcher *ext.Dispatcher) {
 
 func init() {
 	RegisterLegacyModule("Backup", 270, LoadBackup)
+	RegisterAnonymousAdminHandler("export", backupModule.exportHandler)
 	startPendingCleanupTicker()
 }

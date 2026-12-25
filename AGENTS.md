@@ -1892,10 +1892,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (private) and 44 (group). A
   mode `/setwarnmode` accepts without a duration is marked in the choice row and an effective timed mode in the timed row (the
   choice row then marks nothing). There are two controls,
-  both `st` only (`Actions`, so a `tg` is an invalid request before any I/O) and both with right `settingsRightAdminFloodBot`
-  (the right `/setflood` uses, because `/setwarnlimit`'s and `/setwarnmode`'s `IsUserConnected(true, true)` ask for an admin
-  and for the bot as an administrator; the cached `RequireUserAdmin` of the commands is replaced by the live check every
-  press makes, the documented carve-out). `l` is the limit stepper (`settingsWarnsLimitKey`): `v` one to three digits
+  both `st` only (`Actions`, so a `tg` is an invalid request before any I/O) and both with right `settingsRightRestrictConnectedBot`
+  (the bot as an administrator, then `can_restrict_members`, as `/setwarnlimit` and `/setwarnmode`, judged live). `l` is the limit stepper (`settingsWarnsLimitKey`): `v` one to three digits
   (`settingsParseNumber(v, 3)`), steps -10, -1, +1 and +10 clamped to 1..100 and sent as absolute targets, so a stored limit
   above 100 (a database edit) is drawn as stored and every step lands on 100; a press whose target equals the stored limit at 1
   or 100 answers the toast `settings_min_value` or `settings_max_value` and writes nothing; every other press writes through
@@ -1912,7 +1910,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   which draws the shared duration screen (`renderSettingsDuration`) with Timed mute's or Timed ban's intro, the stored preset
   marked only while that timed mode is stored and effective, and Back to the Warnings page (`a=op&p=n`). Each preset presses
   `nt` (fields exactly `k` and `v`, `v` a preset's canonical decimal seconds by `settingsDurationPreset`, so a forged mode,
-  duration or extra field is an invalid request in step 1 before any lookup; right `settingsRightAdminFloodBot`, the right of
+  duration or extra field is an invalid request in step 1 before any lookup; right `settingsRightRestrictConnectedBot`, the right of
   `/setwarnmode`), whose Run stores the timed mode with the preset's seconds through `applyWarnMode(ctx, p.group.Id, mode,
   secs)` and redraws the Warnings page from the read-back (its action line confirms the choice; a press of the stored preset
   writes the same row again and shows no notice; `warnSettingsBadDuration`, unreachable from a valid press, is a warn notice).
@@ -1929,7 +1927,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `punishDurationLabel` words, the stored one marked and a stored value that is no preset (a backup import) drawn on the line and
   marking nothing, then Back to the page `a=op&p=n` and Close: rows `[2 2 2 1 2]`). Each preset presses `nx` (field exactly `v`, the
   canonical decimal days of a preset by `settingsWarnsExpiryPreset`, so 2, 366, 007, -1, an empty or missing `v` and an extra key are
-  invalid requests in step 1 before any lookup; right `settingsRightAdminFloodBot`, the right of the warn commands), whose Run stores
+  invalid requests in step 1 before any lookup; right `settingsRightRestrictConnectedBot`, the right of the warn commands), whose Run stores
   through `applyWarnExpiry(ctx, chatID, days)` in `warns.go` (the expiry's one write path, beside `applyWarnMode`: a value outside 0
   to `models.WarnExpiryMaxDays` is `warnSettingsBadExpiry` with nothing written, unreachable from a valid press; the write goes
   through the seam `warnSettingsWrites.Expiry`, default `warns.SetWarnExpiryContext`, which drops `warn_settings:<chat>`; a failed
@@ -2064,7 +2062,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `backup.AllExportableModules()` (including `"messages"`, `"presence"`, `"lorebook"` and `"newcomers"`), with per-module toggles plus Select all (`m=7fffff`) and Clear (`m=0`)
   (`P30-04`). Action codes (every `Validate` requires private field `c` in step 1, producing 0 `getChatMember` calls on forged or
   group-menu presses): `bv` (stateless bitmask redraw `m`, `settingsRightAdmin`), `be` (Export selected modules `m`,
-  `settingsRightAdminBotAdmin`, refuses `m=0` with `settings_bkp_pick_one`, delegates to `applyBackupExport` under `AcquireExport` and
+  `settingsRightChangeInfoRequireBotAdmin`, refuses `m=0` with `settings_bkp_pick_one`, delegates to `applyBackupExport` under `AcquireExport` and
   delivers `.json` only to `query.From.Id`), `bi` (opens private `.json` document wait registered on
   `settingsTypedPages[settingsPageBackup]`, part `i`, `CancelCode` `bl`, `Right` `settingsRightOwnerBotAdmin`, `WaitEndedKey`
   `settings_bkp_import_wait_ended`, keeping the wait alive on plain text or invalid/corrupt files), `bl` (cancels active wait, `t=i`,
@@ -2381,7 +2379,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   shared duration screen titled with the Antiflood page, the stored preset marked only while that timed action is stored and
   effective, Back `{"a": "op", "p": "f"}`; a preset presses `ft` (exactly `k` and `v`, `v` a preset's canonical decimal through
   `settingsDurationPreset`, `settingsFloodTimedFields`, so a forged `k` or `v`, a missing field or an extra key is an invalid request
-  in step 1 before any lookup; right `settingsRightAdminFloodBot`, the right of `/setfloodmode`), which stores through
+  in step 1 before any lookup; right `settingsRightRestrictConnectedBot`, the right of `/setfloodmode`), which stores through
   `applyFloodMode(ctx, p.group.Id, mode, secs)`, the function `/setfloodmode` calls, and redraws through `settingsFloodRedraw` with
   its side-effect flag, so the first timed write on a chat with no row shows `settings_antiflood_now_on` like the action press
   (D-27, D-34). `settingsFloodSettable(action, secs)` is `autoActionEffective`: the read-only note
@@ -2432,8 +2430,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   menu shows it too. It has two full-width toggles (`r`, `j`) and between them a row that opens the AI spam page showing its mode.
   The toggles are each `tg` only (`Actions`, so an `st` is an invalid request before any I/O) with `Validate` exactly `0` or
   `1` (`settingsEditSwitchValue`), pressed through `settingsToggleSet` and sending the absolute target: `r` Reports through `applyReportsEnabled` (the function the group branch of `/reports` calls; right
-  `settingsRightAdminFloodBot`, because `/reports`' `IsUserConnected(true, true)` asks for an admin and for the bot as an
-  administrator) and `j` Auto-approve of join requests (see below). The old AI toggle code `a` writes nothing: a stale press redraws. The page reads all three on every
+  `settingsRightRestrictConnectedBot`, because `/reports` asks for the bot as an administrator and `can_restrict_members`) and `j` Auto-approve of join requests (see below). The old AI toggle code `a` writes nothing: a stale press redraws. The page reads all three on every
   draw through the error-returning readers that create nothing, `settingsSwReportsRead` (`reports.LoadChatStatusContext`: no row
   reads on), `settingsSwAIRead` (`aispam.LoadEnabledContext` and the practice flag, as an `aispam.Mode`: no row reads off) and `settingsSwApproveRead`
   (`greetings.LoadSettingsContext`: no row reads off, and a chat the bot has not met is read without a row being made); a failed
@@ -2460,7 +2457,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   with `Validate` exactly two lower-case ASCII letters (`settingsLangCodeShape`), so `v=1`, `UK`, `ukr` and an empty value are
   refused in step 1; a two-letter code that is not one of the eight (`uk en es fr hi ru pt id`) passes step 1 and is refused by
   the apply function with `language_invalid_selection` as a warn notice over the stored state, writing nothing. Its right is
-  `settingsRightAdmin`, as the callback's `RequireUserAdmin` asks for nothing more (the live check every press makes is
+  `settingsRightChangeInfo`, as the callback asks for `can_change_info` (the live check every press makes is
   stricter than the callback's cached one; the owner gate's carve-out applies). The page reads through `settingsLangRead`
   (`lang.LoadGroupLanguageContext`: the `chat_lang` key the bot reads, its error returned, no row created, a missing row or an
   empty value reads `uk`), and a failed read is the cannot-open edit and the unknown mark on Main. Main's state is the stored
@@ -2485,8 +2482,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`settingsLogCategories`: the control code `s a u m r g i t`, the repository name `settings admin user automated reports chat names messages`,
   the `settings_log_cat_*` name key; its order is that of `logchannels.AllCategories`) and the controls, the body lines and the
   cells are all built from it. Each control is `tg` only (`Actions`, so an `st` is an invalid request before any I/O) with
-  `Validate` exactly `0` or `1` (`settingsEditSwitchValue`) and right `settingsRightAdmin`, as `/log` and `/nolog` ask for
-  `RequireUserAdmin` and nothing more (no bot check). A press goes through `settingsToggleSet` and writes exactly its own
+  `Validate` exactly `0` or `1` (`settingsEditSwitchValue`) and right `settingsRightChangeInfo`, as `/log` and `/nolog` ask for
+  `can_change_info` (no bot check). A press goes through `settingsToggleSet` and writes exactly its own
   category through `applyLogCategory`, the function the commands call, so the other seven categories are untouched. After a
   stored change the page redraws first and then posts the settings entry `/log` and `/nolog` post (`logSettingsPost`) to
   the channel resolved before the write, so turning `settings` off is still told. A stored change always leaves its entry,
@@ -2550,7 +2547,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   menu shows it too. It is drawn from the one table `settingsLockRows` (22 locks: the two-letter control code a button carries,
   the kind `/lock` takes, the name key and the page, 12 on page 1 and 10 on page 2) and every control, line and cell is built
   from it. The 22 controls are `tg` only (`Actions`, so an `st` is an invalid request before any I/O) with `Validate` exactly `0`
-  or `1` (`settingsEditSwitchValue`) and each declares `settingsRightAdminFloodBot`, because `/lock` and `/unlock` ask
+  or `1` (`settingsEditSwitchValue`) and each declares `settingsRightRestrictConnectedBot`, because `/lock` and `/unlock` ask
   `IsUserConnected(true, true)` first (an administrator and the bot as an administrator): the press needs both, the bot part
   judged first, and the refusal is the notice `connections_is_user_connected_bot_not_admin`. A press goes through
   `settingsToggleSet`, writes exactly its own lock through `applyLock` (the function the commands call, with the row's `Kind`;
@@ -3201,8 +3198,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   is the state icon alone and the name (`settings_btn_edit_switch_*`, `settingsStateIcon`: a cell must fit 20 code
   points in every language), and each state word is a body line, one per drawn switch between the part lines and the
   hints (`settings_edit_line_*`, `settingsStateWord`); a drawn switch's own hint paragraph follows the page hint, in grid
-  order. Welcome has controls `e` the on/off switch (`settingsRightAdmin`, as `/welcome on|off`), `d` Delete last
-  (`settingsRightChangeInfo`, as `/cleanwelcome` and `/cleangoodbye`) and `o` Greet once (`settingsRightAdmin`,
+  order. Welcome has controls `e` the on/off switch (`settingsRightChangeInfo`, as `/welcome on|off`), `d` Delete last
+  (`settingsRightChangeInfo`, as `/cleanwelcome` and `/cleangoodbye`) and `o` Greet once (`settingsRightChangeInfo`,
   `applyWelcomeOnce`, hint `settings_edit_hint_once`) and `u` Media under text between them (below). Goodbye has `e`, `d`
   and `u`, Rules `u` alone (below), and Greet once is never offered on Goodbye or Rules. `/cleanwelcome` and `/cleangoodbye` with no argument reply with the stored switch through `greetingToggle`: `showEnabled` is the `_should` key and `showDisabled` the `_not` key, as for `/cleanservice` (`TestCleanGreetingStatusMatchesStoredSetting`). Greet
   once has no command, so
@@ -3211,7 +3208,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   never reads `greeted_members`. Known Delete-last race (plan 12-15 not shipped): two welcomes or goodbyes close together on
   two replicas can leave one old message undeleted (research Pitfall 22). Media under text (`u`, `settings_btn_edit_switch_below`, line `settings_edit_line_below`)
   needs the page's `EditRight` (`settingsRightChangeInfo`, UI-SPEC assumption A2), calls `applyWelcomeMediaBelow` or
-  `applyGoodbyeMediaBelow`, and on Rules it needs `settingsRightAdminBotAdmin` (the page's `EditRight`, so the bot must be an
+  `applyGoodbyeMediaBelow`, and on Rules it needs `settingsRightChangeInfoRequireBotAdmin` (the page's `EditRight`, so the bot must be an
   administrator, notice `chat_status_bot_not_admin`) and calls `applyRulesMediaBelow` (`rules.SetRulesMediaBelow`); it is drawn, with its body line, only while `settingsEditMediaBelowEligible` holds: media is
   stored and `media.CaptionAboveEligible` (the sender's own predicate: a photo, a video or an animation) says its kind can
   carry the caption above it, so a document (a GIF saved before Phase 12), audio, voice, sticker, video note or no media
@@ -3234,7 +3231,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   Cancel), Goodbye `gs` `gr` `gc` and Rules `rs` `rr` `rc`, each with the one field `t` (a part code of that page),
   checked by `Validate` (`settingsEditValidatePart`) before any I/O, so a missing, unknown or extra field is an invalid
   request with no `getChatMember`. Set and Remove need the right of the matching commands (`EditRight`): Welcome and
-  Goodbye `settingsRightChangeInfo`, Rules `settingsRightAdminBotAdmin`; Cancel needs only `settingsRightAdmin`. Set
+  Goodbye `settingsRightChangeInfo`, Rules `settingsRightChangeInfoRequireBotAdmin`; Cancel needs only `settingsRightAdmin`. Set
   writes the wait (`settingsInputSet`, the press's own group, page, part, message ID and a fresh nonce, ten minutes) only
   from a private menu and edits the message into the waiting prompt (`renderSettingsEditPrompt`: the part's prompt body,
   the limit after "Up to" from `settingsEditPromptMax`: 1024 while the group has stored media (Rules too), 3800 on Rules without media, 4096 otherwise, the
@@ -3360,7 +3357,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (the button judges the new string, one provider call at most) or by an admin's approval (freed at the tap by step 4b); an
   admin who thinks the verdict is wrong approves the member, because the button for unchanged names reads the same cached
   verdict every time (D-23).
-- `/captchamode turnstile` keeps `captchaAdminGate` (a per-group admin check, first and unchanged) and then refuses,
+- `/captchamode turnstile` keeps `captchaAdminGate` (a per-group admin check, first and unchanged; the command also needs `can_restrict_members`) and then refuses,
   writing nothing, in this order (`captchaWebModeRefusal`): no web captcha runtime (the four settings are not all set,
   or the bot has no username, `captcha_web_refuse_not_configured`), no Redis `PING` within 250 ms (a fresh probe, not the
   5 s memo of `captchaWebAvailable`, `captcha_web_refuse_no_redis`), or the bot not the creator or an administrator with
@@ -3397,14 +3394,17 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `/autolockdown` and the rest) are not gated and keep their own checks (MENU-13); the authority-parity tests carry the
   documented carve-out (`TestSettingsAuthorityParityOwnerGate`): for a non-owner administrator with the switch off the
   menu is stricter than the commands, and where the menu allows a control the command allows it too.
+- A command that changes a setting needs the matching Telegram right (the creator always passes; views need only an admin;
+  `setting_rights.go`, `TestSettingCommands*`): `can_restrict_members` for flood, warn settings and warn removal (button
+  included), locks, approvals, captcha, `/aispam` modes and `/reports` changes; `can_change_info` for log channel, rules,
+  disabling, group language, welcome/goodbye on/off, private notes, linked-channel pins, `/allowconnect`, `/export` and
+  the `/save` and `/filter` overwrite cards. A new setting command needs one, plus its anonymous-admin re-entry
+  (`RegisterAnonymousAdminHandler`).
 - Each settings menu control declares one `settingsRight`, and the menu refuses what the matching command refuses.
-  `settingsRightAdmin` needs only the live admin check every press already makes (`/captchamode`, `/captchatime`,
-  `/captchaaction`, the editor's Welcome and Goodbye switches and Greet once). `settingsRightAdminBotAdmin` also needs `chat_status.IsBotAdmin` and refuses with the notice
-  `chat_status_bot_not_admin` (`/captcha`). `settingsRightAdminFloodBot` also needs `chat_status.IsUserAdmin(b, chat, b.Id)`
-  and refuses with the notice `connections_is_user_connected_bot_not_admin` (`/setflood`, `/setfloodmode`, `/delflood`; also the
-  Warnings page's controls, its timed preset press `nt` and its expiry preset press `nx`, as `/setwarnlimit` and `/setwarnmode`,
-  while the duration screen's `nd` and the expiry screen's `ne` need only `settingsRightAdmin`; and the Antiflood page's timed preset press `ft`, as `/setfloodmode`, while its `fd` needs
-  only `settingsRightAdmin`).
+  `settingsRightAdmin` needs only the live admin check every press already makes (views, duration and expiry screens).
+  `settingsRightRestrictConnectedBot` (Antiflood, Warnings, Locks, Reports), `settingsRightRestrictBotAdmin` (`/captcha`
+  on/off) and `settingsRightChangeInfoRequireBotAdmin` (Rules, Backup export) judge the bot first (notice
+  `connections_is_user_connected_bot_not_admin` for the first, `chat_status_bot_not_admin` for the other two), then the right.
   `settingsRightRestrict` needs the creator or an administrator with `can_restrict_members` from the same member record
   (`staffIssuerSkipReason`) and refuses with the alert `settings_no_restrict` (lockdown lift and triggers). The user check
   is live, so it is stricter than the commands' cached one; the bot check uses the commands' own predicate, never a live
@@ -3464,7 +3464,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`requireStaffGroupCreator`, a live `getChatMember` list) and by menu alike, and every other live administrator of the Staff Group who passes the
   owner gate can view and page. `TestSettingsRights`-style tables hold the member part (`TestSettingsRightRefusalForParity`: creator allowed,
   administrator, member, restricted, left and kicked refused) and `TestSettingsAuthorityParityFwdBlock` the doors.
-  The Switches page declares two rights: Reports `settingsRightAdminFloodBot` (`/reports`) and Auto-approve `settingsRightChangeInfoBotAdmin` (`/autoapprove`), each judged on every press
+  The Switches page declares two rights: Reports `settingsRightRestrictConnectedBot` (`/reports`) and Auto-approve `settingsRightChangeInfoBotAdmin` (`/autoapprove`), each judged on every press
   (`TestSettingsAuthorityParitySwitches`).
   The Anonymous admins page's toggle (control `m`) is the one control that declares `settingsRightOwnerBotAdmin`, as `/anonadmin`
   changes the mode only for the live creator and only behind `RequireBotAdmin`; opening the page needs `settingsRightAdmin`
@@ -7419,7 +7419,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   connection) the card is read without consuming it, and the press is refused (the expired or cancelled text, nothing consumed, so
   the holder can still press) unless the presser is the card's creator (`UserID` non-zero and equal), the card names a group and
   the presser is a live administrator of that group (`IsUserAdmin` on the card's `ChatID`, the `chat_status_user_admin_button_error`
-  alert otherwise). The target chat comes only from the card, never from callback data (`TestOverwriteCardThroughPrivateConnection`).
+  alert otherwise). Either way the presser also needs `can_change_info`. The target chat comes only from the card, never from callback data (`TestOverwriteCardThroughPrivateConnection`).
   `/save` refuses a note name that contains white space, starts with `#` or is over 100 code points with the reply
   `notes_name_invalid` and stores nothing (`noteNameInvalid` in `list_validation.go`, run by `checkNoteName` after the blank check
   and before the existence read, outcome `noteNameBadShape`): `#name` and `/get` take the first space-separated token, so such a
@@ -7586,7 +7586,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
 - The log channel link (`/setlog`, `logchannels.go`) is a two-step proof. Step 1: `/setlog` posted in the channel stores a
   one-hour marker `xenobot:setlog:<channel>:<message>` (outside the `xenobot:cache:` prefix, `storePendingMarker`) and asks for
   the forward; the post needs no sender, because only a channel administrator can post there. Step 2: that post forwarded
-  to a group by a live administrator of the group binds the channel as the group's log channel (`bindSetLogForward`: group
+  to a group by a live administrator of the group who can change group info binds the channel as the group's log channel (`bindSetLogForward`: group
   or supergroup, not an automatic forward (`helpers.IsAutomaticForward`: a linked channel's own post binds nothing), a
   channel origin with a message ID, a live marker, the sender, `chat_status.RequireUserAdmin` of that group,
   `forwarderRunsChannel` (a live `getChatMember` in the channel: its creator, or an administrator who may post; an anonymous

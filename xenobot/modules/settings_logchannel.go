@@ -81,10 +81,9 @@ func settingsLogReadState(ctx context.Context, chatID int64) (settingsLogState, 
 func init() {
 	controls := make(map[string]settingsControl, len(settingsLogCategories))
 	for _, cat := range settingsLogCategories {
-		// /log and /nolog ask for RequireUserAdmin and nothing more, so the live admin check every
-		// press makes is the whole right.
+		// /log and /nolog ask for can_change_info.
 		controls[cat.Code] = settingsControl{
-			Right:    settingsRightAdmin,
+			Right:    settingsRightChangeInfo,
 			Set:      settingsLogControl(cat),
 			Actions:  []string{settingsActToggle},
 			Validate: settingsEditSwitchValue,

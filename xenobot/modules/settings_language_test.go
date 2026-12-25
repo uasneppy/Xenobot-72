@@ -54,6 +54,7 @@ func newSettingsLanguageEnv(t *testing.T) *settingsEnv {
 	LoadLanguage(env.dispatcher)
 	settingsLangWithCodes(t, settingsLangDefaultCodes)
 	settingsLangCleanup(t, []int64{env.chat.Id}, nil)
+	env.letAdminChangeInfo()
 	return env
 }
 
