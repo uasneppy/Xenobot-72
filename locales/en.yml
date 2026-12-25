@@ -629,6 +629,7 @@ misc_translate_result: "<b>Detected Language:</b> <code>%s</code>\n\n<b>Translat
 
 # Devs module strings
 devs_chat_info: "<b>Name:</b> %s\n<b>Chat ID</b>: %d\n<b>Users Count:</b> %d\n<b>Link:</b> %s"
+devs_chat_info_failed: "Could not read that chat. Check the ID and that I am in it."
 devs_getting_chat_list: "Compiling the list of facilities under my management…"
 devs_chat_list_caption: "List of chats in my database."
 devs_left_chat: "Noted. I have left the chat."

@@ -1730,6 +1730,7 @@ misc_translate_result: "<b>पहचानी गई भाषा:</b> <code>%s<
 # Devs module keys
 devs_specify_user: आपको जानकारी प्राप्त करने के लिए एक उपयोगकर्ता निर्दिष्ट करना होगा
 devs_chat_info: "<b>नाम:</b> %s\n<b>चैट ID</b>: %d\n<b>उपयोगकर्ता संख्या:</b> %d\n<b>लिंक:</b> %s"
+devs_chat_info_failed: "वह चैट पढ़ी नहीं जा सकी। ID जाँचें और यह कि मैं उसमें हूँ।"
 devs_getting_chat_list: मेरी चैट सूची प्राप्त कर रहा हूं...
 devs_chat_list_caption: यहां मेरे डेटाबेस में चैट की सूची है!
 devs_left_chat: ठीक है, मैंने चैट छोड़ दी!

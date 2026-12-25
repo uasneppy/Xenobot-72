@@ -1287,6 +1287,7 @@ misc_translate_result: "<b>Bahasa Terdeteksi:</b> <code>%s</code>\n\n<b>Terjemah
 
 # Devs module strings
 devs_chat_info: "<b>Nama:</b> %s\n<b>ID Obrolan</b>: %d\n<b>Jumlah Pengguna:</b> %d\n<b>Tautan:</b> %s"
+devs_chat_info_failed: "Tidak bisa membaca obrolan itu. Periksa ID-nya dan apakah saya ada di sana."
 devs_getting_chat_list: Mendapatkan daftar obrolan yang saya ikuti...
 devs_chat_list_caption: Ini adalah daftar obrolan di Database saya!
 devs_left_chat: Oke, saya meninggalkan obrolan!

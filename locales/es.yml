@@ -1259,6 +1259,7 @@ misc_translate_result: "<b>Idioma Detectado:</b> <code>%s</code>\n\n<b>Traducci�
 
 # Devs module strings
 devs_chat_info: "<b>Nombre:</b> %s\n<b>ID del Chat</b>: %d\n<b>Conteo de Usuarios:</b> %d\n<b>Enlace:</b> %s"
+devs_chat_info_failed: "No pude leer ese chat. Comprueba el ID y que yo esté en él."
 devs_left_chat: ¡Ok, dejé el chat!
 devs_user_already_sudo: ¡El usuario ya es Sudo!
 devs_added_to_sudo: ¡Añadido %s a la Lista Sudo!

@@ -598,6 +598,7 @@ misc_translate_read_error: "Збій читання"
 misc_translate_result: "<b>Виявлена мова:</b> <code>%s</code>\n\n<b>Переклад:</b> <code>%s</code>"
 
 devs_chat_info: "<b>Назва:</b> %s\n<b>ID чату</b>: %d\n<b>Учасників:</b> %d\n<b>Посилання:</b> %s"
+devs_chat_info_failed: "Не вдалося прочитати цей чат. Перевірте ID і чи я в ньому є."
 devs_getting_chat_list: "Складаю список об'єктів під моїм керуванням…"
 devs_chat_list_caption: "Список чатів у моїй базі даних."
 devs_left_chat: "Прийнято. Чат покинуто."

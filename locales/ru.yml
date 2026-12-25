@@ -1118,6 +1118,7 @@ misc_translate_result: "<b>Обнаруженный язык:</b> <code>%s</code
 
 # Devs module strings
 devs_chat_info: "<b>Название:</b> %s\n<b>ID чата</b>: %d\n<b>Количество пользователей:</b> %d\n<b>Ссылка:</b> %s"
+devs_chat_info_failed: "Не удалось прочитать этот чат. Проверьте ID и есть ли я в нём."
 devs_getting_chat_list: Получение списка чатов, в которых я нахожусь...
 devs_chat_list_caption: Вот список чатов в моей базе данных!
 devs_left_chat: Хорошо, я покинул чат!
