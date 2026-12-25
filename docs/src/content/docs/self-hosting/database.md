@@ -137,6 +137,8 @@ make validate-db
 make backup-db
 ```
 
+`make backup-db` writes to `./backups/`, which only its owner can read (folder `0700`, dumps `0600`), and keeps the database password off the process list. It needs `DATABASE_URL` in the `postgres://user:password@host/database` form, with special characters in the password percent-encoded. The dumps are not encrypted.
+
 Output:
 
 ```

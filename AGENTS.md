@@ -7828,6 +7828,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   password: its restore hint names the variable. It writes the dumps to `./backups/`, which `.gitignore` (`/backups/`)
   and `.dockerignore` (`backups/`) keep out of commits and Docker build contexts
   (`TestBackupScriptNeverPrintsTheDatabaseAddress` and `TestBackupFolderIsIgnored` in `backup_script_test.go`).
+  It passes `pg_dump` the address without the password and sets `PGPASSWORD`, and keeps the folder 0700 and the dumps
+  0600 (`TestBackupScriptKeeps*`).
   A script prints a secret's variable name, never its value.
 - Defaults that surprise: `AISPAM_MODEL=jev-latest` (the TypeSafe version of every AI text check; 1 to 64 of
   `[A-Za-z0-9._-]`, else the default with a warning); `CHAT_ALLOWED_GROUPS` (chat IDs; unset is every group; elsewhere `chatConvGet` and `chatConvGetFresh` read every conversation switch as off and the settings page refuses to turn one on); `ENABLE_CHAT=false` (group conversations are off on the whole server until it is set, and then
