@@ -129,6 +129,7 @@ func TestLogReadsThePresserAfterTheAnswer(t *testing.T) {
 			}
 			close(release)
 			<-done
+			raidPosts.wait() // the post reads the bot's client
 			e.bot.BotClient = client
 			if posts := e.posts()[before:]; len(posts) != 1 || !strings.Contains(posts[0], "tg://user?id="+strconv.FormatInt(e.owner.Id, 10)) {
 				t.Errorf("posts = %q", posts)
