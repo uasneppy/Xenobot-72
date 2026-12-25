@@ -215,8 +215,9 @@ For each checked message:
   hour, warn count.
 - The message text or caption (for a poll, its question, options, description
   and quiz explanation; for a rich message or a checklist, its words), the domains it links to, those
-  behind its buttons included, and whether it is a forward or a reply to somebody. Of a text over 3,000
-  characters the first and the last 1,500 are sent, with a mark between them.
+  behind its buttons included, and whether it is a forward or a reply to somebody. Of a text over 4,096
+  characters (longer than one Telegram message) the first and the last 2,048 are sent, with a mark between
+  them.
 - Whether some words are written with look-alike letters of another alphabet or hidden characters. It is
   sent only for a message that has them; ordinary signs (`nº 5`), the joiners of Hindi and Persian and
   abbreviations with a Cyrillic ending do not count.

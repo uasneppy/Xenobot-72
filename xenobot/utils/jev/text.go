@@ -7,9 +7,9 @@ import (
 )
 
 const (
-	// MaxMessageRunes is how much of a message is sent to the model. Chosen by the author, not
-	// measured.
-	MaxMessageRunes = 3000
+	// MaxMessageRunes is how much of a message is sent to the model: the longest text or caption
+	// Telegram takes, so only longer input put together from several parts is cut.
+	MaxMessageRunes = 4096
 	// CutMark stands where MessageText left out the middle of a text.
 	CutMark = "\n[… the middle of the message is left out …]\n"
 	// MaxLinkDomains is how many link domains are sent.

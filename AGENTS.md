@@ -4928,7 +4928,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   spares it. The record's source is `spammark`, its actor `rule`, so the AI spam page counts verdicts only (`TestMarkedText*`).
   **`comments` lock:** only a sender Telegram says is not in the group loses the message (`commentFromOutside`); a member is
   remembered 10 minutes (`xenobot:mod:member:{<chat>}:<user>`) and can comment that long after leaving (`TestCommentsLockMembership`).
-  **AI request:** `jev.MessageText` keeps the first and last 1,500 characters of a text over 3,000; `has_disguised_letters` is sent
+  **AI request:** `jev.MessageText` keeps the first and last 2,048 characters of a text over 4,096 (only composed input, a poll or a rich
+  message, can be); `has_disguised_letters` is sent
   only when true (`TestAISpamMessageState`) and, like the risky test, reads `lookalike.LooksDisguised`, which leaves out what ordinary
   writing has (`nº`, Hindi and Persian joiners, `SMSка`). **Outages** (`aispam_outage.go`, `xenobot:aispam:outage:*`): one notice from the first pause
   to the next check that works (one sent before the pause does not count, `aispamCheckWorked`), in the log channel (and one when it is
