@@ -993,7 +993,7 @@ func (moduleStruct) clearAdminCache(c *helpers.CommandContext) error {
 		log.Error(err)
 		return err
 	}
-	log.Infof("[Admin] Cleared admin cache for %d (%s)", chat.Id, chat.Title)
+	log.Infof("[Admin] Cleared admin cache for %d", chat.Id)
 
 	text, _ := c.Tr.GetString("admin_cache_cleared")
 	_, err = msg.Reply(c.Bot, text, formatting.Shtml())

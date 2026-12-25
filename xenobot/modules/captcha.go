@@ -1466,7 +1466,7 @@ func sendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 	validatedUsername := validatedUser.Username
 
 	if chat.Id == 0 || chat.Title == "" {
-		log.Errorf("Invalid chat data: ID=%d, Title=%s", chat.Id, chat.Title)
+		log.Errorf("Invalid chat data: ID=%d, title empty=%t", chat.Id, chat.Title == "")
 		return fmt.Errorf("invalid chat data")
 	}
 

@@ -276,13 +276,13 @@ func GetUserId(b *gotgbot.Bot, username string) int64 {
 
 	chat, err := chat_status.GetChat(b, "@"+username)
 	if err != nil {
-		log.Debugf("[Extraction] Failed to get user @%s from Telegram API: %v", username, err)
+		log.Debugf("[Extraction] Failed to get a user by username from the Telegram API: %v", err)
 		return 0
 	}
 
 	userId := chat.Id
 
-	log.Debugf("[Extraction] Found user @%s (ID: %d) via Telegram API", username, userId)
+	log.Debugf("[Extraction] Found user %d by username via the Telegram API", userId)
 
 	return userId
 }
