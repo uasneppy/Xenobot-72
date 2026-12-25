@@ -158,4 +158,22 @@ The first four variables go together: set all of them or none. With only some of
 
 </details>
 
+## Data at rest
+
+The database holds personal data about people in your groups:
+
+- Telegram user IDs, names, usernames, language and which groups they are in.
+- Moderation data: warns and their reasons, moderation history, reports, captcha attempts and the messages held during them, federation bans, and text the spam filter keeps for review.
+- Text written by members, when a group turns the features on: AI memories and topic summaries, stored pieces of old messages for recall, reminders, birthdays and activity days.
+- Text written by admins: rules, notes, filters, greetings and documents for the AI.
+
+Redis also holds some of it for a while, message text included: for example the group's message log (up to 7 days idle) and conversation transcripts.
+
+The bot does not encrypt the database or Redis itself. Protect them on your side:
+
+- Put the database, Redis and their backups on an encrypted disk or volume.
+- Restrict who can log in to the server, and do not publish the database or Redis ports.
+- Encrypt any copy of a backup before it leaves the server (`make backup-db` writes plain compressed SQL), and delete old copies.
+- Use `sslmode=verify-full` and `rediss://` when the database or Redis is on another host.
+
 Never commit `.env`, and never paste real tokens, owner IDs, database URLs or webhook secrets into issues. I redact my own secrets from logs, but only the ones I know about.
