@@ -1409,10 +1409,6 @@ func applyAISpamPictures(ctx context.Context, chatID int64, on bool) aispamApply
 	return aispamApplyResult{Outcome: aispamApplied, Enabled: settings.DeleteImages}
 }
 
-// aispam is the /aispam command: a bare call reports status and what the model
-// is sent, an argument turns the filter on or off or into practice mode. Enabling refuses when the
-// operator has not configured a key or has pulled the global kill switch,
-// rather than leaving an admin believing their chat is protected.
 // aispamAnon is /aispam re-entered after an anonymous admin's proof tap.
 func aispamAnon(b *gotgbot.Bot, ctx *ext.Context) error {
 	c, err := helpers.BuildCommandContext(b, ctx)
@@ -1422,6 +1418,10 @@ func aispamAnon(b *gotgbot.Bot, ctx *ext.Context) error {
 	return aispamModule.aispam(c)
 }
 
+// aispam is the /aispam command: a bare call reports status and what the model
+// is sent, an argument turns the filter on or off or into practice mode. Enabling refuses when the
+// operator has not configured a key or has pulled the global kill switch,
+// rather than leaving an admin believing their chat is protected.
 func (m moduleStruct) aispam(c *helpers.CommandContext) error {
 	args := c.Ctx.Args()[1:]
 	if len(args) == 0 {
