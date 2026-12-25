@@ -386,7 +386,9 @@ func logJoin(b *gotgbot.Bot, chat gotgbot.Chat, d logJoinDetails, ready func() b
 			return shown.post(v, logLinkValue(v, b, chat.Id, d.link, d.folder))
 		}
 		logEventSent(b, &chat, logchannels.CategoryUser, logKindJoin, build,
-			func(sent *gotgbot.Message, text string) { logStoreJoinPost(chat.Id, d.user.Id, sent, text) })
+			func(ctx context.Context, sent *gotgbot.Message, text string) {
+				logStoreJoinPost(ctx, b, chat.Id, d.user.Id, sent, text)
+			})
 	})
 }
 

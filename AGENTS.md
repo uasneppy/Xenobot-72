@@ -1312,6 +1312,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   A chat with no log channel is cached for 1 minute only.
 - Watchers are group `-11` (Handlers). A join post's channel, message and text stay under
   `xenobot:log:joinpost:{<chat>}:<user>` for 2 h, so the captcha's result can be written into it; a new join drops it.
+  A result decided before the post is stored waits under `xenobot:log:joinresult:{<chat>}:<user>` (`logPostTimeout`);
+  each side sets its own key then takes the other's, and only the taker of the post's key edits.
 
 ## Callbacks
 

@@ -151,9 +151,12 @@ func logEvent(b *gotgbot.Bot, chat *gotgbot.Chat, category, kind string, build f
 	logEventSent(b, chat, category, kind, build, nil)
 }
 
-// logEventSent is logEvent that gives sent the posted message and its text. sent may be nil; it is
-// not called for a post that was not sent.
-func logEventSent(b *gotgbot.Bot, chat *gotgbot.Chat, category, kind string, build func(logView) logPost, sent func(*gotgbot.Message, string)) {
+// logEventSent is logEvent that gives sent the posted message and its text, with the context of the
+// post's goroutine. sent may be nil; it is not called for a post that was not sent.
+func logEventSent(
+	b *gotgbot.Bot, chat *gotgbot.Chat, category, kind string, build func(logView) logPost,
+	sent func(context.Context, *gotgbot.Message, string),
+) {
 	if !logPostable(b, chat) {
 		return
 	}
@@ -175,7 +178,7 @@ func logEventSent(b *gotgbot.Bot, chat *gotgbot.Chat, category, kind string, bui
 			logEventSummary(ctx, b, &c, channelID)
 		}
 		if message, text := logDeliver(ctx, b, &c, channelID, at, build); message != nil && sent != nil {
-			sent(message, text)
+			sent(ctx, message, text)
 		}
 	})
 }

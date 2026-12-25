@@ -144,7 +144,7 @@ func TestLogAction(t *testing.T) {
 		var id int64
 		var text string
 		logEventSent(s.bot, &s.chat, logchannels.CategoryUser, logKindJoin, logTestPost,
-			func(m *gotgbot.Message, t string) { id, text = m.MessageId, t })
+			func(_ context.Context, m *gotgbot.Message, t string) { id, text = m.MessageId, t })
 		raidPosts.wait()
 		if id != 9001 || !strings.HasPrefix(text, "➕ #JOIN\n") {
 			t.Fatalf("sent = %d %q", id, text)

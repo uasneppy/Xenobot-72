@@ -3,6 +3,7 @@
 package modules
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -153,6 +154,69 @@ func TestLogCaptchaMarksTheJoinPost(t *testing.T) {
 	})
 }
 
+// The join post's send waits out a rate limit, and the captcha is decided meanwhile.
+func TestLogCaptchaDecidedBeforeTheJoinPostIsSent(t *testing.T) {
+	m := newMemberLog(t)
+	for name, solved := range map[string]bool{"solved": true, "failed": false} {
+		t.Run(name, func(t *testing.T) {
+			u := logTestUser("Quick")
+			gated := &raidGatedClient{BotClient: m.client, gate: make(chan struct{}), entered: make(chan struct{}, 1)}
+			m.bot.BotClient = gated
+			t.Cleanup(func() {
+				gated.open()
+				raidPosts.wait()
+				m.bot.BotClient = m.client
+			})
+			before := len(m.edits())
+			m.updateID++
+			if err := m.dispatcher.ProcessUpdate(m.bot, &gotgbot.Update{UpdateId: m.updateID, ChatMember: &gotgbot.ChatMemberUpdated{
+				Chat: m.chat, From: u, Date: 1,
+				OldChatMember: gotgbot.ChatMemberLeft{User: u}, NewChatMember: gotgbot.ChatMemberMember{User: u},
+			}}, nil); err != nil {
+				t.Fatalf("ProcessUpdate: %v", err)
+			}
+			<-gated.entered
+			logJoinCaptcha(m.bot, m.chat.Id, u.Id, solved, logCaptchaButton, 0)
+			// Only the held join post is left in flight once the outcome has been dealt with.
+			deadline := time.Now().Add(5 * time.Second)
+			for running := 0; running != 1; {
+				if time.Now().After(deadline) {
+					t.Fatalf("posts in flight = %d", running)
+				}
+				time.Sleep(time.Millisecond)
+				raidPosts.mu.Lock()
+				running = raidPosts.running
+				raidPosts.mu.Unlock()
+			}
+			gated.open()
+			raidPosts.wait()
+
+			edits := m.edits()[before:]
+			if len(edits) != 1 {
+				t.Fatalf("edits = %#v", edits)
+			}
+			mark := "➕ #НОВИЙ_УЧАСНИК 🔴\n"
+			if solved {
+				mark = "➕ #НОВИЙ_УЧАСНИК 🟢\n"
+			}
+			if text := fmt.Sprint(edits[0]["text"]); !strings.HasPrefix(text, mark) {
+				t.Fatalf("edit:\n%s", text)
+			}
+		})
+	}
+
+	t.Run("a new join does not take the outcome of the one before", func(t *testing.T) {
+		u := logTestUser("Back")
+		logJoinCaptcha(m.bot, m.chat.Id, u.Id, false, "", 0)
+		raidPosts.wait()
+		before := len(m.edits())
+		m.join(u)
+		if len(m.edits()) != before {
+			t.Fatalf("edited: %#v", m.edits()[before:])
+		}
+	})
+}
+
 func TestLogCaptchaWebPass(t *testing.T) {
 	env := newCaptchaWebEnv(t)
 	withRealLocales(t)
@@ -161,7 +225,7 @@ func TestLogCaptchaWebPass(t *testing.T) {
 		t.Fatal(err)
 	}
 	u := logTestUser("Webber")
-	logStoreJoinPost(env.chat.Id, u.Id, &gotgbot.Message{MessageId: 77}, "➕ #НОВИЙ_УЧАСНИК\n#id"+fmt.Sprint(u.Id))
+	logStoreJoinPost(context.Background(), env.bot, env.chat.Id, u.Id, &gotgbot.Message{MessageId: 77}, "➕ #НОВИЙ_УЧАСНИК\n#id"+fmt.Sprint(u.Id))
 	token := env.join(u)
 	if code, _ := env.verify(u, token); code != 200 {
 		t.Fatalf("verify = %d", code)
