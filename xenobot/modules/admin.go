@@ -12,7 +12,6 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/admin"
-	"github.com/uasneppy/Xenobot-72/xenobot/db/devs"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
@@ -307,7 +306,7 @@ func (m moduleStruct) validatePromotionTarget(c *helpers.CommandContext) (int64,
 		}
 		return 0, "", ext.EndGroups
 	}
-	if chat_status.RequireUserOwner(c.Bot, c.Ctx, nil, userId) {
+	if chat_status.RequireUserOwner(c.Bot, c.Ctx, c.Chat, userId) {
 		text, _ := c.Tr.GetString(strings.ToLower(m.moduleName) + "_promote_is_owner")
 		_, err := c.Msg.Reply(c.Bot, text, formatting.Shtml())
 		if err != nil {
@@ -335,14 +334,14 @@ func canGrantPerm(botHas, promoterHas, bypass bool) bool {
 	return botHas && (promoterHas || bypass)
 }
 
-func buildPromoteOpts(botMember, promoterMember gotgbot.ChatMember, user *gotgbot.User, c *helpers.CommandContext) *gotgbot.PromoteChatMemberOpts {
+// buildPromoteOpts gives the rights the bot holds that the promoter holds too. promoterMember is the
+// promoter's live record in the command's chat; only that chat's creator passes rights on without
+// holding them as flags, so the bot's own team gets no more than any other administrator.
+func buildPromoteOpts(botMember, promoterMember gotgbot.ChatMember) *gotgbot.PromoteChatMemberOpts {
 	bMem := botMember.MergeChatMember()
 	pMem := promoterMember.MergeChatMember()
 
-	teamMem := devs.GetTeamMemInfo(user.Id)
-	teamMemInfo := teamMem.Sudo || teamMem.IsDev
-	isPromoterOwner := chat_status.RequireUserOwner(c.Bot, c.Ctx, nil, user.Id)
-	checkCommonPerms := isPromoterOwner || teamMemInfo
+	checkCommonPerms := pMem.Status == gotgbot.ChatMemberStatusCreator
 
 	return &gotgbot.PromoteChatMemberOpts{
 		CanPostMessages:     canGrantPerm(bMem.CanPostMessages, pMem.CanPostMessages, checkCommonPerms),
@@ -448,7 +447,7 @@ func (m moduleStruct) promote(c *helpers.CommandContext) error {
 		return err
 	}
 
-	opts := buildPromoteOpts(botMember, promoterMember, c.User, c)
+	opts := buildPromoteOpts(botMember, promoterMember)
 
 	status, err := c.Chat.PromoteMember(c.Bot, userId, opts)
 	if err != nil || !status {
