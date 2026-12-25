@@ -246,6 +246,33 @@ func TestLogGroupServiceMessages(t *testing.T) {
 	})
 }
 
+// logGroupLeftOut are the service fields of gotgbot.Message that are not logged, and why.
+var logGroupLeftOut = map[string]string{
+	"NewChatMembers":              "the member watchers log it",
+	"LeftChatMember":              "the member watchers log it",
+	"GroupChatCreated":            "no log channel can exist when a group is created",
+	"SupergroupChatCreated":       "Telegram never delivers it",
+	"ChannelChatCreated":          "Telegram never delivers it",
+	"MigrateFromChatId":           "the new chat has no log channel; MigrateToChatId says it",
+	"DirectMessagePriceChanged":   "about a channel's direct messages",
+	"SuggestedPostApproved":       "suggested posts are about channels",
+	"SuggestedPostApprovalFailed": "suggested posts are about channels",
+	"SuggestedPostDeclined":       "suggested posts are about channels",
+	"SuggestedPostPaid":           "suggested posts are about channels",
+	"SuggestedPostRefunded":       "suggested posts are about channels",
+	"SuccessfulPayment":           "payments are not about the group",
+	"RefundedPayment":             "payments are not about the group",
+	"PassportData":                "sent to a bot in private",
+	"ConnectedWebsite":            "sent to a bot in private",
+	"UsersShared":                 "sent to a bot in private",
+	"ChatShared":                  "sent to a bot in private",
+	"WriteAccessAllowed":          "about a member and a bot, not the group",
+	"WebAppData":                  "sent to a bot in private",
+	"ManagedBotCreated":           "about the bot's own private chat",
+	"ProximityAlertTriggered":     "a live location alert, not a change of the group",
+	"Giveaway":                    "a post, not a service message",
+}
+
 // Every field of gotgbot.Message is logged here, not a service message, or left out for a reason, so a
 // gotgbot upgrade cannot bring a service message that nobody looked at.
 func TestLogGroupCoversMessageFields(t *testing.T) {
