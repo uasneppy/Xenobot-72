@@ -360,6 +360,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `WrapCommand`'s `register` and `MultiCommand` go through it, and `TestNoRawNewCommand` (a `go/parser` walk of `xenobot/`
   and `main.go`, tests excluded) fails on any other construction of the library's command handler. Never call
   `handlers.NewCommand` or build a `handlers.Command` literal outside that file.
+- `/tr`, `/wiki`, `/ud`, `/github` share one budget and `/ping`, `/info`, `/id`, `/runs`, `/stat` another, per member and
+  per group a minute (`limitedCommand`, `command_cooldown.go`, keys `xenobot:cmd:*`, in process without Redis); beyond it
+  the command ends the update silently. Wrap a new command of either kind the same way (the docs generator reads it).
 - Anonymous admins bypass `WrapCommand`. Admin commands that must work for them also need
   `RegisterAnonymousAdminHandler` + `anonPipelineHandler`. After the proof tap, `verifyAnonymousAdmin` swaps the callback
   update for a message update carrying the cached command and points `EffectiveChat` at that command's chat, so the
@@ -3490,7 +3493,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   it would bypass that layer, duplicate its encoding and add a round trip to every load and every delete. Keys whose
   staleness matters are read fresh (`*Fresh`, never cached) or kept short; a new cached setting that must change at once
   on every replica needs that too, not only `skipLocal`.
-- Operational Redis keys (`xenobot:anonAdmin:*`, `xenobot:staff:*`, `xenobot:lockdown:*`, `xenobot:raid:*`, `xenobot:memberreq:*`, `xenobot:fed:*`, `xenobot:aispam:*`, `xenobot:mod:*`, `xenobot:report:*`, `xenobot:alarm:*`) sit outside the
+- Operational Redis keys (`xenobot:anonAdmin:*`, `xenobot:staff:*`, `xenobot:lockdown:*`, `xenobot:raid:*`, `xenobot:memberreq:*`, `xenobot:fed:*`, `xenobot:aispam:*`, `xenobot:mod:*`, `xenobot:report:*`, `xenobot:alarm:*`, `xenobot:cmd:*`) sit outside the
   `xenobot:cache:` prefix; `CLEAR_CACHE_ON_STARTUP` does not clear them. `xenobot:antiraid:*` is retired: nothing reads or
   writes it, and `sweepRetiredAntiRaidKeys` removes what the old raid mode left, once per process at startup.
 - `xenobot:settings:sweep:lock` (new family `xenobot:settings:*`, also outside the `xenobot:cache:` prefix, so
