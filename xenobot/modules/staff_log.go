@@ -142,7 +142,7 @@ func staffReverseKind(kind staffActionKind) staffActionKind {
 
 // staffActionNameToken stands in for the undone action's name while "undoes ..." is
 // translated.
-const staffActionNameToken = "<<staff-action-name>>"
+const staffActionNameToken = "<<staff-action-name>>" // #nosec G101 -- a placeholder spliced after translation, not a credential
 
 // staffUndoDid is what an undo did in a group: a restriction or a shorter ban put back is a mute or a
 // ban, not a lift, as recordStaffAction counts it.
