@@ -1288,12 +1288,15 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   limits and pacers. A short 429 is waited out once (30 s at most). Posts are counted in `raidPosts`, so `StopRaidPosts`
   drains them: no new drain, and no post delays or fails what it reports.
 - Never in a post: the Staff Group's title or ID in a linked group's channel; an anonymous admin's account
-  (`logActorOf`, `logShownActor`); the log channel's or the archive's ID; the contents of notes, filters, greetings,
+  (`logActorOf`, `logShownActor`; a private command's or a button's actor is `Unchecked` until `logView.checked`
+  looks them up, so a new post passes its actor through it; a press that must not wait uses `logPresserLater`; a
+  confirm card in the log channel uses `lockdownCardName` and `lockdownShownRow`); the log channel's or the archive's ID; the contents of notes, filters, greetings,
   rules, event messages, lore or member notes. Process log lines carry IDs and an
   error class only.
 - Settings changes: a page's snapshot function is in `settingsAudits` (before and after are compared) or the page is in
   `settingsAuditNever` with the reason (`TestSettingsAuditCoversEveryPage`). A command wraps its write with
-  `commandAudit`, or `commandSetting`/`commandEntry` where no page shows the value. A change of Access is announced
+  `commandAudit`, or `commandSetting`/`commandEntry` where no page shows the value. A `commandSetting`
+  reader answers "" for a failed read (then nothing is posted), and a typed reply reads again in `finishWait`. A change of Access is announced
   nowhere (D-11).
 - AI decisions, lockdown lifts, federation, lock and requirement posts (`log_rules_posts.go`) are made where the thing
   is known to have happened: a lift posts once inside `liftLockdownRow`, whichever door; a federation post never names
