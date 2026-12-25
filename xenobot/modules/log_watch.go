@@ -42,8 +42,18 @@ func logGroupChat(chat gotgbot.Chat) bool {
 // ask something first does not make the update wait. It counts in raidPosts like every post; past
 // logInFlightMax it counts the event for the summary instead.
 func logLater(chat gotgbot.Chat, category, kind string, run func(context.Context)) {
+	logLaterOnce(chat, category, kind, nil, run)
+}
+
+// logLaterOnce is logLater for an event two updates tell: when neither fits, first lets one of them be
+// counted. It is asked only then.
+func logLaterOnce(
+	chat gotgbot.Chat, category, kind string, first func(context.Context) bool, run func(context.Context),
+) {
 	if !raidPosts.startBelow(logInFlightMax) {
-		logCountSkipped(chat.Id, category, kind)
+		if first == nil || first(context.Background()) {
+			logCountSkipped(chat.Id, category, kind)
+		}
 		return
 	}
 	logGo(func(ctx context.Context) {
@@ -66,12 +76,17 @@ var logClaims struct {
 // date is the update's own, so a member who really leaves and comes back is not taken for a
 // redelivery. It does not touch claimRecentJoinProcessing, which decides the welcome and the captcha.
 func logClaim(ctx context.Context, what string, chatID, userID, date int64) bool {
+	return logClaimFor(ctx, what, chatID, userID, date, logClaimTTL)
+}
+
+// logClaimFor is logClaim kept for ttl.
+func logClaimFor(ctx context.Context, what string, chatID, userID, date int64, ttl time.Duration) bool {
 	key := "xenobot:log:" + what + ":{" + strconv.FormatInt(chatID, 10) + "}:" + strconv.FormatInt(userID, 10) +
 		":" + strconv.FormatInt(date, 10)
 	if client := modLogRedis(); client != nil {
 		ctx, cancel := context.WithTimeout(ctx, raidRedisTimeout)
 		defer cancel()
-		ok, err := client.SetNX(ctx, key, 1, logClaimTTL).Result()
+		ok, err := client.SetNX(ctx, key, 1, ttl).Result()
 		if err == nil {
 			return ok
 		}
@@ -96,6 +111,6 @@ func logClaim(ctx context.Context, what string, chatID, userID, date int64) bool
 			clear(logClaims.until)
 		}
 	}
-	logClaims.until[key] = now.Add(logClaimTTL)
+	logClaims.until[key] = now.Add(ttl)
 	return true
 }

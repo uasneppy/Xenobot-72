@@ -214,13 +214,13 @@ func TestLogFederationBans(t *testing.T) {
 		bot := newModuleTestBot(client)
 		fed := federations.GetFedContext(context.Background(), fedID)
 		actor := gotgbot.User{Id: fed.OwnerID}
-		runFedFanout(bot, fed, actor, "FBAN", target, applyActiveFban, logFedFanout(bot, fed.Name, target, "raid <b>", true))
+		runFedFanout(bot, fed, actor, "FBAN", target, applyActiveFban, logFedFanout(bot, fed, target, "raid <b>", true))
 		wantRulesPost(t, rulesLogPosts(client.callsFor("sendMessage"), channel, "FEDBAN"), 1,
 			"Federation:</b> Fed &lt;X&gt;", "Reason:</b> raid &lt;b&gt;")
 		if err := federations.Unfban(fedID, target); err != nil {
 			t.Fatal(err)
 		}
-		runFedFanout(bot, fed, actor, "UNFBAN", target, applyActiveUnfban, logFedFanout(bot, fed.Name, target, "", false))
+		runFedFanout(bot, fed, actor, "UNFBAN", target, applyActiveUnfban, logFedFanout(bot, fed, target, "", false))
 		posts := rulesLogPosts(client.callsFor("sendMessage"), channel, "FEDUNBAN")
 		wantRulesPost(t, posts, 1, "🌐 #FEDUNBAN", "Federation:</b>")
 		if strings.Contains(posts[0], "Reason:") || strings.Contains(posts[0], strconv.FormatInt(actor.Id, 10)) {

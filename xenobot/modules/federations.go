@@ -747,7 +747,7 @@ func (moduleStruct) applyFban(b *gotgbot.Bot, ctx *ext.Context, ban bool) error 
 				formatting.MentionHtml(from.Id, from.FirstName),
 				html.EscapeString(reason),
 			))
-			go runFedFanout(b, fed, *from, "FBAN", targetID, applyActiveFban, logFedFanout(b, fed.Name, targetID, reason, true))
+			go runFedFanout(b, fed, *from, "FBAN", targetID, applyActiveFban, logFedFanout(b, fed, targetID, reason, true))
 		}
 		return ext.EndGroups
 	}
@@ -770,7 +770,7 @@ func (moduleStruct) applyFban(b *gotgbot.Bot, ctx *ext.Context, ban bool) error 
 		targetID,
 		formatting.MentionHtml(from.Id, from.FirstName),
 	))
-	go runFedFanout(b, fed, *from, "UNFBAN", targetID, applyActiveUnfban, logFedFanout(b, fed.Name, targetID, "", false))
+	go runFedFanout(b, fed, *from, "UNFBAN", targetID, applyActiveUnfban, logFedFanout(b, fed, targetID, "", false))
 	return ext.EndGroups
 }
 
@@ -1421,7 +1421,7 @@ func (moduleStruct) enforceFedBan(b *gotgbot.Bot, ctx *ext.Context) error {
 			log.Debugf("[Federations] passive fban: %v", err)
 			return
 		}
-		logPassiveFedBan(tracing.UpdateContext(ctx), b, chat, userID, name, username, sourceFed, ban.Reason)
+		logPassiveFedBan(tracing.UpdateContext(ctx), b, chat, userID, name, username, sourceFed, ban)
 		if membership.Quiet {
 			return
 		}

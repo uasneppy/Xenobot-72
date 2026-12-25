@@ -4575,6 +4575,7 @@ log_w_right_send_other: "स्टिकर और GIF भेजना"
 log_w_right_link_previews: "लिंक पूर्वावलोकन"
 log_w_right_reactions: "प्रतिक्रिया देना"
 log_w_right_edit_tag: "अपना टैग संपादन"
+log_n_member: "सदस्यों में बदलाव: {n}"
 
 # ---
 # Log channel: the group

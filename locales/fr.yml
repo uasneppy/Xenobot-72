@@ -4809,6 +4809,7 @@ log_w_right_send_other: "Envoyer stickers et GIF"
 log_w_right_link_previews: "Intégrer des liens"
 log_w_right_reactions: "Réagir aux messages"
 log_w_right_edit_tag: "Modifier son étiquette"
+log_n_member: "changements de membres : {n}"
 
 # ---
 # Log channel: the group

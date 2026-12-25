@@ -3579,6 +3579,7 @@ log_w_right_send_other: "Send stickers and GIFs"
 log_w_right_link_previews: "Embed links"
 log_w_right_reactions: "Send reactions"
 log_w_right_edit_tag: "Edit own tag"
+log_n_member: "member changes: {n}"
 
 # ---
 # Log channel: the group

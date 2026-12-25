@@ -4675,6 +4675,7 @@ log_w_right_send_other: "Стикеры и GIF"
 log_w_right_link_previews: "Предпросмотр ссылок"
 log_w_right_reactions: "Отправка реакций"
 log_w_right_edit_tag: "Изменение своего тега"
+log_n_member: "изменений участников: {n}"
 
 # ---
 # Log channel: the group

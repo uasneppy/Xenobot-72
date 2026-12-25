@@ -4865,6 +4865,7 @@ log_w_right_send_other: "Kirim stiker dan GIF"
 log_w_right_link_previews: "Sematkan tautan"
 log_w_right_reactions: "Kirim reaksi"
 log_w_right_edit_tag: "Edit tag sendiri"
+log_n_member: "perubahan anggota: {n}"
 
 # ---
 # Log channel: the group

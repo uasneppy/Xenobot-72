@@ -50,11 +50,13 @@ const (
 	// logKindBan is a ban or unban by a federation or a lock.
 	logKindBan         = "ban"
 	logKindRequirement = "requirement"
+	// logKindMember is what another bot did to a member.
+	logKindMember = "member"
 )
 
 var logEventKinds = []string{
 	logKindJoin, logKindLeave, logKindRequest, logKindName, logKindEdit, logKindDelete, logKindChat, logKindCaptcha,
-	logKindBan, logKindRequirement,
+	logKindBan, logKindRequirement, logKindMember,
 }
 
 // logTarget is a log channel resolved for one category, so a post about a change that removes the link
@@ -112,13 +114,20 @@ func logGo(post func(ctx context.Context)) {
 
 // logAction posts what an admin did. Never capped.
 func logAction(b *gotgbot.Bot, chat *gotgbot.Chat, category string, build func(logView) logPost) {
+	logActionIf(b, chat, category, nil, build)
+}
+
+// logActionIf is logAction that asks first, in the background, whether this post is still to be made.
+func logActionIf(
+	b *gotgbot.Bot, chat *gotgbot.Chat, category string, first func(context.Context) bool, build func(logView) logPost,
+) {
 	if !logPostable(b, chat) {
 		return
 	}
 	c, at := *chat, logNow()
 	raidPosts.start()
 	logGo(func(ctx context.Context) {
-		if channelID, ok := logChannelOf(ctx, c.Id, category); ok {
+		if channelID, ok := logChannelOf(ctx, c.Id, category); ok && (first == nil || first(ctx)) {
 			logDeliver(ctx, b, &c, channelID, at, build)
 		}
 	})

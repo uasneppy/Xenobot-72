@@ -37,17 +37,16 @@ func logJoinPostKey(chatID, userID int64) string {
 	return "xenobot:log:joinpost:{" + strconv.FormatInt(chatID, 10) + "}:" + strconv.FormatInt(userID, 10)
 }
 
-// logForgetJoinPost drops the post of an earlier join, which a new join must never edit.
-func logForgetJoinPost(ctx context.Context, chatID, userID int64) {
+// logForgetJoinPost drops the post of an earlier join, which a new join must never edit, and for
+// /forgetme. It reports how many records went.
+func logForgetJoinPost(ctx context.Context, chatID, userID int64) (int64, error) {
 	client := modLogRedis()
 	if client == nil {
-		return
+		return 0, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, raidRedisTimeout)
 	defer cancel()
-	if err := client.Del(ctx, logJoinPostKey(chatID, userID)).Err(); err != nil {
-		log.Debugf("[LogChannel] the join post of chat %d was not forgotten: %s", chatID, escalationErrClass(err))
-	}
+	return client.Del(ctx, logJoinPostKey(chatID, userID)).Result()
 }
 
 func logStoreJoinPost(chatID, userID int64, sent *gotgbot.Message, text string) {
