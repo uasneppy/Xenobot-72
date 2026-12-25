@@ -18,7 +18,11 @@ pprof endpoints should **NEVER** be enabled in production. They expose detailed 
 ```bash
 # Enable pprof endpoints (development only!)
 ENABLE_PPROF=true
+# Required: without a token the endpoints are not served
+METRICS_AUTH_TOKEN=<output of: openssl rand -hex 32>
 ```
+
+Every request needs `Authorization: Bearer <token>`. `go tool pprof` cannot send that header, so download a profile with `curl` and open the file.
 
 When enabled, the following endpoints become available:
 
@@ -40,18 +44,17 @@ The block and mutex profiles are **disabled by default** in Go. With `ENABLE_PPR
 CPU profiling requires a separate request:
 
 ```bash
-# Collect 30 seconds of CPU profile
-curl -o cpu.pprof http://localhost:8080/debug/pprof/profile?seconds=30
+# Collect a CPU profile (the server has a 10s write timeout, so stay under it)
+curl -H "Authorization: Bearer $METRICS_AUTH_TOKEN" -o cpu.pprof "http://localhost:8080/debug/pprof/profile?seconds=8"
 ```
 
 ## Using pprof
 
 ### Interactive Analysis
 
-Start the pprof interactive console:
-
 ```bash
-go tool pprof http://localhost:8080/debug/pprof/heap
+curl -H "Authorization: Bearer $METRICS_AUTH_TOKEN" -o heap.pprof http://localhost:8080/debug/pprof/heap
+go tool pprof heap.pprof
 ```
 
 Common commands in pprof:
@@ -65,43 +68,18 @@ Common commands in pprof:
 
 ### Examples
 
-#### Option 1: Web UI Mode
+#### Web UI Mode
 
 ```bash
 # Open web UI at http://localhost:8081
-go tool pprof -http=:8081 http://localhost:8080/debug/pprof/heap
-```
-
-Use the web interface to explore the profile visually.
-
-#### Option 2: Interactive Console
-
-```bash
-# Drop into interactive console
-go tool pprof http://localhost:8080/debug/pprof/heap
-
-# Then run commands like:
-(pprof) top
-(pprof) web
-(pprof) list functionname
+go tool pprof -http=:8081 heap.pprof
 ```
 
 #### Goroutine Analysis
 
 ```bash
-# Get goroutine dump in console mode
-go tool pprof http://localhost:8080/debug/pprof/goroutine
-
-# Check for goroutine leaks
-(pprof) top
-```
-
-#### CPU Profiling
-
-```bash
-# Collect 30 seconds of CPU profile
-# Note: The server has a 10s WriteTimeout - use shorter duration or profile externally
-go tool pprof -seconds=30 http://localhost:8080/debug/pprof/profile
+curl -H "Authorization: Bearer $METRICS_AUTH_TOKEN" -o goroutine.pprof http://localhost:8080/debug/pprof/goroutine
+go tool pprof goroutine.pprof
 ```
 
 ## Flame Graphs
@@ -110,17 +88,9 @@ Flame graphs provide a visual representation of CPU or memory usage.
 
 ### Option 1: go tool pprof (Recommended)
 
-The simplest way to generate flame graphs:
-
 ```bash
-# Generate SVG flame graph from heap profile
-go tool pprof -svg -output=heap-flamegraph.svg http://localhost:8080/debug/pprof/heap
-
-# Generate SVG flame graph from CPU profile (30 seconds)
-go tool pprof -svg -output=cpu-flamegraph.svg http://localhost:8080/debug/pprof/profile?seconds=30
-
-# Or open in browser directly
-go tool pprof -http=:8081 http://localhost:8080/debug/pprof/heap
+go tool pprof -svg -output=heap-flamegraph.svg heap.pprof
+go tool pprof -svg -output=cpu-flamegraph.svg cpu.pprof
 ```
 
 ### Option 2: FlameGraph Perl Scripts
@@ -134,7 +104,7 @@ cd FlameGraph
 
 # Generate heap flame graph from pprof
 # First, get the profile as raw protobuf
-curl -s http://localhost:8080/debug/pprof/heap > heap.pb
+curl -s -H "Authorization: Bearer $METRICS_AUTH_TOKEN" http://localhost:8080/debug/pprof/heap > heap.pb
 
 # Convert to SVG using go tool pprof to export folded stacks
 go tool pprof -proto -output=heap.folded ./your-binary heap.pb

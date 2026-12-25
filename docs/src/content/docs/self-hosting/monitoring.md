@@ -87,7 +87,10 @@ The metrics endpoint exposes Prometheus-compatible metrics for monitoring.
 
 ```
 GET /metrics
+Authorization: Bearer <METRICS_AUTH_TOKEN>
 ```
+
+The endpoint is served only when `METRICS_AUTH_TOKEN` is set (at least 16 characters, `openssl rand -hex 32`); without it `/metrics` and `/db_metrics` answer 404.
 
 ### Bot Metrics
 
@@ -119,6 +122,8 @@ scrape_configs:
     scrape_interval: 15s
     scrape_timeout: 10s
     metrics_path: /metrics
+    authorization:
+      credentials_file: /etc/prometheus/xenobot_metrics_token  # holds METRICS_AUTH_TOKEN
 ```
 
 ### Docker Compose with Prometheus

@@ -623,8 +623,9 @@ unset, the bot uses `PORT` (as injected by Railway) before falling back to 8080.
 
 ### `METRICS_AUTH_TOKEN`
 
-Bearer token required by `/metrics` and `/db_metrics`. Leaving it empty exposes
-those endpoints without authentication and logs a warning.
+Bearer token required by `/metrics`, `/db_metrics` and `/debug/pprof/`. Leaving
+it empty turns those endpoints off (404) and logs a warning. A token shorter than
+16 characters, or one starting with `your-`, stops startup.
 
 | Property | Value |
 |----------|-------|
@@ -862,7 +863,7 @@ HTTP_MAX_IDLE_CONNS=# (default: 100)
 HTTP_MAX_IDLE_CONNS_PER_HOST=# (default: 50)
 HTTP_PORT=# unified HTTP server port (PORT fallback, then 8080)
 INACTIVITY_THRESHOLD_DAYS=# days before marking inactive (default: 30)
-METRICS_AUTH_TOKEN=# protects /metrics and /db_metrics
+METRICS_AUTH_TOKEN=# turns on /metrics, /db_metrics and pprof
 MIGRATIONS_PATH=# path to migration files (default: migrations)
 OTEL_EXPORTER_CONSOLE=# enable console trace exporter (default: false)
 OTEL_EXPORTER_OTLP_ENDPOINT=# OTLP gRPC endpoint (e.g., localhost:4317)

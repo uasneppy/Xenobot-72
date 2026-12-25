@@ -121,7 +121,7 @@ The first four variables go together: set all of them or none. With only some of
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `METRICS_AUTH_TOKEN` | — | When set, `/metrics` and `/db_metrics` require `Authorization: Bearer <token>` |
+| `METRICS_AUTH_TOKEN` | — | Turns on `/metrics`, `/db_metrics` and `/debug/pprof/`, which require `Authorization: Bearer <token>`. When unset they answer 404. At least 16 characters and not the example value, or the bot refuses to start (make one with `openssl rand -hex 32`) |
 | `ENABLE_PERFORMANCE_MONITORING` | `true` if `DEBUG=false`, else `false` | Performance monitoring and remediation |
 | `ENABLE_BACKGROUND_STATS` | `true` if `DEBUG=false`, else `false` | Background statistics collection |
 | `ENABLE_DB_MONITORING` | `false` | Check the database pool every minute |

@@ -45,9 +45,9 @@ Xenobot-72 uses a single HTTP server for all endpoints:
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/health` | GET | Health check with database and Redis status |
-| `/metrics` | GET | Prometheus metrics for monitoring |
+| `/metrics` | GET | Prometheus metrics (only with `METRICS_AUTH_TOKEN`, bearer auth) |
 | `/webhook` | POST | Telegram webhook endpoint (webhook mode only) |
-| `/debug/pprof/*` | GET | Go profiling endpoints (only when `ENABLE_PPROF=true`) |
+| `/debug/pprof/*` | GET | Go profiling endpoints (only with `ENABLE_PPROF=true` and `METRICS_AUTH_TOKEN`) |
 
 :::danger
 When `ENABLE_PPROF=true` is set, additional debug endpoints are available at `/debug/pprof/*`. These expose Go runtime profiling data and should **never** be enabled in production without access controls.
@@ -246,7 +246,7 @@ The bot logs confirm the switch:
 or
 
 ```
-[HTTPServer] Unified HTTP server started on port 8080 (health, metrics, webhook)
+[HTTPServer] Unified HTTP server started on port 8080
 ```
 
 ## Troubleshooting

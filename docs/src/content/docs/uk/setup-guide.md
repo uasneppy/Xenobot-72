@@ -78,7 +78,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o xenobot-72 .
 1. Спрямуйте публічне HTTPS-ім'я хоста на зворотний проксі з TLS. Проксі пересилає на `HTTP_PORT` бота лише `/captcha` і `/captcha/*`. Маршрути капчі ділять цей порт із `/metrics`, `/db_metrics`, `/health`, pprof і вебхуком, тому більше нічого пересилати не можна. Сам бот списку дозволених шляхів не застосовує.
 2. У BotFather надішліть `/newapp`, задайте Web App URL `https://<host>/captcha` і виберіть коротке ім'я. Пізніші зміни робляться через `/myapps`.
 3. У Cloudflare створіть віджет Turnstile в режимі Managed, указавши у списку імен хостів рівно ваш публічний хост. Скопіюйте ключ сайту й секретний ключ.
-4. Задайте `CAPTCHA_WEB_BASE_URL`, `TELEGRAM_MINI_APP_SHORT_NAME`, `TURNSTILE_SITE_KEY` і `TURNSTILE_SECRET_KEY`. Усі чотири або жодної: якщо задано лише деякі, бот відмовляється стартувати. Також задайте `CAPTCHA_WEB_TRUSTED_PROXIES` і `METRICS_AUTH_TOKEN`, бо бот попереджає під час запуску, коли будь-яка з них порожня. У Compose передавайте їх через файл перевизначення. Секретний ключ ніколи не комітьте.
+4. Задайте `CAPTCHA_WEB_BASE_URL`, `TELEGRAM_MINI_APP_SHORT_NAME`, `TURNSTILE_SITE_KEY` і `TURNSTILE_SECRET_KEY`. Усі чотири або жодної: якщо задано лише деякі, бот відмовляється стартувати. Також задайте `CAPTCHA_WEB_TRUSTED_PROXIES`, бо бот попереджає під час запуску, коли вона порожня. У Compose передавайте їх через файл перевизначення. Секретний ключ ніколи не комітьте.
 5. Перезапустіть і відкрийте `https://<host>/captcha/health`. Відповідь `200` означає, що бот завершив запуск і Redis відповідає.
 6. Виконайте `/captchamode turnstile` у групі. Команду буде відхилено, якщо вебкапча не працює, Redis не відповідає або я не адмін із правом обмежувати учасників. Без Redis вебкапча недоступна, а група з Turnstile отримує математичну капчу.
 
@@ -99,7 +99,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o xenobot-72 .
 | Ендпоінт | Опис |
 | --- | --- |
 | `GET /health` | JSON з `status`, `checks` для бази й Redis, `version` і `uptime`. HTTP 503, коли стан нездоровий |
-| `GET /metrics` | Метрики Prometheus. Bearer-авторизація, коли задано `METRICS_AUTH_TOKEN` |
+| `GET /metrics` | Метрики Prometheus з Bearer-авторизацією. Віддаються, лише коли задано `METRICS_AUTH_TOKEN` |
 | `GET /db_metrics` | Метрики пулу бази як JSON, та сама авторизація |
 | `POST /webhook` | Оновлення Telegram. Лише в режимі вебхука. Заголовок із секретним токеном перевіряється |
 | `/debug/pprof/` | Профілювання Go. Лише коли `ENABLE_PPROF=true` |
@@ -107,4 +107,4 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o xenobot-72 .
 
 `xenobot-72 --health` викликає `/health` на налаштованому порту й завершується з кодом `0` при HTTP 200 і `1` в іншому разі, що підходить для образу distroless без curl. `xenobot-72 --version` друкує версію й завершується.
 
-Усі ці маршрути ділять один порт. Якщо `METRICS_AUTH_TOKEN` порожній, `/metrics` і `/db_metrics` відкриті, а сервер пише попередження. Публічний проксі має пересилати лише `/captcha` і `/captcha/*`. Журнали — JSON, відомі секрети в них приховано. Докладніше — у [моніторингу](https://github.com/uasneppy/Xenobot-72/blob/main/docs/src/content/docs/self-hosting/monitoring.md) і [профілюванні](https://github.com/uasneppy/Xenobot-72/blob/main/docs/src/content/docs/self-hosting/profiling.md).
+Усі ці маршрути ділять один порт. Якщо `METRICS_AUTH_TOKEN` порожній, `/metrics`, `/db_metrics` і `/debug/pprof/` відповідають 404, а сервер пише попередження. Публічний проксі має пересилати лише `/captcha` і `/captcha/*`. Журнали — JSON, відомі секрети в них приховано. Докладніше — у [моніторингу](https://github.com/uasneppy/Xenobot-72/blob/main/docs/src/content/docs/self-hosting/monitoring.md) і [профілюванні](https://github.com/uasneppy/Xenobot-72/blob/main/docs/src/content/docs/self-hosting/profiling.md).

@@ -142,6 +142,8 @@ func (s *Server) RegisterHealth() {
 	log.Info("[HTTPServer] Registered /health endpoint")
 }
 
+// SetMetricsAuthToken sets the bearer token of /metrics, /db_metrics and /debug/pprof/. With
+// no token none of them is mounted, so call it before the Register functions.
 func (s *Server) SetMetricsAuthToken(token string) {
 	s.metricsAuthToken = token
 }
@@ -150,10 +152,6 @@ func (s *Server) SetMetricsAuthToken(token string) {
 // for metrics endpoints using constant-time comparison to prevent timing attacks.
 func (s *Server) requireMetricsAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.metricsAuthToken == "" {
-			next.ServeHTTP(w, r)
-			return
-		}
 		const prefix = "Bearer "
 		authHeader := r.Header.Get("Authorization")
 		if len(authHeader) <= len(prefix) || authHeader[:len(prefix)] != prefix {
@@ -171,7 +169,9 @@ func (s *Server) requireMetricsAuth(next http.Handler) http.Handler {
 
 func (s *Server) RegisterMetrics() {
 	if s.metricsAuthToken == "" {
-		log.Warn("[HTTPServer] METRICS_AUTH_TOKEN is not set — /metrics is unauthenticated")
+		log.Warn("[HTTPServer] METRICS_AUTH_TOKEN is not set: /metrics, /db_metrics and /debug/pprof/ are not served. " +
+			"To turn them on, set it to a random value of at least 16 characters (openssl rand -hex 32) and restart.")
+		return
 	}
 	s.mux.Handle("/metrics", s.requireMetricsAuth(promhttp.Handler()))
 	log.Info("[HTTPServer] Registered /metrics endpoint")
@@ -179,7 +179,7 @@ func (s *Server) RegisterMetrics() {
 
 func (s *Server) RegisterDBMetrics() {
 	if s.metricsAuthToken == "" {
-		log.Warn("[HTTPServer] METRICS_AUTH_TOKEN is not set — /db_metrics is unauthenticated")
+		return
 	}
 	s.mux.Handle("/db_metrics", s.requireMetricsAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		metrics, err := monitoring.GetCurrentMetrics()
@@ -196,11 +196,11 @@ func (s *Server) RegisterDBMetrics() {
 	log.Info("[HTTPServer] Registered /db_metrics endpoint")
 }
 
-// RegisterPPROF mounts the pprof handlers behind the metrics bearer token when one is set: the
-// profiles expose memory, goroutine stacks and the command line. Call SetMetricsAuthToken first.
+// RegisterPPROF mounts the pprof handlers behind the metrics bearer token, and nothing without
+// one: the profiles expose memory, goroutine stacks and the command line.
 func (s *Server) RegisterPPROF() {
 	if s.metricsAuthToken == "" {
-		log.Warn("[HTTPServer] METRICS_AUTH_TOKEN is not set — /debug/pprof/ is unauthenticated")
+		return
 	}
 	s.mux.Handle("/debug/pprof/", s.requireMetricsAuth(http.DefaultServeMux))
 
@@ -394,7 +394,10 @@ func (s *Server) validateWebhook(r *http.Request) bool {
 // endpointList is the list of endpoints Start logs: the built-in ones, then every pattern
 // mounted through Handle.
 func (s *Server) endpointList() []string {
-	endpoints := []string{"/health", "/metrics"}
+	endpoints := []string{"/health"}
+	if s.metricsAuthToken != "" {
+		endpoints = append(endpoints, "/metrics")
+	}
 	if s.pprofEnabled {
 		endpoints = append(endpoints, "/debug/pprof/*")
 	}

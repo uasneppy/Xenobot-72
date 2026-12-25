@@ -218,7 +218,7 @@ Notes, filters and greetings are where I get to be friendly. Today's ration is t
 
 ## Operations
 
-- Webhook or long-polling mode, `/health`, Prometheus `/metrics` and optional OpenTelemetry tracing.
+- Webhook or long-polling mode, `/health`, Prometheus `/metrics` (with `METRICS_AUTH_TOKEN`) and optional OpenTelemetry tracing.
 - Versioned SQL migrations with a checksum (`SHA-256`) per file, verified at startup.
 - A Redis read-through cache with an in-process LRU layer in front, and logs as JSON with configured secrets redacted.
 - Graceful shutdown inside a 60 second budget.

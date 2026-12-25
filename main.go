@@ -308,7 +308,7 @@ func main() {
 			log.Fatalf("[HTTPServer] Failed to start HTTP server: %v", err)
 		}
 
-		log.Infof("[HTTPServer] Unified HTTP server started on port %d (health, metrics, webhook)", config.AppConfig.HTTPPort)
+		log.Infof("[HTTPServer] Unified HTTP server started on port %d", config.AppConfig.HTTPPort)
 		// WorkingMode already set by postInit before Start serves traffic; writing it
 		// here would race concurrent webhook-handler/tracing readers.
 
@@ -326,7 +326,7 @@ func main() {
 			log.Fatalf("[HTTPServer] Failed to start HTTP server: %v", err)
 		}
 
-		log.Infof("[HTTPServer] Unified HTTP server started on port %d (health, metrics)", config.AppConfig.HTTPPort)
+		log.Infof("[HTTPServer] Unified HTTP server started on port %d", config.AppConfig.HTTPPort)
 
 		updater := ext.NewUpdater(dispatcher, nil)
 
@@ -528,7 +528,7 @@ func registerCaptchaWeb(b *gotgbot.Bot, httpServer *httpserver.Server, localeMan
 	for pattern, handler := range modules.CaptchaWebRoutes() {
 		httpServer.Handle(pattern, handler)
 	}
-	for _, warning := range modules.CaptchaWebStartupWarnings(cfg.MetricsAuthToken != "", cfg.CaptchaWebTrustedProxies) {
+	for _, warning := range modules.CaptchaWebStartupWarnings(cfg.CaptchaWebTrustedProxies) {
 		log.Warn(warning)
 	}
 }

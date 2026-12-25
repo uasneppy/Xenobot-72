@@ -120,7 +120,7 @@ description: "Усі змінні середовища в таблицях"
 
 | Змінна | Типово | Опис |
 | --- | --- | --- |
-| `METRICS_AUTH_TOKEN` | — | Якщо задано, `/metrics` і `/db_metrics` вимагають `Authorization: Bearer <token>` |
+| `METRICS_AUTH_TOKEN` | — | Вмикає `/metrics`, `/db_metrics` і `/debug/pprof/`, які вимагають `Authorization: Bearer <token>`. Без нього вони відповідають 404. Щонайменше 16 символів і не значення з прикладу, інакше бот не запуститься (згенеруйте: `openssl rand -hex 32`) |
 | `ENABLE_PERFORMANCE_MONITORING` | `true` if `DEBUG=false`, else `false` | Моніторинг продуктивності й усунення проблем |
 | `ENABLE_BACKGROUND_STATS` | `true` if `DEBUG=false`, else `false` | Фоновий збір статистики |
 | `ENABLE_DB_MONITORING` | `false` | Перевіряти пул бази щохвилини |
