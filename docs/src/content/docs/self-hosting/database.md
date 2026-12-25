@@ -28,16 +28,16 @@ DATABASE_URL=postgres://username:password@host:port/database?sslmode=disable
 DATABASE_URL=postgres://postgres:password@localhost:5432/xenobot_72?sslmode=disable
 
 # Example (Docker Compose)
-DATABASE_URL=postgresql://xenobot:xenobot@postgres:5432/xenobot
+DATABASE_URL=postgresql://xenobot:<POSTGRES_PASSWORD>@postgres:5432/xenobot
 
 # Example (production with SSL)
-DATABASE_URL=postgres://user:pass@db.example.com:5432/xenobot?sslmode=require
+DATABASE_URL=postgres://user:pass@db.example.com:5432/xenobot?sslmode=verify-full
 ```
 
 ### SSL Modes
 
 :::caution
-Never use `sslmode=disable` in production. Always use `require` or stronger to protect data in transit.
+For a database on another host use `sslmode=verify-full`, which encrypts and checks the server's certificate and name (`require` encrypts but does not check who answers). The bot logs a warning at startup when such an address has no `sslmode`, or `disable`, `allow` or `prefer`. For Redis on another host, set `REDIS_URL` to a `rediss://` address and leave `REDIS_ADDRESS` unset.
 :::
 
 | Mode | Description |

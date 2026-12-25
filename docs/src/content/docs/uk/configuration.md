@@ -14,7 +14,7 @@ description: "Усі змінні середовища в таблицях"
 | `BOT_TOKEN` | — | Токен бота від BotFather |
 | `OWNER_ID` | — | Ваш числовий Telegram ID. Власник може користуватися командами Dev |
 | `MESSAGE_DUMP` | — | ID чату або каналу (ID каналу має вигляд `-100…`). Отримує стартове повідомлення й дзеркало видалень AI-фільтра спаму |
-| `DATABASE_URL` | — | DSN PostgreSQL, наприклад `postgres://<user>:<password>@<host>:5432/<db>?sslmode=disable` |
+| `DATABASE_URL` | — | DSN PostgreSQL, наприклад `postgres://<user>:<password>@<host>:5432/<db>?sslmode=disable`. Для бази на іншому сервері використовуйте `sslmode=verify-full` |
 
 </details>
 
@@ -24,7 +24,7 @@ description: "Усі змінні середовища в таблицях"
 | Змінна | Типово | Опис |
 | --- | --- | --- |
 | `REDIS_ADDRESS` | `localhost:6379` | Redis `host:port`. Обов'язковий, якщо не задано `DISABLE_CACHE`. Якщо задано, має пріоритет над `REDIS_URL` |
-| `REDIS_URL` | — | Альтернативна адреса `redis://user:password@host:port`, використовується лише тоді, коли `REDIS_ADDRESS` порожній |
+| `REDIS_URL` | — | Альтернативна адреса `redis://user:password@host:port`, використовується лише тоді, коли `REDIS_ADDRESS` порожній. Для Redis на іншому сервері використовуйте `rediss://` (`REDIS_ADDRESS` ніколи не шифрується) |
 | `REDIS_PASSWORD` | порожньо | Пароль Redis. Перевизначає пароль із `REDIS_URL` |
 | `REDIS_DB` | `1` | Номер бази, від 0 до 15 |
 | `DISABLE_CACHE` | `false` | Пропустити кеш з наскрізним читанням. Бот працює без Redis, з обмеженим кешем і станом |

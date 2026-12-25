@@ -875,5 +875,9 @@ func init() {
 	}
 	log.SetReportCaller(cfg.Debug)
 
+	for _, warning := range transportWarnings(cfg) {
+		log.Warn(warning)
+	}
+
 	log.Info("[Config] Configuration loaded and validated successfully")
 }

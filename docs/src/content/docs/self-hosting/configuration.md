@@ -14,7 +14,7 @@ I read every variable below in [`xenobot/config/config.go`](https://github.com/u
 | `BOT_TOKEN` | — | Bot token from BotFather |
 | `OWNER_ID` | — | Your numeric Telegram user ID. The owner can use the Dev commands |
 | `MESSAGE_DUMP` | — | Chat or channel ID (a channel ID looks like `-100…`). Receives the startup message and the AI spam deletion mirror |
-| `DATABASE_URL` | — | PostgreSQL DSN, for example `postgres://<user>:<password>@<host>:5432/<db>?sslmode=disable` |
+| `DATABASE_URL` | — | PostgreSQL DSN, for example `postgres://<user>:<password>@<host>:5432/<db>?sslmode=disable`. For a database on another host use `sslmode=verify-full` |
 
 </details>
 
@@ -24,7 +24,7 @@ I read every variable below in [`xenobot/config/config.go`](https://github.com/u
 | Variable | Default | Description |
 | --- | --- | --- |
 | `REDIS_ADDRESS` | `localhost:6379` | Redis `host:port`. Required unless `DISABLE_CACHE` is set. When set, it takes precedence over `REDIS_URL` |
-| `REDIS_URL` | — | Alternative `redis://user:password@host:port` URL, used only when `REDIS_ADDRESS` is empty |
+| `REDIS_URL` | — | Alternative `redis://user:password@host:port` URL, used only when `REDIS_ADDRESS` is empty. For Redis on another host use `rediss://` (`REDIS_ADDRESS` is never encrypted) |
 | `REDIS_PASSWORD` | empty | Redis password. Overrides the one in `REDIS_URL` |
 | `REDIS_DB` | `1` | Database number, 0 to 15 |
 | `DISABLE_CACHE` | `false` | Skip the read-through cache. The bot keeps running without Redis, with degraded caching and state |

@@ -435,6 +435,9 @@ Enables debug logging and disables automatic performance monitoring.
 | **Required** | Yes |
 | **Validation** | required |
 
+For a database on another host use `sslmode=verify-full`. The bot logs a
+warning when a remote address can be reached without TLS.
+
 ## 📂 Database connection pool configuration
 
 ### `DB_CONN_MAX_IDLE_TIME_MIN`
@@ -650,7 +653,8 @@ the bot connects to `localhost:6379`.
 Standard Redis URL (`redis://user:password@host:port/db` or `rediss://...`).
 When `REDIS_ADDRESS` is unset, the full URL is used so usernames, TLS, and the
 path database are preserved. Explicit `REDIS_PASSWORD` and `REDIS_DB` values
-override their URL components.
+override their URL components. For Redis on another host use `rediss://`;
+`REDIS_ADDRESS` is never encrypted, and the bot warns about a remote one.
 
 | Property | Value |
 |----------|-------|

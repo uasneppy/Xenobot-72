@@ -270,6 +270,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   lorebook watcher memoizes the timed check per chat for 30 s (`lorebookTimedMemoTTL`) and writes only changed timing fields; the
   re-embed after a marker race reserves a second `emb:b` unit; `ContinueNote` defangs `<partial>` tags in the quoted partial; a
   delay is ignored when the timing state is unavailable (`lorebookTiming.Unavailable`).
+- `config` `init()` logs one Warn for a remote database, and one for a remote Redis, reachable without TLS
+  (`transportWarnings`, `xenobot/config/transport.go`); a warning holds no part of an address.
 - Deploy manifests set `AUTO_MIGRATE=true`; the code default is `false`. Never call `gorm.AutoMigrate` in production code.
 - The Turnstile web captcha is configured in `main` (`registerCaptchaWeb`) when `config.AppConfig.CaptchaWebConfigured()`
   holds: all four of `CAPTCHA_WEB_BASE_URL`, `TELEGRAM_MINI_APP_SHORT_NAME`, `TURNSTILE_SITE_KEY` and
