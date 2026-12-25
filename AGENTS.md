@@ -320,10 +320,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   group `-11` message handler does both, so a group with both off costs one cached `log_channel` read per message and no
   Redis write. Redis only, written in the handler (so a `/forgetme` or a leave that follows deletes it):
   `xenobot:log:name:{<chat>}:<user>` (60 days, an older message never changes it) and `xenobot:log:text:{<chat>}:<user>`
-  (newest 100 a member, 1,000 runes, 48 h from sending, older ones dropped at the next write; the key expires 48 h after
-  the last write, so one can stay stored for up to 96 h, unshown; commands the bot handles are not kept).
-  `logForgetMember` deletes both from `/forgetme` and `chatForgetMemberAt` (not on `/aiforget`, and turning a category off
-  only lets its keys expire); an old text is shown only if `chatIsForgotten` says the member was not forgotten. A change is
+  (newest 100 a member, 1,000 runes; commands the bot handles are not kept). `logTextTTL` (24 h) is both the age past
+  which a text is dropped at the member's next write (an edit of one that old is not stored) and the key's life after the
+  last write, so a text stays at least 24 and at most 48 h after it was sent.
+  `logForgetMember` deletes both from `/forgetme`, `chatForgetMemberAt` and `lockdownOnKicked` (not on `/aiforget`);
+  `/forgetme` also deletes the member's join post, a leave keeps it. Both scripts read the forget marker and store nothing
+  sent at or before it. Turning either category off, `/unsetlog` and a backup import or reset of the log channel call
+  `logchannels.TurnedOff`, and `logDropUnkept` unlinks the group's keys of what is no longer taken, in the background
+  (`SCAN`, 30 s). An old text is shown only if `chatIsForgotten` says the member was not forgotten. A change is
   decided by one Lua script, so replicas post it once. `logKeepsTexts` says whether a post may quote message text.
 - gotgbot stops a group at the first matching handler. Watchers return `ext.ContinueGroups`; commands return
   `ext.EndGroups`. A group-0 watcher returning `nil` silently kills every later group-0 handler.
@@ -1284,7 +1288,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   tag holds only letters, digits and `_` (`TestLogLocaleKeys`). People go through `log_people.go`.
 - `logAction` (an admin's act) is never capped. `logEvent` (by itself or by a member) posts 10 a group a minute
   (`xenobot:mod:log:{<chat>}:e:<minute>`, in process without Redis) and counts the rest by kind (`logEventKinds`) into one
-  summary; a 65th post in flight is counted the same way. `recordModeration`, staff and lockdown posts keep their own
+  summary; a 65th post in flight is counted the same way (a join or leave told by two updates once, `logLaterOnce`).
+  What another bot did to a member is an event too (`logKindMember`). `recordModeration`, staff and lockdown posts keep their own
   limits and pacers. A short 429 is waited out once (30 s at most). Posts are counted in `raidPosts`, so `StopRaidPosts`
   drains them: no new drain, and no post delays or fails what it reports.
 - Never in a post: the Staff Group's title or ID in a linked group's channel; an anonymous admin's account
@@ -1298,6 +1303,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - AI decisions, lockdown lifts, federation, lock and requirement posts (`log_rules_posts.go`) are made where the thing
   is known to have happened: a lift posts once inside `liftLockdownRow`, whichever door; a federation post never names
   the federation admin; a lock quotes a removed message only while `logKeepsTexts`.
+- A `chat_member` change is posted once however often it is delivered (`logMemberChange.send`, a claim on its content
+  and date); a promotion posts no restriction post. A group gets one post of a federation ban: the passive ban and the
+  `/fban` fan-out both take `logFedClaim` (1 h, on the ban's row and reason). A rename stores the new title at once.
+  A chat with no log channel is cached for 1 minute only.
 - Watchers are group `-11` (Handlers). A join post's channel, message and text stay under
   `xenobot:log:joinpost:{<chat>}:<user>` for 2 h, so the captcha's result can be written into it; a new join drops it.
 

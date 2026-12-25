@@ -49,10 +49,13 @@ func logNameKey(chatID, userID int64) string {
 
 // logNameScript stores ARGV[1] and returns the earlier record when the names differ from it, so of
 // several replicas only one gets it. A record newer than ARGV[1] is left alone: a late update must
-// not report a change backwards.
+// not report a change backwards. KEYS[2] is the member's forget marker: a name from before they asked
+// to be forgotten is not stored, and "" says so.
 var logNameScript = redis.NewScript(`
 local old = redis.call('GET', KEYS[1])
 local new = cjson.decode(ARGV[1])
+local gone = redis.call('GET', KEYS[2])
+if gone and tonumber(gone) >= new.d then return '' end
 local o = old and cjson.decode(old)
 if o and o.d > new.d then return false end
 redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
@@ -73,7 +76,7 @@ func logNameNote(client *redis.Client, chatID int64, user gotgbot.User, date int
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
 	defer cancel()
-	raw, err := logNameScript.Run(ctx, client, []string{key}, record, int(logNameTTL.Seconds())).Text()
+	raw, err := logNameScript.Run(ctx, client, []string{key, chatForgetKey(chatID, user.Id)}, record, int(logNameTTL.Seconds())).Text()
 	switch {
 	case errors.Is(err, redis.Nil):
 		logNameSeen.Add(key, seen)
@@ -81,6 +84,9 @@ func logNameNote(client *redis.Client, chatID int64, user gotgbot.User, date int
 	case err != nil:
 		log.WithFields(log.Fields{"chat_id": chatID, "user_id": user.Id}).
 			Debugf("[LogChannel] the name could not be remembered: %s", chatRedisErrClass(err))
+		return logName{}, false
+	}
+	if raw == "" {
 		return logName{}, false
 	}
 	logNameSeen.Add(key, seen)
@@ -147,7 +153,65 @@ func logForgetMember(ctx context.Context, chatID, userID int64) (int64, error) {
 	return client.Del(ctx, logNameKey(chatID, userID), logTextKey(chatID, userID)).Result()
 }
 
+const (
+	logSweepCount   = 500
+	logSweepTimeout = 30 * time.Second
+)
+
+// logDropUnkept deletes, in the background, the names and texts a group's log no longer takes.
+func logDropUnkept(chatID int64) {
+	group := ":{" + strconv.FormatInt(chatID, 10) + "}:"
+	// This replica's memory of the names goes at once, so it cannot hide the next one.
+	for _, key := range logNameSeen.Keys() {
+		if strings.HasPrefix(key, "xenobot:log:name"+group) {
+			logNameSeen.Remove(key)
+		}
+	}
+	client := chatRedisClient()
+	if client == nil {
+		return
+	}
+	raidPosts.start()
+	logGo(func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, logSweepTimeout)
+		defer cancel()
+		row, err := logchannels.LoadContext(ctx, chatID)
+		if err != nil {
+			log.Warnf("[LogChannel] what is stored of chat %d was not deleted: %s", chatID, escalationErrClass(err))
+			return
+		}
+		for kind, category := range map[string]string{"name": logchannels.CategoryNames, "text": logchannels.CategoryMessages} {
+			if logchannels.CategoryEnabled(row, category) {
+				continue
+			}
+			if err := logUnlinkMatching(ctx, client, "xenobot:log:"+kind+group+"*"); err != nil {
+				log.Warnf("[LogChannel] what is stored of chat %d was not deleted: %s", chatID, chatRedisErrClass(err))
+			}
+		}
+	})
+}
+
+func logUnlinkMatching(ctx context.Context, client *redis.Client, pattern string) error {
+	var cursor uint64
+	for {
+		keys, next, err := client.Scan(ctx, cursor, pattern, logSweepCount).Result()
+		if err != nil {
+			return err
+		}
+		if len(keys) > 0 {
+			if err := client.Unlink(ctx, keys...).Err(); err != nil {
+				return err
+			}
+		}
+		if next == 0 {
+			return nil
+		}
+		cursor = next
+	}
+}
+
 func init() {
+	logchannels.TurnedOff = logDropUnkept
 	logWatchers = append(logWatchers,
 		handlers.NewMessage(message.All, logOnMemberMessage).SetAllowEdited(true),
 		handlers.NewChatMember(nil, logOnNameJoin))

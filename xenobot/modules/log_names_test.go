@@ -45,6 +45,8 @@ func (m *memberLog) categories(names, messages bool) {
 			m.t.Fatal(err)
 		}
 	}
+	// Turning one off deletes in the background; a message stored before that ends would go with it.
+	raidPosts.wait()
 }
 
 func TestLogNames(t *testing.T) {

@@ -183,3 +183,33 @@ func TestLoadLogChannelContext(t *testing.T) {
 		}
 	})
 }
+
+// A chat with no channel is remembered for a minute only: an old "no channel" answer that wins the race
+// with /setlog on another replica must not hide the link for long.
+func TestLogChannelMissIsCachedShortly(t *testing.T) {
+	mr := useMiniredisCache(t)
+	unlinked, linked := -time.Now().UnixNano(), -time.Now().UnixNano()-10
+	t.Cleanup(func() {
+		db.DB.Where("chat_id = ?", linked).Delete(&models.LogChannel{})
+		db.DB.Where("chat_id = ?", linked).Delete(&models.Chat{})
+	})
+	if err := Set(linked, "x", linked-1); err != nil {
+		t.Fatal(err)
+	}
+	ttl := func(chatID int64) time.Duration {
+		if _, err := LoadContext(context.Background(), chatID); err != nil {
+			t.Fatal(err)
+		}
+		keys := logChannelKeys(mr, chatID)
+		if len(keys) != 1 {
+			t.Fatalf("cache keys = %v", keys)
+		}
+		return mr.TTL(keys[0])
+	}
+	if got := ttl(unlinked); got <= 0 || got > time.Minute {
+		t.Fatalf("a chat with no channel is cached for %v, want at most a minute", got)
+	}
+	if got := ttl(linked); got <= time.Minute {
+		t.Fatalf("a linked chat is cached for %v", got)
+	}
+}

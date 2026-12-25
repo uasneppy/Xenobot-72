@@ -19,6 +19,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/knowledgebase"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lorebook"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/memberactivity"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/milestones"
@@ -176,7 +177,7 @@ func importChatData(chatID int64, backup *BackupFormat, modules []string, report
 		}
 	}
 
-	return withBackupTx(func(tx *gorm.DB) ([]string, error) {
+	return tellLogChannel(chatID, modules, withBackupTx(func(tx *gorm.DB) ([]string, error) {
 		var keys []string
 		for _, module := range modules {
 			data := backup.Data[module]
@@ -187,7 +188,7 @@ func importChatData(chatID int64, backup *BackupFormat, modules []string, report
 			keys = append(keys, moduleKeys...)
 		}
 		return keys, nil
-	})
+	}))
 }
 
 func ClearChatData(chatID int64, modules []string) error {
@@ -195,7 +196,7 @@ func ClearChatData(chatID int64, modules []string) error {
 	if err != nil {
 		return err
 	}
-	return withBackupTx(func(tx *gorm.DB) ([]string, error) {
+	return tellLogChannel(chatID, modules, withBackupTx(func(tx *gorm.DB) ([]string, error) {
 		var keys []string
 		for _, module := range modules {
 			moduleKeys, err := clearModuleData(tx, chatID, module)
@@ -205,7 +206,15 @@ func ClearChatData(chatID int64, modules []string) error {
 			keys = append(keys, moduleKeys...)
 		}
 		return keys, nil
-	})
+	}))
+}
+
+// tellLogChannel lets the log drop what it no longer takes, after a write of its categories went through.
+func tellLogChannel(chatID int64, modules []string, err error) error {
+	if err == nil && slices.Contains(modules, BackupModuleLogChannels) {
+		logchannels.TurnedOff(chatID)
+	}
+	return err
 }
 
 func checkedModules(modules []string) ([]string, error) {
