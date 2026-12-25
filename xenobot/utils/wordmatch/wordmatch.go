@@ -191,69 +191,115 @@ func (e Entry) In(text string) bool {
 	if e.Word == "" {
 		return false
 	}
+	fits := e.Fitter()
 	for from := 0; ; {
 		i := strings.Index(text[from:], e.Word)
 		if i < 0 {
 			return false
 		}
 		start := from + i
-		if e.Fits(text, start, start+len(e.Word)) {
+		if fits(text, start, start+len(e.Word)) {
 			return true
 		}
 		from = start + 1
 	}
 }
 
-// Fits reports whether the entry's closed edges hold for the occurrence text[start:end]. An edge that is
-// an invisible character itself, such as a blocked blank character, needs no boundary.
-func (e Entry) Fits(text string, start, end int) bool {
-	first, _ := utf8.DecodeRuneInString(text[start:end])
-	last, _ := utf8.DecodeLastRuneInString(text[start:end])
-	if e.Mode&LeftClosed != 0 && !lookalike.Invisible(first) && joined(text[:start], text[start:]) {
-		return false
+// Fitter returns the check of the entry's closed edges for the occurrence text[start:end]. An edge that
+// is an invisible character itself, such as a blocked blank character, needs no boundary. It reads a
+// text once, however many occurrences in it are asked about, so ask one Fitter about them all.
+func (e Entry) Fitter() func(text string, start, end int) bool {
+	var index edges
+	return func(text string, start, end int) bool {
+		first, _ := utf8.DecodeRuneInString(text[start:end])
+		last, _ := utf8.DecodeLastRuneInString(text[start:end])
+		left := e.Mode&LeftClosed != 0 && !lookalike.Invisible(first)
+		right := e.Mode&RightClosed != 0 && !lookalike.Invisible(last)
+		if !left && !right {
+			return true
+		}
+		if index.text != text {
+			index = indexEdges(text)
+		}
+		return (!left || !index.joined(start)) && (!right || !index.joined(end))
 	}
-	return e.Mode&RightClosed == 0 || lookalike.Invisible(last) || !joined(text[:end], text[end:])
 }
 
-// joined reports whether a word goes on from left into right, two parts of one text that touch. Letters,
-// digits and _ make a word, a mark belongs to the letter before it, and an apostrophe is part of a word
-// between two letters.
-func joined(left, right string) bool {
-	last, before := lastRune(left)
-	next, after := firstRune(right)
+// edges holds, for every byte position of a text, where the nearest characters that count at an edge
+// are, so no occurrence walks over a run of marks or invisible characters again.
+type edges struct {
+	text string
+	// before[i] is where the last visible character ending at or before i starts, its marks aside, or -1.
+	before []int32
+	// after[i] is where the first visible character at or after i starts, or len(text).
+	after []int32
+}
+
+func indexEdges(text string) edges {
+	x := edges{text: text, before: make([]int32, len(text)+1), after: make([]int32, len(text)+1)}
+	x.before[0] = -1
+	for i := 0; i < len(text); {
+		r, size := utf8.DecodeRuneInString(text[i:])
+		at := x.before[i]
+		if !lookalike.Invisible(r) && !unicode.In(r, unicode.Mn, unicode.Mc) {
+			at = int32(i)
+		}
+		for j := i + 1; j <= i+size; j++ {
+			x.before[j] = at
+		}
+		i += size
+	}
+	x.after[len(text)] = int32(len(text))
+	for i := len(text); i > 0; {
+		r, size := utf8.DecodeLastRuneInString(text[:i])
+		at := x.after[i]
+		i -= size
+		if !lookalike.Invisible(r) {
+			at = int32(i)
+		}
+		for j := i; j < i+size; j++ {
+			x.after[j] = at
+		}
+	}
+	return x
+}
+
+// lastRune is the last visible character before the position at, its marks aside, and where it starts;
+// 0 and -1 for none.
+func (x edges) lastRune(at int) (rune, int) {
+	i := int(x.before[at])
+	if i < 0 {
+		return 0, -1
+	}
+	r, _ := utf8.DecodeRuneInString(x.text[i:])
+	return r, i
+}
+
+// firstRune is the first visible character at or after the position at, and the position that follows
+// it; 0 and the end for none.
+func (x edges) firstRune(at int) (rune, int) {
+	i := int(x.after[at])
+	if i == len(x.text) {
+		return 0, i
+	}
+	r, size := utf8.DecodeRuneInString(x.text[i:])
+	return r, i + size
+}
+
+// joined reports whether a word goes on over the position at. Letters, digits and _ make a word, a mark
+// belongs to the letter before it, and an apostrophe is part of a word between two letters.
+func (x edges) joined(at int) bool {
+	last, lastAt := x.lastRune(at)
+	next, afterNext := x.firstRune(at)
 	switch {
 	case apostrophe(last):
-		last, _ = lastRune(before)
+		last, _ = x.lastRune(lastAt)
 		return letter(last) && letter(next)
 	case apostrophe(next):
-		next, _ = firstRune(after)
+		next, _ = x.firstRune(afterNext)
 		return letter(last) && letter(next)
 	}
 	return wordRune(last) && (wordRune(next) || unicode.In(next, unicode.Mn, unicode.Mc))
-}
-
-// lastRune is the last visible character of s without its marks, and what stands before it.
-func lastRune(s string) (last rune, before string) {
-	for s != "" {
-		r, size := utf8.DecodeLastRuneInString(s)
-		s = s[:len(s)-size]
-		if !lookalike.Invisible(r) && !unicode.In(r, unicode.Mn, unicode.Mc) {
-			return r, s
-		}
-	}
-	return 0, ""
-}
-
-// firstRune is the first visible character of s and what follows it.
-func firstRune(s string) (first rune, after string) {
-	for s != "" {
-		r, size := utf8.DecodeRuneInString(s)
-		s = s[size:]
-		if !lookalike.Invisible(r) {
-			return r, s
-		}
-	}
-	return 0, ""
 }
 
 func apostrophe(r rune) bool {

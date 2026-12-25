@@ -1,9 +1,15 @@
 package wordmatch
 
 import (
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/lookalike"
 )
 
 // matches reads token as a typed entry and asks whether it occurs in text, as the word list does.
@@ -179,5 +185,116 @@ func TestValidMode(t *testing.T) {
 		if got := ValidMode(mode); got != want {
 			t.Errorf("ValidMode(%d) = %v, want %v", mode, got, want)
 		}
+	}
+}
+
+// referenceFits and the functions under it are the edge check as it was before the one-pass index,
+// kept to compare the two.
+func referenceFits(e Entry, text string, start, end int) bool {
+	first, _ := utf8.DecodeRuneInString(text[start:end])
+	last, _ := utf8.DecodeLastRuneInString(text[start:end])
+	if e.Mode&LeftClosed != 0 && !lookalike.Invisible(first) && referenceJoined(text[:start], text[start:]) {
+		return false
+	}
+	return e.Mode&RightClosed == 0 || lookalike.Invisible(last) || !referenceJoined(text[:end], text[end:])
+}
+
+func referenceJoined(left, right string) bool {
+	last, before := referenceLastRune(left)
+	next, after := referenceFirstRune(right)
+	switch {
+	case apostrophe(last):
+		last, _ = referenceLastRune(before)
+		return letter(last) && letter(next)
+	case apostrophe(next):
+		next, _ = referenceFirstRune(after)
+		return letter(last) && letter(next)
+	}
+	return wordRune(last) && (wordRune(next) || unicode.In(next, unicode.Mn, unicode.Mc))
+}
+
+func referenceLastRune(s string) (last rune, before string) {
+	for s != "" {
+		r, size := utf8.DecodeLastRuneInString(s)
+		s = s[:len(s)-size]
+		if !lookalike.Invisible(r) && !unicode.In(r, unicode.Mn, unicode.Mc) {
+			return r, s
+		}
+	}
+	return 0, ""
+}
+
+func referenceFirstRune(s string) (first rune, after string) {
+	for s != "" {
+		r, size := utf8.DecodeRuneInString(s)
+		s = s[size:]
+		if !lookalike.Invisible(r) {
+			return r, s
+		}
+	}
+	return 0, ""
+}
+
+func referenceIn(e Entry, text string) bool {
+	for from := 0; e.Word != ""; {
+		i := strings.Index(text[from:], e.Word)
+		if i < 0 {
+			return false
+		}
+		start := from + i
+		if referenceFits(e, text, start, start+len(e.Word)) {
+			return true
+		}
+		from = start + 1
+	}
+	return false
+}
+
+// TestEdgesMatchReference compares In with the old edge check over random texts made of everything the
+// check tells apart.
+func TestEdgesMatchReference(t *testing.T) {
+	alphabet := []rune{'a', 'b', 'я', '1', '_', ' ', '!', '$', '\'', '’', 'ʼ', '\u0301', '\u0903',
+		'\ufe0f', '\u200b', '\u00ad', '\u2800', '\u3164', '漢', '🎰'}
+	rng := rand.New(rand.NewPCG(1, 2))
+	draw := func(n int) string {
+		runes := make([]rune, n)
+		for i := range runes {
+			runes[i] = alphabet[rng.IntN(len(alphabet))]
+		}
+		return string(runes)
+	}
+	modes := []int{Anywhere, Listed, Listed | LeftClosed, Listed | RightClosed, Whole}
+	for range 200000 {
+		e := Entry{Word: draw(1 + rng.IntN(3)), Mode: modes[rng.IntN(len(modes))]}
+		text := draw(rng.IntN(16))
+		if got, want := e.In(text), referenceIn(e, text); got != want {
+			t.Fatalf("%+q mode %d in %+q = %v, want %v", e.Word, e.Mode, text, got, want)
+		}
+		// One Fitter is asked about several texts, as the disguised-word look asks it.
+		fits := e.Fitter()
+		for _, other := range []string{text, draw(4) + e.Word + draw(4), text} {
+			if i := strings.Index(other, e.Word); i >= 0 {
+				end := i + len(e.Word)
+				if got, want := fits(other, i, end), referenceFits(e, other, i, end); got != want {
+					t.Fatalf("%+q mode %d at %d of %+q = %v, want %v", e.Word, e.Mode, i, other, got, want)
+				}
+			}
+		}
+	}
+}
+
+// TestInIsFastOnLongMarkRuns: a hundred entries of marks over a message that is one long run of marks
+// used to take seconds, because every occurrence walked back over the whole text.
+func TestInIsFastOnLongMarkRuns(t *testing.T) {
+	text := "a" + strings.Repeat("\u0301", 4090)
+	start := time.Now()
+	for i := range 100 {
+		e := Entry{Word: strings.Repeat("\u0301", 2+i%99), Mode: Whole}
+		if e.In(text) {
+			t.Fatalf("a run of %d marks after a letter is no whole word", 2+i%99)
+		}
+	}
+	if took := time.Since(start); took > time.Second {
+		t.Fatalf("100 entries took %v", took)
 	}
 }

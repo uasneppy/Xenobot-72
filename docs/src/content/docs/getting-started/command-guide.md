@@ -174,7 +174,7 @@ The filter is opt-in per chat. These are the commands. The rest is under Feature
 <details>
 <summary><b>Blacklists</b>: <code>/addblacklist</code> <code>/blaction</code> …</summary>
 
-Words I remove on sight. You decide which. A word of one character is refused unless it is a symbol, because it would match almost every message.
+Words I remove on sight. You decide which. A word of one character is refused unless it is a symbol, because it would match almost every message, and so is a word of nothing but accent marks and invisible characters.
 
 A word matches as a whole word, in any letter case: `bot` matches "buy a bot", not "bottle". A star opens an end: `spam*` also matches "spammer", and `*spam*` matches anywhere. A phrase goes in quotes: `/addblacklist "free money"`. Words from before this rule still match anywhere and are listed as `*word*`; to change one, remove it and add it again.
 

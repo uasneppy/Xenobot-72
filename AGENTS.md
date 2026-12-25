@@ -7355,7 +7355,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   (research C-02, pinned, not fixed). `TestLegacyBlacklistRequests` pins every request and stored row of the four commands and is
   never re-recorded (one dated exception, below). `blacklist:<chat>` is not in `skipLocal`: another replica can serve the old list for up to `CACHE_LOCAL_TTL`,
   exactly as after the commands. The apply functions log the chat ID and the error only, never a word.
-  A word of exactly one code point outside Unicode category So, or a blank one, is refused by `/addblacklist` and by the page
+  A word of exactly one code point outside Unicode category So, a blank one, or one of only marks and invisible characters, is refused by `/addblacklist` and by the page
   alike (`keywordTooBroad` in `list_validation.go`, the separate reply `blacklists_blacklist_word_too_broad`, never stored), its
   stars and quotes left out: one common character with open edges would delete almost every message. This is the
   provisional owner confirmation A19-2 of `19-SPIKE.md`; declining it is a revert of its commit.
@@ -7401,7 +7401,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   other writes and are not on the apply functions. `filter_list` and `filters_optimized` are not in `skipLocal`: another replica can
   serve the old list for up to `CACHE_LOCAL_TTL`, exactly as after the commands. `TestLegacyFilterRequests` pins every request and
   stored row of the three commands and is never re-recorded. `/filter` refuses a keyword of exactly one code point outside
-  Unicode category So (and a blank one) with the reply `filters_keyword_too_broad` and stores nothing (`keywordTooBroad` in
+  Unicode category So (and a blank one, or only marks and invisible characters) with the reply `filters_keyword_too_broad` and stores nothing (`keywordTooBroad` in
   `checkFilterKeyword`, shared with the Filters page): the provisional owner confirmation A19-2 of `19-SPIKE.md`, in its own
   commit, so declining it is a revert of that commit. A failed existing-keyword or filter-count read inside `checkFilterKeyword` is
   `filterSaveFailed`: `/filter` answers `common_settings_save_failed` and stores nothing, where before it hid the error (read as
