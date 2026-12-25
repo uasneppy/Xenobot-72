@@ -49,7 +49,7 @@ type FederationBan struct {
 	Reason   string `gorm:"column:reason;not null;default:''" json:"reason"`
 	BannedBy int64  `gorm:"column:banned_by;not null" json:"banned_by"`
 	// Tracked: the chats this ban really banned in are recorded (FederationBanChat). False only
-	// for a ban stored before there were records.
+	// for a ban stored before there were records, also after it is banned or imported again.
 	Tracked   bool      `gorm:"column:tracked;not null" json:"-"`
 	CreatedAt time.Time `gorm:"column:created_at" json:"created_at,omitempty"`
 	UpdatedAt time.Time `gorm:"column:updated_at" json:"updated_at,omitempty"`

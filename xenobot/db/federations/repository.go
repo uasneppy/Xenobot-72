@@ -544,11 +544,13 @@ func Fban(fedID string, userID, bannedBy int64, reason string) (*models.Federati
 		UserID:   userID,
 		Reason:   reason,
 		BannedBy: bannedBy,
-		Tracked:  true,
+		// Only a new row is tracked: an older ban keeps its value, having no records of where
+		// it already banned.
+		Tracked: true,
 	}
 	err := db.DB.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "fed_id"}, {Name: "user_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"reason", "banned_by", "tracked", "updated_at"}),
+		DoUpdates: clause.AssignmentColumns([]string{"reason", "banned_by", "updated_at"}),
 	}).Create(&row).Error
 	if err != nil {
 		log.Errorf("[Federations] Fban: %v", err)
@@ -842,7 +844,7 @@ func ImportBans(fedID string, bans []models.FederationBan) (int, error) {
 		}
 		return tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "fed_id"}, {Name: "user_id"}},
-			DoUpdates: clause.AssignmentColumns([]string{"reason", "banned_by", "tracked", "updated_at"}),
+			DoUpdates: clause.AssignmentColumns([]string{"reason", "banned_by", "updated_at"}),
 		}).CreateInBatches(&rows, importBatchSize).Error
 	})
 	if err != nil {

@@ -4321,7 +4321,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - `/unfban` lifts only bans the federation placed: `federation_ban_chats` (fed that owns the ban, chat, user; not in
   backups) is written after a confirmed ban by the fan-out and the passive check. The fan-out reads the member first and
   neither bans nor records one already banned; an unreadable member counts as a failed group. A tracked ban
-  (`federation_bans.tracked`, every ban stored since) is lifted only in recorded chats still reached by that federation
+  (`federation_bans.tracked`, set only on a new row: banning or importing
+  an older one again keeps it untracked) is lifted only in recorded chats still reached by that federation
   (its own or a subscriber's), an untracked one also wherever the user was seen. While another federation of the chat's
   tree bans the user, the record moves to it. A failed unban keeps the record; a `chat_member` update that ends a ban
   drops the chat's records. Limits: a supergroup migration orphans records, and without `chat_member` updates a ban the

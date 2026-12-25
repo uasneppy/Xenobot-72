@@ -190,3 +190,34 @@ func TestSeenUnbanDropsTheRecord(t *testing.T) {
 	}}, nil))
 	require.Empty(t, recordedChats(t, fed.FedID, target))
 }
+
+// An old ban has no records of where it banned, so banning or importing it again must not
+// make it tracked: /unfban would then lift nothing.
+func TestBanningAnUntrackedBanAgainKeepsItUntracked(t *testing.T) {
+	for name, again := range map[string]func(fedID string, userID int64) error{
+		"fban": func(fedID string, userID int64) error {
+			_, _, err := federations.Fban(fedID, userID, userID+1, "another reason")
+			return err
+		},
+		"import": func(fedID string, userID int64) error {
+			_, err := federations.ImportBans(fedID, []models.FederationBan{{UserID: userID, BannedBy: userID + 1}})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := newChatMemberClient()
+			bot := client.bot()
+			fed, target := fedForRecords(t, "Old Again Fed "+name)
+			chatID := fedChatWithUsers(t, fed.FedID, target)
+			fban(t, fed.FedID, target)
+			require.NoError(t, db.DB.Model(&models.FederationBan{}).Where("fed_id = ? AND user_id = ?", fed.FedID, target).
+				Update("tracked", false).Error)
+			client.set(chatID, target, "kicked", "")
+
+			require.NoError(t, again(fed.FedID, target))
+			applyActiveFban(bot, fed.FedID, target, nil)
+			unfban(t, bot, fed.FedID, target)
+			require.Equal(t, []string{fmt.Sprint(chatID)}, unbannedChats(client.moduleBotClient, target))
+		})
+	}
+}
