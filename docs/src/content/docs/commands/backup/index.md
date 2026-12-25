@@ -84,7 +84,10 @@ For detailed command usage, refer to the commands table above.
 Both `/import` and `/reset` require explicit confirmation before executing:
 
 1. After parsing the backup file (or reset modules), the bot shows a message
-   listing which modules will be affected.
+   listing which modules will be affected. An import
+   card also names the federation the group would join, how many users would be
+   approved and whether anonymous admins would be allowed without the proof. A
+   federation that does not exist is not joined.
 2. An **inline keyboard** with Confirm/Cancel buttons is attached:
    - **Confirm** — Executes the operation immediately.
    - **Cancel** — Cleans up pending state and aborts.
