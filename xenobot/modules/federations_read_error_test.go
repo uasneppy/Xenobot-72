@@ -40,7 +40,7 @@ func TestUnreadableFedSubscriptionsKeepTheBan(t *testing.T) {
 	fedChatWithUsers(t, fed.FedID, target)
 
 	failTableReads(t, models.FederationSub{}.TableName())
-	applyActiveUnfban(bot, fed.FedID, target, nil)
+	applyActiveUnfban(bot, fed.FedID, target, false, nil)
 	require.Empty(t, unbansOf(client, target), "the subscriptions could not be read, so nothing is unbanned")
 }
 

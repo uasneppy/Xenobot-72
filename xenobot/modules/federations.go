@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -754,7 +755,8 @@ func (moduleStruct) applyFban(b *gotgbot.Bot, ctx *ext.Context, ban bool) error 
 		}
 		return ext.EndGroups
 	}
-	if err := federations.Unfban(fed.FedID, targetID); err != nil {
+	tracked, err := federations.Unfban(fed.FedID, targetID)
+	if err != nil {
 		key := "common_settings_save_failed"
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			key = "feds_unfban_not_banned"
@@ -774,7 +776,7 @@ func (moduleStruct) applyFban(b *gotgbot.Bot, ctx *ext.Context, ban bool) error 
 		formatting.MentionHtml(from.Id, from.FirstName),
 	))
 	queueFedFanout(fed.FedID, targetID, func() {
-		runFedFanout(b, fed, *from, "UNFBAN", targetID, applyActiveUnfban, logFedFanout(b, fed, targetID, "", false))
+		runFedFanout(b, fed, *from, "UNFBAN", targetID, activeUnfban(tracked), logFedFanout(b, fed, targetID, "", false))
 	})
 	return ext.EndGroups
 }
@@ -895,6 +897,7 @@ func fedEachChat(label string, userID int64, chatIDs []int64, call func(context.
 		for _, chatID := range chatIDs {
 			err := fedPaced(ctx, chatID, func(ctx context.Context) error { return call(ctx, chatID) })
 			switch {
+			case errors.Is(err, errFedLeaveChat):
 			case errors.Is(err, ratelimit.ErrChatRateLimited) && ratelimit.HasShortChatWait(ctx):
 				held = append(held, chatID)
 			case err != nil:
@@ -914,9 +917,14 @@ func fedEachChat(label string, userID int64, chatIDs []int64, call func(context.
 	return failed, len(chatIDs)
 }
 
+// errFedLeaveChat is a fan-out call that found it has nothing to do in the chat.
+var errFedLeaveChat = errors.New("federation fan-out: nothing to do in this chat")
+
 // applyActiveFban bans the user in every chat of the federation the bot has seen
 // them in, each call through fedPacer, and returns how many of those chats failed
-// and how many there were. A failure is logged at Warn by IDs.
+// and how many there were. The member is read first: a chat that already banned them keeps
+// its own ban, and only a ban placed here is recorded, so /unfban lifts no other. A failure
+// is logged at Warn by IDs.
 func applyActiveFban(b *gotgbot.Bot, fedID string, userID int64, took func(int64)) (failed, total int) {
 	defer error_handling.RecoverFromPanic("applyActiveFban", "Federations")
 	chatIDs, err := federations.ListFedChatIDs(fedID)
@@ -925,36 +933,117 @@ func applyActiveFban(b *gotgbot.Bot, fedID string, userID int64, took func(int64
 		return 0, 0
 	}
 	return fedEachChat("fban", userID, federations.ChatsContainingUser(userID, chatIDs), func(ctx context.Context, chatID int64) error {
-		_, err := b.BanChatMemberWithContext(ctx, chatID, userID, nil)
-		return err
+		member, err := b.GetChatMemberWithContext(ctx, chatID, userID, nil)
+		if err != nil {
+			return err
+		}
+		if member.GetStatus() == gotgbot.ChatMemberStatusBanned {
+			return errFedLeaveChat
+		}
+		if _, err := b.BanChatMemberWithContext(ctx, chatID, userID, nil); err != nil {
+			return err
+		}
+		recordFedBan(fedID, chatID, userID)
+		return nil
 	}, took)
 }
 
+func recordFedBan(fedID string, chatID, userID int64) {
+	if err := federations.RecordBanChat(fedID, chatID, userID); err != nil {
+		log.Warnf("[Federations] the ban of user %d in chat %d was not recorded, /unfban will not lift it: %v", userID, chatID, err)
+	}
+}
+
 // applyActiveUnfban mirrors applyActiveFban after an /unfban: it unbans the user, with
-// only_if_banned so a member is never removed, in every chat of the federation the bot
-// has seen them in. It does nothing while a federation this one subscribes to still
-// bans the user, because the passive check would ban them again at their next message.
-// Accepted: only_if_banned cannot tell a ban a chat admin placed separately apart, so
-// that one is lifted too.
-func applyActiveUnfban(b *gotgbot.Bot, fedID string, userID int64, took func(int64)) (failed, total int) {
+// only_if_banned so a member is never removed, in the chats where this federation's ban is
+// recorded. A ban stored before there were records (tracked false) is lifted, as before, in
+// every chat of the federation the bot has seen the user in. A record is dropped once the
+// unban is confirmed.
+func applyActiveUnfban(b *gotgbot.Bot, fedID string, userID int64, tracked bool, took func(int64)) (failed, total int) {
 	defer error_handling.RecoverFromPanic("applyActiveUnfban", "Federations")
-	ban, _, err := federations.FindBanInFedTree(fedID, userID)
+	chatIDs, err := federations.ListBanChats(fedID, userID)
 	if err != nil {
-		log.Warnf("[Federations] active unfban: the bans of a federation tree could not be read for user %d, nothing is unbanned: %v", userID, err)
+		log.Warnf("[Federations] active unfban: the records of user %d could not be read, nothing is unbanned: %v", userID, err)
 		return 0, 0
 	}
-	if ban != nil {
-		return 0, 0
+	if !tracked {
+		all, err := federations.ListFedChatIDs(fedID)
+		if err != nil {
+			log.Warnf("[Federations] active unfban: listing the chats of a federation failed for user %d: %v", userID, err)
+			return 0, 0
+		}
+		for _, chatID := range federations.ChatsContainingUser(userID, all) {
+			if !slices.Contains(chatIDs, chatID) {
+				chatIDs = append(chatIDs, chatID)
+			}
+		}
 	}
-	chatIDs, err := federations.ListFedChatIDs(fedID)
-	if err != nil {
-		log.Warnf("[Federations] active unfban: listing the chats of a federation failed for user %d: %v", userID, err)
-		return 0, 0
+	var lift []int64
+	for _, chatID := range chatIDs {
+		if fedUnbanApplies(fedID, chatID, userID) {
+			lift = append(lift, chatID)
+		}
 	}
-	return fedEachChat("unfban", userID, federations.ChatsContainingUser(userID, chatIDs), func(ctx context.Context, chatID int64) error {
-		_, err := b.UnbanChatMemberWithContext(ctx, chatID, userID, &gotgbot.UnbanChatMemberOpts{OnlyIfBanned: true})
-		return err
+	return fedEachChat("unfban", userID, lift, func(ctx context.Context, chatID int64) error {
+		if _, err := b.UnbanChatMemberWithContext(ctx, chatID, userID, &gotgbot.UnbanChatMemberOpts{OnlyIfBanned: true}); err != nil {
+			return err
+		}
+		if err := federations.DeleteBanChat(fedID, chatID, userID); err != nil {
+			log.Warnf("[Federations] the record of user %d in chat %d was not dropped: %v", userID, chatID, err)
+		}
+		return nil
 	}, took)
+}
+
+// activeUnfban is applyActiveUnfban for a removed ban, in the shape runFedFanout takes.
+func activeUnfban(tracked bool) func(*gotgbot.Bot, string, int64, func(int64)) (int, int) {
+	return func(b *gotgbot.Bot, fedID string, userID int64, took func(int64)) (int, int) {
+		return applyActiveUnfban(b, fedID, userID, tracked, took)
+	}
+}
+
+// fedUnbanApplies reports whether fedID's /unfban may lift the ban in the chat. A chat that
+// no longer takes this federation's bans is left alone and its record dropped. A chat where
+// another federation of its tree still bans the user keeps them out, and that federation takes
+// the record. Anything that cannot be read leaves the chat and the record as they are.
+func fedUnbanApplies(fedID string, chatID, userID int64) bool {
+	unreadable := func(err error) bool {
+		log.Warnf("[Federations] active unfban: the bans of chat %d could not be read for user %d, nothing is unbanned there: %v", chatID, userID, err)
+		return false
+	}
+	membership, err := federations.LoadChatFed(context.Background(), chatID)
+	if err != nil {
+		return unreadable(err)
+	}
+	reached := membership != nil && membership.FedID == fedID
+	if membership != nil && !reached {
+		subs, err := federations.LoadSubscribedFedIDs(membership.FedID)
+		if err != nil {
+			return unreadable(err)
+		}
+		reached = slices.Contains(subs, fedID)
+	}
+	if !reached {
+		if err := federations.DeleteBanChat(fedID, chatID, userID); err != nil {
+			log.Warnf("[Federations] the record of user %d in chat %d was not dropped: %v", userID, chatID, err)
+		}
+		return false
+	}
+	ban, source, err := federations.FindBanInFedTree(membership.FedID, userID)
+	if err != nil {
+		return unreadable(err)
+	}
+	if ban == nil {
+		return true
+	}
+	recorded, err := federations.ListBanChats(fedID, userID)
+	if err == nil && slices.Contains(recorded, chatID) {
+		err = federations.MoveBanChat(fedID, source, chatID, userID)
+	}
+	if err != nil {
+		log.Warnf("[Federations] the record of user %d in chat %d was not moved: %v", userID, chatID, err)
+	}
+	return false
 }
 
 // fedLogAllowed reports whether the federation may still post in its log chat. /setfedlog typed in a
@@ -1561,6 +1650,7 @@ func (moduleStruct) enforceFedBan(b *gotgbot.Bot, ctx *ext.Context) error {
 			log.Debugf("[Federations] passive fban: %v", err)
 			return
 		}
+		recordFedBan(sourceFed, chat.Id, userID)
 		logPassiveFedBan(tracing.UpdateContext(ctx), b, chat, userID, name, username, sourceFed, ban)
 		if membership.Quiet {
 			return
@@ -1592,6 +1682,23 @@ func (moduleStruct) enforceFedBan(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.ContinueGroups
 	}
 	check(sender.Id(), sender.Name(), sender.Username())
+	return ext.ContinueGroups
+}
+
+// fedUnbanSeen matches a member who stops being banned, by whoever.
+func fedUnbanSeen(u *gotgbot.ChatMemberUpdated) bool {
+	return u.OldChatMember.GetStatus() == gotgbot.ChatMemberStatusBanned &&
+		u.NewChatMember.GetStatus() != gotgbot.ChatMemberStatusBanned
+}
+
+// forgetFedBan drops the records of a member seen unbanned, so a ban the group places later is
+// its own and no /unfban lifts it.
+func (moduleStruct) forgetFedBan(_ *gotgbot.Bot, ctx *ext.Context) error {
+	chatID := ctx.ChatMember.Chat.Id
+	userID := ctx.ChatMember.NewChatMember.GetUser().Id
+	if err := federations.ForgetBanChats(chatID, userID); err != nil {
+		log.Warnf("[Federations] the records of user %d in chat %d were not dropped: %v", userID, chatID, err)
+	}
 	return ext.ContinueGroups
 }
 
@@ -1633,6 +1740,10 @@ func LoadFederations(dispatcher *ext.Dispatcher) {
 
 	dispatcher.AddHandlerToGroup(
 		handlers.NewMessage(message.All, federationsModule.enforceFedBan),
+		federationsModule.handlerGroup,
+	)
+	dispatcher.AddHandlerToGroup(
+		handlers.NewChatMember(fedUnbanSeen, federationsModule.forgetFedBan),
 		federationsModule.handlerGroup,
 	)
 }

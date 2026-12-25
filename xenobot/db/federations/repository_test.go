@@ -85,7 +85,7 @@ func TestFederationLifecycle(t *testing.T) {
 	if found == nil || source != fed.FedID {
 		t.Fatalf("FindBanInFedTree = %+v %s", found, source)
 	}
-	if err := Unfban(fed.FedID, other+5); err != nil {
+	if _, err := Unfban(fed.FedID, other+5); err != nil {
 		t.Fatalf("Unfban: %v", err)
 	}
 	if GetFedBan(fed.FedID, other+5) != nil {

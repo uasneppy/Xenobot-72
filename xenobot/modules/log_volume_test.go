@@ -163,7 +163,7 @@ func TestLogOneFedBanIsOnePost(t *testing.T) {
 			}
 			posts(1, "one ban")
 
-			if err := federations.Unfban(fedID, target); err != nil {
+			if _, err := federations.Unfban(fedID, target); err != nil {
 				t.Fatal(err)
 			}
 			if _, _, err := federations.Fban(fedID, target, fed.OwnerID, "raid <b>"); err != nil {
