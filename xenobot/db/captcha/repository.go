@@ -692,6 +692,16 @@ func ChallengeMuteUntil(createdAt time.Time) int64 {
 	return createdAt.Add(challengeMuteSpan).Unix()
 }
 
+// ChallengeMuteCreatedAt is when the attempt behind a scheduled unmute was created. ok is false for a
+// row that is not about a challenge mute: a failure mute ends within days of its unmute.
+func ChallengeMuteCreatedAt(row *models.CaptchaMutedUsers) (createdAt time.Time, ok bool) {
+	until := time.Unix(row.MuteUntil, 0)
+	if row.MuteUntil == 0 || until.Sub(row.UnmuteAt) < challengeMuteSpan/2 {
+		return time.Time{}, false
+	}
+	return until.Add(-challengeMuteSpan), true
+}
+
 // CreateMutedUser schedules the unmute of a captcha mute that has no end date marker. A row already
 // there is overwritten, its marker cleared.
 func CreateMutedUser(userID, chatID int64, unmuteAt time.Time) error {

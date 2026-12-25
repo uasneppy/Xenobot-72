@@ -153,9 +153,9 @@ func startGroupWalk(chatID int64, kind groupRunKind, walk func(ctx context.Conte
 	return true
 }
 
-// groupRunCall makes one Telegram call of a walk through the walks' pacer.
-func groupRunCall(ctx context.Context, call func(context.Context) error) error {
-	return groupRunPacer.Do(ctx, func(callCtx context.Context) error {
+// groupRunCall makes one Telegram call of chatID's walk through the walks' pacer. A limit holds back that group alone.
+func groupRunCall(ctx context.Context, chatID int64, call func(context.Context) error) error {
+	return groupRunPacer.DoChat(ctx, chatID, func(callCtx context.Context) error {
 		bounded, cancel := context.WithTimeout(callCtx, pmCopyCallTimeout)
 		defer cancel()
 		return call(bounded)

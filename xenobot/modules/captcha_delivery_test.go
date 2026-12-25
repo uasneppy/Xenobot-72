@@ -214,3 +214,20 @@ func (f *flipBotClient) RequestWithContext(ctx context.Context, token, method st
 	}
 	return res, err
 }
+
+// TestCaptchaQueueOfALaterWorkerStays: a worker that ends does not take the queue that a joiner started after it.
+func TestCaptchaQueueOfALaterWorkerStays(t *testing.T) {
+	chatID := uniqueModuleChatID()
+	ended, later := &captchaQueue{}, &captchaQueue{waiting: []*captchaDelivery{{}}}
+	captchaDeliveries.Lock()
+	captchaDeliveries.queues[chatID] = later
+	captchaDeliveries.Unlock()
+	closeCaptchaQueue(chatID, ended)
+	if !captchaDeliveryBusy(chatID) {
+		t.Fatal("the ended worker removed a later queue")
+	}
+	closeCaptchaQueue(chatID, later)
+	if captchaDeliveryBusy(chatID) {
+		t.Fatal("a worker's own queue stayed")
+	}
+}

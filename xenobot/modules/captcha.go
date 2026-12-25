@@ -646,10 +646,10 @@ func disableCaptchaForChat(bot *gotgbot.Bot, chatID int64) error {
 		return err
 	}
 
-	// usersToRestore maps a member to the marker of the captcha mute on them (MAL-02).
-	usersToRestore := make(map[int64]int64, len(attempts)+len(mutedUsers))
+	// usersToRestore maps a member to the schedule of the captcha mute on them (MAL-02).
+	usersToRestore := make(map[int64]*models.CaptchaMutedUsers, len(attempts)+len(mutedUsers))
 	for _, user := range mutedUsers {
-		usersToRestore[user.UserID] = user.MuteUntil
+		usersToRestore[user.UserID] = user
 	}
 	pending := make(map[int64]*db.CaptchaAttempts, len(attempts))
 	var cleanupErr error
@@ -668,10 +668,10 @@ func disableCaptchaForChat(bot *gotgbot.Bot, chatID int64) error {
 			}
 		}
 		// A pending attempt means the challenge mute, which replaced any earlier captcha mute.
-		usersToRestore[attempt.UserID] = 0
+		usersToRestore[attempt.UserID] = nil
 		pending[attempt.UserID] = attempt
 	}
-	for userID, marker := range usersToRestore {
+	for userID, row := range usersToRestore {
 		// The schedule is a snapshot, as for the unmute worker (C3): a restrict on a banned
 		// member would replace the ban, and one on a member someone else restricted since would
 		// replace that restriction, so the member is read live first.
@@ -683,7 +683,11 @@ func disableCaptchaForChat(bot *gotgbot.Bot, chatID int64) error {
 			continue
 		}
 		live := member.MergeChatMember()
-		owns := captchaScheduleOwnsMute(live, marker)
+		var owns bool
+		var marker int64
+		if row != nil {
+			owns, marker = captchaRowOwnsMute(live, row)
+		}
 		if attempt := pending[userID]; attempt != nil {
 			var owner captchaMuteOwnership
 			owner, marker = captchaMuteOwner(live, attempt)
@@ -721,6 +725,17 @@ func captchaScheduleOwnsMute(live gotgbot.MergedChatMember, marker int64) bool {
 	default:
 		return false
 	}
+}
+
+// captchaRowOwnsMute is captchaScheduleOwnsMute for a stored schedule, with the marker of the mute that is
+// live. The schedule of an attempt that may come from a build whose challenge mute had no end date
+// owns such a mute too, as captchaMuteOwner has it for the attempt itself.
+func captchaRowOwnsMute(live gotgbot.MergedChatMember, row *models.CaptchaMutedUsers) (owns bool, marker int64) {
+	if captchaScheduleOwnsMute(live, row.MuteUntil) {
+		return true, row.MuteUntil
+	}
+	createdAt, challenge := captcha.ChallengeMuteCreatedAt(row)
+	return challenge && createdAt.Before(captchaProcessStart) && captchaScheduleOwnsMute(live, 0), 0
 }
 
 func (moduleStruct) captchaModeCommand(bot *gotgbot.Bot, ctx *ext.Context) error {
@@ -1547,8 +1562,10 @@ func captchaJoinerRestrictedByOthers(bot *gotgbot.Bot, chatID, userID int64, liv
 	if err != nil {
 		return false, err
 	}
-	if row != nil && captchaScheduleOwnsMute(live, row.MuteUntil) {
-		return false, nil
+	if row != nil {
+		if owns, _ := captchaRowOwnsMute(live, row); owns {
+			return false, nil
+		}
 	}
 	chat, err := bot.GetChat(chatID, nil)
 	if err != nil {
@@ -2710,7 +2727,7 @@ func unmuteExpiredCaptchaUsers(bot *gotgbot.Bot) {
 			log.Warnf("[CaptchaUnmute] Could not read user %d in chat %d (will retry): %v", user.UserID, user.ChatID, liveErr)
 			continue
 		}
-		if !captchaScheduleOwnsMute(member.MergeChatMember(), user.MuteUntil) {
+		if owns, _ := captchaRowOwnsMute(member.MergeChatMember(), user); !owns {
 			log.Infof("[CaptchaUnmute] User %d in chat %d is %s and no longer under the captcha's mute, removing from muted list",
 				user.UserID, user.ChatID, member.GetStatus())
 			if _, deleteErr := captcha.DeleteMutedUserIfUnchanged(user.ID, user.UnmuteAt); deleteErr != nil {

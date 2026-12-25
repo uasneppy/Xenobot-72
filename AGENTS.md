@@ -3845,7 +3845,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - `captcha_muted_users.mute_until` (migration 20261205120000, `BIGINT NOT NULL DEFAULT 0`) is a captcha mute's
   end-date marker: the mute is sent with `until_date = mute_until`, and the unmute worker and `/captcha off` read the member
   live and lift the restriction only while `captchaScheduleOwnsMute` holds (restricted with that end date, or with no end date
-  for a row whose marker is 0, written by an older build). The challenge mute's marker is `captcha.ChallengeMuteUntil` (300 days
+  for a row whose marker is 0, written by an older build, or whose attempt began before this process: `captchaRowOwnsMute`). The challenge mute's marker is `captcha.ChallengeMuteUntil` (300 days
   after the attempt was created; no column). Every end of an attempt (pass, timeout, wrong answers, release, `/captcha off`)
   reads the member live through `captchaMuteOwner`: one who was banned, or muted by anyone else, while the captcha was
   pending is left alone and the attempt is only dropped (`dropCaptchaAttempt`, `liftCaptchaChallengeMute`). A kick or mute
@@ -7098,7 +7098,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Commands that make many Telegram calls for one group are group runs (`group_run.go`). `claimGroupRun` allows one of each kind at a
   time in a group (`SET NX` on `xenobot:grouprun:{<chat>}:<kind>`, and this replica's own claims with or without Redis). `/unbanall`
   and `/zombies` walk the stored member list (`startGroupWalk`, `walkGroupMembers`) outside the dispatcher slot, at most
-  `groupRunMaxInFlight` (4) a replica, `groupRunMaxMembers` (5000) a walk, 20 calls a second for the fleet (`groupRunPacer`), and rest
+  `groupRunMaxInFlight` (4) a replica, `groupRunMaxMembers` (5000) a walk, 20 calls a second for the fleet (`groupRunPacer`, with the group's chat ID), and rest
   `groupRunCooldown` (10 min). A walk ends at a 429 it cannot wait out in 5 s, and the next goes on behind the last member visited
   (`...:<kind>:last`). The result is an edit or a new message, never a reply. `/purge` and `/purgeto` stay in the handler: `purgeMsgs`
   deletes 100 IDs a call (`modDeleteMany`) and stops at a rate limit, an outage or after `purgeBudget` (30 s), with

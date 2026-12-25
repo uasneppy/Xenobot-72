@@ -165,6 +165,10 @@ func TestGroupRunsStopAtARateLimit(t *testing.T) {
 		if last := groupRunResume(t.Context(), chat.Id, groupRunUnbanAll); last != 5000 {
 			t.Fatalf("the next run goes on after %d, want after 5000, the last one done", last)
 		}
+		// The limit is that group's alone.
+		if err := groupRunCall(t.Context(), uniqueModuleChatID(), func(context.Context) error { return nil }); err != nil {
+			t.Fatalf("a call of another group = %v, want it made", err)
+		}
 	})
 	t.Run("purge", func(t *testing.T) {
 		client, bot, chat := groupRunSite(t, 0)

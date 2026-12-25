@@ -140,7 +140,7 @@ func (moduleStruct) zombies(b *gotgbot.Bot, ctx *ext.Context) error {
 // kickIfGone removes a member whose account is deleted, and says whether it did.
 func kickIfGone(ctx context.Context, b *gotgbot.Bot, chatID, userID int64) (kicked bool, err error) {
 	var member gotgbot.ChatMember
-	err = groupRunCall(ctx, func(callCtx context.Context) (err error) {
+	err = groupRunCall(ctx, chatID, func(callCtx context.Context) (err error) {
 		member, err = b.GetChatMemberWithContext(callCtx, chatID, userID, nil)
 		return err
 	})
@@ -154,7 +154,7 @@ func kickIfGone(ctx context.Context, b *gotgbot.Bot, chatID, userID int64) (kick
 	if merged.Status == "creator" || merged.Status == "administrator" || !settingsCreatorGone(merged.User) {
 		return false, nil
 	}
-	err = groupRunCall(ctx, func(callCtx context.Context) error {
+	err = groupRunCall(ctx, chatID, func(callCtx context.Context) error {
 		return kickMemberContext(callCtx, b, chatID, userID)
 	})
 	return err == nil, err

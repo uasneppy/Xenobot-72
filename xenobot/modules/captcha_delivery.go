@@ -49,17 +49,28 @@ type captchaDelivery struct {
 	post func(expires time.Time) (*gotgbot.Message, error)
 }
 
+// captchaQueue is what one worker has still to post.
+type captchaQueue struct{ waiting []*captchaDelivery }
+
 var captchaDeliveries = struct {
 	sync.Mutex
-	// waiting has an entry exactly while the group's worker runs.
-	waiting map[int64][]*captchaDelivery
-}{waiting: map[int64][]*captchaDelivery{}}
+	// queues has an entry exactly while the group's worker runs.
+	queues map[int64]*captchaQueue
+}{queues: map[int64]*captchaQueue{}}
+
+// closeCaptchaQueue ends queue. A queue that a later joiner started meanwhile stays.
+func closeCaptchaQueue(chatID int64, queue *captchaQueue) {
+	captchaDeliveries.Lock()
+	defer captchaDeliveries.Unlock()
+	if captchaDeliveries.queues[chatID] == queue {
+		delete(captchaDeliveries.queues, chatID)
+	}
+}
 
 func captchaDeliveryBusy(chatID int64) bool {
 	captchaDeliveries.Lock()
 	defer captchaDeliveries.Unlock()
-	_, busy := captchaDeliveries.waiting[chatID]
-	return busy
+	return captchaDeliveries.queues[chatID] != nil
 }
 
 // queueCaptchaDelivery hands d to its group's worker, which first waits for wait when it is new. The
@@ -69,44 +80,42 @@ func queueCaptchaDelivery(d *captchaDelivery, wait time.Duration) bool {
 	chatID := d.chat.Id
 	waiting := *d.attempt // the worker changes d.attempt while the timer holds this one
 	captchaDeliveries.Lock()
-	queue, busy := captchaDeliveries.waiting[chatID]
-	captchaDeliveries.waiting[chatID] = append(queue, d)
+	queue, busy := captchaDeliveries.queues[chatID]
+	if !busy {
+		queue = &captchaQueue{}
+		captchaDeliveries.queues[chatID] = queue
+	}
+	queue.waiting = append(queue.waiting, d)
 	captchaDeliveries.Unlock()
-	if !busy && !startCaptchaLifecycleTask(func(ctx context.Context) { runCaptchaDeliveries(ctx, chatID, wait) }) {
-		captchaDeliveries.Lock()
-		delete(captchaDeliveries.waiting, chatID)
-		captchaDeliveries.Unlock()
+	if !busy && !startCaptchaLifecycleTask(func(ctx context.Context) { runCaptchaDeliveries(ctx, chatID, queue, wait) }) {
+		closeCaptchaQueue(chatID, queue)
 		return false
 	}
 	scheduleCaptchaTimeout(d.bot, &waiting)
 	return true
 }
 
-func runCaptchaDeliveries(ctx context.Context, chatID int64, wait time.Duration) {
-	defer func() {
-		captchaDeliveries.Lock()
-		delete(captchaDeliveries.waiting, chatID)
-		captchaDeliveries.Unlock()
-	}()
+func runCaptchaDeliveries(ctx context.Context, chatID int64, queue *captchaQueue, wait time.Duration) {
+	defer closeCaptchaQueue(chatID, queue)
 	failures := 0
 	for sleepStaffRetry(ctx, wait) {
 		captchaDeliveries.Lock()
-		queue := captchaDeliveries.waiting[chatID]
-		if len(queue) == 0 {
-			delete(captchaDeliveries.waiting, chatID)
+		if len(queue.waiting) == 0 {
+			delete(captchaDeliveries.queues, chatID) // in the same hold of the lock, so nobody adds to it now
 			captchaDeliveries.Unlock()
 			return
 		}
+		next := queue.waiting[0]
 		captchaDeliveries.Unlock()
 
-		if err := queue[0].try(); err != nil {
+		if err := next.try(); err != nil {
 			wait = captchaRetryWait(err, failures)
 			failures++
 			continue
 		}
 		wait, failures = 0, 0
 		captchaDeliveries.Lock()
-		captchaDeliveries.waiting[chatID] = captchaDeliveries.waiting[chatID][1:]
+		queue.waiting = queue.waiting[1:]
 		captchaDeliveries.Unlock()
 	}
 }

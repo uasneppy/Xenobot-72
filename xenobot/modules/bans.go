@@ -1229,7 +1229,7 @@ func (m moduleStruct) unbanAllCallback(b *gotgbot.Bot, ctx *ext.Context) error {
 			<-shown
 			unbanned := 0
 			complete := walkGroupMembers(ctx, b, chatID, groupRunUnbanAll, func(userID int64) error {
-				err := groupRunCall(ctx, func(callCtx context.Context) error {
+				err := groupRunCall(ctx, chatID, func(callCtx context.Context) error {
 					_, err := b.UnbanChatMemberWithContext(callCtx, chatID, userID, &gotgbot.UnbanChatMemberOpts{OnlyIfBanned: true})
 					return err
 				})
