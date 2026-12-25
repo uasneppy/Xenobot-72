@@ -88,7 +88,7 @@ For detailed command usage, refer to the commands table above.
 ## Required Permissions
 
 **Required Permissions:**
-- Save/Clear notes: Change Group Info
+- Save/Clear notes and `/privatenotes on/off`: Change Group Info
 - View admin notes: Admin status
 - Clear all notes: Chat Owner
 - Get regular notes: Any user

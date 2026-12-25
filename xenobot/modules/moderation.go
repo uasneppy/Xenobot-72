@@ -39,6 +39,16 @@ type moderationCtx struct {
 	defaultsLoaded bool
 	// stranger is set when the target was never a member of the chat (noteTarget): no private copy is offered.
 	stranger bool
+	// targetChat is the getChat answer that confirmed an @username target, nil for any other target.
+	targetChat *gotgbot.ChatFullInfo
+}
+
+// targetInfo is the target's getChat answer, the confirming one when there was one.
+func (c *moderationCtx) targetInfo(userID int64) (*gotgbot.ChatFullInfo, error) {
+	if c.targetChat != nil && c.targetChat.Id == userID {
+		return c.targetChat, nil
+	}
+	return c.Bot.GetChat(userID, nil)
 }
 
 // noteTarget finds out, before a ban or an unban, whether its target was a member of the chat.
@@ -154,6 +164,7 @@ type target struct {
 	untilDate int64  // the Telegram until_date a time-based command computed; 0 for a permanent one
 	applied   bool   // set by execute once Telegram confirmed the punishment
 	deleted   bool   // set by execute once the message the command replied to was deleted
+	fromArgs  bool   // read from the command's arguments, so an @username there needs confirming
 }
 
 // eventUntil is the end of a timed punishment as the event message's {until} value: the Telegram
@@ -197,7 +208,7 @@ func extractFromArgs(c *moderationCtx) (target, error) {
 		}
 		return target{}, fmt.Errorf("no user")
 	}
-	return target{userID: uid, reason: reason}, nil
+	return target{userID: uid, reason: reason, fromArgs: true}, nil
 }
 
 // extractFromReply resolves the target from the replied-to message.
@@ -388,6 +399,15 @@ func (cmd *moderationCommand) run(b *gotgbot.Bot, ctx *ext.Context) error {
 	tgt, err := cmd.extract(mc)
 	if err != nil {
 		return ext.EndGroups
+	}
+
+	// A stored @username can be a previous holder's, so Telegram confirms it before anything acts.
+	if tgt.fromArgs {
+		chat, ok := extraction.ConfirmUsernameChat(mc.Bot, mc.Ctx, tgt.userID)
+		if !ok {
+			return ext.EndGroups
+		}
+		mc.targetChat = chat
 	}
 
 	// Validate the resolved target.

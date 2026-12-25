@@ -201,6 +201,9 @@ func (moduleStruct) setWarnMode(b *gotgbot.Bot, ctx *ext.Context) error {
 		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_user_admin_cmd_error", "chat_status_user_admin_button_error", chat_status.WithReplyFallback())
 		return ext.EndGroups
 	}
+	if !requireRestrictRight(b, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 
 	var replyText string
 
@@ -702,6 +705,9 @@ func (m moduleStruct) dispatchWarn(b *gotgbot.Bot, ctx *ext.Context, warnType st
 		return ext.EndGroups
 	}
 
+	if !extraction.ConfirmUsername(b, ctx, userId) {
+		return ext.EndGroups
+	}
 	if !chat_status.IsUserInChat(b, chat, userId) {
 		return ext.EndGroups
 	}
@@ -883,6 +889,9 @@ func (moduleStruct) rmWarnButton(b *gotgbot.Bot, ctx *ext.Context) error {
 		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_bot_not_admin", "", chat_status.WithReply())
 		return ext.EndGroups
 	}
+	if !requireRestrictRight(b, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 
 	userMatch := ""
 	if decoded, ok := decodeCallbackData(query.Data, "rmWarn"); ok {
@@ -991,6 +1000,9 @@ func (moduleStruct) setWarnLimit(b *gotgbot.Bot, ctx *ext.Context) error {
 		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_user_admin_cmd_error", "chat_status_user_admin_button_error", chat_status.WithReplyFallback())
 		return ext.EndGroups
 	}
+	if !requireRestrictRight(b, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 
 	var replyText string
 
@@ -1068,6 +1080,9 @@ func (moduleStruct) resetWarns(b *gotgbot.Bot, ctx *ext.Context) error {
 			log.Error(err)
 			return err
 		}
+		return ext.EndGroups
+	}
+	if !extraction.ConfirmUsername(b, ctx, userId) {
 		return ext.EndGroups
 	}
 
@@ -1268,6 +1283,9 @@ func (moduleStruct) removeWarn(b *gotgbot.Bot, ctx *ext.Context) error {
 		}
 		return ext.EndGroups
 	}
+	if !extraction.ConfirmUsername(b, ctx, userId) {
+		return ext.EndGroups
+	}
 
 	var replyText string
 	removed, removeErr := warns.RemoveWarnAt(tracing.UpdateContext(ctx), userId, chat.Id, punishNow())
@@ -1315,8 +1333,8 @@ func initWarnDescs() {
 	warnDesc.RequiredChecks = restrictChecks("warn")
 	swarnDesc.RequiredChecks = restrictChecks("swarn")
 	dwarnDesc.RequiredChecks = deleteRestrictChecks("dwarn")
-	resetWarnsDesc.RequiredChecks = adminBotUserChecks("resetwarns")
-	removeWarnDesc.RequiredChecks = adminBotUserChecks("rmwarn")
+	resetWarnsDesc.RequiredChecks = append(adminBotUserChecks("resetwarns"), helpers.CanUserRestrict())
+	removeWarnDesc.RequiredChecks = append(adminBotUserChecks("rmwarn"), helpers.CanUserRestrict())
 	warnsStatusDesc.RequiredChecks = []helpers.CheckFunc{helpers.CheckDisabled("warns")}
 }
 
@@ -1363,4 +1381,17 @@ func init() {
 	RegisterAnonymousAdminHandler("warn", anonPipelineHandler(warnDesc, warnsModule.warnUser))
 	RegisterAnonymousAdminHandler("swarn", anonPipelineHandler(swarnDesc, warnsModule.sWarnUser))
 	RegisterAnonymousAdminHandler("dwarn", anonPipelineHandler(dwarnDesc, warnsModule.dWarnUser))
+	for _, name := range []string{"resetwarns", "resetwarn"} {
+		RegisterAnonymousAdminHandler(name, anonPipelineHandler(resetWarnsDesc, warnsModule.resetWarns))
+	}
+	for _, name := range []string{"rmwarn", "unwarn"} {
+		RegisterAnonymousAdminHandler(name, anonPipelineHandler(removeWarnDesc, warnsModule.removeWarn))
+	}
+	for name, handler := range map[string]func(*gotgbot.Bot, *ext.Context) error{
+		"setwarnlimit": warnsModule.setWarnLimit,
+		"setwarnmode":  warnsModule.setWarnMode,
+	} {
+		desc := helpers.CommandDescriptor{Name: name, RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled(name)}}
+		RegisterAnonymousAdminHandler(name, anonPipelineHandler(desc, handler))
+	}
 }

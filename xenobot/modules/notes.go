@@ -513,6 +513,12 @@ func (moduleStruct) privNote(b *gotgbot.Bot, ctx *ext.Context) error {
 	if len(args) == 1 {
 		option := args[0]
 		switch option {
+		case "on", "yes", "true", "off", "no", "false":
+			if !requireChangeInfoRight(b, ctx, chat, user.Id) {
+				return ext.EndGroups
+			}
+		}
+		switch option {
 		case "on", "yes", "true":
 			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 			txt, _ = tr.GetString("notes_private_enabled")
@@ -745,6 +751,8 @@ func (m moduleStruct) noteOverWriteHandler(b *gotgbot.Bot, ctx *ext.Context) err
 	})
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	switch press {
+	case overwritePressNoRight:
+		return ext.EndGroups
 	case overwritePressNotAdmin:
 		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_user_admin_cmd_error", "chat_status_user_admin_button_error", chat_status.WithReplyFallback())
 		return ext.EndGroups
@@ -1228,6 +1236,8 @@ func LoadNotes(dispatcher *ext.Dispatcher) {
 func init() {
 	RegisterLegacyModule("Notes", 160, LoadNotes)
 	RegisterDeepLinkHandler("notes_", notesListDeepLinkHandler)
+	RegisterAnonymousAdminHandler("privnote", notesModule.privNote)
+	RegisterAnonymousAdminHandler("privatenotes", notesModule.privNote)
 	RegisterDeepLinkHandler("note_", noteDeepLinkHandler)
 	RegisterDeepLinkHandler("noteid_", noteIDDeepLinkHandler)
 	RegisterDeepLinkHandler("note", invalidNoteDeepLinkHandler)

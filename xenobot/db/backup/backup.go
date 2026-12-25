@@ -1414,10 +1414,68 @@ func clearWarns(tx *gorm.DB, chatID int64) ([]string, error) {
 	return keys, nil
 }
 
+// ImportGrants is what an import of the chosen modules would hand out beyond settings.
+type ImportGrants struct {
+	FedID         string // the federation the group would join, "" for none
+	ApprovedUsers int
+	AnonAdmin     bool // anonymous admins would act without the proof
+}
+
+// GrantsOf reads ImportGrants from a parsed backup. No modules means all the file lists, as for
+// the import itself. A module that does not decode grants nothing here; its import fails.
+func GrantsOf(bkp *BackupFormat, modules []string) ImportGrants {
+	var grants ImportGrants
+	if bkp == nil {
+		return grants
+	}
+	if len(modules) == 0 {
+		modules = bkp.Modules
+	}
+	for _, module := range modules {
+		payload, ok := bkp.Data[module]
+		if !ok {
+			continue
+		}
+		switch module {
+		case BackupModuleFederations:
+			var data FederationsBackup
+			if decodeModuleData(payload, module, &data) == nil && data.Membership != nil {
+				grants.FedID = data.Membership.FedID
+			}
+		case BackupModuleApprovals:
+			var data ApprovalsBackup
+			if decodeModuleData(payload, module, &data) == nil {
+				users := make(map[int64]bool, len(data.ApprovedUsers))
+				for i := range data.ApprovedUsers {
+					users[data.ApprovedUsers[i].UserID] = true
+				}
+				grants.ApprovedUsers = len(users)
+			}
+		case BackupModuleAdmin:
+			var data AdminBackup
+			if decodeModuleData(payload, module, &data) == nil && data.AdminSettings != nil {
+				grants.AnonAdmin = data.AdminSettings.AnonAdmin
+			}
+		}
+	}
+	return grants
+}
+
 func importFederations(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
 	var data FederationsBackup
 	if err := decodeModuleData(payload, BackupModuleFederations, &data); err != nil {
 		return nil, err
+	}
+	// A membership of a federation that does not exist is not stored, and the group keeps what
+	// it has.
+	if data.Membership != nil && data.Membership.FedID != "" {
+		var found int64
+		if err := tx.Model(&models.Federation{}).Where("fed_id = ?", data.Membership.FedID).Count(&found).Error; err != nil {
+			return nil, err
+		}
+		if found == 0 {
+			return nil, nil
+		}
 	}
 	if err := tx.Where("chat_id = ?", chatID).Delete(&models.FederationChat{}).Error; err != nil {
 		return nil, err

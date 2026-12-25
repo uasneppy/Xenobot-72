@@ -262,9 +262,13 @@ func TestSettingsRightBotHalves(t *testing.T) {
 		settingsRightOwnerBotAdmin:       {{botNotAdm, "", ""}, none, none},
 		settingsRightRestrictBotRestrict: {{connected, restrict, restrictGr}, {"", restrict, restrictGr}, none},
 		settingsRightStaffOwner:          {none, none, none},
+
+		settingsRightRestrictConnectedBot:      {{connected, "", ""}, none, none},
+		settingsRightRestrictBotAdmin:          {{botNotAdm, "", ""}, none, none},
+		settingsRightChangeInfoRequireBotAdmin: {{botNotAdm, "", ""}, none, none},
 	}
-	if len(want) != 10 {
-		t.Fatalf("the table covers %d rights, want all ten", len(want))
+	if len(want) != 13 {
+		t.Fatalf("the table covers %d rights, want all thirteen", len(want))
 	}
 	for right, rows := range want {
 		for i, state := range states {

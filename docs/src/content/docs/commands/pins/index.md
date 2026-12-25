@@ -81,7 +81,7 @@ For detailed command usage, refer to the commands table above.
 ## Required Permissions
 
 - `/pin`, `/permapin`, `/unpin`, `/unpinall` — Require admin with **Pin Messages** permission
-- `/antichannelpin`, `/cleanlinked` — Require admin permission (+ works via `/connect`)
+- `/antichannelpin`, `/cleanlinked` — changing requires **Change Group Info** (+ works via `/connect`)
 - `/pinned` — Any user can use, but **bot must be admin** to fetch pinned message
 
 ## Technical Notes

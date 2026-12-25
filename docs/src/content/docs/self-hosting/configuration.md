@@ -14,7 +14,7 @@ I read every variable below in [`xenobot/config/config.go`](https://github.com/u
 | `BOT_TOKEN` | — | Bot token from BotFather |
 | `OWNER_ID` | — | Your numeric Telegram user ID. The owner can use the Dev commands |
 | `MESSAGE_DUMP` | — | Chat or channel ID (a channel ID looks like `-100…`). Receives the startup message and the AI spam deletion mirror |
-| `DATABASE_URL` | — | PostgreSQL DSN, for example `postgres://<user>:<password>@<host>:5432/<db>?sslmode=disable` |
+| `DATABASE_URL` | — | PostgreSQL DSN, for example `postgres://<user>:<password>@<host>:5432/<db>?sslmode=disable`. For a database on another host use `sslmode=verify-full` |
 
 </details>
 
@@ -24,7 +24,7 @@ I read every variable below in [`xenobot/config/config.go`](https://github.com/u
 | Variable | Default | Description |
 | --- | --- | --- |
 | `REDIS_ADDRESS` | `localhost:6379` | Redis `host:port`. Required unless `DISABLE_CACHE` is set. When set, it takes precedence over `REDIS_URL` |
-| `REDIS_URL` | — | Alternative `redis://user:password@host:port` URL, used only when `REDIS_ADDRESS` is empty |
+| `REDIS_URL` | — | Alternative `redis://user:password@host:port` URL, used only when `REDIS_ADDRESS` is empty. For Redis on another host use `rediss://` (`REDIS_ADDRESS` is never encrypted) |
 | `REDIS_PASSWORD` | empty | Redis password. Overrides the one in `REDIS_URL` |
 | `REDIS_DB` | `1` | Database number, 0 to 15 |
 | `DISABLE_CACHE` | `false` | Skip the read-through cache. The bot keeps running without Redis, with degraded caching and state |
@@ -121,7 +121,7 @@ The first four variables go together: set all of them or none. With only some of
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `METRICS_AUTH_TOKEN` | — | When set, `/metrics` and `/db_metrics` require `Authorization: Bearer <token>` |
+| `METRICS_AUTH_TOKEN` | — | Turns on `/metrics`, `/db_metrics` and `/debug/pprof/`, which require `Authorization: Bearer <token>`. When unset they answer 404. At least 16 characters and not the example value, or the bot refuses to start (make one with `openssl rand -hex 32`) |
 | `ENABLE_PERFORMANCE_MONITORING` | `true` if `DEBUG=false`, else `false` | Performance monitoring and remediation |
 | `ENABLE_BACKGROUND_STATS` | `true` if `DEBUG=false`, else `false` | Background statistics collection |
 | `ENABLE_DB_MONITORING` | `false` | Check the database pool every minute |
@@ -157,5 +157,23 @@ The first four variables go together: set all of them or none. With only some of
 | `XENOBOT_TEST_DATABASE`, `XENOBOT_TEST_MIGRATION_CHAIN` | Tests: opt in to the PostgreSQL-backed tests and the migration chain test, both through `DATABASE_URL` |
 
 </details>
+
+## Data at rest
+
+The database holds personal data about people in your groups:
+
+- Telegram user IDs, names, usernames, language and which groups they are in.
+- Moderation data: warns and their reasons, moderation history, reports, captcha attempts and the messages held during them, federation bans, and text the spam filter keeps for review.
+- Text written by members, when a group turns the features on: AI memories and topic summaries, stored pieces of old messages for recall, reminders, birthdays and activity days.
+- Text written by admins: rules, notes, filters, greetings and documents for the AI.
+
+Redis also holds some of it for a while, message text included: for example the group's message log (up to 7 days idle) and conversation transcripts.
+
+The bot does not encrypt the database or Redis itself. Protect them on your side:
+
+- Put the database, Redis and their backups on an encrypted disk or volume.
+- Restrict who can log in to the server, and do not publish the database or Redis ports.
+- Encrypt any copy of a backup before it leaves the server (`make backup-db` writes plain compressed SQL), and delete old copies.
+- Use `sslmode=verify-full` and `rediss://` when the database or Redis is on another host.
 
 Never commit `.env`, and never paste real tokens, owner IDs, database URLs or webhook secrets into issues. I redact my own secrets from logs, but only the ones I know about.

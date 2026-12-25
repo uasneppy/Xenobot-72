@@ -159,7 +159,7 @@ func AddReaction(chatID int64, keyword, emoji string) error {
 		DoUpdates: clause.AssignmentColumns([]string{"emoji", "updated_at"}),
 	}).Create(r).Error
 	if err != nil {
-		log.Errorf("[Database] AddReaction: %v - chat:%d keyword:%s", err, chatID, keyword)
+		log.Errorf("[Database] AddReaction: %v - chat:%d", err, chatID)
 		return err
 	}
 	invalidateReactionCaches(chatID)
@@ -169,7 +169,7 @@ func AddReaction(chatID int64, keyword, emoji string) error {
 func RemoveReaction(chatID int64, keyword string) error {
 	result := db.DB.Where("chat_id = ? AND keyword = ?", chatID, keyword).Delete(&models.Reactions{})
 	if result.Error != nil {
-		log.Errorf("[Database] RemoveReaction: %v - chat:%d keyword:%s", result.Error, chatID, keyword)
+		log.Errorf("[Database] RemoveReaction: %v - chat:%d", result.Error, chatID)
 		return result.Error
 	}
 	invalidateReactionCaches(chatID)

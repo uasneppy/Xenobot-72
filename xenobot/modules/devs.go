@@ -2,6 +2,7 @@ package modules
 
 import (
 	"fmt"
+	"html"
 	"slices"
 	"strconv"
 	"strings"
@@ -48,7 +49,10 @@ func (moduleStruct) chatInfo(b *gotgbot.Bot, ctx *ext.Context) error {
 		chatId, _ := strconv.ParseInt(_chatId, 10, 64)
 		chat, err := b.GetChat(chatId, nil)
 		if err != nil {
-			_, _ = msg.Reply(b, err.Error(), nil)
+			log.WithFields(log.Fields{"chatId": chatId, "userId": user.Id}).Warnf("[Devs] getChat failed: %v", err)
+			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
+			text, _ := tr.GetString("devs_chat_info_failed")
+			_, _ = msg.Reply(b, text, formatting.Shtml())
 			return ext.EndGroups
 		}
 		_chat := chat.ToChat()
@@ -56,7 +60,7 @@ func (moduleStruct) chatInfo(b *gotgbot.Bot, ctx *ext.Context) error {
 		con, _ := gChat.GetMemberCount(b, nil)
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 		textTemplate, _ := tr.GetString("devs_chat_info")
-		replyText = fmt.Sprintf(textTemplate, chat.Title, chat.Id, con, chat.InviteLink)
+		replyText = fmt.Sprintf(textTemplate, html.EscapeString(chat.Title), chat.Id, con, html.EscapeString(chat.InviteLink))
 	}
 
 	_, err := msg.Reply(b, replyText, formatting.Shtml())

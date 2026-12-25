@@ -82,8 +82,8 @@ For detailed command usage, refer to the commands table above.
 | Command | Permissions |
 |---------|-------------|
 | `/rules` | Available to all users (disableable) |
-| `/setrules` | Admin only — requires `IsUserConnected` (bot admin + user admin) |
-| `/resetrules`, `/clearrules` | Admin only — requires `IsUserConnected` |
-| `/privaterules` | Admin only — requires `IsUserConnected`, user must be admin in connected chat |
-| `/rulesbtn`, `/rulesbutton` | Admin only — requires `IsUserConnected`, user must be admin in connected chat |
-| `/resetrulesbtn`, `/resetrulesbutton`, `/clearrulesbtn`, `/clearrulesbutton` | Admin only — requires `IsUserConnected` |
+| `/setrules` | Bot admin + user admin with the right to change group info |
+| `/resetrules`, `/clearrules` | User admin with the right to change group info |
+| `/privaterules` | Admin in the connected chat; changing it needs the right to change group info |
+| `/rulesbtn`, `/rulesbutton` | Admin in the connected chat; changing it needs the right to change group info |
+| `/resetrulesbtn`, `/resetrulesbutton`, `/clearrulesbtn`, `/clearrulesbutton` | Admin with the right to change group info |

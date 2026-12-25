@@ -78,6 +78,9 @@ func (m moduleStruct) allowConnect(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	if len(args) >= 2 {
+		if !requireChangeInfoRight(b, ctx, chat, user.Id) {
+			return ext.EndGroups
+		}
 		toogleOption := args[1]
 		switch toogleOption {
 		case "on", "true", "yes":
@@ -367,6 +370,7 @@ func LoadConnections(dispatcher *ext.Dispatcher) {
 func init() {
 	RegisterLegacyModule("Connections", 170, LoadConnections)
 	RegisterDeepLinkHandler("connect_", connectDeepLinkHandler)
+	RegisterAnonymousAdminHandler("allowconnect", ConnectionsModule.allowConnect)
 }
 
 func connectDeepLinkHandler(b *gotgbot.Bot, ctx *ext.Context, user *gotgbot.User, arg string) error {

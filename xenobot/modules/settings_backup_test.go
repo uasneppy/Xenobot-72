@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"math"
 	"net/http"
@@ -1302,7 +1303,15 @@ func TestSettingsBackupPage(t *testing.T) {
 					{"main_none", renderSettingsBackup(view, 0, "")},
 					{"import_wait", renderSettingsBackupImportPrompt(view, until, false)},
 					{"import_wait_replaced", renderSettingsBackupImportPrompt(view, until, true)},
-					{"import_confirm_21", renderSettingsBackupImportConfirm(view, allMods, "AbCdEfGhIj0123_-")},
+					{"import_confirm_21", renderSettingsBackupImportConfirm(view, allMods, "AbCdEfGhIj0123_-",
+						strings.Join([]string{
+							settingsText(tr, "backup_import_grant_fed", i18n.TranslationParams{
+								"name": html.EscapeString(strings.Repeat("&", 64)), "id": strings.Repeat("a", 36),
+								"owner": html.EscapeString(strings.Repeat("&", 32)) + " (<code>9223372036854775807</code>)",
+							}),
+							settingsText(tr, "backup_import_grant_approvals", i18n.TranslationParams{"count": 1000000}),
+							settingsText(tr, "backup_import_grant_anon"),
+						}, "\n"))},
 					{"reset_confirm_21", renderSettingsBackupResetConfirm(view, allMods, "AbCdEfGhIj0123_-")},
 					{"post_import_notice", renderSettingsBackup(view, settingsBackupAllMask, importNotice)},
 					{"post_reset_notice", renderSettingsBackup(view, settingsBackupAllMask, resetNotice)},

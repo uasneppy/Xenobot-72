@@ -164,6 +164,9 @@ func (moduleStruct) langBtnHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 			chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_user_admin_cmd_error", "chat_status_user_admin_button_error", chat_status.WithReplyFallback())
 			return ext.EndGroups
 		}
+		if !requireChangeInfoRight(b, ctx, chat, user.Id) {
+			return ext.EndGroups
+		}
 	}
 
 	var replyString string

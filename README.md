@@ -65,13 +65,13 @@ cd Xenobot-72
 cp sample.env .env
 ```
 
-**With Docker Compose.** This starts the bot, PostgreSQL and Redis in webhook mode, so you need a public HTTPS domain that proxies to port 8080. In `.env`, set `BOT_TOKEN`, `OWNER_ID`, `MESSAGE_DUMP`, `WEBHOOK_DOMAIN` and `WEBHOOK_SECRET`.
+**With Docker Compose.** This starts the bot, PostgreSQL and Redis in webhook mode, so you need a public HTTPS domain that proxies to port 8080. In `.env`, set `BOT_TOKEN`, `OWNER_ID`, `MESSAGE_DUMP`, `WEBHOOK_DOMAIN`, `WEBHOOK_SECRET`, `POSTGRES_PASSWORD` and `REDIS_PASSWORD` (make each password with `openssl rand -hex 32`).
 
 ```bash
 docker compose up -d
 ```
 
-Change the demo database and Redis passwords in [`docker-compose.yml`](docker-compose.yml) before real use.
+Upgrading an existing install: the database volume keeps its old password, so first set `POSTGRES_PASSWORD` to the value it was created with (earlier versions used `xenobot`), then change it with `ALTER USER`. The Redis password can be changed at once. The [setup guide](docs/src/content/docs/self-hosting/setup-guide.md) has the steps.
 
 **From source.** This uses long polling, so no domain is needed. You need Go 1.26, PostgreSQL and Redis. In `.env`, set `BOT_TOKEN`, `OWNER_ID`, `MESSAGE_DUMP`, `DATABASE_URL`, `REDIS_ADDRESS` and `AUTO_MIGRATE=true`.
 

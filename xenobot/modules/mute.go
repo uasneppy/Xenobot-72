@@ -63,7 +63,7 @@ func unmuteDefaultReply(tr *i18n.Translator, in eventDefaultInput) (string, *got
 // built by muteDefaultReply, or the group's stored mute message, through replyEvent after the mute.
 // When a default mute duration applied (t.untilDate > 0), it emits EventTimedMute with duration and until.
 func muteReplyWithButton(c *moderationCtx, t *target) error {
-	muteUser, err := c.Bot.GetChat(t.userID, nil)
+	muteUser, err := c.targetInfo(t.userID)
 	if err != nil {
 		log.Error(err)
 		return err
@@ -124,7 +124,7 @@ func extractUserOnly(c *moderationCtx) (target, error) {
 		}
 		return target{}, fmt.Errorf("no user")
 	}
-	return target{userID: uid}, nil
+	return target{userID: uid, fromArgs: true}, nil
 }
 
 // extractUserAndOptionalReason extracts the target user with the exact same error messages as
@@ -154,7 +154,7 @@ func extractUserAndOptionalReason(c *moderationCtx) (target, error) {
 		}
 		return target{}, fmt.Errorf("no user")
 	}
-	return target{userID: uid, reason: reason}, nil
+	return target{userID: uid, reason: reason, fromArgs: true}, nil
 }
 
 func moderationTmute(m *moduleStruct) *moderationCommand {
@@ -179,7 +179,7 @@ func moderationTmute(m *moduleStruct) *moderationCommand {
 			return err
 		},
 		reply: func(c *moderationCtx, t *target) error {
-			muteUser, err := c.Bot.GetChat(t.userID, nil)
+			muteUser, err := c.targetInfo(t.userID)
 			if err != nil {
 				log.Error(err)
 				return err
@@ -324,7 +324,7 @@ func moderationUnmute(m *moduleStruct) *moderationCommand {
 			return err
 		},
 		reply: func(c *moderationCtx, t *target) error {
-			muteUser, err := c.Bot.GetChat(t.userID, nil)
+			muteUser, err := c.targetInfo(t.userID)
 			if err != nil {
 				log.Error(err)
 				return err

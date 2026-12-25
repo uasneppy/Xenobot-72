@@ -135,7 +135,7 @@ func adminCacheAutoUpdate(b *gotgbot.Bot, ctx *ext.Context) error {
 	// permission decisions from outdated cache entries.
 	cache.InvalidateAdminCache(chat.Id)
 	cache.LoadAdminCache(b, chat.Id)
-	log.Info(fmt.Sprintf("Reloaded admin cache for %d (%s)", chat.Id, chat.Title))
+	log.Infof("Reloaded admin cache for %d", chat.Id)
 	announceRights()
 
 	return ext.ContinueGroups

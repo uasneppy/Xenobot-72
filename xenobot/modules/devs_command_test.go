@@ -1,7 +1,9 @@
 package modules
 
 import (
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -223,5 +225,36 @@ func TestDevChatListSendsDocument(t *testing.T) {
 	}
 	if calls := client.callsFor("deleteMessage"); len(calls) != 1 {
 		t.Fatalf("deleteMessage calls = %d, want status message deletion", len(calls))
+	}
+}
+
+func TestDevChatInfoEscapesTheChatAndHidesTheError(t *testing.T) {
+	withRealLocales(t)
+	withOwnerID(t, 777000)
+	client := newModuleBotClient()
+	client.responses["getChat"] = json.RawMessage(
+		`{"id":-100123,"type":"supergroup","title":"<b>A & B","invite_link":"https://t.me/+a<b"}`)
+	bot := newModuleTestBot(client)
+	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "private", FirstName: "Owner"}
+	owner := gotgbot.User{Id: 777000, FirstName: "Owner"}
+
+	ctx := newModuleMessageContext(bot, chat, owner, "/chatinfo -100123")
+	if err := devsModule.chatInfo(bot, ctx); err != ext.ContinueGroups {
+		t.Fatalf("chatInfo() error = %v, want ContinueGroups", err)
+	}
+	text, _ := client.callsFor("sendMessage")[0].Params["text"].(string)
+	if !strings.Contains(text, "&lt;b&gt;A &amp; B") || !strings.Contains(text, "https://t.me/+a&lt;b") {
+		t.Fatalf("the title and link are not escaped: %q", text)
+	}
+
+	client.errors["getChat"] = errors.New("internal detail of the failure")
+	ctx = newModuleMessageContext(bot, chat, owner, "/chatinfo -100123")
+	if err := devsModule.chatInfo(bot, ctx); err != ext.EndGroups {
+		t.Fatalf("chatInfo() error = %v, want EndGroups", err)
+	}
+	calls := client.callsFor("sendMessage")
+	text, _ = calls[len(calls)-1].Params["text"].(string)
+	if text == "" || strings.Contains(text, "internal detail") {
+		t.Fatalf("reply = %q, want a generic text", text)
 	}
 }

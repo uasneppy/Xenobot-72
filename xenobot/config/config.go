@@ -419,6 +419,10 @@ const minWebhookSecretLen = 16
 // ever shown ("your-random-secret-string" and the like), which are public.
 const webhookSecretPlaceholderPrefix = "your-"
 
+// minMetricsTokenLen is the shortest METRICS_AUTH_TOKEN the bot starts with; unset is allowed
+// and leaves the metrics endpoints unserved.
+const minMetricsTokenLen = 16
+
 func ValidateConfig(cfg *Config) error {
 	loc, err := LoadDefaultLocation(cfg.DefaultTimezone)
 	if err != nil {
@@ -457,6 +461,15 @@ func ValidateConfig(cfg *Config) error {
 		}
 		if len(cfg.WebhookSecret) < minWebhookSecretLen {
 			return fmt.Errorf("WEBHOOK_SECRET must be at least %d characters: set a random one (for example: openssl rand -hex 32)", minWebhookSecretLen)
+		}
+	}
+
+	if cfg.MetricsAuthToken != "" {
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(cfg.MetricsAuthToken)), webhookSecretPlaceholderPrefix) {
+			return fmt.Errorf("METRICS_AUTH_TOKEN is still the example value: set a random one (for example: openssl rand -hex 32) or leave it unset")
+		}
+		if len(cfg.MetricsAuthToken) < minMetricsTokenLen {
+			return fmt.Errorf("METRICS_AUTH_TOKEN must be at least %d characters: set a random one (for example: openssl rand -hex 32) or leave it unset", minMetricsTokenLen)
 		}
 	}
 
@@ -505,7 +518,7 @@ func LoadConfig() (*Config, error) {
 
 	cfg := &Config{
 		BotToken:    os.Getenv("BOT_TOKEN"),
-		BotVersion:  "4.2.0",
+		BotVersion:  "5.0.0",
 		ApiServer:   os.Getenv("API_SERVER"),
 		WorkingMode: "worker",
 		Debug:       typeConvertor{str: os.Getenv("DEBUG")}.Bool(),
@@ -861,6 +874,10 @@ func init() {
 		log.SetLevel(log.InfoLevel)
 	}
 	log.SetReportCaller(cfg.Debug)
+
+	for _, warning := range transportWarnings(cfg) {
+		log.Warn(warning)
+	}
 
 	log.Info("[Config] Configuration loaded and validated successfully")
 }

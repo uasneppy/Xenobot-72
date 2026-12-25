@@ -556,6 +556,9 @@ func (moduleStruct) displayGreeting(bot *gotgbot.Bot, ctx *ext.Context, config g
 		var err error
 		switch strings.ToLower(args[0]) {
 		case "on", "yes", "off", "no":
+			if !requireChangeInfoRight(bot, ctx, chat, user.Id) {
+				return ext.EndGroups
+			}
 			on := strings.ToLower(args[0]) == "on" || strings.ToLower(args[0]) == "yes"
 			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 			defer commandAudit(bot, ctx, chat, config.page).done()
@@ -1594,4 +1597,6 @@ func LoadGreetings(dispatcher *ext.Dispatcher) {
 
 func init() {
 	RegisterLegacyModule("Greetings", 210, LoadGreetings)
+	RegisterAnonymousAdminHandler("welcome", greetingsModule.welcome)
+	RegisterAnonymousAdminHandler("goodbye", greetingsModule.goodbye)
 }

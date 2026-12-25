@@ -129,6 +129,7 @@ func TestCommandNewcomerRule(t *testing.T) {
 // command, and nobody the rules spare is judged.
 func TestCommandsStillWork(t *testing.T) {
 	e := newCommandJudgeEnv(t)
+	mreqSwap(t, &lookupCommandUserCooldown, 0) // one member sends several commands at once
 	e.botSite.client.responses["getChatAdministrators"] = fmt.Appendf(nil,
 		`[{"status":"administrator","user":{"id":999,"is_bot":true,"first_name":"Xenobot-72"},"can_delete_messages":true},%s]`,
 		lockdownAdminJSON(e.admin.Id, true, false))

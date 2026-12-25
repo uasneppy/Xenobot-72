@@ -154,6 +154,26 @@ func TestValidateConfig(t *testing.T) {
 			setup:   func(c *Config) { c.DBMaxOpenConns = 1000 },
 			wantErr: false,
 		},
+		{
+			name:    "no METRICS_AUTH_TOKEN succeeds",
+			setup:   func(c *Config) { c.MetricsAuthToken = "" },
+			wantErr: false,
+		},
+		{
+			name:    "short METRICS_AUTH_TOKEN returns error",
+			setup:   func(c *Config) { c.MetricsAuthToken = "0123456789abcde" },
+			wantErr: true,
+		},
+		{
+			name:    "example METRICS_AUTH_TOKEN returns error",
+			setup:   func(c *Config) { c.MetricsAuthToken = "Your-random-secret-token" },
+			wantErr: true,
+		},
+		{
+			name:    "METRICS_AUTH_TOKEN of 16 characters succeeds",
+			setup:   func(c *Config) { c.MetricsAuthToken = "0123456789abcdef" },
+			wantErr: false,
+		},
 	}
 
 	for _, tc := range tests {

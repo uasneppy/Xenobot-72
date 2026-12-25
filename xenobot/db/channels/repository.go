@@ -64,7 +64,7 @@ func UpdateChannel(channelId int64, channelName, username string) error {
 		}
 	}
 	if err != nil {
-		log.Errorf("[Database] UpdateChannel: failed to store %d (%s): %v", channelId, username, err)
+		log.Errorf("[Database] UpdateChannel: failed to store %d: %v", channelId, err)
 		return err
 	}
 
@@ -90,7 +90,7 @@ func GetChannelIdByUserName(username string) int64 {
 
 	if err != nil {
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			log.Errorf("[Database] GetChannelIdByUserName: %v - %s", err, username)
+			log.Errorf("[Database] GetChannelIdByUserName: %v", err)
 		}
 		return 0
 	}

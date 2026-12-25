@@ -187,7 +187,7 @@ func TestSettingsAuthorityAISpam(t *testing.T) {
 
 	t.Run("an administrator without can_change_info: pictures as /aispam, the notice as the Messages page", func(t *testing.T) {
 		env := newSettingsASEnv(t)
-		listEditAdmin(env, env.chat, env.admin, false)
+		env.fake.setMember(env.chat.Id, env.admin.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusAdministrator, CanRestrictMembers: true})
 		press(env, env.admin, settingsASPicturesKey)
 		press(env, env.admin, settingsASNoticeKey)
 		wantAlert(t, env, "settings_no_change_info")
@@ -198,7 +198,7 @@ func TestSettingsAuthorityAISpam(t *testing.T) {
 
 	t.Run("the mode needs what /aispam needs", func(t *testing.T) {
 		env := newSettingsASEnv(t)
-		listEditAdmin(env, env.chat, env.admin, false)
+		env.fake.setMember(env.chat.Id, env.admin.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusAdministrator, CanRestrictMembers: true})
 		settingsASMode(env, env.admin, aispam.ModeOn)
 		if s, _ := settingsASStored(t, env.chat.Id); s.Mode() != aispam.ModeOn {
 			t.Errorf("mode = %v, want on", s.Mode())

@@ -52,9 +52,17 @@ jobs:
       - name: Run Gosec Security Scanner
         run: |
           # gosec on the runner (not the docker action) so it reuses the cached
-          # type information instead of re-analysing from a cold container cache
-          go install github.com/securego/gosec/v2/cmd/gosec@v2.29.0
-          "$(go env GOPATH)/bin/gosec" -no-fail -fmt sarif -out gosec.sarif ./...
+          # type information instead of re-analysing from a cold container cache.
+          # It needs a release that reads the export data of the Go it is built with:
+          # an older one skips every package it cannot load and still exits 0.
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.31.0
+          "$(go env GOPATH)/bin/gosec" -no-fail -fmt sarif -out gosec.sarif -stdout -verbose json ./... > gosec.json
+          # Findings do not fail the job; a package that was not analysed does.
+          if ! jq -e '(."Golang errors" | length) == 0 and .Stats.files > 0' gosec.json > /dev/null; then
+            jq '{errors: ."Golang errors", stats: .Stats}' gosec.json
+            echo "::error::gosec did not analyse the whole repository"
+            exit 1
+          fi
 
       - name: Upload Gosec SARIF
         continue-on-error: true # Gosec may produce SARIF with null artifactChanges which fails validation
@@ -64,7 +72,6 @@ jobs:
           category: gosec
 
       - name: Run govulncheck
-        continue-on-error: true
         uses: golang/govulncheck-action@v1
 
   # Code quality - run on stable only (lint results don't vary by Go version)

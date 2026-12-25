@@ -151,7 +151,7 @@ var captionedKinds = map[int]string{db.PHOTO: "photo", db.VIDEO: "video", db.ANI
 func sendCaptioned(ctx context.Context, b *gotgbot.Bot, content Content, opts Options, parseMode string, replyParams *gotgbot.ReplyParameters) (*gotgbot.Message, error) {
 	kind := captionedKinds[content.MsgType]
 	if content.FileID == "" {
-		log.Warnf("[Media] Empty FileID for %s '%s' in chat %d, falling back to text", strings.ToUpper(kind), content.Name, opts.ChatID)
+		log.Warnf("[Media] Empty FileID for %s in chat %d, falling back to text", strings.ToUpper(kind), opts.ChatID)
 		return sendText(ctx, b, content, opts, parseMode, replyParams)
 	}
 	var (
@@ -179,7 +179,7 @@ var fileKinds = map[int][2]string{db.DOCUMENT: {"DOCUMENT", "document"}, db.AUDI
 func sendFile(ctx context.Context, b *gotgbot.Bot, content Content, opts Options, parseMode string, replyParams *gotgbot.ReplyParameters) (*gotgbot.Message, error) {
 	kind := fileKinds[content.MsgType]
 	if content.FileID == "" {
-		log.Warnf("[Media] Empty FileID for %s '%s' in chat %d, falling back to text", kind[0], content.Name, opts.ChatID)
+		log.Warnf("[Media] Empty FileID for %s in chat %d, falling back to text", kind[0], opts.ChatID)
 		return sendText(ctx, b, content, opts, parseMode, replyParams)
 	}
 	var (
@@ -208,7 +208,7 @@ var uncaptionedKinds = map[int][2]string{db.STICKER: {"STICKER", "sticker"}, db.
 func sendUncaptioned(ctx context.Context, b *gotgbot.Bot, content Content, opts Options, replyParams *gotgbot.ReplyParameters) (*gotgbot.Message, error) {
 	kind := uncaptionedKinds[content.MsgType]
 	if content.FileID == "" {
-		log.Warnf("[Media] Empty FileID for %s '%s' in chat %d, falling back to text", kind[0], content.Name, opts.ChatID)
+		log.Warnf("[Media] Empty FileID for %s in chat %d, falling back to text", kind[0], opts.ChatID)
 		return sendText(ctx, b, content, opts, formatting.HTML, replyParams)
 	}
 	var (

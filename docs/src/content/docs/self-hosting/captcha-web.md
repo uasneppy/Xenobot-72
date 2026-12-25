@@ -87,7 +87,7 @@ With this proxy on the same host the matching setting is `CAPTCHA_WEB_TRUSTED_PR
 
 ### Why only these paths
 
-If you forward the whole port, `/metrics` and `/db_metrics` (open unless `METRICS_AUTH_TOKEN` is set), `/health` (version and uptime), the pprof endpoints and the webhook path become reachable from the internet. The bot enforces no path list itself. When the web captcha is on, the bot logs a warning at startup if `METRICS_AUTH_TOKEN` is empty, and another when `CAPTCHA_WEB_TRUSTED_PROXIES` is empty. Treat both warnings as a prompt to check your proxy.
+If you forward the whole port, `/health` (version and uptime), the webhook path and, when `METRICS_AUTH_TOKEN` is set, `/metrics`, `/db_metrics` and the pprof endpoints (behind the token) become reachable from the internet. The bot enforces no path list itself. When the web captcha is on, the bot logs a warning at startup if `CAPTCHA_WEB_TRUSTED_PROXIES` is empty. Treat it as a prompt to check your proxy.
 
 If you also run the bot in webhook mode behind the same hostname, add the webhook path to the proxy as a separate, explicit rule. Do not widen the captcha rule.
 

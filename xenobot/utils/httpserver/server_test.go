@@ -436,41 +436,31 @@ func TestRegisterHealth(t *testing.T) {
 	}
 }
 
-func TestRegisterMetrics(t *testing.T) {
+// TestMetricsNotServedWithoutToken holds the closed default: with no METRICS_AUTH_TOKEN,
+// /metrics, /db_metrics and /debug/pprof/ answer a plain 404 and are not listed at start.
+func TestMetricsNotServedWithoutToken(t *testing.T) {
 	s := New(8080, time.Now())
+	s.SetMetricsAuthToken("")
 	s.RegisterMetrics()
-
-	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
-	rr := httptest.NewRecorder()
-	s.mux.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Errorf("expected status 200, got %d", rr.Code)
-	}
-	ct := rr.Header().Get("Content-Type")
-	if !strings.Contains(ct, "text/plain") {
-		t.Errorf("expected text/plain content type, got %s", ct)
-	}
-}
-
-func TestRegisterDBMetrics(t *testing.T) {
-	setupHTTPServerDB(t)
-
-	s := New(8080, time.Now())
 	s.RegisterDBMetrics()
+	s.RegisterPPROF()
 
-	req := httptest.NewRequest(http.MethodGet, "/db_metrics", nil)
-	rr := httptest.NewRecorder()
-	s.mux.ServeHTTP(rr, req)
+	unknown := httptest.NewRecorder()
+	s.mux.ServeHTTP(unknown, httptest.NewRequest(http.MethodGet, "/no-such-page", nil))
 
-	if rr.Code != http.StatusOK {
-		t.Errorf("expected status 200, got %d", rr.Code)
+	for _, path := range []string{"/metrics", "/db_metrics", "/debug/pprof/", "/debug/pprof/heap", "/debug/pprof/cmdline"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer anything-at-all-here")
+		rr := httptest.NewRecorder()
+		s.mux.ServeHTTP(rr, req)
+		if rr.Code != http.StatusNotFound || rr.Body.String() != unknown.Body.String() {
+			t.Errorf("%s: status %d body %q, want the 404 of an unknown path", path, rr.Code, rr.Body.String())
+		}
 	}
-	if ct := rr.Header().Get("Content-Type"); !strings.Contains(ct, "application/json") {
-		t.Errorf("expected application/json content type, got %s", ct)
-	}
-	if !strings.Contains(rr.Body.String(), "open_connections") {
-		t.Errorf("expected database metrics JSON, got %s", rr.Body.String())
+	for _, endpoint := range s.endpointList() {
+		if endpoint != "/health" {
+			t.Errorf("endpoint list names %q, which is not served", endpoint)
+		}
 	}
 }
 
@@ -538,15 +528,23 @@ func TestDBMetricsRequiresToken(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Errorf("correct token: expected 200, got %d", rr.Code)
 	}
+	if ct := rr.Header().Get("Content-Type"); !strings.Contains(ct, "application/json") {
+		t.Errorf("expected application/json content type, got %s", ct)
+	}
+	if !strings.Contains(rr.Body.String(), "open_connections") {
+		t.Errorf("expected database metrics JSON, got %s", rr.Body.String())
+	}
 }
 
 func TestDBMetricsDoesNotLeakError(t *testing.T) {
 	t.Parallel()
 
 	s := New(9102, time.Now())
+	s.SetMetricsAuthToken("db-metrics-secret")
 	s.RegisterDBMetrics()
 
 	req := httptest.NewRequest(http.MethodGet, "/db_metrics", nil)
+	req.Header.Set("Authorization", "Bearer db-metrics-secret")
 	rr := httptest.NewRecorder()
 	s.mux.ServeHTTP(rr, req)
 
@@ -559,7 +557,10 @@ func TestDBMetricsDoesNotLeakError(t *testing.T) {
 }
 
 func TestRegisterPPROF(t *testing.T) {
+	const token = "pprof-listing-token"
+
 	s := New(8080, time.Now())
+	s.SetMetricsAuthToken(token)
 	s.RegisterPPROF()
 
 	paths := []string{
@@ -575,6 +576,7 @@ func TestRegisterPPROF(t *testing.T) {
 	}
 	for _, path := range paths {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
 		rr := httptest.NewRecorder()
 		s.mux.ServeHTTP(rr, req)
 

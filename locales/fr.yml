@@ -42,6 +42,7 @@ admin_adminlist_note_cached: "\n\nNote : Ces valeurs sont en cache et peuvent ne
 admin_adminlist_note_fresh: "\n\nNote : Ces valeurs sont à jour"
 admin_invitelink_public: "Voici le lien d'invitation de ce chat : %s"
 admin_invitelink_private: "Voici le lien d'invitation de ce chat : %s"
+admin_invitelink_failed: "Impossible d'obtenir le lien d'invitation. Vérifiez que je peux inviter des membres."
 admin_extended_docs: |
   <b>Support des Administrateurs Anonymes</b>
 
@@ -425,7 +426,7 @@ warns_help_msg:
 
   - Avertir un utilisateur.
 
-  -> `/warn @user Pour avoir désobéi aux règles`"
+  -> `/warn @user Pour avoir désobéi aux règles`\n\nPour modifier quoi que ce soit avec /setwarnmode, /setwarnlimit, /rmwarn, /resetwarn, il faut être le propriétaire du groupe ou un admin autorisé à restreindre les membres."
 users_help_msg:
   "Suivi automatique des utilisateurs et des chats en arrière-plan. Ce module n'a aucune commande
   visible pour l'utilisateur — il enregistre silencieusement chaque expéditeur de message et chat dans lequel le bot est actif.
@@ -584,6 +585,8 @@ captcha_help_msg: |
   Lorsque c'est activé, les nouveaux membres sont automatiquement rendus muets jusqu'à ce qu'ils complètent le captcha.
 
   S'ils échouent ou dépassent le délai, l'action configurée est appliquée.
+
+  Pour modifier quoi que ce soit avec /captcha, /captchamode, /captchatime, /captchaaction, /captchamaxattempts, /captchaclear, il faut être le propriétaire du groupe ou un admin autorisé à restreindre les membres.
 captcha_enable_failed: Échec de l'activation du captcha. Veuillez réessayer.
 captcha_disable_failed: Échec de la désactivation du captcha. Veuillez réessayer.
 captcha_usage: Veuillez utiliser <code>/captcha on</code> ou <code>/captcha off</code>
@@ -758,6 +761,8 @@ greetings_help_msg: |
   membre rejoint.
 
   × /autoapprove `<yes/no/on/off>` : Approuve automatiquement tous les nouveaux membres.
+
+  Pour modifier quoi que ce soit avec /welcome, /goodbye, il faut être le propriétaire du groupe ou un admin autorisé à modifier les infos du groupe.
 greetings_welcome_status: |
   J'accueille actuellement les utilisateurs : <code>%s</code>
   Je supprime actuellement les anciens messages de bienvenue : <code>%s</code>
@@ -879,7 +884,7 @@ filters_overwrite_cancelled: "Écrasement du filtre annulé ❌"
 filters_overwrite_expired: "⏰ Confirmation expirée ! Veuillez réessayer."
 
 # Notes module strings
-notes_help_msg: "Sauvegardez des données pour les futurs utilisateurs avec les notes !\nLes notes sont géniales pour sauvegarder des informations aléatoires ; un numéro de téléphone, un gif sympa, une image drôle - n'importe quoi !\n*Commandes Utilisateur :*\n- /get <nom_note> : Obtenir une note.\n- #nom_note : Identique à /get.\nCommandes Admin :\n- /save <nom_note> <texte_note> : Sauvegarder une nouvelle note sous ce nom. Répondre à un message sauvegardera ce message. Fonctionne même avec les médias !\n- /clear <nom_note> : Supprimer la note associée.\n- /notes : Lister toutes les notes du chat actuel.\n- /saved : Identique à /notes.\n- /clearall : Supprimer TOUTES les notes d'un chat. Cela ne peut pas être annulé.\n- /privatenotes : Si les notes doivent être envoyées en MP ou non. Enverra un message avec un bouton sur lequel les utilisateurs peuvent cliquer pour obtenir la note en MP."
+notes_help_msg: "Sauvegardez des données pour les futurs utilisateurs avec les notes !\nLes notes sont géniales pour sauvegarder des informations aléatoires ; un numéro de téléphone, un gif sympa, une image drôle - n'importe quoi !\n*Commandes Utilisateur :*\n- /get <nom_note> : Obtenir une note.\n- #nom_note : Identique à /get.\nCommandes Admin :\n- /save <nom_note> <texte_note> : Sauvegarder une nouvelle note sous ce nom. Répondre à un message sauvegardera ce message. Fonctionne même avec les médias !\n- /clear <nom_note> : Supprimer la note associée.\n- /notes : Lister toutes les notes du chat actuel.\n- /saved : Identique à /notes.\n- /clearall : Supprimer TOUTES les notes d'un chat. Cela ne peut pas être annulé.\n- /privatenotes : Si les notes doivent être envoyées en MP ou non. Enverra un message avec un bouton sur lequel les utilisateurs peuvent cliquer pour obtenir la note en MP.\n\nPour modifier quoi que ce soit avec /save, /clear, /privatenotes, il faut être le propriétaire du groupe ou un admin autorisé à modifier les infos du groupe."
 notes_invalid: Note invalide !
 notes_save_success: "Note <b>%s</b> sauvegardée !\nObtenez-la avec <code>#%s</code> ou <code>/get %s</code>."
 notes_save_failed: "Échec de la sauvegarde de la note. Veuillez réessayer plus tard."
@@ -939,6 +944,8 @@ rules_help_msg: |
   × /resetrulesbutton : Réinitialiser le texte du bouton des règles par défaut.
 
   × /resetrulesbtn : Identique à ci-dessus.
+
+  Pour modifier quoi que ce soit avec /setrules, /clearrules, /privaterules, /rulesbutton, /clearrulesbutton, il faut être le propriétaire du groupe ou un admin autorisé à modifier les infos du groupe.
 rules_not_set: Ce chat n'a pas de règles définies !
 rules_for_chat: "Règles pour <b>%s</b> :\n\n%s"
 rules_reply_needs_text: "Ce message n'a ni texte ni légende à utiliser comme règles. Répondez à un message avec du texte ou écrivez les règles après la commande."
@@ -1021,6 +1028,8 @@ connections_help_msg: |
 
   Vous pouvez obtenir l'id du chat en utilisant la commande /id dans votre chat. Ne soyez pas surpris
   si l'id est négatif ; tous les super groupes ont des ids négatifs.
+
+  Pour modifier quoi que ce soit avec /allowconnect, il faut être le propriétaire du groupe ou un admin autorisé à modifier les infos du groupe.
 connections_is_user_connected_bot_not_admin: Je ne suis pas admin dans ce chat !
 connections_is_user_connected_need_group: |
   Cette commande est faite pour être utilisée dans les chats de groupe,
@@ -1061,6 +1070,8 @@ disabling_help_msg: |
 
   Les commandes désactivées sont toujours accessibles via la fonction /connect. Si vous souhaitez
   voir cela également désactivé, faites-le moi savoir dans le chat de support.
+
+  Pour modifier quoi que ce soit avec /disable, /enable, /disabledel, il faut être le propriétaire du groupe ou un admin autorisé à modifier les infos du groupe.
 devs_help_msg:
   "Commandes de gestion du bot et de diagnostic réservées au propriétaire du bot et
   aux développeurs de confiance. Ces commandes ne sont pas affichées aux utilisateurs normaux.
@@ -1125,7 +1136,7 @@ locks_help_msg: "*Admin uniquement* :
 
   **Exemple :**
 
-  `/lock media` : cela verrouille tous les messages média dans le chat."
+  `/lock media` : cela verrouille tous les messages média dans le chat.\n\nPour modifier quoi que ce soit avec /lock, /unlock, il faut être le propriétaire du groupe ou un admin autorisé à restreindre les membres."
 locks_locktypes_header: "Verrous :"
 locks_what_to_lock: Que voulez-vous verrouiller ? Vérifiez /locktypes pour les options disponibles.
 locks_invalid_lock_type: "<code>%s</code> n'est pas un type de verrou correct, vérifiez /locktypes."
@@ -1327,6 +1338,8 @@ pins_help_msg: |
   Note : Lors de l'utilisation des anti-épingles de chaîne, assurez-vous d'utiliser la commande /unpin, au lieu
   de le faire manuellement. Sinon, l'ancien message sera ré-épinglé quand la chaîne
   enverra des messages.
+
+  Pour modifier quoi que ce soit avec /antichannelpin, /cleanlinked, il faut être le propriétaire du groupe ou un admin autorisé à modifier les infos du groupe.
 pins_unpin_not_pinned: Le message en réponse n'est pas un message épinglé.
 pins_unpinned_message: Message désépinglé.
 pins_unpinned_last: Dernier message épinglé désépinglé.
@@ -1371,6 +1384,7 @@ purges_reply_to_purge: Répondez à un message pour sélectionner où commencer 
 purges_reply_to_delete: Répondez à un message pour le supprimer !
 purges_message_marked: Ce message est déjà marqué pour la suppression !
 purges_marked_for_deletion: Message marqué pour suppression. Répondez à un autre message avec /purgeto pour supprimer tous les messages entre les deux ; dans les 30s !
+purges_mark_failed: "Impossible de supprimer ce message. Vérifiez que je peux supprimer des messages."
 purges_reply_to_purgefrom: Répondez à un message pour sélectionner où commencer la suppression.
 purges_need_purgefrom: Vous ne pouvez utiliser cette commande qu'après avoir utilisé la commande /purgefrom !
 purges_use_del_single: Utilisez la commande /del pour supprimer un seul message !
@@ -1425,6 +1439,8 @@ reports_help_msg: |
   • Les signalements sont supprimés 90 jours après leur fermeture ou, s'ils ne sont pas fermés, après leur envoi.
 
   <b>NOTE :</b> Aucun de ces deux ne se déclenchera s'il est utilisé par des admins.
+
+  Pour modifier quoi que ce soit avec /reports, il faut être le propriétaire du groupe ou un admin autorisé à restreindre les membres.
 reports_reply_to_report: Vous devez répondre à un message pour le signaler.
 reports_expose_yourself: Vous devez d'abord vous exposer !
 reports_reply_to_block: Vous devez répondre à un utilisateur pour le bloquer.
@@ -1524,6 +1540,7 @@ bot_alarm_feature_lockdown: "Verrouillage automatique"
 # Devs module strings
 devs_specify_user: Vous devez spécifier un utilisateur pour obtenir des informations
 devs_chat_info: "<b>Nom :</b> %s\n<b>ID du chat</b> : %d\n<b>Nombre d'utilisateurs :</b> %d\n<b>Lien :</b> %s"
+devs_chat_info_failed: "Impossible de lire ce chat. Vérifiez l'ID et que j'en fais partie."
 devs_getting_chat_list: Obtention de la liste des chats où je suis...
 devs_chat_list_caption: Voici la liste des chats dans ma base de données !
 devs_left_chat: D'accord, j'ai quitté le chat !
@@ -1626,7 +1643,7 @@ formatting_large_options: "Xenobot-72 supporte un grand nombre d'options de form
 
 # Languages help module strings
 help_help_msg: "Le point d'entrée principal et le système de navigation de Xenobot-72.\n*Commandes de navigation:*\n× /start: Afficher le message de bienvenue avec le menu de navigation.\n× /help: Afficher le menu d'aide avec la liste des modules; utilisez /help <module> pour plus de détails.\n× /about: Afficher les informations du bot et sa version.\n× /donate: Afficher si le bot accepte les dons."
-languages_help_msg: "Vous n'arrivez pas à changer la langue du bot ?\nChangez facilement en utilisant ce module !\n\nTapez simplement /lang et utilisez le clavier en ligne pour choisir une langue pour vous ou votre groupe."
+languages_help_msg: "Vous n'arrivez pas à changer la langue du bot ?\nChangez facilement en utilisant ce module !\n\nTapez simplement /lang et utilisez le clavier en ligne pour choisir une langue pour vous ou votre groupe.\n\nPour modifier quoi que ce soit avec /lang, il faut être le propriétaire du groupe ou un admin autorisé à modifier les infos du groupe."
 
 # Antiflood module help message
 antiflood_help_msg: |
@@ -1651,6 +1668,8 @@ antiflood_help_msg: |
   × /setfloodmode tmute 30m, /setfloodmode tban 1d : Mute ou bannissement temporaire de l'utilisateur qui floode, de 1m à 366d.
 
   × /delflood `<yes/no/on/off>` : Si vous voulez que le bot supprime les messages floodés par l'utilisateur.
+
+  Pour modifier quoi que ce soit avec /setflood, /setfloodmode, /delflood, il faut être le propriétaire du groupe ou un admin autorisé à restreindre les membres.
 
 antiflood_notes_docs: |
   <b>Comportement par défaut</b>
@@ -1700,6 +1719,8 @@ aispam_help_msg: |
   <b>Aider à améliorer le filtre anti-spam :</b>
 
   × Un réglage de la page du spam IA dans /settings, désactivé par défaut et réservé au propriétaire du groupe. Activé, les messages marqués sont conservés 90 jours, même après /forgetme, et mon développeur peut les lire. La copie lue par le développeur ne porte ni expéditeur, ni groupe, ni date. Noms d'utilisateur, ID et téléphones sont retirés, et des liens il ne reste que le site ; les prénoms écrits dans le texte restent. La désactivation les supprime.
+
+  Pour modifier quoi que ce soit avec /aispam, il faut être le propriétaire du groupe ou un admin autorisé à restreindre les membres.
 aispam_status_enabled: "Le filtre anti-spam par IA est <b>activé</b> dans ce chat."
 aispam_status_disabled: "Le filtre anti-spam par IA est <b>désactivé</b> dans ce chat. Activez-le avec <code>/aispam on</code>."
 aispam_status_key_missing: "⚠️ Indisponible : l'opérateur du bot n'a pas configuré de clé d'API, aucun message n'est donc analysé."
@@ -2334,6 +2355,8 @@ backup_help_msg: |
   • Import : 1 par 10 minutes
   • Réinitialisation : 1 par heure
 
+  Pour modifier quoi que ce soit avec /export, il faut être le propriétaire du groupe ou un admin autorisé à modifier les infos du groupe.
+
 backup_export_button: "📤 Exporter"
 backup_import_button: "📥 Importer"
 backup_export_success: |
@@ -2369,6 +2392,10 @@ backup_import_file_too_large: "❌ Le fichier de sauvegarde est trop grand. Tail
 backup_import_download_failed: "❌ Échec du téléchargement du fichier de sauvegarde. Veuillez réessayer."
 backup_import_version_mismatch: "⚠️ Cette sauvegarde a été créée avec une version différente. Certains paramètres peuvent ne pas s'importer correctement."
 backup_import_creator_only: "❌ Seul le créateur du groupe peut importer des paramètres."
+backup_import_grant_fed: "⚠️ Le groupe rejoint la fédération <b>{name}</b> (<code>{id}</code>), détenue par {owner}."
+backup_import_grant_unknown: "⚠️ Fédération à rejoindre : inconnue (<code>{id}</code>)."
+backup_import_grant_approvals: "⚠️ Approuve des utilisateurs : {count}."
+backup_import_grant_anon: "⚠️ Permet aux administrateurs anonymes d’agir sans le bouton de preuve."
 backup_import_confirm: |
   <b>⚠️ Confirmer l'Import</b>
 
@@ -2379,7 +2406,7 @@ backup_import_confirm: |
 
 backup_import_expired: "❌ La demande d'import a expiré. Veuillez recommencer avec <code>/import</code>."
 backup_import_cancelled: "❌ Import annulé."
-backup_import_failed: "❌ Échec de l'import : %s"
+backup_import_failed: "❌ Échec de l'import. Réessayez."
 
 backup_reset_success: |
   <b>✅ Réinitialisation Réussie !</b>
@@ -2401,7 +2428,7 @@ backup_reset_confirm: |
 
 backup_reset_expired: "❌ La demande de réinitialisation a expiré. Veuillez recommencer avec <code>/reset</code>."
 backup_reset_cancelled: "❌ Réinitialisation annulée."
-backup_reset_failed: "❌ Échec de la réinitialisation : %s"
+backup_reset_failed: "❌ Échec de la réinitialisation. Réessayez."
 
 button_confirm_import: "✅ Confirmer l'Import"
 button_cancel_import: "❌ Annuler"
@@ -2462,6 +2489,8 @@ approvals_help_msg: |
 
   <b>Nouveaux venus</b>
   Ouvrez /settings dans mon chat privé, puis Exigences, puis Nouveaux venus. Vous pouvez y interdire aux arrivants les liens, transferts, médias ou mentions, supprimer le même message répété et le spam de réactions, et demander au filtre IA de ne vérifier que les nouveaux et les messages à risque. /approve accorde la confiance aussitôt.
+
+  Pour modifier quoi que ce soit avec /approve, /unapprove, il faut être le propriétaire du groupe ou un admin autorisé à restreindre les membres.
 approvals_user_approved: "Approuvé %s par %s.%s"
 approvals_already_approved: "%s est déjà approuvé dans ce chat."
 approvals_not_approved: "%s n'est pas dans la liste des approuvés."
@@ -2476,7 +2505,7 @@ approvals_unapproveall_done: "Tous les utilisateurs approuvés ont été supprim
 approvals_unapproveall_cancel: "Suppression de toutes les approbations annulée."
 approvals_approve_error: "Échec de l'approbation de l'utilisateur. Veuillez réessayer."
 approvals_unapprove_error: "Échec de la suppression de l'utilisateur de la liste des approuvés."
-approvals_unapproveall_error: "Échec de la suppression de tous les utilisateurs approuvés : {error}"
+approvals_unapproveall_error: "Échec de la suppression de tous les utilisateurs approuvés. Réessayez."
 approvals_reason: "\nRaison : %s"
 approvals_list_header: "Utilisateurs approuvés :\n"
 approvals_list_item: " - %s"
@@ -2549,6 +2578,8 @@ logchannels_help_msg: |
   × chat: le groupe : titre, photo, épingles, sujets, appels vidéo, boosts, minuteur, mes droits
   × names: nouveaux noms et pseudos des membres ; tant que c'est activé, je les retiens 60 jours et les supprime après /forgetme ou au départ du membre
   × messages: messages modifiés (ancien et nouveau texte) et texte des messages supprimés par les verrous ; désactivé tant que vous ne l'activez pas, garde les textes 48 heures
+
+  Pour modifier quoi que ce soit avec /setlog, /unsetlog, /log, /nolog, il faut être le propriétaire du groupe ou un admin autorisé à modifier les infos du groupe.
 feds_pm_only: "This command can only be used in private chat with me."
 feds_group_only: "This command can only be used in groups."
 feds_need_name: "Give your federation a name."
@@ -2628,6 +2659,20 @@ feds_import_wait: "Please wait <b>{minutes} min</b> before importing again."
 feds_passive_ban: "{user} is fbanned in <b>{name}</b> and was removed.\nReason: {reason}"
 feds_callback_denied: "You cannot use this button."
 feds_callback_stale: "This button is no longer valid."
+feds_log_promoted: "Fédération <b>{fed}</b> : {actor} a nommé {target} administrateur de la fédération."
+feds_log_demoted: "Fédération <b>{fed}</b> : {actor} a retiré {target} des administrateurs de la fédération."
+feds_log_subscribed: "Fédération <b>{fed}</b> : {actor} l’a abonnée à <b>{target}</b> (<code>{id}</code>)."
+feds_log_unsubscribed: "Fédération <b>{fed}</b> : {actor} l’a désabonnée de <b>{target}</b> (<code>{id}</code>)."
+feds_log_imported: "Fédération <b>{fed}</b> : {actor} a importé des bannissements. Nombre : {count}."
+feds_log_logchat_set: "Fédération <b>{fed}</b> : {actor} a changé le chat qui reçoit son journal."
+feds_log_logchat_unset: "Fédération <b>{fed}</b> : {actor} a retiré le chat qui recevait son journal."
+feds_log_renamed: "Fédération <b>{old}</b> : {actor} l’a renommée en <b>{fed}</b>."
+feds_log_reason_on: "Fédération <b>{fed}</b> : {actor} exige désormais un motif pour les fbans."
+feds_log_reason_off: "Fédération <b>{fed}</b> : {actor} n’exige plus de motif pour les fbans."
+feds_log_joined: "Fédération <b>{fed}</b> : {actor} y a ajouté {target}."
+feds_log_left: "Fédération <b>{fed}</b> : {actor} en a retiré {target}."
+feds_log_deleted: "Fédération <b>{fed}</b> : {actor} l’a supprimée."
+feds_log_a_group: "un groupe"
 channel_link_not_admin: "Vous devez être administrateur de ce canal avec le droit d'y publier, et transférer le message en votre nom, pas anonymement."
 logs_need_channel: "Use /setlog in a channel, then forward that message to the group."
 logs_forward_to_group: "Forward this message to the group you want to log."

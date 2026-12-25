@@ -48,10 +48,10 @@ func init() {
 		MainState: settingsCaptchaMainState,
 		Open:      settingsCaptchaOpen,
 		Controls: map[string]settingsControl{
-			settingsCaptchaEnabled: {Right: settingsRightAdminBotAdmin, Set: settingsCaptchaSetEnabled},
-			settingsCaptchaMode:    {Right: settingsRightAdmin, Set: settingsCaptchaSetMode},
-			settingsCaptchaTime:    {Right: settingsRightAdmin, Set: settingsCaptchaSetTime},
-			settingsCaptchaAction:  {Right: settingsRightAdmin, Set: settingsCaptchaSetAction},
+			settingsCaptchaEnabled: {Right: settingsRightRestrictBotAdmin, Set: settingsCaptchaSetEnabled},
+			settingsCaptchaMode:    {Right: settingsRightRestrict, Set: settingsCaptchaSetMode},
+			settingsCaptchaTime:    {Right: settingsRightRestrict, Set: settingsCaptchaSetTime},
+			settingsCaptchaAction:  {Right: settingsRightRestrict, Set: settingsCaptchaSetAction},
 		},
 	})
 }

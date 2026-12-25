@@ -97,8 +97,8 @@ func TestPhase30EndToEnd(t *testing.T) {
 	env.fake.setBotRole(chat.Id, staffRoleAdmin)
 	env.fake.setMemberRaw(chat.Id, owner.Id, copyCreatorJSON(owner.Id))
 	env.fake.setCreator(chat.Id, owner.Id)
+	env.fake.grantAdmin(chat.Id, allowedAdmin.Id, true, true)
 	env.fake.setMemberRaw(chat.Id, allowedAdmin.Id, copyAdminJSON(allowedAdmin.Id, true, true))
-	env.fake.listAdministrator(chat.Id, allowedAdmin.Id)
 	env.setAdminsAllowed(chat.Id, true)
 
 	enTr := i18n.MustNewTranslator("en")

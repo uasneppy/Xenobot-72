@@ -45,10 +45,9 @@ func init() {
 		MainState: settingsLangMainState,
 		Open:      settingsLangOpen,
 		Controls: map[string]settingsControl{
-			// The callback asks for RequireUserAdmin and nothing more, so the live admin check every
-			// press makes is the whole right.
+			// The callback asks for can_change_info.
 			settingsLangControlKey: {
-				Right:    settingsRightAdmin,
+				Right:    settingsRightChangeInfo,
 				Set:      settingsLangSet,
 				Actions:  []string{settingsActSet},
 				Validate: settingsLangCodeShape,

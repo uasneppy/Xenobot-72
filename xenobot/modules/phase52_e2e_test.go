@@ -41,7 +41,7 @@ func newPhase52Env(t *testing.T) *phase52Env {
 	resetAISpamRuntime()
 	t.Cleanup(resetAISpamRuntime)
 	env := &phase52Env{raidAIImageEnv: newPictureEnv(t)}
-	env.settings = &settingsEnv{env.lockdownEnv}
+	env.settings = &settingsEnv{lockdownEnv: env.lockdownEnv}
 	chatID := env.chat.Id
 	withAISpamJevServer(t, func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)

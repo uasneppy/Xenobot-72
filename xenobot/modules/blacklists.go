@@ -459,7 +459,8 @@ func blacklistDisguisedMatch(ctx context.Context, chatID int64, text string, row
 	for _, row := range rows {
 		entry := blacklistEntryOf(row)
 		word := lookalike.Fold(entry.Word).Text()
-		if slices.ContainsFunc(views, func(v lookalike.Folded) bool { return v.ContainsWhere(word, entry.Fits) }) {
+		fits := entry.Fitter()
+		if slices.ContainsFunc(views, func(v lookalike.Folded) bool { return v.ContainsWhere(word, fits) }) {
 			return row
 		}
 	}

@@ -174,33 +174,19 @@ func TestCaptchaWebWiring(t *testing.T) {
 }
 
 func TestCaptchaWebStartupWarnings(t *testing.T) {
-	t.Run("nothing set returns both warnings", func(t *testing.T) {
-		warnings := CaptchaWebStartupWarnings(false, "")
-		if len(warnings) != 2 {
-			t.Fatalf("got %d warnings %q, want 2", len(warnings), warnings)
-		}
-		first, second := warnings[0], warnings[1]
-		if !strings.Contains(first, "METRICS_AUTH_TOKEN") || !strings.Contains(first, "/captcha") {
-			t.Fatalf("first warning %q must name METRICS_AUTH_TOKEN and /captcha", first)
-		}
-		if !strings.Contains(second, "CAPTCHA_WEB_TRUSTED_PROXIES") {
-			t.Fatalf("second warning %q must name CAPTCHA_WEB_TRUSTED_PROXIES", second)
-		}
-	})
-	t.Run("both set returns none", func(t *testing.T) {
-		if warnings := CaptchaWebStartupWarnings(true, "10.0.0.1"); len(warnings) != 0 {
-			t.Fatalf("got warnings %q, want none", warnings)
-		}
-	})
-	t.Run("only the proxy list missing", func(t *testing.T) {
-		warnings := CaptchaWebStartupWarnings(true, "")
+	t.Run("an empty proxy list is warned about", func(t *testing.T) {
+		warnings := CaptchaWebStartupWarnings("  ")
 		if len(warnings) != 1 || !strings.Contains(warnings[0], "CAPTCHA_WEB_TRUSTED_PROXIES") {
 			t.Fatalf("got %q, want only the proxy warning", warnings)
 		}
 	})
+	t.Run("a proxy list returns none", func(t *testing.T) {
+		if warnings := CaptchaWebStartupWarnings("10.0.0.1"); len(warnings) != 0 {
+			t.Fatalf("got warnings %q, want none", warnings)
+		}
+	})
 }
 
-// statsDeltaWant checks that every counter moved by exactly the wanted amount since before.
 func statsDeltaWant(t *testing.T, before, want captchaweb.Stats) {
 	t.Helper()
 	after := captchaweb.StatsSnapshot()

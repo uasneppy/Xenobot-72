@@ -46,4 +46,4 @@ The language selection uses an inline keyboard callback. After sending `/lang`, 
 ## Required Permissions
 
 - **Private chats:** Any user can change their own language
-- **Group chats:** Only admins can change the group language
+- **Group chats:** Only the group owner or an admin who can change group info can change the group language

@@ -109,13 +109,16 @@ const (
 	// overwritePressNotAdmin: the presser is not an administrator of the target chat; the caller
 	// answers through the PermissionResponder.
 	overwritePressNotAdmin
+	// overwritePressNoRight: the presser is an administrator of the target chat without
+	// can_change_info; already answered, the caller just ends.
+	overwritePressNoRight
 	// overwritePressStale: a press in a private chat on a card that is missing, is not the
 	// presser's, or names no group; the caller answers with its expired or cancelled text.
 	overwritePressStale
 )
 
 // overwritePressTarget decides, before any token is consumed, which chat an overwrite card press
-// acts on and whether the presser may act there. In a group the target is the chat the card sits
+// acts on and whether the presser may act there, which needs can_change_info as /save and /filter do. In a group the target is the chat the card sits
 // in and the presser must be an administrator there (the caller keeps its own check that a card
 // naming a chat names this one). In a private chat (a card made through a PM connection) the target
 // is the card's own group, read without consuming the card: the presser must be the member who made
@@ -135,6 +138,9 @@ func overwritePressTarget(
 		if !chat_status.RequireUserAdmin(b, ctx, chat, presser) {
 			return 0, overwritePressNotAdmin
 		}
+		if !requireChangeInfoRight(b, ctx, chat, presser) {
+			return 0, overwritePressNoRight
+		}
 		return chat.Id, overwritePressAllowed
 	}
 	card, err := readCard()
@@ -143,6 +149,9 @@ func overwritePressTarget(
 	}
 	if !chat_status.IsUserAdmin(b, card.ChatID, presser) {
 		return 0, overwritePressNotAdmin
+	}
+	if !requireChangeInfoRight(b, ctx, &gotgbot.Chat{Id: card.ChatID, Type: "supergroup"}, presser) {
+		return 0, overwritePressNoRight
 	}
 	return card.ChatID, overwritePressAllowed
 }

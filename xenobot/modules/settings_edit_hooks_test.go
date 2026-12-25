@@ -206,6 +206,12 @@ func TestSettingsRightRefusalForParity(t *testing.T) {
 		{"staff owner: restricted", settingsRightStaffOwner, restricted, verdict{staffOwnerOnly, true}},
 		{"staff owner: left", settingsRightStaffOwner, left, verdict{staffOwnerOnly, true}},
 		{"staff owner: kicked", settingsRightStaffOwner, kicked, verdict{staffOwnerOnly, true}},
+		{"restrict and connected bot: administrator with the right", settingsRightRestrictConnectedBot, adminRestrict, verdict{}},
+		{"restrict and connected bot: administrator without it", settingsRightRestrictConnectedBot, adminInfo, verdict{noRestrict, true}},
+		{"restrict and bot admin: creator", settingsRightRestrictBotAdmin, creator, verdict{}},
+		{"restrict and bot admin: administrator without it", settingsRightRestrictBotAdmin, adminPlain, verdict{noRestrict, true}},
+		{"change info after bot admin: administrator with the right", settingsRightChangeInfoRequireBotAdmin, adminInfo, verdict{}},
+		{"change info after bot admin: administrator without it", settingsRightChangeInfoRequireBotAdmin, adminRestrict, verdict{noInfo, true}},
 		{"bot admin right has no member part", settingsRightAdminBotAdmin, plainMember, verdict{}},
 		{"flood bot right has no member part", settingsRightAdminFloodBot, plainMember, verdict{}},
 		{"an unknown right fails closed", settingsRight(99), creator, verdict{notAdmin, true}},
@@ -222,7 +228,8 @@ func TestSettingsRightRefusalForParity(t *testing.T) {
 			// the unknown one are left out: the former need a bot lookup of their own, and so
 			// do the two composite rights, whose bot part is judged first (TestSettingsRights).
 			switch tc.right {
-			case settingsRightAdminBotAdmin, settingsRightAdminFloodBot, settingsRightChangeInfoBotAdmin, settingsRightOwnerBotAdmin, settingsRightRestrictBotRestrict, settingsRight(99):
+			case settingsRightAdminBotAdmin, settingsRightAdminFloodBot, settingsRightChangeInfoBotAdmin, settingsRightOwnerBotAdmin, settingsRightRestrictBotRestrict,
+				settingsRightRestrictConnectedBot, settingsRightRestrictBotAdmin, settingsRightChangeInfoRequireBotAdmin, settingsRight(99):
 				return
 			}
 			press := &settingsPress{b: env.bot, group: &env.chat, member: tc.member}

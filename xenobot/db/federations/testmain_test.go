@@ -40,6 +40,7 @@ func TestMain(m *testing.M) {
 			&models.FederationAdmin{},
 			&models.FederationChat{},
 			&models.FederationBan{},
+			&models.FederationBanChat{},
 			&models.FederationSub{},
 		); err != nil {
 			fmt.Printf("AutoMigrate failed: %v\n", err)

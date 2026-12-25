@@ -1434,7 +1434,13 @@ func settingsPrivacyPhase18Run(t *testing.T, private bool) {
 	memberReqCleanup(t, []int64{env.chat.Id}, []int64{moderator.Id, member.Id})
 	settingsLangCleanup(t, []int64{env.chat.Id}, []int64{moderator.Id})
 	env.fake.setProfile(member.Id, member.FirstName, "", member.Username)
-	env.fake.setMemberRaw(env.chat.Id, moderator.Id, settingsHooksChangeInfoJSON(moderator.Id, false))
+	// The moderator holds can_restrict_members throughout and can_change_info except for the one press the run
+	// expects to be refused.
+	grant := func(changeInfo bool) {
+		env.fake.setMemberRaw(env.chat.Id, moderator.Id, strings.Replace(settingsHooksChangeInfoJSON(moderator.Id, changeInfo),
+			`"can_restrict_members":false`, `"can_restrict_members":true`, 1))
+	}
+	grant(true)
 	settingsLocksWarmBotRight(env)
 	env.setBot(settingsDelBotJSON("administrator", true))
 	// A stored action the bot does not act on, so the page draws its inert line before a press replaces it.
@@ -1468,7 +1474,9 @@ func settingsPrivacyPhase18Run(t *testing.T, private bool) {
 	toggle("t", settingsSwReportsKey, "0")
 	toggle("t", settingsSwReportsKey, "1")
 	toggle("t", settingsSwAIKey, "1")
+	grant(false)
 	toggle("t", settingsSwApproveKey, "1")
+	grant(true)
 
 	open("u")
 	set("u", settingsLangControlKey, "en")

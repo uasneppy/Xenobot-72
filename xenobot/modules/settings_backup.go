@@ -19,7 +19,7 @@ import (
 // The Backup page (page ba, Phase 30, BKP-01..03, MSG-10): private-only Backup, Restore, and
 // Reset controls inside /settings. Hidden in Staff Groups, with a static zero-I/O Main state.
 // Module selection is stateless via a canonical 23-bit lowercase hex mask (m=0..7fffff). Export
-// (be) requires settingsRightAdminBotAdmin and delivers the .json document to the presser's
+// (be) requires settingsRightChangeInfoRequireBotAdmin and delivers the .json document to the presser's
 // private chat under AcquireExport. Import (bi -> private document wait -> bj) and Reset
 // (bq -> bu) require live settingsRightOwnerBotAdmin, store cross-replica one-time Redis tokens
 // (xenobot:settings:backup:{import,reset}:<token>, TTL 5m, 2 MiB cap, P30-01), verify user/chat
@@ -83,7 +83,7 @@ func init() {
 				Validate: private(settingsBackupMaskFieldValid),
 			},
 			settingsActBackupExport: {
-				Fields: []string{"m"}, Right: settingsRightAdminBotAdmin, Run: settingsBackupRunExport,
+				Fields: []string{"m"}, Right: settingsRightChangeInfoRequireBotAdmin, Run: settingsBackupRunExport,
 				Validate: private(settingsBackupMaskFieldValid),
 			},
 			settingsActBackupImport: {
@@ -377,16 +377,8 @@ func settingsBackupImportTyped(r *settingsInputReply) {
 	}
 	r.finishWait(claim)
 	r.closePrompt()
-	screen := renderSettingsBackupImportConfirm(r.view(), importModules, token)
+	screen := renderSettingsBackupImportConfirm(r.view(), importModules, token, backupImportGrantsText(r.tr, bkp, importModules))
 	r.send(screen.Text, &screen.Keyboard, false)
-}
-
-func settingsBackupFormatFailNotice(tr *i18n.Translator, key string) string {
-	msg := settingsText(tr, key)
-	if strings.Contains(msg, "%s") {
-		return fmt.Sprintf(msg, settingsText(tr, "common_settings_save_failed"))
-	}
-	return msg
 }
 
 func settingsBackupHandleCardReadErr(p *settingsPress, kind, step string, err error) {
@@ -490,7 +482,7 @@ func settingsBackupRunImportYes(p *settingsPress) *settingsScreen {
 	to := logBackupTargetOf(p.group)
 	report, err := applyBackupImport(p.group.Id, consumed.Backup, consumed.Modules)
 	if err != nil {
-		notice := settingsNoticeWarn(settingsBackupFormatFailNotice(p.tr, "backup_import_failed"))
+		notice := settingsNoticeWarn(settingsText(p.tr, "backup_import_failed"))
 		screen := renderSettingsBackup(p.view(), settingsBackupAllMask, notice)
 		return &screen
 	}
@@ -553,7 +545,7 @@ func settingsBackupRunResetYes(p *settingsPress) *settingsScreen {
 	}
 	to := logBackupTargetOf(p.group)
 	if err := applyBackupReset(p.group.Id, consumed.Modules); err != nil {
-		notice := settingsNoticeWarn(settingsBackupFormatFailNotice(p.tr, "backup_reset_failed"))
+		notice := settingsNoticeWarn(settingsText(p.tr, "backup_reset_failed"))
 		screen := renderSettingsBackup(p.view(), settingsBackupAllMask, notice)
 		return &screen
 	}
@@ -669,12 +661,17 @@ func renderSettingsTypedPrompt(v settingsView, pageKey, waitKey, rulesKey, cance
 }
 
 // renderSettingsBackupConfirm draws a two-tap Import or Reset confirmation card. Pure.
-func renderSettingsBackupConfirm(v settingsView, bodyKey, yesBtnKey, yesAct string, modules []string, token string) settingsScreen {
+func renderSettingsBackupConfirm(v settingsView, bodyKey, yesBtnKey, yesAct string, modules []string, token string, notes ...string) settingsScreen {
 	body := []string{
 		settingsText(v.Tr, bodyKey, i18n.TranslationParams{
 			"modules": strconv.Itoa(len(modules)),
 			"list":    buildModuleList(modules),
 		}),
+	}
+	for _, note := range notes {
+		if note != "" {
+			body = append(body, "", note)
+		}
 	}
 	k := newSettingsKeyboard(v)
 	var actionRow []gotgbot.InlineKeyboardButton
@@ -696,8 +693,8 @@ func renderSettingsBackupConfirm(v settingsView, bodyKey, yesBtnKey, yesAct stri
 }
 
 // renderSettingsBackupImportConfirm draws the two-tap Import confirmation card. Pure.
-func renderSettingsBackupImportConfirm(v settingsView, modules []string, token string) settingsScreen {
-	return renderSettingsBackupConfirm(v, "backup_import_confirm", "settings_btn_bkp_import_yes", settingsActBackupImportYes, modules, token)
+func renderSettingsBackupImportConfirm(v settingsView, modules []string, token, grants string) settingsScreen {
+	return renderSettingsBackupConfirm(v, "backup_import_confirm", "settings_btn_bkp_import_yes", settingsActBackupImportYes, modules, token, grants)
 }
 
 // renderSettingsBackupResetConfirm draws the two-tap Reset confirmation card. Pure.

@@ -20,6 +20,7 @@ Everything that happens in the group, written to a channel of your own. Every fa
 - /logcategories — lists the categories.
 - /log `<category>` — turns a category on.
 - /nolog `<category>` — turns a category off.
+To change anything with /setlog, /unsetlog, /log, /nolog, you must be the group owner or an admin who can change group info.
 
 **Categories**
 - `settings` — every settings change

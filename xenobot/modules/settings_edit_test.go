@@ -19,6 +19,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/rules"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 )
 
@@ -889,12 +890,23 @@ func TestSettingsAuthorityParityGreetings(t *testing.T) {
 			t.Error("/cleanwelcome on wrote although it was refused")
 		}
 
-		// The switch is allowed to any administrator, in the menu as /welcome off is.
+		// The on/off switch needs can_change_info too, in the menu and in /welcome off.
 		settingsEditPressAs(env, menuChat, menuAdmin, menuMsgID, "w", "e", "0")
+		if _, ok := settingsEditStored(t, menuChat.Id); ok {
+			t.Error("a refused switch press wrote a row")
+		}
+		env.sendIn(commandChat, commandAdmin, "/welcome off")
+		if row, ok := settingsEditStored(t, commandChat.Id); ok && !row.WelcomeSettings.ShouldWelcome {
+			t.Error("/welcome off wrote although it was refused")
+		}
+
+		allowed, allowedCommand := newAdmin(env, menuChat, true), newAdmin(env, commandChat, true)
+		cache.InvalidateAdminCache(commandChat.Id)
+		settingsEditPressAs(env, menuChat, allowed, menuMsgID, "w", "e", "0")
 		if row, ok := settingsEditStored(t, menuChat.Id); !ok || row.WelcomeSettings.ShouldWelcome {
 			t.Errorf("the switch press left %+v (found %v), want welcome off", row, ok)
 		}
-		env.sendIn(commandChat, commandAdmin, "/welcome off")
+		env.sendIn(commandChat, allowedCommand, "/welcome off")
 		if row, ok := settingsEditStored(t, commandChat.Id); !ok || row.WelcomeSettings.ShouldWelcome {
 			t.Errorf("/welcome off left %+v (found %v), want welcome off", row, ok)
 		}
@@ -955,8 +967,8 @@ func TestSettingsEditRegistry(t *testing.T) {
 			t.Errorf("page %q declares %d controls, want %d", w.key, len(pg.Controls), wantControls)
 		}
 	}
-	if pg, _ := settingsPageByKey("w"); pg.Controls[settingsEditControlOnce].Right != settingsRightAdmin {
-		t.Errorf("Welcome control o declares right %d, want settingsRightAdmin", pg.Controls[settingsEditControlOnce].Right)
+	if pg, _ := settingsPageByKey("w"); pg.Controls[settingsEditControlOnce].Right != settingsRightChangeInfo {
+		t.Errorf("Welcome control o declares right %d, want settingsRightChangeInfo", pg.Controls[settingsEditControlOnce].Right)
 	}
 	if pg, _ := settingsPageByKey("g"); len(pg.Controls) != 3 || pg.Controls[settingsEditControlOnce].Set != nil {
 		t.Error("Greet once must be on Welcome only")
@@ -975,8 +987,8 @@ func TestSettingsEditRegistry(t *testing.T) {
 		if key == "r" {
 			continue
 		}
-		if got := pg.Controls[settingsEditControlEnabled].Right; got != settingsRightAdmin {
-			t.Errorf("page %q control e declares right %d, want settingsRightAdmin", key, got)
+		if got := pg.Controls[settingsEditControlEnabled].Right; got != settingsRightChangeInfo {
+			t.Errorf("page %q control e declares right %d, want settingsRightChangeInfo", key, got)
 		}
 		if got := pg.Controls[settingsEditControlClean].Right; got != settingsRightChangeInfo {
 			t.Errorf("page %q control d declares right %d, want settingsRightChangeInfo", key, got)

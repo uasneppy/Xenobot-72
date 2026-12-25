@@ -42,7 +42,7 @@ func init() {
 		// /lock and /unlock ask IsUserConnected(true, true) first: an administrator and the bot as an
 		// administrator. A press never writes without both.
 		controls[row.Code] = settingsControl{
-			Right:    settingsRightAdminFloodBot,
+			Right:    settingsRightRestrictConnectedBot,
 			Set:      settingsLocksControl(row),
 			Actions:  []string{settingsActToggle},
 			Validate: settingsEditSwitchValue,

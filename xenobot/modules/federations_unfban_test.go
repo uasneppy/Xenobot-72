@@ -55,6 +55,7 @@ func TestUnfbanUnbansTheUserInEveryFedChat(t *testing.T) {
 	require.NoError(t, federations.PromoteFedAdmin(fed.FedID, admin.Id))
 	_, _, err = federations.Fban(fed.FedID, target, admin.Id, "spam")
 	require.NoError(t, err)
+	applyActiveFban(bot, fed.FedID, target, nil)
 
 	group := gotgbot.Chat{Id: knows, Type: "supergroup", Title: "fed chat"}
 	if err := federationsModule.unfban(bot, newModuleMessageContext(bot, group, admin, fmt.Sprintf("/unfban %d", target))); err != ext.EndGroups {
@@ -90,11 +91,12 @@ func TestApplyActiveUnfbanKeepsBansFromSubscribedFeds(t *testing.T) {
 	_, _, err = federations.Fban(fedB.FedID, target, fedB.OwnerID, "raid")
 	require.NoError(t, err)
 
-	applyActiveUnfban(bot, fedA.FedID, target, nil)
+	applyActiveUnfban(bot, fedA.FedID, target, false, nil)
 	require.Empty(t, unbansOf(client, target), "B still bans the user, so A's chats must keep them out")
 
-	require.NoError(t, federations.Unfban(fedB.FedID, target))
-	applyActiveUnfban(bot, fedA.FedID, target, nil)
+	_, err = federations.Unfban(fedB.FedID, target)
+	require.NoError(t, err)
+	applyActiveUnfban(bot, fedA.FedID, target, false, nil)
 	calls := unbansOf(client, target)
 	require.Len(t, calls, 1)
 	require.Equal(t, fmt.Sprint(chatID), fmt.Sprint(calls[0].Params["chat_id"]))

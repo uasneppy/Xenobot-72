@@ -351,7 +351,7 @@ func (moduleStruct) start(b *gotgbot.Bot, ctx *ext.Context) error {
 				return err
 			}
 		} else {
-			log.WithField("args", args).Debug("Unexpected number of args in /start deep link")
+			log.WithField("args", len(args)).Debug("Unexpected number of args in /start deep link")
 		}
 	} else {
 		if len(args) == 2 {

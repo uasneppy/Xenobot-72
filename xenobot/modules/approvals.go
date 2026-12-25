@@ -83,6 +83,9 @@ func (m moduleStruct) approveUser(b *gotgbot.Bot, ctx *ext.Context) error {
 		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_user_admin_cmd_error", "chat_status_user_admin_button_error", chat_status.WithReplyFallback())
 		return ext.EndGroups
 	}
+	if !requireRestrictRight(b, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 
 	targetUserID, reason := extraction.ExtractUserAndText(b, ctx)
 	switch targetUserID {
@@ -156,6 +159,9 @@ func (m moduleStruct) unapproveUser(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	if !chat_status.RequireUserAdmin(b, ctx, chat, user.Id) {
 		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_user_admin_cmd_error", "chat_status_user_admin_button_error", chat_status.WithReplyFallback())
+		return ext.EndGroups
+	}
+	if !requireRestrictRight(b, ctx, chat, user.Id) {
 		return ext.EndGroups
 	}
 
@@ -257,12 +263,12 @@ func (m moduleStruct) checkApprovalStatus(b *gotgbot.Bot, ctx *ext.Context) erro
 	}
 
 	_, approverName, approverFound := extraction.GetUserInfo(foundUser.ApprovedBy)
-	if !approverFound {
+	if !approverFound || approverName == "" {
 		approverName = strconv.FormatInt(foundUser.ApprovedBy, 10)
 	}
 
 	_, targetName, targetFound := extraction.GetUserInfo(foundUser.UserID)
-	if !targetFound {
+	if !targetFound || targetName == "" {
 		targetName = strconv.FormatInt(foundUser.UserID, 10)
 	}
 
@@ -323,7 +329,7 @@ func (m moduleStruct) listApprovedUsers(b *gotgbot.Bot, ctx *ext.Context) error 
 		sb.WriteString(strings.TrimRight(listHeader, "\n") + "\n")
 		for _, a := range approvedUsers {
 			_, name, found := extraction.GetUserInfo(a.UserID)
-			if !found {
+			if !found || name == "" {
 				name = strconv.FormatInt(a.UserID, 10)
 			}
 			item := fmt.Sprintf(listItem, html.EscapeString(name))
@@ -359,7 +365,7 @@ func (m moduleStruct) listApprovedUsers(b *gotgbot.Bot, ctx *ext.Context) error 
 	fmt.Fprintf(&fileSb, "%s\n\n", time.Now().Format(time.RFC3339))
 	for i, a := range approvedUsers {
 		_, name, found := extraction.GetUserInfo(a.UserID)
-		if !found {
+		if !found || name == "" {
 			name = strconv.FormatInt(a.UserID, 10)
 		}
 		item := fmt.Sprintf(fileItem, i+1, name)
@@ -490,7 +496,7 @@ func (m moduleStruct) unapproveAllCallback(b *gotgbot.Bot, ctx *ext.Context) err
 				"chatId": query.Message.GetChat().Id,
 				"error":  err,
 			}).Error("Failed to remove all approved users")
-			helpText, _ = tr.GetString(strings.ToLower(m.moduleName)+"_unapproveall_error", i18n.TranslationParams{"error": html.EscapeString(err.Error())})
+			helpText, _ = tr.GetString(strings.ToLower(m.moduleName)+"_unapproveall_error")
 		} else {
 			if approved > 0 {
 				logAdminAction(b, ctx.EffectiveChat, pressActorOf(b, ctx.EffectiveChat, user), "❎", "log_t_unapproved",
@@ -558,4 +564,6 @@ func LoadApprovals(dispatcher *ext.Dispatcher) {
 
 func init() {
 	RegisterLegacyModule("Approvals", 40, LoadApprovals)
+	RegisterAnonymousAdminHandler("approve", approvalsModule.approveUser)
+	RegisterAnonymousAdminHandler("unapprove", approvalsModule.unapproveUser)
 }

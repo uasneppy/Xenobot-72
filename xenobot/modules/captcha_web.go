@@ -178,15 +178,10 @@ func captchaWebStatsSection() string {
 }
 
 // CaptchaWebStartupWarnings returns the startup warnings of an enabled web captcha (D-31):
-// the captcha routes share the HTTP port with /metrics, /db_metrics, /health, pprof and the
-// webhook, and an empty trusted proxy list collapses the per-address limit. It takes no
-// secret, so it cannot leak one.
-func CaptchaWebStartupWarnings(metricsTokenSet bool, trustedProxies string) []string {
+// an empty trusted proxy list collapses the per-address limit. It takes no secret, so it
+// cannot leak one.
+func CaptchaWebStartupWarnings(trustedProxies string) []string {
 	var warnings []string
-	if !metricsTokenSet {
-		warnings = append(warnings, "[CaptchaWeb] METRICS_AUTH_TOKEN is not set: the captcha routes share the HTTP port "+
-			"with /metrics, /db_metrics, /health, pprof and the webhook. Forward only /captcha and /captcha/* through the public proxy.")
-	}
 	if strings.TrimSpace(trustedProxies) == "" {
 		warnings = append(warnings, "[CaptchaWeb] CAPTCHA_WEB_TRUSTED_PROXIES is empty: X-Forwarded-For is ignored "+
 			"and requests from a private or loopback address get no per-address limit. Set it to your reverse proxy's address.")

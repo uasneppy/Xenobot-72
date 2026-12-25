@@ -409,18 +409,19 @@ func TestSettingsAuthorityOnce(t *testing.T) {
 		return admin
 	}
 
-	t.Run("any live administrator may press it when the owner let admins in", func(t *testing.T) {
+	t.Run("an administrator the owner let in needs can_change_info to press it", func(t *testing.T) {
 		for _, canChangeInfo := range []bool{false, true} {
 			env := newSettingsEditEnv(t)
 			chat := env.addChat()
 			editCleanup(t, chat.Id)
 			admin := newAdmin(env, chat, canChangeInfo)
 			settingsEditPressAs(env, chat, admin, menuMsgID, "w", "o", "1")
-			if answer, alert := env.lastAnswer(); alert {
-				t.Errorf("can_change_info %v: the press was refused with %q", canChangeInfo, answer)
+			answer, alert := env.lastAnswer()
+			if refused := alert && strings.Contains(answer, staffMarker("settings_no_change_info")); refused == canChangeInfo {
+				t.Errorf("can_change_info %v: answer = %q (alert %v)", canChangeInfo, answer, alert)
 			}
-			if !settingsOnceStored(t, chat.Id) {
-				t.Errorf("can_change_info %v: the press did not write welcome_once", canChangeInfo)
+			if settingsOnceStored(t, chat.Id) != canChangeInfo {
+				t.Errorf("can_change_info %v: welcome_once stored = %v", canChangeInfo, !canChangeInfo)
 			}
 		}
 	})

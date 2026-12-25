@@ -164,6 +164,9 @@ func DeleteFederation(fedID string) error {
 		if err := tx.Where("subscribed_fed_id = ?", fedID).Find(&subscribers).Error; err != nil {
 			return err
 		}
+		if err := tx.Where("fed_id = ?", fedID).Delete(&models.FederationBanChat{}).Error; err != nil {
+			return err
+		}
 		if err := tx.Where("fed_id = ?", fedID).Delete(&models.FederationBan{}).Error; err != nil {
 			return err
 		}
@@ -239,6 +242,16 @@ func GetChatFed(chatID int64) *models.FederationChat {
 }
 
 func GetChatFedContext(ctx context.Context, chatID int64) *models.FederationChat {
+	row, err := LoadChatFed(ctx, chatID)
+	if err != nil {
+		log.Errorf("[Federations] GetChatFed: %v", err)
+		return nil
+	}
+	return row
+}
+
+// LoadChatFed is the chat's federation membership, nil for none, with a failed read reported.
+func LoadChatFed(ctx context.Context, chatID int64) (*models.FederationChat, error) {
 	result, err := cache.GetFromCacheOrLoad(ctx, cache.CacheKey(cachePrefixFedChat, chatID), cache.CacheTTLFederation, func(ctx context.Context) (models.FederationChat, error) {
 		var row models.FederationChat
 		err := db.GetRecordContext(ctx, &row, models.FederationChat{ChatID: chatID})
@@ -251,13 +264,12 @@ func GetChatFedContext(ctx context.Context, chatID int64) *models.FederationChat
 		return row, nil
 	})
 	if err != nil {
-		log.Errorf("[Federations] GetChatFed: %v", err)
-		return nil
+		return nil, err
 	}
 	if result.ChatID == 0 {
-		return nil
+		return nil, nil
 	}
-	return &result
+	return &result, nil
 }
 
 func JoinFed(chatID int64, chatName, fedID string) error {
@@ -383,7 +395,16 @@ func IsFedAdmin(fedID string, userID int64) bool {
 }
 
 func listCachedColumn[Row any, ID any](cacheKey, op string, filter Row, pick func(Row) ID) []ID {
-	result, err := cache.GetFromCacheOrLoad(context.Background(), cacheKey, cache.CacheTTLFederation, func(ctx context.Context) ([]ID, error) {
+	result, err := loadCachedColumn(cacheKey, filter, pick)
+	if err != nil {
+		log.Errorf("[Federations] %s: %v", op, err)
+		return nil
+	}
+	return result
+}
+
+func loadCachedColumn[Row any, ID any](cacheKey string, filter Row, pick func(Row) ID) ([]ID, error) {
+	return cache.GetFromCacheOrLoad(context.Background(), cacheKey, cache.CacheTTLFederation, func(ctx context.Context) ([]ID, error) {
 		var rows []Row
 		if err := db.GetRecordsContext(ctx, &rows, filter); err != nil {
 			return nil, err
@@ -394,11 +415,6 @@ func listCachedColumn[Row any, ID any](cacheKey, op string, filter Row, pick fun
 		}
 		return ids, nil
 	})
-	if err != nil {
-		log.Errorf("[Federations] %s: %v", op, err)
-		return nil
-	}
-	return result
 }
 
 func ListFedAdmins(fedID string) []int64 {
@@ -528,6 +544,9 @@ func Fban(fedID string, userID, bannedBy int64, reason string) (*models.Federati
 		UserID:   userID,
 		Reason:   reason,
 		BannedBy: bannedBy,
+		// Only a new row is tracked: an older ban keeps its value, having no records of where
+		// it already banned.
+		Tracked: true,
 	}
 	err := db.DB.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "fed_id"}, {Name: "user_id"}},
@@ -542,17 +561,63 @@ func Fban(fedID string, userID, bannedBy int64, reason string) (*models.Federati
 	return &row, created, nil
 }
 
-func Unfban(fedID string, userID int64) error {
-	result := db.DB.Where("fed_id = ? AND user_id = ?", fedID, userID).Delete(&models.FederationBan{})
+// Unfban removes the ban and reports whether the removed ban was tracked.
+func Unfban(fedID string, userID int64) (tracked bool, err error) {
+	var removed []models.FederationBan
+	result := db.DB.Clauses(clause.Returning{Columns: []clause.Column{{Name: "tracked"}}}).
+		Where("fed_id = ? AND user_id = ?", fedID, userID).Delete(&removed)
 	if result.Error != nil {
 		log.Errorf("[Federations] Unfban: %v", result.Error)
-		return result.Error
+		return false, result.Error
 	}
 	if result.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
+		return false, gorm.ErrRecordNotFound
 	}
 	invalidateBan(fedID, userID)
-	return nil
+	return len(removed) > 0 && removed[0].Tracked, nil
+}
+
+// RecordBanChat records that the federation's ban banned the user in the chat.
+func RecordBanChat(fedID string, chatID, userID int64) error {
+	return recordBanChat(db.DB, fedID, chatID, userID)
+}
+
+func recordBanChat(tx *gorm.DB, fedID string, chatID, userID int64) error {
+	return tx.Clauses(clause.OnConflict{DoNothing: true}).
+		Create(&models.FederationBanChat{FedID: fedID, ChatID: chatID, UserID: userID}).Error
+}
+
+// ListBanChats returns the chats where the federation's ban is recorded to have banned the user.
+func ListBanChats(fedID string, userID int64) ([]int64, error) {
+	var ids []int64
+	err := db.DB.Model(&models.FederationBanChat{}).
+		Where("fed_id = ? AND user_id = ?", fedID, userID).Pluck("chat_id", &ids).Error
+	return ids, err
+}
+
+// DeleteBanChat forgets one record.
+func DeleteBanChat(fedID string, chatID, userID int64) error {
+	return db.DB.Where("fed_id = ? AND chat_id = ? AND user_id = ?", fedID, chatID, userID).
+		Delete(&models.FederationBanChat{}).Error
+}
+
+// ForgetBanChats drops every federation's record of the user in the chat: they are not banned there.
+func ForgetBanChats(chatID, userID int64) error {
+	return db.DB.Where("user_id = ? AND chat_id = ?", userID, chatID).Delete(&models.FederationBanChat{}).Error
+}
+
+// MoveBanChat hands a record to the federation whose ban keeps the user out of the chat.
+func MoveBanChat(fromFedID, toFedID string, chatID, userID int64) error {
+	if fromFedID == toFedID {
+		return nil
+	}
+	return db.DB.Transaction(func(tx *gorm.DB) error {
+		if err := recordBanChat(tx, toFedID, chatID, userID); err != nil {
+			return err
+		}
+		return tx.Where("fed_id = ? AND chat_id = ? AND user_id = ?", fromFedID, chatID, userID).
+			Delete(&models.FederationBanChat{}).Error
+	})
 }
 
 func GetFedBan(fedID string, userID int64) *models.FederationBan {
@@ -560,6 +625,16 @@ func GetFedBan(fedID string, userID int64) *models.FederationBan {
 }
 
 func GetFedBanContext(ctx context.Context, fedID string, userID int64) *models.FederationBan {
+	ban, err := loadFedBan(ctx, fedID, userID)
+	if err != nil {
+		log.Errorf("[Federations] GetFedBan: %v", err)
+		return nil
+	}
+	return ban
+}
+
+// loadFedBan is GetFedBanContext that tells a failed read apart from "not banned".
+func loadFedBan(ctx context.Context, fedID string, userID int64) (*models.FederationBan, error) {
 	result, err := cache.GetFromCacheOrLoad(ctx,
 		cache.CacheKey(cachePrefixFedBan, fedID, userID),
 		cache.CacheTTLFederation,
@@ -576,25 +651,40 @@ func GetFedBanContext(ctx context.Context, fedID string, userID int64) *models.F
 		},
 	)
 	if err != nil {
-		log.Errorf("[Federations] GetFedBan: %v", err)
-		return nil
+		return nil, err
 	}
 	if result.UserID == missingBanUserID {
-		return nil
+		return nil, nil
 	}
-	return &result
+	return &result, nil
 }
 
-func FindBanInFedTree(fedID string, userID int64) (*models.FederationBan, string) {
-	if ban := GetFedBan(fedID, userID); ban != nil {
-		return ban, fedID
+// FindBanInFedTree returns the ban of the user in fedID or in a federation it subscribes to,
+// with the federation that owns it. An error means a part of the tree could not be read, which
+// is not "not banned"; a ban found before the failure is returned without one.
+func FindBanInFedTree(fedID string, userID int64) (*models.FederationBan, string, error) {
+	ctx := context.Background()
+	ban, err := loadFedBan(ctx, fedID, userID)
+	if ban != nil {
+		return ban, fedID, nil
 	}
-	for _, subID := range ListSubscribedFedIDs(fedID) {
-		if ban := GetFedBan(subID, userID); ban != nil {
-			return ban, subID
+	if err != nil {
+		return nil, "", err
+	}
+	subs, err := LoadSubscribedFedIDs(fedID)
+	if err != nil {
+		return nil, "", err
+	}
+	for _, subID := range subs {
+		ban, subErr := loadFedBan(ctx, subID, userID)
+		if ban != nil {
+			return ban, subID, nil
+		}
+		if subErr != nil {
+			err = subErr
 		}
 	}
-	return nil, ""
+	return nil, "", err
 }
 
 func ListFedBans(fedID string) ([]models.FederationBan, error) {
@@ -658,9 +748,18 @@ func UnsubscribeFed(subscriberFedID, targetFedID string) error {
 }
 
 func ListSubscribedFedIDs(subscriberFedID string) []string {
-	return listCachedColumn(
+	ids, err := LoadSubscribedFedIDs(subscriberFedID)
+	if err != nil {
+		log.Errorf("[Federations] ListSubscribedFedIDs: %v", err)
+		return nil
+	}
+	return ids
+}
+
+// LoadSubscribedFedIDs is ListSubscribedFedIDs with a failed read reported.
+func LoadSubscribedFedIDs(subscriberFedID string) ([]string, error) {
+	return loadCachedColumn(
 		cache.CacheKey(cachePrefixFedSubs, subscriberFedID),
-		"ListSubscribedFedIDs",
 		models.FederationSub{FedID: subscriberFedID},
 		func(row models.FederationSub) string { return row.SubscribedFedID },
 	)
@@ -731,6 +830,7 @@ func ImportBans(fedID string, bans []models.FederationBan) (int, error) {
 	users := make([]models.User, len(rows))
 	for i := range rows {
 		rows[i].FedID = fedID
+		rows[i].Tracked = true
 		users[i] = models.User{UserId: rows[i].UserID}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), importTimeout)

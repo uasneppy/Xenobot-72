@@ -42,8 +42,8 @@ func TestAISpamMessageState(t *testing.T) {
 	}
 
 	const ad = " and now buy cheap coins"
-	text, _ := ask(t, gotgbot.Message{Text: "start " + strings.Repeat("слово ", 700) + ad})["text"].(string)
-	if n := len([]rune(text)); !strings.HasPrefix(text, "start слово") || !strings.HasSuffix(text, ad) || n < 3000 || n > 3100 {
+	text, _ := ask(t, gotgbot.Message{Text: "start " + strings.Repeat("слово ", 900) + ad})["text"].(string)
+	if n := len([]rune(text)); !strings.HasPrefix(text, "start слово") || !strings.HasSuffix(text, ad) || n < 4096 || n > 4200 {
 		t.Errorf("a long text: %d characters, start %.30q, end %q", n, text, text[max(len(text)-30, 0):])
 	}
 

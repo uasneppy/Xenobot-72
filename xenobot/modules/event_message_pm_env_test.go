@@ -149,6 +149,22 @@ func withFastPMCopyPacer(t *testing.T) {
 	opts.RetryAfterUnit = 5 * time.Millisecond
 	pmCopyPacer = ratelimit.NewTelegramPacer(opts)
 	t.Cleanup(func() { pmCopyPacer = previous })
+	withFreshPMCopyCounter(t)
+}
+
+// withFreshPMCopyCounter empties the in-process count of manual copies for one test, so members an earlier
+// test sent to are not at their limit, and puts the old counts back afterwards.
+func withFreshPMCopyCounter(t *testing.T) {
+	t.Helper()
+	swap := func(counts map[string]windowCount) map[string]windowCount {
+		pmCopyLocal.mu.Lock()
+		defer pmCopyLocal.mu.Unlock()
+		old := pmCopyLocal.counts
+		pmCopyLocal.counts = counts
+		return old
+	}
+	previous := swap(nil)
+	t.Cleanup(func() { swap(previous) })
 }
 
 // waitEventPM blocks until no private copy job is in flight.

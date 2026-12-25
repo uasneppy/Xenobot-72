@@ -35,20 +35,17 @@ func failDeletesWith(t *testing.T) {
 	})
 }
 
-// wantEscapedError checks that text carries the escaped error and never the raw markup.
-func wantEscapedError(t *testing.T, text string) {
+// wantNoErrorText checks that a failure report carries nothing of the error, raw or escaped.
+func wantNoErrorText(t *testing.T, text string) {
 	t.Helper()
-	if strings.Contains(text, "<x>") {
-		t.Fatalf("message %q carries the raw error markup", text)
-	}
-	if !strings.Contains(text, "bad &lt;x&gt; &amp; y") {
-		t.Fatalf("message %q does not carry the escaped error", text)
+	if text == "" || strings.Contains(text, "<x>") || strings.Contains(text, "&lt;x&gt;") {
+		t.Fatalf("message %q carries the error text", text)
 	}
 }
 
-// TestBackupResetFailureEscapesError pins MAL-07 for /reset: a failed reset's error text is
-// HTML-escaped before it goes into the HTML reply, so Telegram does not reject the report.
-func TestBackupResetFailureEscapesError(t *testing.T) {
+// TestBackupResetFailureHidesError: a failed reset is reported in fixed words, so no error text reaches
+// the HTML reply.
+func TestBackupResetFailureHidesError(t *testing.T) {
 	withRealLocales(t)
 	tr := i18n.MustNewTranslator("en")
 	client := newModuleBotClient()
@@ -67,12 +64,11 @@ func TestBackupResetFailureEscapesError(t *testing.T) {
 	if len(sends) != 1 {
 		t.Fatalf("sendMessage calls = %d, want the failure report", len(sends))
 	}
-	wantEscapedError(t, fmt.Sprint(sends[0].Params["text"]))
+	wantNoErrorText(t, fmt.Sprint(sends[0].Params["text"]))
 }
 
-// TestUnapproveAllFailureEscapesError pins MAL-07 for /unapproveall: the edited HTML message
-// carries the escaped error text.
-func TestUnapproveAllFailureEscapesError(t *testing.T) {
+// TestUnapproveAllFailureHidesError is the same for /unapproveall's edited message.
+func TestUnapproveAllFailureHidesError(t *testing.T) {
 	withRealLocales(t)
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
@@ -91,5 +87,5 @@ func TestUnapproveAllFailureEscapesError(t *testing.T) {
 	if len(edits) != 1 {
 		t.Fatalf("editMessageText calls = %d, want the failure report", len(edits))
 	}
-	wantEscapedError(t, fmt.Sprint(edits[0].Params["text"]))
+	wantNoErrorText(t, fmt.Sprint(edits[0].Params["text"]))
 }

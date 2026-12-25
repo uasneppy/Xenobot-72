@@ -31,8 +31,11 @@ Docker is the recommended way to deploy Xenobot-72. The provided `docker-compose
     webhook mode, so set <Badge variant="danger">BOT_TOKEN</Badge>,
     <Badge variant="danger">OWNER_ID</Badge>,
     <Badge variant="danger">MESSAGE_DUMP</Badge>,
-    <Badge variant="danger">WEBHOOK_DOMAIN</Badge>, and
-    <Badge variant="danger">WEBHOOK_SECRET</Badge>.
+    <Badge variant="danger">WEBHOOK_DOMAIN</Badge>,
+    <Badge variant="danger">WEBHOOK_SECRET</Badge>,
+    <Badge variant="danger">POSTGRES_PASSWORD</Badge> and
+    <Badge variant="danger">REDIS_PASSWORD</Badge> (make each password with
+    `openssl rand -hex 32`).
   </Step>
 
   <Step title="Start all services">
@@ -55,10 +58,12 @@ services:
     image: ghcr.io/uasneppy/xenobot-72:latest
     container_name: xenobot-72
     restart: always
+    # Graceful shutdown may use up to 60 s (staff runs get 30 s to finish their summaries); Docker's default 10 s would SIGKILL it first.
+    stop_grace_period: 75s
     environment:
-      DATABASE_URL: postgresql://xenobot:xenobot@postgres:5432/xenobot
+      DATABASE_URL: "postgresql://xenobot:${POSTGRES_PASSWORD:?set it in .env, make one with openssl rand -hex 32}@postgres:5432/xenobot"
       REDIS_ADDRESS: redis:6379
-      REDIS_PASSWORD: redis
+      REDIS_PASSWORD: "${REDIS_PASSWORD:?set it in .env, make one with openssl rand -hex 32}"
       AUTO_MIGRATE: "true"
       USE_WEBHOOKS: "true"
       HTTP_PORT: "8080"
@@ -68,6 +73,7 @@ services:
       MESSAGE_DUMP: ${MESSAGE_DUMP}
       WEBHOOK_DOMAIN: ${WEBHOOK_DOMAIN}
       WEBHOOK_SECRET: ${WEBHOOK_SECRET}
+      METRICS_AUTH_TOKEN: ${METRICS_AUTH_TOKEN:-}
     ports:
       - "8080:8080"
     depends_on:
@@ -95,7 +101,7 @@ services:
     restart: always
     environment:
       POSTGRES_USER: xenobot
-      POSTGRES_PASSWORD: xenobot
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set it in .env, make one with openssl rand -hex 32}"
       POSTGRES_DB: xenobot
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
     volumes:
@@ -115,9 +121,12 @@ services:
     image: redis:7-alpine
     container_name: xenobot-redis
     restart: always
-    command: redis-server --requirepass redis
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set it in .env, make one with openssl rand -hex 32}"]
+    environment:
+      # redis-cli reads the password from here, so it is on no command line.
+      REDISCLI_AUTH: "${REDIS_PASSWORD:?set it in .env, make one with openssl rand -hex 32}"
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "redis", "ping"]
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -186,7 +195,24 @@ MESSAGE_DUMP=-100xxxxxxxxxx
 # For webhook mode (production)
 WEBHOOK_DOMAIN=https://your-domain.com
 WEBHOOK_SECRET=<output of: openssl rand -hex 32>
+
+# Passwords of the bundled database and Redis (required, letters and digits only)
+POSTGRES_PASSWORD=<output of: openssl rand -hex 32>
+REDIS_PASSWORD=<output of: openssl rand -hex 32>
+
+# Optional: turns on /metrics, /db_metrics and pprof
+METRICS_AUTH_TOKEN=
 ```
+
+## Upgrading an existing install
+
+Earlier versions of the compose file held fixed passwords. The `postgres_data` volume keeps the password the database was created with, so set `POSTGRES_PASSWORD` to that old value (`xenobot`) and start the stack. Then change it:
+
+```bash
+docker compose exec postgres psql -U xenobot -d xenobot -c "ALTER USER xenobot PASSWORD '<new password>';"
+```
+
+Put the new value in `.env` and run `docker compose up -d` again. The Redis password can be changed at once.
 
 For a complete list of environment variables, see the [Environment Reference](/api-reference/environment/).
 

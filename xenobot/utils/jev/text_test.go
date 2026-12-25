@@ -10,6 +10,14 @@ import (
 	"testing"
 )
 
+// Telegram takes texts and captions of at most 4096 characters, so none of them is cut.
+func TestMessageTextKeepsEveryTelegramText(t *testing.T) {
+	text := strings.Repeat("a", 2048) + "middle" + strings.Repeat("b", 4096-2048-len("middle"))
+	if got := MessageText(text); got != text {
+		t.Fatalf("MessageText kept %d of 4096 characters", len([]rune(got)))
+	}
+}
+
 func TestMessageText(t *testing.T) {
 	half := MaxMessageRunes / 2
 	for name, tc := range map[string]struct{ in, want string }{

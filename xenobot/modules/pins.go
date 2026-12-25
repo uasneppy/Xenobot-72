@@ -367,6 +367,10 @@ func (moduleStruct) antichannelpin(b *gotgbot.Bot, ctx *ext.Context) error {
 	args := ctx.Args()
 
 	if len(args) >= 2 {
+		user := chat_status.RequireUser(b, ctx)
+		if user == nil || !requireChangeInfoRight(b, ctx, chat, user.Id) {
+			return ext.EndGroups
+		}
 		switch strings.ToLower(args[1]) {
 		case "on", "yes", "true":
 			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
@@ -445,6 +449,10 @@ func (moduleStruct) cleanlinked(b *gotgbot.Bot, ctx *ext.Context) error {
 	args := ctx.Args()
 
 	if len(args) >= 2 {
+		user := chat_status.RequireUser(b, ctx)
+		if user == nil || !requireChangeInfoRight(b, ctx, chat, user.Id) {
+			return ext.EndGroups
+		}
 		switch strings.ToLower(args[1]) {
 		case "on", "yes", "true":
 			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
@@ -781,4 +789,6 @@ func init() {
 	RegisterAnonymousAdminHandler("unpin", pinsModule.unpinAnonAdmin)
 	RegisterAnonymousAdminHandler("permapin", pinsModule.permaPinAnonAdmin)
 	RegisterAnonymousAdminHandler("unpinall", pinsModule.unpinAllAnonAdmin)
+	RegisterAnonymousAdminHandler("antichannelpin", pinsModule.antichannelpin)
+	RegisterAnonymousAdminHandler("cleanlinked", pinsModule.cleanlinked)
 }

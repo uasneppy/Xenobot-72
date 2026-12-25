@@ -24,7 +24,9 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/backup"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/federations"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
@@ -587,6 +589,9 @@ func (m moduleStruct) exportHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_bot_not_admin", "", chat_status.WithReply())
 		return ext.EndGroups
 	}
+	if !requireChangeInfoRight(b, ctx, chat, user.Id) {
+		return ext.EndGroups
+	}
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 
@@ -819,8 +824,8 @@ func (m moduleStruct) importHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	token, err := storePendingImport(chat.Id, bkp, importModules)
 	if err != nil {
-		log.Errorf("[Backup] Failed to store pending import: %v", err)
-		text, _ := tr.GetString("backup_import_failed", i18n.TranslationParams{"error": html.EscapeString(err.Error())})
+		log.Errorf("[Backup] Failed to store pending import for chat %d: %v", chat.Id, err)
+		text, _ := tr.GetString("backup_import_failed")
 		_, _ = msg.Reply(b, text, formatting.Shtml())
 		return ext.EndGroups
 	}
@@ -829,6 +834,9 @@ func (m moduleStruct) importHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		"modules": fmt.Sprintf("%d", len(importModules)),
 		"list":    buildModuleList(importModules),
 	})
+	if grants := backupImportGrantsText(tr, bkp, importModules); grants != "" {
+		confirmText += "\n\n" + grants
+	}
 
 	keyboard := buildImportKeyboard(tr, chat.Id, token)
 
@@ -899,8 +907,8 @@ func (m moduleStruct) resetHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	token, err := storePendingReset(chat.Id, resetModules)
 	if err != nil {
-		log.Errorf("[Backup] Failed to store pending reset: %v", err)
-		text, _ := tr.GetString("backup_reset_failed", i18n.TranslationParams{"error": html.EscapeString(err.Error())})
+		log.Errorf("[Backup] Failed to store pending reset for chat %d: %v", chat.Id, err)
+		text, _ := tr.GetString("backup_reset_failed")
 		_, _ = msg.Reply(b, text, formatting.Shtml())
 		return ext.EndGroups
 	}
@@ -975,6 +983,37 @@ func (m moduleStruct) backupCallbackHandler(b *gotgbot.Bot, ctx *ext.Context) er
 	return ext.EndGroups
 }
 
+// backupImportGrantsText lists, for a confirm card, what the import would hand out: the
+// federation the group would join, approvals and unproven anonymous admins. "" for none.
+func backupImportGrantsText(tr *i18n.Translator, bkp *backup.BackupFormat, modules []string) string {
+	grants := backup.GrantsOf(bkp, modules)
+	var lines []string
+	add := func(key string, params i18n.TranslationParams) {
+		line, _ := tr.GetString(key, params)
+		lines = append(lines, line)
+	}
+	if grants.FedID != "" {
+		// The ID comes from the uploaded file.
+		id := html.EscapeString(logClean(grants.FedID, 40))
+		if fed := federations.GetFed(grants.FedID); fed != nil {
+			owner := fmt.Sprintf("<code>%d</code>", fed.OwnerID)
+			if _, name, found := user.GetUserInfoById(fed.OwnerID); found && name != "" {
+				owner = logText(name, 32) + " (" + owner + ")"
+			}
+			add("backup_import_grant_fed", i18n.TranslationParams{"name": html.EscapeString(fed.Name), "id": id, "owner": owner})
+		} else {
+			add("backup_import_grant_unknown", i18n.TranslationParams{"id": id})
+		}
+	}
+	if grants.ApprovedUsers > 0 {
+		add("backup_import_grant_approvals", i18n.TranslationParams{"count": grants.ApprovedUsers})
+	}
+	if grants.AnonAdmin {
+		add("backup_import_grant_anon", nil)
+	}
+	return strings.Join(lines, "\n")
+}
+
 // applyBackupImport executes a validated backup import for chatID and logs numeric IDs only.
 // Shared by /import confirmation and the private Backup settings page.
 func applyBackupImport(chatID int64, bkp *backup.BackupFormat, modules []string) (backup.ImportReport, error) {
@@ -1039,9 +1078,7 @@ func (m moduleStruct) handleConfirmImport(b *gotgbot.Bot, ctx *ext.Context, tr *
 	to := logBackupTargetOf(chat)
 	report, err := applyBackupImport(chat.Id, bkp, modules)
 	if err != nil {
-		text, _ := tr.GetString("backup_import_failed", i18n.TranslationParams{
-			"error": html.EscapeString(err.Error()),
-		})
+		text, _ := tr.GetString("backup_import_failed")
 		_, _ = b.SendMessage(chat.Id, text, formatting.Shtml())
 		return ext.EndGroups
 	}
@@ -1127,9 +1164,7 @@ func (m moduleStruct) handleConfirmReset(b *gotgbot.Bot, ctx *ext.Context, tr *i
 
 	to := logBackupTargetOf(chat)
 	if err := applyBackupReset(chat.Id, modules); err != nil {
-		text, _ := tr.GetString("backup_reset_failed", i18n.TranslationParams{
-			"error": html.EscapeString(err.Error()),
-		})
+		text, _ := tr.GetString("backup_reset_failed")
 		_, _ = b.SendMessage(chat.Id, text, formatting.Shtml())
 		return ext.EndGroups
 	}
@@ -1238,5 +1273,6 @@ func LoadBackup(dispatcher *ext.Dispatcher) {
 
 func init() {
 	RegisterLegacyModule("Backup", 270, LoadBackup)
+	RegisterAnonymousAdminHandler("export", backupModule.exportHandler)
 	startPendingCleanupTicker()
 }

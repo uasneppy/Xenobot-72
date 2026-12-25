@@ -52,7 +52,7 @@ For detailed command usage, refer to the commands table above.
 
 ## Required Permissions
 
-- `/allowconnect` — Requires **Admin** (`IsUserAdmin`) in the target group.
+- `/allowconnect` — Requires **Admin** in the target group; changing it needs **Change Group Info**.
 - `/connect`, `/disconnect`, `/connection`, `/reconnect` — Available to all
   users, but connection authorization depends on the target chat's settings
   (admins always allowed; non-admins need `allow_connect` enabled and must

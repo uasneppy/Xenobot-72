@@ -35,26 +35,27 @@ cp sample.env .env
 [`docker-compose.yml`](https://github.com/uasneppy/Xenobot-72/blob/main/docker-compose.yml) запускає бота разом із PostgreSQL 17 і Redis 7. Образ бота — `ghcr.io/uasneppy/xenobot-72:latest`. Файл задає `AUTO_MIGRATE=true`, `USE_WEBHOOKS=true` і `DROP_PENDING_UPDATES=true`, публікує порт 8080, перевіряє контейнер командою `/app/xenobot-72 --health` і задає `stop_grace_period: 75s`, щоб вимкнення мало повний бюджет 60 секунд. Потрібен публічний HTTPS-домен, що проксіює на порт 8080.
 
 ```bash
-# .env must define BOT_TOKEN, OWNER_ID, MESSAGE_DUMP, WEBHOOK_DOMAIN and WEBHOOK_SECRET
+# .env must define BOT_TOKEN, OWNER_ID, MESSAGE_DUMP, WEBHOOK_DOMAIN, WEBHOOK_SECRET,
+# POSTGRES_PASSWORD and REDIS_PASSWORD
 docker compose up -d
 docker compose logs -f xenobot
 ```
 
 Два факти про цей стек.
 
-- Compose передає в контейнер бота лише ці п'ять змінних із `.env`. Налаштування Turnstile, `METRICS_AUTH_TOKEN`, `TYPESAFE_API_KEY` і всі інші параметри потребують файлу перевизначення. `local.docker-compose.yml` уже в git-ignore, а значення мають бути й у `.env`, бо Compose бере `${...}` звідти:
+- Compose передає в контейнери лише ці змінні та необов'язковий `METRICS_AUTH_TOKEN` із `.env`. Налаштування Turnstile, `TYPESAFE_API_KEY` і всі інші параметри потребують файлу перевизначення. `local.docker-compose.yml` уже в git-ignore, а значення мають бути й у `.env`, бо Compose бере `${...}` звідти:
 
   ```yaml
   # local.docker-compose.yml
   services:
     xenobot:
       environment:
-        METRICS_AUTH_TOKEN: ${METRICS_AUTH_TOKEN}
         TYPESAFE_API_KEY: ${TYPESAFE_API_KEY}
   ```
 
   Запустіть його командою `docker compose -f docker-compose.yml -f local.docker-compose.yml up -d`.
-- Стек постачається з фіксованими демо-обліковими даними: `xenobot` і `xenobot` для PostgreSQL та `redis` для Redis. PostgreSQL і Redis портів не публікують. Змініть облікові дані, перш ніж використовувати стек для чогось справжнього.
+- У стеку немає паролів. Задайте `POSTGRES_PASSWORD` і `REDIS_PASSWORD` у `.env`, кожен згенеруйте командою `openssl rand -hex 32` (лише літери та цифри, бо пароль бази є частиною `DATABASE_URL`). Без них Compose не запуститься. PostgreSQL і Redis портів не публікують.
+- **Оновлення наявної інсталяції:** том `postgres_data` зберігає пароль, з яким базу створено (попередні версії файлу використовували `xenobot`). Задайте `POSTGRES_PASSWORD` із цим старим значенням і запустіть стек. Потім змініть пароль командою `docker compose exec postgres psql -U xenobot -d xenobot -c "ALTER USER xenobot PASSWORD '<новий пароль>';"`, впишіть нове значення в `.env` і знову виконайте `docker compose up -d`. Пароль Redis можна змінити одразу.
 
 ### 3b. Запуск із вихідного коду
 
@@ -78,7 +79,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o xenobot-72 .
 1. Спрямуйте публічне HTTPS-ім'я хоста на зворотний проксі з TLS. Проксі пересилає на `HTTP_PORT` бота лише `/captcha` і `/captcha/*`. Маршрути капчі ділять цей порт із `/metrics`, `/db_metrics`, `/health`, pprof і вебхуком, тому більше нічого пересилати не можна. Сам бот списку дозволених шляхів не застосовує.
 2. У BotFather надішліть `/newapp`, задайте Web App URL `https://<host>/captcha` і виберіть коротке ім'я. Пізніші зміни робляться через `/myapps`.
 3. У Cloudflare створіть віджет Turnstile в режимі Managed, указавши у списку імен хостів рівно ваш публічний хост. Скопіюйте ключ сайту й секретний ключ.
-4. Задайте `CAPTCHA_WEB_BASE_URL`, `TELEGRAM_MINI_APP_SHORT_NAME`, `TURNSTILE_SITE_KEY` і `TURNSTILE_SECRET_KEY`. Усі чотири або жодної: якщо задано лише деякі, бот відмовляється стартувати. Також задайте `CAPTCHA_WEB_TRUSTED_PROXIES` і `METRICS_AUTH_TOKEN`, бо бот попереджає під час запуску, коли будь-яка з них порожня. У Compose передавайте їх через файл перевизначення. Секретний ключ ніколи не комітьте.
+4. Задайте `CAPTCHA_WEB_BASE_URL`, `TELEGRAM_MINI_APP_SHORT_NAME`, `TURNSTILE_SITE_KEY` і `TURNSTILE_SECRET_KEY`. Усі чотири або жодної: якщо задано лише деякі, бот відмовляється стартувати. Також задайте `CAPTCHA_WEB_TRUSTED_PROXIES`, бо бот попереджає під час запуску, коли вона порожня. У Compose передавайте їх через файл перевизначення. Секретний ключ ніколи не комітьте.
 5. Перезапустіть і відкрийте `https://<host>/captcha/health`. Відповідь `200` означає, що бот завершив запуск і Redis відповідає.
 6. Виконайте `/captchamode turnstile` у групі. Команду буде відхилено, якщо вебкапча не працює, Redis не відповідає або я не адмін із правом обмежувати учасників. Без Redis вебкапча недоступна, а група з Turnstile отримує математичну капчу.
 
@@ -99,7 +100,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o xenobot-72 .
 | Ендпоінт | Опис |
 | --- | --- |
 | `GET /health` | JSON з `status`, `checks` для бази й Redis, `version` і `uptime`. HTTP 503, коли стан нездоровий |
-| `GET /metrics` | Метрики Prometheus. Bearer-авторизація, коли задано `METRICS_AUTH_TOKEN` |
+| `GET /metrics` | Метрики Prometheus з Bearer-авторизацією. Віддаються, лише коли задано `METRICS_AUTH_TOKEN` |
 | `GET /db_metrics` | Метрики пулу бази як JSON, та сама авторизація |
 | `POST /webhook` | Оновлення Telegram. Лише в режимі вебхука. Заголовок із секретним токеном перевіряється |
 | `/debug/pprof/` | Профілювання Go. Лише коли `ENABLE_PPROF=true` |
@@ -107,4 +108,4 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o xenobot-72 .
 
 `xenobot-72 --health` викликає `/health` на налаштованому порту й завершується з кодом `0` при HTTP 200 і `1` в іншому разі, що підходить для образу distroless без curl. `xenobot-72 --version` друкує версію й завершується.
 
-Усі ці маршрути ділять один порт. Якщо `METRICS_AUTH_TOKEN` порожній, `/metrics` і `/db_metrics` відкриті, а сервер пише попередження. Публічний проксі має пересилати лише `/captcha` і `/captcha/*`. Журнали — JSON, відомі секрети в них приховано. Докладніше — у [моніторингу](https://github.com/uasneppy/Xenobot-72/blob/main/docs/src/content/docs/self-hosting/monitoring.md) і [профілюванні](https://github.com/uasneppy/Xenobot-72/blob/main/docs/src/content/docs/self-hosting/profiling.md).
+Усі ці маршрути ділять один порт. Якщо `METRICS_AUTH_TOKEN` порожній, `/metrics`, `/db_metrics` і `/debug/pprof/` відповідають 404, а сервер пише попередження. Публічний проксі має пересилати лише `/captcha` і `/captcha/*`. Журнали — JSON, відомі секрети в них приховано. Докладніше — у [моніторингу](https://github.com/uasneppy/Xenobot-72/blob/main/docs/src/content/docs/self-hosting/monitoring.md) і [профілюванні](https://github.com/uasneppy/Xenobot-72/blob/main/docs/src/content/docs/self-hosting/profiling.md).

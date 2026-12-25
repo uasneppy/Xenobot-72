@@ -65,6 +65,7 @@ func TestMain(m *testing.M) {
 			&models.FederationAdmin{},
 			&models.FederationChat{},
 			&models.FederationBan{},
+			&models.FederationBanChat{},
 			&models.FederationSub{},
 			&models.CaptchaSettings{},
 			&models.CaptchaAttempts{},

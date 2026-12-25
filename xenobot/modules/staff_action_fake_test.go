@@ -24,6 +24,7 @@ type staffFakeMember struct {
 	IsMember           bool
 	CanSendMessages    bool
 	CanRestrictMembers bool
+	CanChangeInfo      bool
 	Anonymous          bool // an anonymous administrator
 	UntilDate          int64
 	// Perms is the full permission set of a restricted member. When it is set,
@@ -62,6 +63,7 @@ type staffActionFake struct {
 	profiles  map[int64]staffFakeProfile
 	scripted  map[string][]error
 	chatPerms map[int64]gotgbot.ChatPermissions
+	usernames map[int64]string
 	nextMsgID int64
 	sentLog   []staffSentMessage
 	// sendDate, when set, supplies the unix date of every message the fake answers a sendMessage
@@ -155,6 +157,20 @@ func (f *staffActionFake) setMember(chatID, userID int64, m staffFakeMember) {
 	f.fmu.Lock()
 	defer f.fmu.Unlock()
 	f.records[[2]int64{chatID, userID}] = &m
+}
+
+// grantAdmin makes userID an administrator of chatID holding exactly these rights, both in its own
+// getChatMember record and in the admin list the cached checks read.
+func (f *staffActionFake) grantAdmin(chatID, userID int64, restrict, changeInfo bool) {
+	f.setMember(chatID, userID, staffFakeMember{
+		Status:             gotgbot.ChatMemberStatusAdministrator,
+		CanRestrictMembers: restrict,
+		CanChangeInfo:      changeInfo,
+	})
+	f.listAdministrator(chatID, userID)
+	f.smu.Lock()
+	defer f.smu.Unlock()
+	f.listedRights[[2]int64{chatID, userID}] = staffListedRights{Restrict: restrict, ChangeInfo: changeInfo}
 }
 
 // setProfile sets the first name, last name and username the fake reports for userID in
@@ -305,8 +321,8 @@ func staffFakeMemberJSON(userID int64, m *staffFakeMember, profile staffFakeProf
 		return json.RawMessage(fmt.Sprintf(
 			`{"status":"administrator","user":%s,"can_be_edited":false,"can_manage_chat":true,`+
 				`"can_delete_messages":true,"can_manage_video_chats":false,"can_restrict_members":%t,"is_anonymous":%t,`+
-				`"can_promote_members":false,"can_change_info":false,"can_invite_users":true}`,
-			user, m.CanRestrictMembers, m.Anonymous))
+				`"can_promote_members":false,"can_change_info":%t,"can_invite_users":true}`,
+			user, m.CanRestrictMembers, m.Anonymous, m.CanChangeInfo))
 	case gotgbot.ChatMemberStatusRestricted:
 		if m.Perms != nil {
 			return staffFakeRestrictedWithPerms(userID, m, profile)
@@ -453,6 +469,9 @@ func (f *staffActionFake) RequestWithContext(
 		out := map[string]any{"id": chatID, "type": "supergroup", "title": "Test Chat"}
 		if perms, ok := f.chatPerms[chatID]; ok {
 			out["permissions"] = perms
+		}
+		if name, ok := f.usernames[chatID]; ok {
+			out["username"] = name // a user's chat, as Telegram names them now
 		}
 		raw, err := json.Marshal(out)
 		if err != nil {

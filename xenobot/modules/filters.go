@@ -689,6 +689,8 @@ func (m moduleStruct) filterOverWriteHandler(b *gotgbot.Bot, ctx *ext.Context) e
 		return &card.overwriteBase, nil
 	})
 	switch press {
+	case overwritePressNoRight:
+		return ext.EndGroups
 	case overwritePressNotAdmin:
 		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_user_admin_cmd_error", "chat_status_user_admin_button_error", chat_status.WithReplyFallback())
 		return ext.EndGroups

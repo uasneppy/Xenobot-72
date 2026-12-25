@@ -24,6 +24,7 @@ func newSettingsEditEnv(t *testing.T) *settingsEnv {
 	env := newSettingsEnv(t)
 	LoadGreetings(env.dispatcher)
 	LoadRules(env.dispatcher)
+	env.letAdminChangeInfo()
 	editCleanup(t, env.chat.Id)
 	return env
 }
@@ -170,4 +171,8 @@ func listEditAdmin(env *settingsEnv, chat gotgbot.Chat, user gotgbot.User, canCh
 	client.mu.Unlock()
 	env.fake.setMemberRaw(chat.Id, user.Id, raw)
 	env.fake.listAdministrator(chat.Id, user.Id)
+	// The cached admin list the commands read states the same rights as the live record.
+	env.fake.smu.Lock()
+	defer env.fake.smu.Unlock()
+	env.fake.listedRights[[2]int64{chat.Id, user.Id}] = staffListedRights{ChangeInfo: canChangeInfo}
 }

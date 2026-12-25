@@ -13,6 +13,7 @@ Procedure first. Rights are checked every time, mine included.
 - Warnings with a limit (default 3, from 1 to 100), optional warn expiry in days (off by default), and an action at the limit: mute (the default), kick, ban, timed mute or timed ban.
 - Escalation ladder (off by default): define what a member's 1st, 2nd and later automatic offences receive (for example timed mute, longer mute, then ban), per group.
 - Moderation record: I keep warnings, mutes, kicks, bans and deletions by a rule for 365 days, whether an admin, a rule or the AI filter acted. `/history` sends an admin a member's records in private. `/why` shows you, in private, your own warnings, mutes, kicks and bans of the last 30 days and the messages I deleted for a blocked word, a blocked forward, the newcomer or repeat rules, or as spam. It names no admin. Deletions by a lock, a timer or `/purge` and bans from a lockdown or a federation are not recorded.
+- Names: I remember the first name and username of accounts I see. After 365 days without seeing an account I erase both and keep only its ID and language. The bot's owner and team are kept.
 - Clean-up after a ban: after `/ban`, `/tban`, `/dban` or a ban from a report card or a spam post, a button deletes the person's last messages in that group, at most 50 from the last 47 hours. Nothing goes until an admin who can delete messages presses it. For this I keep message numbers, never texts.
 - Purges, message deletion, promote and demote, custom admin titles, and changing the group title, photo and description.
 - Approvals: approved members skip antiflood, blacklists, the forward blocklist, locks, the AI spam filter, the newcomer, repeat and reaction rules, member requirements and captcha without becoming admins.
@@ -218,7 +219,7 @@ Notes, filters and greetings are where I get to be friendly. Today's ration is t
 
 ## Operations
 
-- Webhook or long-polling mode, `/health`, Prometheus `/metrics` and optional OpenTelemetry tracing.
+- Webhook or long-polling mode, `/health`, Prometheus `/metrics` (with `METRICS_AUTH_TOKEN`) and optional OpenTelemetry tracing.
 - Versioned SQL migrations with a checksum (`SHA-256`) per file, verified at startup.
 - A Redis read-through cache with an in-process LRU layer in front, and logs as JSON with configured secrets redacted.
 - Graceful shutdown inside a 60 second budget.

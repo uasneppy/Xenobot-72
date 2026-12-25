@@ -191,13 +191,13 @@ var (
 var (
 	settingsEditWelcomeSwitch = settingsEditSwitch{
 		Control: settingsEditControlEnabled, LabelKey: "settings_btn_edit_switch_welcome",
-		LineKey: "settings_edit_line_welcome", Right: settingsRightAdmin,
+		LineKey: "settings_edit_line_welcome", Right: settingsRightChangeInfo,
 		Value: func(st settingsEditState) bool { return st.Enabled },
 		Apply: settingsEditGreetingApply(applyWelcomeEnabled),
 	}
 	settingsEditGoodbyeSwitch = settingsEditSwitch{
 		Control: settingsEditControlEnabled, LabelKey: "settings_btn_edit_switch_goodbye",
-		LineKey: "settings_edit_line_goodbye", Right: settingsRightAdmin,
+		LineKey: "settings_edit_line_goodbye", Right: settingsRightChangeInfo,
 		Value: func(st settingsEditState) bool { return st.Enabled },
 		Apply: settingsEditGreetingApply(applyGoodbyeEnabled),
 	}
@@ -236,7 +236,7 @@ var (
 	settingsEditRulesBelowSwitch = settingsEditSwitch{
 		Control: settingsEditControlBelow, LabelKey: "settings_btn_edit_switch_below",
 		LineKey: "settings_edit_line_below", UnavailableKey: "settings_edit_below_unavailable",
-		Right: settingsRightAdminBotAdmin,
+		Right: settingsRightChangeInfoRequireBotAdmin,
 		Value: func(st settingsEditState) bool { return st.MediaBelow },
 		Drawn: settingsEditMediaBelowEligible,
 		Apply: settingsEditRulesApply(applyRulesMediaBelow),
@@ -244,7 +244,7 @@ var (
 	settingsEditOnceSwitch = settingsEditSwitch{
 		Control: settingsEditControlOnce, LabelKey: "settings_btn_edit_switch_once",
 		LineKey: "settings_edit_line_once", HintKey: "settings_edit_hint_once",
-		Right: settingsRightAdmin,
+		Right: settingsRightChangeInfo,
 		Value: func(st settingsEditState) bool { return st.Once },
 		Apply: settingsEditGreetingApply(applyWelcomeOnce),
 	}
@@ -270,7 +270,7 @@ var settingsEditPages = []settingsEditPageDef{
 		Key: settingsPageRules, Kind: settingsEditRules, Order: 70, Icon: "📜",
 		TitleKey: "settings_page_rules", HintKey: "settings_edit_hint_rules",
 		Switches: []settingsEditSwitch{settingsEditRulesBelowSwitch},
-		SetCode:  "rs", RemoveCode: "rr", CancelCode: "rc", PreviewCode: "rv", FullCode: "rf", EditRight: settingsRightAdminBotAdmin,
+		SetCode:  "rs", RemoveCode: "rr", CancelCode: "rc", PreviewCode: "rv", FullCode: "rf", EditRight: settingsRightChangeInfoRequireBotAdmin,
 		Parts: []settingsEditPart{settingsEditRulesTextPart, settingsEditMediaPart, settingsEditButtonsPart},
 	},
 }

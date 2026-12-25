@@ -435,6 +435,9 @@ Enables debug logging and disables automatic performance monitoring.
 | **Required** | Yes |
 | **Validation** | required |
 
+For a database on another host use `sslmode=verify-full`. The bot logs a
+warning when a remote address can be reached without TLS.
+
 ## 📂 Database connection pool configuration
 
 ### `DB_CONN_MAX_IDLE_TIME_MIN`
@@ -623,8 +626,9 @@ unset, the bot uses `PORT` (as injected by Railway) before falling back to 8080.
 
 ### `METRICS_AUTH_TOKEN`
 
-Bearer token required by `/metrics` and `/db_metrics`. Leaving it empty exposes
-those endpoints without authentication and logs a warning.
+Bearer token required by `/metrics`, `/db_metrics` and `/debug/pprof/`. Leaving
+it empty turns those endpoints off (404) and logs a warning. A token shorter than
+16 characters, or one starting with `your-`, stops startup.
 
 | Property | Value |
 |----------|-------|
@@ -649,7 +653,8 @@ the bot connects to `localhost:6379`.
 Standard Redis URL (`redis://user:password@host:port/db` or `rediss://...`).
 When `REDIS_ADDRESS` is unset, the full URL is used so usernames, TLS, and the
 path database are preserved. Explicit `REDIS_PASSWORD` and `REDIS_DB` values
-override their URL components.
+override their URL components. For Redis on another host use `rediss://`;
+`REDIS_ADDRESS` is never encrypted, and the bot warns about a remote one.
 
 | Property | Value |
 |----------|-------|
@@ -862,7 +867,7 @@ HTTP_MAX_IDLE_CONNS=# (default: 100)
 HTTP_MAX_IDLE_CONNS_PER_HOST=# (default: 50)
 HTTP_PORT=# unified HTTP server port (PORT fallback, then 8080)
 INACTIVITY_THRESHOLD_DAYS=# days before marking inactive (default: 30)
-METRICS_AUTH_TOKEN=# protects /metrics and /db_metrics
+METRICS_AUTH_TOKEN=# turns on /metrics, /db_metrics and pprof
 MIGRATIONS_PATH=# path to migration files (default: migrations)
 OTEL_EXPORTER_CONSOLE=# enable console trace exporter (default: false)
 OTEL_EXPORTER_OTLP_ENDPOINT=# OTLP gRPC endpoint (e.g., localhost:4317)
