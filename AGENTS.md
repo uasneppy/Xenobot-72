@@ -8119,6 +8119,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   a function of the package it calls, names `XENOBOT_TEST_DATABASE` is missing from the list. It covers that package
   only: the other packages gate their PostgreSQL cases in other ways (the dialect, a subtest registered on PostgreSQL
   only), so their names are still kept by hand.
+- The CI `security` job fails when gosec reports a load or type error or analyses no file (its findings stay
+  non-blocking), and when `govulncheck` finds a reachable known vulnerability. A new Go release may need a newer pinned
+  gosec.
 - In CI, keep the migration-chain step before `make test-rest`; its `schema_migrations` rows back the checksum test.
 - CI does not run `make test` as one job. `test-rest` runs every package but `xenobot/modules` (with the migration chain,
   the PostgreSQL integrity tests, the captcha page script tests and `make test-shard-check`), four `test-shard` jobs
