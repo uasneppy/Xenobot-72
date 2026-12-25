@@ -60,7 +60,7 @@ func kickDefaultReply(tr *i18n.Translator, in eventDefaultInput) (string, *gotgb
 // kickReply is the success reply of /kick and /dkick, the kick event: the default reply built by
 // kickDefaultReply, or the group's stored kick message, through replyEvent after the kick (D-03).
 func kickReply(c *moderationCtx, t *target) error {
-	kickuser, err := c.Bot.GetChat(t.userID, nil)
+	kickuser, err := c.targetInfo(t.userID)
 	if err != nil {
 		log.Error(err)
 		return err
@@ -131,7 +131,7 @@ func moderationTban(m *moduleStruct) *moderationCommand {
 			return err
 		},
 		reply: func(c *moderationCtx, t *target) error {
-			banUser, err := c.Bot.GetChat(t.userID, nil)
+			banUser, err := c.targetInfo(t.userID)
 			if err != nil {
 				log.Error(err)
 				return err
@@ -198,7 +198,7 @@ var _ eventDefaultReply = banDefaultReply
 // by banDefaultReply, or the group's stored ban message, through replyEvent after the ban (D-03).
 // When a default ban duration applied (t.untilDate > 0), it emits EventTimedBan with duration and until.
 func banReplyWithButton(c *moderationCtx, t *target) error {
-	banUser, err := c.Bot.GetChat(t.userID, nil)
+	banUser, err := c.targetInfo(t.userID)
 	if err != nil {
 		log.Error(err)
 		return err
@@ -254,7 +254,7 @@ func moderationBan(m *moduleStruct) *moderationCommand {
 				}
 				return target{}, fmt.Errorf("no user")
 			}
-			return target{userID: uid, reason: reason, isChannel: chat_status.IsChannelId(uid)}, nil
+			return target{userID: uid, reason: reason, isChannel: chat_status.IsChannelId(uid), fromArgs: true}, nil
 		},
 		validate: func(c *moderationCtx, t *target) error {
 			if t.isChannel {
@@ -459,7 +459,7 @@ func moderationUnban(m *moduleStruct) *moderationCommand {
 				}
 				return target{}, fmt.Errorf("no user")
 			}
-			return target{userID: uid, isChannel: chat_status.IsChannelId(uid)}, nil
+			return target{userID: uid, isChannel: chat_status.IsChannelId(uid), fromArgs: true}, nil
 		},
 		validate: func(c *moderationCtx, t *target) error {
 			if t.userID == c.Bot.Id {
@@ -503,7 +503,7 @@ func moderationUnban(m *moduleStruct) *moderationCommand {
 					return logReplyError(c.replyHint(text, formatting.Shtml()))
 				}
 			} else {
-				banUser, err := c.Bot.GetChat(t.userID, nil)
+				banUser, err := c.targetInfo(t.userID)
 				if err != nil {
 					log.Error(err)
 					return err
@@ -605,6 +605,9 @@ func (moduleStruct) restrict(b *gotgbot.Bot, ctx *ext.Context) error {
 			log.Error(err)
 			return err
 		}
+		return ext.EndGroups
+	}
+	if !extraction.ConfirmUsername(b, ctx, userId) {
 		return ext.EndGroups
 	}
 
@@ -844,6 +847,9 @@ func (moduleStruct) unrestrict(b *gotgbot.Bot, ctx *ext.Context) error {
 			log.Error(err)
 			return err
 		}
+		return ext.EndGroups
+	}
+	if !extraction.ConfirmUsername(b, ctx, userId) {
 		return ext.EndGroups
 	}
 

@@ -705,6 +705,9 @@ func (m moduleStruct) dispatchWarn(b *gotgbot.Bot, ctx *ext.Context, warnType st
 		return ext.EndGroups
 	}
 
+	if !extraction.ConfirmUsername(b, ctx, userId) {
+		return ext.EndGroups
+	}
 	if !chat_status.IsUserInChat(b, chat, userId) {
 		return ext.EndGroups
 	}
@@ -1079,6 +1082,9 @@ func (moduleStruct) resetWarns(b *gotgbot.Bot, ctx *ext.Context) error {
 		}
 		return ext.EndGroups
 	}
+	if !extraction.ConfirmUsername(b, ctx, userId) {
+		return ext.EndGroups
+	}
 
 	removed, resetErr := warns.ResetUserWarnsAt(tracing.UpdateContext(ctx), userId, chat.Id, punishNow())
 	var text string
@@ -1275,6 +1281,9 @@ func (moduleStruct) removeWarn(b *gotgbot.Bot, ctx *ext.Context) error {
 			log.Error(err)
 			return err
 		}
+		return ext.EndGroups
+	}
+	if !extraction.ConfirmUsername(b, ctx, userId) {
 		return ext.EndGroups
 	}
 

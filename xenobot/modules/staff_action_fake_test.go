@@ -63,6 +63,7 @@ type staffActionFake struct {
 	profiles  map[int64]staffFakeProfile
 	scripted  map[string][]error
 	chatPerms map[int64]gotgbot.ChatPermissions
+	usernames map[int64]string
 	nextMsgID int64
 	sentLog   []staffSentMessage
 	// sendDate, when set, supplies the unix date of every message the fake answers a sendMessage
@@ -468,6 +469,9 @@ func (f *staffActionFake) RequestWithContext(
 		out := map[string]any{"id": chatID, "type": "supergroup", "title": "Test Chat"}
 		if perms, ok := f.chatPerms[chatID]; ok {
 			out["permissions"] = perms
+		}
+		if name, ok := f.usernames[chatID]; ok {
+			out["username"] = name // a user's chat, as Telegram names them now
 		}
 		raw, err := json.Marshal(out)
 		if err != nil {

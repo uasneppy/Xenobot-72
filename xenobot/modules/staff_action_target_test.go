@@ -70,6 +70,7 @@ func TestStaffActionUsernameTarget(t *testing.T) {
 	g := env.groups[0]
 	seedStaffUsers(t, models.User{UserId: staffTestTarget, UserName: "spambot1", Name: "Spam Bot", LastActivity: time.Now()})
 	env.fake.setMember(g, staffTestTarget, staffFakeMember{Status: gotgbot.ChatMemberStatusMember})
+	env.fake.usernames = map[int64]string{staffTestTarget: "spambot1"}
 
 	env.send(env.issuer, "/ban @SPAMBOT1 spamming")
 
@@ -87,6 +88,7 @@ func TestStaffActionUsernameTarget(t *testing.T) {
 func TestStaffActionUsernameCaseInsensitive(t *testing.T) {
 	env := newStaffActionEnv(t, 1)
 	seedStaffUsers(t, models.User{UserId: staffTestTarget, UserName: "MixedCase_Name", Name: "Mixed", LastActivity: time.Now()})
+	env.fake.usernames = map[int64]string{staffTestTarget: "MixedCase_Name"}
 
 	for _, typed := range []string{"@mixedcase_name", "@MIXEDCASE_NAME", "@MixedCase_Name"} {
 		env.send(env.issuer, "/kick "+typed)
@@ -94,6 +96,18 @@ func TestStaffActionUsernameCaseInsensitive(t *testing.T) {
 			t.Fatalf("/kick %s card = %q, want the resolved user", typed, card)
 		}
 	}
+}
+
+// A stored @username the account no longer has names nobody: no card, no call.
+func TestStaffActionUsernameMovedOn(t *testing.T) {
+	env := newStaffActionEnv(t, 1)
+	seedStaffUsers(t, models.User{UserId: staffTestTarget, UserName: "spambot1", Name: "Spam Bot", LastActivity: time.Now()})
+	env.fake.usernames = map[int64]string{staffTestTarget: "someone_else"}
+
+	env.send(env.issuer, "/ban @spambot1")
+
+	env.wantReplyMarker("extraction_username_unconfirmed")
+	env.wantNoWrites()
 }
 
 func TestStaffActionUsernameUnknown(t *testing.T) {

@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -37,6 +38,7 @@ func TestBanExplicitTargetBeatsReply(t *testing.T) {
 	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
 	bob := gotgbot.User{Id: 42, FirstName: "Bob"}
 	aliceID, aliceName := seedTargetUser(t, "tralice", "Alice")
+	client.responses["getChat"] = json.RawMessage(fmt.Sprintf(`{"id":%d,"type":"private","username":%q}`, aliceID, aliceName))
 
 	ctx := newBanReplyContext(bot, chat, admin, bob, "/ban @"+aliceName+" spam")
 	if err := bansModule.ban(bot, ctx); err != ext.EndGroups {

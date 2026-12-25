@@ -4,7 +4,7 @@ description: "Every command with its aliases, who may use it and what it does"
 ---
 <!-- MANUALLY MAINTAINED: do not regenerate -->
 
-Every command I answer to is here, aliases included. `<user>` means a reply, `@username`, a mention or a numeric user ID. Times use `m`, `h`, `d` or `w`, for example `30m`, `6h`, `2d`, up to 366 days. Send `/help <module>` in a chat for the full text of a module.
+Every command I answer to is here, aliases included. `<user>` means a reply, `@username`, a mention or a numeric user ID. Before a command grants a role, punishes or restores by `@username`, I ask Telegram that the account still has that name, and refuse if it does not or I cannot tell. Times use `m`, `h`, `d` or `w`, for example `30m`, `6h`, `2d`, up to 366 days. Send `/help <module>` in a chat for the full text of a module.
 
 Rights are checked on every use. Each table says who may run a command.
 

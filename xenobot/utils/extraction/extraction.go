@@ -289,28 +289,35 @@ func GetUserId(b *gotgbot.Bot, username string) int64 {
 
 // ConfirmUsername asks Telegram whether userID, resolved from the @username of the command, still has
 // that name, and tells the sender when it does not or when Telegram does not answer. A command that
-// grants a role calls it, because the stored name can be a previous holder's. A target given by
-// reply, mention or ID needs no proof.
+// grants a role, punishes or restores calls it, because the stored name can be a previous holder's. A
+// target given by reply, mention or ID needs no proof.
 func ConfirmUsername(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {
+	_, ok := ConfirmUsernameChat(b, ctx, userID)
+	return ok
+}
+
+// ConfirmUsernameChat is ConfirmUsername that also hands back the getChat answer it judged, so a caller
+// that needs the target's names asks once. The answer is nil when no proof was needed.
+func ConfirmUsernameChat(b *gotgbot.Bot, ctx *ext.Context, userID int64) (*gotgbot.ChatFullInfo, bool) {
 	msg := ctx.EffectiveMessage
 	args := ctx.Args()
 	if msg == nil || len(args) < 2 || !strings.HasPrefix(args[1], "@") {
-		return true
+		return nil, true
 	}
 	for _, ent := range append(append([]gotgbot.MessageEntity(nil), msg.Entities...), msg.CaptionEntities...) {
 		if ent.Type == "text_mention" && ent.User != nil && ent.User.Id == userID {
-			return true
+			return nil, true
 		}
 	}
 	name := strings.TrimPrefix(args[1], "@")
 	chat, err := b.GetChat(userID, nil)
 	if err == nil && chat != nil {
 		if strings.EqualFold(chat.Username, name) {
-			return true
+			return chat, true
 		}
 		for _, active := range chat.ActiveUsernames {
 			if strings.EqualFold(active, name) {
-				return true
+				return chat, true
 			}
 		}
 	} else {
@@ -321,7 +328,7 @@ func ConfirmUsername(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {
 	if _, err := msg.Reply(b, text, nil); err != nil {
 		log.Errorf("[Extraction] Failed to reply with username not confirmed: %v", err)
 	}
-	return false
+	return nil, false
 }
 
 func GetUserInfo(userId int64) (username, name string, found bool) {

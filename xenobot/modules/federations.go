@@ -722,6 +722,9 @@ func (moduleStruct) applyFban(b *gotgbot.Bot, ctx *ext.Context, ban bool) error 
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
+	if !extraction.ConfirmUsername(b, ctx, targetID) {
+		return ext.EndGroups
+	}
 	if targetID == from.Id || targetID == b.Id {
 		text, _ := tr.GetString("feds_cannot_fban_self")
 		replyHTML(b, msg, text)

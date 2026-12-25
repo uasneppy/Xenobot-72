@@ -18,6 +18,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 )
@@ -196,6 +197,9 @@ func (m moduleStruct) handleStaffAction(b *gotgbot.Bot, ctx *ext.Context, spec s
 	target, targetName, refusal, ok := resolveStaffTarget(tr, req, group.ChatID)
 	if !ok {
 		replyStaffAction(b, msg, refusal)
+		return ext.EndGroups
+	}
+	if req.Target.Username != "" && !extraction.ConfirmUsername(b, ctx, target.UserID) {
 		return ext.EndGroups
 	}
 

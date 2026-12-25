@@ -7099,7 +7099,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   was given back, and the undo's own summary then says no group was changed and the action can still be undone.
 - One account holds a username at a time: `user.UpdateUser` blanks it on every other row (`releaseUsername`). The stored holder can still
   be a previous one until the new one is seen, so a command that grants a role (`/promote`, `/approve`, `/fedpromote`, the owner's team
-  commands) calls `extraction.ConfirmUsername`, a live `getChat` that refuses on a mismatch or an error.
+  commands), punishes or restores (ban, mute, kick, warn and restrict families, `/fban`, `/unfban`, staff commands) calls
+  `extraction.ConfirmUsername`, a live `getChat` that refuses on a mismatch or an error; an ID or a reply needs none. In the
+  moderation pipeline an extractor that reads the arguments sets `target.fromArgs`, and replies read `c.targetInfo`, which
+  reuses the confirming answer.
 - `/info <ID>` answers only for the sender, somebody of the current group (its recorded users, else a live `getChatMember`) or a channel
   with a public username, and says not found otherwise (`infoShown`); the owner and the team may look up anyone.
 - Staff targets are the first argument and never guessed: a numeric ID, a `text_mention` entity starting exactly at that
