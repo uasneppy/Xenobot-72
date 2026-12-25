@@ -230,32 +230,32 @@ func (e Entry) Fitter() func(text string, start, end int) bool {
 type edges struct {
 	text string
 	// before[i] is where the last visible character ending at or before i starts, its marks aside, or -1.
-	before []int32
+	before []int
 	// after[i] is where the first visible character at or after i starts, or len(text).
-	after []int32
+	after []int
 }
 
 func indexEdges(text string) edges {
-	x := edges{text: text, before: make([]int32, len(text)+1), after: make([]int32, len(text)+1)}
+	x := edges{text: text, before: make([]int, len(text)+1), after: make([]int, len(text)+1)}
 	x.before[0] = -1
 	for i := 0; i < len(text); {
 		r, size := utf8.DecodeRuneInString(text[i:])
 		at := x.before[i]
 		if !lookalike.Invisible(r) && !unicode.In(r, unicode.Mn, unicode.Mc) {
-			at = int32(i)
+			at = i
 		}
 		for j := i + 1; j <= i+size; j++ {
 			x.before[j] = at
 		}
 		i += size
 	}
-	x.after[len(text)] = int32(len(text))
+	x.after[len(text)] = len(text)
 	for i := len(text); i > 0; {
 		r, size := utf8.DecodeLastRuneInString(text[:i])
 		at := x.after[i]
 		i -= size
 		if !lookalike.Invisible(r) {
-			at = int32(i)
+			at = i
 		}
 		for j := i; j < i+size; j++ {
 			x.after[j] = at
@@ -267,7 +267,7 @@ func indexEdges(text string) edges {
 // lastRune is the last visible character before the position at, its marks aside, and where it starts;
 // 0 and -1 for none.
 func (x edges) lastRune(at int) (rune, int) {
-	i := int(x.before[at])
+	i := x.before[at]
 	if i < 0 {
 		return 0, -1
 	}
@@ -278,7 +278,7 @@ func (x edges) lastRune(at int) (rune, int) {
 // firstRune is the first visible character at or after the position at, and the position that follows
 // it; 0 and the end for none.
 func (x edges) firstRune(at int) (rune, int) {
-	i := int(x.after[at])
+	i := x.after[at]
 	if i == len(x.text) {
 		return 0, i
 	}
