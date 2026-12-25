@@ -58,6 +58,7 @@ type noteWriteSeams struct {
 	// RemoveByID deletes one row by ID only when it belongs to the chat and returns its name.
 	RemoveByID func(ctx context.Context, chatID, id int64) (name string, removed bool, err error)
 	Exists     func(ctx context.Context, chatID int64, noteName string) (bool, error)
+	Count      func(ctx context.Context, chatID int64) (int64, error)
 	// PrivateNotes turns the chat's private notes switch (/privnote) on or off.
 	PrivateNotes func(chatID int64, on bool) error
 }
@@ -68,6 +69,7 @@ var noteWrites = noteWriteSeams{
 	Remove:       notes.RemoveNoteContext,
 	RemoveByID:   notes.RemoveNoteByID,
 	Exists:       notes.NoteExistsContext,
+	Count:        notes.CountNotesFresh,
 	PrivateNotes: notes.TooglePrivateNote,
 }
 
@@ -87,6 +89,8 @@ const (
 	// noteRaced means another writer stored the name between the check and the insert; /save answers it
 	// like a stored note, as it always did.
 	noteRaced
+	// noteCapReached means the chat already holds notes.MaxNotes notes or more; a new name is refused.
+	noteCapReached
 	// noteSaveFailed means a database call failed and nothing was stored.
 	noteSaveFailed
 )
@@ -129,9 +133,9 @@ type noteRemoveResult struct {
 }
 
 // checkNoteName runs the checks every note add shares, in order: a blank name, a name that could never be
-// fetched (noteNameInvalid), then a name the chat already has. It returns a result whose outcome is noteAdded
-// when nothing refuses the name; a lookup that fails refuses it as noteSaveFailed (nothing is stored on a
-// guess). It logs the chat ID and the error only, never the name.
+// fetched (noteNameInvalid), a name the chat already has (which may still be overwritten at the cap), then the
+// cap of notes.MaxNotes. It returns a result whose outcome is noteAdded when nothing refuses the name; a read
+// that fails refuses it as noteSaveFailed (nothing is stored on a guess). It logs the chat ID and the error only, never the name.
 func checkNoteName(ctx context.Context, chatID int64, name string) noteAddResult {
 	if strings.TrimSpace(name) == "" {
 		return noteAddResult{Outcome: noteNameBlank}
@@ -146,6 +150,14 @@ func checkNoteName(ctx context.Context, chatID int64, name string) noteAddResult
 	}
 	if exists {
 		return noteAddResult{Outcome: noteExists}
+	}
+	count, err := noteWrites.Count(ctx, chatID)
+	if err != nil {
+		log.Errorf("[Notes] Note count failed for chat %d: %v", chatID, err)
+		return noteAddResult{Outcome: noteSaveFailed, Err: err}
+	}
+	if count >= notes.MaxNotes {
+		return noteAddResult{Outcome: noteCapReached}
 	}
 	return noteAddResult{}
 }
@@ -381,6 +393,13 @@ func (m moduleStruct) addNote(b *gotgbot.Bot, ctx *ext.Context) error {
 			IsProtected: isProtected,
 			NoNotif:     noNotif,
 		})
+	case noteCapReached:
+		_, err := msg.Reply(b, noteCapText(tr), formatting.Shtml())
+		if err != nil {
+			log.Error(err)
+			return err
+		}
+		return ext.EndGroups
 	case noteSaveFailed:
 		return replyNoteKey(b, ctx, "notes_save_failed")
 	}
@@ -393,6 +412,12 @@ func (m moduleStruct) addNote(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	return ext.EndGroups
+}
+
+// noteCapText says that the chat holds the most notes it may, for /save and the Notes page.
+func noteCapText(tr *i18n.Translator) string {
+	text, _ := tr.GetString("notes_limit_reached", i18n.TranslationParams{"max": notes.MaxNotes})
+	return text
 }
 
 // replyNoteKey answers a refused note command with the translated text of one locale key.

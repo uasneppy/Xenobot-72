@@ -79,6 +79,8 @@ func settingsNotesCheck(ctx context.Context, chatID int64, norm string, tr *i18n
 		return settingsText(tr, "notes_name_invalid"), nil
 	case noteExists:
 		return settingsNotesExistsText(tr, norm), nil
+	case noteCapReached:
+		return noteCapText(tr), nil
 	}
 	if result.Err != nil {
 		return "", result.Err
@@ -112,6 +114,8 @@ func settingsNotesApply(ctx context.Context, chatID int64, norm string, ex conte
 	case noteAdded:
 	case noteExists, noteRaced:
 		return settingsListApplyResult{Outcome: settingsListApplyTaken, Text: settingsNotesExistsText(tr, norm)}
+	case noteCapReached:
+		return settingsListApplyResult{Outcome: settingsListApplyTaken, Text: noteCapText(tr)}
 	default:
 		return settingsListApplyResult{Outcome: settingsListApplyFailed}
 	}
@@ -133,6 +137,12 @@ func settingsNotesRemove(ctx context.Context, chatID, id int64) settingsListRemo
 		return settingsListRemoval{Outcome: settingsListRemoveGone}
 	}
 	return settingsListRemoval{Outcome: settingsListRemoveFailed}
+}
+
+// settingsNotesAddGate is consulted before the Add press writes a wait: at the cap page 1 is redrawn with the cap
+// notice. The count line shows no cap, because a chat from before it may hold more.
+func settingsNotesAddGate(p *settingsPress) *settingsScreen {
+	return settingsListCapGate(p, settingsPageNotes, settingsNotesCount, db_notes.MaxNotes, noteCapText)
 }
 
 // settingsNotesDef is the table of the Notes page.
@@ -166,6 +176,7 @@ func settingsNotesDef() settingsListDef {
 		AddCode:     "ea",
 		CancelCode:  "ec",
 		AddKey:      "settings_btn_notes_add",
+		AddGate:     settingsNotesAddGate,
 		Prompt:      settingsNotesPrompt,
 		TwoStep: &settingsListTwoStep{
 			Normalise:  settingsNotesNormalise,

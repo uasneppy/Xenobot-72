@@ -3,6 +3,7 @@ package backup
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -85,7 +86,37 @@ func (b *BackupFormat) ToJSON() ([]byte, error) {
 	return json.MarshalIndent(b, "", "  ")
 }
 
+// maxBackupValues is the most JSON values a backup file may hold. Decoding one costs up to some 100
+// bytes whatever its size in the file, so a small file of millions of empty lists would otherwise
+// take hundreds of megabytes.
+const maxBackupValues = 300_000
+
+// ErrBackupTooComplex is returned for a file with more than maxBackupValues values.
+var ErrBackupTooComplex = errors.New("failed to parse backup file: too many values")
+
+// jsonValuesWithin reports whether data holds at most limit JSON values and keys, counted by the
+// marks outside strings that start or separate them, without decoding anything.
+func jsonValuesWithin(data []byte, limit int) bool {
+	count, inString := 0, false
+	for i := 0; i < len(data); i++ {
+		switch c := data[i]; {
+		case inString && c == '\\':
+			i++
+		case c == '"':
+			inString = !inString
+		case !inString && (c == '[' || c == '{' || c == ',' || c == ':'):
+			if count++; count > limit {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func BackupFormatFromJSON(data []byte) (*BackupFormat, error) {
+	if !jsonValuesWithin(data, maxBackupValues) {
+		return nil, ErrBackupTooComplex
+	}
 	var backup BackupFormat
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()

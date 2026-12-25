@@ -28,6 +28,9 @@ const (
 	whyWindow     = 30 * 24 * time.Hour
 	whyMaxRows    = 20
 	whyMaxButtons = 5
+	// whyChatShare is how many punishments of one group come before the older ones of any group, in the
+	// rows and in the message, so that a group with many cannot hide another's.
+	whyChatShare = 5
 )
 
 var whyActions = []string{modrecords.ActionWarn, modrecords.ActionMute, modrecords.ActionKick, modrecords.ActionBan}
@@ -57,7 +60,7 @@ func whyRead(ctx context.Context, userID int64) (whyAnswer, error) {
 	a := whyAnswer{
 		titles: map[int64]string{}, clocks: map[int64]*time.Location{}, appeals: map[int64]string{}, now: time.Now(),
 	}
-	rows, err := modrecords.ListForMember(ctx, userID, a.now.Add(-whyWindow), whyActions, whyMaxRows+1)
+	rows, err := modrecords.ListForMember(ctx, userID, a.now.Add(-whyWindow), whyActions, whyChatShare, whyMaxRows+1)
 	if err != nil {
 		return a, err
 	}
@@ -122,13 +125,26 @@ func whyRender(tr *i18n.Translator, a whyAnswer) (string, gotgbot.InlineKeyboard
 	hint := settingsText(tr, "why_ai_hint")
 	room := historyMaxUnits - visibleUnits(title) - visibleUnits("\n\n"+hint+"\n\n"+more)
 
-	// Room goes to the punishments first, so a newer deletion never pushes one out of the message.
+	// Room goes to the punishments first, and to the newest of every group before the rest, so neither a newer
+	// deletion nor another group's rows push one out of the message.
+	place := make([]int, len(a.rows))
+	ofChat := map[int64]int{}
+	for i, r := range a.rows {
+		switch {
+		case r.Action == modrecords.ActionDelete:
+			place[i] = 2
+		case ofChat[r.ChatID] >= whyChatShare:
+			place[i] = 1
+		default:
+			ofChat[r.ChatID]++
+		}
+	}
 	texts := make([]string, len(a.rows))
 	seen := map[int64]bool{}
 	cut := a.more
-	fit := func(deletions bool) {
+	fit := func(turn int) {
 		for i, r := range a.rows {
-			if deletions != (r.Action == modrecords.ActionDelete) {
+			if place[i] != turn {
 				continue
 			}
 			text := a.entry(tr, r)
@@ -144,8 +160,9 @@ func whyRender(tr *i18n.Translator, a whyAnswer) (string, gotgbot.InlineKeyboard
 			seen[r.ChatID], texts[i] = true, text
 		}
 	}
-	fit(false)
-	fit(true)
+	for turn := range 3 {
+		fit(turn)
+	}
 
 	var order []int64
 	spam := false

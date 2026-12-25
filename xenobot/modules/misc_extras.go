@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -14,13 +15,12 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
-	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/tracing"
 )
 
 // fetchUserAgent names the bot to the services it looks things up in. Wikimedia refuses a
@@ -101,43 +101,63 @@ func (moduleStruct) zombies(b *gotgbot.Bot, ctx *ext.Context) error {
 		chat_status.NewPermissionResponder(b).Respond(ctx, "chat_status_bot_restrict_group_error", "chat_status_bot_restrict_error")
 		return ext.EndGroups
 	}
-	scanText, _ := tr.GetString("misc_zombies_scanning")
-	replyHTML(b, msg, scanText)
-	cleaned := 0
-	users, _ := chats.GetChatUsersCachedContext(tracing.UpdateContext(ctx), chat.Id)
-	for _, userID := range users {
-		if !chat_status.IsValidUserId(userID) || userID == b.Id {
-			continue
+	by, threadID := logKnown(logActorOf(ctx, from)), chatMessageThreadID(msg)
+	said := make(chan struct{}) // the reply comes before the result
+	defer close(said)
+	started := startGroupWalk(chat.Id, groupRunZombies, func(ctx context.Context) {
+		<-said
+		cleaned := 0
+		complete := walkGroupMembers(ctx, b, chat.Id, groupRunZombies, func(userID int64) error {
+			kicked, err := kickIfGone(ctx, b, chat.Id, userID)
+			if err != nil {
+				log.Debugf("[Misc] zombies %d: %v", userID, err)
+			}
+			if kicked {
+				cleaned++
+			}
+			return err
+		})
+		text := settingsText(tr, "misc_zombies_none")
+		if cleaned > 0 {
+			logAdminAction(b, chat, by, "🧟", "log_t_zombies", nil, logCounted(cleaned, "zombies"))
+			text = settingsText(tr, "misc_zombies_cleaned", i18n.TranslationParams{"count": cleaned})
 		}
-		member, err := b.GetChatMember(chat.Id, userID, nil)
-		if err != nil || member == nil {
-			continue
+		// A new message and not a reply: the command may be deleted by now.
+		opts := formatting.Shtml()
+		opts.MessageThreadId = threadID
+		if _, err := b.SendMessage(chat.Id, groupWalkText(tr, text, complete), opts); err != nil {
+			log.Warnf("[Misc] the result of /zombies in chat %d was not posted: %v", chat.Id, err)
 		}
-		// A member-removing unban lifts a ban, so only an account still in the chat is kicked.
-		if !memberRecordInChat(member) {
-			continue
-		}
-		merged := member.MergeChatMember()
-		// An administrator is never kicked, and a gone account is judged by the one test the
-		// settings gate uses: the deleted name with no last name and no username.
-		if merged.Status == "creator" || merged.Status == "administrator" || !settingsCreatorGone(merged.User) {
-			continue
-		}
-		if err := kickMember(b, chat.Id, userID); err != nil {
-			log.Debugf("[Misc] zombies kick %d: %v", userID, err)
-			continue
-		}
-		cleaned++
+	})
+	if started {
+		replyHTML(b, msg, settingsText(tr, "misc_zombies_scanning"))
+	} else {
+		replyHTML(b, msg, settingsText(tr, "common_group_run_busy"))
 	}
-	if cleaned == 0 {
-		text, _ := tr.GetString("misc_zombies_none")
-		replyHTML(b, msg, text)
-		return ext.EndGroups
-	}
-	logAdminAction(b, chat, logKnown(logActorOf(ctx, from)), "🧟", "log_t_zombies", nil, logCounted(cleaned, "zombies"))
-	text, _ := tr.GetString("misc_zombies_cleaned", i18n.TranslationParams{"count": cleaned})
-	replyHTML(b, msg, text)
 	return ext.EndGroups
+}
+
+// kickIfGone removes a member whose account is deleted, and says whether it did.
+func kickIfGone(ctx context.Context, b *gotgbot.Bot, chatID, userID int64) (kicked bool, err error) {
+	var member gotgbot.ChatMember
+	err = groupRunCall(ctx, chatID, func(callCtx context.Context) (err error) {
+		member, err = b.GetChatMemberWithContext(callCtx, chatID, userID, nil)
+		return err
+	})
+	// A member-removing unban lifts a ban, so only an account still in the chat is kicked.
+	if err != nil || member == nil || !memberRecordInChat(member) {
+		return false, err
+	}
+	merged := member.MergeChatMember()
+	// An administrator is never kicked, and a gone account is judged by the one test the
+	// settings gate uses: the deleted name with no last name and no username.
+	if merged.Status == "creator" || merged.Status == "administrator" || !settingsCreatorGone(merged.User) {
+		return false, nil
+	}
+	err = groupRunCall(ctx, chatID, func(callCtx context.Context) error {
+		return kickMemberContext(callCtx, b, chatID, userID)
+	})
+	return err == nil, err
 }
 
 func (moduleStruct) github(b *gotgbot.Bot, ctx *ext.Context) error {

@@ -137,8 +137,8 @@ func memberReqFlightKey(base string, mode memberReqLookupMode) string {
 // bounds the call by memberReqCallTimeout and, on a 429, waits out a short retry_after once.
 // A slot more than the pacer's MaxWait away fails at once as ratelimit.ErrRateLimited with
 // no Telegram request.
-func memberReqLookupPaced(ctx context.Context, call func(context.Context) error) error {
-	return memberReqLookupPacer.Do(ctx, func(callCtx context.Context) error {
+func memberReqLookupPaced(ctx context.Context, chatID int64, call func(context.Context) error) error {
+	return memberReqLookupPacer.DoChat(ctx, chatID, func(callCtx context.Context) error {
 		bounded, cancel := context.WithTimeout(callCtx, memberReqCallTimeout)
 		defer cancel()
 		return call(bounded)
@@ -335,7 +335,7 @@ func memberReqPhotoRule(ctx context.Context, b *gotgbot.Bot, chatID, userID int6
 			return memberReqPass
 		}
 		var photos *gotgbot.UserProfilePhotos
-		err := memberReqLookupPaced(flightCtx, func(callCtx context.Context) error {
+		err := memberReqLookupPaced(flightCtx, 0, func(callCtx context.Context) error {
 			var callErr error
 			photos, callErr = b.GetUserProfilePhotosWithContext(callCtx, userID, &gotgbot.GetUserProfilePhotosOpts{Limit: 1})
 			return callErr
@@ -431,7 +431,7 @@ func memberReqLinkedChannel(ctx context.Context, b *gotgbot.Bot, chatID int64, m
 			}
 		}
 		var info *gotgbot.ChatFullInfo
-		err := memberReqLookupPaced(flightCtx, func(callCtx context.Context) error {
+		err := memberReqLookupPaced(flightCtx, chatID, func(callCtx context.Context) error {
 			var callErr error
 			info, callErr = b.GetChatWithContext(callCtx, chatID, nil)
 			return callErr
@@ -539,7 +539,7 @@ func memberReqBotChannelStatus(ctx context.Context, b *gotgbot.Bot, channelID in
 			return memberReqBotAdmin
 		}
 		var answer gotgbot.ChatMember
-		err := memberReqLookupPaced(flightCtx, func(callCtx context.Context) error {
+		err := memberReqLookupPaced(flightCtx, channelID, func(callCtx context.Context) error {
 			var callErr error
 			answer, callErr = b.GetChatMemberWithContext(callCtx, channelID, b.Id, nil)
 			return callErr
@@ -613,7 +613,7 @@ func memberReqChannelRule(ctx context.Context, b *gotgbot.Bot, chatID, userID in
 			return memberReqPass
 		}
 		var answer gotgbot.ChatMember
-		err := memberReqLookupPaced(flightCtx, func(callCtx context.Context) error {
+		err := memberReqLookupPaced(flightCtx, channel, func(callCtx context.Context) error {
 			var callErr error
 			answer, callErr = b.GetChatMemberWithContext(callCtx, channel, userID, nil)
 			return callErr

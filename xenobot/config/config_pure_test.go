@@ -158,7 +158,7 @@ func TestLoadConfig(t *testing.T) {
 		t.Setenv("REDIS_ADDRESS", "localhost:6379")
 		t.Setenv("USE_WEBHOOKS", "true")
 		t.Setenv("WEBHOOK_DOMAIN", "example.com")
-		t.Setenv("WEBHOOK_SECRET", "shh")
+		t.Setenv("WEBHOOK_SECRET", "test-webhook-secret")
 		t.Setenv("HTTP_PORT", "8080")
 
 		cfg, err := LoadConfig()
@@ -172,8 +172,8 @@ func TestLoadConfig(t *testing.T) {
 		if cfg.WebhookDomain != "example.com" {
 			t.Errorf("WebhookDomain: got %q, want %q", cfg.WebhookDomain, "example.com")
 		}
-		if cfg.WebhookSecret != "shh" {
-			t.Errorf("WebhookSecret: got %q, want %q", cfg.WebhookSecret, "shh")
+		if cfg.WebhookSecret != "test-webhook-secret" {
+			t.Errorf("WebhookSecret: got %q, want %q", cfg.WebhookSecret, "test-webhook-secret")
 		}
 	})
 
@@ -296,6 +296,24 @@ func TestValidateConfigPure(t *testing.T) {
 				c.WebhookSecret = ""
 			},
 			wantErr: "WEBHOOK_SECRET is required",
+		},
+		{
+			name: "webhook refuses the old sample.env secret",
+			setup: func(c *Config) {
+				c.UseWebhooks = true
+				c.WebhookDomain = "https://example.com"
+				c.WebhookSecret = "your-random-secret-string"
+			},
+			wantErr: "WEBHOOK_SECRET is still the example value",
+		},
+		{
+			name: "webhook refuses a short secret",
+			setup: func(c *Config) {
+				c.UseWebhooks = true
+				c.WebhookDomain = "https://example.com"
+				c.WebhookSecret = "123456789012345"
+			},
+			wantErr: "WEBHOOK_SECRET must be at least 16 characters",
 		},
 		{
 			name:    "invalid HTTP port",
@@ -867,5 +885,16 @@ func TestRedisDefaultAddressIsAnnounced(t *testing.T) {
 	}
 	if got := warnings(&Config{DisableCache: true}); got != 0 {
 		t.Fatalf("warnings with the cache disabled = %d, want 0", got)
+	}
+}
+
+func TestInt64List(t *testing.T) {
+	for in, want := range map[string][]int64{
+		"": nil, "  ": nil, "-1001, 5,": {-1001, 5}, "x": {}, "x,-7": {-7},
+	} {
+		got := typeConvertor{str: in}.Int64List()
+		if (got == nil) != (want == nil) || !slices.Equal(got, want) {
+			t.Errorf("Int64List(%q) = %#v, want %#v", in, got, want)
+		}
 	}
 }

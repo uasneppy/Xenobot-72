@@ -149,7 +149,7 @@ func chatModeratedKey(chatID, messageID int64) string {
 
 // chatMarkModerated writes the markers of messages the bot is about to delete on purpose, whether or not the
 // delete then succeeds. Every such deletion comes through one of modRemove, modDeleteMany, modDeleteForAdmin,
-// purgeMsgsConcurrent, memberReqDeleteMessage and deletionAct (a late edit), which call it; a self-destruct,
+// purgeMsgs, memberReqDeleteMessage and deletionAct (a late edit), which call it; a self-destruct,
 // which comes a minute after its message at the earliest, does not. It is best effort and Redis only: without a
 // client nothing is written, because no reader of the markers runs without one. A failed write is logged by
 // IDs and the error class.
@@ -202,6 +202,10 @@ func chatForgetModerated(chatID int64, messageIDs ...int64) (authors map[int64][
 	defer cancel()
 	// Settings that cannot be read go on: the steps below find nothing when nothing was kept.
 	settings, settingsErr := chatSettingsLookup(ctx, chatID)
+	if settingsErr == nil && !chatGroupAllowed(chatID) {
+		// Every switch reads off there, whatever is still kept from before the server's list.
+		settings.Enabled, settings.LogEnabled = true, true
+	}
 	if settingsErr == nil && !settings.LogEnabled && !settings.Enabled {
 		return nil
 	}

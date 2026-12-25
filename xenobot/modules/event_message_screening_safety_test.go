@@ -66,6 +66,9 @@ func screenSafeCaptchaFail(t *testing.T, s *botSite) {
 	if err := captcha.StoreMessageForCaptcha(noticeGoldenTarget.Id, s.chat.Id, attempt.ID, db.TEXT, screenSafeHeld, "", ""); err != nil {
 		t.Fatalf("StoreMessageForCaptcha() error = %v", err)
 	}
+	if err := captcha.UpdateCaptchaAttemptMessageID(attempt.ID, screenGoldenChallenge); err != nil {
+		t.Fatalf("UpdateCaptchaAttemptMessageID() error = %v", err)
+	}
 	if claimed, err := expireCaptchaAttempt(s.bot, attempt); !claimed || err != nil {
 		t.Fatalf("expireCaptchaAttempt() = (%v, %v), want claimed", claimed, err)
 	}

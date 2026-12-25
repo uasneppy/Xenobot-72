@@ -249,7 +249,7 @@ func reactionRemove(ctx context.Context, b *gotgbot.Bot, chat *gotgbot.Chat, use
 	if !can {
 		return "modlog_reaction_kept"
 	}
-	err := reactionPacer.Do(ctx, func(callCtx context.Context) error {
+	err := reactionPacer.DoChat(ctx, chat.Id, func(callCtx context.Context) error {
 		_, err := b.DeleteAllMessageReactionsWithContext(callCtx, chat.Id, &gotgbot.DeleteAllMessageReactionsOpts{UserId: userID})
 		return err
 	})

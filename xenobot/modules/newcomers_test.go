@@ -256,14 +256,26 @@ func TestNewcomerJoinsAndLeaves(t *testing.T) {
 	}
 
 	// A leave seen as a chat_member update.
-	left := gotgbot.ChatMemberLeft{User: user}
-	ctx := ext.NewContext(env.bot, &gotgbot.Update{UpdateId: 2, ChatMember: &gotgbot.ChatMemberUpdated{
-		Chat: env.chat, From: user, Date: time.Now().Unix(),
-		OldChatMember: gotgbot.ChatMemberMember{User: user}, NewChatMember: left,
-	}}, nil)
-	if err := greetingsModule.leftMember(env.bot, ctx); !errors.Is(err, ext.EndGroups) {
-		t.Fatalf("leftMember = %v", err)
+	leave := func(date int64) {
+		t.Helper()
+		ctx := ext.NewContext(env.bot, &gotgbot.Update{UpdateId: 2, ChatMember: &gotgbot.ChatMemberUpdated{
+			Chat: env.chat, From: user, Date: date,
+			OldChatMember: gotgbot.ChatMemberMember{User: user}, NewChatMember: gotgbot.ChatMemberLeft{User: user},
+		}}, nil)
+		if err := greetingsModule.leftMember(env.bot, ctx); !errors.Is(err, ext.EndGroups) {
+			t.Fatalf("leftMember = %v", err)
+		}
 	}
+	// The leave before a quick rejoin, handled after it. The rejoin lost the dedupe claim to the first join.
+	now := time.Now()
+	if err := processSingleNewMember(env.bot, &env.chat, 0, user, false, now.Add(2*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	leave(now.Unix() + 1)
+	if env.row(user.Id) == nil {
+		t.Fatal("a late leave deleted the row of a member who is back")
+	}
+	leave(now.Unix() + 3)
 	if env.row(user.Id) != nil {
 		t.Fatal("leaving kept the row")
 	}
@@ -271,6 +283,7 @@ func TestNewcomerJoinsAndLeaves(t *testing.T) {
 	// And as a service message.
 	other := env.member(0)
 	message := env.message(other, "")
+	message.EffectiveMessage.Date++ // the second after the join
 	message.EffectiveMessage.LeftChatMember = &gotgbot.User{Id: other}
 	if err := greetingsModule.cleanService(env.bot, message); !errors.Is(err, ext.EndGroups) {
 		t.Fatalf("cleanService = %v", err)

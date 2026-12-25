@@ -256,6 +256,7 @@ func TestStaffPanelLiveStatuses(t *testing.T) {
 }
 
 func TestStaffPanelRefreshInPlace(t *testing.T) {
+	mreqSwap(t, &staffRowKeep, 0)
 	env := newPanelEnv(t)
 	env.addGroup(t, env.ownerID, "Alpha")
 	g2 := env.addGroup(t, env.ownerID, "Bravo")
@@ -401,6 +402,42 @@ func TestStaffPanelLiveStableOrder(t *testing.T) {
 	}
 }
 
+// Opening and refreshing a panel of 20 groups checks the 8 shown once, and a second build at
+// the same time asks nothing.
+func TestStaffPanelChecksShownPageOnce(t *testing.T) {
+	env := newPanelEnv(t)
+	for i := range 20 {
+		env.addGroup(t, env.ownerID, fmt.Sprintf("Group%02d", i))
+	}
+	links, err := staff.ListLinksByStaffFresh(env.staffID)
+	if err != nil || len(links) != 20 {
+		t.Fatalf("links = %d, %v, want 20", len(links), err)
+	}
+	calls := func() int {
+		return len(env.client.callsFor("getChatAdministrators")) + len(env.client.callsFor("getChatMember"))
+	}
+	if !staffCheckBegin(env.staffID) {
+		t.Fatal("a check is already running")
+	}
+	if rows := buildStaffPanelRows(context.Background(), env.bot, links, 0); len(rows) != 20 || rows[0].HealthKnown || calls() != 0 {
+		t.Errorf("a build beside another one = %d rows, first %+v, %d calls, want 20 unknown and none", len(rows), rows[0], calls())
+	}
+	staffCheckEnd(env.staffID)
+	first := buildStaffPanelRows(context.Background(), env.bot, links, 0)
+	made := calls()
+	if made > 2*staffPanelPageSize+1 || !first[7].HealthKnown || first[8].HealthKnown {
+		t.Errorf("one page made %d calls, want at most %d and only its rows checked", made, 2*staffPanelPageSize+1)
+	}
+	if again := buildStaffPanelRows(context.Background(), env.bot, links, 0); !again[0].HealthKnown || calls() != made {
+		t.Errorf("a second build made %d more calls, want none", calls()-made)
+	}
+	links[0].Health = models.StaffHealthBotMissing
+	buildStaffPanelRows(context.Background(), env.bot, links, 0)
+	if calls() == made {
+		t.Error("a link whose stored health changed was not checked again")
+	}
+}
+
 func TestStaffPanelRowsCancelledContext(t *testing.T) {
 	env := newPanelEnv(t)
 	env.addGroup(t, env.ownerID, "Alpha")
@@ -412,7 +449,7 @@ func TestStaffPanelRowsCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	rows := buildStaffPanelRows(ctx, env.bot, links)
+	rows := buildStaffPanelRows(ctx, env.bot, links, 0)
 
 	if len(rows) != 2 {
 		t.Fatalf("%d rows, want both links kept when the build is cancelled", len(rows))

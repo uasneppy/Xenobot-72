@@ -261,7 +261,7 @@ func (c logMemberChange) newOwner() {
 // logOwnerOnce runs post once for a new owner, whose change is told by a chat_member update and by
 // a service message.
 func logOwnerOnce(chat gotgbot.Chat, category string, owner int64, post func()) {
-	logLater(chat, category, logKindChat, func(ctx context.Context) {
+	logLater(chat, category, logKindAuthority, func(ctx context.Context) {
 		if logClaim(ctx, "owner", chat.Id, owner, 0) {
 			post()
 		}

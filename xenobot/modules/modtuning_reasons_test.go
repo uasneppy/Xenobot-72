@@ -310,7 +310,7 @@ func TestReasonShortcutExpansion(t *testing.T) {
 				t.Fatalf("custom group reply = %v, want %q", groupSends, "BANNED: "+escapedText)
 			}
 			pmSends := sendMessagesToChat(s, eventPMMember)
-			if len(pmSends) != 1 || fmt.Sprint(pmSends[0].Params["text"]) != "PM BANNED: "+escapedText {
+			if len(pmSends) != 1 || !strings.HasSuffix(fmt.Sprint(pmSends[0].Params["text"]), "\nPM BANNED: "+escapedText) {
 				t.Fatalf("custom PM copy = %v, want %q", pmSends, "PM BANNED: "+escapedText)
 			}
 			logSends := sendMessagesToChat(s, logChannelID)

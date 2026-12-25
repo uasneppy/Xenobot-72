@@ -3,6 +3,7 @@
 #
 # Environment variables to set in Dokploy UI:
 #   BOT_TOKEN, OWNER_ID, MESSAGE_DUMP, WEBHOOK_DOMAIN, WEBHOOK_SECRET
+# WEBHOOK_SECRET: at least 16 characters, make one with: openssl rand -hex 32
 
 services:
   xenobot:

@@ -3,11 +3,11 @@
 package modules
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -20,9 +20,24 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/gemini"
 )
 
-// chatTestOgg is the start of an OGG container, which is what a Telegram voice message is.
-func chatTestOgg(tag string) []byte {
-	return append([]byte("OggS\x00\x02"), bytes.Repeat([]byte(tag+"."), 24)...)
+// chatTestOgg is a two second OGG Opus clip, which is what a Telegram voice message is.
+func chatTestOgg(tag string) []byte { return chatTestOggOf(tag, 100) }
+
+// chatTestOggOf has that many 20 ms packets.
+func chatTestOggOf(tag string, packets int) []byte {
+	page := func(packets ...string) []byte {
+		out := append([]byte("OggS\x00\x00"), make([]byte, 20)...)
+		out = append(out, byte(len(packets)))
+		for _, p := range packets {
+			out = append(out, byte(len(p)))
+		}
+		return append(out, strings.Join(packets, "")...)
+	}
+	out := append(page("OpusHead"), page("OpusTags"+tag)...)
+	for ; packets > 0; packets -= 200 {
+		out = append(out, page(slices.Repeat([]string{"\x08" + tag[:1]}, min(packets, 200))...)...)
+	}
+	return out
 }
 
 func TestChatExtractAudioRefs(t *testing.T) {

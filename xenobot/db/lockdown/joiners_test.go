@@ -3,6 +3,7 @@
 package lockdown
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -466,6 +467,11 @@ func TestJoinMsgs(t *testing.T) {
 		if len(ours) != 3 || ours[0] != wantA.ID || ours[1] != wantB.ID || ours[2] != wantC.ID {
 			t.Errorf("rows to delete = %v, want [%d %d %d]: banned rows with a message of an active or lifting lockdown, by ID",
 				ours, wantA.ID, wantB.ID, wantC.ID)
+		}
+		if rows, err := ListJoinMsgsToDeleteFresh(1000, chatActive); err != nil || slices.ContainsFunc(rows, func(row models.LockdownJoiner) bool {
+			return row.ChatID == chatActive
+		}) {
+			t.Errorf("rows without chat %d = %+v, %v", chatActive, rows, err)
 		}
 		if limited, err := ListJoinMsgsToDeleteFresh(1); err != nil || len(limited) > 1 {
 			t.Errorf("ListJoinMsgsToDeleteFresh(1) = %d rows, %v, want at most 1", len(limited), err)

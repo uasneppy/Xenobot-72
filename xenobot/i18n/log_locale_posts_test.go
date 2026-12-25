@@ -37,5 +37,6 @@ var logLocalePosts = map[string]int{
 	"log_w_newc_mentions":     20,
 	"log_w_linked":            16,
 	"log_w_unlinked":          16,
+	"log_w_moved":             32,
 	"log_w_cleared":           12,
 }

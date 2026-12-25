@@ -79,7 +79,7 @@ func expireStaffActionCard(b *gotgbot.Bot, token string, chatID, msgID int64) {
 	}
 }
 
-// staffTargetLockPrefix is the Redis key family of the per-target fan-out lock.
+// staffTargetLockPrefix is the Redis key family of the per-target fan-out lock of a Staff Group.
 const staffTargetLockPrefix = "xenobot:staff:lock:target:"
 
 // staffTargetLockTTL is the safety net that frees a target lock whose run died.
@@ -137,34 +137,36 @@ func staffLinksSignature(links []models.StaffGroupLink) string {
 	return hex.EncodeToString(sum[:])[:16]
 }
 
-// staffTargetLockKey is the Redis key of a target's fan-out lock.
-func staffTargetLockKey(target int64) string {
-	return staffTargetLockPrefix + strconv.FormatInt(target, 10)
+// staffTargetLockKey is the Redis key of a target's fan-out lock in one Staff Group. Two
+// Staff Groups never share a linked group, so their actions on one person never meet, and a
+// lock common to both would let one of them keep the other from acting.
+func staffTargetLockKey(staffChat, target int64) string {
+	return staffTargetLockPrefix + strconv.FormatInt(staffChat, 10) + ":" + strconv.FormatInt(target, 10)
 }
 
 // acquireStaffTargetLock takes the per-target lock for the card with token: SET NX
 // with the token as value and a safety TTL. It reports false when another card
 // holds it. Two staff actions on one person never run at once, so a restrict from
 // one can not replace the ban of the other.
-func acquireStaffTargetLock(target int64, token string) (bool, error) {
+func acquireStaffTargetLock(staffChat, target int64, token string) (bool, error) {
 	client := cache.GetRedisClient()
 	if client == nil {
 		return false, errStaffCardNoRedis
 	}
 	ctx, cancel := cache.ContextWithTimeout()
 	defer cancel()
-	return client.SetNX(ctx, staffTargetLockKey(target), token, staffTargetLockTTL).Result()
+	return client.SetNX(ctx, staffTargetLockKey(staffChat, target), token, staffTargetLockTTL).Result()
 }
 
 // staffTargetLockHolder is the token that holds the target's lock, "" when none.
-func staffTargetLockHolder(target int64) (string, error) {
+func staffTargetLockHolder(staffChat, target int64) (string, error) {
 	client := cache.GetRedisClient()
 	if client == nil {
 		return "", errStaffCardNoRedis
 	}
 	ctx, cancel := cache.ContextWithTimeout()
 	defer cancel()
-	holder, err := client.Get(ctx, staffTargetLockKey(target)).Result()
+	holder, err := client.Get(ctx, staffTargetLockKey(staffChat, target)).Result()
 	if errors.Is(err, redis.Nil) {
 		return "", nil
 	}
@@ -176,14 +178,14 @@ func staffTargetLockHolder(target int64) (string, error) {
 // key vanished, because no other card can hold it at that moment (a second Confirm
 // would have stored its own token). A lock that holds another token is never
 // extended or taken over. It reports whether the lock is this card's afterwards.
-func renewStaffTargetLock(target int64, token string) (held bool, err error) {
+func renewStaffTargetLock(staffChat, target int64, token string) (held bool, err error) {
 	client := cache.GetRedisClient()
 	if client == nil {
 		return false, errStaffCardNoRedis
 	}
 	ctx, cancel := cache.ContextWithTimeout()
 	defer cancel()
-	renewed, err := renewStaffTargetLockScript.Run(ctx, client, []string{staffTargetLockKey(target)},
+	renewed, err := renewStaffTargetLockScript.Run(ctx, client, []string{staffTargetLockKey(staffChat, target)},
 		token, staffTargetLockTTL.Milliseconds()).Int()
 	if err != nil {
 		return false, err
@@ -193,15 +195,83 @@ func renewStaffTargetLock(target int64, token string) (held bool, err error) {
 
 // releaseStaffTargetLock frees the target's lock when the card with token holds
 // it. A failure is logged and left to the lock's TTL.
-func releaseStaffTargetLock(target int64, token string) {
+func releaseStaffTargetLock(staffChat, target int64, token string) {
 	client := cache.GetRedisClient()
 	if client == nil {
 		return
 	}
 	ctx, cancel := cache.ContextWithTimeout()
 	defer cancel()
-	if err := releaseStaffTargetLockScript.Run(ctx, client, []string{staffTargetLockKey(target)}, token).Err(); err != nil && !errors.Is(err, redis.Nil) {
+	if err := releaseStaffTargetLockScript.Run(ctx, client, []string{staffTargetLockKey(staffChat, target)}, token).Err(); err != nil && !errors.Is(err, redis.Nil) {
 		log.Warnf("[StaffActions] release target lock %d: %v", target, err)
+	}
+}
+
+// staffRunsPrefix is the Redis key family of the runs in progress: a sorted set of card
+// tokens per Staff Group ("g:") and per issuer ("u:"), each scored by when it is given up.
+const staffRunsPrefix = "xenobot:staff:runs:"
+
+// Every staff call of the bot goes through one pacer, so the runs one Staff Group or one
+// person has at once are capped; variables only so a test can change them.
+var (
+	staffRunsPerGroup  = 3
+	staffRunsPerIssuer = 2
+)
+
+// takeStaffRunSlotScript puts the token ARGV[1] in both sets for ARGV[2] ms, or answers 0 and
+// writes nothing when it is in neither and one is full (ARGV[3], ARGV[4]). A limit of 0 always
+// has room: a run in progress renews its slot that way.
+var takeStaffRunSlotScript = redis.NewScript(`
+	local t = redis.call("TIME")
+	local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+	for i, key in ipairs(KEYS) do
+		redis.call("ZREMRANGEBYSCORE", key, "-inf", now)
+		local limit = tonumber(ARGV[2 + i])
+		if limit > 0 and not redis.call("ZSCORE", key, ARGV[1]) and redis.call("ZCARD", key) >= limit then
+			return 0
+		end
+	end
+	for _, key in ipairs(KEYS) do
+		redis.call("ZADD", key, now + tonumber(ARGV[2]), ARGV[1])
+		redis.call("PEXPIRE", key, ARGV[2])
+	end
+	return 1
+`)
+
+func staffRunKeys(card *staffActionCard) []string {
+	return []string{
+		staffRunsPrefix + "g:" + strconv.FormatInt(card.StaffChat, 10),
+		staffRunsPrefix + "u:" + strconv.FormatInt(card.Issuer, 10),
+	}
+}
+
+// takeStaffRunSlot counts the card's run against its Staff Group and its issuer. It reports
+// false, and counts nothing, when either already has as many runs as it may have.
+func takeStaffRunSlot(card *staffActionCard, perGroup, perIssuer int) (bool, error) {
+	client := cache.GetRedisClient()
+	if client == nil {
+		return false, errStaffCardNoRedis
+	}
+	ctx, cancel := cache.ContextWithTimeout()
+	defer cancel()
+	return takeStaffRunSlotScript.Run(ctx, client, staffRunKeys(card),
+		card.Token, staffTargetLockTTL.Milliseconds(), perGroup, perIssuer).Bool()
+}
+
+// releaseStaffRun frees the target lock and the run slot of a card whose run ended or never
+// started. A failure is logged and left to the keys' TTL.
+func releaseStaffRun(card *staffActionCard) {
+	releaseStaffTargetLock(card.StaffChat, card.Target, card.Token)
+	client := cache.GetRedisClient()
+	if client == nil {
+		return
+	}
+	ctx, cancel := cache.ContextWithTimeout()
+	defer cancel()
+	for _, key := range staffRunKeys(card) {
+		if err := client.ZRem(ctx, key, card.Token).Err(); err != nil {
+			log.Warnf("[StaffActions] release run slot of card %s: %v", card.Token, err)
+		}
 	}
 }
 
@@ -732,18 +802,20 @@ func staffFullName(u *gotgbot.User) string {
 	return u.FirstName + " " + u.LastName
 }
 
-// takeStaffTargetLock takes the card's target lock for a Confirm tap. When it
+// takeStaffTargetLock takes the card's target lock and run slot for a Confirm tap. When it
 // returns false it has already answered the tap and the card is left untouched:
 //   - the lock is held by this same card, so a run of this very card is starting or
 //     in flight and the tap is a repeat: "already handled";
 //   - the lock is held by another card: the "target busy" alert, the card stays
 //     pending and usable;
+//   - the Staff Group or the issuer has as many runs as it may have: an alert, the lock
+//     is given back and the card stays pending and usable;
 //   - Redis failed: the "could not check" alert.
 func takeStaffTargetLock(b *gotgbot.Bot, query *gotgbot.CallbackQuery, tr *i18n.Translator, card *staffActionCard) bool {
 	// A holder that releases between the two reads is retried once, so a free target
 	// is never reported busy.
 	for attempt := 0; attempt < 2; attempt++ {
-		taken, err := acquireStaffTargetLock(card.Target, card.Token)
+		taken, err := acquireStaffTargetLock(card.StaffChat, card.Target, card.Token)
 		if err != nil {
 			log.Warnf("[StaffActions] target lock for card %s: %v", card.Token, err)
 			text, _ := tr.GetString("staff_check_failed")
@@ -751,9 +823,21 @@ func takeStaffTargetLock(b *gotgbot.Bot, query *gotgbot.CallbackQuery, tr *i18n.
 			return false
 		}
 		if taken {
-			return true
+			slot, err := takeStaffRunSlot(card, staffRunsPerGroup, staffRunsPerIssuer)
+			if slot && err == nil {
+				return true
+			}
+			releaseStaffRun(card)
+			key := "staff_act_too_many_runs"
+			if err != nil {
+				log.Warnf("[StaffActions] run slot for card %s: %v", card.Token, err)
+				key = "staff_check_failed"
+			}
+			text, _ := tr.GetString(key)
+			answerStaffCallback(b, query, text, true)
+			return false
 		}
-		holder, err := staffTargetLockHolder(card.Target)
+		holder, err := staffTargetLockHolder(card.StaffChat, card.Target)
 		if err != nil {
 			log.Warnf("[StaffActions] read target lock for card %s: %v", card.Token, err)
 			text, _ := tr.GetString("staff_check_failed")
@@ -815,7 +899,7 @@ func (m moduleStruct) staffActionConfirm(
 	// run goroutine frees it after the final delivery.
 	defer func() {
 		if lockHeld && !runStarted {
-			releaseStaffTargetLock(card.Target, card.Token)
+			releaseStaffRun(card)
 		}
 	}()
 

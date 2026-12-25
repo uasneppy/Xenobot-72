@@ -307,7 +307,7 @@ func postLockdownAutoEvent(b *gotgbot.Bot, chat *gotgbot.Chat, trig raidTrigger,
 		ctx, cancel := context.WithTimeout(context.Background(), raidPostTimeout)
 		defer cancel()
 		var sent *gotgbot.Message
-		err := lockdownPaced(ctx, func(context.Context) error {
+		err := lockdownPaced(ctx, chat.Id, func(context.Context) error {
 			var sendErr error
 			sent, sendErr = media.SendGreetingMessage(b, chat.Id, msg)
 			return sendErr
@@ -431,7 +431,7 @@ func postLockdownLiftEvent(
 		ctx, cancel := context.WithTimeout(context.Background(), lockdownLiftCustomWait)
 		defer cancel()
 		var sent *gotgbot.Message
-		err := lockdownPaced(ctx, func(context.Context) error {
+		err := lockdownPaced(ctx, ld.ChatID, func(context.Context) error {
 			var sendErr error
 			sent, sendErr = media.SendGreetingMessage(b, ld.ChatID, msg)
 			return sendErr

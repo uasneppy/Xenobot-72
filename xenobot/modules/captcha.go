@@ -122,6 +122,8 @@ func messageTypeToString(tr *i18n.Translator, messageType int) string {
 }
 
 const (
+	// captchaOptionCount is how many answers a math or text captcha offers.
+	captchaOptionCount      = 8
 	captchaMaxRefreshes     = 3
 	captchaRefreshCooldownS = 5
 )
@@ -136,6 +138,10 @@ var (
 	captchaLifecycleDone bool
 	errCaptchaDisabled   = errors.New("captcha disabled")
 	errCaptchaStopped    = errors.New("captcha lifecycle already stopped")
+
+	// captchaProcessStart tells an attempt that may come from a build whose challenge mute had no
+	// end date (captchaMuteOwner).
+	captchaProcessStart = time.Now()
 )
 
 // StartCaptchaLifecycle restores persisted attempts and starts the cleanup workers.
@@ -248,10 +254,6 @@ func isPermanentUnmuteError(err error) bool {
 	return false
 }
 
-// captchaUnsentAttemptGrace is how old an attempt with no challenge message must be before
-// startup recovery treats it as abandoned.
-const captchaUnsentAttemptGrace = 2 * time.Minute
-
 func runOrphanedCaptchaRecovery(bot *gotgbot.Bot) error {
 	log.Info("[CaptchaRecovery] Starting orphaned captcha recovery...")
 
@@ -268,27 +270,13 @@ func runOrphanedCaptchaRecovery(bot *gotgbot.Bot) error {
 	log.Infof("[CaptchaRecovery] Found %d orphaned captcha attempts to process", len(attempts))
 
 	var (
-		expiredCount  int
-		resumedCount  int
-		releasedCount int
+		expiredCount int
+		resumedCount int
 	)
 
 	for _, attempt := range attempts {
-		if attempt.MessageID <= 0 {
-			// A young attempt with no challenge yet may be a join another replica is still
-			// sending (C4). It is left to its sender, or to the cleanup tick once it expires.
-			if time.Since(attempt.CreatedAt) < captchaUnsentAttemptGrace && time.Now().Before(attempt.ExpiresAt) {
-				continue
-			}
-			released, err := releaseIncompleteCaptchaAttempt(bot, attempt)
-			if err != nil {
-				log.Warnf("[CaptchaRecovery] Failed to release incomplete attempt %d: %v", attempt.ID, err)
-			}
-			if released {
-				releasedCount++
-			}
-			continue
-		}
+		// An attempt whose challenge was never posted is treated like any other: it may be a join
+		// another replica is still sending (C4), and unmuting it would let a raid in unasked.
 		if time.Now().Before(attempt.ExpiresAt) {
 			scheduleCaptchaTimeout(bot, attempt)
 			resumedCount++
@@ -303,7 +291,7 @@ func runOrphanedCaptchaRecovery(bot *gotgbot.Bot) error {
 		}
 	}
 
-	log.Infof("[CaptchaRecovery] Completed: %d expired, %d resumed, %d incomplete released", expiredCount, resumedCount, releasedCount)
+	log.Infof("[CaptchaRecovery] Completed: %d expired, %d resumed", expiredCount, resumedCount)
 	return nil
 }
 
@@ -312,11 +300,57 @@ func releaseIncompleteCaptchaAttempt(bot *gotgbot.Bot, attempt *db.CaptchaAttemp
 	if deleteErr != nil || !claimed {
 		return false, deleteErr
 	}
-	unmuteErr := unmuteCaptchaUser(bot, attempt.ChatID, attempt.UserID)
-	if unmuteErr == nil || isPermanentUnmuteError(unmuteErr) {
+	_, unmuteErr := liftCaptchaChallengeMute(bot, attempt)
+	if isPermanentUnmuteError(unmuteErr) {
 		return true, errors.Join(unmuteErr, captcha.DeleteMutedUser(attempt.UserID, attempt.ChatID))
 	}
 	return true, unmuteErr
+}
+
+// captchaMuteOwnership is whose restriction a member with a captcha attempt is under.
+type captchaMuteOwnership int
+
+const (
+	// captchaMuteForeign: banned, gone, or muted by someone other than the captcha.
+	captchaMuteForeign captchaMuteOwnership = iota
+	// captchaMuteOwn: the challenge mute, or a plain member it never reached.
+	captchaMuteOwn
+	// captchaMuteGone: someone replaced the challenge mute with a restriction that lets them write.
+	captchaMuteGone
+)
+
+// captchaMuteOwner reads the live record of a member with an attempt. marker is what a schedule for
+// their unmute must carry. The challenge mute ends at captcha.ChallengeMuteUntil, so a mute an admin
+// placed meanwhile, one with no end date included, is told apart.
+func captchaMuteOwner(live gotgbot.MergedChatMember, attempt *db.CaptchaAttempts) (owner captchaMuteOwnership, marker int64) {
+	marker = captcha.ChallengeMuteUntil(attempt.CreatedAt)
+	switch {
+	case captchaScheduleOwnsMute(live, marker):
+		return captchaMuteOwn, marker
+	case attempt.CreatedAt.Before(captchaProcessStart) && captchaScheduleOwnsMute(live, 0):
+		return captchaMuteOwn, 0
+	case live.Status == gotgbot.ChatMemberStatusRestricted && live.CanSendMessages:
+		return captchaMuteGone, marker
+	}
+	return captchaMuteForeign, marker
+}
+
+// liftCaptchaChallengeMute unmutes the member of an attempt this call has claimed, after a live read:
+// a ban or a mute someone else placed while the captcha was pending is never replaced. kept reports
+// one. On an error the unmute the claim scheduled stays for the worker, which reads the member too.
+func liftCaptchaChallengeMute(bot *gotgbot.Bot, attempt *db.CaptchaAttempts) (kept bool, err error) {
+	member, err := bot.GetChatMember(attempt.ChatID, attempt.UserID, nil)
+	if err != nil {
+		return false, fmt.Errorf("read user %d: %w", attempt.UserID, err)
+	}
+	owner, marker := captchaMuteOwner(member.MergeChatMember(), attempt)
+	if owner == captchaMuteOwn {
+		return false, restoreCaptchaPermissions(bot, attempt.ChatID, attempt.UserID, marker)
+	}
+	if err := captcha.DeleteMutedUser(attempt.UserID, attempt.ChatID); err != nil {
+		log.Errorf("[Captcha] Failed to clear the scheduled unmute of user %d in chat %d: %v", attempt.UserID, attempt.ChatID, err)
+	}
+	return owner == captchaMuteForeign, nil
 }
 
 // secureIntn returns a cryptographically secure random integer in [0, max).
@@ -612,12 +646,12 @@ func disableCaptchaForChat(bot *gotgbot.Bot, chatID int64) error {
 		return err
 	}
 
-	// usersToRestore maps a member to the marker of the captcha mute on them: 0 for the challenge
-	// mute (no end date), else the failure mute's until_date (MAL-02).
-	usersToRestore := make(map[int64]int64, len(attempts)+len(mutedUsers))
+	// usersToRestore maps a member to the schedule of the captcha mute on them (MAL-02).
+	usersToRestore := make(map[int64]*models.CaptchaMutedUsers, len(attempts)+len(mutedUsers))
 	for _, user := range mutedUsers {
-		usersToRestore[user.UserID] = user.MuteUntil
+		usersToRestore[user.UserID] = user
 	}
+	pending := make(map[int64]*db.CaptchaAttempts, len(attempts))
 	var cleanupErr error
 	for _, attempt := range attempts {
 		claimed, err := captcha.ReleaseCaptchaAttemptAtomic(attempt.ID, attempt.UserID, chatID)
@@ -634,9 +668,10 @@ func disableCaptchaForChat(bot *gotgbot.Bot, chatID int64) error {
 			}
 		}
 		// A pending attempt means the challenge mute, which replaced any earlier captcha mute.
-		usersToRestore[attempt.UserID] = 0
+		usersToRestore[attempt.UserID] = nil
+		pending[attempt.UserID] = attempt
 	}
-	for userID, marker := range usersToRestore {
+	for userID, row := range usersToRestore {
 		// The schedule is a snapshot, as for the unmute worker (C3): a restrict on a banned
 		// member would replace the ban, and one on a member someone else restricted since would
 		// replace that restriction, so the member is read live first.
@@ -647,13 +682,24 @@ func disableCaptchaForChat(bot *gotgbot.Bot, chatID int64) error {
 			cleanupErr = errors.Join(cleanupErr, fmt.Errorf("read user %d: %w", userID, liveErr))
 			continue
 		}
-		if !captchaScheduleOwnsMute(member.MergeChatMember(), marker) {
+		live := member.MergeChatMember()
+		var owns bool
+		var marker int64
+		if row != nil {
+			owns, marker = captchaRowOwnsMute(live, row)
+		}
+		if attempt := pending[userID]; attempt != nil {
+			var owner captchaMuteOwnership
+			owner, marker = captchaMuteOwner(live, attempt)
+			owns = owner == captchaMuteOwn
+		}
+		if !owns {
 			if err := captcha.DeleteMutedUser(userID, chatID); err != nil {
 				cleanupErr = errors.Join(cleanupErr, err)
 			}
 			continue
 		}
-		if err := restoreCaptchaPermissions(bot, chatID, userID); err != nil {
+		if err := restoreCaptchaPermissions(bot, chatID, userID, marker); err != nil {
 			cleanupErr = errors.Join(cleanupErr, err)
 		}
 	}
@@ -665,9 +711,8 @@ func disableCaptchaForChat(bot *gotgbot.Bot, chatID int64) error {
 // restricted, because that would replace a ban. A plain member has nothing to replace. A
 // restricted member is the captcha's only while the restriction is the captcha's own: with a
 // marker, its end date must be that marker (restrictChatMember replaces the whole restriction, so
-// an admin's mute placed since has another end date); without one (the challenge mute, and rows
-// from before the marker existed) the restriction must have no end date, because a timed
-// restriction is never the challenge mute.
+// an admin's mute placed since has another end date); without one (rows from before the marker
+// existed) the restriction must have no end date.
 func captchaScheduleOwnsMute(live gotgbot.MergedChatMember, marker int64) bool {
 	switch live.Status {
 	case gotgbot.ChatMemberStatusMember:
@@ -680,6 +725,17 @@ func captchaScheduleOwnsMute(live gotgbot.MergedChatMember, marker int64) bool {
 	default:
 		return false
 	}
+}
+
+// captchaRowOwnsMute is captchaScheduleOwnsMute for a stored schedule, with the marker of the mute that is
+// live. The schedule of an attempt that may come from a build whose challenge mute had no end date
+// owns such a mute too, as captchaMuteOwner has it for the attempt itself.
+func captchaRowOwnsMute(live gotgbot.MergedChatMember, row *models.CaptchaMutedUsers) (owns bool, marker int64) {
+	if captchaScheduleOwnsMute(live, row.MuteUntil) {
+		return true, row.MuteUntil
+	}
+	createdAt, challenge := captcha.ChallengeMuteCreatedAt(row)
+	return challenge && createdAt.Before(captchaProcessStart) && captchaScheduleOwnsMute(live, 0), 0
 }
 
 func (moduleStruct) captchaModeCommand(bot *gotgbot.Bot, ctx *ext.Context) error {
@@ -1064,18 +1120,20 @@ func generateMathCaptcha() (string, string, []string, error) {
 		question = formatMathQuestion(a, b, operation)
 	}
 
+	// The answer sits anywhere among 20 neighbouring numbers, so its rank among the options says nothing.
+	below, err := secureIntn(20)
+	if err != nil {
+		return "", "", nil, err
+	}
+	lowest := max(answer-below, 0)
 	options := []string{strconv.Itoa(answer)}
-	for len(options) < 4 {
+	for len(options) < captchaOptionCount {
 		off, err := secureIntn(20)
 		if err != nil {
 			return "", "", nil, err
 		}
-		wrongAnswer := answer + off - 10
-		if wrongAnswer != answer && wrongAnswer > 0 {
-			wrongStr := strconv.Itoa(wrongAnswer)
-			if !slices.Contains(options, wrongStr) {
-				options = append(options, wrongStr)
-			}
+		if wrongStr := strconv.Itoa(lowest + off); !slices.Contains(options, wrongStr) {
+			options = append(options, wrongStr)
 		}
 	}
 
@@ -1133,7 +1191,7 @@ func generateTextCaptcha() (string, []byte, []string, error) {
 
 	options := []string{answer}
 	characters := "234567890abcdefghjkmnpqrstuvwxyz"
-	for len(options) < 4 {
+	for len(options) < captchaOptionCount {
 		decoy := ""
 		for range len(answer) {
 			idx, err := secureIntn(len(characters))
@@ -1217,6 +1275,10 @@ func buildCaptchaKeyboard(attemptID uint, userID int64, refreshCount int, option
 			Text:         option,
 			CallbackData: data,
 		}
+		if last := len(buttons) - 1; last >= 0 && len(buttons[last]) < 2 {
+			buttons[last] = append(buttons[last], button)
+			continue
+		}
 		buttons = append(buttons, []gotgbot.InlineKeyboardButton{button})
 	}
 	if includeRefresh {
@@ -1239,10 +1301,16 @@ func buildCaptchaKeyboard(attemptID uint, userID int64, refreshCount int, option
 	return gotgbot.InlineKeyboardMarkup{InlineKeyboard: buttons}
 }
 
-// SendCaptcha sends a captcha challenge to a new member.
+// SendCaptcha sends a captcha challenge to a new member. nil also means that the challenge waits in
+// the group's queue (captcha_delivery.go).
+func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName string) error {
+	return sendCaptcha(bot, ctx, userID, userName, 0)
+}
+
+// sendCaptcha is SendCaptcha; tries counts the earlier runs for the same join (retryCaptchaJoin).
 //
 //nolint:gocyclo // The ordered mute/send/persist rollback state machine is intentionally cohesive.
-func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName string) (err error) {
+func sendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName string, tries int) (err error) {
 	var preAttempt *db.CaptchaAttempts
 	muted := false
 	defer func() {
@@ -1333,6 +1401,10 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 			userMember, err = bot.GetChatMember(chat.Id, userID, nil)
 		}
 		if err != nil {
+			if retryCaptchaJoin(bot, ctx, userID, userName, tries, err) {
+				log.Warnf("[Captcha] Joiner %d in chat %d could not be read, so their captcha is tried again: %v", userID, chat.Id, err)
+				return nil
+			}
 			log.Errorf("Failed to validate user %d via Telegram API: %v", userID, err)
 			return fmt.Errorf("user %d does not exist or is not accessible: %w", userID, err)
 		}
@@ -1342,7 +1414,16 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 	// captcha. Its mute and the unmute after a pass (or a rollback) would replace that restriction
 	// with the group's defaults, so such a joiner is left as they are and gets no challenge
 	// (MAL-01), as memberReqMuteOverRestriction does for the requirement mute.
-	if live := userMember.MergeChatMember(); live.Status == gotgbot.ChatMemberStatusRestricted {
+	live := userMember.MergeChatMember()
+	if live.Status == gotgbot.ChatMemberStatusKicked {
+		// Banned meanwhile (a federation ban, a lockdown, an admin): the mute would replace the ban.
+		log.Infof("[Captcha] Joiner %d in chat %d is banned, so no captcha is sent", userID, chat.Id)
+		return errCaptchaJoinerBanned
+	}
+	if tries > 0 && live.Status == gotgbot.ChatMemberStatusLeft {
+		return nil
+	}
+	if live.Status == gotgbot.ChatMemberStatusRestricted {
 		othersRestriction, checkErr := captchaJoinerRestrictedByOthers(bot, chat.Id, userID, live)
 		if checkErr != nil {
 			log.Warnf("[Captcha] Could not tell whose restriction is on joiner %d in chat %d, so no captcha is sent: %v", userID, chat.Id, checkErr)
@@ -1389,115 +1470,102 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 		return err
 	}
 
-	if _, err = chat.RestrictMember(bot, userID, MutedPermissions, nil); err != nil {
-		_, _ = captcha.DeleteCaptchaAttemptByIDAtomic(preAttempt.ID, userID, chat.Id)
-		botAlarmCaptchaRefused(bot, chat, err)
-		return fmt.Errorf("mute user for captcha: %w", err)
+	muteErr := muteForCaptcha(bot, chat, preAttempt)
+	if isTelegramClientError(muteErr) {
+		return fmt.Errorf("mute user for captcha: %w", muteErr)
 	}
-	muted = true
+	muted = muteErr == nil
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
-	var keyboard gotgbot.InlineKeyboardMarkup
-	var msgText string
+	delivery := &captchaDelivery{
+		bot: bot, chat: *chat, attempt: preAttempt, timeout: time.Duration(timeout) * time.Minute,
+		muted: muted, web: mode == "turnstile",
+	}
 	if mode == "turnstile" {
-		token, issueErr := webRuntime.issueChallenge(preAttempt)
-		if issueErr != nil {
-			log.Errorf("[Captcha][SendCaptcha] Failed to issue the web challenge for attempt %d: %v", preAttempt.ID, issueErr)
-			return errors.Join(issueErr, rollbackCaptchaAttempt(bot, preAttempt))
+		delivery.post = func(expires time.Time) (*gotgbot.Message, error) {
+			issued := *preAttempt
+			issued.ExpiresAt = expires
+			token, issueErr := webRuntime.issueChallenge(&issued)
+			if issueErr != nil {
+				log.Errorf("[Captcha][SendCaptcha] Failed to issue the web challenge for attempt %d: %v", preAttempt.ID, issueErr)
+				return nil, fmt.Errorf("%w: %w", errCaptchaIssue, issueErr)
+			}
+			text, _ := tr.GetString("captcha_web_welcome", i18n.TranslationParams{
+				"first":  formatting.MentionHtml(userID, userName),
+				"number": timeout,
+			})
+			buttonText, _ := tr.GetString("captcha_web_button")
+			return helpers.SendMessageWithErrorHandling(bot, chat.Id, text, &gotgbot.SendMessageOpts{
+				ParseMode: formatting.HTML,
+				ReplyMarkup: gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{{
+					{Text: buttonText, Url: captchaweb.MiniAppLink(bot.Username, webRuntime.cfg.ShortName, token)},
+				}}},
+			})
 		}
-		text, _ := tr.GetString("captcha_web_welcome", i18n.TranslationParams{
-			"first":  formatting.MentionHtml(userID, userName),
-			"number": timeout,
-		})
-		msgText = text
-		buttonText, _ := tr.GetString("captcha_web_button")
-		keyboard = gotgbot.InlineKeyboardMarkup{InlineKeyboard: [][]gotgbot.InlineKeyboardButton{{
-			{Text: buttonText, Url: captchaweb.MiniAppLink(bot.Username, webRuntime.cfg.ShortName, token)},
-		}}}
-	} else {
-		includeRefresh := isImage && imageBytes != nil
-		refreshBtnText := ""
+		return captchaDeliver(delivery, muteErr)
+	}
+
+	includeRefresh := isImage && imageBytes != nil
+	refreshBtnText := ""
+	if includeRefresh {
+		refreshBtnText, _ = tr.GetString("captcha_refresh_button")
+	}
+	keyboard := buildCaptchaKeyboard(preAttempt.ID, userID, preAttempt.RefreshCount, options, includeRefresh, refreshBtnText)
+	verifyCount := len(keyboard.InlineKeyboard)
+	if includeRefresh && verifyCount > 0 {
+		verifyCount--
+	}
+	if verifyCount == 0 {
+		log.Errorf("[Captcha] No verify buttons could be encoded for attempt %d", preAttempt.ID)
+		return errors.Join(errors.New("captcha keyboard empty: no encodable options"), rollbackCaptchaAttempt(bot, preAttempt))
+	}
+	msgText := captchaChallengeText(tr, mode, isImage, userID, userName, question, timeout)
+	delivery.post = func(time.Time) (*gotgbot.Message, error) {
 		if includeRefresh {
-			refreshBtnText, _ = tr.GetString("captcha_refresh_button")
+			return bot.SendPhoto(chat.Id, gotgbot.InputFileByReader("captcha.png", bytes.NewReader(imageBytes)), &gotgbot.SendPhotoOpts{
+				Caption:     msgText,
+				ParseMode:   formatting.HTML,
+				ReplyMarkup: keyboard,
+			})
 		}
-		keyboard = buildCaptchaKeyboard(preAttempt.ID, userID, preAttempt.RefreshCount, options, includeRefresh, refreshBtnText)
-		verifyCount := len(keyboard.InlineKeyboard)
-		if includeRefresh && verifyCount > 0 {
-			verifyCount--
-		}
-		if verifyCount == 0 {
-			log.Errorf("[Captcha] No verify buttons could be encoded for attempt %d", preAttempt.ID)
-			return errors.Join(errors.New("captcha keyboard empty: no encodable options"), rollbackCaptchaAttempt(bot, preAttempt))
-		}
-		msgText = captchaChallengeText(tr, mode, isImage, userID, userName, question, timeout)
-	}
-
-	var sent *gotgbot.Message
-
-	if isImage && imageBytes != nil {
-		sent, err = bot.SendPhoto(chat.Id, gotgbot.InputFileByReader("captcha.png", bytes.NewReader(imageBytes)), &gotgbot.SendPhotoOpts{
-			Caption:     msgText,
-			ParseMode:   formatting.HTML,
-			ReplyMarkup: keyboard,
-		})
-	} else {
-		sent, err = helpers.SendMessageWithErrorHandling(bot, chat.Id, msgText, &gotgbot.SendMessageOpts{
+		return helpers.SendMessageWithErrorHandling(bot, chat.Id, msgText, &gotgbot.SendMessageOpts{
 			ParseMode:   formatting.HTML,
 			ReplyMarkup: keyboard,
 		})
 	}
-
-	if err != nil || sent == nil || sent.MessageId <= 0 {
-		if err == nil {
-			err = errors.New("telegram returned no captcha message")
-		}
-		log.Errorf("Failed to send captcha: %v", err)
-		return errors.Join(err, rollbackCaptchaAttempt(bot, preAttempt))
-	}
-
-	err = captcha.UpdateCaptchaAttemptMessageID(preAttempt.ID, sent.MessageId)
-	if err != nil {
-		log.Errorf("Failed to set captcha attempt message ID: %v", err)
-		_ = helpers.DeleteMessageWithErrorHandling(bot, chat.Id, sent.MessageId)
-		return errors.Join(err, rollbackCaptchaAttempt(bot, preAttempt))
-	}
-
-	preAttempt.MessageID = sent.MessageId
-	if mode == "turnstile" {
-		captchaweb.CountIssued()
-	}
-	if preAttempt.PreviousMessageID > 0 && preAttempt.PreviousMessageID != sent.MessageId {
-		_ = helpers.DeleteMessageWithErrorHandling(bot, chat.Id, preAttempt.PreviousMessageID)
-	}
-	scheduleCaptchaTimeout(bot, preAttempt)
-
-	return nil
+	return captchaDeliver(delivery, muteErr)
 }
 
 // errCaptchaJoinerRestricted is a join SendCaptcha left alone because someone other than the
 // captcha restricted the joiner (MAL-01): the join is handled as if the captcha were off.
 var errCaptchaJoinerRestricted = errors.New("joiner already restricted by someone else")
 
+// errCaptchaJoinerBanned is a join of someone already banned again: no captcha and no welcome.
+var errCaptchaJoinerBanned = errors.New("joiner is banned")
+
 // captchaJoinerRestrictedByOthers reports whether a restricted joiner's live restriction was placed
 // by someone other than the captcha and takes a right away from the group's defaults (the
 // permissions a captcha unmute would write). The captcha's own mutes are a pending attempt's
-// challenge mute (no end date), a scheduled retry of its unmute (no end date) and a failure mute
-// whose end date is its stored marker. Any read that fails is an error, so nothing is muted or
+// challenge mute (captchaMuteOwner), and the mute a scheduled unmute's stored marker names. Any read that fails is an error, so nothing is muted or
 // unmuted on a guess.
 func captchaJoinerRestrictedByOthers(bot *gotgbot.Bot, chatID, userID int64, live gotgbot.MergedChatMember) (bool, error) {
 	attempt, err := captcha.GetCaptchaAttemptIncludingExpired(userID, chatID)
 	if err != nil {
 		return false, err
 	}
-	if attempt != nil && live.UntilDate == 0 {
-		return false, nil
+	if attempt != nil {
+		if owner, _ := captchaMuteOwner(live, attempt); owner == captchaMuteOwn {
+			return false, nil
+		}
 	}
 	row, err := captcha.GetMutedUser(userID, chatID)
 	if err != nil {
 		return false, err
 	}
-	if row != nil && captchaScheduleOwnsMute(live, row.MuteUntil) {
-		return false, nil
+	if row != nil {
+		if owns, _ := captchaRowOwnsMute(live, row); owns {
+			return false, nil
+		}
 	}
 	chat, err := bot.GetChat(chatID, nil)
 	if err != nil {
@@ -1537,7 +1605,8 @@ func rollbackCaptchaAttempt(bot *gotgbot.Bot, attempt *db.CaptchaAttempts) error
 	if err != nil || !claimed {
 		return err
 	}
-	return restoreCaptchaPermissions(bot, attempt.ChatID, attempt.UserID)
+	_, err = liftCaptchaChallengeMute(bot, attempt)
+	return err
 }
 
 func scheduleCaptchaTimeout(bot *gotgbot.Bot, attempt *db.CaptchaAttempts) {
@@ -1652,6 +1721,22 @@ func handleCaptchaTimeout(bot *gotgbot.Bot, chatID, userID int64, attemptID uint
 		return false, false
 	}
 
+	target := gotgbot.User{Id: userID, FirstName: "User"}
+	member, liveErr := bot.GetChatMember(chatID, userID, nil)
+	if liveErr == nil {
+		user := member.GetUser()
+		target = gotgbot.User{Id: userID, FirstName: user.FirstName, LastName: user.LastName, Username: user.Username}
+		live := member.MergeChatMember()
+		if owner, _ := captchaMuteOwner(live, attempt); owner == captchaMuteForeign && live.Status != gotgbot.ChatMemberStatusLeft {
+			return dropCaptchaAttempt(bot, attempt, live.Status), false
+		}
+	} else if action != "ban" && !isTelegramClientError(liveErr) {
+		// A kick is an unban and a mute replaces a ban, so neither is sent at a member who may have
+		// been banned meanwhile. The attempt stays, and the cleanup tick tries again once it expired.
+		log.Warnf("[Captcha] Could not read user %d in chat %d, so their captcha ends later: %v", userID, chatID, liveErr)
+		return false, false
+	}
+
 	storedMsgCount, _ := captcha.CountStoredMessagesForAttempt(attemptID)
 
 	deleted, err := captcha.ReleaseCaptchaAttemptAtomic(attemptID, userID, chatID)
@@ -1668,15 +1753,9 @@ func handleCaptchaTimeout(bot *gotgbot.Bot, chatID, userID int64, attemptID uint
 		_ = helpers.DeleteMessageWithErrorHandling(bot, chatID, messageID)
 	}
 
-	target := gotgbot.User{Id: userID, FirstName: "User"}
-	if member, err := bot.GetChatMember(chatID, userID, nil); err == nil {
-		user := member.GetUser()
-		target = gotgbot.User{Id: userID, FirstName: user.FirstName, LastName: user.LastName, Username: user.Username}
-	}
-
 	unmuteAt := time.Now().Add(captchaFailureMuteSpan)
 	if err := executeCaptchaFailureAction(bot, chatID, userID, action, unmuteAt); err != nil {
-		if !settleFailedCaptchaAction(bot, chatID, userID, action, err) {
+		if !settleFailedCaptchaAction(bot, attempt, action, err) {
 			return true, false
 		}
 	}
@@ -1686,14 +1765,36 @@ func handleCaptchaTimeout(bot *gotgbot.Bot, chatID, userID int64, attemptID uint
 		}
 	}
 
-	tr := i18n.MustNewTranslator(lang.GetLanguage(&ext.Context{EffectiveChat: &gotgbot.Chat{Id: chatID}}))
-	if err := postCaptchaFailureNotice(bot, chatID, tr, target, action, storedMsgCount); err != nil {
-		log.Errorf("Failed to send captcha failure message: %v", err)
+	// Without a challenge there is nothing a notice would explain to the group, and in a raid it
+	// would only take the place of a waiting challenge.
+	if messageID > 0 {
+		tr := i18n.MustNewTranslator(lang.GetLanguage(&ext.Context{EffectiveChat: &gotgbot.Chat{Id: chatID}}))
+		if err := postCaptchaFailureNotice(bot, chatID, tr, target, action, storedMsgCount); err != nil {
+			log.Errorf("Failed to send captcha failure message: %v", err)
+		}
 	}
 	recordCaptchaFailure(bot, chatID, target, action, unmuteAt, storedMsgCount)
 	logJoinCaptcha(bot, chatID, userID, false, "", attempt.Attempts)
 
 	return true, true
+}
+
+// dropCaptchaAttempt ends the attempt of a member who was banned, or muted by someone else, while it
+// was pending: the challenge and the rows go, and no action touches what the other one did. It
+// reports whether this call ended it.
+func dropCaptchaAttempt(bot *gotgbot.Bot, attempt *db.CaptchaAttempts, status string) bool {
+	deleted, err := captcha.DeleteCaptchaAttemptByIDAtomic(attempt.ID, attempt.UserID, attempt.ChatID)
+	if err != nil || !deleted {
+		return false
+	}
+	log.Infof("[Captcha] User %d in chat %d is %s by someone else, so their captcha ends with no action", attempt.UserID, attempt.ChatID, status)
+	if attempt.MessageID > 0 {
+		_ = helpers.DeleteMessageWithErrorHandling(bot, attempt.ChatID, attempt.MessageID)
+	}
+	if err := captcha.DeleteMutedUser(attempt.UserID, attempt.ChatID); err != nil {
+		log.Errorf("[Captcha] Failed to clear the scheduled unmute of user %d in chat %d: %v", attempt.UserID, attempt.ChatID, err)
+	}
+	return true
 }
 
 // recordCaptchaFailure records the failure action of a captcha, which took effect.
@@ -1765,7 +1866,9 @@ var errCaptchaMuteNotStored = errors.New("store automatic unmute")
 //     live member before it restricts) and one warning names the IDs.
 //
 // It never sends a member-removing unban: a failed kick is not retried blindly.
-func settleFailedCaptchaAction(bot *gotgbot.Bot, chatID, userID int64, action string, actionErr error) bool {
+func settleFailedCaptchaAction(bot *gotgbot.Bot, attempt *db.CaptchaAttempts, action string, actionErr error) bool {
+	chatID, userID := attempt.ChatID, attempt.UserID
+	marker := captcha.ChallengeMuteUntil(attempt.CreatedAt)
 	member, readErr := bot.GetChatMember(chatID, userID, nil)
 	if readErr == nil {
 		status := member.GetStatus()
@@ -1785,7 +1888,7 @@ func settleFailedCaptchaAction(bot *gotgbot.Bot, chatID, userID int64, action st
 			return false
 		case isTelegramClientError(actionErr) || errors.Is(actionErr, errCaptchaMuteNotStored):
 			log.Errorf("[Captcha] Failed to apply %s to user %d in chat %d: %v", action, userID, chatID, actionErr)
-			if restoreErr := restoreCaptchaPermissions(bot, chatID, userID); restoreErr != nil {
+			if restoreErr := restoreCaptchaPermissions(bot, chatID, userID, marker); restoreErr != nil {
 				log.Errorf("[Captcha] Failed to restore permissions after action failure: %v", restoreErr)
 			}
 			return false
@@ -1793,7 +1896,7 @@ func settleFailedCaptchaAction(bot *gotgbot.Bot, chatID, userID int64, action st
 	}
 	log.Warnf("[Captcha] The %s of user %d in chat %d has an unknown outcome; the member stays muted until the fallback unmute",
 		action, userID, chatID)
-	if err := captcha.CreateMutedUser(userID, chatID, time.Now().Add(captchaFailureMuteSpan)); err != nil {
+	if err := captcha.CreateMutedUserWithMarker(userID, chatID, time.Now().Add(captchaFailureMuteSpan), marker); err != nil {
 		log.Errorf("[Captcha] Failed to schedule the fallback unmute of user %d in chat %d: %v", userID, chatID, err)
 	}
 	return false
@@ -1840,10 +1943,11 @@ func unmuteCaptchaUser(bot *gotgbot.Bot, chatID, userID int64) error {
 	return err
 }
 
-func restoreCaptchaPermissions(bot *gotgbot.Bot, chatID, userID int64) error {
+// restoreCaptchaPermissions unmutes the member, or schedules the unmute of the mute marker names.
+func restoreCaptchaPermissions(bot *gotgbot.Bot, chatID, userID, marker int64) error {
 	err := unmuteCaptchaUser(bot, chatID, userID)
 	if err != nil {
-		scheduleErr := captcha.CreateMutedUser(userID, chatID, time.Now())
+		scheduleErr := captcha.CreateMutedUserWithMarker(userID, chatID, time.Now(), marker)
 		return errors.Join(err, scheduleErr)
 	}
 	// The member is unmuted. A schedule that could not be deleted is not a failed unmute (C6):
@@ -1883,7 +1987,8 @@ func captchaWayOf(mode string) string {
 
 // claimCaptchaPass reads the held messages, claims the attempt and unmutes the member. The
 // messages are read first because the claim deletes them. It returns claimed false when
-// the attempt is gone or taken by something else (err is then only a database error), and
+// the attempt is gone or taken by something else (err is then only a database error), or when the
+// member was banned or muted by someone else meanwhile, whose decision a pass never undoes; and
 // claimed true with a non-nil err when the unmute failed, in which case restoreCaptchaPermissions
 // has already scheduled the durable retry.
 func claimCaptchaPass(in captchaPassInput) (stored []*models.StoredMessages, claimed bool, err error) {
@@ -1905,7 +2010,13 @@ func claimCaptchaPass(in captchaPassInput) (stored []*models.StoredMessages, cla
 		return nil, false, claimErr
 	}
 
-	return storedMessages, true, restoreCaptchaPermissions(in.Bot, in.Chat.Id, in.UserID)
+	kept, err := liftCaptchaChallengeMute(in.Bot, in.Attempt)
+	if kept {
+		log.Infof("[Captcha] User %d passed in chat %d but is banned or muted by someone else, so nothing is lifted", in.UserID, in.Chat.Id)
+		_ = helpers.DeleteMessageWithErrorHandling(in.Bot, in.Chat.Id, in.Attempt.MessageID)
+		return nil, false, nil
+	}
+	return storedMessages, true, err
 }
 
 // finishCaptchaPass posts the held-message summary, deletes the challenge, posts the success
@@ -2055,6 +2166,11 @@ func (moduleStruct) captchaVerifyCallback(bot *gotgbot.Bot, ctx *ext.Context) er
 		return err
 	}
 
+	// The last wrong answer was counted, but the group's action has not ended the attempt yet.
+	if attempt.Attempts >= settings.MaxAttempts {
+		return endCaptchaAfterLastTry(bot, ctx, query, attempt, settings.FailureAction)
+	}
+
 	if selectedAnswer == attempt.Answer {
 		in := captchaPassInput{
 			Bot:       bot,
@@ -2088,63 +2204,166 @@ func (moduleStruct) captchaVerifyCallback(bot *gotgbot.Bot, ctx *ext.Context) er
 		_, err = query.Answer(bot, &gotgbot.AnswerCallbackQueryOpts{Text: text})
 		return err
 
-	} else {
-		attempt, err = captcha.IncrementCaptchaAttempts(
-			attempt.ID,
-			targetUserID,
-			chat.Id,
-			attempt.Answer,
-			attempt.MessageID,
-			attempt.RefreshCount,
-		)
-		if err != nil {
-			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
-			key := "captcha_error_processing"
-			if errors.Is(err, captcha.ErrNoActiveCaptcha) {
-				key = "captcha_attempt_not_valid"
-			}
-			text, _ := tr.GetString(key)
-			_, err = query.Answer(bot, &gotgbot.AnswerCallbackQueryOpts{Text: text})
-			return err
-		}
+	}
 
-		if attempt.Attempts >= settings.MaxAttempts {
-			claimed, applied := handleCaptchaTimeout(bot, chat.Id, targetUserID, attempt.ID, attempt.MessageID, settings.FailureAction)
-			if applied {
-				tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
-				actionText, _ := tr.GetString("captcha_action_kicked")
-				switch settings.FailureAction {
-				case "ban":
-					actionText, _ = tr.GetString("captcha_action_banned")
-				case "mute":
-					actionText, _ = tr.GetString("captcha_action_muted")
-				}
-
-				text, _ := tr.GetString("captcha_wrong_answer_final", i18n.TranslationParams{"s": actionText})
-				_, err = query.Answer(bot, &gotgbot.AnswerCallbackQueryOpts{
-					Text:      text,
-					ShowAlert: true,
-				})
-				return err
-			}
-			if claimed {
-				tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
-				text, _ := tr.GetString("captcha_error_processing")
-				_, err = query.Answer(bot, &gotgbot.AnswerCallbackQueryOpts{Text: text})
-				return err
-			}
-			return ext.EndGroups
-		}
-
-		remainingAttempts := settings.MaxAttempts - attempt.Attempts
+	// A wrong answer replaces the question: with the same buttons left standing, pressing through them
+	// would pass.
+	next, err := newCaptchaQuestion(settings.CaptchaMode)
+	if err != nil {
+		log.Errorf("[Captcha] Failed to generate the next question for attempt %d: %v", attempt.ID, err)
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
-		text, _ := tr.GetString("captcha_wrong_answer_remaining", i18n.TranslationParams{"d": remainingAttempts})
-		_, err = query.Answer(bot, &gotgbot.AnswerCallbackQueryOpts{
+		text, _ := tr.GetString("captcha_error_processing")
+		_, err = query.Answer(bot, &gotgbot.AnswerCallbackQueryOpts{Text: text})
+		return err
+	}
+	attempt, err = captcha.IncrementCaptchaAttempts(
+		attempt.ID,
+		targetUserID,
+		chat.Id,
+		attempt.Answer,
+		attempt.MessageID,
+		attempt.RefreshCount,
+		next.answer,
+	)
+	if err != nil {
+		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
+		key := "captcha_error_processing"
+		if errors.Is(err, captcha.ErrNoActiveCaptcha) {
+			key = "captcha_attempt_not_valid"
+		}
+		text, _ := tr.GetString(key)
+		_, err = query.Answer(bot, &gotgbot.AnswerCallbackQueryOpts{Text: text})
+		return err
+	}
+	// The join's timer sees the changed refresh count and exits as stale.
+	scheduleCaptchaTimeout(bot, attempt)
+
+	if attempt.Attempts >= settings.MaxAttempts {
+		return endCaptchaAfterLastTry(bot, ctx, query, attempt, settings.FailureAction)
+	}
+
+	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
+	showNextCaptchaQuestion(bot, tr, attempt, next, user.FirstName)
+
+	remainingAttempts := settings.MaxAttempts - attempt.Attempts
+	text, _ := tr.GetString("captcha_wrong_answer_remaining", i18n.TranslationParams{"d": remainingAttempts})
+	_, err = query.Answer(bot, &gotgbot.AnswerCallbackQueryOpts{
+		Text:      text,
+		ShowAlert: true,
+	})
+	return err
+}
+
+// endCaptchaAfterLastTry applies the group's failure action to a member who has no answers left, and
+// tells them.
+func endCaptchaAfterLastTry(bot *gotgbot.Bot, ctx *ext.Context, query *gotgbot.CallbackQuery, attempt *db.CaptchaAttempts, action string) error {
+	claimed, applied := handleCaptchaTimeout(bot, attempt.ChatID, attempt.UserID, attempt.ID, attempt.MessageID, action)
+	if applied {
+		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
+		actionText, _ := tr.GetString("captcha_action_kicked")
+		switch action {
+		case "ban":
+			actionText, _ = tr.GetString("captcha_action_banned")
+		case "mute":
+			actionText, _ = tr.GetString("captcha_action_muted")
+		}
+
+		text, _ := tr.GetString("captcha_wrong_answer_final", i18n.TranslationParams{"s": actionText})
+		_, err := query.Answer(bot, &gotgbot.AnswerCallbackQueryOpts{
 			Text:      text,
 			ShowAlert: true,
 		})
 		return err
 	}
+	if claimed {
+		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
+		text, _ := tr.GetString("captcha_error_processing")
+		_, err := query.Answer(bot, &gotgbot.AnswerCallbackQueryOpts{Text: text})
+		return err
+	}
+	return ext.EndGroups
+}
+
+// captchaQuestion is one math or text question as an image.
+type captchaQuestion struct {
+	mode    string
+	answer  string
+	image   []byte
+	options []string
+}
+
+// newCaptchaQuestion makes a text question for a text group and a math one for every other.
+func newCaptchaQuestion(mode string) (captchaQuestion, error) {
+	q := captchaQuestion{mode: mode}
+	var err error
+	if mode == "text" {
+		q.answer, q.image, q.options, err = generateTextCaptcha()
+	} else {
+		q.answer, q.image, q.options, err = generateMathImageCaptcha()
+	}
+	if err == nil && q.image == nil {
+		err = errors.New("captcha image is empty")
+	}
+	return q, err
+}
+
+// caption is the text of a question that replaces an earlier one of the same attempt.
+func (q captchaQuestion) caption(tr *i18n.Translator, attempt *db.CaptchaAttempts, firstName string) string {
+	key := "captcha_welcome_math_detailed"
+	if q.mode == "text" {
+		key = "captcha_welcome_text_detailed"
+	}
+	template, _ := tr.GetString(key)
+	return fmt.Sprintf(template, formatting.MentionHtml(attempt.UserID, firstName), max(int(time.Until(attempt.ExpiresAt).Minutes()), 0))
+}
+
+// showNextCaptchaQuestion puts q, whose answer attempt already holds, into the challenge message, or
+// into a new one when that message cannot be edited. Telegram's refusal for now is retried while the
+// question is still the current one.
+func showNextCaptchaQuestion(bot *gotgbot.Bot, tr *i18n.Translator, attempt *db.CaptchaAttempts, q captchaQuestion, firstName string) {
+	refreshText, _ := tr.GetString("captcha_refresh_button")
+	keyboard := buildCaptchaKeyboard(attempt.ID, attempt.UserID, attempt.RefreshCount, q.options, true, refreshText)
+	show := func() error {
+		caption := q.caption(tr, attempt, firstName)
+		if attempt.MessageID > 0 {
+			_, _, err := bot.EditMessageMedia(gotgbot.InputMediaPhoto{
+				Media:     gotgbot.InputFileByReader("captcha.png", bytes.NewReader(q.image)),
+				Caption:   caption,
+				ParseMode: formatting.HTML,
+			}, &gotgbot.EditMessageMediaOpts{ChatId: attempt.ChatID, MessageId: attempt.MessageID, ReplyMarkup: keyboard})
+			if err == nil || !isTelegramClientError(err) {
+				return err
+			}
+		}
+		sent, err := bot.SendPhoto(attempt.ChatID, gotgbot.InputFileByReader("captcha.png", bytes.NewReader(q.image)), &gotgbot.SendPhotoOpts{
+			Caption: caption, ParseMode: formatting.HTML, ReplyMarkup: keyboard,
+		})
+		if err != nil || sent == nil {
+			return err
+		}
+		stale := attempt.MessageID
+		if moved, err := captcha.MoveCaptchaChallenge(attempt.ID, stale, attempt.RefreshCount, sent.MessageId); err != nil || !moved {
+			stale = sent.MessageId
+		}
+		if stale > 0 {
+			_ = helpers.DeleteMessageWithErrorHandling(bot, attempt.ChatID, stale)
+		}
+		return nil
+	}
+	err := show()
+	if err == nil {
+		return
+	}
+	log.Warnf("[Captcha] The next question of user %d in chat %d was not shown: %v", attempt.UserID, attempt.ChatID, err)
+	startCaptchaLifecycleTask(func(ctx context.Context) {
+		for failures := 0; err != nil && !isTelegramClientError(err) && sleepStaffRetry(ctx, captchaRetryWait(err, failures)); failures++ {
+			fresh, readErr := captcha.GetCaptchaAttemptByID(attempt.ID)
+			if readErr == nil && (fresh == nil || fresh.RefreshCount != attempt.RefreshCount || !time.Now().Before(fresh.ExpiresAt)) {
+				return
+			}
+			err = show()
+		}
+	})
 }
 
 func (moduleStruct) captchaRefreshCallback(bot *gotgbot.Bot, ctx *ext.Context) error {
@@ -2254,16 +2473,12 @@ func (moduleStruct) captchaRefreshCallback(bot *gotgbot.Bot, ctx *ext.Context) e
 		log.Errorf("[Captcha] Failed to get settings for chat %d: %v", chat.Id, err)
 	}
 
-	var newAnswer string
-	var imageBytes []byte
-	var options []string
-	var genErr error
-	if settings != nil && settings.CaptchaMode == "text" {
-		newAnswer, imageBytes, options, genErr = generateTextCaptcha()
-	} else {
-		newAnswer, imageBytes, options, genErr = generateMathImageCaptcha()
+	mode := ""
+	if settings != nil {
+		mode = settings.CaptchaMode
 	}
-	if genErr != nil || imageBytes == nil {
+	question, genErr := newCaptchaQuestion(mode)
+	if genErr != nil {
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 		text, _ := tr.GetString("captcha_failed_generate")
 		_, err = query.Answer(bot, &gotgbot.AnswerCallbackQueryOpts{Text: text})
@@ -2272,29 +2487,10 @@ func (moduleStruct) captchaRefreshCallback(bot *gotgbot.Bot, ctx *ext.Context) e
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	refreshBtnText, _ := tr.GetString("captcha_refresh_button")
-	keyboard := buildCaptchaKeyboard(attempt.ID, targetUserID, attempt.RefreshCount+1, options, true, refreshBtnText)
+	keyboard := buildCaptchaKeyboard(attempt.ID, targetUserID, attempt.RefreshCount+1, question.options, true, refreshBtnText)
 
-	remainingMinutes := int(time.Until(attempt.ExpiresAt).Minutes())
-	if remainingMinutes < 0 {
-		remainingMinutes = 0
-	}
-	var caption string
-	if settings != nil && settings.CaptchaMode == "text" {
-		template, _ := tr.GetString("captcha_welcome_text_detailed")
-		caption = fmt.Sprintf(
-			template,
-			formatting.MentionHtml(targetUserID, user.FirstName), remainingMinutes,
-		)
-	} else {
-		template, _ := tr.GetString("captcha_welcome_math_detailed")
-		caption = fmt.Sprintf(
-			template,
-			formatting.MentionHtml(targetUserID, user.FirstName), remainingMinutes,
-		)
-	}
-
-	sent, sendErr := bot.SendPhoto(chat.Id, gotgbot.InputFileByReader("captcha.png", bytes.NewReader(imageBytes)), &gotgbot.SendPhotoOpts{
-		Caption:     caption,
+	sent, sendErr := bot.SendPhoto(chat.Id, gotgbot.InputFileByReader("captcha.png", bytes.NewReader(question.image)), &gotgbot.SendPhotoOpts{
+		Caption:     question.caption(tr, attempt, user.FirstName),
 		ParseMode:   formatting.HTML,
 		ReplyMarkup: keyboard,
 	})
@@ -2315,7 +2511,7 @@ func (moduleStruct) captchaRefreshCallback(bot *gotgbot.Bot, ctx *ext.Context) e
 		attempt.Answer,
 		attempt.MessageID,
 		attempt.RefreshCount,
-		newAnswer,
+		question.answer,
 		sent.MessageId,
 	)
 	if err != nil || updated == nil {
@@ -2487,12 +2683,7 @@ func cleanupExpiredCaptchaAttempts(ctx context.Context, bot *gotgbot.Bot) error 
 		default:
 		}
 
-		if attempt.MessageID <= 0 {
-			_, err = releaseIncompleteCaptchaAttempt(bot, attempt)
-		} else {
-			_, err = expireCaptchaAttempt(bot, attempt)
-		}
-		if err != nil {
+		if _, err = expireCaptchaAttempt(bot, attempt); err != nil {
 			cleanupErr = errors.Join(cleanupErr, err)
 		}
 	}
@@ -2536,7 +2727,7 @@ func unmuteExpiredCaptchaUsers(bot *gotgbot.Bot) {
 			log.Warnf("[CaptchaUnmute] Could not read user %d in chat %d (will retry): %v", user.UserID, user.ChatID, liveErr)
 			continue
 		}
-		if !captchaScheduleOwnsMute(member.MergeChatMember(), user.MuteUntil) {
+		if owns, _ := captchaRowOwnsMute(member.MergeChatMember(), user); !owns {
 			log.Infof("[CaptchaUnmute] User %d in chat %d is %s and no longer under the captcha's mute, removing from muted list",
 				user.UserID, user.ChatID, member.GetStatus())
 			if _, deleteErr := captcha.DeleteMutedUserIfUnchanged(user.ID, user.UnmuteAt); deleteErr != nil {
@@ -2573,7 +2764,8 @@ func unmuteExpiredCaptchaUsers(bot *gotgbot.Bot) {
 		if currentErr != nil {
 			log.Errorf("[CaptchaUnmute] Failed to reload schedule for user %d: %v", user.UserID, currentErr)
 		} else if current != nil && current.UnmuteAt.After(user.UnmuteAt) {
-			if _, remuteErr := bot.RestrictChatMember(user.ChatID, user.UserID, MutedPermissions, nil); remuteErr != nil {
+			if _, remuteErr := bot.RestrictChatMember(user.ChatID, user.UserID, MutedPermissions,
+				&gotgbot.RestrictChatMemberOpts{UntilDate: current.MuteUntil}); remuteErr != nil {
 				log.Errorf("[CaptchaUnmute] Failed to restore newer mute for user %d: %v", user.UserID, remuteErr)
 			}
 		}

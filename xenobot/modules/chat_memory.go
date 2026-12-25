@@ -17,13 +17,13 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/aiusage"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/birthdays"
-	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/memberactivity"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatreply"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
@@ -102,7 +102,7 @@ var (
 	chatMemoryProcess = chatMemoryProcessTask
 	// chatMemorySettingsFresh reads the group's switch from the database right before a write, so a switch
 	// turned off a moment ago is honoured on every replica. A variable only so a test can swap it.
-	chatMemorySettingsFresh = chatconv.GetFresh
+	chatMemorySettingsFresh = chatConvGetFresh
 	// chatMemoryNow is the writer's clock, a variable only so a test can fix the day.
 	chatMemoryNow = time.Now
 	// chatFollowupAdd stores one follow-up, a variable only so a test can swap it.
@@ -664,7 +664,7 @@ const chatMemoryMaxDigits = 6
 // chatMemoryAcceptsNote is the filter for one note; digits is how many of its digits count toward a long number.
 func chatMemoryAcceptsNote(note string, digits int) bool {
 	cleaned := membermem.Clean(note)
-	return cleaned != "" && cleaned == note && chatSanitizeText(cleaned) == cleaned && !strings.ContainsAny(cleaned, "@<>") &&
+	return cleaned != "" && cleaned == note && !chatreply.HasLink(cleaned) && !strings.ContainsAny(cleaned, "@<>") &&
 		!chatMemoryHasLink(cleaned) && digits <= chatMemoryMaxDigits && !lexguard.Check(cleaned).Blocked
 }
 

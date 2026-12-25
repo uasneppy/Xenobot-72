@@ -272,7 +272,7 @@ func TestUnmuteLockdownLookupFails(t *testing.T) {
 
 		env.send(env.admin, "/lockdown")
 		withLockdownLookupError(t)
-		if err := restoreCaptchaPermissions(env.bot, env.chat.Id, user.Id); err == nil {
+		if err := restoreCaptchaPermissions(env.bot, env.chat.Id, user.Id, 0); err == nil {
 			t.Fatal("restoreCaptchaPermissions() error = nil, want the lookup error")
 		}
 

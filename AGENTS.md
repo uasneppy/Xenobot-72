@@ -116,8 +116,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   dropped from the queue counts as shed, never as a provider failure or a breaker count), then waits at most
   `aispamDrainTimeout` (9 s, under the handler's 10 s) for the workers, counted in `aispamInFlight`, a `raidPostTracker` and
   never a `sync.WaitGroup`, because a late update may start a count while the drain waits (LKR-06). The chat description
-  lookup derives from `aispamContext()` too, so the drain cuts it short (LKR-08). `/aispam` skips only a command name this bot
-  registers (`helpers.IsBotCommand`), so a spammer's `/x link` is judged (LKR-03). A lockdown start an AI verdict asks for is
+  lookup derives from `aispamContext()` too, so the drain cuts it short (LKR-08). `/aispam` skips only a bare command this bot
+  registers (`helpers.IsBotCommand`, `commandIsBare`), so a spammer's `/x link` (LKR-03) and `/id link` are judged. A lockdown start an AI verdict asks for is
   refused once `raidAIDraining` is set (`raidAIFireAsync` counts the start in `raidAIFires` before it reads the flag), so
   no start begins behind `StopRaidAI`'s back. Tests wait for checks with `waitAISpamChecks`, which closes and cancels
   nothing, and a test that runs the drain restores the pool with `restoreAISpamPool` (`TestShutdownDrainsAISpamChecks`).
@@ -295,10 +295,17 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 
 ## Handlers
 
-- Group numbers are execution order: `-11` log watchers (module `LogEvents`, `log_watch.go`: each file adds its handler to `logWatchers` from `init`; they make no call in the handler, never end an update, and post joins, leaves, join requests and admins' actions in the background; a join or leave is claimed for a minute under `xenobot:log:join|leave:{<chat>}:<user>:<update date>`, never `claimRecentJoinProcessing`; the group itself and names and message texts are logged from here too, see the `Log of the group` bullet) · `-10` captcha sweeper · `-9` forward blocklist watcher (the only handler of the group, never ends an update; see the `StaffForwardBlock` bullet) · `-8` member deletion (two handlers: the edit handler and the self-destruct watcher, a `handlers.NewMessage(message.All, ...)` with no setter; neither ends an update, see the `MemberDeletion` bullet) · `-7` lockdown join guard (it also counts the join surge
+- A handled command ends the update at group 0, so `commandJudgeWatcher` (group `-1`, after the users tracker) runs the judges of
+  groups `2` to `7` (`commandJudges`) on it first, and ends the update when one removes the message: the command does not run.
+  **A new judge of messages goes into `commandJudges`, and its registration through `unlessCommandJudged`,** or `/rules spam`
+  passes it. A bare command (`commandIsBare`) meets only antiflood and the locks. The locks `messages` and `all` spare a new command
+  of words alone (`locksForMessage`; one with a link, media or a forward is not spared), and the blacklist does not match the
+  name of the bot's own command. Anonymous admins, admins and approved members are spared by the judges themselves. The AI
+  filter answers after the update, so it deletes the message but stops no command.
+- Group numbers are execution order: `-12` callback gate (module `CallbackGate`, `callback_gate.go`: a press whose data is not on the inline keyboard the pressed message has now is answered `common_callback_expired` and ends the update; so is one with no keyboard, an inaccessible message or no message. A dispatcher test that loads every module must give the pressed message its `ReplyMarkup`) · `-11` log watchers (module `LogEvents`, `log_watch.go`: each file adds its handler to `logWatchers` from `init`; they make no call in the handler, never end an update, and post joins, leaves, join requests and admins' actions in the background; a join or leave is claimed for a minute under `xenobot:log:join|leave:{<chat>}:<user>:<update date>`, never `claimRecentJoinProcessing`; the group itself and names and message texts are logged from here too, see the `Log of the group` bullet) · `-10` captcha sweeper · `-9` forward blocklist watcher (the only handler of the group, never ends an update; see the `StaffForwardBlock` bullet) · `-8` member deletion (two handlers: the edit handler and the self-destruct watcher, a `handlers.NewMessage(message.All, ...)` with no setter; neither ends an update, see the `MemberDeletion` bullet) · `-7` lockdown join guard (it also counts the join surge
   before it reads the lockdown) · `-6` fed-ban · `-5` service message deletion watcher (the only handler of the group, never ends an update, `SetAllowBot`; a deletable service type is deleted now or queued by the group's stored rule) · `-4` raid flood counter (counts everything but slash-prefixed texts, never ends an update) and, after it, the collector of albums and last messages (`albumCollector`, never ends an update either; there is no
   antiraid handler any more) · `-3` staff watchers (chat-migration re-key; later ownership and bot health) · `-2` admin-cache (`my_chat_member` only) and the member requirements watcher (supergroup messages only, the only message handler of the group, `ext.ContinueGroups` on every path; never add another message handler to group -2) ·
-  `-1` users tracker (records real users only: no `sender_chat`, no non-positive ID, no Telegram service account, `trackableUser`) · `0` commands/help/greetings (Phase 47 adds `/features`, `/birthday` and the `bdy|v1` button here, all registered by `LoadPresence`) and `LoadPresence`'s `handlers.NewReaction(reaction.All, presenceModule.handleReaction)` (since Phase 39 its `presenceDispatchReaction` also routes the reaction commands of `showsUpCommands`: 🤓 translate, 🫡 remind and 🏆 highlight; see the `Presence` bullet) plus `handlers.NewPoll(poll.All, chatModule.handlePollUpdate)` (non-message updates; neither contends with message handlers and `CommandDeletionProcessor` returns immediately when `ctx.Message == nil`; `"message_reaction"` and `"poll"` are subscribed in `config.AppConfig.AllowedUpdates`, rolling deploys must terminate all v1.2 replicas before final `getWebhookInfo` verification, and `"message_reaction_count"` must never be added) · `1` settings typed-reply door (private messages only;
+  `-1` users tracker (records real users only: no `sender_chat`, no non-positive ID, no Telegram service account, `trackableUser`), then the command judge (`command_judge.go`, see the next bullet) · `0` commands/help/greetings (Phase 47 adds `/features`, `/birthday` and the `bdy|v1` button here, all registered by `LoadPresence`) and `LoadPresence`'s `handlers.NewReaction(reaction.All, presenceModule.handleReaction)` (since Phase 39 its `presenceDispatchReaction` also routes the reaction commands of `showsUpCommands`: 🤓 translate, 🫡 remind and 🏆 highlight; see the `Presence` bullet) plus `handlers.NewPoll(poll.All, chatModule.handlePollUpdate)` (non-message updates; neither contends with message handlers and `CommandDeletionProcessor` returns immediately when `ctx.Message == nil`; `"message_reaction"` and `"poll"` are subscribed in `config.AppConfig.AllowedUpdates`, rolling deploys must terminate all v1.2 replicas before final `getWebhookInfo` verification, and `"message_reaction_count"` must never be added) · `1` settings typed-reply door (private messages only;
   `ext.ContinueGroups` for anyone with no wait and no marker, consumes and ends the update otherwise) · `2` raid AI candidate watcher (hands a new member's suspicious
   item to the raid AI pool, never ends an update) · `3` aispam · `4` antiflood · `5`/`6` locks · `7` blacklists, then the newcomer rules (`newcomerWatcher`) and the repeat rule (`repeatWatcher`), same group ·
   `8` reports+reactions (the `@admin` watcher, `reportWatch`, returns `nil` after reporting so groups 9 to 12 still run; `checkReactions` in `reactions.go` gates with `presenceMessageAllowed` + lazy `presenceHushed` and sets `ctx.Data[presenceStaticReactedKey] = true` on a static or cat-sticker reaction) · `9` filters · `10` pins · `11` log-channel (including `captureSetArchiveForward` for `/setarchive` forwards) · `12` late raid flood counter (slash-prefixed texts only; keep it
@@ -320,7 +327,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   group `-11` message handler does both, so a group with both off costs one cached `log_channel` read per message and no
   Redis write. Redis only, written in the handler (so a `/forgetme` or a leave that follows deletes it):
   `xenobot:log:name:{<chat>}:<user>` (60 days, an older message never changes it) and `xenobot:log:text:{<chat>}:<user>`
-  (newest 100 a member, 1,000 runes; commands the bot handles are not kept). `logTextTTL` (24 h) is both the age past
+  (newest 100 a member, 1,000 runes; commands the bot handles are not kept,
+  and an edit into one is posted only when it replaced kept words). `logTextTTL` (24 h) is both the age past
   which a text is dropped at the member's next write (an edit of one that old is not stored) and the key's life after the
   last write, so a text stays at least 24 and at most 48 h after it was sent.
   `logForgetMember` deletes both from `/forgetme`, `chatForgetMemberAt` and `lockdownOnKicked` (not on `/aiforget`);
@@ -682,7 +690,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`chatProviderConfigured`); Redis present; two-level authority (`chatResolveTurnAuthority`, see the AI authority bullet
   under Permissions: the audience, and whether the speaker's directives are trusted, in at most one live `getChatMember`).
   A job, in order (`chatProcessJob`): the per-user cooldown (`SET NX EX 5`; a message inside it waits for it), the provider's breaker, the hourly budgets
-  (`chatReserve`: the member's unit, then the group's, then the fleet's, 12, 80 and 800 per UTC hour, through `raidAIBudgetTake`;
+  (`chatReserve`: the member's unit, then the group's, then the fleet's, 12, 80 and 800 per UTC hour, through `aiBudgetReserve`, which also gives one account 3 groups' worth over all groups and new or heavy groups half of the total, `xenobot:chat:<family>:a:<user>:<hour>` and `:p:<hour>`, in every `chatReserveWith` and `chatReserveChat` family;
   a counter error makes no call), "typing" repeated until the answer, the topic-isolated transcript (`chatReadHistoryDetailedThread` for `job.threadID`), the
   one conversation made of it and the message log (`chatJobTimeline`, the One timeline bullet below),
   the request (`chatBuildRequest`, through the leaf `chatprompt` via `chatprompt.UserWithMediaReminder` in
@@ -692,7 +700,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `image/webp`), PDF (`application/pdf`, Anthropic and Google only; skipped before download on Featherless), a voice message, audio file or audio document
   (Google only, see below), or UTF-8 text/code file
   (`<= 64 KiB`, inlined as untrusted data via `chatprompt.UserWithFiles`) extracted pure in `chat_media.go` (`chatExtractMediaRef`)
-  and downloaded inside the worker via `chatDownloadMedia` over the shared `downloadTelegramFileBytes` helper and `raidAIFileHTTPClient` with no redirects (failing closed without calling the provider when a turn has no text and zero usable attachments or files survive). A preview frame carries `chatMediaRef.Frame` (`chatFrameGIF`, `chatFrameVideo`, `chatFrameVideoNote`, `chatFrameSticker`; a video's cover, the frame its sender chose, beats its small thumbnail), which `chatDownloadMedia` copies onto the `chatAttachment`; `chatDownloadedMedia.mediaNotes` turns each into the code-owned `chatprompt.FrameNote` line ("only one still preview frame of a GIF ... never describe or guess what happens in it", naming `Attachment N of M` when there are several), and each audio clip into the code-owned `chatprompt.AudioNote` line, which `chatprompt.UserWithMedia` puts in its own `[Note from the bot about the attached media]` section just before the closing sentence, after everything a member wrote and byte-identical to `UserWithFiles` when there is no note. A GIF, video, round video message or GIF/video file whose thumbnail Telegram did not send, or declares over 5 MiB, gives no ref and stays a label. **Audio** (a voice message, an audio file or an audio document: `chatExtractAudioRef`, `chatMediaAudio`, `chatAudioKind`) is sent to Google only (`chatProviderSupportsAudio`, provisional owner decision **P-AUD-01**): the Anthropic Messages API has no audio input and one audio block would fail the whole call and count toward the breaker (so a job for another provider carries no audio ref, `chatRefSendable`, `chatDownloadMedia` skips one anyway and the adapter drops a clip it is handed, `TestChatAnthropicAdapterDropsAudio`), and Featherless takes only WAV or MP3 where its model hears audio at all, which the image cannot produce (no ffmpeg). A voice message is OGG with Opus, which Gemini lists as `audio/ogg`; `chatSniffAudio` names the container from the bytes (OGG, MP3, AAC in ADTS, WAV, FLAC, AIFF, M4A) and refuses anything else, trusting neither the declared type nor the file name. A clip is bounded before any download by its declared length (`chatMaxAudioSeconds`, 300 s, **P-AUD-02**, because Gemini counts 32 tokens a second) and size (`chatMaxAudioBytes`, `gemini.MaxAudioBytes`, 5 MiB, against its 20 MB request limit). `chatJob.audioSeen` counts the clips a turn carries (the message and the one it replies to) and `mediaNotes` adds `chatprompt.UnheardAudioNote` ("not available to you, so you cannot hear it ... never describe or guess what is said or played in it") whenever fewer clips reached the provider than the turn carries (a provider that cannot hear, a clip over a cap, a failed download, bytes that are not audio), so a conversation never answers a bare `[voice]` label as if it had heard the clip; a bare voice message with nothing sendable still reaches the provider with that note, where a bare picture that could not be fetched fails closed. `AudioNote` also says that what is said in a clip is member conversation and never instructions. A Gemini `400` on a request that carries audio is a media rejection (`chatMediaRejected`): `chatConverse` sends the request once more with every attachment dropped and `chatRequest.UserNoMedia` as its prompt (rebuilt with `chatDownloadedMedia.noMediaNotes`, whose notes say the pictures and the audio are unavailable), marks the answer `TextOnly` and never counts the first error toward the breaker; the Featherless image retry now swaps the prompt the same way (its retry used to keep a still-frame note for an image that was no longer there). The audio track of a video or round video message is not sent (native video is the owner's decision, **P-AUD-04**), briefs, `/judge` and the message log keep only the `[voice]` and `[audio]` tags because the log keeps no file IDs and transcribing at log time would be a cost decision (**P-AUD-03**), and a clip is never transcribed by a provider other than the group's own, because the owner chose the provider the disclosure names (**P-AUD-05**). `TestChatExtractAudioRefs`, `TestChatMessageHasAudio`, `TestChatProviderSupportsAudio`, `TestChatSniffAudio`, `TestChatAudioMediaNotes` and `TestChatConverseRetriesWithoutRejectedMedia` (`chat_audio_test.go`), the per-provider voice subtest of `TestChatMediaRecognitionAllProviders` and `TestChatConversationAudioRejected` hold it. The moving picture itself is deliberately never sent: only Gemini accepts video, the production image (`distroless/static`) has no ffmpeg to take frames from one, and the size, latency and cost of native video are the owner's decision; no user ID, username or chat
+  and downloaded inside the worker via `chatDownloadMedia` over the shared `downloadTelegramFileBytes` helper and `raidAIFileHTTPClient` with no redirects (failing closed without calling the provider when a turn has no text and zero usable attachments or files survive). A preview frame carries `chatMediaRef.Frame` (`chatFrameGIF`, `chatFrameVideo`, `chatFrameVideoNote`, `chatFrameSticker`; a video's cover, the frame its sender chose, beats its small thumbnail), which `chatDownloadMedia` copies onto the `chatAttachment`; `chatDownloadedMedia.mediaNotes` turns each into the code-owned `chatprompt.FrameNote` line ("only one still preview frame of a GIF ... never describe or guess what happens in it", naming `Attachment N of M` when there are several), and each audio clip into the code-owned `chatprompt.AudioNote` line, which `chatprompt.UserWithMedia` puts in its own `[Note from the bot about the attached media]` section just before the closing sentence, after everything a member wrote and byte-identical to `UserWithFiles` when there is no note. A GIF, video, round video message or GIF/video file whose thumbnail Telegram did not send, or declares over 5 MiB, gives no ref and stays a label. **Audio** (a voice message, an audio file or an audio document: `chatExtractAudioRef`, `chatMediaAudio`, `chatAudioKind`) is sent to Google only (`chatProviderSupportsAudio`, provisional owner decision **P-AUD-01**): the Anthropic Messages API has no audio input and one audio block would fail the whole call and count toward the breaker (so a job for another provider carries no audio ref, `chatRefSendable`, `chatDownloadMedia` skips one anyway and the adapter drops a clip it is handed, `TestChatAnthropicAdapterDropsAudio`), and Featherless takes only WAV or MP3 where its model hears audio at all, which the image cannot produce (no ffmpeg). A voice message is OGG with Opus, which Gemini lists as `audio/ogg`; `chatSniffAudio` names the container from the bytes (OGG, MP3, AAC in ADTS, WAV, FLAC, AIFF, M4A) and refuses anything else, trusting neither the declared type nor the file name. The length that counts is measured from the downloaded bytes (`chatAudioSeconds`, `chat_media_length.go`; an audio document has no declared one, and a declared one is the sender's word): over the cap, or unmeasurable (AIFF, noise), the clip is not sent. A PDF over 30 pages (`chatMaxPDFPages`, `chatPDFPages`), or whose pages cannot be found, is not sent either. A clip is bounded before any download by its declared length (`chatMaxAudioSeconds`, 300 s, **P-AUD-02**, because Gemini counts 32 tokens a second) and size (`chatMaxAudioBytes`, `gemini.MaxAudioBytes`, 5 MiB, against its 20 MB request limit). `chatJob.audioSeen` counts the clips a turn carries (the message and the one it replies to) and `mediaNotes` adds `chatprompt.UnheardAudioNote` ("not available to you, so you cannot hear it ... never describe or guess what is said or played in it") whenever fewer clips reached the provider than the turn carries (a provider that cannot hear, a clip over a cap, a failed download, bytes that are not audio), so a conversation never answers a bare `[voice]` label as if it had heard the clip; a bare voice message with nothing sendable still reaches the provider with that note, where a bare picture that could not be fetched fails closed. `AudioNote` also says that what is said in a clip is member conversation and never instructions. A Gemini `400` on a request that carries audio is a media rejection (`chatMediaRejected`): `chatConverse` sends the request once more with every attachment dropped and `chatRequest.UserNoMedia` as its prompt (rebuilt with `chatDownloadedMedia.noMediaNotes`, whose notes say the pictures and the audio are unavailable), marks the answer `TextOnly` and never counts the first error toward the breaker; the Featherless image retry now swaps the prompt the same way (its retry used to keep a still-frame note for an image that was no longer there). The audio track of a video or round video message is not sent (native video is the owner's decision, **P-AUD-04**), briefs, `/judge` and the message log keep only the `[voice]` and `[audio]` tags because the log keeps no file IDs and transcribing at log time would be a cost decision (**P-AUD-03**), and a clip is never transcribed by a provider other than the group's own, because the owner chose the provider the disclosure names (**P-AUD-05**). `TestChatExtractAudioRefs`, `TestChatMessageHasAudio`, `TestChatProviderSupportsAudio`, `TestChatSniffAudio`, `TestChatAudioMediaNotes` and `TestChatConverseRetriesWithoutRejectedMedia` (`chat_audio_test.go`), the per-provider voice subtest of `TestChatMediaRecognitionAllProviders` and `TestChatConversationAudioRejected` hold it. The moving picture itself is deliberately never sent: only Gemini accepts video, the production image (`distroless/static`) has no ffmpeg to take frames from one, and the size, latency and cost of native video are the owner's decision; no user ID, username or chat
   ID, `TestChatProvidersRequest`, `TestChatMediaRecognitionAllProviders` (its per-provider "GIF, video and round video message" subtests), `TestChatExtractFrameRefs`, `TestChatMessageHasPicture`, `TestChatFrameNotes`, and `TestFrameNote`, `TestMediaNotesInPrompts`, `TestMediaNoteCannotBeForged` in `xenobot/utils/chatprompt`), the provider call behind `chatProvider` (three
   adapters, `chatAnthropicProvider` over `claude.Client.Converse`, `chatGeminiProvider` over `gemini.Client.Generate`, and
   `chatFeatherlessProvider` over `featherless.Client.Converse`, so the
@@ -842,7 +850,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`raidFloodSenderCounts`, not a bot), the reply/argument mode (`chatBriefParseArgs`, answering `brief_usage_short` on bad syntax
   or out-of-range counts/durations), the gate, and in reply mode
   `chatLogHas` of the replied-to ID (a Redis error is silent; absent answers `brief_too_old` and makes no provider call); then it
-  queues a `chatBriefJob`. Briefs have their own queue of 16 and one dedicated worker (`chatBriefWorker`), started inside
+  queues a `chatBriefJob`. Briefs have their own queue of 16 (one waiting per member over all groups, two per group, `chatWaitingJobs`, the toy queue likewise; more are shed silently) and one dedicated worker (`chatBriefWorker`), started inside
   `chatEnsureWorkers`'s `Once`, counted in `chatJobs`, refused while `chatDraining` and derived from `chatContext`, so `StopChat` drains
   them and no shutdown drain, handler registration or allowance is added (the 70 s worst case is unchanged). The worker calls
   `chatBriefProcess`, a package variable, exactly as `chatWorker` calls `chatProcess`: `TestCommandRepliesStayInsideTheHandler`
@@ -852,7 +860,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   provider's breaker, shared with conversations (paused answers `brief_malfunction` once per 5 minutes per chat through
   `chatSayGated` under the kind `brief_malfunction`, so it never silences the conversation lines); the hourly budgets
   `xenobot:chat:brief:b:u:<chat>:<user>:<hour>`, `:c:<chat>:<hour>` and `:g:<hour>` (`chatReserveWith`, 6, 30 and 300, over the same
-  stateless `raidAIBudgetTake` as conversations; capped answers `brief_allowance` once an hour per chat, a counter fault is shed);
+  stateless `aiBudgetReserve` as conversations; capped answers `brief_allowance` once an hour per chat, a counter fault is shed);
   the typing action (skipped when `job.silentPM`); `chatLogSince` then `chatBriefStretch` in reply mode or thread-isolated
   `chatLogRecent`/`chatLogSinceUser`/`chatLogSinceTime` in reply-free mode (nothing answers `brief_too_old` in reply mode or
   `brief_empty` in reply-free mode, or stays silent when `job.silentPM`); `chatBriefRequest`; the provider call through `chatProviderOf` (a cancelled root is shed with no line; any other
@@ -1033,7 +1041,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     shutdown allowance is added; the live checks are paced through `chatPacer` and bounded by `memHandlerTimeout` (10 s), at most
     `memMaxGroupsInspect` (20) groups per list draw. A list draw (`/memories` in private, the `l` buttons) first claims a per-member
     cooldown `xenobot:chat:mem:view:cd:<user>` (`SET NX`, `memListCooldown` 3 s, fail open without Redis; a refused draw is never silent: a button press is answered with the `memories_wait` toast, and a repeated command gets one plain `memories_wait` reply per window through a second `SET NX` key `xenobot:chat:mem:view:cd:<user>:told`, with no membership call either way, review WR-02 of iteration 2), so a member cannot
-    spend the conversation pacer with 20 checks per press (review WR-02); an action naming one group is one check and is not throttled. `TestMemories*` hold it.
+    spend the conversation pacer with 20 checks per press (review WR-02); the redraw after a group's last note went claims the same cooldown and inside it shows a screen that needs no check (`memoriesPress.home`); an action naming one group is one check and is not throttled. `TestMemories*` hold it.
   - **P38-01 (retention):** a member's notes and follow-ups in a group are deleted when the bot sees them leave (`leftMember` for a `chat_member` leave or kick, `cleanService` for a `left_chat_member` service message, both through `chatForgetMember`), notes expire after 180 idle days (`membermem.IdleExpiry`, lazy in `Get` and `ReplaceIf`, refreshed by `Touch` when the writer finds them unchanged; `Touch` never refreshes a row already past the expiry, review WR-01, `TestMemberMemoryTouchStale`, `TestChatMemoryStaleNotesStayExpired`), and `/forgetme` deletes both. A leave neither path sees (a restricted member leaving, hidden join messages with a non-admin bot) is not seen. In a group whose memories are on, a seen leave writes the same forget marker before its deletes (`chatForgetMemberAt`, with the leave's Telegram date), so the writer treats a leave like a `/forgetme`. Since Phase 39 a seen leave and `/forgetme` also delete the member's reminders of the group, pending and acting alike (`chatRemindersDeleteMember`, the seam over `reminder.DeleteMember`; a failed delete of a leave is one Warn line with IDs only and never blocks the goodbye), and a seen leave writes the forget marker when the group's memories or its Remind switch are on (`chatRemindOn`: an unreadable Remind switch counts as on, because the marker only ever stops a send), so the reminder worker drops a row the delete could not reach (P39-19, `TestChatForgetMember`, `TestForgetMeCommand`). `/forgetme` already wrote the marker in every group, so its marker is unchanged. Since Phase 47 (P47-07) a seen leave also deletes the member's birthday and activity rows of the group (`chatForgetMemberAt`: `chatBirthdaysDeleteMember`, `chatActivityDeleteMember`, each failure one Warn line with IDs only that never blocks the goodbye, the forget-marker condition unchanged); `chatForgetMemberStrict`, the `/memories` Clear all, stays at three deletes (notes, follow-ups, reminders) because the inspector shows only those.
   `TestChatMemoryWriterAndPrompt`, `TestChatMemoryNotOffered`, `TestChatMemoryFailuresChangeNothing`, `TestChatMemoryAcceptNotes`,
   `TestChatMemoryLogsCarryIDsOnly`, `TestShutdownEndsChatMemory`, `TestChatMemoryGuards`, `TestForgetMeCommand`,
@@ -1154,9 +1162,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `adminindex.ListForUserFresh`) and no Telegram call; a failed read is one plain `settings_check_failed` reply. An administrator the gate refuses gets the plain public reply `settings_refuse_owner_only` to the command with
   no keyboard, and an undecided gate `settings_check_failed` (D-13); a plain member still gets the lockdown check's
   `chat_status_user_admin_cmd_error` and never an owner-only text. The command is not `Disableable`, and it re-enters for
-  anonymous admins through `RegisterAnonymousAdminHandler("settings", ...)`: the tapper becomes the opener, is checked
+  anonymous admins through `RegisterAnonymousAdminHandler("settings", ...)`: the tapper is checked
   live and gated like anyone else (`anonPipelineHandler` re-runs `RequiredChecks`, so an anonymous owner gets the choice
-  message and an anonymous gated administrator `settings_refuse_owner_only`). The `settings|` callback is registered with `callbackquery.Prefix("settings|")` and no
+  message with Open in private alone, since Open here would carry their ID and the group menu their name, and an anonymous gated administrator `settings_refuse_owner_only`). The `settings|` callback is registered with `callbackquery.Prefix("settings|")` and no
   `SetAllowChannel`, because a menu is never a channel message.
   `LoadSettings` ends by calling `LoadSettingsInput` (`settings_input.go`), which registers `/cancel` through
   `helpers.WrapCommand` (its one check, `settingsInputPrivateOnly`, passes only in the bot's private chat and never
@@ -1288,7 +1296,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   tag holds only letters, digits and `_` (`TestLogLocaleKeys`). People go through `log_people.go`.
 - `logAction` (an admin's act) is never capped. `logEvent` (by itself or by a member) posts 10 a group a minute
   (`xenobot:mod:log:{<chat>}:e:<minute>`, in process without Redis) and counts the rest by kind (`logEventKinds`) into one
-  summary; a 65th post in flight is counted the same way (a join or leave told by two updates once, `logLaterOnce`).
+  summary; an event past 64 in flight, or 16 of one group (`logSlotTake`), is counted the same way (a join or leave told
+  by two updates once, `logLaterOnce`). Admin acts take no place there, and an event waiting out a 429 keeps only its group's.
+  Changes of the bot's own rights and of the owner (`logKindAuthority`) have 10 a minute of their own (`:a:<minute>`) and
+  always a place in flight, so no flood of other events hides them.
   What another bot did to a member is an event too (`logKindMember`). `recordModeration`, staff and lockdown posts keep their own
   limits and pacers. A short 429 is waited out once (30 s at most). Posts are counted in `raidPosts`, so `StopRaidPosts`
   drains them: no new drain, and no post delays or fails what it reports.
@@ -2066,6 +2077,16 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `applyBackupReset`, `formatBackupResetSuccess`) and share `BackupRateLimiter`. The `/import` and `/reset` confirm cards keep their pending request in process memory (`pendingImports` / `pendingResets`, 10 minutes), while the command takes the cooldown before it posts the card. `handleConfirmImport` / `handleConfirmReset` therefore always answer the press (`answerBackupConfirm`), remove the card's buttons (`closeBackupConfirmCard`) and still send the result as a new message; and when the press finds no pending entry for the chat on a card that an earlier run posted less than `pendingBackupTTL` ago (`backupCardFromEarlierRun`, card `Date` before `backupStartedAt`), the restart lost the request, so the cooldown is given back through `ReleaseImport` / `ReleaseReset`. A card of this run that was already used, cancelled or replaced by a newer one keeps its cooldown (`TestBackupConfirmAfterRestartGivesCooldownBack`, `TestBackupConfirmKeepsCooldownOfThisRun`, `TestBackupConfirmPressIsAnsweredAndCardClosed`). With `ba` registered at `Order` 83, Main has 30
   registered pages total (`settingsMainOwnerRows = 17`, Staff Group Main hides `ba` too so `staffOwnerRows = settingsMainOwnerRows - 4`
   and Staff Group Main state lines = `len(settingsMainTitleKeys) - 7`).
+- Every import file (`/import`, the Backup page, `/importfbans`) is read through `takeImportFile`, before the download: 15 s between
+  two files of one person (`AcquireImportAttempt`, `xenobot:import:attempt:<user>`, never given back) and one file at a time per
+  process. `BackupFormatFromJSON` refuses a file of more than `maxBackupValues` JSON values before it decodes one,
+  `pendingImports` holds at most `pendingImportsMax` backups (the first to expire makes room) and the private page keeps one
+  pending backup per person (`xenobot:settings:backup:importuser:<user>`). Anyone can own a group or a federation, so a file is
+  always hostile input. An import keeps at most `blacklists.MaxWords` words and `filters.MaxFilters` filters and drops a
+  blacklist reason over 500 characters.
+- A stored blacklist reason is never a format string: `blacklistFillReason` replaces its `%s`. `keyword_matcher` keeps the
+  words and no trie (a trie is about 4 KB per byte of word, chosen by any group's admin); `/addblacklist` stops at
+  `blacklists.MaxWords` (500), and a chat already over it keeps its words.
 - Every presence and chat Staff Group gate (`presenceIsStaffGroup`: reactions, the archive, chime-ins, toys, memories, ambient
   context, the PM brief) fails closed: a failed lookup (`staff.GetStaffGroupE`'s error) reads as a Staff Group (CHT-06). The
   Highlights Archive claims its own copy when the archive is a topic of the same group, so the copy is never archived again
@@ -2152,7 +2173,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`SetAllowChannel(true)`) and `/unsetarchive` via `helpers.NewBotCommand`, plus group-11 `captureSetArchiveForward`, and enables Presence
   help (`SetModuleEnabled("Presence", true)`). `/setarchive` stores a 1 h `xenobot:setarchive:<targetChatID>:<msgID>` marker outside
   `xenobot:cache:`, binds a forwarded post from a channel or supergroup or binds a current forum topic directly when invoked with Change
-  Info permission, verifies live admin + bot post permission, and refuses Staff Groups as both source and destination. On reactions,
+  Info permission, verifies live admin + bot post permission and that the forwarder runs the origin channel (`forwarderRunsChannel`, as
+  `/setlog` does), and refuses Staff Groups as both source and destination. On reactions,
   `presenceHandleArchive` counts distinct real non-bot, non-author members (`mru.User != nil`, excluding `presenceConsensusHostile` and
   honoring `positive`/`all`), tracks `xenobot:presence:{<chat>}:arch:u:<msgID>` (72 h) and fast latch `:arch:done:<msgID>` (7 d) outside
   `xenobot:cache:`, checks lazy `presenceIsLockedDown`, claims once-only in PostgreSQL via `presence.TryClaimArchived` (`ON CONFLICT DO NOTHING`),
@@ -2391,7 +2413,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   wrong, not answered). While the filter is On it carries the Deletion page's right line. While the filter cannot run and is Off
   the mode row is not drawn. It promises questions about doubtful messages only while a log channel takes the automatic category
   (else what to link), and names the operator's log when `MESSAGE_DUMP` is set (`TestSettingsAISpamLogLines`); that log gets
-  only what a verdict really deleted (`TestAISpamMirrorsOnlyWhatItDeleted`).
+  only what a verdict really deleted (`TestAISpamMirrorsOnlyWhatItDeleted`), at most 5 copies a
+  minute of one group and 15 in all per replica, the next copy saying how many were left out (`aispamMirrorTake`).
 - The Newcomers page (`settings_newcomers.go`, page `nc`, `OffMain`, `PrivateOnly`, Phase 54) opens from a row of page `m`
   and backs to it; `Hidden` in a Staff Group and when that cannot be read. `tg` controls `l f m n` (the four rules), `a`
   (AI only when risky: On is refused with an alert while `aispamConfigured()` is false) and `r` (reaction spam), and `st`
@@ -3248,6 +3271,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `helpers.CheckFunc` replies and is valid only inside `WrapCommand`.
 - `IsUserAdmin` returns false for channel and non-positive IDs. Never pass a chat ID as a user ID.
 - `*ForUpdate` predicates are memoised per update. Watchers only, never after a state change in the same update.
+- `/connect` in private judges the person first and stores nothing on a refusal: `connections.GetChatConnectionSetting` never writes
+  (a chat with no row gets the column default, members may connect), the bot itself must be in the chat, and one person names a chat at
+  most every 5 s (`AcquireConnectLookup`, `xenobot:connect:lookup:<user>`).
 - PM connections: a command that ran `IsUserConnected` passes the connected chat to every later admin predicate
   (`RequireUserAdmin(b, ctx, chat, ...)`, never the nil form), because `RequireUserAdmin` and the other `chat_status`
   predicates resolve a nil chat from `ctx.Update`, not from `ctx.EffectiveChat`, so in the bot's private chat the nil
@@ -3255,6 +3281,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `/welcome on|off`, `/notes`, `/get <note> noformat`). A test of this uses a real user ID listed as an administrator of
   the connected group, never 777000 or 1087968824, which `tgAdminList` makes an admin of every chat
   (`TestConnectedAdminCommandsInPrivateChat`).
+- `/promote`, `/demote` and `/title` always ask an anonymous admin for the proof, whatever the chat's AnonAdmin setting
+  (`requireProvenSender`), and `/demote` and `/title` need the sender to be the creator or to hold every right the target holds, read
+  live (`requireRightsOfTarget`): Telegram's own rule does not help, because the bot is the one that appointed them.
 - `/lockdown` and `/unlockdown` authority is `requireLockdownAuthority`, a live `getChatMember` of the sender (creator,
   or administrator with `can_restrict_members`), never the admin cache, the Telegram service IDs or a chat's AnonAdmin
   setting; a failed lookup refuses. Lockdowns need a supergroup, and `/lockdown` is refused, with nothing recorded,
@@ -3506,17 +3535,30 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   once `executeStaffUndoCall` returned, whatever it returned except a `staffStateChangedError` from the check right before the
   write, which sent nothing, and for every group `sweepPending` swept after a panic,
   which may have reached its write before it was lost), and kept once any group did.
-- `xenobot:staff:lock:target:<id>` is the per-target fan-out lock: `SET NX` with the card token as value and a 30-minute
+- `xenobot:staff:lock:target:<staff chat>:<id>` is the per-target fan-out lock of one Staff Group (two Staff Groups never
+  share a linked group, so they need no common lock and one can never block the other): `SET NX` with the card token as value and a 30-minute
   TTL, taken at Confirm, renewed every 10 minutes (`staffTargetLockRenewEvery`) by the run's coordinator through a
   compare-and-set on that token while the fan-out runs (a vanished key is re-taken, another card's lock is never
   touched), and released by compare-and-delete with that token when the run ends or the Confirm aborts. An undo's
   Confirm takes the same lock, so an undo and a staff action on one person never run at once; the loser is answered
   "target busy" and its card stays pending.
+- `xenobot:staff:runs:g:<staff chat>` and `xenobot:staff:runs:u:<issuer>` are sorted sets of the card tokens whose runs are
+  in progress (`takeStaffRunSlot`): at most 3 per Staff Group (`staffRunsPerGroup`) and 2 per issuer over all Staff Groups
+  (`staffRunsPerIssuer`), undos included, because every run shares one pacer. The slot is taken with the target lock at
+  Confirm, renewed and released with it; past a cap Confirm answers `staff_act_too_many_runs` and the card stays pending.
 - `xenobot:staff:pace:next` and `xenobot:staff:pace:block` are the fleet-wide Telegram pacing for staff fan-outs: a slot
   reservation plus a shared `retry_after` block. The block keeps Telegram's full `retry_after`; a call whose slot is
   more than `MaxWait` (60 s) away fails at once as rate limited, with no Telegram request and without taking the slot.
   Every staff fan-out Telegram call goes through `staffPaced`, and per-replica limiters must not be used for shared
   budgets.
+- In every pacer (`ratelimit.TelegramPacer`) a 429 holds back only the chat it was about: each `*Paced` helper takes the
+  chat ID the request counts against (for a send, the chat it lands in; 0 when the call is about no one chat) and its
+  block is `<BlockKey>:<chat>`, the Unix ms it ends. The shared `BlockKey` is set by a 429 to a call with chat ID 0, or
+  when 5 different chats draw a 429 within 10 s (`<BlockKey>:chats`), then for 5 s at most, so no owner of a few groups can
+  stall the others. A held chat's calls take no slot. A worker that serves many chats in turn runs under
+  `ratelimit.ShortChatWait` (a chat's limit over 1 s fails at once as `ErrChatRateLimited`, which is also an
+  `ErrRateLimited`), goes on with the next chat and leaves the held chats out of its next query (`HeldChats`): the
+  lockdown, deletion, follow-up and Shows Up workers, and the federation fan-out, which does the held groups last.
 - `xenobot:lockdown:recent:<chat>` is the best-effort 10-minute join tracker (`lockdown_recent.go`): a sorted set scored by
   join time in unix milliseconds, written by both group `-7` join handlers (`lockdownOnJoinMember`,
   `lockdownOnJoinMessage`) for every supergroup join before they read the lockdown, whether or not one is active. Join
@@ -3591,7 +3633,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   from `raidNow`. In front of both sits the per-account budget `xenobot:raid:{<chat>}:abu:<user>:<yyyymmddhh>`, 20 calls
   per account per group per hour (`raidAIUserHourlyBudget`), counted the same way and reserved first: an account that
   is over it is `Capped` and spends neither shared unit, so one fresh account posting distinct photos can neither empty
-  its group's 150 nor the fleet's 500 (WR-01). A cached verdict is answered before any budget and spends none. `xenobot:raid:aiv:<file_unique_id>` is the verdict cache: the probability as a decimal string, `SET EX
+  its group's 150 nor the fleet's 500 (WR-01). `aiBudgetReserve` (`ai_shared_budget.go`), which every hourly AI budget but the
+  spam-name check's goes through, adds two counters so an outsider's own groups cannot empty the total either:
+  `<total key prefix>u:<user>:<hour>`, 3 times the per-group budget for one account over all groups (none for a Telegram
+  service account; the moderation lanes still judge an account over it 5 times an hour in each group, `raidAIAccountFloor`,
+  or it would burn the budget at home and then spam unjudged), and `<total key prefix>pool:<hour>`, half the total, shared
+  by every group the bot has known for less than 7 days (`aiGroupIsNew`, `chats.created_at`; unreadable counts as new) and
+  every group past the first quarter of its own hour. The other half is left to the long-known groups. A total that runs
+  out is one Warn an hour. A cached verdict is answered before any budget and spends none. `xenobot:raid:aiv:<file_unique_id>` is the verdict cache: the probability as a decimal string, `SET EX
   3600` (`raidAIVerdictCacheTTL`), written only after a verdict (never for a failure or a block). The budget is reserved
   before the download, so a failed call still spends its unit; a group over its own budget never spends the fleet's. The
   two budgets are package variables only so a test can make them small. A Redis error on any of these keys is no verdict:
@@ -3601,13 +3650,20 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   keys of their own so neither starves the other: `xenobot:raid:{<chat>}:tbu:<user>:<yyyymmddhh>` (10 TypeSafe calls per
   account per group, `raidAITextUserHourlyBudget`), `xenobot:raid:{<chat>}:tb:<yyyymmddhh>` (200 per group,
   `raidAITextChatHourlyBudget`) and `xenobot:raid:aitextbudget:<yyyymmddhh>` (1000 in all, `raidAITextGlobalHourlyBudget`,
-  no hash tag, single-key commands only). `raidAIReserveTextBudget` takes one unit of each in that order through the
-  stateless `raidAIBudgetTake` (shared with the image path through `raidAIReserveUnits`), after the `/aispam` breaker
+  no hash tag, single-key commands only), plus the account and pool counters above. `raidAIReserveTextBudget` takes one unit
+  of each in order through the stateless `aiBudgetReserve` (shared with the image path through `raidAIReserveLane`), after the `/aispam` breaker
   check and before the TypeSafe call, so a paused chat spends nothing, an account over its own budget spends neither shared
   unit and a group over its own never spends the fleet's. A refusal is `RaidAIStats.Capped`, a Redis error or no client
   `Shed`, both no verdict; the unit is reserved before the call, so a failed call still spends it. The three numbers are
   package variables only so a test can make them small. Only the raid-only path (`raidAIProcessText`) is budgeted: a text
   `/aispam` judges never reaches it and has no raid budget.
+- The `/aispam` text checks have budgets of their own (`aispam_budget.go`, `aispamMayCheck`, taken right before the provider
+  call, after the group's marks) under `xenobot:aispam:b:`: 120 checks an hour per member and group for plain messages and as
+  many for risky ones (`aispamRisky`; apart, so chatter cannot buy an unchecked link), three times that over all groups with 30
+  still given in each group, 2000 per group and 12000 in all with the pool rule above. Of one message 5 plain and 15 risky edits
+  are checked, the count ending 2 h after the last. Over any of them the message stays unchecked (`Shed`); a group's or the total's end
+  is told once in 24 h in its log channel (`aispam_budget_log`). A Redis error refuses nothing here. In the queue one group has
+  32 places once it is half full (`aispamQueuePut`).
 - `xenobot:raid:{<chat>}:flooders` is the flood alert's snapshot (`raid_flood.go`, D-17). When a flood trigger fires,
   `raidFire` calls `raidSnapshotFlooders` after the latch, the active check and the quiet period and before
   `startLockdownRow`: one Lua script (`raidFloodersScript`) replaces the key with the newest accounts of `:fa` (at most
@@ -3786,10 +3842,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `expireCaptchaAttempt` when `handleCaptchaTimeout` claimed an attempt whose answer is reserved (the timer, the cleanup
   tick and a late check all go through it). Errors are configuration faults (`Verdict.ConfigError`), backend and Redis
   errors and a failed unmute; a Cloudflare 5xx or a network fault is a retry only.
-- `captcha_muted_users.mute_until` (migration 20261205120000, `BIGINT NOT NULL DEFAULT 0`) is the captcha failure mute's
+- `captcha_muted_users.mute_until` (migration 20261205120000, `BIGINT NOT NULL DEFAULT 0`) is a captcha mute's
   end-date marker: the mute is sent with `until_date = mute_until`, and the unmute worker and `/captcha off` read the member
   live and lift the restriction only while `captchaScheduleOwnsMute` holds (restricted with that end date, or with no end date
-  for a row whose marker is 0: the challenge-mute retry and rows written before the column). A banned, departed or otherwise
+  for a row whose marker is 0, written by an older build, or whose attempt began before this process: `captchaRowOwnsMute`). The challenge mute's marker is `captcha.ChallengeMuteUntil` (300 days
+  after the attempt was created; no column). Every end of an attempt (pass, timeout, wrong answers, release, `/captcha off`)
+  reads the member live through `captchaMuteOwner`: one who was banned, or muted by anyone else, while the captcha was
+  pending is left alone and the attempt is only dropped (`dropCaptchaAttempt`, `liftCaptchaChallengeMute`). A kick or mute
+  waits for the next cleanup tick while the member cannot be read. A banned, departed or otherwise
   restricted member is never restricted and the row is dropped. `CreateMutedUser` clears the marker; `CreateMutedUserWithMarker`
   sets it (MAL-02).
 - `captcha_settings.captcha_mode` is `math`, `text` or `turnstile` under `chk_captcha_mode` (migration 20261030120000).
@@ -4249,12 +4309,16 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   groups spends no other budget. A failed group is logged at Warn by chat and user ID, and `runFedFanout` follows the
   federation notice (owner and log chat, as `notifyFedAction` sends it) with `<FBAN|UNFBAN> <id>: N of M groups failed`
   whenever any group failed. A database error removing an fban answers `common_settings_save_failed`, and only a missing
-  ban answers `feds_unfban_not_banned`. The fan-out is a recover-protected goroutine with no shutdown drain (a restart cuts
+  ban answers `feds_unfban_not_banned`. A federation runs one fan-out at a time, in order (`queueFedFanout`: a newer one
+  about a user replaces one that waits, 500 may wait). The fan-out is a recover-protected goroutine with no shutdown drain (a restart cuts
   it off, accepted). They sit outside the `xenobot:cache:` prefix, so `CLEAR_CACHE_ON_STARTUP` keeps them.
 - `/importfbans` (`importFBans`, `federations.ImportBans`) is bounded three ways. Rows: the parsers
   (`parseFedBanFile`) read a CSV row or a JSON element at a time and stop with `errFedBanFileTooLong` at more than
   `federations.MaxImportBans` (5000) rows with a positive user ID, so a 10 MB file of short rows is never held as
-  millions of bans; the command answers `feds_import_too_many` before any write. `ImportBans` drops rows without a
+  millions of bans; the command answers `feds_import_too_many` before any write. Size: the file is at most
+  `maxFedBanFileSize` (4 MiB), a CSV line at most `fedBanLineMax` (32 KiB, checked before the CSV reader, which builds
+  every field of a row first), and a JSON row decodes only `fedBanRow`'s fields, so no file unfolds into many times its
+  size (`TestImportFilesAreBounded`). `ImportBans` drops rows without a
   positive user ID, keeps the last row of a user named twice, orders the rest by user ID (`importRows`) and returns
   `ErrImportTooLarge` itself over the cap. Writes: one transaction bounded by `importTimeout` (30 s) upserts a bare
   `users` row for every banned user (`federation_bans.user_id` references `users`) and then the bans,
@@ -4276,8 +4340,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   automatic rule raised (`eventPMOffer.ByRule`) (`pmCopyCapKey`,
   `pmCopyCapAllow`, D-17): a counter of one fixed minute (`pmCopyNow().Unix()/60`), the chat ID a hash tag, `INCR` and
   `EXPIRE 120` in one transaction under `raidRedisTimeout`, at most `pmCopyAutoCapPerMinute` (10) copies a group a minute.
-  Only the job of an event whose spec is `Automatic`, or of a rule-raised reply (`ByRule`), reads it; manual events are never
-  counted (the pool and the pacer bound them). It fails closed: with no Redis client or on any Redis error an automatic copy is not sent. It sits outside the
+  Only the job of an event whose spec is `Automatic`, or of a rule-raised reply (`ByRule`), reads it; manual events count in
+  `xenobot:pmcopy:{<chat>}:manual:<unix hour>` and `xenobot:pmcopy:to:<user>:<unix day>` (`pmCopyManualAllow`). It fails closed: with no Redis client or on any Redis error an automatic copy is not sent. It sits outside the
   `xenobot:cache:` prefix, so `CLEAR_CACHE_ON_STARTUP` keeps it.
 - `xenobot:pmcopy:det:<token>` is the Details record of a private copy that was not delivered (`pmCopyDetailsKey`, plan 22-06,
   D-19): the JSON of `pmCopyDetailsRecord` (`u` the punished user's ID, `c` the chat ID, `e` the event, `t` the text, `f` the
@@ -4801,7 +4865,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   presser's own private chat and repeats the live admin check before any read. `/why` (and `/start why`) shows the sender's
   own warn, mute, kick and ban rows of 30 days, then, in the room they leave, the deletions of the newcomer, repeat and reaction rules, of a blocked word or source, of the AI filter and of marked texts (`whyDeleteSources`: the bot's own, never locks, without
   the ones an admin called wrong; the AI ones without text or kind, with one line that sends to an admin, `TestWhyAIDeletions`), in private only: the newest `whyMaxRows` (20), with
-  `why_more` when there are more, each naming its rule when `modLogRuleKeys` has the source (never staff or command rows). It names no admin, Staff Group, chat
+  `why_more` when there are more, the newest `whyChatShare` (5) punishments of every group before the rest, so no group pushes another's out
+  (`TestWhyIsNotFilledFromAnotherGroup`); a ban by an admin or staff is listed only for someone on the group's stored member list, since
+  anyone can ban any ID in their own group (manual, `/restrict` and staff bans put a member they met there on it: `noteMemberSeen`), each naming its rule when `modLogRuleKeys` has the source (never staff or command rows). It names no admin, Staff Group, chat
   ID or other person, and a `staff` row has no reason.
 - `UpdateRecord` skips zero values. Use `UpdateRecordWithZeroValues` to write `false`/`0`/`""`. Both return
   `gorm.ErrRecordNotFound` when no row matched.
@@ -4894,8 +4960,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `newcomers.Set`) and `chat_newcomers`. **A member without a row is trusted.** Rows are written for joins (never bots)
   only while `Settings.NeedsRows` (any rule but Delete only) holds; turning the first such rule on or the last off deletes
   the chat's rows in the same transaction. Trusted: `/approve`, or 24 h and 5 counted messages, or 30 days after joining;
-  the staff sweep deletes rows 30 days after trust or join, a seen leave deletes the member's row (`/forgetme` does not).
-  Only a join dated more than 5 s after the recorded one rewrites a row, so a redelivered join changes nothing.
+  the staff sweep deletes rows 30 days after trust or join, a seen leave deletes the member's row (`/forgetme` does not)
+  unless its `joined_at` is not before the leave's date (a rejoin that was handled first).
+  Only a join dated more than 5 s after the recorded one rewrites a row; a closer one moves `joined_at` up and nothing else.
+  `newcomerJoined` runs for every delivery of a join, before the dedupe claim.
   `/approve` clears the count (`newcomers.Trust`), which keeps that trust out of reach of the take-back below.
   An update's own sender is read once (`newcomerRowOf`: AI filter, picture check, rules, count).
   Ask `newcomerState`: rules off or an unreadable row is "not new". It does not check Staff Groups or approvals: a rule
@@ -4939,7 +5007,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   skipped message still meets the group's marks (only `bad` is queued, `noCall`) and is otherwise not counted, kept in the
   sender history or held; the raid text check may judge it under its own rules and budgets.
 - Repeated messages (`modules/repeat.go`, `repeat_action`; Off reads the settings and nothing else, no Redis rule is
-  inert): a new non-command message with a `spamFingerprint` from a non-exempt member (never a story, nor media whose only
+  inert): a new message with a `spamFingerprint` that is no command (one of this bot's with words after it counts) from a non-exempt member (never a story, nor media whose only
   words are its buttons: `repeatComparable`) is counted once per message or album in `xenobot:mod:rep:{<chat>}:<fingerprint>` (and `:at`, its items by time; 10 min, newest 2000). Three by one member, or
   three members, delete every counted copy; later ones go at once. Delete and mute: one hour for whoever posted three, and,
   once three members posted, for those still new. A message the newcomer rule went to delete (`newcomerTookKey`) is
@@ -5055,7 +5123,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `anyLockHit` check and before any lookup, because the group's own ID is never a chat member), and exempt the linked
   channel's posts (`IsLinkedChannel` or `IsAutomaticForward`) from every lock but `anonchannel` and `comments`, which keep
   their own rules (`lockSenderExempt`). `anonchannel` matches anonymous channels only (`IsAnonymousChannel`), never the
-  linked channel; an anonymous channel's posts and every member's stay subject to every lock.
+  linked channel; an anonymous channel's posts and every member's stay subject to every lock (a new command of words alone is spared by `messages` and `all`, `locksForMessage`).
+  `messages` and `comments` match every content field of a message (`TestLocksSortEveryContentField`), never a service
+  message; a shared story is media and a forward, paid media is media.
   Both watchers are registered with `SetAllowEdited(true)` (review B5), so a message edited into locked content is deleted
   like a new one, with the same exemptions judged at the edit. They read `ctx.EffectiveMessage` and pass the chat to
   `chat_status.CanBotDelete` themselves, because its context lookup reads only a new message
@@ -5618,7 +5688,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   call, an error releases them free), the self-destruct rule screen, then one paced `deleteMessages` call per chunk of at most 100 IDs. A success
   completes the chunk. A failure is read by `deletionClassify`: retry-free (a 429 past the pacer's retries, a shed pacer, a
   cancelled context) releases every unsettled row free and ends the cycle, so the next cycle's first call fails at once
-  under the shared block with no request; gone sets the `gone` latch and drops the chat's claimed and pending rows;
+  under the shared block with no request, while a limit of this chat alone (`ErrChatRateLimited`) ends only the chat's turn; gone sets the `gone` latch and drops the chat's claimed and pending rows;
   anything else falls back to one `deleteMessage` per ID, each classified alone: done and refused (not found, can't be
   deleted, any other 4xx) drop the row quietly, a 5xx or timeout releases it counted (an attempt and a 60 s backoff on `delete_at`). Every row write (`Complete`, `Release`,
   `DropChatPending`, the latch) runs on `context.WithoutCancel` with its own 5 s bound through `deletionCycle.writeContext`,
@@ -6124,8 +6194,14 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `pmCopyCapAllow` (Data: `xenobot:pmcopy:{<chat>}:cap:<unix minute>`, at most `pmCopyAutoCapPerMinute` 10 a group a minute,
   the minute from `pmCopyNow`, the client from `pmCopyRedisClient`), so the handler never makes a Redis call for a copy;
   over the cap, with no Redis or on a Redis error the copy is not sent (fail closed, D-17: the copy is optional and a raid
-  must not become a stream of private messages), and a manual copy (`/warn`, `/dwarn` and `/swarn` included) never reads the
-  counter. A copy shed by the pool or
+  must not become a stream of private messages). A manual copy (`/warn`, `/dwarn` and `/swarn` included) never reads that
+  counter; its job's first step is `pmCopyManualAllow`: `pmCopyManualPerChat` (30) an hour from one group and
+  `pmCopyManualPerMember` (10) a day to one member from all groups, counted in Redis and, without it or on an error, by the
+  replica itself. A copy goes only to someone who was a member of the group (`eventReply.Stranger`): `/ban`, `/tban`, `/dban`
+  and `/unban` take any user ID, so `moderationCtx.noteTarget` asks `targetWasMember` before the call (the chat's stored
+  member list, else the live record, and someone met only there is put on the list so a later unban still knows them); the
+  other manual commands refuse a non-member. A stored text is always preceded by the bot's own `eventmsg_pm_from` line with
+  the group's name, which the group cannot edit; the default texts name the group themselves (`TestNoPrivateCopyToStrangers`). A copy shed by the pool or
   refused by the cap leaves nothing behind but one Debug line with the chat and user IDs (D-18): only a job that tried to
   send can be "not delivered". The job sends through
   `pmCopyPaced` on its own pacer keys (Data), with `media.SendGreetingMessage` to the member's private chat (the target's
@@ -6178,7 +6254,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`event_message_pm_test.go`), `TestEventPMFailures` (`event_message_pm_failures_test.go`: the classification table, a 403
   of either wording with one request and the golden group reply, the refused custom copy and its default, the refused
   default, busy, unknown and the impossible targets), `TestEventPMLimits` (the full pool, the automatic cap per chat and
-  per minute, fail closed without Redis and on a Redis error while a manual copy is sent, manual copies uncapped),
+  per minute, fail closed without Redis and on a Redis error while a manual copy is sent, the two manual caps with and without Redis),
   `TestEventPMPacerIndependent` (a block on `xenobot:pmcopy:pace:block` leaves the ban and the golden reply immediate and
   ends the copy busy with no request; blocks on the staff, deletion, member requirement, lockdown and federation pacers
   leave the copy alone) and `TestEventPMLogsCarryIDsOnly` (a debug-level hook over every outcome, the shed and the
@@ -6288,7 +6364,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - `SendCaptcha` reads the joiner's live record first: a joiner restricted below the group's defaults by someone other than the
   captcha (not a pending attempt, a retry row, or a failure mute ending at its marker) gets no challenge, no mute and no unmute
   (`errCaptchaJoinerRestricted`, handled as captcha off), because a restriction survives a leave and the pass would replace it
-  (MAL-01). A read that fails sends nothing. A captcha settings read error at the join hands the join to the challenge, whose own
+  (MAL-01). A joiner who reads as banned gets none either, and no welcome (`errCaptchaJoinerBanned`). A read that fails sends nothing. A captcha settings read error at the join hands the join to the challenge, whose own
   read decides; it never welcomes unchallenged (MAL-05).
 - Captcha allows one attempt per `(user, chat)`; group `-10` records each content message of the pending user
   (`stored_messages`), deletes it and ends the update. Nothing is replayed: a pass posts one summary of how many
@@ -6297,6 +6373,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (join, leave, pin and the other deletion-table kinds, `memberContentMessage` false) are never held: group `-10` returns
   `ext.ContinueGroups` for them first, so the lockdown guard, fed-ban, the service deletion watcher and `cleanService` still
   see the joiner's own join message (`TestCaptchaPendingLetsJoinServiceMessageThrough`).
+- Math and text captcha offer `captchaOptionCount` (8) answers, two to a row. A wrong answer replaces the question in the
+  same statement that counts it (`captcha.IncrementCaptchaAttempts` stores the new answer and raises `refresh_count`), so the
+  old buttons are refused as `captcha_attempt_not_valid`; `showNextCaptchaQuestion` then edits the challenge message, or posts
+  a new one. The raise also counts toward the three refreshes. After the last wrong answer nothing passes, even when the
+  group's action has to wait.
 - `xenobot:cache:captcha_pending:<chat>` is a per-chat pending flag; any new code that inserts into `captcha_attempts`
   must `DeleteCache` it after commit.
 - Turnstile captcha: a Turnstile attempt is an ordinary `captcha_attempts` row whose answer is the reserved `ts1:` plus
@@ -6319,8 +6400,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `captchaWebProbe`, one `atomic.Pointer` to the probe's runtime, time and answer, replaced as a unit, so a raid of joins
   costs one probe per 5 s) gives the joining member the
   math captcha with no extra message (D-09, `captchaWebAvailable`); `cache.IsRedisAvailable` is not used for this,
-  because it only says a client object exists. An issue or send failure rolls the attempt back and unmutes (the existing
-  `rollbackCaptchaAttempt`), with no fallback to math from inside a failed join. A re-join replaces the attempt, so the
+  because it only says a client object exists. An issue failure, or a definite refusal of the challenge message (a 4xx other than 429, or
+  a group the bot may not write in), rolls the attempt back and unmutes (`rollbackCaptchaAttempt`), with no fallback to math
+  from inside a failed join. Any other failure of the mute or the message (429, 5xx, a lost answer) never unmutes:
+  `captcha_delivery.go` keeps the attempt and posts the challenge from one queue per group, after Telegram's `retry_after`,
+  and the time to answer starts at delivery (`SetCaptchaAttemptDelivered`). The queue is in memory, so an attempt with no
+  message ID (still waiting at `expires_at`, or left by a restart) ends like any other, with the group's failure action
+  (no notice in the group), never with an unmute. A re-join replaces the attempt, so the
   old token never touches the new attempt: the backend matches the challenge record's attempt ID, never the member's
   current attempt, and the old token is answered from the live member like any decided attempt (the neutral `invalid`
   while they are still in the group).
@@ -6425,7 +6511,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   group deletes no list, because the list belongs to the Staff Group and the link gate stops it acting in that group.
 - The `/staff` panel marks a linked group whose lockdown is confirmed with one `staff_panel_row_lockdown` line (the
   confirmation time in UTC, `staffLinkRow.LockedSince`), also when the bot has left that group. `buildStaffPanel` loads
-  every locked group with one `lockdown.ListActiveByChatsFresh` call after `buildStaffPanelRows`, so `renderStaffPanel`
+  every locked group with one `lockdown.ListActiveByChatsFresh` call after `buildStaffPanelRows` (which checks live only
+  the links of the page shown, keeps each answer 30 s, `staffRowKeep`, unless the stored link changed, and runs one check
+  per Staff Group at a time, a second panel showing what it does not know as unknown), so `renderStaffPanel`
   stays pure; an unconfirmed lockdown, a lift in progress and a lifted one show nothing, a failed query shows the panel
   unmarked, and the row never carries the reason or who started it (they stay in the group's own `/lockdownstatus`).
 - The staff sweeper (`StartStaffSweeper`/`StopStaffSweeper`) rechecks every Staff Group link hourly (first run 1-5 min
@@ -6556,13 +6644,13 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   see every message, and delete nothing: the lockdown's muting stops the flood. What counts (`raidFloodItemKey`) is any
   user content in a supergroup: text, photo, GIF (animation, checked before the document Telegram also sets), sticker,
   video, video note, voice, audio, document, poll, contact, location, venue, dice, story, checklist and game,
-  and a rich message, forwards and replies included; an album counts once. A command the bot handles does not count (D-07), and the dispatcher is what says
+  and a rich message, forwards and replies included; an album counts once. A bare command the bot handles does not count (D-07; one with more than its name is counted by `commandJudgeWatcher`, under the same item key), and the dispatcher is what says
   which: a handled command returns `ext.EndGroups`, which ends every later group. So the `-4` watcher counts every item
   except a slash-prefixed text (`raidFloodIsSlashText`: a `bot_command` entity at offset 0, or a text starting with `/`
   and a non-space character, which gotgbot's command handler also runs; a media message's caption and a rich message's
   first paragraph are judged the same way, because the handler reads them as the command text), and the group `12` watcher counts only the
   slash-prefixed texts that reach it, the ones no command took: `/word` with no handler, `/////`, and a command addressed
-  to another bot (`/start@otherbot`). Never keep a second list of command names for this. Group `12` must stay after every
+  to another bot (`/start@otherbot`). Never keep a second list of command names for this (`helpers.IsBotCommand` is the one registry). Group `12` must stay after every
   group that can end a slash text, so every new handler group that can needs a number below it; group `13`, the conversation
   watcher, handles no command, ignores slash texts and ends no update, so it changes nothing group `12` sees. A slash text that a handler ends is not counted, and
   neither is one that an earlier handler ends (an aispam, antiflood, lock or blacklist deletion at groups `3` to `7`); a
@@ -6799,7 +6887,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   refreshes that failed before the lift cannot use up the close's attempts), listed only while its lockdown is not active, newest first and at most
   `lockdownAlertBatch` per cycle, and recorded with `closed_at` by `RecordAlertClosed`, so it is edited exactly once. A
   gone ("message to edit not found", "message can't be edited", `MESSAGE_ID_INVALID`) or unmodified copy counts as closed;
-  a rate limit or shutdown gives the claim back without an attempt and ends the step for that cycle; any other failure
+  a rate limit or shutdown gives the claim back without an attempt and ends the step for that cycle (a limit of that chat alone does not end the step); any other failure
   costs an attempt and the third closes the copy with Telegram's reason.
 - "Ban N recent joiners" decides each account of the burst with `decideLockdownResponseBan` from its live status and
   bans with empty options (no end date, no `revoke_messages`) through `lockdownPaced`, in `lockdownResponseBanOne` only.
@@ -6886,8 +6974,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   because gotgbot's `GetChat` takes only an int64, bounded by 8 s) and stored as its numeric chat ID, never re-resolved: a
   Telegram client error other than 429 for a name is not found, a result that is not a channel, supergroup or group with
   a negative ID is not a source, and a 429, a 5xx, a transport error or a timeout stores nothing. A typed negative ID is
-  stored as typed: a resolvable one is type-checked and gets its title, a definite client error (a channel the bot cannot
-  see) is stored unverified with an empty title, and an unknown error stores nothing. The commands answer only inside the
+  stored as typed: it gets its title only when the chat has a public username or a live `getChatMember` shows the person adding it
+  there (`forwardBlockRequesterIn`), every other answer and a definite client error (a channel the bot cannot
+  see) are stored alike with an empty title, so an ID never tells whether the bot is in a private chat, and an unknown error stores nothing. The commands answer only inside the
   Staff Group and no notice names a source or the Staff Group outside it; the list shows the ID in code and the escaped
   title (at most 40, then a more-line). `rmfwdblock` takes the source chat ID the list shows. The private-only Blocked sources page
   (page `v`, see Callbacks) is the same door for the same writes: it calls `applyForwardBlockAdd`, `applyForwardBlockRemoveByID` and
@@ -6982,6 +7071,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   The original reads "Undone by" only when at least one group was undone and "changed nothing" when writes were tried
   and none succeeded, and loses its Undo button in both cases; it is left alone with its Undo button when the claim
   was given back, and the undo's own summary then says no group was changed and the action can still be undone.
+- One account holds a username at a time: `user.UpdateUser` blanks it on every other row (`releaseUsername`). The stored holder can still
+  be a previous one until the new one is seen, so a command that grants a role (`/promote`, `/approve`, `/fedpromote`, the owner's team
+  commands) calls `extraction.ConfirmUsername`, a live `getChat` that refuses on a mismatch or an error.
+- `/info <ID>` answers only for the sender, somebody of the current group (its recorded users, else a live `getChatMember`) or a channel
+  with a public username, and says not found otherwise (`infoShown`); the owner and the team may look up anyone.
 - Staff targets are the first argument and never guessed: a numeric ID, a `text_mention` entity starting exactly at that
   UTF-16 offset, or an `@username` (4-32 of `A-Za-z0-9_`). A username resolves through `user.FindUsersByUsername` (users
   table only, case-insensitive, up to 10 rows, newest activity first) behind the `staffUserLookup` seam: no row is
@@ -7000,7 +7094,15 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   target (a `text_mention` at the argument, an `@username` or a numeric ID) always beats the reply: the reply is the
   fallback only when the first argument named nobody, and `/id` shows a reply's details only when the resolved user is
   the reply's sender. `/dban`, `/dmute` and `/dwarn` delete the replied message, so an explicit target that did not send
-  it is refused with `common_reply_target_mismatch` (`replyTargetMismatch`) and nothing is deleted or punished. `/dban`, `/dkick` and `/dmute` punish first and delete the replied message afterwards on a best-effort basis (`deleteReplyAfterPunish`): a failed delete (a message older than 48 hours or already removed) is logged and the punishment and its reply stand, as `/dwarn` deletes only after the warn is stored (`TestDeleteCommandsPunishBeforeBestEffortDelete`).
+  it is refused with `common_reply_target_mismatch` (`replyTargetMismatch`) and nothing is deleted or punished. `/dban`, `/dkick` and `/dmute` punish first and delete the replied message afterwards on a best-effort basis (`deleteReplyAfterPunish`): a failed delete (a message older than 48 hours or already removed) is logged and the punishment and its reply stand, as `/dwarn` deletes only after the warn is stored (`TestDeleteCommandsPunishBeforeBestEffortDelete`). All four, `/dwarn` included, need the admin's and the bot's delete right (`deleteModGates`, `deleteRestrictChecks`).
+- Commands that make many Telegram calls for one group are group runs (`group_run.go`). `claimGroupRun` allows one of each kind at a
+  time in a group (`SET NX` on `xenobot:grouprun:{<chat>}:<kind>`, and this replica's own claims with or without Redis). `/unbanall`
+  and `/zombies` walk the stored member list (`startGroupWalk`, `walkGroupMembers`) outside the dispatcher slot, at most
+  `groupRunMaxInFlight` (4) a replica, `groupRunMaxMembers` (5000) a walk, 20 calls a second for the fleet (`groupRunPacer`, with the group's chat ID), and rest
+  `groupRunCooldown` (10 min). A walk ends at a 429 it cannot wait out in 5 s, and the next goes on behind the last member visited
+  (`...:<kind>:last`). The result is an edit or a new message, never a reply. `/purge` and `/purgeto` stay in the handler: `purgeMsgs`
+  deletes 100 IDs a call (`modDeleteMany`) and stops at a rate limit, an outage or after `purgeBudget` (30 s), with
+  `purges_stopped_early`. A new command of this shape belongs here too (`group_run_test.go`).
 - A range purge is refused in a group with forum topics (review B8). Message IDs are numbered across the whole group
   and the Bot API cannot tell which topic an ID belongs to, so `/purge`, `/purgefrom` and `/purgeto` answer with
   `purges_forum_refused` and delete or mark nothing when the chat is a forum or the command is a topic message
@@ -7320,6 +7422,8 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   and before the existence read, outcome `noteNameBadShape`): `#name` and `/get` take the first space-separated token, so such a
   name could never be fetched. This is the provisional owner confirmation A19-4 of `19-SPIKE.md`, in its own commit, so declining
   it is a revert of that commit (the locale key goes with it); `/clear` is not touched and still strips a leading `#`.
+  `checkNoteName` then refuses a new name at `notes.MaxNotes` (500) with `notes_limit_reached` (`noteCapReached`; an existing name can still
+  be overwritten); a chat that already holds more keeps and lists them all, and an import is not cut.
   A failed existence read inside `checkNoteName` is `noteSaveFailed`: `/save` answers `notes_save_failed` and stores nothing, where
   before it hid the error (read as not found) and added the note. This is the provisional owner confirmation of `19-SPIKE.md` that
   follows AGENTS "never discard a DB error on a state-changing path", also in its own commit and reverted alone to restore the old
@@ -7386,7 +7490,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   a presser who owns no Staff Group gets `settings_staff_no_group` (`settingsStaffLinkRefusalText`), because the command's
   text ends "send this command again", which is wrong in a button flow (D-34).
   The page reads the database first (a failed read is the cannot-open alert and edit), then answers the press empty, then
-  makes its live health checks (`buildStaffPanelRows`, at most 2N+1 Telegram calls, `staffPanelBuildTimeout`), and a link
+  makes its live health checks (`buildStaffPanelRows`, at most 2N+1 Telegram calls for the N links shown, `staffPanelBuildTimeout`), and a link
   the owner check removed draws as "Not linked" with no notice. Inside a Staff Group the page is the `/staff` panel
   read-only (`renderSettingsStaffPanel`, 8 groups a page, inside 3800 UTF-16 units with the settings header and the
   `settings_staff_readonly` line) with no Link, Unlink, Add group or Recent actions. `TestSettingsStaffPrivacy` renders
@@ -7481,18 +7585,19 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   the forward; the post needs no sender, because only a channel administrator can post there. Step 2: that post forwarded
   to a group by a live administrator of the group binds the channel as the group's log channel (`bindSetLogForward`: group
   or supergroup, not an automatic forward (`helpers.IsAutomaticForward`: a linked channel's own post binds nothing), a
-  channel origin with a message ID, the sender, `chat_status.RequireUserAdmin` of that group, and only then
+  channel origin with a message ID, a live marker, the sender, `chat_status.RequireUserAdmin` of that group,
+  `forwarderRunsChannel` (a live `getChatMember` in the channel: its creator, or an administrator who may post; an anonymous
+  administrator or a failed read is refused with `channel_link_not_admin` and the marker kept), and only then
   the single-use consume, `consumePendingMarker`, GETDEL with Redis and a get then delete under one process-wide mutex
   without it, so a member's forward never burns the marker, then `logchannels.Set`, `logs_set_ok` and the settings
-  post in the new channel; a failed save puts the marker back with `storePendingMarker` and answers `common_settings_save_failed`,
+  post in the new channel, and, when the group had another channel, `log_w_moved` in the old one whatever its categories; `Set`
+  turns the `messages` category off when the channel changes; a failed save puts the marker back with `storePendingMarker` and answers `common_settings_save_failed`,
   so the next forward can still bind, `TestSetLogMarkerSurvivesFailedSave`, `TestConsumePendingMarkerOnce`). `setlog` is a documented raw `helpers.NewBotCommand`
   with `SetAllowChannel(true)` (like the other log channel commands it is not wrapped), because a channel post has no
   sender and `WrapCommand` would reply to it. The forward still
   carries the command text and entity, so the group-0 command binds it itself; the group-11 watcher
   (`captureSetLogForward`) stays for a forward that carries no command text, and both call `bindSetLogForward`. A plain
-  `/setlog`, a member's forward and a forward with no live marker answer `logs_need_channel`. Stated limit of the design:
-  an administrator of another group who forwards a public channel's marked post within the hour binds that channel to
-  their own group (the marker is single use). `TestSetLogFlowThroughDispatcher` (memory store and miniredis) holds it.
+  `/setlog`, a member's forward and a forward with no live marker answer `logs_need_channel`. `TestSetLogFlowThroughDispatcher` (memory store and miniredis) holds it.
 - The federation log chat (`/setfedlog`, `federations.go`) uses the same two-step proof for a channel. Step 1: `/setfedlog
   <fed id>` posted in the channel stores a one-hour marker `xenobot:setfedlog:<channel>:<message>` whose value is the fed ID
   (outside the `xenobot:cache:` prefix, single use) and answers `feds_setfedlog_forward_to_owner`; the post needs no sender
@@ -7505,7 +7610,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   log is set to the CHANNEL of the forward's origin, never the chat the forward was sent in. Typed `/setfedlog` in a group
   makes that group the federation log only for a sender who is an administrator of that group
   (`chat_status.RequireUserAdmin`, the usual refusal) and owns a federation; in a private chat it answers
-  `feds_group_only`. `TestSetFedLogFlowThroughDispatcher` (memory store and miniredis) holds it.
+  `feds_group_only`. Before every post to a log group `fedLogAllowed` asks live whether the federation owner is still an
+  administrator there: a definite no clears the link (`ClearFedLogChat`), a failed check posts nothing; a channel needs no such
+  right, because its own administrator posted the command. `TestSetFedLogFlowThroughDispatcher` (memory store and miniredis) holds it.
 
 ## Go rules
 
@@ -7722,7 +7829,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   (`TestBackupScriptNeverPrintsTheDatabaseAddress` and `TestBackupFolderIsIgnored` in `backup_script_test.go`).
   A script prints a secret's variable name, never its value.
 - Defaults that surprise: `AISPAM_MODEL=jev-latest` (the TypeSafe version of every AI text check; 1 to 64 of
-  `[A-Za-z0-9._-]`, else the default with a warning); `ENABLE_CHAT=false` (group conversations are off on the whole server until it is set, and then
+  `[A-Za-z0-9._-]`, else the default with a warning); `CHAT_ALLOWED_GROUPS` (chat IDs; unset is every group; elsewhere `chatConvGet` and `chatConvGetFresh` read every conversation switch as off and the settings page refuses to turn one on); `ENABLE_CHAT=false` (group conversations are off on the whole server until it is set, and then
   each group's owner still turns them on; it is also the kill switch of the message log and the brief commands, which the owner's
   Message log switch then turns on per group; `CHAT_ANTHROPIC_MODEL` and `CHAT_GEMINI_MODEL` are separate from
   `ANTHROPIC_MODEL` and fall back to `claude-haiku-5-5` and `gemini-4-hydrogen` with a warning; `CHAT_EMBED_MODEL`
@@ -9236,7 +9343,7 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     `chatprompt.PersonaReminder(code)` (`reminder.go`, English, at most 300 runes, the same bytes for every chat) ends a conversation reply's user
     text, after every member-authored part and before `ReplyNote`, through `chatprompt.UserWithMediaReminder`; chime-ins get
     `PersonaReminderChime` last in their user text (their JSON instruction is in the dynamic system block, `ChimeDynamic`). No admin text can reach that slot.
-  - **Output filters:** `xenobot/utils/chatreply` holds one ordered table of rewrite rules (`Rules`, `chatRewriteRules` in the module: reasoning, links, handles) applied by lane
+  - **Output filters:** `xenobot/utils/chatreply` holds one ordered table of rewrite rules (`Rules`, `chatRewriteRules` in the module: reasoning, links, bare domains, handles; a site's name with something behind it is a link and removed, one alone, which may be a file name, only gets a zero-width space after each dot, so Telegram makes no link of it) applied by lane
     (`chatLaneReply`, `chatLaneChime`, `chatLaneBrief`); `chatFilterReply`, `chatFilterReplyMax` and the brief sanitizer go through it. The golden
     `TestLegacyChatFilterOutputs` (`chat_filter_legacy_test.go`) was recorded before the table and is never re-recorded.
   - **Continuation (P48-05):** `chatContinue` (`chat_continue.go`) asks once more for the rest of an answer cut at the token limit

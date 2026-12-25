@@ -16,6 +16,7 @@ admin_demote_not_admin: |
 admin_demote_is_bot_itself: Я не собираюсь понижать сам себя.
 admin_demote_is_owner: Этот человек создал этот чат, как я могу его понизить?
 admin_demote_success_demote: Успешно понижен %s!
+admin_errors_target_outranks: "Запрос отклонён. У этого администратора есть права, которых нет у вас. Это может сделать только создатель чата или администратор с такими же правами."
 admin_errors_err_cannot_demote: |
   Не удалось понизить; возможно, я не администратор, или он был повышен другим админом.
 admin_errors_err_cannot_promote: |
@@ -145,6 +146,7 @@ blacklists_blacklist_already_blacklisted: "Эти слова уже в чёрн�
 blacklists_blacklist_give_bl_word: Пожалуйста, дайте мне слово для добавления в чёрный список!
 blacklists_blacklist_word_too_long: "Эти слова слишком длинные (максимум 100 символов): %s"
 blacklists_blacklist_word_too_broad: "Эти слова слишком общие (одна буква, цифра или знак препинания совпадали бы почти с каждым сообщением): %s"
+blacklists_blacklist_word_limit: "Не добавлено слов: {n}. В группе может быть не больше {max} слов в чёрном списке. Сначала удалите лишние."
 blacklists_help_msg: "*Пользовательские команды:*\n\n  × /blacklists: Показать слова чёрного списка этого чата.\n\n\n  *Команды администратора:*\n\n  × /addblacklist `<trigger>`: Добавляет слово в чёрный список в текущем чате.\n\n  × /rmblacklist `<trigger>`: Удаляет слово из чёрного списка в текущем чате.\n\n  × /blaction `<mute/kick/ban/warn/none>`: Устанавливает действие, выполняемое ботом при обнаружении слова из чёрного списка.\n\n  × /blaction tmute 2h, /blaction tban 1d: Временный мут или бан за слово из чёрного списка, от 1m до 366d.\n\n  × /blacklistaction: То же, что и выше\n\n\n  *Только для владельца:*\n\n  × /remallbl: Удаляет все слова из чёрного списка чата\n\n\n  *Как совпадает слово:*\n\n  × Как целое слово, в любом регистре: `бот` совпадает с «купи бот», но не с «суббота».\n\n  × Звёздочка открывает край слова: `спам*` совпадает и со «спамер», а `*спам*` совпадает где угодно.\n\n  × Фразу берите в кавычки: `/addblacklist «лёгкие деньги»`.\n\n  × Слова, добавленные до появления этого правила, совпадают где угодно, как и раньше, а в списке имеют вид `*слово*`. Чтобы изменить такое слово, удалите его и добавьте снова.\n\n\n  *Что проверяется:*\n\n  × Новые и изменённые сообщения (не старше 47 часов), адреса ссылок, опросы и цитаты из других чатов.\n\n  × Запрещённое слово в альбоме удаляет весь альбом, а наказание одно.\n\n  × Если включено «Ловить замаскированные слова» (страница «Чёрный список» в /settings в моём личном чате), считается и слово из списка, написанное похожими буквами или со скрытыми символами.\n\n\n  *Примечание:*\n\n  Режим по умолчанию для Чёрного списка *warn*: сообщение удаляется, пользователь получает предупреждение."
 blacklists_ls_bl_list_bl: "Эти слова в чёрном списке в этом чате:"
 blacklists_ls_bl_no_blacklisted: В этом чате нет слов в чёрном списке.
@@ -222,6 +224,7 @@ connections_connect_connection_disabled: |
   
     Пожалуйста, попросите администраторов разрешить, если вы хотите подключиться!"
 connections_connect_tap_btn_connect: Пожалуйста, нажмите кнопку ниже, чтобы подключить этот чат к вашему ЛС.
+connections_connect_wait: "Подождите несколько секунд перед подключением к другому чату."
 connections_connected: Вы в данный момент подключены к <b>%s</b>!
 connections_connections_btns_admin_conn_cmds: Доступные команды администратора
 connections_connections_btns_user_conn_cmds: Доступные пользовательские команды
@@ -809,6 +812,7 @@ eventmsg_plain_pm_mreqkick: "Вас удалили из группы <b>{group}<
 eventmsg_plain_pm_mreqban: "Вы забанены в группе <b>{group}</b> за невыполнение требований."
 eventmsg_plain_pm_mreqmute: "Вам выдан мут в группе <b>{group}</b> за невыполнение требований. Исправьте указанное и нажмите «Исправлено» в группе."
 eventmsg_pm_reason: "<b>Причина:</b> {reason}"
+eventmsg_pm_from: "📩 От группы <b>{group}</b>:"
 eventmsg_pm_until: "<b>До:</b> {until}"
 eventmsg_pm_tban: "⏳ Вы забанены в группе <b>{group}</b> до {until}."
 eventmsg_pm_kick: "👢 Вас удалили из группы <b>{group}</b>. Вы можете вступить снова."
@@ -849,6 +853,8 @@ common_cannot_identify_user: Невозможно идентифицироват
 common_no_user_specified: Я не знаю, о ком вы говорите, вам нужно указать пользователя...!
 common_user_not_in_chat: Этот пользователь не в этом чате, как я могу его ограничить?
 common_member_check_failed: "Не удалось проверить статус этого пользователя. Ничего не изменено. Попробуйте ещё раз."
+common_group_run_busy: "Это уже выполняется, выполнялось в этой группе несколько минут назад, или я занят другими группами. Попробуйте позже."
+common_group_run_partial: "Я остановился, не дойдя до конца списка. Через {minutes} мин. запустите команду ещё раз, и я продолжу с этого места."
 common_cannot_target_admin: "Я не могу выполнить это действие по отношению к администраторам группы."
 common_cannot_target_self: "Я не могу выполнить это действие по отношению к себе."
 common_no_reply_to_message: "Вам нужно ответить на сообщение пользователя, чтобы выполнить это действие."
@@ -1016,6 +1022,7 @@ purges_use_del_single: Используйте команду /del для уда�
 purges_reply_to_purgeto: Ответьте на сообщение, чтобы показать, до куда удалять.
 purges_limit_exceeded: "Невозможно удалить более %d сообщений за раз! Пожалуйста, выберите меньший диапазон."
 purges_forum_refused: "В группе с темами форума я не удаляю сообщения диапазоном: это затронуло бы и сообщения из других тем. Чтобы удалить одно сообщение, ответьте на него командой /del."
+purges_stopped_early: "Я остановился раньше: Telegram не успевал. Чтобы удалить остальное, запустите очистку ещё раз."
 purges_invalid_button_data: "Неверные данные кнопки."
 purges_invalid_message_id: "Неверный ID сообщения."
 
@@ -1212,6 +1219,7 @@ captcha_math_time_remaining: |
 notes_save_success: "Заметка <b>%s</b> сохранена!\nПолучите её с помощью <code>#%s</code> или <code>/get %s</code>."
 notes_save_failed: "Не удалось сохранить заметку. Пожалуйста, попробуйте позже."
 notes_keyword_required: "Пожалуйста, дайте ключевое слово для ответа!"
+notes_limit_reached: "Достигнут лимит заметок: в группе может быть не больше {max} заметок. Удалите одну, чтобы сохранить новую."
 notes_name_invalid: "Название заметки должно быть одним словом не длиннее 100 символов и не должно начинаться с #."
 notes_overwrite_confirm: "Заметка уже существует!\nХотите перезаписать её?"
 notes_remove_keyword_required: "Пожалуйста, дайте ключевое слово для удаления!"
@@ -1318,6 +1326,7 @@ chat_status_anon_prove_admin: "Нажмите, чтобы подтвердить
 extraction_chat_not_found: "Не удалось подключиться к чату: не удалось получить чат: unable to getChat: Bad Request: chat not found"
 extraction_need_chat_id: "Мне нужен ID чата для подключения!"
 extraction_user_not_found: "Не удалось найти пользователя с этим именем; вы уверены, что я видел его раньше?"
+extraction_username_unconfirmed: "Не удалось подтвердить, что это имя пользователя всё ещё принадлежит человеку из моих записей. Ответьте на его сообщение или укажите его ID."
 extraction_get_chat_member_failed: "Не удалось получить пользователя: unable to getChatMember: Bad Request: chat not found"
 extraction_invalid_time_amount: "Указано неверное количество времени."
 extraction_time_limit_exceeded: "Нельзя установить время более чем на 1 год!"
@@ -1685,6 +1694,7 @@ aispam_breaker_notice: "⚠️ ИИ-проверки спама приостан
 aispam_outage_group: "⚠️ ИИ-проверки спама приостановлены: поставщик ИИ раз за разом даёт сбой. Новые сообщения не проверяются, пока он не заработает; тексты, помеченные через /spam, по-прежнему распознаются."
 aispam_outage_log: "⚠️ ИИ-проверки спама приостановлены: поставщик ИИ раз за разом даёт сбой. Новые сообщения не проверяются, пока он не заработает; тексты, помеченные через /spam, по-прежнему распознаются. Когда проверки вернутся, я напишу сюда один раз."
 aispam_outage_back: "✅ ИИ-проверки спама снова работают."
+aispam_budget_log: "⚠️ Достигнут почасовой лимит ИИ-проверок спама: до начала следующего часа ИИ не проверяет новые сообщения. Тексты, помеченные через /spam, по-прежнему распознаются, а замки, чёрные списки и антифлуд работают как обычно."
 aispam_key_rejected: "⚠️ <b>Поставщик ИИ-антиспама отклонил мой ключ</b> (HTTP {status})\n\nИИ-проверки спама приостановлены во всех группах. Проверьте <code>TYPESAFE_API_KEY</code> и учётную запись у поставщика: так выглядят просроченный ключ или неоплаченный счёт. Я пробую снова каждые 5 минут и не буду повторять это сообщение, пока какая-нибудь проверка не сработает."
 aispam_provider_forbidden: "⚠️ <b>Поставщик ИИ-антиспама отклоняет проверки одной группы</b> (HTTP {status})\n\nПоследние проверки одной группы не удались, поэтому я приостанавливаю её ИИ-проверки спама каждый раз на 5 минут. Причина может быть в сообщениях этой группы или в праве, которого нет у вашей учётной записи у поставщика. Остальные группы проверяются как обычно. Это сообщение я отправляю не чаще раза в сутки."
 aispam_notice_deleted: "🧠 Удалено сообщение от {name}: оно похоже на спам."
@@ -1872,7 +1882,7 @@ purges_extended_docs: |
 purges_notes_docs: |
   <b>Примечания:</b>
   • Маркер <code>/purgefrom</code> истекает через 30 секунд, если не последует <code>/purgeto</code>
-  • Удаление больших диапазонов использует параллельную обработку для лучшей производительности
+  • Большие диапазоны удаляются по 100 сообщений, в группе идёт только одна очистка за раз
   • Статусные сообщения (показывающие, сколько сообщений было удалено) автоудаляются через 3 секунды
   • Бот корректно обрабатывает уже удалённые сообщения без ошибок
 
@@ -2287,6 +2297,7 @@ backup_module_logchannels: "Канал логов"
 backup_module_reactions: "Реакции"
 
 # Callback validation strings (previously hardcoded)
+common_callback_expired: "Эта кнопка устарела."
 common_callback_invalid_request: "Неверный запрос."
 common_callback_message_unavailable: "Сообщение больше недоступно."
 
@@ -2484,6 +2495,7 @@ feds_import_wait: "Please wait <b>{minutes} min</b> before importing again."
 feds_passive_ban: "{user} is fbanned in <b>{name}</b> and was removed.\nReason: {reason}"
 feds_callback_denied: "You cannot use this button."
 feds_callback_stale: "This button is no longer valid."
+channel_link_not_admin: "Нужно быть администратором этого канала с правом публикации и переслать пост от своего имени, а не анонимно."
 logs_need_channel: "Use /setlog in a channel, then forward that message to the group."
 logs_forward_to_group: "Forward this message to the group you want to log."
 logs_set_ok: "Log channel set. Admin actions from this chat will be sent there."
@@ -2499,6 +2511,7 @@ logs_group_only: "This command can only be used in groups."
 bans_banme_is_admin: "Admins cannot ban themselves. Resign first."
 bans_banme_ok: "As you wish. You are banned."
 bans_unbanall_ask: "Unban every known user in this chat? This cannot be undone easily."
+bans_unbanall_running: "Снимаю бан со всех, кого знаю в этой группе. Когда закончу, изменю это сообщение."
 bans_unbanall_done: "Issued unban for {count} known users."
 bans_unbanall_cancel: "Cancelled."
 admin_setgtitle_need_title: "Give me a new group title."
@@ -2679,6 +2692,7 @@ staff_act_abort_not_staff: "Этот чат больше не штаб-груп�
 staff_act_abort_issuer_left: "Вы больше не участник этой штаб-группы. Ничего не сделано."
 staff_act_abort_links_changed: "Связанные группы изменились с тех пор, как показана эта карточка (было {old}, стало {new}). Ничего не сделано; запустите команду снова."
 staff_act_target_busy: "Другое действие штаба над этим пользователем ещё выполняется. Дождитесь его итога и снова нажмите «Подтвердить»."
+staff_act_too_many_runs: "Сейчас выполняется слишком много действий штаба. Дождитесь итога одного из них и снова нажмите «Подтвердить»."
 staff_act_abort_check_failed: "Сейчас не удалось это проверить. Ничего не сделано; запустите команду снова."
 staff_act_line_skipped: "пропущено: {reason}"
 staff_act_line_failed: "ошибка: {reason}"
@@ -4579,6 +4593,7 @@ log_n_name: "смен имён: {n}"
 log_n_edit: "правок: {n}"
 log_n_delete: "удалений: {n}"
 log_n_chat: "изменений группы: {n}"
+log_n_authority: "изменений прав бота или владельца: {n}"
 log_n_captcha: "капч: {n}"
 
 # ---
@@ -4616,6 +4631,7 @@ log_w_newc_forwards: "пересылки"
 log_w_newc_media: "медиа"
 log_w_newc_mentions: "упоминания"
 log_w_linked: "Подключён"
+log_w_moved: "Перенесён в другой канал"
 log_w_unlinked: "Отключён"
 log_w_cleared: "Сброшена"
 

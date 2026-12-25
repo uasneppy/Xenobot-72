@@ -16,6 +16,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reminder"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/ratelimit"
 )
 
 // The Shows Up worker (Phase 39, P39-07, P39-18). One loop, started in postInit right after the follow-up loop,
@@ -117,6 +118,8 @@ func showsUpWorkerRunning() bool {
 // (presence_community.go), which needs no provider. It starts by storing the AI usage counts (ai_usage.go).
 func showsUpTickOnce(ctx context.Context, b *gotgbot.Bot) {
 	aiUsageFlush(ctx)
+	// One chat under a Telegram limit of its own must not hold up the rows of the others.
+	ctx = ratelimit.ShortChatWait(ctx)
 	runShowsUpRemindCycle(ctx, b)
 	runShowsUpRitualCycle(ctx, b)
 	runShowsUpBirthdayCycle(ctx, b)
@@ -345,7 +348,7 @@ func (j *showsUpRemindJob) cancelled() showsUpRemindStep {
 // waits; a shutdown gives the row back unchanged.
 func (j *showsUpRemindJob) member() showsUpRemindStep {
 	var found gotgbot.ChatMember
-	err := chatPaced(j.ctx, func(callCtx context.Context) error {
+	err := chatPaced(j.ctx, j.row.ChatID, func(callCtx context.Context) error {
 		var getErr error
 		found, getErr = j.b.GetChatMemberWithContext(callCtx, j.row.ChatID, j.row.UserID, nil)
 		return getErr
@@ -399,7 +402,7 @@ func (j *showsUpRemindJob) forward() showsUpRemindStep {
 	}
 	j.taken = true
 	var copied *gotgbot.Message
-	err, issued := showsUpPaced(j.ctx, func(callCtx context.Context) error {
+	err, issued := showsUpPaced(j.ctx, j.row.UserID, func(callCtx context.Context) error {
 		var forwardErr error
 		copied, forwardErr = j.b.ForwardMessageWithContext(callCtx, j.row.UserID, j.row.ChatID, j.row.MessageID, nil)
 		return forwardErr
@@ -435,7 +438,7 @@ func (j *showsUpRemindJob) line(copied *gotgbot.Message) {
 	if markup := showsUpRemindKeyboard(j.row.ChatID, j.row.MessageID); markup != nil {
 		opts.ReplyMarkup = *markup
 	}
-	err := chatPaced(j.ctx, func(callCtx context.Context) error {
+	err := chatPaced(j.ctx, j.row.UserID, func(callCtx context.Context) error {
 		_, sendErr := j.b.SendMessageWithContext(callCtx, j.row.UserID, text, opts)
 		return sendErr
 	})

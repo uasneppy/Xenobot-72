@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"maps"
 	"slices"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/eventmsg"
+	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/ratelimit"
 )
@@ -81,6 +83,13 @@ func (c eventPMTestClient) RequestWithContext(ctx context.Context, token string,
 	}
 	return json.RawMessage(fmt.Sprintf(`{"message_id":7001,"date":%d,"chat":{"id":%d,"type":"private","first_name":"Ann"}}`,
 		time.Now().Unix(), eventPMMember)), nil
+}
+
+// eventPMFrom is the line that opens a private copy with a stored text in the group with that title.
+func eventPMFrom(title string) string { return eventPMFromIn("uk", title) }
+
+func eventPMFromIn(language, title string) string {
+	return settingsText(i18n.MustNewTranslator(language), "eventmsg_pm_from", i18n.TranslationParams{"group": html.EscapeString(title)}) + "\n\n"
 }
 
 // eventPMScriptOf returns the site's private chat script.

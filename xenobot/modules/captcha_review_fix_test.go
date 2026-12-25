@@ -164,44 +164,46 @@ func TestUnmuteExpiredCaptchaUsersReadsLiveMember(t *testing.T) {
 	}
 }
 
-// TestRunOrphanedCaptchaRecoverySparesYoungUnsentAttempt pins C4: an attempt with no challenge
-// message yet may belong to a join another replica is still sending, so startup recovery
-// releases it only once it is older than two minutes.
-func TestRunOrphanedCaptchaRecoverySparesYoungUnsentAttempt(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chatID := uniqueModuleChatID()
-	young, old := uniqueLinkOwnerID(), uniqueLinkOwnerID()
-	selfDestructCaptchaCleanup(t, chatID)
-	memberReqCleanup(t, nil, []int64{young, old})
-	t.Cleanup(func() {
-		_ = captcha.DeleteMutedUser(young, chatID)
-		_ = captcha.DeleteMutedUser(old, chatID)
-	})
-
-	now := time.Now()
-	rows := []db.CaptchaAttempts{
-		{UserID: young, ChatID: chatID, Answer: "1", CreatedAt: now.Add(-10 * time.Second), ExpiresAt: now.Add(2 * time.Minute)},
-		{UserID: old, ChatID: chatID, Answer: "2", CreatedAt: now.Add(-3 * time.Minute), ExpiresAt: now.Add(2 * time.Minute)},
-	}
-	for i := range rows {
-		if err := db.DB.Create(&rows[i]).Error; err != nil {
-			t.Fatalf("create attempt: %v", err)
-		}
-	}
-
-	if err := runOrphanedCaptchaRecovery(bot); err != nil {
-		t.Fatalf("runOrphanedCaptchaRecovery() error = %v", err)
-	}
-
-	if row, err := captcha.GetCaptchaAttemptByID(rows[0].ID); err != nil || row == nil {
-		t.Fatalf("young unsent attempt = %v, %v; want it left to its sender", row, err)
-	}
-	if row, err := captcha.GetCaptchaAttemptByID(rows[1].ID); err != nil || row != nil {
-		t.Fatalf("old unsent attempt = %v, %v; want it released", row, err)
-	}
-	if got := len(callsForUser(client, "restrictChatMember", young)); got != 0 {
-		t.Fatalf("restrictChatMember calls for the young attempt = %d, want none", got)
+// TestCaptchaUnsentAttemptIsNeverLetIn: an attempt with no challenge message may belong to a join
+// another replica is still sending (C4), or to a raid Telegram refused the challenge of. Startup
+// leaves it to its timer, and once its time is up startup and the cleanup tick apply the group's
+// action instead of unmuting.
+func TestCaptchaUnsentAttemptIsNeverLetIn(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		created time.Duration
+		expires time.Duration
+		run     func(bot *gotgbot.Bot) error
+		wantEnd bool
+	}{
+		{"startup, young", -10 * time.Second, 2 * time.Minute, runOrphanedCaptchaRecovery, false},
+		{"startup, old", -3 * time.Minute, 2 * time.Minute, runOrphanedCaptchaRecovery, false},
+		{"startup, expired", -3 * time.Minute, -time.Minute, runOrphanedCaptchaRecovery, true},
+		{"cleanup, expired", -3 * time.Minute, -time.Minute, func(bot *gotgbot.Bot) error {
+			return cleanupExpiredCaptchaAttempts(context.Background(), bot)
+		}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newCaptchaReviewTimeoutEnv(t)
+			now := time.Now()
+			if err := db.DB.Model(&db.CaptchaAttempts{}).Where("id = ?", env.id).
+				Updates(map[string]any{"created_at": now.Add(tc.created), "expires_at": now.Add(tc.expires)}).Error; err != nil {
+				t.Fatalf("age the attempt: %v", err)
+			}
+			if err := tc.run(env.bot); err != nil {
+				t.Fatalf("error = %v", err)
+			}
+			row, err := captcha.GetCaptchaAttemptByID(env.id)
+			if err != nil || (row == nil) != tc.wantEnd {
+				t.Fatalf("attempt = %v, %v; want it ended %v", row, err, tc.wantEnd)
+			}
+			if got := kicksOf(env.client, env.userID); (got == 1) != tc.wantEnd {
+				t.Fatalf("kicks = %d, want the group's action %v", got, tc.wantEnd)
+			}
+			if got := len(callsForUser(env.client, "restrictChatMember", env.userID)); got != 0 {
+				t.Fatalf("restrictChatMember calls = %d, want no unmute", got)
+			}
+		})
 	}
 }
 
@@ -270,7 +272,7 @@ func TestRestoreCaptchaPermissionsIgnoresScheduleDeleteError(t *testing.T) {
 		}
 	})
 
-	if err := restoreCaptchaPermissions(env.bot, env.chatID, env.userID); err != nil {
+	if err := restoreCaptchaPermissions(env.bot, env.chatID, env.userID, 0); err != nil {
 		t.Fatalf("restoreCaptchaPermissions() error = %v, want nil after a successful unmute", err)
 	}
 	if got := unmutesOf(t, env.client, env.userID); got != 1 {
@@ -334,7 +336,8 @@ func TestCaptchaTimeoutFailedActionReadsLiveMember(t *testing.T) {
 			env := newCaptchaReviewTimeoutEnv(t)
 			env.client.errors[tc.method] = tc.actionErr
 			if tc.live != "" {
-				env.liveStatus(tc.live)
+				// The action itself changed the member, although its answer was an error.
+				env.bot.BotClient = &flipBotClient{BotClient: env.client, method: tc.method, flip: func() { env.liveStatus(tc.live) }}
 			}
 			if tc.liveErr != nil {
 				env.client.errors["getChatMember"] = tc.liveErr

@@ -457,7 +457,7 @@ func TestSettingsDriftMessagesPM(t *testing.T) {
 		if len(private) != 1 {
 			t.Fatalf("the member got %d private messages, want the one private copy", len(private))
 		}
-		if text := fmt.Sprint(private[0].Params["text"]); !strings.HasPrefix(text, "You were banned from ") {
+		if text := fmt.Sprint(private[0].Params["text"]); !strings.HasPrefix(text, eventPMFrom("Lock Chat")+"You were banned from ") {
 			t.Errorf("the private copy reads %q, want the text the page set, filled", text)
 		}
 		group := e.fake.sentTo(e.chat.Id)

@@ -238,6 +238,7 @@ func manualApplyReasonRequired(c *moderationCtx, reason string, defs modtuning.D
 // duration cannot produce a valid non-permanent until_date, it fails safe and aborts instead of
 // escalating to a permanent ban.
 func manualBanMember(c *moderationCtx, t *target) error {
+	c.noteTarget(t.userID)
 	defs := c.manualDefaults()
 	if defs.DefaultBanSecs > 0 {
 		until, ok := manualDefaultUntil(defs.DefaultBanSecs)

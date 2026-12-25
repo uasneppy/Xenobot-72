@@ -22,7 +22,7 @@ Notice. Both the admin and I must hold the right to restrict members. I check ea
 | `/dban` | Ban the author of the replied-to message and delete that message |
 | `/tban <user> <time>` | Ban for a set time |
 | `/unban <user>` | Lift a ban |
-| `/unbanall` | Group creator only: unban every user I know in the chat, after confirmation |
+| `/unbanall` | Group creator only: unban every user I know in the chat, after confirmation. Once in 10 minutes; in a very large group I stop at 5000 users and go on from there the next time |
 | `/kick <user>` · `/skick <user>` · `/dkick` | Kick (the user can rejoin), kick silently, or kick and delete the replied-to message |
 | `/kickme` · `/banme` | Remove yourself from the chat. Any member can use them, and I must be able to restrict |
 | `/restrict` · `/unrestrict` | Choose ban, kick or mute (or unban, unmute) from an inline keyboard |
@@ -230,7 +230,7 @@ Notice. Cross-group commands are checked per group. The behaviour is described u
 <details>
 <summary><b>Notes</b>: <code>/save</code> <code>/get</code> <code>#note</code> …</summary>
 
-Notes. I remember so that the group does not have to. A message that starts with `#` is read as `/get`.
+Notes. I remember so that the group does not have to. A chat holds at most 500 notes. A message that starts with `#` is read as `/get`.
 
 | Command | What it does |
 | --- | --- |
@@ -477,7 +477,7 @@ Small requests are processed too.
 | `/tr <lang code> <text or reply>` | Translate a message |
 | `/tell <text>` | Admins: I reply to the replied-to message with your text |
 | `/stickerid` | File ID of the replied-to sticker |
-| `/zombies` | Kick the deleted accounts I know about. The admin needs the right to restrict members, and so do I |
+| `/zombies` | Kick the deleted accounts I know about. The admin needs the right to restrict members, and so do I. Once in 10 minutes, at most 5000 users a time |
 | `/github <user[/repo]>` · `/wiki <query>` · `/ud <term>` | GitHub, English Wikipedia and Urban Dictionary lookups |
 | `/removebotkeyboard` · `/runs` | Remove a stuck bot keyboard; a random quip |
 

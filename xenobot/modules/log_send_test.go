@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
@@ -221,21 +222,116 @@ func TestLogEventCap(t *testing.T) {
 
 	t.Run("an event with no room for a goroutine is counted", func(t *testing.T) {
 		s := newLogSite(t)
-		for range logInFlightMax {
-			raidPosts.start()
-		}
+		free := fillLogSlots()
 		logEvent(s.bot, &s.chat, logchannels.CategoryUser, logKindEdit, func(logView) logPost {
 			t.Error("build ran")
 			return logPost{}
 		})
-		for range logInFlightMax {
-			raidPosts.finish()
-		}
+		free()
 		modFlushLogSummaries(t.Context(), s.bot)
 		if posts := s.posts(); len(posts) != 1 || !strings.Contains(posts[0], "Ще подій: 1 — редагувань: 1") {
 			t.Fatalf("posts = %q", posts)
 		}
 	})
+}
+
+// fillLogSlots takes every place for an event in flight and returns what gives them back.
+func fillLogSlots() func() {
+	logSlots.Lock()
+	defer logSlots.Unlock()
+	logSlots.total += logInFlightMax
+	return func() {
+		logSlots.Lock()
+		defer logSlots.Unlock()
+		logSlots.total -= logInFlightMax
+	}
+}
+
+// One group's posts, admin actions and events alike, leave room for another group's event.
+func TestLogBusyGroupLeavesRoom(t *testing.T) {
+	s := newLogSite(t)
+	busy := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup"}
+	hold := make(chan struct{})
+	release := sync.OnceFunc(func() { close(hold) })
+	defer release()
+	for range logInFlightMax {
+		raidPosts.start()
+		logGo(func(context.Context) { <-hold })
+	}
+	var taken []*logSlot
+	for {
+		slot := logSlotTake(busy.Id)
+		if slot == nil {
+			break
+		}
+		taken = append(taken, slot)
+	}
+	if len(taken) != logInFlightChat {
+		t.Errorf("one group took %d places, want %d", len(taken), logInFlightChat)
+	}
+	built := make(chan struct{})
+	logEvent(s.bot, &s.chat, logchannels.CategoryUser, logKindEdit, func(v logView) logPost {
+		close(built)
+		return logTestPost(v)
+	})
+	select {
+	case <-built:
+	case <-time.After(5 * time.Second):
+		t.Error("the other group's event was not posted")
+	}
+	// A post that waits out a limit gives its place in the process back, not its group's.
+	for _, slot := range taken {
+		slot.park()
+	}
+	if logSlotTake(busy.Id) != nil {
+		t.Error("a parked post gave its group's place back")
+	}
+	for _, slot := range taken {
+		slot.free()
+	}
+	release()
+	raidPosts.wait()
+	logSlots.Lock()
+	defer logSlots.Unlock()
+	if logSlots.total != 0 || len(logSlots.chats) != 0 {
+		t.Errorf("places left taken: %d, %v", logSlots.total, logSlots.chats)
+	}
+}
+
+// A flood of ordinary events never hides a change of the bot's rights or of the owner, which has
+// a cap of its own.
+func TestLogAuthorityHasItsOwnCap(t *testing.T) {
+	for name, withRedis := range map[string]bool{"with Redis": true, "without Redis": false} {
+		t.Run(name, func(t *testing.T) {
+			s := newLogSite(t)
+			if !withRedis {
+				mreqSwap(t, &modLogRedis, func() *redis.Client { return nil })
+			}
+			for range logEventsPerMinute + 1 {
+				s.send(logchannels.CategoryUser, logKindEdit)
+			}
+			free := fillLogSlots()
+			update := &gotgbot.Update{MyChatMember: &gotgbot.ChatMemberUpdated{
+				Chat: s.chat, From: logTestUser("Rogue"), Date: 5,
+				OldChatMember: gotgbot.ChatMemberAdministrator{User: s.bot.User, CanDeleteMessages: true},
+				NewChatMember: gotgbot.ChatMemberMember{User: s.bot.User},
+			}}
+			if err := logOnMyChatMember(s.bot, ext.NewContext(s.bot, update, nil)); err != ext.ContinueGroups {
+				t.Fatal(err)
+			}
+			free()
+			posts := s.posts()
+			if len(posts) != logEventsPerMinute+1 || !strings.Contains(posts[logEventsPerMinute], "🤖") {
+				t.Fatalf("posts = %d, last %q, want the change of the bot's rights after ten events", len(posts), posts[len(posts)-1])
+			}
+			for range logEventsPerMinute {
+				s.send(logchannels.CategoryChat, logKindAuthority)
+			}
+			if posts := s.posts(); len(posts) != 2*logEventsPerMinute {
+				t.Errorf("posts = %d, want the authority events capped at %d too", len(posts), logEventsPerMinute)
+			}
+		})
+	}
 }
 
 func TestLogLocalBound(t *testing.T) {
@@ -393,14 +489,8 @@ func TestLogSendRateLimit(t *testing.T) {
 func TestLogCountSkippedNeedsAChannel(t *testing.T) {
 	// fullPool sends one event with no room left for its goroutine.
 	fullPool := func(s *modLogSite) {
-		for range logInFlightMax {
-			raidPosts.start()
-		}
-		defer func() {
-			for range logInFlightMax {
-				raidPosts.finish()
-			}
-		}()
+		free := fillLogSlots()
+		defer free()
 		logEvent(s.bot, &s.chat, logchannels.CategoryUser, logKindEdit, logTestPost)
 	}
 	for name, unlink := range map[string]func(*modLogSite) error{

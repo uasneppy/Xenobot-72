@@ -219,7 +219,7 @@ func TestNewcomerState(t *testing.T) {
 	if err := Trust(ctx, chat, stranger, now); err != nil || row(t, chat, stranger) != nil {
 		t.Fatalf("Trust of a member with no row: %v", err)
 	}
-	if err := Delete(ctx, chat, old); err != nil || row(t, chat, old) != nil {
+	if err := Delete(ctx, chat, old, now.Add(time.Second)); err != nil || row(t, chat, old) != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 }
@@ -304,7 +304,7 @@ func TestNewcomerUnclean(t *testing.T) {
 }
 
 // TestNewcomerRedeliveredJoin: only a later join rewrites a member's row. A late or repeated copy
-// of the one already recorded keeps the count, the trust and the approval.
+// of the one already recorded keeps the count, the trust and the approval, and joined_at only moves up.
 func TestNewcomerRedeliveredJoin(t *testing.T) {
 	chat := newChat(t)
 	rule(t, chat, links(true))
@@ -323,12 +323,16 @@ func TestNewcomerRedeliveredJoin(t *testing.T) {
 	for _, member := range []int64{counted, trusted, approved} {
 		before := *row(t, chat, member)
 		// The same join again, the other update's date of it, and an older one.
+		latest := joined
 		for _, at := range []time.Time{joined, joined.Add(time.Second), joined.Add(-time.Hour)} {
 			join(t, chat, member, at)
+			if at.After(latest) {
+				latest = at
+			}
 			after := *row(t, chat, member)
 			if after.CleanMessages != before.CleanMessages || after.LastMessageID != before.LastMessageID ||
 				after.Wrote != before.Wrote || (after.TrustedAt == nil) != (before.TrustedAt == nil) ||
-				!after.JoinedAt.Equal(before.JoinedAt) {
+				!after.JoinedAt.Equal(latest) {
 				t.Fatalf("join at %v rewrote the row:\nbefore %+v\nafter  %+v", at.Sub(joined), before, after)
 			}
 		}
@@ -336,6 +340,34 @@ func TestNewcomerRedeliveredJoin(t *testing.T) {
 		join(t, chat, member, joined.Add(time.Minute))
 		if r := row(t, chat, member); r.CleanMessages != 0 || r.LastMessageID != 0 || r.Wrote || r.TrustedAt != nil {
 			t.Fatalf("after a later join: %+v", r)
+		}
+	}
+}
+
+// TestNewcomerLateLeave: the leave of an earlier membership, handled after the rejoin, keeps the row, so
+// a join, leave and join in a few seconds never makes a trusted member.
+func TestNewcomerLateLeave(t *testing.T) {
+	chat := newChat(t)
+	rule(t, chat, links(true))
+	first := time.Now().Truncate(time.Second).Add(-time.Minute)
+	for _, tc := range []struct {
+		name         string
+		rejoin, left time.Duration
+		wantRow      bool
+	}{
+		{"rejoin a second later", 2 * time.Second, time.Second, true},
+		{"rejoin in the same second", time.Second, time.Second, true},
+		{"rejoin much later", 20 * time.Second, 10 * time.Second, true},
+		{"a real leave", 2 * time.Second, 3 * time.Second, false},
+	} {
+		user := newUser()
+		join(t, chat, user, first)
+		join(t, chat, user, first.Add(tc.rejoin))
+		if err := Delete(ctx, chat, user, first.Add(tc.left)); err != nil {
+			t.Fatal(err)
+		}
+		if got := row(t, chat, user) != nil; got != tc.wantRow {
+			t.Errorf("%s: row kept = %v, want %v", tc.name, got, tc.wantRow)
 		}
 	}
 }

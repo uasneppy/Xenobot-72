@@ -182,7 +182,7 @@ func memberReqCaptchaGuard(bot *gotgbot.Bot, chatID, userID int64) (handled bool
 			return false, nil
 		}
 	}
-	err = memberReqPaced(ctx, func(callCtx context.Context) error {
+	err = memberReqPaced(ctx, chatID, func(callCtx context.Context) error {
 		_, restrictErr := bot.RestrictChatMemberWithContext(callCtx, chatID, userID, MutedPermissions,
 			&gotgbot.RestrictChatMemberOpts{UntilDate: hold.MuteUntil})
 		return restrictErr

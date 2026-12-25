@@ -143,6 +143,7 @@ func chatToyWorker() {
 		func() {
 			defer chatJobs.finish()
 			defer error_handling.RecoverFromPanic("chatToyProcess", "Chat")
+			chatToyWaiting.leave(task.chatID, task.userID)
 			if chatContext().Err() != nil {
 				chatToyShedCount.Add(1)
 				return
@@ -159,7 +160,7 @@ func chatToyRunTask(task chatToyTask) {
 }
 
 // chatToysEnqueue hands a toy task to the shared StopChat toy lane, shedding silently when
-// draining or full without delaying chatQueue.
+// draining or full, or when the member or the group has its share waiting (chatWaitingJobs), without delaying chatQueue.
 func chatToysEnqueue(task chatToyTask) bool {
 	chatEnsureWorkers()
 	chatJobs.start()
@@ -168,10 +169,16 @@ func chatToysEnqueue(task chatToyTask) bool {
 		chatToyShedCount.Add(1)
 		return false
 	}
+	if !chatToyWaiting.enter(task.chatID, task.userID) {
+		chatJobs.finish()
+		chatToyShedCount.Add(1)
+		return false
+	}
 	select {
 	case chatToyQueue <- task:
 		return true
 	default:
+		chatToyWaiting.leave(task.chatID, task.userID)
 		chatJobs.finish()
 		chatToyShedCount.Add(1)
 		log.WithFields(log.Fields{"chat_id": task.chatID, "user_id": task.userID}).Debug("[Chat] toy queue full, command shed")
@@ -485,7 +492,7 @@ func chatReferendumSendPoll(ctx, root context.Context, client *redis.Client, job
 	}
 	isAnon := false
 	var sent *gotgbot.Message
-	err := chatPaced(ctx, func(callCtx context.Context) error {
+	err := chatPaced(ctx, job.chatID, func(callCtx context.Context) error {
 		var callErr error
 		sent, callErr = job.bot.SendPollWithContext(callCtx, job.chatID, sanitized.Question, pollOpts, &gotgbot.SendPollOpts{
 			MessageThreadId:     job.threadID,
@@ -691,7 +698,7 @@ func chatPollClaimTie(runCtx context.Context, pollID string) (chatPollMeta, bool
 
 func chatPollSendTieBreaker(runCtx context.Context, b *gotgbot.Bot, meta chatPollMeta, body, plain string) {
 	var sent *gotgbot.Message
-	err := chatPaced(runCtx, func(callCtx context.Context) error {
+	err := chatPaced(runCtx, meta.ChatID, func(callCtx context.Context) error {
 		var sendErr error
 		sent, sendErr = b.SendMessageWithContext(callCtx, meta.ChatID, body, &gotgbot.SendMessageOpts{
 			ParseMode:          "HTML",

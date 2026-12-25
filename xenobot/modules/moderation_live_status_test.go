@@ -10,6 +10,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 )
 
 // TestButtonsActOnlyOnMembersInChat holds M3: the report card's Kick, the
@@ -78,9 +79,42 @@ func TestZombiesSkipsBannedDeletedAccounts(t *testing.T) {
 	if err := miscModule.zombies(bot, newModuleMessageContext(bot, chat, admin777000(), "/zombies")); err != ext.EndGroups {
 		t.Fatalf("zombies: %v", err)
 	}
+	groupRunJobs.wait()
 	if calls := client.callsFor("unbanChatMember"); len(calls) != 0 {
 		t.Fatalf("unbanChatMember calls = %d, want none for a banned deleted account", len(calls))
 	}
 }
 
 func admin777000() gotgbot.User { return gotgbot.User{Id: 777000, FirstName: "Telegram"} }
+
+// TestRestrictButtonsRefuseAdministrators: the /restrict card's buttons refuse the bot and an administrator,
+// as the commands and the report card do, whatever user ID the callback data carries.
+func TestRestrictButtonsRefuseAdministrators(t *testing.T) {
+	withRealLocales(t)
+	for _, action := range []string{"kick", "mute", "ban"} {
+		for _, user := range []string{"77", "999"} {
+			t.Run(action+" "+user, func(t *testing.T) {
+				client := newModuleBotClient()
+				bot := newModuleTestBot(client)
+				fellow := `{"status":"administrator","user":{"id":77,"is_bot":false,"first_name":"Fellow"}}`
+				bot.BotClient = memberRecordClient{BotClient: client, records: map[int64]string{77: fellow}}
+				client.responses["getChatAdministrators"] = []byte("[" + fellow + "]")
+				chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Live Chat"}
+				data := encodeCallbackData("restrict", map[string]string{"a": action, "u": user})
+				if err := bansModule.restrictButtonHandler(bot, newModuleCallbackContext(bot, chat, admin777000(), data)); err != ext.EndGroups {
+					t.Fatalf("error = %v, want EndGroups", err)
+				}
+				for _, method := range []string{"unbanChatMember", "restrictChatMember", "banChatMember"} {
+					if calls := client.callsFor(method); len(calls) != 0 {
+						t.Fatalf("%s calls = %d, want none", method, len(calls))
+					}
+				}
+				answers := client.callsFor("answerCallbackQuery")
+				want, _ := i18n.MustNewTranslator("uk").GetString("common_cannot_target_admin")
+				if len(answers) != 1 || answers[0].Params["text"] != want {
+					t.Fatalf("answers = %+v, want one %q", answers, want)
+				}
+			})
+		}
+	}
+}

@@ -102,7 +102,7 @@ func sendStaffLogPost(ctx context.Context, b *gotgbot.Bot, link models.StaffGrou
 	at := logNow()
 	view := logView{Tr: staffChatTranslator(chat.Id), Loc: chatClock(ctx, chat.Id)}
 	text := build(view).html(view, chat, at)
-	err := staffPaced(ctx, func(ctx context.Context) error {
+	err := staffPaced(ctx, channelID, func(ctx context.Context) error {
 		callCtx, cancel := context.WithTimeout(ctx, staffActionCallTimeout)
 		defer cancel()
 		_, err := b.SendMessageWithContext(callCtx, channelID, text, &gotgbot.SendMessageOpts{

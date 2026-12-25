@@ -124,6 +124,8 @@ type eventReply struct {
 	TextOnly     bool
 	Appeal       bool
 	AppealURL    string
+	// Stranger says the target was never a member of the chat, so no private copy is offered.
+	Stranger bool
 }
 
 // eventSupportsAppeal reports whether r is a user ban event eligible for the group's appeal button
@@ -431,6 +433,7 @@ func eventTargetOf(info *gotgbot.ChatFullInfo) gotgbot.User {
 // moderation pipeline's site (site): a reply to the command, in its topic, queued under
 // bot:punish_manual, with the default sent through Msg.Reply as before the engine existed.
 func (c *moderationCtx) replyEvent(r eventReply) error {
+	r.Stranger = c.stranger
 	return postEvent(c.site(), r)
 }
 
@@ -612,7 +615,8 @@ func sendDefaultPost(site eventSite, r eventReply) (eventGroupPost, error) {
 
 // offerReplyPM offers the private copy of an event reply after the group step (D-11). It offers
 // nothing for an event without a spec or a private copy whose switch is off (Resolve: no pm row, or a
-// pm row whose switch was never turned on, reads as Silent) and for a target that can never receive one
+// pm row whose switch was never turned on, reads as Silent), for a target who was never a member of the group
+// (r.Stranger: a group must not write to strangers through the bot) and for one that can never receive a copy
 // (pmCopySkipTarget, checked before the render). The copy is composed here, in the group's language and
 // with the site's actor, together with the default private text a refused custom copy falls back
 // to, and sent by a job (offerEventPM), so the handler returns at once. The offer also carries the group's
@@ -630,7 +634,7 @@ func offerReplyPM(site eventSite, r eventReply, msgs *eventmsg.Messages, post ev
 	if row.Silent {
 		return
 	}
-	if pmCopySkipTarget(site.Bot, r.Target.Id) {
+	if r.Stranger || pmCopySkipTarget(site.Bot, r.Target.Id) {
 		return
 	}
 	offer := eventPMOffer{

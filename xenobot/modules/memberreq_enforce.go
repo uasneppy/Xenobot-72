@@ -66,8 +66,8 @@ const memberReqRecordTimeout = 5 * time.Second
 // bounds the call and, on a 429, waits out Telegram's retry_after and repeats the same
 // closure. A slot more than the pacer's MaxWait away fails at once as
 // ratelimit.ErrRateLimited, with no Telegram request.
-func memberReqPaced(ctx context.Context, call func(context.Context) error) error {
-	return memberReqPacer.Do(ctx, func(callCtx context.Context) error {
+func memberReqPaced(ctx context.Context, chatID int64, call func(context.Context) error) error {
+	return memberReqPacer.DoChat(ctx, chatID, func(callCtx context.Context) error {
 		bounded, cancel := context.WithTimeout(callCtx, memberReqCallTimeout)
 		defer cancel()
 		return call(bounded)
@@ -166,7 +166,7 @@ func memberReqTranslator(ctx context.Context, chatID int64) *i18n.Translator {
 // the authoritative admin check and the source of the current names.
 func memberReqLiveMember(ctx context.Context, b *gotgbot.Bot, chatID, userID int64) (gotgbot.MergedChatMember, error) {
 	var member gotgbot.ChatMember
-	err := memberReqPaced(ctx, func(callCtx context.Context) error {
+	err := memberReqPaced(ctx, chatID, func(callCtx context.Context) error {
 		var getErr error
 		member, getErr = b.GetChatMemberWithContext(callCtx, chatID, userID, nil)
 		return getErr
@@ -534,7 +534,7 @@ func memberReqSendFailed(ctx context.Context, b *gotgbot.Bot, c memberReqCase, h
 // success the hold is marked punished and the outcome is returned; otherwise
 // memberReqSendFailed decides, and nothing is recorded as punished unless the marker proves it.
 func memberReqSendStep(ctx context.Context, b *gotgbot.Bot, c memberReqCase, hold *models.ChatRequirementHold, outcome memberReqOutcome, call func(context.Context) error) memberReqOutcome {
-	if err := memberReqPaced(ctx, call); err != nil {
+	if err := memberReqPaced(ctx, c.Chat.Id, call); err != nil {
 		return memberReqSendFailed(ctx, b, c, hold, outcome, err)
 	}
 	memberReqMarkPunished(ctx, c, hold)
@@ -752,7 +752,7 @@ func memberReqDeleteMessage(ctx context.Context, b *gotgbot.Bot, c memberReqCase
 	}
 	// The ambient room memory must never capture what the requirements remove (Phase 46 review WR-04).
 	chatMarkModerated(c.Chat.Id, c.MessageID)
-	err := memberReqPaced(ctx, func(callCtx context.Context) error {
+	err := memberReqPaced(ctx, c.Chat.Id, func(callCtx context.Context) error {
 		_, deleteErr := b.DeleteMessageWithContext(callCtx, c.Chat.Id, c.MessageID, nil)
 		return deleteErr
 	})

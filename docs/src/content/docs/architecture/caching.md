@@ -65,6 +65,7 @@ Disposable snapshots use `xenobot:cache:`. Operational state uses its existing `
 | `xenobot:raid:{chatId}:ar:{userId}` | Repeat test of the raid AI candidate watcher: short hashes of a new member's last 5 texts, never the text itself (1 h TTL) |
 | `xenobot:raid:{chatId}:ag:{mediaGroupId}` | Album gate: set once a photo of the album was found to be spam, so the rest are not judged (120 s) |
 | `xenobot:raid:{chatId}:abu:{userId}:{hour}`, `xenobot:raid:{chatId}:ab:{hour}` and `xenobot:raid:aibudget:{hour}` | Hourly image-check budgets, 20 calls per account in a group, 150 per group and 500 in all, counted per UTC hour (2 h TTL) |
+| `xenobot:raid:aibudget:u:{userId}:{hour}` and `xenobot:raid:aibudget:pool:{hour}` | The same budget's counters for one account over all groups (60) and for new or heavy groups together (half of the total); every AI budget has such a pair (2 h TTL) |
 | `xenobot:raid:aiv:{fileUniqueId}` | Cached image verdict for one image, so the same file is not sent twice (1 h TTL) |
 | `xenobot:raid:{chatId}:warn` | Once-a-day gate for the "raid detected but I can't lock this group" warning (24 h) |
 | `xenobot:alarm:{chatId}:{kind}` | Marks of the bot's own alarms: a captcha that cannot mute and an AI spam filter that cannot delete (once in 24 h each) and a lost right that was reported (90 days, deleted when the right is back) |

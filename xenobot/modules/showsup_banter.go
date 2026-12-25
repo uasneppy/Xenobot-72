@@ -375,7 +375,7 @@ func showsUpBanterSendItem(ctx context.Context, bot *gotgbot.Bot, chatID, thread
 		reply = &gotgbot.ReplyParameters{MessageId: replyToMsgID, AllowSendingWithoutReply: allowWithoutReply}
 	}
 	var sent *gotgbot.Message
-	err := chatPaced(ctx, func(callCtx context.Context) error {
+	err := chatPaced(ctx, chatID, func(callCtx context.Context) error {
 		var sendErr error
 		if item.Kind == showsUpBanterGIF {
 			sent, sendErr = bot.SendAnimationWithContext(callCtx, chatID, gotgbot.InputFileByID(item.FileID),

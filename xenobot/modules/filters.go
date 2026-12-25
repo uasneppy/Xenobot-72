@@ -54,7 +54,7 @@ func deleteFilterOverwriteCache(token string) {
 }
 
 // filtersCapMax is the most filters a chat may hold.
-const filtersCapMax = 150
+const filtersCapMax = db_filters.MaxFilters
 
 // filterWriteSeams are the repository calls the filter apply functions make, a variable so a test can
 // make one fail.

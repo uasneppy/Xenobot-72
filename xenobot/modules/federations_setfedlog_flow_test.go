@@ -253,3 +253,42 @@ func TestSetFedLogLocaleKeys(t *testing.T) {
 		}
 	}
 }
+
+// A federation owner who is no longer an administrator of the log group cannot write there through
+// /fban, and the link goes.
+func TestFedLogNeedsItsOwnerToBeAnAdmin(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status, chatType string
+		failed           bool
+		posts            int
+		linked           bool
+	}{
+		"still an administrator":    {status: "administrator", chatType: "supergroup", posts: 1, linked: true},
+		"demoted":                   {status: "member", chatType: "supergroup"},
+		"left":                      {status: "left", chatType: "supergroup"},
+		"the check failed":          {failed: true, chatType: "supergroup", linked: true},
+		"a channel, no admin there": {status: "left", chatType: "channel", posts: 1, linked: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newSetFedLogFlowEnv(t)
+			client := newChatMemberClient()
+			env.bot, env.client = client.bot(), client.moduleBotClient
+			logChat := env.group.Id
+			if err := federations.SetFedLogChat(env.fedID, logChat); err != nil {
+				t.Fatalf("SetFedLogChat: %v", err)
+			}
+			client.set(logChat, env.owner.Id, tc.status, "")
+			if tc.failed {
+				client.members[fmt.Sprintf("%d:%d", logChat, env.owner.Id)] = ""
+			}
+			client.chats[fmt.Sprint(logChat)] = fmt.Sprintf(`{"id":%d,"type":%q,"title":"Log"}`, logChat, tc.chatType)
+			env.process(textUpdate(env.pm, env.owner, fmt.Sprintf("/fban %d advertising", uniquePositiveUserID())))
+			if got := len(flowSentTexts(env.client, logChat)); got != tc.posts {
+				t.Errorf("posts in the log chat = %d, want %d", got, tc.posts)
+			}
+			if linked := env.logChat() == logChat; linked != tc.linked {
+				t.Errorf("still linked = %v, want %v", linked, tc.linked)
+			}
+		})
+	}
+}

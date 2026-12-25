@@ -344,7 +344,7 @@ func showsUpRemindProtectedAndTitle(ctx context.Context, b *gotgbot.Bot, client 
 // protected (a protected message cannot be forwarded, so no reminder is stored).
 func showsUpRemindChat(ctx context.Context, b *gotgbot.Bot, chatID int64) (*gotgbot.ChatFullInfo, error) {
 	var chat *gotgbot.ChatFullInfo
-	err := chatPaced(ctx, func(callCtx context.Context) error {
+	err := chatPaced(ctx, chatID, func(callCtx context.Context) error {
 		var getErr error
 		chat, getErr = b.GetChatWithContext(callCtx, chatID, nil)
 		return getErr
@@ -374,7 +374,7 @@ func showsUpRemindConfirm(ctx context.Context, b *gotgbot.Bot, chatID, userID, m
 	if markup := showsUpRemindKeyboard(chatID, msgID); markup != nil {
 		opts.ReplyMarkup = *markup
 	}
-	err, issued := showsUpPaced(ctx, func(callCtx context.Context) error {
+	err, issued := showsUpPaced(ctx, userID, func(callCtx context.Context) error {
 		_, sendErr := b.SendMessageWithContext(callCtx, userID, text, opts)
 		return sendErr
 	})

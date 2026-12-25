@@ -5,6 +5,7 @@ package modules
 import (
 	"context"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -192,7 +193,7 @@ func TestSelfDestructBusyGroup(t *testing.T) {
 				t.Fatalf("row %+v after the 429, want pending with no attempt counted", row)
 			}
 		}
-		if !env.redis.Exists(deletionPaceKeys[1]) {
+		if !env.redis.Exists(deletionPaceKeys[1] + ":" + strconv.FormatInt(env.chat.Id, 10)) {
 			t.Fatal("the 429 recorded no block")
 		}
 

@@ -54,7 +54,7 @@ type staffOwnerPass struct {
 	// call, when set, runs each live CheckOwner through the caller's rate-limit
 	// pacing. Only the staff fan-out sets it; the panel, the sweeper and the
 	// watchers leave it nil and call CheckOwner directly.
-	call func(run func() error) error
+	call func(chatID int64, run func() error) error
 	// notices, when set, collects the owner-change notices of the links recheckLink
 	// removes in this pass instead of posting each at once; the caller flushes it.
 	// Only the staff fan-out sets it.
@@ -70,7 +70,7 @@ func newStaffOwnerPass() *staffOwnerPass {
 // call. call must invoke run, possibly more than once, and return its final
 // error; an error call returns that run did not produce (a rate limit it gave up
 // on, a cancelled context) is recorded as an unknown owner, never a mismatch.
-func newPacedStaffOwnerPass(call func(run func() error) error) *staffOwnerPass {
+func newPacedStaffOwnerPass(call func(chatID int64, run func() error) error) *staffOwnerPass {
 	pass := newStaffOwnerPass()
 	pass.call = call
 	return pass
@@ -105,7 +105,7 @@ func (p *staffOwnerPass) check(b *gotgbot.Bot, chatID, want int64) (chat_status.
 		// Until run finishes the answer is unknown, so a panic inside it cannot
 		// leave the zero value (OwnerMatch) behind for the other callers.
 		e.result, e.err = chat_status.OwnerUnknown, errors.New("owner check did not finish")
-		if err := p.call(run); err != nil {
+		if err := p.call(chatID, run); err != nil {
 			e.result, e.live, e.err = chat_status.OwnerUnknown, 0, err
 		}
 	})
@@ -185,7 +185,7 @@ func (n *staffNoticeBatch) add(link models.StaffGroupLink, groupSide bool) {
 // notice per group whose own owner changed, and one combined notice per Staff Group
 // whose owner changed, naming its removed groups in link-id order. It posts at most
 // once.
-func (n *staffNoticeBatch) flush(b *gotgbot.Bot, send func(run func() error) error) {
+func (n *staffNoticeBatch) flush(b *gotgbot.Bot, send func(chatID int64, run func() error) error) {
 	n.mu.Lock()
 	if n.flushedOut {
 		n.mu.Unlock()
@@ -197,7 +197,7 @@ func (n *staffNoticeBatch) flush(b *gotgbot.Bot, send func(run func() error) err
 	n.mu.Unlock()
 
 	post := func(chatID int64, text string) {
-		if err := send(func() error { return sendStaffNotice(b, chatID, text) }); err != nil {
+		if err := send(chatID, func() error { return sendStaffNotice(b, chatID, text) }); err != nil {
 			log.Warnf("[Staff] owner-change notice to Staff Group %d not sent: %v", chatID, err)
 		}
 	}

@@ -75,7 +75,7 @@ func pmCopyPostLog(ctx context.Context, o eventPMOffer, outcome pmCopyOutcome) {
 		return
 	}
 	text := pmCopyLogText(logView{Tr: o.Tr, Loc: chatClockOf(chat.Id)}, o, outcome)
-	err := pmCopyPaced(ctx, func(callCtx context.Context) error {
+	err := pmCopyPaced(ctx, channelID, func(callCtx context.Context) error {
 		_, err := o.Bot.SendMessageWithContext(callCtx, channelID, text, &gotgbot.SendMessageOpts{
 			ParseMode:          formatting.HTML,
 			LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},

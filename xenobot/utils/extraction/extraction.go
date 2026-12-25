@@ -287,6 +287,43 @@ func GetUserId(b *gotgbot.Bot, username string) int64 {
 	return userId
 }
 
+// ConfirmUsername asks Telegram whether userID, resolved from the @username of the command, still has
+// that name, and tells the sender when it does not or when Telegram does not answer. A command that
+// grants a role calls it, because the stored name can be a previous holder's. A target given by
+// reply, mention or ID needs no proof.
+func ConfirmUsername(b *gotgbot.Bot, ctx *ext.Context, userID int64) bool {
+	msg := ctx.EffectiveMessage
+	args := ctx.Args()
+	if msg == nil || len(args) < 2 || !strings.HasPrefix(args[1], "@") {
+		return true
+	}
+	for _, ent := range append(append([]gotgbot.MessageEntity(nil), msg.Entities...), msg.CaptionEntities...) {
+		if ent.Type == "text_mention" && ent.User != nil && ent.User.Id == userID {
+			return true
+		}
+	}
+	name := strings.TrimPrefix(args[1], "@")
+	chat, err := b.GetChat(userID, nil)
+	if err == nil && chat != nil {
+		if strings.EqualFold(chat.Username, name) {
+			return true
+		}
+		for _, active := range chat.ActiveUsernames {
+			if strings.EqualFold(active, name) {
+				return true
+			}
+		}
+	} else {
+		log.Debugf("[Extraction] ConfirmUsername: getChat of %d failed: %v", userID, err)
+	}
+	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
+	text, _ := tr.GetString("extraction_username_unconfirmed")
+	if _, err := msg.Reply(b, text, nil); err != nil {
+		log.Errorf("[Extraction] Failed to reply with username not confirmed: %v", err)
+	}
+	return false
+}
+
 func GetUserInfo(userId int64) (username, name string, found bool) {
 	username, name, found = user.GetUserInfoById(userId)
 	if found {

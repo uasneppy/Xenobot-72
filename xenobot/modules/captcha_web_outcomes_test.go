@@ -134,6 +134,26 @@ func (r *outcomeReplica) verify(user gotgbot.User, token string) (int, captchawe
 	return rec.Code, answer, nil
 }
 
+// racerClient answers getChatMember with left for a member any client sharing kicked has kicked.
+type racerClient struct {
+	*moduleBotClient
+	kicked *sync.Map
+}
+
+func (r *racerClient) RequestWithContext(ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts) (json.RawMessage, error) {
+	res, err := r.moduleBotClient.RequestWithContext(ctx, token, method, params, opts)
+	id := fmt.Sprint(params["user_id"])
+	switch method {
+	case "unbanChatMember":
+		r.kicked.Store(id, true)
+	case "getChatMember":
+		if _, gone := r.kicked.Load(id); gone {
+			return json.RawMessage(`{"status":"left","user":{"id":6000,"is_bot":false,"first_name":"Racer"}}`), err
+		}
+	}
+	return res, err
+}
+
 // outcomeRace joins iterations fresh members and, for each, starts the timeout of the
 // attempt on timer and the member's verify on checker at the same moment. Whatever the
 // interleaving, exactly one of two things must have happened to each member: they passed and
@@ -152,13 +172,13 @@ func outcomeRace(t *testing.T, env *captchaWebEnv, timer, checker *outcomeReplic
 		}
 	}
 
-	// The fake does not track a member's status. A member the timeout decided was kicked, and a
-	// check that finds the attempt decided reads the live record (C5), so every client answers
-	// the racer as left; the passed branch never reads it.
-	for _, c := range clients {
-		c.mu.Lock()
-		c.responses["getChatMember"] = json.RawMessage(`{"status":"left","user":{"id":6000,"is_bot":false,"first_name":"Racer"}}`)
-		c.mu.Unlock()
+	// The fake does not track a member's status, and both the pass and a check that finds the attempt
+	// decided (C5) read it, so a racer reads as left on every replica once one has kicked them.
+	kicked := &sync.Map{}
+	for _, b := range []*gotgbot.Bot{env.bot, timer.bot, checker.bot} {
+		if inner, ok := b.BotClient.(*moduleBotClient); ok {
+			b.BotClient = &racerClient{moduleBotClient: inner, kicked: kicked}
+		}
 	}
 
 	var passed, expired int

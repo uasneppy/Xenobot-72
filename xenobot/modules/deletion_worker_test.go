@@ -273,7 +273,7 @@ func TestDeletionWorkerClassifiesErrors(t *testing.T) {
 }
 
 func TestDeletionWorkerRateLimitedFree(t *testing.T) {
-	assertFree := func(t *testing.T, env *deletionEnv, chats ...int64) {
+	assertFree := func(t *testing.T, env *deletionEnv, want int, chats ...int64) {
 		t.Helper()
 		total := 0
 		for _, chatID := range chats {
@@ -287,8 +287,8 @@ func TestDeletionWorkerRateLimitedFree(t *testing.T) {
 				}
 			}
 		}
-		if total != 8 {
-			t.Fatalf("rows left = %d, want all 8 released", total)
+		if total != want {
+			t.Fatalf("rows left = %d, want all %d released", total, want)
 		}
 	}
 
@@ -301,29 +301,35 @@ func TestDeletionWorkerRateLimitedFree(t *testing.T) {
 			seedDeletionRow(t, other, 43500+i, env.now.Add(-time.Minute), env.now.Add(-time.Hour), deletion.KindBotWelcome)
 		}
 		// 20000 units of 5 ms is over the pacer's 60 s cap: the call fails at once as rate limited.
-		env.script.set(func(_ context.Context, method string, _ map[string]any) error {
-			if method == "deleteMessages" || method == "deleteMessage" {
+		// The limit is one chat's own, the lower ID's, so it is asked first.
+		limited, free, left := env.chat.Id, other, 5
+		if other < limited {
+			limited, free, left = other, env.chat.Id, 3
+		}
+		env.script.set(func(_ context.Context, method string, params map[string]any) error {
+			if (method == "deleteMessages" || method == "deleteMessage") && staffParamInt(params, "chat_id") == limited {
 				return staffFake429(20000)
 			}
 			return nil
 		})
 
-		if env.cycle() {
-			t.Fatal("a rate limited cycle reported progress")
-		}
+		env.cycle()
 		calls := len(env.fake.callsFor("deleteMessages")) + len(env.fake.callsFor("deleteMessage"))
-		if calls != 1 {
-			t.Fatalf("Telegram requests = %d, want 1 (the cycle ends at the first rate limit)", calls)
+		if calls != 2 {
+			t.Fatalf("Telegram requests = %d, want 2 (one refused, one for the other chat)", calls)
 		}
-		assertFree(t, env, env.chat.Id, other)
+		if rows := env.queuedNoWait(free); len(rows) != 0 {
+			t.Fatalf("the other chat's rows = %+v, want them deleted while one chat is limited", rows)
+		}
+		assertFree(t, env, left, limited)
 
-		// The shared block stands: the next cycle's first call fails at once with no request.
+		// The chat's block stands: the next cycle's first call fails at once with no request.
 		env.cycle()
 		after := len(env.fake.callsFor("deleteMessages")) + len(env.fake.callsFor("deleteMessage"))
 		if after != calls {
 			t.Fatalf("Telegram requests after the next cycle = %d, want %d (no request under the block)", after, calls)
 		}
-		assertFree(t, env, env.chat.Id, other)
+		assertFree(t, env, left, limited)
 	})
 
 	t.Run("a cancelled context", func(t *testing.T) {
@@ -360,7 +366,7 @@ func TestDeletionWorkerRateLimitedFree(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatal("the cycle did not end after the cancel")
 		}
-		assertFree(t, env, env.chat.Id, other)
+		assertFree(t, env, 8, env.chat.Id, other)
 	})
 }
 

@@ -337,9 +337,9 @@ func (e *staffActionEnv) removeLink(group int64) {
 }
 
 // targetLockHolder reads the value of the target lock, "" when there is none.
-func targetLockHolder(t *testing.T, target int64) string {
+func targetLockHolder(t *testing.T, staffChat, target int64) string {
 	t.Helper()
-	value, err := cache.GetRedisClient().Get(cache.Context, fmt.Sprintf("%s%d", staffTargetLockPrefix, target)).Result()
+	value, err := cache.GetRedisClient().Get(cache.Context, staffTargetLockKey(staffChat, target)).Result()
 	if err != nil {
 		return ""
 	}
@@ -431,7 +431,7 @@ func TestStaffActionTargetLock(t *testing.T) {
 	token, msgID := env.card()
 
 	// Another card's run holds the target.
-	taken, err := acquireStaffTargetLock(staffTestTarget, "othertoken")
+	taken, err := acquireStaffTargetLock(env.staffChat, staffTestTarget, "othertoken")
 	if err != nil || !taken {
 		t.Fatalf("acquireStaffTargetLock = %v, %v, want it taken", taken, err)
 	}
@@ -451,17 +451,75 @@ func TestStaffActionTargetLock(t *testing.T) {
 	if edits := env.edits(env.staffChat, msgID); len(edits) != 0 {
 		t.Fatalf("the busy answer edited the card %d times, want none", len(edits))
 	}
-	if holder := targetLockHolder(t, staffTestTarget); holder != "othertoken" {
+	if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != "othertoken" {
 		t.Fatalf("target lock holder = %q, want the other card to keep it", holder)
 	}
 
 	// The other run ends; the same card can be confirmed now.
-	releaseStaffTargetLock(staffTestTarget, "othertoken")
+	releaseStaffTargetLock(env.staffChat, staffTestTarget, "othertoken")
 	env.tap(env.issuer, staffActRunConfirm, token, msgID)
 	env.waitRuns()
 	wantBanned(t, env.fake, group, staffTestTarget)
 	if state := cardState(t, token); state != staffCardDone {
 		t.Fatalf("card state = %q, want %q", state, staffCardDone)
+	}
+}
+
+// Another Staff Group's run on the same person never holds up this one's.
+func TestStaffActionTargetLockPerStaffGroup(t *testing.T) {
+	env := newStaffActionEnv(t, 1)
+	env.fake.setMember(env.groups[0], staffTestTarget, staffFakeMember{Status: gotgbot.ChatMemberStatusMember})
+	if taken, err := acquireStaffTargetLock(env.staffChat-1, staffTestTarget, "foreigntoken"); err != nil || !taken {
+		t.Fatalf("acquireStaffTargetLock = %v, %v, want it taken", taken, err)
+	}
+	env.send(env.issuer, "/ban 4242")
+	token, msgID := env.card()
+	env.tap(env.issuer, staffActRunConfirm, token, msgID)
+	env.waitRuns()
+	wantBanned(t, env.fake, env.groups[0], staffTestTarget)
+}
+
+// One person, and one Staff Group, has a few runs at once; the next Confirm waits with its
+// card still usable, and a finished run gives its place back.
+func TestStaffActionRunsCapped(t *testing.T) {
+	env := newStaffActionEnv(t, 1)
+	env.fake.setMember(env.groups[0], staffTestTarget, staffFakeMember{Status: gotgbot.ChatMemberStatusMember})
+	running := func(token string, issuer int64) *staffActionCard {
+		card := &staffActionCard{Token: token, Issuer: issuer, StaffChat: env.staffChat, Target: 1}
+		if ok, err := takeStaffRunSlot(card, staffRunsPerGroup, staffRunsPerIssuer); err != nil || !ok {
+			t.Fatalf("takeStaffRunSlot(%s) = %v, %v", token, ok, err)
+		}
+		return card
+	}
+	one, two := running("one", env.issuer.Id), running("two", env.issuer.Id)
+	env.send(env.issuer, "/ban 4242")
+	token, msgID := env.card()
+	refused := func(why string) {
+		t.Helper()
+		env.tap(env.issuer, staffActRunConfirm, token, msgID)
+		env.waitRuns()
+		if text, alert := env.lastAnswer(); !strings.Contains(text, staffMarker("staff_act_too_many_runs")) || !alert {
+			t.Fatalf("%s: answer = %q (alert %v), want the too-many alert", why, text, alert)
+		}
+		if state := cardState(t, token); state != staffCardPending || len(env.writes(env.groups[0])) != 0 {
+			t.Fatalf("%s: card state %q, writes %v, want a pending card and no write", why, state, env.writes(env.groups[0]))
+		}
+		if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != "" {
+			t.Fatalf("%s: the refused card kept the target lock", why)
+		}
+	}
+	refused("the issuer has two runs")
+	releaseStaffRun(one)
+	three, four := running("three", env.issuer.Id+1), running("four", env.issuer.Id+2)
+	refused("the Staff Group has three runs")
+	releaseStaffRun(two)
+	releaseStaffRun(three)
+	releaseStaffRun(four)
+	env.tap(env.issuer, staffActRunConfirm, token, msgID)
+	env.waitRuns()
+	wantBanned(t, env.fake, env.groups[0], staffTestTarget)
+	if n, err := cache.GetRedisClient().ZCard(cache.Context, staffRunKeys(two)[0]).Result(); err != nil || n != 0 {
+		t.Fatalf("runs left counted = %d, %v, want 0", n, err)
 	}
 }
 
@@ -476,7 +534,7 @@ func TestStaffActionTargetLockReleased(t *testing.T) {
 		env.waitRuns()
 
 		wantBanned(t, env.fake, env.groups[0], staffTestTarget)
-		if holder := targetLockHolder(t, staffTestTarget); holder != "" {
+		if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != "" {
 			t.Fatalf("target lock holder after the run = %q, want the key gone", holder)
 		}
 	})
@@ -493,7 +551,7 @@ func TestStaffActionTargetLockReleased(t *testing.T) {
 		if state := cardState(t, token); state != staffCardAborted {
 			t.Fatalf("card state = %q, want %q", state, staffCardAborted)
 		}
-		if holder := targetLockHolder(t, staffTestTarget); holder != "" {
+		if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != "" {
 			t.Fatalf("target lock holder after the abort = %q, want the key gone", holder)
 		}
 	})
@@ -508,7 +566,7 @@ func TestStaffActionTargetLockReleased(t *testing.T) {
 
 		env.tap(env.issuer, staffActRunConfirm, token, msgID)
 
-		if holder := targetLockHolder(t, staffTestTarget); holder != "" {
+		if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != "" {
 			t.Fatalf("target lock holder after an expired tap = %q, want the key gone", holder)
 		}
 	})
@@ -517,24 +575,24 @@ func TestStaffActionTargetLockReleased(t *testing.T) {
 func TestStaffActionTargetLockForeignRelease(t *testing.T) {
 	withMiniredis(t)
 
-	taken, err := acquireStaffTargetLock(staffTestTarget, "holder")
+	taken, err := acquireStaffTargetLock(int64(-1001), staffTestTarget, "holder")
 	if err != nil || !taken {
 		t.Fatalf("acquireStaffTargetLock = %v, %v, want it taken", taken, err)
 	}
-	if holder := targetLockHolder(t, staffTestTarget); holder != "holder" {
+	if holder := targetLockHolder(t, int64(-1001), staffTestTarget); holder != "holder" {
 		t.Fatalf("target lock holder = %q, want %q", holder, "holder")
 	}
-	if again, err := acquireStaffTargetLock(staffTestTarget, "second"); err != nil || again {
+	if again, err := acquireStaffTargetLock(int64(-1001), staffTestTarget, "second"); err != nil || again {
 		t.Fatalf("second acquire = %v, %v, want it refused", again, err)
 	}
 
-	releaseStaffTargetLock(staffTestTarget, "wrong")
-	if holder := targetLockHolder(t, staffTestTarget); holder != "holder" {
+	releaseStaffTargetLock(int64(-1001), staffTestTarget, "wrong")
+	if holder := targetLockHolder(t, int64(-1001), staffTestTarget); holder != "holder" {
 		t.Fatalf("target lock holder after a foreign release = %q, want it kept by %q", holder, "holder")
 	}
 
-	releaseStaffTargetLock(staffTestTarget, "holder")
-	if holder := targetLockHolder(t, staffTestTarget); holder != "" {
+	releaseStaffTargetLock(int64(-1001), staffTestTarget, "holder")
+	if holder := targetLockHolder(t, int64(-1001), staffTestTarget); holder != "" {
 		t.Fatalf("target lock holder after its own release = %q, want the key gone", holder)
 	}
 }
@@ -603,9 +661,9 @@ func TestStaffActionOwnCardDoubleTap(t *testing.T) {
 }
 
 // targetLockPTTL is the remaining life of the target lock, 0 when there is none.
-func targetLockPTTL(t *testing.T, target int64) time.Duration {
+func targetLockPTTL(t *testing.T, staffChat, target int64) time.Duration {
 	t.Helper()
-	ttl, err := cache.GetRedisClient().PTTL(cache.Context, staffTargetLockKey(target)).Result()
+	ttl, err := cache.GetRedisClient().PTTL(cache.Context, staffTargetLockKey(staffChat, target)).Result()
 	if err != nil || ttl < 0 {
 		return 0
 	}
@@ -647,75 +705,75 @@ func heldStaffRun(t *testing.T) (env *staffActionEnv, token string, finish func(
 
 func TestStaffActionTargetLockRenewedDuringRun(t *testing.T) {
 	t.Run("renews its own lock", func(t *testing.T) {
-		_, token, finish := heldStaffRun(t)
+		env, token, finish := heldStaffRun(t)
 
 		// The run's lock is about to expire; a live run must push it back out.
-		if err := cache.GetRedisClient().PExpire(cache.Context, staffTargetLockKey(staffTestTarget), 2*time.Second).Err(); err != nil {
+		if err := cache.GetRedisClient().PExpire(cache.Context, staffTargetLockKey(env.staffChat, staffTestTarget), 2*time.Second).Err(); err != nil {
 			t.Fatalf("shorten the lock: %v", err)
 		}
 		deadline := time.Now().Add(time.Second)
-		for targetLockPTTL(t, staffTestTarget) <= 2*time.Second && time.Now().Before(deadline) {
+		for targetLockPTTL(t, env.staffChat, staffTestTarget) <= 2*time.Second && time.Now().Before(deadline) {
 			time.Sleep(10 * time.Millisecond)
 		}
 
-		if holder := targetLockHolder(t, staffTestTarget); holder != token {
+		if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != token {
 			t.Fatalf("target lock holder = %q, want the running card %q", holder, token)
 		}
-		if ttl := targetLockPTTL(t, staffTestTarget); ttl <= staffTargetLockTTL-time.Minute {
+		if ttl := targetLockPTTL(t, env.staffChat, staffTestTarget); ttl <= staffTargetLockTTL-time.Minute {
 			t.Fatalf("target lock TTL = %s, want it renewed above %s", ttl, staffTargetLockTTL-time.Minute)
 		}
 
 		finish()
-		if holder := targetLockHolder(t, staffTestTarget); holder != "" {
+		if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != "" {
 			t.Fatalf("target lock holder after the run = %q, want the key gone", holder)
 		}
 	})
 
 	t.Run("re-takes a lock that vanished", func(t *testing.T) {
-		_, token, finish := heldStaffRun(t)
+		env, token, finish := heldStaffRun(t)
 
 		// Redis lost the key mid-run; nobody else holds the target.
-		if err := cache.GetRedisClient().Del(cache.Context, staffTargetLockKey(staffTestTarget)).Err(); err != nil {
+		if err := cache.GetRedisClient().Del(cache.Context, staffTargetLockKey(env.staffChat, staffTestTarget)).Err(); err != nil {
 			t.Fatalf("delete the lock: %v", err)
 		}
 		deadline := time.Now().Add(time.Second)
-		for targetLockHolder(t, staffTestTarget) != token && time.Now().Before(deadline) {
+		for targetLockHolder(t, env.staffChat, staffTestTarget) != token && time.Now().Before(deadline) {
 			time.Sleep(10 * time.Millisecond)
 		}
 
-		if holder := targetLockHolder(t, staffTestTarget); holder != token {
+		if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != token {
 			t.Fatalf("target lock holder = %q, want the running card %q to take it back", holder, token)
 		}
-		if ttl := targetLockPTTL(t, staffTestTarget); ttl <= staffTargetLockTTL-time.Minute {
+		if ttl := targetLockPTTL(t, env.staffChat, staffTestTarget); ttl <= staffTargetLockTTL-time.Minute {
 			t.Fatalf("target lock TTL = %s, want it above %s", ttl, staffTargetLockTTL-time.Minute)
 		}
 
 		finish()
-		if holder := targetLockHolder(t, staffTestTarget); holder != "" {
+		if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != "" {
 			t.Fatalf("target lock holder after the run = %q, want the key gone", holder)
 		}
 	})
 
 	t.Run("leaves a foreign lock alone", func(t *testing.T) {
 		const foreign = "ffffffffffffffff"
-		_, _, finish := heldStaffRun(t)
+		env, _, finish := heldStaffRun(t)
 
 		// Another card's token replaces the lock; the run must not extend or take it.
-		if err := cache.GetRedisClient().Set(cache.Context, staffTargetLockKey(staffTestTarget), foreign, 2*time.Second).Err(); err != nil {
+		if err := cache.GetRedisClient().Set(cache.Context, staffTargetLockKey(env.staffChat, staffTestTarget), foreign, 2*time.Second).Err(); err != nil {
 			t.Fatalf("overwrite the lock: %v", err)
 		}
-		t.Cleanup(func() { cache.GetRedisClient().Del(cache.Context, staffTargetLockKey(staffTestTarget)) })
+		t.Cleanup(func() { cache.GetRedisClient().Del(cache.Context, staffTargetLockKey(env.staffChat, staffTestTarget)) })
 		time.Sleep(100 * time.Millisecond)
 
-		if holder := targetLockHolder(t, staffTestTarget); holder != foreign {
+		if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != foreign {
 			t.Fatalf("target lock holder = %q, want the foreign card to keep %q", holder, foreign)
 		}
-		if ttl := targetLockPTTL(t, staffTestTarget); ttl > 2*time.Second {
+		if ttl := targetLockPTTL(t, env.staffChat, staffTestTarget); ttl > 2*time.Second {
 			t.Fatalf("target lock TTL = %s, want the foreign lock left at 2s or less", ttl)
 		}
 
 		finish()
-		if holder := targetLockHolder(t, staffTestTarget); holder != foreign {
+		if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != foreign {
 			t.Fatalf("target lock holder after the run = %q, want the foreign lock untouched", holder)
 		}
 	})

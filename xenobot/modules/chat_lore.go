@@ -20,6 +20,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatreply"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
 )
@@ -201,7 +202,7 @@ var (
 	// chatLoreConvFresh and chatLorePresenceFresh read the group's switches from the database right before
 	// a write, so a switch turned off a moment ago is honoured on every replica. Variables only so a test can
 	// swap them.
-	chatLoreConvFresh     = chatconv.GetFresh
+	chatLoreConvFresh     = chatConvGetFresh
 	chatLorePresenceFresh = presence.GetFresh
 
 	chatLoreWrittenCount   atomic.Int64
@@ -311,7 +312,7 @@ func chatLoreAcceptItems(items, names []string) []string {
 // chatLoreAcceptable reports whether one text the writer returned may be kept (see chatLoreAcceptItems).
 func chatLoreAcceptable(item string, names []string) bool {
 	cleaned := membermem.Clean(item)
-	if cleaned == "" || cleaned != item || chatSanitizeText(cleaned) != cleaned || strings.ContainsAny(cleaned, "@<>") {
+	if cleaned == "" || cleaned != item || chatreply.HasLink(cleaned) || strings.ContainsAny(cleaned, "@<>") {
 		return false
 	}
 	if len(chatMemoryDigits.FindAllString(cleaned, -1)) >= 7 {

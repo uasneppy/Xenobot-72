@@ -43,6 +43,27 @@ func (t typeConvertor) Int64() int64 {
 	return val
 }
 
+// Int64List reads comma-separated numbers. Unset is nil; an entry that is no number is left out with a
+// warning, so a list of nothing but mistakes is empty and not nil.
+func (t typeConvertor) Int64List() []int64 {
+	if strings.TrimSpace(t.str) == "" {
+		return nil
+	}
+	list := []int64{}
+	for _, part := range t.StringArray() {
+		if part == "" {
+			continue
+		}
+		val, err := strconv.ParseInt(part, 10, 64)
+		if err != nil {
+			log.WithError(err).WithField("value", part).Warn("Failed to convert config value to int64")
+			continue
+		}
+		list = append(list, val)
+	}
+	return list
+}
+
 func (t typeConvertor) Bool() bool {
 	lower := strings.ToLower(strings.TrimSpace(t.str))
 	return lower == "yes" || lower == "true" || lower == "1"

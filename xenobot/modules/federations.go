@@ -8,6 +8,7 @@ import (
 	"html"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -516,6 +517,9 @@ func (moduleStruct) changeFedAdmin(b *gotgbot.Bot, ctx *ext.Context, promote boo
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
+	if promote && !extraction.ConfirmUsername(b, ctx, targetID) {
+		return ext.EndGroups
+	}
 	if targetID == from.Id {
 		text, _ := tr.GetString("feds_cannot_promote_self")
 		replyHTML(b, msg, text)
@@ -744,7 +748,9 @@ func (moduleStruct) applyFban(b *gotgbot.Bot, ctx *ext.Context, ban bool) error 
 				formatting.MentionHtml(from.Id, from.FirstName),
 				html.EscapeString(reason),
 			))
-			go runFedFanout(b, fed, *from, "FBAN", targetID, applyActiveFban, logFedFanout(b, fed, targetID, reason, true))
+			queueFedFanout(fed.FedID, targetID, func() {
+				runFedFanout(b, fed, *from, "FBAN", targetID, applyActiveFban, logFedFanout(b, fed, targetID, reason, true))
+			})
 		}
 		return ext.EndGroups
 	}
@@ -767,8 +773,68 @@ func (moduleStruct) applyFban(b *gotgbot.Bot, ctx *ext.Context, ban bool) error 
 		targetID,
 		formatting.MentionHtml(from.Id, from.FirstName),
 	))
-	go runFedFanout(b, fed, *from, "UNFBAN", targetID, applyActiveUnfban, logFedFanout(b, fed, targetID, "", false))
+	queueFedFanout(fed.FedID, targetID, func() {
+		runFedFanout(b, fed, *from, "UNFBAN", targetID, applyActiveUnfban, logFedFanout(b, fed, targetID, "", false))
+	})
 	return ext.EndGroups
+}
+
+// fedFanoutJob is one waiting fan-out of a federation.
+type fedFanoutJob struct {
+	userID int64
+	run    func()
+}
+
+// fedFanoutMax is how many fan-outs one federation may have waiting. Past it a ban is only
+// stored, and the check at the user's next message or join carries it out.
+const fedFanoutMax = 500
+
+// fedFanouts holds the waiting fan-outs of every federation that has one running.
+var fedFanouts = struct {
+	sync.Mutex
+	waiting map[string][]fedFanoutJob
+}{waiting: make(map[string][]fedFanoutJob)}
+
+// queueFedFanout runs a fan-out in the background, one at a time for each federation and in
+// order, so one federation never takes more than one place in the shared pacer. A newer fan-out
+// about a user takes the place of one that still waits.
+func queueFedFanout(fedID string, userID int64, run func()) {
+	fedFanouts.Lock()
+	defer fedFanouts.Unlock()
+	jobs, running := fedFanouts.waiting[fedID]
+	for i := range jobs {
+		if jobs[i].userID == userID {
+			jobs[i].run = run
+			return
+		}
+	}
+	if len(jobs) >= fedFanoutMax {
+		log.Warnf("[Federations] %d fan-outs of one federation are waiting; the one for user %d is left to the passive check", len(jobs), userID)
+		return
+	}
+	fedFanouts.waiting[fedID] = append(jobs, fedFanoutJob{userID: userID, run: run})
+	if !running {
+		go drainFedFanouts(fedID)
+	}
+}
+
+// drainFedFanouts runs the waiting fan-outs of one federation until none is left.
+func drainFedFanouts(fedID string) {
+	for {
+		fedFanouts.Lock()
+		jobs := fedFanouts.waiting[fedID]
+		if len(jobs) == 0 {
+			delete(fedFanouts.waiting, fedID)
+			fedFanouts.Unlock()
+			return
+		}
+		fedFanouts.waiting[fedID] = jobs[1:]
+		fedFanouts.Unlock()
+		func() {
+			defer error_handling.RecoverFromPanic("drainFedFanouts", "Federations")
+			jobs[0].run()
+		}()
+	}
 }
 
 // runFedFanout runs an fban or unfban across the federation's chats and, when some
@@ -787,7 +853,7 @@ func runFedFanout(b *gotgbot.Bot, fed *models.Federation, actor gotgbot.User, la
 
 // fedPacer paces the federation fan-out's Telegram calls fleet-wide, with its own
 // keys so an /fban across many groups never spends the staff, lockdown, member
-// requirements or deletion budgets, and a 429 in one group slows the rest.
+// requirements or deletion budgets.
 var fedPacer = ratelimit.NewTelegramPacer(ratelimit.TelegramPacerOptions{
 	NextKey:    "xenobot:fed:pace:next",
 	BlockKey:   "xenobot:fed:pace:block",
@@ -799,9 +865,12 @@ var fedPacer = ratelimit.NewTelegramPacer(ratelimit.TelegramPacerOptions{
 // fedCallTimeout bounds one Telegram request of the federation fan-out.
 const fedCallTimeout = 10 * time.Second
 
+// fedHeldBudget is how long a fan-out waits for its groups that are under a limit of their own.
+const fedHeldBudget = time.Minute
+
 // fedPaced runs one fan-out call through fedPacer, bounded by fedCallTimeout.
-func fedPaced(call func(context.Context) error) error {
-	return fedPacer.Do(context.Background(), func(callCtx context.Context) error {
+func fedPaced(ctx context.Context, chatID int64, call func(context.Context) error) error {
+	return fedPacer.DoChat(ctx, chatID, func(callCtx context.Context) error {
 		bounded, cancel := context.WithTimeout(callCtx, fedCallTimeout)
 		defer cancel()
 		return call(bounded)
@@ -817,6 +886,34 @@ func fbanChanged(created bool, previous *models.FederationBan, reason string) bo
 	return strings.TrimSpace(previous.Reason) != strings.TrimSpace(reason)
 }
 
+// fedEachChat makes one paced call per chat and returns how many failed and how many there
+// were. A chat under a Telegram limit of its own is left for the end, so it does not hold up
+// the others, and all of those together get fedHeldBudget. A failure is logged at Warn by IDs.
+func fedEachChat(label string, userID int64, chatIDs []int64, call func(context.Context, int64) error, took func(int64)) (failed, total int) {
+	var held []int64
+	run := func(ctx context.Context, chatIDs []int64) {
+		for _, chatID := range chatIDs {
+			err := fedPaced(ctx, chatID, func(ctx context.Context) error { return call(ctx, chatID) })
+			switch {
+			case errors.Is(err, ratelimit.ErrChatRateLimited) && ratelimit.HasShortChatWait(ctx):
+				held = append(held, chatID)
+			case err != nil:
+				failed++
+				log.Warnf("[Federations] active %s chat %d user %d: %v", label, chatID, userID, err)
+			case took != nil:
+				took(chatID)
+			}
+		}
+	}
+	run(ratelimit.ShortChatWait(context.Background()), chatIDs)
+	if len(held) > 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), fedHeldBudget)
+		defer cancel()
+		run(ctx, held)
+	}
+	return failed, len(chatIDs)
+}
+
 // applyActiveFban bans the user in every chat of the federation the bot has seen
 // them in, each call through fedPacer, and returns how many of those chats failed
 // and how many there were. A failure is logged at Warn by IDs.
@@ -827,20 +924,10 @@ func applyActiveFban(b *gotgbot.Bot, fedID string, userID int64, took func(int64
 		log.Warnf("[Federations] active fban: listing the chats of a federation failed for user %d: %v", userID, err)
 		return 0, 0
 	}
-	for _, chatID := range federations.ChatsContainingUser(userID, chatIDs) {
-		total++
-		err := fedPaced(func(ctx context.Context) error {
-			_, err := b.BanChatMemberWithContext(ctx, chatID, userID, nil)
-			return err
-		})
-		if err != nil {
-			failed++
-			log.Warnf("[Federations] active fban chat %d user %d: %v", chatID, userID, err)
-		} else if took != nil {
-			took(chatID)
-		}
-	}
-	return failed, total
+	return fedEachChat("fban", userID, federations.ChatsContainingUser(userID, chatIDs), func(ctx context.Context, chatID int64) error {
+		_, err := b.BanChatMemberWithContext(ctx, chatID, userID, nil)
+		return err
+	}, took)
 }
 
 // applyActiveUnfban mirrors applyActiveFban after an /unfban: it unbans the user, with
@@ -859,20 +946,42 @@ func applyActiveUnfban(b *gotgbot.Bot, fedID string, userID int64, took func(int
 		log.Warnf("[Federations] active unfban: listing the chats of a federation failed for user %d: %v", userID, err)
 		return 0, 0
 	}
-	for _, chatID := range federations.ChatsContainingUser(userID, chatIDs) {
-		total++
-		err := fedPaced(func(ctx context.Context) error {
-			_, err := b.UnbanChatMemberWithContext(ctx, chatID, userID, &gotgbot.UnbanChatMemberOpts{OnlyIfBanned: true})
-			return err
-		})
-		if err != nil {
-			failed++
-			log.Warnf("[Federations] active unfban chat %d user %d: %v", chatID, userID, err)
-		} else if took != nil {
-			took(chatID)
+	return fedEachChat("unfban", userID, federations.ChatsContainingUser(userID, chatIDs), func(ctx context.Context, chatID int64) error {
+		_, err := b.UnbanChatMemberWithContext(ctx, chatID, userID, &gotgbot.UnbanChatMemberOpts{OnlyIfBanned: true})
+		return err
+	}, took)
+}
+
+// fedLogAllowed reports whether the federation may still post in its log chat. /setfedlog typed in a
+// group needs the owner to be an administrator there, and that is asked again, live, before every
+// post: an owner who lost it could otherwise go on writing into the group through /fban reasons, and
+// nothing in the group would show why. A definite no clears the link. A failed check posts nothing
+// and keeps the link. A channel was linked by its own administrator's post, which needs nothing of
+// the owner there, so a channel stays linked.
+func fedLogAllowed(b *gotgbot.Bot, fed *models.Federation) bool {
+	member, err := b.GetChatMember(fed.LogChatID, fed.OwnerID, nil)
+	if err == nil && member != nil {
+		switch member.GetStatus() {
+		case gotgbot.ChatMemberStatusCreator, gotgbot.ChatMemberStatusAdministrator:
+			return true
 		}
 	}
-	return failed, total
+	chat, chatErr := b.GetChat(fed.LogChatID, nil)
+	if chatErr != nil || chat == nil {
+		log.Debugf("[Federations] fed log check: %v", chatErr)
+		return false
+	}
+	if chat.Type == gotgbot.ChatTypeChannel {
+		return true
+	}
+	if err != nil || member == nil {
+		log.Warnf("[Federations] fed log check of owner %d in chat %d: %v", fed.OwnerID, fed.LogChatID, err)
+		return false
+	}
+	if err := federations.ClearFedLogChat(fed.FedID, fed.LogChatID); err == nil {
+		log.Infof("[Federations] fed log in chat %d cleared: owner %d is no administrator there", fed.LogChatID, fed.OwnerID)
+	}
+	return false
 }
 
 func notifyFedAction(b *gotgbot.Bot, fed *models.Federation, actor *gotgbot.User, htmlText string) {
@@ -884,7 +993,7 @@ func notifyFedAction(b *gotgbot.Bot, fed *models.Federation, actor *gotgbot.User
 			log.Debugf("[Federations] owner notify: %v", err)
 		}
 	}
-	if fed.LogChatID != 0 {
+	if fed.LogChatID != 0 && fedLogAllowed(b, fed) {
 		if _, err := b.SendMessage(fed.LogChatID, htmlText, &gotgbot.SendMessageOpts{ParseMode: formatting.HTML}); err != nil {
 			log.Debugf("[Federations] fed log: %v", err)
 		}
@@ -1307,6 +1416,13 @@ func (moduleStruct) importFBans(b *gotgbot.Bot, ctx *ext.Context) error {
 			limiter.ReleaseFedImport(fed.FedID)
 		}
 	}()
+	release, fileWait, ok := takeImportFile(from.Id)
+	if !ok {
+		text, _ := tr.GetString("backup_import_rate_limited", i18n.TranslationParams{"time": ratelimit.FormatCooldown(fileWait)})
+		replyHTML(b, msg, text)
+		return ext.EndGroups
+	}
+	defer release()
 	data, failText := downloadFedBanDocument(b, doc, tr)
 	if data == nil {
 		if failText == "" {

@@ -95,3 +95,46 @@ func TestCaptchaUnmuteKeepsLaterRestriction(t *testing.T) {
 		}
 	}
 }
+
+// TestCaptchaSchedulesOfOlderAttempts: the schedule that a released attempt leaves behind still lifts a
+// challenge mute with no end date when the attempt may come from an older build, and only then.
+func TestCaptchaSchedulesOfOlderAttempts(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		created time.Time
+		lifted  bool
+	}{
+		{name: "older attempt", created: captchaProcessStart.Add(-time.Minute), lifted: true},
+		{name: "attempt of this run", created: captchaProcessStart.Add(2 * time.Second)},
+	} {
+		for name, run := range map[string]func(e *captchaReviewTimeoutEnv){
+			"worker":      func(e *captchaReviewTimeoutEnv) { unmuteExpiredCaptchaUsers(e.bot) },
+			"captcha off": func(e *captchaReviewTimeoutEnv) { _ = disableCaptchaForChat(e.bot, e.chatID) },
+		} {
+			t.Run(tc.name+"/"+name, func(t *testing.T) {
+				env := newCaptchaReviewTimeoutEnv(t)
+				attempt, err := captcha.GetCaptchaAttemptIncludingExpired(env.userID, env.chatID)
+				if err != nil || attempt == nil {
+					t.Fatalf("attempt = %+v, %v", attempt, err)
+				}
+				if err := db.DB.Model(attempt).Update("created_at", tc.created).Error; err != nil {
+					t.Fatal(err)
+				}
+				// The process ends between the release and the live read.
+				if claimed, err := captcha.ReleaseCaptchaAttemptAtomic(attempt.ID, env.userID, env.chatID); err != nil || !claimed {
+					t.Fatalf("release = %v, %v", claimed, err)
+				}
+				env.liveRestricted(0)
+
+				run(env)
+
+				if got := unmutesOf(t, env.client, env.userID); (got > 0) != tc.lifted {
+					t.Fatalf("unmutes = %d, want lifted %v", got, tc.lifted)
+				}
+				if row, err := captcha.GetMutedUser(env.userID, env.chatID); err != nil || row != nil {
+					t.Fatalf("muted row = %+v, %v; want it settled and gone", row, err)
+				}
+			})
+		}
+	}
+}

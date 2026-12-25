@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"sync"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/ratelimit"
 )
 
 // The deletion worker carries out the rows of scheduled_deletions (D-06). It runs on every
@@ -244,7 +246,7 @@ func runDeletionCycle(ctx context.Context, b *gotgbot.Bot) bool {
 		log.Debugf("[Deletion] released %d stale claims", released)
 	}
 	token := deletion.NewClaimToken()
-	claimed, err := deletion.ClaimDue(ctx, deletionNow(), deletionBatch, token)
+	claimed, err := deletion.ClaimDue(ctx, deletionNow(), deletionBatch, token, deletionPacer.HeldChats()...)
 	if err != nil {
 		log.Warnf("[Deletion] could not claim due rows: %v", err)
 		return false
@@ -252,7 +254,9 @@ func runDeletionCycle(ctx context.Context, b *gotgbot.Bot) bool {
 	if len(claimed) == 0 {
 		return false
 	}
-	guardCtx, cancel := context.WithTimeout(ctx, deletionCycleGuard)
+	// A chat under a Telegram limit of its own keeps its rows for later and does not hold up
+	// the chats after it.
+	guardCtx, cancel := context.WithTimeout(ratelimit.ShortChatWait(ctx), deletionCycleGuard)
 	defer cancel()
 	c := &deletionCycle{
 		ctx: guardCtx, bot: b, token: token,
@@ -303,7 +307,7 @@ type deletionChatRun struct {
 	// decided is set once the service latch was decided in this cycle: at most one live right
 	// check per chat per cycle.
 	decided bool
-	// stop is set when the chat is gone: nothing more is sent to it this cycle.
+	// stop is set when the chat is gone or under a limit of its own: nothing more is sent to it this cycle.
 	stop                      bool
 	deleted, dropped, putBack int
 }
@@ -442,11 +446,21 @@ func (r *deletionChatRun) chunk(rows []models.ScheduledDeletion) {
 	if len(rows) == 0 {
 		return
 	}
-	err := deletionPaced(r.cycle.ctx, func(callCtx context.Context) error {
+	err := deletionPaced(r.cycle.ctx, r.chatID, func(callCtx context.Context) error {
 		_, callErr := r.cycle.bot.DeleteMessagesWithContext(callCtx, r.chatID, deletionMessageIDs(rows), nil)
 		return callErr
 	})
 	r.settleChunk(rows, err)
+}
+
+// shed ends the work a rate limit stands in the way of: this chat's when the limit is the
+// chat's own, else the cycle's. The rows go back free either way.
+func (r *deletionChatRun) shed(err error) {
+	if errors.Is(err, ratelimit.ErrChatRateLimited) {
+		r.stop = true
+		return
+	}
+	r.cycle.cut = true
 }
 
 // settleChunk acts on the answer of a batch call. A batch that fails for a reason of its own falls
@@ -456,7 +470,7 @@ func (r *deletionChatRun) settleChunk(rows []models.ScheduledDeletion, err error
 	case deletionVerdictDone:
 		r.done(rows...)
 	case deletionVerdictRetryFree:
-		r.cycle.cut = true
+		r.shed(err)
 	case deletionVerdictGone:
 		r.gone()
 	case deletionVerdictRefused, deletionVerdictRetry:
@@ -473,7 +487,7 @@ func (r *deletionChatRun) fallBack(rows []models.ScheduledDeletion) {
 		if r.cycle.settled[row.ID] {
 			continue
 		}
-		err := deletionPaced(r.cycle.ctx, func(callCtx context.Context) error {
+		err := deletionPaced(r.cycle.ctx, r.chatID, func(callCtx context.Context) error {
 			_, callErr := r.cycle.bot.DeleteMessageWithContext(callCtx, r.chatID, row.MessageID, nil)
 			return callErr
 		})
@@ -490,7 +504,7 @@ func (r *deletionChatRun) settleOne(row models.ScheduledDeletion, err error) {
 		r.drop(row)
 		r.maybeLatchService(row)
 	case deletionVerdictRetryFree:
-		r.cycle.cut = true
+		r.shed(err)
 	case deletionVerdictGone:
 		r.gone()
 	case deletionVerdictRetry:

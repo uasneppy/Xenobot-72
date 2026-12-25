@@ -49,7 +49,7 @@ var (
 	chatEmbedOffer   = chatEmbedEnqueue
 	chatEmbedProcess = chatEmbedProcessTask
 
-	chatRecallConvFresh = chatconv.GetFresh
+	chatRecallConvFresh = chatConvGetFresh
 	chatRecallInsert    = recall.Insert
 
 	// The deletion seams (Phase 50): variables only so tests can fail a delete.

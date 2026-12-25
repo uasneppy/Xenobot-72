@@ -558,7 +558,7 @@ func TestTelegramPacerCallerCancelIsNotRedisDown(t *testing.T) {
 
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, ok := pacer.reserve(cancelled); ok {
+	if _, _, ok := pacer.reserve(cancelled, 0, time.Minute); ok {
 		t.Fatalf("reserve() with a cancelled context reported a slot")
 	}
 	if pacer.redisBackedOff() {
@@ -575,5 +575,102 @@ func TestTelegramPacerCallerCancelIsNotRedisDown(t *testing.T) {
 	}
 	if calls.count() != 0 {
 		t.Fatalf("invocations = %d, want 0 behind the shared block", calls.count())
+	}
+}
+
+func TestTelegramPacerChatBlock(t *testing.T) {
+	const busy, other = int64(-1001), int64(-1002)
+	nothing := func(context.Context) error { return nil }
+	for _, down := range []bool{false, true} {
+		t.Run(fmt.Sprintf("redis down %v", down), func(t *testing.T) {
+			mr := newPacerRedis(t)
+			opts := pacerOpts(t)
+			opts.Interval = time.Millisecond
+			if down {
+				mr.Close()
+			}
+			pacer := NewTelegramPacer(opts)
+			replica := pacer
+			if !down {
+				replica = NewTelegramPacer(opts)
+			}
+			err := pacer.DoChat(context.Background(), busy, func(context.Context) error { return tg429(90) })
+			if !errors.Is(err, ErrChatRateLimited) || !errors.Is(err, ErrRateLimited) {
+				t.Fatalf("the limited call = %v, want ErrChatRateLimited", err)
+			}
+			start := time.Now()
+			for _, chat := range []int64{other, 0} {
+				if err := replica.DoChat(context.Background(), chat, nothing); err != nil {
+					t.Errorf("a call for chat %d = %v, want it issued", chat, err)
+				}
+			}
+			if took := time.Since(start); took > time.Second {
+				t.Errorf("the calls for other chats took %s", took)
+			}
+			called := false
+			err = replica.DoChat(context.Background(), busy, func(context.Context) error { called = true; return nil })
+			if !errors.Is(err, ErrChatRateLimited) || called {
+				t.Errorf("the held chat's next call = %v (issued %v), want ErrChatRateLimited and no request", err, called)
+			}
+			if !replica.ChatHeld(busy) || replica.ChatHeld(other) {
+				t.Errorf("ChatHeld = %v, %v, want true, false", replica.ChatHeld(busy), replica.ChatHeld(other))
+			}
+		})
+	}
+}
+
+// A held chat's waiting calls take no slots, and it is served when its block ends.
+func TestTelegramPacerChatWaits(t *testing.T) {
+	newPacerRedis(t)
+	opts := pacerOpts(t)
+	opts.Interval = time.Millisecond
+	opts.RetryAfterUnit = 100 * time.Millisecond
+	pacer := NewTelegramPacer(opts)
+	start, tries := time.Now(), 0
+	done := make(chan error, 1)
+	limited := make(chan struct{})
+	go func() {
+		done <- pacer.DoChat(context.Background(), -1001, func(context.Context) error {
+			if tries++; tries == 1 {
+				defer close(limited)
+				return tg429(4)
+			}
+			return nil
+		})
+	}()
+	<-limited
+	if err := pacer.DoChat(context.Background(), -1002, func(context.Context) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took > 300*time.Millisecond {
+		t.Errorf("another chat waited %s", took)
+	}
+	if err := <-done; err != nil || tries != 2 {
+		t.Fatalf("the limited call = %v after %d tries, want nil after 2", err, tries)
+	}
+	if took := time.Since(start); took < 390*time.Millisecond {
+		t.Errorf("the limited chat was asked again after %s", took)
+	}
+	calls := 0
+	err := pacer.DoChat(ShortChatWait(context.Background()), -1001, func(context.Context) error { calls++; return tg429(20) })
+	if !errors.Is(err, ErrChatRateLimited) || calls != 1 {
+		t.Errorf("under ShortChatWait = %v after %d calls, want ErrChatRateLimited after 1", err, calls)
+	}
+}
+
+// Limits from several chats at once are taken as the bot's own, for a short time only.
+func TestTelegramPacerSeveralChatsBlockAll(t *testing.T) {
+	mr := newPacerRedis(t)
+	opts := pacerOpts(t)
+	opts.Interval = time.Millisecond
+	pacer := NewTelegramPacer(opts)
+	for i := range int64(pacerFleetChats) {
+		if mr.Exists(opts.BlockKey) {
+			t.Fatalf("the shared block is set after %d chats", i)
+		}
+		_ = pacer.DoChat(context.Background(), -1001-i, func(context.Context) error { return tg429(3000) })
+	}
+	if ttl := mr.TTL(opts.BlockKey); ttl <= 0 || ttl > pacerFleetBlockUnits*time.Second {
+		t.Errorf("the shared block lasts %s, want up to %d s", ttl, pacerFleetBlockUnits)
 	}
 }

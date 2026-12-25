@@ -380,7 +380,7 @@ func (m moduleStruct) staffUndoConfirm(
 	}
 	defer func() {
 		if lockHeld && !runStarted {
-			releaseStaffTargetLock(card.Target, card.Token)
+			releaseStaffRun(card)
 		}
 	}()
 
@@ -883,7 +883,7 @@ func executeStaffUndoCall(
 	case staffCallUnban, staffCallUnmute:
 		return executeStaffWrite(ctx, b, groupID, targetID, v.staffVerdict, 0, check)
 	case staffCallRestore:
-		return staffPaced(ctx, func(ctx context.Context) error {
+		return staffPaced(ctx, groupID, func(ctx context.Context) error {
 			// The same guard as a staff ban or mute, inside the paced unit: a recorded end
 			// date that is now under staffUntilMinLead away would become permanent.
 			if staffUntilTooClose(v.Until) {
@@ -909,7 +909,7 @@ func executeStaffUndoCall(
 // variable so tests can make it fail.
 var staffUnmutePermsLookup = func(ctx context.Context, b *gotgbot.Bot, groupID int64) (gotgbot.ChatPermissions, error) {
 	var info *gotgbot.ChatFullInfo
-	err := staffPaced(ctx, func(callCtx context.Context) error {
+	err := staffPaced(ctx, groupID, func(callCtx context.Context) error {
 		var err error
 		info, err = b.GetChatWithContext(callCtx, groupID, nil)
 		return err

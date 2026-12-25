@@ -80,7 +80,7 @@ func deletionReadBotRecord(ctx context.Context, b *gotgbot.Bot, chatID int64, ti
 	readCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var answer gotgbot.ChatMember
-	err := deletionPaced(readCtx, func(callCtx context.Context) error {
+	err := deletionPaced(readCtx, chatID, func(callCtx context.Context) error {
 		var callErr error
 		answer, callErr = b.GetChatMemberWithContext(callCtx, chatID, b.Id, nil)
 		return callErr

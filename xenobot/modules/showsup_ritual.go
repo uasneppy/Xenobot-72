@@ -77,7 +77,7 @@ var (
 	chatRitualGlobalHourlyBudget int64 = 300
 	// showsUpRitualOwner, showsUpRitualSwitch, and showsUpRitualClearThread read/heal settings fresh;
 	// variables so tests can inject errors or observe self-healing.
-	showsUpRitualOwner       = chatconv.GetFresh
+	showsUpRitualOwner       = chatConvGetFresh
 	showsUpRitualSwitch      = presence.GetFresh
 	showsUpRitualClearThread = presence.SetRitualThreadID
 
@@ -921,7 +921,7 @@ func chatRitualSend(ctx, root context.Context, client *redis.Client, task chatRi
 	if task.threadID > 0 {
 		opts.MessageThreadId = task.threadID
 	}
-	err, issued := showsUpPaced(ctx, func(callCtx context.Context) error {
+	err, issued := showsUpPaced(ctx, task.chatID, func(callCtx context.Context) error {
 		var sendErr error
 		sent, sendErr = task.bot.SendMessageWithContext(callCtx, task.chatID, text, opts)
 		return sendErr

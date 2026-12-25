@@ -473,7 +473,7 @@ func TestPhase30EndToEnd(t *testing.T) {
 		t.Fatalf("Part 4 /ban restored PM delta = %d, want 1", len(t2PMSends)-t2PMBefore)
 	}
 	restoredPMText := fmt.Sprint(t2PMSends[len(t2PMSends)-1].Params["text"])
-	wantPM := "CustomPMBan: Facility &lt;Alpha&gt; &amp; Co — restored"
+	wantPM := eventPMFromIn("en", "Facility <Alpha> & Co") + "CustomPMBan: Facility &lt;Alpha&gt; &amp; Co — restored"
 	if restoredPMText != wantPM {
 		t.Errorf("Part 4 /ban restored PM text = %q, want %q", restoredPMText, wantPM)
 	}
@@ -515,6 +515,7 @@ func TestPhase30EndToEnd(t *testing.T) {
 	})
 	env.fake.responses["getFile"] = json.RawMessage(`{"file_id":"e2e-old-doc","file_path":"backups/e2e_old.json"}`)
 
+	env.redis.Del(importAttemptKeyOf(owner.Id))
 	pressOwner("a", settingsActBackupImport)
 	sentBefore = len(env.fake.sentTo(owner.Id))
 	sendPrivateMessage(env, owner, gotgbot.Message{

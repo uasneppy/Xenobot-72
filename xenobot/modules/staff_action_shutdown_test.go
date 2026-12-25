@@ -50,7 +50,7 @@ func TestStaffActionConfirmAfterStop(t *testing.T) {
 			t.Errorf("group %d: write calls %+v after the shutdown, want none", group, writes)
 		}
 	}
-	if holder := targetLockHolder(t, staffTestTarget); holder != "" {
+	if holder := targetLockHolder(t, env.staffChat, staffTestTarget); holder != "" {
 		t.Errorf("target lock holder after the refused Confirm = %q, want the key gone", holder)
 	}
 }

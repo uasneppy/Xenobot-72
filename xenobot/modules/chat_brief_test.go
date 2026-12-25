@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -313,11 +314,13 @@ func TestChatBriefQueue(t *testing.T) {
 	for len(chatBriefQueue) != 0 && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
-	for i := range chatBriefQueueCapacity {
+	for i := range int64(chatBriefQueueCapacity) {
+		job.userID, job.chatID = 10+i, env.chatID-1-i
 		if !chatBriefEnqueue(job) {
 			t.Fatalf("job %d was shed before the queue was full", i)
 		}
 	}
+	job.userID, job.chatID = 1, env.chatID
 	if chatBriefEnqueue(job) {
 		t.Fatal("a full queue accepted a job")
 	}
@@ -332,6 +335,58 @@ func TestChatBriefQueue(t *testing.T) {
 	chatDraining.Store(true)
 	if chatBriefEnqueue(job) {
 		t.Fatal("a draining process accepted a job")
+	}
+}
+
+// P09-4: neither one member nor one group fills the queues every group shares.
+func TestChatCommandQueuesAreShared(t *testing.T) {
+	for name, lane := range map[string]struct {
+		enqueue func(chatID, userID int64) bool
+		waiting func() int
+	}{
+		"briefs": {func(chatID, userID int64) bool {
+			return chatBriefEnqueue(chatBriefJob{chatID: chatID, userID: userID})
+		}, func() int { return len(chatBriefQueue) }},
+		"toys": {func(chatID, userID int64) bool {
+			return chatToysEnqueue(chatToyTask{chatID: chatID, userID: userID})
+		}, func() int { return len(chatToyQueue) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			newChatEnv(t)
+			gate := make(chan struct{})
+			release := sync.OnceFunc(func() { close(gate) })
+			chatSwap(t, &chatBriefProcess, func(chatBriefJob) { <-gate })
+			chatSwap(t, &chatToyProcess, func(chatToyTask) { <-gate })
+			t.Cleanup(release)
+			// Every worker is busy, each with a command of a group of its own.
+			for i := range int64(chatToyWorkerCount) {
+				lane.enqueue(-100-i, 100+i)
+			}
+			busy := 2
+			if name == "briefs" {
+				busy = chatBriefWorkerCount
+			}
+			chatWaitFor(t, "the workers", func() bool { return lane.waiting() == chatToyWorkerCount-busy })
+
+			if !lane.enqueue(-1, 1) {
+				t.Fatal("the first command was shed")
+			}
+			if lane.enqueue(-1, 1) || lane.enqueue(-2, 1) {
+				t.Error("a member has two commands waiting")
+			}
+			if !lane.enqueue(-1, 2) || lane.enqueue(-1, 3) {
+				t.Error("a group must have exactly two commands waiting")
+			}
+			if !lane.enqueue(-3, 4) {
+				t.Error("a command of another group was shed")
+			}
+			release()
+			chatJobs.wait()
+			if !lane.enqueue(-1, 1) {
+				t.Error("the member's next command was shed after the first was done")
+			}
+			chatJobs.wait()
+		})
 	}
 }
 

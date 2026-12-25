@@ -323,6 +323,17 @@ func settingsBackupImportTyped(r *settingsInputReply) {
 		r.refuse(r.text("settings_bkp_import_need_file"))
 		return
 	}
+	if refusal, refused := backupDocumentRefusal(r.msg.Document, r.tr); refused {
+		r.refuse(refusal)
+		return
+	}
+	release, wait, ok := takeImportFile(r.user.Id)
+	if !ok {
+		text, _ := r.tr.GetString("backup_import_rate_limited", i18n.TranslationParams{"time": ratelimit.FormatCooldown(wait)})
+		r.refuse(text)
+		return
+	}
+	defer release()
 	bkp, errText := downloadAndParseBackupFile(r.b, r.msg.Document, r.tr)
 	if bkp == nil {
 		r.refuse(errText)

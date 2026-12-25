@@ -22,6 +22,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/tracing"
 )
 
 // moderationCtx holds the decomposed context for a moderation command.
@@ -36,6 +37,13 @@ type moderationCtx struct {
 	Module         *moduleStruct
 	defaults       modtuning.Defaults
 	defaultsLoaded bool
+	// stranger is set when the target was never a member of the chat (noteTarget): no private copy is offered.
+	stranger bool
+}
+
+// noteTarget finds out, before a ban or an unban, whether its target was a member of the chat.
+func (c *moderationCtx) noteTarget(userID int64) {
+	c.stranger = !targetWasMember(tracing.UpdateContext(c.Ctx), c.Bot, c.Chat, userID)
 }
 
 // manualDefaults returns the chat's manual tuning defaults, loading them at most once per command.

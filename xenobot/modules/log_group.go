@@ -516,8 +516,12 @@ func logOnGroupMessage(b *gotgbot.Bot, ctx *ext.Context) (err error) {
 	}
 	by := logServiceActor(b, msg)
 	url := logMessageURL(&chat, msg.MessageId)
+	kind := logKindChat
+	if msg.ChatOwnerLeft != nil || msg.ChatOwnerChanged != nil {
+		kind = logKindAuthority
+	}
 	post := func() {
-		logEvent(b, &chat, logchannels.CategoryChat, logKindChat, func(v logView) logPost {
+		logEvent(b, &chat, logchannels.CategoryChat, kind, func(v logView) logPost {
 			return note.post(v, url, by)
 		})
 	}
@@ -529,7 +533,7 @@ func logOnGroupMessage(b *gotgbot.Bot, ctx *ext.Context) (err error) {
 		post()
 		return err
 	}
-	logLater(chat, logchannels.CategoryChat, logKindChat, func(context.Context) {
+	logLater(chat, logchannels.CategoryChat, kind, func(context.Context) {
 		if !chat_status.IsBotAdmin(b, nil, &chat) {
 			post()
 		}

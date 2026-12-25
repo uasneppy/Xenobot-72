@@ -363,25 +363,32 @@ func TestLogMassActions(t *testing.T) {
 func TestLogZombiesAndUnbanAll(t *testing.T) {
 	s := newAdminLogSite(t)
 	seen := 0
+	withFastGroupRuns(t)
 
 	_ = bansModule.unbanAllCallback(s.bot, s.press(encodeCallbackData("unbanall", map[string]string{"a": "yes"})))
+	groupRunsRested(t)
 	s.none("/unbanall of nobody", seen)
 	_ = miscModule.zombies(s.bot, s.msg("/zombies"))
+	groupRunsRested(t)
 	s.none("/zombies with none", seen)
 
 	seedChatUsers(t, s.chat.Id, 43, 44)
 	s.client.errors["unbanChatMember"] = errors.New("no")
 	_ = bansModule.unbanAllCallback(s.bot, s.press(encodeCallbackData("unbanall", map[string]string{"a": "yes"})))
+	groupRunsRested(t)
 	s.none("/unbanall that unbanned nobody", seen)
 	delete(s.client.errors, "unbanChatMember")
 	_ = bansModule.unbanAllCallback(s.bot, s.press(encodeCallbackData("unbanall", map[string]string{"a": "no"})))
+	groupRunsRested(t)
 	s.none("a cancelled /unbanall", seen)
 	_ = bansModule.unbanAllCallback(s.bot, s.press(encodeCallbackData("unbanall", map[string]string{"a": "yes"})))
+	groupRunsRested(t)
 	s.one("/unbanall", &seen, "🕊 #UNBAN", logWhoTelegram, "<b>• Кількість:</b> 2",
 		"<b>• Команда:</b> <code>/unbanall</code>", "#id777000")
 
 	s.client.responses["getChatMember"] = []byte(`{"status":"member","user":{"id":43,"is_bot":false,"first_name":"Deleted Account"}}`)
 	_ = miscModule.zombies(s.bot, s.msg("/zombies"))
+	groupRunsRested(t)
 	s.one("/zombies", &seen, "🧟 #ВИДАЛЕНІ_АКАУНТИ", logWhoTelegram, "<b>• Кількість:</b> 2", "#id777000")
 }
 

@@ -12,7 +12,6 @@ import (
 	"github.com/redis/go-redis/v9"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatprompt"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/extraction"
@@ -40,7 +39,7 @@ var chatStaleMessageAge = 2 * time.Minute
 
 // chatSettingsLookup reads a chat's conversation setting through the cache. A variable only so a
 // test can make it fail.
-var chatSettingsLookup = chatconv.Get
+var chatSettingsLookup = chatConvGet
 
 // chatActiveFloorBurstScript atomically checks and increments the consecutive active-floor reply
 // counter for (chatID, threadID), capping unaddressed turns at ARGV[1] per floor epoch.
@@ -273,12 +272,20 @@ func chatActiveFloorBudgetOpen(client *redis.Client, chatID, userID int64) bool 
 	if client == nil {
 		return false
 	}
-	stamp := raidAIHourStamp(raidNow())
-	chat := strconv.FormatInt(chatID, 10)
-	steps := []chatBudgetStep{
-		{chatKeyPrefix + "b:u:" + chat + ":" + strconv.FormatInt(userID, 10) + ":" + stamp, chatUserHourlyBudget},
-		{chatKeyPrefix + "b:c:" + chat + ":" + stamp, chatChatHourlyBudget},
-		{chatKeyPrefix + "b:g:" + stamp, chatGlobalHourlyBudget},
+	lane := chatLaneBudget(chatID, userID, "b", chatUserHourlyBudget, chatChatHourlyBudget, chatGlobalHourlyBudget)
+	steps := []struct {
+		key   string
+		limit int64
+	}{
+		{lane.userKey, lane.userLimit},
+		{lane.chatKey, lane.chatLimit},
+		{lane.globalKey, lane.globalLimit},
+	}
+	if lane.accountKey != "" {
+		steps = append(steps, struct {
+			key   string
+			limit int64
+		}{lane.accountKey, lane.accountLimit()})
 	}
 	rCtx, cancel := context.WithTimeout(context.Background(), chatRedisTimeout)
 	defer cancel()

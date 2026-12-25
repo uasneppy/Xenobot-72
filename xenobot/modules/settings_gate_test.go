@@ -223,10 +223,7 @@ func TestSettingsAnonymousOwnerGate(t *testing.T) {
 
 		env.tapProof(owner)
 
-		msgID, here := env.newestChoice()
-		if fields := settingsButtonFields(t, here); fields["u"] != fmt.Sprint(owner.Id) {
-			t.Errorf("Open here carries u = %q, want the tapper %d (msg %d)", fields["u"], owner.Id, msgID)
-		}
+		env.wantAnonymousChoice(owner)
 	})
 
 	t.Run("an anonymous gated administrator is refused after the proof", func(t *testing.T) {

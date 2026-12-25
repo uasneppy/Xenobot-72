@@ -81,7 +81,8 @@ For detailed command usage, refer to the commands table above.
 ## Required Permissions
 
 **Permission Requirements:**
-- `/warn`, `/dwarn`, `/swarn`: Bot admin + User admin with restrict
+- `/warn`, `/swarn`: Bot admin + User admin with restrict
+- `/dwarn`: the same, and both the bot and the user need the right to delete messages
 - `/rmwarn`, `/unwarn`: Bot admin + User admin
 - `/resetwarn`, `/resetwarns`: Bot admin + User admin
 - `/resetallwarns`: Chat owner only

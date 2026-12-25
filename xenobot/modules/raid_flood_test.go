@@ -687,6 +687,21 @@ func TestRaidFloodSlashTexts(t *testing.T) {
 		}
 	})
 
+	t.Run("a handled command with words after it counts once", func(t *testing.T) {
+		env := newFloodEnv(t)
+		LoadCommandJudge(env.dispatcher)
+		recent := env.newMembers(1, 2*time.Hour)
+
+		bare := floodMessage(t, recent[0], "command")
+		bare.Text = "/lockdownstatus"
+		env.dispatchMessage(env.chat, bare)
+		env.sendItem(recent[0], "command")
+
+		if items, _, _ := floodSizes(t, env.chat.Id); items != 1 {
+			t.Errorf("items = %d, want 1: the bare command says nothing", items)
+		}
+	})
+
 	t.Run("a command addressed to this bot is handled and does not count", func(t *testing.T) {
 		env := newFloodEnv(t)
 		recent := env.newMembers(4, 2*time.Hour)

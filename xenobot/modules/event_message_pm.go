@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"maps"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -129,8 +131,8 @@ const pmCopyCallTimeout = 10 * time.Second
 
 // pmCopyPaced runs one Telegram call of a private copy job under pmCopyPacer, bounded by
 // pmCopyCallTimeout; on a 429 it waits out Telegram's retry_after within the pacer's limits.
-func pmCopyPaced(ctx context.Context, call func(context.Context) error) error {
-	return pmCopyPacer.Do(ctx, func(callCtx context.Context) error {
+func pmCopyPaced(ctx context.Context, chatID int64, call func(context.Context) error) error {
+	return pmCopyPacer.DoChat(ctx, chatID, func(callCtx context.Context) error {
 		bounded, cancel := context.WithTimeout(callCtx, pmCopyCallTimeout)
 		defer cancel()
 		return call(bounded)
@@ -261,7 +263,7 @@ func pmCopySkipTarget(b *gotgbot.Bot, userID int64) bool {
 }
 
 // pmCopyAutoCapPerMinute is the most private copies of automatic events (spec Automatic true) one group
-// sends in one fixed minute (D-17). Manual events are never counted. A variable only so a test can make
+// sends in one fixed minute (D-17). Manual events have their own caps (pmCopyManualAllow). A variable only so a test can make
 // it small; production code never reassigns it.
 var pmCopyAutoCapPerMinute = 10
 
@@ -286,7 +288,7 @@ func pmCopyCapKey(chatID, minute int64) string {
 // one transaction, bounded by raidRedisTimeout) and reports whether it may be sent: at most
 // pmCopyAutoCapPerMinute a minute. It fails closed (D-17): with no Redis client or on any Redis error the
 // copy is not sent, because the copy is optional and a raid must not become a stream of private
-// messages. Only the job of an automatic event calls it; a manual copy never reads the counter.
+// messages. Only the job of an automatic event calls it; a manual copy has its own counters (pmCopyManualAllow).
 func pmCopyCapAllow(ctx context.Context, chatID int64) bool {
 	client := pmCopyRedisClient()
 	if client == nil {
@@ -304,6 +306,75 @@ func pmCopyCapAllow(ctx context.Context, chatID int64) bool {
 		return false
 	}
 	return count.Val() <= int64(pmCopyAutoCapPerMinute)
+}
+
+// Manual copies are capped too: a group could otherwise ban and unban one member over and over and have the
+// bot write its text to them each time. pmCopyManualPerChat is per group and hour, pmCopyManualPerMember per
+// receiving member and day, from all groups together. Variables only so a test can make them small.
+var (
+	pmCopyManualPerChat   = 30
+	pmCopyManualPerMember = 10
+)
+
+const (
+	pmCopyManualChatWindow   = time.Hour
+	pmCopyManualMemberWindow = 24 * time.Hour
+)
+
+// pmCopyLocal counts the manual copies of this replica while Redis cannot.
+var pmCopyLocal windowCounter
+
+// windowCounter counts per key until the key's time is up.
+type windowCounter struct {
+	mu     sync.Mutex
+	counts map[string]windowCount
+}
+
+type windowCount struct {
+	n   int64
+	end time.Time
+}
+
+func (w *windowCounter) add(key string, now time.Time, ttl time.Duration) int64 {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	maps.DeleteFunc(w.counts, func(_ string, c windowCount) bool { return !now.Before(c.end) })
+	if w.counts == nil {
+		w.counts = map[string]windowCount{}
+	}
+	c, ok := w.counts[key]
+	if !ok {
+		c.end = now.Add(ttl)
+	}
+	c.n++
+	w.counts[key] = c
+	return c.n
+}
+
+// pmCopyManualAllow counts one manual private copy and reports whether it may be sent. The counters are of
+// fixed windows; without Redis, or on a Redis error, this replica counts by itself.
+func pmCopyManualAllow(ctx context.Context, chatID, userID int64) bool {
+	now := pmCopyNow()
+	window := func(d time.Duration) string { return strconv.FormatInt(now.Unix()/int64(d/time.Second), 10) }
+	chatKey := "xenobot:pmcopy:{" + strconv.FormatInt(chatID, 10) + "}:manual:" + window(pmCopyManualChatWindow)
+	memberKey := "xenobot:pmcopy:to:" + strconv.FormatInt(userID, 10) + ":" + window(pmCopyManualMemberWindow)
+
+	if client := pmCopyRedisClient(); client != nil {
+		capCtx, cancel := context.WithTimeout(ctx, raidRedisTimeout)
+		defer cancel()
+		var ofChat, ofMember *redis.IntCmd
+		if _, err := client.Pipelined(capCtx, func(pipe redis.Pipeliner) error {
+			ofChat, ofMember = pipe.Incr(capCtx, chatKey), pipe.Incr(capCtx, memberKey)
+			pipe.Expire(capCtx, chatKey, pmCopyManualChatWindow)
+			pipe.Expire(capCtx, memberKey, pmCopyManualMemberWindow)
+			return nil
+		}); err == nil {
+			return ofChat.Val() <= int64(pmCopyManualPerChat) && ofMember.Val() <= int64(pmCopyManualPerMember)
+		}
+	}
+	ofChat := pmCopyLocal.add(chatKey, now, pmCopyManualChatWindow)
+	ofMember := pmCopyLocal.add(memberKey, now, pmCopyManualMemberWindow)
+	return ofChat <= int64(pmCopyManualPerChat) && ofMember <= int64(pmCopyManualPerMember)
 }
 
 // offerEventPM hands one private copy to a job and returns at once. The punishment and the group step
@@ -334,7 +405,7 @@ func offerEventPM(o eventPMOffer) {
 	}()
 }
 
-// runEventPM runs one private copy job. For an automatic event the per-group cap is the first step, and
+// runEventPM runs one private copy job. The cap of its kind (pmCopyCapAllow, pmCopyManualAllow) is the first step, and
 // a copy it refuses ends with one Debug line and nothing else (D-17, D-18). The copy is then sent to the
 // member's private chat through pmCopyPaced and classified (pmCopyClassify); a refused custom copy is
 // replaced by the default private text, sent once as text alone, whose outcome is the job's (D-15).
@@ -348,6 +419,10 @@ func offerEventPM(o eventPMOffer) {
 func runEventPM(ctx context.Context, o eventPMOffer) {
 	if o.automatic && !pmCopyCapAllow(ctx, o.Chat.Id) {
 		log.Debugf("[EventMessage] the private %s copy of user %d in chat %d was not sent: over the group's automatic cap, or the cap could not be counted", o.Event, o.UserID, o.Chat.Id)
+		return
+	}
+	if !o.automatic && !pmCopyManualAllow(ctx, o.Chat.Id, o.UserID) {
+		log.Debugf("[EventMessage] the private %s copy of user %d in chat %d was not sent: over the cap of manual copies", o.Event, o.UserID, o.Chat.Id)
 		return
 	}
 	tried := o.Message
@@ -392,7 +467,7 @@ func runEventPM(ctx context.Context, o eventPMOffer) {
 // pmCopySend makes one paced send of msg to the member's private chat and returns its class and its
 // Telegram error code (0 for none).
 func pmCopySend(ctx context.Context, o eventPMOffer, msg media.GreetingMessage) (pmCopyOutcome, int) {
-	err := pmCopyPaced(ctx, func(callCtx context.Context) error {
+	err := pmCopyPaced(ctx, o.UserID, func(callCtx context.Context) error {
 		_, sendErr := media.SendGreetingMessageWithContext(callCtx, o.Bot, o.UserID, msg)
 		return sendErr
 	})
@@ -402,8 +477,9 @@ func pmCopySend(ctx context.Context, o eventPMOffer, msg media.GreetingMessage) 
 // composeEventPM builds the private copy of one reply from the pm row (D-12). With a stored text the
 // text is filled by the group renderer (renderEventText: the Welcome placeholders for the member and
 // the group, the event placeholders escaped, {admin} the translated "an admin" for an anonymous admin,
-// and the {rules} button), followed by r.PMNote on a new line; with none it is the event's default
-// private text (eventPMDefaultText). The keyboard is the stored buttons and the {rules} button only,
+// and the {rules} button), followed by r.PMNote on a new line, under a line of the bot's own that names
+// the group and that the group cannot change or drop, so its text never reads as the bot's word; with
+// none it is the event's default private text (eventPMDefaultText), which names the group itself. The keyboard is the stored buttons and the {rules} button only,
 // never the bot's own Unban or Unmute row, which are group callbacks; the media is the row's file.
 func composeEventPM(b *gotgbot.Bot, chat *gotgbot.Chat, tr *i18n.Translator, spec eventPMSpec, r eventReply, row eventmsg.Message, actor eventActor, plain bool) media.GreetingMessage {
 	buttons := row.Buttons
@@ -416,6 +492,7 @@ func composeEventPM(b *gotgbot.Bot, chat *gotgbot.Chat, tr *i18n.Translator, spe
 		if r.PMNote != "" {
 			text += "\n" + r.PMNote
 		}
+		text = settingsText(tr, "eventmsg_pm_from", i18n.TranslationParams{"group": staffDisplayTitle(chat.Title)}) + "\n\n" + text
 	}
 	msg := media.GreetingMessage{Text: text, FileID: row.FileID, MsgType: row.MediaType}
 	if row.FileID == "" || row.MediaType == 0 {

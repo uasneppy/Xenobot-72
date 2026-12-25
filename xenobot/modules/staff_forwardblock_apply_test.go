@@ -70,7 +70,9 @@ func TestApplyForwardBlockAdd(t *testing.T) {
 			"@longtitle":          {ID: -1001000000002, Type: "supergroup", Title: "  " + longTitle + "  "},
 			"@aprivate":           {ID: -1001000000003, Type: "private", Title: "Someone"},
 			"@positive":           {ID: 4242, Type: "channel", Title: "Odd"},
-			int64(-1009000000001): {ID: -1009000000001, Type: "channel", Title: "Numeric Channel"},
+			int64(-1009000000001): {ID: -1009000000001, Type: "channel", Title: "Numeric Channel", Username: "numeric"},
+			int64(-1009000000011): {ID: -1009000000011, Type: "supergroup", Title: "Private Group"},
+			int64(-1009000000012): {ID: -1009000000012, Type: "supergroup", Title: "Own Group"},
 			int64(-1009000000002): {ID: -1009000000002, Type: "private", Title: "Not a chat"},
 			int64(-1009000000003): {ID: -1009000000099, Type: "channel", Title: "Other ID"},
 		},
@@ -83,6 +85,9 @@ func TestApplyForwardBlockAdd(t *testing.T) {
 		},
 	}
 	resolver.install(t)
+	mreqSwap(t, &forwardBlockRequesterIn, func(_ context.Context, _ *gotgbot.Bot, chatID, userID int64) bool {
+		return chatID == -1009000000012 && userID == 7
+	})
 
 	cases := []struct {
 		name        string
@@ -100,10 +105,12 @@ func TestApplyForwardBlockAdd(t *testing.T) {
 		{"name that resolves to a positive ID", "@positive", forwardBlockNotSource, 0, "", 1},
 		{"name with a 429", "@limited", forwardBlockCheckFailed, 0, "", 1},
 		{"name with a 5xx", "@broken", forwardBlockCheckFailed, 0, "", 1},
+		{"numeric ID of a private chat the sender is not in reads as unknown", "-1009000000011", forwardBlockAdded, -1009000000011, "", 1},
+		{"numeric ID of a private chat the sender is in", "-1009000000012", forwardBlockAdded, -1009000000012, "Own Group", 1},
 		{"numeric ID that resolves", "-1009000000001", forwardBlockAdded, -1009000000001, "Numeric Channel", 1},
 		{"numeric ID Telegram refuses with a 400 is stored unverified", "-1009000000004", forwardBlockAdded, -1009000000004, "", 1},
-		{"numeric ID that resolves to a non-chat", "-1009000000002", forwardBlockNotSource, 0, "", 1},
-		{"numeric ID answered with another ID", "-1009000000003", forwardBlockNotSource, 0, "", 1},
+		{"numeric ID that resolves to a non-chat", "-1009000000002", forwardBlockAdded, -1009000000002, "", 1},
+		{"numeric ID answered with another ID", "-1009000000003", forwardBlockAdded, -1009000000003, "", 1},
 		{"numeric ID with a 5xx", "-1009000000005", forwardBlockCheckFailed, 0, "", 1},
 		{"malformed: plain word", "goodchan", forwardBlockInvalidRef, 0, "", 0},
 		{"malformed: too short name", "@ab", forwardBlockInvalidRef, 0, "", 0},

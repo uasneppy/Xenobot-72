@@ -195,7 +195,7 @@ func TestBannedSourcePlaceholder(t *testing.T) {
 		if err := forwardBlockBan(s.bot, bannedSourceForward(s, bannedSourceTitle, "news"), noticeGoldenTarget.Id); err != nil {
 			t.Fatalf("forwardBlockBan error = %v", err)
 		}
-		eventPMAutoWant(t, s, eventActionWord(tr, "ban")+": "+bannedSourceShown)
+		eventPMAutoWant(t, s, eventPMFrom("Bot Site Chat")+eventActionWord(tr, "ban")+": "+bannedSourceShown)
 	})
 }
 

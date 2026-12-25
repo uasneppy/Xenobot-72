@@ -3,6 +3,8 @@
 package user
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -175,5 +177,30 @@ func TestGetUserIdByUserNameRefusesAmbiguous(t *testing.T) {
 	}
 	if got := GetUserIdByUserName("nobody_holds_this"); got != 0 {
 		t.Fatalf("GetUserIdByUserName(unknown) = %d, want 0", got)
+	}
+}
+
+// A username moves with its holder: the account last seen with it is the one it names.
+func TestUpdateUserTakesUsernameFromPreviousHolder(t *testing.T) {
+	skipIfNoDb(t)
+	base := time.Now().UnixNano()
+	name := fmt.Sprintf("Moved_%d", base)
+	previous, next := base, base+1
+	t.Cleanup(func() { db.DB.Where("user_id IN ?", []int64{previous, next}).Delete(&models.User{}) })
+
+	if err := UpdateUser(previous, name, "Previous"); err != nil {
+		t.Fatalf("UpdateUser(previous): %v", err)
+	}
+	if got := GetUserIdByUserName(name); got != previous {
+		t.Fatalf("GetUserIdByUserName = %d, want %d", got, previous)
+	}
+	if err := UpdateUser(next, strings.ToLower(name), "Next"); err != nil {
+		t.Fatalf("UpdateUser(next): %v", err)
+	}
+	if got := GetUserIdByUserName(name); got != next {
+		t.Fatalf("GetUserIdByUserName after the move = %d, want %d", got, next)
+	}
+	if username, firstName, found := GetUserInfoById(previous); !found || username != "" || firstName != "Previous" {
+		t.Fatalf("previous holder = %q, %q, %v; want a row without the username", username, firstName, found)
 	}
 }

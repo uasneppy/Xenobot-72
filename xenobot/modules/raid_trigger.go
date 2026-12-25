@@ -323,7 +323,7 @@ func raidFire(b *gotgbot.Bot, chat *gotgbot.Chat, trig raidTrigger) {
 func raidSend(b *gotgbot.Bot, chatID int64, text string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), raidPostTimeout)
 	defer cancel()
-	return lockdownPaced(ctx, func(callCtx context.Context) error {
+	return lockdownPaced(ctx, chatID, func(callCtx context.Context) error {
 		call, cancelCall := context.WithTimeout(callCtx, lockdownCallTimeout)
 		defer cancelCall()
 		_, sendErr := b.SendMessageWithContext(call, chatID, text, &gotgbot.SendMessageOpts{

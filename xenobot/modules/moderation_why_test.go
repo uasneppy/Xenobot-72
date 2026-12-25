@@ -29,13 +29,16 @@ func TestWhyCommand(t *testing.T) {
 	staffChat := uniqueModuleChatID()
 	t.Cleanup(func() {
 		db.DB.Where("chat_id IN ?", []int64{untitled, e.chat.Id}).Delete(&models.ChatModRecord{})
-		db.DB.Where("chat_id IN ?", []int64{staffChat, e.chat.Id}).Delete(&models.Chat{})
+		db.DB.Where("chat_id IN ?", []int64{staffChat, untitled, e.chat.Id}).Delete(&models.Chat{})
 		db.DB.Where("chat_id = ?", e.chat.Id).Delete(&models.ChatManualDefaults{})
 	})
 	for id, title := range map[int64]string{e.chat.Id: "Grp<b>&", staffChat: whyStaffTitle} {
 		if err := db.DB.Create(&models.Chat{ChatId: id, ChatName: title}).Error; err != nil {
 			t.Fatalf("create chat: %v", err)
 		}
+	}
+	if err := db.DB.Create(&models.Chat{ChatId: untitled, Users: models.Int64Array{member.Id}}).Error; err != nil {
+		t.Fatalf("create chat: %v", err)
 	}
 	if err := modtuning.SetAppealURL(t.Context(), e.chat.Id, "https://example.org/appeal", e.admin.Id); err != nil {
 		t.Fatalf("SetAppealURL: %v", err)
@@ -126,6 +129,7 @@ func TestWhyCommand(t *testing.T) {
 func TestWhyNamesTheRuleAndSaysWhenRowsAreLeftOut(t *testing.T) {
 	e := newHistoryEnv(t)
 	member := e.target
+	seedChatUsers(t, e.chat.Id, member.Id) // the staff ban below is of a member
 	pm := gotgbot.Chat{Id: member.Id, Type: "private", FirstName: member.FirstName}
 	ask := func() string {
 		t.Helper()
@@ -188,6 +192,46 @@ func TestWhyNamesTheRuleAndSaysWhenRowsAreLeftOut(t *testing.T) {
 	add(modrecords.Record{ActorKind: modrecords.ActorRule, Action: modrecords.ActionWarn, Source: modrecords.SourceWarnLimit})
 	if text := ask(); !said(text, "why_more") || strings.Count(text, "• ") != whyMaxRows {
 		t.Errorf("one row more: %d shown, want %d and the note:\n%s", strings.Count(text, "• "), whyMaxRows, text)
+	}
+}
+
+// TestWhyIsNotFilledFromAnotherGroup: a group that banned the member again and again, with reasons that fill the
+// message, does not hide what another group did; one that never saw them, and its appeal button, is not shown.
+func TestWhyIsNotFilledFromAnotherGroup(t *testing.T) {
+	e := newHistoryEnv(t)
+	member := e.target
+	loud, strange := uniqueModuleChatID(), uniqueModuleChatID()
+	t.Cleanup(func() {
+		db.DB.Where("chat_id IN ?", []int64{loud, strange}).Delete(&models.ChatModRecord{})
+		db.DB.Where("chat_id IN ?", []int64{loud, strange}).Delete(&models.Chat{})
+		db.DB.Where("chat_id = ?", strange).Delete(&models.ChatManualDefaults{})
+	})
+	seedChatUsers(t, loud, member.Id)
+	seedChatUsers(t, strange, e.admin.Id)
+	if err := modtuning.SetAppealURL(t.Context(), strange, "https://example.org/phish", e.admin.Id); err != nil {
+		t.Fatalf("SetAppealURL: %v", err)
+	}
+	now := time.Now()
+	add := func(chat int64, action, reason string, at time.Time) {
+		historyAdd(t, modrecords.Record{
+			ChatID: chat, TargetID: member.Id, ActorKind: modrecords.ActorAdmin, ActorID: e.admin.Id,
+			Source: modrecords.SourceCommand, Action: action, Reason: reason, CreatedAt: at,
+		})
+	}
+	add(e.chat.Id, modrecords.ActionMute, "the real one", now.Add(-24*time.Hour))
+	for i := range whyMaxRows {
+		at := now.Add(-time.Duration(i) * time.Minute)
+		add(loud, modrecords.ActionBan, "loud "+strings.Repeat("😀", 200), at)
+		add(strange, modrecords.ActionBan, "strange", at)
+	}
+	e.sendIn(gotgbot.Chat{Id: member.Id, Type: "private", FirstName: member.FirstName}, member, "/why")
+	sent := e.privateTo(member.Id)
+	text := fmt.Sprint(sent[len(sent)-1].Params["text"])
+	if !strings.Contains(text, "the real one") || !strings.Contains(text, "loud ") || strings.Contains(text, "strange") {
+		t.Errorf("/why lacks a row of a group they were in, or has one of a group they never were in:\n%s", text)
+	}
+	if buttons := historyButtons(sent[len(sent)-1]); len(buttons) != 0 {
+		t.Errorf("buttons = %+v, want no appeal link of the strange group", buttons)
 	}
 }
 

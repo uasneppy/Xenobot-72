@@ -90,6 +90,68 @@ func (m moduleStruct) loadAdminCacheOrFail(c *helpers.CommandContext) *cache.Adm
 	return &admins
 }
 
+// requireProvenSender asks an anonymous admin who they are, whatever the chat's AnonAdmin setting:
+// that setting lets any anonymous admin pass a right check, and changing who is an admin needs the
+// right to promote of one known person.
+func requireProvenSender(c *helpers.CommandContext) bool {
+	sender := c.Ctx.EffectiveSender
+	if sender == nil || !sender.IsAnonymousAdmin() {
+		return true
+	}
+	if err := chat_status.PromptAnonAdminProof(c.Bot, c.Chat, c.Msg); err != nil {
+		log.Errorf("[Admin] anonymous admin proof prompt in chat %d: %v", c.Chat.Id, err)
+	}
+	return false
+}
+
+// adminRights lists every administrator right of a member record.
+func adminRights(m *gotgbot.MergedChatMember) []bool {
+	return []bool{
+		m.CanManageChat, m.CanDeleteMessages, m.CanManageVideoChats, m.CanRestrictMembers, m.CanPromoteMembers,
+		m.CanChangeInfo, m.CanInviteUsers, m.CanPostStories, m.CanEditStories, m.CanDeleteStories, m.CanPostMessages,
+		m.CanEditMessages, m.CanPinMessages, m.CanManageTopics, m.CanManageDirectMessages, m.CanManageTags,
+		m.CanSendWelcomeMessages,
+	}
+}
+
+// requireRightsOfTarget lets the sender demote or retitle an admin only when the sender is the
+// creator or holds every right the target holds. Telegram lets an admin edit only the admins they
+// appointed, but to Telegram the bot appointed everyone promoted with /promote. Both records are
+// read live, a failed read refuses, and a refusal is answered here.
+func requireRightsOfTarget(c *helpers.CommandContext, targetID int64) bool {
+	refuse := func(key string) bool {
+		text, _ := c.Tr.GetString(key)
+		if _, err := c.Msg.Reply(c.Bot, text, formatting.Shtml()); err != nil {
+			log.Error(err)
+		}
+		return false
+	}
+	sender, err := c.Chat.GetMember(c.Bot, c.User.Id, nil)
+	if err != nil || sender == nil {
+		log.Warnf("[Admin] live check of user %d in chat %d failed: %v", c.User.Id, c.Chat.Id, err)
+		return refuse("lockdown_check_failed")
+	}
+	if sender.GetStatus() == gotgbot.ChatMemberStatusCreator {
+		return true
+	}
+	target, err := c.Chat.GetMember(c.Bot, targetID, nil)
+	if err != nil || target == nil {
+		log.Warnf("[Admin] live check of user %d in chat %d failed: %v", targetID, c.Chat.Id, err)
+		return refuse("lockdown_check_failed")
+	}
+	has, needs := sender.MergeChatMember(), target.MergeChatMember()
+	if has.Status != gotgbot.ChatMemberStatusAdministrator {
+		return refuse("chat_status_user_admin_cmd_error")
+	}
+	held := adminRights(&has)
+	for i, needed := range adminRights(&needs) {
+		if needed && !held[i] {
+			return refuse("admin_errors_target_outranks")
+		}
+	}
+	return true
+}
+
 func (m moduleStruct) validateDemotionTarget(c *helpers.CommandContext) (int64, error) {
 	userId := extraction.ExtractUser(c.Bot, c.Ctx)
 	if userId == -1 {
@@ -137,6 +199,10 @@ func (m moduleStruct) validateDemotionTarget(c *helpers.CommandContext) (int64, 
 			log.Error(err)
 			return 0, err
 		}
+		return 0, ext.EndGroups
+	}
+
+	if !requireRightsOfTarget(c, userId) {
 		return 0, ext.EndGroups
 	}
 
@@ -248,6 +314,9 @@ func (m moduleStruct) validatePromotionTarget(c *helpers.CommandContext) (int64,
 			log.Error(err)
 			return 0, "", err
 		}
+		return 0, "", ext.EndGroups
+	}
+	if !extraction.ConfirmUsername(c.Bot, c.Ctx, userId) {
 		return 0, "", ext.EndGroups
 	}
 	if chat_status.IsUserAdmin(c.Bot, c.Chat.Id, userId) {
@@ -559,6 +628,10 @@ func (m moduleStruct) setTitle(c *helpers.CommandContext) error {
 		customTitle = string(runes[:16])
 	}
 
+	if !requireRightsOfTarget(c, userId) {
+		return ext.EndGroups
+	}
+
 	_, err := chat.SetAdministratorCustomTitle(c.Bot,
 		userId,
 		customTitle,
@@ -796,6 +869,7 @@ var (
 			helpers.RequireGroup(),
 			helpers.RequireBotAdmin(),
 			helpers.RequireUserAdmin(),
+			requireProvenSender,
 			helpers.CanUserPromote(),
 			helpers.CanBotPromote(),
 		},
@@ -806,6 +880,7 @@ var (
 			helpers.RequireGroup(),
 			helpers.RequireBotAdmin(),
 			helpers.RequireUserAdmin(),
+			requireProvenSender,
 			helpers.CanUserPromote(),
 			helpers.CanBotPromote(),
 		},
@@ -816,6 +891,7 @@ var (
 			helpers.RequireGroup(),
 			helpers.RequireUserAdmin(),
 			helpers.RequireBotAdmin(),
+			requireProvenSender,
 			helpers.CanUserPromote(),
 			helpers.CanBotPromote(),
 		},

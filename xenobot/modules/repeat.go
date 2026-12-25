@@ -174,7 +174,8 @@ func repeatCount(b *gotgbot.Bot, ctx *ext.Context) *repeatCase {
 	if acted, _ := ctx.Data[updateUncleanKey].(bool); !newcomer && (acted || updateRemovedByModeration(ctx)) {
 		return nil
 	}
-	if _, slash, ok := raidFloodItemKey(msg); !ok || slash {
+	// A command is no copy of another, unless it is this bot's and says more than its name.
+	if _, slash, ok := raidFloodItemKey(msg); !ok || (slash && (!ownBotCommand(b, msg) || commandIsBare(msg))) {
 		return nil
 	}
 	userID, ok := raidFloodSenderCounts(b, ctx)
@@ -602,7 +603,7 @@ func (r *repeatCase) alertStaff() {
 		"user": memberReqMention(*member, strconv.FormatInt(member.Id, 10)),
 		"id":   strconv.FormatInt(member.Id, 10), "n": len(titles), "groups": strings.Join(titles, "\n"),
 	})
-	err = lockdownPaced(ctx, func(callCtx context.Context) error {
+	err = lockdownPaced(ctx, link.StaffChatID, func(callCtx context.Context) error {
 		_, err := r.b.SendMessageWithContext(callCtx, link.StaffChatID, text, &gotgbot.SendMessageOpts{
 			ParseMode:          formatting.HTML,
 			LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},

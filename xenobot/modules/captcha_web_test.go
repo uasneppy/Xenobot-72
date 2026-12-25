@@ -5,7 +5,6 @@ package modules
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -729,7 +728,7 @@ func TestSendCaptchaTurnstileRollsBackOnFailure(t *testing.T) {
 	t.Run("send fails", func(t *testing.T) {
 		env := newCaptchaWebEnv(t)
 		env.client.mu.Lock()
-		env.client.errors["sendMessage"] = errors.New("telegram is down")
+		env.client.errors["sendMessage"] = errCaptchaSendRefused
 		env.client.mu.Unlock()
 
 		ctx := newModuleMessageContext(env.bot, env.chat, gotgbot.User{Id: 777000, FirstName: "Telegram"}, "join")

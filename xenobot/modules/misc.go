@@ -7,9 +7,12 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/devs"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
@@ -279,6 +282,41 @@ func (moduleStruct) ping(b *gotgbot.Bot, ctx *ext.Context) error {
 	return ext.EndGroups
 }
 
+// infoShown reports whether /info may show the record of userID to the sender. The records come from
+// every group the bot is in, so a bare numeric ID names only the sender, somebody of this group or a
+// channel with a public username; anything else reads as not found. A reply, a mention or an
+// @username shows what the sender can already see. The owner and the team may look up anyone.
+func infoShown(b *gotgbot.Bot, ctx *ext.Context, userID int64, username string) bool {
+	msg := ctx.EffectiveMessage
+	args := ctx.Args()
+	if len(args) < 2 {
+		return true
+	}
+	if id, err := strconv.ParseInt(args[1], 10, 64); err != nil || id != userID {
+		return true
+	}
+	if chat_status.IsChannelId(userID) && username != "" {
+		return true
+	}
+	if sender := ctx.EffectiveSender; sender != nil {
+		if sender.Id() == userID {
+			return true
+		}
+		if sender.User != nil {
+			if team := devs.GetTeamMemInfo(sender.User.Id); sender.User.Id == config.AppConfig.OwnerId || team.IsDev || team.Sudo {
+				return true
+			}
+		}
+	}
+	if chat_status.IsChannelId(userID) || msg.Chat.Type == gotgbot.ChatTypePrivate {
+		return false
+	}
+	if users, err := chats.GetChatUsersCached(msg.Chat.Id); err == nil && slices.Contains(users, userID) {
+		return true
+	}
+	return chat_status.IsUserInChat(b, &msg.Chat, userID)
+}
+
 func (moduleStruct) info(b *gotgbot.Bot, ctx *ext.Context) error {
 	msg := ctx.EffectiveMessage
 	sender := ctx.EffectiveSender
@@ -298,6 +336,7 @@ func (moduleStruct) info(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	username, name, found := extraction.GetUserInfo(userId)
+	found = found && infoShown(b, ctx, userId, username)
 	var text string
 
 	if !found {

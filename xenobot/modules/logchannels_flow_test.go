@@ -143,6 +143,7 @@ func newSetLogFlowEnv(t *testing.T) *setLogFlowEnv {
 		_ = logchannels.Unset(env.group.Id)
 		cache.DeleteCache(cache.CacheKey("log_channel", env.group.Id))
 	})
+	t.Cleanup(raidPosts.wait) // a log post still being sent reads the test's texts
 	return env
 }
 

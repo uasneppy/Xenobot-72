@@ -261,7 +261,8 @@ func TestPhase53Privacy(t *testing.T) {
 	e.say(t, e.reporters[0], "/report SENTINELTEXT reason", reported)
 	e.say(t, e.admin, "/spam", reported)
 
-	// /why, in the member's private chat.
+	// /why, in the member's private chat. It names a ban by hand only for someone the bot met in the group.
+	seedChatUsers(t, e.chat.Id, e.member.Id)
 	pm := gotgbot.Chat{Id: e.member.Id, Type: "private"}
 	if err := lang.ChangeUserLanguage(e.member.Id, "en"); err != nil {
 		t.Fatal(err)

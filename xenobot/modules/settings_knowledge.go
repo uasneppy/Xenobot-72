@@ -43,7 +43,7 @@ var (
 	settingsKnowledgeAdd         = knowledgebase.Add
 	settingsKnowledgeDeleteDoc   = knowledgebase.DeleteDoc
 	settingsKnowledgeStaffLookup = staff.GetStaffGroupFresh
-	settingsKnowledgeConvFresh   = chatconv.GetFresh
+	settingsKnowledgeConvFresh   = chatConvGetFresh
 	// settingsKnowledgeDownload fetches one uploaded document; a variable only so tests can
 	// stub Telegram file downloads.
 	settingsKnowledgeDownload = downloadTelegramFileBytes

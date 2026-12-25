@@ -1,6 +1,8 @@
 package modules
 
 import (
+	"context"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -155,6 +157,35 @@ func updateCurrentChat(chatID int64, chatName string, userID int64) {
 		}
 		return nil, nil
 	})
+}
+
+// memberSeen reports whether userID is in the chat's stored member list: they wrote there, or the bot met
+// them there (noteMemberSeen). An unreadable list answers no.
+func memberSeen(ctx context.Context, chatID, userID int64) bool {
+	users, err := chats.GetChatUsersCachedContext(ctx, chatID)
+	return err == nil && slices.Contains(users, userID)
+}
+
+// noteMemberSeen puts a member met by their live record on the chat's stored member list, so that they are
+// still known as one after a ban.
+func noteMemberSeen(chatID int64, title string, userID int64) {
+	if userID > 0 && !staffServiceUserIDs[userID] {
+		updateCurrentChat(chatID, title, userID)
+	}
+}
+
+// targetWasMember reports whether the target of a ban or an unban is, or was, a member of the chat. A command
+// takes any user ID, so without this a group could name a stranger. It is asked before the ban: a ban makes
+// the live record of a stranger and of a member the same.
+func targetWasMember(ctx context.Context, b *gotgbot.Bot, chat *gotgbot.Chat, userID int64) bool {
+	if memberSeen(ctx, chat.Id, userID) {
+		return true
+	}
+	if readLiveTarget(b, chat.Id, userID) != liveTargetInChat {
+		return false
+	}
+	noteMemberSeen(chat.Id, chat.Title, userID)
+	return true
 }
 
 func (moduleStruct) logUsers(bot *gotgbot.Bot, ctx *ext.Context) error {

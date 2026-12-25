@@ -156,6 +156,7 @@ func TestModRecordLists(t *testing.T) {
 	// Added out of time order, so the order comes from created_at and not from the ID.
 	newest := add(t, record(chat, target, ActionMute, now.Add(-time.Hour)))
 	middle := add(t, record(chat, target, ActionWarn, now.Add(-48*time.Hour)))
+	seen(t, other, target)
 	elsewhere := add(t, record(other, target, ActionBan, now.Add(-2*time.Hour)))
 	add(t, record(chat, bystander, ActionKick, now))
 	practice := record(chat, target, ActionDelete, now)
@@ -203,11 +204,11 @@ func TestModRecordLists(t *testing.T) {
 		limit int
 		want  []int64
 	}{
-		{"all chats, newest first", time.Time{}, 10, []int64{newest, elsewhere, middle, old}},
+		{"all chats", time.Time{}, 10, []int64{newest, elsewhere, middle, old}},
 		{"since", since, 10, []int64{newest, elsewhere, middle}},
 		{"limit", time.Time{}, 2, []int64{newest, elsewhere}},
 	} {
-		rows, err := ListForMember(ctx, target, tc.since, []string{ActionWarn, ActionMute, ActionBan}, tc.limit)
+		rows, err := ListForMember(ctx, target, tc.since, []string{ActionWarn, ActionMute, ActionBan}, 5, tc.limit)
 		if got := ids(t, rows, err); !slices.Equal(got, tc.want) {
 			t.Errorf("ListForMember %s = %v, want %v", tc.name, got, tc.want)
 		}
@@ -258,7 +259,7 @@ func TestListForMemberFilters(t *testing.T) {
 	add(t, corrected)
 	add(t, record(chat, target, ActionDelete, now.Add(-time.Hour)))
 
-	rows, err := ListForMember(context.Background(), target, time.Time{}, []string{ActionWarn}, 1)
+	rows, err := ListForMember(context.Background(), target, time.Time{}, []string{ActionWarn}, 5, 1)
 	if got := ids(t, rows, err); !slices.Equal(got, []int64{warn}) {
 		t.Errorf("ListForMember = %v, want the older warn %d", got, warn)
 	}

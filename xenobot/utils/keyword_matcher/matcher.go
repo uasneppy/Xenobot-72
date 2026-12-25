@@ -1,30 +1,32 @@
 package keyword_matcher
 
 import (
+	"cmp"
+	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/cloudflare/ahocorasick"
-	log "github.com/sirupsen/logrus"
 )
 
+// KeywordMatcher finds which of a chat's words occur in a text. It keeps the words and nothing
+// built from them: an Aho-Corasick trie costs about 4 KB per byte of word, and any group's admin
+// chooses the words, so a trie per chat would let one group use up the bot's memory. It never
+// changes after newKeywordMatcher but for lastUsed, so concurrent readers need no lock.
 type KeywordMatcher struct {
-	matcher   *ahocorasick.Matcher
-	patterns  []string
-	mu        sync.RWMutex
-	lastBuild time.Time
-	lastUsed  atomic.Int64
+	patterns []string
+	lowered  []string
+	lastUsed atomic.Int64
 }
 
 func newKeywordMatcher(patterns []string) *KeywordMatcher {
 	km := &KeywordMatcher{
-		patterns: make([]string, len(patterns)),
+		patterns: slices.Clone(patterns),
+		lowered:  make([]string, len(patterns)),
 	}
-	copy(km.patterns, patterns)
-	km.build()
-	km.lastUsed.Store(time.Now().UnixNano())
+	for i, pattern := range patterns {
+		km.lowered[i] = strings.ToLower(pattern)
+	}
+	km.touch()
 	return km
 }
 
@@ -34,27 +36,6 @@ func (km *KeywordMatcher) touch() {
 
 func (km *KeywordMatcher) lastUsedTime() time.Time {
 	return time.Unix(0, km.lastUsed.Load())
-}
-
-func (km *KeywordMatcher) build() {
-	start := time.Now()
-	if len(km.patterns) == 0 {
-		km.matcher = nil
-		return
-	}
-
-	lowerPatterns := make([]string, len(km.patterns))
-	for i, pattern := range km.patterns {
-		lowerPatterns[i] = strings.ToLower(pattern)
-	}
-
-	km.matcher = ahocorasick.NewStringMatcher(lowerPatterns)
-	km.lastBuild = time.Now()
-
-	log.WithFields(log.Fields{
-		"patterns_count": len(km.patterns),
-		"build_time":     time.Since(start),
-	}).Debug("Built Aho-Corasick matcher")
 }
 
 // FirstMatch returns the pattern the scan of text meets first.
@@ -76,20 +57,26 @@ func (km *KeywordMatcher) Matches(text string) []string {
 	return matches
 }
 
-// scan returns the indexes of the patterns that occur in text.
+// scan returns the indexes of the patterns that occur in text, ordered by where the first
+// occurrence of each ends, the longer pattern first where two end together.
 func (km *KeywordMatcher) scan(text string) []int {
 	lowerText := strings.ToLower(text)
-
-	km.mu.RLock()
-	defer km.mu.RUnlock()
-
-	if km.matcher == nil {
-		return nil
+	type hit struct{ index, end, length int }
+	var hits []hit
+	for i, pattern := range km.lowered {
+		if pattern == "" {
+			continue
+		}
+		if at := strings.Index(lowerText, pattern); at >= 0 {
+			hits = append(hits, hit{index: i, end: at + len(pattern), length: len(pattern)})
+		}
 	}
-
-	// Matcher.Match is not safe for concurrent readers (it mutates m.counter and
-	// node counters); MatchThreadSafe is the library's concurrency-safe variant.
-	// The []byte conversion does not escape, so it allocates nothing and measures
-	// no slower than an unsafe.StringData view; the plain copy is kept.
-	return km.matcher.MatchThreadSafe([]byte(lowerText))
+	slices.SortStableFunc(hits, func(a, b hit) int {
+		return cmp.Or(cmp.Compare(a.end, b.end), cmp.Compare(b.length, a.length))
+	})
+	indexes := make([]int, len(hits))
+	for i, h := range hits {
+		indexes[i] = h.index
+	}
+	return indexes
 }

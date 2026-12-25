@@ -15,6 +15,7 @@ import (
 // withRaidAITextBudgets sets the hourly text budgets for the test and restores them when it ends.
 func withRaidAITextBudgets(t *testing.T, perAccount, perChat, total int64) {
 	t.Helper()
+	withKnownGroups(t)
 	pa, pc, pt := raidAITextUserHourlyBudget, raidAITextChatHourlyBudget, raidAITextGlobalHourlyBudget
 	raidAITextUserHourlyBudget, raidAITextChatHourlyBudget, raidAITextGlobalHourlyBudget = perAccount, perChat, total
 	t.Cleanup(func() {

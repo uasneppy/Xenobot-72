@@ -114,8 +114,8 @@ var aispamNoticePacerOptions = ratelimit.TelegramPacerOptions{
 var aispamNoticePacer = ratelimit.NewTelegramPacer(aispamNoticePacerOptions)
 
 // aispamNoticePaced runs one send of a notice under aispamNoticePacer, bounded by aispamNoticeCallTimeout.
-func aispamNoticePaced(ctx context.Context, call func(context.Context) error) error {
-	return aispamNoticePacer.Do(ctx, func(callCtx context.Context) error {
+func aispamNoticePaced(ctx context.Context, chatID int64, call func(context.Context) error) error {
+	return aispamNoticePacer.DoChat(ctx, chatID, func(callCtx context.Context) error {
 		bounded, cancel := context.WithTimeout(callCtx, aispamNoticeCallTimeout)
 		defer cancel()
 		return call(bounded)
@@ -149,7 +149,7 @@ func postAISpamNotice(poolCtx context.Context, task aispamTask) {
 		},
 		SendDefault: func(text string, opts *gotgbot.SendMessageOpts) (*gotgbot.Message, error) {
 			var sent *gotgbot.Message
-			err := aispamNoticePaced(poolCtx, func(callCtx context.Context) error {
+			err := aispamNoticePaced(poolCtx, task.chatID, func(callCtx context.Context) error {
 				var sendErr error
 				sent, sendErr = helpers.SendMessageWithErrorHandlingContext(callCtx, task.bot, task.chatID, text, opts)
 				return sendErr
@@ -158,7 +158,7 @@ func postAISpamNotice(poolCtx context.Context, task aispamTask) {
 		},
 		SendCustom: func(msg media.GreetingMessage) (*gotgbot.Message, error) {
 			var sent *gotgbot.Message
-			err := aispamNoticePaced(poolCtx, func(callCtx context.Context) error {
+			err := aispamNoticePaced(poolCtx, task.chatID, func(callCtx context.Context) error {
 				var sendErr error
 				sent, sendErr = media.SendGreetingMessageWithContext(callCtx, task.bot, task.chatID, msg)
 				return sendErr

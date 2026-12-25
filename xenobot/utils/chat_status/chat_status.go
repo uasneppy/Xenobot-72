@@ -389,15 +389,8 @@ func CanInvite(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, msg *gotgbo
 	}
 
 	userid := msg.From.Id
-	userMember, ok := getUserMemberWithCache(b, chat, userid, "CanInvite")
-	if !ok {
-		return false
-	}
-
-	if !userMember.CanInviteUsers && userMember.Status != "creator" {
-		return false
-	}
-	return true
+	// Not CanInviteUsers of the raw record: a restricted member carries it too, and it is no admin right.
+	return CanUserInvite(b, ctx, chat, userid)
 }
 
 // errNoMemberRecord is an empty answer of Telegram about a member, which says nothing.
@@ -502,6 +495,14 @@ func IsUserConnected(b *gotgbot.Bot, ctx *ext.Context, chatAdmin, botAdmin bool)
 					disconnectStale()
 					return nil
 				}
+				// /allowconnect off ends the connections members already have too. An admin command
+				// is refused below for anyone who is no admin, whatever the switch says.
+				if !chatAdmin && !connections.GetChatConnectionSetting(_chat.Id).AllowConnect &&
+					!IsUserAdmin(b, _chat.Id, user.Id) {
+					text, _ := tr.GetString("connections_connect_connection_disabled")
+					respondHTML(b, ctx, text)
+					return nil
+				}
 			}
 			chat = &_chat
 		} else {
@@ -552,6 +553,16 @@ func IsUserConnected(b *gotgbot.Bot, ctx *ext.Context, chatAdmin, botAdmin bool)
 		}
 	}
 	return chat
+}
+
+// respondHTML answers a button press with text as plain words, and a message with an HTML reply.
+func respondHTML(b *gotgbot.Bot, ctx *ext.Context, text string) {
+	if query, ok := callbackQueryFromContext(ctx); ok {
+		plain := strings.NewReplacer("<b>", "", "</b>", "").Replace(text)
+		_, _ = query.Answer(b, &gotgbot.AnswerCallbackQueryOpts{Text: plain})
+		return
+	}
+	_, _ = ctx.EffectiveMessage.Reply(b, text, formatting.Shtml())
 }
 
 func IsUserBanProtected(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userId int64) bool {

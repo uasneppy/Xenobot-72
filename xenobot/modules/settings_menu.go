@@ -292,6 +292,11 @@ func (p *settingsPress) owner() map[string]string {
 // view is the settingsView of the menu this press belongs to.
 func (p *settingsPress) view() settingsView {
 	key, value := p.ownerKV()
+	opener := staffFullName(&p.query.From)
+	if !p.private && p.member.IsAnonymous {
+		// The menu is read by the whole group, and this administrator chose not to be named there.
+		opener = ""
+	}
 	return settingsView{
 		Tr:         p.tr,
 		Private:    p.private,
@@ -299,7 +304,7 @@ func (p *settingsPress) view() settingsView {
 		OwnerValue: value,
 		GroupID:    p.group.Id,
 		GroupTitle: p.group.Title,
-		OpenerName: staffFullName(&p.query.From),
+		OpenerName: opener,
 		Now:        time.Now(),
 		Creator:    p.isGroupCreator(),
 		Owner:      p.member.Status == gotgbot.ChatMemberStatusCreator,

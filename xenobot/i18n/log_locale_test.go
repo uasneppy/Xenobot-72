@@ -56,6 +56,7 @@ var logLocaleShared = map[string]int{
 	"log_n_edit":        24,
 	"log_n_delete":      24,
 	"log_n_chat":        30,
+	"log_n_authority":   60,
 	"log_n_captcha":     20,
 }
 

@@ -355,7 +355,7 @@ func presenceRetractLine(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.Messa
 	if _, err := chatHistoryDeleteMessage(ctx, client, chatID, msgID); err != nil {
 		log.WithFields(fields).Warnf("[Presence] a line taken back could not leave the transcript: %s", chatRedisErrClass(err))
 	}
-	err = chatPaced(ctx, func(callCtx context.Context) error {
+	err = chatPaced(ctx, chatID, func(callCtx context.Context) error {
 		_, delErr := b.DeleteMessageWithContext(callCtx, chatID, msgID, nil)
 		return delErr
 	})

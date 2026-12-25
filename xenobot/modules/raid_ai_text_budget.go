@@ -9,7 +9,7 @@ import (
 
 // The hourly budgets of the raid-only TypeSafe text checks (LKR-08), the text twin of the
 // image budgets in raid_ai_image.go. They have keys of their own, so a text burst never spends
-// the image allowance and the reverse; only the stateless raidAIBudgetTake is shared. Only the
+// the image allowance and the reverse; only the stateless aiBudgetReserve is shared. Only the
 // raid-only path is budgeted: a text /aispam judges never reaches raidAIProcessText.
 
 const (
@@ -34,46 +34,44 @@ var (
 	raidAITextGlobalHourlyBudget int64 = 1000
 )
 
-// raidAIBudget is one hourly counter a check reserves a unit of.
-type raidAIBudget struct {
-	key   string
-	limit int64
-}
-
-// raidAIReserveUnits takes one unit of each budget in order with raidAIBudgetTake and stops at
-// the first refusal or error, so a later budget is never spent once an earlier one says no. A
-// refusal counts as capped and a Redis error (or no client) as shed; both are no verdict. what
-// names the check in the debug lines ("image" or "text").
-func raidAIReserveUnits(client *redis.Client, chatID int64, what string, budgets []raidAIBudget) bool {
+// raidAIReserveLane takes one unit of the lane's budgets. A refusal counts as capped and a Redis error (or
+// no client) as shed; both are no verdict. what names the check in the debug lines ("image" or "text").
+func raidAIReserveLane(client *redis.Client, chatID int64, what string, lane aiLaneBudget) bool {
 	if client == nil {
 		raidAIShed.Add(1)
 		log.Debugf("[RaidDetection] AI %s budget for chat %d could not be counted without Redis, no verdict", what, chatID)
 		return false
 	}
-	for _, budget := range budgets {
-		allowed, err := raidAIBudgetTake(client, budget.key, budget.limit)
-		if err != nil {
-			raidAIShed.Add(1)
-			log.Debugf("[RaidDetection] AI %s budget for chat %d could not be counted, no verdict: %v", what, chatID, err)
-			return false
-		}
-		if !allowed {
-			raidAICapped.Add(1)
-			log.Debugf("[RaidDetection] AI %s budget used up for chat %d, no verdict", what, chatID)
-			return false
-		}
+	scope, err := aiBudgetReserve(client, chatID, lane)
+	if err != nil {
+		raidAIShed.Add(1)
+		log.Debugf("[RaidDetection] AI %s budget for chat %d could not be counted, no verdict: %v", what, chatID, err)
+		return false
 	}
-	return true
+	if scope != aiBudgetTaken {
+		raidAICapped.Add(1)
+		log.Debugf("[RaidDetection] AI %s budget used up for chat %d, no verdict", what, chatID)
+	}
+	return scope == aiBudgetTaken
 }
 
-// raidAIReserveTextBudget takes one unit of the account's hourly text budget in this chat, then
-// one of the chat's, then one of the fleet's. The unit is reserved before the call, so a call
-// that fails still spends it (the conservative side).
+// raidAIAccountFloor is how many checks of each kind an account over its all-groups budget still gets in
+// each group in an hour (aiLaneBudget.accountFloor).
+const raidAIAccountFloor = 5
+
+// raidAIReserveTextBudget takes one unit of the account's hourly text budget in this chat and over all
+// chats, then of the chat's, then of the fleet's (aiBudgetReserve).
 func raidAIReserveTextBudget(client *redis.Client, chatID, userID int64) bool {
 	stamp := raidAIHourStamp(raidNow())
-	return raidAIReserveUnits(client, chatID, "text", []raidAIBudget{
-		{raidKey(chatID, raidPartAITextUserBudget+":"+strconv.FormatInt(userID, 10)+":"+stamp), raidAITextUserHourlyBudget},
-		{raidKey(chatID, raidPartAITextBudget+":"+stamp), raidAITextChatHourlyBudget},
-		{raidAITextGlobalBudgetPrefix + stamp, raidAITextGlobalHourlyBudget},
+	return raidAIReserveLane(client, chatID, "text", aiLaneBudget{
+		userKey:      raidKey(chatID, raidPartAITextUserBudget+":"+strconv.FormatInt(userID, 10)+":"+stamp),
+		accountKey:   aiAccountKey(raidAITextGlobalBudgetPrefix+"u:", userID, stamp),
+		chatKey:      raidKey(chatID, raidPartAITextBudget+":"+stamp),
+		poolKey:      raidAITextGlobalBudgetPrefix + "pool:" + stamp,
+		globalKey:    raidAITextGlobalBudgetPrefix + stamp,
+		userLimit:    raidAITextUserHourlyBudget,
+		chatLimit:    raidAITextChatHourlyBudget,
+		globalLimit:  raidAITextGlobalHourlyBudget,
+		accountFloor: raidAIAccountFloor,
 	})
 }

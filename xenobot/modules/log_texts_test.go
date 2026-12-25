@@ -91,6 +91,10 @@ func TestLogEditedMessages(t *testing.T) {
 		t.Fatalf("a command's edit posted %q", posts)
 	}
 
+	// Words edited into a command are shown all the same.
+	hidden := m.sent(u, 108, func(x *gotgbot.Message) { x.Text = "abuse" })
+	logWant(t, m.edit(hidden, command), "<b>• Було:</b> <code>abuse</code>", "<code>/forgetme</code>")
+
 	// An old edit that arrives late changes nothing.
 	late := m.sent(u, 106, func(x *gotgbot.Message) { x.Text = "a" })
 	first := *late

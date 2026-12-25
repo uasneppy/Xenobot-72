@@ -196,7 +196,7 @@ func TestPMCopiesEndToEnd(t *testing.T) {
 		e.wantGolden(sends[0], goldenModerationBanReason, member, id)
 
 		params := pmCopiesE2EOne(t, e.privateSends(e.settingsEnv, member), "sendMessage", "the member's private chat")
-		const want = "<b>Ann &amp; &lt;Bo&gt;</b>, you were banned from Lock Chat: spam &lt;b&gt;"
+		want := eventPMFrom("Lock Chat") + "<b>Ann &amp; &lt;Bo&gt;</b>, you were banned from Lock Chat: spam &lt;b&gt;"
 		if params["text"] != want || params["parse_mode"] != "HTML" {
 			t.Errorf("the private copy is %q (%v), want %q in HTML", params["text"], params["parse_mode"], want)
 		}
@@ -230,7 +230,7 @@ func TestPMCopiesEndToEnd(t *testing.T) {
 		}
 		params := rulesCallParams(t, seen[len(seen)-1])
 		// A private menu knows the group from its getChat, which the fake answers with the title "Test Chat".
-		want := "<b>Owner</b>, you were banned from Test Chat: " + staffMarker("settings_msg_sample_reason")
+		want := eventPMFrom("Test Chat") + "<b>Owner</b>, you were banned from Test Chat: " + staffMarker("settings_msg_sample_reason")
 		if params["text"] != want {
 			t.Errorf("the preview reads %q, want %q", params["text"], want)
 		}

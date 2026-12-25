@@ -45,7 +45,7 @@ type settingsView struct {
 	OwnerKey, OwnerValue string
 	GroupID              int64
 	GroupTitle           string
-	// OpenerName is the opener's full name, escaped by the renderer.
+	// OpenerName is the opener's full name, escaped by the renderer; empty names nobody.
 	OpenerName string
 	Now        time.Time
 	// Creator is true for a private menu whose presser is, by the live member record of the
@@ -544,7 +544,7 @@ func settingsMainEntries(b *gotgbot.Bot, tr *i18n.Translator, group *gotgbot.Cha
 // page's MainState returned it, which never names the Staff Group (D-21).
 func renderSettingsMain(v settingsView, entries []settingsMainEntry, notice string) settingsScreen {
 	body := []string{settingsText(v.Tr, "settings_main_hint")}
-	if !v.Private {
+	if !v.Private && v.OpenerName != "" {
 		owner := settingsText(v.Tr, "settings_main_owner", i18n.TranslationParams{"name": settingsNameToken})
 		body = append(body, lockdownSplice(owner, settingsNameToken, staffDisplayTitle(v.OpenerName)))
 	}

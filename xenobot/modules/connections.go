@@ -127,6 +127,9 @@ func (m moduleStruct) connect(b *gotgbot.Bot, ctx *ext.Context) error {
 	var replyMarkup gotgbot.ReplyMarkup
 
 	if ctx.Message.Chat.Type == "private" {
+		if len(ctx.Args()) > 1 && !connectLookupAllowed(b, ctx, user.Id) {
+			return ext.EndGroups
+		}
 		chat := extraction.ExtractChat(b, ctx)
 		if chat == nil {
 			return ext.EndGroups
@@ -385,6 +388,9 @@ func connectDeepLinkHandler(b *gotgbot.Bot, ctx *ext.Context, user *gotgbot.User
 		return ext.EndGroups
 	}
 
+	if !connectLookupAllowed(b, ctx, user.Id) {
+		return ext.EndGroups
+	}
 	cochat, err := b.GetChat(chatID, nil)
 	if err != nil || cochat == nil {
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))

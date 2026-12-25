@@ -51,7 +51,8 @@ func settingsPrivateURL(botUsername string, chatID int64) string {
 
 // settingsChoiceScreen is the reply to /settings: where to open the menu. Open here carries
 // the opener's ID u; Open in private is a URL button, left out (and logged) when the bot has
-// no username. The group's title is escaped and spliced in after translation.
+// no username. An openerID of 0 (an anonymous administrator) leaves Open here out: the ID in it is
+// readable by every member, and a menu in the group names its opener. The group's title is escaped and spliced in after translation.
 func settingsChoiceScreen(tr *i18n.Translator, botUsername string, chat *gotgbot.Chat, openerID int64) settingsScreen {
 	view := settingsView{
 		Tr:         tr,
@@ -65,8 +66,10 @@ func settingsChoiceScreen(tr *i18n.Translator, botUsername string, chat *gotgbot
 
 	k := newSettingsKeyboard(view)
 	var row []gotgbot.InlineKeyboardButton
-	if here, ok := k.button(settingsText(tr, "settings_btn_open_here"), map[string]string{"a": settingsActOpenHere}); ok {
-		row = append(row, here)
+	if openerID != 0 {
+		if here, ok := k.button(settingsText(tr, "settings_btn_open_here"), map[string]string{"a": settingsActOpenHere}); ok {
+			row = append(row, here)
+		}
 	}
 	if botUsername != "" {
 		row = append(row, gotgbot.InlineKeyboardButton{
@@ -113,7 +116,11 @@ func (m moduleStruct) settings(b *gotgbot.Bot, ctx *ext.Context) error {
 	if chat.Type == "private" {
 		return settingsPrivateList(b, ctx, chat, sender)
 	}
-	screen := settingsChoiceScreen(ctxTr(ctx), getBotUsername(b), chat, sender.Id)
+	openerID := sender.Id
+	if actorIsAnonymous(ctx) {
+		openerID = 0
+	}
+	screen := settingsChoiceScreen(ctxTr(ctx), getBotUsername(b), chat, openerID)
 	opts := formatting.Shtml()
 	opts.ReplyMarkup = screen.Keyboard
 	if _, err := msg.Reply(b, screen.Text, opts); err != nil {

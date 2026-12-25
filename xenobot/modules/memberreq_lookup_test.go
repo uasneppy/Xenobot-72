@@ -566,7 +566,7 @@ func TestMemberReqLookupPacer(t *testing.T) {
 			}
 		}
 		env.redis.FlushAll()
-		if err := memberReqPaced(context.Background(), func(context.Context) error { return nil }); err != nil {
+		if err := memberReqPaced(context.Background(), 0, func(context.Context) error { return nil }); err != nil {
 			t.Fatalf("memberReqPaced: %v", err)
 		}
 		if !env.redis.Exists(phase13Keys[0]) {
@@ -673,7 +673,7 @@ func TestMemberReqLookupPacer(t *testing.T) {
 		mreqSetKey(t, env, blockKey, 30*time.Second)
 		t.Cleanup(func() { env.redis.Del(blockKey) })
 
-		err := memberReqLookupPaced(context.Background(), func(ctx context.Context) error {
+		err := memberReqLookupPaced(context.Background(), 0, func(ctx context.Context) error {
 			_, callErr := env.bot.GetUserProfilePhotosWithContext(ctx, user, nil)
 			return callErr
 		})

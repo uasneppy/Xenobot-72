@@ -35,8 +35,8 @@ var chatPacer = ratelimit.NewTelegramPacer(ratelimit.TelegramPacerOptions{
 const chatCallTimeout = 10 * time.Second
 
 // chatPaced runs one Telegram call under the conversation pacer.
-func chatPaced(ctx context.Context, call func(context.Context) error) error {
-	return chatPacer.Do(ctx, func(callCtx context.Context) error {
+func chatPaced(ctx context.Context, chatID int64, call func(context.Context) error) error {
+	return chatPacer.DoChat(ctx, chatID, func(callCtx context.Context) error {
 		bounded, cancel := context.WithTimeout(callCtx, chatCallTimeout)
 		defer cancel()
 		return call(bounded)
@@ -45,8 +45,8 @@ func chatPaced(ctx context.Context, call func(context.Context) error) error {
 
 // showsUpPaced runs chatPaced and reports whether the Telegram request was actually issued (not stopped in the pacer
 // wait by a deadline/rate-limit before calling Telegram, nor answered with a 429 retry_after).
-func showsUpPaced(ctx context.Context, call func(context.Context) error) (err error, issued bool) {
-	err = chatPaced(ctx, func(c context.Context) error {
+func showsUpPaced(ctx context.Context, chatID int64, call func(context.Context) error) (err error, issued bool) {
+	err = chatPaced(ctx, chatID, func(c context.Context) error {
 		issued = true
 		callErr := call(c)
 		if _, limited := ratelimit.RetryAfterSeconds(callErr); limited {
@@ -73,7 +73,7 @@ func chatSendReply(ctx context.Context, b *gotgbot.Bot, job chatJob, text string
 func chatSendReplyIssued(ctx context.Context, b *gotgbot.Bot, job chatJob, text string) (*gotgbot.Message, bool, error) {
 	job.endTyping()
 	var sent *gotgbot.Message
-	err, issued := showsUpPaced(ctx, func(callCtx context.Context) error {
+	err, issued := showsUpPaced(ctx, job.chatID, func(callCtx context.Context) error {
 		msg, err := b.SendMessageWithContext(callCtx, job.chatID, text, &gotgbot.SendMessageOpts{
 			MessageThreadId:    job.threadID,
 			LinkPreviewOptions: &gotgbot.LinkPreviewOptions{IsDisabled: true},
@@ -90,7 +90,7 @@ func chatSendReplyIssued(ctx context.Context, b *gotgbot.Bot, job chatJob, text 
 
 // chatSendTyping shows "typing" in the chat once, best effort.
 func chatSendTyping(ctx context.Context, b *gotgbot.Bot, job chatJob) {
-	_ = chatPaced(ctx, func(callCtx context.Context) error {
+	_ = chatPaced(ctx, job.chatID, func(callCtx context.Context) error {
 		_, err := b.SendChatActionWithContext(callCtx, job.chatID, "typing", &gotgbot.SendChatActionOpts{
 			MessageThreadId: job.threadID,
 		})

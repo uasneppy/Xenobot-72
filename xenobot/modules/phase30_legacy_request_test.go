@@ -377,6 +377,7 @@ func TestLegacyPhase30Baseline(t *testing.T) {
 				FileName: "backup.json",
 			},
 		}
+		clearImportAttempt(owner.Id)
 		err = backupModule.importHandler(cancelBot, cancelImportCtx)
 		require.Equal(t, ext.EndGroups, err)
 		cancelMsgs := cancelClient.callsFor("sendMessage")

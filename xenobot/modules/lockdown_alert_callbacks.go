@@ -735,7 +735,7 @@ func (m moduleStruct) lockdownRevokeConfirm(
 	}
 
 	ctx := context.Background()
-	revokeErr := lockdownPaced(ctx, func(callCtx context.Context) error {
+	revokeErr := lockdownPaced(ctx, ld.ChatID, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
 		defer cancel()
 		_, err := b.RevokeChatInviteLinkWithContext(call, ld.ChatID, slot.Link, nil)
@@ -789,7 +789,7 @@ func lockdownPostLiftNotice(b *gotgbot.Bot, ld *models.ChatLockdown, text string
 		return nil, nil
 	}
 	var sent *gotgbot.Message
-	err := lockdownPaced(context.Background(), func(callCtx context.Context) error {
+	err := lockdownPaced(context.Background(), ld.ChatID, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
 		defer cancel()
 		var sendErr error

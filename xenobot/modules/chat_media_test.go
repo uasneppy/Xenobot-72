@@ -199,10 +199,10 @@ func TestChatFrameNotes(t *testing.T) {
 func TestChatMediaRecognitionAllProviders(t *testing.T) {
 	jpegBytes := raidAITestJPEG("chat-photo")
 	webpBytes := raidAITestWebP("chat-sticker")
-	pdfBytes := []byte("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n")
+	pdfBytes := []byte("%PDF-1.4\n1 0 obj\n<</Type /Page>>\nendobj\n")
 	codeBytes := []byte("func main() {\n\tprintln(\"tempe\")\n}\n")
 	oggBytes := chatTestOgg("e2e")
-	mp3Bytes := append([]byte("ID3\x04\x00\x00"), bytes.Repeat([]byte("mp3."), 24)...)
+	mp3Bytes := append([]byte("ID3\x04\x00\x00\x00\x00\x00\x00"), bytes.Repeat(append([]byte{0xFF, 0xFB, 0x90, 0x00}, make([]byte, 413)...), 40)...)
 
 	servedFiles := map[string][]byte{
 		"files/p800":     jpegBytes,

@@ -97,6 +97,9 @@ func (m moduleStruct) approveUser(b *gotgbot.Bot, ctx *ext.Context) error {
 		}
 		return ext.EndGroups
 	}
+	if !extraction.ConfirmUsername(b, ctx, targetUserID) {
+		return ext.EndGroups
+	}
 
 	already, err := approveMember(b, chat, targetUserID, user.Id, reason, logKnown(logActorOf(ctx, user)))
 	if already {

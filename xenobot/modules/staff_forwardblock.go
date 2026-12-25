@@ -130,11 +130,34 @@ var forwardBlockWrites = forwardBlockWriteSeams{
 	SetAction:      staff.SetForwardBlockAction,
 }
 
-// forwardBlockChat is what a live getChat answers for a source: its ID, type and title.
+// forwardBlockChat is what a live getChat answers for a source: its ID, type, title and public name.
 type forwardBlockChat struct {
-	ID    int64  `json:"id"`
-	Type  string `json:"type"`
-	Title string `json:"title"`
+	ID       int64  `json:"id"`
+	Type     string `json:"type"`
+	Title    string `json:"title"`
+	Username string `json:"username"`
+}
+
+// forwardBlockRequesterIn asks Telegram whether the person who adds a source is in that chat, a
+// variable so a test can script the answer. Any doubt is no.
+var forwardBlockRequesterIn = func(ctx context.Context, b *gotgbot.Bot, chatID, userID int64) bool {
+	if b == nil {
+		return false
+	}
+	callCtx, cancel := context.WithTimeout(ctx, forwardBlockResolveTimeout)
+	defer cancel()
+	member, err := b.GetChatMemberWithContext(callCtx, chatID, userID, nil)
+	if err != nil || member == nil {
+		return false
+	}
+	m := member.MergeChatMember()
+	switch m.Status {
+	case gotgbot.ChatMemberStatusCreator, gotgbot.ChatMemberStatusAdministrator, gotgbot.ChatMemberStatusMember:
+		return true
+	case gotgbot.ChatMemberStatusRestricted:
+		return m.IsMember
+	}
+	return false
 }
 
 // forwardBlockResolve looks a source up with one live getChat, a variable so a test can script the
@@ -228,8 +251,10 @@ func forwardBlockIsSourceType(chatType string) bool {
 // forwardBlockLookup resolves a parsed ref to the numeric ID and title to store, or the outcome that
 // refuses (point A): a name that Telegram does not know is not found, an answer that is not a
 // negative channel or group ID is not a source, a numeric ID Telegram refuses with a client error
-// is stored unverified with no title, and any other failure stores nothing.
-func forwardBlockLookup(ctx context.Context, b *gotgbot.Bot, ref forwardBlockRef) (id int64, title string, outcome forwardBlockAddOutcome) {
+// is stored unverified with no title, and any other failure stores nothing. The bot sees private
+// chats userID may not, so for a numeric ID the title is kept only for a chat with a public username
+// or one userID is in; every other answer reads the same as an ID Telegram refuses.
+func forwardBlockLookup(ctx context.Context, b *gotgbot.Bot, userID int64, ref forwardBlockRef) (id int64, title string, outcome forwardBlockAddOutcome) {
 	var query any = ref.ID
 	if ref.Username != "" {
 		query = ref.Username
@@ -245,7 +270,12 @@ func forwardBlockLookup(ctx context.Context, b *gotgbot.Bot, ref forwardBlockRef
 			return ref.ID, "", forwardBlockAdded
 		}
 	}
-	if chat.ID >= 0 || !forwardBlockIsSourceType(chat.Type) || (ref.Username == "" && chat.ID != ref.ID) {
+	source := chat.ID < 0 && forwardBlockIsSourceType(chat.Type)
+	if ref.Username == "" {
+		if !source || chat.ID != ref.ID || (chat.Username == "" && !forwardBlockRequesterIn(ctx, b, chat.ID, userID)) {
+			return ref.ID, "", forwardBlockAdded
+		}
+	} else if !source {
 		return 0, "", forwardBlockNotSource
 	}
 	return chat.ID, forwardBlockTitle(chat.Title), forwardBlockAdded
@@ -259,7 +289,7 @@ func applyForwardBlockAdd(ctx context.Context, b *gotgbot.Bot, staffChatID, user
 	if !ok {
 		return forwardBlockAddResult{Outcome: forwardBlockInvalidRef}
 	}
-	id, title, outcome := forwardBlockLookup(ctx, b, ref)
+	id, title, outcome := forwardBlockLookup(ctx, b, userID, ref)
 	if outcome != forwardBlockAdded {
 		return forwardBlockAddResult{Outcome: outcome}
 	}

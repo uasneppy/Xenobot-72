@@ -262,7 +262,10 @@ type Config struct {
 	// ChatGeminiModel (CHAT_GEMINI_MODEL, default gemini-4-hydrogen) are separate from
 	// AnthropicModel, which must stay a model that accepts a forced tool call; an invalid name
 	// is replaced by the default (or empty for Featherless) with a warning that logs no value.
-	EnableChat           bool
+	EnableChat bool
+	// ChatAllowedGroups (CHAT_ALLOWED_GROUPS) are the only groups conversations may run in; nil, the
+	// default, is every group. A value with no valid ID in it is no group.
+	ChatAllowedGroups    []int64
 	GeminiAPIKey         string
 	ChatAnthropicModel   string
 	ChatGeminiModel      string
@@ -409,6 +412,13 @@ func LoadDefaultLocation(name string) (*time.Location, error) {
 	return loc, nil
 }
 
+// minWebhookSecretLen is the shortest WEBHOOK_SECRET the bot starts with in webhook mode.
+const minWebhookSecretLen = 16
+
+// webhookSecretPlaceholderPrefix starts every example secret that sample.env and the docs have
+// ever shown ("your-random-secret-string" and the like), which are public.
+const webhookSecretPlaceholderPrefix = "your-"
+
 func ValidateConfig(cfg *Config) error {
 	loc, err := LoadDefaultLocation(cfg.DefaultTimezone)
 	if err != nil {
@@ -439,6 +449,14 @@ func ValidateConfig(cfg *Config) error {
 		}
 		if cfg.WebhookSecret == "" {
 			return fmt.Errorf("WEBHOOK_SECRET is required when USE_WEBHOOKS is enabled for security")
+		}
+		// Whoever knows the secret can post forged updates, so a copied example or a value short
+		// enough to guess is as good as none. The error never repeats the value.
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(cfg.WebhookSecret)), webhookSecretPlaceholderPrefix) {
+			return fmt.Errorf("WEBHOOK_SECRET is still the example value: set a random one (for example: openssl rand -hex 32)")
+		}
+		if len(cfg.WebhookSecret) < minWebhookSecretLen {
+			return fmt.Errorf("WEBHOOK_SECRET must be at least %d characters: set a random one (for example: openssl rand -hex 32)", minWebhookSecretLen)
 		}
 	}
 
@@ -556,6 +574,7 @@ func LoadConfig() (*Config, error) {
 		AIModerationProvider: os.Getenv("AI_MODERATION_PROVIDER"),
 
 		EnableChat:           typeConvertor{str: os.Getenv("ENABLE_CHAT")}.Bool(),
+		ChatAllowedGroups:    typeConvertor{str: os.Getenv("CHAT_ALLOWED_GROUPS")}.Int64List(),
 		GeminiAPIKey:         os.Getenv("GEMINI_API_KEY"),
 		ChatAnthropicModel:   os.Getenv("CHAT_ANTHROPIC_MODEL"),
 		ChatGeminiModel:      os.Getenv("CHAT_GEMINI_MODEL"),

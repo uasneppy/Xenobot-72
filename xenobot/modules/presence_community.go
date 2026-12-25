@@ -459,7 +459,7 @@ func communityPost(ctx, root context.Context, task chatRitualTask, text string, 
 		opts.MessageThreadId = task.threadID
 	}
 	var sent *gotgbot.Message
-	err, issued := showsUpPaced(ctx, func(callCtx context.Context) error {
+	err, issued := showsUpPaced(ctx, task.chatID, func(callCtx context.Context) error {
 		var sendErr error
 		sent, sendErr = task.bot.SendMessageWithContext(callCtx, task.chatID, text, opts)
 		return sendErr
@@ -511,7 +511,7 @@ func communityMemberState(member gotgbot.ChatMember) communityMembership {
 // communityMemberLookupLive reads a member's live record through the conversation pacer.
 func communityMemberLookupLive(ctx context.Context, b *gotgbot.Bot, chatID, userID int64) (gotgbot.ChatMember, error) {
 	var found gotgbot.ChatMember
-	err, _ := showsUpPaced(ctx, func(callCtx context.Context) error {
+	err, _ := showsUpPaced(ctx, chatID, func(callCtx context.Context) error {
 		var getErr error
 		found, getErr = b.GetChatMemberWithContext(callCtx, chatID, userID, nil)
 		return getErr
@@ -644,7 +644,7 @@ func communityMilestoneText(chatID, milestone int64) string {
 // communityMemberCountLive reads a group's member count through the conversation pacer.
 func communityMemberCountLive(ctx context.Context, b *gotgbot.Bot, chatID int64) (int64, error) {
 	var count int64
-	err, _ := showsUpPaced(ctx, func(callCtx context.Context) error {
+	err, _ := showsUpPaced(ctx, chatID, func(callCtx context.Context) error {
 		var getErr error
 		count, getErr = b.GetChatMemberCountWithContext(callCtx, chatID, nil)
 		return getErr

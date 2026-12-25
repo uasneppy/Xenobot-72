@@ -266,7 +266,7 @@ func memberReqPostNotice(ctx context.Context, b *gotgbot.Bot, chatID int64, text
 	if withButton {
 		opts.ReplyMarkup = keyboard
 	}
-	sent, err := memberReqNoticeSend(ctx, withButton, func(callCtx context.Context) (*gotgbot.Message, error) {
+	sent, err := memberReqNoticeSend(ctx, chatID, withButton, func(callCtx context.Context) (*gotgbot.Message, error) {
 		return b.SendMessageWithContext(callCtx, chatID, text, opts)
 	})
 	if err != nil {
@@ -288,7 +288,7 @@ func memberReqPostNotice(ctx context.Context, b *gotgbot.Bot, chatID int64, text
 // copy would stay in the group unscheduled with a live button; the send is reported failed, so a
 // mute notice goes to the undelivered path, which lifts the mute. A notice without a button is not
 // retried after ErrRateLimited, because nobody is waiting on it.
-func memberReqNoticeSend(ctx context.Context, withButton bool, send func(context.Context) (*gotgbot.Message, error)) (*gotgbot.Message, error) {
+func memberReqNoticeSend(ctx context.Context, chatID int64, withButton bool, send func(context.Context) (*gotgbot.Message, error)) (*gotgbot.Message, error) {
 	if withButton {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, memberReqMuteNoticeBudget)
@@ -297,7 +297,7 @@ func memberReqNoticeSend(ctx context.Context, withButton bool, send func(context
 	retried := false
 	for {
 		var sent *gotgbot.Message
-		err := memberReqPaced(ctx, func(callCtx context.Context) error {
+		err := memberReqPaced(ctx, chatID, func(callCtx context.Context) error {
 			var sendErr error
 			sent, sendErr = send(callCtx)
 			return sendErr
@@ -400,12 +400,12 @@ func memberReqPostEventNotice(ctx context.Context, b *gotgbot.Bot, c memberReqCa
 		Kind:      deletion.KindBotAuto,
 		Automatic: true,
 		SendDefault: func(text string, opts *gotgbot.SendMessageOpts) (*gotgbot.Message, error) {
-			return memberReqNoticeSend(ctx, withButton, func(callCtx context.Context) (*gotgbot.Message, error) {
+			return memberReqNoticeSend(ctx, chatID, withButton, func(callCtx context.Context) (*gotgbot.Message, error) {
 				return b.SendMessageWithContext(callCtx, chatID, text, opts)
 			})
 		},
 		SendCustom: func(msg media.GreetingMessage) (*gotgbot.Message, error) {
-			return memberReqNoticeSend(ctx, withButton, func(callCtx context.Context) (*gotgbot.Message, error) {
+			return memberReqNoticeSend(ctx, chatID, withButton, func(callCtx context.Context) (*gotgbot.Message, error) {
 				return media.SendGreetingMessageWithContext(callCtx, b, chatID, msg)
 			})
 		},

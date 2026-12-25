@@ -163,7 +163,7 @@ The easiest way to get a channel ID is to forward any message from the channel t
    ```bash
    USE_WEBHOOKS=true
    WEBHOOK_DOMAIN=https://your-domain.com
-   WEBHOOK_SECRET=your-secret-here
+   WEBHOOK_SECRET=<output of: openssl rand -hex 32>
    ```
 
 ### Connection Timeout

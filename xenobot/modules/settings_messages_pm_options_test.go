@@ -408,7 +408,7 @@ func TestSettingsMessagesPMOptions(t *testing.T) {
 		if gotGroup != "Custom group ban "+target.FirstName {
 			t.Errorf("custom group ban with PlainTone=true = %q, want custom override", gotGroup)
 		}
-		if gotPM != "Custom PM ban "+target.FirstName {
+		if gotPM != eventPMFromIn("en", "Lock Chat")+"Custom PM ban "+target.FirstName {
 			t.Errorf("custom PM ban with PlainTone=true = %q, want custom override", gotPM)
 		}
 

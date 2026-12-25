@@ -5,6 +5,7 @@ package modules
 import (
 	"context"
 	"fmt"
+	"html"
 	"os"
 	"strings"
 	"testing"
@@ -277,6 +278,27 @@ func (e *settingsEnv) newestChoice() (int64, gotgbot.InlineKeyboardButton) {
 	}
 	e.t.Fatal("the bot sent no settings choice message to the chat")
 	return 0, gotgbot.InlineKeyboardButton{}
+}
+
+// wantAnonymousChoice fails unless the newest message in the chat is the choice message with the
+// private link alone, and nothing sent there holds the tapper's ID or name.
+func (e *settingsEnv) wantAnonymousChoice(tapper gotgbot.User) {
+	e.t.Helper()
+	sent := e.fake.sentTo(e.chat.Id)
+	if len(sent) == 0 {
+		e.t.Fatal("the bot sent no settings choice message to the chat")
+	}
+	newest := sent[len(sent)-1]
+	buttons := settingsAllButtons(staffKeyboardOf(newest.Params["reply_markup"]))
+	if !strings.Contains(fmt.Sprint(newest.Params["text"]), staffMarker("settings_choose")) || len(buttons) != 1 || buttons[0].Url == "" {
+		e.t.Fatalf("the newest message is %v, want the choice message with one link", newest.Params)
+	}
+	for _, m := range sent {
+		if all := fmt.Sprintf("%v %+v", m.Params["text"], staffKeyboardOf(m.Params["reply_markup"])); strings.Contains(all, fmt.Sprint(tapper.Id)) ||
+			strings.Contains(all, html.EscapeString(tapper.FirstName)) {
+			e.t.Errorf("a message in the group names the anonymous administrator: %s", all)
+		}
+	}
 }
 
 // openMenu sends /settings as opener, presses Open here of the choice message as opener

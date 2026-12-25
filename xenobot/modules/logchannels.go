@@ -105,6 +105,30 @@ func channelForwardOrigin(msg *gotgbot.Message) (channelID, messageID int64, ok 
 	return origin.Chat.Id, origin.MessageId, true
 }
 
+// forwarderRunsChannel is the last check of a /setlog or /setarchive forward before its marker is
+// taken: whoever forwards the post has to be the channel's creator or an administrator who may post
+// there, read live. Without it anyone who sees the post could give the channel to a group of their
+// own. The bot is an administrator of the channel, so it can ask; a failed read refuses, and so does
+// an anonymous administrator of the group, who cannot be told apart. It answers a refusal itself.
+func forwarderRunsChannel(b *gotgbot.Bot, ctx *ext.Context, channelID, userID int64) bool {
+	anonymous := ctx.EffectiveSender != nil && ctx.EffectiveSender.IsAnonymousAdmin()
+	if !anonymous {
+		member, err := b.GetChatMember(channelID, userID, nil)
+		if err != nil || member == nil {
+			log.Warnf("[LogChannels] live check of user %d in channel %d failed: %v", userID, channelID, err)
+		} else {
+			m := member.MergeChatMember()
+			if m.Status == gotgbot.ChatMemberStatusCreator ||
+				(m.Status == gotgbot.ChatMemberStatusAdministrator && m.CanPostMessages) {
+				return true
+			}
+		}
+	}
+	text, _ := ctxTr(ctx).GetString("channel_link_not_admin")
+	replyHTML(b, ctx.EffectiveMessage, text)
+	return false
+}
+
 // setLog is /setlog. In a channel (step 1) the post needs no sender: it records a one-hour marker
 // for the post and asks for the forward. In a group, a forward of a marked post by a live
 // administrator binds the channel (step 2, bindSetLogForward), because the forward still carries
@@ -350,9 +374,10 @@ func (moduleStruct) setLogCategories(b *gotgbot.Bot, ctx *ext.Context, enable bo
 
 // bindSetLogForward is step 2 of /setlog, shared by the command and the group-11 watcher: a
 // forward, in a group, of a channel post that carries a live /setlog marker, by a live
-// administrator of that group, binds the channel as the group's log channel. The admin check runs
-// before the marker is consumed, so a member's forward never burns it. It replies logs_set_ok and
-// posts the settings log entry only when the channel was stored, and returns true then. When the
+// administrator of that group who also runs the channel (forwarderRunsChannel), binds the channel as
+// the group's log channel. The checks run before the marker is consumed, so nobody else's forward
+// burns it. It replies logs_set_ok and posts the settings log entry only when the channel was
+// stored, and returns true then; a channel that had the log before is told that it moved. When the
 // save fails after the marker was consumed it puts the marker back, replies
 // common_settings_save_failed and returns true, so a later forward can still bind. It replies
 // nothing on every other path.
@@ -371,6 +396,10 @@ func bindSetLogForward(b *gotgbot.Bot, ctx *ext.Context) bool {
 	if !ok || messageID == 0 {
 		return false
 	}
+	key := setlogPendingKey(channelID, messageID)
+	if _, ok := peekPendingMarker(key); !ok {
+		return false
+	}
 	from := chat_status.RequireUser(b, ctx)
 	if from == nil {
 		return false
@@ -378,11 +407,15 @@ func bindSetLogForward(b *gotgbot.Bot, ctx *ext.Context) bool {
 	if !chat_status.RequireUserAdmin(b, ctx, chat, from.Id) {
 		return false
 	}
-	key := setlogPendingKey(channelID, messageID)
+	if !forwarderRunsChannel(b, ctx, channelID, from.Id) {
+		return true
+	}
 	if !consumePendingMarker(key) {
 		return false
 	}
 	tr := ctxTr(ctx)
+	// Read before the write, whatever categories are on: the channel that loses the log is told.
+	old := logchannels.GetContext(tracing.UpdateContext(ctx), chat.Id)
 	if err := logchannels.Set(chat.Id, chat.Title, channelID); err != nil {
 		// The marker was consumed: give it back so the next forward can still bind.
 		log.Errorf("[LogChannels] Set for chat %d: %v", chat.Id, err)
@@ -398,6 +431,12 @@ func bindSetLogForward(b *gotgbot.Bot, ctx *ext.Context) bool {
 	logSettingsPost(b, chat, logActorOf(ctx, from), settingsPageLog, logTarget{}, false, func(v logView) []logLine {
 		return logStateLine(v, "log_l_logchannel", "log_w_linked")
 	})
+	if old != nil && old.LogChannelID != channelID {
+		to := logTarget{chat: *chat, channelID: old.LogChannelID}
+		logSettingsPost(b, chat, logActorOf(ctx, from), settingsPageLog, to, true, func(v logView) []logLine {
+			return logStateLine(v, "log_l_logchannel", "log_w_moved")
+		})
+	}
 	return true
 }
 

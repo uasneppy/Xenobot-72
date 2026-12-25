@@ -92,7 +92,8 @@ func newcomerRowOf(ctx *ext.Context, chatID, userID int64) newcomerRow {
 	return row
 }
 
-// newcomerJoined records a join. Bots never get a row.
+// newcomerJoined records a join. It is called for every delivery, not only the one that wins the join's
+// dedupe claim: a quick rejoin loses that claim to the first join. Bots never get a row.
 func newcomerJoined(chatID int64, chatType string, user gotgbot.User, at time.Time) {
 	if (chatType != "group" && chatType != "supergroup") || user.IsBot || user.Id <= 0 {
 		return
@@ -107,15 +108,15 @@ func newcomerJoined(chatID int64, chatType string, user gotgbot.User, at time.Ti
 	}
 }
 
-// newcomerLeft forgets a member who left.
-func newcomerLeft(chatID, userID int64) {
+// newcomerLeft forgets a member who left at at, unless they have joined again since.
+func newcomerLeft(chatID, userID int64, at time.Time) {
 	ctx, cancel := context.WithTimeout(context.Background(), newcomerTimeout)
 	defer cancel()
 	// Settings that cannot be read do not stop the delete: the row of someone gone is of no use.
 	if settings, err := newcomers.Get(ctx, chatID); err == nil && !settings.NeedsRows() {
 		return
 	}
-	if err := newcomers.Delete(ctx, chatID, userID); err != nil {
+	if err := newcomers.Delete(ctx, chatID, userID, at); err != nil {
 		newcomerWarnf(chatID, "a leaving member's row could not be deleted", err)
 	}
 }

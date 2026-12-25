@@ -119,11 +119,18 @@ func modLogAutoLane(chatID, minute int64, practice bool) modLogLane {
 	return lane
 }
 
-func modLogEventLane(chatID, minute int64) modLogLane {
-	return modLogLane{
-		count: fmt.Sprintf("xenobot:mod:log:{%d}:e:%d", chatID, minute), limit: logEventsPerMinute,
+// modLogEventLane is the lane of an event of kind. What decides who holds the group
+// (logKindAuthority) has a counter of its own, so no number of other events hides it.
+func modLogEventLane(chatID, minute int64, kind string) modLogLane {
+	lane := modLogLane{
+		count: fmt.Sprintf("xenobot:mod:log:{%d}:e:%d", chatID, minute),
+		other: fmt.Sprintf("xenobot:mod:log:{%d}:a:%d", chatID, minute), limit: logEventsPerMinute,
 		skip: fmt.Sprintf("xenobot:mod:logskip:{%d}:e", chatID), chats: modLogEventChatsKey,
 	}
+	if kind == logKindAuthority {
+		lane.count, lane.other = lane.other, lane.count
+	}
+	return lane
 }
 
 // modPostLog posts one action to the group's log channel, unless the category is off, no channel is
@@ -338,11 +345,16 @@ func modLogSend(ctx context.Context, b *gotgbot.Bot, chatID, userID, channelID i
 	}
 	// The wait is longer than the handler's own deadline, so it is measured against none.
 	wait, retry := logRetryAfter(context.Background(), err)
-	if !retry || !raidPosts.startBelow(logInFlightMax) {
+	var slot *logSlot
+	if retry {
+		slot = logSlotTake(chatID)
+	}
+	if slot == nil {
 		failed(err)
 		return
 	}
-	logGo(func(ctx context.Context) {
+	slot.park()
+	logGoSlot(slot, func(ctx context.Context) {
 		if err := logRetryWait(ctx, wait); err != nil {
 			failed(err)
 			return
