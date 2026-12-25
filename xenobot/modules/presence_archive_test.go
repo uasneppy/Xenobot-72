@@ -707,7 +707,12 @@ func TestSetRitualAndUnsetRitual(t *testing.T) {
 			t.Fatalf("logchannels.Set: %v", err)
 		}
 		t.Cleanup(func() { db.DB.Where("chat_id = ?", env.group.Id).Delete(&models.LogChannel{}) })
-		for command, word := range map[string]string{"/setritual": "log_w_set", "/unsetritual": "log_w_cleared"} {
+		// The order matters: /unsetritual has something to clear only after /setritual.
+		for _, step := range []struct{ command, word string }{
+			{"/setritual", "log_w_set"},
+			{"/unsetritual", "log_w_cleared"},
+		} {
+			command, word := step.command, step.word
 			update := textUpdate(env.group, env.admin, command)
 			update.Message.IsTopicMessage, update.Message.MessageThreadId = true, topicID
 			env.process(update)
@@ -716,6 +721,24 @@ func TestSetRitualAndUnsetRitual(t *testing.T) {
 			if got := env.lastText(channelID); !strings.Contains(got, "⚙️ #") || !strings.Contains(got, want) {
 				t.Fatalf("%s post = %q, want %q", command, got, want)
 			}
+		}
+
+		// With nothing set, /unsetritual posts nothing in the log channel.
+		channelRequests := func() (n int) {
+			env.mu.Lock()
+			defer env.mu.Unlock()
+			for _, c := range env.calls {
+				if c.Params["chat_id"] == strconv.FormatInt(channelID, 10) {
+					n++
+				}
+			}
+			return n
+		}
+		before := channelRequests()
+		env.process(textUpdate(env.group, env.admin, "/unsetritual"))
+		raidPosts.wait()
+		if got := channelRequests(); got != before {
+			t.Fatalf("log channel requests after /unsetritual with nothing set = %d, want %d", got, before)
 		}
 	})
 }
