@@ -155,6 +155,39 @@ func TestPassiveBanOfAParentFederationIsRecordedAndLifted(t *testing.T) {
 	require.Equal(t, []string{fmt.Sprint(chatID)}, unbannedChats(client, target))
 }
 
+// An old ban has no records, so when another federation of the chat's tree still bans, that
+// one takes the chat over and its /unfban lifts the ban. A recorded ban hands over only what
+// it placed.
+func TestUntrackedUnfbanHandsTheChatToTheRemainingBan(t *testing.T) {
+	for name, tracked := range map[string]bool{"untracked": false, "tracked": true} {
+		t.Run(name, func(t *testing.T) {
+			client := newModuleBotClient()
+			bot := newModuleTestBot(client)
+			fed, target := fedForRecords(t, "Own Fed "+name)
+			other, _ := fedForRecords(t, "Other Fed "+name)
+			require.NoError(t, federations.SubscribeFed(fed.FedID, other.FedID))
+			chatID := fedChatWithUsers(t, fed.FedID, target)
+			fban(t, fed.FedID, target)
+			fban(t, other.FedID, target)
+			require.NoError(t, db.DB.Model(&models.FederationBan{}).Where("fed_id = ? AND user_id = ?", fed.FedID, target).
+				Update("tracked", tracked).Error)
+
+			unfban(t, bot, fed.FedID, target)
+			require.Empty(t, unbannedChats(client, target), "the other federation still bans")
+
+			var unbanned []string
+			if !tracked {
+				require.Equal(t, []int64{chatID}, recordedChats(t, other.FedID, target))
+				unbanned = []string{fmt.Sprint(chatID)}
+			} else {
+				require.Empty(t, recordedChats(t, other.FedID, target))
+			}
+			unfban(t, bot, other.FedID, target)
+			require.Equal(t, unbanned, unbannedChats(client, target))
+		})
+	}
+}
+
 func TestChatThatLeftTheFederationIsNotTouched(t *testing.T) {
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)

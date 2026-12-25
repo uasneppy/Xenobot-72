@@ -1004,7 +1004,7 @@ func applyActiveUnfban(b *gotgbot.Bot, fedID string, userID int64, tracked bool,
 	}
 	var lift []int64
 	for _, chatID := range chatIDs {
-		if fedUnbanApplies(fedID, chatID, userID) {
+		if fedUnbanApplies(fedID, chatID, userID, tracked) {
 			lift = append(lift, chatID)
 		}
 	}
@@ -1029,8 +1029,9 @@ func activeUnfban(tracked bool) func(*gotgbot.Bot, string, int64, func(int64)) (
 // fedUnbanApplies reports whether fedID's /unfban may lift the ban in the chat. A chat that
 // no longer takes this federation's bans is left alone and its record dropped. A chat where
 // another federation of its tree still bans the user keeps them out, and that federation takes
-// the record. Anything that cannot be read leaves the chat and the record as they are.
-func fedUnbanApplies(fedID string, chatID, userID int64) bool {
+// the record; for an untracked ban it gets one whether or not there was one. Anything that
+// cannot be read leaves the chat and the record as they are.
+func fedUnbanApplies(fedID string, chatID, userID int64, tracked bool) bool {
 	unreadable := func(err error) bool {
 		log.Warnf("[Federations] active unfban: the bans of chat %d could not be read for user %d, nothing is unbanned there: %v", chatID, userID, err)
 		return false
@@ -1060,8 +1061,16 @@ func fedUnbanApplies(fedID string, chatID, userID int64) bool {
 	if ban == nil {
 		return true
 	}
-	recorded, err := federations.ListBanChats(fedID, userID)
-	if err == nil && slices.Contains(recorded, chatID) {
+	// An untracked ban has no records to tell what it placed, and it is lifted wherever the user
+	// was seen. The remaining federation takes the chat on the same footing, not on a confirmed
+	// ban, or its own /unfban would never lift it.
+	move := !tracked
+	if tracked {
+		var recorded []int64
+		recorded, err = federations.ListBanChats(fedID, userID)
+		move = slices.Contains(recorded, chatID)
+	}
+	if err == nil && move {
 		err = federations.MoveBanChat(fedID, source, chatID, userID)
 	}
 	if err != nil {

@@ -4327,7 +4327,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`federation_bans.tracked`, set only on a new row: banning or importing
   an older one again keeps it untracked) is lifted only in recorded chats still reached by that federation
   (its own or a subscriber's), an untracked one also wherever the user was seen. While another federation of the chat's
-  tree bans the user, the record moves to it. A failed unban keeps the record; a `chat_member` update that ends a ban
+  tree bans the user, the record moves to it (an untracked ban's chat is handed to it with or without one). A failed unban keeps the record; a `chat_member` update that ends a ban
   drops the chat's records. Limits: a supergroup migration orphans records, and without `chat_member` updates a ban the
   group places again after its own unban is still lifted.
 - A CSV the bot writes puts `'` before a text cell a spreadsheet would read as a formula (`escapeCSVText`), and
