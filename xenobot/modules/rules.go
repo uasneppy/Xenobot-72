@@ -286,9 +286,7 @@ func (moduleStruct) privaterules(bot *gotgbot.Bot, ctx *ext.Context) error {
 	if len(args) >= 2 {
 		switch strings.ToLower(args[1]) {
 		case "on", "yes", "true":
-			defer commandSetting(bot, chat, actorOfCommand(ctx), "log_w_privaterules", func(v logView) string {
-				return v.onOff(rules.GetChatRulesInfo(chat.Id).Private)
-			})()
+			defer commandSetting(bot, chat, actorOfCommand(ctx), "log_w_privaterules", privateRulesRead(chat.Id))()
 			if err := rules.SetPrivateRules(chat.Id, true); err != nil {
 				log.Errorf("[Rules] Failed to enable private rules for chat %d: %v", chat.Id, err)
 				text, _ = tr.GetString("common_settings_save_failed")
@@ -296,9 +294,7 @@ func (moduleStruct) privaterules(bot *gotgbot.Bot, ctx *ext.Context) error {
 				text, _ = tr.GetString("rules_private_pm_usage")
 			}
 		case "off", "no", "false":
-			defer commandSetting(bot, chat, actorOfCommand(ctx), "log_w_privaterules", func(v logView) string {
-				return v.onOff(rules.GetChatRulesInfo(chat.Id).Private)
-			})()
+			defer commandSetting(bot, chat, actorOfCommand(ctx), "log_w_privaterules", privateRulesRead(chat.Id))()
 			if err := rules.SetPrivateRules(chat.Id, false); err != nil {
 				log.Errorf("[Rules] Failed to disable private rules for chat %d: %v", chat.Id, err)
 				text, _ = tr.GetString("common_settings_save_failed")

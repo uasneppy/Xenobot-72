@@ -2,17 +2,23 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
+	"gorm.io/gorm"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/blacklists"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/captcha"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/connections"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/disabling"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/federations"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reports"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/rules"
 )
@@ -61,7 +67,8 @@ func pressAudit(b *gotgbot.Bot, chat *gotgbot.Chat, user gotgbot.User, key strin
 }
 
 // commandSetting reads a value no page shows, before its write. The returned func, deferred, reads it
-// again and posts the change, if any. key names the setting; read gives plain text.
+// again and posts the change, if any. key names the setting; read gives plain text, "" when the value
+// cannot be read, and then nothing is posted.
 func commandSetting(b *gotgbot.Bot, chat *gotgbot.Chat, by func() logActor, key string, read func(logView) string) func() {
 	if !commandLogs(chat) {
 		return func() {}
@@ -70,7 +77,7 @@ func commandSetting(b *gotgbot.Bot, chat *gotgbot.Chat, by func() logActor, key 
 	was := read(view)
 	return func() {
 		now := read(view)
-		if now == was {
+		if now == was || was == "" || now == "" {
 			return
 		}
 		logSetting(b, chat, by(),
@@ -104,15 +111,79 @@ func logChatOf(press *gotgbot.Chat, chatID int64) *gotgbot.Chat {
 }
 
 // commandCount is commandSetting's read of the size of a list that a command empties.
-func commandCount(size func() int) func(logView) string {
-	return func(logView) string { return strconv.Itoa(size()) }
+func commandCount(size func(context.Context, int64) (int64, error), chatID int64) func(logView) string {
+	return func(logView) string {
+		n, err := size(context.Background(), chatID)
+		if err != nil {
+			return ""
+		}
+		return strconv.FormatInt(n, 10)
+	}
+}
+
+// countBlacklist is commandCount's size of the blacklist.
+func countBlacklist(ctx context.Context, chatID int64) (int64, error) {
+	rows, err := blacklists.ListBlacklistEntriesFresh(ctx, chatID)
+	return int64(len(rows)), err
+}
+
+// commandSwitch is commandSetting's read of an on/off column of the group's row of T; no row is off.
+// The settings' own getters answer a default when the read fails, which would log as a change.
+func commandSwitch[T any](chatID int64, on func(T) bool) func(logView) string {
+	return func(v logView) string {
+		var row T
+		err := db.GetRecordContext(context.Background(), &row, map[string]any{"chat_id": chatID})
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return ""
+		}
+		return v.onOff(on(row))
+	}
+}
+
+func privateRulesRead(chatID int64) func(logView) string {
+	return commandSwitch(chatID, func(r models.RulesSettings) bool { return r.Private })
+}
+
+func privateNotesRead(chatID int64) func(logView) string {
+	return commandSwitch(chatID, func(r models.NotesSettings) bool { return r.Private })
+}
+
+// allowConnectRead takes the value from the getter, which stores the default of a new group.
+func allowConnectRead(chatID int64) func(logView) string {
+	readable := commandSwitch(chatID, func(models.ConnectionChatSettings) bool { return true })
+	return func(v logView) string {
+		if readable(v) == "" {
+			return ""
+		}
+		return v.onOff(connections.GetChatConnectionSetting(chatID).AllowConnect)
+	}
+}
+
+func disableDelRead(chatID int64) func(logView) string {
+	return commandSwitch(chatID, func(r models.DisableChatSettings) bool { return r.DeleteCommands })
+}
+
+func antiChannelPinRead(chatID int64) func(logView) string {
+	return commandSwitch(chatID, func(r models.PinSettings) bool { return r.AntiChannelPin })
+}
+
+func cleanLinkedRead(chatID int64) func(logView) string {
+	return commandSwitch(chatID, func(r models.PinSettings) bool { return r.CleanLinked })
+}
+
+func fedQuietRead(chatID int64) func(logView) string {
+	return commandSwitch(chatID, func(r models.FederationChat) bool { return r.Quiet })
 }
 
 // rulesButtonRead is the custom name of a group's rules button for commandSetting.
 func rulesButtonRead(chatID int64) func(logView) string {
 	return func(v logView) string {
-		if name := rules.GetChatRulesInfo(chatID).RulesBtn; name != "" {
-			return name
+		row, err := rules.LoadRulesSettingsContext(context.Background(), chatID)
+		if err != nil {
+			return ""
+		}
+		if row.RulesBtn != "" {
+			return row.RulesBtn
 		}
 		return logWord(v.Tr, "log_w_none", nil)
 	}
@@ -193,7 +264,11 @@ func chatFedName(ctx context.Context, chat *gotgbot.Chat) string {
 // commandQuiet is commandSetting for the companion's quiet time.
 func commandQuiet(b *gotgbot.Bot, chat *gotgbot.Chat, by func() logActor) func() {
 	return commandSetting(b, chat, by, "log_w_quiet", func(v logView) string {
-		if end, err := chatQuietEnd(context.Background(), chat.Id); err == nil && end.After(chatQuietNow()) {
+		end, err := chatQuietEnd(context.Background(), chat.Id)
+		switch {
+		case err != nil:
+			return ""
+		case end.After(chatQuietNow()):
 			return v.time(end)
 		}
 		return v.onOff(false)

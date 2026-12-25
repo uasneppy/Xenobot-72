@@ -296,10 +296,7 @@ func (moduleStruct) quietFed(b *gotgbot.Bot, ctx *ext.Context) error {
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
-	defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_fed_quiet", func(v logView) string {
-		membership := federations.GetChatFedContext(context.Background(), chat.Id)
-		return v.onOff(membership != nil && membership.Quiet)
-	})()
+	defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_fed_quiet", fedQuietRead(chat.Id))()
 	if err := federations.SetQuietFed(chat.Id, enabled); err != nil {
 		text, _ := tr.GetString("feds_not_in_fed")
 		replyHTML(b, msg, text)

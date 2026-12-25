@@ -370,9 +370,7 @@ func (moduleStruct) antichannelpin(b *gotgbot.Bot, ctx *ext.Context) error {
 		switch strings.ToLower(args[1]) {
 		case "on", "yes", "true":
 			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
-			defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_antichannelpin", func(v logView) string {
-				return v.onOff(pins.GetPinData(chat.Id).AntiChannelPin)
-			})()
+			defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_antichannelpin", antiChannelPinRead(chat.Id))()
 			if err := pins.SetAntiChannelPin(chat.Id, true); err != nil {
 				log.Errorf("[Pins] SetAntiChannelPin failed for chat %d: %v", chat.Id, err)
 				errText, _ := tr.GetString("common_settings_save_failed")
@@ -387,9 +385,7 @@ func (moduleStruct) antichannelpin(b *gotgbot.Bot, ctx *ext.Context) error {
 			}
 		case "off", "no", "false":
 			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
-			defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_antichannelpin", func(v logView) string {
-				return v.onOff(pins.GetPinData(chat.Id).AntiChannelPin)
-			})()
+			defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_antichannelpin", antiChannelPinRead(chat.Id))()
 			if err := pins.SetAntiChannelPin(chat.Id, false); err != nil {
 				log.Errorf("[Pins] SetAntiChannelPin failed for chat %d: %v", chat.Id, err)
 				errText, _ := tr.GetString("common_settings_save_failed")
@@ -452,9 +448,7 @@ func (moduleStruct) cleanlinked(b *gotgbot.Bot, ctx *ext.Context) error {
 		switch strings.ToLower(args[1]) {
 		case "on", "yes", "true":
 			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
-			defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_cleanlinked", func(v logView) string {
-				return v.onOff(pins.GetPinData(chat.Id).CleanLinked)
-			})()
+			defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_cleanlinked", cleanLinkedRead(chat.Id))()
 			if err := pins.SetCleanLinked(chat.Id, true); err != nil {
 				log.Errorf("[Pins] SetCleanLinked failed for chat %d: %v", chat.Id, err)
 				errText, _ := tr.GetString("common_settings_save_failed")
@@ -469,9 +463,7 @@ func (moduleStruct) cleanlinked(b *gotgbot.Bot, ctx *ext.Context) error {
 			}
 		case "off", "no", "false":
 			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
-			defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_cleanlinked", func(v logView) string {
-				return v.onOff(pins.GetPinData(chat.Id).CleanLinked)
-			})()
+			defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_cleanlinked", cleanLinkedRead(chat.Id))()
 			if err := pins.SetCleanLinked(chat.Id, false); err != nil {
 				log.Errorf("[Pins] SetCleanLinked failed for chat %d: %v", chat.Id, err)
 				errText, _ := tr.GetString("common_settings_save_failed")
