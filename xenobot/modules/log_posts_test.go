@@ -142,7 +142,7 @@ func logWorstPosts(t *testing.T, v logView) map[string]logPost {
 	for kind := range staffLogLooks {
 		card.Kind = kind
 		posts["staff "+string(kind)] = composeStaffActionLog(v, card, logTestAt.Unix(), false)
-		posts["undo "+string(kind)] = composeStaffUndoLog(v, card, logWorstName, logTestAt.Unix(), false)
+		posts["undo "+string(kind)] = composeStaffUndoLog(v, card, logWorstName, "", logTestAt.Unix(), false)
 	}
 	posts["self kick"] = selfLogPost(v, *reporter, "kickme")
 	posts["self ban"] = selfLogPost(v, *reporter, "banme")

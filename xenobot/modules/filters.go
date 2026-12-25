@@ -623,9 +623,7 @@ func (moduleStruct) filtersButtonHandler(b *gotgbot.Bot, ctx *ext.Context) error
 
 	switch response {
 	case "yes":
-		defer commandSetting(b, chat, pressActorOf(b, chat, user), "log_w_filters", commandCount(func() int {
-			return len(db_filters.GetFiltersList(chat.Id))
-		}))()
+		defer commandSetting(b, chat, pressActorOf(b, chat, user), "log_w_filters", commandCount(db_filters.CountFiltersContext, chat.Id))()
 		if err := db_filters.RemoveAllFilters(chat.Id); err != nil {
 			helpText, _ = tr.GetString("filters_clear_all_failed")
 			if helpText == "" {

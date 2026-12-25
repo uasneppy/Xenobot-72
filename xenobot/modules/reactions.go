@@ -304,9 +304,7 @@ func (m moduleStruct) resetReactions(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 
-	defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_reactions", commandCount(func() int {
-		return len(reactions.GetReactionsContext(context.Background(), chat.Id))
-	}))()
+	defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_reactions", commandCount(reactions.CountReactionsFresh, chat.Id))()
 	if err := reactions.ResetReactions(chat.Id); err != nil {
 		log.Errorf("[Reactions] Failed to reset reactions: %v", err)
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))

@@ -491,9 +491,7 @@ func (moduleStruct) privNote(b *gotgbot.Bot, ctx *ext.Context) error {
 		case "on", "yes", "true":
 			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 			txt, _ = tr.GetString("notes_private_enabled")
-			defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_privnote", func(v logView) string {
-				return v.onOff(notes.GetNotes(chat.Id).PrivateNotesEnabled())
-			})()
+			defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_privnote", privateNotesRead(chat.Id))()
 			if err := noteWrites.PrivateNotes(chat.Id, true); err != nil {
 				log.Errorf("[Notes] Failed to enable private notes for chat %d: %v", chat.Id, err)
 				txt, _ = tr.GetString("common_settings_save_failed")
@@ -501,9 +499,7 @@ func (moduleStruct) privNote(b *gotgbot.Bot, ctx *ext.Context) error {
 		case "off", "no", "false":
 			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 			txt, _ = tr.GetString("notes_private_disabled")
-			defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_privnote", func(v logView) string {
-				return v.onOff(notes.GetNotes(chat.Id).PrivateNotesEnabled())
-			})()
+			defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_privnote", privateNotesRead(chat.Id))()
 			if err := noteWrites.PrivateNotes(chat.Id, false); err != nil {
 				log.Errorf("[Notes] Failed to disable private notes for chat %d: %v", chat.Id, err)
 				txt, _ = tr.GetString("common_settings_save_failed")
@@ -870,9 +866,7 @@ func (moduleStruct) notesButtonHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 			helpText, _ = tr.GetString("error_generic")
 			break
 		}
-		defer commandSetting(b, chat, pressActorOf(b, chat, user), "log_w_notes", commandCount(func() int {
-			return len(notes.GetNotesListContext(context.Background(), chat.Id, true))
-		}))()
+		defer commandSetting(b, chat, pressActorOf(b, chat, user), "log_w_notes", commandCount(notes.CountNotesFresh, chat.Id))()
 		if err := notes.RemoveAllNotes(chat.Id); err != nil {
 			log.Errorf("[Notes] Failed to remove all notes: %v", err)
 			helpText, _ = tr.GetString("error_generic")

@@ -81,18 +81,14 @@ func (m moduleStruct) allowConnect(b *gotgbot.Bot, ctx *ext.Context) error {
 		toogleOption := args[1]
 		switch toogleOption {
 		case "on", "true", "yes":
-			defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_allowconnect", func(v logView) string {
-				return v.onOff(connections.GetChatConnectionSetting(chat.Id).AllowConnect)
-			})()
+			defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_allowconnect", allowConnectRead(chat.Id))()
 			if err := connections.ToggleAllowConnect(chat.Id, true); err != nil {
 				text, _ = tr.GetString("common_settings_save_failed")
 			} else {
 				text, _ = tr.GetString(strings.ToLower(m.moduleName) + "_allow_connect_turned_on")
 			}
 		case "off", "false", "no":
-			defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_allowconnect", func(v logView) string {
-				return v.onOff(connections.GetChatConnectionSetting(chat.Id).AllowConnect)
-			})()
+			defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_allowconnect", allowConnectRead(chat.Id))()
 			if err := connections.ToggleAllowConnect(chat.Id, false); err != nil {
 				text, _ = tr.GetString("common_settings_save_failed")
 			} else {

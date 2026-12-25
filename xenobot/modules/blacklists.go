@@ -840,9 +840,7 @@ func (m moduleStruct) buttonHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 	case "yes":
 		pressed := query.Message.GetChat()
 		chatID := pressed.Id
-		defer commandSetting(b, &pressed, pressActorOf(b, &pressed, user), "log_w_blacklist", commandCount(func() int {
-			return len(blacklists.GetBlacklistSettingsContext(context.Background(), chatID))
-		}))()
+		defer commandSetting(b, &pressed, pressActorOf(b, &pressed, user), "log_w_blacklist", commandCount(countBlacklist, chatID))()
 		if err := blacklists.RemoveAllBlacklist(chatID); err != nil {
 			log.WithFields(log.Fields{
 				"chatId": chatID,

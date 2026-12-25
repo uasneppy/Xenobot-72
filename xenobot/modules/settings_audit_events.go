@@ -25,6 +25,12 @@ func logPressActor(b *gotgbot.Bot, chat *gotgbot.Chat, user gotgbot.User) logAct
 	return settingsAuditActor(user, member)
 }
 
+// logPresserLater is logPressActor for a press that must not wait for it: the post asks.
+func logPresserLater(b *gotgbot.Bot, chat *gotgbot.Chat, user gotgbot.User) logActor {
+	c := *chat
+	return logActor{Anonymous: true, ask: func() logActor { return logPressActor(b, &c, user) }}
+}
+
 // settingsAuditSection is the post's page line.
 func settingsAuditSection(v logView, page string) logLine {
 	pg, ok := settingsPageByKey(page)
@@ -41,7 +47,7 @@ func logSettingsCopied(b *gotgbot.Bot, target *gotgbot.Chat, user gotgbot.User) 
 	if !ok {
 		return
 	}
-	by := logPressActor(b, target, user)
+	by := logPresserLater(b, target, user)
 	logActionTo(b, to, func(v logView) logPost {
 		return settingsLogPost(v, by, settingsAuditSection(v, settingsPageCopy),
 			logLine{"", html.EscapeString(logWord(v.Tr, "log_w_copied", nil))})

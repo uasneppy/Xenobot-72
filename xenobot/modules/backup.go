@@ -964,7 +964,7 @@ func (m moduleStruct) handleConfirmImport(b *gotgbot.Bot, ctx *ext.Context, tr *
 	}
 
 	if to.ok {
-		to.post(b, logPressActor(b, chat, ctx.CallbackQuery.From), "log_w_imported", modules, report.Skipped)
+		to.post(b, logPresserLater(b, chat, ctx.CallbackQuery.From), "log_w_imported", modules, report.Skipped)
 	}
 
 	text := formatBackupImportSuccess(tr, modules, report)
@@ -1052,7 +1052,7 @@ func (m moduleStruct) handleConfirmReset(b *gotgbot.Bot, ctx *ext.Context, tr *i
 	}
 
 	if to.ok {
-		to.post(b, logPressActor(b, chat, ctx.CallbackQuery.From), "log_w_reset", modules, 0)
+		to.post(b, logPresserLater(b, chat, ctx.CallbackQuery.From), "log_w_reset", modules, 0)
 	}
 
 	text := formatBackupResetSuccess(tr, modules)

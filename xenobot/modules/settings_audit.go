@@ -155,6 +155,7 @@ func settingsAuditLines(v logView, changes []settingsAuditChange) []logLine {
 
 // settingsLogPost is the frame of every settings post: who changed it, then lines.
 func settingsLogPost(v logView, by logActor, lines ...logLine) logPost {
+	by = v.checked(by)
 	return logPost{
 		Icon: "⚙️", Tag: "log_t_settings",
 		Lines: append([]logLine{{"log_l_who", by.html(v)}}, lines...),

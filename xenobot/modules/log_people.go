@@ -75,6 +75,16 @@ func logChatName(id int64, title, username string) string {
 type logActor struct {
 	User      *gotgbot.User
 	Anonymous bool
+	// Unchecked is an account from an update that names an anonymous admin like anybody else: a
+	// command in the bot's private chat, or a button. The post passes it through logView.checked.
+	Unchecked bool
+	// ask finds a button's presser where the post is built; until then the actor names nobody.
+	ask func() logActor
+}
+
+// logShownIn is the logView.shown of a post about chatID.
+func logShownIn(b *gotgbot.Bot, chatID int64) func(logActor) logActor {
+	return func(a logActor) logActor { return logShownActor(b, chatID, a) }
 }
 
 // logActorOf is the actor of a command or a button press by u: actorIsAnonymous(ctx) or the Group
@@ -83,7 +93,16 @@ func logActorOf(ctx *ext.Context, u *gotgbot.User) logActor {
 	if actorIsAnonymous(ctx) || (u != nil && u.Id == lockdownGroupAnonymousBot) {
 		return logActor{Anonymous: true}
 	}
-	return logActor{User: u}
+	return logActor{User: u, Unchecked: updateShowsAccount(ctx)}
+}
+
+// updateShowsAccount reads the update's own message: handlers point ctx.EffectiveChat at a
+// connected group.
+func updateShowsAccount(ctx *ext.Context) bool {
+	if ctx == nil || ctx.Update == nil {
+		return false
+	}
+	return ctx.CallbackQuery != nil || ctx.Message != nil && ctx.Message.Chat.Type == "private"
 }
 
 // logActorFrom is the actor of an update that names its performer.

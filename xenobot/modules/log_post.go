@@ -46,6 +46,18 @@ type logPost struct {
 type logView struct {
 	Tr  *i18n.Translator
 	Loc *time.Location
+	// shown is set where a post is built, and answers for an unchecked actor.
+	shown func(logActor) logActor
+}
+
+func (v logView) checked(a logActor) logActor {
+	if a.ask != nil {
+		return a.ask()
+	}
+	if a.Unchecked && v.shown != nil {
+		return v.shown(a)
+	}
+	return a
 }
 
 // logWord is the text of key; empty when the language has none.
