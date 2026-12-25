@@ -4315,6 +4315,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   ban answers `feds_unfban_not_banned`. A federation runs one fan-out at a time, in order (`queueFedFanout`: a newer one
   about a user replaces one that waits, 500 may wait). The fan-out is a recover-protected goroutine with no shutdown drain (a restart cuts
   it off, accepted). They sit outside the `xenobot:cache:` prefix, so `CLEAR_CACHE_ON_STARTUP` keeps them.
+- Federation governance (promote, demote, rename, subscriptions, import, fed log, reason switch, join, leave, delete)
+  is told to the owner and fed log through `logFedChange`/`logFedChat` (`feds_log_*`, each destination's language);
+  `/delfed` before the rows go, a moved or removed fed log in the old chat only. A Staff Group is never named.
 - `/unfban` lifts only bans the federation placed: `federation_ban_chats` (fed that owns the ban, chat, user; not in
   backups) is written after a confirmed ban by the fan-out and the passive check. The fan-out reads the member first and
   neither bans nor records one already banned; an unreadable member counts as a failed group. A tracked ban

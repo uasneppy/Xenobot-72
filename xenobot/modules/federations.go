@@ -22,7 +22,9 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/federations"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
@@ -121,6 +123,10 @@ func (moduleStruct) renameFed(b *gotgbot.Bot, ctx *ext.Context) error {
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
+	var oldName string
+	if before := federations.GetFedByOwner(from.Id); before != nil {
+		oldName = before.Name
+	}
 	fed, err := federations.RenameFederation(from.Id, name)
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
@@ -136,6 +142,7 @@ func (moduleStruct) renameFed(b *gotgbot.Bot, ctx *ext.Context) error {
 		"name": html.EscapeString(fed.Name),
 	})
 	replyHTML(b, msg, text)
+	logFedChange(b, fed, from, "feds_log_renamed", i18n.TranslationParams{"old": html.EscapeString(oldName)})
 	return ext.EndGroups
 }
 
@@ -231,6 +238,7 @@ func (moduleStruct) joinFed(b *gotgbot.Bot, ctx *ext.Context) error {
 		"id":   fed.FedID,
 	})
 	replyHTML(b, msg, text)
+	logFedChat(b, fed, from, "feds_log_joined", chat)
 	return ext.EndGroups
 }
 
@@ -253,6 +261,10 @@ func (moduleStruct) leaveFed(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 	left := chatFedName(tracing.UpdateContext(ctx), chat)
+	var leftFed *models.Federation
+	if membership := federations.GetChatFedContext(tracing.UpdateContext(ctx), chat.Id); membership != nil {
+		leftFed = federations.GetFedContext(tracing.UpdateContext(ctx), membership.FedID)
+	}
 	if err := federations.LeaveFed(chat.Id); err != nil {
 		text, _ := tr.GetString("feds_not_in_fed")
 		replyHTML(b, msg, text)
@@ -261,6 +273,7 @@ func (moduleStruct) leaveFed(b *gotgbot.Bot, ctx *ext.Context) error {
 	commandEntry(b, chat, actorOfCommand(ctx), "log_w_fed_left", logText(left, settingsAuditRunes))
 	text, _ := tr.GetString("feds_left")
 	replyHTML(b, msg, text)
+	logFedChat(b, leftFed, from, "feds_log_left", chat)
 	return ext.EndGroups
 }
 
@@ -543,10 +556,10 @@ func (moduleStruct) changeFedAdmin(b *gotgbot.Bot, ctx *ext.Context, promote boo
 			replyHTML(b, msg, text)
 			return ext.EndGroups
 		}
-		text, _ := tr.GetString("feds_promoted", i18n.TranslationParams{
-			"user": formatting.MentionHtml(targetID, strconv.FormatInt(targetID, 10)),
-		})
+		target := formatting.MentionHtml(targetID, strconv.FormatInt(targetID, 10))
+		text, _ := tr.GetString("feds_promoted", i18n.TranslationParams{"user": target})
 		replyHTML(b, msg, text)
+		logFedChange(b, fed, from, "feds_log_promoted", i18n.TranslationParams{"target": target})
 		return ext.EndGroups
 	}
 	if err := federations.DemoteFedAdmin(fed.FedID, targetID); err != nil {
@@ -554,10 +567,10 @@ func (moduleStruct) changeFedAdmin(b *gotgbot.Bot, ctx *ext.Context, promote boo
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
-	text, _ := tr.GetString("feds_demoted", i18n.TranslationParams{
-		"user": formatting.MentionHtml(targetID, strconv.FormatInt(targetID, 10)),
-	})
+	target := formatting.MentionHtml(targetID, strconv.FormatInt(targetID, 10))
+	text, _ := tr.GetString("feds_demoted", i18n.TranslationParams{"user": target})
 	replyHTML(b, msg, text)
+	logFedChange(b, fed, from, "feds_log_demoted", i18n.TranslationParams{"target": target})
 	return ext.EndGroups
 }
 
@@ -590,21 +603,29 @@ func (moduleStruct) fedDemoteMe(b *gotgbot.Bot, ctx *ext.Context) error {
 }
 
 func (moduleStruct) fedReason(b *gotgbot.Bot, ctx *ext.Context) error {
-	return toggleOwnedFed(b, ctx, func(fedID string, enabled bool) error {
-		return federations.SetRequireReason(fedID, enabled)
+	return toggleOwnedFed(b, ctx, func(fed *models.Federation, enabled bool) error {
+		if err := federations.SetRequireReason(fed.FedID, enabled); err != nil {
+			return err
+		}
+		key := "feds_log_reason_off"
+		if enabled {
+			key = "feds_log_reason_on"
+		}
+		logFedChange(b, fed, ctx.EffectiveUser, key, nil)
+		return nil
 	}, "feds_fedreason_on", "feds_fedreason_off")
 }
 
 func (moduleStruct) fedNotif(b *gotgbot.Bot, ctx *ext.Context) error {
-	return toggleOwnedFed(b, ctx, func(fedID string, enabled bool) error {
-		return federations.SetNotifyOwner(fedID, enabled)
+	return toggleOwnedFed(b, ctx, func(fed *models.Federation, enabled bool) error {
+		return federations.SetNotifyOwner(fed.FedID, enabled)
 	}, "feds_fednotif_on", "feds_fednotif_off")
 }
 
 func toggleOwnedFed(
 	b *gotgbot.Bot,
 	ctx *ext.Context,
-	set func(string, bool) error,
+	set func(*models.Federation, bool) error,
 	onKey, offKey string,
 ) error {
 	msg := ctx.EffectiveMessage
@@ -629,7 +650,7 @@ func toggleOwnedFed(
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
-	if err := set(fed.FedID, enabled); err != nil {
+	if err := set(fed, enabled); err != nil {
 		text, _ := tr.GetString("feds_create_failed")
 		replyHTML(b, msg, text)
 		return ext.EndGroups
@@ -1079,19 +1100,86 @@ func fedLogAllowed(b *gotgbot.Bot, fed *models.Federation) bool {
 }
 
 func notifyFedAction(b *gotgbot.Bot, fed *models.Federation, actor *gotgbot.User, htmlText string) {
+	notifyFedText(b, fed, actor, func(*i18n.Translator) string { return htmlText }, nil)
+}
+
+// notifyFedText is notifyFedAction with the text written for each destination; logText, when
+// not nil, writes the log chat's copy.
+func notifyFedText(b *gotgbot.Bot, fed *models.Federation, actor *gotgbot.User,
+	text func(*i18n.Translator) string, logText func(*i18n.Translator) string) {
 	if fed == nil {
 		return
 	}
 	if fed.NotifyOwner && (actor == nil || actor.Id != fed.OwnerID) {
-		if _, err := b.SendMessage(fed.OwnerID, htmlText, &gotgbot.SendMessageOpts{ParseMode: formatting.HTML}); err != nil {
+		tr := i18n.MustNewTranslator(lang.GetUserLanguage(context.Background(), fed.OwnerID))
+		if _, err := b.SendMessage(fed.OwnerID, text(tr), &gotgbot.SendMessageOpts{ParseMode: formatting.HTML}); err != nil {
 			log.Debugf("[Federations] owner notify: %v", err)
 		}
 	}
 	if fed.LogChatID != 0 && fedLogAllowed(b, fed) {
-		if _, err := b.SendMessage(fed.LogChatID, htmlText, &gotgbot.SendMessageOpts{ParseMode: formatting.HTML}); err != nil {
+		if logText == nil {
+			logText = text
+		}
+		tr := i18n.MustNewTranslator(lang.GetGroupLanguage(context.Background(), fed.LogChatID))
+		if _, err := b.SendMessage(fed.LogChatID, logText(tr), &gotgbot.SendMessageOpts{ParseMode: formatting.HTML}); err != nil {
 			log.Debugf("[Federations] fed log: %v", err)
 		}
 	}
+}
+
+// logFedChange tells the federation's destinations that actor changed who governs it or what it
+// does. {actor} and {fed} are filled in; params may replace either. Values are HTML already.
+func logFedChange(b *gotgbot.Bot, fed *models.Federation, actor *gotgbot.User, key string, params i18n.TranslationParams) {
+	if fed == nil || actor == nil {
+		return
+	}
+	notifyFedText(b, fed, actor, func(tr *i18n.Translator) string {
+		return fedChangeText(tr, fed, actor, key, params)
+	}, nil)
+}
+
+func fedChangeText(tr *i18n.Translator, fed *models.Federation, actor *gotgbot.User, key string,
+	params i18n.TranslationParams) string {
+	all := i18n.TranslationParams{
+		"actor": formatting.MentionHtml(actor.Id, actor.FirstName),
+		"fed":   html.EscapeString(fed.Name),
+	}
+	for name, value := range params {
+		all[name] = value
+	}
+	text, _ := tr.GetString(key, all)
+	return text
+}
+
+// logFedChat is logFedChange for a group joining or leaving. A Staff Group is never named, nor
+// is a group that cannot be told apart from one.
+func logFedChat(b *gotgbot.Bot, fed *models.Federation, actor *gotgbot.User, key string, chat *gotgbot.Chat) {
+	if fed == nil || actor == nil {
+		return
+	}
+	row, err := staff.GetStaffGroupFresh(chat.Id)
+	named := err == nil && row == nil
+	notifyFedText(b, fed, actor, func(tr *i18n.Translator) string {
+		target, _ := tr.GetString("feds_log_a_group")
+		if named {
+			target = fmt.Sprintf("<b>%s</b> (<code>%d</code>)", html.EscapeString(chat.Title), chat.Id)
+		}
+		return fedChangeText(tr, fed, actor, key, i18n.TranslationParams{"target": target})
+	}, nil)
+}
+
+// announceFedLogChange tells the log chat that was (before) that the federation's log moved or
+// was removed: it would otherwise only fall silent. The new chat has the command's reply or its
+// own post, and neither chat is named.
+func announceFedLogChange(b *gotgbot.Bot, before *models.Federation, actor *gotgbot.User, newLogChatID int64) {
+	if before.LogChatID == 0 || before.LogChatID == newLogChatID {
+		return
+	}
+	key := "feds_log_logchat_set"
+	if newLogChatID == 0 {
+		key = "feds_log_logchat_unset"
+	}
+	logFedChange(b, before, actor, key, nil)
 }
 
 func (moduleStruct) fedStat(b *gotgbot.Bot, ctx *ext.Context) error {
@@ -1211,6 +1299,7 @@ func changeSub(b *gotgbot.Bot, ctx *ext.Context, subscribe bool) error {
 		}
 		text, _ := tr.GetString("feds_sub_ok")
 		replyHTML(b, msg, text)
+		logFedSub(b, ctx, fed, from, "feds_log_subscribed", targetID)
 		return ext.EndGroups
 	}
 	if err := federations.UnsubscribeFed(fed.FedID, targetID); err != nil {
@@ -1220,7 +1309,17 @@ func changeSub(b *gotgbot.Bot, ctx *ext.Context, subscribe bool) error {
 	}
 	text, _ := tr.GetString("feds_unsub_ok")
 	replyHTML(b, msg, text)
+	logFedSub(b, ctx, fed, from, "feds_log_unsubscribed", targetID)
 	return ext.EndGroups
+}
+
+// logFedSub is logFedChange for a subscription to another federation.
+func logFedSub(b *gotgbot.Bot, ctx *ext.Context, fed *models.Federation, actor *gotgbot.User, key, targetFedID string) {
+	name := targetFedID
+	if target := federations.GetFedContext(tracing.UpdateContext(ctx), targetFedID); target != nil {
+		name = target.Name
+	}
+	logFedChange(b, fed, actor, key, i18n.TranslationParams{"target": html.EscapeString(name), "id": targetFedID})
 }
 
 func (moduleStruct) fedSubs(b *gotgbot.Bot, ctx *ext.Context) error {
@@ -1323,6 +1422,7 @@ func (moduleStruct) setFedLog(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 	text, _ := tr.GetString("feds_setfedlog_ok")
 	replyHTML(b, msg, text)
+	announceFedLogChange(b, fed, from, chat.Id)
 	return ext.EndGroups
 }
 
@@ -1364,6 +1464,8 @@ func setFedLogFromForward(b *gotgbot.Bot, ctx *ext.Context, from *gotgbot.User, 
 		return
 	}
 	reply("feds_setfedlog_ok")
+	// fed was read before the change: it names the log chat that was.
+	announceFedLogChange(b, fed, from, channelID)
 }
 
 func (moduleStruct) unsetFedLog(b *gotgbot.Bot, ctx *ext.Context) error {
@@ -1384,6 +1486,7 @@ func (moduleStruct) unsetFedLog(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 	text, _ := tr.GetString("feds_unsetfedlog_ok")
 	replyHTML(b, msg, text)
+	announceFedLogChange(b, fed, from, 0)
 	return ext.EndGroups
 }
 
@@ -1558,6 +1661,7 @@ func (moduleStruct) importFBans(b *gotgbot.Bot, ctx *ext.Context) error {
 	imported = true
 	text, _ := tr.GetString("feds_import_ok", i18n.TranslationParams{"count": written})
 	replyHTML(b, msg, text)
+	logFedChange(b, fed, from, "feds_log_imported", i18n.TranslationParams{"count": written})
 	return ext.EndGroups
 }
 
@@ -1586,6 +1690,8 @@ func (moduleStruct) fedCallback(b *gotgbot.Bot, ctx *ext.Context) error {
 			_, _ = query.Answer(b, &gotgbot.AnswerCallbackQueryOpts{Text: trS(tr, "feds_callback_stale")})
 			return ext.EndGroups
 		}
+		// Told before the rows go, while the federation still has its destinations.
+		logFedChange(b, fed, &query.From, "feds_log_deleted", nil)
 		if err := federations.DeleteFederation(fed.FedID); err != nil {
 			_, _ = query.Answer(b, &gotgbot.AnswerCallbackQueryOpts{Text: trS(tr, "feds_delete_failed"), ShowAlert: true})
 			return ext.EndGroups
