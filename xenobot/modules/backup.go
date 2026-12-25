@@ -24,7 +24,9 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/backup"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/federations"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
@@ -832,6 +834,9 @@ func (m moduleStruct) importHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		"modules": fmt.Sprintf("%d", len(importModules)),
 		"list":    buildModuleList(importModules),
 	})
+	if grants := backupImportGrantsText(tr, bkp, importModules); grants != "" {
+		confirmText += "\n\n" + grants
+	}
 
 	keyboard := buildImportKeyboard(tr, chat.Id, token)
 
@@ -976,6 +981,37 @@ func (m moduleStruct) backupCallbackHandler(b *gotgbot.Bot, ctx *ext.Context) er
 		return m.handleCancelReset(b, ctx, tr, query, token)
 	}
 	return ext.EndGroups
+}
+
+// backupImportGrantsText lists, for a confirm card, what the import would hand out: the
+// federation the group would join, approvals and unproven anonymous admins. "" for none.
+func backupImportGrantsText(tr *i18n.Translator, bkp *backup.BackupFormat, modules []string) string {
+	grants := backup.GrantsOf(bkp, modules)
+	var lines []string
+	add := func(key string, params i18n.TranslationParams) {
+		line, _ := tr.GetString(key, params)
+		lines = append(lines, line)
+	}
+	if grants.FedID != "" {
+		// The ID comes from the uploaded file.
+		id := html.EscapeString(logClean(grants.FedID, 40))
+		if fed := federations.GetFed(grants.FedID); fed != nil {
+			owner := fmt.Sprintf("<code>%d</code>", fed.OwnerID)
+			if _, name, found := user.GetUserInfoById(fed.OwnerID); found && name != "" {
+				owner = logText(name, 32) + " (" + owner + ")"
+			}
+			add("backup_import_grant_fed", i18n.TranslationParams{"name": html.EscapeString(fed.Name), "id": id, "owner": owner})
+		} else {
+			add("backup_import_grant_unknown", i18n.TranslationParams{"id": id})
+		}
+	}
+	if grants.ApprovedUsers > 0 {
+		add("backup_import_grant_approvals", i18n.TranslationParams{"count": grants.ApprovedUsers})
+	}
+	if grants.AnonAdmin {
+		add("backup_import_grant_anon", nil)
+	}
+	return strings.Join(lines, "\n")
 }
 
 // applyBackupImport executes a validated backup import for chatID and logs numeric IDs only.

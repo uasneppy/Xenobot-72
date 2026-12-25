@@ -1285,6 +1285,10 @@ backup_import_file_too_large: "❌ Файл копії завеликий. Ма�
 backup_import_download_failed: "❌ Збій: не вдалося завантажити файл копії. Спробуйте ще раз."
 backup_import_version_mismatch: "⚠️ Цю копію створено іншою версією. Деякі налаштування можуть імпортуватися некоректно."
 backup_import_creator_only: "❌ Доступ заборонено. Імпортувати налаштування може лише власник групи."
+backup_import_grant_fed: "⚠️ Група вступить у федерацію <b>{name}</b> (<code>{id}</code>), власник: {owner}."
+backup_import_grant_unknown: "⚠️ Федерація для вступу: невідома (<code>{id}</code>)."
+backup_import_grant_approvals: "⚠️ Схвалює користувачів: {count}."
+backup_import_grant_anon: "⚠️ Дозволяє анонімним адмінам діяти без кнопки підтвердження."
 backup_import_confirm: "<b>⚠️ Підтвердьте імпорт</b>\n\nБуде імпортовано модулі (<b>{modules}</b>):\n{list}\n\nНаявні налаштування буде перезаписано. Продовжити?"
 
 backup_import_expired: "❌ Запит на імпорт застарів. Почніть знову з <code>/import</code>."

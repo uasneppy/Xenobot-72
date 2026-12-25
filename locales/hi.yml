@@ -2141,6 +2141,10 @@ backup_import_download_failed: "❌ बैकअप फाइल डाउनल
 backup_import_version_mismatch: "⚠️ यह बैकअप एक अलग संस्करण के साथ बनाया गया था। कुछ सेटिंग्स सही ढंग से इम्पोर्ट नहीं हो सकती हैं।"
 backup_import_creator_only: "❌ केवल ग्रुप क्रिएटर ही सेटिंग्स इम्पोर्ट कर सकते हैं।"
 
+backup_import_grant_fed: "⚠️ समूह फ़ेडरेशन <b>{name}</b> (<code>{id}</code>) से जुड़ेगा, मालिक: {owner}।"
+backup_import_grant_unknown: "⚠️ जुड़ने वाली फ़ेडरेशन: अज्ञात (<code>{id}</code>)।"
+backup_import_grant_approvals: "⚠️ स्वीकृत किए जाने वाले उपयोगकर्ता: {count}।"
+backup_import_grant_anon: "⚠️ अनाम एडमिन को पुष्टि बटन के बिना कार्रवाई करने देता है।"
 backup_import_confirm: |
   <b>⚠️ इम्पोर्ट की पुष्टि करें</b>
 

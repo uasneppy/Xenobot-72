@@ -2406,6 +2406,10 @@ backup_import_file_too_large: "❌ O arquivo de backup é muito grande. O tamanh
 backup_import_download_failed: "❌ Falha ao baixar o arquivo de backup. Por favor tente novamente."
 backup_import_version_mismatch: "⚠️ Este backup foi criado com uma versão diferente. Algumas configurações podem não ser importadas corretamente."
 backup_import_creator_only: "❌ Apenas o criador do grupo pode importar configurações."
+backup_import_grant_fed: "⚠️ O grupo entra na federação <b>{name}</b> (<code>{id}</code>), cujo dono é {owner}."
+backup_import_grant_unknown: "⚠️ Federação a entrar: desconhecida (<code>{id}</code>)."
+backup_import_grant_approvals: "⚠️ Aprova usuários: {count}."
+backup_import_grant_anon: "⚠️ Permite que administradores anônimos ajam sem o botão de confirmação."
 backup_import_confirm: |
   <b>⚠️ Confirmar Importação</b>
 

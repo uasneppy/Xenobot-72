@@ -2389,6 +2389,10 @@ backup_import_file_too_large: "❌ Le fichier de sauvegarde est trop grand. Tail
 backup_import_download_failed: "❌ Échec du téléchargement du fichier de sauvegarde. Veuillez réessayer."
 backup_import_version_mismatch: "⚠️ Cette sauvegarde a été créée avec une version différente. Certains paramètres peuvent ne pas s'importer correctement."
 backup_import_creator_only: "❌ Seul le créateur du groupe peut importer des paramètres."
+backup_import_grant_fed: "⚠️ Le groupe rejoint la fédération <b>{name}</b> (<code>{id}</code>), détenue par {owner}."
+backup_import_grant_unknown: "⚠️ Fédération à rejoindre : inconnue (<code>{id}</code>)."
+backup_import_grant_approvals: "⚠️ Approuve des utilisateurs : {count}."
+backup_import_grant_anon: "⚠️ Permet aux administrateurs anonymes d’agir sans le bouton de preuve."
 backup_import_confirm: |
   <b>⚠️ Confirmer l'Import</b>
 

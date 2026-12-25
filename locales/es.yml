@@ -2420,6 +2420,10 @@ backup_import_file_too_large: "❌ El archivo de copia de seguridad es demasiado
 backup_import_download_failed: "❌ Error al descargar el archivo de copia de seguridad. Por favor inténtalo de nuevo."
 backup_import_version_mismatch: "⚠️ Esta copia de seguridad fue creada con una versión diferente. Algunas configuraciones pueden no importarse correctamente."
 backup_import_creator_only: "❌ Solo el creador del grupo puede importar configuración."
+backup_import_grant_fed: "⚠️ El grupo se une a la federación <b>{name}</b> (<code>{id}</code>), propiedad de {owner}."
+backup_import_grant_unknown: "⚠️ Federación a la que unirse: desconocida (<code>{id}</code>)."
+backup_import_grant_approvals: "⚠️ Aprueba a usuarios: {count}."
+backup_import_grant_anon: "⚠️ Permite que los administradores anónimos actúen sin el botón de verificación."
 backup_import_confirm: |
   <b>⚠️ Confirmar Importación</b>
 

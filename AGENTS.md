@@ -4426,6 +4426,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (`media_below`, `once`, `file_id`, `media_type`, `btns`); an export made before the migration has none of those keys and
   imports as zeros, the old behaviour (`TestOldGreetingsExportDecodesToZeros`). `RulesSettings.HasContent` (a non-blank
   text, a file ID or at least one button) is the one test of "Rules is set".
+- Both import confirm cards list what the file would grant (`backupImportGrantsText` over `backup.GrantsOf`: the
+  federation to join, approved users, anonymous admins without the proof). A membership of a federation that does not
+  exist is not stored and the group keeps its own.
 - A backup never carries what belongs to the source group alone (`xenobot/db/backup`, quick task 261117-w4n). The IDs of
   the last welcome and goodbye (`welcome_last_msg_id`, `goodbye_last_msg_id`) are left out of an export and stored as 0 by
   an import (`dropGreetingMessageIDs`), so "Delete last" in the target never deletes one of its own messages. An import

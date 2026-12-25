@@ -2448,6 +2448,10 @@ backup_import_file_too_large: "❌ File cadangan terlalu besar. Ukuran maksimum 
 backup_import_download_failed: "❌ Gagal mengunduh file cadangan. Silakan coba lagi."
 backup_import_version_mismatch: "⚠️ Cadangan ini dibuat dengan versi yang berbeda. Beberapa pengaturan mungkin tidak diimpor dengan benar."
 backup_import_creator_only: "❌ Hanya pembuat grup yang dapat mengimpor pengaturan."
+backup_import_grant_fed: "⚠️ Grup akan bergabung dengan federasi <b>{name}</b> (<code>{id}</code>), milik {owner}."
+backup_import_grant_unknown: "⚠️ Federasi yang akan dimasuki: tidak dikenal (<code>{id}</code>)."
+backup_import_grant_approvals: "⚠️ Menyetujui pengguna: {count}."
+backup_import_grant_anon: "⚠️ Mengizinkan admin anonim bertindak tanpa tombol pembuktian."
 backup_import_confirm: |
   <b>⚠️ Konfirmasi Impor</b>
 

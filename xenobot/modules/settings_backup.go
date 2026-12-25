@@ -377,7 +377,7 @@ func settingsBackupImportTyped(r *settingsInputReply) {
 	}
 	r.finishWait(claim)
 	r.closePrompt()
-	screen := renderSettingsBackupImportConfirm(r.view(), importModules, token)
+	screen := renderSettingsBackupImportConfirm(r.view(), importModules, token, backupImportGrantsText(r.tr, bkp, importModules))
 	r.send(screen.Text, &screen.Keyboard, false)
 }
 
@@ -669,12 +669,17 @@ func renderSettingsTypedPrompt(v settingsView, pageKey, waitKey, rulesKey, cance
 }
 
 // renderSettingsBackupConfirm draws a two-tap Import or Reset confirmation card. Pure.
-func renderSettingsBackupConfirm(v settingsView, bodyKey, yesBtnKey, yesAct string, modules []string, token string) settingsScreen {
+func renderSettingsBackupConfirm(v settingsView, bodyKey, yesBtnKey, yesAct string, modules []string, token string, notes ...string) settingsScreen {
 	body := []string{
 		settingsText(v.Tr, bodyKey, i18n.TranslationParams{
 			"modules": strconv.Itoa(len(modules)),
 			"list":    buildModuleList(modules),
 		}),
+	}
+	for _, note := range notes {
+		if note != "" {
+			body = append(body, "", note)
+		}
 	}
 	k := newSettingsKeyboard(v)
 	var actionRow []gotgbot.InlineKeyboardButton
@@ -696,8 +701,8 @@ func renderSettingsBackupConfirm(v settingsView, bodyKey, yesBtnKey, yesAct stri
 }
 
 // renderSettingsBackupImportConfirm draws the two-tap Import confirmation card. Pure.
-func renderSettingsBackupImportConfirm(v settingsView, modules []string, token string) settingsScreen {
-	return renderSettingsBackupConfirm(v, "backup_import_confirm", "settings_btn_bkp_import_yes", settingsActBackupImportYes, modules, token)
+func renderSettingsBackupImportConfirm(v settingsView, modules []string, token, grants string) settingsScreen {
+	return renderSettingsBackupConfirm(v, "backup_import_confirm", "settings_btn_bkp_import_yes", settingsActBackupImportYes, modules, token, grants)
 }
 
 // renderSettingsBackupResetConfirm draws the two-tap Reset confirmation card. Pure.

@@ -2258,6 +2258,10 @@ backup_import_file_too_large: "❌ Файл резервной копии сли
 backup_import_download_failed: "❌ Не удалось скачать файл резервной копии. Пожалуйста, попробуйте снова."
 backup_import_version_mismatch: "⚠️ Эта резервная копия создана в другой версии. Некоторые настройки могут импортироваться некорректно."
 backup_import_creator_only: "❌ Только создатель группы может импортировать настройки."
+backup_import_grant_fed: "⚠️ Группа вступит в федерацию <b>{name}</b> (<code>{id}</code>), владелец: {owner}."
+backup_import_grant_unknown: "⚠️ Федерация для вступления: неизвестна (<code>{id}</code>)."
+backup_import_grant_approvals: "⚠️ Одобряет пользователей: {count}."
+backup_import_grant_anon: "⚠️ Позволяет анонимным админам действовать без кнопки подтверждения."
 backup_import_confirm: |
   <b>⚠️ Подтвердите импорт</b>
 
