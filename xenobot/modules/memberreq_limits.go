@@ -125,6 +125,7 @@ func memberReqPauseChatWith(ctx context.Context, b *gotgbot.Bot, chatID int64, c
 		return
 	}
 	log.Warnf("[MemberReq] chat %d reached %d punishments in a minute, so its punishments are paused for %s", chatID, capPerMin, pause)
+	logRequirementPause(b, chatID, capPerMin, pause)
 	tr := memberReqTranslator(ctx, chatID)
 	text := memberReqText(tr, "mreq_notice_paused", i18n.TranslationParams{
 		"n":       strconv.Itoa(capPerMin),

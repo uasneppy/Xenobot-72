@@ -258,11 +258,15 @@ func (r *settingsInputReply) claimWait() (string, bool) {
 		r.keep("settings_check_failed")
 		return "", false
 	}
+	if claimed {
+		r.beginAudit()
+	}
 	return claim, claimed
 }
 
 // finishWait deletes the wait and its marker for the holder of claim, logging a failure only.
 func (r *settingsInputReply) finishWait(claim string) {
+	r.audit.after() // right after the write, so nobody else's later change is in this post
 	if err := settingsInputFinish(context.Background(), r.user.Id, claim); err != nil {
 		log.Warnf("[Settings] finishing the wait of user %d failed: %v", r.user.Id, err)
 	}

@@ -499,6 +499,7 @@ func settingsCopyRunYes(p *settingsPress) *settingsScreen {
 	if res.Outcome != copySettingsSaved {
 		return settingsCopyRedrawWithNotice(p, settingsNoticeWarn(settingsText(p.tr, "common_settings_save_failed")))
 	}
+	logSettingsCopied(p.b, targetChat, p.query.From)
 	escapedTarget := html.EscapeString(settingsCopyTitleOrID(targetChat.Title, consumed.TargetChatID))
 	var notice string
 	if res.MessagesSkipped > 0 {

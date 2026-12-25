@@ -61,9 +61,11 @@ type greetingConfig struct {
 	enabledKey       string
 	disabledKey      string
 	invalidKey       string
+	page             string // its settings page
 }
 
 var welcomeConfig = greetingConfig{
+	page:             settingsPageWelcome,
 	gType:            greetingWelcome,
 	logContext:       "welcome",
 	notConfiguredKey: "greetings_welcome_not_configured",
@@ -74,6 +76,7 @@ var welcomeConfig = greetingConfig{
 }
 
 var goodbyeConfig = greetingConfig{
+	page:             settingsPageGoodbye,
 	gType:            greetingGoodbye,
 	logContext:       "goodbye",
 	notConfiguredKey: "greetings_goodbye_not_configured",
@@ -555,6 +558,7 @@ func (moduleStruct) displayGreeting(bot *gotgbot.Bot, ctx *ext.Context, config g
 		case "on", "yes", "off", "no":
 			on := strings.ToLower(args[0]) == "on" || strings.ToLower(args[0]) == "yes"
 			tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
+			defer commandAudit(bot, ctx, chat, config.page).done()
 			applyCtx, cancel := greetingApplyContext()
 			var res greetingApplyResult
 			if config.gType == greetingWelcome {
@@ -624,6 +628,7 @@ func (moduleStruct) setWelcome(bot *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
+	defer commandAudit(bot, ctx, chat, settingsPageWelcome).done()
 	if dbErr := greetings.SetWelcomeText(chat.Id, text, content, buttons, dataType); dbErr != nil {
 		log.Errorf("[Greetings] SetWelcomeText failed for chat %d: %v", chat.Id, dbErr)
 		errText, _ := tr.GetString("common_settings_save_failed")
@@ -659,6 +664,11 @@ func (moduleStruct) resetGreeting(bot *gotgbot.Bot, ctx *ext.Context, isWelcome 
 	}
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
+	page := settingsPageWelcome
+	if !isWelcome {
+		page = settingsPageGoodbye
+	}
+	defer commandAudit(bot, ctx, chat, page).done()
 	applyCtx, cancel := greetingApplyContext()
 	res := applyGreetingReset(applyCtx, chat.Id, isWelcome)
 	cancel()
@@ -720,6 +730,7 @@ func (moduleStruct) setGoodbye(bot *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
+	defer commandAudit(bot, ctx, chat, settingsPageGoodbye).done()
 	if dbErr := greetings.SetGoodbyeText(chat.Id, text, content, buttons, dataType); dbErr != nil {
 		log.Errorf("[Greetings] SetGoodbyeText failed for chat %d: %v", chat.Id, dbErr)
 		errText, _ := tr.GetString("common_settings_save_failed")
@@ -749,9 +760,11 @@ type greetingToggleConfig struct {
 	setEnabled      string
 	setDisabled     string
 	invalid         string
+	page            string // its settings page
 }
 
 var cleanWelcomeToggleConfig = greetingToggleConfig{
+	page: settingsPageWelcome,
 	getPref: func(chatID int64) bool {
 		greetSettings := greetings.GetGreetingSettings(chatID)
 		if greetSettings.WelcomeSettings == nil {
@@ -775,6 +788,7 @@ var cleanWelcomeToggleConfig = greetingToggleConfig{
 }
 
 var cleanGoodbyeToggleConfig = greetingToggleConfig{
+	page: settingsPageGoodbye,
 	getPref: func(chatID int64) bool {
 		greetSettings := greetings.GetGreetingSettings(chatID)
 		if greetSettings.GoodbyeSettings == nil {
@@ -798,6 +812,7 @@ var cleanGoodbyeToggleConfig = greetingToggleConfig{
 }
 
 var delJoinedToggleConfig = greetingToggleConfig{
+	page: settingsPageDeletion,
 	getPref: func(chatID int64) bool {
 		return greetings.GetGreetingSettings(chatID).ShouldCleanService
 	},
@@ -816,6 +831,7 @@ var delJoinedToggleConfig = greetingToggleConfig{
 }
 
 var autoApproveToggleConfig = greetingToggleConfig{
+	page: settingsPageSwitches,
 	getPref: func(chatID int64) bool {
 		return greetings.GetGreetingSettings(chatID).ShouldAutoApprove
 	},
@@ -868,6 +884,8 @@ func (moduleStruct) greetingToggle(bot *gotgbot.Bot, ctx *ext.Context, cfg greet
 		}
 		return ext.EndGroups
 	}
+
+	defer commandAudit(bot, ctx, chat, cfg.page).done()
 
 	switch strings.ToLower(args[0]) {
 	case "off", "no":
@@ -1378,6 +1396,8 @@ func (m moduleStruct) joinRequestHandler(b *gotgbot.Bot, ctx *ext.Context) error
 				log.Error(err)
 				return err
 			}
+		} else {
+			logJoinDecision(b, *chat, user, joinRequestUser(joinUser), true)
 		}
 	case "decline":
 		helpText, _ = tr.GetString("greetings_join_request_declined")
@@ -1390,6 +1410,8 @@ func (m moduleStruct) joinRequestHandler(b *gotgbot.Bot, ctx *ext.Context) error
 				log.Error(err)
 				return err
 			}
+		} else {
+			logJoinDecision(b, *chat, user, joinRequestUser(joinUser), false)
 		}
 	case "ban":
 		_, banErr := chat.BanMember(b, joinUser.Id, nil)
@@ -1440,6 +1462,11 @@ func (m moduleStruct) joinRequestHandler(b *gotgbot.Bot, ctx *ext.Context) error
 	}
 
 	return ext.EndGroups
+}
+
+// joinRequestUser is the person a join request card is about, as the log names them.
+func joinRequestUser(info *gotgbot.ChatFullInfo) gotgbot.User {
+	return gotgbot.User{Id: info.Id, FirstName: info.FirstName, LastName: info.LastName, Username: info.Username}
 }
 
 // isJoinRequestGone reports Telegram rejecting a join-request action because the

@@ -26,7 +26,7 @@ func TestLockdownLiftOfAStaleRowRestoresNothing(t *testing.T) {
 	}
 	restoresBefore := len(env.calls("setChatPermissions"))
 
-	got := liftLockdownRow(context.Background(), env.bot, &stale, env.admin.Id, "Admin")
+	got := liftLockdownRow(context.Background(), env.bot, &stale, env.admin.Id, "Admin", logActor{User: &env.admin})
 	if got.Outcome != lockdownLiftLost {
 		t.Fatalf("Outcome = %d, want lockdownLiftLost", got.Outcome)
 	}

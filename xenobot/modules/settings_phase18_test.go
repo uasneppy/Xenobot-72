@@ -146,7 +146,7 @@ var (
 		settingsPageWarns:    {settingsWarnsLimitKey, settingsWarnsModeKey},
 		settingsPageSwitches: {settingsSwReportsKey, settingsSwAIKey, settingsSwApproveKey, settingsSwPingKey},
 		settingsPageLang:     {settingsLangControlKey},
-		settingsPageLog:      {"s", "a", "u", "m", "r"},
+		settingsPageLog:      {"s", "a", "u", "m", "r", "g", "i", "t"},
 		settingsPageAnon:     {settingsAnonControl},
 	}
 )

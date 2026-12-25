@@ -359,7 +359,7 @@ func lockdownLiftReply(b *gotgbot.Bot, tr *i18n.Translator, actorID int64, actor
 	}
 }
 
-// postLockdownLiftReplyEvent posts the reply of an /unlockdown that recorded the lift (applyLockdownLift
+// postLockdownLiftReplyEvent posts the reply of an /unlockdown that recorded the lift (applyLockdownLiftOf
 // answered liftApplyDone, EVT-08): the group's stored locklift message, or the default (today's reply,
 // lockdownLiftDefaultReply) when none is stored. It goes where today's reply goes, as a reply to the command
 // in its topic (D-18). {admin} is the lifter's recorded name, or "an admin" for an anonymous admin (the proof

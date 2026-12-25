@@ -268,6 +268,8 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	require.NoError(t, federations.SetQuietFed(srcChat, true))
 	require.NoError(t, logchannels.Set(srcChat, "backup_source", logChannelID))
 	require.NoError(t, logchannels.SetCategory(srcChat, "admin", false))
+	require.NoError(t, logchannels.SetCategory(srcChat, "chat", false))
+	require.NoError(t, logchannels.SetCategory(srcChat, "messages", true))
 	// An import never takes the source's log channel: the target keeps its own and takes the categories.
 	dstLogChannelID := srcChat + 6
 	require.NoError(t, logchannels.Set(dstChat, "backup_destination", dstLogChannelID))
@@ -473,6 +475,9 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	assert.Equal(t, dstLogChannelID, logsData.Settings.LogChannelID)
 	assert.False(t, logsData.Settings.CatAdmin)
 	assert.True(t, logsData.Settings.CatReports)
+	assert.False(t, logsData.Settings.CatChat)
+	assert.True(t, logsData.Settings.CatNames)
+	assert.True(t, logsData.Settings.CatMessages)
 
 	messagesData, err := exportMessagesData(dstChat)
 	require.NoError(t, err)

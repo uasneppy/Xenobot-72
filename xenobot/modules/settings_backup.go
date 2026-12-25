@@ -227,6 +227,7 @@ func settingsBackupRunExport(p *settingsPress) *settingsScreen {
 	var notice string
 	switch res.Outcome {
 	case backupExportSent:
+		logBackupTargetOf(p.group).post(p.b, settingsAuditActor(p.query.From, p.member), "log_w_exported", res.Backup.Modules, 0)
 		notice = settingsNoticeOK(settingsText(p.tr, "backup_export_success_text", i18n.TranslationParams{
 			"modules": strconv.Itoa(res.ModuleCount),
 		}))
@@ -475,12 +476,14 @@ func settingsBackupRunImportYes(p *settingsPress) *settingsScreen {
 	if !ok {
 		return fallback
 	}
+	to := logBackupTargetOf(p.group)
 	report, err := applyBackupImport(p.group.Id, consumed.Backup, consumed.Modules)
 	if err != nil {
 		notice := settingsNoticeWarn(settingsBackupFormatFailNotice(p.tr, "backup_import_failed"))
 		screen := renderSettingsBackup(p.view(), settingsBackupAllMask, notice)
 		return &screen
 	}
+	to.post(p.b, settingsAuditActor(p.query.From, p.member), "log_w_imported", consumed.Modules, report.Skipped)
 	notice := settingsNoticeOK(formatBackupImportSuccess(p.tr, consumed.Modules, report))
 	screen := renderSettingsBackup(p.view(), settingsBackupAllMask, notice)
 	return &screen
@@ -537,11 +540,13 @@ func settingsBackupRunResetYes(p *settingsPress) *settingsScreen {
 	if !ok {
 		return fallback
 	}
+	to := logBackupTargetOf(p.group)
 	if err := applyBackupReset(p.group.Id, consumed.Modules); err != nil {
 		notice := settingsNoticeWarn(settingsBackupFormatFailNotice(p.tr, "backup_reset_failed"))
 		screen := renderSettingsBackup(p.view(), settingsBackupAllMask, notice)
 		return &screen
 	}
+	to.post(p.b, settingsAuditActor(p.query.From, p.member), "log_w_reset", consumed.Modules, 0)
 	notice := settingsNoticeOK(formatBackupResetSuccess(p.tr, consumed.Modules))
 	screen := renderSettingsBackup(p.view(), settingsBackupAllMask, notice)
 	return &screen

@@ -22,7 +22,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/greetings"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/memberreq"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 )
 
 // Scheduled deletion end to end (plan 16-09; DEL-01, DEL-02, DEL-06, DEL-07, DEL-08, MREQ-15).
@@ -933,7 +932,7 @@ func TestDeletionExcludedMessagesNeverScheduled(t *testing.T) {
 		deletionShortestRules(t, s.chat.Id, channelID)
 		setStaffLogChannel(t, s.chat.Id, channelID)
 
-		actionlog.Admin(s.bot, &s.chat, &gotgbot.User{Id: 55, FirstName: "Actor"}, "BAN", 42, "why")
+		logTestAdminPost(s.bot, &s.chat)
 		posted := 0
 		for _, call := range s.client.callsFor("sendMessage") {
 			if staffParamInt(call.Params, "chat_id") == channelID {

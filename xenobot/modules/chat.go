@@ -214,9 +214,11 @@ func (moduleStruct) forgetMe(c *helpers.CommandContext) error {
 	linesRemoved, linesErr := chatHistoryDeleteUserFor(ctx, chatRedisClient(), chat.Id, userID)
 	sumErr := chatSummariesDeleteChat(ctx, chat.Id)
 	recallRemoved, recallErr := chatRecallDeleteByUser(ctx, chat.Id, userID)
-	rowsRemoved := followupsRemoved + remindersRemoved + recallRemoved + int64(logRemoved+linesRemoved)
+	logKept, logKeptErr := logForgetMember(ctx, chat.Id, userID)
+	joinPost, joinPostErr := logForgetJoinPost(ctx, chat.Id, userID)
+	rowsRemoved := followupsRemoved + remindersRemoved + recallRemoved + int64(logRemoved+linesRemoved) + logKept + joinPost
 	switch {
-	case errors.Join(notesErr, followupErr, remindErr, birthdayErr, activityErr, logErr, linesErr, sumErr, recallErr) != nil:
+	case errors.Join(notesErr, followupErr, remindErr, birthdayErr, activityErr, logErr, linesErr, sumErr, recallErr, logKeptErr, joinPostErr) != nil:
 		log.WithFields(log.Fields{"chat_id": chat.Id, "user_id": userID}).Warn("[Chat] /forgetme could not delete everything it keeps about the member")
 		chatReplyText(c, "chat_forgetme_failed")
 	case notesRemoved || birthdayRemoved || activityRemoved || rowsRemoved > 0:

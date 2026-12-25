@@ -16,11 +16,11 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reportcards"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/reports"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/callbackcodec"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
@@ -128,6 +128,7 @@ type reportPosting struct {
 	reporter, reported *gotgbot.User
 	messageID          int64
 	admins             []int64
+	reason             string // the words after /report, for the log
 }
 
 // reportPost opens or joins the message's report and posts or redraws its card.
@@ -135,6 +136,10 @@ func reportPost(b *gotgbot.Bot, ctx *ext.Context, reporter, reported *gotgbot.Us
 	p := reportPosting{
 		b: b, ctx: ctx, tr: i18n.MustNewTranslator(lang.GetLanguage(ctx)), chat: ctx.EffectiveChat,
 		reporter: reporter, reported: reported, messageID: messageID, admins: admins,
+	}
+	// An @admin is in a message with words of its own, which are no reason.
+	if name, ok := botCommandName(b, ctx.EffectiveMessage); ok && name == "report" {
+		p.reason = commandTrailingText(ctx.EffectiveMessage)
 	}
 	if !reportWithinLimit(p.chat.Id, reporter.Id) {
 		// Only the command goes: an @admin is in a message with words of its own.
@@ -220,7 +225,7 @@ func (p reportPosting) postCard(ctx context.Context, id int64) error {
 		}
 		return err
 	}
-	actionlog.Reports(p.b, p.chat, p.reporter, p.reported.Id)
+	p.log()
 
 	if err := reportcards.SetCard(ctx, id, sent.MessageId); err != nil {
 		log.Warnf("[Reports] the card of report %d in chat %d was not stored: %s", id, p.chat.Id, escalationErrClass(err))
@@ -236,6 +241,27 @@ func (p reportPosting) postCard(ctx context.Context, id int64) error {
 		p.ping(ctx, id, sent.MessageId, len(reporters))
 	}
 	return ext.EndGroups
+}
+
+// log posts the report to the log channel.
+func (p reportPosting) log() {
+	reporter, reported := *p.reporter, *p.reported
+	logAction(p.b, p.chat, logchannels.CategoryReports, func(logView) logPost {
+		return reportLogPost(&reporter, &reported, p.reason, showsUpJumpURL(p.chat.Id, p.messageID))
+	})
+}
+
+// reportLogPost is the log post of a report; reason and link may be empty.
+func reportLogPost(reporter, reported *gotgbot.User, reason, link string) logPost {
+	return logPost{
+		Icon: "🆘", Tag: "REPORT",
+		Lines: []logLine{
+			{"log_l_who", logUser(reporter)},
+			{"log_l_whom", logUser(reported)},
+			{"log_l_reason", logText(reason, staffLogReasonMaxRunes)},
+		},
+		Link: link, IDs: []int64{reported.Id, reporter.Id},
+	}
 }
 
 // text is today's card, without mentions.
@@ -260,7 +286,7 @@ func (p reportPosting) postPlain() error {
 		log.Error(err)
 		return err
 	}
-	actionlog.Reports(p.b, p.chat, p.reporter, p.reported.Id)
+	p.log()
 	return ext.EndGroups
 }
 
@@ -610,6 +636,9 @@ func (p *cardPress) run() (text string, alert bool) {
 		}
 	}
 	p.redraw()
+	if done && p.action == reportActResolved {
+		p.logClosed()
+	}
 	if !done {
 		return p.refuse(cmp.Or(p.failKey, "reports_action_failed"))
 	}
@@ -625,6 +654,19 @@ var reportDoneKeys = map[string]string{
 var reportLineKeys = map[string]string{
 	reportActMute: "reports_done_mute", reportActWarn: "reports_done_warn", reportActKick: "reports_done_kick",
 	reportActBan: "reports_done_ban", reportActDelete: "reports_done_delete", reportActResolved: "reports_done_resolved",
+}
+
+// logClosed posts that the report was marked resolved; without its reporters when they cannot be read.
+func (p *cardPress) logClosed() {
+	by := logKnown(logActor{Anonymous: true})
+	if !p.anonymous {
+		by = logKnown(logActorFrom(*p.presser))
+	}
+	_, reporters, err := reportcards.Read(p.callCtx, p.report.ID)
+	if err != nil {
+		log.Warnf("[Reports] report %d was not read for the log: %s", p.report.ID, escalationErrClass(err))
+	}
+	logReportClosed(p.b, p.chat, by, p.report.TargetID, p.report.MessageID, reporters)
 }
 
 // line is what the card says was done and by whom; an anonymous admin is not named.

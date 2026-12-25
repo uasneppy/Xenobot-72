@@ -33,8 +33,7 @@ import (
 // a body included, with the name resolution of command_replies_guard_test.go, and fails when an engine
 // entry or a postLockdown* adapter is reachable. Its limit: without type information a call through a
 // function value held in a variable or a field, an interface, or another type's method is not followed.
-// A log channel post through xenobot/utils/actionlog cannot reach the engine at all, because that package
-// cannot import xenobot/modules.
+// A log channel post is written by logPost (log_post.go), which reads no custom message.
 //
 // A later phase that gives a new send site a custom message adds its caller here with a reason, never
 // from an alert, reminder, raid-scale, staff or captcha challenge path.
@@ -169,7 +168,7 @@ var eventEngineCallers = map[string]string{
 		"recorded the lift (Phase 25)",
 	"event_message_lockdown.go: postLockdownLiftEvent": "the adapter of a button lift's public notice, posted after the alert's " +
 		"Lift Confirm or a settings menu's Lift Yes recorded the lift (Phase 25)",
-	"lockdown.go: moduleStruct.unlockdown": "calls postLockdownLiftReplyEvent only after applyLockdownLift answered " +
+	"lockdown.go: moduleStruct.unlockdown": "calls postLockdownLiftReplyEvent only after applyLockdownLiftOf answered " +
 		"liftApplyDone (Phase 25)",
 	"lockdown_alert_callbacks.go: lockdownAnnounceLift": "calls postLockdownLiftEvent after the worker wake, for a lift the " +
 		"alert's Lift Confirm or a private settings menu recorded (Phase 25)",

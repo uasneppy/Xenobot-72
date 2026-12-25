@@ -206,6 +206,7 @@ func (moduleStruct) setWarnMode(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	if len(args) > 0 {
 		mode, secs := warnModeArgs(args)
+		defer commandAudit(b, ctx, chat, settingsPageWarns).done()
 		result := applyWarnMode(tracing.UpdateContext(ctx), chat.Id, mode, secs)
 		switch result.Outcome {
 		case warnSettingsSaveFailed:
@@ -303,6 +304,7 @@ func applyWarn(ctx context.Context, b *gotgbot.Bot, chat *gotgbot.Chat, userID i
 		res.limit = &modEntry{
 			Chat: chat, TargetID: userID, ActorKind: modrecords.ActorRule, Source: modrecords.SourceWarnLimit,
 			Action: modActionOf(autoPunishment{Action: settings.WarnMode}), Reason: reason, Until: res.Until,
+			Details: warnDetails(res.Count, res.Limit),
 		}
 		if _, resetErr := warns.ResetUserWarnsAt(ctx, userID, chat.Id, punishNow()); resetErr != nil {
 			return res, resetErr
@@ -310,6 +312,11 @@ func applyWarn(ctx context.Context, b *gotgbot.Bot, chat *gotgbot.Chat, userID i
 		res.LimitApplied = true
 	}
 	return res, nil
+}
+
+// warnDetails is the log line of a warn: which one of how many.
+func warnDetails(count, limit int) []logLine {
+	return []logLine{{"log_l_warns", fmt.Sprintf("%d / %d", count, limit)}}
 }
 
 // applyWarnLimitAction runs the group's limit action for mode. punished is false for a mode the
@@ -448,7 +455,7 @@ func (moduleStruct) warnAndPost(
 		switch warnType {
 		case "dwarn":
 			if reply := extraction.ReplyTarget(msg); reply != nil {
-				if deleteErr := modDeleteForAdmin(b, chat.Id, messageSenderID(reply), reply.MessageId); deleteErr != nil {
+				if _, deleteErr := modDeleteForAdmin(b, chat.Id, messageSenderID(reply), reply.MessageId); deleteErr != nil {
 					log.Errorf("[Warns] Failed to delete message: %v", deleteErr)
 				}
 			}
@@ -466,7 +473,7 @@ func (moduleStruct) warnAndPost(
 		defer res.recordLimit(b, u.FirstName)
 		entry := modEntry{
 			Chat: chat, TargetID: userId, TargetName: u.FirstName, Action: modrecords.ActionWarn,
-			Source: source.recordSource(), Reason: recorded,
+			Source: source.recordSource(), Reason: recorded, Details: warnDetails(res.Count, res.Limit),
 		}
 		if !source.issuedByAdmin() {
 			// A rule's warn names the message it matched.
@@ -991,6 +998,7 @@ func (moduleStruct) setWarnLimit(b *gotgbot.Bot, ctx *ext.Context) error {
 			temp, _ := tr.GetString("warns_invalid_number")
 			replyText = fmt.Sprintf(temp, html.EscapeString(args[0]))
 		} else {
+			defer commandAudit(b, ctx, chat, settingsPageWarns).done()
 			result := applyWarnLimit(tracing.UpdateContext(ctx), chat.Id, num)
 			switch result.Outcome {
 			case warnSettingsSaveFailed:
@@ -1172,7 +1180,11 @@ func (moduleStruct) warnsButtonHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 			replyText = helpText
 			break
 		}
+		warned := warns.GetAllChatWarns(chat.Id)
 		if err := warns.ResetAllChatWarns(chat.Id); err == nil {
+			if warned > 0 {
+				logAdminAction(b, chat, pressActorOf(b, chat, user), "♻️", "RESETWARNS", nil, logCounted(warned, "resetallwarns"))
+			}
 			helpText, _ = tr.GetString("warns_reset_all_success")
 			replyText, _ = tr.GetString("warns_reset_all_final")
 		} else {

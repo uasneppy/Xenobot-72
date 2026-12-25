@@ -62,7 +62,7 @@ func TestSettingsLogChannelAuditSurvivesFailedReadBack(t *testing.T) {
 		t.Errorf("the press answered %d times, want once", got)
 	}
 	posts := settingsLogPosts(env, channelID)
-	if len(posts) != 1 || !strings.Contains(posts[0], "#SETTINGS") {
-		t.Errorf("a stored change whose page could not be drawn posted %v, want the one #SETTINGS audit entry", posts)
+	if len(posts) != 1 || !strings.Contains(posts[0], "#"+staffMarker("log_t_settings")) {
+		t.Errorf("a stored change whose page could not be drawn posted %v, want the one settings entry", posts)
 	}
 }

@@ -20,7 +20,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/user"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 )
 
@@ -162,8 +161,7 @@ func lockdownBanButtonLabel(b *gotgbot.Bot, tr *i18n.Translator, ld *models.Chat
 	})
 }
 
-// lockdownLogChat is the locked group as actionlog.Destination wants it, to resolve the
-// group's log channel and the header its posts start with. A lockdown only exists in a
+// lockdownLogChat is the locked group as a log post names it. A lockdown only exists in a
 // supergroup, and the stored title may be empty for a lockdown from before titles were
 // kept.
 func lockdownLogChat(ld *models.ChatLockdown) *gotgbot.Chat {
@@ -173,7 +171,7 @@ func lockdownLogChat(ld *models.ChatLockdown) *gotgbot.Chat {
 // lockdownAlertDestinations lists the copies a lockdown's alert is posted as: one for
 // the Staff Group the locked group is linked to, read uncached at decision time, and one
 // for the group's log channel when its admin category is on (the same resolver as every
-// log post, actionlog.Destination). With neither, a lockdown a trigger started is told in the
+// log post, logChannelOf). With neither, a lockdown a trigger started is told in the
 // locked group itself, because its admins would not hear of it otherwise, and one an admin
 // started has no copy. A failed lookup of the link is returned, so the cycle retries and
 // nothing is decided.
@@ -193,7 +191,7 @@ func lockdownAlertDestinations(ld *models.ChatLockdown) ([]models.ChatLockdownAl
 			DestChatID: link.StaffChatID,
 		})
 	}
-	if channelID, _, ok := actionlog.Destination(lockdownLogChat(ld), logchannels.CategoryAdmin); ok {
+	if channelID, ok := logChannelOf(context.Background(), ld.ChatID, logchannels.CategoryAdmin); ok {
 		slots = append(slots, models.ChatLockdownAlert{
 			LockdownID: ld.ID,
 			ChatID:     ld.ChatID,
@@ -864,6 +862,31 @@ func lockdownPostAlerts(ctx context.Context, b *gotgbot.Bot) bool {
 	return progress
 }
 
+// lockdownShownRow is ld as the copy of slot words it. The log channel's copy names no anonymous
+// admin, and nobody whose standing cannot be had: they read as an admin, with no mention and no ID.
+// The Staff Group's and the group's own copies get ld itself. The stored row is never changed.
+func lockdownShownRow(b *gotgbot.Bot, tr *i18n.Translator, slot *models.ChatLockdownAlert, ld *models.ChatLockdown) *models.ChatLockdown {
+	if slot.Dest != models.AlertDestLog {
+		return ld
+	}
+	admin := logWord(tr, "eventmsg_admin_anon", nil)
+	hidden := func(id int64) bool {
+		return logShownActor(b, ld.ChatID, logActorOf(nil, &gotgbot.User{Id: id})).Anonymous
+	}
+	shown := *ld
+	// An automatic lockdown's starter is the bot, and its copies name no starter.
+	if !lockdownStartedAutomatically(ld) && ld.StartedBy != 0 && hidden(ld.StartedBy) {
+		shown.StartedBy, shown.StartedByName = 0, admin
+	}
+	if ld.LinkRevokedBy != nil && hidden(*ld.LinkRevokedBy) {
+		shown.LinkRevokedBy, shown.LinkRevokedByName = nil, admin
+	}
+	if ld.LiftedBy != nil && hidden(*ld.LiftedBy) {
+		shown.LiftedBy, shown.LiftedByName = nil, admin
+	}
+	return &shown
+}
+
 // lockdownRenderCopy is the text of a copy for its destination and the invite link it shows,
 // which is empty for the locked group's own copy.
 func lockdownRenderCopy(b *gotgbot.Bot, tr *i18n.Translator, slot *models.ChatLockdownAlert, ld *models.ChatLockdown) (text, link string) {
@@ -904,6 +927,15 @@ func lockdownCopyMisplaced(slot *models.ChatLockdownAlert, ld *models.ChatLockdo
 	return "", nil
 }
 
+// lockdownLogHead is what a log channel copy starts with: the tag, the group and the date.
+func lockdownLogHead(tr *i18n.Translator, slot *models.ChatLockdownAlert, ld *models.ChatLockdown) string {
+	post := logPost{Icon: "🔒", Tag: "log_t_lockdown"}
+	if slot.Kind == models.AlertKindReminder {
+		post = logPost{Icon: "🔔", Tag: "log_t_lockdown_reminder"}
+	}
+	return post.html(logView{Tr: tr, Loc: lockdownSlotClock(slot)}, lockdownLogChat(ld), logNow())
+}
+
 // lockdownPostAlertSlot claims and posts one copy. It reports whether the copy was
 // posted or ended as failed.
 func lockdownPostAlertSlot(ctx context.Context, b *gotgbot.Bot, slot *models.ChatLockdownAlert) bool {
@@ -938,14 +970,15 @@ func lockdownPostAlertSlot(ctx context.Context, b *gotgbot.Bot, slot *models.Cha
 		}
 		return true
 	}
-	text, link := lockdownRenderCopy(b, tr, slot, ld)
+	shown := lockdownShownRow(b, tr, slot, ld)
+	text, link := lockdownRenderCopy(b, tr, slot, shown)
 	if slot.Dest == models.AlertDestLog {
 		// The log channel's owner chose which categories it receives, and may have
 		// changed that since the alert was decided: nothing is sent to a channel that
-		// would not get it now. The header is the one every log post starts with. The
+		// would not get it now. The head is the one every log post starts with. The
 		// lookup cannot tell a turned-off category from a failed read, so the copy is
 		// tried again on the usual attempt budget before it is ended.
-		channelID, header, ok := actionlog.Destination(lockdownLogChat(ld), logchannels.CategoryAdmin)
+		channelID, ok := logChannelOf(ctx, ld.ChatID, logchannels.CategoryAdmin)
 		if !ok || channelID != slot.DestChatID {
 			const detail = "log channel no longer receives admin posts"
 			if slot.Attempts+1 >= lockdownMaxAttempts {
@@ -958,7 +991,7 @@ func lockdownPostAlertSlot(ctx context.Context, b *gotgbot.Bot, slot *models.Cha
 			release(detail, true)
 			return false
 		}
-		text = header + text
+		text = lockdownLogHead(tr, slot, ld) + "\n\n" + text
 	}
 	misplaced, err := lockdownCopyMisplaced(slot, ld)
 	if err != nil {
@@ -988,7 +1021,7 @@ func lockdownPostAlertSlot(ctx context.Context, b *gotgbot.Bot, slot *models.Cha
 	// footer at once, because the revoke marked only the copies that were posted by then.
 	// The stored body stays without it, because a later refresh appends the footers to the
 	// stored body.
-	sendText := lockdownCopyText(tr, &models.ChatLockdownAlert{Body: text}, ld, false)
+	sendText := lockdownCopyText(tr, &models.ChatLockdownAlert{Body: text}, shown, false)
 	var sent *gotgbot.Message
 	sendErr := lockdownPaced(ctx, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
@@ -1145,7 +1178,7 @@ func lockdownSyncClaimed(ctx context.Context, b *gotgbot.Bot, slot *models.ChatL
 
 	tr := lockdownSlotTranslator(slot)
 	opts := &gotgbot.EditMessageTextOpts{
-		Text:               lockdownCopyText(tr, slot, ld, false),
+		Text:               lockdownCopyText(tr, slot, lockdownShownRow(b, tr, slot, ld), false),
 		ChatId:             slot.DestChatID,
 		MessageId:          slot.MessageID,
 		ParseMode:          formatting.HTML,
@@ -1289,7 +1322,7 @@ func lockdownCloseClaimed(ctx context.Context, b *gotgbot.Bot, slot *models.Chat
 	}
 
 	tr := lockdownSlotTranslator(slot)
-	text := lockdownCopyText(tr, slot, ld, true)
+	text := lockdownCopyText(tr, slot, lockdownShownRow(b, tr, slot, ld), true)
 	err := lockdownPaced(ctx, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
 		defer cancel()

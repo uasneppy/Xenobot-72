@@ -94,9 +94,10 @@ func (e *outageEnv) want(t *testing.T, step string, where int64, parts ...string
 	}
 }
 
+// The icons mark the two posts in every language; the tags after them are translated.
 const (
-	outagePaused = "#AI_CHECKS_PAUSED"
-	outageBack   = "#AI_CHECKS_BACK"
+	outagePaused = "⏸ #"
+	outageBack   = "▶️ #"
 )
 
 // TestAISpamOutageInLogChannel: an outage is one post in the log channel however many pauses it has, and

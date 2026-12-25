@@ -51,7 +51,7 @@ func TestLogCategoriesAcceptOnlyLiveNames(t *testing.T) {
 }
 
 // TestLogCategoryLocaleTexts holds the category list of /logcategories and of the module help to
-// the five live names in every language.
+// a line of its own for each live name, in every language, and the messages line to what it keeps.
 func TestLogCategoryLocaleTexts(t *testing.T) {
 	withRealLocales(t)
 	for _, code := range []string{"uk", "en", "es", "fr", "hi", "id", "pt", "ru"} {
@@ -62,8 +62,12 @@ func TestLogCategoryLocaleTexts(t *testing.T) {
 				t.Fatalf("%s: %s: %v", code, key, err)
 			}
 			for _, name := range logchannels.AllCategories {
-				if !strings.Contains(text, name) {
-					t.Errorf("%s: %s does not name %q", code, key, name)
+				line := logCategoryLine(text, name)
+				if len(line) <= len(name)+10 {
+					t.Errorf("%s: %s has no line that says what %q logs", code, key, name)
+				}
+				if name == logchannels.CategoryMessages && !strings.Contains(line, "48") {
+					t.Errorf("%s: %s: the messages line %q does not say the texts are kept 48 hours", code, key, line)
 				}
 			}
 			if key == "logs_categories" && strings.Contains(text, ", other") {
@@ -71,4 +75,16 @@ func TestLogCategoryLocaleTexts(t *testing.T) {
 			}
 		}
 	}
+}
+
+// logCategoryLine is the list line of category name: the one that opens with a bullet and the name.
+func logCategoryLine(text, name string) string {
+	for _, line := range strings.Split(text, "\n") {
+		for _, bullet := range []string{"• <code>" + name + "</code>", "× " + name + ":"} {
+			if strings.HasPrefix(line, bullet) {
+				return line
+			}
+		}
+	}
+	return ""
 }

@@ -487,7 +487,7 @@ func LoadConfig() (*Config, error) {
 
 	cfg := &Config{
 		BotToken:    os.Getenv("BOT_TOKEN"),
-		BotVersion:  "4.1.0",
+		BotVersion:  "4.2.0",
 		ApiServer:   os.Getenv("API_SERVER"),
 		WorkingMode: "worker",
 		Debug:       typeConvertor{str: os.Getenv("DEBUG")}.Bool(),
@@ -593,6 +593,8 @@ func LoadConfig() (*Config, error) {
 		"chat_member",
 		"chat_join_request",
 		"message_reaction",
+		"chat_boost",
+		"removed_chat_boost",
 	}
 
 	cfg.ValidLangCodes = typeConvertor{str: os.Getenv("ENABLED_LOCALES")}.StringArray()

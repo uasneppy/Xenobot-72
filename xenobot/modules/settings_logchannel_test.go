@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
@@ -18,7 +19,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 )
 
 // settingsLogCleanup deletes the log channel rows, the chats rows and the cached log channel copies
@@ -48,8 +48,8 @@ func newSettingsLogEnv(t *testing.T) *settingsEnv {
 	return env
 }
 
-// settingsLogLink links a fresh log channel to chat through the real repository, with every
-// category on, and returns the channel's ID.
+// settingsLogLink links a fresh log channel to chat through the real repository, with the
+// categories of a new link (all but messages on), and returns the channel's ID.
 func settingsLogLink(t *testing.T, chat gotgbot.Chat) int64 {
 	t.Helper()
 	channelID := uniqueModuleChatID()
@@ -57,7 +57,7 @@ func settingsLogLink(t *testing.T, chat gotgbot.Chat) int64 {
 	return channelID
 }
 
-// settingsLogLinkTo links the channel with the given ID and title to chat, with every category on.
+// settingsLogLinkTo links the channel with the given ID and title to chat, as a new link.
 func settingsLogLinkTo(t *testing.T, chat gotgbot.Chat, channelID int64, title string) {
 	t.Helper()
 	settingsLogCleanup(t, chat.Id, channelID)
@@ -147,13 +147,14 @@ func TestSettingsLogChannelOpens(t *testing.T) {
 			staffMarker("settings_main_state_line") + " ✅ " + staffMarker("settings_log_cat_admin") + " " + staffMarker("common_status_on"),
 			staffMarker("settings_main_state_line") + " ❌ " + staffMarker("settings_log_cat_user") + " " + staffMarker("common_status_off"),
 			staffMarker("settings_log_hint"),
+			staffMarker("settings_log_texts_note"),
 		} {
 			if !strings.Contains(text, want) {
 				t.Errorf("Log channel page %q does not contain %q", text, want)
 			}
 		}
-		if got := fmt.Sprint(settingsSwWidths(keyboard)); got != "[2 2 1 2]" {
-			t.Errorf("page rows = %s, want [2 2 1 2] (two rows of two cells, one alone, then Back and Close)", got)
+		if got := fmt.Sprint(settingsSwWidths(keyboard)); got != "[2 2 2 2 2]" {
+			t.Errorf("page rows = %s, want [2 2 2 2 2] (four rows of two cells, then Back and Close)", got)
 		}
 		last := keyboard[len(keyboard)-1]
 		if len(last) != 2 || !containsMarker(last[0].Text, "settings_btn_back") || !containsMarker(last[1].Text, "settings_btn_close") {
@@ -221,7 +222,7 @@ func TestSettingsLogChannelOpens(t *testing.T) {
 			t.Errorf("page %q does not say Not linked", text)
 		}
 		if got := len(settingsAllButtons(keyboard)); got != settingsLogCategoryCount+2 {
-			t.Errorf("page has %d buttons, want the five cells plus Back and Close", got)
+			t.Errorf("page has %d buttons, want the eight cells plus Back and Close", got)
 		}
 	})
 }
@@ -239,6 +240,8 @@ func settingsLogRunCommand(env *settingsEnv, chat gotgbot.Chat, on bool, name st
 
 func TestSettingsParityLogCategory(t *testing.T) {
 	const menuMsgID = 8181
+
+	mreqSwap(t, &logNow, func() time.Time { return logTestAt })
 
 	// run changes one category two ways on the same chat, the command and then a press of the
 	// page (the chat is put back in between with the repository), and requires the same stored
@@ -300,8 +303,8 @@ func TestSettingsParityLogCategory(t *testing.T) {
 				t.Errorf("audit post of tap %d = %q, want the command's %q", i+1, post, commandPosts[0])
 			}
 		}
-		if !strings.Contains(commandPosts[0], "#SETTINGS") {
-			t.Errorf("the audit post %q is not the #SETTINGS entry", commandPosts[0])
+		if !strings.Contains(commandPosts[0], "#"+staffMarker("log_t_settings")) {
+			t.Errorf("the audit post %q is not the settings entry", commandPosts[0])
 		}
 		// The page redrew its screen from the stored row.
 		text, keyboard := env.lastEdit(chat.Id, menuMsgID)
@@ -322,9 +325,6 @@ func TestSettingsParityLogCategory(t *testing.T) {
 	t.Run("a double tap leaves the same row and posts per tap", func(t *testing.T) { run(t, logchannels.CategoryReports, false, 2) })
 	t.Run("every category off as the command", func(t *testing.T) {
 		for _, cat := range settingsLogCategories {
-			if cat.Name == logchannels.CategorySettings {
-				continue // /nolog settings switches the audit post itself off, see below
-			}
 			run(t, cat.Name, false, 1)
 		}
 	})
@@ -338,17 +338,6 @@ func TestSettingsParityLogCategory(t *testing.T) {
 		}
 	})
 
-	t.Run("turning settings off posts nothing, as /nolog settings", func(t *testing.T) {
-		env := newSettingsLogEnv(t)
-		channelID := settingsLogLink(t, env.chat)
-		settingsLogToggle(t, env, env.chat, menuMsgID, "s", "0")
-		if got := logGoldenFlags(t, env.chat.Id); got != "011111" {
-			t.Errorf("flags after the press = %s, want only settings off", got)
-		}
-		if posts := settingsLogPosts(env, channelID); len(posts) != 0 {
-			t.Errorf("turning the settings category off posted %v, want nothing (Destination reads it off)", posts)
-		}
-	})
 }
 
 // settingsLogMenu is one open Log channel page: the message it sits on, the chat that message is in
@@ -425,7 +414,7 @@ func TestSettingsLogChannelNotLinked(t *testing.T) {
 				t.Errorf("a press of %s drew %q, want the notice logs_not_set", cat.Name, text)
 			}
 			if got := len(settingsAllButtons(keyboard)); got != settingsLogCategoryCount+2 {
-				t.Errorf("the redraw has %d buttons, want the five cells plus Back and Close", got)
+				t.Errorf("the redraw has %d buttons, want the eight cells plus Back and Close", got)
 			}
 			if got := len(env.fake.callsFor("sendMessage")); got != sends {
 				t.Errorf("a refused press of %s sent %d messages, want none", cat.Name, got-sends)
@@ -664,14 +653,14 @@ func TestSettingsDriftLogChannel(t *testing.T) {
 		t.Error("the log code reads the admin category on after the page turned it off")
 	}
 	posts := len(settingsLogPosts(env, channelID))
-	actionlog.Admin(env.bot, &chat, &env.admin, "ban", 5, "")
+	logTestAdminPost(env.bot, &chat)
 	if got := len(settingsLogPosts(env, channelID)); got != posts {
 		t.Errorf("an admin-category log post was sent while the category is off (%d posts, was %d)", got, posts)
 	}
 	settingsLogToggle(t, env, chat, menuMsgID, "a", "1")
 	dbcache.ResetLocalForTest()
 	posts = len(settingsLogPosts(env, channelID))
-	actionlog.Admin(env.bot, &chat, &env.admin, "ban", 5, "")
+	logTestAdminPost(env.bot, &chat)
 	if got := len(settingsLogPosts(env, channelID)); got != posts+1 {
 		t.Errorf("no admin-category log post was sent after the page turned the category on (%d posts, was %d)", got, posts)
 	}
@@ -822,7 +811,7 @@ func TestSettingsLogChannelReadsCreateNothing(t *testing.T) {
 		return keys
 	}
 
-	t.Run("opening Main and the page with no channel leaves no row and no key", func(t *testing.T) {
+	t.Run("opening Main and the page with no channel leaves no database row, only the cached miss", func(t *testing.T) {
 		env := newSettingsLogEnv(t)
 		chat := env.addChat()
 		settingsLogCleanup(t, chat.Id)
@@ -844,8 +833,8 @@ func TestSettingsLogChannelReadsCreateNothing(t *testing.T) {
 		if err := db.DB.Model(&models.Chat{}).Where("chat_id = ?", chat.Id).Count(&chatRows).Error; err != nil || chatRows != 0 {
 			t.Errorf("opening created %d chats rows (err %v)", chatRows, err)
 		}
-		if keys := logKeys(env, chat.Id); len(keys) != 0 {
-			t.Errorf("the reads cached %v for a chat with no channel", keys)
+		if keys := logKeys(env, chat.Id); len(keys) != 1 {
+			t.Errorf("cache keys after the reads = %v, want the one that remembers there is no channel", keys)
 		}
 	})
 

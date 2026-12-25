@@ -38,9 +38,9 @@ const (
 	spamHandlerTimeout    = 10 * time.Second
 	// modEvidenceLife is how long the text of an AI deletion is kept beside its record.
 	modEvidenceLife = modevidence.Life
-	// spamBlockUnits is the longest escaped block that always fits under a log post's own lines
-	// (a title, a name and a few labels take well under 4096 - 2800 units).
-	spamBlockUnits = 2800
+	// spamBlockUnits is the longest escaped block that always fits under a log post's own lines,
+	// whose title and names are cut to 64 runes (TestLogPostShowsAWholeText).
+	spamBlockUnits = 2400
 )
 
 // What a button does. On a message the filter was not sure about, spamRight reads Spam and deletes it, and
@@ -367,7 +367,7 @@ func spamApply(b *gotgbot.Bot, press *correctionPress, what string) string {
 	private := query.Message.GetChat().Type == "private"
 	switch what {
 	case spamRepost:
-		return spamDoRepost(b, press, rec)
+		return spamDoRepost(b, press, rec, presser.IsAnonymous)
 	case spamTrust:
 		return spamDoTrust(b, press, rec, presser.IsAnonymous)
 	case spamView, spamLook:
@@ -421,8 +421,15 @@ func spamDecide(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, 
 		answer, failed = spamDoBan(b, press, rec, anonymous)
 	} else {
 		answer, failed = spamDoMark(b, press, rec, what)
+		// A doubt's Spam that deletes is posted as that deletion alone.
+		recorded := false
 		if !failed && what == spamRight && rec.Source == modrecords.SourceAIDoubt {
-			answer += " " + spamDeleteDoubt(b, press, rec, anonymous)
+			var told string
+			told, recorded = spamDeleteDoubt(b, press, rec, anonymous)
+			answer += " " + told
+		}
+		if !failed && !recorded {
+			logSpamDecision(b, *rec, query.From, anonymous, spamDecisionButton(rec, what))
 		}
 	}
 	if !failed {
@@ -621,7 +628,13 @@ func spamDoTrust(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record,
 	if anonymous {
 		approver = lockdownGroupAnonymousBot // as /approve of an anonymous admin
 	}
-	already, err := approveMember(b, rec.ChatID, rec.TargetID, approver, "")
+	chat := modRecordChat(rec.ChatID)
+	// anonymous comes from the live record the press was judged by.
+	by := logKnown(logActorFrom(press.query.From))
+	if anonymous {
+		by = logKnown(logActor{Anonymous: true})
+	}
+	already, err := approveMember(b, chat, rec.TargetID, approver, "", by)
 	if err != nil {
 		log.Warnf("[AISpam] user %d was not approved in chat %d: %s", rec.TargetID, rec.ChatID, escalationErrClass(err))
 		return settingsText(press.tr, "spam_try_again")
@@ -654,7 +667,7 @@ func spamDoBan(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, a
 }
 
 // spamDoRepost puts a text called not spam back into its topic, once.
-func spamDoRepost(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record) string {
+func spamDoRepost(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record, anonymous bool) string {
 	evidence, err := modevidence.Get(press.ctx, rec.ID)
 	if err != nil || evidence == nil {
 		return ""
@@ -696,6 +709,7 @@ func spamDoRepost(b *gotgbot.Bot, press *correctionPress, rec *modrecords.Record
 		}
 		return settingsText(press.tr, "spam_repost_failed")
 	}
+	logSpamDecision(b, *rec, press.query.From, anonymous, spamDecisionButton(rec, spamRepost))
 	spamEditButtons(b, press, rec, spamTrust)
 	return settingsText(press.tr, "spam_reposted")
 }

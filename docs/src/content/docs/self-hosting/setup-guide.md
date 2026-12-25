@@ -92,7 +92,7 @@ The full walk-through, with proxy examples and troubleshooting, is in [the web c
 | What happens | The bot deletes any webhook, then long-polls | The bot calls `setWebhook` for `<WEBHOOK_DOMAIN>/webhook` with your secret token |
 | Needs | Outbound internet only | A public HTTPS URL routed to `HTTP_PORT` |
 
-In both modes I ask Telegram for `message_reaction` updates, which it sends only on request, and use `poll` updates for the referendum tie-breaker. When you upgrade from a version older than the Presence features, finish the rolling deploy so no old replica is left, because an old replica registers a webhook without reaction updates, and check `getWebhookInfo` afterwards. In both modes the HTTP server runs, so `/health` and `/metrics` are always available. More in [webhooks](https://github.com/uasneppy/Xenobot-72/blob/main/docs/src/content/docs/self-hosting/webhooks.md).
+In both modes I ask Telegram for `message_reaction` updates, which it sends only on request, use `poll` updates for the referendum tie-breaker, and ask for `chat_boost` and `removed_chat_boost` for the log channel. Telegram keeps one such list for the whole bot, so stop the old version before you start the new one: an old replica that registers the webhook or polls afterwards takes the boost updates off the list again. When you upgrade from a version older than the Presence features, finish the rolling deploy so no old replica is left, because an old replica registers a webhook without reaction updates, and check `getWebhookInfo` afterwards. In both modes the HTTP server runs, so `/health` and `/metrics` are always available. More in [webhooks](https://github.com/uasneppy/Xenobot-72/blob/main/docs/src/content/docs/self-hosting/webhooks.md).
 
 ## Endpoints and observability
 

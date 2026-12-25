@@ -7,7 +7,7 @@ description: Complete guide to Logchannels module commands and features
 
 **🧾 Log channel**
 
-Send admin actions to a dedicated log channel. Every facility keeps records.
+Everything that happens in the group, written to a channel of your own. Every facility keeps records.
 
 **How to set it up**
 - Add me to a channel as an admin.
@@ -21,8 +21,15 @@ Send admin actions to a dedicated log channel. Every facility keeps records.
 - /log `<category>` — turns a category on.
 - /nolog `<category>` — turns a category off.
 
-**Notes**
-Categories: `settings`, `admin`, `user`, `automated`, `reports`.
+**Categories**
+- `settings` — every settings change
+- `admin` — what admins do to members and with commands
+- `user` — members: joins, leaves, join requests, captcha, /kickme
+- `automated` — what the rules and AI did
+- `reports` — reports and what came of them
+- `chat` — the group itself: title, photo, pins, topics, video chats, boosts, timer, my rights
+- `names` — members' new names and usernames; while this is on I remember them for 60 days, and delete them on /forgetme or when the member leaves
+- `messages` — edited messages (old and new text) and the text of messages the locks delete; off until you turn it on, keeps texts for 48 hours
 
 ## Available Commands
 

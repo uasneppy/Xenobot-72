@@ -440,6 +440,7 @@ func (moduleStruct) clearPendingMessages(bot *gotgbot.Bot, ctx *ext.Context) err
 		return err
 	}
 
+	held, _ := captcha.GetStoredMessagesForUser(targetUserID, chat.Id)
 	err := captcha.DeleteStoredMessagesForUser(targetUserID, chat.Id)
 	if err != nil {
 		log.Errorf("Failed to delete stored messages for user %d in chat %d: %v", targetUserID, chat.Id, err)
@@ -450,6 +451,12 @@ func (moduleStruct) clearPendingMessages(bot *gotgbot.Bot, ctx *ext.Context) err
 	}
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
+	if len(held) > 0 {
+		logAdminAction(bot, chat, logKnown(logActorOf(ctx, user)), "🧹", "log_t_captcha_clear", logSubjectID(targetUserID),
+			func(_ logView, p *logPost) {
+				p.Lines = append(p.Lines, logLine{"log_l_count", strconv.Itoa(len(held))})
+			})
+	}
 	text, _ := tr.GetString("captcha_clear_success",
 		i18n.TranslationParams{"user_id": targetUserID})
 	_, err = msg.Reply(bot, text, formatting.Shtml())
@@ -515,6 +522,7 @@ func (moduleStruct) captchaCommand(bot *gotgbot.Bot, ctx *ext.Context) error {
 		return err
 	}
 
+	defer commandAudit(bot, ctx, chat, settingsPageCaptcha).done()
 	switch strings.ToLower(args[0]) {
 	case "on", "enable", "yes":
 		return captchaEnabledReply(bot, ctx, true)
@@ -690,6 +698,7 @@ func (moduleStruct) captchaModeCommand(bot *gotgbot.Bot, ctx *ext.Context) error
 	}
 
 	mode := strings.ToLower(args[0])
+	defer commandAudit(bot, ctx, chat, settingsPageCaptcha).done()
 	result := applyCaptchaMode(bot, chat.Id, mode)
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	switch result.Outcome {
@@ -812,6 +821,7 @@ func (moduleStruct) captchaTimeCommand(bot *gotgbot.Bot, ctx *ext.Context) error
 		return err
 	}
 
+	defer commandAudit(bot, ctx, chat, settingsPageCaptcha).done()
 	result := applyCaptchaTimeout(tracing.UpdateContext(ctx), chat.Id, timeout64)
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	switch result.Outcome {
@@ -917,6 +927,7 @@ func (moduleStruct) captchaActionCommand(bot *gotgbot.Bot, ctx *ext.Context) err
 	}
 
 	action := strings.ToLower(args[0])
+	defer commandAudit(bot, ctx, chat, settingsPageCaptcha).done()
 	result := applyCaptchaAction(chat.Id, action)
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	switch result.Outcome {
@@ -985,6 +996,7 @@ func (moduleStruct) captchaMaxAttemptsCommand(bot *gotgbot.Bot, ctx *ext.Context
 	}
 	attempts := int(attempts64)
 
+	defer commandSetting(bot, chat, actorOfCommand(ctx), "log_w_captcha_attempts", captchaAttemptsRead(chat.Id))()
 	if err := captcha.SetCaptchaMaxAttempts(chat.Id, attempts); err != nil {
 		log.Errorf("Failed to set captcha max attempts: %v", err)
 		text, _ := tr.GetString("captcha_internal_error")
@@ -1678,16 +1690,20 @@ func handleCaptchaTimeout(bot *gotgbot.Bot, chatID, userID int64, attemptID uint
 	if err := postCaptchaFailureNotice(bot, chatID, tr, target, action, storedMsgCount); err != nil {
 		log.Errorf("Failed to send captcha failure message: %v", err)
 	}
-	recordCaptchaFailure(bot, chatID, target, action, unmuteAt)
+	recordCaptchaFailure(bot, chatID, target, action, unmuteAt, storedMsgCount)
+	logJoinCaptcha(bot, chatID, userID, false, "", attempt.Attempts)
 
 	return true, true
 }
 
 // recordCaptchaFailure records the failure action of a captcha, which took effect.
-func recordCaptchaFailure(bot *gotgbot.Bot, chatID int64, target gotgbot.User, action string, unmuteAt time.Time) {
+func recordCaptchaFailure(bot *gotgbot.Bot, chatID int64, target gotgbot.User, action string, unmuteAt time.Time, held int64) {
 	e := modEntry{
 		Chat: modRecordChat(chatID), TargetID: target.Id, TargetName: target.FirstName,
 		ActorKind: modrecords.ActorRule, Action: action, Source: modrecords.SourceCaptcha,
+	}
+	if held > 0 {
+		e.Details = []logLine{{"log_l_held", strconv.FormatInt(held, 10)}}
 	}
 	switch action {
 	case modrecords.ActionMute:
@@ -1849,9 +1865,20 @@ type captchaPassInput struct {
 	Attempt   *db.CaptchaAttempts
 	UserID    int64
 	FirstName string
+	// Way is how the member solved it, a log_t_captcha_* tag.
+	Way string
 	// Ctx is the update's context for the callback; the web pass builds one that only holds
 	// the chat, as the timeout path does.
 	Ctx *ext.Context
+}
+
+// captchaWayOf is the log tag of a pass by the button callback: the text captcha shows an image of
+// text, math a sum, both answered with buttons.
+func captchaWayOf(mode string) string {
+	if mode == "text" {
+		return logCaptchaText
+	}
+	return logCaptchaButton
 }
 
 // claimCaptchaPass reads the held messages, claims the attempt and unmutes the member. The
@@ -1885,6 +1912,7 @@ func claimCaptchaPass(in captchaPassInput) (stored []*models.StoredMessages, cla
 // note and runs the greeting. It runs after a claim whose unmute succeeded.
 func finishCaptchaPass(in captchaPassInput, stored []*models.StoredMessages) {
 	bot, chat := in.Bot, in.Chat
+	logJoinCaptcha(bot, chat.Id, in.UserID, true, in.Way, in.Attempt.Attempts)
 
 	if len(stored) > 0 {
 		tr := i18n.MustNewTranslator(lang.GetLanguage(in.Ctx))
@@ -2034,6 +2062,7 @@ func (moduleStruct) captchaVerifyCallback(bot *gotgbot.Bot, ctx *ext.Context) er
 			Attempt:   attempt,
 			UserID:    targetUserID,
 			FirstName: user.FirstName,
+			Way:       captchaWayOf(settings.CaptchaMode),
 			Ctx:       ctx,
 		}
 		storedMessages, claimed, claimErr := claimCaptchaPass(in)

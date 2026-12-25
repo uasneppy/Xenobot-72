@@ -465,6 +465,10 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_log_cat_user":       {18, 18},
 	"settings_log_cat_reports":    {18, 18},
 	"settings_log_cat_automated":  {18, 18},
+	"settings_log_cat_chat":       {18, 18},
+	"settings_log_cat_names":      {18, 18},
+	"settings_log_cat_messages":   {18, 18},
+	"settings_log_texts_note":     {310, 340},
 	"settings_anon_hint":          {90, 110},
 	"settings_btn_anon_toggle":    {30, 35},
 
@@ -1778,7 +1782,8 @@ func TestSettingsLabelLengths(t *testing.T) {
 	lockIcons := []string{"🔒", "🔓"}
 	logCategoryNames := []string{
 		"settings_log_cat_settings", "settings_log_cat_admin", "settings_log_cat_user",
-		"settings_log_cat_reports", "settings_log_cat_automated",
+		"settings_log_cat_reports", "settings_log_cat_automated", "settings_log_cat_chat",
+		"settings_log_cat_names", "settings_log_cat_messages",
 	}
 	// The full-width toggles of the Switches, Anonymous admins, Manual defaults, and Presence pages:
 	// each is rendered with the check or cross icon and the language's longer On or Off word.

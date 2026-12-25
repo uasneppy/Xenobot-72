@@ -98,7 +98,7 @@ func (m moduleStruct) lockdownAlertCallback(b *gotgbot.Bot, ctx *ext.Context) er
 	case lockdownActLiftAsk:
 		return m.lockdownLiftAsk(b, query, tr, slot, ld)
 	case lockdownActLiftConfirm:
-		return m.lockdownLiftConfirm(b, query, tr, ld, fields)
+		return m.lockdownLiftConfirm(b, query, tr, slot, ld, fields)
 	case lockdownActBanAsk:
 		return m.lockdownBanAsk(b, query, tr, slot, ld)
 	case lockdownActBanConfirm:
@@ -196,7 +196,7 @@ func (m moduleStruct) lockdownStalePress(
 	// Only a confirm card of this copy is edited; any other message the data was sent
 	// on is left as it is.
 	if lockdownIsCardOf(query, slot) {
-		editStaffCallbackMessage(b, query, lockdownAlreadyLiftedText(tr, ld, true, lockdownSlotClock(slot)))
+		editStaffCallbackMessage(b, query, lockdownAlreadyLiftedText(tr, lockdownShownRow(b, tr, slot, ld), true, lockdownSlotClock(slot)))
 	}
 	return ext.EndGroups
 }
@@ -205,20 +205,29 @@ func (m moduleStruct) lockdownStalePress(
 // getChatMember of the locked chat (taken from the lockdown row, never from the chat the
 // button sits in), creator or administrator with can_restrict_members. The admin cache
 // never authorizes, and a failed lookup refuses. When it refuses, refusalKey is the
-// locale key of the reason.
-func lockdownButtonAuthority(b *gotgbot.Bot, chatID, userID int64) (ok bool, refusalKey string) {
+// locale key of the reason. anonymous says the presser is hidden as an admin of the chat.
+func lockdownButtonAuthority(b *gotgbot.Bot, chatID, userID int64) (ok, anonymous bool, refusalKey string) {
 	member, err := lockdownLiveMember(b, chatID, userID)
 	if err != nil {
 		log.Warnf("[Lockdown] live check of user %d in chat %d for an alert button failed: %v", userID, chatID, err)
-		return false, "lockdown_alert_check_failed"
+		return false, false, "lockdown_alert_check_failed"
 	}
 	switch staffIssuerSkipReason(member) {
 	case "":
-		return true, ""
+		return true, member.IsAnonymous, ""
 	case staffReasonSkipIssuerNoRight:
-		return false, "lockdown_alert_no_restrict"
+		return false, false, "lockdown_alert_no_restrict"
 	}
-	return false, "lockdown_alert_not_admin"
+	return false, false, "lockdown_alert_not_admin"
+}
+
+// lockdownCardName is the presser on a card: an anonymous admin is not named on a card in the log
+// channel.
+func lockdownCardName(tr *i18n.Translator, slot *models.ChatLockdownAlert, anonymous bool, id int64, name string) string {
+	if anonymous && slot.Dest == models.AlertDestLog {
+		return html.EscapeString(logWord(tr, "eventmsg_admin_anon", nil))
+	}
+	return lockdownMention(id, name)
 }
 
 // lockdownAlreadyLiftedText says who lifted the lockdown and when. asHTML escapes the
@@ -263,7 +272,7 @@ func (m moduleStruct) lockdownLiftAsk(
 		answerStaffCallback(b, query, lockdownAlreadyLiftedText(tr, ld, false, lockdownSlotClock(slot)), false)
 		return ext.EndGroups
 	}
-	if ok, key := lockdownButtonAuthority(b, ld.ChatID, query.From.Id); !ok {
+	if ok, _, key := lockdownButtonAuthority(b, ld.ChatID, query.From.Id); !ok {
 		answerStaffCallback(b, query, lockdownText(tr, key), true)
 		return ext.EndGroups
 	}
@@ -307,7 +316,7 @@ func (m moduleStruct) lockdownLiftAsk(
 // its final text and never deleted.
 func (m moduleStruct) lockdownLiftConfirm(
 	b *gotgbot.Bot, query *gotgbot.CallbackQuery, tr *i18n.Translator,
-	ld *models.ChatLockdown, fields map[string]string,
+	slot *models.ChatLockdownAlert, ld *models.ChatLockdown, fields map[string]string,
 ) error {
 	asker, expiryMinute, ok := lockdownParseCardFields(fields)
 	if !ok {
@@ -327,16 +336,17 @@ func (m moduleStruct) lockdownLiftConfirm(
 	answerStaffCallback(b, query, lockdownText(tr, "lockdown_alert_working"), false)
 
 	if ld.State != models.LockdownStateActive {
-		editStaffCallbackMessage(b, query, lockdownAlreadyLiftedText(tr, ld, true, lockdownPressClock(query, ld)))
+		editStaffCallbackMessage(b, query, lockdownAlreadyLiftedText(tr, lockdownShownRow(b, tr, slot, ld), true, lockdownPressClock(query, ld)))
 		return ext.EndGroups
 	}
-	if ok, key := lockdownButtonAuthority(b, ld.ChatID, query.From.Id); !ok {
+	ok, anonymous, key := lockdownButtonAuthority(b, ld.ChatID, query.From.Id)
+	if !ok {
 		editStaffCallbackMessage(b, query, lockdownText(tr, key))
 		return ext.EndGroups
 	}
 
 	name := lockdownCapRunes(staffFullName(&query.From), lockdownNameMaxRunes)
-	res := liftLockdownRow(context.Background(), b, ld, query.From.Id, name)
+	res := liftLockdownRow(context.Background(), b, ld, query.From.Id, name, logActorOf(nil, &query.From))
 	switch res.Outcome {
 	case lockdownLiftRestoreFailed:
 		editStaffCallbackMessage(b, query, lockdownGroupText(tr, "lockdown_alert_restore_failed", ld))
@@ -351,11 +361,11 @@ func (m moduleStruct) lockdownLiftConfirm(
 			log.Warnf("[Lockdown] lockdown %d could not be read after a lost lift: %v", ld.ID, err)
 			current = ld
 		}
-		editStaffCallbackMessage(b, query, lockdownAlreadyLiftedText(tr, current, true, lockdownPressClock(query, ld)))
+		editStaffCallbackMessage(b, query, lockdownAlreadyLiftedText(tr, lockdownShownRow(b, tr, slot, current), true, lockdownPressClock(query, ld)))
 		return ext.EndGroups
 	}
 
-	done := lockdownGroupText(tr, "lockdown_alert_lift_done", ld, lockdownNameToken, lockdownMention(query.From.Id, name))
+	done := lockdownGroupText(tr, "lockdown_alert_lift_done", ld, lockdownNameToken, lockdownCardName(tr, slot, anonymous, query.From.Id, name))
 	// In the locked group itself the card is the public notice.
 	inGroup := query.Message.GetChat().Id == ld.ChatID
 	if inGroup {
@@ -406,7 +416,7 @@ func (m moduleStruct) lockdownBanAsk(
 		answerStaffCallback(b, query, lockdownAlreadyLiftedText(tr, ld, false, lockdownSlotClock(slot)), false)
 		return ext.EndGroups
 	}
-	if ok, key := lockdownButtonAuthority(b, ld.ChatID, query.From.Id); !ok {
+	if ok, _, key := lockdownButtonAuthority(b, ld.ChatID, query.From.Id); !ok {
 		answerStaffCallback(b, query, lockdownText(tr, key), true)
 		return ext.EndGroups
 	}
@@ -486,10 +496,11 @@ func (m moduleStruct) lockdownBanConfirm(
 	answerStaffCallback(b, query, lockdownText(tr, "lockdown_alert_working"), false)
 
 	if ld.State != models.LockdownStateActive {
-		editStaffCallbackMessage(b, query, lockdownAlreadyLiftedText(tr, ld, true, lockdownSlotClock(slot)))
+		editStaffCallbackMessage(b, query, lockdownAlreadyLiftedText(tr, lockdownShownRow(b, tr, slot, ld), true, lockdownSlotClock(slot)))
 		return ext.EndGroups
 	}
-	if ok, key := lockdownButtonAuthority(b, ld.ChatID, query.From.Id); !ok {
+	ok, anonymous, key := lockdownButtonAuthority(b, ld.ChatID, query.From.Id)
+	if !ok {
 		editStaffCallbackMessage(b, query, lockdownText(tr, key))
 		return ext.EndGroups
 	}
@@ -516,11 +527,16 @@ func (m moduleStruct) lockdownBanConfirm(
 
 	// The card's place is stored with the run in the same insert, so a worker that picks
 	// the run up at once already knows where to report.
+	// An anonymous admin is stored as the Group Anonymous Bot: the run's record never names them.
+	starter, starterName := query.From.Id, lockdownCapRunes(staffFullName(&query.From), lockdownNameMaxRunes)
+	if anonymous {
+		starter, starterName = lockdownGroupAnonymousBot, ""
+	}
 	run := &models.ChatLockdownBanRun{
 		LockdownID:    ld.ID,
 		ChatID:        ld.ChatID,
-		StartedBy:     query.From.Id,
-		StartedByName: lockdownCapRunes(staffFullName(&query.From), lockdownNameMaxRunes),
+		StartedBy:     starter,
+		StartedByName: starterName,
 		CardChatID:    query.Message.GetChat().Id,
 		CardMsgID:     query.Message.GetMessageId(),
 		CardDest:      slot.Dest,
@@ -547,19 +563,19 @@ func (m moduleStruct) lockdownBanConfirm(
 // can_invite_users. The right that matters is the one to manage invite links, not the
 // restrict right of the Lift and Ban buttons. The admin cache never authorizes, and a
 // failed lookup refuses. When it refuses, refusalKey is the locale key of the reason.
-func lockdownInviteAuthority(b *gotgbot.Bot, chatID, userID int64) (ok bool, refusalKey string) {
+func lockdownInviteAuthority(b *gotgbot.Bot, chatID, userID int64) (ok, anonymous bool, refusalKey string) {
 	member, err := lockdownLiveMember(b, chatID, userID)
 	if err != nil {
 		log.Warnf("[Lockdown] live check of user %d in chat %d for Revoke link failed: %v", userID, chatID, err)
-		return false, "lockdown_alert_check_failed"
+		return false, false, "lockdown_alert_check_failed"
 	}
 	switch {
 	case member.Status == gotgbot.ChatMemberStatusCreator:
-		return true, ""
+		return true, member.IsAnonymous, ""
 	case member.Status == gotgbot.ChatMemberStatusAdministrator && member.CanInviteUsers:
-		return true, ""
+		return true, member.IsAnonymous, ""
 	}
-	return false, "lockdown_revoke_not_admin"
+	return false, false, "lockdown_revoke_not_admin"
 }
 
 // lockdownRevokeRefusalKey is the locale key of the plain sentence that tells staff why a
@@ -629,7 +645,7 @@ func (m moduleStruct) lockdownRevokeAsk(
 		answerStaffCallback(b, query, lockdownRevokeAlreadyText(tr, ld, false), false)
 		return ext.EndGroups
 	}
-	if ok, key := lockdownInviteAuthority(b, ld.ChatID, query.From.Id); !ok {
+	if ok, _, key := lockdownInviteAuthority(b, ld.ChatID, query.From.Id); !ok {
 		answerStaffCallback(b, query, lockdownText(tr, key), true)
 		return ext.EndGroups
 	}
@@ -701,18 +717,19 @@ func (m moduleStruct) lockdownRevokeConfirm(
 	answerStaffCallback(b, query, lockdownText(tr, "lockdown_alert_working"), false)
 
 	if ld.State != models.LockdownStateActive {
-		editStaffCallbackMessage(b, query, lockdownAlreadyLiftedText(tr, ld, true, lockdownSlotClock(slot)))
+		editStaffCallbackMessage(b, query, lockdownAlreadyLiftedText(tr, lockdownShownRow(b, tr, slot, ld), true, lockdownSlotClock(slot)))
 		return ext.EndGroups
 	}
 	if ld.LinkRevokedAt != nil {
-		editStaffCallbackMessage(b, query, lockdownRevokeAlreadyText(tr, ld, true))
+		editStaffCallbackMessage(b, query, lockdownRevokeAlreadyText(tr, lockdownShownRow(b, tr, slot, ld), true))
 		return ext.EndGroups
 	}
 	if !lockdownLinkRevocable(slot.Link) {
 		editStaffCallbackMessage(b, query, lockdownText(tr, "lockdown_alert_expired"))
 		return ext.EndGroups
 	}
-	if ok, key := lockdownInviteAuthority(b, ld.ChatID, query.From.Id); !ok {
+	ok, anonymous, key := lockdownInviteAuthority(b, ld.ChatID, query.From.Id)
+	if !ok {
 		editStaffCallbackMessage(b, query, lockdownText(tr, key))
 		return ext.EndGroups
 	}
@@ -731,7 +748,7 @@ func (m moduleStruct) lockdownRevokeConfirm(
 		// first already revoked the link. The lockdown is read again, and a recorded revoke
 		// is told as such instead of a misleading "no longer works".
 		if current, readErr := lockdown.GetFresh(ld.ID); readErr == nil && current != nil && current.LinkRevokedAt != nil {
-			editStaffCallbackMessage(b, query, lockdownRevokeAlreadyText(tr, current, true))
+			editStaffCallbackMessage(b, query, lockdownRevokeAlreadyText(tr, lockdownShownRow(b, tr, slot, current), true))
 			return ext.EndGroups
 		}
 		editStaffCallbackMessage(b, query, lockdownText(tr, lockdownRevokeRefusalKey(revokeErr)))
@@ -749,14 +766,15 @@ func (m moduleStruct) lockdownRevokeConfirm(
 		// Another admin's revoke was recorded first; who and when are read fresh.
 		current, readErr := lockdown.GetFresh(ld.ID)
 		if readErr == nil && current != nil && current.LinkRevokedAt != nil {
-			editStaffCallbackMessage(b, query, lockdownRevokeAlreadyText(tr, current, true))
+			editStaffCallbackMessage(b, query, lockdownRevokeAlreadyText(tr, lockdownShownRow(b, tr, slot, current), true))
 			return ext.EndGroups
 		}
 	}
 
+	logLinkRevoked(b, ld.ChatID, query.From)
 	editStaffCallbackMessage(b, query, lockdownSplice(
 		lockdownText(tr, "lockdown_revoke_done", i18n.TranslationParams{"name": lockdownNameToken}),
-		lockdownNameToken, lockdownMention(query.From.Id, name),
+		lockdownNameToken, lockdownCardName(tr, slot, anonymous, query.From.Id, name),
 	))
 	wakeLockdownWorker()
 	return ext.EndGroups

@@ -56,9 +56,9 @@ func liveChecksBlocks(t *testing.T, path string) (steps, rest []string) {
 
 // TestLiveChecksUseTheBotsWords holds the two live-check pages to the bot: a name in bold is a button or a page as the
 // locale file has it (a renamed button breaks the page here and not in front of the reader), a command is one the bot's
-// texts know, and both pages ask for the same 25 steps with the same commands.
+// texts know, and both pages ask for the same 26 steps with the same commands.
 func TestLiveChecksUseTheBotsWords(t *testing.T) {
-	const steps = 25
+	const steps = 26
 	commands := map[string][][]string{}
 	for lang, path := range liveChecksPages {
 		names, texts := map[string]bool{}, &strings.Builder{}

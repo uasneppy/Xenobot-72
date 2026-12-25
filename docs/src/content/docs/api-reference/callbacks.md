@@ -378,14 +378,17 @@ The Log channel page (`o`, between the Language and Access pages of Main) has on
 
 | Category | Code (`t`) | `v` | Notes |
 |----------|------------|-----|-------|
-| Settings | `s` | `0` or `1` | the `#SETTINGS` audit post itself; turning it off posts nothing |
+| Settings | `s` | `0` or `1` | every settings post, this page's own included |
 | Admin actions | `a` | `0` or `1` | |
-| User actions | `u` | `0` or `1` | |
+| Members | `u` | `0` or `1` | |
 | Automatic actions | `m` | `0` or `1` | |
 | Reports | `r` | `0` or `1` | |
+| Group | `g` | `0` or `1` | |
+| Names | `i` | `0` or `1` | |
+| Message texts | `t` | `0` or `1` | off for a new log channel |
 
-A press writes exactly that category through the function `/log` and `/nolog` call and then posts the same `#SETTINGS` line to
-the log channel; with no channel linked it is refused with the notice `No log channel is set for this chat.` and writes
+A press writes exactly that category through the function `/log` and `/nolog` call and then posts the same settings post as
+those commands to the log channel, also when it turns Settings off; with no channel linked it is refused with the notice `No log channel is set for this chat.` and writes
 nothing. The page shows whether a channel is linked, never which one. The buttons are a two-column grid of "icon name" cells
 (`✅` on, `❌` off), each sending the opposite value. The largest button of the page is 45 bytes in a private menu and 41 in a
 group menu.

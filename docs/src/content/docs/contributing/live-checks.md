@@ -1,6 +1,6 @@
 ---
 title: Live checks
-description: One evening with a second phone, 25 steps in order of harm, to see that the bot does the right thing in real Telegram.
+description: One evening with a second phone, 26 steps in order of harm, to see that the bot does the right thing in real Telegram.
 ---
 
 <!-- MANUALLY MAINTAINED: do not regenerate -->
@@ -9,7 +9,7 @@ description: One evening with a second phone, 25 steps in order of harm, to see 
 
 The automatic tests talk to a pretend Telegram. They cannot show how the real one answers. This list does: one
 evening, one test group, a second phone or a friend. In the first step the bot itself says what does not work. After
-it the steps are in order of harm: ten look for people who are deleted, muted or banned by mistake, nine for protection
+it the steps are in order of harm: ten look for people who are deleted, muted or banned by mistake, ten for protection
 that does not work, and the last five are about the companion. If you run out of time, stop anywhere: what you did
 first mattered most.
 
@@ -31,7 +31,7 @@ Telegram may call them a little differently on your phone.
 - **The language.** If the bot does not write in English, send `/lang`, once in the group and once in its private
   chat.
 
-Steps 2 and 12 need the TypeSafe key on the bot's server, and steps 21 to 25 the key for conversations. They cost a
+Steps 2 and 12 need the TypeSafe key on the bot's server, and steps 22 to 26 the key for conversations. They cost a
 few requests. Without a key, skip them.
 
 ## What the bot says about itself
@@ -178,7 +178,16 @@ touches `B` yet.
     back.
   - If not: a bot without rights is silent. Look at its rights yourself now and then.
 
-- [ ] **20. Messages that delete themselves**
+- [ ] **20. The log shows what happened**
+  - Do: open `/settings`, **Log channel**, and turn on **Message texts**. `B` leaves, joins again and writes a
+    sentence, then edits it. Change one number on the **Warnings** page. Then remove `B` from the group with Telegram's
+    own member list, not with a command.
+  - You must see: within a minute four posts in the log channel: a new member, the edit with the old and the new text,
+    the setting with the old and the new number, and a ban with your name and `B`'s. Each one has the group and the
+    time. Then let `B` back in, set the number back and turn **Message texts** off.
+  - If not: check that the bot is still an admin. Without that Telegram tells it nothing about a ban made by hand.
+
+- [ ] **21. Messages that delete themselves**
   - Do: open **Deletion**, **Service messages**, **Pinned message**, **Delete now**. Then **Member messages**,
     **Self-destruct**, **1 min**, **Yes**. `B` writes two messages and you pin one of them at once.
   - You must see: Telegram's line "pinned a message" disappears at once. After a minute only the pinned one of the two
@@ -190,33 +199,33 @@ touches `B` yet.
 First open **Conversations** and turn on **Conversations**, **Message log** and **Memory**. Then open **Presence**,
 **Room & catch-up**, and turn on **Room context**.
 
-- [ ] **21. Several quick messages, one answer**
+- [ ] **22. Several quick messages, one answer**
   - Do: `B` asks the bot something with its @name and at once sends two more short messages, less than two seconds
     apart.
   - You must see: the bot is typing, then one answer that fits all three messages.
   - If not: three answers, or an answer to the last message only.
 
-- [ ] **22. It knows who said what, and when not to joke**
+- [ ] **23. It knows who said what, and when not to joke**
   - Do: you write "I have a cat", `B` writes "I have a dog". `B` asks the bot "who has the cat?". Then select a few
     words of an older message, press "Quote", and ask the bot about them. At last write to it "@name my grandfather
     died today".
   - You must see: the right person, an answer about the words you selected, and a short warm answer with no joke.
   - If not: write down the words and the answer. This is what the measurement below is for.
 
-- [ ] **23. It remembers only when it says so**
+- [ ] **24. It remembers only when it says so**
   - Do: `B` sends `/remember I do not eat meat`, then "@name remember that I live with a cat". `B` sends `/memories`,
     and at the end `/forgetme`.
   - You must see: twice the same short answer that it is saved. `/memories` shows both notes in `B`'s private chat
     with the bot, never in the group. After `/forgetme` they are gone.
   - If not: if it promises to remember and `/memories` shows nothing, tell the developer.
 
-- [ ] **24. Quiet is quiet, and 👎 takes a line back**
-  - Do: write "@name be quiet for 10 minutes". Then put 👎 on one of its answers from step 21 or 22. Send
+- [ ] **25. Quiet is quiet, and 👎 takes a line back**
+  - Do: write "@name be quiet for 10 minutes". Then put 👎 on one of its answers from step 22 or 23. Send
     `/quiet off`.
   - You must see: it says until when it is quiet. The line with 👎 disappears.
   - If not: check that **👎 retraction** is on on the **Presence** page.
 
-- [ ] **25. Reactions as commands**
+- [ ] **26. Reactions as commands**
   - Do: open **Presence**, **Gestures**, and turn on **Translate** and **Remind me**. `B` opens the bot's private chat
     and presses "Start". `B` writes a sentence in another language and you put 🤓 on it. `B` puts 🫡 on any message.
     Send `/features`.

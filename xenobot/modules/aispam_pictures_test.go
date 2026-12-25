@@ -716,7 +716,7 @@ func TestAISpamPicturesEvidence(t *testing.T) {
 			posts = append(posts, fmt.Sprint(c.Params["text"]))
 		}
 	}
-	if len(posts) != 1 || !strings.HasSuffix(posts[0], "<code>[photo]\n"+caption+"\n\n→ https://coins.example/hidden</code>") {
+	if len(posts) != 1 || !strings.Contains(posts[0], "<code>[photo]\n"+caption+"\n\n→ https://coins.example/hidden</code>\n#id") {
 		t.Fatalf("log posts = %q, want one showing [photo], the caption and its link", posts)
 	}
 }

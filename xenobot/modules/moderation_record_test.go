@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -40,6 +41,7 @@ func newModLogSite(t *testing.T) *modLogSite {
 	mr, client := withChatRedis(t)
 	s.mr, s.now = mr, time.Date(2026, 12, 21, 12, 0, 30, 0, time.UTC)
 	mreqSwap(t, &modLogNow, func() time.Time { return s.now })
+	mreqSwap(t, &logNow, func() time.Time { return s.now })
 	mreqSwap(t, &modLogRedis, func() *redis.Client { return client })
 	return s
 }
@@ -81,8 +83,9 @@ func (s *modLogSite) records(target int64) []modrecords.Record {
 	return rows
 }
 
-func (s *modLogSite) header() string {
-	return fmt.Sprintf("<b>Bot Site Chat</b> (<code>%d</code>)\n", s.chat.Id)
+// foot is the end of every post of the site: the group and the date of the stopped clock.
+func (s *modLogSite) foot() string {
+	return fmt.Sprintf("<b>• Group:</b> Bot Site Chat [<code>%d</code>]\n<b>• Date:</b> 21.12.26, %s", s.chat.Id, s.now.In(chatClockOf(s.chat.Id)).Format("15:04"))
 }
 
 func (s *modLogSite) rule(target int64, action string) modEntry {
@@ -90,6 +93,12 @@ func (s *modLogSite) rule(target int64, action string) modEntry {
 		Chat: &s.chat, TargetID: target, ActorKind: modrecords.ActorRule,
 		Action: action, Source: modrecords.SourceFlood,
 	}
+}
+
+// isAutoPost reports a rule's or the AI's post about an action: its tag on the first line and #AUTO on the last.
+func isAutoPost(post, tag string) bool {
+	lines := strings.Split(post, "\n")
+	return strings.HasSuffix(lines[0], " #"+tag) && strings.Contains(" "+lines[len(lines)-1]+" ", " #AUTO ")
 }
 
 // deadlineBotClient notes the deadline of every send.
@@ -126,10 +135,11 @@ func TestRecordModeration(t *testing.T) {
 			r.UntilAt == nil || r.UntilAt.Unix() != until {
 			t.Fatalf("row = %+v", r)
 		}
-		want := s.header() + fmt.Sprintf("#MUTE\nUser: <a href=\"tg://user?id=%d\">A&lt;b&gt;&amp;</a> (<code>%d</code>)\n"+
-			"Admin: <a href=\"tg://user?id=%d\">Bo&lt;ss&gt;</a>\n"+
-			"Reason: x&lt;b&gt;&amp; {id}\nUntil: %s\nRecord: #%d",
-			target, target, admin, formatChatTime(time.Unix(until, 0), chatClockOf(s.chat.Id), "02.01.2006 15:04"), id)
+		want := fmt.Sprintf("🔇 #MUTE\n<b>• Who:</b> <a href=\"tg://user?id=%d\">Bo&lt;ss&gt;</a> [<code>%d</code>]\n"+
+			"<b>• Whom:</b> <a href=\"tg://user?id=%d\">A&lt;b&gt;&amp;</a> [<code>%d</code>]\n"+
+			"<b>• Reason:</b> x&lt;b&gt;&amp; {id}\n<b>• Until:</b> %s\n<b>• Record:</b> #%d\n%s\n#id%d #id%d",
+			admin, admin, target, target,
+			time.Unix(until, 0).In(chatClockOf(s.chat.Id)).Format(logDateLayout), id, s.foot(), target, admin)
 		if got := s.posts(); len(got) != 1 || got[0] != want {
 			t.Fatalf("posts = %q\nwant %q", got, want)
 		}
@@ -149,7 +159,8 @@ func TestRecordModeration(t *testing.T) {
 			Chat: &s.chat, TargetID: channel, TargetIsChat: true, TargetName: "<News>",
 			ActorKind: modrecords.ActorRule, Action: modrecords.ActionBan, Source: modrecords.SourceBlacklist,
 		})
-		want := s.header() + fmt.Sprintf("#AUTO_BAN\nUser: &lt;News&gt; (<code>%d</code>)\nRule: blocklist\nRecord: #%d", channel, id)
+		want := fmt.Sprintf("🚷 #BAN\n<b>• Whom:</b> &lt;News&gt; [<code>%d</code>]\n<b>• Rule:</b> blocklist\n"+
+			"<b>• Record:</b> #%d\n%s\n#id%d #AUTO", channel, id, s.foot(), -channel)
 		if got := s.posts(); len(got) != 1 || got[0] != want {
 			t.Fatalf("posts = %q\nwant %q", got, want)
 		}
@@ -208,7 +219,7 @@ func TestRecordModeration(t *testing.T) {
 			Reason: "secretreason",
 		})
 		log.SetOutput(previous)
-		if got := s.posts(); id != 0 || len(got) != 1 || strings.Contains(got[0], "Record:") {
+		if got := s.posts(); id != 0 || len(got) != 1 || strings.Contains(got[0], "Record:</b>") {
 			t.Fatalf("id = %d, posts = %q", id, got)
 		}
 		out := buf.String()
@@ -232,7 +243,7 @@ func TestRecordModeration(t *testing.T) {
 			recordModeration(s.bot, e)
 		}
 		posts := s.posts()
-		if len(posts) != 2 || !strings.Contains(posts[0], "\nAdmin: an admin\n") || strings.Contains(posts[1], "Admin:") {
+		if len(posts) != 2 || !strings.Contains(posts[0], "\n<b>• Who:</b> an admin\n") || strings.Contains(posts[1], "Who:") {
 			t.Fatalf("posts = %q", posts)
 		}
 		for _, post := range posts {
@@ -264,9 +275,46 @@ func TestRecordModeration(t *testing.T) {
 		}
 	})
 
+	t.Run("a rate limited post is sent once more, off the handler", func(t *testing.T) {
+		limited := func(seconds int64) error {
+			return &gotgbot.TelegramError{
+				Method: "sendMessage", Code: 429, Description: "Too Many Requests",
+				ResponseParams: &gotgbot.ResponseParameters{RetryAfter: seconds},
+			}
+		}
+		for name, tc := range map[string]struct {
+			errs            []error
+			attempts, warns int
+			waits           []time.Duration
+		}{
+			"the second send goes through": {[]error{limited(3)}, 2, 0, []time.Duration{3 * time.Second}},
+			"only once":                    {[]error{limited(3), limited(3)}, 2, 1, []time.Duration{3 * time.Second}},
+			"a long wait is not waited":    {[]error{limited(300)}, 1, 1, nil},
+		} {
+			s := newModLogSite(t)
+			client := &scriptedSends{moduleBotClient: s.client, errs: tc.errs}
+			s.bot.BotClient = client
+			var waits []time.Duration
+			mreqSwap(t, &logRetryWait, func(_ context.Context, d time.Duration) error {
+				waits = append(waits, d)
+				return nil
+			})
+			var buf bytes.Buffer
+			previous := log.StandardLogger().Out
+			log.SetOutput(&buf)
+			recordModeration(s.bot, s.rule(uniqueLinkOwnerID(), modrecords.ActionMute))
+			raidPosts.wait()
+			log.SetOutput(previous)
+			if client.attempts != tc.attempts || !slices.Equal(waits, tc.waits) ||
+				strings.Count(buf.String(), `"level":"warning"`) != tc.warns {
+				t.Errorf("%s: sends = %d, waits = %v, log = %q", name, client.attempts, waits, buf.String())
+			}
+		}
+	})
+
 	t.Run("every word exists in every language", func(t *testing.T) {
 		withRealLocales(t)
-		keys := []string{"modlog_user", "modlog_rule", "modlog_reason", "modlog_until", "modlog_record", "modlog_more", "modlog_admin"}
+		keys := []string{"modlog_rule", "modlog_reason", "modlog_until"}
 		for _, key := range modLogRuleKeys {
 			keys = append(keys, key)
 		}
@@ -308,16 +356,16 @@ func TestModerationLogCap(t *testing.T) {
 		e := s.rule(target, modrecords.ActionBan)
 		e.ActorKind, e.Source = modrecords.ActorAdmin, modrecords.SourceCommand
 		recordModeration(s.bot, e)
-		if posts := s.posts(); len(posts) != 11 || !strings.Contains(posts[10], "#BAN\n") {
+		if posts := s.posts(); len(posts) != 11 || !strings.Contains(posts[10], "#BAN\n") || strings.Contains(posts[10], "#AUTO") {
 			t.Fatalf("posts = %q", posts)
 		}
 		s.now = s.now.Add(time.Minute)
 		recordModeration(s.bot, s.rule(target, modrecords.ActionKick))
 		recordModeration(s.bot, s.rule(target, modrecords.ActionKick))
 		posts := s.posts()
-		want := s.header() + "and 2 more: 1 delete, 1 mute"
-		if len(posts) != 14 || posts[11] != want || !strings.Contains(posts[12], "#AUTO_KICK") ||
-			!strings.Contains(posts[13], "#AUTO_KICK") {
+		want := "📎 #MORE\n2 more events: 1 delete, 1 mute\n" + s.foot()
+		if len(posts) != 14 || posts[11] != want || !isAutoPost(posts[12], "KICK") ||
+			!isAutoPost(posts[13], "KICK") {
 			t.Fatalf("posts = %q, want %q then two kicks", posts[11:], want)
 		}
 	})
@@ -330,7 +378,7 @@ func TestModerationLogCap(t *testing.T) {
 		modFlushLogSummaries(context.Background(), s.bot)
 		modFlushLogSummaries(context.Background(), other)
 		posts := s.posts()
-		if len(posts) != 11 || posts[10] != s.header()+"and 2 more: 1 delete, 1 mute" {
+		if len(posts) != 11 || posts[10] != "📎 #MORE\n2 more events: 1 delete, 1 mute\n"+s.foot() {
 			t.Fatalf("posts = %q, want one summary", posts[10:])
 		}
 		if left := s.mr.Keys(); strings.Contains(strings.Join(left, " "), "logskip") {
@@ -348,7 +396,7 @@ func TestModerationLogCap(t *testing.T) {
 		}
 		recordModeration(s.bot, s.rule(target, modrecords.ActionKick))
 		posts := s.posts()
-		if len(posts) != modLogPerMinute+1 || !strings.Contains(posts[modLogPerMinute], "#AUTO_KICK") {
+		if len(posts) != modLogPerMinute+1 || !isAutoPost(posts[modLogPerMinute], "KICK") {
 			t.Fatalf("posts = %d %q, want the kick after ten practice posts", len(posts), posts)
 		}
 	})
@@ -360,7 +408,7 @@ func TestModerationLogCap(t *testing.T) {
 			t.Fatal(err)
 		}
 		recordModeration(s.bot, s.rule(uniqueLinkOwnerID(), modrecords.ActionKick))
-		if posts := s.posts(); len(posts) != 1 || !strings.Contains(posts[0], "#AUTO_KICK") {
+		if posts := s.posts(); len(posts) != 1 || !isAutoPost(posts[0], "KICK") {
 			t.Fatalf("posts = %q, want the kick alone", posts)
 		}
 	})
@@ -389,7 +437,7 @@ func TestModerationLogCap(t *testing.T) {
 			t.Fatal(err)
 		}
 		modFlushLogSummaries(context.Background(), s.bot)
-		if posts := s.posts(); len(posts) != 11 || posts[10] != s.header()+"and 2 more: 1 delete, 1 mute" {
+		if posts := s.posts(); len(posts) != 11 || posts[10] != "📎 #MORE\n2 more events: 1 delete, 1 mute\n"+s.foot() {
 			t.Fatalf("posts = %q, want the summary", posts[10:])
 		}
 	})

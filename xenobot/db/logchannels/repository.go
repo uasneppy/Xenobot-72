@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
@@ -15,7 +16,10 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 )
 
-const cachePrefix = "log_channel"
+const (
+	cachePrefix       = "log_channel"
+	logChannelMissTTL = time.Minute
+)
 
 // Categories are the log channel category names /log, /nolog and the settings page accept.
 // One more column, cat_other (and its JSON key), stays in the table and the model only for old rows
@@ -26,6 +30,9 @@ const (
 	CategoryUser      = "user"
 	CategoryAutomated = "automated"
 	CategoryReports   = "reports"
+	CategoryChat      = "chat"
+	CategoryNames     = "names"
+	CategoryMessages  = "messages"
 )
 
 // AllCategories lists the accepted categories in the order the page and the help show them.
@@ -35,7 +42,14 @@ var AllCategories = []string{
 	CategoryUser,
 	CategoryAutomated,
 	CategoryReports,
+	CategoryChat,
+	CategoryNames,
+	CategoryMessages,
 }
+
+// TurnedOff is told after a write that may have stopped the log from taking names or message texts, so
+// that what was stored for them can be deleted. It is set once, at init.
+var TurnedOff = func(chatID int64) {}
 
 func invalidate(chatID int64) {
 	cache.DeleteCache(cache.CacheKey(cachePrefix, chatID))
@@ -48,9 +62,10 @@ func Get(chatID int64) *models.LogChannel {
 func GetContext(ctx context.Context, chatID int64) *models.LogChannel {
 	result, err := loadRow(ctx, chatID)
 	if err != nil {
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			log.Errorf("[LogChannels] Get: %v", err)
-		}
+		log.Errorf("[LogChannels] Get: %v", err)
+		return nil
+	}
+	if result.LogChannelID == 0 {
 		return nil
 	}
 	return &result
@@ -58,26 +73,37 @@ func GetContext(ctx context.Context, chatID int64) *models.LogChannel {
 
 // LoadContext returns a chat's log channel row through the same cached log_channel:<chat> read
 // the commands make (GetContext), but tells a chat with no linked channel from a failed read: a
-// chat with no row is (nil, nil) and any other read error is returned. It creates no row and
-// caches only what GetContext's loader caches, so a miss leaves no entry behind. It is for the
-// settings menu's Log channel page, which must refuse "no log channel" and show the cannot-open
-// edit for "could not read" instead of guessing.
+// chat with no row is (nil, nil) and any other read error is returned. It creates no database
+// row. It is for the settings menu's Log channel page, which must refuse "no log channel" and
+// show the cannot-open edit for "could not read" instead of guessing.
 func LoadContext(ctx context.Context, chatID int64) (*models.LogChannel, error) {
 	result, err := loadRow(ctx, chatID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, nil
-		}
 		return nil, err
+	}
+	if result.LogChannelID == 0 {
+		return nil, nil
 	}
 	return &result, nil
 }
 
 // loadRow is the cached read both GetContext and LoadContext make, under one key, TTL and loader.
+// A chat with no row is cached too, as a row with LogChannelID 0, because the log's watchers ask on
+// every message; every write drops the key, so a link made afterwards is seen at once. Such a miss is
+// kept for logChannelMissTTL only: on two replicas an old answer can be stored after /setlog's drop.
 func loadRow(ctx context.Context, chatID int64) (models.LogChannel, error) {
-	return cache.GetFromCacheOrLoad(ctx, cache.CacheKey(cachePrefix, chatID), cache.CacheTTLLogChannel, func(ctx context.Context) (models.LogChannel, error) {
+	ttl := func(row models.LogChannel) time.Duration {
+		if row.LogChannelID == 0 {
+			return logChannelMissTTL
+		}
+		return cache.CacheTTLLogChannel
+	}
+	return cache.GetFromCacheOrLoadFor(ctx, cache.CacheKey(cachePrefix, chatID), ttl, func(ctx context.Context) (models.LogChannel, error) {
 		var row models.LogChannel
 		err := db.GetRecordContext(ctx, &row, models.LogChannel{ChatID: chatID})
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return models.LogChannel{ChatID: chatID}, nil
+		}
 		if err != nil {
 			return models.LogChannel{}, err
 		}
@@ -98,6 +124,9 @@ func Set(chatID int64, chatName string, logChannelID int64) error {
 		CatAutomated: true,
 		CatReports:   true,
 		CatOther:     true,
+		CatChat:      true,
+		CatNames:     true,
+		CatMessages:  false,
 	}
 	err := db.DB.Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "chat_id"}},
@@ -123,6 +152,7 @@ func Unset(chatID int64) error {
 		return gorm.ErrRecordNotFound
 	}
 	invalidate(chatID)
+	TurnedOff(chatID)
 	return nil
 }
 
@@ -137,6 +167,9 @@ var logCategories = map[string]categoryMeta{
 	CategoryUser:      {column: "cat_user", get: func(s *models.LogChannel) bool { return s.CatUser }},
 	CategoryAutomated: {column: "cat_automated", get: func(s *models.LogChannel) bool { return s.CatAutomated }},
 	CategoryReports:   {column: "cat_reports", get: func(s *models.LogChannel) bool { return s.CatReports }},
+	CategoryChat:      {column: "cat_chat", get: func(s *models.LogChannel) bool { return s.CatChat }},
+	CategoryNames:     {column: "cat_names", get: func(s *models.LogChannel) bool { return s.CatNames }},
+	CategoryMessages:  {column: "cat_messages", get: func(s *models.LogChannel) bool { return s.CatMessages }},
 }
 
 func categoryName(name string) string {
@@ -174,6 +207,9 @@ func SetCategory(chatID int64, name string, enabled bool) error {
 		return err
 	}
 	invalidate(chatID)
+	if !enabled && (col == "cat_names" || col == "cat_messages") {
+		TurnedOff(chatID)
+	}
 	return nil
 }
 

@@ -223,6 +223,7 @@ func (moduleStruct) joinFed(b *gotgbot.Bot, ctx *ext.Context) error {
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
+	commandEntry(b, chat, actorOfCommand(ctx), "log_w_fed_joined", logText(fed.Name, settingsAuditRunes))
 	text, _ := tr.GetString("feds_joined", i18n.TranslationParams{
 		"name": html.EscapeString(fed.Name),
 		"id":   fed.FedID,
@@ -249,11 +250,13 @@ func (moduleStruct) leaveFed(b *gotgbot.Bot, ctx *ext.Context) error {
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
+	left := chatFedName(tracing.UpdateContext(ctx), chat)
 	if err := federations.LeaveFed(chat.Id); err != nil {
 		text, _ := tr.GetString("feds_not_in_fed")
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
+	commandEntry(b, chat, actorOfCommand(ctx), "log_w_fed_left", logText(left, settingsAuditRunes))
 	text, _ := tr.GetString("feds_left")
 	replyHTML(b, msg, text)
 	return ext.EndGroups
@@ -293,6 +296,7 @@ func (moduleStruct) quietFed(b *gotgbot.Bot, ctx *ext.Context) error {
 		replyHTML(b, msg, text)
 		return ext.EndGroups
 	}
+	defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_fed_quiet", fedQuietRead(chat.Id))()
 	if err := federations.SetQuietFed(chat.Id, enabled); err != nil {
 		text, _ := tr.GetString("feds_not_in_fed")
 		replyHTML(b, msg, text)
@@ -740,7 +744,7 @@ func (moduleStruct) applyFban(b *gotgbot.Bot, ctx *ext.Context, ban bool) error 
 				formatting.MentionHtml(from.Id, from.FirstName),
 				html.EscapeString(reason),
 			))
-			go runFedFanout(b, fed, *from, "FBAN", targetID, applyActiveFban)
+			go runFedFanout(b, fed, *from, "FBAN", targetID, applyActiveFban, logFedFanout(b, fed, targetID, reason, true))
 		}
 		return ext.EndGroups
 	}
@@ -763,17 +767,18 @@ func (moduleStruct) applyFban(b *gotgbot.Bot, ctx *ext.Context, ban bool) error 
 		targetID,
 		formatting.MentionHtml(from.Id, from.FirstName),
 	))
-	go runFedFanout(b, fed, *from, "UNFBAN", targetID, applyActiveUnfban)
+	go runFedFanout(b, fed, *from, "UNFBAN", targetID, applyActiveUnfban, logFedFanout(b, fed, targetID, "", false))
 	return ext.EndGroups
 }
 
 // runFedFanout runs an fban or unfban across the federation's chats and, when some
 // of them failed, follows the federation notice with "N of M groups failed" to the
-// same destinations, so a partial failure is reported and never dropped.
+// same destinations, so a partial failure is reported and never dropped. took is
+// called for each chat the action took effect in.
 func runFedFanout(b *gotgbot.Bot, fed *models.Federation, actor gotgbot.User, label string, userID int64,
-	apply func(*gotgbot.Bot, string, int64) (failed, total int)) {
+	apply func(*gotgbot.Bot, string, int64, func(int64)) (failed, total int), took func(int64)) {
 	defer error_handling.RecoverFromPanic("runFedFanout", "Federations")
-	failed, total := apply(b, fed.FedID, userID)
+	failed, total := apply(b, fed.FedID, userID, took)
 	if failed == 0 {
 		return
 	}
@@ -815,7 +820,7 @@ func fbanChanged(created bool, previous *models.FederationBan, reason string) bo
 // applyActiveFban bans the user in every chat of the federation the bot has seen
 // them in, each call through fedPacer, and returns how many of those chats failed
 // and how many there were. A failure is logged at Warn by IDs.
-func applyActiveFban(b *gotgbot.Bot, fedID string, userID int64) (failed, total int) {
+func applyActiveFban(b *gotgbot.Bot, fedID string, userID int64, took func(int64)) (failed, total int) {
 	defer error_handling.RecoverFromPanic("applyActiveFban", "Federations")
 	chatIDs, err := federations.ListFedChatIDs(fedID)
 	if err != nil {
@@ -831,6 +836,8 @@ func applyActiveFban(b *gotgbot.Bot, fedID string, userID int64) (failed, total 
 		if err != nil {
 			failed++
 			log.Warnf("[Federations] active fban chat %d user %d: %v", chatID, userID, err)
+		} else if took != nil {
+			took(chatID)
 		}
 	}
 	return failed, total
@@ -842,7 +849,7 @@ func applyActiveFban(b *gotgbot.Bot, fedID string, userID int64) (failed, total 
 // bans the user, because the passive check would ban them again at their next message.
 // Accepted: only_if_banned cannot tell a ban a chat admin placed separately apart, so
 // that one is lifted too.
-func applyActiveUnfban(b *gotgbot.Bot, fedID string, userID int64) (failed, total int) {
+func applyActiveUnfban(b *gotgbot.Bot, fedID string, userID int64, took func(int64)) (failed, total int) {
 	defer error_handling.RecoverFromPanic("applyActiveUnfban", "Federations")
 	if ban, _ := federations.FindBanInFedTree(fedID, userID); ban != nil {
 		return 0, 0
@@ -861,6 +868,8 @@ func applyActiveUnfban(b *gotgbot.Bot, fedID string, userID int64) (failed, tota
 		if err != nil {
 			failed++
 			log.Warnf("[Federations] active unfban chat %d user %d: %v", chatID, userID, err)
+		} else if took != nil {
+			took(chatID)
 		}
 	}
 	return failed, total
@@ -1394,7 +1403,7 @@ func (moduleStruct) enforceFedBan(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.ContinueGroups
 	}
 
-	check := func(userID int64, name string) {
+	check := func(userID int64, name, username string) {
 		if !chat_status.IsValidUserId(userID) || userID == b.Id {
 			return
 		}
@@ -1409,6 +1418,7 @@ func (moduleStruct) enforceFedBan(b *gotgbot.Bot, ctx *ext.Context) error {
 			log.Debugf("[Federations] passive fban: %v", err)
 			return
 		}
+		logPassiveFedBan(tracing.UpdateContext(ctx), b, chat, userID, name, username, sourceFed, ban)
 		if membership.Quiet {
 			return
 		}
@@ -1427,7 +1437,7 @@ func (moduleStruct) enforceFedBan(b *gotgbot.Bot, ctx *ext.Context) error {
 
 	if len(msg.NewChatMembers) > 0 {
 		for _, member := range msg.NewChatMembers {
-			check(member.Id, member.FirstName)
+			check(member.Id, member.FirstName, member.Username)
 		}
 		return ext.ContinueGroups
 	}
@@ -1438,7 +1448,7 @@ func (moduleStruct) enforceFedBan(b *gotgbot.Bot, ctx *ext.Context) error {
 	if ctx.EffectiveUser != nil && ctx.EffectiveUser.IsBot {
 		return ext.ContinueGroups
 	}
-	check(sender.Id(), sender.Name())
+	check(sender.Id(), sender.Name(), sender.Username())
 	return ext.ContinueGroups
 }
 

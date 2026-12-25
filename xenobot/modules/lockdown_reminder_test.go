@@ -69,7 +69,13 @@ func newReminderScene(t *testing.T) *reminderScene {
 
 // posted are the messages sent to the Staff Group and to the log channel so far.
 func (s *reminderScene) posted() (toStaff, toLog []staffSentMessage) {
-	return s.env.fake.sentTo(s.staff.Id), s.env.fake.sentTo(s.channel)
+	// The log channel also gets the post of a lift, which is no alert copy.
+	for _, sent := range s.env.fake.sentTo(s.channel) {
+		if !strings.Contains(fmt.Sprint(sent.Params["text"]), staffMarker("log_t_lockdown_lifted")) {
+			toLog = append(toLog, sent)
+		}
+	}
+	return s.env.fake.sentTo(s.staff.Id), toLog
 }
 
 // wantPosted fails unless exactly want messages reached each destination.
@@ -99,8 +105,8 @@ func TestLockdownReminders(t *testing.T) {
 			lockdownButtonData(t, sent.Params["reply_markup"], "lk")
 			lockdownButtonData(t, sent.Params["reply_markup"], "bn")
 		}
-		if text := fmt.Sprint(toLog[1].Params["text"]); !strings.HasPrefix(text, env.wantAlertHeader()) {
-			t.Errorf("log reminder %q does not start with the usual log header %q", text, env.wantAlertHeader())
+		if text := fmt.Sprint(toLog[1].Params["text"]); !strings.HasPrefix(text, env.wantAlertHeader("🔔", "log_t_lockdown_reminder")) {
+			t.Errorf("log reminder %q does not start with the log head", text)
 		}
 		rows := env.reminderRows()
 		if len(rows) != 2 {
@@ -215,6 +221,9 @@ func TestLockdownReminders(t *testing.T) {
 		env.cycleUntilIdle()
 
 		s.wantPosted(2)
+		if all := env.fake.sentTo(s.channel); len(all) != 3 {
+			t.Errorf("%d posts reached the log channel, want the two copies and the lift", len(all))
+		}
 		if rows := env.reminderRows(); len(rows) != 2 {
 			t.Errorf("%d reminder rows after the lift, want still 2: %+v", len(rows), rows)
 		}

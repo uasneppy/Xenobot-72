@@ -294,6 +294,9 @@ func (moduleStruct) reports(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	if len(args) >= 1 {
+		if !personal {
+			defer commandAudit(b, ctx, chat, settingsPageSwitches).done()
+		}
 		action := strings.ToLower(args[0])
 		switch action {
 		case "on", "yes", "true":
@@ -337,6 +340,7 @@ func (moduleStruct) reports(b *gotgbot.Bot, ctx *ext.Context) error {
 						replyText, _ = tr.GetString("reports_cannot_report_channel")
 					} else {
 						bUser := reply.From
+						defer commandReportBlock(b, ctx, chat, bUser)()
 						err := reports.BlockReportUser(chat.Id, bUser.Id)
 						if err != nil {
 							replyText, _ = tr.GetString("common_settings_save_failed")
@@ -360,6 +364,7 @@ func (moduleStruct) reports(b *gotgbot.Bot, ctx *ext.Context) error {
 						replyText, _ = tr.GetString("reports_cannot_report_channel")
 					} else {
 						bUser := reply.From
+						defer commandReportBlock(b, ctx, chat, bUser)()
 						err := reports.UnblockReportUser(chat.Id, bUser.Id)
 						if err != nil {
 							replyText, _ = tr.GetString("common_settings_save_failed")
@@ -598,6 +603,9 @@ func (moduleStruct) markResolvedButtonHandler(b *gotgbot.Bot, ctx *ext.Context) 
 	if err != nil {
 		log.Error(err)
 		return err
+	}
+	if action == "resolved" {
+		logReportClosed(b, chat, pressActorOf(b, chat, *user), userId, msgId, nil)
 	}
 
 	_, err = query.Answer(b,

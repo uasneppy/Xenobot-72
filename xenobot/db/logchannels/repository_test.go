@@ -36,6 +36,23 @@ func TestLogChannelSetCategoryAndUnset(t *testing.T) {
 	if !got.CatAutomated || !got.CatOther {
 		t.Fatal("Set must still write the full row, the unused column included")
 	}
+	// A new link logs everything but message texts.
+	if !got.CatChat || !got.CatNames || got.CatMessages {
+		t.Fatalf("new link = %+v, want chat and names on and messages off", got)
+	}
+	if err := SetCategory(chatID, CategoryMessages, true); err != nil {
+		t.Fatalf("SetCategory(messages): %v", err)
+	}
+	if got = Get(chatID); !CategoryEnabled(got, CategoryMessages) || !got.CatChat || !got.CatNames {
+		t.Fatalf("after SetCategory(messages, true) row = %+v", got)
+	}
+	// A false must be stored, not replaced by a column default.
+	if err := SetCategory(chatID, CategoryChat, false); err != nil {
+		t.Fatalf("SetCategory(chat): %v", err)
+	}
+	if got = Get(chatID); got.CatChat || !got.CatNames {
+		t.Fatalf("after SetCategory(chat, false) row = %+v", got)
+	}
 	if err := SetCategory(chatID, "other", false); err == nil {
 		t.Fatal("SetCategory(other) was accepted")
 	}
@@ -72,6 +89,9 @@ func TestLogChannelCategoryHelpers(t *testing.T) {
 		categoryColumn("user") != "cat_user" ||
 		categoryColumn("automated") != "cat_automated" ||
 		categoryColumn("reports") != "cat_reports" ||
+		categoryColumn("chat") != "cat_chat" ||
+		categoryColumn("names") != "cat_names" ||
+		categoryColumn("messages") != "cat_messages" ||
 		categoryColumn("nope") != "" {
 		t.Fatal("categoryColumn mismatch")
 	}
@@ -80,7 +100,8 @@ func TestLogChannelCategoryHelpers(t *testing.T) {
 	if IsValidCategory("other") || categoryColumn("other") != "" {
 		t.Fatal("other is still an accepted category")
 	}
-	want := []string{CategorySettings, CategoryAdmin, CategoryUser, CategoryAutomated, CategoryReports}
+	want := []string{CategorySettings, CategoryAdmin, CategoryUser, CategoryAutomated, CategoryReports,
+		CategoryChat, CategoryNames, CategoryMessages}
 	if !slices.Equal(AllCategories, want) {
 		t.Fatalf("AllCategories = %v, want %v", AllCategories, want)
 	}
@@ -92,6 +113,9 @@ func TestLogChannelCategoryHelpers(t *testing.T) {
 		CatAutomated: true,
 		CatReports:   true,
 		CatOther:     true,
+		CatChat:      true,
+		CatNames:     true,
+		CatMessages:  true,
 	}
 	for _, name := range AllCategories {
 		if !CategoryEnabled(settings, name) {
@@ -107,6 +131,9 @@ func TestLogChannelCategoryHelpers(t *testing.T) {
 	settings.CatAutomated = false
 	settings.CatReports = false
 	settings.CatOther = false
+	settings.CatChat = false
+	settings.CatNames = false
+	settings.CatMessages = false
 	for _, name := range AllCategories {
 		if CategoryEnabled(settings, name) {
 			t.Fatalf("%s should be disabled", name)

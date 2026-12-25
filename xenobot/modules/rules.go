@@ -254,6 +254,7 @@ func (moduleStruct) clearRules(bot *gotgbot.Bot, ctx *ext.Context) error {
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	var text string
+	defer commandAudit(bot, ctx, chat, settingsPageRules).done()
 	applyCtx, cancel := greetingApplyContext()
 	res := applyRulesClear(applyCtx, chat.Id)
 	cancel()
@@ -285,6 +286,7 @@ func (moduleStruct) privaterules(bot *gotgbot.Bot, ctx *ext.Context) error {
 	if len(args) >= 2 {
 		switch strings.ToLower(args[1]) {
 		case "on", "yes", "true":
+			defer commandSetting(bot, chat, actorOfCommand(ctx), "log_w_privaterules", privateRulesRead(chat.Id))()
 			if err := rules.SetPrivateRules(chat.Id, true); err != nil {
 				log.Errorf("[Rules] Failed to enable private rules for chat %d: %v", chat.Id, err)
 				text, _ = tr.GetString("common_settings_save_failed")
@@ -292,6 +294,7 @@ func (moduleStruct) privaterules(bot *gotgbot.Bot, ctx *ext.Context) error {
 				text, _ = tr.GetString("rules_private_pm_usage")
 			}
 		case "off", "no", "false":
+			defer commandSetting(bot, chat, actorOfCommand(ctx), "log_w_privaterules", privateRulesRead(chat.Id))()
 			if err := rules.SetPrivateRules(chat.Id, false); err != nil {
 				log.Errorf("[Rules] Failed to disable private rules for chat %d: %v", chat.Id, err)
 				text, _ = tr.GetString("common_settings_save_failed")
@@ -432,6 +435,7 @@ func (moduleStruct) setRules(bot *gotgbot.Bot, ctx *ext.Context) error {
 				return ext.EndGroups
 			}
 		}
+		defer commandAudit(bot, ctx, chat, settingsPageRules).done()
 		applyCtx, cancel := greetingApplyContext()
 		res := applyRulesText(applyCtx, chat.Id, tgmd2html.MD2HTMLV2(text))
 		cancel()
@@ -476,6 +480,7 @@ func (m moduleStruct) rulesBtn(bot *gotgbot.Bot, ctx *ext.Context) error {
 		if len([]rune(rulesBtnCustomText)) > 30 {
 			text, _ = tr.GetString("rules_button_too_long")
 		} else {
+			defer commandSetting(bot, chat, actorOfCommand(ctx), "log_w_rulesbutton", rulesButtonRead(chat.Id))()
 			if err := rules.SetChatRulesButton(chat.Id, rulesBtnCustomText); err != nil {
 				log.Errorf("[Rules] Failed to set rules button for chat %d: %v", chat.Id, err)
 				text, _ = tr.GetString("common_settings_save_failed")
@@ -515,6 +520,7 @@ func (moduleStruct) resetRulesBtn(bot *gotgbot.Bot, ctx *ext.Context) error {
 
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	var text string
+	defer commandSetting(bot, chat, actorOfCommand(ctx), "log_w_rulesbutton", rulesButtonRead(chat.Id))()
 	if err := rules.SetChatRulesButton(chat.Id, ""); err != nil {
 		log.Errorf("[Rules] Failed to clear rules button for chat %d: %v", chat.Id, err)
 		text, _ = tr.GetString("common_settings_save_failed")

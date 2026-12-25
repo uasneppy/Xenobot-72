@@ -57,6 +57,8 @@ type staffBotClient struct {
 	listed map[int64][]int64
 	// deletedCreator marks a chat whose creator entry is a deleted account.
 	deletedCreator map[int64]bool
+	// anonymousListed marks a user the admin list shows as an anonymous administrator.
+	anonymousListed map[int64]bool
 }
 
 func newStaffBotClient() *staffBotClient {
@@ -68,6 +70,7 @@ func newStaffBotClient() *staffBotClient {
 		failures:        make(map[string]error),
 		listed:          make(map[int64][]int64),
 		deletedCreator:  make(map[int64]bool),
+		anonymousListed: make(map[int64]bool),
 	}
 }
 
@@ -88,6 +91,13 @@ func (c *staffBotClient) listAdministrator(chatID, userID int64) {
 		}
 	}
 	c.listed[chatID] = append(c.listed[chatID], userID)
+}
+
+// setAnonymous makes the admin list show userID as anonymous, or not.
+func (c *staffBotClient) setAnonymous(userID int64, anonymous bool) {
+	c.smu.Lock()
+	defer c.smu.Unlock()
+	c.anonymousListed[userID] = anonymous
 }
 
 // setDeletedCreator renders the chat's creator entry as a deleted account: first name
@@ -167,7 +177,14 @@ func (c *staffBotClient) adminList(chatID int64) json.RawMessage {
 	if status, canRestrict, present := c.botMemberStatus(chatID); present && status == "administrator" {
 		entries = append(entries, string(staffMemberJSON(staffTestBotID, true, "administrator", canRestrict)))
 	}
-	return json.RawMessage("[" + strings.Join(entries, ",") + "]")
+	list := "[" + strings.Join(entries, ",") + "]"
+	for id, anonymous := range c.anonymousListed {
+		if anonymous {
+			user := fmt.Sprintf(`"user":{"id":%d,`, id)
+			list = strings.Replace(list, user, `"is_anonymous":true,`+user, 1)
+		}
+	}
+	return json.RawMessage(list)
 }
 
 func (c *staffBotClient) chatMember(chatID, userID int64) (json.RawMessage, error) {

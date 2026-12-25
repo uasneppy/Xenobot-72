@@ -20,6 +20,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	utilsCache "github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
@@ -698,6 +699,23 @@ func TestSetRitualAndUnsetRitual(t *testing.T) {
 		}
 		if got, want := env.lastText(env.group.Id), ukText(t, "ritual_unset_done"); got != want {
 			t.Fatalf("unset reply = %q, want %q", got, want)
+		}
+
+		// Binding and unbinding the topic are told to the log channel, in the group's language.
+		channelID := uniqueModuleChatID()
+		if err := logchannels.Set(env.group.Id, env.group.Title, channelID); err != nil {
+			t.Fatalf("logchannels.Set: %v", err)
+		}
+		t.Cleanup(func() { db.DB.Where("chat_id = ?", env.group.Id).Delete(&models.LogChannel{}) })
+		for command, word := range map[string]string{"/setritual": "log_w_set", "/unsetritual": "log_w_cleared"} {
+			update := textUpdate(env.group, env.admin, command)
+			update.Message.IsTopicMessage, update.Message.MessageThreadId = true, topicID
+			env.process(update)
+			raidPosts.wait()
+			want := "<b>• " + ukText(t, "log_l_ritual") + ":</b> " + ukText(t, word)
+			if got := env.lastText(channelID); !strings.Contains(got, "⚙️ #") || !strings.Contains(got, want) {
+				t.Fatalf("%s post = %q, want %q", command, got, want)
+			}
 		}
 	})
 }

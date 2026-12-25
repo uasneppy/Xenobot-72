@@ -7,7 +7,6 @@ import (
 	"html"
 	"slices"
 	"strconv"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -18,7 +17,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
 )
 
@@ -652,12 +650,25 @@ func lockdownBanRunEditCard(
 	return lockdownClassify(ctx, err), err
 }
 
+func lockdownBanPost(v logView, who logActor, banned, skipped, failed int64) logPost {
+	return logPost{
+		Icon: "🚷",
+		Tag:  "log_t_lockdown_ban",
+		Lines: []logLine{
+			{Key: "log_l_who", Value: who.html(v)},
+			{Key: "log_l_banned", Value: strconv.FormatInt(banned, 10)},
+			{Key: "log_l_skipped", Value: strconv.FormatInt(skipped, 10)},
+			{Key: "log_l_failed", Value: strconv.FormatInt(failed, 10)},
+		},
+		IDs: []int64{who.id()},
+	}
+}
+
 // lockdownBanLogPost posts the one record of a ban run in the locked group's log channel,
-// admin category: "#LOCKDOWN_BAN", the admin who pressed Ban and how many accounts were
-// banned, skipped and failed, in the locked group's language. The hashtag is not
-// localized. It posts nothing for a run that handled no account, when the group has no
-// log channel or its admin category is off, and nothing is ever sent into the group
-// itself; those count as delivered (lockdownCallDone). A rate limit or a shutdown is
+// admin category: the admin who pressed Ban and how many accounts were banned, skipped
+// and failed, in the locked group's language. It posts nothing for a run that handled no
+// account, when the group has no log channel or its admin category is off, and nothing is
+// ever sent into the group itself; those count as delivered (lockdownCallDone). A rate limit or a shutdown is
 // lockdownCallRetryFree; any other failure is lockdownCallFailed with its cause. The text
 // says only that accounts were banned: no claim is made about their messages.
 func lockdownBanLogPost(
@@ -674,21 +685,13 @@ func lockdownBanLogPost(
 		return lockdownCallDone, nil
 	}
 	chat := &gotgbot.Chat{Id: ld.ChatID, Title: ld.ChatTitle, Type: "supergroup"}
-	channelID, header, ok := actionlog.Destination(chat, logchannels.CategoryAdmin)
+	channelID, ok := logChannelOf(ctx, chat.Id, logchannels.CategoryAdmin)
 	if !ok {
 		return lockdownCallDone, nil
 	}
-	tr := staffChatTranslator(ld.ChatID)
-	adminLabel, _ := tr.GetString("staff_log_admin_label")
-	text := header + strings.Join([]string{
-		"#LOCKDOWN_BAN",
-		adminLabel + ": " + formatting.MentionHtml(run.StartedBy, run.StartedByName),
-		lockdownText(tr, "lockdown_ban_log", i18n.TranslationParams{
-			"banned":  strconv.FormatInt(banned, 10),
-			"skipped": strconv.FormatInt(skipped, 10),
-			"failed":  strconv.FormatInt(failed, 10),
-		}),
-	}, " · ")
+	view := logViewOf(ctx, chat.Id)
+	who := logShownActor(b, chat.Id, logActorOf(nil, &gotgbot.User{Id: run.StartedBy, FirstName: run.StartedByName}))
+	text := lockdownBanPost(view, who, banned, skipped, failed).html(view, chat, logNow())
 	err := lockdownPaced(ctx, func(callCtx context.Context) error {
 		call, cancel := context.WithTimeout(callCtx, lockdownCallTimeout)
 		defer cancel()

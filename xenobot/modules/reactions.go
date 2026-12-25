@@ -150,6 +150,7 @@ func (m moduleStruct) addReaction(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	keyword := strings.ToLower(strings.TrimSpace(args[1]))
+	defer commandAudit(b, ctx, chat, settingsPageReactions).done()
 	result := applyReactionAdd(tracing.UpdateContext(ctx), chat.Id, keyword, args[2], true)
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	switch result.Outcome {
@@ -219,6 +220,7 @@ func (m moduleStruct) removeReaction(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 
 	keyword := strings.ToLower(strings.TrimSpace(args[1]))
+	defer commandAudit(b, ctx, chat, settingsPageReactions).done()
 	result := applyReactionRemove(tracing.UpdateContext(ctx), chat.Id, keyword)
 	tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
 	switch result.Outcome {
@@ -302,6 +304,7 @@ func (m moduleStruct) resetReactions(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 
+	defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_reactions", commandCount(reactions.CountReactionsFresh, chat.Id))()
 	if err := reactions.ResetReactions(chat.Id); err != nil {
 		log.Errorf("[Reactions] Failed to reset reactions: %v", err)
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))

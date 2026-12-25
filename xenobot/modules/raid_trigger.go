@@ -15,7 +15,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/formatting"
@@ -335,6 +334,23 @@ func raidSend(b *gotgbot.Bot, chatID int64, text string) error {
 	})
 }
 
+// raidCannotLockText is the warning sentence of key about group, already escaped.
+func raidCannotLockText(tr *i18n.Translator, key, group string, trig raidTrigger) string {
+	text := lockdownText(tr, key, i18n.TranslationParams{
+		"group":   lockdownGroupPlaceholder,
+		"trigger": raidTriggerMarker,
+	})
+	return lockdownSplice(text,
+		lockdownGroupPlaceholder, group,
+		raidTriggerMarker, lockdownTriggerSentence(tr, trig.Kind, trig.Count, trig.Window, trig.Percent),
+	)
+}
+
+// raidWarnLogPost is the log channel copy of the warning.
+func raidWarnLogPost(v logView, sentence string) logPost {
+	return logPost{Icon: "🚨", Tag: "log_t_raid", Body: sentence}
+}
+
 // lockdownTriggerSentence is the time-less sentence saying what an automatic trigger saw:
 // a join surge names its count and window, a flood its count, window and the percent from
 // new members, an AI burst its count of spam verdicts and window. Any other kind, a manual
@@ -415,7 +431,7 @@ func raidWarnCannotLock(b *gotgbot.Bot, chat *gotgbot.Chat, trig raidTrigger, ou
 		log.Warnf("[RaidDetection] the Staff Group link of chat %d could not be read for the warning: %v", chat.Id, linkErr)
 		link = nil
 	}
-	channelID, header, hasChannel := actionlog.Destination(chat, logchannels.CategoryAdmin)
+	channelID, hasChannel := logChannelOf(context.Background(), chat.Id, logchannels.CategoryAdmin)
 	inGroup := link == nil && !hasChannel
 	if inGroup && linkErr != nil {
 		return // there may be a Staff Group, so the group itself is not told yet
@@ -437,16 +453,7 @@ func raidWarnCannotLock(b *gotgbot.Bot, chat *gotgbot.Chat, trig raidTrigger, ou
 		ChatID:    chat.Id,
 		ChatTitle: lockdownCapRunes(chat.Title, lockdownTitleMaxRunes),
 	})
-	render := func(tr *i18n.Translator) string {
-		text := lockdownText(tr, key, i18n.TranslationParams{
-			"group":   lockdownGroupPlaceholder,
-			"trigger": raidTriggerMarker,
-		})
-		return lockdownSplice(text,
-			lockdownGroupPlaceholder, group,
-			raidTriggerMarker, lockdownTriggerSentence(tr, trig.Kind, trig.Count, trig.Window, trig.Percent),
-		)
-	}
+	render := func(tr *i18n.Translator) string { return raidCannotLockText(tr, key, group, trig) }
 
 	delivered := 0
 	if link != nil {
@@ -458,7 +465,9 @@ func raidWarnCannotLock(b *gotgbot.Bot, chat *gotgbot.Chat, trig raidTrigger, ou
 		}
 	}
 	if hasChannel {
-		if err := raidSend(b, channelID, header+render(staffChatTranslator(chat.Id))); err != nil {
+		view := logView{Tr: staffChatTranslator(chat.Id), Loc: chatClockOf(chat.Id)}
+		text := raidWarnLogPost(view, render(view.Tr)).html(view, chat, logNow())
+		if err := raidSend(b, channelID, text); err != nil {
 			log.Warnf("[RaidDetection] the warning for chat %d was not delivered to its log channel %d: %v",
 				chat.Id, channelID, err)
 		} else {

@@ -160,7 +160,7 @@ func TestImportFBansNeedsFileAndSetFedLogInChannel(t *testing.T) {
 	}
 
 	notifyFedAction(bot, federations.GetFed(fed.FedID), &stranger, "notify")
-	applyActiveFban(bot, fed.FedID, 42)
+	applyActiveFban(bot, fed.FedID, 42, nil)
 }
 
 func TestJoinFedRejectsNonOwner(t *testing.T) {

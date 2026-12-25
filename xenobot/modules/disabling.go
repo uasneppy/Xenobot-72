@@ -85,6 +85,7 @@ func (moduleStruct) toggleCommands(enable bool) func(*gotgbot.Bot, *ext.Context)
 			}
 		}
 
+		defer commandDisabled(b, ctx, chat)()
 		failedCmds := make([]string, 0, len(toToggle))
 		for _, cmd := range toToggle {
 			if err := cfg.dbOp(chat.Id, cmd); err != nil {
@@ -217,6 +218,7 @@ func (moduleStruct) disabledel(b *gotgbot.Bot, ctx *ext.Context) error {
 		param := strings.ToLower(args[0])
 		switch param {
 		case "on", "true", "yes":
+			defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_disabledel", disableDelRead(chat.Id))()
 			if err := disabling.ToggleDel(chat.Id, true); err != nil {
 				log.Errorf("[Disabling] Failed to enable delete mode for chat %d: %v", chat.Id, err)
 				text, _ = tr.GetString("common_settings_save_failed")
@@ -224,6 +226,7 @@ func (moduleStruct) disabledel(b *gotgbot.Bot, ctx *ext.Context) error {
 				text, _ = tr.GetString("disabling_delete_enabled")
 			}
 		case "off", "false", "no":
+			defer commandSetting(b, chat, actorOfCommand(ctx), "log_w_disabledel", disableDelRead(chat.Id))()
 			if err := disabling.ToggleDel(chat.Id, false); err != nil {
 				log.Errorf("[Disabling] Failed to disable delete mode for chat %d: %v", chat.Id, err)
 				text, _ = tr.GetString("common_settings_save_failed")

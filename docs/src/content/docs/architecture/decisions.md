@@ -131,8 +131,8 @@ the owner had approved autonomous development. Each can be reversed on its own.
 
 ### Records and log posts (51)
 
-- An admin's action in the log channel names the admin; an anonymous admin is "an admin". The older posts of `/ban` and
-  `/mute` still name the account behind an anonymous proof tap, as before.
+- An admin's action in the log channel names the admin; an anonymous admin is "an admin". (Since 2026-12-24 this holds
+  for every log post of `/ban`, `/mute` and `/kick` too.)
 - A message a list deleted without a punishment still gets a record. `/why` shows staff records without their reason.
 - `/history` has 8 records a page and uses the reader's own language.
 - Not recorded: federation bans, `/zombies` kicks, the ban of the anti-bot lock, lockdown bans.
@@ -274,3 +274,17 @@ while building. Each can be reversed on its own.
   proof that 80 and 90 percent are the right limits.
 - It suggests a limit only from at least 10 spam and 10 good messages, and puts lost good messages first.
 - Exported spam texts have lost their hidden links, so their score is an estimate.
+
+## Log channel posts (2026-12-24)
+
+The owner asked for one layout for every log channel post, modelled on the GroupHelp bot's, and for as many logged events
+as possible, with details.
+
+| Decision | Why | If it was wrong |
+|---|---|---|
+| Eight categories; `chat` and `names` are on for a new channel, `messages` is off | Message texts make me keep what members write | One press on the **Log channel** page |
+| An anonymous admin is no longer named in the posts of `/ban`, `/mute` and `/kick` (the old ones named the account behind the proof tap) | Anonymity is the group's choice | Nothing to undo in settings; it is a code change |
+| A change of the **Access** page is still announced nowhere | The earlier decision D-11 stands | It can get a post like any other page |
+| Messages deleted by hand are not logged | Telegram sends bots nothing about them | Nothing can be done |
+| Boost updates are now asked from Telegram | A boost is an event of the group | Before a rolling deploy ends, an older replica can turn them off again |
+| Joins and other events are capped at 10 a minute, the rest become one summary; what admins do is never capped | A raid must not flood the channel | The number is chosen, not measured |

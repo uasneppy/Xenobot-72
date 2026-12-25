@@ -15,7 +15,6 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/lang"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
-	"github.com/uasneppy/Xenobot-72/xenobot/utils/actionlog"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chat_status"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/helpers"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/tracing"
@@ -174,7 +173,9 @@ func (moduleStruct) setArchive(b *gotgbot.Bot, ctx *ext.Context) error {
 			return ext.EndGroups
 		}
 		replyHTML(b, msg, trS(tr, "archive_set_ok"))
-		actionlog.Settings(b, chat, from, "set archive destination")
+		logSettingsPost(b, chat, logActorOf(ctx, from), settingsPagePresence, logTarget{}, false, func(v logView) []logLine {
+			return logStateLine(v, "log_l_archive", "log_w_linked")
+		})
 		return ext.EndGroups
 	}
 	replyHTML(b, msg, trS(tr, "archive_need_target"))
@@ -229,7 +230,9 @@ func bindSetArchiveForward(b *gotgbot.Bot, ctx *ext.Context) bool {
 		return true
 	}
 	replyHTML(b, msg, trS(tr, "archive_set_ok"))
-	actionlog.Settings(b, chat, from, "set archive destination")
+	logSettingsPost(b, chat, logActorOf(ctx, from), settingsPagePresence, logTarget{}, false, func(v logView) []logLine {
+		return logStateLine(v, "log_l_archive", "log_w_linked")
+	})
 	return true
 }
 
@@ -280,7 +283,9 @@ func (moduleStruct) unsetArchive(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 	replyHTML(b, msg, trS(tr, "archive_unset_ok"))
-	actionlog.Settings(b, chat, from, "unset archive destination")
+	logSettingsPost(b, chat, logActorOf(ctx, from), settingsPagePresence, logTarget{}, false, func(v logView) []logLine {
+		return logStateLine(v, "log_l_archive", "log_w_unlinked")
+	})
 	return ext.EndGroups
 }
 
@@ -328,7 +333,9 @@ func (moduleStruct) setRitual(b *gotgbot.Bot, ctx *ext.Context) error {
 	} else {
 		replyHTML(b, msg, trS(tr, "ritual_set_general"))
 	}
-	actionlog.Settings(b, chat, from, "set ritual topic")
+	logSettingsPost(b, chat, logActorOf(ctx, from), settingsPagePresence, logTarget{}, false, func(v logView) []logLine {
+		return logStateLine(v, "log_l_ritual", "log_w_set")
+	})
 	return ext.EndGroups
 }
 
@@ -372,7 +379,9 @@ func (moduleStruct) unsetRitual(b *gotgbot.Bot, ctx *ext.Context) error {
 		return ext.EndGroups
 	}
 	replyHTML(b, msg, trS(tr, "ritual_unset_done"))
-	actionlog.Settings(b, chat, from, "unset ritual topic")
+	logSettingsPost(b, chat, logActorOf(ctx, from), settingsPagePresence, logTarget{}, false, func(v logView) []logLine {
+		return logStateLine(v, "log_l_ritual", "log_w_cleared")
+	})
 	return ext.EndGroups
 }
 

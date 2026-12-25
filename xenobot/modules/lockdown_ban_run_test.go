@@ -365,7 +365,7 @@ func TestLockdownBanAuthority(t *testing.T) {
 func (e *lockdownEnv) logBanPosts(channelID int64) []string {
 	var posts []string
 	for _, sent := range e.fake.sentTo(channelID) {
-		if text := fmt.Sprint(sent.Params["text"]); strings.Contains(text, "#LOCKDOWN_BAN") {
+		if text := fmt.Sprint(sent.Params["text"]); strings.Contains(text, "#"+staffMarker("log_t_lockdown_ban")) {
 			posts = append(posts, text)
 		}
 	}
@@ -513,10 +513,12 @@ func TestLockdownBanResult(t *testing.T) {
 			t.Fatalf("%d #LOCKDOWN_BAN posts after the first run, want exactly 1", len(posts))
 		}
 		for _, want := range []string{
-			staffMarker("lockdown_ban_log") + " 1 0 0",
+			"<b>• " + staffMarker("log_l_banned") + ":</b> 1",
+			"<b>• " + staffMarker("log_l_skipped") + ":</b> 0",
+			"<b>• " + staffMarker("log_l_failed") + ":</b> 0",
+			"<b>• " + staffMarker("log_l_who") + ":</b>",
 			"Ad&lt;b&gt;min",
 			fmt.Sprintf("tg://user?id=%d", env.admin.Id),
-			staffMarker("staff_log_admin_label"),
 		} {
 			if !strings.Contains(posts[0], want) {
 				t.Errorf("log post = %q, want it to contain %q", posts[0], want)
@@ -535,6 +537,29 @@ func TestLockdownBanResult(t *testing.T) {
 		env.cycleUntilIdle()
 		if got := len(env.logBanPosts(logChannel)); got != 2 {
 			t.Errorf("%d #LOCKDOWN_BAN posts after the second run, want 2", got)
+		}
+	})
+
+	t.Run("an anonymous admin is not named", func(t *testing.T) {
+		env, staffChat := banEnv(t)
+		logChannel := uniqueModuleChatID()
+		setStaffLogChannel(t, env.chat.Id, logChannel)
+		env.fake.setMember(env.chat.Id, env.admin.Id, staffFakeMember{
+			Status: gotgbot.ChatMemberStatusAdministrator, CanRestrictMembers: true, Anonymous: true,
+		})
+		raider := env.newJoiner("R")
+		env.join(raider, raider, "")
+		env.send(env.admin, "/lockdown raid")
+		env.cycle()
+		env.confirmBan(lastAlert(t, env, staffChat), env.admin)
+		env.cycleUntilIdle()
+		posts := env.logBanPosts(logChannel)
+		if len(posts) != 1 {
+			t.Fatalf("%d #LOCKDOWN_BAN posts, want 1", len(posts))
+		}
+		if strings.Contains(posts[0], fmt.Sprint(env.admin.Id)) || strings.Contains(posts[0], "Ad&lt;b&gt;min") ||
+			!strings.Contains(posts[0], staffMarker("eventmsg_admin_anon")) {
+			t.Errorf("log post = %q, want the anonymous admin and no account", posts[0])
 		}
 	})
 

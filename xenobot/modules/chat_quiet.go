@@ -163,6 +163,7 @@ func presenceHushed(chatID int64) bool { return chatIsQuiet(chatID) || presenceI
 
 // quietCommand answers /quiet [duration|off].
 func (moduleStruct) quietCommand(c *helpers.CommandContext) error {
+	defer commandQuiet(c.Bot, c.Chat, actorOfCommand(c.Ctx))()
 	text := ""
 	switch args := strings.Fields(strings.ToLower(chatCommandArgument(chatMessageText(c.Msg)))); {
 	case len(args) == 0:
@@ -246,6 +247,7 @@ func chatQuietAsked(b *gotgbot.Bot, msg *gotgbot.Message, userID int64, phrase c
 			now := chatQuietNow()
 			phrase.span = chatNextMorning(now, chatClock(ctx, msg.Chat.Id)).Sub(now)
 		}
+		defer commandQuiet(b, &msg.Chat, func() logActor { return logActorOf(nil, msg.From) })()
 		answer := chatQuietStart(msg.Chat.Id, phrase.span)
 		if chatIsQuiet(msg.Chat.Id) {
 			// What the same person said just before is not answered after the promise.
