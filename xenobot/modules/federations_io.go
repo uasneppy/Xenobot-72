@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	log "github.com/sirupsen/logrus"
@@ -97,7 +98,7 @@ func parseFedBanCSV(data []byte) ([]models.FederationBan, error) {
 		}
 		reason := ""
 		if reasonIdx >= 0 && reasonIdx < len(rec) {
-			reason = strings.TrimSpace(rec[reasonIdx])
+			reason = strings.TrimSpace(unescapeCSVText(strings.TrimSpace(rec[reasonIdx])))
 		}
 		out = append(out, models.FederationBan{UserID: userID, Reason: reason})
 	}
@@ -224,20 +225,51 @@ func (row fedBanRow) ban() (models.FederationBan, bool) {
 	return models.FederationBan{UserID: id.value, Reason: string(row.Reason)}, true
 }
 
+// csvFormulaText reports whether a spreadsheet would read the cell as a formula once any
+// quotes this export added are set aside: it starts, after white space, with = + - or @, or
+// with a tab or a carriage return.
+func csvFormulaText(cell string) bool {
+	cell = strings.TrimLeft(cell, "'")
+	if cell == "" {
+		return false
+	}
+	if cell[0] == '\t' || cell[0] == '\r' {
+		return true
+	}
+	cell = strings.TrimLeftFunc(cell, unicode.IsSpace)
+	return cell != "" && strings.ContainsRune("=+-@", rune(cell[0]))
+}
+
+// escapeCSVText makes a text cell of an exported CSV file plain text for a spreadsheet, and
+// unescapeCSVText takes exactly that quote off again.
+func escapeCSVText(cell string) string {
+	if csvFormulaText(cell) {
+		return "'" + cell
+	}
+	return cell
+}
+
+func unescapeCSVText(cell string) string {
+	if rest, ok := strings.CutPrefix(cell, "'"); ok && csvFormulaText(rest) {
+		return rest
+	}
+	return cell
+}
+
 func formatFedBanCSV(bans []models.FederationBan, mini bool) ([]byte, error) {
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)
 	if mini {
 		_ = w.Write([]string{"id", "reason"})
 		for _, ban := range bans {
-			_ = w.Write([]string{strconv.FormatInt(ban.UserID, 10), ban.Reason})
+			_ = w.Write([]string{strconv.FormatInt(ban.UserID, 10), escapeCSVText(ban.Reason)})
 		}
 	} else {
 		_ = w.Write([]string{"id", "reason", "banned_by"})
 		for _, ban := range bans {
 			_ = w.Write([]string{
 				strconv.FormatInt(ban.UserID, 10),
-				ban.Reason,
+				escapeCSVText(ban.Reason),
 				strconv.FormatInt(ban.BannedBy, 10),
 			})
 		}

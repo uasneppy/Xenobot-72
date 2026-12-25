@@ -4323,6 +4323,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   tree bans the user, the record moves to it. A failed unban keeps the record; a `chat_member` update that ends a ban
   drops the chat's records. Limits: a supergroup migration orphans records, and without `chat_member` updates a ban the
   group places again after its own unban is still lifted.
+- A CSV the bot writes puts `'` before a text cell a spreadsheet would read as a formula (`escapeCSVText`), and
+  `parseFedBanCSV` takes exactly that quote off again (`TestFedBanCSVKeepsFormulasAsText`).
 - `/importfbans` (`importFBans`, `federations.ImportBans`) is bounded three ways. Rows: the parsers
   (`parseFedBanFile`) read a CSV row or a JSON element at a time and stop with `errFedBanFileTooLong` at more than
   `federations.MaxImportBans` (5000) rows with a positive user ID, so a 10 MB file of short rows is never held as
