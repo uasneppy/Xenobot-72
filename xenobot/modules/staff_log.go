@@ -144,12 +144,26 @@ func staffReverseKind(kind staffActionKind) staffActionKind {
 // translated.
 const staffActionNameToken = "<<staff-action-name>>"
 
+// staffUndoDid is what an undo did in a group: a restriction or a shorter ban put back is a mute or a
+// ban, not a lift, as recordStaffAction counts it.
+func staffUndoDid(undone staffActionKind, reason staffReason) staffActionKind {
+	switch reason {
+	case staffReasonUndoneBanRestored:
+		return staffKindBan
+	case staffReasonUndoneRestrictionRestored:
+		return staffKindMute
+	}
+	return staffReverseKind(undone)
+}
+
 // composeStaffUndoLog is the log post of an undo: the presser (card.Issuer, named by
-// card.IssuerName), the target, the reverse action and "undoes <action> by <original issuer>", with
+// card.IssuerName), the target, what it did in the group and "undoes <action> by <original issuer>", with
 // the end date of what it put back. An empty originalIssuer says only the action. The user text (names) is spliced in after translation through
 // tokens. It never reads the card's Staff Group chat, so the Staff Group's ID cannot reach a linked
 // group's log channel.
-func composeStaffUndoLog(v logView, card *staffActionCard, originalIssuer string, until int64, anonymous bool) logPost {
+func composeStaffUndoLog(
+	v logView, card *staffActionCard, originalIssuer string, reason staffReason, until int64, anonymous bool,
+) logPost {
 	key := "staff_log_undoes"
 	if originalIssuer == "" {
 		key = "log_w_undoes"
@@ -163,12 +177,12 @@ func composeStaffUndoLog(v logView, card *staffActionCard, originalIssuer string
 		undoes = strings.Replace(undoes, staffUserToken, html.EscapeString(staffPlainName(originalIssuer)), 1)
 	}
 
-	reverse := staffReverseKind(card.UndoKind)
+	did := staffUndoDid(card.UndoKind, reason)
 	post := staffLogPost(v, card, anonymous, "↩️", "log_t_staff_undo")
 	post.Lines = append(post.Lines,
-		logLine{"log_l_action", html.EscapeString(staffActionName(v.Tr, reverse))},
+		logLine{"log_l_action", html.EscapeString(staffActionName(v.Tr, did))},
 		logLine{"", undoes})
-	if staffActionHasDuration(reverse) {
+	if staffActionHasDuration(did) {
 		post.Lines = append(post.Lines, staffLogUntil(v, until))
 	}
 	return post
@@ -186,6 +200,6 @@ func postStaffUndoLog(
 		if logShownActor(b, res.Link.GroupChatID, by).Anonymous {
 			issuer = ""
 		}
-		return composeStaffUndoLog(v, card, issuer, until, res.IssuerAnonymous)
+		return composeStaffUndoLog(v, card, issuer, res.Reason, until, res.IssuerAnonymous)
 	})
 }
