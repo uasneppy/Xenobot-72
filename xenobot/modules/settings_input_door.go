@@ -89,8 +89,8 @@ type settingsInputReply struct {
 	list *settingsListDef
 	// typed is the single-value page whose wait is being run (the Timezone page), nil otherwise.
 	typed *settingsTypedPage
-	// audit is the log snapshot taken when the wait was claimed; closePrompt, which every typed save
-	// ends in, posts the difference.
+	// audit is the log snapshot taken when the wait was claimed; finishWait reads again after the
+	// write, and closePrompt, which every typed save ends in, posts the difference.
 	audit *settingsAudit
 	// slash is set for a text or caption that looks like a command but is not one this bot
 	// registers: with a live wait it is refused after authority (refuseSlash).
@@ -670,7 +670,6 @@ func (r *settingsInputReply) saved(verdict settingsEditVerdict) {
 
 // closePrompt edits the waiting prompt to the closed line with no keyboard, best effort.
 func (r *settingsInputReply) closePrompt() {
-	r.audit.after()
 	r.audit.post()
 	r.editPrompt("settings_edit_prompt_closed")
 }

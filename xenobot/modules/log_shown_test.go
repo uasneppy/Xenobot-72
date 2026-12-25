@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/connections"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/timezone"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 )
 
@@ -130,6 +132,54 @@ func TestLogReadsThePresserAfterTheAnswer(t *testing.T) {
 			e.bot.BotClient = client
 			if posts := e.posts()[before:]; len(posts) != 1 || !strings.Contains(posts[0], "tg://user?id="+strconv.FormatInt(e.owner.Id, 10)) {
 				t.Errorf("posts = %q", posts)
+			}
+		})
+	}
+}
+
+// onSend runs hook before the first message to chat is sent.
+type onSend struct {
+	gotgbot.BotClient
+	chat int64
+	hook func()
+	once *sync.Once
+}
+
+func (o onSend) RequestWithContext(
+	ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts,
+) (json.RawMessage, error) {
+	if method == "sendMessage" && fmt.Sprint(params["chat_id"]) == strconv.FormatInt(o.chat, 10) {
+		o.once.Do(o.hook)
+	}
+	return o.BotClient.RequestWithContext(ctx, token, method, params, opts)
+}
+
+// Another admin's change made while the saved page is being sent is not in this admin's post.
+func TestLogTypedReplyIsReadAtTheWrite(t *testing.T) {
+	e := newListAuditEnv(t)
+	for _, c := range []struct {
+		name, reply, want, other string
+		add                      []string
+		change                   func()
+	}{
+		{"a value", "+3", "UTC+03:00", "UTC+05:00", []string{"a", "zo"}, func() {
+			if err := timezone.Set(context.Background(), e.chat.Id, "UTC+05:00", e.admin.Id); err != nil {
+				t.Error(err)
+			}
+		}},
+		{"a list", "mine", "mine", "theirs", []string{"a", "bn"}, func() {
+			settingsListSeedBlacklist(t, e.chat.Id, "theirs")
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e.t = t
+			e.press(c.add...)
+			client := e.bot.BotClient
+			defer func() { e.bot.BotClient = client }()
+			e.bot.BotClient = onSend{BotClient: client, chat: e.owner.Id, hook: c.change, once: &sync.Once{}}
+			post := e.onePost(t, func() { sendPrivateMessage(e.settingsEnv, e.owner, gotgbot.Message{Text: c.reply}) })
+			if !strings.Contains(post, c.want) || strings.Contains(post, c.other) {
+				t.Errorf("post:\n%s", post)
 			}
 		})
 	}
