@@ -141,6 +141,7 @@ func TestLogKeepsTexts(t *testing.T) {
 	}
 }
 
+// A text is stored for at least 24 and at most 48 hours after it was sent.
 func TestLogTextsAreDroppedAfterTwoDays(t *testing.T) {
 	m := newMemberLog(t)
 	m.categories(false, true)
@@ -154,17 +155,29 @@ func TestLogTextsAreDroppedAfterTwoDays(t *testing.T) {
 		return out
 	}
 	// Writing renews the key's expiry, so only the script can drop what has aged.
+	var first *gotgbot.Message
 	for i, text := range []string{"first", "second", "third"} {
-		m.sent(u, int64(300+i), func(x *gotgbot.Message) { x.Text = text })
-		m.now = m.now.Add(23 * time.Hour)
+		msg := m.sent(u, int64(300+i), func(x *gotgbot.Message) { x.Text = text })
+		if i == 0 {
+			first = msg
+		}
+		m.now = m.now.Add(11 * time.Hour)
 	}
 	if got := stored(); len(got) != 3 {
-		t.Fatalf("stored = %q, want three texts under 48 h old", got)
+		t.Fatalf("stored = %q, want three texts under 24 h old", got)
+	}
+	if ttl := m.mr.TTL(logTextKey(m.chat.Id, u.Id)); ttl != 24*time.Hour {
+		t.Fatalf("the texts expire %v after the last write, want 24 h", ttl)
 	}
 	m.now = m.now.Add(3 * time.Hour)
 	m.sent(u, 303, func(x *gotgbot.Message) { x.Text = "fourth" })
 	got := strings.Join(stored(), "\n")
 	if len(stored()) != 2 || !strings.Contains(got, "third") || !strings.Contains(got, "fourth") {
 		t.Fatalf("stored = %q, want the last two", got)
+	}
+	// An edit of an aged message is not stored again, or it would be kept past 48 h.
+	logWant(t, m.edit(first, func(x *gotgbot.Message) { x.Text = "edited late" }), "<code>edited late</code>")
+	if got := strings.Join(stored(), "\n"); strings.Contains(got, "edited late") {
+		t.Fatalf("stored = %q", got)
 	}
 }

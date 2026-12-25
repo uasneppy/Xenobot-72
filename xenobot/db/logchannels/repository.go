@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
@@ -15,7 +16,10 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 )
 
-const cachePrefix = "log_channel"
+const (
+	cachePrefix       = "log_channel"
+	logChannelMissTTL = time.Minute
+)
 
 // Categories are the log channel category names /log, /nolog and the settings page accept.
 // One more column, cat_other (and its JSON key), stays in the table and the model only for old rows
@@ -42,6 +46,10 @@ var AllCategories = []string{
 	CategoryNames,
 	CategoryMessages,
 }
+
+// TurnedOff is told after a write that may have stopped the log from taking names or message texts, so
+// that what was stored for them can be deleted. It is set once, at init.
+var TurnedOff = func(chatID int64) {}
 
 func invalidate(chatID int64) {
 	cache.DeleteCache(cache.CacheKey(cachePrefix, chatID))
@@ -81,9 +89,16 @@ func LoadContext(ctx context.Context, chatID int64) (*models.LogChannel, error) 
 
 // loadRow is the cached read both GetContext and LoadContext make, under one key, TTL and loader.
 // A chat with no row is cached too, as a row with LogChannelID 0, because the log's watchers ask on
-// every message; every write drops the key, so a link made afterwards is seen at once.
+// every message; every write drops the key, so a link made afterwards is seen at once. Such a miss is
+// kept for logChannelMissTTL only: on two replicas an old answer can be stored after /setlog's drop.
 func loadRow(ctx context.Context, chatID int64) (models.LogChannel, error) {
-	return cache.GetFromCacheOrLoad(ctx, cache.CacheKey(cachePrefix, chatID), cache.CacheTTLLogChannel, func(ctx context.Context) (models.LogChannel, error) {
+	ttl := func(row models.LogChannel) time.Duration {
+		if row.LogChannelID == 0 {
+			return logChannelMissTTL
+		}
+		return cache.CacheTTLLogChannel
+	}
+	return cache.GetFromCacheOrLoadFor(ctx, cache.CacheKey(cachePrefix, chatID), ttl, func(ctx context.Context) (models.LogChannel, error) {
 		var row models.LogChannel
 		err := db.GetRecordContext(ctx, &row, models.LogChannel{ChatID: chatID})
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -137,6 +152,7 @@ func Unset(chatID int64) error {
 		return gorm.ErrRecordNotFound
 	}
 	invalidate(chatID)
+	TurnedOff(chatID)
 	return nil
 }
 
@@ -191,6 +207,9 @@ func SetCategory(chatID int64, name string, enabled bool) error {
 		return err
 	}
 	invalidate(chatID)
+	if !enabled && (col == "cat_names" || col == "cat_messages") {
+		TurnedOff(chatID)
+	}
 	return nil
 }
 

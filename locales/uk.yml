@@ -3544,6 +3544,7 @@ log_w_right_send_other: "Стікери та GIF"
 log_w_right_link_previews: "Попередній перегляд посилань"
 log_w_right_reactions: "Надсилання реакцій"
 log_w_right_edit_tag: "Зміна свого тегу"
+log_n_member: "змін учасників: {n}"
 
 # ---
 # Log channel: the group

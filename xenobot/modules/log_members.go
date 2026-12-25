@@ -2,6 +2,9 @@ package modules
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"html"
 	"slices"
 	"strconv"
@@ -10,6 +13,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers"
+	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
@@ -106,7 +110,9 @@ func logOnChatMember(b *gotgbot.Bot, ctx *ext.Context) (err error) {
 	}
 	c.removal()
 	// Nobody restricts or unrestricts themself, and a removal lifts nothing.
-	if !c.self && (c.now.Status != "left" || !logInGroup(c.old)) {
+	// A new administrator's post says it all: a promotion lifts what restricted them.
+	promoted := c.now.Status == "administrator" || c.now.Status == "creator"
+	if !c.self && !promoted && (c.now.Status != "left" || !logInGroup(c.old)) {
 		c.restriction()
 	}
 	c.role()
@@ -114,10 +120,30 @@ func logOnChatMember(b *gotgbot.Bot, ctx *ext.Context) (err error) {
 	return err
 }
 
+// send posts one thing an update says was done to the member, once however often it is delivered. A
+// person's act is never capped; another bot's is an event, so a raid it answers cannot fill the channel.
+func (c logMemberChange) send(tag string, build func(logView) logPost) {
+	// Two changes of one second differ in what they say, so both are posted.
+	data, _ := json.Marshal([]any{c.old, c.now, c.by.id()})
+	sum := sha256.Sum256(data)
+	what := "member:" + tag + ":" + hex.EncodeToString(sum[:8])
+	chat, userID, date := c.chat, c.now.User.Id, c.date
+	first := func(ctx context.Context) bool { return logClaim(ctx, what, chat.Id, userID, date) }
+	if c.by.User == nil || !c.by.User.IsBot {
+		logActionIf(c.bot, &chat, logchannels.CategoryAdmin, first, build)
+		return
+	}
+	logLater(chat, logchannels.CategoryAdmin, logKindMember, func(ctx context.Context) {
+		if first(ctx) {
+			logEvent(c.bot, &chat, logchannels.CategoryAdmin, logKindMember, build)
+		}
+	})
+}
+
 // post is an admin's action on the member.
 func (c logMemberChange) post(icon, tag string, lines ...func(logView) logLine) {
 	user, by := c.now.User, c.by
-	logAction(c.bot, &c.chat, logchannels.CategoryAdmin, func(v logView) logPost {
+	c.send(tag, func(v logView) logPost {
 		return c.postOf(v, icon, tag, logShownActor(c.bot, c.chat.Id, by), user, lines)
 	})
 }
@@ -302,7 +328,7 @@ func (c logMemberChange) tag() {
 	user := now.User
 	if !c.self {
 		by := c.by
-		logAction(c.bot, &c.chat, logchannels.CategoryAdmin, func(v logView) logPost {
+		c.send("log_t_tag", func(v logView) logPost {
 			p := c.postOf(v, "🏷", "log_t_tag", logShownActor(c.bot, c.chat.Id, by), user, nil)
 			p.Lines = append(p.Lines, lines(v)...)
 			return p
@@ -344,11 +370,14 @@ func (c logMemberChange) join(upd *gotgbot.ChatMemberUpdated) {
 // logJoin posts one join, once for all the updates and replicas that report it. ready runs first
 // and may refuse the post.
 func logJoin(b *gotgbot.Bot, chat gotgbot.Chat, d logJoinDetails, ready func() bool) {
-	logLater(chat, logchannels.CategoryUser, logKindJoin, func(ctx context.Context) {
-		if (ready != nil && !ready()) || !logClaim(ctx, "join", chat.Id, d.user.Id, d.date) {
+	first := func(ctx context.Context) bool { return logClaim(ctx, "join", chat.Id, d.user.Id, d.date) }
+	logLaterOnce(chat, logchannels.CategoryUser, logKindJoin, first, func(ctx context.Context) {
+		if (ready != nil && !ready()) || !first(ctx) {
 			return
 		}
-		logForgetJoinPost(ctx, chat.Id, d.user.Id)
+		if _, err := logForgetJoinPost(ctx, chat.Id, d.user.Id); err != nil {
+			log.Debugf("[LogChannel] the join post of chat %d was not forgotten: %s", chat.Id, escalationErrClass(err))
+		}
 		build := func(v logView) logPost {
 			shown := d
 			if !d.self {
@@ -406,8 +435,9 @@ func logLinkValue(
 
 // logLeave posts one leave, once per update date; ready as in logJoin.
 func logLeave(b *gotgbot.Bot, chat gotgbot.Chat, user gotgbot.User, date int64, url string, ready func() bool) {
-	logLater(chat, logchannels.CategoryUser, logKindLeave, func(ctx context.Context) {
-		if (ready != nil && !ready()) || !logClaim(ctx, "leave", chat.Id, user.Id, date) {
+	first := func(ctx context.Context) bool { return logClaim(ctx, "leave", chat.Id, user.Id, date) }
+	logLaterOnce(chat, logchannels.CategoryUser, logKindLeave, first, func(ctx context.Context) {
+		if (ready != nil && !ready()) || !first(ctx) {
 			return
 		}
 		logEvent(b, &chat, logchannels.CategoryUser, logKindLeave, func(logView) logPost {
@@ -503,12 +533,17 @@ func logServiceLeave(
 		if !ready() || !logClaim(ctx, "leave", chat.Id, left.Id, date) {
 			return
 		}
-		logAction(b, &chat, logchannels.CategoryAdmin, func(v logView) logPost {
+		build := func(v logView) logPost {
 			by := logShownActor(b, chat.Id, by)
 			return logPost{Icon: "👢", Tag: "KICK", IDs: []int64{left.Id, by.id()}, Link: url, Lines: []logLine{
 				{"log_l_who", by.html(v)}, {"log_l_whom", logUser(&left)},
 			}}
-		})
+		}
+		if from.IsBot && !by.Anonymous {
+			logEvent(b, &chat, logchannels.CategoryAdmin, logKindMember, build)
+			return
+		}
+		logAction(b, &chat, logchannels.CategoryAdmin, build)
 	})
 }
 

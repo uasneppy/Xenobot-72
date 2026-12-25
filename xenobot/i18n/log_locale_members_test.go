@@ -57,4 +57,5 @@ var logLocaleMembers = map[string]int{
 	"log_w_right_link_previews":    34,
 	"log_w_right_reactions":        25,
 	"log_w_right_edit_tag":         31,
+	"log_n_member":                 30,
 }

@@ -26,7 +26,9 @@ import (
 const (
 	logTextKept  = 100
 	logTextRunes = 1000
-	logTextTTL   = 48 * time.Hour
+	// logTextTTL is both the age past which a text is dropped at the member's next write and the key's
+	// life after the last one, so no text outlives twice that.
+	logTextTTL = 24 * time.Hour
 	// logTextUnits is what one of the two texts of a post may take, so both fit in one message.
 	logTextUnits = 1500
 )
@@ -50,8 +52,13 @@ func logTextKey(chatID, userID int64) string {
 // one, "" when nothing changed or the earlier one is newer, and the earlier one otherwise, so of
 // several replicas only one gets it. It first drops what was sent before ARGV[5], oldest message
 // first: every write renews the key's expiry, so that alone would keep a busy member's old texts.
+// A message that old is not stored again when edited. KEYS[2] is the member's forget marker: a message
+// sent before they asked to be forgotten is not stored.
 var logTextScript = redis.NewScript(`
 local id = ARGV[1]
+local new = cjson.decode(ARGV[2])
+local gone = redis.call('GET', KEYS[2])
+if gone and tonumber(gone) >= new.at then return false end
 while true do
 	local oldest = redis.call('ZRANGE', KEYS[1], 0, 0)[1]
 	if not oldest or cjson.decode(oldest).at >= tonumber(ARGV[5]) then break end
@@ -60,13 +67,14 @@ end
 local cur = redis.call('ZRANGEBYSCORE', KEYS[1], id, id)[1]
 local old = cur and cjson.decode(cur)
 if old then
-	local new = cjson.decode(ARGV[2])
 	if old.d > new.d or old.h == new.h then return '' end
 	redis.call('ZREMRANGEBYSCORE', KEYS[1], id, id)
 end
-redis.call('ZADD', KEYS[1], id, ARGV[2])
-redis.call('ZREMRANGEBYRANK', KEYS[1], 0, -(tonumber(ARGV[3]) + 1))
-redis.call('EXPIRE', KEYS[1], ARGV[4])
+if new.at >= tonumber(ARGV[5]) then
+	redis.call('ZADD', KEYS[1], id, ARGV[2])
+	redis.call('ZREMRANGEBYRANK', KEYS[1], 0, -(tonumber(ARGV[3]) + 1))
+	redis.call('EXPIRE', KEYS[1], ARGV[4])
+end
 return cur or false
 `)
 
@@ -104,7 +112,8 @@ func logTextNote(b *gotgbot.Bot, client *redis.Client, msg *gotgbot.Message, use
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), raidRedisTimeout)
 	defer cancel()
-	raw, err := logTextScript.Run(ctx, client, []string{logTextKey(msg.Chat.Id, userID)},
+	raw, err := logTextScript.Run(ctx, client,
+		[]string{logTextKey(msg.Chat.Id, userID), chatForgetKey(msg.Chat.Id, userID)},
 		msg.MessageId, record, logTextKept, int(logTextTTL.Seconds()),
 		logNow().Add(-logTextTTL).Unix()).Text()
 	var old *logStored

@@ -50,7 +50,30 @@ type cacheLoad struct {
 	err     error
 }
 
+// localValue reads key from the in-process layer; lru is nil for a key that skips it.
+func localValue[T any](lru *expirable.LRU[string, []byte], key string) (T, bool) {
+	var v T
+	if lru == nil {
+		return v, false
+	}
+	raw, ok := localGet(lru, key)
+	if !ok {
+		return v, false
+	}
+	if err := msgpack.Unmarshal(raw, &v); err != nil {
+		localDelete(key) // corrupt entry: drop it and fall through
+		var zero T
+		return zero, false
+	}
+	return v, true
+}
+
 func GetFromCacheOrLoad[T any](ctx context.Context, key string, ttl time.Duration, loader func(context.Context) (T, error)) (T, error) {
+	return GetFromCacheOrLoadFor(ctx, key, func(T) time.Duration { return ttl }, loader)
+}
+
+// GetFromCacheOrLoadFor is GetFromCacheOrLoad with a lifetime chosen by the loaded value.
+func GetFromCacheOrLoadFor[T any](ctx context.Context, key string, ttl func(T) time.Duration, loader func(context.Context) (T, error)) (T, error) {
 	var zero T
 	if err := ctx.Err(); err != nil {
 		return zero, err
@@ -64,14 +87,8 @@ func GetFromCacheOrLoad[T any](ctx context.Context, key string, ttl time.Duratio
 	if lru != nil && skipLocal(key) {
 		lru = nil
 	}
-	if lru != nil {
-		if raw, ok := localGet(lru, key); ok {
-			var v T
-			if err := msgpack.Unmarshal(raw, &v); err == nil {
-				return v, nil
-			}
-			localDelete(key) // corrupt entry: drop it and fall through
-		}
+	if v, ok := localValue[T](lru, key); ok {
+		return v, nil
 	}
 	// Read before the Redis GET: a DeleteCache that races the read bumps it,
 	// and the local copy is then skipped (see localSet).
@@ -139,7 +156,7 @@ func GetFromCacheOrLoad[T any](ctx context.Context, key string, ttl time.Duratio
 		return call.value.(T), nil
 	}
 }
-func runCacheLoader[T any](ctx context.Context, key string, ttl time.Duration, loader func(context.Context) (T, error)) (value T, err error) {
+func runCacheLoader[T any](ctx context.Context, key string, ttl func(T) time.Duration, loader func(context.Context) (T, error)) (value T, err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			err = fmt.Errorf("cache loader panic for %s: %v", key, recovered)
@@ -171,7 +188,7 @@ func runCacheLoader[T any](ctx context.Context, key string, ttl time.Duration, l
 			}
 		}
 		setCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		err := m.Set(setCtx, key, toSet, store.WithExpiration(ttl))
+		err := m.Set(setCtx, key, toSet, store.WithExpiration(ttl(value)))
 		cancel()
 		if err != nil {
 			log.Debugf("[Cache] Failed to set cache for key %s: %v", key, err)

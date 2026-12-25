@@ -536,6 +536,11 @@ func logOnGroupMessage(b *gotgbot.Bot, ctx *ext.Context) (err error) {
 	}
 	row := logGroupRowOf(msg)
 	chat, note := msg.Chat, row.note(msg)
+	// Stored now, after the note read the old one: the users tracker writes it only every few minutes,
+	// so the next rename would name a title long gone.
+	if msg.NewChatTitle != "" {
+		_ = chats.EnsureChatInDb(chat.Id, msg.NewChatTitle) // it logs its own failure
+	}
 	by := logServiceActor(b, msg)
 	url := logMessageURL(&chat, msg.MessageId)
 	post := func() {

@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"hash/fnv"
 	"html"
 	"strconv"
 	"strings"
@@ -104,12 +105,25 @@ func logFedPost(v logView, tag, fedName string, userID int64, whom, reason strin
 	}}
 }
 
+// logFedClaimTTL covers an /fban's fan-out.
+const logFedClaimTTL = time.Hour
+
+// logFedClaim claims the one post a group gets of a federation ban, which both the passive ban and the
+// /fban fan-out would make. The ban's own row and reason are part of the claim, so a new ban after an
+// /unfban, or a new reason, is told again.
+func logFedClaim(ctx context.Context, chatID, userID int64, ban *models.FederationBan) bool {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(strconv.FormatInt(ban.CreatedAt.UnixNano(), 10) + "\x00" + ban.Reason))
+	return logClaimFor(ctx, "fedban", chatID, userID, int64(h.Sum64()), logFedClaimTTL)
+}
+
 // logPassiveFedBan posts the ban of a federation banned member seen in chat. A burst of their
 // messages bans them more than once and posts once.
 func logPassiveFedBan(
-	ctx context.Context, b *gotgbot.Bot, chat *gotgbot.Chat, userID int64, name, username, sourceFed, reason string,
+	ctx context.Context, b *gotgbot.Bot, chat *gotgbot.Chat, userID int64, name, username, sourceFed string,
+	ban *models.FederationBan,
 ) {
-	if !logClaim(ctx, "fedban", chat.Id, userID, 0) {
+	if !logFedClaim(ctx, chat.Id, userID, ban) {
 		return
 	}
 	logEvent(b, chat, logchannels.CategoryAutomated, logKindBan, func(v logView) logPost {
@@ -119,21 +133,29 @@ func logPassiveFedBan(
 		if fed := federations.GetFedContext(readCtx, sourceFed); fed != nil {
 			fedName = fed.Name
 		}
-		return logFedPost(v, "log_t_fedban", fedName, userID, logNamed(userID, name, username), reason)
+		return logFedPost(v, "log_t_fedban", fedName, userID, logNamed(userID, name, username), ban.Reason)
 	})
 }
 
 // logFedFanout posts, in a group an /fban or /unfban took effect in, that it did. The post is made
 // by the log's own goroutine, so a slow group holds up no other.
-func logFedFanout(b *gotgbot.Bot, fedName string, userID int64, reason string, ban bool) func(chatID int64) {
+func logFedFanout(b *gotgbot.Bot, fed *models.Federation, userID int64, reason string, ban bool) func(chatID int64) {
 	tag := "log_t_fedunban"
 	if ban {
 		tag = "log_t_fedban"
 	}
 	return func(chatID int64) {
+		if ban {
+			ctx, cancel := context.WithTimeout(context.Background(), logStepTimeout)
+			defer cancel()
+			record := federations.GetFedBanContext(ctx, fed.FedID, userID)
+			if record != nil && !logFedClaim(ctx, chatID, userID, record) {
+				return
+			}
+		}
 		logEvent(b, modRecordChat(chatID), logchannels.CategoryAutomated, logKindBan, func(v logView) logPost {
 			_, whom := logSubjectID(userID)(v)
-			return logFedPost(v, tag, fedName, userID, whom, reason)
+			return logFedPost(v, tag, fed.Name, userID, whom, reason)
 		})
 	}
 }
