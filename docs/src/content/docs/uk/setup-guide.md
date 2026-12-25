@@ -35,26 +35,27 @@ cp sample.env .env
 [`docker-compose.yml`](https://github.com/uasneppy/Xenobot-72/blob/main/docker-compose.yml) запускає бота разом із PostgreSQL 17 і Redis 7. Образ бота — `ghcr.io/uasneppy/xenobot-72:latest`. Файл задає `AUTO_MIGRATE=true`, `USE_WEBHOOKS=true` і `DROP_PENDING_UPDATES=true`, публікує порт 8080, перевіряє контейнер командою `/app/xenobot-72 --health` і задає `stop_grace_period: 75s`, щоб вимкнення мало повний бюджет 60 секунд. Потрібен публічний HTTPS-домен, що проксіює на порт 8080.
 
 ```bash
-# .env must define BOT_TOKEN, OWNER_ID, MESSAGE_DUMP, WEBHOOK_DOMAIN and WEBHOOK_SECRET
+# .env must define BOT_TOKEN, OWNER_ID, MESSAGE_DUMP, WEBHOOK_DOMAIN, WEBHOOK_SECRET,
+# POSTGRES_PASSWORD and REDIS_PASSWORD
 docker compose up -d
 docker compose logs -f xenobot
 ```
 
 Два факти про цей стек.
 
-- Compose передає в контейнер бота лише ці п'ять змінних із `.env`. Налаштування Turnstile, `METRICS_AUTH_TOKEN`, `TYPESAFE_API_KEY` і всі інші параметри потребують файлу перевизначення. `local.docker-compose.yml` уже в git-ignore, а значення мають бути й у `.env`, бо Compose бере `${...}` звідти:
+- Compose передає в контейнери лише ці змінні та необов'язковий `METRICS_AUTH_TOKEN` із `.env`. Налаштування Turnstile, `TYPESAFE_API_KEY` і всі інші параметри потребують файлу перевизначення. `local.docker-compose.yml` уже в git-ignore, а значення мають бути й у `.env`, бо Compose бере `${...}` звідти:
 
   ```yaml
   # local.docker-compose.yml
   services:
     xenobot:
       environment:
-        METRICS_AUTH_TOKEN: ${METRICS_AUTH_TOKEN}
         TYPESAFE_API_KEY: ${TYPESAFE_API_KEY}
   ```
 
   Запустіть його командою `docker compose -f docker-compose.yml -f local.docker-compose.yml up -d`.
-- Стек постачається з фіксованими демо-обліковими даними: `xenobot` і `xenobot` для PostgreSQL та `redis` для Redis. PostgreSQL і Redis портів не публікують. Змініть облікові дані, перш ніж використовувати стек для чогось справжнього.
+- У стеку немає паролів. Задайте `POSTGRES_PASSWORD` і `REDIS_PASSWORD` у `.env`, кожен згенеруйте командою `openssl rand -hex 32` (лише літери та цифри, бо пароль бази є частиною `DATABASE_URL`). Без них Compose не запуститься. PostgreSQL і Redis портів не публікують.
+- **Оновлення наявної інсталяції:** том `postgres_data` зберігає пароль, з яким базу створено (попередні версії файлу використовували `xenobot`). Задайте `POSTGRES_PASSWORD` із цим старим значенням і запустіть стек. Потім змініть пароль командою `docker compose exec postgres psql -U xenobot -d xenobot -c "ALTER USER xenobot PASSWORD '<новий пароль>';"`, впишіть нове значення в `.env` і знову виконайте `docker compose up -d`. Пароль Redis можна змінити одразу.
 
 ### 3b. Запуск із вихідного коду
 

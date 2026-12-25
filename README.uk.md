@@ -65,13 +65,13 @@ cd Xenobot-72
 cp sample.env .env
 ```
 
-**Через Docker Compose.** Запускає бота, PostgreSQL і Redis у режимі вебхука, тож потрібен публічний HTTPS-домен, що проксіює на порт 8080. У `.env` задайте `BOT_TOKEN`, `OWNER_ID`, `MESSAGE_DUMP`, `WEBHOOK_DOMAIN` і `WEBHOOK_SECRET`.
+**Через Docker Compose.** Запускає бота, PostgreSQL і Redis у режимі вебхука, тож потрібен публічний HTTPS-домен, що проксіює на порт 8080. У `.env` задайте `BOT_TOKEN`, `OWNER_ID`, `MESSAGE_DUMP`, `WEBHOOK_DOMAIN`, `WEBHOOK_SECRET`, `POSTGRES_PASSWORD` і `REDIS_PASSWORD` (кожен пароль згенеруйте командою `openssl rand -hex 32`).
 
 ```bash
 docker compose up -d
 ```
 
-Перед справжнім використанням змініть демо-паролі бази даних і Redis у [`docker-compose.yml`](docker-compose.yml).
+Оновлення наявної інсталяції: том бази зберігає старий пароль, тому спершу задайте в `POSTGRES_PASSWORD` значення, з яким її створено (попередні версії використовували `xenobot`), а тоді змініть його через `ALTER USER`. Пароль Redis можна змінити одразу. Кроки описано в [посібнику з налаштування](docs/src/content/docs/uk/setup-guide.md).
 
 **Із вихідного коду.** Працює через long polling, тож домен не потрібен. Потрібні Go 1.26, PostgreSQL і Redis. У `.env` задайте `BOT_TOKEN`, `OWNER_ID`, `MESSAGE_DUMP`, `DATABASE_URL`, `REDIS_ADDRESS` і `AUTO_MIGRATE=true`.
 

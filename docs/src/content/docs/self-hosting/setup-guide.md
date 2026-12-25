@@ -35,26 +35,27 @@ cp sample.env .env
 [`docker-compose.yml`](https://github.com/uasneppy/Xenobot-72/blob/main/docker-compose.yml) starts the bot together with PostgreSQL 17 and Redis 7. The bot image is `ghcr.io/uasneppy/xenobot-72:latest`. The file sets `AUTO_MIGRATE=true`, `USE_WEBHOOKS=true` and `DROP_PENDING_UPDATES=true`, publishes port 8080, health-checks the container with `/app/xenobot-72 --health`, and sets `stop_grace_period: 75s` so a shutdown can use its full 60 second budget. You need a public HTTPS domain that proxies to port 8080.
 
 ```bash
-# .env must define BOT_TOKEN, OWNER_ID, MESSAGE_DUMP, WEBHOOK_DOMAIN and WEBHOOK_SECRET
+# .env must define BOT_TOKEN, OWNER_ID, MESSAGE_DUMP, WEBHOOK_DOMAIN, WEBHOOK_SECRET,
+# POSTGRES_PASSWORD and REDIS_PASSWORD
 docker compose up -d
 docker compose logs -f xenobot
 ```
 
 Two facts about this stack.
 
-- Compose passes only those five variables from `.env` into the bot container. Turnstile settings, `METRICS_AUTH_TOKEN`, `TYPESAFE_API_KEY` and every other option need an override file. `local.docker-compose.yml` is already git-ignored, and the values must also exist in `.env`, because Compose reads `${...}` from it:
+- Compose passes only those variables and the optional `METRICS_AUTH_TOKEN` from `.env` into the containers. Turnstile settings, `TYPESAFE_API_KEY` and every other option need an override file. `local.docker-compose.yml` is already git-ignored, and the values must also exist in `.env`, because Compose reads `${...}` from it:
 
   ```yaml
   # local.docker-compose.yml
   services:
     xenobot:
       environment:
-        METRICS_AUTH_TOKEN: ${METRICS_AUTH_TOKEN}
         TYPESAFE_API_KEY: ${TYPESAFE_API_KEY}
   ```
 
   Start it with `docker compose -f docker-compose.yml -f local.docker-compose.yml up -d`.
-- The stack ships fixed demo credentials: `xenobot` and `xenobot` for PostgreSQL, and `redis` for Redis. Neither service publishes a port. Change the credentials before you use the stack for anything real.
+- The stack holds no passwords. Set `POSTGRES_PASSWORD` and `REDIS_PASSWORD` in `.env`, each made with `openssl rand -hex 32` (use only letters and digits, because the database password is part of `DATABASE_URL`). Compose refuses to start without them. Neither service publishes a port.
+- **Upgrading an existing install:** the `postgres_data` volume keeps the password the database was created with (earlier versions of this file used `xenobot`). Set `POSTGRES_PASSWORD` to that old value and start the stack. Then change it with `docker compose exec postgres psql -U xenobot -d xenobot -c "ALTER USER xenobot PASSWORD '<new password>';"`, put the new value in `.env` and run `docker compose up -d` again. The Redis password can be changed at once.
 
 ### 3b. Run from source
 
