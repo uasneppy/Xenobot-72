@@ -442,14 +442,20 @@ func TestDayRemovalTriesAll(t *testing.T) {
 			t.Errorf("%d day keys remain (%v)", n, err)
 		}
 	})
-	t.Run("an owner switch after an earlier failure", func(t *testing.T) {
-		s := newDaySeed(t)
-		chatSwap(t, &chatNotesDeleteChat, func(context.Context, int64) error { return down })
-		if res := applyChatEnabled(ctx, s.chatID, false, 1); res.Outcome != chatSaveFailed {
-			t.Errorf("Off = %+v, want a failed save", res)
-		}
-		s.wantNothingLeft()
-	})
+	for name, apply := range map[string]func(context.Context, int64, bool, int64) chatApplyResult{
+		"conversations": applyChatEnabled, "memory": applyChatMemories, "log": applyChatLog,
+	} {
+		t.Run(name+" off after an earlier failure", func(t *testing.T) {
+			s := newDaySeed(t)
+			// The first delete of each switch: the notes for two of them, the lore for the log.
+			chatSwap(t, &chatNotesDeleteChat, func(context.Context, int64) error { return down })
+			chatSwap(t, &chatLoreDeleteChat, func(context.Context, int64) error { return down })
+			if res := apply(ctx, s.chatID, false, 1); res.Outcome != chatSaveFailed {
+				t.Errorf("Off = %+v, want a failed save", res)
+			}
+			s.wantNothingLeft()
+		})
+	}
 }
 
 // TestDayOwnerSwitchesAndFailedDeletes: a failed delete is a failed save and the next press deletes; a chat
@@ -797,13 +803,8 @@ func TestDayRemovalTime(t *testing.T) {
 // TestDaySwitchedOffUnread: a switch that cannot be read is stored as off.
 func TestDaySwitchedOffUnread(t *testing.T) {
 	s := newDaySeed(t)
-	reads := 0
-	real := chatConvRead
-	chatSwap(t, &chatConvRead, func(ctx context.Context, chatID int64) (chatconv.Settings, error) {
-		if reads++; reads == 1 {
-			return chatconv.Settings{}, errors.New("db down")
-		}
-		return real(ctx, chatID)
+	chatSwap(t, &chatConvRead, func(context.Context, int64) (chatconv.Settings, error) {
+		return chatconv.Settings{}, errors.New("db down")
 	})
 	if res := applyChatLog(context.Background(), s.chatID, false, 1); res.Outcome != chatApplied {
 		t.Fatalf("Off = %+v", res)
