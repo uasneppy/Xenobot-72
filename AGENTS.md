@@ -7871,7 +7871,9 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
   `[A-Za-z0-9._-]`, else the default with a warning); `CHAT_ALLOWED_GROUPS` (chat IDs; unset is every group; elsewhere `chatConvGet` and `chatConvGetFresh` read every conversation switch as off and the settings page refuses to turn one on); `ENABLE_CHAT=false` (group conversations are off on the whole server until it is set, and then
   each group's owner still turns them on; it is also the kill switch of the message log and the brief commands, which the owner's
   Message log switch then turns on per group; `CHAT_ANTHROPIC_MODEL` and `CHAT_GEMINI_MODEL` are separate from
-  `ANTHROPIC_MODEL` and fall back to `claude-haiku-5-5` and `gemini-4-hydrogen` with a warning; `CHAT_EMBED_MODEL`
+  `ANTHROPIC_MODEL` and fall back to `claude-haiku-5-5` and `gemini-4-hydrogen` with a warning; `CHAT_MEMORY_MODEL` (default
+  `claude-haiku-5-5`, same rules) writes the daily memory and reaches a request only through `chatRequest.Model`, which the
+  Anthropic adapter alone reads; `CHAT_EMBED_MODEL`
   (default `gemini-embedding-001`, Phase 50) names the Gemini embedding model of long-term recall, rides the same
   `GEMINI_API_KEY`, and falls back the same way; `CHAT_FEATHERLESS_MODEL` and
   `FEATHERLESS_MODEL` have **no built-in default** and require a valid Hugging Face `owner/model` ID alongside `FEATHERLESS_API_KEY`,

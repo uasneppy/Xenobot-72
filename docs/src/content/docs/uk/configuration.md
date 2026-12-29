@@ -95,6 +95,7 @@ description: "Усі змінні середовища в таблицях"
 | `CHAT_ALLOWED_GROUPS` | усі групи | ID груп через кому, у яких дозволено розмови та пов'язані з ними ШІ-функції. Якщо не задано, ваш обліковий запис провайдера може витрачати й чужа група в межах погодинних лімітів |
 | `GEMINI_API_KEY` | — | Ключ API Google Gemini, потрібен лише для груп, чий власник обрав Google для розмов. Зареєстрований у редакторі журналів |
 | `CHAT_ANTHROPIC_MODEL` | `claude-haiku-5-5` | Модель Claude для розмов у групах через Anthropic |
+| `CHAT_MEMORY_MODEL` | `claude-haiku-5-5` | Модель Claude, яка пише щоденну пам'ять групи |
 | `CHAT_GEMINI_MODEL` | `gemini-4-hydrogen` | Модель Gemini для розмов у групах через Google |
 | `CHAT_FEATHERLESS_MODEL` | — | Явний ідентифікатор Hugging Face `owner/model` на Featherless AI для розмов, підсумків і `/judge` (без типового значення; Featherless недоступний, доки не задано і `FEATHERLESS_API_KEY`, і цю змінну) |
 

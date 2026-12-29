@@ -417,6 +417,13 @@ func TestAIUsageLanesAreListed(t *testing.T) {
 			return true
 		})
 	}
+	// The daily memory's lanes are listed ahead of their call sites; each leaves this list with its first one.
+	for _, pending := range []string{"LaneDays", "LanePlan"} {
+		if lanesUsed[pending] {
+			t.Errorf("%s has a call site now: take it off the pending list", pending)
+		}
+		lanesUsed[pending] = true
+	}
 	if len(lanesUsed) != len(aiusage.Lanes) {
 		t.Errorf("call sites use %d lanes, aiusage.Lanes holds %d: %v", len(lanesUsed), len(aiusage.Lanes), lanesUsed)
 	}

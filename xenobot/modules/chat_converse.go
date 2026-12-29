@@ -35,8 +35,9 @@ func chatEmptyAnswer(err error) bool {
 	return errors.Is(err, claude.ErrEmptyAnswer) || errors.Is(err, gemini.ErrEmptyAnswer) || errors.Is(err, featherless.ErrEmptyAnswer)
 }
 
-// chatModelName is the model a provider is configured with, for the log line.
-func chatModelName(provider string) string {
+// chatModelName is the model a request to provider asks for, for the log line: the request's own for
+// Anthropic when it names one, otherwise the configured one.
+func chatModelName(provider, requested string) string {
 	cfg := config.AppConfig
 	if cfg == nil {
 		return ""
@@ -47,6 +48,9 @@ func chatModelName(provider string) string {
 	case chatconv.ProviderFeatherless:
 		return cfg.ChatFeatherlessModel
 	default:
+		if requested != "" {
+			return requested
+		}
 		return cfg.ChatAnthropicModel
 	}
 }
@@ -94,7 +98,7 @@ func chatConverse(ctx, root context.Context, call chatCall, provider string, req
 		answer, err = chatRequestProvider(ctx, call, provider, req)
 		answer.TextOnly = err == nil
 	}
-	chatLogCall(call, provider, time.Since(start), answer, err)
+	chatLogCall(call, provider, req.Model, time.Since(start), answer, err)
 	if err == nil {
 		// The reply channel (chatprompt.ReplyNote): a plain-text request asked for its final message between
 		// tags, so a plan the model wrote outside them never leaves this function. An answer with no tags, a
@@ -123,9 +127,9 @@ func chatRequestProvider(ctx context.Context, call chatCall, provider string, re
 // took, the token counts (input, output, cached input, thinking), the outcome and, for an empty
 // answer, its finish reason. IDs, numbers and an error class only; never a message, a name, a
 // provider message or a key.
-func chatLogCall(call chatCall, provider string, took time.Duration, answer chatAnswer, err error) {
+func chatLogCall(call chatCall, provider, requested string, took time.Duration, answer chatAnswer, err error) {
 	fields := log.Fields{
-		"chat_id": call.ChatID, "lane": call.Lane, "provider": provider, "model": chatModelName(provider),
+		"chat_id": call.ChatID, "lane": call.Lane, "provider": provider, "model": chatModelName(provider, requested),
 		"duration_ms": took.Milliseconds(),
 	}
 	if err != nil {

@@ -754,6 +754,7 @@ var settingsLocaleLimits = map[string]settingsLimit{
 	"settings_chat_usage_f_translations":  {30, 36},
 	"settings_chat_usage_f_daily":         {30, 36},
 	"settings_chat_usage_f_memory":        {30, 36},
+	"settings_chat_usage_f_days":          {30, 36},
 	"settings_chat_usage_f_summaries":     {30, 36},
 	"settings_chat_usage_f_lore":          {30, 36},
 	"settings_chat_usage_f_captions":      {30, 36},
