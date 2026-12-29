@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
@@ -243,4 +244,36 @@ func TestPlanSyncKeepsATakenLine(t *testing.T) {
 	got = open(t, c)
 	assert.Equal(t, models.ChatPlanBefore, got[0].Next)
 	assert.True(t, got[0].DueAt.Equal(read[0].DueAt))
+}
+
+// TestPlanSyncTakeDuringSync: ClaimDue and Take do not take the chat's lock, so one can commit between
+// Sync's read and its update. A callback applies a take's effect there, on Sync's own connection.
+func TestPlanSyncTakeDuringSync(t *testing.T) {
+	ctx := context.Background()
+	c := testChat(t)
+	require.NoError(t, Sync(ctx, c, []Plan{plan("hike")}))
+	read := open(t, c)
+	after := claimAt.Add(20 * time.Hour)
+
+	taken := false
+	const name = "groupplan_test:take"
+	require.NoError(t, db.DB.Callback().Update().Before("gorm:update").Register(name, func(tx *gorm.DB) {
+		if taken || tx.Statement.Table != "chat_plans" {
+			return
+		}
+		taken = true
+		require.NoError(t, tx.Session(&gorm.Session{NewDB: true}).Exec(
+			"UPDATE chat_plans SET next = ?, due_at = ?, attempts = 2 WHERE chat_id = ?", models.ChatPlanAfter, after, c).Error)
+	}))
+	t.Cleanup(func() { require.NoError(t, db.DB.Callback().Update().Remove(name)) })
+
+	read[0].What = "hike to the lake"
+	require.NoError(t, Sync(ctx, c, read))
+	require.True(t, taken, "the take was not applied")
+	var row models.ChatPlan
+	require.NoError(t, db.DB.Where("chat_id = ?", c).Take(&row).Error)
+	assert.Equal(t, "hike to the lake", row.What)
+	assert.Equal(t, models.ChatPlanAfter, row.Next, "the line before was sent")
+	assert.True(t, row.DueAt.Equal(after), "due %v", row.DueAt)
+	assert.Equal(t, 2, row.Attempts)
 }

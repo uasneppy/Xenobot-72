@@ -4,8 +4,9 @@
 -- together, under a per-chat lock.
 --
 -- Of this, only the two chat_presence switches (plans_enabled and ritual_memory) travel in backups. The
--- tables and the two chat_conversations columns are never exported, imported, copied or reset; a presence
--- reset, or an import that turns Group plans off, deletes a group's plans.
+-- tables and the two chat_conversations columns are never exported, imported or copied, and are never
+-- reset except chat_plans: a presence reset, or an import that turns Group plans off, deletes a group's
+-- plans.
 --
 -- A chat_days row of kind 'gone' is a deleted day: it holds nothing and only stops the writer from
 -- writing that date again. A month's day column is its first day and days is how many it folded.

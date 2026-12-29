@@ -187,12 +187,15 @@ func Sync(ctx context.Context, chatID int64, plans []Plan) error {
 				continue
 			}
 			delete(stored, p.ID)
-			if row.OnDay == old.OnDay && row.AtTime == old.AtTime {
-				row.Next, row.DueAt, row.Attempts = old.Next, old.DueAt, old.Attempts
+			columns := []string{"thread_id", "what", "on_day", "at_time", "source_ids", "msg_ids", "made_at"}
+			// ClaimDue, Take and Release take no lock, so the line's state read above can be out of date:
+			// it is written only for a moved plan, and only Sync, under the lock, changes day and time.
+			if row.OnDay != old.OnDay || row.AtTime != old.AtTime {
+				columns = append(columns, "next", "due_at", "attempts")
 			}
 			// Conditional on pending, so a row claimed since the read above is left alone.
 			if err := tx.Model(&models.ChatPlan{}).Where("id = ? AND chat_id = ? AND state = ?", p.ID, chatID, models.ChatPlanPending).
-				Select("thread_id", "what", "on_day", "at_time", "source_ids", "msg_ids", "made_at", "next", "due_at", "attempts").
+				Select(columns).
 				Updates(&row).Error; err != nil {
 				return err
 			}
