@@ -4,6 +4,8 @@ package chatconv
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -72,6 +74,11 @@ type Settings struct {
 	// CaptionsEnabled is the owner's Describe pictures switch (Phase 50). A value an older build
 	// cached has no field and decodes to off.
 	CaptionsEnabled bool `msgpack:"c"`
+	// DaysEnabled is the owner's Daily memory switch. A value an older build cached has no field and
+	// decodes to off.
+	DaysEnabled bool `msgpack:"d"`
+	// DaysWriter is the provider the owner agreed would write the days; "" while none was agreed.
+	DaysWriter string `msgpack:"dw"`
 }
 
 // Defaults is the setting of a chat with no row: off, Anthropic, everyone.
@@ -135,6 +142,8 @@ func GetFresh(ctx context.Context, chatID int64) (Settings, error) {
 		TrustLevel:      int(row.TrustLevel),
 		RecallEnabled:   row.RecallEnabled,
 		CaptionsEnabled: row.CaptionsEnabled,
+		DaysEnabled:     row.DaysEnabled,
+		DaysWriter:      row.DaysWriter,
 	}, nil
 }
 
@@ -206,6 +215,37 @@ func SetCaptionsEnabled(ctx context.Context, chatID int64, on bool, by int64) er
 	return upsert(ctx, row, "captions_enabled")
 }
 
+// SetDays writes the Daily memory switch and the provider the owner agreed to with one column-targeted
+// upsert. writer is a stored provider value, or "" when the switch goes off.
+func SetDays(ctx context.Context, chatID int64, on bool, writer string, by int64) error {
+	if (on || writer != "") && !ValidProvider(writer) {
+		return ErrInvalidValue
+	}
+	row := defaultRow(chatID, by)
+	row.DaysEnabled = on
+	row.DaysWriter = writer
+	return upsert(ctx, row, "days_enabled", "days_writer")
+}
+
+// ListDays returns up to limit chats with Daily memory on whose chat ID is above afterID, in ascending
+// chat ID order, read fresh. Start, and start again after a short page, from math.MinInt64.
+func ListDays(ctx context.Context, afterID int64, limit int) ([]int64, error) {
+	if limit <= 0 {
+		return nil, ErrInvalidValue
+	}
+	if db.DB == nil {
+		return nil, xenoerrors.Wrap(errNoDatabase, "list chats with daily memory")
+	}
+	var ids []int64
+	err := db.DB.WithContext(ctx).Model(&models.ChatConversation{}).
+		Where("days_enabled = ? AND chat_id > ?", true, afterID).
+		Order("chat_id").Limit(limit).Pluck("chat_id", &ids).Error
+	if err != nil {
+		return nil, xenoerrors.Wrap(err, "list chats with daily memory")
+	}
+	return ids, nil
+}
+
 // SetJudgeTo writes the default destination of a /judge verdict, refusing a value outside the
 // stored ones before any write.
 func SetJudgeTo(ctx context.Context, chatID int64, to int, by int64) error {
@@ -224,18 +264,18 @@ func defaultRow(chatID, by int64) *models.ChatConversation {
 	}
 }
 
-// upsert inserts the row or updates only column, updated_by and updated_at, so two owners'
+// upsert inserts the row or updates only columns, updated_by and updated_at, so two owners'
 // presses on two controls never clobber each other, and drops the cache key.
-func upsert(ctx context.Context, row *models.ChatConversation, column string) error {
+func upsert(ctx context.Context, row *models.ChatConversation, columns ...string) error {
 	if db.DB == nil {
 		return xenoerrors.Wrap(errNoDatabase, "write chat conversation setting")
 	}
 	err := db.DB.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "chat_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{column, "updated_by", "updated_at"}),
+		DoUpdates: clause.AssignmentColumns(append(slices.Clone(columns), "updated_by", "updated_at")),
 	}).Create(row).Error
 	if err != nil {
-		return xenoerrors.Wrapf(err, "write the conversation %s of chat %d", column, row.ChatID)
+		return xenoerrors.Wrapf(err, "write the conversation %s of chat %d", strings.Join(columns, ","), row.ChatID)
 	}
 	cache.DeleteCache(CacheKey(row.ChatID))
 	return nil

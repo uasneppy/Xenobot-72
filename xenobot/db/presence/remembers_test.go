@@ -5,9 +5,13 @@ package presence
 import (
 	"context"
 	"testing"
+	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/vmihailenco/msgpack/v5"
 
+	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	utilsCache "github.com/uasneppy/Xenobot-72/xenobot/utils/cache"
 )
 
@@ -196,4 +200,29 @@ func TestSummariesSettings(t *testing.T) {
 		t.Fatalf("old cached value decoded %+v, want SummariesEnabled false and LoreEnabled true", decoded)
 	}
 	_ = oldChat
+}
+
+func TestDailyMemoryPresenceSwitches(t *testing.T) {
+	ctx := context.Background()
+	chatID := -(time.Now().UnixNano()%1_000_000_000 + 6_100_000_000_000)
+	t.Cleanup(func() { db.DB.Where("chat_id = ?", chatID).Delete(&models.ChatPresence{}) })
+
+	require.NoError(t, SetLoreEnabled(ctx, chatID, true, 1))
+	got, err := Get(ctx, chatID)
+	require.NoError(t, err)
+	require.False(t, got.PlansEnabled)
+	require.False(t, got.RitualMemory)
+
+	require.NoError(t, SetPlansEnabled(ctx, chatID, true, 1))
+	got, err = Get(ctx, chatID)
+	require.NoError(t, err)
+	require.True(t, got.PlansEnabled)
+	require.False(t, got.RitualMemory)
+	require.NoError(t, SetRitualMemory(ctx, chatID, true, 1))
+	require.NoError(t, SetPlansEnabled(ctx, chatID, false, 1))
+	got, err = Get(ctx, chatID)
+	require.NoError(t, err)
+	require.False(t, got.PlansEnabled)
+	require.True(t, got.RitualMemory)
+	require.True(t, got.LoreEnabled)
 }

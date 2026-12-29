@@ -63,6 +63,7 @@ func chatOffUnlessAllowed(chatID int64, settings chatconv.Settings) chatconv.Set
 	if !chatGroupAllowed(chatID) {
 		settings.Enabled, settings.LogEnabled, settings.MemoriesEnabled = false, false, false
 		settings.RecallEnabled, settings.CaptionsEnabled = false, false
+		settings.DaysEnabled = false
 	}
 	return settings
 }

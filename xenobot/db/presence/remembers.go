@@ -31,3 +31,17 @@ func SetSlangEnabled(ctx context.Context, chatID int64, on bool, by int64) error
 	row.SlangEnabled = on
 	return upsertColumns(ctx, row, []string{"slang_enabled"})
 }
+
+// SetPlansEnabled writes plans_enabled with a column-targeted upsert and drops the cache key.
+func SetPlansEnabled(ctx context.Context, chatID int64, on bool, by int64) error {
+	row := defaultRow(chatID, by)
+	row.PlansEnabled = on
+	return upsertColumns(ctx, row, []string{"plans_enabled"})
+}
+
+// SetRitualMemory writes ritual_memory with a column-targeted upsert and drops the cache key.
+func SetRitualMemory(ctx context.Context, chatID int64, on bool, by int64) error {
+	row := defaultRow(chatID, by)
+	row.RitualMemory = on
+	return upsertColumns(ctx, row, []string{"ritual_memory"})
+}

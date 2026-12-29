@@ -5054,6 +5054,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   of the two. `improve` is the labelled-text switch. None of the AI spam settings is in a backup.
 - `report_chat_settings.ping_after` (1 to 5, default 1; `reports.PingAfter`, `SetPingAfter`) is in the reports backup module:
   left out at 1, clamped to the range on import.
+- Daily memory storage (migration `20270101120000_add_daily_memory.sql`, Phase 61): `daymem` (`chat_days`, points, links, opt-outs)
+  and `groupplan` (`chat_plans`, claimed and taken like follow-ups) are read fresh and write under a per-chat lock. A
+  `chat_days` row of kind `gone` is a deleted day: only `BasisOf` sees it, and it keeps that date from being written again.
+  `chatconv` `DaysEnabled`/`DaysWriter` and every `daymem` row are never exported, imported or reset (P61-13). `plans_enabled`
+  and `ritual_memory` travel in the presence backup; a reset, or an import that writes Group plans off or turns it on from
+  off, deletes the group's plans.
 
 ## Migrations
 

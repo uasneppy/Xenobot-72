@@ -12,6 +12,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/cache"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 )
@@ -159,12 +160,18 @@ func TestChatAllowedGroups(t *testing.T) {
 		if got := applyChatEnabled(t.Context(), chatID, true, 1); got.Outcome != chatApplied {
 			t.Fatal(got.Err)
 		}
+		if err := chatconv.SetDays(t.Context(), chatID, true, chatconv.ProviderAnthropic, 1); err != nil {
+			t.Fatal(err)
+		}
 	}
 	on := func(chatID int64) bool {
 		cached, err := chatConvGet(t.Context(), chatID)
 		fresh, freshErr := chatConvGetFresh(t.Context(), chatID)
 		if err != nil || freshErr != nil || cached.Enabled != fresh.Enabled {
 			t.Fatalf("reads differ: %v %v, errors %v %v", cached.Enabled, fresh.Enabled, err, freshErr)
+		}
+		if fresh.DaysEnabled != fresh.Enabled {
+			t.Errorf("chat %d: daily memory on = %v, conversations on = %v", chatID, fresh.DaysEnabled, fresh.Enabled)
 		}
 		return fresh.Enabled
 	}

@@ -145,6 +145,10 @@ type Settings struct {
 	BirthdayHour       int  `msgpack:"bh"`
 	MilestonesEnabled  bool `msgpack:"ms"`
 	WelcomeBackEnabled bool `msgpack:"wb"`
+	// PlansEnabled lets the bot keep the group's plans and ask about them (Phase 61).
+	PlansEnabled bool `msgpack:"gp"`
+	// RitualMemory lets the morning line pick up a point of an earlier day (Phase 61).
+	RitualMemory bool `msgpack:"gm"`
 }
 
 // Defaults returns the settings of a chat with no row: Emoji Consensus off with threshold 3,
@@ -415,6 +419,8 @@ func GetFresh(ctx context.Context, chatID int64) (Settings, error) {
 		BirthdayHour:       int(row.BirthdayHour),
 		MilestonesEnabled:  row.MilestonesEnabled,
 		WelcomeBackEnabled: row.WelcomeBackEnabled,
+		PlansEnabled:       row.PlansEnabled,
+		RitualMemory:       row.RitualMemory,
 	}), nil
 }
 
@@ -704,6 +710,8 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		BirthdayHour:       int16(norm.BirthdayHour), // #nosec G115 -- normalized to 6..12
 		MilestonesEnabled:  norm.MilestonesEnabled,
 		WelcomeBackEnabled: norm.WelcomeBackEnabled,
+		PlansEnabled:       norm.PlansEnabled,
+		RitualMemory:       norm.RitualMemory,
 		UpdatedBy:          by,
 		UpdatedAt:          time.Now(),
 	}
@@ -756,6 +764,8 @@ func ReplacePortableTx(tx *gorm.DB, chatID int64, s Settings, by int64) (archive
 		"birthday_hour",
 		"milestones_enabled",
 		"welcome_back_enabled",
+		"plans_enabled",
+		"ritual_memory",
 	}
 	if err := upsertColumnsTx(tx, row, portableCols); err != nil {
 		return false, err
