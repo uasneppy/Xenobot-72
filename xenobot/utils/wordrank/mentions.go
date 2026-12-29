@@ -120,20 +120,8 @@ func formsOf(name string) map[string]bool {
 	n := len(runes)
 	last, prev, stem := runes[n-1], runes[n-2], runes[:n-1]
 	switch {
-	case last == 'я':
-		add(stem, "я і ї ю єю ею ей є е и ь ьо ін іна іне іну іни іні іної іною іним іного іному")
-		if prev == 'і' {
-			// The Russian spelling of the same name: Марія, Марии.
-			add(append(slices.Clip(runes[:n-2]), 'и'), "я и ю ей е")
-		}
-	case last == 'а':
-		add(stem, "а и і ы у ою ой о е ею ей ин ина ине ину ины иным иной иною иного иному")
-		if soft, ok := beforeI[prev]; ok {
-			forms[string(runes[:n-2])+soft+"і"] = true
-		}
-		if prev == 'к' && n > 3 && (runes[n-3] == 'ь') {
-			add(stem, "ої ій ую ой")
-		}
+	case last == 'я', last == 'а':
+		vowelForms(runes, forms, add)
 	case last == 'о':
 		add(stem, "о а у ові ом ем и е")
 	case last == 'й':
@@ -159,6 +147,29 @@ func formsOf(name string) map[string]bool {
 		consonantForms(runes, forms, add)
 	}
 	return forms
+}
+
+// vowelForms adds the forms of a Cyrillic name that ends in я or а.
+func vowelForms(runes []rune, forms map[string]bool, add func([]rune, string)) {
+	n := len(runes)
+	last, prev, stem := runes[n-1], runes[n-2], runes[:n-1]
+	if last == 'я' {
+		add(stem, "я і ї ю єю ею ей є е и ь ьо ін іна іне іну іни іні іної іною іним іного іному")
+		if prev == 'і' {
+			// Маріїн, Маріїна.
+			add(stem, "їн їна їне їну їни їні їної їною їним їного їному")
+			// The Russian spelling of the same name: Марія, Марии.
+			add(append(slices.Clip(runes[:n-2]), 'и'), "я и ю ей е")
+		}
+		return
+	}
+	add(stem, "а и і ы у ою ой о е ею ей ин ина ине ину ины иным иной иною иного иному")
+	if soft, ok := beforeI[prev]; ok {
+		forms[string(runes[:n-2])+soft+"і"] = true
+	}
+	if prev == 'к' && n > 3 && (runes[n-3] == 'ь') {
+		add(stem, "ої ій ую ой")
+	}
 }
 
 // consonantForms adds the forms of a Cyrillic name that ends in a consonant.

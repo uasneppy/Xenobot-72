@@ -348,6 +348,29 @@ func (j *dayJob) request(ctx context.Context, date string, notes []daymem.Point,
 	return r
 }
 
+// prepare reads the notes a close shows beside its lines and reserves the budget of the call. Only
+// dayWritten goes on.
+func (j *dayJob) prepare(in dayInput) ([]daymem.Point, dayOutcome) {
+	var notes []daymem.Point
+	var err error
+	if in.closing && !in.quiet {
+		if notes, _, err = j.notesOf(in.date); err != nil {
+			return nil, dayStopped
+		}
+	}
+	// The budget comes before the marker reads, so a used-up one costs nothing more.
+	if !in.quiet && (len(in.lines) > 0 || len(notes) > 0) {
+		switch chatReserveChat(j.client, j.chatID, chatDaysBudgetFamily, chatDaysChatHourlyBudget, chatDaysGlobalHourlyBudget) {
+		case chatBudgetCapped:
+			showsUpCount(&chatDaysCappedCount, "days", "capped")
+			return nil, dayStopped
+		case chatBudgetFault:
+			return nil, dayStopped
+		}
+	}
+	return notes, dayWritten
+}
+
 // write makes one call over the input and stores what of the answer may be kept. With nothing to show the
 // writer, or on a quiet day, it stores the covered position without a call.
 func (j *dayJob) write(in dayInput) dayOutcome {
@@ -362,21 +385,9 @@ func (j *dayJob) write(in dayInput) dayOutcome {
 	case !ok:
 		return dayHeld
 	}
-	var notes []daymem.Point
-	if in.closing && !in.quiet {
-		if notes, _, err = j.notesOf(in.date); err != nil {
-			return dayStopped
-		}
-	}
-	// The budget comes before the marker reads, so a used-up one costs nothing more.
-	if !in.quiet && (len(in.lines) > 0 || len(notes) > 0) {
-		switch chatReserveChat(j.client, j.chatID, chatDaysBudgetFamily, chatDaysChatHourlyBudget, chatDaysGlobalHourlyBudget) {
-		case chatBudgetCapped:
-			showsUpCount(&chatDaysCappedCount, "days", "capped")
-			return dayStopped
-		case chatBudgetFault:
-			return dayStopped
-		}
+	notes, out := j.prepare(in)
+	if out != dayWritten {
+		return out
 	}
 	opted, err := daymem.OptedOut(j.ctx, j.chatID)
 	if err != nil {
