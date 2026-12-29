@@ -595,21 +595,11 @@ func (j *dayJob) takeBack(ctx context.Context, date string, points []daymem.Poin
 	return false
 }
 
-// wipe removes the chat's whole memory, as switching it off does, with no gone row and no done mark, so that
-// switching it on again writes the days anew.
+// wipe removes the chat's whole memory, as switching it off does.
 func (j *dayJob) wipe(ctx context.Context) {
 	j.delete(ctx, "[Chat] a daily memory written across a switch-off could not be deleted", func(ctx context.Context) error {
-		return chatDaysDeleteChat(ctx, j.chatID)
+		return chatDaysDeleteEverything(ctx, j.chatID, false)
 	})
-	keys := make([]string, 0, chatDaysBack+1)
-	for i := chatDaysBack + 1; i > 0; i-- {
-		keys = append(keys, chatDaysKey(j.chatID, "done:"+dayShift(j.today, -i)))
-	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatDaysWriteTimeout)
-	defer cancel()
-	if err := j.client.Del(ctx, keys...).Err(); err != nil {
-		log.WithField("chat_id", j.chatID).Debugf("[Chat] the done marks could not be deleted: %s", chatRedisErrClass(err))
-	}
 }
 
 // dropDay removes one date and leaves it gone.

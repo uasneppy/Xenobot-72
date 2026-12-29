@@ -354,6 +354,13 @@ func aiForgetWipe(chatID, threadID, messageID int64) (failed, removedAny bool) {
 	} else if removed > 0 {
 		removedAny = true
 	}
+	// Last and on its own time; the tombstone above is what a day being written reads.
+	if removed, err := chatDaysForgetMessages(context.Background(), chatID, messageID); err != nil {
+		failed = true
+		log.WithFields(fields).Warn("[Chat] /aiforget daily memory delete failed")
+	} else if removed > 0 {
+		removedAny = true
+	}
 	return failed, removedAny
 }
 

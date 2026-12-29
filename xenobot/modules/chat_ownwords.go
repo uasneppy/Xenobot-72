@@ -159,8 +159,6 @@ func chatTakeBackOwnWords(ctx context.Context, client *redis.Client, chatID int6
 }
 
 // chatWipeOwnWords removes every kept line of the chat.
-//
-//nolint:unused // turning the memory off removes them
 func chatWipeOwnWords(ctx context.Context, client *redis.Client, chatID int64) error {
 	return client.Del(ctx, chatOwnKey(chatID)).Err()
 }

@@ -1030,10 +1030,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
     `TestChimeMemoriesHook`, `TestMemoryRoomPrompts` and `TestSettingsRememberRoomMemory` hold it.
   - **P36-05 (/forgetme):** every member may run `/forgetme` (`helpers.WrapCommand`, `Disableable`, checks its own name,
     `RequireGroup`; a `sender_chat`, an anonymous admin or a bot gets nothing) whatever the owner's switches say. It deletes the
-    sender's own notes, follow-ups, reminders, birthday and activity days of this group (all five deletes are always tried;
+    sender's own notes, follow-ups, reminders, birthday, activity days and daily memory points of this group (every delete is always tried;
     `chatFollowupsDeleteMember`, `chatRemindersDeleteMember`, `chatBirthdaysDeleteMember`, `chatActivityDeleteMember`) and answers
     `chat_forgetme_done` when any existed, `chat_forgetme_nothing` when none did and `chat_forgetme_failed` when any delete fails (since
-    Phase 47, P47-07, all three texts name the birthday and the activity days in all 8 languages, or speak of "your data" for the failed
+    Phase 47, P47-07, all three texts name the birthday, the activity days and (Phase 61) the daily memories in all 8 languages, or speak of "your data" for the failed
     one, so a member is never told less was deleted than was; the `/forgetme` line of `chat_help_msg` is unchanged, P47-09). Before the deletes it writes the member's forget marker (`chatMarkForgotten`, Phase 38 review CR-01), so a notes writer queued or running across the command writes nothing back: the writer reads the marker at its start, again right before it writes (it refuses when the marker is at or after the source message's Telegram date, `chatMemoryTask.sentAt`, or cannot be read) and once more after it wrote, deleting the member's notes and follow-ups again when the marker is there (`TestChatMemoryForgetRace`). Since Phase 47 it also writes the birthday forget marker (`chatMarkBirthdayForgotten`, the `:forgotb:` key, P47-07), which only the birthday greeting reads. Group lore names nobody and is not touched. The disclosure is `settings_chat_memory_notice` on page `p` and a paragraph
     of `chat_help_msg` in all 8 languages. Since Phase 51 the moderation records are the one thing it keeps, and it says so (Data section).
   - **P46-02 (/memories):** every member may run `/memories` (`chat_memories_view.go`, `helpers.WrapCommand`, `Disableable`, checks its
@@ -5093,6 +5093,17 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   7 minutes), `done:<date>` and `try:<date>` (8 days), `wait:<date>` (10 minutes after a close that stopped on a budget, read or write,
   or failed; an hour after the sixth try of a provider that keeps failing), `skip` (1 hour); budgets `xenobot:chat:day:b:c|g:...` (30
   per chat and 600 in all an hour).
+- Removing from the daily memory (`chat_days_forget.go`): whatever removes something a member said or the AI kept must
+  go through `chatDaysForgetMember` (`/forgetme`, a seen leave) or `chatDaysForgetMessages` (`/aiforget`, and
+  `chatForgetModerated` for every deletion the bot makes). Each store is tried whatever failed before, on 5 seconds of
+  its own, after the caller's other deletes. `chatForgetModerated` removes from days first, before its Redis, provider,
+  Message log and never-logged returns (a day outlives the log), unless the cached setting says Daily memory is off in a
+  group on the server's list, and writes the `aiforgot` tombstone before it deletes. A seen leave removes whatever the
+  switches say. `/memories` Clear all keeps days. Daily memory off, and Conversations, Message log or Memory off
+  (`chatDaysAfterOff`), delete days, plans, kept lines and day keys with no gone row; `stillOn` instead leaves the last 7
+  dates gone and covers what was said so far. `applyChatDays` turns Room context on before the switch. A supergroup move
+  (`chatDaysMoveChat`) rekeys the days, drops the old chat's plans, lines and keys, and only after a successful rekey
+  turns its switch off (a write in flight that finds it off deletes what the old chat holds).
 
 ## Migrations
 

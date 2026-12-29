@@ -15,6 +15,7 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/daymem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/grouplore"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
@@ -569,6 +570,31 @@ func TestForgetMeCommand(t *testing.T) {
 		sends := forget(env, grace)
 		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_failed") {
 			t.Fatalf("/forgetme with a failing reminder delete answered %q", sends)
+		}
+	})
+	t.Run("a failed day delete", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		judy := env.member("Judy")
+		chatSwap(t, &chatDaysDeleteMember, func(context.Context, int64, int64) (int64, error) {
+			return 0, errors.New("db down")
+		})
+		sends := forget(env, judy)
+		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_failed") {
+			t.Fatalf("/forgetme with a failing day delete answered %q", sends)
+		}
+	})
+	t.Run("only a daily memory", func(t *testing.T) {
+		env := newChatMemoryEnv(t)
+		kim := env.member("Kim")
+		t.Cleanup(func() { _ = daymem.DeleteChat(context.Background(), env.chatID) })
+		point := daymem.Point{Text: "Kim came", About: []int64{kim.Id}}
+		if _, ok, err := daymem.AddNotes(context.Background(), env.chatID, "2026-12-01", daymem.Basis{}, 1, 1,
+			[]daymem.Point{point}); err != nil || !ok {
+			t.Fatalf("AddNotes: %v %v", ok, err)
+		}
+		sends := forget(env, kim)
+		if len(sends) != 1 || sends[0] != chatCanned(t, "chat_forgetme_done") {
+			t.Fatalf("/forgetme with only a daily memory answered %q", sends)
 		}
 	})
 	// Phase 47: the member's birthday and activity row go with the rest, and count for "done".

@@ -437,6 +437,10 @@ func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
 	if _, err := chatRecallDeleteByUser(ctx, chatID, userID); err != nil {
 		log.WithFields(fields).Warn("[Chat] the recall chunks of a leaving member could not be deleted")
 	}
+	// Last, on its own time, and whatever the switches say: a moved group keeps its days while Daily memory is off.
+	if _, err := chatDaysForgetMember(ctx, chatID, userID); err != nil {
+		log.WithFields(fields).Warn("[Chat] the daily memory of a leaving member could not be deleted")
+	}
 }
 
 // chatRemindOn reports whether the group's admins turned Remind on, which widens the forget marker of a seen leave
