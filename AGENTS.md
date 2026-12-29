@@ -270,6 +270,10 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   lorebook watcher memoizes the timed check per chat for 30 s (`lorebookTimedMemoTTL`) and writes only changed timing fields; the
   re-embed after a marker race reserves a second `emb:b` unit; `ContinueNote` defangs `<partial>` tags in the quoted partial; a
   delay is ignored when the timing state is unavailable (`lorebookTiming.Unavailable`).
+- Phase 61's day lane (`chatDaysQueue`, two workers, capacity 32, `chat_days.go`, started inside `chatEnsureWorkers()`) shares `chatJobs`,
+  `chatDraining` and `chatContext()` under `StopChat`: a call cut off at shutdown writes nothing and gives the chat's claim back, and the day
+  is written after the restart. No new drain, handler group or allowance (`TestShutdownEndsChatDays`); the timed half (`runDaysCycle`) runs
+  inside the Shows Up tick.
 - `config` `init()` logs one Warn for a remote database, and one for a remote Redis, reachable without TLS
   (`transportWarnings`, `xenobot/config/transport.go`); a warning holds no part of an address.
 - Deploy manifests set `AUTO_MIGRATE=true`; the code default is `false`. Never call `gorm.AutoMigrate` in production code.
@@ -5063,6 +5067,20 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   `chatconv` `DaysEnabled`/`DaysWriter` and every `daymem` row are never exported, imported or reset (P61-13). `plans_enabled`
   and `ritual_memory` travel in the presence backup; a reset, or an import that writes Group plans off or turns it on from
   off, deletes the group's plans.
+
+- Writing the day (`chat_days*.go`, Phase 61). Tasks are `notes` (offered by the message log after 150 messages, or 30 and 4 hours, 5
+  minutes apart), `close` (the Shows Up tick's walk of `chatconv.ListDays`, from 04:00 plus the chat's 0..29 minute offset) and `catchup`
+  (offered by whoever turns Daily memory on); `month` is not written yet. Days are written oldest first, each run one date only, because
+  the covered position (`daymem.Basis.Covered`) is one number per chat: a day that waits holds back every later one. Writing needs
+  `chatDaysPermit` (switches read fresh, writer equal to `DaysWriter`, no readable or unreadable self-destruct rule, breaker not paused),
+  checked before the call and again before the write; afterwards points of anything forgotten, opted out or removed meanwhile are deleted,
+  and the whole day when a switch went off. While `member:selfdestruct` is on the walk `Skip`s the last 7 dates and today (hourly).
+  Opted-out members' lines are never sent, and no point names them or a member forgotten in the last 8 days
+  (`xenobot:chat:{<chat>}:forgotset`, IDs written with every forget marker; names are read from `users`). No Telegram call, no
+  `chatRecordFailure` (`TestDayGuards`).
+  Redis, under `xenobot:presence:{<chat>}:days:`: `n`, `cd`, `last` (the notes gate, 7 days, `cd` 5 minutes), `run` (one claim per chat,
+  7 minutes), `done:<date>` and `try:<date>` (8 days), `wait:<date>` (10 minutes after a failed close, an hour after the sixth of a
+  provider that keeps failing), `skip` (1 hour); budgets `xenobot:chat:day:b:c|g:...` (30 per chat and 600 in all an hour).
 
 ## Migrations
 

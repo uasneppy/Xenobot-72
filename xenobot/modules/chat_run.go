@@ -241,6 +241,7 @@ func chatEnsureWorkers() {
 		chatMemoryEnsureWorkers()
 		chatLoreEnsureWorkers()
 		chatSummaryEnsureWorkers()
+		chatDaysEnsureWorkers()
 		chatEmbedEnsureWorkers()
 		chatCaptionEnsureWorkers()
 		chatTranslateEnsureWorkers()

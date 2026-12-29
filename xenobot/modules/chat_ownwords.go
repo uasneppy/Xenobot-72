@@ -36,16 +36,6 @@ func chatOwnKey(chatID int64) string {
 	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:own"
 }
 
-// chatDaysOn reports whether the chat writes a daily memory: Conversations, Message log, Memory and Daily
-// memory on, and no Staff Group. A setting that cannot be read is off.
-func chatDaysOn(ctx context.Context, chatID int64) bool {
-	conv, err := chatConvGet(ctx, chatID)
-	if err != nil || !conv.Enabled || !conv.LogEnabled || !conv.MemoriesEnabled || !conv.DaysEnabled {
-		return false
-	}
-	return !presenceIsStaffGroup(chatID)
-}
-
 // chatKeepOwnScript adds one line in place of any with its ID, unless the topic's /reboot note (KEYS[2]) is
 // at or above that ID, drops the lines dated before ARGV[3] (IDs grow with time, so they are the lowest),
 // keeps the newest ARGV[4] and renews the expiry. One script, so replicas cannot interleave the add, the trim
@@ -124,8 +114,6 @@ func chatOwnScan(ctx context.Context, client *redis.Client, chatID int64) ([]cha
 }
 
 // chatOwnWords returns the lines sent at sinceUnix or later, never older than two days, oldest first.
-//
-//nolint:unused // the day writer reads them
 func chatOwnWords(ctx context.Context, client *redis.Client, chatID, sinceUnix int64) ([]chatOwnWord, error) {
 	words, _, err := chatOwnScan(ctx, client, chatID)
 	if err != nil {

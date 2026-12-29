@@ -409,7 +409,7 @@ var chatActivityDeleteMember = memberactivity.DeleteMember
 // leave; with greetings off a surviving row is caught only by the greeting's live member lookup, which deletes the row of
 // a member who is gone.
 func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
-	if chatMemoriesOn(ctx, chatID) || chatRemindOn(ctx, chatID) || chatRecallOn(ctx, chatID) || logKeepsMembers(ctx, chatID) {
+	if chatMemoriesOn(ctx, chatID) || chatDaysOn(ctx, chatID) || chatRemindOn(ctx, chatID) || chatRecallOn(ctx, chatID) || logKeepsMembers(ctx, chatID) {
 		chatMarkForgotten(ctx, chatID, userID, at)
 	}
 	if chatBirthdaysOn(ctx, chatID) {
@@ -459,6 +459,29 @@ func chatForgetKey(chatID, userID int64) string {
 	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:forgot:" + strconv.FormatInt(userID, 10)
 }
 
+// chatForgotSetTTL is how long the daily memory keeps a forgotten member's name out of what it writes:
+// longer than the message log reaches.
+const chatForgotSetTTL = 8 * 24 * time.Hour
+
+// chatForgotSetKey is a sorted set of the IDs of the members forgotten in one group, scored by when. It holds
+// no name.
+func chatForgotSetKey(chatID int64) string {
+	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:forgotset"
+}
+
+// chatNoteForgotten adds the member to that set beside their forget marker, and drops the expired ones.
+func chatNoteForgotten(ctx context.Context, client *redis.Client, chatID, userID, at int64) error {
+	setCtx, cancel := context.WithTimeout(ctx, chatRedisTimeout)
+	defer cancel()
+	key := chatForgotSetKey(chatID)
+	pipe := client.TxPipeline()
+	pipe.ZAdd(setCtx, key, redis.Z{Score: float64(max(time.Now().Unix(), at)), Member: userID})
+	pipe.ZRemRangeByScore(setCtx, key, "-inf", strconv.FormatInt(time.Now().Add(-chatForgotSetTTL).Unix(), 10))
+	pipe.Expire(setCtx, key, chatForgotSetTTL)
+	_, err := pipe.Exec(setCtx)
+	return err
+}
+
 // chatForgetMarkerTTL is how long a forget marker lives: longer than any follow-up row can wait for its
 // delivery (the horizon, the days a row stays askable after its event and after a quiet time that held it back,
 // and two days of margin), so the follow-up worker still sees the marker when a row the forget could not delete
@@ -484,7 +507,10 @@ func chatMarkForgottenStrict(ctx context.Context, chatID, userID, at int64) erro
 	if client == nil {
 		return nil
 	}
-	return chatSetForgetMarker(ctx, client, chatForgetKey(chatID, userID), at)
+	if err := chatSetForgetMarker(ctx, client, chatForgetKey(chatID, userID), at); err != nil {
+		return err
+	}
+	return chatNoteForgotten(ctx, client, chatID, userID, at)
 }
 
 // chatSetForgetMarker writes one forget marker key: the later of now and at, expiring after chatForgetMarkerTTL.

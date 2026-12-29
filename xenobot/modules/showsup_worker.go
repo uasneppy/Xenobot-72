@@ -123,6 +123,7 @@ func showsUpTickOnce(ctx context.Context, b *gotgbot.Bot) {
 	runShowsUpRemindCycle(ctx, b)
 	runShowsUpRitualCycle(ctx, b)
 	runShowsUpBirthdayCycle(ctx, b)
+	runDaysCycle(ctx)
 	runRecallSweepCycle(ctx)
 	runKnowledgeEmbedSweepCycle(ctx)
 }

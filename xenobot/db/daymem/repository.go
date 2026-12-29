@@ -73,6 +73,32 @@ type Basis struct {
 	NotesID int64
 }
 
+// Closed returns the dates from on that the writer has nothing left to do for: a deleted date, and a stored
+// day with no notes beside it.
+func Closed(ctx context.Context, chatID int64, from string) (map[string]bool, error) {
+	tx, err := reader(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []models.ChatDay
+	err = tx.Select("day", "kind").Where("chat_id = ? AND kind <> ? AND day >= ?", chatID, models.ChatDayMonth, from).
+		Find(&rows).Error
+	if err != nil {
+		return nil, xenoerrors.Wrapf(err, "read the closed days of chat %d", chatID)
+	}
+	kinds := make(map[string][]string, len(rows))
+	for _, row := range rows {
+		kinds[row.Day] = append(kinds[row.Day], row.Kind)
+	}
+	closed := make(map[string]bool, len(kinds))
+	for date, have := range kinds {
+		if slices.Contains(have, models.ChatDayGone) || !slices.Contains(have, models.ChatDayNotes) {
+			closed[date] = true
+		}
+	}
+	return closed, nil
+}
+
 // write runs fn in one transaction holding the locks of the given chats.
 func write(ctx context.Context, what string, fn func(tx *gorm.DB) error, chatIDs ...int64) error {
 	if db.DB == nil {
