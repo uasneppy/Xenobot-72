@@ -121,7 +121,7 @@ func formsOf(name string) map[string]bool {
 	last, prev, stem := runes[n-1], runes[n-2], runes[:n-1]
 	switch {
 	case last == 'я':
-		add(stem, "я і ї ю єю ею ей є е и ь ьо ін іне іної іним іного іному")
+		add(stem, "я і ї ю єю ею ей є е и ь ьо ін іна іне іну іни іні іної іною іним іного іному")
 		if prev == 'і' {
 			// The Russian spelling of the same name: Марія, Марии.
 			add(append(slices.Clip(runes[:n-2]), 'и'), "я и ю ей е")
@@ -140,6 +140,8 @@ func formsOf(name string) map[string]bool {
 		add(stem, "й я ю єві ю єм ем ї є е и")
 		if prev == 'и' || prev == 'і' || prev == 'ы' {
 			add(runes[:n-2], "ий ій ый ого ому им ім ым ом ої")
+			// Андріїв, Андрієва.
+			add(stem, "їв єва єву єве")
 			// Not after і, where it would make the Russian name Сергей of Сергій.
 			if prev != 'і' {
 				add(runes[:n-2], "ей")
@@ -170,10 +172,10 @@ func consonantForms(runes []rune, forms map[string]bool, add func([]rune, string
 	// The vowel before the last consonant drops or changes: Павел/Павла, Федір/Федора, Лев/Льва.
 	const oblique = "а у ові еві ом ем ю я і"
 	head := slices.Clip(runes[:n-2])
-	// Before a final к the vowel drops: Сашок/Сашка, and ек leaves a soft sign: Санёк/Санька.
+	// Before a final к the vowel drops: Сашок/Сашка, and ек may leave a soft sign: Марек/Марка, Санёк/Санька.
 	if last == 'к' && n > 3 && (prev == 'о' || prev == 'е') {
-		if prev == 'е' && !strings.ContainsRune("жшщчцьйаеиіоуюя", runes[n-3]) {
-			head = append(head, 'ь')
+		if prev == 'е' && !strings.ContainsRune("ьйаеиіоуюя", runes[n-3]) {
+			add(append(slices.Clip(head), 'ь', last), oblique)
 		}
 		add(append(head, last), oblique)
 		return
