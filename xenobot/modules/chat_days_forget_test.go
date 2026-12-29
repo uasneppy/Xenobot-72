@@ -675,7 +675,10 @@ func TestApplyChatDays(t *testing.T) {
 // switch goes off, whichever side announces the move and however often.
 func TestDaysSupergroupMove(t *testing.T) {
 	ctx := context.Background()
-	for name, steps := range map[string][]bool{"to then from": {true, false}, "from then to": {false, true}} {
+	// true is the announcement in the old chat, false the one in the new chat. One may be all that arrives.
+	for name, steps := range map[string][]bool{
+		"to then from": {true, false}, "from then to": {false, true}, "to only": {true}, "from only": {false},
+	} {
 		t.Run(name, func(t *testing.T) {
 			s := newDaySeed(t)
 			newID := uniqueModuleChatID()
