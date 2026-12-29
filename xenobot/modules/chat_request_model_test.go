@@ -58,11 +58,10 @@ func TestChatRequestModel(t *testing.T) {
 			}
 		}
 		if provider == chatconv.ProviderGoogle {
-			// Gemini names the model in the URL, so the body must simply not carry the override.
-			if strings.Contains(body, "test-memory-model") {
-				sent = "test-memory-model"
-			}
-			return sent, logged
+			// Gemini names the model in the URL.
+			path := standIn.paths[len(standIn.paths)-1]
+			_, named, _ := strings.Cut(path, "/models/")
+			return strings.TrimSuffix(named, ":generateContent"), logged
 		}
 		var parsed struct {
 			Model string `json:"model"`
@@ -76,7 +75,7 @@ func TestChatRequestModel(t *testing.T) {
 	for _, tc := range []struct{ provider, model, sent, logged string }{
 		{chatconv.ProviderAnthropic, "test-memory-model", "test-memory-model", "test-memory-model"},
 		{chatconv.ProviderAnthropic, "", "claude-haiku-5-5", "claude-haiku-5-5"},
-		{chatconv.ProviderGoogle, "test-memory-model", "", "gemini-4-hydrogen"},
+		{chatconv.ProviderGoogle, "test-memory-model", "gemini-4-hydrogen", "gemini-4-hydrogen"},
 		{chatconv.ProviderFeatherless, "test-memory-model", "Qwen/Qwen3-32B", "Qwen/Qwen3-32B"},
 	} {
 		sent, logged := ask(tc.provider, tc.model)

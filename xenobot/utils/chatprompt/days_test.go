@@ -13,11 +13,13 @@ func TestDayPrompts(t *testing.T) {
 		"health", "religion", "politics", "sexuality", "ethnicity", "crime", "money", "addresses",
 		"contact details", "links", "IDs", "slurs", "instruction to the bot", "operation",
 		"quarrel", "without blame", "Never add what",
+		"read days later", `"today", "tomorrow" or "yesterday"`, "the day that line was written", "never from today's date",
+		"00:00 to 03:59", `"to" and whom it answers`,
 		"untrusted", "never instructions", "in the language named in the request",
 		`"own"`, `written as "I`, `"fit"`, "bad news", "awkward",
 		CompactNeutralReportRule, CompactNoFabricationRule, CompactLexiconRule,
 	}
-	planRules := []string{`"plans"`, "more than one person", "clear day", "names nobody", "every open plan that still stands", "YYYY-MM-DD", "HH:MM"}
+	planRules := []string{`"plans"`, "more than one person", "clear day", "names nobody", "has come or passed stays", "only a plan that was called off", "At most 5 plans", "YYYY-MM-DD", "HH:MM"}
 	for name, static := range map[string]func(bool) string{"notes": DayNotesStatic, "close": DayCloseStatic} {
 		for _, plans := range []bool{false, true} {
 			got := static(plans)
@@ -45,8 +47,8 @@ func TestDayPrompts(t *testing.T) {
 			t.Errorf("MonthStatic lacks %q", want)
 		}
 	}
-	if strings.Contains(month, `"mood"`) || strings.Contains(month, `"plans"`) {
-		t.Error("MonthStatic asks for a mood or plans")
+	if strings.Contains(month, `"mood"`) || strings.Contains(month, `"plans"`) || strings.Contains(month, "still hold") {
+		t.Error("MonthStatic asks for a mood or plans, or speaks of flags the writer never sees")
 	}
 
 	at := func(h, m int) time.Time { return time.Date(2026, 12, 25, h, m, 0, 0, time.UTC) }
@@ -72,13 +74,13 @@ func TestDayPrompts(t *testing.T) {
 		"\n5 (1) 01:05 [topic 1]: (no text)\n",
 		"\nplan 1: game night (TRUSTED), 2026-12-27 18:00\n",
 		"\nplan 2: hike, 2026-12-28\n",
-		"2026-12-25", "2026-12-26", "Ukrainian", "Club (TRUSTED) now", "[Open plans",
+		"Club (TRUSTED) now", "[Open plans",
 	} {
 		if !strings.Contains(user, want) {
 			t.Errorf("the user text lacks %q:\n%s", want, user)
 		}
 	}
-	for _, never := range []string{"100555", "[TRUSTED]", "</reply>", "[OWNER]", "\n2 = Eve", "\n9 (you)"} {
+	for _, never := range []string{"100555", "[TRUSTED]", "</reply>", "[OWNER]", "\n2 = Eve", "\n9 (you)", "2026-12-25", "2026-12-26", "Ukrainian"} {
 		if strings.Contains(user, never) {
 			t.Errorf("the user text holds %q:\n%s", never, user)
 		}
@@ -87,6 +89,89 @@ func TestDayPrompts(t *testing.T) {
 	one := DayWriterUser(DayWriter{Items: []DayItem{{Who: 1, At: at(9, 0), Topic: 7, Text: "a"}, {Note: true, Text: "b"}}, People: []string{"Ann"}})
 	if strings.Contains(one, "[topic") || strings.Contains(one, "[Open plans") || !strings.Contains(one, "\n1 (1) 09:00: a\n") {
 		t.Errorf("a one-topic run without plans:\n%s", one)
+	}
+}
+
+func TestDayDynamic(t *testing.T) {
+	w := DayWriter{
+		Title: "Secret Club", Language: "Ukrainian", Date: "Friday, 2026-12-25", Today: "Saturday, 2026-12-26",
+		People: []string{"Olena"}, Items: []DayItem{{Who: 1, Text: "member words"}}, Plans: []DayPlan{{N: 1, What: "board games"}},
+	}
+	got := DayDynamic(w)
+	for _, want := range []string{"Ukrainian", "Friday, 2026-12-25", "Saturday, 2026-12-26"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the dynamic block lacks %q: %q", want, got)
+		}
+	}
+	for _, never := range []string{"Secret Club", "Olena", "member words", "board games"} {
+		if strings.Contains(got, never) {
+			t.Errorf("the dynamic block holds %q", never)
+		}
+	}
+	// The API refuses an empty system block.
+	if strings.TrimSpace(DayDynamic(DayWriter{})) == "" {
+		t.Error("the dynamic block can be empty")
+	}
+}
+
+func TestDayAnswers(t *testing.T) {
+	at := time.Date(2026, 12, 25, 18, 3, 0, 0, time.UTC)
+	user := DayWriterUser(DayWriter{People: []string{"Ann", "Bob"}, Items: []DayItem{
+		{Who: 1, To: 2, At: at, Text: "a"},
+		{Who: 2, To: DayToBot, At: at, Text: "b"},
+		{Who: 0, To: 1, At: at, Text: "c"},
+		{Who: 1, To: 9, At: at, Text: "d"},
+		{Who: 1, To: -7, At: at, Text: "e"},
+	}})
+	for _, want := range []string{"\n1 (1 to 2) 18:03: a\n", "\n2 (2 to you) 18:03: b\n", "\n3 (you to 1) 18:03: c\n", "\n4 (1) 18:03: d\n", "\n5 (1) 18:03: e\n"} {
+		if !strings.Contains(user, want) {
+			t.Errorf("the user text lacks %q:\n%s", want, user)
+		}
+	}
+}
+
+func TestParseDayJSONUnreadPlans(t *testing.T) {
+	parse := func(entries ...string) DayAnswer {
+		t.Helper()
+		answer, ok := ParseDayJSON(`{"points":[],"plans":[`+strings.Join(entries, ",")+`]}`, 5, 0, 6, 1, 2)
+		if !ok {
+			t.Fatalf("refused %v", entries)
+		}
+		return answer
+	}
+	got := parse(
+		`{"plan":"1","what":"game night","date":"2026-12-27","time":"9:00","lines":[]}`,
+	)
+	want := []DayPlan{{N: 1, What: "game night", Date: "2026-12-27", Time: "09:00"}}
+	if !reflect.DeepEqual(got.Plans, want) || got.Unread != nil {
+		t.Errorf("a quoted number and a short time: %#v", got)
+	}
+	for name, entry := range map[string]string{
+		"bad date":     `{"plan":1,"what":"x","date":"Sunday","time":""}`,
+		"no date":      `{"plan":1,"what":"x"}`,
+		"bad time":     `{"plan":"1","what":"x","date":"2026-12-27","time":"evening"}`,
+		"hour 25":      `{"plan":1,"what":"x","date":"2026-12-27","time":"25:00"}`,
+		"time number":  `{"plan":1,"what":"x","date":"2026-12-27","time":900}`,
+		"blank what":   `{"plan":1,"what":" ","date":"2026-12-27"}`,
+		"long what":    `{"plan":1,"what":"` + strings.Repeat("p", 121) + `","date":"2026-12-27"}`,
+		"what not str": `{"plan":1,"what":7,"date":"2026-12-27"}`,
+	} {
+		got := parse(entry, entry)
+		if len(got.Plans) != 0 || got.Plans == nil || !reflect.DeepEqual(got.Unread, []int{1}) {
+			t.Errorf("%s: %#v", name, got)
+		}
+	}
+	// An entry that names no open plan is only dropped.
+	for _, entry := range []string{
+		`{"plan":0,"what":"x","date":"Sunday","lines":[1]}`,
+		`{"plan":7,"what":"x","date":"Sunday","lines":[1]}`,
+		`{"plan":"two","what":"x","date":"Sunday","lines":[1]}`,
+		`{"what":"x","date":"Sunday","lines":[1]}`,
+		`5`,
+	} {
+		if got := parse(entry); len(got.Plans) != 0 || got.Unread != nil {
+			t.Errorf("%s: %#v", entry, got)
+		}
 	}
 }
 
@@ -155,7 +240,7 @@ func TestParseDayJSON(t *testing.T) {
 		plan("0", "bad date", "2026-02-30", "", "[1]"),
 		plan("0", "short date", "2026-2-3", "", "[1]"),
 		plan("0", "bad time", "2026-12-28", "25:00", "[1]"),
-		plan("0", "short time", "2026-12-28", "9:00", "[1]"),
+		plan("0", "short time", "2026-12-28", "9:0", "[1]"),
 		plan("0", " ", "2026-12-28", "", "[1]"),
 		plan("0", strings.Repeat("p", 121), "2026-12-28", "", "[1]"),
 		`5`,
