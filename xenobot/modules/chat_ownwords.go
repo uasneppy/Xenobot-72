@@ -46,17 +46,20 @@ func chatDaysOn(ctx context.Context, chatID int64) bool {
 	return !presenceIsStaffGroup(chatID)
 }
 
-// chatKeepOwnScript adds one line in place of any with its ID, drops the lines dated before ARGV[3] (IDs
-// grow with time, so they are the lowest), keeps the newest ARGV[4] and renews the expiry. One script, so
-// replicas cannot interleave the add and the trim.
+// chatKeepOwnScript adds one line in place of any with its ID, unless the topic's /reboot note (KEYS[2]) is
+// at or above that ID, drops the lines dated before ARGV[3] (IDs grow with time, so they are the lowest),
+// keeps the newest ARGV[4] and renews the expiry. One script, so replicas cannot interleave the add, the trim
+// and a /reboot: the command stores its note before it drops, so either order removes the line.
 var chatKeepOwnScript = redis.NewScript(`
+local cut = tonumber(redis.call('GET', KEYS[2]) or '')
+if cut and cut >= tonumber(ARGV[1]) then return 0 end
 redis.call('ZREMRANGEBYSCORE', KEYS[1], ARGV[1], ARGV[1])
 redis.call('ZADD', KEYS[1], ARGV[1], ARGV[2])
 while true do
   local first = redis.call('ZRANGE', KEYS[1], 0, 0)[1]
   if not first then break end
   local ok, line = pcall(cjson.decode, first)
-  if ok and (tonumber(line.a) or 0) >= tonumber(ARGV[3]) then break end
+  if ok and type(line) == 'table' and (tonumber(line.a) or 0) >= tonumber(ARGV[3]) then break end
   redis.call('ZREM', KEYS[1], first)
 end
 redis.call('ZREMRANGEBYRANK', KEYS[1], 0, -tonumber(ARGV[4]) - 1)
@@ -80,7 +83,8 @@ func chatKeepOwnWord(ctx context.Context, client *redis.Client, chatID int64, w 
 	}
 	raw, err := json.Marshal(w)
 	if err == nil {
-		err = chatKeepOwnScript.Run(ctx, client, []string{chatOwnKey(chatID)}, w.MessageID, raw,
+		err = chatKeepOwnScript.Run(ctx, client, []string{chatOwnKey(chatID), chatRebootKey(chatID, w.Thread)},
+			w.MessageID, raw,
 			time.Now().Add(-chatOwnTTL).Unix(), chatOwnMax, int(chatOwnTTL.Seconds())).Err()
 	}
 	if err != nil {

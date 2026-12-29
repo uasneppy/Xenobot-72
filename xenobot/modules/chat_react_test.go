@@ -58,6 +58,7 @@ type chatReactEnv struct {
 	nextUpdateID    int64
 	nextMessageID   int64
 	nextSendMessage int64
+	sendDate        int64 // the date of what the bot sends; 0 means 1
 }
 
 func newChatReactEnv(t *testing.T) *chatReactEnv {
@@ -169,9 +170,9 @@ func (e *chatReactEnv) handleTelegram(w http.ResponseWriter, r *http.Request) {
 	case "sendMessage":
 		e.mu.Lock()
 		e.nextSendMessage++
-		msgID := e.nextSendMessage
+		msgID, date := e.nextSendMessage, max(e.sendDate, 1)
 		e.mu.Unlock()
-		_, _ = fmt.Fprintf(w, `{"ok":true,"result":{"message_id":%d,"date":1,"chat":{"id":%d,"type":"supergroup"},"text":"ok"}}`, msgID, e.chatID)
+		_, _ = fmt.Fprintf(w, `{"ok":true,"result":{"message_id":%d,"date":%d,"chat":{"id":%d,"type":"supergroup"},"text":"ok"}}`, msgID, date, e.chatID)
 	default:
 		_, _ = io.WriteString(w, `{"ok":true,"result":true}`)
 	}

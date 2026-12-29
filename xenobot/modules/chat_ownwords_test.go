@@ -109,6 +109,21 @@ func TestOwnWordsStore(t *testing.T) {
 		t.Errorf("stored = %d, want the stale line removed", len(members))
 	}
 
+	// A member that is no object leaves like any unreadable one, and the expiry is still set.
+	env.mr.Del(chatOwnKey(env.chatID))
+	for score, raw := range map[float64]string{1: "5", 2: "null", 3: "not json"} {
+		if _, err := env.mr.ZAdd(chatOwnKey(env.chatID), score, raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keep(31, now, "fresh")
+	if members, _ := env.mr.ZMembers(chatOwnKey(env.chatID)); len(members) != 1 {
+		t.Errorf("stored = %q, want the unreadable members removed", members)
+	}
+	if ttl := env.mr.TTL(chatOwnKey(env.chatID)); ttl != 48*time.Hour {
+		t.Errorf("TTL = %v", ttl)
+	}
+
 	for i := range int64(400) {
 		keep(100+i, now, "line")
 	}
@@ -225,6 +240,33 @@ func TestOwnWordsWriters(t *testing.T) {
 			wantOwnLine(t, env.chatEnv, chatOwnWord{MessageID: 9001, Text: "The line is running."})
 		})
 	}
+	t.Run("the weekly digest", func(t *testing.T) {
+		env := newShowsUpRitualEnv(t)
+		ownDaysOn(t, env.chatID)
+		ownSendDate(env.chatEnv)
+		ctx := context.Background()
+		if err := errors.Join(presence.SetRitualMorning(ctx, env.chatID, false, 1),
+			presence.SetWeeklyDigest(ctx, env.chatID, true, 1),
+			presence.SetDigestWeekday(ctx, env.chatID, int(time.Sunday), 1),
+			presence.SetDigestHour(ctx, env.chatID, 20, 1)); err != nil {
+			t.Fatal(err)
+		}
+		sunday := time.Date(2026, time.December, 6, 20, showsUpRitualOffset(env.chatID)+1, 0, 0, chatClockOf(env.chatID))
+		env.at(sunday)
+		for i := range showsUpDigestMinMessages {
+			if err := chatLogRecord(env.rc, env.chatID, chatLogEntry{
+				MessageID: int64(500 + i), UserID: int64(999400 + i), Name: "Member",
+				Text: fmt.Sprintf("Routine deck inspection %d", i), At: sunday.Add(-time.Duration(i+1) * time.Minute).Unix(),
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		env.provider.script(chatAnswerText("Weekly Facility Digest:\n- Lift checked."))
+		env.cycle()
+		if len(env.lines()) != 1 || env.mr.Exists(chatOwnKey(env.chatID)) {
+			t.Errorf("lines %d, kept %+v", len(env.lines()), ownWordsOf(t, env.chatEnv))
+		}
+	})
 	t.Run("a canned refusal", func(t *testing.T) {
 		env := newChatEnv(t)
 		ownDaysOn(t, env.chatID)
@@ -249,6 +291,9 @@ func TestOwnWordsWriters(t *testing.T) {
 	t.Run("a translation", func(t *testing.T) {
 		env := newShowsUpTranslateEnv(t)
 		ownDaysOn(t, env.chatID)
+		env.mu.Lock()
+		env.sendDate = time.Now().Unix()
+		env.mu.Unlock()
 		showsUpTranslateSeed(t, env, 501, "Guten Morgen, wie geht es euch?")
 		env.provider.script(chatAnswerText("<reply>Good morning, how are you all?</reply>"))
 		showsUpTranslateReact(t, env, 501, &gotgbot.User{Id: 11, FirstName: "Member"}, nil, []string{showsUpCmdTranslate})
@@ -296,6 +341,48 @@ func TestOwnWordsTakenBack(t *testing.T) {
 			}
 		})
 	}
+	t.Run("/reboot before the line is recorded", func(t *testing.T) {
+		env := newChatEnv(t)
+		ownDaysOn(t, env.chatID)
+		cmd := rebootCommand(env, rebootAdmin(env), 7)
+		env.deliver(cmd)
+		for id, thread := range map[int64]int64{cmd.MessageId - 2: 7, cmd.MessageId: 7, cmd.MessageId - 1: 8, cmd.MessageId + 1: 7} {
+			chatKeepOwnWord(context.Background(), env.rc, env.chatID,
+				chatOwnWord{MessageID: id, Thread: thread, At: time.Now().Unix(), Text: "line"})
+		}
+		if got := ownIDs(ownWordsOf(t, env)); !slices.Equal(got, []int64{cmd.MessageId - 1, cmd.MessageId + 1}) {
+			t.Errorf("kept = %v, command %d", got, cmd.MessageId)
+		}
+	})
+	t.Run("a thumbs down with Daily memory off", func(t *testing.T) {
+		env := newThumbsDownEnv(t)
+		ownDaysOn(t, env.chatID)
+		ownSendDate(env)
+		kate := env.member("Kate")
+		env.provider.script(chatAnswerText("Nominal."))
+		env.deliver(env.mention(kate, "status?"))
+		if err := chatconv.SetDays(context.Background(), env.chatID, false, "", 1); err != nil {
+			t.Fatal(err)
+		}
+		env.thumbsDown(9001, kate)
+		if got := ownIDs(ownWordsOf(t, env)); len(env.deletedIDs()) != 1 || !slices.Equal(got, []int64{9001}) {
+			t.Errorf("deleted %v, kept %v", env.deletedIDs(), got)
+		}
+	})
+	t.Run("/reboot with Daily memory off", func(t *testing.T) {
+		env := newChatEnv(t)
+		ownDaysOn(t, env.chatID)
+		admin := rebootAdmin(env)
+		chatKeepOwnWord(context.Background(), env.rc, env.chatID,
+			chatOwnWord{MessageID: 10, Thread: 7, At: time.Now().Unix(), Text: "line"})
+		if err := chatconv.SetDays(context.Background(), env.chatID, false, "", 1); err != nil {
+			t.Fatal(err)
+		}
+		env.deliver(rebootCommand(env, admin, 7))
+		if got := ownIDs(ownWordsOf(t, env)); !slices.Equal(got, []int64{10}) {
+			t.Errorf("kept = %v", got)
+		}
+	})
 	t.Run("/reboot in one topic", func(t *testing.T) {
 		env := newChatEnv(t)
 		ownDaysOn(t, env.chatID)
