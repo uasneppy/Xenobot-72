@@ -1,6 +1,6 @@
 # Phase 61: Daily memory (design)
 
-Status: waiting for the owner's approval. Nothing is built.
+Status: approved by the owner on 2026-12-29. Nothing is built yet.
 
 Decisions marked **Owner** were made by the owner in the conversation of 2026-12-29. Decisions marked
 **P61-nn** are the author's calls, listed at the end; the owner can overturn any of them. Every number is a
@@ -97,8 +97,9 @@ Mood: worried in the afternoon, silly by midnight.
 - Only people who wrote in the group within reach of the message log are named. Anybody else is "a friend" or
   "someone", because the bot could not find their points again (P61-02). The same goes for somebody who used
   `/forgetme`, left, or asked not to be written about, also when others keep mentioning them: code drops a point
-  that names them. For `/forgetme` the bot keeps the first name for two days, only to keep it out. A nickname the
-  bot does not know can still slip through; an admin can delete that point.
+  that names them. For this the bot keeps no extra name: it notes the person's ID for eight days, as long as the
+  log reaches, and looks the name up in its list of users. A nickname the bot does not know can still slip through;
+  an admin can delete that point.
 
 ### Writing it
 
