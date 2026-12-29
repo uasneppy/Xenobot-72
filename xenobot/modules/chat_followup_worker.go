@@ -717,6 +717,9 @@ func (r *followupRun) afterSend(sent *gotgbot.Message, text string) {
 		}); err != nil {
 			log.WithFields(r.fields()).Debugf("[Followup] the line could not be remembered: %s", chatRedisErrClass(err))
 		}
+		chatKeepSent(record, r.client, r.row.ChatID, sent, chatOwnWord{
+			AnsweredID: r.row.UserID, Thread: r.row.ThreadID, ReplyTo: []int64{r.row.MessageID}, Text: text,
+		})
 		chatRememberLine(r.client, r.row.ChatID, sent, chatOwnLine{UserID: r.row.UserID})
 	}
 	followupSentCount.Add(1)

@@ -1,0 +1,174 @@
+package modules
+
+import (
+	"context"
+	"encoding/json"
+	"strconv"
+	"time"
+
+	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/redis/go-redis/v9"
+	log "github.com/sirupsen/logrus"
+)
+
+// The bot's own lines, kept so the day it writes can say what it said itself. They last two days; the
+// transcript keeps only 12 lines for two hours.
+const (
+	chatOwnMax       = 400
+	chatOwnTTL       = 48 * time.Hour
+	chatOwnTextRunes = 600
+)
+
+// chatOwnWord is one line the bot said in its own voice: which message it is, whom it answered (0 for a
+// morning or night line), the topic, when Telegram sent it and the messages it replied to (several when a
+// reply answered a joined burst).
+type chatOwnWord struct {
+	MessageID  int64   `json:"m"`
+	AnsweredID int64   `json:"u,omitempty"`
+	Thread     int64   `json:"th,omitempty"`
+	At         int64   `json:"a"`
+	ReplyTo    []int64 `json:"r,omitempty"`
+	Text       string  `json:"x"`
+}
+
+// chatOwnKey is a sorted set of chatOwnWord by message ID (the chat ID is a hash tag).
+func chatOwnKey(chatID int64) string {
+	return chatKeyPrefix + "{" + strconv.FormatInt(chatID, 10) + "}:own"
+}
+
+// chatDaysOn reports whether the chat writes a daily memory: Conversations, Message log, Memory and Daily
+// memory on, and no Staff Group. A setting that cannot be read is off.
+func chatDaysOn(ctx context.Context, chatID int64) bool {
+	conv, err := chatConvGet(ctx, chatID)
+	if err != nil || !conv.Enabled || !conv.LogEnabled || !conv.MemoriesEnabled || !conv.DaysEnabled {
+		return false
+	}
+	return !presenceIsStaffGroup(chatID)
+}
+
+// chatKeepOwnScript adds one line in place of any with its ID, drops the lines dated before ARGV[3] (IDs
+// grow with time, so they are the lowest), keeps the newest ARGV[4] and renews the expiry. One script, so
+// replicas cannot interleave the add and the trim.
+var chatKeepOwnScript = redis.NewScript(`
+redis.call('ZREMRANGEBYSCORE', KEYS[1], ARGV[1], ARGV[1])
+redis.call('ZADD', KEYS[1], ARGV[1], ARGV[2])
+while true do
+  local first = redis.call('ZRANGE', KEYS[1], 0, 0)[1]
+  if not first then break end
+  local ok, line = pcall(cjson.decode, first)
+  if ok and (tonumber(line.a) or 0) >= tonumber(ARGV[3]) then break end
+  redis.call('ZREM', KEYS[1], first)
+end
+redis.call('ZREMRANGEBYRANK', KEYS[1], 0, -tonumber(ARGV[4]) - 1)
+redis.call('EXPIRE', KEYS[1], ARGV[5])
+return 1
+`)
+
+// chatKeepOwnWord stores one sent line while the chat writes a daily memory. Best effort: the line is
+// already out, so a shutdown does not cut the write and a failure only leaves it out of the day.
+func chatKeepOwnWord(ctx context.Context, client *redis.Client, chatID int64, w chatOwnWord) {
+	if client == nil || w.MessageID <= 0 || w.Text == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatRedisTimeout)
+	defer cancel()
+	if !chatDaysOn(ctx, chatID) {
+		return
+	}
+	if runes := []rune(w.Text); len(runes) > chatOwnTextRunes {
+		w.Text = string(runes[:chatOwnTextRunes])
+	}
+	raw, err := json.Marshal(w)
+	if err == nil {
+		err = chatKeepOwnScript.Run(ctx, client, []string{chatOwnKey(chatID)}, w.MessageID, raw,
+			time.Now().Add(-chatOwnTTL).Unix(), chatOwnMax, int(chatOwnTTL.Seconds())).Err()
+	}
+	if err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Chat] an own line could not be kept: %s", chatRedisErrClass(err))
+	}
+}
+
+// chatKeepSent is chatKeepOwnWord for the message Telegram returned: its ID and send time go into w.
+func chatKeepSent(ctx context.Context, client *redis.Client, chatID int64, sent *gotgbot.Message, w chatOwnWord) {
+	if sent == nil {
+		return
+	}
+	w.MessageID, w.At = sent.MessageId, sent.Date
+	if w.At <= 0 {
+		w.At = time.Now().Unix()
+	}
+	chatKeepOwnWord(ctx, client, chatID, w)
+}
+
+// chatOwnScan reads the stored lines, oldest first, beside their stored form. A member that does not parse
+// is skipped.
+func chatOwnScan(ctx context.Context, client *redis.Client, chatID int64) ([]chatOwnWord, []string, error) {
+	members, err := client.ZRange(ctx, chatOwnKey(chatID), 0, -1).Result()
+	if err != nil {
+		return nil, nil, err
+	}
+	words := make([]chatOwnWord, 0, len(members))
+	raws := make([]string, 0, len(members))
+	for _, raw := range members {
+		var w chatOwnWord
+		if json.Unmarshal([]byte(raw), &w) != nil {
+			continue
+		}
+		words, raws = append(words, w), append(raws, raw)
+	}
+	return words, raws, nil
+}
+
+// chatOwnWords returns the lines sent at sinceUnix or later, never older than two days, oldest first.
+//
+//nolint:unused // the day writer reads them
+func chatOwnWords(ctx context.Context, client *redis.Client, chatID, sinceUnix int64) ([]chatOwnWord, error) {
+	words, _, err := chatOwnScan(ctx, client, chatID)
+	if err != nil {
+		return nil, err
+	}
+	since := max(sinceUnix, time.Now().Add(-chatOwnTTL).Unix())
+	kept := words[:0]
+	for _, w := range words {
+		if w.At >= since {
+			kept = append(kept, w)
+		}
+	}
+	return kept, nil
+}
+
+// chatDropOwnWords removes the lines drop picks and reports how many went.
+func chatDropOwnWords(ctx context.Context, client *redis.Client, chatID int64, drop func(chatOwnWord) bool) (int, error) {
+	words, raws, err := chatOwnScan(ctx, client, chatID)
+	if err != nil {
+		return 0, err
+	}
+	var gone []any
+	for i, w := range words {
+		if drop(w) {
+			gone = append(gone, raws[i])
+		}
+	}
+	if len(gone) == 0 {
+		return 0, nil
+	}
+	n, err := client.ZRem(ctx, chatOwnKey(chatID), gone...).Result()
+	return int(n), err
+}
+
+// chatTakeBackOwnWords is chatDropOwnWords for a line that was taken back. It runs on its own bound,
+// because the send or delete before it may have used up the caller's.
+func chatTakeBackOwnWords(ctx context.Context, client *redis.Client, chatID int64, drop func(chatOwnWord) bool) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatRedisTimeout)
+	defer cancel()
+	if _, err := chatDropOwnWords(ctx, client, chatID, drop); err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Chat] an own line could not be dropped: %s", chatRedisErrClass(err))
+	}
+}
+
+// chatWipeOwnWords removes every kept line of the chat.
+//
+//nolint:unused // turning the memory off removes them
+func chatWipeOwnWords(ctx context.Context, client *redis.Client, chatID int64) error {
+	return client.Del(ctx, chatOwnKey(chatID)).Err()
+}

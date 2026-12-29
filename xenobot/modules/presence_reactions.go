@@ -364,6 +364,10 @@ func presenceRetractLine(ctx context.Context, b *gotgbot.Bot, mru *gotgbot.Messa
 		chatRememberLine(client, chatID, &gotgbot.Message{MessageId: msgID}, line)
 		return true
 	}
+	// A setting that cannot be read still drops: only a memory known to be off has nothing to drop.
+	if conv, convErr := chatConvGet(ctx, chatID); convErr != nil || conv.DaysEnabled {
+		chatTakeBackOwnWords(ctx, client, chatID, func(w chatOwnWord) bool { return w.MessageID == msgID })
+	}
 	if line.Chime {
 		chimeDoubleChatCooldown(ctx, client, chatID, chimeProfiles[chimeMode])
 	}

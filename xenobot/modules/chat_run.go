@@ -663,6 +663,9 @@ func chatFinishSendAndRecord(ctx context.Context, client *redis.Client, job chat
 			chatResetActiveFloorBurst(ctx, job.chatID, job.threadID)
 		}
 	}
+	chatKeepSent(ctx, client, job.chatID, sent, chatOwnWord{
+		AnsweredID: job.userID, Thread: job.threadID, ReplyTo: job.messageIDs(), Text: text,
+	})
 	chatRememberLine(client, job.chatID, sent, chatOwnLine{UserID: job.userID})
 	log.WithFields(fields).Debugf("[Chat] answered (%d input, %d output tokens)", answer.InputTokens, answer.OutputTokens)
 	if memories {

@@ -67,6 +67,11 @@ func (moduleStruct) rebootCommand(c *helpers.CommandContext) error {
 		chatReplyText(c, "chat_reboot_failed")
 		return ext.EndGroups
 	}
+	if settings.DaysEnabled {
+		chatTakeBackOwnWords(ctx, client, chat.Id, func(w chatOwnWord) bool {
+			return w.Thread == threadID && w.MessageID <= msg.MessageId
+		})
+	}
 	logAdminAction(c.Bot, chat, logKnown(logActorOf(c.Ctx, c.User)), "🔄", "log_t_reboot", nil, func(_ logView, p *logPost) {
 		if threadID > 0 {
 			p.Lines = append(p.Lines, logLine{"log_l_topic", logCode(threadID)})

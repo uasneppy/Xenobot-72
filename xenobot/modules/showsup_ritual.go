@@ -965,6 +965,10 @@ func chatRitualSend(ctx, root context.Context, client *redis.Client, task chatRi
 		}); err != nil {
 			log.WithField("chat_id", task.chatID).Debugf("[Chat] the ritual line could not be remembered: %s", chatRedisErrClass(err))
 		}
+		// The weekly digest goes through here too and is not one of the bot's own lines.
+		if task.kind == chatprompt.RitualMorning || task.kind == chatprompt.RitualNight {
+			chatKeepSent(record, client, task.chatID, sent, chatOwnWord{Thread: task.threadID, Text: text})
+		}
 		chatRememberLine(client, task.chatID, sent, chatOwnLine{})
 	}
 	return showsUpRitualKeep, "sent"
