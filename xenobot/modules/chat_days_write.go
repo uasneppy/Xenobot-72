@@ -71,13 +71,13 @@ func dayPeopleInText(text string, people []dayPerson) []int64 {
 	return dayPeopleNamed(text, people, nil)
 }
 
-// dayNamed reports whether text names name by a word not in taken: a word that fits somebody the answer
-// numbered for the point is theirs, not a namesake's.
-func dayNamed(text, name string, taken map[int]bool) bool {
-	return slices.ContainsFunc(wordrank.Mentioned(text, name), func(i int) bool { return !taken[i] })
+// dayNamed reports whether text names name by a mention not in taken: a word that fits somebody the answer
+// numbered for the point, by the same word of their name, is theirs, not a namesake's.
+func dayNamed(text, name string, taken map[wordrank.Mention]bool) bool {
+	return slices.ContainsFunc(wordrank.Mentioned(text, name), func(m wordrank.Mention) bool { return !taken[m] })
 }
 
-func dayPeopleNamed(text string, people []dayPerson, taken map[int]bool) []int64 {
+func dayPeopleNamed(text string, people []dayPerson, taken map[wordrank.Mention]bool) []int64 {
 	var ids []int64
 	for _, p := range people {
 		if dayNamed(text, p.Name, taken) && !slices.Contains(ids, p.ID) {
@@ -160,7 +160,7 @@ func (j *dayJob) keptOut(ctx context.Context) (dayKeptOut, error) {
 // refuses reports whether the point names somebody kept out, in its links or by a word that is not in taken. A
 // forgotten member may be named again once they wrote since and every line the point comes from is later than
 // the forget.
-func (k dayKeptOut) refuses(j *dayJob, p daymem.Point, times []int64, taken map[int]bool) bool {
+func (k dayKeptOut) refuses(j *dayJob, p daymem.Point, times []int64, taken map[wordrank.Mention]bool) bool {
 	for id, names := range k.names {
 		named := slices.Contains(p.About, id) || slices.Contains(p.Sources, id) ||
 			slices.ContainsFunc(names, func(name string) bool { return dayNamed(p.Text, name, taken) })
@@ -467,11 +467,11 @@ func (j *dayJob) accept(r dayRequest, answer chatprompt.DayAnswer, kept dayKeptO
 			p.About = append(p.About, r.people[n-1])
 		}
 		// The words that fit somebody the answer numbered are theirs.
-		taken := map[int]bool{}
+		taken := map[wordrank.Mention]bool{}
 		for _, person := range people {
 			if slices.Contains(p.About, person.ID) {
-				for _, i := range wordrank.Mentioned(p.Text, person.Name) {
-					taken[i] = true
+				for _, m := range wordrank.Mentioned(p.Text, person.Name) {
+					taken[m] = true
 				}
 			}
 		}
@@ -587,13 +587,15 @@ func (j *dayJob) takeBack(ctx context.Context, date string, points []daymem.Poin
 // wipe removes the chat's whole memory, as switching it off does, with no gone row and no done mark, so that
 // switching it on again writes the days anew.
 func (j *dayJob) wipe(ctx context.Context) {
-	if err := daymem.DeleteChat(ctx, j.chatID); err != nil {
-		log.WithField("chat_id", j.chatID).Warn("[Chat] a daily memory written across a switch-off could not be deleted")
-	}
+	j.delete(ctx, "[Chat] a daily memory written across a switch-off could not be deleted", func(ctx context.Context) error {
+		return chatDaysDeleteChat(ctx, j.chatID)
+	})
 	keys := make([]string, 0, chatDaysBack+1)
 	for i := chatDaysBack + 1; i > 0; i-- {
 		keys = append(keys, chatDaysKey(j.chatID, "done:"+dayShift(j.today, -i)))
 	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatDaysWriteTimeout)
+	defer cancel()
 	if err := j.client.Del(ctx, keys...).Err(); err != nil {
 		log.WithField("chat_id", j.chatID).Debugf("[Chat] the done marks could not be deleted: %s", chatRedisErrClass(err))
 	}
@@ -601,14 +603,34 @@ func (j *dayJob) wipe(ctx context.Context) {
 
 // dropDay removes one date and leaves it gone.
 func (j *dayJob) dropDay(ctx context.Context, date string) {
-	days, err := daymem.Recent(ctx, j.chatID, date)
-	for _, d := range days {
-		if d.Date == date && err == nil {
-			_, err = daymem.DeleteDay(ctx, j.chatID, d.ID)
+	j.delete(ctx, "[Chat] a day of self-destructing messages could not be deleted", func(ctx context.Context) error {
+		days, err := daymem.Recent(ctx, j.chatID, date)
+		if err != nil {
+			return err
 		}
-	}
-	if err != nil {
-		log.WithField("chat_id", j.chatID).Warn("[Chat] a day of self-destructing messages could not be deleted")
+		for _, d := range days {
+			if d.Date == date {
+				_, err = chatDaysDeleteDay(ctx, j.chatID, d.ID)
+			}
+		}
+		return err
+	})
+}
+
+// delete runs a deletion that must not be lost: with time of its own, not what the check left, and the check's
+// waits between tries.
+func (j *dayJob) delete(ctx context.Context, failed string, del func(context.Context) error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatDaysWriteTimeout)
+	defer cancel()
+	for try := 0; del(ctx) != nil; try++ {
+		if try >= len(chatDaysCheckWaits) || ctx.Err() != nil {
+			log.WithField("chat_id", j.chatID).Warn(failed)
+			return
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(chatDaysCheckWaits[try]):
+		}
 	}
 }
 

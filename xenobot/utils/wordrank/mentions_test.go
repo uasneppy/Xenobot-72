@@ -48,7 +48,13 @@ func TestMentions(t *testing.T) {
 		{"без проблем для всіх", "Без реклами для всіх", false},
 		// A name with no word of its own counts only whole.
 		{"he will go", "Will", false},
-		{"Will he go", "Will", false},
+		{"Will he go", "Will", true},
+		{"Will he go", "Will Smith", false},
+		{"We saw Will", "Will Smith", true},
+		{"Dan moved house", "Dan", true},
+		{"we saw the cat", "The Dude", false},
+		{"The cat came", "The Dude", false},
+		{"Я обіцяв", "Я", false},
 		{"We asked Will", "Will", true},
 		{"Ян прийшов пізно", "Ян", true},
 		{"Яна прийшла пізно", "Ян", false},
@@ -61,6 +67,21 @@ func TestMentions(t *testing.T) {
 		{"бачили коля", "Коля", false},
 		{"Done. Віра stayed", "Віра", true},
 		{"हमने राम को देखा", "राम", true},
+		// Forms that belong to another name.
+		{"Бачили Ольга там", "Олег", false},
+		{"Бачили Ольгу там", "Олег", false},
+		{"Бачили Лена там", "Леон", false},
+		{"Бачили Лену там", "Леон", false},
+		{"Бачили Діна там", "Діон", false},
+		{"Бачили Богданою там", "Богдан", false},
+		{"Бачили Богдани там", "Богдан", false},
+		{"Бачили Яніна там", "Яна", false},
+		{"Бачили Аліна там", "Ала", false},
+		{"Бачили Поліна там", "Пола", false},
+		{"Це Олін кіт", "Оля", true},
+		// One true case form of two names: matched for both.
+		{"Бачили Валентина там", "Валентин", true},
+		{"Бачили Валентина там", "Валентина", true},
 	} {
 		if got := Mentions(c.text, c.name); got != c.want {
 			t.Errorf("Mentions(%q, %q) = %v", c.text, c.name, got)

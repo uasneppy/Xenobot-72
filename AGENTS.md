@@ -5080,9 +5080,12 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   one of the owner's four switches definitely off deletes the chat's whole memory (no gone row), self-destruct definitely on only the
   day (gone row), an unreadable check is retried and then deletes just the new points, and a Staff Group answer deletes nothing.
   Opted-out members' lines are never sent, and no point names them or a member forgotten in the last 8 days
-  (`xenobot:chat:{<chat>}:forgotset`, IDs written with every forget marker; names are read from `users`). A name that fits a person the
-  answer numbered for a point is theirs, not a namesake's; a note's `about` links follow its points into the day. `wordrank.Mentions`
-  matches case and possessive forms of name words of 3 letters or more that are not common words, judged by the text's capitals. No
+  (`xenobot:chat:{<chat>}:forgotset`, IDs written with every forget marker; names are read from `users`). A word that fits a person the
+  answer numbered for a point is theirs only against somebody who answers to it by the same name word (`wordrank.Mention`);
+  different names that share a form are all linked, and a kept-out one drops the point; a note's `about` links follow its points into
+  the day. `wordrank.Mentions` matches case and possessive forms of name words of 3 letters or more, common ones included, judged by
+  the text's capitals: a common word opening a sentence names only the person whose whole display name it is. The deletions of
+  `takeBack` have 5 seconds and retries of their own. No
   Telegram call, no `chatRecordFailure` (`TestDayGuards`).
   Redis, under `xenobot:presence:{<chat>}:days:`: `n`, `cd`, `last` (the notes gate, 7 days, `cd` 5 minutes), `run` (one claim per chat,
   7 minutes), `done:<date>` and `try:<date>` (8 days), `wait:<date>` (10 minutes after a close that stopped on a budget, read or write,

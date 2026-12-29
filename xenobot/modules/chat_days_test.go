@@ -1231,3 +1231,90 @@ func TestDayStops(t *testing.T) {
 		t.Fatalf("the answer was lost: %v", got)
 	}
 }
+
+// TestDayTwoPeopleOneForm: a form two different names share is linked to both, though the answer numbered only
+// one, and the one who opted out takes the point with them.
+func TestDayTwoPeopleOneForm(t *testing.T) {
+	env := newChatDaysEnv(t)
+	ctx := context.Background()
+	he, she := uniqueLinkOwnerID(), uniqueLinkOwnerID()
+	env.say(he, "Олександр", "вітаю", env.at(0, 9))
+	env.say(she, "Олександра", "дякую", env.at(0, 9))
+	env.chatter(10, uniqueLinkOwnerID(), env.at(0, 9))
+	answer := `{"points":[{"text":"Олександр привітав Олександру з народженням","people":[1],"lines":[1]}]}`
+	env.provider.script(chatAnswerText(answer))
+	env.run(chatDaysNotes, env.today)
+	days := env.stored()
+	want := []int64{he, she}
+	slices.Sort(want)
+	if len(days) != 1 || len(days[0].Points) != 1 || !slices.Equal(days[0].Points[0].About, want) {
+		t.Fatalf("stored %+v, want about %v", days, want)
+	}
+
+	if err := daymem.SetOptOut(ctx, env.chatID, she, true); err != nil {
+		t.Fatalf("SetOptOut: %v", err)
+	}
+	env.say(he, "Олександр", "ще раз", env.at(0, 10))
+	env.chatter(10, he, env.at(0, 10))
+	env.provider.script(chatAnswerText(answer))
+	env.run(chatDaysNotes, env.today)
+	if got := dayTexts(env.stored()); len(got) != 1 || len(env.provider.calls()) != 2 {
+		t.Fatalf("calls %d, points %v", len(env.provider.calls()), got)
+	}
+}
+
+// TestDayDeletionRetried: the deletion after a switch-off or a self-destruct rule has time of its own and is
+// tried again.
+func TestDayDeletionRetried(t *testing.T) {
+	env := newChatDaysEnv(t)
+	ctx := context.Background()
+	chatSwap(t, &chatDaysCheckWaits, []time.Duration{time.Millisecond, time.Millisecond})
+	seed := func() {
+		t.Helper()
+		if _, ok, err := daymem.AddNotes(ctx, env.chatID, env.today, mustBasis(env), 1, 1, nil); err != nil || !ok {
+			t.Fatalf("AddNotes: %v %v", ok, err)
+		}
+	}
+	// The budget the check had is used up.
+	spent, cancel := context.WithCancel(ctx)
+	cancel()
+	j := &dayJob{ctx: ctx, root: ctx, client: env.rc, chatID: env.chatID, loc: env.loc, today: env.today}
+	off := false
+	chatSwap(t, &chatDaysConvFresh, func(context.Context, int64) (chatconv.Settings, error) {
+		return chatconv.Settings{Enabled: true, LogEnabled: true, MemoriesEnabled: true, DaysEnabled: !off}, nil
+	})
+
+	seed()
+	off = true
+	failures := 2
+	chatSwap(t, &chatDaysDeleteChat, func(ctx context.Context, chatID int64) error {
+		if failures > 0 {
+			failures--
+			return os.ErrDeadlineExceeded
+		}
+		return daymem.DeleteChat(ctx, chatID)
+	})
+	j.takeBack(spent, env.today, nil, nil, 0)
+	if got := env.kinds(); len(got) != 0 || failures != 0 {
+		t.Fatalf("after a switch-off: %v, %d failures left", got, failures)
+	}
+
+	seed()
+	off = false
+	deletionSetRule(t, env.chatID, deletion.KindMemberSelfDestruct, 3600)
+	failures = 2
+	left, used := context.WithCancel(ctx)
+	defer used()
+	chatSwap(t, &chatDaysDeleteDay, func(ctx context.Context, chatID, id int64) (bool, error) {
+		if failures > 0 {
+			failures--
+			used() // What was left of the check's time runs out.
+			return false, os.ErrDeadlineExceeded
+		}
+		return daymem.DeleteDay(ctx, chatID, id)
+	})
+	j.takeBack(left, env.today, nil, nil, 0)
+	if got := env.kinds(); len(got) != 0 || failures != 0 {
+		t.Fatalf("under self-destruct: %v, %d failures left", got, failures)
+	}
+}

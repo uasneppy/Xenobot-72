@@ -14,6 +14,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/config"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/daymem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/deletion"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/followup"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
@@ -74,6 +75,9 @@ var (
 	chatDaysCheckWaits = []time.Duration{200 * time.Millisecond, 600 * time.Millisecond, 1500 * time.Millisecond}
 	// chatDaysConvFresh reads the owner's switches from the database before anything is written.
 	chatDaysConvFresh = chatConvGetFresh
+	// The deletions of what a switch-off or a self-destruct rule takes back. Variables for tests.
+	chatDaysDeleteChat = daymem.DeleteChat
+	chatDaysDeleteDay  = daymem.DeleteDay
 
 	// chatDaysInflight holds the tasks queued or running on this replica, one per chat and kind.
 	chatDaysInflight sync.Map
