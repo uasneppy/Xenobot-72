@@ -5084,7 +5084,9 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   answer numbered for a point is theirs only against somebody who answers to it by the same name word (`wordrank.Mention`);
   different names that share a form are all linked, and a kept-out one drops the point; a note's `about` links follow its points into
   the day. `wordrank.Mentions` matches case and possessive forms of name words of 3 letters or more, common ones included, judged by
-  the text's capitals: a common word opening a sentence names only the person whose whole display name it is. The deletions of
+  the text's capitals: a common word opening a sentence names only the person whose whole display name it is, unless it is in
+  `givenNames` (Dan, Will, May). A change to the endings must keep `TestMentionsUsualNames` passing: a new shared form goes into
+  `sharedForms` with its reason. The deletions of
   `takeBack` have 5 seconds and retries of their own. No
   Telegram call, no `chatRecordFailure` (`TestDayGuards`).
   Redis, under `xenobot:presence:{<chat>}:days:`: `n`, `cd`, `last` (the notes gate, 7 days, `cd` 5 minutes), `run` (one claim per chat,

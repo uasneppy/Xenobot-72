@@ -12,6 +12,7 @@ import (
 // and Russian; a Latin name takes only s and es). A name with no such word, or of common words only, is also
 // matched whole, as written. A capitalised word of the text counts inside a sentence; at the start of one,
 // where any word is capitalised, only when it is no common word or is the whole display name as written. A
+// common word that is also a usual given name (givenNames) is no common word when capitalised. A
 // lower-case word counts only when the display name writes it in lower case too and it is no common word. A
 // script without capitals counts as capitalised. Forms the rules do not know, such as diminutives and
 // nicknames, are not matched. Two names that share a true case form, as Валентин and Валентина share
@@ -23,7 +24,16 @@ type mentionWord struct {
 	capital, start bool
 }
 
+// givenNames are the common words that are also usual given names.
+var givenNames = map[string]bool{
+	"ada": true, "ali": true, "dan": true, "ella": true, "elle": true, "guy": true, "hope": true, "may": true,
+	"said": true, "una": true, "will": true,
+}
+
 func (w mentionWord) common() bool {
+	if w.capital && givenNames[w.raw] {
+		return false
+	}
 	_, raw := common[w.raw]
 	_, folded := common[w.text]
 	return raw || folded
@@ -111,7 +121,7 @@ func formsOf(name string) map[string]bool {
 	last, prev, stem := runes[n-1], runes[n-2], runes[:n-1]
 	switch {
 	case last == 'я':
-		add(stem, "я і ї ю єю ею ей є е и ь ьо ін іна іне іну іни іної іним іного іному")
+		add(stem, "я і ї ю єю ею ей є е и ь ьо ін іне іної іним іного іному")
 		if prev == 'і' {
 			// The Russian spelling of the same name: Марія, Марии.
 			add(append(slices.Clip(runes[:n-2]), 'и'), "я и ю ей е")
@@ -129,10 +139,18 @@ func formsOf(name string) map[string]bool {
 	case last == 'й':
 		add(stem, "й я ю єві ю єм ем ї є е и")
 		if prev == 'и' || prev == 'і' || prev == 'ы' {
-			add(runes[:n-2], "ий ій ый ого ому им ім ым ом ої ей")
+			add(runes[:n-2], "ий ій ый ого ому им ім ым ом ої")
+			// Not after і, where it would make the Russian name Сергей of Сергій.
+			if prev != 'і' {
+				add(runes[:n-2], "ей")
+			}
 		}
 	case last == 'ь':
 		add(stem, "ь я ю ем єм ом еві єві і и е ью ей")
+		// Кравець, Кравця.
+		if n > 4 && prev == 'ц' && runes[n-3] == 'е' {
+			add(append(slices.Clip(runes[:n-3]), 'ц'), "я ю ем еві ів")
+		}
 	case strings.ContainsRune("еєиіїуюыэ", last):
 		// No form of its own is known.
 	default:
@@ -152,6 +170,14 @@ func consonantForms(runes []rune, forms map[string]bool, add func([]rune, string
 	// The vowel before the last consonant drops or changes: Павел/Павла, Федір/Федора, Лев/Льва.
 	const oblique = "а у ові еві ом ем ю я і"
 	head := slices.Clip(runes[:n-2])
+	// Before a final к the vowel drops: Сашок/Сашка, and ек leaves a soft sign: Санёк/Санька.
+	if last == 'к' && n > 3 && (prev == 'о' || prev == 'е') {
+		if prev == 'е' && !strings.ContainsRune("жшщчцьйаеиіоуюя", runes[n-3]) {
+			head = append(head, 'ь')
+		}
+		add(append(head, last), oblique)
+		return
+	}
 	switch prev {
 	case 'е':
 		add(append(head, last), oblique)

@@ -1317,4 +1317,30 @@ func TestDayDeletionRetried(t *testing.T) {
 	if got := env.kinds(); len(got) != 0 || failures != 0 {
 		t.Fatalf("under self-destruct: %v, %d failures left", got, failures)
 	}
+
+	// A date's second row that goes through does not hide the first one's failure.
+	if err := daymem.DeleteChat(ctx, env.chatID); err != nil {
+		t.Fatalf("DeleteChat: %v", err)
+	}
+	seed()
+	row := models.ChatDay{ChatID: env.chatID, Day: env.today, Kind: models.ChatDayDay}
+	if err := db.DB.Create(&row).Error; err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	calls := 0
+	chatSwap(t, &chatDaysDeleteDay, func(ctx context.Context, chatID, id int64) (bool, error) {
+		switch calls++; calls {
+		case 1:
+			return false, os.ErrDeadlineExceeded
+		case 2:
+			if id == row.ID {
+				return true, nil // As if it had gone, with the notes row still there.
+			}
+		}
+		return daymem.DeleteDay(ctx, chatID, id)
+	})
+	j.takeBack(ctx, env.today, nil, nil, 0)
+	if got := env.kinds(); len(got) != 0 {
+		t.Fatalf("after one row failed: %v", got)
+	}
 }

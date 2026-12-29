@@ -610,10 +610,12 @@ func (j *dayJob) dropDay(ctx context.Context, date string) {
 		}
 		for _, d := range days {
 			if d.Date == date {
-				_, err = chatDaysDeleteDay(ctx, j.chatID, d.ID)
+				if _, err := chatDaysDeleteDay(ctx, j.chatID, d.ID); err != nil {
+					return err // A later row that goes through must not stop the retry.
+				}
 			}
 		}
-		return err
+		return nil
 	})
 }
 

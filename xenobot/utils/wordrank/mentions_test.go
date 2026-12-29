@@ -1,6 +1,9 @@
 package wordrank
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestMentions(t *testing.T) {
 	// Each form is one the name takes in a sentence, capitalised inside it.
@@ -15,6 +18,9 @@ func TestMentions(t *testing.T) {
 		"Тома": {"Тому", "Томі"}, "Віра": {"Віру"}, "Дана": {"Дані"}, "Olena": {"Olenas", "Olena’s"},
 		"James": {"James"}, "Василь": {"Василя"}, "Сергей": {"Сергея"}, "Сашко": {"Сашка"}, "Max 2": {"Max"},
 		"Мар'яна": {"Мар’яну"},
+		"Санёк":   {"Санька", "Саньку", "Саньком"}, "Сашок": {"Сашка", "Сашку", "Сашком"},
+		"Витёк": {"Витька"}, "Игорёк": {"Игорька", "Игорьку"}, "Вовчок": {"Вовчка", "Вовчком"},
+		"Кравець": {"Кравця", "Кравцю", "Кравцем", "Кравцеві"}, "Dan Brown": {"Dan"}, "Аля": {"Алін"},
 	}
 	for name, words := range forms {
 		for _, word := range words {
@@ -49,7 +55,7 @@ func TestMentions(t *testing.T) {
 		// A name with no word of its own counts only whole.
 		{"he will go", "Will", false},
 		{"Will he go", "Will", true},
-		{"Will he go", "Will Smith", false},
+		{"Will he go", "Will Smith", true},
 		{"We saw Will", "Will Smith", true},
 		{"Dan moved house", "Dan", true},
 		{"we saw the cat", "The Dude", false},
@@ -78,6 +84,11 @@ func TestMentions(t *testing.T) {
 		{"Бачили Яніна там", "Яна", false},
 		{"Бачили Аліна там", "Ала", false},
 		{"Бачили Поліна там", "Пола", false},
+		{"Бачили Аліна там", "Аля", false},
+		{"Бачили Поліну там", "Поля", false},
+		{"Бачили Аліною там", "Аля", false},
+		{"Dan moved house", "Dan Brown", true},
+		{"May we go", "May Lee", true},
 		{"Це Олін кіт", "Оля", true},
 		// One true case form of two names: matched for both.
 		{"Бачили Валентина там", "Валентин", true},
@@ -85,6 +96,191 @@ func TestMentions(t *testing.T) {
 	} {
 		if got := Mentions(c.text, c.name); got != c.want {
 			t.Errorf("Mentions(%q, %q) = %v", c.text, c.name, got)
+		}
+	}
+}
+
+// usualNames is a line a name: the name, then case forms of it that must name it.
+const usualNames = `
+Олександр Олександра Олександру Олександром
+Олександра Олександру Олександри
+Олексій Олексія Олексію
+Андрій Андрія Андрієві
+Анна Анну Анни
+Антон Антона Антону
+Артём Артема Артему
+Богдан Богдана Богданові
+Борис Бориса Борису
+Вадим Вадима Вадиму
+Валентин Валентина Валентину
+Валентина Валентину Валентини
+Валерій Валерія Валерію
+Валерія Валерію Валерії
+Валя Валю Валі
+Василь Василя Василю
+Вероніка Вероніку Вероніці
+Віктор Віктора Віктору
+Вікторія Вікторію Вікторії
+Віра Віру Віри
+Віталій Віталія Віталію
+Влад Влада Владу
+Галина Галину Галині
+Геннадій Геннадія Геннадію
+Григорій Григорія Григорію
+Даниїл Даниїла Даниїлу
+Дарина Дарину Дарині
+Денис Дениса Денису
+Дмитро Дмитра Дмитрові
+Діма Діму Діми
+Євген Євгена Євгену
+Женя Женю Жені
+Захар Захара Захару
+Зоя Зою Зої
+Іван Івана Іванові
+Ігор Ігоря Ігорю
+Ілля Іллю Іллі
+Інна Інну Інни
+Ірина Ірину Ірині
+Катерина Катерину Катерині
+Катя Катю Каті
+Кирило Кирила Кирилу
+Коля Колю Колі
+Костянтин Костянтина Костянтину
+Ксенія Ксенію Ксенії
+Лев Льва Льву
+Леся Лесю Лесі
+Лариса Ларису Ларисі
+Леонід Леоніда Леоніду
+Лілія Лілію Лілії
+Любов Любові
+Людмила Людмилу Людмилі
+Максим Максима Максиму
+Марина Марину Марині
+Марія Марію Марії
+Марк Марка Марку
+Марко Марка Маркові
+Антоніна Антоніну Антоніни
+Богдана Богдану Богдани
+Станіслава Станіславу Станіслави
+Владислава Владиславу Владислави
+Ярослава Ярославу Ярослави
+Саня Саню Сані
+Санька Саньку Саньки
+Сашка Сашку Сашки
+Лена Лену Лени
+Леон Леона Леону
+Діна Діну Діни
+Діон Діона Діону
+Валера Валеру Валері
+Guy Guys
+Ali Ali
+Ada Ada
+Ella Ella
+Микита Микиту Микиті
+Микола Миколу Миколі
+Михайло Михайла Михайлові
+Надія Надію Надії
+Назар Назара Назару
+Настя Настю Насті
+Наталія Наталію Наталії
+Ніна Ніну Ніні
+Оксана Оксану Оксані
+Олег Олега Олегу
+Олена Олену Олені
+Ольга Ольгу Ользі
+Оля Олю Олі
+Павло Павла Павлу
+Петро Петра Петрові
+Поліна Поліну Поліні
+Поля Полю
+Аліна Аліну Аліні
+Аля Алю
+Роман Романа Роману
+Руслан Руслана Руслану
+Санёк Санька Саньку
+Саша Сашу Саші
+Сашко Сашка Сашку
+Сашок Сашка Сашком
+Світлана Світлану Світлані
+Сергій Сергія Сергію
+Сергей Сергея Сергею
+Софія Софію Софії
+Станіслав Станіслава Станіславу
+Тамара Тамару Тамарі
+Тарас Тараса Тарасові
+Тетяна Тетяну Тетяні
+Тимур Тимура Тимуру
+Юлія Юлію Юлії
+Юля Юлю Юлі
+Юрій Юрія Юрію
+Яна Яну Яні
+Ярослав Ярослава Ярославу
+Анатолій Анатолія Анатолію
+Владислав Владислава Владиславу
+Дмитрий Дмитрия Дмитрию
+Алексей Алексея Алексею
+Михаил Михаила Михаилу
+Татьяна Татьяну Татьяне
+Екатерина Екатерину Екатерине
+Наташа Наташу Наташе
+Даша Дашу Даше
+Маша Машу Маше
+Паша Пашу Паше
+Миша Мишу Мише
+Вова Вову Вове
+Alex Alexs
+James James
+Anna Annas
+Dan Dans
+Will Will
+May May
+John Johns
+Maria Marias
+Olena Olenas
+`
+
+// sharedForms are the names of usualNames that do match another's plain form, and why.
+var sharedForms = map[[2]string]string{
+	{"Олександр", "Олександра"}: "a masculine name and its feminine form",
+	{"Богдан", "Богдана"}:       "a masculine name and its feminine form",
+	{"Валентин", "Валентина"}:   "a masculine name and its feminine form",
+	{"Валерій", "Валерія"}:      "a masculine name and its feminine form",
+	{"Станіслав", "Станіслава"}: "a masculine name and its feminine form",
+	{"Ярослав", "Ярослава"}:     "a masculine name and its feminine form",
+	{"Владислав", "Владислава"}: "a masculine name and its feminine form",
+	{"Сашко", "Сашка"}:          "Сашка is a case form of Сашко",
+	{"Сашка", "Сашко"}:          "Сашко is the vocative of Сашка",
+	{"Сашок", "Сашка"}:          "Сашка is a case form of Сашок",
+	{"Санёк", "Санька"}:         "Санька is a case form of Санёк",
+}
+
+func TestMentionsUsualNames(t *testing.T) {
+	var names []string
+	for _, line := range strings.Split(strings.TrimSpace(usualNames), "\n") {
+		fields := strings.Fields(line)
+		names = append(names, fields[0])
+		for _, form := range fields {
+			if text := "Вчора бачили " + form + " там"; !Mentions(text, fields[0]) {
+				t.Errorf("Mentions(%q, %q) = false", text, fields[0])
+			}
+		}
+	}
+	met := map[[2]string]bool{}
+	for _, name := range names {
+		for _, other := range names {
+			pair := [2]string{name, other}
+			if name == other || !Mentions("Вчора бачили "+other+" там", name) {
+				continue
+			}
+			met[pair] = true
+			if sharedForms[pair] == "" {
+				t.Errorf("%q matches %q", name, other)
+			}
+		}
+	}
+	for pair := range sharedForms {
+		if !met[pair] {
+			t.Errorf("exception %q is not needed", pair)
 		}
 	}
 }
