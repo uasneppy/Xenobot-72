@@ -65,7 +65,7 @@ func chatDaysProcessTask(task dayTask) {
 		return
 	}
 	defer release()
-	if _, _, ok := chatDaysPermit(ctx, task.chatID); !ok {
+	if _, _, ok, _ := chatDaysPermit(ctx, task.chatID); !ok {
 		return
 	}
 	ring, err := chatLogSince(ctx, client, task.chatID, 0)
@@ -74,7 +74,11 @@ func chatDaysProcessTask(task dayTask) {
 		log.WithField("chat_id", task.chatID).Debugf("[Chat] the message log could not be read for a day: %s", chatRedisErrClass(err))
 		return
 	}
-	loc := chatClock(ctx, task.chatID)
+	loc, err := chatDaysClock(ctx, task.chatID)
+	if err != nil {
+		showsUpCount(&chatDaysShedCount, "days", "shed")
+		return
+	}
 	j := &dayJob{
 		ctx: ctx, root: root, client: client, chatID: task.chatID, loc: loc,
 		today: dayDateOf(chatDaysNow(), loc), ring: ring,
@@ -83,21 +87,23 @@ func chatDaysProcessTask(task dayTask) {
 	case chatDaysNotes:
 		// Only the days that still have lines to read: the others wait for their hour after 04:00.
 		if j.closeThrough(dayShift(j.today, -1), true) {
-			j.notes(1)
+			j.notes()
 		}
 	case chatDaysClose:
 		j.closeThrough(min(task.date, dayShift(j.today, -1)), false)
 	case chatDaysCatchup:
 		if j.closeThrough(dayShift(j.today, -1), false) {
-			j.notes(chatDaysQuiet)
+			j.notes()
 		}
 	}
 }
 
 // closeThrough closes the open days up to last, oldest first. It reports false when one has to wait, so
-// nothing later may be written yet. withLines leaves out the days with no line above the covered position.
+// nothing later may be written yet. withLines leaves out the days with neither notes nor a line above the
+// covered position.
 func (j *dayJob) closeThrough(last string, withLines bool) bool {
 	from := dayShift(j.today, -chatDaysBack)
+	j.keepOldNotes(from)
 	closed, err := daymem.Closed(j.ctx, j.chatID, from)
 	if err != nil {
 		showsUpCount(&chatDaysShedCount, "days", "shed")
@@ -113,6 +119,19 @@ func (j *dayJob) closeThrough(last string, withLines bool) bool {
 		}
 	}
 	return true
+}
+
+// keepOldNotes makes the notes dated before from their days: those dates are never closed.
+func (j *dayJob) keepOldNotes(from string) {
+	dates, err := daymem.OldNotes(j.ctx, j.chatID, from)
+	for _, date := range dates {
+		if err == nil {
+			_, err = daymem.KeepNotes(j.ctx, j.chatID, date, 0)
+		}
+	}
+	if err != nil {
+		log.WithField("chat_id", j.chatID).Warn("[Chat] old notes could not be kept as their days")
+	}
 }
 
 // pending are the date's logged messages above the covered position.
@@ -150,10 +169,10 @@ func dayChunk(lines []chatLogEntry) (chunk, rest []chatLogEntry) {
 func (j *dayJob) closeDate(date string, withLines bool) bool {
 	basis, err := daymem.BasisOf(j.ctx, j.chatID, date)
 	if err != nil {
-		return false
+		return j.closeFailed(date, dayStopped)
 	}
 	lines := j.pending(date, basis.Covered)
-	if withLines && len(lines) == 0 {
+	if withLines && len(lines) == 0 && basis.NotesID == 0 {
 		return true
 	}
 	if basis.NotesID == 0 && !j.covers(date) {
@@ -163,11 +182,11 @@ func (j *dayJob) closeDate(date string, withLines bool) bool {
 	if j.waiting(date) {
 		return false
 	}
-	notes, noted, err := j.notesOf(date)
+	_, noted, err := j.notesOf(date)
 	if err != nil {
-		return false
+		return j.closeFailed(date, dayStopped)
 	}
-	quiet := noted+len(lines) < chatDaysQuiet && len(notes) == 0
+	quiet := noted+len(lines) < chatDaysQuiet
 	// Notes first, until one call can read the rest beside them.
 	for runs := 0; ; runs++ {
 		chunk, rest := dayChunk(lines)
@@ -181,7 +200,7 @@ func (j *dayJob) closeDate(date string, withLines bool) bool {
 			return j.closeFailed(date, out)
 		}
 		if basis, err = daymem.BasisOf(j.ctx, j.chatID, date); err != nil {
-			return false
+			return j.closeFailed(date, dayStopped)
 		}
 		lines = j.pending(date, basis.Covered)
 	}
@@ -194,8 +213,8 @@ func (j *dayJob) closeDate(date string, withLines bool) bool {
 	return true
 }
 
-// notes writes what is new about today; it starts only with at least least lines to read.
-func (j *dayJob) notes(least int) {
+// notes writes what is new about today. A day's first notes start only with enough lines to be worth a call.
+func (j *dayJob) notes() {
 	closed, err := daymem.Closed(j.ctx, j.chatID, j.today)
 	if err != nil || closed[j.today] {
 		return
@@ -206,7 +225,7 @@ func (j *dayJob) notes(least int) {
 			return
 		}
 		lines := j.pending(j.today, basis.Covered)
-		if len(lines) == 0 || (runs == 0 && len(lines) < least) {
+		if len(lines) == 0 || (runs == 0 && basis.NotesID == 0 && len(lines) < chatDaysQuiet) {
 			return
 		}
 		chunk, rest := dayChunk(lines)
@@ -254,9 +273,14 @@ func (j *dayJob) waiting(date string) bool {
 	return err != nil || n > 0
 }
 
-// closeFailed counts a try that reached the provider and settles the date after the last one: its notes
-// become the day, or an unreadable answer leaves a day with no points. It reports whether it is settled.
+// closeFailed follows a close that wrote nothing. A stop waits ten minutes and counts nothing; a try that
+// reached the provider is counted and, after the last one, settles the date: its notes become the day, or an
+// unreadable answer leaves a day with no points. It reports whether the date is settled.
 func (j *dayJob) closeFailed(date string, out dayOutcome) bool {
+	// Nothing waits after a shutdown, or after a switch or a pause held the write.
+	if out == dayStopped && j.root.Err() == nil {
+		j.set(chatDaysKey(j.chatID, "wait:"+date), chatDaysRetryWait)
+	}
 	if out != dayFailed && out != dayUnreadable {
 		return false
 	}
@@ -272,7 +296,8 @@ func (j *dayJob) closeFailed(date string, out dayOutcome) bool {
 		return false
 	}
 	basis, err := daymem.BasisOf(ctx, j.chatID, date)
-	if _, on := chatDaysStillOn(ctx, j.chatID); err != nil || !on {
+	if _, _, ok, _ := chatDaysAllowed(ctx, j.chatID); err != nil || !ok {
+		j.set(wait, chatDaysRetryWait)
 		return false
 	}
 	lines := j.pending(date, basis.Covered)
@@ -316,11 +341,15 @@ func runDaysCycle(ctx context.Context) {
 }
 
 // chatDaysCycleChat offers the close of a chat's past days from 04:00 plus its offset, and marks the days of a
-// chat whose messages self-destruct as never to be written. A chat with everything closed costs one read.
+// chat whose messages self-destruct as never to be written. A chat with everything closed costs one MGET
+// beside the cached zone and deletion rules.
 func chatDaysCycleChat(ctx context.Context, client *redis.Client, chatID int64) {
 	ctx, cancel := context.WithTimeout(ctx, chatDaysReadTimeout)
 	defer cancel()
-	loc := chatClock(ctx, chatID)
+	loc, err := chatDaysClock(ctx, chatID)
+	if err != nil {
+		return
+	}
 	offset := time.Duration(showsUpRitualOffset(chatID)) * time.Minute
 	// The day is over for the writer only once the offset has passed.
 	today := dayDateOf(chatDaysNow().Add(-offset), loc)
@@ -347,7 +376,7 @@ func chatDaysCycleChat(ctx context.Context, client *redis.Client, chatID int64) 
 	if n, err := client.Exists(ctx, chatDaysKey(chatID, "wait:"+dayShift(today, open-chatDaysBack))).Result(); err != nil || n > 0 {
 		return
 	}
-	if _, _, ok := chatDaysPermit(ctx, chatID); ok {
+	if _, _, ok, _ := chatDaysPermit(ctx, chatID); ok {
 		chatDaysOffer(dayTask{chatID: chatID, date: dayShift(today, -1), kind: chatDaysClose})
 	}
 }

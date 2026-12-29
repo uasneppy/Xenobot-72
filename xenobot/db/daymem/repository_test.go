@@ -546,3 +546,22 @@ func TestDayRekeyOntoRows(t *testing.T) {
 	require.NoError(t, db.DB.Model(&models.ChatDayPoint{}).Where("chat_id = ?", old).Count(&left).Error)
 	assert.Zero(t, left)
 }
+
+func TestOldNotes(t *testing.T) {
+	ctx := context.Background()
+	chatID := int64(-100777123401)
+	t.Cleanup(func() { _ = DeleteChat(ctx, chatID) })
+	for _, date := range []string{"2026-01-02", "2026-01-01", "2026-03-01"} {
+		basis, err := BasisOf(ctx, chatID, date)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok, err := AddNotes(ctx, chatID, date, basis, 1, 1, nil); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+	}
+	got, err := OldNotes(ctx, chatID, "2026-02-01")
+	if err != nil || !slices.Equal(got, []string{"2026-01-01", "2026-01-02"}) {
+		t.Fatalf("OldNotes = %v, %v", got, err)
+	}
+}

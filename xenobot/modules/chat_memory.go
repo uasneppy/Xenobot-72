@@ -409,7 +409,7 @@ var chatActivityDeleteMember = memberactivity.DeleteMember
 // leave; with greetings off a surviving row is caught only by the greeting's live member lookup, which deletes the row of
 // a member who is gone.
 func chatForgetMemberAt(ctx context.Context, chatID, userID, at int64) {
-	if chatMemoriesOn(ctx, chatID) || chatDaysOn(ctx, chatID) || chatRemindOn(ctx, chatID) || chatRecallOn(ctx, chatID) || logKeepsMembers(ctx, chatID) {
+	if chatMemoriesOn(ctx, chatID) || chatRemindOn(ctx, chatID) || chatRecallOn(ctx, chatID) || logKeepsMembers(ctx, chatID) {
 		chatMarkForgotten(ctx, chatID, userID, at)
 	}
 	if chatBirthdaysOn(ctx, chatID) {

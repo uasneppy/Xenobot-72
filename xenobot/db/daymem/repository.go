@@ -99,6 +99,21 @@ func Closed(ctx context.Context, chatID int64, from string) (map[string]bool, er
 	return closed, nil
 }
 
+// OldNotes returns the dates before before that still hold notes, oldest first.
+func OldNotes(ctx context.Context, chatID int64, before string) ([]string, error) {
+	tx, err := reader(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var dates []string
+	err = tx.Model(&models.ChatDay{}).Where("chat_id = ? AND kind = ? AND day < ?", chatID, models.ChatDayNotes, before).
+		Order("day").Pluck("day", &dates).Error
+	if err != nil {
+		return nil, xenoerrors.Wrapf(err, "list the old notes of chat %d", chatID)
+	}
+	return dates, nil
+}
+
 // write runs fn in one transaction holding the locks of the given chats.
 func write(ctx context.Context, what string, fn func(tx *gorm.DB) error, chatIDs ...int64) error {
 	if db.DB == nil {

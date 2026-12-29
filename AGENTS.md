@@ -5071,16 +5071,23 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 - Writing the day (`chat_days*.go`, Phase 61). Tasks are `notes` (offered by the message log after 150 messages, or 30 and 4 hours, 5
   minutes apart), `close` (the Shows Up tick's walk of `chatconv.ListDays`, from 04:00 plus the chat's 0..29 minute offset) and `catchup`
   (offered by whoever turns Daily memory on); `month` is not written yet. Days are written oldest first, each run one date only, because
-  the covered position (`daymem.Basis.Covered`) is one number per chat: a day that waits holds back every later one. Writing needs
-  `chatDaysPermit` (switches read fresh, writer equal to `DaysWriter`, no readable or unreadable self-destruct rule, breaker not paused),
-  checked before the call and again before the write; afterwards points of anything forgotten, opted out or removed meanwhile are deleted,
-  and the whole day when a switch went off. While `member:selfdestruct` is on the walk `Skip`s the last 7 dates and today (hourly).
+  the covered position (`daymem.Basis.Covered`) is one number per chat: a day that waits holds back every later one. A past date with
+  notes is closed by the notes task too; notes older than the 7 days become their days (`daymem.OldNotes`, `KeepNotes`). A day under 10
+  messages is quiet whatever else is stored, and a day's first notes need 10 unread lines. The zone is read with its error
+  (`chatDaysClock`, never `chatClock`'s silent default). Writing needs `chatDaysAllowed` (switches read fresh, writer equal to
+  `DaysWriter`, no readable or unreadable self-destruct rule), and a call also needs the breaker (`chatDaysPermit`); the write after a
+  call does not, the answer is paid for. After a write `takeBack` deletes points of anything forgotten, opted out or removed meanwhile;
+  one of the owner's four switches definitely off deletes the chat's whole memory (no gone row), self-destruct definitely on only the
+  day (gone row), an unreadable check is retried and then deletes just the new points, and a Staff Group answer deletes nothing.
   Opted-out members' lines are never sent, and no point names them or a member forgotten in the last 8 days
-  (`xenobot:chat:{<chat>}:forgotset`, IDs written with every forget marker; names are read from `users`). No Telegram call, no
-  `chatRecordFailure` (`TestDayGuards`).
+  (`xenobot:chat:{<chat>}:forgotset`, IDs written with every forget marker; names are read from `users`). A name that fits a person the
+  answer numbered for a point is theirs, not a namesake's; a note's `about` links follow its points into the day. `wordrank.Mentions`
+  matches case and possessive forms of name words of 3 letters or more that are not common words, judged by the text's capitals. No
+  Telegram call, no `chatRecordFailure` (`TestDayGuards`).
   Redis, under `xenobot:presence:{<chat>}:days:`: `n`, `cd`, `last` (the notes gate, 7 days, `cd` 5 minutes), `run` (one claim per chat,
-  7 minutes), `done:<date>` and `try:<date>` (8 days), `wait:<date>` (10 minutes after a failed close, an hour after the sixth of a
-  provider that keeps failing), `skip` (1 hour); budgets `xenobot:chat:day:b:c|g:...` (30 per chat and 600 in all an hour).
+  7 minutes), `done:<date>` and `try:<date>` (8 days), `wait:<date>` (10 minutes after a close that stopped on a budget, read or write,
+  or failed; an hour after the sixth try of a provider that keeps failing), `skip` (1 hour); budgets `xenobot:chat:day:b:c|g:...` (30
+  per chat and 600 in all an hour).
 
 ## Migrations
 

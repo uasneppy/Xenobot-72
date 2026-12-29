@@ -70,6 +70,8 @@ var (
 	// reaches the job through a variable (TestCommandRepliesStayInsideTheHandler).
 	chatDaysOffer   = chatDaysEnqueue
 	chatDaysProcess = chatDaysProcessTask
+	// chatDaysCheckWaits are the waits between tries of the checks made after a write. A variable for tests.
+	chatDaysCheckWaits = []time.Duration{200 * time.Millisecond, 600 * time.Millisecond, 1500 * time.Millisecond}
 	// chatDaysConvFresh reads the owner's switches from the database before anything is written.
 	chatDaysConvFresh = chatConvGetFresh
 
@@ -126,10 +128,16 @@ func dayShift(date string, days int) string {
 	return d.AddDate(0, 0, days).Format(chatDaysDateShape)
 }
 
-// chatDaysSwitched reports whether the settings and the chat allow a daily memory: Conversations, Message
-// log, Memory and Daily memory on, and no Staff Group.
+// chatDaysOwnerOn reports whether the owner's four switches are on: Conversations, Message log, Memory and
+// Daily memory.
+func chatDaysOwnerOn(conv chatconv.Settings) bool {
+	return conv.Enabled && conv.LogEnabled && conv.MemoriesEnabled && conv.DaysEnabled
+}
+
+// chatDaysSwitched reports whether a daily memory may be written: the four switches on and no Staff Group. A
+// Staff Group answer that cannot be read is yes, so this never decides a deletion.
 func chatDaysSwitched(chatID int64, conv chatconv.Settings) bool {
-	return conv.Enabled && conv.LogEnabled && conv.MemoriesEnabled && conv.DaysEnabled && !presenceIsStaffGroup(chatID)
+	return chatDaysOwnerOn(conv) && !presenceIsStaffGroup(chatID)
 }
 
 // chatDaysOn is chatDaysSwitched on the cached setting. A setting that cannot be read is off.
@@ -160,29 +168,44 @@ func chatDaysSelfDestruct(ctx context.Context, chatID int64) (bool, error) {
 	return stored && deletion.ValidateRuleDelay(deletion.KindMemberSelfDestruct, delay) == nil, nil
 }
 
-// chatDaysStillOn reads the switches fresh and the self-destruct rule: what a stored memory needs. Anything
-// that cannot be read is no.
-func chatDaysStillOn(ctx context.Context, chatID int64) (chatconv.Settings, bool) {
-	conv, err := chatDaysConvFresh(ctx, chatID)
-	if err != nil || !chatDaysSwitched(chatID, conv) {
-		return conv, false
+// chatDaysClock is the group's zone, chatClock with its error: a zone that cannot be read must not be taken
+// for the default, which could end a day that is still running.
+func chatDaysClock(ctx context.Context, chatID int64) (*time.Location, error) {
+	value, err := chatTimezoneLookup(ctx, chatID)
+	if err != nil {
+		return nil, fmt.Errorf("read the timezone of chat %d: %w", chatID, err)
 	}
-	destructs, err := chatDaysSelfDestruct(ctx, chatID)
-	return conv, err == nil && !destructs
+	if loc, ok := parseStoredTimezone(value); ok {
+		return loc, nil
+	}
+	return defaultChatLocation(), nil
 }
 
-// chatDaysPermit says who may write the chat's memory now: the switches on, the writer the owner agreed to,
-// no self-destruct rule and the provider not paused.
-func chatDaysPermit(ctx context.Context, chatID int64) (provider, model string, ok bool) {
-	conv, on := chatDaysStillOn(ctx, chatID)
-	if !on {
-		return "", "", false
+// chatDaysAllowed says who may write the chat's memory: the switches on, read fresh, the writer the owner
+// agreed to and no self-destruct rule. err is a check that could not be read.
+func chatDaysAllowed(ctx context.Context, chatID int64) (provider, model string, ok bool, err error) {
+	conv, err := chatDaysConvFresh(ctx, chatID)
+	if err != nil || !chatDaysSwitched(chatID, conv) {
+		return "", "", false, err
+	}
+	destructs, err := chatDaysSelfDestruct(ctx, chatID)
+	if err != nil || destructs {
+		return "", "", false, err
 	}
 	provider, model, ok = dayWriterOf(conv)
-	if !ok || provider != conv.DaysWriter || chatBreaker(provider).isPaused(chatID, raidNow()) {
-		return "", "", false
+	if !ok || provider != conv.DaysWriter {
+		return "", "", false, nil
 	}
-	return provider, model, true
+	return provider, model, true, nil
+}
+
+// chatDaysPermit is chatDaysAllowed for a call that is about to be made: the provider must not be paused.
+func chatDaysPermit(ctx context.Context, chatID int64) (provider, model string, ok bool, err error) {
+	provider, model, ok, err = chatDaysAllowed(ctx, chatID)
+	if ok && chatBreaker(provider).isPaused(chatID, raidNow()) {
+		ok = false
+	}
+	return provider, model, ok, err
 }
 
 // chatDaysKey is one of the chat's daily memory keys (the chat ID is a hash tag).

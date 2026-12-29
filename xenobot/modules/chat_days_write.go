@@ -37,12 +37,14 @@ type dayInput struct {
 	quiet         bool
 }
 
-// dayOutcome is what became of a call: written, not tried (a switch, budget, pause, shutdown or a stale
-// basis), or one that reached the provider and failed or brought nothing readable.
+// dayOutcome is what became of a call: written; held back by a switch or a pause; stopped by a budget, a read
+// or write that failed, a stale basis or a shutdown; or one that reached the provider and failed or brought
+// nothing readable.
 type dayOutcome int
 
 const (
 	dayWritten dayOutcome = iota
+	dayHeld
 	dayStopped
 	dayFailed
 	dayUnreadable
@@ -50,8 +52,9 @@ const (
 
 // dayLine is one numbered line of a request with what a point made from it carries.
 type dayLine struct {
-	item              chatprompt.DayItem
-	sources, messages []int64
+	item chatprompt.DayItem
+	// about is whom an earlier note's point is about, kept even when the writer cannot be shown them.
+	about, sources, messages []int64
 	// at is when the line was written, 0 for a note.
 	at             int64
 	note, own, fit bool
@@ -65,9 +68,19 @@ type dayPerson struct {
 // dayPeopleInText returns the people whose name appears in text, so a point can be found by person even
 // when the answer did not number them.
 func dayPeopleInText(text string, people []dayPerson) []int64 {
+	return dayPeopleNamed(text, people, nil)
+}
+
+// dayNamed reports whether text names name by a word not in taken: a word that fits somebody the answer
+// numbered for the point is theirs, not a namesake's.
+func dayNamed(text, name string, taken map[int]bool) bool {
+	return slices.ContainsFunc(wordrank.Mentioned(text, name), func(i int) bool { return !taken[i] })
+}
+
+func dayPeopleNamed(text string, people []dayPerson, taken map[int]bool) []int64 {
 	var ids []int64
 	for _, p := range people {
-		if wordrank.Mentions(text, p.Name) && !slices.Contains(ids, p.ID) {
+		if dayNamed(text, p.Name, taken) && !slices.Contains(ids, p.ID) {
 			ids = append(ids, p.ID)
 		}
 	}
@@ -144,12 +157,13 @@ func (j *dayJob) keptOut(ctx context.Context) (dayKeptOut, error) {
 	return k, nil
 }
 
-// refuses reports whether the point names somebody kept out. A forgotten member may be named again once they
-// wrote since and every line the point comes from is later than the forget.
-func (k dayKeptOut) refuses(j *dayJob, p daymem.Point, times []int64) bool {
+// refuses reports whether the point names somebody kept out, in its links or by a word that is not in taken. A
+// forgotten member may be named again once they wrote since and every line the point comes from is later than
+// the forget.
+func (k dayKeptOut) refuses(j *dayJob, p daymem.Point, times []int64, taken map[int]bool) bool {
 	for id, names := range k.names {
 		named := slices.Contains(p.About, id) || slices.Contains(p.Sources, id) ||
-			slices.ContainsFunc(names, func(name string) bool { return wordrank.Mentions(p.Text, name) })
+			slices.ContainsFunc(names, func(name string) bool { return dayNamed(p.Text, name, taken) })
 		if !named {
 			continue
 		}
@@ -180,36 +194,52 @@ func (j *dayJob) ringPeople() []dayPerson {
 	return people
 }
 
-// ownLines reads the bot's own lines this call shows: the date's, above the covered position, up to the last
-// line read or, with the date's last lines, all of them. A line that answered somebody opted out or
-// forgotten, or a message taken back, is left out. top is the highest ID read, left out or not.
-func (j *dayJob) ownLines(ctx context.Context, in dayInput, opted map[int64]bool) (kept []chatOwnWord, top int64, ok bool) {
-	words, err := chatOwnWords(ctx, j.client, j.chatID, dayStart(in.date, j.loc).Unix())
+// ownLines reads the bot's own lines. shown are the ones this call shows: the date's, above the covered
+// position, up to the last line read or, with the date's last lines, all of them. known are the IDs of every
+// line that may be shown at all, so a reply to one of an earlier run is still a reply to the bot. A line that
+// answered somebody opted out or forgotten, or a message taken back, is neither. top is the highest ID read,
+// left out or not.
+func (j *dayJob) ownLines(ctx context.Context, in dayInput, opted map[int64]bool) (shown []chatOwnWord, known []int64, top int64, ok bool) {
+	words, err := chatOwnWords(ctx, j.client, j.chatID, 0)
 	if err != nil {
-		return nil, 0, false
+		return nil, nil, 0, false
+	}
+	marksOf := func(w chatOwnWord) []chatLogEntry {
+		marks := []chatLogEntry{{MessageID: w.MessageID, UserID: w.AnsweredID, At: w.At}}
+		for _, id := range w.ReplyTo {
+			marks = append(marks, chatLogEntry{MessageID: id})
+		}
+		return marks
+	}
+	var all []chatLogEntry
+	for _, w := range words {
+		all = append(all, marksOf(w)...)
+	}
+	// One check of every line's markers together.
+	clean, readable := chatSummaryCheckInputMarkers(ctx, j.client, j.chatID, all, true)
+	if !readable {
+		return nil, nil, 0, false
+	}
+	stands := make(map[chatLogEntry]bool, len(clean))
+	for _, e := range clean {
+		stands[e] = true
 	}
 	for _, w := range words {
+		keep := !opted[w.AnsweredID] && !lexguard.Check(w.Text).Blocked &&
+			!slices.ContainsFunc(marksOf(w), func(e chatLogEntry) bool { return !stands[e] })
+		if keep {
+			known = append(known, w.MessageID)
+		}
 		if w.MessageID <= in.basis.Covered || dayDateOf(time.Unix(w.At, 0), j.loc) != in.date ||
 			(!in.last && (len(in.lines) == 0 || w.MessageID > in.lines[len(in.lines)-1].MessageID)) {
 			continue
 		}
 		top = max(top, w.MessageID)
-		if opted[w.AnsweredID] || lexguard.Check(w.Text).Blocked {
-			continue
-		}
-		marks := []chatLogEntry{{MessageID: w.MessageID, UserID: w.AnsweredID, At: w.At}}
-		for _, id := range w.ReplyTo {
-			marks = append(marks, chatLogEntry{MessageID: id})
-		}
-		taken, readable := chatSummaryCheckInputMarkers(ctx, j.client, j.chatID, marks, true)
-		if !readable {
-			return nil, 0, false
-		}
-		if len(taken) == len(marks) {
-			kept = append(kept, w)
+		if keep {
+			shown = append(shown, w)
 		}
 	}
-	return kept, top, true
+	return shown, known, top, true
 }
 
 // memberLines are the lines of the input that may be shown.
@@ -234,7 +264,9 @@ type dayRequest struct {
 
 // request numbers the people and lines: earlier notes first, then the messages and the bot's lines in the
 // order they were sent. People are the authors of the lines and whom the notes are about.
-func (j *dayJob) request(ctx context.Context, date string, notes []daymem.Point, members []chatLogEntry, own []chatOwnWord) dayRequest {
+func (j *dayJob) request(ctx context.Context, date string, notes []daymem.Point, members []chatLogEntry,
+	own []chatOwnWord, botIDs []int64,
+) dayRequest {
 	var r dayRequest
 	byID := make(map[int64]chatLogEntry, len(j.ring))
 	newest := map[int64]chatLogEntry{}
@@ -255,7 +287,7 @@ func (j *dayJob) request(ctx context.Context, date string, notes []daymem.Point,
 	}
 	for _, p := range notes {
 		line := dayLine{
-			item: chatprompt.DayItem{Note: true, Text: p.Text}, sources: p.Sources, messages: p.Messages,
+			item: chatprompt.DayItem{Note: true, Text: p.Text}, about: p.About, sources: p.Sources, messages: p.Messages,
 			note: true, own: p.Own, fit: p.Fit,
 		}
 		for _, id := range p.About {
@@ -271,7 +303,7 @@ func (j *dayJob) request(ctx context.Context, date string, notes []daymem.Point,
 		item := chatprompt.DayItem{Who: number[e.UserID], At: time.Unix(e.At, 0).In(j.loc), Topic: e.Thread, Text: e.shownText()}
 		if target, ok := byID[e.ReplyTo]; ok {
 			item.To = number[target.UserID]
-		} else if slices.ContainsFunc(own, func(w chatOwnWord) bool { return w.MessageID == e.ReplyTo }) {
+		} else if slices.Contains(botIDs, e.ReplyTo) {
 			item.To = chatprompt.DayToBot
 		}
 		said = append(said, dayLine{item: item, sources: []int64{e.UserID}, messages: []int64{e.MessageID}, at: e.At, fit: true})
@@ -320,15 +352,37 @@ func (j *dayJob) request(ctx context.Context, date string, notes []daymem.Point,
 // writer, or on a quiet day, it stores the covered position without a call.
 func (j *dayJob) write(in dayInput) dayOutcome {
 	start := time.Now().Unix()
-	provider, model, ok := chatDaysPermit(j.ctx, j.chatID)
-	if !ok || j.root.Err() != nil {
+	if j.root.Err() != nil {
 		return dayStopped
+	}
+	provider, model, ok, err := chatDaysPermit(j.ctx, j.chatID)
+	switch {
+	case err != nil:
+		return dayStopped
+	case !ok:
+		return dayHeld
+	}
+	var notes []daymem.Point
+	if in.closing && !in.quiet {
+		if notes, _, err = j.notesOf(in.date); err != nil {
+			return dayStopped
+		}
+	}
+	// The budget comes before the marker reads, so a used-up one costs nothing more.
+	if !in.quiet && (len(in.lines) > 0 || len(notes) > 0) {
+		switch chatReserveChat(j.client, j.chatID, chatDaysBudgetFamily, chatDaysChatHourlyBudget, chatDaysGlobalHourlyBudget) {
+		case chatBudgetCapped:
+			showsUpCount(&chatDaysCappedCount, "days", "capped")
+			return dayStopped
+		case chatBudgetFault:
+			return dayStopped
+		}
 	}
 	opted, err := daymem.OptedOut(j.ctx, j.chatID)
 	if err != nil {
 		return dayStopped
 	}
-	own, top, ok := j.ownLines(j.ctx, in, opted)
+	own, botIDs, top, ok := j.ownLines(j.ctx, in, opted)
 	if !ok {
 		return dayStopped
 	}
@@ -340,28 +394,15 @@ func (j *dayJob) write(in dayInput) dayOutcome {
 	if len(in.lines) > 0 {
 		covered = max(covered, in.lines[len(in.lines)-1].MessageID)
 	}
-	var notes []daymem.Point
-	if in.closing {
-		if notes, _, err = j.notesOf(in.date); err != nil {
-			return dayStopped
-		}
-		// A note about somebody who has since opted out is not shown again.
-		notes = slices.DeleteFunc(notes, func(p daymem.Point) bool {
-			return slices.ContainsFunc(slices.Concat(p.About, p.Sources), func(id int64) bool { return opted[id] })
-		})
-	}
+	// A note about somebody who has since opted out is not shown again.
+	notes = slices.DeleteFunc(notes, func(p daymem.Point) bool {
+		return slices.ContainsFunc(slices.Concat(p.About, p.Sources), func(id int64) bool { return opted[id] })
+	})
 	if in.quiet || (len(members) == 0 && len(notes) == 0) {
 		return j.store(in, covered, "", nil, start)
 	}
 
-	switch chatReserveChat(j.client, j.chatID, chatDaysBudgetFamily, chatDaysChatHourlyBudget, chatDaysGlobalHourlyBudget) {
-	case chatBudgetCapped:
-		showsUpCount(&chatDaysCappedCount, "days", "capped")
-		return dayStopped
-	case chatBudgetFault:
-		return dayStopped
-	}
-	r := j.request(j.ctx, in.date, notes, members, own)
+	r := j.request(j.ctx, in.date, notes, members, own, botIDs)
 	answer, out := j.ask(provider, model, in.closing, r)
 	if out != dayWritten {
 		return out
@@ -425,11 +466,21 @@ func (j *dayJob) accept(r dayRequest, answer chatprompt.DayAnswer, kept dayKeptO
 		for _, n := range a.People {
 			p.About = append(p.About, r.people[n-1])
 		}
-		p.About = append(p.About, dayPeopleInText(p.Text, people)...)
+		// The words that fit somebody the answer numbered are theirs.
+		taken := map[int]bool{}
+		for _, person := range people {
+			if slices.Contains(p.About, person.ID) {
+				for _, i := range wordrank.Mentioned(p.Text, person.Name) {
+					taken[i] = true
+				}
+			}
+		}
+		p.About = append(p.About, dayPeopleNamed(p.Text, people, taken)...)
 		var times []int64
 		ownLine := false
 		for _, n := range a.Lines {
 			line := r.lines[n-1]
+			p.About = append(p.About, line.about...)
 			p.Sources = append(p.Sources, line.sources...)
 			p.Messages = append(p.Messages, line.messages...)
 			p.Fit = p.Fit && line.fit
@@ -446,7 +497,7 @@ func (j *dayJob) accept(r dayRequest, answer chatprompt.DayAnswer, kept dayKeptO
 			}
 		}
 		p.Own = a.Own && ownLine
-		if !kept.refuses(j, p, times) {
+		if !kept.refuses(j, p, times, taken) {
 			points = append(points, p)
 		}
 	}
@@ -463,21 +514,21 @@ func (j *dayJob) accept(r dayRequest, answer chatprompt.DayAnswer, kept dayKeptO
 }
 
 // store writes the notes or the day while the switches still hold, then removes what was taken back while
-// it was written.
+// it was written. A pause does not stop it: the answer is paid for.
 func (j *dayJob) store(in dayInput, covered int64, mood string, points []daymem.Point, start int64) dayOutcome {
 	if j.root.Err() != nil {
 		return dayStopped
 	}
-	if _, _, ok := chatDaysPermit(j.ctx, j.chatID); !ok {
+	_, _, ok, err := chatDaysAllowed(j.ctx, j.chatID)
+	switch {
+	case err != nil:
 		return dayStopped
+	case !ok:
+		return dayHeld
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(j.root), chatDaysWriteTimeout)
 	defer cancel()
-	var (
-		ids []int64
-		ok  bool
-		err error
-	)
+	var ids []int64
 	if in.closing {
 		ids, ok, err = daymem.Close(ctx, j.chatID, in.date, in.basis, covered, len(in.lines), mood, points)
 	} else {
@@ -490,29 +541,79 @@ func (j *dayJob) store(in dayInput, covered int64, mood string, points []daymem.
 	if !ok {
 		return dayStopped
 	}
-	j.takeBack(ctx, in.date, points[:len(ids)], ids, start)
+	if j.takeBack(ctx, in.date, points[:len(ids)], ids, start) {
+		return dayHeld
+	}
 	return dayWritten
 }
 
-// takeBack deletes what was written across a forget, an opt-out, a removed message or a switch that went
-// off since start: the whole day after a switch-off, else the points concerned. What cannot be read counts as
-// taken back.
-func (j *dayJob) takeBack(ctx context.Context, date string, points []daymem.Point, ids []int64, start int64) {
-	fields := log.Fields{"chat_id": j.chatID}
-	conv, convErr := chatDaysConvFresh(ctx, j.chatID)
-	destructs, rulesErr := chatDaysSelfDestruct(ctx, j.chatID)
-	if (convErr == nil && !chatDaysSwitched(j.chatID, conv)) || (rulesErr == nil && destructs) {
-		days, err := daymem.Recent(ctx, j.chatID, date)
-		for _, d := range days {
-			if d.Date == date && err == nil {
-				_, err = daymem.DeleteDay(ctx, j.chatID, d.ID)
-			}
+// takeBack deletes what was written across a change since start and reports whether a whole day or more went:
+// everything after a switch-off, the day once messages self-destruct, else the points of a forget, an opt-out
+// or a removed message. A check that cannot be read is tried again; if it never can, the points just written go.
+func (j *dayJob) takeBack(ctx context.Context, date string, points []daymem.Point, ids []int64, start int64) bool {
+	for try := 0; ; try++ {
+		conv, convErr := chatDaysConvFresh(ctx, j.chatID)
+		if convErr == nil && !chatDaysOwnerOn(conv) {
+			j.wipe(ctx)
+			return true
 		}
-		if err != nil {
-			log.WithFields(fields).Warn("[Chat] a daily memory written across a switch-off could not be deleted")
+		destructs, rulesErr := chatDaysSelfDestruct(ctx, j.chatID)
+		if rulesErr == nil && destructs {
+			j.dropDay(ctx, date)
+			return true
 		}
-		return
+		if errors.Join(convErr, rulesErr) == nil && j.dropTakenBack(ctx, points, ids, start) == nil {
+			return false
+		}
+		if try >= len(chatDaysCheckWaits) || ctx.Err() != nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(chatDaysCheckWaits[try]):
+		}
 	}
+	log.WithField("chat_id", j.chatID).Warn("[Chat] a written daily memory could not be checked; its new points are deleted")
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatDaysWriteTimeout)
+	defer cancel()
+	for _, id := range ids {
+		if _, err := daymem.DeletePoint(ctx, j.chatID, id); err != nil {
+			log.WithField("chat_id", j.chatID).Warn("[Chat] an unchecked point could not be deleted")
+		}
+	}
+	return false
+}
+
+// wipe removes the chat's whole memory, as switching it off does, with no gone row and no done mark, so that
+// switching it on again writes the days anew.
+func (j *dayJob) wipe(ctx context.Context) {
+	if err := daymem.DeleteChat(ctx, j.chatID); err != nil {
+		log.WithField("chat_id", j.chatID).Warn("[Chat] a daily memory written across a switch-off could not be deleted")
+	}
+	keys := make([]string, 0, chatDaysBack+1)
+	for i := chatDaysBack + 1; i > 0; i-- {
+		keys = append(keys, chatDaysKey(j.chatID, "done:"+dayShift(j.today, -i)))
+	}
+	if err := j.client.Del(ctx, keys...).Err(); err != nil {
+		log.WithField("chat_id", j.chatID).Debugf("[Chat] the done marks could not be deleted: %s", chatRedisErrClass(err))
+	}
+}
+
+// dropDay removes one date and leaves it gone.
+func (j *dayJob) dropDay(ctx context.Context, date string) {
+	days, err := daymem.Recent(ctx, j.chatID, date)
+	for _, d := range days {
+		if d.Date == date && err == nil {
+			_, err = daymem.DeleteDay(ctx, j.chatID, d.ID)
+		}
+	}
+	if err != nil {
+		log.WithField("chat_id", j.chatID).Warn("[Chat] a day of self-destructing messages could not be deleted")
+	}
+}
+
+// dropTakenBack deletes the points of anybody forgotten or opted out, or of a message removed, since start.
+func (j *dayJob) dropTakenBack(ctx context.Context, points []daymem.Point, ids []int64, start int64) error {
 	var messages []chatLogEntry
 	for _, p := range points {
 		for _, id := range p.Messages {
@@ -522,18 +623,19 @@ func (j *dayJob) takeBack(ctx context.Context, date string, points []daymem.Poin
 	forgotten, forgotErr := j.forgottenSince(ctx, start)
 	opted, optedErr := daymem.OptedOut(ctx, j.chatID)
 	removed, removedErr := chatSummaryAIForgottenSet(ctx, j.client, j.chatID, messages)
+	if err := errors.Join(forgotErr, optedErr, removedErr); err != nil {
+		return err
+	}
+	var errs []error
 	for i, p := range points {
-		gone := errors.Join(convErr, rulesErr, forgotErr, optedErr, removedErr) != nil ||
-			slices.ContainsFunc(slices.Concat(p.About, p.Sources), func(id int64) bool {
-				_, left := forgotten[id]
-				return left || opted[id]
-			}) ||
-			slices.ContainsFunc(p.Messages, func(id int64) bool { return removed[id] })
-		if !gone {
-			continue
-		}
-		if _, err := daymem.DeletePoint(ctx, j.chatID, ids[i]); err != nil {
-			log.WithFields(fields).Warn("[Chat] a point written across a forget could not be deleted")
+		gone := slices.ContainsFunc(slices.Concat(p.About, p.Sources), func(id int64) bool {
+			_, left := forgotten[id]
+			return left || opted[id]
+		}) || slices.ContainsFunc(p.Messages, func(id int64) bool { return removed[id] })
+		if gone {
+			_, err := daymem.DeletePoint(ctx, j.chatID, ids[i])
+			errs = append(errs, err)
 		}
 	}
+	return errors.Join(errs...)
 }
