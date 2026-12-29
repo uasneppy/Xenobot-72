@@ -4,6 +4,8 @@ package daymem
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -173,16 +175,50 @@ func TestDayWrites(t *testing.T) {
 		assert.Equal(t, int64(70), days[0].LastLogID)
 		assert.Equal(t, 15, days[0].Messages)
 
-		require.NoError(t, DropNotes(ctx, c))
-		addNotes(t, c, "2026-12-26", 80, 1, Point{Text: "gone soon", About: []int64{3}})
-		require.NoError(t, DropNotes(ctx, c))
-		assert.Zero(t, rows(t, c, models.ChatDayNotes))
-		assert.Equal(t, int64(1), links(t, c))
+	})
+
+	t.Run("keep notes keeps 12 spread over the day", func(t *testing.T) {
+		c := testChat(t)
+		var notes []Point
+		for i := range 20 {
+			notes = append(notes, Point{Text: fmt.Sprintf("n%02d", i), About: []int64{int64(i + 1)}})
+		}
+		addNotes(t, c, "2026-12-25", 40, 200, notes...)
+		kept, err := KeepNotes(ctx, c, "2026-12-25", 40)
+		require.NoError(t, err)
+		require.True(t, kept)
+		days, err := Recent(ctx, c, "2026-12-25")
+		require.NoError(t, err)
+		require.Len(t, days, 1)
+		got := texts(days)
+		require.Len(t, got, 12)
+		assert.Equal(t, "n00", got[0])
+		assert.Equal(t, "n19", got[11])
+		assert.True(t, slices.IsSorted(got), "order: %v", got)
+		assert.Equal(t, int64(12), links(t, c), "the links of the others went too")
+		var points int64
+		require.NoError(t, db.DB.Model(&models.ChatDayPoint{}).Where("chat_id = ?", c).Count(&points).Error)
+		assert.Equal(t, int64(12), points)
+
+		// Beside a day with 10 points, the two places left go to the first and the last note.
+		c = testChat(t)
+		closeDay(t, c, "2026-12-25", 10, notes[:10]...)
+		addNotes(t, c, "2026-12-25", 40, 200, notes[10:]...)
+		kept, err = KeepNotes(ctx, c, "2026-12-25", 40)
+		require.NoError(t, err)
+		require.True(t, kept)
+		days, err = Recent(ctx, c, "2026-12-25")
+		require.NoError(t, err)
+		require.Len(t, days, 1)
+		got = texts(days)
+		require.Len(t, got, 12)
+		assert.Equal(t, []string{"n10", "n19"}, got[10:])
+		assert.Equal(t, int64(12), links(t, c))
 	})
 
 	t.Run("an invalid entry is refused", func(t *testing.T) {
 		c := testChat(t)
-		for _, p := range []string{"", strings.Repeat("x", 201)} {
+		for _, p := range []string{"", " \n\t ", strings.Repeat("x", 201)} {
 			_, _, err := AddNotes(ctx, c, "2026-12-25", Basis{}, 1, 1, []Point{{Text: p}})
 			assert.ErrorIs(t, err, ErrInvalidEntry)
 		}
@@ -443,4 +479,70 @@ func TestDayRekey(t *testing.T) {
 	moved, err = Recent(ctx, next, "2026-12-01")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"kept"}, texts(moved))
+}
+
+func TestDaySkip(t *testing.T) {
+	ctx := context.Background()
+	c, other := testChat(t), testChat(t)
+	closeDay(t, c, "2026-12-23", 10, Point{Text: "closed"})
+	addNotes(t, c, "2026-12-23", 30, 1, Point{Text: "late note", About: []int64{1}})
+	addNotes(t, c, "2026-12-24", 40, 1, Point{Text: "note", About: []int64{1}})
+	addNotes(t, c, "2026-12-20", 50, 1, Point{Text: "a date not named"})
+	addNotes(t, other, "2026-12-24", 40, 1, Point{Text: "elsewhere"})
+
+	dates := []string{"2026-12-23", "2026-12-24", "2026-12-25"}
+	state := func() []models.ChatDay {
+		t.Helper()
+		var got []models.ChatDay
+		require.NoError(t, db.DB.Where("chat_id = ?", c).Order("day, kind").Find(&got).Error)
+		return got
+	}
+	require.NoError(t, Skip(ctx, c, dates))
+	assert.Zero(t, rows(t, c, models.ChatDayNotes))
+	assert.Zero(t, links(t, c))
+	days, err := Recent(ctx, c, "2026-12-01")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"closed"}, texts(days), "a day that exists stays")
+	var got []string
+	for _, r := range state() {
+		got = append(got, fmt.Sprintf("%s %s %d", r.Day, r.Kind, r.LastLogID))
+	}
+	assert.Equal(t, []string{
+		"2026-12-20 gone 50", "2026-12-23 day 30", "2026-12-24 gone 40", "2026-12-25 gone 0",
+	}, got)
+	before := state()
+	require.NoError(t, Skip(ctx, c, dates))
+	assert.Equal(t, before, state(), "a second call changes nothing")
+	basis, err := BasisOf(ctx, c, "2026-12-24")
+	require.NoError(t, err)
+	assert.Equal(t, Basis{Covered: 50}, basis)
+	days, err = Recent(ctx, other, "2026-12-01")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"elsewhere"}, texts(days))
+	assert.ErrorIs(t, Skip(ctx, c, []string{"yesterday"}), ErrInvalidEntry)
+}
+
+// TestDayRekeyOntoRows: the new chat already remembers or has deleted some of the old chat's dates.
+func TestDayRekeyOntoRows(t *testing.T) {
+	ctx := context.Background()
+	old, next := testChat(t), testChat(t)
+	closeDay(t, old, "2026-12-20", 1, Point{Text: "old twin"})
+	closeDay(t, old, "2026-12-21", 2, Point{Text: "old but deleted there", About: []int64{1}})
+	closeDay(t, old, "2026-12-22", 3, Point{Text: "old only"})
+	closeDay(t, next, "2026-12-20", 4, Point{Text: "new twin"})
+	closeDay(t, next, "2026-12-21", 5, Point{Text: "deleted"})
+	days, err := Recent(ctx, next, "2026-12-21")
+	require.NoError(t, err)
+	_, err = DeleteDay(ctx, next, days[0].ID)
+	require.NoError(t, err)
+
+	require.NoError(t, Rekey(ctx, old, next))
+	days, err = Recent(ctx, next, "2026-12-01")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"new twin", "old only"}, texts(days))
+	assert.Zero(t, links(t, next))
+	assert.Zero(t, links(t, old))
+	var left int64
+	require.NoError(t, db.DB.Model(&models.ChatDayPoint{}).Where("chat_id = ?", old).Count(&left).Error)
+	assert.Zero(t, left)
 }

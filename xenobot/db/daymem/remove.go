@@ -26,6 +26,22 @@ func deletePoints(tx *gorm.DB, chatID int64, ids []int64) (int64, error) {
 	return deleted, nil
 }
 
+// trimPoints deletes the points of all that are not among keep.
+func trimPoints(tx *gorm.DB, chatID int64, all, keep []Point) error {
+	kept := make(map[int64]bool, len(keep))
+	for _, p := range keep {
+		kept[p.ID] = true
+	}
+	var ids []int64
+	for _, p := range all {
+		if !kept[p.ID] {
+			ids = append(ids, p.ID)
+		}
+	}
+	_, err := deletePoints(tx, chatID, ids)
+	return err
+}
+
 // deleteRowPoints deletes every point of one row.
 func deleteRowPoints(tx *gorm.DB, chatID, dayID int64) error {
 	var ids []int64
@@ -217,7 +233,7 @@ func ChatsAbout(ctx context.Context, userID int64) ([]int64, error) {
 
 // Rekey moves a group's days, months, points, gone rows and opt-outs to its new chat ID. The new group
 // numbers its messages anew, so message links and today's notes are dropped and every last_log_id is 0.
-// A row the new chat already has wins over the moved one.
+// A row the new chat already has wins over the moved one, and a date the new chat deleted stays deleted.
 func Rekey(ctx context.Context, oldChatID, newChatID int64) error {
 	if oldChatID == newChatID {
 		return nil
@@ -237,6 +253,11 @@ func Rekey(ctx context.Context, oldChatID, newChatID int64) error {
 			there, err := findRow(tx, newChatID, row.Kind, row.Day)
 			if err != nil {
 				return err
+			}
+			if there == nil && row.Kind == models.ChatDayDay {
+				if there, err = findRow(tx, newChatID, models.ChatDayGone, row.Day); err != nil {
+					return err
+				}
 			}
 			if there != nil {
 				if err := deleteRow(tx, oldChatID, row.ID); err != nil {

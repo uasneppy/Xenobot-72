@@ -211,3 +211,36 @@ func TestPlanDeleteMember(t *testing.T) {
 	require.NoError(t, DeleteChat(ctx, other))
 	assert.Empty(t, open(t, other))
 }
+
+// TestPlanSyncKeepsATakenLine: the writer's list was read before the worker took the line before the plan.
+func TestPlanSyncKeepsATakenLine(t *testing.T) {
+	ctx := context.Background()
+	c := testChat(t)
+	require.NoError(t, Sync(ctx, c, []Plan{plan("hike")}))
+	read := open(t, c)
+	claimed, err := ClaimDue(ctx, claimAt, 10, "a")
+	require.NoError(t, err)
+	require.Len(t, claimed, 1)
+	after := claimAt.Add(20 * time.Hour)
+	ok, err := Take(ctx, claimed[0], "a", after)
+	require.NoError(t, err)
+	require.True(t, ok)
+
+	read[0].What = "hike to the lake"
+	require.NoError(t, Sync(ctx, c, read))
+	got := open(t, c)
+	require.Len(t, got, 1)
+	assert.Equal(t, "hike to the lake", got[0].What)
+	assert.Equal(t, models.ChatPlanAfter, got[0].Next, "the line before was sent")
+	assert.True(t, got[0].DueAt.Equal(after), "due %v", got[0].DueAt)
+	again, err := ClaimDue(ctx, claimAt, 10, "b")
+	require.NoError(t, err)
+	assert.Empty(t, again, "the line before would go out twice")
+
+	// A moved plan takes the caller's next line.
+	read[0].Date = "2001-01-09"
+	require.NoError(t, Sync(ctx, c, read))
+	got = open(t, c)
+	assert.Equal(t, models.ChatPlanBefore, got[0].Next)
+	assert.True(t, got[0].DueAt.Equal(read[0].DueAt))
+}

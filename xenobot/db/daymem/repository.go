@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -115,7 +116,7 @@ func validDate(date string) bool {
 
 func validPoints(points []Point) bool {
 	for _, p := range points {
-		if n := utf8.RuneCountInString(p.Text); n == 0 || n > maxPointRunes {
+		if strings.TrimSpace(p.Text) == "" || utf8.RuneCountInString(p.Text) > maxPointRunes {
 			return false
 		}
 	}
@@ -318,8 +319,27 @@ func dayRow(tx *gorm.DB, chatID int64, date string) (*models.ChatDay, error) {
 	return newRow(chatID, models.ChatDayDay, date), nil
 }
 
-// KeepNotes makes the date's notes its day, without a mood, for a day the writer could not close. The
-// day's last_log_id is the higher of the notes' and covered. It reports whether there were notes.
+// spread picks n of points, evenly over their order with the first and the last among them, so that the
+// end of a day is not lost; when only one fits it is the last.
+func spread(points []Point, n int) []Point {
+	switch {
+	case n <= 0:
+		return nil
+	case len(points) <= n:
+		return points
+	case n == 1:
+		return points[len(points)-1:]
+	}
+	out := make([]Point, n)
+	for i := range out {
+		out[i] = points[i*(len(points)-1)/(n-1)]
+	}
+	return out
+}
+
+// KeepNotes makes the date's notes its day, without a mood, for a day the writer could not close. The day
+// holds at most 12 points, the notes' ones spread over the day when there are more. Its last_log_id is the
+// higher of the notes' and covered. It reports whether there were notes.
 func KeepNotes(ctx context.Context, chatID int64, date string, covered int64) (bool, error) {
 	if !validDate(date) {
 		return false, ErrInvalidEntry
@@ -334,22 +354,30 @@ func KeepNotes(ctx context.Context, chatID int64, date string, covered int64) (b
 		if err != nil {
 			return err
 		}
+		points, err := pointsOf(tx, chatID, []int64{notes.ID})
+		if err != nil {
+			return err
+		}
+		mine := points[notes.ID]
 		kept = true
 		if day == nil {
 			notes.Kind = models.ChatDayDay
 			notes.LastLogID = max(notes.LastLogID, covered)
-			return tx.Save(notes).Error
+			if err := tx.Save(notes).Error; err != nil {
+				return err
+			}
+			return trimPoints(tx, chatID, mine, spread(mine, maxDayPoints))
 		}
 		day.LastLogID = max(day.LastLogID, notes.LastLogID, covered)
 		day.Messages += notes.Messages
 		if err := tx.Save(day).Error; err != nil {
 			return err
 		}
-		points, err := pointsOf(tx, chatID, []int64{notes.ID})
-		if err != nil {
+		var have int64
+		if err := tx.Model(&models.ChatDayPoint{}).Where("chat_id = ? AND day_id = ?", chatID, day.ID).Count(&have).Error; err != nil {
 			return err
 		}
-		if _, err := insertPoints(tx, chatID, day.ID, points[notes.ID], maxDayPoints); err != nil {
+		if _, err := insertPoints(tx, chatID, day.ID, spread(mine, maxDayPoints-int(have)), maxDayPoints); err != nil {
 			return err
 		}
 		return deleteRow(tx, chatID, notes.ID)
@@ -360,10 +388,47 @@ func KeepNotes(ctx context.Context, chatID int64, date string, covered int64) (b
 	return kept, nil
 }
 
-// DropNotes deletes every notes row of a chat with its points.
-func DropNotes(ctx context.Context, chatID int64) error {
-	return write(ctx, "drop day notes", func(tx *gorm.DB) error {
-		return dropNotes(tx, chatID)
+// Skip gives up the chat's running notes and the given dates: it drops every notes row and leaves a gone
+// row for each date, noted or given, that has no day row, so the writer never writes it. A dropped row's
+// last_log_id stays on its date's row, so the covered position never falls back. Calling it again changes
+// nothing.
+func Skip(ctx context.Context, chatID int64, dates []string) error {
+	for _, date := range dates {
+		if !validDate(date) {
+			return ErrInvalidEntry
+		}
+	}
+	return write(ctx, "skip days", func(tx *gorm.DB) error {
+		var notes []models.ChatDay
+		if err := tx.Where("chat_id = ? AND kind = ?", chatID, models.ChatDayNotes).Find(&notes).Error; err != nil {
+			return err
+		}
+		covered := make(map[string]int64, len(dates)+len(notes))
+		for _, date := range dates {
+			covered[date] = 0
+		}
+		for _, row := range notes {
+			covered[row.Day] = row.LastLogID
+		}
+		if err := dropNotes(tx, chatID); err != nil {
+			return err
+		}
+		for date, lastLogID := range covered {
+			day, err := findRow(tx, chatID, models.ChatDayDay, date)
+			if err != nil {
+				return err
+			}
+			switch {
+			case day == nil:
+				err = markGone(tx, chatID, date, lastLogID)
+			case lastLogID > day.LastLogID:
+				err = tx.Model(day).Update("last_log_id", lastLogID).Error
+			}
+			if err != nil {
+				return err
+			}
+		}
+		return nil
 	}, chatID)
 }
 

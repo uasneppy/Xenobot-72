@@ -226,3 +226,25 @@ func TestDailyMemoryPresenceSwitches(t *testing.T) {
 	require.True(t, got.RitualMemory)
 	require.True(t, got.LoreEnabled)
 }
+
+// TestDailyMemorySwitchesOldCache: a value the previous build cached has neither daily memory switch.
+func TestDailyMemorySwitchesOldCache(t *testing.T) {
+	type oldSettings struct {
+		LoreEnabled        bool `msgpack:"lo"`
+		WelcomeBackEnabled bool `msgpack:"wb"`
+	}
+	raw, err := msgpack.Marshal(oldSettings{LoreEnabled: true, WelcomeBackEnabled: true})
+	require.NoError(t, err)
+	var s Settings
+	require.NoError(t, msgpack.Unmarshal(raw, &s))
+	s = normalizeSettings(s)
+	require.False(t, s.PlansEnabled)
+	require.False(t, s.RitualMemory)
+	require.True(t, s.LoreEnabled && s.WelcomeBackEnabled, "the old fields were lost: %+v", s)
+
+	raw, err = msgpack.Marshal(Settings{PlansEnabled: true, RitualMemory: true})
+	require.NoError(t, err)
+	var back Settings
+	require.NoError(t, msgpack.Unmarshal(raw, &back))
+	require.True(t, back.PlansEnabled && back.RitualMemory)
+}

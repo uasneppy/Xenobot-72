@@ -1,7 +1,11 @@
 -- Daily memory (phase 61): the days and months the bot remembers, their points and the links of
 -- each point to people and messages, the members who asked not to be written about, the group's open
 -- plans, and the switches. There are no foreign keys: the repositories delete points and links
--- together, under a per-chat lock. None of this is exported, imported or copied.
+-- together, under a per-chat lock.
+--
+-- Of this, only the two chat_presence switches (plans_enabled and ritual_memory) travel in backups. The
+-- tables and the two chat_conversations columns are never exported, imported, copied or reset; a presence
+-- reset, or an import that turns Group plans off, deletes a group's plans.
 --
 -- A chat_days row of kind 'gone' is a deleted day: it holds nothing and only stops the writer from
 -- writing that date again. A month's day column is its first day and days is how many it folded.

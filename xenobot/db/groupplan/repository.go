@@ -155,7 +155,10 @@ func Open(ctx context.Context, chatID int64) ([]Plan, error) {
 
 // Sync makes plans the chat's whole list: a plan with ID 0 is new, a stored plan missing from the list
 // is deleted, and a row a worker holds (acting) is left alone. An ID that is no longer stored (taken or
-// forgotten since the caller read the list) is not brought back.
+// forgotten since the caller read the list) is not brought back. A plan whose day and time did not change
+// keeps its stored Next, DueAt and attempts, whatever the caller passes, so a line a worker took while the
+// caller was writing is not sent again. Sources and Messages are stored as given: the caller must remove
+// the members and messages forgotten since its read again after Sync.
 func Sync(ctx context.Context, chatID int64, plans []Plan) error {
 	for _, p := range plans {
 		if !valid(p) {
@@ -184,10 +187,9 @@ func Sync(ctx context.Context, chatID int64, plans []Plan) error {
 				continue
 			}
 			delete(stored, p.ID)
-			if !row.DueAt.Equal(old.DueAt) {
-				old.Attempts = 0
+			if row.OnDay == old.OnDay && row.AtTime == old.AtTime {
+				row.Next, row.DueAt, row.Attempts = old.Next, old.DueAt, old.Attempts
 			}
-			row.Attempts = old.Attempts
 			// Conditional on pending, so a row claimed since the read above is left alone.
 			if err := tx.Model(&models.ChatPlan{}).Where("id = ? AND chat_id = ? AND state = ?", p.ID, chatID, models.ChatPlanPending).
 				Select("thread_id", "what", "on_day", "at_time", "source_ids", "msg_ids", "made_at", "next", "due_at", "attempts").

@@ -433,3 +433,26 @@ func TestChatConversationDays(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []int64{chatID + 1}, ids)
 }
+
+// TestChatConvDaysOldCache: a value the previous build cached has no daily memory fields.
+func TestChatConvDaysOldCache(t *testing.T) {
+	type oldSettings struct {
+		Enabled         bool `msgpack:"e"`
+		MemoriesEnabled bool `msgpack:"m"`
+		RecallEnabled   bool `msgpack:"r"`
+		CaptionsEnabled bool `msgpack:"c"`
+	}
+	raw, err := msgpack.Marshal(oldSettings{Enabled: true, MemoriesEnabled: true, RecallEnabled: true, CaptionsEnabled: true})
+	require.NoError(t, err)
+	var s Settings
+	require.NoError(t, msgpack.Unmarshal(raw, &s))
+	require.False(t, s.DaysEnabled)
+	require.Empty(t, s.DaysWriter)
+	require.True(t, s.Enabled && s.MemoriesEnabled && s.RecallEnabled && s.CaptionsEnabled, "the old fields were lost: %+v", s)
+
+	raw, err = msgpack.Marshal(Settings{DaysEnabled: true, DaysWriter: ProviderGoogle})
+	require.NoError(t, err)
+	var back Settings
+	require.NoError(t, msgpack.Unmarshal(raw, &back))
+	require.Equal(t, Settings{DaysEnabled: true, DaysWriter: ProviderGoogle}, back)
+}
