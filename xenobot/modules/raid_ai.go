@@ -423,7 +423,7 @@ func raidAIWatchImage(
 
 // raidAIImageAskedBy says who wants one picture of userID judged: the raid trigger (the sender is
 // new by the group's own window) and the picture switch (the sender joined within 24 hours,
-// whatever that window is, or is stillNew). Unreadable raid settings ask for nothing, and the raid
+// whatever that window is, whoever let them in, or is stillNew). Unreadable raid settings ask for nothing, and the raid
 // trigger never asks about an edit.
 func raidAIImageAskedBy(
 	client *redis.Client, chatID, userID int64, edited bool, stillNew func() bool,
@@ -449,7 +449,8 @@ func raidAIImageAskedBy(
 		return err == nil && isNew
 	}
 	countRaid = countRaid && newWithin(advRaidRecentWindow(advThresholdsFor(context.Background(), chatID)))
-	deletePicture = deletePicture && (newWithin(raidRecentWindow) || stillNew())
+	// Someone an admin added or approved is not in the join counter, but has joined all the same.
+	deletePicture = deletePicture && (newWithin(raidRecentWindow) || raidArrivedRecently(client, chatID, userID) || stillNew())
 	return countRaid, deletePicture
 }
 
