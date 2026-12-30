@@ -87,7 +87,9 @@ func newPhase53Env(t *testing.T) *phase53Env {
 // check. It returns the message's ID.
 func (e *phase53Env) say(t *testing.T, from gotgbot.User, text string, reply *gotgbot.Message) int64 {
 	t.Helper()
-	return e.post(t, gotgbot.Message{From: &from, Text: text, ReplyToMessage: reply}, false)
+	id := e.post(t, gotgbot.Message{From: &from, Text: text, ReplyToMessage: reply}, false)
+	raidPosts.wait() // a command's #SETTINGS post goes out in the background and must not land after a later one
+	return id
 }
 
 // deleted reports whether the bot deleted the message.

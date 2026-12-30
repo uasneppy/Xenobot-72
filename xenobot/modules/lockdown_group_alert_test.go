@@ -53,6 +53,7 @@ func (e *groupAlertEnv) raid() *models.ChatLockdown {
 		e.raiders = append(e.raiders, raider)
 		e.join(raider, raider, groupAlertLink)
 	}
+	raidPosts.wait() // the public notice goes out in the background, ahead of the alert
 	row := e.activeLockdown()
 	if row == nil || row.TriggerKind != models.LockdownTriggerJoinSurge || row.LockedAt == nil {
 		e.t.Fatalf("setup: active lockdown = %+v, want a confirmed join surge lockdown", row)
