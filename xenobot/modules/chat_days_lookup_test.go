@@ -307,3 +307,26 @@ func TestDaysLookupChecksOnlyWhatItPicks(t *testing.T) {
 		t.Errorf("%d days picked, %d points checked", len(got), checked)
 	}
 }
+
+// A date named with no year that comes round again within weeks is not said to be forgotten: the coming one
+// may be meant. A stored day of that date is still shown.
+func TestDaysLookupDateThatComesRoundSoon(t *testing.T) {
+	view := chatprompt.DaysView{Now: time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC), Today: "2026-12-30"}
+	view.Since = time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	limits := chatDaysLimitsOf(chatconv.ProviderAnthropic)
+	lookup := func(rows []daymem.Day, ask string) []chatprompt.DayMemory {
+		return chatDaysLookup(rows, ask, view, "2026-12-23", limits)
+	}
+	if got := lookup(nil, "what happened on 31 December?"); len(got) != 0 {
+		t.Errorf("31 December, nothing stored: %+v", got)
+	}
+	if got := lookup(nil, "what happened on 25 November?"); len(got) != 1 || !got[0].Missing {
+		t.Errorf("25 November, nothing stored: %+v, want it said to be missing", got)
+	}
+	stored := []daymem.Day{{Kind: "day", Date: "2025-12-31", Messages: 50,
+		Points: []daymem.Point{{Text: "The fireworks."}}}}
+	got := lookup(stored, "what happened on 31 December?")
+	if len(got) != 1 || got[0].Missing || len(got[0].Points) != 1 {
+		t.Errorf("31 December, stored: %+v", got)
+	}
+}

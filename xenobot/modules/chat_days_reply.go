@@ -267,7 +267,8 @@ func chatDaysLookup(rows []daymem.Day, ask string, view chatprompt.DaysView, fro
 	var unknown []chatprompt.DayMemory
 	for _, named := range ranges {
 		date := named.From.Format(chatDaysDateShape)
-		if !named.From.Equal(named.To) || date >= view.Today || (date >= from && date >= since) {
+		// A day that comes round again soon may be the coming one, so nothing is said to be missing.
+		if named.ComesSoon || !named.From.Equal(named.To) || date >= view.Today || (date >= from && date >= since) {
 			continue
 		}
 		if !slices.ContainsFunc(memories, func(m chatprompt.DayMemory) bool { return chatDaysOverlap(m, named) }) {
