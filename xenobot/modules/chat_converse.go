@@ -108,7 +108,7 @@ func chatConverse(ctx, root context.Context, call chatCall, provider string, req
 		// tags, so a plan the model wrote outside them never leaves this function. An answer with no tags, a
 		// JSON object for instance, is returned as it came, and any tag the model left unmatched is removed
 		// so none is ever shown.
-		answer.Text, _ = chatprompt.ExtractReply(answer.Text)
+		answer.Text, answer.Tagged = chatprompt.ExtractReply(answer.Text)
 		answer.Text = chatPlainNames(chatprompt.StripReplyTags(answer.Text), req.NumberedNames)
 	}
 	return answer, err

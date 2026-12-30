@@ -128,7 +128,16 @@ func Filter(text string) string {
 
 // FilterMax is Filter with the cap as a parameter: a chime-in line is cut at 280 runes.
 func FilterMax(text string, maxRunes int) string {
-	text = strings.TrimSpace(Rewrite(LaneReply, text))
+	return capReply(strings.TrimSpace(Rewrite(LaneReply, text)), maxRunes)
+}
+
+// FilterTagged is Filter for an answer the model put between the reply tags: everything outside them is
+// already gone, so no planning words are looked for and none of the answer is deleted for them.
+func FilterTagged(text string) string {
+	return capReply(Sanitize(text), MaxRunes)
+}
+
+func capReply(text string, maxRunes int) string {
 	if utf8.RuneCountInString(text) <= maxRunes {
 		return text
 	}

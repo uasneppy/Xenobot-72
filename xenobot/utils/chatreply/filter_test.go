@@ -35,3 +35,19 @@ func TestSanitizeLeavesNothingToClick(t *testing.T) {
 		}
 	}
 }
+
+// One ordinary phrase said twice is not a planning draft: only different cues make one.
+func TestRepeatedCueIsNotADraft(t *testing.T) {
+	for _, text := range []string{
+		"The first photo shows a red car. The second photo shows a blue one.",
+		"Maybe add some salt. Maybe add pepper too.",
+		"The video shows the start.\n\nThe video shows the end.",
+	} {
+		if DraftShown(text) {
+			t.Errorf("DraftShown(%q) = true", text)
+		}
+		if got := Filter(text); got != text {
+			t.Errorf("Filter(%q) = %q, want it unchanged", text, got)
+		}
+	}
+}

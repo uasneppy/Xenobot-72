@@ -769,7 +769,8 @@ func chatPollTieBreakerVerdict(runCtx context.Context, meta chatPollMeta, p *got
 	if answer.Outcome == chatRefused {
 		return "", "", chatTieFallback
 	}
-	cleaned := chatFilterReply(chatprompt.ParseTieBreakerText(answer.Text))
+	answer.Text = chatprompt.ParseTieBreakerText(answer.Text)
+	cleaned := chatFilterAnswer(answer)
 	if cleaned == "" {
 		return "", "", chatTieFallback
 	}
@@ -782,7 +783,8 @@ func chatPollTieBreakerVerdict(runCtx context.Context, meta chatPollMeta, p *got
 		Texts:    []string{cleaned},
 		JSONMode: false,
 		Parse: chatGuardParsePlain(func(a chatAnswer) string {
-			return chatFilterReply(chatprompt.ParseTieBreakerText(a.Text))
+			a.Text = chatprompt.ParseTieBreakerText(a.Text)
+			return chatFilterAnswer(a)
 		}),
 	})
 	switch guardStatus {

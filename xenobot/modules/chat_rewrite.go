@@ -27,6 +27,15 @@ func chatSanitizeText(text string) string { return chatreply.Sanitize(text) }
 
 func chatFilterReply(text string) string { return chatreply.Filter(text) }
 
+// chatFilterAnswer is chatFilterReply for a provider's answer: one that used the reply tags is not searched
+// for leaked reasoning.
+func chatFilterAnswer(answer chatAnswer) string {
+	if answer.Tagged {
+		return chatreply.FilterTagged(answer.Text)
+	}
+	return chatFilterReply(answer.Text)
+}
+
 func chatFilterReplyMax(text string, maxRunes int) string {
 	return chatreply.FilterMax(text, maxRunes)
 }

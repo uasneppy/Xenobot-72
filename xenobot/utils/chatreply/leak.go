@@ -65,8 +65,16 @@ func StripReasoning(text string) string {
 // DraftShown reports whether a text opens like a leaked planning draft: at least two distinct planning
 // cues, the first within draftCueWindow of the start.
 func DraftShown(text string) bool {
-	cues := draftCue.FindAllStringIndex(text, -1)
-	return len(cues) >= 2 && cues[0][0] <= draftCueWindow
+	locs := draftCue.FindAllStringIndex(text, -1)
+	if len(locs) < 2 || locs[0][0] > draftCueWindow {
+		return false
+	}
+	// The same phrase twice ("the photo shows ... the photo shows ...") is one cue.
+	cues := map[string]bool{}
+	for _, loc := range locs {
+		cues[strings.ToLower(strings.Join(strings.Fields(text[loc[0]:loc[1]]), " "))] = true
+	}
+	return len(cues) >= 2
 }
 
 // answerAfterDraft recovers the answer of a leaked draft that has no "Final:" marker: the paragraphs

@@ -82,6 +82,8 @@ type chatAnswer struct {
 	CacheWriteTokens int
 	// ThoughtTokens is the thinking the provider billed on top of OutputTokens (Gemini).
 	ThoughtTokens int
+	// Tagged is set when the text is what the model put between the reply tags.
+	Tagged bool
 	// TextOnly is set when the answer came from a retry that dropped the request's images.
 	TextOnly bool
 }
