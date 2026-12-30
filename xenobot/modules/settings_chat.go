@@ -366,8 +366,8 @@ func settingsChatUnavailable(p *settingsPress) *settingsScreen {
 	return nil
 }
 
-// settingsChatSetEnabled serves the toggle. 0 writes off at once; 1 draws the card when the
-// stored provider can run, and writes nothing.
+// settingsChatSetEnabled serves the toggle. 0 turns off (first asking when the daily memory holds
+// something); 1 draws the card when the stored provider can run, and writes nothing.
 func settingsChatSetEnabled(p *settingsPress, value string) *settingsScreen {
 	if settingsChatGroupRefused(p) {
 		return nil
@@ -464,10 +464,10 @@ func settingsChatSetStored(p *settingsPress, same func(chatconv.Settings) bool, 
 }
 
 // settingsChatSetSwitch serves a provider-backed on/off toggle of the Conversations page (the Message log,
-// the memories): 0 writes off at once through apply, which also deletes what the switch kept; 1 is one tap
+// the memories) going on (Off is settingsChatTurnOff): one tap
 // with no card (the page's notice discloses what is kept and sent), refused when the stored provider cannot
 // run here, redrawn without a write when the switch is already on, and otherwise written.
-func settingsChatSetSwitch(p *settingsPress, value string, isOn func(chatconv.Settings) bool,
+func settingsChatSetSwitch(p *settingsPress, isOn func(chatconv.Settings) bool,
 	apply func(ctx context.Context, chatID int64, on bool, by int64) chatApplyResult) *settingsScreen {
 	if settingsChatGroupRefused(p) {
 		return nil
@@ -494,7 +494,7 @@ func settingsChatSetLog(p *settingsPress, value string) *settingsScreen {
 	if value == "0" {
 		return settingsChatTurnOff(p, settingsChatControlLog)
 	}
-	return settingsChatSetSwitch(p, value, func(s chatconv.Settings) bool { return s.LogEnabled }, applyChatLog)
+	return settingsChatSetSwitch(p, func(s chatconv.Settings) bool { return s.LogEnabled }, applyChatLog)
 }
 
 // settingsChatSetMemories serves the memories toggle; turning it off deletes every member's notes of the
@@ -503,7 +503,7 @@ func settingsChatSetMemories(p *settingsPress, value string) *settingsScreen {
 	if value == "0" {
 		return settingsChatTurnOff(p, settingsChatControlMemory)
 	}
-	return settingsChatSetSwitch(p, value, func(s chatconv.Settings) bool { return s.MemoriesEnabled }, applyChatMemories)
+	return settingsChatSetSwitch(p, func(s chatconv.Settings) bool { return s.MemoriesEnabled }, applyChatMemories)
 }
 
 // settingsChatSetJudge stores where a /judge verdict goes by default; the stored value writes
@@ -611,10 +611,12 @@ func settingsChatApplyOff(p *settingsPress, control string) *settingsScreen {
 	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
 	defer cancel()
 	result := settingsChatOffApply[control](ctx, p.group.Id, p.query.From.Id)
-	// A switch that went off while the deletion failed leaves days behind, and the page says so.
+	// A switch that went off while the deletion failed leaves days behind, and the page says so. A switch that
+	// was never saved changed nothing.
 	if result.Outcome != chatApplied {
-		if days, stored, err := settingsDaysHeld(p.group.Id); err == nil && stored {
-			text := settingsText(p.tr, "settings_days_delete_failed")
+		conv, convErr := settingsChatReadSettings(p.group.Id)
+		if days, stored, err := settingsDaysHeld(p.group.Id); convErr == nil && !conv.DaysEnabled && err == nil && stored {
+			text := settingsText(p.tr, "settings_days_chat_left")
 			if days > 0 {
 				text += " " + settingsText(p.tr, "settings_days_off_stored", i18n.TranslationParams{"count": days})
 			}
@@ -622,6 +624,13 @@ func settingsChatApplyOff(p *settingsPress, control string) *settingsScreen {
 		}
 	}
 	return settingsChatFromResult(p, result)
+}
+
+// settingsDaysSwitchCards is the question of each switch Daily memory depends on.
+var settingsDaysSwitchCards = map[string]string{
+	settingsChatControlSwitch: "settings_days_card_switch_conversations",
+	settingsChatControlLog:    "settings_days_card_switch_log",
+	settingsChatControlMemory: "settings_days_card_switch_memory",
 }
 
 // settingsChatTurnOff turns a switch off with one tap, or first asks when the daily memory holds something
@@ -636,7 +645,7 @@ func settingsChatTurnOff(p *settingsPress, control string) *settingsScreen {
 	}
 	k := newSettingsKeyboard(p.view())
 	settingsCardRows(k, map[string]string{"a": settingsActChatDaysYes, "t": control}, settingsPageChat)
-	body := []string{settingsText(p.tr, "settings_days_card_switch")}
+	body := []string{settingsText(p.tr, settingsDaysSwitchCards[control])}
 	body = settingsDaysCardCount(p.tr, body, days)
 	screen := k.screen(settingsCompose(p.view(), "settings_page_chat", body, "", false))
 	return &screen

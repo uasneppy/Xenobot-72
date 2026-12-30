@@ -5,6 +5,7 @@ import (
 	"errors"
 	"html"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -81,6 +82,7 @@ var (
 	// The daily memory's part of the inspector.
 	memoriesDaysCount  = daymem.CountAbout
 	memoriesDaysChats  = daymem.ChatsAbout
+	memoriesWishChats  = daymem.OptedOutChats
 	memoriesOptedOut   = daymem.OptedOut
 	memoriesSetOptOut  = daymem.SetOptOut
 	memoriesDaysForget = chatDaysForgetMember
@@ -239,7 +241,9 @@ func memoriesGroups(ctx context.Context, b *gotgbot.Bot, userID int64) (out []me
 		return nil, false, err
 	}
 	about, aboutErr := memoriesDaysChats(ctx, userID)
-	if aboutErr != nil {
+	// The groups where the member asked not to be written about, so that the wish can be seen and taken back.
+	wished, wishErr := memoriesWishChats(ctx, userID)
+	if aboutErr = errors.Join(aboutErr, wishErr); aboutErr != nil {
 		log.WithField("user_id", userID).Warn("[Chat] /memories could not list the groups of the daily memory")
 	}
 	var ids []int64
@@ -250,8 +254,8 @@ func memoriesGroups(ctx context.Context, b *gotgbot.Bot, userID int64) (out []me
 			notes[entry.ChatID] = clean
 		}
 	}
-	for _, chatID := range about {
-		if _, listed := notes[chatID]; !listed {
+	for _, chatID := range slices.Concat(about, wished) {
+		if _, listed := notes[chatID]; !listed && !slices.Contains(ids, chatID) {
 			ids = append(ids, chatID)
 		}
 	}
@@ -388,6 +392,9 @@ func memoriesGroupScreen(tr *i18n.Translator, g memoriesGroup, notice string) me
 		b.WriteString(settingsText(tr, "memories_days_unread"))
 	} else {
 		b.WriteString(settingsText(tr, "memories_days_count", i18n.TranslationParams{"count": days.points}))
+		if days.points > 0 {
+			b.WriteString(" " + settingsText(tr, "memories_days_forgetme"))
+		}
 	}
 	if days.optedOut {
 		b.WriteString("\n" + settingsText(tr, "memories_days_opted_out"))

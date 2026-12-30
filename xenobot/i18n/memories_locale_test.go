@@ -31,6 +31,7 @@ var memoriesLocaleLimits = map[string]memoriesLocaleLimit{
 	"memories_pm_unavailable":  {140, 180},
 	"memories_pm_group_header": {70, 100},
 	"memories_days_count":      {80, 88},
+	"memories_days_forgetme":   {23, 27},
 	"memories_days_unread":     {52, 72},
 	"memories_days_opted_out":  {130, 150},
 	"memories_btn_optout":      {28, 32},

@@ -3,6 +3,7 @@ package modules
 import (
 	"context"
 	"html"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chatconv"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/daymem"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/presence"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/staff"
@@ -84,7 +86,11 @@ func init() {
 			settingsDaysActMorning: {Fields: []string{"v"}, Right: settingsRightChangeInfo, Validate: toggle, Run: settingsDaysSetMorning},
 			settingsDaysActList:    {Fields: []string{"v"}, Right: settingsRightAdmin, Validate: number("v"), Run: settingsDaysRunList},
 			settingsDaysActWipe:    {Right: settingsRightOwner, Validate: private, Run: settingsDaysAskWipe},
-			settingsDaysActOnYes:   {Fields: []string{"e"}, Right: settingsRightOwner, Validate: number("e"), Run: settingsDaysOnYes},
+			settingsDaysActOnYes: {
+				Fields: []string{"e", "w"}, Right: settingsRightOwner,
+				Validate: func(f map[string]string) bool { return number("e")(f) && settingsChatProviderCodes[f["w"]] != "" },
+				Run:      settingsDaysOnYes,
+			},
 			settingsDaysActWipeYes: {
 				Fields: []string{"e", "t"}, Right: settingsRightOwner,
 				Validate: func(f map[string]string) bool {
@@ -115,7 +121,7 @@ func settingsDaysHeld(chatID int64) (days int, stored bool, err error) {
 	defer cancel()
 	_, total, err := settingsDaysShown(ctx, chatID, 0, 1)
 	if err != nil {
-		log.Warnf("[Settings] the daily memory of chat %d could not be counted: %v", chatID, err)
+		log.Warnf("[Settings] the daily memory of chat %d could not be counted: %s", chatID, escalationErrClass(err))
 		return 0, false, err
 	}
 	if total == 0 {
@@ -123,7 +129,7 @@ func settingsDaysHeld(chatID int64) (days int, stored bool, err error) {
 	}
 	days, _, countErr := settingsDaysCount(ctx, chatID)
 	if countErr != nil {
-		log.Warnf("[Settings] the daily memory of chat %d could not be counted: %v", chatID, countErr)
+		log.Warnf("[Settings] the daily memory of chat %d could not be counted: %s", chatID, escalationErrClass(countErr))
 		days = 0
 	}
 	return days, true, nil
@@ -202,7 +208,7 @@ func settingsDaysDraw(p *settingsPress, notice string) (settingsScreen, error) {
 func settingsDaysRedraw(p *settingsPress, notice string) *settingsScreen {
 	screen, err := settingsDaysDraw(p, notice)
 	if err != nil {
-		log.Warnf("[Settings] the Days page of chat %d could not be read: %v", p.group.Id, err)
+		log.Warnf("[Settings] the Days page of chat %d could not be read: %s", p.group.Id, escalationErrClass(err))
 		p.cannotOpen()
 		return nil
 	}
@@ -210,7 +216,7 @@ func settingsDaysRedraw(p *settingsPress, notice string) *settingsScreen {
 }
 
 func settingsDaysFailed(p *settingsPress, what string, err error) *settingsScreen {
-	log.Warnf("[Settings] %s of chat %d failed: %v", what, p.group.Id, err)
+	log.Warnf("[Settings] %s of chat %d failed: %s", what, p.group.Id, escalationErrClass(err))
 	p.cannotOpen()
 	return nil
 }
@@ -252,7 +258,9 @@ func renderSettingsDays(v settingsView, s settingsDaysState, notice string) sett
 	if s.selfDestruct {
 		body = append(body, settingsText(v.Tr, "settings_days_self_destruct"))
 	}
-	body = append(body, "", settingsText(v.Tr, "settings_days_notice", i18n.TranslationParams{"provider": chatProviderName(company)}))
+	body = append(body, "", settingsText(v.Tr, "settings_days_notice", i18n.TranslationParams{
+		"provider": chatProviderName(company), "conversations": chatProviderName(s.conv.Provider),
+	}))
 
 	k := newSettingsKeyboard(v)
 	button := func(key, action, target string, state bool) []gotgbot.InlineKeyboardButton {
@@ -319,7 +327,7 @@ func settingsDaysSetMemory(p *settingsPress) *settingsScreen {
 		if err == nil && !stored {
 			return settingsDaysApplyMemory(p, false)
 		}
-		return settingsDaysDeleteCard(p, settingsDaysKindOff, "settings_days_card_off", days)
+		return settingsDaysDeleteCard(p, settingsDaysKindOff, []string{settingsText(p.tr, "settings_days_card_off")}, days)
 	}
 	s, err := settingsDaysReadState(p.group.Id)
 	if err != nil {
@@ -328,10 +336,15 @@ func settingsDaysSetMemory(p *settingsPress) *settingsScreen {
 	if key := settingsDaysNeeds(p.group.Id, s); key != "" {
 		return settingsDaysRefuse(p, key)
 	}
-	writer := s.writer(p.group.Id)
-	if s.conv.DaysEnabled && s.conv.DaysWriter == writer {
+	if s.conv.DaysEnabled && s.conv.DaysWriter == s.writer(p.group.Id) {
 		return settingsDaysRedraw(p, "")
 	}
+	return settingsDaysAskOn(p, s)
+}
+
+// settingsDaysAskOn draws the question before Daily memory goes on. Its Yes names the company the card did.
+func settingsDaysAskOn(p *settingsPress, s settingsDaysState) *settingsScreen {
+	writer := s.writer(p.group.Id)
 	body := []string{settingsText(p.tr, "settings_days_card", i18n.TranslationParams{"provider": chatProviderName(writer)})}
 	if writer != s.conv.Provider {
 		body = append(body, "", settingsText(p.tr, "settings_days_card_also", i18n.TranslationParams{
@@ -342,9 +355,19 @@ func settingsDaysSetMemory(p *settingsPress) *settingsScreen {
 		body = append(body, "", settingsText(p.tr, "settings_days_card_back", i18n.TranslationParams{"count": s.kept()}))
 	}
 	k := newSettingsKeyboard(p.view())
-	settingsCardRows(k, map[string]string{"a": settingsDaysActOnYes}, settingsPageDays)
+	settingsCardRows(k, map[string]string{"a": settingsDaysActOnYes, "w": settingsDaysProviderCode(writer)}, settingsPageDays)
 	screen := k.screen(settingsCompose(p.view(), "settings_page_days", body, "", false))
 	return &screen
+}
+
+// settingsDaysProviderCode is the button letter of a company.
+func settingsDaysProviderCode(provider string) string {
+	for code, name := range settingsChatProviderCodes {
+		if name == provider {
+			return code
+		}
+	}
+	return ""
 }
 
 // settingsDaysApplyMemory runs the switch's apply function and says what came of it.
@@ -394,11 +417,15 @@ func settingsDaysOnYes(p *settingsPress) *settingsScreen {
 	if key := settingsDaysNeeds(p.group.Id, s); key != "" {
 		return settingsDaysRefuse(p, key)
 	}
+	// The company changed since the card was drawn: ask again, naming the new one.
+	if s.writer(p.group.Id) != settingsChatProviderCodes[p.fields["w"]] {
+		return settingsDaysAskOn(p, s)
+	}
 	return settingsDaysApplyMemory(p, true)
 }
 
-func settingsDaysDeleteCard(p *settingsPress, kind, key string, days int) *settingsScreen {
-	body := settingsDaysCardCount(p.tr, []string{settingsText(p.tr, key)}, days)
+func settingsDaysDeleteCard(p *settingsPress, kind string, question []string, days int) *settingsScreen {
+	body := settingsDaysCardCount(p.tr, question, days)
 	k := newSettingsKeyboard(p.view())
 	settingsCardRows(k, map[string]string{"a": settingsDaysActWipeYes, "t": kind}, settingsPageDays)
 	screen := k.screen(settingsCompose(p.view(), "settings_page_days", body, "", false))
@@ -410,7 +437,11 @@ func settingsDaysAskWipe(p *settingsPress) *settingsScreen {
 	if err != nil {
 		days = 0
 	}
-	return settingsDaysDeleteCard(p, settingsDaysKindAll, "settings_days_card_wipe", days)
+	question := []string{settingsText(p.tr, "settings_days_card_wipe")}
+	if conv, err := settingsChatReadSettings(p.group.Id); err == nil && conv.DaysEnabled {
+		question = append(question, settingsText(p.tr, "settings_days_card_stays"))
+	}
+	return settingsDaysDeleteCard(p, settingsDaysKindAll, question, days)
 }
 
 func settingsDaysWipeYes(p *settingsPress) *settingsScreen {
@@ -431,17 +462,29 @@ func settingsDaysWipeYes(p *settingsPress) *settingsScreen {
 	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
 	defer cancel()
 	if err := chatDaysDeleteEverything(ctx, p.group.Id, conv.DaysEnabled); err != nil {
-		log.Warnf("[Settings] deleting the daily memory of chat %d failed: %v", p.group.Id, err)
+		log.Warnf("[Settings] deleting the daily memory of chat %d failed: %s", p.group.Id, escalationErrClass(err))
 		return settingsDaysRedraw(p, settingsNoticeWarn(settingsText(p.tr, "settings_days_delete_failed")))
 	}
-	settingsDaysLog(p, "settings_days_log_all", func(v logView) string { return strconv.Itoa(days) })
+	settingsDaysLog(p, "settings_days_log_all", func(logView) string {
+		if days <= 0 {
+			return ""
+		}
+		return strconv.Itoa(days)
+	})
 	return settingsDaysRedraw(p, settingsNoticeOK(settingsText(p.tr, "settings_days_deleted_all")))
 }
 
 // settingsDaysLog posts a deletion to the log channel: what, and a date or a count.
 func settingsDaysLog(p *settingsPress, key string, value func(logView) string) {
-	logSetting(p.b, p.group, settingsAuditActor(p.query.From, p.member),
-		func(v logView) string { return settingsAuditText(v, key) }, nil, value)
+	by := settingsAuditActor(p.query.From, p.member)
+	logAction(p.b, p.group, logchannels.CategorySettings, func(v logView) logPost {
+		name := settingsAuditText(v, key)
+		if text := logText(value(v), settingsAuditRunes); text != "" {
+			return settingsLogPost(v, by, logLine{settingsAuditLabel(name), text})
+		}
+		// A line with no value is dropped, so the name alone is the line.
+		return settingsLogPost(v, by, logLine{"", html.EscapeString(name)})
+	})
 }
 
 // settingsDaysSetSwitch is the shared body of Group plans and the morning option: off always works, on needs
@@ -547,7 +590,7 @@ func settingsDaysLabel(tr *i18n.Translator, day daymem.Day, today string) string
 func settingsDaysToday(ctx context.Context, chatID int64) string {
 	loc, err := chatDaysClock(ctx, chatID)
 	if err != nil {
-		log.Warnf("[Settings] %v", err)
+		log.Warnf("[Settings] the zone of chat %d could not be read: %s", chatID, escalationErrClass(err))
 		return ""
 	}
 	return dayDateOf(chatDaysNow(), loc)
@@ -630,6 +673,15 @@ func settingsDaysGone(p *settingsPress) *settingsScreen {
 	return settingsDaysList(p, 1, settingsNoticeWarn(settingsText(p.tr, "settings_entries_already_removed")))
 }
 
+// settingsDaysListPage is the page of the list that shows the row, 1 when that cannot be read.
+func settingsDaysListPage(ctx context.Context, chatID, id int64) int {
+	rows, _, err := settingsDaysShown(ctx, chatID, 0, math.MaxInt32)
+	if err != nil {
+		return 1
+	}
+	return 1 + max(slices.IndexFunc(rows, func(day daymem.Day) bool { return day.ID == id }), 0)/settingsDaysPerPage
+}
+
 // settingsDaysRow draws one stored day or month: its mood and a page of its points.
 func settingsDaysRow(p *settingsPress, id int64, page int, notice string) *settingsScreen {
 	ctx, cancel := context.WithTimeout(context.Background(), settingsReadTimeout)
@@ -680,7 +732,7 @@ func settingsDaysRow(p *settingsPress, id int64, page int, notice string) *setti
 	if b, ok := k.button(settingsText(p.tr, deleteKey), map[string]string{"a": settingsDaysActDelete, "r": row}); ok {
 		k.row(b)
 	}
-	k.navRowBack(false, map[string]string{"a": settingsDaysActList, "v": "1"})
+	k.navRowBack(false, map[string]string{"a": settingsDaysActList, "v": strconv.Itoa(settingsDaysListPage(ctx, p.group.Id, day.ID))})
 	screen := k.screen(settingsCompose(p.view(), "settings_page_days", body, notice, false))
 	return &screen
 }
@@ -713,13 +765,13 @@ func settingsDaysRunPoint(p *settingsPress) *settingsScreen {
 	page := 1 + max(slices.IndexFunc(day.Points, func(point daymem.Point) bool { return point.ID == pointID }), 0)/settingsDaysPointPage
 	deleted, err := settingsDaysDeletePoint(ctx, p.group.Id, pointID)
 	if err != nil {
-		log.Warnf("[Settings] deleting a point of chat %d failed: %v", p.group.Id, err)
+		log.Warnf("[Settings] deleting a point of chat %d failed: %s", p.group.Id, escalationErrClass(err))
 		return settingsDaysRow(p, dayID, page, settingsNoticeWarn(settingsText(p.tr, "settings_days_delete_failed")))
 	}
 	if !deleted {
 		return settingsDaysRow(p, dayID, page, settingsNoticeWarn(settingsText(p.tr, "settings_entries_already_removed")))
 	}
-	settingsDaysLog(p, "settings_days_log_point", func(v logView) string { return settingsDaysDate(v.Tr, day.Date, "") })
+	settingsDaysLog(p, "settings_days_log_point", func(v logView) string { return settingsDaysLabel(v.Tr, day, "") })
 	return settingsDaysRow(p, dayID, page, settingsNoticeOK(settingsText(p.tr, "settings_days_point_deleted")))
 }
 
@@ -763,12 +815,12 @@ func settingsDaysDeleteYes(p *settingsPress) *settingsScreen {
 		found, err = settingsDaysDeleteDay(ctx, p.group.Id, id)
 	}
 	if err != nil {
-		log.Warnf("[Settings] deleting a day of chat %d failed: %v", p.group.Id, err)
+		log.Warnf("[Settings] deleting a day of chat %d failed: %s", p.group.Id, escalationErrClass(err))
 		return settingsDaysRow(p, id, 1, settingsNoticeWarn(settingsText(p.tr, "settings_days_delete_failed")))
 	}
 	if !found {
 		return settingsDaysGone(p)
 	}
-	settingsDaysLog(p, "settings_days_log_day", func(v logView) string { return settingsDaysDate(v.Tr, day.Date, "") })
+	settingsDaysLog(p, "settings_days_log_day", func(v logView) string { return settingsDaysLabel(v.Tr, day, "") })
 	return settingsDaysList(p, 1, settingsNoticeOK(settingsText(p.tr, "settings_days_day_deleted")))
 }

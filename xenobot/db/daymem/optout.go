@@ -28,6 +28,20 @@ func OptedOut(ctx context.Context, chatID int64) (map[int64]bool, error) {
 	return out, nil
 }
 
+// OptedOutChats returns the chats where the member asked not to be written about, read fresh.
+func OptedOutChats(ctx context.Context, userID int64) ([]int64, error) {
+	tx, err := reader(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
+	err = tx.Model(&models.ChatMemoryOptOut{}).Where("user_id = ?", userID).Order("chat_id").Pluck("chat_id", &ids).Error
+	if err != nil {
+		return nil, xenoerrors.Wrap(err, "list the chats a member opted out of")
+	}
+	return ids, nil
+}
+
 // SetOptOut records or takes back a member's wish not to be written about. It removes no point.
 func SetOptOut(ctx context.Context, chatID, userID int64, on bool) error {
 	if userID <= 0 {

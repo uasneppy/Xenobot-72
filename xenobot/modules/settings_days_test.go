@@ -278,14 +278,14 @@ func TestSettingsDaysGates(t *testing.T) {
 	env.alert(m, "settings_days_need_memories", on)
 	// A forged Yes meets the same gates.
 	env.alert(m, "settings_days_need_memories", func() {
-		m.press("a", settingsDaysActOnYes, "e", settingsCardExpiry(time.Now()))
+		m.press("a", settingsDaysActOnYes, "w", "a", "e", settingsCardExpiry(time.Now()))
 	})
 	env.alert(m, "settings_days_need_days", func() { m.press("a", settingsDaysActPlans, "v", "1") })
 	env.alert(m, "settings_days_need_days", func() { m.press("a", settingsDaysActMorning, "v", "1") })
 	if env.conv().DaysEnabled || env.pres().PlansEnabled || env.pres().RitualMemory {
 		t.Fatal("a refused press wrote")
 	}
-	m.press("a", settingsDaysActOnYes, "e", "1")
+	m.press("a", settingsDaysActOnYes, "w", "a", "e", "1")
 	env.has(m, "settings_card_expired")
 
 	// Self-destruct says why nothing is written.
@@ -332,6 +332,10 @@ func TestSettingsDaysMovedGroup(t *testing.T) {
 	_ = chatconv.SetDays(context.Background(), env.chat.Id, false, "", 1)
 	m = env.open(env.owner)
 	env.tapKey(m, "settings_btn_days_wipe")
+	env.has(m, "settings_days_card_wipe")
+	if text, _ := m.last(); containsMarker(text, "settings_days_card_stays") {
+		t.Error("the question says Daily memory stays on while it is off")
+	}
 	env.tapKey(m, "settings_btn_yes")
 	if got := env.kinds(); len(got) != 0 {
 		t.Errorf("after Delete everything with the switch off: %v", got)
@@ -443,7 +447,7 @@ func TestSettingsAuthorityDays(t *testing.T) {
 	owners := [][]string{
 		{"a", settingsDaysActMemory, "v", "0"},
 		{"a", settingsDaysActMemory, "v", "1"},
-		{"a", settingsDaysActOnYes, "e", expiry},
+		{"a", settingsDaysActOnYes, "w", "a", "e", expiry},
 		{"a", settingsDaysActWipe},
 		{"a", settingsDaysActWipeYes, "e", expiry, "t", settingsDaysKindAll},
 		{"a", settingsDaysActWipeYes, "e", expiry, "t", settingsDaysKindOff},
@@ -508,6 +512,8 @@ func TestSettingsDaysForged(t *testing.T) {
 		{"a", settingsDaysActPoint, "r", "-1"},
 		{"a", settingsDaysActDeleteYes, "r", "1"},
 		{"a", settingsDaysActWipe, "x", "1"},
+		{"a", settingsDaysActOnYes, "e", "1"},
+		{"a", settingsDaysActOnYes, "e", "1", "w", "z"},
 	} {
 		env.alert(m, "common_callback_invalid_request", func() { m.press(press...) })
 	}
@@ -547,12 +553,12 @@ func TestSettingsChatOffAsks(t *testing.T) {
 	env := newSettingsDaysEnv(t, true)
 	m := settingsListOpenMenuPage(env.settingsListEnv, env.chat, env.owner, settingsPageChat)
 	controls := []struct {
-		control string
-		on      func(chatconv.Settings) bool
+		control, name string
+		on            func(chatconv.Settings) bool
 	}{
-		{settingsChatControlSwitch, func(s chatconv.Settings) bool { return s.Enabled }},
-		{settingsChatControlLog, func(s chatconv.Settings) bool { return s.LogEnabled }},
-		{settingsChatControlMemory, func(s chatconv.Settings) bool { return s.MemoriesEnabled }},
+		{settingsChatControlSwitch, "conversations", func(s chatconv.Settings) bool { return s.Enabled }},
+		{settingsChatControlLog, "log", func(s chatconv.Settings) bool { return s.LogEnabled }},
+		{settingsChatControlMemory, "memory", func(s chatconv.Settings) bool { return s.MemoriesEnabled }},
 	}
 	off := func(control string) {
 		m.press("a", settingsActToggle, "p", settingsPageChat, "t", control, "v", "0")
@@ -562,7 +568,7 @@ func TestSettingsChatOffAsks(t *testing.T) {
 		env.daysOn(chatconv.ProviderAnthropic)
 		env.day(env.chat.Id, models.ChatDayDay, "2026-12-27", 1, "one")
 		off(c.control)
-		env.has(m, "settings_days_card_switch", "settings_days_card_count")
+		env.has(m, "settings_days_card_switch_"+c.name, "settings_days_card_count")
 		if !c.on(env.conv()) || len(env.kinds()) != 1 {
 			t.Fatalf("%s: the question alone changed something", c.control)
 		}
@@ -582,12 +588,12 @@ func TestSettingsChatOffAsks(t *testing.T) {
 	env.switches(true)
 	env.day(env.chat.Id, models.ChatDayNotes, env.today, 0, "now")
 	off(settingsChatControlLog)
-	env.has(m, "settings_days_card_switch")
+	env.has(m, "settings_days_card_switch_log")
 	chatSwap(t, &settingsDaysShown, func(context.Context, int64, int, int) ([]daymem.Day, int, error) {
 		return nil, 0, errors.New("down")
 	})
 	off(settingsChatControlMemory)
-	env.has(m, "settings_days_card_switch")
+	env.has(m, "settings_days_card_switch_memory")
 	if text, _ := m.last(); containsMarker(text, "settings_days_card_count") {
 		t.Error("a number that could not be read was shown")
 	}
@@ -623,18 +629,28 @@ func TestSettingsDaysPageFitsEveryLocale(t *testing.T) {
 		days: 99999, first: "2025-11-25", selfDestruct: true,
 	}
 	withChatProviders(t, true, true, true)
+	full := daymem.Day{ID: 1, Kind: models.ChatDayDay, Date: "2025-12-01", Mood: strings.Repeat("&", 160)}
+	for i := range settingsDaysPointPage * 2 {
+		full.Points = append(full.Points, daymem.Point{ID: int64(i + 1), Text: point.Text})
+	}
+	chatSwap(t, &settingsDaysGet, func(context.Context, int64, int64) (daymem.Day, bool, error) { return full, true, nil })
 	for _, code := range []string{"en", "uk", "ru", "es", "fr", "id", "pt", "hi"} {
 		tr := i18n.MustNewTranslator(code)
 		view := settingsView{Tr: tr, Private: true, OwnerKey: "c", OwnerValue: "-1001234567890",
 			GroupID: -1001234567890, GroupTitle: strings.Repeat("W", 64)}
 		screens := []string{renderSettingsDays(view, state, "").Text}
-		// The largest day screen: a full page of points, the longest mood and notice.
-		body := []string{strings.Repeat("x", 30), settingsText(tr, "settings_days_mood", i18n.TranslationParams{"mood": strings.Repeat("m", 160)})}
-		for range settingsDaysPointPage {
-			body = append(body, "12. "+settingsDaysShow(point.Text))
+		for _, want := range []string{chatProviderName(chatconv.ProviderAnthropic), chatProviderName(chatconv.ProviderFeatherless)} {
+			if !strings.Contains(screens[0], want) {
+				t.Errorf("%s page does not name %s", code, want)
+			}
 		}
-		body = append(body, settingsText(tr, "settings_days_row_hint"), "2/2")
-		screens = append(screens, settingsCompose(view, "settings_page_days", body, settingsNoticeWarn(settingsText(tr, "settings_days_delete_failed")), false))
+		// The largest day screen, as the page builds it: a full page of the longest points and mood.
+		press := &settingsPress{
+			query: &gotgbot.CallbackQuery{}, private: true, tr: tr,
+			group: &gotgbot.Chat{Id: -1001234567890, Title: strings.Repeat("W", 64), Type: "supergroup"},
+		}
+		notice := settingsNoticeWarn(settingsText(tr, "settings_days_delete_failed"))
+		screens = append(screens, settingsDaysRow(press, 1, 1, notice).Text)
 		screens = append(screens, settingsCompose(view, "settings_page_days", []string{
 			settingsText(tr, "settings_days_card", i18n.TranslationParams{"provider": chatProviderName(chatconv.ProviderAnthropic)}),
 			settingsText(tr, "settings_days_card_also", i18n.TranslationParams{"conversations": chatProviderName(chatconv.ProviderFeatherless), "provider": chatProviderName(chatconv.ProviderAnthropic)}),
@@ -688,14 +704,18 @@ func TestSettingsDriftDays(t *testing.T) {
 			t.Errorf("%s = %+v", key, button)
 		}
 	}
-	settingsDaysAuditWants(t, env, "settings_days_status_memory", "settings_days_status_plans", "settings_days_status_morning")
+	settingsDaysAuditWants(t, env, "days", "plans", "morning", "room")
 }
 
 func settingsDaysAuditWants(t *testing.T, env *settingsDaysEnv, ids ...string) {
 	t.Helper()
 	lines, err := settingsAuditDays(context.Background(), logView{Tr: i18n.MustNewTranslator("en")}, &env.chat)
-	if err != nil || len(lines) != len(ids) {
-		t.Errorf("audit = %+v, %v", lines, err)
+	var got []string
+	for _, line := range lines {
+		got = append(got, line.Key)
+	}
+	if err != nil || !slices.Equal(got, ids) {
+		t.Errorf("audit = %v, %v; want %v", got, err, ids)
 	}
 }
 
@@ -749,7 +769,7 @@ func TestSettingsDaysFailedDeleteFromChat(t *testing.T) {
 	m := settingsListOpenMenuPage(env.settingsListEnv, env.chat, env.owner, settingsPageChat)
 	m.press("a", settingsActToggle, "p", settingsPageChat, "t", settingsChatControlLog, "v", "0")
 	env.tapKey(m, "settings_btn_yes")
-	env.has(m, "settings_days_delete_failed", "settings_days_off_stored")
+	env.has(m, "settings_days_chat_left", "settings_days_off_stored")
 	if env.conv().LogEnabled || len(env.kinds()) != 1 {
 		t.Fatalf("log %v, rows %v", env.conv().LogEnabled, env.kinds())
 	}

@@ -202,5 +202,7 @@ func settingsAuditDays(ctx context.Context, v logView, chat *gotgbot.Chat) ([]se
 		settingsAuditSwitch(v, "days", "settings_days_status_memory", conv.DaysEnabled),
 		settingsAuditSwitch(v, "plans", "settings_days_status_plans", pres.PlansEnabled),
 		settingsAuditSwitch(v, "morning", "settings_days_status_morning", pres.RitualMemory),
+		// Daily memory switches Room context on.
+		settingsAuditSwitch(v, "room", "settings_pc_ambient_line", pres.AmbientContext),
 	}, nil
 }

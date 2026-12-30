@@ -2850,7 +2850,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   in the bot's private chat (a group menu reads `In private` on the owner's line and opens the framework note). Every
   control and action declares `settingsRightOwner` and is refused for a press from a menu in a group
   (`settingsChatGroupRefused`, the invalid-request alert, nothing written), so a forged group press can never write. The
-  controls: `e` the toggle (`tg` only, `v` 0 or 1): Off writes at once through `applyChatEnabled` (which also deletes the
+  controls: `e` the toggle (`tg` only, `v` 0 or 1): Off writes through `applyChatEnabled`, first asking when the daily memory holds something (the Days page bullet), (which also deletes the
   chat's transcript and its set of the feature's message IDs), On writes nothing and draws the shared two-tap card
   (`settings_chat_confirm` and the data notice naming the provider), whose Yes is the page action `py` (`e`; the expiry
   check, then the provider check again, then the write); `m` the provider (`st` only, `v` `a` Anthropic, `g` Google, or `f` Featherless AI,
@@ -2877,7 +2877,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   today's date when a member runs `/unrollshort` or `/unrolllong` or an admin `/judge`, never user IDs, account usernames or anything
   from other groups, and that text members type is sent as written. The keyboard gains one full-width toggle row (`settings_btn_chat_log`, `settingsToggleButton`) directly after the
   Access & trust row and before the navigation row, drawn when any provider is configured or the log is stored on (so Off is always
-  reachable); every earlier row keeps its order. `settingsChatSetLog` writes Off at once through `applyChatLog` (which deletes the
+  reachable); every earlier row keeps its order. `settingsChatSetLog` writes Off through `applyChatLog`, asking first as above, (which deletes the
   stored ring) and On in ONE tap with no card, after a live read of the stored setting: a provider this server cannot run is refused
   with `settingsChatUnavailable` before any write, a log already on redraws without a write. Main's state line is unchanged and
   reports conversations only (a stated limit). `settings_chat_not_set_up` and `settings_chat_provider_missing` now say
@@ -5147,9 +5147,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   (Daily memory, `v`), `wa` (its card), `wk` (Delete everything), `we` (`t` `n` off or `k` all): owner; `wt`, `wz`, `wp` (one point, `r`),
   `wq`, `wu`: `can_change_info`; `wl` (`v` page), `wo` (`r` row, `v` page): any admin. `wn` asks again while the stored writer is not
   `dayWriterOf` (paused, with a second row that turns it off), and the card names the days that come back. Days stored while it is off (a
-  moved group, a delete that failed) are said, and Delete everything takes `stillOn` from the fresh switch. Conversations, Message log or
+  moved group, a delete that failed) are said, and Delete everything takes `stillOn` from the fresh stored switch (never the masked one). The
+  card's Yes (`wa`) carries `w`, the company it named, and asks again when the writer is another now. A day's Back opens its list page.
+  A close stores nothing when the notes' points changed during the call (`daymem.Basis.NotesPoints`). Conversations, Message log or
   Memory Off on page `p` first asks (`wx`, `t` the control) when anything is stored, and also when that cannot be read. Posts to the log
-  channel carry a date or a count, never a point, mood or name. `/memories` lists groups of `daymem.ChatsAbout` too, says the count of
+  channel carry a date or a count, never a point, mood or name. `/memories` lists groups of `daymem.ChatsAbout` and `OptedOutChats` too, says the count of
   points and has "Don't write about me" (`mem|v1` `a=w`, `c`, `v`; `x` is Close): the wish is stored first, then `chatDaysForgetMember`.
 
 ## Migrations

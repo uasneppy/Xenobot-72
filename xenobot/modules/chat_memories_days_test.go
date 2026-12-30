@@ -66,6 +66,10 @@ func TestMemoriesOptOut(t *testing.T) {
 	tg.wants(count(0), chatCanned(t, "memories_days_opted_out"), chatCanned(t, "memories_btn_optin"))
 	tg.answered(chatCanned(t, "memories_optout_done"))
 
+	// The points are gone, and /memories still shows the group and the way back.
+	tg.command()
+	tg.wants(count(0), chatCanned(t, "memories_days_opted_out"), chatCanned(t, "memories_btn_optin"))
+
 	tg.press(map[string]string{"a": memActOptOut, "c": chat, "v": "0"})
 	if out, _ := daymem.OptedOut(context.Background(), env.chatID); out[alice.Id] {
 		t.Fatal("the wish was not taken back")
