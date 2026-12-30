@@ -447,6 +447,7 @@ func TestSettingsAuthorityDays(t *testing.T) {
 		{"a", settingsDaysActWipe},
 		{"a", settingsDaysActWipeYes, "e", expiry, "t", settingsDaysKindAll},
 		{"a", settingsDaysActWipeYes, "e", expiry, "t", settingsDaysKindOff},
+		{"a", settingsActChatDaysYes, "e", expiry, "t", settingsChatControlLog},
 	}
 	infos := [][]string{
 		{"a", settingsDaysActPlans, "v", "1"},
