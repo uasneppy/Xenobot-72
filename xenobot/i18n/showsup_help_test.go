@@ -37,12 +37,12 @@ var showsUpKeptHistory = map[string]string{
 // forgetDailyMemoryWords are, per language, how the three /forgetme answers name the daily memory (phase 61).
 var forgetDailyMemoryWords = map[string]string{
 	"en": "daily memories",
-	"es": "recuerdos diarios",
-	"fr": "souvenirs quotidiens",
-	"hi": "दैनिक याद",
-	"id": "ingatan harian",
+	"es": "memoria diaria",
+	"fr": "mémoire quotidienne",
+	"hi": "रोज़ की याददाश्त",
+	"id": "memori harian",
 	"pt": "memórias diárias",
-	"ru": "дневной памят",
+	"ru": "ежедневной памят",
 	"uk": "щоденній пам'яті",
 }
 

@@ -201,10 +201,15 @@ func renderSettingsPresencePersonality(v settingsView, stored presence.Settings,
 	}
 	listRow(settingsPresencePartTopics, "settings_btn_pf_topics")
 	listRow(settingsPresencePartNames, "settings_btn_pf_names")
-	// The Speaking up sub-page (Phase 37) opens from one full-width row of its own.
+	// The Speaking up sub-page (Phase 37) and the Days page (Phase 61) share one row.
+	var speakingRow []gotgbot.InlineKeyboardButton
 	if speaking, ok := k.button(settingsText(v.Tr, "settings_btn_pf_speaking"), map[string]string{"a": settingsActPresenceSpeaking}); ok {
-		k.row(speaking)
+		speakingRow = append(speakingRow, speaking)
 	}
+	if days, ok := k.button(settingsText(v.Tr, "settings_btn_pf_days"), map[string]string{"a": settingsActOpen, "p": settingsPageDays}); ok {
+		speakingRow = append(speakingRow, days)
+	}
+	k.row(speakingRow...)
 	// Lorebook (Phase 49, P49-08) and Remembers share one row.
 	var pair []gotgbot.InlineKeyboardButton
 	if lorebookBtn, ok := k.button(settingsText(v.Tr, "settings_btn_pf_lorebook"), map[string]string{

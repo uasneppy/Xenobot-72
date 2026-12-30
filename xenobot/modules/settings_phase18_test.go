@@ -166,7 +166,7 @@ func TestSettingsPhase18Codes(t *testing.T) {
 			}
 		}
 		// All 36 registered settings pages (through the Protection page "gd"), and no other.
-		want := []string{"s", "v", "l", "c", "f", "q", "n", "j", "k", "rs", "b", "i", "w", "g", "r", "e", "x", "h", "m", "av", "cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "a", "lb", "kb", "sp", "nc", "gd"}
+		want := []string{"s", "v", "l", "c", "f", "q", "n", "j", "k", "rs", "b", "i", "w", "g", "r", "e", "x", "h", "m", "av", "cp", "ba", "d", "t", "u", "z", "o", "y", "pr", "p", "a", "lb", "kb", "sp", "nc", "gd", "wm"}
 		if got := slices.Sorted(maps.Keys(seen)); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
 			t.Errorf("registered pages = %v, want %v", got, slices.Sorted(slices.Values(want)))
 		}

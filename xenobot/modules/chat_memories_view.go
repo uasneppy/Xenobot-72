@@ -14,6 +14,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db/chats"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/daymem"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/membermem"
 	"github.com/uasneppy/Xenobot-72/xenobot/i18n"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
@@ -51,6 +52,8 @@ const (
 	memActDelete = "d"
 	memActAsk    = "q"
 	memActYes    = "y"
+	// memActOptOut is "Don't write about me" (v 1) and its undo (v 0).
+	memActOptOut = "w"
 )
 
 // memActionFields is the exact field set each action carries; anything else is refused before any I/O.
@@ -61,6 +64,7 @@ var memActionFields = map[string][]string{
 	memActAsk:    {"a", "c"},
 	memActYes:    {"a", "c"},
 	memActDelete: {"a", "c", "h"},
+	memActOptOut: {"a", "c", "v"},
 }
 
 // memListCooldown is the least time between two draws of one member's group list: a list draw re-proves the
@@ -74,6 +78,12 @@ var (
 	memoriesListByUser   = membermem.ListByUser
 	memoriesGetNotes     = membermem.Get
 	memoriesDeleteByHash = membermem.DeleteNoteByHash
+	// The daily memory's part of the inspector.
+	memoriesDaysCount  = daymem.CountAbout
+	memoriesDaysChats  = daymem.ChatsAbout
+	memoriesOptedOut   = daymem.OptedOut
+	memoriesSetOptOut  = daymem.SetOptOut
+	memoriesDaysForget = chatDaysForgetMember
 )
 
 // memoriesHashPattern is the shape of a note hash: exactly 8 lower-case hex characters.
@@ -126,12 +136,34 @@ var memoriesDesc = helpers.CommandDescriptor{
 	RequiredChecks: []helpers.CheckFunc{helpers.CheckDisabled("memories")},
 }
 
-// memoriesGroup is one group the member is still in and keeps notes in: the lexguard-clean notes (a blocked
-// note is never shown; Clear all still deletes it) and the group's title as a plain label.
+// memoriesGroup is one group the member is still in and is remembered in: the lexguard-clean notes (a blocked
+// note is never shown; Clear all still deletes it), what the daily memory holds about them and the group's title
+// as a plain label.
 type memoriesGroup struct {
 	chatID int64
 	title  string
 	notes  []string
+	days   memoriesDays
+}
+
+// memoriesDays is what the daily memory says about one member of one group. A count or a wish that could not be
+// read is unread, never zero.
+type memoriesDays struct {
+	points   int
+	optedOut bool
+	unread   bool
+}
+
+func memoriesDaysOf(ctx context.Context, chatID, userID int64) memoriesDays {
+	var d memoriesDays
+	points, err := memoriesDaysCount(ctx, chatID, userID)
+	out, outErr := memoriesOptedOut(ctx, chatID)
+	if err != nil || outErr != nil {
+		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Warn("[Chat] /memories could not read the daily memory")
+		d.unread = true
+	}
+	d.points, d.optedOut = points, out[userID]
+	return d
 }
 
 // memoriesScreen is one message of the inspector: HTML text and its inline keyboard.
@@ -198,32 +230,45 @@ func memoriesTitle(ctx context.Context, chatID int64) string {
 	return settingsHubLabel(title, chatID)
 }
 
-// memoriesGroups lists the groups the member is still in and keeps clean notes in: at most memMaxGroupsInspect
-// are inspected, each proved by a live membership check.
-func memoriesGroups(ctx context.Context, b *gotgbot.Bot, userID int64) ([]memoriesGroup, error) {
+// memoriesGroups lists the groups the member is still in and is remembered in, by notes or by the daily memory,
+// each once: at most memMaxGroupsInspect are inspected, each proved by a live membership check. daysUnread is
+// true when the groups of the daily memory could not be listed.
+func memoriesGroups(ctx context.Context, b *gotgbot.Bot, userID int64) (out []memoriesGroup, daysUnread bool, err error) {
 	entries, err := memoriesListByUser(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	var out []memoriesGroup
-	inspected := 0
+	about, aboutErr := memoriesDaysChats(ctx, userID)
+	if aboutErr != nil {
+		log.WithField("user_id", userID).Warn("[Chat] /memories could not list the groups of the daily memory")
+	}
+	var ids []int64
+	notes := make(map[int64][]string, len(entries))
 	for _, entry := range entries {
-		if entry.ChatID >= 0 {
-			continue
+		if clean := chatFilterLexClean(entry.Notes); len(clean) > 0 {
+			ids = append(ids, entry.ChatID)
+			notes[entry.ChatID] = clean
 		}
-		clean := chatFilterLexClean(entry.Notes)
-		if len(clean) == 0 {
+	}
+	for _, chatID := range about {
+		if _, listed := notes[chatID]; !listed {
+			ids = append(ids, chatID)
+		}
+	}
+	inspected := 0
+	for _, chatID := range ids {
+		if chatID >= 0 {
 			continue
 		}
 		if inspected++; inspected > memMaxGroupsInspect {
 			break
 		}
-		if !memoriesVerifyActiveMember(ctx, b, entry.ChatID, userID) {
+		if !memoriesVerifyActiveMember(ctx, b, chatID, userID) {
 			continue
 		}
-		out = append(out, memoriesGroup{chatID: entry.ChatID, title: memoriesTitle(ctx, entry.ChatID), notes: clean})
+		out = append(out, memoriesGroup{chatID: chatID, title: memoriesTitle(ctx, chatID), notes: notes[chatID]})
 	}
-	return out, nil
+	return out, aboutErr != nil, nil
 }
 
 // memoriesButton builds a callback button, or nothing when the data did not encode (a dead button is never drawn).
@@ -270,16 +315,6 @@ func memoriesEmptyScreen(tr *i18n.Translator, notice string) memoriesScreen {
 	return memoriesTextScreen(tr, text)
 }
 
-// memoriesGroupEmptyScreen is the answer for one named group in which the member has no notes to show. It speaks of
-// that group only, because that is the only group looked at; Back opens the list of every group.
-func memoriesGroupEmptyScreen(ctx context.Context, tr *i18n.Translator, chatID int64) memoriesScreen {
-	text := settingsText(tr, "memories_pm_group_empty", i18n.TranslationParams{"group": html.EscapeString(memoriesTitle(ctx, chatID))})
-	rows := memoriesRow(nil,
-		memoriesBtn(settingsText(tr, "settings_btn_back"), map[string]string{"a": memActList, "p": "1"}),
-		memoriesBtn(settingsText(tr, "settings_btn_close"), map[string]string{"a": memActClose}))
-	return memoriesScreen{text: text, rows: rows}
-}
-
 // memoriesUnavailableScreen is the one opaque answer for a group the member cannot be proved to be in: it
 // says nothing about whether the group exists or keeps any note.
 func memoriesUnavailableScreen(tr *i18n.Translator) memoriesScreen {
@@ -300,7 +335,10 @@ func memoriesListScreen(tr *i18n.Translator, groups []memoriesGroup, page int, n
 	var rows [][]gotgbot.InlineKeyboardButton
 	start := (page - 1) * memGroupsPerPage
 	for _, g := range groups[start:min(start+memGroupsPerPage, len(groups))] {
-		label := settingsText(tr, "memories_pm_group_btn", i18n.TranslationParams{"group": g.title, "count": len(g.notes)})
+		label := g.title
+		if len(g.notes) > 0 {
+			label = settingsText(tr, "memories_pm_group_btn", i18n.TranslationParams{"group": g.title, "count": len(g.notes)})
+		}
 		rows = memoriesRow(rows, memoriesBtn(label, map[string]string{"a": memActOpen, "c": strconv.FormatInt(g.chatID, 10)}))
 	}
 	var nav []func() (gotgbot.InlineKeyboardButton, bool)
@@ -314,34 +352,61 @@ func memoriesListScreen(tr *i18n.Translator, groups []memoriesGroup, page int, n
 	return memoriesScreen{text: text, rows: memoriesCloseRow(tr, rows)}
 }
 
-// memoriesGroupScreen is one group's notes: numbered, HTML-escaped, each with a delete button that names the
-// note by its hash (never its text), then Clear all, Back and Close.
+// memoriesGroupScreen is one group: the notes, numbered, HTML-escaped, each with a delete button that names the
+// note by its hash (never its text), then Clear all when there are notes, what the daily memory holds with its
+// own button, Back and Close.
 func memoriesGroupScreen(tr *i18n.Translator, g memoriesGroup, notice string) memoriesScreen {
 	escaped := html.EscapeString(g.title)
 	var b strings.Builder
 	if notice != "" {
 		b.WriteString(notice + "\n\n")
 	}
-	b.WriteString(settingsText(tr, "memories_pm_group_header", i18n.TranslationParams{"group": escaped}))
-	b.WriteString("\n\n")
 	chat := strconv.FormatInt(g.chatID, 10)
 	var rows [][]gotgbot.InlineKeyboardButton
-	var row []func() (gotgbot.InlineKeyboardButton, bool)
-	for i, note := range g.notes {
-		n := strconv.Itoa(i + 1)
-		b.WriteString(n + ". " + html.EscapeString(note) + "\n")
-		row = append(row, memoriesBtn("🗑 "+n, map[string]string{"a": memActDelete, "c": chat, "h": membermem.NoteHash(note)}))
-		if len(row) == memButtonsPerRow || i == len(g.notes)-1 {
-			rows = memoriesRow(rows, row...)
-			row = nil
+	if len(g.notes) == 0 {
+		b.WriteString(settingsText(tr, "memories_pm_group_empty", i18n.TranslationParams{"group": escaped}))
+	} else {
+		b.WriteString(settingsText(tr, "memories_pm_group_header", i18n.TranslationParams{"group": escaped}))
+		b.WriteString("\n\n")
+		var row []func() (gotgbot.InlineKeyboardButton, bool)
+		for i, note := range g.notes {
+			n := strconv.Itoa(i + 1)
+			b.WriteString(n + ". " + html.EscapeString(note) + "\n")
+			row = append(row, memoriesBtn("🗑 "+n, map[string]string{"a": memActDelete, "c": chat, "h": membermem.NoteHash(note)}))
+			if len(row) == memButtonsPerRow || i == len(g.notes)-1 {
+				rows = memoriesRow(rows, row...)
+				row = nil
+			}
 		}
+		b.WriteString("\n" + settingsText(tr, "memories_pm_group_hint"))
+		rows = memoriesRow(rows, memoriesBtn(settingsText(tr, "memories_btn_clear_all"), map[string]string{"a": memActAsk, "c": chat}))
 	}
-	b.WriteString("\n" + settingsText(tr, "memories_pm_group_hint"))
-	rows = memoriesRow(rows, memoriesBtn(settingsText(tr, "memories_btn_clear_all"), map[string]string{"a": memActAsk, "c": chat}))
+
+	days := g.days
+	b.WriteString("\n\n")
+	if days.unread {
+		b.WriteString(settingsText(tr, "memories_days_unread"))
+	} else {
+		b.WriteString(settingsText(tr, "memories_days_count", i18n.TranslationParams{"count": days.points}))
+	}
+	if days.optedOut {
+		b.WriteString("\n" + settingsText(tr, "memories_days_opted_out"))
+		rows = memoriesRow(rows, memoriesBtn(settingsText(tr, "memories_btn_optin"), map[string]string{"a": memActOptOut, "c": chat, "v": "0"}))
+	} else {
+		// An unread wish offers to set it, which is safe to press twice.
+		rows = memoriesRow(rows, memoriesBtn(settingsText(tr, "memories_btn_optout"), map[string]string{"a": memActOptOut, "c": chat, "v": "1"}))
+	}
 	rows = memoriesRow(rows,
 		memoriesBtn(settingsText(tr, "settings_btn_back"), map[string]string{"a": memActList, "p": "1"}),
 		memoriesBtn(settingsText(tr, "settings_btn_close"), map[string]string{"a": memActClose}))
 	return memoriesScreen{text: b.String(), rows: rows}
+}
+
+// memoriesGroupOf is one group's screen read afresh, for a member already proved to be in it.
+func memoriesGroupOf(ctx context.Context, tr *i18n.Translator, userID, chatID int64, notes []string, notice string) memoriesScreen {
+	return memoriesGroupScreen(tr, memoriesGroup{
+		chatID: chatID, title: memoriesTitle(ctx, chatID), notes: notes, days: memoriesDaysOf(ctx, chatID, userID),
+	}, notice)
 }
 
 // memoriesAskScreen is the two-tap confirmation of Clear all.
@@ -357,22 +422,27 @@ func memoriesAskScreen(ctx context.Context, tr *i18n.Translator, chatID int64) m
 // memoriesHome is the inspector's first screen: the group picker, the one group's notes when there is only one
 // (unless forceList), or the empty state. A failed read is the opaque unavailable screen.
 func memoriesHome(ctx context.Context, b *gotgbot.Bot, tr *i18n.Translator, userID int64, page int, forceList bool, notice string) memoriesScreen {
-	groups, err := memoriesGroups(ctx, b, userID)
+	groups, daysUnread, err := memoriesGroups(ctx, b, userID)
 	if err != nil {
 		log.WithField("user_id", userID).Warn("[Chat] /memories could not read the member's notes")
 		return memoriesUnavailableScreen(tr)
+	}
+	if daysUnread {
+		notice = strings.TrimSpace(notice + "\n" + settingsText(tr, "memories_days_unread"))
 	}
 	switch {
 	case len(groups) == 0:
 		return memoriesEmptyScreen(tr, notice)
 	case len(groups) == 1 && !forceList:
-		return memoriesGroupScreen(tr, groups[0], notice)
+		g := groups[0]
+		g.days = memoriesDaysOf(ctx, g.chatID, userID)
+		return memoriesGroupScreen(tr, g, notice)
 	}
 	return memoriesListScreen(tr, groups, page, notice)
 }
 
 // memoriesGroupView is one group's screen for a member whose membership is proved live: the notes, or that group's
-// own empty state. It is false when membership cannot be proved or the notes cannot be read (fail closed).
+// own empty state, and what the daily memory holds. It is false when membership cannot be proved or the notes cannot be read (fail closed).
 func memoriesGroupView(ctx context.Context, b *gotgbot.Bot, tr *i18n.Translator, userID, chatID int64) (memoriesScreen, bool) {
 	if !memoriesVerifyActiveMember(ctx, b, chatID, userID) {
 		return memoriesScreen{}, false
@@ -382,11 +452,7 @@ func memoriesGroupView(ctx context.Context, b *gotgbot.Bot, tr *i18n.Translator,
 		log.WithFields(log.Fields{"chat_id": chatID, "user_id": userID}).Warn("[Chat] /memories could not read the member's notes")
 		return memoriesScreen{}, false
 	}
-	clean := chatFilterLexClean(notes)
-	if len(clean) == 0 {
-		return memoriesGroupEmptyScreen(ctx, tr, chatID), true
-	}
-	return memoriesGroupScreen(tr, memoriesGroup{chatID: chatID, title: memoriesTitle(ctx, chatID), notes: clean}, ""), true
+	return memoriesGroupOf(ctx, tr, userID, chatID, chatFilterLexClean(notes), ""), true
 }
 
 // memoriesSend sends a screen to a private chat.
@@ -537,6 +603,9 @@ func memoriesDecode(data string) (map[string]string, bool) {
 			return nil, false
 		}
 	}
+	if v, set := decoded.Fields["v"]; set && v != "0" && v != "1" {
+		return nil, false
+	}
 	if hash, named := decoded.Fields["h"]; named && !memoriesHashPattern.MatchString(hash) {
 		return nil, false
 	}
@@ -627,6 +696,8 @@ func (p *memoriesPress) group(ctx context.Context, fields map[string]string, tar
 		p.edit(ctx, memoriesAskScreen(ctx, p.tr, target))
 	case memActYes:
 		p.clearAll(ctx, target)
+	case memActOptOut:
+		p.optOut(ctx, target, fields["v"] == "1")
 	case memActDelete:
 		p.deleteNote(ctx, target, fields["h"])
 	}
@@ -640,7 +711,7 @@ func (p *memoriesPress) home(ctx context.Context, target int64, notice string) {
 		return
 	}
 	if notice == "" {
-		p.edit(ctx, memoriesGroupEmptyScreen(ctx, p.tr, target))
+		p.edit(ctx, memoriesGroupOf(ctx, p.tr, p.userID, target, nil, ""))
 		return
 	}
 	p.edit(ctx, memoriesScreen{text: notice, rows: memoriesRow(nil,
@@ -663,7 +734,7 @@ func (p *memoriesPress) deleteNote(ctx context.Context, target int64, hash strin
 	}
 	p.answer(ctx, settingsText(p.tr, key), false)
 	if clean := chatFilterLexClean(remaining); len(clean) > 0 {
-		p.edit(ctx, memoriesGroupScreen(p.tr, memoriesGroup{chatID: target, title: memoriesTitle(ctx, target), notes: clean}, ""))
+		p.edit(ctx, memoriesGroupOf(ctx, p.tr, p.userID, target, clean, ""))
 		return
 	}
 	p.home(ctx, target, "")
@@ -686,4 +757,31 @@ func (p *memoriesPress) clearAll(ctx context.Context, target int64) {
 	}
 	p.answer(ctx, "", false)
 	p.home(ctx, target, settingsText(p.tr, "memories_cleared"))
+}
+
+// optOut records or takes back the wish not to be written about in one group. The wish is stored first, so a
+// write in flight already leaves the member out; then what is there about them is deleted. A delete that failed
+// keeps the wish and says that /forgetme finishes it. Taking the wish back brings nothing back.
+func (p *memoriesPress) optOut(ctx context.Context, target int64, on bool) {
+	fields := log.Fields{"chat_id": target, "user_id": p.userID}
+	if err := memoriesSetOptOut(ctx, target, p.userID, on); err != nil {
+		log.WithFields(fields).Warn("[Chat] /memories could not save a member's wish")
+		p.answer(ctx, settingsText(p.tr, "memories_optout_failed"), true)
+		return
+	}
+	key, alert := "memories_optin_done", false
+	if on {
+		key = "memories_optout_done"
+		if _, err := memoriesDaysForget(ctx, target, p.userID); err != nil {
+			log.WithFields(fields).Warn("[Chat] /memories could not delete everything the daily memory holds about the member")
+			key, alert = "memories_optout_partial", true
+		}
+	}
+	p.answer(ctx, settingsText(p.tr, key), alert)
+	notes, err := memoriesGetNotes(ctx, target, p.userID)
+	if err != nil {
+		log.WithFields(fields).Warn("[Chat] /memories could not read the member's notes")
+		return
+	}
+	p.edit(ctx, memoriesGroupOf(ctx, p.tr, p.userID, target, chatFilterLexClean(notes), ""))
 }

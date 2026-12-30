@@ -5142,6 +5142,15 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   dates gone and covers what was said so far. `applyChatDays` turns Room context on before the switch. A supergroup move
   (`chatDaysMoveChat`) rekeys the days, drops the old chat's plans, lines and keys, and only after a successful rekey
   turns its switch off (a write in flight that finds it off deletes what the old chat holds).
+- The Days page (`settings_days.go`, page `wm`, `OffMain`, `PrivateOnly`, `Hidden` in a Staff Group or when that cannot be told; opened
+  from the Personality row `[Speaking up | Days]`, so that page's rows are `[1 1 1 2 2 2 2 2]` and `len(settingsPages)` is 37). Actions `wn`
+  (Daily memory, `v`), `wa` (its card), `wk` (Delete everything), `we` (`t` `n` off or `k` all): owner; `wt`, `wz`, `wp` (one point, `r`),
+  `wq`, `wu`: `can_change_info`; `wl` (`v` page), `wo` (`r` row, `v` page): any admin. `wn` asks again while the stored writer is not
+  `dayWriterOf` (paused, with a second row that turns it off), and the card names the days that come back. Days stored while it is off (a
+  moved group, a delete that failed) are said, and Delete everything takes `stillOn` from the fresh switch. Conversations, Message log or
+  Memory Off on page `p` first asks (`wx`, `t` the control) when anything is stored, and also when that cannot be read. Posts to the log
+  channel carry a date or a count, never a point, mood or name. `/memories` lists groups of `daymem.ChatsAbout` too, says the count of
+  points and has "Don't write about me" (`mem|v1` `a=w`, `c`, `v`; `x` is Close): the wish is stored first, then `chatDaysForgetMember`.
 
 ## Migrations
 

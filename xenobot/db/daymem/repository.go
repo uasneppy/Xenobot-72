@@ -789,3 +789,52 @@ func StoreMonth(ctx context.Context, chatID int64, month string, dayIDs, pointID
 func sameIDs(a, b []int64) bool {
 	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
 }
+
+// shown scopes a query to what the Days page lists: the closed days and months and the notes of a day that
+// is still to be closed.
+func shown(tx *gorm.DB, chatID int64) *gorm.DB {
+	return tx.Model(&models.ChatDay{}).Where("chat_id = ? AND kind IN ?", chatID,
+		[]string{models.ChatDayNotes, models.ChatDayDay, models.ChatDayMonth})
+}
+
+// Shown returns a page of the chat's notes, days and months, newest first, without points, and how many
+// there are in all.
+func Shown(ctx context.Context, chatID int64, offset, limit int) (page []Day, total int, err error) {
+	tx, err := reader(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	if offset < 0 || limit <= 0 {
+		return nil, 0, ErrInvalidEntry
+	}
+	var n int64
+	var rows []models.ChatDay
+	err = shown(tx, chatID).Count(&n).Error
+	if err == nil {
+		err = shown(tx, chatID).Order("day DESC, id DESC").Offset(offset).Limit(limit).Find(&rows).Error
+	}
+	if err != nil {
+		return nil, 0, xenoerrors.Wrapf(err, "list the daily memory of chat %d", chatID)
+	}
+	page = make([]Day, len(rows))
+	for i, row := range rows {
+		page[i] = dayOf(row)
+	}
+	return page, int(n), nil
+}
+
+// PointDay returns the row that holds one point of the chat.
+func PointDay(ctx context.Context, chatID, id int64) (dayID int64, found bool, err error) {
+	tx, err := reader(ctx)
+	if err != nil {
+		return 0, false, err
+	}
+	var rows []models.ChatDayPoint
+	if err := tx.Select("day_id").Where("chat_id = ? AND id = ?", chatID, id).Limit(1).Find(&rows).Error; err != nil {
+		return 0, false, xenoerrors.Wrapf(err, "find a point of chat %d", chatID)
+	}
+	if len(rows) == 0 {
+		return 0, false, nil
+	}
+	return rows[0].DayID, true, nil
+}

@@ -246,6 +246,7 @@ func TestSettingsChatUsageNames(t *testing.T) {
 		"spam":          {"settings_page_aispam"},
 		"raid":          {"settings_page_lockdown", "settings_trigger_ai"},
 		"names":         {"settings_page_mreq"},
+		"days":          {"settings_days_status_memory"},
 	}
 	for _, code := range []string{"uk", "en", "es", "fr", "hi", "id", "pt", "ru"} {
 		tr := i18n.MustNewTranslator(code)

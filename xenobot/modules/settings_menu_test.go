@@ -733,7 +733,7 @@ func TestSettingsNavigation(t *testing.T) {
 			// lb backs to Personality, kb backs to the Lorebook page, sp to the Switches page, nc to Requirements.
 			wantEnd := settingsActBack + "|" + settingsActClose
 			switch pg.Key {
-			case settingsPageLorebook:
+			case settingsPageLorebook, settingsPageDays:
 				wantEnd = settingsActPresencePersonality + "|" + settingsActClose
 			case settingsPageKnowledge, settingsPageAISpam, settingsPageNewcomers:
 				wantEnd = settingsActOpen + "|" + settingsActClose

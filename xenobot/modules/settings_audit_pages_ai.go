@@ -20,6 +20,7 @@ func init() {
 	settingsAudits[settingsPagePresence] = settingsAuditPresence
 	settingsAudits[settingsPageChat] = settingsAuditChat
 	settingsAudits[settingsPageAISpam] = settingsAuditAISpam
+	settingsAudits[settingsPageDays] = settingsAuditDays
 }
 
 // settingsAuditCounted is a list the post counts: its size, and its change even at the same size.
@@ -160,6 +161,7 @@ func settingsAuditChat(ctx context.Context, v logView, chat *gotgbot.Chat) ([]se
 			settingsText(v.Tr, settingsChatTrustKey(s.TrustLevel))),
 		sw("log", "settings_chat_log_status", s.LogEnabled),
 		sw("memories", "settings_chat_memory_status", s.MemoriesEnabled),
+		sw("days", "settings_days_status_memory", s.DaysEnabled),
 		settingsAuditNamed(v, "recall", "settings_btn_chat_recall", v.onOff(s.RecallEnabled), i18n.TranslationParams{"state": ""}),
 		settingsAuditNamed(v, "captions", "settings_btn_chat_captions", v.onOff(s.CaptionsEnabled), i18n.TranslationParams{"state": ""}),
 		settingsAuditRow(v, "judge", "settings_chat_judge_line", "target", settingsText(v.Tr, settingsChatJudgeKeys[judge])),
@@ -182,5 +184,23 @@ func settingsAuditAISpam(ctx context.Context, v logView, chat *gotgbot.Chat) ([]
 		settingsAuditSwitch(v, "pictures", "settings_as_line_pictures", switches.DeleteImages),
 		settingsAuditSwitch(v, "notice", "settings_msg_line_notice", !msgs.Resolve(eventmsg.EventAISpam, eventmsg.DestGroup).Silent),
 		settingsAuditSwitch(v, "improve", "settings_as_line_improve", switches.Improve),
+	}, nil
+}
+
+// settingsAuditDays is the Days page's switches. A deletion posts an entry of its own, with a date or a
+// count and never a point, a mood or a name.
+func settingsAuditDays(ctx context.Context, v logView, chat *gotgbot.Chat) ([]settingsAuditLine, error) {
+	conv, err := settingsChatRead(ctx, chat.Id)
+	if err != nil {
+		return nil, err
+	}
+	pres, err := settingsPresenceRead(ctx, chat.Id)
+	if err != nil {
+		return nil, err
+	}
+	return []settingsAuditLine{
+		settingsAuditSwitch(v, "days", "settings_days_status_memory", conv.DaysEnabled),
+		settingsAuditSwitch(v, "plans", "settings_days_status_plans", pres.PlansEnabled),
+		settingsAuditSwitch(v, "morning", "settings_days_status_morning", pres.RitualMemory),
 	}, nil
 }

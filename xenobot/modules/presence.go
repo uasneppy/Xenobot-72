@@ -379,6 +379,8 @@ var presenceWrites = struct {
 	AmbientContext     func(ctx context.Context, chatID int64, enabled bool, by int64) error
 	VocativeEnabled    func(ctx context.Context, chatID int64, enabled bool, by int64) error
 	PMBriefReact       func(ctx context.Context, chatID int64, enabled bool, by int64) error
+	PlansEnabled       func(ctx context.Context, chatID int64, enabled bool, by int64) error
+	RitualMemory       func(ctx context.Context, chatID int64, enabled bool, by int64) error
 	ReferendumEnabled  func(ctx context.Context, chatID int64, enabled bool, by int64) error
 	InspectEnabled     func(ctx context.Context, chatID int64, enabled bool, by int64) error
 	ReactFreq          func(ctx context.Context, chatID int64, kind string, freq int, by int64) error
@@ -429,6 +431,8 @@ var presenceWrites = struct {
 	AmbientContext:     presence.SetAmbientContext,
 	VocativeEnabled:    presence.SetVocativeEnabled,
 	PMBriefReact:       presence.SetPMBriefReact,
+	PlansEnabled:       presence.SetPlansEnabled,
+	RitualMemory:       presence.SetRitualMemory,
 	ReferendumEnabled:  presence.SetReferendumEnabled,
 	InspectEnabled:     presence.SetInspectEnabled,
 	ReactFreq:          presence.SetReactFreq,
@@ -821,6 +825,19 @@ func applyPresenceSummariesEnabled(ctx context.Context, chatID int64, on bool, b
 // applyPresenceFollowupsEnabled toggles dated follow-ups for chatID and reads back the stored row.
 func applyPresenceFollowupsEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
 	return applyPresenceDataSwitch(ctx, chatID, on, by, "followups_enabled", presenceWrites.FollowupsEnabled, chatFollowupsDeleteChat)
+}
+
+// applyPresencePlansEnabled toggles group plans for chatID and reads back the stored row. It owns the stored plans.
+func applyPresencePlansEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceDataSwitch(ctx, chatID, on, by, "plans_enabled", presenceWrites.PlansEnabled,
+		func(ctx context.Context, chatID int64) error {
+			return chatDaysDo(ctx, func(ctx context.Context) error { return chatPlansDeleteChat(ctx, chatID) })
+		})
+}
+
+// applyPresenceRitualMemory toggles whether the morning line picks up a point of an earlier day.
+func applyPresenceRitualMemory(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
+	return applyPresenceSwitch(ctx, chatID, on, by, "ritual_memory", presenceWrites.RitualMemory)
 }
 
 // applyPresenceReactTranslate toggles the translate reaction command for chatID and reads back the stored row.
