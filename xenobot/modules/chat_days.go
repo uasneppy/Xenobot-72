@@ -35,7 +35,7 @@ const (
 	// chatDaysJobTimeout bounds one job (up to chatDaysMaxRuns calls a day it writes), and a group's claim
 	// outlives it.
 	chatDaysJobTimeout   = 6 * time.Minute
-	chatDaysCallTimeout  = time.Minute
+	chatDaysCallTimeout  = 2 * time.Minute // above the clients' own limit, asked for with the request
 	chatDaysClaimTTL     = chatDaysJobTimeout + time.Minute
 	chatDaysReadTimeout  = 2 * time.Second
 	chatDaysWriteTimeout = 5 * time.Second

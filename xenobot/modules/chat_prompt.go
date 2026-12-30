@@ -60,6 +60,9 @@ type chatRequest struct {
 	// Model asks Anthropic for another model than the configured one (the daily memory writer's);
 	// empty is the configured one. Google and Featherless ignore it.
 	Model string
+	// Timeout bounds the call for a request that needs longer than the provider client's own limit; 0 is
+	// the client's.
+	Timeout time.Duration
 }
 
 // maxTokens is the request's output cap.
@@ -142,6 +145,7 @@ func (p chatAnthropicProvider) converse(ctx context.Context, req chatRequest) (c
 	}
 	reply, err := client.Converse(ctx, claude.ConverseRequest{
 		Static: req.Static, Dynamic: req.Dynamic, User: req.User, Background: req.Background, MaxTokens: req.maxTokens(), Attachments: attachments,
+		Timeout: req.Timeout,
 	})
 	if err != nil {
 		return chatAnswer{}, err
@@ -162,6 +166,7 @@ func (p chatGeminiProvider) converse(ctx context.Context, req chatRequest) (chat
 	}
 	reply, err := p.client.Generate(ctx, gemini.Request{
 		Static: req.Static, Dynamic: req.Dynamic, User: req.User, Background: req.Background, MaxTokens: req.maxTokens(), Attachments: attachments,
+		Timeout: req.Timeout,
 	})
 	if err != nil {
 		return chatAnswer{}, err
@@ -184,6 +189,7 @@ func (p chatFeatherlessProvider) converse(ctx context.Context, req chatRequest) 
 	}
 	reply, err := p.client.Converse(ctx, featherless.ConverseRequest{
 		Static: req.Static, Dynamic: req.Dynamic, User: req.User, Background: req.Background, MaxTokens: req.maxTokens(), Images: images,
+		Timeout: req.Timeout,
 	})
 	if err != nil {
 		return chatAnswer{}, err

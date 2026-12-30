@@ -78,6 +78,8 @@ type ConverseRequest struct {
 	User        string
 	MaxTokens   int
 	Attachments []ConverseAttachment
+	// Timeout bounds this call, retry included, instead of the client's own limit; 0 is the client's.
+	Timeout time.Duration
 }
 
 // Reply is what the bot reads from a conversation answer.
@@ -209,13 +211,20 @@ func (c *Client) Converse(ctx context.Context, in ConverseRequest) (*Reply, erro
 		return nil, notSent(errors.New("claude: encode request"))
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, ConverseTimeout)
-	defer cancel()
-
+	timeout := ConverseTimeout
 	opt := sendOptions{http: c.HTTP}
 	if opt.http == nil {
 		opt.http = conversationHTTP
 	}
+	if in.Timeout > 0 {
+		// The transport carries a limit of its own, which would cut the call first.
+		timeout = in.Timeout
+		long := *opt.http
+		long.Timeout = timeout
+		opt.http = &long
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	if ServerFallback(c.Model) {
 		opt.beta = fallbackBeta
 	}

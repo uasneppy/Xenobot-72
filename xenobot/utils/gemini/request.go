@@ -3,6 +3,7 @@ package gemini
 import (
 	"encoding/base64"
 	"strings"
+	"time"
 )
 
 // MaxAttachmentBytes is the largest image or PDF sent inline.
@@ -74,6 +75,8 @@ type Request struct {
 	User        string
 	MaxTokens   int
 	Attachments []Attachment
+	// Timeout bounds this call, retry included, instead of the client's own limit; 0 is the client's.
+	Timeout time.Duration
 }
 
 type systemPart struct {
