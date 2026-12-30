@@ -136,7 +136,9 @@ type testCase struct {
 	History []turn   `json:"history,omitempty"`
 	Quote   *turn    `json:"quote,omitempty"`
 	Lore    []string `json:"lore,omitempty"`
-	Notes   []string `json:"notes,omitempty"`
+	// Rules are the group's rules, as the bot stores them (HTML or plain text).
+	Rules string   `json:"rules,omitempty"`
+	Notes []string `json:"notes,omitempty"`
 	// Days, Today (the notes of the running day) and Mood are the bot's daily memory.
 	Days []memoryDay `json:"days,omitempty"`
 	// Older are the days looked up for the message.

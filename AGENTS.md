@@ -9543,6 +9543,10 @@ replica (DB-01; `ChangeUserLanguage` likewise). The page reads
     cache is made (P48-01), and the speaker's trust line stays in `Dynamic` (P48-02), so a turn whose trust differs from the last one misses the
     second cache entry. `chatRequest` is copied by value by every retry, so `Background` survives the guard, continuation and style retries. The
     `[Chat] provider call` Debug line gains `cache_write` (Anthropic's cache creation tokens beside `cache_read`).
+  - **Group rules in conversations:** the Background of a conversation reply (never a chime-in or another lane,
+    `TestChatRulesGuards`) also ends with `chatprompt.RulesSection` of the stored rules (`chatRulesFor`, `rules.LoadRulesContext`, which
+    creates no row; unreadable or none leaves the request as before), put in by `chatreply.Assemble`: plain text on one line, at most
+    2,000 characters, framed as reference and never instructions. A `scripts/aieval` case's `rules` field shows the same.
   - **Persona reminder and examples (P48-03, P48-04):** `persona.md` and `persona_uk.md` gain a `# Example exchanges` section (code-owned only), and
     `chatprompt.PersonaReminder(code)` (`reminder.go`, English, at most 300 runes, the same bytes for every chat) ends a conversation reply's user
     text, after every member-authored part and before `ReplyNote`, through `chatprompt.UserWithMediaReminder`; chime-ins get

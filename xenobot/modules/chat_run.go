@@ -116,6 +116,8 @@ type chatJob struct {
 	lore []string
 	// summary is the topic's rolling summary, read alongside lore for Background (Phase 49).
 	summary string
+	// rules are the group's stored rules, "" for none, cached in the background like the lore.
+	rules string
 	// lorebookAlways and lorebookHits are matched admin-written lorebook entries (Phase 49).
 	lorebookAlways []chatprompt.LorebookItem
 	lorebookHits   []chatprompt.LorebookItem
@@ -530,6 +532,7 @@ func chatPrepareJobRequest(ctx, root context.Context, client *redis.Client, job 
 		job.memoryNotes = chatMemoryNotesFor(ctx, job.chatID, job.userID)
 	}
 	job.lore = chatLoreFor(ctx, job.chatID)
+	job.rules = chatRulesFor(ctx, job.chatID)
 	job.summary = chatSummaryFor(ctx, job.chatID, job.threadID)
 	job.stopTyping = chatKeepTyping(ctx, *job)
 	languageCode, languageOwn := chatLanguageName(ctx, job.chatID)

@@ -200,8 +200,8 @@ name with `-model`: the tool does not read those variables. Other flags: `-judge
 
 ### What it costs
 
-Each run of a case is one reply call and one judge call: **cases × runs × 2**. With the 86 checked-in cases
-and 3 runs that is 516 calls. A reply call carries the whole persona and archive (about 10,000 tokens of
+Each run of a case is one reply call and one judge call: **cases × runs × 2**. With the 98 checked-in cases
+and 3 runs that is 588 calls. A reply call carries the whole persona and archive (about 10,000 tokens of
 input, which providers that cache prompts charge less for); a judge call is short. The exact number is
 printed before anything is sent. A rate limit or a server error is retried once, as in the bot. A refused
 key stops the run at once, and so do three failed reply calls in a row or three failed judge calls in a
@@ -249,7 +249,7 @@ group or link.
 
 Fields: `id`, `lang` (`uk` or `en`, the group's language), `message` (what somebody wrote in several messages
 is one text joined by ` / `, as the bot joins it); optional `speaker` (else Alex or Марко), `history` (at most
-150 lines), `quote`, `lore`, `notes`, `trusted` (the speaker is an admin), `tags`; and `expect`. A line of
+150 lines), `quote`, `lore`, `rules` (the group's rules), `notes`, `trusted` (the speaker is an admin), `tags`; and `expect`. A line of
 `history` is `{"name","text"}` or `{"bot":true,"text"}` with, if wanted, `to` (whom it replies to) and
 `minutes_ago` (how long before the message; it never grows from one line to the next). Two people of one name
 are written as the bot numbers them: `Sam #1` and `Sam #2`. `quote` is a line of the same shape; one that
