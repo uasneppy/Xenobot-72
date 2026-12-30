@@ -42,6 +42,10 @@ func TestComingDates(t *testing.T) {
 		{text: "що було 25 грудня?", want: "2026-12-25"},
 		{text: "what about 1 March?", want: "2026-03-01", soon: true},
 		{text: "what about 5 March?", want: "2026-03-05"},
+		// A range that has begun ends today.
+		{text: "24-31 грудня", want: "2026-12-24..2026-12-30"},
+		{text: "24-31 December", want: "2026-12-24..2026-12-30"},
+		{text: "Dec 24-31", want: "2026-12-24..2026-12-30"},
 		// A year said or written: untouched.
 		{text: "що плануємо робити, як 31 грудня минулого року?", want: "2025-12-31"},
 		{text: "we will redo what we did on 31 December 2025", want: "2025-12-31"},
@@ -56,6 +60,26 @@ func TestComingDates(t *testing.T) {
 		}
 		if len(found) == 1 && found[0].ComesSoon != tc.soon {
 			t.Errorf("Find(%q).ComesSoon = %v, want %v", tc.text, found[0].ComesSoon, tc.soon)
+		}
+	}
+}
+
+// TestRangeWithItsEndStillToCome: a range that has begun ends today, not on last year's far end.
+func TestRangeWithItsEndStillToCome(t *testing.T) {
+	december := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	january := time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
+	for _, text := range []string{"24-31 грудня", "24-31 December", "Dec 24-31"} {
+		for _, tc := range []struct {
+			today time.Time
+			want  string
+		}{
+			{december, "2026-12-24..2026-12-30"},
+			{january, "2026-12-24..2026-12-31"},
+		} {
+			found := Find(text, tc.today)
+			if got := show(found); got != tc.want || len(found) != 1 || found[0].ComesSoon {
+				t.Errorf("%s: Find(%q) = %q %+v, want %q", tc.today.Format(time.DateOnly), text, got, found, tc.want)
+			}
 		}
 	}
 }
