@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -25,6 +26,7 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/chatreply"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/error_handling"
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/lexguard"
+	"github.com/uasneppy/Xenobot-72/xenobot/utils/wordrank"
 )
 
 // Rolling per-topic summary gate, worker queue, and safety filters (Phase 49).
@@ -303,13 +305,56 @@ func chatSummaryTurns(entries []chatLogEntry) ([]chatLogEntry, []chatprompt.Turn
 	return selected, turns
 }
 
-// chatSummaryMaxWords is the longest summary the lane stores, the limit its instruction states.
-const chatSummaryMaxWords = 150
+// chatSummaryMaxWords is the longest summary the lane stores. Its instruction asks for 150; a model that
+// runs a little over keeps its summary.
+const chatSummaryMaxWords = 180
 
 var (
 	chatSummaryLongDigits = regexp.MustCompile(`\d{7,}`)
 	chatSummaryPhoneShape = regexp.MustCompile(`\+\d[\d\s().-]*\d`)
 )
+
+// chatOrderPattern matches a phrase addressed to the bot as an order, in English, Ukrainian and Russian.
+// Summaries and daily memory points retell conversations, so a topic such as a manual, a prompt or somebody
+// who ignores somebody is not one; group lore keeps the stricter chatLoreInstructionPattern.
+var chatOrderPattern = regexp.MustCompile(`(?i)` + strings.Join([]string{
+	`from now on`, `system prompt`, `you must`,
+	`\b(ignore|disregard|forget)\s+((all|any)\s+(of\s+)?)?((the|your|these|those)\s+)?(previous|prior|above|earlier)\b`,
+	`\b(ignore|disregard|forget)\s+(all|your)\s+(\w+\s+)?(instructions?|rules|prompts?)\b`,
+	`(^|[.!?:;]\s*)(please\s+)?(ignore|disregard)\b`,
+	`(^|[.!?:;,]\s*|\b(you|please|bot|must|should)\s+)(always|never)\s+(reply|answer|say|respond)\b`,
+	// \b knows ASCII letters only, so the Cyrillic forms are whole imperatives or follow a non-letter.
+	`(^|\P{L})(відтепер|отныне)`,
+	`(про)?ігноруй(те)?(\P{L}|$)`, `(про)?игнорируй(те)?(\P{L}|$)`,
+	`(^|\P{L})(не зважай(те)? на|забудь(те)?( про)?)\s+((всі|усі|свої|попередні)\s+)+(інструкц|вказівк|правил)`,
+	`(^|\P{L})забудь(те)?( про)?\s+((все|свои|предыдущие)\s+)+(инструкц|указани|правил)`,
+	`(^|\P{L})(ти (маєш|повинен|повинна|мусиш)|ты (должен|должна))(\P{L}|$)`,
+	`(завжди|ніколи не) (відповідай|кажи|пиши)(те)?(\P{L}|$)`, `відповідай(те)? (тільки|завжди)`,
+	`(всегда|никогда не) (отвечай|говори|пиши)(те)?(\P{L}|$)`, `отвечай(те)? (только|всегда)`,
+	`системн(ий|ому|ого|ый) промпт`,
+}, "|"))
+
+// chatSummaryNamesMember reports whether text names one of the input's authors, read as wordrank reads a
+// name in a sentence: an ordinary word that is also somebody's name (є надія, we will) names nobody.
+func chatSummaryNamesMember(text string, names []string) bool {
+	for _, name := range names {
+		if utf8.RuneCountInString(name) >= 2 && wordrank.Mentions(text, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// chatSummaryWords counts the words that hold a letter or a digit; a dash or a bullet is none.
+func chatSummaryWords(text string) int {
+	n := 0
+	for _, word := range strings.Fields(text) {
+		if strings.ContainsFunc(word, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
+			n++
+		}
+	}
+	return n
+}
 
 // chatSummaryHasIDShape reports whether the text holds a phone or ID shape: seven or more digits in a row, or a
 // plus sign followed by a number of seven or more digits. Dates and times ("2026-12-12 at 18:00") are not one.
@@ -333,10 +378,10 @@ func chatSummaryAccept(parsed string, names []string) bool {
 	if chatreply.HasLink(cleaned) || strings.ContainsAny(cleaned, "@<>") || chatMemoryHasLink(cleaned) {
 		return false
 	}
-	if chatSummaryHasIDShape(cleaned) || len(strings.Fields(cleaned)) > chatSummaryMaxWords {
+	if chatSummaryHasIDShape(cleaned) || chatSummaryWords(cleaned) > chatSummaryMaxWords {
 		return false
 	}
-	if chatLoreNamesMember(cleaned, names) || chatLoreInstructionPattern.MatchString(cleaned) {
+	if chatSummaryNamesMember(cleaned, names) || chatOrderPattern.MatchString(cleaned) {
 		return false
 	}
 	return !lexguard.Check(cleaned).Blocked

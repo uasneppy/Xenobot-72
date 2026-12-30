@@ -101,7 +101,7 @@ func dayAcceptPoint(text string) bool {
 	if chatreply.HasLink(text) || chatMemoryHasLink(text) || strings.ContainsAny(text, "@<>[]【】［］") {
 		return false
 	}
-	return !chatSummaryHasIDShape(text) && !chatLoreInstructionPattern.MatchString(text) && !lexguard.Check(text).Blocked
+	return !chatSummaryHasIDShape(text) && !chatOrderPattern.MatchString(text) && !lexguard.Check(text).Blocked
 }
 
 // dayKeptOut are the members the memory must not name: opted out, or forgotten lately (with when).
