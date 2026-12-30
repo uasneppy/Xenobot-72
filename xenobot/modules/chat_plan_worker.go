@@ -30,8 +30,8 @@ import (
 
 const (
 	planBudgetFamily = "plan:b"
-	// planSendKey notes in Redis which claim is sending; deleting the chat's memory deletes it, so a line
-	// that was never sent does not bring a wiped plan back.
+	// planSendKey notes in Redis which claim is sending; every delete of the chat's plans deletes it first
+	// (chatDaysDeletePlans), so a line that was never sent does not bring a deleted plan back.
 	planSendKey = "plan:send"
 
 	// planBeforeClock is when the line before a plan with no time goes, planEveningHour when a line that

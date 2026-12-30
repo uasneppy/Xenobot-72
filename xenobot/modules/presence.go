@@ -831,7 +831,8 @@ func applyPresenceFollowupsEnabled(ctx context.Context, chatID int64, on bool, b
 func applyPresencePlansEnabled(ctx context.Context, chatID int64, on bool, by int64) presenceApplyResult {
 	return applyPresenceDataSwitch(ctx, chatID, on, by, "plans_enabled", presenceWrites.PlansEnabled,
 		func(ctx context.Context, chatID int64) error {
-			return chatDaysDo(ctx, func(ctx context.Context) error { return chatPlansDeleteChat(ctx, chatID) })
+			_, err := chatDaysDeletePlans(ctx, chatID)
+			return err
 		})
 }
 

@@ -1014,9 +1014,18 @@ func backupImportGrantsText(tr *i18n.Translator, bkp *backup.BackupFormat, modul
 	return strings.Join(lines, "\n")
 }
 
+// backupDropPlanSendNote goes before a reset or an import, which delete a group's plans inside their own
+// transaction: a plan line that is being sent then puts nothing back.
+func backupDropPlanSendNote(chatID int64) {
+	if err := chatDaysDropPlanSendNote(context.Background(), chatID); err != nil {
+		log.WithField("chat_id", chatID).Debugf("[Backup] the plan send note could not be deleted: %s", chatRedisErrClass(err))
+	}
+}
+
 // applyBackupImport executes a validated backup import for chatID and logs numeric IDs only.
 // Shared by /import confirmation and the private Backup settings page.
 func applyBackupImport(chatID int64, bkp *backup.BackupFormat, modules []string) (backup.ImportReport, error) {
+	backupDropPlanSendNote(chatID)
 	report, err := backup.ImportChatDataReport(chatID, bkp, modules)
 	if err != nil {
 		log.Errorf("[Backup] Import failed for chat %d: %v", chatID, err)
@@ -1125,6 +1134,7 @@ func (m moduleStruct) handleCancelImport(b *gotgbot.Bot, ctx *ext.Context, tr *i
 // applyBackupReset clears the selected modules (or all exportable modules when empty) for chatID.
 // Shared by /reset confirmation and the private Backup settings page.
 func applyBackupReset(chatID int64, modules []string) error {
+	backupDropPlanSendNote(chatID)
 	if err := backup.ClearChatData(chatID, modules); err != nil {
 		log.Errorf("[Backup] Reset failed for chat %d: %v", chatID, err)
 		return err

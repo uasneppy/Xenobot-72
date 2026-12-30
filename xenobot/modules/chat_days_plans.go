@@ -361,7 +361,8 @@ func (j *dayJob) dropTakenBackPlans(ctx context.Context, sources, messages []int
 		return err
 	}
 	if !on || !chatDaysOwnerOn(conv) {
-		return chatPlansDeleteChat(ctx, j.chatID)
+		_, err := chatDaysDeletePlans(ctx, j.chatID)
+		return err
 	}
 	forgotten, forgotErr := j.forgottenSince(ctx, start)
 	opted, optedErr := daymem.OptedOut(ctx, j.chatID)

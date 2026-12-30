@@ -5123,7 +5123,8 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   follow-up loop's tick (the follow-ups' window, day cap, gap and job bounds; budgets `plan:b`): a line before (never over 1 hour late,
   then skipped) and one the day after (dropped 2 days late), `Take` before the send, no reply target, no sound. `Untake` only after a
   send Telegram surely did not get, after reading switches and marks again, and only while the Redis `days:plan:send` note this claim
-  set still stands (a wipe of the memory deletes it). Shutdown: counted in `chatJobs`, cut by `chatContext()`, no new drain.
+  set still stands. Delete all of a chat's plans only through `chatDaysDeletePlans` (note first, then rows); a reset or import that
+  deletes them in its own transaction calls `chatDaysDropPlanSendNote` before it. Shutdown: counted in `chatJobs`, cut by `chatContext()`, no new drain.
   A plan is "made" when the newest line it cites was said. Opted-out members count as forgotten everywhere; a phrase is checked
   against the names of everybody the shown lines, notes and open plans are about or from. Lines wait while members' messages
   self-destruct (P61-14) or the Staff Group answer is unknown; the third provider failure or refusal counts as silence; a moment

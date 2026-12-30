@@ -99,6 +99,26 @@ func chatDaysForgetMessages(ctx context.Context, chatID int64, ids ...int64) (re
 	return points + plans + lines, cmp.Or(pointsErr, plansErr, linesErr)
 }
 
+// chatDaysDropPlanSendNote removes the note of a plan line that is being sent, so that a send that fails
+// from here on puts no plan back. Without Redis no line is being sent.
+func chatDaysDropPlanSendNote(ctx context.Context, chatID int64) error {
+	client := chatRedisClient()
+	if client == nil {
+		return nil
+	}
+	return chatDaysRedisDo(ctx, func(ctx context.Context) error { return client.Del(ctx, chatDaysKey(chatID, planSendKey)).Err() })
+}
+
+// chatDaysDeletePlans is how every delete of all of a chat's plans is made: the send note first, then the
+// plans. The note's failure comes apart, because most callers have nothing to repeat for it.
+func chatDaysDeletePlans(ctx context.Context, chatID int64) (noteErr, err error) {
+	noteErr = chatDaysDropPlanSendNote(ctx, chatID)
+	if noteErr != nil {
+		log.WithField("chat_id", chatID).Debugf("[Chat] the plan send note could not be deleted: %s", chatRedisErrClass(noteErr))
+	}
+	return noteErr, chatDaysDo(ctx, func(ctx context.Context) error { return chatPlansDeleteChat(ctx, chatID) })
+}
+
 // chatDaysDeleteEverything deletes the chat's days, months, notes, plans, kept lines and day keys. With the
 // switch left on (stillOn) the last chatDaysBack days stay deleted and nothing said so far is read again;
 // with it off no gone row stays, so turning it on writes the days still in the log.
@@ -116,12 +136,7 @@ func chatDaysDeleteEverything(ctx context.Context, chatID int64, stillOn bool) e
 	} else {
 		storedErr = chatDaysDo(ctx, func(ctx context.Context) error { return chatDaysDeleteChat(ctx, chatID) })
 	}
-	// The send note goes first, so a send that fails from here on puts no plan back.
-	var noteErr error
-	if client := chatRedisClient(); client != nil {
-		noteErr = chatDaysRedisDo(ctx, func(ctx context.Context) error { return client.Del(ctx, chatDaysKey(chatID, planSendKey)).Err() })
-	}
-	plansErr := chatDaysDo(ctx, func(ctx context.Context) error { return chatPlansDeleteChat(ctx, chatID) })
+	noteErr, plansErr := chatDaysDeletePlans(ctx, chatID)
 	return cmp.Or(storedErr, noteErr, plansErr, chatDaysDeleteKept(ctx, chatID))
 }
 
@@ -208,10 +223,9 @@ func chatDaysSwitchedOff(ctx context.Context, chatID, by int64) error {
 		return cmp.Or(storeErr, chatDaysDeleteEverything(ctx, chatID, false))
 	}
 	// Never on here: the switch the owner pressed is saved whatever Redis does, and what Redis holds expires.
-	storedErr := cmp.Or(
-		chatDaysDo(ctx, func(ctx context.Context) error { return chatDaysDeleteChat(ctx, chatID) }),
-		chatDaysDo(ctx, func(ctx context.Context) error { return chatPlansDeleteChat(ctx, chatID) }),
-	)
+	daysErr := chatDaysDo(ctx, func(ctx context.Context) error { return chatDaysDeleteChat(ctx, chatID) })
+	_, plansErr := chatDaysDeletePlans(ctx, chatID)
+	storedErr := cmp.Or(daysErr, plansErr)
 	if err := chatDaysDeleteKept(ctx, chatID); err != nil {
 		log.WithField("chat_id", chatID).Debugf("[Chat] the day keys could not be deleted: %s", chatRedisErrClass(err))
 	}
@@ -281,7 +295,7 @@ func chatDaysMoveChat(oldChatID, newChatID int64) {
 	if rekeyErr != nil {
 		log.WithFields(fields).Warn("[Chat] the daily memory of a moved chat could not be moved")
 	}
-	if err := chatDaysDo(ctx, func(ctx context.Context) error { return chatPlansDeleteChat(ctx, oldChatID) }); err != nil {
+	if _, err := chatDaysDeletePlans(ctx, oldChatID); err != nil {
 		log.WithFields(fields).Warn("[Chat] the plans of a moved chat could not be deleted")
 	}
 	if err := chatDaysDeleteKept(ctx, oldChatID); err != nil {

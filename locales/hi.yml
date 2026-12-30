@@ -4825,7 +4825,7 @@ settings_days_card_switch_memory: "“याददाश्त” बंद क�
 settings_days_card_count: "मिटाए जाने वाले दिन: {count}।"
 settings_days_deleted_all: "रोज़ की याददाश्त मिटा दी गई।"
 settings_days_delete_failed: "सब कुछ नहीं मिट सका। फिर कोशिश करें।"
-settings_days_chat_left: "सब कुछ नहीं मिट सका। “दिन” पेज खोलें (“व्यक्तित्व” से)।"
+settings_days_chat_left: "सब कुछ नहीं मिट सका। “दिन” पेज खोलें (“स्वभाव” से)।"
 settings_days_point_deleted: "बिंदु मिटाया गया।"
 settings_days_day_deleted: "मिटाया गया।"
 settings_days_list: "दिन और महीने, सबसे नए पहले। पढ़ने के लिए कोई खोलें।"
