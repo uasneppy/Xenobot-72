@@ -15,15 +15,15 @@ import (
 	"github.com/uasneppy/Xenobot-72/xenobot/utils/ratelimit"
 )
 
-// limitedChatClient answers the first times calls of method with a 429 and counts that method's calls.
-type limitedChatClient struct {
+// workerLimitedClient answers the first times calls of method with a 429 and counts that method's calls.
+type workerLimitedClient struct {
 	gotgbot.BotClient
 	mu           sync.Mutex
 	method       string
 	times, calls int
 }
 
-func (c *limitedChatClient) RequestWithContext(ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts) (json.RawMessage, error) {
+func (c *workerLimitedClient) RequestWithContext(ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts) (json.RawMessage, error) {
 	c.mu.Lock()
 	refuse := false
 	if method == c.method {
@@ -40,20 +40,20 @@ func (c *limitedChatClient) RequestWithContext(ctx context.Context, token, metho
 	return c.BotClient.RequestWithContext(ctx, token, method, params, opts)
 }
 
-func (c *limitedChatClient) count() int {
+func (c *workerLimitedClient) count() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.calls
 }
 
 // limitChat puts a two second 429 in front of bot's method, under a pacer that would wait it out.
-func limitChat(t *testing.T, bot *gotgbot.Bot, method string, times int) *limitedChatClient {
+func limitChat(t *testing.T, bot *gotgbot.Bot, method string, times int) *workerLimitedClient {
 	t.Helper()
 	chatSwap(t, &chatPacer, ratelimit.NewTelegramPacer(ratelimit.TelegramPacerOptions{
 		NextKey: "xenobot:chat:pace:limit:next", BlockKey: "xenobot:chat:pace:limit:block",
 		Interval: time.Millisecond, MaxRetries: 1, MaxWait: time.Minute, RetryAfterUnit: time.Second,
 	}))
-	client := &limitedChatClient{BotClient: bot.BotClient, method: method, times: times}
+	client := &workerLimitedClient{BotClient: bot.BotClient, method: method, times: times}
 	bot.BotClient = client
 	t.Cleanup(func() { bot.BotClient = client.BotClient })
 	return client
