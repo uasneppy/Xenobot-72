@@ -277,3 +277,21 @@ func TestPlanSyncTakeDuringSync(t *testing.T) {
 	assert.True(t, row.DueAt.Equal(after), "due %v", row.DueAt)
 	assert.Equal(t, 2, row.Attempts)
 }
+
+// A line before a plan loses its place when it waits, a line after does not: it is claimed and read first.
+func TestPlanClaimsLinesBeforeFirst(t *testing.T) {
+	ctx := context.Background()
+	c := testChat(t)
+	after := plan("older line after")
+	after.Next, after.DueAt = models.ChatPlanAfter, claimAt.Add(-24*time.Hour)
+	require.NoError(t, Sync(ctx, c, []Plan{after, plan("newer line before")}))
+
+	claimed, err := ClaimDue(ctx, claimAt, 1, "one")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"newer line before"}, whats(claimed))
+	require.NoError(t, Release(ctx, claimed[0].ID, "one", claimed[0].DueAt, false))
+
+	claimed, err = ClaimDue(ctx, claimAt, 10, "both")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"newer line before", "older line after"}, whats(claimed))
+}

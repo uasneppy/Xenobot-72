@@ -42,7 +42,7 @@ func TestPlanSendDuringADelete(t *testing.T) {
 	} {
 		on()
 		env.seed()
-		env.clock(0, 16, 5)
+		env.clock(0, 17, 5)
 		env.cycle() // the line before is late: the plan moves on to the line after
 		env.wantRow(why+": before the send", models.ChatPlanAfter)
 		env.clock(1, 11, 5)
