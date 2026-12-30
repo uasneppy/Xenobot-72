@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -599,7 +600,7 @@ func (t aispamTask) askRaid() {
 // aispamDelete is a deletion of the text filter. verdict is nil for a text marked as spam.
 func aispamDelete(task aispamTask, verdict *aispamVerdict) {
 	aispamDeleted.Add(1)
-	removed := aispamRemove(task)
+	removed := aispamRemoveRetrying(aispamContext(), task)
 
 	if verdict != nil && removed.confirmed {
 		aispamMirrorDeletion(task, verdict)
@@ -617,20 +618,102 @@ func aispamDelete(task aispamTask, verdict *aispamVerdict) {
 	aispamReportRemoval(aispamContext(), task, removed)
 }
 
+// aispamDeleteAttempts is how often the filter asks for one removal, and aispamDeleteBudget how long
+// its pauses between the attempts may keep a worker.
+const (
+	aispamDeleteAttempts = 3
+	aispamDeleteMaxLimit = 30 * time.Second
+	aispamDeleteBudget   = 35 * time.Second
+)
+
+// aispamRetryWait pauses between two attempts and reports false when ctx ended first. A variable only
+// so a test can record the pauses.
+var aispamRetryWait = func(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
+// aispamDeletion is the deletion calls of one removal, which share their attempts and their time.
+type aispamDeletion struct {
+	// ctx ends the pauses at shutdown; without one every call is made once.
+	ctx      context.Context
+	started  time.Time
+	waited   time.Duration
+	attempts int
+	// lost says an attempt got no usable answer, so Telegram may have deleted the message all the same.
+	lost bool
+}
+
+// try makes the call, and again after a rate limit, a server error or a lost answer: after Telegram's
+// retry_after for a limit of at most 30 seconds, after 1 and 3 seconds otherwise. A refusal is final.
+func (d *aispamDeletion) try(call func() error) error {
+	if d.started.IsZero() {
+		d.started = time.Now()
+	}
+	for {
+		err := call()
+		d.attempts++
+		if err == nil || isTelegramClientError(err) {
+			return err
+		}
+		if !followupIsTooManyRequests(err) {
+			d.lost = true
+		}
+		if d.ctx == nil || d.attempts >= aispamDeleteAttempts || d.ctx.Err() != nil {
+			return err
+		}
+		wait := time.Second
+		if d.attempts > 1 {
+			wait = 3 * time.Second
+		}
+		var tgErr *gotgbot.TelegramError
+		if errors.As(err, &tgErr) && tgErr.ResponseParams != nil && tgErr.ResponseParams.RetryAfter > 0 {
+			wait = time.Duration(tgErr.ResponseParams.RetryAfter) * time.Second
+		}
+		if wait > aispamDeleteMaxLimit || max(time.Since(d.started), d.waited)+wait > aispamDeleteBudget ||
+			!aispamRetryWait(d.ctx, wait) {
+			return err
+		}
+		d.waited += wait
+	}
+}
+
 // aispamRemove deletes a message an AI verdict judged as spam, with its album, and keeps it out of
 // the conversation's stores. It is the one removal of the text check and the picture check, and it
-// reads task's bot, chatID, messageID, userID and itemKey.
-func aispamRemove(task aispamTask) modRemoval {
+// reads task's bot, chatID, messageID, userID and itemKey. It asks once: an admin is waiting for the
+// answer. A worker uses aispamRemoveRetrying.
+func aispamRemove(task aispamTask) modRemoval { return aispamRemoveWith(task, &aispamDeletion{}) }
+
+// aispamRemoveRetrying is aispamRemove for the filter's own deletions, which are tried again after a
+// failure that may pass (aispamDeletion). ctx is the worker's pool context.
+func aispamRemoveRetrying(ctx context.Context, task aispamTask) modRemoval {
+	return aispamRemoveWith(task, &aispamDeletion{ctx: ctx})
+}
+
+func aispamRemoveWith(task aispamTask, deletion *aispamDeletion) modRemoval {
 	// Tolerates an already-deleted message, so racing another watcher is fine.
 	group, album := strings.CutPrefix(task.itemKey, "g:")
 	if !album {
 		group = ""
 	}
 	removed := modRemoveModerated(task.bot,
-		modItem{chatID: task.chatID, msgID: task.messageID, senderID: task.userID, group: group},
+		modItem{chatID: task.chatID, msgID: task.messageID, senderID: task.userID, group: group, try: deletion.try},
 		func() (bool, bool, error) {
 			// The error stays: it may say that the right to delete is missing (aispamDeleteRefused).
-			_, err := task.bot.DeleteMessage(task.chatID, task.messageID, nil)
+			err := deletion.try(func() error {
+				_, err := task.bot.DeleteMessage(task.chatID, task.messageID, nil)
+				return err
+			})
+			// Not there any more after an attempt whose answer was lost: that attempt deleted it.
+			if deletion.lost && helpers.IsMessageGone(err) {
+				err = nil
+			}
 			return err == nil, err == nil || helpers.IsMessageGone(err), err
 		})
 	// Gone because the repeat rule took it first: the verdict still gets its record.
@@ -640,9 +723,11 @@ func aispamRemove(task aispamTask) modRemoval {
 	if !removed.gone {
 		log.WithFields(log.Fields{
 			"chat_id":    task.chatID,
+			"user_id":    task.userID,
 			"message_id": task.messageID,
-			"error":      removed.err,
-		}).Warn("[AISpam] failed to delete a message flagged as spam")
+		}).Warnf("[AISpam] failed to delete a message flagged as spam: %s", forwardBlockErrClass(removed.err))
+		// The next edit is judged again.
+		modViewForget(task.chatID, task.messageID)
 	}
 	// The Message log, the topic summary and recall must not keep what this verdict removed (review B14).
 	if removed.gone {

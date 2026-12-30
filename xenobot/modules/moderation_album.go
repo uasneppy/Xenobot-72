@@ -182,6 +182,8 @@ type modItem struct {
 	chatID, msgID, senderID int64
 	group                   string
 	taken                   bool
+	// try, when set, makes a deletion call of this removal, again where that may help (aispamDeletion).
+	try func(call func() error) error
 }
 
 func modItemOf(msg *gotgbot.Message) modItem {
@@ -240,7 +242,11 @@ func modRemove(b *gotgbot.Bot, it modItem, single modSingle) (r modRemoval) {
 	slices.Sort(ids)
 	chatMarkModerated(it.chatID, others...)
 	for chunk := range slices.Chunk(ids, modDeleteBatch) {
-		if _, err := b.DeleteMessages(it.chatID, chunk, nil); err != nil {
+		try := it.try
+		if try == nil {
+			try = func(call func() error) error { return call() }
+		}
+		if err := try(func() error { _, err := b.DeleteMessages(it.chatID, chunk, nil); return err }); err != nil {
 			log.WithField("chat_id", it.chatID).Warnf("[Moderation] an album could not be deleted: %s", forwardBlockErrClass(err))
 			r := alone()
 			r.first = r.confirmed && modAlbumRecordFirst(it.chatID, it.group)

@@ -324,7 +324,7 @@ func raidAIApplyImageVerdict(
 	}
 	var removed modRemoval
 	if remove {
-		removed = aispamRemove(task)
+		removed = aispamRemoveRetrying(ctx, task)
 		aispamDeleteRefused(ctx, task, removed.err)
 	}
 	if mode == aispam.ModePractice {
