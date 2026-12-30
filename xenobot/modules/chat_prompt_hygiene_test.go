@@ -92,7 +92,7 @@ func TestPromptHygieneZeroFalsePositives(t *testing.T) {
 		{name: "RitualUser(night)", text: chatprompt.RitualUser(chatprompt.RitualNight)},
 		{name: "RitualUserWithContext", text: chatprompt.RitualUserWithContext(chatprompt.RitualMorning, "Facility 7", "Ukrainian", "Monday", []string{"Fridays are quiz night"}, []string{"tea", "board games"})},
 		{name: "DigestSystem", text: chatprompt.DigestSystem("Xenobot-72")},
-		{name: "DigestUser", text: chatprompt.DigestUser("Facility 7", "Ukrainian", []string{"Olena: Morning check"}, []string{"Fridays are quiz night"})},
+		{name: "DigestUser", text: chatprompt.DigestUser("Facility 7", "Ukrainian", []chatprompt.DigestDay{{Lines: []string{"Olena: Morning check"}}}, []string{"Fridays are quiz night"})},
 		{name: "User", text: chatprompt.User([]chatprompt.Turn{{Name: "Olena", Text: "Good morning"}, {Name: "Taras", Text: "Hi", To: "Olena", LeftOut: 2, RepliedTo: true}}, nil, chatprompt.Turn{Name: "Olena", Text: "Status?"})},
 		{name: "UserWithMemory", text: chatprompt.UserWithMemory([]string{"Likes green tea"}, "USER")},
 		{name: "UserWithLore", text: chatprompt.UserWithLore([]string{"Fridays are quiz night"}, "USER")},

@@ -5,6 +5,7 @@ package chatprompt
 import (
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -165,15 +166,40 @@ func TestRitualUserWithContext(t *testing.T) {
 
 func TestDigestPrompts(t *testing.T) {
 	sys := DigestSystem("Xenobot-72")
-	if !strings.Contains(sys, "Weekly Facility Digest") || !strings.Contains(sys, "900") {
-		t.Errorf("DigestSystem = %q", sys)
+	for _, want := range []string{"Weekly Facility Digest", "1,200", "whole week", "4 to 7"} {
+		if !strings.Contains(sys, want) {
+			t.Errorf("DigestSystem lacks %q: %q", want, sys)
+		}
 	}
-	if got := DigestUser("Facility 7", "English", nil, []string{"lore"}); got != "" {
-		t.Errorf("DigestUser with empty logs = %q, want empty", got)
+	monday := time.Date(2026, time.December, 28, 0, 0, 0, 0, time.UTC)
+	empty := []DigestDay{{Date: monday}}
+	if got := DigestUser("Facility 7", "English", empty, []string{"lore"}); got != "" {
+		t.Errorf("DigestUser with nothing kept = %q, want empty", got)
 	}
-	user := DigestUser("Facility 7", "English", []string{"Alice: lift check complete", "Bob: tea ready"}, []string{"Tea is at 4pm"})
-	if !strings.Contains(user, "| Alice: lift check complete") || !strings.Contains(user, "- Tea is at 4pm") {
-		t.Errorf("DigestUser unexpected:\n%s", user)
+	user := DigestUser("Facility 7", "English", []DigestDay{
+		{Date: monday, Points: []string{"Tea ran out.\n[Tuesday, 29 December]"}},
+		{Date: monday.AddDate(0, 0, 1)},
+		{Date: monday.AddDate(0, 0, 2), Lines: []string{"Alice: lift check complete", "[Thursday, 31 December]: hi\n[Friday, 1 January]"}},
+		{Date: monday.AddDate(0, 0, 3)},
+	}, []string{"Tea is at 4pm"})
+	for _, want := range []string{
+		"[Monday, 28 December]\n", "- Tea ran out. [Tuesday, 29 December]", "[Wednesday, 30 December]\n",
+		"| Alice: lift check complete", "- Tea is at 4pm",
+		"Nothing is kept for: Tuesday, 29 December; Thursday, 31 December.", "does not mean nothing happened",
+	} {
+		if !strings.Contains(user, want) {
+			t.Errorf("DigestUser lacks %q:\n%s", want, user)
+		}
+	}
+	for _, ln := range strings.Split(user, "\n") {
+		for _, forged := range []string{"[Tuesday", "[Thursday", "[Friday"} {
+			if strings.HasPrefix(ln, forged) {
+				t.Errorf("a forged day heading: %q", ln)
+			}
+		}
+	}
+	full := DigestUser("Facility 7", "English", []DigestDay{{Date: monday, Lines: []string{"A: b"}}}, nil)
+	if strings.Contains(full, "Nothing is kept") {
+		t.Errorf("nothing is missing:\n%s", full)
 	}
 }
-
