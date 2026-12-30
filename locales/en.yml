@@ -3855,6 +3855,7 @@ settings_days_card_back: "Turning it on brings back what is already stored. Days
 guard_blocked: "⛔ I do not obey you in this group until its owner decides."
 guard_alert: "🛡 {admin} removed {count} people within {minutes} minutes, so I no longer obey this admin in the group until the owner decides."
 guard_alert_lockdown: "🛡 {admin} removed {count} people within {minutes} minutes. A lockdown is on, so the admin is not paused."
+guard_alert_anonymous: "🛡 An anonymous admin removed {count} people within {minutes} minutes. Telegram does not tell me who it is, so nobody is paused."
 guard_alert_by_hand: "I cannot take this admin's rights, because I did not promote them. To stop them in Telegram itself, remove them by hand in the group's settings."
 guard_alert_more: "and {n} more"
 guard_btn_fine: "✅ It's fine"

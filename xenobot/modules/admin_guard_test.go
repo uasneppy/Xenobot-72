@@ -15,9 +15,11 @@ import (
 	logtest "github.com/sirupsen/logrus/hooks/test"
 
 	"github.com/uasneppy/Xenobot-72/xenobot/db"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/admin"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/adminguard"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/adminindex"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/connections"
+	"github.com/uasneppy/Xenobot-72/xenobot/db/lockdown"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/logchannels"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/models"
 	"github.com/uasneppy/Xenobot-72/xenobot/db/modrecords"
@@ -142,7 +144,8 @@ func (e *guardEnv) change(by gotgbot.User, old, now gotgbot.ChatMember) {
 func (e *guardEnv) alerts(chatID int64) (found []staffSentMessage) {
 	for _, sent := range e.fake.sentTo(chatID) {
 		text := fmt.Sprint(sent.Params["text"])
-		if strings.Contains(text, staffMarker("guard_alert")) || strings.Contains(text, staffMarker("guard_alert_lockdown")) {
+		if strings.Contains(text, staffMarker("guard_alert")) || strings.Contains(text, staffMarker("guard_alert_lockdown")) ||
+			strings.Contains(text, staffMarker("guard_alert_anonymous")) {
 			found = append(found, sent)
 		}
 	}
@@ -330,29 +333,102 @@ func TestAdminGuardSpares(t *testing.T) {
 	}
 }
 
-func TestAdminGuardLockdownAlertsOnly(t *testing.T) {
+// TestAdminGuardLockdown: during a lockdown that a trigger or somebody else started, the admin is
+// only told of, so that they can clean up the raid. An admin who started it themself is paused as
+// usual, so that /lockdown is no way round the guard.
+func TestAdminGuardLockdown(t *testing.T) {
+	alertOnly := map[string]func(env *guardEnv){
+		"started by somebody else": func(env *guardEnv) {
+			env.send(env.owner, "/lockdown raid")
+		},
+		"started by a trigger": func(env *guardEnv) {
+			row := env.lockIn(env.chat)
+			if err := db.DB.Model(row).Update("trigger_kind", models.LockdownTriggerJoinSurge).Error; err != nil {
+				env.t.Fatal(err)
+			}
+		},
+	}
+	for name, lock := range alertOnly {
+		t.Run(name, func(t *testing.T) {
+			env := newGuardEnv(t)
+			lock(env)
+			if row, err := lockdown.GetActiveFresh(env.chat.Id); err != nil || row == nil {
+				t.Fatalf("setup: no lockdown (%v)", err)
+			}
+			env.banAll(env.admin, guardPeople(12))
+			if env.paused(env.admin.Id) {
+				t.Error("paused")
+			}
+			alerts := env.alerts(env.owner.Id)
+			if len(alerts) != 1 {
+				t.Fatalf("alerts = %d, want one an hour", len(alerts))
+			}
+			if !strings.Contains(fmt.Sprint(alerts[0].Params["text"]), staffMarker("guard_alert_lockdown")) {
+				t.Errorf("alert = %v", alerts[0].Params["text"])
+			}
+			if _, fine := guardButtons(alerts[0])[staffMarker("guard_btn_fine")]; fine {
+				t.Error("It's fine on an alert that paused nobody")
+			}
+		})
+	}
+	t.Run("started by this admin", func(t *testing.T) {
+		env := newGuardEnv(t)
+		env.lockIn(env.chat)
+		env.banAll(env.admin, guardPeople(10))
+		if !env.paused(env.admin.Id) {
+			t.Fatal("not paused")
+		}
+		alerts := env.alerts(env.owner.Id)
+		if len(alerts) != 1 {
+			t.Fatalf("alerts = %d", len(alerts))
+		}
+		if _, fine := guardButtons(alerts[0])[staffMarker("guard_btn_fine")]; !fine {
+			t.Error("no It's fine on the alert of a pause")
+		}
+	})
+}
+
+// TestAdminGuardAnonymousAccount: the anonymous admin account is several people, the creator maybe
+// among them, so it is never paused. The owner is told, once an hour.
+func TestAdminGuardAnonymousAccount(t *testing.T) {
 	env := newGuardEnv(t)
-	env.lockIn(env.chat)
-	env.banAll(env.admin, guardPeople(12))
-	if env.paused(env.admin.Id) {
-		t.Error("paused during a lockdown")
+	if err := admin.SetAnonAdminMode(env.chat.Id, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range guardPeople(12) {
+		env.sendAnonymousMessage(fmt.Sprintf("/ban %d", id), nil)
+		raidPosts.wait()
+	}
+	if env.bans() != 12 {
+		t.Fatalf("bans = %d, want 12: the anonymous account is never stopped", env.bans())
+	}
+	if env.paused(lockdownGroupAnonymousBot) {
+		t.Error("the anonymous account was paused")
 	}
 	alerts := env.alerts(env.owner.Id)
 	if len(alerts) != 1 {
 		t.Fatalf("alerts = %d, want one an hour", len(alerts))
 	}
-	if _, fine := guardButtons(alerts[0])[staffMarker("guard_btn_fine")]; fine {
-		t.Error("It's fine on an alert that paused nobody")
+	if text := fmt.Sprint(alerts[0].Params["text"]); !strings.Contains(text, staffMarker("guard_alert_anonymous")) {
+		t.Errorf("alert = %s", text)
+	}
+	if buttons := guardButtons(alerts[0]); len(buttons) != 0 {
+		t.Errorf("buttons = %v, want none", buttons)
 	}
 }
 
-func TestAdminGuardAnonymousAccount(t *testing.T) {
+// TestAdminGuardStaleOwner: the recorded owner is only told after a live read says they still are
+// the creator.
+func TestAdminGuardStaleOwner(t *testing.T) {
 	env := newGuardEnv(t)
-	env.pause(lockdownGroupAnonymousBot)
-	banned := env.bans()
-	env.sendAnonymousMessage(fmt.Sprintf("/ban %d", guardPeople(1)[0]), nil)
-	if env.bans() != banned || !strings.Contains(env.lastReply(), staffMarker("guard_blocked")) {
-		t.Errorf("a paused anonymous admin: bans %d, reply %q", env.bans()-banned, env.lastReply())
+	channel := env.guardLogChannel()
+	env.fake.setMember(env.chat.Id, env.owner.Id, staffFakeMember{Status: gotgbot.ChatMemberStatusMember})
+	env.banAll(env.admin, guardPeople(10))
+	if n := len(env.alerts(env.owner.Id)); n != 0 {
+		t.Errorf("the former owner got %d alerts", n)
+	}
+	if n := len(env.alerts(channel)); n != 1 {
+		t.Errorf("log channel alerts = %d, want 1", n)
 	}
 }
 

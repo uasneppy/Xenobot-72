@@ -5140,6 +5140,7 @@ settings_days_card_back: "Al activarla vuelve lo que ya está guardado. Días: {
 guard_blocked: "⛔ En este grupo no te obedezco hasta que su propietario decida."
 guard_alert: "🛡 {admin} ha expulsado a {count} personas en {minutes} minutos, así que dejo de obedecer a este administrador en el grupo hasta que el propietario decida."
 guard_alert_lockdown: "🛡 {admin} ha expulsado a {count} personas en {minutes} minutos. Hay un bloqueo activo, por lo que el administrador no queda en pausa."
+guard_alert_anonymous: "🛡 Un administrador anónimo ha expulsado a {count} personas en {minutes} minutos. Telegram no me dice quién es, así que no se pausa a nadie."
 guard_alert_by_hand: "No puedo quitar los derechos de este administrador porque no lo nombré yo. Para detenerlo en Telegram, quítalo a mano en los ajustes del grupo."
 guard_alert_more: "y {n} más"
 guard_btn_fine: "✅ Todo en orden"

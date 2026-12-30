@@ -18,7 +18,11 @@ One stolen or angry admin account can empty a group in minutes. Today the bot on
   An anonymous admin is named only in the owner's private chat (call).
 - **It's fine** ends the pause and starts the count again. **Remove admin** takes their rights. Telegram allows that only
   for admins the bot promoted; otherwise that button is absent and the text asks the owner to do it by hand.
-- **During a lockdown** there is an alert without a pause, at most once an hour for one admin.
+- **During a lockdown** that a trigger or somebody else started there is an alert without a pause, at most once an hour
+  for one admin. An admin who started the lockdown is paused as usual, or `/lockdown` would be a way round the guard;
+  **Ban N recent joiners** is not counted, so they can still clean up a raid.
+- **Anonymous admins** who were never asked to prove who they are share one account, which can be the creator's. It is
+  never paused; the owner gets the alert, at most once an hour.
 - **Admin guard page,** opened from the Protection page: the switch (owner only, off by default), what it does, and the
   paused admins, each with a button that ends the pause. This is the way back when no alert arrived (call).
 - The guard is the eighth part of the Protection page. It is not in the recommended set, because only the owner may turn it on.

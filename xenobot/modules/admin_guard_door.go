@@ -39,18 +39,6 @@ func init() {
 	RegisterLegacyModule(adminGuardModule.moduleName, 2, LoadAdminGuard)
 }
 
-// guardSender is who a message is judged as: the anonymous admin account for a group speaking as
-// itself, nobody for a message sent as another chat.
-func guardSender(msg *gotgbot.Message) (int64, bool) {
-	if msg.SenderChat != nil {
-		return lockdownGroupAnonymousBot, msg.SenderChat.Id == msg.Chat.Id
-	}
-	if msg.From == nil {
-		return 0, false
-	}
-	return msg.From.Id, true
-}
-
 func guardGroupType(chatType string) bool {
 	return chatType == gotgbot.ChatTypeGroup || chatType == gotgbot.ChatTypeSupergroup
 }
@@ -70,11 +58,12 @@ func (guardDoorHandler) HandleUpdate(b *gotgbot.Bot, ctx *ext.Context) (err erro
 	err = ext.ContinueGroups
 	defer error_handling.RecoverFromPanic("guardDoor", "AdminGuard")
 
+	// A message sent as a chat, the anonymous admin's included, names no account that can be paused.
 	msg := ctx.Message
-	userID, ok := guardSender(msg)
-	if !ok || !chat_status.IsPaused(msg.Chat.Id, userID) {
+	if msg.From == nil || msg.SenderChat != nil || !chat_status.IsPaused(msg.Chat.Id, msg.From.Id) {
 		return err
 	}
+	userID := msg.From.Id
 	if guardNotice.allow(context.Background(), msg.Chat.Id, userID) {
 		_, sendErr := msg.Reply(b, settingsText(ctxTr(ctx), "guard_blocked"), &gotgbot.SendMessageOpts{
 			ParseMode:       formatting.HTML,

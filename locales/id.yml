@@ -5167,6 +5167,7 @@ settings_days_card_back: "Mengaktifkannya mengembalikan yang sudah tersimpan. Ha
 guard_blocked: "⛔ Di grup ini saya tidak menuruti Anda sampai pemiliknya memutuskan."
 guard_alert: "🛡 {admin} mengeluarkan {count} orang dalam {minutes} menit, jadi saya tidak lagi menuruti admin ini di grup sampai pemilik memutuskan."
 guard_alert_lockdown: "🛡 {admin} mengeluarkan {count} orang dalam {minutes} menit. Penguncian sedang aktif, jadi admin tidak dijeda."
+guard_alert_anonymous: "🛡 Seorang admin anonim mengeluarkan {count} orang dalam {minutes} menit. Telegram tidak memberi tahu saya siapa dia, jadi tidak ada yang dijeda."
 guard_alert_by_hand: "Saya tidak bisa mencabut hak admin ini karena bukan saya yang mengangkatnya. Untuk menghentikannya di Telegram, cabut secara manual di pengaturan grup."
 guard_alert_more: "dan {n} lainnya"
 guard_btn_fine: "✅ Tidak apa-apa"

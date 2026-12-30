@@ -14,19 +14,20 @@ import (
 // guard): English first, then every other language. The buttons stay short, and an answer to a button
 // press stays within Telegram's 200.
 var guardLocaleLimits = map[string][2]int{
-	"guard_blocked":        {80, 120},
-	"guard_alert":          {180, 230},
-	"guard_alert_lockdown": {150, 190},
-	"guard_alert_by_hand":  {180, 200},
-	"guard_alert_more":     {20, 24},
-	"guard_btn_fine":       {20, 24},
-	"guard_btn_remove":     {20, 28},
-	"guard_done_fine":      {70, 90},
-	"guard_done_removed":   {60, 70},
-	"guard_done_refused":   {110, 140},
-	"guard_done_ended":     {40, 60},
-	"guard_not_owner":      {50, 70},
-	"guard_failed":         {60, 70},
+	"guard_blocked":         {80, 120},
+	"guard_alert":           {180, 230},
+	"guard_alert_lockdown":  {150, 190},
+	"guard_alert_anonymous": {160, 190},
+	"guard_alert_by_hand":   {180, 200},
+	"guard_alert_more":      {20, 24},
+	"guard_btn_fine":        {20, 24},
+	"guard_btn_remove":      {20, 28},
+	"guard_done_fine":       {70, 90},
+	"guard_done_removed":    {60, 70},
+	"guard_done_refused":    {110, 140},
+	"guard_done_ended":      {40, 60},
+	"guard_not_owner":       {50, 70},
+	"guard_failed":          {60, 70},
 }
 
 // TestGuardLocaleKeys checks every guard_ key in all 8 locales: present, within its ceiling, no

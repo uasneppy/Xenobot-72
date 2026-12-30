@@ -74,7 +74,7 @@ func checkAnonAdmin(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, msg *g
 		return false, false
 	}
 	if admin.GetAdminSettings(chat.Id).AnonAdmin {
-		return !IsPaused(chat.Id, groupAnonymousBot), true
+		return true, true
 	}
 	if msg == nil {
 		return false, true

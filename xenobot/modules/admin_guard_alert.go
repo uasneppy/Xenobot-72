@@ -26,7 +26,7 @@ import (
 
 // The alert of the admin guard and its buttons (guard|v1: a, c and u). a is f (It's fine: end the
 // pause), r (remove the paused admin) or l (remove an admin who was not paused, a lockdown being
-// on). u is the admin's ID, or guardRef for an anonymous admin outside the owner's private chat.
+// on). An alert about the anonymous admin account has no button. u is the admin's ID, or guardRef for an anonymous admin outside the owner's private chat.
 
 const (
 	guardCallbackNamespace = "guard"
@@ -39,6 +39,7 @@ const (
 // guardAlert is one alert about an admin of chat.
 type guardAlert struct {
 	chat    *gotgbot.Chat
+	// adminID is lockdownGroupAnonymousBot for the anonymous admin account, which is never paused.
 	adminID int64
 	// member is the admin's live record; zero for the anonymous admin account.
 	member   gotgbot.MergedChatMember
@@ -81,6 +82,10 @@ func (a guardAlert) send(b *gotgbot.Bot) {
 	}
 	for _, to := range a.targets() {
 		owner := to.Name == "owner"
+		// The recorded owner is a hint; only the live creator is told in private.
+		if owner && !guardIsCreator(b, a.chat.Id, to.ChatID) {
+			continue
+		}
 		shown := logActor{User: &admin, Anonymous: a.adminID == lockdownGroupAnonymousBot}
 		if !owner && !shown.Anonymous {
 			shown = logShownActor(b, a.chat.Id, shown)
@@ -98,9 +103,21 @@ func (a guardAlert) send(b *gotgbot.Bot) {
 	log.Warnf("[AdminGuard] nobody of chat %d could be told", a.chat.Id)
 }
 
+// guardIsCreator reports that a live read says userID is the group's creator.
+func guardIsCreator(b *gotgbot.Bot, chatID, userID int64) bool {
+	member, err := lockdownLiveMember(b, chatID, userID)
+	if err != nil {
+		log.Warnf("[AdminGuard] the owner of chat %d could not be checked: %s", chatID, escalationErrClass(err))
+	}
+	return err == nil && member.Status == gotgbot.ChatMemberStatusCreator
+}
+
 func (a guardAlert) text(tr *i18n.Translator, admin, people string) string {
 	key := "guard_alert"
-	if a.lockdown {
+	switch {
+	case a.adminID == lockdownGroupAnonymousBot:
+		key = "guard_alert_anonymous"
+	case a.lockdown:
 		key = "guard_alert_lockdown"
 	}
 	text := settingsText(tr, key, i18n.TranslationParams{
@@ -140,10 +157,14 @@ func (a guardAlert) people() func(*i18n.Translator) string {
 }
 
 // keyboard is It's fine, for a pause, and Remove admin when the bot may take their rights. It is nil
-// when there is neither. An anonymous admin is never named by a button that others can read.
+// when there is neither, as for the anonymous admin account. An anonymous admin is never named by a
+// button that others can read.
 func (a guardAlert) keyboard(b *gotgbot.Bot, tr *i18n.Translator, owner, anonymous bool) gotgbot.ReplyMarkup {
+	if a.adminID == lockdownGroupAnonymousBot {
+		return nil
+	}
 	ref := strconv.FormatInt(a.adminID, 10)
-	if !owner && anonymous && a.adminID != lockdownGroupAnonymousBot {
+	if !owner && anonymous {
 		if a.lockdown {
 			return nil // there is no pause a reference could name
 		}
@@ -157,7 +178,7 @@ func (a guardAlert) keyboard(b *gotgbot.Bot, tr *i18n.Translator, owner, anonymo
 	if !a.lockdown {
 		rows = append(rows, []gotgbot.InlineKeyboardButton{guardButton(tr, "guard_btn_fine", guardActFine, a.chat.Id, ref)})
 	}
-	if a.member.CanBeEdited && a.adminID != lockdownGroupAnonymousBot {
+	if a.member.CanBeEdited {
 		rows = append(rows, []gotgbot.InlineKeyboardButton{guardButton(tr, "guard_btn_remove", remove, a.chat.Id, ref)})
 	}
 	if len(rows) == 0 {

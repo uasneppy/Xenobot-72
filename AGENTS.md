@@ -3286,7 +3286,7 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
 
 - Admin guard, the door (`admin_guard_door.go`, `chat_status.IsPaused`): a paused admin's group command and button end at
   group -12, and **every place that judges an admin's authority refuses a paused person** with its non-admin answer:
-  `hasUserPermission`, `RequireUserAdmin`, `IsUserConnected`, the anonymous-admin shortcut, and every live
+  `hasUserPermission`, `RequireUserAdmin`, `IsUserConnected`, and every live
   `getChatMember` of the person asking, which goes through `lockdownLivePresser`, not `lockdownLiveMember` (that one is for
   targets). A new door uses one of these, or asks `chat_status.IsPaused` itself. `IsUserAdmin` does not ask: moderation
   still spares a paused admin. Held by `TestAdminGuardDoors`.
@@ -3295,9 +3295,11 @@ CGO_ENABLED=0 go build ./...   # compile check; `make build` needs goreleaser v2
   admin's entry without `byAdmin` sets it), and the `chat_member` watcher counts removals by hand, never this bot's. A new
   way for an admin to ban or kick must reach one of the two. 10 different people in 5 minutes
   (`xenobot:mod:guard:{<chat>}:<admin>`, Redis only) pause an admin only after a live read says administrator; the creator
-  and an unknown answer never. During a lockdown it alerts without a pause, once an hour. A lost role ends the pause.
+  and an unknown answer never. The anonymous account 1087968824 is never paused (it may be the creator), and neither is
+  anyone during a lockdown that a trigger or somebody else started: both alert only, once an hour. A lockdown the admin
+  started changes nothing. A lost role ends the pause.
 - Admin guard, the alert (`admin_guard_alert.go`, `guard|v1`): only the caller that added the pause sends it, to the owner,
-  else the log channel, else the group. Only the live creator may press. An anonymous admin is named only to the owner in
+  (after a live read says they still are the creator), else the log channel, else the group. Only the live creator may press. An anonymous admin is named only to the owner in
   private, and elsewhere the button carries `guardRef`, a keyed hash of the account.
 
 - `xenobot/utils/chat_status` predicates return bools and never reply; use `PermissionResponder` to message.

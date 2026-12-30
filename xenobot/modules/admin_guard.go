@@ -22,14 +22,14 @@ import (
 
 // The admin guard: an administrator who removes guardRemovals different people within guardWindow,
 // by the bot's commands and buttons, by hand or from a Staff Group, is paused (the bot stops obeying
-// them in that group) until its owner decides. Only the live creator is never counted against, and
-// an answer that cannot be had pauses nobody.
+// them in that group) until its owner decides. The live creator is never paused, neither is the
+// anonymous admin account, which can be the creator, and an answer that cannot be had pauses nobody.
 
 const (
 	guardRemovals = 10
 	guardWindow   = 5 * time.Minute
-	// guardLockdownAlertEvery is how often an admin who removes many during a lockdown is told of.
-	guardLockdownAlertEvery = time.Hour
+	// guardAlertOnlyEvery is how often the owner is told of an admin who is not paused.
+	guardAlertOnlyEvery = time.Hour
 	// guardDBTimeout bounds each read and write of the guard.
 	guardDBTimeout = 2 * time.Second
 )
@@ -103,8 +103,9 @@ func guardCount(b *gotgbot.Bot, chat *gotgbot.Chat, adminID, targetID int64) {
 	raidPostAsync("adminGuard", func() { guardTally(b, &group, adminID, targetID) })
 }
 
-// guardTally adds the removal to the admin's window and, past the limit, pauses them. During a
-// lockdown it only tells the owner, once an hour. Its log lines name no admin, who may be anonymous.
+// guardTally adds the removal to the admin's window and, past the limit, pauses them. The anonymous
+// admin account, and an admin cleaning up a lockdown (guardOnlyTells), are only told of, once an
+// hour. Its log lines name no admin, who may be anonymous.
 func guardTally(b *gotgbot.Bot, chat *gotgbot.Chat, adminID, targetID int64) {
 	client := raidRedis()
 	if client == nil {
@@ -141,10 +142,10 @@ func guardTally(b *gotgbot.Bot, chat *gotgbot.Chat, adminID, targetID int64) {
 	}
 	alert := guardAlert{chat: chat, adminID: adminID, member: member, count: count, removed: removed}
 
-	if current, err := lockdown.GetActiveFresh(chat.Id); err == nil && current != nil {
-		won, err := client.SetNX(ctx, guardLockKey(chat.Id, adminID), "1", guardLockdownAlertEvery).Result()
+	if anonymous := adminID == lockdownGroupAnonymousBot; anonymous || guardLockdownOfOthers(chat.Id, adminID) {
+		won, err := client.SetNX(ctx, guardLockKey(chat.Id, adminID), "1", guardAlertOnlyEvery).Result()
 		if err == nil && won {
-			alert.lockdown = true
+			alert.lockdown = !anonymous
 			alert.send(b)
 		}
 		return
@@ -160,6 +161,15 @@ func guardTally(b *gotgbot.Bot, chat *gotgbot.Chat, adminID, targetID int64) {
 	if added {
 		alert.send(b)
 	}
+}
+
+// guardLockdownOfOthers reports an active lockdown that a trigger or somebody else than adminID
+// started, during which removing many people is cleaning up. A lockdown the admin started
+// themself changes nothing, so /lockdown is no way round the guard. An unreadable one counts as
+// none.
+func guardLockdownOfOthers(chatID, adminID int64) bool {
+	current, err := lockdown.GetActiveFresh(chatID)
+	return err == nil && current != nil && (lockdownStartedAutomatically(current) || current.StartedBy != adminID)
 }
 
 // guardRemoved are the people in an admin's window; a failed read lists nobody.
